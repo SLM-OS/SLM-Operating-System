@@ -389,10 +389,11 @@ static int imx219_cam_bus_bring_up(void)
     return tegra_i2c_cam_bring_up();
 }
 
-/* The bus check proper. Touches only the bus and the wedged flag, never
- * the sensor session; the capture path calls it under imx219_sess.lock
- * (imx219_capture_locked), other callers through
- * imx219_cam_bus_ensure_powered(). */
+/* The bus check proper. It may run the cold bring-up (BPMP reset pulse,
+ * tegra_i2c_init), so it only ever runs with imx219_sess.lock held:
+ * from imx219_capture_locked, imx219_power_on_hw's step 5 aside, and
+ * through the locked wrapper imx219_cam_bus_ensure_powered(). Two
+ * bring-ups, or a reset under another task's transfer, cannot happen. */
 static int imx219_cam_bus_check(void)
 {
     if (tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)) {
@@ -422,7 +423,12 @@ static int imx219_cam_bus_check(void)
 
 int imx219_cam_bus_ensure_powered(void)
 {
-    return imx219_cam_bus_check();
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return IMX219_SESS_ERR_RECURSIVE;
+    }
+    int rc = imx219_cam_bus_check();
+    imx219_session_unlock(&imx219_sess);
+    return rc;
 }
 
 int imx219_read_chip_id(uint16_t *out_chip_id)
@@ -1192,10 +1198,12 @@ static int imx219_capture_pipeline_locked(struct camera_frame *out)
 /* Check the cam_i2c bus before anything else, so a capture on an
  * unpowered bus returns IMX219_ERR_NOT_POWERED (or a wedged one
  * IMX219_ERR_BUS_WEDGED) with no I2C MMIO and without bringing up the
- * RCE session (camrtc_capture_init is the pipeline's first step). The
- * check runs under imx219_sess.lock, so a bus bring-up never races a
- * capture or a sensor write from another task. An open session implies
- * a powered bus; the check is one atomic load then. Caller holds
+ * RCE session (camrtc_capture_init is the pipeline's first step). Every
+ * path to the bus bring-up (this one, imx219_power_on and
+ * imx219_cam_bus_ensure_powered) holds imx219_sess.lock, so a bring-up
+ * never races a capture, another bring-up or a sensor write from another
+ * task (main.c's boot hook runs before any task). An open session
+ * implies a powered bus; the check is one atomic load then. Caller holds
  * imx219_sess.lock. */
 static int imx219_capture_locked(struct camera_frame *out)
 {

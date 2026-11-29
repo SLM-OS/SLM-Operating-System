@@ -145,17 +145,32 @@ expect "capture bypassing the session runner fails" 1 \
     "imx219_capture_pipeline_locked does not call imx219_session_capture_locked" \
     's/imx219_session_capture_locked\(&imx219_sess, &imx219_capture_ops,/imx219_other_runner(&imx219_sess, \&imx219_capture_ops,/'
 expect "a capture without the bus check fails" 1 \
-    "imx219_capture_locked does not call imx219_cam_bus_check\\(\\)" \
+    "imx219_capture_locked must be exactly" \
     's/    int rc = imx219_cam_bus_check\(\);\n    if \(rc != 0\) \{\n        return rc;\n    \}\n    return imx219_capture_pipeline_locked\(out\);/    return imx219_capture_pipeline_locked(out);/'
 expect "a bus check after the pipeline fails" 1 \
-    "imx219_capture_locked must check the bus before the pipeline" \
+    "imx219_capture_locked must be exactly" \
     's/    int rc = imx219_cam_bus_check\(\);\n    if \(rc != 0\) \{\n        return rc;\n    \}\n    return imx219_capture_pipeline_locked\(out\);/    int rc = imx219_capture_pipeline_locked(out);\n    if (rc != 0) {\n        return rc;\n    }\n    return imx219_cam_bus_check();/'
 expect "a bus-level function touching the session fails" 1 \
     "bus-level imx219_cam_bus_clear_wedged touches the sensor session" \
     's/(void imx219_cam_bus_clear_wedged\(void\)\n\{\n)/$1    imx219_session_note_close(\&imx219_sess);\n/'
 expect "a bus-level function calling a sensor function fails" 1 \
-    "bus-level imx219_cam_bus_ensure_powered calls sensor function imx219_streaming_disable" \
-    's/(int imx219_cam_bus_ensure_powered\(void\)\n\{\n)/$1    (void)imx219_streaming_disable();\n/'
+    "bus-level imx219_cam_bus_is_wedged calls sensor function imx219_streaming_disable" \
+    's/(bool imx219_cam_bus_is_wedged\(void\)\n\{\n)/$1    (void)imx219_streaming_disable();\n/'
+expect "an unlocked ensure_powered fails" 1 \
+    "public imx219_cam_bus_ensure_powered is not a thin wrapper" \
+    's/(int imx219_cam_bus_ensure_powered\(void\)\n\{\n)    if \(imx219_session_lock\(&imx219_sess\) != 0\) \{\n        return IMX219_SESS_ERR_RECURSIVE;\n    \}\n    int rc = imx219_cam_bus_check\(\);\n    imx219_session_unlock\(&imx219_sess\);\n    return rc;/${1}    return imx219_cam_bus_check();/'
+expect "a bus-level function running the bus check fails" 1 \
+    "bus-level imx219_cam_bus_clear_wedged calls static imx219_cam_bus_check without the session lock" \
+    's/(void imx219_cam_bus_clear_wedged\(void\)\n\{\n)/${1}    (void)imx219_cam_bus_check();\n/'
+expect "the bring-up reached from another helper fails" 1 \
+    "tegra_i2c_cam_bring_up reached from imx219_get_runtime_exposure_locked" \
+    "s/$INJ/\${1}    (void)tegra_i2c_cam_bring_up();\\n/"
+expect "the bus check reached from another helper fails" 1 \
+    "imx219_cam_bus_check reached from imx219_get_runtime_exposure_locked" \
+    "s/$INJ/\${1}    (void)imx219_cam_bus_check();\\n/"
+expect "a capture ignoring the bus check result fails" 1 \
+    "imx219_capture_locked must be exactly" \
+    's/    int rc = imx219_cam_bus_check\(\);\n    if \(rc != 0\) \{\n        return rc;\n    \}\n    return imx219_capture_pipeline_locked\(out\);/    (void)imx219_cam_bus_check();\n    return imx219_capture_pipeline_locked(out);/'
 expect "a non-wrapper public function inside ENABLE_BOOT_TESTS is ignored" 0 - \
     's/(#if defined\(ENABLE_BOOT_TESTS\)\nvoid imx219_test_set_cam_bus_wedged\(void\)\n)/${1}{\n}\nint imx219_test_extra(void)\n/'
 expect "a nested #if/#else before the stubs is not the hardware branch end" 0 - \

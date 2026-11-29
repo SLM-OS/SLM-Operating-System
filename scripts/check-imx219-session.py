@@ -58,7 +58,16 @@ WRITER = "imx219_i2c_write_reg"
 # and its wedged flag, so they are not session wrappers; they must stay
 # off the session and the sensor.
 BUS_PUBLIC = {"imx219_cam_bus_rc_from_init", "imx219_cam_bus_is_wedged",
-              "imx219_cam_bus_clear_wedged", "imx219_cam_bus_ensure_powered"}
+              "imx219_cam_bus_clear_wedged"}
+# The cam_i2c bring-up (BPMP reset pulse, tegra_i2c_init) may only be
+# reached under the session lock: each entry point below may be called
+# only from the functions listed (statics never lock; publics are locked
+# wrappers), and BUS_PUBLIC functions call no static of the driver.
+BRING_UP_CALLERS = {
+    "tegra_i2c_cam_bring_up": {"imx219_cam_bus_bring_up", "imx219_power_on_hw"},
+    "imx219_cam_bus_bring_up": {"imx219_cam_bus_check"},
+    "imx219_cam_bus_check": {"imx219_capture_locked", "imx219_cam_bus_ensure_powered"},
+}
 COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 # A top-level definition: starts at column 0, any qualifiers, a return
 # type with optional '*'s (possibly on the previous line), name, params, '{'.
@@ -246,6 +255,10 @@ def check_driver(path):
         if name in BUS_PUBLIC:
             if re.search(r"\bimx219_sess\b|\bimx219_session_\w+\s*\(|\bimx219_write_table\s*\(", body):
                 bad.append(f"{path}:{ln}: bus-level {name} touches the sensor session")
+            for c in re.finditer(r"\b(\w+)\s*\(", body[1:]):
+                if c.group(1) in statics:
+                    bad.append(f"{path}:{ln}: bus-level {name} calls static {c.group(1)} "
+                               "without the session lock")
             if public_call is not None:
                 for c in public_call.finditer(body[1:]):
                     if c.group(1) not in BUS_PUBLIC:
@@ -292,14 +305,26 @@ def check_driver(path):
         if where not in wrappers and where not in statics:
             bad.append(f"{path}:{line_of(text, m.start())}: imx219_session_lock outside a "
                        f"checked wrapper ({where or 'unparsed code'})")
+    for callee, allowed in BRING_UP_CALLERS.items():
+        for m in re.finditer(r"\b" + callee + r"\s*\(", text):
+            where = enclosing(m.start())
+            if where == callee:
+                continue
+            if where not in allowed:
+                bad.append(f"{path}:{line_of(text, m.start())}: {callee} reached from "
+                           f"{where or 'file scope'}; the cam_i2c bring-up must run under "
+                           f"the session lock (only {', '.join(sorted(allowed))})")
     need("imx219_capture_pipeline_locked", "imx219_session_capture_locked(&imx219_sess,")
     # The capture checks the cam_i2c bus (under the lock) before the
     # pipeline, so a refused capture never starts the RCE session.
-    f = need("imx219_capture_locked", "imx219_cam_bus_check()")
-    if f is not None:
-        b = norm(f[5])
-        if b.find("imx219_cam_bus_check()") > b.find("imx219_capture_pipeline_locked("):
-            bad.append(f"{path}:{f[2]}: imx219_capture_locked must check the bus before the pipeline")
+    f = by_name.get("imx219_capture_locked")
+    if f is None:
+        bad.append(f"{path}: imx219_capture_locked not found")
+    elif not re.match(r"^\{\s*int\s+rc\s*=\s*imx219_cam_bus_check\s*\(\s*\)\s*;\s*"
+                      r"if\s*\(\s*rc\s*!=\s*0\s*\)\s*\{\s*return\s+rc\s*;\s*\}\s*"
+                      r"return\s+imx219_capture_pipeline_locked\s*\(\s*out\s*\)\s*;\s*\}$", f[5]):
+        bad.append(f"{path}:{f[2]}: imx219_capture_locked must be exactly 'rc = imx219_cam_bus_check(); "
+                   "if (rc != 0) { return rc; } return imx219_capture_pipeline_locked(out);'")
     return bad
 
 
