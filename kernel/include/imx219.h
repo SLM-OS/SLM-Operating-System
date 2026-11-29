@@ -54,6 +54,15 @@
  */
 #define IMX219_ERR_NOT_POWERED       (-6)
 
+/*
+ * Returned by imx219_cam_bus_ensure_powered (and so by
+ * imx219_capture_one_frame) when tegra_i2c_init reached the cam_i2c
+ * controller but its FIFO flush or CONFIG_LOAD timed out: clocked and
+ * accessed, but wedged. A real failure, not a refusal; camera_open
+ * maps it to -3.
+ */
+#define IMX219_ERR_BUS_WEDGED        (-7)
+
 /* I²C slave address of the IMX219 on cam_i2c (default; the L4T
  * overlay confirms this for the J17/J20 connectors on the Orin Nano
  * carrier). The IMX219 datasheet allows an alternate 0x36 via the
@@ -119,14 +128,31 @@ int imx219_power_on(void);
 /*
  * Make sure the cam_i2c controller is powered before sensor I2C:
  * returns 0 at once if tegra_i2c_init already succeeded on
- * tegra_i2c_cam_bus; otherwise runs tegra_i2c_init (kexec path, where
- * Linux left the controller clocked) and returns 0 if that powered the
- * bus. Returns IMX219_ERR_NOT_POWERED if the bus is still not powered,
- * and after a UEFI-direct boot without trying (the controller is
- * unclocked there, and tegra_i2c_init alone would touch its MMIO). No
- * I2C MMIO happens on any refusal path. On QEMU it always refuses.
+ * tegra_i2c_cam_bus. Otherwise, on the kexec path (Linux left the
+ * controller clocked) it runs tegra_i2c_init; after a UEFI-direct boot
+ * the controller is unclocked and tegra_i2c_init alone would touch its
+ * MMIO, so it is only reached through a cold bring-up that clocks the
+ * controller first (none on this branch: the UEFI arm skips).
+ *
+ * Returns 0 when the bus is powered, IMX219_ERR_NOT_POWERED when the
+ * bring-up was skipped or failed before any controller MMIO, and
+ * IMX219_ERR_BUS_WEDGED when tegra_i2c_init reached the controller but
+ * timed out (see imx219_cam_bus_rc_from_init). On QEMU it always
+ * returns IMX219_ERR_NOT_POWERED.
  */
 int imx219_cam_bus_ensure_powered(void);
+
+/*
+ * imx219_cam_bus_ensure_powered's mapping of a bring-up result
+ * (`init_rc`, a tegra_i2c_init code or IMX219_ERR_NOT_POWERED for a
+ * skipped bring-up) plus the bus's powered state afterwards:
+ *   0 and powered                          → 0
+ *   0 but not powered                      → IMX219_ERR_NOT_POWERED
+ *   -4 (flush / CONFIG_LOAD timeout, MMIO done) → IMX219_ERR_BUS_WEDGED
+ *   -1..-3, IMX219_ERR_NOT_POWERED (no MMIO)   → IMX219_ERR_NOT_POWERED
+ * Pure; exposed for kernel/tests/test_camera.c.
+ */
+int imx219_cam_bus_rc_from_init(int init_rc, bool powered);
 
 /*
  * Power the sensor down: drive cam_reset LOW, then disable
@@ -297,7 +323,9 @@ uint16_t imx219_get_runtime_exposure(void);
  *   format = CAMERA_FORMAT_T_R16
  *
  * Returns 0 on success, IMX219_ERR_NOT_POWERED when the cam_i2c bus is
- * not powered, -1 on NULL `out` or any other failure (errors logged via
+ * not powered (no I2C MMIO, no RCE bring-up), IMX219_ERR_BUS_WEDGED
+ * when the controller was reached but timed out during init, -1 on
+ * NULL `out` or any other failure (errors logged via
  * `WARN(...)` along the way; see the file-level comment in
  * `kernel/drivers/camera/imx219.c` for the specific RCE status
  * codes that can fire). *out is only written on success.

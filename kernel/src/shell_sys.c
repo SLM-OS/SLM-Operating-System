@@ -12587,6 +12587,12 @@ int cmd_imx219(int argc, char *argv[])
         uart_puts("=== End ===\r\n");
         return -1;
     }
+    if (bus_rc == IMX219_ERR_BUS_WEDGED) {
+        uart_printf("  imx219: cam_i2c controller wedged during init "
+                    "(rc=%d)\r\n", bus_rc);
+        uart_puts("=== End ===\r\n");
+        return -1;
+    }
 
     int rc = imx219_power_on();
     uart_printf("  imx219_power_on:      rc=%d\r\n", rc);

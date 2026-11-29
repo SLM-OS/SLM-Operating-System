@@ -122,10 +122,11 @@ extern struct tegra_i2c_bus tegra_i2c_cam_bus;
  * is overwritten with SLM-OS's known-good defaults.
  *
  * Returns 0 on success, negative on error:
- *   -1  bus pointer NULL
+ *   -1  bus pointer NULL (the non-Jetson stub also returns -1)
  *   -2  BPMP clock enable failed
  *   -3  BPMP reset deassert failed
- *   -4  FIFO flush timed out (controller wedged)
+ *   -4  FIFO flush or CONFIG_LOAD timed out (controller wedged)
+ * -1..-3 are returned before any controller MMIO; -4 after it.
  */
 int tegra_i2c_init(struct tegra_i2c_bus *bus);
 
@@ -199,4 +200,10 @@ int tegra_i2c_dump_status(struct tegra_i2c_bus *bus,
  * call did no MMIO and that a powered bus does.
  */
 extern uint32_t tegra_i2c_test_mmio_accesses;
+
+/* Test kernels only: number of tegra_i2c_init calls (real and stub).
+ * tegra_i2c_init does MMIO with no powered check by design, so the
+ * tests use this to show it is not reached on an unpowered bus after a
+ * UEFI-direct boot unless a cold bring-up powered the controller. */
+extern uint32_t tegra_i2c_test_init_calls;
 #endif

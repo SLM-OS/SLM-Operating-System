@@ -490,7 +490,12 @@ powered only once `tegra_i2c_init` has succeeded on it
 - **Distinct codes end to end.** The imx219 register functions pass -6
   through as `IMX219_ERR_NOT_POWERED`. `imx219_capture_one_frame` calls
   `imx219_cam_bus_ensure_powered()` before `camrtc_capture_init`, so a
-  refused capture also leaves the RCE session down. `camera_open` maps
+  refused capture also leaves the RCE session down. After a UEFI-direct
+  boot, `ensure_powered` reaches `tegra_i2c_init` (MMIO with no powered
+  check, by design) only through a cold bring-up that has clocked the
+  controller. A `tegra_i2c_init` that reached the controller but timed
+  out (-4) is `IMX219_ERR_BUS_WEDGED` (-7), a real failure, not a
+  refusal. `camera_open` maps
   the refusal to `CAMERA_ERR_NOT_POWERED` (-4), and -3 keeps meaning
   "capture failed". `slm.camera.open` and `capture` return `(nil, rc)`,
   and the Lua constant is `slm.camera.ERR_NOT_POWERED`. `csidiag` and

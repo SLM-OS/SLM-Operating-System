@@ -31,6 +31,7 @@
 
 #if defined(ENABLE_BOOT_TESTS)
 uint32_t tegra_i2c_test_mmio_accesses;
+uint32_t tegra_i2c_test_init_calls;
 #endif
 
 /* ---- The guard ---- */

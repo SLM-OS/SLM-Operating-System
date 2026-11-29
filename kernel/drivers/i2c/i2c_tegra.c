@@ -65,6 +65,9 @@ static int wait_for_config_load(struct tegra_i2c_bus *bus)
 
 int tegra_i2c_init(struct tegra_i2c_bus *bus)
 {
+#if defined(ENABLE_BOOT_TESTS)
+    __atomic_fetch_add(&tegra_i2c_test_init_calls, 1u, __ATOMIC_RELAXED);
+#endif
     if (!bus) return -1;
 
     irq_flags_t flags = spin_lock_irqsave(&bus->lock);
@@ -145,7 +148,14 @@ struct tegra_i2c_bus tegra_i2c_cam_bus = {
     .lock     = SPINLOCK_INIT,
 };
 
-int tegra_i2c_init(struct tegra_i2c_bus *bus) { (void)bus; return -1; }
+int tegra_i2c_init(struct tegra_i2c_bus *bus)
+{
+#if defined(ENABLE_BOOT_TESTS)
+    __atomic_fetch_add(&tegra_i2c_test_init_calls, 1u, __ATOMIC_RELAXED);
+#endif
+    (void)bus;
+    return -1;
+}
 bool tegra_i2c_bus_is_powered(const struct tegra_i2c_bus *bus)
 { return bus != NULL && __atomic_load_n(&bus->powered, __ATOMIC_ACQUIRE); }
 

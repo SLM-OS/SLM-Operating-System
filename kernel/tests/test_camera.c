@@ -74,6 +74,26 @@ static uint32_t i2c_mmio_count(void)
 #endif
 }
 
+/* tegra_i2c_init calls (it does MMIO with no powered check by design). */
+static uint32_t i2c_init_count(void)
+{
+#if defined(ENABLE_BOOT_TESTS)
+    return __atomic_load_n(&tegra_i2c_test_init_calls, __ATOMIC_RELAXED);
+#else
+    return 0u;
+#endif
+}
+
+/* camrtc_capture_init calls (the first step of the RCE bring-up). */
+static uint32_t camrtc_init_count(void)
+{
+#if defined(ENABLE_BOOT_TESTS)
+    return __atomic_load_n(&camrtc_test_capture_init_calls, __ATOMIC_RELAXED);
+#else
+    return 0u;
+#endif
+}
+
 static void fake_i2c_regs_poison(void)
 {
     for (uint32_t i = 0; i < FAKE_I2C_REG_WORDS; i++) {
@@ -230,13 +250,18 @@ static void test_camera_imx219_capture_refused_when_bus_unpowered(void)
 #else
     cam_bus_borrow_unpowered();
     uint32_t before = i2c_mmio_count();
+    uint32_t rce_before = camrtc_init_count();
     struct camera_frame frame = { .width = 0xC0FFEEu };
     int rc = imx219_capture_one_frame(&frame);
     uint32_t after = i2c_mmio_count();
+    uint32_t rce_after = camrtc_init_count();
     bool untouched = fake_i2c_regs_untouched();
     cam_bus_restore();
 
     TEST_ASSERT_EQUAL_INT(IMX219_ERR_NOT_POWERED, rc);
+    /* The RCE bring-up never started (the CH_SETUP check below is a
+     * stub on QEMU, so this counter is the real observable). */
+    TEST_ASSERT_EQUAL_UINT32(rce_before, rce_after);
     TEST_ASSERT_EQUAL_INT(CAMERA_ERR_NOT_POWERED, camera_open_rc_from_imx219(rc));
     TEST_ASSERT_EQUAL_UINT32(before, after);
     TEST_ASSERT_TRUE(untouched);
@@ -858,6 +883,83 @@ static void test_imx219_register_access_refused_on_unpowered_bus(void)
     TEST_ASSERT_EQUAL_INT(IMX219_ERR_NOT_POWERED, rc_mode);
     TEST_ASSERT_EQUAL_UINT32(before, after);
     TEST_ASSERT_TRUE(untouched);
+}
+
+/*
+ * Test: after a UEFI-direct boot, an unpowered cam_i2c bus never
+ * reaches tegra_i2c_init (which does controller MMIO with no powered
+ * check by design) unless a cold bring-up clocked the controller first.
+ * The boot source is forced to UEFI and the bus borrowed unpowered;
+ * ensure_powered and a capture must both refuse with -6, with zero
+ * tegra_i2c_init calls, zero I2C MMIO and no RCE bring-up.
+ *
+ * QEMU only: the UEFI arm's cold bring-up cannot succeed there (no
+ * BPMP-backed controller), so the invariant reduces to "init is not
+ * called". On Jetson the arm would drive real BPMP once a cold
+ * bring-up is wired in.
+ */
+static void test_imx219_uefi_unpowered_bus_never_reaches_init(void)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    TEST_IGNORE_MESSAGE("Jetson: the UEFI arm would drive the real controller");
+#else
+    uint32_t saved_source = slmos_boot_source;
+    slmos_boot_source = BOOT_SOURCE_UEFI;
+    cam_bus_borrow_unpowered();
+    uint32_t init_before = i2c_init_count();
+    uint32_t mmio_before = i2c_mmio_count();
+    uint32_t rce_before  = camrtc_init_count();
+
+    int rc_bus = imx219_cam_bus_ensure_powered();
+    struct camera_frame frame = { .width = 0xC0FFEEu };
+    int rc_cap = imx219_capture_one_frame(&frame);
+
+    uint32_t init_after = i2c_init_count();
+    uint32_t mmio_after = i2c_mmio_count();
+    uint32_t rce_after  = camrtc_init_count();
+    bool still_unpowered = !tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus);
+    cam_bus_restore();
+    slmos_boot_source = saved_source;
+
+    TEST_ASSERT_EQUAL_INT(IMX219_ERR_NOT_POWERED, rc_bus);
+    TEST_ASSERT_EQUAL_INT(IMX219_ERR_NOT_POWERED, rc_cap);
+    TEST_ASSERT_TRUE(still_unpowered);
+    /* tegra_i2c_init may only run after a successful cold bring-up,
+     * which left the bus powered; it is still unpowered, so no call. */
+    TEST_ASSERT_EQUAL_UINT32(init_before, init_after);
+    TEST_ASSERT_EQUAL_UINT32(mmio_before, mmio_after);
+    TEST_ASSERT_EQUAL_UINT32(rce_before, rce_after);
+    TEST_ASSERT_EQUAL_HEX32(0xC0FFEEu, frame.width);
+#endif
+}
+
+/*
+ * Test: imx219_cam_bus_rc_from_init keeps a refusal (bring-up skipped
+ * or failed before any controller MMIO) apart from a controller that
+ * was reached but wedged (tegra_i2c_init -4, a FIFO flush or
+ * CONFIG_LOAD timeout after MMIO). Only the first is
+ * IMX219_ERR_NOT_POWERED ("no I2C access made"); the second is
+ * IMX219_ERR_BUS_WEDGED, which camera_open reports as -3.
+ */
+static void test_imx219_cam_bus_rc_from_init_mapping(void)
+{
+    TEST_ASSERT_EQUAL_INT(0, imx219_cam_bus_rc_from_init(0, true));
+    TEST_ASSERT_EQUAL_INT(IMX219_ERR_NOT_POWERED,
+                          imx219_cam_bus_rc_from_init(0, false));
+    TEST_ASSERT_EQUAL_INT(IMX219_ERR_BUS_WEDGED,
+                          imx219_cam_bus_rc_from_init(-4, false));
+    TEST_ASSERT_EQUAL_INT(IMX219_ERR_NOT_POWERED,
+                          imx219_cam_bus_rc_from_init(-1, false));
+    TEST_ASSERT_EQUAL_INT(IMX219_ERR_NOT_POWERED,
+                          imx219_cam_bus_rc_from_init(-2, false));
+    TEST_ASSERT_EQUAL_INT(IMX219_ERR_NOT_POWERED,
+                          imx219_cam_bus_rc_from_init(-3, false));
+    TEST_ASSERT_EQUAL_INT(IMX219_ERR_NOT_POWERED,
+                          imx219_cam_bus_rc_from_init(IMX219_ERR_NOT_POWERED,
+                                                      false));
+    TEST_ASSERT_TRUE(IMX219_ERR_BUS_WEDGED != IMX219_ERR_NOT_POWERED);
+    /* A wedged controller is a real capture failure at the camera API. */
+    TEST_ASSERT_EQUAL_INT(-3, camera_open_rc_from_imx219(IMX219_ERR_BUS_WEDGED));
 }
 
 /*
@@ -1591,6 +1693,8 @@ int test_suite_camera(void)
     RUN_TEST(test_imx219_stream_off_refused_on_unpowered_bus);
     RUN_TEST(test_imx219_register_access_refused_on_unpowered_bus);
     RUN_TEST(test_imx219_cam_bus_ensure_powered_refuses);
+    RUN_TEST(test_imx219_uefi_unpowered_bus_never_reaches_init);
+    RUN_TEST(test_imx219_cam_bus_rc_from_init_mapping);
     RUN_TEST(test_tegra_i2c_cam_bus_wiring);
     RUN_TEST(test_tegra_i2c_api_arg_validation);
     RUN_TEST(test_gpio_tegra_null_safe);

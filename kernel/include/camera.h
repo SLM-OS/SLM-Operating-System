@@ -152,7 +152,8 @@ int camera_open(const char *name, struct camera_frame *out);
 /*
  * The imx219-0 backend's return-code mapping used by camera_open:
  * 0 → 0, IMX219_ERR_NOT_POWERED → CAMERA_ERR_NOT_POWERED, any other
- * negative imx219_capture_one_frame code → -3. Built on every platform
+ * negative imx219_capture_one_frame code (IMX219_ERR_BUS_WEDGED
+ * included: the controller was reached) → -3. Built on every platform
  * so QEMU tests pin it; camera_open only calls the backend on Jetson.
  */
 int camera_open_rc_from_imx219(int imx219_rc);

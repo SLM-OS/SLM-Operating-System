@@ -166,7 +166,7 @@ int imx219_power_on(void)
     if (rc != 0) {
         WARN("imx219: chip_id read rc=%d", rc);
         struct tegra_i2c_regdump_entry regs[10] = {0};
-        tegra_i2c_dump_status(&tegra_i2c_cam_bus, regs, 10);
+        (void)tegra_i2c_dump_status(&tegra_i2c_cam_bus, regs, 10);
         for (uint32_t i = 0; i < 10; i++) {
             if (regs[i].name) {
                 INFO("imx219: i2c %s = 0x%08x",
@@ -246,24 +246,61 @@ void imx219_power_off(void)
  * return IMX219_ERR_NOT_POWERED, which kernel/tests/test_camera.c pins.
  */
 
+int imx219_cam_bus_rc_from_init(int init_rc, bool powered)
+{
+    if (init_rc == 0) {
+        return powered ? 0 : IMX219_ERR_NOT_POWERED;
+    }
+    /* -4: tegra_i2c_init reached the controller (clocked, MMIO worked)
+     * but the FIFO flush or CONFIG_LOAD timed out. Not a refusal. */
+    if (init_rc == -4) {
+        return IMX219_ERR_BUS_WEDGED;
+    }
+    /* -1..-3 (NULL bus / non-Jetson stub, BPMP clock or reset failure)
+     * and IMX219_ERR_NOT_POWERED (bring-up skipped) all happen before
+     * any controller MMIO. */
+    return IMX219_ERR_NOT_POWERED;
+}
+
+/*
+ * The UEFI-direct arm of imx219_cam_bus_ensure_powered. The controller
+ * is unclocked after a UEFI-direct boot, and tegra_i2c_init alone would
+ * touch its MMIO first, so it may only be reached once a cold bring-up
+ * through BPMP has clocked the controller. This branch has no cold
+ * bring-up, so it skips: returns IMX219_ERR_NOT_POWERED without calling
+ * tegra_i2c_init. kernel/tests/test_camera.c
+ * (test_imx219_uefi_unpowered_bus_never_reaches_init) pins that
+ * tegra_i2c_init is not called here unless the bring-up succeeded.
+ */
+static int imx219_cam_bus_uefi_bring_up(void)
+{
+    return IMX219_ERR_NOT_POWERED;
+}
+
 int imx219_cam_bus_ensure_powered(void)
 {
     if (tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)) {
         return 0;
     }
-    /* After a UEFI-direct boot the controller is unclocked and
-     * tegra_i2c_init alone would touch its MMIO before anything powered
-     * it. A cold bring-up through BPMP is needed first; until one is
-     * wired in here, refuse. */
-    if (boot_source_is_uefi()) {
-        return IMX219_ERR_NOT_POWERED;
+    int init_rc = boot_source_is_uefi()
+                ? imx219_cam_bus_uefi_bring_up()
+                : tegra_i2c_init(&tegra_i2c_cam_bus);
+    int rc = imx219_cam_bus_rc_from_init(
+        init_rc, tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus));
+    if (rc == IMX219_ERR_BUS_WEDGED) {
+        WARN("imx219: cam_i2c controller wedged after init (tegra_i2c_init rc=%d)",
+             init_rc);
+    } else if (rc != 0) {
+        /* Once per boot: a caller retrying a broken bus (a Lua capture
+         * loop) must not print a line per attempt. */
+        static bool warned;
+        if (!warned) {
+            warned = true;
+            WARN("imx219: cam_i2c not powered (bring-up rc=%d); no I2C access made",
+                 init_rc);
+        }
     }
-    int rc = tegra_i2c_init(&tegra_i2c_cam_bus);
-    if (rc != 0 || !tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)) {
-        WARN("imx219: cam_i2c not powered (tegra_i2c_init rc=%d)", rc);
-        return IMX219_ERR_NOT_POWERED;
-    }
-    return 0;
+    return rc;
 }
 
 int imx219_read_chip_id(uint16_t *out_chip_id)
@@ -475,6 +512,10 @@ static int imx219_apply_runtime_gain_exposure(void)
 {
     int rc = tegra_i2c_write_reg16(&tegra_i2c_cam_bus, IMX219_I2C_ADDR,
                                    0x0157, imx219_runtime_analog_gain);
+    if (rc == IMX219_ERR_NOT_POWERED) {
+        WARN("imx219: cam_i2c not powered; gain/exposure not written");
+        return rc;
+    }
     if (rc != 0) {
         WARN("imx219: ANALOG_GAIN write failed rc=%d", rc);
         return rc;
@@ -516,6 +557,10 @@ static int imx219_write_table(const struct imx219_reg_seq *seq, size_t n)
                                        seq[i].reg,
                                        (uint8_t)seq[i].val);
         }
+        if (rc == IMX219_ERR_NOT_POWERED) {
+            WARN("imx219: cam_i2c not powered; register table not written");
+            return rc;
+        }
         if (rc != 0) {
             WARN("imx219: I²C write reg=0x%04x val=0x%04x w=%u failed rc=%d "
                  "at table index %zu",
@@ -539,6 +584,10 @@ int imx219_set_mode_binning_1640x1232(void)
     rc = tegra_i2c_write_reg16(&tegra_i2c_cam_bus, IMX219_I2C_ADDR,
                                IMX219_REG_CSI_LANE_MODE,
                                IMX219_LANE_MODE_2LANE);
+    if (rc == IMX219_ERR_NOT_POWERED) {
+        WARN("imx219: cam_i2c not powered; CSI_LANE_MODE not written");
+        return rc;
+    }
     if (rc != 0) {
         WARN("imx219: CSI_LANE_MODE write failed rc=%d", rc);
         return rc;
