@@ -8,6 +8,7 @@
 #include "lua_slm.h"
 #include "build_info.h"
 #include "camera.h"
+#include "camrtc_capture.h" /* struct camrtc_capture_status */
 #include "imx219.h"   /* imx219_set/get_runtime_gain, _exposure */
 #include "debug.h"
 #include "timer.h"
@@ -4480,7 +4481,157 @@ static int l_camera_flatfield_anchor(lua_State *L) {
     return 1;
 }
 
+/* =============================================================================
+ * Frame metrics bindings (#1235, scripts/camera_metrics.lua)
+ *
+ *   slm.camera.bayer_stats([name])
+ *       Per-Bayer-channel statistics of the frame `name` (default
+ *       "imx219-0") produced last, without capturing again (see
+ *       camera_last_frame). Returns a table keyed "R", "Gr", "Gb", "B",
+ *       each {count, mean_milli, var_milli, min, max, hist = {16 bins},
+ *       zeros, zero_rows, zero_row_min/max, zero_col_min/max}
+ *       over the 10-bit sample (mean/variance in thousandths, since
+ *       the kernel Lua is LUA_32BITS), or (nil, rc) on failure. The
+ *       scan runs in C in this task with no lock held, prints nothing.
+ *
+ *   slm.camera.imx219_capture_status()
+ *       The capture_status of the last CAPTURE_REQUEST, successful or
+ *       not: {status, err_data, notify_bits, frame_id, sof_ts, eof_ts,
+ *       sof_eof_ns, sof_us31, flags, src_stream, vc}. err_data,
+ *       notify_bits, sof_ts and eof_ts (ns) are "0x..." strings;
+ *       sof_eof_ns is EOF-SOF in ns and sof_us31 is SOF in µs modulo
+ *       2^31. nil if the last capture got no STATUS_IND (always nil
+ *       off Jetson).
+ * ========================================================================== */
+
+static int l_camera_bayer_stats(lua_State *L) {
+    if (!L) {
+        return 0;
+    }
+    const char *name = luaL_optstring(L, 1, "imx219-0");
+    struct camera_frame frame;
+    int rc = camera_last_frame(name, &frame);
+    if (rc != 0) {
+        lua_pushnil(L);
+        lua_pushinteger(L, rc);
+        return 2;
+    }
+    /* ~400 B on the task stack; filled before any Lua allocation so
+     * a longjmp from lua_createtable leaks nothing. */
+    struct camera_bayer_stats st;
+    rc = camera_bayer_stats(frame.data, frame.size, frame.width,
+                            frame.height, frame.bayer, frame.format, &st);
+    if (rc != 0) {
+        lua_pushnil(L);
+        lua_pushinteger(L, rc);
+        return 2;
+    }
+    static const char *const ch_names[CAMERA_BAYER_CH_COUNT] = {
+        "R", "Gr", "Gb", "B",
+    };
+    lua_createtable(L, 0, (int)CAMERA_BAYER_CH_COUNT);
+    for (uint32_t ch = 0; ch < CAMERA_BAYER_CH_COUNT; ch++) {
+        /* Raw sums are 64-bit and the kernel Lua has 32-bit integers
+         * and floats (LUA_32BITS): hand over fixed-point results. */
+        uint32_t mean_milli = 0u, var_milli = 0u;
+        (void)camera_bayer_mean_var_milli(&st, ch, &mean_milli, &var_milli);
+        lua_createtable(L, 0, 6);
+        lua_pushinteger(L, (lua_Integer)st.count[ch]);
+        lua_setfield(L, -2, "count");
+        lua_pushinteger(L, (lua_Integer)mean_milli);
+        lua_setfield(L, -2, "mean_milli");
+        lua_pushinteger(L, (lua_Integer)var_milli);
+        lua_setfield(L, -2, "var_milli");
+        lua_pushinteger(L, (lua_Integer)st.min[ch]);
+        lua_setfield(L, -2, "min");
+        lua_pushinteger(L, (lua_Integer)st.max[ch]);
+        lua_setfield(L, -2, "max");
+        /* Zero-sample placement (#1235): -1 ranges when there are none. */
+        bool has_zero = st.zero_count[ch] != 0u;
+        lua_pushinteger(L, (lua_Integer)st.zero_count[ch]);
+        lua_setfield(L, -2, "zeros");
+        lua_pushinteger(L, (lua_Integer)st.zero_rows[ch]);
+        lua_setfield(L, -2, "zero_rows");
+        lua_pushinteger(L, has_zero ? (lua_Integer)st.zero_row_min[ch] : -1);
+        lua_setfield(L, -2, "zero_row_min");
+        lua_pushinteger(L, has_zero ? (lua_Integer)st.zero_row_max[ch] : -1);
+        lua_setfield(L, -2, "zero_row_max");
+        lua_pushinteger(L, has_zero ? (lua_Integer)st.zero_col_min[ch] : -1);
+        lua_setfield(L, -2, "zero_col_min");
+        lua_pushinteger(L, has_zero ? (lua_Integer)st.zero_col_max[ch] : -1);
+        lua_setfield(L, -2, "zero_col_max");
+        lua_createtable(L, (int)CAMERA_STATS_HIST_BINS, 0);
+        for (uint32_t b = 0; b < CAMERA_STATS_HIST_BINS; b++) {
+            lua_pushinteger(L, (lua_Integer)st.hist[ch][b]);
+            lua_rawseti(L, -2, (lua_Integer)b + 1);
+        }
+        lua_setfield(L, -2, "hist");
+        lua_setfield(L, -2, ch_names[ch]);
+    }
+    return 1;
+}
+
+/* Push "0x<hex>" for a 64-bit value (no leading zeros). */
+static void l_push_hex64(lua_State *L, uint64_t v) {
+    char buf[19];
+    char *p = &buf[sizeof(buf) - 1];
+    *p = '\0';
+    do {
+        *--p = "0123456789abcdef"[v & 0xFu];
+        v >>= 4;
+    } while (v != 0u);
+    *--p = 'x';
+    *--p = '0';
+    lua_pushstring(L, p);
+}
+
+static int l_camera_imx219_capture_status(lua_State *L) {
+    if (!L) {
+        return 0;
+    }
+    struct camrtc_capture_status cs;
+    if (imx219_last_capture_status(&cs) != 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    /* The kernel Lua has 32-bit integers (LUA_32BITS): 64-bit and
+     * full-range 32-bit fields go over as hex strings, and the
+     * timestamps also as 32-bit-safe derived values. */
+    lua_createtable(L, 0, 11);
+    lua_pushinteger(L, (lua_Integer)cs.status);
+    lua_setfield(L, -2, "status");
+    l_push_hex64(L, cs.err_data);
+    lua_setfield(L, -2, "err_data");
+    l_push_hex64(L, cs.notify_bits);
+    lua_setfield(L, -2, "notify_bits");
+    lua_pushinteger(L, (lua_Integer)cs.frame_id);
+    lua_setfield(L, -2, "frame_id");
+    l_push_hex64(L, cs.sof_timestamp);
+    lua_setfield(L, -2, "sof_ts");
+    l_push_hex64(L, cs.eof_timestamp);
+    lua_setfield(L, -2, "eof_ts");
+    /* SOF->EOF in ns (one frame readout, ~23 ms) and SOF in µs modulo
+     * 2^31 (differences between captures stay right across the wrap
+     * for gaps under ~35 min). An EOF before SOF reports -1. */
+    uint64_t d = (cs.eof_timestamp >= cs.sof_timestamp)
+               ? cs.eof_timestamp - cs.sof_timestamp : UINT64_MAX;
+    lua_pushinteger(L, (d > (uint64_t)INT32_MAX) ? -1 : (lua_Integer)d);
+    lua_setfield(L, -2, "sof_eof_ns");
+    lua_pushinteger(L, (lua_Integer)((cs.sof_timestamp / 1000u)
+                                     & (uint64_t)INT32_MAX));
+    lua_setfield(L, -2, "sof_us31");
+    lua_pushinteger(L, (lua_Integer)cs.flags);
+    lua_setfield(L, -2, "flags");
+    lua_pushinteger(L, (lua_Integer)cs.src_stream);
+    lua_setfield(L, -2, "src_stream");
+    lua_pushinteger(L, (lua_Integer)cs.virtual_channel);
+    lua_setfield(L, -2, "vc");
+    return 1;
+}
+
 static const luaL_Reg slm_camera_lib[] = {
+    {"bayer_stats",           l_camera_bayer_stats},
+    {"imx219_capture_status", l_camera_imx219_capture_status},
     {"open",                l_camera_open},
     {"capture",             l_camera_capture},
     {"close",               l_camera_close},

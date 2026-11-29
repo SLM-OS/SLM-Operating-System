@@ -12942,18 +12942,18 @@ int cmd_csidiag(int argc, char *argv[])
 
         /* Echo the most recent capture_status fields too — useful for
          * confirming SOF/EOF timestamps and frame_id increments on
-         * back-to-back csidiag runs. The descriptor ring slot 0 is
-         * NC and stays valid until the next CAPTURE_REQUEST_REQ. */
-        volatile const struct camrtc_capture_status *cs =
-            (volatile const struct camrtc_capture_status *)
-            (camrtc_vi_req_ring_iova() + CAMRTC_DESC_STATUS_OFFSET);
-        uart_printf("  capture_status: status=%u frame_id=%u "
-                    "src_stream=%u vc=%u\r\n",
-                    (unsigned)cs->status, (unsigned)cs->frame_id,
-                    (unsigned)cs->src_stream, (unsigned)cs->virtual_channel);
-        uart_printf("  sof_ts=0x%lx eof_ts=0x%lx (ticks)\r\n",
-                    (unsigned long)cs->sof_timestamp,
-                    (unsigned long)cs->eof_timestamp);
+         * back-to-back csidiag runs. Copied under the driver's lock
+         * (#1235): another task's capture may be rewriting slot 0. */
+        struct camrtc_capture_status cs = {0};
+        if (imx219_last_capture_status(&cs) == 0) {
+            uart_printf("  capture_status: status=%u frame_id=%u "
+                        "src_stream=%u vc=%u\r\n",
+                        (unsigned)cs.status, (unsigned)cs.frame_id,
+                        (unsigned)cs.src_stream, (unsigned)cs.virtual_channel);
+            uart_printf("  sof_ts=0x%lx eof_ts=0x%lx (ticks)\r\n",
+                        (unsigned long)cs.sof_timestamp,
+                        (unsigned long)cs.eof_timestamp);
+        }
     } else {
         uart_printf("  camera_open: rc=%d\r\n", rc);
         if (rc == -2) {
@@ -12969,58 +12969,64 @@ int cmd_csidiag(int argc, char *argv[])
             uart_puts("  imx219: cam_i2c not powered; capture refused "
                       "(no I2C or RCE access made)\r\n");
         } else {
-            /* rc == -3 (capture failed). Decode the descriptor's
-             * capture_status to surface the RCE/VI failure mode
-             * without forcing the user to grep WARN. The descriptor
-             * is valid even on failure — RCE fills it before sending
-             * STATUS_IND. */
-            volatile const struct camrtc_capture_status *cs =
-                (volatile const struct camrtc_capture_status *)
-                (camrtc_vi_req_ring_iova() + CAMRTC_DESC_STATUS_OFFSET);
-            uint32_t code = cs->status;
-            uint64_t notify = cs->notify_bits;
-            uart_printf("  capture_status: status=%u frame_id=%u "
-                        "src_stream=%u vc=%u\r\n",
-                        (unsigned)code, (unsigned)cs->frame_id,
-                        (unsigned)cs->src_stream,
-                        (unsigned)cs->virtual_channel);
-            uart_printf("  err_data=0x%x flags=0x%x notify_bits=0x%lx\r\n",
-                        (unsigned)cs->err_data, (unsigned)cs->flags,
-                        (unsigned long)notify);
-            /* Symbolic decode for the codes most likely to show up on
-             * first-light regressions. Full enum at
-             * `~/slmos-ref/tegra-l4t/l4t-camrtc-capture.h:833`. */
-            static const char *const names[] = {
-                [CAPTURE_STATUS_UNKNOWN]               = "UNKNOWN",
-                [CAPTURE_STATUS_SUCCESS]               = "SUCCESS",
-                [CAPTURE_STATUS_CSIMUX_FRAME]          = "CSIMUX_FRAME",
-                [CAPTURE_STATUS_CSIMUX_STREAM]         = "CSIMUX_STREAM",
-                [CAPTURE_STATUS_CHANSEL_FAULT]         = "CHANSEL_FAULT",
-                [CAPTURE_STATUS_CHANSEL_FAULT_FE]      = "CHANSEL_FAULT_FE",
-                [CAPTURE_STATUS_CHANSEL_COLLISION]     = "CHANSEL_COLLISION",
-                [CAPTURE_STATUS_CHANSEL_SHORT_FRAME]   = "CHANSEL_SHORT_FRAME",
-                [CAPTURE_STATUS_ATOMP_PACKER_OVERFLOW] = "ATOMP_PACKER_OVERFLOW",
-                [CAPTURE_STATUS_ATOMP_FRAME_TRUNCATED] = "ATOMP_FRAME_TRUNCATED",
-                [CAPTURE_STATUS_ATOMP_FRAME_TOSSED]    = "ATOMP_FRAME_TOSSED",
-                [CAPTURE_STATUS_ISPBUF_FIFO_OVERFLOW]  = "ISPBUF_FIFO_OVERFLOW",
-                [CAPTURE_STATUS_SYNC_FAILURE]          = "SYNC_FAILURE",
-                [CAPTURE_STATUS_NOTIFIER_BACKEND_DOWN] = "NOTIFIER_BACKEND_DOWN",
-                [CAPTURE_STATUS_FALCON_ERROR]          = "FALCON_ERROR",
-                [CAPTURE_STATUS_CHANSEL_NOMATCH]       = "CHANSEL_NOMATCH",
-            };
-            const char *name = (code < (sizeof(names) / sizeof(names[0])))
-                             ? names[code] : "?";
-            if (name == NULL) name = "?";
-            uart_printf("  *** Capture FAILED — status=%u (%s).       ***\r\n",
-                        (unsigned)code, name);
-            if (notify & CAPTURE_STATUS_NOTIFY_BIT_FRAME_START_TIMEOUT) {
-                uart_puts("  *** notify: FRAME_START_TIMEOUT — no SOF.   ***\r\n");
-            } else if (notify & CAPTURE_STATUS_NOTIFY_BIT_FRAME_COMPLETION_TIMEOUT) {
-                uart_puts("  *** notify: FRAME_COMPLETION_TIMEOUT —      ***\r\n");
-                uart_puts("  *** SOF arrived but EOF didn't.             ***\r\n");
-            } else if (notify & CAPTURE_STATUS_NOTIFY_BIT_CHANSEL_NO_MATCH) {
-                uart_puts("  *** notify: CHANSEL_NO_MATCH — frame        ***\r\n");
-                uart_puts("  *** received but no channel selector hit.   ***\r\n");
+            /* rc == -3 (capture failed). Decode the capture_status,
+             * copied under the driver's lock (#1235), to surface the
+             * RCE/VI failure mode without forcing the user to grep
+             * WARN. RCE fills it before sending STATUS_IND; there is
+             * none if the capture failed before CAPTURE_REQUEST
+             * completed. */
+            struct camrtc_capture_status cs = {0};
+            if (imx219_last_capture_status(&cs) != 0) {
+                uart_puts("  *** no capture_status: the capture failed before ***\r\n");
+                uart_puts("  *** CAPTURE_REQUEST completed (see WARN above). ***\r\n");
+            } else {
+                uint32_t code = cs.status;
+                uint64_t notify = cs.notify_bits;
+                uart_printf("  capture_status: status=%u frame_id=%u "
+                            "src_stream=%u vc=%u\r\n",
+                            (unsigned)code, (unsigned)cs.frame_id,
+                            (unsigned)cs.src_stream,
+                            (unsigned)cs.virtual_channel);
+                uart_printf("  err_data=0x%x flags=0x%x notify_bits=0x%lx\r\n",
+                            (unsigned)cs.err_data, (unsigned)cs.flags,
+                            (unsigned long)notify);
+                /* Symbolic decode for the codes most likely to show up on
+                 * first-light regressions. Full enum at
+                 * `~/slmos-ref/tegra-l4t/l4t-camrtc-capture.h:833`. */
+                static const char *const names[] = {
+                    [CAPTURE_STATUS_UNKNOWN]               = "UNKNOWN",
+                    [CAPTURE_STATUS_SUCCESS]               = "SUCCESS",
+                    [CAPTURE_STATUS_CSIMUX_FRAME]          = "CSIMUX_FRAME",
+                    [CAPTURE_STATUS_CSIMUX_STREAM]         = "CSIMUX_STREAM",
+                    [CAPTURE_STATUS_CHANSEL_FAULT]         = "CHANSEL_FAULT",
+                    [CAPTURE_STATUS_CHANSEL_FAULT_FE]      = "CHANSEL_FAULT_FE",
+                    [CAPTURE_STATUS_CHANSEL_COLLISION]     = "CHANSEL_COLLISION",
+                    [CAPTURE_STATUS_CHANSEL_SHORT_FRAME]   = "CHANSEL_SHORT_FRAME",
+                    [CAPTURE_STATUS_ATOMP_PACKER_OVERFLOW] = "ATOMP_PACKER_OVERFLOW",
+                    [CAPTURE_STATUS_ATOMP_FRAME_TRUNCATED] = "ATOMP_FRAME_TRUNCATED",
+                    [CAPTURE_STATUS_ATOMP_FRAME_TOSSED]    = "ATOMP_FRAME_TOSSED",
+                    [CAPTURE_STATUS_ISPBUF_FIFO_OVERFLOW]  = "ISPBUF_FIFO_OVERFLOW",
+                    [CAPTURE_STATUS_SYNC_FAILURE]          = "SYNC_FAILURE",
+                    [CAPTURE_STATUS_NOTIFIER_BACKEND_DOWN] = "NOTIFIER_BACKEND_DOWN",
+                    [CAPTURE_STATUS_FALCON_ERROR]          = "FALCON_ERROR",
+                    [CAPTURE_STATUS_CHANSEL_NOMATCH]       = "CHANSEL_NOMATCH",
+                };
+                const char *name = (code < (sizeof(names) / sizeof(names[0])))
+                                 ? names[code] : "?";
+                if (name == NULL) {
+                    name = "?";
+                }
+                uart_printf("  *** Capture FAILED — status=%u (%s).       ***\r\n",
+                            (unsigned)code, name);
+                if (notify & CAPTURE_STATUS_NOTIFY_BIT_FRAME_START_TIMEOUT) {
+                    uart_puts("  *** notify: FRAME_START_TIMEOUT — no SOF.   ***\r\n");
+                } else if (notify & CAPTURE_STATUS_NOTIFY_BIT_FRAME_COMPLETION_TIMEOUT) {
+                    uart_puts("  *** notify: FRAME_COMPLETION_TIMEOUT —      ***\r\n");
+                    uart_puts("  *** SOF arrived but EOF didn't.             ***\r\n");
+                } else if (notify & CAPTURE_STATUS_NOTIFY_BIT_CHANSEL_NO_MATCH) {
+                    uart_puts("  *** notify: CHANSEL_NO_MATCH — frame        ***\r\n");
+                    uart_puts("  *** received but no channel selector hit.   ***\r\n");
+                }
             }
         }
     }

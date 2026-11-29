@@ -79,6 +79,7 @@
  * takes effect on the next frame's sensor clock; expect ~33 ms of
  * settling at 30 fps before the first SOF appears on CSI-2. */
 #define IMX219_REG_MODE_SELECT       0x0100u
+#define IMX219_REG_SW_RESET          0x0103u   /* 0x01 = software reset */
 #define IMX219_MODE_STANDBY          0x00u
 #define IMX219_MODE_STREAMING        0x01u
 
@@ -239,7 +240,11 @@ int imx219_set_mode_binning_1640x1232(void);
  * `imx219_power_on()` AND `imx219_set_mode_binning_1640x1232()`
  * successfully — without the mode-init the sensor stays in
  * default state and never produces a SOF (verified hardware
- * blocker on jetson-nano-1, PR #513).
+ * blocker on jetson-nano-1, PR #513). Call it only after set_mode:
+ * the session then records STREAMING (#1235), so calling it on an
+ * unconfigured sensor would make the next capture skip the mode-init it
+ * needs. Nothing in the tree calls it today; the capture path starts
+ * streaming through the session runner.
  *
  * Returns 0 on success, negative on I²C write error (see
  * `tegra_i2c_write_reg16` for the rc table).
@@ -248,7 +253,10 @@ int imx219_streaming_enable(void);
 
 /*
  * Write IMX219 MODE_SELECT (0x0100) to STANDBY (0x00). Use
- * before `imx219_power_off()` to stop CSI emission cleanly.
+ * before `imx219_power_off()` to stop CSI emission cleanly. Safe on
+ * an open capture session: the session records the stop, and the
+ * next imx219_capture_one_frame restarts streaming on the same RCE
+ * channel (#1235).
  *
  * Returns 0 on success, negative on I²C write error;
  * IMX219_ERR_NOT_POWERED (no MMIO) when the cam_i2c bus is not powered,
@@ -263,10 +271,10 @@ struct camera_frame;
 /*
  * Set the runtime ANALOG_GAIN (reg 0x0157, 8-bit) and DIGITAL_GAIN
  * (reg 0x0158, 16-bit) values. Stored in module-scope statics. When
- * a capture session is already open (see imx219_session_close), the
- * new values are pushed to the sensor over I²C immediately so the
- * next capture uses them; otherwise they're applied on the next
- * mode-init (i.e. the first capture after open).
+ * the sensor is streaming on an open capture session, the new values
+ * are pushed to the sensor over I²C immediately so the next capture
+ * uses them; otherwise they're applied by the mode-init the next
+ * capture runs before it starts streaming.
  *
  * ANALOG_GAIN encoding: register value n maps to gain factor
  * 256/(256-n). Useful values: 0 (1×), 192 (4×), 224 (8×), 232
@@ -288,8 +296,8 @@ void imx219_get_runtime_gain(uint8_t *analog_out, uint16_t *digital_out);
 
 /*
  * Set the runtime EXPOSURE (reg 0x015a, 16-bit, in sensor lines).
- * Pushed live when a capture session is open, otherwise deferred
- * to the next mode-init (same model as the gain setters).
+ * Pushed live while the sensor is streaming, otherwise deferred to
+ * the next mode-init (same model as the gain setters).
  * Useful range for 1640×1232 binning mode is 1..VTS-4 (VTS=1763).
  * Same return codes as imx219_set_runtime_gain. */
 int imx219_set_runtime_exposure(uint16_t lines);
@@ -321,13 +329,16 @@ uint16_t imx219_get_runtime_exposure(void);
  *   6. imx219_set_mode_binning_1640x1232() + streaming_enable +
  *      ~50 ms PLL/AGC settle.
  *
- * Subsequent calls reuse the open VI channel and skip steps 2-6.
- * Step 2 is gated alongside the rest because the LP-11 force at the
- * tail of power_on writes MODE_SELECT=1 then MODE_SELECT=0, which
- * would knock a streaming sensor back into standby and every
- * follow-up capture would time out waiting for an SOF. Skipping
- * also avoids exhausting the small RCE channel pool (~35 channels
- * per power-on with no CHANNEL_RELEASE op available). Every call then:
+ * Subsequent calls reuse the open VI channel and skip steps 3-5,
+ * which avoids exhausting the small RCE channel pool (~35 channels
+ * per power-on with no CHANNEL_RELEASE op available). Steps 2 and 6
+ * depend on the sensor state (`imx219_session.h`, #1235): on a
+ * streaming sensor both are skipped, because the LP-11 force at the
+ * tail of power_on writes MODE_SELECT=1 then MODE_SELECT=0 and would
+ * knock it into standby; on a sensor that something stopped
+ * (`imx219_streaming_disable`, e.g. from csidiag, or the `imx219`
+ * command's power_on) step 6 runs again, with step 2 first if the
+ * sensor was powered off. Every call then:
  *
  *   7. Builds the per-frame descriptor (vi_channel_config +
  *      memoryinfo ring slot 0) with a monotonically-increasing
@@ -359,9 +370,10 @@ uint16_t imx219_get_runtime_exposure(void);
 int imx219_capture_one_frame(struct camera_frame *out);
 
 /*
- * Drop the cached capture session: stop streaming and clear the
- * "session open" flag so the next imx219_capture_one_frame re-runs
- * the full RCE bring-up. The RCE-side VI channel currently leaks
+ * Drop the cached capture session: stop streaming and forget the RCE
+ * channel so the next imx219_capture_one_frame re-runs the full RCE
+ * bring-up. Not needed to recover from a stream-off: the next
+ * capture restarts streaming on the open channel by itself. The RCE-side VI channel currently leaks
  * (no CHANNEL_RELEASE / STREAM_CLOSE op wired up in
  * camrtc_capture); after roughly 35 closes-then-opens, RCE will
  * refuse the next CHANNEL_SETUP and capture wedges until the next
@@ -378,3 +390,20 @@ void imx219_session_close(void);
 /* True if a capture session is currently open (i.e. the next
  * imx219_capture_one_frame will skip the RCE bring-up). */
 bool imx219_session_is_open(void);
+
+/* Defined in `kernel/include/camrtc_capture.h`. */
+struct camrtc_capture_status;
+
+/*
+ * Copy the capture_status RCE wrote for the most recent
+ * CAPTURE_REQUEST (successful or not): status, err_data, notify_bits,
+ * frame_id, SOF/EOF timestamps (ns), stream, VC, flags. The
+ * nvcsi_err_status member is not copied. Used by
+ * scripts/camera_metrics.lua through slm.camera.imx219_capture_status
+ * (#1235).
+ *
+ * Returns 0 on success, -1 on NULL, or if the most recent
+ * imx219_capture_one_frame call failed before its CAPTURE_REQUEST got
+ * a STATUS_IND (or none has run since boot). QEMU stub returns -1.
+ */
+int imx219_last_capture_status(struct camrtc_capture_status *out);

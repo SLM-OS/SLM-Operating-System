@@ -291,6 +291,50 @@ int imx219_power_on(void)
 }
 C
 
+expect_extra "a locking wrapper over power_on_hw passes" --imx219 0 - <<'C'
+int imx219_power_on(void)
+{
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return -103;
+    }
+    int rc = imx219_power_on_locked();
+    imx219_session_unlock(&imx219_sess);
+    return rc;
+}
+
+static int imx219_power_on_hw(void)
+{
+    int rc = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)
+           ? 0 : tegra_i2c_cam_bring_up();
+    return rc;
+}
+C
+
+expect_extra "power_on_hw without the bring-up call fails" --imx219 1 "imx219_power_on_hw calls tegra_i2c_cam_bring_up\\(\\) 0 times" <<'C'
+int imx219_power_on(void)
+{
+    return tegra_i2c_cam_bring_up();
+}
+
+static int imx219_power_on_hw(void)
+{
+    return 0;
+}
+C
+
+expect_extra "power_on_hw calling tegra_i2c_init fails" --imx219 1 "imx219_power_on_hw calls tegra_i2c_init" <<'C'
+int imx219_power_on(void)
+{
+    return imx219_power_on_locked();
+}
+
+static int imx219_power_on_hw(void)
+{
+    (void)tegra_i2c_cam_bring_up();
+    return tegra_i2c_init(&tegra_i2c_cam_bus);
+}
+C
+
 if [[ "$fails" -ne 0 ]]; then
     echo "test-check-cam-i2c-cold-order: $fails failure(s)"
     exit 1

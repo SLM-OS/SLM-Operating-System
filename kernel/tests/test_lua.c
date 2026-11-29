@@ -3533,6 +3533,81 @@ static void test_slm_dofile_executes_script(void)
 }
 
 /*
+ * Test: scripts/camera_metrics.lua (#1235) runs end to end against the
+ * mock camera. The embedded copy is written to the filesystem and run
+ * with arg = {"3", "mock", "reopen", "zeros"}; the script's camera_metrics_result global
+ * must show every capture succeeding, ten frames of Bayer statistics
+ * whose R mean matches the mock frame (68800600 / 505120, the value
+ * test_camera.c pins), and an MNIST argmax.
+ */
+extern const unsigned char demo_camera_metrics_lua_start[];
+extern const unsigned char demo_camera_metrics_lua_end[];
+extern const uint8_t mock_camera_frame_start[] __attribute__((weak));
+
+static void test_slm_camera_metrics_script_mock(void)
+{
+    if (mock_camera_frame_start == NULL) {
+        TEST_IGNORE_MESSAGE("mock frame not embedded");
+        return;
+    }
+    const char *path = "/mnt/files/camera_metrics_test.lua";
+    const char *subpath = NULL;
+    void *mnt = vfs_get_mount_ctx(path, &subpath);
+    if (!mnt) {
+        TEST_IGNORE_MESSAGE("LittleFS not mounted");
+        return;
+    }
+    int fd = littlefs_file_open(mnt, subpath,
+                                TEST_LFS_O_WRONLY | TEST_LFS_O_CREAT | TEST_LFS_O_TRUNC);
+    TEST_ASSERT_MESSAGE(fd >= 0, "Failed to create metrics script");
+    littlefs_file_write(mnt, fd, demo_camera_metrics_lua_start,
+                        (size_t)(demo_camera_metrics_lua_end -
+                                 demo_camera_metrics_lua_start));
+    littlefs_file_close(mnt, fd);
+
+    lua_State *L = test_lua_open_admin();
+    TEST_ASSERT_NOT_NULL(L);
+    TEST_ASSERT_EQUAL_INT(0, lua_slm_dostring(L, "arg = { '3', 'mock', 'reopen', 'zeros' }"));
+    int run_rc = lua_slm_dofile(L, path);
+    /* Unload the MNIST model the script loaded before any assertion,
+     * so a failure here can't leave the model-loader suite a
+     * non-empty registry. */
+    lua_slm_dostring(L, "local r = camera_metrics_result\n"
+                        "metrics_test_model_id = r and r.model_loaded and r.model_id or nil\n");
+    lua_getglobal(L, "metrics_test_model_id");
+    if (lua_isinteger(L, -1)) {
+        rust_model_unload((uint32_t)lua_tointeger(L, -1));
+    }
+    lua_pop(L, 1);
+    TEST_ASSERT_EQUAL_INT(0, run_rc);
+    const char *check =
+        "local r = camera_metrics_result\n"
+        "assert(type(r) == 'table', 'result table')\n"
+        /* open + 3 b2b + reopen open + 5 + 10 bayer + MNIST capture + preprocess. */
+        "assert(r.total_n == 22 and r.total_ok == 22, 'captures ' .. tostring(r.total_ok) .. '/' .. tostring(r.total_n))\n"
+        "assert(r.phases.b2b.success == 3, 'b2b success')\n"
+        "assert(r.phases.reopen.success == 5, 'reopen success')\n"
+        "assert(r.bayer_frames == 10, 'bayer frames')\n"
+        "for _, c in ipairs({'R', 'Gr', 'Gb', 'B'}) do\n"
+        "  local b = r.bayer[c]\n"
+        /* Fixed-point values pinned in test_camera.c's mean/var test. */
+        "  assert(b.mean_milli == 136206, c .. ' mean_milli ' .. tostring(b.mean_milli))\n"
+        "  assert(b.var_milli == 100787198, c .. ' var_milli ' .. tostring(b.var_milli))\n"
+        "  assert(math.abs(b.mean - 136.206) < 0.01, c .. ' mean ' .. tostring(b.mean))\n"
+        "  assert(math.abs(b.var - 100787.198) < 1, c .. ' var ' .. tostring(b.var))\n"
+        "  assert(b.min == 0 and b.max == 1023, c .. ' range')\n"
+        "  assert(b.zeros == 403480 and b.zero_rows == 616, c .. ' zeros ' .. tostring(b.zeros))\n"
+        /* The mock frame never changes: no frame-to-frame spread. */
+        "  assert(b.frame_mean_std == 0, c .. ' frame_mean_std ' .. tostring(b.frame_mean_std))\n"
+        /* hist holds counts summed over the bayer_frames frames. */
+        "  assert(b.hist[1] == 10 * 410256 and b.hist[16] == 10 * 45496, c .. ' hist')\n"
+        "end\n"
+        "assert(math.type(r.mnist) == 'integer' and r.mnist >= 0 and r.mnist <= 9, 'mnist argmax')\n";
+    TEST_ASSERT_EQUAL_INT(0, lua_slm_dostring(L, check));
+    test_lua_close(L);
+}
+
+/*
  * Test: lua_slm_dofile with syntax error in file fails gracefully
  */
 static void test_slm_dofile_syntax_error(void)
@@ -4386,6 +4461,7 @@ int test_suite_lua(void)
     RUN_TEST(test_slm_dofile_nonexistent);
     RUN_TEST(test_slm_dofile_null_safe);
     RUN_TEST(test_slm_dofile_executes_script);
+    RUN_TEST(test_slm_camera_metrics_script_mock);
     RUN_TEST(test_slm_dofile_syntax_error);
     RUN_TEST(test_slm_dofile_empty_file);
     RUN_TEST(test_slm_dofile_uses_slm_api);

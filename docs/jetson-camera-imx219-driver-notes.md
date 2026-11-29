@@ -443,6 +443,104 @@ What SLM-OS does need to recreate from scratch:
   origin (0,0). The bring-up math in this doc assumes that
   convention.
 
+### Capture session: RCE channel vs sensor state (#1235, November 2026)
+
+PR #836 cached the capture session so that CHANNEL_SETUP runs once
+(the RCE VI channel pool has no release and runs out after ~35
+setups). Its single "session open" flag stood both for "the channel
+exists" and for "the sensor is streaming". Two callers put the sensor
+in standby without clearing it: `csidiag` (stream-off at its end) and
+the `imx219` shell command (`imx219_power_on`'s LP-11 step,
+MODE_SELECT 1->0). The next capture skipped sensor bring-up and timed
+out after the 1.5 s frame-start timeout:
+
+```
+status=14 (FALCON_ERROR) err_data=0x1
+notify_bits=0x400002000000 = FRAME_START_TIMEOUT (bit 25) | CHANSEL_NO_MATCH (bit 46)
+```
+
+Reproduced on jetson-nano-1 after a UEFI-direct boot with `csidiag`
+twice, and with `imx219` followed by a Lua capture. Closing the session
+first (`slm.camera.imx219_session_reset()`, full bring-up) made the
+next capture succeed, which isolates the cause to the skipped sensor
+restart.
+
+`kernel/drivers/camera/imx219_session.c` now tracks the two facts
+separately and runs the capture sequence itself
+(`imx219_session_capture_locked`) over an ops table the driver fills
+with its real steps, so the step selection is QEMU-tested with fake ops.
+A capture on an open channel re-runs mode-init and stream-on, plus
+power-on if the sensor was powered off, without a new CHANNEL_SETUP; on
+a streaming sensor it does no sensor-side I2C. A capture that ends with
+no frame (status != SUCCESS or no STATUS_IND) marks the stream stopped,
+so the next one restarts it. Gain/exposure setters write live only to
+a streaming sensor; otherwise the restart's mode-init applies them.
+
+Register writes: every IMX219 register write goes through one funnel,
+`imx219_session_write_table` (driver side `imx219_write_table` and the
+single I2C writer `imx219_i2c_write_reg`), and the funnel reports each
+MODE_SELECT write to the session itself. MODE_SELECT may only be written
+as one byte: the funnel refuses, before writing anything, a table with a
+16-bit entry at 0x0100 or 0x00FF, a 1-byte entry whose value doesn't fit
+in a byte, or a width other than 1 or 2. The byte written to 0x0100 then
+decides: 0x01 is a stream start once the write succeeded, any other byte
+a stop. A write touching the software-reset register 0x0103 is a stop
+too, attempted or successful. So the session is right however a
+register table is declared. Stream start/stop
+(`imx219_mode_select_write`) is a one-entry table, and mode-init's
+stream-off comes from `imx219_common_regs[0]` (MODE_SELECT=0) through
+the same funnel, which is the one source of truth in the driver; the
+capture runner also marks the stop before mode-init in its own
+platform-independent state. `make check-imx219-session` keeps every
+write on the funnel and checks the locking below.
+
+Locking: the session carries a sleeping pi_mutex, because the callers
+really are concurrent: `csidiag`, `imx219` and plain `lua` are not
+serialized by the shell dispatcher, telnet and SSH shells run in their
+own tasks, and `slm.camera.open` / `capture` / `bayer_stats` are in the
+non-admin Lua library. A capture can hold the lock for up to ~2 s
+waiting on RCE, which is why it is not an IRQs-off spinlock. A capture
+checks the cam_i2c bus (`imx219_cam_bus_check`, the body of
+`imx219_cam_bus_ensure_powered`) under the lock, as its first step and
+before `camrtc_capture_init`, so a bus bring-up never races another
+task's capture or sensor write, and a refused capture still never starts
+RCE. The bus-level functions (`imx219_cam_bus_*`) take no session lock:
+they touch only the bus and its wedged flag.
+
+Every public `imx219_*` function is a thin wrapper: take the lock, call
+one static helper, unlock, return the helper's value. The helpers
+expect the lock held, never take it and never call a public function;
+`make check-imx219-session` enforces the shape, including the refusal
+value each wrapper returns. pi_mutex has no recursion check, so
+`imx219_session_lock` refuses (one WARN, `IMX219_SESS_ERR_RECURSIVE`)
+when the calling task already holds the lock, instead of hanging it.
+
+pi_mutex has no owner-death recovery either: a task killed while
+holding the lock leaves the camera locked, and every later camera call
+blocks, until reboot.
+
+`csidiag` reports `frame_id` from the sensor's frame counter, so it
+counts frames since streaming last started (2 right after a restart,
+hundreds after a Lua session left the sensor streaming).
+
+### Camera metrics script
+
+`lua-admin /mnt/files/camera_metrics.lua [N] [camera] [reopen] [zeros]`
+(`scripts/camera_metrics.lua`) prints `metrics <kind> key=value` rows:
+N back-to-back captures (status, err_data, notify_bits, frame_id, SOF/EOF
+in ns, wall time, per-phase summary; frame_id is the sensor's 8-bit
+counter, so monotonic is judged modulo 256), per-Bayer-channel
+mean/variance/16-bin histogram over 10 frames plus the stddev of the
+per-frame means (`slm.camera.bayer_stats`, computed in C on the last
+frame without a second capture), the gain/exposure response over the
+`camera_sweep.lua` grid plus E=400/800/1600 at A=232 D=0x0200 (each
+setting written live; the first frame after it is reported separately),
+and the MNIST argmax and logits. `metrics end` counts every capture the
+script made. The close/re-open phase is opt-in (`reopen`) because each
+one leaks an RCE channel. `zeros` adds, per Bayer frame and channel, the
+count, distinct rows and row/column range of zero samples, to tell a VI
+or packer artefact (whole rows, a band) from sensor pixels.
+
 ### Tegra HSI2C — T194/T234 register set vs T210 (April 2026)
 
 Live debugging of the CHIP_ID readback turned up a non-obvious

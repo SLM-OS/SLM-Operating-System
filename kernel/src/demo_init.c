@@ -45,6 +45,8 @@ extern const unsigned char demo_camera_sweep_lua_start[];
 extern const unsigned char demo_camera_sweep_lua_end[];
 extern const unsigned char demo_camera_flatfield_lua_start[];
 extern const unsigned char demo_camera_flatfield_lua_end[];
+extern const unsigned char demo_camera_metrics_lua_start[];
+extern const unsigned char demo_camera_metrics_lua_end[];
 
 int demo_init(void)
 {
@@ -161,6 +163,18 @@ int demo_init(void)
                             (size_t)(demo_camera_flatfield_lua_end -
                                      demo_camera_flatfield_lua_start));
         littlefs_file_close(mnt, fcf);
+    }
+
+    /* IMX219 capture metrics (#1235) — back-to-back capture status,
+     * per-Bayer-channel statistics, gain/exposure response and the
+     * MNIST result as greppable key=value rows. */
+    int fcm = littlefs_file_open(mnt, "/camera_metrics.lua",
+                                 LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
+    if (fcm >= 0) {
+        littlefs_file_write(mnt, fcm, demo_camera_metrics_lua_start,
+                            (size_t)(demo_camera_metrics_lua_end -
+                                     demo_camera_metrics_lua_start));
+        littlefs_file_close(mnt, fcm);
     }
 
     /* #64: boot-time model preload config. One model name per line.

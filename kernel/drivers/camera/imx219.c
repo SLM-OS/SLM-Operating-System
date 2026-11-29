@@ -22,26 +22,47 @@
 #include "boot_source.h"
 #include "debug.h"
 #include "i2c_tegra.h"
+#include "imx219_session.h"
 
 _Static_assert(IMX219_ERR_NOT_POWERED == TEGRA_I2C_ERR_NOT_POWERED,
     "imx219 passes the bus-level refusal through unchanged");
 
 #if defined(PLATFORM_JETSON_ORIN_NANO)
-
-#include <stddef.h>
-#include <stdint.h>
-
-#include "boot_source.h"
 #include "bpmp.h"
 #include "cache.h"
 #include "camera.h"
 #include "camrtc.h"
 #include "camrtc_capture.h"
-#include "debug.h"
 #include "gpio_tegra.h"
-#include "i2c_tegra.h"
 #include "tegra234_clocks.h"
 #include "timer.h"
+#endif
+
+/* The live capture session (RCE channel + sensor state) and its lock;
+ * see the locking note above imx219_runtime_analog_gain. Every
+ * function below that changes the sensor state reports it here, so
+ * imx219_capture_one_frame can tell a streaming sensor from one that
+ * csidiag or the `imx219` command put in standby (#1235). */
+static struct imx219_session imx219_sess = IMX219_SESSION_INIT;
+
+static int imx219_write_table(const struct imx219_reg_seq *seq, size_t n);
+
+/* Stream start/stop: a one-entry table through the register funnel,
+ * which reports it to the session (imx219_session_write_table). Caller
+ * holds imx219_sess.lock. */
+static int imx219_mode_select_write(uint8_t mode)
+{
+    const struct imx219_reg_seq seq[1] = {
+        { IMX219_REG_MODE_SELECT, mode, 1u },
+    };
+    return imx219_write_table(seq, 1u);
+}
+
+static int imx219_read_chip_id_locked(uint16_t *out_chip_id);
+static int imx219_set_mode_locked(void);
+static int imx219_capture_locked(struct camera_frame *out);
+
+#if defined(PLATFORM_JETSON_ORIN_NANO)
 
 /* IMX219 datasheet timing. The regulator-settle wait used in the
  * Linux tegracam driver isn't applied here because we deliberately
@@ -77,7 +98,27 @@ static void imx219_dump_gpio(struct gpio_tegra_pin *pin)
          pin->name, (unsigned)enable, (unsigned)outval, (unsigned)input);
 }
 
+static int imx219_power_on_hw(void);
+
+/* Caller holds imx219_sess.lock. */
+static int imx219_power_on_locked(void)
+{
+    int rc = imx219_power_on_hw();
+    imx219_session_note_power_on(&imx219_sess, rc == 0);
+    return rc;
+}
+
 int imx219_power_on(void)
+{
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return IMX219_SESS_ERR_RECURSIVE;
+    }
+    int rc = imx219_power_on_locked();
+    imx219_session_unlock(&imx219_sess);
+    return rc;
+}
+
+static int imx219_power_on_hw(void)
 {
     /* Step 1: XCLK. Linux applies the DT's assigned-clock-rates
      * (24 MHz) at probe and only then clk_prepare_enable()s xclk in
@@ -169,7 +210,7 @@ int imx219_power_on(void)
     }
 
     uint16_t chip_id = 0;
-    rc = imx219_read_chip_id(&chip_id);
+    rc = imx219_read_chip_id_locked(&chip_id);
     if (rc != 0) {
         WARN("imx219: chip_id read rc=%d", rc);
         struct tegra_i2c_regdump_entry regs[10] = {0};
@@ -206,17 +247,13 @@ int imx219_power_on(void)
      * usleep_range pattern. Errors logged + propagated; the
      * sensor is responsive on I²C at this point so a failure
      * here means something is fundamentally wrong with the bus. */
-    rc = tegra_i2c_write_reg16(&tegra_i2c_cam_bus, IMX219_I2C_ADDR,
-                               IMX219_REG_MODE_SELECT,
-                               IMX219_MODE_STREAMING);
+    rc = imx219_mode_select_write(IMX219_MODE_STREAMING);
     if (rc != 0) {
         WARN("imx219: LP-11 force step 1 (MODE_SELECT=1) rc=%d", rc);
         return -4;
     }
     timer_busy_wait_us(110u);
-    rc = tegra_i2c_write_reg16(&tegra_i2c_cam_bus, IMX219_I2C_ADDR,
-                               IMX219_REG_MODE_SELECT,
-                               IMX219_MODE_STANDBY);
+    rc = imx219_mode_select_write(IMX219_MODE_STANDBY);
     if (rc != 0) {
         WARN("imx219: LP-11 force step 2 (MODE_SELECT=0) rc=%d", rc);
         return -4;
@@ -227,17 +264,28 @@ int imx219_power_on(void)
     return 0;
 }
 
-void imx219_power_off(void)
+/* Reverse the bring-up: assert reset, gate XCLK. cam_pwr is left
+ * alone (Linux's observed state has PH.03 LOW even during active
+ * streaming, so we never drove it). Errors logged but not
+ * propagated — power-off is best-effort cleanup. Caller holds
+ * imx219_sess.lock. */
+static void imx219_power_off_locked(void)
 {
-    /* Reverse the bring-up: assert reset, gate XCLK. cam_pwr is left
-     * alone (Linux's observed state has PH.03 LOW even during active
-     * streaming, so we never drove it). Errors logged but not
-     * propagated — power-off is best-effort cleanup. */
     (void)gpio_tegra_set_value(&gpio_tegra_cam_reset, 0);
+    imx219_session_note_power_off(&imx219_sess);
     int rc = bpmp_clk_disable(TEGRA234_CLK_EXTPERIPH1);
     if (rc != 0) {
         INFO("imx219: clk_disable(EXTPERIPH1) rc=%d", rc);
     }
+}
+
+void imx219_power_off(void)
+{
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return;
+    }
+    imx219_power_off_locked();
+    imx219_session_unlock(&imx219_sess);
 }
 
 #endif /* PLATFORM_JETSON_ORIN_NANO: power_on / power_off */
@@ -341,7 +389,11 @@ static int imx219_cam_bus_bring_up(void)
     return tegra_i2c_cam_bring_up();
 }
 
-int imx219_cam_bus_ensure_powered(void)
+/* The bus check proper. Touches only the bus and the wedged flag, never
+ * the sensor session; the capture path calls it under imx219_sess.lock
+ * (imx219_capture_locked), other callers through
+ * imx219_cam_bus_ensure_powered(). */
+static int imx219_cam_bus_check(void)
 {
     if (tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)) {
         return 0;
@@ -368,7 +420,23 @@ int imx219_cam_bus_ensure_powered(void)
     return rc;
 }
 
+int imx219_cam_bus_ensure_powered(void)
+{
+    return imx219_cam_bus_check();
+}
+
 int imx219_read_chip_id(uint16_t *out_chip_id)
+{
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return IMX219_SESS_ERR_RECURSIVE;
+    }
+    int rc = imx219_read_chip_id_locked(out_chip_id);
+    imx219_session_unlock(&imx219_sess);
+    return rc;
+}
+
+/* Caller holds imx219_sess.lock. */
+static int imx219_read_chip_id_locked(uint16_t *out_chip_id)
 {
     if (!out_chip_id) return -1;
 
@@ -389,12 +457,7 @@ int imx219_read_chip_id(uint16_t *out_chip_id)
  * but with width carried explicitly per entry instead of via the
  * CCI_REG8 / CCI_REG16 macros (which encode width in the upper
  * bits of the address — fine for kernel regmap, overkill here). */
-struct imx219_reg_seq {
-    uint16_t reg;        /* 16-bit register address */
-    uint16_t val;        /* up to 16-bit value */
-    uint8_t  width;      /* 1 or 2 — bytes to write big-endian */
-};
-
+/* struct imx219_reg_seq lives in imx219_session.h with the funnel. */
 #define R8(addr,  v)  { (addr), (v), 1 }
 #define R16(addr, v)  { (addr), (v), 2 }
 
@@ -535,39 +598,48 @@ static const struct imx219_reg_seq imx219_default_ctrls_binning[] = {
  * exposure} from lua-admin when scene changes; see scripts/
  * camera_sweep.lua for an A×D matrix at fixed exposure.
  *
- * Single-task contract — applies to every static below this point
- * in the file (runtime gain/exposure trio, session_open, capture_seq).
- * All reads/writes come from the shell task on CPU 0: capture path
- * via cmd_imx219, setters via lua-admin. The shell dispatcher
- * serializes mutating commands, so no lock is needed. If anyone ever
- * moves capture to a worker task they must add one — otherwise a
- * concurrent capture + setter can interleave I²C writes against the
- * sensor and the runtime-gain statics can be torn-read by the
- * capture path's mode-init. */
+ * Locking: these statics, imx219_sess and imx219_status_valid are read
+ * and written only with imx219_sess.lock held (a sleeping pi_mutex, see
+ * imx219_session.h). The callers are concurrent: csidiag, imx219 and
+ * plain `lua` are not serialized by the shell dispatcher
+ * (mutates=false), telnet and SSH shells run in their own tasks, and
+ * slm.camera.open / capture / bayer_stats are in the non-admin Lua
+ * library.
+ *
+ * Every public function below is a thin wrapper: take the lock (or
+ * return an error if this task already holds it), call one static
+ * helper, unlock, return the helper's value. The static helpers and the
+ * capture ops expect the lock held; they never take it and never call
+ * a public function. The cam_i2c bus-level functions above
+ * (imx219_cam_bus_*) are the exception: they take no session lock and
+ * touch only the bus and its wedged flag; the capture path runs the bus
+ * check under the lock. make check-imx219-session enforces all of this.
+ *
+ * The pi_mutex has no owner-death recovery: a task killed while it
+ * holds the lock (scheduler_terminate_task mid-capture, for example)
+ * leaves it held, and every later camera call from any task blocks for
+ * the rest of the boot without a WARN. Recovery is a reboot. */
 static uint8_t  imx219_runtime_analog_gain  = 232u;
 static uint16_t imx219_runtime_digital_gain = 0x0200u;
 static uint16_t imx219_runtime_exposure     = 0x0640u;
 
-/* Capture-session caching. The first call to imx219_capture_one_frame
- * does the full RCE bring-up (PHY_STREAM_OPEN, CSI_SET_CONFIG,
- * CHANNEL_SETUP, mode-init, streaming_enable, settle); subsequent
- * calls reuse the same VI channel and just rewrite slot 0 + fire
- * CAPTURE_REQUEST. This avoids exhausting RCE's small per-VI channel
- * pool — empirically the pool runs out around 35 CHANNEL_SETUP_REQs
- * with no matching CHANNEL_RELEASE, after which capture wedges until
- * power-cycle. CAPTURE_RELEASE_REQ / STREAM_CLOSE_REQ aren't yet
- * implemented in camrtc_capture; closing a session just clears the
- * flag, so the *next* capture re-runs the full bring-up but the
- * channels held by the old session leak until power-cycle. Net win:
- * a flat-field calibration sweep that captures hundreds of frames
- * stays inside one channel allocation instead of overflowing.
+/* Capture-session caching (PR #836, reworked for #1235). The first
+ * capture on a session does the full RCE bring-up (PHY_STREAM_OPEN,
+ * CSI_SET_CONFIG, CHANNEL_SETUP) and later captures reuse the same VI
+ * channel, rewriting slot 0 and firing CAPTURE_REQUEST. This avoids
+ * exhausting RCE's small per-VI channel pool: empirically it runs out
+ * around 35 CHANNEL_SETUP_REQs with no matching CHANNEL_RELEASE, after
+ * which capture wedges until power-cycle. CAPTURE_RELEASE_REQ /
+ * STREAM_CLOSE_REQ aren't implemented in camrtc_capture yet, so
+ * imx219_session_close only forgets the channel; the next capture
+ * re-runs the RCE bring-up and the old channel leaks until
+ * power-cycle.
  *
- * imx219_capture_seq is the per-session capture counter, written
- * into capture_descriptor.sequence. RCE expects monotonically-
- * increasing sequence per channel; reusing 1 across captures was
- * fine before because each capture got a fresh channel. */
-static bool     imx219_session_open = false;
-static uint32_t imx219_capture_seq  = 0u;
+ * The sensor side is tracked apart from the channel (imx219_sess,
+ * imx219_session.h): a capture on an open channel re-runs mode-init
+ * and stream-on whenever something stopped streaming, without
+ * touching RCE. imx219_sess.capture_seq (capture_descriptor.sequence)
+ * rises monotonically per channel, as RCE expects. */
 
 /* Push the runtime gain + exposure trio to the sensor over I²C.
  * Used both by mode-init (always) and by the live setters when a
@@ -575,29 +647,14 @@ static uint32_t imx219_capture_seq  = 0u;
  * next capture without a session reset). */
 static int imx219_apply_runtime_gain_exposure(void)
 {
-    int rc = tegra_i2c_write_reg16(&tegra_i2c_cam_bus, IMX219_I2C_ADDR,
-                                   0x0157, imx219_runtime_analog_gain);
-    if (rc == IMX219_ERR_NOT_POWERED) {
-        WARN("imx219: cam_i2c not powered; gain/exposure not written");
-        return rc;
-    }
-    if (rc != 0) {
-        WARN("imx219: ANALOG_GAIN write failed rc=%d", rc);
-        return rc;
-    }
-    rc = tegra_i2c_write_reg16_val16(&tegra_i2c_cam_bus, IMX219_I2C_ADDR,
-                                     0x0158, imx219_runtime_digital_gain);
-    if (rc != 0) {
-        WARN("imx219: DIGITAL_GAIN write failed rc=%d", rc);
-        return rc;
-    }
-    rc = tegra_i2c_write_reg16_val16(&tegra_i2c_cam_bus, IMX219_I2C_ADDR,
-                                     0x015a, imx219_runtime_exposure);
-    if (rc != 0) {
-        WARN("imx219: EXPOSURE write failed rc=%d", rc);
-        return rc;
-    }
-    return 0;
+    /* ANALOG_GAIN, DIGITAL_GAIN, EXPOSURE; a failure is WARNed by the
+     * table writer with the register it stopped at. */
+    const struct imx219_reg_seq seq[3] = {
+        R8 (0x0157, imx219_runtime_analog_gain),
+        R16(0x0158, imx219_runtime_digital_gain),
+        R16(0x015a, imx219_runtime_exposure),
+    };
+    return imx219_write_table(seq, 3u);
 }
 
 #undef R8
@@ -607,54 +664,64 @@ static int imx219_apply_runtime_gain_exposure(void)
  * I²C primitive. Returns 0 on success, or the first failing
  * write's negative rc — leaves the sensor in a half-configured
  * state on failure (caller should power-cycle). */
+/* The one I2C writer of the driver (make check-imx219-session): called
+ * only through imx219_session_write_table, which reports every
+ * MODE_SELECT write to the session. */
+static int imx219_i2c_write_reg(void *ctx, uint16_t reg, uint16_t val,
+                                uint8_t width)
+{
+    (void)ctx;
+    if (width == 2u) {
+        return tegra_i2c_write_reg16_val16(&tegra_i2c_cam_bus, IMX219_I2C_ADDR,
+                                           reg, val);
+    }
+    return tegra_i2c_write_reg16(&tegra_i2c_cam_bus, IMX219_I2C_ADDR, reg,
+                                 (uint8_t)val);
+}
+
 static int imx219_write_table(const struct imx219_reg_seq *seq, size_t n)
 {
-    for (size_t i = 0; i < n; i++) {
-        int rc;
-        if (seq[i].width == 2u) {
-            rc = tegra_i2c_write_reg16_val16(&tegra_i2c_cam_bus,
-                                             IMX219_I2C_ADDR,
-                                             seq[i].reg,
-                                             seq[i].val);
-        } else {
-            rc = tegra_i2c_write_reg16(&tegra_i2c_cam_bus,
-                                       IMX219_I2C_ADDR,
-                                       seq[i].reg,
-                                       (uint8_t)seq[i].val);
-        }
-        if (rc == IMX219_ERR_NOT_POWERED) {
-            WARN("imx219: cam_i2c not powered; register table not written");
-            return rc;
-        }
-        if (rc != 0) {
-            WARN("imx219: I²C write reg=0x%04x val=0x%04x w=%u failed rc=%d "
-                 "at table index %zu",
-                 (unsigned)seq[i].reg, (unsigned)seq[i].val,
-                 (unsigned)seq[i].width, rc, i);
-            return rc;
-        }
+    size_t at = 0u;
+    int rc = imx219_session_write_table(&imx219_sess, seq, n,
+                                        imx219_i2c_write_reg, NULL, &at);
+    if (rc == IMX219_ERR_NOT_POWERED) {
+        WARN("imx219: cam_i2c not powered; register table not written");
+    } else if (rc != 0 && seq != NULL && at < n) {
+        WARN("imx219: I²C write reg=0x%04x val=0x%04x w=%u failed rc=%d "
+             "at table index %zu",
+             (unsigned)seq[at].reg, (unsigned)seq[at].val,
+             (unsigned)seq[at].width, rc, at);
     }
-    return 0;
+    return rc;
 }
 
 int imx219_set_mode_binning_1640x1232(void)
 {
-    /* 1. Common init (31 writes). */
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return IMX219_SESS_ERR_RECURSIVE;
+    }
+    int rc = imx219_set_mode_locked();
+    imx219_session_unlock(&imx219_sess);
+    return rc;
+}
+
+/* Caller holds imx219_sess.lock. */
+static int imx219_set_mode_locked(void)
+{
+    /* 1. Common init (31 writes). Its first entry is MODE_SELECT=0,
+     * which the register funnel reports as a stream stop, so from here
+     * on the session has the sensor in standby whatever it was doing. */
     int rc = imx219_write_table(imx219_common_regs,
                                 sizeof(imx219_common_regs)
                                 / sizeof(imx219_common_regs[0]));
     if (rc != 0) return rc;
 
     /* 2. Lane mode — 2 D-PHY lanes for IMX219-A. */
-    rc = tegra_i2c_write_reg16(&tegra_i2c_cam_bus, IMX219_I2C_ADDR,
-                               IMX219_REG_CSI_LANE_MODE,
-                               IMX219_LANE_MODE_2LANE);
-    if (rc == IMX219_ERR_NOT_POWERED) {
-        WARN("imx219: cam_i2c not powered; CSI_LANE_MODE not written");
-        return rc;
-    }
+    static const struct imx219_reg_seq lane_mode[1] = {
+        { IMX219_REG_CSI_LANE_MODE, IMX219_LANE_MODE_2LANE, 1u },
+    };
+    rc = imx219_write_table(lane_mode, 1u);
     if (rc != 0) {
-        WARN("imx219: CSI_LANE_MODE write failed rc=%d", rc);
         return rc;
     }
 
@@ -685,54 +752,105 @@ int imx219_set_mode_binning_1640x1232(void)
     return 0;
 }
 
-int imx219_set_runtime_gain(uint8_t analog, uint16_t digital)
+/* The setters live-update a streaming sensor. A sensor that isn't
+ * streaming picks the values up from mode-init, which runs before
+ * streaming restarts on the next capture. Caller holds the lock. */
+static int imx219_set_runtime_gain_locked(uint8_t analog, uint16_t digital)
 {
     imx219_runtime_analog_gain  = analog;
     imx219_runtime_digital_gain = digital;
-    /* Live-update the sensor when a capture session is already open.
-     * Without this the change wouldn't take effect until the next
-     * mode-init, which only runs on the first capture per session. */
-    if (imx219_session_open) {
-        return imx219_apply_runtime_gain_exposure();
+    if (imx219_sess.sensor != IMX219_SENSOR_STREAMING) {
+        return 0;
     }
-    return 0;
+    return imx219_apply_runtime_gain_exposure();
 }
 
-void imx219_get_runtime_gain(uint8_t *analog_out, uint16_t *digital_out)
+int imx219_set_runtime_gain(uint8_t analog, uint16_t digital)
+{
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return IMX219_SESS_ERR_RECURSIVE;
+    }
+    int rc = imx219_set_runtime_gain_locked(analog, digital);
+    imx219_session_unlock(&imx219_sess);
+    return rc;
+}
+
+static void imx219_get_runtime_gain_locked(uint8_t *analog_out,
+                                           uint16_t *digital_out)
 {
     if (analog_out)  *analog_out  = imx219_runtime_analog_gain;
     if (digital_out) *digital_out = imx219_runtime_digital_gain;
 }
 
-int imx219_set_runtime_exposure(uint16_t lines)
+void imx219_get_runtime_gain(uint8_t *analog_out, uint16_t *digital_out)
 {
-    imx219_runtime_exposure = lines;
-    if (imx219_session_open) {
-        return imx219_apply_runtime_gain_exposure();
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return;
     }
-    return 0;
+    imx219_get_runtime_gain_locked(analog_out, digital_out);
+    imx219_session_unlock(&imx219_sess);
 }
 
-uint16_t imx219_get_runtime_exposure(void)
+static int imx219_set_runtime_exposure_locked(uint16_t lines)
+{
+    imx219_runtime_exposure = lines;
+    if (imx219_sess.sensor != IMX219_SENSOR_STREAMING) {
+        return 0;
+    }
+    return imx219_apply_runtime_gain_exposure();
+}
+
+int imx219_set_runtime_exposure(uint16_t lines)
+{
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return IMX219_SESS_ERR_RECURSIVE;
+    }
+    int rc = imx219_set_runtime_exposure_locked(lines);
+    imx219_session_unlock(&imx219_sess);
+    return rc;
+}
+
+static uint16_t imx219_get_runtime_exposure_locked(void)
 {
     return imx219_runtime_exposure;
 }
 
+uint16_t imx219_get_runtime_exposure(void)
+{
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return 0u;
+    }
+    uint16_t lines = imx219_get_runtime_exposure_locked();
+    imx219_session_unlock(&imx219_sess);
+    return lines;
+}
+
 int imx219_streaming_enable(void)
 {
-    return tegra_i2c_write_reg16(&tegra_i2c_cam_bus, IMX219_I2C_ADDR,
-                                 IMX219_REG_MODE_SELECT,
-                                 IMX219_MODE_STREAMING);
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return IMX219_SESS_ERR_RECURSIVE;
+    }
+    int rc = imx219_mode_select_write(IMX219_MODE_STREAMING);
+    imx219_session_unlock(&imx219_sess);
+    return rc;
 }
 
 int imx219_streaming_disable(void)
 {
-    return tegra_i2c_write_reg16(&tegra_i2c_cam_bus, IMX219_I2C_ADDR,
-                                 IMX219_REG_MODE_SELECT,
-                                 IMX219_MODE_STANDBY);
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return IMX219_SESS_ERR_RECURSIVE;
+    }
+    int rc = imx219_mode_select_write(IMX219_MODE_STANDBY);
+    imx219_session_unlock(&imx219_sess);
+    return rc;
 }
 
 #if defined(PLATFORM_JETSON_ORIN_NANO)
+
+/* Set once a CAPTURE_REQUEST has received its STATUS_IND, i.e. once
+ * slot 0's capture_status holds RCE's result for a real request
+ * (imx219_last_capture_status). */
+static bool imx219_status_valid = false;
 
 /*
  * Capture-pipeline parameters discovered (the hard way) by issue #518:
@@ -767,100 +885,105 @@ int imx219_streaming_disable(void)
 #define IMX219_FRAME_TIMEOUT_MS 1500u
 #define IMX219_CAPTURE_WAIT_US 2000000u /* 2 s — see csidiag note */
 
-/* The capture pipeline proper; imx219_capture_one_frame (below) checks
- * the cam_i2c bus first. */
-static int imx219_capture_session_frame(struct camera_frame *out)
+/* ---- Capture ops for imx219_session_capture_locked (#1235) ----
+ * All run with imx219_sess.lock held. */
+struct imx219_capture_ctx {
+    struct camera_frame *out;
+};
+
+static int imx219_op_power_on(void *ctx)
 {
-    if (out == NULL) {
-        WARN("imx219_capture: NULL out");
-        return -1;
-    }
-    /* 1. RCE/HSP/IVC session. Truly idempotent — fast no-op once
-     * the channel pair is up — so we always pre-touch it. */
-    int rc = camrtc_capture_init();
+    (void)ctx;
+    int rc = imx219_power_on_locked();
     if (rc != 0) {
-        WARN("imx219_capture: camrtc_capture_init rc=%d", rc);
+        WARN("imx219_capture: power_on rc=%d", rc);
+    }
+    return rc;
+}
+
+/* NVCSI port + stream config, then CHANNEL_SETUP (see header comment
+ * for why port=B). Every RCE reply must carry result=0. */
+static int imx219_op_rce_open(void *ctx)
+{
+    (void)ctx;
+    int rc;
+    /* 3. NVCSI port + stream config (see header comment for why
+     * port=B). Both RCE replies must carry result=0 to indicate
+     * the brick/CIL config landed. */
+    uint32_t result = 0;
+    rc = camrtc_capture_phy_stream_open(IMX219_STREAM_ID, IMX219_NVCSI_PORT,
+                                        IMX219_PHY_DPHY, &result);
+    if (rc != 0 || result != 0u) {
+        WARN("imx219_capture: PHY_STREAM_OPEN rc=%d result=0x%x",
+             rc, (unsigned)result);
         return -1;
     }
 
-    /* 2-6. Sensor power + RCE channel + sensor bring-up — one-shot
-     * per session. imx219_power_on() ends with the LP-11 force step
-     * that writes MODE_SELECT=1 then MODE_SELECT=0 (parks CSI-2 in
-     * LP-11 for NVCSI training); if we ran it again on a streaming
-     * sensor it would knock the sensor out of streaming and every
-     * subsequent capture would time out waiting for a SOF. So power
-     * + streaming are gated together: when the session is open the
-     * sensor is already up and streaming, and this function does no
-     * sensor-side I²C at all. */
-    if (!imx219_session_open) {
-        /* 2. Sensor power. */
-        rc = imx219_power_on();
-        if (rc != 0) {
-            WARN("imx219_capture: power_on rc=%d", rc);
-            return -1;
-        }
-        /* 3. NVCSI port + stream config (see header comment for why
-         * port=B). Both RCE replies must carry result=0 to indicate
-         * the brick/CIL config landed. */
-        uint32_t result = 0;
-        rc = camrtc_capture_phy_stream_open(IMX219_STREAM_ID, IMX219_NVCSI_PORT,
-                                            IMX219_PHY_DPHY, &result);
-        if (rc != 0 || result != 0u) {
-            WARN("imx219_capture: PHY_STREAM_OPEN rc=%d result=0x%x",
-                 rc, (unsigned)result);
-            return -1;
-        }
-
-        rc = camrtc_capture_csi_stream_set_config(IMX219_STREAM_ID,
-                                                  IMX219_NVCSI_PORT,
-                                                  IMX219_LANES,
-                                                  IMX219_MIPI_CLK_KHZ,
-                                                  &result);
-        if (rc != 0 || result != 0u) {
-            WARN("imx219_capture: CSI_SET_CONFIG rc=%d result=0x%x",
-                 rc, (unsigned)result);
-            return -1;
-        }
-
-        /* 4. CHANNEL_SETUP — RCE allocates a VI channel for us and
-         * returns its id + mask. */
-        uint32_t ch_id = 0;
-        uint64_t vi_mask = 0;
-        rc = camrtc_capture_channel_setup(IMX219_STREAM_ID, IMX219_NVCSI_PORT,
-                                          camrtc_vi_req_ring_iova(),
-                                          camrtc_vi_req_meminfo_iova(),
-                                          camrtc_vi_req_queue_depth(),
-                                          camrtc_vi_req_request_size(),
-                                          camrtc_vi_req_meminfo_size(),
-                                          &result, &ch_id, &vi_mask);
-        if (rc != 0 || result != 0u) {
-            WARN("imx219_capture: CHANNEL_SETUP rc=%d result=0x%x",
-                 rc, (unsigned)result);
-            return -1;
-        }
-
-        /* 5. Sensor mode-init + streaming on. Without the
-         * register-bank write the sensor stays in default state and
-         * never emits a SOF (PR #513). */
-        rc = imx219_set_mode_binning_1640x1232();
-        if (rc != 0) {
-            WARN("imx219_capture: mode-init rc=%d", rc);
-            return -1;
-        }
-        rc = imx219_streaming_enable();
-        if (rc != 0) {
-            WARN("imx219_capture: streaming_enable rc=%d", rc);
-            return -1;
-        }
-        /* PLL lock + AGC settle. One full frame at 30 fps. */
-        timer_busy_wait_us(50000u);
-
-        imx219_session_open = true;
-        imx219_capture_seq  = 0u;
-        INFO("imx219_capture: session opened (channel_id=%u vi_mask=0x%lx)",
-             (unsigned)ch_id, (unsigned long)vi_mask);
+    rc = camrtc_capture_csi_stream_set_config(IMX219_STREAM_ID,
+                                              IMX219_NVCSI_PORT,
+                                              IMX219_LANES,
+                                              IMX219_MIPI_CLK_KHZ,
+                                              &result);
+    if (rc != 0 || result != 0u) {
+        WARN("imx219_capture: CSI_SET_CONFIG rc=%d result=0x%x",
+             rc, (unsigned)result);
+        return -1;
     }
 
+    /* 4. CHANNEL_SETUP — RCE allocates a VI channel for us and
+     * returns its id + mask. */
+    uint32_t ch_id = 0;
+    uint64_t vi_mask = 0;
+    rc = camrtc_capture_channel_setup(IMX219_STREAM_ID, IMX219_NVCSI_PORT,
+                                      camrtc_vi_req_ring_iova(),
+                                      camrtc_vi_req_meminfo_iova(),
+                                      camrtc_vi_req_queue_depth(),
+                                      camrtc_vi_req_request_size(),
+                                      camrtc_vi_req_meminfo_size(),
+                                      &result, &ch_id, &vi_mask);
+    if (rc != 0 || result != 0u) {
+        WARN("imx219_capture: CHANNEL_SETUP rc=%d result=0x%x",
+             rc, (unsigned)result);
+        return -1;
+    }
+    INFO("imx219_capture: session opened (channel_id=%u vi_mask=0x%lx)",
+         (unsigned)ch_id, (unsigned long)vi_mask);
+    return 0;
+}
+
+/* Without the register-bank write the sensor stays in default state
+ * and never emits a SOF (PR #513). */
+static int imx219_op_mode_init(void *ctx)
+{
+    (void)ctx;
+    int rc = imx219_set_mode_locked();
+    if (rc != 0) {
+        WARN("imx219_capture: mode-init rc=%d", rc);
+    }
+    return rc;
+}
+
+static int imx219_op_stream_on(void *ctx)
+{
+    (void)ctx;
+    int rc = imx219_mode_select_write(IMX219_MODE_STREAMING);
+    if (rc != 0) {
+        WARN("imx219_capture: streaming_enable rc=%d", rc);
+    }
+    return rc;
+}
+
+/* PLL lock + AGC settle. One full frame at 30 fps. */
+static void imx219_op_settle(void *ctx)
+{
+    (void)ctx;
+    timer_busy_wait_us(50000u);
+}
+
+/* Build the descriptor in slot 0, fire CAPTURE_REQUEST, decode. */
+static int imx219_op_capture(void *ctx, uint32_t seq)
+{
+    struct imx219_capture_ctx *c = (struct imx219_capture_ctx *)ctx;
     /* 6. Build per-frame descriptor in slot 0 of the request ring.
      * The slot is in NC memory, so descriptor stores are
      * RCE-visible without cache maintenance — only the trailing
@@ -875,7 +998,7 @@ static int imx219_capture_session_frame(struct camera_frame *out)
     /* RCE expects monotonically-increasing sequence per channel.
      * Reusing 1 was fine when each capture got a fresh channel; with
      * session caching we have to bump per call. */
-    desc->sequence                 = ++imx219_capture_seq;
+    desc->sequence                 = seq;
     desc->capture_flags            = CAPTURE_FLAG_STATUS_REPORT_ENABLE
                                    | CAPTURE_FLAG_ERROR_REPORT_ENABLE;
     desc->frame_start_timeout      = IMX219_FRAME_TIMEOUT_MS;
@@ -940,12 +1063,13 @@ static int imx219_capture_session_frame(struct camera_frame *out)
 
     /* 7. Trigger the capture and wait for STATUS_IND. */
     uint32_t status_index = 0xDEADBEEFu;
-    rc = camrtc_capture_request(0u, &status_index, IMX219_CAPTURE_WAIT_US);
+    int rc = camrtc_capture_request(0u, &status_index, IMX219_CAPTURE_WAIT_US);
     if (rc != 0) {
         WARN("imx219_capture: CAPTURE_REQUEST rc=%d (IVC error or timeout)",
              rc);
-        return -1;
+        return IMX219_CAPTURE_NO_FRAME;
     }
+    imx219_status_valid = true;
 
     /* 8. Decode capture_status. status=1 (CAPTURE_STATUS_SUCCESS)
      * means the frame is in the buffer; anything else is a
@@ -959,7 +1083,7 @@ static int imx219_capture_session_frame(struct camera_frame *out)
         WARN("imx219_capture: status=%u err_data=0x%x notify_bits=0x%lx",
              (unsigned)code, (unsigned)cap_status->err_data,
              (unsigned long)cap_status->notify_bits);
-        return -1;
+        return IMX219_CAPTURE_NO_FRAME;
     }
 
     /* VI's atomp packer DMA-wrote the frame to the cached carveout
@@ -973,17 +1097,83 @@ static int imx219_capture_session_frame(struct camera_frame *out)
     cache_invalidate_range((const volatile void *)fb_iova,
                            (size_t)main_size);
 
-    out->data   = (const uint8_t *)fb_iova;
-    out->size   = (size_t)main_size;
-    out->width  = fb_w;
-    out->height = fb_h;
-    out->bayer  = CAMERA_BAYER_RGGB;
-    out->format = CAMERA_FORMAT_T_R16;
+    c->out->data   = (const uint8_t *)fb_iova;
+    c->out->size   = (size_t)main_size;
+    c->out->width  = fb_w;
+    c->out->height = fb_h;
+    c->out->bayer  = CAMERA_BAYER_RGGB;
+    c->out->format = CAMERA_FORMAT_T_R16;
     /* IMX219 captures raw photographic data through a wide-angle
      * lens with heavy corner vignette — invert and center-crop are
      * what MNIST needs to classify the result. */
-    out->recommended_invert      = true;
-    out->recommended_center_crop = true;
+    c->out->recommended_invert      = true;
+    c->out->recommended_center_crop = true;
+    return 0;
+}
+
+static const struct imx219_session_ops imx219_capture_ops = {
+    .power_on  = imx219_op_power_on,
+    .rce_open  = imx219_op_rce_open,
+    .mode_init = imx219_op_mode_init,
+    .stream_on = imx219_op_stream_on,
+    .settle    = imx219_op_settle,
+    .capture   = imx219_op_capture,
+};
+
+/* The capture pipeline proper; imx219_capture_locked (below) checks
+ * the cam_i2c bus first. Caller holds imx219_sess.lock. */
+static int imx219_capture_pipeline_locked(struct camera_frame *out)
+{
+    /* Until this call's STATUS_IND arrives, slot 0 holds no result
+     * for it (imx219_last_capture_status must not report a previous
+     * capture's status for a failure before CAPTURE_REQUEST). */
+    imx219_status_valid = false;
+
+    /* RCE/HSP/IVC session. Truly idempotent — fast no-op once the
+     * channel pair is up — so we always pre-touch it. */
+    int rc = camrtc_capture_init();
+    if (rc != 0) {
+        WARN("imx219_capture: camrtc_capture_init rc=%d", rc);
+        return -1;
+    }
+
+    /* Power-on, RCE channel, mode-init + stream-on run only when the
+     * session state says they are needed; imx219_session.c decides
+     * (QEMU-tested). A sensor that csidiag's stream-off or the
+     * `imx219` command's LP-11 step left in standby is restarted on
+     * the open channel; a streaming one gets no sensor-side I2C. */
+    struct imx219_capture_ctx ctx = { .out = out };
+    enum imx219_capture_plan plan = IMX219_PLAN_FULL_BRINGUP;
+    rc = imx219_session_capture_locked(&imx219_sess, &imx219_capture_ops,
+                                       &ctx, &plan);
+    if (rc == 0 && plan != IMX219_PLAN_FULL_BRINGUP
+        && plan != IMX219_PLAN_CAPTURE_ONLY) {
+        INFO("imx219_capture: sensor streaming restarted on the open channel (plan=%d)",
+             (int)plan);
+    }
+    return (rc == 0) ? 0 : -1;
+}
+
+static int imx219_last_capture_status_locked(struct camrtc_capture_status *out)
+{
+    if (out == NULL || !imx219_status_valid) {
+        return -1;
+    }
+    /* Slot 0's status block is NC and stays valid until the next
+     * CAPTURE_REQUEST (same read csidiag does). Copy field by field:
+     * a struct copy from volatile isn't allowed. */
+    volatile const struct camrtc_capture_status *cs =
+        (volatile const struct camrtc_capture_status *)
+        (camrtc_vi_req_ring_iova() + CAMRTC_DESC_STATUS_OFFSET);
+    out->src_stream      = cs->src_stream;
+    out->virtual_channel = cs->virtual_channel;
+    out->frame_id        = cs->frame_id;
+    out->status          = cs->status;
+    out->sof_timestamp   = cs->sof_timestamp;
+    out->eof_timestamp   = cs->eof_timestamp;
+    out->err_data        = cs->err_data;
+    out->flags           = cs->flags;
+    out->notify_bits     = cs->notify_bits;
     return 0;
 }
 
@@ -991,7 +1181,7 @@ static int imx219_capture_session_frame(struct camera_frame *out)
 
 int imx219_power_on(void) { return -1; }
 void imx219_power_off(void) { /* no-op */ }
-static int imx219_capture_session_frame(struct camera_frame *out)
+static int imx219_capture_pipeline_locked(struct camera_frame *out)
 {
     (void)out;
     return -1;
@@ -999,38 +1189,93 @@ static int imx219_capture_session_frame(struct camera_frame *out)
 
 #endif /* PLATFORM_JETSON_ORIN_NANO */
 
+/* Check the cam_i2c bus before anything else, so a capture on an
+ * unpowered bus returns IMX219_ERR_NOT_POWERED (or a wedged one
+ * IMX219_ERR_BUS_WEDGED) with no I2C MMIO and without bringing up the
+ * RCE session (camrtc_capture_init is the pipeline's first step). The
+ * check runs under imx219_sess.lock, so a bus bring-up never races a
+ * capture or a sensor write from another task. An open session implies
+ * a powered bus; the check is one atomic load then. Caller holds
+ * imx219_sess.lock. */
+static int imx219_capture_locked(struct camera_frame *out)
+{
+    int rc = imx219_cam_bus_check();
+    if (rc != 0) {
+        return rc;
+    }
+    return imx219_capture_pipeline_locked(out);
+}
+
 int imx219_capture_one_frame(struct camera_frame *out)
 {
     if (out == NULL) {
         WARN("imx219_capture: NULL out");
         return -1;
     }
-    /* Check the cam_i2c bus before anything else, so a capture on an
-     * unpowered bus returns IMX219_ERR_NOT_POWERED with no I2C MMIO and
-     * without bringing up the RCE session (camrtc_capture_init is the
-     * pipeline's first step). An open session implies a powered bus;
-     * the check is one atomic load then. */
-    int rc = imx219_cam_bus_ensure_powered();
-    if (rc != 0) {
-        return rc;
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return IMX219_SESS_ERR_RECURSIVE;
     }
-    return imx219_capture_session_frame(out);
+    int rc = imx219_capture_locked(out);
+    imx219_session_unlock(&imx219_sess);
+    return rc;
+}
+
+/* Best-effort streaming halt so the next mode-init starts from a
+ * known state. CHANNEL_RELEASE / STREAM_CLOSE aren't yet wired up in
+ * camrtc_capture, so the RCE-side channel stays allocated until the
+ * next power-cycle — see imx219_sess above. Caller holds the lock. */
+static void imx219_session_close_locked(void)
+{
+    if (!imx219_sess.channel_open) {
+        return;
+    }
+    (void)imx219_mode_select_write(IMX219_MODE_STANDBY);
+    imx219_session_note_close(&imx219_sess);
+    INFO("imx219_capture: session closed (channel leaks until power-cycle)");
 }
 
 void imx219_session_close(void)
 {
-    if (!imx219_session_open) return;
-    /* Best-effort streaming halt so the next mode-init starts from a
-     * known state. CHANNEL_RELEASE / STREAM_CLOSE aren't yet wired
-     * up in camrtc_capture, so the RCE-side channel stays allocated
-     * until the next power-cycle — see imx219_session_open above. */
-    (void)imx219_streaming_disable();
-    imx219_session_open = false;
-    imx219_capture_seq  = 0u;
-    INFO("imx219_capture: session closed (channel leaks until power-cycle)");
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return;
+    }
+    imx219_session_close_locked();
+    imx219_session_unlock(&imx219_sess);
+}
+
+static bool imx219_session_is_open_locked(void)
+{
+    return imx219_sess.channel_open;
 }
 
 bool imx219_session_is_open(void)
 {
-    return imx219_session_open;
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return false;
+    }
+    bool open = imx219_session_is_open_locked();
+    imx219_session_unlock(&imx219_sess);
+    return open;
 }
+
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+
+int imx219_last_capture_status(struct camrtc_capture_status *out)
+{
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return IMX219_SESS_ERR_RECURSIVE;
+    }
+    int rc = imx219_last_capture_status_locked(out);
+    imx219_session_unlock(&imx219_sess);
+    return rc;
+}
+
+#else /* !PLATFORM_JETSON_ORIN_NANO */
+
+int imx219_last_capture_status(struct camrtc_capture_status *out)
+{
+    (void)out;
+    return -1;
+}
+
+#endif /* PLATFORM_JETSON_ORIN_NANO */

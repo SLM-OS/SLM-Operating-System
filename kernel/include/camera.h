@@ -279,3 +279,80 @@ uint32_t camera_flatfield_get(uint32_t i, uint32_t j);
  * convention so callers can disambiguate "no data" from a
  * legitimate zero anchor on a fully-dark reference). */
 uint32_t camera_flatfield_anchor(uint32_t mode);
+
+/* ---- Frame statistics (#1235, scripts/camera_metrics.lua) ---- */
+
+/* Bayer channel indices for struct camera_bayer_stats (RGGB order:
+ * even rows R Gr R Gr ..., odd rows Gb B Gb B ...). */
+#define CAMERA_BAYER_CH_R   0u
+#define CAMERA_BAYER_CH_GR  1u
+#define CAMERA_BAYER_CH_GB  2u
+#define CAMERA_BAYER_CH_B   3u
+#define CAMERA_BAYER_CH_COUNT 4u
+
+/* 16 equal bins over the 10-bit sample range: bin = sample >> 6. */
+#define CAMERA_STATS_HIST_BINS 16u
+
+/*
+ * Per-channel statistics of one frame over the full 10-bit sample
+ * (T_R16: u16 >> 6; RAW10 packed: high byte << 2 | low 2 bits).
+ * Integer-only (the kernel builds with -mgeneral-regs-only); callers
+ * derive mean = sum / count and variance = sumsq / count - mean².
+ */
+struct camera_bayer_stats {
+    uint32_t count[CAMERA_BAYER_CH_COUNT];
+    uint64_t sum[CAMERA_BAYER_CH_COUNT];
+    uint64_t sumsq[CAMERA_BAYER_CH_COUNT];
+    uint16_t min[CAMERA_BAYER_CH_COUNT];
+    uint16_t max[CAMERA_BAYER_CH_COUNT];
+    uint32_t hist[CAMERA_BAYER_CH_COUNT][CAMERA_STATS_HIST_BINS];
+    /* Where the channel's zero samples sit (#1235 diagnostic: tells a
+     * VI/packer artefact, e.g. whole missing rows, from sensor pixels).
+     * Rows/columns are frame coordinates; the ranges are UINT32_MAX /
+     * 0 when zero_count is 0. zero_rows counts distinct rows with at
+     * least one zero sample. */
+    uint32_t zero_count[CAMERA_BAYER_CH_COUNT];
+    uint32_t zero_rows[CAMERA_BAYER_CH_COUNT];
+    uint32_t zero_row_min[CAMERA_BAYER_CH_COUNT];
+    uint32_t zero_row_max[CAMERA_BAYER_CH_COUNT];
+    uint32_t zero_col_min[CAMERA_BAYER_CH_COUNT];
+    uint32_t zero_col_max[CAMERA_BAYER_CH_COUNT];
+};
+
+/*
+ * Fill *out with the statistics of a width x height RGGB frame. Any
+ * even width/height is accepted (the QEMU tests use small synthetic
+ * frames); for RAW10 packed, width must be a multiple of 4. One pass,
+ * no locks taken and no output: call it from task context only, never
+ * under an IRQs-off lock (a 1640x1232 frame is ~2 M samples).
+ *
+ * Returns 0 on success, -1 on NULL args or a too-short buffer, -2 on
+ * an unsupported bayer/format or odd geometry.
+ */
+int camera_bayer_stats(const uint8_t *data, size_t data_len,
+                       uint32_t width, uint32_t height,
+                       uint32_t bayer, uint32_t format,
+                       struct camera_bayer_stats *out);
+
+/*
+ * Mean and population variance of channel `ch`, in thousandths of a
+ * 10-bit sample (mean 136.2064 -> 136206). Integer-only so the result
+ * fits the kernel Lua's 32-bit integers (LUA_32BITS): a 10-bit mean is
+ * at most 1023000 and a variance at most 261632250. Both are 0 for an
+ * empty channel. Returns 0, or -1 on NULL / ch out of range.
+ */
+int camera_bayer_mean_var_milli(const struct camera_bayer_stats *st,
+                                uint32_t ch,
+                                uint32_t *mean_milli,
+                                uint32_t *var_milli);
+
+/*
+ * The frame the last successful camera_open(name) produced, without
+ * capturing again. "mock" always resolves (when embedded); "imx219-0"
+ * resolves after its first successful capture and points at the
+ * frame buffer, which the next capture overwrites.
+ *
+ * Returns 0 on success, -1 on NULL args / unknown name, -2 if the
+ * backend is not built, -3 if it has produced no frame yet.
+ */
+int camera_last_frame(const char *name, struct camera_frame *out);
