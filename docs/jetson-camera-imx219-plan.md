@@ -16,8 +16,8 @@ status=1 before the Lua runs and again after all of them,
 `camera_metrics.lua` 57/57 captures (20/20 back-to-back), SOF to EOF
 23.279 ms ± 38 ns, demo open 42 ms (warm, after `camera_metrics.lua`;
 327 ms cold, measured at `2d1a3568`, #1235), capture 65 ms, preprocess
-47 ms, inference 2 ms (kexec bar from #818: 390 / 188 / 191 / 4 ms). Pending: the gain/exposure response under a
-lit scene, and the final gate (`boot_test` on both boot paths, the
+47 ms, inference 2 ms (kexec bar from #818: 390 / 188 / 191 / 4 ms).
+Pending: the gain/exposure response under a lit scene, and the final gate (`boot_test` on both boot paths, the
 Jetson suite). Capture after kexec is currently broken by an RCE
 `CH_SETUP` rejection; cause not established (#1296). The session-lock
 fix for the bus bring-up (`afa36cb5`) is verified by QEMU and the host
@@ -925,8 +925,8 @@ deploy view: `docs/deploy/jetson-uefi-direct.md`, "IMX219 camera".
   the Lua runs and again after all of them; `camera_metrics.lua` 57/57
   captures with 20/20 back-to-back and 5/5 after re-open, SOF to EOF
   23.279 ms ± 38 ns; demo open 42 ms (warm; 327 ms cold at
-  `2d1a3568`), capture 65 ms, preprocess 47 ms, inference 2 ms; `camera_sweep.lua` and
-  `camera_flatfield.lua` clean.
+  `2d1a3568`), capture 65 ms, preprocess 47 ms, inference 2 ms;
+  `camera_sweep.lua` and `camera_flatfield.lua` clean.
 - ☐ Gain/exposure response measurement. The run above was in the
   dark (frame means at the black-level pedestal), so it shows the
   sweep runs but not that the image responds; needs a lit scene.

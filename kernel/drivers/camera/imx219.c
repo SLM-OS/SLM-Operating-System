@@ -125,9 +125,9 @@ static int imx219_power_on_hw(void)
      * imx219_power_on, so the rate is set before the enable here too:
      * the sensor never sees whatever rate extperiph1 was left at (BPMP
      * reports it off on both boot paths and under idle Linux, 51 MHz
-     * there, so SLM-OS sets it on both paths). A rate
-     * failure isn't fatal — the CHIP_ID read says whether the sensor
-     * likes the resulting clock. */
+     * there, so SLM-OS sets it on both paths). A rate failure isn't
+     * fatal — the CHIP_ID read says whether the sensor likes the
+     * resulting clock. */
     uint64_t actual = 0;
     int set_rc = bpmp_clk_set_rate(TEGRA234_CLK_EXTPERIPH1,
                                    IMX219_XCLK_HZ, &actual);

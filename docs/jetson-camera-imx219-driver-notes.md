@@ -528,9 +528,10 @@ under a controller Linux left running. On a UEFI-direct boot it runs
 
 Steps 1-4 are BPMP calls, so a refusal leaves the controller untouched
 and its WARN says so (`controller left unpowered, no MMIO touched`).
-A BPMP refusal identical to the previous one does not WARN again; a
-different failure, or any failure after the controller registers were
-written, WARNs. On success the boot log shows:
+A failure at the same step as the previous failure (with no success in
+between) does not WARN again, whatever BPMP's rc; a failure at another
+step, or any failure after the controller registers were written,
+WARNs. On success the boot log shows:
 
 ```
 cam_i2c cold: I2C3 parent=102 rate=136000000 Hz, clock on, reset pulsed, controller programmed
