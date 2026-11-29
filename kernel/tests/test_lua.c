@@ -2982,8 +2982,10 @@ static void test_slm_camera_namespace(void)
 }
 
 /*
- * Test: slm.camera.open with an unrecognised name returns nil. Real
- * camera names ("imx219-0", etc.) belong to backends not yet built.
+ * Test: slm.camera.open with an unrecognised name returns nil. Off
+ * Jetson, "imx219-0" belongs to a backend that is not built. On Jetson
+ * the IMX219 is real on both boot paths (#1235), so the test kernel on
+ * hardware must not assert that it fails to open.
  */
 static void test_slm_camera_open_unknown(void)
 {
@@ -2991,7 +2993,9 @@ static void test_slm_camera_open_unknown(void)
     TEST_ASSERT_NOT_NULL(L);
 
     const char *code =
+#if !defined(PLATFORM_JETSON_ORIN_NANO)
         "assert(slm.camera.open('imx219-0') == nil, 'imx219 not built')\n"
+#endif
         "assert(slm.camera.open('') == nil, 'empty name is unknown')";
 
     int result = lua_slm_dostring(L, code);
@@ -3015,6 +3019,10 @@ static void test_slm_camera_open_error_codes(void)
         "assert(slm.camera.ERR_NOT_POWERED == -4, 'ERR_NOT_POWERED is -4')\n"
         "assert(slm.camera.IMX219_ERR_NOT_POWERED == -6,\n"
         "       'setters report not powered as the imx219 code')\n"
+        /* On Jetson hardware an earlier test (or the shell) may have left
+         * a real IMX219 session open, since sessions outlive Lua states;
+         * close it first so "no session" holds on every platform. */
+        "slm.camera.imx219_session_reset()\n"
         "assert(slm.camera.imx219_set_exposure(0x0640) == 0,\n"
         "       'no session: setter only stages the value')\n"
         "assert(slm.camera.imx219_session_reset() == false, 'no session open')\n"
