@@ -444,33 +444,38 @@ separately. Before this change, a capture after `csidiag` or `imx219`
 failed with status=14 (FALCON_ERROR, FRAME_START_TIMEOUT), because
 those commands leave the sensor in standby
 (`docs/jetson-camera-imx219-driver-notes.md`, "Session state and
-locking"). The hardware evidence below covers the `csidiag` case (the
-first Lua capture after it ran plan=2, a restream); the `imx219` then
-capture case is QEMU-tested (session runner tests).
+locking"). The hardware evidence below covers both cases: the first Lua
+capture after `csidiag`, and the first after `imx219`, each ran plan=2
+(a restream on the open channel). The QEMU session runner tests cover
+them too.
 
 `camstate` prints the camera clocks and power domains from BPMP queries
 only (no camera MMIO), so it is safe on either boot path.
 
-Measured on jetson-nano-1 at `6c8b7dba` (lab lights off, so frames sit
-at the black-level pedestal):
+Measured on jetson-nano-1 at `31c64b4d`, on two UEFI-direct boots with
+the commands in different orders, the camera facing an evenly lit
+light-grey card:
 
 | Check | Result |
 |---|---|
+| `boot_test --count 10` | 10/10, 56.6 s each to `slmos>` (kexec path: 10/10, 150.2 s including the Linux boot) |
 | `imx219` | `chip_id=0x0219`, `cam_i2c_powered=1`, pads already in I2C3 function |
 | `csidiag` | status=1, 1640x1232 T_R16, before the Lua runs below and again after all of them |
-| `lua-admin /mnt/files/camera_metrics.lua 20 imx219-0 reopen zeros` | 57/57 captures; 20/20 back-to-back, 5/5 after a close and re-open; SOF to EOF 23.279 ms, std 38 ns |
-| `demo_imx219_mnist.lua` | open 42 ms (warm, after `camera_metrics.lua`); 327 ms cold, measured at `2d1a3568` (#1235); capture 65 ms; preprocess 47 ms; inference 2 ms (kexec, PR #818: 390 / 188 / 191 / 4 ms) |
-| `camera_sweep.lua`, `camera_flatfield.lua capture` / `sweep` | Run clean; vignette 4.4% on the dark scene |
+| `lua-admin /mnt/files/camera_metrics.lua 20 imx219-0 reopen zeros` | 57/57 captures on each boot; 20/20 back-to-back, 5/5 after a close and re-open; SOF to EOF 23.279 ms, std 18-45 ns |
+| Gain/exposure (same script) | Green mean 366 / 658 / 914 at A=192 with D 0x100 / 0x200 / 0x400; 460 / 790 / 940 at A=232 D=0x200 with E 400 / 800 / 1600. The first frame after a setter still has the previous setting |
+| `demo_imx219_mnist.lua` | open 327 ms cold (first camera use after boot), 47 ms warm; capture 65 ms; preprocess 47 ms; inference 2 ms (kexec, PR #818: 390 / 188 / 191 / 4 ms) |
+| `camera_sweep.lua` | 6/6 trials; gain restored to A=232 D=0x200 |
+| `camera_flatfield.lua` | The default gain clips this scene (vignette 5.1%, clipped); a reference taken at A=192 D=0x100 gives 44.0% / 44.4% (kexec, PR #836: about 41%); `sweep 4` runs all four modes |
 
-Still pending: the gain/exposure response (needs a lit scene), and
-`boot_test` on both boot paths plus the Jetson suite. Samples in the
-odd (Gb/B) rows of a right-edge band, columns about 1616-1639, read
-zero; the cause is not established (driver notes, "Metrics").
+Samples in the odd (Gb/B) rows of a right-edge band, columns 1616-1639,
+read zero in every frame, dark or lit; the cause is not established
+(#1298).
 
 On a kexec boot, capture is currently broken by an RCE `CH_SETUP`
-rejection (status=130, `RTCPU_CH_ERR_UNKNOWN_TAG`); cause not
-established (#1296). `imx219` read CHIP_ID 0x0219 after kexec at
-`6316a372`, before #1235's changes; not re-run since.
+rejection (status=130, `RTCPU_CH_ERR_UNKNOWN_TAG`). `origin/main`
+(`3fdc9c06`) fails the same way, so it predates #1235; cause not
+established (#1296). `imx219` reads CHIP_ID 0x0219 after kexec at
+`31c64b4d`, with the controller registers equal to the UEFI-direct ones.
 
 ### GA10B cold bring-up
 

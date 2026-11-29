@@ -263,7 +263,7 @@ C
 expect_extra "power_on through tegra_i2c_cam_bring_up passes" --imx219 0 - <<'C'
 int imx219_power_on(void)
 {
-    int rc = tegra_i2c_cam_bring_up();
+    int rc = imx219_cam_bus_is_wedged() ? -7 : tegra_i2c_cam_bring_up();
     if (rc != 0) {
         return -1;
     }
@@ -304,8 +304,42 @@ int imx219_power_on(void)
 
 static int imx219_power_on_hw(void)
 {
+    int rc = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus) ? 0
+           : imx219_cam_bus_is_wedged() ? -7
+           : tegra_i2c_cam_bring_up();
+    return rc;
+}
+C
+
+expect_extra "power_on_hw bringing up a wedged bus fails" --imx219 1 "without checking imx219_cam_bus_is_wedged" <<'C'
+int imx219_power_on(void)
+{
+    return imx219_power_on_locked();
+}
+
+static int imx219_power_on_hw(void)
+{
     int rc = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)
            ? 0 : tegra_i2c_cam_bring_up();
+    return rc;
+}
+C
+
+expect_extra "wedged check in an earlier statement fails" --imx219 1 "without checking imx219_cam_bus_is_wedged" <<'C'
+int imx219_power_on(void)
+{
+    bool w = imx219_cam_bus_is_wedged();
+    int rc = tegra_i2c_cam_bring_up();
+    return w ? -7 : rc;
+}
+C
+
+expect_extra "wedged guard on the line above, same statement, passes" --imx219 0 - <<'C'
+int imx219_power_on(void)
+{
+    int rc = imx219_cam_bus_is_wedged()
+           ? -7
+           : tegra_i2c_cam_bring_up();
     return rc;
 }
 C

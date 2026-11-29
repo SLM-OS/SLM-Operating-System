@@ -202,9 +202,14 @@ static int imx219_power_on_hw(void)
      * bring-up (clock parent and rate, reset pulse), which plain
      * tegra_i2c_init does not do, rather than touch an unclocked
      * controller; on kexec it is tegra_i2c_init alone. The choice is
-     * tested on QEMU (tegra_i2c_bring_up_ops). */
-    rc = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)
-       ? 0 : tegra_i2c_cam_bring_up();
+     * tested on QEMU (tegra_i2c_bring_up_ops). A bus left wedged by an
+     * earlier bring-up is refused here too, as imx219_cam_bus_check
+     * does: re-running tegra_i2c_init would poll for up to 1 s with
+     * IRQs off, and only imx219_session_reset may retry it
+     * (scripts/check-cam-i2c-cold-order.py requires the guard). */
+    rc = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus) ? 0
+       : imx219_cam_bus_is_wedged() ? IMX219_ERR_BUS_WEDGED
+       : tegra_i2c_cam_bring_up();
     if (rc != 0) {
         WARN("imx219: cam_i2c bring-up rc=%d", rc);
         return -1;
@@ -319,8 +324,9 @@ int imx219_cam_bus_rc_from_init(int init_rc, bool powered)
 }
 
 /* Set when a bring-up reached the controller but tegra_i2c_init timed
- * out (IMX219_ERR_BUS_WEDGED). Sticky: later ensure_powered calls return
- * the same code without re-running tegra_i2c_init, which polls for up to
+ * out (IMX219_ERR_BUS_WEDGED). Sticky: later ensure_powered calls, and
+ * imx219_power_on's step 5, return the same code without re-running
+ * tegra_i2c_init, which polls for up to
  * 1 s with the bus lock held and IRQs off, and print nothing. Cleared
  * only by imx219_cam_bus_clear_wedged() (slm.camera.imx219_session_reset).
  * Accessed with __atomic loads and stores, like the bus's `powered`

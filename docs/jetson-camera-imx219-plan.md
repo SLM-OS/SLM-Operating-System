@@ -11,17 +11,19 @@ with the cached RCE capture session in PR #836. After a UEFI-direct
 boot (#1235, November 2026): cam_i2c is brought up from cold (it is
 I2C3, not I2C2), an unpowered bus is refused before any MMIO, and a
 capture after `csidiag` or `imx219` no longer fails with status=14.
-Measured on jetson-nano-1 at `6c8b7dba`: CHIP_ID 0x0219, `csidiag`
+Measured on jetson-nano-1 at `31c64b4d` (UEFI-direct, lit grey card,
+two boots in different command orders): CHIP_ID 0x0219, `csidiag`
 status=1 before the Lua runs and again after all of them,
-`camera_metrics.lua` 57/57 captures (20/20 back-to-back), SOF to EOF
-23.279 ms ± 38 ns, demo open 42 ms (warm, after `camera_metrics.lua`;
-327 ms cold, measured at `2d1a3568`, #1235), capture 65 ms, preprocess
-47 ms, inference 2 ms (kexec bar from #818: 390 / 188 / 191 / 4 ms).
-Pending: the gain/exposure response under a lit scene, and the final gate (`boot_test` on both boot paths, the
-Jetson suite). Capture after kexec is currently broken by an RCE
-`CH_SETUP` rejection; cause not established (#1296). The session-lock
-fix for the bus bring-up (`afa36cb5`) is verified by QEMU and the host
-checks only; the hardware evidence predates it (`6c8b7dba`).
+`camera_metrics.lua` 57/57 captures on each boot (20/20 back-to-back,
+5/5 after re-open), SOF to EOF 23.279 ms ± 18-45 ns, green mean rising
+with digital gain (366, 658, 914 at D 0x100/0x200/0x400), analog gain
+and exposure (460, 790, 940 at E 400/800/1600), flat-field vignette
+44.0% / 44.4% (kexec bar from #836: about 41%), demo open 327 ms cold
+and 47 ms warm, capture 65 ms, preprocess 47 ms, inference 2 ms (kexec
+bar from #818: 390 / 188 / 191 / 4 ms). `boot_test --count 10` passes
+10/10 on both boot paths. Capture after kexec is currently broken by an
+RCE `CH_SETUP` rejection, on `origin/main` (`3fdc9c06`) as on this
+work; cause not established (#1296).
 
 The Architecture, Effort Estimates and Risks sections below are the
 April 2026 plan, kept as written; the task lists are the as-built record.
@@ -913,9 +915,9 @@ deploy view: `docs/deploy/jetson-uefi-direct.md`, "IMX219 camera".
   restreams on the open channel, runs the capture over an ops table,
   serialises callers with a sleeping session mutex, and routes every
   register write through `imx219_session_write_table`. Host check
-  `make check-imx219-session`. The `csidiag` case is shown on
-  hardware (plan=2 below); the `imx219` then capture case is
-  QEMU-tested (session runner tests).
+  `make check-imx219-session`. Both the `csidiag` then capture and
+  the `imx219` then capture cases are shown on hardware (plan=2
+  below), and both are covered by the QEMU session runner tests.
 - ✅ `camstate` shell command: camera clocks and power domains from
   BPMP queries only, safe on either boot path.
 - ✅ Metrics: `scripts/camera_metrics.lua` and
@@ -927,16 +929,24 @@ deploy view: `docs/deploy/jetson-uefi-direct.md`, "IMX219 camera".
   23.279 ms ± 38 ns; demo open 42 ms (warm; 327 ms cold at
   `2d1a3568`), capture 65 ms, preprocess 47 ms, inference 2 ms;
   `camera_sweep.lua` and `camera_flatfield.lua` clean.
-- ☐ Gain/exposure response measurement. The run above was in the
-  dark (frame means at the black-level pedestal), so it shows the
-  sweep runs but not that the image responds; needs a lit scene.
-- ☐ Final gate: `boot_test` on both boot paths and the Jetson suite.
-- ☐ Zero samples in the odd (Gb/B) rows of a right-edge band,
-  columns about 1616-1639, in every frame. Cause not established.
+- ✅ Gain/exposure response on a lit grey card (`31c64b4d`, two
+  boots): green mean 366 / 658 / 914 at A=192 with D 0x100 / 0x200 /
+  0x400, 793 / 940 / 965 at A=232 (compressing near the 1023 clip),
+  and 460 / 790 / 940 at E 400 / 800 / 1600. The first frame after a
+  setter still carries the previous setting; the next frame has the
+  new one. The default gain (A=232 D=0x200) clips this scene, so the
+  flat-field reference was taken at A=192 D=0x100 (vignette 44%).
+- ✅ Final gate (`31c64b4d` / `501f7952`): `boot_test --count 10`
+  10/10 on UEFI-direct and 10/10 on kexec; the Jetson test kernel on
+  UEFI-direct fails only tests that also fail on `origin/main`
+  (`3fdc9c06`) built with the same operator-library shaders.
+- ☐🎫 Zero samples in the odd (Gb/B) rows of a right-edge band,
+  columns 1616-1639, in every frame, dark or lit. Cause not
+  established — #1298.
 - ☐🎫 Capture after kexec: RCE rejects `CH_SETUP` with status=130
-  (`RTCPU_CH_ERR_UNKNOWN_TAG`); cause not established. `imx219` read
-  CHIP_ID 0x0219 after kexec at `6316a372`, before #1235's changes;
-  not re-run since — #1296.
+  (`RTCPU_CH_ERR_UNKNOWN_TAG`), on `origin/main` (`3fdc9c06`) as on
+  `31c64b4d`; cause not established. `imx219` reads CHIP_ID 0x0219
+  after kexec at `31c64b4d` — #1296.
 
 ## Fallback Paths (If CBB Blocks Phase 0)
 

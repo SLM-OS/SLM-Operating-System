@@ -782,15 +782,22 @@ lights off): 57/57 captures, 20/20 back-to-back and 5/5 after a re-open,
 every capture ok, status 1 on all 25 timed captures, frame_id monotonic, SOF to EOF 23.279 ms with a
 standard deviation of 38 ns, SOF spacing 66.65 ms, about 53 ms wall time
 per capture. In the dark the frame means sit at the 64-count black-level
-pedestal, so that run does not show the gain/exposure response; that
-measurement is still pending and needs a lit scene.
+pedestal, so that run does not show the gain/exposure response.
 
-**Zero samples (open).** In each of the 10 frames, the Gb and B
+On a lit grey card (`31c64b4d`, two boots) the same counts hold, and the
+sweep shows the response: green mean 366 / 658 / 914 at A=192 with D
+0x100 / 0x200 / 0x400, 793 / 940 / 965 at A=232 (compressing near the
+1023 clip), and 460 / 790 / 940 at A=232 D=0x200 with E 400 / 800 /
+1600. `first_green_mean` shows that the first frame after a setter still
+carries the previous setting, so the script measures the second.
+
+**Zero samples (open, #1298).** In each of the 10 frames, the Gb and B
 channels (the odd sensor rows) hold 3,696 zero samples each: 12 per row
 on 308 rows between rows 3 and 1231, in a right-edge band at columns
 1616-1638 (Gb) and 1617-1639 (B). R and Gr have none. The frame is 1640
-columns wide, so the band is the last 24 columns. The cause (sensor, VI,
-or the T_R16 packing) is not established. The MNIST preprocess samples a
+columns wide, so the band is the last 24 columns. It is the same on a
+lit scene, so these are real zeros, not dark samples. The cause (sensor,
+VI, or the T_R16 packing) is not established. The MNIST preprocess samples a
 centred crop that does not reach those columns.
 
 ---

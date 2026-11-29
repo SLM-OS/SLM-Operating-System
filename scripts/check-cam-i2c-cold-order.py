@@ -20,8 +20,10 @@ decision table. This script checks only the wiring around it:
                QEMU mock tests cover the real order.
   --imx219 F   imx219_power_on (or, when it is a thin locking wrapper,
                its static body imx219_power_on_hw) brings the bus up
-               through tegra_i2c_cam_bring_up() exactly once and never
-               calls tegra_i2c_init or tegra_i2c_cam_cold directly.
+               through tegra_i2c_cam_bring_up() exactly once, in a
+               statement that checks imx219_cam_bus_is_wedged() first,
+               and never calls tegra_i2c_init or tegra_i2c_cam_cold
+               directly.
 
 Usage: check-cam-i2c-cold-order.py [main.c] [--cold FILE] [--imx219 FILE]
        (default main.c: kernel/src/main.c)
@@ -100,6 +102,22 @@ def check_imx219(path):
         if len(calls) != want:
             errors.append(f"{name} calls tegra_i2c_cam_bring_up() {len(calls)} times, "
                           f"expected {'once' if want else 'never (the sequence is in ' + seq + ')'}")
+        elif want:
+            # The statement holding the call (back to the previous ';',
+            # '{' or '}') must refuse a wedged bus first: re-running
+            # tegra_i2c_init polls for up to 1 s with IRQs off.
+            pos = [k for k, (j, _) in enumerate(body) if j == calls[0]][0]
+            line = body[pos][1]
+            stmt = line[:re.search(r"\btegra_i2c_cam_bring_up\s*\(", line).start()]
+            k = pos
+            while not re.search(r"[;{}]", stmt) and k > 0:
+                k -= 1
+                stmt = body[k][1] + "\n" + stmt
+            stmt = re.split(r"[;{}]", stmt)[-1]
+            if not re.search(r"\bimx219_cam_bus_is_wedged\s*\(\s*\)", stmt):
+                errors.append(f"line {calls[0] + 1}: {name} calls tegra_i2c_cam_bring_up() "
+                              "without checking imx219_cam_bus_is_wedged() in the same "
+                              "statement first; a wedged bus must not be re-initialised")
         for j, line in body:
             m = re.search(r"(?<![>.\w])(tegra_i2c_init|tegra_i2c_cam_cold|tegra_i2c_cold_run|"
                           r"tegra_i2c_bring_up_ops)\s*\(", line)
