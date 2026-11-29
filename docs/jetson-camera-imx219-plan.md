@@ -608,7 +608,10 @@ Phase 0 is GREEN; tasks are unblocked.
   master, packet-mode. Public API: `tegra_i2c_init` /
   `tegra_i2c_write_reg16` / `tegra_i2c_read_reg16`. Pre-configured
   `tegra_i2c_cam_bus` instance pinned to TEGRA234_CAM_I2C_BASE +
-  TEGRA234_CLK_I2C2 + TEGRA234_RESET_I2C2.
+  TEGRA234_CLK_I2C3 (parent PLLP_OUT0) + TEGRA234_RESET_I2C3, the DT's
+  cam_i2c pair (#1235; an earlier version used I2C2's ids, which only
+  worked because Linux left I2C3 clocked before kexec). After a
+  UEFI-direct boot `tegra_i2c_cam_cold()` brings it up from cold.
 
   **Verification status**: controller path is verified end-to-end on
   jetson-nano-1 (`tegra_i2c_init` returns rc=0; packet transactions

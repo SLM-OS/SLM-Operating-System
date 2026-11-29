@@ -129,9 +129,23 @@ on, since SLM-OS inherits Linux's powered state across kexec. SLM-OS
 must NOT toggle reset GPIO without first verifying supplies are on, or
 the part will brown-out. Steps below are what SLM-OS must do.
 
-1. **GPIOs released.** XCLR (reset) GPIO is high (de-asserted) —
-   either left high by Linux, or driven high by SLM-OS GPIO code.
-   *Shape:* GPIO write (no I2C).
+1. **XCLK, then the XCLR edge.** Linux applies the DT's 24 MHz
+   assigned-clock-rate at probe and enables xclk in `imx219_power_on`;
+   its `imx219_power_off` drives the reset GPIO to 0, so every Linux
+   power-on starts from XCLR low with XCLK running before the 0 -> 1
+   edge. SLM-OS's `imx219_power_on` sets extperiph1 to 24 MHz, enables
+   it, then drives XCLR low for 20 us and high (#1235). After a
+   UEFI-direct boot PH.06 leaves SFIO mode at an unknown level, so the
+   low phase is what gives the sensor the same clean edge as on the
+   kexec path.
+   *Shape:* GPIO writes (no I2C).
+
+   The I2C controller itself is `cam_i2c` = I2C3 (clock
+   `TEGRA234_CLK_I2C3`, parent `PLLP_OUT0`, reset `TEGRA234_RESET_I2C3`,
+   tegra234.dtsi `i2c@3180000`). After kexec Linux has left it
+   clocked; after a UEFI-direct boot `tegra_i2c_cam_cold()` sets
+   parent and rate, enables the clock and pulses the reset through
+   BPMP before any controller register is touched.
 
 2. **Wait `t4 + t5` = 6200 us.** The IMX219 datasheet calls out
    this minimum delay between XCLR rising edge and the first I2C

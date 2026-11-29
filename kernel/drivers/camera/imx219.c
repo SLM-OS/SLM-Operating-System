@@ -37,6 +37,10 @@
  * don't drive cam_pwr (PH.03) — see step 2b in `imx219_power_on`
  * for the carrier-specific reason. */
 #define IMX219_XCLR_TO_I2C_READY_US  6200u   /* ≥6.2 ms after XCLR HIGH */
+/* XCLR low time before the release edge. Linux's sensor is held low
+ * for its whole powered-off period; 20 µs is a minimal hold that still
+ * spans hundreds of 24 MHz XCLK cycles. */
+#define IMX219_XCLR_LOW_HOLD_US      20u
 
 /* IMX219 XCLK target. The L4T DT for the Orin Nano IMX219-A overlay
  * specifies mclk_khz=24000; the sensor's PLL is designed for a
@@ -64,33 +68,13 @@ static void imx219_dump_gpio(struct gpio_tegra_pin *pin)
 
 int imx219_power_on(void)
 {
-    /* After a UEFI-direct boot nothing has powered or clocked the
-     * camera I2C controller (0x03180000): Linux does that on the kexec
-     * path, and this driver has no cold bring-up for it. The first
-     * register access then ends in "RAS Uncorrectable Error in IOB ...
-     * ADDR = 0x8000000003180040" and TF-A powers the core off, which
-     * stops the board (seen in the Jetson test suite once #1224 let it
-     * get this far). Refuse cleanly instead. */
-    if (boot_source_is_uefi()) {
-        WARN("imx219: not supported after a UEFI-direct boot (camera I2C controller is not powered)");
-        return -1;
-    }
-
-    /* Step 1: enable the XCLK source. extperiph1 sources from
-     * pll_p; BPMP clk_enable is idempotent if Linux already left it
-     * running (the normal post-kexec state when an IMX219 driver was
-     * bound to /dev/video0). */
-    int rc = bpmp_clk_enable(TEGRA234_CLK_EXTPERIPH1);
-    if (rc != 0) {
-        WARN("imx219: bpmp_clk_enable(EXTPERIPH1) rc=%d", rc);
-        return -1;
-    }
-
-    /* Best-effort: also try to set the rate. If Linux already
-     * configured 24 MHz this is a no-op; if extperiph1 reverted to
-     * some other rate after kexec we re-program it. Failure to set
-     * isn't fatal — log and continue, the CHIP_ID read will tell us
-     * whether the sensor likes the resulting clock. */
+    /* Step 1: XCLK. Linux applies the DT's assigned-clock-rates
+     * (24 MHz) at probe and only then clk_prepare_enable()s xclk in
+     * imx219_power_on, so the rate is set before the enable here too:
+     * the sensor never sees whatever rate extperiph1 was left at (UEFI
+     * leaves it off; after kexec Linux has set 24 MHz already). A rate
+     * failure isn't fatal — the CHIP_ID read says whether the sensor
+     * likes the resulting clock. */
     uint64_t actual = 0;
     int set_rc = bpmp_clk_set_rate(TEGRA234_CLK_EXTPERIPH1,
                                    IMX219_XCLK_HZ, &actual);
@@ -98,6 +82,11 @@ int imx219_power_on(void)
         INFO("imx219: clk_set_rate rc=%d (continuing)", set_rc);
     } else {
         INFO("imx219: extperiph1 = %lu Hz", (unsigned long)actual);
+    }
+    int rc = bpmp_clk_enable(TEGRA234_CLK_EXTPERIPH1);
+    if (rc != 0) {
+        WARN("imx219: bpmp_clk_enable(EXTPERIPH1) rc=%d", rc);
+        return -1;
     }
 
     /* Step 2a: force PH.06 (cam_reset) and PCC.03 (cam_i2cmux_sel)
@@ -130,10 +119,21 @@ int imx219_power_on(void)
     }
     imx219_dump_gpio(&gpio_tegra_cam_mux_sel);
 
-    /* Step 3: release the IMX219 from reset. */
-    rc = gpio_tegra_drive_output(&gpio_tegra_cam_reset, 1);
+    /* Step 3: XCLR low, then high. Linux's imx219_power_off drives the
+     * reset GPIO to 0, so its imx219_power_on always starts from XCLR
+     * low, with XCLK enabled before the 0 -> 1 edge. After kexec Linux
+     * has left it low; after a UEFI-direct boot PH.06 comes out of SFIO
+     * mode at an unknown level, so drive it low first (XCLK already
+     * running) to give the sensor the same clean edge. */
+    rc = gpio_tegra_drive_output(&gpio_tegra_cam_reset, 0);
     if (rc != 0) {
-        WARN("imx219: gpio_drive cam_reset rc=%d", rc);
+        WARN("imx219: gpio_drive cam_reset low rc=%d", rc);
+        return -1;
+    }
+    timer_busy_wait_us(IMX219_XCLR_LOW_HOLD_US);
+    rc = gpio_tegra_set_value(&gpio_tegra_cam_reset, 1);
+    if (rc != 0) {
+        WARN("imx219: gpio set cam_reset high rc=%d", rc);
         return -1;
     }
     imx219_dump_gpio(&gpio_tegra_cam_reset);
@@ -143,10 +143,16 @@ int imx219_power_on(void)
 
     /* Step 5: bring the I²C controller up (idempotent; Linux's
      * pre-kexec state is overwritten with our known-good config) and
-     * read CHIP_ID. */
-    rc = tegra_i2c_init(&tegra_i2c_cam_bus);
+     * read CHIP_ID. After a UEFI-direct boot main.c's
+     * tegra_i2c_cam_boot_hook has already run tegra_i2c_cam_cold(); if
+     * that failed, tegra_i2c_cam_bring_up
+     * retries it (it selects the clock parent and rate and pulses the
+     * reset, which plain tegra_i2c_init does not) rather than touch an
+     * unclocked controller. On kexec it is tegra_i2c_init alone. The
+     * choice is tested on QEMU (tegra_i2c_bring_up_ops). */
+    rc = tegra_i2c_cam_bring_up();
     if (rc != 0) {
-        WARN("imx219: tegra_i2c_init rc=%d", rc);
+        WARN("imx219: cam_i2c bring-up rc=%d", rc);
         return -1;
     }
 
@@ -613,13 +619,6 @@ int imx219_capture_one_frame(struct camera_frame *out)
         WARN("imx219_capture: NULL out");
         return -1;
     }
-    /* imx219_power_on() refuses after a UEFI-direct boot; check here
-     * too so a refused capture leaves the RCE session untouched. */
-    if (boot_source_is_uefi()) {
-        WARN("imx219_capture: not supported after a UEFI-direct boot");
-        return -1;
-    }
-
     /* 1. RCE/HSP/IVC session. Truly idempotent — fast no-op once
      * the channel pair is up — so we always pre-touch it. */
     int rc = camrtc_capture_init();

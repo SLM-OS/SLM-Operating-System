@@ -143,13 +143,13 @@ static inline void i2c_write(struct tegra_i2c_bus *bus, uint32_t off, uint32_t v
 
 /* ---- Module-scope bus instances ---- */
 
-struct tegra_i2c_bus tegra_i2c_cam_bus = {
-    .base     = TEGRA234_CAM_I2C_BASE,
-    .clk_id   = TEGRA234_CLK_I2C2,
-    .reset_id = (int32_t)TEGRA234_RESET_I2C2,
-    .name     = "cam_i2c",
-    .lock     = SPINLOCK_INIT,
-};
+struct tegra_i2c_bus tegra_i2c_cam_bus =
+    TEGRA_I2C_CAM_BUS_INIT(TEGRA234_CAM_I2C_BASE);
+
+/* The header's raw ids must stay the DT's I2C3 pair (#1235). */
+_Static_assert(TEGRA_I2C_CAM_CLK_ID == TEGRA234_CLK_I2C3, "cam_i2c is I2C3");
+_Static_assert(TEGRA_I2C_CAM_RESET_ID == (int)TEGRA234_RESET_I2C3, "cam_i2c is I2C3");
+_Static_assert(TEGRA_I2C_CAM_CLK_PARENT_ID == TEGRA234_CLK_PLLP_OUT0, "I2C parent is PLLP_OUT0");
 
 /* ---- Init helpers ---- */
 
@@ -214,25 +214,31 @@ static int wait_for_config_load(struct tegra_i2c_bus *bus)
 
 int tegra_i2c_init(struct tegra_i2c_bus *bus)
 {
-    if (!bus) return -1;
-
-    irq_flags_t flags = spin_lock_irqsave(&bus->lock);
+    if (!bus) {
+        return -1;
+    }
 
     /* Idempotent — bpmp_clk_enable is a no-op if Linux already left the
      * clock running, which is the normal post-kexec state for cam_i2c.
-     * BPMP IPC is itself lock-free polled, so holding `bus->lock`
-     * across the call is safe (no deadlock window). */
+     * Done before `bus->lock` is taken so no BPMP round trip (nor the
+     * boot-time BPMP post-op hook, emc_hold.c) runs with IRQs off; both
+     * requests are idempotent, so two racing callers are harmless. */
     int rc = bpmp_init();
-    if (rc != 0) { spin_unlock_irqrestore(&bus->lock, flags); return -2; }
+    if (rc != 0) {
+        return -2;
+    }
     rc = bpmp_clk_enable(bus->clk_id);
-    if (rc != 0) { spin_unlock_irqrestore(&bus->lock, flags); return -2; }
+    if (rc != 0) {
+        return -2;
+    }
     if (bus->reset_id >= 0) {
         rc = bpmp_reset_deassert((uint32_t)bus->reset_id);
         if (rc != 0) {
-            spin_unlock_irqrestore(&bus->lock, flags);
             return -3;
         }
     }
+
+    irq_flags_t flags = spin_lock_irqsave(&bus->lock);
 
     /* Mask all interrupts (we poll). */
     i2c_write(bus, I2C_INT_MASK, 0u);
@@ -468,19 +474,14 @@ void tegra_i2c_dump_status(struct tegra_i2c_bus *bus,
 
 #else /* !PLATFORM_JETSON_ORIN_NANO — stubs for cross-platform builds */
 
-/* No bus instance on non-Jetson; declare a placeholder so test files
- * that reference the symbol link cleanly when the test builds for
- * QEMU. The stubs return errors so a stray caller fails loudly. */
-struct tegra_i2c_bus tegra_i2c_cam_bus = {
-    .base     = 0,
-    .clk_id   = 0,
-    .reset_id = -1,
-    .name     = "stub",
-    .lock     = SPINLOCK_INIT,
-};
+/* No controller on non-Jetson; the descriptor carries the real
+ * clock/reset ids (base 0) so test files can check it and link
+ * cleanly. The stubs return errors so a stray caller fails loudly. */
+struct tegra_i2c_bus tegra_i2c_cam_bus = TEGRA_I2C_CAM_BUS_INIT(0);
 
 int tegra_i2c_init(struct tegra_i2c_bus *bus) { (void)bus; return -1; }
-bool tegra_i2c_bus_is_powered(const struct tegra_i2c_bus *bus) { (void)bus; return false; }
+bool tegra_i2c_bus_is_powered(const struct tegra_i2c_bus *bus)
+{ return bus != NULL && __atomic_load_n(&bus->powered, __ATOMIC_ACQUIRE); }
 int tegra_i2c_write_reg16(struct tegra_i2c_bus *bus, uint8_t slave,
                           uint16_t reg, uint8_t val)
 { (void)bus; (void)slave; (void)reg; (void)val; return -1; }

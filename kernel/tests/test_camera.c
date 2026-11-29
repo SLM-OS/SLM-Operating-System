@@ -30,6 +30,7 @@
 #include "../include/platform.h"
 #include "../include/tegra234_clocks.h"
 #include "../include/boot_source.h"
+#include "../include/bpmp.h"
 
 #include <stdint.h>
 #include <stddef.h>
@@ -87,27 +88,6 @@ static void test_camera_open_unknown_returns_minus_one(void)
     TEST_ASSERT_EQUAL_INT(-1, camera_open("",         &frame));
     TEST_ASSERT_EQUAL_INT(-1, camera_open("nonsense", &frame));
 }
-
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-/*
- * Test: after a UEFI-direct boot, camera_open("imx219-0") fails with -3
- * instead of touching the unpowered camera I2C controller, which stops
- * the board with a RAS error in TF-A. The boot source is forced to UEFI
- * here so the guard is exercised on the kexec path too; with the guard
- * in place no sensor access happens, so this is safe on either path.
- * The refusal must also leave the RCE session alone: the camrtc
- * "uninit" tests later in this suite fail if it brings RCE up.
- */
-static void test_camera_imx219_refused_after_uefi_boot(void)
-{
-    uint32_t saved = slmos_boot_source;
-    slmos_boot_source = BOOT_SOURCE_UEFI;
-    struct camera_frame frame;
-    int rc = camera_open("imx219-0", &frame);
-    slmos_boot_source = saved;
-    TEST_ASSERT_EQUAL_INT(-3, rc);
-}
-#endif
 
 /*
  * Test: camera_open rejects NULL inputs without dereferencing.
@@ -592,26 +572,422 @@ static void test_tegra_i2c_stubs_return_minus_one(void)
 }
 
 /*
- * Test: tegra_i2c_cam_bus is wired to the cam_i2c bus and the matching
- * BPMP clock + reset IDs from kernel/include/tegra234_clocks.h. If
- * a future patch desyncs them, the IMX219 sensor driver will appear to
- * init successfully but talk to the wrong I²C controller.
+ * Test: tegra_i2c_cam_bus carries the DT's clock and reset for the
+ * 0x03180000 controller (tegra234.dtsi cam_i2c): TEGRA234_CLK_I2C3 (50)
+ * with parent TEGRA234_CLK_PLLP_OUT0 (102), TEGRA234_RESET_I2C3 (30)
+ * (#1235). With I2C2's ids (49/29) the clock SLM-OS enables is not this
+ * controller's, which after a UEFI-direct boot leaves it unclocked and
+ * the first register access stops the board in EL3. The descriptor is
+ * built from TEGRA_I2C_CAM_BUS_INIT on every platform, so this runs on
+ * QEMU too; only the base differs off Jetson.
  */
 static void test_tegra_i2c_cam_bus_wiring(void)
 {
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     TEST_ASSERT_EQUAL_HEX64((uint64_t)TEGRA234_CAM_I2C_BASE,
                             (uint64_t)tegra_i2c_cam_bus.base);
-    TEST_ASSERT_EQUAL_UINT32(TEGRA234_CLK_I2C2,   tegra_i2c_cam_bus.clk_id);
-    TEST_ASSERT_EQUAL_INT32 ((int32_t)TEGRA234_RESET_I2C2,
-                            tegra_i2c_cam_bus.reset_id);
 #else
-    /* Stub instance: base 0, clk 0, reset_id -1 (no MRQ_RESET path). */
     TEST_ASSERT_EQUAL_HEX64(0u, (uint64_t)tegra_i2c_cam_bus.base);
-    TEST_ASSERT_EQUAL_UINT32(0u, tegra_i2c_cam_bus.clk_id);
-    TEST_ASSERT_EQUAL_INT32(-1, tegra_i2c_cam_bus.reset_id);
 #endif
+    TEST_ASSERT_EQUAL_UINT32(50u, tegra_i2c_cam_bus.clk_id);
+    TEST_ASSERT_EQUAL_UINT32(TEGRA234_CLK_I2C3, tegra_i2c_cam_bus.clk_id);
+    TEST_ASSERT_EQUAL_INT32(30, tegra_i2c_cam_bus.reset_id);
+    TEST_ASSERT_EQUAL_INT32((int32_t)TEGRA234_RESET_I2C3, tegra_i2c_cam_bus.reset_id);
+    TEST_ASSERT_EQUAL_UINT32(102u, tegra_i2c_cam_bus.parent_clk_id);
+    TEST_ASSERT_EQUAL_UINT32(TEGRA234_CLK_PLLP_OUT0, tegra_i2c_cam_bus.parent_clk_id);
+    /* Linux's standard-mode div-clk: 100 kHz * (8 + 7 + 2) * (0x4F + 1). */
+    TEST_ASSERT_EQUAL_UINT64(136000000u, tegra_i2c_cam_bus.clk_rate_hz);
     TEST_ASSERT_NOT_NULL(tegra_i2c_cam_bus.name);
+}
+
+/*
+ * Test: off Jetson there is no camera I2C controller, so the cold
+ * bring-up refuses and leaves the bus unpowered (it must not claim a
+ * powered bus the guard in the transfer path would then trust). The
+ * real ops table runs here against the BPMP stubs, whose set_rate
+ * reports 0 Hz, so the run stops at the rate check, before
+ * tegra_i2c_init.
+ */
+static void test_tegra_i2c_cam_cold_refuses_off_jetson(void)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    TEST_IGNORE_MESSAGE("Jetson build: cold bring-up runs on hardware at boot");
+#else
+    TEST_ASSERT_FALSE(tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus));
+    int rc = tegra_i2c_cam_cold();
+    TEST_ASSERT_TRUE(rc < 0);
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_COLD_ERR_RATE, rc);
+    TEST_ASSERT_FALSE(tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus));
+    TEST_ASSERT_FALSE(tegra_i2c_cam_bus.powered);
+    struct tegra_i2c_cold_result r;
+    tegra_i2c_cam_cold_result(&r);
+    TEST_ASSERT_TRUE(r.ran);
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_COLD_ERR_RATE, r.rc);
+#endif
+}
+
+/*
+ * Test: the ops table tegra_i2c_cam_cold / tegra_i2c_cam_bring_up use
+ * wires every step to its own BPMP call and the init step to
+ * tegra_i2c_init. A swapped field (reset_module -> bpmp_reset_deassert,
+ * a different init) would let the mock-tested order run the wrong
+ * request on hardware.
+ */
+static void test_tegra_i2c_cam_cold_ops_wiring(void)
+{
+    const struct tegra_i2c_cold_ops *ops = tegra_i2c_cam_cold_ops();
+    TEST_ASSERT_NOT_NULL(ops);
+    TEST_ASSERT_TRUE(ops->bpmp_init == bpmp_init);
+    TEST_ASSERT_TRUE(ops->clk_set_parent == bpmp_clk_set_parent);
+    TEST_ASSERT_TRUE(ops->clk_set_rate == bpmp_clk_set_rate);
+    TEST_ASSERT_TRUE(ops->clk_enable == bpmp_clk_enable);
+    TEST_ASSERT_TRUE(ops->clk_is_enabled == bpmp_clk_is_enabled);
+    TEST_ASSERT_TRUE(ops->reset_module == bpmp_reset_module);
+    TEST_ASSERT_TRUE(ops->reset_deassert == bpmp_reset_deassert);
+    TEST_ASSERT_TRUE(ops->init == tegra_i2c_init);
+}
+
+/*
+ * Test: tegra_i2c_cam_bring_up (what imx219_power_on calls) takes the
+ * cold path exactly when the boot source reads UEFI. Off Jetson the
+ * cold path ends at the rate check (TEGRA_I2C_COLD_ERR_RATE, stub
+ * set_rate) and the plain path at the tegra_i2c_init stub (-1), so the
+ * return code tells the two apart.
+ */
+static void test_tegra_i2c_cam_bring_up_follows_boot_source(void)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    TEST_IGNORE_MESSAGE("Jetson build: would drive the real controller");
+#else
+    uint32_t saved = slmos_boot_source;
+    slmos_boot_source = BOOT_SOURCE_UEFI;
+    int uefi_rc = tegra_i2c_cam_bring_up();
+    slmos_boot_source = BOOT_SOURCE_DIRECT;
+    int direct_rc = tegra_i2c_cam_bring_up();
+    slmos_boot_source = saved;
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_COLD_ERR_RATE, uefi_rc);
+    TEST_ASSERT_EQUAL_INT(-1, direct_rc);
+    TEST_ASSERT_FALSE(tegra_i2c_cam_bus.powered);
+#endif
+}
+
+/* ---- cam_i2c cold sequence against a mock BPMP (#1235) ----
+ *
+ * tegra_i2c_cold_run / tegra_i2c_bring_up_ops are the real code the
+ * Jetson build runs (kernel/drivers/i2c/i2c_tegra_cold.c), built on
+ * every platform. The mock logs each call; `init` stands for the first
+ * controller register access. */
+
+enum cold_mock_step {
+    CM_BPMP_INIT = 1, CM_SET_PARENT, CM_SET_RATE, CM_ENABLE, CM_IS_ENABLED,
+    CM_RESET_MODULE, CM_RESET_DEASSERT, CM_INIT,
+};
+
+static struct {
+    int      log[16];
+    unsigned n;
+    int      fail_step;       /* step that returns an error (0 = none) */
+    uint32_t parent_reply;    /* parent the mock reports */
+    uint64_t rate_reply;      /* rate the mock reports */
+    int      enabled_reply;   /* is_enabled state */
+    uint32_t clk_seen, parent_seen, reset_seen;
+    uint64_t rate_seen;
+} cm;
+
+static void cm_reset(void)
+{
+    cm = (typeof(cm)){ .parent_reply = TEGRA_I2C_CAM_CLK_PARENT_ID,
+                       .rate_reply = TEGRA_I2C_CAM_CLK_RATE_HZ,
+                       .enabled_reply = 1 };
+}
+
+static int cm_step(int step)
+{
+    if (cm.n < 16u) {
+        cm.log[cm.n++] = step;
+    }
+    return cm.fail_step == step ? 7 : 0;
+}
+
+static int cm_bpmp_init(void) { return cm_step(CM_BPMP_INIT); }
+static int cm_set_parent(uint32_t clk, uint32_t parent, uint32_t *out)
+{
+    cm.clk_seen = clk;
+    cm.parent_seen = parent;
+    if (out) {
+        *out = cm.parent_reply;
+    }
+    return cm_step(CM_SET_PARENT);
+}
+static int cm_set_rate(uint32_t clk, uint64_t hz, uint64_t *out)
+{
+    (void)clk;
+    cm.rate_seen = hz;
+    if (out) {
+        *out = cm.rate_reply;
+    }
+    return cm_step(CM_SET_RATE);
+}
+static int cm_enable(uint32_t clk) { (void)clk; return cm_step(CM_ENABLE); }
+static int cm_is_enabled(uint32_t clk, int *on)
+{
+    (void)clk;
+    if (on) {
+        *on = cm.enabled_reply;
+    }
+    return cm_step(CM_IS_ENABLED);
+}
+static int cm_reset_module(uint32_t id) { cm.reset_seen = id; return cm_step(CM_RESET_MODULE); }
+static int cm_reset_deassert(uint32_t id) { cm.reset_seen = id; return cm_step(CM_RESET_DEASSERT); }
+static int cm_init(struct tegra_i2c_bus *bus)
+{
+    int rc = cm_step(CM_INIT);
+    if (rc == 0) {
+        bus->powered = true;
+    }
+    return rc == 0 ? 0 : -4;
+}
+
+static const struct tegra_i2c_cold_ops cm_ops = {
+    .bpmp_init = cm_bpmp_init, .clk_set_parent = cm_set_parent,
+    .clk_set_rate = cm_set_rate, .clk_enable = cm_enable,
+    .clk_is_enabled = cm_is_enabled, .reset_module = cm_reset_module,
+    .reset_deassert = cm_reset_deassert, .init = cm_init,
+};
+
+static bool cm_init_called(void)
+{
+    for (unsigned i = 0; i < cm.n; i++) {
+        if (cm.log[i] == CM_INIT) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/*
+ * Test: the cold sequence runs bpmp_init -> set_parent(I2C3, PLLP_OUT0)
+ * -> set_rate(136 MHz) -> clk_enable -> clk_is_enabled -> reset pulse ->
+ * init, in that order and nothing else, and leaves the bus powered.
+ */
+static void test_tegra_i2c_cold_run_order(void)
+{
+    struct tegra_i2c_bus bus = TEGRA_I2C_CAM_BUS_INIT(0);
+    struct tegra_i2c_cold_result r;
+    cm_reset();
+    TEST_ASSERT_EQUAL_INT(0, tegra_i2c_cold_run(&cm_ops, &bus, &r));
+    static const int want[] = { CM_BPMP_INIT, CM_SET_PARENT, CM_SET_RATE, CM_ENABLE,
+                                CM_IS_ENABLED, CM_RESET_MODULE, CM_INIT };
+    TEST_ASSERT_EQUAL_UINT(7u, cm.n);
+    for (unsigned i = 0; i < 7u; i++) {
+        TEST_ASSERT_EQUAL_INT(want[i], cm.log[i]);
+    }
+    TEST_ASSERT_EQUAL_UINT32(TEGRA_I2C_CAM_CLK_ID, cm.clk_seen);
+    TEST_ASSERT_EQUAL_UINT32(TEGRA_I2C_CAM_CLK_PARENT_ID, cm.parent_seen);
+    TEST_ASSERT_EQUAL_UINT64(TEGRA_I2C_CAM_CLK_RATE_HZ, cm.rate_seen);
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)TEGRA_I2C_CAM_RESET_ID, cm.reset_seen);
+    TEST_ASSERT_TRUE(bus.powered);
+    TEST_ASSERT_TRUE(r.ran);
+    TEST_ASSERT_TRUE(r.reset_pulsed);
+    TEST_ASSERT_EQUAL_UINT64(TEGRA_I2C_CAM_CLK_RATE_HZ, r.rate_hz);
+}
+
+/*
+ * Test: every BPMP failure (and a parent/rate/clock-state BPMP did not
+ * grant) returns its own code before the controller is touched, and
+ * leaves the bus unpowered.
+ */
+static void test_tegra_i2c_cold_run_failures_stop_before_mmio(void)
+{
+    static const struct { int step; int want; } fails[] = {
+        { CM_BPMP_INIT,   TEGRA_I2C_COLD_ERR_BPMP },
+        { CM_SET_PARENT,  TEGRA_I2C_COLD_ERR_PARENT },
+        { CM_SET_RATE,    TEGRA_I2C_COLD_ERR_RATE },
+        { CM_ENABLE,      TEGRA_I2C_COLD_ERR_ENABLE },
+        { CM_IS_ENABLED,  TEGRA_I2C_COLD_ERR_CLK_OFF },
+    };
+    for (unsigned i = 0; i < sizeof(fails) / sizeof(fails[0]); i++) {
+        struct tegra_i2c_bus bus = TEGRA_I2C_CAM_BUS_INIT(0);
+        cm_reset();
+        cm.fail_step = fails[i].step;
+        TEST_ASSERT_EQUAL_INT(fails[i].want, tegra_i2c_cold_run(&cm_ops, &bus, NULL));
+        TEST_ASSERT_FALSE(cm_init_called());
+        TEST_ASSERT_FALSE(bus.powered);
+        TEST_ASSERT_EQUAL_INT(fails[i].step, cm.log[cm.n - 1u]);
+    }
+
+    struct tegra_i2c_bus bus = TEGRA_I2C_CAM_BUS_INIT(0);
+    /* Another parent reported back. */
+    cm_reset();
+    cm.parent_reply = 101u;
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_COLD_ERR_PARENT, tegra_i2c_cold_run(&cm_ops, &bus, NULL));
+    TEST_ASSERT_FALSE(cm_init_called());
+    /* BPMP grants 163.2 MHz instead of 136 MHz: the 100 kHz timing breaks. */
+    cm_reset();
+    cm.rate_reply = 163200000u;
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_COLD_ERR_RATE, tegra_i2c_cold_run(&cm_ops, &bus, NULL));
+    TEST_ASSERT_FALSE(cm_init_called());
+    /* Clock reads off after enable. */
+    cm_reset();
+    cm.enabled_reply = 0;
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_COLD_ERR_CLK_OFF, tegra_i2c_cold_run(&cm_ops, &bus, NULL));
+    TEST_ASSERT_FALSE(cm_init_called());
+    TEST_ASSERT_FALSE(bus.powered);
+}
+
+/*
+ * Test: a refused reset pulse falls back to a plain deassert before
+ * init; if that fails too, init is never reached.
+ */
+static void test_tegra_i2c_cold_run_reset_fallback(void)
+{
+    struct tegra_i2c_bus bus = TEGRA_I2C_CAM_BUS_INIT(0);
+    struct tegra_i2c_cold_result r;
+    cm_reset();
+    cm.fail_step = CM_RESET_MODULE;
+    TEST_ASSERT_EQUAL_INT(0, tegra_i2c_cold_run(&cm_ops, &bus, &r));
+    TEST_ASSERT_EQUAL_INT(CM_RESET_MODULE, cm.log[5]);
+    TEST_ASSERT_EQUAL_INT(CM_RESET_DEASSERT, cm.log[6]);
+    TEST_ASSERT_EQUAL_INT(CM_INIT, cm.log[7]);
+    TEST_ASSERT_FALSE(r.reset_pulsed);
+
+    struct tegra_i2c_bus bus2 = TEGRA_I2C_CAM_BUS_INIT(0);
+    cm_reset();
+    cm.fail_step = CM_RESET_DEASSERT;   /* the pulse succeeds: no deassert */
+    TEST_ASSERT_EQUAL_INT(0, tegra_i2c_cold_run(&cm_ops, &bus2, NULL));
+
+    /* Both refused: module fails via fail_step, deassert via a wrapper. */
+    struct tegra_i2c_bus bus3 = TEGRA_I2C_CAM_BUS_INIT(0);
+    struct tegra_i2c_cold_ops ops = cm_ops;
+    ops.reset_deassert = cm_reset_module;   /* logs RESET_MODULE, returns 7 */
+    cm_reset();
+    cm.fail_step = CM_RESET_MODULE;
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_COLD_ERR_RESET, tegra_i2c_cold_run(&ops, &bus3, NULL));
+    TEST_ASSERT_FALSE(cm_init_called());
+    TEST_ASSERT_FALSE(bus3.powered);
+
+    /* init itself fails: its code is returned, bus stays unpowered. */
+    struct tegra_i2c_bus bus4 = TEGRA_I2C_CAM_BUS_INIT(0);
+    cm_reset();
+    cm.fail_step = CM_INIT;
+    TEST_ASSERT_EQUAL_INT(-4, tegra_i2c_cold_run(&cm_ops, &bus4, NULL));
+    TEST_ASSERT_FALSE(bus4.powered);
+}
+
+/*
+ * Test: imx219_power_on's bring-up choice. UEFI with the bus unpowered
+ * runs the cold sequence (set_parent before init); kexec, or a bus
+ * already powered, runs init alone.
+ */
+static void test_tegra_i2c_bring_up_choice(void)
+{
+    struct tegra_i2c_bus bus = TEGRA_I2C_CAM_BUS_INIT(0);
+    struct tegra_i2c_cold_result r = { .ran = false };
+    cm_reset();
+    TEST_ASSERT_EQUAL_INT(0, tegra_i2c_bring_up_ops(&cm_ops, &bus, true, &r));
+    TEST_ASSERT_EQUAL_UINT(7u, cm.n);
+    TEST_ASSERT_EQUAL_INT(CM_SET_PARENT, cm.log[1]);
+    TEST_ASSERT_EQUAL_INT(CM_INIT, cm.log[6]);
+    TEST_ASSERT_TRUE(r.ran);
+
+    /* UEFI, bus now powered: init only. */
+    cm_reset();
+    r.ran = false;
+    TEST_ASSERT_EQUAL_INT(0, tegra_i2c_bring_up_ops(&cm_ops, &bus, true, &r));
+    TEST_ASSERT_EQUAL_UINT(1u, cm.n);
+    TEST_ASSERT_EQUAL_INT(CM_INIT, cm.log[0]);
+    TEST_ASSERT_FALSE(r.ran);
+
+    /* kexec, bus unpowered: init only (Linux left the clock running). */
+    struct tegra_i2c_bus bus2 = TEGRA_I2C_CAM_BUS_INIT(0);
+    cm_reset();
+    TEST_ASSERT_EQUAL_INT(0, tegra_i2c_bring_up_ops(&cm_ops, &bus2, false, &r));
+    TEST_ASSERT_EQUAL_UINT(1u, cm.n);
+    TEST_ASSERT_EQUAL_INT(CM_INIT, cm.log[0]);
+}
+
+/*
+ * Test: main.c's boot hook decision table, on the mock. Only BPMP up
+ * (rc 0) AND a UEFI-direct boot runs the cold sequence; every other
+ * combination returns TEGRA_I2C_CAM_HOOK_SKIPPED without a single BPMP
+ * or controller call (after kexec Linux has left the controller
+ * clocked, and a cold run would pulse its reset under it).
+ */
+static void test_tegra_i2c_cam_boot_hook_decision(void)
+{
+    static const struct { int bpmp_rc; bool uefi; bool runs; } rows[] = {
+        { 0,  true,  true  },
+        { -1, true,  false },
+        { 0,  false, false },
+        { -1, false, false },
+    };
+    for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        struct tegra_i2c_bus bus = TEGRA_I2C_CAM_BUS_INIT(0);
+        struct tegra_i2c_cold_result r = { .ran = false };
+        cm_reset();
+        int rc = tegra_i2c_cam_boot_hook_ops(&cm_ops, &bus, rows[i].bpmp_rc,
+                                             rows[i].uefi, &r);
+        if (rows[i].runs) {
+            TEST_ASSERT_EQUAL_INT(0, rc);
+            TEST_ASSERT_EQUAL_UINT(7u, cm.n);
+            TEST_ASSERT_EQUAL_INT(CM_SET_PARENT, cm.log[1]);
+            TEST_ASSERT_TRUE(r.ran);
+            TEST_ASSERT_TRUE(bus.powered);
+        } else {
+            TEST_ASSERT_EQUAL_INT(TEGRA_I2C_CAM_HOOK_SKIPPED, rc);
+            TEST_ASSERT_EQUAL_UINT(0u, cm.n);
+            TEST_ASSERT_FALSE(r.ran);
+            TEST_ASSERT_FALSE(bus.powered);
+        }
+    }
+}
+
+/*
+ * Test: the real tegra_i2c_cam_boot_hook (what main.c calls) reads the
+ * boot source and passes bpmp_rc through: the recorded cold result shows
+ * a run only for UEFI + rc 0, and every other row returns
+ * TEGRA_I2C_CAM_HOOK_SKIPPED. Off Jetson the run itself refuses against
+ * the BPMP stubs, so only rc < 0 is asserted for it. The module state
+ * (recorded result, warn dedup key) is saved and restored around it.
+ */
+static void test_tegra_i2c_cam_boot_hook_real_entry(void)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    TEST_IGNORE_MESSAGE("Jetson build: would drive the real controller");
+#else
+    struct tegra_i2c_cold_state saved_state;
+    tegra_i2c_cam_cold_state_save(&saved_state);
+    const struct tegra_i2c_cold_state clear = { .result = { .ran = false }, .warn_key = 0 };
+    uint32_t saved = slmos_boot_source;
+    struct tegra_i2c_cold_result r;
+    struct { uint32_t source; int bpmp_rc; bool runs; int ran; int rc; } rows[] = {
+        { BOOT_SOURCE_UEFI,   0,  true,  0, 0 },
+        { BOOT_SOURCE_UEFI,   -1, false, 0, 0 },
+        { BOOT_SOURCE_DIRECT, 0,  false, 0, 0 },
+        { BOOT_SOURCE_DIRECT, -1, false, 0, 0 },
+    };
+    for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        tegra_i2c_cam_cold_state_restore(&clear);
+        slmos_boot_source = rows[i].source;
+        rows[i].rc = tegra_i2c_cam_boot_hook(rows[i].bpmp_rc);
+        tegra_i2c_cam_cold_result(&r);
+        rows[i].ran = r.ran ? 1 : 0;
+    }
+    slmos_boot_source = saved;
+    tegra_i2c_cam_cold_state_restore(&saved_state);
+
+    for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        /* The recorded result says whether the cold run happened,
+         * whatever the stubs made it return. */
+        TEST_ASSERT_EQUAL_INT(rows[i].runs ? 1 : 0, rows[i].ran);
+        if (rows[i].runs) {
+            TEST_ASSERT_TRUE(rows[i].rc < 0);   /* refused off Jetson */
+        } else {
+            TEST_ASSERT_EQUAL_INT(TEGRA_I2C_CAM_HOOK_SKIPPED, rows[i].rc);
+        }
+    }
+    TEST_ASSERT_FALSE(tegra_i2c_cam_bus.powered);
+#endif
 }
 
 /*
@@ -1297,9 +1673,6 @@ int test_suite_camera(void)
     UnityBegin("Camera C-API tests");
     RUN_TEST(test_camera_open_mock);
     RUN_TEST(test_camera_open_unknown_returns_minus_one);
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-    RUN_TEST(test_camera_imx219_refused_after_uefi_boot);
-#endif
     RUN_TEST(test_camera_open_null_safe);
     RUN_TEST(test_camera_preprocess_bad_args);
     RUN_TEST(test_camera_preprocess_mock_first_pixel);
@@ -1312,6 +1685,15 @@ int test_suite_camera(void)
     RUN_TEST(test_camera_flatfield_uniform_input_is_identity);
     RUN_TEST(test_tegra_i2c_stubs_return_minus_one);
     RUN_TEST(test_tegra_i2c_cam_bus_wiring);
+    RUN_TEST(test_tegra_i2c_cam_cold_refuses_off_jetson);
+    RUN_TEST(test_tegra_i2c_cam_cold_ops_wiring);
+    RUN_TEST(test_tegra_i2c_cam_bring_up_follows_boot_source);
+    RUN_TEST(test_tegra_i2c_cold_run_order);
+    RUN_TEST(test_tegra_i2c_cold_run_failures_stop_before_mmio);
+    RUN_TEST(test_tegra_i2c_cold_run_reset_fallback);
+    RUN_TEST(test_tegra_i2c_bring_up_choice);
+    RUN_TEST(test_tegra_i2c_cam_boot_hook_decision);
+    RUN_TEST(test_tegra_i2c_cam_boot_hook_real_entry);
     RUN_TEST(test_tegra_i2c_api_arg_validation);
     RUN_TEST(test_gpio_tegra_null_safe);
     RUN_TEST(test_gpio_tegra_cam_pin_wiring);
@@ -1356,7 +1738,7 @@ _Static_assert(TEGRA234_CLK_I2C1   == 48u,  "TEGRA234_CLK_I2C1 drift");
 _Static_assert(TEGRA234_CLK_I2C2   == 49u,  "TEGRA234_CLK_I2C2 drift");
 _Static_assert(TEGRA234_CLK_I2C3   == 50u,  "TEGRA234_CLK_I2C3 drift");
 _Static_assert(TEGRA234_CLK_I2C4   == 51u,  "TEGRA234_CLK_I2C4 drift");
-_Static_assert(TEGRA234_CLK_I2C5   == 305u, "TEGRA234_CLK_I2C5 drift (CAM_I2C is at a different position from I2C1..4 / I2C6..9)");
+_Static_assert(TEGRA234_CLK_I2C5   == 305u, "TEGRA234_CLK_I2C5 drift (the BPMP power I2C is at a different position from I2C1..4 / I2C6..9)");
 _Static_assert(TEGRA234_CLK_I2C6   == 52u,  "TEGRA234_CLK_I2C6 drift");
 _Static_assert(TEGRA234_CLK_I2C7   == 53u,  "TEGRA234_CLK_I2C7 drift");
 _Static_assert(TEGRA234_CLK_I2C8   == 54u,  "TEGRA234_CLK_I2C8 drift");
@@ -1370,6 +1752,8 @@ _Static_assert(TEGRA234_RESET_I2C6 == 32u, "TEGRA234_RESET_I2C6 drift");
 _Static_assert(TEGRA234_RESET_I2C7 == 33u, "TEGRA234_RESET_I2C7 drift");
 _Static_assert(TEGRA234_RESET_I2C8 == 34u, "TEGRA234_RESET_I2C8 drift");
 _Static_assert(TEGRA234_RESET_I2C9 == 35u, "TEGRA234_RESET_I2C9 drift");
+_Static_assert(TEGRA234_CLK_PLLP_OUT0 == 102u, "TEGRA234_CLK_PLLP_OUT0 drift (I2C assigned-clock-parents)");
+_Static_assert(TEGRA_I2C_CAM_CLK_ID == TEGRA234_CLK_I2C3 && TEGRA_I2C_CAM_RESET_ID == (int)TEGRA234_RESET_I2C3, "cam_i2c is I2C3 (tegra234.dtsi i2c@3180000)");
 
 _Static_assert(TEGRA234_CLK_NVCSI    == 81u, "TEGRA234_CLK_NVCSI drift");
 _Static_assert(TEGRA234_CLK_NVCSILP  == 82u, "TEGRA234_CLK_NVCSILP drift");

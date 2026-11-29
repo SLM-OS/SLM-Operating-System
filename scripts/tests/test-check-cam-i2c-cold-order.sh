@@ -1,0 +1,298 @@
+#!/bin/bash
+#
+# test-check-cam-i2c-cold-order.sh - Host-only test for scripts/check-cam-i2c-cold-order.py.
+set -euo pipefail
+
+CHECK="$(cd "$(dirname "$0")/.." && pwd)/check-cam-i2c-cold-order.py"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+fails=0
+
+expect() {  # expect <name> <exit status> <grep pattern or "-">; source on stdin
+    local name="$1" want="$2" pattern="$3" got=0 output
+    cat > "$WORK/main.c"
+    output="$(python3 "$CHECK" "$WORK/main.c" 2>&1)" || got=$?
+    if [[ "$got" != "$want" ]]; then
+        echo "FAIL: $name: exit $got, wanted $want"; echo "$output"
+        fails=$((fails + 1))
+    elif [[ "$pattern" != "-" ]] && ! grep -qE "$pattern" <<<"$output"; then
+        echo "FAIL: $name: no match for '$pattern'"; echo "$output"
+        fails=$((fails + 1))
+    else
+        echo "PASS: $name"
+    fi
+}
+
+expect "main.c's placement passes" 0 - <<'C'
+    {
+        int bpmp_rc = bpmp_init();
+        if (bpmp_rc == 0) {
+            (void)tegra_fan_init();
+        }
+        /* tegra_i2c_cam_boot_hook(x) in a comment does not count */
+        int cam_i2c_rc = tegra_i2c_cam_boot_hook(bpmp_rc);
+        if (cam_i2c_rc < 0) {
+            WARN("x");
+        }
+    }
+C
+
+expect "another result variable name passes" 0 - <<'C'
+        int st = bpmp_init();
+        (void)tegra_i2c_cam_boot_hook(st);
+C
+
+expect "hook before bpmp_init fails" 1 "before bpmp_init" <<'C'
+    (void)tegra_i2c_cam_boot_hook(0);
+    int bpmp_rc = bpmp_init();
+C
+
+expect "hook not given bpmp_init's result fails" 1 "statement of its own" <<'C'
+        int bpmp_rc = bpmp_init();
+        (void)tegra_i2c_cam_boot_hook(0);
+C
+
+expect "hook under a UEFI if fails" 1 "under the conditional" <<'C'
+        int bpmp_rc = bpmp_init();
+        if (!boot_source_is_uefi()) {
+            (void)tegra_i2c_cam_boot_hook(bpmp_rc);
+        }
+C
+
+expect "hook in a same-line else fails" 1 "under the conditional" <<'C'
+        int bpmp_rc = bpmp_init();
+        if (bpmp_rc == 0) {
+            x();
+        } else {
+            (void)tegra_i2c_cam_boot_hook(bpmp_rc);
+        }
+C
+
+expect "direct tegra_i2c_cam_cold in main.c fails" 1 "cold entry point directly" <<'C'
+        int bpmp_rc = bpmp_init();
+        (void)tegra_i2c_cam_boot_hook(bpmp_rc);
+        if (boot_source_is_uefi()) {
+            (void)tegra_i2c_cam_cold();
+        }
+C
+
+expect "same-line braced if fails" 1 "statement of its own" <<'C'
+        int bpmp_rc = bpmp_init();
+        if (!boot_source_is_uefi()) { rc = tegra_i2c_cam_boot_hook(bpmp_rc); }
+C
+
+expect "braceless if fails" 1 "braceless" <<'C'
+        int bpmp_rc = bpmp_init();
+        if (!boot_source_is_uefi())
+            rc = tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect "braceless else fails" 1 "braceless" <<'C'
+        int bpmp_rc = bpmp_init();
+        if (x) {
+            y();
+        } else
+            (void)tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect "&& short-circuit fails" 1 "statement of its own" <<'C'
+        int bpmp_rc = bpmp_init();
+        (void)(boot_source_is_uefi() && tegra_i2c_cam_boot_hook(bpmp_rc));
+C
+
+expect "ternary fails" 1 "statement of its own" <<'C'
+        int bpmp_rc = bpmp_init();
+        int rc = cond ? 1 : tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect "reassigned result fails" 1 "changed between bpmp_init" <<'C'
+        int bpmp_rc = bpmp_init();
+        bpmp_rc = boot_source_is_uefi() ? -1 : 0;
+        int rc = tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect "compound-assigned result fails" 1 "changed between bpmp_init" <<'C'
+        int bpmp_rc = bpmp_init();
+        bpmp_rc |= flag;
+        int rc = tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect "#if 0 around the call fails" 1 "inside a #if" <<'C'
+        int bpmp_rc = bpmp_init();
+#if 0
+        int rc = tegra_i2c_cam_boot_hook(bpmp_rc);
+#endif
+C
+
+expect "closed #if before the call and == compare pass" 0 - <<'C'
+        int bpmp_rc = bpmp_init();
+#if defined(X)
+        foo();
+#endif
+        if (bpmp_rc == 0) {
+            bar();
+        }
+        int rc = tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect "braceless if with a two-line condition fails" 1 "braceless" <<'C'
+        int bpmp_rc = bpmp_init();
+        if (!boot_source_is_uefi() &&
+            bpmp_rc == 0)
+            (void)tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect "Allman if with { on its own line fails" 1 "under the conditional" <<'C'
+        int bpmp_rc = bpmp_init();
+        if (!boot_source_is_uefi())
+        {
+            (void)tegra_i2c_cam_boot_hook(bpmp_rc);
+        }
+C
+
+expect "&& compare on the result passes" 0 - <<'C'
+        int bpmp_rc = bpmp_init();
+        if (a && bpmp_rc == 0) {
+            b();
+        }
+        const int cam_i2c_rc = tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect "address of the result fails" 1 "changed between bpmp_init" <<'C'
+        int bpmp_rc = bpmp_init();
+        poke(&bpmp_rc);
+        int rc = tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect "missing hook fails" 1 "found 0" <<'C'
+        int bpmp_rc = bpmp_init();
+C
+
+expect "two hook calls fail" 1 "found 2" <<'C'
+        int bpmp_rc = bpmp_init();
+        (void)tegra_i2c_cam_boot_hook(bpmp_rc);
+        (void)tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+# --cold / --imx219 rules. A main.c that passes, reused below.
+cat > "$WORK/good_main.c" <<'C'
+        int bpmp_rc = bpmp_init();
+        (void)tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect_extra() {  # expect_extra <name> <flag> <exit> <pattern or "-">; file on stdin
+    local name="$1" flag="$2" want="$3" pattern="$4" got=0 output
+    cat > "$WORK/extra.c"
+    output="$(python3 "$CHECK" "$WORK/good_main.c" "$flag" "$WORK/extra.c" 2>&1)" || got=$?
+    if [[ "$got" != "$want" ]]; then
+        echo "FAIL: $name: exit $got, wanted $want"; echo "$output"
+        fails=$((fails + 1))
+    elif [[ "$pattern" != "-" ]] && ! grep -qE "$pattern" <<<"$output"; then
+        echo "FAIL: $name: no match for '$pattern'"; echo "$output"
+        fails=$((fails + 1))
+    else
+        echo "PASS: $name"
+    fi
+}
+
+expect_extra "cold sequence through ops passes" --cold 0 - <<'C'
+int tegra_i2c_cold_run(const struct tegra_i2c_cold_ops *ops,
+                       struct tegra_i2c_bus *bus,
+                       struct tegra_i2c_cold_result *result)
+{
+    if (ops->bpmp_init() != 0) {
+        return -10;
+    }
+    int rc = ops->clk_set_parent(bus->clk_id, bus->parent_clk_id, &parent);
+    rc = ops->init(bus);   /* tegra_i2c_init( in a comment is fine */
+    return rc;
+}
+int tegra_i2c_bring_up_ops(const struct tegra_i2c_cold_ops *ops,
+                           struct tegra_i2c_bus *bus, bool uefi_boot,
+                           struct tegra_i2c_cold_result *result)
+{
+    if (uefi_boot && !tegra_i2c_bus_is_powered(bus)) {
+        return tegra_i2c_cold_run(ops, bus, result);
+    }
+    return ops->init(bus);
+}
+int tegra_i2c_cam_boot_hook_ops(const struct tegra_i2c_cold_ops *ops,
+                                struct tegra_i2c_bus *bus, int bpmp_rc, bool uefi_boot,
+                                struct tegra_i2c_cold_result *result)
+{
+    if (bpmp_rc != 0 || !uefi_boot) {
+        return 1;
+    }
+    return tegra_i2c_cold_run(ops, bus, result);
+}
+C
+
+expect_extra "direct tegra_i2c_init before set_parent fails" --cold 1 "calls tegra_i2c_init" <<'C'
+int tegra_i2c_cold_run(const struct tegra_i2c_cold_ops *ops,
+                       struct tegra_i2c_bus *bus,
+                       struct tegra_i2c_cold_result *result)
+{
+    (void)tegra_i2c_init(bus);
+    int rc = ops->clk_set_parent(bus->clk_id, bus->parent_clk_id, &parent);
+    return rc;
+}
+int tegra_i2c_bring_up_ops(const struct tegra_i2c_cold_ops *ops,
+                           struct tegra_i2c_bus *bus, bool uefi_boot,
+                           struct tegra_i2c_cold_result *result)
+{
+    return ops->init(bus);
+}
+C
+
+expect_extra "direct bpmp call in bring_up fails" --cold 1 "calls bpmp_clk_enable" <<'C'
+int tegra_i2c_cold_run(const struct tegra_i2c_cold_ops *ops,
+                       struct tegra_i2c_bus *bus,
+                       struct tegra_i2c_cold_result *result)
+{
+    return ops->init(bus);
+}
+int tegra_i2c_bring_up_ops(const struct tegra_i2c_cold_ops *ops,
+                           struct tegra_i2c_bus *bus, bool uefi_boot,
+                           struct tegra_i2c_cold_result *result)
+{
+    (void)bpmp_clk_enable(bus->clk_id);
+    return ops->init(bus);
+}
+C
+
+expect_extra "power_on through tegra_i2c_cam_bring_up passes" --imx219 0 - <<'C'
+int imx219_power_on(void)
+{
+    int rc = tegra_i2c_cam_bring_up();
+    if (rc != 0) {
+        return -1;
+    }
+    return 0;
+}
+C
+
+expect_extra "power_on calling tegra_i2c_init directly fails" --imx219 1 "calls tegra_i2c_init" <<'C'
+int imx219_power_on(void)
+{
+    int rc;
+    if (false) {
+        rc = tegra_i2c_cam_bring_up();
+    } else {
+        rc = tegra_i2c_init(&tegra_i2c_cam_bus);
+    }
+    return rc;
+}
+C
+
+expect_extra "power_on without the bring-up call fails" --imx219 1 "0 times" <<'C'
+int imx219_power_on(void)
+{
+    return 0;
+}
+C
+
+if [[ "$fails" -ne 0 ]]; then
+    echo "test-check-cam-i2c-cold-order: $fails failure(s)"
+    exit 1
+fi
+echo "test-check-cam-i2c-cold-order: all passed"

@@ -12563,6 +12563,17 @@ int cmd_pcietrain(int argc, char *argv[])
  *      ensures Linux configures the cam_i2c controller, the i2c-mux
  *      driver knows about the cam_i2cmux GPIO, and the sensor's
  *      regulator topology is set up. SLM-OS inherits all of that.
+ *      After a UEFI-direct boot SLM-OS powers cam_i2c itself
+ *      (tegra_i2c_cam_cold at boot, #1235) and the overlay is not
+ *      needed.
+ *
+ * Besides the lines below it prints one key=value line per item for
+ * comparing boot paths: power_on_us (imx219_power_on wall time from
+ * CNTPCT), i2c3_clk, extperiph1_rate, cam_i2c_cold (the last cold run's
+ * rc, parent, granted rate and reset method, or not_run on kexec),
+ * cam_i2c_powered, the controller's
+ * CNFG / CLK_DIVISOR / INTERFACE_TIM_0 / MST_FIFO_CTRL (only when the
+ * bus is powered), the cam_i2c pad pinmux and the sensor GPIOs.
  *
  * Expected output on a working setup:
  *
@@ -12571,6 +12582,83 @@ int cmd_pcietrain(int argc, char *argv[])
  *     CHIP_ID:              0x0219 (expect 0x0219)
  *     *** IMX219 detected — Hardware Task 2 GREEN ***
  */
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+#include "bpmp.h"
+#include "gpio_tegra.h"
+#include "tegra234_clocks.h"
+
+/* One GPIO's ENABLE_CONFIG / OUTPUT_VALUE / INPUT (always-on block). */
+static void imx219_print_gpio(const char *key, const struct gpio_tegra_pin *pin)
+{
+    uint32_t en  = *(volatile uint32_t *)(pin->base + 0x00);
+    uint32_t out = *(volatile uint32_t *)(pin->base + 0x10);
+    uint32_t in  = *(volatile uint32_t *)(pin->base + 0x08);
+    uart_printf("  gpio_%s=enable:0x%x,out:0x%x,in:0x%x\r\n",
+                key, (unsigned)en, (unsigned)out, (unsigned)in);
+}
+
+/* One cam_i2c pad's pinmux register (always-on block) and its decode. */
+static void imx219_print_i2c_pad(const char *key, uint32_t off)
+{
+    uint32_t v = *(volatile uint32_t *)(TEGRA234_PINMUX_MAIN_BASE + off);
+    uart_printf("  pinmux_%s=0x%08x pm:%u sfio:%u tristate:%u e_input:%u%s\r\n",
+                key, (unsigned)v, (unsigned)(v & 3u), (unsigned)((v >> 10) & 1u),
+                (unsigned)((v >> 4) & 1u), (unsigned)((v >> 6) & 1u),
+                ((v & 3u) == 0u && (v & (1u << 10)) && !(v & (1u << 4)) && (v & (1u << 6)))
+                    ? " (I2C3)" : " (NOT I2C3)");
+}
+
+/* Camera diagnostics after power-up: BPMP clock state, the controller
+ * registers (only when SLM-OS has powered the bus), the pads and the
+ * sensor GPIOs. Shell-only; nothing here is on a capture path. */
+static void imx219_print_diag(void)
+{
+    int on = -1;
+    uint64_t hz = 0;
+    uint32_t parent = 0;
+    int on_rc = bpmp_clk_is_enabled(TEGRA234_CLK_I2C3, &on);
+    int hz_rc = bpmp_clk_get_rate(TEGRA234_CLK_I2C3, &hz);
+    int par_rc = bpmp_clk_get_parent(TEGRA234_CLK_I2C3, &parent);
+    uart_printf("  i2c3_clk=enabled:%d(rc=%d),rate:%llu(rc=%d),parent:%u(rc=%d)\r\n",
+                on, on_rc, (unsigned long long)hz, hz_rc, (unsigned)parent, par_rc);
+    uint64_t xhz = 0;
+    int x_rc = bpmp_clk_get_rate(TEGRA234_CLK_EXTPERIPH1, &xhz);
+    uart_printf("  extperiph1_rate=%llu(rc=%d)\r\n", (unsigned long long)xhz, x_rc);
+
+    struct tegra_i2c_cold_result cold;
+    tegra_i2c_cam_cold_result(&cold);
+    if (cold.ran) {
+        uart_printf("  cam_i2c_cold=rc:%d,parent:%u,rate:%llu,reset:%s\r\n",
+                    cold.rc, (unsigned)cold.parent, (unsigned long long)cold.rate_hz,
+                    cold.reset_pulsed ? "pulsed" : "deasserted");
+    } else {
+        uart_puts("  cam_i2c_cold=not_run\r\n");
+    }
+
+    bool powered = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus);
+    uart_printf("  cam_i2c_powered=%d\r\n", powered ? 1 : 0);
+    if (powered) {
+        struct tegra_i2c_regdump_entry regs[10] = {0};
+        tegra_i2c_dump_status(&tegra_i2c_cam_bus, regs, 10);
+        static const char *const want[] = {
+            "CNFG", "CLK_DIVISOR", "INTERFACE_TIM_0", "MST_FIFO_CTRL",
+        };
+        for (uint32_t w = 0; w < 4u; w++) {
+            for (uint32_t i = 0; i < 10u; i++) {
+                if (regs[i].name && strcmp(regs[i].name, want[w]) == 0) {
+                    uart_printf("  i2c_%s=0x%08x\r\n", regs[i].name,
+                                (unsigned)regs[i].value);
+                }
+            }
+        }
+    }
+    imx219_print_i2c_pad("cam_i2c_scl", TEGRA234_PINMUX_CAM_I2C_SCL_OFF);
+    imx219_print_i2c_pad("cam_i2c_sda", TEGRA234_PINMUX_CAM_I2C_SDA_OFF);
+    imx219_print_gpio("cam_mux_sel", &gpio_tegra_cam_mux_sel);
+    imx219_print_gpio("cam_reset", &gpio_tegra_cam_reset);
+}
+#endif
+
 int cmd_imx219(int argc, char *argv[])
 {
     (void)argc; (void)argv;
@@ -12578,14 +12666,23 @@ int cmd_imx219(int argc, char *argv[])
     uart_puts("\r\n=== IMX219 power-up + CHIP_ID readback "
               "(cam_i2c, slave 0x10) ===\r\n");
 
+    uint64_t t0 = timer_get_count();
     int rc = imx219_power_on();
+    uint64_t t1 = timer_get_count();
+    uint64_t freq = timer_get_frequency();
     uart_printf("  imx219_power_on:      rc=%d\r\n", rc);
+    uart_printf("  power_on_us=%llu\r\n",
+                freq ? (unsigned long long)((t1 - t0) * 1000000ULL / freq) : 0ULL);
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    imx219_print_diag();
+#endif
 
     if (rc == 0) {
         uint16_t chip_id = 0;
         int read_rc = imx219_read_chip_id(&chip_id);
         uart_printf("  CHIP_ID:              0x%04x (expect 0x0219)\r\n",
                     (unsigned)chip_id);
+        uart_printf("  chip_id=0x%04x read_rc=%d\r\n", (unsigned)chip_id, read_rc);
         if (read_rc == 0 && chip_id == 0x0219u) {
             uart_puts("  *** IMX219 detected — Hardware Task 2 GREEN ***\r\n");
         } else {

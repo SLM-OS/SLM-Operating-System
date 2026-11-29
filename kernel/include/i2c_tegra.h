@@ -39,10 +39,14 @@
  *
  *   base       MMIO base of the controller (e.g. TEGRA234_CAM_I2C_BASE).
  *   clk_id     BPMP MRQ_CLK identifier for the controller's functional
- *              clock (e.g. TEGRA234_CLK_I2C2). Enabled idempotently on
- *              first tegra_i2c_init().
+ *              clock, the DT "div-clk" (e.g. TEGRA234_CLK_I2C3 for
+ *              cam_i2c). Enabled idempotently by every tegra_i2c_init().
+ *   parent_clk_id  The DT assigned-clock-parents entry for clk_id
+ *              (TEGRA234_CLK_PLLP_OUT0 for every Tegra234 I2C). Only the
+ *              cold bring-up (tegra_i2c_cam_cold) selects it.
+ *   clk_rate_hz    div-clk rate the cold bring-up asks BPMP for.
  *   reset_id   BPMP MRQ_RESET identifier, or -1 if the controller has
- *              no MRQ_RESET pair (I2C5 / CAM_I2C is BPMP-internal —
+ *              no MRQ_RESET pair (I2C5, the BPMP-owned power I2C —
  *              see kernel/include/tegra234_clocks.h header comment).
  *   name       Short label, used in error messages and the `imx219`
  *              shell command.
@@ -54,10 +58,11 @@
  *              the up-to-1 s I2C_CONFIG_LOAD self-clear poll inside
  *              tegra_i2c_init — long but acceptable for a polled
  *              driver, and the alternative (releasing across either
- *              wait) would reintroduce the race. BPMP IPC called
- *              during init is itself lock-free polled and the
- *              CONFIG_LOAD poll only re-reads a single MMIO
- *              register, so no deadlock window in either case.
+ *              wait) would reintroduce the race. The BPMP requests
+ *              (clock enable, reset) are made before the lock is
+ *              taken, so no BPMP round trip or BPMP post-op hook runs
+ *              with IRQs off; the CONFIG_LOAD poll only re-reads a
+ *              single MMIO register.
  *
  *              Acquired with `spin_lock_irqsave` so IRQs stay
  *              disabled across the poll — fine today because the
@@ -73,6 +78,8 @@ struct tegra_i2c_bus {
     uintptr_t   base;
     uint32_t    clk_id;
     int32_t     reset_id;
+    uint32_t    parent_clk_id;
+    uint64_t    clk_rate_hz;
     const char *name;
     spinlock_t  lock;
     /* True once SLM-OS itself has clocked the controller, taken it out
@@ -95,21 +102,159 @@ struct tegra_i2c_bus {
 bool tegra_i2c_bus_is_powered(const struct tegra_i2c_bus *bus);
 
 /*
- * Pre-configured handle for `cam_i2c` (= HSI2C-2 = i2c2 alias on the
- * live Jetson Orin Nano DT). Both J17 (CAM-A) and J20 (CAM-C)
+ * Clock and reset of the camera bus controller (0x03180000, DT label
+ * `cam_i2c`, alias i2c2). It is the I2C3 instance: tegra234.dtsi gives
+ * it clocks <TEGRA234_CLK_I2C3>, <TEGRA234_CLK_PLLP_OUT0> with
+ * assigned-clock-parents PLLP_OUT0, and resets <TEGRA234_RESET_I2C3>
+ * (#1235; the driver used I2C2's ids before, which left the controller
+ * unclocked after a UEFI-direct boot). Values from
+ * kernel/include/tegra234_clocks.h; test_camera.c pins them.
+ *
+ * TEGRA_I2C_CAM_CLK_RATE_HZ is the div-clk rate Linux's tegra_i2c_init
+ * asks for in standard mode (100 kHz): bus_freq * (tlow + thigh + 2) *
+ * (clk_divisor_std + 1) = 100000 * (8 + 7 + 2) * (0x4F + 1), with
+ * tegra194_i2c_hw's values. PLLP_OUT0 (408 MHz) / 3 gives it exactly.
+ */
+#define TEGRA_I2C_CAM_CLK_ID         50u    /* TEGRA234_CLK_I2C3 */
+#define TEGRA_I2C_CAM_CLK_PARENT_ID  102u   /* TEGRA234_CLK_PLLP_OUT0 */
+#define TEGRA_I2C_CAM_RESET_ID       30     /* TEGRA234_RESET_I2C3 */
+#define TEGRA_I2C_CAM_CLK_RATE_HZ    136000000u
+
+/*
+ * Pre-configured handle for `cam_i2c`. Both J17 (CAM-A) and J20 (CAM-C)
  * connectors share this controller through a GPIO-controlled MUX
  * (cam_i2cmux on AON GPIO line 19); selecting which connector is
  * active is the GPIO MUX's job, not the I²C controller's.
  *
- * Defined in kernel/drivers/i2c/i2c_tegra.c, only on Jetson builds.
+ * Defined in kernel/drivers/i2c/i2c_tegra.c on every platform from
+ * TEGRA_I2C_CAM_BUS_INIT, so the clock/reset ids are the same off
+ * Jetson (base 0 there, where every entry point is a stub) and QEMU
+ * tests can check the descriptor.
  */
+#define TEGRA_I2C_CAM_BUS_INIT(base_) {                 \
+        .base          = (base_),                       \
+        .clk_id        = TEGRA_I2C_CAM_CLK_ID,          \
+        .reset_id      = TEGRA_I2C_CAM_RESET_ID,        \
+        .parent_clk_id = TEGRA_I2C_CAM_CLK_PARENT_ID,   \
+        .clk_rate_hz   = TEGRA_I2C_CAM_CLK_RATE_HZ,     \
+        .name          = "cam_i2c",                     \
+        .lock          = SPINLOCK_INIT,                 \
+    }
 extern struct tegra_i2c_bus tegra_i2c_cam_bus;
+
+/*
+ * Cold bring-up of cam_i2c after a UEFI-direct boot (#1235), where
+ * nothing has clocked the controller. In order, through BPMP only:
+ * select the clock parent (PLLP_OUT0, the DT assigned-clock-parents),
+ * set the div-clk rate (refused unless BPMP grants it within 1%: the
+ * 100 kHz timing assumes 136 MHz), enable the clock, check that BPMP
+ * reports it enabled, release the reset (a CMD_RESET_MODULE pulse, as
+ * Linux's reset_control_reset does; if BPMP refuses the pulse, a plain
+ * deassert); then tegra_i2c_init. No controller MMIO is touched before
+ * the clock reads enabled and the reset has been released by the pulse
+ * or the deassert. Must be called from task context, not with IRQs off.
+ *
+ * Returns 0 with the bus powered, or (bus left unpowered):
+ *   TEGRA_I2C_COLD_ERR_BPMP     BPMP not available (always, off Jetson)
+ *   TEGRA_I2C_COLD_ERR_PARENT   set_parent failed or reported another parent
+ *   TEGRA_I2C_COLD_ERR_RATE     set_rate failed or BPMP chose another rate
+ *   TEGRA_I2C_COLD_ERR_ENABLE   clk_enable failed
+ *   TEGRA_I2C_COLD_ERR_CLK_OFF  clock reads off (or unreadable) after enable
+ *   TEGRA_I2C_COLD_ERR_RESET    reset pulse and plain deassert both failed
+ *   -1..-3                      tegra_i2c_init refused before writing any
+ *                               controller register (argument, BPMP clock
+ *                               enable, BPMP reset deassert)
+ *   -4                          tegra_i2c_init timed out on FIFO flush or
+ *                               CONFIG_LOAD; the registers were written
+ */
+#define TEGRA_I2C_COLD_ERR_BPMP     (-10)
+#define TEGRA_I2C_COLD_ERR_PARENT   (-11)
+#define TEGRA_I2C_COLD_ERR_RATE     (-12)
+#define TEGRA_I2C_COLD_ERR_ENABLE   (-13)
+#define TEGRA_I2C_COLD_ERR_CLK_OFF  (-14)
+#define TEGRA_I2C_COLD_ERR_RESET    (-15)
+int tegra_i2c_cam_cold(void);
+
+/*
+ * The cold sequence, with BPMP and the first controller access
+ * (tegra_i2c_init) behind an ops table so QEMU tests can run the real
+ * order against a mock (kernel/drivers/i2c/i2c_tegra_cold.c). The
+ * sequence reaches BPMP and the controller only through `ops`;
+ * check-cam-i2c-cold-order.py enforces that.
+ */
+struct tegra_i2c_cold_ops {
+    int (*bpmp_init)(void);
+    int (*clk_set_parent)(uint32_t clk, uint32_t parent, uint32_t *parent_out);
+    int (*clk_set_rate)(uint32_t clk, uint64_t hz, uint64_t *hz_out);
+    int (*clk_enable)(uint32_t clk);
+    int (*clk_is_enabled)(uint32_t clk, int *on_out);
+    int (*reset_module)(uint32_t reset);
+    int (*reset_deassert)(uint32_t reset);
+    int (*init)(struct tegra_i2c_bus *bus);   /* first controller MMIO */
+};
+
+/* What the last cold run did, for the `imx219` shell command. */
+struct tegra_i2c_cold_result {
+    bool     ran;            /* false: never run (kexec boot, or off Jetson) */
+    int      rc;
+    uint32_t parent;         /* parent BPMP reported */
+    uint64_t rate_hz;        /* rate BPMP reported after set_rate */
+    bool     reset_pulsed;   /* false: plain deassert after a refused pulse */
+};
+
+int tegra_i2c_cold_run(const struct tegra_i2c_cold_ops *ops,
+                       struct tegra_i2c_bus *bus,
+                       struct tegra_i2c_cold_result *result);
+
+/*
+ * Bring a bus up for use: after a UEFI-direct boot with the bus not yet
+ * powered (boot-time cold run failed or never ran), the cold sequence;
+ * otherwise (kexec boot, where Linux left the controller clocked, or a
+ * bus already powered) ops->init alone. tegra_i2c_cam_bring_up() is the
+ * cam_i2c instance with the real ops and boot_source_is_uefi();
+ * imx219_power_on uses it.
+ */
+int tegra_i2c_bring_up_ops(const struct tegra_i2c_cold_ops *ops,
+                           struct tegra_i2c_bus *bus, bool uefi_boot,
+                           struct tegra_i2c_cold_result *result);
+int tegra_i2c_cam_bring_up(void);
+/*
+ * Boot-time entry for main.c, called unconditionally right after
+ * bpmp_init() with its result: runs the cold bring-up only when BPMP came
+ * up (bpmp_rc == 0) AND the boot is UEFI-direct; otherwise returns
+ * TEGRA_I2C_CAM_HOOK_SKIPPED without touching BPMP or the controller
+ * (after kexec Linux has left cam_i2c clocked). On a cold run it returns
+ * tegra_i2c_cam_cold()'s codes. The _ops form takes the ops table, bus
+ * and boot source explicitly, so QEMU tests run the decision on a mock.
+ */
+#define TEGRA_I2C_CAM_HOOK_SKIPPED  1
+int tegra_i2c_cam_boot_hook(int bpmp_rc);
+int tegra_i2c_cam_boot_hook_ops(const struct tegra_i2c_cold_ops *ops,
+                                struct tegra_i2c_bus *bus, int bpmp_rc, bool uefi_boot,
+                                struct tegra_i2c_cold_result *result);
+
+/* The ops table tegra_i2c_cam_cold / tegra_i2c_cam_bring_up use (BPMP
+ * driver + tegra_i2c_init), exposed so a test can check its wiring. */
+const struct tegra_i2c_cold_ops *tegra_i2c_cam_cold_ops(void);
+void tegra_i2c_cam_cold_result(struct tegra_i2c_cold_result *out);
+
+/* Module state (last recorded cold run, warn dedup key), saved and
+ * restored by tests that drive the real cam_i2c entry points so later
+ * tests and the shell see what they saw before. */
+struct tegra_i2c_cold_state {
+    struct tegra_i2c_cold_result result;
+    int                          warn_key;
+};
+void tegra_i2c_cam_cold_state_save(struct tegra_i2c_cold_state *out);
+void tegra_i2c_cam_cold_state_restore(const struct tegra_i2c_cold_state *in);
 
 /*
  * Bring the controller up: enable the BPMP clock, deassert reset (if
  * applicable), program packet mode + standard-mode (100 kHz)
  * timings, flush FIFOs. Idempotent — Linux's pre-kexec configuration
- * is overwritten with SLM-OS's known-good defaults.
+ * is overwritten with SLM-OS's known-good defaults. It does not select
+ * the clock parent or rate: after a UEFI-direct boot use
+ * tegra_i2c_cam_cold(), which does both and then calls this.
  *
  * Returns 0 on success, negative on error:
  *   -1  bus pointer NULL

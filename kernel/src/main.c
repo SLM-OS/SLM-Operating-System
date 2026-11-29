@@ -31,6 +31,7 @@
 #include "bpmp.h"
 #include "tegra_fan.h"
 #include "emc_hold.h"
+#include "i2c_tegra.h"
 #include "vfs.h"
 #include "component.h"
 #include "blkdev.h"
@@ -735,6 +736,18 @@ void kernel_main(void *dtb)
              * out of kexec. The control task starts with the others. */
             (void)tegra_fan_init();
             emc_hold_boot_step("tegra_fan_init");
+        }
+        /* UEFI leaves the camera I2C controller (I2C3, 0x03180000)
+         * unclocked; Linux does that on the kexec path (#1235). The hook
+         * decides (cold bring-up only with BPMP up on a UEFI-direct boot)
+         * and is tested on QEMU. A failure leaves the bus unpowered and
+         * the camera unavailable; the boot goes on. */
+        int cam_i2c_rc = tegra_i2c_cam_boot_hook(bpmp_rc);
+        if (cam_i2c_rc != TEGRA_I2C_CAM_HOOK_SKIPPED) {
+            emc_hold_boot_step("tegra_i2c_cam_cold");
+        }
+        if (cam_i2c_rc < 0) {
+            WARN("cam_i2c cold bring-up failed rc=%d — camera unavailable", cam_i2c_rc);
         }
     }
     {
