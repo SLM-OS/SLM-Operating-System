@@ -386,6 +386,35 @@ int bpmp_pg_set_state(uint32_t domain_id, bool on)
     return post_op(on ? "pg_on" : "pg_off", domain_id, rc != 0 ? rc : (int)err);
 }
 
+/* CMD_PG_GET_STATE (linux-bpmp-abi.h struct cmd_pg_get_state_response):
+ * same 12-byte request as SET_STATE (state word unused), 4-byte reply.
+ * Read-only: a query, never a power change. */
+int bpmp_pg_get_state(uint32_t domain_id, int *state_out)
+{
+    if (!g_bpmp_initialised || state_out == NULL) {
+        return -1;
+    }
+
+    struct mrq_pg_set_state_payload req = {
+        .cmd   = CMD_PG_GET_STATE,
+        .id    = domain_id,
+        .state = 0,
+    };
+
+    uint32_t reply_state = 0;
+    int32_t err = 0;
+    int rc = mrq_send(MRQ_PG, &req, sizeof(req),
+                      &reply_state, sizeof(reply_state), &err);
+    if (rc != 0) {
+        return rc;
+    }
+    if (err != 0) {
+        return (int)err;
+    }
+    *state_out = (int)reply_state;
+    return 0;
+}
+
 _Static_assert(sizeof(struct bpmp_thermal_request) == 20,
                "MRQ_THERMAL request is the 20-byte Linux ABI struct");
 
@@ -429,6 +458,7 @@ int  bpmp_reset_assert(uint32_t id)          { (void)id; return 0; }
 int  bpmp_reset_deassert(uint32_t id)        { (void)id; return 0; }
 int  bpmp_uphy_pcie_controller_state(uint32_t id, bool en) { (void)id; (void)en; return 0; }
 int  bpmp_pg_set_state(uint32_t id, bool on) { (void)id; (void)on; return 0; }
+int  bpmp_pg_get_state(uint32_t id, int *out) { (void)id; if (out) *out = 0; return -1; }
 /* No BPMP: there is no temperature to report. */
 int  bpmp_thermal_get_temp(uint32_t zone, int32_t *t) { (void)zone; (void)t; return -1; }
 void bpmp_set_post_op_hook(bpmp_post_op_hook_t hook) { (void)hook; }

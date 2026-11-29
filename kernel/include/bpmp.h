@@ -151,6 +151,15 @@ int bpmp_uphy_pcie_controller_state(uint32_t pcie_controller_id,
 int bpmp_pg_set_state(uint32_t domain_id, bool on);
 
 /*
+ * MRQ_PG / CMD_PG_GET_STATE: query a power domain without changing it.
+ * *state_out = 1 (on) or 0 (off). Returns 0 on success, negative on a
+ * transport failure (or no BPMP), positive on a BPMP err code. A BPMP
+ * "off" can still mean a block another agent left running (CLAUDE.md,
+ * UEFI section): cross-check before relying on it.
+ */
+int bpmp_pg_get_state(uint32_t domain_id, int *state_out);
+
+/*
  * BPMP thermal zones on Tegra234 (the `thermal-sensors` cells of the
  * L4T device tree's thermal-zones, dt-bindings/thermal/tegra234-bpmp-
  * thermal.h). cv0-cv2 (2-4) read "unavailable" on Orin Nano.
