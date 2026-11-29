@@ -928,7 +928,9 @@ deploy view: `docs/deploy/jetson-uefi-direct.md`, "IMX219 camera".
   captures with 20/20 back-to-back and 5/5 after re-open, SOF to EOF
   23.279 ms ± 38 ns; demo open 42 ms (warm; 327 ms cold at
   `2d1a3568`), capture 65 ms, preprocess 47 ms, inference 2 ms;
-  `camera_sweep.lua` and `camera_flatfield.lua` clean.
+  `camera_sweep.lua` and `camera_flatfield.lua` clean. Superseded by
+  the lit-scene `31c64b4d` runs below and in the summary at the top
+  (std 18-45 ns, demo open 327 ms cold and 47 ms warm).
 - ✅ Gain/exposure response on a lit grey card (`31c64b4d`, two
   boots): green mean 366 / 658 / 914 at A=192 with D 0x100 / 0x200 /
   0x400, 793 / 940 / 965 at A=232 (compressing near the 1023 clip),
@@ -936,10 +938,12 @@ deploy view: `docs/deploy/jetson-uefi-direct.md`, "IMX219 camera".
   setter still carries the previous setting; the next frame has the
   new one. The default gain (A=232 D=0x200) clips this scene, so the
   flat-field reference was taken at A=192 D=0x100 (vignette 44%).
-- ✅ Final gate (`31c64b4d` / `501f7952`): `boot_test --count 10`
-  10/10 on UEFI-direct and 10/10 on kexec; the Jetson test kernel on
-  UEFI-direct fails only tests that also fail on `origin/main`
-  (`3fdc9c06`) built with the same operator-library shaders.
+- ✅ Final gate: `boot_test --count 10` 10/10 on UEFI-direct and 10/10
+  on kexec (`31c64b4d`). The Jetson test kernel on UEFI-direct at
+  `501f7952` fails only tests that also fail on `origin/main`
+  (`3fdc9c06`) built with the same operator-library shaders; at
+  `31c64b4d` it also failed the two camera Lua tests that `501f7952`
+  fixes and the intermittent `test_golden_first_step_logits` (#1292).
 - ☐🎫 Zero samples in the odd (Gb/B) rows of a right-edge band,
   columns 1616-1639, in every frame, dark or lit. Cause not
   established — #1298.

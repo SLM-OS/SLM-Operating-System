@@ -324,10 +324,11 @@ int imx219_cam_bus_rc_from_init(int init_rc, bool powered)
 }
 
 /* Set when a bring-up reached the controller but tegra_i2c_init timed
- * out (IMX219_ERR_BUS_WEDGED). Sticky: later ensure_powered calls, and
- * imx219_power_on's step 5, return the same code without re-running
- * tegra_i2c_init, which polls for up to
- * 1 s with the bus lock held and IRQs off, and print nothing. Cleared
+ * out (IMX219_ERR_BUS_WEDGED). Sticky: later ensure_powered calls
+ * return the same code without re-running tegra_i2c_init, which polls
+ * for up to 1 s with the bus lock held and IRQs off, and print nothing;
+ * imx219_power_on's step 5 also skips the re-run, and fails with -1 and
+ * its usual "cam_i2c bring-up rc=-7" WARN. Cleared
  * only by imx219_cam_bus_clear_wedged() (slm.camera.imx219_session_reset).
  * Accessed with __atomic loads and stores, like the bus's `powered`
  * flag: the camera paths run from the shell task, but csidiag, Lua and
