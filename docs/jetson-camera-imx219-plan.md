@@ -12,15 +12,16 @@ boot (#1235, November 2026): cam_i2c is brought up from cold (it is
 I2C3, not I2C2), an unpowered bus is refused before any MMIO, and a
 capture after `csidiag` or `imx219` no longer fails with status=14.
 Measured on jetson-nano-1 at `6c8b7dba`: CHIP_ID 0x0219, `csidiag`
-status=1 before the Lua runs and again after all of them, `camera_metrics.lua` 57/57 captures (20/20 back-to-back),
-SOF to EOF 23.279 ms ± 38 ns, demo open 42 ms (warm, after
-`camera_metrics.lua`; 327 ms cold, measured at 2d1a3568, #1235
-capture critic round 1),
-capture 65 ms, preprocess 47 ms, inference 2 ms (kexec bar from #818:
-390 / 188 / 191 / 4 ms). Pending: the gain/exposure response under a
+status=1 before the Lua runs and again after all of them,
+`camera_metrics.lua` 57/57 captures (20/20 back-to-back), SOF to EOF
+23.279 ms ± 38 ns, demo open 42 ms (warm, after `camera_metrics.lua`;
+327 ms cold, measured at `2d1a3568`, #1235), capture 65 ms, preprocess
+47 ms, inference 2 ms (kexec bar from #818: 390 / 188 / 191 / 4 ms). Pending: the gain/exposure response under a
 lit scene, and the final gate (`boot_test` on both boot paths, the
 Jetson suite). Capture after kexec is currently broken by an RCE
-`CH_SETUP` rejection; cause not established (#1296). The session-lock fix for the bus bring-up (afa36cb5) is verified by QEMU and the host checks only; the hardware evidence predates it (`6c8b7dba`).
+`CH_SETUP` rejection; cause not established (#1296). The session-lock
+fix for the bus bring-up (`afa36cb5`) is verified by QEMU and the host
+checks only; the hardware evidence predates it (`6c8b7dba`).
 
 The Architecture, Effort Estimates and Risks sections below are the
 April 2026 plan, kept as written; the task lists are the as-built record.
@@ -914,19 +915,17 @@ deploy view: `docs/deploy/jetson-uefi-direct.md`, "IMX219 camera".
   register write through `imx219_session_write_table`. Host check
   `make check-imx219-session`. The `csidiag` case is shown on
   hardware (plan=2 below); the `imx219` then capture case is
-  QEMU-tested (session runner tests). The later session-lock fix for
-  the bus bring-up (afa36cb5) is verified by QEMU and host checks
-  only.
+  QEMU-tested (session runner tests).
 - ✅ `camstate` shell command: camera clocks and power domains from
   BPMP queries only, safe on either boot path.
 - ✅ Metrics: `scripts/camera_metrics.lua` and
   `slm.camera.bayer_stats` / `imx219_capture_status`.
 - ✅ Hardware verification after UEFI-direct (jetson-nano-1,
   `6c8b7dba`, dark scene): CHIP_ID 0x0219; `csidiag` status=1 before
-  the Lua runs and again after all of them; `camera_metrics.lua` 57/57 captures with
-  20/20 back-to-back and 5/5 after re-open, SOF to EOF 23.279 ms ±
-  38 ns; demo open 42 ms (warm; 327 ms cold at 2d1a3568), capture 65 ms,
-  preprocess 47 ms, inference 2 ms; `camera_sweep.lua` and
+  the Lua runs and again after all of them; `camera_metrics.lua` 57/57
+  captures with 20/20 back-to-back and 5/5 after re-open, SOF to EOF
+  23.279 ms ± 38 ns; demo open 42 ms (warm; 327 ms cold at
+  `2d1a3568`), capture 65 ms, preprocess 47 ms, inference 2 ms; `camera_sweep.lua` and
   `camera_flatfield.lua` clean.
 - ☐ Gain/exposure response measurement. The run above was in the
   dark (frame means at the black-level pedestal), so it shows the
@@ -935,8 +934,9 @@ deploy view: `docs/deploy/jetson-uefi-direct.md`, "IMX219 camera".
 - ☐ Zero samples in the odd (Gb/B) rows of a right-edge band,
   columns about 1616-1639, in every frame. Cause not established.
 - ☐🎫 Capture after kexec: RCE rejects `CH_SETUP` with status=130
-  (`RTCPU_CH_ERR_UNKNOWN_TAG`); cause not established. `imx219` read CHIP_ID 0x0219 after kexec at 6316a372, before #1235's changes; not re-run since
-  — #1296.
+  (`RTCPU_CH_ERR_UNKNOWN_TAG`); cause not established. `imx219` read
+  CHIP_ID 0x0219 after kexec at `6316a372`, before #1235's changes;
+  not re-run since — #1296.
 
 ## Fallback Paths (If CBB Blocks Phase 0)
 

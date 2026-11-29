@@ -312,8 +312,8 @@ Error codes and recovery for `"imx219-0"` (#1235):
   channel after a `csidiag` stream-off) they only stage the value and
   return `0`; the next capture's mode-init applies it. On a streaming
   sensor they also write it live.
-- A capture after `csidiag` or the `imx219` shell command restarts
-  streaming on the open RCE channel; before #1235 it failed with
+- A capture after `csidiag`, or after the `imx219` command while a
+  session is open, restarts streaming on the open RCE channel; before #1235 it failed with
   status=14 (FRAME_START_TIMEOUT).
 
 Embedded scripts under `/mnt/files/` (run with `lua-admin`):

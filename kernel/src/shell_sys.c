@@ -12564,7 +12564,7 @@ int cmd_pcietrain(int argc, char *argv[])
  *      driver knows about the cam_i2cmux GPIO, and the sensor's
  *      regulator topology is set up. SLM-OS inherits all of that.
  *      After a UEFI-direct boot SLM-OS powers cam_i2c itself
- *      (tegra_i2c_cam_cold at boot, #1235) and the overlay is not
+ *      (tegra_i2c_cam_boot_hook at boot, #1235) and the overlay is not
  *      needed.
  *
  * Besides the lines below it prints one key=value line per item for

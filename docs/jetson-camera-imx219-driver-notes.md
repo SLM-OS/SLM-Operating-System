@@ -528,7 +528,9 @@ under a controller Linux left running. On a UEFI-direct boot it runs
 
 Steps 1-4 are BPMP calls, so a refusal leaves the controller untouched
 and its WARN says so (`controller left unpowered, no MMIO touched`).
-A repeated failure does not WARN again. On success the boot log shows:
+A BPMP refusal identical to the previous one does not WARN again; a
+different failure, or any failure after the controller registers were
+written, WARNs. On success the boot log shows:
 
 ```
 cam_i2c cold: I2C3 parent=102 rate=136000000 Hz, clock on, reset pulsed, controller programmed
@@ -544,8 +546,8 @@ that `main.c` and `imx219.c` call the right entry points.
 and from any capture whose plan needs it, see below):
 
 1. XCLK: extperiph1 set to 24 MHz, then enabled. BPMP reports it off
-   (51 MHz) after a UEFI-direct boot, under idle Linux and after kexec
-   alike, so SLM-OS sets it on both paths.
+   on both boot paths and under idle Linux (51 MHz there), so SLM-OS
+   sets it on both paths.
 2. PH.06 (`cam_reset`) and PCC.03 (`cam_i2cmux_sel`) pinmux forced to
    GPIO mode; the mux set to connector A.
 3. XCLR low for 20 µs, then high. After kexec Linux has left it low;
@@ -598,7 +600,7 @@ Nothing may touch cam_i2c MMIO before that.
 
   | Layer | Not powered | Reached but wedged |
   |---|---|---|
-  | `tegra_i2c_*` | -6 `TEGRA_I2C_ERR_NOT_POWERED` | `tegra_i2c_init` -4 (FIFO flush or CONFIG_LOAD timeout) |
+  | `tegra_i2c_*` transfer functions | -6 `TEGRA_I2C_ERR_NOT_POWERED` | `tegra_i2c_init` -4 (FIFO flush or CONFIG_LOAD timeout) |
   | `imx219_*` | -6 `IMX219_ERR_NOT_POWERED` | -7 `IMX219_ERR_BUS_WEDGED` |
   | `camera_open`, `slm.camera.open` / `capture` | -4 `CAMERA_ERR_NOT_POWERED` (`slm.camera.ERR_NOT_POWERED`) | -3 (capture failed) |
   | `slm.camera.imx219_set_*` | 0 while the sensor is not streaming (value staged); while streaming, the funnel/I2C rc (-6 `slm.camera.IMX219_ERR_NOT_POWERED` or an I2C error); -103 on recursion | not returned (no bus bring-up) |
@@ -618,13 +620,16 @@ Nothing may touch cam_i2c MMIO before that.
   functions are built on every platform. `kernel/tests/test_camera.c`
   points a bus at a RAM register file and counts accesses through
   `tegra_i2c_test_mmio_accesses` (test kernels only), so removing the
-  guard fails named tests instead of stopping a board.
+  guard fails named tests instead of stopping a board. Other tests pin
+  that a powered bus is never refused, and the wedged transition and
+  its Lua reset.
 - **`tegra_i2c_init` is not guarded.** It writes the controller
   registers to program it, so it cannot wait for `powered`. After a
   UEFI-direct boot it must only be reached through the cold run, which
-  calls it last; `make check-cam-i2c-cold-order` pins the callers. Other tests pin
-  that a powered bus is never refused, and the wedged transition and
-  its Lua reset.
+  calls it last. `make check-cam-i2c-cold-order` checks that the cold
+  sequence reaches it only through its ops table and that
+  `imx219_power_on` does not call it directly; other callers are not
+  checked.
 
 `camstate` prints the camera clocks (I2C2, I2C3, extperiph1, VI,
 VI_CONST, NVCSI, NVCSILP, the three RCE clocks) and the VI/ISPA power
@@ -703,10 +708,12 @@ the lock held, never take it and never call a public function. The
 exceptions are the three bus-level functions `imx219_cam_bus_rc_from_init`,
 `imx219_cam_bus_is_wedged` and `imx219_cam_bus_clear_wedged`: they take
 no lock and touch only the bus and its wedged flag. `make
-check-imx219-session` enforces the shape and pins the bring-up callers:
-`tegra_i2c_cam_bring_up` is reached only from `imx219_cam_bus_bring_up`
-(called only by `imx219_cam_bus_check`) and `imx219_power_on_hw`.
-The session-lock fix for the bus bring-up (afa36cb5) is verified by QEMU and the host checks only; the hardware evidence predates it (`6c8b7dba`).
+check-imx219-session` enforces the shape and pins the bring-up callers
+within `imx219.c`: `tegra_i2c_cam_bring_up` is reached only from
+`imx219_cam_bus_bring_up` (called only by `imx219_cam_bus_check`) and
+`imx219_power_on_hw`. The session-lock fix for the bus bring-up
+(`afa36cb5`) is verified by QEMU and the host checks only; the hardware
+evidence predates it (`6c8b7dba`).
 `pi_mutex` has no recursion check, so `imx219_session_lock` refuses
 (one WARN, `IMX219_SESS_ERR_RECURSIVE`) when the calling task already
 holds the lock, instead of hanging it. `pi_mutex` has no owner-death

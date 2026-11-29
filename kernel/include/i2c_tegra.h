@@ -46,7 +46,7 @@
  *              cam_i2c). Enabled idempotently by every tegra_i2c_init().
  *   parent_clk_id  The DT assigned-clock-parents entry for clk_id
  *              (TEGRA234_CLK_PLLP_OUT0 for every Tegra234 I2C). Only the
- *              cold bring-up (tegra_i2c_cam_cold) selects it.
+ *              cold run (tegra_i2c_cold_run) selects it.
  *   clk_rate_hz    div-clk rate the cold bring-up asks BPMP for.
  *   reset_id   BPMP MRQ_RESET identifier, or -1 if the controller has
  *              no MRQ_RESET pair (I2C5, the BPMP-owned power I2C —
@@ -234,7 +234,7 @@ int tegra_i2c_cam_bring_up(void);
  * up (bpmp_rc == 0) AND the boot is UEFI-direct; otherwise returns
  * TEGRA_I2C_CAM_HOOK_SKIPPED without touching BPMP or the controller
  * (after kexec Linux has left cam_i2c clocked). On a cold run it returns
- * tegra_i2c_cam_cold()'s codes. The _ops form takes the ops table, bus
+ * tegra_i2c_cold_run()'s codes. The _ops form takes the ops table, bus
  * and boot source explicitly, so QEMU tests run the decision on a mock.
  */
 #define TEGRA_I2C_CAM_HOOK_SKIPPED  1
@@ -263,8 +263,9 @@ void tegra_i2c_cam_cold_state_restore(const struct tegra_i2c_cold_state *in);
  * applicable), program packet mode + standard-mode (100 kHz)
  * timings, flush FIFOs. Idempotent — Linux's pre-kexec configuration
  * is overwritten with SLM-OS's known-good defaults. It does not select
- * the clock parent or rate: after a UEFI-direct boot use
- * tegra_i2c_cam_cold(), which does both and then calls this.
+ * the clock parent or rate: after a UEFI-direct boot the cold run
+ * (tegra_i2c_cold_run, via tegra_i2c_cam_boot_hook or
+ * tegra_i2c_cam_bring_up) does both and then calls this.
  *
  * Returns 0 on success, negative on error:
  *   -1  bus pointer NULL (the non-Jetson stub also returns -1)

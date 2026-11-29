@@ -338,7 +338,7 @@ to the next boot option.
 | `make test-qemu-uefi` | Boots the QEMU_VIRT `slmos.bin` under QEMU's AArch64 UEFI (AAVMF) twice: in place, and with ImageBase forced to a non-RAM address so the stub must relocate. Then `scripts/test-qemu-uefi-models.sh` boots with a small GGUF on the virtual disk and with no file, a read error (QEMU blkdebug), a file too big and no memory. Needs `qemu-efi-aarch64` and `mtools` |
 | `make test-jetson-uefi-layout` | Structural checks on the Jetson ELF: early VBAR table, MMU-off arms, VA cleaning (no set/way), ImageBase == link address, HCR_EL2 read-modify-write, inherited PAN cleared after the E2H flip (#1079), nothing with file contents past `__data_end` (#1224) |
 | `make check-cam-i2c-cold-order` | The cam_i2c cold sequence reaches BPMP and the controller only through its ops table, and `main.c` / `imx219.c` call the right entry points (#1235) |
-| `make check-imx219-session` | Every IMX219 register write goes through `imx219_session_write_table`, and every public `imx219_*` function is a thin locking wrapper except the three bus-level ones (`imx219_cam_bus_rc_from_init`, `_is_wedged`, `_clear_wedged`); the cam_i2c bring-up is reached only from `imx219_cam_bus_check` and `imx219_power_on_hw` (#1235) |
+| `make check-imx219-session` | Every IMX219 register write goes through `imx219_session_write_table`, and every public `imx219_*` function is a thin locking wrapper except the three bus-level ones (`imx219_cam_bus_rc_from_init`, `_is_wedged`, `_clear_wedged`); within `imx219.c`, the cam_i2c bring-up is reached only from `imx219_cam_bus_check` and `imx219_power_on_hw` (#1235) |
 
 `scripts/qemu-uefi-boot.sh` is the script behind `test-qemu-uefi`; it
 accepts `FORCE_IMAGE_BASE=` and `QEMU_ACPI=` for manual runs, and the
@@ -446,7 +446,7 @@ those commands leave the sensor in standby
 (`docs/jetson-camera-imx219-driver-notes.md`, "Session state and
 locking"). The hardware evidence below covers the `csidiag` case (the
 first Lua capture after it ran plan=2, a restream); the `imx219` then
-capture case is QEMU-tested (session runner tests). The session-lock fix for the bus bring-up (afa36cb5) is verified by QEMU and the host checks only; the hardware evidence predates it (`6c8b7dba`).
+capture case is QEMU-tested (session runner tests).
 
 `camstate` prints the camera clocks and power domains from BPMP queries
 only (no camera MMIO), so it is safe on either boot path.
@@ -459,7 +459,7 @@ at the black-level pedestal):
 | `imx219` | `chip_id=0x0219`, `cam_i2c_powered=1`, pads already in I2C3 function |
 | `csidiag` | status=1, 1640x1232 T_R16, before the Lua runs below and again after all of them |
 | `lua-admin /mnt/files/camera_metrics.lua 20 imx219-0 reopen zeros` | 57/57 captures; 20/20 back-to-back, 5/5 after a close and re-open; SOF to EOF 23.279 ms, std 38 ns |
-| `demo_imx219_mnist.lua` | open 42 ms (warm, after `camera_metrics.lua`); 327 ms cold, measured at 2d1a3568 (#1235 capture critic round 1); capture 65 ms; preprocess 47 ms; inference 2 ms (kexec, PR #818: 390 / 188 / 191 / 4 ms) |
+| `demo_imx219_mnist.lua` | open 42 ms (warm, after `camera_metrics.lua`); 327 ms cold, measured at `2d1a3568` (#1235); capture 65 ms; preprocess 47 ms; inference 2 ms (kexec, PR #818: 390 / 188 / 191 / 4 ms) |
 | `camera_sweep.lua`, `camera_flatfield.lua capture` / `sweep` | Run clean; vignette 4.4% on the dark scene |
 
 Still pending: the gain/exposure response (needs a lit scene), and
@@ -469,7 +469,8 @@ zero; the cause is not established (driver notes, "Metrics").
 
 On a kexec boot, capture is currently broken by an RCE `CH_SETUP`
 rejection (status=130, `RTCPU_CH_ERR_UNKNOWN_TAG`); cause not
-established (#1296). `imx219` read CHIP_ID 0x0219 after kexec at 6316a372, before #1235's changes; not re-run since.
+established (#1296). `imx219` read CHIP_ID 0x0219 after kexec at
+`6316a372`, before #1235's changes; not re-run since.
 
 ### GA10B cold bring-up
 

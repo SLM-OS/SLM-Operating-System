@@ -124,8 +124,8 @@ static int imx219_power_on_hw(void)
      * (24 MHz) at probe and only then clk_prepare_enable()s xclk in
      * imx219_power_on, so the rate is set before the enable here too:
      * the sensor never sees whatever rate extperiph1 was left at (BPMP
-     * reports it off, at 51 MHz, after UEFI, under idle Linux and after
-     * kexec alike). A rate
+     * reports it off on both boot paths and under idle Linux, 51 MHz
+     * there, so SLM-OS sets it on both paths). A rate
      * failure isn't fatal — the CHIP_ID read says whether the sensor
      * likes the resulting clock. */
     uint64_t actual = 0;
