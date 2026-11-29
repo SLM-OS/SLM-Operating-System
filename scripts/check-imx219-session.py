@@ -63,10 +63,15 @@ BUS_PUBLIC = {"imx219_cam_bus_rc_from_init", "imx219_cam_bus_is_wedged",
 # reached under the session lock: each entry point below may be called
 # only from the functions listed (statics never lock; publics are locked
 # wrappers), and BUS_PUBLIC functions call no static of the driver.
+# imx219_power_on_hw is a static reached only through
+# imx219_power_on_locked (rule 2), which runs under the lock; its step 5
+# uses the same imx219_cam_bus_check, so every bring-up honours the
+# sticky wedged flag.
 BRING_UP_CALLERS = {
-    "tegra_i2c_cam_bring_up": {"imx219_cam_bus_bring_up", "imx219_power_on_hw"},
+    "tegra_i2c_cam_bring_up": {"imx219_cam_bus_bring_up"},
     "imx219_cam_bus_bring_up": {"imx219_cam_bus_check"},
-    "imx219_cam_bus_check": {"imx219_capture_locked", "imx219_cam_bus_ensure_powered"},
+    "imx219_cam_bus_check": {"imx219_capture_locked", "imx219_cam_bus_ensure_powered",
+                             "imx219_power_on_hw"},
 }
 COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 # A top-level definition: starts at column 0, any qualifiers, a return
@@ -306,9 +311,17 @@ def check_driver(path):
             bad.append(f"{path}:{line_of(text, m.start())}: imx219_session_lock outside a "
                        f"checked wrapper ({where or 'unparsed code'})")
     for callee, allowed in BRING_UP_CALLERS.items():
+        # A file-scope prototype ("static int f(void);") declares, it does
+        # not call; a call at file scope would not compile.
+        proto = re.compile(r"^[ \t]*(?:static[ \t]+)?(?:inline[ \t]+)?[A-Za-z_][\w \t\*]*?\b"
+                           + callee + r"\s*\((?:void|[^()]*\b(?:int|bool|char|struct|const|"
+                           r"uint\w*|size_t)\b[^()]*)\)\s*;", re.M)
+        decl_at = {line_of(text, m.start()) for m in proto.finditer(text)}
         for m in re.finditer(r"\b" + callee + r"\s*\(", text):
             where = enclosing(m.start())
             if where == callee:
+                continue
+            if where is None and line_of(text, m.start()) in decl_at:
                 continue
             if where not in allowed:
                 bad.append(f"{path}:{line_of(text, m.start())}: {callee} reached from "

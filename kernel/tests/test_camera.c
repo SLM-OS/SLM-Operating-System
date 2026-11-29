@@ -906,8 +906,9 @@ static void test_imx219_register_access_refused_on_unpowered_bus(void)
  *
  * QEMU only: the UEFI arm's cold bring-up cannot succeed there (no
  * BPMP-backed controller), so the invariant reduces to "init is not
- * called". On Jetson the arm would drive real BPMP once a cold
- * bring-up is wired in.
+ * called". On Jetson the UEFI arm is the real BPMP cold bring-up
+ * (tegra_i2c_cam_bring_up, i2c_tegra_cold.c), so the test would drive
+ * the real controller and is skipped.
  */
 static void test_imx219_uefi_unpowered_bus_never_reaches_init(void)
 {

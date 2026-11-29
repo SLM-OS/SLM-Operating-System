@@ -260,10 +260,31 @@ int tegra_i2c_bring_up_ops(const struct tegra_i2c_cold_ops *ops,
 }
 C
 
-expect_extra "power_on through tegra_i2c_cam_bring_up passes" --imx219 0 - <<'C'
+# --imx219: one bring-up path. A good imx219_cam_bus_check /
+# imx219_cam_bus_bring_up pair, appended to the power-on variants below.
+GOOD_TAIL='
+static int imx219_cam_bus_bring_up(void)
+{
+    return tegra_i2c_cam_bring_up();
+}
+
+static int imx219_cam_bus_check(void)
+{
+    if (tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)) {
+        return 0;
+    }
+    if (__atomic_load_n(&imx219_cam_bus_wedged, __ATOMIC_ACQUIRE)) {
+        return -7;
+    }
+    int init_rc = imx219_cam_bus_bring_up();
+    return init_rc;
+}
+'
+
+{ cat <<'C'; echo "$GOOD_TAIL"; } | expect_extra "power_on through imx219_cam_bus_check passes" --imx219 0 -
 int imx219_power_on(void)
 {
-    int rc = imx219_cam_bus_is_wedged() ? -7 : tegra_i2c_cam_bring_up();
+    int rc = imx219_cam_bus_check();
     if (rc != 0) {
         return -1;
     }
@@ -271,27 +292,7 @@ int imx219_power_on(void)
 }
 C
 
-expect_extra "power_on calling tegra_i2c_init directly fails" --imx219 1 "calls tegra_i2c_init" <<'C'
-int imx219_power_on(void)
-{
-    int rc;
-    if (false) {
-        rc = tegra_i2c_cam_bring_up();
-    } else {
-        rc = tegra_i2c_init(&tegra_i2c_cam_bus);
-    }
-    return rc;
-}
-C
-
-expect_extra "power_on without the bring-up call fails" --imx219 1 "0 times" <<'C'
-int imx219_power_on(void)
-{
-    return 0;
-}
-C
-
-expect_extra "a locking wrapper over power_on_hw passes" --imx219 0 - <<'C'
+{ cat <<'C'; echo "$GOOD_TAIL"; } | expect_extra "a locking wrapper over power_on_hw passes" --imx219 0 -
 int imx219_power_on(void)
 {
     if (imx219_session_lock(&imx219_sess) != 0) {
@@ -304,14 +305,12 @@ int imx219_power_on(void)
 
 static int imx219_power_on_hw(void)
 {
-    int rc = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus) ? 0
-           : imx219_cam_bus_is_wedged() ? -7
-           : tegra_i2c_cam_bring_up();
+    int rc = imx219_cam_bus_check();
     return rc;
 }
 C
 
-expect_extra "power_on_hw bringing up a wedged bus fails" --imx219 1 "without checking imx219_cam_bus_is_wedged" <<'C'
+{ cat <<'C'; echo "$GOOD_TAIL"; } | expect_extra "power_on_hw calling tegra_i2c_cam_bring_up directly fails" --imx219 1 "imx219_power_on_hw calls tegra_i2c_cam_bring_up\\(\\) directly"
 int imx219_power_on(void)
 {
     return imx219_power_on_locked();
@@ -320,34 +319,26 @@ int imx219_power_on(void)
 static int imx219_power_on_hw(void)
 {
     int rc = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)
-           ? 0 : tegra_i2c_cam_bring_up();
+           ? 0 : imx219_cam_bus_is_wedged() ? -7 : tegra_i2c_cam_bring_up();
     return rc;
 }
 C
 
-expect_extra "wedged check in an earlier statement fails" --imx219 1 "without checking imx219_cam_bus_is_wedged" <<'C'
+{ cat <<'C'; echo "$GOOD_TAIL"; } | expect_extra "power_on calling tegra_i2c_init directly fails" --imx219 1 "calls tegra_i2c_init"
 int imx219_power_on(void)
 {
-    bool w = imx219_cam_bus_is_wedged();
-    int rc = tegra_i2c_cam_bring_up();
-    return w ? -7 : rc;
-}
-C
-
-expect_extra "wedged guard on the line above, same statement, passes" --imx219 0 - <<'C'
-int imx219_power_on(void)
-{
-    int rc = imx219_cam_bus_is_wedged()
-           ? -7
-           : tegra_i2c_cam_bring_up();
+    int rc = imx219_cam_bus_check();
+    if (rc != 0) {
+        rc = tegra_i2c_init(&tegra_i2c_cam_bus);
+    }
     return rc;
 }
 C
 
-expect_extra "power_on_hw without the bring-up call fails" --imx219 1 "imx219_power_on_hw calls tegra_i2c_cam_bring_up\\(\\) 0 times" <<'C'
+{ cat <<'C'; echo "$GOOD_TAIL"; } | expect_extra "power_on_hw without the bus check fails" --imx219 1 "imx219_power_on_hw calls imx219_cam_bus_check\\(\\) 0 times"
 int imx219_power_on(void)
 {
-    return tegra_i2c_cam_bring_up();
+    return imx219_power_on_locked();
 }
 
 static int imx219_power_on_hw(void)
@@ -356,16 +347,73 @@ static int imx219_power_on_hw(void)
 }
 C
 
-expect_extra "power_on_hw calling tegra_i2c_init fails" --imx219 1 "imx219_power_on_hw calls tegra_i2c_init" <<'C'
+{ cat <<'C'; echo "$GOOD_TAIL"; } | expect_extra "the check in the wrapper instead of power_on_hw fails" --imx219 1 "imx219_power_on calls imx219_cam_bus_check\\(\\) 1 times"
 int imx219_power_on(void)
 {
+    (void)imx219_cam_bus_check();
     return imx219_power_on_locked();
 }
 
 static int imx219_power_on_hw(void)
 {
-    (void)tegra_i2c_cam_bring_up();
-    return tegra_i2c_init(&tegra_i2c_cam_bus);
+    return imx219_cam_bus_check();
+}
+C
+
+expect_extra "a bus check that skips the wedged flag fails" --imx219 1 "without testing imx219_cam_bus_wedged" <<'C'
+int imx219_power_on(void)
+{
+    return imx219_cam_bus_check();
+}
+
+static int imx219_cam_bus_bring_up(void)
+{
+    return tegra_i2c_cam_bring_up();
+}
+
+static int imx219_cam_bus_check(void)
+{
+    if (tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)) {
+        return 0;
+    }
+    int init_rc = imx219_cam_bus_bring_up();
+    if (init_rc == -4) {
+        __atomic_store_n(&imx219_cam_bus_wedged, true, __ATOMIC_RELEASE);
+    }
+    return init_rc;
+}
+C
+
+expect_extra "a bus check that reaches tegra_i2c_cam_bring_up directly fails" --imx219 1 "imx219_cam_bus_check calls tegra_i2c_cam_bring_up\\(\\) directly" <<'C'
+int imx219_power_on(void)
+{
+    return imx219_cam_bus_check();
+}
+
+static int imx219_cam_bus_bring_up(void)
+{
+    return tegra_i2c_cam_bring_up();
+}
+
+static int imx219_cam_bus_check(void)
+{
+    if (__atomic_load_n(&imx219_cam_bus_wedged, __ATOMIC_ACQUIRE)) {
+        return -7;
+    }
+    (void)imx219_cam_bus_bring_up();
+    return tegra_i2c_cam_bring_up();
+}
+C
+
+{ cat <<'C'; echo "$GOOD_TAIL"; } | expect_extra "a second tegra_i2c_cam_bring_up caller in the file fails" --imx219 1 "called outside imx219_cam_bus_bring_up"
+int imx219_power_on(void)
+{
+    return imx219_cam_bus_check();
+}
+
+int imx219_retry_bus(void)
+{
+    return tegra_i2c_cam_bring_up();
 }
 C
 

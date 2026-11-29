@@ -99,6 +99,7 @@ static void imx219_dump_gpio(struct gpio_tegra_pin *pin)
 }
 
 static int imx219_power_on_hw(void);
+static int imx219_cam_bus_check(void);
 
 /* Caller holds imx219_sess.lock. */
 static int imx219_power_on_locked(void)
@@ -194,22 +195,21 @@ static int imx219_power_on_hw(void)
     /* Step 4: wait for the sensor's I²C interface to come up. */
     timer_busy_wait_us(IMX219_XCLR_TO_I2C_READY_US);
 
-    /* Step 5: bring the I²C controller up and read CHIP_ID. A bus that
-     * is already powered (imx219_cam_bus_check on the capture path, or
-     * main.c's tegra_i2c_cam_boot_hook after a UEFI-direct
-     * boot) is not re-initialised. Otherwise tegra_i2c_cam_bring_up
-     * picks the path: after a UEFI-direct boot it re-runs the cold
-     * bring-up (clock parent and rate, reset pulse), which plain
-     * tegra_i2c_init does not do, rather than touch an unclocked
-     * controller; on kexec it is tegra_i2c_init alone. The choice is
-     * tested on QEMU (tegra_i2c_bring_up_ops). A bus left wedged by an
-     * earlier bring-up is refused here too, as imx219_cam_bus_check
-     * does: re-running tegra_i2c_init would poll for up to 1 s with
-     * IRQs off, and only imx219_session_reset may retry it
-     * (scripts/check-cam-i2c-cold-order.py requires the guard). */
-    rc = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus) ? 0
-       : imx219_cam_bus_is_wedged() ? IMX219_ERR_BUS_WEDGED
-       : tegra_i2c_cam_bring_up();
+    /* Step 5: bring the I²C controller up and read CHIP_ID, through
+     * imx219_cam_bus_check, the one bus bring-up every path uses (the
+     * capture path and imx219_cam_bus_ensure_powered too; the caller
+     * holds imx219_sess.lock). A bus that is already powered (by the
+     * capture path, or by main.c's tegra_i2c_cam_boot_hook after a
+     * UEFI-direct boot) is not re-initialised. A bus left wedged is
+     * refused, and a bring-up that times out here marks it wedged, so
+     * tegra_i2c_init (an IRQs-off poll of up to 1 s) is not re-run
+     * until slm.camera.imx219_session_reset. Otherwise
+     * tegra_i2c_cam_bring_up picks the path: after a UEFI-direct boot
+     * it re-runs the cold bring-up (clock parent and rate, reset
+     * pulse) rather than touch an unclocked controller; on kexec it is
+     * tegra_i2c_init alone (tested on QEMU, tegra_i2c_bring_up_ops).
+     * scripts/check-cam-i2c-cold-order.py checks this wiring. */
+    rc = imx219_cam_bus_check();
     if (rc != 0) {
         WARN("imx219: cam_i2c bring-up rc=%d", rc);
         return -1;
@@ -324,11 +324,12 @@ int imx219_cam_bus_rc_from_init(int init_rc, bool powered)
 }
 
 /* Set when a bring-up reached the controller but tegra_i2c_init timed
- * out (IMX219_ERR_BUS_WEDGED). Sticky: later ensure_powered calls
- * return the same code without re-running tegra_i2c_init, which polls
- * for up to 1 s with the bus lock held and IRQs off, and print nothing;
- * imx219_power_on's step 5 also skips the re-run, and fails with -1 and
- * its usual "cam_i2c bring-up rc=-7" WARN. Cleared
+ * out (IMX219_ERR_BUS_WEDGED). Sticky: later ensure_powered calls, and
+ * imx219_power_on's step 5 (the same imx219_cam_bus_check), return the
+ * same code without re-running tegra_i2c_init, which polls for up to
+ * 1 s with the bus lock held and IRQs off; the check prints nothing
+ * more (power-on adds its usual "cam_i2c bring-up rc=-7" WARN and
+ * returns -1). Cleared
  * only by imx219_cam_bus_clear_wedged() (slm.camera.imx219_session_reset).
  * Accessed with __atomic loads and stores, like the bus's `powered`
  * flag: the camera paths run from the shell task, but csidiag, Lua and
@@ -399,7 +400,7 @@ static int imx219_cam_bus_bring_up(void)
 
 /* The bus check proper. It may run the cold bring-up (BPMP reset pulse,
  * tegra_i2c_init), so it only ever runs with imx219_sess.lock held:
- * from imx219_capture_locked, imx219_power_on_hw's step 5 aside, and
+ * from imx219_capture_locked, imx219_power_on_hw's step 5, and
  * through the locked wrapper imx219_cam_bus_ensure_powered(). Two
  * bring-ups, or a reset under another task's transfer, cannot happen. */
 static int imx219_cam_bus_check(void)

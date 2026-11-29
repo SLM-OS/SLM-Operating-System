@@ -20,9 +20,11 @@ decision table. This script checks only the wiring around it:
                QEMU mock tests cover the real order.
   --imx219 F   imx219_power_on (or, when it is a thin locking wrapper,
                its static body imx219_power_on_hw) brings the bus up
-               through tegra_i2c_cam_bring_up() exactly once, in a
-               statement that checks imx219_cam_bus_is_wedged() first,
-               and never calls tegra_i2c_init or tegra_i2c_cam_cold
+               only through imx219_cam_bus_check(), exactly once;
+               imx219_cam_bus_check tests imx219_cam_bus_wedged before
+               its one imx219_cam_bus_bring_up() call; that function is
+               the file's only tegra_i2c_cam_bring_up() caller; and
+               none of them calls tegra_i2c_init or tegra_i2c_cam_cold
                directly.
 
 Usage: check-cam-i2c-cold-order.py [main.c] [--cold FILE] [--imx219 FILE]
@@ -85,10 +87,31 @@ def check_imx219(path):
     errors = []
     with open(path, encoding="utf-8", errors="replace") as f:
         lines = strip_comments(f.read()).split("\n")
-    # The power-up sequence lives in imx219_power_on, or, where that is a
-    # thin locking wrapper (#1235 capture session lock), in its static
-    # body imx219_power_on_hw. The step-5 rules apply to the sequence;
-    # neither function may bring the bus up any other way.
+    # One bring-up path (#1235): the power-up sequence (imx219_power_on,
+    # or its static body imx219_power_on_hw when imx219_power_on is a
+    # thin locking wrapper) reaches the bus only through
+    # imx219_cam_bus_check(); the check tests the sticky wedged flag
+    # before it calls imx219_cam_bus_bring_up(), and that is the only
+    # caller of tegra_i2c_cam_bring_up(). A wedged bus is then never
+    # re-initialised (tegra_i2c_init polls for up to 1 s with IRQs off),
+    # and a bring-up that times out on any path marks it wedged.
+    LOW = re.compile(r"(?<![>.\w])(tegra_i2c_init|tegra_i2c_cam_cold|tegra_i2c_cold_run|"
+                     r"tegra_i2c_bring_up_ops)\s*\(")
+
+    def count(body, rx):
+        return [j for j, line in body if re.search(rx, line)]
+
+    def no_low(name, body, also_bring_up):
+        for j, line in body:
+            m = LOW.search(line)
+            if m:
+                errors.append(f"line {j + 1}: {name} calls {m.group(1)}() directly; "
+                              "bring the bus up through imx219_cam_bus_check()")
+            if also_bring_up and re.search(r"\btegra_i2c_cam_bring_up\s*\(", line):
+                errors.append(f"line {j + 1}: {name} calls tegra_i2c_cam_bring_up() directly; "
+                              "bring the bus up through imx219_cam_bus_check(), which "
+                              "honours the sticky wedged flag")
+
     names = ["imx219_power_on"]
     if function_body(lines, "imx219_power_on_hw") is not None:
         names.append("imx219_power_on_hw")
@@ -97,33 +120,45 @@ def check_imx219(path):
         body = function_body(lines, name)
         if body is None:
             return [f"{name} not found"]
-        calls = [j for j, line in body if re.search(r"\btegra_i2c_cam_bring_up\s*\(\s*\)", line)]
+        calls = count(body, r"\bimx219_cam_bus_check\s*\(\s*\)")
         want = 1 if name == seq else 0
         if len(calls) != want:
-            errors.append(f"{name} calls tegra_i2c_cam_bring_up() {len(calls)} times, "
+            errors.append(f"{name} calls imx219_cam_bus_check() {len(calls)} times, "
                           f"expected {'once' if want else 'never (the sequence is in ' + seq + ')'}")
-        elif want:
-            # The statement holding the call (back to the previous ';',
-            # '{' or '}') must refuse a wedged bus first: re-running
-            # tegra_i2c_init polls for up to 1 s with IRQs off.
-            pos = [k for k, (j, _) in enumerate(body) if j == calls[0]][0]
-            line = body[pos][1]
-            stmt = line[:re.search(r"\btegra_i2c_cam_bring_up\s*\(", line).start()]
-            k = pos
-            while not re.search(r"[;{}]", stmt) and k > 0:
-                k -= 1
-                stmt = body[k][1] + "\n" + stmt
-            stmt = re.split(r"[;{}]", stmt)[-1]
-            if not re.search(r"\bimx219_cam_bus_is_wedged\s*\(\s*\)", stmt):
-                errors.append(f"line {calls[0] + 1}: {name} calls tegra_i2c_cam_bring_up() "
-                              "without checking imx219_cam_bus_is_wedged() in the same "
-                              "statement first; a wedged bus must not be re-initialised")
-        for j, line in body:
-            m = re.search(r"(?<![>.\w])(tegra_i2c_init|tegra_i2c_cam_cold|tegra_i2c_cold_run|"
-                          r"tegra_i2c_bring_up_ops)\s*\(", line)
-            if m:
-                errors.append(f"line {j + 1}: {name} calls {m.group(1)}() directly; "
-                              "bring the bus up with tegra_i2c_cam_bring_up()")
+        no_low(name, body, True)
+
+    check = function_body(lines, "imx219_cam_bus_check")
+    if check is None:
+        errors.append("imx219_cam_bus_check not found")
+    else:
+        bring = count(check, r"\bimx219_cam_bus_bring_up\s*\(\s*\)")
+        if len(bring) != 1:
+            errors.append(f"imx219_cam_bus_check calls imx219_cam_bus_bring_up() "
+                          f"{len(bring)} times, expected once")
+        else:
+            wedged = [j for j in count(check, r"\bimx219_cam_bus_wedged\b") if j < bring[0]]
+            if not wedged:
+                errors.append(f"line {bring[0] + 1}: imx219_cam_bus_check brings the bus up "
+                              "without testing imx219_cam_bus_wedged first; a wedged bus "
+                              "must not be re-initialised")
+        no_low("imx219_cam_bus_check", check, True)
+
+    up = function_body(lines, "imx219_cam_bus_bring_up")
+    if up is None:
+        errors.append("imx219_cam_bus_bring_up not found")
+    else:
+        if len(count(up, r"\btegra_i2c_cam_bring_up\s*\(\s*\)")) != 1:
+            errors.append("imx219_cam_bus_bring_up must call tegra_i2c_cam_bring_up() exactly once")
+        no_low("imx219_cam_bus_bring_up", up, False)
+
+    # Nothing else in the file may call tegra_i2c_cam_bring_up().
+    up_lines = {j for j, _ in up} if up else set()
+    for j, line in enumerate(lines):
+        if j in up_lines:
+            continue
+        if re.search(r"(?<![>.\w])tegra_i2c_cam_bring_up\s*\(\s*\)", line):
+            errors.append(f"line {j + 1}: tegra_i2c_cam_bring_up() called outside "
+                          "imx219_cam_bus_bring_up")
     return errors
 
 

@@ -67,15 +67,20 @@
  *              with IRQs off; the CONFIG_LOAD poll only re-reads a
  *              single MMIO register.
  *
- *              Acquired with `spin_lock_irqsave` so IRQs stay
- *              disabled across the poll — fine today because the
- *              shell command is the only caller and SLM-OS uses
- *              cooperative preemption on Jetson, so no timer
- *              preemption is missed. If a non-shell-task caller is
- *              added later (Lua bindings, an interrupt-driven
- *              completion path), relax to plain `spin_lock` and
- *              audit any potential IRQ-handler that might want the
- *              same lock for re-entrancy.
+ *              Acquired with `spin_lock_irqsave`, so IRQs stay
+ *              disabled across the poll. The callers are tasks: the
+ *              `imx219` / `csidiag` shell commands and the Lua camera
+ *              bindings (slm.camera.open / capture / the imx219
+ *              setters), serialised above this lock by the imx219
+ *              session mutex. Jetson runs hardware timer preemption
+ *              (JETSON_HW_TICK=ON), so the lock must stay IRQ-saving:
+ *              never relax it to a plain `spin_lock`. A plain lock
+ *              held by a preempted task is the #1093 deadlock pattern
+ *              (runtime/CLAUDE.md, kernel/CLAUDE.md). No IRQ handler
+ *              takes this lock. The cost is the IRQs-off poll above;
+ *              the sticky IMX219_ERR_BUS_WEDGED state bounds a failing
+ *              tegra_i2c_init to one attempt per
+ *              slm.camera.imx219_session_reset().
  */
 struct tegra_i2c_bus {
     uintptr_t   base;

@@ -168,6 +168,12 @@ expect "the bring-up reached from another helper fails" 1 \
 expect "the bus check reached from another helper fails" 1 \
     "imx219_cam_bus_check reached from imx219_get_runtime_exposure_locked" \
     "s/$INJ/\${1}    (void)imx219_cam_bus_check();\\n/"
+expect "power-on bringing the bus up past the bus check fails" 1 \
+    "tegra_i2c_cam_bring_up reached from imx219_power_on_hw" \
+    's/^    rc = imx219_cam_bus_check\(\);$/    rc = tegra_i2c_cam_bring_up();/m'
+expect "a file-scope call to the bus check (not a prototype) fails" 1 \
+    "imx219_cam_bus_check reached from file scope" \
+    's/^static int imx219_cam_bus_check\(void\);$/static int imx219_probe_rc = sizeof(imx219_cam_bus_check());/m'
 expect "a capture ignoring the bus check result fails" 1 \
     "imx219_capture_locked must be exactly" \
     's/    int rc = imx219_cam_bus_check\(\);\n    if \(rc != 0\) \{\n        return rc;\n    \}\n    return imx219_capture_pipeline_locked\(out\);/    (void)imx219_cam_bus_check();\n    return imx219_capture_pipeline_locked(out);/'

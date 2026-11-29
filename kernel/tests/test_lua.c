@@ -3546,14 +3546,20 @@ static void test_slm_dofile_executes_script(void)
  * with arg = {"3", "mock", "reopen", "zeros"}; the script's camera_metrics_result global
  * must show every capture succeeding, ten frames of Bayer statistics
  * whose R mean matches the mock frame (68800600 / 505120, the value
- * test_camera.c pins), and an MNIST argmax.
+ * test_camera.c pins), and an MNIST argmax. Skipped when
+ * EMBED_DEMO_SCRIPTS is OFF (#14): the embedded copy does not exist.
  */
+#if defined(EMBED_DEMO_SCRIPTS)
 extern const unsigned char demo_camera_metrics_lua_start[];
 extern const unsigned char demo_camera_metrics_lua_end[];
 extern const uint8_t mock_camera_frame_start[] __attribute__((weak));
+#endif
 
 static void test_slm_camera_metrics_script_mock(void)
 {
+#if !defined(EMBED_DEMO_SCRIPTS)
+    TEST_IGNORE_MESSAGE("EMBED_DEMO_SCRIPTS=OFF — demo scripts not embedded");
+#else
     if (mock_camera_frame_start == NULL) {
         TEST_IGNORE_MESSAGE("mock frame not embedded");
         return;
@@ -3613,6 +3619,7 @@ static void test_slm_camera_metrics_script_mock(void)
         "assert(math.type(r.mnist) == 'integer' and r.mnist >= 0 and r.mnist <= 9, 'mnist argmax')\n";
     TEST_ASSERT_EQUAL_INT(0, lua_slm_dostring(L, check));
     test_lua_close(L);
+#endif
 }
 
 /*
