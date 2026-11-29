@@ -74,8 +74,9 @@ static uint32_t i2c_mmio_count(void)
 #endif
 }
 
-/* tegra_i2c_init calls (it does MMIO with no powered check by design). */
-static uint32_t i2c_init_count(void)
+/* tegra_i2c_init calls (it does MMIO with no powered check by design).
+ * Both counters are only read by QEMU-branch test code. */
+[[maybe_unused]] static uint32_t i2c_init_count(void)
 {
 #if defined(ENABLE_BOOT_TESTS)
     return __atomic_load_n(&tegra_i2c_test_init_calls, __ATOMIC_RELAXED);
@@ -85,7 +86,7 @@ static uint32_t i2c_init_count(void)
 }
 
 /* camrtc_capture_init calls (the first step of the RCE bring-up). */
-static uint32_t camrtc_init_count(void)
+[[maybe_unused]] static uint32_t camrtc_init_count(void)
 {
 #if defined(ENABLE_BOOT_TESTS)
     return __atomic_load_n(&camrtc_test_capture_init_calls, __ATOMIC_RELAXED);
