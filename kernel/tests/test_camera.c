@@ -944,29 +944,48 @@ static void test_tegra_i2c_cam_boot_hook_decision(void)
 
 /*
  * Test: the real tegra_i2c_cam_boot_hook (what main.c calls) reads the
- * boot source and passes bpmp_rc through. Off Jetson it runs the real
- * ops table against the BPMP stubs, whose set_rate reports 0 Hz, so a
- * cold run that happens ends at TEGRA_I2C_COLD_ERR_RATE (documented
- * dependency on the stubs); a skipped one returns
- * TEGRA_I2C_CAM_HOOK_SKIPPED.
+ * boot source and passes bpmp_rc through: the recorded cold result shows
+ * a run only for UEFI + rc 0, and every other row returns
+ * TEGRA_I2C_CAM_HOOK_SKIPPED. Off Jetson the run itself refuses against
+ * the BPMP stubs, so only rc < 0 is asserted for it. The module state
+ * (recorded result, warn dedup key) is saved and restored around it.
  */
 static void test_tegra_i2c_cam_boot_hook_real_entry(void)
 {
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     TEST_IGNORE_MESSAGE("Jetson build: would drive the real controller");
 #else
+    struct tegra_i2c_cold_state saved_state;
+    tegra_i2c_cam_cold_state_save(&saved_state);
+    const struct tegra_i2c_cold_state clear = { .result = { .ran = false }, .warn_key = 0 };
     uint32_t saved = slmos_boot_source;
-    slmos_boot_source = BOOT_SOURCE_UEFI;
-    int uefi_ok = tegra_i2c_cam_boot_hook(0);
-    int uefi_nobpmp = tegra_i2c_cam_boot_hook(-1);
-    slmos_boot_source = BOOT_SOURCE_DIRECT;
-    int direct_ok = tegra_i2c_cam_boot_hook(0);
-    int direct_nobpmp = tegra_i2c_cam_boot_hook(-1);
+    struct tegra_i2c_cold_result r;
+    struct { uint32_t source; int bpmp_rc; bool runs; int ran; int rc; } rows[] = {
+        { BOOT_SOURCE_UEFI,   0,  true,  0, 0 },
+        { BOOT_SOURCE_UEFI,   -1, false, 0, 0 },
+        { BOOT_SOURCE_DIRECT, 0,  false, 0, 0 },
+        { BOOT_SOURCE_DIRECT, -1, false, 0, 0 },
+    };
+    for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        tegra_i2c_cam_cold_state_restore(&clear);
+        slmos_boot_source = rows[i].source;
+        rows[i].rc = tegra_i2c_cam_boot_hook(rows[i].bpmp_rc);
+        tegra_i2c_cam_cold_result(&r);
+        rows[i].ran = r.ran ? 1 : 0;
+    }
     slmos_boot_source = saved;
-    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_COLD_ERR_RATE, uefi_ok);
-    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_CAM_HOOK_SKIPPED, uefi_nobpmp);
-    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_CAM_HOOK_SKIPPED, direct_ok);
-    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_CAM_HOOK_SKIPPED, direct_nobpmp);
+    tegra_i2c_cam_cold_state_restore(&saved_state);
+
+    for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        /* The recorded result says whether the cold run happened,
+         * whatever the stubs made it return. */
+        TEST_ASSERT_EQUAL_INT(rows[i].runs ? 1 : 0, rows[i].ran);
+        if (rows[i].runs) {
+            TEST_ASSERT_TRUE(rows[i].rc < 0);   /* refused off Jetson */
+        } else {
+            TEST_ASSERT_EQUAL_INT(TEGRA_I2C_CAM_HOOK_SKIPPED, rows[i].rc);
+        }
+    }
     TEST_ASSERT_FALSE(tegra_i2c_cam_bus.powered);
 #endif
 }

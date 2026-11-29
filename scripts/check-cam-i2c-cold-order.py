@@ -6,10 +6,13 @@ boot) lives in tegra_i2c_cam_boot_hook_ops(), which QEMU tests run as a
 decision table. This script checks only the wiring around it:
 
   main.c       tegra_i2c_cam_boot_hook(<var>) is called exactly once,
-               after the first `<var> = bpmp_init()`, with that variable,
-               and not under any if/else/loop opened after it; main.c
-               calls none of the cold entry points (tegra_i2c_cam_cold,
-               tegra_i2c_cold_run, tegra_i2c_cam_boot_hook_ops) directly.
+               after the first `<var> = bpmp_init()`, as a statement of
+               its own (`x = hook(<var>);` or `(void)hook(<var>);`), not
+               the body of a braceless if/while/for/else, not under any
+               if/else/loop block or #if opened after bpmp_init, and with
+               <var> unchanged in between; main.c calls none of the cold
+               entry points (tegra_i2c_cam_cold, tegra_i2c_cold_run,
+               tegra_i2c_cam_boot_hook_ops) directly.
   --cold FILE  tegra_i2c_cold_run, tegra_i2c_bring_up_ops and
                tegra_i2c_cam_boot_hook_ops reach BPMP and the controller
                only through their `ops` table (no direct bpmp_* /
@@ -129,10 +132,46 @@ def main(argv):
             errors.append(f"line {c + 1}: tegra_i2c_cam_boot_hook() runs before bpmp_init() "
                           f"(line {b + 1})")
         else:
-            if not re.search(r"\btegra_i2c_cam_boot_hook\s*\(\s*" + re.escape(var) + r"\s*\)",
-                             lines[c]):
-                errors.append(f"line {c + 1}: tegra_i2c_cam_boot_hook() must be passed "
-                              f"bpmp_init()'s result `{var}`")
+            v = re.escape(var)
+            # 1. Whitelist the call statement itself: a plain assignment
+            #    or a (void) call, alone on its line.
+            call_ok = (
+                re.match(r"^\s*(int\s+)?\w+\s*=\s*tegra_i2c_cam_boot_hook\(\s*" + v
+                         + r"\s*\)\s*;\s*$", lines[c])
+                or re.match(r"^\s*\(void\)\s*tegra_i2c_cam_boot_hook\(\s*" + v
+                            + r"\s*\)\s*;\s*$", lines[c]))
+            if not call_ok:
+                errors.append(f"line {c + 1}: the hook call must be a statement of its own, "
+                              f"`x = tegra_i2c_cam_boot_hook({var});` or "
+                              f"`(void)tegra_i2c_cam_boot_hook({var});`")
+            # 2. Not the body of a braceless if/while/for/else.
+            prev = c - 1
+            while prev > b and not lines[prev].strip():
+                prev -= 1
+            pl = lines[prev].rstrip()
+            if prev > b and (re.search(r"\b(if|while|for)\s*\(.*\)\s*$", pl)
+                             or re.search(r"\belse\s*$", pl)):
+                errors.append(f"line {c + 1}: the hook call is the body of the braceless "
+                              f"`{pl.strip()}` on line {prev + 1}; call it unconditionally")
+            # 3. bpmp_init's result reaches the hook unchanged.
+            assign = re.compile(r"(?<![\w.>])" + v
+                                + r"\s*(=(?!=)|\+=|-=|\*=|/=|%=|&=|\|=|\^=|<<=|>>=|\+\+|--)"
+                                + r"|(\+\+|--)\s*" + v + r"\b|&\s*" + v + r"\b")
+            for i in range(b + 1, c):
+                if assign.search(lines[i]):
+                    errors.append(f"line {i + 1}: `{var}` is changed between bpmp_init() and "
+                                  "the hook; pass bpmp_init()'s result unchanged")
+            # 4. No preprocessor conditional opened after bpmp_init still open.
+            depth = 0
+            for i in range(b + 1, c):
+                t = lines[i].strip()
+                if re.match(r"#\s*(if|ifdef|ifndef)\b", t):
+                    depth += 1
+                elif re.match(r"#\s*endif\b", t) and depth > 0:
+                    depth -= 1
+            if depth > 0:
+                errors.append(f"line {c + 1}: the hook call is inside a #if opened after "
+                              "bpmp_init(); call it unconditionally")
             stack = []
             for i in range(0, c):
                 for ch in lines[i]:

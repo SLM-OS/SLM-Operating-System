@@ -238,6 +238,16 @@ int tegra_i2c_cam_boot_hook_ops(const struct tegra_i2c_cold_ops *ops,
 const struct tegra_i2c_cold_ops *tegra_i2c_cam_cold_ops(void);
 void tegra_i2c_cam_cold_result(struct tegra_i2c_cold_result *out);
 
+/* Module state (last recorded cold run, warn dedup key), saved and
+ * restored by tests that drive the real cam_i2c entry points so later
+ * tests and the shell see what they saw before. */
+struct tegra_i2c_cold_state {
+    struct tegra_i2c_cold_result result;
+    int                          warn_key;
+};
+void tegra_i2c_cam_cold_state_save(struct tegra_i2c_cold_state *out);
+void tegra_i2c_cam_cold_state_restore(const struct tegra_i2c_cold_state *in);
+
 /*
  * Bring the controller up: enable the BPMP clock, deassert reset (if
  * applicable), program packet mode + standard-mode (100 kHz)

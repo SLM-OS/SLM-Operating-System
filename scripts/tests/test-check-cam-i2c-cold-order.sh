@@ -47,7 +47,7 @@ expect "hook before bpmp_init fails" 1 "before bpmp_init" <<'C'
     int bpmp_rc = bpmp_init();
 C
 
-expect "hook not given bpmp_init's result fails" 1 "must be passed" <<'C'
+expect "hook not given bpmp_init's result fails" 1 "statement of its own" <<'C'
         int bpmp_rc = bpmp_init();
         (void)tegra_i2c_cam_boot_hook(0);
 C
@@ -74,6 +74,65 @@ expect "direct tegra_i2c_cam_cold in main.c fails" 1 "cold entry point directly"
         if (boot_source_is_uefi()) {
             (void)tegra_i2c_cam_cold();
         }
+C
+
+expect "same-line braced if fails" 1 "statement of its own" <<'C'
+        int bpmp_rc = bpmp_init();
+        if (!boot_source_is_uefi()) { rc = tegra_i2c_cam_boot_hook(bpmp_rc); }
+C
+
+expect "braceless if fails" 1 "braceless" <<'C'
+        int bpmp_rc = bpmp_init();
+        if (!boot_source_is_uefi())
+            rc = tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect "braceless else fails" 1 "braceless" <<'C'
+        int bpmp_rc = bpmp_init();
+        if (x) {
+            y();
+        } else
+            (void)tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect "&& short-circuit fails" 1 "statement of its own" <<'C'
+        int bpmp_rc = bpmp_init();
+        (void)(boot_source_is_uefi() && tegra_i2c_cam_boot_hook(bpmp_rc));
+C
+
+expect "ternary fails" 1 "statement of its own" <<'C'
+        int bpmp_rc = bpmp_init();
+        int rc = cond ? 1 : tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect "reassigned result fails" 1 "changed between bpmp_init" <<'C'
+        int bpmp_rc = bpmp_init();
+        bpmp_rc = boot_source_is_uefi() ? -1 : 0;
+        int rc = tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect "compound-assigned result fails" 1 "changed between bpmp_init" <<'C'
+        int bpmp_rc = bpmp_init();
+        bpmp_rc |= flag;
+        int rc = tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect "#if 0 around the call fails" 1 "inside a #if" <<'C'
+        int bpmp_rc = bpmp_init();
+#if 0
+        int rc = tegra_i2c_cam_boot_hook(bpmp_rc);
+#endif
+C
+
+expect "closed #if before the call and == compare pass" 0 - <<'C'
+        int bpmp_rc = bpmp_init();
+#if defined(X)
+        foo();
+#endif
+        if (bpmp_rc == 0) {
+            bar();
+        }
+        int rc = tegra_i2c_cam_boot_hook(bpmp_rc);
 C
 
 expect "missing hook fails" 1 "found 0" <<'C'

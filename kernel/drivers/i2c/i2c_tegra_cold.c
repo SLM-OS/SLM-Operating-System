@@ -257,3 +257,19 @@ void tegra_i2c_cam_cold_result(struct tegra_i2c_cold_result *out)
         *out = g_cam_cold_result;
     }
 }
+
+void tegra_i2c_cam_cold_state_save(struct tegra_i2c_cold_state *out)
+{
+    if (out) {
+        out->result = g_cam_cold_result;
+        out->warn_key = __atomic_load_n(&g_cam_cold_last_warned, __ATOMIC_ACQUIRE);
+    }
+}
+
+void tegra_i2c_cam_cold_state_restore(const struct tegra_i2c_cold_state *in)
+{
+    if (in) {
+        g_cam_cold_result = in->result;
+        __atomic_store_n(&g_cam_cold_last_warned, in->warn_key, __ATOMIC_RELEASE);
+    }
+}
