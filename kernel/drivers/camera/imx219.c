@@ -19,7 +19,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "boot_source.h"
 #include "debug.h"
 #include "i2c_tegra.h"
 #include "imx219_session.h"

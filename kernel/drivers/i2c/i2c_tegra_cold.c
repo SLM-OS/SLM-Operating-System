@@ -16,7 +16,8 @@
  * mock (test_camera.c). The real ops table and the cam_i2c entry
  * points are built on every platform too, so QEMU tests also pin the
  * table's wiring and the boot-source decision; off Jetson the BPMP
- * stubs make tegra_i2c_cam_cold / tegra_i2c_cam_bring_up refuse.
+ * stubs make tegra_i2c_cam_bring_up and a cold run on the real table
+ * refuse.
  * scripts/check-cam-i2c-cold-order.py checks that both functions use
  * `ops` only and that main.c / imx219.c call the right entry points.
  */
@@ -207,13 +208,6 @@ static int cam_record(int rc, const struct tegra_i2c_cold_result *r)
              r->reset_pulsed ? "pulsed" : "deasserted (pulse refused)");
     }
     return rc;
-}
-
-int tegra_i2c_cam_cold(void)
-{
-    struct tegra_i2c_cold_result r;
-    int rc = tegra_i2c_cold_run(tegra_i2c_cam_cold_ops(), &tegra_i2c_cam_bus, &r);
-    return cam_record(rc, &r);
 }
 
 int tegra_i2c_cam_bring_up(void)

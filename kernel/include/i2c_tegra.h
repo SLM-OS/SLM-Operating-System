@@ -159,7 +159,9 @@ extern struct tegra_i2c_bus tegra_i2c_cam_bus;
 
 /*
  * Cold bring-up of cam_i2c after a UEFI-direct boot (#1235), where
- * nothing has clocked the controller. In order, through BPMP only:
+ * nothing has clocked the controller: what tegra_i2c_cold_run (below)
+ * does, reached in production only through tegra_i2c_cam_boot_hook and
+ * tegra_i2c_cam_bring_up. In order, through BPMP only:
  * select the clock parent (PLLP_OUT0, the DT assigned-clock-parents),
  * set the div-clk rate (refused unless BPMP grants it within 1%: the
  * 100 kHz timing assumes 136 MHz), enable the clock, check that BPMP
@@ -188,7 +190,6 @@ extern struct tegra_i2c_bus tegra_i2c_cam_bus;
 #define TEGRA_I2C_COLD_ERR_ENABLE   (-13)
 #define TEGRA_I2C_COLD_ERR_CLK_OFF  (-14)
 #define TEGRA_I2C_COLD_ERR_RESET    (-15)
-int tegra_i2c_cam_cold(void);
 
 /*
  * The cold sequence, with BPMP and the first controller access
@@ -248,7 +249,7 @@ int tegra_i2c_cam_boot_hook_ops(const struct tegra_i2c_cold_ops *ops,
                                 struct tegra_i2c_bus *bus, int bpmp_rc, bool uefi_boot,
                                 struct tegra_i2c_cold_result *result);
 
-/* The ops table tegra_i2c_cam_cold / tegra_i2c_cam_bring_up use (BPMP
+/* The ops table tegra_i2c_cam_boot_hook / tegra_i2c_cam_bring_up use (BPMP
  * driver + tegra_i2c_init), exposed so a test can check its wiring. */
 const struct tegra_i2c_cold_ops *tegra_i2c_cam_cold_ops(void);
 void tegra_i2c_cam_cold_result(struct tegra_i2c_cold_result *out);

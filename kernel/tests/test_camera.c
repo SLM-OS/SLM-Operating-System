@@ -242,20 +242,24 @@ static void test_camera_open_rc_maps_not_powered_distinctly(void)
  * capture wrapper's bus check must refuse; without it the call would
  * reach the capture pipeline stub and return -1.
  *
- * Jetson: only run where the refusal path is reachable without real
- * hardware side effects, a UEFI-direct boot whose cam_i2c bus is not
- * powered. Elsewhere imx219_cam_bus_ensure_powered would power the
- * real controller and the call would run a real capture.
+ * Jetson: only run where the refusal is reachable without real
+ * hardware side effects, a cam_i2c bus marked wedged. An unpowered bus
+ * that is not wedged gets a fresh bring-up from the capture path's bus
+ * check (a BPMP reset pulse and tegra_i2c_init), which may power it and
+ * run a real capture, and a powered bus captures for real. The wedged
+ * refusal is IMX219_ERR_BUS_WEDGED, which camera_open reports as -3
+ * (camera_open_rc_from_imx219), and it leaves the flag set.
  */
 static void test_camera_imx219_capture_refused_when_bus_unpowered(void)
 {
 #if defined(PLATFORM_JETSON_ORIN_NANO)
-    if (!boot_source_is_uefi() || tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)) {
-        TEST_IGNORE_MESSAGE("Jetson: cam_i2c is powerable here, so a capture "
-                            "would be real (refusal checked on QEMU)");
+    if (tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus) || !imx219_cam_bus_is_wedged()) {
+        TEST_IGNORE_MESSAGE("Jetson: cam_i2c is not wedged, so a capture would "
+                            "bring it up or run for real (refusal checked on QEMU)");
     }
     struct camera_frame frame = { .width = 0xC0FFEEu };
-    TEST_ASSERT_EQUAL_INT(CAMERA_ERR_NOT_POWERED, camera_open("imx219-0", &frame));
+    TEST_ASSERT_EQUAL_INT(-3, camera_open("imx219-0", &frame));
+    TEST_ASSERT_TRUE(imx219_cam_bus_is_wedged());
     TEST_ASSERT_EQUAL_HEX32(0xC0FFEEu, frame.width);
     TEST_ASSERT_EQUAL_HEX64(0ull, (uint64_t)camrtc_ch_setup_region_phys());
 #else
@@ -1172,20 +1176,19 @@ static void test_tegra_i2c_cam_cold_refuses_off_jetson(void)
     TEST_IGNORE_MESSAGE("Jetson build: cold bring-up runs on hardware at boot");
 #else
     TEST_ASSERT_FALSE(tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus));
-    int rc = tegra_i2c_cam_cold();
+    struct tegra_i2c_cold_result r;
+    int rc = tegra_i2c_cold_run(tegra_i2c_cam_cold_ops(), &tegra_i2c_cam_bus, &r);
     TEST_ASSERT_TRUE(rc < 0);
     TEST_ASSERT_EQUAL_INT(TEGRA_I2C_COLD_ERR_RATE, rc);
     TEST_ASSERT_FALSE(tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus));
     TEST_ASSERT_FALSE(tegra_i2c_cam_bus.powered);
-    struct tegra_i2c_cold_result r;
-    tegra_i2c_cam_cold_result(&r);
     TEST_ASSERT_TRUE(r.ran);
     TEST_ASSERT_EQUAL_INT(TEGRA_I2C_COLD_ERR_RATE, r.rc);
 #endif
 }
 
 /*
- * Test: the ops table tegra_i2c_cam_cold / tegra_i2c_cam_bring_up use
+ * Test: the ops table tegra_i2c_cam_boot_hook / tegra_i2c_cam_bring_up use
  * wires every step to its own BPMP call and the init step to
  * tegra_i2c_init. A swapped field (reset_module -> bpmp_reset_deassert,
  * a different init) would let the mock-tested order run the wrong

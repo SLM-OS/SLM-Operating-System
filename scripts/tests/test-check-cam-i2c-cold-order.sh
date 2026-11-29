@@ -68,11 +68,11 @@ expect "hook in a same-line else fails" 1 "under the conditional" <<'C'
         }
 C
 
-expect "direct tegra_i2c_cam_cold in main.c fails" 1 "cold entry point directly" <<'C'
+expect "direct tegra_i2c_cold_run in main.c fails" 1 "cold entry point directly" <<'C'
         int bpmp_rc = bpmp_init();
         (void)tegra_i2c_cam_boot_hook(bpmp_rc);
         if (boot_source_is_uefi()) {
-            (void)tegra_i2c_cam_cold();
+            (void)tegra_i2c_cold_run(ops, &tegra_i2c_cam_bus, &r);
         }
 C
 

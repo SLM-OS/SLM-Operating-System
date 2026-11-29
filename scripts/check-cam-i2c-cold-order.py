@@ -11,7 +11,7 @@ decision table. This script checks only the wiring around it:
                the body of a braceless if/while/for/else, not under any
                if/else/loop block or #if opened after bpmp_init, and with
                <var> unchanged in between; main.c calls none of the cold
-               entry points (tegra_i2c_cam_cold, tegra_i2c_cold_run,
+               entry points (tegra_i2c_cold_run,
                tegra_i2c_cam_boot_hook_ops) directly.
   --cold FILE  tegra_i2c_cold_run, tegra_i2c_bring_up_ops and
                tegra_i2c_cam_boot_hook_ops reach BPMP and the controller
@@ -24,7 +24,7 @@ decision table. This script checks only the wiring around it:
                imx219_cam_bus_check tests imx219_cam_bus_wedged before
                its one imx219_cam_bus_bring_up() call; that function is
                the file's only tegra_i2c_cam_bring_up() caller; and
-               none of them calls tegra_i2c_init or tegra_i2c_cam_cold
+               none of them calls tegra_i2c_init or tegra_i2c_cold_run
                directly.
 
 Usage: check-cam-i2c-cold-order.py [main.c] [--cold FILE] [--imx219 FILE]
@@ -61,7 +61,7 @@ def function_body(lines, name):
     return None
 
 
-DIRECT = re.compile(r"(?<![>.\w])(bpmp_\w+|tegra_i2c_init|tegra_i2c_cam_cold|tegra_i2c_cam_bring_up|"
+DIRECT = re.compile(r"(?<![>.\w])(bpmp_\w+|tegra_i2c_init|tegra_i2c_cam_bring_up|"
                     r"i2c_read|i2c_write)\s*\(|\bvolatile\b")
 
 
@@ -95,7 +95,7 @@ def check_imx219(path):
     # caller of tegra_i2c_cam_bring_up(). A wedged bus is then never
     # re-initialised (tegra_i2c_init polls for up to 1 s with IRQs off),
     # and a bring-up that times out on any path marks it wedged.
-    LOW = re.compile(r"(?<![>.\w])(tegra_i2c_init|tegra_i2c_cam_cold|tegra_i2c_cold_run|"
+    LOW = re.compile(r"(?<![>.\w])(tegra_i2c_init|tegra_i2c_cold_run|"
                      r"tegra_i2c_bring_up_ops)\s*\(")
 
     def count(body, rx):
@@ -181,7 +181,7 @@ def main(argv):
     errors = []
     bpmp = find(r"\b(\w+)\s*=\s*bpmp_init\s*\(\s*\)")
     hooks = find(r"\btegra_i2c_cam_boot_hook\s*\(")
-    direct = find(r"\b(tegra_i2c_cam_cold|tegra_i2c_cold_run|tegra_i2c_cam_boot_hook_ops)\s*\(")
+    direct = find(r"\b(tegra_i2c_cold_run|tegra_i2c_cam_boot_hook_ops)\s*\(")
     for i in direct:
         errors.append(f"line {i + 1}: main.c calls a cold entry point directly; "
                       "call tegra_i2c_cam_boot_hook(<bpmp_init result>) from kernel_main "
