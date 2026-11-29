@@ -907,6 +907,71 @@ static void test_tegra_i2c_bring_up_choice(void)
 }
 
 /*
+ * Test: main.c's boot hook decision table, on the mock. Only BPMP up
+ * (rc 0) AND a UEFI-direct boot runs the cold sequence; every other
+ * combination returns TEGRA_I2C_CAM_HOOK_SKIPPED without a single BPMP
+ * or controller call (after kexec Linux has left the controller
+ * clocked, and a cold run would pulse its reset under it).
+ */
+static void test_tegra_i2c_cam_boot_hook_decision(void)
+{
+    static const struct { int bpmp_rc; bool uefi; bool runs; } rows[] = {
+        { 0,  true,  true  },
+        { -1, true,  false },
+        { 0,  false, false },
+        { -1, false, false },
+    };
+    for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        struct tegra_i2c_bus bus = TEGRA_I2C_CAM_BUS_INIT(0);
+        struct tegra_i2c_cold_result r = { .ran = false };
+        cm_reset();
+        int rc = tegra_i2c_cam_boot_hook_ops(&cm_ops, &bus, rows[i].bpmp_rc,
+                                             rows[i].uefi, &r);
+        if (rows[i].runs) {
+            TEST_ASSERT_EQUAL_INT(0, rc);
+            TEST_ASSERT_EQUAL_UINT(7u, cm.n);
+            TEST_ASSERT_EQUAL_INT(CM_SET_PARENT, cm.log[1]);
+            TEST_ASSERT_TRUE(r.ran);
+            TEST_ASSERT_TRUE(bus.powered);
+        } else {
+            TEST_ASSERT_EQUAL_INT(TEGRA_I2C_CAM_HOOK_SKIPPED, rc);
+            TEST_ASSERT_EQUAL_UINT(0u, cm.n);
+            TEST_ASSERT_FALSE(r.ran);
+            TEST_ASSERT_FALSE(bus.powered);
+        }
+    }
+}
+
+/*
+ * Test: the real tegra_i2c_cam_boot_hook (what main.c calls) reads the
+ * boot source and passes bpmp_rc through. Off Jetson it runs the real
+ * ops table against the BPMP stubs, whose set_rate reports 0 Hz, so a
+ * cold run that happens ends at TEGRA_I2C_COLD_ERR_RATE (documented
+ * dependency on the stubs); a skipped one returns
+ * TEGRA_I2C_CAM_HOOK_SKIPPED.
+ */
+static void test_tegra_i2c_cam_boot_hook_real_entry(void)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    TEST_IGNORE_MESSAGE("Jetson build: would drive the real controller");
+#else
+    uint32_t saved = slmos_boot_source;
+    slmos_boot_source = BOOT_SOURCE_UEFI;
+    int uefi_ok = tegra_i2c_cam_boot_hook(0);
+    int uefi_nobpmp = tegra_i2c_cam_boot_hook(-1);
+    slmos_boot_source = BOOT_SOURCE_DIRECT;
+    int direct_ok = tegra_i2c_cam_boot_hook(0);
+    int direct_nobpmp = tegra_i2c_cam_boot_hook(-1);
+    slmos_boot_source = saved;
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_COLD_ERR_RATE, uefi_ok);
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_CAM_HOOK_SKIPPED, uefi_nobpmp);
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_CAM_HOOK_SKIPPED, direct_ok);
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_CAM_HOOK_SKIPPED, direct_nobpmp);
+    TEST_ASSERT_FALSE(tegra_i2c_cam_bus.powered);
+#endif
+}
+
+/*
  * Test: the public API rejects NULL bus / NULL out / out-of-range slave
  * addresses on every platform without needing hardware. The stub branch
  * returns -1 unconditionally; the real driver returns -1 specifically
@@ -1608,6 +1673,8 @@ int test_suite_camera(void)
     RUN_TEST(test_tegra_i2c_cold_run_failures_stop_before_mmio);
     RUN_TEST(test_tegra_i2c_cold_run_reset_fallback);
     RUN_TEST(test_tegra_i2c_bring_up_choice);
+    RUN_TEST(test_tegra_i2c_cam_boot_hook_decision);
+    RUN_TEST(test_tegra_i2c_cam_boot_hook_real_entry);
     RUN_TEST(test_tegra_i2c_api_arg_validation);
     RUN_TEST(test_gpio_tegra_null_safe);
     RUN_TEST(test_gpio_tegra_cam_pin_wiring);

@@ -218,6 +218,21 @@ int tegra_i2c_bring_up_ops(const struct tegra_i2c_cold_ops *ops,
                            struct tegra_i2c_bus *bus, bool uefi_boot,
                            struct tegra_i2c_cold_result *result);
 int tegra_i2c_cam_bring_up(void);
+/*
+ * Boot-time entry for main.c, called unconditionally right after
+ * bpmp_init() with its result: runs the cold bring-up only when BPMP came
+ * up (bpmp_rc == 0) AND the boot is UEFI-direct; otherwise returns
+ * TEGRA_I2C_CAM_HOOK_SKIPPED without touching BPMP or the controller
+ * (after kexec Linux has left cam_i2c clocked). On a cold run it returns
+ * tegra_i2c_cam_cold()'s codes. The _ops form takes the ops table, bus
+ * and boot source explicitly, so QEMU tests run the decision on a mock.
+ */
+#define TEGRA_I2C_CAM_HOOK_SKIPPED  1
+int tegra_i2c_cam_boot_hook(int bpmp_rc);
+int tegra_i2c_cam_boot_hook_ops(const struct tegra_i2c_cold_ops *ops,
+                                struct tegra_i2c_bus *bus, int bpmp_rc, bool uefi_boot,
+                                struct tegra_i2c_cold_result *result);
+
 /* The ops table tegra_i2c_cam_cold / tegra_i2c_cam_bring_up use (BPMP
  * driver + tegra_i2c_init), exposed so a test can check its wiring. */
 const struct tegra_i2c_cold_ops *tegra_i2c_cam_cold_ops(void);

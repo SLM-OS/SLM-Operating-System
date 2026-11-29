@@ -1,16 +1,27 @@
 #!/usr/bin/env python3
-"""check-cam-i2c-cold-order.py - cam_i2c cold bring-up placement in main.c (#1235).
+"""check-cam-i2c-cold-order.py - cam_i2c cold bring-up wiring (#1235).
 
-tegra_i2c_cam_cold() clocks and resets the camera I2C controller through
-BPMP after a UEFI-direct boot. kernel_main must call it exactly once,
-after the first bpmp_init() call, inside a block that runs only when
-bpmp_init() succeeded (`if (<var> == 0)` / `if (!<var>)` for the variable
-it was assigned to, or `if (bpmp_init() == 0)`), and inside an `if` whose
-condition checks boot_source_is_uefi() (on the kexec path Linux has left
-the controller running and tegra_i2c_init is enough).
+The boot decision (cold bring-up only with BPMP up on a UEFI-direct
+boot) lives in tegra_i2c_cam_boot_hook_ops(), which QEMU tests run as a
+decision table. This script checks only the wiring around it:
 
-Usage: check-cam-i2c-cold-order.py [main.c]   (default: kernel/src/main.c)
-Exits 1 with a reason when the placement is wrong.
+  main.c       tegra_i2c_cam_boot_hook(<var>) is called exactly once,
+               after the first `<var> = bpmp_init()`, with that variable,
+               and not under any if/else/loop opened after it; main.c
+               calls none of the cold entry points (tegra_i2c_cam_cold,
+               tegra_i2c_cold_run, tegra_i2c_cam_boot_hook_ops) directly.
+  --cold FILE  tegra_i2c_cold_run, tegra_i2c_bring_up_ops and
+               tegra_i2c_cam_boot_hook_ops reach BPMP and the controller
+               only through their `ops` table (no direct bpmp_* /
+               tegra_i2c_init / tegra_i2c_cam_* call and no MMIO), so the
+               QEMU mock tests cover the real order.
+  --imx219 F   imx219_power_on brings the bus up through
+               tegra_i2c_cam_bring_up() and never calls tegra_i2c_init or
+               tegra_i2c_cam_cold directly.
+
+Usage: check-cam-i2c-cold-order.py [main.c] [--cold FILE] [--imx219 FILE]
+       (default main.c: kernel/src/main.c)
+Exits 1 with a reason when a rule is broken.
 """
 import re
 import sys
@@ -50,7 +61,8 @@ def check_cold(path):
     errors = []
     with open(path, encoding="utf-8", errors="replace") as f:
         lines = strip_comments(f.read()).split("\n")
-    for name in ("tegra_i2c_cold_run", "tegra_i2c_bring_up_ops"):
+    for name in ("tegra_i2c_cold_run", "tegra_i2c_bring_up_ops",
+                 "tegra_i2c_cam_boot_hook_ops"):
         body = function_body(lines, name)
         if body is None:
             errors.append(f"{name} not found")
@@ -100,24 +112,27 @@ def main(argv):
         return [i for i in range(start, len(lines)) if rx.search(lines[i])]
 
     errors = []
-    # First BPMP bring-up call, under any spelling: `x = bpmp_init();`,
-    # `if (bpmp_init() == 0)`, ... The result variable, if any, names the
-    # gate the cold call must sit under.
-    bpmp = find(r"\bbpmp_init\s*\(\s*\)")
-    calls = find(r"\btegra_i2c_cam_cold\s*\(\s*\)")
+    bpmp = find(r"\b(\w+)\s*=\s*bpmp_init\s*\(\s*\)")
+    hooks = find(r"\btegra_i2c_cam_boot_hook\s*\(")
+    direct = find(r"\b(tegra_i2c_cam_cold|tegra_i2c_cold_run|tegra_i2c_cam_boot_hook_ops)\s*\(")
+    for i in direct:
+        errors.append(f"line {i + 1}: main.c calls a cold entry point directly; "
+                      "call tegra_i2c_cam_boot_hook(<bpmp_init result>) instead")
     if not bpmp:
-        errors.append("no bpmp_init() call found")
-    if len(calls) != 1:
-        errors.append(f"expected one tegra_i2c_cam_cold() call, found {len(calls)}")
+        errors.append("no `<var> = bpmp_init()` found")
+    if len(hooks) != 1:
+        errors.append(f"expected one tegra_i2c_cam_boot_hook() call, found {len(hooks)}")
     if not errors:
-        b, c = bpmp[0], calls[0]
+        b, c = bpmp[0], hooks[0]
+        var = re.search(r"\b(\w+)\s*=\s*bpmp_init", lines[b]).group(1)
         if c < b:
-            errors.append(f"line {c + 1}: tegra_i2c_cam_cold() runs before bpmp_init() "
+            errors.append(f"line {c + 1}: tegra_i2c_cam_boot_hook() runs before bpmp_init() "
                           f"(line {b + 1})")
         else:
-            m = re.search(r"(\w+)\s*=\s*bpmp_init\s*\(", lines[b])
-            var = m.group(1) if m else None
-            # Openers of the blocks still open at the call line.
+            if not re.search(r"\btegra_i2c_cam_boot_hook\s*\(\s*" + re.escape(var) + r"\s*\)",
+                             lines[c]):
+                errors.append(f"line {c + 1}: tegra_i2c_cam_boot_hook() must be passed "
+                              f"bpmp_init()'s result `{var}`")
             stack = []
             for i in range(0, c):
                 for ch in lines[i]:
@@ -125,17 +140,12 @@ def main(argv):
                         stack.append(i)
                     elif ch == "}" and stack:
                         stack.pop()
-            openers = [lines[i] for i in stack if i >= b or re.search(r"\bif\s*\(", lines[i])]
-            ifs = [o for o in openers if re.search(r"\bif\s*\(", o)]
-            if not any(re.search(r"\bboot_source_is_uefi\s*\(\s*\)", o) for o in ifs):
-                errors.append(f"line {c + 1}: tegra_i2c_cam_cold() is not inside an `if` "
-                              "whose condition checks boot_source_is_uefi()")
-            gate = r"\bbpmp_init\s*\(\s*\)\s*==\s*0"
-            if var:
-                gate += r"|\b" + re.escape(var) + r"\s*==\s*0|!\s*" + re.escape(var) + r"\b"
-            if not any(re.search(gate, o) for o in ifs):
-                errors.append(f"line {c + 1}: tegra_i2c_cam_cold() is outside the block that "
-                              "runs only when bpmp_init() succeeded")
+            for i in stack:
+                if i >= b and re.search(r"\b(if|else|while|for|switch|do)\b", lines[i]):
+                    errors.append(f"line {c + 1}: tegra_i2c_cam_boot_hook() is under the "
+                                  f"conditional opened at line {i + 1}; call it "
+                                  "unconditionally (the hook decides)")
+                    break
     for e in errors:
         print(f"check-cam-i2c-cold-order: {path}: {e} (#1235)")
     bad = bool(errors)

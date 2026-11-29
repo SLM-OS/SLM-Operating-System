@@ -28,95 +28,68 @@ expect "main.c's placement passes" 0 - <<'C'
         int bpmp_rc = bpmp_init();
         if (bpmp_rc == 0) {
             (void)tegra_fan_init();
-            /* tegra_i2c_cam_cold() in a comment does not count */
-            if (boot_source_is_uefi()) {
-                int cam_i2c_rc = tegra_i2c_cam_cold();
-                if (cam_i2c_rc != 0) {
-                    WARN("x");
-                }
-            }
+        }
+        /* tegra_i2c_cam_boot_hook(x) in a comment does not count */
+        int cam_i2c_rc = tegra_i2c_cam_boot_hook(bpmp_rc);
+        if (cam_i2c_rc < 0) {
+            WARN("x");
         }
     }
 C
 
-expect "before bpmp_init fails" 1 "before bpmp_init" <<'C'
-    int early = tegra_i2c_cam_cold();
-    {
-        int bpmp_rc = bpmp_init();
-        if (bpmp_rc == 0) {
-        }
-    }
+expect "another result variable name passes" 0 - <<'C'
+        int st = bpmp_init();
+        (void)tegra_i2c_cam_boot_hook(st);
 C
 
-expect "without the UEFI guard fails" 1 "boot_source_is_uefi" <<'C'
+expect "hook before bpmp_init fails" 1 "before bpmp_init" <<'C'
+    (void)tegra_i2c_cam_boot_hook(0);
+    int bpmp_rc = bpmp_init();
+C
+
+expect "hook not given bpmp_init's result fails" 1 "must be passed" <<'C'
         int bpmp_rc = bpmp_init();
-        if (bpmp_rc == 0) {
-            (void)tegra_i2c_cam_cold();
+        (void)tegra_i2c_cam_boot_hook(0);
+C
+
+expect "hook under a UEFI if fails" 1 "under the conditional" <<'C'
+        int bpmp_rc = bpmp_init();
+        if (!boot_source_is_uefi()) {
+            (void)tegra_i2c_cam_boot_hook(bpmp_rc);
         }
 C
 
-expect "outside the bpmp_rc block fails" 1 "outside the block that runs only when bpmp_init" <<'C'
+expect "hook in a same-line else fails" 1 "under the conditional" <<'C'
         int bpmp_rc = bpmp_init();
         if (bpmp_rc == 0) {
-            (void)tegra_fan_init();
+            x();
+        } else {
+            (void)tegra_i2c_cam_boot_hook(bpmp_rc);
         }
+C
+
+expect "direct tegra_i2c_cam_cold in main.c fails" 1 "cold entry point directly" <<'C'
+        int bpmp_rc = bpmp_init();
+        (void)tegra_i2c_cam_boot_hook(bpmp_rc);
         if (boot_source_is_uefi()) {
             (void)tegra_i2c_cam_cold();
         }
 C
 
-expect "compound UEFI condition and another variable name pass" 0 - <<'C'
-        int bpmp_status = bpmp_init();
-        bool responding = true;
-        if (bpmp_status == 0) {
-            if (responding && boot_source_is_uefi()) {
-                (void)tegra_i2c_cam_cold();
-            }
-        }
-C
-
-expect "if (bpmp_init() == 0) gate passes" 0 - <<'C'
-        if (bpmp_init() == 0) {
-            if (boot_source_is_uefi() && cam_enabled) {
-                (void)tegra_i2c_cam_cold();
-            }
-        }
-C
-
-expect "closed UEFI block before the call fails" 1 "boot_source_is_uefi" <<'C'
+expect "missing hook fails" 1 "found 0" <<'C'
         int bpmp_rc = bpmp_init();
-        if (bpmp_rc == 0) {
-            if (boot_source_is_uefi()) {
-                emc_hold_boot_begin();
-            }
-            (void)tegra_i2c_cam_cold();
-        }
 C
 
-expect "missing call fails" 1 "found 0" <<'C'
+expect "two hook calls fail" 1 "found 2" <<'C'
         int bpmp_rc = bpmp_init();
-        if (bpmp_rc == 0) {
-        }
-C
-
-expect "two calls fail" 1 "found 2" <<'C'
-        int bpmp_rc = bpmp_init();
-        if (bpmp_rc == 0) {
-            if (boot_source_is_uefi()) {
-                (void)tegra_i2c_cam_cold();
-                (void)tegra_i2c_cam_cold();
-            }
-        }
+        (void)tegra_i2c_cam_boot_hook(bpmp_rc);
+        (void)tegra_i2c_cam_boot_hook(bpmp_rc);
 C
 
 # --cold / --imx219 rules. A main.c that passes, reused below.
 cat > "$WORK/good_main.c" <<'C'
         int bpmp_rc = bpmp_init();
-        if (bpmp_rc == 0) {
-            if (boot_source_is_uefi()) {
-                (void)tegra_i2c_cam_cold();
-            }
-        }
+        (void)tegra_i2c_cam_boot_hook(bpmp_rc);
 C
 
 expect_extra() {  # expect_extra <name> <flag> <exit> <pattern or "-">; file on stdin
@@ -154,6 +127,15 @@ int tegra_i2c_bring_up_ops(const struct tegra_i2c_cold_ops *ops,
         return tegra_i2c_cold_run(ops, bus, result);
     }
     return ops->init(bus);
+}
+int tegra_i2c_cam_boot_hook_ops(const struct tegra_i2c_cold_ops *ops,
+                                struct tegra_i2c_bus *bus, int bpmp_rc, bool uefi_boot,
+                                struct tegra_i2c_cold_result *result)
+{
+    if (bpmp_rc != 0 || !uefi_boot) {
+        return 1;
+    }
+    return tegra_i2c_cold_run(ops, bus, result);
 }
 C
 

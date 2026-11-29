@@ -36,7 +36,11 @@
  * later, different failure is reported, and a failure after the
  * controller registers were written always is. Written from the boot
  * path and from shell tasks, hence atomic. */
-static int g_cam_cold_last_warned;   /* last code warned about, 0 = none */
+static int g_cam_cold_last_warned;   /* last key warned about, 0 = none */
+
+/* Dedup key for "BPMP granted another rate": shares TEGRA_I2C_COLD_ERR_RATE
+ * with a refused set_rate, so it needs a key of its own. */
+#define COLD_WARN_KEY_RATE_MISMATCH 1000
 
 static void cold_warn(int code, const char *what, int rc, bool mmio_touched)
 {
@@ -101,9 +105,9 @@ int tegra_i2c_cold_run(const struct tegra_i2c_cold_ops *ops,
     }
     if (!rate_close(rate, bus->clk_rate_hz)) {
         r->rc = TEGRA_I2C_COLD_ERR_RATE;
-        int prev = __atomic_exchange_n(&g_cam_cold_last_warned, TEGRA_I2C_COLD_ERR_RATE,
+        int prev = __atomic_exchange_n(&g_cam_cold_last_warned, COLD_WARN_KEY_RATE_MISMATCH,
                                        __ATOMIC_ACQ_REL);
-        if (prev != TEGRA_I2C_COLD_ERR_RATE) {
+        if (prev != COLD_WARN_KEY_RATE_MISMATCH) {
             WARN("cam_i2c cold: BPMP granted a %llu Hz div-clk, asked for %llu Hz "
                  "(the 100 kHz timing needs it within 1%%); controller left unpowered, "
                  "no MMIO touched",
@@ -146,6 +150,8 @@ int tegra_i2c_cold_run(const struct tegra_i2c_cold_ops *ops,
                          rc == -4);
     }
     r->rc = 0;
+    /* A success clears the dedup key, so the next failure always warns. */
+    __atomic_store_n(&g_cam_cold_last_warned, 0, __ATOMIC_RELEASE);
     return 0;
 }
 
@@ -215,6 +221,30 @@ int tegra_i2c_cam_bring_up(void)
     struct tegra_i2c_cold_result r = { .ran = false };
     int rc = tegra_i2c_bring_up_ops(tegra_i2c_cam_cold_ops(), &tegra_i2c_cam_bus,
                                     boot_source_is_uefi(), &r);
+    if (r.ran) {
+        (void)cam_record(rc, &r);
+    }
+    return rc;
+}
+
+int tegra_i2c_cam_boot_hook_ops(const struct tegra_i2c_cold_ops *ops,
+                                struct tegra_i2c_bus *bus, int bpmp_rc, bool uefi_boot,
+                                struct tegra_i2c_cold_result *result)
+{
+    /* After kexec Linux has left the controller clocked: a cold run would
+     * re-parent and pulse the reset under it. Without BPMP there is
+     * nothing to ask. Neither case touches BPMP or the controller. */
+    if (bpmp_rc != 0 || !uefi_boot) {
+        return TEGRA_I2C_CAM_HOOK_SKIPPED;
+    }
+    return tegra_i2c_cold_run(ops, bus, result);
+}
+
+int tegra_i2c_cam_boot_hook(int bpmp_rc)
+{
+    struct tegra_i2c_cold_result r = { .ran = false };
+    int rc = tegra_i2c_cam_boot_hook_ops(tegra_i2c_cam_cold_ops(), &tegra_i2c_cam_bus,
+                                         bpmp_rc, boot_source_is_uefi(), &r);
     if (r.ran) {
         (void)cam_record(rc, &r);
     }
