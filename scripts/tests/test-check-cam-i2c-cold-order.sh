@@ -135,6 +135,35 @@ expect "closed #if before the call and == compare pass" 0 - <<'C'
         int rc = tegra_i2c_cam_boot_hook(bpmp_rc);
 C
 
+expect "braceless if with a two-line condition fails" 1 "braceless" <<'C'
+        int bpmp_rc = bpmp_init();
+        if (!boot_source_is_uefi() &&
+            bpmp_rc == 0)
+            (void)tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect "Allman if with { on its own line fails" 1 "under the conditional" <<'C'
+        int bpmp_rc = bpmp_init();
+        if (!boot_source_is_uefi())
+        {
+            (void)tegra_i2c_cam_boot_hook(bpmp_rc);
+        }
+C
+
+expect "&& compare on the result passes" 0 - <<'C'
+        int bpmp_rc = bpmp_init();
+        if (a && bpmp_rc == 0) {
+            b();
+        }
+        const int cam_i2c_rc = tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
+expect "address of the result fails" 1 "changed between bpmp_init" <<'C'
+        int bpmp_rc = bpmp_init();
+        poke(&bpmp_rc);
+        int rc = tegra_i2c_cam_boot_hook(bpmp_rc);
+C
+
 expect "missing hook fails" 1 "found 0" <<'C'
         int bpmp_rc = bpmp_init();
 C

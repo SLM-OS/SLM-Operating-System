@@ -120,7 +120,8 @@ def main(argv):
     direct = find(r"\b(tegra_i2c_cam_cold|tegra_i2c_cold_run|tegra_i2c_cam_boot_hook_ops)\s*\(")
     for i in direct:
         errors.append(f"line {i + 1}: main.c calls a cold entry point directly; "
-                      "call tegra_i2c_cam_boot_hook(<bpmp_init result>) instead")
+                      "call tegra_i2c_cam_boot_hook(<bpmp_init result>) from kernel_main "
+                      "after bpmp_init instead")
     if not bpmp:
         errors.append("no `<var> = bpmp_init()` found")
     if len(hooks) != 1:
@@ -136,7 +137,8 @@ def main(argv):
             # 1. Whitelist the call statement itself: a plain assignment
             #    or a (void) call, alone on its line.
             call_ok = (
-                re.match(r"^\s*(int\s+)?\w+\s*=\s*tegra_i2c_cam_boot_hook\(\s*" + v
+                re.match(r"^\s*(?:(?:const|unsigned|signed|int|long|short|int\d+_t)\s+)*"
+                         r"\w+\s*=\s*tegra_i2c_cam_boot_hook\(\s*" + v
                          + r"\s*\)\s*;\s*$", lines[c])
                 or re.match(r"^\s*\(void\)\s*tegra_i2c_cam_boot_hook\(\s*" + v
                             + r"\s*\)\s*;\s*$", lines[c]))
@@ -144,19 +146,30 @@ def main(argv):
                 errors.append(f"line {c + 1}: the hook call must be a statement of its own, "
                               f"`x = tegra_i2c_cam_boot_hook({var});` or "
                               f"`(void)tegra_i2c_cam_boot_hook({var});`")
-            # 2. Not the body of a braceless if/while/for/else.
-            prev = c - 1
-            while prev > b and not lines[prev].strip():
-                prev -= 1
-            pl = lines[prev].rstrip()
-            if prev > b and (re.search(r"\b(if|while|for)\s*\(.*\)\s*$", pl)
-                             or re.search(r"\belse\s*$", pl)):
+            # 2. Not the body of a braceless if/while/for/else/do, even when
+            #    the condition spans lines: the text from the previous `;`,
+            #    `{` or `}` up to the call must not start with one of them.
+            prefix = []
+            stop = None
+            for i in range(c - 1, b, -1):
+                if lines[i].lstrip().startswith("#"):
+                    continue
+                text = lines[i]
+                cut = max(text.rfind(";"), text.rfind("{"), text.rfind("}"))
+                if cut >= 0:
+                    prefix.append(text[cut + 1:])
+                    stop = i
+                    break
+                prefix.append(text)
+            stmt = " ".join(reversed(prefix)).strip()
+            if re.match(r"(if|while|for|else|do)\b", stmt):
                 errors.append(f"line {c + 1}: the hook call is the body of the braceless "
-                              f"`{pl.strip()}` on line {prev + 1}; call it unconditionally")
+                              f"`{stmt}` (from line {(stop if stop is not None else b) + 1}); "
+                              "call it unconditionally")
             # 3. bpmp_init's result reaches the hook unchanged.
             assign = re.compile(r"(?<![\w.>])" + v
                                 + r"\s*(=(?!=)|\+=|-=|\*=|/=|%=|&=|\|=|\^=|<<=|>>=|\+\+|--)"
-                                + r"|(\+\+|--)\s*" + v + r"\b|&\s*" + v + r"\b")
+                                + r"|(\+\+|--)\s*" + v + r"\b|(?<!&)&(?!&)\s*" + v + r"\b")
             for i in range(b + 1, c):
                 if assign.search(lines[i]):
                     errors.append(f"line {i + 1}: `{var}` is changed between bpmp_init() and "
@@ -180,7 +193,15 @@ def main(argv):
                     elif ch == "}" and stack:
                         stack.pop()
             for i in stack:
-                if i >= b and re.search(r"\b(if|else|while|for|switch|do)\b", lines[i]):
+                # An Allman `{` alone on its line belongs to the statement on
+                # the previous non-blank line.
+                head = i
+                if lines[i].strip() == "{":
+                    head = i - 1
+                    while head > 0 and not lines[head].strip():
+                        head -= 1
+                if i >= b and re.search(r"\b(if|else|while|for|switch|do)\b",
+                                        lines[head] + " " + lines[i]):
                     errors.append(f"line {c + 1}: tegra_i2c_cam_boot_hook() is under the "
                                   f"conditional opened at line {i + 1}; call it "
                                   "unconditionally (the hook decides)")
