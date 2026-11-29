@@ -26,6 +26,7 @@
 
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -74,7 +75,24 @@ struct tegra_i2c_bus {
     int32_t     reset_id;
     const char *name;
     spinlock_t  lock;
+    /* True once SLM-OS itself has clocked the controller, taken it out
+     * of reset and programmed it (a successful tegra_i2c_init). Until
+     * then the controller's MMIO may be unpowered (UEFI-direct boot,
+     * #1235): touching it raises "Unhandled Exception in EL3" and stops
+     * the board. Read with tegra_i2c_bus_is_powered(). */
+    bool        powered;
 };
+
+/*
+ * Returned by every tegra_i2c_* entry point that would touch controller
+ * MMIO while the bus is not powered (#1235). Distinct from every
+ * transfer error code (-1..-5) so a refusal can be told apart from a
+ * NACK or timeout.
+ */
+#define TEGRA_I2C_ERR_NOT_POWERED (-6)
+
+/* True once tegra_i2c_init has succeeded on `bus` (see `powered`). */
+bool tegra_i2c_bus_is_powered(const struct tegra_i2c_bus *bus);
 
 /*
  * Pre-configured handle for `cam_i2c` (= HSI2C-2 = i2c2 alias on the

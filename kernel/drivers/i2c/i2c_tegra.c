@@ -269,8 +269,16 @@ int tegra_i2c_init(struct tegra_i2c_bus *bus)
      * controller continues to run on whatever Linux (or the chip
      * default) had loaded, and our timing/divisor values are ignored. */
     int load_rc = wait_for_config_load(bus);
+    if (load_rc == 0) {
+        __atomic_store_n(&bus->powered, true, __ATOMIC_RELEASE);
+    }
     spin_unlock_irqrestore(&bus->lock, flags);
     return load_rc != 0 ? -4 : 0;
+}
+
+bool tegra_i2c_bus_is_powered(const struct tegra_i2c_bus *bus)
+{
+    return bus != NULL && __atomic_load_n(&bus->powered, __ATOMIC_ACQUIRE);
 }
 
 /* ---- Packet-mode transfer engine ---- */
@@ -472,6 +480,7 @@ struct tegra_i2c_bus tegra_i2c_cam_bus = {
 };
 
 int tegra_i2c_init(struct tegra_i2c_bus *bus) { (void)bus; return -1; }
+bool tegra_i2c_bus_is_powered(const struct tegra_i2c_bus *bus) { (void)bus; return false; }
 int tegra_i2c_write_reg16(struct tegra_i2c_bus *bus, uint8_t slave,
                           uint16_t reg, uint8_t val)
 { (void)bus; (void)slave; (void)reg; (void)val; return -1; }
