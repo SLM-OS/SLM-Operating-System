@@ -55,12 +55,40 @@ expect "without the UEFI guard fails" 1 "boot_source_is_uefi" <<'C'
         }
 C
 
-expect "outside the bpmp_rc block fails" 1 "outside the bpmp_rc" <<'C'
+expect "outside the bpmp_rc block fails" 1 "outside the block that runs only when bpmp_init" <<'C'
         int bpmp_rc = bpmp_init();
         if (bpmp_rc == 0) {
             (void)tegra_fan_init();
         }
         if (boot_source_is_uefi()) {
+            (void)tegra_i2c_cam_cold();
+        }
+C
+
+expect "compound UEFI condition and another variable name pass" 0 - <<'C'
+        int bpmp_status = bpmp_init();
+        bool responding = true;
+        if (bpmp_status == 0) {
+            if (responding && boot_source_is_uefi()) {
+                (void)tegra_i2c_cam_cold();
+            }
+        }
+C
+
+expect "if (bpmp_init() == 0) gate passes" 0 - <<'C'
+        if (bpmp_init() == 0) {
+            if (boot_source_is_uefi() && cam_enabled) {
+                (void)tegra_i2c_cam_cold();
+            }
+        }
+C
+
+expect "closed UEFI block before the call fails" 1 "boot_source_is_uefi" <<'C'
+        int bpmp_rc = bpmp_init();
+        if (bpmp_rc == 0) {
+            if (boot_source_is_uefi()) {
+                emc_hold_boot_begin();
+            }
             (void)tegra_i2c_cam_cold();
         }
 C

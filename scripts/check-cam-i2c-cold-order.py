@@ -3,9 +3,11 @@
 
 tegra_i2c_cam_cold() clocks and resets the camera I2C controller through
 BPMP after a UEFI-direct boot. kernel_main must call it exactly once,
-after `int bpmp_rc = bpmp_init();`, inside the `if (bpmp_rc == 0)` block
-that follows, and guarded by `if (boot_source_is_uefi())` (on the kexec
-path Linux has left the controller running and tegra_i2c_init is enough).
+after the first bpmp_init() call, inside a block that runs only when
+bpmp_init() succeeded (`if (<var> == 0)` / `if (!<var>)` for the variable
+it was assigned to, or `if (bpmp_init() == 0)`), and inside an `if` whose
+condition checks boot_source_is_uefi() (on the kexec path Linux has left
+the controller running and tegra_i2c_init is enough).
 
 Usage: check-cam-i2c-cold-order.py [main.c]   (default: kernel/src/main.c)
 Exits 1 with a reason when the placement is wrong.
@@ -98,10 +100,13 @@ def main(argv):
         return [i for i in range(start, len(lines)) if rx.search(lines[i])]
 
     errors = []
-    bpmp = find(r"\bint\s+bpmp_rc\s*=\s*bpmp_init\s*\(\s*\)\s*;")
+    # First BPMP bring-up call, under any spelling: `x = bpmp_init();`,
+    # `if (bpmp_init() == 0)`, ... The result variable, if any, names the
+    # gate the cold call must sit under.
+    bpmp = find(r"\bbpmp_init\s*\(\s*\)")
     calls = find(r"\btegra_i2c_cam_cold\s*\(\s*\)")
-    if len(bpmp) != 1:
-        errors.append(f"expected one `int bpmp_rc = bpmp_init();`, found {len(bpmp)}")
+    if not bpmp:
+        errors.append("no bpmp_init() call found")
     if len(calls) != 1:
         errors.append(f"expected one tegra_i2c_cam_cold() call, found {len(calls)}")
     if not errors:
@@ -110,24 +115,27 @@ def main(argv):
             errors.append(f"line {c + 1}: tegra_i2c_cam_cold() runs before bpmp_init() "
                           f"(line {b + 1})")
         else:
-            ok_gate = find(r"\bif\s*\(\s*bpmp_rc\s*==\s*0\s*\)", b)
-            if not ok_gate or ok_gate[0] > c:
-                errors.append(f"line {c + 1}: tegra_i2c_cam_cold() is not inside "
-                              "`if (bpmp_rc == 0)`")
-            # Nearest enclosing `if` before the call must be the UEFI guard.
-            ifs = [i for i in range(b, c) if re.search(r"\bif\s*\(", lines[i])]
-            if not ifs or not re.search(r"\bif\s*\(\s*boot_source_is_uefi\s*\(\s*\)\s*\)",
-                                        lines[ifs[-1]]):
-                errors.append(f"line {c + 1}: tegra_i2c_cam_cold() is not directly "
-                              "guarded by `if (boot_source_is_uefi())`")
-            # Braces opened since the bpmp_rc==0 gate must still be open at the call.
-            if ok_gate and ok_gate[0] < c:
-                depth = 0
-                for i in range(ok_gate[0], c):
-                    depth += lines[i].count("{") - lines[i].count("}")
-                if depth < 2:
-                    errors.append(f"line {c + 1}: tegra_i2c_cam_cold() is outside the "
-                                  "bpmp_rc == 0 / boot_source_is_uefi() blocks")
+            m = re.search(r"(\w+)\s*=\s*bpmp_init\s*\(", lines[b])
+            var = m.group(1) if m else None
+            # Openers of the blocks still open at the call line.
+            stack = []
+            for i in range(0, c):
+                for ch in lines[i]:
+                    if ch == "{":
+                        stack.append(i)
+                    elif ch == "}" and stack:
+                        stack.pop()
+            openers = [lines[i] for i in stack if i >= b or re.search(r"\bif\s*\(", lines[i])]
+            ifs = [o for o in openers if re.search(r"\bif\s*\(", o)]
+            if not any(re.search(r"\bboot_source_is_uefi\s*\(\s*\)", o) for o in ifs):
+                errors.append(f"line {c + 1}: tegra_i2c_cam_cold() is not inside an `if` "
+                              "whose condition checks boot_source_is_uefi()")
+            gate = r"\bbpmp_init\s*\(\s*\)\s*==\s*0"
+            if var:
+                gate += r"|\b" + re.escape(var) + r"\s*==\s*0|!\s*" + re.escape(var) + r"\b"
+            if not any(re.search(gate, o) for o in ifs):
+                errors.append(f"line {c + 1}: tegra_i2c_cam_cold() is outside the block that "
+                              "runs only when bpmp_init() succeeded")
     for e in errors:
         print(f"check-cam-i2c-cold-order: {path}: {e} (#1235)")
     bad = bool(errors)

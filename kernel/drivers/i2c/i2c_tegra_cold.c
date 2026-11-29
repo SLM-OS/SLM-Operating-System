@@ -13,9 +13,10 @@
  * tegra_i2c_cold_run and tegra_i2c_bring_up_ops reach BPMP and the
  * controller only through a struct tegra_i2c_cold_ops, and are built on
  * every platform, so the QEMU suite runs the real sequence against a
- * mock (test_camera.c). The Jetson ops call the BPMP driver and
- * tegra_i2c_init; off Jetson there is no controller and
- * tegra_i2c_cam_cold / tegra_i2c_cam_bring_up refuse.
+ * mock (test_camera.c). The real ops table and the cam_i2c entry
+ * points are built on every platform too, so QEMU tests also pin the
+ * table's wiring and the boot-source decision; off Jetson the BPMP
+ * stubs make tegra_i2c_cam_cold / tegra_i2c_cam_bring_up refuse.
  * scripts/check-cam-i2c-cold-order.py checks that both functions use
  * `ops` only and that main.c / imx219.c call the right entry points.
  */
@@ -30,14 +31,17 @@
 #include "bpmp.h"
 #include "debug.h"
 
-/* One WARN per boot for a refused cold run: the shell retries it on
- * every `imx219`, and the reason does not change between tries.
- * Written from the boot path and from shell tasks, hence atomic. */
-static bool g_cam_cold_warned;
+/* A refused cold run WARNs once per distinct failure: the shell retries
+ * it on every `imx219`, and the same reason need not be repeated, but a
+ * later, different failure is reported, and a failure after the
+ * controller registers were written always is. Written from the boot
+ * path and from shell tasks, hence atomic. */
+static int g_cam_cold_last_warned;   /* last code warned about, 0 = none */
 
-static void cold_warn_once(const char *what, int rc, bool mmio_touched)
+static void cold_warn(int code, const char *what, int rc, bool mmio_touched)
 {
-    if (__atomic_exchange_n(&g_cam_cold_warned, true, __ATOMIC_ACQ_REL)) {
+    int prev = __atomic_exchange_n(&g_cam_cold_last_warned, code, __ATOMIC_ACQ_REL);
+    if (prev == code && !mmio_touched) {
         return;
     }
     if (mmio_touched) {
@@ -53,7 +57,7 @@ static int cold_fail(struct tegra_i2c_cold_result *r, int code,
                      const char *what, int rc, bool mmio_touched)
 {
     r->rc = code;
-    cold_warn_once(what, rc, mmio_touched);
+    cold_warn(code, what, rc, mmio_touched);
     return code;
 }
 
@@ -96,9 +100,16 @@ int tegra_i2c_cold_run(const struct tegra_i2c_cold_ops *ops,
         return cold_fail(r, TEGRA_I2C_COLD_ERR_RATE, "clk_set_rate", rc, false);
     }
     if (!rate_close(rate, bus->clk_rate_hz)) {
-        return cold_fail(r, TEGRA_I2C_COLD_ERR_RATE,
-                         "BPMP chose a div-clk rate other than 136 MHz", (int)(rate / 1000u),
-                         false);
+        r->rc = TEGRA_I2C_COLD_ERR_RATE;
+        int prev = __atomic_exchange_n(&g_cam_cold_last_warned, TEGRA_I2C_COLD_ERR_RATE,
+                                       __ATOMIC_ACQ_REL);
+        if (prev != TEGRA_I2C_COLD_ERR_RATE) {
+            WARN("cam_i2c cold: BPMP granted a %llu Hz div-clk, asked for %llu Hz "
+                 "(the 100 kHz timing needs it within 1%%); controller left unpowered, "
+                 "no MMIO touched",
+                 (unsigned long long)rate, (unsigned long long)bus->clk_rate_hz);
+        }
+        return TEGRA_I2C_COLD_ERR_RATE;
     }
 
     rc = ops->clk_enable(bus->clk_id);
@@ -125,10 +136,14 @@ int tegra_i2c_cold_run(const struct tegra_i2c_cold_ops *ops,
         }
     }
 
-    /* First controller register access. */
+    /* First controller register access. tegra_i2c_init's -1..-3 are
+     * returned before any register is written (bad argument, BPMP clock
+     * enable, BPMP reset deassert); only -4 (FIFO flush or CONFIG_LOAD
+     * timeout) comes after the registers were written. */
     rc = ops->init(bus);
     if (rc != 0) {
-        return cold_fail(r, rc, "controller programming (tegra_i2c_init) failed", rc, true);
+        return cold_fail(r, rc, "controller programming (tegra_i2c_init) failed", rc,
+                         rc == -4);
     }
     r->rc = 0;
     return 0;
@@ -147,8 +162,13 @@ int tegra_i2c_bring_up_ops(const struct tegra_i2c_cold_ops *ops,
     return ops->init(bus);
 }
 
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-
+/*
+ * The real ops and the cam_i2c entry points. Built on every platform so
+ * QEMU tests check the table and the boot-source decision; off Jetson
+ * the BPMP functions are stubs (set_rate reports 0 Hz and is_enabled
+ * reads off), so a cold run refuses before tegra_i2c_init, and the
+ * tegra_i2c_init stub touches nothing.
+ */
 static const struct tegra_i2c_cold_ops g_bpmp_cold_ops = {
     .bpmp_init      = bpmp_init,
     .clk_set_parent = bpmp_clk_set_parent,
@@ -160,9 +180,15 @@ static const struct tegra_i2c_cold_ops g_bpmp_cold_ops = {
     .init           = tegra_i2c_init,
 };
 
-/* Last cold run, read by the shell; written by the boot path or a
- * shell task, never concurrently in practice (boot is over before the
- * shell runs), so a plain copy under no lock is enough for a diagnostic. */
+const struct tegra_i2c_cold_ops *tegra_i2c_cam_cold_ops(void)
+{
+    return &g_bpmp_cold_ops;
+}
+
+/* Last cold run, for the `imx219` shell command. Written by the boot
+ * path and by any shell task whose `imx219` retries the cold run, with
+ * no lock, so a read racing a write can return a torn mix of two runs.
+ * It is a diagnostic only; nothing decides on it. */
 static struct tegra_i2c_cold_result g_cam_cold_result;
 
 static int cam_record(int rc, const struct tegra_i2c_cold_result *r)
@@ -180,14 +206,14 @@ static int cam_record(int rc, const struct tegra_i2c_cold_result *r)
 int tegra_i2c_cam_cold(void)
 {
     struct tegra_i2c_cold_result r;
-    int rc = tegra_i2c_cold_run(&g_bpmp_cold_ops, &tegra_i2c_cam_bus, &r);
+    int rc = tegra_i2c_cold_run(tegra_i2c_cam_cold_ops(), &tegra_i2c_cam_bus, &r);
     return cam_record(rc, &r);
 }
 
 int tegra_i2c_cam_bring_up(void)
 {
     struct tegra_i2c_cold_result r = { .ran = false };
-    int rc = tegra_i2c_bring_up_ops(&g_bpmp_cold_ops, &tegra_i2c_cam_bus,
+    int rc = tegra_i2c_bring_up_ops(tegra_i2c_cam_cold_ops(), &tegra_i2c_cam_bus,
                                     boot_source_is_uefi(), &r);
     if (r.ran) {
         (void)cam_record(rc, &r);
@@ -201,17 +227,3 @@ void tegra_i2c_cam_cold_result(struct tegra_i2c_cold_result *out)
         *out = g_cam_cold_result;
     }
 }
-
-#else /* !PLATFORM_JETSON_ORIN_NANO */
-
-/* No camera I2C controller off Jetson: refuse, leave the bus unpowered. */
-int tegra_i2c_cam_cold(void) { return TEGRA_I2C_COLD_ERR_BPMP; }
-int tegra_i2c_cam_bring_up(void) { return TEGRA_I2C_COLD_ERR_BPMP; }
-void tegra_i2c_cam_cold_result(struct tegra_i2c_cold_result *out)
-{
-    if (out) {
-        *out = (struct tegra_i2c_cold_result){ .ran = false, .rc = 0 };
-    }
-}
-
-#endif /* PLATFORM_JETSON_ORIN_NANO */

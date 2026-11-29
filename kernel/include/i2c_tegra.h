@@ -161,8 +161,11 @@ extern struct tegra_i2c_bus tegra_i2c_cam_bus;
  *   TEGRA_I2C_COLD_ERR_ENABLE   clk_enable failed
  *   TEGRA_I2C_COLD_ERR_CLK_OFF  clock reads off (or unreadable) after enable
  *   TEGRA_I2C_COLD_ERR_RESET    reset pulse and plain deassert both failed
- *   -1..-4                      tegra_i2c_init's own codes (controller
- *                               registers were written by then)
+ *   -1..-3                      tegra_i2c_init refused before writing any
+ *                               controller register (argument, BPMP clock
+ *                               enable, BPMP reset deassert)
+ *   -4                          tegra_i2c_init timed out on FIFO flush or
+ *                               CONFIG_LOAD; the registers were written
  */
 #define TEGRA_I2C_COLD_ERR_BPMP     (-10)
 #define TEGRA_I2C_COLD_ERR_PARENT   (-11)
@@ -215,6 +218,9 @@ int tegra_i2c_bring_up_ops(const struct tegra_i2c_cold_ops *ops,
                            struct tegra_i2c_bus *bus, bool uefi_boot,
                            struct tegra_i2c_cold_result *result);
 int tegra_i2c_cam_bring_up(void);
+/* The ops table tegra_i2c_cam_cold / tegra_i2c_cam_bring_up use (BPMP
+ * driver + tegra_i2c_init), exposed so a test can check its wiring. */
+const struct tegra_i2c_cold_ops *tegra_i2c_cam_cold_ops(void);
 void tegra_i2c_cam_cold_result(struct tegra_i2c_cold_result *out);
 
 /*
