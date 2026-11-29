@@ -12834,6 +12834,7 @@ int cmd_csidiag(int argc, char *argv[])
 
     struct camera_frame frame = {0};
     int rc = camera_open("imx219-0", &frame);
+    bool cam_bus_wedged = imx219_cam_bus_is_wedged();
     if (rc == 0) {
         uart_printf("  *** CAPTURE SUCCESS — %ux%u %s, %u bytes @ 0x%lx ***\r\n",
                     (unsigned)frame.width, (unsigned)frame.height,
@@ -12860,6 +12861,11 @@ int cmd_csidiag(int argc, char *argv[])
         uart_printf("  camera_open: rc=%d\r\n", rc);
         if (rc == -2) {
             uart_puts("  *** backend not built for this platform.   ***\r\n");
+        } else if (rc == -3 && cam_bus_wedged) {
+            /* tegra_i2c_init reached cam_i2c but timed out; the capture
+             * never got to RCE, so the descriptor ring is stale. */
+            uart_puts("  imx219: cam_i2c controller wedged during init; "
+                      "capture not attempted\r\n");
         } else if (rc == CAMERA_ERR_NOT_POWERED) {
             /* Refused before any sensor I2C or RCE bring-up, so the
              * descriptor ring holds nothing from this call. */
@@ -12924,6 +12930,12 @@ int cmd_csidiag(int argc, char *argv[])
 
     /* Stop streaming so the sensor doesn't keep firing CSI frames
      * into a now-stale VI configuration. Best-effort. */
+    if (cam_bus_wedged) {
+        /* Nothing was told to stream, and the bus is not usable. */
+        uart_puts("  imx219 stream-off: skipped, cam_i2c controller wedged\r\n");
+        uart_puts("=== End ===\r\n");
+        return 0;
+    }
     int stop_rc = imx219_streaming_disable();
     if (stop_rc == IMX219_ERR_NOT_POWERED) {
         /* Refused by the cam_i2c bus guard with no MMIO: the bus was

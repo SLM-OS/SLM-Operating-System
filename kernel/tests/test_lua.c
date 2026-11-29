@@ -3012,6 +3012,11 @@ static void test_slm_camera_open_error_codes(void)
 
     const char *code =
         "assert(slm.camera.ERR_NOT_POWERED == -4, 'ERR_NOT_POWERED is -4')\n"
+        "assert(slm.camera.IMX219_ERR_NOT_POWERED == -6,\n"
+        "       'setters report not powered as the imx219 code')\n"
+        "assert(slm.camera.imx219_set_exposure(0x0640) == 0,\n"
+        "       'no session: setter only stages the value')\n"
+        "assert(slm.camera.imx219_session_reset() == false, 'no session open')\n"
         "local c, rc = slm.camera.open('nonsense')\n"
         "assert(c == nil and rc == -1, 'unknown name -> nil, -1')\n"
         "local f, frc = slm.camera.capture('nonsense')\n"

@@ -4514,9 +4514,11 @@ static const luaL_Reg slm_camera_lib[] = {
  * With no capture session open the setters only stage the value
  * (return 0, every platform) and it takes effect on the next
  * capture's mode-init. With a session open they also push it to the
- * sensor over I2C and return that write's rc, which is
- * IMX219_ERR_NOT_POWERED (-6) if the cam_i2c bus is not powered (no
- * MMIO done). The running sensor doesn't latch them mid-frame. See the
+ * sensor over I2C and return that write's rc: an imx219 / tegra_i2c
+ * code, not a camera_open code. "cam_i2c not powered" (no MMIO done)
+ * is slm.camera.IMX219_ERR_NOT_POWERED (-6) here; the camera_open
+ * equivalent returned by open/capture is slm.camera.ERR_NOT_POWERED
+ * (-4). The running sensor doesn't latch them mid-frame. See the
  * `imx219_runtime_*` block in imx219.c for the iteration history
  * that motivated the defaults.
  * ======================================================================== */
@@ -4574,6 +4576,9 @@ static int l_camera_imx219_session_reset(lua_State *L) {
     if (!L) return 0;
     bool was_open = imx219_session_is_open();
     imx219_session_close();
+    /* Also the explicit reset for a wedged cam_i2c controller: the next
+     * capture retries the bus bring-up. */
+    imx219_cam_bus_clear_wedged();
     lua_pushboolean(L, was_open ? 1 : 0);
     return 1;
 }
@@ -4788,6 +4793,10 @@ static void lua_push_slm_library(lua_State *L, bool admin)
      * return of a failed open/capture. */
     lua_pushinteger(L, (lua_Integer)CAMERA_ERR_NOT_POWERED);
     lua_setfield(L, -2, "ERR_NOT_POWERED");
+    /* The same condition as returned by the imx219_set_* setters, which
+     * pass imx219 / tegra_i2c codes through. */
+    lua_pushinteger(L, (lua_Integer)IMX219_ERR_NOT_POWERED);
+    lua_setfield(L, -2, "IMX219_ERR_NOT_POWERED");
     lua_setfield(L, -2, "camera");
 
     if (admin) {

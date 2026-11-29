@@ -277,10 +277,38 @@ static int imx219_cam_bus_uefi_bring_up(void)
     return IMX219_ERR_NOT_POWERED;
 }
 
+/* Set when a bring-up reached the controller but tegra_i2c_init timed
+ * out (IMX219_ERR_BUS_WEDGED). Sticky: later ensure_powered calls return
+ * the same code without re-running tegra_i2c_init, which polls for up to
+ * 1 s with the bus lock held and IRQs off, and print nothing. Cleared
+ * only by imx219_cam_bus_clear_wedged() (slm.camera.imx219_session_reset).
+ * Single-task contract as for the statics below. */
+static bool imx219_cam_bus_wedged;
+
+bool imx219_cam_bus_is_wedged(void)
+{
+    return imx219_cam_bus_wedged;
+}
+
+void imx219_cam_bus_clear_wedged(void)
+{
+    imx219_cam_bus_wedged = false;
+}
+
+#if defined(ENABLE_BOOT_TESTS)
+void imx219_test_set_cam_bus_wedged(void)
+{
+    imx219_cam_bus_wedged = true;
+}
+#endif
+
 int imx219_cam_bus_ensure_powered(void)
 {
     if (tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)) {
         return 0;
+    }
+    if (imx219_cam_bus_wedged) {
+        return IMX219_ERR_BUS_WEDGED;
     }
     int init_rc = boot_source_is_uefi()
                 ? imx219_cam_bus_uefi_bring_up()
@@ -288,8 +316,9 @@ int imx219_cam_bus_ensure_powered(void)
     int rc = imx219_cam_bus_rc_from_init(
         init_rc, tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus));
     if (rc == IMX219_ERR_BUS_WEDGED) {
-        WARN("imx219: cam_i2c controller wedged after init (tegra_i2c_init rc=%d)",
-             init_rc);
+        imx219_cam_bus_wedged = true;
+        WARN("imx219: cam_i2c controller wedged after init (tegra_i2c_init rc=%d); "
+             "not retried until slm.camera.imx219_session_reset()", init_rc);
     } else if (rc != 0) {
         /* Once per boot: a caller retrying a broken bus (a Lua capture
          * loop) must not print a line per attempt. */

@@ -155,6 +155,23 @@ int imx219_cam_bus_ensure_powered(void);
 int imx219_cam_bus_rc_from_init(int init_rc, bool powered);
 
 /*
+ * True once a cam_i2c bring-up returned IMX219_ERR_BUS_WEDGED. The
+ * state is sticky: imx219_cam_bus_ensure_powered then returns
+ * IMX219_ERR_BUS_WEDGED without re-running tegra_i2c_init (up to 1 s
+ * of polling with IRQs off) until imx219_cam_bus_clear_wedged() is
+ * called, which slm.camera.imx219_session_reset() does. csidiag checks
+ * it to report a wedged controller instead of a capture failure.
+ */
+bool imx219_cam_bus_is_wedged(void);
+void imx219_cam_bus_clear_wedged(void);
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Test kernels only: enter the wedged state (QEMU cannot produce a
+ * tegra_i2c_init -4). */
+void imx219_test_set_cam_bus_wedged(void);
+#endif
+
+/*
  * Power the sensor down: drive cam_reset LOW, then disable
  * extperiph1 XCLK. cam_pwr (PH.03) is intentionally NOT touched —
  * see the file-level comment above for the carrier-specific reason
