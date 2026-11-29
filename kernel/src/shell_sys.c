@@ -12666,6 +12666,22 @@ int cmd_imx219(int argc, char *argv[])
     uart_puts("\r\n=== IMX219 power-up + CHIP_ID readback "
               "(cam_i2c, slave 0x10) ===\r\n");
 
+    /* The cam_i2c controller must be powered before any sensor I2C;
+     * refuse cleanly when it can't be (#1235). */
+    int bus_rc = imx219_cam_bus_ensure_powered();
+    if (bus_rc == IMX219_ERR_NOT_POWERED) {
+        uart_printf("  imx219: cam_i2c not powered (rc=%d); no I2C access "
+                    "made\r\n", bus_rc);
+        uart_puts("=== End ===\r\n");
+        return -1;
+    }
+    if (bus_rc == IMX219_ERR_BUS_WEDGED) {
+        uart_printf("  imx219: cam_i2c controller wedged during init "
+                    "(rc=%d)\r\n", bus_rc);
+        uart_puts("=== End ===\r\n");
+        return -1;
+    }
+
     uint64_t t0 = timer_get_count();
     int rc = imx219_power_on();
     uint64_t t1 = timer_get_count();
@@ -12685,6 +12701,8 @@ int cmd_imx219(int argc, char *argv[])
         uart_printf("  chip_id=0x%04x read_rc=%d\r\n", (unsigned)chip_id, read_rc);
         if (read_rc == 0 && chip_id == 0x0219u) {
             uart_puts("  *** IMX219 detected — Hardware Task 2 GREEN ***\r\n");
+        } else if (read_rc == IMX219_ERR_NOT_POWERED) {
+            uart_printf("  imx219: cam_i2c not powered (rc=%d)\r\n", read_rc);
         } else {
             uart_printf("  *** Re-read CHIP_ID failed: read_rc=%d, "
                         "chip_id=0x%04x (expected 0x0219). The sensor "
@@ -12913,6 +12931,7 @@ int cmd_csidiag(int argc, char *argv[])
 
     struct camera_frame frame = {0};
     int rc = camera_open("imx219-0", &frame);
+    bool cam_bus_wedged = imx219_cam_bus_is_wedged();
     if (rc == 0) {
         uart_printf("  *** CAPTURE SUCCESS — %ux%u %s, %u bytes @ 0x%lx ***\r\n",
                     (unsigned)frame.width, (unsigned)frame.height,
@@ -12939,6 +12958,16 @@ int cmd_csidiag(int argc, char *argv[])
         uart_printf("  camera_open: rc=%d\r\n", rc);
         if (rc == -2) {
             uart_puts("  *** backend not built for this platform.   ***\r\n");
+        } else if (rc == -3 && cam_bus_wedged) {
+            /* tegra_i2c_init reached cam_i2c but timed out; the capture
+             * never got to RCE, so the descriptor ring is stale. */
+            uart_puts("  imx219: cam_i2c controller wedged during init; "
+                      "capture not attempted\r\n");
+        } else if (rc == CAMERA_ERR_NOT_POWERED) {
+            /* Refused before any sensor I2C or RCE bring-up, so the
+             * descriptor ring holds nothing from this call. */
+            uart_puts("  imx219: cam_i2c not powered; capture refused "
+                      "(no I2C or RCE access made)\r\n");
         } else {
             /* rc == -3 (capture failed). Decode the descriptor's
              * capture_status to surface the RCE/VI failure mode
@@ -12998,8 +13027,19 @@ int cmd_csidiag(int argc, char *argv[])
 
     /* Stop streaming so the sensor doesn't keep firing CSI frames
      * into a now-stale VI configuration. Best-effort. */
+    if (cam_bus_wedged) {
+        /* Nothing was told to stream, and the bus is not usable. */
+        uart_puts("  imx219 stream-off: skipped, cam_i2c controller wedged\r\n");
+        uart_puts("=== End ===\r\n");
+        return 0;
+    }
     int stop_rc = imx219_streaming_disable();
-    if (stop_rc != 0) {
+    if (stop_rc == IMX219_ERR_NOT_POWERED) {
+        /* Refused by the cam_i2c bus guard with no MMIO: the bus was
+         * never powered, so the sensor was never told to stream. */
+        uart_printf("  imx219 stream-off: skipped, cam_i2c not powered "
+                    "(rc=%d)\r\n", stop_rc);
+    } else if (stop_rc != 0) {
         uart_printf("  imx219 stream-off: rc=%d (sensor still streaming)\r\n",
                     stop_rc);
     }

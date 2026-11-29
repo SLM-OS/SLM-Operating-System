@@ -15,6 +15,17 @@
 
 #include "imx219.h"
 
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "boot_source.h"
+#include "debug.h"
+#include "i2c_tegra.h"
+
+_Static_assert(IMX219_ERR_NOT_POWERED == TEGRA_I2C_ERR_NOT_POWERED,
+    "imx219 passes the bus-level refusal through unchanged");
+
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 
 #include <stddef.h>
@@ -141,16 +152,17 @@ int imx219_power_on(void)
     /* Step 4: wait for the sensor's I²C interface to come up. */
     timer_busy_wait_us(IMX219_XCLR_TO_I2C_READY_US);
 
-    /* Step 5: bring the I²C controller up (idempotent; Linux's
-     * pre-kexec state is overwritten with our known-good config) and
-     * read CHIP_ID. After a UEFI-direct boot main.c's
-     * tegra_i2c_cam_boot_hook has already run tegra_i2c_cam_cold(); if
-     * that failed, tegra_i2c_cam_bring_up
-     * retries it (it selects the clock parent and rate and pulses the
-     * reset, which plain tegra_i2c_init does not) rather than touch an
-     * unclocked controller. On kexec it is tegra_i2c_init alone. The
-     * choice is tested on QEMU (tegra_i2c_bring_up_ops). */
-    rc = tegra_i2c_cam_bring_up();
+    /* Step 5: bring the I²C controller up and read CHIP_ID. A bus that
+     * is already powered (imx219_cam_bus_ensure_powered on the capture
+     * path, or main.c's tegra_i2c_cam_boot_hook after a UEFI-direct
+     * boot) is not re-initialised. Otherwise tegra_i2c_cam_bring_up
+     * picks the path: after a UEFI-direct boot it re-runs the cold
+     * bring-up (clock parent and rate, reset pulse), which plain
+     * tegra_i2c_init does not do, rather than touch an unclocked
+     * controller; on kexec it is tegra_i2c_init alone. The choice is
+     * tested on QEMU (tegra_i2c_bring_up_ops). */
+    rc = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)
+       ? 0 : tegra_i2c_cam_bring_up();
     if (rc != 0) {
         WARN("imx219: cam_i2c bring-up rc=%d", rc);
         return -1;
@@ -161,7 +173,7 @@ int imx219_power_on(void)
     if (rc != 0) {
         WARN("imx219: chip_id read rc=%d", rc);
         struct tegra_i2c_regdump_entry regs[10] = {0};
-        tegra_i2c_dump_status(&tegra_i2c_cam_bus, regs, 10);
+        (void)tegra_i2c_dump_status(&tegra_i2c_cam_bus, regs, 10);
         for (uint32_t i = 0; i < 10; i++) {
             if (regs[i].name) {
                 INFO("imx219: i2c %s = 0x%08x",
@@ -226,6 +238,134 @@ void imx219_power_off(void)
     if (rc != 0) {
         INFO("imx219: clk_disable(EXTPERIPH1) rc=%d", rc);
     }
+}
+
+#endif /* PLATFORM_JETSON_ORIN_NANO: power_on / power_off */
+
+/* ---- Platform-independent: cam_i2c bus check + sensor register access ----
+ *
+ * Everything from here to the capture pipeline only talks to the sensor
+ * through tegra_i2c_* on tegra_i2c_cam_bus, whose entry points refuse an
+ * unpowered bus with TEGRA_I2C_ERR_NOT_POWERED (= IMX219_ERR_NOT_POWERED)
+ * before any MMIO. These functions pass that code through unchanged, so
+ * a caller can tell "bus not powered" from a NACK or timeout. Built on
+ * every platform: on QEMU nothing powers the cam_i2c bus, so they all
+ * return IMX219_ERR_NOT_POWERED, which kernel/tests/test_camera.c pins.
+ */
+
+int imx219_cam_bus_rc_from_init(int init_rc, bool powered)
+{
+    if (init_rc == 0) {
+        return powered ? 0 : IMX219_ERR_NOT_POWERED;
+    }
+    /* -4: tegra_i2c_init reached the controller (clocked, MMIO worked)
+     * but the FIFO flush or CONFIG_LOAD timed out. Not a refusal. */
+    if (init_rc == -4) {
+        return IMX219_ERR_BUS_WEDGED;
+    }
+    /* -1..-3 (NULL bus / non-Jetson stub, BPMP clock or reset failure)
+     * and IMX219_ERR_NOT_POWERED (bring-up skipped) all happen before
+     * any controller MMIO. */
+    return IMX219_ERR_NOT_POWERED;
+}
+
+/* Set when a bring-up reached the controller but tegra_i2c_init timed
+ * out (IMX219_ERR_BUS_WEDGED). Sticky: later ensure_powered calls return
+ * the same code without re-running tegra_i2c_init, which polls for up to
+ * 1 s with the bus lock held and IRQs off, and print nothing. Cleared
+ * only by imx219_cam_bus_clear_wedged() (slm.camera.imx219_session_reset).
+ * Accessed with __atomic loads and stores, like the bus's `powered`
+ * flag: the camera paths run from the shell task, but csidiag, Lua and
+ * the capture path may sit on different tasks or CPUs, and nothing
+ * else serialises them. */
+static bool imx219_cam_bus_wedged;
+
+bool imx219_cam_bus_is_wedged(void)
+{
+    /* A bus that has since been powered is not wedged, whatever the
+     * flag says: callers must not skip work on a usable bus. */
+    return __atomic_load_n(&imx219_cam_bus_wedged, __ATOMIC_ACQUIRE)
+        && !tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus);
+}
+
+void imx219_cam_bus_clear_wedged(void)
+{
+    __atomic_store_n(&imx219_cam_bus_wedged, false, __ATOMIC_RELEASE);
+}
+
+#if defined(ENABLE_BOOT_TESTS)
+void imx219_test_set_cam_bus_wedged(void)
+{
+    __atomic_store_n(&imx219_cam_bus_wedged, true, __ATOMIC_RELEASE);
+}
+
+bool imx219_test_cam_bus_wedged_flag(void)
+{
+    return __atomic_load_n(&imx219_cam_bus_wedged, __ATOMIC_ACQUIRE);
+}
+
+/* When non-zero, the next ensure_powered bring-up uses this as its
+ * result instead of calling the UEFI arm or tegra_i2c_init (QEMU cannot
+ * produce a tegra_i2c_init -4). One-shot. */
+static int imx219_test_init_rc_override;
+
+void imx219_test_override_bring_up_rc(int rc)
+{
+    imx219_test_init_rc_override = rc;
+}
+#endif
+
+/*
+ * The bring-up for an unpowered bus. tegra_i2c_cam_bring_up
+ * (i2c_tegra_cold.c) chooses the path: after a UEFI-direct boot the
+ * controller is unclocked, so it runs the BPMP cold bring-up, which
+ * reaches tegra_i2c_init only once BPMP reports the clock on and the
+ * reset released; on kexec it is tegra_i2c_init alone. Its codes keep
+ * tegra_i2c_init's split (-1..-3 and the TEGRA_I2C_COLD_ERR_* codes
+ * before any controller MMIO, -4 after), which
+ * imx219_cam_bus_rc_from_init maps to NOT_POWERED and BUS_WEDGED.
+ * kernel/tests/test_camera.c
+ * (test_imx219_uefi_unpowered_bus_never_reaches_init) pins that an
+ * unpowered UEFI bus never reaches tegra_i2c_init when the cold
+ * bring-up fails.
+ */
+static int imx219_cam_bus_bring_up(void)
+{
+#if defined(ENABLE_BOOT_TESTS)
+    if (imx219_test_init_rc_override != 0) {
+        int rc = imx219_test_init_rc_override;
+        imx219_test_init_rc_override = 0;
+        return rc;
+    }
+#endif
+    return tegra_i2c_cam_bring_up();
+}
+
+int imx219_cam_bus_ensure_powered(void)
+{
+    if (tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)) {
+        return 0;
+    }
+    if (__atomic_load_n(&imx219_cam_bus_wedged, __ATOMIC_ACQUIRE)) {
+        return IMX219_ERR_BUS_WEDGED;
+    }
+    int init_rc = imx219_cam_bus_bring_up();
+    int rc = imx219_cam_bus_rc_from_init(
+        init_rc, tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus));
+    if (rc == IMX219_ERR_BUS_WEDGED) {
+        __atomic_store_n(&imx219_cam_bus_wedged, true, __ATOMIC_RELEASE);
+        WARN("imx219: cam_i2c controller wedged after init (tegra_i2c_init rc=%d); "
+             "not retried until slm.camera.imx219_session_reset()", init_rc);
+    } else if (rc != 0) {
+        /* Once per boot: a caller retrying a broken bus (a Lua capture
+         * loop) must not print a line per attempt. */
+        static bool warned;
+        if (!__atomic_exchange_n(&warned, true, __ATOMIC_RELAXED)) {
+            WARN("imx219: cam_i2c not powered (bring-up rc=%d); no I2C access made",
+                 init_rc);
+        }
+    }
+    return rc;
 }
 
 int imx219_read_chip_id(uint16_t *out_chip_id)
@@ -437,6 +577,10 @@ static int imx219_apply_runtime_gain_exposure(void)
 {
     int rc = tegra_i2c_write_reg16(&tegra_i2c_cam_bus, IMX219_I2C_ADDR,
                                    0x0157, imx219_runtime_analog_gain);
+    if (rc == IMX219_ERR_NOT_POWERED) {
+        WARN("imx219: cam_i2c not powered; gain/exposure not written");
+        return rc;
+    }
     if (rc != 0) {
         WARN("imx219: ANALOG_GAIN write failed rc=%d", rc);
         return rc;
@@ -478,6 +622,10 @@ static int imx219_write_table(const struct imx219_reg_seq *seq, size_t n)
                                        seq[i].reg,
                                        (uint8_t)seq[i].val);
         }
+        if (rc == IMX219_ERR_NOT_POWERED) {
+            WARN("imx219: cam_i2c not powered; register table not written");
+            return rc;
+        }
         if (rc != 0) {
             WARN("imx219: I²C write reg=0x%04x val=0x%04x w=%u failed rc=%d "
                  "at table index %zu",
@@ -501,6 +649,10 @@ int imx219_set_mode_binning_1640x1232(void)
     rc = tegra_i2c_write_reg16(&tegra_i2c_cam_bus, IMX219_I2C_ADDR,
                                IMX219_REG_CSI_LANE_MODE,
                                IMX219_LANE_MODE_2LANE);
+    if (rc == IMX219_ERR_NOT_POWERED) {
+        WARN("imx219: cam_i2c not powered; CSI_LANE_MODE not written");
+        return rc;
+    }
     if (rc != 0) {
         WARN("imx219: CSI_LANE_MODE write failed rc=%d", rc);
         return rc;
@@ -580,6 +732,8 @@ int imx219_streaming_disable(void)
                                  IMX219_MODE_STANDBY);
 }
 
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+
 /*
  * Capture-pipeline parameters discovered (the hard way) by issue #518:
  *
@@ -613,7 +767,9 @@ int imx219_streaming_disable(void)
 #define IMX219_FRAME_TIMEOUT_MS 1500u
 #define IMX219_CAPTURE_WAIT_US 2000000u /* 2 s — see csidiag note */
 
-int imx219_capture_one_frame(struct camera_frame *out)
+/* The capture pipeline proper; imx219_capture_one_frame (below) checks
+ * the cam_i2c bus first. */
+static int imx219_capture_session_frame(struct camera_frame *out)
 {
     if (out == NULL) {
         WARN("imx219_capture: NULL out");
@@ -831,6 +987,36 @@ int imx219_capture_one_frame(struct camera_frame *out)
     return 0;
 }
 
+#else /* !PLATFORM_JETSON_ORIN_NANO — no sensor power or capture pipeline */
+
+int imx219_power_on(void) { return -1; }
+void imx219_power_off(void) { /* no-op */ }
+static int imx219_capture_session_frame(struct camera_frame *out)
+{
+    (void)out;
+    return -1;
+}
+
+#endif /* PLATFORM_JETSON_ORIN_NANO */
+
+int imx219_capture_one_frame(struct camera_frame *out)
+{
+    if (out == NULL) {
+        WARN("imx219_capture: NULL out");
+        return -1;
+    }
+    /* Check the cam_i2c bus before anything else, so a capture on an
+     * unpowered bus returns IMX219_ERR_NOT_POWERED with no I2C MMIO and
+     * without bringing up the RCE session (camrtc_capture_init is the
+     * pipeline's first step). An open session implies a powered bus;
+     * the check is one atomic load then. */
+    int rc = imx219_cam_bus_ensure_powered();
+    if (rc != 0) {
+        return rc;
+    }
+    return imx219_capture_session_frame(out);
+}
+
 void imx219_session_close(void)
 {
     if (!imx219_session_open) return;
@@ -848,35 +1034,3 @@ bool imx219_session_is_open(void)
 {
     return imx219_session_open;
 }
-
-#else /* !PLATFORM_JETSON_ORIN_NANO — stubs for cross-platform builds */
-
-int imx219_power_on(void) { return -1; }
-void imx219_power_off(void) { /* no-op */ }
-int imx219_read_chip_id(uint16_t *out)
-{
-    if (out) *out = 0;
-    return -1;
-}
-int imx219_set_mode_binning_1640x1232(void) { return -1; }
-int imx219_streaming_enable(void)  { return -1; }
-int imx219_streaming_disable(void) { return -1; }
-int imx219_capture_one_frame(struct camera_frame *out) {
-    (void)out;
-    return -1;
-}
-void imx219_session_close(void) { /* no-op */ }
-bool imx219_session_is_open(void) { return false; }
-int imx219_set_runtime_gain(uint8_t analog, uint16_t digital) {
-    (void)analog; (void)digital; return -1;
-}
-void imx219_get_runtime_gain(uint8_t *analog_out, uint16_t *digital_out) {
-    if (analog_out)  *analog_out  = 0u;
-    if (digital_out) *digital_out = 0u;
-}
-int imx219_set_runtime_exposure(uint16_t lines) {
-    (void)lines; return -1;
-}
-uint16_t imx219_get_runtime_exposure(void) { return 0u; }
-
-#endif /* PLATFORM_JETSON_ORIN_NANO */

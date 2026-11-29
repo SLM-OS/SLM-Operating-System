@@ -833,6 +833,11 @@ set(KERNEL_SOURCES
     # cam_i2c cold bring-up after a UEFI-direct boot (#1235); the
     # sequence is built on every platform so QEMU tests run it on a mock.
     kernel/drivers/i2c/i2c_tegra_cold.c
+    # Packet-mode transfer engine + the "bus powered" guard every
+    # register-access entry point goes through (#1235). Built on every
+    # platform so QEMU tests drive the real guard and engine against a
+    # RAM register file.
+    kernel/drivers/i2c/i2c_tegra_xfer.c
 
     # Tegra234 per-pin GPIO driver (#396 Hardware Task 2) — same
     # cross-platform-stub pattern. Used by the IMX219 sensor driver

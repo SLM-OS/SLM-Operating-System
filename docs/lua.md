@@ -273,10 +273,25 @@ Backends recognised:
 
 | Function | Description |
 |----------|-------------|
-| `slm.camera.open(name)` | Resolve a camera by name. Returns a handle table `{name, capture, close}` on success, or `nil` if the backend is missing or the name is unknown. The returned table is method-callable (`cam:capture()`, `cam:close()`). |
-| `slm.camera.capture(arg)` | Procedural form. `arg` is the camera name (string) OR a handle table whose `.name` field is read — so `cam:capture()` works through Lua's `a:b()` sugar. Returns `(frame_id, width, height, bayer)` on success, `nil` on failure. `frame_id` is a kernel-side integer that names the captured buffer for `preprocess_mnist`; today only `0` is valid (the mock's `.rodata` frame). `bayer` is `0` for RGGB. |
+| `slm.camera.open(name)` | Resolve a camera by name. Returns a handle table `{name, capture, close}` on success, or `(nil, rc)` on failure with the `camera_open` code: `-1` unknown name, `-2` backend not built, `-3` capture failed, `slm.camera.ERR_NOT_POWERED` (`-4`) the camera's I2C controller (cam_i2c) is not powered, so the capture was refused before any sensor I2C or RCE access. The returned table is method-callable (`cam:capture()`, `cam:close()`). |
+| `slm.camera.capture(arg)` | Procedural form. `arg` is the camera name (string) OR a handle table whose `.name` field is read — so `cam:capture()` works through Lua's `a:b()` sugar. Returns `(frame_id, width, height, bayer)` on success, `(nil, rc)` on failure with the same codes as `open` (`-1` also for a bad argument). `frame_id` is a kernel-side integer that names the captured buffer for `preprocess_mnist`; today only `0` is valid (the mock's `.rodata` frame). `bayer` is `0` for RGGB. |
 | `slm.camera.close(arg)` | Procedural form. Returns `true`. The mock backend owns no per-handle state; real backends will release DMA buffers here. |
 | `slm.camera.preprocess_mnist(frame_id, width, height, bayer)` | Decode the named frame into 3,136 bytes of fp32 in `[0, 1]` suitable for `slm.model_infer_bytes`. Pipeline is centred 1232×1232 crop → green-channel-only Bayer extract → 44×44 box-average → integer-only IEEE 754 normalise. Returns the bytes string on success; `(nil, rc<0)` on error: `-1` bad `frame_id`, `-2` mock backend not embedded, `-3` `(w, h, bayer)` don't match the backing frame. |
+
+Error codes and recovery for `"imx219-0"` (#1235):
+
+- `slm.camera.ERR_NOT_POWERED` (`-4`) from `open` / `capture`: cam_i2c
+  could not be powered; nothing touched the sensor or RCE.
+- `-3` covers every real capture failure, including a cam_i2c
+  controller that was reached but wedged during init. A wedged
+  controller is sticky: later captures fail at once with `-3` without
+  re-running the init. On `-3`, a script can call
+  `slm.camera.imx219_session_reset()` (admin) to clear that state and
+  the capture session, then retry once.
+- The admin setters `slm.camera.imx219_set_gain` / `imx219_set_exposure`
+  return imx219 / I2C codes, not camera codes. For them "cam_i2c not
+  powered" is `slm.camera.IMX219_ERR_NOT_POWERED` (`-6`). With no
+  capture session open they only stage the value and return `0`.
 
 Frame bytes are not exposed to Lua because the 1640×1232 RAW10 frame is
 2.5 MB — well above the Lua heap cap. `preprocess_mnist` therefore reads

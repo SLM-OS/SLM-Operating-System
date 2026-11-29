@@ -20,8 +20,11 @@
  *   uint16_t chip_id = ((uint16_t)hi << 8) | lo;
  *   // expect chip_id == 0x0219
  *
- * Jetson-only (compiled when PLATFORM_JETSON_ORIN_NANO is defined);
- * other platforms link a stub that returns -1 from every function.
+ * Controller bring-up (tegra_i2c_init) and the cam_i2c bus instance are
+ * Jetson-only; other platforms link an init stub that returns -1. The
+ * transfer entry points (kernel/drivers/i2c/i2c_tegra_xfer.c) are built
+ * on every platform and refuse any bus that tegra_i2c_init has not
+ * powered with TEGRA_I2C_ERR_NOT_POWERED, before any MMIO (#1235).
  */
 
 #pragma once
@@ -88,13 +91,20 @@ struct tegra_i2c_bus {
      * #1235): touching it raises "Unhandled Exception in EL3" and stops
      * the board. Read with tegra_i2c_bus_is_powered(). */
     bool        powered;
+    /* Set by the first TEGRA_I2C_ERR_NOT_POWERED refusal on this bus so
+     * its WARN prints once, not once per call. */
+    bool        not_powered_warned;
 };
 
 /*
  * Returned by every tegra_i2c_* entry point that would touch controller
- * MMIO while the bus is not powered (#1235). Distinct from every
- * transfer error code (-1..-5) so a refusal can be told apart from a
- * NACK or timeout.
+ * MMIO while the bus is not powered (#1235): tegra_i2c_write_reg16,
+ * tegra_i2c_write_reg16_val16, tegra_i2c_read_reg16 and
+ * tegra_i2c_dump_status. Distinct from every transfer error code
+ * (-1..-5) so a refusal can be told apart from a NACK or timeout. The
+ * argument checks (-1) come first; the powered check is made under the
+ * bus lock, and the refusal does no MMIO. The first refusal on a bus
+ * prints one WARN, after the lock is released; later ones are silent.
  */
 #define TEGRA_I2C_ERR_NOT_POWERED (-6)
 
@@ -257,10 +267,11 @@ void tegra_i2c_cam_cold_state_restore(const struct tegra_i2c_cold_state *in);
  * tegra_i2c_cam_cold(), which does both and then calls this.
  *
  * Returns 0 on success, negative on error:
- *   -1  bus pointer NULL
+ *   -1  bus pointer NULL (the non-Jetson stub also returns -1)
  *   -2  BPMP clock enable failed
  *   -3  BPMP reset deassert failed
- *   -4  FIFO flush timed out (controller wedged)
+ *   -4  FIFO flush or CONFIG_LOAD timed out (controller wedged)
+ * -1..-3 are returned before any controller MMIO; -4 after it.
  */
 int tegra_i2c_init(struct tegra_i2c_bus *bus);
 
@@ -274,6 +285,7 @@ int tegra_i2c_init(struct tegra_i2c_bus *bus);
  *   -2  controller wedged (FIFO flush or completion timeout)
  *   -3  NACK from slave (sensor absent, wrong address, or rejecting)
  *   -4  arbitration lost (multi-master conflict — shouldn't happen)
+ *   -6  TEGRA_I2C_ERR_NOT_POWERED: bus not powered, no MMIO done
  */
 int tegra_i2c_write_reg16(struct tegra_i2c_bus *bus,
                           uint8_t  slave_7bit,
@@ -307,15 +319,36 @@ int tegra_i2c_read_reg16(struct tegra_i2c_bus *bus,
 /*
  * Diagnostic register dump. Reads the controller's status registers
  * (CNFG, FIFO_STATUS, INT_STATUS, packet status if available) into
- * `out` as up to `n` u32 values labelled by `out_names[i]`. Used by
- * the imx219 shell command when a CHIP_ID readback fails to give a
- * post-mortem of what the controller observed.
+ * `out` as up to `n` u32 values, each labelled by its `name`. Used by
+ * imx219_power_on when a CHIP_ID readback fails, to give a post-mortem
+ * of what the controller observed.
+ *
+ * Returns 0 on success (min(n, 10) entries filled), -1 for a NULL bus
+ * or a NULL `out` with n > 0, or TEGRA_I2C_ERR_NOT_POWERED when the bus
+ * is not powered. On any error `out` is left untouched.
  */
 struct tegra_i2c_regdump_entry {
     const char *name;
     uint32_t    value;
 };
 
-void tegra_i2c_dump_status(struct tegra_i2c_bus *bus,
-                           struct tegra_i2c_regdump_entry *out,
-                           uint32_t n);
+int tegra_i2c_dump_status(struct tegra_i2c_bus *bus,
+                          struct tegra_i2c_regdump_entry *out,
+                          uint32_t n);
+
+#if defined(ENABLE_BOOT_TESTS)
+/*
+ * Test kernels only: count of controller register accesses (reads and
+ * writes) made through the shared MMIO accessors in
+ * kernel/drivers/i2c/i2c_tegra_regs.h, on any bus. kernel/tests/
+ * test_camera.c reads it before and after a call to show that a refused
+ * call did no MMIO and that a powered bus does.
+ */
+extern uint32_t tegra_i2c_test_mmio_accesses;
+
+/* Test kernels only: number of tegra_i2c_init calls (real and stub).
+ * tegra_i2c_init does MMIO with no powered check by design, so the
+ * tests use this to show it is not reached on an unpowered bus after a
+ * UEFI-direct boot unless a cold bring-up powered the controller. */
+extern uint32_t tegra_i2c_test_init_calls;
+#endif

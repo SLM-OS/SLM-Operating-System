@@ -482,6 +482,53 @@ and `RX_FIFO` reads back 0x02 (residual or bus capacitance, not
 real data). All four signals together = "controller is alive but
 running on wrong timing config."
 
+### cam_i2c "not powered" guard (#1235, November 2026)
+
+After a UEFI-direct boot nothing has clocked the camera I2C controller
+(`0x03180000`), and one register access to it stops the board
+("Unhandled Exception in EL3", or a TF-A RAS error in IOB with
+`ADDR = 0x8000000003180040`). On the kexec path Linux leaves it
+clocked, but SLM-OS does not rely on that either: a bus counts as
+powered only once `tegra_i2c_init` has succeeded on it
+(`struct tegra_i2c_bus.powered`).
+
+- **One guard, at the bus.** `i2c_bus_acquire()` in
+  `kernel/drivers/i2c/i2c_tegra_xfer.c` is the only way into the
+  transfer engine. `tegra_i2c_write_reg16`, `tegra_i2c_write_reg16_val16`,
+  `tegra_i2c_read_reg16` and `tegra_i2c_dump_status` (which now returns
+  an int) take it before their first register access. An unpowered bus
+  returns `TEGRA_I2C_ERR_NOT_POWERED` (-6) with no MMIO. The check is
+  made under the bus lock, the same lock `tegra_i2c_init` sets the flag
+  under. Its WARN prints once per bus, after the lock is released, so
+  there is no UART output with IRQs masked.
+- **Distinct codes end to end.** The imx219 register functions pass -6
+  through as `IMX219_ERR_NOT_POWERED`. `imx219_capture_one_frame` calls
+  `imx219_cam_bus_ensure_powered()` before `camrtc_capture_init`, so a
+  refused capture also leaves the RCE session down. After a UEFI-direct
+  boot, `ensure_powered` reaches `tegra_i2c_init` (MMIO with no powered
+  check, by design) only through a cold bring-up that has clocked the
+  controller. A `tegra_i2c_init` that reached the controller but timed
+  out (-4) is `IMX219_ERR_BUS_WEDGED` (-7), a real failure, not a
+  refusal. The wedged state is sticky: later calls return -7 without
+  re-running the init (up to 1 s of polling with IRQs off) until
+  `slm.camera.imx219_session_reset()` clears it, and `csidiag` reports
+  "controller wedged" instead of decoding a stale descriptor. A bus
+  that `tegra_i2c_init` powered is never refused, and neither
+  `ensure_powered` nor `imx219_power_on` re-initialises it.
+  `camera_open` maps
+  the refusal to `CAMERA_ERR_NOT_POWERED` (-4), and -3 keeps meaning
+  "capture failed". `slm.camera.open` and `capture` return `(nil, rc)`,
+  and the Lua constant is `slm.camera.ERR_NOT_POWERED`. The
+  `imx219_set_*` setters pass imx219 codes through, so for them "not
+  powered" is `slm.camera.IMX219_ERR_NOT_POWERED` (-6). `csidiag` and
+  `imx219` print `imx219: cam_i2c not powered`, and `csidiag`'s
+  unconditional stream-off is refused without MMIO.
+- **Tested on QEMU.** The transfer engine and the imx219 register
+  functions are built on every platform. `kernel/tests/test_camera.c`
+  points a bus at a RAM register file and counts accesses through
+  `tegra_i2c_test_mmio_accesses` (test kernels only), so removing the
+  guard fails named tests instead of stopping a board.
+
 ---
 
 ## Open questions
