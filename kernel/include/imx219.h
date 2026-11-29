@@ -155,8 +155,9 @@ int imx219_cam_bus_ensure_powered(void);
 int imx219_cam_bus_rc_from_init(int init_rc, bool powered);
 
 /*
- * True once a cam_i2c bring-up returned IMX219_ERR_BUS_WEDGED. The
- * state is sticky: imx219_cam_bus_ensure_powered then returns
+ * True once a cam_i2c bring-up returned IMX219_ERR_BUS_WEDGED and the
+ * bus is still not powered (a bus powered since then is not reported
+ * wedged). The state is sticky: imx219_cam_bus_ensure_powered then returns
  * IMX219_ERR_BUS_WEDGED without re-running tegra_i2c_init (up to 1 s
  * of polling with IRQs off) until imx219_cam_bus_clear_wedged() is
  * called, which slm.camera.imx219_session_reset() does. csidiag checks
@@ -166,9 +167,14 @@ bool imx219_cam_bus_is_wedged(void);
 void imx219_cam_bus_clear_wedged(void);
 
 #if defined(ENABLE_BOOT_TESTS)
-/* Test kernels only: enter the wedged state (QEMU cannot produce a
- * tegra_i2c_init -4). */
+/* Test kernels only. QEMU cannot produce a tegra_i2c_init -4, so:
+ * set_cam_bus_wedged enters the wedged state directly; wedged_flag reads
+ * the raw flag (without the powered check); override_bring_up_rc makes
+ * the next ensure_powered bring-up return `rc` instead of calling the
+ * UEFI arm or tegra_i2c_init (one-shot, 0 = no override). */
 void imx219_test_set_cam_bus_wedged(void);
+bool imx219_test_cam_bus_wedged_flag(void);
+void imx219_test_override_bring_up_rc(int rc);
 #endif
 
 /*

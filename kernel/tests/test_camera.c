@@ -1029,6 +1029,52 @@ static void test_imx219_wedged_bus_is_sticky(void)
 }
 
 /*
+ * Test: the wedged transition itself. A real ensure_powered call whose
+ * bring-up returns -4 (forced through the test-kernel override, since
+ * QEMU cannot produce one) returns IMX219_ERR_BUS_WEDGED and sets the
+ * sticky flag; a second call then makes no tegra_i2c_init call. While
+ * the bus is powered, imx219_cam_bus_is_wedged() reports false even
+ * with the flag set, so csidiag cannot mislabel a usable bus.
+ */
+static void test_imx219_wedged_transition_sets_sticky_flag(void)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    TEST_IGNORE_MESSAGE("Jetson: the bring-up would drive the real controller");
+#elif !defined(ENABLE_BOOT_TESTS)
+    TEST_IGNORE_MESSAGE("needs the test-kernel bring-up override");
+#else
+    uint32_t saved_source = slmos_boot_source;
+    slmos_boot_source = BOOT_SOURCE_DIRECT;
+    imx219_cam_bus_clear_wedged();
+    cam_bus_borrow_unpowered();
+
+    imx219_test_override_bring_up_rc(-4);
+    int rc_first = imx219_cam_bus_ensure_powered();
+    bool flag_after_first = imx219_test_cam_bus_wedged_flag();
+    bool wedged_after_first = imx219_cam_bus_is_wedged();
+
+    uint32_t init_before = i2c_init_count();
+    int rc_second = imx219_cam_bus_ensure_powered();
+    uint32_t init_after = i2c_init_count();
+
+    /* Same flag, bus now powered: not reported wedged. */
+    __atomic_store_n(&tegra_i2c_cam_bus.powered, true, __ATOMIC_RELEASE);
+    bool wedged_when_powered = imx219_cam_bus_is_wedged();
+
+    cam_bus_restore();
+    imx219_cam_bus_clear_wedged();
+    slmos_boot_source = saved_source;
+
+    TEST_ASSERT_EQUAL_INT(IMX219_ERR_BUS_WEDGED, rc_first);
+    TEST_ASSERT_TRUE(flag_after_first);
+    TEST_ASSERT_TRUE(wedged_after_first);
+    TEST_ASSERT_EQUAL_INT(IMX219_ERR_BUS_WEDGED, rc_second);
+    TEST_ASSERT_EQUAL_UINT32(init_before, init_after);
+    TEST_ASSERT_FALSE(wedged_when_powered);
+#endif
+}
+
+/*
  * Test: imx219_cam_bus_rc_from_init keeps a refusal (bring-up skipped
  * or failed before any controller MMIO) apart from a controller that
  * was reached but wedged (tegra_i2c_init -4, a FIFO flush or
@@ -1792,6 +1838,7 @@ int test_suite_camera(void)
     RUN_TEST(test_imx219_cam_bus_rc_from_init_mapping);
     RUN_TEST(test_imx219_ensure_powered_accepts_powered_bus);
     RUN_TEST(test_imx219_wedged_bus_is_sticky);
+    RUN_TEST(test_imx219_wedged_transition_sets_sticky_flag);
     RUN_TEST(test_tegra_i2c_cam_bus_wiring);
     RUN_TEST(test_tegra_i2c_api_arg_validation);
     RUN_TEST(test_gpio_tegra_null_safe);

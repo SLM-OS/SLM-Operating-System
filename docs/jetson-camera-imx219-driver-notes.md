@@ -499,7 +499,8 @@ powered only once `tegra_i2c_init` has succeeded on it
   re-running the init (up to 1 s of polling with IRQs off) until
   `slm.camera.imx219_session_reset()` clears it, and `csidiag` reports
   "controller wedged" instead of decoding a stale descriptor. A bus
-  that `tegra_i2c_init` powered is never refused or re-initialised.
+  that `tegra_i2c_init` powered is never refused, and neither
+  `ensure_powered` nor `imx219_power_on` re-initialises it.
   `camera_open` maps
   the refusal to `CAMERA_ERR_NOT_POWERED` (-4), and -3 keeps meaning
   "capture failed". `slm.camera.open` and `capture` return `(nil, rc)`,

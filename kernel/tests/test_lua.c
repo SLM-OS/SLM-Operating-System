@@ -9,6 +9,7 @@
 #include "unity.h"
 #include "../include/lua_slm.h"
 #include "../include/camera.h"
+#include "../include/imx219.h"   /* wedged-state test hook (#1235) */
 #include "../include/component.h"
 #include "../include/md5.h"
 #include "../include/slm_ffi.h"
@@ -3038,6 +3039,33 @@ static void test_slm_camera_open_error_codes(void)
 }
 
 /*
+ * Test: slm.camera.imx219_session_reset() is the explicit reset for a
+ * wedged cam_i2c controller: with the wedged flag set, the call clears
+ * it, so the next capture retries the bus bring-up (#1235).
+ */
+static void test_slm_camera_session_reset_clears_wedged(void)
+{
+#if !defined(ENABLE_BOOT_TESTS)
+    TEST_IGNORE_MESSAGE("needs the test-kernel wedged-state hook");
+#else
+    lua_State *L = lua_slm_newstate_admin();
+    TEST_ASSERT_NOT_NULL(L);
+
+    imx219_test_set_cam_bus_wedged();
+    bool set_before = imx219_test_cam_bus_wedged_flag();
+    int result = lua_slm_dostring(L,
+        "assert(slm.camera.imx219_session_reset() == false, 'no session open')");
+    bool set_after = imx219_test_cam_bus_wedged_flag();
+    imx219_cam_bus_clear_wedged();
+    lua_slm_close(L);
+
+    TEST_ASSERT_EQUAL_INT(0, result);
+    TEST_ASSERT_TRUE(set_before);
+    TEST_ASSERT_FALSE(set_after);
+#endif
+}
+
+/*
  * Test: open("mock") + capture returns the IMX219 binned-mode geometry
  * (1640x1232 RAW10 RGGB, frame_id=0). Pins the wire shape so future
  * refactors can't silently change the tuple ordering.
@@ -4269,6 +4297,7 @@ int test_suite_lua(void)
     RUN_TEST(test_slm_camera_namespace);
     RUN_TEST(test_slm_camera_open_unknown);
     RUN_TEST(test_slm_camera_open_error_codes);
+    RUN_TEST(test_slm_camera_session_reset_clears_wedged);
     RUN_TEST(test_slm_camera_capture_mock);
     RUN_TEST(test_slm_camera_preprocess_mnist_md5);
     RUN_TEST(test_slm_camera_preprocess_mnist_bad_args);

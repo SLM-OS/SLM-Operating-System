@@ -152,10 +152,12 @@ int imx219_power_on(void)
     /* Step 4: wait for the sensor's I²C interface to come up. */
     timer_busy_wait_us(IMX219_XCLR_TO_I2C_READY_US);
 
-    /* Step 5: bring the I²C controller up (idempotent; Linux's
-     * pre-kexec state is overwritten with our known-good config) and
-     * read CHIP_ID. */
-    rc = tegra_i2c_init(&tegra_i2c_cam_bus);
+    /* Step 5: bring the I²C controller up (Linux's pre-kexec state is
+     * overwritten with our known-good config) and read CHIP_ID. A bus
+     * tegra_i2c_init already powered (imx219_cam_bus_ensure_powered on
+     * the capture path) is not re-initialised. */
+    rc = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)
+       ? 0 : tegra_i2c_init(&tegra_i2c_cam_bus);
     if (rc != 0) {
         WARN("imx219: tegra_i2c_init rc=%d", rc);
         return -1;
@@ -282,49 +284,82 @@ static int imx219_cam_bus_uefi_bring_up(void)
  * the same code without re-running tegra_i2c_init, which polls for up to
  * 1 s with the bus lock held and IRQs off, and print nothing. Cleared
  * only by imx219_cam_bus_clear_wedged() (slm.camera.imx219_session_reset).
- * Single-task contract as for the statics below. */
+ * Accessed with __atomic loads and stores, like the bus's `powered`
+ * flag: the camera paths run from the shell task, but csidiag, Lua and
+ * the capture path may sit on different tasks or CPUs, and nothing
+ * else serialises them. */
 static bool imx219_cam_bus_wedged;
 
 bool imx219_cam_bus_is_wedged(void)
 {
-    return imx219_cam_bus_wedged;
+    /* A bus that has since been powered is not wedged, whatever the
+     * flag says: callers must not skip work on a usable bus. */
+    return __atomic_load_n(&imx219_cam_bus_wedged, __ATOMIC_ACQUIRE)
+        && !tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus);
 }
 
 void imx219_cam_bus_clear_wedged(void)
 {
-    imx219_cam_bus_wedged = false;
+    __atomic_store_n(&imx219_cam_bus_wedged, false, __ATOMIC_RELEASE);
 }
 
 #if defined(ENABLE_BOOT_TESTS)
 void imx219_test_set_cam_bus_wedged(void)
 {
-    imx219_cam_bus_wedged = true;
+    __atomic_store_n(&imx219_cam_bus_wedged, true, __ATOMIC_RELEASE);
+}
+
+bool imx219_test_cam_bus_wedged_flag(void)
+{
+    return __atomic_load_n(&imx219_cam_bus_wedged, __ATOMIC_ACQUIRE);
+}
+
+/* When non-zero, the next ensure_powered bring-up uses this as its
+ * result instead of calling the UEFI arm or tegra_i2c_init (QEMU cannot
+ * produce a tegra_i2c_init -4). One-shot. */
+static int imx219_test_init_rc_override;
+
+void imx219_test_override_bring_up_rc(int rc)
+{
+    imx219_test_init_rc_override = rc;
 }
 #endif
+
+/* The bring-up for an unpowered bus: the UEFI arm or tegra_i2c_init. */
+static int imx219_cam_bus_bring_up(void)
+{
+#if defined(ENABLE_BOOT_TESTS)
+    if (imx219_test_init_rc_override != 0) {
+        int rc = imx219_test_init_rc_override;
+        imx219_test_init_rc_override = 0;
+        return rc;
+    }
+#endif
+    return boot_source_is_uefi()
+         ? imx219_cam_bus_uefi_bring_up()
+         : tegra_i2c_init(&tegra_i2c_cam_bus);
+}
 
 int imx219_cam_bus_ensure_powered(void)
 {
     if (tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)) {
         return 0;
     }
-    if (imx219_cam_bus_wedged) {
+    if (__atomic_load_n(&imx219_cam_bus_wedged, __ATOMIC_ACQUIRE)) {
         return IMX219_ERR_BUS_WEDGED;
     }
-    int init_rc = boot_source_is_uefi()
-                ? imx219_cam_bus_uefi_bring_up()
-                : tegra_i2c_init(&tegra_i2c_cam_bus);
+    int init_rc = imx219_cam_bus_bring_up();
     int rc = imx219_cam_bus_rc_from_init(
         init_rc, tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus));
     if (rc == IMX219_ERR_BUS_WEDGED) {
-        imx219_cam_bus_wedged = true;
+        __atomic_store_n(&imx219_cam_bus_wedged, true, __ATOMIC_RELEASE);
         WARN("imx219: cam_i2c controller wedged after init (tegra_i2c_init rc=%d); "
              "not retried until slm.camera.imx219_session_reset()", init_rc);
     } else if (rc != 0) {
         /* Once per boot: a caller retrying a broken bus (a Lua capture
          * loop) must not print a line per attempt. */
         static bool warned;
-        if (!warned) {
-            warned = true;
+        if (!__atomic_exchange_n(&warned, true, __ATOMIC_RELAXED)) {
             WARN("imx219: cam_i2c not powered (bring-up rc=%d); no I2C access made",
                  init_rc);
         }
