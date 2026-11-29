@@ -144,15 +144,12 @@ int imx219_power_on(void)
     /* Step 5: bring the I²C controller up (idempotent; Linux's
      * pre-kexec state is overwritten with our known-good config) and
      * read CHIP_ID. After a UEFI-direct boot main.c has already run
-     * tegra_i2c_cam_cold(); if that failed, retry it here (it selects
-     * the clock parent and rate and pulses the reset, which plain
-     * tegra_i2c_init does not) rather than touch an unclocked
-     * controller. */
-    if (boot_source_is_uefi() && !tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)) {
-        rc = tegra_i2c_cam_cold();
-    } else {
-        rc = tegra_i2c_init(&tegra_i2c_cam_bus);
-    }
+     * tegra_i2c_cam_cold(); if that failed, tegra_i2c_cam_bring_up
+     * retries it (it selects the clock parent and rate and pulses the
+     * reset, which plain tegra_i2c_init does not) rather than touch an
+     * unclocked controller. On kexec it is tegra_i2c_init alone. The
+     * choice is tested on QEMU (tegra_i2c_bring_up_ops). */
+    rc = tegra_i2c_cam_bring_up();
     if (rc != 0) {
         WARN("imx219: cam_i2c bring-up rc=%d", rc);
         return -1;

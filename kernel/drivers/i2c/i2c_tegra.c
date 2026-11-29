@@ -30,7 +30,6 @@
 #include <stdint.h>
 
 #include "bpmp.h"
-#include "debug.h"
 #include "platform.h"
 #include "spinlock.h"
 #include "tegra234_clocks.h"
@@ -288,84 +287,6 @@ bool tegra_i2c_bus_is_powered(const struct tegra_i2c_bus *bus)
     return bus != NULL && __atomic_load_n(&bus->powered, __ATOMIC_ACQUIRE);
 }
 
-/* ---- Cold bring-up after a UEFI-direct boot (#1235) ---- */
-
-/* One WARN per boot for a refused cold bring-up: the shell retries it
- * on every `imx219`, and the reason does not change between tries. */
-static bool g_cam_cold_warned;
-
-static int cam_cold_fail(int code, const char *what, int rc)
-{
-    if (!g_cam_cold_warned) {
-        g_cam_cold_warned = true;
-        WARN("cam_i2c cold: %s (rc=%d); controller left unpowered, no MMIO touched",
-             what, rc);
-    }
-    return code;
-}
-
-/*
- * Linux's order for a Tegra I2C controller: the clock framework applies
- * assigned-clock-parents at probe, runtime resume enables the clocks,
- * tegra_i2c_init pulses the reset (reset_control_reset) and programs
- * the controller, then sets the div-clk rate. Here the rate is set
- * before the clock is enabled, so the controller never runs on the
- * rate UEFI left. Every step is a BPMP request; the controller's own
- * registers are first touched inside tegra_i2c_init.
- */
-int tegra_i2c_cam_cold(void)
-{
-    struct tegra_i2c_bus *bus = &tegra_i2c_cam_bus;
-
-    if (bpmp_init() != 0) {
-        return cam_cold_fail(TEGRA_I2C_COLD_ERR_BPMP, "BPMP not available", -1);
-    }
-
-    uint32_t parent = 0;
-    int rc = bpmp_clk_set_parent(bus->clk_id, bus->parent_clk_id, &parent);
-    if (rc != 0 || parent != bus->parent_clk_id) {
-        return cam_cold_fail(TEGRA_I2C_COLD_ERR_PARENT, "clk_set_parent(PLLP_OUT0)",
-                             rc != 0 ? rc : (int)parent);
-    }
-
-    uint64_t rate = 0;
-    rc = bpmp_clk_set_rate(bus->clk_id, bus->clk_rate_hz, &rate);
-    if (rc != 0) {
-        return cam_cold_fail(TEGRA_I2C_COLD_ERR_RATE, "clk_set_rate", rc);
-    }
-
-    rc = bpmp_clk_enable(bus->clk_id);
-    if (rc != 0) {
-        return cam_cold_fail(TEGRA_I2C_COLD_ERR_ENABLE, "clk_enable", rc);
-    }
-
-    int on = 0;
-    rc = bpmp_clk_is_enabled(bus->clk_id, &on);
-    if (rc != 0 || on != 1) {
-        return cam_cold_fail(TEGRA_I2C_COLD_ERR_CLK_OFF,
-                             "clock reads off after clk_enable", rc != 0 ? rc : on);
-    }
-
-    /* The reset pulse needs the clock running, as in Linux. */
-    int reset_rc = bpmp_reset_module((uint32_t)bus->reset_id);
-    if (reset_rc != 0) {
-        int deassert_rc = bpmp_reset_deassert((uint32_t)bus->reset_id);
-        if (deassert_rc != 0) {
-            return cam_cold_fail(TEGRA_I2C_COLD_ERR_RESET, "reset pulse and deassert",
-                                 reset_rc);
-        }
-    }
-
-    rc = tegra_i2c_init(bus);
-    if (rc != 0) {
-        return cam_cold_fail(rc, "tegra_i2c_init", rc);
-    }
-    INFO("cam_i2c cold: I2C3 parent=%u rate=%llu Hz, clock on, reset %s, controller programmed",
-         (unsigned)parent, (unsigned long long)rate,
-         reset_rc == 0 ? "pulsed" : "deasserted (pulse refused)");
-    return 0;
-}
-
 /* ---- Packet-mode transfer engine ---- */
 
 /* Push a packet header for one message of `len` bytes. */
@@ -558,10 +479,9 @@ void tegra_i2c_dump_status(struct tegra_i2c_bus *bus,
  * cleanly. The stubs return errors so a stray caller fails loudly. */
 struct tegra_i2c_bus tegra_i2c_cam_bus = TEGRA_I2C_CAM_BUS_INIT(0);
 
-/* No camera I2C controller off Jetson: refuse, leave the bus unpowered. */
-int tegra_i2c_cam_cold(void) { return TEGRA_I2C_COLD_ERR_BPMP; }
 int tegra_i2c_init(struct tegra_i2c_bus *bus) { (void)bus; return -1; }
-bool tegra_i2c_bus_is_powered(const struct tegra_i2c_bus *bus) { (void)bus; return false; }
+bool tegra_i2c_bus_is_powered(const struct tegra_i2c_bus *bus)
+{ return bus != NULL && __atomic_load_n(&bus->powered, __ATOMIC_ACQUIRE); }
 int tegra_i2c_write_reg16(struct tegra_i2c_bus *bus, uint8_t slave,
                           uint16_t reg, uint8_t val)
 { (void)bus; (void)slave; (void)reg; (void)val; return -1; }

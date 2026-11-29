@@ -146,20 +146,23 @@ extern struct tegra_i2c_bus tegra_i2c_cam_bus;
  * Cold bring-up of cam_i2c after a UEFI-direct boot (#1235), where
  * nothing has clocked the controller. In order, through BPMP only:
  * select the clock parent (PLLP_OUT0, the DT assigned-clock-parents),
- * set the div-clk rate, enable the clock, check that BPMP reports it
- * enabled, pulse the reset (CMD_RESET_MODULE, as Linux's
- * reset_control_reset does); then tegra_i2c_init. No controller MMIO
- * is touched before the clock reads enabled and the reset pulse
- * returned 0. Must be called from task context, not with IRQs off.
+ * set the div-clk rate (refused unless BPMP grants it within 1%: the
+ * 100 kHz timing assumes 136 MHz), enable the clock, check that BPMP
+ * reports it enabled, release the reset (a CMD_RESET_MODULE pulse, as
+ * Linux's reset_control_reset does; if BPMP refuses the pulse, a plain
+ * deassert); then tegra_i2c_init. No controller MMIO is touched before
+ * the clock reads enabled and the reset has been released by the pulse
+ * or the deassert. Must be called from task context, not with IRQs off.
  *
  * Returns 0 with the bus powered, or (bus left unpowered):
  *   TEGRA_I2C_COLD_ERR_BPMP     BPMP not available (always, off Jetson)
  *   TEGRA_I2C_COLD_ERR_PARENT   set_parent failed or reported another parent
- *   TEGRA_I2C_COLD_ERR_RATE     set_rate failed
+ *   TEGRA_I2C_COLD_ERR_RATE     set_rate failed or BPMP chose another rate
  *   TEGRA_I2C_COLD_ERR_ENABLE   clk_enable failed
  *   TEGRA_I2C_COLD_ERR_CLK_OFF  clock reads off (or unreadable) after enable
  *   TEGRA_I2C_COLD_ERR_RESET    reset pulse and plain deassert both failed
- *   -1..-4                      tegra_i2c_init's own codes
+ *   -1..-4                      tegra_i2c_init's own codes (controller
+ *                               registers were written by then)
  */
 #define TEGRA_I2C_COLD_ERR_BPMP     (-10)
 #define TEGRA_I2C_COLD_ERR_PARENT   (-11)
@@ -168,6 +171,51 @@ extern struct tegra_i2c_bus tegra_i2c_cam_bus;
 #define TEGRA_I2C_COLD_ERR_CLK_OFF  (-14)
 #define TEGRA_I2C_COLD_ERR_RESET    (-15)
 int tegra_i2c_cam_cold(void);
+
+/*
+ * The cold sequence, with BPMP and the first controller access
+ * (tegra_i2c_init) behind an ops table so QEMU tests can run the real
+ * order against a mock (kernel/drivers/i2c/i2c_tegra_cold.c). The
+ * sequence reaches BPMP and the controller only through `ops`;
+ * check-cam-i2c-cold-order.py enforces that.
+ */
+struct tegra_i2c_cold_ops {
+    int (*bpmp_init)(void);
+    int (*clk_set_parent)(uint32_t clk, uint32_t parent, uint32_t *parent_out);
+    int (*clk_set_rate)(uint32_t clk, uint64_t hz, uint64_t *hz_out);
+    int (*clk_enable)(uint32_t clk);
+    int (*clk_is_enabled)(uint32_t clk, int *on_out);
+    int (*reset_module)(uint32_t reset);
+    int (*reset_deassert)(uint32_t reset);
+    int (*init)(struct tegra_i2c_bus *bus);   /* first controller MMIO */
+};
+
+/* What the last cold run did, for the `imx219` shell command. */
+struct tegra_i2c_cold_result {
+    bool     ran;            /* false: never run (kexec boot, or off Jetson) */
+    int      rc;
+    uint32_t parent;         /* parent BPMP reported */
+    uint64_t rate_hz;        /* rate BPMP reported after set_rate */
+    bool     reset_pulsed;   /* false: plain deassert after a refused pulse */
+};
+
+int tegra_i2c_cold_run(const struct tegra_i2c_cold_ops *ops,
+                       struct tegra_i2c_bus *bus,
+                       struct tegra_i2c_cold_result *result);
+
+/*
+ * Bring a bus up for use: after a UEFI-direct boot with the bus not yet
+ * powered (boot-time cold run failed or never ran), the cold sequence;
+ * otherwise (kexec boot, where Linux left the controller clocked, or a
+ * bus already powered) ops->init alone. tegra_i2c_cam_bring_up() is the
+ * cam_i2c instance with the real ops and boot_source_is_uefi();
+ * imx219_power_on uses it.
+ */
+int tegra_i2c_bring_up_ops(const struct tegra_i2c_cold_ops *ops,
+                           struct tegra_i2c_bus *bus, bool uefi_boot,
+                           struct tegra_i2c_cold_result *result);
+int tegra_i2c_cam_bring_up(void);
+void tegra_i2c_cam_cold_result(struct tegra_i2c_cold_result *out);
 
 /*
  * Bring the controller up: enable the BPMP clock, deassert reset (if

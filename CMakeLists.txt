@@ -830,6 +830,9 @@ set(KERNEL_SOURCES
     # cross-platform build links a stub. Used for IMX219 sensor
     # control over the cam_i2c bus.
     kernel/drivers/i2c/i2c_tegra.c
+    # cam_i2c cold bring-up after a UEFI-direct boot (#1235); the
+    # sequence is built on every platform so QEMU tests run it on a mock.
+    kernel/drivers/i2c/i2c_tegra_cold.c
 
     # Tegra234 per-pin GPIO driver (#396 Hardware Task 2) — same
     # cross-platform-stub pattern. Used by the IMX219 sensor driver

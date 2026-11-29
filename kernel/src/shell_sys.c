@@ -12569,7 +12569,9 @@ int cmd_pcietrain(int argc, char *argv[])
  *
  * Besides the lines below it prints one key=value line per item for
  * comparing boot paths: power_on_us (imx219_power_on wall time from
- * CNTPCT), i2c3_clk, extperiph1_rate, cam_i2c_powered, the controller's
+ * CNTPCT), i2c3_clk, extperiph1_rate, cam_i2c_cold (the last cold run's
+ * rc, parent, granted rate and reset method, or not_run on kexec),
+ * cam_i2c_powered, the controller's
  * CNFG / CLK_DIVISOR / INTERFACE_TIM_0 / MST_FIFO_CTRL (only when the
  * bus is powered), the cam_i2c pad pinmux and the sensor GPIOs.
  *
@@ -12622,6 +12624,16 @@ static void imx219_print_diag(void)
     uint64_t xhz = 0;
     int x_rc = bpmp_clk_get_rate(TEGRA234_CLK_EXTPERIPH1, &xhz);
     uart_printf("  extperiph1_rate=%llu(rc=%d)\r\n", (unsigned long long)xhz, x_rc);
+
+    struct tegra_i2c_cold_result cold;
+    tegra_i2c_cam_cold_result(&cold);
+    if (cold.ran) {
+        uart_printf("  cam_i2c_cold=rc:%d,parent:%u,rate:%llu,reset:%s\r\n",
+                    cold.rc, (unsigned)cold.parent, (unsigned long long)cold.rate_hz,
+                    cold.reset_pulsed ? "pulsed" : "deasserted");
+    } else {
+        uart_puts("  cam_i2c_cold=not_run\r\n");
+    }
 
     bool powered = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus);
     uart_printf("  cam_i2c_powered=%d\r\n", powered ? 1 : 0);

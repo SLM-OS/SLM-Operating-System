@@ -20,8 +20,76 @@ def strip_comments(text):
     return COMMENT.sub(lambda m: "\n" * m.group(0).count("\n"), text)
 
 
+def function_body(lines, name):
+    """Lines of the body of the function `name` defined in `lines`, or None."""
+    rx = re.compile(r"^[A-Za-z_][\w\s\*]*\b" + re.escape(name) + r"\s*\(")
+    for i, line in enumerate(lines):
+        if rx.search(line) and not line.rstrip().endswith(";"):
+            depth, started, body = 0, False, []
+            for j in range(i, len(lines)):
+                opened = lines[j].count("{")
+                closed = lines[j].count("}")
+                if started or opened:
+                    body.append((j, lines[j]))
+                depth += opened - closed
+                if opened:
+                    started = True
+                if started and depth <= 0:
+                    return body
+            return body
+    return None
+
+
+DIRECT = re.compile(r"(?<![>.\w])(bpmp_\w+|tegra_i2c_init|tegra_i2c_cam_cold|tegra_i2c_cam_bring_up|"
+                    r"i2c_read|i2c_write)\s*\(|\bvolatile\b")
+
+
+def check_cold(path):
+    errors = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        lines = strip_comments(f.read()).split("\n")
+    for name in ("tegra_i2c_cold_run", "tegra_i2c_bring_up_ops"):
+        body = function_body(lines, name)
+        if body is None:
+            errors.append(f"{name} not found")
+            continue
+        for j, line in body:
+            m = DIRECT.search(line)
+            if m:
+                errors.append(f"line {j + 1}: {name} calls {m.group(0).strip()} directly; "
+                              "use the ops table so the QEMU mock sees it")
+    return errors
+
+
+def check_imx219(path):
+    errors = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        lines = strip_comments(f.read()).split("\n")
+    body = function_body(lines, "imx219_power_on")
+    if body is None:
+        return ["imx219_power_on not found"]
+    calls = [j for j, line in body if re.search(r"\btegra_i2c_cam_bring_up\s*\(\s*\)", line)]
+    if len(calls) != 1:
+        errors.append(f"imx219_power_on calls tegra_i2c_cam_bring_up() {len(calls)} times, "
+                      "expected once")
+    for j, line in body:
+        m = re.search(r"(?<![>.\w])(tegra_i2c_init|tegra_i2c_cam_cold|tegra_i2c_cold_run|"
+                      r"tegra_i2c_bring_up_ops)\s*\(", line)
+        if m:
+            errors.append(f"line {j + 1}: imx219_power_on calls {m.group(1)}() directly; "
+                          "bring the bus up with tegra_i2c_cam_bring_up()")
+    return errors
+
+
 def main(argv):
-    path = argv[1] if len(argv) > 1 else "kernel/src/main.c"
+    args = argv[1:]
+    extra = []
+    for flag, fn in (("--cold", check_cold), ("--imx219", check_imx219)):
+        if flag in args:
+            k = args.index(flag)
+            extra.append((args[k + 1], fn))
+            del args[k:k + 2]
+    path = args[0] if args else "kernel/src/main.c"
     with open(path, encoding="utf-8", errors="replace") as f:
         lines = strip_comments(f.read()).split("\n")
 
@@ -62,7 +130,12 @@ def main(argv):
                                   "bpmp_rc == 0 / boot_source_is_uefi() blocks")
     for e in errors:
         print(f"check-cam-i2c-cold-order: {path}: {e} (#1235)")
-    return 1 if errors else 0
+    bad = bool(errors)
+    for xpath, fn in extra:
+        for e in fn(xpath):
+            print(f"check-cam-i2c-cold-order: {xpath}: {e} (#1235)")
+            bad = True
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":

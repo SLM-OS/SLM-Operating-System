@@ -1721,10 +1721,12 @@ check-cpu-cache-maint:
 	@python3 scripts/check-cpu-cache-maint.py
 	@out="$$(bash scripts/tests/test-check-cpu-cache-maint.sh 2>&1)" || { echo "$$out"; exit 1; }
 
-# #1235: the Jetson cam_i2c cold bring-up runs after bpmp_init, UEFI only.
+# #1235: the Jetson cam_i2c cold bring-up runs after bpmp_init, UEFI only;
+# its sequence goes through the ops table the QEMU mock tests use, and
+# imx219_power_on brings the bus up through tegra_i2c_cam_bring_up().
 .PHONY: check-cam-i2c-cold-order
 check-cam-i2c-cold-order:
-	@python3 scripts/check-cam-i2c-cold-order.py kernel/src/main.c
+	@python3 scripts/check-cam-i2c-cold-order.py kernel/src/main.c --cold kernel/drivers/i2c/i2c_tegra_cold.c --imx219 kernel/drivers/camera/imx219.c
 	@out="$$(bash scripts/tests/test-check-cam-i2c-cold-order.sh 2>&1)" || { echo "$$out"; exit 1; }
 
 .PHONY: test
