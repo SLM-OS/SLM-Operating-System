@@ -46,6 +46,97 @@ static int mock_frame_embedded(void)
         && mock_camera_frame_end   != NULL;
 }
 
+/* ---- cam_i2c "not powered" guard fixture (#1235) ----
+ *
+ * The tegra_i2c transfer engine and its guard (kernel/drivers/i2c/
+ * i2c_tegra_xfer.c) are built on every platform. These tests point a
+ * bus at fake_i2c_regs, a RAM stand-in for the controller's register
+ * window, so a call that gets past the guard reads and writes RAM
+ * instead of a device. Two observables then show whether it did:
+ *   - tegra_i2c_test_mmio_accesses, counted by the shared MMIO
+ *     accessors in test kernels (reads as well as writes), and
+ *   - the poison pattern in fake_i2c_regs (writes).
+ * Without the guard every refused-call test below sees accesses and
+ * fails by name, instead of the board stopping on an unpowered block. */
+
+#define FAKE_I2C_REG_WORDS 64u          /* covers offsets 0x000-0x0FC */
+#define FAKE_I2C_POISON    0xA5A5A5A5u
+
+static uint32_t fake_i2c_regs[FAKE_I2C_REG_WORDS];
+static struct tegra_i2c_bus test_i2c_bus;
+
+static uint32_t i2c_mmio_count(void)
+{
+#if defined(ENABLE_BOOT_TESTS)
+    return __atomic_load_n(&tegra_i2c_test_mmio_accesses, __ATOMIC_RELAXED);
+#else
+    return 0u;
+#endif
+}
+
+static void fake_i2c_regs_poison(void)
+{
+    for (uint32_t i = 0; i < FAKE_I2C_REG_WORDS; i++) {
+        ((volatile uint32_t *)fake_i2c_regs)[i] = FAKE_I2C_POISON;
+    }
+}
+
+static bool fake_i2c_regs_untouched(void)
+{
+    for (uint32_t i = 0; i < FAKE_I2C_REG_WORDS; i++) {
+        if (((volatile uint32_t *)fake_i2c_regs)[i] != FAKE_I2C_POISON) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* A private bus on the RAM register file, powered or not. */
+static struct tegra_i2c_bus *test_bus_setup(bool powered)
+{
+    fake_i2c_regs_poison();
+    test_i2c_bus = (struct tegra_i2c_bus){
+        .base     = (uintptr_t)fake_i2c_regs,
+        .clk_id   = 0u,
+        .reset_id = -1,
+        .name     = "test_i2c",
+        .lock     = SPINLOCK_INIT,
+        .powered  = powered,
+    };
+    return &test_i2c_bus;
+}
+
+/* Point the real tegra_i2c_cam_bus at the RAM register file and mark it
+ * unpowered for the imx219-level tests, so a missing guard shows up as
+ * counted accesses rather than real MMIO. cam_bus_restore() puts the
+ * saved state back. The test harness runs single-threaded and nothing
+ * else uses the camera bus during the suite. */
+static uintptr_t saved_cam_base;
+static bool      saved_cam_powered;
+static bool      saved_cam_warned;
+
+static void cam_bus_borrow_unpowered(void)
+{
+    irq_flags_t f = spin_lock_irqsave(&tegra_i2c_cam_bus.lock);
+    saved_cam_base    = tegra_i2c_cam_bus.base;
+    saved_cam_powered = tegra_i2c_cam_bus.powered;
+    saved_cam_warned  = tegra_i2c_cam_bus.not_powered_warned;
+    tegra_i2c_cam_bus.base    = (uintptr_t)fake_i2c_regs;
+    tegra_i2c_cam_bus.powered = false;
+    spin_unlock_irqrestore(&tegra_i2c_cam_bus.lock, f);
+    fake_i2c_regs_poison();
+}
+
+static void cam_bus_restore(void)
+{
+    irq_flags_t f = spin_lock_irqsave(&tegra_i2c_cam_bus.lock);
+    tegra_i2c_cam_bus.base               = saved_cam_base;
+    tegra_i2c_cam_bus.not_powered_warned = saved_cam_warned;
+    __atomic_store_n(&tegra_i2c_cam_bus.powered, saved_cam_powered,
+                     __ATOMIC_RELEASE);
+    spin_unlock_irqrestore(&tegra_i2c_cam_bus.lock, f);
+}
+
 /* ---- camera_open ---- */
 
 /*
@@ -88,26 +179,71 @@ static void test_camera_open_unknown_returns_minus_one(void)
     TEST_ASSERT_EQUAL_INT(-1, camera_open("nonsense", &frame));
 }
 
-#if defined(PLATFORM_JETSON_ORIN_NANO)
 /*
- * Test: after a UEFI-direct boot, camera_open("imx219-0") fails with -3
- * instead of touching the unpowered camera I2C controller, which stops
- * the board with a RAS error in TF-A. The boot source is forced to UEFI
- * here so the guard is exercised on the kexec path too; with the guard
- * in place no sensor access happens, so this is safe on either path.
- * The refusal must also leave the RCE session alone: the camrtc
- * "uninit" tests later in this suite fail if it brings RCE up.
+ * Test: camera_open's imx219-0 return-code mapping keeps "cam_i2c not
+ * powered" distinct from a capture failure (#1235): IMX219_ERR_NOT_POWERED
+ * becomes CAMERA_ERR_NOT_POWERED, every other failure stays -3. Before
+ * this, every imx219 error became -3, so a refusal and a real capture
+ * failure (no sensor wired) could not be told apart.
  */
-static void test_camera_imx219_refused_after_uefi_boot(void)
+static void test_camera_open_rc_maps_not_powered_distinctly(void)
 {
-    uint32_t saved = slmos_boot_source;
-    slmos_boot_source = BOOT_SOURCE_UEFI;
-    struct camera_frame frame;
-    int rc = camera_open("imx219-0", &frame);
-    slmos_boot_source = saved;
-    TEST_ASSERT_EQUAL_INT(-3, rc);
+    TEST_ASSERT_EQUAL_INT(0, camera_open_rc_from_imx219(0));
+    TEST_ASSERT_EQUAL_INT(CAMERA_ERR_NOT_POWERED,
+                          camera_open_rc_from_imx219(IMX219_ERR_NOT_POWERED));
+    TEST_ASSERT_EQUAL_INT(-3, camera_open_rc_from_imx219(-1));
+    TEST_ASSERT_EQUAL_INT(-3, camera_open_rc_from_imx219(-2));
+    TEST_ASSERT_EQUAL_INT(-3, camera_open_rc_from_imx219(-4));
+    /* The new code collides with no other camera_open code. */
+    TEST_ASSERT_TRUE(CAMERA_ERR_NOT_POWERED != -1);
+    TEST_ASSERT_TRUE(CAMERA_ERR_NOT_POWERED != -2);
+    TEST_ASSERT_TRUE(CAMERA_ERR_NOT_POWERED != -3);
 }
+
+/*
+ * Test: a capture on an unpowered cam_i2c bus returns
+ * IMX219_ERR_NOT_POWERED with no I2C MMIO, leaves *out untouched, and
+ * does not bring up the RCE session (camrtc stays uninitialised, so its
+ * CH_SETUP region is still 0). Replaces the old UEFI-refusal test:
+ * the bus guard, not the boot source, is the safety net now.
+ *
+ * QEMU: nothing can power the bus (tegra_i2c_init is a stub), so the
+ * capture wrapper's bus check must refuse; without it the call would
+ * reach the capture pipeline stub and return -1.
+ *
+ * Jetson: only run where the refusal path is reachable without real
+ * hardware side effects, a UEFI-direct boot whose cam_i2c bus is not
+ * powered. Elsewhere imx219_cam_bus_ensure_powered would power the
+ * real controller and the call would run a real capture.
+ */
+static void test_camera_imx219_capture_refused_when_bus_unpowered(void)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    if (!boot_source_is_uefi() || tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)) {
+        TEST_IGNORE_MESSAGE("Jetson: cam_i2c is powerable here, so a capture "
+                            "would be real (refusal checked on QEMU)");
+    }
+    struct camera_frame frame = { .width = 0xC0FFEEu };
+    TEST_ASSERT_EQUAL_INT(CAMERA_ERR_NOT_POWERED, camera_open("imx219-0", &frame));
+    TEST_ASSERT_EQUAL_HEX32(0xC0FFEEu, frame.width);
+    TEST_ASSERT_EQUAL_HEX64(0ull, (uint64_t)camrtc_ch_setup_region_phys());
+#else
+    cam_bus_borrow_unpowered();
+    uint32_t before = i2c_mmio_count();
+    struct camera_frame frame = { .width = 0xC0FFEEu };
+    int rc = imx219_capture_one_frame(&frame);
+    uint32_t after = i2c_mmio_count();
+    bool untouched = fake_i2c_regs_untouched();
+    cam_bus_restore();
+
+    TEST_ASSERT_EQUAL_INT(IMX219_ERR_NOT_POWERED, rc);
+    TEST_ASSERT_EQUAL_INT(CAMERA_ERR_NOT_POWERED, camera_open_rc_from_imx219(rc));
+    TEST_ASSERT_EQUAL_UINT32(before, after);
+    TEST_ASSERT_TRUE(untouched);
+    TEST_ASSERT_EQUAL_HEX32(0xC0FFEEu, frame.width);
+    TEST_ASSERT_EQUAL_HEX64(0ull, (uint64_t)camrtc_ch_setup_region_phys());
 #endif
+}
 
 /*
  * Test: camera_open rejects NULL inputs without dereferencing.
@@ -382,19 +518,17 @@ static void test_camera_open_populates_recommended_defaults(void)
 
 /* ---- IMX219 runtime gain/exposure (admin bindings) ----
  *
- * On QEMU the imx219_*_runtime_* surface is stubbed: setters return
- * -1, getters return 0 / write 0 through out-params. The tests below
- * pin that contract so the stub linkage stays correct across builds.
- * On Jetson the real implementation owns the value and we'd need a
- * mock sensor to test round-trip behavior; not in scope here.
+ * The imx219_*_runtime_* surface is the real implementation on every
+ * platform (it only reaches the sensor through tegra_i2c_*). With no
+ * capture session open the setters only stage the value: round-trip
+ * set → get must observe it, the setters return 0, and no I2C MMIO
+ * happens.
  */
 static void test_imx219_runtime_gain_exposure_stubs(void)
 {
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-    /* Jetson real impl: round-trip set → get must observe the new
-     * value (stored in module-scope statics; no I²C touch since the
-     * test isn't running a real capture session). */
-    imx219_set_runtime_gain(192u, 0x0100u);
+    TEST_ASSERT_FALSE(imx219_session_is_open());
+    uint32_t before = i2c_mmio_count();
+    TEST_ASSERT_EQUAL_INT(0, imx219_set_runtime_gain(192u, 0x0100u));
     uint8_t  a = 0u;
     uint16_t d = 0u;
     imx219_get_runtime_gain(&a, &d);
@@ -404,28 +538,18 @@ static void test_imx219_runtime_gain_exposure_stubs(void)
     TEST_ASSERT_EQUAL_INT(0, imx219_set_runtime_exposure(0x0123u));
     TEST_ASSERT_EQUAL_HEX16(0x0123u, imx219_get_runtime_exposure());
 
+    /* NULL-safe: both NULL must be a no-op, one NULL must work. */
+    imx219_get_runtime_gain(NULL, NULL);
+    a = 0xAAu;
+    imx219_get_runtime_gain(&a, NULL);
+    TEST_ASSERT_EQUAL_HEX8(192u, a);
+
+    TEST_ASSERT_EQUAL_UINT32(before, i2c_mmio_count());
+
     /* Restore the shipped defaults so any later test capture sees
      * the values the rest of the driver assumes. */
     imx219_set_runtime_gain(232u, 0x0200u);
     imx219_set_runtime_exposure(0x0640u);
-#else
-    /* Non-Jetson stubs: setters report -1, getters yield 0. */
-    TEST_ASSERT_EQUAL_INT(-1, imx219_set_runtime_gain(0u, 0u));
-    uint8_t  a = 0xAAu;
-    uint16_t d = 0xBBBBu;
-    imx219_get_runtime_gain(&a, &d);
-    TEST_ASSERT_EQUAL_HEX8(0u, a);
-    TEST_ASSERT_EQUAL_HEX16(0u, d);
-
-    /* NULL-safe: both NULL must be a no-op, neither NULL must work. */
-    imx219_get_runtime_gain(NULL, NULL);
-    a = 0xAAu;
-    imx219_get_runtime_gain(&a, NULL);
-    TEST_ASSERT_EQUAL_HEX8(0u, a);
-
-    TEST_ASSERT_EQUAL_INT(-1, imx219_set_runtime_exposure(0u));
-    TEST_ASSERT_EQUAL_HEX16(0u, imx219_get_runtime_exposure());
-#endif
 }
 
 static void test_camera_flatfield_roundtrip(void)
@@ -569,10 +693,12 @@ static void test_camera_flatfield_uniform_input_is_identity(void)
  */
 
 /*
- * Test: on non-Jetson builds the stubs return -1 cleanly. On Jetson,
- * tegra_i2c_init runs against real hardware and is exercised by the
- * `imx219` shell command — not by this unit test, which would hang
- * if the BPMP IPC stack isn't initialised in the test harness.
+ * Test: on non-Jetson builds tegra_i2c_init is a stub that returns -1
+ * and leaves the cam_i2c bus unpowered, so every transfer on it is
+ * refused by the guard (tests below). On Jetson, tegra_i2c_init runs
+ * against real hardware and is exercised by the `imx219` shell command
+ * — not by this unit test, which would hang if the BPMP IPC stack
+ * isn't initialised in the test harness.
  */
 static void test_tegra_i2c_stubs_return_minus_one(void)
 {
@@ -581,13 +707,176 @@ static void test_tegra_i2c_stubs_return_minus_one(void)
                         "(driver runs on real hardware via `imx219` cmd)");
 #else
     TEST_ASSERT_EQUAL_INT(-1, tegra_i2c_init(&tegra_i2c_cam_bus));
-    TEST_ASSERT_EQUAL_INT(-1,
-        tegra_i2c_write_reg16(&tegra_i2c_cam_bus, 0x10u, 0x0000u, 0u));
+    TEST_ASSERT_FALSE(tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus));
+#endif
+}
+
+/*
+ * Tests: each public tegra_i2c entry point refuses an unpowered bus with
+ * TEGRA_I2C_ERR_NOT_POWERED and does no MMIO: the access counter does
+ * not move, the RAM register file keeps its poison, and out-params are
+ * not written (#1235).
+ */
+static void test_tegra_i2c_guard_write_reg16_unpowered(void)
+{
+    struct tegra_i2c_bus *bus = test_bus_setup(false);
+    uint32_t before = i2c_mmio_count();
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_ERR_NOT_POWERED,
+        tegra_i2c_write_reg16(bus, 0x10u, 0x0100u, 0u));
+    TEST_ASSERT_EQUAL_UINT32(before, i2c_mmio_count());
+    TEST_ASSERT_TRUE(fake_i2c_regs_untouched());
+}
+
+static void test_tegra_i2c_guard_write_reg16_val16_unpowered(void)
+{
+    struct tegra_i2c_bus *bus = test_bus_setup(false);
+    uint32_t before = i2c_mmio_count();
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_ERR_NOT_POWERED,
+        tegra_i2c_write_reg16_val16(bus, 0x10u, 0x0158u, 0x0200u));
+    TEST_ASSERT_EQUAL_UINT32(before, i2c_mmio_count());
+    TEST_ASSERT_TRUE(fake_i2c_regs_untouched());
+}
+
+static void test_tegra_i2c_guard_read_reg16_unpowered(void)
+{
+    struct tegra_i2c_bus *bus = test_bus_setup(false);
+    uint32_t before = i2c_mmio_count();
     uint8_t out = 0xAAu;
-    TEST_ASSERT_EQUAL_INT(-1,
-        tegra_i2c_read_reg16(&tegra_i2c_cam_bus, 0x10u, 0x0000u, &out));
-    /* Stubs must not write through the out-pointer. */
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_ERR_NOT_POWERED,
+        tegra_i2c_read_reg16(bus, 0x10u, 0x0000u, &out));
+    TEST_ASSERT_EQUAL_UINT32(before, i2c_mmio_count());
+    TEST_ASSERT_TRUE(fake_i2c_regs_untouched());
     TEST_ASSERT_EQUAL_HEX8(0xAAu, out);
+}
+
+static void test_tegra_i2c_guard_dump_status_unpowered(void)
+{
+    struct tegra_i2c_bus *bus = test_bus_setup(false);
+    struct tegra_i2c_regdump_entry regs[10] = {0};
+    uint32_t before = i2c_mmio_count();
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_ERR_NOT_POWERED,
+        tegra_i2c_dump_status(bus, regs, 10u));
+    TEST_ASSERT_EQUAL_UINT32(before, i2c_mmio_count());
+    for (uint32_t i = 0; i < 10u; i++) {
+        TEST_ASSERT_NULL(regs[i].name);
+        TEST_ASSERT_EQUAL_UINT32(0u, regs[i].value);
+    }
+}
+
+/*
+ * Test: argument errors are reported before the powered check, so -1
+ * keeps meaning "bad arguments" on a powered or unpowered bus, and the
+ * refusal is warned about once per bus: the first refusal sets
+ * not_powered_warned, which suppresses the WARN on every later one.
+ */
+static void test_tegra_i2c_guard_arg_order_and_warn_once(void)
+{
+    struct tegra_i2c_bus *bus = test_bus_setup(false);
+    uint8_t out = 0u;
+    TEST_ASSERT_EQUAL_INT(-1, tegra_i2c_write_reg16(bus, 0x80u, 0u, 0u));
+    TEST_ASSERT_EQUAL_INT(-1, tegra_i2c_read_reg16(bus, 0x10u, 0u, NULL));
+    TEST_ASSERT_EQUAL_INT(-1, tegra_i2c_dump_status(NULL, NULL, 0u));
+    TEST_ASSERT_EQUAL_INT(-1, tegra_i2c_dump_status(bus, NULL, 1u));
+    /* Argument errors are not refusals: nothing warned yet. */
+    TEST_ASSERT_FALSE(bus->not_powered_warned);
+
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_ERR_NOT_POWERED,
+        tegra_i2c_read_reg16(bus, 0x10u, 0u, &out));
+    TEST_ASSERT_TRUE(bus->not_powered_warned);
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_ERR_NOT_POWERED,
+        tegra_i2c_read_reg16(bus, 0x10u, 0u, &out));
+    TEST_ASSERT_TRUE(bus->not_powered_warned);
+    TEST_ASSERT_TRUE(fake_i2c_regs_untouched());
+}
+
+/*
+ * Test: a powered bus is not refused and does reach the controller. The
+ * RAM register file does not emulate the FIFO flush, so the write times
+ * out (-2) after its 10 ms flush poll, but the accesses must have
+ * happened: the counter moves, MST_FIFO_CONTROL holds the flush bits
+ * the engine wrote, and dump_status returns the RAM contents. This is
+ * the "guard must not refuse a bus tegra_i2c_init powered" half of the
+ * contract.
+ */
+static void test_tegra_i2c_powered_bus_does_access(void)
+{
+    struct tegra_i2c_bus *bus = test_bus_setup(true);
+    for (uint32_t i = 0; i < FAKE_I2C_REG_WORDS; i++) {
+        fake_i2c_regs[i] = 0u;
+    }
+    fake_i2c_regs[0x068u / 4u] = 0x00001234u;   /* INT_STATUS */
+
+    struct tegra_i2c_regdump_entry regs[10] = {0};
+    uint32_t before = i2c_mmio_count();
+    TEST_ASSERT_EQUAL_INT(0, tegra_i2c_dump_status(bus, regs, 10u));
+    TEST_ASSERT_TRUE(i2c_mmio_count() - before >= 10u);
+    TEST_ASSERT_EQUAL_STRING("INT_STATUS", regs[2].name);
+    TEST_ASSERT_EQUAL_HEX32(0x00001234u, regs[2].value);
+
+    before = i2c_mmio_count();
+    int rc = tegra_i2c_write_reg16(bus, 0x10u, 0x0100u, 0u);
+    TEST_ASSERT_TRUE(rc != TEGRA_I2C_ERR_NOT_POWERED);
+    TEST_ASSERT_EQUAL_INT(-2, rc);
+    TEST_ASSERT_TRUE(i2c_mmio_count() > before);
+    TEST_ASSERT_EQUAL_HEX32(0x3u, fake_i2c_regs[0x0B4u / 4u] & 0x3u);
+    TEST_ASSERT_FALSE(bus->not_powered_warned);
+}
+
+/*
+ * Tests: the imx219 functions that only talk to the sensor over cam_i2c
+ * pass the bus refusal through as IMX219_ERR_NOT_POWERED, with no MMIO.
+ * The streaming_disable case is csidiag's stream-off path, which runs
+ * even when camera_open was refused (#1235 item 2).
+ */
+static void test_imx219_stream_off_refused_on_unpowered_bus(void)
+{
+    cam_bus_borrow_unpowered();
+    uint32_t before = i2c_mmio_count();
+    int rc = imx219_streaming_disable();
+    uint32_t after = i2c_mmio_count();
+    bool untouched = fake_i2c_regs_untouched();
+    cam_bus_restore();
+    TEST_ASSERT_EQUAL_INT(IMX219_ERR_NOT_POWERED, rc);
+    TEST_ASSERT_EQUAL_UINT32(before, after);
+    TEST_ASSERT_TRUE(untouched);
+}
+
+static void test_imx219_register_access_refused_on_unpowered_bus(void)
+{
+    cam_bus_borrow_unpowered();
+    uint32_t before = i2c_mmio_count();
+    uint16_t chip_id = 0xBEEFu;
+    int rc_chip   = imx219_read_chip_id(&chip_id);
+    int rc_stream = imx219_streaming_enable();
+    int rc_mode   = imx219_set_mode_binning_1640x1232();
+    uint32_t after = i2c_mmio_count();
+    bool untouched = fake_i2c_regs_untouched();
+    cam_bus_restore();
+    TEST_ASSERT_EQUAL_INT(IMX219_ERR_NOT_POWERED, rc_chip);
+    TEST_ASSERT_EQUAL_HEX16(0xBEEFu, chip_id);
+    TEST_ASSERT_EQUAL_INT(IMX219_ERR_NOT_POWERED, rc_stream);
+    TEST_ASSERT_EQUAL_INT(IMX219_ERR_NOT_POWERED, rc_mode);
+    TEST_ASSERT_EQUAL_UINT32(before, after);
+    TEST_ASSERT_TRUE(untouched);
+}
+
+/*
+ * Test: imx219_cam_bus_ensure_powered reports an unpowerable bus as
+ * IMX219_ERR_NOT_POWERED. On QEMU tegra_i2c_init is a stub, so it must
+ * refuse. On Jetson it would power the real controller; skipped there.
+ */
+static void test_imx219_cam_bus_ensure_powered_refuses(void)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    TEST_IGNORE_MESSAGE("Jetson: would power the real cam_i2c controller");
+#else
+    cam_bus_borrow_unpowered();
+    uint32_t before = i2c_mmio_count();
+    int rc = imx219_cam_bus_ensure_powered();
+    uint32_t after = i2c_mmio_count();
+    cam_bus_restore();
+    TEST_ASSERT_EQUAL_INT(IMX219_ERR_NOT_POWERED, rc);
+    TEST_ASSERT_EQUAL_UINT32(before, after);
 #endif
 }
 
@@ -634,14 +923,12 @@ static void test_tegra_i2c_api_arg_validation(void)
     TEST_ASSERT_EQUAL_INT(-1,
         tegra_i2c_read_reg16(&tegra_i2c_cam_bus, 0x10u, 0x0000u, NULL));
 
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-    /* Slave > 0x7F is invalid 7-bit address. The stub returns -1 for
-     * any input so this assertion is only meaningful on Jetson. */
+    /* Slave > 0x7F is an invalid 7-bit address; the argument check
+     * comes before the powered check, so -1 on every platform. */
     TEST_ASSERT_EQUAL_INT(-1,
         tegra_i2c_write_reg16(&tegra_i2c_cam_bus, 0x80u, 0x0000u, 0u));
     TEST_ASSERT_EQUAL_INT(-1,
         tegra_i2c_read_reg16(&tegra_i2c_cam_bus, 0xFFu, 0x0000u, &out));
-#endif
 }
 
 /* ---- Tegra234 GPIO driver ---- */
@@ -722,42 +1009,35 @@ static void test_imx219_power_off_safe(void)
 /* ---- Tegra HSI2C diagnostic dump ---- */
 
 /*
- * Test: tegra_i2c_dump_status fills the entries in the order written
- * by the implementation, with non-NULL names and bounded by `n`. The
- * stub branch is a no-op (no MMIO), so we only verify Jetson-side that
- * the table size matches the imx219 driver's expectation (10 entries).
+ * Test: tegra_i2c_dump_status on the real cam_i2c bus, on every
+ * platform and boot path. `n=0` leaves the array untouched. With the
+ * bus powered (tegra_i2c_init succeeded) the dump reads the live
+ * registers and clamps n to its 10-entry table; with it unpowered
+ * (QEMU always; Jetson until something powers cam_i2c, e.g. a
+ * UEFI-direct boot) the guard refuses with TEGRA_I2C_ERR_NOT_POWERED
+ * and does no MMIO. Before the guard this test had to be skipped after
+ * a UEFI-direct boot, where the read stopped the board with
+ * "Unhandled Exception in EL3" (#1235).
  */
 static void test_tegra_i2c_dump_status_bounds(void)
 {
     struct tegra_i2c_regdump_entry regs[10] = {0};
-    /* `n=0` must leave the array untouched on every platform. */
-    tegra_i2c_dump_status(&tegra_i2c_cam_bus, regs, 0u);
+    bool powered = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus);
+    int rc = tegra_i2c_dump_status(&tegra_i2c_cam_bus, regs, 0u);
+    TEST_ASSERT_EQUAL_INT(powered ? 0 : TEGRA_I2C_ERR_NOT_POWERED, rc);
     for (uint32_t i = 0; i < 10; i++) {
         TEST_ASSERT_NULL(regs[i].name);
         TEST_ASSERT_EQUAL_UINT32(0u, regs[i].value);
     }
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-    /* On Jetson the dump touches live MMIO — the imx219 shell command
-     * already exercises that path on every CHIP_ID failure. Here we
-     * just confirm the symbol resolves and the n-clamp logic doesn't
-     * write past the caller's buffer.
-     *
-     * After a UEFI-direct boot nothing has powered the camera I2C
-     * controller (Linux does it on the kexec path), and reading an
-     * unpowered block stops the board with "Unhandled Exception in
-     * EL3" (seen once #1224 let the suite get this far). The imx219
-     * command powers it first; this test does not, so skip it there. */
-    if (boot_source_is_uefi()) {
-        TEST_IGNORE_MESSAGE("UEFI-direct boot: camera I2C controller not powered");
+    rc = tegra_i2c_dump_status(&tegra_i2c_cam_bus, regs, 999u);
+    if (powered) {
+        TEST_ASSERT_EQUAL_INT(0, rc);
+        TEST_ASSERT_NOT_NULL(regs[0].name);
+        TEST_ASSERT_NOT_NULL(regs[9].name);
+    } else {
+        TEST_ASSERT_EQUAL_INT(TEGRA_I2C_ERR_NOT_POWERED, rc);
+        TEST_ASSERT_NULL(regs[0].name);
     }
-    tegra_i2c_dump_status(&tegra_i2c_cam_bus, regs, 999u);
-    /* At least the first entry should now have a name. */
-    TEST_ASSERT_NOT_NULL(regs[0].name);
-#else
-    /* Stub: still a no-op for any n. */
-    tegra_i2c_dump_status(&tegra_i2c_cam_bus, regs, 10u);
-    TEST_ASSERT_NULL(regs[0].name);
-#endif
 }
 
 /* ---- NVCSI receiver driver ---- */
@@ -1189,19 +1469,17 @@ static void test_imx219_streaming_constants_and_stubs(void)
     TEST_ASSERT_EQUAL_HEX8(0x00u, IMX219_BINNING_NONE);
     TEST_ASSERT_EQUAL_HEX8(0x01u, IMX219_BINNING_X2);
     TEST_ASSERT_EQUAL_HEX8(0x03u, IMX219_BINNING_X2_ANALOG);
-#if !defined(PLATFORM_JETSON_ORIN_NANO)
-    /* QEMU stubs always return -1 (no I²C controller). */
-    TEST_ASSERT_EQUAL_INT(-1, imx219_streaming_enable());
-    TEST_ASSERT_EQUAL_INT(-1, imx219_streaming_disable());
-    TEST_ASSERT_EQUAL_INT(-1, imx219_set_mode_binning_1640x1232());
-#endif
+    /* The streaming calls themselves are covered on an unpowered bus
+     * by test_imx219_stream_off_refused_on_unpowered_bus and
+     * test_imx219_register_access_refused_on_unpowered_bus. */
 }
 
 /*
- * Test: tegra_i2c_write_reg16_val16 returns -1 on QEMU (stub
- * path) and validates argument-validation symmetry with
- * tegra_i2c_write_reg16. The Jetson big-endian wire format
- * is exercised on hardware via imx219_set_mode_binning_1640x1232.
+ * Test: tegra_i2c_write_reg16_val16 argument validation is symmetric
+ * with tegra_i2c_write_reg16. Its refusal on an unpowered bus is
+ * covered by test_tegra_i2c_guard_write_reg16_val16_unpowered; the
+ * big-endian wire format is exercised on hardware via
+ * imx219_set_mode_binning_1640x1232.
  */
 static void test_tegra_i2c_write_reg16_val16_arg_validation(void)
 {
@@ -1212,12 +1490,6 @@ static void test_tegra_i2c_write_reg16_val16_arg_validation(void)
     TEST_ASSERT_EQUAL_INT(-1,
         tegra_i2c_write_reg16_val16(&tegra_i2c_cam_bus, 0x80u,
                                     0x0000u, 0x0000u));
-#if !defined(PLATFORM_JETSON_ORIN_NANO)
-    /* QEMU stub always -1 even with valid args. */
-    TEST_ASSERT_EQUAL_INT(-1,
-        tegra_i2c_write_reg16_val16(&tegra_i2c_cam_bus, 0x10u,
-                                    0x016cu, 1640u));
-#endif
 }
 
 /*
@@ -1297,9 +1569,8 @@ int test_suite_camera(void)
     UnityBegin("Camera C-API tests");
     RUN_TEST(test_camera_open_mock);
     RUN_TEST(test_camera_open_unknown_returns_minus_one);
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-    RUN_TEST(test_camera_imx219_refused_after_uefi_boot);
-#endif
+    RUN_TEST(test_camera_open_rc_maps_not_powered_distinctly);
+    RUN_TEST(test_camera_imx219_capture_refused_when_bus_unpowered);
     RUN_TEST(test_camera_open_null_safe);
     RUN_TEST(test_camera_preprocess_bad_args);
     RUN_TEST(test_camera_preprocess_mock_first_pixel);
@@ -1311,6 +1582,15 @@ int test_suite_camera(void)
     RUN_TEST(test_camera_flatfield_roundtrip);
     RUN_TEST(test_camera_flatfield_uniform_input_is_identity);
     RUN_TEST(test_tegra_i2c_stubs_return_minus_one);
+    RUN_TEST(test_tegra_i2c_guard_write_reg16_unpowered);
+    RUN_TEST(test_tegra_i2c_guard_write_reg16_val16_unpowered);
+    RUN_TEST(test_tegra_i2c_guard_read_reg16_unpowered);
+    RUN_TEST(test_tegra_i2c_guard_dump_status_unpowered);
+    RUN_TEST(test_tegra_i2c_guard_arg_order_and_warn_once);
+    RUN_TEST(test_tegra_i2c_powered_bus_does_access);
+    RUN_TEST(test_imx219_stream_off_refused_on_unpowered_bus);
+    RUN_TEST(test_imx219_register_access_refused_on_unpowered_bus);
+    RUN_TEST(test_imx219_cam_bus_ensure_powered_refuses);
     RUN_TEST(test_tegra_i2c_cam_bus_wiring);
     RUN_TEST(test_tegra_i2c_api_arg_validation);
     RUN_TEST(test_gpio_tegra_null_safe);

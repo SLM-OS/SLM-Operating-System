@@ -3000,6 +3000,39 @@ static void test_slm_camera_open_unknown(void)
 }
 
 /*
+ * Test: a failed slm.camera.open / capture returns (nil, rc) with the
+ * camera_open code, and slm.camera.ERR_NOT_POWERED exposes the distinct
+ * "cam_i2c not powered" code (#1235), so a script can tell a refused
+ * capture from a failed one.
+ */
+static void test_slm_camera_open_error_codes(void)
+{
+    lua_State *L = lua_slm_newstate_admin();
+    TEST_ASSERT_NOT_NULL(L);
+
+    const char *code =
+        "assert(slm.camera.ERR_NOT_POWERED == -4, 'ERR_NOT_POWERED is -4')\n"
+        "local c, rc = slm.camera.open('nonsense')\n"
+        "assert(c == nil and rc == -1, 'unknown name -> nil, -1')\n"
+        "local f, frc = slm.camera.capture('nonsense')\n"
+        "assert(f == nil and frc == -1, 'capture unknown -> nil, -1')\n"
+        "local g, grc = slm.camera.capture(42)\n"
+        "assert(g == nil and grc == -1, 'capture bad arg -> nil, -1')\n"
+#if !defined(PLATFORM_JETSON_ORIN_NANO)
+        "local i, irc = slm.camera.open('imx219-0')\n"
+        "assert(i == nil and irc == -2, 'imx219 not built -> nil, -2')\n"
+#endif
+        "assert(slm.camera.ERR_NOT_POWERED ~= -1 and\n"
+        "       slm.camera.ERR_NOT_POWERED ~= -2 and\n"
+        "       slm.camera.ERR_NOT_POWERED ~= -3, 'distinct code')";
+
+    int result = lua_slm_dostring(L, code);
+    TEST_ASSERT_EQUAL_INT(0, result);
+
+    lua_slm_close(L);
+}
+
+/*
  * Test: open("mock") + capture returns the IMX219 binned-mode geometry
  * (1640x1232 RAW10 RGGB, frame_id=0). Pins the wire shape so future
  * refactors can't silently change the tuple ordering.
@@ -4230,6 +4263,7 @@ int test_suite_lua(void)
     RUN_TEST(test_slm_model_pin_unpin);
     RUN_TEST(test_slm_camera_namespace);
     RUN_TEST(test_slm_camera_open_unknown);
+    RUN_TEST(test_slm_camera_open_error_codes);
     RUN_TEST(test_slm_camera_capture_mock);
     RUN_TEST(test_slm_camera_preprocess_mnist_md5);
     RUN_TEST(test_slm_camera_preprocess_mnist_bad_args);

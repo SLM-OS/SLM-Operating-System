@@ -830,6 +830,11 @@ set(KERNEL_SOURCES
     # cross-platform build links a stub. Used for IMX219 sensor
     # control over the cam_i2c bus.
     kernel/drivers/i2c/i2c_tegra.c
+    # Packet-mode transfer engine + the "bus powered" guard every
+    # register-access entry point goes through (#1235). Built on every
+    # platform so QEMU tests drive the real guard and engine against a
+    # RAM register file.
+    kernel/drivers/i2c/i2c_tegra_xfer.c
 
     # Tegra234 per-pin GPIO driver (#396 Hardware Task 2) — same
     # cross-platform-stub pattern. Used by the IMX219 sensor driver

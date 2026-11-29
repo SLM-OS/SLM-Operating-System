@@ -21,9 +21,7 @@
 
 #include "string.h"   /* strcmp */
 
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-#include "imx219.h"   /* imx219_capture_one_frame */
-#endif
+#include "imx219.h"   /* imx219_capture_one_frame, IMX219_ERR_NOT_POWERED */
 
 /* The embed file declares these as global symbols when MOCK_CAMERA_FRAME
  * is ON. Both are weak so kernels built with MOCK_CAMERA_FRAME=OFF link
@@ -184,6 +182,19 @@ static inline uint32_t fp32_div_bits(uint32_t num, uint32_t den)
     return (exp_biased << 23) | mantissa;
 }
 
+int camera_open_rc_from_imx219(int imx219_rc)
+{
+    if (imx219_rc == 0) {
+        return 0;
+    }
+    /* "The bus was not powered" keeps its own code so callers (csidiag,
+     * slm.camera.open) can tell a refusal from a real capture failure. */
+    if (imx219_rc == IMX219_ERR_NOT_POWERED) {
+        return CAMERA_ERR_NOT_POWERED;
+    }
+    return -3;
+}
+
 int camera_open(const char *name, struct camera_frame *out)
 {
     if (!name || !out) return -1;
@@ -208,9 +219,7 @@ int camera_open(const char *name, struct camera_frame *out)
 
     if (strcmp(name, "imx219-0") == 0) {
 #if defined(PLATFORM_JETSON_ORIN_NANO)
-        int rc = imx219_capture_one_frame(out);
-        if (rc != 0) return -3;
-        return 0;
+        return camera_open_rc_from_imx219(imx219_capture_one_frame(out));
 #else
         return -2;
 #endif

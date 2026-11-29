@@ -15,6 +15,17 @@
 
 #include "imx219.h"
 
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "boot_source.h"
+#include "debug.h"
+#include "i2c_tegra.h"
+
+_Static_assert(IMX219_ERR_NOT_POWERED == TEGRA_I2C_ERR_NOT_POWERED,
+    "imx219 passes the bus-level refusal through unchanged");
+
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 
 #include <stddef.h>
@@ -220,6 +231,39 @@ void imx219_power_off(void)
     if (rc != 0) {
         INFO("imx219: clk_disable(EXTPERIPH1) rc=%d", rc);
     }
+}
+
+#endif /* PLATFORM_JETSON_ORIN_NANO: power_on / power_off */
+
+/* ---- Platform-independent: cam_i2c bus check + sensor register access ----
+ *
+ * Everything from here to the capture pipeline only talks to the sensor
+ * through tegra_i2c_* on tegra_i2c_cam_bus, whose entry points refuse an
+ * unpowered bus with TEGRA_I2C_ERR_NOT_POWERED (= IMX219_ERR_NOT_POWERED)
+ * before any MMIO. These functions pass that code through unchanged, so
+ * a caller can tell "bus not powered" from a NACK or timeout. Built on
+ * every platform: on QEMU nothing powers the cam_i2c bus, so they all
+ * return IMX219_ERR_NOT_POWERED, which kernel/tests/test_camera.c pins.
+ */
+
+int imx219_cam_bus_ensure_powered(void)
+{
+    if (tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)) {
+        return 0;
+    }
+    /* After a UEFI-direct boot the controller is unclocked and
+     * tegra_i2c_init alone would touch its MMIO before anything powered
+     * it. A cold bring-up through BPMP is needed first; until one is
+     * wired in here, refuse. */
+    if (boot_source_is_uefi()) {
+        return IMX219_ERR_NOT_POWERED;
+    }
+    int rc = tegra_i2c_init(&tegra_i2c_cam_bus);
+    if (rc != 0 || !tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus)) {
+        WARN("imx219: cam_i2c not powered (tegra_i2c_init rc=%d)", rc);
+        return IMX219_ERR_NOT_POWERED;
+    }
+    return 0;
 }
 
 int imx219_read_chip_id(uint16_t *out_chip_id)
@@ -574,6 +618,8 @@ int imx219_streaming_disable(void)
                                  IMX219_MODE_STANDBY);
 }
 
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+
 /*
  * Capture-pipeline parameters discovered (the hard way) by issue #518:
  *
@@ -607,7 +653,9 @@ int imx219_streaming_disable(void)
 #define IMX219_FRAME_TIMEOUT_MS 1500u
 #define IMX219_CAPTURE_WAIT_US 2000000u /* 2 s — see csidiag note */
 
-int imx219_capture_one_frame(struct camera_frame *out)
+/* The capture pipeline proper; imx219_capture_one_frame (below) checks
+ * the cam_i2c bus first. */
+static int imx219_capture_session_frame(struct camera_frame *out)
 {
     if (out == NULL) {
         WARN("imx219_capture: NULL out");
@@ -832,6 +880,36 @@ int imx219_capture_one_frame(struct camera_frame *out)
     return 0;
 }
 
+#else /* !PLATFORM_JETSON_ORIN_NANO — no sensor power or capture pipeline */
+
+int imx219_power_on(void) { return -1; }
+void imx219_power_off(void) { /* no-op */ }
+static int imx219_capture_session_frame(struct camera_frame *out)
+{
+    (void)out;
+    return -1;
+}
+
+#endif /* PLATFORM_JETSON_ORIN_NANO */
+
+int imx219_capture_one_frame(struct camera_frame *out)
+{
+    if (out == NULL) {
+        WARN("imx219_capture: NULL out");
+        return -1;
+    }
+    /* Check the cam_i2c bus before anything else, so a capture on an
+     * unpowered bus returns IMX219_ERR_NOT_POWERED with no I2C MMIO and
+     * without bringing up the RCE session (camrtc_capture_init is the
+     * pipeline's first step). An open session implies a powered bus;
+     * the check is one atomic load then. */
+    int rc = imx219_cam_bus_ensure_powered();
+    if (rc != 0) {
+        return rc;
+    }
+    return imx219_capture_session_frame(out);
+}
+
 void imx219_session_close(void)
 {
     if (!imx219_session_open) return;
@@ -849,35 +927,3 @@ bool imx219_session_is_open(void)
 {
     return imx219_session_open;
 }
-
-#else /* !PLATFORM_JETSON_ORIN_NANO — stubs for cross-platform builds */
-
-int imx219_power_on(void) { return -1; }
-void imx219_power_off(void) { /* no-op */ }
-int imx219_read_chip_id(uint16_t *out)
-{
-    if (out) *out = 0;
-    return -1;
-}
-int imx219_set_mode_binning_1640x1232(void) { return -1; }
-int imx219_streaming_enable(void)  { return -1; }
-int imx219_streaming_disable(void) { return -1; }
-int imx219_capture_one_frame(struct camera_frame *out) {
-    (void)out;
-    return -1;
-}
-void imx219_session_close(void) { /* no-op */ }
-bool imx219_session_is_open(void) { return false; }
-int imx219_set_runtime_gain(uint8_t analog, uint16_t digital) {
-    (void)analog; (void)digital; return -1;
-}
-void imx219_get_runtime_gain(uint8_t *analog_out, uint16_t *digital_out) {
-    if (analog_out)  *analog_out  = 0u;
-    if (digital_out) *digital_out = 0u;
-}
-int imx219_set_runtime_exposure(uint16_t lines) {
-    (void)lines; return -1;
-}
-uint16_t imx219_get_runtime_exposure(void) { return 0u; }
-
-#endif /* PLATFORM_JETSON_ORIN_NANO */

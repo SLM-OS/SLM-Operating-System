@@ -140,8 +140,22 @@ struct camera_frame {
  *   -3 = backend reached but capture failed (see WARN log for the
  *        failing stage; for imx219-0 this includes power-on,
  *        RCE IVC, sensor I²C, or VI Falcon errors).
+ *   CAMERA_ERR_NOT_POWERED (-4) = imx219-0 only: the camera's I²C
+ *        controller (cam_i2c) is not powered, so the capture was
+ *        refused before any sensor I²C or RCE session bring-up
+ *        (#1235).
  */
+#define CAMERA_ERR_NOT_POWERED (-4)
+
 int camera_open(const char *name, struct camera_frame *out);
+
+/*
+ * The imx219-0 backend's return-code mapping used by camera_open:
+ * 0 → 0, IMX219_ERR_NOT_POWERED → CAMERA_ERR_NOT_POWERED, any other
+ * negative imx219_capture_one_frame code → -3. Built on every platform
+ * so QEMU tests pin it; camera_open only calls the backend on Jetson.
+ */
+int camera_open_rc_from_imx219(int imx219_rc);
 
 /*
  * Decode an RGGB Bayer frame into a 28x28 fp32 grayscale image

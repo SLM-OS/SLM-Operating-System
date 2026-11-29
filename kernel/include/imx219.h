@@ -30,13 +30,29 @@
  * always-on regulator and PH.03 controls something else on this
  * carrier. Driving it would risk an unrelated side effect.
  *
- * Jetson-only (`PLATFORM_JETSON_ORIN_NANO`); other platforms get
- * stubs that return -1.
+ * Sensor power (imx219_power_on/off) and the capture pipeline are
+ * Jetson-only (`PLATFORM_JETSON_ORIN_NANO`); other platforms get stubs
+ * that return -1. The register-access functions (CHIP_ID, mode table,
+ * gain/exposure, streaming on/off, session close) only talk to the
+ * sensor through tegra_i2c_* and are built on every platform. They
+ * return IMX219_ERR_NOT_POWERED when the cam_i2c bus is not powered,
+ * which on QEMU is always.
  */
 
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
+
+/*
+ * Returned when the cam_i2c controller is not powered (tegra_i2c_init
+ * has not succeeded on tegra_i2c_cam_bus), with no I2C MMIO done
+ * (#1235). Equal to TEGRA_I2C_ERR_NOT_POWERED, so the register-access
+ * functions below pass the bus refusal through unchanged; distinct from
+ * every other imx219_* error code. camera_open maps it to
+ * CAMERA_ERR_NOT_POWERED.
+ */
+#define IMX219_ERR_NOT_POWERED       (-6)
 
 /* I²C slave address of the IMX219 on cam_i2c (default; the L4T
  * overlay confirms this for the J17/J20 connectors on the Orin Nano
@@ -101,6 +117,18 @@
 int imx219_power_on(void);
 
 /*
+ * Make sure the cam_i2c controller is powered before sensor I2C:
+ * returns 0 at once if tegra_i2c_init already succeeded on
+ * tegra_i2c_cam_bus; otherwise runs tegra_i2c_init (kexec path, where
+ * Linux left the controller clocked) and returns 0 if that powered the
+ * bus. Returns IMX219_ERR_NOT_POWERED if the bus is still not powered,
+ * and after a UEFI-direct boot without trying (the controller is
+ * unclocked there, and tegra_i2c_init alone would touch its MMIO). No
+ * I2C MMIO happens on any refusal path. On QEMU it always refuses.
+ */
+int imx219_cam_bus_ensure_powered(void);
+
+/*
  * Power the sensor down: drive cam_reset LOW, then disable
  * extperiph1 XCLK. cam_pwr (PH.03) is intentionally NOT touched —
  * see the file-level comment above for the carrier-specific reason
@@ -119,8 +147,9 @@ void imx219_power_off(void);
  * full power-up sequence.
  *
  * Returns 0 on success, negative on I²C error (see
- * tegra_i2c_read_reg16's rc table). On success *out_chip_id is set
- * to the combined u16 value.
+ * tegra_i2c_read_reg16's rc table; IMX219_ERR_NOT_POWERED when the bus
+ * is not powered). On success *out_chip_id is set to the combined u16
+ * value.
  */
 int imx219_read_chip_id(uint16_t *out_chip_id);
 
@@ -172,7 +201,9 @@ int imx219_streaming_enable(void);
  * Write IMX219 MODE_SELECT (0x0100) to STANDBY (0x00). Use
  * before `imx219_power_off()` to stop CSI emission cleanly.
  *
- * Returns 0 on success, negative on I²C write error.
+ * Returns 0 on success, negative on I²C write error;
+ * IMX219_ERR_NOT_POWERED (no MMIO) when the cam_i2c bus is not powered,
+ * which `csidiag` hits when camera_open was refused.
  */
 int imx219_streaming_disable(void);
 
@@ -196,7 +227,9 @@ struct camera_frame;
  * 0x0400 = 4.0×. Caps at 0x0FFF per the datasheet.
  *
  * Returns 0 on success, or the I²C write rc when a live update
- * fails. QEMU stub returns -1.
+ * fails (IMX219_ERR_NOT_POWERED if the bus is not powered). With no
+ * session open nothing is written, so this returns 0 on every
+ * platform.
  */
 int imx219_set_runtime_gain(uint8_t analog, uint16_t digital);
 
@@ -209,7 +242,7 @@ void imx219_get_runtime_gain(uint8_t *analog_out, uint16_t *digital_out);
  * Pushed live when a capture session is open, otherwise deferred
  * to the next mode-init (same model as the gain setters).
  * Useful range for 1640×1232 binning mode is 1..VTS-4 (VTS=1763).
- * QEMU stub returns -1. */
+ * Same return codes as imx219_set_runtime_gain. */
 int imx219_set_runtime_exposure(uint16_t lines);
 
 /* Read back the current runtime exposure (in lines). */
@@ -219,6 +252,11 @@ uint16_t imx219_get_runtime_exposure(void);
  * Capture exactly one frame end-to-end and fill *out with a pointer
  * into the kernel-owned IMX219 frame-buffer carveout at
  * `CAMRTC_FRAME_BUFFER_PHYS`.
+ *
+ * Every call first checks the cam_i2c bus with
+ * imx219_cam_bus_ensure_powered(); if the bus cannot be powered it
+ * returns IMX219_ERR_NOT_POWERED before step 1, so neither I2C MMIO nor
+ * the RCE session bring-up happens.
  *
  * The first call after boot (or after `imx219_session_close`) walks
  * the full bring-up pipeline:
@@ -258,12 +296,14 @@ uint16_t imx219_get_runtime_exposure(void);
  *   bayer  = CAMERA_BAYER_RGGB
  *   format = CAMERA_FORMAT_T_R16
  *
- * Returns 0 on success, negative on any failure (errors logged via
+ * Returns 0 on success, IMX219_ERR_NOT_POWERED when the cam_i2c bus is
+ * not powered, -1 on NULL `out` or any other failure (errors logged via
  * `WARN(...)` along the way; see the file-level comment in
  * `kernel/drivers/camera/imx219.c` for the specific RCE status
- * codes that can fire).
+ * codes that can fire). *out is only written on success.
  *
- * QEMU stub: returns -1 (no hardware) without touching *out.
+ * QEMU: the cam_i2c bus is never powered, so this returns
+ * IMX219_ERR_NOT_POWERED.
  */
 int imx219_capture_one_frame(struct camera_frame *out);
 
@@ -278,6 +318,9 @@ int imx219_capture_one_frame(struct camera_frame *out);
  * or descriptor shape needs to be programmed; not useful as a
  * defensive "reset between captures" — that would just burn through
  * the channel pool faster.
+ *
+ * The stream-off write is best-effort: on an unpowered bus it is
+ * refused (no MMIO) and the session is still marked closed.
  */
 void imx219_session_close(void);
 

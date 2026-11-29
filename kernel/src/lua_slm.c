@@ -4140,8 +4140,13 @@ static const luaL_Reg slm_hailo_lib[] = {
  * once Phase 0+ hardware work lands. See docs/jetson-camera-imx219-plan.md.
  *
  *   slm.camera.open(name)            Returns a handle table {name, capture,
- *                                    close} or nil if the backend is missing
- *                                    or the name is unknown. Method-style:
+ *                                    close}, or (nil, rc) on failure with
+ *                                    rc the camera_open code: -1 unknown
+ *                                    name, -2 backend not built, -3 capture
+ *                                    failed, slm.camera.ERR_NOT_POWERED
+ *                                    (-4) cam_i2c controller not powered
+ *                                    (refused before any sensor I2C or
+ *                                    RCE access, #1235). Method-style:
  *                                        local cam = slm.camera.open("mock")
  *                                        local f, w, h, b = cam:capture()
  *                                        cam:close()
@@ -4150,7 +4155,9 @@ static const luaL_Reg slm_hailo_lib[] = {
  *                                    name (string) or a handle table whose
  *                                    .name field is read. Returns
  *                                    (frame_id, width, height, bayer) on
- *                                    success, nil on failure. frame_id is a
+ *                                    success, (nil, rc) on failure with the
+ *                                    same rc values as open (-1 also for a
+ *                                    bad argument). frame_id is a
  *                                    small integer that names the kernel-side
  *                                    buffer for preprocess_mnist (only 0 is
  *                                    valid today — the mock's .rodata frame).
@@ -4234,9 +4241,11 @@ static int l_camera_open(lua_State *L) {
     if (!L) return 0;
     const char *name = luaL_checkstring(L, 1);
     struct camera_frame frame;
-    if (camera_open(name, &frame) != 0) {
+    int rc = camera_open(name, &frame);
+    if (rc != 0) {
         lua_pushnil(L);
-        return 1;
+        lua_pushinteger(L, (lua_Integer)rc);
+        return 2;
     }
     /* Build the handle table: {name=name, capture=fn, close=fn}.
      * Plain table — no metatable needed. cam:capture() works because
@@ -4256,12 +4265,15 @@ static int l_camera_capture(lua_State *L) {
     char name[LUA_CAMERA_NAME_MAX];
     if (l_camera_arg_name(L, 1, name, sizeof(name)) != 0) {
         lua_pushnil(L);
-        return 1;
+        lua_pushinteger(L, -1);
+        return 2;
     }
     struct camera_frame frame;
-    if (camera_open(name, &frame) != 0) {
+    int rc = camera_open(name, &frame);
+    if (rc != 0) {
         lua_pushnil(L);
-        return 1;
+        lua_pushinteger(L, (lua_Integer)rc);
+        return 2;
     }
     lua_pushinteger(L, 0);                              /* frame_id */
     lua_pushinteger(L, (lua_Integer)frame.width);
@@ -4382,7 +4394,9 @@ static int l_camera_preprocess_mnist(lua_State *L) {
  *       Capture one frame from `name` (default "imx219-0"; pass "mock"
  *       to seed a degenerate uniform reference for testing) and store
  *       its per-block green-channel sums as the flat-field reference.
- *       Returns 0 on success or a negative rc.
+ *       Returns 0 on success or a negative rc: a camera_open code
+ *       (including slm.camera.ERR_NOT_POWERED) when the capture fails,
+ *       else a camera_flatfield_capture code.
  *
  *   slm.camera.flatfield_clear()
  *       Drop the stored reference. Subsequent FLATFIELD_* preprocess
@@ -4497,10 +4511,12 @@ static const luaL_Reg slm_camera_lib[] = {
  *                                       Returns 0 on success.
  *   imx219_get_exposure()             - returns lines.
  *
- * QEMU / non-Jetson builds return -1 from the setters and 0 from
- * the getters (sensor not present). The change is staged in the
- * runtime statics and takes effect on the next capture's mode-init
- * — the running sensor doesn't latch them mid-frame. See the
+ * With no capture session open the setters only stage the value
+ * (return 0, every platform) and it takes effect on the next
+ * capture's mode-init. With a session open they also push it to the
+ * sensor over I2C and return that write's rc, which is
+ * IMX219_ERR_NOT_POWERED (-6) if the cam_i2c bus is not powered (no
+ * MMIO done). The running sensor doesn't latch them mid-frame. See the
  * `imx219_runtime_*` block in imx219.c for the iteration history
  * that motivated the defaults.
  * ======================================================================== */
@@ -4768,6 +4784,10 @@ static void lua_push_slm_library(lua_State *L, bool admin)
     lua_setfield(L, -2, "FLATFIELD_MID_EDGE");
     lua_pushinteger(L, (lua_Integer)CAMERA_FLATFIELD_DIM);
     lua_setfield(L, -2, "FLATFIELD_DIM");
+    /* camera_open's "cam_i2c not powered" code (#1235), the second
+     * return of a failed open/capture. */
+    lua_pushinteger(L, (lua_Integer)CAMERA_ERR_NOT_POWERED);
+    lua_setfield(L, -2, "ERR_NOT_POWERED");
     lua_setfield(L, -2, "camera");
 
     if (admin) {
