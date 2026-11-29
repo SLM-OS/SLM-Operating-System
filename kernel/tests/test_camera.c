@@ -991,6 +991,8 @@ static void test_imx219_wedged_bus_is_sticky(void)
 {
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     TEST_IGNORE_MESSAGE("Jetson: the retry would drive the real controller");
+#elif !defined(ENABLE_BOOT_TESTS)
+    TEST_IGNORE_MESSAGE("needs the test-kernel wedged-state hook");
 #else
     uint32_t saved_source = slmos_boot_source;
     slmos_boot_source = BOOT_SOURCE_DIRECT;
