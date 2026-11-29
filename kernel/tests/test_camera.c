@@ -26,11 +26,15 @@
 #include "../include/gpio_tegra.h"
 #include "../include/i2c_tegra.h"
 #include "../include/imx219.h"
+#include "../include/imx219_session.h"
 #include "../include/nvcsi.h"
 #include "../include/platform.h"
 #include "../include/tegra234_clocks.h"
 #include "../include/boot_source.h"
 #include "../include/bpmp.h"
+#include "../include/pi_mutex.h"
+#include "../include/sched.h"
+#include "../include/task.h"
 
 #include <stdint.h>
 #include <stddef.h>
@@ -2085,6 +2089,852 @@ static void test_camrtc_memoryinfo_overlay_roundtrip(void)
     TEST_ASSERT_EQUAL_HEX64(0xEEEEEEEEFFFFFFFFull, base);
 }
 
+/* ---- camera_bayer_stats / camera_last_frame (#1235) ----
+ *
+ * The statistics helper behind scripts/camera_metrics.lua. Expected
+ * values for the mock frame were computed by a Python mirror over
+ * build/kernel/mock_camera_frame.bin (MIPI RAW10 unpack: high byte << 2
+ * | 2 low bits from byte 4), independently of the C code. */
+
+static void test_camera_bayer_stats_mock_known_values(void)
+{
+    if (!mock_frame_embedded()) {
+        TEST_IGNORE_MESSAGE("mock frame not embedded");
+        return;
+    }
+    struct camera_frame f;
+    TEST_ASSERT_EQUAL_INT(0, camera_open("mock", &f));
+    struct camera_bayer_stats st;
+    TEST_ASSERT_EQUAL_INT(0, camera_bayer_stats(f.data, f.size, f.width,
+                                                f.height, f.bayer, f.format,
+                                                &st));
+    /* R = G = B in the mock (grey digit), so all four channels match. */
+    static const uint32_t hist[CAMERA_STATS_HIST_BINS] = {
+        410256u, 4356u, 5808u, 4840u, 3388u, 5324u, 2904u, 1936u,
+        1936u, 4356u, 2420u, 4356u, 1452u, 3872u, 2420u, 45496u,
+    };
+    for (uint32_t ch = 0; ch < CAMERA_BAYER_CH_COUNT; ch++) {
+        TEST_ASSERT_EQUAL_UINT32(505120u, st.count[ch]);
+        TEST_ASSERT_EQUAL_UINT64(68800600ull, st.sum[ch]);
+        TEST_ASSERT_EQUAL_UINT64(60280715088ull, st.sumsq[ch]);
+        TEST_ASSERT_EQUAL_UINT16(0u, st.min[ch]);
+        TEST_ASSERT_EQUAL_UINT16(1023u, st.max[ch]);
+        TEST_ASSERT_EQUAL_MEMORY(hist, st.hist[ch], sizeof(hist));
+        /* Fixed-point view handed to the 32-bit Lua: 68800600 / 505120
+         * = 136.206..., population variance 100787.198... */
+        uint32_t mean_milli = 0u, var_milli = 0u;
+        TEST_ASSERT_EQUAL_INT(0, camera_bayer_mean_var_milli(&st, ch, &mean_milli,
+                                                             &var_milli));
+        TEST_ASSERT_EQUAL_UINT32(136206u, mean_milli);
+        TEST_ASSERT_EQUAL_UINT32(100787198u, var_milli);
+        /* Zeros: the black border and background (Python mirror). */
+        TEST_ASSERT_EQUAL_UINT32(403480u, st.zero_count[ch]);
+        TEST_ASSERT_EQUAL_UINT32(616u, st.zero_rows[ch]);
+        TEST_ASSERT_EQUAL_UINT32((ch >> 1), st.zero_row_min[ch]);
+        TEST_ASSERT_EQUAL_UINT32(1230u + (ch >> 1), st.zero_row_max[ch]);
+        TEST_ASSERT_EQUAL_UINT32((ch & 1u), st.zero_col_min[ch]);
+        TEST_ASSERT_EQUAL_UINT32(1638u + (ch & 1u), st.zero_col_max[ch]);
+    }
+    uint32_t m = 0u, v = 0u;
+    TEST_ASSERT_EQUAL_INT(-1, camera_bayer_mean_var_milli(NULL, 0u, &m, &v));
+    TEST_ASSERT_EQUAL_INT(-1, camera_bayer_mean_var_milli(&st, CAMERA_BAYER_CH_COUNT,
+                                                          &m, &v));
+}
+
+/* Store a 10-bit sample as T_R16 (bits [15:6], little-endian). The low
+ * six bits are filled with ones to check they are discarded. */
+static void t_r16_put(uint8_t *buf, uint32_t idx, uint16_t v)
+{
+    uint16_t w = (uint16_t)((v << 6) | 0x3Fu);
+    buf[idx * 2u]      = (uint8_t)(w & 0xFFu);
+    buf[idx * 2u + 1u] = (uint8_t)(w >> 8);
+}
+
+/* A 4x4 RGGB T_R16 frame with a distinct value set per channel pins
+ * the channel mapping (R at even row/even col, Gr even/odd, Gb
+ * odd/even, B odd/odd) and the per-channel arithmetic. */
+static void test_camera_bayer_stats_t_r16_channel_mapping(void)
+{
+    uint8_t buf[4u * 4u * 2u];
+    static const uint16_t r_vals[4] = { 100u, 110u, 120u, 130u };
+    uint32_t r_i = 0;
+    for (uint32_t r = 0; r < 4u; r++) {
+        for (uint32_t c = 0; c < 4u; c++) {
+            uint16_t v;
+            if ((r & 1u) == 0u && (c & 1u) == 0u) {
+                v = r_vals[r_i++];
+            } else if ((r & 1u) == 0u) {
+                v = 200u;          /* Gr */
+            } else if ((c & 1u) == 0u) {
+                v = 1023u;         /* Gb */
+            } else {
+                v = 0u;            /* B */
+            }
+            t_r16_put(buf, r * 4u + c, v);
+        }
+    }
+    struct camera_bayer_stats st;
+    TEST_ASSERT_EQUAL_INT(0, camera_bayer_stats(buf, sizeof(buf), 4u, 4u,
+                                                CAMERA_BAYER_RGGB,
+                                                CAMERA_FORMAT_T_R16, &st));
+    for (uint32_t ch = 0; ch < CAMERA_BAYER_CH_COUNT; ch++) {
+        TEST_ASSERT_EQUAL_UINT32(4u, st.count[ch]);
+    }
+    TEST_ASSERT_EQUAL_UINT64(460u, st.sum[CAMERA_BAYER_CH_R]);
+    TEST_ASSERT_EQUAL_UINT64(53400u, st.sumsq[CAMERA_BAYER_CH_R]);
+    /* R = {100, 110, 120, 130}: mean 115, population variance 125. */
+    uint32_t mean_milli = 0u, var_milli = 0u;
+    TEST_ASSERT_EQUAL_INT(0, camera_bayer_mean_var_milli(&st, CAMERA_BAYER_CH_R,
+                                                         &mean_milli, &var_milli));
+    TEST_ASSERT_EQUAL_UINT32(115000u, mean_milli);
+    TEST_ASSERT_EQUAL_UINT32(125000u, var_milli);
+    TEST_ASSERT_EQUAL_UINT16(100u, st.min[CAMERA_BAYER_CH_R]);
+    TEST_ASSERT_EQUAL_UINT16(130u, st.max[CAMERA_BAYER_CH_R]);
+    TEST_ASSERT_EQUAL_UINT32(3u, st.hist[CAMERA_BAYER_CH_R][1]);
+    TEST_ASSERT_EQUAL_UINT32(1u, st.hist[CAMERA_BAYER_CH_R][2]);
+
+    TEST_ASSERT_EQUAL_UINT64(800u, st.sum[CAMERA_BAYER_CH_GR]);
+    TEST_ASSERT_EQUAL_UINT64(160000u, st.sumsq[CAMERA_BAYER_CH_GR]);
+    TEST_ASSERT_EQUAL_UINT32(4u, st.hist[CAMERA_BAYER_CH_GR][3]);
+
+    TEST_ASSERT_EQUAL_UINT64(4092u, st.sum[CAMERA_BAYER_CH_GB]);
+    TEST_ASSERT_EQUAL_UINT16(1023u, st.min[CAMERA_BAYER_CH_GB]);
+    TEST_ASSERT_EQUAL_UINT32(4u, st.hist[CAMERA_BAYER_CH_GB][15]);
+
+    TEST_ASSERT_EQUAL_UINT64(0u, st.sum[CAMERA_BAYER_CH_B]);
+    TEST_ASSERT_EQUAL_UINT16(0u, st.max[CAMERA_BAYER_CH_B]);
+    TEST_ASSERT_EQUAL_UINT32(4u, st.hist[CAMERA_BAYER_CH_B][0]);
+
+    /* Zero-sample placement: all four B samples (rows 1, 3; cols 1, 3)
+     * are zero, no other channel has one. */
+    TEST_ASSERT_EQUAL_UINT32(4u, st.zero_count[CAMERA_BAYER_CH_B]);
+    TEST_ASSERT_EQUAL_UINT32(2u, st.zero_rows[CAMERA_BAYER_CH_B]);
+    TEST_ASSERT_EQUAL_UINT32(1u, st.zero_row_min[CAMERA_BAYER_CH_B]);
+    TEST_ASSERT_EQUAL_UINT32(3u, st.zero_row_max[CAMERA_BAYER_CH_B]);
+    TEST_ASSERT_EQUAL_UINT32(1u, st.zero_col_min[CAMERA_BAYER_CH_B]);
+    TEST_ASSERT_EQUAL_UINT32(3u, st.zero_col_max[CAMERA_BAYER_CH_B]);
+    for (uint32_t ch = 0; ch < CAMERA_BAYER_CH_B; ch++) {
+        TEST_ASSERT_EQUAL_UINT32(0u, st.zero_count[ch]);
+        TEST_ASSERT_EQUAL_UINT32(0u, st.zero_rows[ch]);
+        TEST_ASSERT_EQUAL_UINT32(UINT32_MAX, st.zero_row_min[ch]);
+        TEST_ASSERT_EQUAL_UINT32(UINT32_MAX, st.zero_col_min[ch]);
+    }
+}
+
+static void test_camera_bayer_stats_bad_args(void)
+{
+    uint8_t buf[8u * 2u * 2u] = {0};
+    struct camera_bayer_stats st;
+    TEST_ASSERT_EQUAL_INT(-1, camera_bayer_stats(NULL, sizeof(buf), 8u, 2u,
+                                                 CAMERA_BAYER_RGGB,
+                                                 CAMERA_FORMAT_T_R16, &st));
+    TEST_ASSERT_EQUAL_INT(-1, camera_bayer_stats(buf, sizeof(buf), 8u, 2u,
+                                                 CAMERA_BAYER_RGGB,
+                                                 CAMERA_FORMAT_T_R16, NULL));
+    /* Too short: 8x4 T_R16 needs 64 bytes. */
+    TEST_ASSERT_EQUAL_INT(-1, camera_bayer_stats(buf, sizeof(buf), 8u, 4u,
+                                                 CAMERA_BAYER_RGGB,
+                                                 CAMERA_FORMAT_T_R16, &st));
+    /* Odd geometry breaks the 2x2 Bayer tile. */
+    TEST_ASSERT_EQUAL_INT(-2, camera_bayer_stats(buf, sizeof(buf), 7u, 2u,
+                                                 CAMERA_BAYER_RGGB,
+                                                 CAMERA_FORMAT_T_R16, &st));
+    TEST_ASSERT_EQUAL_INT(-2, camera_bayer_stats(buf, sizeof(buf), 8u, 1u,
+                                                 CAMERA_BAYER_RGGB,
+                                                 CAMERA_FORMAT_T_R16, &st));
+    TEST_ASSERT_EQUAL_INT(-2, camera_bayer_stats(buf, sizeof(buf), 8u, 2u,
+                                                 CAMERA_BAYER_RGGB + 1u,
+                                                 CAMERA_FORMAT_T_R16, &st));
+    TEST_ASSERT_EQUAL_INT(-2, camera_bayer_stats(buf, sizeof(buf), 8u, 2u,
+                                                 CAMERA_BAYER_RGGB, 0xFFu, &st));
+    /* RAW10 packs 4 pixels per 5 bytes: width must be a multiple of 4. */
+    TEST_ASSERT_EQUAL_INT(-2, camera_bayer_stats(buf, sizeof(buf), 6u, 2u,
+                                                 CAMERA_BAYER_RGGB,
+                                                 CAMERA_FORMAT_RAW10_PACKED, &st));
+}
+
+static void test_camera_last_frame(void)
+{
+    struct camera_frame f;
+    TEST_ASSERT_EQUAL_INT(-1, camera_last_frame(NULL, &f));
+    TEST_ASSERT_EQUAL_INT(-1, camera_last_frame("mock", NULL));
+    TEST_ASSERT_EQUAL_INT(-1, camera_last_frame("nope", &f));
+#if !defined(PLATFORM_JETSON_ORIN_NANO)
+    TEST_ASSERT_EQUAL_INT(-2, camera_last_frame("imx219-0", &f));
+    TEST_ASSERT_EQUAL_INT(-1, imx219_last_capture_status(NULL));
+#endif
+    if (mock_frame_embedded()) {
+        TEST_ASSERT_EQUAL_INT(0, camera_last_frame("mock", &f));
+        TEST_ASSERT_EQUAL_UINT32(1640u, f.width);
+        TEST_ASSERT_EQUAL_UINT32(1232u, f.height);
+        TEST_ASSERT_EQUAL_UINT32(CAMERA_FORMAT_RAW10_PACKED, f.format);
+    }
+}
+
+/* ---- IMX219 capture-session state machine (#1235) ----
+ *
+ * After a capture the session held an open RCE channel and assumed a
+ * streaming sensor. csidiag's stream-off (and the `imx219` command's
+ * LP-11 step) put the sensor in standby without telling the session,
+ * so the next capture skipped sensor bring-up and timed out with no
+ * SOF: status=14 err_data=0x1 notify_bits=0x400002000000 on
+ * jetson-nano-1 after a UEFI-direct boot. These tests pin the rule
+ * that fixes it: a capture on an open channel restarts the sensor
+ * whenever something stopped it, and never re-runs CHANNEL_SETUP for
+ * that (the RCE channel pool has no release and runs out). */
+
+/* Drive a fresh session through one successful full bring-up, the
+ * way imx219_capture_one_frame does. */
+static void imx219_sess_bring_up(struct imx219_session *s)
+{
+    TEST_ASSERT_EQUAL_INT(IMX219_PLAN_FULL_BRINGUP, imx219_session_plan(s));
+    imx219_session_note_power_on(s, true);
+    imx219_session_note_channel_open(s);
+    imx219_session_note_stream_on(s, true);
+}
+
+static void test_imx219_session_fresh_needs_full_bringup(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    TEST_ASSERT_FALSE(s.channel_open);
+    TEST_ASSERT_EQUAL_INT(IMX219_SENSOR_OFF, s.sensor);
+    TEST_ASSERT_EQUAL_INT(IMX219_PLAN_FULL_BRINGUP, imx219_session_plan(&s));
+    TEST_ASSERT_EQUAL_INT(IMX219_PLAN_FULL_BRINGUP, imx219_session_plan(NULL));
+    imx219_sess_bring_up(&s);
+    TEST_ASSERT_EQUAL_INT(IMX219_PLAN_CAPTURE_ONLY, imx219_session_plan(&s));
+}
+
+/* The csidiag-then-capture case: stream-off on an open session. */
+static void test_imx219_session_stream_off_restarts_streaming(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    imx219_sess_bring_up(&s);
+    imx219_session_note_stream_off(&s);
+    TEST_ASSERT_TRUE(s.channel_open);
+    TEST_ASSERT_EQUAL_INT(IMX219_PLAN_RESTREAM, imx219_session_plan(&s));
+    /* The restart (mode-init + stream-on) brings it back to a
+     * capture-only session on the same channel. */
+    imx219_session_note_stream_on(&s, true);
+    TEST_ASSERT_EQUAL_INT(IMX219_PLAN_CAPTURE_ONLY, imx219_session_plan(&s));
+}
+
+/* The `imx219`-command case: power_on's LP-11 step (MODE_SELECT 1->0)
+ * on a streaming session leaves the sensor in standby. */
+static void test_imx219_session_power_on_while_streaming_restarts(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    imx219_sess_bring_up(&s);
+    imx219_session_note_power_on(&s, true);
+    TEST_ASSERT_EQUAL_INT(IMX219_PLAN_RESTREAM, imx219_session_plan(&s));
+}
+
+/* Power-off or a failed power-on: the restart must power the sensor
+ * first, still without a new CHANNEL_SETUP. */
+static void test_imx219_session_power_off_powers_and_restreams(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    imx219_sess_bring_up(&s);
+    imx219_session_note_power_off(&s);
+    TEST_ASSERT_EQUAL_INT(IMX219_PLAN_POWER_AND_STREAM, imx219_session_plan(&s));
+    /* A stream-on attempt on a powered-off sensor can't make it
+     * streaming. */
+    imx219_session_note_stream_on(&s, true);
+    TEST_ASSERT_EQUAL_INT(IMX219_PLAN_POWER_AND_STREAM, imx219_session_plan(&s));
+
+    struct imx219_session t = IMX219_SESSION_INIT;
+    imx219_sess_bring_up(&t);
+    imx219_session_note_power_on(&t, false);
+    TEST_ASSERT_EQUAL_INT(IMX219_PLAN_POWER_AND_STREAM, imx219_session_plan(&t));
+}
+
+/* A failed stream-on leaves the restart pending. */
+static void test_imx219_session_failed_stream_on_stays_pending(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    imx219_session_note_power_on(&s, true);
+    imx219_session_note_channel_open(&s);
+    imx219_session_note_stream_on(&s, false);
+    TEST_ASSERT_EQUAL_INT(IMX219_PLAN_RESTREAM, imx219_session_plan(&s));
+}
+
+/* Sequence numbers rise per channel and survive sensor restarts;
+ * only a session close (new channel) starts them over. */
+static void test_imx219_session_seq_per_channel(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    imx219_sess_bring_up(&s);
+    TEST_ASSERT_EQUAL_UINT32(1u, imx219_session_next_seq(&s));
+    TEST_ASSERT_EQUAL_UINT32(2u, imx219_session_next_seq(&s));
+    imx219_session_note_stream_off(&s);
+    imx219_session_note_stream_on(&s, true);
+    TEST_ASSERT_EQUAL_UINT32(3u, imx219_session_next_seq(&s));
+    imx219_session_note_close(&s);
+    TEST_ASSERT_FALSE(s.channel_open);
+    TEST_ASSERT_EQUAL_INT(IMX219_PLAN_FULL_BRINGUP, imx219_session_plan(&s));
+    imx219_session_note_channel_open(&s);
+    TEST_ASSERT_EQUAL_UINT32(1u, imx219_session_next_seq(&s));
+    TEST_ASSERT_EQUAL_UINT32(0u, imx219_session_next_seq(NULL));
+}
+
+/* ---- imx219_session_write_table: the register funnel (#1235) ----
+ *
+ * The driver writes every register through this funnel, and the funnel
+ * reports MODE_SELECT writes to the session itself, so a register table
+ * declared any way at all (here with an explicit size, which the old
+ * table-pattern check missed) keeps the session right. */
+struct fake_i2c {
+    uint32_t n;
+    uint16_t reg[8];
+    uint16_t val[8];
+    int      fail_at;   /* index whose write fails, or -1 */
+};
+
+static int fake_i2c_write(void *ctx, uint16_t reg, uint16_t val, uint8_t width)
+{
+    struct fake_i2c *w = ctx;
+    (void)width;
+    uint32_t i = w->n++;
+    if (i < 8u) {
+        w->reg[i] = reg;
+        w->val[i] = val;
+    }
+    return ((int)i == w->fail_at) ? -5 : 0;
+}
+
+static void test_imx219_funnel_sized_table_stops_stream(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    imx219_sess_bring_up(&s);
+    TEST_ASSERT_EQUAL_INT(IMX219_SENSOR_STREAMING, s.sensor);
+
+    static const struct imx219_reg_seq hold[2] = {
+        { 0x0104u, 1u, 1u },
+        { 0x0100u, 0u, 1u },      /* MODE_SELECT = standby */
+    };
+    struct fake_i2c w = { .n = 0u, .fail_at = -1 };
+    size_t at = 99u;
+    TEST_ASSERT_EQUAL_INT(0, imx219_session_write_table(&s, hold, 2u,
+                                                        fake_i2c_write, &w, &at));
+    TEST_ASSERT_EQUAL_UINT32(2u, w.n);
+    TEST_ASSERT_EQUAL_UINT16(0x0100u, w.reg[1]);
+    TEST_ASSERT_EQUAL_INT(IMX219_SENSOR_STANDBY, s.sensor);
+    TEST_ASSERT_TRUE(s.channel_open);
+    TEST_ASSERT_EQUAL_INT(IMX219_PLAN_RESTREAM, imx219_session_plan(&s));
+}
+
+static void test_imx219_funnel_mode_select_on_off(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    imx219_sess_bring_up(&s);
+    imx219_session_note_stream_off(&s);
+    struct fake_i2c w = { .n = 0u, .fail_at = -1 };
+
+    /* A successful MODE_SELECT=1 starts streaming. */
+    const struct imx219_reg_seq on[1] = { { 0x0100u, 1u, 1u } };
+    TEST_ASSERT_EQUAL_INT(0, imx219_session_write_table(&s, on, 1u,
+                                                        fake_i2c_write, &w, NULL));
+    TEST_ASSERT_EQUAL_INT(IMX219_SENSOR_STREAMING, s.sensor);
+
+    /* Other registers leave the state alone. */
+    const struct imx219_reg_seq gain[2] = { { 0x0157u, 0xe8u, 1u },
+                                            { 0x0158u, 0x0200u, 2u } };
+    TEST_ASSERT_EQUAL_INT(0, imx219_session_write_table(&s, gain, 2u,
+                                                        fake_i2c_write, &w, NULL));
+    TEST_ASSERT_EQUAL_INT(IMX219_SENSOR_STREAMING, s.sensor);
+
+    /* A failed MODE_SELECT=0 still counts as a stop; a failed
+     * MODE_SELECT=1 does not start streaming. */
+    const struct imx219_reg_seq off[1] = { { 0x0100u, 0u, 1u } };
+    w.n = 0u;
+    w.fail_at = 0;
+    size_t at = 99u;
+    TEST_ASSERT_EQUAL_INT(-5, imx219_session_write_table(&s, off, 1u,
+                                                         fake_i2c_write, &w, &at));
+    TEST_ASSERT_EQUAL_UINT32(0u, (uint32_t)at);
+    TEST_ASSERT_EQUAL_INT(IMX219_SENSOR_STANDBY, s.sensor);
+    w.n = 0u;
+    TEST_ASSERT_EQUAL_INT(-5, imx219_session_write_table(&s, on, 1u,
+                                                         fake_i2c_write, &w, NULL));
+    TEST_ASSERT_EQUAL_INT(IMX219_SENSOR_STANDBY, s.sensor);
+}
+
+/* MODE_SELECT may only be written as one byte: a 16-bit write at 0x0100
+ * puts the value's high byte (0x00, standby) there, and one at 0x00FF
+ * its low byte, while the funnel would record the 16-bit value. Such
+ * tables, and widths other than 1 or 2, are refused whole: no write
+ * runs and the session is unchanged. */
+static void test_imx219_funnel_refuses_wide_mode_select(void)
+{
+    static const struct imx219_reg_seq wide_on[2] = {
+        { 0x0157u, 0xe8u, 1u },
+        { 0x0100u, 0x0001u, 2u },     /* R16(MODE_SELECT, STREAMING) typo */
+    };
+    static const struct imx219_reg_seq wide_ff[1] = {
+        { 0x00FFu, 0x0000u, 2u },     /* low byte lands in 0x0100 */
+    };
+    static const struct imx219_reg_seq width3[2] = {
+        { 0x0157u, 0xe8u, 1u },
+        { 0x0158u, 0x0200u, 3u },
+    };
+    /* 1-byte entries whose value doesn't fit the byte sent: 0x0101 would
+     * go out as 0x01 (a start) while the session compared 0x0101. */
+    static const struct imx219_reg_seq big_mode[1] = {
+        { 0x0100u, 0x0101u, 1u },
+    };
+    static const struct imx219_reg_seq big_gain[2] = {
+        { 0x0158u, 0x0200u, 2u },
+        { 0x0157u, 0x0100u, 1u },
+    };
+    struct {
+        const struct imx219_reg_seq *seq;
+        size_t n;
+        size_t bad;
+    } cases[5] = { { wide_on, 2u, 1u }, { wide_ff, 1u, 0u }, { width3, 2u, 1u },
+                   { big_mode, 1u, 0u }, { big_gain, 2u, 1u } };
+
+    for (uint32_t k = 0; k < 5u; k++) {
+        struct imx219_session s = IMX219_SESSION_INIT;
+        imx219_sess_bring_up(&s);
+        imx219_session_note_stream_off(&s);           /* STANDBY */
+        struct fake_i2c w = { .n = 0u, .fail_at = -1 };
+        size_t at = 99u;
+        TEST_ASSERT_EQUAL_INT(IMX219_SESS_ERR_ARGS,
+                              imx219_session_write_table(&s, cases[k].seq, cases[k].n,
+                                                         fake_i2c_write, &w, &at));
+        TEST_ASSERT_EQUAL_UINT32(0u, w.n);               /* nothing written */
+        TEST_ASSERT_EQUAL_UINT32((uint32_t)cases[k].bad, (uint32_t)at);
+        TEST_ASSERT_EQUAL_INT(IMX219_SENSOR_STANDBY, s.sensor);
+        TEST_ASSERT_TRUE(s.channel_open);
+    }
+
+    /* 16-bit entries elsewhere (gain, exposure, VTS) are fine. */
+    struct imx219_session s = IMX219_SESSION_INIT;
+    imx219_sess_bring_up(&s);
+    static const struct imx219_reg_seq ok[3] = {
+        { 0x0158u, 0x0200u, 2u }, { 0x015au, 0x0640u, 2u }, { 0x0160u, 1763u, 2u },
+    };
+    struct fake_i2c w = { .n = 0u, .fail_at = -1 };
+    TEST_ASSERT_EQUAL_INT(0, imx219_session_write_table(&s, ok, 3u, fake_i2c_write,
+                                                        &w, NULL));
+    TEST_ASSERT_EQUAL_UINT32(3u, w.n);
+    TEST_ASSERT_EQUAL_INT(IMX219_SENSOR_STREAMING, s.sensor);
+}
+
+/* A write touching SW_RESET (0x0103) can drop the sensor to standby, so
+ * it counts as a stop, attempted or successful, whatever its width. */
+static void test_imx219_funnel_sw_reset_stops_stream(void)
+{
+    static const struct imx219_reg_seq reset1[1] = { { 0x0103u, 0x01u, 1u } };
+    static const struct imx219_reg_seq reset2[1] = { { 0x0102u, 0x0001u, 2u } };
+    static const struct imx219_reg_seq reset3[1] = { { 0x0103u, 0x0100u, 2u } };
+    const struct imx219_reg_seq *tables[3] = { reset1, reset2, reset3 };
+    for (uint32_t k = 0; k < 3u; k++) {
+        for (int fail = -1; fail <= 0; fail++) {
+            struct imx219_session s = IMX219_SESSION_INIT;
+            imx219_sess_bring_up(&s);
+            TEST_ASSERT_EQUAL_INT(IMX219_SENSOR_STREAMING, s.sensor);
+            struct fake_i2c w = { .n = 0u, .fail_at = fail };
+            int rc = imx219_session_write_table(&s, tables[k], 1u, fake_i2c_write,
+                                                &w, NULL);
+            TEST_ASSERT_EQUAL_INT(fail < 0 ? 0 : -5, rc);
+            TEST_ASSERT_EQUAL_UINT32(1u, w.n);
+            TEST_ASSERT_EQUAL_INT(IMX219_SENSOR_STANDBY, s.sensor);
+            TEST_ASSERT_EQUAL_INT(IMX219_PLAN_RESTREAM, imx219_session_plan(&s));
+        }
+    }
+    /* A 1-byte write at 0x0102 does not touch 0x0103. */
+    struct imx219_session s = IMX219_SESSION_INIT;
+    imx219_sess_bring_up(&s);
+    static const struct imx219_reg_seq near[1] = { { 0x0102u, 0x01u, 1u } };
+    struct fake_i2c w = { .n = 0u, .fail_at = -1 };
+    TEST_ASSERT_EQUAL_INT(0, imx219_session_write_table(&s, near, 1u, fake_i2c_write,
+                                                        &w, NULL));
+    TEST_ASSERT_EQUAL_INT(IMX219_SENSOR_STREAMING, s.sensor);
+}
+
+static void test_imx219_funnel_stops_at_failure(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    imx219_sess_bring_up(&s);
+    const struct imx219_reg_seq seq[3] = {
+        { 0x0157u, 1u, 1u }, { 0x0158u, 2u, 2u }, { 0x0100u, 0u, 1u },
+    };
+    struct fake_i2c w = { .n = 0u, .fail_at = 1 };
+    size_t at = 99u;
+    TEST_ASSERT_EQUAL_INT(-5, imx219_session_write_table(&s, seq, 3u,
+                                                         fake_i2c_write, &w, &at));
+    TEST_ASSERT_EQUAL_UINT32(2u, w.n);              /* third entry not written */
+    TEST_ASSERT_EQUAL_UINT32(1u, (uint32_t)at);
+    TEST_ASSERT_EQUAL_INT(IMX219_SENSOR_STREAMING, s.sensor);
+    TEST_ASSERT_EQUAL_INT(IMX219_SESS_ERR_ARGS,
+                          imx219_session_write_table(NULL, seq, 3u, fake_i2c_write, &w, NULL));
+    TEST_ASSERT_EQUAL_INT(IMX219_SESS_ERR_ARGS,
+                          imx219_session_write_table(&s, seq, 3u, NULL, &w, NULL));
+    TEST_ASSERT_EQUAL_INT(IMX219_SESS_ERR_ARGS,
+                          imx219_session_write_table(&s, NULL, 1u, fake_i2c_write, &w, NULL));
+    TEST_ASSERT_EQUAL_INT(0, imx219_session_write_table(&s, NULL, 0u, fake_i2c_write, &w, NULL));
+}
+
+/* ---- imx219_session_capture_locked over fake ops (#1235) ----
+ *
+ * The driver (kernel/drivers/camera/imx219.c) hands its real steps to
+ * this runner, so these tests exercise the code that decides what a
+ * capture on the board does. Each fake step appends a letter to a log:
+ * P power-on, R RCE open (PHY/CSI/CHANNEL_SETUP), M mode-init,
+ * S stream-on, T settle, C capture. */
+
+struct fake_cam {
+    char     log[64];
+    uint32_t n;
+    int      fail_power, fail_rce, fail_mode, fail_stream, fail_capture;
+    uint32_t last_seq;
+};
+
+static void fake_log(struct fake_cam *f, char c)
+{
+    if (f->n + 1u < sizeof(f->log)) {
+        f->log[f->n++] = c;
+        f->log[f->n]   = '\0';
+    }
+}
+
+static int fake_power_on(void *ctx)
+{
+    struct fake_cam *f = ctx;
+    fake_log(f, 'P');
+    return f->fail_power;
+}
+
+static int fake_rce_open(void *ctx)
+{
+    struct fake_cam *f = ctx;
+    fake_log(f, 'R');
+    return f->fail_rce;
+}
+
+static int fake_mode_init(void *ctx)
+{
+    struct fake_cam *f = ctx;
+    fake_log(f, 'M');
+    return f->fail_mode;
+}
+
+static int fake_stream_on(void *ctx)
+{
+    struct fake_cam *f = ctx;
+    fake_log(f, 'S');
+    return f->fail_stream;
+}
+
+static void fake_settle(void *ctx)
+{
+    fake_log((struct fake_cam *)ctx, 'T');
+}
+
+static int fake_capture(void *ctx, uint32_t seq)
+{
+    struct fake_cam *f = ctx;
+    fake_log(f, 'C');
+    f->last_seq = seq;
+    return f->fail_capture;
+}
+
+static const struct imx219_session_ops fake_ops = {
+    .power_on  = fake_power_on,
+    .rce_open  = fake_rce_open,
+    .mode_init = fake_mode_init,
+    .stream_on = fake_stream_on,
+    .settle    = fake_settle,
+    .capture   = fake_capture,
+};
+
+/* One capture through the runner, the way imx219_capture_one_frame
+ * calls it (lock held). Returns the rc; the fake's log is reset first
+ * so it shows only this call's steps. */
+static int run_capture(struct imx219_session *s, struct fake_cam *f)
+{
+    f->n = 0u;
+    f->log[0] = '\0';
+    int rc = imx219_session_lock(s);
+    if (rc != 0) {
+        return rc;   /* the callers' rc assertions then fail */
+    }
+    rc = imx219_session_capture_locked(s, &fake_ops, f, NULL);
+    imx219_session_unlock(s);
+    return rc;
+}
+
+static void test_imx219_runner_refuses_without_lock(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    struct fake_cam f = {0};
+    TEST_ASSERT_EQUAL_INT(IMX219_SESS_ERR_NOT_LOCKED,
+                          imx219_session_capture_locked(&s, &fake_ops, &f, NULL));
+    TEST_ASSERT_EQUAL_UINT32(0u, f.n);
+    TEST_ASSERT_EQUAL_INT(0, imx219_session_lock(&s));
+    TEST_ASSERT_EQUAL_INT(IMX219_SESS_ERR_ARGS,
+                          imx219_session_capture_locked(&s, NULL, &f, NULL));
+    imx219_session_unlock(&s);
+}
+
+/* First capture does everything once; later ones only capture. */
+static void test_imx219_runner_full_bringup_then_capture_only(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    struct fake_cam f = {0};
+    TEST_ASSERT_EQUAL_INT(0, run_capture(&s, &f));
+    TEST_ASSERT_EQUAL_STRING("PRMSTC", f.log);
+    TEST_ASSERT_EQUAL_UINT32(1u, f.last_seq);
+    TEST_ASSERT_EQUAL_INT(0, run_capture(&s, &f));
+    TEST_ASSERT_EQUAL_STRING("C", f.log);
+    TEST_ASSERT_EQUAL_UINT32(2u, f.last_seq);
+}
+
+/* The #1235 bug: csidiag stops streaming at its end; the next capture
+ * must restart the sensor (mode-init + stream-on) on the same channel. */
+static void test_imx219_runner_restreams_after_csidiag_stream_off(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    struct fake_cam f = {0};
+    TEST_ASSERT_EQUAL_INT(0, run_capture(&s, &f));
+    imx219_session_note_stream_off(&s);          /* csidiag's tail */
+    TEST_ASSERT_EQUAL_INT(0, run_capture(&s, &f));
+    TEST_ASSERT_EQUAL_STRING("MSTC", f.log);
+    TEST_ASSERT_EQUAL_UINT32(2u, f.last_seq);    /* same channel */
+}
+
+/* The `imx219` command's power-on (LP-11 step) on a streaming session. */
+static void test_imx219_runner_restreams_after_imx219_power_on(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    struct fake_cam f = {0};
+    TEST_ASSERT_EQUAL_INT(0, run_capture(&s, &f));
+    imx219_session_note_power_on(&s, true);
+    TEST_ASSERT_EQUAL_INT(0, run_capture(&s, &f));
+    TEST_ASSERT_EQUAL_STRING("MSTC", f.log);
+}
+
+static void test_imx219_runner_powers_on_after_power_off(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    struct fake_cam f = {0};
+    TEST_ASSERT_EQUAL_INT(0, run_capture(&s, &f));
+    imx219_session_note_power_off(&s);
+    TEST_ASSERT_EQUAL_INT(0, run_capture(&s, &f));
+    TEST_ASSERT_EQUAL_STRING("PMSTC", f.log);
+}
+
+/* A capture without a frame (status != SUCCESS, or no STATUS_IND)
+ * restarts streaming on the next call instead of failing forever. */
+static void test_imx219_runner_no_frame_restarts_stream(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    struct fake_cam f = {0};
+    TEST_ASSERT_EQUAL_INT(0, run_capture(&s, &f));
+    f.fail_capture = IMX219_CAPTURE_NO_FRAME;
+    TEST_ASSERT_EQUAL_INT(IMX219_CAPTURE_NO_FRAME, run_capture(&s, &f));
+    TEST_ASSERT_EQUAL_STRING("C", f.log);
+    f.fail_capture = 0;
+    TEST_ASSERT_EQUAL_INT(0, run_capture(&s, &f));
+    TEST_ASSERT_EQUAL_STRING("MSTC", f.log);
+    /* Any other capture error is not a stream problem: no restart. */
+    f.fail_capture = -5;
+    TEST_ASSERT_EQUAL_INT(-5, run_capture(&s, &f));
+    f.fail_capture = 0;
+    TEST_ASSERT_EQUAL_INT(0, run_capture(&s, &f));
+    TEST_ASSERT_EQUAL_STRING("C", f.log);
+}
+
+/* Each step's failure: the rc comes back, later steps don't run, and
+ * the retry resumes without a second CHANNEL_SETUP once one succeeded. */
+static void test_imx219_runner_step_failures(void)
+{
+    struct fake_cam f = {0};
+
+    struct imx219_session s1 = IMX219_SESSION_INIT;
+    f.fail_power = -2;
+    TEST_ASSERT_EQUAL_INT(-2, run_capture(&s1, &f));
+    TEST_ASSERT_EQUAL_STRING("P", f.log);
+    TEST_ASSERT_EQUAL_INT(IMX219_SENSOR_OFF, s1.sensor);
+    TEST_ASSERT_FALSE(s1.channel_open);
+    f.fail_power = 0;
+    TEST_ASSERT_EQUAL_INT(0, run_capture(&s1, &f));
+    TEST_ASSERT_EQUAL_STRING("PRMSTC", f.log);
+
+    struct imx219_session s2 = IMX219_SESSION_INIT;
+    f.fail_rce = -1;
+    TEST_ASSERT_EQUAL_INT(-1, run_capture(&s2, &f));
+    TEST_ASSERT_EQUAL_STRING("PR", f.log);
+    TEST_ASSERT_FALSE(s2.channel_open);
+    f.fail_rce = 0;
+    TEST_ASSERT_EQUAL_INT(0, run_capture(&s2, &f));
+    TEST_ASSERT_EQUAL_STRING("PRMSTC", f.log);
+
+    struct imx219_session s3 = IMX219_SESSION_INIT;
+    f.fail_mode = -3;
+    TEST_ASSERT_EQUAL_INT(-3, run_capture(&s3, &f));
+    TEST_ASSERT_EQUAL_STRING("PRM", f.log);
+    TEST_ASSERT_TRUE(s3.channel_open);
+    f.fail_mode = 0;
+    TEST_ASSERT_EQUAL_INT(0, run_capture(&s3, &f));
+    TEST_ASSERT_EQUAL_STRING("MSTC", f.log);     /* no second R */
+
+    struct imx219_session s4 = IMX219_SESSION_INIT;
+    f.fail_stream = -4;
+    TEST_ASSERT_EQUAL_INT(-4, run_capture(&s4, &f));
+    TEST_ASSERT_EQUAL_STRING("PRMS", f.log);
+    TEST_ASSERT_EQUAL_INT(IMX219_SENSOR_STANDBY, s4.sensor);
+    f.fail_stream = 0;
+    TEST_ASSERT_EQUAL_INT(0, run_capture(&s4, &f));
+    TEST_ASSERT_EQUAL_STRING("MSTC", f.log);
+}
+
+/* Any order of stops and captures through the runner: one RCE open,
+ * and every capture step finds a streaming sensor. */
+static void test_imx219_session_mixed_order_one_channel_setup(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    struct fake_cam f = {0};
+    unsigned setups = 0u, restarts = 0u, captures = 0u;
+    /* 'c' = capture, 'd' = stream-off (csidiag tail),
+     * 'p' = power_on (imx219 command), 'o' = power_off. */
+    const char *seq = "cdcccpcdpccocdc";
+    for (const char *op = seq; *op != '\0'; op++) {
+        if (*op == 'd') {
+            imx219_session_note_stream_off(&s);
+        } else if (*op == 'p') {
+            imx219_session_note_power_on(&s, true);
+        } else if (*op == 'o') {
+            imx219_session_note_power_off(&s);
+        } else {
+            TEST_ASSERT_EQUAL_INT(0, run_capture(&s, &f));
+            TEST_ASSERT_EQUAL_INT(IMX219_SENSOR_STREAMING, s.sensor);
+            for (uint32_t i = 0; i < f.n; i++) {
+                setups   += (f.log[i] == 'R') ? 1u : 0u;
+                restarts += (f.log[i] == 'S') ? 1u : 0u;
+            }
+            captures++;
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT(1u, setups);
+    TEST_ASSERT_EQUAL_UINT(9u, captures);
+    /* Initial bring-up + restarts after d, p, d+p, o, d. */
+    TEST_ASSERT_EQUAL_UINT(6u, restarts);
+    TEST_ASSERT_EQUAL_UINT32(9u, s.capture_seq);
+}
+
+/* pi_mutex has no recursion check: a helper that calls a public,
+ * locking imx219_* function while the lock is held would hang its task
+ * forever. imx219_session_lock() refuses instead, and the lock stays
+ * usable. */
+static void test_imx219_session_lock_refuses_recursion(void)
+{
+    struct imx219_session s = IMX219_SESSION_INIT;
+    TEST_ASSERT_EQUAL_INT(IMX219_SESS_ERR_ARGS, imx219_session_lock(NULL));
+    TEST_ASSERT_EQUAL_INT(0, imx219_session_lock(&s));
+    TEST_ASSERT_EQUAL_INT(IMX219_SESS_ERR_RECURSIVE, imx219_session_lock(&s));
+    TEST_ASSERT_TRUE(pi_mutex_held_by_self(&s.lock));   /* still ours, once */
+    imx219_session_unlock(&s);
+    TEST_ASSERT_FALSE(pi_mutex_held_by_self(&s.lock));
+    TEST_ASSERT_EQUAL_INT(0, imx219_session_lock(&s));
+    imx219_session_unlock(&s);
+}
+
+/* The driver-shaped case: a capture step (running under the lock)
+ * calls a public wrapper, modelled by a step that takes the session
+ * lock. The capture fails with IMX219_SESS_ERR_RECURSIVE and returns;
+ * the next capture works. */
+static struct imx219_session recursive_sess = IMX219_SESSION_INIT;
+
+static int fake_stream_on_recursive(void *ctx)
+{
+    struct fake_cam *f = ctx;
+    fake_log(f, 'S');
+    int rc = imx219_session_lock(&recursive_sess);
+    if (rc == 0) {
+        imx219_session_unlock(&recursive_sess);   /* not reached when refused */
+    }
+    return rc;
+}
+
+static void test_imx219_runner_helper_calling_public_fails_fast(void)
+{
+    struct imx219_session_ops ops = fake_ops;
+    ops.stream_on = fake_stream_on_recursive;
+    struct fake_cam f = {0};
+    pi_mutex_init(&recursive_sess.lock);
+    recursive_sess.channel_open = false;
+    recursive_sess.sensor = IMX219_SENSOR_OFF;
+    recursive_sess.capture_seq = 0u;
+
+    TEST_ASSERT_EQUAL_INT(0, imx219_session_lock(&recursive_sess));
+    int rc = imx219_session_capture_locked(&recursive_sess, &ops, &f, NULL);
+    imx219_session_unlock(&recursive_sess);
+    TEST_ASSERT_EQUAL_INT(IMX219_SESS_ERR_RECURSIVE, rc);
+    TEST_ASSERT_EQUAL_STRING("PRMS", f.log);
+    TEST_ASSERT_FALSE(pi_mutex_held_by_self(&recursive_sess.lock));
+
+    f.n = 0u;
+    f.log[0] = '\0';
+    TEST_ASSERT_EQUAL_INT(0, imx219_session_lock(&recursive_sess));
+    rc = imx219_session_capture_locked(&recursive_sess, &fake_ops, &f, NULL);
+    imx219_session_unlock(&recursive_sess);
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_EQUAL_STRING("MSTC", f.log);
+}
+
+/* The session lock is a real sleeping mutex: a second task asking for
+ * it while a capture holds it waits until the capture lets go. */
+static struct imx219_session lock_sess = IMX219_SESSION_INIT;
+static volatile int lock_waiter_got;
+static volatile int lock_waiter_done;
+
+static void lock_waiter_entry(void *arg)
+{
+    (void)arg;
+    if (imx219_session_lock(&lock_sess) != 0) {
+        lock_waiter_done = 1;
+        task_exit();
+    }
+    lock_waiter_got = 1;
+    imx219_session_unlock(&lock_sess);
+    lock_waiter_done = 1;
+    task_exit();
+}
+
+static void test_imx219_session_lock_blocks_second_task(void)
+{
+    lock_waiter_got  = 0;
+    lock_waiter_done = 0;
+    pi_mutex_init(&lock_sess.lock);
+
+    TEST_ASSERT_EQUAL_INT(0, imx219_session_lock(&lock_sess));
+    struct task *t = task_create_with_priority("imx219_lockw", lock_waiter_entry,
+                                               NULL, TASK_PRIORITY_NORMAL);
+    if (t == NULL) {
+        imx219_session_unlock(&lock_sess);
+    }
+    TEST_ASSERT_NOT_NULL(t);
+    task_set_affinity(t, 0);
+    scheduler_add_task_to_cpu(t, 0);
+    /* Give the waiter time to run and block on the lock. */
+    task_sleep_ms(30);
+    int got_while_held = lock_waiter_got;
+    bool waiter_queued = (lock_sess.lock.wait_head != NULL);
+    imx219_session_unlock(&lock_sess);
+    for (uint32_t ms = 0; ms < 2000u && !lock_waiter_done; ms++) {
+        task_sleep_ms(1);
+    }
+    if (!lock_waiter_done) {
+        scheduler_terminate_task(t);
+        task_destroy(t);
+    }
+    TEST_ASSERT_EQUAL_INT(0, got_while_held);
+    TEST_ASSERT_TRUE_MESSAGE(waiter_queued, "second task did not block on the lock");
+    TEST_ASSERT_EQUAL_INT(1, lock_waiter_got);
+    TEST_ASSERT_EQUAL_INT(1, lock_waiter_done);
+}
+
 /*
  * Test: imx219_streaming_enable / _disable return -1 on QEMU
  * (stub path) and validate the I²C parameter encoding constants
@@ -2269,6 +3119,32 @@ int test_suite_camera(void)
     RUN_TEST(test_camrtc_frame_buffer_accessors);
     RUN_TEST(test_camrtc_memoryinfo_overlay_roundtrip);
     RUN_TEST(test_imx219_streaming_constants_and_stubs);
+    RUN_TEST(test_imx219_session_fresh_needs_full_bringup);
+    RUN_TEST(test_imx219_session_stream_off_restarts_streaming);
+    RUN_TEST(test_imx219_session_power_on_while_streaming_restarts);
+    RUN_TEST(test_imx219_session_power_off_powers_and_restreams);
+    RUN_TEST(test_imx219_session_failed_stream_on_stays_pending);
+    RUN_TEST(test_imx219_session_seq_per_channel);
+    RUN_TEST(test_imx219_runner_refuses_without_lock);
+    RUN_TEST(test_imx219_runner_full_bringup_then_capture_only);
+    RUN_TEST(test_imx219_runner_restreams_after_csidiag_stream_off);
+    RUN_TEST(test_imx219_runner_restreams_after_imx219_power_on);
+    RUN_TEST(test_imx219_runner_powers_on_after_power_off);
+    RUN_TEST(test_imx219_runner_no_frame_restarts_stream);
+    RUN_TEST(test_imx219_runner_step_failures);
+    RUN_TEST(test_imx219_session_mixed_order_one_channel_setup);
+    RUN_TEST(test_imx219_session_lock_blocks_second_task);
+    RUN_TEST(test_imx219_session_lock_refuses_recursion);
+    RUN_TEST(test_imx219_runner_helper_calling_public_fails_fast);
+    RUN_TEST(test_imx219_funnel_sized_table_stops_stream);
+    RUN_TEST(test_imx219_funnel_mode_select_on_off);
+    RUN_TEST(test_imx219_funnel_refuses_wide_mode_select);
+    RUN_TEST(test_imx219_funnel_sw_reset_stops_stream);
+    RUN_TEST(test_imx219_funnel_stops_at_failure);
+    RUN_TEST(test_camera_bayer_stats_mock_known_values);
+    RUN_TEST(test_camera_bayer_stats_t_r16_channel_mapping);
+    RUN_TEST(test_camera_bayer_stats_bad_args);
+    RUN_TEST(test_camera_last_frame);
     RUN_TEST(test_tegra_i2c_write_reg16_val16_arg_validation);
     return UnityEnd();
 }

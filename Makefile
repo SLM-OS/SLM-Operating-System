@@ -1729,8 +1729,16 @@ check-cam-i2c-cold-order:
 	@python3 scripts/check-cam-i2c-cold-order.py kernel/src/main.c --cold kernel/drivers/i2c/i2c_tegra_cold.c --imx219 kernel/drivers/camera/imx219.c
 	@out="$$(bash scripts/tests/test-check-cam-i2c-cold-order.sh 2>&1)" || { echo "$$out"; exit 1; }
 
+# #1235: every IMX219 sensor-state change reaches the capture session
+# through the register funnel, under the session lock, so a capture
+# after a stream-off restarts streaming.
+.PHONY: check-imx219-session
+check-imx219-session:
+	@python3 scripts/check-imx219-session.py
+	@out="$$(bash scripts/tests/test-check-imx219-session.sh 2>&1)" || { echo "$$out"; exit 1; }
+
 .PHONY: test
-test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-cam-i2c-cold-order test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
+test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-cam-i2c-cold-order check-imx219-session test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
 	@echo "Running kernel tests..."
 	@rm -f $(TEST_OUTPUT)
 ifeq ($(PLATFORM),X86_64)

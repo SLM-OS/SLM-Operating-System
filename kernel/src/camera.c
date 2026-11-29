@@ -23,6 +23,18 @@
 
 #include "imx219.h"   /* imx219_capture_one_frame, IMX219_ERR_NOT_POWERED */
 
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+/* Descriptor of the last successful IMX219 capture, for
+ * camera_last_frame (statistics without a second capture). Cleared
+ * before each capture. The descriptor is not locked and the frame
+ * buffer it points at belongs to the driver: a capture running in
+ * another task can overwrite the pixels while a reader scans them,
+ * which costs a mixed frame in the statistics, never a stray access
+ * (the buffer is a fixed carveout). */
+static struct camera_frame g_last_imx219;
+static bool                g_last_imx219_valid;
+#endif
+
 /* The embed file declares these as global symbols when MOCK_CAMERA_FRAME
  * is ON. Both are weak so kernels built with MOCK_CAMERA_FRAME=OFF link
  * cleanly — camera_open("mock") then reports "backend not built". */
@@ -219,7 +231,16 @@ int camera_open(const char *name, struct camera_frame *out)
 
     if (strcmp(name, "imx219-0") == 0) {
 #if defined(PLATFORM_JETSON_ORIN_NANO)
-        return camera_open_rc_from_imx219(imx219_capture_one_frame(out));
+        /* The frame buffer is about to be rewritten: until this capture
+         * succeeds there is no complete last frame to hand out. */
+        g_last_imx219_valid = false;
+        int rc = camera_open_rc_from_imx219(imx219_capture_one_frame(out));
+        if (rc != 0) {
+            return rc;
+        }
+        g_last_imx219       = *out;
+        g_last_imx219_valid = true;
+        return 0;
 #else
         return -2;
 #endif
@@ -468,4 +489,151 @@ uint32_t camera_flatfield_get(uint32_t i, uint32_t j)
 uint32_t camera_flatfield_anchor(uint32_t mode)
 {
     return flatfield_anchor_for(mode);
+}
+
+/* ---- Frame statistics (#1235) ---- */
+
+/* Full 10-bit sample at pixel `idx`. T_R16 keeps the RAW10 value in
+ * bits [15:6] of a little-endian u16; RAW10 packed keeps the high 8
+ * bits in bytes 0..3 of each 5-byte group and the low 2 bits of pixel
+ * k in bits [2k+1:2k] of byte 4 (MIPI CSI-2 RAW10). */
+static inline uint16_t pixel_10bit(const uint8_t *buf, uint32_t idx,
+                                   uint32_t format)
+{
+    if (format == CAMERA_FORMAT_T_R16) {
+        uint16_t v = (uint16_t)((uint16_t)buf[idx * 2u]
+                                | ((uint16_t)buf[idx * 2u + 1u] << 8));
+        return (uint16_t)(v >> 6);
+    }
+    uint32_t group  = idx >> 2;
+    uint32_t in_grp = idx & 3u;
+    uint16_t hi = buf[group * 5u + in_grp];
+    uint16_t lo = (uint16_t)((buf[group * 5u + 4u] >> (in_grp * 2u)) & 3u);
+    return (uint16_t)((hi << 2) | lo);
+}
+
+int camera_bayer_stats(const uint8_t *data, size_t data_len,
+                       uint32_t width, uint32_t height,
+                       uint32_t bayer, uint32_t format,
+                       struct camera_bayer_stats *out)
+{
+    if (data == NULL || out == NULL) {
+        return -1;
+    }
+    if (bayer != CAMERA_BAYER_RGGB) {
+        return -2;
+    }
+    if (width == 0u || height == 0u || (width & 1u) || (height & 1u)) {
+        return -2;
+    }
+    uint64_t pixels = (uint64_t)width * height;
+    uint64_t need;
+    if (format == CAMERA_FORMAT_T_R16) {
+        need = pixels * 2u;
+    } else if (format == CAMERA_FORMAT_RAW10_PACKED) {
+        if ((width & 3u) != 0u) {
+            return -2;
+        }
+        need = pixels * 10u / 8u;
+    } else {
+        return -2;
+    }
+    if ((uint64_t)data_len < need) {
+        return -1;
+    }
+
+    memset(out, 0, sizeof(*out));
+    uint32_t last_zero_row[CAMERA_BAYER_CH_COUNT];
+    for (uint32_t ch = 0; ch < CAMERA_BAYER_CH_COUNT; ch++) {
+        out->min[ch] = UINT16_MAX;
+        out->zero_row_min[ch] = UINT32_MAX;
+        out->zero_col_min[ch] = UINT32_MAX;
+        last_zero_row[ch] = UINT32_MAX;
+    }
+    for (uint32_t r = 0; r < height; r++) {
+        uint32_t row_ch = (r & 1u) * 2u;   /* R/Gr rows, then Gb/B rows */
+        uint32_t base   = r * width;
+        for (uint32_t c = 0; c < width; c++) {
+            uint32_t ch = row_ch + (c & 1u);
+            uint16_t v  = pixel_10bit(data, base + c, format);
+            if (v == 0u) {
+                out->zero_count[ch]++;
+                if (last_zero_row[ch] != r) {
+                    last_zero_row[ch] = r;
+                    out->zero_rows[ch]++;
+                }
+                if (r < out->zero_row_min[ch]) {
+                    out->zero_row_min[ch] = r;
+                }
+                if (r > out->zero_row_max[ch]) {
+                    out->zero_row_max[ch] = r;
+                }
+                if (c < out->zero_col_min[ch]) {
+                    out->zero_col_min[ch] = c;
+                }
+                if (c > out->zero_col_max[ch]) {
+                    out->zero_col_max[ch] = c;
+                }
+            }
+            out->count[ch]++;
+            out->sum[ch]   += v;
+            out->sumsq[ch] += (uint64_t)v * v;
+            if (v < out->min[ch]) {
+                out->min[ch] = v;
+            }
+            if (v > out->max[ch]) {
+                out->max[ch] = v;
+            }
+            out->hist[ch][v >> 6]++;
+        }
+    }
+    return 0;
+}
+
+int camera_bayer_mean_var_milli(const struct camera_bayer_stats *st,
+                                uint32_t ch,
+                                uint32_t *mean_milli,
+                                uint32_t *var_milli)
+{
+    if (st == NULL || mean_milli == NULL || var_milli == NULL
+        || ch >= CAMERA_BAYER_CH_COUNT) {
+        return -1;
+    }
+    uint64_t n = st->count[ch];
+    if (n == 0u) {
+        *mean_milli = 0u;
+        *var_milli  = 0u;
+        return 0;
+    }
+    uint64_t s = st->sum[ch];
+    uint64_t q = st->sumsq[ch];
+    *mean_milli = (uint32_t)(s * 1000u / n);
+    /* n * var = sumsq - sum^2 / n. Every term stays below 2^64 for a
+     * 10-bit frame of up to ~4 M samples per channel (q*n <= 1023^2 *
+     * n^2). The first division keeps the x1000 scaling in range. */
+    uint64_t nvar_n = q * n - s * s;           /* n^2 * var */
+    *var_milli = (uint32_t)((nvar_n / n) * 1000u / n);
+    return 0;
+}
+
+int camera_last_frame(const char *name, struct camera_frame *out)
+{
+    if (name == NULL || out == NULL) {
+        return -1;
+    }
+    if (strcmp(name, "mock") == 0) {
+        return camera_open("mock", out);
+    }
+    if (strcmp(name, "imx219-0") == 0) {
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+        if (!g_last_imx219_valid) {
+            return -3;
+        }
+        *out = g_last_imx219;
+        return 0;
+#else
+        return -2;
+#endif
+    }
+    return -1;
 }

@@ -18,9 +18,10 @@ decision table. This script checks only the wiring around it:
                only through their `ops` table (no direct bpmp_* /
                tegra_i2c_init / tegra_i2c_cam_* call and no MMIO), so the
                QEMU mock tests cover the real order.
-  --imx219 F   imx219_power_on brings the bus up through
-               tegra_i2c_cam_bring_up() and never calls tegra_i2c_init or
-               tegra_i2c_cam_cold directly.
+  --imx219 F   imx219_power_on (or, when it is a thin locking wrapper,
+               its static body imx219_power_on_hw) brings the bus up
+               through tegra_i2c_cam_bring_up() exactly once and never
+               calls tegra_i2c_init or tegra_i2c_cam_cold directly.
 
 Usage: check-cam-i2c-cold-order.py [main.c] [--cold FILE] [--imx219 FILE]
        (default main.c: kernel/src/main.c)
@@ -82,19 +83,29 @@ def check_imx219(path):
     errors = []
     with open(path, encoding="utf-8", errors="replace") as f:
         lines = strip_comments(f.read()).split("\n")
-    body = function_body(lines, "imx219_power_on")
-    if body is None:
-        return ["imx219_power_on not found"]
-    calls = [j for j, line in body if re.search(r"\btegra_i2c_cam_bring_up\s*\(\s*\)", line)]
-    if len(calls) != 1:
-        errors.append(f"imx219_power_on calls tegra_i2c_cam_bring_up() {len(calls)} times, "
-                      "expected once")
-    for j, line in body:
-        m = re.search(r"(?<![>.\w])(tegra_i2c_init|tegra_i2c_cam_cold|tegra_i2c_cold_run|"
-                      r"tegra_i2c_bring_up_ops)\s*\(", line)
-        if m:
-            errors.append(f"line {j + 1}: imx219_power_on calls {m.group(1)}() directly; "
-                          "bring the bus up with tegra_i2c_cam_bring_up()")
+    # The power-up sequence lives in imx219_power_on, or, where that is a
+    # thin locking wrapper (#1235 capture session lock), in its static
+    # body imx219_power_on_hw. The step-5 rules apply to the sequence;
+    # neither function may bring the bus up any other way.
+    names = ["imx219_power_on"]
+    if function_body(lines, "imx219_power_on_hw") is not None:
+        names.append("imx219_power_on_hw")
+    seq = names[-1]
+    for name in names:
+        body = function_body(lines, name)
+        if body is None:
+            return [f"{name} not found"]
+        calls = [j for j, line in body if re.search(r"\btegra_i2c_cam_bring_up\s*\(\s*\)", line)]
+        want = 1 if name == seq else 0
+        if len(calls) != want:
+            errors.append(f"{name} calls tegra_i2c_cam_bring_up() {len(calls)} times, "
+                          f"expected {'once' if want else 'never (the sequence is in ' + seq + ')'}")
+        for j, line in body:
+            m = re.search(r"(?<![>.\w])(tegra_i2c_init|tegra_i2c_cam_cold|tegra_i2c_cold_run|"
+                          r"tegra_i2c_bring_up_ops)\s*\(", line)
+            if m:
+                errors.append(f"line {j + 1}: {name} calls {m.group(1)}() directly; "
+                              "bring the bus up with tegra_i2c_cam_bring_up()")
     return errors
 
 

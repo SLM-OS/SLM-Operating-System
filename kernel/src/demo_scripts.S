@@ -131,6 +131,16 @@ demo_camera_flatfield_lua_start:
     .incbin xstr(DEMO_CAMERA_FLATFIELD_LUA_PATH)
 demo_camera_flatfield_lua_end:
 
+    /* IMX219 capture metrics (#1235): greppable key=value rows for
+     * back-to-back captures, Bayer statistics, gain/exposure response
+     * and the MNIST result. */
+    .global demo_camera_metrics_lua_start
+    .global demo_camera_metrics_lua_end
+    .align 4
+demo_camera_metrics_lua_start:
+    .incbin xstr(DEMO_CAMERA_METRICS_LUA_PATH)
+demo_camera_metrics_lua_end:
+
 #if defined(__ELF__) && (defined(__x86_64__) || defined(__i386__))
     .section .note.GNU-stack, "", @progbits
 #endif
