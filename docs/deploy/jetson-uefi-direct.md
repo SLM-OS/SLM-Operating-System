@@ -337,6 +337,8 @@ to the next boot option.
 | `make test` | `kernel/tests/test_efi_reloc.c`: relocation decisions on synthetic memory maps, boot-source default. `kernel/tests/test_boot_models.c`: the model loader against a fake firmware (every failure path), range picking, kernel checks, reservation, `/boot/models`, zero-copy load |
 | `make test-qemu-uefi` | Boots the QEMU_VIRT `slmos.bin` under QEMU's AArch64 UEFI (AAVMF) twice: in place, and with ImageBase forced to a non-RAM address so the stub must relocate. Then `scripts/test-qemu-uefi-models.sh` boots with a small GGUF on the virtual disk and with no file, a read error (QEMU blkdebug), a file too big and no memory. Needs `qemu-efi-aarch64` and `mtools` |
 | `make test-jetson-uefi-layout` | Structural checks on the Jetson ELF: early VBAR table, MMU-off arms, VA cleaning (no set/way), ImageBase == link address, HCR_EL2 read-modify-write, inherited PAN cleared after the E2H flip (#1079), nothing with file contents past `__data_end` (#1224) |
+| `make check-cam-i2c-cold-order` | The cam_i2c cold sequence reaches BPMP and the controller only through its ops table, and `main.c` / `imx219.c` call the right entry points (#1235) |
+| `make check-imx219-session` | Every IMX219 register write goes through `imx219_session_write_table`, and every public `imx219_*` function is a thin locking wrapper (#1235) |
 
 `scripts/qemu-uefi-boot.sh` is the script behind `test-qemu-uefi`; it
 accepts `FORCE_IMAGE_BASE=` and `QEMU_ACPI=` for manual runs, and the
@@ -355,7 +357,7 @@ variables its header lists for models and shell input.
 | BPMP | IVC handshake and MRQ calls work |
 | USB / network | Works (#1084). `xhci_init` brings XUSB up from cold (see [XUSB cold bring-up](#xusb-cold-bring-up)); the hub on usb2-1 and the RTL8153 behind it enumerate, CDC-ECM binds; DHCP, ping and the telnet shell work. USB2 only: the SuperSpeed lanes are not used |
 | Camera RCE | Works: `rcediag` completes HELLO, PING and `CH_SETUP`. MB2 loads the RCE firmware before UEFI, and `camrtc_init` powers RCE through BPMP the same way it does after kexec |
-| Camera I2C / IMX219 | Works (#1235): UEFI leaves cam_i2c (I2C3, `0x03180000`) unclocked, so right after `bpmp_init` `main.c` calls `tegra_i2c_cam_boot_hook(bpmp_rc)`, which on a UEFI-direct boot with BPMP up runs `tegra_i2c_cam_cold()` (`kernel/drivers/i2c/i2c_tegra_cold.c`): clock parent PLLP_OUT0, 136 MHz div-clk (refused if BPMP grants another rate), clock on (checked with `CMD_CLK_IS_ENABLED`), reset pulse, then the usual controller programming. Its `cam_i2c cold:` boot line reports the result. `imx219` reads CHIP_ID 0x0219 and prints the clock, controller registers, pad pinmux (already I2C3 after UEFI) and GPIOs as `key=value` lines |
+| Camera I2C / IMX219 | Works (#1235; see [IMX219 camera](#imx219-camera-1235)): `imx219` reads CHIP_ID 0x0219, `csidiag` captures (status=1), and Lua capture, `camera_sweep.lua`, `camera_flatfield.lua` and `demo_imx219_mnist.lua` run. Capture after a kexec boot is currently broken by an unrelated RCE `CH_SETUP` rejection (#1296), not by this work |
 | GPU | Works (#1088). Brought up from cold during boot (see [GA10B cold bring-up](#ga10b-cold-bring-up)); the MNIST GPU pipeline (`slm.gpu_run_mnist`, `slm.model_infer_file` with `gpu use inference on`) runs on an SLM-OS-created channel. The sched and eviction GPU consumers and the operator library run on the same channel (#1092, PR #1095; see [Scheduler and eviction GPU consumers](#scheduler-and-eviction-gpu-consumers-1092)) |
 | PCIe | No backend on Jetson on either path (`pcie: no backend available`); nothing to gate |
 | Models from disk | Works ([ADR 0002](../adr/0002-uefi-model-delivery.md), [Models on disk](#models-on-disk)): a 1.04 GiB GGUF reads in 780 ms from NVMe, 68 s from SD; 20/20 cold boots verified it, 55.6 s from power-on to `slmos>`; `slm load` takes 346 ms |
@@ -391,6 +393,75 @@ USB2 root port is enumerated without waiting for a re-plug, and devices
 are addressed with `ADDRESS_DEVICE` (BSR=0) so the controller assigns
 the USB address. The kexec-only paths (slot handoff, retained-address
 probes) are skipped.
+
+### IMX219 camera (#1235)
+
+UEFI leaves the camera I2C controller (`cam_i2c`, `0x03180000`)
+unclocked. That controller is I2C3 (tegra234.dtsi gives it
+`TEGRA234_CLK_I2C3`, parent `PLLP_OUT0`, and `TEGRA234_RESET_I2C3`).
+SLM-OS used I2C2's ids until #1235, and the kexec path worked only
+because Linux had left I2C3 running. BPMP reports the other camera
+blocks (extperiph1, VI, NVCSI, NVCSILP, the VI and ISPA power domains)
+off on both boot paths, even under idle Linux, and SLM-OS already
+powers them itself. The RCE clocks read on after a UEFI-direct boot
+because `camrtc_init` turns them on.
+
+Right after `bpmp_init`, `main.c` calls
+`tegra_i2c_cam_boot_hook(bpmp_rc)` (`kernel/drivers/i2c/i2c_tegra_cold.c`).
+After kexec, or without BPMP, it does nothing. On a UEFI-direct boot it
+runs `tegra_i2c_cam_cold()`:
+
+1. Clock parent `PLLP_OUT0` (checked against what BPMP reports).
+2. Div-clk rate 136 MHz; a rate more than 1% off is refused, because
+   the 100 kHz bus timing depends on it.
+3. Clock enable, checked with `CMD_CLK_IS_ENABLED`.
+4. Reset pulse (a plain deassert if BPMP refuses the pulse).
+5. `tegra_i2c_init`, the first controller register access.
+
+Every step before 5 is a BPMP call, so a refusal leaves the controller
+untouched. The boot log reports the result:
+
+```
+cam_i2c cold: I2C3 parent=102 rate=136000000 Hz, clock on, reset pulsed, controller programmed
+```
+
+A bus counts as powered only once `tegra_i2c_init` has succeeded on it
+(`tegra_i2c_bus_is_powered`). Every `tegra_i2c_*` entry point refuses an
+unpowered bus with -6 (`TEGRA_I2C_ERR_NOT_POWERED`) before any MMIO, and
+`camera_open` turns that into -4 (`slm.camera.ERR_NOT_POWERED`). An init
+that reached the controller but timed out is -7
+(`IMX219_ERR_BUS_WEDGED`). That state is sticky until
+`slm.camera.imx219_session_reset()`. If the boot-time run failed, the
+`imx219` command and the first capture retry the cold sequence.
+
+The capture session now tracks the RCE channel and the sensor state
+separately. Before this change, a capture after `csidiag` or `imx219`
+failed with status=14 (FALCON_ERROR, FRAME_START_TIMEOUT), because
+those commands leave the sensor in standby
+(`docs/jetson-camera-imx219-driver-notes.md`, "Capture session").
+
+`camstate` prints the camera clocks and power domains from BPMP queries
+only (no camera MMIO), so it is safe on either boot path.
+
+Measured on jetson-nano-1 at `6c8b7dba` (lab lights off, so frames sit
+at the black-level pedestal):
+
+| Check | Result |
+|---|---|
+| `imx219` | `chip_id=0x0219`, `cam_i2c_powered=1`, pads already in I2C3 function |
+| `csidiag` | status=1, 1640x1232 T_R16, also after every Lua run below |
+| `lua-admin /mnt/files/camera_metrics.lua 20 imx219-0 reopen zeros` | 57/57 captures; 20/20 back-to-back, 5/5 after a close and re-open; SOF to EOF 23.279 ms, std 38 ns |
+| `demo_imx219_mnist.lua` | open 327 ms cold, 42 ms warm; capture 65 ms; preprocess 47 ms; inference 2 ms (kexec, PR #818: 390 / 188 / 191 / 4 ms) |
+| `camera_sweep.lua`, `camera_flatfield.lua capture` / `sweep` | Run clean; vignette 4.4% on the dark scene |
+
+Still pending: the gain/exposure response (needs a lit scene), and
+`boot_test` on both boot paths plus the Jetson suite. Samples in the
+odd (Gb/B) rows of a right-edge band, columns about 1616-1639, read
+zero; the cause is not established (driver notes, "Metrics").
+
+On a kexec boot, capture is currently broken by an unrelated RCE
+`CH_SETUP` rejection (status=130, `RTCPU_CH_ERR_UNKNOWN_TAG`, #1296).
+The `imx219` command still works there.
 
 ### GA10B cold bring-up
 
@@ -833,6 +904,8 @@ where the two disagree.
 | `Unhandled Exception in EL3` later in boot | A driver touched an unpowered block (or an unbacked register); power it first or gate it on `boot_source_is_uefi()` |
 | `xusb-cold: step N/5` is the last console line | The step stopped the board: 1-2 are BPMP calls, 3 pads/fuse MMIO, 4 FPCI, 5 the CNR wait |
 | `xusb-cold: controller not ready, USBSTS=...` | CNR never cleared: the falcon did not start from IFR firmware |
+| `cam_i2c cold: ... controller left unpowered` at boot, or `imx219: cam_i2c not powered` | BPMP refused a step of the cam_i2c cold run (the line names it); `camstate` shows the I2C3 clock as BPMP sees it. No controller register was touched |
+| `imx219: cam_i2c controller wedged after init` | `tegra_i2c_init` timed out on a clocked controller (-7). Sticky until `slm.camera.imx219_session_reset()` from `lua-admin` |
 | `cdc_ecm: no USB device` after a UEFI boot | No connected USB2 root port at enumeration; check the `xhci: cold boot — device on USB2 PORTSC[...]` line |
 | Board stuck in SLM-OS on every power cycle | A `BOOTAA64.efi` reached the NVMe ESP, or BootOrder was changed. Pick the SD entry from the UEFI boot manager (F11 at the prompt, via `serial_send keys=["F11"]`) and fix it from Linux |
 | `GA10B cold bring-up stopped at step N` at boot | The log names the step; `nvgpu cold` resumes from it. `acr`/`pmu`/`falcons` failures print the falcon mailboxes and the PMU's RISC-V debug-buffer lines (`pmu-fw:`) |

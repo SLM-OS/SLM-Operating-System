@@ -249,8 +249,8 @@
  * GPIO:            0x02200000
  * Pinmux:          0x02430000
  * I2C1:            0x03160000
- * I2C2:            0x03180000
- * I2C3:            0x031B0000
+ * I2C3 (cam_i2c):  0x03180000  (DT alias i2c2; clock/reset are I2C3's)
+ * I2C6:            0x031B0000
  * SPI1:            0x03210000
  * SPI2:            0x03230000
  * PWM1-4:          0x03280000 - 0x032F0000

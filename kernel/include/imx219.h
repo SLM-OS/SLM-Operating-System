@@ -132,8 +132,9 @@ int imx219_power_on(void);
  * tegra_i2c_cam_bus. Otherwise, on the kexec path (Linux left the
  * controller clocked) it runs tegra_i2c_init; after a UEFI-direct boot
  * the controller is unclocked and tegra_i2c_init alone would touch its
- * MMIO, so it is only reached through a cold bring-up that clocks the
- * controller first (none on this branch: the UEFI arm skips).
+ * MMIO, so it is only reached through the cold bring-up that clocks the
+ * controller first (tegra_i2c_cam_bring_up -> tegra_i2c_cold_run,
+ * i2c_tegra_cold.c; #1235).
  *
  * Returns 0 when the bus is powered, IMX219_ERR_NOT_POWERED when the
  * bring-up was skipped or failed before any controller MMIO, and
@@ -310,10 +311,11 @@ uint16_t imx219_get_runtime_exposure(void);
  * into the kernel-owned IMX219 frame-buffer carveout at
  * `CAMRTC_FRAME_BUFFER_PHYS`.
  *
- * Every call first checks the cam_i2c bus with
- * imx219_cam_bus_ensure_powered(); if the bus cannot be powered it
- * returns IMX219_ERR_NOT_POWERED before step 1, so neither I2C MMIO nor
- * the RCE session bring-up happens.
+ * Every call takes the session lock and first checks the cam_i2c bus
+ * with imx219_cam_bus_check() under it; if the bus cannot be powered
+ * it returns IMX219_ERR_NOT_POWERED (IMX219_ERR_BUS_WEDGED for a wedged
+ * controller) before step 1, so neither I2C MMIO nor the RCE session
+ * bring-up happens.
  *
  * The first call after boot (or after `imx219_session_close`) walks
  * the full bring-up pipeline:

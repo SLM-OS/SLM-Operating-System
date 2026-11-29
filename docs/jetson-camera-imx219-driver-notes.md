@@ -1,10 +1,12 @@
-# IMX219 Sensor Driver Notes (Linux Reference Read)
+# IMX219 Sensor Driver Notes
 
-Notes from a code-read of the Linux mainline IMX219 driver, distilled
-into what SLM-OS needs to write a minimal bring-up. Companion to
-`docs/jetson-camera-imx219-plan.md` (see "IMX219 sensor driver",
-lines 174-192). Pure I2C-side state machine; no CSI lane manipulation
-lives in this driver.
+Two parts. The first is a code-read of the Linux mainline IMX219
+driver, distilled into what SLM-OS needed for a minimal bring-up (pure
+I2C-side state machine; no CSI lane manipulation lives in that driver).
+The second, "SLM-OS driver (as built)", records what the SLM-OS driver
+does on both Jetson boot paths: bring-up order, the cam_i2c bus guard,
+session state and locking, the register-write funnel and the metrics
+(PRs #813-#836, #1235). Companion to `docs/jetson-camera-imx219-plan.md`.
 
 ---
 
@@ -49,13 +51,12 @@ question (see "Open questions").
 - Upstream URL:
   `https://raw.githubusercontent.com/torvalds/linux/v6.12/drivers/i2c/busses/i2c-tegra.c`
 - Local cache: `~/slmos-ref/linux/linux-i2c-tegra.c` (1979 lines, GPL-2.0)
-- Why cached: the SLM-OS Tegra HSI2C controller driver (Pre-Hardware
-  Task #1 in `jetson-camera-imx219-plan.md`) needs the `I2C_CNFG`,
+- Why cached: the SLM-OS Tegra HSI2C controller driver
+  (`kernel/drivers/i2c/`) was written from its `I2C_CNFG`,
   `I2C_STATUS`, `I2C_TX_FIFO`, `I2C_RX_FIFO`, packet-mode header
   format, and FIFO-word layout. This file is the only practical
   programmer's reference for the Tegra234 packet-mode HSI2C block;
-  the Orin TRM is partial. Future sessions writing the SLM-OS HSI2C
-  driver should read from this cache instead of re-fetching.
+  the Orin TRM is partial. Read the cache instead of re-fetching.
 
 ---
 
@@ -124,10 +125,11 @@ appear at the head of `imx219_common_regs[]` and are mandatory.
 
 ## Bring-up sequence
 
-Power supplies (VANA 2.8V, VDIG 1.8V, VDDL 1.2V) are assumed already
-on, since SLM-OS inherits Linux's powered state across kexec. SLM-OS
-must NOT toggle reset GPIO without first verifying supplies are on, or
-the part will brown-out. Steps below are what SLM-OS must do.
+Power supplies (VANA 2.8V, VDIG 1.8V, VDDL 1.2V) must be on before
+XCLR is toggled, or the part will brown out. On the Orin Nano carrier
+they are on without any action from Linux or SLM-OS, on both boot
+paths (see "SLM-OS driver (as built)"). Steps below are the Linux
+sequence; SLM-OS's version is under "Bring-up order".
 
 1. **XCLK, then the XCLR edge.** Linux applies the DT's 24 MHz
    assigned-clock-rate at probe and enables xclk in `imx219_power_on`;
@@ -139,13 +141,6 @@ the part will brown-out. Steps below are what SLM-OS must do.
    low phase is what gives the sensor the same clean edge as on the
    kexec path.
    *Shape:* GPIO writes (no I2C).
-
-   The I2C controller itself is `cam_i2c` = I2C3 (clock
-   `TEGRA234_CLK_I2C3`, parent `PLLP_OUT0`, reset `TEGRA234_RESET_I2C3`,
-   tegra234.dtsi `i2c@3180000`). After kexec Linux has left it
-   clocked; after a UEFI-direct boot `tegra_i2c_cam_cold()` sets
-   parent and rate, enables the clock and pulses the reset through
-   BPMP before any controller register is touched.
 
 2. **Wait `t4 + t5` = 6200 us.** The IMX219 datasheet calls out
    this minimum delay between XCLR rising edge and the first I2C
@@ -367,10 +362,10 @@ The SLM-OS port deliberately omits most of the upstream driver:
   channel. Pipeline is static.
 - **Runtime PM** (`pm_runtime_*`). SLM-OS keeps the sensor powered
   for the lifetime of the camera task; no idle/resume cycle.
-- **Regulator framework** (`regulator_bulk_enable`). Supplies are
-  brought up by Linux pre-kexec and left on. SLM-OS must NOT
-  toggle XCLR low without first verifying the supplies are still
-  energised, but does not own the regulator state machine.
+- **Regulator framework** (`regulator_bulk_enable`). The supplies
+  are on without any software action on this carrier, after kexec
+  and after a UEFI-direct boot alike; SLM-OS does not own a
+  regulator state machine.
 - **Multi-format / flip / multi-mode selection logic**
   (`imx219_get_format_code`, `imx219_set_pad_format`, the four-deep
   `imx219_mbus_formats[]` array). SLM-OS hard-codes
@@ -398,8 +393,8 @@ What SLM-OS does need to recreate from scratch:
 - **Power-supply ordering invariant**. Linux comments
   (`imx219_supply_name[]` line 231) say "Supplies can be enabled
   in any order" — but Sony's datasheet specifies VDIG before VANA
-  before VDDL is safest. Since SLM-OS inherits Linux's already-on
-  state this doesn't matter at boot, but if SLM-OS ever
+  before VDDL is safest. The supplies are already on at boot on
+  both paths, so this doesn't matter today, but if SLM-OS ever
   power-cycles the camera the order must be respected.
 
 ---
@@ -443,105 +438,37 @@ What SLM-OS does need to recreate from scratch:
   origin (0,0). The bring-up math in this doc assumes that
   convention.
 
-### Capture session: RCE channel vs sensor state (#1235, November 2026)
+---
 
-PR #836 cached the capture session so that CHANNEL_SETUP runs once
-(the RCE VI channel pool has no release and runs out after ~35
-setups). Its single "session open" flag stood both for "the channel
-exists" and for "the sensor is streaming". Two callers put the sensor
-in standby without clearing it: `csidiag` (stream-off at its end) and
-the `imx219` shell command (`imx219_power_on`'s LP-11 step,
-MODE_SELECT 1->0). The next capture skipped sensor bring-up and timed
-out after the 1.5 s frame-start timeout:
+## SLM-OS driver (as built)
 
-```
-status=14 (FALCON_ERROR) err_data=0x1
-notify_bits=0x400002000000 = FRAME_START_TIMEOUT (bit 25) | CHANSEL_NO_MATCH (bit 46)
-```
+The sections above are the Linux reference read the driver was written
+from. This part records what SLM-OS does. The code is in
+`kernel/drivers/i2c/` (`i2c_tegra.c` init, `i2c_tegra_xfer.c` transfer
+engine, `i2c_tegra_cold.c` cold bring-up), `kernel/drivers/camera/imx219.c`
+(sensor and capture ops), `kernel/drivers/camera/imx219_session.c`
+(session state machine) and `kernel/src/camera.c` (`camera_open`). It
+was built in these steps: first light in PR #813, the
+`camera_open("imx219-0")` backend in PR #814, the Lua demo in PR #818,
+runtime gain and exposure in PR #827, flat-field and the cached RCE
+session in PR #836, and UEFI-direct support in #1235.
 
-Reproduced on jetson-nano-1 after a UEFI-direct boot with `csidiag`
-twice, and with `imx219` followed by a Lua capture. Closing the session
-first (`slm.camera.imx219_session_reset()`, full bring-up) made the
-next capture succeed, which isolates the cause to the skipped sensor
-restart.
+### cam_i2c is I2C3
 
-`kernel/drivers/camera/imx219_session.c` now tracks the two facts
-separately and runs the capture sequence itself
-(`imx219_session_capture_locked`) over an ops table the driver fills
-with its real steps, so the step selection is QEMU-tested with fake ops.
-A capture on an open channel re-runs mode-init and stream-on, plus
-power-on if the sensor was powered off, without a new CHANNEL_SETUP; on
-a streaming sensor it does no sensor-side I2C. A capture that ends with
-no frame (status != SUCCESS or no STATUS_IND) marks the stream stopped,
-so the next one restarts it. Gain/exposure setters write live only to
-a streaming sensor; otherwise the restart's mode-init applies them.
+The camera connectors (J17/J20, behind the `cam_i2cmux` GPIO mux) sit
+on the controller at `0x03180000`, DT label `cam_i2c`, Linux alias
+`i2c2`. That controller is the **I2C3** instance: tegra234.dtsi
+(`i2c@3180000`) gives it `TEGRA234_CLK_I2C3` with parent
+`TEGRA234_CLK_PLLP_OUT0`, and `TEGRA234_RESET_I2C3`, and its pads
+(`CAM_I2C_SCL_PP2` / `CAM_I2C_SDA_PP3`) select function I2C3. Until #1235,
+`tegra_i2c_cam_bus` used I2C2's ids (clock 49, reset 29), which
+belong to the controller at `0x0c240000`. That worked after kexec only
+because Linux had left I2C3 clocked. After a UEFI-direct boot BPMP
+reports the I2C3 clock off, and the first register access to the
+controller stopped the board ("Unhandled Exception in EL3", or a TF-A
+RAS error in IOB with `ADDR = 0x8000000003180040`).
 
-Register writes: every IMX219 register write goes through one funnel,
-`imx219_session_write_table` (driver side `imx219_write_table` and the
-single I2C writer `imx219_i2c_write_reg`), and the funnel reports each
-MODE_SELECT write to the session itself. MODE_SELECT may only be written
-as one byte: the funnel refuses, before writing anything, a table with a
-16-bit entry at 0x0100 or 0x00FF, a 1-byte entry whose value doesn't fit
-in a byte, or a width other than 1 or 2. The byte written to 0x0100 then
-decides: 0x01 is a stream start once the write succeeded, any other byte
-a stop. A write touching the software-reset register 0x0103 is a stop
-too, attempted or successful. So the session is right however a
-register table is declared. Stream start/stop
-(`imx219_mode_select_write`) is a one-entry table, and mode-init's
-stream-off comes from `imx219_common_regs[0]` (MODE_SELECT=0) through
-the same funnel, which is the one source of truth in the driver; the
-capture runner also marks the stop before mode-init in its own
-platform-independent state. `make check-imx219-session` keeps every
-write on the funnel and checks the locking below.
-
-Locking: the session carries a sleeping pi_mutex, because the callers
-really are concurrent: `csidiag`, `imx219` and plain `lua` are not
-serialized by the shell dispatcher, telnet and SSH shells run in their
-own tasks, and `slm.camera.open` / `capture` / `bayer_stats` are in the
-non-admin Lua library. A capture can hold the lock for up to ~2 s
-waiting on RCE, which is why it is not an IRQs-off spinlock. A capture
-checks the cam_i2c bus (`imx219_cam_bus_check`, the body of
-`imx219_cam_bus_ensure_powered`) under the lock, as its first step and
-before `camrtc_capture_init`, so a bus bring-up never races another
-task's capture or sensor write, and a refused capture still never starts
-RCE. The bus-level functions (`imx219_cam_bus_*`) take no session lock:
-they touch only the bus and its wedged flag.
-
-Every public `imx219_*` function is a thin wrapper: take the lock, call
-one static helper, unlock, return the helper's value. The helpers
-expect the lock held, never take it and never call a public function;
-`make check-imx219-session` enforces the shape, including the refusal
-value each wrapper returns. pi_mutex has no recursion check, so
-`imx219_session_lock` refuses (one WARN, `IMX219_SESS_ERR_RECURSIVE`)
-when the calling task already holds the lock, instead of hanging it.
-
-pi_mutex has no owner-death recovery either: a task killed while
-holding the lock leaves the camera locked, and every later camera call
-blocks, until reboot.
-
-`csidiag` reports `frame_id` from the sensor's frame counter, so it
-counts frames since streaming last started (2 right after a restart,
-hundreds after a Lua session left the sensor streaming).
-
-### Camera metrics script
-
-`lua-admin /mnt/files/camera_metrics.lua [N] [camera] [reopen] [zeros]`
-(`scripts/camera_metrics.lua`) prints `metrics <kind> key=value` rows:
-N back-to-back captures (status, err_data, notify_bits, frame_id, SOF/EOF
-in ns, wall time, per-phase summary; frame_id is the sensor's 8-bit
-counter, so monotonic is judged modulo 256), per-Bayer-channel
-mean/variance/16-bin histogram over 10 frames plus the stddev of the
-per-frame means (`slm.camera.bayer_stats`, computed in C on the last
-frame without a second capture), the gain/exposure response over the
-`camera_sweep.lua` grid plus E=400/800/1600 at A=232 D=0x0200 (each
-setting written live; the first frame after it is reported separately),
-and the MNIST argmax and logits. `metrics end` counts every capture the
-script made. The close/re-open phase is opt-in (`reopen`) because each
-one leaks an RCE channel. `zeros` adds, per Bayer frame and channel, the
-count, distinct rows and row/column range of zero samples, to tell a VI
-or packer artefact (whole rows, a band) from sensor pixels.
-
-### Tegra HSI2C — T194/T234 register set vs T210 (April 2026)
+### Tegra HSI2C: T194/T234 register set vs T210 (April 2026)
 
 Live debugging of the CHIP_ID readback turned up a non-obvious
 register-set difference between the Tegra210-era and Tegra194/234
@@ -560,7 +487,7 @@ What changed on T194/T234:
   slave responded.
 - **Mandatory CONFIG_LOAD.** Writes to `I2C_CNFG`, `I2C_CLK_DIVISOR`,
   and `I2C_INTERFACE_TIMING_*` land in staging registers and don't
-  take effect until you write `MSTR_CONFIG_LOAD` (bit 0) to
+  take effect until a write of `MSTR_CONFIG_LOAD` (bit 0) to
   `I2C_CONFIG_LOAD` at `0x08C` and poll until it self-clears.
   Skipping this leaves the bus-timing FSM running on whatever
   Linux (or the chip default) had loaded — packets complete but
@@ -580,56 +507,275 @@ and `RX_FIFO` reads back 0x02 (residual or bus capacitance, not
 real data). All four signals together = "controller is alive but
 running on wrong timing config."
 
-### cam_i2c "not powered" guard (#1235, November 2026)
+### Bring-up order
 
-After a UEFI-direct boot nothing has clocked the camera I2C controller
-(`0x03180000`), and one register access to it stops the board
-("Unhandled Exception in EL3", or a TF-A RAS error in IOB with
-`ADDR = 0x8000000003180040`). On the kexec path Linux leaves it
-clocked, but SLM-OS does not rely on that either: a bus counts as
-powered only once `tegra_i2c_init` has succeeded on it
-(`struct tegra_i2c_bus.powered`).
+**At boot** (`main.c`, right after `bpmp_init`):
+`tegra_i2c_cam_boot_hook(bpmp_rc)`. After kexec, or without BPMP, it
+does nothing: a cold run would re-parent the clock and pulse the reset
+under a controller Linux left running. On a UEFI-direct boot it runs
+`tegra_i2c_cam_cold()`:
 
-- **One guard, at the bus.** `i2c_bus_acquire()` in
-  `kernel/drivers/i2c/i2c_tegra_xfer.c` is the only way into the
+1. `clk_set_parent(I2C3, PLLP_OUT0)`; the parent BPMP reports back
+   must match.
+2. `clk_set_rate(I2C3, 136 MHz)`; a granted rate more than 1% off is
+   refused, because the 100 kHz bus timing (divisor 0x4F) depends on
+   it. The rate is set before the enable, so the controller never runs
+   on a rate UEFI left.
+3. `clk_enable`, then `CMD_CLK_IS_ENABLED` must read on.
+4. Reset pulse (`reset_module`), or a plain deassert if BPMP refuses
+   the pulse. Linux also pulses the reset with the clock running.
+5. `tegra_i2c_init`, the first controller register access.
+
+Steps 1-4 are BPMP calls, so a refusal leaves the controller untouched
+and its WARN says so (`controller left unpowered, no MMIO touched`).
+Each distinct failure WARNs once. On success the boot log shows:
+
+```
+cam_i2c cold: I2C3 parent=102 rate=136000000 Hz, clock on, reset pulsed, controller programmed
+```
+
+The sequence reaches BPMP and the controller only through a
+`struct tegra_i2c_cold_ops`. The QEMU suite runs it against a mock and
+pins the real table and the boot-source decision. `make
+check-cam-i2c-cold-order` checks that the sequence uses only `ops`, and
+that `main.c` and `imx219.c` call the right entry points.
+
+**Sensor power-on** (`imx219_power_on`, from the `imx219` shell command
+and from any capture whose plan needs it, see below):
+
+1. XCLK: extperiph1 set to 24 MHz, then enabled. UEFI leaves it off;
+   after kexec Linux has already set 24 MHz.
+2. PH.06 (`cam_reset`) and PCC.03 (`cam_i2cmux_sel`) pinmux forced to
+   GPIO mode; the mux set to connector A.
+3. XCLR low for 20 µs, then high. After kexec Linux has left it low;
+   after UEFI PH.06 comes out of SFIO mode at an unknown level, so the
+   low phase gives the sensor the same clean edge on both paths.
+4. Wait 6.2 ms (t4 + t5).
+5. cam_i2c, if it is not powered yet: `tegra_i2c_cam_bring_up()` runs
+   the cold sequence above on a UEFI-direct boot and `tegra_i2c_init`
+   alone after kexec. A powered bus is never re-initialised.
+6. CHIP_ID must read 0x0219.
+7. LP-11 kick: MODE_SELECT 1 then 0, 110 µs each (step 8 of the Linux
+   sequence above). The sensor is left in standby.
+
+`cam_pwr` (PH.03) is not driven: Linux keeps it low even while
+streaming on this carrier, and driving it high did not change the
+no-SOF symptom of #518. The camera rails are on without any SLM-OS
+action on both boot paths.
+
+**A capture** (`imx219_capture_one_frame`, behind
+`camera_open("imx219-0")`, all under the session lock):
+
+1. The cam_i2c bus check (`imx219_cam_bus_check`): an unpowered bus is
+   brought up as in power-on step 5, or the capture is refused, before
+   anything touches RCE.
+2. `camrtc_capture_init` (RCE HSP/IVC; a no-op once up).
+3. The steps the session plan needs: power-on; RCE open
+   (`PHY_STREAM_OPEN`, `CSI_SET_CONFIG`, `CHANNEL_SETUP` on NVCSI port
+   B); mode-init (common table, lane mode, 1640x1232 binning table,
+   VTS, then the runtime gain and exposure); stream-on
+   (MODE_SELECT=1); a 50 ms settle.
+4. `CAPTURE_REQUEST` in slot 0 with the channel's next sequence number,
+   then a wait for `CAPTURE_STATUS_IND`.
+
+### The bus guard
+
+A bus counts as powered only once `tegra_i2c_init` has succeeded on it
+(`struct tegra_i2c_bus.powered`, read with `tegra_i2c_bus_is_powered`).
+Nothing may touch cam_i2c MMIO before that.
+
+- **One guard, at the bus.** `i2c_bus_acquire()`
+  (`kernel/drivers/i2c/i2c_tegra_xfer.c`) is the only way into the
   transfer engine. `tegra_i2c_write_reg16`, `tegra_i2c_write_reg16_val16`,
-  `tegra_i2c_read_reg16` and `tegra_i2c_dump_status` (which now returns
-  an int) take it before their first register access. An unpowered bus
-  returns `TEGRA_I2C_ERR_NOT_POWERED` (-6) with no MMIO. The check is
-  made under the bus lock, the same lock `tegra_i2c_init` sets the flag
-  under. Its WARN prints once per bus, after the lock is released, so
-  there is no UART output with IRQs masked.
-- **Distinct codes end to end.** The imx219 register functions pass -6
-  through as `IMX219_ERR_NOT_POWERED`. `imx219_capture_one_frame` calls
-  `imx219_cam_bus_ensure_powered()` before `camrtc_capture_init`, so a
-  refused capture also leaves the RCE session down. After a UEFI-direct
-  boot, `ensure_powered` reaches `tegra_i2c_init` (MMIO with no powered
-  check, by design) only through a cold bring-up that has clocked the
-  controller. A `tegra_i2c_init` that reached the controller but timed
-  out (-4) is `IMX219_ERR_BUS_WEDGED` (-7), a real failure, not a
-  refusal. The wedged state is sticky: later calls return -7 without
+  `tegra_i2c_read_reg16` and `tegra_i2c_dump_status` all take it before
+  their first register access. An unpowered bus returns
+  `TEGRA_I2C_ERR_NOT_POWERED` (-6) with no MMIO. The check is made under
+  the bus lock (`spin_lock_irqsave`), the same lock `tegra_i2c_init`
+  sets the flag under. Its WARN prints once per bus, after the lock is
+  released, so nothing is printed with IRQs masked.
+- **Codes end to end.**
+
+  | Layer | Not powered | Reached but wedged |
+  |---|---|---|
+  | `tegra_i2c_*` | -6 `TEGRA_I2C_ERR_NOT_POWERED` | `tegra_i2c_init` -4 (FIFO flush or CONFIG_LOAD timeout) |
+  | `imx219_*` | -6 `IMX219_ERR_NOT_POWERED` | -7 `IMX219_ERR_BUS_WEDGED` |
+  | `camera_open`, `slm.camera.open` / `capture` | -4 `CAMERA_ERR_NOT_POWERED` (`slm.camera.ERR_NOT_POWERED`) | -3 (capture failed) |
+  | `slm.camera.imx219_set_*` | -6 (`slm.camera.IMX219_ERR_NOT_POWERED`) | -7 |
+
+  `tegra_i2c_init`'s -1..-3 (bad argument, BPMP clock or reset failure)
+  and the cold run's BPMP refusals all happen before any controller
+  MMIO, so they map to "not powered". Only -4 comes after the registers
+  were written.
+- **Wedged is sticky.** After a -7, later calls return -7 without
   re-running the init (up to 1 s of polling with IRQs off) until
-  `slm.camera.imx219_session_reset()` clears it, and `csidiag` reports
-  "controller wedged" instead of decoding a stale descriptor. A bus
-  that `tegra_i2c_init` powered is never refused, and neither
-  `ensure_powered` nor `imx219_power_on` re-initialises it.
-  `camera_open` maps
-  the refusal to `CAMERA_ERR_NOT_POWERED` (-4), and -3 keeps meaning
-  "capture failed". `slm.camera.open` and `capture` return `(nil, rc)`,
-  and the Lua constant is `slm.camera.ERR_NOT_POWERED`. The
-  `imx219_set_*` setters pass imx219 codes through, so for them "not
-  powered" is `slm.camera.IMX219_ERR_NOT_POWERED` (-6). `csidiag` and
-  `imx219` print `imx219: cam_i2c not powered`, and `csidiag`'s
-  unconditional stream-off is refused without MMIO.
+  `slm.camera.imx219_session_reset()` clears it. `csidiag` then reports
+  "controller wedged" instead of decoding a stale descriptor.
+- **The shell.** `csidiag` and `imx219` print `imx219: cam_i2c not
+  powered`, and `csidiag`'s unconditional stream-off is refused without
+  MMIO. A capture refused by the guard never starts RCE.
 - **Tested on QEMU.** The transfer engine and the imx219 register
   functions are built on every platform. `kernel/tests/test_camera.c`
   points a bus at a RAM register file and counts accesses through
   `tegra_i2c_test_mmio_accesses` (test kernels only), so removing the
-  guard fails named tests instead of stopping a board.
+  guard fails named tests instead of stopping a board. Other tests pin
+  that a powered bus is never refused, and the wedged transition and
+  its Lua reset.
+
+`camstate` prints the camera clocks (I2C2, I2C3, extperiph1, VI,
+VI_CONST, NVCSI, NVCSILP, the three RCE clocks) and the VI/ISPA power
+domains from BPMP queries only. It reads no camera MMIO, so it is safe
+on either boot path. MRQ_RESET has no state query, so reset lines are
+not shown. On jetson-nano-1 it showed I2C3 off after UEFI-direct and on
+after kexec, and extperiph1, VI, NVCSI, NVCSILP and both power domains
+off on both paths (also under idle Linux).
+
+### Session state and locking
+
+PR #836 cached the capture session so that `CHANNEL_SETUP` runs once:
+the RCE VI channel pool has no release and runs out after about 35
+setups. `imx219_session_close` (Lua `imx219_session_reset`) only forgets
+the channel, which then leaks until a power cycle. PR #836's single
+"session open" flag stood both for "the channel exists" and for "the
+sensor is streaming". Two callers put the sensor in standby without
+clearing it: `csidiag` (stream-off at its end) and the `imx219` command
+(the LP-11 kick, MODE_SELECT 1->0). The next capture skipped sensor
+bring-up and timed out after the 1.5 s frame-start timeout:
+
+```
+status=14 (FALCON_ERROR) err_data=0x1
+notify_bits=0x400002000000 = FRAME_START_TIMEOUT (bit 25) | CHANSEL_NO_MATCH (bit 46)
+```
+
+This was reproduced on jetson-nano-1 after a UEFI-direct boot, with
+`csidiag` run twice and with `imx219` followed by a Lua capture.
+Closing the session first made the next capture succeed, which
+isolated the cause to the skipped sensor restart.
+
+`struct imx219_session` (`kernel/include/imx219_session.h`) now keeps
+`channel_open` and `sensor` (OFF, STANDBY, STREAMING) apart, plus the
+per-channel `capture_seq`, which RCE wants rising. `imx219_session_plan()`
+picks one of four plans:
+
+| Channel | Sensor | Plan | Steps before `CAPTURE_REQUEST` |
+|---|---|---|---|
+| closed | any | `FULL_BRINGUP` | power-on, RCE open, mode-init, stream-on |
+| open | OFF | `POWER_AND_STREAM` | power-on, mode-init, stream-on |
+| open | STANDBY | `RESTREAM` | mode-init, stream-on |
+| open | STREAMING | `CAPTURE_ONLY` | none; no sensor-side I2C |
+
+`imx219_session_capture_locked` runs the plan over an ops table
+(`struct imx219_session_ops`) that `imx219.c` fills with its real steps,
+so the QEMU suite drives the step selection with fake ops. A failed step
+leaves the state so the next call retries from it: a failed power-on
+leaves the sensor OFF, a failed RCE open leaves the channel closed, and
+a failed mode-init or stream-on leaves the sensor in standby on the open
+channel, with no second `CHANNEL_SETUP`. A capture that ends with no
+frame (status != SUCCESS or no STATUS_IND) marks the stream stopped, so
+the next capture restarts it. The gain and exposure setters write the
+sensor only when it is streaming; otherwise the next mode-init applies
+the staged values. `csidiag` reads the capture status through the locked
+accessor. Its `frame_id` is the sensor's 8-bit frame counter, so it
+counts frames since streaming last started (2 right after a restart,
+more after a Lua session left the sensor streaming).
+
+**Locking.** The session carries a sleeping, priority-inheriting
+`pi_mutex`, because the callers really are concurrent: `csidiag`,
+`imx219` and plain `lua` are not serialized by the shell dispatcher,
+telnet and SSH shells run in their own tasks, and `slm.camera.open` /
+`capture` / `bayer_stats` are in the non-admin Lua library. A capture
+can hold the lock for up to about 2 s waiting on RCE, so the lock cannot
+be an IRQs-off spinlock. The bus check runs under it as the capture's
+first step, so a bus bring-up never races another task's capture or
+sensor write. `imx219_cam_bus_ensure_powered` takes the session lock;
+the capture path uses `imx219_cam_bus_check` under its own lock.
+
+Every public `imx219_*` function is a thin wrapper: take the lock, call
+one static helper, unlock, return the helper's value. The helpers expect
+the lock held, never take it and never call a public function.
+`pi_mutex` has no recursion check, so `imx219_session_lock` refuses
+(one WARN, `IMX219_SESS_ERR_RECURSIVE`) when the calling task already
+holds the lock, instead of hanging it. `pi_mutex` has no owner-death
+recovery either: a task killed while holding the lock leaves the camera
+locked, and every later camera call blocks until reboot.
+
+`camera_last_frame` (behind `bayer_stats`) is not under the session
+lock: a capture in another task can overwrite the pixels while the
+statistics are computed, which costs a mixed frame, never a stray
+access (the buffer is a fixed carveout).
+
+### The register-write funnel
+
+Every IMX219 register write goes through one funnel,
+`imx219_session_write_table` (driver side: `imx219_write_table`, and the
+single I2C writer `imx219_i2c_write_reg`), and the funnel reports each
+write to the session itself. Before writing anything, it refuses a table
+with:
+
+- a width other than 1 or 2 bytes;
+- a 1-byte entry whose value does not fit in a byte;
+- a 2-byte entry at 0x0100 or 0x00FF, either of which would put a byte
+  other than the entry's value in MODE_SELECT.
+
+So the byte written to MODE_SELECT (0x0100) is exactly the entry's
+value: 0x01 is a stream start once the write succeeded, and any other
+byte is a stop. A write that touches SW_RESET (0x0103 itself, or a
+2-byte write at 0x0102) is a stop too, whether or not it succeeded. The
+session state is then right however a register table is declared.
+Stream start and stop (`imx219_mode_select_write`) is a one-entry table.
+Mode-init's stream-off comes from `imx219_common_regs[0]`
+(MODE_SELECT=0) through the same funnel, and the capture runner also
+marks the stop before mode-init in its own platform-independent state.
+`make check-imx219-session` keeps every write on the funnel and checks
+the wrapper shape, including the refusal value each wrapper returns.
+
+### Metrics
+
+`lua-admin /mnt/files/camera_metrics.lua [N] [camera] [reopen] [zeros]`
+(`scripts/camera_metrics.lua`, #1235) prints `metrics <kind> key=value`
+rows:
+
+- N back-to-back captures: status, err_data, notify_bits, frame_id,
+  SOF/EOF in ns and wall time, then a per-phase summary. frame_id is the
+  sensor's 8-bit counter, so "monotonic" is judged modulo 256.
+- Per-Bayer-channel mean, variance and 16-bin histogram over 10 frames,
+  plus the standard deviation of the per-frame means
+  (`slm.camera.bayer_stats`, computed in C on the last frame without a
+  second capture).
+- The gain/exposure response over the `camera_sweep.lua` grid, plus
+  E=400/800/1600 at A=232 D=0x0200. Each setting is written live, and
+  the first frame after it is reported separately.
+- The MNIST argmax and logits.
+- `metrics end`, which counts every capture the script made.
+
+The close/re-open phase is opt-in (`reopen`) because each re-open leaks
+an RCE channel. `zeros` adds, per Bayer frame and channel, the count,
+distinct rows and row/column range of zero samples, to tell a VI or
+packer artefact (whole rows, a band) from sensor pixels.
+`slm.camera.imx219_capture_status()` returns the raw capture status of
+the last request; `docs/lua.md` lists the fields.
+
+Measured after a UEFI-direct boot (jetson-nano-1, `6c8b7dba`, lab
+lights off): 57/57 captures, 20/20 back-to-back and 5/5 after a re-open,
+every status 1 (SUCCESS), frame_id monotonic, SOF to EOF 23.279 ms with a
+standard deviation of 38 ns, SOF spacing 66.65 ms, about 53 ms wall time
+per capture. In the dark the frame means sit at the 64-count black-level
+pedestal, so that run does not show the gain/exposure response; that
+measurement is still pending and needs a lit scene.
+
+**Zero samples (open).** In each of the 10 frames, the Gb and B
+channels (the odd sensor rows) hold 3,696 zero samples each: 12 per row
+on 308 rows between rows 3 and 1231, in a right-edge band at columns
+1616-1638 (Gb) and 1617-1639 (B). R and Gr have none. The frame is 1640
+columns wide, so the band is the last 24 columns. The cause (sensor, VI,
+or the T_R16 packing) is not established. The MNIST preprocess samples a
+centred crop that does not reach those columns.
 
 ---
 
 ## Open questions
+
+Questions 1, 2, 3 and 6 have been answered by the hardware work; the
+answers follow each one.
 
 1. Does the Jetson Orin Nano dev kit's CSI carrier auto-enable VANA
    (2.8V), VDIG (1.8V), and VDDL (1.2V) regulators at board power-on,
@@ -637,6 +783,9 @@ powered only once `tegra_i2c_init` has succeeded on it
    SLM-OS must mirror? Linux uses `regulator_bulk_enable` here, but
    if the regulators are board-strapped "always on" then the inherit-
    from-Linux model is safe even after kexec.
+   *Answered:* on. Linux keeps `cam_pwr` (PH.03) low even while
+   streaming, and capture works after a UEFI-direct boot with no
+   regulator enable from anyone (#1235).
 
 2. Which Tegra234 I2C controller instance is wired to the camera
    connector on the Orin Nano dev kit (CAM_I2C, GEN1_I2C, etc.), and
@@ -645,11 +794,16 @@ powered only once `tegra_i2c_init` has succeeded on it
    carrier-board schematic page or the `tegra234-p3768-0000+p3767-*`
    device tree should make this concrete before SLM-OS writes the
    HSI2C base into a header.
+   *Answered:* `cam_i2c` at `0x03180000`, the I2C3 instance (see
+   "cam_i2c is I2C3"), shared by both connectors through
+   `cam_i2cmux`.
 
 3. Is the IMX219's XCLK (24 MHz) sourced from a Tegra234 PLL output
    that BPMP can enable/disable, or from a fixed crystal on the camera
    module itself? If BPMP-controlled, SLM-OS must hold the clock on;
    if module-local, no action is needed.
+   *Answered:* BPMP-controlled (extperiph1). `imx219_power_on` sets it
+   to 24 MHz and enables it; UEFI leaves it off.
 
 4. Does the canonical SLM-OS license live in `LICENSE` / `COPYING` at
    the repo root (currently absent), or is it implicit-by-context?
@@ -671,3 +825,6 @@ powered only once `tegra_i2c_init` has succeeded on it
    steps 1-3 above and starts at the common-regs table. Determining
    which case applies requires either a kexec-time GPIO snapshot or
    an unconditional XCLR drive on the SLM-OS side.
+   *Answered:* SLM-OS drives XCLR low then high and runs the full
+   bring-up unconditionally (see "Bring-up order"), so the inherited
+   state does not matter.
