@@ -5,13 +5,13 @@
  *
  *   - Mock camera: a baked-in 1640x1232 RAW10 RGGB frame embedded
  *     into the kernel via .incbin (gated on MOCK_CAMERA_FRAME=ON).
- *     Used by QEMU CI and as a fallback on hardware where the IMX219
- *     stack is not yet available. Always reachable when the embed is
- *     compiled in; does no allocation or I/O.
+ *     Used by QEMU CI. Always reachable when the embed is compiled
+ *     in; does no allocation or I/O.
  *
- *   - IMX219 camera (Phase 0+ on Jetson, not yet implemented): real
- *     CSI capture. When it lands, camera_open("imx219-0") routes to
- *     it via the same struct camera_frame contract.
+ *   - IMX219 camera (Jetson Orin Nano): real CSI capture through the
+ *     RCE (PRs #813, #814), on both boot paths (UEFI-direct: #1235).
+ *     camera_open("imx219-0") routes to it via the same struct
+ *     camera_frame contract.
  *
  * preprocess_mnist takes a captured frame and produces 3,136 bytes of
  * fp32 in [0, 1] suitable for slm.model_infer_bytes (the MNIST

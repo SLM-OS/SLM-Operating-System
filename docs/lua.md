@@ -268,15 +268,33 @@ Backends recognised:
 
 | Name | Status | Notes |
 |------|--------|-------|
-| `"mock"` | Always reachable when the kernel is built with `MOCK_CAMERA_FRAME=ON` (default). | Returns a baked-in 1640×1232 RAW10 RGGB frame produced from a single MNIST test digit at build time. Used for QEMU CI coverage and as a fallback on hardware where no IMX219 stack is wired up yet. |
-| `"imx219-0"` / `"imx219-1"` | Not yet implemented. | Reserved names for the J17 / J20 connectors on the Jetson Orin Nano dev kit. `open()` returns `nil` until the driver lands (`docs/jetson-camera-imx219-plan.md`). |
+| `"mock"` | Always reachable when the kernel is built with `MOCK_CAMERA_FRAME=ON` (default). | Returns a baked-in 1640×1232 RAW10 RGGB frame produced from a single MNIST test digit at build time. Used for QEMU CI coverage. |
+| `"imx219-0"` | Jetson Orin Nano builds only (`-2` elsewhere). | The IMX219 on the dev kit's camera connector: one fresh 1640×1232 T_R16 capture per `open` / `capture` call through the RCE (PRs #813, #814). Works after a UEFI-direct boot (#1235); after kexec, capture currently fails at RCE `CH_SETUP` (#1296). Hardware details: `docs/jetson-camera-imx219-plan.md`, `docs/jetson-camera-imx219-driver-notes.md`. |
+| `"imx219-1"` | Not implemented. | Reserved for the second connector; `open()` returns `(nil, -1)`. |
 
 | Function | Description |
 |----------|-------------|
-| `slm.camera.open(name)` | Resolve a camera by name. Returns a handle table `{name, capture, close}` on success, or `(nil, rc)` on failure with the `camera_open` code: `-1` unknown name, `-2` backend not built, `-3` capture failed, `slm.camera.ERR_NOT_POWERED` (`-4`) the camera's I2C controller (cam_i2c) is not powered, so the capture was refused before any sensor I2C or RCE access. The returned table is method-callable (`cam:capture()`, `cam:close()`). |
-| `slm.camera.capture(arg)` | Procedural form. `arg` is the camera name (string) OR a handle table whose `.name` field is read — so `cam:capture()` works through Lua's `a:b()` sugar. Returns `(frame_id, width, height, bayer)` on success, `(nil, rc)` on failure with the same codes as `open` (`-1` also for a bad argument). `frame_id` is a kernel-side integer that names the captured buffer for `preprocess_mnist`; today only `0` is valid (the mock's `.rodata` frame). `bayer` is `0` for RGGB. |
-| `slm.camera.close(arg)` | Procedural form. Returns `true`. The mock backend owns no per-handle state; real backends will release DMA buffers here. |
-| `slm.camera.preprocess_mnist(frame_id, width, height, bayer)` | Decode the named frame into 3,136 bytes of fp32 in `[0, 1]` suitable for `slm.model_infer_bytes`. Pipeline is centred 1232×1232 crop → green-channel-only Bayer extract → 44×44 box-average → integer-only IEEE 754 normalise. Returns the bytes string on success; `(nil, rc<0)` on error: `-1` bad `frame_id`, `-2` mock backend not embedded, `-3` `(w, h, bayer)` don't match the backing frame. |
+| `slm.camera.open(name)` | Capture one frame from `name` and return a handle table `{name, capture, close}`, or `(nil, rc)` on failure with the `camera_open` code: `-1` unknown name, `-2` backend not built, `-3` capture failed, `slm.camera.ERR_NOT_POWERED` (`-4`) the camera's I2C controller (cam_i2c) is not powered, so the capture was refused before any sensor I2C or RCE access. The returned table is method-callable (`cam:capture()`, `cam:close()`). |
+| `slm.camera.capture(arg)` | Procedural form. `arg` is the camera name (string) OR a handle table whose `.name` field is read — so `cam:capture()` works through Lua's `a:b()` sugar. Captures a fresh frame and returns `(frame_id, width, height, bayer)`, or `(nil, rc)` with the same codes as `open` (`-1` also for a bad argument). `frame_id` names the captured buffer for `preprocess_mnist`; only `0` is valid. `bayer` is `0` for RGGB. |
+| `slm.camera.close(arg)` | Procedural form. Returns `true`. Neither backend owns per-handle state; the IMX219 capture session stays open (see `imx219_session_reset`). |
+| `slm.camera.preprocess_mnist(frame_id, width, height, bayer [, name [, invert [, center_crop [, normalize_mode]]]])` | Decode a frame of `name` (default `"mock"`) into 3,136 bytes of fp32 in `[0, 1]` suitable for `slm.model_infer_bytes`. For `"imx219-0"` it captures a fresh frame. Pipeline: centred crop (1232×1232, or 616×616 with `center_crop`) → green-channel-only Bayer extract → box-average to 28×28 → integer-only IEEE 754 normalise, inverted with `invert`. `invert` and `center_crop` default to the backend's recommendation (mock: off; imx219: on, PR #827). `normalize_mode` is one of the `NORMALIZE_*` / `FLATFIELD_*` constants (default `NORMALIZE_NONE`); the flat-field modes need a stored reference and `center_crop` (PR #836). Returns the bytes string on success; `(nil, rc<0)` on error: `-1` bad `frame_id`, `-2` the frame could not be produced, `-3` `(w, h, bayer)` don't match the frame. |
+| `slm.camera.flatfield_capture([name])` | Capture one frame (default `"imx219-0"`; `"mock"` seeds a uniform reference for testing) and store its 28×28 per-block green sums as the flat-field reference. Returns `0`, a `camera_open` code, or a `camera_flatfield_capture` code. |
+| `slm.camera.flatfield_clear()` / `flatfield_valid()` | Drop the stored reference / `true` if one is stored. |
+| `slm.camera.flatfield_get(i, j)` / `flatfield_anchor(mode)` | One cell of the reference, or the anchor scalar of a `FLATFIELD_*` mode; `nil` out of range or with no reference. |
+| `slm.camera.bayer_stats([name])` | Per-Bayer-channel statistics of the last frame `name` (default `"imx219-0"`) produced, without capturing again (#1235). Returns a table keyed `R`, `Gr`, `Gb`, `B`, each `{count, mean_milli, var_milli, min, max, hist = {16 bins}, zeros, zero_rows, zero_row_min, zero_row_max, zero_col_min, zero_col_max}` over the 10-bit samples (mean and variance in thousandths; the kernel Lua is 32-bit; zero ranges are `-1` with no zero sample), or `(nil, rc)`. |
+| `slm.camera.imx219_capture_status()` | The RCE `capture_status` of the last capture request, successful or not (#1235): `{status, err_data, notify_bits, frame_id, sof_ts, eof_ts, sof_eof_ns, sof_us31, flags, src_stream, vc}`. `err_data`, `notify_bits`, `sof_ts` and `eof_ts` are `"0x..."` strings. `nil` when the last request got no status (always off Jetson). |
+
+Constants: `NORMALIZE_NONE`, `FLATFIELD_CENTER`, `FLATFIELD_MAX`,
+`FLATFIELD_MID_EDGE`, `FLATFIELD_DIM` (28), `ERR_NOT_POWERED` (`-4`) and
+`IMX219_ERR_NOT_POWERED` (`-6`).
+
+Admin-only additions (`lua-admin`):
+
+| Function | Description |
+|----------|-------------|
+| `slm.camera.imx219_set_gain(analog, digital)` / `imx219_get_gain()` | Analog gain 0..255, digital gain 0..0xFFFF (sensor cap 0x0FFF); PR #827. |
+| `slm.camera.imx219_set_exposure(lines)` / `imx219_get_exposure()` | Coarse exposure in lines, 0..0xFFFF. |
+| `slm.camera.imx219_session_reset()` | Close the capture session and clear a wedged cam_i2c state, so the next capture runs the full bring-up. Each close leaks one RCE VI channel until power-cycle (the pool holds about 35). Returns `true` if a session was open. |
 
 Error codes and recovery for `"imx219-0"` (#1235):
 
@@ -288,10 +306,23 @@ Error codes and recovery for `"imx219-0"` (#1235):
   re-running the init. On `-3`, a script can call
   `slm.camera.imx219_session_reset()` (admin) to clear that state and
   the capture session, then retry once.
-- The admin setters `slm.camera.imx219_set_gain` / `imx219_set_exposure`
-  return imx219 / I2C codes, not camera codes. For them "cam_i2c not
-  powered" is `slm.camera.IMX219_ERR_NOT_POWERED` (`-6`). With no
-  capture session open they only stage the value and return `0`.
+- The setters return imx219 / I2C codes, not camera codes. For them
+  "cam_i2c not powered" is `slm.camera.IMX219_ERR_NOT_POWERED` (`-6`).
+  While the sensor is not streaming (no session yet, or an open
+  channel after a `csidiag` stream-off) they only stage the value and
+  return `0`; the next capture's mode-init applies it. On a streaming
+  sensor they also write it live.
+- A capture after `csidiag` or the `imx219` shell command restarts
+  streaming on the open RCE channel; before #1235 it failed with
+  status=14 (FRAME_START_TIMEOUT).
+
+Embedded scripts under `/mnt/files/` (run with `lua-admin`):
+`demo_imx219_mnist.lua` (capture → MNIST, PR #818), `camera_sweep.lua`
+(gain grid, PR #827), `camera_flatfield.lua`
+(`capture | show | clear | sweep N | heatmap N`, PR #836) and
+`camera_metrics.lua [N] [camera] [reopen] [zeros]` (capture reliability,
+SOF/EOF timing, Bayer statistics, gain/exposure response, #1235; see
+`docs/jetson-camera-imx219-driver-notes.md`).
 
 Frame bytes are not exposed to Lua because the 1640×1232 RAW10 frame is
 2.5 MB — well above the Lua heap cap. `preprocess_mnist` therefore reads

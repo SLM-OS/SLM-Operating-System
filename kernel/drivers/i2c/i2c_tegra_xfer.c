@@ -6,9 +6,10 @@
  * tegra_i2c_init goes through i2c_bus_acquire() before its first
  * register access. A bus that tegra_i2c_init has not powered is refused
  * with TEGRA_I2C_ERR_NOT_POWERED and no MMIO at all. After a UEFI-direct
- * boot the camera I2C controller (0x03180000) is unclocked, and one
- * access to it stops the board with "Unhandled Exception in EL3" or a
- * TF-A RAS error (#1235).
+ * boot the camera I2C controller (0x03180000) is unclocked until the
+ * cold bring-up (i2c_tegra_cold.c) runs, and one access to it before
+ * then stops the board with "Unhandled Exception in EL3" or a TF-A RAS
+ * error (#1235).
  *
  * Built on every platform. Only tegra_i2c_init and the cam_i2c bus
  * instance are Jetson-specific (i2c_tegra.c). On other platforms nothing
