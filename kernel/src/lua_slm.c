@@ -4654,17 +4654,17 @@ static const luaL_Reg slm_camera_lib[] = {
  * a usable combo for the current scene without rebuilding.
  *
  *   imx219_set_gain(analog, digital)  - analog ∈ [0, 255],
- *                                       digital ∈ [0, 0x0FFF]
- *                                       (datasheet cap). Returns 0
+ *                                       digital ∈ [0, 0xFFFF]
+ *                                       (sensor cap 0x0FFF). Returns 0
  *                                       on success.
  *   imx219_get_gain()                 - returns (analog, digital).
  *   imx219_set_exposure(lines)        - lines ∈ [0, 0xFFFF].
  *                                       Returns 0 on success.
  *   imx219_get_exposure()             - returns lines.
  *
- * With no capture session open the setters only stage the value
+ * While the sensor is not streaming the setters only stage the value
  * (return 0, every platform) and it takes effect on the next
- * capture's mode-init. With a session open they also push it to the
+ * capture's mode-init. On a streaming sensor they also push it to the
  * sensor over I2C and return that write's rc: an imx219 / tegra_i2c
  * code, not a camera_open code. "cam_i2c not powered" (no MMIO done)
  * is slm.camera.IMX219_ERR_NOT_POWERED (-6) here; the camera_open

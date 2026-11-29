@@ -513,7 +513,7 @@ running on wrong timing config."
 `tegra_i2c_cam_boot_hook(bpmp_rc)`. After kexec, or without BPMP, it
 does nothing: a cold run would re-parent the clock and pulse the reset
 under a controller Linux left running. On a UEFI-direct boot it runs
-`tegra_i2c_cam_cold()`:
+`tegra_i2c_cold_run()` through `tegra_i2c_cam_boot_hook_ops`:
 
 1. `clk_set_parent(I2C3, PLLP_OUT0)`; the parent BPMP reports back
    must match.
@@ -528,7 +528,7 @@ under a controller Linux left running. On a UEFI-direct boot it runs
 
 Steps 1-4 are BPMP calls, so a refusal leaves the controller untouched
 and its WARN says so (`controller left unpowered, no MMIO touched`).
-Each distinct failure WARNs once. On success the boot log shows:
+A repeated failure does not WARN again. On success the boot log shows:
 
 ```
 cam_i2c cold: I2C3 parent=102 rate=136000000 Hz, clock on, reset pulsed, controller programmed
@@ -543,8 +543,9 @@ that `main.c` and `imx219.c` call the right entry points.
 **Sensor power-on** (`imx219_power_on`, from the `imx219` shell command
 and from any capture whose plan needs it, see below):
 
-1. XCLK: extperiph1 set to 24 MHz, then enabled. UEFI leaves it off;
-   after kexec Linux has already set 24 MHz.
+1. XCLK: extperiph1 set to 24 MHz, then enabled. BPMP reports it off
+   (51 MHz) after a UEFI-direct boot, under idle Linux and after kexec
+   alike, so SLM-OS sets it on both paths.
 2. PH.06 (`cam_reset`) and PCC.03 (`cam_i2cmux_sel`) pinmux forced to
    GPIO mode; the mux set to connector A.
 3. XCLR low for 20 µs, then high. After kexec Linux has left it low;
@@ -600,7 +601,7 @@ Nothing may touch cam_i2c MMIO before that.
   | `tegra_i2c_*` | -6 `TEGRA_I2C_ERR_NOT_POWERED` | `tegra_i2c_init` -4 (FIFO flush or CONFIG_LOAD timeout) |
   | `imx219_*` | -6 `IMX219_ERR_NOT_POWERED` | -7 `IMX219_ERR_BUS_WEDGED` |
   | `camera_open`, `slm.camera.open` / `capture` | -4 `CAMERA_ERR_NOT_POWERED` (`slm.camera.ERR_NOT_POWERED`) | -3 (capture failed) |
-  | `slm.camera.imx219_set_*` | -6 (`slm.camera.IMX219_ERR_NOT_POWERED`) | -7 |
+  | `slm.camera.imx219_set_*` | 0 while the sensor is not streaming (value staged); while streaming, the funnel/I2C rc (-6 `slm.camera.IMX219_ERR_NOT_POWERED` or an I2C error); -103 on recursion | not returned (no bus bring-up) |
 
   `tegra_i2c_init`'s -1..-3 (bad argument, BPMP clock or reset failure)
   and the cold run's BPMP refusals all happen before any controller
@@ -617,7 +618,11 @@ Nothing may touch cam_i2c MMIO before that.
   functions are built on every platform. `kernel/tests/test_camera.c`
   points a bus at a RAM register file and counts accesses through
   `tegra_i2c_test_mmio_accesses` (test kernels only), so removing the
-  guard fails named tests instead of stopping a board. Other tests pin
+  guard fails named tests instead of stopping a board.
+- **`tegra_i2c_init` is not guarded.** It writes the controller
+  registers to program it, so it cannot wait for `powered`. After a
+  UEFI-direct boot it must only be reached through the cold run, which
+  calls it last; `make check-cam-i2c-cold-order` pins the callers. Other tests pin
   that a powered bus is never refused, and the wedged transition and
   its Lua reset.
 
@@ -649,7 +654,10 @@ notify_bits=0x400002000000 = FRAME_START_TIMEOUT (bit 25) | CHANSEL_NO_MATCH (bi
 This was reproduced on jetson-nano-1 after a UEFI-direct boot, with
 `csidiag` run twice and with `imx219` followed by a Lua capture.
 Closing the session first made the next capture succeed, which
-isolated the cause to the skipped sensor restart.
+isolated the cause to the skipped sensor restart. The hardware
+evidence for the fix covers the `csidiag` case (the first Lua capture
+after it ran plan=2, a restream on the open channel); the `imx219`
+then capture case is covered by the QEMU session runner tests.
 
 `struct imx219_session` (`kernel/include/imx219_session.h`) now keeps
 `channel_open` and `sensor` (OFF, STANDBY, STREAMING) apart, plus the
@@ -691,7 +699,14 @@ the capture path uses `imx219_cam_bus_check` under its own lock.
 
 Every public `imx219_*` function is a thin wrapper: take the lock, call
 one static helper, unlock, return the helper's value. The helpers expect
-the lock held, never take it and never call a public function.
+the lock held, never take it and never call a public function. The
+exceptions are the three bus-level functions `imx219_cam_bus_rc_from_init`,
+`imx219_cam_bus_is_wedged` and `imx219_cam_bus_clear_wedged`: they take
+no lock and touch only the bus and its wedged flag. `make
+check-imx219-session` enforces the shape and pins the bring-up callers:
+`tegra_i2c_cam_bring_up` is reached only from `imx219_cam_bus_bring_up`
+(called only by `imx219_cam_bus_check`) and `imx219_power_on_hw`.
+The session-lock fix for the bus bring-up (afa36cb5) is verified by QEMU and the host checks only; the hardware evidence predates it (`6c8b7dba`).
 `pi_mutex` has no recursion check, so `imx219_session_lock` refuses
 (one WARN, `IMX219_SESS_ERR_RECURSIVE`) when the calling task already
 holds the lock, instead of hanging it. `pi_mutex` has no owner-death
@@ -756,7 +771,7 @@ the last request; `docs/lua.md` lists the fields.
 
 Measured after a UEFI-direct boot (jetson-nano-1, `6c8b7dba`, lab
 lights off): 57/57 captures, 20/20 back-to-back and 5/5 after a re-open,
-every status 1 (SUCCESS), frame_id monotonic, SOF to EOF 23.279 ms with a
+every capture ok, status 1 on all 25 timed captures, frame_id monotonic, SOF to EOF 23.279 ms with a
 standard deviation of 38 ns, SOF spacing 66.65 ms, about 53 ms wall time
 per capture. In the dark the frame means sit at the 64-count black-level
 pedestal, so that run does not show the gain/exposure response; that

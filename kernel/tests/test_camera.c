@@ -3775,7 +3775,7 @@ _Static_assert(TEGRA234_RCE_PM_BASE  == 0x0B9F0000UL,
 _Static_assert(TEGRA234_RCE_BASE     == 0x0BC00000UL,
     "TEGRA234_RCE_BASE drift (RCE main MMIO — Falcon EVP, AST)");
 _Static_assert(TEGRA234_CAM_I2C_BASE == 0x03180000UL,
-    "TEGRA234_CAM_I2C_BASE drift (HSI2C-2 = cam_i2c — both J17 and J20 share via i2c-mux-gpio)");
+    "TEGRA234_CAM_I2C_BASE drift (I2C3 (DT alias i2c2) = cam_i2c — both J17 and J20 share via i2c-mux-gpio)");
 
 /* GPIO controller bases (data-window addresses, not the security
  * window — the security window is TF-A-owned and reads return

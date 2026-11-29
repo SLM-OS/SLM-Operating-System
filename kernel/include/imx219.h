@@ -55,8 +55,8 @@
 #define IMX219_ERR_NOT_POWERED       (-6)
 
 /*
- * Returned by imx219_cam_bus_ensure_powered (and so by
- * imx219_capture_one_frame) when tegra_i2c_init reached the cam_i2c
+ * Returned by imx219_cam_bus_check (and so by imx219_capture_one_frame
+ * and imx219_cam_bus_ensure_powered) when tegra_i2c_init reached the cam_i2c
  * controller but its FIFO flush or CONFIG_LOAD timed out: clocked and
  * accessed, but wedged. A real failure, not a refusal; camera_open
  * maps it to -3.
@@ -285,9 +285,9 @@ struct camera_frame;
  * 0x0400 = 4.0×. Caps at 0x0FFF per the datasheet.
  *
  * Returns 0 on success, or the I²C write rc when a live update
- * fails (IMX219_ERR_NOT_POWERED if the bus is not powered). With no
- * session open nothing is written, so this returns 0 on every
- * platform.
+ * fails (IMX219_ERR_NOT_POWERED if the bus is not powered). While the
+ * sensor is not streaming nothing is written, so this returns 0 on
+ * every platform.
  */
 int imx219_set_runtime_gain(uint8_t analog, uint16_t digital);
 

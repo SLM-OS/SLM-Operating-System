@@ -123,8 +123,9 @@ static int imx219_power_on_hw(void)
     /* Step 1: XCLK. Linux applies the DT's assigned-clock-rates
      * (24 MHz) at probe and only then clk_prepare_enable()s xclk in
      * imx219_power_on, so the rate is set before the enable here too:
-     * the sensor never sees whatever rate extperiph1 was left at (UEFI
-     * leaves it off; after kexec Linux has set 24 MHz already). A rate
+     * the sensor never sees whatever rate extperiph1 was left at (BPMP
+     * reports it off, at 51 MHz, after UEFI, under idle Linux and after
+     * kexec alike). A rate
      * failure isn't fatal — the CHIP_ID read says whether the sensor
      * likes the resulting clock. */
     uint64_t actual = 0;
@@ -194,8 +195,8 @@ static int imx219_power_on_hw(void)
     timer_busy_wait_us(IMX219_XCLR_TO_I2C_READY_US);
 
     /* Step 5: bring the I²C controller up and read CHIP_ID. A bus that
-     * is already powered (imx219_cam_bus_ensure_powered on the capture
-     * path, or main.c's tegra_i2c_cam_boot_hook after a UEFI-direct
+     * is already powered (imx219_cam_bus_check on the capture path, or
+     * main.c's tegra_i2c_cam_boot_hook after a UEFI-direct
      * boot) is not re-initialised. Otherwise tegra_i2c_cam_bring_up
      * picks the path: after a UEFI-direct boot it re-runs the cold
      * bring-up (clock parent and rate, reset pulse), which plain
@@ -616,10 +617,12 @@ static const struct imx219_reg_seq imx219_default_ctrls_binning[] = {
  * return an error if this task already holds it), call one static
  * helper, unlock, return the helper's value. The static helpers and the
  * capture ops expect the lock held; they never take it and never call
- * a public function. The cam_i2c bus-level functions above
- * (imx219_cam_bus_*) are the exception: they take no session lock and
- * touch only the bus and its wedged flag; the capture path runs the bus
- * check under the lock. make check-imx219-session enforces all of this.
+ * a public function. The exceptions are the three cam_i2c bus-level
+ * functions above (imx219_cam_bus_rc_from_init, imx219_cam_bus_is_wedged,
+ * imx219_cam_bus_clear_wedged): they take no session lock and touch only
+ * the bus and its wedged flag. imx219_cam_bus_ensure_powered takes the
+ * lock; the capture path runs imx219_cam_bus_check under its own lock.
+ * make check-imx219-session enforces all of this.
  *
  * The pi_mutex has no owner-death recovery: a task killed while it
  * holds the lock (scheduler_terminate_task mid-capture, for example)

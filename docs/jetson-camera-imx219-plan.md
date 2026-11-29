@@ -1,6 +1,6 @@
 # Jetson Camera IMX219-160 + MNIST Demo Plan
 
-**Tracking:** #396 (closed by PR #818); UEFI-direct support 🎫 #1235
+**Tracking:** 🎫 #1235 (UEFI-direct); #396 closed by PR #818
 
 **Status:** ✅ The camera → MNIST demo works on jetson-nano-1. After
 kexec (May 2026): first light in PR #813 (NVCSI port B, D-PHY CIL
@@ -12,13 +12,15 @@ boot (#1235, November 2026): cam_i2c is brought up from cold (it is
 I2C3, not I2C2), an unpowered bus is refused before any MMIO, and a
 capture after `csidiag` or `imx219` no longer fails with status=14.
 Measured on jetson-nano-1 at `6c8b7dba`: CHIP_ID 0x0219, `csidiag`
-status=1, `camera_metrics.lua` 57/57 captures (20/20 back-to-back),
-SOF to EOF 23.279 ms ± 38 ns, demo open 327 ms cold / 42 ms warm,
+status=1 before the Lua runs and again after all of them, `camera_metrics.lua` 57/57 captures (20/20 back-to-back),
+SOF to EOF 23.279 ms ± 38 ns, demo open 42 ms (warm, after
+`camera_metrics.lua`; 327 ms cold, measured at 2d1a3568, #1235
+capture critic round 1),
 capture 65 ms, preprocess 47 ms, inference 2 ms (kexec bar from #818:
 390 / 188 / 191 / 4 ms). Pending: the gain/exposure response under a
 lit scene, and the final gate (`boot_test` on both boot paths, the
-Jetson suite). Capture after kexec is currently broken by an unrelated
-RCE `CH_SETUP` rejection (#1296).
+Jetson suite). Capture after kexec is currently broken by an RCE
+`CH_SETUP` rejection; cause not established (#1296). The session-lock fix for the bus bring-up (afa36cb5) is verified by QEMU and the host checks only; the hardware evidence predates it (`6c8b7dba`).
 
 The Architecture, Effort Estimates and Risks sections below are the
 April 2026 plan, kept as written; the task lists are the as-built record.
@@ -34,7 +36,7 @@ April 2026 plan, kept as written; the task lists are the as-built record.
 | UEFI-Direct Support (#1235) | 6 | 4 | 0 | 0 |
 | **Total** | **29** | **4** | **0** | **0** |
 
-Icon legend (per project root `CLAUDE.md`): ✅ done · ☐ pending · ☐🔗 blocked on dependency · ⏸️ deferred to a future phase. The 🎫 above tracks the whole feature; per-bullet 🎫 is omitted as the convention allows.
+Icon legend (per project root `CLAUDE.md`): ✅ done · ☐ pending · ☐🔗 blocked on dependency · ⏸️ deferred to a future phase. The 🎫 on the Tracking line covers the open UEFI-direct work as a whole; a per-bullet 🎫 marks an item tracked in its own issue (#1296).
 
 ---
 
@@ -633,7 +635,8 @@ Phase 0 is GREEN; tasks are unblocked.
   TEGRA234_CLK_I2C3 (parent PLLP_OUT0) + TEGRA234_RESET_I2C3, the DT's
   cam_i2c pair (#1235; an earlier version used I2C2's ids, which only
   worked because Linux left I2C3 clocked before kexec). After a
-  UEFI-direct boot `tegra_i2c_cam_cold()` brings it up from cold.
+  UEFI-direct boot `tegra_i2c_cam_boot_hook` brings it up from cold
+  (`tegra_i2c_cold_run`).
 
   **Verification status**: controller path is verified end-to-end on
   jetson-nano-1 (`tegra_i2c_init` returns rc=0; packet transactions
@@ -888,34 +891,41 @@ deploy view: `docs/deploy/jetson-uefi-direct.md`, "IMX219 camera".
   `TEGRA234_CLK_I2C3` (parent `PLLP_OUT0`) and `TEGRA234_RESET_I2C3`;
   the I2C2 ids only worked because Linux left I2C3 running.
   `tegra_i2c_cam_boot_hook(bpmp_rc)` (`kernel/drivers/i2c/i2c_tegra_cold.c`),
-  called from `main.c` after `bpmp_init`, runs parent, checked 136 MHz
+  called from `main.c` after `bpmp_init`, runs `tegra_i2c_cold_run`
+  (through `tegra_i2c_cam_boot_hook_ops`): parent, checked 136 MHz
   rate, checked clock enable, reset pulse and `tegra_i2c_init` on
   UEFI-direct only. QEMU tests run the sequence against a mock; host
   check `make check-cam-i2c-cold-order`.
-- ✅ Bus guard. `i2c_bus_acquire` refuses `tegra_i2c_*` on an
-  unpowered bus with -6 (`TEGRA_I2C_ERR_NOT_POWERED` =
+- ✅ Bus guard. `i2c_bus_acquire` refuses the transfer entry points
+  (`tegra_i2c_write_reg16`, `_write_reg16_val16`, `_read_reg16`,
+  `_dump_status`) on an unpowered bus with -6 (`TEGRA_I2C_ERR_NOT_POWERED` =
   `IMX219_ERR_NOT_POWERED`) before any MMIO; a timed-out init is a
   sticky -7 (`IMX219_ERR_BUS_WEDGED`); `camera_open` returns
   `CAMERA_ERR_NOT_POWERED` (-4), `slm.camera.ERR_NOT_POWERED` in Lua.
   QEMU tests count register accesses, so a missing guard fails a
-  named test.
-- ✅ Capture parity. A second capture after `csidiag` or `imx219`
+  named test. `tegra_i2c_init` is not guarded; after a UEFI-direct
+  boot it must only be reached through the cold run.
+- ✅ Second-capture fix. A second capture after `csidiag` or `imx219`
   failed with status=14 (FALCON_ERROR, FRAME_START_TIMEOUT): one flag
   stood for both "RCE channel open" and "sensor streaming".
   `kernel/drivers/camera/imx219_session.c` keeps the two apart,
   restreams on the open channel, runs the capture over an ops table,
   serialises callers with a sleeping session mutex, and routes every
   register write through `imx219_session_write_table`. Host check
-  `make check-imx219-session`.
+  `make check-imx219-session`. The `csidiag` case is shown on
+  hardware (plan=2 below); the `imx219` then capture case is
+  QEMU-tested (session runner tests). The later session-lock fix for
+  the bus bring-up (afa36cb5) is verified by QEMU and host checks
+  only.
 - ✅ `camstate` shell command: camera clocks and power domains from
   BPMP queries only, safe on either boot path.
 - ✅ Metrics: `scripts/camera_metrics.lua` and
   `slm.camera.bayer_stats` / `imx219_capture_status`.
 - ✅ Hardware verification after UEFI-direct (jetson-nano-1,
-  `6c8b7dba`, dark scene): CHIP_ID 0x0219; `csidiag` status=1, also
-  after every Lua run; `camera_metrics.lua` 57/57 captures with
+  `6c8b7dba`, dark scene): CHIP_ID 0x0219; `csidiag` status=1 before
+  the Lua runs and again after all of them; `camera_metrics.lua` 57/57 captures with
   20/20 back-to-back and 5/5 after re-open, SOF to EOF 23.279 ms ±
-  38 ns; demo open 327 ms cold / 42 ms warm, capture 65 ms,
+  38 ns; demo open 42 ms (warm; 327 ms cold at 2d1a3568), capture 65 ms,
   preprocess 47 ms, inference 2 ms; `camera_sweep.lua` and
   `camera_flatfield.lua` clean.
 - ☐ Gain/exposure response measurement. The run above was in the
@@ -925,8 +935,8 @@ deploy view: `docs/deploy/jetson-uefi-direct.md`, "IMX219 camera".
 - ☐ Zero samples in the odd (Gb/B) rows of a right-edge band,
   columns about 1616-1639, in every frame. Cause not established.
 - ☐🎫 Capture after kexec: RCE rejects `CH_SETUP` with status=130
-  (`RTCPU_CH_ERR_UNKNOWN_TAG`). Unrelated to #1235; the `imx219`
-  command still works on kexec — #1296.
+  (`RTCPU_CH_ERR_UNKNOWN_TAG`); cause not established. `imx219` read CHIP_ID 0x0219 after kexec at 6316a372, before #1235's changes; not re-run since
+  — #1296.
 
 ## Fallback Paths (If CBB Blocks Phase 0)
 
