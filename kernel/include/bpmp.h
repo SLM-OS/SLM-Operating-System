@@ -120,10 +120,25 @@ int bpmp_clk_set_rate(uint32_t clock_id, uint64_t rate_hz,
 int bpmp_clk_get_rate(uint32_t clock_id, uint64_t *rate_hz_out);
 
 /*
+ * Select a clock's parent (CMD_CLK_SET_PARENT), as a DT
+ * assigned-clock-parents entry does. *parent_out (may be NULL) gets the
+ * parent BPMP reports after the change. Same return convention as
+ * bpmp_clk_enable.
+ */
+int bpmp_clk_set_parent(uint32_t clock_id, uint32_t parent_id,
+                        uint32_t *parent_out);
+
+/* The clock's current parent id (CMD_CLK_GET_PARENT). 0 on success. */
+int bpmp_clk_get_parent(uint32_t clock_id, uint32_t *parent_out);
+
+/*
  * Reset control wrappers. Same error convention as bpmp_clk_*.
+ * bpmp_reset_module pulses the reset (CMD_RESET_MODULE: assert, wait,
+ * deassert inside BPMP), which is what Linux's reset_control_reset sends.
  */
 int bpmp_reset_assert(uint32_t reset_id);
 int bpmp_reset_deassert(uint32_t reset_id);
+int bpmp_reset_module(uint32_t reset_id);
 
 /*
  * MRQ_UPHY / CMD_UPHY_PCIE_CONTROLLER_STATE — power up (or down) the

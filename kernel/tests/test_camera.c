@@ -592,26 +592,51 @@ static void test_tegra_i2c_stubs_return_minus_one(void)
 }
 
 /*
- * Test: tegra_i2c_cam_bus is wired to the cam_i2c bus and the matching
- * BPMP clock + reset IDs from kernel/include/tegra234_clocks.h. If
- * a future patch desyncs them, the IMX219 sensor driver will appear to
- * init successfully but talk to the wrong I²C controller.
+ * Test: tegra_i2c_cam_bus carries the DT's clock and reset for the
+ * 0x03180000 controller (tegra234.dtsi cam_i2c): TEGRA234_CLK_I2C3 (50)
+ * with parent TEGRA234_CLK_PLLP_OUT0 (102), TEGRA234_RESET_I2C3 (30)
+ * (#1235). With I2C2's ids (49/29) the clock SLM-OS enables is not this
+ * controller's, which after a UEFI-direct boot leaves it unclocked and
+ * the first register access stops the board in EL3. The descriptor is
+ * built from TEGRA_I2C_CAM_BUS_INIT on every platform, so this runs on
+ * QEMU too; only the base differs off Jetson.
  */
 static void test_tegra_i2c_cam_bus_wiring(void)
 {
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     TEST_ASSERT_EQUAL_HEX64((uint64_t)TEGRA234_CAM_I2C_BASE,
                             (uint64_t)tegra_i2c_cam_bus.base);
-    TEST_ASSERT_EQUAL_UINT32(TEGRA234_CLK_I2C2,   tegra_i2c_cam_bus.clk_id);
-    TEST_ASSERT_EQUAL_INT32 ((int32_t)TEGRA234_RESET_I2C2,
-                            tegra_i2c_cam_bus.reset_id);
 #else
-    /* Stub instance: base 0, clk 0, reset_id -1 (no MRQ_RESET path). */
     TEST_ASSERT_EQUAL_HEX64(0u, (uint64_t)tegra_i2c_cam_bus.base);
-    TEST_ASSERT_EQUAL_UINT32(0u, tegra_i2c_cam_bus.clk_id);
-    TEST_ASSERT_EQUAL_INT32(-1, tegra_i2c_cam_bus.reset_id);
 #endif
+    TEST_ASSERT_EQUAL_UINT32(50u, tegra_i2c_cam_bus.clk_id);
+    TEST_ASSERT_EQUAL_UINT32(TEGRA234_CLK_I2C3, tegra_i2c_cam_bus.clk_id);
+    TEST_ASSERT_EQUAL_INT32(30, tegra_i2c_cam_bus.reset_id);
+    TEST_ASSERT_EQUAL_INT32((int32_t)TEGRA234_RESET_I2C3, tegra_i2c_cam_bus.reset_id);
+    TEST_ASSERT_EQUAL_UINT32(102u, tegra_i2c_cam_bus.parent_clk_id);
+    TEST_ASSERT_EQUAL_UINT32(TEGRA234_CLK_PLLP_OUT0, tegra_i2c_cam_bus.parent_clk_id);
+    /* Linux's standard-mode div-clk: 100 kHz * (8 + 7 + 2) * (0x4F + 1). */
+    TEST_ASSERT_EQUAL_UINT64(136000000u, tegra_i2c_cam_bus.clk_rate_hz);
     TEST_ASSERT_NOT_NULL(tegra_i2c_cam_bus.name);
+}
+
+/*
+ * Test: off Jetson there is no camera I2C controller, so the cold
+ * bring-up refuses and leaves the bus unpowered (the stub must not
+ * claim a powered bus the guard in the transfer path would then trust).
+ */
+static void test_tegra_i2c_cam_cold_refuses_off_jetson(void)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    TEST_IGNORE_MESSAGE("Jetson build: cold bring-up runs on hardware at boot");
+#else
+    TEST_ASSERT_FALSE(tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus));
+    int rc = tegra_i2c_cam_cold();
+    TEST_ASSERT_TRUE(rc < 0);
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_COLD_ERR_BPMP, rc);
+    TEST_ASSERT_FALSE(tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus));
+    TEST_ASSERT_FALSE(tegra_i2c_cam_bus.powered);
+#endif
 }
 
 /*
@@ -1312,6 +1337,7 @@ int test_suite_camera(void)
     RUN_TEST(test_camera_flatfield_uniform_input_is_identity);
     RUN_TEST(test_tegra_i2c_stubs_return_minus_one);
     RUN_TEST(test_tegra_i2c_cam_bus_wiring);
+    RUN_TEST(test_tegra_i2c_cam_cold_refuses_off_jetson);
     RUN_TEST(test_tegra_i2c_api_arg_validation);
     RUN_TEST(test_gpio_tegra_null_safe);
     RUN_TEST(test_gpio_tegra_cam_pin_wiring);
@@ -1356,7 +1382,7 @@ _Static_assert(TEGRA234_CLK_I2C1   == 48u,  "TEGRA234_CLK_I2C1 drift");
 _Static_assert(TEGRA234_CLK_I2C2   == 49u,  "TEGRA234_CLK_I2C2 drift");
 _Static_assert(TEGRA234_CLK_I2C3   == 50u,  "TEGRA234_CLK_I2C3 drift");
 _Static_assert(TEGRA234_CLK_I2C4   == 51u,  "TEGRA234_CLK_I2C4 drift");
-_Static_assert(TEGRA234_CLK_I2C5   == 305u, "TEGRA234_CLK_I2C5 drift (CAM_I2C is at a different position from I2C1..4 / I2C6..9)");
+_Static_assert(TEGRA234_CLK_I2C5   == 305u, "TEGRA234_CLK_I2C5 drift (the BPMP power I2C is at a different position from I2C1..4 / I2C6..9)");
 _Static_assert(TEGRA234_CLK_I2C6   == 52u,  "TEGRA234_CLK_I2C6 drift");
 _Static_assert(TEGRA234_CLK_I2C7   == 53u,  "TEGRA234_CLK_I2C7 drift");
 _Static_assert(TEGRA234_CLK_I2C8   == 54u,  "TEGRA234_CLK_I2C8 drift");
@@ -1370,6 +1396,8 @@ _Static_assert(TEGRA234_RESET_I2C6 == 32u, "TEGRA234_RESET_I2C6 drift");
 _Static_assert(TEGRA234_RESET_I2C7 == 33u, "TEGRA234_RESET_I2C7 drift");
 _Static_assert(TEGRA234_RESET_I2C8 == 34u, "TEGRA234_RESET_I2C8 drift");
 _Static_assert(TEGRA234_RESET_I2C9 == 35u, "TEGRA234_RESET_I2C9 drift");
+_Static_assert(TEGRA234_CLK_PLLP_OUT0 == 102u, "TEGRA234_CLK_PLLP_OUT0 drift (I2C assigned-clock-parents)");
+_Static_assert(TEGRA_I2C_CAM_CLK_ID == TEGRA234_CLK_I2C3 && TEGRA_I2C_CAM_RESET_ID == (int)TEGRA234_RESET_I2C3, "cam_i2c is I2C3 (tegra234.dtsi i2c@3180000)");
 
 _Static_assert(TEGRA234_CLK_NVCSI    == 81u, "TEGRA234_CLK_NVCSI drift");
 _Static_assert(TEGRA234_CLK_NVCSILP  == 82u, "TEGRA234_CLK_NVCSILP drift");

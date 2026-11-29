@@ -370,7 +370,7 @@
  * mapping pattern is one line.
  */
 #define TEGRA234_RCE_BASE        0x0BC00000UL
-#define TEGRA234_CAM_I2C_BASE    0x03180000UL    /* HSI2C-2 = `cam_i2c` (J17/J20 via i2c-mux-gpio) */
+#define TEGRA234_CAM_I2C_BASE    0x03180000UL    /* I2C3 = DT `cam_i2c` (alias i2c2); J17/J20 via i2c-mux-gpio */
 
 /*
  * Tegra234 GPIO controller bases (#396 Hardware Task 2 — IMX219
@@ -450,6 +450,12 @@
 #define TEGRA234_PINMUX_CAM_RESET_OFF  0x4008u   /* PH.06 (within MAIN) */
 #define TEGRA234_PINMUX_CAM_PWR_OFF    0x4020u   /* PH.03 (within MAIN) */
 #define TEGRA234_PINMUX_CAM_MUX_OFF    0x2038u   /* PCC.03 (within AON) */
+/* cam_i2c pads (pinctrl-tegra234.c tegra234_groups[]: cam_i2c_sda_pp3
+ * reg 0x0010, cam_i2c_scl_pp2 reg 0x0018, function 0 = I2C3). Read
+ * only, by the `imx219` shell command, to show the pads are muxed to
+ * I2C3 (PM=0, GPIO_SFIO_SEL=1, TRISTATE=0, E_INPUT=1). */
+#define TEGRA234_PINMUX_CAM_I2C_SDA_OFF 0x0010u  /* PP.03 (within MAIN) */
+#define TEGRA234_PINMUX_CAM_I2C_SCL_OFF 0x0018u  /* PP.02 (within MAIN) */
 
 /*
  * Pinmux register bit values for "GPIO output mode" (bit 6 = E_INPUT
