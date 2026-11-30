@@ -26,7 +26,11 @@ FILES = {
            "cold_boots_c1.jsonl", "interrupt_evidence.json",
            "irq_burst_c1.txt", "boot_timeline_c1.txt", "msi_target.txt"],
     "c2": ["rtl_mmio.txt", "rtl_phy.txt", "ethtool.txt", "bundle_c2.json",
-           "ping_1000.txt"],
+           "ping_1000.txt", "eee.txt", "eri_1e0.txt"],
+    "c3": ["ping_1000.txt", "iperf3_tcp_dut_rx.json", "iperf3_tcp_dut_tx.json",
+           "iperf3_udp_dut_rx.json", "iperf3_udp_dut_tx.json", "bulk_to_dut.json",
+           "bulk_from_dut.json", "dhcp_10_wire.jsonl", "ip_link_after_bench.txt",
+           "bundle.json"],
 }
 
 # Files only one side may have (SLM-OS-specific measurements): a bundle
