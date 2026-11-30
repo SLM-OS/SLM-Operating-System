@@ -43,7 +43,7 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
 | C1 PCIe C8 cold bring-up | ☐ | 0 | n/a | n/a | n/a |
 | C2 RTL8168 driver | ☐🔗 | 0 | n/a | requires C1 | n/a |
 | C3 Network integration + perf | ☐🔗 | 0 | n/a | requires C1, C2, lab host | n/a |
-| C4 Robustness + boot paths | ☐ | 0 | n/a | n/a | n/a |
+| C4 Robustness + boot paths | ☐🔗 code iter 1 merged (da13be36): guard API PCIE_C8_* -20..-24, kexec refusal, carrier contract in net_driver.h, check-c8-guard | 1 | n/a (no hardware evidence yet) | hw session (plan `slmos/c4/hw-plan.md`) requires C1+C2; C1 to add guard inside pcie_tegra_read_snapshot; C3 must resolve CDC-ECM vs RTL8168 single net_register_driver | `slmos/c4/` |
 | C5 Tests + docs | ☐ iter 1 built | 1 | n/a | n/a | n/a |
 
 ### Linux reference: done so far
