@@ -1,0 +1,8 @@
+{
+ "mechanism": "MSI-X vector 0 via the root complex's DesignWare internal MSI controller to one GIC SPI",
+ "msix_enabled_in_cfg": true,
+ "vectors_in_use": 1,
+ "evidence": "one delivery per boot of a device timer interrupt armed as a self-test; no packet traffic (no NIC driver in this slice)",
+ "boots_with_working_interrupt": "10/10 (self-test delivered on every cold boot)",
+ "delivery_latency_ms": 6.95
+}

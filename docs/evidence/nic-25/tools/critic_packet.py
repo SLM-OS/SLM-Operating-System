@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Build a blind A/B critic packet for one #25 component.
+
+Usage: critic_packet.py <component> <linux_dir> <slmos_dir> <out_dir> [--seed N]
+
+Copies the component's file list from both bundle dirs, applies the same
+normalisation to both (format-only differences that would identify a side:
+trailing whitespace, lines about PCIe controllers other than C8, Linux GPIO
+global numbers, regulator user counts), runs scrub.py, then assigns the two
+sides to A and B at random. The side key goes to <out_dir>/../<component>-key.json,
+outside the packet; the critic must never see it.
+"""
+import json
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+FILES = {
+    "c1": ["appl.txt", "dbi.txt", "iatu.txt", "cfg_rc.hex", "cfg_ep.hex",
+           "cfg_decoded_rc.txt", "cfg_decoded_ep.txt", "dt_supplies.txt",
+           "cold_boots_c1.jsonl", "interrupt_evidence.json"],
+}
+
+OTHER_RC = re.compile(r"^\s*14(100000|160000|1e0000)\.pcie.*$\n?", re.M)
+NON_C8_GPIO = re.compile(r"^\s*gpio-\d+\s+\((PA\.00|PL\.02)\b.*$\n?", re.M)
+GPIO_NUM = re.compile(r"\bgpio-\d+\b")
+USERS = re.compile(r"\s+users=\d+")
+
+
+def normalise(text):
+    text = "\n".join(line.rstrip() for line in text.splitlines()) + "\n"
+    text = OTHER_RC.sub("", text)
+    text = NON_C8_GPIO.sub("", text)
+    text = GPIO_NUM.sub("gpio-N", text)
+    text = USERS.sub("", text)
+    return text
+
+
+def main():
+    comp, lin, slm, out = sys.argv[1:5]
+    seed = int(sys.argv[sys.argv.index("--seed") + 1]) if "--seed" in sys.argv else None
+    rng = random.Random(seed)
+    tmp = out + ".stage"
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.rmtree(out, ignore_errors=True)
+    sides = {"linux": lin, "slmos": slm}
+    for name, d in sides.items():
+        dst = os.path.join(tmp, name, "raw")
+        os.makedirs(dst)
+        for f in FILES[comp]:
+            src = os.path.join(d, f)
+            if not os.path.exists(src):
+                sys.exit("missing %s" % src)
+            with open(src, encoding="utf-8", errors="replace") as fh:
+                data = fh.read()
+            with open(os.path.join(dst, f), "w") as fh:
+                fh.write(normalise(data))
+    labels = ["A", "B"]
+    rng.shuffle(labels)
+    key = {"linux": labels[0], "slmos": labels[1]}
+    for name, label in key.items():
+        subprocess.check_call([sys.executable, os.path.join(HERE, "scrub.py"),
+                               os.path.join(tmp, name), os.path.join(out, label)])
+    shutil.rmtree(tmp)
+    with open(os.path.join(os.path.dirname(out.rstrip("/")), "%s-key.json" % comp), "w") as fh:
+        json.dump(key, fh)
+    print("packet:", out)
+
+
+if __name__ == "__main__":
+    main()

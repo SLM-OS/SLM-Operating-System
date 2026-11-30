@@ -40,8 +40,8 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
 | Comp | Status | Iter | Last critic verdict | Outstanding | Evidence |
 |------|--------|------|---------------------|-------------|----------|
 | Linux reference | ☐ all but flap | n/a | n/a | link flap (operator cue after noon 2026-11-30) | `linux-reference/bundle.json`, `raw/` |
-| C1 PCIe C8 cold bring-up | ☐ | 0 | n/a | n/a | n/a |
-| C2 RTL8168 driver | ☐🔗 | 0 | n/a | requires C1 | n/a |
+| C1 PCIe C8 cold bring-up | ☐ iter 1 built, critic round 1 running | 1 | pending | n/a | `slmos/c1/`, `slmos/c1/critic/`, slice tool `tools/c1_slice.py`, packet tool `tools/critic_packet.py` |
+| C2 RTL8168 driver | ☐ iter 1 started (code first, then board) | 1 | n/a | n/a | n/a |
 | C3 Network integration + perf | ☐🔗 | 0 | n/a | requires C1, C2, lab host | n/a |
 | C4 Robustness + boot paths | ☐🔗 code iter 1 merged (da13be36): guard API PCIE_C8_* -20..-24, kexec refusal, carrier contract in net_driver.h, check-c8-guard | 1 | n/a (no hardware evidence yet) | hw session (plan `slmos/c4/hw-plan.md`) requires C1+C2; C1 to add guard inside pcie_tegra_read_snapshot; C3 must resolve CDC-ECM vs RTL8168 single net_register_driver | `slmos/c4/` |
 | C5 Tests + docs | ☐ iter 1 built | 1 | n/a | n/a | n/a |
@@ -60,6 +60,13 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
   - NIC error counters after the bench: all 0
 - ☐ Link down/up: operator cue
 
+## C1 iteration 1 findings (2026-11-30)
+
+- 10/10 UEFI-direct cold boots reached L0 (LTSSM 0x11, Gen1 x1), RC 10de:229c, EP 10ec:8168, BARs at Linux's addresses, MSI-X vector 0 delivered through the DesignWare MSI controller (GIC SPI 357) on every boot.
+- Real cause of the old POLLING.COMPLIANCE stall: **lead (3)**. With VDD_3V3_PCIE off (`c8 off supply`, `c8 up novreg`) the link stops at LTSSM 0x03 / APPL_DEBUG 0x18, the April kexec numbers exactly; driving PAA.05 high gives L0. Lead (1) not causal on this path: APPL_PINMUX reads 0x3800 after the APB reset release (the reset clears edk2's override bits); the code still clears bits 4/5 like Linux. Lead (2): UEFI leaves PAA.05 driven high. Also fixed: the old probe used Type 1 config requests for bus 1 (needs Type 0).
+- Power-on to L0: SLM-OS 57.6 / 60.8 / 61.7 s (min/median/max) vs Linux 49.8 / 51.7 / 52.5 s (derived, see `tools/c1_slice.py`).
+- labctl defect seen: `power_cycle` returned "Error executing tool" once (boot 8) and left the board off; `power_on` recovered.
+
 ## Lab host status
 
 - test-pc (2026-11-30): followed `docs/deploy/x86-64-ssd.md` Step 4 (SDWire to host, power on) plus one power cycle; Ubuntu never answered ping/SSH in ~25 min; serial silent. Restored (card to DUT, powered off, released).
@@ -76,4 +83,6 @@ As found 2026-11-30 (SD Linux 5.15.148-tegra, UEFI 36.4.7):
 - systemd: `slmos-autokexec.service`, `slmos-autokexec.target(.wants)`. extlinux labels `primary`, `slmos` (`LINUX /boot/slmos.bin`), `slmos-autokexec`.
 - Way back to SD Linux as found: BootOrder falls through to 0001 (SD) on a plain power cycle; verified 11 times on 2026-11-30 (reference cold boots).
 
-Changed: nothing yet.
+Changed:
+- 2026-11-30 (C1): `\EFI\SLMOS\SLMOS.efi` replaced, now sha256 `769bd4f3...3e3f`. `\EFI\BOOT\BOOTAA64.efi` installed for the cold-boot run, then removed (power cycle returns to SD Linux). Way back verified twice via F11 → "UEFI SD Device". fsck.vfat -n + fresh-mount sha after each ESP write. BootOrder and entries unchanged.
+- 2026-11-30 (lead): Linux bench toggled Wi-Fi/USB adapter and NM management of enP8p1s0, all restored.
