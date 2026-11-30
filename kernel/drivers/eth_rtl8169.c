@@ -32,6 +32,7 @@
 #include "net_driver.h"
 #include "debug.h"
 #include "eth_rtl8169.h"
+#include "pcie_c8_guard.h"
 
 /* -------------------------------------------------------------------------- */
 /* Tegra PCIe config-space accessors                                           */
@@ -172,10 +173,13 @@ static const struct net_driver rtl8169_driver = {
  * result because all writers produce identical values. */
 void rtl8169_refresh_rc_state(void)
 {
-    /* APPL controller wrapper — if clocks are gated or resets
-     * asserted, this read may abort. The diagnostic is worth the
-     * risk; if it does abort, the next iteration will wrap these
-     * reads in a fault-tolerant helper. */
+    /* C8 power guard (#25, pcie_c8_guard.h): an APPL or DBI read on an
+     * unpowered C8 raises "Unhandled Exception in EL3" and stops the
+     * board. Quiet here; the shell command prints the refusal. */
+    if (pcie_c8_mmio_check() != PCIE_C8_OK) {
+        g_rtl.rc_alive = false;
+        return;
+    }
     g_rtl.appl_ctrl  = appl_read32(APPL_CTRL);
     g_rtl.appl_debug = appl_read32(APPL_DEBUG);
 

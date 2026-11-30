@@ -150,6 +150,7 @@ int test_suite_net(void);
 
 /* HTTP URL parsing + shell dispatch tests */
 int test_suite_net_http(void);
+int test_suite_net_link(void);
 
 /* USB core tests (platform-neutral; Phase 1 of #266) */
 int test_suite_usb_core(void);
@@ -280,6 +281,7 @@ int test_suite_boot_models(void);
 int test_suite_tegra_cpufreq(void);
 int test_suite_tegra_fan(void);
 int test_suite_emc_hold(void);
+int test_suite_c8_guard(void);
 
 /* GA10B netlist / ctxsw surface / ACR LS blob builders (#1088) */
 int test_suite_ga10b_netlist(void);

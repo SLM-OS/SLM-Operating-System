@@ -1737,6 +1737,16 @@ check-imx219-session:
 	@python3 scripts/check-imx219-session.py
 	@out="$$(bash scripts/tests/test-check-imx219-session.sh 2>&1)" || { echo "$$out"; exit 1; }
 
+# #25: every PCIe C8 / RJ45 access goes through the power guard
+# (pcie_c8_guard.h); no source outside the guarded drivers names a C8
+# window. Its own dependency line so the main `test:` line stays as is.
+.PHONY: check-c8-guard
+check-c8-guard:
+	@python3 scripts/check-c8-guard.py
+	@out="$$(bash scripts/tests/test-check-c8-guard.sh 2>&1)" || { echo "$$out"; exit 1; }
+
+test: check-c8-guard
+
 .PHONY: test
 test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-cam-i2c-cold-order check-imx219-session test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
 	@echo "Running kernel tests..."

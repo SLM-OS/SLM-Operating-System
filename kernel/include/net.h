@@ -218,6 +218,27 @@ int net_dhcp_check_timeout(void);
  */
 uint32_t net_get_dhcp_bind_count(void);
 
+/**
+ * Carrier-change counters since boot (#25). See the link contract in
+ * net_driver.h. All counts are monotonic.
+ */
+struct net_link_stats {
+    uint32_t driver_events;      /* net_driver_link_event() calls */
+    uint32_t up_transitions;     /* netif link up, replays included */
+    uint32_t down_transitions;   /* netif link down, replays included */
+    uint32_t bounces_replayed;   /* down+up pairs seen only as events */
+    uint32_t dhcp_carrier_restarts;  /* DHCP restarted after fallback */
+    uint32_t last_change_ms;     /* sys_now() of the last transition, 0 if none */
+};
+
+/**
+ * Copy the carrier-change counters.
+ *
+ * @param out  Filled on success
+ * @return  0, or NET_E_INVAL for NULL
+ */
+int net_get_link_stats(struct net_link_stats *out);
+
 /* -------------------------------------------------------------------------- */
 /* ICMP (Ping) Support                                                         */
 /* -------------------------------------------------------------------------- */

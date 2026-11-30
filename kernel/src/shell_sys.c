@@ -12098,6 +12098,7 @@ int cmd_macbdiag(int argc, char *argv[])
 
 #if defined(PLATFORM_JETSON_ORIN_NANO) && defined(ENABLE_NETWORKING)
 #include "eth_rtl8169.h"
+#include "pcie_c8_guard.h"
 
 /*
  * rtldiag — Tegra PCIe C8 / RTL8168 probe diagnostic. Reports in
@@ -12108,18 +12109,30 @@ int cmd_macbdiag(int argc, char *argv[])
  *      0x10DE:0x229c if the RC survived kexec).
  *   3. RTL8168 endpoint state (bus 1 — requires iATU programming,
  *      not yet implemented so marked pending).
+ *
+ * Guarded (#25): APPL and DBI are read only when C8 is powered in this
+ * boot. On a kexec boot, or a UEFI-direct boot where C8 bring-up has
+ * not completed, the command prints one refusal line and returns
+ * PCIE_C8_REFUSED_KEXEC / PCIE_C8_REFUSED_NOT_POWERED without touching
+ * C8: an access to the unpowered block raises "Unhandled Exception in
+ * EL3" and stops the board. rtl8169_refresh_rc_state() checks again
+ * itself, so the accessors stay safe for any other caller.
  */
 int cmd_rtldiag(int argc, char *argv[])
 {
     (void)argc; (void)argv;
 
     uart_puts("\r\n=== Tegra PCIe C8 / RTL8168 Diagnostic ===\r\n");
-    uart_puts("  [Reading live APPL + DBI registers — may abort if RC cold]\r\n");
+
+    int guard_rc = pcie_c8_mmio_guard("rtldiag");
+    if (guard_rc != PCIE_C8_OK) {
+        uart_puts("=== End Diagnostic ===\r\n");
+        return guard_rc;
+    }
 
     rtl8169_refresh_rc_state();
 
-    /* Layer 1: APPL wrapper — if clocks are gated or resets asserted,
-     * these reads will external-abort before we get here. */
+    /* Layer 1: APPL wrapper. */
     uart_printf("  APPL_CTRL:   0x%08x  (LTSSM_EN=%s)\r\n",
                 (unsigned)rtl8169_get_appl_ctrl(),
                 (rtl8169_get_appl_ctrl() & (1u << 7)) ? "1" : "0");
@@ -12133,7 +12146,7 @@ int cmd_rtldiag(int argc, char *argv[])
                 (unsigned)rtl8169_get_rc_bridge_vendor(),
                 (unsigned)rtl8169_get_rc_bridge_device());
     uart_printf("  RC alive:    %s\r\n",
-                rtl8169_get_rc_alive() ? "YES" : "NO (cold — see kexec note)");
+                rtl8169_get_rc_alive() ? "YES" : "NO (DBI reads all-ones/zeros)");
 
     if (!rtl8169_is_probed()) {
         uart_puts("  Endpoint:    NOT PROBED — bus-1 iATU setup pending\r\n");
@@ -12455,6 +12468,7 @@ int cmd_bpmp(int argc, char *argv[])
 }
 
 #include "pcie_tegra194.h"
+#include "pcie_c8_guard.h"
 
 /*
  * pcietrain — full Tegra PCIe C8 host init + link training + iATU
@@ -12471,6 +12485,18 @@ int cmd_bpmp(int argc, char *argv[])
  *   - LTSSM reaches L0 (0x11)
  *   - DBI bus 0 vendor/device reads 0x10DE:0x229c (NVIDIA RC bridge)
  *   - CFG bus 1 dev 0 fn 0 reads 0x10EC:0x8168 (Realtek RTL8168)
+ *
+ * Return codes (#25, pcie_c8_guard.h), so a caller can tell a refusal
+ * from a failure:
+ *   PCIE_C8_OK                  link at L0 (warm: already at L0)
+ *   PCIE_C8_REFUSED_KEXEC       kexec boot: nothing attempted
+ *   PCIE_C8_REFUSED_NO_BPMP     bpmp_init failed: nothing attempted
+ *   PCIE_C8_REFUSED_NOT_POWERED host init reported success but the
+ *                               power guard disagrees: no register read
+ *   PCIE_C8_FAILED_BRINGUP      pcie_tegra_host_init failed
+ *   PCIE_C8_FAILED_LINK         LTSSM did not reach L0
+ * Registers are read only after pcie_tegra_host_init succeeded and the
+ * power guard agrees.
  */
 int cmd_pcietrain(int argc, char *argv[])
 {
@@ -12478,19 +12504,37 @@ int cmd_pcietrain(int argc, char *argv[])
 
     uart_puts("\r\n=== Tegra PCIe C8 link-up sequence ===\r\n");
 
+    int guard_rc = pcie_c8_bringup_guard("pcietrain");
+    if (guard_rc != PCIE_C8_OK) {
+        uart_puts("=== End ===\r\n");
+        return guard_rc;
+    }
+
     int rc = bpmp_init();
     uart_printf("  bpmp_init:            rc=%d\r\n", rc);
     if (rc != 0) {
-        uart_puts("  (cannot proceed without BPMP)\r\n");
+        uart_printf("[WARN] pcietrain: %s; no C8 register access made (rc=%d)\r\n",
+                    pcie_c8_strerror(PCIE_C8_REFUSED_NO_BPMP), PCIE_C8_REFUSED_NO_BPMP);
         uart_puts("=== End ===\r\n");
-        return 0;
+        return PCIE_C8_REFUSED_NO_BPMP;
     }
 
     rc = pcie_tegra_host_init();
     uart_printf("  pcie host init:       rc=%d\r\n", rc);
     if (rc != 0) {
+        uart_printf("[WARN] pcietrain: %s, host init rc=%d (rc=%d)\r\n",
+                    pcie_c8_strerror(PCIE_C8_FAILED_BRINGUP), rc, PCIE_C8_FAILED_BRINGUP);
         uart_puts("=== End ===\r\n");
-        return 0;
+        return PCIE_C8_FAILED_BRINGUP;
+    }
+    /* Host init enabled the core clock, deasserted the resets and read
+     * APPL back, so C8 is powered. Interim record until C1's
+     * tegra_pcie_c8_is_powered() exists (pcie_c8_guard.h). */
+    pcie_c8_note_powered(true);
+    guard_rc = pcie_c8_mmio_guard("pcietrain");
+    if (guard_rc != PCIE_C8_OK) {
+        uart_puts("=== End ===\r\n");
+        return guard_rc;
     }
 
     uint32_t ltssm = 0;
@@ -12540,7 +12584,7 @@ int cmd_pcietrain(int argc, char *argv[])
     }
 
     uart_puts("=== End ===\r\n");
-    return 0;
+    return (link_rc == 0) ? PCIE_C8_OK : PCIE_C8_FAILED_LINK;
 }
 
 #include "i2c_tegra.h"
