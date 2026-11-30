@@ -876,6 +876,109 @@ static void rtl_cmd_ethtool(void)
     shell_printf("tx-vlan-offload: off\r\n");
 }
 
+/* ---- #25 C3 begin: `rtl counters` (owned by C2 from here on) ----
+ * The chip's tally block (layout of r8169's struct rtl8169_counters,
+ * ~/slmos-ref/linux/linux-r8169-main.c) dumped with CounterDump, printed
+ * as `ip -s -s link` plus `ethtool -S`, the shape of the Linux
+ * reference's ip_link_after_bench.txt, so the bench's error-counter axis
+ * is computed the same way on both sides. */
+#define RTL_CNT_DUMP 0x08u   /* CounterAddrLow bit 3: dump, self-clearing */
+
+struct rtl_tally {
+    uint64_t tx_packets;
+    uint64_t rx_packets;
+    uint64_t tx_errors;
+    uint32_t rx_errors;
+    uint16_t rx_missed;
+    uint16_t align_errors;
+    uint32_t tx_one_collision;
+    uint32_t tx_multi_collision;
+    uint64_t rx_unicast;
+    uint64_t rx_broadcast;
+    uint32_t rx_multicast;
+    uint16_t tx_aborted;
+    uint16_t tx_underrun;
+};
+_Static_assert(sizeof(struct rtl_tally) == RTL_TALLY_BYTES, "tally layout");
+
+static int rtl_tally_dump(struct rtl_tally *out)
+{
+    if (!g_rtl.opened || g_tally == NULL) {
+        return NET_E_NOT_INIT;
+    }
+    uint64_t a = dma_addr(g_tally);
+    /* Dumped twice: on jetson-nano-2 the first dump after a quiet spell
+     * left the first 16 bytes (tx/rx packet totals) unwritten when
+     * CounterDump had already cleared; the second dump reads them. */
+    for (int pass = 0; pass < 2; pass++) {
+        g_io.wr32(g_io.ctx, RTL_CNT_ADDR_HI, (uint32_t)(a >> 32));
+        g_io.wr32(g_io.ctx, RTL_CNT_ADDR_LO, (uint32_t)a | RTL_CNT_DUMP);
+        int i = 0;
+        while (i < 1000 && (g_io.rd32(g_io.ctx, RTL_CNT_ADDR_LO) & RTL_CNT_DUMP) != 0) {
+            g_io.udelay(g_io.ctx, 10);
+            i++;
+        }
+        if (i == 1000) {
+            return NET_E_TIMEOUT;
+        }
+    }
+    g_io.udelay(g_io.ctx, 10);
+    __asm__ volatile("dmb oshld" ::: "memory");
+    /* NC memory: plain reads see the NIC's write. */
+    memcpy(out, g_tally, sizeof(*out));
+    return 0;
+}
+
+static void rtl_cmd_counters(void)
+{
+    struct rtl_tally t;
+    int rc = rtl_tally_dump(&t);
+    if (rc != 0) {
+        shell_printf("rtl: tally dump failed (%d)\r\n", rc);
+        return;
+    }
+    const struct rtl_stats *s = &g_dev.st;
+    bool up = rtl_dev_link_up(&g_dev);
+    shell_printf("3: eth0: <BROADCAST,MULTICAST,UP%s> mtu 1500 state %s\r\n",
+                 up ? ",LOWER_UP" : "", up ? "UP" : "DOWN");
+    shell_printf("    link/ether %02x:%02x:%02x:%02x:%02x:%02x brd ff:ff:ff:ff:ff:ff\r\n",
+                 g_dev.mac[0], g_dev.mac[1], g_dev.mac[2], g_dev.mac[3], g_dev.mac[4],
+                 g_dev.mac[5]);
+    shell_printf("    RX:   bytes  packets errors dropped  missed   mcast\r\n");
+    shell_printf("    %llu %llu %llu %llu %u %u\r\n",
+                 (unsigned long long)s->rx_bytes, (unsigned long long)s->rx_packets,
+                 (unsigned long long)s->rx_errors, (unsigned long long)s->rx_dropped,
+                 (unsigned)t.rx_missed, (unsigned)t.rx_multicast);
+    shell_printf("    RX errors:    length    crc   frame    fifo overrun\r\n");
+    shell_printf("                  %llu %llu %u %llu 0\r\n",
+                 (unsigned long long)s->rx_length_errors,
+                 (unsigned long long)s->rx_crc_errors, (unsigned)t.align_errors,
+                 (unsigned long long)s->irq_rx_fifo_over);
+    shell_printf("    TX:   bytes  packets errors dropped carrier collsns\r\n");
+    shell_printf("    %llu %llu %llu 0 0 %u\r\n",
+                 (unsigned long long)s->tx_bytes, (unsigned long long)s->tx_packets,
+                 (unsigned long long)t.tx_errors,
+                 (unsigned)(t.tx_one_collision + t.tx_multi_collision));
+    shell_printf("    TX errors:   aborted   fifo  window heartbt transns\r\n");
+    shell_printf("                 %u %u 0 0 %llu\r\n", (unsigned)t.tx_aborted,
+                 (unsigned)t.tx_underrun, (unsigned long long)s->tx_timeouts);
+    shell_printf("NIC statistics:\r\n");
+    shell_printf("     tx_packets: %llu\r\n", (unsigned long long)t.tx_packets);
+    shell_printf("     rx_packets: %llu\r\n", (unsigned long long)t.rx_packets);
+    shell_printf("     tx_errors: %llu\r\n", (unsigned long long)t.tx_errors);
+    shell_printf("     rx_errors: %u\r\n", (unsigned)t.rx_errors);
+    shell_printf("     rx_missed: %u\r\n", (unsigned)t.rx_missed);
+    shell_printf("     align_errors: %u\r\n", (unsigned)t.align_errors);
+    shell_printf("     tx_single_collisions: %u\r\n", (unsigned)t.tx_one_collision);
+    shell_printf("     tx_multi_collisions: %u\r\n", (unsigned)t.tx_multi_collision);
+    shell_printf("     unicast: %llu\r\n", (unsigned long long)t.rx_unicast);
+    shell_printf("     broadcast: %llu\r\n", (unsigned long long)t.rx_broadcast);
+    shell_printf("     multicast: %u\r\n", (unsigned)t.rx_multicast);
+    shell_printf("     tx_aborted: %u\r\n", (unsigned)t.tx_aborted);
+    shell_printf("     tx_underrun: %u\r\n", (unsigned)t.tx_underrun);
+}
+/* ---- #25 C3 end ---- */
+
 static int rtl_cmd_run(const char *sub);
 
 int cmd_rtl(int argc, char **argv)
@@ -912,6 +1015,8 @@ static int rtl_cmd_run(const char *sub)
         rtl_cmd_status();
     } else if (strcmp(sub, "stats") == 0) {
         rtl_cmd_stats();
+    } else if (strcmp(sub, "counters") == 0) {   /* #25 C3 */
+        rtl_cmd_counters();
     } else if (strcmp(sub, "regs") == 0) {
         rtl_dump_mmio(&g_dev.hw, emit_line, NULL);
     } else if (strcmp(sub, "phy") == 0) {
@@ -940,7 +1045,7 @@ static int rtl_cmd_run(const char *sub)
         shell_printf("rtl: reset rc %d, state %s\r\n", rc, rtl_state_name(g_dev.state));
         return rc;
     } else {
-        shell_printf("usage: rtl [status|stats|regs|phy|mmd|ethtool|dump|reset]\r\n");
+        shell_printf("usage: rtl [status|stats|counters|regs|phy|mmd|ethtool|dump|reset]\r\n");
         return NET_E_INVAL;
     }
     return 0;

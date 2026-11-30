@@ -847,9 +847,9 @@ bring-up order and the Linux reference values are in
 |---|---|
 | PCIe C8 cold bring-up | *pending (#25 C1)* |
 | RTL8168 driver: MAC, PHY, descriptor rings, MSI-X | ✅ on jetson-nano-2 (2026-11-30): MAC read, 1000/full autoneg, DHCP on eth0, 1000-ping 0 % loss; MAC registers match the Linux r8168 dump (see below) |
-| lwIP netif, DHCP, ping, TCP shell, telnet | eth0 netif beside usb0, DHCP on both, default-route policy ✅ in QEMU (see "Interfaces and routing"); hardware pending C2 |
-| iperf3-protocol server in SLM-OS; throughput against Linux | server ✅ against stock iperf3 3.16 in QEMU (TCP, UDP, `-R`); hardware throughput pending C2 |
-| 1 GiB bulk axis (`bulk_xfer.py` protocol) | ✅ in QEMU with sha match both ways; hardware pending C2 |
+| lwIP netif, DHCP, ping, TCP shell, telnet | ✅ eth0 beside usb0 on jetson-nano-2 (UEFI-direct): DHCP on both, eth0 default route, telnet shell over eth0; ping 1000 x 0 % loss, p50 0.106 ms (Linux 0.530) |
+| iperf3-protocol server in SLM-OS; throughput against Linux | ✅ stock iperf3 3.16, 60 s: TCP 949.3 / 949.2 Mbit/s DUT-RX / DUT-TX (Linux 941.4 / 931.5), UDP -b 950M 950.0 / 950.0 Mbit/s with 0 % loss (Linux 950.0 / 926.0) |
+| 1 GiB bulk axis (`bulk_xfer.py` protocol) | ✅ to DUT 9.061 s, from DUT 9.065 s, sha match both ways (Linux 9.127 / 9.172 s); DHCP x10 median 0.031 s (Linux 0.235 s, see the tuning log for the definition); NIC error counters 0 |
 | Shell command guards, kexec refusal, link-change handling | *pending (#25 C4)* |
 | Host check `make check-pcie-c8-cold-order` | ✅ in `make test`; reports "pending" until the C1 file exists |
 | QEMU suites `test_rtl8168_ring.c` (ring logic) and `test_rtl8168_hw.c` (chip core on a fake RTL8168H: init values, rings, IRQ, link events, recovery, checksum offload, EEE, dumps) | ✅ |
@@ -888,6 +888,8 @@ bring-up order and the Linux reference values are in
 
 Evidence (SLM-OS and Linux bundles in the same format) lives under
 `docs/evidence/nic-25/`. Results are added here as they are measured.
+The network bench bundle is `docs/evidence/nic-25/slmos/c3/` (raw files
+named as in the Linux reference, plus `tuning-log.md`).
 
 #### Interfaces and routing
 
@@ -926,6 +928,21 @@ One lwIP netif per registered driver class (`enum net_if_class`,
   connection) leaves through that netif while it has carrier, even when
   both netifs sit on the same subnet (the Jetson lab LAN). Unbound sends
   to the default netif's subnet use the default netif.
+- **Taking one out of use.** `ifconfig <if> down` releases that
+  interface's lease, takes its netif down and out of the route choice and
+  discards its frames; `ifconfig <if> up` brings it back with DHCP. The
+  bench runs with `ifconfig usb0 down` so only the RJ45 carries traffic.
+- **Attach exactly once.** `net_init()` (shell) and `net_poll()`
+  (net_pump) can both reach the attach step; a slot is claimed under the
+  core lock before the driver's `init()` runs, so `init()` runs once and
+  a concurrent caller skips it (`test_attach_inits_driver_once`). eth0
+  gets the 10.0.2.15 placeholder whenever it has a driver, even when usb0
+  finishes attaching first.
+- **TTL.** `IP_DEFAULT_TTL` is 64 (lwIP's default is 255), as Linux sends.
+- **DHCP timing.** `net dhcpbench <if> [n]` releases the lease and times
+  DISCOVER to bound n times, printing `{"try":N,"dhcp_s":X,"addr":"..."}`
+  per try (the bench's `dhcp_10.jsonl`). It releases the lease, so run it
+  from the serial console, not over a telnet session on that interface.
 - **Listeners.** telnetd, the telemetry feed, sshd, iperf3d and bulk bind
   `IP_ADDR_ANY`, so they answer on every interface.
 - **Wake hook.** `net_pump` sleeps 10 ms after an idle poll; a driver with
@@ -1017,7 +1034,16 @@ deep enough that `send()` rarely returns `NET_E_BUSY` (counted as
 from the next fill), `net_driver_rx_wake()` from the RX interrupt, and,
 optionally, checksum offload through `net_driver.features`
 (`NET_DRV_F_*`, contract in `net_driver.h`): lwIP then stops generating
-or checking that checksum on that netif only.
+or checking that checksum on that netif only. A driver with `send_sg`
+receives each frame as its pbuf chain (up to `NET_TX_MAX_SEGS` segments)
+instead of one flattened copy; returning `NET_TX_HELD` keeps the chain
+referenced until the driver calls `net_driver_tx_release()` from
+`tx_reap()` (`test_scatter_gather_send`).
+
+On jetson-nano-2 the default gigabit profile, the RTL8168 driver's
+1024/1024 rings, a 64-frame RX budget per poll and the MSI-X wake already
+exceed the Linux reference (table above); no knob was changed for the
+bench (`docs/evidence/nic-25/slmos/c3/tuning-log.md`).
 
 ### USB networking (Jetson, shipped path + archived bring-up)
 

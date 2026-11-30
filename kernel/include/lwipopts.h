@@ -303,6 +303,12 @@
 /* Network Interfaces                                                          */
 /* -------------------------------------------------------------------------- */
 
+/* TTL of every packet SLM-OS originates (TCP, UDP, ICMP echo replies,
+ * raw). lwIP defaults to 255; 64 is what Linux and the BSDs use
+ * (RFC 1700 "default TTL" recommendation) and what the Linux reference
+ * on the same board sends (#25). */
+#define IP_DEFAULT_TTL              64
+
 /* Several network interfaces (#25): on Jetson the onboard RJ45 (eth0)
  * and a USB CDC-ECM adapter (usb0) are both up when present. Naming,
  * DHCP and the default-route policy live in kernel/net/lwip_slm.c;

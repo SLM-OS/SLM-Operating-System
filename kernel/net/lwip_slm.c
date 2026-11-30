@@ -83,6 +83,9 @@ struct net_if_slot {
     char lwip_name[2];
     bool attached;
     bool init_failed;           /* driver init() failed; retried on re-register */
+    bool attaching;             /* claimed by one net_attach_pending() caller (core lock) */
+    bool admin_down;            /* `ifconfig <if> down`: no traffic, no route */
+    uint64_t bound_us;          /* net_now_us() of the last DHCP bind */
     const struct net_driver *init_failed_drv;
 
     bool     dhcp_requested;
@@ -144,6 +147,14 @@ static struct net_if_slot *slot_at(int idx)
         return NULL;
     }
     return &if_slots[idx];
+}
+
+/* Microseconds since boot (the platform counter). */
+static uint64_t net_now_us(void)
+{
+    uint64_t c = timer_get_count();
+    uint64_t f = timer_get_frequency();
+    return (c / f) * 1000000u + ((c % f) * 1000000u) / f;
 }
 
 static bool slot_link_is_up(const struct net_if_slot *s)
@@ -482,7 +493,7 @@ static void net_sync_link_state(struct net_if_slot *s) {
  *   0  not attached
  */
 static int slot_route_rank(struct net_if_slot *s) {
-    if (!s->attached || s->driver == NULL) {
+    if (!s->attached || s->driver == NULL || s->admin_down) {
         return 0;
     }
     if (!slot_link_is_up(s)) {
@@ -764,6 +775,50 @@ static err_t slm_netif_output(struct netif *netif, struct pbuf *p) {
         return ERR_IF;
     }
 
+    /* Scatter-gather path (#25): hand the chain over without a copy. */
+    if (s->driver->send_sg != NULL && p->tot_len <= 1518u) {
+        struct net_tx_seg segs[NET_TX_MAX_SEGS];
+        unsigned n = 0;
+        bool fits = true;
+        for (struct pbuf *q = p; q != NULL; q = q->next) {
+            if (q->len == 0) {
+                continue;
+            }
+            if (n == NET_TX_MAX_SEGS) {
+                fits = false;
+                break;
+            }
+            segs[n].data = q->payload;
+            segs[n].len = q->len;
+            n++;
+        }
+        if (fits && n > 0) {
+            /* Hold the chain before the driver can complete it: a
+             * fast tx_reap() inside send_sg would otherwise release a
+             * reference not yet taken. */
+            pbuf_ref(p);
+            int ret = s->driver->send_sg(segs, n, p->tot_len, p);
+            if (ret != NET_TX_HELD) {
+                pbuf_free(p);
+            }
+            if (ret == NET_E_BUSY) {
+                net_statistics.tx_busy++;
+                s->stats.tx_busy++;
+                return ERR_MEM;
+            }
+            if (ret < 0) {
+                net_statistics.tx_errors++;
+                s->stats.tx_errors++;
+                return ERR_IF;
+            }
+            net_statistics.tx_packets++;
+            net_statistics.tx_bytes += p->tot_len;
+            s->stats.tx_packets++;
+            s->stats.tx_bytes += p->tot_len;
+            return ERR_OK;
+        }
+    }
+
     uint8_t tx_buf[1518];
     uint16_t len = 0;
 
@@ -814,6 +869,7 @@ static void net_check_dhcp_bind_transition(struct net_if_slot *s) {
         net_ip_to_str(s->netif.ip_addr.addr, ip);
         net_ip_to_str(s->netif.gw.addr,      gw);
         net_ip_to_str(s->netif.netmask.addr, nm);
+        s->bound_us = net_now_us();
         INFO("DHCP bound on %s: IP=%s GW=%s Mask=%s", s->name, ip, gw, nm);
         s->dhcp_bind_count++;
     }
@@ -949,7 +1005,11 @@ static bool fallback_addr_claimed;
  */
 static int slot_attach_locked(struct net_if_slot *s) {
     ip4_addr_t ipaddr, netmask, gateway;
-    if (!fallback_addr_claimed) {
+    /* eth0 gets the placeholder whenever it has a driver, even if usb0
+     * happens to finish attaching first (both attach concurrently at
+     * boot on Jetson). */
+    if (!fallback_addr_claimed &&
+        (s == &if_slots[NET_IF_ETH] || if_slots[NET_IF_ETH].driver == NULL)) {
         IP4_ADDR(&ipaddr, 10, 0, 2, 15);     /* QEMU user-mode default guest IP */
         IP4_ADDR(&netmask, 255, 255, 255, 0);
         IP4_ADDR(&gateway, 10, 0, 2, 2);     /* QEMU user-mode gateway */
@@ -1048,27 +1108,53 @@ static int net_attach_pending(void) {
     int attached = 0;
     for (int i = 0; i < NET_IF_COUNT; i++) {
         struct net_if_slot *s = &if_slots[i];
+        /* Claim the slot under the core lock: net_init (shell) and
+         * net_poll (net_pump, or a shell loop) can both get here, and a
+         * driver's init() must run exactly once per attach. A caller
+         * that finds the slot claimed leaves it to the claimant. */
+        sys_prot_t lev = lwip_core_lock();
         const struct net_driver *drv = s->driver;
-        if (drv == NULL || s->attached || s->init_failed) {
+        if (drv == NULL || s->attached || s->init_failed || s->attaching) {
+            lwip_core_unlock(lev);
             continue;
         }
+        s->attaching = true;
+        lwip_core_unlock(lev);
+
         /* The driver's init() can fail for several reasons — device not
          * present, feature negotiation rejected, OOM. The contract
-         * collapses all of them into <0. */
-        if (drv->init() < 0) {
+         * collapses all of them into <0. Runs outside the core lock. */
+        int rc = drv->init();
+
+        lev = lwip_core_lock();
+        if (rc < 0) {
             ERROR("Failed to initialize network driver: %s", drv->name);
             s->init_failed = true;
             s->init_failed_drv = drv;
-            continue;
-        }
-        sys_prot_t lev = lwip_core_lock();
-        if (s->driver == drv && !s->attached && net_initialized &&
-            slot_attach_locked(s) == NET_OK) {
+        } else if (s->driver == drv && !s->attached && net_initialized &&
+                   slot_attach_locked(s) == NET_OK) {
             attached++;
         }
+        s->attaching = false;
         lwip_core_unlock(lev);
     }
     return attached;
+}
+
+/* Test hook: the attach step net_init / net_poll run. */
+int net_test_attach_pending(void) {
+    return net_attach_pending();
+}
+
+/* True while some caller is inside a driver init() for an attach. */
+static bool any_attach_in_progress(void) {
+    sys_prot_t lev = lwip_core_lock();
+    bool busy = false;
+    for (int i = 0; i < NET_IF_COUNT; i++) {
+        busy = busy || if_slots[i].attaching;
+    }
+    lwip_core_unlock(lev);
+    return busy;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1123,6 +1209,12 @@ int net_init(void) {
      * so net_pump may run between these statements; attach takes the
      * core lock itself. */
     int n = net_attach_pending();
+    /* net_pump may have claimed a slot first (it polls as soon as
+     * net_initialized is set): wait for its attach to finish rather
+     * than reporting "nothing attached". */
+    for (int w = 0; w < 5000 && any_attach_in_progress(); w++) {
+        sleep_ms(1);
+    }
     if (n == 0) {
         bool attached = false;
         for (int i = 0; i < NET_IF_COUNT; i++) {
@@ -1407,6 +1499,14 @@ void net_poll(void) {
             drv->tx_reap();
         }
 
+        if (s->admin_down) {
+            /* Interface administratively down: keep the driver's ring
+             * moving, hand nothing to lwIP. */
+            while (drv->recv(rx_packet_buf, sizeof(rx_packet_buf)) > 0) {
+            }
+            continue;
+        }
+
         net_sync_link_state(s);
 
         /* Drain every frame the driver has buffered, not just one
@@ -1496,6 +1596,14 @@ void net_driver_rx_wake(void)
     __atomic_fetch_add(&net_rx_wakes, 1u, __ATOMIC_RELAXED);
     if (t != NULL) {
         task_sleep_wake(t);   /* IRQ-safe (irqsave sleep-queue lock) */
+    }
+}
+
+/* A NET_TX_HELD frame is done (driver tx_reap, core lock held). */
+void net_driver_tx_release(void *token)
+{
+    if (token != NULL) {
+        pbuf_free((struct pbuf *)token);
     }
 }
 
@@ -1655,6 +1763,107 @@ int net_enable_dhcp(void) {
         return NET_E_NOT_INIT;
     }
     return net_enable_dhcp_if(net_primary_iface());
+}
+
+/*
+ * `ifconfig <if> down|up` (#25): down releases the DHCP lease (or drops
+ * the static address), takes the netif down and keeps it out of the
+ * route choice, so the other interface carries all traffic (the bench
+ * runs over the RJ45 only). Frames still drained from the driver are
+ * discarded. Up brings the netif back and restarts DHCP.
+ */
+int net_iface_set_admin(int idx, bool up) {
+    struct net_if_slot *s = slot_at(idx);
+    if (s == NULL) {
+        return NET_E_INVAL;
+    }
+    if (!net_initialized || !s->attached) {
+        return NET_E_NOT_INIT;
+    }
+    sys_prot_t lev = lwip_core_lock();
+    if (!up && !s->admin_down) {
+        if (s->dhcp_started) {
+            dhcp_release_and_stop(&s->netif);
+        }
+        s->dhcp_started = false;
+        s->dhcp_requested = false;
+        s->dhcp_timeout_armed = false;
+        s->dhcp_fallback_done = false;
+        s->dhcp_retry_on_carrier = false;
+        s->static_configured = false;
+        s->last_was_bound = false;
+        netif_set_addr(&s->netif, IP4_ADDR_ANY4, IP4_ADDR_ANY4, IP4_ADDR_ANY4);
+        netif_set_down(&s->netif);
+        s->admin_down = true;
+        INFO("Network interface %s administratively down", s->name);
+    } else if (up && s->admin_down) {
+        s->admin_down = false;
+        netif_set_up(&s->netif);
+        INFO("Network interface %s administratively up", s->name);
+    }
+    net_update_default_route();
+    lwip_core_unlock(lev);
+    if (up) {
+        return net_enable_dhcp_if(idx);
+    }
+    return 0;
+}
+
+bool net_iface_admin_up(int idx) {
+    struct net_if_slot *s = slot_at(idx);
+    return s != NULL && s->attached && !s->admin_down;
+}
+
+/*
+ * One DHCP lease measurement (#25 bench, same definition as the Linux
+ * reference's `dhclient -r` then `dhclient -1`): release the lease,
+ * then time from dhcp_start() (the DISCOVER goes out at once) to the
+ * bind seen by net_poll(). Task context only (sleeps); net_pump must be
+ * running. Returns 0 and the time in *us_out, NET_E_TIMEOUT, or an
+ * error.
+ */
+int net_dhcp_measure_us(int idx, uint32_t timeout_ms, uint64_t *us_out) {
+    struct net_if_slot *s = slot_at(idx);
+    if (s == NULL || us_out == NULL) {
+        return NET_E_INVAL;
+    }
+    if (!net_initialized || !s->attached || s->admin_down) {
+        return NET_E_NOT_INIT;
+    }
+    if (!slot_link_is_up(s)) {
+        return NET_E_LINK_DOWN;
+    }
+    sys_prot_t lev = lwip_core_lock();
+    if (s->dhcp_started) {
+        dhcp_release_and_stop(&s->netif);
+    }
+    s->dhcp_started = false;
+    s->dhcp_requested = false;
+    s->last_was_bound = false;
+    s->static_configured = false;
+    lwip_core_unlock(lev);
+    sleep_ms(500);   /* let the RELEASE go out before the new DISCOVER */
+
+    lev = lwip_core_lock();
+    uint32_t binds = s->dhcp_bind_count;
+    s->dhcp_fallback_done = false;
+    s->dhcp_retry_on_carrier = false;
+    s->dhcp_requested = true;
+    uint64_t t0 = net_now_us();
+    int rc = net_start_dhcp_client(s, "lease measurement");
+    lwip_core_unlock(lev);
+    if (rc != NET_OK) {
+        return rc;
+    }
+    uint32_t start = sys_now();
+    while (sys_now() - start < timeout_ms) {
+        if (__atomic_load_n(&s->dhcp_bind_count, __ATOMIC_ACQUIRE) != binds) {
+            *us_out = s->bound_us - t0;
+            return 0;
+        }
+        sleep_ms(1);
+    }
+    return NET_E_TIMEOUT;
 }
 
 int net_ping(uint32_t addr, uint16_t seq, ping_callback_t callback, void *user) {
