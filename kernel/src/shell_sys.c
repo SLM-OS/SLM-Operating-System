@@ -12527,10 +12527,8 @@ int cmd_pcietrain(int argc, char *argv[])
         uart_puts("=== End ===\r\n");
         return PCIE_C8_FAILED_BRINGUP;
     }
-    /* Host init enabled the core clock, deasserted the resets and read
-     * APPL back, so C8 is powered. Interim record until C1's
-     * tegra_pcie_c8_is_powered() exists (pcie_c8_guard.h). */
-    pcie_c8_note_powered(true);
+    /* pcie_tegra_host_init powered C8 through the cold bring-up, which
+     * sets tegra_pcie_c8_is_powered(); check it before any register. */
     guard_rc = pcie_c8_mmio_guard("pcietrain");
     if (guard_rc != PCIE_C8_OK) {
         uart_puts("=== End ===\r\n");

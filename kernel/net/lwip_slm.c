@@ -397,8 +397,78 @@ int net_get_link_stats(struct net_link_stats *out) {
     return net_get_link_stats_if(p >= 0 ? p : NET_IF_ETH, out);
 }
 
+/*
+ * Carrier-change log (#25, net.h). Written under the core lock by the
+ * transitions below; printed by net_linklog_flush() from net_poll()
+ * after the core lock is released, so no UART output happens with IRQs
+ * masked and each change prints exactly once.
+ */
+static struct net_link_event linklog[NET_LINKLOG_LEN];
+static uint32_t linklog_total;      /* entries logged (core lock) */
+static uint32_t linklog_printed;    /* entries printed (core lock) */
+
 /* Core lock held. */
-static void net_link_went_down(struct net_if_slot *s) {
+static void linklog_add(const struct net_if_slot *s, bool up, bool replayed) {
+    struct net_link_event *e = &linklog[linklog_total % NET_LINKLOG_LEN];
+    e->us = net_now_us();
+    e->seq = linklog_total + 1u;
+    e->iface = (uint8_t)(s - if_slots);
+    e->up = up;
+    e->replayed = replayed;
+    linklog_total++;
+}
+
+int net_linklog_read(struct net_link_event *out, int max) {
+    if (out == NULL || max <= 0) {
+        return 0;
+    }
+    sys_prot_t lev = lwip_core_lock();
+    uint32_t total = linklog_total;
+    uint32_t n = total < NET_LINKLOG_LEN ? total : NET_LINKLOG_LEN;
+    if (n > (uint32_t)max) {
+        n = (uint32_t)max;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        out[i] = linklog[(total - n + i) % NET_LINKLOG_LEN];
+    }
+    lwip_core_unlock(lev);
+    return (int)n;
+}
+
+uint32_t net_linklog_count(void) {
+    sys_prot_t lev = lwip_core_lock();
+    uint32_t n = linklog_total;
+    lwip_core_unlock(lev);
+    return n;
+}
+
+/* Called from net_poll() after its core-lock section. Entries that the
+ * ring overwrote before they were printed are skipped (the ring holds
+ * 64; net_poll runs every ~10 ms, so only a test can get that far). */
+static void net_linklog_flush(void) {
+    struct net_link_event batch[8];
+    for (;;) {
+        int n = 0;
+        sys_prot_t lev = lwip_core_lock();
+        if (linklog_total - linklog_printed > NET_LINKLOG_LEN) {
+            linklog_printed = linklog_total - NET_LINKLOG_LEN;
+        }
+        while (linklog_printed != linklog_total && n < 8) {
+            batch[n++] = linklog[linklog_printed % NET_LINKLOG_LEN];
+            linklog_printed++;
+        }
+        lwip_core_unlock(lev);
+        if (n == 0) {
+            return;
+        }
+        for (int i = 0; i < n; i++) {
+            uart_printf(NET_LINKLOG_FMT "\n", NET_LINKLOG_ARGS(&batch[i]));
+        }
+    }
+}
+
+/* Core lock held. */
+static void net_link_went_down(struct net_if_slot *s, bool replayed) {
     if (s->dhcp_requested && s->dhcp_started &&
         !dhcp_supplied_address(&s->netif)) {
         /*
@@ -417,16 +487,16 @@ static void net_link_went_down(struct net_if_slot *s) {
     netif_set_link_down(&s->netif);
     s->link_stats.down_transitions++;
     s->link_stats.last_change_ms = sys_now();
-    INFO("Network link down (%s)", s->name);
+    linklog_add(s, false, replayed);
 }
 
 /* Core lock held. netif_set_link_up() makes lwIP re-confirm a bound
  * lease (DHCP REBOOT) and restart a discovery already running. */
-static void net_link_went_up(struct net_if_slot *s) {
+static void net_link_went_up(struct net_if_slot *s, bool replayed) {
     netif_set_link_up(&s->netif);
     s->link_stats.up_transitions++;
     s->link_stats.last_change_ms = sys_now();
-    INFO("Network link up (%s)", s->name);
+    linklog_add(s, true, replayed);
     if (s->dhcp_retry_on_carrier && !s->dhcp_requested) {
         s->dhcp_retry_on_carrier = false;
         s->dhcp_requested = true;
@@ -462,9 +532,9 @@ static void net_sync_link_state(struct net_if_slot *s) {
 
     if (driver_link_up != lwip_link_up) {
         if (driver_link_up) {
-            net_link_went_up(s);
+            net_link_went_up(s, false);
         } else {
-            net_link_went_down(s);
+            net_link_went_down(s, false);
         }
         return;
     }
@@ -472,8 +542,8 @@ static void net_sync_link_state(struct net_if_slot *s) {
     if (driver_link_up && down_seen) {
         /* Carrier dropped and returned between two polls: replay it. */
         s->link_stats.bounces_replayed++;
-        net_link_went_down(s);
-        net_link_went_up(s);
+        net_link_went_down(s, true);
+        net_link_went_up(s, true);
     }
 }
 
@@ -1573,6 +1643,9 @@ void net_poll(void) {
     net_watchdog_check();
 
     lwip_core_unlock(core);
+
+    /* Carrier-change lines (#25), printed outside the core lock. */
+    net_linklog_flush();
 }
 
 /*

@@ -287,14 +287,77 @@ static int cmd_ifconfig(int argc, char *argv[]) {
  * if invoked over telnet they kill the calling session — recovery
  * from a wedged stack should be initiated from serial console.
  */
+/*
+ * `net linklog [n] [eth0|usb0]` (#25): the last n carrier changes, oldest
+ * first, in the console line format ("[  123.456789] eth0: link down"),
+ * so a log fetched over telnet after a flap test parses like the
+ * console. A trailing " (replayed)" marks half of a bounce seen only as
+ * a driver event. Works whether or not the netifs are up.
+ */
+static int net_cmd_linklog(int argc, char *argv[]) {
+    int want = NET_LINKLOG_LEN;
+    int only = -1;
+    for (int a = 2; a < argc; a++) {
+        if (argv[a][0] >= '0' && argv[a][0] <= '9') {
+            int v = 0;
+            for (const char *c = argv[a]; *c >= '0' && *c <= '9'; c++) {
+                v = v * 10 + (*c - '0');
+                if (v > NET_LINKLOG_LEN) {
+                    v = NET_LINKLOG_LEN;
+                }
+            }
+            want = v;
+            continue;
+        }
+        only = -2;
+        for (int i = 0; i < NET_MAX_IFACES; i++) {
+            if (strcmp(argv[a], net_iface_name(i)) == 0) {
+                only = i;
+            }
+        }
+        if (only == -2) {
+            shell_printf("net linklog: unknown interface %s\n", argv[a]);
+            return -1;
+        }
+    }
+    struct net_link_event ev[NET_LINKLOG_LEN];   /* 1.5 KiB; per session */
+    int n = net_linklog_read(ev, NET_LINKLOG_LEN);
+    int shown = 0;
+    /* Keep the newest `want` of the matching entries. */
+    int match = 0;
+    for (int i = 0; i < n; i++) {
+        if (only < 0 || ev[i].iface == only) {
+            match++;
+        }
+    }
+    int skip = match > want ? match - want : 0;
+    for (int i = 0; i < n; i++) {
+        if (only >= 0 && ev[i].iface != only) {
+            continue;
+        }
+        if (skip > 0) {
+            skip--;
+            continue;
+        }
+        shell_printf(NET_LINKLOG_FMT "%s\n", NET_LINKLOG_ARGS(&ev[i]),
+                     ev[i].replayed ? " (replayed)" : "");
+        shown++;
+    }
+    shell_printf("linklog: %d shown, %u logged since boot\n", shown,
+                 (unsigned)net_linklog_count());
+    return 0;
+}
+
 static int cmd_net(int argc, char *argv[]) {
     if (argc < 2) {
-        shell_printf("Usage: net <init|start|stop|restart|status|watchdog>\n");
+        shell_printf("Usage: net <init|start|stop|restart|status|linklog|watchdog>\n");
         shell_printf("  net init               - Initialize network subsystem\n");
         shell_printf("  net start              - Synonym for `init`\n");
         shell_printf("  net stop               - Tear down lwIP / abort TCP PCBs / release DHCP\n");
         shell_printf("  net restart            - `stop` then `start` (wedge recovery)\n");
         shell_printf("  net status             - Show network status\n");
+        shell_printf("  net linklog [n] [if]   - Last n carrier changes (default all, max %d)\n",
+                     NET_LINKLOG_LEN);
         shell_printf("  net dhcpbench <if> [n] - Time n DHCP leases (releases the lease)\n");
         shell_printf("  net watchdog [<ms>]    - Show or set RX-stall watchdog threshold\n");
         return -1;
@@ -398,6 +461,10 @@ static int cmd_net(int argc, char *argv[]) {
         }
         shell_printf("Network restarted\n");
         return 0;
+    }
+
+    if (strcmp(argv[1], "linklog") == 0) {
+        return net_cmd_linklog(argc, argv);
     }
 
     if (strcmp(argv[1], "status") == 0) {
