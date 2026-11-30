@@ -297,6 +297,23 @@ static struct tegra_pcie_c8_result g_last;
 static volatile uint32_t g_msi_count;
 static volatile uint32_t g_msi_last_status;
 static uint32_t g_msi_addr;
+
+/*
+ * The DesignWare iMSI-RX target. The controller claims an inbound write
+ * to MSI_ADDR before it reaches memory, so no MSI ever lands here; the
+ * page exists so the address is real DRAM that nothing else can own.
+ * It is a whole, page-aligned 4 KiB object in the kernel image's BSS:
+ * the PMM's heap starts at PAGE_ALIGN_UP(__kernel_end), so this page is
+ * never handed out (by pmm_alloc_*, hence never a NIC descriptor or
+ * buffer, and it is not in the NC DMA pool), and no other kernel
+ * object shares it. test_pcie_tegra_cold.c checks both.
+ */
+static uint8_t g_c8_msi_page[4096] __attribute__((aligned(4096)));
+
+const void *tegra_pcie_c8_msi_page(void)
+{
+    return g_c8_msi_page;
+}
 static volatile uint64_t g_msi_last_counter;  /* counter at the last vector-0 dispatch */
 static volatile uint32_t g_intr_count;         /* "intr" SPI deliveries */
 static volatile uint32_t g_root_err_count;     /* AER root errors seen */
@@ -693,6 +710,11 @@ static void c8_dbi_setup(const struct tegra_pcie_c8_ops *o, uint32_t lanes,
      * OB2 non-prefetchable MEM, OB3 I/O. */
     atu_program_ob(o, 1, ATU_TYPE_MEM, C8_PMEM_CPU, C8_PMEM_CPU, C8_PMEM_SIZE);
     atu_program_ob(o, 2, ATU_TYPE_MEM, C8_MEM_CPU, C8_MEM_BUS, C8_MEM_SIZE);
+    /* OB3 stays although I/O decode is off on both ends: it is the DT's
+     * I/O range, as Linux programs it, and it keeps a stray CPU access to
+     * 0x2a10_0000 well defined (an I/O TLP the EP answers UR, read back
+     * as all-ones through the AMBA error response) instead of sending an
+     * untranslated address onto the link. Nothing in SLM-OS maps it. */
     atu_program_ob(o, 3, ATU_TYPE_IO, C8_IO_CPU, C8_IO_BUS, C8_IO_SIZE);
 
     dbi_write(o, PCI_BAR0, 0);

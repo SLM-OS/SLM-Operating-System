@@ -16,6 +16,7 @@
 #include "unity.h"
 #include "test_harness.h"
 #include "pcie_tegra194.h"
+#include "pmm.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -591,6 +592,32 @@ static void test_c8_dt_supplies_layout(void)
                              g_last_line);
 }
 
+/* The iMSI-RX target page is a whole page of the kernel image, below the
+ * PMM heap, and the allocator never returns it. */
+static void test_c8_msi_page_reserved_from_pmm(void)
+{
+    uintptr_t page = (uintptr_t)tegra_pcie_c8_msi_page();
+    TEST_ASSERT_EQUAL_UINT64(0, page & 0xFFFu);
+    struct pmm_stats st;
+    pmm_get_stats(&st);
+    TEST_ASSERT_TRUE(page + 4096u <= st.heap_start);
+    enum { N = 256 };
+    static void *got[N];
+    int n = 0;
+    for (; n < N; n++) {
+        got[n] = pmm_alloc_page();
+        if (got[n] == NULL) {
+            break;
+        }
+        TEST_ASSERT_TRUE((uintptr_t)got[n] != page);
+        TEST_ASSERT_TRUE((uintptr_t)got[n] >= st.heap_start);
+    }
+    for (int i = 0; i < n; i++) {
+        pmm_free_page(got[i]);
+    }
+    TEST_ASSERT_TRUE(n > 0);
+}
+
 int test_suite_pcie_tegra_cold(void)
 {
     UNITY_BEGIN();
@@ -608,6 +635,7 @@ int test_suite_pcie_tegra_cold(void)
     RUN_TEST(test_c8_boot_hook_decision);
     RUN_TEST(test_c8_dump_formats_match_linux_capture);
     RUN_TEST(test_c8_dt_supplies_layout);
+    RUN_TEST(test_c8_msi_page_reserved_from_pmm);
     /* Leave the driver state as the boot found it. */
     m_bpmp_ok = true;
     (void)tegra_pcie_c8_power_off_ops(&mock_ops, false);

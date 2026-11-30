@@ -1,0 +1,4 @@
+msi_target_in_evidence 0x80D10080 kernel-image BSS word (g_msi_word, 64 B aligned), page 0x80D10000 shared with other kernel BSS; below PMM heap start PAGE_ALIGN_UP(__kernel_end)=0x82C90000 of that build, never allocatable
+msi_target_from_d705d084_successor g_c8_msi_page: dedicated page-aligned 4 KiB BSS object, 0x80D22000 in the current Jetson build; whole page inside the kernel image (__bss_start 0x808B0000, __kernel_end 0x82ED0000), below PMM heap start 0x82ED0000, not in the NC DMA pool (0xBDE00000-0xBE000000), no other object in the page
+pmm_check test_c8_msi_page_reserved_from_pmm (QEMU suite): page aligned, page end <= pmm heap_start, 256 pmm_alloc_page() results never equal it and all lie at or above heap_start: PASS
+dma_reachability the DesignWare iMSI-RX claims inbound writes to MSI_ADDR before they reach memory, so MSI-X writes never land in the page; NIC descriptors and buffers come from pmm_alloc_* or the NC pool, which cannot return it

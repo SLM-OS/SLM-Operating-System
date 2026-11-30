@@ -154,14 +154,12 @@ static uint64_t op_now_us(void)
     return f != 0 ? (c / f) * 1000000u + ((c % f) * 1000000u) / f : 0;
 }
 
-/* iMSI-RX target: any address works (the controller claims the write
- * before it reaches memory); use a kernel word so a stray write would
- * land somewhere harmless. Kernel PA == VA on Jetson. */
-static volatile uint32_t g_msi_word __attribute__((aligned(64)));
-
+/* iMSI-RX target: the dedicated, page-aligned 4 KiB page in the kernel
+ * image (tegra_pcie_c8_msi_page, pcie_tegra234_c8_cold.c). Kernel
+ * PA == VA on Jetson. */
 static uint32_t op_msi_target(void)
 {
-    return (uint32_t)(uintptr_t)&g_msi_word;
+    return (uint32_t)(uintptr_t)tegra_pcie_c8_msi_page();
 }
 
 static void c8_msi_isr(void)

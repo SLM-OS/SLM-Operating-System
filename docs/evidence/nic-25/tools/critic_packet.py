@@ -23,8 +23,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FILES = {
     "c1": ["appl.txt", "dbi.txt", "iatu.txt", "cfg_rc.hex", "cfg_ep.hex",
            "cfg_decoded_rc.txt", "cfg_decoded_ep.txt", "dt_supplies.txt",
-           "cold_boots_c1.jsonl", "interrupt_evidence.json"],
+           "cold_boots_c1.jsonl", "interrupt_evidence.json",
+           "irq_burst_c1.txt", "boot_timeline_c1.txt", "msi_target.txt"],
 }
+
+# Files only one side may have (SLM-OS-specific measurements): a bundle
+# without one gets a neutral placeholder instead of failing the packet.
+OPTIONAL = {"irq_burst_c1.txt", "boot_timeline_c1.txt", "msi_target.txt"}
 
 OTHER_RC = re.compile(r"^\s*14(100000|160000|1e0000)\.pcie.*$\n?", re.M)
 NON_C8_GPIO = re.compile(r"^\s*gpio-\d+\s+\((PA\.00|PL\.02)\b.*$\n?", re.M)
@@ -55,6 +60,10 @@ def main():
         for f in FILES[comp]:
             src = os.path.join(d, f)
             if not os.path.exists(src):
+                if f in OPTIONAL:
+                    with open(os.path.join(dst, f), "w") as fh:
+                        fh.write("(no such file in this bundle)\n")
+                    continue
                 sys.exit("missing %s" % src)
             with open(src, encoding="utf-8", errors="replace") as fh:
                 data = fh.read()

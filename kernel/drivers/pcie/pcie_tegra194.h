@@ -286,6 +286,10 @@ int tegra_pcie_c8_dt_parse(const void *blob, struct tegra_pcie_c8_dt *dt);
  * Returns TEGRA_PCIE_OK, _ERR_ARG or _ERR_NOT_POWERED. */
 int tegra_pcie_c8_msi_set_handler(uint32_t vec, void (*fn)(void *arg), void *arg);
 void tegra_pcie_c8_msi_dispatch(uint32_t status);
+/* The dedicated 4 KiB page used as the iMSI-RX target: page aligned,
+ * inside the kernel image, below the PMM heap (never allocatable). */
+const void *tegra_pcie_c8_msi_page(void);
+
 /* MSI-X/MSI target address the endpoint must write (0 until powered). */
 uint32_t tegra_pcie_c8_msi_addr(void);
 /* iMSI-RX vector 0 deliveries seen by the SPI handler since boot. */
