@@ -240,6 +240,64 @@ struct net_link_stats {
 int net_get_link_stats(struct net_link_stats *out);
 
 /* -------------------------------------------------------------------------- */
+/* Several interfaces (#25)                                                    */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * Interface index = enum net_if_class (net_driver.h): 0 = "eth0" (the
+ * board's wired NIC), 1 = "usb0" (USB CDC-ECM). The calls above without
+ * an index act on the primary interface: the default-route netif when
+ * one is attached, else eth0, else usb0.
+ *
+ * Default route: eth0 when its link is up and it holds a DHCP lease or
+ * a static address set with net_set_static_ip_if(); otherwise usb0
+ * under the same test; otherwise the first netif with link up and any
+ * address (a DHCP-timeout fallback counts here); otherwise eth0 if
+ * attached. Re-evaluated on every net_poll(); every change prints one
+ * "net: default route" line.
+ */
+#define NET_MAX_IFACES 2
+
+/** Name of interface idx ("eth0", "usb0"), or NULL if out of range. */
+const char *net_iface_name(int idx);
+
+/** Index of an interface name, or -1. */
+int net_iface_lookup(const char *name);
+
+/** True while interface idx has a netif in lwIP. */
+bool net_iface_attached(int idx);
+
+/** Index of the default-route interface, or -1 if none is attached. */
+int net_default_iface(void);
+
+/** Index the no-index calls act on, or -1 if no driver is registered. */
+int net_primary_iface(void);
+
+/* Per-interface forms of the calls above. NET_E_INVAL for a bad index,
+ * NET_E_NOT_INIT when that interface is not attached. */
+int net_get_info_if(int idx, struct net_info *info);
+int net_set_static_ip_if(int idx, uint32_t ip_addr, uint32_t netmask,
+                         uint32_t gateway);
+int net_enable_dhcp_if(int idx);
+int net_get_link_stats_if(int idx, struct net_link_stats *out);
+uint32_t net_get_dhcp_bind_count_if(int idx);
+
+/**
+ * Per-interface packet counters (net_get_stats() is the sum over all
+ * interfaces). Zeroed for a bad index.
+ */
+struct net_stats;
+void net_get_stats_if(int idx, struct net_stats *stats);
+
+/*
+ * Application hooks run by net_poll() under the lwIP core lock, after
+ * the RX drain and timers: iperf3 server and bulk transfer (#25) keep
+ * their senders fed from here. Each must be cheap when idle.
+ */
+void iperf3d_poll(void);
+void bulk_xfer_poll(void);
+
+/* -------------------------------------------------------------------------- */
 /* ICMP (Ping) Support                                                         */
 /* -------------------------------------------------------------------------- */
 
@@ -282,6 +340,7 @@ struct net_stats {
     uint64_t tx_errors;     /* Transmit errors */
     uint64_t rx_dropped;    /* Packets dropped at lwIP layer (pbuf alloc fail, input reject) */
     uint64_t rx_no_buffers; /* Packets dropped by driver: RX virtqueue post failed (no descriptor) */
+    uint64_t tx_busy;       /* Sends refused because the driver TX ring was full (retried) */
 };
 
 /**

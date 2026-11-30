@@ -17,6 +17,90 @@
 #define LWIPOPTS_H
 
 /* -------------------------------------------------------------------------- */
+/* Throughput knobs (#25)                                                      */
+/* -------------------------------------------------------------------------- */
+/*
+ * Every buffer size that bounds TCP/UDP throughput is an SLM_NET_* knob
+ * so a hardware tuning pass edits one place, and any knob can be
+ * overridden from the compiler command line (-DSLM_NET_TCP_WND_SEGS=...).
+ *
+ * Two profiles:
+ *
+ *   gigabit (Jetson Orin Nano RJ45, QEMU virt): sized for 1 Gb/s with
+ *     a sub-millisecond RTT. TCP window 128 segments (~187 KB) with
+ *     RFC 7323 window scaling (shift 3, so up to 512 KB is expressible),
+ *     send buffer 128 segments, zero-copy tcp_write (no single-pbuf
+ *     flattening inside lwIP: the netif output copies the chain once
+ *     into the driver's buffer anyway), SACK on the receive side.
+ *     Target from the Linux reference on the same board: >= 847.3
+ *     Mbit/s DUT-RX and >= 838.4 Mbit/s DUT-TX with iperf3 (90% of
+ *     941.4 / 931.5). QEMU uses it so `make test` exercises it.
+ *     Memory: MEM_SIZE 2 MB + 256 pool pbufs (384 KB) + segment and
+ *     pbuf-ref pools (~100 KB): small against 1 GB (QEMU) or 8 GB.
+ *
+ *   default (Pi 5, x86-64): the pre-#25 values, unchanged, because
+ *     neither was re-measured on hardware for #25.
+ *
+ * The window only helps if the NIC's RX ring can hold what the peer
+ * sends between two net_poll() drains; see docs/networking.md
+ * "Throughput tuning" for the driver side (ring sizes, offloads).
+ */
+#if defined(PLATFORM_JETSON_ORIN_NANO) || defined(PLATFORM_QEMU_VIRT)
+#define SLM_NET_PROFILE_GIGABIT 1
+#else
+#define SLM_NET_PROFILE_GIGABIT 0
+#endif
+
+#if SLM_NET_PROFILE_GIGABIT
+#ifndef SLM_NET_MEM_SIZE
+#define SLM_NET_MEM_SIZE            (2 * 1024 * 1024)
+#endif
+#ifndef SLM_NET_PBUF_POOL_SIZE
+#define SLM_NET_PBUF_POOL_SIZE      256
+#endif
+#ifndef SLM_NET_TCP_WND_SEGS
+#define SLM_NET_TCP_WND_SEGS        128
+#endif
+#ifndef SLM_NET_TCP_SND_BUF_SEGS
+#define SLM_NET_TCP_SND_BUF_SEGS    128
+#endif
+#ifndef SLM_NET_WND_SCALE
+#define SLM_NET_WND_SCALE           3   /* 0 disables RFC 7323 scaling */
+#endif
+#ifndef SLM_NET_TX_SINGLE_PBUF
+#define SLM_NET_TX_SINGLE_PBUF      0
+#endif
+#ifndef SLM_NET_TCP_SACK_OUT
+#define SLM_NET_TCP_SACK_OUT        1
+#endif
+#else
+#ifndef SLM_NET_MEM_SIZE
+#define SLM_NET_MEM_SIZE            (256 * 1024)
+#endif
+#ifndef SLM_NET_PBUF_POOL_SIZE
+#define SLM_NET_PBUF_POOL_SIZE      64
+#endif
+#ifndef SLM_NET_TCP_WND_SEGS
+#define SLM_NET_TCP_WND_SEGS        32
+#endif
+#ifndef SLM_NET_TCP_SND_BUF_SEGS
+#define SLM_NET_TCP_SND_BUF_SEGS    32
+#endif
+#ifndef SLM_NET_WND_SCALE
+#define SLM_NET_WND_SCALE           0
+#endif
+#ifndef SLM_NET_TX_SINGLE_PBUF
+#define SLM_NET_TX_SINGLE_PBUF      1
+#endif
+#ifndef SLM_NET_TCP_SACK_OUT
+#define SLM_NET_TCP_SACK_OUT        0
+#endif
+#endif
+#ifndef SLM_NET_TCP_MSS
+#define SLM_NET_TCP_MSS             1460
+#endif
+
+/* -------------------------------------------------------------------------- */
 /* Platform / Architecture                                                     */
 /* -------------------------------------------------------------------------- */
 
@@ -61,7 +145,7 @@
  * heap walk under SYS_ARCH_PROTECT (PR #435) holds IRQs off
  * proportionally longer; the watchdog will catch IRQ-latency-driven
  * drops if this size grows further. */
-#define MEM_SIZE                    (256 * 1024)  /* 256 KB */
+#define MEM_SIZE                    SLM_NET_MEM_SIZE  /* 256 KB default, 2 MB gigabit */
 
 /* Memory alignment (8-byte for AArch64) */
 #define MEM_ALIGNMENT               8
@@ -82,7 +166,7 @@
 #define LWIP_ALLOW_MEM_FREE_FROM_OTHER_CONTEXT 1
 
 /* Allow sending without copying (zero-copy TX) */
-#define LWIP_NETIF_TX_SINGLE_PBUF   1
+#define LWIP_NETIF_TX_SINGLE_PBUF   SLM_NET_TX_SINGLE_PBUF
 
 /* -------------------------------------------------------------------------- */
 /* Buffer Pools (pbuf)                                                         */
@@ -110,7 +194,7 @@
  *     pool peak/alloc-err counters (see net_watchdog_get) will
  *     name the wedge if this proves too tight under a future
  *     workload. */
-#define PBUF_POOL_SIZE              64
+#define PBUF_POOL_SIZE              SLM_NET_PBUF_POOL_SIZE
 
 /* Size of each pbuf in pool (standard Ethernet MTU + headers) */
 #define PBUF_POOL_BUFSIZE           1536
@@ -144,7 +228,7 @@
 
 /* TCP support (for future telnet/HTTP) */
 #define LWIP_TCP                    1
-#define TCP_MSS                     1460
+#define TCP_MSS                     SLM_NET_TCP_MSS
 /* Per-connection TCP receive + send window. Both bumped 4*MSS → 32*MSS
  * (5840 → 46720 bytes) for #581: the prior 5.8 KB receive window meant
  * a 1 GB transfer required ~170 K RTTs end-to-end (≥ 170 s on a 1 ms
@@ -155,12 +239,28 @@
  * set under load is roughly TCP_WND + TCP_SND_BUF ≈ 92 KB; MEM_SIZE
  * was bumped to 256 KB to cover this with headroom for two concurrent
  * transfers. */
-#define TCP_WND                     (32 * TCP_MSS)
-#define TCP_SND_BUF                 (32 * TCP_MSS)
+#define TCP_WND                     (SLM_NET_TCP_WND_SEGS * TCP_MSS)
+#define TCP_SND_BUF                 (SLM_NET_TCP_SND_BUF_SEGS * TCP_MSS)
+#if SLM_NET_WND_SCALE > 0
+#define LWIP_WND_SCALE              1
+#define TCP_RCV_SCALE               SLM_NET_WND_SCALE
+#endif
+#if SLM_NET_TCP_SACK_OUT
+#define LWIP_TCP_SACK_OUT           1
+#endif
+/* lwIP's default low-water mark is TCP_SND_BUF / 2, which no longer
+ * fits its u16_t type once the send buffer passes 64 KB. The sent
+ * callback refills well before the buffer drains, so 16 segments is
+ * plenty either way. */
+#define TCP_SNDLOWAT                LWIP_MIN(16 * TCP_MSS, TCP_SND_BUF - 1)
 /* TCP_SND_QUEUELEN must hold the larger send buffer's worth of
  * pbufs. lwip's recommended setting is (2 * TCP_SND_BUF) / TCP_MSS
  * = 64 for the new TCP_SND_BUF = 32*MSS. 16 → 64. */
-#define TCP_SND_QUEUELEN            64
+#define TCP_SND_QUEUELEN            ((2 * TCP_SND_BUF + TCP_MSS - 1) / TCP_MSS)
+/* Zero-copy tcp_write (no TCP_WRITE_FLAG_COPY: iperf3 and bulk send
+ * from long-lived buffers) takes one MEMP_PBUF reference per segment;
+ * the default of 16 would cap the send queue at 16 segments. */
+#define MEMP_NUM_PBUF               TCP_SND_QUEUELEN
 /* MEMP_NUM_TCP_PCB is the *total* pool of active TCP PCBs:
  *   - established connections
  *   - half-open SYN_RCVD
@@ -173,7 +273,7 @@
  * exhausted the table — `tcp_listen` could no longer hand a fresh
  * connection a PCB. 32 = 16 active + 16 TIME_WAIT headroom. */
 #define MEMP_NUM_TCP_PCB            32
-#define MEMP_NUM_TCP_PCB_LISTEN     4
+#define MEMP_NUM_TCP_PCB_LISTEN     8   /* telnetd, telemetry, sshd, iperf3 5201, bulk 5002, spare */
 /* TCP segment buffers. Sized to cover the per-connection
  * TCP_SND_QUEUELEN (64) plus headroom for a second concurrent
  * download and the 16 max telnet sessions' steady-state windows.
@@ -181,11 +281,11 @@
  * TCP_SND_QUEUELEN so a single 1 GB transfer doesn't starve the
  * telnetd accept path during the transfer's burst window). Each
  * tcp_seg slot is ~32 bytes of BSS, so 128 slots = ~4 KB. */
-#define MEMP_NUM_TCP_SEG            128
+#define MEMP_NUM_TCP_SEG            (TCP_SND_QUEUELEN + 64)
 
 /* UDP support (for DNS, DHCP) */
 #define LWIP_UDP                    1
-#define MEMP_NUM_UDP_PCB            4
+#define MEMP_NUM_UDP_PCB            8   /* DHCP, DNS, iperf3 data, spare */
 
 /* DNS client */
 #define LWIP_DNS                    1
@@ -203,8 +303,21 @@
 /* Network Interfaces                                                          */
 /* -------------------------------------------------------------------------- */
 
-/* Single network interface */
-#define LWIP_SINGLE_NETIF           1
+/* Several network interfaces (#25): on Jetson the onboard RJ45 (eth0)
+ * and a USB CDC-ECM adapter (usb0) are both up when present. Naming,
+ * DHCP and the default-route policy live in kernel/net/lwip_slm.c;
+ * see docs/networking.md "Interfaces and routing". */
+#define LWIP_SINGLE_NETIF           0
+
+/* Source-address routing (#25): a reply from a socket bound to one
+ * netif's address leaves through that netif, and an unbound send to a
+ * subnet two netifs share takes the default-route netif, not whichever
+ * netif lwIP added last. Implemented by slm_ip4_route_src(). */
+struct netif;
+struct ip4_addr;
+struct netif *slm_ip4_route_src(const struct ip4_addr *src,
+                                const struct ip4_addr *dest);
+#define LWIP_HOOK_IP4_ROUTE_SRC(src, dest)  slm_ip4_route_src((src), (dest))
 
 /* Enable netif status/link callbacks */
 #define LWIP_NETIF_STATUS_CALLBACK  1
@@ -224,7 +337,10 @@
 /* Checksum Configuration                                                      */
 /* -------------------------------------------------------------------------- */
 
-/* Let CPU calculate all checksums (no hardware offload) */
+/* The CPU calculates every checksum unless a driver advertises an
+ * offload (net_driver.features, NET_DRV_F_*): lwip_slm.c then turns
+ * the matching generate/check off for that netif only (#25). */
+#define LWIP_CHECKSUM_CTRL_PER_NETIF 1
 #define CHECKSUM_GEN_IP             1
 #define CHECKSUM_GEN_UDP            1
 #define CHECKSUM_GEN_TCP            1
@@ -264,7 +380,7 @@
 /* -------------------------------------------------------------------------- */
 
 /* Number of active timeout handlers */
-#define MEMP_NUM_SYS_TIMEOUT        8
+#define MEMP_NUM_SYS_TIMEOUT        10
 
 /* TCP timer intervals */
 #define TCP_TMR_INTERVAL            250

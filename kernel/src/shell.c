@@ -1013,6 +1013,12 @@ void shell_init(void)
         tcp_telemetry_server_autostart();
     }
 
+    /* iperf3 server (#25): NET_IPERF3D_AUTOSTART builds only. */
+    {
+        extern void iperf3d_autostart(void);
+        iperf3d_autostart();
+    }
+
 #if defined(NET_SSHD)
     /* SSH daemon — autostart if NET_SSHD_AUTOSTART or /etc/sshd.conf
      * says so. Default OFF until #199e (#895) flips it behind the

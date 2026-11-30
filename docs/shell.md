@@ -641,9 +641,11 @@ Network initialized successfully
 
 SLM-OS> net status
 Network: UP
-  Interface: sl0
-  IP Address: 10.0.2.15
-  Link: connected
+  Default route: eth0
+  Interface: eth0
+    IP Address: 10.0.2.15
+    Link: connected
+    ...
 ```
 
 **Ping a host:**
@@ -663,7 +665,7 @@ rtt min/avg/max = 0/0/1 ms
 **Show interface configuration:**
 ```
 SLM-OS> ifconfig
-sl0: flags=UP,STATIC
+eth0: flags=UP,STATIC,DEFAULT
      ether 52:54:00:12:34:56
      inet 10.0.2.15  netmask 255.255.255.0
      gateway 10.0.2.2
