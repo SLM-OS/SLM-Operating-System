@@ -33,6 +33,7 @@
 #include "emc_hold.h"
 #include "i2c_tegra.h"
 #include "imx219.h"
+#include "pcie_tegra194.h"
 #include "vfs.h"
 #include "component.h"
 #include "blkdev.h"
@@ -753,6 +754,16 @@ void kernel_main(void *dtb)
             /* A timed-out tegra_i2c_init stays wedged, as on every
              * other bring-up path. */
             imx219_cam_bus_note_boot_bring_up(cam_i2c_rc);
+        }
+        /* UEFI tears PCIe C8 (the RTL8168 RJ45) down at ExitBootServices;
+         * SLM-OS brings it up from cold here: power, vpcie3v3, REFCLK,
+         * link, bus 1, BARs, MSI-X (#25). The hook runs the cold
+         * bring-up only on a UEFI-direct boot with BPMP up; after kexec
+         * C8 stays off until a shell command powers it. A failure
+         * leaves the RJ45 unavailable; the boot goes on. */
+        int c8_rc = tegra_pcie_c8_boot_hook(bpmp_rc);
+        if (c8_rc != TEGRA_PCIE_C8_HOOK_SKIPPED) {
+            emc_hold_boot_step("tegra_pcie_c8_boot_hook");
         }
     }
     {
