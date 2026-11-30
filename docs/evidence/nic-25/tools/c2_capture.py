@@ -23,7 +23,8 @@ import os
 import re
 import sys
 
-SECTIONS = {"mmio": "rtl_mmio.txt", "phy": "rtl_phy.txt", "mmd": "rtl_mmd.txt", "ethtool": "ethtool.txt",
+SECTIONS = {"mmio": "rtl_mmio.txt", "phy": "rtl_phy.txt", "mmd": "rtl_mmd.txt",
+            "eee": "eee.txt", "eri": "eri_1e0.txt", "ethtool": "ethtool.txt",
             "status": "rtl_status.txt", "stats": "rtl_stats.txt"}
 MARK = re.compile(r"^=== rtl:(\w+) ===\s*$")
 PROMPT = re.compile(r"^(slmos>\s*)+")

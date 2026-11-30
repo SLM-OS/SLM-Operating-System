@@ -876,7 +876,8 @@ static void rtl_cmd_ethtool(void)
     shell_printf("tx-vlan-offload: off\r\n");
 }
 
-/* ---- #25 C3 begin: `rtl counters` (owned by C2 from here on) ----
+/* ---- `rtl counters` (written by C3, owned by C2). Runs inside cmd_rtl's
+ * tegra_pcie_c8_access_begin()/_end() bracket like every subcommand. ----
  * The chip's tally block (layout of r8169's struct rtl8169_counters,
  * ~/slmos-ref/linux/linux-r8169-main.c) dumped with CounterDump, printed
  * as `ip -s -s link` plus `ethtool -S`, the shape of the Linux
@@ -977,7 +978,7 @@ static void rtl_cmd_counters(void)
     shell_printf("     tx_aborted: %u\r\n", (unsigned)t.tx_aborted);
     shell_printf("     tx_underrun: %u\r\n", (unsigned)t.tx_underrun);
 }
-/* ---- #25 C3 end ---- */
+/* ---- end `rtl counters` ---- */
 
 static int rtl_cmd_run(const char *sub);
 
@@ -1031,6 +1032,10 @@ static int rtl_cmd_run(const char *sub)
         rtl_dump_phy(&g_dev.hw, emit_line, NULL);
         shell_printf("=== rtl:mmd ===\r\n");
         rtl_dump_mmd(&g_dev.hw, emit_line, NULL);
+        shell_printf("=== rtl:eee ===\r\n");
+        rtl_dump_eee(&g_dev.hw, "eth0", emit_line, NULL);
+        shell_printf("=== rtl:eri ===\r\n");
+        rtl_dump_eri_1e0(&g_dev.hw, emit_line, NULL);
         shell_printf("=== rtl:ethtool ===\r\n");
         rtl_cmd_ethtool();
         shell_printf("=== rtl:status ===\r\n");
@@ -1040,12 +1045,14 @@ static int rtl_cmd_run(const char *sub)
         shell_printf("=== rtl:end ===\r\n");
     } else if (strcmp(sub, "mmd") == 0) {
         rtl_dump_mmd(&g_dev.hw, emit_line, NULL);
+    } else if (strcmp(sub, "eee") == 0) {
+        rtl_dump_eee(&g_dev.hw, "eth0", emit_line, NULL);
     } else if (strcmp(sub, "reset") == 0) {
         int rc = rtl_dev_reset(&g_dev, RTL_RESET_MANUAL);
         shell_printf("rtl: reset rc %d, state %s\r\n", rc, rtl_state_name(g_dev.state));
         return rc;
     } else {
-        shell_printf("usage: rtl [status|stats|counters|regs|phy|mmd|ethtool|dump|reset]\r\n");
+        shell_printf("usage: rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset]\r\n");
         return NET_E_INVAL;
     }
     return 0;

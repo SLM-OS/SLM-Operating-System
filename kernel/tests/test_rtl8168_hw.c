@@ -1064,10 +1064,10 @@ static void test_rtl_eri_timeout_writes_nothing(void)
 static void test_rtl_mmd_dump_and_window_restore(void)
 {
     dev_setup();
-    nic.mmd[3][1] = 0x0040;
-    nic.mmd[3][20] = 0x0006;
-    nic.mmd[7][60] = 0x0006;
-    nic.mmd[7][61] = 0x0006;
+    nic.mmd[3][1] = 0x0040;                     /* through the window */
+    nic.phy_ocp[0xA5C4 / 2] = 0x0006;           /* EEE regs: vendor OCP */
+    nic.phy_ocp[0xA5D0 / 2] = 0x0006;
+    nic.phy_ocp[0xA5D2 / 2] = 0x0006;
     memcpy(&nic.eri[0x1E0], "\x78\x56\x34\x12", 4);
     nic.phy_ocp[0xA41A / 2] = 0x0007;
     nic.mmd_ctl = 0x0007;
@@ -1186,6 +1186,39 @@ static void test_rtl_irq_counts_rx_tx_errors(void)
     TEST_ASSERT_EQUAL_HEX16(0, r16(RTL_INTR_STATUS));
 }
 
+static void test_rtl_eee_report_in_ethtool_layout(void)
+{
+    dev_up();                                   /* EEE enabled by the bring-up */
+    nic.phy_ocp[0xA5C4 / 2] = 0x0006;           /* MMD 3.20 */
+    nic.phy_ocp[0xA5D2 / 2] = 0x0006;           /* link partner */
+    nic.regs[RTL_PHYSTATUS] = 0xF3;
+    dump_n = 0;
+    memset(dump_lines, 0, sizeof(dump_lines));
+    rtl_dump_eee(&dev.hw, "eth0", collect, NULL);
+    TEST_ASSERT_EQUAL_INT(9, dump_n);
+    TEST_ASSERT_EQUAL_STRING("EEE settings for eth0:", dump_lines[0]);
+    TEST_ASSERT_EQUAL_STRING("\tEEE status: enabled - active", dump_lines[1]);
+    TEST_ASSERT_EQUAL_STRING("\tTx LPI: 12 (us)", dump_lines[2]);   /* 1546 * 8 ns */
+    TEST_ASSERT_EQUAL_STRING("\tSupported EEE link modes:  100baseT/Full", dump_lines[3]);
+    TEST_ASSERT_EQUAL_STRING("\t                           1000baseT/Full", dump_lines[4]);
+    TEST_ASSERT_EQUAL_STRING("\tAdvertised EEE link modes:  100baseT/Full", dump_lines[5]);
+    TEST_ASSERT_EQUAL_STRING("\t                            1000baseT/Full", dump_lines[6]);
+    TEST_ASSERT_EQUAL_STRING("\tLink partner advertised EEE link modes:  100baseT/Full",
+                             dump_lines[7]);
+    TEST_ASSERT_EQUAL_STRING("\t                                         1000baseT/Full",
+                             dump_lines[8]);
+    /* No partner support: enabled but inactive. */
+    nic.phy_ocp[0xA5D2 / 2] = 0;
+    struct rtl_eee e;
+    rtl_eee_read(&dev.hw, &e);
+    TEST_ASSERT_TRUE(e.enabled);
+    TEST_ASSERT_FALSE(e.active);
+    dump_n = 0;
+    rtl_dump_eri_1e0(&dev.hw, collect, NULL);
+    TEST_ASSERT_EQUAL_INT(1, dump_n);
+    TEST_ASSERT_EQUAL_STRING("ERI 0x1E0 0x00000000", dump_lines[0]);
+}
+
 static void test_rtl_wol_string_matches_hardware_bits(void)
 {
     dev_setup();
@@ -1265,5 +1298,6 @@ int test_suite_rtl8168_hw(void)
     RUN_TEST(test_rtl_rx_csum_offload_drops_bad_frames);
     RUN_TEST(test_rtl_irq_counts_rx_tx_errors);
     RUN_TEST(test_rtl_wol_string_matches_hardware_bits);
+    RUN_TEST(test_rtl_eee_report_in_ethtool_layout);
     return UnityEnd();
 }

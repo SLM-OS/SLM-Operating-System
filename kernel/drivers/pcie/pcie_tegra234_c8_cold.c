@@ -1540,7 +1540,6 @@ static int c8_link_up(const struct tegra_pcie_c8_ops *o, const struct tegra_pcie
         return c8_fail(r, rc, 0);
     }
     __atomic_store_n(&g_link_up, 1, __ATOMIC_RELEASE);
-    __atomic_add_fetch(&g_generation, 1, __ATOMIC_ACQ_REL);   /* #25 C2 */
     tegra_pcie_c8_print_timeline(r);
     uint64_t ms = (r->t_l0_us - r->t_perst_release_us) / 1000u;
     uint64_t t = r->t_l0_us;
@@ -1628,6 +1627,9 @@ int tegra_pcie_c8_cold_run_ops(const struct tegra_pcie_c8_ops *ops,
     }
     if (rc == TEGRA_PCIE_OK) {
         r.step = C8_STEP_DONE;
+        /* #25 C2: a new generation only once enumeration and the MSI-X
+         * self-test are done, so an endpoint driver re-opens after them. */
+        __atomic_add_fetch(&g_generation, 1, __ATOMIC_ACQ_REL);
     }
     r.rc = rc;
     g_last = r;
@@ -1697,6 +1699,9 @@ int pcie_tegra_start_link(uint32_t timeout_ms, uint32_t *ltssm_out)
     __atomic_store_n(&g_link_up, 0, __ATOMIC_SEQ_CST);
     c8_access_drain(g_ops);   /* #25 C2: retrain only with no BAR user inside */
     int rc = c8_link_up(g_ops, &c, &g_legacy);
+    if (rc == TEGRA_PCIE_OK) {
+        __atomic_add_fetch(&g_generation, 1, __ATOMIC_ACQ_REL);   /* #25 C2 */
+    }
     if (ltssm_out != NULL) {
         *ltssm_out = g_legacy.ltssm;
     }

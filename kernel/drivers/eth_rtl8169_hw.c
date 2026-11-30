@@ -344,7 +344,22 @@ static void csi_modify(struct rtl_hw *hw, uint32_t addr, uint32_t clear, uint32_
 
 uint16_t rtl_phy_mmd_read(struct rtl_hw *hw, uint32_t devad, uint32_t reg)
 {
-    /* Clause 22 MMD window: reg 13 = function|devad, reg 14 = address /
+    /* The RTL8168H's internal PHY keeps its EEE MMD registers in vendor
+     * OCP space and reads zero through the regs 13/14 window (measured on
+     * jetson-nano-2; Linux's MII-ioctl MMD read under r8168 is zero too).
+     * Linux's Realtek PHY driver maps them the same way
+     * (realtek_main.c rtlgen_read_mmd: RTL_MDIO_PCS_EEE_ABLE 0xa5c4,
+     * RTL_MDIO_AN_EEE_ADV 0xa5d0, RTL_MDIO_AN_EEE_LPABLE 0xa5d2). */
+    if (devad == 3 && reg == 20) {
+        return rtl_phy_ocp_read(hw, 0xA5C4);
+    }
+    if (devad == 7 && reg == 60) {
+        return rtl_phy_ocp_read(hw, 0xA5D0);
+    }
+    if (devad == 7 && reg == 61) {
+        return rtl_phy_ocp_read(hw, 0xA5D2);
+    }
+    /* Anything else: the clause 22 MMD window: reg 13 = function|devad, reg 14 = address /
      * data (IEEE 802.3 22.2.4.3.11). The window is restored afterwards. */
     rtl_mdio_write(hw, 0x1F, 0);
     uint16_t saved13 = rtl_mdio_read(hw, 13);
@@ -1648,6 +1663,83 @@ void rtl_dump_mmd(struct rtl_hw *hw, rtl_emit_fn emit, void *ctx)
     }
     uart_snprintf(line, sizeof(line), "ERI 0x1E0 0x%08X", (unsigned)rtl_eri_read(hw, 0x1E0, 4));
     emit(ctx, line);
+}
+
+void rtl_dump_eri_1e0(struct rtl_hw *hw, rtl_emit_fn emit, void *ctx)
+{
+    char line[40];
+    uart_snprintf(line, sizeof(line), "ERI 0x1E0 0x%08X", (unsigned)rtl_eri_read(hw, 0x1E0, 4));
+    emit(ctx, line);
+}
+
+void rtl_eee_read(struct rtl_hw *hw, struct rtl_eee *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->supported = rtl_phy_mmd_read(hw, 3, 20) & 0x0006u;
+    out->advertised = phy_read_paged(hw, 0x0A5D, 0x10) & 0x0006u;
+    out->lp_advertised = phy_read_paged(hw, 0x0A5D, 0x11) & 0x0006u;
+    uint32_t mac = 0;
+    out->enabled = eri_read_ok(hw, 0x1B0, 2, &mac) && (mac & 0x3u) != 0;
+    out->active = out->enabled &&
+                  (out->supported & out->advertised & out->lp_advertised) != 0;
+    uint8_t ps = RD8(hw, RTL_PHYSTATUS);
+    uint32_t t = rtl_mac_ocp_read(hw, 0xE048);
+    if (ps & RTL_PHY_LINK) {
+        out->tx_lpi_us = (ps & RTL_PHY_1000F) ? t * 8u / 1000u :
+                         (ps & RTL_PHY_100) ? t * 80u / 1000u : 0u;
+    }
+}
+
+static void eee_modes(rtl_emit_fn emit, void *ctx, const char *label, uint16_t m)
+{
+    char line[96];
+    char pad[64];
+    size_t np = strlen(label);
+    if (np >= sizeof(pad)) {
+        np = sizeof(pad) - 1;
+    }
+    memset(pad, ' ', np);
+    pad[np] = '\0';
+    if ((m & 0x0006u) == 0) {
+        uart_snprintf(line, sizeof(line), "\t%sNot reported", label);
+        emit(ctx, line);
+        return;
+    }
+    bool first = true;
+    if (m & 0x0002u) {
+        uart_snprintf(line, sizeof(line), "\t%s100baseT/Full", label);
+        emit(ctx, line);
+        first = false;
+    }
+    if (m & 0x0004u) {
+        if (first) {
+            uart_snprintf(line, sizeof(line), "\t%s1000baseT/Full", label);
+        } else {
+            uart_snprintf(line, sizeof(line), "\t%s1000baseT/Full", pad);
+        }
+        emit(ctx, line);
+    }
+}
+
+void rtl_dump_eee(struct rtl_hw *hw, const char *ifname, rtl_emit_fn emit, void *ctx)
+{
+    struct rtl_eee e;
+    char line[96];
+    rtl_eee_read(hw, &e);
+    uart_snprintf(line, sizeof(line), "EEE settings for %s:", ifname);
+    emit(ctx, line);
+    uart_snprintf(line, sizeof(line), "\tEEE status: %s",
+                  !e.enabled ? "disabled" : e.active ? "enabled - active" : "enabled - inactive");
+    emit(ctx, line);
+    if (e.enabled) {
+        uart_snprintf(line, sizeof(line), "\tTx LPI: %u (us)", (unsigned)e.tx_lpi_us);
+    } else {
+        uart_snprintf(line, sizeof(line), "\tTx LPI: disabled");
+    }
+    emit(ctx, line);
+    eee_modes(emit, ctx, "Supported EEE link modes:  ", e.supported);
+    eee_modes(emit, ctx, "Advertised EEE link modes:  ", e.advertised);
+    eee_modes(emit, ctx, "Link partner advertised EEE link modes:  ", e.lp_advertised);
 }
 
 void rtl_dump_phy(struct rtl_hw *hw, rtl_emit_fn emit, void *ctx)

@@ -22,10 +22,10 @@
  },
  "intr_mask": {
   "samples": [
-   "0x0135"
+   "0x013F"
   ],
   "unit": "IntrMask (0x3C)",
-  "value": "0x0135"
+  "value": "0x013F"
  },
  "intr_mitigation": {
   "samples": [
@@ -57,10 +57,10 @@
  },
  "rx_checksum_offload": {
   "samples": [
-   "off"
+   "on"
   ],
   "unit": "ethtool -k",
-  "value": "off"
+  "value": "on"
  },
  "rx_config": {
   "samples": [
@@ -78,10 +78,10 @@
  },
  "tx_checksum_offload": {
   "samples": [
-   "off"
+   "on"
   ],
   "unit": "ethtool -k",
-  "value": "off"
+  "value": "on"
  },
  "tx_config": {
   "samples": [

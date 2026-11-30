@@ -515,6 +515,23 @@ void rtl_dump_phy(struct rtl_hw *hw, rtl_emit_fn emit, void *ctx);
 /* EEE evidence: "MMD<d>.<r> <d>.<r> 0xVVVV" for MMD 3.1, 3.20, 7.60,
  * 7.61, then "ERI 0x1E0 0xVVVVVVVV". */
 void rtl_dump_mmd(struct rtl_hw *hw, rtl_emit_fn emit, void *ctx);
+/* The single line "ERI 0x1E0 0xVVVVVVVV". */
+void rtl_dump_eri_1e0(struct rtl_hw *hw, rtl_emit_fn emit, void *ctx);
+
+/* EEE state as r8168's rtl_ethtool_get_eee reports it: supported from
+ * MMD 3.20, advertised from PHY 0xA5D0 (MMD 7.60), link partner from
+ * 0xA5D2 (MMD 7.61), enabled = ERI 0x1B0 bits 1:0, active = enabled and
+ * supported & advertised & partner, Tx LPI = MAC OCP 0xE048 in byte
+ * times (8 ns at 1000 Mb/s, 80 ns at 100 Mb/s). Mode bits: MDIO_EEE_*
+ * (0x0002 100TX, 0x0004 1000T). */
+struct rtl_eee {
+    bool     enabled, active;
+    uint16_t supported, advertised, lp_advertised;
+    uint32_t tx_lpi_us;
+};
+void rtl_eee_read(struct rtl_hw *hw, struct rtl_eee *out);
+/* `ethtool --show-eee <ifname>` layout of rtl_eee_read's result. */
+void rtl_dump_eee(struct rtl_hw *hw, const char *ifname, rtl_emit_fn emit, void *ctx);
 /* Name linux_regs.sh gives MMIO offset `off` (without the RTL_ prefix). */
 const char *rtl_mmio_name(uint32_t off, char *buf, size_t len);
 
