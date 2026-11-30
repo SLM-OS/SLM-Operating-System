@@ -42,10 +42,14 @@ def main():
            "boots_with_working_interrupt": "10/10 (device passed traffic on every cold boot)",
            "delivery_latency_ms": None}
     slm = {"mechanism": MECH, "msix_enabled_in_cfg": True, "vectors_in_use": 1,
-           "evidence": "one delivery per boot of a device timer interrupt armed as a "
-                       "self-test; no packet traffic (no NIC driver in this slice)",
-           "boots_with_working_interrupt": "10/10 (self-test delivered on every cold boot)",
-           "delivery_latency_ms": 6.95}
+           "evidence": "per boot, 1 + 500 device interrupts (RTL8168 timer) on vector 0, "
+                       "one at a time, DBI MSI_INTR0_STATUS cleared between them: 500/500 "
+                       "delivered on every boot; no packet traffic (no NIC driver in this slice)",
+           "boots_with_working_interrupt": "10/10 (500/500 delivered on every cold boot)",
+           "delivery_latency_ms": 0.0165,
+           "delivery_latency_definition": "median over the burst of device event to handler "
+                       "entry, upper bound; per-boot medians 16.5-17.4 us, p99 <= 19.9 us "
+                       "(slmos/c1/raw/irq_burst_c1.txt)"}
     json.dump(lin, open("linux-reference/raw/interrupt_evidence.json", "w"), indent=1)
     json.dump(slm, open("slmos/c1/critic/interrupt_evidence.json", "w"), indent=1)
     for p in ("linux-reference/raw/cold_boots_c1.jsonl", "slmos/c1/critic/cold_boots_c1.jsonl"):

@@ -774,3 +774,69 @@ On a kexec boot `c8 up` refuses through `pcie_c8_bringup_guard`.
 - labctl: on boot 8 of the run, one `power_cycle` returned "Error
   executing tool" and left the board off. A `power_on` recovered it, so
   boot 8 is a power_on after more than 2 minutes off.
+
+### Iteration 2 (30 November 2026, later): link-up time, interrupts, root port
+
+**Boot timeline.** SLM-OS now records the generic counter (from SoC
+reset) at seven points and prints them on the L0 line:
+`efi_entry`, `efi_exit` (after ExitBootServices), `kernel_entry`,
+`c8_start`, `c8_powered`, `perst_deassert` and `l0`. Before the fix
+these were 25.9 / 31.2 / **52.8** / 58.9 / 59.0 / 59.0 / 59.1 s. That
+leaves 21.6 s between ExitBootServices and kernel_main. In that window
+boot.S copied the ~9 MB image to the link address and zeroed the ~36 MB
+BSS with the MMU off, where every store is Device-nGnRnE and waits for
+DRAM. `efi_stub_entry` now does both with UEFI's caches still on,
+before its existing clean of the destination. It sets
+`slmos_efi_prerelocated`, so boot.S skips its two caches-off loops; the
+kexec and in-place paths are unchanged. The same window now takes
+16 ms. Over 10 cold boots, L0 comes at 37.29-37.59 s on the counter
+and 38.9-39.3 s on the host clock from power_cycle (spread 0.32 s);
+the Linux-derived figure is a median of 51.65 s. Where the rest of the
+time goes (medians):
+
+- 25.9 s of UEFI;
+- 5.5 s in the stub, most of it reading the 1 GB GGUF model from
+  `\slmos\models`;
+- 5.9 s from kernel entry to the C8 hook (VMM, PMM, SMP, VFS, Rust heap,
+  model memory, BPMP);
+- 0.11 s to power and configure C8;
+- 0.10 s from PERST# release to L0.
+
+`raw/boot_timeline_c1.txt` has the per-boot numbers.
+
+**Interrupt evidence.** After the first delivery, the self-test raises
+500 more RTL8168 timer interrupts (TimeInt0 = 0x10) on MSI-X vector 0,
+one at a time. Each round W1Cs the NIC status, and the SPI handler
+W1Cs DBI MSI_INTR0_STATUS. Result: 500/500 on 10 of 10 boots.
+
+- Latency definition: handler entry minus the last CPU read of the
+  NIC's IntrStatus that still showed the bit clear, an upper bound on
+  device-event-to-handler time. Per-boot medians are 16.5-17.4 us and
+  p99 is at most 19.9 us.
+- A reported minimum of 0 means the handler ran before the first poll.
+- The 6.95 ms of iteration 1 was the timer period for TimeInt0 = 0x100
+  (arming to expiry), not delivery latency.
+
+**Root port and endpoint configuration (critic round 1):**
+- AER Root Error Command = 0x7. A handler on the C8 "intr" SPI 356 W1Cs
+  every APPL status source and the RC bandwidth bits, counts AER root
+  errors and logs on the 1st, 2nd, 4th, ... error. It has a storm guard
+  of 1000 interrupts per second. 0 root errors were seen on 10 boots.
+- RC L1SS capability is 0x00A03C13: ASPM L1.1 and L1.2 are not
+  advertised, because the board has no CLKREQ#.
+- L1SS timing is RC 0x1B4=0x9600 / 0x1B8=0x79 and EP 0x180=0x60090010 /
+  0x184=0x79. The enables stay 0, so ASPM stays off.
+- EP MRRS is 4096 (DevCtl 0x5010), and the EP AER UR mask reads
+  0x00500000.
+- APPL_INTR_STATUS_L1_0_0 is W1C'd after link-up and now reads 0.
+  APPL_INTR_STATUS_L0 reads 0.
+- MSI groups 1-7 are enabled and masked.
+- I/O space is not used: RC and EP I/O decode are off, the EP I/O BAR is
+  unassigned and the bridge I/O window is closed. Linux puts BAR0 at
+  0x2a10_1000, outside its own forwarded window (0x1000-0x1fff), with
+  RC I/O decode on.
+- Offset 0xB30 (Linux 0x90039003 on RC and EP) is left alone. It sits in
+  the DesignWare port-logic space of both cores and holds an LTR latency
+  in message format. A config write to the EP copy has no effect, so it
+  reflects the LTR message that the NIC driver triggers (C2). Writing
+  the RC copy would fake a message that was never sent.
