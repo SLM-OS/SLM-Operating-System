@@ -1,0 +1,28 @@
+id: 10de:229c
+revision: a1
+class: 060400
+header_type: 1
+command: 0x0107 I/O+ Mem+ BusMaster+ SERR+ DisINTx-
+status: 0x0010 Cap+ INTx-
+cache_line: 0
+bar0: mem32 non-prefetchable 0x0
+bar1: mem32 non-prefetchable 0x0
+bus: primary=00 secondary=01 subordinate=ff
+io_window: 0x1000-0x1fff
+mem_window: 0x40000000-0x400fffff
+pref_window: disabled
+bridge_control: 0x0002
+interrupt_pin: INTA
+interrupt_line: 189
+capabilities: [40]PM [50]MSI [70]PCIe [b0]MSI-X
+pm_state: D0
+msi: Enable- 64bit+ Maskable+ Count=1/1 addr=0x0 data=0x0000
+pcie_type: Root Port
+devctl: MPS=128 MRRS=512 RlxdOrd+ NoSnoop+ ErrReport=f
+lnkcap: Speed 8GT/s Width x2 ASPM=3
+lnkctl: ASPM=0 CommClk+ LBMIE+
+lnksta: Speed 2.5GT/s Width x1 SlotClk+ DLActive+
+devctl2: LTR+
+lnkctl2: TargetSpeed 8GT/s
+msix: Enable- Masked- Count=8 table=BAR2+0x0 pba=BAR2+0x10000
+ext_capabilities: [100]AER [148]SecPCIe [168]PL16GT [18c]LaneMargin [1ac]L1SS [1bc]Vendor [2bc]Vendor [2f4]DLF [300]PTM [30c]Vendor [374]Vendor

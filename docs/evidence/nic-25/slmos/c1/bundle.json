@@ -1,0 +1,28 @@
+{
+  "ltssm_state": {"value": "0x11", "unit": "LTSSM code (APPL_DEBUG[8:3])", "raw": ["0x11", "0x11", "0x11", "0x11", "0x11", "0x11", "0x11", "0x11", "0x11", "0x11"]},
+  "link_speed": {"value": "2.5GT/s", "unit": "PCIe LnkSta current link speed", "raw": ["2.5GT/s"]},
+  "link_width": {"value": "x1", "unit": "PCIe LnkSta negotiated width", "raw": ["x1"]},
+  "rc_id": {"value": "10de:229c", "unit": "vendor:device, bus 0 dev 0", "raw": ["0x229C10DE"]},
+  "ep_id": {"value": "10ec:8168", "unit": "vendor:device, bus 1 dev 0", "raw": ["10ec:8168", "10ec:8168", "10ec:8168", "10ec:8168", "10ec:8168", "10ec:8168", "10ec:8168", "10ec:8168", "10ec:8168", "10ec:8168"]},
+  "bar_assignment": {
+    "value": {"bar0": "io 0x2a101000 (256 B)", "bar2": "mem64 0x3528004000 (4 KiB)", "bar4": "mem64 0x3528000000 (16 KiB)", "bridge_mem_window": "0x40000000-0x400fffff", "bridge_io_window": "0x1000-0x1fff"},
+    "unit": "CPU address (bus address for bridge windows)",
+    "raw": ["EP BAR0=0x2A101001", "EP BAR2=0x40004004", "EP BAR4=0x40000004", "RC 0x20=0x40004000", "RC 0x1C=0x00001010"]
+  },
+  "interrupt_route": {
+    "value": "MSI-X vector 0 -> DesignWare iMSI-RX (MSI_INTR0 bit 0) -> GIC SPI 357; delivered",
+    "unit": "path, delivery confirmed by handler count",
+    "raw": ["boot1..10: 1 delivery each, 6950-6955 us after arming the RTL8168 timer interrupt"]
+  },
+  "boots_reaching_l0": {"value": "10/10", "unit": "UEFI-direct cold boots (labctl power_cycle)", "raw": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]},
+  "poweron_to_l0_s": {
+    "value": {"min": 57.59, "median": 60.83, "max": 61.65},
+    "unit": "s, host wall clock from labctl power_cycle return to the serial 'pcie-c8: link up' line",
+    "raw": [60.58, 60.8, 60.89, 61.65, 60.91, 61.58, 60.86, 57.59, 59.95, 60.34]
+  },
+  "kernel_l0_s": {
+    "value": {"min": 58.469, "median": 59.221, "max": 60.071},
+    "unit": "s, ARM generic counter at L0 (counts from SoC reset)",
+    "raw": [59.027983, 59.195011, 59.252314, 60.070517, 59.306323, 59.987556, 59.247307, 58.469079, 58.48674, 58.729305]
+  }
+}
