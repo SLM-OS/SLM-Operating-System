@@ -4598,8 +4598,9 @@ static int l_camera_imx219_capture_status(lua_State *L) {
         return 1;
     }
     /* The kernel Lua has 32-bit integers (LUA_32BITS): 64-bit and
-     * full-range 32-bit fields go over as hex strings, and the
-     * timestamps also as 32-bit-safe derived values. */
+     * full-range 32-bit fields (err_data, flags) go over as hex strings,
+     * and the timestamps also as 32-bit-safe derived values. frame_id
+     * is 16-bit and status a small code, so both stay integers. */
     lua_createtable(L, 0, 11);
     lua_pushinteger(L, (lua_Integer)cs.status);
     lua_setfield(L, -2, "status");
@@ -4623,7 +4624,7 @@ static int l_camera_imx219_capture_status(lua_State *L) {
     lua_pushinteger(L, (lua_Integer)((cs.sof_timestamp / 1000u)
                                      & (uint64_t)INT32_MAX));
     lua_setfield(L, -2, "sof_us31");
-    lua_pushinteger(L, (lua_Integer)cs.flags);
+    l_push_hex64(L, cs.flags);
     lua_setfield(L, -2, "flags");
     lua_pushinteger(L, (lua_Integer)cs.src_stream);
     lua_setfield(L, -2, "src_stream");
@@ -4730,9 +4731,10 @@ static int l_camera_imx219_session_reset(lua_State *L) {
     if (!L) return 0;
     bool was_open = imx219_session_is_open();
     imx219_session_close();
-    /* Also the explicit reset for a wedged cam_i2c controller: the next
-     * capture retries the bus bring-up. */
-    imx219_cam_bus_clear_wedged();
+    /* Also the explicit reset for a wedged or faulted cam_i2c
+     * controller: clears the wedged flag and marks the bus unpowered, so
+     * the next capture brings the controller up again. */
+    (void)imx219_cam_bus_reset();
     lua_pushboolean(L, was_open ? 1 : 0);
     return 1;
 }

@@ -32,6 +32,7 @@
 #include "tegra_fan.h"
 #include "emc_hold.h"
 #include "i2c_tegra.h"
+#include "imx219.h"
 #include "vfs.h"
 #include "component.h"
 #include "blkdev.h"
@@ -749,6 +750,9 @@ void kernel_main(void *dtb)
         }
         if (cam_i2c_rc < 0) {
             WARN("cam_i2c cold bring-up failed rc=%d — camera unavailable", cam_i2c_rc);
+            /* A timed-out tegra_i2c_init stays wedged, as on every
+             * other bring-up path. */
+            imx219_cam_bus_note_boot_bring_up(cam_i2c_rc);
         }
     }
     {

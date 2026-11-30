@@ -1163,6 +1163,84 @@ static void test_tegra_i2c_cam_bus_wiring(void)
 }
 
 /*
+ * Test: the boot hook's result reaches the sticky wedged state. A cold
+ * run whose tegra_i2c_init timed out (-4) sets it, so the first imx219 /
+ * capture does not rerun the up-to-1 s IRQs-off poll; a refusal before
+ * MMIO (a TEGRA_I2C_COLD_ERR_* code, -1..-3), success and
+ * TEGRA_I2C_CAM_HOOK_SKIPPED leave it clear. No MMIO either way.
+ */
+static void test_imx219_boot_hook_timeout_sets_wedged(void)
+{
+#if !defined(ENABLE_BOOT_TESTS)
+    TEST_IGNORE_MESSAGE("needs the test-kernel wedged-flag hook");
+#else
+    bool saved_flag = imx219_test_cam_bus_wedged_flag();
+    cam_bus_borrow_unpowered();
+    uint32_t mmio_before = i2c_mmio_count();
+    const int clear_rcs[] = { 0, TEGRA_I2C_CAM_HOOK_SKIPPED, -1, -2, -3,
+                              TEGRA_I2C_COLD_ERR_BPMP, TEGRA_I2C_COLD_ERR_RATE,
+                              TEGRA_I2C_COLD_ERR_RESET };
+    bool set_by_clear = false;
+    for (unsigned i = 0; i < sizeof(clear_rcs) / sizeof(clear_rcs[0]); i++) {
+        imx219_cam_bus_clear_wedged();
+        imx219_cam_bus_note_boot_bring_up(clear_rcs[i]);
+        set_by_clear = set_by_clear || imx219_test_cam_bus_wedged_flag();
+    }
+    imx219_cam_bus_clear_wedged();
+    imx219_cam_bus_note_boot_bring_up(-4);
+    bool set_by_timeout = imx219_test_cam_bus_wedged_flag();
+    bool reported = imx219_cam_bus_is_wedged();
+    uint32_t mmio_after = i2c_mmio_count();
+    cam_bus_restore();
+    imx219_cam_bus_clear_wedged();
+    if (saved_flag) {
+        imx219_test_set_cam_bus_wedged();
+    }
+
+    TEST_ASSERT_FALSE(set_by_clear);
+    TEST_ASSERT_TRUE(set_by_timeout);
+    TEST_ASSERT_TRUE(reported);
+    TEST_ASSERT_EQUAL_UINT32(mmio_before, mmio_after);
+#endif
+}
+
+/*
+ * Test: imx219_cam_bus_reset (slm.camera.imx219_session_reset) clears
+ * the wedged flag and marks a powered bus unpowered, with no MMIO, so
+ * the next bus check brings a faulted controller up again instead of
+ * trusting it for the rest of the boot. tegra_i2c_bus_mark_unpowered
+ * takes NULL. Runs on the RAM register file, so on Jetson too.
+ */
+static void test_imx219_cam_bus_reset_unpowers_and_unwedges(void)
+{
+#if !defined(ENABLE_BOOT_TESTS)
+    TEST_IGNORE_MESSAGE("needs the test-kernel wedged-flag hook");
+#else
+    bool saved_flag = imx219_test_cam_bus_wedged_flag();
+    tegra_i2c_bus_mark_unpowered(NULL);
+    cam_bus_borrow(true);
+    imx219_test_set_cam_bus_wedged();
+    uint32_t mmio_before = i2c_mmio_count();
+    bool powered_before = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus);
+    int rc = imx219_cam_bus_reset();
+    bool powered_after = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus);
+    bool flag_after = imx219_test_cam_bus_wedged_flag();
+    uint32_t mmio_after = i2c_mmio_count();
+    cam_bus_restore();
+    imx219_cam_bus_clear_wedged();
+    if (saved_flag) {
+        imx219_test_set_cam_bus_wedged();
+    }
+
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_TRUE(powered_before);
+    TEST_ASSERT_FALSE(powered_after);
+    TEST_ASSERT_FALSE(flag_after);
+    TEST_ASSERT_EQUAL_UINT32(mmio_before, mmio_after);
+#endif
+}
+
+/*
  * Test: off Jetson there is no camera I2C controller, so the cold
  * bring-up refuses and leaves the bus unpowered (it must not claim a
  * powered bus the guard in the transfer path would then trust). The
@@ -1213,19 +1291,23 @@ static void test_tegra_i2c_cam_cold_ops_wiring(void)
  * cold path exactly when the boot source reads UEFI. Off Jetson the
  * cold path ends at the rate check (TEGRA_I2C_COLD_ERR_RATE, stub
  * set_rate) and the plain path at the tegra_i2c_init stub (-1), so the
- * return code tells the two apart.
+ * return code tells the two apart. The module state (recorded result,
+ * warn dedup key) is saved and restored around it.
  */
 static void test_tegra_i2c_cam_bring_up_follows_boot_source(void)
 {
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     TEST_IGNORE_MESSAGE("Jetson build: would drive the real controller");
 #else
+    struct tegra_i2c_cold_state saved_state;
+    tegra_i2c_cam_cold_state_save(&saved_state);
     uint32_t saved = slmos_boot_source;
     slmos_boot_source = BOOT_SOURCE_UEFI;
     int uefi_rc = tegra_i2c_cam_bring_up();
     slmos_boot_source = BOOT_SOURCE_DIRECT;
     int direct_rc = tegra_i2c_cam_bring_up();
     slmos_boot_source = saved;
+    tegra_i2c_cam_cold_state_restore(&saved_state);
     TEST_ASSERT_EQUAL_INT(TEGRA_I2C_COLD_ERR_RATE, uefi_rc);
     TEST_ASSERT_EQUAL_INT(-1, direct_rc);
     TEST_ASSERT_FALSE(tegra_i2c_cam_bus.powered);
@@ -3090,6 +3172,8 @@ int test_suite_camera(void)
     RUN_TEST(test_imx219_ensure_powered_accepts_powered_bus);
     RUN_TEST(test_imx219_wedged_bus_is_sticky);
     RUN_TEST(test_imx219_wedged_transition_sets_sticky_flag);
+    RUN_TEST(test_imx219_boot_hook_timeout_sets_wedged);
+    RUN_TEST(test_imx219_cam_bus_reset_unpowers_and_unwedges);
     RUN_TEST(test_tegra_i2c_cam_bus_wiring);
     RUN_TEST(test_tegra_i2c_cam_cold_refuses_off_jetson);
     RUN_TEST(test_tegra_i2c_cam_cold_ops_wiring);

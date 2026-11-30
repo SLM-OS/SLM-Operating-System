@@ -282,7 +282,7 @@ Backends recognised:
 | `slm.camera.flatfield_clear()` / `flatfield_valid()` | Drop the stored reference / `true` if one is stored. |
 | `slm.camera.flatfield_get(i, j)` / `flatfield_anchor(mode)` | One cell of the reference, or the anchor scalar of a `FLATFIELD_*` mode; `nil` out of range or with no reference. |
 | `slm.camera.bayer_stats([name])` | Per-Bayer-channel statistics of the last frame `name` (default `"imx219-0"`) produced, without capturing again (#1235). Returns a table keyed `R`, `Gr`, `Gb`, `B`, each `{count, mean_milli, var_milli, min, max, hist = {16 bins}, zeros, zero_rows, zero_row_min, zero_row_max, zero_col_min, zero_col_max}` over the 10-bit samples (mean and variance in thousandths; the kernel Lua is 32-bit; zero ranges are `-1` with no zero sample), or `(nil, rc)`. |
-| `slm.camera.imx219_capture_status()` | The RCE `capture_status` of the last capture request, successful or not (#1235): `{status, err_data, notify_bits, frame_id, sof_ts, eof_ts, sof_eof_ns, sof_us31, flags, src_stream, vc}`. `err_data`, `notify_bits`, `sof_ts` and `eof_ts` are `"0x..."` strings. `nil` when the last request got no status (always off Jetson). |
+| `slm.camera.imx219_capture_status()` | The RCE `capture_status` of the last capture request, successful or not (#1235): `{status, err_data, notify_bits, frame_id, sof_ts, eof_ts, sof_eof_ns, sof_us31, flags, src_stream, vc}`. `err_data`, `notify_bits`, `sof_ts`, `eof_ts` and `flags` are `"0x..."` strings. `nil` when the last request got no status (always off Jetson). |
 
 Constants: `NORMALIZE_NONE`, `FLATFIELD_CENTER`, `FLATFIELD_MAX`,
 `FLATFIELD_MID_EDGE`, `FLATFIELD_DIM` (28), `ERR_NOT_POWERED` (`-4`) and
@@ -294,7 +294,7 @@ Admin-only additions (`lua-admin`):
 |----------|-------------|
 | `slm.camera.imx219_set_gain(analog, digital)` / `imx219_get_gain()` | Analog gain 0..255, digital gain 0..0xFFFF (sensor cap 0x0FFF); PR #827. |
 | `slm.camera.imx219_set_exposure(lines)` / `imx219_get_exposure()` | Coarse exposure in lines, 0..0xFFFF. |
-| `slm.camera.imx219_session_reset()` | Close the capture session and clear a wedged cam_i2c state, so the next capture runs the full bring-up. Each close leaks one RCE VI channel until power-cycle (the pool holds about 35). Returns `true` if a session was open. |
+| `slm.camera.imx219_session_reset()` | Close the capture session, clear a wedged cam_i2c state and mark the bus unpowered, so the next capture brings the controller up again (`tegra_i2c_init` after kexec, the cold run after UEFI); this also recovers a controller that faulted mid-session. Each close leaks one RCE VI channel until power-cycle (the pool holds about 35). Returns `true` if a session was open. |
 
 Error codes and recovery for `"imx219-0"` (#1235):
 

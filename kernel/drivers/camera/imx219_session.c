@@ -18,8 +18,7 @@ int imx219_session_lock(struct imx219_session *s)
         return IMX219_SESS_ERR_ARGS;
     }
     if (pi_mutex_held_by_self(&s->lock)) {
-        if (!imx219_recursive_warned) {
-            imx219_recursive_warned = true;
+        if (!__atomic_exchange_n(&imx219_recursive_warned, true, __ATOMIC_RELAXED)) {
             WARN("imx219: session lock taken again by its holder; refused "
                  "(a helper called a public imx219_* function)");
         }

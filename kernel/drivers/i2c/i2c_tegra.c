@@ -160,3 +160,13 @@ bool tegra_i2c_bus_is_powered(const struct tegra_i2c_bus *bus)
 { return bus != NULL && __atomic_load_n(&bus->powered, __ATOMIC_ACQUIRE); }
 
 #endif /* PLATFORM_JETSON_ORIN_NANO */
+
+void tegra_i2c_bus_mark_unpowered(struct tegra_i2c_bus *bus)
+{
+    if (bus == NULL) {
+        return;
+    }
+    irq_flags_t flags = spin_lock_irqsave(&bus->lock);
+    __atomic_store_n(&bus->powered, false, __ATOMIC_RELEASE);
+    spin_unlock_irqrestore(&bus->lock, flags);
+}

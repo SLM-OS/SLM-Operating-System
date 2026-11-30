@@ -168,6 +168,25 @@ int imx219_cam_bus_rc_from_init(int init_rc, bool powered);
 bool imx219_cam_bus_is_wedged(void);
 void imx219_cam_bus_clear_wedged(void);
 
+/*
+ * Record the boot hook's result (tegra_i2c_cam_boot_hook, main.c): a
+ * cold run whose tegra_i2c_init timed out (-4) sets the wedged state,
+ * so the first imx219 / capture / slm.camera.open does not repeat that
+ * up-to-1 s IRQs-off poll. Other results change nothing. Takes no
+ * session lock (boot, single CPU); touches only the wedged flag.
+ */
+void imx219_cam_bus_note_boot_bring_up(int hook_rc);
+
+/*
+ * Reset the cam_i2c bus state, under the session lock: clear the wedged
+ * flag and mark the bus unpowered, so the next bus check brings the
+ * controller up again (tegra_i2c_init after kexec, the cold run after
+ * UEFI). The recovery for a controller that faults mid-session;
+ * slm.camera.imx219_session_reset() calls it. Returns 0, or
+ * IMX219_SESS_ERR_RECURSIVE when the caller already holds the lock.
+ */
+int imx219_cam_bus_reset(void);
+
 #if defined(ENABLE_BOOT_TESTS)
 /* Test kernels only. QEMU cannot produce a tegra_i2c_init -4, so:
  * set_cam_bus_wedged enters the wedged state directly; wedged_flag reads

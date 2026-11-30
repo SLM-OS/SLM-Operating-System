@@ -58,7 +58,7 @@ WRITER = "imx219_i2c_write_reg"
 # and its wedged flag, so they are not session wrappers; they must stay
 # off the session and the sensor.
 BUS_PUBLIC = {"imx219_cam_bus_rc_from_init", "imx219_cam_bus_is_wedged",
-              "imx219_cam_bus_clear_wedged"}
+              "imx219_cam_bus_clear_wedged", "imx219_cam_bus_note_boot_bring_up"}
 # The cam_i2c bring-up (BPMP reset pulse, tegra_i2c_init) may only be
 # reached under the session lock: each entry point below may be called
 # only from the functions listed (statics never lock; publics are locked

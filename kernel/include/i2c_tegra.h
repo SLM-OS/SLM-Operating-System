@@ -78,7 +78,8 @@
  *              held by a preempted task is the #1093 deadlock pattern
  *              (runtime/CLAUDE.md, kernel/CLAUDE.md). No IRQ handler
  *              takes this lock. The cost is the IRQs-off poll above;
- *              the sticky IMX219_ERR_BUS_WEDGED state bounds a failing
+ *              the sticky IMX219_ERR_BUS_WEDGED state (set by a timed-out
+ *              boot-time cold run too) bounds a failing
  *              tegra_i2c_init to one attempt per
  *              slm.camera.imx219_session_reset().
  */
@@ -115,6 +116,12 @@ struct tegra_i2c_bus {
 
 /* True once tegra_i2c_init has succeeded on `bus` (see `powered`). */
 bool tegra_i2c_bus_is_powered(const struct tegra_i2c_bus *bus);
+
+/* Clear `powered` under bus->lock, so the next bring-up reprograms the
+ * controller (tegra_i2c_init after kexec, the cold run after UEFI) and
+ * no transfer is in flight when it changes. No MMIO. The cam_i2c
+ * caller is imx219_cam_bus_reset, under the imx219 session lock. */
+void tegra_i2c_bus_mark_unpowered(struct tegra_i2c_bus *bus);
 
 /*
  * Clock and reset of the camera bus controller (0x03180000, DT label
@@ -169,7 +176,9 @@ extern struct tegra_i2c_bus tegra_i2c_cam_bus;
  * Linux's reset_control_reset does; if BPMP refuses the pulse, a plain
  * deassert); then tegra_i2c_init. No controller MMIO is touched before
  * the clock reads enabled and the reset has been released by the pulse
- * or the deassert. Must be called from task context, not with IRQs off.
+ * or the deassert. Must be called with IRQs on and not from an IRQ
+ * handler (BPMP round trips are polled): from a task, or from
+ * kernel_main for the boot hook.
  *
  * Returns 0 with the bus powered, or (bus left unpowered):
  *   TEGRA_I2C_COLD_ERR_BPMP     BPMP not available (always, off Jetson)

@@ -329,7 +329,9 @@ int imx219_cam_bus_rc_from_init(int init_rc, bool powered)
  * 1 s with the bus lock held and IRQs off; the check prints nothing
  * more (power-on adds its usual "cam_i2c bring-up rc=-7" WARN and
  * returns -1). Cleared
- * only by imx219_cam_bus_clear_wedged() (slm.camera.imx219_session_reset).
+ * only by imx219_cam_bus_clear_wedged() and imx219_cam_bus_reset()
+ * (slm.camera.imx219_session_reset). imx219_cam_bus_note_boot_bring_up
+ * sets it for a boot-time cold run that timed out.
  * Accessed with __atomic loads and stores, like the bus's `powered`
  * flag: the camera paths run from the shell task, but csidiag, Lua and
  * the capture path may sit on different tasks or CPUs, and nothing
@@ -347,6 +349,19 @@ bool imx219_cam_bus_is_wedged(void)
 void imx219_cam_bus_clear_wedged(void)
 {
     __atomic_store_n(&imx219_cam_bus_wedged, false, __ATOMIC_RELEASE);
+}
+
+void imx219_cam_bus_note_boot_bring_up(int hook_rc)
+{
+    if (hook_rc >= 0) {
+        return;
+    }
+    if (imx219_cam_bus_rc_from_init(hook_rc, tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus))
+        == IMX219_ERR_BUS_WEDGED) {
+        __atomic_store_n(&imx219_cam_bus_wedged, true, __ATOMIC_RELEASE);
+        WARN("imx219: cam_i2c controller wedged at boot (tegra_i2c_init rc=%d); "
+             "not retried until slm.camera.imx219_session_reset", hook_rc);
+    }
 }
 
 #if defined(ENABLE_BOOT_TESTS)
@@ -426,6 +441,25 @@ static int imx219_cam_bus_check(void)
                  init_rc);
         }
     }
+    return rc;
+}
+
+/* imx219_cam_bus_reset's body (lock held): the next
+ * imx219_cam_bus_check sees an unpowered, unwedged bus and brings it up. */
+static int imx219_cam_bus_reset_locked(void)
+{
+    __atomic_store_n(&imx219_cam_bus_wedged, false, __ATOMIC_RELEASE);
+    tegra_i2c_bus_mark_unpowered(&tegra_i2c_cam_bus);
+    return 0;
+}
+
+int imx219_cam_bus_reset(void)
+{
+    if (imx219_session_lock(&imx219_sess) != 0) {
+        return IMX219_SESS_ERR_RECURSIVE;
+    }
+    int rc = imx219_cam_bus_reset_locked();
+    imx219_session_unlock(&imx219_sess);
     return rc;
 }
 
@@ -624,10 +658,10 @@ static const struct imx219_reg_seq imx219_default_ctrls_binning[] = {
  * return an error if this task already holds it), call one static
  * helper, unlock, return the helper's value. The static helpers and the
  * capture ops expect the lock held; they never take it and never call
- * a public function. The exceptions are the three cam_i2c bus-level
+ * a public function. The exceptions are the four cam_i2c bus-level
  * functions above (imx219_cam_bus_rc_from_init, imx219_cam_bus_is_wedged,
- * imx219_cam_bus_clear_wedged): they take no session lock and touch only
- * the bus and its wedged flag. imx219_cam_bus_ensure_powered takes the
+ * imx219_cam_bus_clear_wedged, imx219_cam_bus_note_boot_bring_up): they
+ * take no session lock and touch only the bus and its wedged flag. imx219_cam_bus_ensure_powered takes the
  * lock; the capture path runs imx219_cam_bus_check under its own lock.
  * make check-imx219-session enforces all of this.
  *
