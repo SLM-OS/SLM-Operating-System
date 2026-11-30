@@ -12601,49 +12601,51 @@ int cmd_pcietrain(int argc, char *argv[])
  *   c8 dump       evidence sections between "=== c8:<name> ===" markers:
  *                 appl, dbi, iatu, cfg_rc, cfg_ep, dt_supplies.
  */
-static void c8_emit_uart(void *ctx, const char *line)
+/* All c8 output goes through the shell session (serial or the TCP
+ * shell), so `c8 dump` can be captured over either (#25). */
+static void c8_emit_line(void *ctx, const char *line)
 {
     (void)ctx;
-    uart_printf("%s\r\n", line);
+    shell_printf("%s\r\n", line);
 }
 
 static void c8_print_result(const struct tegra_pcie_c8_result *r)
 {
     if (!r->ran) {
-        uart_puts("  last run:    none\r\n");
+        shell_puts("  last run:    none\r\n");
         return;
     }
-    uart_printf("  last run:    rc=%d (%s) step=%s bpmp=%d\r\n", r->rc,
+    shell_printf("  last run:    rc=%d (%s) step=%s bpmp=%d\r\n", r->rc,
                 tegra_pcie_strerror(r->rc), tegra_pcie_c8_step_name(r->step), r->bpmp_rc);
-    uart_printf("  supply:      was_on=%u driven=%u\r\n", (unsigned)r->supply_was_on,
+    shell_printf("  supply:      was_on=%u driven=%u\r\n", (unsigned)r->supply_was_on,
                 (unsigned)r->supply_driven);
-    uart_printf("  pinmux:      before=0x%08x after=0x%08x\r\n",
+    shell_printf("  pinmux:      before=0x%08x after=0x%08x\r\n",
                 (unsigned)r->pinmux_before, (unsigned)r->pinmux_after);
-    uart_printf("  link:        LTSSM=0x%02x APPL_DEBUG=0x%08x LINK_STATUS=0x%08x LnkSta=0x%04x\r\n",
+    shell_printf("  link:        LTSSM=0x%02x APPL_DEBUG=0x%08x LINK_STATUS=0x%08x LnkSta=0x%04x\r\n",
                 (unsigned)r->ltssm, (unsigned)r->appl_debug, (unsigned)r->appl_link_status,
                 (unsigned)r->lnksta);
-    uart_printf("  ids:         rc=0x%08x ep=0x%08x core_clk=%llu Hz\r\n", (unsigned)r->rc_id,
+    shell_printf("  ids:         rc=0x%08x ep=0x%08x core_clk=%llu Hz\r\n", (unsigned)r->rc_id,
                 (unsigned)r->ep_id, (unsigned long long)r->core_clk_hz);
     if (r->t_l0_us != 0) {
-        uart_printf("  timing:      perst_release=%llu us l0=%llu us (+%llu ms) counter=%llu\r\n",
+        shell_printf("  timing:      perst_release=%llu us l0=%llu us (+%llu ms) counter=%llu\r\n",
                     (unsigned long long)r->t_perst_release_us, (unsigned long long)r->t_l0_us,
                     (unsigned long long)((r->t_l0_us - r->t_perst_release_us) / 1000u),
                     (unsigned long long)r->t_l0_counter);
     }
     for (int b = 0; b < 6; b++) {
         if (r->bar_cpu[b] != 0) {
-            uart_printf("  BAR%d:        0x%llx size 0x%llx %s\r\n", b,
+            shell_printf("  BAR%d:        0x%llx size 0x%llx %s\r\n", b,
                         (unsigned long long)r->bar_cpu[b], (unsigned long long)r->bar_size[b],
                         r->bar_is_io[b] ? "I/O" : "MEM");
         }
     }
-    uart_printf("  msi:         addr=0x%08x irq_rc=%d first=%u (%u us) burst=%u/%u "
+    shell_printf("  msi:         addr=0x%08x irq_rc=%d first=%u (%u us) burst=%u/%u "
                 "lat_ns min=%u med=%u p99=%u max=%u\r\n",
                 (unsigned)r->msi_addr, r->irq_rc, (unsigned)r->irq_count,
                 (unsigned)r->irq_wait_us, (unsigned)r->irq_burst_ok, (unsigned)r->irq_burst_n,
                 (unsigned)r->irq_lat_min_ns, (unsigned)r->irq_lat_med_ns,
                 (unsigned)r->irq_lat_p99_ns, (unsigned)r->irq_lat_max_ns);
-    uart_printf("  intr:        spi356=%u aer_root_errors=%u\r\n",
+    shell_printf("  intr:        spi356=%u aer_root_errors=%u\r\n",
                 (unsigned)tegra_pcie_c8_intr_count(), (unsigned)tegra_pcie_c8_root_err_count());
 }
 
@@ -12654,7 +12656,7 @@ static void c8_print_bpmp_state(void)
     int crc = bpmp_clk_is_enabled(TEGRA234_CLK_PEX2_C8_CORE, &clk);
     uint64_t rate = 0;
     int rrc = bpmp_clk_get_rate(TEGRA234_CLK_PEX2_C8_CORE, &rate);
-    uart_printf("  BPMP:        PCIEX4CA pg=%d (rc=%d)  PEX2_C8_CORE clk=%d (rc=%d) rate=%llu (rc=%d)\r\n",
+    shell_printf("  BPMP:        PCIEX4CA pg=%d (rc=%d)  PEX2_C8_CORE clk=%d (rc=%d) rate=%llu (rc=%d)\r\n",
                 pg, prc, clk, crc, (unsigned long long)rate, rrc);
 }
 
@@ -12663,14 +12665,14 @@ static void c8_print_supply(void)
     struct tegra_pcie_c8_dt dt;
     struct tegra_pcie_c8_gpio_state g;
     int rc = tegra_pcie_c8_supply_state(&dt, &g);
-    uart_printf("  DT:          found=%u lanes=%u speed=%u vpcie3v3=%s gpio=%s (line %u, base 0x%lx, "
+    shell_printf("  DT:          found=%u lanes=%u speed=%u vpcie3v3=%s gpio=%s (line %u, base 0x%lx, "
                 "active-%s) rc=%d\r\n",
                 (unsigned)dt.found, (unsigned)dt.num_lanes, (unsigned)dt.max_link_speed,
                 dt.vreg_found ? dt.vreg_name : "-", dt.vreg_gpio_label,
                 (unsigned)dt.vreg_gpio_line, (unsigned long)dt.vreg_gpio_base,
                 dt.vreg_active_high ? "high" : "low", rc);
     if (g.valid) {
-        uart_printf("  vpcie3v3:    ENABLE_CONFIG=0x%08x OUTPUT_CONTROL=0x%08x OUTPUT_VALUE=0x%08x "
+        shell_printf("  vpcie3v3:    ENABLE_CONFIG=0x%08x OUTPUT_CONTROL=0x%08x OUTPUT_VALUE=0x%08x "
                     "INPUT=0x%08x\r\n",
                     (unsigned)g.enable_config, (unsigned)g.output_control,
                     (unsigned)g.output_value, (unsigned)g.input);
@@ -12680,7 +12682,7 @@ static void c8_print_supply(void)
 static void c8_dump_section(const char *name, int rc_section)
 {
     (void)name;
-    uart_printf("=== c8:end rc=%d ===\r\n", rc_section);
+    shell_printf("=== c8:end rc=%d ===\r\n", rc_section);
 }
 
 int cmd_c8(int argc, char *argv[])
@@ -12690,22 +12692,25 @@ int cmd_c8(int argc, char *argv[])
     if (strcmp(sub, "status") == 0 || strcmp(sub, "asfound") == 0) {
         struct tegra_pcie_c8_result r;
         tegra_pcie_c8_last_result(&r);
-        uart_printf("  boot:        %s\r\n", boot_source_is_uefi() ? "UEFI-direct" : "direct/kexec");
-        uart_printf("  powered:     %u  link_up: %u  msi_vec0_count: %u\r\n",
+        shell_printf("  boot:        %s\r\n", boot_source_is_uefi() ? "UEFI-direct" : "direct/kexec");
+        shell_printf("  powered:     %u  link_up: %u  msi_vec0_count: %u\r\n",
                     (unsigned)tegra_pcie_c8_is_powered(),
                     (unsigned)tegra_pcie_c8_link_is_up(), (unsigned)tegra_pcie_c8_msi_count());
         c8_print_bpmp_state();
         c8_print_supply();
         /* PAA.05 pad (can0_en_paa5, AON pinmux +0x3028), always powered. */
-        uart_printf("  PAA.05 pad:  0x%08x\r\n",
+        shell_printf("  PAA.05 pad:  0x%08x\r\n",
                     (unsigned)*(volatile uint32_t *)(TEGRA234_PINMUX_AON_BASE + 0x3028u));
         if (strcmp(sub, "status") == 0) {
             c8_print_result(&r);
-            tegra_pcie_c8_print_timeline(&r);
+            char tl[224];
+            if (tegra_pcie_c8_format_timeline(tl, sizeof(tl), &r)) {
+                shell_printf("  %s\r\n", tl);
+            }
             struct pcie_tegra_snapshot s;
             pcie_tegra_read_snapshot(&s);
             if (s.powered) {
-                uart_printf("  APPL:        CTRL=0x%08x DEBUG=0x%08x PINMUX=0x%08x LINK=0x%08x\r\n",
+                shell_printf("  APPL:        CTRL=0x%08x DEBUG=0x%08x PINMUX=0x%08x LINK=0x%08x\r\n",
                             (unsigned)s.appl_ctrl, (unsigned)s.appl_debug,
                             (unsigned)s.appl_pinmux, (unsigned)s.appl_link_status);
             }
@@ -12734,47 +12739,47 @@ int cmd_c8(int argc, char *argv[])
                 }
                 c.link_timeout_ms = ms;
             } else {
-                uart_printf("c8 up: unknown option %s\r\n", argv[i]);
+                shell_printf("c8 up: unknown option %s\r\n", argv[i]);
                 return 1;
             }
         }
         if (tegra_pcie_c8_is_powered()) {
             int prc = tegra_pcie_c8_power_off(false);
-            uart_printf("  power off first: rc=%d\r\n", prc);
+            shell_printf("  power off first: rc=%d\r\n", prc);
         }
         struct tegra_pcie_c8_result r;
         int rc = tegra_pcie_c8_cold_run(&c);
         tegra_pcie_c8_last_result(&r);
-        uart_printf("  c8 up: rc=%d (%s)\r\n", rc, tegra_pcie_strerror(rc));
+        shell_printf("  c8 up: rc=%d (%s)\r\n", rc, tegra_pcie_strerror(rc));
         c8_print_result(&r);
         return 0;
     }
     if (strcmp(sub, "off") == 0) {
         bool supply = argc >= 3 && strcmp(argv[2], "supply") == 0;
         int rc = tegra_pcie_c8_power_off(supply);
-        uart_printf("  c8 off: rc=%d (%s)\r\n", rc, tegra_pcie_strerror(rc));
+        shell_printf("  c8 off: rc=%d (%s)\r\n", rc, tegra_pcie_strerror(rc));
         return 0;
     }
     if (strcmp(sub, "dump") == 0) {
         const struct tegra_pcie_c8_ops *o = &tegra_pcie_c8_real_ops;
-        uart_puts("=== c8:appl ===\r\n");
-        c8_dump_section("appl", tegra_pcie_c8_dump_appl_ops(o, c8_emit_uart, NULL));
-        uart_puts("=== c8:dbi ===\r\n");
-        c8_dump_section("dbi", tegra_pcie_c8_dump_dbi_ops(o, c8_emit_uart, NULL));
-        uart_puts("=== c8:iatu ===\r\n");
-        c8_dump_section("iatu", tegra_pcie_c8_dump_iatu_ops(o, c8_emit_uart, NULL));
-        uart_puts("=== c8:cfg_rc ===\r\n");
-        c8_dump_section("cfg_rc", tegra_pcie_c8_dump_cfg_ops(o, false, c8_emit_uart, NULL));
-        uart_puts("=== c8:cfg_ep ===\r\n");
-        c8_dump_section("cfg_ep", tegra_pcie_c8_dump_cfg_ops(o, true, c8_emit_uart, NULL));
+        shell_puts("=== c8:appl ===\r\n");
+        c8_dump_section("appl", tegra_pcie_c8_dump_appl_ops(o, c8_emit_line, NULL));
+        shell_puts("=== c8:dbi ===\r\n");
+        c8_dump_section("dbi", tegra_pcie_c8_dump_dbi_ops(o, c8_emit_line, NULL));
+        shell_puts("=== c8:iatu ===\r\n");
+        c8_dump_section("iatu", tegra_pcie_c8_dump_iatu_ops(o, c8_emit_line, NULL));
+        shell_puts("=== c8:cfg_rc ===\r\n");
+        c8_dump_section("cfg_rc", tegra_pcie_c8_dump_cfg_ops(o, false, c8_emit_line, NULL));
+        shell_puts("=== c8:cfg_ep ===\r\n");
+        c8_dump_section("cfg_ep", tegra_pcie_c8_dump_cfg_ops(o, true, c8_emit_line, NULL));
         struct tegra_pcie_c8_dt dt;
         struct tegra_pcie_c8_gpio_state g;
         (void)tegra_pcie_c8_supply_state(&dt, &g);
-        uart_puts("=== c8:dt_supplies ===\r\n");
-        c8_dump_section("dt_supplies", tegra_pcie_c8_dump_dt_supplies(&dt, &g, c8_emit_uart, NULL));
+        shell_puts("=== c8:dt_supplies ===\r\n");
+        c8_dump_section("dt_supplies", tegra_pcie_c8_dump_dt_supplies(&dt, &g, c8_emit_line, NULL));
         return 0;
     }
-    uart_puts("usage: c8 [status|asfound|up [novreg] [norefclk] [noenum] [noirq] "
+    shell_puts("usage: c8 [status|asfound|up [novreg] [norefclk] [noenum] [noirq] "
               "[timeout=<ms>]|off [supply]|dump]\r\n");
     return 1;
 }

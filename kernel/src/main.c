@@ -305,6 +305,10 @@ void kernel_main(void *dtb)
     INFO("Boot successful");
     INFO("Boot source: %s",
          boot_source_is_uefi() ? "UEFI-direct (EFI stub)" : "direct load");
+    /* #25: 2 = the UEFI stub copied the image and zeroed the BSS with the
+     * caches on; 1 = boot.S did (or nothing needed moving). make
+     * test-qemu-uefi checks both values. */
+    INFO("prerelocated flag: %u", (unsigned)slmos_efi_prerelocated);
 #if defined(PLATFORM_X86_64)
     INFO("Running in Ring 0 on %s", PLATFORM_NAME);
 #else

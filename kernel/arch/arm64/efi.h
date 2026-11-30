@@ -437,6 +437,30 @@ efi_reloc_verdict_t efi_check_relocation(const efi_memory_desc_t *map,
                                          uint64_t fdt, uint64_t fdt_size);
 
 /*
+ * Fast-path decision (#25), made before ExitBootServices: may the stub
+ * copy the image and zero the BSS with UEFI's MMU, translation tables
+ * and stack still live? True only if every page of [dst, dst + size)
+ * is described by EfiConventionalMemory descriptors (nothing UEFI is
+ * using: no Loader*, BootServices* or runtime pages, so no code page,
+ * page table or pool buffer of the firmware or the stub) and
+ * [sp - sp_margin, sp + sp_margin) does not overlap the destination.
+ * Pure; safe to call from tests.
+ */
+#define EFI_PRERELOC_SP_MARGIN  (64u * 1024u)
+bool efi_prereloc_allowed(const efi_memory_desc_t *map, uint64_t map_size,
+                          uint64_t desc_size, uint64_t dst, uint64_t size,
+                          uint64_t sp, uint64_t sp_margin);
+
+/*
+ * Copy file_len bytes from src to dst and zero [dst + bss_off,
+ * dst + bss_off + bss_len). Nothing outside those two ranges is
+ * written. Used by efi_stub_entry for the fast path; testable on
+ * ordinary buffers.
+ */
+void efi_prerelocate(uint8_t *dst, const uint8_t *src, uint64_t file_len,
+                     uint64_t bss_off, uint64_t bss_len);
+
+/*
  * True when every page of [base, base + len) is described by the map
  * with a type the OS owns after ExitBootServices (#1196: whether the NC
  * block may be cleaned by VA before the hand-off). Pure; safe to call
