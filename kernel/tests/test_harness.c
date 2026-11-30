@@ -250,6 +250,8 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_tegra_cpufreq);
     RUN_SUITE(test_suite_tegra_fan);
     RUN_SUITE(test_suite_emc_hold);
+    /* PCIe C8 / RJ45 power guard and boot decision (#25): every platform. */
+    RUN_SUITE(test_suite_c8_guard);
     /* GA10B ACR LS blob builders (#1088): pure, every platform. */
     RUN_SUITE(test_suite_ga10b_netlist);
     RUN_SUITE(test_suite_ga10b_ctxsw_ucode);
@@ -361,6 +363,7 @@ static int harness_run_suites(void)
 #if defined(ENABLE_NETWORKING)
     RUN_SUITE(test_suite_net);
     RUN_SUITE(test_suite_net_http);
+    RUN_SUITE(test_suite_net_link);  /* #25 carrier contract; after test_net */
 #endif
 
     /* USB core tests (platform-neutral; mock HCD only). */

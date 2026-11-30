@@ -30,9 +30,10 @@
  * (driver stays unregistered). */
 void rtl8169_register(void);
 
-/* Re-read APPL / DBI state from the Tegra PCIe RC. Warning: may
- * external-abort if the RC has been torn down (post-kexec state is
- * uncertain until slmos-kexec is updated to skip .shutdown). Called
+/* Re-read APPL / DBI state from the Tegra PCIe RC. Reads nothing (and
+ * leaves rc_alive false) unless pcie_c8_mmio_check() allows C8 MMIO:
+ * on a kexec boot, or before C8 is powered after a UEFI-direct boot,
+ * the read would raise "Unhandled Exception in EL3" (#25). Called
  * from `rtldiag` shell command, not from boot. */
 void rtl8169_refresh_rc_state(void);
 

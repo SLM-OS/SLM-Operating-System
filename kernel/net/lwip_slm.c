@@ -133,41 +133,119 @@ static int net_start_dhcp_client(const char *reason) {
     return NET_OK;
 }
 
+/*
+ * Carrier events from drivers (#25, contract in net_driver.h).
+ *
+ * net_driver_link_event() may run in an IRQ handler on any CPU, so it
+ * touches only these atomics. `link_down_latched` records "carrier was
+ * seen down" until net_sync_link_state() consumes it; the driver
+ * updates its link_status() value before calling, and the sync reads
+ * (exchanges) the latch before it reads link_status(), so a down event
+ * is either consumed together with a level that reflects it or left
+ * latched for the next poll.
+ */
+static bool     link_down_latched;
+static uint32_t link_driver_events;
+/* Written only under the lwIP core lock. */
+static struct net_link_stats link_stats;
+/* Set when DHCP fell back to the static address; the next carrier up
+ * restarts DHCP. Cleared by net_set_static_ip() and net_enable_dhcp(). */
+static bool dhcp_retry_on_carrier;
+
+void net_driver_link_event(bool up) {
+    __atomic_fetch_add(&link_driver_events, 1u, __ATOMIC_RELAXED);
+    if (!up) {
+        __atomic_store_n(&link_down_latched, true, __ATOMIC_RELEASE);
+    }
+}
+
+int net_get_link_stats(struct net_link_stats *out) {
+    if (out == NULL) {
+        return NET_E_INVAL;
+    }
+    sys_prot_t lev = lwip_core_lock();
+    *out = link_stats;
+    lwip_core_unlock(lev);
+    out->driver_events = __atomic_load_n(&link_driver_events, __ATOMIC_RELAXED);
+    return 0;
+}
+
+/* Core lock held. */
+static void net_link_went_down(void) {
+    if (dhcp_requested && dhcp_started &&
+        !dhcp_supplied_address(&slm_netif)) {
+        /*
+         * Mid-discovery link drop: stop lwIP's DHCP state machine
+         * and pause the fallback timer entirely while carrier is
+         * down. When the link comes back, net_start_dhcp_client()
+         * restarts DHCP with a fresh deadline instead of letting
+         * the old timeout expire during the outage.
+         */
+        dhcp_stop(&slm_netif);
+        dhcp_started = false;
+        dhcp_start_time = 0;
+        dhcp_timeout_armed = false;
+        INFO("DHCP paused waiting for link restore");
+    }
+    netif_set_link_down(&slm_netif);
+    link_stats.down_transitions++;
+    link_stats.last_change_ms = sys_now();
+    INFO("Network link down");
+}
+
+/* Core lock held. netif_set_link_up() makes lwIP re-confirm a bound
+ * lease (DHCP REBOOT) and restart a discovery already running. */
+static void net_link_went_up(void) {
+    netif_set_link_up(&slm_netif);
+    link_stats.up_transitions++;
+    link_stats.last_change_ms = sys_now();
+    INFO("Network link up");
+    if (dhcp_retry_on_carrier && !dhcp_requested) {
+        dhcp_retry_on_carrier = false;
+        dhcp_requested = true;
+        dhcp_fallback_done = false;
+        if (net_start_dhcp_client("carrier restored after DHCP fallback") == NET_OK) {
+            link_stats.dhcp_carrier_restarts++;
+        }
+    } else if (dhcp_requested && !dhcp_started) {
+        (void)net_start_dhcp_client("after link-ready");
+    } else if (dhcp_requested && dhcp_started) {
+        /*
+         * lwIP is now re-confirming a bound lease (REBOOTING) or
+         * restarting discovery, and dhcp_supplied_address() reads false
+         * until it is done. Without a fresh budget the fallback check
+         * would measure from the original dhcp_start(), long expired
+         * for a lease held a while, and drop a valid lease for the
+         * static address on the first poll after the flap.
+         */
+        dhcp_start_time = sys_now();
+        dhcp_timeout_armed = true;
+    }
+}
+
 static void net_sync_link_state(void) {
     if (!net_initialized || active_driver == NULL || active_driver->link_status == NULL) {
         return;
     }
 
+    bool down_seen = __atomic_exchange_n(&link_down_latched, false, __ATOMIC_ACQ_REL);
     bool driver_link_up = active_driver->link_status();
     bool lwip_link_up = net_link_is_up();
-    if (driver_link_up == lwip_link_up) {
+
+    if (driver_link_up != lwip_link_up) {
+        if (driver_link_up) {
+            net_link_went_up();
+        } else {
+            net_link_went_down();
+        }
         return;
     }
 
-    if (driver_link_up) {
-        netif_set_link_up(&slm_netif);
-        INFO("Network link up");
-        if (dhcp_requested && !dhcp_started) {
-            (void)net_start_dhcp_client("after link-ready");
-        }
-    } else {
-        if (dhcp_requested && dhcp_started &&
-            !dhcp_supplied_address(&slm_netif)) {
-            /*
-             * Mid-discovery link drop: stop lwIP's DHCP state machine
-             * and pause the fallback timer entirely while carrier is
-             * down. When the link comes back, net_start_dhcp_client()
-             * restarts DHCP with a fresh deadline instead of letting
-             * the old timeout expire during the outage.
-             */
-            dhcp_stop(&slm_netif);
-            dhcp_started = false;
-            dhcp_start_time = 0;
-            dhcp_timeout_armed = false;
-            INFO("DHCP paused waiting for link restore");
-        }
-        netif_set_link_down(&slm_netif);
-        INFO("Network link down");
+    if (driver_link_up && down_seen) {
+        /* Carrier dropped and returned between two polls: replay it. */
+        link_stats.bounces_replayed++;
+        net_link_went_down();
+        net_link_went_up();
     }
 }
 
@@ -187,6 +265,7 @@ void net_test_force_boot_deferred_dhcp(void) {
     dhcp_started = false;
     dhcp_timeout_armed = false;
     dhcp_fallback_done = false;
+    dhcp_retry_on_carrier = false;
     dhcp_start_time = 0;
 }
 
@@ -222,6 +301,7 @@ int net_dhcp_check_timeout(void) {
     dhcp_started = false;
     dhcp_timeout_armed = false;
     dhcp_fallback_done = true;
+    dhcp_retry_on_carrier = true;  /* #25: retry DHCP on the next carrier up */
     ip4_addr_t ip, nm, gw;
     ip.addr = static_ip_fallback;
     nm.addr = static_nm_fallback;
@@ -801,6 +881,7 @@ int net_shutdown(void) {
         dhcp_fallback_done = false;
         last_was_bound = false;
     }
+    dhcp_retry_on_carrier = false;  /* #25: no DHCP restart on carrier across a shutdown */
 
     /* 2a. Stop in-tree listen-pcb owners FIRST so they nullify their
      *     own static `listen_pcb` pointers before lwIP frees the
@@ -1280,6 +1361,7 @@ int net_set_static_ip(uint32_t ip_addr, uint32_t netmask, uint32_t gateway) {
     dhcp_requested = false;
     dhcp_timeout_armed = false;
     dhcp_fallback_done = false;
+    dhcp_retry_on_carrier = false;
 
     /* Set static IP */
     ip4_addr_t ip, nm, gw;
@@ -1309,6 +1391,7 @@ int net_enable_dhcp(void) {
 
     dhcp_requested = true;
     dhcp_fallback_done = false;
+    dhcp_retry_on_carrier = false;
 
     if (dhcp_started) {
         lwip_core_unlock(lev);

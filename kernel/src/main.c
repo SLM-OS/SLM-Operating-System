@@ -57,6 +57,10 @@
 #if defined(PLATFORM_QEMU_VIRT)
 #include "virtio_net.h"
 #endif
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+#include "pcie_c8_guard.h"  /* #25 C4: RJ45 boot decision */
+#include "eth_rtl8169.h"
+#endif
 #endif
 #include <stdint.h>
 #include <stdbool.h>
@@ -895,6 +899,18 @@ void kernel_main(void *dtb)
         (void)cdc_ecm_probe_and_register();
         emc_hold_boot_step("cdc_ecm_probe");
     }
+    /* ---- #25 C4: RJ45 (RTL8168 on PCIe C8) boot decision ----
+     * Runs after the C8 bring-up hook (after bpmp_init). Only a
+     * UEFI-direct boot with BPMP up and C8 powered may register the
+     * RTL8168 driver; a kexec boot is refused before any power query,
+     * and every refusal prints one "rj45:" line and makes no C8
+     * access (pcie_c8_guard.h; decision table in test_c8_guard.c). */
+    {
+        if (pcie_c8_nic_boot_hook(bpmp_is_available()) == PCIE_C8_OK) {
+            rtl8169_register();
+        }
+    }
+    /* ---- end #25 C4 ---- */
 #endif
 #endif
 

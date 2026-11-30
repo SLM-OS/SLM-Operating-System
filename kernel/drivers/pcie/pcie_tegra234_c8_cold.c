@@ -1308,14 +1308,14 @@ int pcie_tegra_probe_endpoint(uint32_t *vid_did_out)
     return (id == 0xFFFFFFFFu || id == 0) ? TEGRA_PCIE_ERR_NO_DEVICE : TEGRA_PCIE_OK;
 }
 
-void pcie_tegra_read_snapshot(struct pcie_tegra_snapshot *out)
+int pcie_tegra_read_snapshot(struct pcie_tegra_snapshot *out)
 {
     if (out == NULL) {
-        return;
+        return TEGRA_PCIE_ERR_ARG;
     }
     *out = (struct pcie_tegra_snapshot){ 0 };
     if (!tegra_pcie_c8_is_powered() || g_ops == NULL) {
-        return;
+        return TEGRA_PCIE_ERR_NOT_POWERED;
     }
     out->powered = true;
     out->appl_ctrl = appl_read(g_ops, APPL_CTRL);
@@ -1327,6 +1327,7 @@ void pcie_tegra_read_snapshot(struct pcie_tegra_snapshot *out)
     out->dbi_bus0_vid_did = dbi_read(g_ops, PCI_ID);
     uint32_t v = out->dbi_bus0_vid_did & 0xFFFFu;
     out->rc_alive = v != 0xFFFFu && v != 0;
+    return TEGRA_PCIE_OK;
 }
 
 int tegra_pcie_c8_read32(enum tegra_pcie_c8_region region, uint32_t off, uint32_t *val_out)

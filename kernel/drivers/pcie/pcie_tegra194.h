@@ -39,7 +39,9 @@
 /* ------------------------------------------------------------------ */
 #define TEGRA_PCIE_OK                  0
 /* Refused: C8 is not powered (SLM-OS has not brought it up in this
- * boot, or powered it down again). No C8 MMIO was touched. */
+ * boot, or powered it down again). No C8 MMIO was touched. Same value
+ * and meaning as PCIE_C8_REFUSED_NOT_POWERED (pcie_c8_guard.h); the
+ * other TEGRA_PCIE_ERR_* codes (-30..-39) stay clear of C4's -20..-24. */
 #define TEGRA_PCIE_ERR_NOT_POWERED   (-20)
 /* Failed: BPMP unavailable, or a BPMP power/UPHY/clock/reset step
  * returned an error. MMIO may or may not have been touched (see log). */
@@ -371,6 +373,7 @@ struct pcie_tegra_snapshot {
     bool     powered;          /* tegra_pcie_c8_is_powered() at read time */
 };
 
-void pcie_tegra_read_snapshot(struct pcie_tegra_snapshot *out);
+/* Returns TEGRA_PCIE_OK, or TEGRA_PCIE_ERR_NOT_POWERED (no MMIO made). */
+int pcie_tegra_read_snapshot(struct pcie_tegra_snapshot *out);
 
 #endif /* PCIE_TEGRA194_H */
