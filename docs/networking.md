@@ -341,6 +341,33 @@ the TX used ring and frees the pool slots. Drivers that complete TX
 synchronously (e.g. an in-driver IRQ handler that clears the slot) may
 leave `tx_reap` NULL; the polling fallback only runs when it's set.
 
+**Carrier (link) handling** (#25; the contract text is in
+`kernel/include/net_driver.h`):
+
+- `init()` must not wait for carrier or autonegotiation. A boot with no
+  cable gets a working netif with the link down; auto-DHCP is deferred
+  until the first link up and never blocks the shell.
+- `link_status()` runs on every `net_poll()` under the lwIP core lock
+  (IRQs off): cheap, non-blocking, no UART, and no MMIO of a block that
+  may be unpowered. A value cached by the IRQ handler or the driver's own
+  PHY poll is the expected implementation.
+- `net_driver_link_event(bool up)` is optional: a driver calls it from any
+  context (IRQ handler included) after updating the value `link_status()`
+  returns. It only updates atomics. When carrier drops and returns between
+  two polls, the level reads "up" both times; the latched down event makes
+  `net_poll()` replay the down + up pair, so lwIP re-confirms a bound lease
+  (DHCP REBOOT) and a mid-discovery DHCP restarts.
+- On carrier down: netif link down; DHCP still discovering is paused (its
+  fallback timer stops); a bound lease is kept. On carrier up: netif link
+  up; a bound lease is re-confirmed with a fresh fallback budget (without
+  it, a lease held longer than the DHCP timeout fell back to the static
+  address on the first poll after a flap); paused or deferred DHCP starts;
+  DHCP that had timed out to the static fallback is restarted
+  (`net_set_static_ip()` cancels that).
+- Counters: `net_get_link_stats()`; `net status` prints them on a
+  `Link changes:` line. Tests: `kernel/tests/test_net_link.c` (fake driver
+  with a link-change "IRQ").
+
 The TX buffer pool is sized to allow multiple in-flight packets (currently
 16 in both VirtIO drivers — adjustable per driver). Bursts up to that depth
 submit without blocking; sustained traffic above that depth surfaces as

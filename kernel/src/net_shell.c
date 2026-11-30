@@ -329,6 +329,15 @@ static int cmd_net(int argc, char *argv[]) {
         shell_printf("  Interface: sl0\n");
         shell_printf("  IP Address: %s\n", ip_str);
         shell_printf("  Link: %s\n", info.link_up ? "connected" : "disconnected");
+        /* Carrier counters (#25), for link-flap and cable tests. */
+        struct net_link_stats ls;
+        if (net_get_link_stats(&ls) == 0) {
+            shell_printf("  Link changes: up=%u down=%u replayed=%u driver_events=%u "
+                         "dhcp_restarts=%u last_ms=%u\n",
+                         (unsigned)ls.up_transitions, (unsigned)ls.down_transitions,
+                         (unsigned)ls.bounces_replayed, (unsigned)ls.driver_events,
+                         (unsigned)ls.dhcp_carrier_restarts, (unsigned)ls.last_change_ms);
+        }
         return 0;
     }
 

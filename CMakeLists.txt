@@ -886,6 +886,9 @@ set(KERNEL_SOURCES
     $<$<STREQUAL:${PLATFORM},RASPI5>:kernel/drivers/pcie/pcie_bcm2712.c>
     $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/drivers/pcie/pcie_stub.c>
     $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/drivers/pcie/pcie_tegra194.c>
+    # PCIe C8 / RJ45 power guard and boot decision (#25). Every platform,
+    # so test_c8_guard.c runs the refusal paths on QEMU; no MMIO.
+    kernel/drivers/pcie/pcie_c8_guard.c
 
     # Inference-device abstraction (dispatcher always compiled;
     # CPU-MLP backend added under the ai_sched library when AI_SCHED=ON)
@@ -1258,6 +1261,8 @@ set(TEST_SOURCES
     kernel/tests/test_percpu_layout.c
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net_http.c>
+    # Carrier contract between NIC drivers and the net layer (#25).
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net_link.c>
     # USB core tests (Phase 1 of #266). Platform-neutral — the mock
     # HCD has no real hardware dependency.
     kernel/tests/test_usb_core.c
@@ -1290,6 +1295,8 @@ set(TEST_SOURCES
     kernel/tests/test_tegra_cpufreq.c
     kernel/tests/test_tegra_fan.c
     kernel/tests/test_emc_hold.c
+    # PCIe C8 / RJ45 power guard and boot decision (#25). Every platform.
+    kernel/tests/test_c8_guard.c
     kernel/tests/test_ga10b_netlist.c
     kernel/tests/test_ga10b_ctxsw_ucode.c
     kernel/tests/test_ga10b_acr_blob.c

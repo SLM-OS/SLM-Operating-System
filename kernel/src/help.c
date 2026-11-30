@@ -1328,6 +1328,9 @@ static const struct help_entry help_entries[] = {
         "LTSSM training, and an iATU window probe of the attached\n"
         "endpoint (typically the RTL8168 NIC). Used by #25 for the\n"
         "Jetson networking path.\n"
+        "\n"
+        "Refused on a kexec boot (-21) and without BPMP (-22); returns\n"
+        "-23 when host init fails and -24 when the link does not reach L0.\n"
     ),
 
     HELP_TEXT("peek",
@@ -1370,6 +1373,9 @@ static const struct help_entry help_entries[] = {
         "Walks the post-LTSSM PCIe config space for the RTL8168 NIC,\n"
         "prints BAR programming, link width/speed, and reports whether\n"
         "the device is responsive to MMIO. Companion to `pcietrain`.\n"
+        "\n"
+        "Refused (one line, return code, no register read) on a kexec\n"
+        "boot (-21) or while PCIe C8 is not powered (-20).\n"
     ),
 
     HELP_TEXT("sched",
