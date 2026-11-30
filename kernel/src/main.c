@@ -130,6 +130,7 @@ volatile uint64_t slmos_ts_efi_entry = 1;
 volatile uint64_t slmos_ts_efi_exit = 1;
 volatile uint64_t slmos_ts_kernel_entry = 1;
 volatile uint32_t slmos_efi_prerelocated = SLMOS_PRERELOCATED_NO;
+volatile uint32_t slmos_efi_prereloc_decision = SLMOS_PRERELOC_DECISION_NONE;
 
 /*
  * kernel_main - Main kernel entry point
@@ -309,6 +310,15 @@ void kernel_main(void *dtb)
      * caches on; 1 = boot.S did (or nothing needed moving). make
      * test-qemu-uefi checks both values. */
     INFO("prerelocated flag: %u", (unsigned)slmos_efi_prerelocated);
+    {
+        uint32_t d = slmos_efi_prereloc_decision;
+        INFO("prerelocated: %s",
+             d == SLMOS_PRERELOC_DECISION_STUB ? "stub copy, caches on" :
+             d == SLMOS_PRERELOC_DECISION_FALLBACK ? "boot.S fallback (map refused before EBS)" :
+             d == SLMOS_PRERELOC_DECISION_DOWNGRADED ? "downgraded after EBS (final map refused), boot.S fallback" :
+             d == SLMOS_PRERELOC_DECISION_VETOED ? "boot.S fallback (test veto)" :
+             "not applicable");
+    }
 #if defined(PLATFORM_X86_64)
     INFO("Running in Ring 0 on %s", PLATFORM_NAME);
 #else

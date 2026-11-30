@@ -382,6 +382,61 @@ static void test_prereloc_flag_matches_stub(void)
     }
 }
 
+/* Post-EBS re-check: a STUB decision survives only if the final map
+ * still allows it; every other decision passes through unchanged. */
+static void test_prereloc_final_downgrade(void)
+{
+    efi_memory_desc_t ok[] = { desc(EFI_CONVENTIONAL_MEMORY, LINK, 0x3E000000ULL) };
+    efi_memory_desc_t busy[] = {
+        desc(EFI_CONVENTIONAL_MEMORY, LINK, 0x800000ULL),
+        desc(EFI_BOOT_SERVICES_DATA, LINK + 0x800000ULL, EFI_PAGE_SIZE),
+        desc(EFI_CONVENTIONAL_MEMORY, LINK + 0x801000ULL, 0x3E000000ULL - 0x801000ULL),
+    };
+    const uint64_t m = EFI_PRERELOC_SP_MARGIN;
+    TEST_ASSERT_EQUAL_UINT32(SLMOS_PRERELOC_DECISION_STUB,
+        efi_prereloc_final(SLMOS_PRERELOC_DECISION_STUB, ok, sizeof(ok),
+                           sizeof(ok[0]), LINK, SIZE, SP_FAR, m));
+    TEST_ASSERT_EQUAL_UINT32(SLMOS_PRERELOC_DECISION_DOWNGRADED,
+        efi_prereloc_final(SLMOS_PRERELOC_DECISION_STUB, busy, sizeof(busy),
+                           sizeof(busy[0]), LINK, SIZE, SP_FAR, m));
+    /* efi_exit_boot leaves size 0 if it never succeeded: no coverage. */
+    TEST_ASSERT_EQUAL_UINT32(SLMOS_PRERELOC_DECISION_DOWNGRADED,
+        efi_prereloc_final(SLMOS_PRERELOC_DECISION_STUB, ok, 0, 0,
+                           LINK, SIZE, SP_FAR, m));
+    static const uint32_t other[] = {
+        SLMOS_PRERELOC_DECISION_NONE, SLMOS_PRERELOC_DECISION_FALLBACK,
+        SLMOS_PRERELOC_DECISION_VETOED,
+    };
+    for (size_t i = 0; i < sizeof(other) / sizeof(other[0]); i++) {
+        TEST_ASSERT_EQUAL_UINT32(other[i],
+            efi_prereloc_final(other[i], ok, sizeof(ok), sizeof(ok[0]),
+                               LINK, SIZE, SP_FAR, m));
+        TEST_ASSERT_EQUAL_UINT32(other[i],
+            efi_prereloc_final(other[i], busy, sizeof(busy), sizeof(busy[0]),
+                               LINK, SIZE, SP_FAR, m));
+    }
+}
+
+/* SP near the top of the address space must not wrap the window. */
+static void test_prereloc_sp_window_overflow(void)
+{
+    efi_memory_desc_t map[] = { desc(EFI_CONVENTIONAL_MEMORY, LINK, 0x3E000000ULL) };
+    TEST_ASSERT_FALSE(prereloc(map, 1, UINT64_MAX - 16));
+    TEST_ASSERT_TRUE(prereloc(map, 1, UINT64_MAX - EFI_PRERELOC_SP_MARGIN));
+}
+
+/* The test-only veto is never set in a built image (only the QEMU
+ * script patches a copy), and decision values stay distinct/non-zero. */
+static void test_prereloc_veto_default_and_decision(void)
+{
+    TEST_ASSERT_EQUAL_HEX64(0, slmos_efi_prereloc_veto[2]);
+    if (slmos_efi_stub_marker != EFI_STUB_MARKER_RAN) {
+        TEST_ASSERT_EQUAL_UINT32(SLMOS_PRERELOC_DECISION_NONE,
+                                 slmos_efi_prereloc_decision);
+    }
+    TEST_ASSERT_TRUE(SLMOS_PRERELOC_DECISION_NONE != 0);
+}
+
 int test_suite_efi_reloc(void)
 {
     UnityBegin("test_efi_reloc.c");
@@ -405,5 +460,8 @@ int test_suite_efi_reloc(void)
     RUN_TEST(test_prereloc_rejects_bad_input);
     RUN_TEST(test_prerelocate_copies_and_zeroes_bounded);
     RUN_TEST(test_prereloc_flag_matches_stub);
+    RUN_TEST(test_prereloc_final_downgrade);
+    RUN_TEST(test_prereloc_sp_window_overflow);
+    RUN_TEST(test_prereloc_veto_default_and_decision);
     return UnityEnd();
 }
