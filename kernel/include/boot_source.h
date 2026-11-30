@@ -64,4 +64,37 @@ static inline bool boot_source_is_uefi(void)
 #define EFI_STUB_MARKER_RAN   0x534c4d4f53554546ull   /* "SLMOSUEF" */
 extern volatile uint64_t slmos_efi_stub_marker;
 
+/*
+ * Boot timeline (#25): the ARM generic counter (CNTPCT, which counts from
+ * SoC reset) at the UEFI stub's entry, right after ExitBootServices, and
+ * at kernel_main's entry. Defined in main.c with the value 1 ("not
+ * recorded"; also keeps them in .data so the stub's writes survive the
+ * relocation copy). The kexec path leaves the two stub stamps at 1.
+ */
+extern volatile uint64_t slmos_ts_efi_entry;
+extern volatile uint64_t slmos_ts_efi_exit;
+extern volatile uint64_t slmos_ts_kernel_entry;
+
+/*
+ * Set by efi_stub_entry once it has copied the image to the link
+ * address and zeroed the BSS with the caches on (#25); boot.S then
+ * skips its caches-off copy and BSS clear. Defined in main.c, .data
+ * (non-zero initialiser): SLMOS_PRERELOCATED_NO on every other path.
+ * boot.S reads it as a 32-bit word and compares with 2.
+ */
+#define SLMOS_PRERELOCATED_NO   1u
+#define SLMOS_PRERELOCATED_DONE 2u
+extern volatile uint32_t slmos_efi_prerelocated;
+
+static inline uint64_t slmos_read_counter(void)
+{
+#if defined(__aarch64__)
+    uint64_t v;
+    __asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(v) :: "memory");
+    return v;
+#else
+    return 0;
+#endif
+}
+
 #endif /* BOOT_SOURCE_H */

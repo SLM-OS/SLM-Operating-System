@@ -28,6 +28,11 @@
  * in boot.S, as slmos_boot_source does. */
 volatile uint64_t slmos_efi_stub_marker = EFI_STUB_MARKER_UNSET;
 
+/* Linker symbols for the in-stub relocation (kernel-jetson.ld /
+ * kernel.ld). Read with PC-relative addressing, so only differences
+ * between them are meaningful at the load address. */
+extern char _start[], __data_end[], __bss_start[], __bss_end[];
+
 /*
  * Trace helper — prints a UTF-16 literal via UEFI's ConOut protocol.
  *
@@ -516,6 +521,7 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
     efi_status_t status;
     efi_boot_services_t *bs = sys_table->boot_services;
 
+    slmos_ts_efi_entry = slmos_read_counter();
     efi_print(sys_table, u"[slmos] A efi_entry\r\n");
 
     {
@@ -731,6 +737,35 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
      */
     slmos_boot_source = BOOT_SOURCE_UEFI;
     slmos_efi_stub_marker = EFI_STUB_MARKER_RAN;
+    slmos_ts_efi_exit = slmos_read_counter();
+
+    /*
+     * Relocate and zero the BSS here, with UEFI's caches still on, so
+     * boot.S does neither with the MMU off (#25). Caches-off stores are
+     * Device-nGnRnE, each waiting for DRAM: the ~36 MB BSS clear and the
+     * ~9 MB copy took about 21 s between ExitBootServices and
+     * kernel_main on jetson-nano-2. Cached, both take milliseconds; the
+     * clean of the destination below pushes them to the PoC before the
+     * MMU goes off. The flag is set first so both the loaded image
+     * (read by the boot.S copy) and the copy (read by primary_cpu's BSS
+     * clear) carry it. efi_check_relocation already vetted the whole
+     * destination [link_base, link_base + image_size).
+     */
+    if (link_base != load_base) {
+        uint64_t file_len = (uint64_t)((uintptr_t)__data_end - (uintptr_t)_start);
+        uint64_t bss_off = (uint64_t)((uintptr_t)__bss_start - (uintptr_t)_start);
+        uint64_t bss_len = (uint64_t)((uintptr_t)__bss_end - (uintptr_t)__bss_start);
+        slmos_efi_prerelocated = SLMOS_PRERELOCATED_DONE;
+        volatile uint64_t *dst = (volatile uint64_t *)(uintptr_t)link_base;
+        const volatile uint64_t *src = (const volatile uint64_t *)(uintptr_t)load_base;
+        for (uint64_t i = 0; i < (file_len + 7u) / 8u; i++) {
+            dst[i] = src[i];
+        }
+        volatile uint64_t *bss = (volatile uint64_t *)(uintptr_t)(link_base + bss_off);
+        for (uint64_t i = 0; i < bss_len / 8u; i++) {
+            bss[i] = 0;
+        }
+    }
 
     efi_dcache_clean_inval(load_base, image_size);
     if (link_base != load_base) {

@@ -205,7 +205,15 @@ static int o_gread(uintptr_t b, struct tegra_pcie_c8_gpio_state *st)
     return 0;
 }
 static uint32_t o_rd32(uintptr_t a) { ev(EV_RD, a, 0); return m_read(a); }
-static void o_wr32(uintptr_t a, uint32_t v) { ev(EV_WR, a, v); m_write(a, v); }
+static void o_wr32(uintptr_t a, uint32_t v)
+{
+    ev(EV_WR, a, v);
+    m_write(a, v);
+    if (a == M_BAR + 0x4000 + 0x48) {                 /* RTL TCTR restart */
+        m_dispatches++;
+        tegra_pcie_c8_msi_dispatch(1u);
+    }
+}
 static uint16_t o_rd16(uintptr_t a)
 {
     ev(EV_RD, a, 0);
@@ -233,16 +241,17 @@ static uint8_t o_rd8(uintptr_t a) { ev(EV_RD, a, 0); return (uint8_t)(m_read(a &
 static void o_wr8(uintptr_t a, uint8_t v)
 {
     ev(EV_WR, a, v);
-    if (a == M_BAR + 0x4000 + 0x38 && (v & 1u)) {   /* RTL TxPoll.FSWInt */
-        m_dispatches++;
-        tegra_pcie_c8_msi_dispatch(1u);
-    }
+    (void)a;
+    (void)v;
 }
 static void o_udelay(uint32_t us) { (void)us; }
 static uint64_t g_now;
 static uint64_t o_now(void) { g_now += 10; return g_now; }
 static uint64_t o_counter(void) { return g_now; }
+static uint64_t o_counter_hz(void) { return 1000000u; }
 static int o_irq_attach(void) { return 0; }
+static int o_intr_attach(void) { return 0; }
+static void o_intr_disable(void) { }
 static uint32_t o_msi(void) { return 0x80123440u; }
 
 static const struct tegra_pcie_c8_ops mock_ops = {
@@ -252,7 +261,8 @@ static const struct tegra_pcie_c8_ops mock_ops = {
     .dt_read = o_dt, .gpio_drive = o_gdrive, .gpio_read = o_gread,
     .rd32 = o_rd32, .wr32 = o_wr32, .rd16 = o_rd16, .wr16 = o_wr16,
     .rd8 = o_rd8, .wr8 = o_wr8, .udelay = o_udelay, .now_us = o_now,
-    .counter = o_counter, .irq_attach = o_irq_attach, .msi_target = o_msi,
+    .counter = o_counter, .counter_hz = o_counter_hz, .irq_attach = o_irq_attach,
+    .intr_attach = o_intr_attach, .intr_disable = o_intr_disable, .msi_target = o_msi,
 };
 
 static void mock_reset(void)
@@ -324,7 +334,8 @@ static void test_c8_cold_run_reaches_l0_and_enumerates(void)
     TEST_ASSERT_EQUAL_UINT64(0x4000u, r.bar_size[4]);
     TEST_ASSERT_EQUAL_UINT64(0x3528004000ULL, r.bar_cpu[2]);
     TEST_ASSERT_EQUAL_UINT64(0x1000u, r.bar_size[2]);
-    TEST_ASSERT_EQUAL_UINT64(0x2a101000ULL, r.bar_cpu[0]);
+    /* I/O BAR left unassigned, I/O decode off on both ends. */
+    TEST_ASSERT_EQUAL_UINT64(0, r.bar_cpu[0]);
     TEST_ASSERT_TRUE(r.bar_is_io[0]);
     /* Bridge MEM window 0x4000_0000..0x400F_FFFF, as Linux. */
     uint32_t w = 0;
@@ -335,8 +346,18 @@ static void test_c8_cold_run_reaches_l0_and_enumerates(void)
     TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_read32(C8_REGION_EP_CFG, 0x20, &w));
     TEST_ASSERT_EQUAL_HEX32(0x40000004u, w);
     /* MSI-X self-test delivered through the dispatch path. */
-    TEST_ASSERT_EQUAL_INT(1, m_dispatches);
+    TEST_ASSERT_EQUAL_INT(1 + 500, m_dispatches);     /* first + burst */
+    TEST_ASSERT_EQUAL_UINT32(500, r.irq_burst_n);
+    TEST_ASSERT_EQUAL_UINT32(500, r.irq_burst_ok);
     TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, r.irq_rc);
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_read32(C8_REGION_DBI, 0x04, &w));
+    TEST_ASSERT_EQUAL_HEX32(0, w & 0x1u);             /* RC I/O decode off */
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_read32(C8_REGION_DBI, 0x1C, &w));
+    TEST_ASSERT_EQUAL_HEX32(0x00F0u, w & 0xFFFFu);    /* I/O window closed */
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_read32(C8_REGION_DBI, 0x82C + 0xC, &w));
+    TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFFu, w);          /* MSI group 1 masked */
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_read32(C8_REGION_DBI, 0x12C, &w));
+    TEST_ASSERT_EQUAL_HEX32(0, w);                    /* mock has no AER cap: untouched */
     TEST_ASSERT_TRUE(r.irq_count >= 1);
     TEST_ASSERT_EQUAL_HEX32(0x80123440u, r.msi_addr);
     /* MSI-X table entry 0 points at the iMSI-RX address. */

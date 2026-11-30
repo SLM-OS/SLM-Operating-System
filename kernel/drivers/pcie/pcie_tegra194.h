@@ -194,12 +194,20 @@ struct tegra_pcie_c8_result {
     uint64_t t_perst_release_us;   /* timer at PERST# deassert */
     uint64_t t_l0_us;              /* timer at L0 (0 = never) */
     uint64_t t_l0_counter;         /* raw counter value at L0 */
+    /* Boot timeline, raw generic-counter values (counts from SoC reset):
+     * cold run entry, power + APPL/DBI setup done (core reset released),
+     * PERST# deassert, L0. */
+    uint64_t ts_hook, ts_powered, ts_perst, ts_l0;
+    uint64_t counter_hz;
     uint64_t bar_cpu[6];           /* CPU address per BAR (0 = none) */
     uint64_t bar_size[6];
     bool     bar_is_io[6];
     uint32_t msi_addr;             /* DWC iMSI-RX target */
     uint32_t irq_count;            /* MSI vector 0 deliveries seen in the self-test */
-    uint32_t irq_wait_us;          /* self-test latency, trigger to handler */
+    uint32_t irq_wait_us;          /* first self-test: arm to handler (timer period dominated) */
+    uint32_t irq_burst_n, irq_burst_ok;   /* burst: interrupts attempted / delivered */
+    uint32_t irq_lat_min_ns, irq_lat_med_ns, irq_lat_p99_ns, irq_lat_max_ns;
+                                   /* burst: device event to handler entry (upper bound) */
     int      irq_rc;
 };
 
@@ -232,6 +240,10 @@ struct tegra_pcie_c8_ops {
     void     (*udelay)(uint32_t us);
     uint64_t (*now_us)(void);
     uint64_t (*counter)(void);
+    uint64_t (*counter_hz)(void);
+    /* "intr" SPI (356): attach the AER/link handler; disable it (storm). */
+    int      (*intr_attach)(void);
+    void     (*intr_disable)(void);
     /* MSI: register/enable the iMSI-RX SPI handler; 0 ok. */
     int      (*irq_attach)(void);
     /* Address the endpoint writes for an MSI (DWC iMSI-RX target). */
@@ -279,10 +291,20 @@ uint32_t tegra_pcie_c8_msi_addr(void);
 /* iMSI-RX vector 0 deliveries seen by the SPI handler since boot. */
 uint32_t tegra_pcie_c8_msi_count(void);
 
+/* C8 "intr" SPI (356): handler body (called by the GIC handler), number
+ * of deliveries, and AER root errors seen (Root Error Command = 0x7). */
+void tegra_pcie_c8_intr_dispatch(void);
+uint32_t tegra_pcie_c8_intr_count(void);
+uint32_t tegra_pcie_c8_root_err_count(void);
+
 /* Power C8 down again (the edk2 teardown minus L2), supply off too when
  * `supply_off`. Returns TEGRA_PCIE_OK or TEGRA_PCIE_ERR_*. */
 int tegra_pcie_c8_power_off_ops(const struct tegra_pcie_c8_ops *ops, bool supply_off);
 int tegra_pcie_c8_power_off(bool supply_off);
+
+/* One INFO line with the boot timeline (stub entry/exit, kernel entry,
+ * cold-run start, powered, PERST# deassert, L0) in seconds from SoC reset. */
+void tegra_pcie_c8_print_timeline(const struct tegra_pcie_c8_result *r);
 
 /* Copy of the last run's result (ran == false if none). */
 void tegra_pcie_c8_last_result(struct tegra_pcie_c8_result *out);

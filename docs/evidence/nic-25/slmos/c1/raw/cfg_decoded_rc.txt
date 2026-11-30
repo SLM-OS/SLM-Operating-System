@@ -2,13 +2,13 @@ id: 10de:229c
 revision: a1
 class: 060400
 header_type: 1
-command: 0x0107 I/O+ Mem+ BusMaster+ SERR+ DisINTx-
+command: 0x0106 I/O- Mem+ BusMaster+ SERR+ DisINTx-
 status: 0x0010 Cap+ INTx-
 cache_line: 0
 bar0: mem32 non-prefetchable 0x0
 bar1: mem32 non-prefetchable 0x0
 bus: primary=00 secondary=01 subordinate=ff
-io_window: 0x1000-0x1fff
+io_window: disabled
 mem_window: 0x40000000-0x400fffff
 pref_window: disabled
 bridge_control: 0x0002

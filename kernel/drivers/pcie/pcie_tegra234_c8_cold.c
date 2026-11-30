@@ -146,10 +146,45 @@ static const uint16_t k_appl_status_regs[] = {
 #define EXT_ID_VNDR         0x0B
 #define EXT_ID_L1SS         0x1E
 #define EXT_ID_DLF          0x25
+#define EXT_ID_AER          0x01
+
+/* AER extended capability registers */
+#define AER_UE_MASK         0x08
+#define   AER_UE_UR         (1u << 20)
+#define AER_ROOT_CMD        0x2C
+#define   AER_ROOT_CMD_ALL  0x7u       /* COR | NONFATAL | FATAL reporting */
+#define AER_ROOT_STATUS     0x30
+#define AER_UE_STATUS       0x04
+#define AER_CE_STATUS       0x10
+
+/* L1 PM Substates extended capability */
+#define L1SS_CAP            0x04
+#define   L1SS_CAP_ASPM_L12 (1u << 2)
+#define   L1SS_CAP_ASPM_L11 (1u << 3)
+#define L1SS_CTL1           0x08
+#define L1SS_CTL2           0x0C
+
+/* Offset 0xB30 (Linux reads 0x90039003 on both RC and EP) is left alone:
+ * it is in the DesignWare port-logic space of both cores, outside every
+ * capability list, and holds an LTR latency in message format (bit 15
+ * Requirement, scale 4, value 3). A config write to the EP's copy has
+ * no effect (measured 2026-11-30), so it is device-driven: it reflects
+ * the LTR message the RTL8168 sends once its driver (r8168 on Linux, C2
+ * here) programs and triggers it, and the RC's copy latches what it
+ * received. Writing the RC copy would fake a message that was not
+ * sent. */
+
+/* L1SS timing Linux's ASPM code programs for this pair (enables 0). */
+#define C8_RC_L1SS_CTL1     0x00009600u
+#define C8_RC_L1SS_CTL2     0x00000079u
+#define C8_EP_L1SS_CTL1     0x60090010u
+#define C8_EP_L1SS_CTL2     0x00000079u
 
 /* PCIe capability register offsets */
 #define EXP_DEVCAP          0x04
 #define EXP_DEVCTL          0x08
+#define   DEVCTL_MRRS_MASK  0x7000u
+#define   DEVCTL_MRRS_4096  0x5000u
 #define EXP_LNKCAP          0x0C
 #define   LNKCAP_SLS        0x0000000Fu
 #define   LNKCAP_MLW        0x000003F0u
@@ -163,6 +198,7 @@ static const uint16_t k_appl_status_regs[] = {
 #define   LNKSTA_LT         0x0800u
 #define   LNKSTA_DLLLA      0x2000u
 #define   LNKSTA_LBMS       0x4000u
+#define   LNKSTA_LABS       0x8000u
 #define EXP_RTCTL           0x1C
 #define   RTCTL_PMEIE       0x0008u
 #define   RTCTL_CRSSVE      0x0010u
@@ -192,6 +228,8 @@ static const uint16_t k_appl_status_regs[] = {
 #define MSI_INTR0_ENABLE        0x828
 #define MSI_INTR0_MASK          0x82C
 #define MSI_INTR0_STATUS        0x830
+#define MSI_CTRL_BLOCK          0xC        /* per-group register stride */
+#define MSI_GROUPS              8
 #define GEN3_RELATED            0x890
 #define   GEN3_SHADOW_SEL_MASK  (0x3u << 24)
 #define   GEN3_SHADOW_SEL_SHIFT 24
@@ -259,6 +297,13 @@ static struct tegra_pcie_c8_result g_last;
 static volatile uint32_t g_msi_count;
 static volatile uint32_t g_msi_last_status;
 static uint32_t g_msi_addr;
+static volatile uint64_t g_msi_last_counter;  /* counter at the last vector-0 dispatch */
+static volatile uint32_t g_intr_count;         /* "intr" SPI deliveries */
+static volatile uint32_t g_root_err_count;     /* AER root errors seen */
+static volatile uint32_t g_intr_storm;         /* SPI disabled by the storm guard */
+static uint64_t g_intr_window_start;
+static uint32_t g_intr_window_n;
+static uint32_t g_rc_aer;                      /* RC AER cap offset, 0 = none */
 
 #define MSI_VECTORS 32
 static void (*g_msi_handler[MSI_VECTORS])(void *arg);
@@ -485,6 +530,22 @@ static uint32_t ep_find_cap(const struct tegra_pcie_c8_ops *o, uint8_t id)
     return 0;
 }
 
+static uint32_t ep_find_ext_cap(const struct tegra_pcie_c8_ops *o, uint16_t id)
+{
+    uint32_t pos = 0x100;
+    for (int guard = 0; pos >= 0x100 && pos < 0x1000 && guard < 128; guard++) {
+        uint32_t hdr = ep_rd(o, pos);
+        if (hdr == 0 || hdr == 0xFFFFFFFFu) {
+            return 0;
+        }
+        if ((hdr & 0xFFFFu) == id) {
+            return pos;
+        }
+        pos = (hdr >> 20) & 0xFFCu;
+    }
+    return 0;
+}
+
 /* ------------------------------------------------------------------ */
 /* Power down (also the first step of a re-run)                          */
 /* ------------------------------------------------------------------ */
@@ -572,8 +633,14 @@ static void c8_host_aspm(const struct tegra_pcie_c8_ops *o)
         dbi_write(o, vndr + 0x8, (0x7u << 2) | (0x5u << 24));
     }
     if (l1ss != 0) {
-        dbi_write_rmw(o, l1ss + 0x4, 0x0000FF00u | 0x00F80000u,
+        dbi_write_rmw(o, l1ss + L1SS_CAP, 0x0000FF00u | 0x00F80000u,
                 (C8_ASPM_CMRT_US << 8) | (C8_ASPM_PWR_ON_T_US << 19));
+        /* edk2 PrepareHost / Linux leave ASPM L1.1 and L1.2 unadvertised:
+         * the board has no CLKREQ#, which L1.2 needs. RO from config
+         * space, so through DBI_RO_WR_EN. */
+        dbi_write_rmw(o, MISC_CONTROL_1, 0, DBI_RO_WR_EN);
+        dbi_write_rmw(o, l1ss + L1SS_CAP, L1SS_CAP_ASPM_L11 | L1SS_CAP_ASPM_L12, 0);
+        dbi_write_rmw(o, MISC_CONTROL_1, DBI_RO_WR_EN, 0);
     }
     dbi_write_rmw(o, PORT_AFR, AFR_L0S_LAT_MASK,
             (C8_ASPM_L0S_LAT_US << AFR_L0S_LAT_SHIFT) | AFR_ENTER_ASPM);
@@ -607,8 +674,10 @@ static void c8_dbi_setup(const struct tegra_pcie_c8_ops *o, uint32_t lanes,
 
     /* dw_pcie_msi_init: all vectors enabled, all masked until a handler
      * is attached; target = iMSI-RX address. */
-    dbi_write(o, MSI_INTR0_MASK, 0xFFFFFFFFu);
-    dbi_write(o, MSI_INTR0_ENABLE, 0xFFFFFFFFu);
+    for (uint32_t g = 0; g < MSI_GROUPS; g++) {
+        dbi_write(o, MSI_INTR0_MASK + g * MSI_CTRL_BLOCK, 0xFFFFFFFFu);
+        dbi_write(o, MSI_INTR0_ENABLE + g * MSI_CTRL_BLOCK, 0xFFFFFFFFu);
+    }
     dbi_write(o, MSI_ADDR_LO, msi_target);
     dbi_write(o, MSI_ADDR_HI, 0);
 
@@ -616,7 +685,8 @@ static void c8_dbi_setup(const struct tegra_pcie_c8_ops *o, uint32_t lanes,
     dbi_write(o, PCI_BAR0 + 4, 0);
     dbi_write_rmw(o, PCI_INT_LINE, 0x0000FF00u, 0x00000100u);  /* INTA */
     dbi_write_rmw(o, PCI_PRIMARY_BUS, 0x00FFFFFFu, 0x00FF0100u);
-    dbi_write_rmw(o, PCI_COMMAND, 0x0000FFFFu, CMD_IO | CMD_MEM | CMD_MASTER | CMD_SERR);
+    /* No CMD_IO: SLM-OS does not use PCI I/O space (see c8_enumerate). */
+    dbi_write_rmw(o, PCI_COMMAND, 0x0000FFFFu, CMD_MEM | CMD_MASTER | CMD_SERR);
 
     /* dw_pcie_iatu_setup: same regions Linux leaves (iatu.txt):
      * OB0 config (programmed per access), OB1 prefetchable MEM,
@@ -667,6 +737,7 @@ static int c8_train(const struct tegra_pcie_c8_ops *o, uint32_t timeout_ms,
     pinmux |= APPL_PINMUX_PEX_RST;              /* PERST# deasserted */
     appl_write(o, APPL_PINMUX, pinmux);
     r->t_perst_release_us = o->now_us();
+    r->ts_perst = o->counter();
     o->udelay(100000);
 
     uint32_t waited_ms = 100;
@@ -675,6 +746,7 @@ static int c8_train(const struct tegra_pcie_c8_ops *o, uint32_t timeout_ms,
         if (sta & LNKSTA_DLLLA) {
             r->t_l0_us = o->now_us();
             r->t_l0_counter = o->counter();
+            r->ts_l0 = r->t_l0_counter;
             r->lnksta = sta;
             r->ltssm = c8_ltssm(o);
             return TEGRA_PCIE_OK;
@@ -781,21 +853,20 @@ static int c8_enumerate(const struct tegra_pcie_c8_ops *o, struct tegra_pcie_c8_
         mem_next = a + s;
         done[best] = true;
     }
+    /* I/O BARs are left unassigned (0) and I/O decode stays off on both
+     * ends. The RTL8168 is fully usable through its memory BARs, and an
+     * I/O assignment cannot be made consistent here: the C8 I/O range
+     * maps to bus I/O 0x2a10_0000, which a 16-bit bridge I/O window
+     * (0x1000-0x1fff, what Linux programs) does not cover, so Linux's
+     * BAR0 0x2a10_1000 sits outside its own forwarded window. */
     for (int b = 0; b < 6; b++) {
-        if (sz[b] == 0 || !is_io[b]) {
-            continue;
+        if (sz[b] != 0 && is_io[b]) {
+            ep_wr(o, PCI_BAR0 + 4u * (uint32_t)b, 0);
+            r->bar_size[b] = sz[b];
+            r->bar_is_io[b] = true;
         }
-        uint32_t s = (uint32_t)sz[b];
-        uint32_t a = (io_next + s - 1) & ~(s - 1);
-        if (a + s > (uint32_t)(C8_IO_BUS + C8_IO_SIZE)) {
-            return TEGRA_PCIE_ERR_BAR;
-        }
-        ep_wr(o, PCI_BAR0 + 4u * (uint32_t)b, a);
-        r->bar_cpu[b] = C8_IO_CPU + (a - C8_IO_BUS);
-        r->bar_size[b] = s;
-        r->bar_is_io[b] = true;
-        io_next = a + s;
     }
+    (void)io_next;
 
     /* Bridge windows: MEM 1 MB granular, I/O 4 KB, prefetchable off. */
     uint32_t mem_lim = (uint32_t)(((mem_next + 0xFFFFFu) & ~0xFFFFFull) - 1u);
@@ -803,10 +874,9 @@ static int c8_enumerate(const struct tegra_pcie_c8_ops *o, struct tegra_pcie_c8_
         mem_lim = (uint32_t)C8_MEM_BUS - 1u;
     }
     dbi_write(o, PCI_MEM_BASE, (mem_lim & 0xFFF00000u) | ((uint32_t)C8_MEM_BUS >> 16));
-    uint32_t io_lim = ((io_next + 0xFFFu) & ~0xFFFu) - 1u;
+    /* I/O window closed: base 0xf000 > limit 0x0fff. */
     uint32_t iob = dbi_read(o, PCI_IO_BASE) & 0xFFFF0000u;
-    dbi_write(o, PCI_IO_BASE, iob | (((io_lim >> 8) & 0xF0u) << 8) |
-                           ((C8_IO_MIN >> 8) & 0xF0u));
+    dbi_write(o, PCI_IO_BASE, iob | 0x00F0u);
     dbi_write(o, PCI_PREF_BASE, 0x0001FFF1u);   /* base 0xFFF0 > limit 0x0000: off */
     dbi_write(o, PCI_PREF_BASE_UP, 0);
     dbi_write(o, PCI_PREF_LIMIT_UP, 0);
@@ -834,8 +904,115 @@ static int c8_enumerate(const struct tegra_pcie_c8_ops *o, struct tegra_pcie_c8_
         }
     }
 
-    ep_wr16(o, PCI_COMMAND, (uint16_t)((cmd & ~CMD_INTX_DISABLE) | CMD_IO | CMD_MEM | CMD_MASTER));
+    if (g_ep_pcie_cap != 0) {
+        /* Max read request 4096 B (r8168 sets it; Linux reads 0x5010). */
+        uint32_t epc = g_ep_pcie_cap;
+        uint16_t dc = ep_rd16(o, epc + EXP_DEVCTL);
+        ep_wr16(o, epc + EXP_DEVCTL, (uint16_t)((dc & ~DEVCTL_MRRS_MASK) | DEVCTL_MRRS_4096));
+    }
+    /* EP AER: mask Unsupported Request, as Linux leaves it (0x00500000). */
+    uint32_t ep_aer = ep_find_ext_cap(o, EXT_ID_AER);
+    if (ep_aer != 0) {
+        ep_wr(o, ep_aer + AER_UE_MASK, ep_rd(o, ep_aer + AER_UE_MASK) | AER_UE_UR);
+    }
+    /* L1SS timing (pcie_aspm_cap_init / aspm_calc_l12_info), enables 0:
+     * ASPM stays off. Ctl2 (T_POWER_ON) before Ctl1, as Linux. */
+    uint32_t rc_l1ss = dbi_find_ext_cap(o, EXT_ID_L1SS);
+    uint32_t ep_l1ss = ep_find_ext_cap(o, EXT_ID_L1SS);
+    if (rc_l1ss != 0 && ep_l1ss != 0) {
+        dbi_write(o, rc_l1ss + L1SS_CTL2, C8_RC_L1SS_CTL2);
+        ep_wr(o, ep_l1ss + L1SS_CTL2, C8_EP_L1SS_CTL2);
+        dbi_write(o, rc_l1ss + L1SS_CTL1, C8_RC_L1SS_CTL1);
+        ep_wr(o, ep_l1ss + L1SS_CTL1, C8_EP_L1SS_CTL1);
+    }
+
+    /* Memory + bus master only (no I/O, see above). */
+    ep_wr16(o, PCI_COMMAND, (uint16_t)((cmd & ~(CMD_INTX_DISABLE | CMD_IO)) | CMD_MEM | CMD_MASTER));
     return TEGRA_PCIE_OK;
+}
+
+/* After link-up and enumeration: W1C the APPL interrupt statuses the
+ * link coming up left (L1_0_0 reads 0x0D otherwise; Linux's handler
+ * clears them), the root port's bandwidth-notification bits, and arm AER
+ * root error reporting. */
+static void c8_post_link_clear(const struct tegra_pcie_c8_ops *o)
+{
+    for (size_t i = 0; i < sizeof(k_appl_status_regs) / sizeof(k_appl_status_regs[0]); i++) {
+        uint32_t v = appl_read(o, k_appl_status_regs[i]);
+        if (v != 0) {
+            appl_write(o, k_appl_status_regs[i], v);
+        }
+    }
+    dbi_write16(o, g_pcie_cap + EXP_LNKSTA, LNKSTA_LBMS | LNKSTA_LABS);
+    g_rc_aer = dbi_find_ext_cap(o, EXT_ID_AER);
+    if (g_rc_aer != 0) {
+        dbi_write(o, g_rc_aer + AER_ROOT_STATUS, dbi_read(o, g_rc_aer + AER_ROOT_STATUS));
+        dbi_write(o, g_rc_aer + AER_UE_STATUS, dbi_read(o, g_rc_aer + AER_UE_STATUS));
+        dbi_write(o, g_rc_aer + AER_CE_STATUS, dbi_read(o, g_rc_aer + AER_CE_STATUS));
+        dbi_write(o, g_rc_aer + AER_ROOT_CMD, AER_ROOT_CMD_ALL);
+    }
+}
+
+/* Handler for C8's "intr" SPI (356): link state, bandwidth notification,
+ * AER and the rest of the APPL system interrupts. W1C every source so the
+ * level interrupt drops; count AER root errors and log them on the 1st,
+ * 2nd, 4th, 8th ... occurrence (never per packet). A storm guard disables
+ * the SPI if it fires 1000 times within a second. */
+void tegra_pcie_c8_intr_dispatch(void)
+{
+    const struct tegra_pcie_c8_ops *o = g_ops;
+    if (!tegra_pcie_c8_is_powered() || o == NULL) {
+        return;
+    }
+    uint32_t n = __atomic_add_fetch(&g_intr_count, 1, __ATOMIC_RELAXED);
+    for (size_t i = 0; i < sizeof(k_appl_status_regs) / sizeof(k_appl_status_regs[0]); i++) {
+        uint32_t v = appl_read(o, k_appl_status_regs[i]);
+        if (v != 0) {
+            appl_write(o, k_appl_status_regs[i], v);
+        }
+    }
+    uint16_t ls = dbi_read16(o, g_pcie_cap + EXP_LNKSTA);
+    if (ls & (LNKSTA_LBMS | LNKSTA_LABS)) {
+        dbi_write16(o, g_pcie_cap + EXP_LNKSTA, ls & (LNKSTA_LBMS | LNKSTA_LABS));
+    }
+    if (g_rc_aer != 0) {
+        uint32_t rs = dbi_read(o, g_rc_aer + AER_ROOT_STATUS);
+        if (rs & 0x7Fu) {
+            uint32_t ue = dbi_read(o, g_rc_aer + AER_UE_STATUS);
+            uint32_t ce = dbi_read(o, g_rc_aer + AER_CE_STATUS);
+            dbi_write(o, g_rc_aer + AER_UE_STATUS, ue);
+            dbi_write(o, g_rc_aer + AER_CE_STATUS, ce);
+            dbi_write(o, g_rc_aer + AER_ROOT_STATUS, rs);
+            uint32_t e = __atomic_add_fetch(&g_root_err_count, 1, __ATOMIC_RELAXED);
+            if ((e & (e - 1u)) == 0) {
+                WARN("pcie-c8: AER root error #%u: root status 0x%08x ue 0x%08x ce 0x%08x",
+                     (unsigned)e, (unsigned)rs, (unsigned)ue, (unsigned)ce);
+            }
+        }
+    }
+    uint64_t now = o->counter();
+    uint64_t hz = o->counter_hz();
+    if (hz != 0 && now - g_intr_window_start > hz) {
+        g_intr_window_start = now;
+        g_intr_window_n = 0;
+    }
+    if (++g_intr_window_n > 1000u && !g_intr_storm) {
+        g_intr_storm = 1;
+        o->intr_disable();
+        WARN("pcie-c8: intr SPI fired %u times in 1 s; disabled (APPL L0 0x%08x)",
+             (unsigned)g_intr_window_n, (unsigned)appl_read(o, APPL_INTR_STATUS_L0));
+    }
+    (void)n;
+}
+
+uint32_t tegra_pcie_c8_intr_count(void)
+{
+    return __atomic_load_n(&g_intr_count, __ATOMIC_RELAXED);
+}
+
+uint32_t tegra_pcie_c8_root_err_count(void)
+{
+    return __atomic_load_n(&g_root_err_count, __ATOMIC_RELAXED);
 }
 
 /* Common clock configuration (pcie_aspm_configure_common_clock): both
@@ -880,6 +1057,9 @@ void tegra_pcie_c8_msi_dispatch(uint32_t status)
             continue;
         }
         if (v == 0) {
+            if (g_ops != NULL) {
+                g_msi_last_counter = g_ops->counter();
+            }
             __atomic_add_fetch(&g_msi_count, 1, __ATOMIC_RELAXED);
         }
         void (*fn)(void *) = g_msi_handler[v];
@@ -903,6 +1083,73 @@ int tegra_pcie_c8_msi_set_handler(uint32_t vec, void (*fn)(void *arg), void *arg
     mask = fn != NULL ? (mask & ~(1u << vec)) : (mask | (1u << vec));
     dbi_write(g_ops, MSI_INTR0_MASK, mask);
     return TEGRA_PCIE_OK;
+}
+
+/*
+ * Burst: C8_IRQ_BURST device interrupts on vector 0, one at a time. Each
+ * round re-arms the RTL8168 timer (TimeInt0, TCTR restart), polls the
+ * NIC's IntrStatus until the handler has run, then W1Cs PCSTimeout; the
+ * SPI handler W1Cs DBI MSI_INTR0_STATUS. Latency per round = handler
+ * entry minus the last poll that still read the timer bit clear: an
+ * upper bound on device-event-to-handler time (one PCIe read, ~1-2 us,
+ * of slack), independent of the timer period.
+ */
+#define C8_IRQ_BURST     500u
+#define C8_IRQ_TIMEINT   0x10u
+static uint32_t g_lat_ns[C8_IRQ_BURST];
+
+static void c8_irq_burst(const struct tegra_pcie_c8_ops *o, struct tegra_pcie_c8_result *r,
+                         uintptr_t regs)
+{
+    uint64_t hz = o->counter_hz();
+    uint32_t ok = 0;
+    o->wr16(regs + RTL_INTR_MASK, RTL_PCS_TIMEOUT);
+    for (uint32_t i = 0; i < C8_IRQ_BURST; i++) {
+        uint32_t before = __atomic_load_n(&g_msi_count, __ATOMIC_RELAXED);
+        o->wr16(regs + RTL_INTR_STATUS, RTL_PCS_TIMEOUT);
+        o->wr32(regs + RTL_TIMEINT0, C8_IRQ_TIMEINT);
+        uint64_t t_clear = o->counter();
+        o->wr32(regs + RTL_TCTR, 0);
+        uint64_t t_start = t_clear;
+        while (__atomic_load_n(&g_msi_count, __ATOMIC_RELAXED) == before) {
+            uint16_t st = o->rd16(regs + RTL_INTR_STATUS);
+            uint64_t t = o->counter();
+            if (!(st & RTL_PCS_TIMEOUT)) {
+                t_clear = t;
+            }
+            if (hz != 0 && t - t_start > hz / 20u) {      /* 50 ms */
+                break;
+            }
+            if (hz == 0 && t - t_start > 100000u) {
+                break;
+            }
+        }
+        if (__atomic_load_n(&g_msi_count, __ATOMIC_RELAXED) != before) {
+            uint64_t t_irq = g_msi_last_counter;
+            uint64_t d = t_irq > t_clear ? t_irq - t_clear : 0;
+            g_lat_ns[ok++] = hz != 0 ? (uint32_t)((d * 1000000000ull) / hz) : 0;
+        }
+    }
+    o->wr16(regs + RTL_INTR_MASK, 0);
+    o->wr32(regs + RTL_TIMEINT0, 0);
+    o->wr16(regs + RTL_INTR_STATUS, RTL_PCS_TIMEOUT);
+    r->irq_burst_n = C8_IRQ_BURST;
+    r->irq_burst_ok = ok;
+    if (ok != 0) {
+        for (uint32_t i = 1; i < ok; i++) {               /* insertion sort */
+            uint32_t v = g_lat_ns[i];
+            uint32_t j = i;
+            while (j > 0 && g_lat_ns[j - 1] > v) {
+                g_lat_ns[j] = g_lat_ns[j - 1];
+                j--;
+            }
+            g_lat_ns[j] = v;
+        }
+        r->irq_lat_min_ns = g_lat_ns[0];
+        r->irq_lat_med_ns = g_lat_ns[ok / 2];
+        r->irq_lat_p99_ns = g_lat_ns[(ok * 99u) / 100u];
+        r->irq_lat_max_ns = g_lat_ns[ok - 1];
+    }
 }
 
 /* Program MSI-X entry 0 -> iMSI-RX vector 0, enable MSI-X (INTx off),
@@ -967,7 +1214,11 @@ static int c8_irq_selftest(const struct tegra_pcie_c8_ops *o, struct tegra_pcie_
     o->wr16(regs + RTL_INTR_STATUS, RTL_SWINT | RTL_PCS_TIMEOUT);
     r->irq_count = __atomic_load_n(&g_msi_count, __ATOMIC_RELAXED) - before;
     r->irq_wait_us = (uint32_t)(t1 - t0);
-    return r->irq_count != 0 ? TEGRA_PCIE_OK : TEGRA_PCIE_ERR_IRQ;
+    if (r->irq_count == 0) {
+        return TEGRA_PCIE_ERR_IRQ;
+    }
+    c8_irq_burst(o, r, regs);
+    return r->irq_burst_ok == r->irq_burst_n ? TEGRA_PCIE_OK : TEGRA_PCIE_ERR_IRQ;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1033,6 +1284,8 @@ static int c8_power_and_configure(const struct tegra_pcie_c8_ops *o,
 {
     int brc;
 
+    r->ts_hook = o->counter();
+    r->counter_hz = o->counter_hz();
     r->step = C8_STEP_BPMP;
     if (!o->bpmp_ready()) {
         return c8_fail(r, TEGRA_PCIE_ERR_BPMP, -1);
@@ -1124,6 +1377,7 @@ static int c8_power_and_configure(const struct tegra_pcie_c8_ops *o,
     if (brc != 0) {
         return c8_fail(r, TEGRA_PCIE_ERR_BPMP, brc);
     }
+    r->ts_powered = o->counter();
     g_ops = o;
     g_cfg_bdf = 0xFFFFFFFFu;
     __atomic_store_n(&g_powered, 1, __ATOMIC_RELEASE);
@@ -1145,6 +1399,37 @@ static int c8_power_and_configure(const struct tegra_pcie_c8_ops *o,
     }
     c8_enable_interrupts(o);
     return TEGRA_PCIE_OK;
+}
+
+/* "<stage>=<s>" for each boot stage, seconds on the generic counter
+ * (from SoC reset); 0.000 when a stamp was not recorded (kexec). */
+static void ts_fmt(char *buf, size_t len, uint64_t c, uint64_t hz)
+{
+    if (hz == 0 || c <= 1) {
+        uart_snprintf(buf, len, "-");
+        return;
+    }
+    uint64_t ms = c / (hz / 1000u);
+    uart_snprintf(buf, len, "%llu.%03llu", (unsigned long long)(ms / 1000u),
+                  (unsigned long long)(ms % 1000u));
+}
+
+void tegra_pcie_c8_print_timeline(const struct tegra_pcie_c8_result *r)
+{
+    char a[16], b[16], k[16], h[16], p[16], q[16], l[16];
+    uint64_t hz = r->counter_hz;
+    if (hz < 1000u) {
+        return;
+    }
+    ts_fmt(a, sizeof(a), slmos_ts_efi_entry, hz);
+    ts_fmt(b, sizeof(b), slmos_ts_efi_exit, hz);
+    ts_fmt(k, sizeof(k), slmos_ts_kernel_entry, hz);
+    ts_fmt(h, sizeof(h), r->ts_hook, hz);
+    ts_fmt(p, sizeof(p), r->ts_powered, hz);
+    ts_fmt(q, sizeof(q), r->ts_perst, hz);
+    ts_fmt(l, sizeof(l), r->ts_l0, hz);
+    INFO("pcie-c8: timeline s: efi_entry=%s efi_exit=%s kernel_entry=%s c8_start=%s "
+         "c8_powered=%s perst_deassert=%s l0=%s", a, b, k, h, p, q, l);
 }
 
 static int c8_link_up(const struct tegra_pcie_c8_ops *o, const struct tegra_pcie_c8_cfg *c,
@@ -1174,6 +1459,7 @@ static int c8_link_up(const struct tegra_pcie_c8_ops *o, const struct tegra_pcie
         return c8_fail(r, rc, 0);
     }
     __atomic_store_n(&g_link_up, 1, __ATOMIC_RELEASE);
+    tegra_pcie_c8_print_timeline(r);
     uint64_t ms = (r->t_l0_us - r->t_perst_release_us) / 1000u;
     uint64_t t = r->t_l0_us;
     INFO("pcie-c8: link up: LTSSM 0x%02x Gen%u x%u, %llu ms after PERST# release, "
@@ -1230,6 +1516,12 @@ int tegra_pcie_c8_cold_run_ops(const struct tegra_pcie_c8_ops *ops,
                 __atomic_store_n(&g_link_up, 0, __ATOMIC_RELEASE);
             }
         }
+        if (rc == TEGRA_PCIE_OK) {
+            c8_post_link_clear(ops);
+            if (ops->intr_attach() != 0) {
+                WARN("pcie-c8: intr SPI handler not attached; AER root errors not reported");
+            }
+        }
         if (rc != TEGRA_PCIE_OK) {
             c8_fail(&r, rc, 0);
         } else {
@@ -1245,8 +1537,11 @@ int tegra_pcie_c8_cold_run_ops(const struct tegra_pcie_c8_ops *ops,
         if (r.irq_rc != TEGRA_PCIE_OK) {
             rc = c8_fail(&r, r.irq_rc, 0);
         } else {
-            INFO("pcie-c8: MSI-X vector 0 -> iMSI-RX -> SPI delivered (%u in %u us)",
-                 (unsigned)r.irq_count, (unsigned)r.irq_wait_us);
+            INFO("pcie-c8: MSI-X vector 0 -> iMSI-RX -> SPI: %u/%u delivered; "
+                 "event-to-handler ns min %u median %u p99 %u max %u",
+                 (unsigned)r.irq_burst_ok, (unsigned)r.irq_burst_n,
+                 (unsigned)r.irq_lat_min_ns, (unsigned)r.irq_lat_med_ns,
+                 (unsigned)r.irq_lat_p99_ns, (unsigned)r.irq_lat_max_ns);
         }
     }
     if (rc == TEGRA_PCIE_OK) {
