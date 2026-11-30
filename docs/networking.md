@@ -45,8 +45,10 @@ The lwIP stack is configured in `kernel/include/lwipopts.h`:
 | `PBUF_POOL_SIZE` | 64 / 256 | Number of receive packet buffers (chained for frames > 1536 B) |
 | `PBUF_POOL_BUFSIZE` | 1536 | Size of each packet buffer |
 | `TCP_MSS` | 1460 | TCP maximum segment size (Ethernet MTU − headers) |
-| `TCP_WND` | 32×MSS (~46 KB) / 128×MSS (~187 KB) | Per-connection receive window. Bumped from 4×MSS in #581; gigabit profile adds RFC 7323 scaling (shift 3) |
-| `TCP_SND_BUF` | 32×MSS / 128×MSS | Per-connection send buffer |
+| `TCP_WND` | 32×MSS (~46 KB) / 720×MSS (1,051,200 B) | Per-connection receive window. Bumped from 4×MSS in #581; gigabit profile: >= 1 MiB with RFC 7323 scaling (shift 5), line rate up to ~8 ms RTT |
+| `TCP_SND_BUF` | 32×MSS / 720×MSS | Per-connection send buffer |
+| `LWIP_TCP_TIMESTAMPS` | 0 / 1 | RFC 7323 timestamps with PAWS (SLM-OS patch, see below) |
+| `TCP_OOSEQ_MAX_PBUFS` | none / 768 | Cap on out-of-order pbufs per connection, so reordering cannot take the whole pool |
 | `TCP_SND_QUEUELEN` | 2×`TCP_SND_BUF`/MSS (64 / 256) | Per-connection in-flight pbuf queue (lwIP guidance) |
 | `MEMP_NUM_PBUF` | = `TCP_SND_QUEUELEN` | One reference pbuf per zero-copy `tcp_write` segment |
 | `MEMP_NUM_TCP_SEG` | `TCP_SND_QUEUELEN` + 64 | Total TCP segment-buffer pool |
@@ -939,10 +941,27 @@ One lwIP netif per registered driver class (`enum net_if_class`,
   gets the 10.0.2.15 placeholder whenever it has a driver, even when usb0
   finishes attaching first.
 - **TTL.** `IP_DEFAULT_TTL` is 64 (lwIP's default is 255), as Linux sends.
+- **TCP timestamps and PAWS (gigabit profile).** At 1 Gb/s the sequence
+  space wraps in ~34 s, under 2*MSL, so old duplicates must be rejected
+  by timestamp. lwIP 2.2 only echoes TSval; SLM-OS patches
+  `kernel/lib/lwip/src/core/tcp_in.c` (blocks marked `SLM-OS #25 PAWS`)
+  to drop, with an ACK, any segment whose TSval is older than TS.Recent
+  (RFC 7323 5.3), ignoring a TS.Recent older than 24 days (5.5). The
+  test is `slm_tcp_paws_reject()` in `kernel/include/tcp_paws.h`
+  (`test_tcp_paws.c`). RTT is still sampled by lwIP's one-segment timer,
+  not from TSecr (RTTM): #1300. Timestamps are negotiated only when the
+  peer's SYN carries them (Linux does by default); each segment then
+  carries 12 option bytes, so the MSS seen by the peer is 1448.
 - **DHCP timing.** `net dhcpbench <if> [n]` releases the lease and times
-  DISCOVER to bound n times, printing `{"try":N,"dhcp_s":X,"addr":"..."}`
-  per try (the bench's `dhcp_10.jsonl`). It releases the lease, so run it
-  from the serial console, not over a telnet session on that interface.
+  a fresh exchange n times. Each line is
+  `{"try":N,"dhcp_s":X,"addr":"...","discover_us":..,"offer_us":..,"request_us":..,"ack_us":..,"bound_us":..}`:
+  the phases are microseconds after `dhcp_start()`, taken when the
+  DISCOVER/REQUEST frame is handed to the driver and when the OFFER/ACK
+  frame comes up from it (a frame parser runs only while a measurement is
+  armed); `dhcp_s` is DISCOVER to ACK, the Linux reference's on-the-wire
+  definition, or start to bound if a phase was not seen. The bench file
+  is `dhcp_10_wire.jsonl`. It releases the lease, so run it from the
+  serial console, not over a telnet session on that interface.
 - **Listeners.** telnetd, the telemetry feed, sshd, iperf3d and bulk bind
   `IP_ADDR_ANY`, so they answer on every interface.
 - **Wake hook.** `net_pump` sleeps 10 ms after an idle poll; a driver with
@@ -982,10 +1001,39 @@ recv callback; a TCP sender queues zero-copy `tcp_write`s from one
 static 128 KB buffer, refilled from the sent callback and from
 `iperf3d_poll()` (net_poll, core lock); a UDP sender paces datagrams to
 the client's `-b` from `iperf3d_poll()`, at most 64 per poll. Nothing
-prints per packet. Known differences from `iperf3 -s`: CPU utilization
-is reported as 0, `congestion_used` is not sent, and TCP retransmits
-are sampled per poll from lwIP's RTO count and fast-recovery entries
-(lwIP keeps no per-connection total). CMake `NET_IPERF3D_AUTOSTART=ON`
+prints per packet. CPU utilization comes from the scheduler's per-CPU tick accounting
+(CONFIG_AI_SCHEDULER builds, the Jetson and Pi 5 default): running
+ticks summed over all CPUs over the wall ticks of one CPU, a percentage
+of one CPU as iperf3 reports for a process, all of it as system time
+(builds without the accounting report 0). Known differences from
+`iperf3 -s`: `congestion_used` is not sent, and TCP retransmits are
+sampled per poll from lwIP's RTO count and fast-recovery entries (lwIP
+keeps no per-connection total), so the evidence corroborates them from
+the server side (`ss -ti` on the peer).
+
+Timeline and counts as the stock client reports them (all checked
+against a stock `iperf3 -s` 3.16 on the same host):
+
+- The server sends TEST_START and TEST_RUNNING back to back once every
+  stream is connected, as `iperf_run_server()` does, and starts its omit
+  timer then. With `-O 2` the stock 3.16 client sometimes reports one
+  omitted interval followed by a merged ~2 s interval that is not marked
+  omitted: its omit timer and its periodic stats timer expire in the same
+  tick, and when the omit timer runs first it resets the interval. This
+  is client-side: against a stock 3.16 server on localhost it happened in
+  9 of 12 UDP runs, 8 of 12 UDP `-R` runs and 10 of 12 TCP runs (3 s
+  tests).
+- UDP into the server: the client counts packets after its own omit
+  instant, the server after its own (when it sent TEST_START, one-way
+  delay earlier), so the server's post-omit count is higher by about
+  one-way delay x packet rate (9 packets is ~110 us at 950 Mb/s). Stock
+  servers show the same.
+- UDP out of the server (`-R`): the server keeps sending until it reads
+  TEST_END; datagrams sent after the client stopped counting are counted
+  as sent but never as received or lost (loss is computed from sequence
+  gaps among received datagrams). 73 packets is ~0.9 ms at 950 Mb/s.
+  A stock server on localhost showed the same (22,330 sent, 22,321
+  received, 0 lost). CMake `NET_IPERF3D_AUTOSTART=ON`
 starts it at boot (default OFF). Verified in QEMU against a stock iperf3
 3.16 client over user-mode networking (all four modes, JSON results
 accepted). Tests: `kernel/tests/test_iperf3.c`, built on control-channel
@@ -1019,9 +1067,9 @@ store is aborted ("store full"). Tests: `kernel/tests/test_bulk_xfer.c`
 #### Throughput tuning
 
 Gigabit profile (`SLM_NET_PROFILE_GIGABIT`, Jetson and QEMU virt) in
-`kernel/include/lwipopts.h`: `SLM_NET_TCP_WND_SEGS` 128,
-`SLM_NET_TCP_SND_BUF_SEGS` 128, `SLM_NET_WND_SCALE` 3,
-`SLM_NET_PBUF_POOL_SIZE` 256, `SLM_NET_MEM_SIZE` 2 MB,
+`kernel/include/lwipopts.h`: `SLM_NET_TCP_WND_SEGS` 720,
+`SLM_NET_TCP_SND_BUF_SEGS` 720, `SLM_NET_WND_SCALE` 5, `SLM_NET_TCP_TIMESTAMPS` 1,
+`SLM_NET_PBUF_POOL_SIZE` 1024, `SLM_NET_OOSEQ_MAX_PBUFS` 768, `SLM_NET_MEM_SIZE` 4 MB,
 `SLM_NET_TX_SINGLE_PBUF` 0, `SLM_NET_TCP_SACK_OUT` 1, `SLM_NET_TCP_MSS`
 1460; each can be overridden with `-D`. Pi 5 and x86-64 keep the pre-#25
 values until re-measured on their hardware.

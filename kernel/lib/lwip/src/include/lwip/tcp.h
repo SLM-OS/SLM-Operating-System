@@ -363,6 +363,7 @@ struct tcp_pcb {
 #if LWIP_TCP_TIMESTAMPS
   u32_t ts_lastacksent;
   u32_t ts_recent;
+  u32_t ts_recent_ms;   /* SLM-OS #25 PAWS: sys_now() when ts_recent was set */
 #endif /* LWIP_TCP_TIMESTAMPS */
 
   /* idle time before KEEPALIVE is sent */

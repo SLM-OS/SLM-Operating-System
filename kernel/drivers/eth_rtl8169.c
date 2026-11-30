@@ -930,18 +930,35 @@ static int rtl_tally_dump(struct rtl_tally *out)
     return 0;
 }
 
+/*
+ * One snapshot: the driver counters are copied right before the tally
+ * dump, and the time between the two is printed. The two views count
+ * at different points, so they agree only to within the frames that
+ * cross the gap: the tally counts a frame when the MAC accepts it (RX)
+ * or completes it (TX); the driver counts RX when net_poll pulls it off
+ * the ring and TX when tx_reap reclaims the descriptor. Frames still
+ * in the RX ring, or sent but not yet reaped, are in the tally only.
+ */
 static void rtl_cmd_counters(void)
 {
+    struct rtl_stats snap = g_dev.st;   /* driver view, then the tally */
+    uint64_t t0 = timer_get_count();
     struct rtl_tally t;
     int rc = rtl_tally_dump(&t);
+    uint64_t gap_us = (timer_get_count() - t0) * 1000000u / timer_get_frequency();
     if (rc != 0) {
         shell_printf("rtl: tally dump failed (%d)\r\n", rc);
         return;
     }
-    const struct rtl_stats *s = &g_dev.st;
+    const struct rtl_stats *s = &snap;
     bool up = rtl_dev_link_up(&g_dev);
-    shell_printf("3: eth0: <BROADCAST,MULTICAST,UP%s> mtu 1500 state %s\r\n",
-                 up ? ",LOWER_UP" : "", up ? "UP" : "DOWN");
+    shell_printf("# synthesised: driver counters in the ip -s -s link layout, then the NIC "
+                 "tally in the ethtool -S layout, read %llu us apart; the tally also counts "
+                 "frames still in the RX ring or not yet reaped\r\n",
+                 (unsigned long long)gap_us);
+    shell_printf("3: eth0: <BROADCAST,MULTICAST,UP%s> mtu 1500 qdisc none state %s mode DEFAULT "
+                 "group default qlen %u\r\n",
+                 up ? ",LOWER_UP" : "", up ? "UP" : "DOWN", (unsigned)g_dev.tx.count);
     shell_printf("    link/ether %02x:%02x:%02x:%02x:%02x:%02x brd ff:ff:ff:ff:ff:ff\r\n",
                  g_dev.mac[0], g_dev.mac[1], g_dev.mac[2], g_dev.mac[3], g_dev.mac[4],
                  g_dev.mac[5]);

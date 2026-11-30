@@ -21,6 +21,8 @@
 #include "timer.h"
 #include "debug.h"
 #include "arch/sys_arch.h"
+#include "sched.h"
+#include "smp.h"
 
 #include "lwip/tcp.h"
 #include "lwip/udp.h"
@@ -67,6 +69,12 @@ struct i3_stream {
     uint64_t useq_omit;
 };
 
+/* Scheduler tick snapshot for cpu_util (see cpu_snapshot()). */
+struct cpu_snap {
+    uint64_t running;
+    uint64_t wall;
+};
+
 /* Marker passed as tcp_arg for the control connection. */
 static uint8_t ctrl_marker;
 
@@ -89,6 +97,7 @@ static struct {
     uint64_t t_end_us;
     uint32_t phase_ms;             /* sys_now() at the last phase change */
     uint64_t send_limit;           /* -n / -k as sender, bytes; 0 = none */
+    struct cpu_snap cpu0;          /* at TEST_RUNNING */
     uint64_t total_sent;
     char     results_json[1024];
     /* status */
@@ -100,6 +109,7 @@ static struct {
     uint64_t last_retransmits;
     int64_t  last_udp_lost;
     int64_t  last_udp_packets;
+    uint32_t last_cpu_milli;
     const char *last_error;
 } g;
 
@@ -108,6 +118,40 @@ static struct {
  * read, so zero-copy tcp_write() references stay valid until ACKed. */
 static uint8_t i3_sendbuf[I3_SENDBUF_SIZE];
 static bool    i3_sendbuf_ready;
+
+/*
+ * CPU utilisation for the results (iperf3's cpu_util_*), from the
+ * scheduler's per-CPU tick accounting (CONFIG_AI_SCHEDULER builds:
+ * Jetson and Pi 5 by default): running ticks summed over all CPUs over
+ * the wall ticks of one CPU, so like iperf3's process figure it is a
+ * percentage of one CPU and can exceed 100. A tick counts as running
+ * when a non-idle task is current; net_pump polling counts, as Linux
+ * counts softirq time. All SLM-OS code runs in the kernel, so it is
+ * reported as system time and user is 0. Builds without the
+ * accounting report 0.
+ */
+static void cpu_snapshot(struct cpu_snap *s)
+{
+    s->running = 0;
+    s->wall = 0;
+#ifdef CONFIG_AI_SCHEDULER
+    uint32_t n = cpus_online;
+    for (uint32_t c = 0; c < n && c < MAX_CPUS; c++) {
+        struct cpu_runqueue *rq = sched_cpu_rq(c);
+        if (rq != NULL) {
+            s->running += rq->running_ticks;
+            if (c == 0) {
+                s->wall = rq->total_ticks;
+            }
+        }
+    }
+#endif
+}
+
+static uint32_t iperf3d_cpu_milli(const struct cpu_snap *a, const struct cpu_snap *b)
+{
+    return iperf3_cpu_milli(b->running - a->running, b->wall - a->wall);
+}
 
 static uint64_t now_us(void)
 {
@@ -273,6 +317,7 @@ static void test_start_running(void)
     iperf3_ctrl_streams_ready(&g.proto);
     g.running = true;
     g.t_start_us = t;
+    cpu_snapshot(&g.cpu0);
     g.omitting = g.prm.omit > 0;
     g.t_omit_end_us = t + (uint64_t)g.prm.omit * 1000000u;
     g.phase_ms = sys_now();
@@ -329,6 +374,12 @@ static void test_end(void)
 
     struct iperf3_results r;
     memset(&r, 0, sizeof(r));
+    struct cpu_snap cpu1;
+    cpu_snapshot(&cpu1);
+    r.cpu_total_milli = iperf3d_cpu_milli(&g.cpu0, &cpu1);
+    r.cpu_system_milli = r.cpu_total_milli;
+    r.cpu_user_milli = 0;
+    g.last_cpu_milli = r.cpu_total_milli;
     bool server_sends = g.prm.reverse;
     r.sender_has_retransmits = !server_sends ? -1 : (g.prm.tcp ? 1 : 0);
     uint64_t bytes = 0;
@@ -976,6 +1027,7 @@ void iperf3d_get_status(struct iperf3d_status *out)
     out->last_retransmits = g.last_retransmits;
     out->last_udp_lost = g.last_udp_lost;
     out->last_udp_packets = g.last_udp_packets;
+    out->last_cpu_milli = g.last_cpu_milli;
     out->last_error = g.last_error;
     lwip_core_unlock(lev);
 }

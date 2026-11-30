@@ -369,6 +369,7 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_netif_multi);  /* #25 eth0 + usb0; before test_cdc_ecm */
     RUN_SUITE(test_suite_iperf3);       /* #25 iperf3 wire protocol */
     RUN_SUITE(test_suite_bulk_xfer);    /* #25 1 GiB bulk protocol */
+    RUN_SUITE(test_suite_tcp_paws);     /* #25 RFC 7323 PAWS + window profile */
 #endif
 
     /* USB core tests (platform-neutral; mock HCD only). */
