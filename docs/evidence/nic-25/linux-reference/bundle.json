@@ -331,12 +331,19 @@
   "value": "Full"
  },
  "link_flap_recovered": {
-  "status": "missing",
-  "value": null
+  "unit": "flaps",
+  "value": "5/5"
  },
  "link_flap_replug_to_ping_s": {
-  "status": "missing",
-  "value": null
+  "samples": [
+   1.355,
+   0.774,
+   0.645,
+   0.855,
+   1.084
+  ],
+  "unit": "s (median)",
+  "value": 0.85
  },
  "link_speed": {
   "unit": "",

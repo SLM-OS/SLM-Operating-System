@@ -39,7 +39,7 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
 
 | Comp | Status | Iter | Last critic verdict | Outstanding | Evidence |
 |------|--------|------|---------------------|-------------|----------|
-| Linux reference | ☐ all but flap | n/a | n/a | link flap (operator cue after noon 2026-11-30) | `linux-reference/bundle.json`, `raw/` |
+| Linux reference | ✅ complete | n/a | n/a | none | `linux-reference/bundle.json`, `raw/` |
 | C1 PCIe C8 cold bring-up | ☐ iter 2 running (holds board) | 2 | R1 (SLM-OS=A): Linux better. link state =, enumeration Linux (MRRS 512 vs 4096, L1SS timing), iATU =, interrupt route Linux (1 self-test IRQ vs 162 real), supplies =, RC config Linux (AER root cmd 0, L1.1/L1.2 advertised, stale APPL L1_0_0), reliability = 10/10, link-up time Linux (60.83 vs 51.65 s median) | R1 fixes 1-11 sent: timeline+cut ~9 s, repeated IRQ self-test, AER 0x12C=7, L1SS cap/timing, MRRS 4096 (moved from C2), W1C APPL status, MSI groups 1-7 latched, EP UR mask, decode 0xB30 (LTR?), I/O BAR0 outside bridge window (shared defect, beat Linux) | `slmos/c1/` |
 | C2 RTL8168 driver | ☐🔗 iter 1 code done (37cf02d2, branch worktree-agent-a043f885605e8fec2, not merged): RTL8168H CFG_METHOD_30 (XID 0x541) per r8168 8.053.00, MSI-X RX/TX + LinkChg, rtl_watch recovery, NC rings + cached buffers with explicit maintenance, `rtl` shell cmd, 26 hw tests + 15 ring tests | 1 | n/a | waiting for board (after C1 iter 2 and the Linux flap run); PHY MCU patch not loaded (suspect if PHY misbehaves) | n/a |
 | C3 Network integration + perf | ☐ iter 1 code running (iperf3 server, bulk protocol, multi-netif, lwIP tuning) | 1 | n/a | C2 hand-offs sent: replace net_register_driver_exclusive, net_pump IRQ wake hook, checksum offload interface | n/a |
@@ -58,7 +58,7 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
   - iperf3 60 s: TCP DUT-RX 941.4, DUT-TX 931.5 Mbit/s (0 retransmits); UDP -b 950M DUT-RX 950.0, DUT-TX 926.0 Mbit/s, 0% loss. 90% TCP floor for SLM-OS: 847.3 RX / 838.4 TX Mbit/s
   - 1 GiB bulk (OS-neutral raw-TCP protocol in `bulk_xfer.py`, DUT stores in RAM, sha256 checked): to DUT 9.127 s (941.1 Mbit/s), from DUT 9.172 s (936.5 Mbit/s), both sha match
   - NIC error counters after the bench: all 0
-- ☐ Link down/up: operator cue
+- ✅ Link flap (2026-11-30, John pulled the cable on cue, ~10 s each, Wi-Fi off and USB adapter unmanaged+down): 5/5 recovered; replug-to-first-ping 1.355, 0.774, 0.645, 0.855, 1.084 s (median 0.85); carrier-down 14.3-16.4 s as seen by r8168; an ssh session held across all 5 pulls survived. One earlier attempt discarded: NetworkManager brought the USB adapter back mid-pull (it also re-enumerated, renamed from eth0, 1 s after the RJ45 went down); its lines remain in `raw/link_flap_{ping,dmesg}.txt` as entry 1. Tool: `tools/flap_analyze.py` (duration-only, no cross-clock sync)
 
 ## C1 iteration 1 findings (2026-11-30)
 

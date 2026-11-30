@@ -40,7 +40,7 @@ def main():
            "evidence": "interrupt counter for vector 0 = 162 at capture time, during "
                        "normal operation (link up, DHCP, ssh traffic)",
            "boots_with_working_interrupt": "10/10 (device passed traffic on every cold boot)",
-           "delivery_latency_ms": None}
+           "delivery_latency_ms": None, "delivery_latency_definition": None}
     slm = {"mechanism": MECH, "msix_enabled_in_cfg": True, "vectors_in_use": 1,
            "evidence": "per boot, 1 + 500 device interrupts (RTL8168 timer) on vector 0, "
                        "one at a time, DBI MSI_INTR0_STATUS cleared between them: 500/500 "
