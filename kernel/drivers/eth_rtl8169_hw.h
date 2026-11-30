@@ -308,6 +308,12 @@ void     rtl_hw_eee_enable(struct rtl_hw *hw);
  * IP header checksum computed here. Returns the opts2 bits (0 = no
  * offload requested). */
 uint32_t rtl_tx_csum_prepare(uint8_t *frame, size_t len);
+/* Same, for a frame of frame_len bytes of which only the first `avail`
+ * are in `frame` (scatter-gather: a driver-owned copy of the header
+ * segment). *need_more is set (and 0 returned, nothing written) when
+ * the headers the offload needs reach beyond `avail`. */
+uint32_t rtl_tx_csum_prepare_ex(uint8_t *frame, size_t avail, size_t frame_len,
+                                bool *need_more);
 
 /* ------------------------------------------------------------------ */
 /* Bring-up steps (r8168 METHOD_30 order)                               */
@@ -378,7 +384,7 @@ struct rtl_stats {
     uint64_t rx_packets, rx_bytes, tx_packets, tx_bytes;
     uint64_t rx_errors, rx_crc_errors, rx_length_errors, rx_dropped;
     uint64_t rx_vlan_dropped, rx_csum_hw_bad, rx_budget_stops;
-    uint64_t tx_busy, tx_doorbell_kicks, tx_csum_offloaded;
+    uint64_t tx_busy, tx_doorbell_kicks, tx_csum_offloaded, tx_sg_frames, tx_sg_flattened;
     uint64_t irqs, irqs_spurious, irq_rx_fifo_over, irq_rx_desc_unavail;
     uint64_t irq_syserr, irq_linkchg, irq_rx_err, irq_tx_err;
     uint64_t link_up_events, link_down_events;
@@ -411,7 +417,16 @@ struct rtl_dev {
     struct rtl_ring tx, rx;
     uint8_t **tx_buf;            /* tx.count buffers of RTL_BUF_STRIDE */
     uint8_t **rx_buf;            /* rx.count buffers of RTL_BUF_STRIDE */
-    uint16_t *tx_len;            /* tx.count wire lengths, for TX byte stats */
+    uint16_t *tx_len;            /* tx.count: frame length at a frame's last slot, else 0 */
+    /* Scatter-gather (optional, NULL = copy only): the caller's token per
+     * TX slot (set at a held frame's last descriptor), tokens of frames
+     * dropped by a reset waiting for release, and the release callback
+     * (net_driver_tx_release), called only from rtl_dev_tx_reap /
+     * rtl_dev_tx_drop_held, i.e. from net_poll. */
+    void    **tx_token;          /* tx.count */
+    void    **tx_pend;           /* tx.count */
+    uint32_t  tx_pend_n;
+    void    (*tx_release)(void *token);
     struct rtl_hw_cfg cfg;
     uint8_t  mac[6];
 
@@ -459,6 +474,32 @@ int  rtl_dev_open(struct rtl_dev *dev);
  * the data-path token with a try-lock and returns RTL_E_BUSY / 0 while
  * recovery owns the rings. */
 int      rtl_dev_send(struct rtl_dev *dev, const void *frame, size_t len);
+
+/* Scatter-gather send of one frame (net_driver send_sg). The first
+ * segment (headers) is copied into the slot's driver buffer, where the
+ * checksum offload may write; the others are cleaned to the PoC and
+ * DMAed in place until TX completion, when `token` is released.
+ * Returns RTL_OK when everything was copied (single segment, or headers
+ * spilling past segment 0), RTL_TX_HELD when segments are referenced,
+ * RTL_E_BUSY / RTL_E_INVAL / RTL_E_DEAD otherwise (nothing kept). */
+#define RTL_TX_HELD      1
+#define RTL_TX_MAX_SEGS  8u
+struct rtl_tx_seg {
+    const void *data;
+    uint16_t    len;
+};
+int      rtl_dev_send_sg(struct rtl_dev *dev, const struct rtl_tx_seg *segs, uint32_t nseg,
+                         size_t total, void *token);
+/* Release every held token without touching the chip (C8 gone, device
+ * down or dead): pending ones and those of frames still in the ring,
+ * which is emptied. Takes the data-path token; net_poll context. */
+void     rtl_dev_tx_drop_held(struct rtl_dev *dev);
+
+/* Diagnostic access (shell): holds the data-path token so the ERI / OCP
+ * / EPHY / CSI windows and the PHY page are not shared with a reset or
+ * open running in another task. Bounded wait (10 ms). */
+bool     rtl_dev_diag_begin(struct rtl_dev *dev);
+void     rtl_dev_diag_end(struct rtl_dev *dev);
 int      rtl_dev_recv(struct rtl_dev *dev, void *out, size_t max);
 uint32_t rtl_dev_tx_reap(struct rtl_dev *dev);   /* also refills the RX budget */
 
@@ -488,6 +529,34 @@ enum rtl_reset_reason rtl_dev_watch(struct rtl_dev *dev, uint32_t now_ms);
 
 /* Pure recovery decision used by rtl_dev_watch (exposed for tests). */
 enum rtl_reset_reason rtl_dev_recovery_check(struct rtl_dev *dev, uint32_t now_ms);
+
+/*
+ * Re-open policy (pure, host-tested): what the watch step does with the
+ * C8 state it sees. A new C8 generation gets an attempt at once; a
+ * failed attempt is retried with backoff (200 ms doubling to 5 s, at
+ * most RTL_REOPEN_MAX attempts per generation); a generation is logged
+ * once on its first failure and once when the driver gives up.
+ */
+#define RTL_REOPEN_MAX 6u
+struct rtl_reopen {
+    bool     open;               /* the chip is open for opened_gen */
+    uint32_t opened_gen;
+    uint32_t tried_gen;          /* generation of the last attempt */
+    uint32_t attempts;           /* failed attempts for tried_gen */
+    uint32_t next_ms;            /* earliest retry */
+};
+enum rtl_reopen_act {
+    RTL_REOPEN_NONE = 0,         /* nothing to do this period */
+    RTL_REOPEN_WATCH,            /* open and current: run rtl_dev_watch */
+    RTL_REOPEN_MARK_DOWN,        /* C8 not usable: rtl_dev_mark_down */
+    RTL_REOPEN_TRY,              /* probe + rtl_dev_open now */
+};
+enum rtl_reopen_act rtl_reopen_decide(struct rtl_reopen *r, bool c8_usable, uint32_t gen,
+                                      uint32_t now_ms);
+/* Record an attempt's result. Returns true when it should be logged. */
+bool rtl_reopen_done(struct rtl_reopen *r, uint32_t gen, bool ok, uint32_t now_ms);
+/* `rtl reset` on a closed chip: allow an immediate attempt. */
+void rtl_reopen_force(struct rtl_reopen *r, uint32_t now_ms);
 
 /* C8 went away under the driver (powered off): no register access;
  * state DOWN, carrier reported down once. A later rtl_dev_open restarts. */

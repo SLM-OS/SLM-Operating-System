@@ -304,7 +304,17 @@ static uint8_t t_bufmem[(T_TX + T_RX) * RTL_BUF_STRIDE] __attribute__((aligned(6
 static uint8_t *t_txb[T_TX];
 static uint8_t *t_rxb[T_RX];
 static uint16_t t_txlen[T_TX];
+static void *t_txtok[T_TX];
+static void *t_txpend[T_TX];
 static struct rtl_dev dev;
+static int released;
+static void *last_released;
+
+static void on_release(void *token)
+{
+    released++;
+    last_released = token;
+}
 
 static uint32_t cleans, invals;
 static size_t last_clean_len;
@@ -361,6 +371,13 @@ static void dev_setup(void)
     dev.tx_buf = t_txb;
     dev.rx_buf = t_rxb;
     dev.tx_len = t_txlen;
+    memset(t_txtok, 0, sizeof(t_txtok));
+    memset(t_txpend, 0, sizeof(t_txpend));
+    dev.tx_token = t_txtok;
+    dev.tx_pend = t_txpend;
+    dev.tx_release = on_release;
+    released = 0;
+    last_released = NULL;
     dev.link_event = on_link;
     dev.cfg.accept_mcast = true;                 /* as the glue: 224.0.0.1 */
     dev.cfg.mar[1] = 0x80;
@@ -1237,6 +1254,186 @@ static void test_rtl_wol_string_matches_hardware_bits(void)
     TEST_ASSERT_EQUAL_STRING("d", b);
 }
 
+/* ---- iteration 3 ---- */
+static void test_rtl_ring_post_multi_owns_first_last(void)
+{
+    struct rtl_ring r;
+    TEST_ASSERT_EQUAL_INT(0, rtl_ring_init(&r, t_txd, T_TX));
+    r.cur = r.dirty = T_TX - 2u;                     /* frame wraps the ring */
+    uint64_t a[3] = { 0x1000, 0x2000, 0x3000 };
+    uint32_t l[3] = { 54, 1000, 460 };
+    TEST_ASSERT_EQUAL_INT((int)(T_TX - 2u), rtl_tx_post_multi(&r, a, l, 3, 0xA0000000u));
+    TEST_ASSERT_EQUAL_HEX32(RTL_DESC_OWN | RTL_DESC_FIRST_FRAG | 54u, t_txd[T_TX - 2u].opts1);
+    TEST_ASSERT_EQUAL_HEX32(RTL_DESC_OWN | RTL_DESC_RING_END | 1000u, t_txd[T_TX - 1u].opts1);
+    TEST_ASSERT_EQUAL_HEX32(RTL_DESC_OWN | RTL_DESC_LAST_FRAG | 460u, t_txd[0].opts1);
+    TEST_ASSERT_EQUAL_HEX64(0x2000, t_txd[T_TX - 1u].addr);
+    TEST_ASSERT_EQUAL_HEX32(0xA0000000u, t_txd[0].opts2);
+    TEST_ASSERT_EQUAL_UINT32(T_TX + 1u, r.cur);
+    /* Not enough slots: nothing written. */
+    r.dirty = r.cur - (T_TX - 2u);                   /* 2 free */
+    t_txd[1].opts1 = 0;
+    TEST_ASSERT_EQUAL_INT(-1, rtl_tx_post_multi(&r, a, l, 3, 0));
+    TEST_ASSERT_EQUAL_HEX32(0, t_txd[1].opts1);
+    uint32_t bad[2] = { 10, 0 };
+    TEST_ASSERT_EQUAL_INT(-1, rtl_tx_post_multi(&r, a, bad, 2, 0));
+}
+
+static uint32_t clean_calls;
+static const void *clean_ptrs[8];
+static void d_clean_rec(const void *p, size_t n)
+{
+    (void)n;
+    if (clean_calls < 8) {
+        clean_ptrs[clean_calls] = p;
+    }
+    clean_calls++;
+}
+static const struct rtl_dma_ops t_dma_rec = { d_clean_rec, d_inval, d_to_dma };
+
+static void test_rtl_send_sg_zero_copy_with_header_copy(void)
+{
+    dev_up();
+    dev.dma = &t_dma_rec;
+    dev.cfg.tx_csum = true;
+    uint8_t full[400], hdr[54];
+    (void)build_ipv4(full, 6, 20 + 300);             /* IPv4 TCP, 300 B payload */
+    memcpy(hdr, full, sizeof(hdr));
+    uint8_t hdr_orig[54];
+    memcpy(hdr_orig, hdr, sizeof(hdr));
+    static uint8_t p1[200], p2[100];
+    memset(p1, 0x5A, sizeof(p1));
+    memset(p2, 0xA5, sizeof(p2));
+    struct rtl_tx_seg segs[3] = { { hdr, 54 }, { p1, 200 }, { p2, 100 } };
+    int token;
+    clean_calls = 0;
+    TEST_ASSERT_EQUAL_INT(RTL_TX_HELD, rtl_dev_send_sg(&dev, segs, 3, 354, &token));
+    /* Header copied into the driver buffer (seed written there only). */
+    TEST_ASSERT_EQUAL_MEMORY(hdr_orig, hdr, sizeof(hdr));
+    TEST_ASSERT_EQUAL_HEX64(d_to_dma(t_txb[0]), t_txd[0].addr);
+    TEST_ASSERT_EQUAL_HEX64(d_to_dma(p1), t_txd[1].addr);
+    TEST_ASSERT_EQUAL_HEX64(d_to_dma(p2), t_txd[2].addr);
+    TEST_ASSERT_EQUAL_HEX32(RTL_DESC_OWN | RTL_DESC_FIRST_FRAG | 54u, t_txd[0].opts1);
+    TEST_ASSERT_EQUAL_HEX32(RTL_DESC_OWN | RTL_DESC_LAST_FRAG | 100u, t_txd[2].opts1);
+    for (int i = 0; i < 3; i++) {
+        TEST_ASSERT_EQUAL_HEX32(RTL_TD1_IPV4_CS | RTL_TD1_TCP_CS, t_txd[i].opts2);
+    }
+    /* Every segment cleaned to the PoC: the copy and both payloads. */
+    TEST_ASSERT_EQUAL_UINT32(3, clean_calls);
+    TEST_ASSERT_EQUAL_PTR(p1, clean_ptrs[1]);
+    TEST_ASSERT_EQUAL_PTR(p2, clean_ptrs[2]);
+    TEST_ASSERT_TRUE(t_txb[0][14 + 20 + 16] != 0 || t_txb[0][14 + 20 + 17] != 0);
+    /* Completion of the first descriptors alone releases nothing. */
+    nic_tx_done(0);
+    nic_tx_done(1);
+    (void)rtl_dev_tx_reap(&dev);
+    TEST_ASSERT_EQUAL_INT(0, released);
+    nic_tx_done(2);
+    (void)rtl_dev_tx_reap(&dev);
+    TEST_ASSERT_EQUAL_INT(1, released);
+    TEST_ASSERT_EQUAL_PTR(&token, last_released);
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.tx_packets);
+    TEST_ASSERT_EQUAL_UINT64(354, dev.st.tx_bytes);
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.tx_sg_frames);
+}
+
+static void test_rtl_send_sg_flattens_split_headers(void)
+{
+    dev_up();
+    dev.cfg.tx_csum = true;
+    uint8_t frame[120];
+    (void)build_ipv4(frame, 17, 8 + 78);             /* UDP, 120 B frame */
+    struct rtl_tx_seg segs[2] = { { frame, 20 }, { frame + 20, 100 } };
+    int token;
+    TEST_ASSERT_EQUAL_INT(RTL_OK, rtl_dev_send_sg(&dev, segs, 2, 120, &token));
+    TEST_ASSERT_EQUAL_HEX32(RTL_DESC_OWN | RTL_DESC_FIRST_FRAG | RTL_DESC_LAST_FRAG | 120u,
+                            t_txd[0].opts1);
+    TEST_ASSERT_EQUAL_HEX32(RTL_TD1_IPV4_CS | RTL_TD1_UDP_CS, t_txd[0].opts2);
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.tx_sg_flattened);
+    TEST_ASSERT_NULL(t_txtok[0]);
+    TEST_ASSERT_EQUAL_INT(RTL_E_INVAL, rtl_dev_send_sg(&dev, segs, 2, 121, &token));
+}
+
+static void test_rtl_held_frames_released_after_reset_and_when_down(void)
+{
+    dev_up();
+    uint8_t full[200], hdr[54];
+    (void)build_ipv4(full, 6, 20 + 100);
+    memcpy(hdr, full, sizeof(hdr));
+    static uint8_t p1[100];
+    struct rtl_tx_seg segs[2] = { { hdr, 54 }, { p1, 100 } };
+    int t1, t2;
+    TEST_ASSERT_EQUAL_INT(RTL_TX_HELD, rtl_dev_send_sg(&dev, segs, 2, 154, &t1));
+    TEST_ASSERT_EQUAL_INT(RTL_OK, rtl_dev_reset(&dev, RTL_RESET_MANUAL));
+    TEST_ASSERT_EQUAL_INT(0, released);              /* not from the reset */
+    (void)rtl_dev_tx_reap(&dev);
+    TEST_ASSERT_EQUAL_INT(1, released);              /* from net_poll's reap */
+    TEST_ASSERT_EQUAL_PTR(&t1, last_released);
+    /* C8 gone: tx_reap gives held segments back without register access. */
+    TEST_ASSERT_EQUAL_INT(RTL_TX_HELD, rtl_dev_send_sg(&dev, segs, 2, 154, &t2));
+    rtl_dev_mark_down(&dev);
+    uint32_t n = nic.mmio_accesses;
+    (void)rtl_dev_tx_reap(&dev);
+    TEST_ASSERT_EQUAL_INT(2, released);
+    TEST_ASSERT_EQUAL_PTR(&t2, last_released);
+    TEST_ASSERT_EQUAL_UINT32(n, nic.mmio_accesses);
+    TEST_ASSERT_EQUAL_UINT32(dev.tx.cur, dev.tx.dirty);
+}
+
+static void test_rtl_diag_token_excludes_reset(void)
+{
+    dev_up();
+    TEST_ASSERT_TRUE(rtl_dev_diag_begin(&dev));
+    TEST_ASSERT_EQUAL_INT(RTL_E_BUSY, rtl_dev_reset(&dev, RTL_RESET_MANUAL));
+    uint8_t f[64] = { 0 };
+    TEST_ASSERT_EQUAL_INT(RTL_E_BUSY, rtl_dev_send(&dev, f, sizeof(f)));
+    rtl_dev_diag_end(&dev);
+    TEST_ASSERT_EQUAL_INT(RTL_OK, rtl_dev_reset(&dev, RTL_RESET_MANUAL));
+}
+
+static void test_rtl_reopen_policy(void)
+{
+    struct rtl_reopen r;
+    memset(&r, 0, sizeof(r));
+    /* First open at generation 1. */
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 1, 0));
+    TEST_ASSERT_FALSE(rtl_reopen_done(&r, 1, true, 0));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_WATCH, rtl_reopen_decide(&r, true, 1, 100));
+    /* C8 off: mark down, every period, nothing else. */
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_MARK_DOWN, rtl_reopen_decide(&r, false, 1, 200));
+    /* pcietrain-style retrain: link up but not usable -> still down. */
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_MARK_DOWN, rtl_reopen_decide(&r, false, 1, 300));
+    /* New generation: immediate attempt; failure is logged once, then
+     * retried with backoff 200, 400, 800 ... ms. */
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 2, 1000));
+    TEST_ASSERT_TRUE(rtl_reopen_done(&r, 2, false, 1000));
+    TEST_ASSERT_FALSE(r.open);
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_NONE, rtl_reopen_decide(&r, true, 2, 1100));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 2, 1200));
+    TEST_ASSERT_FALSE(rtl_reopen_done(&r, 2, false, 1200));   /* not logged again */
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_NONE, rtl_reopen_decide(&r, true, 2, 1500));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 2, 1600));
+    for (uint32_t i = 3; i < RTL_REOPEN_MAX; i++) {
+        (void)rtl_reopen_done(&r, 2, false, 2000 + i);
+    }
+    TEST_ASSERT_TRUE(rtl_reopen_done(&r, 2, false, 3000));     /* give-up line */
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_NONE, rtl_reopen_decide(&r, true, 2, 999999));
+    /* `rtl reset` forces a try; success is logged as a recovery. */
+    rtl_reopen_force(&r, 4000);
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 2, 4000));
+    TEST_ASSERT_FALSE(rtl_reopen_done(&r, 2, true, 4000));     /* attempts reset by force */
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_WATCH, rtl_reopen_decide(&r, true, 2, 4100));
+}
+
+static void test_rtl_mmd_window_restore_in_data_mode(void)
+{
+    dev_setup();
+    nic.mmd[3][1] = 0x0044;
+    nic.mmd_ctl = 0x4007;                            /* data mode, device 7 */
+    nic.phy_ocp[0xA41A / 2] = 0x4007;
+    TEST_ASSERT_EQUAL_HEX16(0x0044, rtl_phy_mmd_read(&dev.hw, 3, 1));
+    TEST_ASSERT_EQUAL_HEX16(0x4007, nic.mmd_ctl);     /* mode and device back */
+}
+
 static void test_rtl_tx_reap_unmasks_irq_when_rx_empty(void)
 {
     dev_up();
@@ -1299,5 +1496,12 @@ int test_suite_rtl8168_hw(void)
     RUN_TEST(test_rtl_irq_counts_rx_tx_errors);
     RUN_TEST(test_rtl_wol_string_matches_hardware_bits);
     RUN_TEST(test_rtl_eee_report_in_ethtool_layout);
+    RUN_TEST(test_rtl_ring_post_multi_owns_first_last);
+    RUN_TEST(test_rtl_send_sg_zero_copy_with_header_copy);
+    RUN_TEST(test_rtl_send_sg_flattens_split_headers);
+    RUN_TEST(test_rtl_held_frames_released_after_reset_and_when_down);
+    RUN_TEST(test_rtl_diag_token_excludes_reset);
+    RUN_TEST(test_rtl_reopen_policy);
+    RUN_TEST(test_rtl_mmd_window_restore_in_data_mode);
     return UnityEnd();
 }

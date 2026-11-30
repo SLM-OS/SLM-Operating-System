@@ -1426,15 +1426,20 @@ static const struct help_entry help_entries[] = {
         "Usage:\n"
         "  rtl [status]   chip, PCI, MAC, link, rings, MSI-X, last reset\n"
         "  rtl stats      packet, error, interrupt and recovery counters\n"
+        "  rtl counters   the chip's tally counters (ip -s -s link / ethtool -S)\n"
         "  rtl regs       BAR2 0x00-0xFC as NAME OFFSET VALUE lines\n"
         "  rtl phy        PHY registers 0-31 (page 0)\n"
-        "  rtl ethtool    link settings, ring sizes, offloads\n"
+        "  rtl mmd        EEE MMD registers 3.1, 3.20, 7.60, 7.61 and ERI 0x1E0\n"
+        "  rtl eee        EEE state in `ethtool --show-eee` layout\n"
+        "  rtl ethtool    link settings, ring sizes, offloads, Wake-on\n"
         "  rtl dump       all of the above between === rtl:* === markers\n"
-        "  rtl reset      reset the chip (rings re-armed, link kept)\n"
+        "  rtl reset      reset the chip (rings re-armed, link kept); on a\n"
+        "                 chip the driver could not re-open, try again\n"
         "\n"
         "UEFI-direct boots only. Refused (one line, return code, no\n"
         "register read) on a kexec boot (-21), while PCIe C8 is not\n"
-        "powered (-20) or while its link is down (-39).\n"
+        "powered (-20) or while the endpoint is not usable (-39: link\n"
+        "down, or not yet enumerated after a power-up or retrain).\n"
     ),
 
     HELP_TEXT("rtldiag",

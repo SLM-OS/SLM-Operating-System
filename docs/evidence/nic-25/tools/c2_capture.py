@@ -9,14 +9,16 @@
       -c; -g; -k | grep ': on'` (ethtool.txt). The status and stats
       sections go to <out_dir>/raw/rtl_status.txt and rtl_stats.txt.
 
-  c2_capture.py bundle <raw_dir> <bundle.json>
+  c2_capture.py bundle <raw_dir> <bundle.json> [--note=<axis>=<text> ...]
       Derive the C2 axes from the raw files alone, so the same command
       builds the Linux reference's numbers from linux-reference/raw/ and
       the SLM-OS numbers from slmos/c2/raw/.
 
 Axes: chip_version, mac_address, link_speed, link_duplex, autoneg,
 rx_config, tx_config, cplus_cmd, intr_mask, intr_mitigation,
-rx_ring_size, tx_ring_size, rx_checksum_offload, tx_checksum_offload.
+rx_ring_size, tx_ring_size, rx_checksum_offload, tx_checksum_offload,
+scatter_gather, tcp_segmentation_offload, tx_vlan_offload; one-line
+notes per axis (--note=axis=text) go under "notes".
 """
 import json
 import os
@@ -72,7 +74,7 @@ def axis(value, unit, samples=None):
     return {"value": value, "unit": unit, "samples": samples if samples is not None else [value]}
 
 
-def bundle(raw, out):
+def bundle(raw, out, notes=None):
     regs = read_regs(raw)
     eth = open(os.path.join(raw, "ethtool.txt")).read()
     tx = regs[0x40]
@@ -106,7 +108,12 @@ def bundle(raw, out):
         "tx_ring_size": axis(ring("TX"), "descriptors"),
         "rx_checksum_offload": axis(on("rx-checksumming"), "ethtool -k"),
         "tx_checksum_offload": axis(on("tx-checksumming"), "ethtool -k"),
+        "scatter_gather": axis(on("scatter-gather"), "ethtool -k"),
+        "tcp_segmentation_offload": axis(on("tcp-segmentation-offload"), "ethtool -k"),
+        "tx_vlan_offload": axis(on("tx-vlan-offload"), "ethtool -k"),
     }
+    if notes:
+        b["notes"] = dict(notes)
     with open(out, "w") as f:
         json.dump(b, f, indent=1, sort_keys=True)
         f.write("\n")
@@ -115,8 +122,9 @@ def bundle(raw, out):
 def main(argv):
     if len(argv) == 3 and argv[0] == "split":
         split(argv[1], argv[2])
-    elif len(argv) == 3 and argv[0] == "bundle":
-        bundle(argv[1], argv[2])
+    elif len(argv) >= 3 and argv[0] == "bundle":
+        notes = [a[len("--note="):].split("=", 1) for a in argv[3:] if a.startswith("--note=")]
+        bundle(argv[1], argv[2], notes)
     else:
         sys.exit(__doc__)
 

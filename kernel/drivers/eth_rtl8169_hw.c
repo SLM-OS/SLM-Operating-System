@@ -363,13 +363,19 @@ uint16_t rtl_phy_mmd_read(struct rtl_hw *hw, uint32_t devad, uint32_t reg)
      * data (IEEE 802.3 22.2.4.3.11). The window is restored afterwards. */
     rtl_mdio_write(hw, 0x1F, 0);
     uint16_t saved13 = rtl_mdio_read(hw, 13);
-    uint16_t saved14 = rtl_mdio_read(hw, 14);
+    /* In a data mode, reg 14 reads the selected register (and may
+     * post-increment the address): it is not read then, and only the
+     * mode and device are restored (the selected address becomes ours). */
+    bool addr_mode = (saved13 & 0xC000u) == 0;
+    uint16_t saved14 = addr_mode ? rtl_mdio_read(hw, 14) : 0;
     rtl_mdio_write(hw, 13, (uint16_t)(devad & 0x1Fu));
     rtl_mdio_write(hw, 14, (uint16_t)reg);
     rtl_mdio_write(hw, 13, (uint16_t)(0x4000u | (devad & 0x1Fu)));
     uint16_t v = rtl_mdio_read(hw, 14);
     rtl_mdio_write(hw, 13, (uint16_t)(saved13 & 0x1Fu));
-    rtl_mdio_write(hw, 14, saved14);
+    if (addr_mode) {
+        rtl_mdio_write(hw, 14, saved14);
+    }
     rtl_mdio_write(hw, 13, saved13);
     return v;
 }
@@ -930,7 +936,18 @@ static uint16_t csum_fold(uint32_t sum)
 
 uint32_t rtl_tx_csum_prepare(uint8_t *f, size_t len)
 {
+    bool more = false;
+    return rtl_tx_csum_prepare_ex(f, len, len, &more);
+}
+
+uint32_t rtl_tx_csum_prepare_ex(uint8_t *f, size_t avail, size_t len, bool *need_more)
+{
+    *need_more = false;
     if (len < 14 + 20) {
+        return 0;
+    }
+    if (avail < 14 + 20) {
+        *need_more = true;
         return 0;
     }
     uint16_t type = (uint16_t)((f[12] << 8) | f[13]);
@@ -941,6 +958,10 @@ uint32_t rtl_tx_csum_prepare(uint8_t *f, size_t len)
     if (type == 0x0800 && (f[l3] >> 4) == 4) {
         size_t ihl = (size_t)(f[l3] & 0x0Fu) * 4u;
         if (ihl < 20 || l3 + ihl > len) {
+            return 0;
+        }
+        if (l3 + ihl > avail) {
+            *need_more = true;
             return 0;
         }
         uint16_t tot = (uint16_t)((f[l3 + 2] << 8) | f[l3 + 3]);
@@ -962,6 +983,10 @@ uint32_t rtl_tx_csum_prepare(uint8_t *f, size_t len)
         opts2 = RTL_TD1_IPV4_CS | (proto == 6 ? RTL_TD1_TCP_CS : RTL_TD1_UDP_CS);
         pseudo = csum_add(0, &f[l3 + 12], 8) + proto + (uint32_t)(tot - ihl);
     } else if (type == 0x86DD && len >= 14 + 40 && (f[l3] >> 4) == 6) {
+        if (avail < 14 + 40) {
+            *need_more = true;
+            return 0;
+        }
         proto = f[l3 + 6];
         l4 = l3 + 40;
         if (proto != 6 && proto != 17) {
@@ -980,6 +1005,10 @@ uint32_t rtl_tx_csum_prepare(uint8_t *f, size_t len)
     }
     size_t ck = l4 + (proto == 6 ? 16u : 6u);
     if (ck + 2 > len) {
+        return 0;
+    }
+    if (ck + 2 > avail) {
+        *need_more = true;
         return 0;
     }
     /* Seed the L4 checksum with the pseudo-header sum, as the Linux stack
@@ -1020,6 +1049,9 @@ static void dp_release(struct rtl_dev *dev)
     __atomic_store_n(&dev->dp_owner, 0, __ATOMIC_RELEASE);
 }
 
+static bool dp_acquire_wait(struct rtl_dev *dev, uint32_t who);
+static void tx_hold_inflight(struct rtl_dev *dev);
+
 static uint32_t dev_state(const struct rtl_dev *dev)
 {
     return __atomic_load_n(&dev->state, __ATOMIC_ACQUIRE);
@@ -1039,6 +1071,7 @@ int rtl_dev_set_rings(struct rtl_dev *dev, struct rtl_desc *tx_desc, uint32_t tx
  * RX slot armed with its buffer. */
 static void rings_reset(struct rtl_dev *dev)
 {
+    tx_hold_inflight(dev);
     (void)rtl_ring_init(&dev->tx, dev->tx.desc, dev->tx.count);
     (void)rtl_ring_init(&dev->rx, dev->rx.desc, dev->rx.count);
     for (uint32_t i = 0; i < dev->rx.count; i++) {
@@ -1047,7 +1080,6 @@ static void rings_reset(struct rtl_dev *dev)
     dev->rx_budget_left = RTL_RX_BUDGET;
 }
 
-static bool dp_acquire_wait(struct rtl_dev *dev, uint32_t who);
 static int rtl_dev_open_locked(struct rtl_dev *dev);
 
 int rtl_dev_open(struct rtl_dev *dev)
@@ -1120,19 +1152,64 @@ static int rtl_dev_open_locked(struct rtl_dev *dev)
 }
 
 /* Reclaim completed TX descriptors and count them. Data-path token held. */
+static void tx_release_pending(struct rtl_dev *dev)
+{
+    for (uint32_t i = 0; i < dev->tx_pend_n; i++) {
+        if (dev->tx_release != NULL) {
+            dev->tx_release(dev->tx_pend[i]);
+        }
+        dev->tx_pend[i] = NULL;
+    }
+    dev->tx_pend_n = 0;
+}
+
+/* Reclaim completed TX descriptors, count frames (a frame's length sits
+ * at its last slot), release held segments. Data-path token held. */
 static uint32_t tx_reap_locked(struct rtl_dev *dev)
 {
+    if (dev->tx_pend != NULL) {
+        tx_release_pending(dev);
+    }
     uint32_t start = dev->tx.dirty;
     uint32_t n = rtl_tx_reap(&dev->tx);
-    uint64_t bytes = 0;
+    uint64_t bytes = 0, frames = 0;
     for (uint32_t i = 0; i < n; i++) {
-        bytes += dev->tx_len[rtl_ring_slot(&dev->tx, start + i)];
+        uint32_t slot = rtl_ring_slot(&dev->tx, start + i);
+        if (dev->tx_len[slot] != 0) {
+            bytes += dev->tx_len[slot];
+            frames++;
+            dev->tx_len[slot] = 0;
+        }
+        if (dev->tx_token != NULL && dev->tx_token[slot] != NULL) {
+            if (dev->tx_release != NULL) {
+                dev->tx_release(dev->tx_token[slot]);
+            }
+            dev->tx_token[slot] = NULL;
+        }
     }
-    if (n != 0) {
-        STAT_ADD(dev, tx_packets, n);
+    if (frames != 0) {
+        STAT_ADD(dev, tx_packets, frames);
         STAT_ADD(dev, tx_bytes, bytes);
     }
     return n;
+}
+
+/* Frames still in the TX ring are about to be dropped (ring re-init):
+ * their tokens move to the pending list, released by the next tx_reap
+ * (net_poll context, as net_driver_tx_release requires). */
+static void tx_hold_inflight(struct rtl_dev *dev)
+{
+    if (dev->tx_token == NULL || dev->tx_pend == NULL) {
+        return;
+    }
+    for (uint32_t i = dev->tx.dirty; i != dev->tx.cur; i++) {
+        uint32_t slot = rtl_ring_slot(&dev->tx, i);
+        if (dev->tx_token[slot] != NULL && dev->tx_pend_n < dev->tx.count) {
+            dev->tx_pend[dev->tx_pend_n++] = dev->tx_token[slot];
+        }
+        dev->tx_token[slot] = NULL;
+        dev->tx_len[slot] = 0;
+    }
 }
 
 int rtl_dev_send(struct rtl_dev *dev, const void *frame, size_t len)
@@ -1179,6 +1256,130 @@ int rtl_dev_send(struct rtl_dev *dev, const void *frame, size_t len)
     return RTL_OK;
 }
 
+int rtl_dev_send_sg(struct rtl_dev *dev, const struct rtl_tx_seg *segs, uint32_t nseg,
+                    size_t total, void *token)
+{
+    if (segs == NULL || nseg == 0 || nseg > RTL_TX_MAX_SEGS || total == 0 ||
+        total > RTL_TX_MAX_FRAME || segs[0].len == 0) {
+        return RTL_E_INVAL;
+    }
+    size_t sum = 0;
+    for (uint32_t i = 0; i < nseg; i++) {
+        sum += segs[i].len;
+    }
+    if (sum != total) {
+        return RTL_E_INVAL;
+    }
+    if (dev->tx_token == NULL || nseg == 1) {
+        /* No SG support wired, or nothing to gather: copy. */
+        uint8_t flat[RTL_TX_MAX_FRAME];
+        size_t off = 0;
+        for (uint32_t i = 0; i < nseg; i++) {
+            memcpy(flat + off, segs[i].data, segs[i].len);
+            off += segs[i].len;
+        }
+        return rtl_dev_send(dev, flat, total);
+    }
+    if (!dp_acquire(dev, 1)) {
+        STAT_INC(dev, tx_busy);
+        return RTL_E_BUSY;
+    }
+    uint32_t st = dev_state(dev);
+    if (st != RTL_ST_RUNNING) {
+        dp_release(dev);
+        return (st == RTL_ST_DEAD || st == RTL_ST_DOWN) ? RTL_E_DEAD : RTL_E_BUSY;
+    }
+    if (rtl_tx_slots_avail(&dev->tx) < nseg) {
+        (void)tx_reap_locked(dev);
+        if (rtl_tx_slots_avail(&dev->tx) < nseg) {
+            STAT_INC(dev, tx_busy);
+            dp_release(dev);
+            return RTL_E_BUSY;
+        }
+    }
+    uint32_t slot0 = rtl_ring_slot(&dev->tx, dev->tx.cur);
+    uint8_t *hdr = dev->tx_buf[slot0];
+    memcpy(hdr, segs[0].data, segs[0].len);
+    bool need_more = false;
+    uint32_t opts2 = dev->cfg.tx_csum ?
+                     rtl_tx_csum_prepare_ex(hdr, segs[0].len, total, &need_more) : 0u;
+    if (need_more) {
+        /* Headers spill past segment 0: flatten into the slot buffer. */
+        size_t off = segs[0].len;
+        for (uint32_t i = 1; i < nseg; i++) {
+            memcpy(hdr + off, segs[i].data, segs[i].len);
+            off += segs[i].len;
+        }
+        opts2 = rtl_tx_csum_prepare(hdr, total);
+        dev->dma->clean(hdr, total);
+        (void)rtl_tx_post(&dev->tx, dev->dma->to_dma(hdr), (uint32_t)total, opts2);
+        dev->tx_len[slot0] = (uint16_t)total;
+        if (opts2 != 0) {
+            STAT_INC(dev, tx_csum_offloaded);
+        }
+        STAT_INC(dev, tx_sg_flattened);
+        rtl_dma_wmb_mmio();
+        WR8(&dev->hw, RTL_TXPOLL, RTL_TXPOLL_NPQ);
+        dp_release(dev);
+        return RTL_OK;
+    }
+    uint64_t addr[RTL_TX_MAX_SEGS];
+    uint32_t len[RTL_TX_MAX_SEGS];
+    addr[0] = dev->dma->to_dma(hdr);
+    len[0] = segs[0].len;
+    dev->dma->clean(hdr, segs[0].len);
+    for (uint32_t i = 1; i < nseg; i++) {
+        /* lwIP's own buffer: cleaned by VA, never written by the driver. */
+        dev->dma->clean(segs[i].data, segs[i].len);
+        addr[i] = dev->dma->to_dma(segs[i].data);
+        len[i] = segs[i].len;
+    }
+    int first = rtl_tx_post_multi(&dev->tx, addr, len, nseg, opts2);
+    if (first < 0) {
+        dp_release(dev);
+        return RTL_E_INVAL;
+    }
+    uint32_t last = rtl_ring_slot(&dev->tx, (uint32_t)first + nseg - 1u);
+    for (uint32_t i = 0; i < nseg; i++) {
+        dev->tx_len[rtl_ring_slot(&dev->tx, (uint32_t)first + i)] = 0;
+    }
+    dev->tx_len[last] = (uint16_t)total;
+    dev->tx_token[last] = token;
+    if (opts2 != 0) {
+        STAT_INC(dev, tx_csum_offloaded);
+    }
+    STAT_INC(dev, tx_sg_frames);
+    rtl_dma_wmb_mmio();
+    WR8(&dev->hw, RTL_TXPOLL, RTL_TXPOLL_NPQ);
+    dp_release(dev);
+    return RTL_TX_HELD;
+}
+
+void rtl_dev_tx_drop_held(struct rtl_dev *dev)
+{
+    if (dev->tx_token == NULL || !dp_acquire(dev, 1)) {
+        return;
+    }
+    if (dev_state(dev) == RTL_ST_RUNNING) {
+        dp_release(dev);
+        return;                        /* the chip still owns its ring */
+    }
+    tx_hold_inflight(dev);
+    dev->tx.dirty = dev->tx.cur;
+    tx_release_pending(dev);
+    dp_release(dev);
+}
+
+bool rtl_dev_diag_begin(struct rtl_dev *dev)
+{
+    return dp_acquire_wait(dev, 3);
+}
+
+void rtl_dev_diag_end(struct rtl_dev *dev)
+{
+    dp_release(dev);
+}
+
 uint32_t rtl_dev_tx_reap(struct rtl_dev *dev)
 {
     dev->rx_budget_left = RTL_RX_BUDGET;
@@ -1194,6 +1395,10 @@ uint32_t rtl_dev_tx_reap(struct rtl_dev *dev)
     }
     if (dev_state(dev) != RTL_ST_RUNNING) {
         dp_release(dev);
+        uint32_t st = dev_state(dev);
+        if (st == RTL_ST_DOWN || st == RTL_ST_DEAD) {
+            rtl_dev_tx_drop_held(dev);     /* no chip: give lwIP its pbufs back */
+        }
         return 0;
     }
     uint32_t n = tx_reap_locked(dev);
@@ -1544,6 +1749,50 @@ enum rtl_reset_reason rtl_dev_watch(struct rtl_dev *dev, uint32_t now_ms)
         }
     }
     return why;
+}
+
+enum rtl_reopen_act rtl_reopen_decide(struct rtl_reopen *r, bool c8_usable, uint32_t gen,
+                                      uint32_t now_ms)
+{
+    if (!c8_usable) {
+        return RTL_REOPEN_MARK_DOWN;
+    }
+    if (r->open && gen == r->opened_gen) {
+        return RTL_REOPEN_WATCH;
+    }
+    if (gen != r->tried_gen) {
+        r->tried_gen = gen;
+        r->attempts = 0;
+        r->next_ms = now_ms;
+        return RTL_REOPEN_TRY;
+    }
+    if (r->attempts >= RTL_REOPEN_MAX) {
+        return RTL_REOPEN_NONE;
+    }
+    return (int32_t)(now_ms - r->next_ms) >= 0 ? RTL_REOPEN_TRY : RTL_REOPEN_NONE;
+}
+
+bool rtl_reopen_done(struct rtl_reopen *r, uint32_t gen, bool ok, uint32_t now_ms)
+{
+    r->tried_gen = gen;
+    if (ok) {
+        bool retried = r->attempts != 0;
+        r->open = true;
+        r->opened_gen = gen;
+        r->attempts = 0;
+        return retried;                 /* recovery after failures is worth a line */
+    }
+    r->open = false;
+    r->attempts++;
+    uint32_t backoff = 200u << (r->attempts - 1u);
+    r->next_ms = now_ms + (backoff > 5000u ? 5000u : backoff);
+    return r->attempts == 1u || r->attempts == RTL_REOPEN_MAX;
+}
+
+void rtl_reopen_force(struct rtl_reopen *r, uint32_t now_ms)
+{
+    r->attempts = 0;
+    r->next_ms = now_ms;
 }
 
 void rtl_dev_mark_down(struct rtl_dev *dev)
