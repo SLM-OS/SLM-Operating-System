@@ -1290,6 +1290,9 @@ set(TEST_SOURCES
     kernel/tests/test_tegra_cpufreq.c
     kernel/tests/test_tegra_fan.c
     kernel/tests/test_emc_hold.c
+    # RTL8168 descriptor ring logic (#25). Pure, every platform; pending
+    # (ignored) until kernel/drivers/eth_rtl8169_ring.h exists.
+    kernel/tests/test_rtl8168_ring.c
     kernel/tests/test_ga10b_netlist.c
     kernel/tests/test_ga10b_ctxsw_ucode.c
     kernel/tests/test_ga10b_acr_blob.c

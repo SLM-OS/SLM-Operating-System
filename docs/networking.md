@@ -776,6 +776,37 @@ QEMU_NET := -device virtio-net-device,netdev=net0 \
 | x86-64 QEMU | Implemented | VirtIO PCI | `virtio_net_pci.c` |
 | Raspberry Pi 5 | Implemented | Cadence MACB/GEM via RP1 | `macb.c` |
 | Jetson Orin Nano | Implemented | USB CDC-ECM over retained Tegra XHCI root-hub handoff | `cdc_ecm.c` + `kernel/drivers/usb/xhci/*` |
+| Jetson Orin Nano (onboard RJ45) | In progress (#25) | Realtek RTL8168 on Tegra234 PCIe C8, cold bring-up after UEFI-direct boot | pending (`kernel/drivers/eth_rtl8169.c` is a probe-only scaffold) |
+
+### Onboard RJ45 (Jetson, RTL8168 on PCIe C8, #25, in progress)
+
+The Jetson Orin Nano Super Developer Kit's RJ45 is a Realtek RTL8168
+(`10EC:8168`, rev `0x15`) behind Tegra234 PCIe root complex C8, Gen1
+x1, not the Tegra EQOS MAC. The target is native Ethernet under
+UEFI-direct boot (epic #1252 item a): DHCP, ping, the multi-session TCP
+shell, telnet and bulk transfers, with no Linux in the boot chain. The
+quality bar is stock Jetson Linux on the same board: equal or better on
+every correctness and reliability axis, and at least 90 % of its iperf3
+TCP throughput in both directions.
+
+UEFI tears C8 down at ExitBootServices, so SLM-OS brings it up from
+cold (BPMP power, `vpcie3v3` on GPIO PAA.05, REFCLK, PERST#, DesignWare
+host init and link training) before the RTL8168 driver runs. The
+bring-up order and the Linux reference values are in
+[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#onboard-rj45-rtl8168-on-pcie-c8-25).
+
+| Part | State |
+|---|---|
+| PCIe C8 cold bring-up | *pending (#25 C1)* |
+| RTL8168 driver: MAC, PHY, descriptor rings, MSI-X | *pending (#25 C2)* |
+| lwIP netif, DHCP, ping, TCP shell, telnet | *pending (#25 C3)* |
+| iperf3-protocol client and server in SLM-OS; throughput against Linux | *pending (#25 C3)* |
+| Shell command guards, kexec refusal, link-change handling | *pending (#25 C4)* |
+| Host check `make check-pcie-c8-cold-order` | ✅ in `make test`; reports "pending" until the C1 file exists |
+| QEMU suite `test_rtl8168_ring.c` (ring index, ownership, wraparound) | ✅ registered; its tests are ignored as pending until `kernel/drivers/eth_rtl8169_ring.h` exists |
+
+Evidence (SLM-OS and Linux bundles in the same format) lives under
+`docs/evidence/nic-25/`. Results are added here as they are measured.
 
 ### USB networking (Jetson, shipped path + archived bring-up)
 
@@ -1351,7 +1382,7 @@ Pi 5 / Jetson lab images.
 ## Future Work
 
 - **Pi 5 NIC driver**: RP1 gigabit Ethernet driver
-- **Jetson NIC driver**: Realtek/Intel NIC for Orin Nano Devkit
+- **Jetson onboard RJ45**: RTL8168 on PCIe C8 under UEFI-direct boot, in progress (#25; see above)
 - **TCP server**: Accept incoming connections
 - **HTTP client**: Download model updates
 - **mDNS**: Zero-configuration discovery
@@ -1362,4 +1393,4 @@ roadmap.
 
 ---
 
-*Last updated: 26 April 2026*
+*Last updated: 30 November 2026*

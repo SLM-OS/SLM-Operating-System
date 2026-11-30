@@ -250,6 +250,7 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_tegra_cpufreq);
     RUN_SUITE(test_suite_tegra_fan);
     RUN_SUITE(test_suite_emc_hold);
+    RUN_SUITE(test_suite_rtl8168_ring);   /* #25, pure, every platform */
     /* GA10B ACR LS blob builders (#1088): pure, every platform. */
     RUN_SUITE(test_suite_ga10b_netlist);
     RUN_SUITE(test_suite_ga10b_ctxsw_ucode);
