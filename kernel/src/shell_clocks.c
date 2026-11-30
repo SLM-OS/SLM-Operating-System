@@ -14,6 +14,7 @@
 #include "shell.h"
 #include "shell_internal.h"
 #include "string.h"
+#include "tegra234_clocks.h"
 #include <stdint.h>
 
 int cmd_clocks(int argc, char *argv[])
@@ -78,6 +79,65 @@ int cmd_clocks(int argc, char *argv[])
                      (unsigned long long)(h.target_hz / 1000000u), (unsigned)h.checks,
                      (unsigned)h.drops, h.first_drop[0] ? h.first_drop : "-",
                      h.last_drop[0] ? h.last_drop : "-", (unsigned)h.reasserts);
+    }
+#endif
+    return 0;
+}
+
+/*
+ * `camstate` - the camera path's clocks and power domains as BPMP sees
+ * them (#1235). BPMP queries only (CMD_CLK_IS_ENABLED, CMD_CLK_GET_RATE,
+ * CMD_PG_GET_STATE): no camera MMIO is read, so it is safe after a
+ * UEFI-direct boot, when those blocks may be unpowered. MRQ_RESET has no
+ * state query, so reset lines are not shown. Run it on a kexec and a
+ * UEFI-direct boot to compare what Linux left with what UEFI leaves.
+ */
+int cmd_camstate(int argc, char *argv[])
+{
+    (void)argc;
+    (void)argv;
+
+    if (!bpmp_is_available()) {
+        shell_puts("camstate: no BPMP on this platform\r\n");
+        return 0;
+    }
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    static const struct {
+        uint32_t id;
+        const char *name;
+    } cam_clocks[] = {
+        { TEGRA234_CLK_I2C2,        "i2c2" },
+        { TEGRA234_CLK_I2C3,        "i2c3" },
+        { TEGRA234_CLK_EXTPERIPH1,  "extperiph1" },
+        { TEGRA234_CLK_VI,          "vi" },
+        { TEGRA234_CLK_VI_CONST,    "vi_const" },
+        { TEGRA234_CLK_NVCSI,       "nvcsi" },
+        { TEGRA234_CLK_NVCSILP,     "nvcsilp" },
+        { TEGRA234_CLK_RCE_CPU_NIC, "rce_cpu_nic" },
+        { TEGRA234_CLK_RCE_NIC,     "rce_nic" },
+        { TEGRA234_CLK_RCE_CPU,     "rce_cpu" },
+    };
+    for (uint32_t i = 0; i < sizeof(cam_clocks) / sizeof(cam_clocks[0]); i++) {
+        int on = -1;
+        uint64_t hz = 0;
+        int erc = bpmp_clk_is_enabled(cam_clocks[i].id, &on);
+        int rrc = bpmp_clk_get_rate(cam_clocks[i].id, &hz);
+        shell_printf("  camstate clk %-12s id=%3u enabled=%d (rc=%d) rate=%llu (rc=%d)\r\n",
+                     cam_clocks[i].name, (unsigned)cam_clocks[i].id, on, erc,
+                     (unsigned long long)hz, rrc);
+    }
+    static const struct {
+        uint32_t id;
+        const char *name;
+    } cam_domains[] = {
+        { TEGRA234_POWER_DOMAIN_VI,   "vi" },
+        { TEGRA234_POWER_DOMAIN_ISPA, "ispa" },
+    };
+    for (uint32_t i = 0; i < sizeof(cam_domains) / sizeof(cam_domains[0]); i++) {
+        int on = -1;
+        int rc = bpmp_pg_get_state(cam_domains[i].id, &on);
+        shell_printf("  camstate pg  %-12s id=%3u state=%d (rc=%d)\r\n",
+                     cam_domains[i].name, (unsigned)cam_domains[i].id, on, rc);
     }
 #endif
     return 0;

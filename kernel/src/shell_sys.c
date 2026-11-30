@@ -12563,6 +12563,17 @@ int cmd_pcietrain(int argc, char *argv[])
  *      ensures Linux configures the cam_i2c controller, the i2c-mux
  *      driver knows about the cam_i2cmux GPIO, and the sensor's
  *      regulator topology is set up. SLM-OS inherits all of that.
+ *      After a UEFI-direct boot SLM-OS powers cam_i2c itself
+ *      (tegra_i2c_cam_boot_hook at boot, #1235) and the overlay is not
+ *      needed.
+ *
+ * Besides the lines below it prints one key=value line per item for
+ * comparing boot paths: power_on_us (imx219_power_on wall time from
+ * CNTPCT), i2c3_clk, extperiph1_rate, cam_i2c_cold (the last cold run's
+ * rc, parent, granted rate and reset method, or not_run on kexec),
+ * cam_i2c_powered, the controller's
+ * CNFG / CLK_DIVISOR / INTERFACE_TIM_0 / MST_FIFO_CTRL (only when the
+ * bus is powered), the cam_i2c pad pinmux and the sensor GPIOs.
  *
  * Expected output on a working setup:
  *
@@ -12571,6 +12582,83 @@ int cmd_pcietrain(int argc, char *argv[])
  *     CHIP_ID:              0x0219 (expect 0x0219)
  *     *** IMX219 detected — Hardware Task 2 GREEN ***
  */
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+#include "bpmp.h"
+#include "gpio_tegra.h"
+#include "tegra234_clocks.h"
+
+/* One GPIO's ENABLE_CONFIG / OUTPUT_VALUE / INPUT (always-on block). */
+static void imx219_print_gpio(const char *key, const struct gpio_tegra_pin *pin)
+{
+    uint32_t en  = *(volatile uint32_t *)(pin->base + 0x00);
+    uint32_t out = *(volatile uint32_t *)(pin->base + 0x10);
+    uint32_t in  = *(volatile uint32_t *)(pin->base + 0x08);
+    uart_printf("  gpio_%s=enable:0x%x,out:0x%x,in:0x%x\r\n",
+                key, (unsigned)en, (unsigned)out, (unsigned)in);
+}
+
+/* One cam_i2c pad's pinmux register (always-on block) and its decode. */
+static void imx219_print_i2c_pad(const char *key, uint32_t off)
+{
+    uint32_t v = *(volatile uint32_t *)(TEGRA234_PINMUX_MAIN_BASE + off);
+    uart_printf("  pinmux_%s=0x%08x pm:%u sfio:%u tristate:%u e_input:%u%s\r\n",
+                key, (unsigned)v, (unsigned)(v & 3u), (unsigned)((v >> 10) & 1u),
+                (unsigned)((v >> 4) & 1u), (unsigned)((v >> 6) & 1u),
+                ((v & 3u) == 0u && (v & (1u << 10)) && !(v & (1u << 4)) && (v & (1u << 6)))
+                    ? " (I2C3)" : " (NOT I2C3)");
+}
+
+/* Camera diagnostics after power-up: BPMP clock state, the controller
+ * registers (only when SLM-OS has powered the bus), the pads and the
+ * sensor GPIOs. Shell-only; nothing here is on a capture path. */
+static void imx219_print_diag(void)
+{
+    int on = -1;
+    uint64_t hz = 0;
+    uint32_t parent = 0;
+    int on_rc = bpmp_clk_is_enabled(TEGRA234_CLK_I2C3, &on);
+    int hz_rc = bpmp_clk_get_rate(TEGRA234_CLK_I2C3, &hz);
+    int par_rc = bpmp_clk_get_parent(TEGRA234_CLK_I2C3, &parent);
+    uart_printf("  i2c3_clk=enabled:%d(rc=%d),rate:%llu(rc=%d),parent:%u(rc=%d)\r\n",
+                on, on_rc, (unsigned long long)hz, hz_rc, (unsigned)parent, par_rc);
+    uint64_t xhz = 0;
+    int x_rc = bpmp_clk_get_rate(TEGRA234_CLK_EXTPERIPH1, &xhz);
+    uart_printf("  extperiph1_rate=%llu(rc=%d)\r\n", (unsigned long long)xhz, x_rc);
+
+    struct tegra_i2c_cold_result cold;
+    tegra_i2c_cam_cold_result(&cold);
+    if (cold.ran) {
+        uart_printf("  cam_i2c_cold=rc:%d,parent:%u,rate:%llu,reset:%s\r\n",
+                    cold.rc, (unsigned)cold.parent, (unsigned long long)cold.rate_hz,
+                    cold.reset_pulsed ? "pulsed" : "deasserted");
+    } else {
+        uart_puts("  cam_i2c_cold=not_run\r\n");
+    }
+
+    bool powered = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus);
+    uart_printf("  cam_i2c_powered=%d\r\n", powered ? 1 : 0);
+    if (powered) {
+        struct tegra_i2c_regdump_entry regs[10] = {0};
+        tegra_i2c_dump_status(&tegra_i2c_cam_bus, regs, 10);
+        static const char *const want[] = {
+            "CNFG", "CLK_DIVISOR", "INTERFACE_TIM_0", "MST_FIFO_CTRL",
+        };
+        for (uint32_t w = 0; w < 4u; w++) {
+            for (uint32_t i = 0; i < 10u; i++) {
+                if (regs[i].name && strcmp(regs[i].name, want[w]) == 0) {
+                    uart_printf("  i2c_%s=0x%08x\r\n", regs[i].name,
+                                (unsigned)regs[i].value);
+                }
+            }
+        }
+    }
+    imx219_print_i2c_pad("cam_i2c_scl", TEGRA234_PINMUX_CAM_I2C_SCL_OFF);
+    imx219_print_i2c_pad("cam_i2c_sda", TEGRA234_PINMUX_CAM_I2C_SDA_OFF);
+    imx219_print_gpio("cam_mux_sel", &gpio_tegra_cam_mux_sel);
+    imx219_print_gpio("cam_reset", &gpio_tegra_cam_reset);
+}
+#endif
+
 int cmd_imx219(int argc, char *argv[])
 {
     (void)argc; (void)argv;
@@ -12578,16 +12666,43 @@ int cmd_imx219(int argc, char *argv[])
     uart_puts("\r\n=== IMX219 power-up + CHIP_ID readback "
               "(cam_i2c, slave 0x10) ===\r\n");
 
+    /* The cam_i2c controller must be powered before any sensor I2C;
+     * refuse cleanly when it can't be (#1235). */
+    int bus_rc = imx219_cam_bus_ensure_powered();
+    if (bus_rc == IMX219_ERR_NOT_POWERED) {
+        uart_printf("  imx219: cam_i2c not powered (rc=%d); no I2C access "
+                    "made\r\n", bus_rc);
+        uart_puts("=== End ===\r\n");
+        return -1;
+    }
+    if (bus_rc == IMX219_ERR_BUS_WEDGED) {
+        uart_printf("  imx219: cam_i2c controller wedged during init "
+                    "(rc=%d)\r\n", bus_rc);
+        uart_puts("=== End ===\r\n");
+        return -1;
+    }
+
+    uint64_t t0 = timer_get_count();
     int rc = imx219_power_on();
+    uint64_t t1 = timer_get_count();
+    uint64_t freq = timer_get_frequency();
     uart_printf("  imx219_power_on:      rc=%d\r\n", rc);
+    uart_printf("  power_on_us=%llu\r\n",
+                freq ? (unsigned long long)((t1 - t0) * 1000000ULL / freq) : 0ULL);
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    imx219_print_diag();
+#endif
 
     if (rc == 0) {
         uint16_t chip_id = 0;
         int read_rc = imx219_read_chip_id(&chip_id);
         uart_printf("  CHIP_ID:              0x%04x (expect 0x0219)\r\n",
                     (unsigned)chip_id);
+        uart_printf("  chip_id=0x%04x read_rc=%d\r\n", (unsigned)chip_id, read_rc);
         if (read_rc == 0 && chip_id == 0x0219u) {
             uart_puts("  *** IMX219 detected — Hardware Task 2 GREEN ***\r\n");
+        } else if (read_rc == IMX219_ERR_NOT_POWERED) {
+            uart_printf("  imx219: cam_i2c not powered (rc=%d)\r\n", read_rc);
         } else {
             uart_printf("  *** Re-read CHIP_ID failed: read_rc=%d, "
                         "chip_id=0x%04x (expected 0x0219). The sensor "
@@ -12816,6 +12931,7 @@ int cmd_csidiag(int argc, char *argv[])
 
     struct camera_frame frame = {0};
     int rc = camera_open("imx219-0", &frame);
+    bool cam_bus_wedged = imx219_cam_bus_is_wedged();
     if (rc == 0) {
         uart_printf("  *** CAPTURE SUCCESS — %ux%u %s, %u bytes @ 0x%lx ***\r\n",
                     (unsigned)frame.width, (unsigned)frame.height,
@@ -12826,83 +12942,110 @@ int cmd_csidiag(int argc, char *argv[])
 
         /* Echo the most recent capture_status fields too — useful for
          * confirming SOF/EOF timestamps and frame_id increments on
-         * back-to-back csidiag runs. The descriptor ring slot 0 is
-         * NC and stays valid until the next CAPTURE_REQUEST_REQ. */
-        volatile const struct camrtc_capture_status *cs =
-            (volatile const struct camrtc_capture_status *)
-            (camrtc_vi_req_ring_iova() + CAMRTC_DESC_STATUS_OFFSET);
-        uart_printf("  capture_status: status=%u frame_id=%u "
-                    "src_stream=%u vc=%u\r\n",
-                    (unsigned)cs->status, (unsigned)cs->frame_id,
-                    (unsigned)cs->src_stream, (unsigned)cs->virtual_channel);
-        uart_printf("  sof_ts=0x%lx eof_ts=0x%lx (ticks)\r\n",
-                    (unsigned long)cs->sof_timestamp,
-                    (unsigned long)cs->eof_timestamp);
+         * back-to-back csidiag runs. Copied under the driver's lock
+         * (#1235): another task's capture may be rewriting slot 0. */
+        struct camrtc_capture_status cs = {0};
+        if (imx219_last_capture_status(&cs) == 0) {
+            uart_printf("  capture_status: status=%u frame_id=%u "
+                        "src_stream=%u vc=%u\r\n",
+                        (unsigned)cs.status, (unsigned)cs.frame_id,
+                        (unsigned)cs.src_stream, (unsigned)cs.virtual_channel);
+            uart_printf("  sof_ts=0x%lx eof_ts=0x%lx (ticks)\r\n",
+                        (unsigned long)cs.sof_timestamp,
+                        (unsigned long)cs.eof_timestamp);
+        }
     } else {
         uart_printf("  camera_open: rc=%d\r\n", rc);
         if (rc == -2) {
             uart_puts("  *** backend not built for this platform.   ***\r\n");
+        } else if (rc == -3 && cam_bus_wedged) {
+            /* tegra_i2c_init reached cam_i2c but timed out; the capture
+             * never got to RCE, so the descriptor ring is stale. */
+            uart_puts("  imx219: cam_i2c controller wedged during init; "
+                      "capture not attempted\r\n");
+        } else if (rc == CAMERA_ERR_NOT_POWERED) {
+            /* Refused before any sensor I2C or RCE bring-up, so the
+             * descriptor ring holds nothing from this call. */
+            uart_puts("  imx219: cam_i2c not powered; capture refused "
+                      "(no I2C or RCE access made)\r\n");
         } else {
-            /* rc == -3 (capture failed). Decode the descriptor's
-             * capture_status to surface the RCE/VI failure mode
-             * without forcing the user to grep WARN. The descriptor
-             * is valid even on failure — RCE fills it before sending
-             * STATUS_IND. */
-            volatile const struct camrtc_capture_status *cs =
-                (volatile const struct camrtc_capture_status *)
-                (camrtc_vi_req_ring_iova() + CAMRTC_DESC_STATUS_OFFSET);
-            uint32_t code = cs->status;
-            uint64_t notify = cs->notify_bits;
-            uart_printf("  capture_status: status=%u frame_id=%u "
-                        "src_stream=%u vc=%u\r\n",
-                        (unsigned)code, (unsigned)cs->frame_id,
-                        (unsigned)cs->src_stream,
-                        (unsigned)cs->virtual_channel);
-            uart_printf("  err_data=0x%x flags=0x%x notify_bits=0x%lx\r\n",
-                        (unsigned)cs->err_data, (unsigned)cs->flags,
-                        (unsigned long)notify);
-            /* Symbolic decode for the codes most likely to show up on
-             * first-light regressions. Full enum at
-             * `~/slmos-ref/tegra-l4t/l4t-camrtc-capture.h:833`. */
-            static const char *const names[] = {
-                [CAPTURE_STATUS_UNKNOWN]               = "UNKNOWN",
-                [CAPTURE_STATUS_SUCCESS]               = "SUCCESS",
-                [CAPTURE_STATUS_CSIMUX_FRAME]          = "CSIMUX_FRAME",
-                [CAPTURE_STATUS_CSIMUX_STREAM]         = "CSIMUX_STREAM",
-                [CAPTURE_STATUS_CHANSEL_FAULT]         = "CHANSEL_FAULT",
-                [CAPTURE_STATUS_CHANSEL_FAULT_FE]      = "CHANSEL_FAULT_FE",
-                [CAPTURE_STATUS_CHANSEL_COLLISION]     = "CHANSEL_COLLISION",
-                [CAPTURE_STATUS_CHANSEL_SHORT_FRAME]   = "CHANSEL_SHORT_FRAME",
-                [CAPTURE_STATUS_ATOMP_PACKER_OVERFLOW] = "ATOMP_PACKER_OVERFLOW",
-                [CAPTURE_STATUS_ATOMP_FRAME_TRUNCATED] = "ATOMP_FRAME_TRUNCATED",
-                [CAPTURE_STATUS_ATOMP_FRAME_TOSSED]    = "ATOMP_FRAME_TOSSED",
-                [CAPTURE_STATUS_ISPBUF_FIFO_OVERFLOW]  = "ISPBUF_FIFO_OVERFLOW",
-                [CAPTURE_STATUS_SYNC_FAILURE]          = "SYNC_FAILURE",
-                [CAPTURE_STATUS_NOTIFIER_BACKEND_DOWN] = "NOTIFIER_BACKEND_DOWN",
-                [CAPTURE_STATUS_FALCON_ERROR]          = "FALCON_ERROR",
-                [CAPTURE_STATUS_CHANSEL_NOMATCH]       = "CHANSEL_NOMATCH",
-            };
-            const char *name = (code < (sizeof(names) / sizeof(names[0])))
-                             ? names[code] : "?";
-            if (name == NULL) name = "?";
-            uart_printf("  *** Capture FAILED — status=%u (%s).       ***\r\n",
-                        (unsigned)code, name);
-            if (notify & CAPTURE_STATUS_NOTIFY_BIT_FRAME_START_TIMEOUT) {
-                uart_puts("  *** notify: FRAME_START_TIMEOUT — no SOF.   ***\r\n");
-            } else if (notify & CAPTURE_STATUS_NOTIFY_BIT_FRAME_COMPLETION_TIMEOUT) {
-                uart_puts("  *** notify: FRAME_COMPLETION_TIMEOUT —      ***\r\n");
-                uart_puts("  *** SOF arrived but EOF didn't.             ***\r\n");
-            } else if (notify & CAPTURE_STATUS_NOTIFY_BIT_CHANSEL_NO_MATCH) {
-                uart_puts("  *** notify: CHANSEL_NO_MATCH — frame        ***\r\n");
-                uart_puts("  *** received but no channel selector hit.   ***\r\n");
+            /* rc == -3 (capture failed). Decode the capture_status,
+             * copied under the driver's lock (#1235), to surface the
+             * RCE/VI failure mode without forcing the user to grep
+             * WARN. RCE fills it before sending STATUS_IND; there is
+             * none if the capture failed before CAPTURE_REQUEST
+             * completed. */
+            struct camrtc_capture_status cs = {0};
+            if (imx219_last_capture_status(&cs) != 0) {
+                uart_puts("  *** no capture_status: the capture failed before ***\r\n");
+                uart_puts("  *** CAPTURE_REQUEST completed (see WARN above). ***\r\n");
+            } else {
+                uint32_t code = cs.status;
+                uint64_t notify = cs.notify_bits;
+                uart_printf("  capture_status: status=%u frame_id=%u "
+                            "src_stream=%u vc=%u\r\n",
+                            (unsigned)code, (unsigned)cs.frame_id,
+                            (unsigned)cs.src_stream,
+                            (unsigned)cs.virtual_channel);
+                uart_printf("  err_data=0x%x flags=0x%x notify_bits=0x%lx\r\n",
+                            (unsigned)cs.err_data, (unsigned)cs.flags,
+                            (unsigned long)notify);
+                /* Symbolic decode for the codes most likely to show up on
+                 * first-light regressions. Full enum at
+                 * `~/slmos-ref/tegra-l4t/l4t-camrtc-capture.h:833`. */
+                static const char *const names[] = {
+                    [CAPTURE_STATUS_UNKNOWN]               = "UNKNOWN",
+                    [CAPTURE_STATUS_SUCCESS]               = "SUCCESS",
+                    [CAPTURE_STATUS_CSIMUX_FRAME]          = "CSIMUX_FRAME",
+                    [CAPTURE_STATUS_CSIMUX_STREAM]         = "CSIMUX_STREAM",
+                    [CAPTURE_STATUS_CHANSEL_FAULT]         = "CHANSEL_FAULT",
+                    [CAPTURE_STATUS_CHANSEL_FAULT_FE]      = "CHANSEL_FAULT_FE",
+                    [CAPTURE_STATUS_CHANSEL_COLLISION]     = "CHANSEL_COLLISION",
+                    [CAPTURE_STATUS_CHANSEL_SHORT_FRAME]   = "CHANSEL_SHORT_FRAME",
+                    [CAPTURE_STATUS_ATOMP_PACKER_OVERFLOW] = "ATOMP_PACKER_OVERFLOW",
+                    [CAPTURE_STATUS_ATOMP_FRAME_TRUNCATED] = "ATOMP_FRAME_TRUNCATED",
+                    [CAPTURE_STATUS_ATOMP_FRAME_TOSSED]    = "ATOMP_FRAME_TOSSED",
+                    [CAPTURE_STATUS_ISPBUF_FIFO_OVERFLOW]  = "ISPBUF_FIFO_OVERFLOW",
+                    [CAPTURE_STATUS_SYNC_FAILURE]          = "SYNC_FAILURE",
+                    [CAPTURE_STATUS_NOTIFIER_BACKEND_DOWN] = "NOTIFIER_BACKEND_DOWN",
+                    [CAPTURE_STATUS_FALCON_ERROR]          = "FALCON_ERROR",
+                    [CAPTURE_STATUS_CHANSEL_NOMATCH]       = "CHANSEL_NOMATCH",
+                };
+                const char *name = (code < (sizeof(names) / sizeof(names[0])))
+                                 ? names[code] : "?";
+                if (name == NULL) {
+                    name = "?";
+                }
+                uart_printf("  *** Capture FAILED — status=%u (%s).       ***\r\n",
+                            (unsigned)code, name);
+                if (notify & CAPTURE_STATUS_NOTIFY_BIT_FRAME_START_TIMEOUT) {
+                    uart_puts("  *** notify: FRAME_START_TIMEOUT — no SOF.   ***\r\n");
+                } else if (notify & CAPTURE_STATUS_NOTIFY_BIT_FRAME_COMPLETION_TIMEOUT) {
+                    uart_puts("  *** notify: FRAME_COMPLETION_TIMEOUT —      ***\r\n");
+                    uart_puts("  *** SOF arrived but EOF didn't.             ***\r\n");
+                } else if (notify & CAPTURE_STATUS_NOTIFY_BIT_CHANSEL_NO_MATCH) {
+                    uart_puts("  *** notify: CHANSEL_NO_MATCH — frame        ***\r\n");
+                    uart_puts("  *** received but no channel selector hit.   ***\r\n");
+                }
             }
         }
     }
 
     /* Stop streaming so the sensor doesn't keep firing CSI frames
      * into a now-stale VI configuration. Best-effort. */
+    if (cam_bus_wedged) {
+        /* Nothing was told to stream, and the bus is not usable. */
+        uart_puts("  imx219 stream-off: skipped, cam_i2c controller wedged\r\n");
+        uart_puts("=== End ===\r\n");
+        return 0;
+    }
     int stop_rc = imx219_streaming_disable();
-    if (stop_rc != 0) {
+    if (stop_rc == IMX219_ERR_NOT_POWERED) {
+        /* Refused by the cam_i2c bus guard with no MMIO: the bus was
+         * never powered, so the sensor was never told to stream. */
+        uart_printf("  imx219 stream-off: skipped, cam_i2c not powered "
+                    "(rc=%d)\r\n", stop_rc);
+    } else if (stop_rc != 0) {
         uart_printf("  imx219 stream-off: rc=%d (sensor still streaming)\r\n",
                     stop_rc);
     }

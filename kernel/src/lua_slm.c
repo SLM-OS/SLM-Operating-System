@@ -8,6 +8,7 @@
 #include "lua_slm.h"
 #include "build_info.h"
 #include "camera.h"
+#include "camrtc_capture.h" /* struct camrtc_capture_status */
 #include "imx219.h"   /* imx219_set/get_runtime_gain, _exposure */
 #include "debug.h"
 #include "timer.h"
@@ -4134,14 +4135,22 @@ static const luaL_Reg slm_hailo_lib[] = {
 /* =============================================================================
  * Camera bindings (slm.camera.*)
  *
- * Surfaces the camera capture API from kernel/include/camera.h. Today only
- * the mock backend is wired in (.rodata frame embedded by CMake when
- * MOCK_CAMERA_FRAME=ON); the IMX219 driver will plug into the same surface
- * once Phase 0+ hardware work lands. See docs/jetson-camera-imx219-plan.md.
+ * Surfaces the camera capture API from kernel/include/camera.h. Two
+ * backends sit behind it: "mock" (a .rodata frame embedded by CMake when
+ * MOCK_CAMERA_FRAME=ON) and, on Jetson, "imx219-0", the IMX219 on
+ * connector J17 (#1235). After a kexec boot its capture currently fails
+ * at RCE CH_SETUP (#1296); after a UEFI-direct boot it works. Elsewhere
+ * "imx219-0" returns -2 (backend not built). See
+ * docs/jetson-camera-imx219-plan.md.
  *
  *   slm.camera.open(name)            Returns a handle table {name, capture,
- *                                    close} or nil if the backend is missing
- *                                    or the name is unknown. Method-style:
+ *                                    close}, or (nil, rc) on failure with
+ *                                    rc the camera_open code: -1 unknown
+ *                                    name, -2 backend not built, -3 capture
+ *                                    failed, slm.camera.ERR_NOT_POWERED
+ *                                    (-4) cam_i2c controller not powered
+ *                                    (refused before any sensor I2C or
+ *                                    RCE access, #1235). Method-style:
  *                                        local cam = slm.camera.open("mock")
  *                                        local f, w, h, b = cam:capture()
  *                                        cam:close()
@@ -4150,7 +4159,9 @@ static const luaL_Reg slm_hailo_lib[] = {
  *                                    name (string) or a handle table whose
  *                                    .name field is read. Returns
  *                                    (frame_id, width, height, bayer) on
- *                                    success, nil on failure. frame_id is a
+ *                                    success, (nil, rc) on failure with the
+ *                                    same rc values as open (-1 also for a
+ *                                    bad argument). frame_id is a
  *                                    small integer that names the kernel-side
  *                                    buffer for preprocess_mnist (only 0 is
  *                                    valid today — the mock's .rodata frame).
@@ -4234,9 +4245,11 @@ static int l_camera_open(lua_State *L) {
     if (!L) return 0;
     const char *name = luaL_checkstring(L, 1);
     struct camera_frame frame;
-    if (camera_open(name, &frame) != 0) {
+    int rc = camera_open(name, &frame);
+    if (rc != 0) {
         lua_pushnil(L);
-        return 1;
+        lua_pushinteger(L, (lua_Integer)rc);
+        return 2;
     }
     /* Build the handle table: {name=name, capture=fn, close=fn}.
      * Plain table — no metatable needed. cam:capture() works because
@@ -4256,12 +4269,15 @@ static int l_camera_capture(lua_State *L) {
     char name[LUA_CAMERA_NAME_MAX];
     if (l_camera_arg_name(L, 1, name, sizeof(name)) != 0) {
         lua_pushnil(L);
-        return 1;
+        lua_pushinteger(L, -1);
+        return 2;
     }
     struct camera_frame frame;
-    if (camera_open(name, &frame) != 0) {
+    int rc = camera_open(name, &frame);
+    if (rc != 0) {
         lua_pushnil(L);
-        return 1;
+        lua_pushinteger(L, (lua_Integer)rc);
+        return 2;
     }
     lua_pushinteger(L, 0);                              /* frame_id */
     lua_pushinteger(L, (lua_Integer)frame.width);
@@ -4382,7 +4398,9 @@ static int l_camera_preprocess_mnist(lua_State *L) {
  *       Capture one frame from `name` (default "imx219-0"; pass "mock"
  *       to seed a degenerate uniform reference for testing) and store
  *       its per-block green-channel sums as the flat-field reference.
- *       Returns 0 on success or a negative rc.
+ *       Returns 0 on success or a negative rc: a camera_open code
+ *       (including slm.camera.ERR_NOT_POWERED) when the capture fails,
+ *       else a camera_flatfield_capture code.
  *
  *   slm.camera.flatfield_clear()
  *       Drop the stored reference. Subsequent FLATFIELD_* preprocess
@@ -4466,7 +4484,158 @@ static int l_camera_flatfield_anchor(lua_State *L) {
     return 1;
 }
 
+/* =============================================================================
+ * Frame metrics bindings (#1235, scripts/camera_metrics.lua)
+ *
+ *   slm.camera.bayer_stats([name])
+ *       Per-Bayer-channel statistics of the frame `name` (default
+ *       "imx219-0") produced last, without capturing again (see
+ *       camera_last_frame). Returns a table keyed "R", "Gr", "Gb", "B",
+ *       each {count, mean_milli, var_milli, min, max, hist = {16 bins},
+ *       zeros, zero_rows, zero_row_min/max, zero_col_min/max}
+ *       over the 10-bit sample (mean/variance in thousandths, since
+ *       the kernel Lua is LUA_32BITS), or (nil, rc) on failure. The
+ *       scan runs in C in this task with no lock held, prints nothing.
+ *
+ *   slm.camera.imx219_capture_status()
+ *       The capture_status of the last CAPTURE_REQUEST, successful or
+ *       not: {status, err_data, notify_bits, frame_id, sof_ts, eof_ts,
+ *       sof_eof_ns, sof_us31, flags, src_stream, vc}. err_data,
+ *       notify_bits, sof_ts and eof_ts (ns) are "0x..." strings;
+ *       sof_eof_ns is EOF-SOF in ns and sof_us31 is SOF in µs modulo
+ *       2^31. nil if the last capture got no STATUS_IND (always nil
+ *       off Jetson).
+ * ========================================================================== */
+
+static int l_camera_bayer_stats(lua_State *L) {
+    if (!L) {
+        return 0;
+    }
+    const char *name = luaL_optstring(L, 1, "imx219-0");
+    struct camera_frame frame;
+    int rc = camera_last_frame(name, &frame);
+    if (rc != 0) {
+        lua_pushnil(L);
+        lua_pushinteger(L, rc);
+        return 2;
+    }
+    /* ~400 B on the task stack; filled before any Lua allocation so
+     * a longjmp from lua_createtable leaks nothing. */
+    struct camera_bayer_stats st;
+    rc = camera_bayer_stats(frame.data, frame.size, frame.width,
+                            frame.height, frame.bayer, frame.format, &st);
+    if (rc != 0) {
+        lua_pushnil(L);
+        lua_pushinteger(L, rc);
+        return 2;
+    }
+    static const char *const ch_names[CAMERA_BAYER_CH_COUNT] = {
+        "R", "Gr", "Gb", "B",
+    };
+    lua_createtable(L, 0, (int)CAMERA_BAYER_CH_COUNT);
+    for (uint32_t ch = 0; ch < CAMERA_BAYER_CH_COUNT; ch++) {
+        /* Raw sums are 64-bit and the kernel Lua has 32-bit integers
+         * and floats (LUA_32BITS): hand over fixed-point results. */
+        uint32_t mean_milli = 0u, var_milli = 0u;
+        (void)camera_bayer_mean_var_milli(&st, ch, &mean_milli, &var_milli);
+        lua_createtable(L, 0, 6);
+        lua_pushinteger(L, (lua_Integer)st.count[ch]);
+        lua_setfield(L, -2, "count");
+        lua_pushinteger(L, (lua_Integer)mean_milli);
+        lua_setfield(L, -2, "mean_milli");
+        lua_pushinteger(L, (lua_Integer)var_milli);
+        lua_setfield(L, -2, "var_milli");
+        lua_pushinteger(L, (lua_Integer)st.min[ch]);
+        lua_setfield(L, -2, "min");
+        lua_pushinteger(L, (lua_Integer)st.max[ch]);
+        lua_setfield(L, -2, "max");
+        /* Zero-sample placement (#1235): -1 ranges when there are none. */
+        bool has_zero = st.zero_count[ch] != 0u;
+        lua_pushinteger(L, (lua_Integer)st.zero_count[ch]);
+        lua_setfield(L, -2, "zeros");
+        lua_pushinteger(L, (lua_Integer)st.zero_rows[ch]);
+        lua_setfield(L, -2, "zero_rows");
+        lua_pushinteger(L, has_zero ? (lua_Integer)st.zero_row_min[ch] : -1);
+        lua_setfield(L, -2, "zero_row_min");
+        lua_pushinteger(L, has_zero ? (lua_Integer)st.zero_row_max[ch] : -1);
+        lua_setfield(L, -2, "zero_row_max");
+        lua_pushinteger(L, has_zero ? (lua_Integer)st.zero_col_min[ch] : -1);
+        lua_setfield(L, -2, "zero_col_min");
+        lua_pushinteger(L, has_zero ? (lua_Integer)st.zero_col_max[ch] : -1);
+        lua_setfield(L, -2, "zero_col_max");
+        lua_createtable(L, (int)CAMERA_STATS_HIST_BINS, 0);
+        for (uint32_t b = 0; b < CAMERA_STATS_HIST_BINS; b++) {
+            lua_pushinteger(L, (lua_Integer)st.hist[ch][b]);
+            lua_rawseti(L, -2, (lua_Integer)b + 1);
+        }
+        lua_setfield(L, -2, "hist");
+        lua_setfield(L, -2, ch_names[ch]);
+    }
+    return 1;
+}
+
+/* Push "0x<hex>" for a 64-bit value (no leading zeros). */
+static void l_push_hex64(lua_State *L, uint64_t v) {
+    char buf[19];
+    char *p = &buf[sizeof(buf) - 1];
+    *p = '\0';
+    do {
+        *--p = "0123456789abcdef"[v & 0xFu];
+        v >>= 4;
+    } while (v != 0u);
+    *--p = 'x';
+    *--p = '0';
+    lua_pushstring(L, p);
+}
+
+static int l_camera_imx219_capture_status(lua_State *L) {
+    if (!L) {
+        return 0;
+    }
+    struct camrtc_capture_status cs;
+    if (imx219_last_capture_status(&cs) != 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    /* The kernel Lua has 32-bit integers (LUA_32BITS): 64-bit and
+     * full-range 32-bit fields (err_data, flags) go over as hex strings,
+     * and the timestamps also as 32-bit-safe derived values. frame_id
+     * is 16-bit and status a small code, so both stay integers. */
+    lua_createtable(L, 0, 11);
+    lua_pushinteger(L, (lua_Integer)cs.status);
+    lua_setfield(L, -2, "status");
+    l_push_hex64(L, cs.err_data);
+    lua_setfield(L, -2, "err_data");
+    l_push_hex64(L, cs.notify_bits);
+    lua_setfield(L, -2, "notify_bits");
+    lua_pushinteger(L, (lua_Integer)cs.frame_id);
+    lua_setfield(L, -2, "frame_id");
+    l_push_hex64(L, cs.sof_timestamp);
+    lua_setfield(L, -2, "sof_ts");
+    l_push_hex64(L, cs.eof_timestamp);
+    lua_setfield(L, -2, "eof_ts");
+    /* SOF->EOF in ns (one frame readout, ~23 ms) and SOF in µs modulo
+     * 2^31 (differences between captures stay right across the wrap
+     * for gaps under ~35 min). An EOF before SOF reports -1. */
+    uint64_t d = (cs.eof_timestamp >= cs.sof_timestamp)
+               ? cs.eof_timestamp - cs.sof_timestamp : UINT64_MAX;
+    lua_pushinteger(L, (d > (uint64_t)INT32_MAX) ? -1 : (lua_Integer)d);
+    lua_setfield(L, -2, "sof_eof_ns");
+    lua_pushinteger(L, (lua_Integer)((cs.sof_timestamp / 1000u)
+                                     & (uint64_t)INT32_MAX));
+    lua_setfield(L, -2, "sof_us31");
+    l_push_hex64(L, cs.flags);
+    lua_setfield(L, -2, "flags");
+    lua_pushinteger(L, (lua_Integer)cs.src_stream);
+    lua_setfield(L, -2, "src_stream");
+    lua_pushinteger(L, (lua_Integer)cs.virtual_channel);
+    lua_setfield(L, -2, "vc");
+    return 1;
+}
+
 static const luaL_Reg slm_camera_lib[] = {
+    {"bayer_stats",           l_camera_bayer_stats},
+    {"imx219_capture_status", l_camera_imx219_capture_status},
     {"open",                l_camera_open},
     {"capture",             l_camera_capture},
     {"close",               l_camera_close},
@@ -4489,18 +4658,22 @@ static const luaL_Reg slm_camera_lib[] = {
  * a usable combo for the current scene without rebuilding.
  *
  *   imx219_set_gain(analog, digital)  - analog ∈ [0, 255],
- *                                       digital ∈ [0, 0x0FFF]
- *                                       (datasheet cap). Returns 0
+ *                                       digital ∈ [0, 0xFFFF]
+ *                                       (sensor cap 0x0FFF). Returns 0
  *                                       on success.
  *   imx219_get_gain()                 - returns (analog, digital).
  *   imx219_set_exposure(lines)        - lines ∈ [0, 0xFFFF].
  *                                       Returns 0 on success.
  *   imx219_get_exposure()             - returns lines.
  *
- * QEMU / non-Jetson builds return -1 from the setters and 0 from
- * the getters (sensor not present). The change is staged in the
- * runtime statics and takes effect on the next capture's mode-init
- * — the running sensor doesn't latch them mid-frame. See the
+ * While the sensor is not streaming the setters only stage the value
+ * (return 0, every platform) and it takes effect on the next
+ * capture's mode-init. On a streaming sensor they also push it to the
+ * sensor over I2C and return that write's rc: an imx219 / tegra_i2c
+ * code, not a camera_open code. "cam_i2c not powered" (no MMIO done)
+ * is slm.camera.IMX219_ERR_NOT_POWERED (-6) here; the camera_open
+ * equivalent returned by open/capture is slm.camera.ERR_NOT_POWERED
+ * (-4). The running sensor doesn't latch them mid-frame. See the
  * `imx219_runtime_*` block in imx219.c for the iteration history
  * that motivated the defaults.
  * ======================================================================== */
@@ -4558,6 +4731,10 @@ static int l_camera_imx219_session_reset(lua_State *L) {
     if (!L) return 0;
     bool was_open = imx219_session_is_open();
     imx219_session_close();
+    /* Also the explicit reset for a wedged or faulted cam_i2c
+     * controller: clears the wedged flag and marks the bus unpowered, so
+     * the next capture brings the controller up again. */
+    (void)imx219_cam_bus_reset();
     lua_pushboolean(L, was_open ? 1 : 0);
     return 1;
 }
@@ -4768,6 +4945,14 @@ static void lua_push_slm_library(lua_State *L, bool admin)
     lua_setfield(L, -2, "FLATFIELD_MID_EDGE");
     lua_pushinteger(L, (lua_Integer)CAMERA_FLATFIELD_DIM);
     lua_setfield(L, -2, "FLATFIELD_DIM");
+    /* camera_open's "cam_i2c not powered" code (#1235), the second
+     * return of a failed open/capture. */
+    lua_pushinteger(L, (lua_Integer)CAMERA_ERR_NOT_POWERED);
+    lua_setfield(L, -2, "ERR_NOT_POWERED");
+    /* The same condition as returned by the imx219_set_* setters, which
+     * pass imx219 / tegra_i2c codes through. */
+    lua_pushinteger(L, (lua_Integer)IMX219_ERR_NOT_POWERED);
+    lua_setfield(L, -2, "IMX219_ERR_NOT_POWERED");
     lua_setfield(L, -2, "camera");
 
     if (admin) {

@@ -9,6 +9,8 @@
 #include "unity.h"
 #include "../include/lua_slm.h"
 #include "../include/camera.h"
+#include "../include/imx219.h"   /* wedged-state test hook (#1235) */
+#include "../include/i2c_tegra.h" /* tegra_i2c_cam_bus powered flag (#1235) */
 #include "../include/component.h"
 #include "../include/md5.h"
 #include "../include/slm_ffi.h"
@@ -2981,8 +2983,10 @@ static void test_slm_camera_namespace(void)
 }
 
 /*
- * Test: slm.camera.open with an unrecognised name returns nil. Real
- * camera names ("imx219-0", etc.) belong to backends not yet built.
+ * Test: slm.camera.open with an unrecognised name returns nil. Off
+ * Jetson, "imx219-0" belongs to a backend that is not built. On Jetson
+ * the IMX219 is real on both boot paths (#1235), so the test kernel on
+ * hardware must not assert that it fails to open.
  */
 static void test_slm_camera_open_unknown(void)
 {
@@ -2990,13 +2994,111 @@ static void test_slm_camera_open_unknown(void)
     TEST_ASSERT_NOT_NULL(L);
 
     const char *code =
+#if !defined(PLATFORM_JETSON_ORIN_NANO)
         "assert(slm.camera.open('imx219-0') == nil, 'imx219 not built')\n"
+#endif
         "assert(slm.camera.open('') == nil, 'empty name is unknown')";
 
     int result = lua_slm_dostring(L, code);
     TEST_ASSERT_EQUAL_INT(0, result);
 
     lua_slm_close(L);
+}
+
+/* Set tegra_i2c_cam_bus's powered flag under its lock and return the old
+ * value. No MMIO: lets a Lua test call imx219_session_reset (which marks
+ * the bus unpowered) and then put the real bus back as it was. */
+static bool cam_bus_force_powered(bool powered)
+{
+    irq_flags_t f = spin_lock_irqsave(&tegra_i2c_cam_bus.lock);
+    bool old = __atomic_load_n(&tegra_i2c_cam_bus.powered, __ATOMIC_ACQUIRE);
+    __atomic_store_n(&tegra_i2c_cam_bus.powered, powered, __ATOMIC_RELEASE);
+    spin_unlock_irqrestore(&tegra_i2c_cam_bus.lock, f);
+    return old;
+}
+
+/*
+ * Test: a failed slm.camera.open / capture returns (nil, rc) with the
+ * camera_open code, and slm.camera.ERR_NOT_POWERED exposes the distinct
+ * "cam_i2c not powered" code (#1235), so a script can tell a refused
+ * capture from a failed one.
+ */
+static void test_slm_camera_open_error_codes(void)
+{
+    /* The resets below mark the cam_i2c bus unpowered; put the flag back
+     * afterwards so a Jetson test kernel leaves the real bus as it was. */
+    bool saved_powered = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus);
+    lua_State *L = lua_slm_newstate_admin();
+    TEST_ASSERT_NOT_NULL(L);
+
+    const char *code =
+        "assert(slm.camera.ERR_NOT_POWERED == -4, 'ERR_NOT_POWERED is -4')\n"
+        "assert(slm.camera.IMX219_ERR_NOT_POWERED == -6,\n"
+        "       'setters report not powered as the imx219 code')\n"
+        /* On Jetson hardware an earlier test (or the shell) may have left
+         * a real IMX219 session open, since sessions outlive Lua states;
+         * close it first so "no session" holds on every platform. */
+        "slm.camera.imx219_session_reset()\n"
+        "assert(slm.camera.imx219_set_exposure(0x0640) == 0,\n"
+        "       'no session: setter only stages the value')\n"
+        "assert(slm.camera.imx219_session_reset() == false, 'no session open')\n"
+        "local c, rc = slm.camera.open('nonsense')\n"
+        "assert(c == nil and rc == -1, 'unknown name -> nil, -1')\n"
+        "local f, frc = slm.camera.capture('nonsense')\n"
+        "assert(f == nil and frc == -1, 'capture unknown -> nil, -1')\n"
+        "local g, grc = slm.camera.capture(42)\n"
+        "assert(g == nil and grc == -1, 'capture bad arg -> nil, -1')\n"
+#if !defined(PLATFORM_JETSON_ORIN_NANO)
+        "local i, irc = slm.camera.open('imx219-0')\n"
+        "assert(i == nil and irc == -2, 'imx219 not built -> nil, -2')\n"
+#endif
+        "assert(slm.camera.ERR_NOT_POWERED ~= -1 and\n"
+        "       slm.camera.ERR_NOT_POWERED ~= -2 and\n"
+        "       slm.camera.ERR_NOT_POWERED ~= -3, 'distinct code')";
+
+    int result = lua_slm_dostring(L, code);
+    (void)cam_bus_force_powered(saved_powered);
+    TEST_ASSERT_EQUAL_INT(0, result);
+
+    lua_slm_close(L);
+}
+
+/*
+ * Test: slm.camera.imx219_session_reset() is the explicit reset for a
+ * wedged or faulted cam_i2c controller (#1235): it clears the wedged
+ * flag AND marks a powered bus unpowered, so the next capture brings the
+ * controller up again (imx219_cam_bus_reset). A binding that only
+ * cleared the flag would leave a faulted, powered controller trusted for
+ * the rest of the boot. The bus's powered flag is forced on for the call
+ * and put back afterwards, so on Jetson the real bus keeps its state; no
+ * register is touched.
+ */
+static void test_slm_camera_session_reset_clears_wedged(void)
+{
+#if !defined(ENABLE_BOOT_TESTS)
+    TEST_IGNORE_MESSAGE("needs the test-kernel wedged-state hook");
+#else
+    lua_State *L = lua_slm_newstate_admin();
+    TEST_ASSERT_NOT_NULL(L);
+
+    bool saved_powered = cam_bus_force_powered(true);
+    imx219_test_set_cam_bus_wedged();
+    bool set_before = imx219_test_cam_bus_wedged_flag();
+    bool powered_before = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus);
+    int result = lua_slm_dostring(L,
+        "slm.camera.imx219_session_reset()");
+    bool set_after = imx219_test_cam_bus_wedged_flag();
+    bool powered_after = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus);
+    (void)cam_bus_force_powered(saved_powered);
+    imx219_test_clear_cam_bus_wedged();
+    lua_slm_close(L);
+
+    TEST_ASSERT_EQUAL_INT(0, result);
+    TEST_ASSERT_TRUE(set_before);
+    TEST_ASSERT_TRUE(powered_before);
+    TEST_ASSERT_FALSE(set_after);
+    TEST_ASSERT_FALSE(powered_after);
+#endif
 }
 
 /*
@@ -3464,6 +3566,88 @@ static void test_slm_dofile_executes_script(void)
     TEST_ASSERT_EQUAL_INT(0, result);
 
     test_lua_close(L);
+}
+
+/*
+ * Test: scripts/camera_metrics.lua (#1235) runs end to end against the
+ * mock camera. The embedded copy is written to the filesystem and run
+ * with arg = {"3", "mock", "reopen", "zeros"}; the script's camera_metrics_result global
+ * must show every capture succeeding, ten frames of Bayer statistics
+ * whose R mean matches the mock frame (68800600 / 505120, the value
+ * test_camera.c pins), and an MNIST argmax. Skipped when
+ * EMBED_DEMO_SCRIPTS is OFF (#14): the embedded copy does not exist.
+ */
+#if defined(EMBED_DEMO_SCRIPTS)
+extern const unsigned char demo_camera_metrics_lua_start[];
+extern const unsigned char demo_camera_metrics_lua_end[];
+extern const uint8_t mock_camera_frame_start[] __attribute__((weak));
+#endif
+
+static void test_slm_camera_metrics_script_mock(void)
+{
+#if !defined(EMBED_DEMO_SCRIPTS)
+    TEST_IGNORE_MESSAGE("EMBED_DEMO_SCRIPTS=OFF — demo scripts not embedded");
+#else
+    if (mock_camera_frame_start == NULL) {
+        TEST_IGNORE_MESSAGE("mock frame not embedded");
+        return;
+    }
+    const char *path = "/mnt/files/camera_metrics_test.lua";
+    const char *subpath = NULL;
+    void *mnt = vfs_get_mount_ctx(path, &subpath);
+    if (!mnt) {
+        TEST_IGNORE_MESSAGE("LittleFS not mounted");
+        return;
+    }
+    int fd = littlefs_file_open(mnt, subpath,
+                                TEST_LFS_O_WRONLY | TEST_LFS_O_CREAT | TEST_LFS_O_TRUNC);
+    TEST_ASSERT_MESSAGE(fd >= 0, "Failed to create metrics script");
+    littlefs_file_write(mnt, fd, demo_camera_metrics_lua_start,
+                        (size_t)(demo_camera_metrics_lua_end -
+                                 demo_camera_metrics_lua_start));
+    littlefs_file_close(mnt, fd);
+
+    lua_State *L = test_lua_open_admin();
+    TEST_ASSERT_NOT_NULL(L);
+    TEST_ASSERT_EQUAL_INT(0, lua_slm_dostring(L, "arg = { '3', 'mock', 'reopen', 'zeros' }"));
+    int run_rc = lua_slm_dofile(L, path);
+    /* Unload the MNIST model the script loaded before any assertion,
+     * so a failure here can't leave the model-loader suite a
+     * non-empty registry. */
+    lua_slm_dostring(L, "local r = camera_metrics_result\n"
+                        "metrics_test_model_id = r and r.model_loaded and r.model_id or nil\n");
+    lua_getglobal(L, "metrics_test_model_id");
+    if (lua_isinteger(L, -1)) {
+        rust_model_unload((uint32_t)lua_tointeger(L, -1));
+    }
+    lua_pop(L, 1);
+    TEST_ASSERT_EQUAL_INT(0, run_rc);
+    const char *check =
+        "local r = camera_metrics_result\n"
+        "assert(type(r) == 'table', 'result table')\n"
+        /* open + 3 b2b + reopen open + 5 + 10 bayer + MNIST capture + preprocess. */
+        "assert(r.total_n == 22 and r.total_ok == 22, 'captures ' .. tostring(r.total_ok) .. '/' .. tostring(r.total_n))\n"
+        "assert(r.phases.b2b.success == 3, 'b2b success')\n"
+        "assert(r.phases.reopen.success == 5, 'reopen success')\n"
+        "assert(r.bayer_frames == 10, 'bayer frames')\n"
+        "for _, c in ipairs({'R', 'Gr', 'Gb', 'B'}) do\n"
+        "  local b = r.bayer[c]\n"
+        /* Fixed-point values pinned in test_camera.c's mean/var test. */
+        "  assert(b.mean_milli == 136206, c .. ' mean_milli ' .. tostring(b.mean_milli))\n"
+        "  assert(b.var_milli == 100787198, c .. ' var_milli ' .. tostring(b.var_milli))\n"
+        "  assert(math.abs(b.mean - 136.206) < 0.01, c .. ' mean ' .. tostring(b.mean))\n"
+        "  assert(math.abs(b.var - 100787.198) < 1, c .. ' var ' .. tostring(b.var))\n"
+        "  assert(b.min == 0 and b.max == 1023, c .. ' range')\n"
+        "  assert(b.zeros == 403480 and b.zero_rows == 616, c .. ' zeros ' .. tostring(b.zeros))\n"
+        /* The mock frame never changes: no frame-to-frame spread. */
+        "  assert(b.frame_mean_std == 0, c .. ' frame_mean_std ' .. tostring(b.frame_mean_std))\n"
+        /* hist holds counts summed over the bayer_frames frames. */
+        "  assert(b.hist[1] == 10 * 410256 and b.hist[16] == 10 * 45496, c .. ' hist')\n"
+        "end\n"
+        "assert(math.type(r.mnist) == 'integer' and r.mnist >= 0 and r.mnist <= 9, 'mnist argmax')\n";
+    TEST_ASSERT_EQUAL_INT(0, lua_slm_dostring(L, check));
+    test_lua_close(L);
+#endif
 }
 
 /*
@@ -4230,6 +4414,8 @@ int test_suite_lua(void)
     RUN_TEST(test_slm_model_pin_unpin);
     RUN_TEST(test_slm_camera_namespace);
     RUN_TEST(test_slm_camera_open_unknown);
+    RUN_TEST(test_slm_camera_open_error_codes);
+    RUN_TEST(test_slm_camera_session_reset_clears_wedged);
     RUN_TEST(test_slm_camera_capture_mock);
     RUN_TEST(test_slm_camera_preprocess_mnist_md5);
     RUN_TEST(test_slm_camera_preprocess_mnist_bad_args);
@@ -4318,6 +4504,7 @@ int test_suite_lua(void)
     RUN_TEST(test_slm_dofile_nonexistent);
     RUN_TEST(test_slm_dofile_null_safe);
     RUN_TEST(test_slm_dofile_executes_script);
+    RUN_TEST(test_slm_camera_metrics_script_mock);
     RUN_TEST(test_slm_dofile_syntax_error);
     RUN_TEST(test_slm_dofile_empty_file);
     RUN_TEST(test_slm_dofile_uses_slm_api);

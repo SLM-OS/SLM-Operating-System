@@ -1,20 +1,45 @@
 # Jetson Camera IMX219-160 + MNIST Demo Plan
 
-**Tracking:** 🎫 #396
+**Tracking:** 🎫 #1235 (UEFI-direct); #396 closed by PR #818
 
-**Status:** ✅ Phase 0 hardware recon **GREEN** (jetson-nano-1, 2026-04-25): NVCSI MMIO, RCE HSP, and the camera I²C bus are all reachable from NS EL2; RCE is actively running and quiescent (R5 in WFI), so SLM-OS inherits a usable camera RTCPU post-kexec. IMX219 module physically attached to connector A (J17) and verified working under Linux. Hardware Task 1 (Tegra HSI2C driver) landed and verified — controller init / packet xfer all clean. End-to-end CHIP_ID readback is queued behind Hardware Task 2 (IMX219 sensor driver) because the sensor needs a power-up sequence (XCLK + reset GPIO) SLM-OS doesn't drive yet.
+**Status:** ✅ The camera → MNIST demo works on jetson-nano-1. After
+kexec (May 2026): first light in PR #813 (NVCSI port B, D-PHY CIL
+config, embedded-data lines; closed #518), the `camera_open("imx219-0")`
+backend in PR #814, the Lua demo in PR #818, runtime gain/exposure with
+MNIST polarity and centre crop in PR #827, and flat-field calibration
+with the cached RCE capture session in PR #836. After a UEFI-direct
+boot (#1235, November 2026): cam_i2c is brought up from cold (it is
+I2C3, not I2C2), an unpowered bus is refused before any MMIO, and a
+capture after `csidiag` or `imx219` no longer fails with status=14.
+Measured on jetson-nano-1 at `31c64b4d` (UEFI-direct, lit grey card,
+two boots in different command orders): CHIP_ID 0x0219, `csidiag`
+status=1 before the Lua runs and again after all of them,
+`camera_metrics.lua` 57/57 captures on each boot (20/20 back-to-back,
+5/5 after re-open), SOF to EOF 23.279 ms ± 18-45 ns, green mean rising
+with digital gain (366, 658, 914 at D 0x100/0x200/0x400), analog gain
+and exposure (460, 790, 940 at E 400/800/1600), flat-field vignette
+44.0% / 44.4% (kexec bar from #836: about 41%), demo open 327 ms cold
+and 47 ms warm, capture 65 ms, preprocess 47 ms, inference 2 ms (kexec
+bar from #818: 390 / 188 / 191 / 4 ms). `boot_test --count 10` passes
+10/10 on both boot paths. Capture after kexec is currently broken by an
+RCE `CH_SETUP` rejection, on `origin/main` (`3fdc9c06`) as on this
+work; cause not established (#1296).
 
-**Progress:** 16 / 21 tasks complete.
+The Architecture, Effort Estimates and Risks sections below are the
+April 2026 plan, kept as written; the task lists are the as-built record.
+
+**Progress:** 29 / 33 tasks complete.
 
 | Section | ✅ done | ☐ open | ☐🔗 blocked | ⏸️ deferred |
 |---------|--------|---------|-------------|-------------|
 | Pre-Hardware Tasks | 8 | 0 | 0 | 0 |
 | Phase 0 — Hardware Recon | 4 | 0 | 0 | 0 |
-| Hardware Tasks (post-Phase-0) | 1 | 5 | 0 | 0 |
+| Hardware Tasks (post-Phase-0) | 8 | 0 | 0 | 0 |
 | QEMU-Side Tasks | 3 | 0 | 0 | 0 |
-| **Total** | **16** | **5** | **0** | **0** |
+| UEFI-Direct Support (#1235) | 6 | 4 | 0 | 0 |
+| **Total** | **29** | **4** | **0** | **0** |
 
-Icon legend (per project root `CLAUDE.md`): ✅ done · ☐ pending · ☐🔗 blocked on dependency · ⏸️ deferred to a future phase. The 🎫 above tracks the whole feature; per-bullet 🎫 is omitted as the convention allows.
+Icon legend (per project root `CLAUDE.md`): ✅ done · ☐ pending · ☐🔗 blocked on dependency · ⏸️ deferred to a future phase. The 🎫 on the Tracking line covers the open UEFI-direct work as a whole; a per-bullet 🎫 marks an item tracked in its own issue (#1296).
 
 ---
 
@@ -319,7 +344,7 @@ load-bearing piece, and the QEMU-side rows are now done.
 | VI driver (via RTCPU) | 3d | 6d | Down from 8-12d. Capture descriptor + `CAPTURE_REQUEST_REQ` / `CAPTURE_STATUS_IND` round-trip on the camera-rtcpu IVC layer. Was over-scoped under the (wrong) assumption of AP-programmable VI MMIO. |
 | Image preprocessing | ✅ | ✅ | Landed in #396 follow-up (`kernel/src/camera.c`). |
 | Lua bindings + component wrapper | ✅ | ✅ | Landed in #396 follow-up (`slm.camera.*` in `kernel/src/lua_slm.c`). |
-| Demo script + embedded launcher | 0.5d | 1d | One Lua file via `.incbin`. The QEMU e2e test (`test_slm_camera_e2e_mnist_mock`) plays the same role for CI; this row is for the user-facing demo wrapper. |
+| Demo script + embedded launcher | ✅ | ✅ | Landed in PR #818 (`scripts/demo_imx219_mnist.lua`). |
 | Hardware bring-up iteration buffer | 4d | 8d | "It boots clean three times in a row" iteration on the lab Jetson. |
 | QEMU-side regression tests | ✅ | ✅ | Landed in #396 follow-up. |
 
@@ -507,7 +532,8 @@ Items that can land before Phase 0 hardware probing.
   the live `jetson-nano-1` device tree (2026-04-25 SSH session).
   Findings:
   - **Camera I²C bus = `0x03180000`** (Linux alias `i2c2`, DT label
-    `cam_i2c`, `nvidia,tegra194-i2c`). Plan previously guessed
+    `cam_i2c`, `nvidia,tegra194-i2c`). Its clock and reset are I2C3's,
+    not I2C2's (#1235). Plan previously guessed
     `0x031c0000`/HSI2C-3 — that was wrong; HSI2C-3 is disabled.
   - Both connectors (CAM-A / CAM-C in L4T overlay names) **share the
     same I²C bus through a GPIO-controlled MUX** (compatible
@@ -582,7 +608,8 @@ mapped in `kernel/mm/vmm.c` under the `#396 Phase 0` block):
   mailboxes, 8 shared semaphores. Real read of a live RCE HSP
   controller. **RCE HSP is reachable from NS EL2** — gates both
   NVCSI Option B and VI (which both go through the RCE IVC).
-- ✅ `peek 0x03180000` (HSI2C-2 = `cam_i2c`) → `0x00022C00`.
+- ✅ `peek 0x03180000` (`cam_i2c`, the I2C3 controller; Linux alias
+  `i2c2`) → `0x00022C00`.
   The `I2C_CNFG` register, in the configuration Linux left after
   enabling the controller. **Camera I²C bus is reachable.**
 - ✅ Bonus state probes (per the `tegra-camera-rtcpu` notes):
@@ -608,7 +635,11 @@ Phase 0 is GREEN; tasks are unblocked.
   master, packet-mode. Public API: `tegra_i2c_init` /
   `tegra_i2c_write_reg16` / `tegra_i2c_read_reg16`. Pre-configured
   `tegra_i2c_cam_bus` instance pinned to TEGRA234_CAM_I2C_BASE +
-  TEGRA234_CLK_I2C2 + TEGRA234_RESET_I2C2.
+  TEGRA234_CLK_I2C3 (parent PLLP_OUT0) + TEGRA234_RESET_I2C3, the DT's
+  cam_i2c pair (#1235; an earlier version used I2C2's ids, which only
+  worked because Linux left I2C3 clocked before kexec). After a
+  UEFI-direct boot `tegra_i2c_cam_boot_hook` brings it up from cold
+  (`tegra_i2c_cold_run`).
 
   **Verification status**: controller path is verified end-to-end on
   jetson-nano-1 (`tegra_i2c_init` returns rc=0; packet transactions
@@ -709,7 +740,8 @@ Phase 0 is GREEN; tasks are unblocked.
     firewall as NVCSI MMIO). The packet-count verification is
     therefore folded into Hardware Task 4 (VI single-shot capture)
     where the captured frame contents are the proof of life.
-- ☐🔗 Implement VI single-shot capture. Verify by hashing the
+- ✅ Implement VI single-shot capture (PR #813 first light, PR #814
+  `camera_open("imx219-0")` backend). Verify by hashing the
   captured buffer; the hash must change between two captures of
   different scenes.
   - **Wire-format port DONE 2026-04-27.** Four PRs landed the full
@@ -778,7 +810,7 @@ Phase 0 is GREEN; tasks are unblocked.
   writes ~70 mode-table registers (binning, output format, PLL
   config, AGC defaults) before streaming.
 
-  **PR #N (mode-init) status:** The L4T IMX219 register-init
+  **Mode-init:** The L4T IMX219 register-init
   table (31 common-init + lane-mode + 12 mode-specific + 4
   default-controls = 48 writes) is ported and verified to write
   cleanly on jetson-nano-1 — every individual `tegra_i2c_*`
@@ -791,15 +823,37 @@ Phase 0 is GREEN; tasks are unblocked.
   sensor isn't producing a SOF on the CSI-2 lanes despite all
   init writes succeeding. The remaining symptom is at the
   CSI-2 PHY / lane-clock / sensor-power level, not the
-  register-bank init that PR #N completes. Follow-on
-  investigation needs oscilloscope + carrier-board check
-  (CSI-2 ribbon, cam_pwr GPIO behavior, NVCSI lane-mapping
-  vs sensor PLL output rate).
-- ☐🔗 Implement Lua bindings + preprocessing. Verify by capturing a
-  known printed digit and asserting that
-  `slm.model_infer_bytes` returns the expected class.
-- ☐🔗 End-to-end demo: `lua /scripts/camera_mnist_demo.lua` outputs
-  the correct prediction for a held-up digit.
+  register-bank init completes.
+
+  **Resolved by PR #813 (2026-05-14, closed #518):** three bugs
+  together. The IMX219-A connector is on NVCSI port 1 (B), not
+  port 0; `CSI_STREAM_SET_CONFIG` needed `lp_bypass_mode = 1` and
+  the DT's lane polarity; and VI needed the five embedded-data
+  settings for the sensor's two metadata lines. `csidiag` then
+  returned `CAPTURE_STATUS_SUCCESS` with real SOF/EOF timestamps.
+  PR #814 moved the sequence into `imx219_capture_one_frame()`
+  behind `camera_open("imx219-0")`; `csidiag` is a thin wrapper
+  over it.
+- ✅ Implement Lua bindings + preprocessing. `slm.camera.open` /
+  `capture` / `preprocess_mnist` reach the IMX219 through the same
+  `camera_open` contract as the mock (PR #814); the T_R16 format
+  branch in `camera_preprocess_mnist` is QEMU-tested. Bindings:
+  `docs/lua.md`, "Camera capture".
+- ✅ End-to-end demo: `lua-admin /mnt/files/demo_imx219_mnist.lua`
+  (`scripts/demo_imx219_mnist.lua`, embedded) captures, preprocesses,
+  infers and prints the logits and argmax (PR #818, jetson-nano-1
+  2026-05-14: open 390 ms, capture 188 ms, preprocess 191 ms,
+  inference 4 ms).
+- ✅ Runtime gain/exposure and MNIST polarity/centre crop (PR #827):
+  `slm.camera.imx219_set_gain` / `imx219_set_exposure` (admin),
+  `invert` and `center_crop` arguments to `preprocess_mnist`, and
+  `scripts/camera_sweep.lua`. A=232 D=0x0200 is the shipped default;
+  it was the first setting to tell several hand-drawn digits apart.
+- ✅ Flat-field calibration and the cached RCE capture session
+  (PR #836): `slm.camera.flatfield_*`, three anchor modes, and
+  `scripts/camera_flatfield.lua`. CHANNEL_SETUP runs once per session
+  because the RCE VI channel pool (about 35) has no release. The
+  session's single "open" flag was later split by #1235 (below).
 
 ## QEMU-Side Tasks (CI coverage without hardware)
 
@@ -824,6 +878,79 @@ non-hardware portions don't regress between bring-up sessions.
   required.
 
 ---
+
+## UEFI-Direct Support (#1235)
+
+UEFI-direct is the priority Jetson boot path (#1252). The goal was the
+kexec results above after a UEFI-direct boot. BPMP recon on
+jetson-nano-1: after UEFI-direct the cam_i2c clock (I2C3) is off, while
+after kexec Linux has left it on. extperiph1, VI, NVCSI, NVCSILP and the
+VI/ISPA power domains are off on both paths (also under idle Linux), and
+SLM-OS powers them itself. Design and code details:
+`docs/jetson-camera-imx219-driver-notes.md`, "SLM-OS driver";
+deploy view: `docs/deploy/jetson-uefi-direct.md`, "IMX219 camera".
+
+- ✅ cam_i2c cold bring-up. `tegra_i2c_cam_bus` now uses
+  `TEGRA234_CLK_I2C3` (parent `PLLP_OUT0`) and `TEGRA234_RESET_I2C3`;
+  the I2C2 ids only worked because Linux left I2C3 running.
+  `tegra_i2c_cam_boot_hook(bpmp_rc)` (`kernel/drivers/i2c/i2c_tegra_cold.c`),
+  called from `main.c` after `bpmp_init`, runs `tegra_i2c_cold_run`
+  (through `tegra_i2c_cam_boot_hook_ops`): parent, checked 136 MHz
+  rate, checked clock enable, reset pulse and `tegra_i2c_init` on
+  UEFI-direct only. QEMU tests run the sequence against a mock; host
+  check `make check-cam-i2c-cold-order`.
+- ✅ Bus guard. `i2c_bus_acquire` refuses the transfer entry points
+  (`tegra_i2c_write_reg16`, `_write_reg16_val16`, `_read_reg16`,
+  `_dump_status`) on an unpowered bus with -6 (`TEGRA_I2C_ERR_NOT_POWERED` =
+  `IMX219_ERR_NOT_POWERED`) before any MMIO; a timed-out init is a
+  sticky -7 (`IMX219_ERR_BUS_WEDGED`); `camera_open` returns
+  `CAMERA_ERR_NOT_POWERED` (-4), `slm.camera.ERR_NOT_POWERED` in Lua.
+  QEMU tests count register accesses, so a missing guard fails a
+  named test. `tegra_i2c_init` is not guarded; after a UEFI-direct
+  boot it must only be reached through the cold run.
+- ✅ Second-capture fix. A second capture after `csidiag` or `imx219`
+  failed with status=14 (FALCON_ERROR, FRAME_START_TIMEOUT): one flag
+  stood for both "RCE channel open" and "sensor streaming".
+  `kernel/drivers/camera/imx219_session.c` keeps the two apart,
+  restreams on the open channel, runs the capture over an ops table,
+  serialises callers with a sleeping session mutex, and routes every
+  register write through `imx219_session_write_table`. Host check
+  `make check-imx219-session`. Both the `csidiag` then capture and
+  the `imx219` then capture cases are shown on hardware (plan=2
+  below), and both are covered by the QEMU session runner tests.
+- ✅ `camstate` shell command: camera clocks and power domains from
+  BPMP queries only, safe on either boot path.
+- ✅ Metrics: `scripts/camera_metrics.lua` and
+  `slm.camera.bayer_stats` / `imx219_capture_status`.
+- ✅ Hardware verification after UEFI-direct (jetson-nano-1,
+  `6c8b7dba`, dark scene): CHIP_ID 0x0219; `csidiag` status=1 before
+  the Lua runs and again after all of them; `camera_metrics.lua` 57/57
+  captures with 20/20 back-to-back and 5/5 after re-open, SOF to EOF
+  23.279 ms ± 38 ns; demo open 42 ms (warm; 327 ms cold at
+  `2d1a3568`), capture 65 ms, preprocess 47 ms, inference 2 ms;
+  `camera_sweep.lua` and `camera_flatfield.lua` clean. Superseded by
+  the lit-scene `31c64b4d` runs below and in the summary at the top
+  (std 18-45 ns, demo open 327 ms cold and 47 ms warm).
+- ✅ Gain/exposure response on a lit grey card (`31c64b4d`, two
+  boots): green mean 366 / 658 / 914 at A=192 with D 0x100 / 0x200 /
+  0x400, 793 / 940 / 965 at A=232 (compressing near the 1023 clip),
+  and 460 / 790 / 940 at E 400 / 800 / 1600. The first frame after a
+  setter still carries the previous setting; the next frame has the
+  new one. The default gain (A=232 D=0x200) clips this scene, so the
+  flat-field reference was taken at A=192 D=0x100 (vignette 44%).
+- ✅ Final gate: `boot_test --count 10` 10/10 on UEFI-direct and 10/10
+  on kexec (`31c64b4d`). The Jetson test kernel on UEFI-direct at
+  `501f7952` fails only tests that also fail on `origin/main`
+  (`3fdc9c06`) built with the same operator-library shaders; at
+  `31c64b4d` it also failed the two camera Lua tests that `501f7952`
+  fixes and the intermittent `test_golden_first_step_logits` (#1292).
+- ☐🎫 Zero samples in the odd (Gb/B) rows of a right-edge band,
+  columns 1616-1639, in every frame, dark or lit. Cause not
+  established — #1298.
+- ☐🎫 Capture after kexec: RCE rejects `CH_SETUP` with status=130
+  (`RTCPU_CH_ERR_UNKNOWN_TAG`), on `origin/main` (`3fdc9c06`) as on
+  `31c64b4d`; cause not established. `imx219` reads CHIP_ID 0x0219
+  after kexec at `31c64b4d` — #1296.
 
 ## Fallback Paths (If CBB Blocks Phase 0)
 
@@ -871,13 +998,19 @@ alternatives.
 ## Open Questions
 
 - Which J17 / J20 connector is the lab's IMX219 (if any) installed
-  on, and what does the corresponding DT overlay name?
+  on, and what does the corresponding DT overlay name? *Answered
+  (Pre-Hardware Tasks): connector A, overlay
+  `tegra234-p3767-camera-p3768-imx219-A.dtbo`, NVCSI port 1 (PR #813).*
 - Is RTCPU (Camera-RTCPU on the Orin Cortex-R5 cluster) a hard
   dependency for single-shot capture, or only for the streaming
-  + ISP-pipeline path?
+  + ISP-pipeline path? *Answered: a hard dependency; NVCSI and VI
+  are RTCPU-exclusive on T234 and every capture goes through the
+  RCE IVC.*
 - Does Linux's idle (no `/dev/video0` open) state leave NVCSI / VI
   power-gated? If so, BPMP `pg_set_state` must run before clock
-  enables.
+  enables. *Answered (#1235 recon): yes; BPMP reports VI, NVCSI,
+  NVCSILP, extperiph1 and the VI/ISPA power domains off on both boot
+  paths, and SLM-OS powers them itself.*
 - What's the SMMU stream-id assignment for VI on Tegra234, and is it
   in bypass mode by default?
 - Does the existing M10 MNIST handoff bundle accept normalized fp32

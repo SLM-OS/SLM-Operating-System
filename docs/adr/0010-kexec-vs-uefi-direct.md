@@ -21,7 +21,7 @@ Both paths boot the same build: kexec loads `slmos.elf`, UEFI loads `slmos.bin` 
 | USB networking (`xhci.c`) | adopts Linux-left controller and slot handoffs | `xusb_t234_cold_bringup()` (#1084, PR #1087) |
 | GPU MNIST, sched MLP, eviction Q-net, oplib (`slm_ffi.c ensure_bringup`) | Linux helper channels | `ga10b_cold_run()` from `main.c`, cold pipelines (#1088 PR #1091; #1092 PR #1095) |
 | SLM GPU program (`slm_prog.c`), channel recovery (ADR 0003, ADR 0006) | not available; SLM on CPU or per-op hybrid path | cold channel only |
-| Camera sensor (`imx219.c`) | works | refused (#1239) |
+| Camera I2C + sensor (`i2c_tegra_cold.c`, `imx219.c`) | Linux-left I2C3 clock; `tegra_i2c_init` only. Capture currently fails at RCE `CH_SETUP`, on `origin/main` as on #1235 (#1296) | `tegra_i2c_cam_boot_hook(bpmp_rc)` from `main.c` (cold run only with BPMP up on UEFI): I2C3 parent, rate, clock, reset through BPMP, then `tegra_i2c_init`; capture, sweep, flat-field and MNIST demo verified (#1235) |
 | EMC floor (`emc_hold`) | not applied | applied (#1161) |
 | Model files at `/boot/models` | empty | ADR 0002 |
 

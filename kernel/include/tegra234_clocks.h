@@ -36,22 +36,25 @@
  * gates the controller's functional clock; the matching reset ID
  * holds the controller in reset until the driver deasserts it.
  *
- * The IMX219 camera connector on the Jetson Orin Nano carrier board
- * multiplexes onto one of these buses through the camera connector;
- * the exact bus is not yet pinned down (see docs/jetson-camera-imx219-plan.md
- * §"Pre-Hardware Tasks"), so all nine pairs are exposed.
+ * The IMX219 camera connectors (J17/J20, through the cam_i2cmux GPIO
+ * mux) sit on the controller at 0x03180000, DT label `cam_i2c`, alias
+ * i2c2. That controller is I2C3: tegra234.dtsi gives it clocks
+ * TEGRA234_CLK_I2C3 (parent TEGRA234_CLK_PLLP_OUT0) and reset
+ * TEGRA234_RESET_I2C3, and its pads CAM_I2C_SCL_PP2 / CAM_I2C_SDA_PP3
+ * select function I2C3 (pinctrl-tegra234.c). The other pairs are kept
+ * for completeness.
  *
  * Note: I2C5 lives at a different position in the upstream clock
- * header (305) and has no matching reset ID at all -- I2C5 is the
- * BPMP-internal CAM_I2C and is reset/clocked by the BPMP itself, not
- * via MRQ_RESET. Code that walks every (clock, reset) pair must skip
- * the I2C5 reset.
+ * header (305) and has no matching reset ID at all -- I2C5 is the power
+ * I2C (pads PWR_I2C_SCL_PP7 / PWR_I2C_SDA_PQ0), owned and clocked by
+ * the BPMP itself (DT `bpmp_i2c`), not via MRQ_RESET. Code that walks
+ * every (clock, reset) pair must skip the I2C5 reset.
  */
 #define TEGRA234_CLK_I2C1            48U
 #define TEGRA234_CLK_I2C2            49U
-#define TEGRA234_CLK_I2C3            50U
+#define TEGRA234_CLK_I2C3            50U   /* cam_i2c @ 0x03180000 */
 #define TEGRA234_CLK_I2C4            51U
-#define TEGRA234_CLK_I2C5           305U   /* CAM_I2C; no MRQ_RESET pair */
+#define TEGRA234_CLK_I2C5           305U   /* BPMP power I2C; no MRQ_RESET pair */
 #define TEGRA234_CLK_I2C6            52U
 #define TEGRA234_CLK_I2C7            53U
 #define TEGRA234_CLK_I2C8            54U
@@ -59,12 +62,16 @@
 
 #define TEGRA234_RESET_I2C1          24U
 #define TEGRA234_RESET_I2C2          29U
-#define TEGRA234_RESET_I2C3          30U
+#define TEGRA234_RESET_I2C3          30U   /* cam_i2c @ 0x03180000 */
 #define TEGRA234_RESET_I2C4          31U
 #define TEGRA234_RESET_I2C6          32U
 #define TEGRA234_RESET_I2C7          33U
 #define TEGRA234_RESET_I2C8          34U
 #define TEGRA234_RESET_I2C9          35U
+
+/* PLLP clock output: the parent the DT assigns to every I2C controller
+ * clock (assigned-clock-parents). */
+#define TEGRA234_CLK_PLLP_OUT0      102U
 
 /* ===================================================================== */
 /*  CSI receiver (NVCSI)                                                 */

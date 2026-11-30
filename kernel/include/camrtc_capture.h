@@ -553,6 +553,13 @@ struct camrtc_capture_status_ind {
  */
 int camrtc_capture_init(void);
 
+#if defined(ENABLE_BOOT_TESTS)
+/* Test kernels only: number of camrtc_capture_init calls (real and
+ * stub). kernel/tests/test_camera.c checks that a capture refused for
+ * an unpowered cam_i2c bus never starts the RCE bring-up (#1235). */
+extern uint32_t camrtc_test_capture_init_calls;
+#endif
+
 /*
  * CAPTURE_PHY_STREAM_OPEN_REQ → response wrapper.
  *

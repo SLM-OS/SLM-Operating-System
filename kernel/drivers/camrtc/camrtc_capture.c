@@ -10,6 +10,10 @@
 
 #include "camrtc_capture.h"
 
+#if defined(ENABLE_BOOT_TESTS)
+uint32_t camrtc_test_capture_init_calls;
+#endif
+
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 
 #include "camrtc.h"
@@ -48,6 +52,9 @@ static void mem_copy(void *dst, const void *src, uint32_t n)
 
 int camrtc_capture_init(void)
 {
+#if defined(ENABLE_BOOT_TESTS)
+    __atomic_fetch_add(&camrtc_test_capture_init_calls, 1u, __ATOMIC_RELAXED);
+#endif
     if (g_ctrl_ready) return 0;
 
     int rc = camrtc_init();
@@ -502,7 +509,13 @@ int camrtc_capture_request(uint32_t buffer_index,
 
 #else /* !PLATFORM_JETSON_ORIN_NANO — stubs for cross-platform builds */
 
-int camrtc_capture_init(void) { return -1; }
+int camrtc_capture_init(void)
+{
+#if defined(ENABLE_BOOT_TESTS)
+    __atomic_fetch_add(&camrtc_test_capture_init_calls, 1u, __ATOMIC_RELAXED);
+#endif
+    return -1;
+}
 int camrtc_capture_phy_stream_open(uint32_t stream_id,
                                    uint32_t csi_port,
                                    uint32_t phy_type,

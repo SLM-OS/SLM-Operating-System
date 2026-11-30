@@ -249,6 +249,62 @@ int bpmp_clk_set_rate(uint32_t clock_id, uint64_t rate_hz,
     return post_op("clk_set_rate", clock_id, 0);
 }
 
+/*
+ * CMD_CLK_SET_PARENT / CMD_CLK_GET_PARENT (Linux bpmp-abi.h
+ * cmd_clk_set_parent_request / _response): the request body is a
+ * uint32_t parent_id (empty for GET), the response a uint32_t parent_id.
+ */
+struct mrq_clk_parent_request {
+    uint32_t cmd_and_id;
+    uint32_t parent_id;
+} __attribute__((packed));
+
+int bpmp_clk_set_parent(uint32_t clock_id, uint32_t parent_id,
+                        uint32_t *parent_out)
+{
+    if (!g_bpmp_initialised) {
+        return -1;
+    }
+    struct mrq_clk_parent_request req = {
+        .cmd_and_id = MRQ_CLK_CMD_AND_ID(CMD_CLK_SET_PARENT, clock_id),
+        .parent_id  = parent_id,
+    };
+    uint32_t got = 0;
+    int32_t err = 0;
+    int rc = mrq_send(MRQ_CLK, &req, sizeof(req), &got, sizeof(got), &err);
+    if (rc != 0) {
+        return post_op("clk_set_parent", clock_id, rc);
+    }
+    if (err != 0) {
+        return post_op("clk_set_parent", clock_id, (int)err);
+    }
+    if (parent_out) {
+        *parent_out = got;
+    }
+    return post_op("clk_set_parent", clock_id, 0);
+}
+
+int bpmp_clk_get_parent(uint32_t clock_id, uint32_t *parent_out)
+{
+    if (!g_bpmp_initialised || parent_out == NULL) {
+        return -1;
+    }
+    struct mrq_clk_payload_v1 req = {
+        .cmd_and_id = MRQ_CLK_CMD_AND_ID(CMD_CLK_GET_PARENT, clock_id),
+    };
+    uint32_t got = 0;
+    int32_t err = 0;
+    int rc = mrq_send(MRQ_CLK, &req, sizeof(req), &got, sizeof(got), &err);
+    if (rc != 0) {
+        return rc;
+    }
+    if (err != 0) {
+        return (int)err;
+    }
+    *parent_out = got;
+    return 0;
+}
+
 /* CMD_CLK_GET_RATE: empty request body, response int64_t rate. */
 int bpmp_clk_get_rate(uint32_t clock_id, uint64_t *rate_hz_out)
 {
@@ -308,6 +364,14 @@ int bpmp_reset_deassert(uint32_t reset_id)
 {
     return post_op("reset_deassert", reset_id,
                    bpmp_reset_command(CMD_RESET_DEASSERT, reset_id));
+}
+
+/* CMD_RESET_MODULE: BPMP asserts the reset, waits and deasserts it,
+ * which is what Linux's reset_control_reset sends. */
+int bpmp_reset_module(uint32_t reset_id)
+{
+    return post_op("reset_module", reset_id,
+                   bpmp_reset_command(CMD_RESET_MODULE, reset_id));
 }
 
 /* ============================================================================
@@ -386,6 +450,35 @@ int bpmp_pg_set_state(uint32_t domain_id, bool on)
     return post_op(on ? "pg_on" : "pg_off", domain_id, rc != 0 ? rc : (int)err);
 }
 
+/* CMD_PG_GET_STATE (linux-bpmp-abi.h struct cmd_pg_get_state_response):
+ * same 12-byte request as SET_STATE (state word unused), 4-byte reply.
+ * Read-only: a query, never a power change. */
+int bpmp_pg_get_state(uint32_t domain_id, int *state_out)
+{
+    if (!g_bpmp_initialised || state_out == NULL) {
+        return -1;
+    }
+
+    struct mrq_pg_set_state_payload req = {
+        .cmd   = CMD_PG_GET_STATE,
+        .id    = domain_id,
+        .state = 0,
+    };
+
+    uint32_t reply_state = 0;
+    int32_t err = 0;
+    int rc = mrq_send(MRQ_PG, &req, sizeof(req),
+                      &reply_state, sizeof(reply_state), &err);
+    if (rc != 0) {
+        return rc;
+    }
+    if (err != 0) {
+        return (int)err;
+    }
+    *state_out = (int)reply_state;
+    return 0;
+}
+
 _Static_assert(sizeof(struct bpmp_thermal_request) == 20,
                "MRQ_THERMAL request is the 20-byte Linux ABI struct");
 
@@ -427,8 +520,12 @@ int  bpmp_clk_get_rate(uint32_t id, uint64_t *out) { (void)id; if (out) *out = 0
 int  bpmp_emc_floor_khz(uint32_t id, uint32_t khz, uint64_t *out) { (void)id; (void)khz; if (out) *out = 0; return -1; }
 int  bpmp_reset_assert(uint32_t id)          { (void)id; return 0; }
 int  bpmp_reset_deassert(uint32_t id)        { (void)id; return 0; }
+int  bpmp_reset_module(uint32_t id)          { (void)id; return 0; }
+int  bpmp_clk_set_parent(uint32_t id, uint32_t parent, uint32_t *out) { (void)id; if (out) { *out = parent; } return 0; }
+int  bpmp_clk_get_parent(uint32_t id, uint32_t *out) { (void)id; if (out) { *out = 0; } return -1; }
 int  bpmp_uphy_pcie_controller_state(uint32_t id, bool en) { (void)id; (void)en; return 0; }
 int  bpmp_pg_set_state(uint32_t id, bool on) { (void)id; (void)on; return 0; }
+int  bpmp_pg_get_state(uint32_t id, int *out) { (void)id; if (out) *out = 0; return -1; }
 /* No BPMP: there is no temperature to report. */
 int  bpmp_thermal_get_temp(uint32_t zone, int32_t *t) { (void)zone; (void)t; return -1; }
 void bpmp_set_post_op_hook(bpmp_post_op_hook_t hook) { (void)hook; }

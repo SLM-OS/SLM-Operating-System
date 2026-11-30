@@ -830,6 +830,14 @@ set(KERNEL_SOURCES
     # cross-platform build links a stub. Used for IMX219 sensor
     # control over the cam_i2c bus.
     kernel/drivers/i2c/i2c_tegra.c
+    # cam_i2c cold bring-up after a UEFI-direct boot (#1235); the
+    # sequence is built on every platform so QEMU tests run it on a mock.
+    kernel/drivers/i2c/i2c_tegra_cold.c
+    # Packet-mode transfer engine + the "bus powered" guard every
+    # register-access entry point goes through (#1235). Built on every
+    # platform so QEMU tests drive the real guard and engine against a
+    # RAM register file.
+    kernel/drivers/i2c/i2c_tegra_xfer.c
 
     # Tegra234 per-pin GPIO driver (#396 Hardware Task 2) — same
     # cross-platform-stub pattern. Used by the IMX219 sensor driver
@@ -842,6 +850,9 @@ set(KERNEL_SOURCES
     # verify CHIP_ID = 0x0219. Cross-platform stub branch returns
     # -1 from every function.
     kernel/drivers/camera/imx219.c
+    # Capture-session state machine (#1235): RCE channel vs sensor
+    # state. Platform-independent so the QEMU suite tests it.
+    kernel/drivers/camera/imx219_session.c
 
     # NVCSI receiver driver (#396 Hardware Task 3) — direct-MMIO
     # bring-up of the Tegra234 MIPI CSI-2 receiver for the IMX219's
@@ -1577,8 +1588,8 @@ if(EMBED_DEMO_SCRIPTS)
     set_source_files_properties(
         kernel/src/demo_scripts.S
         PROPERTIES
-        COMPILE_DEFINITIONS "DEMO_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/demo.lua;DEMO_MENU_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/demo_menu.lua;DEMO_AUTO_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/demo_auto.lua;DEMO_MULTIPROC_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/multiproc_demo.lua;DEMO_HAILO_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/demo_hailo.lua;DEMO_ADMIN_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/admin.lua;DEMO_IMX219_MNIST_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/demo_imx219_mnist.lua;DEMO_CAMERA_HEATMAP_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/camera_heatmap.lua;DEMO_CAMERA_SWEEP_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/camera_sweep.lua;DEMO_CAMERA_FLATFIELD_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/camera_flatfield.lua"
-        OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/scripts/demo.lua;${CMAKE_SOURCE_DIR}/scripts/demo_menu.lua;${CMAKE_SOURCE_DIR}/scripts/demo_auto.lua;${CMAKE_SOURCE_DIR}/scripts/multiproc_demo.lua;${CMAKE_SOURCE_DIR}/scripts/demo_hailo.lua;${CMAKE_SOURCE_DIR}/scripts/demo_imx219_mnist.lua;${CMAKE_SOURCE_DIR}/scripts/camera_heatmap.lua;${CMAKE_SOURCE_DIR}/scripts/camera_sweep.lua;${CMAKE_SOURCE_DIR}/scripts/camera_flatfield.lua"
+        COMPILE_DEFINITIONS "DEMO_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/demo.lua;DEMO_MENU_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/demo_menu.lua;DEMO_AUTO_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/demo_auto.lua;DEMO_MULTIPROC_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/multiproc_demo.lua;DEMO_HAILO_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/demo_hailo.lua;DEMO_ADMIN_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/admin.lua;DEMO_IMX219_MNIST_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/demo_imx219_mnist.lua;DEMO_CAMERA_HEATMAP_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/camera_heatmap.lua;DEMO_CAMERA_SWEEP_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/camera_sweep.lua;DEMO_CAMERA_FLATFIELD_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/camera_flatfield.lua;DEMO_CAMERA_METRICS_LUA_PATH=${CMAKE_SOURCE_DIR}/scripts/camera_metrics.lua"
+        OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/scripts/demo.lua;${CMAKE_SOURCE_DIR}/scripts/demo_menu.lua;${CMAKE_SOURCE_DIR}/scripts/demo_auto.lua;${CMAKE_SOURCE_DIR}/scripts/multiproc_demo.lua;${CMAKE_SOURCE_DIR}/scripts/demo_hailo.lua;${CMAKE_SOURCE_DIR}/scripts/demo_imx219_mnist.lua;${CMAKE_SOURCE_DIR}/scripts/camera_heatmap.lua;${CMAKE_SOURCE_DIR}/scripts/camera_sweep.lua;${CMAKE_SOURCE_DIR}/scripts/camera_flatfield.lua;${CMAKE_SOURCE_DIR}/scripts/camera_metrics.lua"
     )
 endif()
 
