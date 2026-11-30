@@ -41,7 +41,7 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
 |------|--------|------|---------------------|-------------|----------|
 | Linux reference | ✅ complete | n/a | n/a | none | `linux-reference/bundle.json`, `raw/` |
 | C1 PCIe C8 cold bring-up | ✅ passed critic round 2 (code-only follow-up running) | 2 | R2 (SLM-OS=B): SLM-OS better overall. link =, enumeration = (SLM-OS more consistent: I/O off, Linux's EP I/O BAR outside its own bridge window), iATU = (SLM-OS cleaner), interrupt route SLM-OS (500/500 burst, 16.5 us median; kinds differ, real-traffic proof comes with C2), supplies =, RC config SLM-OS (no latched APPL status), reliability = 10/10, link-up time SLM-OS (39.16 vs 51.65 s median, spread 0.32 vs 2.75 s) | follow-up: prove MSI target page 0x80D10000 reserved (C1); real-traffic IRQ counts, EP 0x70F, 0xB30 LTR (C2); optional OB3 disable | `slmos/c1/` |
-| C2 RTL8168 driver | ☐ iter 1 hardware done, merged (a78a4db6); critic round 1 + slmos-review running | 1 | pending | known diffs vs Linux: IntrMask 0x0135 (LinkChg added), EEE off (PHY 20/21/25/26), checksum offload not reported (lwIP does csum), MAR multicast set; open: real-traffic IRQ counts, EP 0x70F ASPM latency, 0xB30 LTR (from C1 r2) | `slmos/c2/` |
+| C2 RTL8168 driver | ☐ iter 2 code (board after C3) | 2 | R1 (SLM-OS=B): chip/MAC =, link SLM-OS (reg10 0x3800 vs 0x0800), RX cfg = (tighter MAR), TX cfg =, C+/mitigation =, IntrMask SLM-OS (LinkChg), PM/EEE Linux (EEE + PHY 0xA428/0xA42A bits), offloads Linux (rx csum on in HW but reported off, no tx csum/SG/TSO report, WoL not reported), rings =, ping SLM-OS (p50 0.106 vs 0.530 ms, mdev 0.012 vs 0.112), hygiene mixed. slmos-review R1: NOT READY, 3 warnings (W1 C8 power-off vs in-flight BAR2 access race -> EL3 stop; W2 RX drops not in net stats; W3 reset re-arms rings before stopping chip, ignores CmdReset timeout) + 7 nits | fixes sent: W1-W3 + nits a-g; EEE match r8168; PHY 0xA428/0xA42A; MMD dump; RX csum status; TX csum + SG (lwIP side to C3); TSO off [fixed]; truthful WoL report; IntrMask 0x013F (beat Linux); ERI 0x1E0 readback; EP 0x70F, 0xB30 LTR | `slmos/c2/` |
 | C3 Network integration + perf | ☐ iter 2 hardware throughput run (holds board) | 2 | n/a | fix net_attach_pending double init() race; TTL 64; bench to floors 847.3/838.4 Mbit/s | n/a |
 | C4 Robustness + boot paths | ☐🔗 code iter 1 merged (da13be36): guard API PCIE_C8_* -20..-24, kexec refusal, carrier contract in net_driver.h, check-c8-guard | 1 | n/a (no hardware evidence yet) | hw session (plan `slmos/c4/hw-plan.md`) requires C1+C2; C1 to add guard inside pcie_tegra_read_snapshot; scripts/jetson-uefi-deploy.sh lacks ESP fsck + fresh-mount sha (C2 used a hygiene wrapper); CDC-ECM coexistence resolved by C3 | `slmos/c4/` |
 | C5 Tests + docs | ☐ iter 1 built | 1 | n/a | n/a | n/a |
@@ -71,6 +71,11 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
 
 - UEFI-direct boot, final image sha256 `9879a244...`: RTL8168H (CFG_METHOD_30, XID 0x541), MAC 3c:6d:66:b5:49:08, PHY MCU code 0x0083 already present, link 1000/full, eth0 DHCP 192.168.4.93 and default route, usb0 up alongside. 1000 pings from test-pc: 0% loss, avg 0.104 ms, max 0.172 ms (Linux: avg 0.463, max 0.591). `rtl stats` 0 errors/drops/overflows/resets.
 - Fixed on hardware: double init() (net_attach_pending race, now C3's to fix in the net layer), RX checksum decode (ICMP counted as csum failures), BMCR autoneg restart sequence.
+
+## Lead to-do
+
+- ☐ When the board is next in SD Linux: capture Linux-side `rtl_mmd.txt` (MMD 3.1, 3.20, 7.60, 7.61 via MII regs 13/14) and ERI 0x1E0, and EP cfg 0x70F, for the C2 round 2 packet.
+- ☐ Integration: slmos-review of C1's shared boot-code change (efi_stub.c prerelocation + boot.S skip), with C1's seven listed edge cases.
 
 ## Lab host status
 
