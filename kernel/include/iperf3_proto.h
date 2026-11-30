@@ -139,6 +139,11 @@ int iperf3_results_format(const struct iperf3_results *r, char *buf, size_t cap)
  * times are read into ns / us. 0 on success, -1 if malformed. */
 int iperf3_results_parse(const char *json, size_t len, struct iperf3_results *r);
 
+/* CPU utilisation as iperf3 reports it (percent of one CPU, x1000)
+ * from running ticks summed over CPUs and the wall ticks of one CPU.
+ * 0 when no wall time passed. */
+uint32_t iperf3_cpu_milli(uint64_t running_ticks, uint64_t wall_ticks);
+
 /* Stream ids as iperf3 numbers them: 1, 3, 4, 5, ... */
 int32_t iperf3_stream_id(int index);
 

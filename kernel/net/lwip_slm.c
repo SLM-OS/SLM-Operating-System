@@ -86,6 +86,9 @@ struct net_if_slot {
     bool attaching;             /* claimed by one net_attach_pending() caller (core lock) */
     bool admin_down;            /* `ifconfig <if> down`: no traffic, no route */
     uint64_t bound_us;          /* net_now_us() of the last DHCP bind */
+    /* DHCP phase trace, armed by net_dhcp_measure() only. */
+    bool     dtr_armed;
+    struct net_dhcp_timing dtr;
     const struct net_driver *init_failed_drv;
 
     bool     dhcp_requested;
@@ -155,6 +158,79 @@ static uint64_t net_now_us(void)
     uint64_t c = timer_get_count();
     uint64_t f = timer_get_frequency();
     return (c / f) * 1000000u + ((c % f) * 1000000u) / f;
+}
+
+
+int net_dhcp_frame_type(const uint8_t *f, size_t len)
+{
+    if (f == NULL || len < 14 + 20 + 8 + 240 + 3) {
+        return 0;
+    }
+    if (f[12] != 0x08 || f[13] != 0x00) {
+        return 0;                                   /* not IPv4 */
+    }
+    const uint8_t *ip = f + 14;
+    size_t ihl = (size_t)(ip[0] & 0x0F) * 4u;
+    if ((ip[0] >> 4) != 4 || ihl < 20 || ip[9] != 17) {
+        return 0;                                   /* not UDP */
+    }
+    if (((ip[6] & 0x1F) | ip[7]) != 0) {
+        return 0;                                   /* fragment */
+    }
+    if (len < 14 + ihl + 8 + 240 + 3) {
+        return 0;
+    }
+    const uint8_t *udp = ip + ihl;
+    unsigned sport = ((unsigned)udp[0] << 8) | udp[1];
+    unsigned dport = ((unsigned)udp[2] << 8) | udp[3];
+    if (!((sport == 68 && dport == 67) || (sport == 67 && dport == 68))) {
+        return 0;
+    }
+    const uint8_t *bootp = udp + 8;
+    if (bootp[236] != 99 || bootp[237] != 130 || bootp[238] != 83 || bootp[239] != 99) {
+        return 0;                                   /* no DHCP magic cookie */
+    }
+    size_t i = (size_t)(bootp + 240 - f);
+    while (i + 1 < len) {
+        uint8_t code = f[i];
+        if (code == 0) {                            /* pad */
+            i++;
+            continue;
+        }
+        if (code == 255) {                          /* end */
+            break;
+        }
+        uint8_t olen = f[i + 1];
+        if (i + 2 + olen > len) {
+            break;
+        }
+        if (code == 53 && olen == 1) {
+            return f[i + 2];
+        }
+        i += 2u + olen;
+    }
+    return 0;
+}
+
+/* Record the first DISCOVER/OFFER/REQUEST/ACK of an armed measurement.
+ * Core lock held. */
+static void slot_dhcp_trace(struct net_if_slot *s, const uint8_t *f, size_t len, bool tx)
+{
+    int t = net_dhcp_frame_type(f, len);
+    if (t == 0) {
+        return;
+    }
+    uint64_t now = net_now_us();
+    struct net_dhcp_timing *d = &s->dtr;
+    if (tx && t == 1 && d->discover_us == 0) {
+        d->discover_us = now;
+    } else if (!tx && t == 2 && d->offer_us == 0) {
+        d->offer_us = now;
+    } else if (tx && t == 3 && d->request_us == 0) {
+        d->request_us = now;
+    } else if (!tx && t == 5 && d->ack_us == 0) {
+        d->ack_us = now;
+    }
 }
 
 static bool slot_link_is_up(const struct net_if_slot *s)
@@ -793,6 +869,11 @@ static err_t slm_netif_output(struct netif *netif, struct pbuf *p) {
             n++;
         }
         if (fits && n > 0) {
+            if (s->dtr_armed) {
+                uint8_t head[600];
+                u16_t got = pbuf_copy_partial(p, head, sizeof(head), 0);
+                slot_dhcp_trace(s, head, got, true);
+            }
             /* Hold the chain before the driver can complete it: a
              * fast tx_reap() inside send_sg would otherwise release a
              * reference not yet taken. */
@@ -832,6 +913,9 @@ static err_t slm_netif_output(struct netif *netif, struct pbuf *p) {
         len += q->len;
     }
 
+    if (s->dtr_armed) {
+        slot_dhcp_trace(s, tx_buf, len, true);
+    }
     int ret = s->driver->send(tx_buf, len);
     if (ret == NET_E_BUSY) {
         /* A full TX ring is transient, not an error: ERR_MEM lets TCP
@@ -1375,6 +1459,9 @@ static int slot_input_frame(struct net_if_slot *s, const uint8_t *frame, size_t 
 
     /* Watchdog liveness: a frame reached the netif boundary. */
     net_watchdog_note_rx();
+    if (s->dtr_armed) {
+        slot_dhcp_trace(s, frame, len, false);
+    }
 
     /* ethernet_input consumes the pbuf on ERR_OK; free it otherwise. */
     if (s->netif.input(p, &s->netif) != ERR_OK) {
@@ -1822,9 +1909,9 @@ bool net_iface_admin_up(int idx) {
  * running. Returns 0 and the time in *us_out, NET_E_TIMEOUT, or an
  * error.
  */
-int net_dhcp_measure_us(int idx, uint32_t timeout_ms, uint64_t *us_out) {
+int net_dhcp_measure(int idx, uint32_t timeout_ms, struct net_dhcp_timing *out) {
     struct net_if_slot *s = slot_at(idx);
-    if (s == NULL || us_out == NULL) {
+    if (s == NULL || out == NULL) {
         return NET_E_INVAL;
     }
     if (!net_initialized || !s->attached || s->admin_down) {
@@ -1849,21 +1936,30 @@ int net_dhcp_measure_us(int idx, uint32_t timeout_ms, uint64_t *us_out) {
     s->dhcp_fallback_done = false;
     s->dhcp_retry_on_carrier = false;
     s->dhcp_requested = true;
-    uint64_t t0 = net_now_us();
+    memset(&s->dtr, 0, sizeof(s->dtr));
+    s->dtr_armed = true;
+    s->dtr.start_us = net_now_us();
     int rc = net_start_dhcp_client(s, "lease measurement");
     lwip_core_unlock(lev);
     if (rc != NET_OK) {
+        s->dtr_armed = false;
         return rc;
     }
     uint32_t start = sys_now();
+    rc = NET_E_TIMEOUT;
     while (sys_now() - start < timeout_ms) {
         if (__atomic_load_n(&s->dhcp_bind_count, __ATOMIC_ACQUIRE) != binds) {
-            *us_out = s->bound_us - t0;
-            return 0;
+            rc = 0;
+            break;
         }
-        sleep_ms(1);
+        net_poll();   /* as the shell ping loop does; also works without net_pump */
     }
-    return NET_E_TIMEOUT;
+    lev = lwip_core_lock();
+    s->dtr_armed = false;
+    s->dtr.bound_us = rc == 0 ? s->bound_us : 0;
+    *out = s->dtr;
+    lwip_core_unlock(lev);
+    return rc;
 }
 
 int net_ping(uint32_t addr, uint16_t seq, ping_callback_t callback, void *user) {

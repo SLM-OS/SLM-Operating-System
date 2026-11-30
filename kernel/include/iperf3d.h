@@ -48,6 +48,7 @@ struct iperf3d_status {
     uint64_t last_retransmits;
     int64_t  last_udp_lost;
     int64_t  last_udp_packets;
+    uint32_t last_cpu_milli;    /* reported cpu_util_total, percent x 1000 */
     const char *last_error;     /* NULL if the last test ended cleanly */
 };
 

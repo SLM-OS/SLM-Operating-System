@@ -464,6 +464,117 @@ static void test_scatter_gather_send(void)
     teardown();
 }
 
+/* DHCP message type from an Ethernet frame (the phase tracer's parser). */
+static size_t build_dhcp_frame(uint8_t *f, unsigned sport, unsigned dport, uint8_t type,
+                               bool cookie)
+{
+    memset(f, 0, 400);
+    f[12] = 0x08;
+    f[13] = 0x00;
+    uint8_t *ip = f + 14;
+    ip[0] = 0x45;
+    ip[9] = 17;
+    uint8_t *udp = ip + 20;
+    udp[0] = (uint8_t)(sport >> 8);
+    udp[1] = (uint8_t)sport;
+    udp[2] = (uint8_t)(dport >> 8);
+    udp[3] = (uint8_t)dport;
+    uint8_t *b = udp + 8;
+    if (cookie) {
+        b[236] = 99;
+        b[237] = 130;
+        b[238] = 83;
+        b[239] = 99;
+    }
+    b[240] = 0;          /* a pad byte first */
+    b[241] = 12;         /* hostname option, skipped */
+    b[242] = 2;
+    b[243] = 'x';
+    b[244] = 'y';
+    b[245] = 53;
+    b[246] = 1;
+    b[247] = type;
+    b[248] = 255;
+    return (size_t)(b + 249 - f);
+}
+
+static void test_dhcp_frame_type_parser(void)
+{
+    uint8_t f[400];
+    size_t n = build_dhcp_frame(f, 68, 67, 1, true);
+    TEST_ASSERT_EQUAL_INT(1, net_dhcp_frame_type(f, n));      /* DISCOVER */
+    n = build_dhcp_frame(f, 67, 68, 2, true);
+    TEST_ASSERT_EQUAL_INT(2, net_dhcp_frame_type(f, n));      /* OFFER */
+    n = build_dhcp_frame(f, 67, 68, 5, true);
+    TEST_ASSERT_EQUAL_INT(5, net_dhcp_frame_type(f, n));      /* ACK */
+    n = build_dhcp_frame(f, 67, 68, 5, false);
+    TEST_ASSERT_EQUAL_INT(0, net_dhcp_frame_type(f, n));      /* no cookie */
+    n = build_dhcp_frame(f, 1234, 67, 1, true);
+    TEST_ASSERT_EQUAL_INT(0, net_dhcp_frame_type(f, n));      /* wrong port */
+    n = build_dhcp_frame(f, 68, 67, 1, true);
+    TEST_ASSERT_EQUAL_INT(0, net_dhcp_frame_type(f, 100));    /* truncated */
+    f[23] = 6;                                                /* TCP */
+    TEST_ASSERT_EQUAL_INT(0, net_dhcp_frame_type(f, n));
+    TEST_ASSERT_EQUAL_INT(0, net_dhcp_frame_type(NULL, 0));
+}
+
+/* A live lease measurement against QEMU's DHCP server: every phase is
+ * seen, in order. */
+static void test_dhcp_measure_phases(void)
+{
+    if (!eth_ready()) {
+        TEST_IGNORE_MESSAGE("eth0 not up");
+    }
+    struct net_dhcp_timing d;
+    TEST_ASSERT_EQUAL_INT(0, net_dhcp_measure(NET_IF_ETH, 5000, &d));
+    TEST_ASSERT_TRUE(d.start_us != 0);
+    TEST_ASSERT_TRUE(d.discover_us >= d.start_us);
+    TEST_ASSERT_TRUE(d.offer_us > d.discover_us);
+    TEST_ASSERT_TRUE(d.request_us >= d.offer_us);
+    TEST_ASSERT_TRUE(d.ack_us > d.request_us);
+    TEST_ASSERT_TRUE(d.bound_us >= d.ack_us);
+    struct net_info info;
+    TEST_ASSERT_EQUAL_INT(0, net_get_info_if(NET_IF_ETH, &info));
+    TEST_ASSERT_EQUAL_INT(NET_DHCP_BOUND, info.dhcp_status);
+    TEST_ASSERT_EQUAL_INT(NET_E_INVAL, net_dhcp_measure(7, 10, &d));
+}
+
+/* `ifconfig usb0 down`: no address, not routable, frames dropped; up
+ * brings DHCP back. eth0 keeps the route throughout. */
+static void test_admin_down_up(void)
+{
+    if (!eth_ready()) {
+        TEST_IGNORE_MESSAGE("eth0 not up");
+    }
+    eth_base = net_get_driver_class(NET_IF_ETH);
+    attach_usb(true);
+    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip_if(NET_IF_USB,
+                                                  net_ip4_addr(192, 168, 81, 2),
+                                                  net_ip4_addr(255, 255, 255, 0), 0));
+    TEST_ASSERT_TRUE(net_iface_admin_up(NET_IF_USB));
+    TEST_ASSERT_EQUAL_INT(0, net_iface_set_admin(NET_IF_USB, false));
+    TEST_ASSERT_FALSE(net_iface_admin_up(NET_IF_USB));
+    struct net_info info;
+    TEST_ASSERT_EQUAL_INT(0, net_get_info_if(NET_IF_USB, &info));
+    TEST_ASSERT_EQUAL_UINT32(0, info.ip_addr);
+    TEST_ASSERT_FALSE(info.dhcp_enabled);
+    TEST_ASSERT_EQUAL_INT(NET_IF_ETH, net_default_iface());
+    /* Frames on the down interface do not reach lwIP. */
+    struct net_stats s0, s1;
+    net_get_stats_if(NET_IF_USB, &s0);
+    net_poll();
+    net_get_stats_if(NET_IF_USB, &s1);
+    TEST_ASSERT_EQUAL_UINT64(s0.rx_packets, s1.rx_packets);
+    /* A dhcp measurement refuses a down interface. */
+    struct net_dhcp_timing d;
+    TEST_ASSERT_EQUAL_INT(NET_E_NOT_INIT, net_dhcp_measure(NET_IF_USB, 10, &d));
+    TEST_ASSERT_EQUAL_INT(0, net_iface_set_admin(NET_IF_USB, true));
+    TEST_ASSERT_TRUE(net_iface_admin_up(NET_IF_USB));
+    TEST_ASSERT_EQUAL_INT(0, net_get_info_if(NET_IF_USB, &info));
+    TEST_ASSERT_TRUE(info.dhcp_enabled);
+    teardown();
+}
+
 /* Originated packets carry TTL 64, as Linux sends (lwIP default 255). */
 static void test_default_ttl_is_64(void)
 {
@@ -552,6 +663,9 @@ int test_suite_netif_multi(void)
     RUN_TEST(test_detach_leaves_eth0_default);
     RUN_TEST(test_attach_inits_driver_once);
     RUN_TEST(test_default_ttl_is_64);
+    RUN_TEST(test_dhcp_frame_type_parser);
+    RUN_TEST(test_dhcp_measure_phases);
+    RUN_TEST(test_admin_down_up);
     RUN_TEST(test_scatter_gather_send);
     RUN_TEST(test_rx_wake_hook);
     RUN_TEST(test_tx_ring_full_is_not_an_error);

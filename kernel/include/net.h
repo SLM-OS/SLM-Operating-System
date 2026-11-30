@@ -11,6 +11,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 /* -------------------------------------------------------------------------- */
 /* Error codes                                                                 */
@@ -287,9 +288,26 @@ uint32_t net_get_dhcp_bind_count_if(int idx);
 int net_iface_set_admin(int idx, bool up);
 bool net_iface_admin_up(int idx);
 
-/* Release the lease on idx and time a fresh DHCP bind (DISCOVER to
- * bound), in microseconds. Task context; needs net_pump. */
-int net_dhcp_measure_us(int idx, uint32_t timeout_ms, uint64_t *us_out);
+/*
+ * Release the lease on idx and time a fresh DHCP exchange. Task
+ * context (polls the stack itself). Times are microseconds since boot; a phase not
+ * seen is 0. DISCOVER/REQUEST are taken when the frame is handed to the
+ * driver, OFFER/ACK when the driver hands the frame to the net layer
+ * (on-the-wire order, the same points a capture on the DUT would see).
+ */
+struct net_dhcp_timing {
+    uint64_t start_us;      /* dhcp_start() */
+    uint64_t discover_us;   /* first DISCOVER sent */
+    uint64_t offer_us;      /* first OFFER received */
+    uint64_t request_us;    /* first REQUEST sent */
+    uint64_t ack_us;        /* first ACK received */
+    uint64_t bound_us;      /* bind seen by net_poll */
+};
+int net_dhcp_measure(int idx, uint32_t timeout_ms, struct net_dhcp_timing *out);
+
+/* DHCP message type (option 53: 1 DISCOVER, 2 OFFER, 3 REQUEST, 5 ACK,
+ * 6 NAK, ...) of an Ethernet/IPv4/UDP 67<->68 frame, or 0. */
+int net_dhcp_frame_type(const uint8_t *frame, size_t len);
 
 /**
  * Per-interface packet counters (net_get_stats() is the sum over all

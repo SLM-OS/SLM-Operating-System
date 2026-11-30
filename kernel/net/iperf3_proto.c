@@ -364,6 +364,15 @@ int iperf3_params_check(struct iperf3_params *p)
     return 0;
 }
 
+uint32_t iperf3_cpu_milli(uint64_t running_ticks, uint64_t wall_ticks)
+{
+    if (wall_ticks == 0) {
+        return 0;
+    }
+    uint64_t milli = running_ticks * 100000u / wall_ticks;
+    return milli > UINT32_MAX ? UINT32_MAX : (uint32_t)milli;
+}
+
 int32_t iperf3_stream_id(int index)
 {
     return index == 0 ? 1 : (int32_t)index + 2;
