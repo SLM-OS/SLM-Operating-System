@@ -109,6 +109,7 @@ int cmd_mboxclk(int argc, char **argv);
 
 #if defined(PLATFORM_JETSON_ORIN_NANO) && defined(ENABLE_NETWORKING)
 int cmd_rtldiag(int argc, char **argv);
+int cmd_rtl(int argc, char **argv);
 int cmd_xhcidiag(int argc, char **argv);
 int cmd_cdcdiag(int argc, char **argv);
 #endif

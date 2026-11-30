@@ -901,6 +901,9 @@ set(KERNEL_SOURCES
     # PCIe C8 / RJ45 power guard and boot decision (#25). Every platform,
     # so test_c8_guard.c runs the refusal paths on QEMU; no MMIO.
     kernel/drivers/pcie/pcie_c8_guard.c
+    # RTL8168H chip core (#25): portable, every platform, so the QEMU
+    # suite drives it through a fake register file (test_rtl8168_hw.c).
+    kernel/drivers/eth_rtl8169_hw.c
 
     # Inference-device abstraction (dispatcher always compiled;
     # CPU-MLP backend added under the ai_sched library when AI_SCHED=ON)
@@ -1319,9 +1322,10 @@ set(TEST_SOURCES
     kernel/tests/test_emc_hold.c
     # PCIe C8 / RJ45 power guard and boot decision (#25). Every platform.
     kernel/tests/test_c8_guard.c
-    # RTL8168 descriptor ring logic (#25). Pure, every platform; pending
-    # (ignored) until kernel/drivers/eth_rtl8169_ring.h exists.
+    # RTL8168 descriptor ring logic (#25). Pure, every platform.
     kernel/tests/test_rtl8168_ring.c
+    # RTL8168H chip core against a fake register file (#25). Every platform.
+    kernel/tests/test_rtl8168_hw.c
     kernel/tests/test_ga10b_netlist.c
     kernel/tests/test_ga10b_ctxsw_ucode.c
     kernel/tests/test_ga10b_acr_blob.c

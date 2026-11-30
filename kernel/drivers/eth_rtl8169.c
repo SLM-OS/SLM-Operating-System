@@ -1,176 +1,442 @@
 /*
- * Realtek RTL8169/RTL8168 Gigabit Ethernet Driver for Jetson Orin Nano
+ * eth_rtl8169.c - RTL8168H Ethernet on the Jetson Orin Nano RJ45 (#25).
  *
- * Stage 1 (this commit): scaffolding + PCIe probe canary.
- *   - Read vendor/device/revision via ECAM (no device registers touched).
- *   - Cache BAR2 address from config space.
- *   - Driver registers the net_driver struct but init() is still a stub
- *     that returns 0 without setting up rings. This lets the
- *     `rtldiag` shell command print probe results without risking a
- *     hardware fault while later stages are incomplete.
+ * Jetson glue around the portable hardware core (eth_rtl8169_hw.c):
  *
- * Stage 2 (next): read MAC address (IDR0..IDR5), TxConfig chip version,
- *                 PHYstatus, confirm Linux-programmed state survived kexec.
- * Stage 3:        RX descriptor ring + polled recv.
- * Stage 4:        TX descriptor ring + polled send with tx_reap.
- * Stage 5:        lwIP hookup + DHCP.
- * Stage 6:        live regression tests + cache coherence probes.
+ *   probe     rtl8169_register(), called by main.c only after the RJ45
+ *             boot decision (pcie_c8_nic_boot_hook) returned PCIE_C8_OK,
+ *             i.e. a UEFI-direct boot where C1's cold bring-up
+ *             (pcie_tegra234_c8_cold.c) powered C8, trained the link and
+ *             enumerated the NIC. BAR2 (4 KB registers) comes from C1's
+ *             enumeration result, not from a constant.
+ *   init      net_driver.init(): DMA memory, MSI-X vector 0 handler, the
+ *             chip bring-up (rtl_dev_open), and the `rtl_watch` task.
+ *             Does not wait for carrier.
+ *   data      send / recv / tx_reap from net_poll (lwIP core lock, IRQs
+ *             off on CPU 0): bounded, no print, no sleeping lock.
+ *   irq       MSI-X vector 0 through the DesignWare iMSI-RX (C1):
+ *             rtl_dev_irq acks, masks until the RX ring drains (NAPI),
+ *             and feeds LinkChg to net_driver_link_event().
+ *   watch     a task every 100 ms: PHYstatus poll (backstop for
+ *             LinkChg), link-up TxConfig patch, TX timeout / RX stall
+ *             detection and the chip reset, all in task context with IRQs
+ *             on.
  *
- * See docs/archive/plans/networking-expansion-plan.md §4 and GitHub issue #25.
+ * C8 guard: every entry point checks the software predicates first
+ * (pcie_c8_mmio_check() and tegra_pcie_c8_link_is_up()); a C8 that is
+ * not powered or whose link is down is never touched (an access raises
+ * "Unhandled Exception in EL3", #1235). After `c8 off` the driver goes
+ * quiet: link reads down, send returns NET_E_NO_DEVICE.
+ *
+ * DMA memory and coherency (docs/adr/0007-cross-cpu-coherency.md):
+ * whether C8's inbound path snoops the CPU caches depends on the SMMU
+ * stream attributes UEFI left, which SLM-OS does not program, so the
+ * driver assumes it does not:
+ *   - descriptor rings (2 x 16 KB) and the tally block live in the 2 MB
+ *     Normal Non-cacheable region (ncmem_alloc). Descriptors are 16 B,
+ *     four to a cache line; a cacheable ring would need line-granular
+ *     maintenance that would write the CPU's stale copy of a neighbour
+ *     descriptor over one the NIC just wrote.
+ *   - packet buffers (2 x 1024 x 2 KB) are ordinary cacheable pages:
+ *     TX payloads are cleaned to the PoC (DC CVAC) before the
+ *     descriptor is handed over; RX buffers are cleaned+invalidated
+ *     (DC CIVAC) once before the NIC first owns them and invalidated
+ *     again before each read. The CPU never writes an RX buffer, so no
+ *     dirty line can be written back over NIC data (kernel/CLAUDE.md
+ *     DMA rule). If the path does snoop, this maintenance is redundant
+ *     but harmless.
+ *   SLM-OS maps RAM identity (VA == PA) and programs no SMMU, so the
+ *   bus address of a buffer is its physical address.
  */
 
 #include "platform.h"
 
 #if defined(PLATFORM_JETSON_ORIN_NANO) && defined(ENABLE_NETWORKING)
 
-#include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
-#include "net.h"
-#include "net_driver.h"
+#include "cache.h"
 #include "debug.h"
 #include "eth_rtl8169.h"
+#include "eth_rtl8169_hw.h"
+#include "kprintf.h"
+#include "ncmem.h"
+#include "net.h"
+#include "net_driver.h"
 #include "pcie_c8_guard.h"
+#include "pcie_tegra194.h"
+#include "pmm.h"
+#include "sched.h"
+#include "shell.h"
+#include "task.h"
+#include "timer.h"
 
 /* -------------------------------------------------------------------------- */
-/* Tegra PCIe config-space accessors                                           */
-/*                                                                             */
-/* Tegra's PCIe RC is DesignWare-based and does NOT expose a flat ECAM:       */
-/*   - Bus 0 (RC itself, PCI bridge) config space is at DBI (0x2A080000).      */
-/*   - Bus 1+ (downstream) config space goes through the "config" window      */
-/*     at 0x2A000000, which is only 256 KB and iATU-retargeted — the RC       */
-/*     driver has to reprogram iATU per-bus access.                           */
-/*                                                                             */
-/* For Stage 1 we only probe bus 0 via DBI. Bus 1 (RTL8168) access requires   */
-/* iATU programming (Stage 2+) AND the RC being alive (tegra194-pcie's        */
-/* shutdown hook on kexec may have torn it down — see platform.h comment).    */
+/* Tegra PCIe C8 RC accessors for rtldiag (bus 0 through DBI, APPL).          */
 /* -------------------------------------------------------------------------- */
-
-/* Bus 0 device 0 function 0 — the RC bridge, read via DBI. */
 static uint32_t dbi_read32(uint16_t reg)
 {
     return *(volatile uint32_t *)(TEGRA_PCIE_C8_DBI_BASE + (reg & 0xFFC));
 }
 
-/* APPL controller wrapper register. LTSSM state and link debug live here. */
 static uint32_t appl_read32(uint32_t reg)
 {
     return *(volatile uint32_t *)(TEGRA_PCIE_C8_APPL_BASE + reg);
 }
 
-/* APPL register offsets (from Linux pcie-tegra194.c). The _EN /
- * _STATE_* bit decodes are consumed by the Stage 2 APPL link-up
- * check; kept here so the Stage 2 patch adds against the Stage 1
- * shape without re-introducing defines. */
-#define APPL_CTRL                  0x04
-#define APPL_CTRL_LTSSM_EN         (1u << 7)   /* Stage 2 */
-#define APPL_DEBUG                 0xD0
-#define APPL_DEBUG_LTSSM_STATE_MSK 0x1F8       /* Stage 2 — bits [8:3] */
-#define APPL_DEBUG_LTSSM_STATE_L0  0x11        /* Stage 2 — L0 link state */
+#define APPL_CTRL   0x04
+#define APPL_DEBUG  0xD0
 
 /* -------------------------------------------------------------------------- */
-/* Driver state                                                                */
+/* State                                                                       */
 /* -------------------------------------------------------------------------- */
-
 struct rtl8169_state {
     bool     probed;
     bool     registered;
+    bool     opened;
+    bool     watch_started;
+    int      last_init_rc;
 
-    /* Tegra RC state (populated early by rtl8169_probe_rc_alive) */
+    /* Tegra RC state (rtldiag) */
     bool     rc_alive;
-    uint16_t rc_bridge_vendor;    /* Expected 0x10DE (NVIDIA) */
-    uint16_t rc_bridge_device;    /* Expected 0x229c */
-    uint32_t appl_ctrl;           /* APPL_CTRL at probe time */
-    uint32_t appl_debug;          /* APPL_DEBUG (LTSSM state) at probe time */
+    uint16_t rc_bridge_vendor;
+    uint16_t rc_bridge_device;
+    uint32_t appl_ctrl;
+    uint32_t appl_debug;
 
-    /* PCI identity (cached from config space) */
+    /* PCI identity */
     uint16_t pci_vendor;
     uint16_t pci_device;
     uint8_t  pci_revision;
+    uint16_t pcie_devctl;       /* EP Device Control at probe (MRRS: C1 sets it) */
+    uintptr_t bar2;
+    uint64_t bar4;
 
-    /* Device register windows (CPU physical; MMIO-mapped identity in vmm.c) */
-    uint64_t bar2_phys;
-    uint64_t bar4_phys;
-
-    /* Device state (populated in Stage 2+) */
-    uint32_t mac_ver_raw;         /* TxConfig[30:20] & 0xfcf, 0 = not read */
-    uint8_t  mac_addr[6];
-    bool     mac_addr_valid;
-    bool     link_up;
+    uint8_t  probe_mac[6];
+    bool     probe_mac_valid;
+    uint16_t phy_mcu_ver;
 };
 
 static struct rtl8169_state g_rtl;
+static struct rtl_dev g_dev;
+
+static struct rtl_desc *g_tx_desc;
+static struct rtl_desc *g_rx_desc;
+static uint8_t *g_tally;
+static uint8_t *g_tx_buf[RTL_TX_RING_SIZE];
+static uint8_t *g_rx_buf[RTL_RX_RING_SIZE];
+static uint16_t g_tx_len[RTL_TX_RING_SIZE];
+
+/* C8 may be reached only while it is powered and its link is up. Both
+ * predicates are software flags (no MMIO). */
+static bool c8_ok(void)
+{
+    return pcie_c8_mmio_check() == PCIE_C8_OK && tegra_pcie_c8_link_is_up();
+}
 
 /* -------------------------------------------------------------------------- */
-/* net_driver ops (Stage 1 stubs — real impls come in later stages)            */
+/* Register access (BAR2, Device-nGnRE through vmm.c's RTL8169 window)         */
 /* -------------------------------------------------------------------------- */
+static uint8_t mmio_rd8(void *ctx, uint32_t off)
+{
+    return *(volatile uint8_t *)((uintptr_t)ctx + off);
+}
+
+static uint16_t mmio_rd16(void *ctx, uint32_t off)
+{
+    return *(volatile uint16_t *)((uintptr_t)ctx + off);
+}
+
+static uint32_t mmio_rd32(void *ctx, uint32_t off)
+{
+    return *(volatile uint32_t *)((uintptr_t)ctx + off);
+}
+
+static void mmio_wr8(void *ctx, uint32_t off, uint8_t v)
+{
+    *(volatile uint8_t *)((uintptr_t)ctx + off) = v;
+}
+
+static void mmio_wr16(void *ctx, uint32_t off, uint16_t v)
+{
+    *(volatile uint16_t *)((uintptr_t)ctx + off) = v;
+}
+
+static void mmio_wr32(void *ctx, uint32_t off, uint32_t v)
+{
+    *(volatile uint32_t *)((uintptr_t)ctx + off) = v;
+}
+
+static void mmio_udelay(void *ctx, uint32_t us)
+{
+    (void)ctx;
+    timer_busy_wait_us(us);
+}
+
+static struct rtl_io g_io = {
+    .ctx = NULL,
+    .rd8 = mmio_rd8, .rd16 = mmio_rd16, .rd32 = mmio_rd32,
+    .wr8 = mmio_wr8, .wr16 = mmio_wr16, .wr32 = mmio_wr32,
+    .udelay = mmio_udelay,
+};
+
+/* -------------------------------------------------------------------------- */
+/* DMA                                                                         */
+/* -------------------------------------------------------------------------- */
+static void dma_clean(const void *p, size_t n)
+{
+    cache_clean_range(p, n);
+}
+
+static void dma_invalidate(const void *p, size_t n)
+{
+    cache_invalidate_range(p, n);
+}
+
+static uint64_t dma_addr(const void *p)
+{
+    return (uint64_t)(uintptr_t)p;    /* identity map, no SMMU translation */
+}
+
+static const struct rtl_dma_ops g_dma = {
+    .clean = dma_clean,
+    .invalidate = dma_invalidate,
+    .to_dma = dma_addr,
+};
+
+/* 2 x 16 KB rings + tally in NC memory, 2 x 2 MB of buffers from PMM.
+ * Allocated once; never freed (kernel-lifetime device). */
+static int alloc_dma(void)
+{
+    if (g_tx_desc != NULL) {
+        return RTL_OK;
+    }
+    struct rtl_desc *tx = ncmem_alloc(RTL_TX_RING_SIZE * sizeof(struct rtl_desc), RTL_RING_ALIGN);
+    struct rtl_desc *rx = ncmem_alloc(RTL_RX_RING_SIZE * sizeof(struct rtl_desc), RTL_RING_ALIGN);
+    uint8_t *tally = ncmem_alloc(RTL_TALLY_BYTES, 64);
+    if (tx == NULL || rx == NULL || tally == NULL) {
+        ERROR("rtl8168: NC memory exhausted (rings need 32 KB, %lu used)",
+              (unsigned long)ncmem_used());
+        return RTL_E_NOMEM;
+    }
+    /* 64 KB chunks: 32 buffers each. */
+    const uint32_t per_chunk = (16u * 4096u) / RTL_BUF_STRIDE;
+    for (uint32_t i = 0; i < RTL_TX_RING_SIZE + RTL_RX_RING_SIZE; i += per_chunk) {
+        uint8_t *chunk = pmm_alloc_pages_low(16);
+        if (chunk == NULL) {
+            ERROR("rtl8168: out of pages for packet buffers");
+            return RTL_E_NOMEM;
+        }
+        for (uint32_t k = 0; k < per_chunk; k++) {
+            uint32_t idx = i + k;
+            uint8_t *b = chunk + k * RTL_BUF_STRIDE;
+            if (idx < RTL_TX_RING_SIZE) {
+                g_tx_buf[idx] = b;
+            } else {
+                g_rx_buf[idx - RTL_TX_RING_SIZE] = b;
+            }
+        }
+    }
+    g_tx_desc = tx;
+    g_rx_desc = rx;
+    g_tally = tally;
+    return RTL_OK;
+}
+
+/* -------------------------------------------------------------------------- */
+/* IRQ and watch task                                                          */
+/* -------------------------------------------------------------------------- */
+static void rtl_msi_handler(void *arg)
+{
+    if (!tegra_pcie_c8_link_is_up()) {
+        return;
+    }
+    rtl_dev_irq((struct rtl_dev *)arg);
+    /* Wake net_pump so the frames are taken now, not at its next 10 ms
+     * idle tick (IRQ-safe, atomics only). */
+    net_driver_rx_wake();
+}
+
+static void rtl_link_event(bool up);
+
+static uint32_t now_ms(void)
+{
+    uint64_t f = timer_get_frequency();
+    return f != 0 ? (uint32_t)(timer_get_count() / (f / 1000u)) : 0u;
+}
+
+static void rtl_watch_task(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        if (c8_ok()) {
+            (void)rtl_dev_watch(&g_dev, now_ms());
+        }
+        task_sleep_ms(RTL_WATCH_PERIOD_MS);
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+/* net_driver ops                                                              */
+/* -------------------------------------------------------------------------- */
+static int map_rc(int rc)
+{
+    switch (rc) {
+    case RTL_OK:            return NET_OK;
+    case RTL_E_BUSY:        return NET_E_BUSY;
+    case RTL_E_INVAL:       return NET_E_INVAL;
+    case RTL_E_NOMEM:       return NET_E_NO_MEM;
+    case RTL_E_TIMEOUT:     return NET_E_TIMEOUT;
+    case RTL_E_DEAD:
+    case RTL_E_UNSUPPORTED: return NET_E_NO_DEVICE;
+    default:                return NET_E_GENERIC;
+    }
+}
+
+static int rtl8169_drv_init_locked(void)
+{
+    if (!g_rtl.probed || !c8_ok()) {
+        return NET_E_NO_DEVICE;
+    }
+    if (g_rtl.opened) {
+        /* Already up (a second attach, or net restart): keep running. */
+        return NET_OK;
+    }
+    int rc = alloc_dma();
+    if (rc != RTL_OK) {
+        g_rtl.last_init_rc = rc;
+        return map_rc(rc);
+    }
+    g_dev.dma = &g_dma;
+    g_dev.tx_buf = g_tx_buf;
+    g_dev.rx_buf = g_rx_buf;
+    g_dev.tx_len = g_tx_len;
+    g_dev.link_event = rtl_link_event;
+    (void)rtl_dev_set_rings(&g_dev, g_tx_desc, RTL_TX_RING_SIZE, g_rx_desc, RTL_RX_RING_SIZE);
+    memset(g_tally, 0, RTL_TALLY_BYTES);
+    g_dev.cfg.tally_dma = dma_addr(g_tally);
+    /* Multicast: IPv4 all-hosts (224.0.0.1) only. */
+    static const uint8_t all_hosts[6] = { 0x01, 0x00, 0x5E, 0x00, 0x00, 0x01 };
+    g_dev.cfg.mar[0] = 0;
+    g_dev.cfg.mar[1] = 0;
+    rtl_mcast_hash_add(g_dev.cfg.mar, all_hosts);
+    g_dev.cfg.accept_mcast = true;
+
+    int mrc = tegra_pcie_c8_msi_set_handler(0, rtl_msi_handler, &g_dev);
+    rc = rtl_dev_open(&g_dev);
+    g_rtl.last_init_rc = rc;
+    if (rc != RTL_OK) {
+        ERROR("rtl8168: bring-up failed (%d, state %s)", rc,
+              rtl_state_name(g_dev.state));
+        return map_rc(rc);
+    }
+    g_rtl.opened = true;
+    g_rtl.phy_mcu_ver = rtl_hw_phy_mcu_code_ver(&g_dev.hw);
+    INFO("rtl8168: up, MAC %02x:%02x:%02x:%02x:%02x:%02x, rings %u/%u, MSI-X %s, "
+         "PHY MCU code 0x%04x",
+         g_dev.mac[0], g_dev.mac[1], g_dev.mac[2], g_dev.mac[3], g_dev.mac[4],
+         g_dev.mac[5], (unsigned)RTL_RX_RING_SIZE, (unsigned)RTL_TX_RING_SIZE,
+         mrc == TEGRA_PCIE_OK ? "vector 0" : "unavailable (polled)",
+         (unsigned)g_rtl.phy_mcu_ver);
+
+    if (!g_rtl.watch_started) {
+        struct task *t = task_create("rtl_watch", rtl_watch_task, NULL);
+        if (t != NULL) {
+            scheduler_add_task(t);
+            g_rtl.watch_started = true;
+        } else {
+            WARN("rtl8168: no watch task: link polling and recovery are off");
+        }
+    }
+    return NET_OK;
+}
+
+/*
+ * init() can be entered twice at once: net_init() and net_poll() both
+ * attach pending interface slots, and both saw the eth0 slot
+ * unattached on the first hardware boot (two "rtl8168: up" lines).
+ * The bring-up is not re-entrant, so callers take turns; the second
+ * finds the chip open and returns at once. init() runs outside the
+ * lwIP core lock with IRQs on, so waiting with yield() is allowed.
+ */
+static volatile uint32_t g_init_busy;
 
 static int rtl8169_drv_init(void)
 {
-    /* Stage 1: probe-only. A successful probe is enough to satisfy
-     * test_net_init_live's "link UP" check via link_status() returning
-     * false and the test skipping — the driver just needs to not fault
-     * on init. Stage 2 reads IDR/PHYstatus; Stage 3/4 set up rings. */
-    if (!g_rtl.probed) {
-        DEBUG_PRINT("rtl8169: init called before probe succeeded");
-        return -1;
+    while (__atomic_exchange_n(&g_init_busy, 1, __ATOMIC_ACQUIRE) != 0) {
+        yield();
     }
-    return 0;
+    int rc = rtl8169_drv_init_locked();
+    __atomic_store_n(&g_init_busy, 0, __ATOMIC_RELEASE);
+    return rc;
 }
 
 static int rtl8169_drv_send(const void *buf, size_t len)
 {
-    (void)buf; (void)len;
-    return -1;   /* NET_E_* values live in net.h; Stage 4 wires this up. */
+    if (!c8_ok()) {
+        return NET_E_NO_DEVICE;
+    }
+    if (len > RTL_TX_MAX_FRAME) {
+        return NET_E_TOO_LARGE;
+    }
+    return map_rc(rtl_dev_send(&g_dev, buf, len));
 }
 
 static int rtl8169_drv_recv(void *buf, size_t max_len)
 {
-    (void)buf; (void)max_len;
-    return 0;    /* No packet available (stub) */
+    if (!c8_ok()) {
+        return 0;
+    }
+    return rtl_dev_recv(&g_dev, buf, max_len);
+}
+
+static void rtl8169_drv_tx_reap(void)
+{
+    if (!c8_ok()) {
+        return;
+    }
+    (void)rtl_dev_tx_reap(&g_dev);
 }
 
 static void rtl8169_drv_get_mac(uint8_t mac[6])
 {
-    if (g_rtl.mac_addr_valid) {
-        for (int i = 0; i < 6; i++) mac[i] = g_rtl.mac_addr[i];
-    } else {
-        for (int i = 0; i < 6; i++) mac[i] = 0;
+    const uint8_t *src = g_rtl.opened ? g_dev.mac :
+                         (g_rtl.probe_mac_valid ? g_rtl.probe_mac : NULL);
+    for (int i = 0; i < 6; i++) {
+        mac[i] = src != NULL ? src[i] : 0;
     }
 }
 
+/* Carrier contract: cached value only (set by the IRQ handler and the
+ * watch task), no MMIO. */
 static bool rtl8169_drv_link_status(void)
 {
-    return g_rtl.link_up;
+    return tegra_pcie_c8_link_is_up() && rtl_dev_link_up(&g_dev);
 }
 
 static const struct net_driver rtl8169_driver = {
-    .name        = "rtl8169",
+    .name        = "rtl8168",
+    .iface       = NET_IF_ETH,     /* "eth0" */
+    .features    = 0,              /* checksums stay in lwIP this iteration */
     .init        = rtl8169_drv_init,
     .send        = rtl8169_drv_send,
     .recv        = rtl8169_drv_recv,
     .get_mac     = rtl8169_drv_get_mac,
     .link_status = rtl8169_drv_link_status,
-    .tx_reap     = NULL,   /* Stage 4 adds this */
+    .tx_reap     = rtl8169_drv_tx_reap,
 };
 
-/* -------------------------------------------------------------------------- */
-/* Probe                                                                       */
-/* -------------------------------------------------------------------------- */
+static void rtl_link_event(bool up)
+{
+    net_driver_link_event_from(&rtl8169_driver, up);
+}
 
-/* Lazy probe — called from the `rtldiag` shell command, NOT from
- * rtl8169_register() at boot. Reading APPL/DBI before knowing whether
- * the RC survived kexec risks an external abort that panics boot;
- * deferring until a user runs rtldiag keeps boot safe.
- *
- * Race-safe under concurrent `rtldiag` from multi-session shells:
- * the function only reads MMIO (no side effects) and writes the
- * same derived values into `g_rtl` regardless of which caller wins.
- * A concurrent reader via the accessors below could observe a
- * cosmetically torn view across fields, but no corruption can
- * result because all writers produce identical values. */
+/* -------------------------------------------------------------------------- */
+/* Probe and registration                                                      */
+/* -------------------------------------------------------------------------- */
 void rtl8169_refresh_rc_state(void)
 {
     /* C8 power guard (#25, pcie_c8_guard.h): an APPL or DBI read on an
@@ -190,32 +456,91 @@ void rtl8169_refresh_rc_state(void)
                       g_rtl.rc_bridge_vendor != 0x0000);
 }
 
+/* Endpoint config dword through C1's guarded accessor; ~0 on refusal. */
+static uint32_t ep_cfg(uint32_t off)
+{
+    uint32_t v = 0xFFFFFFFFu;
+    if (tegra_pcie_c8_read32(C8_REGION_EP_CFG, off, &v) != TEGRA_PCIE_OK) {
+        return 0xFFFFFFFFu;
+    }
+    return v;
+}
+
 static bool rtl8169_probe(void)
 {
-    /* Stage 1: boot-time probe is a no-op. The Stage 1 driver never
-     * touches MMIO, so this returns false unconditionally and the
-     * driver stays unregistered. Run `rtldiag` from the shell to
-     * read live RC state. Stage 2 replaces this with a real probe. */
-    return false;
+    if (!c8_ok()) {
+        WARN("rtl8168: C8 link is not up; RJ45 driver not registered");
+        return false;
+    }
+    struct tegra_pcie_c8_result r;
+    tegra_pcie_c8_last_result(&r);
+    uint32_t id = ep_cfg(0x00);
+    g_rtl.pci_vendor = (uint16_t)id;
+    g_rtl.pci_device = (uint16_t)(id >> 16);
+    g_rtl.pci_revision = (uint8_t)ep_cfg(0x08);
+    if (g_rtl.pci_vendor != RTL8169_PCI_VENDOR || g_rtl.pci_device != RTL8169_PCI_DEVICE) {
+        WARN("rtl8168: endpoint is %04x:%04x, not 10ec:8168", g_rtl.pci_vendor,
+             g_rtl.pci_device);
+        return false;
+    }
+    /* The register BAR: 4 KB memory BAR2, inside vmm.c's mapped window. */
+    uint64_t bar2 = r.bar_cpu[2];
+    if (bar2 == 0 || r.bar_is_io[2] || r.bar_size[2] != RTL8169_BAR2_SIZE ||
+        bar2 < RTL8169_BAR_WINDOW_BASE ||
+        bar2 + RTL8169_BAR2_SIZE > RTL8169_BAR_WINDOW_BASE + 0x200000u) {
+        WARN("rtl8168: BAR2 0x%llx (size 0x%llx) is not in the mapped window",
+             (unsigned long long)bar2, (unsigned long long)r.bar_size[2]);
+        return false;
+    }
+    g_rtl.bar2 = (uintptr_t)bar2;
+    g_rtl.bar4 = r.bar_cpu[4];
+    /* PCIe capability -> Device Control (MRRS is set by C1). */
+    uint32_t cap = (ep_cfg(0x34) & 0xFFu);
+    for (int guard = 0; cap >= 0x40 && cap < 0x100 && guard < 16; guard++) {
+        uint32_t hdr = ep_cfg(cap);
+        if ((hdr & 0xFFu) == 0x10u) {
+            g_rtl.pcie_devctl = (uint16_t)ep_cfg(cap + 8);
+            break;
+        }
+        cap = (hdr >> 8) & 0xFFu;
+    }
+
+    g_io.ctx = (void *)g_rtl.bar2;
+    rtl_hw_bind(&g_dev.hw, &g_io);
+    int rc = rtl_hw_identify(&g_dev.hw);
+    if (rc != RTL_OK) {
+        WARN("rtl8168: TxConfig 0x%08x is not an RTL8168H (%d)",
+             (unsigned)g_dev.hw.chip.txconfig, rc);
+        return false;
+    }
+    for (int i = 0; i < 6; i++) {
+        g_rtl.probe_mac[i] = mmio_rd8(g_io.ctx, RTL_MAC0 + (uint32_t)i);
+    }
+    g_rtl.probe_mac_valid = true;
+    g_rtl.probed = true;
+    INFO("rtl8168: %04x:%04x rev %02x, %s (r8168 CFG_METHOD_%u, r8169 VER_%u, XID %03x), "
+         "BAR2 0x%llx, MRRS %u",
+         g_rtl.pci_vendor, g_rtl.pci_device, g_rtl.pci_revision, g_dev.hw.chip.name,
+         (unsigned)g_dev.hw.chip.r8168_cfg, (unsigned)g_dev.hw.chip.r8169_mac_ver,
+         (unsigned)g_dev.hw.chip.xid, (unsigned long long)bar2,
+         128u << ((g_rtl.pcie_devctl >> 12) & 7u));
+    return true;
 }
 
 void rtl8169_register(void)
 {
     if (!rtl8169_probe()) {
-        /* Device absent or RC not ready — leave driver unregistered so
-         * net_init() runs with no driver, exactly like platforms that
-         * have ENABLE_NETWORKING off. */
         return;
     }
-
+    /* The RJ45 is the NET_IF_ETH slot ("eth0"); USB CDC-ECM has its own
+     * slot ("usb0"), so both can be up (#25 C3). */
     net_register_driver(&rtl8169_driver);
     g_rtl.registered = true;
 }
 
 /* -------------------------------------------------------------------------- */
-/* Diagnostic accessors                                                        */
+/* Diagnostic accessors (rtldiag)                                              */
 /* -------------------------------------------------------------------------- */
-
 bool rtl8169_is_probed(void) { return g_rtl.probed; }
 bool rtl8169_get_rc_alive(void) { return g_rtl.rc_alive; }
 uint16_t rtl8169_get_rc_bridge_vendor(void) { return g_rtl.rc_bridge_vendor; }
@@ -225,14 +550,261 @@ uint32_t rtl8169_get_appl_debug(void) { return g_rtl.appl_debug; }
 uint16_t rtl8169_get_pci_vendor(void) { return g_rtl.pci_vendor; }
 uint16_t rtl8169_get_pci_device(void) { return g_rtl.pci_device; }
 uint8_t  rtl8169_get_pci_revision(void) { return g_rtl.pci_revision; }
-uint64_t rtl8169_get_bar2(void) { return g_rtl.bar2_phys; }
-uint32_t rtl8169_get_mac_ver_raw(void) { return g_rtl.mac_ver_raw; }
+uint64_t rtl8169_get_bar2(void) { return g_rtl.bar2; }
+uint32_t rtl8169_get_mac_ver_raw(void)
+{
+    return g_rtl.probed ? g_dev.hw.chip.xid : 0;
+}
 
 const uint8_t *rtl8169_get_mac_address(void)
 {
-    return g_rtl.mac_addr_valid ? g_rtl.mac_addr : NULL;
+    if (g_rtl.opened) {
+        return g_dev.mac;
+    }
+    return g_rtl.probe_mac_valid ? g_rtl.probe_mac : NULL;
 }
 
-bool rtl8169_get_link_up(void) { return g_rtl.link_up; }
+bool rtl8169_get_link_up(void) { return rtl8169_drv_link_status(); }
+
+/* -------------------------------------------------------------------------- */
+/* `rtl` shell command                                                         */
+/* -------------------------------------------------------------------------- */
+static void emit_line(void *ctx, const char *line)
+{
+    (void)ctx;
+    shell_printf("%s\r\n", line);
+}
+
+static void rtl_cmd_status(void)
+{
+    const struct rtl_chip *c = &g_dev.hw.chip;
+    struct rtl_link l = rtl_link_decode(g_dev.phystatus);
+    shell_printf("chip:      %s, TxConfig 0x%08x, XID 0x%03x, r8168 CFG_METHOD_%u, r8169 VER_%u\r\n",
+                 c->name, (unsigned)c->txconfig, (unsigned)c->xid,
+                 (unsigned)c->r8168_cfg, (unsigned)c->r8169_mac_ver);
+    shell_printf("pci:       %04x:%04x rev %02x, BAR2 0x%llx, BAR4 0x%llx, DevCtl 0x%04x (MRRS %u)\r\n",
+                 g_rtl.pci_vendor, g_rtl.pci_device, g_rtl.pci_revision,
+                 (unsigned long long)g_rtl.bar2, (unsigned long long)g_rtl.bar4,
+                 g_rtl.pcie_devctl, 128u << ((g_rtl.pcie_devctl >> 12) & 7u));
+    const uint8_t *m = rtl8169_get_mac_address();
+    if (m != NULL) {
+        shell_printf("mac:       %02x:%02x:%02x:%02x:%02x:%02x\r\n",
+                     m[0], m[1], m[2], m[3], m[4], m[5]);
+    }
+    shell_printf("state:     %s (init rc %d), registered %s (eth0)\r\n",
+                 rtl_state_name(g_dev.state), g_rtl.last_init_rc,
+                 g_rtl.registered ? "yes" : "no");
+    shell_printf("link:      %s", l.up ? "up" : "down");
+    if (l.up) {
+        shell_printf(" %u Mb/s %s duplex, pause tx %s rx %s", l.speed_mbps,
+                     l.full_duplex ? "full" : "half", l.tx_pause ? "on" : "off",
+                     l.rx_pause ? "on" : "off");
+    }
+    shell_printf(" (PHYstatus 0x%02x)\r\n", (unsigned)g_dev.phystatus);
+    shell_printf("rings:     tx %u (cur %u dirty %u) rx %u (cur %u), irq masked %u\r\n",
+                 g_dev.tx.count, g_dev.tx.cur, g_dev.tx.dirty, g_dev.rx.count,
+                 g_dev.rx.cur, (unsigned)g_dev.irq_masked);
+    shell_printf("msi:       vector 0 deliveries %u\r\n", (unsigned)tegra_pcie_c8_msi_count());
+    shell_printf("phy mcu:   code version 0x%04x (r8168 expects 0x0083; SLM-OS loads no PHY code)\r\n",
+                 (unsigned)g_rtl.phy_mcu_ver);
+    shell_printf("reset:     last %s rc %d\r\n", rtl_reset_reason_name(g_dev.last_reset_reason),
+                 g_dev.last_reset_rc);
+}
+
+static void rtl_cmd_stats(void)
+{
+    const struct rtl_stats *s = &g_dev.st;
+    shell_printf("rx_packets %llu rx_bytes %llu tx_packets %llu tx_bytes %llu\r\n",
+                 (unsigned long long)s->rx_packets, (unsigned long long)s->rx_bytes,
+                 (unsigned long long)s->tx_packets, (unsigned long long)s->tx_bytes);
+    shell_printf("rx_errors %llu rx_crc_errors %llu rx_length_errors %llu rx_dropped %llu "
+                 "rx_vlan_dropped %llu rx_csum_hw_bad %llu rx_budget_stops %llu\r\n",
+                 (unsigned long long)s->rx_errors, (unsigned long long)s->rx_crc_errors,
+                 (unsigned long long)s->rx_length_errors, (unsigned long long)s->rx_dropped,
+                 (unsigned long long)s->rx_vlan_dropped, (unsigned long long)s->rx_csum_hw_bad,
+                 (unsigned long long)s->rx_budget_stops);
+    shell_printf("tx_busy %llu tx_doorbell_kicks %llu\r\n",
+                 (unsigned long long)s->tx_busy, (unsigned long long)s->tx_doorbell_kicks);
+    shell_printf("irqs %llu spurious %llu rx_fifo_over %llu rx_desc_unavail %llu "
+                 "linkchg %llu syserr %llu\r\n",
+                 (unsigned long long)s->irqs, (unsigned long long)s->irqs_spurious,
+                 (unsigned long long)s->irq_rx_fifo_over,
+                 (unsigned long long)s->irq_rx_desc_unavail,
+                 (unsigned long long)s->irq_linkchg, (unsigned long long)s->irq_syserr);
+    shell_printf("link_up_events %llu link_down_events %llu\r\n",
+                 (unsigned long long)s->link_up_events, (unsigned long long)s->link_down_events);
+    shell_printf("resets %llu tx_timeouts %llu rx_stalls %llu reset_failures %llu "
+                 "hw_flag_timeouts %u\r\n",
+                 (unsigned long long)s->resets, (unsigned long long)s->tx_timeouts,
+                 (unsigned long long)s->rx_stalls, (unsigned long long)s->reset_failures,
+                 (unsigned)g_dev.hw.flag_timeouts);
+}
+
+/* ethtool-shaped report of what the driver configured (fields SLM-OS
+ * has; the layout of `ethtool <if>`, -i, -c, -g, -k ': on' lines). */
+static void link_modes(const char *label, const char *pad, uint16_t adv, uint16_t gig,
+                       bool gig_full_bit11)
+{
+    const char *m[5];
+    int n = 0;
+    if (adv & 0x0020u) { m[n++] = "10baseT/Half"; }
+    if (adv & 0x0040u) { m[n++] = "10baseT/Full"; }
+    if (adv & 0x0080u) { m[n++] = "100baseT/Half"; }
+    if (adv & 0x0100u) { m[n++] = "100baseT/Full"; }
+    if (gig & (gig_full_bit11 ? 0x0800u : 0x0200u)) { m[n++] = "1000baseT/Full"; }
+    shell_printf("\t%s", label);
+    if (n == 0) {
+        shell_printf("Not reported\r\n");
+        return;
+    }
+    for (int i = 0; i < n; i++) {
+        if (i != 0 && (i % 2) == 0) {
+            shell_printf("\r\n\t%s", pad);
+        } else if (i != 0) {
+            shell_printf(" ");
+        }
+        shell_printf("%s", m[i]);
+    }
+    shell_printf("\r\n");
+}
+
+static const char *pause_str(uint16_t adv)
+{
+    bool sym = (adv & 0x0400u) != 0, asym = (adv & 0x0800u) != 0;
+    if (sym && asym) { return "Symmetric Receive-only"; }
+    if (sym) { return "Symmetric"; }
+    if (asym) { return "Transmit-only"; }
+    return "No";
+}
+
+static void rtl_cmd_ethtool(void)
+{
+    struct rtl_hw *hw = &g_dev.hw;
+    uint16_t bmcr = rtl_phy_std_read(hw, 0);
+    uint16_t adv = rtl_phy_std_read(hw, 4);
+    uint16_t lpa = rtl_phy_std_read(hw, 5);
+    uint16_t aner = rtl_phy_std_read(hw, 6);
+    uint16_t gctl = rtl_phy_std_read(hw, 9);
+    uint16_t gsts = rtl_phy_std_read(hw, 10);
+    rtl_mdio_write(hw, 0x1F, 0x0A43);
+    uint16_t physr = rtl_mdio_read(hw, 0x1A);
+    rtl_mdio_write(hw, 0x1F, 0);
+    struct rtl_link l = rtl_link_decode(g_io.rd8(g_io.ctx, RTL_PHYSTATUS));
+    shell_printf("Settings for eth0:\r\n");
+    shell_printf("\tSupported ports: [ TP ]\r\n");
+    link_modes("Supported link modes:   ", "                        ", 0x01E0u, 0x0200u, false);
+    shell_printf("\tSupported pause frame use: Symmetric Receive-only\r\n");
+    shell_printf("\tSupports auto-negotiation: Yes\r\n");
+    shell_printf("\tSupported FEC modes: Not reported\r\n");
+    link_modes("Advertised link modes:  ", "                        ", adv, gctl, false);
+    shell_printf("\tAdvertised pause frame use: %s\r\n", pause_str(adv));
+    shell_printf("\tAdvertised auto-negotiation: %s\r\n", (bmcr & 0x1000u) ? "Yes" : "No");
+    shell_printf("\tAdvertised FEC modes: Not reported\r\n");
+    if (l.up) {
+        link_modes("Link partner advertised link modes:  ",
+                   "                                     ", lpa, gsts, true);
+        shell_printf("\tLink partner advertised pause frame use: %s\r\n", pause_str(lpa));
+        shell_printf("\tLink partner advertised auto-negotiation: %s\r\n",
+                     (aner & 0x0001u) ? "Yes" : "No");
+        shell_printf("\tLink partner advertised FEC modes: Not reported\r\n");
+        shell_printf("\tSpeed: %uMb/s\r\n", l.speed_mbps);
+        shell_printf("\tDuplex: %s\r\n", l.full_duplex ? "Full" : "Half");
+    } else {
+        shell_printf("\tSpeed: Unknown!\r\n");
+        shell_printf("\tDuplex: Unknown! (255)\r\n");
+    }
+    shell_printf("\tAuto-negotiation: %s\r\n", (bmcr & 0x1000u) ? "on" : "off");
+    shell_printf("\tPort: Twisted Pair\r\n");
+    shell_printf("\tPHYAD: 0\r\n");
+    shell_printf("\tTransceiver: internal\r\n");
+    if (l.up) {
+        shell_printf("\tMDI-X: %s\r\n", (physr & 0x0002u) ? "off" : "on");
+    }
+    shell_printf("\tLink detected: %s\r\n", l.up ? "yes" : "no");
+    shell_printf("\r\n");
+    shell_printf("driver: eth_rtl8169\r\n");
+    shell_printf("version: 25.2\r\n");
+    shell_printf("firmware-version: \r\n");
+    shell_printf("expansion-rom-version: \r\n");
+    shell_printf("bus-info: 0008:01:00.0\r\n");
+    shell_printf("supports-statistics: yes\r\n");
+    shell_printf("supports-test: no\r\n");
+    shell_printf("supports-eeprom-access: no\r\n");
+    shell_printf("supports-register-dump: yes\r\n");
+    shell_printf("supports-priv-flags: no\r\n");
+    shell_printf("\r\n");
+    shell_printf("netlink error: Operation not supported\r\n");
+    shell_printf("\r\n");
+    shell_printf("Ring parameters for eth0:\r\n");
+    shell_printf("Pre-set maximums:\r\n");
+    shell_printf("RX:\t\t%u\r\n", (unsigned)RTL_RING_MAX);
+    shell_printf("RX Mini:\tn/a\r\n");
+    shell_printf("RX Jumbo:\tn/a\r\n");
+    shell_printf("TX:\t\t%u\r\n", (unsigned)RTL_RING_MAX);
+    shell_printf("Current hardware settings:\r\n");
+    shell_printf("RX:\t\t%u\r\n", g_dev.rx.count);
+    shell_printf("RX Mini:\tn/a\r\n");
+    shell_printf("RX Jumbo:\tn/a\r\n");
+    shell_printf("TX:\t\t%u\r\n", g_dev.tx.count);
+    shell_printf("\r\n");
+    uint16_t cp = (uint16_t)g_io.rd16(g_io.ctx, RTL_CPLUSCMD);
+    if (cp & RTL_CPCMD_RXVLAN) {
+        shell_printf("rx-vlan-offload: on\r\n");
+    }
+}
+
+int cmd_rtl(int argc, char **argv)
+{
+    const char *sub = argc > 1 ? argv[1] : "status";
+    int guard = pcie_c8_mmio_guard("rtl");
+    if (guard != PCIE_C8_OK) {
+        return guard;
+    }
+    if (!tegra_pcie_c8_link_is_up()) {
+        shell_printf("rtl: C8 link is down (%d)\r\n", TEGRA_PCIE_ERR_NO_LINK);
+        return TEGRA_PCIE_ERR_NO_LINK;
+    }
+    if (!g_rtl.probed) {
+        shell_printf("rtl: RTL8168 not probed (boot decision %d)\r\n",
+                     pcie_c8_nic_boot_result());
+        return NET_E_NO_DEVICE;
+    }
+    if (strcmp(sub, "status") == 0) {
+        rtl_cmd_status();
+    } else if (strcmp(sub, "stats") == 0) {
+        rtl_cmd_stats();
+    } else if (strcmp(sub, "regs") == 0) {
+        rtl_dump_mmio(&g_dev.hw, emit_line, NULL);
+    } else if (strcmp(sub, "phy") == 0) {
+        rtl_dump_phy(&g_dev.hw, emit_line, NULL);
+    } else if (strcmp(sub, "ethtool") == 0) {
+        rtl_cmd_ethtool();
+    } else if (strcmp(sub, "dump") == 0) {
+        /* Evidence capture: markers parsed by tools/c2_capture.py. */
+        shell_printf("=== rtl:mmio ===\r\n");
+        rtl_dump_mmio(&g_dev.hw, emit_line, NULL);
+        shell_printf("=== rtl:phy ===\r\n");
+        rtl_dump_phy(&g_dev.hw, emit_line, NULL);
+        shell_printf("=== rtl:ethtool ===\r\n");
+        rtl_cmd_ethtool();
+        shell_printf("=== rtl:status ===\r\n");
+        rtl_cmd_status();
+        shell_printf("=== rtl:stats ===\r\n");
+        rtl_cmd_stats();
+        shell_printf("=== rtl:end ===\r\n");
+    } else if (strcmp(sub, "reset") == 0) {
+        if (!g_rtl.opened) {
+            shell_printf("rtl: not initialised (net start first)\r\n");
+            return NET_E_NOT_INIT;
+        }
+        int rc = rtl_dev_reset(&g_dev, RTL_RESET_MANUAL);
+        shell_printf("rtl: reset rc %d, state %s\r\n", rc, rtl_state_name(g_dev.state));
+        return rc;
+    } else {
+        shell_printf("usage: rtl [status|stats|regs|phy|ethtool|dump|reset]\r\n");
+        return NET_E_INVAL;
+    }
+    return 0;
+}
 
 #endif /* PLATFORM_JETSON_ORIN_NANO && ENABLE_NETWORKING */
