@@ -53,6 +53,7 @@
   "value": 0.235
  },
  "iperf3_tcp_dut_rx": {
+  "malformed_intervals": 0,
   "retransmits": 0,
   "samples": [
    939.5,
@@ -116,10 +117,12 @@
    936.4,
    946.4
   ],
+  "tcp_mss": 1448,
   "unit": "Mbit/s",
   "value": 941.4
  },
  "iperf3_tcp_dut_tx": {
+  "malformed_intervals": 0,
   "retransmits": 0,
   "samples": [
    930.7,
@@ -183,12 +186,15 @@
    932.2,
    932.0
   ],
+  "tcp_mss": 1448,
   "unit": "Mbit/s",
   "value": 931.5
  },
  "iperf3_udp_dut_rx": {
   "jitter_ms": 0.011234072612081057,
   "lost_percent": 0,
+  "malformed_intervals": 0,
+  "omitted_interval_lost_packets": 0,
   "samples": [
    950.0,
    950.0,
@@ -257,6 +263,8 @@
  "iperf3_udp_dut_tx": {
   "jitter_ms": 0.01410980510896652,
   "lost_percent": 0,
+  "malformed_intervals": 0,
+  "omitted_interval_lost_packets": 3069,
   "samples": [
    925.9,
    926.5,

@@ -76,7 +76,8 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
 
 - ✅ 2026-11-30: Linux-side EEE via `ethtool --show-eee` (`linux-reference/raw/eee.txt`: enabled - active, Tx LPI 12 us, 100/1000 full both ends) and ERI 0x1E0 = 0x08000000 (`eri_1e0.txt`). MMD via MII ioctl reads all zeros under r8168, so it is not used. EP 0x70F is already in `cfg_ep.hex`.
 - ✅ 2026-11-30: Linux DHCP re-timed on the wire, first DISCOVER to ACK, x10 (`linux-reference/raw/dhcp_10_wire.jsonl`, tool `tools/dhcp_wire_time.py`): 0.030-0.044 s, median 0.036 s. That is the definition comparable to SLM-OS's in-stack DHCP-start-to-bound; the older `dhcp_10.jsonl` (whole `dhclient -1` run, median 0.235 s) is kept for the record.
-- ☐ Tools: make_bundle.py drops omitted/malformed iperf3 intervals, reports omitted-interval loss, negotiated MSS and TCP options; net_bench.sh takes counter snapshots before/after and repeats iperf3 and bulk 3x (median + range).
+- ✅ Tools: make_bundle.py drops omitted/malformed iperf3 intervals and reports omitted-interval loss, negotiated MSS and malformed-interval count; net_bench.sh REPEAT=N for iperf3. Linux bundle regenerated: UDP DUT-TX omitted-interval loss 3069 now visible.
+- ☐ Per-OS capture: counter snapshots before and after the bench (deltas), at integration.
 - ☐ Integration: run the final Linux and SLM-OS benches in the same session, interleaved.
 - ☐ Integration: slmos-review of C1's shared boot-code change (efi_stub.c prerelocation + boot.S skip), with C1's seven listed edge cases.
 

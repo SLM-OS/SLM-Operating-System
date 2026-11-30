@@ -22,10 +22,15 @@ ping)
   ssh "$SRV" "ping -c 1000 -i 0.05 -W 1 $DUT" > "$OUT/ping_1000.txt"
   ;;
 iperf)
-  for t in "tcp_dut_rx:" "tcp_dut_tx:-R" "udp_dut_rx:-u -b 950M" "udp_dut_tx:-u -b 950M -R"; do
-    name=${t%%:*}; opts=${t#*:}
-    ssh "$SRV" "iperf3 -c $DUT -t 60 -O 2 -J $opts" > "$OUT/iperf3_$name.json"
-    sleep 3
+  # REPEAT=N (default 1): run N passes; pass 1 keeps the canonical file
+  # names, later passes are saved as iperf3_<name>.runK.json
+  for k in $(seq 1 "${REPEAT:-1}"); do
+    for t in "tcp_dut_rx:" "tcp_dut_tx:-R" "udp_dut_rx:-u -b 950M" "udp_dut_tx:-u -b 950M -R"; do
+      name=${t%%:*}; opts=${t#*:}
+      f="$OUT/iperf3_$name.json"; [ "$k" -gt 1 ] && f="$OUT/iperf3_$name.run$k.json"
+      ssh "$SRV" "iperf3 -c $DUT -t 60 -O 2 -J $opts" > "$f"
+      sleep 3
+    done
   done
   ;;
 bulk)

@@ -70,17 +70,28 @@ def main():
             b["iperf3_" + name] = axis(None, "Mbit/s", error=d["error"])
             continue
         e = d["end"]
-        per_s = [round(iv["sum"]["bits_per_second"] / 1e6, 1) for iv in d.get("intervals", [])
-                 if not iv["sum"].get("omitted")]
+        ivs = d.get("intervals", [])
+        # keep only full 1 s measured intervals; malformed ones (seconds != ~1)
+        # and omitted (warm-up) ones are excluded from the samples
+        per_s = [round(iv["sum"]["bits_per_second"] / 1e6, 1) for iv in ivs
+                 if not iv["sum"].get("omitted") and abs(iv["sum"].get("seconds", 1) - 1) < 0.1]
+        malformed = sum(1 for iv in ivs if not iv["sum"].get("omitted")
+                        and abs(iv["sum"].get("seconds", 1) - 1) >= 0.1)
+        omit_lost = sum(iv["sum"].get("lost_packets", 0) for iv in ivs if iv["sum"].get("omitted"))
+        start = d.get("start", {})
+        mss = start.get("tcp_mss_default") or start.get("test_start", {}).get("tcp_mss")
         if name.startswith("tcp"):
             s = e["sum_received"]
             b["iperf3_" + name] = axis(round(s["bits_per_second"] / 1e6, 1), "Mbit/s", per_s,
-                                       retransmits=e.get("sum_sent", {}).get("retransmits"))
+                                       retransmits=e.get("sum_sent", {}).get("retransmits"),
+                                       tcp_mss=mss, malformed_intervals=malformed)
         else:
             s = e["sum"]
             b["iperf3_" + name] = axis(round(s["bits_per_second"] / 1e6, 1), "Mbit/s", per_s,
                                        lost_percent=s.get("lost_percent"),
-                                       jitter_ms=s.get("jitter_ms"))
+                                       jitter_ms=s.get("jitter_ms"),
+                                       omitted_interval_lost_packets=omit_lost,
+                                       malformed_intervals=malformed)
 
     # bulk
     for name in ("bulk_to_dut", "bulk_from_dut"):
