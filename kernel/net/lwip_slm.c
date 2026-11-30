@@ -951,6 +951,18 @@ uint32_t net_get_dhcp_bind_count_if(int idx) {
     return s ? s->dhcp_bind_count : 0;
 }
 
+/* Boot-clock time of the last DHCP bind on idx (#25 boot timing), 0 if none. */
+uint64_t net_get_dhcp_bound_us_if(int idx) {
+    struct net_if_slot *s = slot_at(idx);
+    if (s == NULL) {
+        return 0;
+    }
+    sys_prot_t lev = lwip_core_lock();
+    uint64_t us = s->bound_us;
+    lwip_core_unlock(lev);
+    return us;
+}
+
 uint32_t net_get_dhcp_bind_count(void) {
     uint32_t n = 0;
     for (int i = 0; i < NET_IF_COUNT; i++) {

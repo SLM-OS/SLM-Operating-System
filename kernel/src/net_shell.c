@@ -487,6 +487,11 @@ static int cmd_net(int argc, char *argv[]) {
             shell_printf("  Interface: %s\n", net_iface_name(i));
             shell_printf("    IP Address: %s\n", ip_str);
             shell_printf("    Link: %s\n", info.link_up ? "connected" : "disconnected");
+            uint64_t bus = net_get_dhcp_bound_us_if(i);
+            if (bus != 0) {
+                shell_printf("    DHCP bound at: %u.%06u s (boot clock)\n",
+                             (unsigned)(bus / 1000000u), (unsigned)(bus % 1000000u));
+            }
             /* Carrier counters (#25), for link-flap and cable tests. */
             struct net_link_stats ls;
             if (net_get_link_stats_if(i, &ls) == 0) {

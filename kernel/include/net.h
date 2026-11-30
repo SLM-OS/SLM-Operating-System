@@ -281,6 +281,8 @@ int net_set_static_ip_if(int idx, uint32_t ip_addr, uint32_t netmask,
 int net_enable_dhcp_if(int idx);
 int net_get_link_stats_if(int idx, struct net_link_stats *out);
 uint32_t net_get_dhcp_bind_count_if(int idx);
+/* Microseconds since boot of the last DHCP bind on idx; 0 if none. */
+uint64_t net_get_dhcp_bound_us_if(int idx);
 
 /*
  * Carrier-change log (#25). One entry per carrier change the net layer
