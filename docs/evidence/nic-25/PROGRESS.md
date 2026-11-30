@@ -7,9 +7,10 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
 | Topic | Decision |
 |-------|----------|
 | kexec path | Must not crash; refuses cleanly with a clear diagnostic (working is optional) |
-| iperf3 / bulk-transfer host | test-pc running Ubuntu (chosen); see "Lab host status" below |
+| iperf3 / bulk-transfer host | test-pc running Ubuntu 192.168.4.136 (back up 2026-11-30 after John fixed the SSD; iperf3 3.16 installed by .deb because apt is blocked by a half-installed kernel package) |
 | SLM-OS throughput tool | SLM-OS gains a minimal iperf3-protocol client and server (TCP + UDP, `-R`, `-t`), so one stock iperf3 on the lab host drives both bundles |
 | Link flap | Operator pulls and replugs the RJ45 on cue; Linux flaps batched with the remaining Linux bench run |
+| 1 GB transfer axis | Raw-TCP protocol in `tools/bulk_xfer.py` (DUT :5002 receive into RAM + sha reply; DUT sends back to server :5003). `xput` is hex-framed over the shell and can't be compared; C3 implements this protocol in SLM-OS |
 | Bundle format | `bundle.json` (one key per axis, numbers, units, raw sample arrays) + `raw/` text dumps (`NAME ADDR VALUE` lines); one capture script per OS; shared `scrub.py` for the blind critic |
 
 ## Benchmark facts found while capturing the Linux reference
@@ -38,12 +39,12 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
 
 | Comp | Status | Iter | Last critic verdict | Outstanding | Evidence |
 |------|--------|------|---------------------|-------------|----------|
-| Linux reference | ☐ partial | n/a | n/a | iperf3, ping×1000, 1 GB, DHCP×10 (blocked on a lab host), link flap (operator cue) | `linux-reference/raw/` |
+| Linux reference | ☐ all but flap | n/a | n/a | link flap (operator cue after noon 2026-11-30) | `linux-reference/bundle.json`, `raw/` |
 | C1 PCIe C8 cold bring-up | ☐ | 0 | n/a | n/a | n/a |
 | C2 RTL8168 driver | ☐🔗 | 0 | n/a | requires C1 | n/a |
 | C3 Network integration + perf | ☐🔗 | 0 | n/a | requires C1, C2, lab host | n/a |
 | C4 Robustness + boot paths | ☐ | 0 | n/a | n/a | n/a |
-| C5 Tests + docs | ☐ | 0 | n/a | n/a | n/a |
+| C5 Tests + docs | ☐ iter 1 built | 1 | n/a | n/a | n/a |
 
 ### Linux reference: done so far
 
@@ -51,7 +52,12 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
 - ✅ DT supplies + regulator/GPIO state: `linux-reference/raw/dt_supplies.txt`
 - ✅ ethtool / ip -s link / dmesg / interrupts: `linux-reference/raw/`
 - ✅ 10/10 cold boots linked at 1000 Mb/s. Power-on to first ping on the RJ45 address: min 58.29 s, median 61.05 s, max 62.52 s. Kernel-relative C8 L0 12.8-15.5 s; r8168 link up 21.2-25.2 s; link-up to DHCP lease 0.10-0.78 s: `linux-reference/raw/cold_boots.jsonl`
-- ☐ DHCP time to lease ×10 (isolated), ping -c 1000, iperf3 TCP/UDP both ways 60 s, 1 GB transfer: need a wired Linux lab host
+- ✅ Network bench (2026-11-30, server test-pc Ubuntu 6.17 at 1000 Mb/s, driven from the server; nano-2 Wi-Fi and USB adapter down so only the RJ45 carries traffic; tools `net_bench.sh`, `bulk_xfer.py`, `make_bundle.py`):
+  - DHCP ×10 (`dhclient -1`, NM unmanaged): median 0.235 s, 9/10 at 0.20-0.34 s, one 5.12 s (client retransmit)
+  - ping -c 1000 -i 0.05 from server: 0% loss; RTT p50 0.530, p99 0.543, max 0.591 ms
+  - iperf3 60 s: TCP DUT-RX 941.4, DUT-TX 931.5 Mbit/s (0 retransmits); UDP -b 950M DUT-RX 950.0, DUT-TX 926.0 Mbit/s, 0% loss. 90% TCP floor for SLM-OS: 847.3 RX / 838.4 TX Mbit/s
+  - 1 GiB bulk (OS-neutral raw-TCP protocol in `bulk_xfer.py`, DUT stores in RAM, sha256 checked): to DUT 9.127 s (941.1 Mbit/s), from DUT 9.172 s (936.5 Mbit/s), both sha match
+  - NIC error counters after the bench: all 0
 - ☐ Link down/up: operator cue
 
 ## Lab host status
