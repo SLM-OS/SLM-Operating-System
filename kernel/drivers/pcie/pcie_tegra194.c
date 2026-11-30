@@ -27,7 +27,9 @@
 #include "gic.h"
 #include "timer.h"
 
-/* SPI 357 = "msi" interrupt of pcie@140a0000 (tegra234.dtsi). */
+/* SPI 356 = "intr", SPI 357 = "msi" of pcie@140a0000 (tegra234.dtsi). */
+#define C8_INTR_SPI         356u
+#define C8_INTR_INTID       (C8_INTR_SPI + GIC_SPI_START)
 #define C8_MSI_SPI          357u
 #define C8_MSI_INTID        (C8_MSI_SPI + GIC_SPI_START)
 #define C8_DBI_MSI_STATUS   (TEGRA_PCIE_C8_DBI_BASE + 0x830u)
@@ -144,6 +146,7 @@ static int op_gpio_drive(uintptr_t b, bool high)
 
 static void op_udelay(uint32_t us) { timer_busy_wait_us(us); }
 static uint64_t op_counter(void) { return timer_get_count(); }
+static uint64_t op_counter_hz(void) { return timer_get_frequency(); }
 static uint64_t op_now_us(void)
 {
     uint64_t f = timer_get_frequency();
@@ -174,6 +177,30 @@ static void c8_msi_isr(void)
 }
 
 static int g_irq_attached;
+static int g_intr_attached;
+
+static void c8_intr_isr(void)
+{
+    tegra_pcie_c8_intr_dispatch();
+}
+
+static int op_intr_attach(void)
+{
+    if (__atomic_load_n(&g_intr_attached, __ATOMIC_ACQUIRE)) {
+        return 0;
+    }
+    if (gic_register_handler(C8_INTR_INTID, c8_intr_isr) < 0) {
+        return -1;
+    }
+    gic_enable_irq(C8_INTR_INTID);
+    __atomic_store_n(&g_intr_attached, 1, __ATOMIC_RELEASE);
+    return 0;
+}
+
+static void op_intr_disable(void)
+{
+    gic_disable_irq(C8_INTR_INTID);
+}
 
 static int op_irq_attach(void)
 {
@@ -207,7 +234,10 @@ const struct tegra_pcie_c8_ops tegra_pcie_c8_real_ops = {
     .udelay = op_udelay,
     .now_us = op_now_us,
     .counter = op_counter,
+    .counter_hz = op_counter_hz,
     .irq_attach = op_irq_attach,
+    .intr_attach = op_intr_attach,
+    .intr_disable = op_intr_disable,
     .msi_target = op_msi_target,
 };
 
@@ -229,6 +259,7 @@ static void st_wr8(uintptr_t a, uint8_t v) { (void)a; (void)v; }
 static void st_udelay(uint32_t us) { (void)us; }
 static uint64_t st_zero(void) { return 0; }
 static int st_irq(void) { return -1; }
+static void st_void(void) { }
 static uint32_t st_msi(void) { return 0; }
 
 const struct tegra_pcie_c8_ops tegra_pcie_c8_real_ops = {
@@ -239,8 +270,9 @@ const struct tegra_pcie_c8_ops tegra_pcie_c8_real_ops = {
     .dt_read = st_dt, .gpio_drive = st_gdrive, .gpio_read = st_gread,
     .rd32 = st_rd32, .wr32 = st_wr32, .rd16 = st_rd16, .wr16 = st_wr16,
     .rd8 = st_rd8, .wr8 = st_wr8,
-    .udelay = st_udelay, .now_us = st_zero, .counter = st_zero,
-    .irq_attach = st_irq, .msi_target = st_msi,
+    .udelay = st_udelay, .now_us = st_zero, .counter = st_zero, .counter_hz = st_zero,
+    .irq_attach = st_irq, .intr_attach = st_irq, .intr_disable = st_void,
+    .msi_target = st_msi,
 };
 
 #endif /* PLATFORM_JETSON_ORIN_NANO */

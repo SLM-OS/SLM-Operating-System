@@ -12637,9 +12637,14 @@ static void c8_print_result(const struct tegra_pcie_c8_result *r)
                         r->bar_is_io[b] ? "I/O" : "MEM");
         }
     }
-    uart_printf("  msi:         addr=0x%08x irq_rc=%d count=%u wait=%u us\r\n",
+    uart_printf("  msi:         addr=0x%08x irq_rc=%d first=%u (%u us) burst=%u/%u "
+                "lat_ns min=%u med=%u p99=%u max=%u\r\n",
                 (unsigned)r->msi_addr, r->irq_rc, (unsigned)r->irq_count,
-                (unsigned)r->irq_wait_us);
+                (unsigned)r->irq_wait_us, (unsigned)r->irq_burst_ok, (unsigned)r->irq_burst_n,
+                (unsigned)r->irq_lat_min_ns, (unsigned)r->irq_lat_med_ns,
+                (unsigned)r->irq_lat_p99_ns, (unsigned)r->irq_lat_max_ns);
+    uart_printf("  intr:        spi356=%u aer_root_errors=%u\r\n",
+                (unsigned)tegra_pcie_c8_intr_count(), (unsigned)tegra_pcie_c8_root_err_count());
 }
 
 static void c8_print_bpmp_state(void)
@@ -12696,6 +12701,7 @@ int cmd_c8(int argc, char *argv[])
                     (unsigned)*(volatile uint32_t *)(TEGRA234_PINMUX_AON_BASE + 0x3028u));
         if (strcmp(sub, "status") == 0) {
             c8_print_result(&r);
+            tegra_pcie_c8_print_timeline(&r);
             struct pcie_tegra_snapshot s;
             pcie_tegra_read_snapshot(&s);
             if (s.powered) {

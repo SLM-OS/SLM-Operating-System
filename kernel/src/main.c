@@ -125,6 +125,12 @@ static void main_task_func(void *arg)
  * BSS clear in boot.S. */
 volatile uint32_t slmos_boot_source = BOOT_SOURCE_DIRECT;
 
+/* Boot timeline counters (boot_source.h). 1 = not recorded. */
+volatile uint64_t slmos_ts_efi_entry = 1;
+volatile uint64_t slmos_ts_efi_exit = 1;
+volatile uint64_t slmos_ts_kernel_entry = 1;
+volatile uint32_t slmos_efi_prerelocated = SLMOS_PRERELOCATED_NO;
+
 /*
  * kernel_main - Main kernel entry point
  *
@@ -134,6 +140,7 @@ volatile uint32_t slmos_boot_source = BOOT_SOURCE_DIRECT;
  */
 void kernel_main(void *dtb)
 {
+    slmos_ts_kernel_entry = slmos_read_counter();
 #if defined(PLATFORM_JETSON_ORIN_NANO) && defined(JETSON_REBOOT_CHECKPOINT)
     /*
      * CHECKPOINT TEST: Trigger immediate reboot via PSCI.
