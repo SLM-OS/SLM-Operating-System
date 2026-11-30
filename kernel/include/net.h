@@ -282,6 +282,15 @@ int net_enable_dhcp_if(int idx);
 int net_get_link_stats_if(int idx, struct net_link_stats *out);
 uint32_t net_get_dhcp_bind_count_if(int idx);
 
+/* `ifconfig <if> down|up`: down releases the lease, takes the netif
+ * down and out of the route choice; up restarts DHCP. */
+int net_iface_set_admin(int idx, bool up);
+bool net_iface_admin_up(int idx);
+
+/* Release the lease on idx and time a fresh DHCP bind (DISCOVER to
+ * bound), in microseconds. Task context; needs net_pump. */
+int net_dhcp_measure_us(int idx, uint32_t timeout_ms, uint64_t *us_out);
+
 /**
  * Per-interface packet counters (net_get_stats() is the sum over all
  * interfaces). Zeroed for a bad index.

@@ -1,0 +1,24 @@
+3: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP
+    link/ether 3c:6d:66:b5:49:08 brd ff:ff:ff:ff:ff:ff
+    RX:   bytes  packets errors dropped  missed   mcast
+    16328728912 11008863 0 0 0 8
+    RX errors:    length    crc   frame    fifo overrun
+                  0 0 0 0 0
+    TX:   bytes  packets errors dropped carrier collsns
+    16490093289 13720907 0 0 0 0
+    TX errors:   aborted   fifo  window heartbt transns
+                 0 0 0 0 0
+NIC statistics:
+     tx_packets: 13720899
+     rx_packets: 11008805
+     tx_errors: 0
+     rx_errors: 0
+     rx_missed: 0
+     align_errors: 0
+     tx_single_collisions: 0
+     tx_multi_collisions: 0
+     unicast: 11007788
+     broadcast: 1067
+     multicast: 8
+     tx_aborted: 0
+     tx_underrun: 0

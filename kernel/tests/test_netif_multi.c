@@ -19,6 +19,8 @@
 #include "arch/sys_arch.h"   /* sys_now() */
 #include "lwip/netif.h"
 #include "lwip/ip4_addr.h"
+#include "lwip/opt.h"   /* IP_DEFAULT_TTL */
+#include "lwip/pbuf.h"
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -348,6 +350,126 @@ static void test_detach_leaves_eth0_default(void)
     TEST_ASSERT_TRUE(net_iface_attached(NET_IF_ETH));
 }
 
+/*
+ * Attach runs a driver's init() exactly once even when a second
+ * attacher (net_pump's net_poll racing the shell's net_init, as seen
+ * on hardware) gets in while the first is still inside init(). The
+ * fake init() re-enters the attach step to play the second caller.
+ */
+extern int net_test_attach_pending(void);
+static int race_inits;
+static int race_nested_attached;
+static int race_init(void)
+{
+    race_inits++;
+    race_nested_attached = net_test_attach_pending();
+    return 0;
+}
+
+static const struct net_driver race_usb = {
+    .name = "test-race-usb",
+    .init = race_init,
+    .send = usb_send,
+    .recv = usb_recv,
+    .get_mac = usb_get_mac,
+    .link_status = usb_link,
+    .iface = NET_IF_USB,
+};
+
+static void test_attach_inits_driver_once(void)
+{
+    if (!eth_ready()) {
+        TEST_IGNORE_MESSAGE("eth0 not up");
+    }
+    eth_base = net_get_driver_class(NET_IF_ETH);
+    race_inits = 0;
+    race_nested_attached = -1;
+    usb_carrier = false;
+    net_register_driver(&race_usb);
+    TEST_ASSERT_EQUAL_INT(1, net_test_attach_pending());
+    TEST_ASSERT_EQUAL_INT(1, race_inits);
+    TEST_ASSERT_EQUAL_INT(0, race_nested_attached);   /* nested caller skipped */
+    TEST_ASSERT_TRUE(net_iface_attached(NET_IF_USB));
+    /* Later attach passes leave an attached slot alone. */
+    TEST_ASSERT_EQUAL_INT(0, net_test_attach_pending());
+    net_poll();
+    TEST_ASSERT_EQUAL_INT(1, race_inits);
+    teardown();
+}
+
+/*
+ * Scatter-gather TX: a driver with send_sg gets the pbuf chain as
+ * segments that add up to the frame; NET_TX_HELD keeps the chain alive
+ * until net_driver_tx_release(). Driven with a broadcast ping on a
+ * fake usb0 (no ARP needed).
+ */
+static unsigned sg_calls, sg_nseg;
+static size_t sg_total, sg_sum;
+static void *sg_token;
+static int sg_mode;   /* 0: copied, 1: held */
+static int sg_send(const struct net_tx_seg *segs, unsigned nseg, size_t total, void *token)
+{
+    sg_calls++;
+    sg_nseg = nseg;
+    sg_total = total;
+    sg_sum = 0;
+    for (unsigned i = 0; i < nseg; i++) {
+        sg_sum += segs[i].len;
+    }
+    sg_token = token;
+    return sg_mode ? NET_TX_HELD : 0;
+}
+
+static const struct net_driver sg_usb = {
+    .name = "test-sg-usb",
+    .init = usb_init,
+    .send = usb_send,
+    .recv = usb_recv,
+    .get_mac = usb_get_mac,
+    .link_status = usb_link,
+    .iface = NET_IF_USB,
+    .send_sg = sg_send,
+};
+
+static void test_scatter_gather_send(void)
+{
+    if (!eth_ready()) {
+        TEST_IGNORE_MESSAGE("eth0 not up");
+    }
+    eth_base = net_get_driver_class(NET_IF_ETH);
+    usb_carrier = true;
+    net_register_driver(&sg_usb);
+    net_poll();
+    TEST_ASSERT_TRUE(net_iface_attached(NET_IF_USB));
+    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip_if(NET_IF_USB,
+                                                  net_ip4_addr(192, 168, 80, 2),
+                                                  net_ip4_addr(255, 255, 255, 0), 0));
+    uint32_t sent_before = usb_sent;
+    sg_calls = 0;
+    sg_mode = 1;
+    (void)net_ping(net_ip4_addr(192, 168, 80, 255), 9, NULL, NULL);
+    TEST_ASSERT_EQUAL_UINT(1, sg_calls);
+    TEST_ASSERT_EQUAL_UINT32(sent_before, usb_sent);     /* no flattened send() */
+    TEST_ASSERT_EQUAL_UINT(sg_total, sg_sum);
+    TEST_ASSERT_EQUAL_UINT(14 + 20 + 8 + 32, sg_total);  /* eth + ip + icmp + payload */
+    TEST_ASSERT_TRUE(sg_nseg >= 1);
+    TEST_ASSERT_NOT_NULL(sg_token);
+    struct pbuf *held = sg_token;
+    TEST_ASSERT_EQUAL_INT(1, held->ref);                 /* only our hold is left */
+    sys_prot_t lev = lwip_core_lock();
+    net_driver_tx_release(sg_token);                     /* frees it */
+    lwip_core_unlock(lev);
+    sg_mode = 0;
+    poll_ms(1100);   /* let the pending ping time out */
+    teardown();
+}
+
+/* Originated packets carry TTL 64, as Linux sends (lwIP default 255). */
+static void test_default_ttl_is_64(void)
+{
+    TEST_ASSERT_EQUAL_INT(64, IP_DEFAULT_TTL);
+}
+
 /* The IRQ-side wake hook only counts and wakes; safe with no pump task
  * (test kernels run without net_pump) and from IRQs-off context. */
 static void test_rx_wake_hook(void)
@@ -428,6 +550,9 @@ int test_suite_netif_multi(void)
     RUN_TEST(test_source_routing);
     RUN_TEST(test_link_events_and_counters_per_iface);
     RUN_TEST(test_detach_leaves_eth0_default);
+    RUN_TEST(test_attach_inits_driver_once);
+    RUN_TEST(test_default_ttl_is_64);
+    RUN_TEST(test_scatter_gather_send);
     RUN_TEST(test_rx_wake_hook);
     RUN_TEST(test_tx_ring_full_is_not_an_error);
     RUN_TEST(test_bad_index_arguments);
