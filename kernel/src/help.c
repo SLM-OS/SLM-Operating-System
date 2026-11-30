@@ -839,6 +839,7 @@ static const struct help_entry help_entries[] = {
         "  ifconfig [<if>]                          Show every interface, or one\n"
         "  ifconfig [<if>] dhcp                     Enable DHCP\n"
         "  ifconfig [<if>] <ip> <netmask> <gateway> Set static IP\n"
+        "  ifconfig <if> down|up                    Take out of / back into use\n"
         "\n"
         "Interfaces: eth0 = wired NIC (Jetson RJ45, Pi 5, virtio-net),\n"
         "usb0 = USB CDC-ECM adapter. Without <if>, dhcp/static act on the\n"

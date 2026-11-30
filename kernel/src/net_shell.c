@@ -167,7 +167,7 @@ static void print_iface(int idx) {
     }
 
     shell_printf("%s: flags=%s%s%s\n", net_iface_name(idx),
-               info.link_up ? "UP," : "DOWN,",
+               !net_iface_admin_up(idx) ? "ADMIN-DOWN," : (info.link_up ? "UP," : "DOWN,"),
                dhcp_label,
                net_default_iface() == idx ? ",DEFAULT" : "");
     shell_printf("     ether %02x:%02x:%02x:%02x:%02x:%02x\n",
@@ -217,6 +217,18 @@ static int cmd_ifconfig(int argc, char *argv[]) {
         idx = net_primary_iface();
     }
 
+    if (argc == a + 1 && (strcmp(argv[a], "down") == 0 || strcmp(argv[a], "up") == 0)) {
+        bool up = strcmp(argv[a], "up") == 0;
+        int rc = net_iface_set_admin(idx, up);
+        if (rc < 0) {
+            shell_printf("ifconfig: %s %s failed (%s)\n", net_iface_name(idx), argv[a],
+                         net_strerror(rc));
+            return -1;
+        }
+        shell_printf("%s %s\n", net_iface_name(idx), up ? "up (DHCP restarted)" : "down");
+        return 0;
+    }
+
     /* Check for configuration commands */
     if (argc == a + 1 && strcmp(argv[a], "dhcp") == 0) {
         if (net_enable_dhcp_if(idx) < 0) {
@@ -257,6 +269,7 @@ static int cmd_ifconfig(int argc, char *argv[]) {
     shell_printf("Usage:\n");
     shell_printf("  ifconfig [<if>]                  - Show configuration (all, or eth0/usb0)\n");
     shell_printf("  ifconfig [<if>] dhcp             - Enable DHCP\n");
+    shell_printf("  ifconfig <if> down|up            - Take an interface out of / back into use\n");
     shell_printf("  ifconfig [<if>] <ip> <mask> <gw> - Set static IP\n");
     return -1;
 }
@@ -282,6 +295,7 @@ static int cmd_net(int argc, char *argv[]) {
         shell_printf("  net stop               - Tear down lwIP / abort TCP PCBs / release DHCP\n");
         shell_printf("  net restart            - `stop` then `start` (wedge recovery)\n");
         shell_printf("  net status             - Show network status\n");
+        shell_printf("  net dhcpbench <if> [n] - Time n DHCP leases (releases the lease)\n");
         shell_printf("  net watchdog [<ms>]    - Show or set RX-stall watchdog threshold\n");
         return -1;
     }
@@ -305,6 +319,38 @@ static int cmd_net(int argc, char *argv[]) {
                      (unsigned)wd.ms_since_last_rx);
         shell_printf("net:   stalls=%u recoveries=%u\n",
                      (unsigned)wd.stall_events, (unsigned)wd.recovery_events);
+        return 0;
+    }
+
+    if (strcmp(argv[1], "dhcpbench") == 0) {
+        /* net dhcpbench <if> [n]: n lease measurements (#25 bench),
+         * one JSON line each, same fields as the Linux reference. */
+        int idx = argc >= 3 ? net_iface_lookup(argv[2]) : -1;
+        uint32_t n = 10;
+        if (idx < 0 || (argc >= 4 && (shell_parse_uint(argv[3], &n) < 0 || n == 0))) {
+            shell_printf("Usage: net dhcpbench <eth0|usb0> [count]\n");
+            return -1;
+        }
+        for (uint32_t i = 1; i <= n; i++) {
+            uint64_t us = 0;
+            int rc = net_dhcp_measure_us(idx, 30000, &us);
+            if (rc != 0) {
+                shell_printf("{\"try\":%u,\"error\":\"%s\"}\n", (unsigned)i, net_strerror(rc));
+                continue;
+            }
+            struct net_info info;
+            char ip[16] = "0.0.0.0";
+            int prefix = 0;
+            if (net_get_info_if(idx, &info) == 0) {
+                net_ip_to_str(info.ip_addr, ip);
+                for (uint32_t m = info.netmask; m != 0; m &= m - 1) {
+                    prefix++;
+                }
+            }
+            shell_printf("{\"try\":%u,\"dhcp_s\":%llu.%06llu,\"addr\":\"%s/%d\"}\n",
+                         (unsigned)i, (unsigned long long)(us / 1000000u),
+                         (unsigned long long)(us % 1000000u), ip, prefix);
+        }
         return 0;
     }
 

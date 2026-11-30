@@ -133,6 +133,25 @@ enum net_if_class {
 #define NET_DRV_F_RX_CSUM_TCP   (1u << 4)
 #define NET_DRV_F_RX_CSUM_UDP   (1u << 5)
 
+/*
+ * Scatter-gather TX (#25). lwIP hands a frame to the netif as a pbuf
+ * chain (Ethernet/IP/TCP headers in one pbuf, payload in others when
+ * tcp_write ran without a copy). A driver with send_sg gets the chain
+ * as up to NET_TX_MAX_SEGS segments instead of one flattened copy.
+ * Longer chains, or drivers without send_sg, still go through send().
+ */
+#define NET_TX_MAX_SEGS 8
+struct net_tx_seg {
+    const void *data;
+    uint16_t    len;
+};
+/* send_sg return value: the driver DMAs straight from the segments and
+ * keeps them until TX completion; it must then call
+ * net_driver_tx_release(token) from tx_reap() (net_poll, lwIP core lock
+ * held), exactly once per NET_TX_HELD. */
+#define NET_TX_HELD 1
+void net_driver_tx_release(void *token);
+
 struct net_driver {
     const char *name;
     int  (*init)(void);
@@ -160,6 +179,17 @@ struct net_driver {
     uint8_t  iface;
     /* NET_DRV_F_* offload bits; 0 = lwIP does every checksum. */
     uint32_t features;
+    /*
+     * Optional scatter-gather send of one frame of `total` bytes in
+     * `nseg` segments (1..NET_TX_MAX_SEGS), called under the lwIP core
+     * lock like send(). Returns 0 if the driver copied the bytes (the
+     * segments may be reused at once), NET_TX_HELD if it keeps
+     * referencing them until net_driver_tx_release(token), NET_E_BUSY
+     * when the ring is full (nothing kept; lwIP retries), or another
+     * negative NET_E_* code.
+     */
+    int (*send_sg)(const struct net_tx_seg *segs, unsigned nseg, size_t total,
+                   void *token);
 };
 
 /**
