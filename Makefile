@@ -1001,9 +1001,15 @@ slm-real-golden-host:
 test-qemu-uefi:
 	@test -f $(KERNEL_BIN) || { echo "build the QEMU_VIRT kernel first: make kernel"; exit 2; }
 	@bash scripts/qemu-uefi-boot.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
+	@grep -a -q "prerelocated flag: 1" build/qemu-uefi/console.log \
+		|| { echo "test-qemu-uefi: in-place boot did not report prerelocated flag 1"; exit 1; }
 	@FORCE_IMAGE_BASE=0x1000 bash scripts/qemu-uefi-boot.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
 	@grep -a -q "reloc: copy to link address" build/qemu-uefi/console.log \
 		|| { echo "test-qemu-uefi: relocation path was not taken"; exit 1; }
+	@grep -a -q "reloc: stub copy, caches on" build/qemu-uefi/console.log \
+		|| { echo "test-qemu-uefi: stub did not choose the caches-on copy"; exit 1; }
+	@grep -a -q "prerelocated flag: 2" build/qemu-uefi/console.log \
+		|| { echo "test-qemu-uefi: relocated boot did not report prerelocated flag 2"; exit 1; }
 	@grep -a -q "Boot source: UEFI-direct" build/qemu-uefi/console.log \
 		|| { echo "test-qemu-uefi: boot source not recorded across the relocation"; exit 1; }
 	@bash scripts/test-qemu-uefi-models.sh $(KERNEL_BIN) $(TEST_TIMEOUT)

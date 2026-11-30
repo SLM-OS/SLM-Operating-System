@@ -1495,12 +1495,13 @@ static void ts_fmt(char *buf, size_t len, uint64_t c, uint64_t hz)
                   (unsigned long long)(ms % 1000u));
 }
 
-void tegra_pcie_c8_print_timeline(const struct tegra_pcie_c8_result *r)
+bool tegra_pcie_c8_format_timeline(char *buf, size_t len,
+                                   const struct tegra_pcie_c8_result *r)
 {
     char a[16], b[16], k[16], h[16], p[16], q[16], l[16];
     uint64_t hz = r->counter_hz;
-    if (hz < 1000u) {
-        return;
+    if (hz < 1000u || buf == NULL || len == 0) {
+        return false;
     }
     ts_fmt(a, sizeof(a), slmos_ts_efi_entry, hz);
     ts_fmt(b, sizeof(b), slmos_ts_efi_exit, hz);
@@ -1509,8 +1510,17 @@ void tegra_pcie_c8_print_timeline(const struct tegra_pcie_c8_result *r)
     ts_fmt(p, sizeof(p), r->ts_powered, hz);
     ts_fmt(q, sizeof(q), r->ts_perst, hz);
     ts_fmt(l, sizeof(l), r->ts_l0, hz);
-    INFO("pcie-c8: timeline s: efi_entry=%s efi_exit=%s kernel_entry=%s c8_start=%s "
-         "c8_powered=%s perst_deassert=%s l0=%s", a, b, k, h, p, q, l);
+    uart_snprintf(buf, len, "timeline s: efi_entry=%s efi_exit=%s kernel_entry=%s c8_start=%s "
+                  "c8_powered=%s perst_deassert=%s l0=%s", a, b, k, h, p, q, l);
+    return true;
+}
+
+void tegra_pcie_c8_print_timeline(const struct tegra_pcie_c8_result *r)
+{
+    char line[224];
+    if (tegra_pcie_c8_format_timeline(line, sizeof(line), r)) {
+        INFO("pcie-c8: %s", line);
+    }
 }
 
 static int c8_link_up(const struct tegra_pcie_c8_ops *o, const struct tegra_pcie_c8_cfg *c,

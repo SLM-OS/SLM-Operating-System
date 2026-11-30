@@ -46,6 +46,9 @@ efi_stub_entry()                                  (MMU on, ConOut alive)
   3. ExitBootServices                                 option runs)
   4. install the early VBAR_EL2 fault handler
   5. record slmos_boot_source = UEFI (.data)
+  5a. primary path: copy code + .data (+ .got) to the
+     link address and zero the BSS, caches on, and set
+     slmos_efi_prerelocated = 2 (decided before step 3)
   6. DC CIVAC the loaded image, the destination
      and the DTB to the PoC
   ▼
@@ -53,10 +56,27 @@ boot.S .Lefi_continue                              (no stack use)
   7. mask IRQ/FIQ/SError
   8. MMU + caches off in the regime UEFI left active
      (E2H=0 → SCTLR_EL2 / TLBI ALLE2)
-  9. copy code + .data (+ .got) to the link address, IC IALLU
+  9. fallback only (flag 1): copy code + .data (+ .got)
+     to the link address; IC IALLU either way
  10. br into the copy ──► normal Jetson EL2 setup (VHE on),
-                          primary_cpu, kernel_main
+                          primary_cpu (BSS clear on the
+                          fallback only), kernel_main
 ```
+
+Step 5a is the primary relocation path (#25). The stub decides before
+ExitBootServices, and prints the decision through ConOut, whether the copy
+may run with UEFI's MMU, translation tables and stack still live:
+`efi_prereloc_allowed()` requires every memory-map descriptor overlapping
+`[link_base, link_base + image_size)` to be `EfiConventionalMemory`, and the
+current SP ± 64 KB to lie outside that range. The console then shows
+`reloc: stub copy, caches on` and kernel_main prints
+`prerelocated flag: 2`. Otherwise it shows `reloc: boot.S copy, caches off`,
+the flag stays 1, and boot.S does the copy (step 9) and primary_cpu the BSS
+clear with the caches off, which took about 21 s on jetson-nano-2. The
+`mm` lines printed before ExitBootServices list the descriptors under the
+link range (`link`); on jetson-nano-2 one type 07 (ConventionalMemory)
+descriptor of 0x3E000 pages starts at 0x80000000, so the primary path
+applies.
 
 Design decisions:
 

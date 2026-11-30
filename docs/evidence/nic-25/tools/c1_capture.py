@@ -2,9 +2,13 @@
 """c1_capture.py - split an SLM-OS `c8 dump` console capture into the
 #25 C1 evidence files (#25, builder C1).
 
-Input: a text file holding the console output of `c8 dump` (labctl
-serial_send capture). The command prints sections between
-"=== c8:<name> ===" and "=== c8:end rc=<n> ===" markers.
+Input: a file holding the output of `c8 dump`, taken either on the
+serial console (labctl serial_send capture) or over the TCP shell (raw
+bytes from a telnet/nc session to port 23). The command prints sections
+between "=== c8:<name> ===" and "=== c8:end rc=<n> ===" markers. The
+input is normalised first: telnet IAC negotiation, ANSI escapes, NULs
+and CRs are removed, and a shell prompt ("slmos> ") or command echo in
+front of a marker is ignored.
 
 Output, in OUTDIR (same names and line formats as the Linux side made by
 linux_regs.sh):
@@ -35,12 +39,53 @@ FILES = {"appl": "appl.txt", "dbi": "dbi.txt", "iatu": "iatu.txt",
 BDF = {"cfg_rc": "00:00.0", "cfg_ep": "01:00.0"}
 
 
-def split(text):
+IAC = 0xFF
+
+
+def strip_telnet(data):
+    """Remove telnet IAC sequences (RFC 854/855) from raw TCP-shell bytes."""
+    out = bytearray()
+    i, n = 0, len(data)
+    while i < n:
+        c = data[i]
+        if c != IAC:
+            out.append(c)
+            i += 1
+            continue
+        if i + 1 >= n:
+            break
+        cmd = data[i + 1]
+        if cmd == IAC:                      # escaped 0xFF data byte
+            out.append(IAC)
+            i += 2
+        elif cmd in (251, 252, 253, 254):   # WILL WONT DO DONT <opt>
+            i += 3
+        elif cmd == 250:                    # SB ... IAC SE
+            j = data.find(bytes([IAC, 240]), i + 2)
+            i = n if j < 0 else j + 2
+        else:
+            i += 2
+    return bytes(out)
+
+
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def normalise(data):
+    """Bytes from a serial or TCP-shell capture -> clean text lines."""
+    text = strip_telnet(data).decode("utf-8", errors="replace")
+    text = ANSI.sub("", text).replace("\x00", "")
+    return [ln.replace("\r", "") for ln in text.split("\n")]
+
+
+def split(lines):
+    if isinstance(lines, str):
+        lines = normalise(lines.encode("utf-8"))
     out, cur, buf = {}, None, []
-    start = re.compile(r"^=== c8:(\w+) ===\s*$")
-    end = re.compile(r"^=== c8:end rc=(-?\d+) ===\s*$")
-    for raw in text.splitlines():
-        line = raw.rstrip("\r")
+    # A marker may follow a prompt or echo on the same line (TCP shell).
+    start = re.compile(r"(?:^|.*\s)=== c8:(\w+) ===\s*$")
+    end = re.compile(r"(?:^|.*\s)=== c8:end rc=(-?\d+) ===\s*$")
+    for line in lines:
         m = end.match(line)
         if m and cur is not None:
             out[cur] = (int(m.group(1)), buf)
@@ -70,8 +115,8 @@ def main(argv):
         print(__doc__.strip().splitlines()[-1], file=sys.stderr)
         return 2
     cap, outdir = args
-    with open(cap, encoding="utf-8", errors="replace") as f:
-        secs = split(f.read())
+    with open(cap, "rb") as f:
+        secs = split(normalise(f.read()))
     os.makedirs(outdir, exist_ok=True)
     tools = os.path.dirname(os.path.abspath(__file__))
     bad = []
