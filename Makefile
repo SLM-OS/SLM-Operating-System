@@ -1010,10 +1010,17 @@ test-qemu-uefi:
 		|| { echo "test-qemu-uefi: stub did not choose the caches-on copy"; exit 1; }
 	@grep -a -q "prerelocated flag: 2" build/qemu-uefi/console.log \
 		|| { echo "test-qemu-uefi: relocated boot did not report prerelocated flag 2"; exit 1; }
+	@PRERELOC_VETO=1 FORCE_IMAGE_BASE=0x1000 bash scripts/qemu-uefi-boot.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
+	@for pat in "reloc: boot.S copy, caches off" "reloc: copy to link address" \
+		"prerelocated flag: 1" "prerelocated: boot.S fallback (test veto)" \
+		"Boot source: UEFI-direct"; do \
+		grep -a -q "$$pat" build/qemu-uefi/console.log \
+		|| { echo "test-qemu-uefi: vetoed relocated boot missing '$$pat'"; exit 1; }; \
+	done
 	@grep -a -q "Boot source: UEFI-direct" build/qemu-uefi/console.log \
 		|| { echo "test-qemu-uefi: boot source not recorded across the relocation"; exit 1; }
 	@bash scripts/test-qemu-uefi-models.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
-	@echo "test-qemu-uefi: PASS (in-place and relocated UEFI boots, model delivery)"
+	@echo "test-qemu-uefi: PASS (in-place, relocated and fallback-relocated UEFI boots, model delivery)"
 
 # VBIOS parser unit tests — runs on the host, no GPU required.
 # Synthetic VBIOS image built in the test, no proprietary binaries.

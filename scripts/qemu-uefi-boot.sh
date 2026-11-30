@@ -22,6 +22,11 @@
 #                           copy-to-link-address path the way Jetson
 #                           firmware does (it never grants 0x80000000).
 #                           A non-RAM value such as 0x1000 works.
+#   PRERELOC_VETO=1         set the test-only veto word
+#                           (slmos_efi_prereloc_veto, efi_stub.c) in a
+#                           copy of the image, so the stub leaves the
+#                           relocation to boot.S's caches-off fallback
+#                           (#25). Use with FORCE_IMAGE_BASE.
 #   QEMU_ACPI=on|off        firmware hardware description (default off:
 #                           the firmware then publishes the DTB in the
 #                           EFI configuration table, as Jetson's does).
@@ -72,9 +77,26 @@ rm -f "$ESP"
 mformat -C -i "$ESP" -T 131072 -h 64 -s 32 -F ::
 mmd -i "$ESP" ::/EFI ::/EFI/BOOT
 BOOT_IMG="$IMG"
-if [ -n "${FORCE_IMAGE_BASE:-}" ]; then
+if [ -n "${FORCE_IMAGE_BASE:-}" ] || [ -n "${PRERELOC_VETO:-}" ]; then
     BOOT_IMG="$OUT_DIR/slmos-rebased.efi"
     cp "$IMG" "$BOOT_IMG"
+fi
+if [ -n "${PRERELOC_VETO:-}" ]; then
+    python3 -I - "$BOOT_IMG" <<'PY'
+import struct, sys
+path = sys.argv[1]
+sig = struct.pack("<QQ", 0x4c4552502d534f4d, 0x4f5445562d434f4c)
+with open(path, "r+b") as f:
+    data = f.read()
+    n = data.count(sig)
+    assert n == 1, f"veto signature found {n} times, expected 1"
+    off = data.index(sig) + len(sig)
+    assert data[off:off + 8] == bytes(8), "veto word not zero"
+    f.seek(off)
+    f.write(struct.pack("<Q", 1))
+PY
+fi
+if [ -n "${FORCE_IMAGE_BASE:-}" ]; then
     # PE32+ ImageBase: PE header offset at 0x3C, then 4-byte signature,
     # 20-byte COFF header, ImageBase at optional-header offset 24.
     python3 -I - "$BOOT_IMG" "$FORCE_IMAGE_BASE" <<'PY'

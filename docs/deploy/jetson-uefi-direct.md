@@ -68,9 +68,12 @@ ExitBootServices, and prints the decision through ConOut, whether the copy
 may run with UEFI's MMU, translation tables and stack still live:
 `efi_prereloc_allowed()` requires every memory-map descriptor overlapping
 `[link_base, link_base + image_size)` to be `EfiConventionalMemory`, and the
-current SP ± 64 KB to lie outside that range. The console then shows
-`reloc: stub copy, caches on` and kernel_main prints
-`prerelocated flag: 2`. Otherwise it shows `reloc: boot.S copy, caches off`,
+current SP ± 64 KB to lie outside that range. The rule is checked again,
+without boot services, on the map ExitBootServices accepted (the stub's
+last prints can change the map); if it fails there the stub falls back
+and kernel_main prints `prerelocated: downgraded after EBS`. On the fast
+path the console shows `reloc: stub copy, caches on` and kernel_main
+prints `prerelocated flag: 2`. Otherwise it shows `reloc: boot.S copy, caches off`,
 the flag stays 1, and boot.S does the copy (step 9) and primary_cpu the BSS
 clear with the caches off, which took about 21 s on jetson-nano-2. The
 `mm` lines printed before ExitBootServices list the descriptors under the

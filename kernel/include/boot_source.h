@@ -87,6 +87,10 @@ extern volatile uint64_t slmos_ts_kernel_entry;
  */
 #include "efi_prereloc.h"
 extern volatile uint32_t slmos_efi_prerelocated;
+/* Why the flag has its value: SLMOS_PRERELOC_DECISION_* (efi_prereloc.h),
+ * written by efi_stub_entry after ExitBootServices, printed by
+ * kernel_main. Defined in main.c, .data. */
+extern volatile uint32_t slmos_efi_prereloc_decision;
 _Static_assert(SLMOS_PRERELOCATED_DONE == 2 && SLMOS_PRERELOCATED_NO == 1,
                "boot.S compares slmos_efi_prerelocated with these values");
 

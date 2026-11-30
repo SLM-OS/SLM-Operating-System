@@ -786,8 +786,15 @@ leaves 21.6 s between ExitBootServices and kernel_main. In that window
 boot.S copied the ~9 MB image to the link address and zeroed the ~36 MB
 BSS with the MMU off, where every store is Device-nGnRnE and waits for
 DRAM. `efi_stub_entry` now does both with UEFI's caches still on,
-before its existing clean of the destination. It sets
-`slmos_efi_prerelocated`, so boot.S skips its two caches-off loops; the
+before its existing clean of the destination, when
+`efi_prereloc_allowed()` permits it: every memory-map descriptor under
+the destination must be EfiConventionalMemory and the stack (± 64 KB)
+outside it, checked before ExitBootServices and again on the map
+ExitBootServices accepted. It then sets `slmos_efi_prerelocated` to 2,
+so boot.S skips its two caches-off loops. Otherwise the flag stays 1
+and boot.S copies and clears with the caches off as before (the
+fallback, exercised by the third `make test-qemu-uefi` boot); kernel_main
+prints `prerelocated flag:` and `prerelocated:` with the reason. The
 kexec and in-place paths are unchanged. The same window now takes
 16 ms. Over 10 cold boots, L0 comes at 37.29-37.59 s on the counter
 and 38.9-39.3 s on the host clock from power_cycle (spread 0.32 s);

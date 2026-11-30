@@ -15,4 +15,12 @@
  * on; boot.S skips both loops. */
 #define SLMOS_PRERELOCATED_DONE 2
 
+/* slmos_efi_prereloc_decision: what the stub decided and why. Non-zero
+ * so the variable lives in .data and survives the copy and BSS clear. */
+#define SLMOS_PRERELOC_DECISION_NONE        1  /* no stub, or no copy needed */
+#define SLMOS_PRERELOC_DECISION_STUB        2  /* stub copied, caches on */
+#define SLMOS_PRERELOC_DECISION_FALLBACK    3  /* pre-EBS map said no */
+#define SLMOS_PRERELOC_DECISION_DOWNGRADED  4  /* pre-EBS yes, final EBS map no */
+#define SLMOS_PRERELOC_DECISION_VETOED      5  /* test veto (test-qemu-uefi) */
+
 #endif /* EFI_PRERELOC_H */

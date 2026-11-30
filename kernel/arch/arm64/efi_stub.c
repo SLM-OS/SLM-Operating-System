@@ -38,6 +38,18 @@ volatile uint64_t slmos_efi_stub_marker = EFI_STUB_MARKER_UNSET;
 extern char _start[], __data_end[], __bss_start[], __bss_end[];
 
 /*
+ * Test-only veto of the caches-on stub copy (#25). Word 0..1 are a
+ * signature that scripts/qemu-uefi-boot.sh finds in a copy of the PE
+ * image (PRERELOC_VETO=1) to set word 2 to 1, so `make test-qemu-uefi`
+ * can drive the boot.S fallback end to end without a second build.
+ * Always 0 in a real image. .data (non-zero initialiser), read through
+ * a volatile pointer at the load address before ExitBootServices.
+ */
+volatile uint64_t slmos_efi_prereloc_veto[3] = {
+    0x4c4552502d534f4dULL, 0x4f5445562d434f4cULL, 0,   /* "MOS-PREL" "LOC-VETO" */
+};
+
+/*
  * Trace helper — prints a UTF-16 literal via UEFI's ConOut protocol.
  *
  * Only usable before ExitBootServices (per UEFI spec §7.4.1, all Boot
@@ -249,13 +261,17 @@ efi_reloc_verdict_t efi_check_relocation(const efi_memory_desc_t *map,
 }
 
 /* See efi.h. Coverage is summed per descriptor with the same overflow
- * guards as efi_check_relocation. */
+ * guards as efi_check_relocation. The sum is sound only because UEFI
+ * forbids overlapping descriptors (UEFI 2.10 §7.2.3, GetMemoryMap);
+ * since every overlapping descriptor must be ConventionalMemory, an
+ * overlapping pair could at worst hide a hole between Conventional
+ * pieces, never admit a busy page. */
 bool efi_prereloc_allowed(const efi_memory_desc_t *map, uint64_t map_size,
                           uint64_t desc_size, uint64_t dst, uint64_t size,
                           uint64_t sp, uint64_t sp_margin)
 {
     if (size == 0 || dst > UINT64_MAX - size ||
-        desc_size < sizeof(efi_memory_desc_t)) {
+        desc_size < sizeof(efi_memory_desc_t) || sp > UINT64_MAX - sp_margin) {
         return false;
     }
     uint64_t sp_lo = sp > sp_margin ? sp - sp_margin : 0;
@@ -286,6 +302,20 @@ bool efi_prereloc_allowed(const efi_memory_desc_t *map, uint64_t map_size,
         covered += hi - lo;
     }
     return covered >= size;
+}
+
+uint32_t efi_prereloc_final(uint32_t decided, const efi_memory_desc_t *map,
+                            uint64_t map_size, uint64_t desc_size,
+                            uint64_t dst, uint64_t size,
+                            uint64_t sp, uint64_t sp_margin)
+{
+    if (decided != SLMOS_PRERELOC_DECISION_STUB) {
+        return decided;
+    }
+    return efi_prereloc_allowed(map, map_size, desc_size, dst, size, sp,
+                                sp_margin)
+           ? SLMOS_PRERELOC_DECISION_STUB
+           : SLMOS_PRERELOC_DECISION_DOWNGRADED;
 }
 
 /* See efi.h. Volatile accesses keep the compiler from turning the loops
@@ -429,10 +459,14 @@ efi_status_t efi_read_map(efi_boot_services_t *bs,
 static efi_status_t efi_exit_boot(efi_handle_t handle,
                                   efi_boot_services_t *bs,
                                   efi_memory_desc_t *map,
-                                  uint64_t buf_size)
+                                  uint64_t buf_size,
+                                  uint64_t *map_size_out,
+                                  uint64_t *desc_size_out)
 {
     efi_status_t status = EFI_INVALID_PARAMETER;
 
+    *map_size_out = 0;
+    *desc_size_out = 0;
     for (int attempt = 0; attempt < 2; attempt++) {
         uint64_t map_size = buf_size;
         uint64_t map_key = 0;
@@ -446,6 +480,10 @@ static efi_status_t efi_exit_boot(efi_handle_t handle,
         }
         status = bs->exit_boot_services(handle, map_key);
         if (status == EFI_SUCCESS) {
+            /* The map EBS accepted, left in `map` for the caller's
+             * post-EBS re-check (#25). */
+            *map_size_out = map_size;
+            *desc_size_out = desc_size;
             break;
         }
     }
@@ -581,10 +619,11 @@ static uint64_t efi_fdt_size(const void *fdt)
  * the image is already at link_base with a zeroed BSS
  * (slmos_efi_prerelocated == SLMOS_PRERELOCATED_DONE); otherwise boot.S
  * turns the MMU off, copies the image from load_base to link_base and
- * primary_cpu zeroes the BSS. boot.S then jumps into the copy. Returns EFI_STUB_ABORT, WITHOUT calling
- * ExitBootServices, when the relocation can't be done safely; boot.S
- * then returns EFI_LOAD_ERROR to the firmware, which moves on to the
- * next boot option instead of hanging the board.
+ * primary_cpu zeroes the BSS. boot.S then jumps into the copy.
+ * Returns EFI_STUB_ABORT, WITHOUT calling ExitBootServices, when the
+ * relocation can't be done safely; boot.S then returns EFI_LOAD_ERROR
+ * to the firmware, which moves on to the next boot option instead of
+ * hanging the board.
  *
  * Why relocate instead of running in place: the PE image has no
  * .reloc section and the kernel is not position-independent — linker
@@ -692,15 +731,27 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
      * page tables and stack still live (fast), or must be left to
      * boot.S with the MMU off (fallback, seconds for this BSS).
      */
-    bool prereloc = false;
+    uint32_t prereloc = SLMOS_PRERELOC_DECISION_NONE;
+    uint64_t sp;
+    __asm__ volatile("mov %0, sp" : "=r"(sp));
     if (verdict == EFI_RELOC_OK) {
-        uint64_t sp;
-        __asm__ volatile("mov %0, sp" : "=r"(sp));
-        prereloc = efi_prereloc_allowed(map, map_size, desc_size, link_base,
-                                        image_size, sp, EFI_PRERELOC_SP_MARGIN);
-        efi_print(sys_table, prereloc
-                  ? u"[slmos] reloc: stub copy, caches on (dest all ConventionalMemory, stack clear)\r\n"
-                  : u"[slmos] reloc: boot.S copy, caches off (dest not all ConventionalMemory or stack inside)\r\n");
+        if (slmos_efi_prereloc_veto[2] != 0) {
+            prereloc = SLMOS_PRERELOC_DECISION_VETOED;
+            efi_print(sys_table,
+                      u"[slmos] reloc: boot.S copy, caches off (test veto)\r\n");
+        } else if (efi_prereloc_allowed(map, map_size, desc_size, link_base,
+                                        image_size, sp,
+                                        EFI_PRERELOC_SP_MARGIN)) {
+            prereloc = SLMOS_PRERELOC_DECISION_STUB;
+            efi_print(sys_table,
+                      u"[slmos] reloc: stub copy, caches on "
+                      u"(dest all ConventionalMemory, stack clear)\r\n");
+        } else {
+            prereloc = SLMOS_PRERELOC_DECISION_FALLBACK;
+            efi_print(sys_table,
+                      u"[slmos] reloc: boot.S copy, caches off "
+                      u"(dest not all ConventionalMemory or stack inside)\r\n");
+        }
     }
 
 #if defined(NC_MEM_BASE)
@@ -749,7 +800,10 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
      * must go through UARTC directly — the Jetson EL2 block in
      * boot.S already has a working UARTC path for that. */
     efi_print(sys_table, u"[slmos] C calling ExitBootServices\r\n");
-    status = efi_exit_boot(handle, bs, map, buf_size);
+    uint64_t final_map_size = 0;
+    uint64_t final_desc_size = 0;
+    status = efi_exit_boot(handle, bs, map, buf_size, &final_map_size,
+                           &final_desc_size);
 
     if (status != EFI_SUCCESS) {
         /* Neither attempt succeeded. UEFI §7.4.6: firmware may already
@@ -839,10 +893,22 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
     slmos_ts_efi_exit = slmos_read_counter();
 
     /*
+     * The decision above used the map read before the last ConOut prints
+     * and the NC block check; efi_exit_boot re-read it for its key, so
+     * the map EBS accepted can differ. Re-check on that final map (pure,
+     * no boot services) and fall back to boot.S if it no longer holds.
+     * kernel_main prints the outcome ("prerelocated: ...").
+     */
+    prereloc = efi_prereloc_final(prereloc, map, final_map_size,
+                                  final_desc_size, link_base, image_size,
+                                  sp, EFI_PRERELOC_SP_MARGIN);
+    slmos_efi_prereloc_decision = prereloc;
+
+    /*
      * Primary relocation path (#25): copy the file-backed image and zero
      * the BSS here, with UEFI's caches still on, when efi_prereloc_allowed
-     * said so before ExitBootServices (destination all
-     * EfiConventionalMemory, stack clear). Caches-off stores in boot.S
+     * said so before ExitBootServices and again on the final map
+     * (destination all EfiConventionalMemory, stack clear). Caches-off stores in boot.S
      * are Device-nGnRnE, each waiting for DRAM: the ~36 MB BSS clear and
      * the ~9 MB copy took about 21 s on jetson-nano-2; cached, both take
      * milliseconds. The clean of the destination below pushes them to
@@ -851,7 +917,7 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
      * primary_cpu's BSS clear) carry it. Otherwise the flag stays
      * SLMOS_PRERELOCATED_NO and boot.S does both as before.
      */
-    if (prereloc) {
+    if (prereloc == SLMOS_PRERELOC_DECISION_STUB) {
         uint64_t file_len = (uint64_t)((uintptr_t)__data_end - (uintptr_t)_start);
         uint64_t bss_off = (uint64_t)((uintptr_t)__bss_start - (uintptr_t)_start);
         uint64_t bss_len = (uint64_t)((uintptr_t)__bss_end - (uintptr_t)__bss_start);

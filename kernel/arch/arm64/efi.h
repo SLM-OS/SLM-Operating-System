@@ -445,11 +445,34 @@ efi_reloc_verdict_t efi_check_relocation(const efi_memory_desc_t *map,
  * page table or pool buffer of the firmware or the stub) and
  * [sp - sp_margin, sp + sp_margin) does not overlap the destination.
  * Pure; safe to call from tests.
+ *
+ * The SP margin is a second line of defence: UEFI's stack lives in
+ * BootServicesData, which the type rule already keeps out of the
+ * destination; the margin also catches a stack that is not described
+ * as such (or grows past its descriptor) during the copy.
  */
 #define EFI_PRERELOC_SP_MARGIN  (64u * 1024u)
+
+/* Test-only veto of the stub copy (efi_stub.c); word 2 is 0 in every
+ * built image, set only by scripts/qemu-uefi-boot.sh PRERELOC_VETO=1. */
+extern volatile uint64_t slmos_efi_prereloc_veto[3];
 bool efi_prereloc_allowed(const efi_memory_desc_t *map, uint64_t map_size,
                           uint64_t desc_size, uint64_t dst, uint64_t size,
                           uint64_t sp, uint64_t sp_margin);
+
+/*
+ * Re-check after ExitBootServices (#25): the decision above is taken on
+ * a map read before the last ConOut prints, and efi_exit_boot re-reads
+ * the map for its key, so the map EBS accepted may differ. Given the
+ * pre-EBS decision (SLMOS_PRERELOC_DECISION_*) and the final map,
+ * returns DECISION_STUB only if the pre-EBS decision was STUB and
+ * efi_prereloc_allowed() still holds on the final map; DOWNGRADED if it
+ * no longer does; any other decision unchanged. Pure, no boot services.
+ */
+uint32_t efi_prereloc_final(uint32_t decided, const efi_memory_desc_t *map,
+                            uint64_t map_size, uint64_t desc_size,
+                            uint64_t dst, uint64_t size,
+                            uint64_t sp, uint64_t sp_margin);
 
 /*
  * Copy file_len bytes from src to dst and zero [dst + bss_off,
