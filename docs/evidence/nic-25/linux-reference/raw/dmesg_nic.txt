@@ -1,0 +1,14 @@
+[   12.599944] tegra194-pcie 140a0000.pcie: Adding to iommu group 34
+[   12.708891] tegra194-pcie 140a0000.pcie: host bridge /bus@0/pcie@140a0000 ranges:
+[   12.708921] tegra194-pcie 140a0000.pcie:      MEM 0x3240000000..0x3527ffffff -> 0x3240000000
+[   12.708928] tegra194-pcie 140a0000.pcie:      MEM 0x3528000000..0x352fffffff -> 0x0040000000
+[   12.708931] tegra194-pcie 140a0000.pcie:       IO 0x002a100000..0x002a1fffff -> 0x002a100000
+[   12.709580] tegra194-pcie 140a0000.pcie: iATU unroll: enabled
+[   12.709584] tegra194-pcie 140a0000.pcie: Detected iATU regions: 8 outbound, 2 inbound
+[   12.815654] tegra194-pcie 140a0000.pcie: Link up
+[   12.817202] tegra194-pcie 140a0000.pcie: Link up
+[   12.817309] tegra194-pcie 140a0000.pcie: PCI host bridge to bus 0008:00
+[   13.885591] r8168 0008:01:00.0 enP8p1s0: renamed from eth0
+[   20.183566] enP8p1s0: 0xffff800008d85000, 3c:6d:66:b5:49:08, IRQ 270
+[   24.337159] r8168: enP8p1s0: link up
+[   24.337386] IPv6: ADDRCONF(NETDEV_CHANGE): enP8p1s0: link becomes ready

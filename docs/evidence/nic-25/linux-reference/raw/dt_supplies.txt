@@ -1,0 +1,31 @@
+vddio-pex-ctl-supply:  000000f5
+vpcie3v3-supply:  0000010e
+vpcie12v-supply: absent
+num-lanes:  00000002
+max-link-speed:  00000003
+linux,pci-domain:  00000008
+== regulator-vdd-1v8-ao
+compatible: regulator-fixed 
+regulator-name: VDD_1V8_AO 
+regulator-min-microvolt:  001b7740
+regulator-max-microvolt:  001b7740
+regulator-always-on: 
+== regulator-vdd-3v3-pcie
+compatible: regulator-fixed 
+regulator-name: VDD_3V3_PCIE 
+regulator-min-microvolt:  00325aa0
+regulator-max-microvolt:  00325aa0
+gpio:  00000105 00000005 00000000
+enable-active-high: 
+== /sys/class/regulator
+VDD_1V8_AO state= uV=1800000 users=5
+VDD_3V3_PCIE state=enabled uV=3300000 users=1
+       141e0000.pcie-vddio-pex-ctl   0                                 0mA     0mV     0mV
+       14160000.pcie-vddio-pex-ctl   1                                 0mA     0mV     0mV
+       14100000.pcie-vddio-pex-ctl   1                                 0mA     0mV     0mV
+       140a0000.pcie-vddio-pex-ctl   1                                 0mA     0mV     0mV
+ VDD_3V3_PCIE                     1    1      0 unknown  3300mV     0mA  3300mV  3300mV 
+    140a0000.pcie-vpcie3v3        1                                 0mA     0mV     0mV
+ gpio-321 (PAA.05              |regulator-vdd-3v3-pc) out hi 
+ gpio-348 (PA.00               |regulator-vdd-3v3-sd) out hi 
+ gpio-422 (PL.02               |nvidia,pex-wake     ) in  hi 
