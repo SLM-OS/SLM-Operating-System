@@ -42,39 +42,63 @@ void kernel_main(void)
 '
 
 HOOK_TAIL='
+int tegra_pcie_c8_cold_run(const struct c8_cfg *cfg)
+{
+    return tegra_pcie_c8_cold_run_ops(&tegra_pcie_c8_real_ops, cfg, NULL);
+}
+
 int tegra_pcie_c8_boot_hook_ops(const struct c8_ops *ops, int bpmp_rc, bool uefi_boot)
 {
     if (bpmp_rc != 0 || !uefi_boot) {
         return 1;
     }
-    return tegra_pcie_c8_cold_run(ops);
+    return tegra_pcie_c8_cold_run_ops(ops, NULL, NULL);
 }
 
 int tegra_pcie_c8_boot_hook(int bpmp_rc)
 {
-    return tegra_pcie_c8_boot_hook_ops(&c8_real_ops, bpmp_rc, boot_source_is_uefi());
+    return tegra_pcie_c8_boot_hook_ops(&tegra_pcie_c8_real_ops, bpmp_rc, boot_source_is_uefi());
 }
 '
 
-# An ops-table cold run (the shape of #1235's I2C cold run).
+# The C1 layout: an ops-table sequence with its helpers in the cold file.
 GOOD_OPS_RUN='
-int tegra_pcie_c8_cold_run(const struct c8_ops *ops)
+static void c8_refclk_on(const struct c8_ops *o)
 {
-    if (ops->power_on() != 0) {          /* PG + clocks + APB reset */
+    uint32_t pinmux = o->rd32(APPL_PINMUX);
+    pinmux &= ~APPL_PINMUX_CLK_OUTPUT_IN_OVERRIDE_EN;
+    o->wr32(APPL_PINMUX, pinmux);
+}
+
+static void c8_perst_release(const struct c8_ops *o)
+{
+    uint32_t pinmux = o->rd32(APPL_PINMUX);
+    pinmux |= APPL_PINMUX_PEX_RST;
+    o->wr32(APPL_PINMUX, pinmux);
+}
+
+int tegra_pcie_c8_cold_run_ops(const struct c8_ops *ops,
+                               const struct c8_cfg *cfg, struct c8_result *res)
+{
+    if (tegra_pcie_c8_is_powered()) {
+        return TEGRA_PCIE_ERR_ALREADY;
+    }
+    if (ops->pg_set(true) != 0) {
         return -1;
     }
-    if (!ops->is_powered()) {
-        return -2;
-    }
-    ops->vpcie3v3_enable();              /* PAA.05 high */
-    ops->refclk_unoverride();            /* CLK_OUTPUT_IN_OVERRIDE_EN = 0 */
-    ops->appl_write(APPL_CTRL, 0);
-    ops->perst_deassert();
+    (void)ops->uphy_set(true);
+    (void)ops->clk_set(true);
+    (void)ops->rst_apb(false);
+    (void)ops->rst_core(false);
+    tegra_pcie_c8_vpcie3v3_enable();
+    c8_refclk_on(ops);
+    ops->wr32(APPL_CTRL, 0);
+    c8_perst_release(ops);
     return 0;
 }
 '
 
-# A direct-call cold run whose steps live in a helper file (inlined).
+# A direct-call sequence whose steps live in another file (--source, inlined).
 GOOD_DIRECT_RUN='
 static int c8_power(void)
 {
@@ -83,14 +107,15 @@ static int c8_power(void)
     return rc;
 }
 
-int tegra_pcie_c8_cold_run(const struct c8_ops *ops)
+int tegra_pcie_c8_cold_run_ops(const struct c8_ops *ops,
+                               const struct c8_cfg *cfg, struct c8_result *res)
 {
     (void)ops;
+    if (!tegra_pcie_c8_is_powered()) {
+        (void)0;
+    }
     if (c8_power() != 0) {
         return -1;
-    }
-    if (!tegra_pcie_c8_is_powered()) {
-        return -2;
     }
     tegra_pcie_c8_vpcie3v3_enable();
     c8_refclk_on();
@@ -135,33 +160,50 @@ run "hook in main.c without the cold file fails" 1 "missing, but"
 
 # --- good sequences ------------------------------------------------------
 setup "$GOOD_MAIN" "$GOOD_OPS_RUN" ""
-run "ops-table cold run passes" 0 -
+run "ops-table cold run (C1 layout) passes" 0 -
 run "ops-table cold run passes under --strict" 0 - --strict
 setup "$GOOD_MAIN" "$GOOD_DIRECT_RUN" "$GOOD_HELPERS"
-run "direct cold run with inlined helpers passes" 0 -
+run "direct cold run with helpers from --source passes" 0 -
 
 # --- rule 1/2: vpcie3v3 and REFCLK before PERST# deassert ------------------
-setup "$GOOD_MAIN" "${GOOD_OPS_RUN/ops->perst_deassert();/}" ""
-sed -i 's|    ops->vpcie3v3_enable();              /\* PAA.05 high \*/|    ops->perst_deassert();\n    ops->vpcie3v3_enable();|' "$WORK/cold.c"
+setup "$GOOD_MAIN" "$GOOD_OPS_RUN" ""
+sed -i 's|^    tegra_pcie_c8_vpcie3v3_enable();|    c8_perst_release(ops);\n    tegra_pcie_c8_vpcie3v3_enable();|' "$WORK/cold.c"
 run "PERST deassert before vpcie3v3 fails" 1 "perst_deassert .* comes before any vpcie3v3_enable"
+
+setup "$GOOD_MAIN" "$GOOD_OPS_RUN" ""
+sed -i 's|^    c8_refclk_on(ops);|    c8_perst_release(ops);\n    c8_refclk_on(ops);|' "$WORK/cold.c"
+run "PERST deassert before REFCLK un-override fails" 1 \
+    "perst_deassert .* comes before any refclk_unoverride"
 
 setup "$GOOD_MAIN" "$GOOD_DIRECT_RUN" "$GOOD_HELPERS"
 sed -i 's|^    c8_refclk_on();|    c8_perst_release();\n    c8_refclk_on();|' "$WORK/cold.c"
-run "PERST deassert (helper) before REFCLK un-override fails" 1 \
+run "PERST deassert (--source helper) before REFCLK fails" 1 \
     "perst_deassert .*helpers.c.* comes before any refclk_unoverride"
 
-setup "$GOOD_MAIN" "$GOOD_DIRECT_RUN" "${GOOD_HELPERS/v &= ~APPL_PINMUX_CLK_OUTPUT_IN_OVERRIDE_EN;/v |= APPL_PINMUX_CLK_OUTPUT_IN_OVERRIDE_EN;}"
+setup "$GOOD_MAIN" "${GOOD_OPS_RUN/pinmux &= ~APPL_PINMUX_CLK_OUTPUT_IN_OVERRIDE_EN;/pinmux |= APPL_PINMUX_CLK_OUTPUT_IN_OVERRIDE_EN;}" ""
 run "REFCLK override set instead of cleared fails" 1 "no refclk_unoverride step"
 
-setup "$GOOD_MAIN" "${GOOD_OPS_RUN/ops->vpcie3v3_enable();/}" ""
+setup "$GOOD_MAIN" "${GOOD_OPS_RUN/tegra_pcie_c8_vpcie3v3_enable();/}" ""
 run "missing vpcie3v3 enable fails" 1 "no vpcie3v3_enable step"
 
 # --- rule 3: power before MMIO, predicate before MMIO --------------------
 setup "$GOOD_MAIN" "$GOOD_OPS_RUN" ""
-sed -i 's|^    if (ops->power_on() != 0) {|    ops->appl_write(APPL_CTRL, 1);\n    if (ops->power_on() != 0) {|' "$WORK/cold.c"
-run "MMIO before power-on fails" 1 "mmio at .* comes before any power_on"
+sed -i 's|^    if (ops->pg_set(true) != 0) {|    ops->wr32(APPL_CTRL, 1);\n    if (ops->pg_set(true) != 0) {|' "$WORK/cold.c"
+run "wr32 before pg_set(true) fails" 1 "mmio at .* comes before any power_on"
 
-setup "$GOOD_MAIN" "${GOOD_OPS_RUN/ops->is_powered()/ops->link_ok()}" ""
+setup "$GOOD_MAIN" "$GOOD_OPS_RUN" ""
+sed -i 's|^    if (ops->pg_set(true) != 0) {|    (void)ops->rd8(0);\n    if (ops->pg_set(true) != 0) {|' "$WORK/cold.c"
+run "rd8 (P2U / config window) before power-on fails" 1 "mmio at .* comes before any power_on"
+
+setup "$GOOD_MAIN" "$GOOD_OPS_RUN" ""
+sed -i 's|^    if (ops->pg_set(true) != 0) {|    c8_refclk_on(ops);\n    if (ops->pg_set(true) != 0) {|' "$WORK/cold.c"
+run "helper MMIO before power-on fails" 1 "mmio at .* comes before any power_on"
+
+ops_off="${GOOD_OPS_RUN/ops->pg_set(true)/ops->pg_set(false)}"
+setup "$GOOD_MAIN" "${ops_off/ops->clk_set(true)/ops->clk_set(false)}" ""
+run "pg_set(false) / clk_set(false) are not power-on" 1 "no power_on step"
+
+setup "$GOOD_MAIN" "${GOOD_OPS_RUN/if (tegra_pcie_c8_is_powered()) \{/if (c8_link_up()) \{}" ""
 run "MMIO without the power predicate fails" 1 "before the power predicate"
 
 setup "$GOOD_MAIN" "$GOOD_DIRECT_RUN" "$GOOD_HELPERS"
@@ -206,21 +248,42 @@ void kernel_main(void)
 {
     int bpmp_rc = bpmp_init();
     (void)tegra_pcie_c8_boot_hook(bpmp_rc);
-    (void)tegra_pcie_c8_cold_run(&ops);
+    (void)tegra_pcie_c8_cold_run(NULL);
 }' "$GOOD_OPS_RUN" ""
-run "main.c calling the cold run directly fails" 1 "cold entry point directly"
+run "main.c calling the cold-run wrapper fails" 1 "cold entry point directly"
+
+setup '
+void kernel_main(void)
+{
+    int bpmp_rc = bpmp_init();
+    (void)tegra_pcie_c8_boot_hook(bpmp_rc);
+    (void)tegra_pcie_c8_cold_run_ops(&ops, NULL, NULL);
+}' "$GOOD_OPS_RUN" ""
+run "main.c calling cold_run_ops fails" 1 "cold entry point directly"
 
 setup "$GOOD_MAIN" "$GOOD_OPS_RUN" ""
 sed -i 's|    if (bpmp_rc != 0 \|\| !uefi_boot) {|    if (bpmp_rc != 0) {|' "$WORK/cold.c"
 run "decision without the UEFI test fails" 1 "without testing uefi_boot"
 
 setup "$GOOD_MAIN" "$GOOD_OPS_RUN" ""
+sed -i 's|    if (bpmp_rc != 0 \|\| !uefi_boot) {|    if (!uefi_boot) {|' "$WORK/cold.c"
+run "decision without the bpmp_rc test fails" 1 "without testing bpmp_rc"
+
+setup "$GOOD_MAIN" "$GOOD_OPS_RUN" ""
+sed -i 's|    return tegra_pcie_c8_cold_run_ops(ops, NULL, NULL);|    (void)tegra_pcie_c8_cold_run_ops(ops, NULL, NULL);\n    return tegra_pcie_c8_cold_run_ops(ops, NULL, NULL);|' "$WORK/cold.c"
+run "decision calling cold_run_ops twice fails" 1 "2 times, expected once"
+
+setup "$GOOD_MAIN" "$GOOD_OPS_RUN" ""
+sed -i 's|    return tegra_pcie_c8_cold_run_ops(ops, NULL, NULL);|    return tegra_pcie_c8_cold_run(NULL);|' "$WORK/cold.c"
+run "decision calling the real-ops wrapper fails" 1 "calls the wrapper tegra_pcie_c8_cold_run"
+
+setup "$GOOD_MAIN" "$GOOD_OPS_RUN" ""
 sed -i 's|bpmp_rc, boot_source_is_uefi());|bpmp_rc, true);|' "$WORK/cold.c"
 run "hook not passing boot_source_is_uefi() fails" 1 "does not pass boot_source_is_uefi"
 
 setup "$GOOD_MAIN" "$GOOD_OPS_RUN" ""
-sed -i 's|    return tegra_pcie_c8_boot_hook_ops(&c8_real_ops, bpmp_rc, boot_source_is_uefi());|    (void)boot_source_is_uefi();\n    return tegra_pcie_c8_cold_run(\&c8_real_ops);|' "$WORK/cold.c"
-run "hook calling the cold run directly fails" 1 "calls tegra_pcie_c8_cold_run directly"
+sed -i 's|    return tegra_pcie_c8_boot_hook_ops(&tegra_pcie_c8_real_ops, bpmp_rc, boot_source_is_uefi());|    (void)boot_source_is_uefi();\n    return tegra_pcie_c8_cold_run(NULL);|' "$WORK/cold.c"
+run "hook calling the cold-run wrapper fails" 1 "calls tegra_pcie_c8_cold_run directly"
 
 if [[ "$fails" -ne 0 ]]; then
     echo "test-check-pcie-c8-cold-order: $fails failure(s)"

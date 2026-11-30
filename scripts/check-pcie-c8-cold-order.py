@@ -22,9 +22,10 @@ This script checks the source order of that bring-up:
      cold entry point directly.
 
 The order is textual: the cold-run entry function is flattened by
-inlining, in call order, every function defined in the SOURCES files it
-calls (helpers, transitively; ops-table calls `ops->x(` are matched by
-the event patterns themselves). Branches are not modelled, so keep the
+inlining, in call order, every function defined in the cold file (and
+any --source file) that it calls (helpers, transitively; ops-table calls
+such as `ops->pg_set(true)` or `o->wr32(` are matched by the event
+patterns themselves). Branches are not modelled, so keep the
 sequence straight-line, with failures returning early.
 
 Until the cold file and the hook exist the check reports "pending" and
@@ -47,20 +48,27 @@ CONFIG = {
     "main": "kernel/src/main.c",
     "cold": "kernel/drivers/pcie/pcie_tegra234_c8_cold.c",
     # Other files whose function definitions are inlined into the trace.
-    "sources": ["kernel/drivers/pcie/pcie_tegra194.c"],
+    # The sequence and all its helpers live in the cold file;
+    # pcie_tegra194.c holds only the real ops, which must not be inlined.
+    "sources": [],
     # main.c: `rc = tegra_pcie_c8_boot_hook(<bpmp_init result>);`
     "hook": "tegra_pcie_c8_boot_hook",
-    # cold file: decision table, (ops, bpmp_rc, uefi_boot, ...) -> cold run
+    # cold file: decision table, (ops, bpmp_rc, uefi_boot) -> cold run
     "hook_ops": "tegra_pcie_c8_boot_hook_ops",
-    # cold file: the bring-up sequence itself
-    "entry": "tegra_pcie_c8_cold_run",
+    # cold file: the bring-up sequence itself, parametrised by an ops table
+    "entry": "tegra_pcie_c8_cold_run_ops",
+    # cold file: thin wrappers over `entry` with the real ops. Neither
+    # main.c, the hook nor hook_ops may call them (hook_ops calls `entry`).
+    "entry_wrappers": ["tegra_pcie_c8_cold_run"],
     # Functions that must test the power predicate before any C8 MMIO.
-    "guarded": ["tegra_pcie_c8_cold_run"],
+    "guarded": ["tegra_pcie_c8_cold_run_ops"],
     "events": {
         "power_on": [
             r"\bbpmp_pg_set_state\s*\([^;]*,\s*true\s*\)",
             r"\bbpmp_clk_enable\s*\(",
             r"->\s*power_on\s*\(",
+            r"->\s*pg_set\s*\(\s*true\s*\)",
+            r"->\s*clk_set\s*\(\s*true\s*\)",
         ],
         "power_predicate": [
             r"\btegra_pcie_c8_is_powered\s*\(",
@@ -81,6 +89,7 @@ CONFIG = {
         "mmio": [
             r"(?<![\w>.])(appl|dbi|atu_ob|mmio)_(read|write)\w*\s*\(",
             r"->\s*(appl|dbi)_(read|write)\w*\s*\(",
+            r"->\s*(rd|wr)(8|16|32)\s*\(",
             r"\bvolatile\b",
         ],
     },
@@ -227,6 +236,11 @@ def check_hook_side(cfg, lines):
     the UEFI flag and bpmp_rc before its only cold-run call."""
     errors = []
     hook, ops, entry = cfg["hook"], cfg["hook_ops"], cfg["entry"]
+    wrappers = cfg.get("entry_wrappers", [])
+
+    def calls_of(name, text):
+        return re.search(r"(?<![\w>.])" + re.escape(name) + r"\s*\(", text)
+
     body = function_body(lines, hook)
     if body is None:
         errors.append(f"{hook} not defined in {cfg['cold']}")
@@ -236,12 +250,18 @@ def check_hook_side(cfg, lines):
             errors.append(f"{hook} does not call {ops}")
         if not re.search(cfg["uefi_predicate"], text):
             errors.append(f"{hook} does not pass boot_source_is_uefi() to {ops}")
-        if re.search(r"(?<![\w>.])" + re.escape(entry) + r"\s*\(", text):
-            errors.append(f"{hook} calls {entry} directly; go through {ops}")
+        for name in [entry] + wrappers:
+            if calls_of(name, text):
+                errors.append(f"{hook} calls {name} directly; go through {ops}")
     body = function_body(lines, ops)
     if body is None:
         errors.append(f"{ops} not defined in {cfg['cold']}")
         return errors
+    text = " ".join(t for _, t in body)
+    for name in wrappers:
+        if calls_of(name, text):
+            errors.append(f"{ops} calls the wrapper {name}; call {entry} with its "
+                          "ops table so the decision table runs on the mock ops")
     calls = [k for k, (_, t) in enumerate(body)
              if re.search(r"(?<![\w>.])" + re.escape(entry) + r"\s*\(", t)]
     if len(calls) != 1:
@@ -268,8 +288,8 @@ def check_main(cfg, lines):
 
     bpmp = find(r"\b(\w+)\s*=\s*bpmp_init\s*\(\s*\)")
     hooks = find(r"\b" + re.escape(hook) + r"\s*\(")
-    for i in find(r"\b(" + re.escape(cfg["entry"]) + "|" + re.escape(cfg["hook_ops"])
-                  + r")\s*\("):
+    cold_names = [cfg["entry"], cfg["hook_ops"]] + list(cfg.get("entry_wrappers", []))
+    for i in find(r"\b(" + "|".join(re.escape(n) for n in cold_names) + r")\s*\("):
         errors.append(f"line {i + 1}: main.c calls a cold entry point directly; call "
                       f"{hook}(<bpmp_init result>) after bpmp_init instead")
     if not bpmp:
