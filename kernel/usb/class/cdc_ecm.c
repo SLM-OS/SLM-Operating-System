@@ -772,6 +772,7 @@ static const struct net_driver cdc_ecm_driver = {
     .get_mac     = cdc_ecm_net_get_mac,
     .link_status = cdc_ecm_net_link_status,
     .tx_reap     = cdc_ecm_net_tx_reap,
+    .iface       = NET_IF_USB,   /* "usb0" (#25: coexists with eth0) */
 };
 
 /* -------------------------------------------------------------------------- */

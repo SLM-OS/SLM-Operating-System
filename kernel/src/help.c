@@ -836,19 +836,59 @@ static const struct help_entry help_entries[] = {
         "ifconfig - Network interface configuration\n"
         "\n"
         "Usage:\n"
-        "  ifconfig                          Show current config\n"
-        "  ifconfig dhcp                     Enable DHCP\n"
-        "  ifconfig <ip> <netmask> <gateway> Set static IP\n"
+        "  ifconfig [<if>]                          Show every interface, or one\n"
+        "  ifconfig [<if>] dhcp                     Enable DHCP\n"
+        "  ifconfig [<if>] <ip> <netmask> <gateway> Set static IP\n"
+        "\n"
+        "Interfaces: eth0 = wired NIC (Jetson RJ45, Pi 5, virtio-net),\n"
+        "usb0 = USB CDC-ECM adapter. Without <if>, dhcp/static act on the\n"
+        "default-route interface. DEFAULT marks the default route.\n"
         "\n"
         "Examples:\n"
         "  ifconfig\n"
-        "  sl0: flags=UP,STATIC\n"
+        "  eth0: flags=UP,DHCP(bound),DEFAULT\n"
         "       ether 52:54:00:12:34:56\n"
         "       inet 10.0.2.15  netmask 255.255.255.0\n"
         "       gateway 10.0.2.2\n"
         "\n"
-        "  ifconfig 192.168.1.100 255.255.255.0 192.168.1.1\n"
-        "  IP set to 192.168.1.100\n"
+        "  ifconfig usb0 192.168.1.100 255.255.255.0 192.168.1.1\n"
+        "  IP set to 192.168.1.100 on usb0\n"
+    ),
+
+    HELP_TEXT("iperf3",
+        "iperf3 - iperf3-compatible server\n"
+        "\n"
+        "Usage:\n"
+        "  iperf3 -s [-p <port>]    Start the server (default port 5201)\n"
+        "\n"
+        "A stock iperf3 client drives it as it drives `iperf3 -s`:\n"
+        "  iperf3 -c <dut> -t 60 -O 2 -J [-R] [-u -b 950M]\n"
+        "TCP -P 1..4, UDP -P 1; --bidir is refused. One test at a time.\n"
+        "Stop or inspect it with `iperf3d stop|status`.\n"
+    ),
+
+    HELP_TEXT("iperf3d",
+        "iperf3d - iperf3 server control\n"
+        "\n"
+        "Usage:\n"
+        "  iperf3d start [<port>]   Listen on TCP+UDP <port> (5201)\n"
+        "  iperf3d stop             Abort any test and stop listening\n"
+        "  iperf3d status           Listener state and the last test\n"
+    ),
+
+    HELP_TEXT("bulk",
+        "bulk - Raw-TCP bulk transfer (1 GiB benchmark axis)\n"
+        "\n"
+        "Usage:\n"
+        "  bulk listen [<MiB>] [<port>]  Store up to <MiB> received on TCP\n"
+        "                                5002 in RAM; reply \"<sha256> <bytes>\"\n"
+        "  bulk send <ip> [<port>]       Send the stored bytes to <ip>:5003\n"
+        "  bulk status                   Sizes, times, Mbit/s, sha256\n"
+        "  bulk stop                     Close the listener, abort transfers\n"
+        "  bulk free                     Also release the store\n"
+        "\n"
+        "Server side: docs/evidence/nic-25/tools/bulk_xfer.py send|recv.\n"
+        "Default store: 1024 MiB on Jetson, 64 MiB elsewhere.\n"
     ),
 
     HELP_TEXT("netstat",

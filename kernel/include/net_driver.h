@@ -4,6 +4,29 @@
  * Lightweight driver ops struct that decouples the lwIP netif adapter
  * (lwip_slm.c) from any specific hardware driver. Each platform
  * registers its driver via net_register_driver() before net_init().
+ *
+ * Several interfaces (#25)
+ * ------------------------
+ * One driver per interface class can be registered at a time, and each
+ * registered driver gets its own lwIP netif:
+ *
+ *   NET_IF_ETH -> "eth0": the board's wired NIC (Jetson RJ45 RTL8168,
+ *                 Pi 5 MACB, QEMU/x86 virtio-net). The default (0), so
+ *                 a driver that leaves .iface unset is an Ethernet NIC.
+ *   NET_IF_USB -> "usb0": a USB CDC-ECM adapter.
+ *
+ * A driver registered after net_init() (CDC-ECM after a late USB
+ * enumeration) is initialised and attached by the next net_poll(),
+ * outside the lwIP core lock. A netif never changes to a driver of
+ * another class: the RJ45 and a USB adapter each keep their own netif,
+ * so a late CDC-ECM registration cannot take over eth0 (this replaces
+ * the single-slot "first registration wins" stopgap). Registering a
+ * different driver of the SAME class replaces the ops of that class's
+ * netif in place; only tests do that (a wrapper around the live eth0
+ * driver), and production has one driver per class.
+ *
+ * The ops take no context argument: the net layer always knows which
+ * netif it is serving and calls that netif's driver.
  */
 
 #ifndef NET_DRIVER_H
@@ -58,6 +81,58 @@
  */
 void net_driver_link_event(bool up);
 
+/*
+ * Per-driver variant: latches the event on the netif `drv` serves.
+ * Drivers should prefer it; net_driver_link_event(up) is kept for
+ * single-NIC drivers and applies to the NET_IF_ETH netif.
+ */
+struct net_driver;
+void net_driver_link_event_from(const struct net_driver *drv, bool up);
+
+/*
+ * RX wake hook (#25). net_pump sleeps 10 ms when a poll found nothing;
+ * a driver with an RX (or TX-completion) interrupt calls this from its
+ * IRQ handler so the next net_poll() runs at once instead of up to
+ * 10 ms later. IRQ-safe, any CPU: it only bumps a counter and wakes the
+ * pump task (task_sleep_wake, irqsave lock; a wake that lands before
+ * the pump sleeps makes that sleep return at once). No UART, no lwIP.
+ * A driver that masks its interrupt until net_poll() drains RX unmasks
+ * it from recv()/tx_reap() when its ring is empty.
+ */
+void net_driver_rx_wake(void);
+uint32_t net_get_rx_wake_count(void);
+
+/* Interface classes; the value is also the netif slot index. */
+enum net_if_class {
+    NET_IF_ETH   = 0,   /* "eth0" */
+    NET_IF_USB   = 1,   /* "usb0" */
+    NET_IF_COUNT = 2,
+};
+
+/*
+ * Offload features (net_driver.features). A driver sets a bit only if
+ * the hardware does the work for every frame on that netif; lwip_slm.c
+ * then stops lwIP from generating (TX) or verifying (RX) that checksum
+ * on that netif. With TX offload lwIP leaves the IP header checksum
+ * and/or the TCP/UDP checksum field zero, and the driver must have the
+ * hardware fill it for every frame it sends: parse the frame it is
+ * given (ethertype 0x0800, IP protocol 6/17, IHL) and set the
+ * descriptor's checksum-request bits (RTL8168: opts2 IPCS/TCPCS/UDPCS
+ * plus the L4 offset as Linux r8169 does). Frames that are not IPv4
+ * TCP/UDP need no bits. With RX offload the driver must drop (and
+ * count) frames whose descriptor reports a bad IP/TCP/UDP checksum,
+ * and pass the rest; a frame the hardware did not check (non-IPv4,
+ * fragment) must still be passed, and lwIP will not verify it either,
+ * so only set the RX bits if the hardware checks every TCP/UDP frame
+ * it accepts. Read once when the netif attaches.
+ */
+#define NET_DRV_F_TX_CSUM_IP    (1u << 0)
+#define NET_DRV_F_TX_CSUM_TCP   (1u << 1)
+#define NET_DRV_F_TX_CSUM_UDP   (1u << 2)
+#define NET_DRV_F_RX_CSUM_IP    (1u << 3)
+#define NET_DRV_F_RX_CSUM_TCP   (1u << 4)
+#define NET_DRV_F_RX_CSUM_UDP   (1u << 5)
+
 struct net_driver {
     const char *name;
     int  (*init)(void);
@@ -81,22 +156,42 @@ struct net_driver {
      * complete TX synchronously inside send() may leave it NULL.
      */
     void (*tx_reap)(void);
+    /* Interface class (enum net_if_class); 0 = NET_IF_ETH. */
+    uint8_t  iface;
+    /* NET_DRV_F_* offload bits; 0 = lwIP does every checksum. */
+    uint32_t features;
 };
 
 /**
- * Register a network driver.
+ * Register a network driver into the slot of its class (drv->iface).
  *
- * Must be called before net_init(). Only one driver can be active.
+ * Before net_init(): net_init() attaches it. After net_init(): the
+ * next net_poll() initialises and attaches it (hot plug). Replacing
+ * the driver of an attached class swaps the ops of the live netif.
+ *
+ * net_register_driver(NULL) clears every slot's driver (tests only);
+ * attached netifs stay but are skipped until a driver returns.
  *
  * @param drv  Pointer to driver ops (must remain valid for kernel lifetime)
  */
 void net_register_driver(const struct net_driver *drv);
 
 /**
- * Get the currently registered network driver.
+ * Remove the driver of one class and detach its netif (DHCP lease
+ * released, netif removed). For tests and hot-unplug; a no-op when
+ * the class has no driver.
+ */
+void net_unregister_class(enum net_if_class cls);
+
+/**
+ * The primary interface's driver: the default-route netif's driver
+ * when one is attached, else the NET_IF_ETH driver, else NET_IF_USB.
  *
- * @return  Pointer to active driver, or NULL if none registered
+ * @return  Pointer to driver, or NULL if none registered
  */
 const struct net_driver *net_get_driver(void);
+
+/** The driver registered for one class, or NULL. */
+const struct net_driver *net_get_driver_class(enum net_if_class cls);
 
 #endif /* NET_DRIVER_H */

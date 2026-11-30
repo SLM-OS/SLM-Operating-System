@@ -407,7 +407,7 @@ static void test_probe_binds_and_registers(void)
     TEST_ASSERT_EQUAL_MEMORY(EXPECTED_MAC, cdc_ecm_get_mac(), 6);
     TEST_ASSERT_EQUAL_UINT16(1514, cdc_ecm_get_max_segment());
 
-    const struct net_driver *drv = net_get_driver();
+    const struct net_driver *drv = net_get_driver_class(NET_IF_USB);
     TEST_ASSERT_NOT_NULL(drv);
     TEST_ASSERT_EQUAL_STRING("usb-cdc-ecm", drv->name);
 
@@ -452,7 +452,7 @@ static void test_net_init_queues_rx_urbs(void)
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
 
     int before = mock.bulk_in_submits;
-    int rc = net_get_driver()->init();
+    int rc = net_get_driver_class(NET_IF_USB)->init();
     TEST_ASSERT_EQUAL_INT(0, rc);
     /* One submit per RX slot (4) — exact match, not approximate. */
     TEST_ASSERT_EQUAL_INT(before + 4, mock.bulk_in_submits);
@@ -464,27 +464,27 @@ static void test_net_init_queues_notification_urb(void)
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
 
     int before = mock.interrupt_in_submits;
-    TEST_ASSERT_EQUAL_INT(0, net_get_driver()->init());
+    TEST_ASSERT_EQUAL_INT(0, net_get_driver_class(NET_IF_USB)->init());
     TEST_ASSERT_EQUAL_INT(before + 1, mock.interrupt_in_submits);
-    TEST_ASSERT_FALSE(net_get_driver()->link_status());
+    TEST_ASSERT_FALSE(net_get_driver_class(NET_IF_USB)->link_status());
 }
 
 static void test_link_status_tracks_network_connection_notification(void)
 {
     reset_all();
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
-    TEST_ASSERT_EQUAL_INT(0, net_get_driver()->init());
-    TEST_ASSERT_FALSE(net_get_driver()->link_status());
+    TEST_ASSERT_EQUAL_INT(0, net_get_driver_class(NET_IF_USB)->init());
+    TEST_ASSERT_FALSE(net_get_driver_class(NET_IF_USB)->link_status());
 
     TEST_ASSERT_NOT_NULL(mock_complete_pending_notify(
         CDC_NOTIFY_NETWORK_CONNECTION, 1, NULL, 0));
-    net_get_driver()->tx_reap();
-    TEST_ASSERT_TRUE(net_get_driver()->link_status());
+    net_get_driver_class(NET_IF_USB)->tx_reap();
+    TEST_ASSERT_TRUE(net_get_driver_class(NET_IF_USB)->link_status());
 
     TEST_ASSERT_NOT_NULL(mock_complete_pending_notify(
         CDC_NOTIFY_NETWORK_CONNECTION, 0, NULL, 0));
-    net_get_driver()->tx_reap();
-    TEST_ASSERT_FALSE(net_get_driver()->link_status());
+    net_get_driver_class(NET_IF_USB)->tx_reap();
+    TEST_ASSERT_FALSE(net_get_driver_class(NET_IF_USB)->link_status());
 }
 
 static void test_link_status_infers_up_from_speed_change(void)
@@ -496,13 +496,13 @@ static void test_link_status_infers_up_from_speed_change(void)
 
     reset_all();
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
-    TEST_ASSERT_EQUAL_INT(0, net_get_driver()->init());
-    TEST_ASSERT_FALSE(net_get_driver()->link_status());
+    TEST_ASSERT_EQUAL_INT(0, net_get_driver_class(NET_IF_USB)->init());
+    TEST_ASSERT_FALSE(net_get_driver_class(NET_IF_USB)->link_status());
 
     TEST_ASSERT_NOT_NULL(mock_complete_pending_notify(
         CDC_NOTIFY_CONNECTION_SPEED_CHANGE, 0, speed_payload, sizeof(speed_payload)));
-    net_get_driver()->tx_reap();
-    TEST_ASSERT_TRUE(net_get_driver()->link_status());
+    net_get_driver_class(NET_IF_USB)->tx_reap();
+    TEST_ASSERT_TRUE(net_get_driver_class(NET_IF_USB)->link_status());
 }
 
 static void test_link_status_tracks_down_from_zero_speed_change(void)
@@ -515,18 +515,18 @@ static void test_link_status_tracks_down_from_zero_speed_change(void)
 
     reset_all();
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
-    TEST_ASSERT_EQUAL_INT(0, net_get_driver()->init());
-    TEST_ASSERT_FALSE(net_get_driver()->link_status());
+    TEST_ASSERT_EQUAL_INT(0, net_get_driver_class(NET_IF_USB)->init());
+    TEST_ASSERT_FALSE(net_get_driver_class(NET_IF_USB)->link_status());
 
     TEST_ASSERT_NOT_NULL(mock_complete_pending_notify(
         CDC_NOTIFY_CONNECTION_SPEED_CHANGE, 0, up_payload, sizeof(up_payload)));
-    net_get_driver()->tx_reap();
-    TEST_ASSERT_TRUE(net_get_driver()->link_status());
+    net_get_driver_class(NET_IF_USB)->tx_reap();
+    TEST_ASSERT_TRUE(net_get_driver_class(NET_IF_USB)->link_status());
 
     TEST_ASSERT_NOT_NULL(mock_complete_pending_notify(
         CDC_NOTIFY_CONNECTION_SPEED_CHANGE, 0, down_payload, sizeof(down_payload)));
-    net_get_driver()->tx_reap();
-    TEST_ASSERT_FALSE(net_get_driver()->link_status());
+    net_get_driver_class(NET_IF_USB)->tx_reap();
+    TEST_ASSERT_FALSE(net_get_driver_class(NET_IF_USB)->link_status());
 }
 
 static void test_link_status_falls_back_after_silent_notification_timeout(void)
@@ -535,12 +535,12 @@ static void test_link_status_falls_back_after_silent_notification_timeout(void)
 
     reset_all();
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
-    TEST_ASSERT_EQUAL_INT(0, net_get_driver()->init());
+    TEST_ASSERT_EQUAL_INT(0, net_get_driver_class(NET_IF_USB)->init());
     cdc_ecm_set_notify_silence_timeout_ms(10);
 
-    TEST_ASSERT_FALSE(net_get_driver()->link_status());
+    TEST_ASSERT_FALSE(net_get_driver_class(NET_IF_USB)->link_status());
     sleep_ms(20);
-    TEST_ASSERT_TRUE(net_get_driver()->link_status());
+    TEST_ASSERT_TRUE(net_get_driver_class(NET_IF_USB)->link_status());
 
     cdc_ecm_set_notify_silence_timeout_ms(saved_timeout);
 }
@@ -551,11 +551,11 @@ static void test_link_status_falls_back_when_notify_wait_started_at_zero(void)
 
     reset_all();
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
-    TEST_ASSERT_EQUAL_INT(0, net_get_driver()->init());
+    TEST_ASSERT_EQUAL_INT(0, net_get_driver_class(NET_IF_USB)->init());
     cdc_ecm_set_notify_silence_timeout_ms(0);
     cdc_ecm_test_force_notify_wait(0, true);
 
-    TEST_ASSERT_TRUE(net_get_driver()->link_status());
+    TEST_ASSERT_TRUE(net_get_driver_class(NET_IF_USB)->link_status());
 
     cdc_ecm_set_notify_silence_timeout_ms(saved_timeout);
 }
@@ -570,14 +570,14 @@ static void test_link_status_falls_back_when_notification_endpoint_missing(void)
     dev->endpoints[0].valid = false;
 
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
-    TEST_ASSERT_TRUE(net_get_driver()->link_status());
+    TEST_ASSERT_TRUE(net_get_driver_class(NET_IF_USB)->link_status());
 }
 
 static void test_send_goes_to_bulk_out(void)
 {
     reset_all();
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
-    TEST_ASSERT_EQUAL_INT(0, net_get_driver()->init());
+    TEST_ASSERT_EQUAL_INT(0, net_get_driver_class(NET_IF_USB)->init());
 
     uint32_t tx_before = cdc_ecm_get_tx_count();
     const uint8_t payload[] = {
@@ -586,14 +586,14 @@ static void test_send_goes_to_bulk_out(void)
         0x08, 0x06,                           /* ethertype = ARP */
         0xAA, 0xBB, 0xCC, 0xDD,               /* payload */
     };
-    int rc = net_get_driver()->send(payload, sizeof(payload));
+    int rc = net_get_driver_class(NET_IF_USB)->send(payload, sizeof(payload));
     TEST_ASSERT_EQUAL_INT(0, rc);
     TEST_ASSERT_EQUAL_UINT32(sizeof(payload), mock.last_tx_len);
     TEST_ASSERT_EQUAL_MEMORY(payload, mock.last_tx_buf, sizeof(payload));
     /* Mock completes TX synchronously inside submit — the counter
      * delta is exactly 1 per send(). tx_reap clears the slot but
      * doesn't change the completion counter. */
-    net_get_driver()->tx_reap();
+    net_get_driver_class(NET_IF_USB)->tx_reap();
     TEST_ASSERT_EQUAL_UINT32(tx_before + 1, cdc_ecm_get_tx_count());
 }
 
@@ -601,7 +601,7 @@ static void test_send_busy_when_pool_full(void)
 {
     reset_all();
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
-    TEST_ASSERT_EQUAL_INT(0, net_get_driver()->init());
+    TEST_ASSERT_EQUAL_INT(0, net_get_driver_class(NET_IF_USB)->init());
 
     /* The mock bulk-OUT completes synchronously, so ordinarily tx_reap
      * would free each slot. Turn the mock into a deferred-bulk-OUT
@@ -609,7 +609,7 @@ static void test_send_busy_when_pool_full(void)
      * Simplest: submit pool+1 times and call tx_reap between each
      * to free each slot, EXCEPT omit the reap on the last one so the
      * pool is guaranteed full on the final submit. */
-    const struct net_driver *drv = net_get_driver();
+    const struct net_driver *drv = net_get_driver_class(NET_IF_USB);
     uint8_t buf[64] = {0};
 
     /* Fill all 4 slots without reaping. Subsequent send should fail.
@@ -633,7 +633,7 @@ static void test_send_rejects_oversized(void)
     reset_all();
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
     uint8_t big[3000] = {0};
-    int rc = net_get_driver()->send(big, sizeof(big));
+    int rc = net_get_driver_class(NET_IF_USB)->send(big, sizeof(big));
     TEST_ASSERT_EQUAL_INT(NET_E_TOO_LARGE, rc);
 }
 
@@ -641,10 +641,10 @@ static void test_send_rejects_null(void)
 {
     reset_all();
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
-    int rc = net_get_driver()->send(NULL, 10);
+    int rc = net_get_driver_class(NET_IF_USB)->send(NULL, 10);
     TEST_ASSERT_EQUAL_INT(NET_E_INVAL, rc);
     uint8_t buf = 0;
-    rc = net_get_driver()->send(&buf, 0);
+    rc = net_get_driver_class(NET_IF_USB)->send(&buf, 0);
     TEST_ASSERT_EQUAL_INT(NET_E_INVAL, rc);
 }
 
@@ -652,7 +652,7 @@ static void test_recv_returns_frame_and_resubmits(void)
 {
     reset_all();
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
-    TEST_ASSERT_EQUAL_INT(0, net_get_driver()->init());
+    TEST_ASSERT_EQUAL_INT(0, net_get_driver_class(NET_IF_USB)->init());
     int submits_before = mock.bulk_in_submits;
     uint32_t rx_before = cdc_ecm_get_rx_count();
 
@@ -663,7 +663,7 @@ static void test_recv_returns_frame_and_resubmits(void)
     TEST_ASSERT_NOT_NULL(completed);
 
     uint8_t out[2048];
-    int n = net_get_driver()->recv(out, sizeof(out));
+    int n = net_get_driver_class(NET_IF_USB)->recv(out, sizeof(out));
     TEST_ASSERT_EQUAL_INT((int)sizeof(frame), n);
     TEST_ASSERT_EQUAL_MEMORY(frame, out, sizeof(frame));
     /* recv() must re-submit that slot's URB so the RX pool stays
@@ -676,10 +676,10 @@ static void test_recv_zero_when_nothing_ready(void)
 {
     reset_all();
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
-    TEST_ASSERT_EQUAL_INT(0, net_get_driver()->init());
+    TEST_ASSERT_EQUAL_INT(0, net_get_driver_class(NET_IF_USB)->init());
 
     uint8_t out[2048];
-    int n = net_get_driver()->recv(out, sizeof(out));
+    int n = net_get_driver_class(NET_IF_USB)->recv(out, sizeof(out));
     TEST_ASSERT_EQUAL_INT(0, n);
 }
 
@@ -687,7 +687,7 @@ static void test_recv_handles_small_buffer(void)
 {
     reset_all();
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
-    TEST_ASSERT_EQUAL_INT(0, net_get_driver()->init());
+    TEST_ASSERT_EQUAL_INT(0, net_get_driver_class(NET_IF_USB)->init());
 
     uint8_t frame[128];
     for (unsigned i = 0; i < sizeof(frame); i++) frame[i] = (uint8_t)i;
@@ -698,7 +698,7 @@ static void test_recv_handles_small_buffer(void)
      * buffer. */
     uint8_t out[64];
     memset(out, 0xAA, sizeof(out));
-    int n = net_get_driver()->recv(out, 32);
+    int n = net_get_driver_class(NET_IF_USB)->recv(out, 32);
     TEST_ASSERT_EQUAL_INT(32, n);
     TEST_ASSERT_EQUAL_MEMORY(frame, out, 32);
     for (int i = 32; i < 64; i++) {
@@ -746,11 +746,11 @@ static void test_probe_rejects_non_cdc_device(void)
      * NETWORK_CONNECTION notification so we can verify a subsequent
      * failure clears link_status. */
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
-    TEST_ASSERT_EQUAL_INT(0, net_get_driver()->init());
+    TEST_ASSERT_EQUAL_INT(0, net_get_driver_class(NET_IF_USB)->init());
     TEST_ASSERT_NOT_NULL(mock_complete_pending_notify(
         CDC_NOTIFY_NETWORK_CONNECTION, 1, NULL, 0));
-    net_get_driver()->tx_reap();
-    TEST_ASSERT_TRUE(net_get_driver()->link_status());
+    net_get_driver_class(NET_IF_USB)->tx_reap();
+    TEST_ASSERT_TRUE(net_get_driver_class(NET_IF_USB)->link_status());
 
     for (unsigned i = 0; i < 4; i++) {
         dev->ifaces[i].class_code = 0xFF;
@@ -764,7 +764,7 @@ static void test_probe_rejects_non_cdc_device(void)
     /* Probe cleared the probed flag at entry; link must be down now
      * even though net_register_driver left the earlier registration
      * in place. */
-    TEST_ASSERT_FALSE(net_get_driver()->link_status());
+    TEST_ASSERT_FALSE(net_get_driver_class(NET_IF_USB)->link_status());
     TEST_ASSERT_NULL(cdc_ecm_get_mac());
 }
 
@@ -796,7 +796,7 @@ static void test_net_driver_ops_fail_when_unprobed(void)
      */
     reset_all();
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
-    const struct net_driver *drv = net_get_driver();
+    const struct net_driver *drv = net_get_driver_class(NET_IF_USB);
     TEST_ASSERT_NOT_NULL(drv);
 
     struct usb_device *dev = usb_core_first_device();
@@ -909,7 +909,7 @@ static void test_rx_completion_error_drops_slot(void)
      */
     reset_all();
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
-    TEST_ASSERT_EQUAL_INT(0, net_get_driver()->init());
+    TEST_ASSERT_EQUAL_INT(0, net_get_driver_class(NET_IF_USB)->init());
 
     /* rx_completions is module-level static; snapshot before driving
      * the error path so we can check the delta rather than an
@@ -937,7 +937,7 @@ static void test_rx_completion_error_drops_slot(void)
     TEST_ASSERT_EQUAL_UINT32(rx_before + 1, cdc_ecm_get_rx_count());
 
     uint8_t out[2048];
-    int n = net_get_driver()->recv(out, sizeof(out));
+    int n = net_get_driver_class(NET_IF_USB)->recv(out, sizeof(out));
     TEST_ASSERT_EQUAL_INT(0, n);
 }
 
@@ -961,7 +961,7 @@ static void test_cdc_ecm_reset_forces_reprobe(void)
     reset_all();
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
     TEST_ASSERT_NOT_NULL(cdc_ecm_get_mac());
-    const struct net_driver *drv_first = net_get_driver();
+    const struct net_driver *drv_first = net_get_driver_class(NET_IF_USB);
     TEST_ASSERT_NOT_NULL(drv_first);
 
     cdc_ecm_reset();
@@ -974,7 +974,7 @@ static void test_cdc_ecm_reset_forces_reprobe(void)
      * expected MAC, same registration. */
     TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
     TEST_ASSERT_NOT_NULL(cdc_ecm_get_mac());
-    TEST_ASSERT_EQUAL_PTR(drv_first, net_get_driver());
+    TEST_ASSERT_EQUAL_PTR(drv_first, net_get_driver_class(NET_IF_USB));
 }
 
 static void test_net_poll_binds_cdc_ecm_on_enumeration(void)
@@ -986,10 +986,10 @@ static void test_net_poll_binds_cdc_ecm_on_enumeration(void)
      * leave active_driver set, so explicitly clear it first. */
     reset_all();
     net_register_driver(NULL);
-    TEST_ASSERT_NULL(net_get_driver());
+    TEST_ASSERT_NULL(net_get_driver_class(NET_IF_USB));
 
     net_poll();
-    TEST_ASSERT_NOT_NULL(net_get_driver());
+    TEST_ASSERT_NOT_NULL(net_get_driver_class(NET_IF_USB));
     TEST_ASSERT_NOT_NULL(cdc_ecm_get_mac());
 }
 
@@ -1002,14 +1002,14 @@ static void test_net_poll_is_idempotent_after_bind(void)
      * and reset cdc state). */
     reset_all();
     net_poll();
-    const struct net_driver *drv_after_first = net_get_driver();
+    const struct net_driver *drv_after_first = net_get_driver_class(NET_IF_USB);
     TEST_ASSERT_NOT_NULL(drv_after_first);
 
     for (int i = 0; i < 50; i++) {
         net_poll();
     }
 
-    TEST_ASSERT_EQUAL_PTR(drv_after_first, net_get_driver());
+    TEST_ASSERT_EQUAL_PTR(drv_after_first, net_get_driver_class(NET_IF_USB));
     /* MAC still matches — the probed state wasn't clobbered. */
     TEST_ASSERT_NOT_NULL(cdc_ecm_get_mac());
 }
@@ -1033,7 +1033,7 @@ static void test_net_poll_no_hcd_is_safe(void)
         net_poll();
     }
 
-    TEST_ASSERT_NULL(net_get_driver());
+    TEST_ASSERT_NULL(net_get_driver_class(NET_IF_USB));
     TEST_ASSERT_NULL(cdc_ecm_get_mac());
 
     /* Restore a usable fixture state for any test added after this
@@ -1046,10 +1046,29 @@ static void test_net_poll_no_hcd_is_safe(void)
 /* Suite entry point                                                           */
 /* -------------------------------------------------------------------------- */
 
+/* #25: the CDC-ECM driver lands in the usb0 slot and leaves an eth0
+ * driver registered beside it untouched. */
+static void test_cdc_registers_usb_class_beside_eth(void)
+{
+    static const struct net_driver fake_eth = { .name = "fake-eth" };
+    reset_all();
+    net_register_driver(&fake_eth);
+    TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
+    const struct net_driver *usb = net_get_driver_class(NET_IF_USB);
+    TEST_ASSERT_NOT_NULL(usb);
+    TEST_ASSERT_EQUAL_STRING("usb-cdc-ecm", usb->name);
+    TEST_ASSERT_EQUAL_UINT8(NET_IF_USB, usb->iface);
+    TEST_ASSERT_EQUAL_PTR(&fake_eth, net_get_driver_class(NET_IF_ETH));
+    net_register_driver(NULL);
+}
+
 int test_suite_cdc_ecm(void);
 
 int test_suite_cdc_ecm(void)
 {
+    /* #25: CDC-ECM registers into the usb0 slot; net_register_driver(NULL)
+     * in some cases clears every slot, so keep eth0's driver to restore. */
+    const struct net_driver *saved_eth = net_get_driver_class(NET_IF_ETH);
     UnityBegin("test_cdc_ecm.c");
 
     RUN_TEST(test_parse_mac_string_happy);
@@ -1088,6 +1107,12 @@ int test_suite_cdc_ecm(void)
     RUN_TEST(test_net_poll_binds_cdc_ecm_on_enumeration);
     RUN_TEST(test_net_poll_is_idempotent_after_bind);
     RUN_TEST(test_net_poll_no_hcd_is_safe);
+    RUN_TEST(test_cdc_registers_usb_class_beside_eth);
 
+    /* Leave no mock-backed usb0 netif behind for later suites. */
+    net_unregister_class(NET_IF_USB);
+    if (saved_eth != NULL) {
+        net_register_driver(saved_eth);
+    }
     return UnityEnd();
 }
