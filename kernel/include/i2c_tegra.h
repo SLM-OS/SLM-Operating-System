@@ -11,14 +11,24 @@
  * `i2c-tegra.c` from Linux v6.12 is the reference implementation;
  * the cached copy lives at `~/slmos-ref/linux/linux-i2c-tegra.c`.
  *
- * Lifecycle for the IMX219 use case:
+ * Lifecycle for the IMX219 use case (imx219.h; the sensor must already
+ * be out of reset, which imx219_power_on does):
  *
- *   tegra_i2c_init(&tegra_i2c_cam_bus);
+ *   if (imx219_cam_bus_ensure_powered() != 0) return;
  *   uint8_t hi = 0, lo = 0;
  *   tegra_i2c_read_reg16(&tegra_i2c_cam_bus, 0x10, 0x0000, &hi);
  *   tegra_i2c_read_reg16(&tegra_i2c_cam_bus, 0x10, 0x0001, &lo);
  *   uint16_t chip_id = ((uint16_t)hi << 8) | lo;
  *   // expect chip_id == 0x0219
+ *
+ * Never call tegra_i2c_init on tegra_i2c_cam_bus directly. It writes
+ * controller registers unguarded, and after a UEFI-direct boot I2C3 is
+ * unclocked until the cold run has set it up: MMIO then stops the board
+ * with "Unhandled Exception in EL3". It is reached only through
+ * tegra_i2c_cam_bring_up (the cold run after UEFI, tegra_i2c_init
+ * after kexec), which imx219_cam_bus_ensure_powered and the other
+ * imx219_* entry points call under the session lock after checking the
+ * wedged state, and main.c's tegra_i2c_cam_boot_hook.
  *
  * Controller bring-up (tegra_i2c_init) and the cam_i2c bus instance are
  * Jetson-only; other platforms link an init stub that returns -1. The
@@ -181,7 +191,10 @@ extern struct tegra_i2c_bus tegra_i2c_cam_bus;
  * kernel_main for the boot hook.
  *
  * Returns 0 with the bus powered, or (bus left unpowered):
- *   TEGRA_I2C_COLD_ERR_BPMP     BPMP not available (always, off Jetson)
+ *   TEGRA_I2C_COLD_ERR_BPMP     BPMP not available. Off Jetson the
+ *                               bpmp_init stub returns 0 and the stub
+ *                               set_rate reports 0 Hz, so the real ops
+ *                               table stops at TEGRA_I2C_COLD_ERR_RATE
  *   TEGRA_I2C_COLD_ERR_PARENT   set_parent failed or reported another parent
  *   TEGRA_I2C_COLD_ERR_RATE     set_rate failed or BPMP chose another rate
  *   TEGRA_I2C_COLD_ERR_ENABLE   clk_enable failed

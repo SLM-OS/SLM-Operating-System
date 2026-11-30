@@ -66,11 +66,12 @@ static int cold_fail(struct tegra_i2c_cold_result *r, int code,
     return code;
 }
 
-/* True when BPMP's rate is within 1% of the one asked for. */
+/* True when BPMP's rate is within 1% of the one asked for. Divides
+ * rather than multiplying diff, which could wrap for an absurd rate. */
 static bool rate_close(uint64_t got, uint64_t want)
 {
     uint64_t diff = got > want ? got - want : want - got;
-    return diff * 100u <= want;
+    return diff <= want / 100u;
 }
 
 int tegra_i2c_cold_run(const struct tegra_i2c_cold_ops *ops,

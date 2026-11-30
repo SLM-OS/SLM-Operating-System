@@ -1480,6 +1480,40 @@ static void test_tegra_i2c_cold_run_failures_stop_before_mmio(void)
 }
 
 /*
+ * Test: the rate check accepts BPMP's rate within 1% of 136 MHz and
+ * refuses anything further off, including a rate whose distance times
+ * 100 wraps a uint64_t to a small value (the old diff * 100 <= want
+ * check accepted 136 MHz + ceil(2^64 / 100) Hz).
+ */
+static void test_tegra_i2c_cold_run_rate_tolerance(void)
+{
+    const uint64_t want = TEGRA_I2C_CAM_CLK_RATE_HZ;
+    static const struct { int64_t delta; bool ok; } cases[] = {
+        { 0, true },
+        { 1360000, true },     /* +1% exactly */
+        { -1360000, true },    /* -1% exactly */
+        { 1360001, false },
+        { -1360001, false },
+    };
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        struct tegra_i2c_bus bus = TEGRA_I2C_CAM_BUS_INIT(0);
+        cm_reset();
+        cm.rate_reply = (uint64_t)((int64_t)want + cases[i].delta);
+        int rc = tegra_i2c_cold_run(&cm_ops, &bus, NULL);
+        TEST_ASSERT_EQUAL_INT(cases[i].ok ? 0 : TEGRA_I2C_COLD_ERR_RATE, rc);
+        TEST_ASSERT_EQUAL(cases[i].ok, cm_init_called());
+        TEST_ASSERT_EQUAL(cases[i].ok, bus.powered);
+    }
+
+    struct tegra_i2c_bus bus = TEGRA_I2C_CAM_BUS_INIT(0);
+    cm_reset();
+    cm.rate_reply = want + 184467440737095517ull;  /* diff * 100 == 84 mod 2^64 */
+    TEST_ASSERT_EQUAL_INT(TEGRA_I2C_COLD_ERR_RATE, tegra_i2c_cold_run(&cm_ops, &bus, NULL));
+    TEST_ASSERT_FALSE(cm_init_called());
+    TEST_ASSERT_FALSE(bus.powered);
+}
+
+/*
  * Test: a refused reset pulse falls back to a plain deassert before
  * init; if that fails too, init is never reached.
  */
@@ -3181,6 +3215,7 @@ int test_suite_camera(void)
     RUN_TEST(test_tegra_i2c_cam_bring_up_follows_boot_source);
     RUN_TEST(test_tegra_i2c_cold_run_order);
     RUN_TEST(test_tegra_i2c_cold_run_failures_stop_before_mmio);
+    RUN_TEST(test_tegra_i2c_cold_run_rate_tolerance);
     RUN_TEST(test_tegra_i2c_cold_run_reset_fallback);
     RUN_TEST(test_tegra_i2c_bring_up_choice);
     RUN_TEST(test_tegra_i2c_cam_boot_hook_decision);

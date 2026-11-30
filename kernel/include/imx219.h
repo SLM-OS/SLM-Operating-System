@@ -19,7 +19,9 @@
  *   4. Drive cam_reset GPIO HIGH (release IMX219 from reset).
  *   5. Wait 6.2 ms (per IMX219 datasheet: max time from XCLR=HIGH to
  *      I²C ready).
- *   6. Bring the cam_i2c controller up via tegra_i2c_init.
+ *   6. Bring the cam_i2c controller up through imx219_cam_bus_check
+ *      (tegra_i2c_cam_bring_up: the cold run after a UEFI-direct
+ *      boot, tegra_i2c_init after kexec), unless it is already powered.
  *   7. Read CHIP_ID at registers 0x0000+0x0001 over cam_i2c. Expect
  *      0x0219.
  *
@@ -112,12 +114,15 @@
  * the failure mode it caused before this fix.
  *
  * Returns 0 on success, negative on error:
- *   -1  any prerequisite failed (see kprintf for the specific stage)
+ *   -1  any prerequisite failed (see kprintf for the specific stage),
+ *       including a cam_i2c bus that is not powered or is wedged
  *   -2  CHIP_ID readback failed (sensor not responding after power-up)
  *   -3  CHIP_ID mismatch (sensor responded but with wrong identity)
  *   -4  LP-11 force I²C write failed (sensor wedged after CHIP_ID OK;
  *       sensor state is undefined — caller must power-cycle before
  *       any subsequent use)
+ *   IMX219_SESS_ERR_RECURSIVE (-103)  the caller already holds the
+ *       session lock; nothing was done
  *
  * On success the caller may immediately issue `tegra_i2c_*` reads /
  * writes to `IMX219_I2C_ADDR` on `tegra_i2c_cam_bus`, and the sensor
@@ -384,7 +389,8 @@ uint16_t imx219_get_runtime_exposure(void);
  * Returns 0 on success, IMX219_ERR_NOT_POWERED when the cam_i2c bus is
  * not powered (no I2C MMIO, no RCE bring-up), IMX219_ERR_BUS_WEDGED
  * when the controller was reached but timed out during init, -1 on
- * NULL `out` or any other failure (errors logged via
+ * NULL `out` or any other failure, IMX219_SESS_ERR_RECURSIVE (-103)
+ * when the caller already holds the session lock (errors logged via
  * `WARN(...)` along the way; see the file-level comment in
  * `kernel/drivers/camera/imx219.c` for the specific RCE status
  * codes that can fire). *out is only written on success.
