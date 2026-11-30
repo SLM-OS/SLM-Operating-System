@@ -25,6 +25,8 @@ FILES = {
            "cfg_decoded_rc.txt", "cfg_decoded_ep.txt", "dt_supplies.txt",
            "cold_boots_c1.jsonl", "interrupt_evidence.json",
            "irq_burst_c1.txt", "boot_timeline_c1.txt", "msi_target.txt"],
+    "c2": ["rtl_mmio.txt", "rtl_phy.txt", "ethtool.txt", "bundle_c2.json",
+           "ping_1000.txt"],
 }
 
 # Files only one side may have (SLM-OS-specific measurements): a bundle

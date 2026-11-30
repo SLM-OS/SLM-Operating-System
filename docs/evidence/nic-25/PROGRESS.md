@@ -41,9 +41,9 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
 |------|--------|------|---------------------|-------------|----------|
 | Linux reference | ✅ complete | n/a | n/a | none | `linux-reference/bundle.json`, `raw/` |
 | C1 PCIe C8 cold bring-up | ✅ passed critic round 2 (code-only follow-up running) | 2 | R2 (SLM-OS=B): SLM-OS better overall. link =, enumeration = (SLM-OS more consistent: I/O off, Linux's EP I/O BAR outside its own bridge window), iATU = (SLM-OS cleaner), interrupt route SLM-OS (500/500 burst, 16.5 us median; kinds differ, real-traffic proof comes with C2), supplies =, RC config SLM-OS (no latched APPL status), reliability = 10/10, link-up time SLM-OS (39.16 vs 51.65 s median, spread 0.32 vs 2.75 s) | follow-up: prove MSI target page 0x80D10000 reserved (C1); real-traffic IRQ counts, EP 0x70F, 0xB30 LTR (C2); optional OB3 disable | `slmos/c1/` |
-| C2 RTL8168 driver | ☐ iter 1 hardware session (holds board) | 1 | n/a | merge C1 r2 + C3, drop exclusive stopgap, wire net_driver_rx_wake | n/a |
-| C3 Network integration + perf | ☐🔗 iter 1 code merged (50d79fa1): iperf3 server compatible with stock iperf3 3.16 (TCP/UDP, -R, -O, -P1..4), `bulk listen/send` implementing bulk_xfer.py, eth0 (RJ45)/usb0 (CDC-ECM) per-class netifs with route policy, gigabit lwIP profile | 1 | n/a | hardware iteration after C2 works on the board | QEMU artifacts in scratchpad/c3 |
-| C4 Robustness + boot paths | ☐🔗 code iter 1 merged (da13be36): guard API PCIE_C8_* -20..-24, kexec refusal, carrier contract in net_driver.h, check-c8-guard | 1 | n/a (no hardware evidence yet) | hw session (plan `slmos/c4/hw-plan.md`) requires C1+C2; C1 to add guard inside pcie_tegra_read_snapshot; C3 must resolve CDC-ECM vs RTL8168 single net_register_driver | `slmos/c4/` |
+| C2 RTL8168 driver | ☐ iter 1 hardware done, merged (a78a4db6); critic round 1 + slmos-review running | 1 | pending | known diffs vs Linux: IntrMask 0x0135 (LinkChg added), EEE off (PHY 20/21/25/26), checksum offload not reported (lwIP does csum), MAR multicast set; open: real-traffic IRQ counts, EP 0x70F ASPM latency, 0xB30 LTR (from C1 r2) | `slmos/c2/` |
+| C3 Network integration + perf | ☐ iter 2 hardware throughput run (holds board) | 2 | n/a | fix net_attach_pending double init() race; TTL 64; bench to floors 847.3/838.4 Mbit/s | n/a |
+| C4 Robustness + boot paths | ☐🔗 code iter 1 merged (da13be36): guard API PCIE_C8_* -20..-24, kexec refusal, carrier contract in net_driver.h, check-c8-guard | 1 | n/a (no hardware evidence yet) | hw session (plan `slmos/c4/hw-plan.md`) requires C1+C2; C1 to add guard inside pcie_tegra_read_snapshot; scripts/jetson-uefi-deploy.sh lacks ESP fsck + fresh-mount sha (C2 used a hygiene wrapper); CDC-ECM coexistence resolved by C3 | `slmos/c4/` |
 | C5 Tests + docs | ☐ iter 1 built | 1 | n/a | n/a | n/a |
 
 ### Linux reference: done so far
@@ -67,6 +67,11 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
 - Power-on to L0: SLM-OS 57.6 / 60.8 / 61.7 s (min/median/max) vs Linux 49.8 / 51.7 / 52.5 s (derived, see `tools/c1_slice.py`).
 - labctl defect seen: `power_cycle` returned "Error executing tool" once (boot 8) and left the board off; `power_on` recovered.
 
+## C2 iteration 1 hardware result (2026-11-30)
+
+- UEFI-direct boot, final image sha256 `9879a244...`: RTL8168H (CFG_METHOD_30, XID 0x541), MAC 3c:6d:66:b5:49:08, PHY MCU code 0x0083 already present, link 1000/full, eth0 DHCP 192.168.4.93 and default route, usb0 up alongside. 1000 pings from test-pc: 0% loss, avg 0.104 ms, max 0.172 ms (Linux: avg 0.463, max 0.591). `rtl stats` 0 errors/drops/overflows/resets.
+- Fixed on hardware: double init() (net_attach_pending race, now C3's to fix in the net layer), RX checksum decode (ICMP counted as csum failures), BMCR autoneg restart sequence.
+
 ## Lab host status
 
 - test-pc (2026-11-30): followed `docs/deploy/x86-64-ssd.md` Step 4 (SDWire to host, power on) plus one power cycle; Ubuntu never answered ping/SSH in ~25 min; serial silent. Restored (card to DUT, powered off, released).
@@ -84,5 +89,7 @@ As found 2026-11-30 (SD Linux 5.15.148-tegra, UEFI 36.4.7):
 - Way back to SD Linux as found: BootOrder falls through to 0001 (SD) on a plain power cycle; verified 11 times on 2026-11-30 (reference cold boots).
 
 Changed:
+- 2026-11-30 (C2): `\EFI\SLMOS\SLMOS.efi` replaced twice, now sha256 `9879a2444f2b...72f1b` (9127424 B); fsck.vfat -n before/after + fresh-mount sha each time; BootNext 000E set and consumed twice; BootOrder unchanged; no GGUF was on the ESP.
+- 2026-11-30 (C1 follow-up): no board change.
 - 2026-11-30 (C1): `\EFI\SLMOS\SLMOS.efi` replaced, now sha256 `769bd4f3...3e3f`. `\EFI\BOOT\BOOTAA64.efi` installed for the cold-boot run, then removed (power cycle returns to SD Linux). Way back verified twice via F11 → "UEFI SD Device". fsck.vfat -n + fresh-mount sha after each ESP write. BootOrder and entries unchanged.
 - 2026-11-30 (lead): Linux bench toggled Wi-Fi/USB adapter and NM management of enP8p1s0, all restored.
