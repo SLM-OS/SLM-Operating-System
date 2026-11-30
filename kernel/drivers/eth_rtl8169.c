@@ -255,7 +255,12 @@ static void rtl_msi_handler(void *arg)
         return;
     }
     rtl_dev_irq((struct rtl_dev *)arg);
+    /* Wake net_pump so the frames are taken now, not at its next 10 ms
+     * idle tick (IRQ-safe, atomics only). */
+    net_driver_rx_wake();
 }
+
+static void rtl_link_event(bool up);
 
 static uint32_t now_ms(void)
 {
@@ -291,15 +296,14 @@ static int map_rc(int rc)
     }
 }
 
-static int rtl8169_drv_init(void)
+static int rtl8169_drv_init_locked(void)
 {
     if (!g_rtl.probed || !c8_ok()) {
         return NET_E_NO_DEVICE;
     }
     if (g_rtl.opened) {
-        /* net restart: reset the chip and re-arm the rings. */
-        int rc = rtl_dev_reset(&g_dev, RTL_RESET_MANUAL);
-        return map_rc(rc);
+        /* Already up (a second attach, or net restart): keep running. */
+        return NET_OK;
     }
     int rc = alloc_dma();
     if (rc != RTL_OK) {
@@ -310,7 +314,7 @@ static int rtl8169_drv_init(void)
     g_dev.tx_buf = g_tx_buf;
     g_dev.rx_buf = g_rx_buf;
     g_dev.tx_len = g_tx_len;
-    g_dev.link_event = net_driver_link_event;
+    g_dev.link_event = rtl_link_event;
     (void)rtl_dev_set_rings(&g_dev, g_tx_desc, RTL_TX_RING_SIZE, g_rx_desc, RTL_RX_RING_SIZE);
     memset(g_tally, 0, RTL_TALLY_BYTES);
     g_dev.cfg.tally_dma = dma_addr(g_tally);
@@ -348,6 +352,26 @@ static int rtl8169_drv_init(void)
         }
     }
     return NET_OK;
+}
+
+/*
+ * init() can be entered twice at once: net_init() and net_poll() both
+ * attach pending interface slots, and both saw the eth0 slot
+ * unattached on the first hardware boot (two "rtl8168: up" lines).
+ * The bring-up is not re-entrant, so callers take turns; the second
+ * finds the chip open and returns at once. init() runs outside the
+ * lwIP core lock with IRQs on, so waiting with yield() is allowed.
+ */
+static volatile uint32_t g_init_busy;
+
+static int rtl8169_drv_init(void)
+{
+    while (__atomic_exchange_n(&g_init_busy, 1, __ATOMIC_ACQUIRE) != 0) {
+        yield();
+    }
+    int rc = rtl8169_drv_init_locked();
+    __atomic_store_n(&g_init_busy, 0, __ATOMIC_RELEASE);
+    return rc;
 }
 
 static int rtl8169_drv_send(const void *buf, size_t len)
@@ -395,6 +419,8 @@ static bool rtl8169_drv_link_status(void)
 
 static const struct net_driver rtl8169_driver = {
     .name        = "rtl8168",
+    .iface       = NET_IF_ETH,     /* "eth0" */
+    .features    = 0,              /* checksums stay in lwIP this iteration */
     .init        = rtl8169_drv_init,
     .send        = rtl8169_drv_send,
     .recv        = rtl8169_drv_recv,
@@ -402,6 +428,11 @@ static const struct net_driver rtl8169_driver = {
     .link_status = rtl8169_drv_link_status,
     .tx_reap     = rtl8169_drv_tx_reap,
 };
+
+static void rtl_link_event(bool up)
+{
+    net_driver_link_event_from(&rtl8169_driver, up);
+}
 
 /* -------------------------------------------------------------------------- */
 /* Probe and registration                                                      */
@@ -501,10 +532,9 @@ void rtl8169_register(void)
     if (!rtl8169_probe()) {
         return;
     }
-    /* #25 C2 interim: the RJ45 owns the single netif on a UEFI-direct
-     * boot; a later USB CDC-ECM bind is refused (net_driver.h). C3
-     * replaces this with multi-netif. */
-    net_register_driver_exclusive(&rtl8169_driver);
+    /* The RJ45 is the NET_IF_ETH slot ("eth0"); USB CDC-ECM has its own
+     * slot ("usb0"), so both can be up (#25 C3). */
+    net_register_driver(&rtl8169_driver);
     g_rtl.registered = true;
 }
 
@@ -561,10 +591,9 @@ static void rtl_cmd_status(void)
         shell_printf("mac:       %02x:%02x:%02x:%02x:%02x:%02x\r\n",
                      m[0], m[1], m[2], m[3], m[4], m[5]);
     }
-    shell_printf("state:     %s (init rc %d), registered %s, refused other drivers %u\r\n",
+    shell_printf("state:     %s (init rc %d), registered %s (eth0)\r\n",
                  rtl_state_name(g_dev.state), g_rtl.last_init_rc,
-                 g_rtl.registered ? "yes" : "no",
-                 (unsigned)net_driver_refused_registrations());
+                 g_rtl.registered ? "yes" : "no");
     shell_printf("link:      %s", l.up ? "up" : "down");
     if (l.up) {
         shell_printf(" %u Mb/s %s duplex, pause tx %s rx %s", l.speed_mbps,
@@ -576,7 +605,7 @@ static void rtl_cmd_status(void)
                  g_dev.tx.count, g_dev.tx.cur, g_dev.tx.dirty, g_dev.rx.count,
                  g_dev.rx.cur, (unsigned)g_dev.irq_masked);
     shell_printf("msi:       vector 0 deliveries %u\r\n", (unsigned)tegra_pcie_c8_msi_count());
-    shell_printf("phy mcu:   code version 0x%04x (r8168 RAM code 0x0083 not loaded by SLM-OS)\r\n",
+    shell_printf("phy mcu:   code version 0x%04x (r8168 expects 0x0083; SLM-OS loads no PHY code)\r\n",
                  (unsigned)g_rtl.phy_mcu_ver);
     shell_printf("reset:     last %s rc %d\r\n", rtl_reset_reason_name(g_dev.last_reset_reason),
                  g_dev.last_reset_rc);

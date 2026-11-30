@@ -284,14 +284,14 @@ wait_for_dhcp_bound() {
         send_console "ifconfig"
         wait_for_since "prompt returned after ifconfig" 'slmos>' "$COMMAND_TIMEOUT"
 
-        if tail_since_mark | grep -Eq 'sl0: flags=.*DHCP\(bound\)'; then
+        if tail_since_mark | grep -Eq '(sl0|usb0|eth0): flags=.*DHCP\(bound\)'; then
             info "ifconfig reports DHCP(bound)"
             assert_since "ifconfig reports expected IP" "inet[[:space:]]+$(escape_regex "$EXPECTED_IP")"
             assert_since "ifconfig reports expected gateway" "gateway[[:space:]]+$(escape_regex "$EXPECTED_GATEWAY")"
             return 0
         fi
 
-        if tail_since_mark | grep -Eq 'sl0: flags=.*DHCP\(failed\)'; then
+        if tail_since_mark | grep -Eq '(sl0|usb0|eth0): flags=.*DHCP\(failed\)'; then
             if (( retries_remaining > 0 )); then
                 retries_remaining=$((retries_remaining - 1))
                 info "DHCP fell back to static config; retrying ifconfig dhcp"

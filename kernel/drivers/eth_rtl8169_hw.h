@@ -178,9 +178,23 @@
 
 /* RX descriptor opts2: VLAN tag present (the NIC stripped one). */
 #define RTL_RX_VLAN_TAG      (1u << 16)
-/* RX descriptor opts1 checksum results (RxChkSum on). */
-#define RTL_RX_PROTO_MASK    ((1u << 18) | (1u << 17))
-#define RTL_RX_CS_FAIL_MASK  ((1u << 16) | (1u << 15) | (1u << 14))
+/* RX checksum results, 8168C and later descriptor format (r8168
+ * rtl8168_rx_csum): opts1 protocol and fail bits, opts2 IP version. */
+#define RTL_RX_UDPT          (1u << 18)
+#define RTL_RX_TCPT          (1u << 17)
+#define RTL_RX_IPF           (1u << 16)
+#define RTL_RX_UDPF          (1u << 15)
+#define RTL_RX_TCPF          (1u << 14)
+#define RTL_RX_V6F           (1u << 31)   /* opts2 */
+#define RTL_RX_V4F           (1u << 30)   /* opts2 */
+
+enum rtl_rx_csum {
+    RTL_RX_CSUM_NONE = 0,   /* not checked by the NIC (not TCP/UDP over IP) */
+    RTL_RX_CSUM_OK,         /* IP header (v4) and TCP/UDP checksums good */
+    RTL_RX_CSUM_BAD,        /* the NIC found a bad IPv4/TCP/UDP checksum */
+};
+/* Pure decode of a received descriptor's checksum status. */
+enum rtl_rx_csum rtl_rx_csum_status(uint32_t opts1, uint32_t opts2);
 
 /* Sizes */
 #define RTL_TX_RING_SIZE     1024u   /* r8168 default (ethtool -g) */

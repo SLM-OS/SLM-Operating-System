@@ -519,6 +519,14 @@ if(ENABLE_NETWORKING AND NET_TELEMETRYD_AUTOSTART)
     add_compile_definitions(NET_TELEMETRYD_AUTOSTART=1)
 endif()
 
+# iperf3-compatible server on TCP/UDP 5201 (#25). Default OFF: start it
+# with `iperf3 -s` / `iperf3d start`, or build with ON for unattended
+# benchmark boots. Same trust-the-LAN posture as telnetd.
+option(NET_IPERF3D_AUTOSTART "Start the iperf3 server at boot (unauthenticated)" OFF)
+if(ENABLE_NETWORKING AND NET_IPERF3D_AUTOSTART)
+    add_compile_definitions(NET_IPERF3D_AUTOSTART=1)
+endif()
+
 # SSH daemon (Phase 3 of #199). When ON, pulls the vendored
 # wolfSSH + wolfCrypt libraries under kernel/lib/{wolfssh,wolfcrypt}/
 # into the image and exposes the `sshd` shell command family. The
@@ -1105,6 +1113,10 @@ set(KERNEL_SOURCES
     # Platform-independent networking stack
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/net/sys_arch.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/net/lwip_slm.c>
+    # iperf3-compatible server + raw-TCP bulk transfer (#25)
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/net/iperf3_proto.c>
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/net/iperf3d.c>
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/net/bulk_xfer.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/src/net_http.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/src/net_shell.c>
     # TCP shell (multi-session) — requires lwIP; Plan §1.3 + §2
@@ -1272,6 +1284,10 @@ set(TEST_SOURCES
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net_http.c>
     # Carrier contract between NIC drivers and the net layer (#25).
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net_link.c>
+    # iperf3 framing, bulk protocol, several netifs + route policy (#25).
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_iperf3.c>
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_bulk_xfer.c>
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_netif_multi.c>
     # USB core tests (Phase 1 of #266). Platform-neutral — the mock
     # HCD has no real hardware dependency.
     kernel/tests/test_usb_core.c

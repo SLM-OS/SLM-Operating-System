@@ -1,0 +1,20 @@
+[ 2387.022425] r8168: enP8p1s0: link down
+[ 2387.123218] r8152-cfgselector 1-2.3: USB disconnect, device number 4
+[ 2387.398431] usb 1-2.3: new high-speed USB device number 5 using tegra-xusb
+[ 2387.598394] r8152-cfgselector 1-2.3: reset high-speed USB device number 5 using tegra-xusb
+[ 2387.854875] r8152 1-2.3:1.0: load rtl8153a-4 v2 02/07/20 successfully
+[ 2387.914588] r8152 1-2.3:1.0 eth0: v1.12.13
+[ 2387.982969] r8152 1-2.3:1.0 enxa0cec80e9a21: renamed from eth0
+[ 2391.040718] IPv6: ADDRCONF(NETDEV_CHANGE): enxa0cec80e9a21: link becomes ready
+[ 2391.043887] r8152 1-2.3:1.0 enxa0cec80e9a21: carrier on
+[ 2401.403201] r8168: enP8p1s0: link up
+[ 2459.755622] r8168: enP8p1s0: link down
+[ 2474.104676] r8168: enP8p1s0: link up
+[ 2511.977928] r8168: enP8p1s0: link down
+[ 2527.350933] r8168: enP8p1s0: link up
+[ 2585.703856] r8168: enP8p1s0: link down
+[ 2602.100681] r8168: enP8p1s0: link up
+[ 2643.049960] r8168: enP8p1s0: link down
+[ 2658.418855] r8168: enP8p1s0: link up
+[ 2699.364685] r8168: enP8p1s0: link down
+[ 2714.737293] r8168: enP8p1s0: link up

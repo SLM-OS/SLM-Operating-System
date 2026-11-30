@@ -1,0 +1,9 @@
+{
+ "mechanism": "MSI-X vector 0 via the root complex's DesignWare internal MSI controller to one GIC SPI",
+ "msix_enabled_in_cfg": true,
+ "vectors_in_use": 1,
+ "evidence": "interrupt counter for vector 0 = 162 at capture time, during normal operation (link up, DHCP, ssh traffic)",
+ "boots_with_working_interrupt": "10/10 (device passed traffic on every cold boot)",
+ "delivery_latency_ms": null,
+ "delivery_latency_definition": null
+}

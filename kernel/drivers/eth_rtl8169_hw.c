@@ -767,7 +767,9 @@ void rtl_hw_phy_start_aneg(struct rtl_hw *hw)
     gig = (uint16_t)((gig & ~ADV_1000_MASK) | ADV_1000FULL);
     rtl_mdio_write(hw, MII_ADVERTISE, adv);
     rtl_mdio_write(hw, MII_CTRL1000, gig);
-    rtl_mdio_write(hw, MII_BMCR, BMCR_ANENABLE | BMCR_ANRESTART);
+    /* rtl8168_phy_restart_nway: reset + autoneg restart (BMCR reads
+     * back 0x1040, as in the Linux dump). */
+    rtl_mdio_write(hw, MII_BMCR, BMCR_RESET | BMCR_ANENABLE | BMCR_ANRESTART);
 }
 
 void rtl_hw_link_on(struct rtl_hw *hw, uint8_t phystatus)
@@ -779,6 +781,24 @@ void rtl_hw_link_on(struct rtl_hw *hw, uint8_t phystatus)
         tc = (tc | BIT(25)) & ~(BIT(19) | BIT(24));
     }
     WR32(hw, RTL_TXCONFIG, tc);
+}
+
+enum rtl_rx_csum rtl_rx_csum_status(uint32_t opts1, uint32_t opts2)
+{
+    bool v4 = (opts2 & RTL_RX_V4F) != 0, v6 = (opts2 & RTL_RX_V6F) != 0;
+    if (!v4 && !v6) {
+        return RTL_RX_CSUM_NONE;
+    }
+    if (v4 && (opts1 & RTL_RX_IPF)) {
+        return RTL_RX_CSUM_BAD;
+    }
+    if (opts1 & RTL_RX_TCPT) {
+        return (opts1 & RTL_RX_TCPF) ? RTL_RX_CSUM_BAD : RTL_RX_CSUM_OK;
+    }
+    if (opts1 & RTL_RX_UDPT) {
+        return (opts1 & RTL_RX_UDPF) ? RTL_RX_CSUM_BAD : RTL_RX_CSUM_OK;
+    }
+    return RTL_RX_CSUM_NONE;
 }
 
 struct rtl_link rtl_link_decode(uint8_t ps)
@@ -954,6 +974,13 @@ uint32_t rtl_dev_tx_reap(struct rtl_dev *dev)
         return 0;
     }
     uint32_t n = tx_reap_locked(dev);
+    /* TX-only traffic: interrupts back on once the RX ring is empty
+     * too (the head slot is the NIC's), as rtl_dev_recv does. */
+    if (__atomic_load_n(&dev->irq_masked, __ATOMIC_ACQUIRE) != 0 &&
+        (dev->rx.desc[rtl_ring_slot(&dev->rx, dev->rx.cur)].opts1 & RTL_DESC_OWN) != 0 &&
+        __atomic_exchange_n(&dev->irq_masked, 0, __ATOMIC_ACQ_REL) != 0) {
+        WR16(&dev->hw, RTL_INTR_MASK, dev->cfg.intr_mask);
+    }
     if (n != 0) {
         /* 8168: a TxPoll request can be lost when frames are posted
          * close together (r8169 rtl_tx, "8168 hack"); kick again while
@@ -1024,7 +1051,7 @@ int rtl_dev_recv(struct rtl_dev *dev, void *out, size_t max)
             (void)rtl_rx_release(&dev->rx, addr, RTL_RX_BUF_SZ);
             continue;
         }
-        if ((status & RTL_RX_PROTO_MASK) != 0 && (status & RTL_RX_CS_FAIL_MASK) != 0) {
+        if (rtl_rx_csum_status(status, opts2) == RTL_RX_CSUM_BAD) {
             STAT_INC(dev, rx_csum_hw_bad);   /* lwIP verifies in software */
         }
         if (len > max) {

@@ -27,7 +27,7 @@ WORD_RULES = [
     (r"(?i)\btegra(?:194|234)?[-_]pcie\b", "pcie-drv"),
     (r"(?i)\bpcie[-_]tegra194\b", "pcie-drv"),
     (r"(?i)\bdw[-_]?pcie\b", "pcie-drv"),
-    (r"(?i)\br816[89]\b", "nic-drv"),
+    (r"(?i)\br81[0-9]{2}\b", "nic-drv"),
     (r"(?i)\beth_rtl8169\b", "nic-drv"),
     (r"(?im)^\s*Kernel (?:driver in use|modules):.*$", ""),
     (r"(?i)\btegra\w*", "soc-x"),

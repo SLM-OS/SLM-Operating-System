@@ -39,10 +39,10 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
 
 | Comp | Status | Iter | Last critic verdict | Outstanding | Evidence |
 |------|--------|------|---------------------|-------------|----------|
-| Linux reference | ☐ all but flap | n/a | n/a | link flap (operator cue after noon 2026-11-30) | `linux-reference/bundle.json`, `raw/` |
-| C1 PCIe C8 cold bring-up | ☐ | 0 | n/a | n/a | n/a |
-| C2 RTL8168 driver | ☐🔗 | 0 | n/a | requires C1 | n/a |
-| C3 Network integration + perf | ☐🔗 | 0 | n/a | requires C1, C2, lab host | n/a |
+| Linux reference | ✅ complete | n/a | n/a | none | `linux-reference/bundle.json`, `raw/` |
+| C1 PCIe C8 cold bring-up | ☐ iter 2 merged (1380334c), critic round 2 running; power-on to L0 median 39.16 s (was 60.83; stub now relocates with caches on); 500/500 IRQ burst per boot | 2 | R1 (SLM-OS=A): Linux better. link state =, enumeration Linux (MRRS 512 vs 4096, L1SS timing), iATU =, interrupt route Linux (1 self-test IRQ vs 162 real), supplies =, RC config Linux (AER root cmd 0, L1.1/L1.2 advertised, stale APPL L1_0_0), reliability = 10/10, link-up time Linux (60.83 vs 51.65 s median) | R1 fixes 1-11 sent: timeline+cut ~9 s, repeated IRQ self-test, AER 0x12C=7, L1SS cap/timing, MRRS 4096 (moved from C2), W1C APPL status, MSI groups 1-7 latched, EP UR mask, decode 0xB30 (LTR?), I/O BAR0 outside bridge window (shared defect, beat Linux) | `slmos/c1/` |
+| C2 RTL8168 driver | ☐ iter 1 hardware session (holds board) | 1 | n/a | merge C1 r2 + C3, drop exclusive stopgap, wire net_driver_rx_wake | n/a |
+| C3 Network integration + perf | ☐🔗 iter 1 code merged (50d79fa1): iperf3 server compatible with stock iperf3 3.16 (TCP/UDP, -R, -O, -P1..4), `bulk listen/send` implementing bulk_xfer.py, eth0 (RJ45)/usb0 (CDC-ECM) per-class netifs with route policy, gigabit lwIP profile | 1 | n/a | hardware iteration after C2 works on the board | QEMU artifacts in scratchpad/c3 |
 | C4 Robustness + boot paths | ☐🔗 code iter 1 merged (da13be36): guard API PCIE_C8_* -20..-24, kexec refusal, carrier contract in net_driver.h, check-c8-guard | 1 | n/a (no hardware evidence yet) | hw session (plan `slmos/c4/hw-plan.md`) requires C1+C2; C1 to add guard inside pcie_tegra_read_snapshot; C3 must resolve CDC-ECM vs RTL8168 single net_register_driver | `slmos/c4/` |
 | C5 Tests + docs | ☐ iter 1 built | 1 | n/a | n/a | n/a |
 
@@ -58,7 +58,14 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
   - iperf3 60 s: TCP DUT-RX 941.4, DUT-TX 931.5 Mbit/s (0 retransmits); UDP -b 950M DUT-RX 950.0, DUT-TX 926.0 Mbit/s, 0% loss. 90% TCP floor for SLM-OS: 847.3 RX / 838.4 TX Mbit/s
   - 1 GiB bulk (OS-neutral raw-TCP protocol in `bulk_xfer.py`, DUT stores in RAM, sha256 checked): to DUT 9.127 s (941.1 Mbit/s), from DUT 9.172 s (936.5 Mbit/s), both sha match
   - NIC error counters after the bench: all 0
-- ☐ Link down/up: operator cue
+- ✅ Link flap (2026-11-30, John pulled the cable on cue, ~10 s each, Wi-Fi off and USB adapter unmanaged+down): 5/5 recovered; replug-to-first-ping 1.355, 0.774, 0.645, 0.855, 1.084 s (median 0.85); carrier-down 14.3-16.4 s as seen by r8168; an ssh session held across all 5 pulls survived. One earlier attempt discarded: NetworkManager brought the USB adapter back mid-pull (it also re-enumerated, renamed from eth0, 1 s after the RJ45 went down); its lines remain in `raw/link_flap_{ping,dmesg}.txt` as entry 1. Tool: `tools/flap_analyze.py` (duration-only, no cross-clock sync)
+
+## C1 iteration 1 findings (2026-11-30)
+
+- 10/10 UEFI-direct cold boots reached L0 (LTSSM 0x11, Gen1 x1), RC 10de:229c, EP 10ec:8168, BARs at Linux's addresses, MSI-X vector 0 delivered through the DesignWare MSI controller (GIC SPI 357) on every boot.
+- Real cause of the old POLLING.COMPLIANCE stall: **lead (3)**. With VDD_3V3_PCIE off (`c8 off supply`, `c8 up novreg`) the link stops at LTSSM 0x03 / APPL_DEBUG 0x18, the April kexec numbers exactly; driving PAA.05 high gives L0. Lead (1) not causal on this path: APPL_PINMUX reads 0x3800 after the APB reset release (the reset clears edk2's override bits); the code still clears bits 4/5 like Linux. Lead (2): UEFI leaves PAA.05 driven high. Also fixed: the old probe used Type 1 config requests for bus 1 (needs Type 0).
+- Power-on to L0: SLM-OS 57.6 / 60.8 / 61.7 s (min/median/max) vs Linux 49.8 / 51.7 / 52.5 s (derived, see `tools/c1_slice.py`).
+- labctl defect seen: `power_cycle` returned "Error executing tool" once (boot 8) and left the board off; `power_on` recovered.
 
 ## Lab host status
 
@@ -76,4 +83,6 @@ As found 2026-11-30 (SD Linux 5.15.148-tegra, UEFI 36.4.7):
 - systemd: `slmos-autokexec.service`, `slmos-autokexec.target(.wants)`. extlinux labels `primary`, `slmos` (`LINUX /boot/slmos.bin`), `slmos-autokexec`.
 - Way back to SD Linux as found: BootOrder falls through to 0001 (SD) on a plain power cycle; verified 11 times on 2026-11-30 (reference cold boots).
 
-Changed: nothing yet.
+Changed:
+- 2026-11-30 (C1): `\EFI\SLMOS\SLMOS.efi` replaced, now sha256 `769bd4f3...3e3f`. `\EFI\BOOT\BOOTAA64.efi` installed for the cold-boot run, then removed (power cycle returns to SD Linux). Way back verified twice via F11 → "UEFI SD Device". fsck.vfat -n + fresh-mount sha after each ESP write. BootOrder and entries unchanged.
+- 2026-11-30 (lead): Linux bench toggled Wi-Fi/USB adapter and NM management of enP8p1s0, all restored.

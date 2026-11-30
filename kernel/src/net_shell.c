@@ -14,6 +14,8 @@
 #include "debug.h"
 #include "timer.h"
 #include "arch/sys_arch.h"
+#include "iperf3d.h"
+#include "bulk_xfer.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -136,86 +138,126 @@ static int cmd_ping(int argc, char *argv[]) {
 /**
  * ifconfig - Display or configure network interface
  */
+static bool any_iface_attached(void) {
+    for (int i = 0; i < NET_MAX_IFACES; i++) {
+        if (net_iface_attached(i)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void print_iface(int idx) {
+    struct net_info info;
+    if (net_get_info_if(idx, &info) < 0) {
+        return;
+    }
+    char ip_str[16], nm_str[16], gw_str[16];
+    net_ip_to_str(info.ip_addr, ip_str);
+    net_ip_to_str(info.netmask, nm_str);
+    net_ip_to_str(info.gateway, gw_str);
+
+    const char *dhcp_label;
+    switch (info.dhcp_status) {
+    case NET_DHCP_BOUND:    dhcp_label = "DHCP(bound)";    break;
+    case NET_DHCP_PENDING:  dhcp_label = "DHCP(pending)";  break;
+    case NET_DHCP_FAILED:   dhcp_label = "DHCP(failed)";   break;
+    case NET_DHCP_DISABLED:
+    default:                dhcp_label = "STATIC";         break;
+    }
+
+    shell_printf("%s: flags=%s%s%s\n", net_iface_name(idx),
+               info.link_up ? "UP," : "DOWN,",
+               dhcp_label,
+               net_default_iface() == idx ? ",DEFAULT" : "");
+    shell_printf("     ether %02x:%02x:%02x:%02x:%02x:%02x\n",
+               info.mac[0], info.mac[1], info.mac[2],
+               info.mac[3], info.mac[4], info.mac[5]);
+    shell_printf("     inet %s  netmask %s\n", ip_str, nm_str);
+    shell_printf("     gateway %s\n", gw_str);
+}
+
+/**
+ * ifconfig [<if>] [dhcp | <ip> <mask> <gw>]
+ *
+ * Without an interface name: shows every attached interface, and the
+ * dhcp / static forms act on the primary interface (net.h).
+ */
 static int cmd_ifconfig(int argc, char *argv[]) {
-    if (!net_is_up()) {
+    if (!any_iface_attached()) {
         shell_printf("Network not initialized\n");
         return -1;
     }
 
-    struct net_info info;
-    if (net_get_info(&info) < 0) {
-        shell_printf("Failed to get network info\n");
-        return -1;
+    int idx = -1;
+    int a = 1;
+    if (argc >= 2 && net_iface_lookup(argv[1]) >= 0) {
+        idx = net_iface_lookup(argv[1]);
+        a = 2;
+        if (!net_iface_attached(idx)) {
+            shell_printf("%s: not attached\n", argv[1]);
+            return -1;
+        }
     }
 
-    if (argc == 1) {
-        /* Display current configuration */
-        char ip_str[16], nm_str[16], gw_str[16];
-        net_ip_to_str(info.ip_addr, ip_str);
-        net_ip_to_str(info.netmask, nm_str);
-        net_ip_to_str(info.gateway, gw_str);
-
-        const char *dhcp_label;
-        switch (info.dhcp_status) {
-        case NET_DHCP_BOUND:    dhcp_label = "DHCP(bound)";    break;
-        case NET_DHCP_PENDING:  dhcp_label = "DHCP(pending)";  break;
-        case NET_DHCP_FAILED:   dhcp_label = "DHCP(failed)";   break;
-        case NET_DHCP_DISABLED:
-        default:                dhcp_label = "STATIC";         break;
+    if (argc == a) {
+        if (idx >= 0) {
+            print_iface(idx);
+            return 0;
         }
-
-        shell_printf("sl0: flags=%s%s\n",
-                   info.link_up ? "UP," : "DOWN,",
-                   dhcp_label);
-        shell_printf("     ether %02x:%02x:%02x:%02x:%02x:%02x\n",
-                   info.mac[0], info.mac[1], info.mac[2],
-                   info.mac[3], info.mac[4], info.mac[5]);
-        shell_printf("     inet %s  netmask %s\n", ip_str, nm_str);
-        shell_printf("     gateway %s\n", gw_str);
+        for (int i = 0; i < NET_MAX_IFACES; i++) {
+            if (net_iface_attached(i)) {
+                print_iface(i);
+            }
+        }
         return 0;
+    }
+
+    if (idx < 0) {
+        idx = net_primary_iface();
     }
 
     /* Check for configuration commands */
-    if (argc >= 2 && strcmp(argv[1], "dhcp") == 0) {
-        if (net_enable_dhcp() < 0) {
+    if (argc == a + 1 && strcmp(argv[a], "dhcp") == 0) {
+        if (net_enable_dhcp_if(idx) < 0) {
             shell_printf("Failed to enable DHCP\n");
             return -1;
         }
-        shell_printf("DHCP enabled\n");
+        shell_printf("DHCP enabled on %s\n", net_iface_name(idx));
         return 0;
     }
 
-    if (argc >= 4) {
-        /* ifconfig <ip> <netmask> <gateway> */
+    if (argc == a + 3) {
+        /* ifconfig [<if>] <ip> <netmask> <gateway> */
         uint32_t ip, nm, gw;
-        if (net_str_to_ip(argv[1], &ip) < 0) {
-            shell_printf("Invalid IP address: %s\n", argv[1]);
+        if (net_str_to_ip(argv[a], &ip) < 0) {
+            shell_printf("Invalid IP address: %s\n", argv[a]);
             return -1;
         }
-        if (net_str_to_ip(argv[2], &nm) < 0) {
-            shell_printf("Invalid netmask: %s\n", argv[2]);
+        if (net_str_to_ip(argv[a + 1], &nm) < 0) {
+            shell_printf("Invalid netmask: %s\n", argv[a + 1]);
             return -1;
         }
-        if (net_str_to_ip(argv[3], &gw) < 0) {
-            shell_printf("Invalid gateway: %s\n", argv[3]);
+        if (net_str_to_ip(argv[a + 2], &gw) < 0) {
+            shell_printf("Invalid gateway: %s\n", argv[a + 2]);
             return -1;
         }
 
-        if (net_set_static_ip(ip, nm, gw) < 0) {
+        if (net_set_static_ip_if(idx, ip, nm, gw) < 0) {
             shell_printf("Failed to set IP configuration\n");
             return -1;
         }
 
         char ip_str[16];
         net_ip_to_str(ip, ip_str);
-        shell_printf("IP set to %s\n", ip_str);
+        shell_printf("IP set to %s on %s\n", ip_str, net_iface_name(idx));
         return 0;
     }
 
     shell_printf("Usage:\n");
-    shell_printf("  ifconfig              - Show configuration\n");
-    shell_printf("  ifconfig dhcp         - Enable DHCP\n");
-    shell_printf("  ifconfig <ip> <mask> <gw> - Set static IP\n");
+    shell_printf("  ifconfig [<if>]                  - Show configuration (all, or eth0/usb0)\n");
+    shell_printf("  ifconfig [<if>] dhcp             - Enable DHCP\n");
+    shell_printf("  ifconfig [<if>] <ip> <mask> <gw> - Set static IP\n");
     return -1;
 }
 
@@ -313,30 +355,41 @@ static int cmd_net(int argc, char *argv[]) {
     }
 
     if (strcmp(argv[1], "status") == 0) {
-        if (!net_is_up()) {
+        if (!any_iface_attached()) {
             shell_printf("Network: DOWN (not initialized)\n");
             shell_printf("  Use 'net init' to initialize\n");
             return 0;
         }
 
-        struct net_info info;
-        net_get_info(&info);
-
-        char ip_str[16];
-        net_ip_to_str(info.ip_addr, ip_str);
-
-        shell_printf("Network: UP\n");
-        shell_printf("  Interface: sl0\n");
-        shell_printf("  IP Address: %s\n", ip_str);
-        shell_printf("  Link: %s\n", info.link_up ? "connected" : "disconnected");
-        /* Carrier counters (#25), for link-flap and cable tests. */
-        struct net_link_stats ls;
-        if (net_get_link_stats(&ls) == 0) {
-            shell_printf("  Link changes: up=%u down=%u replayed=%u driver_events=%u "
-                         "dhcp_restarts=%u last_ms=%u\n",
-                         (unsigned)ls.up_transitions, (unsigned)ls.down_transitions,
-                         (unsigned)ls.bounces_replayed, (unsigned)ls.driver_events,
-                         (unsigned)ls.dhcp_carrier_restarts, (unsigned)ls.last_change_ms);
+        shell_printf("Network: %s\n", net_is_up() ? "UP" : "UP (no carrier)");
+        int def = net_default_iface();
+        shell_printf("  Default route: %s\n", def >= 0 ? net_iface_name(def) : "none");
+        for (int i = 0; i < NET_MAX_IFACES; i++) {
+            struct net_info info;
+            if (net_get_info_if(i, &info) < 0) {
+                continue;
+            }
+            char ip_str[16];
+            net_ip_to_str(info.ip_addr, ip_str);
+            shell_printf("  Interface: %s\n", net_iface_name(i));
+            shell_printf("    IP Address: %s\n", ip_str);
+            shell_printf("    Link: %s\n", info.link_up ? "connected" : "disconnected");
+            /* Carrier counters (#25), for link-flap and cable tests. */
+            struct net_link_stats ls;
+            if (net_get_link_stats_if(i, &ls) == 0) {
+                shell_printf("    Link changes: up=%u down=%u replayed=%u driver_events=%u "
+                             "dhcp_restarts=%u last_ms=%u\n",
+                             (unsigned)ls.up_transitions, (unsigned)ls.down_transitions,
+                             (unsigned)ls.bounces_replayed, (unsigned)ls.driver_events,
+                             (unsigned)ls.dhcp_carrier_restarts, (unsigned)ls.last_change_ms);
+            }
+            struct net_stats st;
+            net_get_stats_if(i, &st);
+            shell_printf("    RX %llu pkts %llu bytes (dropped %llu)  TX %llu pkts %llu bytes (errors %llu, ring-full retries %llu)\n",
+                         (unsigned long long)st.rx_packets, (unsigned long long)st.rx_bytes,
+                         (unsigned long long)st.rx_dropped,
+                         (unsigned long long)st.tx_packets, (unsigned long long)st.tx_bytes,
+                         (unsigned long long)st.tx_errors, (unsigned long long)st.tx_busy);
         }
         return 0;
     }
@@ -621,6 +674,215 @@ static int cmd_telnetd(int argc, char *argv[])
 }
 
 /* -------------------------------------------------------------------------- */
+/* iperf3 server (#25)                                                         */
+/* -------------------------------------------------------------------------- */
+
+/* Print bytes over microseconds as Mbit/s with one decimal. */
+static void print_mbits(uint64_t bytes, uint64_t us)
+{
+    if (us == 0) {
+        shell_printf("0.0");
+        return;
+    }
+    uint64_t tenths = bytes * 80u / us;   /* bits/us = Mbit/s; x10 */
+    shell_printf("%llu.%llu", (unsigned long long)(tenths / 10),
+                 (unsigned long long)(tenths % 10));
+}
+
+static void iperf3d_print_status(void)
+{
+    struct iperf3d_status st;
+    iperf3d_get_status(&st);
+    if (!st.listening) {
+        shell_printf("iperf3d: stopped\n");
+    } else {
+        shell_printf("iperf3d: listening on port %u, %s\n", (unsigned)st.port,
+                     st.test_active ? "test running" : "idle");
+    }
+    shell_printf("  tests completed=%u failed=%u denied=%u\n",
+                 (unsigned)st.tests_completed, (unsigned)st.tests_failed,
+                 (unsigned)st.clients_denied);
+    if (st.tests_completed > 0 || st.tests_failed > 0) {
+        shell_printf("  last: %llu bytes in %llu us (", (unsigned long long)st.last_bytes,
+                     (unsigned long long)st.last_us);
+        print_mbits(st.last_bytes, st.last_us);
+        shell_printf(" Mbit/s) retransmits=%llu udp_lost=%lld/%lld%s%s\n",
+                     (unsigned long long)st.last_retransmits,
+                     (long long)st.last_udp_lost, (long long)st.last_udp_packets,
+                     st.last_error ? " error: " : "",
+                     st.last_error ? st.last_error : "");
+    }
+}
+
+static int iperf3d_do_start(const char *name, uint16_t port)
+{
+    if (!any_iface_attached()) {
+        shell_printf("%s: network not initialized (run `net init` first)\n", name);
+        return -1;
+    }
+    int rc = iperf3d_start(port);
+    if (rc != 0) {
+        shell_printf("%s: start failed (%s)\n", name, net_strerror(rc));
+        return -1;
+    }
+    shell_printf("%s: listening on port %u\n", name, (unsigned)(port ? port : 5201));
+    return 0;
+}
+
+/* iperf3d start [port] | stop | status */
+static int cmd_iperf3d(int argc, char *argv[])
+{
+    if (argc >= 2 && strcmp(argv[1], "start") == 0) {
+        uint16_t port = 0;
+        if (argc >= 3 && parse_port(argv[2], &port) != 0) {
+            shell_printf("iperf3d: invalid port\n");
+            return -1;
+        }
+        return iperf3d_do_start("iperf3d", port);
+    }
+    if (argc >= 2 && strcmp(argv[1], "stop") == 0) {
+        iperf3d_stop();
+        shell_printf("iperf3d: stopped\n");
+        return 0;
+    }
+    if (argc >= 2 && strcmp(argv[1], "status") == 0) {
+        iperf3d_print_status();
+        return 0;
+    }
+    shell_printf("Usage: iperf3d <start [port] | stop | status>\n");
+    return -1;
+}
+
+/* iperf3 -s [-p port] — the stock spelling of `iperf3d start`. */
+static int cmd_iperf3(int argc, char *argv[])
+{
+    bool server = false;
+    uint16_t port = 0;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-s") == 0 || strcmp(argv[i], "--server") == 0) {
+            server = true;
+        } else if ((strcmp(argv[i], "-p") == 0 || strcmp(argv[i], "--port") == 0) &&
+                   i + 1 < argc) {
+            if (parse_port(argv[++i], &port) != 0) {
+                shell_printf("iperf3: invalid port\n");
+                return -1;
+            }
+        } else if (strcmp(argv[i], "-D") == 0 || strcmp(argv[i], "-1") == 0) {
+            /* daemon / one-off: the server always runs in the background */
+        } else {
+            shell_printf("iperf3: only the server is built in: iperf3 -s [-p port]\n");
+            return -1;
+        }
+    }
+    if (!server) {
+        shell_printf("Usage: iperf3 -s [-p port]   (see also: iperf3d status|stop)\n");
+        return -1;
+    }
+    return iperf3d_do_start("iperf3", port);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Bulk transfer (#25)                                                         */
+/* -------------------------------------------------------------------------- */
+
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+#define BULK_DEFAULT_MIB 1024u
+#else
+#define BULK_DEFAULT_MIB 64u
+#endif
+
+static void bulk_print_status(void)
+{
+    struct bulk_status st;
+    bulk_get_status(&st);
+    shell_printf("bulk: %s", bulk_state_name(st.state));
+    if (st.listening) {
+        shell_printf(", listening on port %u", (unsigned)st.port);
+    }
+    shell_printf(", store %llu MiB\n", (unsigned long long)(st.capacity >> 20));
+    shell_printf("  to-DUT: %llu bytes, hashed %llu, %llu us (",
+                 (unsigned long long)st.stored, (unsigned long long)st.hashed,
+                 (unsigned long long)st.rx_us);
+    print_mbits(st.stored, st.rx_us);
+    shell_printf(" Mbit/s) sha256 %s\n", st.sha256_hex[0] ? st.sha256_hex : "-");
+    shell_printf("  from-DUT: %llu bytes acked, %llu us (",
+                 (unsigned long long)st.sent, (unsigned long long)st.tx_us);
+    print_mbits(st.sent, st.tx_us);
+    shell_printf(" Mbit/s)\n");
+    if (st.error) {
+        shell_printf("  error: %s\n", st.error);
+    }
+}
+
+/* bulk listen [MiB] [port] | send <ip> [port] | status | stop | free */
+static int cmd_bulk(int argc, char *argv[])
+{
+    if (argc >= 2 && strcmp(argv[1], "listen") == 0) {
+        if (!any_iface_attached()) {
+            shell_printf("bulk: network not initialized (run `net init` first)\n");
+            return -1;
+        }
+        uint32_t mib = BULK_DEFAULT_MIB;
+        uint16_t port = 0;
+        if (argc >= 3 && parse_u32(argv[2], &mib) != 0) {
+            shell_printf("bulk: invalid size '%s' (MiB)\n", argv[2]);
+            return -1;
+        }
+        if (argc >= 4 && parse_port(argv[3], &port) != 0) {
+            shell_printf("bulk: invalid port\n");
+            return -1;
+        }
+        /* One 2 MiB block more than asked, so a transfer of exactly the
+         * requested size fits with room to detect an overrun. */
+        int rc = bulk_listen(((uint64_t)mib << 20) + BULK_CHUNK_BYTES, port);
+        if (rc != 0) {
+            shell_printf("bulk: listen failed (%s)\n", net_strerror(rc));
+            return -1;
+        }
+        bulk_print_status();
+        return 0;
+    }
+    if (argc >= 3 && strcmp(argv[1], "send") == 0) {
+        uint32_t ip;
+        uint16_t port = 0;
+        if (net_str_to_ip(argv[2], &ip) < 0) {
+            shell_printf("bulk: invalid IP address: %s\n", argv[2]);
+            return -1;
+        }
+        if (argc >= 4 && parse_port(argv[3], &port) != 0) {
+            shell_printf("bulk: invalid port\n");
+            return -1;
+        }
+        int rc = bulk_send_start(ip, port);
+        if (rc != 0) {
+            shell_printf("bulk: send failed (%s)\n", net_strerror(rc));
+            return -1;
+        }
+        shell_printf("bulk: sending to %s:%u (see `bulk status`)\n", argv[2],
+                     (unsigned)(port ? port : BULK_TX_PORT));
+        return 0;
+    }
+    if (argc >= 2 && strcmp(argv[1], "status") == 0) {
+        bulk_print_status();
+        return 0;
+    }
+    if (argc >= 2 && strcmp(argv[1], "stop") == 0) {
+        bulk_xfer_stop();
+        shell_printf("bulk: stopped\n");
+        return 0;
+    }
+    if (argc >= 2 && strcmp(argv[1], "free") == 0) {
+        bulk_free();
+        shell_printf("bulk: store released\n");
+        return 0;
+    }
+    shell_printf("Usage: bulk <listen [MiB] [port] | send <ip> [port] | status | stop | free>\n");
+    shell_printf("  listen: receive on TCP 5002 into RAM, reply \"<sha256> <bytes>\"\n");
+    shell_printf("  send:   send the stored bytes to <ip>:5003\n");
+    return -1;
+}
+
+/* -------------------------------------------------------------------------- */
 /* Command Registration                                                        */
 /* -------------------------------------------------------------------------- */
 
@@ -631,8 +893,11 @@ static int cmd_telnetd(int argc, char *argv[])
 /* Convention (see kernel/src/shell.c): grouped by category, alphabetized
  * within. All entries are NETWORK. */
 static const shell_cmd_t net_commands[] = {
+    {"bulk",     cmd_bulk,     "Raw-TCP bulk transfer (listen|send|status|stop|free)", true,  SHELL_CAT_NETWORK},
     {"http",     cmd_http,     "HTTP client (get <url> <dest>)",                       true,  SHELL_CAT_NETWORK},
-    {"ifconfig", cmd_ifconfig, "Network interface config",                             true,  SHELL_CAT_NETWORK},
+    {"ifconfig", cmd_ifconfig, "Network interface config ([eth0|usb0] ...)",           true,  SHELL_CAT_NETWORK},
+    {"iperf3",   cmd_iperf3,   "iperf3 server (iperf3 -s [-p port])",                  true,  SHELL_CAT_NETWORK},
+    {"iperf3d",  cmd_iperf3d,  "iperf3 server control (start|stop|status)",            true,  SHELL_CAT_NETWORK},
     {"net",      cmd_net,      "Network control (init/status)",                        true,  SHELL_CAT_NETWORK},
     {"netstat",  cmd_netstat,  "Network statistics",                                   false, SHELL_CAT_NETWORK},
     {"ping",     cmd_ping,     "Send ICMP echo request",                               true,  SHELL_CAT_NETWORK},

@@ -358,6 +358,12 @@ real_start:
     ldr     x2, =_start                 /* dst: link address */
     cmp     x1, x2
     b.eq    .Lefi_relocated             /* already at link address */
+    /* efi_stub_entry copies with the caches on (#25,
+     * slmos_efi_prerelocated == 2): skip the caches-off copy. */
+    adrp    x9, slmos_efi_prerelocated
+    ldr     w9, [x9, :lo12:slmos_efi_prerelocated]
+    cmp     w9, #2
+    b.eq    .Lefi_copy_done
     ldr     x3, =_kernel_file_size
     add     x3, x1, x3                  /* src end */
 .Lefi_copy:
@@ -365,6 +371,7 @@ real_start:
     stp     x4, x5, [x2], #16
     cmp     x1, x3
     b.lo    .Lefi_copy
+.Lefi_copy_done:
     dsb     sy
     ic      iallu
     dsb     sy
@@ -969,6 +976,13 @@ primary_cpu:
     ldr     x2, .Lbss_end_offset            /* x2 = offset to __bss_end */
     add     x1, x0, x1                      /* x1 = actual __bss_start */
     add     x2, x0, x2                      /* x2 = actual __bss_end */
+    /* The UEFI stub zeroed the BSS with the caches on (#25,
+     * slmos_efi_prerelocated == 2): skip the caches-off clear, which
+     * takes seconds for a BSS this size. Every other path reads 1. */
+    adrp    x3, slmos_efi_prerelocated
+    ldr     w3, [x3, :lo12:slmos_efi_prerelocated]
+    cmp     w3, #2
+    b.eq    bss_done
 bss_clear:
     cmp     x1, x2
     b.ge    bss_done

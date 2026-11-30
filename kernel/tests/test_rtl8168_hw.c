@@ -23,7 +23,6 @@
 #include <string.h>
 
 #include "../drivers/eth_rtl8169_hw.h"
-#include "net_driver.h"
 
 /* ------------------------------------------------------------------ */
 /* Fake RTL8168H                                                        */
@@ -876,29 +875,38 @@ static void test_rtl_dump_formats_match_linux_capture(void)
     TEST_ASSERT_EQUAL_STRING("PHY_REG31 31 0x0000", dump_lines[31]);
 }
 
-#if defined(ENABLE_NETWORKING)
-/* #25 C2 interim switch: once the RJ45 driver registers exclusively, a
- * later registration (USB CDC-ECM hot-plug) does not replace it. */
-static const struct net_driver drv_rj45 = { .name = "rj45" };
-static const struct net_driver drv_usb = { .name = "usb" };
 
-static void test_net_register_exclusive_refuses_later_drivers(void)
+static void test_rtl_rx_csum_decode_matches_r8168(void)
 {
-    const struct net_driver *saved = net_get_driver();
-    uint32_t refused = net_driver_refused_registrations();
-    net_register_driver_exclusive(&drv_rj45);
-    net_register_driver(&drv_usb);
-    TEST_ASSERT_EQUAL_PTR(&drv_rj45, net_get_driver());
-    TEST_ASSERT_EQUAL_UINT32(refused + 1u, net_driver_refused_registrations());
-    net_register_driver(&drv_rj45);                 /* the same driver is fine */
-    TEST_ASSERT_EQUAL_UINT32(refused + 1u, net_driver_refused_registrations());
-    net_register_driver_exclusive(NULL);
-    TEST_ASSERT_NULL(net_get_driver());
-    net_register_driver(&drv_usb);
-    TEST_ASSERT_EQUAL_PTR(&drv_usb, net_get_driver());
-    net_register_driver(saved);
+    /* ICMP over IPv4: IP good, no L4 type -> not checked. Stray L4 fail
+     * bits without a type bit (seen on hardware) are not failures. */
+    TEST_ASSERT_EQUAL_INT(RTL_RX_CSUM_NONE, rtl_rx_csum_status(RTL_RX_TCPF | RTL_RX_UDPF, RTL_RX_V4F));
+    TEST_ASSERT_EQUAL_INT(RTL_RX_CSUM_OK, rtl_rx_csum_status(RTL_RX_TCPT, RTL_RX_V4F));
+    TEST_ASSERT_EQUAL_INT(RTL_RX_CSUM_BAD, rtl_rx_csum_status(RTL_RX_TCPT | RTL_RX_TCPF, RTL_RX_V4F));
+    TEST_ASSERT_EQUAL_INT(RTL_RX_CSUM_OK, rtl_rx_csum_status(RTL_RX_UDPT, RTL_RX_V6F));
+    TEST_ASSERT_EQUAL_INT(RTL_RX_CSUM_BAD, rtl_rx_csum_status(RTL_RX_UDPT | RTL_RX_UDPF, RTL_RX_V4F));
+    TEST_ASSERT_EQUAL_INT(RTL_RX_CSUM_BAD, rtl_rx_csum_status(RTL_RX_TCPT | RTL_RX_IPF, RTL_RX_V4F));
+    TEST_ASSERT_EQUAL_INT(RTL_RX_CSUM_NONE, rtl_rx_csum_status(RTL_RX_TCPT, 0));   /* ARP etc. */
 }
-#endif
+
+static void test_rtl_tx_reap_unmasks_irq_when_rx_empty(void)
+{
+    dev_up();
+    w16(RTL_INTR_STATUS, RTL_INT_TX_OK);
+    rtl_dev_irq(&dev);
+    TEST_ASSERT_EQUAL_HEX16(0, r16(RTL_INTR_MASK));
+    uint8_t p[60] = { 0 };
+    nic_rx(0, p, sizeof(p), 0, 0);              /* a frame still waiting */
+    (void)rtl_dev_tx_reap(&dev);
+    TEST_ASSERT_EQUAL_HEX16(0, r16(RTL_INTR_MASK));
+    uint8_t out[64];
+    TEST_ASSERT_EQUAL_INT(60, rtl_dev_recv(&dev, out, sizeof(out)));
+    w16(RTL_INTR_STATUS, RTL_INT_TX_OK);
+    rtl_dev_irq(&dev);
+    (void)rtl_dev_tx_reap(&dev);                /* RX empty now */
+    TEST_ASSERT_EQUAL_HEX16(RTL_IRQ_MASK, r16(RTL_INTR_MASK));
+    TEST_ASSERT_EQUAL_UINT32(0, dev.irq_masked);
+}
 
 int test_suite_rtl8168_hw(void)
 {
@@ -928,8 +936,7 @@ int test_suite_rtl8168_hw(void)
     RUN_TEST(test_rtl_link_decode_table);
     RUN_TEST(test_rtl_mcast_hash_matches_r8168);
     RUN_TEST(test_rtl_dump_formats_match_linux_capture);
-#if defined(ENABLE_NETWORKING)
-    RUN_TEST(test_net_register_exclusive_refuses_later_drivers);
-#endif
+    RUN_TEST(test_rtl_tx_reap_unmasks_irq_when_rx_empty);
+    RUN_TEST(test_rtl_rx_csum_decode_matches_r8168);
     return UnityEnd();
 }

@@ -1,0 +1,100 @@
+{
+ "autoneg": {
+  "samples": [
+   "on"
+  ],
+  "unit": "ethtool",
+  "value": "on"
+ },
+ "chip_version": {
+  "samples": [
+   "0x57100F80"
+  ],
+  "unit": "XID (TxConfig>>20 & 0xfcf)",
+  "value": "0x541"
+ },
+ "cplus_cmd": {
+  "samples": [
+   "0x2061"
+  ],
+  "unit": "CPlusCmd (0xE0)",
+  "value": "0x2061"
+ },
+ "intr_mask": {
+  "samples": [
+   "0x0135"
+  ],
+  "unit": "IntrMask (0x3C)",
+  "value": "0x0135"
+ },
+ "intr_mitigation": {
+  "samples": [
+   "0x5F51"
+  ],
+  "unit": "IntrMitigate (0xE2)",
+  "value": "0x5F51"
+ },
+ "link_duplex": {
+  "samples": [
+   "Full"
+  ],
+  "unit": "ethtool",
+  "value": "Full"
+ },
+ "link_speed": {
+  "samples": [
+   1000
+  ],
+  "unit": "Mb/s",
+  "value": 1000
+ },
+ "mac_address": {
+  "samples": [
+   "3c:6d:66:b5:49:08"
+  ],
+  "unit": "MAC0/MAC4",
+  "value": "3c:6d:66:b5:49:08"
+ },
+ "rx_checksum_offload": {
+  "samples": [
+   "off"
+  ],
+  "unit": "ethtool -k",
+  "value": "off"
+ },
+ "rx_config": {
+  "samples": [
+   "0x0002CF4E"
+  ],
+  "unit": "RxConfig (0x44)",
+  "value": "0x0002CF4E"
+ },
+ "rx_ring_size": {
+  "samples": [
+   1024
+  ],
+  "unit": "descriptors",
+  "value": 1024
+ },
+ "tx_checksum_offload": {
+  "samples": [
+   "off"
+  ],
+  "unit": "ethtool -k",
+  "value": "off"
+ },
+ "tx_config": {
+  "samples": [
+   "0x57100F80"
+  ],
+  "unit": "TxConfig (0x40)",
+  "value": "0x57100F80"
+ },
+ "tx_ring_size": {
+  "samples": [
+   1024
+  ],
+  "unit": "descriptors",
+  "value": 1024
+ }
+}

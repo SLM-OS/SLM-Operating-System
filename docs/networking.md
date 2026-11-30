@@ -41,14 +41,19 @@ The lwIP stack is configured in `kernel/include/lwipopts.h`:
 | Option | Value | Description |
 |--------|-------|-------------|
 | `NO_SYS` | 1 | Single-threaded, polled mode |
-| `MEM_SIZE` | 256 KB | Heap for TCP send/retransmit buffers, ARP queues, HTTP/DNS state. RX no longer draws from this heap (uses `PBUF_POOL`). |
-| `PBUF_POOL_SIZE` | 64 | Number of receive packet buffers (chained for frames > 1536 B) |
+| `MEM_SIZE` | 256 KB / 2 MB | Heap for TCP send/retransmit buffers, ARP queues, HTTP/DNS state. RX no longer draws from this heap (uses `PBUF_POOL`). |
+| `PBUF_POOL_SIZE` | 64 / 256 | Number of receive packet buffers (chained for frames > 1536 B) |
 | `PBUF_POOL_BUFSIZE` | 1536 | Size of each packet buffer |
 | `TCP_MSS` | 1460 | TCP maximum segment size (Ethernet MTU − headers) |
-| `TCP_WND` | 32×MSS (~46 KB) | Per-connection receive window. Bumped from 4×MSS in #581 for 1 GB+ transfer throughput. |
-| `TCP_SND_BUF` | 32×MSS (~46 KB) | Per-connection send buffer |
-| `TCP_SND_QUEUELEN` | 64 | Per-connection in-flight pbuf queue (sized 2×`TCP_SND_BUF`/MSS per lwip guidance) |
-| `MEMP_NUM_TCP_SEG` | 128 | Total TCP segment-buffer pool, sized for one bulk transfer + 16 telnet sessions |
+| `TCP_WND` | 32×MSS (~46 KB) / 128×MSS (~187 KB) | Per-connection receive window. Bumped from 4×MSS in #581; gigabit profile adds RFC 7323 scaling (shift 3) |
+| `TCP_SND_BUF` | 32×MSS / 128×MSS | Per-connection send buffer |
+| `TCP_SND_QUEUELEN` | 2×`TCP_SND_BUF`/MSS (64 / 256) | Per-connection in-flight pbuf queue (lwIP guidance) |
+| `MEMP_NUM_PBUF` | = `TCP_SND_QUEUELEN` | One reference pbuf per zero-copy `tcp_write` segment |
+| `MEMP_NUM_TCP_SEG` | `TCP_SND_QUEUELEN` + 64 | Total TCP segment-buffer pool |
+| `LWIP_NETIF_TX_SINGLE_PBUF` | 1 / 0 | Gigabit profile lets `tcp_write` reference long-lived buffers (no copy inside lwIP) |
+| `LWIP_TCP_SACK_OUT` | 0 / 1 | Receive-side SACK in the gigabit profile |
+| `LWIP_SINGLE_NETIF` | 0 | eth0 and usb0 can be up together (#25) |
+| `LWIP_CHECKSUM_CTRL_PER_NETIF` | 1 | Checksum offload per netif, from `net_driver.features` |
 | `MEMP_NUM_TCP_PCB` | 32 | Active + TIME_WAIT TCP control blocks |
 | `LWIP_TCP` | 1 | Enable TCP support |
 | `LWIP_UDP` | 1 | Enable UDP support |
@@ -56,6 +61,11 @@ The lwIP stack is configured in `kernel/include/lwipopts.h`:
 | `LWIP_DHCP` | 1 | Enable DHCP client |
 | `LWIP_SOCKET` | 0 | Disable BSD sockets (raw API only) |
 | `LWIP_NETCONN` | 0 | Disable netconn API |
+
+Where two values are given, the first is the default profile (Pi 5,
+x86-64; the pre-#25 values) and the second the gigabit profile (Jetson,
+QEMU virt). Every throughput knob is an `SLM_NET_*` macro at the top of
+`lwipopts.h` and can be overridden with `-D`; see "Throughput tuning".
 
 **RX path memory model:** every received Ethernet frame allocates from
 `PBUF_POOL` rather than the lwip heap. The 64-slot pool (≈ 96 KB BSS)
@@ -124,10 +134,15 @@ Network initialized successfully
 
 SLM-OS> net status
 Network: UP
-  Interface: sl0
-  IP Address: 10.0.2.15
-  Link: connected
+  Default route: eth0
+  Interface: eth0
+    IP Address: 10.0.2.15
+    Link: connected
+    Link changes: up=0 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=0
+    RX 412 pkts 51230 bytes (dropped 0)  TX 380 pkts 40112 bytes (errors 0, ring-full retries 0)
 ```
+
+One `Interface:` block per attached interface (eth0, usb0).
 
 ### ping
 
@@ -162,17 +177,23 @@ default output shows the DHCP-bound state:
 
 ```
 SLM-OS> ifconfig
-sl0: flags=UP,DHCP(bound)
+eth0: flags=UP,DHCP(bound),DEFAULT
      ether 52:54:00:12:34:56
      inet 10.0.2.15  netmask 255.255.255.0
      gateway 10.0.2.2
 
 SLM-OS> ifconfig dhcp
-DHCP enabled
+DHCP enabled on eth0
 
-SLM-OS> ifconfig 192.168.1.100 255.255.255.0 192.168.1.1
-IP set to 192.168.1.100
+SLM-OS> ifconfig usb0 192.168.1.100 255.255.255.0 192.168.1.1
+IP set to 192.168.1.100 on usb0
 ```
+
+`ifconfig` lists every attached interface; `ifconfig <if>` shows one.
+`dhcp` and the static form take an optional interface name first and
+otherwise act on the primary (default-route) interface. `DEFAULT` marks
+the default-route interface. Before #25 the single interface was named
+`sl0`.
 
 The DHCP status label on line one is one of:
 - `DHCP(bound)` — DHCP server answered, this IP is a lease
@@ -826,14 +847,145 @@ bring-up order and the Linux reference values are in
 |---|---|
 | PCIe C8 cold bring-up | *pending (#25 C1)* |
 | RTL8168 driver: MAC, PHY, descriptor rings, MSI-X | *pending (#25 C2)* |
-| lwIP netif, DHCP, ping, TCP shell, telnet | *pending (#25 C3)* |
-| iperf3-protocol client and server in SLM-OS; throughput against Linux | *pending (#25 C3)* |
+| lwIP netif, DHCP, ping, TCP shell, telnet | eth0 netif beside usb0, DHCP on both, default-route policy ✅ in QEMU (see "Interfaces and routing"); hardware pending C2 |
+| iperf3-protocol server in SLM-OS; throughput against Linux | server ✅ against stock iperf3 3.16 in QEMU (TCP, UDP, `-R`); hardware throughput pending C2 |
+| 1 GiB bulk axis (`bulk_xfer.py` protocol) | ✅ in QEMU with sha match both ways; hardware pending C2 |
 | Shell command guards, kexec refusal, link-change handling | *pending (#25 C4)* |
 | Host check `make check-pcie-c8-cold-order` | ✅ in `make test`; reports "pending" until the C1 file exists |
 | QEMU suite `test_rtl8168_ring.c` (ring index, ownership, wraparound) | ✅ registered; its tests are ignored as pending until `kernel/drivers/eth_rtl8169_ring.h` exists |
 
 Evidence (SLM-OS and Linux bundles in the same format) lives under
 `docs/evidence/nic-25/`. Results are added here as they are measured.
+
+#### Interfaces and routing
+
+One lwIP netif per registered driver class (`enum net_if_class`,
+`net_driver.h`), all up together:
+
+| Name | Class | Driver | Fallback address when DHCP times out |
+|------|-------|--------|--------------------------------------|
+| `eth0` | `NET_IF_ETH` (default for a driver that sets no `.iface`) | Jetson RJ45 (RTL8168), Pi 5 MACB, QEMU/x86 virtio-net | 10.0.2.15/24 if it attached first |
+| `usb0` | `NET_IF_USB` | USB CDC-ECM adapter | 10.0.2.15/24 if it attached first, else none |
+
+- **Registration and hot plug.** A driver registered before `net_init()`
+  attaches there; one registered later (CDC-ECM after a late USB
+  enumeration on Jetson) is initialised outside the lwIP core lock and
+  attached by the next `net_poll()`. A netif never changes to another
+  class's driver, so a late CDC-ECM registration cannot take over eth0.
+  `net_unregister_class()` detaches a netif (lease released).
+- **DHCP on both.** Each netif runs its own DHCP client with the auto-DHCP
+  rules above (deferred until carrier, fallback after the timeout, retry
+  on the next carrier up). Only the first netif to attach gets the
+  10.0.2.15 placeholder, so two netifs never share an address.
+- **Carrier per netif.** The #25 carrier contract holds per netif:
+  `link_status()` is read for each attached netif on every poll, and
+  `net_driver_link_event_from(drv, up)` latches on the netif of `drv`
+  (`net_driver_link_event(up)` is the eth0 shorthand). Counters per netif:
+  `net_get_link_stats_if()`, `net status`.
+- **Default route.** Re-evaluated on every `net_poll()`; each change prints
+  `net: default route via <if> (gw ...)`. Rank (higher wins, eth0 wins
+  ties): 4 = carrier and a DHCP lease or an address set with
+  `ifconfig <if> <ip> ...`; 3 = carrier and another address (DHCP
+  fallback); 2 = carrier, no address; 1 = attached without carrier. So
+  the RJ45 is preferred whenever its link is up and leased, and USB takes
+  over when the cable is pulled.
+- **Source routing.** `LWIP_HOOK_IP4_ROUTE_SRC` (`slm_ip4_route_src()`):
+  traffic from a socket bound to a netif's address (every accepted TCP
+  connection) leaves through that netif while it has carrier, even when
+  both netifs sit on the same subnet (the Jetson lab LAN). Unbound sends
+  to the default netif's subnet use the default netif.
+- **Listeners.** telnetd, the telemetry feed, sshd, iperf3d and bulk bind
+  `IP_ADDR_ANY`, so they answer on every interface.
+- **Wake hook.** `net_pump` sleeps 10 ms after an idle poll; a driver with
+  an RX interrupt calls `net_driver_rx_wake()` from the handler (IRQ-safe:
+  a counter plus `task_sleep_wake`) so the next poll runs at once.
+  `net_pump` also stays in its fast `yield()` cadence while frames are
+  being sent, not only received.
+
+Tests: `kernel/tests/test_netif_multi.c` (route policy table, hot attach,
+per-netif carrier and counters, source routing, detach, wake hook, a full
+TX ring counted as a retry), `test_cdc_ecm.c`
+(`test_cdc_registers_usb_class_beside_eth`).
+
+#### iperf3 server
+
+`kernel/net/iperf3_proto.c` (wire protocol, pure) and
+`kernel/net/iperf3d.c` (lwIP glue) implement the server side of the
+iperf3 3.x protocol: 37-byte cookie, length-prefixed JSON parameters and
+results, the state bytes, TCP data streams (cookie per stream), the UDP
+"9876"/"6789" handshake, `-R`, `-O` omit accounting (results cover the
+span after the omit period, as `iperf3 -s` reports them), `-n`/`-k` for a
+sending server, ACCESS_DENIED for a second client, SERVER_ERROR for
+unsupported options (`--bidir`, SCTP, UDP `-P` > 1, TCP `-P` > 4, blocks
+over 128 KB). The stock client is run exactly as for Linux:
+
+```
+SLM-OS> iperf3 -s                 # or: iperf3d start [port]
+server$ iperf3 -c <dut> -t 60 -O 2 -J
+server$ iperf3 -c <dut> -t 60 -O 2 -J -R
+server$ iperf3 -c <dut> -t 60 -O 2 -J -u -b 950M
+server$ iperf3 -c <dut> -t 60 -O 2 -J -u -b 950M -R
+SLM-OS> iperf3d status            # last test, bytes, Mbit/s, retransmits, UDP loss
+```
+
+Data path: a TCP receiver frees each pbuf and calls `tcp_recved` in the
+recv callback; a TCP sender queues zero-copy `tcp_write`s from one
+static 128 KB buffer, refilled from the sent callback and from
+`iperf3d_poll()` (net_poll, core lock); a UDP sender paces datagrams to
+the client's `-b` from `iperf3d_poll()`, at most 64 per poll. Nothing
+prints per packet. Known differences from `iperf3 -s`: CPU utilization
+is reported as 0, `congestion_used` is not sent, and TCP retransmits
+are sampled per poll from lwIP's RTO count and fast-recovery entries
+(lwIP keeps no per-connection total). CMake `NET_IPERF3D_AUTOSTART=ON`
+starts it at boot (default OFF). Verified in QEMU against a stock iperf3
+3.16 client over user-mode networking (all four modes, JSON results
+accepted). Tests: `kernel/tests/test_iperf3.c`, built on control-channel
+captures of iperf3 3.16 talking to itself.
+
+#### Bulk transfer (1 GiB axis)
+
+`kernel/net/bulk_xfer.c` is the DUT side of
+`docs/evidence/nic-25/tools/bulk_xfer.py` (the same protocol the Linux
+reference used):
+
+```
+SLM-OS> bulk listen [MiB]          # store on TCP 5002; default 1024 MiB on Jetson
+server$ python3 bulk_xfer.py send <dut> /tmp/nic25_1g.bin   # -> sha_match
+server$ python3 bulk_xfer.py recv 300 &                     # listens on 5003
+SLM-OS> bulk send <server>         # sends the stored bytes back
+SLM-OS> bulk status                # bytes, us, Mbit/s, sha256
+SLM-OS> bulk free                  # release the store
+```
+
+`bulk listen` allocates the store as 2 MiB PMM blocks (no contiguous
+gigabyte needed) before it listens. The receive callback only copies;
+a `bulk_sha` task on the last CPU hashes behind the receive cursor, so
+when the server shuts down its write side the reply
+`"<sha256-hex> <byte-count>\n"` follows as soon as the hash catches up.
+`bulk send` sends from the store with zero-copy `tcp_write` and closes
+after the last ACK. One transfer at a time; a transfer larger than the
+store is aborted ("store full"). Tests: `kernel/tests/test_bulk_xfer.c`
+(reply line, block-crossing store writes, listener alloc/free).
+
+#### Throughput tuning
+
+Gigabit profile (`SLM_NET_PROFILE_GIGABIT`, Jetson and QEMU virt) in
+`kernel/include/lwipopts.h`: `SLM_NET_TCP_WND_SEGS` 128,
+`SLM_NET_TCP_SND_BUF_SEGS` 128, `SLM_NET_WND_SCALE` 3,
+`SLM_NET_PBUF_POOL_SIZE` 256, `SLM_NET_MEM_SIZE` 2 MB,
+`SLM_NET_TX_SINGLE_PBUF` 0, `SLM_NET_TCP_SACK_OUT` 1, `SLM_NET_TCP_MSS`
+1460; each can be overridden with `-D`. Pi 5 and x86-64 keep the pre-#25
+values until re-measured on their hardware.
+
+What the NIC driver has to provide for the window to turn into
+throughput: an RX ring that holds what the peer sends between two
+`net_poll()` drains (at 1 Gb/s, 256 descriptors are ~3 ms), a TX ring
+deep enough that `send()` rarely returns `NET_E_BUSY` (counted as
+"ring-full retries" in `net status`, not as errors; TCP retries at once
+from the next fill), `net_driver_rx_wake()` from the RX interrupt, and,
+optionally, checksum offload through `net_driver.features`
+(`NET_DRV_F_*`, contract in `net_driver.h`): lwIP then stops generating
+or checking that checksum on that netif only.
 
 ### USB networking (Jetson, shipped path + archived bring-up)
 
