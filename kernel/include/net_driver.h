@@ -93,6 +93,16 @@ struct net_driver {
 void net_register_driver(const struct net_driver *drv);
 
 /**
+ * Register `drv` and refuse every later net_register_driver() of a
+ * different driver (counted by net_driver_refused_registrations()).
+ * Interim switch for the RJ45 driver on Jetson (#25 C2) until the
+ * multi-netif work (#25 C3) replaces it. NULL lifts the restriction
+ * and leaves no driver registered (tests).
+ */
+void net_register_driver_exclusive(const struct net_driver *drv);
+uint32_t net_driver_refused_registrations(void);
+
+/**
  * Get the currently registered network driver.
  *
  * @return  Pointer to active driver, or NULL if none registered

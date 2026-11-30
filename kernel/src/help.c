@@ -1379,6 +1379,23 @@ static const struct help_entry help_entries[] = {
         "  poke 0x10000000 deadbeef\n"
     ),
 
+    HELP_TEXT("rtl",
+        "rtl - RJ45 Ethernet (RTL8168H on PCIe C8) state and statistics\n"
+        "\n"
+        "Usage:\n"
+        "  rtl [status]   chip, PCI, MAC, link, rings, MSI-X, last reset\n"
+        "  rtl stats      packet, error, interrupt and recovery counters\n"
+        "  rtl regs       BAR2 0x00-0xFC as NAME OFFSET VALUE lines\n"
+        "  rtl phy        PHY registers 0-31 (page 0)\n"
+        "  rtl ethtool    link settings, ring sizes, offloads\n"
+        "  rtl dump       all of the above between === rtl:* === markers\n"
+        "  rtl reset      reset the chip (rings re-armed, link kept)\n"
+        "\n"
+        "UEFI-direct boots only. Refused (one line, return code, no\n"
+        "register read) on a kexec boot (-21), while PCIe C8 is not\n"
+        "powered (-20) or while its link is down (-39).\n"
+    ),
+
     HELP_TEXT("rtldiag",
         "rtldiag - RTL8168 PCIe probe diagnostic (Jetson + networking)\n"
         "\n"

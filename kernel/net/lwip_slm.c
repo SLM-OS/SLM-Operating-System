@@ -42,8 +42,31 @@
 
 static const struct net_driver *active_driver;
 
+/*
+ * #25 C2 interim switch (C3 replaces it with multi-netif): the RJ45
+ * driver registers with net_register_driver_exclusive() after its
+ * UEFI-direct boot decision; from then on a later registration (USB
+ * CDC-ECM binding on hot-plug from net_poll) is refused and counted,
+ * so one netif never changes driver under lwIP.
+ */
+static const struct net_driver *exclusive_driver;
+static uint32_t refused_registrations;
+
 void net_register_driver(const struct net_driver *drv) {
+    if (exclusive_driver != NULL && drv != exclusive_driver) {
+        refused_registrations++;
+        return;
+    }
     active_driver = drv;
+}
+
+void net_register_driver_exclusive(const struct net_driver *drv) {
+    exclusive_driver = drv;
+    active_driver = drv;
+}
+
+uint32_t net_driver_refused_registrations(void) {
+    return refused_registrations;
 }
 
 const struct net_driver *net_get_driver(void) {

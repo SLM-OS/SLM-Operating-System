@@ -1,0 +1,1322 @@
+/*
+ * eth_rtl8169_hw.c - Realtek RTL8168H hardware core (#25), portable.
+ *
+ * See eth_rtl8169_hw.h for the design and the references. Built on
+ * every platform so the QEMU suite drives it through a fake register
+ * file; only the Jetson glue (eth_rtl8169.c) binds it to real MMIO.
+ */
+
+#include "eth_rtl8169_hw.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "kprintf.h"
+
+/* ------------------------------------------------------------------ */
+/* Small helpers                                                        */
+/* ------------------------------------------------------------------ */
+#define BIT(n) (1u << (n))
+
+#define RD8(hw, o)      ((hw)->io->rd8((hw)->io->ctx, (o)))
+#define RD16(hw, o)     ((hw)->io->rd16((hw)->io->ctx, (o)))
+#define RD32(hw, o)     ((hw)->io->rd32((hw)->io->ctx, (o)))
+#define WR8(hw, o, v)   ((hw)->io->wr8((hw)->io->ctx, (o), (uint8_t)(v)))
+#define WR16(hw, o, v)  ((hw)->io->wr16((hw)->io->ctx, (o), (uint16_t)(v)))
+#define WR32(hw, o, v)  ((hw)->io->wr32((hw)->io->ctx, (o), (uint32_t)(v)))
+
+static void hw_udelay(struct rtl_hw *hw, uint32_t us)
+{
+    hw->io->udelay(hw->io->ctx, us);
+}
+
+static void hw_mdelay(struct rtl_hw *hw, uint32_t ms)
+{
+    while (ms-- > 0) {
+        hw_udelay(hw, 1000);
+    }
+}
+
+/* Order descriptor reads after the DescOwn check (Linux dma_rmb). */
+static inline void rtl_dma_rmb(void)
+{
+#if defined(__aarch64__)
+    __asm__ volatile("dmb oshld" ::: "memory");
+#else
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+#endif
+}
+
+/* Normal-memory stores (descriptors, payload cleaned to PoC) complete
+ * before the doorbell MMIO write. */
+static inline void rtl_dma_wmb_mmio(void)
+{
+#if defined(__aarch64__)
+    __asm__ volatile("dsb st" ::: "memory");
+#else
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+#endif
+}
+
+#define STAT_INC(dev, f)     __atomic_add_fetch(&(dev)->st.f, 1, __ATOMIC_RELAXED)
+#define STAT_ADD(dev, f, n)  __atomic_add_fetch(&(dev)->st.f, (n), __ATOMIC_RELAXED)
+
+/* Poll `off` (32-bit) until (value & mask) != 0 equals want_set. */
+static bool poll32(struct rtl_hw *hw, uint32_t off, uint32_t mask, bool want_set,
+                   uint32_t delay_us, uint32_t tries)
+{
+    for (uint32_t i = 0; i < tries; i++) {
+        bool set = (RD32(hw, off) & mask) != 0;
+        if (set == want_set) {
+            return true;
+        }
+        hw_udelay(hw, delay_us);
+    }
+    hw->flag_timeouts++;
+    return false;
+}
+
+/* ------------------------------------------------------------------ */
+/* Chip identification                                                  */
+/* ------------------------------------------------------------------ */
+int rtl_chip_identify(uint32_t txconfig, struct rtl_chip *out)
+{
+    struct rtl_chip c = { 0 };
+    c.txconfig = txconfig;
+    c.name = "unknown";
+    if (txconfig == 0xFFFFFFFFu) {
+        if (out != NULL) {
+            *out = c;
+        }
+        return RTL_E_DEAD;
+    }
+    c.xid = (uint16_t)((txconfig >> 20) & 0xFCFu);
+    /* r8168 rtl8168_get_mac_version: reg = TxConfig & 0x7c800000. */
+    uint32_t reg = txconfig & 0x7C800000u;
+    uint32_t icver = txconfig & 0x00700000u;
+    if (reg == 0x54000000u) {
+        c.r8168_cfg = icver == 0 ? 29 : 30;
+        c.r8169_mac_ver = 46;      /* mainline: XID 0x541 -> VER_46 */
+        c.supported = true;
+        c.name = "RTL8168H/8111H";
+    }
+    if (out != NULL) {
+        *out = c;
+    }
+    return c.supported ? RTL_OK : RTL_E_UNSUPPORTED;
+}
+
+void rtl_hw_bind(struct rtl_hw *hw, const struct rtl_io *io)
+{
+    memset(hw, 0, sizeof(*hw));
+    hw->io = io;
+    hw->ocp_base = 0xA400;
+}
+
+int rtl_hw_identify(struct rtl_hw *hw)
+{
+    int rc = rtl_chip_identify(RD32(hw, RTL_TXCONFIG), &hw->chip);
+    if (rc == RTL_OK && hw->chip.r8168_cfg == 30) {
+        uint16_t d006 = rtl_mac_ocp_read(hw, 0xD006) & 0xFF00u;
+        if (d006 == 0x0100u) {
+            hw->chip.r8168_cfg = 35;
+        } else if (d006 == 0x0300u) {
+            hw->chip.r8168_cfg = 36;
+        }
+    }
+    return rc;
+}
+
+/* ------------------------------------------------------------------ */
+/* Indirect accessors                                                   */
+/* ------------------------------------------------------------------ */
+/* ERI (extended GMAC) registers, r8168 rtl8168_eri_read/_write with
+ * byte length: `len` bytes at `addr`, within one dword. */
+uint32_t rtl_eri_read(struct rtl_hw *hw, uint32_t addr, uint32_t len)
+{
+    uint32_t shift = (addr & 3u) * 8u;
+    uint32_t aligned = addr & ~3u;
+    if (len == 0 || len > 4 || (addr & 3u) + len > 4) {
+        return 0xFFFFFFFFu;
+    }
+    WR32(hw, RTL_ERIAR, RTL_ERIAR_EXGMAC | (0xFu << 12) | (aligned & 0xFFFu));
+    if (!poll32(hw, RTL_ERIAR, RTL_ERIAR_FLAG, true, 100, 100)) {
+        return 0xFFFFFFFFu;
+    }
+    uint32_t v = RD32(hw, RTL_ERIDR) >> shift;
+    return len == 4 ? v : (v & ((1u << (len * 8u)) - 1u));
+}
+
+void rtl_eri_write(struct rtl_hw *hw, uint32_t addr, uint32_t len, uint32_t val)
+{
+    uint32_t off = addr & 3u;
+    if (len == 0 || len > 4 || off + len > 4) {
+        return;
+    }
+    uint32_t mask = ((1u << len) - 1u) << off;
+    WR32(hw, RTL_ERIDR, val << (off * 8u));
+    WR32(hw, RTL_ERIAR, RTL_ERIAR_FLAG | RTL_ERIAR_EXGMAC | (mask << 12) |
+                        ((addr & ~3u) & 0xFFFu));
+    (void)poll32(hw, RTL_ERIAR, RTL_ERIAR_FLAG, false, 100, 100);
+}
+
+uint16_t rtl_mac_ocp_read(struct rtl_hw *hw, uint32_t reg)
+{
+    WR32(hw, RTL_MACOCP, (reg & 0xFFFEu) << 15);
+    return (uint16_t)RD32(hw, RTL_MACOCP);
+}
+
+void rtl_mac_ocp_write(struct rtl_hw *hw, uint32_t reg, uint16_t val)
+{
+    WR32(hw, RTL_MACOCP, RTL_OCP_FLAG | ((reg & 0xFFFEu) << 15) | val);
+}
+
+void rtl_mac_ocp_modify(struct rtl_hw *hw, uint32_t reg, uint16_t clear, uint16_t set)
+{
+    uint16_t v = rtl_mac_ocp_read(hw, reg);
+    rtl_mac_ocp_write(hw, reg, (uint16_t)((v & ~clear) | set));
+}
+
+uint16_t rtl_phy_ocp_read(struct rtl_hw *hw, uint32_t reg)
+{
+    WR32(hw, RTL_PHYOCP, (reg & 0xFFFEu) << 15);
+    if (!poll32(hw, RTL_PHYOCP, RTL_OCP_FLAG, true, 25, 10)) {
+        return 0xFFFFu;
+    }
+    return (uint16_t)RD32(hw, RTL_PHYOCP);
+}
+
+void rtl_phy_ocp_write(struct rtl_hw *hw, uint32_t reg, uint16_t val)
+{
+    WR32(hw, RTL_PHYOCP, RTL_OCP_FLAG | ((reg & 0xFFFEu) << 15) | val);
+    (void)poll32(hw, RTL_PHYOCP, RTL_OCP_FLAG, false, 25, 10);
+}
+
+/* r8168g_mdio_write / _read: page select through register 0x1F. */
+void rtl_mdio_write(struct rtl_hw *hw, uint32_t reg, uint16_t val)
+{
+    if (reg == 0x1F) {
+        hw->ocp_base = val != 0 ? (uint16_t)(val << 4) : 0xA400;
+        return;
+    }
+    if (hw->ocp_base != 0xA400) {
+        reg -= 0x10;
+    }
+    rtl_phy_ocp_write(hw, hw->ocp_base + reg * 2u, val);
+}
+
+uint16_t rtl_mdio_read(struct rtl_hw *hw, uint32_t reg)
+{
+    if (reg == 0x1F) {
+        return hw->ocp_base == 0xA400 ? 0 : (uint16_t)(hw->ocp_base >> 4);
+    }
+    if (hw->ocp_base != 0xA400) {
+        reg -= 0x10;
+    }
+    return rtl_phy_ocp_read(hw, hw->ocp_base + reg * 2u);
+}
+
+void rtl_phy_modify_paged(struct rtl_hw *hw, uint16_t page, uint32_t reg,
+                          uint16_t clear, uint16_t set)
+{
+    rtl_mdio_write(hw, 0x1F, page);
+    uint16_t v = rtl_mdio_read(hw, reg);
+    rtl_mdio_write(hw, reg, (uint16_t)((v & ~clear) | set));
+    rtl_mdio_write(hw, 0x1F, 0);
+}
+
+static uint16_t phy_read_paged(struct rtl_hw *hw, uint16_t page, uint32_t reg)
+{
+    rtl_mdio_write(hw, 0x1F, page);
+    uint16_t v = rtl_mdio_read(hw, reg);
+    rtl_mdio_write(hw, 0x1F, 0);
+    return v;
+}
+
+static void phy_write_paged(struct rtl_hw *hw, uint16_t page, uint32_t reg, uint16_t val)
+{
+    rtl_mdio_write(hw, 0x1F, page);
+    rtl_mdio_write(hw, reg, val);
+    rtl_mdio_write(hw, 0x1F, 0);
+}
+
+/* Page 0x0A43 regs 0x13/0x14: PHY parameter indirect access
+ * (r8168g_phy_param / r8168's 0x13+ClearAndSetEthPhyBit(0x14)). */
+static void phy_param(struct rtl_hw *hw, uint16_t parm, uint16_t clear, uint16_t set)
+{
+    rtl_mdio_write(hw, 0x1F, 0x0A43);
+    rtl_mdio_write(hw, 0x13, parm);
+    uint16_t v = rtl_mdio_read(hw, 0x14);
+    rtl_mdio_write(hw, 0x14, (uint16_t)((v & ~clear) | set));
+    rtl_mdio_write(hw, 0x1F, 0);
+}
+
+uint16_t rtl_phy_std_read(struct rtl_hw *hw, uint32_t reg)
+{
+    rtl_mdio_write(hw, 0x1F, 0);
+    return rtl_mdio_read(hw, reg & 0x1Fu);
+}
+
+uint16_t rtl_hw_phy_mcu_code_ver(struct rtl_hw *hw)
+{
+    rtl_mdio_write(hw, 0x1F, 0x0A43);
+    rtl_mdio_write(hw, 0x13, 0x801E);
+    uint16_t v = rtl_mdio_read(hw, 0x14);
+    rtl_mdio_write(hw, 0x1F, 0);
+    return v;
+}
+
+uint16_t rtl_ephy_read(struct rtl_hw *hw, uint32_t reg)
+{
+    WR32(hw, RTL_EPHYAR, (reg & 0x1Fu) << 16);
+    if (!poll32(hw, RTL_EPHYAR, RTL_EPHYAR_FLAG, true, 10, 100)) {
+        return 0xFFFFu;
+    }
+    return (uint16_t)RD32(hw, RTL_EPHYAR);
+}
+
+void rtl_ephy_write(struct rtl_hw *hw, uint32_t reg, uint16_t val)
+{
+    WR32(hw, RTL_EPHYAR, RTL_EPHYAR_FLAG | ((reg & 0x1Fu) << 16) | val);
+    (void)poll32(hw, RTL_EPHYAR, RTL_EPHYAR_FLAG, false, 10, 100);
+    hw_udelay(hw, 10);
+}
+
+static void ephy_modify(struct rtl_hw *hw, uint32_t reg, uint16_t clear, uint16_t set)
+{
+    uint16_t v = rtl_ephy_read(hw, reg);
+    rtl_ephy_write(hw, reg, (uint16_t)((v & ~clear) | set));
+}
+
+/* The NIC's own view of its PCI config space (function 0). */
+uint32_t rtl_csi_read(struct rtl_hw *hw, uint32_t addr)
+{
+    WR32(hw, RTL_CSIAR, (addr & 0xFFFu) | RTL_CSIAR_BYTE_EN);
+    if (!poll32(hw, RTL_CSIAR, RTL_CSIAR_FLAG, true, 10, 100)) {
+        return 0xFFFFFFFFu;
+    }
+    return RD32(hw, RTL_CSIDR);
+}
+
+void rtl_csi_write(struct rtl_hw *hw, uint32_t addr, uint32_t val)
+{
+    WR32(hw, RTL_CSIDR, val);
+    WR32(hw, RTL_CSIAR, RTL_CSIAR_FLAG | (addr & 0xFFFu) | RTL_CSIAR_BYTE_EN);
+    (void)poll32(hw, RTL_CSIAR, RTL_CSIAR_FLAG, false, 10, 100);
+}
+
+/* ------------------------------------------------------------------ */
+/* Bring-up steps                                                       */
+/* ------------------------------------------------------------------ */
+static void cfg_unlock(struct rtl_hw *hw)
+{
+    WR8(hw, RTL_CFG9346, RD8(hw, RTL_CFG9346) | RTL_CFG9346_UNLOCK);
+}
+
+static void cfg_lock(struct rtl_hw *hw)
+{
+    WR8(hw, RTL_CFG9346, RD8(hw, RTL_CFG9346) & (uint8_t)~RTL_CFG9346_UNLOCK);
+}
+
+static void rx_filter_off(struct rtl_hw *hw)
+{
+    WR32(hw, RTL_RXCONFIG, RD32(hw, RTL_RXCONFIG) & ~RTL_RX_ACCEPT_MASK);
+}
+
+static void rxdv_gate(struct rtl_hw *hw, bool on)
+{
+    uint8_t v = RD8(hw, RTL_MISC_1);
+    WR8(hw, RTL_MISC_1, on ? (v | RTL_MISC1_RXDV_GATE) : (v & (uint8_t)~RTL_MISC1_RXDV_GATE));
+    hw_mdelay(hw, 2);
+}
+
+static void wait_ll_share_fifo_ready(struct rtl_hw *hw)
+{
+    for (int i = 0; i < 10; i++) {
+        hw_udelay(hw, 100);
+        if (RD8(hw, RTL_MCU) & RTL_MCU_LL_RDY) {
+            return;
+        }
+    }
+    hw->flag_timeouts++;
+}
+
+/* rtl8168_hw_aspm_clkreq_enable(false): ASPM and CLKREQ stay off in
+ * the chip (Linux's dump: Config2 bit 7 and Config5 bit 0 clear). */
+static void aspm_clkreq_off(struct rtl_hw *hw)
+{
+    WR8(hw, RTL_CONFIG2, RD8(hw, RTL_CONFIG2) & (uint8_t)~0x80u);
+    WR8(hw, RTL_CONFIG5, RD8(hw, RTL_CONFIG5) & (uint8_t)~0x01u);
+    hw_udelay(hw, 10);
+}
+
+void rtl_hw_irq_off(struct rtl_hw *hw)
+{
+    WR16(hw, RTL_INTR_MASK, 0);
+    WR16(hw, RTL_INTR_STATUS, 0xFFFF);
+    WR32(hw, RTL_TIMEINT0, 0);
+    WR32(hw, RTL_TIMEINT1, 0);
+    WR32(hw, RTL_TIMEINT2, 0);
+    WR32(hw, RTL_TIMEINT3, 0);
+}
+
+int rtl_hw_nic_reset(struct rtl_hw *hw)
+{
+    rx_filter_off(hw);
+    rxdv_gate(hw, true);
+    /* rtl8168_wait_txrx_fifo_empty */
+    for (int i = 0; i < 10; i++) {
+        hw_udelay(hw, 100);
+        if (RD32(hw, RTL_TXCONFIG) & RTL_TXCFG_EMPTY) {
+            break;
+        }
+    }
+    for (int i = 0; i < 10; i++) {
+        hw_udelay(hw, 100);
+        if ((RD8(hw, RTL_MCU) & (RTL_MCU_TX_EMPTY | RTL_MCU_RX_EMPTY)) ==
+            (RTL_MCU_TX_EMPTY | RTL_MCU_RX_EMPTY)) {
+            break;
+        }
+    }
+    WR8(hw, RTL_CHIPCMD, RTL_CMD_RESET);
+    bool done = false;
+    for (int i = 0; i < 100; i++) {
+        hw_udelay(hw, 100);
+        if ((RD8(hw, RTL_CHIPCMD) & RTL_CMD_RESET) == 0) {
+            done = true;
+            break;
+        }
+    }
+    WR32(hw, RTL_RXCONFIG, RTL_RX_DMA_BURST);
+    if (!done) {
+        hw->flag_timeouts++;
+        return RTL_E_TIMEOUT;
+    }
+    return RTL_OK;
+}
+
+static uint16_t phy_state(struct rtl_hw *hw)
+{
+    return phy_read_paged(hw, 0x0A42, 0x10) & 0x7u;
+}
+
+static void wait_phy_state(struct rtl_hw *hw, uint16_t want)
+{
+    for (int i = 0; i < 100; i++) {
+        if (phy_state(hw) == want) {
+            return;
+        }
+        hw_mdelay(hw, 1);
+    }
+    hw->flag_timeouts++;
+}
+
+int rtl_hw_exit_oob(struct rtl_hw *hw)
+{
+    rx_filter_off(hw);
+    /* RealWoW off (r8168 METHOD_29/30 without ENABLE_REALWOW_SUPPORT). */
+    uint32_t v = rtl_eri_read(hw, 0x174, 2);
+    v = (v & ~BIT(8)) | BIT(15);
+    rtl_eri_write(hw, 0x174, 2, v);
+    rtl_mac_ocp_write(hw, 0xE428, 0x0010);
+
+    int rc = rtl_hw_nic_reset(hw);
+
+    WR8(hw, RTL_MCU, RD8(hw, RTL_MCU) & (uint8_t)~RTL_MCU_NOW_IS_OOB);
+    rtl_mac_ocp_modify(hw, 0xE8DE, BIT(14), 0);
+    wait_ll_share_fifo_ready(hw);
+    rtl_mac_ocp_modify(hw, 0xE8DE, 0, BIT(15));
+    wait_ll_share_fifo_ready(hw);
+
+    /* UPS resume: wait for PHY state EXT_INI (2), then clear it. */
+    if (rtl_mac_ocp_read(hw, 0xD408) & BIT(0)) {
+        wait_phy_state(hw, 2);
+        rtl_mac_ocp_modify(hw, 0xD408, BIT(0), 0);
+    }
+    return rc;
+}
+
+static bool phy_mcu_patch_request(struct rtl_hw *hw, bool set)
+{
+    rtl_phy_modify_paged(hw, 0x0B82, 0x10, set ? 0 : BIT(4), set ? BIT(4) : 0);
+    rtl_mdio_write(hw, 0x1F, 0x0B80);
+    bool ok = false;
+    for (int i = 0; i < 1000; i++) {
+        bool ready = (rtl_mdio_read(hw, 0x10) & BIT(6)) != 0;
+        if (ready == set) {
+            ok = true;
+            break;
+        }
+        hw_udelay(hw, 100);
+    }
+    rtl_mdio_write(hw, 0x1F, 0);
+    if (!ok) {
+        hw->flag_timeouts++;
+    }
+    return ok;
+}
+
+void rtl_hw_init(struct rtl_hw *hw)
+{
+    /* HwSuppAspmClkIntrLock */
+    WR8(hw, 0xF1, RD8(hw, 0xF1) & (uint8_t)~0x80u);
+    cfg_unlock(hw);
+    aspm_clkreq_off(hw);
+    cfg_lock(hw);
+
+    /* UPS off */
+    rtl_mac_ocp_modify(hw, 0xD400, BIT(0), 0);
+    /* DMA aggregation off */
+    rtl_mac_ocp_modify(hw, 0xE63E, BIT(3) | BIT(2) | BIT(1), 0);
+    rtl_mac_ocp_modify(hw, 0xE63E, 0, BIT(0));
+    rtl_mac_ocp_modify(hw, 0xE63E, BIT(0), 0);
+    rtl_mac_ocp_write(hw, 0xC094, 0);
+    rtl_mac_ocp_write(hw, 0xC09E, 0);
+
+    /* OCP PHY power saving off (rtl8168_disable_ocp_phy_power_saving). */
+    if (phy_read_paged(hw, 0x0C41, 0x13) != 0x0500) {
+        (void)phy_mcu_patch_request(hw, true);
+        phy_write_paged(hw, 0x0C41, 0x13, 0x0000);
+        phy_write_paged(hw, 0x0C41, 0x13, 0x0500);
+        (void)phy_mcu_patch_request(hw, false);
+    }
+
+    /* AER uncorrectable error mask: UR (config 0x108 bit 20). */
+    rtl_csi_write(hw, 0x108, rtl_csi_read(hw, 0x108) | BIT(20));
+}
+
+static bool mac_valid(const uint8_t m[6])
+{
+    bool zero = true, ones = true;
+    for (int i = 0; i < 6; i++) {
+        zero = zero && m[i] == 0;
+        ones = ones && m[i] == 0xFF;
+    }
+    return !zero && !ones && (m[0] & 1u) == 0;
+}
+
+int rtl_hw_read_mac(struct rtl_hw *hw, uint8_t mac[6])
+{
+    for (int i = 0; i < 6; i++) {
+        mac[i] = RD8(hw, RTL_MAC0 + (uint32_t)i);
+    }
+    if (mac_valid(mac)) {
+        return RTL_OK;
+    }
+    /* r8169 rtl_read_mac_address for 8168evl and later: ERI 0xE0/0xE4. */
+    uint32_t lo = rtl_eri_read(hw, 0xE0, 4);
+    uint32_t hi = rtl_eri_read(hw, 0xE4, 4);
+    for (int i = 0; i < 4; i++) {
+        mac[i] = (uint8_t)(lo >> (8 * i));
+    }
+    mac[4] = (uint8_t)hi;
+    mac[5] = (uint8_t)(hi >> 8);
+    return mac_valid(mac) ? RTL_OK : RTL_E_INVAL;
+}
+
+void rtl_hw_write_mac(struct rtl_hw *hw, const uint8_t mac[6])
+{
+    cfg_unlock(hw);
+    WR32(hw, RTL_MAC4, (uint32_t)mac[4] | ((uint32_t)mac[5] << 8));
+    (void)RD8(hw, RTL_CHIPCMD);
+    WR32(hw, RTL_MAC0, (uint32_t)mac[0] | ((uint32_t)mac[1] << 8) |
+                       ((uint32_t)mac[2] << 16) | ((uint32_t)mac[3] << 24));
+    (void)RD8(hw, RTL_CHIPCMD);
+    cfg_lock(hw);
+}
+
+void rtl_hw_ephy_config(struct rtl_hw *hw)
+{
+    /* r8168 rtl8168_hw_ephy_config, METHOD_29/30 (= r8169 e_info_8168h_1). */
+    ephy_modify(hw, 0x1E, BIT(11), 0);
+    ephy_modify(hw, 0x1E, 0, BIT(0));
+    ephy_modify(hw, 0x1D, 0, BIT(11));
+    rtl_ephy_write(hw, 0x05, 0x2089);
+    rtl_ephy_write(hw, 0x06, 0x5881);
+    rtl_ephy_write(hw, 0x04, 0x854A);
+    rtl_ephy_write(hw, 0x01, 0x068B);
+}
+
+/* MII register numbers and bits used below. */
+#define MII_BMCR        0x00
+#define MII_ADVERTISE   0x04
+#define MII_CTRL1000    0x09
+#define BMCR_RESET      0x8000u
+#define BMCR_ANENABLE   0x1000u
+#define BMCR_ANRESTART  0x0200u
+#define BMCR_PDOWN      0x0800u
+#define ADV_10_100_MASK 0x01E0u
+#define ADV_PAUSE_MASK  0x0C00u
+#define ADV_1000_MASK   0x0300u
+#define ADV_1000FULL    0x0200u
+
+/* Linux r8168 METHOD_29/30: AdcBiasPatch from MAC OCP 0xDD02/0xDD00
+ * (r8169 rtl8168h_2_get_adc_bias_ioffset). */
+static uint16_t adc_bias_ioffset(struct rtl_hw *hw)
+{
+    rtl_mac_ocp_write(hw, 0xDD02, 0x807D);
+    uint16_t d1 = rtl_mac_ocp_read(hw, 0xDD02);
+    uint16_t d2 = rtl_mac_ocp_read(hw, 0xDD00);
+    uint16_t io = (uint16_t)(((d2 >> 1) & 0x7FF8u) | (d2 & 0x0007u));
+    if (d1 & BIT(7)) {
+        io |= (uint16_t)BIT(15);
+    }
+    return io;
+}
+
+int rtl_hw_phy_config(struct rtl_hw *hw)
+{
+    /* rtl8168_xmii_reset_enable: drop the advertisement, reset. */
+    rtl_mdio_write(hw, 0x1F, 0);
+    rtl_mdio_write(hw, MII_ADVERTISE,
+                   rtl_mdio_read(hw, MII_ADVERTISE) & (uint16_t)~ADV_10_100_MASK);
+    rtl_mdio_write(hw, MII_CTRL1000,
+                   rtl_mdio_read(hw, MII_CTRL1000) & (uint16_t)~ADV_1000_MASK);
+    rtl_mdio_write(hw, MII_BMCR, BMCR_RESET | BMCR_ANENABLE);
+    bool reset_done = false;
+    for (int i = 0; i < 2500; i++) {
+        if ((rtl_mdio_read(hw, MII_BMCR) & BMCR_RESET) == 0) {
+            reset_done = true;
+            break;
+        }
+        hw_mdelay(hw, 1);
+    }
+    if (!reset_done) {
+        hw->flag_timeouts++;
+    }
+
+    /* METHOD_30 PHY parameters (r8168 rtl8168_hw_phy_config). */
+    phy_param(hw, 0x808A, 0x003F, 0x000A);
+    phy_param(hw, 0x8011, 0, BIT(11));
+    rtl_phy_modify_paged(hw, 0x0A42, 0x16, 0, BIT(1));
+    rtl_phy_modify_paged(hw, 0x0A44, 0x11, 0, BIT(11));
+
+    uint16_t ioffset = adc_bias_ioffset(hw);
+    if (ioffset != 0xFFFFu) {
+        phy_write_paged(hw, 0x0BCF, 0x16, ioffset);
+    }
+
+    uint16_t rl = phy_read_paged(hw, 0x0BCD, 0x16) & 0x000Fu;
+    uint16_t rlen = rl > 3 ? (uint16_t)(rl - 3u) : 0u;
+    phy_write_paged(hw, 0x0BCD, 0x17,
+                    (uint16_t)(rlen | (rlen << 4) | (rlen << 8) | (rlen << 12)));
+
+    phy_param(hw, 0x85FE, 0xFD00u, BIT(9));
+    phy_param(hw, 0x85FF, 0xF000u, 0x0F00u);
+    phy_param(hw, 0x814B, 0xEF00u, BIT(12));
+
+    rtl_phy_modify_paged(hw, 0x0C41, 0x15, BIT(1), 0);
+    rtl_phy_modify_paged(hw, 0x0A43, 0x10, 0, BIT(0));
+    /* EthPhyPPSW on (r8168 METHOD_29/30). */
+    rtl_phy_modify_paged(hw, 0x0A44, 0x11, 0, BIT(7));
+    rtl_mdio_write(hw, 0x1F, 0);
+    return reset_done ? RTL_OK : RTL_E_TIMEOUT;
+}
+
+void rtl_mcast_hash_add(uint32_t mar[2], const uint8_t addr[6])
+{
+    /* ether_crc (big-endian CRC-32), top 6 bits select the filter bit. */
+    uint32_t crc = 0xFFFFFFFFu;
+    for (int i = 0; i < 6; i++) {
+        uint8_t b = addr[i];
+        for (int k = 0; k < 8; k++, b >>= 1) {
+            uint32_t carry = ((crc >> 31) ^ (b & 1u)) & 1u;
+            crc <<= 1;
+            if (carry) {
+                crc = (crc ^ 0x04C11DB6u) | carry;
+            }
+        }
+    }
+    uint32_t bit = crc >> 26;
+    /* r8168 builds mc_filter[bit >> 5] |= 1 << (bit & 31), then writes
+     * MAR0 = swab32(mc_filter[1]) and MAR4 = swab32(mc_filter[0]). */
+    uint32_t f[2] = { 0, 0 };
+    f[bit >> 5] |= 1u << (bit & 31u);
+    mar[0] |= __builtin_bswap32(f[1]);
+    mar[1] |= __builtin_bswap32(f[0]);
+}
+
+void rtl_hw_config(struct rtl_hw *hw, const struct rtl_hw_cfg *cfg)
+{
+    rx_filter_off(hw);
+    rtl_hw_irq_off(hw);
+    (void)rtl_hw_nic_reset(hw);
+    cfg_unlock(hw);
+
+    WR8(hw, 0xF1, RD8(hw, 0xF1) & (uint8_t)~0x80u);
+    aspm_clkreq_off(hw);
+
+    /* EEE TX idle timer: MTU + ETH_HLEN + 0x20. */
+    rtl_mac_ocp_write(hw, 0xE048, 1500 + 14 + 0x20);
+    /* clear io_rdy_l23 */
+    WR8(hw, RTL_CONFIG3, RD8(hw, RTL_CONFIG3) & (uint8_t)~BIT(1));
+    /* keep magic packet only */
+    rtl_eri_write(hw, 0xDE, 1, rtl_eri_read(hw, 0xDE, 1) & BIT(0));
+
+    WR8(hw, RTL_MTPS, 0x3F);                         /* Reserved1_data */
+    WR16(hw, RTL_INTR_MITIGATE, 0x5F51);
+
+    if (cfg->tally_dma != 0) {
+        WR32(hw, RTL_CNT_ADDR_HI, (uint32_t)(cfg->tally_dma >> 32));
+        WR32(hw, RTL_CNT_ADDR_LO, (uint32_t)cfg->tally_dma);
+    }
+    WR32(hw, RTL_TXDESC_HI, (uint32_t)(cfg->tx_ring_dma >> 32));
+    WR32(hw, RTL_TXDESC_LO, (uint32_t)cfg->tx_ring_dma);
+    WR32(hw, RTL_RXDESC_HI, (uint32_t)(cfg->rx_ring_dma >> 32));
+    WR32(hw, RTL_RXDESC_LO, (uint32_t)cfg->rx_ring_dma);
+
+    WR32(hw, RTL_TXCONFIG, RTL_TXCFG_DMA_UNLIMITED | RTL_TXCFG_IFG);
+
+    /* set_offset70F(0x27): L0s/L1 entrance latency, through CSI. */
+    rtl_csi_write(hw, 0x70C, (rtl_csi_read(hw, 0x70C) & 0x00FFFFFFu) | (0x27u << 24));
+    /* set_offset79(0x50) is Max Read Request Size 4096: C1 sets the
+     * Device Control register during enumeration (#25). */
+
+    rtl_eri_write(hw, 0xC8, 4, 0x00080002);
+    rtl_eri_write(hw, 0xCC, 1, 0x60);
+    rtl_eri_write(hw, 0xD0, 1, 0x70);
+    rtl_eri_write(hw, 0xCC, 1, 0x38);
+    rtl_eri_write(hw, 0xD0, 1, 0x48);
+    rtl_eri_write(hw, 0xE8, 4, 0x00100006);
+    WR32(hw, RTL_TXCONFIG, RD32(hw, RTL_TXCONFIG) | RTL_TXCFG_AUTO_FIFO);
+
+    uint32_t dc = rtl_eri_read(hw, 0xDC, 1);
+    rtl_eri_write(hw, 0xDC, 1, dc & ~BIT(0));
+    rtl_eri_write(hw, 0xDC, 1, dc | BIT(0));
+
+    rtl_mac_ocp_modify(hw, 0xE056, 0x00F0u, 0);
+    rtl_mac_ocp_modify(hw, 0xE052, (uint16_t)(BIT(15) | BIT(14) | BIT(13) | BIT(3)),
+                       (uint16_t)BIT(15));
+    rtl_mac_ocp_modify(hw, 0xD420, 0x0FFFu, 0x045Fu);
+    rtl_mac_ocp_modify(hw, 0xE0D6, 0x01FFu, 0x017Fu);
+
+    WR8(hw, RTL_CONFIG3, RD8(hw, RTL_CONFIG3) & (uint8_t)~BIT(0));   /* Beacon_en */
+    WR8(hw, RTL_LED_FEATURE, RD8(hw, RTL_LED_FEATURE) & (uint8_t)~0x07u);
+    WR8(hw, RTL_TDFNR, 0x4);
+    WR8(hw, RTL_CONFIG2, RD8(hw, RTL_CONFIG2) & (uint8_t)~BIT(5));   /* PMSTS_En */
+    WR8(hw, RTL_DLLPR, RD8(hw, RTL_DLLPR) | BIT(6));
+    WR8(hw, RTL_MISC_1, RD8(hw, RTL_MISC_1) | BIT(6));
+    WR8(hw, RTL_DLLPR, RD8(hw, RTL_DLLPR) | BIT(7));
+    rtl_eri_write(hw, 0xB8, 4, 0);                   /* RSS_CTRL_8168 */
+    rtl_mac_ocp_write(hw, 0xE054, 0x0000);
+    rtl_eri_write(hw, 0x5F0, 2, 0x4000);
+    rtl_eri_write(hw, 0xDC, 4, rtl_eri_read(hw, 0xDC, 4) | BIT(2) | BIT(3) | BIT(4));
+    rtl_mac_ocp_write(hw, 0xC140, 0xFFFF);
+    rtl_mac_ocp_write(hw, 0xC142, 0xFFFF);
+    rtl_eri_write(hw, 0x1B0, 4, rtl_eri_read(hw, 0x1B0, 4) & ~BIT(12));
+    rtl_eri_write(hw, 0x2FC, 1, rtl_eri_read(hw, 0x2FC, 1) & ~BIT(2));
+    rtl_eri_write(hw, 0x1D0, 1, rtl_eri_read(hw, 0x1D0, 1) | BIT(1));
+
+    /* rtl8168_hw_clear_timer_int */
+    WR32(hw, RTL_TIMEINT0, 0);
+    WR32(hw, RTL_TIMEINT1, 0);
+    WR32(hw, RTL_TIMEINT2, 0);
+    WR32(hw, RTL_TIMEINT3, 0);
+    /* rtl8168_enable_exit_l1_mask */
+    rtl_eri_write(hw, 0xD4, 4, rtl_eri_read(hw, 0xD4, 4) | 0x1F80u);
+    rtl_mac_ocp_write(hw, 0xE098, 0x0AA2);
+    /* rtl8168_disable_pci_offset_99 / _180 (L1 substates off, aspm=0) */
+    rtl_eri_write(hw, 0x3F2, 2, rtl_eri_read(hw, 0x3F2, 2) & ~(BIT(0) | BIT(1)));
+    rtl_csi_write(hw, 0x98, rtl_csi_read(hw, 0x98) & ~0x0000FF00u);
+    rtl_eri_write(hw, 0x1E2, 1, rtl_eri_read(hw, 0x1E2, 1) & ~BIT(2));
+
+    /* C+ command: RX checksum + RX VLAN strip (ethtool -k: on), INTT_1,
+     * no packet-counter disable (hardware interrupts, no timer mode). */
+    uint16_t cp = RD16(hw, RTL_CPLUSCMD);
+    cp = (uint16_t)((cp | RTL_CPCMD_INTT_1 | RTL_CPCMD_RXCHKSUM | RTL_CPCMD_RXVLAN) &
+                    ~RTL_CPCMD_CLEAR);
+    WR16(hw, RTL_CPLUSCMD, cp);
+    WR16(hw, RTL_RXMAXSIZE, RTL_RX_BUF_SZ);
+    rxdv_gate(hw, false);
+
+    /* RX filter (rtl8168_hw_set_rx_packet_filter). */
+    uint32_t mode = RTL_RX_ACCEPT_BCAST | RTL_RX_ACCEPT_MYPHYS |
+                    (cfg->accept_mcast ? RTL_RX_ACCEPT_MCAST : 0u);
+    uint32_t rcr = RTL_RXCFG_8168H | mode | (RD32(hw, RTL_RXCONFIG) & RTL_RXCFG_KEEP_MASK);
+    WR32(hw, RTL_RXCONFIG, rcr);
+    WR32(hw, RTL_MAR0, cfg->mar[0]);
+    WR32(hw, RTL_MAR4, cfg->mar[1]);
+
+    cfg_lock(hw);
+    hw_udelay(hw, 10);
+}
+
+void rtl_hw_start(struct rtl_hw *hw, uint16_t intr_mask)
+{
+    WR8(hw, RTL_CHIPCMD, RTL_CMD_TX_ENB | RTL_CMD_RX_ENB);
+    WR16(hw, RTL_INTR_MASK, intr_mask);
+}
+
+void rtl_hw_phy_start_aneg(struct rtl_hw *hw)
+{
+    /* rtl8168_powerup_pll + rtl8168_phy_power_up */
+    WR8(hw, 0x6F, RD8(hw, 0x6F) | BIT(7) | BIT(6));        /* PMCH */
+    rtl_mdio_write(hw, 0x1F, 0);
+    rtl_mdio_write(hw, MII_BMCR, BMCR_ANENABLE);
+    wait_phy_state(hw, 3);                                    /* LAN_ON */
+
+    /* rtl8168_set_speed_xmii: Giga Lite off, 10/100/1000-full + pause. */
+    rtl_phy_modify_paged(hw, 0x0A42, 0x14, BIT(9), 0);
+    rtl_mdio_write(hw, 0x1F, 0);
+    uint16_t adv = rtl_mdio_read(hw, MII_ADVERTISE);
+    adv = (uint16_t)((adv & ~(ADV_10_100_MASK | ADV_PAUSE_MASK)) | ADV_10_100_MASK |
+                     ADV_PAUSE_MASK);
+    uint16_t gig = rtl_mdio_read(hw, MII_CTRL1000);
+    gig = (uint16_t)((gig & ~ADV_1000_MASK) | ADV_1000FULL);
+    rtl_mdio_write(hw, MII_ADVERTISE, adv);
+    rtl_mdio_write(hw, MII_CTRL1000, gig);
+    rtl_mdio_write(hw, MII_BMCR, BMCR_ANENABLE | BMCR_ANRESTART);
+}
+
+void rtl_hw_link_on(struct rtl_hw *hw, uint8_t phystatus)
+{
+    uint32_t tc = RD32(hw, RTL_TXCONFIG);
+    if (phystatus & RTL_PHY_FULLDUP) {
+        tc = (tc | BIT(24) | BIT(25)) & ~BIT(19);
+    } else {
+        tc = (tc | BIT(25)) & ~(BIT(19) | BIT(24));
+    }
+    WR32(hw, RTL_TXCONFIG, tc);
+}
+
+struct rtl_link rtl_link_decode(uint8_t ps)
+{
+    struct rtl_link l = { 0 };
+    if (ps == 0xFF || !(ps & RTL_PHY_LINK)) {
+        return l;
+    }
+    l.up = true;
+    l.full_duplex = (ps & RTL_PHY_FULLDUP) != 0;
+    l.speed_mbps = (ps & RTL_PHY_1000F) ? 1000 : (ps & RTL_PHY_100) ? 100 :
+                   (ps & RTL_PHY_10) ? 10 : 0;
+    l.tx_pause = (ps & RTL_PHY_TXFLOW) != 0;
+    l.rx_pause = (ps & RTL_PHY_RXFLOW) != 0;
+    return l;
+}
+
+/* ------------------------------------------------------------------ */
+/* Device: rings, data path                                             */
+/* ------------------------------------------------------------------ */
+static bool dp_acquire(struct rtl_dev *dev, uint32_t who)
+{
+    uint32_t expect = 0;
+    return __atomic_compare_exchange_n(&dev->dp_owner, &expect, who, false,
+                                       __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
+}
+
+static void dp_release(struct rtl_dev *dev)
+{
+    __atomic_store_n(&dev->dp_owner, 0, __ATOMIC_RELEASE);
+}
+
+static uint32_t dev_state(const struct rtl_dev *dev)
+{
+    return __atomic_load_n(&dev->state, __ATOMIC_ACQUIRE);
+}
+
+int rtl_dev_set_rings(struct rtl_dev *dev, struct rtl_desc *tx_desc, uint32_t tx_n,
+                      struct rtl_desc *rx_desc, uint32_t rx_n)
+{
+    if (rtl_ring_init(&dev->tx, tx_desc, tx_n) != 0 ||
+        rtl_ring_init(&dev->rx, rx_desc, rx_n) != 0) {
+        return RTL_E_INVAL;
+    }
+    return RTL_OK;
+}
+
+/* Re-initialise both rings: TX empty (in-flight frames dropped), every
+ * RX slot armed with its buffer. */
+static void rings_reset(struct rtl_dev *dev)
+{
+    (void)rtl_ring_init(&dev->tx, dev->tx.desc, dev->tx.count);
+    (void)rtl_ring_init(&dev->rx, dev->rx.desc, dev->rx.count);
+    for (uint32_t i = 0; i < dev->rx.count; i++) {
+        rtl_rx_arm(&dev->rx.desc[i], dev->dma->to_dma(dev->rx_buf[i]), RTL_RX_BUF_SZ);
+    }
+    dev->rx_budget_left = RTL_RX_BUDGET;
+}
+
+int rtl_dev_open(struct rtl_dev *dev)
+{
+    struct rtl_hw *hw = &dev->hw;
+    if (dev->dma == NULL || dev->tx_buf == NULL || dev->rx_buf == NULL ||
+        dev->tx_len == NULL || dev->tx.desc == NULL || dev->rx.desc == NULL) {
+        return RTL_E_INVAL;
+    }
+    int rc = rtl_hw_identify(hw);
+    if (rc == RTL_E_DEAD) {
+        __atomic_store_n(&dev->state, RTL_ST_DEAD, __ATOMIC_RELEASE);
+        return rc;
+    }
+    if (rc != RTL_OK) {
+        return rc;
+    }
+    rtl_hw_irq_off(hw);
+    (void)rtl_hw_exit_oob(hw);
+    rtl_hw_init(hw);
+    rtl_hw_irq_off(hw);
+    rc = rtl_hw_nic_reset(hw);
+    if (rc != RTL_OK) {
+        return rc;
+    }
+    rc = rtl_hw_read_mac(hw, dev->mac);
+    if (rc != RTL_OK) {
+        return rc;
+    }
+    rtl_hw_write_mac(hw, dev->mac);
+    rtl_hw_ephy_config(hw);
+    (void)rtl_hw_phy_config(hw);
+
+    /* Every RX buffer starts clean in DRAM, so no dirty line can later
+     * be written back over a frame the NIC wrote. */
+    for (uint32_t i = 0; i < dev->rx.count; i++) {
+        dev->dma->invalidate(dev->rx_buf[i], RTL_BUF_STRIDE);
+    }
+    rings_reset(dev);
+    dev->cfg.tx_ring_dma = dev->dma->to_dma(dev->tx.desc);
+    dev->cfg.rx_ring_dma = dev->dma->to_dma(dev->rx.desc);
+    dev->cfg.intr_mask = RTL_IRQ_MASK;
+    rtl_hw_config(hw, &dev->cfg);
+
+    __atomic_store_n(&dev->link_up, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&dev->irq_masked, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&dev->state, RTL_ST_RUNNING, __ATOMIC_RELEASE);
+    rtl_hw_start(hw, dev->cfg.intr_mask);
+    rtl_hw_phy_start_aneg(hw);
+    (void)rtl_dev_link_check(dev);
+    return RTL_OK;
+}
+
+/* Reclaim completed TX descriptors and count them. Data-path token held. */
+static uint32_t tx_reap_locked(struct rtl_dev *dev)
+{
+    uint32_t start = dev->tx.dirty;
+    uint32_t n = rtl_tx_reap(&dev->tx);
+    uint64_t bytes = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        bytes += dev->tx_len[rtl_ring_slot(&dev->tx, start + i)];
+    }
+    if (n != 0) {
+        STAT_ADD(dev, tx_packets, n);
+        STAT_ADD(dev, tx_bytes, bytes);
+    }
+    return n;
+}
+
+int rtl_dev_send(struct rtl_dev *dev, const void *frame, size_t len)
+{
+    if (frame == NULL || len == 0 || len > RTL_TX_MAX_FRAME) {
+        return RTL_E_INVAL;
+    }
+    if (!dp_acquire(dev, 1)) {
+        STAT_INC(dev, tx_busy);
+        return RTL_E_BUSY;
+    }
+    if (dev_state(dev) != RTL_ST_RUNNING) {
+        dp_release(dev);
+        return RTL_E_BUSY;
+    }
+    if (rtl_tx_slots_avail(&dev->tx) == 0) {
+        (void)tx_reap_locked(dev);
+        if (rtl_tx_slots_avail(&dev->tx) == 0) {
+            STAT_INC(dev, tx_busy);
+            dp_release(dev);
+            return RTL_E_BUSY;
+        }
+    }
+    uint32_t slot = rtl_ring_slot(&dev->tx, dev->tx.cur);
+    uint8_t *buf = dev->tx_buf[slot];
+    memcpy(buf, frame, len);
+    size_t wire = len;
+    if (wire < 60) {                 /* ETH_ZLEN: pad runts ourselves */
+        memset(buf + len, 0, 60 - len);
+        wire = 60;
+    }
+    dev->dma->clean(buf, wire);
+    (void)rtl_tx_post(&dev->tx, dev->dma->to_dma(buf), (uint32_t)wire, 0);
+    dev->tx_len[slot] = (uint16_t)wire;
+    rtl_dma_wmb_mmio();
+    WR8(&dev->hw, RTL_TXPOLL, RTL_TXPOLL_NPQ);
+    dp_release(dev);
+    return RTL_OK;
+}
+
+uint32_t rtl_dev_tx_reap(struct rtl_dev *dev)
+{
+    dev->rx_budget_left = RTL_RX_BUDGET;
+    if (!dp_acquire(dev, 1)) {
+        return 0;
+    }
+    if (dev_state(dev) != RTL_ST_RUNNING) {
+        dp_release(dev);
+        return 0;
+    }
+    uint32_t n = tx_reap_locked(dev);
+    if (n != 0) {
+        /* 8168: a TxPoll request can be lost when frames are posted
+         * close together (r8169 rtl_tx, "8168 hack"); kick again while
+         * frames are still queued. */
+        if (dev->tx.cur != dev->tx.dirty) {
+            rtl_dma_wmb_mmio();
+            WR8(&dev->hw, RTL_TXPOLL, RTL_TXPOLL_NPQ);
+            STAT_INC(dev, tx_doorbell_kicks);
+        }
+    }
+    dp_release(dev);
+    return n;
+}
+
+int rtl_dev_recv(struct rtl_dev *dev, void *out, size_t max)
+{
+    if (!dp_acquire(dev, 1)) {
+        return 0;
+    }
+    if (dev_state(dev) != RTL_ST_RUNNING) {
+        dp_release(dev);
+        return 0;
+    }
+    for (;;) {
+        if (dev->rx_budget_left == 0) {
+            STAT_INC(dev, rx_budget_stops);
+            dp_release(dev);
+            return 0;
+        }
+        uint32_t len = 0, status = 0;
+        enum rtl_rx_result r = rtl_rx_poll(&dev->rx, &len, &status);
+        if (r == RTL_RX_NONE) {
+            /* Ring drained: interrupts back on (NAPI complete). */
+            if (__atomic_exchange_n(&dev->irq_masked, 0, __ATOMIC_ACQ_REL) != 0) {
+                WR16(&dev->hw, RTL_INTR_MASK, dev->cfg.intr_mask);
+            }
+            dp_release(dev);
+            return 0;
+        }
+        rtl_dma_rmb();
+        dev->rx_budget_left--;
+        uint32_t slot = rtl_ring_slot(&dev->rx, dev->rx.cur);
+        uint8_t *buf = dev->rx_buf[slot];
+        uint64_t addr = dev->dma->to_dma(buf);
+        if (r == RTL_RX_ERR) {
+            STAT_INC(dev, rx_errors);
+            if (status & (RTL_RX_RWT | RTL_RX_RUNT)) {
+                STAT_INC(dev, rx_length_errors);
+            }
+            if (status & RTL_RX_CRC) {
+                STAT_INC(dev, rx_crc_errors);
+            }
+            (void)rtl_rx_release(&dev->rx, addr, RTL_RX_BUF_SZ);
+            continue;
+        }
+        if (r == RTL_RX_FRAG) {
+            STAT_INC(dev, rx_dropped);
+            STAT_INC(dev, rx_length_errors);
+            (void)rtl_rx_release(&dev->rx, addr, RTL_RX_BUF_SZ);
+            continue;
+        }
+        uint32_t opts2 = dev->rx.desc[slot].opts2;
+        if (opts2 & RTL_RX_VLAN_TAG) {
+            /* The NIC stripped an 802.1Q tag; SLM-OS has no VLAN
+             * interfaces, so the frame is not for it (as Linux does
+             * without a VLAN device). */
+            STAT_INC(dev, rx_vlan_dropped);
+            (void)rtl_rx_release(&dev->rx, addr, RTL_RX_BUF_SZ);
+            continue;
+        }
+        if ((status & RTL_RX_PROTO_MASK) != 0 && (status & RTL_RX_CS_FAIL_MASK) != 0) {
+            STAT_INC(dev, rx_csum_hw_bad);   /* lwIP verifies in software */
+        }
+        if (len > max) {
+            STAT_INC(dev, rx_dropped);
+            (void)rtl_rx_release(&dev->rx, addr, RTL_RX_BUF_SZ);
+            continue;
+        }
+        dev->dma->invalidate(buf, len);
+        memcpy(out, buf, len);
+        (void)rtl_rx_release(&dev->rx, addr, RTL_RX_BUF_SZ);
+        STAT_INC(dev, rx_packets);
+        STAT_ADD(dev, rx_bytes, len);
+        dp_release(dev);
+        return (int)len;
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* IRQ and link                                                         */
+/* ------------------------------------------------------------------ */
+bool rtl_dev_link_check(struct rtl_dev *dev)
+{
+    uint8_t ps = RD8(&dev->hw, RTL_PHYSTATUS);
+    __atomic_store_n(&dev->phystatus, ps, __ATOMIC_RELAXED);
+    uint32_t up = rtl_link_decode(ps).up ? 1u : 0u;
+    uint32_t old = __atomic_load_n(&dev->link_up, __ATOMIC_ACQUIRE);
+    if (old != up &&
+        __atomic_compare_exchange_n(&dev->link_up, &old, up, false,
+                                    __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        if (up) {
+            STAT_INC(dev, link_up_events);
+            __atomic_store_n(&dev->link_on_pending, 1, __ATOMIC_RELEASE);
+        } else {
+            STAT_INC(dev, link_down_events);
+        }
+        if (dev->link_event != NULL) {
+            dev->link_event(up != 0);
+        }
+    }
+    return up != 0;
+}
+
+void rtl_dev_irq(struct rtl_dev *dev)
+{
+    uint32_t st = dev_state(dev);
+    if (st != RTL_ST_RUNNING && st != RTL_ST_RESETTING) {
+        return;
+    }
+    uint16_t status = RD16(&dev->hw, RTL_INTR_STATUS);
+    if (status == 0xFFFFu) {
+        /* Reads all-ones: the device or the link went away. Stop. */
+        uint32_t expect = st;
+        if (__atomic_compare_exchange_n(&dev->state, &expect, RTL_ST_DEAD, false,
+                                        __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            uint32_t was = __atomic_exchange_n(&dev->link_up, 0, __ATOMIC_ACQ_REL);
+            if (was != 0 && dev->link_event != NULL) {
+                dev->link_event(false);
+            }
+        }
+        return;
+    }
+    if (status == 0) {
+        STAT_INC(dev, irqs_spurious);
+        return;
+    }
+    STAT_INC(dev, irqs);
+    if (st == RTL_ST_RUNNING) {
+        WR16(&dev->hw, RTL_INTR_MASK, 0);
+        __atomic_store_n(&dev->irq_masked, 1, __ATOMIC_RELEASE);
+    }
+    WR16(&dev->hw, RTL_INTR_STATUS, status);
+    __atomic_or_fetch(&dev->pending, status, __ATOMIC_RELAXED);
+    if (status & RTL_INT_RX_FIFO_OVER) {
+        STAT_INC(dev, irq_rx_fifo_over);
+    }
+    if (status & RTL_INT_RX_DESC_UNAV) {
+        STAT_INC(dev, irq_rx_desc_unavail);
+    }
+    if (status & RTL_INT_LINKCHG) {
+        STAT_INC(dev, irq_linkchg);
+        (void)rtl_dev_link_check(dev);
+    }
+    if (status & RTL_INT_SYSERR) {
+        STAT_INC(dev, irq_syserr);
+        uint32_t none = RTL_RESET_NONE;
+        (void)__atomic_compare_exchange_n(&dev->reset_request, &none, RTL_RESET_SYSERR,
+                                          false, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Watch step and recovery                                              */
+/* ------------------------------------------------------------------ */
+enum rtl_reset_reason rtl_dev_recovery_check(struct rtl_dev *dev, uint32_t now_ms)
+{
+    /* TX: the oldest unreclaimed descriptor still belongs to the NIC
+     * and has for RTL_TX_TIMEOUT_MS with the link up. A descriptor the
+     * NIC already handed back is not a hardware stall (net_poll may just
+     * not have reaped it yet). */
+    struct rtl_ring *tx = &dev->tx;
+    bool tx_stuck = tx->cur != tx->dirty && rtl_dev_link_up(dev) &&
+                    (tx->desc[rtl_ring_slot(tx, tx->dirty)].opts1 & RTL_DESC_OWN) != 0;
+    if (!tx_stuck || !dev->tx_stuck_armed || tx->dirty != dev->tx_watch_dirty) {
+        dev->tx_watch_dirty = tx->dirty;
+        dev->tx_watch_since_ms = now_ms;
+        dev->tx_stuck_armed = tx_stuck;
+    } else if (now_ms - dev->tx_watch_since_ms >= RTL_TX_TIMEOUT_MS) {
+        return RTL_RESET_TX_TIMEOUT;
+    }
+
+    /* RX: the chip reports FIFO overflow / no descriptors while the
+     * ring head is still owned by the NIC (it has buffers) and nothing
+     * arrives. A full ring the host has not drained is not a stall. */
+    uint32_t seen = __atomic_exchange_n(&dev->pending, 0, __ATOMIC_ACQ_REL);
+    seen |= RD16(&dev->hw, RTL_INTR_STATUS);
+    struct rtl_ring *rx = &dev->rx;
+    bool head_nic = (rx->desc[rtl_ring_slot(rx, rx->cur)].opts1 & RTL_DESC_OWN) != 0;
+    uint64_t rxp = __atomic_load_n(&dev->st.rx_packets, __ATOMIC_RELAXED);
+    bool symptom = (seen & (RTL_INT_RX_FIFO_OVER | RTL_INT_RX_DESC_UNAV)) != 0;
+    if (symptom && head_nic && rxp == dev->rx_watch_packets) {
+        if (!dev->rx_stall_armed) {
+            dev->rx_stall_armed = true;
+            dev->rx_stall_since_ms = now_ms;
+        } else if (now_ms - dev->rx_stall_since_ms >= RTL_RX_STALL_MS) {
+            return RTL_RESET_RX_STALL;
+        }
+    } else if (rxp != dev->rx_watch_packets || !symptom) {
+        dev->rx_stall_armed = false;
+    }
+    dev->rx_watch_packets = rxp;
+    return RTL_RESET_NONE;
+}
+
+int rtl_dev_reset(struct rtl_dev *dev, enum rtl_reset_reason why)
+{
+    uint32_t st = dev_state(dev);
+    if (st == RTL_ST_DEAD || st == RTL_ST_DOWN) {
+        return RTL_E_DEAD;
+    }
+    /* Wait out a data-path call in progress (each is short). */
+    bool got = false;
+    for (int i = 0; i < 1000; i++) {
+        if (dp_acquire(dev, 2)) {
+            got = true;
+            break;
+        }
+        hw_udelay(&dev->hw, 10);
+    }
+    if (!got) {
+        return RTL_E_BUSY;
+    }
+    __atomic_store_n(&dev->state, RTL_ST_RESETTING, __ATOMIC_RELEASE);
+    struct rtl_hw *hw = &dev->hw;
+    rtl_hw_irq_off(hw);
+    int rc = RTL_OK;
+    if (RD32(hw, RTL_TXCONFIG) == 0xFFFFFFFFu) {
+        rc = RTL_E_DEAD;
+    } else {
+        rings_reset(dev);
+        rtl_hw_config(hw, &dev->cfg);
+        if (rtl_dev_link_up(dev)) {
+            rtl_hw_link_on(hw, RD8(hw, RTL_PHYSTATUS));
+        }
+        __atomic_store_n(&dev->irq_masked, 0, __ATOMIC_RELEASE);
+        rtl_hw_start(hw, dev->cfg.intr_mask);
+    }
+    dev->last_reset_reason = why;
+    dev->last_reset_rc = rc;
+    dev->tx_watch_dirty = dev->tx.dirty;
+    dev->tx_stuck_armed = false;
+    dev->rx_stall_armed = false;
+    if (rc == RTL_OK) {
+        STAT_INC(dev, resets);
+        if (why == RTL_RESET_TX_TIMEOUT) {
+            STAT_INC(dev, tx_timeouts);
+        } else if (why == RTL_RESET_RX_STALL) {
+            STAT_INC(dev, rx_stalls);
+        }
+        __atomic_store_n(&dev->state, RTL_ST_RUNNING, __ATOMIC_RELEASE);
+    } else {
+        STAT_INC(dev, reset_failures);
+        __atomic_store_n(&dev->state, RTL_ST_DEAD, __ATOMIC_RELEASE);
+        uint32_t was = __atomic_exchange_n(&dev->link_up, 0, __ATOMIC_ACQ_REL);
+        if (was != 0 && dev->link_event != NULL) {
+            dev->link_event(false);
+        }
+    }
+    dp_release(dev);
+    return rc;
+}
+
+enum rtl_reset_reason rtl_dev_watch(struct rtl_dev *dev, uint32_t now_ms)
+{
+    if (dev_state(dev) != RTL_ST_RUNNING) {
+        return RTL_RESET_NONE;
+    }
+    if (RD32(&dev->hw, RTL_TXCONFIG) == 0xFFFFFFFFu) {
+        uint32_t expect = RTL_ST_RUNNING;
+        if (__atomic_compare_exchange_n(&dev->state, &expect, RTL_ST_DEAD, false,
+                                        __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            uint32_t was = __atomic_exchange_n(&dev->link_up, 0, __ATOMIC_ACQ_REL);
+            if (was != 0 && dev->link_event != NULL) {
+                dev->link_event(false);
+            }
+        }
+        return RTL_RESET_NONE;
+    }
+    (void)rtl_dev_link_check(dev);
+    if (__atomic_exchange_n(&dev->link_on_pending, 0, __ATOMIC_ACQ_REL) != 0) {
+        rtl_hw_link_on(&dev->hw, __atomic_load_n(&dev->phystatus, __ATOMIC_RELAXED));
+    }
+    enum rtl_reset_reason why =
+        (enum rtl_reset_reason)__atomic_exchange_n(&dev->reset_request, RTL_RESET_NONE,
+                                                   __ATOMIC_ACQ_REL);
+    if (why == RTL_RESET_NONE) {
+        why = rtl_dev_recovery_check(dev, now_ms);
+    }
+    if (why != RTL_RESET_NONE) {
+        if (rtl_dev_reset(dev, why) == RTL_E_BUSY) {
+            /* Data path held the rings for 10 ms; try next period. */
+            __atomic_store_n(&dev->reset_request, why, __ATOMIC_RELEASE);
+        }
+    }
+    return why;
+}
+
+const char *rtl_reset_reason_name(uint32_t why)
+{
+    switch (why) {
+    case RTL_RESET_NONE:       return "none";
+    case RTL_RESET_TX_TIMEOUT: return "tx-timeout";
+    case RTL_RESET_RX_STALL:   return "rx-stall";
+    case RTL_RESET_SYSERR:     return "syserr";
+    case RTL_RESET_MANUAL:     return "manual";
+    default:                   return "?";
+    }
+}
+
+const char *rtl_state_name(uint32_t st)
+{
+    switch (st) {
+    case RTL_ST_DOWN:      return "down";
+    case RTL_ST_RUNNING:   return "running";
+    case RTL_ST_RESETTING: return "resetting";
+    case RTL_ST_DEAD:      return "dead";
+    default:               return "?";
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Evidence dumps                                                       */
+/* ------------------------------------------------------------------ */
+const char *rtl_mmio_name(uint32_t off, char *buf, size_t len)
+{
+    static const struct { uint8_t off; const char *n; } names[] = {
+        { 0x00, "MAC0" }, { 0x04, "MAC4" }, { 0x08, "MAR0" }, { 0x0C, "MAR4" },
+        { 0x20, "TxDescStartAddrLow" }, { 0x24, "TxDescStartAddrHigh" },
+        { 0x34, "ChipCmd_area" }, { 0x38, "TxPoll_area" },
+        { 0x3C, "IntrMask_IntrStatus" }, { 0x40, "TxConfig" }, { 0x44, "RxConfig" },
+        { 0x50, "Cfg9346_Config0_1_2" }, { 0x54, "Config3_4_5" }, { 0x58, "TimeInt0" },
+        { 0x60, "PHYAR" }, { 0x6C, "PHYstatus" }, { 0xD8, "RxMaxSize_area" },
+        { 0xE0, "CPlusCmd_IntrMitigate" }, { 0xE4, "RxDescAddrLow" },
+        { 0xE8, "RxDescAddrHigh" }, { 0xEC, "MaxTxPacketSize" },
+    };
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        if (names[i].off == off) {
+            return names[i].n;
+        }
+    }
+    uart_snprintf(buf, len, "%02X", (unsigned)off);
+    return buf;
+}
+
+void rtl_dump_mmio(struct rtl_hw *hw, rtl_emit_fn emit, void *ctx)
+{
+    char name[48], tmp[8], line[96];
+    for (uint32_t off = 0; off < 0x100; off += 4) {
+        uint32_t v = RD32(hw, off);
+        uart_snprintf(name, sizeof(name), "RTL_%s", rtl_mmio_name(off, tmp, sizeof(tmp)));
+        uart_snprintf(line, sizeof(line), "%-36s 0x%08x 0x%08X", name, (unsigned)off,
+                      (unsigned)v);
+        emit(ctx, line);
+    }
+}
+
+void rtl_dump_phy(struct rtl_hw *hw, rtl_emit_fn emit, void *ctx)
+{
+    char line[48];
+    for (uint32_t reg = 0; reg < 32; reg++) {
+        uint16_t v = rtl_phy_std_read(hw, reg);
+        uart_snprintf(line, sizeof(line), "PHY_REG%02u %u 0x%04X", (unsigned)reg,
+                      (unsigned)reg, (unsigned)v);
+        emit(ctx, line);
+    }
+}
