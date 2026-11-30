@@ -133,7 +133,9 @@ SECTIONS
      * ARM64 header's image_size (#1244) */
     _kernel_size = __kernel_end - _start;
 
-    /* Kernel file size (excludes BSS): boot.S's relocation copy length */
+    /* Kernel file size (excludes BSS): the UEFI relocation copy length,
+     * used by boot.S's caches-off fallback copy (the stub's primary-path
+     * copy, efi_prerelocate, uses __data_end - _start, the same value) */
     _kernel_file_size = __data_end - _start;
 
     /* Code section size in file (file size minus 64KB PE header).
