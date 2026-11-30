@@ -107,11 +107,24 @@
  * SWInt (0x0115, the value in the Linux register dump) and finds
  * carrier changes by polling PHYstatus from a work item. SLM-OS adds
  * LinkChg, so a cable pull reaches net_driver_link_event() at IRQ time
- * instead of at the next poll; the 100 ms PHYstatus poll stays as the
- * backstop.
+ * instead of at the next poll (the 100 ms PHYstatus poll stays as the
+ * backstop), and RxErr | TxErr (mainline r8169's NAPI event set), so
+ * error completions are processed and counted at once: 0x013F.
  */
 #define RTL_IRQ_MASK  (RTL_INT_RX_DESC_UNAV | RTL_INT_TX_OK | RTL_INT_RX_OK | \
-                       RTL_INT_SWINT | RTL_INT_LINKCHG)
+                       RTL_INT_SWINT | RTL_INT_LINKCHG | RTL_INT_RX_ERR | \
+                       RTL_INT_TX_ERR)
+
+/* TX descriptor opts2 checksum offload (8168C and later; r8168
+ * TxIPCS_C / TxTCPCS_C / TxUDPCS_C / TxIPV6F_C, TCPHO_SHIFT 18). */
+#define RTL_TD1_IPV6_CS      (1u << 28)
+#define RTL_TD1_IPV4_CS      (1u << 29)
+#define RTL_TD1_TCP_CS       (1u << 30)
+#define RTL_TD1_UDP_CS       (1u << 31)
+#define RTL_TD1_TCPHO_SHIFT  18
+
+/* EEE advertisement r8168 programs by default (MMD 7.60: 100TX | 1000T). */
+#define RTL_EEE_ADV          0x0006u
 
 /* ChipCmd */
 #define RTL_CMD_STOP_REQ   0x80u
@@ -281,6 +294,20 @@ void     rtl_csi_write(struct rtl_hw *hw, uint32_t addr, uint32_t val);
 uint16_t rtl_phy_std_read(struct rtl_hw *hw, uint32_t reg);
 /* PHY MCU RAM code version (r8168 rtl8168_get_hw_phy_mcu_code_ver). */
 uint16_t rtl_hw_phy_mcu_code_ver(struct rtl_hw *hw);
+/* Clause 45 register through the clause 22 MMD window (regs 13/14);
+ * the window registers are restored afterwards. */
+uint16_t rtl_phy_mmd_read(struct rtl_hw *hw, uint32_t devad, uint32_t reg);
+/* r8168 rtl8168_enable_eee + rtl8168_disable_adv_eee for METHOD_30. */
+void     rtl_hw_eee_enable(struct rtl_hw *hw);
+
+/* TX checksum offload for one frame (written in place in its TX
+ * buffer): IPv4 TCP/UDP -> IPCS + TCPCS/UDPCS; IPv6 TCP/UDP -> IPV6F +
+ * TCPCS/UDPCS + transport offset; the L4 checksum field is seeded with
+ * the pseudo-header sum (what Linux hands these NICs for
+ * CHECKSUM_PARTIAL). Other IPv4 frames (fragments, ICMP, IGMP) get their
+ * IP header checksum computed here. Returns the opts2 bits (0 = no
+ * offload requested). */
+uint32_t rtl_tx_csum_prepare(uint8_t *frame, size_t len);
 
 /* ------------------------------------------------------------------ */
 /* Bring-up steps (r8168 METHOD_30 order)                               */
@@ -309,9 +336,12 @@ struct rtl_hw_cfg {
     uint16_t intr_mask;        /* written by rtl_hw_start */
     uint32_t mar[2];           /* multicast filter MAR0..7 */
     bool     accept_mcast;
+    bool     tx_csum;          /* request TX checksums per frame */
+    bool     rx_csum;          /* drop frames the NIC flags with a bad checksum */
 };
-/* rtl8168_hw_config for METHOD_30 (also resets the chip first). */
-void rtl_hw_config(struct rtl_hw *hw, const struct rtl_hw_cfg *cfg);
+/* rtl8168_hw_config for METHOD_30 (also resets the chip first).
+ * RTL_E_TIMEOUT when CmdReset never cleared (nothing else programmed). */
+int  rtl_hw_config(struct rtl_hw *hw, const struct rtl_hw_cfg *cfg);
 /* rtl8168_hw_start: Tx/Rx on, interrupts on. */
 void rtl_hw_start(struct rtl_hw *hw, uint16_t intr_mask);
 /* PHY power up, advertise 10/100/1000 + pause, restart autoneg. Does
@@ -348,9 +378,9 @@ struct rtl_stats {
     uint64_t rx_packets, rx_bytes, tx_packets, tx_bytes;
     uint64_t rx_errors, rx_crc_errors, rx_length_errors, rx_dropped;
     uint64_t rx_vlan_dropped, rx_csum_hw_bad, rx_budget_stops;
-    uint64_t tx_busy, tx_doorbell_kicks;
+    uint64_t tx_busy, tx_doorbell_kicks, tx_csum_offloaded;
     uint64_t irqs, irqs_spurious, irq_rx_fifo_over, irq_rx_desc_unavail;
-    uint64_t irq_syserr, irq_linkchg;
+    uint64_t irq_syserr, irq_linkchg, irq_rx_err, irq_tx_err;
     uint64_t link_up_events, link_down_events;
     uint64_t tx_timeouts, rx_stalls, resets, reset_failures;
 };
@@ -394,6 +424,10 @@ struct rtl_dev {
     volatile uint32_t link_on_pending; /* link-up patch for the watch step */
     volatile uint32_t reset_request;   /* enum rtl_reset_reason */
     void (*link_event)(bool up); /* net_driver_link_event, or a test hook */
+    /* RX drop events for lack of buffers, reported from rtl_dev_tx_reap
+     * (task context): net_stats_rx_no_buffers_inc in the glue. */
+    void (*rx_no_buffers)(uint32_t n);
+    volatile uint32_t rx_nobuf_pending;
 
     uint32_t rx_budget_left;
     /* recovery bookkeeping (watch step only) */
@@ -455,6 +489,14 @@ enum rtl_reset_reason rtl_dev_watch(struct rtl_dev *dev, uint32_t now_ms);
 /* Pure recovery decision used by rtl_dev_watch (exposed for tests). */
 enum rtl_reset_reason rtl_dev_recovery_check(struct rtl_dev *dev, uint32_t now_ms);
 
+/* C8 went away under the driver (powered off): no register access;
+ * state DOWN, carrier reported down once. A later rtl_dev_open restarts. */
+void rtl_dev_mark_down(struct rtl_dev *dev);
+
+/* Wake-on-LAN letters as `ethtool` prints them ("g", "pumbg", "d"),
+ * decoded from Config1/3/5 and ERI 0xDE like r8168 rtl8168_get_hw_wol. */
+void rtl_wol_string(struct rtl_hw *hw, char *buf, size_t len);
+
 /* The reset: quiesce, chip reset, rings re-armed (TX in flight dropped),
  * hw config, start. Caller must not hold the data-path token. */
 int  rtl_dev_reset(struct rtl_dev *dev, enum rtl_reset_reason why);
@@ -470,6 +512,26 @@ typedef void (*rtl_emit_fn)(void *ctx, const char *line);
 void rtl_dump_mmio(struct rtl_hw *hw, rtl_emit_fn emit, void *ctx);
 /* 32 lines "PHY_REG%02d %d 0x%04X". */
 void rtl_dump_phy(struct rtl_hw *hw, rtl_emit_fn emit, void *ctx);
+/* EEE evidence: "MMD<d>.<r> <d>.<r> 0xVVVV" for MMD 3.1, 3.20, 7.60,
+ * 7.61, then "ERI 0x1E0 0xVVVVVVVV". */
+void rtl_dump_mmd(struct rtl_hw *hw, rtl_emit_fn emit, void *ctx);
+/* The single line "ERI 0x1E0 0xVVVVVVVV". */
+void rtl_dump_eri_1e0(struct rtl_hw *hw, rtl_emit_fn emit, void *ctx);
+
+/* EEE state as r8168's rtl_ethtool_get_eee reports it: supported from
+ * MMD 3.20, advertised from PHY 0xA5D0 (MMD 7.60), link partner from
+ * 0xA5D2 (MMD 7.61), enabled = ERI 0x1B0 bits 1:0, active = enabled and
+ * supported & advertised & partner, Tx LPI = MAC OCP 0xE048 in byte
+ * times (8 ns at 1000 Mb/s, 80 ns at 100 Mb/s). Mode bits: MDIO_EEE_*
+ * (0x0002 100TX, 0x0004 1000T). */
+struct rtl_eee {
+    bool     enabled, active;
+    uint16_t supported, advertised, lp_advertised;
+    uint32_t tx_lpi_us;
+};
+void rtl_eee_read(struct rtl_hw *hw, struct rtl_eee *out);
+/* `ethtool --show-eee <ifname>` layout of rtl_eee_read's result. */
+void rtl_dump_eee(struct rtl_hw *hw, const char *ifname, rtl_emit_fn emit, void *ctx);
 /* Name linux_regs.sh gives MMIO offset `off` (without the RTL_ prefix). */
 const char *rtl_mmio_name(uint32_t off, char *buf, size_t len);
 

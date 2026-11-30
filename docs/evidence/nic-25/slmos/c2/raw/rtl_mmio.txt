@@ -13,7 +13,7 @@ RTL_2C                               0x0000002c 0x00000000
 RTL_30                               0x00000030 0x00000000
 RTL_ChipCmd_area                     0x00000034 0x0C000000
 RTL_TxPoll_area                      0x00000038 0x00000000
-RTL_IntrMask_IntrStatus              0x0000003c 0x00000135
+RTL_IntrMask_IntrStatus              0x0000003c 0x0000013F
 RTL_TxConfig                         0x00000040 0x57100F80
 RTL_RxConfig                         0x00000044 0x0002CF4E
 RTL_48                               0x00000048 0x00000000
@@ -26,8 +26,8 @@ RTL_PHYAR                            0x00000060 0x00000000
 RTL_64                               0x00000064 0x00000000
 RTL_68                               0x00000068 0x0000F098
 RTL_PHYstatus                        0x0000006c 0xF08000F3
-RTL_70                               0x00000070 0x00000000
-RTL_74                               0x00000074 0x000041E0
+RTL_70                               0x00000070 0x90030000
+RTL_74                               0x00000074 0x0000C2E4
 RTL_78                               0x00000078 0x00000007
 RTL_7C                               0x0000007c 0x00110000
 RTL_80                               0x00000080 0x0001068B

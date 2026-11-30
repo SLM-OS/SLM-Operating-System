@@ -29,7 +29,7 @@
 /* ------------------------------------------------------------------ */
 struct fake_nic {
     uint8_t  regs[0x100];
-    uint8_t  eri[0x400];
+    uint8_t  eri[0x1000];          /* ERI addresses are 12 bits */
     uint16_t mac_ocp[0x8000];      /* indexed by reg / 2 */
     uint16_t phy_ocp[0x8000];
     uint16_t ephy[32];
@@ -41,6 +41,16 @@ struct fake_nic {
     uint32_t txpoll_writes;
     uint64_t delay_us;
     uint32_t intr_mask_writes;
+    uint32_t seq;                  /* every MMIO access, in order */
+    uint32_t reset_seq;            /* seq of the last CmdReset write */
+    bool     mark;                 /* record the first CmdReset from now on */
+    uint32_t first_reset_seq;
+    bool     reset_stuck;          /* CmdReset never self-clears */
+    bool     eri_stuck;            /* ERIAR reads never complete */
+    uint32_t eri_writes;           /* ERI write commands issued */
+    uint16_t mmd_ctl;              /* PHY reg 13 */
+    uint16_t mmd_addr[32];
+    uint16_t mmd[32][64];
 };
 
 static struct fake_nic nic;
@@ -73,6 +83,7 @@ static uint32_t f_rd32(void *ctx, uint32_t off)
 {
     (void)ctx;
     nic.mmio_accesses++;
+    nic.seq++;
     if (nic.dead) {
         return 0xFFFFFFFFu;
     }
@@ -89,6 +100,7 @@ static uint16_t f_rd16(void *ctx, uint32_t off)
 {
     (void)ctx;
     nic.mmio_accesses++;
+    nic.seq++;
     if (nic.dead) {
         return 0xFFFFu;
     }
@@ -99,6 +111,7 @@ static uint8_t f_rd8(void *ctx, uint32_t off)
 {
     (void)ctx;
     nic.mmio_accesses++;
+    nic.seq++;
     if (nic.dead) {
         return 0xFFu;
     }
@@ -110,6 +123,18 @@ static uint8_t f_rd8(void *ctx, uint32_t off)
 
 static void phy_write(uint32_t reg, uint16_t v)
 {
+    if (reg == 0xA41A) {                /* reg 13: MMD control */
+        nic.mmd_ctl = v;
+    }
+    if (reg == 0xA41C) {                /* reg 14: MMD address / data */
+        uint32_t dev = nic.mmd_ctl & 0x1Fu;
+        if ((nic.mmd_ctl & 0xC000u) == 0) {
+            nic.mmd_addr[dev] = v;
+        } else {
+            nic.mmd[dev][nic.mmd_addr[dev] & 63u] = v;
+            return;
+        }
+    }
     if (reg == 0xA400) {
         v &= (uint16_t)~0x8000u;        /* BMCR reset completes at once */
     }
@@ -124,10 +149,12 @@ static void f_wr32(void *ctx, uint32_t off, uint32_t v)
 {
     (void)ctx;
     nic.mmio_accesses++;
+    nic.seq++;
     switch (off) {
     case RTL_ERIAR: {
         uint32_t addr = v & 0xFFCu;
         if (v & RTL_ERIAR_FLAG) {
+            nic.eri_writes++;
             uint32_t mask = (v >> 12) & 0xFu, d = r32(RTL_ERIDR);
             for (int b = 0; b < 4; b++) {
                 if (mask & (1u << b)) {
@@ -135,6 +162,8 @@ static void f_wr32(void *ctx, uint32_t off, uint32_t v)
                 }
             }
             w32(RTL_ERIAR, v & ~RTL_ERIAR_FLAG);
+        } else if (nic.eri_stuck) {
+            w32(RTL_ERIAR, v);             /* never completes */
         } else {
             uint32_t d;
             memcpy(&d, &nic.eri[addr], 4);
@@ -160,6 +189,10 @@ static void f_wr32(void *ctx, uint32_t off, uint32_t v)
             w32(off, v & ~RTL_OCP_FLAG);
         } else {
             uint16_t d = nic.phy_ocp[reg / 2];
+            if (reg == 0xA41C && (nic.mmd_ctl & 0xC000u) != 0) {
+                uint32_t dev = nic.mmd_ctl & 0x1Fu;
+                d = nic.mmd[dev][nic.mmd_addr[dev] & 63u];
+            }
             if (reg == 0xA420) {
                 d = (uint16_t)((d & ~7u) | 3u);     /* PHY state LAN_ON */
             }
@@ -198,6 +231,7 @@ static void f_wr16(void *ctx, uint32_t off, uint16_t v)
 {
     (void)ctx;
     nic.mmio_accesses++;
+    nic.seq++;
     if (off == RTL_INTR_STATUS) {
         w16(off, (uint16_t)(r16(off) & ~v));       /* W1C */
         return;
@@ -212,8 +246,15 @@ static void f_wr8(void *ctx, uint32_t off, uint8_t v)
 {
     (void)ctx;
     nic.mmio_accesses++;
-    if (off == RTL_CHIPCMD) {
-        v &= (uint8_t)~RTL_CMD_RESET;              /* reset self-clears */
+    nic.seq++;
+    if (off == RTL_CHIPCMD && (v & RTL_CMD_RESET)) {
+        nic.reset_seq = nic.seq;
+        if (nic.mark && nic.first_reset_seq == 0) {
+            nic.first_reset_seq = nic.seq;
+        }
+        if (!nic.reset_stuck) {
+            v &= (uint8_t)~RTL_CMD_RESET;          /* reset self-clears */
+        }
     }
     if (off == RTL_TXPOLL) {
         nic.txpoll_writes++;
@@ -283,8 +324,14 @@ static void d_inval(const void *p, size_t n)
     invals++;
 }
 
+static uint32_t first_arm_seq;             /* seq at the first to_dma after arming */
+static bool watch_arm;
+
 static uint64_t d_to_dma(const void *p)
 {
+    if (watch_arm && first_arm_seq == 0) {
+        first_arm_seq = nic.seq;
+    }
     return (uint64_t)(uintptr_t)p + 0x100000000ull;   /* distinct bus space */
 }
 
@@ -417,7 +464,19 @@ static void test_rtl_open_programs_linux_reference_values(void)
     TEST_ASSERT_EQUAL_HEX8(0x3F, nic.regs[RTL_MTPS]);
     TEST_ASSERT_EQUAL_HEX8(RTL_CMD_TX_ENB | RTL_CMD_RX_ENB, nic.regs[RTL_CHIPCMD]);
     TEST_ASSERT_EQUAL_HEX16(RTL_IRQ_MASK, r16(RTL_INTR_MASK));
-    TEST_ASSERT_EQUAL_HEX16(0x0135, RTL_IRQ_MASK);
+    TEST_ASSERT_EQUAL_HEX16(0x013F, RTL_IRQ_MASK);
+    /* EEE as r8168 METHOD_30: MAC side (ERI 0x1B0 bits 0-1), PHY 0xA432
+     * bit 4, MMD 7.60 advertisement 100TX|1000T, 0xA4A2 bit 9, 0xA428 bit 7. */
+    TEST_ASSERT_EQUAL_HEX8(0x03, nic.eri[0x1B0] & 0x03u);
+    TEST_ASSERT_EQUAL_HEX8(0x00, nic.eri[0x1B1] & 0x10u);
+    TEST_ASSERT_TRUE((nic.phy_ocp[0xA432 / 2] & 0x0010u) != 0);
+    TEST_ASSERT_EQUAL_HEX16(RTL_EEE_ADV, nic.phy_ocp[0xA5D0 / 2]);
+    TEST_ASSERT_TRUE((nic.phy_ocp[0xA4A2 / 2] & 0x0200u) != 0);
+    TEST_ASSERT_TRUE((nic.phy_ocp[0xA428 / 2] & 0x0080u) != 0);
+    TEST_ASSERT_EQUAL_HEX16(0, nic.phy_ocp[0xA430 / 2] & 0x8000u);   /* adv EEE off */
+    /* LTR latencies (0xB30 on the Linux side). */
+    TEST_ASSERT_EQUAL_HEX8(0x03, nic.eri[0x2E8]);
+    TEST_ASSERT_EQUAL_HEX8(0x90, nic.eri[0x2E9]);
     /* Config registers locked again, ASPM and CLKREQ off. */
     TEST_ASSERT_EQUAL_HEX8(0, nic.regs[RTL_CFG9346] & RTL_CFG9346_UNLOCK);
     TEST_ASSERT_EQUAL_HEX8(0, nic.regs[RTL_CONFIG2] & 0x80u);
@@ -666,7 +725,7 @@ static void test_rtl_irq_spurious_and_dead(void)
     TEST_ASSERT_FALSE(rtl_dev_link_up(&dev));
     TEST_ASSERT_EQUAL_INT(1, link_events_down);
     uint8_t f[64] = { 0 }, out[64];
-    TEST_ASSERT_EQUAL_INT(RTL_E_BUSY, rtl_dev_send(&dev, f, sizeof(f)));
+    TEST_ASSERT_EQUAL_INT(RTL_E_DEAD, rtl_dev_send(&dev, f, sizeof(f)));
     TEST_ASSERT_EQUAL_INT(0, rtl_dev_recv(&dev, out, sizeof(out)));
     uint32_t n = nic.mmio_accesses;
     rtl_dev_irq(&dev);
@@ -752,10 +811,15 @@ static void test_rtl_recovery_rx_stall_only_when_nic_owns_head(void)
     (void)rtl_dev_tx_reap(&dev);
     while (rtl_dev_recv(&dev, out, sizeof(out)) > 0) {
     }
+    /* RxFIFOOver is outside IntrMask, so the watch step acks it after
+     * sampling: a lasting stall shows as the bit set again each period. */
     w16(RTL_INTR_STATUS, RTL_INT_RX_FIFO_OVER);
     TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, 6000));   /* RX count synced */
+    w16(RTL_INTR_STATUS, RTL_INT_RX_FIFO_OVER);
     TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, 6100));   /* stall armed */
+    w16(RTL_INTR_STATUS, RTL_INT_RX_FIFO_OVER);
     TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, 6100 + RTL_RX_STALL_MS - 1u));
+    w16(RTL_INTR_STATUS, RTL_INT_RX_FIFO_OVER);
     TEST_ASSERT_EQUAL_INT(RTL_RESET_RX_STALL, rtl_dev_watch(&dev, 6100 + RTL_RX_STALL_MS));
     TEST_ASSERT_EQUAL_UINT64(1, dev.st.rx_stalls);
     TEST_ASSERT_EQUAL_UINT32(RTL_ST_RUNNING, dev.state);
@@ -889,6 +953,290 @@ static void test_rtl_rx_csum_decode_matches_r8168(void)
     TEST_ASSERT_EQUAL_INT(RTL_RX_CSUM_NONE, rtl_rx_csum_status(RTL_RX_TCPT, 0));   /* ARP etc. */
 }
 
+
+/* ---- iteration 2 ---- */
+static void test_rtl_reset_cmdreset_precedes_ring_writes(void)
+{
+    dev_up();
+    nic.first_reset_seq = 0;
+    nic.mark = true;
+    first_arm_seq = 0;
+    watch_arm = true;
+    TEST_ASSERT_EQUAL_INT(RTL_OK, rtl_dev_reset(&dev, RTL_RESET_MANUAL));
+    watch_arm = false;
+    nic.mark = false;
+    TEST_ASSERT_TRUE(nic.first_reset_seq != 0);
+    TEST_ASSERT_TRUE(first_arm_seq != 0);
+    TEST_ASSERT_TRUE(nic.first_reset_seq < first_arm_seq);   /* chip stopped first */
+    /* A stuck CmdReset: failure, no ring touched, not counted as a reset. */
+    dev_up();
+    nic.reset_stuck = true;
+    first_arm_seq = 0;
+    watch_arm = true;
+    uint64_t resets = dev.st.resets;
+    TEST_ASSERT_EQUAL_INT(RTL_E_TIMEOUT, rtl_dev_reset(&dev, RTL_RESET_MANUAL));
+    watch_arm = false;
+    TEST_ASSERT_EQUAL_UINT32(0, first_arm_seq);          /* rings untouched */
+    TEST_ASSERT_EQUAL_UINT64(resets, dev.st.resets);     /* not a success */
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.reset_failures);
+    TEST_ASSERT_TRUE(dev.state != RTL_ST_RUNNING);
+    nic.reset_stuck = false;
+}
+
+static uint32_t nobuf_reported;
+static void count_nobuf(uint32_t n)
+{
+    nobuf_reported += n;
+}
+
+static void test_rtl_rx_no_buffer_events_reported_from_poll(void)
+{
+    dev_up();
+    dev.rx_no_buffers = count_nobuf;
+    nobuf_reported = 0;
+    w16(RTL_INTR_STATUS, RTL_INT_RX_DESC_UNAV);
+    rtl_dev_irq(&dev);
+    TEST_ASSERT_EQUAL_UINT32(0, nobuf_reported);          /* not from the IRQ */
+    (void)rtl_dev_tx_reap(&dev);
+    TEST_ASSERT_EQUAL_UINT32(1, nobuf_reported);
+    /* RxFIFOOver is outside IntrMask: the watch step samples and acks it. */
+    w16(RTL_INTR_STATUS, RTL_INT_RX_FIFO_OVER);
+    (void)rtl_dev_watch(&dev, 0);
+    TEST_ASSERT_EQUAL_HEX16(0, r16(RTL_INTR_STATUS));
+    (void)rtl_dev_tx_reap(&dev);
+    TEST_ASSERT_EQUAL_UINT32(2, nobuf_reported);
+}
+
+static void test_rtl_recv_drops_frame_longer_than_buffer(void)
+{
+    dev_up();
+    uint8_t p[64] = { 0 }, out[2048];
+    nic_rx(0, p, sizeof(p), 0, 0);
+    t_rxd[0].opts1 = (t_rxd[0].opts1 & ~RTL_RX_LEN_MASK) | 1700u;   /* > 1522 */
+    nic_rx(1, p, 60, 0, 0);
+    TEST_ASSERT_EQUAL_INT(60, rtl_dev_recv(&dev, out, sizeof(out)));
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.rx_length_errors);
+}
+
+static void test_rtl_send_on_dead_chip_reports_no_device(void)
+{
+    dev_up();
+    uint8_t f[64] = { 0 };
+    rtl_dev_mark_down(&dev);
+    TEST_ASSERT_EQUAL_UINT32(RTL_ST_DOWN, dev.state);
+    TEST_ASSERT_EQUAL_INT(RTL_E_DEAD, rtl_dev_send(&dev, f, sizeof(f)));
+    dev_up();
+    nic.dead = true;
+    w16(RTL_INTR_STATUS, 0);
+    rtl_dev_irq(&dev);
+    TEST_ASSERT_EQUAL_INT(RTL_E_DEAD, rtl_dev_send(&dev, f, sizeof(f)));
+}
+
+static void test_rtl_mark_down_reports_carrier_once(void)
+{
+    dev_up();
+    nic.regs[RTL_PHYSTATUS] = 0xF3;
+    (void)rtl_dev_link_check(&dev);
+    uint32_t n = nic.mmio_accesses;
+    rtl_dev_mark_down(&dev);
+    rtl_dev_mark_down(&dev);
+    TEST_ASSERT_EQUAL_INT(1, link_events_down);
+    TEST_ASSERT_EQUAL_UINT32(n, nic.mmio_accesses);       /* no register access */
+    TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, 0));
+    /* Re-open brings it back. */
+    TEST_ASSERT_EQUAL_INT(RTL_OK, rtl_dev_open(&dev));
+    TEST_ASSERT_EQUAL_UINT32(RTL_ST_RUNNING, dev.state);
+}
+
+static void test_rtl_eri_timeout_writes_nothing(void)
+{
+    dev_setup();
+    nic.eri[0x1B0] = 0x00;
+    nic.eri_stuck = true;
+    uint32_t w = nic.eri_writes;
+    rtl_hw_eee_enable(&dev.hw);
+    TEST_ASSERT_EQUAL_UINT32(w, nic.eri_writes);          /* RMW skipped */
+    TEST_ASSERT_EQUAL_HEX8(0x00, nic.eri[0x1B0]);
+    TEST_ASSERT_TRUE(dev.hw.flag_timeouts > 0);
+    nic.eri_stuck = false;
+}
+
+static void test_rtl_mmd_dump_and_window_restore(void)
+{
+    dev_setup();
+    nic.mmd[3][1] = 0x0040;                     /* through the window */
+    nic.phy_ocp[0xA5C4 / 2] = 0x0006;           /* EEE regs: vendor OCP */
+    nic.phy_ocp[0xA5D0 / 2] = 0x0006;
+    nic.phy_ocp[0xA5D2 / 2] = 0x0006;
+    memcpy(&nic.eri[0x1E0], "\x78\x56\x34\x12", 4);
+    nic.phy_ocp[0xA41A / 2] = 0x0007;
+    nic.mmd_ctl = 0x0007;
+    dump_n = 0;
+    memset(dump_lines, 0, sizeof(dump_lines));
+    rtl_dump_mmd(&dev.hw, collect, NULL);
+    TEST_ASSERT_EQUAL_INT(5, dump_n);
+    TEST_ASSERT_EQUAL_STRING("MMD3.1 3.1 0x0040", dump_lines[0]);
+    TEST_ASSERT_EQUAL_STRING("MMD3.20 3.20 0x0006", dump_lines[1]);
+    TEST_ASSERT_EQUAL_STRING("MMD7.60 7.60 0x0006", dump_lines[2]);
+    TEST_ASSERT_EQUAL_STRING("MMD7.61 7.61 0x0006", dump_lines[3]);
+    TEST_ASSERT_EQUAL_STRING("ERI 0x1E0 0x12345678", dump_lines[4]);
+    TEST_ASSERT_EQUAL_HEX16(0x0007, nic.mmd_ctl);         /* window restored */
+}
+
+/* Frame builders for the checksum tests. */
+static size_t build_ipv4(uint8_t *f, uint8_t proto, size_t l4len)
+{
+    memset(f, 0, 14 + 20 + l4len);
+    f[12] = 0x08;
+    f[13] = 0x00;
+    uint8_t *ip = f + 14;
+    ip[0] = 0x45;
+    uint16_t tot = (uint16_t)(20 + l4len);
+    ip[2] = (uint8_t)(tot >> 8);
+    ip[3] = (uint8_t)tot;
+    ip[8] = 64;
+    ip[9] = proto;
+    ip[12] = 192; ip[13] = 168; ip[14] = 4; ip[15] = 93;
+    ip[16] = 192; ip[17] = 168; ip[18] = 4; ip[19] = 136;
+    return 14 + 20 + l4len;
+}
+
+static void test_rtl_tx_csum_ipv4_tcp_udp_and_ipv6(void)
+{
+    uint8_t f[200];
+    /* IPv4 TCP, 20-byte header + 10 payload: IPCS|TCPCS, no offset bits. */
+    size_t n = build_ipv4(f, 6, 30);
+    uint32_t o = rtl_tx_csum_prepare(f, n);
+    TEST_ASSERT_EQUAL_HEX32(RTL_TD1_IPV4_CS | RTL_TD1_TCP_CS, o);
+    /* Seed: 0xC0A8+0x045D+0xC0A8+0x0488+6+30 folded. */
+    uint32_t sum = 0xC0A8u + 0x045Du + 0xC0A8u + 0x0488u + 6u + 30u;
+    while (sum >> 16) {
+        sum = (sum & 0xFFFFu) + (sum >> 16);
+    }
+    TEST_ASSERT_EQUAL_HEX16(sum, (uint16_t)((f[14 + 20 + 16] << 8) | f[14 + 20 + 17]));
+    /* IPv4 UDP: seed at offset 6 of the UDP header. */
+    n = build_ipv4(f, 17, 16);
+    o = rtl_tx_csum_prepare(f, n);
+    TEST_ASSERT_EQUAL_HEX32(RTL_TD1_IPV4_CS | RTL_TD1_UDP_CS, o);
+    TEST_ASSERT_TRUE(f[14 + 20 + 6] != 0 || f[14 + 20 + 7] != 0);
+    /* IPv4 ICMP: no offload bits, IP header checksum computed in place. */
+    n = build_ipv4(f, 1, 8);
+    o = rtl_tx_csum_prepare(f, n);
+    TEST_ASSERT_EQUAL_HEX32(0, o);
+    uint32_t hs = 0;
+    for (int i = 0; i < 20; i += 2) {
+        hs += (uint32_t)((f[14 + i] << 8) | f[15 + i]);
+    }
+    while (hs >> 16) {
+        hs = (hs & 0xFFFFu) + (hs >> 16);
+    }
+    TEST_ASSERT_EQUAL_HEX16(0xFFFF, hs);                    /* header verifies */
+    /* IPv4 fragment of TCP: IP checksum only. */
+    n = build_ipv4(f, 6, 30);
+    f[14 + 6] = 0x20;                                        /* MF */
+    TEST_ASSERT_EQUAL_HEX32(0, rtl_tx_csum_prepare(f, n));
+    /* IPv6 TCP: IPV6F|TCPCS + transport offset 54 << 18. */
+    memset(f, 0, sizeof(f));
+    f[12] = 0x86;
+    f[13] = 0xDD;
+    f[14] = 0x60;
+    f[14 + 5] = 20;                                          /* payload length */
+    f[14 + 6] = 6;
+    o = rtl_tx_csum_prepare(f, 14 + 40 + 20);
+    TEST_ASSERT_EQUAL_HEX32(RTL_TD1_IPV6_CS | RTL_TD1_TCP_CS | (54u << RTL_TD1_TCPHO_SHIFT), o);
+    /* ARP: nothing. */
+    memset(f, 0, sizeof(f));
+    f[12] = 0x08;
+    f[13] = 0x06;
+    TEST_ASSERT_EQUAL_HEX32(0, rtl_tx_csum_prepare(f, 60));
+}
+
+static void test_rtl_send_sets_csum_bits_in_descriptor(void)
+{
+    dev_up();
+    dev.cfg.tx_csum = true;
+    uint8_t f[200];
+    size_t n = build_ipv4(f, 6, 20);                         /* 54 bytes: not padded */
+    TEST_ASSERT_EQUAL_INT(RTL_OK, rtl_dev_send(&dev, f, n));
+    TEST_ASSERT_EQUAL_HEX32(RTL_TD1_IPV4_CS | RTL_TD1_TCP_CS, t_txd[0].opts2);
+    TEST_ASSERT_EQUAL_UINT32(n, t_txd[0].opts1 & RTL_TX_LEN_MASK);
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.tx_csum_offloaded);
+}
+
+static void test_rtl_rx_csum_offload_drops_bad_frames(void)
+{
+    dev_up();
+    dev.cfg.rx_csum = true;
+    uint8_t p[80] = { 0 }, out[2048];
+    nic_rx(0, p, sizeof(p), RTL_RX_TCPT | RTL_RX_TCPF, RTL_RX_V4F);
+    nic_rx(1, p, sizeof(p), RTL_RX_TCPT, RTL_RX_V4F);
+    TEST_ASSERT_EQUAL_INT(80, rtl_dev_recv(&dev, out, sizeof(out)));
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.rx_csum_hw_bad);
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.rx_errors);
+    TEST_ASSERT_EQUAL_UINT32(2, dev.rx.cur);
+}
+
+static void test_rtl_irq_counts_rx_tx_errors(void)
+{
+    dev_up();
+    w16(RTL_INTR_STATUS, RTL_INT_RX_ERR | RTL_INT_TX_ERR);
+    rtl_dev_irq(&dev);
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.irq_rx_err);
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.irq_tx_err);
+    TEST_ASSERT_EQUAL_HEX16(0, r16(RTL_INTR_STATUS));
+}
+
+static void test_rtl_eee_report_in_ethtool_layout(void)
+{
+    dev_up();                                   /* EEE enabled by the bring-up */
+    nic.phy_ocp[0xA5C4 / 2] = 0x0006;           /* MMD 3.20 */
+    nic.phy_ocp[0xA5D2 / 2] = 0x0006;           /* link partner */
+    nic.regs[RTL_PHYSTATUS] = 0xF3;
+    dump_n = 0;
+    memset(dump_lines, 0, sizeof(dump_lines));
+    rtl_dump_eee(&dev.hw, "eth0", collect, NULL);
+    TEST_ASSERT_EQUAL_INT(9, dump_n);
+    TEST_ASSERT_EQUAL_STRING("EEE settings for eth0:", dump_lines[0]);
+    TEST_ASSERT_EQUAL_STRING("\tEEE status: enabled - active", dump_lines[1]);
+    TEST_ASSERT_EQUAL_STRING("\tTx LPI: 12 (us)", dump_lines[2]);   /* 1546 * 8 ns */
+    TEST_ASSERT_EQUAL_STRING("\tSupported EEE link modes:  100baseT/Full", dump_lines[3]);
+    TEST_ASSERT_EQUAL_STRING("\t                           1000baseT/Full", dump_lines[4]);
+    TEST_ASSERT_EQUAL_STRING("\tAdvertised EEE link modes:  100baseT/Full", dump_lines[5]);
+    TEST_ASSERT_EQUAL_STRING("\t                            1000baseT/Full", dump_lines[6]);
+    TEST_ASSERT_EQUAL_STRING("\tLink partner advertised EEE link modes:  100baseT/Full",
+                             dump_lines[7]);
+    TEST_ASSERT_EQUAL_STRING("\t                                         1000baseT/Full",
+                             dump_lines[8]);
+    /* No partner support: enabled but inactive. */
+    nic.phy_ocp[0xA5D2 / 2] = 0;
+    struct rtl_eee e;
+    rtl_eee_read(&dev.hw, &e);
+    TEST_ASSERT_TRUE(e.enabled);
+    TEST_ASSERT_FALSE(e.active);
+    dump_n = 0;
+    rtl_dump_eri_1e0(&dev.hw, collect, NULL);
+    TEST_ASSERT_EQUAL_INT(1, dump_n);
+    TEST_ASSERT_EQUAL_STRING("ERI 0x1E0 0x00000000", dump_lines[0]);
+}
+
+static void test_rtl_wol_string_matches_hardware_bits(void)
+{
+    dev_setup();
+    char b[8];
+    nic.regs[0x52] = 0xCF;              /* Config1 PMEnable (Linux dump) */
+    nic.regs[RTL_CONFIG3] = 0x60;       /* MagicPacket */
+    nic.regs[RTL_CONFIG5] = 0x02;       /* LanWake only */
+    rtl_wol_string(&dev.hw, b, sizeof(b));
+    TEST_ASSERT_EQUAL_STRING("g", b);
+    nic.regs[RTL_CONFIG3] = 0x70;
+    nic.regs[RTL_CONFIG5] = 0x72;
+    rtl_wol_string(&dev.hw, b, sizeof(b));
+    TEST_ASSERT_EQUAL_STRING("pumbg", b);
+    nic.regs[0x52] = 0xCE;
+    rtl_wol_string(&dev.hw, b, sizeof(b));
+    TEST_ASSERT_EQUAL_STRING("d", b);
+}
+
 static void test_rtl_tx_reap_unmasks_irq_when_rx_empty(void)
 {
     dev_up();
@@ -938,5 +1286,18 @@ int test_suite_rtl8168_hw(void)
     RUN_TEST(test_rtl_dump_formats_match_linux_capture);
     RUN_TEST(test_rtl_tx_reap_unmasks_irq_when_rx_empty);
     RUN_TEST(test_rtl_rx_csum_decode_matches_r8168);
+    RUN_TEST(test_rtl_reset_cmdreset_precedes_ring_writes);
+    RUN_TEST(test_rtl_rx_no_buffer_events_reported_from_poll);
+    RUN_TEST(test_rtl_recv_drops_frame_longer_than_buffer);
+    RUN_TEST(test_rtl_send_on_dead_chip_reports_no_device);
+    RUN_TEST(test_rtl_mark_down_reports_carrier_once);
+    RUN_TEST(test_rtl_eri_timeout_writes_nothing);
+    RUN_TEST(test_rtl_mmd_dump_and_window_restore);
+    RUN_TEST(test_rtl_tx_csum_ipv4_tcp_udp_and_ipv6);
+    RUN_TEST(test_rtl_send_sets_csum_bits_in_descriptor);
+    RUN_TEST(test_rtl_rx_csum_offload_drops_bad_frames);
+    RUN_TEST(test_rtl_irq_counts_rx_tx_errors);
+    RUN_TEST(test_rtl_wol_string_matches_hardware_bits);
+    RUN_TEST(test_rtl_eee_report_in_ethtool_layout);
     return UnityEnd();
 }

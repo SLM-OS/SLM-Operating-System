@@ -71,6 +71,7 @@
 #include "pmm.h"
 #include "sched.h"
 #include "shell.h"
+#include "shell_internal.h"
 #include "task.h"
 #include "timer.h"
 
@@ -99,6 +100,7 @@ struct rtl8169_state {
     bool     opened;
     bool     watch_started;
     int      last_init_rc;
+    uint32_t c8_gen;            /* tegra_pcie_c8_generation() at the last open */
 
     /* Tegra RC state (rtldiag) */
     bool     rc_alive;
@@ -129,13 +131,6 @@ static uint8_t *g_tally;
 static uint8_t *g_tx_buf[RTL_TX_RING_SIZE];
 static uint8_t *g_rx_buf[RTL_RX_RING_SIZE];
 static uint16_t g_tx_len[RTL_TX_RING_SIZE];
-
-/* C8 may be reached only while it is powered and its link is up. Both
- * predicates are software flags (no MMIO). */
-static bool c8_ok(void)
-{
-    return pcie_c8_mmio_check() == PCIE_C8_OK && tegra_pcie_c8_link_is_up();
-}
 
 /* -------------------------------------------------------------------------- */
 /* Register access (BAR2, Device-nGnRE through vmm.c's RTL8169 window)         */
@@ -207,60 +202,79 @@ static const struct rtl_dma_ops g_dma = {
     .to_dma = dma_addr,
 };
 
-/* 2 x 16 KB rings + tally in NC memory, 2 x 2 MB of buffers from PMM.
- * Allocated once; never freed (kernel-lifetime device). */
+/* 2 x 16 KB rings + tally in one NC block, 2 x 2 MB of buffers from PMM
+ * in 64 KB chunks. Allocated once and kept (kernel-lifetime device); a
+ * partial failure gives back what it took. */
+#define RTL_BUF_CHUNK_PAGES 16u
+#define RTL_BUF_PER_CHUNK   ((RTL_BUF_CHUNK_PAGES * 4096u) / RTL_BUF_STRIDE)
+#define RTL_BUF_CHUNKS      ((RTL_TX_RING_SIZE + RTL_RX_RING_SIZE) / RTL_BUF_PER_CHUNK)
+
 static int alloc_dma(void)
 {
     if (g_tx_desc != NULL) {
         return RTL_OK;
     }
-    struct rtl_desc *tx = ncmem_alloc(RTL_TX_RING_SIZE * sizeof(struct rtl_desc), RTL_RING_ALIGN);
-    struct rtl_desc *rx = ncmem_alloc(RTL_RX_RING_SIZE * sizeof(struct rtl_desc), RTL_RING_ALIGN);
-    uint8_t *tally = ncmem_alloc(RTL_TALLY_BYTES, 64);
-    if (tx == NULL || rx == NULL || tally == NULL) {
-        ERROR("rtl8168: NC memory exhausted (rings need 32 KB, %lu used)",
+    static uint8_t *chunks[RTL_BUF_CHUNKS];
+    uint32_t got = 0;
+    for (; got < RTL_BUF_CHUNKS; got++) {
+        chunks[got] = pmm_alloc_pages_low(RTL_BUF_CHUNK_PAGES);
+        if (chunks[got] == NULL) {
+            break;
+        }
+    }
+    const size_t ring_bytes = RTL_TX_RING_SIZE * sizeof(struct rtl_desc) +
+                              RTL_RX_RING_SIZE * sizeof(struct rtl_desc);
+    uint8_t *nc = got == RTL_BUF_CHUNKS ? ncmem_alloc(ring_bytes + RTL_TALLY_BYTES,
+                                                      RTL_RING_ALIGN) : NULL;
+    if (nc == NULL) {
+        for (uint32_t i = 0; i < got; i++) {
+            pmm_free_pages(chunks[i], RTL_BUF_CHUNK_PAGES);
+        }
+        ERROR("rtl8168: DMA memory: %u of %u buffer chunks, NC block %s (%lu B NC used)",
+              (unsigned)got, (unsigned)RTL_BUF_CHUNKS, got == RTL_BUF_CHUNKS ? "failed" : "not tried",
               (unsigned long)ncmem_used());
         return RTL_E_NOMEM;
     }
-    /* 64 KB chunks: 32 buffers each. */
-    const uint32_t per_chunk = (16u * 4096u) / RTL_BUF_STRIDE;
-    for (uint32_t i = 0; i < RTL_TX_RING_SIZE + RTL_RX_RING_SIZE; i += per_chunk) {
-        uint8_t *chunk = pmm_alloc_pages_low(16);
-        if (chunk == NULL) {
-            ERROR("rtl8168: out of pages for packet buffers");
-            return RTL_E_NOMEM;
-        }
-        for (uint32_t k = 0; k < per_chunk; k++) {
-            uint32_t idx = i + k;
-            uint8_t *b = chunk + k * RTL_BUF_STRIDE;
+    for (uint32_t c = 0; c < RTL_BUF_CHUNKS; c++) {
+        for (uint32_t k = 0; k < RTL_BUF_PER_CHUNK; k++) {
+            uint32_t idx = c * RTL_BUF_PER_CHUNK + k;
+            uint8_t *buf = chunks[c] + k * RTL_BUF_STRIDE;
             if (idx < RTL_TX_RING_SIZE) {
-                g_tx_buf[idx] = b;
+                g_tx_buf[idx] = buf;
             } else {
-                g_rx_buf[idx - RTL_TX_RING_SIZE] = b;
+                g_rx_buf[idx - RTL_TX_RING_SIZE] = buf;
             }
         }
     }
-    g_tx_desc = tx;
-    g_rx_desc = rx;
-    g_tally = tally;
+    g_tx_desc = (struct rtl_desc *)nc;
+    g_rx_desc = (struct rtl_desc *)(nc + RTL_TX_RING_SIZE * sizeof(struct rtl_desc));
+    g_tally = nc + ring_bytes;
     return RTL_OK;
 }
 
 /* -------------------------------------------------------------------------- */
 /* IRQ and watch task                                                          */
 /* -------------------------------------------------------------------------- */
+/*
+ * Every BAR2 access sequence is bracketed by tegra_pcie_c8_access_begin()
+ * / _end() (pcie_tegra194.h): C8 power-off clears its flags and then
+ * waits for the bracket to close before PERST# and clock gating, so a
+ * check-then-access race cannot reach an unpowered block.
+ */
 static void rtl_msi_handler(void *arg)
 {
-    if (!tegra_pcie_c8_link_is_up()) {
+    if (!tegra_pcie_c8_access_begin()) {
         return;
     }
     rtl_dev_irq((struct rtl_dev *)arg);
+    tegra_pcie_c8_access_end();
     /* Wake net_pump so the frames are taken now, not at its next 10 ms
      * idle tick (IRQ-safe, atomics only). */
     net_driver_rx_wake();
 }
 
 static void rtl_link_event(bool up);
+static int rtl_reopen(void);
 
 static uint32_t now_ms(void)
 {
@@ -268,13 +282,35 @@ static uint32_t now_ms(void)
     return f != 0 ? (uint32_t)(timer_get_count() / (f / 1000u)) : 0u;
 }
 
+static void rtl_watch_step(void)
+{
+    if (!g_rtl.opened) {
+        return;
+    }
+    if (!tegra_pcie_c8_access_begin()) {
+        /* C8 powered off (`c8 off`): no register access; report the
+         * carrier gone once and wait for the link to come back. */
+        rtl_dev_mark_down(&g_dev);
+        return;
+    }
+    if (tegra_pcie_c8_generation() != g_rtl.c8_gen) {
+        /* C8 was powered off and on again: the chip lost all state. */
+        tegra_pcie_c8_access_end();
+        int rc = rtl_reopen();
+        if (rc != RTL_OK) {
+            WARN("rtl8168: re-open after C8 power cycle failed (%d)", rc);
+        }
+        return;
+    }
+    (void)rtl_dev_watch(&g_dev, now_ms());
+    tegra_pcie_c8_access_end();
+}
+
 static void rtl_watch_task(void *arg)
 {
     (void)arg;
     for (;;) {
-        if (c8_ok()) {
-            (void)rtl_dev_watch(&g_dev, now_ms());
-        }
+        rtl_watch_step();
         task_sleep_ms(RTL_WATCH_PERIOD_MS);
     }
 }
@@ -296,9 +332,39 @@ static int map_rc(int rc)
     }
 }
 
+static void rtl_rx_no_buffers(uint32_t n)
+{
+    while (n-- > 0) {
+        net_stats_rx_no_buffers_inc();
+    }
+}
+
+static bool rtl8169_probe(void);
+
+/* Open (or re-open) the chip; access bracket held by the caller. */
+static int rtl_open_chip(void)
+{
+    int mrc = tegra_pcie_c8_msi_set_handler(0, rtl_msi_handler, &g_dev);
+    g_rtl.c8_gen = tegra_pcie_c8_generation();
+    int rc = rtl_dev_open(&g_dev);
+    g_rtl.last_init_rc = rc;
+    if (rc != RTL_OK) {
+        ERROR("rtl8168: bring-up failed (%d, state %s)", rc, rtl_state_name(g_dev.state));
+        return rc;
+    }
+    g_rtl.phy_mcu_ver = rtl_hw_phy_mcu_code_ver(&g_dev.hw);
+    INFO("rtl8168: up, MAC %02x:%02x:%02x:%02x:%02x:%02x, rings %u/%u, MSI-X %s, "
+         "PHY MCU code 0x%04x",
+         g_dev.mac[0], g_dev.mac[1], g_dev.mac[2], g_dev.mac[3], g_dev.mac[4],
+         g_dev.mac[5], (unsigned)RTL_RX_RING_SIZE, (unsigned)RTL_TX_RING_SIZE,
+         mrc == TEGRA_PCIE_OK ? "vector 0" : "unavailable (polled)",
+         (unsigned)g_rtl.phy_mcu_ver);
+    return RTL_OK;
+}
+
 static int rtl8169_drv_init_locked(void)
 {
-    if (!g_rtl.probed || !c8_ok()) {
+    if (!g_rtl.probed) {
         return NET_E_NO_DEVICE;
     }
     if (g_rtl.opened) {
@@ -315,6 +381,7 @@ static int rtl8169_drv_init_locked(void)
     g_dev.rx_buf = g_rx_buf;
     g_dev.tx_len = g_tx_len;
     g_dev.link_event = rtl_link_event;
+    g_dev.rx_no_buffers = rtl_rx_no_buffers;
     (void)rtl_dev_set_rings(&g_dev, g_tx_desc, RTL_TX_RING_SIZE, g_rx_desc, RTL_RX_RING_SIZE);
     memset(g_tally, 0, RTL_TALLY_BYTES);
     g_dev.cfg.tally_dma = dma_addr(g_tally);
@@ -324,23 +391,19 @@ static int rtl8169_drv_init_locked(void)
     g_dev.cfg.mar[1] = 0;
     rtl_mcast_hash_add(g_dev.cfg.mar, all_hosts);
     g_dev.cfg.accept_mcast = true;
+    /* Checksum offload both ways (net_driver.h contract; .features). */
+    g_dev.cfg.tx_csum = true;
+    g_dev.cfg.rx_csum = true;
 
-    int mrc = tegra_pcie_c8_msi_set_handler(0, rtl_msi_handler, &g_dev);
-    rc = rtl_dev_open(&g_dev);
-    g_rtl.last_init_rc = rc;
+    if (!tegra_pcie_c8_access_begin()) {
+        return NET_E_NO_DEVICE;
+    }
+    rc = rtl_open_chip();
+    tegra_pcie_c8_access_end();
     if (rc != RTL_OK) {
-        ERROR("rtl8168: bring-up failed (%d, state %s)", rc,
-              rtl_state_name(g_dev.state));
         return map_rc(rc);
     }
     g_rtl.opened = true;
-    g_rtl.phy_mcu_ver = rtl_hw_phy_mcu_code_ver(&g_dev.hw);
-    INFO("rtl8168: up, MAC %02x:%02x:%02x:%02x:%02x:%02x, rings %u/%u, MSI-X %s, "
-         "PHY MCU code 0x%04x",
-         g_dev.mac[0], g_dev.mac[1], g_dev.mac[2], g_dev.mac[3], g_dev.mac[4],
-         g_dev.mac[5], (unsigned)RTL_RX_RING_SIZE, (unsigned)RTL_TX_RING_SIZE,
-         mrc == TEGRA_PCIE_OK ? "vector 0" : "unavailable (polled)",
-         (unsigned)g_rtl.phy_mcu_ver);
 
     if (!g_rtl.watch_started) {
         struct task *t = task_create("rtl_watch", rtl_watch_task, NULL);
@@ -361,44 +424,74 @@ static int rtl8169_drv_init_locked(void)
  * The bring-up is not re-entrant, so callers take turns; the second
  * finds the chip open and returns at once. init() runs outside the
  * lwIP core lock with IRQs on, so waiting with yield() is allowed.
+ * The watch task's re-open after a C8 power cycle takes the same turn.
  */
 static volatile uint32_t g_init_busy;
 
-static int rtl8169_drv_init(void)
+static void init_lock(void)
 {
     while (__atomic_exchange_n(&g_init_busy, 1, __ATOMIC_ACQUIRE) != 0) {
         yield();
     }
-    int rc = rtl8169_drv_init_locked();
+}
+
+static void init_unlock(void)
+{
     __atomic_store_n(&g_init_busy, 0, __ATOMIC_RELEASE);
+}
+
+static int rtl8169_drv_init(void)
+{
+    init_lock();
+    int rc = rtl8169_drv_init_locked();
+    init_unlock();
+    return rc;
+}
+
+/* `c8 off; c8 up` (a new C8 generation): BAR2 from the new enumeration,
+ * then the full bring-up again. */
+static int rtl_reopen(void)
+{
+    init_lock();
+    int rc = RTL_E_DEAD;
+    if (rtl8169_probe() && tegra_pcie_c8_access_begin()) {
+        rc = rtl_open_chip();
+        tegra_pcie_c8_access_end();
+    }
+    init_unlock();
     return rc;
 }
 
 static int rtl8169_drv_send(const void *buf, size_t len)
 {
-    if (!c8_ok()) {
-        return NET_E_NO_DEVICE;
-    }
     if (len > RTL_TX_MAX_FRAME) {
         return NET_E_TOO_LARGE;
     }
-    return map_rc(rtl_dev_send(&g_dev, buf, len));
+    if (!tegra_pcie_c8_access_begin()) {
+        return NET_E_NO_DEVICE;
+    }
+    int rc = rtl_dev_send(&g_dev, buf, len);
+    tegra_pcie_c8_access_end();
+    return map_rc(rc);
 }
 
 static int rtl8169_drv_recv(void *buf, size_t max_len)
 {
-    if (!c8_ok()) {
+    if (!tegra_pcie_c8_access_begin()) {
         return 0;
     }
-    return rtl_dev_recv(&g_dev, buf, max_len);
+    int n = rtl_dev_recv(&g_dev, buf, max_len);
+    tegra_pcie_c8_access_end();
+    return n;
 }
 
 static void rtl8169_drv_tx_reap(void)
 {
-    if (!c8_ok()) {
+    if (!tegra_pcie_c8_access_begin()) {
         return;
     }
     (void)rtl_dev_tx_reap(&g_dev);
+    tegra_pcie_c8_access_end();
 }
 
 static void rtl8169_drv_get_mac(uint8_t mac[6])
@@ -420,7 +513,10 @@ static bool rtl8169_drv_link_status(void)
 static const struct net_driver rtl8169_driver = {
     .name        = "rtl8168",
     .iface       = NET_IF_ETH,     /* "eth0" */
-    .features    = 0,              /* checksums stay in lwIP this iteration */
+    /* The NIC fills IPv4 header and TCP/UDP checksums on TX and checks
+     * them on RX (bad frames dropped in rtl_dev_recv). */
+    .features    = NET_DRV_F_TX_CSUM_IP | NET_DRV_F_TX_CSUM_TCP | NET_DRV_F_TX_CSUM_UDP |
+                   NET_DRV_F_RX_CSUM_IP | NET_DRV_F_RX_CSUM_TCP | NET_DRV_F_RX_CSUM_UDP,
     .init        = rtl8169_drv_init,
     .send        = rtl8169_drv_send,
     .recv        = rtl8169_drv_recv,
@@ -466,12 +562,21 @@ static uint32_t ep_cfg(uint32_t off)
     return v;
 }
 
+static bool rtl8169_probe_locked(void);
+
 static bool rtl8169_probe(void)
 {
-    if (!c8_ok()) {
+    if (!tegra_pcie_c8_access_begin()) {
         WARN("rtl8168: C8 link is not up; RJ45 driver not registered");
         return false;
     }
+    bool ok = rtl8169_probe_locked();
+    tegra_pcie_c8_access_end();
+    return ok;
+}
+
+static bool rtl8169_probe_locked(void)
+{
     struct tegra_pcie_c8_result r;
     tegra_pcie_c8_last_result(&r);
     uint32_t id = ep_cfg(0x00);
@@ -623,14 +728,16 @@ static void rtl_cmd_stats(void)
                  (unsigned long long)s->rx_length_errors, (unsigned long long)s->rx_dropped,
                  (unsigned long long)s->rx_vlan_dropped, (unsigned long long)s->rx_csum_hw_bad,
                  (unsigned long long)s->rx_budget_stops);
-    shell_printf("tx_busy %llu tx_doorbell_kicks %llu\r\n",
-                 (unsigned long long)s->tx_busy, (unsigned long long)s->tx_doorbell_kicks);
+    shell_printf("tx_busy %llu tx_doorbell_kicks %llu tx_csum_offloaded %llu\r\n",
+                 (unsigned long long)s->tx_busy, (unsigned long long)s->tx_doorbell_kicks,
+                 (unsigned long long)s->tx_csum_offloaded);
     shell_printf("irqs %llu spurious %llu rx_fifo_over %llu rx_desc_unavail %llu "
-                 "linkchg %llu syserr %llu\r\n",
+                 "linkchg %llu syserr %llu rx_err %llu tx_err %llu\r\n",
                  (unsigned long long)s->irqs, (unsigned long long)s->irqs_spurious,
                  (unsigned long long)s->irq_rx_fifo_over,
                  (unsigned long long)s->irq_rx_desc_unavail,
-                 (unsigned long long)s->irq_linkchg, (unsigned long long)s->irq_syserr);
+                 (unsigned long long)s->irq_linkchg, (unsigned long long)s->irq_syserr,
+                 (unsigned long long)s->irq_rx_err, (unsigned long long)s->irq_tx_err);
     shell_printf("link_up_events %llu link_down_events %llu\r\n",
                  (unsigned long long)s->link_up_events, (unsigned long long)s->link_down_events);
     shell_printf("resets %llu tx_timeouts %llu rx_stalls %llu reset_failures %llu "
@@ -720,6 +827,12 @@ static void rtl_cmd_ethtool(void)
     if (l.up) {
         shell_printf("\tMDI-X: %s\r\n", (physr & 0x0002u) ? "off" : "on");
     }
+    /* Wake-on-LAN as the hardware is armed (firmware's setting, not
+     * changed by SLM-OS); decoded like r8168 rtl8168_get_hw_wol. */
+    char wol[8];
+    rtl_wol_string(hw, wol, sizeof(wol));
+    shell_printf("\tSupports Wake-on: pumbg\r\n");
+    shell_printf("\tWake-on: %s\r\n", wol);
     shell_printf("\tLink detected: %s\r\n", l.up ? "yes" : "no");
     shell_printf("\r\n");
     shell_printf("driver: eth_rtl8169\r\n");
@@ -748,12 +861,23 @@ static void rtl_cmd_ethtool(void)
     shell_printf("TX:\t\t%u\r\n", g_dev.tx.count);
     shell_printf("\r\n");
     uint16_t cp = (uint16_t)g_io.rd16(g_io.ctx, RTL_CPLUSCMD);
-    if (cp & RTL_CPCMD_RXVLAN) {
-        shell_printf("rx-vlan-offload: on\r\n");
-    }
+    bool rx_cs = g_dev.cfg.rx_csum && (cp & RTL_CPCMD_RXCHKSUM) != 0;
+    shell_printf("rx-checksumming: %s\r\n", rx_cs ? "on" : "off");
+    shell_printf("tx-checksumming: %s\r\n", g_dev.cfg.tx_csum ? "on" : "off");
+    shell_printf("\ttx-checksum-ipv4: %s\r\n", g_dev.cfg.tx_csum ? "on" : "off");
+    shell_printf("\ttx-checksum-ipv6: %s\r\n", g_dev.cfg.tx_csum ? "on" : "off");
+    /* send() takes one contiguous frame (net_driver.h): no scatter-gather;
+     * lwIP has no segmentation offload or GRO. */
+    shell_printf("scatter-gather: off\r\n");
+    shell_printf("tcp-segmentation-offload: off [fixed]\r\n");
+    shell_printf("generic-segmentation-offload: off [fixed]\r\n");
+    shell_printf("generic-receive-offload: off [fixed]\r\n");
+    shell_printf("rx-vlan-offload: %s\r\n", (cp & RTL_CPCMD_RXVLAN) ? "on" : "off");
+    shell_printf("tx-vlan-offload: off\r\n");
 }
 
-/* ---- #25 C3 begin: `rtl counters` (owned by C2 from here on) ----
+/* ---- `rtl counters` (written by C3, owned by C2). Runs inside cmd_rtl's
+ * tegra_pcie_c8_access_begin()/_end() bracket like every subcommand. ----
  * The chip's tally block (layout of r8169's struct rtl8169_counters,
  * ~/slmos-ref/linux/linux-r8169-main.c) dumped with CounterDump, printed
  * as `ip -s -s link` plus `ethtool -S`, the shape of the Linux
@@ -854,7 +978,9 @@ static void rtl_cmd_counters(void)
     shell_printf("     tx_aborted: %u\r\n", (unsigned)t.tx_aborted);
     shell_printf("     tx_underrun: %u\r\n", (unsigned)t.tx_underrun);
 }
-/* ---- #25 C3 end ---- */
+/* ---- end `rtl counters` ---- */
+
+static int rtl_cmd_run(const char *sub);
 
 int cmd_rtl(int argc, char **argv)
 {
@@ -863,15 +989,29 @@ int cmd_rtl(int argc, char **argv)
     if (guard != PCIE_C8_OK) {
         return guard;
     }
-    if (!tegra_pcie_c8_link_is_up()) {
-        shell_printf("rtl: C8 link is down (%d)\r\n", TEGRA_PCIE_ERR_NO_LINK);
-        return TEGRA_PCIE_ERR_NO_LINK;
-    }
     if (!g_rtl.probed) {
         shell_printf("rtl: RTL8168 not probed (boot decision %d)\r\n",
                      pcie_c8_nic_boot_result());
         return NET_E_NO_DEVICE;
     }
+    if (strcmp(sub, "reset") == 0) {
+        /* rtl_dev_reset busy-waits ~10 ms; bracketed like the others. */
+        if (!g_rtl.opened) {
+            shell_printf("rtl: not initialised (net start first)\r\n");
+            return NET_E_NOT_INIT;
+        }
+    }
+    if (!tegra_pcie_c8_access_begin()) {
+        shell_printf("rtl: C8 link is down (%d)\r\n", TEGRA_PCIE_ERR_NO_LINK);
+        return TEGRA_PCIE_ERR_NO_LINK;
+    }
+    int rc = rtl_cmd_run(sub);
+    tegra_pcie_c8_access_end();
+    return rc;
+}
+
+static int rtl_cmd_run(const char *sub)
+{
     if (strcmp(sub, "status") == 0) {
         rtl_cmd_status();
     } else if (strcmp(sub, "stats") == 0) {
@@ -890,6 +1030,12 @@ int cmd_rtl(int argc, char **argv)
         rtl_dump_mmio(&g_dev.hw, emit_line, NULL);
         shell_printf("=== rtl:phy ===\r\n");
         rtl_dump_phy(&g_dev.hw, emit_line, NULL);
+        shell_printf("=== rtl:mmd ===\r\n");
+        rtl_dump_mmd(&g_dev.hw, emit_line, NULL);
+        shell_printf("=== rtl:eee ===\r\n");
+        rtl_dump_eee(&g_dev.hw, "eth0", emit_line, NULL);
+        shell_printf("=== rtl:eri ===\r\n");
+        rtl_dump_eri_1e0(&g_dev.hw, emit_line, NULL);
         shell_printf("=== rtl:ethtool ===\r\n");
         rtl_cmd_ethtool();
         shell_printf("=== rtl:status ===\r\n");
@@ -897,16 +1043,16 @@ int cmd_rtl(int argc, char **argv)
         shell_printf("=== rtl:stats ===\r\n");
         rtl_cmd_stats();
         shell_printf("=== rtl:end ===\r\n");
+    } else if (strcmp(sub, "mmd") == 0) {
+        rtl_dump_mmd(&g_dev.hw, emit_line, NULL);
+    } else if (strcmp(sub, "eee") == 0) {
+        rtl_dump_eee(&g_dev.hw, "eth0", emit_line, NULL);
     } else if (strcmp(sub, "reset") == 0) {
-        if (!g_rtl.opened) {
-            shell_printf("rtl: not initialised (net start first)\r\n");
-            return NET_E_NOT_INIT;
-        }
         int rc = rtl_dev_reset(&g_dev, RTL_RESET_MANUAL);
         shell_printf("rtl: reset rc %d, state %s\r\n", rc, rtl_state_name(g_dev.state));
         return rc;
     } else {
-        shell_printf("usage: rtl [status|stats|counters|regs|phy|ethtool|dump|reset]\r\n");
+        shell_printf("usage: rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset]\r\n");
         return NET_E_INVAL;
     }
     return 0;

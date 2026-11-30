@@ -32,9 +32,6 @@
  * driver unregistered (one WARN line) if anything does not match. */
 void rtl8169_register(void);
 
-/* `rtl [status|stats|regs|phy|ethtool|dump|reset]` shell command. */
-int cmd_rtl(int argc, char **argv);
-
 /* Re-read APPL / DBI state from the Tegra PCIe RC. Reads nothing (and
  * leaves rc_alive false) unless pcie_c8_mmio_check() allows C8 MMIO:
  * on a kexec boot, or before C8 is powered after a UEFI-direct boot,

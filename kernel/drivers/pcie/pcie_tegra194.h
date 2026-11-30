@@ -95,6 +95,25 @@ bool tegra_pcie_c8_is_powered(void);
  * link down since (cached state, no MMIO). Implies is_powered. */
 bool tegra_pcie_c8_link_is_up(void);
 
+/* ---- #25 C2: endpoint access users (begin) ----
+ * A predicate alone cannot protect a BAR access: power-off could clear
+ * the flags and gate the clocks between the check and the access. An
+ * endpoint driver brackets every BAR access sequence with
+ * tegra_pcie_c8_access_begin() (true: the link is up and stays powered
+ * until the matching _end) / tegra_pcie_c8_access_end(). Power-off
+ * clears the flags first, then waits for every user to leave (bounded,
+ * C8_ACCESS_DRAIN_US, WARN on timeout) before PERST# and gating.
+ * Callable from any context, IRQ handlers included; keep the bracketed
+ * sequence short (no sleeping inside).
+ * tegra_pcie_c8_generation() changes each time the link comes up, so a
+ * driver can tell that C8 was powered off and on again and re-open. */
+bool     tegra_pcie_c8_access_begin(void);
+void     tegra_pcie_c8_access_end(void);
+uint32_t tegra_pcie_c8_generation(void);
+uint32_t tegra_pcie_c8_access_users(void);
+uint32_t tegra_pcie_c8_access_drain_timeouts(void);
+/* ---- #25 C2: endpoint access users (end) ---- */
+
 /* ------------------------------------------------------------------ */
 /* Cold bring-up                                                        */
 /* ------------------------------------------------------------------ */

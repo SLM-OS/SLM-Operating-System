@@ -337,6 +337,63 @@ bool tegra_pcie_c8_link_is_up(void)
            __atomic_load_n(&g_link_up, __ATOMIC_ACQUIRE) != 0;
 }
 
+/* ---- #25 C2: endpoint access users (begin), see pcie_tegra194.h ----
+ * Dekker-style handshake: a user increments, then reads the flags;
+ * power-off clears the flags, then reads the count. Both sides use
+ * sequentially consistent operations, so at least one sees the other. */
+#define C8_ACCESS_DRAIN_US 200000u
+static volatile uint32_t g_access_users;
+static volatile uint32_t g_generation;
+static volatile uint32_t g_access_drain_timeouts;
+
+bool tegra_pcie_c8_access_begin(void)
+{
+    __atomic_add_fetch(&g_access_users, 1, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&g_powered, __ATOMIC_SEQ_CST) == 0 ||
+        __atomic_load_n(&g_link_up, __ATOMIC_SEQ_CST) == 0) {
+        __atomic_sub_fetch(&g_access_users, 1, __ATOMIC_SEQ_CST);
+        return false;
+    }
+    return true;
+}
+
+void tegra_pcie_c8_access_end(void)
+{
+    __atomic_sub_fetch(&g_access_users, 1, __ATOMIC_SEQ_CST);
+}
+
+uint32_t tegra_pcie_c8_generation(void)
+{
+    return __atomic_load_n(&g_generation, __ATOMIC_ACQUIRE);
+}
+
+uint32_t tegra_pcie_c8_access_users(void)
+{
+    return __atomic_load_n(&g_access_users, __ATOMIC_ACQUIRE);
+}
+
+uint32_t tegra_pcie_c8_access_drain_timeouts(void)
+{
+    return __atomic_load_n(&g_access_drain_timeouts, __ATOMIC_ACQUIRE);
+}
+
+/* After the flags are cleared: wait until no user is inside a BAR access. */
+static void c8_access_drain(const struct tegra_pcie_c8_ops *o)
+{
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    for (uint32_t us = 0; us < C8_ACCESS_DRAIN_US; us++) {
+        if (__atomic_load_n(&g_access_users, __ATOMIC_SEQ_CST) == 0) {
+            return;
+        }
+        o->udelay(1);
+    }
+    __atomic_add_fetch(&g_access_drain_timeouts, 1, __ATOMIC_RELAXED);
+    WARN("pcie-c8: %u endpoint access user(s) still inside after %u ms; powering down anyway",
+         (unsigned)__atomic_load_n(&g_access_users, __ATOMIC_SEQ_CST),
+         (unsigned)(C8_ACCESS_DRAIN_US / 1000u));
+}
+/* ---- #25 C2: endpoint access users (end) ---- */
+
 const char *tegra_pcie_strerror(int rc)
 {
     switch (rc) {
@@ -570,9 +627,11 @@ static void c8_power_down(const struct tegra_pcie_c8_ops *o, bool was_powered,
                           bool supply_off, uintptr_t supply_gpio)
 {
     /* Flags first: from here on no other path may touch C8. */
-    __atomic_store_n(&g_link_up, 0, __ATOMIC_RELEASE);
-    __atomic_store_n(&g_powered, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_link_up, 0, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&g_powered, 0, __ATOMIC_SEQ_CST);
     g_cfg_bdf = 0xFFFFFFFFu;
+    /* #25 C2: endpoint drivers still inside a BAR access finish first. */
+    c8_access_drain(o);
     if (was_powered) {
         /* tegra_pcie_dw_pme_turnoff without L2: PERST#, LTSSM off. */
         appl_write_rmw(o, APPL_PINMUX, APPL_PINMUX_PEX_RST, 0);
@@ -1568,6 +1627,9 @@ int tegra_pcie_c8_cold_run_ops(const struct tegra_pcie_c8_ops *ops,
     }
     if (rc == TEGRA_PCIE_OK) {
         r.step = C8_STEP_DONE;
+        /* #25 C2: a new generation only once enumeration and the MSI-X
+         * self-test are done, so an endpoint driver re-opens after them. */
+        __atomic_add_fetch(&g_generation, 1, __ATOMIC_ACQ_REL);
     }
     r.rc = rc;
     g_last = r;
@@ -1634,8 +1696,12 @@ int pcie_tegra_start_link(uint32_t timeout_ms, uint32_t *ltssm_out)
     }
     struct tegra_pcie_c8_cfg c = tegra_pcie_c8_default_cfg();
     c.link_timeout_ms = timeout_ms;
-    __atomic_store_n(&g_link_up, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_link_up, 0, __ATOMIC_SEQ_CST);
+    c8_access_drain(g_ops);   /* #25 C2: retrain only with no BAR user inside */
     int rc = c8_link_up(g_ops, &c, &g_legacy);
+    if (rc == TEGRA_PCIE_OK) {
+        __atomic_add_fetch(&g_generation, 1, __ATOMIC_ACQ_REL);   /* #25 C2 */
+    }
     if (ltssm_out != NULL) {
         *ltssm_out = g_legacy.ltssm;
     }
