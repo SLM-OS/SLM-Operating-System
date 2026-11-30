@@ -557,7 +557,10 @@ and from any capture whose plan needs it, see below):
 4. Wait 6.2 ms (t4 + t5).
 5. cam_i2c, if it is not powered yet: `tegra_i2c_cam_bring_up()` runs
    the cold sequence above on a UEFI-direct boot and `tegra_i2c_init`
-   alone after kexec. A powered bus is never re-initialised.
+   alone after kexec. A powered bus is not re-initialised here;
+   `slm.camera.imx219_session_reset()` marks it unpowered
+   (`imx219_cam_bus_reset`), so the next power-on or capture
+   reprograms a controller that faulted mid-session.
 6. CHIP_ID must read 0x0219.
 7. LP-11 kick: MODE_SELECT 1 then 0, 110 µs each (step 8 of the Linux
    sequence above). The sensor is left in standby.
@@ -707,7 +710,7 @@ Every public `imx219_*` function is a thin wrapper: take the lock, call
 one static helper, unlock, return the helper's value. The helpers expect
 the lock held, never take it and never call a public function. The
 exceptions are the three bus-level functions `imx219_cam_bus_rc_from_init`,
-`imx219_cam_bus_is_wedged` and `imx219_cam_bus_clear_wedged`: they take
+`imx219_cam_bus_is_wedged` and `imx219_cam_bus_note_boot_bring_up`: they take
 no lock and touch only the bus and its wedged flag. `make
 check-imx219-session` enforces the shape and pins the bring-up callers
 within `imx219.c`: `tegra_i2c_cam_bring_up` is reached only from

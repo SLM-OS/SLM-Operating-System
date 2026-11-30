@@ -10,6 +10,7 @@
 #include "../include/lua_slm.h"
 #include "../include/camera.h"
 #include "../include/imx219.h"   /* wedged-state test hook (#1235) */
+#include "../include/i2c_tegra.h" /* tegra_i2c_cam_bus powered flag (#1235) */
 #include "../include/component.h"
 #include "../include/md5.h"
 #include "../include/slm_ffi.h"
@@ -3004,6 +3005,18 @@ static void test_slm_camera_open_unknown(void)
     lua_slm_close(L);
 }
 
+/* Set tegra_i2c_cam_bus's powered flag under its lock and return the old
+ * value. No MMIO: lets a Lua test call imx219_session_reset (which marks
+ * the bus unpowered) and then put the real bus back as it was. */
+static bool cam_bus_force_powered(bool powered)
+{
+    irq_flags_t f = spin_lock_irqsave(&tegra_i2c_cam_bus.lock);
+    bool old = __atomic_load_n(&tegra_i2c_cam_bus.powered, __ATOMIC_ACQUIRE);
+    __atomic_store_n(&tegra_i2c_cam_bus.powered, powered, __ATOMIC_RELEASE);
+    spin_unlock_irqrestore(&tegra_i2c_cam_bus.lock, f);
+    return old;
+}
+
 /*
  * Test: a failed slm.camera.open / capture returns (nil, rc) with the
  * camera_open code, and slm.camera.ERR_NOT_POWERED exposes the distinct
@@ -3012,6 +3025,9 @@ static void test_slm_camera_open_unknown(void)
  */
 static void test_slm_camera_open_error_codes(void)
 {
+    /* The resets below mark the cam_i2c bus unpowered; put the flag back
+     * afterwards so a Jetson test kernel leaves the real bus as it was. */
+    bool saved_powered = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus);
     lua_State *L = lua_slm_newstate_admin();
     TEST_ASSERT_NOT_NULL(L);
 
@@ -3041,6 +3057,7 @@ static void test_slm_camera_open_error_codes(void)
         "       slm.camera.ERR_NOT_POWERED ~= -3, 'distinct code')";
 
     int result = lua_slm_dostring(L, code);
+    (void)cam_bus_force_powered(saved_powered);
     TEST_ASSERT_EQUAL_INT(0, result);
 
     lua_slm_close(L);
@@ -3048,8 +3065,13 @@ static void test_slm_camera_open_error_codes(void)
 
 /*
  * Test: slm.camera.imx219_session_reset() is the explicit reset for a
- * wedged cam_i2c controller: with the wedged flag set, the call clears
- * it, so the next capture retries the bus bring-up (#1235).
+ * wedged or faulted cam_i2c controller (#1235): it clears the wedged
+ * flag AND marks a powered bus unpowered, so the next capture brings the
+ * controller up again (imx219_cam_bus_reset). A binding that only
+ * cleared the flag would leave a faulted, powered controller trusted for
+ * the rest of the boot. The bus's powered flag is forced on for the call
+ * and put back afterwards, so on Jetson the real bus keeps its state; no
+ * register is touched.
  */
 static void test_slm_camera_session_reset_clears_wedged(void)
 {
@@ -3059,17 +3081,23 @@ static void test_slm_camera_session_reset_clears_wedged(void)
     lua_State *L = lua_slm_newstate_admin();
     TEST_ASSERT_NOT_NULL(L);
 
+    bool saved_powered = cam_bus_force_powered(true);
     imx219_test_set_cam_bus_wedged();
     bool set_before = imx219_test_cam_bus_wedged_flag();
+    bool powered_before = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus);
     int result = lua_slm_dostring(L,
-        "assert(slm.camera.imx219_session_reset() == false, 'no session open')");
+        "slm.camera.imx219_session_reset()");
     bool set_after = imx219_test_cam_bus_wedged_flag();
-    imx219_cam_bus_clear_wedged();
+    bool powered_after = tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus);
+    (void)cam_bus_force_powered(saved_powered);
+    imx219_test_clear_cam_bus_wedged();
     lua_slm_close(L);
 
     TEST_ASSERT_EQUAL_INT(0, result);
     TEST_ASSERT_TRUE(set_before);
+    TEST_ASSERT_TRUE(powered_before);
     TEST_ASSERT_FALSE(set_after);
+    TEST_ASSERT_FALSE(powered_after);
 #endif
 }
 

@@ -993,7 +993,8 @@ static void test_imx219_ensure_powered_accepts_powered_bus(void)
  * reported IMX219_ERR_BUS_WEDGED, ensure_powered and capture return it
  * again without re-running tegra_i2c_init (up to 1 s of polling with
  * IRQs off) and without MMIO; camera_open would report it as -3.
- * imx219_cam_bus_clear_wedged() (slm.camera.imx219_session_reset)
+ * Leaving the state (imx219_test_clear_cam_bus_wedged here; in
+ * production imx219_cam_bus_reset, slm.camera.imx219_session_reset)
  * makes the next call retry the bring-up. QEMU only: the retry would
  * drive the real controller on Jetson.
  */
@@ -1017,7 +1018,7 @@ static void test_imx219_wedged_bus_is_sticky(void)
     uint32_t mmio_mid = i2c_mmio_count();
     bool wedged_mid = imx219_cam_bus_is_wedged();
 
-    imx219_cam_bus_clear_wedged();
+    imx219_test_clear_cam_bus_wedged();
     int rc_retry = imx219_cam_bus_ensure_powered();
     uint32_t init_after = i2c_init_count();
     bool wedged_after = imx219_cam_bus_is_wedged();
@@ -1055,7 +1056,7 @@ static void test_imx219_wedged_transition_sets_sticky_flag(void)
 #else
     uint32_t saved_source = slmos_boot_source;
     slmos_boot_source = BOOT_SOURCE_DIRECT;
-    imx219_cam_bus_clear_wedged();
+    imx219_test_clear_cam_bus_wedged();
     cam_bus_borrow_unpowered();
 
     imx219_test_override_bring_up_rc(-4);
@@ -1072,7 +1073,7 @@ static void test_imx219_wedged_transition_sets_sticky_flag(void)
     bool wedged_when_powered = imx219_cam_bus_is_wedged();
 
     cam_bus_restore();
-    imx219_cam_bus_clear_wedged();
+    imx219_test_clear_cam_bus_wedged();
     slmos_boot_source = saved_source;
 
     TEST_ASSERT_EQUAL_INT(IMX219_ERR_BUS_WEDGED, rc_first);
@@ -1182,17 +1183,17 @@ static void test_imx219_boot_hook_timeout_sets_wedged(void)
                               TEGRA_I2C_COLD_ERR_RESET };
     bool set_by_clear = false;
     for (unsigned i = 0; i < sizeof(clear_rcs) / sizeof(clear_rcs[0]); i++) {
-        imx219_cam_bus_clear_wedged();
+        imx219_test_clear_cam_bus_wedged();
         imx219_cam_bus_note_boot_bring_up(clear_rcs[i]);
         set_by_clear = set_by_clear || imx219_test_cam_bus_wedged_flag();
     }
-    imx219_cam_bus_clear_wedged();
+    imx219_test_clear_cam_bus_wedged();
     imx219_cam_bus_note_boot_bring_up(-4);
     bool set_by_timeout = imx219_test_cam_bus_wedged_flag();
     bool reported = imx219_cam_bus_is_wedged();
     uint32_t mmio_after = i2c_mmio_count();
     cam_bus_restore();
-    imx219_cam_bus_clear_wedged();
+    imx219_test_clear_cam_bus_wedged();
     if (saved_flag) {
         imx219_test_set_cam_bus_wedged();
     }
@@ -1227,7 +1228,7 @@ static void test_imx219_cam_bus_reset_unpowers_and_unwedges(void)
     bool flag_after = imx219_test_cam_bus_wedged_flag();
     uint32_t mmio_after = i2c_mmio_count();
     cam_bus_restore();
-    imx219_cam_bus_clear_wedged();
+    imx219_test_clear_cam_bus_wedged();
     if (saved_flag) {
         imx219_test_set_cam_bus_wedged();
     }

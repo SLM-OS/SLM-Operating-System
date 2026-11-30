@@ -328,9 +328,10 @@ int imx219_cam_bus_rc_from_init(int init_rc, bool powered)
  * same code without re-running tegra_i2c_init, which polls for up to
  * 1 s with the bus lock held and IRQs off; the check prints nothing
  * more (power-on adds its usual "cam_i2c bring-up rc=-7" WARN and
- * returns -1). Cleared
- * only by imx219_cam_bus_clear_wedged() and imx219_cam_bus_reset()
- * (slm.camera.imx219_session_reset). imx219_cam_bus_note_boot_bring_up
+ * returns -1). Cleared only by imx219_cam_bus_reset()
+ * (slm.camera.imx219_session_reset), which also marks the bus
+ * unpowered so the next check brings it up again; test kernels also
+ * have imx219_test_clear_cam_bus_wedged(). imx219_cam_bus_note_boot_bring_up
  * sets it for a boot-time cold run that timed out.
  * Accessed with __atomic loads and stores, like the bus's `powered`
  * flag: the camera paths run from the shell task, but csidiag, Lua and
@@ -344,11 +345,6 @@ bool imx219_cam_bus_is_wedged(void)
      * flag says: callers must not skip work on a usable bus. */
     return __atomic_load_n(&imx219_cam_bus_wedged, __ATOMIC_ACQUIRE)
         && !tegra_i2c_bus_is_powered(&tegra_i2c_cam_bus);
-}
-
-void imx219_cam_bus_clear_wedged(void)
-{
-    __atomic_store_n(&imx219_cam_bus_wedged, false, __ATOMIC_RELEASE);
 }
 
 void imx219_cam_bus_note_boot_bring_up(int hook_rc)
@@ -368,6 +364,11 @@ void imx219_cam_bus_note_boot_bring_up(int hook_rc)
 void imx219_test_set_cam_bus_wedged(void)
 {
     __atomic_store_n(&imx219_cam_bus_wedged, true, __ATOMIC_RELEASE);
+}
+
+void imx219_test_clear_cam_bus_wedged(void)
+{
+    __atomic_store_n(&imx219_cam_bus_wedged, false, __ATOMIC_RELEASE);
 }
 
 bool imx219_test_cam_bus_wedged_flag(void)
@@ -658,11 +659,12 @@ static const struct imx219_reg_seq imx219_default_ctrls_binning[] = {
  * return an error if this task already holds it), call one static
  * helper, unlock, return the helper's value. The static helpers and the
  * capture ops expect the lock held; they never take it and never call
- * a public function. The exceptions are the four cam_i2c bus-level
+ * a public function. The exceptions are the three cam_i2c bus-level
  * functions above (imx219_cam_bus_rc_from_init, imx219_cam_bus_is_wedged,
- * imx219_cam_bus_clear_wedged, imx219_cam_bus_note_boot_bring_up): they
- * take no session lock and touch only the bus and its wedged flag. imx219_cam_bus_ensure_powered takes the
- * lock; the capture path runs imx219_cam_bus_check under its own lock.
+ * imx219_cam_bus_note_boot_bring_up): they take no session lock and
+ * touch only the bus and its wedged flag. imx219_cam_bus_ensure_powered
+ * and imx219_cam_bus_reset take the lock; the capture path runs
+ * imx219_cam_bus_check under its own lock.
  * make check-imx219-session enforces all of this.
  *
  * The pi_mutex has no owner-death recovery: a task killed while it
