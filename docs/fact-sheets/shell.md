@@ -41,7 +41,8 @@ Interactive shell, command surface, observability commands, multi-session.
 
 - **Unauthenticated telnet on hardware** — Pi 5 and Jetson lab/demo builds default `NET_TELNETD_AUTOSTART=ON`, but an explicit `-DNET_TELNETD_AUTOSTART=OFF` still wins. Lua sessions opened by telnet land on the safe binding surface (`lua_slm_newstate()`), so admin mutators (`slm.component_run`, `slm.model_load`, `slm.sched_set_policy`, `slm.task_create`, `slm.shell_exec`, `slm.hailo.*`, …) are unreachable from a remote session. That's acceptable only on trusted networks; SSH (#199, shipped) is the authenticated path — `ssh -p 2222 root@<board-ip>` after a one-time console-side `adduser`.
 - **Per-session shell identity (`whoami` returns the SSH login name)** — not yet plumbed. The bootstrap gate works (auth refuses until `passwd_any_users()`) but the per-session identity carry-through into `shell_session` is a follow-up; today `whoami` reports `ssh` rather than the authenticated user.
-- **Jetson multi-session shell over internal Ethernet** — still blocked on #25 (RTL8168 behind PCIe C8). The shipped Jetson networking path is USB CDC-ECM over the retained XHCI root-hub handoff, which carries the multi-session TCP shell + telnet + telnetd controls. UARTC remains the local single-session console.
+- **Jetson PCIe C8 / RTL8168 diagnostics (`pcietrain`, `rtldiag`)** — Jetson-only. `pcietrain` powers C8 through BPMP before its first register access; `rtldiag` reads C8 APPL/DBI registers directly with no power check, so on a UEFI-direct boot (C8 left unpowered by firmware) it can raise "Unhandled Exception in EL3". Refusing cleanly when C8 is unpowered is pending (#25 C4); the guarded behaviour, its message and any new RJ45 commands (names TBD by #25 C2-C4) are recorded here once they land.
+- **Jetson multi-session shell over internal Ethernet** — in progress (#25, RTL8168 behind PCIe C8). The shipped Jetson networking path is USB CDC-ECM over the retained XHCI root-hub handoff, which carries the multi-session TCP shell + telnet + telnetd controls. UARTC remains the local single-session console.
 - **Command completion** — not implemented. Tab completion (#TBD) is out of scope for the current shell.
 - **Reverse search (Ctrl-R), prefix search, history expansion (`!!` / `!N`), persistent history across reboot** — out of scope for #434; tracked separately if/when needed. Up/down arrow recall + in-place edit of the recalled line is the implemented surface.
 - **Left/right arrow in-line cursor movement** — not implemented. Backspace-from-end is the only in-line edit operation; the line-edit loop in `shell_read_command` deliberately drops the parameter byte for unknown CSI sequences and lets the trailing byte fall through to the data path (an unrecognized arrow ends up echoing the bare letter).
@@ -53,4 +54,4 @@ Interactive shell, command surface, observability commands, multi-session.
 - `docs/shell.md` (narrative)
 - `docs/archive/plans/dynamic-kernel-replace-plan.md` (`kernel` admin command surface)
 
-*Last updated: 28 April 2026*
+*Last updated: 30 November 2026*

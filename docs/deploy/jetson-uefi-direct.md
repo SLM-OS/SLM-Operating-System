@@ -338,6 +338,7 @@ to the next boot option.
 | `make test-qemu-uefi` | Boots the QEMU_VIRT `slmos.bin` under QEMU's AArch64 UEFI (AAVMF) twice: in place, and with ImageBase forced to a non-RAM address so the stub must relocate. Then `scripts/test-qemu-uefi-models.sh` boots with a small GGUF on the virtual disk and with no file, a read error (QEMU blkdebug), a file too big and no memory. Needs `qemu-efi-aarch64` and `mtools` |
 | `make test-jetson-uefi-layout` | Structural checks on the Jetson ELF: early VBAR table, MMU-off arms, VA cleaning (no set/way), ImageBase == link address, HCR_EL2 read-modify-write, inherited PAN cleared after the E2H flip (#1079), nothing with file contents past `__data_end` (#1224) |
 | `make check-cam-i2c-cold-order` | The cam_i2c cold sequence reaches BPMP and the controller only through its ops table, and `main.c` / `imx219.c` call the right entry points (#1235) |
+| `make check-pcie-c8-cold-order` | The PCIe C8 cold bring-up order (#25): `vpcie3v3` (PAA.05) enabled and REFCLK un-overridden before PERST# release, the block powered before the first C8 MMIO access and the power predicate tested first, and the boot hook called once after `bpmp_init`, deciding UEFI-direct only. Reports "pending" until the cold bring-up file exists; the self-test (`scripts/tests/test-check-pcie-c8-cold-order.sh`) always runs |
 | `make check-imx219-session` | Every IMX219 register write goes through `imx219_session_write_table`, and every public `imx219_*` function is a thin locking wrapper except the three bus-level ones (`imx219_cam_bus_rc_from_init`, `_is_wedged`, `_note_boot_bring_up`); within `imx219.c`, the cam_i2c bring-up is reached only from `imx219_cam_bus_check` and `imx219_power_on_hw` (#1235) |
 
 `scripts/qemu-uefi-boot.sh` is the script behind `test-qemu-uefi`; it
@@ -359,9 +360,54 @@ variables its header lists for models and shell input.
 | Camera RCE | Works: `rcediag` completes HELLO, PING and `CH_SETUP`. MB2 loads the RCE firmware before UEFI, and `camrtc_init` powers RCE through BPMP the same way it does after kexec |
 | Camera I2C / IMX219 | Works (#1235; see [IMX219 camera](#imx219-camera-1235)): `imx219` reads CHIP_ID 0x0219, `csidiag` captures (status=1), and Lua capture, `camera_sweep.lua`, `camera_flatfield.lua` and `demo_imx219_mnist.lua` run. Capture after a kexec boot is currently broken by an RCE `CH_SETUP` rejection; cause not established (#1296) |
 | GPU | Works (#1088). Brought up from cold during boot (see [GA10B cold bring-up](#ga10b-cold-bring-up)); the MNIST GPU pipeline (`slm.gpu_run_mnist`, `slm.model_infer_file` with `gpu use inference on`) runs on an SLM-OS-created channel. The sched and eviction GPU consumers and the operator library run on the same channel (#1092, PR #1095; see [Scheduler and eviction GPU consumers](#scheduler-and-eviction-gpu-consumers-1092)) |
-| PCIe | No backend on Jetson on either path (`pcie: no backend available`); nothing to gate |
+| PCIe | No backend on Jetson on either path (`pcie: no backend available`); nothing to gate. The C8 cold bring-up for the onboard RJ45 is in progress (#25; see [Onboard RJ45](#onboard-rj45-rtl8168-on-pcie-c8-25)) |
+| Onboard RJ45 | Pending (#25): RTL8168 behind PCIe C8, which UEFI tears down at ExitBootServices |
 | Models from disk | Works ([ADR 0002](../adr/0002-uefi-model-delivery.md), [Models on disk](#models-on-disk)): a 1.04 GiB GGUF reads in 780 ms from NVMe, 68 s from SD; 20/20 cold boots verified it, 55.6 s from power-on to `slmos>`; `slm load` takes 346 ms |
 | Memory clock | UEFI leaves EMC at 204 MHz. Right after `bpmp_init`, `main.c` asks BPMP's bandwidth manager for a 3199 MHz floor (finding 18); the rate is checked after every boot step and every 2 s after boot. `clocks` shows the rates and the check counters, `clocks emc <MHz>` requests another floor |
+
+### Onboard RJ45 (RTL8168 on PCIe C8, #25)
+
+**Status: in progress.** Nothing in this section is verified on
+hardware yet; entries marked *pending* are filled in from the evidence
+under `docs/evidence/nic-25/` as each part lands.
+
+The Super Developer Kit's RJ45 is a Realtek RTL8168 (`10EC:8168`,
+rev `0x15`) behind Tegra234 PCIe root complex C8 (`pcie@140a0000`),
+Gen1 x1, not the Tegra EQOS MAC. UEFI drives the NIC itself (the PXE
+and HTTP boot entries on jetson-nano-2 use it), and edk2's
+`OnExitBootServices` handler then tears C8 down: link to L2, REFCLK
+cut through `APPL_PINMUX` (CLK_OUTPUT_IN_OVERRIDE_EN set), core and APB
+resets asserted, core clock gated, controller disabled through BPMP,
+power domain off. SLM-OS therefore brings C8 up from cold, as it does
+for XUSB and GA10B. Order constraints, checked on the source by
+`make check-pcie-c8-cold-order`:
+
+1. Power the block through BPMP before any C8 register access (an
+   access to the unpowered block raises "Unhandled Exception in EL3").
+2. Enable `vpcie3v3` (`VDD_3V3_PCIE`, a fixed regulator switched by AON
+   GPIO PAA.05, active high) before PERST# is released.
+3. Clear CLK_OUTPUT_IN_OVERRIDE_EN (REFCLK on) before PERST# is
+   released.
+4. Run from a boot hook after `bpmp_init`, on UEFI-direct boots only.
+
+The Linux reference for the linked state (measured on jetson-nano-2
+under L4T 36.4.7 with Realtek's `r8168` driver): `APPL_PINMUX` =
+`0x00001805`, `APPL_DEBUG` = `0x88` (LTSSM `0x11`, L0),
+`APPL_LINK_STATUS` = `0x3`, NIC BAR2 `0x35_2800_4000` (4 KiB register
+window), MSI-X with one vector through the DesignWare MSI controller.
+
+| Item | State |
+|---|---|
+| C8 cold bring-up (file, entry points, boot log lines) | *pending (#25 C1)* |
+| RTL8168 driver (MAC, PHY, rings, interrupts) | *pending (#25 C2)* |
+| DHCP, ping, TCP shell, telnet, throughput against Linux | *pending (#25 C3)* |
+| Shell command guards when C8 is unpowered; kexec behaviour | *pending (#25 C4)* |
+
+**jetson-nano-2 boot order.** *Pending (#25 C4).* The as-found
+BootOrder (SD Linux reached by fall-through on a plain power cycle) is
+recorded in `docs/evidence/nic-25/PROGRESS.md`. The final order, the
+entry that makes UEFI-direct SLM-OS the default, and the verified way
+back to SD Linux are added here once that change is made.
 
 ### XUSB cold bring-up
 

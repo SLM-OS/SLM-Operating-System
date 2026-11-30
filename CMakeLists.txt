@@ -1297,6 +1297,9 @@ set(TEST_SOURCES
     kernel/tests/test_emc_hold.c
     # PCIe C8 / RJ45 power guard and boot decision (#25). Every platform.
     kernel/tests/test_c8_guard.c
+    # RTL8168 descriptor ring logic (#25). Pure, every platform; pending
+    # (ignored) until kernel/drivers/eth_rtl8169_ring.h exists.
+    kernel/tests/test_rtl8168_ring.c
     kernel/tests/test_ga10b_netlist.c
     kernel/tests/test_ga10b_ctxsw_ucode.c
     kernel/tests/test_ga10b_acr_blob.c

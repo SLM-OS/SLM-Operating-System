@@ -283,6 +283,9 @@ int test_suite_tegra_fan(void);
 int test_suite_emc_hold(void);
 int test_suite_c8_guard(void);
 
+/* RTL8168 descriptor ring logic (#25); ignored until the ring header lands */
+int test_suite_rtl8168_ring(void);
+
 /* GA10B netlist / ctxsw surface / ACR LS blob builders (#1088) */
 int test_suite_ga10b_netlist(void);
 int test_suite_ga10b_ctxsw_ucode(void);

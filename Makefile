@@ -1747,8 +1747,17 @@ check-c8-guard:
 
 test: check-c8-guard
 
+# #25: PCIe C8 (RJ45 RTL8168) cold bring-up order on UEFI-direct boots:
+# vpcie3v3 and REFCLK before PERST# release, power before C8 MMIO, the
+# boot hook after bpmp_init and UEFI-only. Reports "pending" until the
+# cold file exists; the self-test always runs.
+.PHONY: check-pcie-c8-cold-order
+check-pcie-c8-cold-order:
+	@python3 scripts/check-pcie-c8-cold-order.py
+	@out="$$(bash scripts/tests/test-check-pcie-c8-cold-order.sh 2>&1)" || { echo "$$out"; exit 1; }
+
 .PHONY: test
-test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-cam-i2c-cold-order check-imx219-session test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
+test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-cam-i2c-cold-order check-imx219-session check-pcie-c8-cold-order test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
 	@echo "Running kernel tests..."
 	@rm -f $(TEST_OUTPUT)
 ifeq ($(PLATFORM),X86_64)
