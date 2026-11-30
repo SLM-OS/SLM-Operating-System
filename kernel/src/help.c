@@ -1318,6 +1318,21 @@ static const struct help_entry help_entries[] = {
         "matched device-class string. Read-only.\n"
     ),
 
+    HELP_TEXT("c8",
+        "c8 - PCIe C8 (RTL8168 RJ45) cold bring-up, state, evidence (Jetson only)\n"
+        "\n"
+        "Usage:\n"
+        "  c8 [status]       predicate, last bring-up, BPMP + supply state\n"
+        "  c8 asfound        BPMP queries + vpcie3v3 GPIO only (safe when cold)\n"
+        "  c8 up [novreg] [norefclk] [noenum] [noirq] [timeout=<ms>]\n"
+        "                    power off if on, then cold bring-up without the\n"
+        "                    listed steps\n"
+        "  c8 off [supply]   power C8 down (vpcie3v3 too with `supply`)\n"
+        "  c8 dump           APPL/DBI/iATU/config/DT-supply evidence sections\n"
+        "\n"
+        "C8 MMIO is touched only while SLM-OS has powered C8 (#25).\n"
+    ),
+
     HELP_TEXT("pcietrain",
         "pcietrain - Tegra PCIe C8 host init + link train + EP probe (Jetson only)\n"
         "\n"

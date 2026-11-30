@@ -122,6 +122,7 @@ void shell_thermal_print_line(const char *prefix);
 int cmd_clocks(int argc, char **argv);
 int cmd_camstate(int argc, char **argv);
 int cmd_pcietrain(int argc, char **argv);
+int cmd_c8(int argc, char **argv);
 int cmd_imx219(int argc, char **argv);
 int cmd_nvcsi(int argc, char **argv);
 int cmd_rcediag(int argc, char **argv);

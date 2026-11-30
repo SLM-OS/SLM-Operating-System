@@ -885,7 +885,11 @@ set(KERNEL_SOURCES
     $<$<STREQUAL:${PLATFORM},QEMU_VIRT>:kernel/drivers/pcie/pcie_qemu_gpex.c>
     $<$<STREQUAL:${PLATFORM},RASPI5>:kernel/drivers/pcie/pcie_bcm2712.c>
     $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/drivers/pcie/pcie_stub.c>
-    $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/drivers/pcie/pcie_tegra194.c>
+    # Tegra234 PCIe C8 cold bring-up (#25): the sequence and its real ops
+    # build on every ARM64 platform (off Jetson the ops refuse) so the QEMU
+    # suite runs the sequence against a mock (test_pcie_tegra_cold.c).
+    $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/drivers/pcie/pcie_tegra194.c>
+    $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/drivers/pcie/pcie_tegra234_c8_cold.c>
     # PCIe C8 / RJ45 power guard and boot decision (#25). Every platform,
     # so test_c8_guard.c runs the refusal paths on QEMU; no MMIO.
     kernel/drivers/pcie/pcie_c8_guard.c
@@ -1192,6 +1196,8 @@ set(TEST_SOURCES
     # Camera C-API tests + Tegra234 clock-id static_asserts (#396).
     # Pure compile-time + small-buffer tests; runs on every platform.
     kernel/tests/test_camera.c
+    # PCIe C8 cold bring-up sequence against a mock (#25).
+    $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_pcie_tegra_cold.c>
     # SHA-256 NIST-vector tests for the vendored library — Stage 4
     # of #370 too, but platform-neutral (pure computation, no MMIO).
     kernel/tests/test_sha256.c

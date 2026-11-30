@@ -3,6 +3,17 @@
 Bare-metal access to the Tegra T234 PCIe root complex C8 from SLM-OS
 at EL2, needed to drive the RTL8168 NIC on the Super Developer Kit.
 
+**Status (30 November 2026):** The link trains after a UEFI-direct
+boot. SLM-OS brings C8 up from cold and reaches L0 (LTSSM 0x11, Gen1
+x1). It enumerates the RTL8168 (10EC:8168), puts its BARs where Linux
+does, and gets an MSI-X interrupt delivered. This held on 10 of 10
+cold boots on jetson-nano-2. The VDD_3V3_PCIE experiment shows why
+the April attempts stalled: with the supply off, the link stops at
+LTSSM 0x03, with the same APPL_DEBUG value 0x18 those attempts
+recorded. See "Cold bring-up after UEFI-direct boot (30 November
+2026)" at the end of this file. The paragraphs below describe the
+kexec path in April.
+
 **Status (25 April 2026):** Still blocked for the internal-RJ45 /
 PCIe route. Root cause remains **clock gating during kexec**, not CBB
 firewall as initially assumed. Linux's `pex2_c8_core` clock (via BPMP)
@@ -674,3 +685,92 @@ without re-discovering it.
  (scaffolding), ec979df (correct addressing + RC-cold evidence),
  1e02b78 (investigation doc + shutdown-is-NULL finding), plus this
  update adding the XHCI test.*
+
+---
+
+## Cold bring-up after UEFI-direct boot (30 November 2026)
+
+Builder C1 of the #25 loop, on jetson-nano-2 (UEFI 36.4.7, patched
+BL31), branch `nic-25/rtl8168-uefi`. Code:
+`kernel/drivers/pcie/pcie_tegra234_c8_cold.c` (sequence, ops table),
+`pcie_tegra194.c` (real ops), boot hook in `kernel/src/main.c` after
+`bpmp_init`, shell command `c8`. Evidence:
+`docs/evidence/nic-25/slmos/c1/`.
+
+### Sequence
+
+Linux's order: `tegra_pcie_config_controller`, `tegra_pcie_dw_host_init`,
+`dw_pcie_setup_rc` and `tegra_pcie_dw_start_link`. The order of the
+steps matters as much as the steps themselves:
+
+1. BPMP: power domain PCIEX4CA on, then MRQ_UPHY controller state 8 on.
+2. Turn vpcie3v3 on. Take the supply phandle from the firmware DTB
+   (`vpcie3v3-supply` → `regulator-vdd-3v3-pcie` → `gpio = <&gpio_aon 5 0>`
+   with `enable-active-high`, which is AON PAA.05) and drive the pin
+   high. Then wait 100 ms (T_PVPERL).
+3. Turn the core clock on and release the APB reset. APPL is
+   reachable from this point.
+4. Set HW_HOT_RST, run P2U power-on and calibration on both lanes, set
+   CFG_BASE, DM_TYPE=RP, SLCG, SYS_PRE_DET_STATE, ARCACHE and the
+   PINMUX REFCLK/CLKREQ bits, and set IATU_DMA_BASE.
+5. Release the core reset. DBI and the iATU are reachable from this
+   point.
+6. DBI host setup: the AMBA RRS response, EQ presets, ASPM timing,
+   speed (`max-link-speed` 3), width (`num-lanes` 2), N_FTS, iMSI-RX,
+   the type 1 header, and iATU OB1 (prefetchable), OB2 (MEM) and OB3
+   (I/O). Then set the core clock rate (BPMP grants 250 MHz) and enable
+   the APPL interrupts.
+7. Pulse PERST# with LTSSM_EN set, wait 100 ms, then poll LnkSta.DLLLA.
+8. Enumerate bus 1 through iATU OB0 with **Type 0** config, size and
+   assign the BARs, open the bridge windows, set common clock with a
+   retrain, and enable LTR. The old `pcie_tegra_probe_endpoint` used
+   Type 1 (CFG1) for bus 1, which the endpoint answers with UR.
+9. Self-test: set MSI-X entry 0 to the iMSI-RX address, enable MSI-X,
+   then raise the RTL8168 timer interrupt (TimeInt0/TCTR, IntrStatus
+   PCSTimeout). The DWC iMSI-RX vector 0 fires on GIC SPI 357 and the
+   handler counts it. TxPoll.FSWInt does not latch SWInt on this chip
+   while the MAC is idle, so the first self-test, which used FSWInt,
+   saw nothing.
+
+### Hypotheses, tests, results (one variable at a time)
+
+| # | Hypothesis | Test | Result |
+|---|------------|------|--------|
+| 1 | edk2 leaves APPL_PINMUX CLK_OUTPUT_IN_OVERRIDE_EN set, cutting REFCLK | Read APPL_PINMUX right after the APB reset release, before writing it | **Not the cause on this path.** It reads `0x00003800`: the APB reset returns APPL to its reset value, and bits 4/5 are clear. The cold run still clears both bits, as Linux leaves them (`0x1805`). |
+| 2 | VDD_3V3_PCIE (PAA.05) is off after UEFI and SLM-OS never turns it on | As found, before any write: GPIO ENABLE_CONFIG=0x3, OUTPUT_CONTROL=0x0, OUTPUT_VALUE=0x1 | UEFI leaves the supply **on** (`was_on=1` on every boot). Driving it is still needed on any path where it may be off (next row). |
+| 3 | The April "VDD cycle" experiment ran with the endpoint unpowered | `c8 off supply` (PAA.05 low), then `c8 up novreg noirq` | **Confirmed.** LTSSM 0x03, APPL_DEBUG `0x00000018`, LINK_STATUS `0x2`: the same values as April. With the next run, `c8 up noirq`, SLM-OS drives PAA.05 high and the link comes up at L0 in 100 ms. In April, unbinding `140a0000.pcie` turned the regulator off and nothing turned it back on. That experiment showed that a powered-down endpoint does not train. It did not show a firmware wedge. |
+| 4 | MSI delivery | First self-test (FSWInt) failed. Readback: the MSI-X table and control were correct, IntrStatus stayed 0, then a manual TimeInt0 run latched PCSTimeout | The RTL8168 did not raise SWInt; the route itself works. Switched to the timer interrupt: delivered on 10 of 10 boots, 6.95 ms after arming. |
+
+The kexec path stays as C4 implemented it: the guard refuses there.
+On a kexec boot `c8 up` refuses through `pcie_c8_bringup_guard`.
+
+### Measured (10 cold boots, labctl power_cycle → UEFI-direct)
+
+- L0 on 10 of 10 boots, Gen1 x1. RC 10de:229c, EP 10ec:8168. BAR4
+  `0x35_2800_0000` (16 KiB), BAR2 `0x35_2800_4000` (4 KiB), I/O BAR0
+  `0x2a10_1000`. MSI-X vector 0 was delivered on every boot.
+- From power_cycle return to the `pcie-c8: link up` line, on the host
+  clock: 57.6 / 60.8 / 61.7 s (min / median / max). The SLM-OS counter
+  at L0, which counts from SoC reset: 58.5 / 59.2 / 60.1 s. UEFI takes
+  most of that time.
+- The register dumps match Linux's field for field wherever SLM-OS
+  sets the field. The remaining differences are OS-assigned or live:
+  - interrupt line: Linux writes its virq number 189, SLM-OS leaves 255;
+  - MSI target address;
+  - PORT_DEBUG0, a live counter;
+  - APPL interrupt status bits: Linux has an "intr" handler that clears
+    them, SLM-OS does not;
+  - the endpoint's DevCtl MRRS: Linux's r8168 driver sets 4096, which
+    is C2's job.
+
+### Notes
+
+- After the board ran Linux, `jetson-uefi-deploy.sh` reboots it with
+  BootNext. That is a warm reset and the counter keeps running, so
+  the L0 time there is not comparable to a cold boot.
+- The MSI self-test interrupt arrives before `preempt_init`, so the IRQ
+  path prints `[preempt] IRQ taken pre-preempt_init ... bail` once per
+  boot. The handler still runs.
+- labctl: on boot 8 of the run, one `power_cycle` returned "Error
+  executing tool" and left the board off. A `power_on` recovered it, so
+  boot 8 is a power_on after more than 2 minutes off.

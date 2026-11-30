@@ -14,6 +14,9 @@
 #include "test_harness.h"
 #include "pcie_c8_guard.h"
 #include "boot_source.h"
+#if !defined(PLATFORM_X86_64)
+#include "pcie_tegra194.h"   /* C1 strong tegra_pcie_c8_is_powered() */
+#endif
 
 #include <stdint.h>
 #include <string.h>
@@ -169,14 +172,21 @@ static void test_uefi_boot_hook_rows_body(void)
 
 /*
  * The interim record (pcietrain after a successful host init) feeds the
- * weak default predicate. On Jetson, C1's strong
- * tegra_pcie_c8_is_powered() replaces that default once it lands, so
- * the row is checked off Jetson only.
+ * weak default predicate, which only x86-64 still links: on ARM64 C1's
+ * strong tegra_pcie_c8_is_powered() replaces it, and the record must not
+ * change the answer there.
  */
 static void test_note_powered_feeds_default_predicate_body(void)
 {
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-    TEST_IGNORE_MESSAGE("Jetson: tegra_pcie_c8_is_powered() may be C1's");
+#if !defined(PLATFORM_X86_64)
+    /* C1's strong tegra_pcie_c8_is_powered() (pcie_tegra234_c8_cold.c)
+     * links on every ARM64 platform: the interim record no longer feeds
+     * the predicate, only C1's own power-on does. */
+    pcie_c8_note_powered(true);
+    TEST_ASSERT_EQUAL_INT(tegra_pcie_c8_is_powered() ? PCIE_C8_OK
+                                                     : PCIE_C8_REFUSED_NOT_POWERED,
+                          pcie_c8_mmio_check());
+    pcie_c8_note_powered(false);
 #else
     pcie_c8_note_powered(false);
     TEST_ASSERT_EQUAL_INT(PCIE_C8_REFUSED_NOT_POWERED, pcie_c8_mmio_check());

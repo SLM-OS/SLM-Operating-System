@@ -1,0 +1,27 @@
+id: 10ec:8168
+revision: 15
+class: 020000
+header_type: 0
+command: 0x0407 I/O+ Mem+ BusMaster+ SERR- DisINTx+
+status: 0x0010 Cap+ INTx-
+cache_line: 16
+bar0: io 0x2a101000
+bar1: mem32 non-prefetchable 0x0
+bar2: mem64 non-prefetchable 0x40004000
+bar3: (upper half of bar2)
+bar4: mem64 non-prefetchable 0x40000000
+bar5: (upper half of bar4)
+interrupt_pin: INTA
+interrupt_line: 255
+capabilities: [40]PM [50]MSI [70]PCIe [b0]MSI-X [d0]VPD
+pm_state: D0
+msi: Enable- 64bit+ Maskable- Count=1/1 addr=0x0 data=0x0000
+pcie_type: Endpoint
+devctl: MPS=128 MRRS=512 RlxdOrd+ NoSnoop- ErrReport=0
+lnkcap: Speed 2.5GT/s Width x1 ASPM=3
+lnkctl: ASPM=0 CommClk+ LBMIE-
+lnksta: Speed 2.5GT/s Width x1 SlotClk+ DLActive-
+devctl2: LTR+
+lnkctl2: TargetSpeed 0
+msix: Enable+ Masked- Count=4 table=BAR4+0x0 pba=BAR4+0x800
+ext_capabilities: [100]AER [140]VC [160]DSN [170]LTR [178]L1SS

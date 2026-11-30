@@ -286,6 +286,7 @@ static int harness_run_suites(void)
     }
     RUN_SUITE(test_suite_pcie);
     RUN_SUITE(test_suite_bpmp);
+    RUN_SUITE(test_suite_pcie_tegra_cold);
     RUN_SUITE(test_suite_inference_device);
     RUN_SUITE(test_suite_hailo);
     RUN_SUITE(test_suite_hailo_trace);

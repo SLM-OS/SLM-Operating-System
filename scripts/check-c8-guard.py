@@ -36,6 +36,8 @@ ALLOW = {
     "kernel/mm/vmm.c",
     "kernel/drivers/pcie/pcie_tegra194.c",
     "kernel/drivers/pcie/pcie_tegra194.h",
+    "kernel/drivers/pcie/pcie_tegra234_c8_cold.c",
+    "kernel/tests/test_pcie_tegra_cold.c",
     "kernel/drivers/eth_rtl8169.c",
 }
 

@@ -123,6 +123,9 @@ int test_suite_pcie(void);
  * docs/jetson-pcie-investigation.md. */
 int test_suite_bpmp(void);
 
+/* PCIe C8 cold bring-up sequence against a mock (#25, ARM64 only). */
+int test_suite_pcie_tegra_cold(void);
+
 /* Inference-device abstraction tests (registry + fake backend;
  * cpu-mlp-specific cases gated on CONFIG_AI_SCHEDULER) */
 int test_suite_inference_device(void);
