@@ -40,7 +40,7 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
 | Comp | Status | Iter | Last critic verdict | Outstanding | Evidence |
 |------|--------|------|---------------------|-------------|----------|
 | Linux reference | ☐ all but flap | n/a | n/a | link flap (operator cue after noon 2026-11-30) | `linux-reference/bundle.json`, `raw/` |
-| C1 PCIe C8 cold bring-up | ☐ iter 1 built, critic round 1 running | 1 | pending | n/a | `slmos/c1/`, `slmos/c1/critic/`, slice tool `tools/c1_slice.py`, packet tool `tools/critic_packet.py` |
+| C1 PCIe C8 cold bring-up | ☐ iter 2 running (holds board) | 2 | R1 (SLM-OS=A): Linux better. link state =, enumeration Linux (MRRS 512 vs 4096, L1SS timing), iATU =, interrupt route Linux (1 self-test IRQ vs 162 real), supplies =, RC config Linux (AER root cmd 0, L1.1/L1.2 advertised, stale APPL L1_0_0), reliability = 10/10, link-up time Linux (60.83 vs 51.65 s median) | R1 fixes 1-11 sent: timeline+cut ~9 s, repeated IRQ self-test, AER 0x12C=7, L1SS cap/timing, MRRS 4096 (moved from C2), W1C APPL status, MSI groups 1-7 latched, EP UR mask, decode 0xB30 (LTR?), I/O BAR0 outside bridge window (shared defect, beat Linux) | `slmos/c1/` |
 | C2 RTL8168 driver | ☐ iter 1 started (code first, then board) | 1 | n/a | n/a | n/a |
 | C3 Network integration + perf | ☐🔗 | 0 | n/a | requires C1, C2, lab host | n/a |
 | C4 Robustness + boot paths | ☐🔗 code iter 1 merged (da13be36): guard API PCIE_C8_* -20..-24, kexec refusal, carrier contract in net_driver.h, check-c8-guard | 1 | n/a (no hardware evidence yet) | hw session (plan `slmos/c4/hw-plan.md`) requires C1+C2; C1 to add guard inside pcie_tegra_read_snapshot; C3 must resolve CDC-ECM vs RTL8168 single net_register_driver | `slmos/c4/` |
