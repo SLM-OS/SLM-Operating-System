@@ -178,6 +178,9 @@ struct tegra_pcie_c8_result {
     int      rc;
     enum tegra_pcie_c8_step step;
     int      bpmp_rc;              /* rc of the failing BPMP call */
+    int      asfound_pg;           /* PCIEX4CA state before the run (-1 unknown) */
+    int      asfound_clk;          /* core clock state before the run (-1 unknown) */
+    struct tegra_pcie_c8_gpio_state asfound_gpio; /* vpcie3v3 GPIO before the run */
     bool     supply_was_on;        /* vpcie3v3 GPIO read high before we drove it */
     bool     supply_driven;        /* we drove it on in this run */
     uint32_t pinmux_before;        /* APPL_PINMUX right after APB reset release */
@@ -273,6 +276,8 @@ int tegra_pcie_c8_msi_set_handler(uint32_t vec, void (*fn)(void *arg), void *arg
 void tegra_pcie_c8_msi_dispatch(uint32_t status);
 /* MSI-X/MSI target address the endpoint must write (0 until powered). */
 uint32_t tegra_pcie_c8_msi_addr(void);
+/* iMSI-RX vector 0 deliveries seen by the SPI handler since boot. */
+uint32_t tegra_pcie_c8_msi_count(void);
 
 /* Power C8 down again (the edk2 teardown minus L2), supply off too when
  * `supply_off`. Returns TEGRA_PCIE_OK or TEGRA_PCIE_ERR_*. */

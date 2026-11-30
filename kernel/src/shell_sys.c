@@ -12686,8 +12686,9 @@ int cmd_c8(int argc, char *argv[])
         struct tegra_pcie_c8_result r;
         tegra_pcie_c8_last_result(&r);
         uart_printf("  boot:        %s\r\n", boot_source_is_uefi() ? "UEFI-direct" : "direct/kexec");
-        uart_printf("  powered:     %u  link_up: %u\r\n", (unsigned)tegra_pcie_c8_is_powered(),
-                    (unsigned)tegra_pcie_c8_link_is_up());
+        uart_printf("  powered:     %u  link_up: %u  msi_vec0_count: %u\r\n",
+                    (unsigned)tegra_pcie_c8_is_powered(),
+                    (unsigned)tegra_pcie_c8_link_is_up(), (unsigned)tegra_pcie_c8_msi_count());
         c8_print_bpmp_state();
         c8_print_supply();
         /* PAA.05 pad (can0_en_paa5, AON pinmux +0x3028), always powered. */

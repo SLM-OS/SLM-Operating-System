@@ -162,6 +162,7 @@ static const uint16_t k_appl_status_regs[] = {
 #define   LNKSTA_NLW        0x03F0u
 #define   LNKSTA_LT         0x0800u
 #define   LNKSTA_DLLLA      0x2000u
+#define   LNKSTA_LBMS       0x4000u
 #define EXP_RTCTL           0x1C
 #define   RTCTL_PMEIE       0x0008u
 #define   RTCTL_CRSSVE      0x0010u
@@ -230,6 +231,9 @@ static const uint16_t k_appl_status_regs[] = {
 #define RTL_INTR_MASK           0x3C
 #define RTL_INTR_STATUS         0x3E
 #define   RTL_SWINT             0x0100u
+#define   RTL_PCS_TIMEOUT       0x4000u     /* TCTR reached TimeInt0 */
+#define RTL_TCTR                0x48        /* timer count, write restarts */
+#define RTL_TIMEINT0            0x58
 
 /* Linux values (tegra234 DT + of_data) */
 #define C8_CORE_CLK_HZ          500000000ULL  /* GEN4_CORE_CLK_FREQ */
@@ -812,6 +816,9 @@ static int c8_enumerate(const struct tegra_pcie_c8_ops *o, struct tegra_pcie_c8_
     /* Root port: CRS visibility + PME interrupt (pcie portdrv), LTR. */
     uint32_t pc = g_pcie_cap;
     dbi_write_rmw16(o, pc + EXP_RTCTL, 0, RTCTL_CRSSVE | RTCTL_PMEIE);
+    /* Error reporting enables (CERE/NFERE/FERE/URRE), as the AER port
+     * service leaves them. */
+    dbi_write_rmw16(o, pc + EXP_DEVCTL, 0, 0x000Fu);
 
     /* Endpoint: cache line 64 B, PCIe cap, LTR, common clock. */
     uint32_t cl = ep_rd(o, PCI_CACHE_LINE);
@@ -853,6 +860,9 @@ static int c8_common_clock(const struct tegra_pcie_c8_ops *o)
         o->udelay(5000);
         uint16_t sta = dbi_read16(o, pc + EXP_LNKSTA);
         if (!(sta & LNKSTA_LT) && (sta & LNKSTA_DLLLA)) {
+            /* The retrain sets LBMS (RW1C); clear it as the bandwidth
+             * notification handler does. */
+            dbi_write16(o, pc + EXP_LNKSTA, LNKSTA_LBMS);
             return TEGRA_PCIE_OK;
         }
     }
@@ -936,10 +946,15 @@ static int c8_irq_selftest(const struct tegra_pcie_c8_ops *o, struct tegra_pcie_
         return TEGRA_PCIE_ERR_IRQ;
     }
 
+    /* TxPoll.FSWInt does not latch SWInt on this RTL8168 (rev 0x15) while
+     * the MAC is idle (measured 2026-11-30); the chip timer does: arm
+     * TimeInt0, restart TCTR, and PCSTimeout fires. Both are enabled. */
     uint32_t before = __atomic_load_n(&g_msi_count, __ATOMIC_RELAXED);
     o->wr16(regs + RTL_INTR_STATUS, 0xFFFFu);
-    o->wr16(regs + RTL_INTR_MASK, RTL_SWINT);
+    o->wr16(regs + RTL_INTR_MASK, RTL_SWINT | RTL_PCS_TIMEOUT);
     uint64_t t0 = o->now_us();
+    o->wr32(regs + RTL_TIMEINT0, 0x100u);
+    o->wr32(regs + RTL_TCTR, 0);
     o->wr8(regs + RTL_TXPOLL, RTL_FSWINT);
     uint32_t waited = 0;
     while (__atomic_load_n(&g_msi_count, __ATOMIC_RELAXED) == before && waited < 100000u) {
@@ -948,7 +963,8 @@ static int c8_irq_selftest(const struct tegra_pcie_c8_ops *o, struct tegra_pcie_
     }
     uint64_t t1 = o->now_us();
     o->wr16(regs + RTL_INTR_MASK, 0);
-    o->wr16(regs + RTL_INTR_STATUS, RTL_SWINT);
+    o->wr32(regs + RTL_TIMEINT0, 0);
+    o->wr16(regs + RTL_INTR_STATUS, RTL_SWINT | RTL_PCS_TIMEOUT);
     r->irq_count = __atomic_load_n(&g_msi_count, __ATOMIC_RELAXED) - before;
     r->irq_wait_us = (uint32_t)(t1 - t0);
     return r->irq_count != 0 ? TEGRA_PCIE_OK : TEGRA_PCIE_ERR_IRQ;
@@ -1028,6 +1044,23 @@ static int c8_power_and_configure(const struct tegra_pcie_c8_ops *o,
     }
     uint32_t lanes = (dt->num_lanes >= 1 && dt->num_lanes <= 16) ? dt->num_lanes : 2;
     uint32_t speed = (dt->max_link_speed >= 1 && dt->max_link_speed <= 4) ? dt->max_link_speed : 3;
+
+    /* As found (BPMP queries only, no C8 MMIO). */
+    r->asfound_pg = -1;
+    r->asfound_clk = -1;
+    (void)o->pg_get(&r->asfound_pg);
+    (void)o->clk_is_enabled(&r->asfound_clk);
+    if (dt->vreg_gpio_base != 0) {
+        struct tegra_pcie_c8_gpio_state st = { 0 };
+        if (o->gpio_read(dt->vreg_gpio_base, &st) == 0 && st.valid) {
+            r->asfound_gpio = st;
+        }
+    }
+    INFO("pcie-c8: as found: PCIEX4CA pg=%d core clk=%d vpcie3v3 gpio "
+         "cfg=0x%x ctl=0x%x out=0x%x in=0x%x",
+         r->asfound_pg, r->asfound_clk, (unsigned)r->asfound_gpio.enable_config,
+         (unsigned)r->asfound_gpio.output_control, (unsigned)r->asfound_gpio.output_value,
+         (unsigned)r->asfound_gpio.input);
 
     r->step = C8_STEP_PG;
     brc = o->pg_set(true);
@@ -1876,4 +1909,9 @@ int tegra_pcie_c8_dump_dt_supplies(const struct tegra_pcie_c8_dt *dt,
         emit(ctx, line);
     }
     return TEGRA_PCIE_OK;
+}
+
+uint32_t tegra_pcie_c8_msi_count(void)
+{
+    return __atomic_load_n(&g_msi_count, __ATOMIC_RELAXED);
 }
