@@ -824,7 +824,7 @@ QEMU_NET := -device virtio-net-device,netdev=net0 \
 | x86-64 QEMU | Implemented | VirtIO PCI | `virtio_net_pci.c` |
 | Raspberry Pi 5 | Implemented | Cadence MACB/GEM via RP1 | `macb.c` |
 | Jetson Orin Nano | Implemented | USB CDC-ECM over retained Tegra XHCI root-hub handoff | `cdc_ecm.c` + `kernel/drivers/usb/xhci/*` |
-| Jetson Orin Nano (onboard RJ45) | In progress (#25) | Realtek RTL8168 on Tegra234 PCIe C8, cold bring-up after UEFI-direct boot | pending (`kernel/drivers/eth_rtl8169.c` is a probe-only scaffold) |
+| Jetson Orin Nano (onboard RJ45) | In progress (#25) | Realtek RTL8168 on Tegra234 PCIe C8, cold bring-up after UEFI-direct boot | `eth_rtl8169.c` (Jetson glue) + `eth_rtl8169_hw.c` (chip core) |
 
 ### Onboard RJ45 (Jetson, RTL8168 on PCIe C8, #25, in progress)
 
@@ -846,13 +846,45 @@ bring-up order and the Linux reference values are in
 | Part | State |
 |---|---|
 | PCIe C8 cold bring-up | *pending (#25 C1)* |
-| RTL8168 driver: MAC, PHY, descriptor rings, MSI-X | *pending (#25 C2)* |
+| RTL8168 driver: MAC, PHY, descriptor rings, MSI-X | ✅ on jetson-nano-2 (2026-11-30): MAC read, 1000/full autoneg, DHCP on eth0, 1000-ping 0 % loss; MAC registers match the Linux r8168 dump (see below) |
 | lwIP netif, DHCP, ping, TCP shell, telnet | eth0 netif beside usb0, DHCP on both, default-route policy ✅ in QEMU (see "Interfaces and routing"); hardware pending C2 |
 | iperf3-protocol server in SLM-OS; throughput against Linux | server ✅ against stock iperf3 3.16 in QEMU (TCP, UDP, `-R`); hardware throughput pending C2 |
 | 1 GiB bulk axis (`bulk_xfer.py` protocol) | ✅ in QEMU with sha match both ways; hardware pending C2 |
 | Shell command guards, kexec refusal, link-change handling | *pending (#25 C4)* |
 | Host check `make check-pcie-c8-cold-order` | ✅ in `make test`; reports "pending" until the C1 file exists |
-| QEMU suite `test_rtl8168_ring.c` (ring index, ownership, wraparound) | ✅ registered; its tests are ignored as pending until `kernel/drivers/eth_rtl8169_ring.h` exists |
+| QEMU suites `test_rtl8168_ring.c` (ring logic) and `test_rtl8168_hw.c` (chip core on a fake RTL8168H: init values, rings, IRQ, link events, recovery, checksum offload, EEE, dumps) | ✅ |
+
+#### RTL8168 driver (`eth_rtl8169_hw.c`, `eth_rtl8169.c`)
+
+- **Init sequence:** Realtek r8168 8.053.00 `CFG_METHOD_30` (TxConfig
+  `0x57100F80`, r8169 `VER_46`): exit OOB, hw init, EPHY, PHY parameters,
+  EEE (MAC + PHY, MMD 7.60 = 100TX|1000T), hw config, start, autoneg
+  10/100/1000 + pause. Realtek's MAC MCU patch and PHY RAM code are not
+  shipped (the chip reports PHY MCU code `0x0083` after UEFI).
+- **Interrupts:** MSI-X vector 0 through the DesignWare iMSI-RX,
+  IntrMask `0x013F` (r8168's `0x0115` plus LinkChg, RxErr, TxErr). The
+  handler acks, masks until `recv()`/`tx_reap()` find the RX ring empty,
+  reports carrier edges with `net_driver_link_event_from()` and wakes
+  `net_pump`. RX drops for lack of buffers reach
+  `net_stats_rx_no_buffers_inc()` from `tx_reap()`.
+- **Offloads:** TX checksums (IPv4 header, TCP/UDP over IPv4 and IPv6;
+  the driver seeds the pseudo-header sum like Linux's CHECKSUM_PARTIAL)
+  and RX checksum checking (bad frames dropped) via
+  `NET_DRV_F_*_CSUM_*`. No scatter-gather (one contiguous frame per
+  `send()`), no TSO.
+- **DMA:** rings and tally block in the NC region, packet buffers
+  cacheable with DC CVAC / CIVAC.
+- **C8 power:** every BAR2 access is bracketed by
+  `tegra_pcie_c8_access_begin()/_end()`; C8 power-off clears its flags
+  and waits for open brackets before PERST#. After `c8 off; c8 up` the
+  `rtl_watch` task re-opens the chip (C8 generation counter).
+- **Recovery (`rtl_watch`, 100 ms):** TX timeout (5 s with the NIC
+  owning a descriptor and the link up), RX stall (FIFO overflow / no
+  descriptors for 1 s while the NIC owns the ring head), SYSErr: chip
+  reset in task context (MAC stopped before the rings are re-armed; a
+  stuck CmdReset marks the device failed).
+- **Shell:** `rtl [status|stats|regs|phy|mmd|ethtool|dump|reset]`;
+  `rtl dump` feeds `docs/evidence/nic-25/tools/c2_capture.py`.
 
 Evidence (SLM-OS and Linux bundles in the same format) lives under
 `docs/evidence/nic-25/`. Results are added here as they are measured.

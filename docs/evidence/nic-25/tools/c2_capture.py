@@ -4,7 +4,7 @@
   c2_capture.py split <serial.log> <out_dir>
       Cut the `rtl dump` output (between the "=== rtl:<name> ===" markers)
       out of a serial capture and write <out_dir>/raw/rtl_mmio.txt,
-      rtl_phy.txt and ethtool.txt in the line formats of
+      rtl_phy.txt, rtl_mmd.txt and ethtool.txt in the line formats of
       linux_regs.sh (rtl_mmio.txt, rtl_phy.txt) and `ethtool <if>; -i;
       -c; -g; -k | grep ': on'` (ethtool.txt). The status and stats
       sections go to <out_dir>/raw/rtl_status.txt and rtl_stats.txt.
@@ -23,7 +23,7 @@ import os
 import re
 import sys
 
-SECTIONS = {"mmio": "rtl_mmio.txt", "phy": "rtl_phy.txt", "ethtool": "ethtool.txt",
+SECTIONS = {"mmio": "rtl_mmio.txt", "phy": "rtl_phy.txt", "mmd": "rtl_mmd.txt", "ethtool": "ethtool.txt",
             "status": "rtl_status.txt", "stats": "rtl_stats.txt"}
 MARK = re.compile(r"^=== rtl:(\w+) ===\s*$")
 PROMPT = re.compile(r"^(slmos>\s*)+")

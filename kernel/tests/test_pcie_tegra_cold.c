@@ -245,7 +245,16 @@ static void o_wr8(uintptr_t a, uint8_t v)
     (void)a;
     (void)v;
 }
-static void o_udelay(uint32_t us) { (void)us; }
+/* #25 C2: optional hook, so a test can end an endpoint access while
+ * power-off is waiting for it (another CPU leaving its BAR access). */
+static void (*m_udelay_hook)(void);
+static void o_udelay(uint32_t us)
+{
+    (void)us;
+    if (m_udelay_hook != NULL) {
+        m_udelay_hook();
+    }
+}
 static uint64_t g_now;
 static uint64_t o_now(void) { g_now += 10; return g_now; }
 static uint64_t o_counter(void) { return g_now; }
@@ -618,6 +627,66 @@ static void test_c8_msi_page_reserved_from_pmm(void)
     TEST_ASSERT_TRUE(n > 0);
 }
 
+/* ---- #25 C2: endpoint access users ---- */
+static int m_hook_calls, m_end_at_ev;
+
+static void end_access_after_5(void)
+{
+    if (++m_hook_calls == 5) {
+        m_end_at_ev = g_nev;
+        tegra_pcie_c8_access_end();
+    }
+}
+
+static bool is_perst_assert(const struct ev *e)
+{
+    return e->k == EV_WR && e->a == M_APPL && (e->v & 1u) == 0;   /* APPL_PINMUX */
+}
+
+static void test_c8_power_off_waits_for_endpoint_access(void)
+{
+    mock_reset();
+    struct tegra_pcie_c8_result r;
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_cold_run_ops(&mock_ops, NULL, &r));
+    uint32_t gen = tegra_pcie_c8_generation();
+    TEST_ASSERT_TRUE(tegra_pcie_c8_access_begin());
+    TEST_ASSERT_EQUAL_UINT32(1, tegra_pcie_c8_access_users());
+    uint32_t timeouts = tegra_pcie_c8_access_drain_timeouts();
+    g_nev = 0;
+    m_hook_calls = 0;
+    m_end_at_ev = -1;
+    m_udelay_hook = end_access_after_5;
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_power_off_ops(&mock_ops, false));
+    m_udelay_hook = NULL;
+    /* The user left first; no C8 register was touched before that. */
+    TEST_ASSERT_TRUE(m_end_at_ev >= 0);
+    int perst = first_index(is_perst_assert);
+    TEST_ASSERT_TRUE(perst >= m_end_at_ev);
+    for (int i = 0; i < m_end_at_ev; i++) {
+        TEST_ASSERT_FALSE(is_c8_mmio(&g_ev[i]));
+    }
+    TEST_ASSERT_EQUAL_UINT32(timeouts, tegra_pcie_c8_access_drain_timeouts());
+    /* After power-off nothing may start an access. */
+    TEST_ASSERT_FALSE(tegra_pcie_c8_access_begin());
+    TEST_ASSERT_EQUAL_UINT32(0, tegra_pcie_c8_access_users());
+    /* A new link-up is a new generation. */
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_cold_run_ops(&mock_ops, NULL, &r));
+    TEST_ASSERT_EQUAL_UINT32(gen + 1u, tegra_pcie_c8_generation());
+}
+
+static void test_c8_power_off_drain_is_bounded(void)
+{
+    mock_reset();
+    struct tegra_pcie_c8_result r;
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_cold_run_ops(&mock_ops, NULL, &r));
+    TEST_ASSERT_TRUE(tegra_pcie_c8_access_begin());
+    uint32_t timeouts = tegra_pcie_c8_access_drain_timeouts();
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_power_off_ops(&mock_ops, false));
+    TEST_ASSERT_EQUAL_UINT32(timeouts + 1u, tegra_pcie_c8_access_drain_timeouts());
+    tegra_pcie_c8_access_end();
+    TEST_ASSERT_EQUAL_UINT32(0, tegra_pcie_c8_access_users());
+}
+
 int test_suite_pcie_tegra_cold(void)
 {
     UNITY_BEGIN();
@@ -636,6 +705,8 @@ int test_suite_pcie_tegra_cold(void)
     RUN_TEST(test_c8_dump_formats_match_linux_capture);
     RUN_TEST(test_c8_dt_supplies_layout);
     RUN_TEST(test_c8_msi_page_reserved_from_pmm);
+    RUN_TEST(test_c8_power_off_waits_for_endpoint_access);
+    RUN_TEST(test_c8_power_off_drain_is_bounded);
     /* Leave the driver state as the boot found it. */
     m_bpmp_ok = true;
     (void)tegra_pcie_c8_power_off_ops(&mock_ops, false);
