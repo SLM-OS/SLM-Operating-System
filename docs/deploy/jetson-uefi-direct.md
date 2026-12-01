@@ -165,8 +165,9 @@ take the end of the disk from `sgdisk -p`.
 `scripts/jetson-uefi-deploy.sh` boots through "SLM-OS NVMe" with BootNext.
 An entry created with `-C` is not in BootOrder, so the F11 boot menu does
 not list it. The menu's SLM-OS option is a second entry, "SLM-OS Direct"
-(Boot0009 on jetson-nano-2), which sits in BootOrder after the UEFI Shell.
-It must point at the same NVMe file, or the menu boots something the deploy
+(Boot0009 on jetson-nano-2). In the as-found order it sat in BootOrder
+after the UEFI Shell; on jetson-nano-2 it is first since 2026-11-30
+(#25), so it is also the default boot there. It must point at the same NVMe file, or the menu boots something the deploy
 never updated. Until 2026-11-07 it pointed at `\EFI\BOOT\SLMOS.efi` on the
 SD card's L4T ESP (`mmcblk0p10`), an April 2026 build that stopped the
 board with a CBB "RAS Uncorrectable Error in IOB". To recreate it:
@@ -311,11 +312,20 @@ and 0.400 tok/s. The forward path is single-threaded, so `--threads 4` has no
 effect yet. EMC at 204 MHz gives 165.6 s and 0.384 tok/s, so memory clock is
 not what limits the CPU path. `slm load` does feel it: 590 ms at 204 MHz.
 
-To test cold boots with `boot_test`, copy the image to `\EFI\BOOT\BOOTAA64.efi`
-on the NVMe ESP so entry `0008` boots it on every power cycle. Return to Linux
-with `serial_send keys=["F11"]` at the firmware prompt, then `["Down", "Enter"]`
-for "UEFI SD Device", delete the file, and check that a power cycle reaches SD
-Linux.
+To test cold boots with `boot_test`:
+
+- **jetson-nano-2** (BootOrder `0009,0001,0008,...` since 2026-11-30):
+  a plain power cycle already boots `\EFI\SLMOS\SLMOS.efi` through
+  "SLM-OS Direct", so stage the image with `BOOT=none
+  scripts/jetson-uefi-deploy.sh <board-ip>` and run `boot_test`; no
+  `BOOTAA64.efi` is needed (entry `0008` is reached only if `0009` and
+  `0001` both fail). Afterwards reach SD Linux with F11 → "UEFI SD
+  Device" (see "Ways back to SD Linux" below).
+- **A board with the as-found order** (SD Linux first by fall-through,
+  e.g. jetson-nano-1): copy the image to `\EFI\BOOT\BOOTAA64.efi` on the
+  NVMe ESP so entry `0008` boots it on every power cycle. Return to Linux
+  through the boot manager (F11 → "UEFI SD Device", same procedure as
+  below), delete the file, and check that a power cycle reaches SD Linux.
 
 ---
 
@@ -479,14 +489,22 @@ gives the SLM-OS prompt with eth0 and usb0 leased within about 47 s.
 Ways back to SD Linux (path A verified before and after the change,
 path B before it):
 
-A. **Boot manager over serial.** Power cycle; the firmware prints
+A. **Boot manager over serial.** The firmware prints
    `F11   to enter Boot Manager Menu.` about 22 s after `power_cycle`
-   returns and waits only 5 s. Capture until that line, then send
-   `serial_send keys=["F11"]` five times. The labctl confirmation round
-   trip is too slow for the 5 s window, so obtain the `serial_send`
-   token before the power cycle. In the menu choose "UEFI SD Device"
-   (the second entry): `keys=["Down","Enter"]`. Verified: BootCurrent
-   0001, `/` on `/dev/mmcblk0p1`.
+   returns and waits only 5 s, and the labctl confirmation round trip is
+   slower than that. A `serial_send` confirmation token is single-use, so
+   confirm both calls before the power cycle:
+   1. one `serial_send` with `keys=["F11","F11","F11","F11","F11"]`
+      (labctl pauses between keys), and
+   2. one with `keys=["Down","Enter"]` (the boot manager menu also
+      times out, so this one is confirmed in advance too).
+
+   Then `power_cycle`, capture until the `Boot Manager` / `F11` prompt,
+   send call 1 at once, and when the menu shows, send call 2 to pick
+   "UEFI SD Device" (the second entry). Verified: BootCurrent 0001, `/`
+   on `/dev/mmcblk0p1`. That the extra F11s after the menu opens are
+   harmless has not been verified on hardware; a missed window boots
+   SLM-OS and costs another power cycle.
 B. **UEFI Shell.** Same menu, "UEFI Shell" (the fourth entry with this
    BootOrder); FS3 is the NVMe SLMOS-ESP. Type `FS3:` and then
    `\EFI\L4T\l4t.efi`, one short command per line. L4TLauncher boots the
@@ -1071,9 +1089,9 @@ where the two disagree.
 | `imx219: cam_i2c controller wedged at boot` | The boot-time cold run reached the controller but `tegra_i2c_init` timed out. `imx219` and captures return -7 at once, without retrying, until `slm.camera.imx219_session_reset()` from `lua-admin`, which reruns the cold sequence on next use |
 | `rj45: ... not started; no C8 access made (rc=-2N)` at boot | The RJ45 (RTL8168 on PCIe C8) boot step refused: -21 kexec boot (the RJ45 needs a UEFI-direct boot), -22 BPMP unavailable, -20 C8 not powered (its bring-up did not complete). `rtldiag` and `pcietrain` refuse the same way and return the code; no C8 register was touched (`kernel/drivers/pcie/pcie_c8_guard.h`, #25) |
 | `cdc_ecm: no USB device` after a UEFI boot | No connected USB2 root port at enumeration; check the `xhci: cold boot — device on USB2 PORTSC[...]` line |
-| Board stuck in SLM-OS on every power cycle | Expected on jetson-nano-2 since 2026-11-30 (BootOrder starts "SLM-OS Direct"). On another board: a `BOOTAA64.efi` reached the NVMe ESP, or BootOrder was changed. Either way, pick "UEFI SD Device" from the UEFI boot manager (F11 at the prompt, via `serial_send keys=["F11"]`, token obtained before the power cycle) and fix it from Linux |
+| Board stuck in SLM-OS on every power cycle | Expected on jetson-nano-2 since 2026-11-30 (BootOrder starts "SLM-OS Direct"). On another board: a `BOOTAA64.efi` reached the NVMe ESP, or BootOrder was changed. Either way, pick "UEFI SD Device" from the UEFI boot manager (F11 at the prompt: two `serial_send` calls confirmed before the power cycle, `keys=["F11","F11","F11","F11","F11"]` then `keys=["Down","Enter"]`, as in "Ways back to SD Linux", path A) and fix it from Linux |
 | `rtl` prints a refusal with -39 | The C8 endpoint is not usable: link down, or not enumerated since the last power-up or retrain (`c8 status` shows which). No register was read |
 | `GA10B cold bring-up stopped at step N` at boot | The log names the step; `nvgpu cold` resumes from it. `acr`/`pmu`/`falcons` failures print the falcon mailboxes and the PMU's RISC-V debug-buffer lines (`pmu-fw:`) |
 | `nvgpu cold check` FAIL, or `sched stats` / `eviction stats` show only fallbacks | `nvgpu cold` must reach `done=policies`; the boot log names a skipped kind (`sched-mlp-gpu:` / `eviction-qnet-gpu:` warnings: shader missing from the operator library, or AI_SCHED=OFF). `gpu debug on` traces each dispatch (slow: it prints under the dispatch lock) |
 | Network, telnet and the serial shell all stop, but the board is powered | CPU 0 is wedged with IRQs masked. `thermal log 2000` (start it first) keeps printing from another CPU: a frozen CPU 0 tick count names the stuck task. Look for a lock taken from an IRQs-off path while a preemptible task holds it (#1093) |
-| SD Linux does not come up (no SSH, silent console) | Recover without a re-flash: F11 at the firmware prompt (`serial_send keys=["F11"]`), choose UEFI Shell, run `FS3:\EFI\L4T\l4t.efi` (an L4TLauncher copy on the NVMe ESP, so it boots the NVMe rootfs), then mount `mmcblk0p1` from there and fix it. The UEFI Shell sees the SD ext4 rootfs read-only. Type one short command per line; long lines get mangled on this console |
+| SD Linux does not come up (no SSH, silent console) | Recover without a re-flash: F11 at the firmware prompt (pre-confirmed `serial_send keys=["F11","F11","F11","F11","F11"]`, as in path A), choose UEFI Shell, run `FS3:\EFI\L4T\l4t.efi` (an L4TLauncher copy on the NVMe ESP, so it boots the NVMe rootfs), then mount `mmcblk0p1` from there and fix it. The UEFI Shell sees the SD ext4 rootfs read-only. Type one short command per line; long lines get mangled on this console |

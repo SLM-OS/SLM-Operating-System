@@ -74,7 +74,7 @@ MSS, 256 pool pbufs, 2 MB heap, zero-copy tcp_write, SACK); RTL8168 rings
   `NET_TX_HELD`) and the per-netif checksum switch from
   `net_driver.features`; the descriptor side is C2's.
 
-## Iteration 3 (2026-12-01): timestamps, 1 MiB window, pump cadence
+## Iteration 3 (2026-11-30): timestamps, 1 MiB window, pump cadence
 
 Tree: `nic-25/rtl8168-uefi` at f158059f plus the C3 r3 changes. Image
 `slmos.bin` sha256 `404ae3eef9be36a5…` for every measurement below,

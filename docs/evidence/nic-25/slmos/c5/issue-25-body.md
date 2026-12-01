@@ -12,7 +12,7 @@ The RJ45 is **not** the Tegra EQOS MAC. It is a Realtek **RTL8168H** (PCI `10EC:
 
 ## Quality bar
 
-Match or beat stock Jetson Linux on the same board on every correctness and reliability axis, and reach **≥ 90 % of Linux iperf3 TCP throughput in both directions**. Both sides use the same tools and the same evidence format, and blind critics compare them. Offload capability and CPU per byte are judged but are not pass/fail floors (decision 2026-12-01).
+Match or beat stock Jetson Linux on the same board on every correctness and reliability axis, and reach **≥ 90 % of Linux iperf3 TCP throughput in both directions**. Both sides use the same tools and the same evidence format, and blind critics compare them. Offload capability and CPU per byte are judged but are not pass/fail floors (decision 2026-11-30).
 
 | Axis | SLM-OS | Linux |
 |---|---|---|

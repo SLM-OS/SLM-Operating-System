@@ -90,11 +90,11 @@ Before trusting any docs (CLAUDE.md "Verify live board state first"):
 1. **Get Linux up.** If the board is not already at its Linux login (for example, still running SLM-OS):
    - **jetson-nano-1** (cold boot still falls through to SD Linux): call `power_cycle(sbc_name)`, then `serial_capture(sbc_name, timeout=120, until_pattern="login:")`, about 60 s.
    - **jetson-nano-2:** a plain `power_cycle` boots UEFI-direct SLM-OS (BootOrder `0009,0001,...` since 2026-11-30, #25), so it reaches `slmos>`, not `login:`. That is not a broken board. Reach SD Linux through the UEFI boot manager instead (`docs/deploy/jetson-uefi-direct.md`, "Ways back to SD Linux", path A):
-     1. obtain the `serial_send` confirmation token for jetson-nano-2 BEFORE the power cycle (the firmware waits only 5 s for F11, and the confirmation round trip is slower than that);
+     1. BEFORE the power cycle, get the confirmation for two `serial_send` calls (a token is single-use; the firmware waits only 5 s for F11 and the menu also times out, while the confirmation round trip is slower than that): call A `serial_send(sbc_name, keys=["F11","F11","F11","F11","F11"])` (labctl pauses between keys) and call B `serial_send(sbc_name, keys=["Down","Enter"])`;
      2. `power_cycle(sbc_name)`;
      3. `serial_capture(sbc_name, timeout=60, until_pattern="Boot Manager")`: the firmware prints `F11   to enter Boot Manager Menu.` about 22 s after `power_cycle` returns;
-     4. `serial_send(sbc_name, keys=["F11"])` at once, up to five times, until the menu appears;
-     5. choose "UEFI SD Device", the second entry: `serial_send(sbc_name, keys=["Down", "Enter"])`;
+     4. send call A at once;
+     5. when the menu shows, send call B to choose "UEFI SD Device", the second entry (extra F11s after the menu opens have not been verified harmless on hardware; if the window is missed the board boots SLM-OS and needs another power cycle);
      6. `serial_capture(sbc_name, timeout=120, until_pattern="login:")`, then wait for ssh.
 2. **Copy, sync and kexec** with one Bash script. Keep it in the scratchpad, not the repo. It should:
    - wait for ssh;

@@ -4,7 +4,7 @@ Bare-metal access to the Tegra234 PCIe root complex C8 from SLM-OS at
 EL2, needed to drive the RTL8168 behind the RJ45 of the Super
 Developer Kit.
 
-**Status (December 2026): resolved for UEFI-direct boot.** SLM-OS
+**Status (November 2026): resolved for UEFI-direct boot.** SLM-OS
 brings C8 up from cold after a UEFI-direct boot, reaches L0 (LTSSM
 0x11, Gen1 x1), enumerates the RTL8168 (10EC:8168), places its BARs
 where Linux does and gets MSI-X interrupts delivered: 10 of 10 cold
@@ -84,7 +84,7 @@ described below.
 
 ---
 
-## Resolution: cold bring-up after UEFI-direct boot (November-December 2026)
+## Resolution: cold bring-up after UEFI-direct boot (November 2026)
 
 Work done by the #25 builder loop on jetson-nano-2 (UEFI 36.4.7,
 patched BL31), branch `nic-25/rtl8168-uefi`. Code:
@@ -905,7 +905,7 @@ without re-discovering it.
 ---
 
 *April investigation: 17-25 April 2026, branch `jetson-rtl8169-driver`.
- Resolution: November-December 2026, branch `nic-25/rtl8168-uefi`
+ Resolution: November 2026, branch `nic-25/rtl8168-uefi`
  (evidence `docs/evidence/nic-25/`).
  Cached Linux references: `~/slmos-ref/linux/linux-pcie-tegra194.c`,
  `~/slmos-ref/linux/linux-r8169-main.c`. See commits 856d6d2
