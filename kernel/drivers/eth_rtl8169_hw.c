@@ -634,6 +634,36 @@ void rtl_hw_ephy_config(struct rtl_hw *hw)
 #define ADV_1000_MASK   0x0300u
 #define ADV_1000FULL    0x0200u
 
+int rtl_hw_phy_advertise(struct rtl_hw *hw, uint32_t mbps)
+{
+    uint16_t adv_mode, gig_mode;
+    switch (mbps) {
+    case 0:    adv_mode = ADV_10_100_MASK; gig_mode = ADV_1000FULL; break;
+    case 1000: adv_mode = 0;               gig_mode = ADV_1000FULL; break;
+    case 100:  adv_mode = 0x0100u;         gig_mode = 0;            break;   /* 100FULL */
+    case 10:   adv_mode = 0x0040u;         gig_mode = 0;            break;   /* 10FULL */
+    default:   return RTL_E_INVAL;
+    }
+    rtl_mdio_write(hw, 0x1F, 0);
+    uint16_t adv = rtl_mdio_read(hw, MII_ADVERTISE);
+    adv = (uint16_t)((adv & ~(ADV_10_100_MASK | ADV_PAUSE_MASK)) | adv_mode | ADV_PAUSE_MASK);
+    uint16_t gig = rtl_mdio_read(hw, MII_CTRL1000);
+    gig = (uint16_t)((gig & ~ADV_1000_MASK) | gig_mode);
+    rtl_mdio_write(hw, MII_ADVERTISE, adv);
+    rtl_mdio_write(hw, MII_CTRL1000, gig);
+    rtl_mdio_write(hw, MII_BMCR, BMCR_ANENABLE | BMCR_ANRESTART);
+    return RTL_OK;
+}
+
+void rtl_hw_wol_disable(struct rtl_hw *hw)
+{
+    WR8(hw, RTL_CFG9346, RD8(hw, RTL_CFG9346) | RTL_CFG9346_UNLOCK);
+    WR8(hw, RTL_CONFIG3, RD8(hw, RTL_CONFIG3) & (uint8_t)~0x30u);    /* LinkUp, Magic */
+    WR8(hw, RTL_CONFIG5, RD8(hw, RTL_CONFIG5) & (uint8_t)~0x70u);    /* UWF, MWF, BWF */
+    eri_modify(hw, 0xDE, 1, BIT(0), 0);                              /* magic (8168E+) */
+    WR8(hw, RTL_CFG9346, RD8(hw, RTL_CFG9346) & (uint8_t)~RTL_CFG9346_UNLOCK);
+}
+
 void rtl_hw_phy_power(struct rtl_hw *hw, bool on)
 {
     rtl_mdio_write(hw, 0x1F, 0);
@@ -1172,6 +1202,7 @@ static int rtl_dev_open_locked(struct rtl_dev *dev)
     rtl_hw_irq_off(hw);
     (void)rtl_hw_exit_oob(hw);
     rtl_hw_init(hw);
+    rtl_hw_wol_disable(hw);
     rtl_hw_irq_off(hw);
     rc = rtl_hw_nic_reset(hw);
     if (rc != RTL_OK) {
@@ -2170,7 +2201,9 @@ void rtl_dump_phy(struct rtl_hw *hw, rtl_emit_fn emit, void *ctx)
         if (reg == 1u || reg == 6u) {
             /* BMSR and ANER hold latched bits (link-down latch, page
              * received) cleared by the read: report the second read, the
-             * current state, as the Linux dump (linux_regs.sh) does. */
+             * current state. linux_regs.sh reads once, but Linux's PHY
+             * layer has already cleared the latches by polling, so its
+             * value is the current state too. */
             v = rtl_phy_std_read(hw, reg);
         }
         uart_snprintf(line, sizeof(line), "PHY_REG%02u %u 0x%04X", (unsigned)reg,

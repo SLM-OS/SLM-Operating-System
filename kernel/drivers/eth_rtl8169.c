@@ -444,8 +444,9 @@ static bool rtl8169_probe_locked(void);
 static int rtl_open_chip(uint32_t gen)
 {
     __atomic_store_n(&g_c8_lost, 0, __ATOMIC_RELEASE);
-    __atomic_store_n(&g_rtl.carrier_ms, 0, __ATOMIC_RELAXED);
-    g_rtl.open_ms = now_ms();
+    uint32_t t_open = now_ms();
+    __atomic_store_n(&g_rtl.carrier_ms, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_rtl.open_ms, t_open != 0 ? t_open : 1u, __ATOMIC_RELEASE);
     int mrc = tegra_pcie_c8_msi_set_handler(0, rtl_msi_handler, &g_dev);
     int rc = rtl_dev_open(&g_dev);
     if (rc == RTL_OK && !mmio_ok()) {
@@ -698,9 +699,9 @@ static const struct net_driver rtl8169_driver = {
 
 static void rtl_link_event(bool up)
 {
-    if (up && __atomic_load_n(&g_rtl.carrier_ms, __ATOMIC_RELAXED) == 0) {
+    if (up && __atomic_load_n(&g_rtl.carrier_ms, __ATOMIC_ACQUIRE) == 0) {
         uint32_t t = now_ms();
-        __atomic_store_n(&g_rtl.carrier_ms, t != 0 ? t : 1u, __ATOMIC_RELAXED);
+        __atomic_store_n(&g_rtl.carrier_ms, t != 0 ? t : 1u, __ATOMIC_RELEASE);
     }
     net_driver_link_event_from(&rtl8169_driver, up);
 }
@@ -908,8 +909,13 @@ static void rtl_cmd_status(void)
 {
     const struct rtl_chip *c = &g_dev.hw.chip;
     struct rtl_link l = rtl_link_decode(g_dev.phystatus);
-    rtl_out("chip:      %s, TxConfig 0x%08x, XID 0x%03x, r8168 CFG_METHOD_%u, r8169 VER_%u\r\n",
-                 c->name, (unsigned)c->txconfig, (unsigned)c->xid,
+    /* TxConfig read now while the chip runs (duplex bits follow the
+     * link); otherwise the value read at probe. */
+    bool live = dev_running();
+    uint32_t txc = live ? g_io.rd32(g_io.ctx, RTL_TXCONFIG) : c->txconfig;
+    rtl_out("chip:      %s, TxConfig 0x%08x (%s), XID 0x%03x, r8168 CFG_METHOD_%u, "
+            "r8169 VER_%u\r\n",
+                 c->name, (unsigned)txc, live ? "now" : "at probe", (unsigned)c->xid,
                  (unsigned)c->r8168_cfg, (unsigned)c->r8169_mac_ver);
     rtl_out("pci:       %04x:%04x rev %02x, BAR2 0x%llx, BAR4 0x%llx, DevCtl 0x%04x (MRRS %u)\r\n",
                  g_rtl.pci_vendor, g_rtl.pci_device, g_rtl.pci_revision,
@@ -931,11 +937,12 @@ static void rtl_cmd_status(void)
     }
     rtl_out(" (PHYstatus 0x%02x), carrier %s\r\n", (unsigned)g_dev.phystatus,
                  rtl_dev_carrier(&g_dev) ? "on" : "off");
-    uint32_t cms = __atomic_load_n(&g_rtl.carrier_ms, __ATOMIC_RELAXED);
-    if (cms != 0) {
+    uint32_t oms = __atomic_load_n(&g_rtl.open_ms, __ATOMIC_ACQUIRE);
+    uint32_t cms = __atomic_load_n(&g_rtl.carrier_ms, __ATOMIC_ACQUIRE);
+    if (oms != 0 && cms != 0) {
         rtl_out("link-up:   first carrier %u ms after the driver opened the chip\r\n",
-                (unsigned)(cms - g_rtl.open_ms));
-    } else {
+                (unsigned)(cms - oms));
+    } else if (oms != 0) {
         rtl_out("link-up:   no carrier since the driver opened the chip\r\n");
     }
     rtl_out("rings:     tx %u (cur %u dirty %u) rx %u (cur %u), irq masked %u\r\n",
@@ -1071,11 +1078,13 @@ static void rtl_cmd_ethtool(void)
     if (l.up) {
         rtl_out("\tMDI-X: %s\r\n", (physr & 0x0002u) ? "off" : "on");
     }
-    /* Wake-on-LAN as the hardware is armed (firmware's setting, not
-     * changed by SLM-OS); decoded like r8168 rtl8168_get_hw_wol. */
+    /* Wake-on-LAN: SLM-OS configures none (no suspend/shutdown path
+     * with PME) and disarms what firmware left at open
+     * (rtl_hw_wol_disable); the Wake-on line is decoded from the
+     * registers like r8168 rtl8168_get_hw_wol, so it reads "d". */
     char wol[8];
     rtl_wol_string(hw, wol, sizeof(wol));
-    rtl_out("\tSupports Wake-on: pumbg\r\n");
+    rtl_out("\tSupports Wake-on: d\r\n");
     rtl_out("\tWake-on: %s\r\n", wol);
     rtl_out("\tLink detected: %s\r\n", l.up ? "yes" : "no");
     rtl_out("\r\n");
@@ -1118,12 +1127,14 @@ static void rtl_cmd_ethtool(void)
     /* Scatter-gather through net_driver send_sg only with RTL_TX_SG (off:
      * slower without TSO, see RTL_TX_SG); lwIP builds no segment larger
      * than the MSS (no TSO) and has no GRO. */
-    rtl_out("scatter-gather: %s\r\n", RTL_TX_SG ? "on" : "off");
-    rtl_out("\ttx-scatter-gather: %s\r\n", RTL_TX_SG ? "on" : "off");
+    rtl_out("scatter-gather: %s\r\n", RTL_TX_SG ? "on" : "off [fixed]");
+    rtl_out("\ttx-scatter-gather: %s\r\n", RTL_TX_SG ? "on" : "off [fixed]");
     rtl_out("tcp-segmentation-offload: off [fixed]\r\n");
     rtl_out("generic-segmentation-offload: off [fixed]\r\n");
     rtl_out("generic-receive-offload: off [fixed]\r\n");
-    rtl_out("rx-vlan-offload: %s\r\n", (cp & RTL_CPCMD_RXVLAN) ? "on" : "off");
+    /* Not switchable (no VLAN stack); tagged frames are filtered by
+     * VID in recv. */
+    rtl_out("rx-vlan-offload: %s [fixed]\r\n", (cp & RTL_CPCMD_RXVLAN) ? "on" : "off");
     /* lwIP is built without VLAN tagging (ETHARP_SUPPORT_VLAN 0), so no
      * frame ever asks for a tag: insertion cannot be used. */
     rtl_out("tx-vlan-offload: off [fixed]\r\n");
@@ -1413,6 +1424,34 @@ int cmd_rtl(int argc, char **argv)
         return rc;
     }
     bool no_regs = strcmp(sub, "status") == 0 || strcmp(sub, "stats") == 0;
+    if (strcmp(sub, "speed") == 0) {
+        uint32_t mbps = 0;
+        bool ok = argc == 3 && (strcmp(argv[2], "auto") == 0 ||
+                                (shell_parse_uint(argv[2], &mbps) == 0 &&
+                                 (mbps == 1000 || mbps == 100 || mbps == 10)));
+        if (!ok) {
+            shell_printf("usage: rtl speed 1000|100|10|auto (test only: autonegotiation "
+                         "advertising that mode, full duplex)\r\n");
+            return NET_E_INVAL;
+        }
+        if (!dev_running()) {
+            shell_printf("rtl: chip is %s\r\n", rtl_state_name(g_dev.state));
+            return NET_E_NO_DEVICE;
+        }
+        if (!tegra_pcie_c8_access_begin()) {
+            shell_printf("rtl: C8 endpoint not usable (%d)\r\n", TEGRA_PCIE_ERR_NO_LINK);
+            return TEGRA_PCIE_ERR_NO_LINK;
+        }
+        int rc = NET_E_BUSY;
+        if (rtl_dev_diag_begin(&g_dev)) {
+            rc = rtl_hw_phy_advertise(&g_dev.hw, mbps) == RTL_OK ? 0 : NET_E_INVAL;
+            rtl_dev_diag_end(&g_dev);
+        }
+        tegra_pcie_c8_access_end();
+        shell_printf("rtl: speed %s: %s\r\n", argv[2],
+                     rc == 0 ? "autonegotiation restarted (link drops and returns)" : "busy");
+        return rc;
+    }
     if (strcmp(sub, "linkflap") == 0) {
         uint32_t down_ms = 2000, ntx = 0;
         if (argc == 4 || argc > 5 ||
@@ -1500,7 +1539,7 @@ static int rtl_cmd_run(const char *sub)
         return rc;
     } else {
         rtl_out("usage: rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset|"
-                "linkflap]\r\n");
+                "linkflap|speed]\r\n");
         return NET_E_INVAL;
     }
     return 0;
