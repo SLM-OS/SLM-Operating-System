@@ -943,6 +943,7 @@ void iperf3d_poll(void)
         }
         if (g.prm.udp) {
             udp_send_paced(s, t);
+            net_request_fast_poll();   /* pacing runs from the poll */
         } else {
             sample_retransmits(s);
             tcp_stream_fill(s);

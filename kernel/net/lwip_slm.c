@@ -957,6 +957,11 @@ static err_t slm_netif_output(struct netif *netif, struct pbuf *p) {
                 s->stats.tx_busy++;
                 return ERR_MEM;
             }
+            if (ret == NET_E_LINK_DOWN) {
+                net_statistics.tx_no_carrier++;
+                s->stats.tx_no_carrier++;
+                return ERR_IF;
+            }
             if (ret < 0) {
                 net_statistics.tx_errors++;
                 s->stats.tx_errors++;
@@ -993,6 +998,13 @@ static err_t slm_netif_output(struct netif *netif, struct pbuf *p) {
         net_statistics.tx_busy++;
         s->stats.tx_busy++;
         return ERR_MEM;
+    }
+    if (ret == NET_E_LINK_DOWN) {
+        /* No carrier: dropped, not a fault. TCP retries from its RTO
+         * timer, UDP callers see the error; nothing loops on it. */
+        net_statistics.tx_no_carrier++;
+        s->stats.tx_no_carrier++;
+        return ERR_IF;
     }
     if (ret < 0) {
         net_statistics.tx_errors++;
@@ -1779,9 +1791,70 @@ void net_driver_tx_release(void *token)
     }
 }
 
+/* Test hook: make `t` the task net_driver_rx_wake() wakes (test
+ * kernels run no net_pump). Pass NULL to clear. */
+void net_test_set_pump_task(struct task *t)
+{
+    __atomic_store_n(&net_pump_task, t, __ATOMIC_RELEASE);
+}
+
 uint32_t net_get_rx_wake_count(void)
 {
     return __atomic_load_n(&net_rx_wakes, __ATOMIC_RELAXED);
+}
+
+/*
+ * net_pump cadence (#25). Both modes are NAPI-shaped: net_poll() drains
+ * each driver within its budget, and when a poll did no work the pump
+ * sleeps until a NIC interrupt calls net_driver_rx_wake() (the RTL8168
+ * MSI-X handler does, for RX and TX completions, and unmasks its
+ * interrupt only once its RX ring is empty), with 10 ms as the backstop
+ * for drivers without an interrupt (usb0, virtio-net) and for lwIP's
+ * timers (250 ms and coarser). A wake that lands before the pump goes
+ * to sleep is not lost: task_sleep_wake() leaves TASK_FLAG_WAKEUP_PENDING
+ * and the next sleep returns at once (test_pump_wake_not_lost).
+ *
+ *   NET_PUMP_POLL (default): poll again at once (yield) if the last poll
+ *     received or sent anything, so a paced sender (iperf3 UDP -R) keeps
+ *     going while it has work and sleeps when its quota is spent.
+ *   NET_PUMP_WAKE: poll again at once only if the last poll received
+ *     frames or an application asked (net_request_fast_poll()).
+ *
+ * Measured on jetson-nano-2 (docs/evidence/nic-25/slmos/c3/tuning-log.md):
+ * same throughput and ping in both modes; iperf3 CPU 78.6/33.3/57.6/26.3 %
+ * (TCP RX/TX, UDP RX/TX) in POLL vs 77.6/32.5/61.3/73.6 % in WAKE, whose
+ * fast-poll requests spin the UDP sender. So the pump does not busy-poll
+ * between packets in POLL; the CPU figure is per-packet work.
+ * `net pump [wake|poll]` switches at run time.
+ */
+static volatile int net_pump_mode = NET_PUMP_POLL;
+static volatile bool net_fast_poll_req;
+static uint64_t net_pump_sleeps;
+static uint64_t net_pump_yields;
+
+void net_request_fast_poll(void)
+{
+    net_fast_poll_req = true;
+}
+
+void net_pump_set_mode(int mode)
+{
+    net_pump_mode = (mode == NET_PUMP_POLL) ? NET_PUMP_POLL : NET_PUMP_WAKE;
+}
+
+int net_pump_get_mode(void)
+{
+    return net_pump_mode;
+}
+
+void net_pump_get_counts(uint64_t *yields, uint64_t *sleeps)
+{
+    if (yields) {
+        *yields = net_pump_yields;
+    }
+    if (sleeps) {
+        *sleeps = net_pump_sleeps;
+    }
 }
 
 void net_pump_task_entry(void *arg)
@@ -1795,19 +1868,26 @@ void net_pump_task_entry(void *arg)
      * (#1065). */
     lwip_core_check_arm(true);
     for (;;) {
+        net_fast_poll_req = false;
         net_poll();
         /* Non-atomic 64-bit reads: net_pump runs only on CPU 0 and is
-         * the main writer via net_poll. TX counts too (#25): a sender
-         * with nothing to receive (iperf3 -R, bulk send, UDP) must not
-         * be throttled to one poll per 10 ms. */
+         * the main writer via net_poll. */
         uint64_t rx = net_statistics.rx_packets;
         uint64_t tx = net_statistics.tx_packets;
-        if (rx != prev_rx || tx != prev_tx) {
-            prev_rx = rx;
-            prev_tx = tx;
+        bool again;
+        if (net_pump_mode == NET_PUMP_POLL) {
+            again = rx != prev_rx || tx != prev_tx;
+        } else {
+            again = rx != prev_rx || net_fast_poll_req;
+        }
+        prev_rx = rx;
+        prev_tx = tx;
+        if (again) {
+            net_pump_yields++;
             yield();
         } else {
-            sleep_ms(10);
+            net_pump_sleeps++;
+            sleep_ms(10);   /* net_driver_rx_wake() ends it early */
         }
     }
 }

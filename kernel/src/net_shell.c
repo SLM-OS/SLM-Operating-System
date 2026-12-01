@@ -6,6 +6,7 @@
 
 #include "net.h"
 #include "net_http.h"
+#include "net_driver.h"   /* net_get_rx_wake_count */
 #include "shell.h"
 #include "shell_internal.h"
 #include "shell_session.h"   /* MAX_TCP_SHELL_SESSIONS */
@@ -385,6 +386,25 @@ static int cmd_net(int argc, char *argv[]) {
         return 0;
     }
 
+    if (strcmp(argv[1], "pump") == 0) {
+        /* net pump [wake|poll]: net_pump cadence (#25 CPU-per-byte). */
+        if (argc >= 3 && strcmp(argv[2], "wake") == 0) {
+            net_pump_set_mode(NET_PUMP_WAKE);
+        } else if (argc >= 3 && strcmp(argv[2], "poll") == 0) {
+            net_pump_set_mode(NET_PUMP_POLL);
+        } else if (argc >= 3) {
+            shell_printf("Usage: net pump [wake|poll]\n");
+            return -1;
+        }
+        uint64_t y = 0, sl = 0;
+        net_pump_get_counts(&y, &sl);
+        shell_printf("net_pump: %s, yields %llu, sleeps %llu, irq wakes %u\n",
+                     net_pump_get_mode() == NET_PUMP_WAKE ? "wake" : "poll",
+                     (unsigned long long)y, (unsigned long long)sl,
+                     (unsigned)net_get_rx_wake_count());
+        return 0;
+    }
+
     if (strcmp(argv[1], "dhcpbench") == 0) {
         /* net dhcpbench <if> [n]: n lease measurements (#25 bench),
          * one JSON line each, same fields as the Linux reference. */
@@ -516,11 +536,12 @@ static int cmd_net(int argc, char *argv[]) {
             }
             struct net_stats st;
             net_get_stats_if(i, &st);
-            shell_printf("    RX %llu pkts %llu bytes (dropped %llu)  TX %llu pkts %llu bytes (errors %llu, ring-full retries %llu)\n",
+            shell_printf("    RX %llu pkts %llu bytes (dropped %llu)  TX %llu pkts %llu bytes (errors %llu, ring-full retries %llu, no-carrier drops %llu)\n",
                          (unsigned long long)st.rx_packets, (unsigned long long)st.rx_bytes,
                          (unsigned long long)st.rx_dropped,
                          (unsigned long long)st.tx_packets, (unsigned long long)st.tx_bytes,
-                         (unsigned long long)st.tx_errors, (unsigned long long)st.tx_busy);
+                         (unsigned long long)st.tx_errors, (unsigned long long)st.tx_busy,
+                         (unsigned long long)st.tx_no_carrier);
         }
         return 0;
     }

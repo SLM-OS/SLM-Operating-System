@@ -120,6 +120,17 @@ void net_poll(void);
  */
 void net_pump_task_entry(void *arg);
 
+/* net_pump cadence (see lwip_slm.c): POLL spins while traffic flows,
+ * WAKE sleeps between interrupts. */
+#define NET_PUMP_POLL 0
+#define NET_PUMP_WAKE 1
+void net_pump_set_mode(int mode);
+int  net_pump_get_mode(void);
+void net_pump_get_counts(uint64_t *yields, uint64_t *sleeps);
+/* Called from net_poll hooks that need the next poll at once (a paced
+ * sender with nothing to receive). */
+void net_request_fast_poll(void);
+
 /* -------------------------------------------------------------------------- */
 /* Network Interface Configuration                                             */
 /* -------------------------------------------------------------------------- */
@@ -400,6 +411,7 @@ struct net_stats {
     uint64_t rx_dropped;    /* Packets dropped at lwIP layer (pbuf alloc fail, input reject) */
     uint64_t rx_no_buffers; /* Packets dropped by driver: RX virtqueue post failed (no descriptor) */
     uint64_t tx_busy;       /* Sends refused because the driver TX ring was full (retried) */
+    uint64_t tx_no_carrier; /* Sends dropped because the driver reported no carrier */
 };
 
 /**
