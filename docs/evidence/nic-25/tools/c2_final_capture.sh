@@ -143,9 +143,11 @@ for f, k in (('tx', 'sum_sent'), ('rx', 'sum_received')):
 print(', '.join(out))
 PY
 )
-IMG=$(grep -m1 -o 'TxConfig 0x[0-9a-f]* ([a-z ]*)' "$R/rtl_status.txt")
+# Source tree the capture was taken from; the deployed image's boot banner
+# ("build <stamp> (<sha>)") must show the same SHA.
+IMG="dev tree $(git -C "$T" rev-parse --short HEAD)$(git -C "$T" diff --quiet || echo '-dirty')"
 python3 -I "$T/c2_capture.py" bundle "$R" "$OUT/bundle.json" \
- "--note=source=captured $(date -u +%F) by c2_final_capture.sh from the running image ($IMG in rtl_status.txt); per-step raw files: c2_counters, vlan_tests, linkflap_final, speed_checks" \
+ "--note=source=captured $(date -u +%F) by c2_final_capture.sh from the running image ($IMG; check against the boot banner); per-step raw files: c2_counters, vlan_tests, linkflap_final, speed_checks" \
  "--note=intr_mask=0x013F = r8168's 0x0115 (RxOK, TxOK, RxDescUnavail, SWInt) plus LinkChg (interrupt-driven link handling: TX stops at once on link loss; the 100 ms PHYstatus poll stays as backstop) and RxErr/TxErr (mainline r8169's NAPI event set, error completions processed and counted at once). rtl stats counts both (rx_err, tx_err on the irqs line); c2_counters.txt shows them across ping_1000 and both iperf3 runs" \
  "--note=phy_reg26_bit1=PHY reg 26 on page 0 is OCP 0xA434, Realtek's PHYSR (Linux realtek_main.c RTL_VND2_PHYSR: duplex bit 3, speed bits 5:4 and 10:9, master bit 11). Bit 1 is not defined in r8168 8.053, mainline r8169 or the Linux Realtek PHY driver; r8168's MDI/MDI-X status bit 1 is in page 0xA43 reg 0x1A, a different register (OCP 0xA444), which rtl ethtool reads for MDI-X. Reg 26 is a status register; its bit 1 has read 0 and 1 on both SLM-OS and Linux across captures" \
  "--note=wol=Supports Wake-on: d, Wake-on: d: SLM-OS has no suspend or shutdown path that keeps the NIC in D3 with PME, so it configures no wake; the open disarms what firmware armed (Config3 LinkUp/Magic, Config5 UWF/MWF/BWF, ERI 0xDE bit 0) and Wake-on is decoded from those registers. Linux reports pumbg / g" \

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """c2_tsh.py - #25 C2: run SLM-OS shell commands over one TCP shell session (port 2323).
 
-usage: tsh.py <host> <cmd> [<cmd> ...]   (a cmd 'sleep:<s>' waits on the host)
+usage: c2_tsh.py <host> <cmd> [<cmd> ...]   (a cmd 'sleep:<s>' waits on the host)
 Each command's output is printed after a '### <cmd> @<unix time>' line.
 """
 import socket
