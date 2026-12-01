@@ -662,12 +662,77 @@ static void test_rtl_recv_copies_frame_and_rearms(void)
     TEST_ASSERT_EQUAL_INT(0, rtl_dev_recv(&dev, out, sizeof(out)));
 }
 
+/* RX opts2 for a stripped tag: TCI byte-swapped, as the NIC writes it. */
+static uint32_t vlan_opts2(uint16_t vid, uint16_t pcp)
+{
+    uint16_t tci = (uint16_t)((pcp << 13) | (vid & 0x0FFFu));
+    return RTL_RX_VLAN_TAG | (uint32_t)(((tci & 0xFFu) << 8) | (tci >> 8));
+}
+
+static void test_rtl_rx_vlan_id_decode(void)
+{
+    TEST_ASSERT_EQUAL_UINT16(5, rtl_rx_vlan_id(vlan_opts2(5, 0)));
+    TEST_ASSERT_EQUAL_UINT16(0x123, rtl_rx_vlan_id(vlan_opts2(0x123, 7)));
+    TEST_ASSERT_EQUAL_UINT16(0, rtl_rx_vlan_id(vlan_opts2(0, 5)));
+    TEST_ASSERT_EQUAL_UINT16(4095, rtl_rx_vlan_id(vlan_opts2(4095, 0)));
+}
+
+/* A frame for VLAN 5 is not for SLM-OS (no VLAN stack): dropped and
+ * counted, never delivered as native. A priority-tagged frame (VID 0,
+ * PCP 5) is the untagged network's: delivered. */
+static void test_rtl_recv_vlan_filter_drops_vid_keeps_priority_tag(void)
+{
+    dev_up();
+    uint8_t vid5[80], prio[90], out[1600];
+    memset(vid5, 0x55, sizeof(vid5));
+    memset(prio, 0x66, sizeof(prio));
+    nic_rx(0, vid5, sizeof(vid5), 0, vlan_opts2(5, 0));
+    nic_rx(1, prio, sizeof(prio), 0, vlan_opts2(0, 5));
+    TEST_ASSERT_EQUAL_INT((int)sizeof(prio), rtl_dev_recv(&dev, out, sizeof(out)));
+    TEST_ASSERT_EQUAL_MEMORY(prio, out, sizeof(prio));
+    TEST_ASSERT_EQUAL_INT(0, rtl_dev_recv(&dev, out, sizeof(out)));
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.rx_vlan_dropped);
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.rx_packets);
+    TEST_ASSERT_EQUAL_UINT32(2, dev.rx.cur);
+    TEST_ASSERT_TRUE((t_rxd[0].opts1 & RTL_DESC_OWN) != 0);   /* slot back to the NIC */
+}
+
+/* RX descriptors exhausted with the consumer (net_poll) stalled: the
+ * first interrupt masks IntrMask (NAPI) and nothing unmasks it until the
+ * ring is drained, so RxDescUnavail cannot raise an interrupt storm. */
+static void test_rtl_rdu_with_stalled_consumer_raises_no_irq_storm(void)
+{
+    dev_up();
+    uint8_t pkt[60] = { 0 }, out[1600];
+    for (uint32_t i = 0; i < T_RX; i++) {
+        nic_rx(i, pkt, sizeof(pkt), 0, 0);       /* every slot host-owned */
+    }
+    w16(RTL_INTR_STATUS, RTL_INT_RX_OK | RTL_INT_RX_DESC_UNAV);
+    rtl_dev_irq(&dev);
+    TEST_ASSERT_EQUAL_HEX16(0, r16(RTL_INTR_MASK));
+    uint64_t irqs = dev.st.irqs;
+    /* The NIC keeps flagging RDU; TX reaps and watch steps run; the RX
+     * consumer does not. IntrMask stays 0 (no interrupt can fire). */
+    for (uint32_t t = 0; t < 20; t++) {
+        w16(RTL_INTR_STATUS, RTL_INT_RX_DESC_UNAV);
+        (void)rtl_dev_tx_reap(&dev);
+        (void)rtl_dev_watch(&dev, 100u * t);
+        TEST_ASSERT_EQUAL_HEX16(0, r16(RTL_INTR_MASK));
+    }
+    TEST_ASSERT_EQUAL_UINT64(irqs, dev.st.irqs);
+    TEST_ASSERT_EQUAL_UINT64(0, dev.st.resets);   /* host-owned ring head: not a stall */
+    /* The consumer drains: interrupts come back on. */
+    while (rtl_dev_recv(&dev, out, sizeof(out)) > 0) {
+    }
+    TEST_ASSERT_EQUAL_HEX16(RTL_IRQ_MASK, r16(RTL_INTR_MASK));
+}
+
 static void test_rtl_recv_drops_errors_vlan_fragments_and_oversize(void)
 {
     dev_up();
     uint8_t pkt[100] = { 1 }, out[64];
     nic_rx(0, pkt, 100, RTL_RX_RES | RTL_RX_CRC, 0);
-    nic_rx(1, pkt, 100, 0, RTL_RX_VLAN_TAG | 5u);
+    nic_rx(1, pkt, 100, 0, vlan_opts2(5, 0));
     nic_rx(2, pkt, 100, 0, 0);
     t_rxd[2].opts1 &= ~RTL_DESC_LAST_FRAG;
     nic_rx(3, pkt, 100, 0, 0);                    /* too big for `out` */
@@ -1851,6 +1916,9 @@ int test_suite_rtl8168_hw(void)
     RUN_TEST(test_rtl_tx_full_ring_busy_then_reap_frees);
     RUN_TEST(test_rtl_recv_copies_frame_and_rearms);
     RUN_TEST(test_rtl_recv_drops_errors_vlan_fragments_and_oversize);
+    RUN_TEST(test_rtl_rx_vlan_id_decode);
+    RUN_TEST(test_rtl_recv_vlan_filter_drops_vid_keeps_priority_tag);
+    RUN_TEST(test_rtl_rdu_with_stalled_consumer_raises_no_irq_storm);
     RUN_TEST(test_rtl_recv_budget_and_napi_irq_reenable);
     RUN_TEST(test_rtl_irq_acks_and_reports_link_once);
     RUN_TEST(test_rtl_link_status_reads_no_registers);

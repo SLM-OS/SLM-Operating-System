@@ -1545,10 +1545,12 @@ int rtl_dev_recv(struct rtl_dev *dev, void *out, size_t max)
             continue;
         }
         uint32_t opts2 = dev->rx.desc[slot].opts2;
-        if (opts2 & RTL_RX_VLAN_TAG) {
-            /* The NIC stripped an 802.1Q tag; SLM-OS has no VLAN
-             * interfaces, so the frame is not for it (as Linux does
-             * without a VLAN device). */
+        if ((opts2 & RTL_RX_VLAN_TAG) != 0 && rtl_rx_vlan_id(opts2) != 0) {
+            /* The NIC stripped an 802.1Q tag for a VLAN; SLM-OS has no
+             * VLAN interfaces, so the frame is not for it (Linux drops it
+             * too without a VLAN device). A priority-tagged frame (VID 0)
+             * belongs to the untagged network and is delivered, as
+             * Linux's vlan_do_receive treats VID 0. */
             STAT_INC(dev, rx_vlan_dropped);
             (void)rtl_rx_release(&dev->rx, addr, RTL_RX_BUF_SZ);
             continue;
@@ -2165,6 +2167,12 @@ void rtl_dump_phy(struct rtl_hw *hw, rtl_emit_fn emit, void *ctx)
     char line[48];
     for (uint32_t reg = 0; reg < 32; reg++) {
         uint16_t v = rtl_phy_std_read(hw, reg);
+        if (reg == 1u || reg == 6u) {
+            /* BMSR and ANER hold latched bits (link-down latch, page
+             * received) cleared by the read: report the second read, the
+             * current state, as the Linux dump (linux_regs.sh) does. */
+            v = rtl_phy_std_read(hw, reg);
+        }
         uart_snprintf(line, sizeof(line), "PHY_REG%02u %u 0x%04X", (unsigned)reg,
                       (unsigned)reg, (unsigned)v);
         emit(ctx, line);
