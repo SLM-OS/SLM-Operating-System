@@ -80,7 +80,8 @@ Dates are local (US Pacific). Raw capture headers inside evidence files may carr
 
 ## Lead to-do
 
-- ☐ 2026-11-30 integration: origin/main has not moved (git log HEAD..origin/main empty at 2e881131); build/test matrix running (make test, AI_SCHED=ON, test-qemu-uefi, check-braces, RASPI5, X86_64, default Jetson build).
+- ✅ 2026-11-30 integration matrix at 10f4ba7f (origin/main unmoved, no rebase needed): make test PASS, make test AI_SCHED=ON PASS, make kernel + test-qemu-uefi PASS (in-place, relocated, vetoed fallback, model delivery), check-braces 0 violations (12 configs), PLATFORM=RASPI5 build OK, PLATFORM=X86_64 build OK, default PLATFORM=JETSON_ORIN_NANO build OK: banner `build 20261201054517 (10f4ba7f)`, slmos.bin sha256 `bd8d2ab73c88354705eda0bdb437757f707bca18e70139c72e6344b28fbb6f7f`.
+- ☐ 2026-11-30 night: integration hardware run (no operator) delegated: deploy final image UEFI-direct, interleaved Linux/SLM-OS bench x3 with comparable whole-system CPU and counter deltas, C2 final capture, C1 register capture, boot_test x10 + timed cold boots; output docs/evidence/nic-25/final/.
 
 - ✅ 2026-11-30: Linux-side EEE via `ethtool --show-eee` (`linux-reference/raw/eee.txt`: enabled - active, Tx LPI 12 us, 100/1000 full both ends) and ERI 0x1E0 = 0x08000000 (`eri_1e0.txt`). MMD via MII ioctl reads all zeros under r8168, so it is not used. EP 0x70F is already in `cfg_ep.hex`.
 - ✅ 2026-11-30: Linux DHCP re-timed on the wire, first DISCOVER to ACK, x10 (`linux-reference/raw/dhcp_10_wire.jsonl`, tool `tools/dhcp_wire_time.py`): 0.030-0.044 s, median 0.036 s. That is the definition comparable to SLM-OS's in-stack DHCP-start-to-bound; the older `dhcp_10.jsonl` (whole `dhclient -1` run, median 0.235 s) is kept for the record.
