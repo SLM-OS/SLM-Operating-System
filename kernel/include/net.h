@@ -131,6 +131,17 @@ void net_pump_get_counts(uint64_t *yields, uint64_t *sleeps);
  * sender with nothing to receive). */
 void net_request_fast_poll(void);
 
+/* RX path: direct (driver copies into the lwIP pbuf) or copy (static
+ * buffer, then pbuf_take). See lwip_slm.c. */
+void net_rx_set_direct(bool direct);
+bool net_rx_get_direct(void);
+/* Checksum routine: fast (64-bit words) or ref (lwIP algorithm 2). */
+void slm_chksum_set_fast(bool fast);
+bool slm_chksum_get_fast(void);
+/* Network buffer copy: fast (8-byte words) or byte (kernel memcpy). */
+void slm_memcpy_set_fast(bool fast);
+bool slm_memcpy_get_fast(void);
+
 /* -------------------------------------------------------------------------- */
 /* Network Interface Configuration                                             */
 /* -------------------------------------------------------------------------- */

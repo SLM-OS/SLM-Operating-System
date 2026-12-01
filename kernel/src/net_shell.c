@@ -386,6 +386,48 @@ static int cmd_net(int argc, char *argv[]) {
         return 0;
     }
 
+    if (strcmp(argv[1], "rx") == 0) {
+        /* net rx [direct|copy]: RX copy path (#25 bulk receive). */
+        if (argc >= 3 && strcmp(argv[2], "direct") == 0) {
+            net_rx_set_direct(true);
+        } else if (argc >= 3 && strcmp(argv[2], "copy") == 0) {
+            net_rx_set_direct(false);
+        } else if (argc >= 3) {
+            shell_printf("Usage: net rx [direct|copy]\n");
+            return -1;
+        }
+        shell_printf("net rx: %s\n", net_rx_get_direct() ? "direct" : "copy");
+        return 0;
+    }
+
+    if (strcmp(argv[1], "memcpy") == 0) {
+        /* net memcpy [fast|byte]: copy routine for network buffers (#25). */
+        if (argc >= 3 && strcmp(argv[2], "fast") == 0) {
+            slm_memcpy_set_fast(true);
+        } else if (argc >= 3 && strcmp(argv[2], "byte") == 0) {
+            slm_memcpy_set_fast(false);
+        } else if (argc >= 3) {
+            shell_printf("Usage: net memcpy [fast|byte]\n");
+            return -1;
+        }
+        shell_printf("net memcpy: %s\n", slm_memcpy_get_fast() ? "fast" : "byte");
+        return 0;
+    }
+
+    if (strcmp(argv[1], "chksum") == 0) {
+        /* net chksum [fast|ref]: software checksum routine (#25). */
+        if (argc >= 3 && strcmp(argv[2], "fast") == 0) {
+            slm_chksum_set_fast(true);
+        } else if (argc >= 3 && strcmp(argv[2], "ref") == 0) {
+            slm_chksum_set_fast(false);
+        } else if (argc >= 3) {
+            shell_printf("Usage: net chksum [fast|ref]\n");
+            return -1;
+        }
+        shell_printf("net chksum: %s\n", slm_chksum_get_fast() ? "fast" : "ref");
+        return 0;
+    }
+
     if (strcmp(argv[1], "pump") == 0) {
         /* net pump [wake|poll]: net_pump cadence (#25 CPU-per-byte). */
         if (argc >= 3 && strcmp(argv[2], "wake") == 0) {
@@ -958,6 +1000,9 @@ static void bulk_print_status(void)
                  (unsigned long long)st.rx_us);
     print_mbits(st.stored, st.rx_us);
     shell_printf(" Mbit/s) sha256 %s\n", st.sha256_hex[0] ? st.sha256_hex : "-");
+    shell_printf("  to-DUT CPU: cpu0 %u.%u%%, all CPUs %u.%u%% of one CPU\n",
+                 (unsigned)(st.rx_cpu0_permille / 10), (unsigned)(st.rx_cpu0_permille % 10),
+                 (unsigned)(st.rx_cpuall_permille / 10), (unsigned)(st.rx_cpuall_permille % 10));
     shell_printf("  from-DUT: %llu bytes acked, %llu us (",
                  (unsigned long long)st.sent, (unsigned long long)st.tx_us);
     print_mbits(st.sent, st.tx_us);

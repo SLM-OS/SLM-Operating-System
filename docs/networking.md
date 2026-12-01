@@ -1236,6 +1236,26 @@ On jetson-nano-2 the default gigabit profile, the RTL8168 driver's
 exceed the Linux reference (table above); no knob was changed for the
 bench (`docs/evidence/nic-25/slmos/c3/tuning-log.md`).
 
+CPU cost of the receive path: `net_poll()` receives each frame straight
+into a `PBUF_POOL` pbuf (the old path copied it through a static buffer
+first), lwIP's checksum is `slm_chksum` (64-bit words, four per loop)
+and lwIP's `MEMCPY`/`SMEMCPY` and the bulk store use `slm_memcpy`
+(8-byte words, RAM only; the kernel `memcpy` copies byte by byte). Both
+live in `kernel/net/slm_chksum.c` and are checked against the reference
+algorithm in `test_tcp_paws.c`. On jetson-nano-2 they cut CPU 0 during
+a 1 GiB bulk receive from about 85% to about 70%. `net rx [direct|copy]`,
+`net chksum [fast|ref]` and `net memcpy [fast|byte]` switch each one at
+run time for A/B runs; `bulk status` prints CPU 0 and all-CPU use for
+the last receive (AI scheduler builds).
+
+The bulk sender must leave its socket send buffer to Linux autotuning.
+An explicit `SO_SNDBUF` is clamped to `net.core.wmem_max` (212992 on a
+stock host) and disables autotuning; with that ~416 KB buffer the
+sender's per-chunk file read and hash left the socket empty once per
+MiB in about half the runs (9.4-9.6 s per GiB instead of 9.13 s, with the
+receiver's 1 MiB window open throughout). `tools/bulk_xfer.py` no longer
+sets it (tuning-log.md, iteration 5).
+
 ### USB networking (Jetson, shipped path + archived bring-up)
 
 The Jetson USB CDC-ECM path tracked in #266 is now shipped for the

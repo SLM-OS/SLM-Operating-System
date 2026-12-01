@@ -75,6 +75,8 @@ struct bulk_status {
     uint64_t sent;            /* bytes acknowledged in the last from-DUT run */
     uint64_t tx_us;           /* connect .. last ACK */
     char     sha256_hex[65];  /* last to-DUT digest, "" if none */
+    uint32_t rx_cpu0_permille;   /* last to-DUT run: CPU 0 busy, x10 percent */
+    uint32_t rx_cpuall_permille; /* all CPUs' busy over one CPU's wall, x10 percent */
     const char *error;
 };
 

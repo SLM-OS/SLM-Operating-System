@@ -1,0 +1,12 @@
+# 1 GiB bulk_xfer.py send, test-pc -> jetson-nano-2 eth0, image 06747b6b, no capture
+# sender variant, run, seconds, Mbit/s, sha_match
+SO_SNDBUF=4MiB(clamped to wmem_max 212992) 1 9.178 935.9 True
+SO_SNDBUF=4MiB(clamped to wmem_max 212992) 2 9.607 894.1 True
+SO_SNDBUF=4MiB(clamped to wmem_max 212992) 3 9.490 905.1 True
+SO_SNDBUFFORCE=4MiB 1 9.129 941.0 True
+SO_SNDBUFFORCE=4MiB 2 9.128 941.0 True
+SO_SNDBUFFORCE=4MiB 3 9.129 941.0 True
+SO_SNDBUFFORCE=4MiB 4 9.129 941.0 True
+no-SO_SNDBUF(autotune) 1 9.129 941.0 True
+no-SO_SNDBUF(autotune) 2 9.128 941.0 True
+no-SO_SNDBUF(autotune) 3 9.129 941.0 True

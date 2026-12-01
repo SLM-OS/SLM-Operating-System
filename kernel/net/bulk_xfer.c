@@ -72,6 +72,30 @@ static struct {
     const char *error;
 } b;
 
+/* CPU use during the last to-DUT run (CONFIG_AI_SCHEDULER tick
+ * accounting): CPU 0 (net_pump) and all CPUs, percent of one CPU x10. */
+static uint64_t cpu_run0_a, cpu_runall_a, cpu_wall_a;
+static uint32_t cpu0_permille, cpuall_permille;
+
+static void cpu_sample(uint64_t *run0, uint64_t *runall, uint64_t *wall)
+{
+    *run0 = *runall = *wall = 0;
+#ifdef CONFIG_AI_SCHEDULER
+    uint32_t n = cpus_online;
+    for (uint32_t c = 0; c < n && c < MAX_CPUS; c++) {
+        struct cpu_runqueue *rq = sched_cpu_rq(c);
+        if (rq == NULL) {
+            continue;
+        }
+        *runall += rq->running_ticks;
+        if (c == 0) {
+            *run0 = rq->running_ticks;
+            *wall = rq->total_ticks;
+        }
+    }
+#endif
+}
+
 static uint64_t now_us(void)
 {
     uint64_t c = timer_get_count();
@@ -120,7 +144,7 @@ size_t bulk_store_write(uint8_t *const *ch, size_t nch, size_t chunk_bytes,
         if (n > len - done) {
             n = len - done;
         }
-        memcpy(ch[ci] + off, src + done, n);
+        slm_memcpy(ch[ci] + off, src + done, n);   /* RAM to RAM, word copy */
         done += n;
     }
     return done;
@@ -360,6 +384,7 @@ static err_t accept_cb(void *arg, struct tcp_pcb *newpcb, err_t err)
     b.sha_hex[0] = '\0';
     b.rx_t0_us = now_us();
     b.rx_us = 0;
+    cpu_sample(&cpu_run0_a, &cpu_runall_a, &cpu_wall_a);
     /* New job: reset the cursor before publishing the generation. */
     __atomic_store_n(&rx_stored, 0, __ATOMIC_RELEASE);
     __atomic_store_n(&rx_eof, false, __ATOMIC_RELEASE);
@@ -418,6 +443,13 @@ static void rx_try_reply(void)
     memcpy(b.sha_hex, line, SHA256_HEX_LEN);
     b.sha_hex[SHA256_HEX_LEN] = '\0';
     b.rx_us = now_us() - b.rx_t0_us;
+    {
+        uint64_t r0, ra, w;
+        cpu_sample(&r0, &ra, &w);
+        uint64_t dw = w - cpu_wall_a;
+        cpu0_permille = dw ? (uint32_t)((r0 - cpu_run0_a) * 1000u / dw) : 0;
+        cpuall_permille = dw ? (uint32_t)((ra - cpu_runall_a) * 1000u / dw) : 0;
+    }
     b.state = BULK_REPLIED;
     __atomic_store_n(&job_active, false, __ATOMIC_RELEASE);
 }
@@ -737,5 +769,7 @@ void bulk_get_status(struct bulk_status *out)
     out->tx_us = b.tx_us;
     memcpy(out->sha256_hex, b.sha_hex, sizeof(out->sha256_hex));
     out->error = b.error;
+    out->rx_cpu0_permille = cpu0_permille;
+    out->rx_cpuall_permille = cpuall_permille;
     lwip_core_unlock(lev);
 }

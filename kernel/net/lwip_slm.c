@@ -1569,6 +1569,47 @@ static int slot_input_frame(struct net_if_slot *s, const uint8_t *frame, size_t 
     return (int)len;
 }
 
+/*
+ * Hand a pbuf the driver already filled (the direct RX path) to lwIP.
+ * Core lock held by the caller (net_poll). Consumes p.
+ */
+static void slot_input_pbuf(struct net_if_slot *s, struct pbuf *p, size_t len)
+{
+    net_statistics.rx_packets++;
+    net_statistics.rx_bytes += len;
+    s->stats.rx_packets++;
+    s->stats.rx_bytes += len;
+    net_watchdog_note_rx();
+    if (s->dtr_armed) {
+        slot_dhcp_trace(s, (const uint8_t *)p->payload, len, false);
+    }
+    if (s->netif.input(p, &s->netif) != ERR_OK) {
+        pbuf_free(p);
+        net_statistics.rx_dropped++;
+        s->stats.rx_dropped++;
+    }
+}
+
+/*
+ * RX path (#25). direct (default): net_poll allocates a pool pbuf big
+ * enough for any frame (PBUF_POOL_BUFSIZE, one pbuf) and the driver's
+ * recv() copies the frame straight into it: one copy per frame from the
+ * driver's DMA buffer. copy (the r1-r3 path, kept for A/B): recv() into
+ * a static buffer, then pbuf_take() into a pool pbuf: two copies.
+ * `net rx [direct|copy]` switches at run time.
+ */
+static volatile bool rx_direct = true;
+
+void net_rx_set_direct(bool direct)
+{
+    rx_direct = direct;
+}
+
+bool net_rx_get_direct(void)
+{
+    return rx_direct;
+}
+
 /* Primary-interface form, kept for the test injector and older callers. */
 int net_input_frame_into_stack(const uint8_t *frame, size_t len)
 {
@@ -1696,6 +1737,24 @@ void net_poll(void) {
          * mid-loop; the frame is counted in rx_dropped and the loop
          * goes on (the driver's slot is already consumed). */
         for (;;) {
+            struct pbuf *p = NULL;
+            if (rx_direct) {
+                p = pbuf_alloc(PBUF_RAW, (u16_t)sizeof(rx_packet_buf), PBUF_POOL);
+                if (p != NULL && p->next != NULL) {
+                    pbuf_free(p);   /* pool pbufs smaller than a frame: copy path */
+                    p = NULL;
+                }
+            }
+            if (p != NULL) {
+                int len = drv->recv(p->payload, p->len);
+                if (len <= 0) {
+                    pbuf_free(p);
+                    break;   /* nothing more buffered; wait for next tick */
+                }
+                pbuf_realloc(p, (u16_t)len);
+                slot_input_pbuf(s, p, (size_t)len);
+                continue;
+            }
             int len = drv->recv(rx_packet_buf, sizeof(rx_packet_buf));
             if (len <= 0) {
                 break;   /* nothing more buffered; wait for next tick */

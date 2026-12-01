@@ -326,6 +326,19 @@
 /* Network Interfaces                                                          */
 /* -------------------------------------------------------------------------- */
 
+/* Internet checksum routine (#25): 64-bit-word summing instead of lwIP's
+ * 16-bit default; kernel/net/slm_chksum.c. Returns the same host-order,
+ * non-inverted sum as lwip_standard_chksum. */
+#include <stdint.h>
+uint16_t slm_chksum(const void *dataptr, int len);
+#define LWIP_CHKSUM                 slm_chksum
+/* Word-at-a-time copy for pbuf data (RAM only; the kernel memcpy is
+ * byte-wise). kernel/net/slm_chksum.c. */
+#include <stddef.h>
+void *slm_memcpy(void *dst, const void *src, size_t n);
+#define MEMCPY(dst, src, len)       slm_memcpy((dst), (src), (len))
+#define SMEMCPY(dst, src, len)      slm_memcpy((dst), (src), (len))
+
 /* TTL of every packet SLM-OS originates (TCP, UDP, ICMP echo replies,
  * raw). lwIP defaults to 255; 64 is what Linux and the BSDs use
  * (RFC 1700 "default TTL" recommendation) and what the Linux reference

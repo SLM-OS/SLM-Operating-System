@@ -178,3 +178,71 @@ After the measurements: `slmos.bin` sha256 `e50be06a150fc9cd…`, the same
 code with `net_pump` defaulting to poll (the A/B ran on 404ae3ee with
 `net pump poll` set at run time). Sanity on it: TCP 940 / 940 Mbit/s
 (5 s each way), ping 20 x 50 ms avg 0.208 ms.
+
+## Iteration 5: bulk to-DUT regression (9.66 s vs 9.14 s)
+
+Board jetson-nano-2, UEFI-direct, CPUs at 1728 MHz, eth0 only
+(`ifconfig usb0 down`), 1 GiB `bulk_xfer.py send` from test-pc.
+
+### What it was not
+
+Every DUT-side change was measured on its own, 3-5 runs each:
+
+| change (run-time switch) | runs (s) | CPU 0 |
+|---|---|---|
+| baseline: copy RX, lwIP checksum, byte memcpy | 9.15 9.66 9.59 | 83-87% |
+| direct RX + fast checksum + fast copy | 9.14 9.17 9.56 | ~70% |
+| direct RX + fast checksum, byte copy | 9.57 9.50 9.14 | ~70% |
+| hasher busy-polls instead of `sleep_ms(1)` (dropped) | 9.50 9.42 9.40 9.14 9.48 | ~68% |
+| ACK stretching, 16 MSS (dropped) | 9.24 9.14 9.34 9.16 | n/a |
+
+Every configuration was bimodal: some runs at 9.13-9.17 s, the rest at
+9.3-9.7 s. Lower CPU 0 did not move the split, so the DUT's CPU was not
+the limit.
+
+### Captures (test-pc side, `tcpdump -s 80`)
+
+The DUT's receive window was always 1,051,200 B, and no run had any
+retransmissions. In slow runs the sender's data stream stopped for
+about 2 ms (median 2.02 ms) every 9.44 ms, which is one stop per 1 MiB
+`sendall()` chunk at 888 Mbit/s. That made 717 stops over 1-8 s. The
+DUT's ACK stream showed matching 0.59 ms gaps, because no data arrived
+during them. A fast run had 8 sender stops over 1 s. So the sender
+stalled while the receiver had window open: the regression was on the
+sending side.
+
+### Cause
+
+`bulk_xfer.py` set `SO_SNDBUF` to 4 MiB. test-pc has
+`net.core.wmem_max = 212992`, which clamps that to a ~416 KB send buffer,
+and an explicit `SO_SNDBUF` also turns off autotuning (`tcp_wmem` max
+4 MiB). Between two `sendall()` calls the sender reads 1 MiB and hashes
+it (0.5 ms at its CPU's speed under the "powersave" governor, more when
+it has to wake up). With 416 KB buffered (3.5 ms at line rate), that
+sometimes drained the socket. test-pc has rebooted twice since iteration
+3 (2026-11-30 10:28 and 10:45). A raised `wmem_max` from before would not
+survive a reboot, which would explain why iteration 3 got 9.139 s with the
+same tool. That is an inference: no record of the earlier sysctl exists.
+
+Same image, same DUT state, without captures
+(`final/slmos/bulk_fix/sndbuf_ab.txt`):
+
+| sender | runs (s) |
+|---|---|
+| tool as committed (`SO_SNDBUF` 4 MiB, clamped) | 9.178 9.607 9.490 |
+| `SO_SNDBUFFORCE` 4 MiB (root) | 9.129 9.128 9.129 9.129 |
+| no `SO_SNDBUF` (autotuning) | 9.129 9.128 9.129 |
+
+The fix is in the tool: `SO_SNDBUF` is no longer set. The Linux
+reference's 9.13 s was taken with the old tool. A Linux receiver
+acknowledges GRO-coalesced bursts, so it sends far fewer ACKs and wakes
+the sender less often, which may have masked the clamp there. Rerunning
+the Linux to-DUT axis with the new tool keeps the comparison fair.
+
+### Kept on the DUT
+
+Direct RX into pool pbufs, `slm_chksum` and `slm_memcpy` stay. They cost
+nothing in throughput and save about 15 points of CPU 0. The hasher
+cadence and ACK stretching were reverted: neither changed the split, and
+ACK stretching did not even lower the ACK count (empty polls between
+frames flushed the delayed ACKs at about one per two segments).

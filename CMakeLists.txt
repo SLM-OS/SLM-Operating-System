@@ -1117,6 +1117,7 @@ set(KERNEL_SOURCES
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/net/iperf3_proto.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/net/iperf3d.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/net/bulk_xfer.c>
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/net/slm_chksum.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/src/net_http.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/src/net_shell.c>
     # TCP shell (multi-session) — requires lwIP; Plan §1.3 + §2

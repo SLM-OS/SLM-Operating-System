@@ -30,7 +30,12 @@ STORE = "/dev/shm/nic25_bulk.bin"
 def send(dut, path):
     h = hashlib.sha256()
     s = socket.create_connection((dut, 5002), timeout=30)
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4 << 20)
+    # No explicit SO_SNDBUF: Linux clamps the request to net.core.wmem_max
+    # (212992 on a stock test-pc, so a ~416 KB buffer) and an explicit
+    # value turns off send-buffer autotuning (tcp_wmem max 4 MiB). With
+    # the clamped buffer the per-chunk read + sha256 left the socket empty
+    # in about half the runs: 9.4-9.6 s instead of 9.13 s per GiB against
+    # the same receiver (slmos/c3/tuning-log.md, iteration 5).
     t0 = time.monotonic()
     n = 0
     with open(path, "rb") as f:
