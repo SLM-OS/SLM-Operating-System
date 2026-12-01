@@ -1288,6 +1288,7 @@ set(TEST_SOURCES
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_iperf3.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_bulk_xfer.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_netif_multi.c>
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_tcp_paws.c>
     # USB core tests (Phase 1 of #266). Platform-neutral — the mock
     # HCD has no real hardware dependency.
     kernel/tests/test_usb_core.c

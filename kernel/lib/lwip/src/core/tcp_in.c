@@ -91,6 +91,13 @@ struct tcp_pcb *tcp_input_pcb;
 static err_t tcp_process(struct tcp_pcb *pcb);
 static void tcp_receive(struct tcp_pcb *pcb);
 static void tcp_parseopt(struct tcp_pcb *pcb);
+#if LWIP_TCP_TIMESTAMPS
+/* SLM-OS #25 PAWS: set by tcp_parseopt() when the segment fails RFC 7323
+ * PAWS; tcp_process() then drops it with an ACK. */
+#include "lwip/sys.h"
+#include "tcp_paws.h"
+static u8_t tcp_paws_drop;
+#endif
 
 static void tcp_listen_input(struct tcp_pcb_listen *pcb);
 static void tcp_timewait_input(struct tcp_pcb *pcb);
@@ -851,6 +858,16 @@ tcp_process(struct tcp_pcb *pcb)
   pcb->persist_probe = 0;
 
   tcp_parseopt(pcb);
+
+#if LWIP_TCP_TIMESTAMPS
+  /* SLM-OS #25 PAWS (RFC 7323 5.3 R1): an old duplicate is not
+   * acceptable; acknowledge it and drop it. RSTs never get here (they
+   * are handled above). */
+  if (tcp_paws_drop) {
+    tcp_ack_now(pcb);
+    return ERR_OK;
+  }
+#endif
 
   if (flags & TCP_SYN) {
     /* accept SYN only in 2 states: */
@@ -1921,6 +1938,9 @@ tcp_parseopt(struct tcp_pcb *pcb)
 #endif
 
   LWIP_ASSERT("tcp_parseopt: invalid pcb", pcb != NULL);
+#if LWIP_TCP_TIMESTAMPS
+  tcp_paws_drop = 0;   /* SLM-OS #25 PAWS */
+#endif
 
   /* Parse the TCP MSS option, if present. */
   if (tcphdr_optlen != 0) {
@@ -1989,11 +2009,17 @@ tcp_parseopt(struct tcp_pcb *pcb)
           tsval |= (tcp_get_next_optbyte() << 24);
           if (flags & TCP_SYN) {
             pcb->ts_recent = lwip_ntohl(tsval);
+            pcb->ts_recent_ms = sys_now();   /* SLM-OS #25 PAWS */
             /* Enable sending timestamps in every segment now that we know
                the remote host supports it. */
             tcp_set_flags(pcb, TF_TIMESTAMP);
+          } else if ((pcb->flags & TF_TIMESTAMP) &&
+                     slm_tcp_paws_reject(lwip_ntohl(tsval), pcb->ts_recent,
+                                         sys_now(), pcb->ts_recent_ms)) {
+            tcp_paws_drop = 1;               /* SLM-OS #25 PAWS */
           } else if (TCP_SEQ_BETWEEN(pcb->ts_lastacksent, seqno, seqno + tcplen)) {
             pcb->ts_recent = lwip_ntohl(tsval);
+            pcb->ts_recent_ms = sys_now();   /* SLM-OS #25 PAWS */
           }
           /* Advance to next option (6 bytes already read) */
           tcp_optidx += LWIP_TCP_OPT_LEN_TS - 6;

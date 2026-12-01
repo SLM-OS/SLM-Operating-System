@@ -332,12 +332,16 @@ static int cmd_net(int argc, char *argv[]) {
             return -1;
         }
         for (uint32_t i = 1; i <= n; i++) {
-            uint64_t us = 0;
-            int rc = net_dhcp_measure_us(idx, 30000, &us);
+            struct net_dhcp_timing d;
+            int rc = net_dhcp_measure(idx, 30000, &d);
             if (rc != 0) {
                 shell_printf("{\"try\":%u,\"error\":\"%s\"}\n", (unsigned)i, net_strerror(rc));
                 continue;
             }
+            /* dhcp_s: on-the-wire DISCOVER -> ACK when both were seen
+             * (the Linux reference's definition), else start -> bound. */
+            uint64_t us = (d.discover_us != 0 && d.ack_us >= d.discover_us)
+                        ? d.ack_us - d.discover_us : d.bound_us - d.start_us;
             struct net_info info;
             char ip[16] = "0.0.0.0";
             int prefix = 0;
@@ -347,9 +351,18 @@ static int cmd_net(int argc, char *argv[]) {
                     prefix++;
                 }
             }
-            shell_printf("{\"try\":%u,\"dhcp_s\":%llu.%06llu,\"addr\":\"%s/%d\"}\n",
+            shell_printf("{\"try\":%u,\"dhcp_s\":%llu.%06llu,\"addr\":\"%s/%d\",",
                          (unsigned)i, (unsigned long long)(us / 1000000u),
                          (unsigned long long)(us % 1000000u), ip, prefix);
+            /* Phase offsets from dhcp_start, microseconds (0 = not seen). */
+            uint64_t z = d.start_us;
+            shell_printf("\"discover_us\":%llu,\"offer_us\":%llu,\"request_us\":%llu,"
+                         "\"ack_us\":%llu,\"bound_us\":%llu}\n",
+                         (unsigned long long)(d.discover_us ? d.discover_us - z : 0),
+                         (unsigned long long)(d.offer_us ? d.offer_us - z : 0),
+                         (unsigned long long)(d.request_us ? d.request_us - z : 0),
+                         (unsigned long long)(d.ack_us ? d.ack_us - z : 0),
+                         (unsigned long long)(d.bound_us ? d.bound_us - z : 0));
         }
         return 0;
     }
@@ -752,9 +765,10 @@ static void iperf3d_print_status(void)
         shell_printf("  last: %llu bytes in %llu us (", (unsigned long long)st.last_bytes,
                      (unsigned long long)st.last_us);
         print_mbits(st.last_bytes, st.last_us);
-        shell_printf(" Mbit/s) retransmits=%llu udp_lost=%lld/%lld%s%s\n",
+        shell_printf(" Mbit/s) retransmits=%llu udp_lost=%lld/%lld cpu=%u.%03u%%%s%s\n",
                      (unsigned long long)st.last_retransmits,
                      (long long)st.last_udp_lost, (long long)st.last_udp_packets,
+                     (unsigned)(st.last_cpu_milli / 1000), (unsigned)(st.last_cpu_milli % 1000),
                      st.last_error ? " error: " : "",
                      st.last_error ? st.last_error : "");
     }

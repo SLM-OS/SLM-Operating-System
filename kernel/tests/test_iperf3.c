@@ -511,6 +511,24 @@ static void test_udp_rx_loss_reorder_jitter(void)
     TEST_ASSERT_EQUAL_INT(-1, iperf3_udp_rx_packet(&rx, pkt, 8, false, 11));
 }
 
+static void test_cpu_util_percent_of_one_cpu(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(0, iperf3_cpu_milli(10, 0));
+    TEST_ASSERT_EQUAL_UINT32(0, iperf3_cpu_milli(0, 6000));
+    TEST_ASSERT_EQUAL_UINT32(50000, iperf3_cpu_milli(3000, 6000));    /* half a CPU */
+    TEST_ASSERT_EQUAL_UINT32(150000, iperf3_cpu_milli(9000, 6000));   /* 1.5 CPUs */
+    TEST_ASSERT_EQUAL_UINT32(33333, iperf3_cpu_milli(1, 3));
+    /* Formats as iperf3 expects. */
+    struct iperf3_results r;
+    memset(&r, 0, sizeof(r));
+    r.cpu_total_milli = 37125;
+    r.cpu_system_milli = 37125;
+    char buf[512];
+    TEST_ASSERT_TRUE(iperf3_results_format(&r, buf, sizeof(buf)) > 0);
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"cpu_util_total\":37.125,\"cpu_util_user\":0,"));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"cpu_util_system\":37.125,"));
+}
+
 static void test_udp_header_layout(void)
 {
     uint8_t b[16];
@@ -541,5 +559,6 @@ int test_suite_iperf3(void)
     RUN_TEST(test_udp_handshake_bytes);
     RUN_TEST(test_udp_rx_loss_reorder_jitter);
     RUN_TEST(test_udp_header_layout);
+    RUN_TEST(test_cpu_util_percent_of_one_cpu);
     return UnityEnd();
 }

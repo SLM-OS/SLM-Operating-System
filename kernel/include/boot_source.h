@@ -78,13 +78,17 @@ extern volatile uint64_t slmos_ts_kernel_entry;
 /*
  * Set by efi_stub_entry once it has copied the image to the link
  * address and zeroed the BSS with the caches on (#25); boot.S then
- * skips its caches-off copy and BSS clear. Defined in main.c, .data
- * (non-zero initialiser): SLMOS_PRERELOCATED_NO on every other path.
- * boot.S reads it as a 32-bit word and compares with 2.
+ * skips its caches-off copy and BSS clear. Only when
+ * efi_prereloc_allowed() said so before ExitBootServices (destination
+ * all EfiConventionalMemory, UEFI's stack clear of it); otherwise it
+ * stays SLMOS_PRERELOCATED_NO and boot.S does both, caches off, as the
+ * fallback. Defined in main.c, .data (non-zero initialiser). boot.S
+ * reads it as a 32-bit word (efi_prereloc.h).
  */
-#define SLMOS_PRERELOCATED_NO   1u
-#define SLMOS_PRERELOCATED_DONE 2u
+#include "efi_prereloc.h"
 extern volatile uint32_t slmos_efi_prerelocated;
+_Static_assert(SLMOS_PRERELOCATED_DONE == 2 && SLMOS_PRERELOCATED_NO == 1,
+               "boot.S compares slmos_efi_prerelocated with these values");
 
 static inline uint64_t slmos_read_counter(void)
 {

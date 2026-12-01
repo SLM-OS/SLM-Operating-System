@@ -26,17 +26,21 @@
  *
  * Two profiles:
  *
- *   gigabit (Jetson Orin Nano RJ45, QEMU virt): sized for 1 Gb/s with
- *     a sub-millisecond RTT. TCP window 128 segments (~187 KB) with
- *     RFC 7323 window scaling (shift 3, so up to 512 KB is expressible),
- *     send buffer 128 segments, zero-copy tcp_write (no single-pbuf
- *     flattening inside lwIP: the netif output copies the chain once
- *     into the driver's buffer anyway), SACK on the receive side.
+ *   gigabit (Jetson Orin Nano RJ45, QEMU virt): sized for 1 Gb/s up to
+ *     ~8 ms RTT. TCP receive window and send buffer 720 segments
+ *     (1,051,200 B, >= 1 MiB; 5 ms at 1 Gb/s is 625 KB) with RFC 7323
+ *     window scaling (shift 5, up to 2 MB expressible) and timestamps
+ *     (RFC 7323 PAWS: at 1 Gb/s the sequence space wraps in ~34 s, less
+ *     than 2*MSL; see kernel/net/tcp_paws.h), zero-copy tcp_write (no
+ *     single-pbuf flattening inside lwIP), SACK on the receive side.
+ *     The receiver frees in-order data at once, so the window costs
+ *     pool pbufs only for out-of-order data, capped at
+ *     SLM_NET_OOSEQ_MAX_PBUFS so reordering cannot starve RX.
  *     Target from the Linux reference on the same board: >= 847.3
  *     Mbit/s DUT-RX and >= 838.4 Mbit/s DUT-TX with iperf3 (90% of
  *     941.4 / 931.5). QEMU uses it so `make test` exercises it.
- *     Memory: MEM_SIZE 2 MB + 256 pool pbufs (384 KB) + segment and
- *     pbuf-ref pools (~100 KB): small against 1 GB (QEMU) or 8 GB.
+ *     Memory: MEM_SIZE 4 MB + 1024 pool pbufs (~1.6 MB) + segment and
+ *     pbuf-ref pools (~150 KB): small against 1 GB (QEMU) or 8 GB.
  *
  *   default (Pi 5, x86-64): the pre-#25 values, unchanged, because
  *     neither was re-measured on hardware for #25.
@@ -53,19 +57,25 @@
 
 #if SLM_NET_PROFILE_GIGABIT
 #ifndef SLM_NET_MEM_SIZE
-#define SLM_NET_MEM_SIZE            (2 * 1024 * 1024)
+#define SLM_NET_MEM_SIZE            (4 * 1024 * 1024)
 #endif
 #ifndef SLM_NET_PBUF_POOL_SIZE
-#define SLM_NET_PBUF_POOL_SIZE      256
+#define SLM_NET_PBUF_POOL_SIZE      1024
 #endif
 #ifndef SLM_NET_TCP_WND_SEGS
-#define SLM_NET_TCP_WND_SEGS        128
+#define SLM_NET_TCP_WND_SEGS        720
 #endif
 #ifndef SLM_NET_TCP_SND_BUF_SEGS
-#define SLM_NET_TCP_SND_BUF_SEGS    128
+#define SLM_NET_TCP_SND_BUF_SEGS    720
 #endif
 #ifndef SLM_NET_WND_SCALE
-#define SLM_NET_WND_SCALE           3   /* 0 disables RFC 7323 scaling */
+#define SLM_NET_WND_SCALE           5   /* 0 disables RFC 7323 scaling */
+#endif
+#ifndef SLM_NET_TCP_TIMESTAMPS
+#define SLM_NET_TCP_TIMESTAMPS      1
+#endif
+#ifndef SLM_NET_OOSEQ_MAX_PBUFS
+#define SLM_NET_OOSEQ_MAX_PBUFS     768  /* leaves 256 pool pbufs for RX ingress */
 #endif
 #ifndef SLM_NET_TX_SINGLE_PBUF
 #define SLM_NET_TX_SINGLE_PBUF      0
@@ -94,6 +104,12 @@
 #endif
 #ifndef SLM_NET_TCP_SACK_OUT
 #define SLM_NET_TCP_SACK_OUT        0
+#endif
+#ifndef SLM_NET_TCP_TIMESTAMPS
+#define SLM_NET_TCP_TIMESTAMPS      0
+#endif
+#ifndef SLM_NET_OOSEQ_MAX_PBUFS
+#define SLM_NET_OOSEQ_MAX_PBUFS     0    /* lwIP default: no cap */
 #endif
 #endif
 #ifndef SLM_NET_TCP_MSS
@@ -247,6 +263,13 @@
 #endif
 #if SLM_NET_TCP_SACK_OUT
 #define LWIP_TCP_SACK_OUT           1
+#endif
+/* RFC 7323 timestamps: lwIP echoes TSval and, with the SLM-OS patch in
+ * tcp_in.c (tcp_paws.h), drops segments that fail PAWS. RTT is still
+ * sampled by lwIP's one-segment timer, not from TSecr (RTTM). */
+#define LWIP_TCP_TIMESTAMPS         SLM_NET_TCP_TIMESTAMPS
+#if SLM_NET_OOSEQ_MAX_PBUFS > 0
+#define TCP_OOSEQ_MAX_PBUFS         SLM_NET_OOSEQ_MAX_PBUFS
 #endif
 /* lwIP's default low-water mark is TCP_SND_BUF / 2, which no longer
  * fits its u16_t type once the send buffer passes 64 KB. The sent

@@ -157,6 +157,7 @@ int test_suite_net_link(void);
 int test_suite_netif_multi(void);
 int test_suite_iperf3(void);
 int test_suite_bulk_xfer(void);
+int test_suite_tcp_paws(void);
 
 /* USB core tests (platform-neutral; Phase 1 of #266) */
 int test_suite_usb_core(void);

@@ -336,6 +336,11 @@ int tegra_pcie_c8_power_off(bool supply_off);
 /* One INFO line with the boot timeline (stub entry/exit, kernel entry,
  * cold-run start, powered, PERST# deassert, L0) in seconds from SoC reset. */
 void tegra_pcie_c8_print_timeline(const struct tegra_pcie_c8_result *r);
+/* The same line ("timeline s: ...") into buf, for the shell's `c8
+ * status` (which prints through the session, serial or TCP). False and
+ * buf untouched when the result has no counter frequency. */
+bool tegra_pcie_c8_format_timeline(char *buf, size_t len,
+                                   const struct tegra_pcie_c8_result *r);
 
 /* Copy of the last run's result (ran == false if none). */
 void tegra_pcie_c8_last_result(struct tegra_pcie_c8_result *out);
