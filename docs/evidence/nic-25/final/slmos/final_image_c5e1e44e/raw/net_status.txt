@@ -1,0 +1,17 @@
+### net status @1796165985.801
+net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: 192.168.4.93
+    Link: connected
+    DHCP bound at: 46.101018 s (boot clock)
+    Link changes: up=1 down=0 replayed=0 driver_events=1 dhcp_restarts=0 last_ms=46061
+    RX 67 pkts 7126 bytes (dropped 0)  TX 6 pkts 868 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+  Interface: usb0
+    IP Address: 192.168.4.5
+    Link: connected
+    DHCP bound at: 45.969309 s (boot clock)
+    Link changes: up=1 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=45923
+    RX 130 pkts 21919 bytes (dropped 0)  TX 19 pkts 2682 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+slmos> 

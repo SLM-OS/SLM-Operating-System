@@ -1,0 +1,1420 @@
+[Captured 1419 lines in 44.0s, pattern 'slmos>|PANIC|Unhandled Exception' matched]
+��
+[0000.063] I> MB1 (version: 1.4.0.4-t234-54845784-e89ea9bc)
+[0000.068] I> t234-A01-1-Silicon (0x12347) Prod
+[0000.072] I> Boot-mode : Coldboot
+[0000.076] I> Entry timestamp: 0x00000000
+[0000.079] I> last_boot_error: 0x0
+[0000.083] I> BR-BCT: preprod_dev_sign: 0
+[0000.086] I> rst_source: 0x0, rst_level: 0x0
+[0000.090] I> Task: SE error check
+[0000.094] I> Task: Bootchain select WAR set
+[0000.098] I> Task: Enable SLCG
+[0000.100] I> Task: CRC check
+[0000.103] I> Task: Initialize MB2 params
+[0000.108] I> MB2-params @ 0x40060000
+[0000.111] I> Task: Crypto init
+[0000.114] I> Task: Perform MB1 KAT tests
+[0000.118] I> Task: NVRNG health check
+[0000.121] I> NVRNG: Health check success
+[0000.125] I> Task: MSS Bandwidth limiter settings for iGPU clients
+[0000.131] I> Task: Enabling and initialization of Bandwidth limiter
+[0000.137] I> No request to configure MBWT settings for any PC!
+[0000.143] I> Task: Secure debug controls
+[0000.147] I> Task: strap war set
+[0000.150] I> Task: Initialize SOC Therm
+[0000.154] I> Task: Program NV master stream id
+[0000.158] I> Task: Verify boot mode
+[0000.164] I> Task: Alias fuses
+[0000.167] W> FUSE_ALIAS: Fuse alias on production fused part is not supported.
+[0000.175] I> Task: Print SKU type
+[0000.178] I> FUSE_OPT_CCPLEX_CLUSTER_DISABLE = 0x000001c8
+[0000.183] I> FUSE_OPT_GPC_DISABLE = 0x00000002
+[0000.187] I> FUSE_OPT_TPC_DISABLE = 0x000000f0
+[0000.191] I> FUSE_OPT_DLA_DISABLE = 0x00000003
+[0000.196] I> FUSE_OPT_PVA_DISABLE = 0x00000001
+[0000.200] I> FUSE_OPT_NVENC_DISABLE = 0x00000001
+[0000.204] I> FUSE_OPT_NVDEC_DISABLE = 0x00000000
+[0000.209] I> FUSE_OPT_FSI_DISABLE = 0x00000001
+[0000.213] I> FUSE_OPT_EMC_DISABLE = 0x0000000c
+[0000.217] I> FUSE_BOOTROM_PATCH_VERSION = 0x7
+[0000.222] I> FUSE_PSCROM_PATCH_VERSION = 0x7
+[0000.226] I> FUSE_OPT_ADC_CAL_FUSE_REV = 0x2
+[0000.230] I> FUSE_SKU_INFO_0 = 0xd5
+[0000.233] I> FUSE_OPT_SAMPLE_TYPE_0 = 0x3 PS
+[0000.237] I> FUSE_PACKAGE_INFO_0 = 0x2
+[0000.241] I> SKU: Prod
+[0000.243] I> Task: Boost clocks
+[0000.246] I> Initializing NAFLL for BPMP_CPU_NIC.
+[0000.251] I> BPMP NAFLL: fll_lock = 1, dvco_min_reached = 0
+[0000.257] I> BPMP NAFLL lock success.
+[0000.260] I> BPMP_CPU_NIC : src = 42, divisor = 0
+[0000.265] I> Initializing PLLC2 for AXI_CBB.
+[0000.269] I> AXI_CBB : src = 35, divisor = 0
+[0000.273] I> Task: Voltage monitor
+[0000.276] I> VMON: Vmon re-calibration and fine tuning done
+[0000.282] I> Task: UPHY init
+[0000.287] I> HSIO UPHY init done
+[0000.290] W> Skipping GBE UPHY config
+[0000.293] I> Task: Boot device init
+[0000.297] I> Boot_device: QSPI_FLASH instance: 0
+[0000.301] I> Qspi clock source : pllc_out0
+[0000.305] I> QSPI Flash: Macronix 64MB
+[0000.309] I> QSPI-0l initialized successfully
+[0000.313] I> Task: TSC init
+[0000.316] I> Task: Load membct
+[0000.319] I> RAM_CODE 0x4000421
+[0000.322] I> Loading MEMBCT
+[0000.325] I> Slot: 1
+[0000.327] I> Binary[0] block-66816 (partition size: 0x40000)
+[0000.332] I> Binary name: MEM-BCT-0
+[0000.335] I> Size of crypto header is 8192
+[0000.339] I> Size of crypto header is 8192
+[0000.343] I> strt_pg_num(66816) num_of_pgs(16) read_buf(0x40050000)
+[0000.350] I> BCH of MEM-BCT-0 read from storage
+[0000.354] I> BCH address is : 0x40050000
+[0000.358] I> MEM-BCT-0 header integrity check is success
+[0000.363] I> Binary magic in BCH component 0 is MEM0
+[0000.368] I> component binary type is 0
+[0000.372] I> strt_pg_num(66832) num_of_pgs(115) read_buf(0x40040000)
+[0000.378] I> MEM-BCT-0 binary is read from storage
+[0000.383] I> MEM-BCT-0 binary integrity check is success
+[0000.388] I> Binary MEM-BCT-0 loaded successfully at 0x40040000 (0xe580)
+[0000.395] I> RAM_CODE 0x4000421
+[0000.400] I> RAM_CODE 0x4000421
+[0000.404] I> Task: Load Page retirement list
+[0000.409] I> Task: SDRAM params override
+[0000.412] I> Task: Save mem-bct info
+[0000.416] I> Task: Carveout allocate
+[0000.419] I> RCM blob carveout will not be allocated
+[0000.424] I> Update CCPLEX IST carveout from MB1-BCT
+[0000.429] I> ECC region[0]: Start:0x0, End:0x0
+[0000.433] I> ECC region[1]: Start:0x0, End:0x0
+[0000.437] I> ECC region[2]: Start:0x0, End:0x0
+[0000.442] I> ECC region[3]: Start:0x0, End:0x0
+[0000.446] I> ECC region[4]: Start:0x0, End:0x0
+[0000.450] I> Non-ECC region[0]: Start:0x80000000, End:0x280000000
+[0000.456] I> Non-ECC region[1]: Start:0x0, End:0x0
+[0000.461] I> Non-ECC region[2]: Start:0x0, End:0x0
+[0000.465] I> Non-ECC region[3]: Start:0x0, End:0x0
+[0000.470] I> Non-ECC region[4]: Start:0x0, End:0x0
+[0000.481] I> allocated(CO:43) base:0xbe000000 size:0x4000000 align: 0x200000
+[0000.488] I> allocated(CO:39) base:0x27de00000 size:0x2200000 align: 0x10000
+[0000.495] I> allocated(CO:20) base:0x27a000000 size:0x2000000 align: 0x2000000
+[0000.502] I> allocated(CO:24) base:0x278000000 size:0x2000000 align: 0x2000000
+[0000.509] I> allocated(CO:28) base:0x276000000 size:0x2000000 align: 0x2000000
+[0000.516] I> allocated(CO:22) base:0x27c000000 size:0x1000000 align: 0x1000000
+[0000.523] I> allocated(CO:35) base:0x275000000 size:0x1000000 align: 0x100000
+[0000.530] I> allocated(CO:02) base:0x27d000000 size:0x800000 align: 0x800000
+[0000.537] I> allocated(CO:03) base:0x274800000 size:0x800000 align: 0x800000
+[0000.544] I> allocated(CO:06) base:0x274000000 size:0x800000 align: 0x800000
+[0000.551] I> allocated(CO:56) base:0x273800000 size:0x800000 align: 0x200000
+[0000.558] I> allocated(CO:07) base:0x27d800000 size:0x400000 align: 0x400000
+[0000.565] I> allocated(CO:33) base:0x273400000 size:0x400000 align: 0x200000
+[0000.572] I> allocated(CO:19) base:0x273180000 size:0x280000 align: 0x10000
+[0000.579] I> allocated(CO:23) base:0x27dc00000 size:0x200000 align: 0x200000
+[0000.585] I> allocated(CO:01) base:0x273000000 size:0x100000 align: 0x100000
+[0000.592] I> allocated(CO:05) base:0x272f00000 size:0x100000 align: 0x100000
+[0000.599] I> allocated(CO:08) base:0x272e00000 size:0x100000 align: 0x100000
+[0000.606] I> allocated(CO:09) base:0x272d00000 size:0x100000 align: 0x100000
+[0000.613] I> allocated(CO:12) base:0x272c00000 size:0x100000 align: 0x100000
+[0000.620] I> allocated(CO:15) base:0x272b00000 size:0x100000 align: 0x100000
+[0000.627] I> allocated(CO:17) base:0x272a00000 size:0x100000 align: 0x100000
+[0000.634] I> allocated(CO:27) base:0x272900000 size:0x100000 align: 0x100000
+[0000.641] I> allocated(CO:42) base:0x272800000 size:0x100000 align: 0x100000
+[0000.648] I> allocated(CO:54) base:0x273100000 size:0x80000 align: 0x80000
+[0000.655] I> allocated(CO:34) base:0x2727f0000 size:0x10000 align: 0x10000
+[0000.662] I> allocated(CO:72) base:0x2725f0000 size:0x200000 align: 0x10000
+[0000.668] I> allocated(CO:47) base:0x272000000 size:0x400000 align: 0x200000
+[0000.675] I> allocated(CO:50) base:0x271e00000 size:0x200000 align: 0x100000
+[0000.682] I> allocated(CO:48) base:0x2725d0000 size:0x20000 align: 0x10000
+[0000.689] I> allocated(CO:69) base:0x2725b0000 size:0x20000 align: 0x10000
+[0000.696] I> allocated(CO:49) base:0x2725a0000 size:0x10000 align: 0x10000
+[0000.703] I> NSDRAM base: 0x80000000, end: 0x2725f0000, size: 0x1f25f0000
+[0000.709] I> Task: Thermal check
+[0000.712] I> Using min_chip_limit as min_tmon_limit
+[0000.717] I> Using max_chip_limit as max_tmon_limit
+[0000.722] I> BCT max_tmon_limit = 105
+[0000.725] I> BCT min_tmon_limit = -28
+[0000.729] I> BCT max_tmon_limit = 105
+[0000.732] I> BCT min_tmon_limit = -28
+[0000.736] I> SKU specific max_chip_limit = 105
+[0000.740] I> SKU specific min_chip_limit = -28
+[0000.744] I> BCT max_chip_limit = 105
+[0000.748] I> BCT min_chip_limit = -28
+[0000.751] I> enable_soctherm_polling = 0
+[0000.755] I> max temp read = 33
+[0000.758] I> min temp read = 33
+[0000.761] I> Enabling thermtrip
+[0000.764] I> Task: Update FSI SCR with thermal fuse data
+[0000.769] I> Task: Enable WDT 5th expiry
+[0000.773] I> Task: I2C register
+[0000.776] I> Task: Set I2C bus freq
+[0000.779] I> Task: Reset FSI
+[0000.782] I> Task: Pinmux init
+[0000.785] I> skipped mmio_addr = 0x9240008
+[0000.789] I> skipped mmio_addr = 0x9240000
+[0000.793] I> skipped mmio_addr = 0x9240010
+[0000.797] I> skipped mmio_addr = 0x9240018
+[0000.801] I> skipped mmio_addr = 0x9240020
+[0000.805] I> skipped mmio_addr = 0x9240030
+[0000.809] I> skipped mmio_addr = 0x9240028
+[0000.813] I> skipped mmio_addr = 0x9240038
+[0000.817] I> skipped mmio_addr = 0x9240040
+[0000.821] I> skipped mmio_addr = 0x9240048
+[0000.824] I> skipped mmio_addr = 0x9241000
+[0000.828] I> skipped mmio_addr = 0x9241008
+[0000.832] I> skipped mmio_addr = 0x9241010
+[0000.836] I> skipped mmio_addr = 0x9241018
+[0000.840] I> skipped mmio_addr = 0x9241020
+[0000.844] I> skipped mmio_addr = 0x9241028
+[0000.848] I> skipped mmio_addr = 0x9241030
+[0000.852] I> skipped mmio_addr = 0x9241038
+[0000.856] I> skipped mmio_addr = 0x9241040
+[0000.860] I> skipped mmio_addr = 0x9242000
+[0000.864] I> skipped mmio_addr = 0x9242008
+[0000.868] I> Task: Prod config init
+[0000.871] I> Task: Pad voltage init
+[0000.874] I> Task: Prod init
+[0000.877] I> Task: Program rst req config reg
+[0000.881] I> Task: Common rail init
+[0000.885] I> DONE: Thermal config
+[0000.889] W> DEVICE_PROD: module = 13, instance = 4 not found in device prod.
+[0000.897] I> DONE: SOC rail config
+[0000.901] W> PMIC_CONFIG: Rail: MEMIO rail config not found in MB1 BCT.
+[0000.908] I> DONE: MEMIO rail config
+[0000.912] W> PMIC_CONFIG: Rail: GPU rail info not found in MB1 BCT.
+[0000.918] I> DONE: GPU rail info
+[0000.921] W> PMIC_CONFIG: Rail: CV rail info not found in MB1 BCT.
+[0000.927] I> DONE: CV rail info
+[0000.930] I> Task: Mem clock src
+[0000.933] I> Task: Misc. board config
+[0000.937] I> PMIC_CONFIG: Platform config not found in MB1 BCT.
+[0000.943] I> Task: SDRAM init
+[0000.946] I> MemoryType: 4 MemBctRevision: 1
+[0000.952] I> MSS CAR: PLLM/HUB programming for MemoryType: 4 and MemBctRevision: 1
+[0000.960] I> MSS CAR: Init PLLM
+[0000.963] I> MSS CAR: Init PLLHUB
+[0000.968] I> Encryption:   MTS: en, TX: en, VPR: en, GSC: en
+[0000.979] I> SDRAM initialized!
+[0000.982] I> SDRAM Size in Total 0x200000000
+[0000.986] I> Task: Dram Ecc scrub
+[0000.989] I> Task: DRAM alias check
+[0000.996] I> Task: Program NSDRAM carveout
+[0001.000] I> NSDRAM carveout encryption is enabled
+[0001.005] I> Program NSDRAM carveout
+[0001.008] I> Task: Register checker
+[0001.012] I> Task: Enable clock-mon
+[0001.016] I> FMON: Fmon re-programming done
+[0001.020] I> Task: Mapper init
+[0001.022] I> Task: SC7 Context Init
+[0001.026] I> Task: CCPLEX IST init
+[0001.029] I> Task: CPU WP0
+[0001.032] I> Loading MCE
+[0001.034] I> Slot: 1
+[0001.036] I> Binary[8] block-85760 (partition size: 0x80000)
+[0001.042] I> Binary name: MCE
+[0001.045] I> Size of crypto header is 8192
+[0001.048] I> Size of crypto header is 8192
+[0001.052] I> strt_pg_num(85760) num_of_pgs(16) read_buf(0x4003e000)
+[0001.059] I> BCH of MCE read from storage
+[0001.063] I> BCH address is : 0x4003e000
+[0001.066] I> MCE header integrity check is success
+[0001.071] I> Binary magic in BCH component 0 is MTSM
+[0001.076] I> component binary type is 8
+[0001.080] I> Size of crypto header is 8192
+[0001.083] I> strt_pg_num(85776) num_of_pgs(350) read_buf(0x40000000)
+[0001.092] I> MCE binary is read from storage
+[0001.096] I> MCE binary integrity check is success
+[0001.101] I> Binary MCE loaded successfully at 0x40000000 (0x2baf0)
+[0001.107] I> Size of crypto header is 8192
+[0001.118] I> Size of crypto header is 8192
+[0001.122] I> Sending WP0 mailbox command to PSC
+[0001.131] I> Task: XUSB Powergate
+[0001.134] I> Skipping powergate XUSB.
+[0001.138] I> Task: MB1 fixed firewalls
+[0001.144] W> Firewall readback mismatch
+[0001.149] I> Task: Load bpmp-fw
+[0001.152] I> Slot: 1
+[0001.154] I> Binary[15] block-72960 (partition size: 0x180000)
+[0001.160] I> Binary name: BPMP_FW
+[0001.163] I> Size of crypto header is 8192
+[0001.167] I> Size of crypto header is 8192
+[0001.171] I> strt_pg_num(72960) num_of_pgs(16) read_buf(0x807fe000)
+[0001.177] I> BCH of BPMP_FW read from storage
+[0001.181] I> BCH address is : 0x807fe000
+[0001.185] I> BPMP_FW header integrity check is success
+[0001.190] I> Binary magic in BCH component 0 is BPMF
+[0001.195] I> component binary type is 15
+[0001.199] I> Size of crypto header is 8192
+[0001.203] I> strt_pg_num(72976) num_of_pgs(1990) read_buf(0x80000000)
+[0001.220] I> BPMP_FW binary is read from storage
+[0001.227] I> BPMP_FW binary integrity check is success
+[0001.232] I> Binary BPMP_FW loaded successfully at 0x80000000 (0xf8bc0)
+[0001.238] I> Slot: 1
+[0001.240] I> Binary[16] block-76032 (partition size: 0x400000)
+[0001.246] I> Binary name: BPMP_FW_DTB
+[0001.249] I> Size of crypto header is 8192
+[0001.253] I> Size of crypto header is 8192
+[0001.257] I> strt_pg_num(76032) num_of_pgs(16) read_buf(0x807fc000)
+[0001.263] I> BCH of BPMP_FW_DTB read from storage
+[0001.268] I> BCH address is : 0x807fc000
+[0001.272] I> BPMP_FW_DTB header integrity check is success
+[0001.277] I> Binary magic in BCH component 0 is BPMD
+[0001.282] I> component binary type is 16
+[0001.286] I> Size of crypto header is 8192
+[0001.289] I> strt_pg_num(76048) num_of_pgs(734) read_buf(0x807a03f0)
+[0001.300] I> BPMP_FW_DTB binary is read from storage
+[0001.305] I> BPMP_FW_DTB binary integrity check is success
+[0001.311] I> Binary BPMP_FW_DTB loaded successfully at 0x807a03f0 (0x5bc00)
+[0001.318] I> Task: BPMP fw ast config
+[0001.321] I> Task: Load psc-fw
+[0001.324] I> Slot: 1
+[0001.326] I> Binary[17] block-84224 (partition size: 0xc0000)
+[0001.332] I> Binary name: PSC_FW
+[0001.335] I> Size of crypto header is 8192
+[0001.339] I> Size of crypto header is 8192
+[0001.343] I> strt_pg_num(84224) num_of_pgs(16) read_buf(0x80ffe000)
+[0001.349] I> BCH of PSC_FW read from storage
+[0001.353] I> BCH address is : 0x80ffe000
+[0001.357] I> PSC_FW header integrity check is success
+[0001.362] I> Binary magic in BCH component 0 is PFWP
+[0001.366] I> component binary type is 17
+[0001.370] I> Size of crypto header is 8192
+[0001.374] I> strt_pg_num(84240) num_of_pgs(591) read_buf(0x80fb4200)
+[0001.384] I> PSC_FW binary is read from storage
+[0001.389] I> PSC_FW binary integrity check is success
+[0001.394] I> Binary PSC_FW loaded successfully at 0x80fb4200 (0x49df0)
+[0001.400] I> Task: Load nvdec-fw
+[0001.403] I> Slot: 1
+[0001.405] I> Binary[7] block-69376 (partition size: 0x100000)
+[0001.411] I> Binary name: NVDEC
+[0001.414] I> Size of crypto header is 8192
+[0001.418] I> Size of crypto header is 8192
+[0001.422] I> strt_pg_num(69376) num_of_pgs(16) read_buf(0x800fe000)
+[0001.428] I> BCH of NVDEC read from storage
+[0001.432] I> BCH address is : 0x800fe000
+[0001.436] I> NVDEC header integrity check is success
+[0001.441] I> Binary magic in BCH component 0 is NDEC
+[0001.445] I> component binary type is 7
+[0001.449] I> Size of crypto header is 8192
+[0001.453] I> strt_pg_num(69392) num_of_pgs(560) read_buf(0x80000000)
+[0001.462] I> NVDEC binary is read from storage
+[0001.467] I> NVDEC binary integrity check is success
+[0001.472] I> Binary NVDEC loaded successfully at 0x80000000 (0x46000)
+[0001.478] I> Size of crypto header is 8192
+[0001.490] I> Task: Load tsec-fw
+[0001.493] I> TSEC-FW load support not enabled
+[0001.497] I> Task: GPIO interrupt map
+[0001.501] I> Task: SC7 context save
+[0001.504] I> Slot: 1
+[0001.506] I> Binary[27] block-0 (partition size: 0x100000)
+[0001.511] I> Binary name: BR_BCT
+[0001.514] I> Size of crypto header is 8192
+[0001.518] I> Size of crypto header is 8192
+[0001.522] I> Size of crypto header is 8192
+[0001.526] I> strt_pg_num(0) num_of_pgs(16) read_buf(0xa0000000)
+[0001.532] I> BR_BCT binary is read from storage
+[0001.536] I> BR_BCT binary integrity check is success
+[0001.541] I> Binary BR_BCT loaded successfully at 0xa0000000 (0x2000)
+[0001.548] I> Slot: 1
+[0001.550] I> Binary[13] block-86784 (partition size: 0x30000)
+[0001.555] I> Binary name: SC7-FW
+[0001.558] I> Size of crypto header is 8192
+[0001.562] I> Size of crypto header is 8192
+[0001.566] I> Size of crypto header is 8192
+[0001.570] I> Size of crypto header is 8192
+[0001.574] I> strt_pg_num(86784) num_of_pgs(16) read_buf(0xa0002000)
+[0001.580] I> BCH of SC7-FW read from storage
+[0001.584] I> BCH address is : 0xa0002000
+[0001.588] I> SC7-FW header integrity check is success
+[0001.593] I> Binary magic in BCH component 0 is WB0B
+[0001.598] I> component binary type is 13
+[0001.602] I> Size of crypto header is 8192
+[0001.606] I> strt_pg_num(86800) num_of_pgs(349) read_buf(0xa0004000)
+[0001.614] I> SC7-FW binary is read from storage
+[0001.619] I> SC7-FW binary integrity check is success
+[0001.623] I> Binary SC7-FW loaded successfully at 0xa0004000 (0x2ba00)
+[0001.630] I> Slot: 1
+[0001.632] I> Binary[22] block-87168 (partition size: 0x30000)
+[0001.637] I> Binary name: PSC_RF
+[0001.641] I> Size of crypto header is 8192
+[0001.644] I> Size of crypto header is 8192
+[0001.648] I> Size of crypto header is 8192
+[0001.652] I> Size of crypto header is 8192
+[0001.656] I> strt_pg_num(87168) num_of_pgs(16) read_buf(0xa002fa00)
+[0001.663] I> BCH of PSC_RF read from storage
+[0001.667] I> BCH address is : 0xa002fa00
+[0001.670] I> PSC_RF header integrity check is success
+[0001.675] I> Binary magic in BCH component 0 is PSCR
+[0001.680] I> component binary type is 22
+[0001.684] I> Size of crypto header is 8192
+[0001.688] I> strt_pg_num(87184) num_of_pgs(224) read_buf(0xa0031a00)
+[0001.695] I> PSC_RF binary is read from storage
+[0001.700] I> PSC_RF binary integrity check is success
+[0001.705] I> Binary PSC_RF loaded successfully at 0xa0031a00 (0x1be60)
+[0001.714] I> Task: Save WP0 payload to SC7 ctx
+[0001.719] I> Task: Load MB2rf binary to SC7 ctx
+[0001.723] I> Slot: 1
+[0001.725] I> Binary[14] block-87552 (partition size: 0x20000)
+[0001.731] I> Binary name: MB2_RF
+[0001.734] I> Size of crypto header is 8192
+[0001.738] I> Size of crypto header is 8192
+[0001.741] I> Size of crypto header is 8192
+[0001.745] I> Size of crypto header is 8192
+[0001.749] I> strt_pg_num(87552) num_of_pgs(16) read_buf(0xa00d5d10)
+[0001.756] I> BCH of MB2_RF read from storage
+[0001.760] I> BCH address is : 0xa00d5d10
+[0001.764] I> MB2_RF header integrity check is success
+[0001.768] I> Binary magic in BCH component 0 is MB2R
+[0001.773] I> component binary type is 14
+[0001.777] I> Size of crypto header is 8192
+[0001.781] I> strt_pg_num(87568) num_of_pgs(224) read_buf(0xa00d7d10)
+[0001.788] I> MB2_RF binary is read from storage
+[0001.793] I> MB2_RF binary integrity check is success
+[0001.798] I> Binary MB2_RF loaded successfully at 0xa00d7d10 (0x1bf60)
+[0001.804] I> Task: Save fuse alias data to SC7 ctx
+[0001.809] I> Task: Save PMIC data to SC7 ctx
+[0001.813] I> Task: Save Pinmux data to SC7 ctx
+[0001.817] I> Task: Save Pad Voltage data to SC7 ctx
+[0001.822] I> Task: Save controller prod data to SC7 ctx
+[0001.827] I> Task: Save prod cfg data to SC7 ctx
+[0001.832] I> Task: Save I2C bus freq data to SC7 ctx
+[0001.836] I> Task: Save SOCTherm data to SC7 ctx
+[0001.841] I> Task: Save FMON data to SC7 ctx
+[0001.845] I> Task: Save VMON data to SC7 ctx
+[0001.849] I> Task: Save TZDRAM data to SC7 ctx
+[0001.853] I> Task: Save GPIO int data to SC7 ctx
+[0001.858] I> Task: Save clock data to SC7 ctx
+[0001.862] I> Task: Save debug data to SC7 ctx
+[0001.866] I> Task: Save MBWT data to SC7 ctx
+[0001.874] I> SC7 context save done
+[0001.878] I> Task: Load MB2/Applet/FSKP
+[0001.881] I> Loading MB2
+[0001.884] I> Slot: 1
+[0001.886] I> Binary[6] block-71424 (partition size: 0x80000)
+[0001.891] I> Binary name: MB2
+[0001.894] I> Size of crypto header is 8192
+[0001.898] I> Size of crypto header is 8192
+[0001.902] I> strt_pg_num(71424) num_of_pgs(16) read_buf(0x8007e000)
+[0001.908] I> BCH of MB2 read from storage
+[0001.912] I> BCH address is : 0x8007e000
+[0001.916] I> MB2 header integrity check is success
+[0001.920] I> Binary magic in BCH component 0 is MB2B
+[0001.925] I> component binary type is 6
+[0001.929] I> Size of crypto header is 8192
+[0001.933] I> strt_pg_num(71440) num_of_pgs(846) read_buf(0x80000000)
+[0001.944] I> MB2 binary is read from storage
+[0001.949] I> MB2 binary integrity check is success
+[0001.953] I> Binary MB2 loaded successfully at 0x80000000 (0x69a70)
+[0001.960] I> Task: Map CCPLEX SHARED carveout
+[0001.964] I> Task: Prepare MB2 params
+[0001.968] I> Task: Dram ecc test
+[0001.971] I> Task: Misc NV security settings
+[0001.975] I> NVDEC sticky bits programming done
+[0001.979] I> Successfully powergated NVDEC
+[0001.983] I> Task: Disable/Reload WDT
+[0001.987] I> Task: Program misc carveouts
+[0001.991] I> Program IPC carveouts
+[0001.994] I> Task: Disable SCPM/POD reset
+[0001.998] I> SLCG Global override status := 0x0
+[0002.002] I> MB1: MSS reconfig completed
+I> MB2 (version: 0.0.0.0-t234-54845784-0fbce5b9)
+I> t234-A01-1-Silicon (0x12347)
+I> Boot-mode : Coldboot
+I> Emulation:
+I> Entry timestamp: 0x001f01b2
+I> Regular heap: [base:0x40040000, size:0x10000]
+I> DMA heap: [base:0x273800000, size:0x800000]
+I> Task: SE error check
+I> Task: Crypto init
+I> Task: MB2 Params integrity check
+I> Task: Enable CCPLEX WDT 5th expiry
+I> Task: ARI update carveout TZDRAM
+I> Task: Configure OEM set LA/PTSA values
+I> Task: Check MC errors
+I> Task: SMMU external bypass disable
+I> Task: Enable hot-plug capability
+I> Task: TZDRAM heap init
+I> Task: PSC mailbox init
+I> Task: Enable clock for external modules
+I> Task: Measured Boot init
+I> Task: fTPM silicon identity init
+I> fTPM is not enabled.
+I> Task: OEM SC7 context save init
+I> Task: I2C register
+I> Task: Map CCPLEX_INTERWORLD_SHMEM carveout
+I> Task: Program CBB PCIE AMAP regions
+I> Task: Boot device init
+I> Boot_device: QSPI_FLASH instance: 0
+I> Qspi clock source : pllc_out0
+I> QSPI Flash: Macronix 64MB
+I> QSPI-0l initialized successfully
+I> Secondary storage device: QSPI_FLASH instance: 0
+I> Task: Partition Manager Init
+I> strt_pg_num(130592) num_of_pgs(1) read_buf(0x273801000)
+I> strt_pg_num(130560) num_of_pgs(32) read_buf(0x273801200)
+I> Found 60 partitions in QSPI_FLASH (instance 0)
+I> Task: Pass DRAM ECC PRL Flag to FSI
+I> Task: Load and authenticate registered FWs
+I> Task: Load AUXP FWs
+I> Successfully register SPE FW load task with MB2 loader
+I> Successfully register RCE FW load task with MB2 loader
+I> Successfully register DCE FW load task with MB2 loader
+I> Unpowergating APE
+I> Unpowergate done
+I> Successfully register APE FW load task with MB2 loader
+I> Skipping FSI FW load
+I> Successfully register XUSB FW load task with MB2 loader
+I> Successfully register PVA FW load task with MB2 loader
+I> Partition name: B_spe-fw
+I> Size of partition: 589824
+I> Binary@ device:3/0 block-118016 (partition size: 0x90000), name: B_spe-fw
+I> strt_pg_num(118016) num_of_pgs(16) read_buf(0x40067ab0)
+I> strt_pg_num(118032) num_of_pgs(512) read_buf(0x272e00000)
+I> Partition name: B_rce-fw
+I> Size of partition: 1048576
+I> Binary@ device:3/0 block-119168 (partition size: 0x100000), name: B_rce-fw
+I> strt_pg_num(119168) num_of_pgs(16) read_buf(0x40067ab0)
+I> strt_pg_num(119184) num_of_pgs(880) read_buf(0x272a00000)
+I> spe: Authentication Finalize Done
+I> Binary spe loaded successfully at 0x272e00000
+I> Partition name: B_dce-fw
+I> Size of partition: 5242880
+I> Binary@ device:3/0 block-107776 (partition size: 0x500000), name: B_dce-fw
+I> strt_pg_num(107776) num_of_pgs(16) read_buf(0x40067ab0)
+I> rce: Authentication Finalize Done
+I> Binary rce loaded successfully at 0x272a00000
+I> Successfully register RCE FW context save task with MB2 loader
+I> dce : oem authentication of header done
+I> strt_pg_num(107792) num_of_pgs(1) read_buf(0x2739400d8)
+I> strt_pg_num(107792) num_of_pgs(8) read_buf(0x2739400d8)
+I> dce : meta-blob integrity check is success.
+I> strt_pg_num(107800) num_of_pgs(512) read_buf(0x2738000c0)
+I> strt_pg_num(108312) num_of_pgs(512) read_buf(0x2738400c0)
+I> dce : will be decompressed at 0x27a000000
+I> version 1 Bin 1 BCheckSum 0 content_size 0 Content ChkSum 1 reserved_00  0
+I> Reserved10 0 BlockMaxSize 5 Reserved11 0
+I> strt_pg_num(108824) num_of_pgs(512) read_buf(0x2738800c0)
+I> dce : decompressed to 12079232 bytes
+I> dce: plain binary integrity check is success
+I> Partition name: B_adsp-fw
+I> Size of partition: 2097152
+I> Binary@ device:3/0 block-121216 (partition size: 0x200000), name: B_adsp-fw
+I> strt_pg_num(121216) num_of_pgs(16) read_buf(0x40067ab0)
+I> strt_pg_num(121232) num_of_pgs(800) read_buf(0x27d800000)
+I> dce: Authentication Finalize Done
+I> Binary dce loaded successfully at 0x27a000000
+I> Partition name: B_xusb-fw
+I> Size of partition: 262144
+I> Binary@ device:3/0 block-72448 (partition size: 0x40000), name: B_xusb-fw
+I> strt_pg_num(72448) num_of_pgs(16) read_buf(0x40067ab0)
+I> strt_pg_num(72464) num_of_pgs(312) read_buf(0x272f00000)
+I> ape: Authentication Finalize Done
+I> Binary ape loaded successfully at 0x27d800000
+I> Successfully register APE FW context save task with MB2 loader
+I> Partition name: B_pva-fw
+I> Size of partition: 262144
+I> Binary@ device:3/0 block-125312 (partition size: 0x40000), name: B_pva-fw
+I> strt_pg_num(125312) num_of_pgs(16) read_buf(0x40067ab0)
+I> xusb: Authentication Finalize Done
+I> Binary xusb loaded successfully at 0x272f00000
+I> Successfully register XUSB FW context save task with MB2 loader
+I> pva-fw : oem authentication of header done
+I> strt_pg_num(125328) num_of_pgs(1) read_buf(0x2739400d8)
+I> strt_pg_num(125328) num_of_pgs(8) read_buf(0x2739400d8)
+I> pva-fw : meta-blob integrity check is success.
+I> strt_pg_num(125336) num_of_pgs(512) read_buf(0x2738000c0)
+I> pva-fw : will be decompressed at 0x273180000
+I> version 1 Bin 1 BCheckSum 0 content_size 0 Content ChkSum 1 reserved_00  0
+I> Reserved10 0 BlockMaxSize 5 Reserved11 0
+I> pva-fw : decompressed to 2156512 bytes
+I> pva-fw: plain binary integrity check is success
+I> pva-fw: Authentication Finalize Done
+I> Binary pva-fw loaded successfully at 0x273180000
+I> Successfully register PVA FW context save task with MB2 loader
+I> Task: Check MC errors
+I> Task: Carveout setup
+I> Program remaining OEM carveouts
+I> Task: Enable FSITHERM
+I> Task: Enable FSI VMON
+I> Task: Validate FSI Therm readings
+I> Task: Restore XUSB sec
+I> Task: Enable FSI SE clock
+I> Task: Initialize SBSA UART CAR
+I> Task: Initialize CPUBL Params
+I> CPUBL-params @ 0x276000000
+I> Task: Ratchet update
+W> Skip ratchet update - OPTIN fuse not set
+I> Task: Prepare eeprom data
+I> Task: Revoke PKC fuse
+I> PKC revoke fuse burn not requested
+I> Task: FSI padctl context save
+W> Skipping FSI padctl config save: fsi not enabled
+I> Task: Unpowergate APE
+W> mb2_unpowergate_ape: skip! APE is in unpowergated state
+I> Task: Memctrl reconfig pending clients
+I> Task: OEM firewalls
+I> OEM firewalls configured
+I> Task: Powergate APE
+I> Powergating APE
+I> Powergate done
+I> Task: OEM firewall restore saved settings
+I> Task: Unhalt AUXPs
+I> Unhalting SPE..
+I> Enabling combined UART
+����spe: early_init
+����vic initialized
+����tsc initialized
+����aon lic initialized
+����spe: tag is 5243985d1b1eb3f06fac6d36bd7e74ac
+����spe: SafeRTOS v8.4
+����spe: init
+����scheduler initialized
+����aon hsp initialized
+����tag initialized
+����tcu initialized
+����bpmp ipc initialized
+����spe: late init
+����cpu_nic clock initialized
+����apb clock initialized
+����pm initialized
+����bpmp hsp initialized
+����top1 hsp initialized
+����ccplex ipc initialized
+����spe: start scheduler
+����
+I> Task: Trigger mailbox for PSC-BL1 exit
+I> Sending opcode 0x4d420802 to psc
+I> Received ACK from psc
+I> Task: Start secure NOR provision
+I> Skip Secure NOR provisioning
+I> Task: Trigger load FSI keyblob
+I> Task: Complete load FSI keyblob
+I> Task: MB2-PSC_FW Key Manager Init
+I> Sending opcode OP_PSC_KEY_MANAGER to psc-fw
+I> Sending opcode 0x4b45594d to psc
+��
+��I> Received ��hwwdt_init: WDT boot cfg 0x710010 sts 0x10
+bpmp: socket 0
+bpmp: base binary md5 is da583751bbfe2b7f6e204562d97ff39e
+bpmp: combined binary md5 is e941463f35523d12ee540d9bc33bc02f
+bpmp: firmware tag is e941463f35523d12ee54-da583751bbf
+initialized vwdt
+initialized mail_early
+initialized fuse
+initialized vfrel
+initialized adc
+fmon_populate_monitors: found 199 monitors
+initialized fmon
+initialized mc
+initialized reset
+initialized uphy_early
+initialized emc_early
+initialized pm
+465 clocks registered
+initialized clk_mach
+initialized clk_cal_early
+initialized clk_mach_early_config
+initialized io_dpd
+initialized soctherm
+initialized regime
+initialized i2c
+vrmon_dt_init: vrmon node not found
+vrmon_chk_boot_state: found 0 rail monitors
+initialized vrmon
+initialized regulator
+��ACK from psc
+I> Task: Unhalt FSI
+I> FSI unhalt skipped
+I> Task: Unhalt AUXPs
+I> Unhalting RCE
+I> RCE unhalt successful
+I> Unhalting DCE
+I> DCE unhalt successful
+I> APE unhalt skipped
+I> Task: Load HV/CPUBL
+I> Task: Load TOS
+I> Task: Trigger load TS��[     2.577279] Camera-FW on t234-rce-safe started
+��EC ��TCU early console enabled.
+��initialized avfs_clk_platform
+initialized powergate
+��leyblob
+I> Sending opcode 0x5��initialized dvs
+��353��initialized clk_mach_config
+initialized suspend
+initialized strap
+initialized mce_dbell
+��5452 to psc
+��
+��I> Sent opcode to psc
+I> Task: Load and authenticate registered FWs
+I> Partition name: B_cpu-bootloader
+I> Size of partition: 3670016
+I> Binary@ device:3/0 block-87808 (partition size: 0x380000), name: B_cpu-bootloader
+��DCE Started
+��I> strt_pg_num(87808) num_of_pgs(16) read_buf(0x40067ab0)
+��DCE_R5_Init
+��I> cpubl : oem authentication of header done
+I> strt_pg_num(87824) num_of_pgs(1) read_buf(0x273943c98)
+I> strt_pg_n��initialized emc
+initialized emc_mrq
+��um(87824) num_of_pgs(8) read_buf(��initialized clk_cal
+initialized uphy_dt
+initialized uphy_mrq
+HSIO UPHY reset has been de-asserted 0x0
+initialized uphy
+initialized pg_late
+initialized pg_mrq_init
+swdtimer_init: reg polling start w period 47 ms
+initialized swdtimer
+initialized hwwdt_late
+initialized bwmgr
+initialized thermal_host_trip
+initialized thermal_mrq
+initialized oc_mrq
+initialized reset_mrq
+initialized mail_mrq
+initialized fmon_mrq
+initialized clk_mrq
+initialized avfs_mrq
+initialized i2c_mrq
+initialized tag_mrq
+initialized bwmgr_mrq
+initialized console_mrq
+missing prod DT calibration data for 199 fmons
+initialized clk_sync_fmon_post
+��0x273943c98)
+��MPU enabled
+��initialized clk_cal_late
+initialized noc_late
+initialized cvc
+��DCE_SW_In��I> cpubl : meta-blob ��initialized avfs_clk_mach_post
+initialized avfs_clk_platform_post
+initialized cvc_late
+WARNING @ [platform/drivers/rm/rm.c]: shared rails 0/2 have not matching zones 0/1
+WARNING @ [platform/drivers/rm/rm.c]: shared rails 0/3 have not matching zone list sizes 1/3
+WARNING @ [platform/drivers/rm/rm.c]: shared rails 0/3 have not matching zones 0/2
+WARNING @ [platform/drivers/rm/rm.c]: shared rails 2/0 have not matching zones 1/0
+WARNING @ [platform/drivers/rm/rm.c]: shared rails 2/3 have not matching zone list sizes 1/3
+WARNING @ [platform/drivers/rm/rm.c]: shared rails 2/3 have not matching zones 1/2
+WARNING @ [platform/drivers/rm/rm.c]: shared rails 3/0 have not matching zone list sizes 3/1
+WARNING @ [platform/drivers/rm/rm.c]: shared rails 3/0 have not matching zones 2/0
+WARNING @ [platform/drivers/rm/rm.c]: shared rails 3/2 have not matching zone list sizes 3/1
+WARNING @ [platform/drivers/rm/rm.c]: shared rails 3/2 have not matching zones 2/1
+initialized rm
+initialized console_late
+handling unreferenced clks
+enable can1_core
+enable can1_host
+enable can2_core
+enable can2_host
+enable pwm3
+enable sdmmc4_axicif
+enable mss_encrypt
+enable maud
+enable pllg_ref
+enable dsi_core
+enable aza_2xbit
+enable xusb_ss
+enable xusb_fs
+enable xusb_falcon
+enable xusb_core_mux
+enable dsi_lp
+clk_check_max_rate: pex1_c6_core rate 500000000 > max 250000000
+clk_check_max_rate: pex2_c7_core rate 500000000 > max 250000000
+clk_check_max_rate: pex2_c8_core rate 500000000 > max 250000000
+clk_check_max_rate: pex2_c9_core rate 500000000 > max 250000000
+clk_check_max_rate: pex2_c10_core rate 500000000 > max 250000000
+clk_check_max_rate: pex0_c0_cor��[     2.863059] Camera-FW on t234-rce-safe ready SHA1=e2238c99 (crt 12.422 ms,��e rate 500000000 > max 250000000
+clk_check_max_rate: pex0_c1_core rate 500000�� total boot 299.274 ms)
+��000 > max 250000000
+clk_check_max_rate: pex0_c2_core rate 500000000 > max 250000000
+clk_check_max_rate: pex0_c3_core rate 500000000 > max 250000000
+clk_check_max_rate: pex0_c4_core rate 500000000 > max 250000000
+clk_check_max_rate: pex1_c5_core rate 500000000 > max 250000000
+initialized clk_mach_post
+initialized pg_post
+initialized regulator_post
+initialized profile
+initialized mrq
+initialized patrol_scrubber
+initialized cactmon
+initialized extras_post
+bpmp: ete
+��it
+Admin Task Init
+Admin Task Init complete
+Print Task Init
+RM Task Init
+SHA Task Init
+Admin Task S��integrity check is su��tarted
+DCE SC7 SHA Enabled
+RM Task Started
+RM Task R��ccess.
+I> strt_pg_num(87832) num_of_pgs(512) read_buf(0x273803c80)
+��unning
+Print Task Started
+Print Task Running
+SHA Task Started
+SHA Task Running
+DCE��I> strt_pg_num(88344)��: FW Boot Complete
+Admin Task Running
+�� num_of_pgs(512) read_buf(0x273843c80)
+I> cpubl : will be decompressed at 0x272000000
+I> version 1 Bin 1 BCheckSum 0 content_size 0 Content ChkSum 1 reserved_00  0
+I> Reserved10 0 BlockMaxSize 5 Reserved11 0
+I> strt_pg_num(88856) num_of_pgs(512) read_buf(0x273883c80)
+I> strt_pg_num(89368) num_of_pgs(512) read_buf(0x2738c3c80)
+I> strt_pg_num(89880) num_of_pgs(512) read_buf(0x273903c80)
+I> strt_pg_num(90392) num_of_pgs(512) read_buf(0x273803c80)
+I> strt_pg_num(90904) num_of_pgs(512) read_buf(0x273843c80)
+I> strt_pg_num(91416) num_of_pgs(512) read_buf(0x273883c80)
+I> strt_pg_num(91928) num_of_pgs(512) read_buf(0x2738c3c80)
+I> strt_pg_num(92440) num_of_pgs(512) read_buf(0x273903c80)
+I> strt_pg_num(92952) num_of_pgs(512) read_buf(0x273803c80)
+I> strt_pg_num(93464) num_of_pgs(512) read_buf(0x273843c80)
+I> strt_pg_num(93976) num_of_pgs(512) read_buf(0x273883c80)
+I> cpubl : decompressed to 3543168 bytes
+I> cpubl: plain binary integrity check is success
+I> Partition name: B_secure-os
+I> Size of partition: 4194304
+I> Binary@ device:3/0 block-94976 (partition size: 0x400000), name: B_secure-os
+I> strt_pg_num(94976) num_of_pgs(16) read_buf(0x40067ab0)
+I> strt_pg_num(94992) num_of_pgs(3680) read_buf(0xc1d34000)
+I> MB2-params @ 0x40060000
+I> NSDRAM carveout base: 0x80000000, size: 0x1f25f0000
+I> cpubl_params: nsdram: carveout: 1, encryption: 1
+I> cpubl: Authentication Finalize Done
+I> Binary cpubl loaded successfully at 0x272000000
+I> tos: Authentication Finalize Done
+I> Binary tos loaded successfully at 0xc1d34000
+I> Relocating OP-TEE dtb from: 0xc1efeda0 to 0xbe040020, size: 0x2836
+I> [0] START: 0x80000000, SIZE: 0x1f25f0000
+I> [1] START: 0x276000000, SIZE: 0x2000000
+I> Setting NS memory ranges to OP-TEE dtb finished.
+I> Partition name: B_eks
+I> Size of partition: 262144
+I> Binary@ device:3/0 block-107264 (partition size: 0x40000), name: B_eks
+I> strt_pg_num(107264) num_of_pgs(16) read_buf(0x40067ab0)
+I> strt_pg_num(107280) num_of_pgs(8) read_buf(0xbe020000)
+I> eks: Authentication Finalize Done
+I> Binary eks loaded successfully at 0xbe020000
+I> EKB detected (length: 0x410) @ VA:0xbe020000
+I> Task: Add cpubl params integrity check
+I> Added cpubl params digest.
+I> Task: Prepare TOS params
+I> Setting EKB blob info to OPTEE dtb finished.
+I> Setting OPTEE arg3: 0xbe040020
+I> NVRNG: Health check success
+I> NVRNG: Health check success
+I> Task: OEM SC7 context save
+I> OEM sc7 context saved
+I> Task: Disable MSS perf stats
+I> Task: Program display sticky bits
+I> Task: Storage device deinit
+I> Task: SMMU init
+I> Task: Program GICv3 registers
+I> Task: Audit firewall settings
+I> Task: Bootchain failure check
+I> Current Boot-Chain Slot: 1
+I> BR-BCT Boot-Chain is 1, and status is 1. Set UPDATE_BRBCT bit to 0
+I> Task: Burn RESERVED_ODM0 fuse
+I> Task: Lock fusing
+I> Task: Clear dec source key
+I> MB2 finished
+
+��NOTICE:  BL31: v2.8(release):
+NOTICE:  BL31: Built : 11:44:32, May  9 2026
+I/TC:
+I/TC: Non-secure external DT found
+I/TC: OP-TEE version: 4.2 (gcc version 13.3.0 (Ubuntu 13.3.0-6ubuntu2~24.04.1)) #2 Sat May  9 15:46:42 UTC 2026 aarch64
+I/TC: WARNING: This OP-TEE configuration might be insecure!
+I/TC: WARNING: Please check https://optee.readthedocs.io/en/latest/architecture/porting_guidelines.html
+I/TC: Primary CPU initializing
+I/TC: Test OEM keys are being used. This is insecure for shipping products!
+I/TC: fTPM ID is not enabled.
+I/TC: ftpm-helper PTA: fTPM DT or EKB is not available. fTPM provisioning is not supported.
+I/TC: Primary CPU switching to normal world boot
+��
+Jetson UEFI firmware (version 36.4.7-gcid-42132812 built on 2025-09-18T22:10:05+00:00)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+��I/TC: Reserved shared memory is disabled
+I/TC: Dynamic shared memory is enabled
+I/TC: Normal World virtualization support is disabled
+I/TC: Asynchronous notifications are disabled
+I/TC: WARNING: Test UEFI variable auth key is being used !
+I/TC: WARNING: UEFI variable protection is not fully enabled !
+��
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+��[     5.981461] Camera-FW on t234-rce-safe started
+TCU early console enabled.
+��
+
+
+
+
+
+
+��[     6.088683] Camera-FW on t234-rce-safe ready SHA1=e2238c99 (crt 1.403 ms, total boot 108.731 ms)
+��
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[2J[04D[=3h[2J[09D
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Jetson System firmware version 36.4.7-gcid-42132812 date 2025-09-18T22:10:05+00:
+00
+ESC   to enter Setup.
+F11   to enter Boot Manager Menu.
+Enter to continue boot.
+......[slmos] A efi_entry
+[slmos] CurrentEL=0x0000000000000008
+[slmos] HCR_EL2  =0x0000000088000000
+[slmos] load     =0x000000025AF60000
+[slmos] link     =0x0000000080000000
+[slmos] size     =0x0000000003260000
+[slmos] fdt      =0x00000002679DF000
+[slmos] fdt_size =0x00000000000F39DC
+[slmos]  mm 07 0x0000000080000000 +0x0003E000 link
+[slmos]  mm 01 0x000000025AF53000 +0x00003270 load
+[slmos]  mm 04 0x0000000266CAA000 +0x00003CA6 fdt
+[slmos] reloc: copy to link address after EBS
+[slmos] model qwen2.5-1.5b-instruct-q4_k_m.gguf: reading 1117320736 bytes to 0x0
+0000001FD600000
+[slmos] model 128 / 1065 MiB
+[slmos] model 256 / 1065 MiB
+[slmos] model 384 / 1065 MiB
+[slmos] model 512 / 1065 MiB
+[slmos] model 640 / 1065 MiB
+[slmos] model 768 / 1065 MiB
+[slmos] model 896 / 1065 MiB
+[slmos] model 1024 / 1065 MiB
+[slmos] model qwen2.5-1.5b-instruct-q4_k_m.gguf: read 6372 ms (167 MiB/s), hash
+612 ms, clean 38 ms
+[slmos] reloc: stub copy, caches on (dest all ConventionalMemory, stack clear)
+[slmos]  mm 07 0x0000000080000000 +0x0003E000 nc
+[slmos] nc block: OS-owned, clean+invalidate at exit
+[slmos] C calling ExitBootServices
+EL2
+
+========================================
+  SLM-OS v0.4.0 build 20261201225356 (c5e1e44e)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: UEFI-direct (EFI stub)
+[INFO] prerelocated flag: 2
+[INFO] prerelocated: stub copy, caches on
+[INFO] Running at EL2 (VHE) on Jetson Orin Nano
+[INFO] DTB parsed successfully at 0x2679df000
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x80000000 - 0x280000000 (8192 MB)
+  UART:      0xc280000 (IRQ 146)
+  GIC dist:  0xf400000
+  GIC cpu:   0xf440000
+  CPUs:      6
+  Timer IRQ: 26
+
+Memory Layout:
+  .text:   0x80000000 - 0x802a2678
+  .data:   0x808a0000 - 0x808c4800
+  .bss:    0x808d0000 - 0x8324f970
+  End:     0x83260000
+  RAM:     0x80000000 - 0x280000000 (8192 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0x80af7000
+  Blocks mapped: 1025
+  Bytes mapped: 2050 MB
+  L1[0]: 0x80af5003 (covers VA 0x0)
+  L1[1]: 0x80af2003 (covers VA 0x40000000)
+  L1[2]: 0x80af6003 (covers VA 0x80000000)
+  L1[3]: 0x80af4003 (covers VA 0xc0000000)
+  L1[4]: 0x4000010000070d (covers VA 0x100000000)
+  L1[5]: 0x4000014000070d (covers VA 0x140000000)
+  L1[6]: 0x4000018000070d (covers VA 0x180000000)
+  L1[7]: 0x400001c000070d (covers VA 0x1c0000000)
+  L1[8]: 0x4000020000070d (covers VA 0x200000000)
+  L1[9]: 0x80af1003 (covers VA 0x240000000)
+  L1[212]: 0x80af3003 (covers VA 0x3500000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x80000000) = 0x80000000
+  [PASS] virt_to_phys(0xffffff8080000000) = 0x80000000
+  [PASS] is_mapped(0x80000000) = true
+  [PASS] is_mapped(0x2c0000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+[ga10b-l2-early] UEFI-direct boot: no inherited GPU L2, flush before pmm_init skipped (#1207)
+[ga10b-reserve] FECS_CURRENT_CTX=0xbadf5546 (priv-bad poison — GPU likely power-gated). Skipping inst-block reservation.
+[ga10b-reserve] scanning DRAM for handoff magic (all pipeline kinds)...
+[ga10b-reserve] kind=0 (mnist): no handoff
+[ga10b-reserve] kind=1 (sched_mlp): no handoff
+[ga10b-reserve] kind=2 (eviction_qnet): no handoff
+[INFO] Boot model qwen2.5-1.5b-instruct-q4_k_m.gguf: 1065 MiB at 0x1fd600000 (stub read 6372 ms, hash 612 ms, clean 38 ms; kernel verify 268 ms)
+
+[INFO] PMM: DTB at 0x2679df000-0x267ad3000 (997852 bytes) is clear of every free block (heap starts 0x83260000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x83260000 - 0x280000000
+  Total pages:     2084256 (8337024 KB)
+  Free pages:      1531376 (6125504 KB)
+  Used pages:      552880 (2211520 KB)
+  Reserved:        12896 pages (kernel)
+
+  Free list distribution:
+    Order  4 (   64 KB): 1 blocks
+    Order  5 (  128 KB): 3 blocks
+    Order  6 (  256 KB): 2 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 2 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 5 blocks
+    Order 11 ( 8192 KB): 4 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 6 blocks
+    Order 15 (131072 KB): 6 blocks
+    Order 16 (262144 KB): 4 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 1 blocks
+    Order 19 (2097152 KB): 1 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xbde00000 - 0xbe000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 54214 us; 0 changed, 0 restored in the first 20 KB (hash 0xf672a64c4af1a1df -> 0xf672a64c4af1a1df)
+[oplib] embedded blob: 308544 B, op_count=33
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv3
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=0B kaslr_seed=0B
+[WARN] RNG firmware seed absent — boot entropy is jitter-only
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 6 CPUs configured
+[INFO] SMP: 5/5 secondary CPUs online
+[INFO] SMP: total 6 CPUs active
+[INFO] cpufreq: CPU 1 NDIV 157 (2009 MHz) -> 135 (1728 MHz), matching CPU 0
+[INFO] cpufreq: CPU 2 NDIV 157 (2009 MHz) -> 135 (1728 MHz), matching CPU 0
+[INFO] cpufreq: CPU 3 NDIV 157 (2009 MHz) -> 135 (1728 MHz), matching CPU 0
+[INFO] cpufreq: CPU 4 NDIV 157 (2009 MHz) -> 135 (1728 MHz), matching CPU 0
+[INFO] cpufreq: CPU 5 NDIV 157 (2009 MHz) -> 135 (1728 MHz), matching CPU 0
+
+SMP Validation Tests:
+  [PASS] All 6 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU 4 online flag set
+  [PASS] CPU 5 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] Initializing VFS...
+[INFO]   1 boot model(s) at /boot/models
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Created RAM disk 'ramdisk0': 65536 KB (16384 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (16384 blocks x 4096 bytes = 65536 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (16384 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[INFO]   LittleFS mounted at /mnt/files (1 MB RAM fallback)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0x180000000 (1024 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (1024 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[INFO] HSP@0x3c00000: DIMENSIONING=0x0008a228 (SM=8 SS=2 AS=2)
+[INFO] HSP doorbells: CCPLEX@0x3c90100 BPMP@0x3c90300
+[INFO] BPMP/IVC: TX@0x40070000 RX@0x40071000 (pre-handshake)
+[INFO] BPMP/IVC: initial TX state=0x00000000 count=696 (rx-count observed by us=696)
+[INFO] BPMP/IVC: initial RX state=0x00000000 count=696 (rx-count observed by us=696)
+[INFO] IVC: handshake complete (us=Established, peer observed Ack)
+[INFO] BPMP init: rc=0
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] BPMP: MRQ_PING round-trip OK
+[INFO] EMC: 204 MHz (rc=0) -> floor 3199 MHz, BPMP chose 3199, reads 3199 MHz (rc=0)
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] fan: PWM3 at 9600000 Hz (pfm 0), level 64/255, tachometer on
+[INFO] cam_i2c cold: I2C3 parent=102 rate=136000000 Hz, clock on, reset pulsed, controller programmed
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] pcie-c8: as found: PCIEX4CA pg=0 core clk=0 vpcie3v3 gpio cfg=0x3 ctl=0x0 out=0x1 in=0x0
+[INFO] pcie-c8: timeline s: efi_entry=25.893 efi_exit=33.930 kernel_entry=33.947 c8_start=40.380 c8_powered=40.494 perst_deassert=40.494 l0=40.594
+[INFO] pcie-c8: link up: LTSSM 0x11 Gen1 x1, 100 ms after PERST# release, t=40.594740 s
+[INFO] pcie-c8: bus 1 dev 0: 10ec:8168, BAR2 0x3528004000, BAR4 0x3528000000, I/O 0x0
+[preempt] IRQ taken pre-preempt_init (elr=0x8004f778 spsr=0x20000009) — bail
+[INFO] pcie-c8: MSI-X vector 0 -> iMSI-RX -> SPI: 500/500 delivered; event-to-handler ns min 14016 median 20000 p99 20992 max 21984
+[INFO] GPU raw BOOT_0 read: 0xb7b000a1 (expect 0xB7B000A1 for GA10B)
+[GPU] Registered driver: nvidia
+[GPU] Initializing nvidia driver...
+[INFO] GPU-NV: Probing NVIDIA GPU at 0x17000000...
+[GPU-NV] NVIDIA GPU detected: GA10B (Jetson Orin)
+[GPU-NV]   BOOT_0:  0xb7b000a1
+[GPU-NV]   BOOT_42: 0x17ba1000
+[GPU-NV]   Chip ID: 0x17b (arch=0x17, impl=0xb)
+[GPU-NV]   Silicon: rev 10.1
+[GPU-NV]   Ampere:  yes
+[GPU-NV]   Enable:  0x40000000
+[GPU] Initialization complete
+[GSP-JETSON] platform shim installed
+[INFO] ga10b-cold: step 1 (power)
+[INFO] ga10b-cold: clk gpusysclk at 1020 MHz
+[INFO] ga10b-cold: clk gpc0clk at 1020 MHz
+[INFO] ga10b-cold: power on, BOOT_0=0xb7b000a1 PMC_ENABLE=0x40000000 opt_gpc=0x2
+[INFO] ga10b-cold: step 2 (pri)
+[INFO] ga10b-cold: PRI ring up (fbp=0x2 gpc=0x1)
+[INFO] ga10b-cold: step 3 (engines)
+[INFO] ga10b-cold: engines up: DEVICE_ENABLE=0x00001002 PMC_ENABLE=0x50000000 FECS_MAILBOX0=0x00000000
+[INFO] ga10b-cold: step 4 (fb)
+[INFO] ga10b-cold: FB flush page 0x23ff91000, MMU debug wr 0x23ff92000 rd 0x23ff93000
+[INFO] ga10b-cold: step 5 (gr_hw)
+[INFO] ga10b-cold: GR non-ctx loads done (582 writes)
+[INFO] ga10b-cold: step 6 (acr)
+[INFO] ga10b-cold: LS blob 0xfff00000 (266496 bytes), desc 0x23ff94000, WPR 0x27d000000+0x7e0000
+[INFO] ga10b-cold: ACR done CPUCTL=0x00000010 MAILBOX0=0x00000000 MAILBOX1=0x00000002
+[INFO] ga10b-cold: step 7 (pmu)
+[INFO] pmu-fw: ELF-in-place enabled, mapping all eligible sections as elf-in-place!
+[INFO] pmu-fw: ELF ODP copy-on-write enabled, double-mapping paged RW sections as copy-on-write run-in-place ELF
+[INFO] pmu-fw: Normalized section addrs for 5 run-in-place ELF sections!
+[INFO] pmu-fw: ***Initializing PMU application***
+[INFO] pmu-fw: initPmuApp
+[INFO] ga10b-cold: PMU RTOS up (cmd queue 1, 0 msgs)
+[INFO] ga10b-cold: step 8 (falcons)
+[INFO] ga10b-cold: FECS/GPCCS running, GR context image 0x7d500 bytes
+[INFO] ga10b-cold: step 9 (gr_init)
+[INFO] ga10b-cold: GR init support done (157 table writes)
+[INFO] ga10b-cold: step 10 (golden)
+[INFO] ga10b-cold: golden context image saved (0x7d500 bytes)
+[INFO] ga10b-cold: step 11 (channel)
+[INFO] ga10b-cold: channel 1 (TSG 1) on the runlist, doorbell token 0x1, inst 0x23ffa9000
+[INFO] ga10b-cold: step 12 (mnist)
+[INFO] mnist-gpu: 8-op pipeline installed (v7): ops 0xfffa1000, input 0x8326b000, logits 0xfffa0000, QMD pool 0x1fd580000 (1024 slots), shaders 3200/896/17664/3584 B
+[INFO] ga10b-cold: step 13 (policies)
+[INFO] sched-mlp-gpu: 8-op pipeline built (v7, kind 1, stored): ops 0xffc67000, input 0xfffa6000 (432 B), result 0xffc66000 (168 B), QMD pool 0xffc80000 (1024 slots)
+[INFO] eviction-qnet-gpu: 9-op pipeline built (v7, kind 2, stored): ops 0xffd08000, input 0xffce4000 (6912 B), result 0xffd07000 (256 B), QMD pool 0xffd40000 (1024 slots)
+[oplib] stage_to_gpu: 307456 B SASS staged at gpu_va=0x4266000 (cold-vm, self-allocated 512 KB pool, base phys=0xffd80000, cbuf gpu_va=0x42e6000)
+[oplib-probe] RMSNORM=Simt ROPE=Simt EMBEDDING=Simt Q4K_DOT=Simt Q4K_GEMM=Cpu GQA_ATTN=Simt SWIGLU=Simt LM_HEAD=Cpu
+[oplib-cold] attached to channel 1 (inst 0x23ffa9000): pool gpu_va=0x4266000, cbuf 0x42e6000, QMD pool from handoff, weights pool 0 MB, 6 ops at Simt
+[INFO] GA10B cold bring-up complete — GPU compute available
+[INFO] pcie: no backend available on this platform (-4)
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] rj45: PCIe C8 powered; RTL8168 driver may register
+[INFO] rtl8168: 10ec:8168 rev 15, RTL8168H/8111H (r8168 CFG_METHOD_30, r8169 VER_46, XID 541), BAR2 0x3528004000, MRRS 4096
+[INFO] xhci: UEFI-direct boot — bringing XUSB up from cold
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] xusb-cold: step 1/5
+[INFO] xusb-cold: step 2/5
+[INFO] xusb-cold: step 3/5
+[INFO] xusb-cold: fuse USB_CALIB=0x08a08890 EXT=0x00002227 squelch=0 rpd=7
+[INFO] xusb-cold: step 4/5
+[INFO] xusb-cold: step 5/5
+[INFO] xusb-cold: controller ready, CAPLENGTH=0x20 USBSTS=0x00000011
+[INFO] xhci: FPCI dev/vendor=0x229810de (expect 0x229810de), BAR2[0]=0x00140009
+[INFO] xhci: pre-config CFG_1=0x00b00006 CFG_4=0x0360000c CFG_7=0x0365000c
+[INFO] xhci: post-config CFG_1=0x00b00007 CFG_4=0x0360000c CFG_7=0x0365000c
+[INFO] xhci: CSB probe FALC_CPUCTL=0xffffffff (STARTCPU=1 HALTED=1 STOPPED=1)
+[INFO] xhci: CSB probe MP_APMAP=0xffffffff (BOOTPATH=1)
+[INFO] xhci: CSB probe CSBRANGE readback=0x0000080c (expected 0x0000080c — MP_APMAP's page)
+[INFO] xhci: HCI v1.20, 36 slots, 8 ports, 5 intrs, 64-bit addr, 64-byte ctx
+[INFO] xhci: pre-reset USBCMD=0x00000000 USBSTS=0x00000011
+[INFO] xhci: skipping HCRST on Tegra (Falcon-reset is BPMP-only); using the freshly powered halted state as the init baseline
+[INFO] xhci: allocated 3 scratchpads (4096 bytes each)
+[INFO] xhci: pre-program DCBAAP=0000000000000000 CRCR=0000000000000000 CONFIG=0x00000000 USBSTS=0x00000011
+[INFO] xhci: inherited DCBAA probe skipped (ptr=0x0)
+[INFO] xhci: post-RUN write USBCMD=0x00000001 USBSTS=0x00000010
+[INFO] xhci: controller running (USBSTS=0x00000010)
+[INFO] xhci: cached Tegra FPCI context hs_pls=0x00000000 fs_pls=0x00000000 hsfs_speed=0x00000000 hsfs_pp=0x00000000 aru_ctx=0x00000000 axi=0x00000005 cfg24=0x00002032 cfg16=0x00000000
+[INFO] xhci: NO_OP round-trip OK (cc=SUCCESS)
+[INFO] xhci: inherited-slot probe leaving slot 1 EP0 untouched for adoption
+[INFO] xhci: inherited-slot probe leaving slot 3 EP0 untouched for adoption
+[INFO] xhci: inherited-slot scrub found no live slots
+[INFO] xhci: registered with usb_core — running Phase 3A Steps 5-7
+[INFO] xhci: cold boot — device on USB2 PORTSC[5]=0x000202e1, enumerating
+[INFO] xhci: pre-reset UTMI lane 1 mux 0x00000055->0x00000055 cap 0x00000111->0x00000111 bias 0x060e0338->0x060e0338 ctl0 0x02cc88d1->0x02cc88d1 ctl1 0x1e101008->0x1e101008
+[INFO] xhci: PORTSC[5] acked change bits for pre-reset cleanup (0x000202e1 -> 0x000002e1)
+[INFO] xhci: PORTSC[5] reset complete (attempt 1, portsc=0x00200e03 -> 0x00000e03)
+[INFO] xhci: post-reset speed 3 (was 0 on pre-reset scan)
+[INFO] xhci: retained slot1 handoff unavailable on high-speed root path
+[INFO] xhci: slot 1 enabled for port 6
+[INFO] xhci: address ctx route=0x0 speed_id=3 root_port=6 slot_dw0=0x08300000 slot_dw1=0x00060000 ep0_dw0=0x00000000 ep0_dw1=0x00400026 ep0_dw2=0xbde0a9c1 ep0_dw3=0x00000000 ep0_dw4=0x00000000
+[INFO] xhci: slot 1 addressed (speed=3, port=6, BSR=0, address 1)
+[INFO] xhci: post-address local devctx=0xbde09980 slot route=0x0 speed=3 ctx=1 root=6 addr=1 state=addressed dw0=0x08300000 dw1=0x00060000 dw2=0x00000000 dw3=0x10000001
+[INFO] xhci: post-address local devctx ep0 state=running type=4 mps=64 tr=0xbde0a9c0 dcs=1 avg=0 dw0=0x00000001 dw1=0x00400026 dw2=0xbde0a9c1 dw3=0x00000000 dw4=0x00000000
+[INFO] usb_core: retained descriptor bounce @0xbde0adc0 len=256
+[INFO] usb_core: using NC bounce for root initial descriptor buf=0xbde0adc0 len=64
+[INFO] usb_core: reusing inherited device address 1 after initial descriptor
+[INFO] xhci: batching CONFIGURE_ENDPOINT slot=1 endpoints=2 max_dci=3 first_ep=0x81
+[INFO] xhci: configure ep 0x81 slot=1 dci=3 speed=3 raw_interval=12 encoded_interval=11 ep_dw0=0x000b0000 ep_dw1=0x0001003e ep_dw2=0xbde0aec1 ep_dw3=0x00000000 ep_dw4=0x00010001
+[INFO] xhci: configure ep 0x81 slot=1 dci=3 speed=3 raw_interval=12 encoded_interval=11 ep_dw0=0x000b0000 ep_dw1=0x0001003e ep_dw2=0xbde0b2c1 ep_dw3=0x00000000 ep_dw4=0x00010001
+[INFO] xhci: ep 0x81 configured (dci=3, type=7, mps=1)
+[INFO] xhci: ep 0x81 configured (dci=3, type=7, mps=1)
+[INFO] xhci: ep 0x81 already configured (dci=3)
+[INFO] usb_core: device configured — vid=0x0bda pid=0x5489 class=0x09
+[INFO] usb_core: root device is a USB hub — walking downstream ports for a CDC-ECM child
+[INFO] xhci: slot 2 enabled for port 6
+[INFO] xhci: address ctx route=0x3 speed_id=3 root_port=6 slot_dw0=0x08300003 slot_dw1=0x00060000 ep0_dw0=0x00000000 ep0_dw1=0x00400026 ep0_dw2=0xbde0c701 ep0_dw3=0x00000000 ep0_dw4=0x00000000
+[INFO] xhci: slot 2 addressed (speed=3, port=6, BSR=0, address 2)
+[INFO] xhci: post-address local devctx=0xbde0b6c0 slot route=0x3 speed=3 ctx=1 root=6 addr=2 state=addressed dw0=0x08300003 dw1=0x00060000 dw2=0x00000000 dw3=0x10000002
+[INFO] xhci: post-address local devctx ep0 state=running type=4 mps=64 tr=0xbde0c700 dcs=1 avg=0 dw0=0x00000001 dw1=0x00400026 dw2=0xbde0c701 dw3=0x00000000 dw4=0x00000000
+[INFO] usb_core: using NC bounce for child initial descriptor buf=0xbde0adc0 len=64 route=0x3 root_port=6
+[INFO] xhci: queueing child post-short NO_OP after event retirement (slot=2)
+[INFO] xhci: child post-short NO_OP cc=1 (slot=2)
+[INFO] usb_core: reusing inherited device address 2 after initial descriptor
+[INFO] usb_core: selecting CDC-ECM config index 1 value 2 over default config index 0
+[INFO] xhci: batching CONFIGURE_ENDPOINT slot=2 endpoints=3 max_dci=7 first_ep=0x83
+[INFO] xhci: configure ep 0x83 slot=2 dci=7 speed=3 raw_interval=8 encoded_interval=7 ep_dw0=0x00070000 ep_dw1=0x0010003e ep_dw2=0xbde0cb01 ep_dw3=0x00000000 ep_dw4=0x00100010
+[INFO] xhci: configure ep 0x81 slot=2 dci=3 speed=3 raw_interval=0 encoded_interval=0 ep_dw0=0x00000000 ep_dw1=0x02000036 ep_dw2=0xbde0cf01 ep_dw3=0x00000000 ep_dw4=0x00000000
+[INFO] xhci: configure ep 0x02 slot=2 dci=4 speed=3 raw_interval=0 encoded_interval=0 ep_dw0=0x00000000 ep_dw1=0x02000016 ep_dw2=0xbde0d301 ep_dw3=0x00000000 ep_dw4=0x00000000
+[INFO] xhci: ep 0x83 configured (dci=7, type=7, mps=16)
+[INFO] xhci: ep 0x81 configured (dci=3, type=6, mps=512)
+[INFO] xhci: ep 0x02 configured (dci=4, type=2, mps=512)
+[INFO] xhci: ep 0x81 already configured (dci=3)
+[INFO] xhci: ep 0x02 already configured (dci=4)
+[INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x00
+[INFO] usb_core: hub port 3: CDC-ECM device — binding (vid=0x0bda pid=0x8153)
+[INFO] xhci: hot-plug ready — waiting for USB device attach (see #309 for the re-plug requirement on kexec boots)
+[INFO] EMC: 3199 MHz at the end of boot (65 checks, 0 drops)
+
+[INFO] Scheduler initialized
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'net_pump'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: activated interface 1 alt 1
+[INFO] cdc_ecm: probed — mac=a0:ce:c8:0e:9a:21 mtu=1514 bulk_in=0x81 bulk_out=0x02
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 mode[INFO] cdc_ecm: notification endpoint 0x83 on ctrl iface 0
+l preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] cdc_ecm: NC DMA pools ready (rx=4 tx=4 size=2048 notify=16)
+[INFO] Network interface initialized: usb0 (usb-cdc-ecm)
+[INFO]   MAC: a0:ce:c8:0e:9a:21
+[INFO] Network configured: usb0 IP=0.0.0.0 GW=0.0.0.0 Mask=0.0.0.0
+[INFO] DHCP auto-start on usb0 deferred until link-ready (timeout 10000 ms)
+[INFO] net: default route via usb0 (gw 0.0.0.0)
+[INFO] rtl8168: up, MAC 3c:6d:66:b5:49:08, rings 1024/1024, MSI-X vector 0, PHY MCU code 0x0000
+[INFO] cdc_ecm: network connection down (if=0)
+[INFO] Network interface initialized: eth0 (rtl8168)
+[INFO]   MAC: 3c:6d:66:b5:49:08
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP auto-start on eth0 deferred until link-ready (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos>

@@ -1,0 +1,10 @@
+### bulk free @1796166094.601
+bulk free
+bulk: store released
+slmos> 
+### iperf3d status @1796166094.613
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=2 failed=0 denied=0
+  last: 3527540736 bytes in 30001993 us (940.6 Mbit/s) retransmits=0 udp_lost=0/0 cpu=30.632%
+slmos> 
