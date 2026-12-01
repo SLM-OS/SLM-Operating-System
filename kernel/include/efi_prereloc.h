@@ -23,4 +23,23 @@
 #define SLMOS_PRERELOC_DECISION_DOWNGRADED  4  /* pre-EBS yes, final EBS map no */
 #define SLMOS_PRERELOC_DECISION_VETOED      5  /* test veto (test-qemu-uefi) */
 
+#ifndef __ASSEMBLER__
+/* Non-zero (so the variables stay in .data) and pairwise distinct. */
+_Static_assert(SLMOS_PRERELOCATED_NO != 0 && SLMOS_PRERELOCATED_DONE != 0 &&
+               SLMOS_PRERELOCATED_NO != SLMOS_PRERELOCATED_DONE,
+               "prerelocated flag values must be non-zero and distinct");
+_Static_assert(SLMOS_PRERELOC_DECISION_NONE != 0 &&
+               SLMOS_PRERELOC_DECISION_STUB != 0 &&
+               SLMOS_PRERELOC_DECISION_FALLBACK != 0 &&
+               SLMOS_PRERELOC_DECISION_DOWNGRADED != 0 &&
+               SLMOS_PRERELOC_DECISION_VETOED != 0,
+               "decision values must be non-zero (.data initialiser)");
+_Static_assert((1u << SLMOS_PRERELOC_DECISION_NONE |
+                1u << SLMOS_PRERELOC_DECISION_STUB |
+                1u << SLMOS_PRERELOC_DECISION_FALLBACK |
+                1u << SLMOS_PRERELOC_DECISION_DOWNGRADED |
+                1u << SLMOS_PRERELOC_DECISION_VETOED) == 0x3Eu,
+               "decision values must be distinct (1..5)");
+#endif
+
 #endif /* EFI_PRERELOC_H */

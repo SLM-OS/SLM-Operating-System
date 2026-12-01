@@ -452,13 +452,13 @@ efi_reloc_verdict_t efi_check_relocation(const efi_memory_desc_t *map,
  * as such (or grows past its descriptor) during the copy.
  */
 #define EFI_PRERELOC_SP_MARGIN  (64u * 1024u)
+bool efi_prereloc_allowed(const efi_memory_desc_t *map, uint64_t map_size,
+                          uint64_t desc_size, uint64_t dst, uint64_t size,
+                          uint64_t sp, uint64_t sp_margin);
 
 /* Test-only veto of the stub copy (efi_stub.c); word 2 is 0 in every
  * built image, set only by scripts/qemu-uefi-boot.sh PRERELOC_VETO=1. */
 extern volatile uint64_t slmos_efi_prereloc_veto[3];
-bool efi_prereloc_allowed(const efi_memory_desc_t *map, uint64_t map_size,
-                          uint64_t desc_size, uint64_t dst, uint64_t size,
-                          uint64_t sp, uint64_t sp_margin);
 
 /*
  * Re-check after ExitBootServices (#25): the decision above is taken on

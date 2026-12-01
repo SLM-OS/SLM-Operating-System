@@ -310,7 +310,7 @@ void kernel_main(void *dtb)
      * caches on; 1 = boot.S did (or nothing needed moving). make
      * test-qemu-uefi checks both values. */
     INFO("prerelocated flag: %u", (unsigned)slmos_efi_prerelocated);
-    {
+    if (boot_source_is_uefi()) {
         uint32_t d = slmos_efi_prereloc_decision;
         INFO("prerelocated: %s",
              d == SLMOS_PRERELOC_DECISION_STUB ? "stub copy, caches on" :
