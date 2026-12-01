@@ -208,7 +208,7 @@ const shell_cmd_t builtin_commands[] = {
 #endif
 #if defined(PLATFORM_JETSON_ORIN_NANO) && defined(ENABLE_NETWORKING)
     {"rtldiag",   cmd_rtldiag,   "RTL8168 PCIe probe diagnostic",                             false, SHELL_CAT_HARDWARE},
-    {"rtl",       cmd_rtl,       "RJ45 RTL8168 state, stats, registers (rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset])", true, SHELL_CAT_HARDWARE},
+    {"rtl",       cmd_rtl,       "RJ45 RTL8168 state, stats, registers (rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset|linkflap|speed])", true, SHELL_CAT_HARDWARE},
 #endif
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     {"camstate",  cmd_camstate,  "Camera clocks + power domains as BPMP reports them",        false, SHELL_CAT_HARDWARE},
