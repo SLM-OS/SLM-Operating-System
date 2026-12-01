@@ -1,0 +1,56 @@
+### c8 status @1796109447.704
+c8 status
+  boot:        UEFI-direct
+  powered:     1  link_up: 1  msi_vec0_count: 523
+  BPMP:        PCIEX4CA pg=1 (rc=0)  PEX2_C8_CORE clk=1 (rc=0) rate=250000000 (rc=0)
+  DT:          found=1 lanes=2 speed=3 vpcie3v3=VDD_3V3_PCIE gpio=PAA.05 (line 5, base 0xc2f18a0, active-high) rc=0
+  vpcie3v3:    ENABLE_CONFIG=0x00000003 OUTPUT_CONTROL=0x00000000 OUTPUT_VALUE=0x00000001 INPUT=0x00000000
+  PAA.05 pad:  0x0000c000
+  last run:    rc=0 (ok) step=done bpmp=0
+  supply:      was_on=1 driven=1
+  pinmux:      before=0x00003800 after=0x00001804
+  link:        LTSSM=0x11 APPL_DEBUG=0x00000088 LINK_STATUS=0x00000003 LnkSta=0x3011
+  ids:         rc=0x229c10de ep=0x816810ec core_clk=250000000 Hz
+  timing:      perst_release=40455399 us l0=40555400 us (+100 ms) counter=1267356281
+  BAR2:        0x3528004000 size 0x1000 MEM
+  BAR4:        0x3528000000 size 0x4000 MEM
+  msi:         addr=0x80d42000 irq_rc=0 first=1 (6951 us) burst=500/500 lat_ns min=13920 med=19968 p99=20064 max=25376
+  intr:        spi356=0 aer_root_errors=0
+  timeline s: efi_entry=25.807 efi_exit=33.979 kernel_entry=33.996 c8_start=40.341 c8_powered=40.454 perst_deassert=40.455 l0=40.555
+  APPL:        CTRL=0x009490e0 DEBUG=0x00000088 PINMUX=0x00001805 LINK=0x00000003
+slmos> 
+### net linklog 8 eth0 @1796109447.707
+net linklog 8 eth0
+[   46.030169] eth0: link up
+linklog: 1 shown, 2 logged since boot
+slmos> 
+### net status @1796109447.708
+net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: 192.168.4.93
+    Link: connected
+    DHCP bound at: 46.060767 s (boot clock)
+    Link changes: up=1 down=0 replayed=0 driver_events=1 dhcp_restarts=0 last_ms=46030
+    RX 14 pkts 1727 bytes (dropped 0)  TX 13 pkts 2859 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+  Interface: usb0
+    IP Address: 192.168.4.5
+    Link: connected
+    DHCP bound at: 45.750299 s (boot clock)
+    Link changes: up=1 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=45714
+    RX 46 pkts 17884 bytes (dropped 0)  TX 4 pkts 784 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+slmos> 
+### rtl status @1796109447.710
+rtl status
+chip:      RTL8168H/8111H, TxConfig 0x57100f80 (now), XID 0x541, r8168 CFG_METHOD_30, r8169 VER_46
+pci:       10ec:8168 rev 15, BAR2 0x3528004000, BAR4 0x3528000000, DevCtl 0x5010 (MRRS 4096)
+mac:       3c:6d:66:b5:49:08
+state:     running (init rc 0), registered yes (eth0)
+link:      up 1000 Mb/s full duplex, pause tx on rx on (PHYstatus 0xf3), carrier on
+link-up:   first carrier 3637 ms after the driver opened the chip
+rings:     tx 1024 (cur 14 dirty 14) rx 1024 (cur 15), irq masked 0
+msi:       vector 0 deliveries 529
+phy mcu:   code version 0x0000 at open, 0x0000 now (r8168 expects 0x0083; SLM-OS loads no PHY code)
+reset:     last link-up rc 0
+slmos> 
