@@ -2340,7 +2340,14 @@ static void test_net_rx_direct_path(void)
     net_register_driver(rx_burst_test_base);
 
     /* A leak would add one pool pbuf per empty poll (200); allow a few
-     * for whatever the live stack holds or frees meanwhile. */
+     * for whatever the live stack holds or frees meanwhile. net_pump
+     * polls too, so with a leak the pool is usually exhausted before
+     * this test runs and the used count stops moving: hence the
+     * headroom and allocation-failure checks as well. */
+    TEST_ASSERT_TRUE_MESSAGE(w1.pbuf_pool_used + RXD_EMPTY_POLLS < w1.pbuf_pool_avail,
+                             "pbuf pool (nearly) exhausted: empty polls leak pbufs?");
+    TEST_ASSERT_TRUE_MESSAGE(w1.pbuf_pool_err == w0.pbuf_pool_err,
+                             "pool allocations failed during empty polls");
     TEST_ASSERT_TRUE_MESSAGE(w1.pbuf_pool_used <= w0.pbuf_pool_used + 4,
                              "empty polls leaked pool pbufs");
     TEST_ASSERT_EQUAL_UINT64((uint64_t)RXD_FRAMES * RXD_FRAME_LEN, direct_bytes);

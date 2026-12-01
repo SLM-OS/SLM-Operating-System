@@ -262,3 +262,12 @@ intervals: 0.209 ms avg. The to-DUT runs here (9.140-9.147 s) are
 0.15% slower than the 9.128 s of the sender A/B. That A/B ran on image
 06747b6b, which had ACK stretching on; this difference was not
 investigated further.
+
+### Linux rerun with the fixed tool
+
+`linux-reference/raw/bulk_fixed_tool/`: 9.320 s median over 10 to-DUT
+runs (one run at 9.134 s), from-DUT 9.143 s. The same boot's old-tool A/B
+gave 9.327 s against 9.320 s, so on that boot the Linux receiver, not the
+sender, set the time, and 9.127 s was not reproduced. Linux to-DUT is
+therefore a range by boot, 9.127-9.320 s. 9.127 s stays the bar, and
+SLM-OS's 9.140-9.147 s is within 0.2 % of that best case.

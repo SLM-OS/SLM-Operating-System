@@ -146,7 +146,6 @@ uint16_t slm_chksum(const void *dataptr, int len)
  */
 static volatile bool use_fast_copy = true;
 
-
 void slm_memcpy_set_fast(bool fast)
 {
     use_fast_copy = fast;
