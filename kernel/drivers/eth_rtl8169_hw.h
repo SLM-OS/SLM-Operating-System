@@ -367,6 +367,17 @@ void rtl_hw_phy_start_aneg(struct rtl_hw *hw);
 /* BMCR power-down on/off (power-up also restarts autonegotiation): a
  * carrier drop without touching the cable, for `rtl linkflap`. */
 void rtl_hw_phy_power(struct rtl_hw *hw, bool on);
+/* Test-only link-speed check (`rtl speed`): restart autonegotiation
+ * advertising one mode, 1000/full, 100/full or 10/full (mbps), or every
+ * mode the driver normally advertises (mbps 0). The link partner
+ * negotiates that mode cleanly (forcing BMCR instead would leave an
+ * autonegotiating partner at half duplex). RTL_OK or RTL_E_INVAL. */
+int  rtl_hw_phy_advertise(struct rtl_hw *hw, uint32_t mbps);
+/* Disarm Wake-on-LAN (LinkUp, Magic, unicast/multicast/broadcast wake
+ * and ERI 0xDE magic) left armed by firmware: SLM-OS has no suspend or
+ * shutdown path that keeps the NIC in D3 with PME, so it reports and
+ * leaves Wake-on "d". Cfg9346 is unlocked around the writes. */
+void rtl_hw_wol_disable(struct rtl_hw *hw);
 /* r8168 rtl8168_link_on_patch: TxConfig duplex bits from PHYstatus. */
 void rtl_hw_link_on(struct rtl_hw *hw, uint8_t phystatus);
 
@@ -595,7 +606,8 @@ struct rtl_reopen {
 };
 /* Running this long since the last re-open forgives earlier same-generation
  * re-opens: transient deaths spread over a long uptime never exhaust
- * RTL_REOPEN_MAX. */
+ * RTL_REOPEN_MAX. "Running" is what the glue passes as dev_running:
+ * RUNNING or RESETTING (a reset in progress is not a death). */
 #define RTL_REOPEN_DECAY_MS (10u * 60u * 1000u)
 enum rtl_reopen_act {
     RTL_REOPEN_NONE = 0,         /* nothing to do this period */

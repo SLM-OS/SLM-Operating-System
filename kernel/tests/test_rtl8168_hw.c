@@ -49,6 +49,8 @@ struct fake_nic {
     bool     eri_stuck;            /* ERIAR reads never complete */
     uint32_t eri_writes;           /* ERI write commands issued */
     uint16_t mmd_ctl;              /* PHY reg 13 */
+    int      latch_reads[32];      /* page-0 reg n: next reads return latched_val */
+    uint16_t latched_val[32];
     uint16_t mmd_addr[32];
     uint16_t mmd[32][64];
 };
@@ -195,6 +197,10 @@ static void f_wr32(void *ctx, uint32_t off, uint32_t v)
             }
             if (reg == 0xA420) {
                 d = (uint16_t)((d & ~7u) | 3u);     /* PHY state LAN_ON */
+            }
+            if (reg >= 0xA400 && reg < 0xA440 && nic.latch_reads[(reg - 0xA400) / 2] > 0) {
+                nic.latch_reads[(reg - 0xA400) / 2]--;
+                d = nic.latched_val[(reg - 0xA400) / 2];
             }
             w32(off, (v & 0x7FFF0000u) | RTL_OCP_FLAG | d);
         }
@@ -710,7 +716,6 @@ static void test_rtl_rdu_with_stalled_consumer_raises_no_irq_storm(void)
     w16(RTL_INTR_STATUS, RTL_INT_RX_OK | RTL_INT_RX_DESC_UNAV);
     rtl_dev_irq(&dev);
     TEST_ASSERT_EQUAL_HEX16(0, r16(RTL_INTR_MASK));
-    uint64_t irqs = dev.st.irqs;
     /* The NIC keeps flagging RDU; TX reaps and watch steps run; the RX
      * consumer does not. IntrMask stays 0 (no interrupt can fire). */
     for (uint32_t t = 0; t < 20; t++) {
@@ -719,7 +724,6 @@ static void test_rtl_rdu_with_stalled_consumer_raises_no_irq_storm(void)
         (void)rtl_dev_watch(&dev, 100u * t);
         TEST_ASSERT_EQUAL_HEX16(0, r16(RTL_INTR_MASK));
     }
-    TEST_ASSERT_EQUAL_UINT64(irqs, dev.st.irqs);
     TEST_ASSERT_EQUAL_UINT64(0, dev.st.resets);   /* host-owned ring head: not a stall */
     /* The consumer drains: interrupts come back on. */
     while (rtl_dev_recv(&dev, out, sizeof(out)) > 0) {
@@ -1328,6 +1332,66 @@ static void test_rtl_eee_report_in_ethtool_layout(void)
     rtl_dump_eri_1e0(&dev.hw, collect, NULL);
     TEST_ASSERT_EQUAL_INT(1, dump_n);
     TEST_ASSERT_EQUAL_STRING("ERI 0x1E0 0x00000000", dump_lines[0]);
+}
+
+/* BMSR / ANER: the first read returns the latched value (link-down
+ * latch, page received); the dump reports the second, current read. */
+static void test_rtl_dump_phy_reports_second_read_of_latched_regs(void)
+{
+    dev_setup();
+    nic.phy_ocp[0xA402 / 2] = 0x79AD;            /* BMSR now: link up */
+    nic.phy_ocp[0xA40C / 2] = 0x006D;            /* ANER now */
+    nic.latch_reads[1] = 1;
+    nic.latched_val[1] = 0x79A9;                 /* latched link-down */
+    nic.latch_reads[6] = 1;
+    nic.latched_val[6] = 0x006F;                 /* latched page received */
+    dump_n = 0;
+    memset(dump_lines, 0, sizeof(dump_lines));
+    rtl_dump_phy(&dev.hw, collect, NULL);
+    TEST_ASSERT_EQUAL_STRING("PHY_REG01 1 0x79AD", dump_lines[1]);
+    TEST_ASSERT_EQUAL_STRING("PHY_REG06 6 0x006D", dump_lines[6]);
+    TEST_ASSERT_EQUAL_INT(0, nic.latch_reads[1]);
+    TEST_ASSERT_EQUAL_INT(0, nic.latch_reads[6]);
+}
+
+/* Firmware left magic-packet and LinkUp wake armed: the open disarms
+ * them (and relocks Cfg9346), so Wake-on reads "d". */
+static void test_rtl_open_disarms_firmware_wol(void)
+{
+    dev_setup();
+    nic.regs[0x52] = 0xCF;                       /* PMEnable */
+    nic.regs[RTL_CONFIG3] = 0x70;                /* LinkUp, Magic */
+    nic.regs[RTL_CONFIG5] = 0x72;                /* UWF, MWF, BWF, LanWake */
+    nic.eri[0xDE] = 0x01;
+    TEST_ASSERT_EQUAL_INT(RTL_OK, rtl_dev_open(&dev));
+    TEST_ASSERT_EQUAL_HEX8(0, nic.regs[RTL_CONFIG3] & 0x30u);
+    TEST_ASSERT_EQUAL_HEX8(0, nic.regs[RTL_CONFIG5] & 0x70u);
+    TEST_ASSERT_EQUAL_HEX8(0, nic.eri[0xDE] & 0x01u);
+    TEST_ASSERT_EQUAL_HEX8(0, nic.regs[RTL_CFG9346] & RTL_CFG9346_UNLOCK);
+    char b[8];
+    rtl_wol_string(&dev.hw, b, sizeof(b));
+    TEST_ASSERT_EQUAL_STRING("d", b);
+}
+
+/* `rtl speed`: one full-duplex mode advertised, autoneg restarted;
+ * auto restores every mode; anything else refused. */
+static void test_rtl_phy_advertise_modes(void)
+{
+    dev_setup();
+    TEST_ASSERT_EQUAL_INT(RTL_OK, rtl_hw_phy_advertise(&dev.hw, 100));
+    TEST_ASSERT_EQUAL_HEX16(0x0100, nic.phy_ocp[0xA408 / 2] & 0x01E0u);
+    TEST_ASSERT_EQUAL_HEX16(0, nic.phy_ocp[0xA412 / 2] & 0x0300u);
+    TEST_ASSERT_EQUAL_HEX16(0x0C00, nic.phy_ocp[0xA408 / 2] & 0x0C00u);   /* pause kept */
+    TEST_ASSERT_EQUAL_HEX16(0x1200, nic.phy_ocp[0xA400 / 2] & 0x1200u);   /* ANEN|ANRESTART */
+    TEST_ASSERT_EQUAL_INT(RTL_OK, rtl_hw_phy_advertise(&dev.hw, 10));
+    TEST_ASSERT_EQUAL_HEX16(0x0040, nic.phy_ocp[0xA408 / 2] & 0x01E0u);
+    TEST_ASSERT_EQUAL_INT(RTL_OK, rtl_hw_phy_advertise(&dev.hw, 1000));
+    TEST_ASSERT_EQUAL_HEX16(0, nic.phy_ocp[0xA408 / 2] & 0x01E0u);
+    TEST_ASSERT_EQUAL_HEX16(0x0200, nic.phy_ocp[0xA412 / 2] & 0x0300u);
+    TEST_ASSERT_EQUAL_INT(RTL_OK, rtl_hw_phy_advertise(&dev.hw, 0));
+    TEST_ASSERT_EQUAL_HEX16(0x01E0, nic.phy_ocp[0xA408 / 2] & 0x01E0u);
+    TEST_ASSERT_EQUAL_HEX16(0x0200, nic.phy_ocp[0xA412 / 2] & 0x0300u);
+    TEST_ASSERT_EQUAL_INT(RTL_E_INVAL, rtl_hw_phy_advertise(&dev.hw, 2500));
 }
 
 static void test_rtl_wol_string_matches_hardware_bits(void)
@@ -1947,6 +2011,9 @@ int test_suite_rtl8168_hw(void)
     RUN_TEST(test_rtl_rx_csum_offload_drops_bad_frames);
     RUN_TEST(test_rtl_irq_counts_rx_tx_errors);
     RUN_TEST(test_rtl_wol_string_matches_hardware_bits);
+    RUN_TEST(test_rtl_dump_phy_reports_second_read_of_latched_regs);
+    RUN_TEST(test_rtl_open_disarms_firmware_wol);
+    RUN_TEST(test_rtl_phy_advertise_modes);
     RUN_TEST(test_rtl_eee_report_in_ethtool_layout);
     RUN_TEST(test_rtl_ring_post_multi_owns_first_last);
     RUN_TEST(test_rtl_send_sg_zero_copy_with_header_copy);

@@ -65,7 +65,8 @@ Realtek RTL8168H (`10EC:8168` rev `0x15`) on Tegra234 PCIe C8, Gen1 x1, brought 
 | TCP shell / telnet over the RJ45 | ✅ | n/a |
 | Shell commands when C8 is unpowered | refuse with a code, no register access | n/a |
 | kexec boot | RJ45 refused, -21 (3/3 clean); usb0 works | n/a |
-| Offloads | TX csum IPv4/TCP/UDP on; RX csum IPv4 header only; SG off (#1302); TSO and TX VLAN off [fixed]; RX VLAN strip on, VID ≠ 0 dropped | TSO, SG, TX/RX csum, VLAN on |
+| Offloads | TX csum IPv4/TCP/UDP on; RX csum IPv4 header only; SG off [fixed] (#1302); TSO and TX VLAN off [fixed]; RX VLAN strip on [fixed], VID ≠ 0 dropped | TSO, SG, TX/RX csum, VLAN on |
+| Wake-on-LAN | disarmed at open, `rtl ethtool` reports `Supports Wake-on: d`, `Wake-on: d` (no wake-capable shutdown path) | `Supports Wake-on: pumbg`, `Wake-on: g` (`linux-reference/raw/ethtool.txt`) |
 | PHY RAM code | not loaded, ROM code after a cold boot (#1301); A/B found no axis worse | `0x0083` loaded by r8168 |
 
 The 90 % TCP floors were 847.3 (RX) and 838.4 (TX) Mbit/s. CPU figures are not comparable as reported (SLM-OS whole-system busy time vs Linux per-process time) and offload capability is judged but is not a pass/fail floor.

@@ -924,13 +924,28 @@ not pass/fail floors for #25.
   at 95 % of a CPU with the ring full, the copy path 940.6 Mbit/s at
   27.6 %. No TSO
   (lwIP builds no segment above the MSS), no TX VLAN insertion (lwIP is
-  built without VLAN).
+  built without VLAN). `rtl ethtool` reports these as fixed, not
+  switchable: `scatter-gather: off [fixed]`, `tcp-segmentation-offload:
+  off [fixed]`, `tx-vlan-offload: off [fixed]` and `rx-vlan-offload: on
+  [fixed]`.
 - **VLAN:** CPlusCmd RxVlan is on (`0x2061`, as Linux), so the NIC strips
   802.1Q tags into the descriptor. SLM-OS has no VLAN interfaces: frames
   with a VID other than 0 are dropped and counted (`rx_vlan_dropped`);
-  priority-tagged frames (VID 0) are delivered as untagged. Measured
-  with a VLAN 5 interface on test-pc: 0 replies, `rx_vlan_dropped`
-  0 -> 11 (`slmos/c2/raw/vlan5_from_test_pc.txt`).
+  priority-tagged frames (VID 0) are delivered as untagged. A
+  priority-tagged frame that carries an inner 802.1Q tag (QinQ) is
+  delivered with the inner tag still in it, and lwIP drops it (unknown
+  ethertype 0x8100). Measured with a VLAN 5 interface on test-pc: 0
+  replies, `rx_vlan_dropped` 0 -> 11 (`slmos/c2/raw/vlan5_from_test_pc.txt`).
+- **Wake-on-LAN:** not supported: no suspend or shutdown path keeps the
+  NIC in D3 with PME. The open disarms what firmware armed (Config3
+  LinkUp/Magic, Config5 UWF/MWF/BWF, ERI 0xDE bit 0) and `rtl ethtool`
+  reports `Supports Wake-on: d`, `Wake-on: d`.
+- **Diagnostics:** `rtl status` prints the live TxConfig, the carrier and
+  the time from the driver's open to the first carrier (`link-up:`).
+  `rtl phy` reads BMSR (1) and ANER (6) twice and reports the second
+  read, so the latched link-down and page-received bits do not show
+  stale state. `rtl speed 1000|100|10|auto` (test only) restarts
+  autonegotiation advertising one full-duplex mode.
 - **DMA:** rings and tally block in the NC region, packet buffers
   cacheable with DC CVAC / CIVAC.
 - **C8 power:** every BAR2 access is bracketed by
@@ -945,8 +960,8 @@ not pass/fail floors for #25.
   re-opens the chip (C8 generation counter, `rtl_reopen_decide`: one
   attempt per generation, retries 200 ms apart doubling up to 5 s, at
   most 6 attempts); a chip left down or dead at the same generation is
-  re-opened too (at most 6 times per generation; 10 min of clean
-  running forgives earlier re-opens), and `rtl reset`
+  re-opened too (at most 6 times per generation; 10 min running or
+  resetting without a death forgives earlier re-opens), and `rtl reset`
   forces another round.
 - **Carrier (r8168 `rtl8168_check_link_status`):** on link down the
   driver closes the TX path at once (`send()` returns
@@ -974,7 +989,7 @@ not pass/fail floors for #25.
   descriptors for 1 s while the NIC owns the ring head), SYSErr: chip
   reset in task context (MAC stopped before the rings are re-armed; a
   stuck CmdReset marks the device failed).
-- **Shell:** `rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset|linkflap]`; output is formatted under a
+- **Shell:** `rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset|linkflap|speed]`; output is formatted under a
   short C8 bracket and printed after it;
   `rtl dump` feeds `docs/evidence/nic-25/tools/c2_capture.py`.
 
