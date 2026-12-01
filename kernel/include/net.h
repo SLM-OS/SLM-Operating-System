@@ -135,12 +135,9 @@ void net_request_fast_poll(void);
  * buffer, then pbuf_take). See lwip_slm.c. */
 void net_rx_set_direct(bool direct);
 bool net_rx_get_direct(void);
-/* Checksum routine: fast (64-bit words) or ref (lwIP algorithm 2). */
-void slm_chksum_set_fast(bool fast);
-bool slm_chksum_get_fast(void);
-/* Network buffer copy: fast (8-byte words) or byte (kernel memcpy). */
-void slm_memcpy_set_fast(bool fast);
-bool slm_memcpy_get_fast(void);
+/* Checksum routine (fast or lwIP algorithm 2) and network buffer copy
+ * (8-byte words or kernel memcpy) switches. */
+#include "slm_chksum.h"
 
 /* -------------------------------------------------------------------------- */
 /* Network Interface Configuration                                             */

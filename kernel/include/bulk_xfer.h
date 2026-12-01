@@ -77,6 +77,8 @@ struct bulk_status {
     char     sha256_hex[65];  /* last to-DUT digest, "" if none */
     uint32_t rx_cpu0_permille;   /* last to-DUT run: CPU 0 busy, x10 percent */
     uint32_t rx_cpuall_permille; /* all CPUs' busy over one CPU's wall, x10 percent */
+    bool rx_cpu_valid;           /* the two above were measured (AI scheduler
+                                  * builds, after a completed to-DUT run) */
     const char *error;
 };
 

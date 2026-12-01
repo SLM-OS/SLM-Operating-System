@@ -1571,10 +1571,13 @@ static int slot_input_frame(struct net_if_slot *s, const uint8_t *frame, size_t 
 
 /*
  * Hand a pbuf the driver already filled (the direct RX path) to lwIP.
- * Core lock held by the caller (net_poll). Consumes p.
+ * Core lock held by the caller (net_poll). Consumes p. The counters use
+ * the pbuf's own length, so a missing pbuf_realloc (lwIP would see the
+ * full 1536-byte buffer) shows in rx_bytes (test_net_rx_direct_path).
  */
-static void slot_input_pbuf(struct net_if_slot *s, struct pbuf *p, size_t len)
+static void slot_input_pbuf(struct net_if_slot *s, struct pbuf *p)
 {
+    size_t len = p->tot_len;
     net_statistics.rx_packets++;
     net_statistics.rx_bytes += len;
     s->stats.rx_packets++;
@@ -1594,9 +1597,19 @@ static void slot_input_pbuf(struct net_if_slot *s, struct pbuf *p, size_t len)
  * RX path (#25). direct (default): net_poll allocates a pool pbuf big
  * enough for any frame (PBUF_POOL_BUFSIZE, one pbuf) and the driver's
  * recv() copies the frame straight into it: one copy per frame from the
- * driver's DMA buffer. copy (the r1-r3 path, kept for A/B): recv() into
- * a static buffer, then pbuf_take() into a pool pbuf: two copies.
- * `net rx [direct|copy]` switches at run time.
+ * driver's DMA buffer. copy (the r1-r3 path): recv() into the static
+ * rx_packet_buf, then pbuf_take() into a pool pbuf: two copies. The copy
+ * path still runs with `net rx copy`, when a pool pbuf is smaller than a
+ * frame, and when the pool is empty (the frame is then dropped there,
+ * counted in rx_dropped, so the driver ring keeps moving).
+ *
+ * The driver API has no "frame pending" op, so the direct path allocates
+ * before it knows whether a frame is waiting: an idle poll costs one
+ * pbuf_alloc/pbuf_free pair, and while the pool is empty every poll,
+ * idle or not, counts one pool allocation failure (pbuf_pool_err in the
+ * watchdog snapshot). pbuf_pool_err is therefore a count of polls that
+ * found the pool empty, not of frames lost; rx_dropped counts those.
+ * Tests: test_net_rx_direct_path (test_net.c).
  */
 static volatile bool rx_direct = true;
 
@@ -1624,8 +1637,8 @@ int net_input_frame_into_stack(const uint8_t *frame, size_t len)
 /*
  * Test-only RX injector (primary interface). Bypasses the driver's
  * recv path and its buffer cap so tests can drive lwIP with frames
- * longer than PBUF_POOL_BUFSIZE; shares slot_input_frame with the
- * production path.
+ * longer than PBUF_POOL_BUFSIZE; shares slot_input_frame with the copy
+ * RX path (`net rx copy` and the direct path's fallback).
  */
 int net_test_inject_rx_frame(const uint8_t *frame, size_t len)
 {
@@ -1643,8 +1656,9 @@ int net_test_inject_rx_frame_if(int idx, const uint8_t *frame, size_t len)
 }
 
 /*
- * Test-only: drive the same pbuf_alloc + pbuf_take pair the
- * production RX path uses, then read the assembled chain back into
+ * Test-only: drive the same pbuf_alloc + pbuf_take pair the copy RX
+ * path (`net rx copy` and the direct path's fallback) uses, then read
+ * the assembled chain back into
  * `dest` for byte comparison (#585: catches a regression that fills
  * only the first pool slot). Returns bytes copied, -1 if alloc or
  * take failed, -2 if `dest_len < len`.
@@ -1703,9 +1717,9 @@ void net_poll(void) {
     }
 
     /* Everything from here to the watchdog runs under the lwIP core
-     * lock (#1065): the driver ops (recv fills the shared static
-     * rx_packet_buf; send runs inside lwIP's linkoutput under the
-     * same lock), lwIP input and timers, DHCP/ping state, and the
+     * lock (#1065): the driver ops (recv fills a pool pbuf on the
+     * direct path or the shared static rx_packet_buf on the copy path;
+     * send runs inside lwIP's linkoutput under the same lock), lwIP input and timers, DHCP/ping state, and the
      * per-session TX drains. Nothing in here sleeps or yields. */
     sys_prot_t core = lwip_core_lock();
 
@@ -1752,7 +1766,7 @@ void net_poll(void) {
                     break;   /* nothing more buffered; wait for next tick */
                 }
                 pbuf_realloc(p, (u16_t)len);
-                slot_input_pbuf(s, p, (size_t)len);
+                slot_input_pbuf(s, p);
                 continue;
             }
             int len = drv->recv(rx_packet_buf, sizeof(rx_packet_buf));

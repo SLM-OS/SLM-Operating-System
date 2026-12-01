@@ -10,20 +10,14 @@
  * value: the host-order, non-inverted ones'-complement sum lwIP expects
  * (byte-swapped when the buffer starts at an odd address, as lwIP's
  * routines do). `net chksum ref` switches back to a copy of lwIP's
- * algorithm 2 at run time for A/B measurement; test_slm_chksum.c checks
- * the two agree on every length and alignment.
+ * algorithm 2 at run time for A/B measurement; test_tcp_paws.c
+ * (test_chksum_fast_matches_reference) checks the two agree on every
+ * length and alignment.
  */
 
-#include <stdbool.h>
-#include <stddef.h>
-#include <stdint.h>
-#include <string.h>
+#include "slm_chksum.h"
 
-uint16_t slm_chksum(const void *dataptr, int len);
-uint16_t slm_chksum_ref(const void *dataptr, int len);
-uint16_t slm_chksum_fast(const void *dataptr, int len);
-void slm_chksum_set_fast(bool fast);
-bool slm_chksum_get_fast(void);
+#include <string.h>
 
 static volatile bool use_fast = true;
 
@@ -152,9 +146,6 @@ uint16_t slm_chksum(const void *dataptr, int len)
  */
 static volatile bool use_fast_copy = true;
 
-void slm_memcpy_set_fast(bool fast);
-bool slm_memcpy_get_fast(void);
-void *slm_memcpy(void *dst, const void *src, size_t n);
 
 void slm_memcpy_set_fast(bool fast)
 {

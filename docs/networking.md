@@ -855,7 +855,7 @@ is available.
 | PCIe C8 cold bring-up | ✅ L0 on 10/10 cold boots (C1) and on 10/10 cold + 10/10 warm boots (C4); MSI-X 500/500 per boot |
 | RTL8168 driver: MAC, PHY, rings, MSI-X, recovery | ✅ 1000/full, EEE as r8168, MAC registers match the Linux dump; passed blind critic round 4 and slmos-review round 6 (C2) |
 | lwIP netifs, route policy, DHCP, ping, TCP shell, telnet | ✅ eth0 beside usb0; eth0 default route while leased |
-| iperf3-protocol server, 1 GiB bulk protocol, throughput against Linux | ✅ above the Linux reference on every throughput axis (table below) |
+| iperf3-protocol server, 1 GiB bulk protocol, throughput against Linux | ✅ TCP and UDP at or above the Linux reference; 1 GiB within 0.2 % of it, with the Linux to-DUT rerun on the fixed bulk tool pending (table below) |
 | Guards, kexec refusal, carrier contract, cable-absent boot | ✅ (C4); kexec refused 3/3 with -21 |
 | Link flap (operator cable pull) | ☐ fix for the TX stall after link loss landed and measured with `rtl linkflap`; the operator re-test on the final image is pending |
 | Host checks and QEMU suites | ✅ `make check-pcie-c8-cold-order`, `make check-c8-guard`; `test_pcie_tegra_cold`, `test_c8_guard`, `test_rtl8168_ring`, `test_rtl8168_hw`, `test_net_link`, `test_netif_multi`, `test_tcp_paws`, `test_iperf3`, `test_bulk_xfer`, `test_efi_reloc` |
@@ -867,7 +867,9 @@ operating systems; SLM-OS with `ifconfig usb0 down`, Linux with Wi-Fi
 and the USB adapter down, so only the RJ45 carries traffic. SLM-OS
 numbers are from `docs/evidence/nic-25/slmos/c3/bundle.json` (C3
 iteration 3: TCP timestamps on, 1 MiB window) and
-`slmos/c4/bundle.json`; Linux numbers from
+`slmos/c4/bundle.json`, and the 1 GiB re-measurement from
+`docs/evidence/nic-25/final/slmos/bulk_fix/` (C3 iteration 5, after the
+bulk tool stopped clamping its send buffer); Linux numbers from
 `docs/evidence/nic-25/linux-reference/bundle.json`.
 
 | Axis | SLM-OS | Linux |
@@ -878,7 +880,7 @@ iteration 3: TCP timestamps on, 1 MiB window) and
 | iperf3 TCP DUT-TX, 60 s | 940.6 Mbit/s, 0 retransmits | 931.5 Mbit/s, 0 retransmits |
 | iperf3 UDP -b 950M DUT-RX | 950.0 Mbit/s, 0 % loss | 950.0 Mbit/s, 0 % loss |
 | iperf3 UDP -b 950M DUT-TX | 950.0 Mbit/s, 0 % loss | 926.0 Mbit/s, 0 % loss (3069 datagrams lost in the omitted warm-up intervals) |
-| 1 GiB to / from DUT, sha256 checked | 9.139 s / 9.185 s, match | 9.127 s / 9.172 s, match |
+| 1 GiB to / from DUT, sha256 checked | 9.139 s / 9.185 s, match (iteration 3); `bulk_fix/`, 3 runs, fixed tool: 9.140-9.147 s / 9.142-9.143 s, match | 9.127 s / 9.172 s, match (old tool; to-DUT rerun with the fixed tool pending) |
 | ping -c 1000 -i 0.05: loss, p50 / p99 / max | 0 %, 0.212 / 0.230 / 0.266 ms | 0 %, 0.530 / 0.543 / 0.591 ms |
 | DHCP DISCOVER to ACK, x10 median | 0.032 s | 0.036 s (on the wire, `dhcp_10_wire.jsonl`) |
 | NIC error counters after the bench | 0 | 0 |
@@ -1246,7 +1248,11 @@ algorithm in `test_tcp_paws.c`. On jetson-nano-2 they cut CPU 0 during
 a 1 GiB bulk receive from about 85% to about 70%. `net rx [direct|copy]`,
 `net chksum [fast|ref]` and `net memcpy [fast|byte]` switch each one at
 run time for A/B runs; `bulk status` prints CPU 0 and all-CPU use for
-the last receive (AI scheduler builds).
+the last receive (AI scheduler builds; "n/a" without the scheduler's
+tick counters or before a receive completes). With the pool empty, each
+`net_poll()` counts one `pbuf_pool_err` whether or not a frame was
+waiting (the driver API has no "frame pending" op); lost frames are in
+`rx_dropped`. Tests: `test_net_rx_direct_path`.
 
 The bulk sender must leave its socket send buffer to Linux autotuning.
 An explicit `SO_SNDBUF` is clamped to `net.core.wmem_max` (212992 on a

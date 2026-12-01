@@ -6,6 +6,7 @@
 #include "unity.h"
 #include "test_harness.h"
 #include "../include/tcp_paws.h"
+#include "../include/slm_chksum.h"
 #include "lwip/opt.h"
 #include "lwip/tcp.h"
 
@@ -52,8 +53,6 @@ static void test_gigabit_profile_settings(void)
 
 /* LWIP_CHKSUM (kernel/net/slm_chksum.c): the 64-bit routine returns the
  * same value as lwIP's algorithm 2 for every length and start alignment. */
-extern uint16_t slm_chksum_ref(const void *dataptr, int len);
-extern uint16_t slm_chksum_fast(const void *dataptr, int len);
 
 static void test_chksum_fast_matches_reference(void)
 {
@@ -92,7 +91,6 @@ static void test_chksum_fast_matches_reference(void)
 
 /* slm_memcpy (lwIP MEMCPY, bulk store): byte-exact for every length and
  * source/destination misalignment, and it touches nothing outside. */
-extern void *slm_memcpy(void *dst, const void *src, size_t n);
 
 static void test_fast_copy_exact(void)
 {

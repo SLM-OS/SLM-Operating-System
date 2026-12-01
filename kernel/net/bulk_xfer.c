@@ -76,6 +76,8 @@ static struct {
  * accounting): CPU 0 (net_pump) and all CPUs, percent of one CPU x10. */
 static uint64_t cpu_run0_a, cpu_runall_a, cpu_wall_a;
 static uint32_t cpu0_permille, cpuall_permille;
+static bool cpu_valid;   /* false until a run completes; always false
+                          * without CONFIG_AI_SCHEDULER (no counters) */
 
 static void cpu_sample(uint64_t *run0, uint64_t *runall, uint64_t *wall)
 {
@@ -385,6 +387,9 @@ static err_t accept_cb(void *arg, struct tcp_pcb *newpcb, err_t err)
     b.rx_t0_us = now_us();
     b.rx_us = 0;
     cpu_sample(&cpu_run0_a, &cpu_runall_a, &cpu_wall_a);
+    cpu0_permille = 0;
+    cpuall_permille = 0;
+    cpu_valid = false;
     /* New job: reset the cursor before publishing the generation. */
     __atomic_store_n(&rx_stored, 0, __ATOMIC_RELEASE);
     __atomic_store_n(&rx_eof, false, __ATOMIC_RELEASE);
@@ -449,6 +454,9 @@ static void rx_try_reply(void)
         uint64_t dw = w - cpu_wall_a;
         cpu0_permille = dw ? (uint32_t)((r0 - cpu_run0_a) * 1000u / dw) : 0;
         cpuall_permille = dw ? (uint32_t)((ra - cpu_runall_a) * 1000u / dw) : 0;
+#ifdef CONFIG_AI_SCHEDULER
+        cpu_valid = dw != 0;
+#endif
     }
     b.state = BULK_REPLIED;
     __atomic_store_n(&job_active, false, __ATOMIC_RELEASE);
@@ -771,5 +779,6 @@ void bulk_get_status(struct bulk_status *out)
     out->error = b.error;
     out->rx_cpu0_permille = cpu0_permille;
     out->rx_cpuall_permille = cpuall_permille;
+    out->rx_cpu_valid = cpu_valid;
     lwip_core_unlock(lev);
 }

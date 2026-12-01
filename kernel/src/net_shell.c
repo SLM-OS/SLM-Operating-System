@@ -1000,9 +1000,13 @@ static void bulk_print_status(void)
                  (unsigned long long)st.rx_us);
     print_mbits(st.stored, st.rx_us);
     shell_printf(" Mbit/s) sha256 %s\n", st.sha256_hex[0] ? st.sha256_hex : "-");
-    shell_printf("  to-DUT CPU: cpu0 %u.%u%%, all CPUs %u.%u%% of one CPU\n",
-                 (unsigned)(st.rx_cpu0_permille / 10), (unsigned)(st.rx_cpu0_permille % 10),
-                 (unsigned)(st.rx_cpuall_permille / 10), (unsigned)(st.rx_cpuall_permille % 10));
+    if (st.rx_cpu_valid) {
+        shell_printf("  to-DUT CPU: cpu0 %u.%u%%, all CPUs %u.%u%% of one CPU\n",
+                     (unsigned)(st.rx_cpu0_permille / 10), (unsigned)(st.rx_cpu0_permille % 10),
+                     (unsigned)(st.rx_cpuall_permille / 10), (unsigned)(st.rx_cpuall_permille % 10));
+    } else {
+        shell_printf("  to-DUT CPU: n/a\n");
+    }
     shell_printf("  from-DUT: %llu bytes acked, %llu us (",
                  (unsigned long long)st.sent, (unsigned long long)st.tx_us);
     print_mbits(st.sent, st.tx_us);

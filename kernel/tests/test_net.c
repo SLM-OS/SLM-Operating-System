@@ -2246,6 +2246,109 @@ static void test_net_rx_burst_uses_pbuf_pool_not_heap(void)
 }
 
 /*
+ * #25 direct RX path (lwip_slm.c net_poll): the driver's recv() writes
+ * into a pool pbuf allocated before net_poll knows whether a frame is
+ * waiting. Three properties, each guarding one line:
+ *  (a) an empty poll frees that pbuf: after RXD_EMPTY_POLLS polls with
+ *      nothing buffered the pool's in-use count is back where it was
+ *      (without the pbuf_free on len <= 0 it grows by one per poll);
+ *  (b) a 60-byte frame reaches lwIP as 60 bytes, not as the 1536-byte
+ *      buffer (pbuf_realloc; slot_input_pbuf counts p->tot_len);
+ *  (c) the copy path (`net rx copy`, also the fallback when the pool is
+ *      empty) still delivers a burst; the setting is restored after.
+ * The wrapper driver below never delegates to the live driver, so every
+ * frame net_poll sees during the test is one of ours (net_pump on CPU 0
+ * may take some of them; the totals still add up).
+ */
+#define RXD_EMPTY_POLLS   200
+#define RXD_FRAMES        8
+#define RXD_FRAME_LEN     60
+
+static int rxd_remaining;
+static size_t rxd_len;
+
+static int rxd_recv(void *buf, size_t max_len)
+{
+    if (__atomic_load_n(&rxd_remaining, __ATOMIC_ACQUIRE) <= 0) {
+        return 0;
+    }
+    size_t n = rxd_len < max_len ? rxd_len : max_len;
+    memcpy(buf, rx_burst_test_frame, n);
+    __atomic_sub_fetch(&rxd_remaining, 1, __ATOMIC_ACQ_REL);
+    return (int)n;
+}
+
+static const struct net_driver rxd_driver = {
+    .name        = "rx-direct-test",
+    .init        = rx_burst_test_init,
+    .send        = rx_burst_test_send,
+    .recv        = rxd_recv,
+    .get_mac     = rx_burst_test_get_mac,
+    .link_status = rx_burst_test_link_status,
+    .tx_reap     = rx_burst_test_tx_reap,
+};
+
+/* Deliver RXD_FRAMES frames of RXD_FRAME_LEN through net_poll; return
+ * the rx_bytes delta. */
+static uint64_t rxd_burst(void)
+{
+    struct net_stats a, b;
+    net_get_stats(&a);
+    rxd_len = RXD_FRAME_LEN;
+    __atomic_store_n(&rxd_remaining, RXD_FRAMES, __ATOMIC_RELEASE);
+    for (int i = 0; i < 64 && __atomic_load_n(&rxd_remaining, __ATOMIC_ACQUIRE) > 0; i++) {
+        net_poll();
+    }
+    net_poll();   /* let a concurrent net_pump pass finish its frame */
+    net_get_stats(&b);
+    return b.rx_bytes - a.rx_bytes;
+}
+
+static void test_net_rx_direct_path(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE("network not initialized");
+        return;
+    }
+    test_net_build_loopback_frame(rx_burst_test_frame);
+    rx_burst_test_base = net_get_driver();
+    TEST_ASSERT_NOT_NULL(rx_burst_test_base);
+    bool was_direct = net_rx_get_direct();
+    net_rx_set_direct(true);
+
+    __atomic_store_n(&rxd_remaining, 0, __ATOMIC_RELEASE);
+    net_register_driver(&rxd_driver);
+
+    /* (a) empty polls leave the pool as they found it. */
+    struct net_watchdog_snapshot w0, w1;
+    net_poll();
+    net_watchdog_get(&w0);
+    for (int i = 0; i < RXD_EMPTY_POLLS; i++) {
+        net_poll();
+    }
+    net_watchdog_get(&w1);
+
+    /* (b) frame length on the direct path. */
+    uint64_t direct_bytes = rxd_burst();
+
+    /* (c) the copy path still works. */
+    net_rx_set_direct(false);
+    uint64_t copy_bytes = rxd_burst();
+    net_rx_set_direct(was_direct);
+
+    __atomic_store_n(&rxd_remaining, 0, __ATOMIC_RELEASE);
+    net_register_driver(rx_burst_test_base);
+
+    /* A leak would add one pool pbuf per empty poll (200); allow a few
+     * for whatever the live stack holds or frees meanwhile. */
+    TEST_ASSERT_TRUE_MESSAGE(w1.pbuf_pool_used <= w0.pbuf_pool_used + 4,
+                             "empty polls leaked pool pbufs");
+    TEST_ASSERT_EQUAL_UINT64((uint64_t)RXD_FRAMES * RXD_FRAME_LEN, direct_bytes);
+    TEST_ASSERT_EQUAL_UINT64((uint64_t)RXD_FRAMES * RXD_FRAME_LEN, copy_bytes);
+    TEST_ASSERT_EQUAL(was_direct, net_rx_get_direct());
+}
+
+/*
  * #581 throughput follow-up: net_poll must drain ALL frames the
  * driver has buffered, not just one. Pre-fix net_poll() called
  * active_driver->recv() exactly once and bailed; with TCP fragmenting
@@ -2331,15 +2434,16 @@ static void test_net_poll_drains_all_buffered_frames(void)
  *
  * The existing `test_net_rx_burst_uses_pbuf_pool_not_heap` only
  * covers 64-byte frames, so the chained-pbuf code path is not
- * exercised by it. And the production driver buffer
- * (`rx_packet_buf` in lwip_slm.c) is sized 1518 B, below the pool
- * slot size — meaning a wrapper-driver test that returns >1518 B
- * gets clamped to 1518 by `recv()` and never reaches the chain
- * threshold. To exercise the chain path this test calls
- * `net_test_inject_rx_frame`, which bypasses the recv buffer cap
- * but routes through the same `net_input_frame_into_stack` helper
- * the production loop uses — so a regression of pbuf_take to
- * memcpy fails BOTH the production path AND this test.
+ * exercised by it. Since #25 the default RX path is "direct" (the
+ * driver writes into a single pool pbuf, test_net_rx_direct_path);
+ * pbuf_take runs on the copy path only: `net rx copy`, and the direct
+ * path's fallback when a pool pbuf is smaller than a frame or the pool
+ * is empty. That path's static `rx_packet_buf` is no larger than a pool
+ * slot, so a wrapper driver can't reach the chain threshold through
+ * `recv()`. This test calls `net_test_inject_rx_frame`, which bypasses
+ * the recv buffer cap but goes through the same `slot_input_frame`
+ * helper as the copy path, so a regression of pbuf_take to memcpy
+ * fails both that path and this test.
  *
  * Frame size: 3000 B (2× PBUF_POOL_BUFSIZE = 3072), guaranteed to
  * span at least two pool slots. Ethertype 0x9000 has no upper-layer
@@ -2717,6 +2821,7 @@ int test_suite_net(void)
      * while the live driver is up so net_poll's single invocation
      * actually reaches the wrapper recv. */
     RUN_TEST(test_net_poll_drains_all_buffered_frames);
+    RUN_TEST(test_net_rx_direct_path);
     /* #585 follow-up: chained-pbuf assembly when frame > pool slot
      * size. Goes through net_test_inject_rx_frame to bypass the
      * 1518 B rx_packet_buf cap. */
