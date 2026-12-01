@@ -119,3 +119,11 @@ Changed:
 - 2026-11-30 (C1 follow-up): no board change.
 - 2026-11-30 (C1): `\EFI\SLMOS\SLMOS.efi` replaced, now sha256 `769bd4f3...3e3f`. `\EFI\BOOT\BOOTAA64.efi` installed for the cold-boot run, then removed (power cycle returns to SD Linux). Way back verified twice via F11 → "UEFI SD Device". fsck.vfat -n + fresh-mount sha after each ESP write. BootOrder and entries unchanged.
 - 2026-11-30 (lead): Linux bench toggled Wi-Fi/USB adapter and NM management of enP8p1s0, all restored.
+
+### 2026-12-01 early: C3 iteration 5 (bulk to-DUT regression)
+
+- ✅ Cause was the sender, not SLM-OS: tools/bulk_xfer.py set SO_SNDBUF 4 MiB, which test-pc's wmem_max (212992) clamps to ~416 KB and which disables autotuning; the sender stalled ~2 ms per 1 MiB chunk with the DUT window open and 0 retransmits. Same DUT image, sender A/B: old tool 9.178/9.607/9.490 s; SO_SNDBUFFORCE 9.128-9.129 (4/4); no SO_SNDBUF 9.128-9.129 (3/3). Tool fixed (a47d65ec). Five DUT-side changes tested one at a time all stayed bimodal (ruled out).
+- ✅ Kept on the DUT for CPU (CPU 0 ~85% to ~70% during a receive): RX straight into PBUF_POOL, 64-bit `slm_chksum`, word-copy `slm_memcpy` (the kernel memcpy copies byte by byte), `net rx|chksum|memcpy` A/B switches, CPU % in `bulk status`, two host tests.
+- ✅ Final image c147e1a1 (clean build of a47d65ec) on the ESP: bulk to-DUT 9.145/9.147/9.140 s, from-DUT 9.142-9.143 s, sha256 match; TCP 941.5/940.6, UDP 0% loss both ways, ping 0.209 ms (evidence final/slmos/bulk_fix/).
+- ☐ slmos-review of 98c5febf..31d73a20 and the integration matrix at the new HEAD (running).
+- ☐ Linux to-DUT reference rerun with the fixed tool (the 9.127 s reference used the old tool); running.
