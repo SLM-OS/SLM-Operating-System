@@ -31,6 +31,7 @@ WORD_RULES = [
     (r"(?i)\beth_rtl8169\b", "nic-drv"),
     (r"(?im)^\s*Kernel (?:driver in use|modules):.*$", ""),
     (r"(?i)\btegra\w*", "soc-x"),
+    (r"(?i)\blwip_\w+", "STACK_OPT"),
     (r"(?i)\blwip\b", "ipstack"),
     (r"(?i)\bnetworkmanager\b", "netmgr"),
     (r"(?i)\bdhclient\b", "netmgr"),
