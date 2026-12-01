@@ -4,6 +4,7 @@ Branch `nic-25/rtl8168-uefi`. Target board jetson-nano-2 only. Epic #1252 item (
 
 ## Settled decisions (2026-11-30)
 
+- 2026-12-01: offload capability (TSO/SG/tx-vlan) and CPU per byte are judged by the critics but are NOT hard floors; pass/fail stays on correctness, reliability and >=90% throughput (John).
 - 2026-12-01: PHY MCU patch (#1301) stays tracked in the issue, not ported (John).
 - 2026-12-01: net_pump busy-polls under load (yield-repoll while counters move), the main source of the CPU-per-byte gap; C3 converts it to NAPI-style (poll while work, then sleep until the MSI-X rx_wake or the lwIP timer deadline), measured before/after.
 
