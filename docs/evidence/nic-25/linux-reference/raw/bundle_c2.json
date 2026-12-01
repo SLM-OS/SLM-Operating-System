@@ -76,6 +76,20 @@
   "unit": "descriptors",
   "value": 1024
  },
+ "scatter_gather": {
+  "samples": [
+   "on"
+  ],
+  "unit": "ethtool -k",
+  "value": "on"
+ },
+ "tcp_segmentation_offload": {
+  "samples": [
+   "on"
+  ],
+  "unit": "ethtool -k",
+  "value": "on"
+ },
  "tx_checksum_offload": {
   "samples": [
    "on"
@@ -96,5 +110,12 @@
   ],
   "unit": "descriptors",
   "value": 1024
+ },
+ "tx_vlan_offload": {
+  "samples": [
+   "on"
+  ],
+  "unit": "ethtool -k",
+  "value": "on"
  }
 }
