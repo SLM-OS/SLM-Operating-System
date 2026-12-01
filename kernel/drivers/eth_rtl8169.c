@@ -714,14 +714,17 @@ void rtl8169_refresh_rc_state(void)
     /* C8 power guard (#25, pcie_c8_guard.h): an APPL or DBI read on an
      * unpowered C8 raises "Unhandled Exception in EL3" and stops the
      * board. Quiet here; the shell command prints the refusal. */
-    if (pcie_c8_mmio_check() != PCIE_C8_OK) {
+    if (pcie_c8_mmio_check() != PCIE_C8_OK || !tegra_pcie_c8_powered_begin()) {
         g_rtl.rc_alive = false;
         return;
     }
+    /* Powered bracket (slmos-review W1): a concurrent `c8 off` drains
+     * it instead of gating the clocks between the check and the reads. */
     g_rtl.appl_ctrl  = appl_read32(APPL_CTRL);
     g_rtl.appl_debug = appl_read32(APPL_DEBUG);
 
     uint32_t dev_vendor = dbi_read32(0x00);
+    tegra_pcie_c8_access_end();
     g_rtl.rc_bridge_vendor = (uint16_t)(dev_vendor & 0xFFFF);
     g_rtl.rc_bridge_device = (uint16_t)(dev_vendor >> 16);
     g_rtl.rc_alive = (g_rtl.rc_bridge_vendor != 0xFFFF &&

@@ -54,7 +54,7 @@ expect "pcietrain reading registers before the mmio guard fails" shell 1 \
     "cmd_pcietrain: .*pcie_tegra_read_snapshot" \
     's/guard_rc = pcie_c8_mmio_guard\("pcietrain"\);/guard_rc = PCIE_C8_OK;/'
 expect "refresh without its check fails" rtl 1 "rtl8169_refresh_rc_state: .*appl_read32" \
-    's/if \(pcie_c8_mmio_check\(\) != PCIE_C8_OK\)/if (0)/'
+    's/if \(pcie_c8_mmio_check\(\) != PCIE_C8_OK \|\|/if (0 ||/'
 expect "an unconditional rtl8169_register fails" main 1 "not the body" \
     's/if \(pcie_c8_nic_boot_hook\(bpmp_is_available\(\)\) == PCIE_C8_OK\) \{/{/'
 expect "a second rtl8169_register fails" main 1 "called 2 times" \

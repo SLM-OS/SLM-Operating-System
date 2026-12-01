@@ -164,12 +164,17 @@ static uint32_t op_msi_target(void)
 
 static void c8_msi_isr(void)
 {
-    if (!tegra_pcie_c8_is_powered()) {
+    /* Powered bracket around the DBI status access (slmos-review W1,
+     * #25); the dispatched handlers take their own access bracket. */
+    if (!tegra_pcie_c8_powered_begin()) {
         return;
     }
     uint32_t st = mmio_rd32(C8_DBI_MSI_STATUS);
     if (st != 0) {
         mmio_wr32(C8_DBI_MSI_STATUS, st);
+    }
+    tegra_pcie_c8_access_end();
+    if (st != 0) {
         tegra_pcie_c8_msi_dispatch(st);
     }
 }

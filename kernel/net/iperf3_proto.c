@@ -784,8 +784,10 @@ int iperf3_udp_rx_packet_ns(struct iperf3_udp_rx *rx, const uint8_t *pkt, size_t
     }
 
     /* Sequence accounting, as iperf_udp_recv(). */
-    if (pcount >= rx->packet_count + 1) {
-        if (pcount > rx->packet_count + 1) {
+    /* rx->packet_count + 1 would overflow at INT64_MAX (a peer can send
+     * any pcount): compare without adding (slmos-review suggestion). */
+    if (pcount > rx->packet_count) {
+        if (pcount - 1 > rx->packet_count) {
             rx->cnt_error += (pcount - 1) - rx->packet_count;
         }
         rx->packet_count = pcount;

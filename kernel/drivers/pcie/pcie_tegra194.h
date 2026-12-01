@@ -119,6 +119,12 @@ void     tegra_pcie_c8_access_end(void);
  * bracket mid-sequence and could not retake it, so its pending _end()
  * stays balanced. It must make no C8 access until that _end(). */
 void     tegra_pcie_c8_access_hold(void);
+/* Powered-only bracket for root-port diagnostics (APPL, DBI, iATU, and
+ * endpoint config once the caller also checked link_is_up inside it):
+ * true while C8 is powered, enumerated or not; end with
+ * tegra_pcie_c8_access_end(). Power-off, host init and retrain drain it
+ * like access_begin. Same short-sequence rule (slmos-review W1, #25). */
+bool     tegra_pcie_c8_powered_begin(void);
 uint32_t tegra_pcie_c8_generation(void);
 uint32_t tegra_pcie_c8_access_users(void);
 uint32_t tegra_pcie_c8_access_drain_timeouts(void);

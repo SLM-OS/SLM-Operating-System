@@ -41,15 +41,15 @@ The lwIP stack is configured in `kernel/include/lwipopts.h`:
 | Option | Value | Description |
 |--------|-------|-------------|
 | `NO_SYS` | 1 | Single-threaded, polled mode |
-| `MEM_SIZE` | 256 KB / 2 MB | Heap for TCP send/retransmit buffers, ARP queues, HTTP/DNS state. RX no longer draws from this heap (uses `PBUF_POOL`). |
-| `PBUF_POOL_SIZE` | 64 / 256 | Number of receive packet buffers (chained for frames > 1536 B) |
+| `MEM_SIZE` | 256 KB / 4 MB | Heap for TCP send/retransmit buffers, ARP queues, HTTP/DNS state. RX no longer draws from this heap (uses `PBUF_POOL`). |
+| `PBUF_POOL_SIZE` | 64 / 1024 | Number of receive packet buffers (chained for frames > 1536 B) |
 | `PBUF_POOL_BUFSIZE` | 1536 | Size of each packet buffer |
 | `TCP_MSS` | 1460 | TCP maximum segment size (Ethernet MTU − headers) |
 | `TCP_WND` | 32×MSS (~46 KB) / 720×MSS (1,051,200 B) | Per-connection receive window. Bumped from 4×MSS in #581; gigabit profile: >= 1 MiB with RFC 7323 scaling (shift 5), line rate up to ~8 ms RTT |
 | `TCP_SND_BUF` | 32×MSS / 720×MSS | Per-connection send buffer |
 | `LWIP_TCP_TIMESTAMPS` | 0 / 1 | RFC 7323 timestamps with PAWS (SLM-OS patch, see below) |
 | `TCP_OOSEQ_MAX_PBUFS` | none / 768 | Cap on out-of-order pbufs per connection, so reordering cannot take the whole pool |
-| `TCP_SND_QUEUELEN` | 2×`TCP_SND_BUF`/MSS (64 / 256) | Per-connection in-flight pbuf queue (lwIP guidance) |
+| `TCP_SND_QUEUELEN` | 2×`TCP_SND_BUF`/MSS (64 / 1440) | Per-connection in-flight pbuf queue (lwIP guidance) |
 | `MEMP_NUM_PBUF` | = `TCP_SND_QUEUELEN` | One reference pbuf per zero-copy `tcp_write` segment |
 | `MEMP_NUM_TCP_SEG` | `TCP_SND_QUEUELEN` + 64 | Total TCP segment-buffer pool |
 | `LWIP_NETIF_TX_SINGLE_PBUF` | 1 / 0 | Gigabit profile lets `tcp_write` reference long-lived buffers (no copy inside lwIP) |

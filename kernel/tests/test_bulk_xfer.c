@@ -15,11 +15,16 @@
 #include "../include/bulk_xfer.h"
 #include "../include/sha256.h"
 #include "../include/net.h"
+#include "../include/arch/sys_arch.h"
+#include "lwip/tcp.h"
+#include <stdbool.h>
 
 #include <stdint.h>
 #include <string.h>
 
 extern void bulk_test_disable_hash_task(void);
+extern void bulk_test_set_resizing(bool on);
+extern int bulk_test_accept(struct tcp_pcb *pcb);
 
 static void test_reply_line_format(void)
 {
@@ -128,6 +133,30 @@ static void test_listen_alloc_and_free(void)
     TEST_ASSERT_EQUAL_STRING("idle", bulk_state_name(st.state));
 }
 
+/* slmos-review W2: while bulk_listen resizes the store outside the core
+ * lock, the open listener must refuse connections and a second
+ * bulk_listen must report busy. */
+static void test_accept_refused_while_resizing(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE("network not initialized");
+    }
+    TEST_ASSERT_EQUAL_INT(0, bulk_listen(1u, 0));
+    bulk_test_set_resizing(true);
+    TEST_ASSERT_EQUAL_INT(NET_E_BUSY, bulk_listen(1u, 0));
+    sys_prot_t lev = lwip_core_lock();
+    struct tcp_pcb *pcb = tcp_new_ip_type(IPADDR_TYPE_V4);
+    lwip_core_unlock(lev);
+    TEST_ASSERT_NOT_NULL(pcb);
+    TEST_ASSERT_EQUAL_INT(ERR_ABRT, bulk_test_accept(pcb));   /* pcb aborted */
+    struct bulk_status st;
+    bulk_get_status(&st);
+    TEST_ASSERT_EQUAL_STRING("listening", bulk_state_name(st.state));
+    bulk_test_set_resizing(false);
+    TEST_ASSERT_EQUAL_INT(0, bulk_listen(1u, 0));
+    bulk_free();
+}
+
 int test_suite_bulk_xfer(void)
 {
     bulk_test_disable_hash_task();   /* no extra task in the test kernel */
@@ -137,5 +166,6 @@ int test_suite_bulk_xfer(void)
     RUN_TEST(test_store_write_crosses_blocks);
     RUN_TEST(test_chunked_hash_equals_oneshot);
     RUN_TEST(test_listen_alloc_and_free);
+    RUN_TEST(test_accept_refused_while_resizing);
     return UnityEnd();
 }

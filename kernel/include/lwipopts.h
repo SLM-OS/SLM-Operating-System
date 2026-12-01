@@ -161,7 +161,7 @@
  * heap walk under SYS_ARCH_PROTECT (PR #435) holds IRQs off
  * proportionally longer; the watchdog will catch IRQ-latency-driven
  * drops if this size grows further. */
-#define MEM_SIZE                    SLM_NET_MEM_SIZE  /* 256 KB default, 2 MB gigabit */
+#define MEM_SIZE                    SLM_NET_MEM_SIZE  /* 256 KB default, 4 MB gigabit */
 
 /* Memory alignment (8-byte for AArch64) */
 #define MEM_ALIGNMENT               8
@@ -249,8 +249,9 @@
  * (5840 → 46720 bytes) for #581: the prior 5.8 KB receive window meant
  * a 1 GB transfer required ~170 K RTTs end-to-end (≥ 170 s on a 1 ms
  * LAN, far worse on real internet paths) regardless of available
- * bandwidth. 46 KB is well under lwip's 64 KB unscaled-window cap
- * (RFC 7323 scaling not enabled here) and saturates a 100 Mb/s link
+ * bandwidth. 46 KB (default profile) is well under lwip's 64 KB
+ * unscaled-window cap (the default profile does not enable RFC 7323
+ * scaling; the gigabit profile does, below) and saturates a 100 Mb/s link
  * at 4 ms RTT or a 1 Gb/s link at 0.4 ms RTT. Per-connection working
  * set under load is roughly TCP_WND + TCP_SND_BUF ≈ 92 KB; MEM_SIZE
  * was bumped to 256 KB to cover this with headroom for two concurrent

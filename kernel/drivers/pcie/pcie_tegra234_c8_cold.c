@@ -363,6 +363,18 @@ bool tegra_pcie_c8_access_begin(void)
     return true;
 }
 
+bool tegra_pcie_c8_powered_begin(void)
+{
+    /* Same handshake as access_begin, powered flag only: power-off's
+     * c8_access_revoke clears g_powered and then drains this count. */
+    __atomic_add_fetch(&g_access_users, 1, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&g_powered, __ATOMIC_SEQ_CST) == 0) {
+        __atomic_sub_fetch(&g_access_users, 1, __ATOMIC_SEQ_CST);
+        return false;
+    }
+    return true;
+}
+
 void tegra_pcie_c8_access_hold(void)
 {
     __atomic_add_fetch(&g_access_users, 1, __ATOMIC_SEQ_CST);
@@ -1085,12 +1097,23 @@ static void c8_post_link_clear(const struct tegra_pcie_c8_ops *o)
  * level interrupt drops; count AER root errors and log them on the 1st,
  * 2nd, 4th, 8th ... occurrence (never per packet). A storm guard disables
  * the SPI if it fires 1000 times within a second. */
+static void c8_intr_dispatch_locked(const struct tegra_pcie_c8_ops *o);
+
+/* Powered bracket around the APPL/DBI reads (slmos-review W1, #25):
+ * the C8 power paths run on CPU 0 like this SPI today, but the bracket
+ * does not depend on that. */
 void tegra_pcie_c8_intr_dispatch(void)
 {
     const struct tegra_pcie_c8_ops *o = g_ops;
-    if (!tegra_pcie_c8_is_powered() || o == NULL) {
+    if (o == NULL || !tegra_pcie_c8_powered_begin()) {
         return;
     }
+    c8_intr_dispatch_locked(o);
+    tegra_pcie_c8_access_end();
+}
+
+static void c8_intr_dispatch_locked(const struct tegra_pcie_c8_ops *o)
+{
     uint32_t n = __atomic_add_fetch(&g_intr_count, 1, __ATOMIC_RELAXED);
     for (size_t i = 0; i < sizeof(k_appl_status_regs) / sizeof(k_appl_status_regs[0]); i++) {
         uint32_t v = appl_read(o, k_appl_status_regs[i]);
@@ -1777,13 +1800,15 @@ int pcie_tegra_start_link(uint32_t timeout_ms, uint32_t *ltssm_out)
 
 int pcie_tegra_probe_endpoint(uint32_t *vid_did_out)
 {
-    if (!tegra_pcie_c8_is_powered()) {
+    if (g_ops == NULL || !tegra_pcie_c8_powered_begin()) {
         return TEGRA_PCIE_ERR_NOT_POWERED;
     }
     if (!tegra_pcie_c8_link_is_up()) {
+        tegra_pcie_c8_access_end();
         return TEGRA_PCIE_ERR_NO_LINK;
     }
     uint32_t id = ep_rd(g_ops, PCI_ID);
+    tegra_pcie_c8_access_end();
     if (vid_did_out != NULL) {
         *vid_did_out = id;
     }
@@ -1796,7 +1821,7 @@ int pcie_tegra_read_snapshot(struct pcie_tegra_snapshot *out)
         return TEGRA_PCIE_ERR_ARG;
     }
     *out = (struct pcie_tegra_snapshot){ 0 };
-    if (!tegra_pcie_c8_is_powered() || g_ops == NULL) {
+    if (g_ops == NULL || !tegra_pcie_c8_powered_begin()) {
         return TEGRA_PCIE_ERR_NOT_POWERED;
     }
     out->powered = true;
@@ -1807,19 +1832,15 @@ int pcie_tegra_read_snapshot(struct pcie_tegra_snapshot *out)
     out->ltssm_state = (out->appl_debug & DEBUG_LTSSM_MASK) >> DEBUG_LTSSM_SHIFT;
     out->ltssm_en = (out->appl_ctrl & CTRL_LTSSM_EN) != 0;
     out->dbi_bus0_vid_did = dbi_read(g_ops, PCI_ID);
+    tegra_pcie_c8_access_end();
     uint32_t v = out->dbi_bus0_vid_did & 0xFFFFu;
     out->rc_alive = v != 0xFFFFu && v != 0;
     return TEGRA_PCIE_OK;
 }
 
-int tegra_pcie_c8_read32(enum tegra_pcie_c8_region region, uint32_t off, uint32_t *val_out)
+/* Caller holds a powered bracket (tegra_pcie_c8_powered_begin). */
+static int c8_read32_locked(enum tegra_pcie_c8_region region, uint32_t off, uint32_t *val_out)
 {
-    if (val_out == NULL) {
-        return TEGRA_PCIE_ERR_ARG;
-    }
-    if (!tegra_pcie_c8_is_powered() || g_ops == NULL) {
-        return TEGRA_PCIE_ERR_NOT_POWERED;
-    }
     off &= ~3u;
     switch (region) {
     case C8_REGION_APPL:
@@ -1852,6 +1873,19 @@ int tegra_pcie_c8_read32(enum tegra_pcie_c8_region region, uint32_t off, uint32_
     default:
         return TEGRA_PCIE_ERR_ARG;
     }
+}
+
+int tegra_pcie_c8_read32(enum tegra_pcie_c8_region region, uint32_t off, uint32_t *val_out)
+{
+    if (val_out == NULL) {
+        return TEGRA_PCIE_ERR_ARG;
+    }
+    if (g_ops == NULL || !tegra_pcie_c8_powered_begin()) {
+        return TEGRA_PCIE_ERR_NOT_POWERED;
+    }
+    int rc = c8_read32_locked(region, off, val_out);
+    tegra_pcie_c8_access_end();
+    return rc;
 }
 
 /* ------------------------------------------------------------------ */
@@ -2106,12 +2140,21 @@ void tegra_pcie_c8_format_reg(char *buf, size_t len, const char *name,
                   (unsigned long long)addr, (unsigned)val);
 }
 
-static void emit_reg(const struct tegra_pcie_c8_ops *o, tegra_pcie_c8_emit_fn emit,
+/* One register per powered bracket, emitted outside it: emit may block
+ * (a TCP shell's output), and a bracket held across that would make a
+ * concurrent power-off time out its drain. False: C8 went unpowered. */
+static bool emit_reg(const struct tegra_pcie_c8_ops *o, tegra_pcie_c8_emit_fn emit,
                      void *ctx, const char *name, uintptr_t addr)
 {
+    if (!tegra_pcie_c8_powered_begin()) {
+        return false;
+    }
+    uint32_t v = o->rd32(addr);
+    tegra_pcie_c8_access_end();
     char line[96];
-    tegra_pcie_c8_format_reg(line, sizeof(line), name, addr, o->rd32(addr));
+    tegra_pcie_c8_format_reg(line, sizeof(line), name, addr, v);
     emit(ctx, line);
+    return true;
 }
 
 static const struct { const char *n; uint16_t off; } k_appl_list[] = {
@@ -2156,7 +2199,9 @@ int tegra_pcie_c8_dump_appl_ops(const struct tegra_pcie_c8_ops *o,
     char name[48];
     for (size_t i = 0; i < sizeof(k_appl_list) / sizeof(k_appl_list[0]); i++) {
         uart_snprintf(name, sizeof(name), "APPL_%s", k_appl_list[i].n);
-        emit_reg(o, emit, ctx, name, C8_APPL + k_appl_list[i].off);
+        if (!emit_reg(o, emit, ctx, name, C8_APPL + k_appl_list[i].off)) {
+            return TEGRA_PCIE_ERR_NOT_POWERED;
+        }
     }
     return TEGRA_PCIE_OK;
 }
@@ -2173,15 +2218,21 @@ int tegra_pcie_c8_dump_dbi_ops(const struct tegra_pcie_c8_ops *o,
     char name[48];
     for (uint32_t off = 0; off < 0x100; off += 4) {
         uart_snprintf(name, sizeof(name), "DBI_HDR_%03X", (unsigned)off);
-        emit_reg(o, emit, ctx, name, C8_DBI + off);
+        if (!emit_reg(o, emit, ctx, name, C8_DBI + off)) {
+            return TEGRA_PCIE_ERR_NOT_POWERED;
+        }
     }
     for (uint32_t off = 0x70; off < 0x70 + 0x3C; off += 4) {
         uart_snprintf(name, sizeof(name), "DBI_PCIECAP_%03X", (unsigned)off);
-        emit_reg(o, emit, ctx, name, C8_DBI + off);
+        if (!emit_reg(o, emit, ctx, name, C8_DBI + off)) {
+            return TEGRA_PCIE_ERR_NOT_POWERED;
+        }
     }
     for (size_t i = 0; i < sizeof(k_dbi_list) / sizeof(k_dbi_list[0]); i++) {
         uart_snprintf(name, sizeof(name), "DBI_%s", k_dbi_list[i].n);
-        emit_reg(o, emit, ctx, name, C8_DBI + k_dbi_list[i].off);
+        if (!emit_reg(o, emit, ctx, name, C8_DBI + k_dbi_list[i].off)) {
+            return TEGRA_PCIE_ERR_NOT_POWERED;
+        }
     }
     return TEGRA_PCIE_OK;
 }
@@ -2207,7 +2258,9 @@ int tegra_pcie_c8_dump_iatu_ops(const struct tegra_pcie_c8_ops *o,
             for (size_t k = 0; k < sizeof(regs) / sizeof(regs[0]); k++) {
                 uart_snprintf(name, sizeof(name), "IATU_%s%d_%s", dir == 0 ? "OB" : "IB",
                               i, regs[k].n);
-                emit_reg(o, emit, ctx, name, base + regs[k].off);
+                if (!emit_reg(o, emit, ctx, name, base + regs[k].off)) {
+                    return TEGRA_PCIE_ERR_NOT_POWERED;
+                }
             }
         }
     }
@@ -2229,9 +2282,18 @@ int tegra_pcie_c8_dump_cfg_ops(const struct tegra_pcie_c8_ops *o, bool ep,
     char line[80];
     for (uint32_t row = 0; row < 0x1000; row += 16) {
         uint32_t w[4];
+        /* One row per bracket; emit outside it (see emit_reg). */
+        if (!tegra_pcie_c8_powered_begin()) {
+            return TEGRA_PCIE_ERR_NOT_POWERED;
+        }
+        if (ep && !tegra_pcie_c8_link_is_up()) {
+            tegra_pcie_c8_access_end();
+            return TEGRA_PCIE_ERR_NO_LINK;
+        }
         for (uint32_t k = 0; k < 4; k++) {
             w[k] = ep ? ep_rd(o, row + 4 * k) : o->rd32(C8_DBI + row + 4 * k);
         }
+        tegra_pcie_c8_access_end();
         size_t p = (size_t)uart_snprintf(line, sizeof(line), "%02x:", (unsigned)row);
         for (uint32_t b = 0; b < 16 && p + 4 < sizeof(line); b++) {
             uint32_t byte = (w[b / 4] >> (8 * (b % 4))) & 0xFFu;

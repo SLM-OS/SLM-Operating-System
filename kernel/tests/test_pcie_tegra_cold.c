@@ -790,6 +790,55 @@ static void test_c8_access_refused_after_failed_enumeration(void)
     TEST_ASSERT_EQUAL_UINT32(0, tegra_pcie_c8_access_users());
 }
 
+/* slmos-review W1: root-port diagnostics (dumps, snapshot, read32)
+ * hold a powered-only bracket that power-off drains, they need no
+ * enumerated endpoint, and they leave no user behind. */
+static void test_c8_diag_reads_hold_powered_bracket(void)
+{
+    mock_reset();
+    struct tegra_pcie_c8_result r;
+    struct tegra_pcie_c8_cfg c = tegra_pcie_c8_default_cfg();
+    c.enumerate = false;                         /* powered, not usable */
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_cold_run_ops(&mock_ops, &c, &r));
+    TEST_ASSERT_FALSE(tegra_pcie_c8_access_begin());
+    TEST_ASSERT_TRUE(tegra_pcie_c8_powered_begin());
+    TEST_ASSERT_EQUAL_UINT32(1, tegra_pcie_c8_access_users());
+    /* A diagnostic still inside: power-off refuses, tears nothing down. */
+    g_nev = 0;
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_ERR_BUSY, tegra_pcie_c8_power_off_ops(&mock_ops, false));
+    TEST_ASSERT_EQUAL_INT(-1, first_index(is_perst_assert));
+    TEST_ASSERT_TRUE(tegra_pcie_c8_is_powered());
+    tegra_pcie_c8_access_end();
+    TEST_ASSERT_EQUAL_UINT32(0, tegra_pcie_c8_access_users());
+    /* Every diagnostic entry point balances its bracket. */
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_dump_appl_ops(&mock_ops, count_emit, NULL));
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_dump_dbi_ops(&mock_ops, count_emit, NULL));
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_dump_iatu_ops(&mock_ops, count_emit, NULL));
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_dump_cfg_ops(&mock_ops, false, count_emit, NULL));
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_dump_cfg_ops(&mock_ops, true, count_emit, NULL));
+    struct pcie_tegra_snapshot s;
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, pcie_tegra_read_snapshot(&s));
+    TEST_ASSERT_TRUE(s.powered);
+    uint32_t v = 0;
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_read32(C8_REGION_DBI, 0, &v));
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_ERR_ARG, tegra_pcie_c8_read32(C8_REGION_DBI, 0x1000u, &v));
+    tegra_pcie_c8_intr_dispatch();
+    TEST_ASSERT_EQUAL_UINT32(0, tegra_pcie_c8_access_users());
+    /* With no diagnostic inside, power-off goes through, and the
+     * diagnostics then refuse without a register access. */
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_power_off_ops(&mock_ops, false));
+    TEST_ASSERT_FALSE(tegra_pcie_c8_powered_begin());
+    g_nev = 0;
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_ERR_NOT_POWERED,
+                          tegra_pcie_c8_dump_dbi_ops(&mock_ops, count_emit, NULL));
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_ERR_NOT_POWERED, pcie_tegra_read_snapshot(&s));
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_ERR_NOT_POWERED, tegra_pcie_c8_read32(C8_REGION_DBI, 0, &v));
+    for (int i = 0; i < g_nev; i++) {
+        TEST_ASSERT_FALSE(is_c8_mmio(&g_ev[i]));
+    }
+    TEST_ASSERT_EQUAL_UINT32(0, tegra_pcie_c8_access_users());
+}
+
 int test_suite_pcie_tegra_cold(void)
 {
     UNITY_BEGIN();
@@ -814,6 +863,7 @@ int test_suite_pcie_tegra_cold(void)
     RUN_TEST(test_c8_access_refused_until_enumerated);
     RUN_TEST(test_c8_access_refused_after_failed_enumeration);
     RUN_TEST(test_c8_noenum_run_leaves_endpoint_unusable);
+    RUN_TEST(test_c8_diag_reads_hold_powered_bracket);
     /* Leave the driver state as the boot found it. */
     m_bpmp_ok = true;
     (void)tegra_pcie_c8_power_off_ops(&mock_ops, false);

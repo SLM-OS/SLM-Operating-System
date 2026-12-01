@@ -553,6 +553,30 @@ static void test_udp_jitter_ns_precision(void)
     TEST_ASSERT_TRUE(ps > 330000 && ps < 334000);   /* ~333 ns */
 }
 
+/* A peer may send any 64-bit sequence number: INT64_MAX must be taken
+ * as a forward jump (counted as loss), with no signed overflow in the
+ * comparison, and later packets count as out of order. */
+static void test_udp_rx_pcount_int64_max(void)
+{
+    struct iperf3_udp_rx rx;
+    uint8_t pkt[64];
+    memset(pkt, 0, sizeof(pkt));
+    iperf3_udp_rx_reset(&rx);
+    iperf3_udp_put_header(pkt, 1u, 0u, true);       /* pcount 1, 64-bit */
+    TEST_ASSERT_EQUAL_INT(0, iperf3_udp_rx_packet_ns(&rx, pkt, sizeof(pkt), true, 1000u));
+    iperf3_put_be32(pkt, 1u);
+    iperf3_put_be32(pkt + 4, 0u);
+    iperf3_put_be32(pkt + 8, 0x7FFFFFFFu);          /* pcount INT64_MAX */
+    iperf3_put_be32(pkt + 12, 0xFFFFFFFFu);
+    TEST_ASSERT_EQUAL_INT(0, iperf3_udp_rx_packet_ns(&rx, pkt, sizeof(pkt), true, 2000u));
+    TEST_ASSERT_TRUE(rx.packet_count == INT64_MAX);
+    TEST_ASSERT_TRUE(rx.cnt_error == INT64_MAX - 2);
+    /* Same sequence again: out of order, no overflow. */
+    TEST_ASSERT_EQUAL_INT(0, iperf3_udp_rx_packet_ns(&rx, pkt, sizeof(pkt), true, 3000u));
+    TEST_ASSERT_EQUAL_UINT64(1, (uint64_t)rx.outoforder);
+    TEST_ASSERT_TRUE(rx.packet_count == INT64_MAX);
+}
+
 static void test_udp_header_layout(void)
 {
     uint8_t b[16];
@@ -584,6 +608,7 @@ int test_suite_iperf3(void)
     RUN_TEST(test_udp_rx_loss_reorder_jitter);
     RUN_TEST(test_udp_header_layout);
     RUN_TEST(test_udp_jitter_ns_precision);
+    RUN_TEST(test_udp_rx_pcount_int64_max);
     RUN_TEST(test_cpu_util_percent_of_one_cpu);
     return UnityEnd();
 }

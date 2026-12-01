@@ -366,14 +366,23 @@ static void rx_err_cb(void *arg, err_t err)
     b.error = "connection reset during receive";
 }
 
+/*
+ * Set (core lock) while bulk_listen grows or frees chunks[] outside the
+ * core lock. A listener from an earlier `bulk listen` stays open during
+ * that window, so accept_cb refuses connections while it is set:
+ * rx_recv_cb would otherwise write into chunks that the resize may free
+ * (slmos-review W2, #25).
+ */
+static bool store_resizing;
+
 static err_t accept_cb(void *arg, struct tcp_pcb *newpcb, err_t err)
 {
     (void)arg;
     if (err != ERR_OK || newpcb == NULL) {
         return ERR_VAL;
     }
-    if (b.rx_pcb != NULL || b.tx_pcb != NULL || nchunks == 0) {
-        /* One transfer at a time. */
+    if (b.rx_pcb != NULL || b.tx_pcb != NULL || nchunks == 0 || store_resizing) {
+        /* One transfer at a time, and none while the store is resized. */
         tcp_abort(newpcb);
         return ERR_ABRT;
     }
@@ -593,6 +602,22 @@ void bulk_xfer_poll(void)
     }
 }
 
+/* Test hooks for the resize window (test_bulk_xfer.c). */
+void bulk_test_set_resizing(bool on)
+{
+    sys_prot_t lev = lwip_core_lock();
+    store_resizing = on;
+    lwip_core_unlock(lev);
+}
+
+int bulk_test_accept(struct tcp_pcb *pcb)
+{
+    sys_prot_t lev = lwip_core_lock();
+    err_t e = accept_cb(NULL, pcb, ERR_OK);
+    lwip_core_unlock(lev);
+    return (int)e;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Public API                                                                  */
 /* -------------------------------------------------------------------------- */
@@ -621,9 +646,12 @@ int bulk_listen(uint64_t capacity, uint16_t port)
         return NET_E_TOO_LARGE;
     }
 
-    /* Busy transfers keep their store. */
+    /* Busy transfers keep their store; a concurrent resize is busy too. */
     sys_prot_t lev = lwip_core_lock();
-    bool busy = b.rx_pcb != NULL || b.tx_pcb != NULL;
+    bool busy = b.rx_pcb != NULL || b.tx_pcb != NULL || store_resizing;
+    if (!busy) {
+        store_resizing = true;   /* accept_cb refuses until cleared */
+    }
     lwip_core_unlock(lev);
     if (busy) {
         return NET_E_BUSY;
@@ -636,6 +664,9 @@ int bulk_listen(uint64_t capacity, uint16_t port)
             void *c = pmm_alloc_pages(BULK_CHUNK_PAGES);
             if (c == NULL) {
                 store_release();
+                lev = lwip_core_lock();
+                store_resizing = false;
+                lwip_core_unlock(lev);
                 return NET_E_NO_MEM;
             }
             chunks[nchunks++] = c;
@@ -644,6 +675,7 @@ int bulk_listen(uint64_t capacity, uint16_t port)
     hasher_ensure();
 
     lev = lwip_core_lock();
+    store_resizing = false;
     if (b.listening && b.port != port) {
         tcp_accept(b.listen, NULL);
         tcp_close(b.listen);
