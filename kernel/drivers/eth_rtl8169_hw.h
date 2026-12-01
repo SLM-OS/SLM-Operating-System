@@ -582,7 +582,14 @@ struct rtl_reopen {
     uint32_t next_ms;            /* earliest retry */
     bool     forced;             /* `rtl reset` asked: log the outcome */
     uint32_t same_gen_reopens;   /* re-opens at opened_gen after it went down */
+    uint32_t running_since_ms;   /* when the device was last seen running after
+                                  * an open or a re-open at opened_gen */
+    bool     running_seen;
 };
+/* Running this long since the last re-open forgives earlier same-generation
+ * re-opens: transient deaths spread over a long uptime never exhaust
+ * RTL_REOPEN_MAX. */
+#define RTL_REOPEN_DECAY_MS (10u * 60u * 1000u)
 enum rtl_reopen_act {
     RTL_REOPEN_NONE = 0,         /* nothing to do this period */
     RTL_REOPEN_WATCH,            /* open and current: run rtl_dev_watch */

@@ -895,7 +895,8 @@ bring-up order and the Linux reference values are in
   re-opens the chip (C8 generation counter, `rtl_reopen_decide`: one
   attempt per generation, retries 200 ms apart doubling up to 5 s, at
   most 6 attempts); a chip left down or dead at the same generation is
-  re-opened too (at most 6 times per generation), and `rtl reset`
+  re-opened too (at most 6 times per generation; 10 min of clean
+  running forgives earlier re-opens), and `rtl reset`
   forces another round.
 - **Carrier (r8168 `rtl8168_check_link_status`):** on link down the
   driver closes the TX path at once (`send()` returns

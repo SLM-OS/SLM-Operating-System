@@ -1088,8 +1088,6 @@ int rtl_dev_set_rings(struct rtl_dev *dev, struct rtl_desc *tx_desc, uint32_t tx
     return RTL_OK;
 }
 
-/* Re-initialise both rings: TX empty (in-flight frames dropped), every
- * RX slot armed with its buffer. */
 /* The device stopped (dead, down, re-opened, reset failed): carrier and
  * PHY link gone, pending link work dropped, the stack told once. */
 static void link_gone(struct rtl_dev *dev)
@@ -1127,6 +1125,8 @@ static void link_on(struct rtl_dev *dev)
     }
 }
 
+/* Re-initialise both rings: TX empty (in-flight frames dropped), every
+ * RX slot armed with its buffer. */
 static void rings_reset(struct rtl_dev *dev)
 {
     tx_hold_inflight(dev);
@@ -1861,8 +1861,16 @@ enum rtl_reopen_act rtl_reopen_decide(struct rtl_reopen *r, bool c8_usable, uint
     }
     if (r->open && gen == r->opened_gen) {
         if (dev_running) {
+            if (!r->running_seen) {
+                r->running_seen = true;
+                r->running_since_ms = now_ms;
+            } else if (r->same_gen_reopens != 0 &&
+                       now_ms - r->running_since_ms >= RTL_REOPEN_DECAY_MS) {
+                r->same_gen_reopens = 0;
+            }
             return RTL_REOPEN_WATCH;
         }
+        r->running_seen = false;
         /* Down or dead at the current generation (a refused power-off's
          * drain window, a failed reset): re-open, with the usual backoff
          * if that fails, at most RTL_REOPEN_MAX times per generation (a

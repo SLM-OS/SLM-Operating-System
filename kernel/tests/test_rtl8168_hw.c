@@ -347,10 +347,19 @@ static uint64_t d_to_dma(const void *p)
 
 static const struct rtl_dma_ops t_dma = { d_clean, d_inval, d_to_dma };
 
+/* Set: the next link-up report finds the PHY link already gone, as if
+ * the IRQ's link-down ran between link_on()'s carrier store and its
+ * re-check (link_up cleared, carrier not yet). */
+static bool drop_link_during_up_event;
+
 static void on_link(bool up)
 {
     if (up) {
         link_events_up++;
+        if (drop_link_during_up_event) {
+            drop_link_during_up_event = false;
+            dev.link_up = 0;
+        }
     } else {
         link_events_down++;
     }
@@ -1605,7 +1614,7 @@ static void test_rtl_rebind_keeps_io_pointer(void)
  * reset 5 s later). The driver now stops TX on link down, clears the
  * rings in the watch step (r8168 link_down_patch) and opens the carrier
  * only after the link-up patch, so recovery needs no reset. */
-static void test_rtl_link_down_stops_tx_and_clears_ring_without_reset(void)
+static void test_rtl_link_down_stops_tx_and_clears_ring_without_tx_timeout(void)
 {
     dev_up();
     uint8_t f[64] = { 0 };
@@ -1640,7 +1649,9 @@ static void test_rtl_link_down_stops_tx_and_clears_ring_without_reset(void)
     TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, t0));
     TEST_ASSERT_TRUE(rtl_dev_carrier(&dev));
     TEST_ASSERT_EQUAL_INT(1, link_events_up);
-    TEST_ASSERT_EQUAL_UINT64(2, dev.st.link_resets);  /* down: clear; up: restart */
+    /* Two link-edge resets (down: rings cleared; up: MAC restarted), no
+     * TX-timeout reset. */
+    TEST_ASSERT_EQUAL_UINT64(2, dev.st.link_resets);
     TEST_ASSERT_EQUAL_HEX8(RTL_CMD_TX_ENB | RTL_CMD_RX_ENB, nic.regs[RTL_CHIPCMD]);
     TEST_ASSERT_EQUAL_UINT32(RTL_RESET_LINK_UP, dev.last_reset_reason);
     uint32_t polls = nic.txpoll_writes;
@@ -1744,6 +1755,51 @@ static void test_rtl_send_sg_refused_without_carrier(void)
     TEST_ASSERT_NULL(t_txtok[0]);
 }
 
+static void test_rtl_link_on_takes_carrier_back_if_link_dropped(void)
+{
+    dev_up_nolink();
+    nic.regs[RTL_PHYSTATUS] = 0xF3;
+    drop_link_during_up_event = true;
+    TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, 100));
+    TEST_ASSERT_FALSE(drop_link_during_up_event);
+    TEST_ASSERT_FALSE(rtl_dev_carrier(&dev));
+    TEST_ASSERT_EQUAL_INT(1, link_events_up);
+    TEST_ASSERT_EQUAL_INT(1, link_events_down);       /* the take-back was reported */
+    uint8_t f[64] = { 0 };
+    TEST_ASSERT_EQUAL_INT(RTL_E_NO_CARRIER, rtl_dev_send(&dev, f, sizeof(f)));
+}
+
+static void test_rtl_same_generation_reopens_decay_after_clean_running(void)
+{
+    struct rtl_reopen r;
+    memset(&r, 0, sizeof(r));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 1, true, 0));
+    (void)rtl_reopen_done(&r, 1, true, 0);
+    uint32_t t = 100;
+    for (uint32_t i = 0; i < RTL_REOPEN_MAX - 1u; i++) {     /* five transient deaths */
+        TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 1, false, t));
+        (void)rtl_reopen_done(&r, 1, true, t);
+        t += 100;
+    }
+    TEST_ASSERT_EQUAL_UINT32(RTL_REOPEN_MAX - 1u, r.same_gen_reopens);
+    /* Clean running, but not long enough: nothing forgiven. */
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_WATCH, rtl_reopen_decide(&r, true, 1, true, t));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_WATCH,
+                          rtl_reopen_decide(&r, true, 1, true, t + RTL_REOPEN_DECAY_MS - 1u));
+    TEST_ASSERT_EQUAL_UINT32(RTL_REOPEN_MAX - 1u, r.same_gen_reopens);
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_WATCH,
+                          rtl_reopen_decide(&r, true, 1, true, t + RTL_REOPEN_DECAY_MS));
+    TEST_ASSERT_EQUAL_UINT32(0, r.same_gen_reopens);
+    /* Six more deaths are re-opened again before the cap. */
+    t += RTL_REOPEN_DECAY_MS + 100u;
+    for (uint32_t i = 0; i < RTL_REOPEN_MAX; i++) {
+        TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 1, false, t));
+        (void)rtl_reopen_done(&r, 1, true, t);
+        t += 100;
+    }
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_NONE, rtl_reopen_decide(&r, true, 1, false, t));
+}
+
 static void test_rtl_tx_pend_overflow_is_counted(void)
 {
     dev_up();
@@ -1837,7 +1893,9 @@ int test_suite_rtl8168_hw(void)
     RUN_TEST(test_rtl_send_sg_runt_takes_padding_copy_path);
     RUN_TEST(test_rtl_same_generation_reopens_are_capped);
     RUN_TEST(test_rtl_rebind_keeps_io_pointer);
-    RUN_TEST(test_rtl_link_down_stops_tx_and_clears_ring_without_reset);
+    RUN_TEST(test_rtl_link_down_stops_tx_and_clears_ring_without_tx_timeout);
+    RUN_TEST(test_rtl_link_on_takes_carrier_back_if_link_dropped);
+    RUN_TEST(test_rtl_same_generation_reopens_decay_after_clean_running);
     RUN_TEST(test_rtl_no_tx_posted_before_first_link_up);
     RUN_TEST(test_rtl_fast_flap_clears_rings_before_carrier);
     RUN_TEST(test_rtl_link_down_reset_retries_when_busy);

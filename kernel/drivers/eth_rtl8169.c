@@ -1308,8 +1308,20 @@ static int rtl_cmd_linkflap(uint32_t down_ms, uint32_t ntx)
     while (now_ms() - t0 < down_ms) {
         task_sleep_ms(10);
     }
-    if (!linkflap_phy_power(true)) {
-        shell_printf("rtl: linkflap: could not power the PHY up again; `rtl reset`\r\n");
+    /* The power-up must not be lost: a busy token or a C8 power-off
+     * would leave the PHY powered down. Retry for up to 1 s. */
+    bool powered = false;
+    for (int i = 0; i < 100 && !powered; i++) {
+        powered = linkflap_phy_power(true);
+        if (!powered) {
+            task_sleep_ms(10);
+        }
+    }
+    if (!powered) {
+        /* `rtl reset` keeps the PHY as it is; a full re-open resets it
+         * (BMCR reset clears PDOWN). */
+        shell_printf("rtl: linkflap: could not power the PHY up again; `c8 up` re-opens the "
+                     "chip and resets the PHY\r\n");
         return NET_E_BUSY;
     }
     uint32_t t1 = now_ms();
@@ -1376,8 +1388,9 @@ int cmd_rtl(int argc, char **argv)
     bool no_regs = strcmp(sub, "status") == 0 || strcmp(sub, "stats") == 0;
     if (strcmp(sub, "linkflap") == 0) {
         uint32_t down_ms = 2000, ntx = 0;
-        if ((argc > 2 && shell_parse_uint(argv[2], &down_ms) != 0) ||
-            (argc > 4 && (strcmp(argv[3], "tx") != 0 || shell_parse_uint(argv[4], &ntx) != 0)) ||
+        if (argc == 4 || argc > 5 ||
+            (argc > 2 && shell_parse_uint(argv[2], &down_ms) != 0) ||
+            (argc == 5 && (strcmp(argv[3], "tx") != 0 || shell_parse_uint(argv[4], &ntx) != 0)) ||
             down_ms > 60000u || ntx > 64u) {
             shell_printf("usage: rtl linkflap [<down_ms> [tx <n>]] (down_ms <= 60000, n <= 64)\r\n");
             return NET_E_INVAL;
