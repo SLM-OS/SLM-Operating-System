@@ -270,4 +270,4 @@ runs (one run at 9.134 s), from-DUT 9.143 s. The same boot's old-tool A/B
 gave 9.327 s against 9.320 s, so on that boot the Linux receiver, not the
 sender, set the time, and 9.127 s was not reproduced. Linux to-DUT is
 therefore a range by boot, 9.127-9.320 s. 9.127 s stays the bar, and
-SLM-OS's 9.140-9.147 s is about 0.2 % behind that best case (+0.15 to +0.22 %).
+SLM-OS's 9.140-9.147 s is about 0.2 % behind that best case (+0.14 to +0.22 %).
