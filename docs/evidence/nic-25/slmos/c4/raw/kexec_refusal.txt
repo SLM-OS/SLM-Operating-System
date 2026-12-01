@@ -1,0 +1,45 @@
+kexec 1
+[  189.377522] usb0: link up
+[INFO] DHCP bound on usb0: IP=192.168.4.5 GW=192.168.4.1 Mask=255.255.255.0
+slmos> rtldiag
+=== Tegra PCIe C8 / RTL8168 Diagnostic ===
+[WARN] rtldiag: refused: kexec boot (C8 is brought up only after a UEFI-direct boot); no C8 register access made (rc=-21)
+=== End Diagnostic ===
+Command returned error: -21
+slmos> pcietrain
+=== Tegra PCIe C8 link-up sequence ===
+[WARN] pcietrain: refused: kexec boot (C8 is brought up only after a UEFI-direct boot); no C8 register access made (rc=-21)
+=== End ===
+Command returned error: -21
+
+kexec 2
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[WARN] rj45: kexec boot: RJ45 (RTL8168 on PCIe C8) not started, it needs a UEFI-direct boot; no C8 access made (rc=-21)
+[  178.135096] usb0: link up
+[INFO] DHCP bound on usb0: IP=192.168.4.5 GW=192.168.4.1 Mask=255.255.255.0
+3 packets transmitted, 3 received, 0% packet loss, time 2002ms
+rtt min/avg/max/mdev = 9.220/10.146/11.255/0.840 ms
+slmos> rtldiag
+Command returned error: -21
+slmos> pcietrain
+Command returned error: -21
+slmos> net linklog
+[  178.135096] usb0: link up
+linklog: 1 shown, 1 logged since boot
+slmos>
+
+kexec 3
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[WARN] rj45: kexec boot: RJ45 (RTL8168 on PCIe C8) not started, it needs a UEFI-direct boot; no C8 access made (rc=-21)
+[  174.771413] usb0: link up
+[INFO] DHCP bound on usb0: IP=192.168.4.5 GW=192.168.4.1 Mask=255.255.255.0
+3 packets transmitted, 3 received, 0% packet loss, time 2002ms
+rtt min/avg/max/mdev = 3.860/4.948/6.834/1.338 ms
+slmos> rtldiag
+Command returned error: -21
+slmos> pcietrain
+Command returned error: -21
+slmos>
+
