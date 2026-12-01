@@ -1529,6 +1529,58 @@ static void test_rtl_reopen_run_busy_and_refused(void)
     f_begin_ok = true;
 }
 
+static void test_rtl_send_sg_runt_takes_padding_copy_path(void)
+{
+    dev_up();
+    dev.cfg.tx_csum = true;
+    static uint8_t a[30], b[12];                 /* 42 B, not IP */
+    memset(a, 0x11, sizeof(a));
+    memset(b, 0x22, sizeof(b));
+    a[12] = 0x88;
+    a[13] = 0xB5;                                /* local experimental ethertype */
+    struct rtl_tx_seg segs[2] = { { a, 30 }, { b, 12 } };
+    int token;
+    TEST_ASSERT_EQUAL_INT(RTL_OK, rtl_dev_send_sg(&dev, segs, 2, 42, &token));
+    TEST_ASSERT_EQUAL_UINT32(60u, t_txd[0].opts1 & RTL_TX_LEN_MASK);
+    TEST_ASSERT_TRUE((t_txd[0].opts1 & RTL_DESC_LAST_FRAG) != 0);
+    TEST_ASSERT_NULL(t_txtok[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x22, t_txb[0][41]);
+    TEST_ASSERT_EQUAL_HEX8(0x00, t_txb[0][59]);  /* zero padding */
+    TEST_ASSERT_EQUAL_UINT64(0, dev.st.tx_sg_frames);
+}
+
+static void test_rtl_same_generation_reopens_are_capped(void)
+{
+    struct rtl_reopen r;
+    memset(&r, 0, sizeof(r));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 1, true, 0));
+    (void)rtl_reopen_done(&r, 1, true, 0);
+    /* Opens fine, dies again, every time. */
+    for (uint32_t i = 0; i < RTL_REOPEN_MAX; i++) {
+        TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 1, false, 100 * i));
+        (void)rtl_reopen_done(&r, 1, true, 100 * i);
+    }
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_NONE, rtl_reopen_decide(&r, true, 1, false, 5000));
+    /* `rtl reset` forces another round; a new generation starts afresh. */
+    rtl_reopen_force(&r, 6000);
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 1, false, 6000));
+    (void)rtl_reopen_done(&r, 1, true, 6000);
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 2, true, 7000));
+    (void)rtl_reopen_done(&r, 2, true, 7000);
+    TEST_ASSERT_EQUAL_UINT32(0, r.same_gen_reopens);
+}
+
+static void test_rtl_rebind_keeps_io_pointer(void)
+{
+    dev_up();
+    const struct rtl_io *before = dev.hw.io;
+    dev.hw.chip.supported = true;
+    rtl_hw_rebind(&dev.hw, &fake_io);
+    TEST_ASSERT_EQUAL_PTR(before, dev.hw.io);
+    TEST_ASSERT_TRUE(dev.hw.chip.supported);     /* not zeroed */
+    TEST_ASSERT_EQUAL_HEX16(0xA400, dev.hw.ocp_base);
+}
+
 static void test_rtl_tx_pend_overflow_is_counted(void)
 {
     dev_up();
@@ -1619,5 +1671,8 @@ int test_suite_rtl8168_hw(void)
     RUN_TEST(test_rtl_reopen_after_lost_bracket_succeeds);
     RUN_TEST(test_rtl_reopen_run_busy_and_refused);
     RUN_TEST(test_rtl_tx_pend_overflow_is_counted);
+    RUN_TEST(test_rtl_send_sg_runt_takes_padding_copy_path);
+    RUN_TEST(test_rtl_same_generation_reopens_are_capped);
+    RUN_TEST(test_rtl_rebind_keeps_io_pointer);
     return UnityEnd();
 }

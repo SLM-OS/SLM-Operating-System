@@ -147,9 +147,17 @@ static void *g_tx_pend[2u * RTL_TX_RING_SIZE];
  * and could not take it back (C8 is being powered off): every register
  * access is then skipped (reads all-ones, writes dropped), so the rest of
  * the sequence runs harmlessly to its end and sees a dead chip. Cleared
- * when the chip is opened again.
+ * by reopen_clear_lost() inside rtl_reopen_run (with the new bracket and
+ * the data-path token held, before the re-probe) and when the chip is
+ * opened.
  */
 static volatile uint32_t g_c8_lost;
+/* Latched when the endpoint has been seen quiesced (PERST# and clocks
+ * off) since the last open: the NIC was reset since every held TX frame
+ * was posted, so their segments may go back to lwIP even if C8 is
+ * powered again without becoming usable (`c8 up noenum`). Cleared by a
+ * successful open. */
+static volatile uint32_t g_quiesced_since_open;
 
 static bool mmio_ok(void)
 {
@@ -367,6 +375,9 @@ static void rtl_watch_step(void)
          * access; the carrier is reported gone once. Held TX segments stay
          * held until the endpoint is quiesced (tx_reap) or re-opened. */
         rtl_dev_mark_down(&g_dev);
+        if (tegra_pcie_c8_endpoint_quiesced()) {
+            __atomic_store_n(&g_quiesced_since_open, 1, __ATOMIC_RELEASE);
+        }
     } else if (act == RTL_REOPEN_TRY) {
         (void)rtl_reopen_locked();
     }
@@ -429,6 +440,10 @@ static int rtl_open_chip(uint32_t gen)
                   (unsigned)g_rtl.reopen.attempts, (unsigned)RTL_REOPEN_MAX);
         }
         return rc;
+    }
+    __atomic_store_n(&g_quiesced_since_open, 0, __ATOMIC_RELEASE);
+    if (log) {
+        INFO("rtl8168: recovered for C8 generation %u", (unsigned)gen);
     }
     g_rtl.phy_mcu_ver = rtl_hw_phy_mcu_code_ver(&g_dev.hw);
     INFO("rtl8168: up, MAC %02x:%02x:%02x:%02x:%02x:%02x, rings %u/%u, MSI-X %s, "
@@ -528,8 +543,8 @@ static int rtl8169_drv_init(void)
     return rc;
 }
 
-/* `c8 off; c8 up` (a new C8 generation): BAR2 from the new enumeration,
- * then the full bring-up again. */
+/* Re-open ops for rtl_reopen_run: a new C8 generation (BAR2 from the new
+ * enumeration), or a chip left down or dead at the current one. */
 static void reopen_clear_lost(void)
 {
     __atomic_store_n(&g_c8_lost, 0, __ATOMIC_RELEASE);
@@ -589,6 +604,9 @@ static void rtl8169_drv_tx_reap(void)
          * or a refused power-off, the NIC may still DMA them. */
         rtl_dev_mark_down(&g_dev);
         if (tegra_pcie_c8_endpoint_quiesced()) {
+            __atomic_store_n(&g_quiesced_since_open, 1, __ATOMIC_RELEASE);
+        }
+        if (__atomic_load_n(&g_quiesced_since_open, __ATOMIC_ACQUIRE) != 0) {
             rtl_dev_tx_drop_held(&g_dev);
         }
         return;
@@ -706,9 +724,9 @@ static bool rtl8169_probe(void)
 
 static bool rtl8169_probe_locked(void)
 {
-    /* Rebinding the register window (g_io.ctx, rtl_hw_bind) is only safe
-     * while nothing else uses it: the first probe, or a re-probe with the
-     * chip DOWN (rtl_reopen marks it down first). */
+    /* Rebinding the register window (g_io.ctx, rtl_hw_rebind) is only
+     * safe while nothing else uses it: the first probe, or a re-probe with
+     * the chip DOWN and the data-path token held (rtl_reopen_run). */
     uint32_t st = __atomic_load_n(&g_dev.state, __ATOMIC_ACQUIRE);
     if (g_rtl.probed && st != RTL_ST_DOWN && st != RTL_ST_DEAD) {
         WARN("rtl8168: re-probe refused while the chip is %s", rtl_state_name(st));
@@ -748,7 +766,11 @@ static bool rtl8169_probe_locked(void)
     }
 
     g_io.ctx = (void *)g_rtl.bar2;
-    rtl_hw_bind(&g_dev.hw, &g_io);
+    if (g_rtl.probed) {
+        rtl_hw_rebind(&g_dev.hw, &g_io);
+    } else {
+        rtl_hw_bind(&g_dev.hw, &g_io);
+    }
     int rc = rtl_hw_identify(&g_dev.hw);
     if (rc != RTL_OK) {
         WARN("rtl8168: TxConfig 0x%08x is not an RTL8168H (%d)",
@@ -1194,7 +1216,7 @@ int cmd_rtl(int argc, char **argv)
         return NET_E_NO_DEVICE;
     }
     bool reset = strcmp(sub, "reset") == 0;
-    if (reset && (!g_rtl.reopen.open || !dev_running())) {
+    if (reset && (!__atomic_load_n(&g_rtl.reopen.open, __ATOMIC_ACQUIRE) || !dev_running())) {
         /* A chip the watch task gave up on, or one left down or dead at
          * the current C8 generation: try a full re-open now. */
         if (!g_rtl.initialized) {
@@ -1212,7 +1234,8 @@ int cmd_rtl(int argc, char **argv)
     if (!reset && !no_regs && !dev_running()) {
         /* Registers are read only from a chip that is open and running
          * (BAR2 bound for this C8 generation). */
-        shell_printf("rtl: chip is %s; `rtl status`, `rtl stats` or `rtl reset`\r\n",
+        shell_printf("rtl: chip is %s, registers not readable; `rtl reset` re-opens it "
+                     "(`rtl status` and `rtl stats` still work)\r\n",
                      rtl_state_name(g_dev.state));
         return NET_E_NO_DEVICE;
     }

@@ -269,6 +269,9 @@ struct rtl_hw {
 };
 
 void     rtl_hw_bind(struct rtl_hw *hw, const struct rtl_io *io);
+/* Re-point a bound handle at a (new) register window without zeroing it
+ * first (an IRQ handler may still read hw->io). */
+void     rtl_hw_rebind(struct rtl_hw *hw, const struct rtl_io *io);
 /* Read TxConfig, identify, refine METHOD_30 -> 35/36 from MAC OCP. */
 int      rtl_hw_identify(struct rtl_hw *hw);
 
@@ -550,6 +553,7 @@ struct rtl_reopen {
     uint32_t attempts;           /* failed attempts for tried_gen */
     uint32_t next_ms;            /* earliest retry */
     bool     forced;             /* `rtl reset` asked: log the outcome */
+    uint32_t same_gen_reopens;   /* re-opens at opened_gen after it went down */
 };
 enum rtl_reopen_act {
     RTL_REOPEN_NONE = 0,         /* nothing to do this period */

@@ -115,6 +115,15 @@ void rtl_hw_bind(struct rtl_hw *hw, const struct rtl_io *io)
     hw->ocp_base = 0xA400;
 }
 
+void rtl_hw_rebind(struct rtl_hw *hw, const struct rtl_io *io)
+{
+    /* No memset: an IRQ handler that sampled the device as running just
+     * before it was marked down may still use hw->io; it must never see
+     * NULL. The chip fields are refreshed by rtl_hw_identify. */
+    __atomic_store_n(&hw->io, io, __ATOMIC_RELEASE);
+    hw->ocp_base = 0xA400;
+}
+
 int rtl_hw_identify(struct rtl_hw *hw)
 {
     int rc = rtl_chip_identify(RD32(hw, RTL_TXCONFIG), &hw->chip);
@@ -1767,7 +1776,13 @@ enum rtl_reopen_act rtl_reopen_decide(struct rtl_reopen *r, bool c8_usable, uint
         }
         /* Down or dead at the current generation (a refused power-off's
          * drain window, a failed reset): re-open, with the usual backoff
-         * if that fails. */
+         * if that fails, at most RTL_REOPEN_MAX times per generation (a
+         * chip that opens and dies again is not re-opened forever;
+         * `rtl reset` forces another round). */
+        if (r->same_gen_reopens >= RTL_REOPEN_MAX) {
+            return RTL_REOPEN_NONE;
+        }
+        r->same_gen_reopens++;
         r->open = false;
         r->tried_gen = gen;
         r->attempts = 0;
@@ -1791,6 +1806,9 @@ bool rtl_reopen_done(struct rtl_reopen *r, uint32_t gen, bool ok, uint32_t now_m
     r->tried_gen = gen;
     if (ok) {
         bool log = r->attempts != 0 || r->forced;   /* a recovery is worth a line */
+        if (gen != r->opened_gen) {
+            r->same_gen_reopens = 0;
+        }
         r->open = true;
         r->opened_gen = gen;
         r->attempts = 0;
@@ -1809,6 +1827,7 @@ void rtl_reopen_force(struct rtl_reopen *r, uint32_t now_ms)
 {
     r->open = false;
     r->attempts = 0;
+    r->same_gen_reopens = 0;
     r->next_ms = now_ms;
     r->forced = true;
 }

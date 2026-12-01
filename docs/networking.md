@@ -891,9 +891,10 @@ bring-up order and the Linux reference values are in
   lwIP only once the endpoint is quiesced (PERST# and clocks off) or
   after the next open's chip reset. After `c8 up` the `rtl_watch` task
   re-opens the chip (C8 generation counter, `rtl_reopen_decide`: one
-  attempt per generation, backoff to 5 s, at most 6); a chip left down
-  or dead at the same generation is re-opened too, and `rtl reset`
-  forces an attempt.
+  attempt per generation, retries 200 ms apart doubling up to 5 s, at
+  most 6 attempts); a chip left down or dead at the same generation is
+  re-opened too (at most 6 times per generation), and `rtl reset`
+  forces another round.
 - **Recovery (`rtl_watch`, 100 ms):** TX timeout (5 s with the NIC
   owning a descriptor and the link up), RX stall (FIFO overflow / no
   descriptors for 1 s while the NIC owns the ring head), SYSErr: chip

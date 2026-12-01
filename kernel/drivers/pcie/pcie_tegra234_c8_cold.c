@@ -345,8 +345,8 @@ bool tegra_pcie_c8_link_is_up(void)
 static volatile uint32_t g_access_users;
 static volatile uint32_t g_generation;
 static volatile uint32_t g_access_drain_timeouts;
-/* Endpoint usable: set only when a cold run reached C8_STEP_DONE
- * (enumeration and the MSI-X self-test passed), cleared by power-down,
+/* Endpoint usable: set only by a cold run that enumerated the endpoint
+ * and passed the MSI-X self-test (not `noenum` / `noirq`), cleared by power-down,
  * host init and retrain. L0 alone is not enough: before enumeration the
  * endpoint's BARs are unassigned and a BAR access is an AXI error. */
 static volatile uint32_t g_ready;
