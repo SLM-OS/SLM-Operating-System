@@ -936,9 +936,11 @@ static void rtl_cmd_stats(void)
                  (unsigned long long)s->rx_length_errors, (unsigned long long)s->rx_dropped,
                  (unsigned long long)s->rx_vlan_dropped, (unsigned long long)s->rx_csum_hw_bad,
                  (unsigned long long)s->rx_budget_stops);
-    rtl_out("tx_busy %llu tx_doorbell_kicks %llu tx_csum_offloaded %llu\r\n",
+    rtl_out("tx_busy %llu tx_doorbell_kicks %llu tx_csum_offloaded %llu tx_sg_frames %llu "
+                 "tx_sg_flattened %llu tx_pend_overflow %llu\r\n",
                  (unsigned long long)s->tx_busy, (unsigned long long)s->tx_doorbell_kicks,
-                 (unsigned long long)s->tx_csum_offloaded);
+                 (unsigned long long)s->tx_csum_offloaded, (unsigned long long)s->tx_sg_frames,
+                 (unsigned long long)s->tx_sg_flattened, (unsigned long long)s->tx_pend_overflow);
     rtl_out("irqs %llu spurious %llu rx_fifo_over %llu rx_desc_unavail %llu "
                  "linkchg %llu syserr %llu rx_err %llu tx_err %llu\r\n",
                  (unsigned long long)s->irqs, (unsigned long long)s->irqs_spurious,
