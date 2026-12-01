@@ -1102,11 +1102,12 @@ static void link_gone(struct rtl_dev *dev)
     }
 }
 
-/* r8168 rtl8168_link_on_patch, task context: duplex into TxConfig, then
- * open the TX path and tell the stack. Nothing was posted while the
- * carrier was down; kick TxPoll anyway if the ring is not empty. If the
- * link dropped meanwhile, take the carrier back (the IRQ's link-down
- * may have run between the two). */
+/* End of r8168 rtl8168_link_on_patch, task context, after the MAC was
+ * reset and started with the link up (the watch step's link-up restart,
+ * or the open): duplex into TxConfig, then open the TX path and tell the
+ * stack. Nothing was posted while the carrier was down; kick TxPoll
+ * anyway if the ring is not empty. If the link dropped meanwhile, take
+ * the carrier back (the IRQ's link-down may have run between the two). */
 static void link_on(struct rtl_dev *dev)
 {
     rtl_hw_link_on(&dev->hw, __atomic_load_n(&dev->phystatus, __ATOMIC_RELAXED));
@@ -1774,8 +1775,8 @@ int rtl_dev_reset(struct rtl_dev *dev, enum rtl_reset_reason why)
     dev->tx_stuck_armed = false;
     dev->rx_stall_armed = false;
     if (rc == RTL_OK) {
-        if (why == RTL_RESET_LINK_DOWN) {
-            STAT_INC(dev, link_down_resets);
+        if (why == RTL_RESET_LINK_DOWN || why == RTL_RESET_LINK_UP) {
+            STAT_INC(dev, link_resets);
         } else {
             STAT_INC(dev, resets);
         }
@@ -1809,9 +1810,9 @@ enum rtl_reset_reason rtl_dev_watch(struct rtl_dev *dev, uint32_t now_ms)
     }
     (void)rtl_dev_link_check(dev);
     if (__atomic_exchange_n(&dev->link_off_pending, 0, __ATOMIC_ACQ_REL) != 0) {
-        /* Carrier lost: frames posted before the stop never left and the
-         * 8168 does not send them after the link returns (it stalled
-         * until the TX timeout, #25). Clear the rings as r8168 does. */
+        /* Carrier lost: clear the rings as r8168 link_down_patch does
+         * (frames posted before the stop are dropped, held segments go
+         * back at the next reap). */
         int rc = rtl_dev_reset(dev, RTL_RESET_LINK_DOWN);
         if (rc == RTL_E_BUSY) {
             __atomic_store_n(&dev->link_off_pending, 1, __ATOMIC_RELEASE);
@@ -1822,6 +1823,19 @@ enum rtl_reset_reason rtl_dev_watch(struct rtl_dev *dev, uint32_t now_ms)
     }
     if (rtl_dev_link_up(dev) &&
         __atomic_exchange_n(&dev->link_on_pending, 0, __ATOMIC_ACQ_REL) != 0) {
+        /* Link back: the 8168 sends nothing after a link loss until the
+         * MAC is reset and started again with the link up (measured,
+         * #25: an empty ring cleared during the outage still stalled
+         * until the 5 s TX timeout reset). r8168 link_on_patch does the
+         * same: rtl8168_hw_config (which resets the MAC), hw_start. */
+        int rc = rtl_dev_reset(dev, RTL_RESET_LINK_UP);
+        if (rc == RTL_E_BUSY) {
+            __atomic_store_n(&dev->link_on_pending, 1, __ATOMIC_RELEASE);
+            return RTL_RESET_NONE;
+        }
+        if (rc != RTL_OK) {
+            return RTL_RESET_NONE;
+        }
         link_on(dev);
     }
     enum rtl_reset_reason why =
@@ -1992,6 +2006,7 @@ const char *rtl_reset_reason_name(uint32_t why)
     case RTL_RESET_SYSERR:     return "syserr";
     case RTL_RESET_MANUAL:     return "manual";
     case RTL_RESET_LINK_DOWN:  return "link-down";
+    case RTL_RESET_LINK_UP:    return "link-up";
     default:                   return "?";
     }
 }

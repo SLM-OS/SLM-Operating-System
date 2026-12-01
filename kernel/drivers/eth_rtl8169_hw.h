@@ -396,7 +396,8 @@ struct rtl_stats {
     uint64_t irqs, irqs_spurious, irq_rx_fifo_over, irq_rx_desc_unavail;
     uint64_t irq_syserr, irq_linkchg, irq_rx_err, irq_tx_err;
     uint64_t link_up_events, link_down_events;
-    uint64_t tx_timeouts, rx_stalls, resets, reset_failures, link_down_resets;
+    uint64_t tx_timeouts, rx_stalls, resets, reset_failures;
+    uint64_t link_resets;        /* chip resets on carrier edges, not in resets */
 };
 
 enum rtl_state {
@@ -412,8 +413,11 @@ enum rtl_reset_reason {
     RTL_RESET_RX_STALL,    /* RX FIFO overflow / no descriptors, no RX progress */
     RTL_RESET_SYSERR,      /* PCIe system error reported by the chip */
     RTL_RESET_MANUAL,      /* shell request */
-    RTL_RESET_LINK_DOWN,   /* carrier lost: rings cleared (r8168 link_down_patch);
-                            * counted in link_down_resets, not resets */
+    RTL_RESET_LINK_DOWN,   /* carrier lost: rings cleared (r8168 link_down_patch) */
+    RTL_RESET_LINK_UP,     /* link back: MAC reset, configured and started again
+                            * before the carrier opens (r8168 link_on_patch:
+                            * rtl8168_hw_config, which resets, then hw_start).
+                            * Both counted in link_resets, not resets. */
 };
 
 /* Recovery thresholds. */
@@ -449,7 +453,8 @@ struct rtl_dev {
     volatile uint8_t  phystatus; /* last PHYstatus read */
     volatile uint32_t link_up;   /* PHY link, as last read from PHYstatus */
     /* Carrier: the TX path is open and the stack was told the link is up.
-     * Set only after the link-up patch (watch step, or open), cleared at
+     * Set only after the link-up restart (watch step; the open itself
+     * when the link is already up), cleared at
      * once when the link drops; rtl_dev_send refuses while it is 0, so
      * nothing is posted to a MAC without a link (r8168: netif_tx_disable
      * on link down, netif_tx_wake after link_on_patch). */

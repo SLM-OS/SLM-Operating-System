@@ -1620,14 +1620,14 @@ static void test_rtl_link_down_stops_tx_and_clears_ring_without_reset(void)
     TEST_ASSERT_EQUAL_UINT64(1, dev.st.tx_no_carrier);
     TEST_ASSERT_EQUAL_UINT32(1, dev.tx.cur);                           /* nothing posted */
     TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, 100));
-    TEST_ASSERT_EQUAL_UINT64(1, dev.st.link_down_resets);
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.link_resets);
     TEST_ASSERT_EQUAL_UINT64(0, dev.st.resets);
     TEST_ASSERT_EQUAL_UINT32(dev.tx.cur, dev.tx.dirty);                /* ring cleared */
     TEST_ASSERT_EQUAL_HEX32(0, t_txd[0].opts1 & RTL_DESC_OWN);
     TEST_ASSERT_EQUAL_UINT32(RTL_ST_RUNNING, dev.state);
     /* Link down for a while: still no reset, nothing posted. */
     TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, 100 + 2 * RTL_TX_TIMEOUT_MS));
-    TEST_ASSERT_EQUAL_UINT64(1, dev.st.link_down_resets);
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.link_resets);
     /* Cable back: the IRQ sees the link, the next watch step runs the
      * link-up patch and opens the carrier; the first frame goes out. */
     nic.regs[RTL_PHYSTATUS] = 0xF3;
@@ -1636,9 +1636,13 @@ static void test_rtl_link_down_stops_tx_and_clears_ring_without_reset(void)
     TEST_ASSERT_FALSE(rtl_dev_carrier(&dev));
     TEST_ASSERT_EQUAL_INT(RTL_E_NO_CARRIER, rtl_dev_send(&dev, f, sizeof(f)));
     uint32_t t0 = 200 + 2 * RTL_TX_TIMEOUT_MS;
+    nic.regs[RTL_CHIPCMD] = 0;                    /* the restart starts it again */
     TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, t0));
     TEST_ASSERT_TRUE(rtl_dev_carrier(&dev));
     TEST_ASSERT_EQUAL_INT(1, link_events_up);
+    TEST_ASSERT_EQUAL_UINT64(2, dev.st.link_resets);  /* down: clear; up: restart */
+    TEST_ASSERT_EQUAL_HEX8(RTL_CMD_TX_ENB | RTL_CMD_RX_ENB, nic.regs[RTL_CHIPCMD]);
+    TEST_ASSERT_EQUAL_UINT32(RTL_RESET_LINK_UP, dev.last_reset_reason);
     uint32_t polls = nic.txpoll_writes;
     TEST_ASSERT_EQUAL_INT(RTL_OK, rtl_dev_send(&dev, f, sizeof(f)));
     TEST_ASSERT_EQUAL_UINT32(polls + 1u, nic.txpoll_writes);
@@ -1660,11 +1664,12 @@ static void test_rtl_no_tx_posted_before_first_link_up(void)
     TEST_ASSERT_EQUAL_UINT32(0, dev.tx.cur);
     TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, 0));
     TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, 80000));
-    TEST_ASSERT_EQUAL_UINT64(0, dev.st.link_down_resets);
+    TEST_ASSERT_EQUAL_UINT64(0, dev.st.link_resets);
     nic.regs[RTL_PHYSTATUS] = 0xF3;
     TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, 80100));
     TEST_ASSERT_TRUE(rtl_dev_carrier(&dev));
     TEST_ASSERT_EQUAL_INT(1, link_events_up);
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.link_resets);   /* the link-up restart */
     TEST_ASSERT_EQUAL_INT(RTL_OK, rtl_dev_send(&dev, f, sizeof(f)));
     TEST_ASSERT_EQUAL_UINT32(1, dev.tx.cur);
     TEST_ASSERT_EQUAL_UINT64(0, dev.st.resets);
@@ -1685,7 +1690,7 @@ static void test_rtl_fast_flap_clears_rings_before_carrier(void)
     rtl_dev_irq(&dev);
     TEST_ASSERT_FALSE(rtl_dev_carrier(&dev));
     TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, 100));
-    TEST_ASSERT_EQUAL_UINT64(1, dev.st.link_down_resets);
+    TEST_ASSERT_EQUAL_UINT64(2, dev.st.link_resets);
     TEST_ASSERT_EQUAL_UINT32(dev.tx.cur, dev.tx.dirty);
     TEST_ASSERT_TRUE(rtl_dev_carrier(&dev));
     TEST_ASSERT_EQUAL_INT(1, link_events_down);
@@ -1703,11 +1708,28 @@ static void test_rtl_link_down_reset_retries_when_busy(void)
     dev.dp_owner = 1;
     TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, 100));
     TEST_ASSERT_FALSE(rtl_dev_carrier(&dev));
-    TEST_ASSERT_EQUAL_UINT64(0, dev.st.link_down_resets);
+    TEST_ASSERT_EQUAL_UINT64(0, dev.st.link_resets);
     dev.dp_owner = 0;
     TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, 200));
-    TEST_ASSERT_EQUAL_UINT64(1, dev.st.link_down_resets);
+    TEST_ASSERT_EQUAL_UINT64(2, dev.st.link_resets);
     TEST_ASSERT_TRUE(rtl_dev_carrier(&dev));
+}
+
+/* A busy data path defers the link-up restart too: no carrier before it. */
+static void test_rtl_link_up_restart_retries_when_busy(void)
+{
+    dev_up_nolink();
+    nic.regs[RTL_PHYSTATUS] = 0xF3;
+    dev.dp_owner = 1;
+    TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, 100));
+    TEST_ASSERT_FALSE(rtl_dev_carrier(&dev));
+    TEST_ASSERT_EQUAL_INT(0, link_events_up);
+    dev.dp_owner = 0;
+    TEST_ASSERT_EQUAL_INT(RTL_RESET_NONE, rtl_dev_watch(&dev, 200));
+    TEST_ASSERT_TRUE(rtl_dev_carrier(&dev));
+    TEST_ASSERT_EQUAL_INT(1, link_events_up);
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.link_resets);
+    TEST_ASSERT_EQUAL_UINT64(0, dev.st.resets);
 }
 
 /* The SG path is gated too: no descriptor, no held token. */
@@ -1819,6 +1841,7 @@ int test_suite_rtl8168_hw(void)
     RUN_TEST(test_rtl_no_tx_posted_before_first_link_up);
     RUN_TEST(test_rtl_fast_flap_clears_rings_before_carrier);
     RUN_TEST(test_rtl_link_down_reset_retries_when_busy);
+    RUN_TEST(test_rtl_link_up_restart_retries_when_busy);
     RUN_TEST(test_rtl_send_sg_refused_without_carrier);
     return UnityEnd();
 }

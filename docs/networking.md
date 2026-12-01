@@ -897,15 +897,18 @@ bring-up order and the Linux reference values are in
 - **Carrier (r8168 `rtl8168_check_link_status`):** on link down the
   driver closes the TX path at once (`send()` returns
   `NET_E_LINK_DOWN`, counted as `tx_no_carrier`), reports the carrier
-  down, and the next `rtl_watch` step clears the rings with a chip reset
-  (`link_down_resets`, not `resets`), as r8168's `link_down_patch` does.
-  On link up the watch step writes the duplex into TxConfig, then opens
-  the TX path and reports the carrier up (`link_on_patch`, then
-  `netif_carrier_on`). Without this, frames posted while the cable was
-  out, or before the first link-up on a boot without a cable, stayed
-  NIC-owned and the 8168 sent nothing after the link returned until the
-  5 s TX timeout reset it (operator flap test, #25: 5.6 s from re-plug
-  to the first ping, `tx_timeouts` 1 per re-plug). `rtl linkflap <ms>
+  down, and the next `rtl_watch` step clears the rings with a chip reset,
+  as r8168's `link_down_patch` does. On link up the watch step resets,
+  configures and starts the MAC again with the link up, writes the duplex
+  into TxConfig, then opens the TX path and reports the carrier up
+  (`link_on_patch`: `rtl8168_hw_config`, which resets the MAC, and
+  `hw_start`, then `netif_carrier_on`). Both resets count in
+  `link_resets`, not `resets`. Without the link-up restart the 8168 sent
+  nothing after a link loss until the 5 s TX timeout reset it, even with
+  the ring cleared and nothing posted during the outage (operator flap
+  test, #25: 5.6 s from re-plug to the first ping, `tx_timeouts` 1 per
+  re-plug; `rtl linkflap` on jetson-nano-2: the same with only the
+  carrier gate and the link-down reset). `rtl linkflap <ms>
   [tx <n>]` drops the carrier by powering the PHY down and times the
   recovery.
 - **Recovery (`rtl_watch`, 100 ms):** TX timeout (5 s with the NIC
