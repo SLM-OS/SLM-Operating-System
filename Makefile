@@ -987,12 +987,16 @@ slm-real-golden-host:
 		-- --ignored --nocapture --test-threads=1
 
 # UEFI-direct boot under QEMU's AArch64 UEFI firmware (#26). Boots the
-# QEMU_VIRT PE image (build/kernel/slmos.bin) from a FAT ESP twice:
+# QEMU_VIRT PE image (build/kernel/slmos.bin) from a FAT ESP three times:
 #   1. as built — firmware honours ImageBase (= link address);
 #   2. with ImageBase rewritten to a non-RAM address, so the firmware
 #      loads it elsewhere and the EFI stub must relocate it — the
-#      situation on Jetson, whose firmware never grants 0x80000000.
-# Both must reach the shell prompt. Then model delivery (ADR 0002):
+#      situation on Jetson, whose firmware never grants 0x80000000;
+#      the stub copies with the caches on (#25, flag 2);
+#   3. as 2 with the test-only veto set (PRERELOC_VETO=1), so boot.S
+#      does the copy and BSS clear caches off (the fallback, flag 1).
+# All three must reach the shell prompt; each boot's console log is
+# checked before the next overwrites it. Then model delivery (ADR 0002):
 # scripts/test-qemu-uefi-models.sh boots with a small GGUF on the virtual
 # disk, and with each failure the real firmware can be made to produce.
 # Needs the qemu-efi-aarch64 package (AAVMF firmware) and mtools. Build
@@ -1001,15 +1005,18 @@ slm-real-golden-host:
 test-qemu-uefi:
 	@test -f $(KERNEL_BIN) || { echo "build the QEMU_VIRT kernel first: make kernel"; exit 2; }
 	@bash scripts/qemu-uefi-boot.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
-	@grep -a -q "prerelocated flag: 1" build/qemu-uefi/console.log \
-		|| { echo "test-qemu-uefi: in-place boot did not report prerelocated flag 1"; exit 1; }
+	@for pat in "prerelocated flag: 1" "prerelocated: not applicable" \
+		"Boot source: UEFI-direct"; do \
+		grep -a -q "$$pat" build/qemu-uefi/console.log \
+		|| { echo "test-qemu-uefi: in-place boot missing '$$pat'"; exit 1; }; \
+	done
 	@FORCE_IMAGE_BASE=0x1000 bash scripts/qemu-uefi-boot.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
-	@grep -a -q "reloc: copy to link address" build/qemu-uefi/console.log \
-		|| { echo "test-qemu-uefi: relocation path was not taken"; exit 1; }
-	@grep -a -q "reloc: stub copy, caches on" build/qemu-uefi/console.log \
-		|| { echo "test-qemu-uefi: stub did not choose the caches-on copy"; exit 1; }
-	@grep -a -q "prerelocated flag: 2" build/qemu-uefi/console.log \
-		|| { echo "test-qemu-uefi: relocated boot did not report prerelocated flag 2"; exit 1; }
+	@for pat in "reloc: copy to link address" "reloc: stub copy, caches on" \
+		"prerelocated flag: 2" "prerelocated: stub copy, caches on" \
+		"Boot source: UEFI-direct"; do \
+		grep -a -q "$$pat" build/qemu-uefi/console.log \
+		|| { echo "test-qemu-uefi: relocated boot missing '$$pat'"; exit 1; }; \
+	done
 	@PRERELOC_VETO=1 FORCE_IMAGE_BASE=0x1000 bash scripts/qemu-uefi-boot.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
 	@for pat in "reloc: boot.S copy, caches off" "reloc: copy to link address" \
 		"prerelocated flag: 1" "prerelocated: boot.S fallback (test veto)" \
@@ -1017,8 +1024,6 @@ test-qemu-uefi:
 		grep -a -q "$$pat" build/qemu-uefi/console.log \
 		|| { echo "test-qemu-uefi: vetoed relocated boot missing '$$pat'"; exit 1; }; \
 	done
-	@grep -a -q "Boot source: UEFI-direct" build/qemu-uefi/console.log \
-		|| { echo "test-qemu-uefi: boot source not recorded across the relocation"; exit 1; }
 	@bash scripts/test-qemu-uefi-models.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
 	@echo "test-qemu-uefi: PASS (in-place, relocated and fallback-relocated UEFI boots, model delivery)"
 

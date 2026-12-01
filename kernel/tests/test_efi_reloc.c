@@ -426,7 +426,8 @@ static void test_prereloc_sp_window_overflow(void)
 }
 
 /* The test-only veto is never set in a built image (only the QEMU
- * script patches a copy), and decision values stay distinct/non-zero. */
+ * script patches a copy). Decision values are pinned by _Static_asserts
+ * in efi_prereloc.h. */
 static void test_prereloc_veto_default_and_decision(void)
 {
     TEST_ASSERT_EQUAL_HEX64(0, slmos_efi_prereloc_veto[2]);
@@ -434,7 +435,6 @@ static void test_prereloc_veto_default_and_decision(void)
         TEST_ASSERT_EQUAL_UINT32(SLMOS_PRERELOC_DECISION_NONE,
                                  slmos_efi_prereloc_decision);
     }
-    TEST_ASSERT_TRUE(SLMOS_PRERELOC_DECISION_NONE != 0);
 }
 
 int test_suite_efi_reloc(void)

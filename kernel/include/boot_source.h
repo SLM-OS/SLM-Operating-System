@@ -80,7 +80,8 @@ extern volatile uint64_t slmos_ts_kernel_entry;
  * address and zeroed the BSS with the caches on (#25); boot.S then
  * skips its caches-off copy and BSS clear. Only when
  * efi_prereloc_allowed() said so before ExitBootServices (destination
- * all EfiConventionalMemory, UEFI's stack clear of it); otherwise it
+ * all EfiConventionalMemory, UEFI's stack clear of it) and re-checked
+ * on the map ExitBootServices accepted (DOWNGRADED otherwise); else it
  * stays SLMOS_PRERELOCATED_NO and boot.S does both, caches off, as the
  * fallback. Defined in main.c, .data (non-zero initialiser). boot.S
  * reads it as a 32-bit word (efi_prereloc.h).

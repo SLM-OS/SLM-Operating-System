@@ -908,10 +908,10 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
      * Primary relocation path (#25): copy the file-backed image and zero
      * the BSS here, with UEFI's caches still on, when efi_prereloc_allowed
      * said so before ExitBootServices and again on the final map
-     * (destination all EfiConventionalMemory, stack clear). Caches-off stores in boot.S
-     * are Device-nGnRnE, each waiting for DRAM: the ~36 MB BSS clear and
-     * the ~9 MB copy took about 21 s on jetson-nano-2; cached, both take
-     * milliseconds. The clean of the destination below pushes them to
+     * (destination all EfiConventionalMemory, stack clear). Caches-off
+     * stores in boot.S are Device-nGnRnE, each waiting for DRAM: the
+     * ~36 MB BSS clear and the ~9 MB copy took about 21 s on
+     * jetson-nano-2; cached, both take milliseconds. The clean of the destination below pushes them to
      * the PoC before the MMU goes off. The flag is set first so both the
      * loaded image (read by the boot.S copy) and the copy (read by
      * primary_cpu's BSS clear) carry it. Otherwise the flag stays
