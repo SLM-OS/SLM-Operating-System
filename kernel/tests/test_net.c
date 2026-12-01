@@ -2255,8 +2255,8 @@ static void test_net_rx_burst_uses_pbuf_pool_not_heap(void)
  *  (a) an empty poll frees that pbuf: RXD_EMPTY_POLLS polls with nothing
  *      buffered fail no pool allocation and leave the pool's in-use count
  *      where it was. Without the pbuf_free on len <= 0 every poll leaks
- *      one pbuf; net_pump polls too, so by the time this test runs the
- *      pool is usually exhausted and the failures are what show;
+ *      one pbuf; earlier tests poll too, so by the time this test runs
+ *      the pool is usually exhausted and the failures are what show;
  *  (b) a 60-byte frame reaches lwIP as 60 bytes, not as the 1536-byte
  *      buffer (pbuf_realloc; slot_input_pbuf counts p->tot_len), and
  *      through the direct path (the copy-path counter does not move);
@@ -2266,8 +2266,9 @@ static void test_net_rx_burst_uses_pbuf_pool_not_heap(void)
  * The wrapper takes over the primary driver's own slot (.iface) and never
  * delegates to it, so every frame on that slot during the test is ours;
  * counters are read for that slot only (net_get_stats_if), so traffic on
- * another interface (usb0 beside eth0) does not count. net_pump on CPU 0
- * may take some of the frames; the totals still add up.
+ * another interface (usb0 beside eth0) does not count. Test kernels do
+ * not spawn net_pump (main.c, !ENABLE_BOOT_TESTS), so only this test
+ * polls during it.
  */
 #define RXD_EMPTY_POLLS   200
 #define RXD_FRAMES        8

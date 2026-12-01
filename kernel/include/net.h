@@ -114,7 +114,7 @@ int net_shutdown(void);
 void net_poll(void);
 
 /*
- * Background task entry that loops net_poll() + sleep_ms(10). Spawned
+ * Background task entry that loops net_poll() + task_sleep_ms(10). Spawned
  * once at boot (from main.c) so the RX path keeps draining when no
  * foreground command is explicitly polling — otherwise SLM-OS only
  * responds to inbound traffic while the shell is inside `ping` or

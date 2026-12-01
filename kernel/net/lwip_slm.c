@@ -1853,7 +1853,8 @@ void net_poll(void) {
  * RX processing at ~100 Hz). task_sleep_ms, not sleep_ms: on x86-64
  * sleep_ms is a yield loop on the TSC that task_sleep_wake() cannot end,
  * so net_driver_rx_wake() would be lost there (test_pump_wake_not_lost
- * under PLATFORM=X86_64); on ARM64 sleep_ms is task_sleep_ms. Safe before net_init — net_poll returns
+ * under PLATFORM=X86_64); on ARM64 sleep_ms is task_sleep_ms.
+ * Safe before net_init — net_poll returns
  * early when net_initialized is false.
  */
 /* The net_pump task, for net_driver_rx_wake(). Written once by the
