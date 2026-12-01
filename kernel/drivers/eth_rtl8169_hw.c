@@ -2201,9 +2201,10 @@ void rtl_dump_phy(struct rtl_hw *hw, rtl_emit_fn emit, void *ctx)
         if (reg == 1u || reg == 6u) {
             /* BMSR and ANER hold latched bits (link-down latch, page
              * received) cleared by the read: report the second read, the
-             * current state. linux_regs.sh reads once, but Linux's PHY
-             * layer has already cleared the latches by polling, so its
-             * value is the current state too. */
+             * current state. linux_regs.sh reads once: its BMSR is
+             * current because phylib polls BMSR; nothing in Linux's PHY
+             * path reads ANER, so why its single ANER read shows
+             * page-received clear is not established. */
             v = rtl_phy_std_read(hw, reg);
         }
         uart_snprintf(line, sizeof(line), "PHY_REG%02u %u 0x%04X", (unsigned)reg,

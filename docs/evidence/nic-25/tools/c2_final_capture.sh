@@ -45,20 +45,35 @@ counters() {  # <label>
 }
 
 wait_link() {  # <mbps>: until `rtl status` shows that speed, full duplex, carrier on (40 s)
-    for _ in $(seq 1 40); do
+    # Polls every 2 s: each dsh is a new shell session, and every session
+    # close leaks one PBUF_POOL buffer until #1107 is fixed.
+    for _ in $(seq 1 20); do
         if dsh "rtl status" | grep -q "link:      up $1 Mb/s full duplex.*carrier on"; then
             return 0
         fi
-        sleep 1
+        sleep 2
     done
     return 1
 }
+
+# Restore autonegotiation if the script stops while a forced speed is set.
+SPEED_SET=0
+restore_speed() {
+    if [ "$SPEED_SET" = 1 ]; then
+        dsh "rtl speed auto" >/dev/null 2>&1 || true
+    fi
+}
+trap restore_speed EXIT
 
 : > "$R/c2_counters.txt"
 log "rtl dump"
 dsh "rtl dump" > "$OUT/dump.log"
 python3 -I "$T/c2_capture.py" split "$OUT/dump.log" "$OUT"
 DUT_MAC=$(grep -m1 '^mac:' "$R/rtl_status.txt" | awk '{print $2}')
+if [ -z "$DUT_MAC" ]; then
+    echo "[c2] no 'mac:' line in rtl_status.txt; cannot address tagged frames" >&2
+    exit 1
+fi
 
 log "ping_1000"
 counters "start"
@@ -74,13 +89,14 @@ sleep 3
 counters "after iperf3 TCP DUT-RX 60 s"
 
 log "VLAN 5 and VID 0"
-scp -q "$T/c2_vlan_test.py" "$SRV:/tmp/c2_vlan_test.py"
 SRC=$("${SSH[@]}" "ip -4 -o addr show dev $IF | awk '{print \$4}' | cut -d/ -f1 | head -1")
 {
     for vid in 5 0; do
         echo "### vid $vid"
         dsh "rtl stats" | grep -o 'rx_vlan_dropped [0-9]*' | sed 's/^/before: /'
-        "${SSH[@]}" "DUT_MAC=$DUT_MAC python3 /tmp/c2_vlan_test.py $IF $ETH $SRC $vid 5"
+        # Streamed over stdin and run isolated (-I): no file in the server's
+        # world-writable /tmp, and no module search in it, as root.
+        "${SSH[@]}" "DUT_MAC=$DUT_MAC python3 -I - $IF $ETH $SRC $vid 5" < "$T/c2_vlan_test.py"
         dsh "rtl stats" | grep -o 'rx_vlan_dropped [0-9]*' | sed 's/^/after: /'
     done
 } > "$R/vlan_tests.txt" 2>&1
@@ -97,6 +113,7 @@ log "link checks at 100/full and 10/full"
 for m in 100 10; do
     {
         echo "### rtl speed $m"
+        SPEED_SET=1
         dsh "rtl speed $m" | grep 'rtl:'
         if wait_link "$m"; then echo "link up $m/full"; else echo "link NOT up at $m/full"; fi
         sleep 2
@@ -108,6 +125,7 @@ done
 {
     echo "### rtl speed auto"
     dsh "rtl speed auto" | grep 'rtl:'
+    SPEED_SET=0
     if wait_link 1000; then echo "link up 1000/full"; else echo "link NOT up at 1000/full"; fi
 } >> "$R/speed_checks.txt" 2>&1
 sleep 3
@@ -139,7 +157,7 @@ python3 -I "$T/c2_capture.py" bundle "$R" "$OUT/bundle.json" \
  "--note=cpu_per_byte=$CPU of one CPU (iperf3 remote_total: scheduler running ticks over all CPUs, net_pump polling included); Linux 931.4 Mbit/s at 3.1 % and 941.4 at 21.6 % (iperf3 process time only, TSO/SG on)" \
  "--note=ping_latency=EEE is enabled to match r8168 (enabled - active, Tx LPI 12 us); the LPI wake costs about 0.1 ms per ping (about 0.106 ms average with EEE off, measured in an earlier round)" \
  "--note=reg_0x7c=0x7C is EPHY_RXER_NUM (r8168.h), the PCIe EPHY receive-error counter, written only to clear it (METHOD_11): a counter, not configuration; c2_counters.txt has it before and after each run" \
- "--note=phy_dump=BMSR (1) and ANER (6) are read twice and the second read reported (latched bits); Linux's single read shows the same state because its PHY layer has already cleared the latches. Regs 27/28 are the PHY OCP address/data window (last indirect access)" \
+ "--note=phy_dump=BMSR (1) and ANER (6) are read twice and the second read reported (latched bits); Linux's single BMSR read is current because phylib polls BMSR; nothing in Linux's PHY path reads ANER, so why its single ANER read shows page-received clear is not established. Regs 27/28 are the PHY OCP address/data window (last indirect access)" \
  "--note=phy_ram_code=see phy_rom_vs_ram.txt (5 power-cycled boots with ROM code vs 5 warm reboots with r8168's RAM code: no axis worse with ROM code); #1301" \
  "--note=link_flap=linkflap_final.txt: 3 x rtl linkflap 3000 on this image; linkflap*.txt from the fix's session (before/after)"
 log "done: $OUT/bundle.json, raw files in $R"
