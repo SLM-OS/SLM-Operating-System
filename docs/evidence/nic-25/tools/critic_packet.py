@@ -32,12 +32,17 @@ FILES = {
            "iperf3_udp_dut_rx.json", "iperf3_udp_dut_tx.json", "bulk_to_dut.json",
            "bulk_from_dut.json", "dhcp_10_wire.jsonl", "ip_link_after_bench.txt",
            "bundle.json"],
+    # Staged with common names and formats by the lead (link flap: RJ45
+    # carrier lines only, held-session seconds as integer epochs).
+    "c4": ["link_flap.jsonl", "link_flap_ping.txt", "link_flap_carrier.txt",
+           "link_flap_session.txt", "cold_boots.jsonl", "cable_absent_boot.txt"],
 }
 
 # Files only one side may have (SLM-OS-specific measurements): a bundle
 # without one gets a neutral placeholder instead of failing the packet.
 OPTIONAL = {"irq_burst_c1.txt", "boot_timeline_c1.txt", "msi_target.txt",
-            "phy_rom_vs_ram.txt", "vlan5_from_test_pc.txt"}
+            "phy_rom_vs_ram.txt", "vlan5_from_test_pc.txt",
+            "cable_absent_boot.txt"}
 
 OTHER_RC = re.compile(r"^\s*14(100000|160000|1e0000)\.pcie.*$\n?", re.M)
 NON_C8_GPIO = re.compile(r"^\s*gpio-\d+\s+\((PA\.00|PL\.02)\b.*$\n?", re.M)
