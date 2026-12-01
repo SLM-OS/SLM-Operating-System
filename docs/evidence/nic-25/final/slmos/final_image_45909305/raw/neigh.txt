@@ -1,0 +1,2 @@
+192.168.4.93 dev enp3s0 lladdr 3c:6d:66:b5:49:08 REACHABLE 
+192.168.4.93 dev enp3s0 lladdr 3c:6d:66:b5:49:08 REACHABLE 

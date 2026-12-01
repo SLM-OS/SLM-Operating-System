@@ -1,0 +1,10 @@
+### iperf3d stop @1796121386.104
+iperf3d stop
+iperf3d: stopped
+slmos> 
+### iperf3d status @1796121386.106
+iperf3d status
+iperf3d: stopped
+  tests completed=2 failed=0 denied=0
+  last: 2351759361 bytes in 20001952 us (940.6 Mbit/s) retransmits=0 udp_lost=0/0 cpu=28.070%
+slmos> 
