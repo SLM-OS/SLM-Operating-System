@@ -246,3 +246,19 @@ nothing in throughput and save about 15 points of CPU 0. The hasher
 cadence and ACK stretching were reverted: neither changed the split, and
 ACK stretching did not even lower the ACK count (empty polls between
 frames flushed the delayed ACKs at about one per two segments).
+
+### Final image (c147e1a1, clean build of a47d65ec), `final/slmos/bulk_fix/`
+
+| axis | run 1 | run 2 | run 3 | Linux |
+|---|---|---|---|---|
+| to-DUT 1 GiB (s) | 9.145 | 9.147 | 9.140 | 9.127 |
+| from-DUT 1 GiB (s) | 9.143 | 9.142 | 9.142 | n/a |
+
+All sha256 matched. CPU 0 was 70-72.5% during the receives
+(`run*/bulk_status_cpu.txt`). iperf3 TCP over 20 s: DUT-RX 941.5 and
+DUT-TX 940.6 Mbit/s, 0 retransmits. UDP at 950M over 20 s: 0% loss both
+ways, jitter 0.012 and 0.017 ms. Ping from test-pc, 20 at 50 ms
+intervals: 0.209 ms avg. The to-DUT runs here (9.140-9.147 s) are
+0.15% slower than the 9.128 s of the sender A/B. That A/B ran on image
+06747b6b, which had ACK stretching on; this difference was not
+investigated further.
