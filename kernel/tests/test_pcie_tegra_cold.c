@@ -141,12 +141,23 @@ static uint32_t dbi_val(uint32_t off)
     return 0;
 }
 
+/* #25 C2: probe the endpoint-access bracket from inside enumeration
+ * (every endpoint config read), and an endpoint that is not there. */
+static bool m_probe_access, m_access_seen_open, m_no_ep;
+
 static uint32_t m_read(uintptr_t a)
 {
     if (a >= M_DBI && a < M_DBI + 0x40000) {
         return dbi_val((uint32_t)(a - M_DBI));
     }
     if (a >= M_CFG && a < M_CFG + 0x40000) {
+        if (m_probe_access && tegra_pcie_c8_access_begin()) {
+            m_access_seen_open = true;
+            tegra_pcie_c8_access_end();
+        }
+        if (m_no_ep) {
+            return 0xFFFFFFFFu;
+        }
         return ep_cfg((uint32_t)(a - M_CFG) & 0xFFFu);
     }
     if (a == M_APPL + 0xD0) {
@@ -674,16 +685,63 @@ static void test_c8_power_off_waits_for_endpoint_access(void)
     TEST_ASSERT_EQUAL_UINT32(gen + 1u, tegra_pcie_c8_generation());
 }
 
-static void test_c8_power_off_drain_is_bounded(void)
+static void test_c8_power_off_drain_timeout_refuses(void)
 {
     mock_reset();
     struct tegra_pcie_c8_result r;
     TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_cold_run_ops(&mock_ops, NULL, &r));
     TEST_ASSERT_TRUE(tegra_pcie_c8_access_begin());
     uint32_t timeouts = tegra_pcie_c8_access_drain_timeouts();
-    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_power_off_ops(&mock_ops, false));
+    g_nev = 0;
+    /* A user that never leaves: power-off refuses and tears nothing down. */
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_ERR_BUSY, tegra_pcie_c8_power_off_ops(&mock_ops, false));
     TEST_ASSERT_EQUAL_UINT32(timeouts + 1u, tegra_pcie_c8_access_drain_timeouts());
+    TEST_ASSERT_EQUAL_INT(-1, first_index(is_perst_assert));
+    for (int i = 0; i < g_nev; i++) {
+        TEST_ASSERT_FALSE(g_ev[i].k == EV_CLK || g_ev[i].k == EV_PG || g_ev[i].k == EV_UPHY);
+    }
+    TEST_ASSERT_TRUE(tegra_pcie_c8_is_powered());
+    TEST_ASSERT_TRUE(tegra_pcie_c8_link_is_up());
     tegra_pcie_c8_access_end();
+    /* The endpoint is still usable, and power-off now goes through. */
+    TEST_ASSERT_TRUE(tegra_pcie_c8_access_begin());
+    tegra_pcie_c8_access_end();
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_power_off_ops(&mock_ops, false));
+    TEST_ASSERT_EQUAL_UINT32(0, tegra_pcie_c8_access_users());
+}
+
+static void test_c8_access_refused_until_enumerated(void)
+{
+    mock_reset();
+    struct tegra_pcie_c8_result r;
+    /* During enumeration (after L0) the bracket must refuse. */
+    m_probe_access = true;
+    m_access_seen_open = false;
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_cold_run_ops(&mock_ops, NULL, &r));
+    m_probe_access = false;
+    TEST_ASSERT_FALSE(m_access_seen_open);
+    TEST_ASSERT_TRUE(tegra_pcie_c8_access_begin());
+    tegra_pcie_c8_access_end();
+    /* A retrain (pcietrain's start_link) reaches L0 but leaves the
+     * endpoint unusable, and is not a new generation. */
+    uint32_t gen = tegra_pcie_c8_generation();
+    uint32_t ltssm = 0;
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, pcie_tegra_start_link(100, &ltssm));
+    TEST_ASSERT_TRUE(tegra_pcie_c8_link_is_up());
+    TEST_ASSERT_FALSE(tegra_pcie_c8_access_begin());
+    TEST_ASSERT_EQUAL_UINT32(gen, tegra_pcie_c8_generation());
+}
+
+static void test_c8_access_refused_after_failed_enumeration(void)
+{
+    mock_reset();
+    struct tegra_pcie_c8_result r;
+    uint32_t gen = tegra_pcie_c8_generation();
+    m_no_ep = true;
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_ERR_NO_DEVICE, tegra_pcie_c8_cold_run_ops(&mock_ops, NULL, &r));
+    m_no_ep = false;
+    TEST_ASSERT_FALSE(tegra_pcie_c8_access_begin());
+    TEST_ASSERT_EQUAL_UINT32(gen, tegra_pcie_c8_generation());
     TEST_ASSERT_EQUAL_UINT32(0, tegra_pcie_c8_access_users());
 }
 
@@ -706,7 +764,9 @@ int test_suite_pcie_tegra_cold(void)
     RUN_TEST(test_c8_dt_supplies_layout);
     RUN_TEST(test_c8_msi_page_reserved_from_pmm);
     RUN_TEST(test_c8_power_off_waits_for_endpoint_access);
-    RUN_TEST(test_c8_power_off_drain_is_bounded);
+    RUN_TEST(test_c8_power_off_drain_timeout_refuses);
+    RUN_TEST(test_c8_access_refused_until_enumerated);
+    RUN_TEST(test_c8_access_refused_after_failed_enumeration);
     /* Leave the driver state as the boot found it. */
     m_bpmp_ok = true;
     (void)tegra_pcie_c8_power_off_ops(&mock_ops, false);

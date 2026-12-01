@@ -99,16 +99,24 @@ bool tegra_pcie_c8_link_is_up(void);
  * A predicate alone cannot protect a BAR access: power-off could clear
  * the flags and gate the clocks between the check and the access. An
  * endpoint driver brackets every BAR access sequence with
- * tegra_pcie_c8_access_begin() (true: the link is up and stays powered
- * until the matching _end) / tegra_pcie_c8_access_end(). Power-off
- * clears the flags first, then waits for every user to leave (bounded,
- * C8_ACCESS_DRAIN_US, WARN on timeout) before PERST# and gating.
+ * tegra_pcie_c8_access_begin() (true: the endpoint is enumerated and
+ * usable, and stays powered until the matching _end) /
+ * tegra_pcie_c8_access_end(). Usable means a cold run reached
+ * C8_STEP_DONE (enumeration and MSI-X self-test passed) since the last
+ * power-down, host init or retrain; L0 alone is not enough. Power-off,
+ * host init and retrain clear the flags first, then wait for every user
+ * to leave (bounded, C8_ACCESS_DRAIN_US); on a timeout they refuse with
+ * TEGRA_PCIE_ERR_BUSY (WARN, flags restored, nothing torn down).
  * Callable from any context, IRQ handlers included; keep the bracketed
- * sequence short (no sleeping inside).
- * tegra_pcie_c8_generation() changes each time the link comes up, so a
- * driver can tell that C8 was powered off and on again and re-open. */
+ * sequence short (well under the drain bound; no sleeping inside).
+ * tegra_pcie_c8_generation() changes each time a cold run completes, so
+ * a driver can tell that C8 was powered off and on again and re-open. */
 bool     tegra_pcie_c8_access_begin(void);
 void     tegra_pcie_c8_access_end(void);
+/* Count a user without opening access: for a caller that dropped its
+ * bracket mid-sequence and could not retake it, so its pending _end()
+ * stays balanced. It must make no C8 access until that _end(). */
+void     tegra_pcie_c8_access_hold(void);
 uint32_t tegra_pcie_c8_generation(void);
 uint32_t tegra_pcie_c8_access_users(void);
 uint32_t tegra_pcie_c8_access_drain_timeouts(void);

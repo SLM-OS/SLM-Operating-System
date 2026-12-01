@@ -885,7 +885,8 @@ bring-up order and the Linux reference values are in
   descriptors for 1 s while the NIC owns the ring head), SYSErr: chip
   reset in task context (MAC stopped before the rings are re-armed; a
   stuck CmdReset marks the device failed).
-- **Shell:** `rtl [status|stats|regs|phy|mmd|ethtool|dump|reset]`;
+- **Shell:** `rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset]`; output is formatted under a
+  short C8 bracket and printed after it;
   `rtl dump` feeds `docs/evidence/nic-25/tools/c2_capture.py`.
 
 Evidence (SLM-OS and Linux bundles in the same format) lives under

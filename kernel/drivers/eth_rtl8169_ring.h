@@ -155,6 +155,52 @@ static inline int rtl_tx_post(struct rtl_ring *r, uint64_t addr, uint32_t len, u
     return (int)slot;
 }
 
+/* Post one frame of n segments (2..count) at r->cur: descriptor i gets
+ * addr[i], len[i] and opts2; the first has FirstFrag, the last LastFrag,
+ * RingEnd stays on the ring's last slot. DescOwn is set on every
+ * descriptor but the first, then (after a store barrier) on the first,
+ * so the NIC never starts a frame whose tail it does not own yet
+ * (Linux rtl8169_start_xmit). Returns the first slot, or -1 when fewer
+ * than n slots are free, n is out of range or a length is 0 / too big. */
+static inline int rtl_tx_post_multi(struct rtl_ring *r, const uint64_t *addr,
+                                    const uint32_t *len, uint32_t n, uint32_t opts2)
+{
+    if (n < 1u || n > r->count || rtl_tx_slots_avail(r) < n) {
+        return -1;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        if (len[i] == 0u || len[i] > RTL_TX_LEN_MASK) {
+            return -1;
+        }
+    }
+    uint32_t first = rtl_ring_slot(r, r->cur);
+    uint32_t first_opts1 = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t slot = rtl_ring_slot(r, r->cur + i);
+        struct rtl_desc *d = &r->desc[slot];
+        uint32_t o = (slot == r->count - 1u) ? RTL_DESC_RING_END : 0u;
+        o |= len[i];
+        if (i == 0u) {
+            o |= RTL_DESC_FIRST_FRAG;
+        }
+        if (i == n - 1u) {
+            o |= RTL_DESC_LAST_FRAG;
+        }
+        d->addr = addr[i];
+        d->opts2 = opts2;
+        if (i == 0u) {
+            first_opts1 = o;
+        } else {
+            rtl_ring_wmb();
+            d->opts1 = RTL_DESC_OWN | o;
+        }
+    }
+    rtl_ring_wmb();
+    r->desc[first].opts1 = RTL_DESC_OWN | first_opts1;
+    r->cur += n;
+    return (int)first;
+}
+
 /* Reclaim descriptors the NIC has handed back (DescOwn clear), oldest
  * first, stopping at the first one still owned. Returns how many. */
 static inline uint32_t rtl_tx_reap(struct rtl_ring *r)
