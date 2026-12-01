@@ -106,8 +106,8 @@
  * Interrupt mask. r8168 METHOD_30 uses RxDescUnavail | TxOK | RxOK |
  * SWInt (0x0115, the value in the Linux register dump) and finds
  * carrier changes by polling PHYstatus from a work item. SLM-OS adds
- * LinkChg, so a cable pull reaches net_driver_link_event() at IRQ time
- * instead of at the next poll (the 100 ms PHYstatus poll stays as the
+ * LinkChg, so a cable pull stops TX and reaches net_driver_link_event()
+ * at IRQ time instead of at the next poll (the 100 ms PHYstatus poll stays as the
  * backstop), and RxErr | TxErr (mainline r8169's NAPI event set), so
  * error completions are processed and counted at once: 0x013F.
  */
@@ -226,6 +226,7 @@ enum rtl_rx_csum rtl_rx_csum_status(uint32_t opts1, uint32_t opts2);
 #define RTL_E_UNSUPPORTED (-4)  /* not an RTL8168H */
 #define RTL_E_DEAD       (-5)   /* registers read all-ones: device gone */
 #define RTL_E_NOMEM      (-6)
+#define RTL_E_NO_CARRIER (-7)   /* send while the carrier is down: frame dropped */
 
 /* ------------------------------------------------------------------ */
 /* Register access                                                      */
@@ -391,11 +392,11 @@ struct rtl_stats {
     uint64_t rx_errors, rx_crc_errors, rx_length_errors, rx_dropped;
     uint64_t rx_vlan_dropped, rx_csum_hw_bad, rx_budget_stops;
     uint64_t tx_busy, tx_doorbell_kicks, tx_csum_offloaded, tx_sg_frames, tx_sg_flattened;
-    uint64_t tx_pend_overflow;
+    uint64_t tx_pend_overflow, tx_no_carrier;
     uint64_t irqs, irqs_spurious, irq_rx_fifo_over, irq_rx_desc_unavail;
     uint64_t irq_syserr, irq_linkchg, irq_rx_err, irq_tx_err;
     uint64_t link_up_events, link_down_events;
-    uint64_t tx_timeouts, rx_stalls, resets, reset_failures;
+    uint64_t tx_timeouts, rx_stalls, resets, reset_failures, link_down_resets;
 };
 
 enum rtl_state {
@@ -411,6 +412,8 @@ enum rtl_reset_reason {
     RTL_RESET_RX_STALL,    /* RX FIFO overflow / no descriptors, no RX progress */
     RTL_RESET_SYSERR,      /* PCIe system error reported by the chip */
     RTL_RESET_MANUAL,      /* shell request */
+    RTL_RESET_LINK_DOWN,   /* carrier lost: rings cleared (r8168 link_down_patch);
+                            * counted in link_down_resets, not resets */
 };
 
 /* Recovery thresholds. */
@@ -444,8 +447,15 @@ struct rtl_dev {
     volatile uint32_t irq_masked;/* IRQ handler masked IntrMask (NAPI) */
     volatile uint32_t pending;   /* IntrStatus bits seen since the watch ran */
     volatile uint8_t  phystatus; /* last PHYstatus read */
-    volatile uint32_t link_up;   /* cached carrier, read by link_status() */
-    volatile uint32_t link_on_pending; /* link-up patch for the watch step */
+    volatile uint32_t link_up;   /* PHY link, as last read from PHYstatus */
+    /* Carrier: the TX path is open and the stack was told the link is up.
+     * Set only after the link-up patch (watch step, or open), cleared at
+     * once when the link drops; rtl_dev_send refuses while it is 0, so
+     * nothing is posted to a MAC without a link (r8168: netif_tx_disable
+     * on link down, netif_tx_wake after link_on_patch). */
+    volatile uint32_t carrier;
+    volatile uint32_t link_on_pending;  /* link-up patch for the watch step */
+    volatile uint32_t link_off_pending; /* link-down ring reset for the watch step */
     volatile uint32_t reset_request;   /* enum rtl_reset_reason */
     void (*link_event)(bool up); /* net_driver_link_event, or a test hook */
     /* RX drop events for lack of buffers, reported from rtl_dev_tx_reap
@@ -520,18 +530,28 @@ uint32_t rtl_dev_tx_reap(struct rtl_dev *dev);   /* also refills the RX budget *
  * requests a reset on SYSErr. No allocation, no print, no lock. */
 void rtl_dev_irq(struct rtl_dev *dev);
 
-/* Read PHYstatus and update the cached carrier; on a change calls
- * dev->link_event exactly once (compare-and-swap, so the IRQ handler
- * and the watch step never both report one edge). Returns the link. */
+/* Read PHYstatus and update the cached PHY link; each edge is taken
+ * once (compare-and-swap, so the IRQ handler and the watch step never
+ * both act on it). Down: carrier off and dev->link_event(false) at once,
+ * ring reset queued for the watch step. Up: link-up patch queued; the
+ * watch step (or the open) opens the carrier and calls
+ * dev->link_event(true). Returns the PHY link. */
 bool rtl_dev_link_check(struct rtl_dev *dev);
 static inline bool rtl_dev_link_up(const struct rtl_dev *dev)
 {
     return __atomic_load_n(&dev->link_up, __ATOMIC_ACQUIRE) != 0;
 }
+/* Carrier as reported to the stack (see rtl_dev.carrier); no register
+ * access. */
+static inline bool rtl_dev_carrier(const struct rtl_dev *dev)
+{
+    return __atomic_load_n(&dev->carrier, __ATOMIC_ACQUIRE) != 0;
+}
 
 /*
  * Periodic step (task context, every RTL_WATCH_PERIOD_MS): link poll,
- * link-up patch, TX timeout / RX stall detection, and the reset itself
+ * link-down ring reset, link-up patch and carrier up, TX timeout / RX
+ * stall detection, and the reset itself
  * when one is due. Busy-waits through io->udelay (bounded, ~20 ms worst
  * case for a reset). Returns the reset reason it acted on, or
  * RTL_RESET_NONE.

@@ -1090,6 +1090,42 @@ int rtl_dev_set_rings(struct rtl_dev *dev, struct rtl_desc *tx_desc, uint32_t tx
 
 /* Re-initialise both rings: TX empty (in-flight frames dropped), every
  * RX slot armed with its buffer. */
+/* The device stopped (dead, down, re-opened, reset failed): carrier and
+ * PHY link gone, pending link work dropped, the stack told once. */
+static void link_gone(struct rtl_dev *dev)
+{
+    __atomic_store_n(&dev->carrier, 0, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&dev->link_on_pending, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&dev->link_off_pending, 0, __ATOMIC_RELEASE);
+    if (__atomic_exchange_n(&dev->link_up, 0, __ATOMIC_ACQ_REL) != 0 && dev->link_event != NULL) {
+        dev->link_event(false);
+    }
+}
+
+/* r8168 rtl8168_link_on_patch, task context: duplex into TxConfig, then
+ * open the TX path and tell the stack. Nothing was posted while the
+ * carrier was down; kick TxPoll anyway if the ring is not empty. If the
+ * link dropped meanwhile, take the carrier back (the IRQ's link-down
+ * may have run between the two). */
+static void link_on(struct rtl_dev *dev)
+{
+    rtl_hw_link_on(&dev->hw, __atomic_load_n(&dev->phystatus, __ATOMIC_RELAXED));
+    if (__atomic_load_n(&dev->tx.cur, __ATOMIC_ACQUIRE) !=
+        __atomic_load_n(&dev->tx.dirty, __ATOMIC_ACQUIRE)) {
+        rtl_dma_wmb_mmio();
+        WR8(&dev->hw, RTL_TXPOLL, RTL_TXPOLL_NPQ);
+        STAT_INC(dev, tx_doorbell_kicks);
+    }
+    __atomic_store_n(&dev->carrier, 1, __ATOMIC_SEQ_CST);
+    if (dev->link_event != NULL) {
+        dev->link_event(true);
+    }
+    if (__atomic_load_n(&dev->link_up, __ATOMIC_SEQ_CST) == 0 &&
+        __atomic_exchange_n(&dev->carrier, 0, __ATOMIC_SEQ_CST) != 0 && dev->link_event != NULL) {
+        dev->link_event(false);
+    }
+}
+
 static void rings_reset(struct rtl_dev *dev)
 {
     tx_hold_inflight(dev);
@@ -1115,9 +1151,7 @@ int rtl_dev_open(struct rtl_dev *dev)
         return RTL_E_BUSY;
     }
     __atomic_store_n(&dev->state, RTL_ST_DOWN, __ATOMIC_RELEASE);
-    if (__atomic_exchange_n(&dev->link_up, 0, __ATOMIC_ACQ_REL) != 0 && dev->link_event != NULL) {
-        dev->link_event(false);
-    }
+    link_gone(dev);
     int rc = rtl_dev_open_locked(dev);
     dp_release(dev);
     return rc;
@@ -1169,6 +1203,10 @@ static int rtl_dev_open_locked(struct rtl_dev *dev)
     rtl_hw_start(hw, dev->cfg.intr_mask);
     rtl_hw_phy_start_aneg(hw);
     (void)rtl_dev_link_check(dev);
+    if (__atomic_exchange_n(&dev->link_on_pending, 0, __ATOMIC_ACQ_REL) != 0 &&
+        rtl_dev_link_up(dev)) {
+        link_on(dev);
+    }
     return RTL_OK;
 }
 
@@ -1251,6 +1289,11 @@ int rtl_dev_send(struct rtl_dev *dev, const void *frame, size_t len)
         dp_release(dev);
         return (st == RTL_ST_DEAD || st == RTL_ST_DOWN) ? RTL_E_DEAD : RTL_E_BUSY;
     }
+    if (!rtl_dev_carrier(dev)) {
+        STAT_INC(dev, tx_no_carrier);
+        dp_release(dev);
+        return RTL_E_NO_CARRIER;
+    }
     if (rtl_tx_slots_avail(&dev->tx) == 0) {
         (void)tx_reap_locked(dev);
         if (rtl_tx_slots_avail(&dev->tx) == 0) {
@@ -1314,6 +1357,11 @@ int rtl_dev_send_sg(struct rtl_dev *dev, const struct rtl_tx_seg *segs, uint32_t
     if (st != RTL_ST_RUNNING) {
         dp_release(dev);
         return (st == RTL_ST_DEAD || st == RTL_ST_DOWN) ? RTL_E_DEAD : RTL_E_BUSY;
+    }
+    if (!rtl_dev_carrier(dev)) {
+        STAT_INC(dev, tx_no_carrier);
+        dp_release(dev);
+        return RTL_E_NO_CARRIER;
     }
     if (rtl_tx_slots_avail(&dev->tx) < nseg) {
         (void)tx_reap_locked(dev);
@@ -1549,13 +1597,20 @@ bool rtl_dev_link_check(struct rtl_dev *dev)
         __atomic_compare_exchange_n(&dev->link_up, &old, up, false,
                                     __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
         if (up) {
+            /* The carrier opens in the watch step, after the link-up
+             * patch (r8168 link_on_patch before netif_carrier_on). */
             STAT_INC(dev, link_up_events);
             __atomic_store_n(&dev->link_on_pending, 1, __ATOMIC_RELEASE);
         } else {
+            /* Stop TX at once; the watch step clears the rings (r8168
+             * link_down_patch: netif_tx_disable, hw_reset, tx_clear). */
             STAT_INC(dev, link_down_events);
-        }
-        if (dev->link_event != NULL) {
-            dev->link_event(up != 0);
+            __atomic_store_n(&dev->carrier, 0, __ATOMIC_SEQ_CST);
+            __atomic_store_n(&dev->link_on_pending, 0, __ATOMIC_RELEASE);
+            __atomic_store_n(&dev->link_off_pending, 1, __ATOMIC_RELEASE);
+            if (dev->link_event != NULL) {
+                dev->link_event(false);
+            }
         }
     }
     return up != 0;
@@ -1573,10 +1628,7 @@ void rtl_dev_irq(struct rtl_dev *dev)
         uint32_t expect = st;
         if (__atomic_compare_exchange_n(&dev->state, &expect, RTL_ST_DEAD, false,
                                         __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-            uint32_t was = __atomic_exchange_n(&dev->link_up, 0, __ATOMIC_ACQ_REL);
-            if (was != 0 && dev->link_event != NULL) {
-                dev->link_event(false);
-            }
+            link_gone(dev);
         }
         return;
     }
@@ -1628,7 +1680,7 @@ enum rtl_reset_reason rtl_dev_recovery_check(struct rtl_dev *dev, uint32_t now_m
      * NIC already handed back is not a hardware stall (net_poll may just
      * not have reaped it yet). */
     struct rtl_ring *tx = &dev->tx;
-    bool tx_stuck = tx->cur != tx->dirty && rtl_dev_link_up(dev) &&
+    bool tx_stuck = tx->cur != tx->dirty && rtl_dev_carrier(dev) &&
                     (tx->desc[rtl_ring_slot(tx, tx->dirty)].opts1 & RTL_DESC_OWN) != 0;
     if (!tx_stuck || !dev->tx_stuck_armed || tx->dirty != dev->tx_watch_dirty) {
         dev->tx_watch_dirty = tx->dirty;
@@ -1722,7 +1774,11 @@ int rtl_dev_reset(struct rtl_dev *dev, enum rtl_reset_reason why)
     dev->tx_stuck_armed = false;
     dev->rx_stall_armed = false;
     if (rc == RTL_OK) {
-        STAT_INC(dev, resets);
+        if (why == RTL_RESET_LINK_DOWN) {
+            STAT_INC(dev, link_down_resets);
+        } else {
+            STAT_INC(dev, resets);
+        }
         if (why == RTL_RESET_TX_TIMEOUT) {
             STAT_INC(dev, tx_timeouts);
         } else if (why == RTL_RESET_RX_STALL) {
@@ -1732,10 +1788,7 @@ int rtl_dev_reset(struct rtl_dev *dev, enum rtl_reset_reason why)
     } else {
         STAT_INC(dev, reset_failures);
         __atomic_store_n(&dev->state, RTL_ST_DEAD, __ATOMIC_RELEASE);
-        uint32_t was = __atomic_exchange_n(&dev->link_up, 0, __ATOMIC_ACQ_REL);
-        if (was != 0 && dev->link_event != NULL) {
-            dev->link_event(false);
-        }
+        link_gone(dev);
     }
     dp_release(dev);
     return rc;
@@ -1750,16 +1803,26 @@ enum rtl_reset_reason rtl_dev_watch(struct rtl_dev *dev, uint32_t now_ms)
         uint32_t expect = RTL_ST_RUNNING;
         if (__atomic_compare_exchange_n(&dev->state, &expect, RTL_ST_DEAD, false,
                                         __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-            uint32_t was = __atomic_exchange_n(&dev->link_up, 0, __ATOMIC_ACQ_REL);
-            if (was != 0 && dev->link_event != NULL) {
-                dev->link_event(false);
-            }
+            link_gone(dev);
         }
         return RTL_RESET_NONE;
     }
     (void)rtl_dev_link_check(dev);
-    if (__atomic_exchange_n(&dev->link_on_pending, 0, __ATOMIC_ACQ_REL) != 0) {
-        rtl_hw_link_on(&dev->hw, __atomic_load_n(&dev->phystatus, __ATOMIC_RELAXED));
+    if (__atomic_exchange_n(&dev->link_off_pending, 0, __ATOMIC_ACQ_REL) != 0) {
+        /* Carrier lost: frames posted before the stop never left and the
+         * 8168 does not send them after the link returns (it stalled
+         * until the TX timeout, #25). Clear the rings as r8168 does. */
+        int rc = rtl_dev_reset(dev, RTL_RESET_LINK_DOWN);
+        if (rc == RTL_E_BUSY) {
+            __atomic_store_n(&dev->link_off_pending, 1, __ATOMIC_RELEASE);
+        }
+        if (rc != RTL_OK) {
+            return RTL_RESET_NONE;
+        }
+    }
+    if (rtl_dev_link_up(dev) &&
+        __atomic_exchange_n(&dev->link_on_pending, 0, __ATOMIC_ACQ_REL) != 0) {
+        link_on(dev);
     }
     enum rtl_reset_reason why =
         (enum rtl_reset_reason)__atomic_exchange_n(&dev->reset_request, RTL_RESET_NONE,
@@ -1885,9 +1948,7 @@ void rtl_dev_mark_down(struct rtl_dev *dev)
     if (st == RTL_ST_RUNNING || st == RTL_ST_RESETTING) {
         __atomic_store_n(&dev->state, RTL_ST_DOWN, __ATOMIC_RELEASE);
     }
-    if (__atomic_exchange_n(&dev->link_up, 0, __ATOMIC_ACQ_REL) != 0 && dev->link_event != NULL) {
-        dev->link_event(false);
-    }
+    link_gone(dev);
 }
 
 void rtl_wol_string(struct rtl_hw *hw, char *buf, size_t len)
@@ -1930,6 +1991,7 @@ const char *rtl_reset_reason_name(uint32_t why)
     case RTL_RESET_RX_STALL:   return "rx-stall";
     case RTL_RESET_SYSERR:     return "syserr";
     case RTL_RESET_MANUAL:     return "manual";
+    case RTL_RESET_LINK_DOWN:  return "link-down";
     default:                   return "?";
     }
 }

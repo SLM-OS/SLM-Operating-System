@@ -16,9 +16,11 @@
  *             off on CPU 0): bounded, no print, no sleeping lock.
  *   irq       MSI-X vector 0 through the DesignWare iMSI-RX (C1):
  *             rtl_dev_irq acks, masks until the RX ring drains (NAPI),
- *             and feeds LinkChg to net_driver_link_event().
+ *             and on LinkChg down closes TX and reports the carrier
+ *             down (net_driver_link_event_from).
  *   watch     a task every 100 ms: PHYstatus poll (backstop for
- *             LinkChg), link-up TxConfig patch, TX timeout / RX stall
+ *             LinkChg), the link-down ring reset, the link-up TxConfig
+ *             patch and carrier up, TX timeout / RX stall
  *             detection and the chip reset, all in task context with IRQs
  *             on.
  *
@@ -404,6 +406,7 @@ static int map_rc(int rc)
     case RTL_E_INVAL:       return NET_E_INVAL;
     case RTL_E_NOMEM:       return NET_E_NO_MEM;
     case RTL_E_TIMEOUT:     return NET_E_TIMEOUT;
+    case RTL_E_NO_CARRIER:  return NET_E_LINK_DOWN;
     case RTL_E_DEAD:
     case RTL_E_UNSUPPORTED: return NET_E_NO_DEVICE;
     default:                return NET_E_GENERIC;
@@ -650,7 +653,7 @@ static void rtl8169_drv_get_mac(uint8_t mac[6])
  * watch task), no MMIO. */
 static bool rtl8169_drv_link_status(void)
 {
-    return tegra_pcie_c8_link_is_up() && rtl_dev_link_up(&g_dev);
+    return tegra_pcie_c8_link_is_up() && rtl_dev_carrier(&g_dev);
 }
 
 static const struct net_driver rtl8169_driver = {
@@ -901,13 +904,22 @@ static void rtl_cmd_status(void)
                      l.full_duplex ? "full" : "half", l.tx_pause ? "on" : "off",
                      l.rx_pause ? "on" : "off");
     }
-    rtl_out(" (PHYstatus 0x%02x)\r\n", (unsigned)g_dev.phystatus);
+    rtl_out(" (PHYstatus 0x%02x), carrier %s\r\n", (unsigned)g_dev.phystatus,
+                 rtl_dev_carrier(&g_dev) ? "on" : "off");
     rtl_out("rings:     tx %u (cur %u dirty %u) rx %u (cur %u), irq masked %u\r\n",
                  g_dev.tx.count, g_dev.tx.cur, g_dev.tx.dirty, g_dev.rx.count,
                  g_dev.rx.cur, (unsigned)g_dev.irq_masked);
     rtl_out("msi:       vector 0 deliveries %u\r\n", (unsigned)tegra_pcie_c8_msi_count());
-    rtl_out("phy mcu:   code version 0x%04x (r8168 expects 0x0083; SLM-OS loads no PHY code)\r\n",
-                 (unsigned)g_rtl.phy_mcu_ver);
+    if (dev_running()) {
+        /* Read again now: tells a readback that depends on the PHY's
+         * state (no cable at open) from code that is really absent. */
+        rtl_out("phy mcu:   code version 0x%04x at open, 0x%04x now (r8168 expects 0x0083; "
+                "SLM-OS loads no PHY code)\r\n",
+                (unsigned)g_rtl.phy_mcu_ver, (unsigned)rtl_hw_phy_mcu_code_ver(&g_dev.hw));
+    } else {
+        rtl_out("phy mcu:   code version 0x%04x at open (r8168 expects 0x0083; SLM-OS loads "
+                "no PHY code)\r\n", (unsigned)g_rtl.phy_mcu_ver);
+    }
     rtl_out("reset:     last %s rc %d\r\n", rtl_reset_reason_name(g_dev.last_reset_reason),
                  g_dev.last_reset_rc);
 }
@@ -934,8 +946,10 @@ static void rtl_cmd_stats(void)
                  (unsigned long long)s->irq_rx_desc_unavail,
                  (unsigned long long)s->irq_linkchg, (unsigned long long)s->irq_syserr,
                  (unsigned long long)s->irq_rx_err, (unsigned long long)s->irq_tx_err);
-    rtl_out("link_up_events %llu link_down_events %llu\r\n",
-                 (unsigned long long)s->link_up_events, (unsigned long long)s->link_down_events);
+    rtl_out("link_up_events %llu link_down_events %llu link_down_resets %llu "
+                 "tx_no_carrier %llu\r\n",
+                 (unsigned long long)s->link_up_events, (unsigned long long)s->link_down_events,
+                 (unsigned long long)s->link_down_resets, (unsigned long long)s->tx_no_carrier);
     rtl_out("resets %llu tx_timeouts %llu rx_stalls %llu reset_failures %llu "
                  "hw_flag_timeouts %u\r\n",
                  (unsigned long long)s->resets, (unsigned long long)s->tx_timeouts,

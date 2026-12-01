@@ -866,8 +866,7 @@ bring-up order and the Linux reference values are in
 - **Interrupts:** MSI-X vector 0 through the DesignWare iMSI-RX,
   IntrMask `0x013F` (r8168's `0x0115` plus LinkChg, RxErr, TxErr). The
   handler acks, masks until `recv()`/`tx_reap()` find the RX ring empty,
-  reports carrier edges with `net_driver_link_event_from()` and wakes
-  `net_pump`. RX drops for lack of buffers reach
+  notes PHY link edges and wakes `net_pump`. RX drops for lack of buffers reach
   `net_stats_rx_no_buffers_inc()` from `tx_reap()`.
 - **Offloads:** TX checksums (IPv4 header, TCP/UDP over IPv4 and IPv6;
   the driver seeds the pseudo-header sum like Linux's CHECKSUM_PARTIAL,
@@ -895,12 +894,26 @@ bring-up order and the Linux reference values are in
   most 6 attempts); a chip left down or dead at the same generation is
   re-opened too (at most 6 times per generation), and `rtl reset`
   forces another round.
+- **Carrier (r8168 `rtl8168_check_link_status`):** on link down the
+  driver closes the TX path at once (`send()` returns
+  `NET_E_LINK_DOWN`, counted as `tx_no_carrier`), reports the carrier
+  down, and the next `rtl_watch` step clears the rings with a chip reset
+  (`link_down_resets`, not `resets`), as r8168's `link_down_patch` does.
+  On link up the watch step writes the duplex into TxConfig, then opens
+  the TX path and reports the carrier up (`link_on_patch`, then
+  `netif_carrier_on`). Without this, frames posted while the cable was
+  out, or before the first link-up on a boot without a cable, stayed
+  NIC-owned and the 8168 sent nothing after the link returned until the
+  5 s TX timeout reset it (operator flap test, #25: 5.6 s from re-plug
+  to the first ping, `tx_timeouts` 1 per re-plug). `rtl linkflap <ms>
+  [tx <n>]` drops the carrier by powering the PHY down and times the
+  recovery.
 - **Recovery (`rtl_watch`, 100 ms):** TX timeout (5 s with the NIC
-  owning a descriptor and the link up), RX stall (FIFO overflow / no
+  owning a descriptor and the carrier up), RX stall (FIFO overflow / no
   descriptors for 1 s while the NIC owns the ring head), SYSErr: chip
   reset in task context (MAC stopped before the rings are re-armed; a
   stuck CmdReset marks the device failed).
-- **Shell:** `rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset]`; output is formatted under a
+- **Shell:** `rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset|linkflap]`; output is formatted under a
   short C8 bracket and printed after it;
   `rtl dump` feeds `docs/evidence/nic-25/tools/c2_capture.py`.
 
