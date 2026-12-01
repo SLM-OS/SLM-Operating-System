@@ -21,6 +21,8 @@
 #include "lwip/ip4_addr.h"
 #include "lwip/opt.h"   /* IP_DEFAULT_TTL */
 #include "lwip/pbuf.h"
+#include "../include/task.h"    /* task_current (pump wake test) */
+#include "../include/timer.h"   /* sleep_ms */
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -575,6 +577,37 @@ static void test_admin_down_up(void)
     teardown();
 }
 
+/*
+ * No lost wakeup: net_pump checks for work, then sleeps; an interrupt's
+ * net_driver_rx_wake() can land between the two. The wake must make the
+ * next sleep return at once. Played here by the test task itself as the
+ * pump: wake first, then sleep 500 ms, which must end immediately.
+ */
+extern void net_test_set_pump_task(struct task *t);
+static void test_pump_wake_not_lost(void)
+{
+    net_test_set_pump_task(task_current());
+    uint32_t wakes = net_get_rx_wake_count();
+    net_driver_rx_wake();                 /* "IRQ" before the sleep */
+    uint32_t t0 = sys_now();
+    sleep_ms(500);
+    uint32_t slept = sys_now() - t0;
+    net_test_set_pump_task(NULL);
+    TEST_ASSERT_EQUAL_UINT32(wakes + 1, net_get_rx_wake_count());
+    TEST_ASSERT_TRUE_MESSAGE(slept < 100, "wake before sleep was lost");
+    /* Without a pending wake the sleep runs its course. */
+    t0 = sys_now();
+    sleep_ms(30);
+    TEST_ASSERT_TRUE(sys_now() - t0 >= 25);
+    /* Mode switch round trip. */
+    int m = net_pump_get_mode();
+    net_pump_set_mode(NET_PUMP_WAKE);
+    TEST_ASSERT_EQUAL_INT(NET_PUMP_WAKE, net_pump_get_mode());
+    net_pump_set_mode(NET_PUMP_POLL);
+    TEST_ASSERT_EQUAL_INT(NET_PUMP_POLL, net_pump_get_mode());
+    net_pump_set_mode(m);
+}
+
 /* Originated packets carry TTL 64, as Linux sends (lwIP default 255). */
 static void test_default_ttl_is_64(void)
 {
@@ -668,6 +701,7 @@ int test_suite_netif_multi(void)
     RUN_TEST(test_admin_down_up);
     RUN_TEST(test_scatter_gather_send);
     RUN_TEST(test_rx_wake_hook);
+    RUN_TEST(test_pump_wake_not_lost);
     RUN_TEST(test_tx_ring_full_is_not_an_error);
     RUN_TEST(test_bad_index_arguments);
     teardown();

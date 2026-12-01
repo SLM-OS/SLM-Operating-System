@@ -73,3 +73,108 @@ MSS, 256 pool pbufs, 2 MB heap, zero-copy tcp_write, SACK); RTL8168 rings
   The net layer now has the scatter-gather interface (`send_sg`,
   `NET_TX_HELD`) and the per-netif checksum switch from
   `net_driver.features`; the descriptor side is C2's.
+
+## Iteration 3 (2026-12-01): timestamps, 1 MiB window, pump cadence
+
+Tree: `nic-25/rtl8168-uefi` at f158059f plus the C3 r3 changes. Image
+`slmos.bin` sha256 `404ae3eef9be36a5…` for every measurement below,
+deployed with `BOOT=none scripts/jetson-uefi-deploy.sh` (fsck clean before
+and after, fresh-mount sha256) and booted by the persistent UEFI-direct
+default. Setup as in iteration 2 (`ifconfig usb0 down`; server ARP for
+192.168.4.93 = `3c:6d:66:b5:49:08` REACHABLE, 192.168.4.5 INCOMPLETE).
+
+### What changed since iteration 2 (code, one image)
+
+- RFC 7323 timestamps on, with PAWS (SLM-OS patch in lwIP's tcp_in.c).
+  Negotiated with test-pc's Linux: both SYNs carry TS, iperf3 reports MSS
+  1448 (`raw/iperf3_tcp_dut_*.json` start.tcp_mss_default,
+  `raw/tcp_dut_tx_server_view.txt` syn_options).
+- Receive window and send buffer 1,051,200 B, window scale 5 (test-pc's
+  `ss` shows snd_wnd 1051008 toward the DUT).
+- iperf3 CPU utilisation from the scheduler tick accounting.
+- C2's driver (merged): scatter-gather off, RX checksum offload
+  IP-header only.
+
+### net_pump cadence A/B (same boot, `net pump poll|wake`, 20 s each)
+
+| Mode | ping p50 / p99 (400 x 50 ms) | TCP RX | TCP TX | UDP RX | UDP TX |
+|---|---|---|---|---|---|
+| poll | 0.214 / 0.232 ms | 941.5, CPU 78.6 % | 940.6, CPU 33.3 % | 950.0 0 % loss, CPU 57.6 % | 950.0 0 % loss, CPU 26.3 % |
+| wake | 0.213 / 0.232 ms | 941.5, CPU 77.6 % | 940.6, CPU 32.5 % | 950.0 0 % loss, CPU 61.3 % | 950.0 0 % loss, CPU 73.6 % |
+
+(Mbit/s; CPU = iperf3 remote_total, percent of one CPU; raw in
+`pump_ab/{poll,wake}/`.) In both modes the pump already sleeps until the
+MSI-X wake whenever a poll found no work: over the A/B the counters read
+16.1 M yields, 6.2 M sleeps and 6.6 M interrupt wakes. "wake" (re-poll
+only after RX) changes nothing for TCP and is worse for the UDP sender,
+whose fast-poll requests make the pump spin; "poll" (re-poll after any RX
+or TX, sleep after an idle poll) stays the default. Conclusion: the CPU
+figure is per-packet work (two RX copies, a DMA invalidate per buffer,
+software TCP/UDP checksums since RX offload is IP-header only), not idle
+spinning.
+
+How much of the gap to Linux (TCP RX 77 % vs 21.6 %, TX 30 % vs 3.1 %) is
+accounting: SLM-OS reports every non-idle tick on every CPU during the
+test (net_pump, IRQ time inside it, the shell), i.e. whole-system busy
+time; iperf3 on Linux reports only the iperf3 process's user+system time,
+which excludes softirq RX/TX processing run outside the process context
+and all interrupt time. A like-for-like Linux figure is the whole-system
+busy fraction (/proc/stat over the run); it was not captured in the Linux
+reference.
+
+### Full bench (net_bench.sh, poll mode)
+
+| Axis | Linux | SLM-OS r2 | SLM-OS r3 |
+|---|---|---|---|
+| ping loss, p50 / p99 / max | 0 %, 0.530 / 0.543 / 0.591 | 0 %, 0.106 / 0.169 / 0.177 | 0 %, 0.212 / 0.230 / 0.266 ms |
+| TCP DUT-RX 60 s | 941.4 | 949.3 | 941.5 Mbit/s, 0 retr |
+| TCP DUT-TX 60 s | 931.5 | 949.2 | 940.6 Mbit/s, 0 retr |
+| UDP -b 950M DUT-RX | 950.0, 0 % | 950.0, 0 % | 950.0, 0 % |
+| UDP -b 950M DUT-TX | 926.0, 0 % | 950.0, 0 % | 950.0, 0 % |
+| iperf3 CPU (remote), TCP RX / TX / UDP RX / TX | 21.6 / 3.1 / – / – | – | 76.9 / 30.1 / 59.4 / 28.1 % |
+| 1 GiB to / from DUT | 9.127 / 9.172 s | 9.061 / 9.065 s | 9.139 / 9.185 s, sha match both |
+| DHCP DISCOVER->ACK median (wire) | 0.036 s | – | 0.032 s |
+| NIC error counters | 0 | 0 | 0 |
+
+TCP is now 941.5 / 940.6 (r2 949 / 949): with timestamps each segment
+carries 12 option bytes, 1448 instead of 1460 payload bytes, 0.8 % less
+goodput at the same wire rate; Linux has the same overhead. Ping p50 rose
+from 0.106 to 0.212 ms between r2 and r3 on both pump modes, so it is
+not the pump; r3 also carries C2's driver changes (TX-stall fix, SG off,
+RX checksum offload IP-only) and C1's boot changes, not separated here.
+
+### Server-side view of DUT-TX retransmits
+
+`raw/tcp_dut_tx_server_view.txt`: 20 s `-R` run; header capture on
+test-pc (tcpdump -B 512 MiB, 0 dropped by kernel; GRO coalesces segments
+so the count is of coalesced packets) shows 0 retransmitted segments;
+iperf3's DUT-reported retransmits 0; `ss -tin` samples on the receiver
+show no out-of-order receipt (no rcv_ooopack field).
+
+### 5 ms added RTT (netem on test-pc's egress, removed afterwards)
+
+`raw/netem5ms_ping.txt`: RTT 5.20 ms avg while applied; qdisc after
+removal back to the default fq_codel. iperf3 -t 20: DUT-RX 941.5 Mbit/s,
+DUT-TX 940.6 Mbit/s, 0 retransmits both ways
+(`raw/iperf3_tcp_dut_{rx,tx}_netem5ms.json`). The 1 MiB window covers the
+625 KB bandwidth-delay product.
+
+### DHCP x10, per phase
+
+`raw/dhcp_10_wire.jsonl` (also written as `dhcp_10.jsonl` for
+make_bundle): DISCOVER->ACK median 0.032 s (0.030-0.047). Per try the
+OFFER comes 5-6 ms after the DISCOVER, the REQUEST goes 1-6 us after the
+OFFER, and the ACK takes 25-41 ms after the REQUEST: the outlier (try 2,
+46.9 ms) is all in the server's REQUEST->ACK time.
+
+### Counters
+
+`raw/ip_link_after_bench.txt`: driver and tally views read 49 us apart;
+RX 20,379,031 and TX 29,200,843 in both. All error counters 0.
+
+### Final image
+
+After the measurements: `slmos.bin` sha256 `e50be06a150fc9cd…`, the same
+code with `net_pump` defaulting to poll (the A/B ran on 404ae3ee with
+`net pump poll` set at run time). Sanity on it: TCP 940 / 940 Mbit/s
+(5 s each way), ping 20 x 50 ms avg 0.208 ms.

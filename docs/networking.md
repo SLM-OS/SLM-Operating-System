@@ -1003,7 +1003,15 @@ One lwIP netif per registered driver class (`enum net_if_class`,
   an RX interrupt calls `net_driver_rx_wake()` from the handler (IRQ-safe:
   a counter plus `task_sleep_wake`) so the next poll runs at once.
   `net_pump` also stays in its fast `yield()` cadence while frames are
-  being sent, not only received.
+  being sent, not only received. A wake that lands before the pump sleeps
+  is not lost (`test_pump_wake_not_lost`). `net pump [poll|wake]` shows
+  the yield/sleep/wake counters and switches the cadence; "wake"
+  (re-poll only after RX) was measured on jetson-nano-2 and saves nothing
+  for TCP while spinning the UDP sender, so "poll" is the default
+  (`docs/evidence/nic-25/slmos/c3/tuning-log.md`, iteration 3).
+- **No carrier on TX.** A driver returning `NET_E_LINK_DOWN` from send
+  drops the frame and counts it in `tx_no_carrier` ("no-carrier drops" in
+  `net status`), not as a TX error; TCP retries from its RTO timer.
 
 Tests: `kernel/tests/test_netif_multi.c` (route policy table, hot attach,
 per-netif carrier and counters, source routing, detach, wake hook, a full
