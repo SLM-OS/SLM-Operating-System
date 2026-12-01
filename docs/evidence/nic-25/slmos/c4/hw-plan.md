@@ -1,6 +1,36 @@
 # C4 hardware plan: RJ45 robustness and boot paths on jetson-nano-2 (#25)
 
-Draft for the C4 board session. Not run yet. Preconditions: C1 (C8 cold
+## Status (2026-11-30, board session 1, image 171449ea)
+
+| Step | Status | Evidence |
+|------|--------|----------|
+| 0 live state | ✅ | `boot-config.md` (as found) |
+| 1 way back A and B | ✅ A before and after the change, B before | `boot-config.md` |
+| 2 persistent default | ✅ 0009 first, 0001 second | `boot-config.md` |
+| 3 cold boots ×10 + `boot_test` ×10 | ✅ 10/10 and 10/10; first ping median 47.25 s (Linux 61.05 s) | `raw/cold_boots.jsonl`, `bundle.json`, `boot_checks.txt` |
+| 4 cable-absent boot | ☐ operator step, lead runs it | QEMU: `test_cable_absent_boot_does_not_block` |
+| 5 warm reboots ×10 | ✅ 10/10; reboot to ping median 41.51 s | `raw/warm_reboots.jsonl` |
+| 6 link flap | ☐ operator step, lead runs it | capture recipe below |
+| 7 kexec ×3 | ✅ 3/3 refused rc=-21, no EL3 exception, usb0 up | `raw/kexec_refusal.txt` |
+
+Flap capture (step 6): every carrier change prints exactly one console
+line `[  123.456789] eth0: link down` / `... link up` (boot clock, from
+`net_poll` in task context, printed after the lwIP lock is released); a
+between-polls bounce prints a down and an up line. After the flaps,
+`net linklog 64 eth0` over the TCP shell (port 2323, either address)
+prints the same lines oldest first (" (replayed)" suffix on a bounce
+seen only as an IRQ event); feed that text to `tools/flap_analyze.py` as
+the carrier log. `net status` shows the per-interface counters. Nothing
+in SLM-OS tears TCP connections down on carrier loss (lwIP retransmits;
+TCP_MAXRTX 12), so a telnet session across a ~10 s pull is expected to
+survive; checked so far only across an `rtl reset` (no carrier change,
+session alive after 22 s, `telnet_across_rtl_reset.txt`).
+
+Original plan below.
+
+---
+
+Draft for the C4 board session. Preconditions: C1 (C8 cold
 bring-up, `tegra_pcie_c8_is_powered()`) and C2 (RTL8168 driver calling
 `net_driver_link_event()`) are merged into the branch under test, and
 `make test` plus `make check-c8-guard` pass on it.

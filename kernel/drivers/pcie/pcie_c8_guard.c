@@ -13,18 +13,16 @@
 
 bool tegra_pcie_c8_is_powered(void);
 
-static bool g_noted_powered;
-
 /*
- * Default for C1's predicate (cold bring-up of C8 after a UEFI-direct
- * boot, pcie_tegra194.c). A weak definition rather than a weak
- * reference: the strong one in pcie_tegra194.c replaces it at link time,
- * and no undefined weak symbol (a GOT entry in the UEFI image) is left
- * behind on any platform. Until then it reports the pcietrain record.
+ * Default for platforms without C8 (x86-64, where
+ * pcie_tegra234_c8_cold.c is not built): never powered. On ARM64 the
+ * strong definition in pcie_tegra234_c8_cold.c replaces it at link time.
+ * A weak definition rather than a weak reference, so no undefined weak
+ * symbol (a GOT entry in the UEFI image) is left on any platform.
  */
 __attribute__((weak)) bool tegra_pcie_c8_is_powered(void)
 {
-    return __atomic_load_n(&g_noted_powered, __ATOMIC_ACQUIRE);
+    return false;
 }
 static int g_nic_boot_result = PCIE_C8_OK;
 
@@ -78,11 +76,6 @@ bool pcie_c8_is_powered(void)
         return false;
     }
     return c8_powered_raw();
-}
-
-void pcie_c8_note_powered(bool powered)
-{
-    __atomic_store_n(&g_noted_powered, powered, __ATOMIC_RELEASE);
 }
 
 int pcie_c8_mmio_check(void)

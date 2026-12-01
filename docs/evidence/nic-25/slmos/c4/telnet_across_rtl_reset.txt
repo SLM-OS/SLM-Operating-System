@@ -1,0 +1,28 @@
+net linklog 4 eth0
+[   41.960712] eth0: link up
+linklog: 1 shown, 2 logged since boot
+slmos> 
+usb0 session: rtl reset
+rtl: reset rc 0, state running
+slmos> 
+eth0 session after 22.2 s: alive=True
+net linklog 4 eth0
+[   41.960712] eth0: link up
+linklog: 1 shown, 2 logged since boot
+slmos> 
+net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: 192.168.4.93
+    Link: connected
+    DHCP bound at: 41.995621 s (boot clock)
+    Link changes: up=1 down=0 replayed=0 driver_events=1 dhcp_restarts=0 last_ms=41960
+    RX 205 pkts 20364 bytes (dropped 0)  TX 29 pkts 5140 bytes (errors 0, ring-full retries 0)
+  Interface: usb0
+    IP Address: 192.168.4.5
+    Link: connected
+    DHCP bound at: 41.808560 s (boot clock)
+    Link changes: up=1 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=41762
+    RX 356 pkts 61990 bytes (dropped 0)  TX 23 pkts 2226 bytes (errors 0, ring-full retries 0)
+slmos> 

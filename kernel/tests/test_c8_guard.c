@@ -39,7 +39,6 @@ static void begin(uint32_t src)
 static void end(void)
 {
     pcie_c8_guard_test_force_powered(-1);
-    pcie_c8_note_powered(false);
     set_boot(saved_boot_source);
 }
 #endif /* ENABLE_BOOT_TESTS */
@@ -116,7 +115,6 @@ static void test_decide_table(void)
 static void test_kexec_refuses_without_power_query_body(void)
 {
     pcie_c8_guard_test_force_powered(1);   /* even if something says powered */
-    pcie_c8_note_powered(true);
     uint32_t q0 = pcie_c8_guard_test_power_queries;
     uint32_t p0 = pcie_c8_guard_test_refusals_printed;
 
@@ -171,30 +169,24 @@ static void test_uefi_boot_hook_rows_body(void)
 }
 
 /*
- * The interim record (pcietrain after a successful host init) feeds the
- * weak default predicate, which only x86-64 still links: on ARM64 C1's
- * strong tegra_pcie_c8_is_powered() replaces it, and the record must not
- * change the answer there.
+ * Unforced, the guard follows tegra_pcie_c8_is_powered(): C1's flag on
+ * ARM64 (pcie_tegra234_c8_cold.c), the weak always-false default on
+ * x86-64, which builds no C8. A kexec boot is refused either way.
  */
-static void test_note_powered_feeds_default_predicate_body(void)
+bool tegra_pcie_c8_is_powered(void);
+
+static void test_guard_follows_c8_predicate_body(void)
 {
-#if !defined(PLATFORM_X86_64)
-    /* C1's strong tegra_pcie_c8_is_powered() (pcie_tegra234_c8_cold.c)
-     * links on every ARM64 platform: the interim record no longer feeds
-     * the predicate, only C1's own power-on does. */
-    pcie_c8_note_powered(true);
-    TEST_ASSERT_EQUAL_INT(tegra_pcie_c8_is_powered() ? PCIE_C8_OK
-                                                     : PCIE_C8_REFUSED_NOT_POWERED,
+    bool powered = tegra_pcie_c8_is_powered();
+#if defined(PLATFORM_X86_64)
+    TEST_ASSERT_FALSE(powered);
+#endif
+    TEST_ASSERT_EQUAL_INT(powered ? PCIE_C8_OK : PCIE_C8_REFUSED_NOT_POWERED,
                           pcie_c8_mmio_check());
-    pcie_c8_note_powered(false);
-#else
-    pcie_c8_note_powered(false);
-    TEST_ASSERT_EQUAL_INT(PCIE_C8_REFUSED_NOT_POWERED, pcie_c8_mmio_check());
-    pcie_c8_note_powered(true);
-    TEST_ASSERT_EQUAL_INT(PCIE_C8_OK, pcie_c8_mmio_check());
+    TEST_ASSERT_EQUAL(powered, pcie_c8_is_powered());
     set_boot(BOOT_SOURCE_DIRECT);
     TEST_ASSERT_EQUAL_INT(PCIE_C8_REFUSED_KEXEC, pcie_c8_mmio_check());
-#endif
+    TEST_ASSERT_FALSE(pcie_c8_is_powered());
 }
 
 /*
@@ -209,7 +201,7 @@ static void test_note_powered_feeds_default_predicate_body(void)
 WITH_BOOT(test_kexec_refuses_without_power_query, BOOT_SOURCE_DIRECT)
 WITH_BOOT(test_uefi_unpowered_is_refused_powered_is_allowed, BOOT_SOURCE_UEFI)
 WITH_BOOT(test_uefi_boot_hook_rows, BOOT_SOURCE_UEFI)
-WITH_BOOT(test_note_powered_feeds_default_predicate, BOOT_SOURCE_UEFI)
+WITH_BOOT(test_guard_follows_c8_predicate, BOOT_SOURCE_UEFI)
 #endif /* ENABLE_BOOT_TESTS */
 
 int test_suite_c8_guard(void)
@@ -221,7 +213,7 @@ int test_suite_c8_guard(void)
     RUN_TEST(test_kexec_refuses_without_power_query);
     RUN_TEST(test_uefi_unpowered_is_refused_powered_is_allowed);
     RUN_TEST(test_uefi_boot_hook_rows);
-    RUN_TEST(test_note_powered_feeds_default_predicate);
+    RUN_TEST(test_guard_follows_c8_predicate);
 #endif
     return UnityEnd();
 }
