@@ -282,6 +282,38 @@ int net_set_static_ip_if(int idx, uint32_t ip_addr, uint32_t netmask,
 int net_enable_dhcp_if(int idx);
 int net_get_link_stats_if(int idx, struct net_link_stats *out);
 uint32_t net_get_dhcp_bind_count_if(int idx);
+/* Microseconds since boot of the last DHCP bind on idx; 0 if none. */
+uint64_t net_get_dhcp_bound_us_if(int idx);
+
+/*
+ * Carrier-change log (#25). One entry per carrier change the net layer
+ * applies to a netif (a replayed between-polls bounce gives a down and an
+ * up entry with `replayed` set). Each entry is also printed once on the
+ * console, from net_poll() after the lwIP core lock is released, as
+ *   [  123.456789] eth0: link down
+ * on the monotonic boot clock (microseconds since boot). The time is when
+ * net_poll applied the change, at most one poll (~10 ms with net_pump)
+ * after the carrier changed.
+ */
+#define NET_LINKLOG_LEN 64
+#define NET_LINKLOG_FMT "[%5u.%06u] %s: link %s"
+#define NET_LINKLOG_ARGS(e) \
+    (unsigned)((e)->us / 1000000u), (unsigned)((e)->us % 1000000u), \
+    net_iface_name((e)->iface), (e)->up ? "up" : "down"
+
+struct net_link_event {
+    uint64_t us;        /* microseconds since boot */
+    uint32_t seq;       /* 1-based, monotonic since boot */
+    uint8_t  iface;     /* NET_IF_* */
+    bool     up;
+    bool     replayed;  /* half of a bounce seen only as a driver event */
+};
+
+/* Copy the newest min(max, logged) entries, oldest first; returns the
+ * count. The ring keeps the last NET_LINKLOG_LEN entries. */
+int net_linklog_read(struct net_link_event *out, int max);
+/* Total entries logged since boot (also the seq of the newest). */
+uint32_t net_linklog_count(void);
 
 /* `ifconfig <if> down|up`: down releases the lease, takes the netif
  * down and out of the route choice; up restarts DHCP. */

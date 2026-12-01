@@ -1,0 +1,10 @@
+{"boot":1,"pass":true,"reboot_to_ping_s":37.3,"kernel":{"pcie_c8_link_up_s": 6.307, "eth_link_up_s": 11.688559, "dhcp_bound_s": 11.729626, "speed": "1000Mb/s"}}
+{"boot":2,"pass":true,"reboot_to_ping_s":41.46,"kernel":{"pcie_c8_link_up_s": 6.314, "eth_link_up_s": 11.889114, "dhcp_bound_s": 11.921145, "speed": "1000Mb/s"}}
+{"boot":3,"pass":true,"reboot_to_ping_s":37.46,"kernel":{"pcie_c8_link_up_s": 6.283, "eth_link_up_s": 11.86523, "dhcp_bound_s": 11.896139, "speed": "1000Mb/s"}}
+{"boot":4,"pass":true,"reboot_to_ping_s":38.97,"kernel":{"pcie_c8_link_up_s": 6.321, "eth_link_up_s": 11.717498, "dhcp_bound_s": 11.756786, "speed": "1000Mb/s"}}
+{"boot":5,"pass":true,"reboot_to_ping_s":38.11,"kernel":{"pcie_c8_link_up_s": 6.314, "eth_link_up_s": 11.710764, "dhcp_bound_s": 11.743597, "speed": "1000Mb/s"}}
+{"boot":6,"pass":true,"reboot_to_ping_s":45.87,"kernel":{"pcie_c8_link_up_s": 6.309, "eth_link_up_s": 11.773775, "dhcp_bound_s": 11.809958, "speed": "1000Mb/s"}}
+{"boot":7,"pass":true,"reboot_to_ping_s":41.56,"kernel":{"pcie_c8_link_up_s": 6.318, "eth_link_up_s": 11.694056, "dhcp_bound_s": 11.72792, "speed": "1000Mb/s"}}
+{"boot":8,"pass":true,"reboot_to_ping_s":47.08,"kernel":{"pcie_c8_link_up_s": 6.281, "eth_link_up_s": 11.620459, "dhcp_bound_s": 11.649746, "speed": "1000Mb/s"}}
+{"boot":9,"pass":true,"reboot_to_ping_s":41.93,"kernel":{"pcie_c8_link_up_s": 6.32, "eth_link_up_s": 11.729255, "dhcp_bound_s": 11.763885, "speed": "1000Mb/s"}}
+{"boot":10,"pass":true,"reboot_to_ping_s":42.57,"kernel":{"pcie_c8_link_up_s": 6.314, "eth_link_up_s": 11.701712, "dhcp_bound_s": 11.736621, "speed": "1000Mb/s"}}

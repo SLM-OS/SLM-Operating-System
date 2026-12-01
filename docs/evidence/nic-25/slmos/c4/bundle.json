@@ -1,0 +1,54 @@
+{
+ "cold_boot_labctl_boot_test": {
+  "unit": "boots",
+  "value": "10/10"
+ },
+ "cold_boot_link_ok": {
+  "unit": "boots",
+  "value": "10/10"
+ },
+ "cold_boot_poweron_to_ping_s": {
+  "max": 48.86,
+  "min": 46.7,
+  "samples": [
+   47.14,
+   48.77,
+   48.86,
+   46.7,
+   47.47,
+   46.94,
+   46.93,
+   47.57,
+   46.84,
+   47.35
+  ],
+  "unit": "s (median)",
+  "value": 47.245
+ },
+ "kexec_refusal_clean": {
+  "unit": "boots",
+  "value": "3/3"
+ },
+ "warm_reboot_link_ok": {
+  "unit": "boots",
+  "value": "10/10"
+ },
+ "warm_reboot_to_ping_s": {
+  "max": 47.08,
+  "min": 37.3,
+  "samples": [
+   37.3,
+   41.46,
+   37.46,
+   38.97,
+   38.11,
+   45.87,
+   41.56,
+   47.08,
+   41.93,
+   42.57
+  ],
+  "unit": "s (median)",
+  "value": 41.51
+ }
+}

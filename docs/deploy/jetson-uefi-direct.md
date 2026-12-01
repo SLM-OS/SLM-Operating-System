@@ -313,9 +313,14 @@ make kernel PLATFORM=JETSON_ORIN_NANO          # produces build/kernel/slmos.bin
 scripts/jetson-uefi-deploy.sh <board-ip>       # IP from labctl lab://sbcs
 ```
 
-`scripts/jetson-uefi-deploy.sh` waits for SD Linux to answer SSH, copies
-the image to `\EFI\SLMOS\SLMOS.efi` on the NVMe ESP (checksum-verified),
-sets `efibootmgr --bootnext` to the "SLM-OS NVMe" entry and reboots.
+`scripts/jetson-uefi-deploy.sh` waits for SD Linux to answer SSH, runs
+`fsck.vfat -n` on the ESP (it refuses to write to a FAT that reports
+errors), copies the image to `\EFI\SLMOS\SLMOS.efi`, unmounts, runs
+`fsck.vfat -n` again and checks the sha256 from a fresh read-only mount
+(FAT hygiene, #1187), then sets `efibootmgr --bootnext` to the
+"SLM-OS NVMe" entry and reboots. `BOOT=none` stops after the verified
+write (no BootNext, no reboot), for a board whose BootOrder already
+starts SLM-OS.
 Then capture the console with labctl:
 
 ```

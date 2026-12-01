@@ -25,13 +25,11 @@
  *     bring C8 up after kexec (settled decision, #25), and no state
  *     Linux left can be trusted.
  *
- * The powered predicate is C1's tegra_pcie_c8_is_powered() (cold
- * bring-up, kernel/drivers/pcie/pcie_tegra194.c). pcie_c8_guard.c holds
- * a weak default of it, so this file builds and links before C1's
- * strong definition exists; the default reports the record set by
- * pcie_c8_note_powered() (pcietrain after a successful
- * pcie_tegra_host_init). The predicate must be a
- * software flag: it must not read C8 registers itself.
+ * The powered predicate is tegra_pcie_c8_is_powered()
+ * (pcie_tegra234_c8_cold.c), a software flag set by the C8 cold
+ * bring-up (boot hook, `c8 up`, pcie_tegra_host_init) and cleared by
+ * `c8 off`; it reads no C8 register. pcie_c8_guard.c holds a weak
+ * default (always false) for platforms that do not build C8.
  */
 #ifndef PCIE_C8_GUARD_H
 #define PCIE_C8_GUARD_H
@@ -71,13 +69,6 @@ const char *pcie_c8_strerror(int rc);
  * No MMIO. Always false on a kexec boot.
  */
 bool pcie_c8_is_powered(void);
-
-/*
- * Interim record of a successful pcie_tegra_host_init() made by a
- * caller (pcietrain). Read only by the weak default of
- * tegra_pcie_c8_is_powered(); ignored once C1's definition links in.
- */
-void pcie_c8_note_powered(bool powered);
 
 /* ---- Guards ---- */
 

@@ -352,6 +352,73 @@ static void test_flap_after_long_bind_keeps_lease(void)
     teardown();
 }
 
+/* The carrier log (flap tests read it with `net linklog`): one entry per
+ * change, in order, on the boot clock, for the right interface. */
+static void test_linklog_one_entry_per_change(void)
+{
+    if (!setup(true)) {
+        TEST_IGNORE_MESSAGE("network not initialized");
+        return;
+    }
+    uint32_t c0 = net_linklog_count();
+    fake_irq(false);
+    net_poll();
+    net_poll();          /* no change: no entry */
+    fake_irq(true);
+    net_poll();
+    net_poll();
+    TEST_ASSERT_EQUAL_UINT(c0 + 2u, net_linklog_count());
+
+    struct net_link_event ev[2];
+    TEST_ASSERT_EQUAL_INT(2, net_linklog_read(ev, 2));
+    TEST_ASSERT_FALSE(ev[0].up);
+    TEST_ASSERT_TRUE(ev[1].up);
+    TEST_ASSERT_FALSE(ev[0].replayed);
+    TEST_ASSERT_FALSE(ev[1].replayed);
+    TEST_ASSERT_EQUAL_UINT(c0 + 1u, ev[0].seq);
+    TEST_ASSERT_EQUAL_UINT(c0 + 2u, ev[1].seq);
+    TEST_ASSERT_TRUE(ev[1].us >= ev[0].us);
+    TEST_ASSERT_TRUE(ev[0].us > 0);
+    TEST_ASSERT_EQUAL_UINT(fake_drv.iface, ev[0].iface);
+    teardown();
+}
+
+static void test_linklog_marks_replayed_bounce(void)
+{
+    if (!setup(true)) {
+        TEST_IGNORE_MESSAGE("network not initialized");
+        return;
+    }
+    uint32_t c0 = net_linklog_count();
+    fake_irq(false);
+    fake_irq(true);
+    net_poll();
+    TEST_ASSERT_EQUAL_UINT(c0 + 2u, net_linklog_count());
+    struct net_link_event ev[2];
+    TEST_ASSERT_EQUAL_INT(2, net_linklog_read(ev, 2));
+    TEST_ASSERT_FALSE(ev[0].up);
+    TEST_ASSERT_TRUE(ev[1].up);
+    TEST_ASSERT_TRUE(ev[0].replayed);
+    TEST_ASSERT_TRUE(ev[1].replayed);
+    teardown();
+}
+
+static void test_linklog_read_bounds(void)
+{
+    struct net_link_event ev[NET_LINKLOG_LEN + 4];
+    TEST_ASSERT_EQUAL_INT(0, net_linklog_read(NULL, 4));
+    TEST_ASSERT_EQUAL_INT(0, net_linklog_read(ev, 0));
+    uint32_t total = net_linklog_count();
+    int n = net_linklog_read(ev, NET_LINKLOG_LEN + 4);
+    TEST_ASSERT_EQUAL_INT(total < NET_LINKLOG_LEN ? (int)total : NET_LINKLOG_LEN, n);
+    if (n > 0) {
+        struct net_link_event last;
+        TEST_ASSERT_EQUAL_INT(1, net_linklog_read(&last, 1));
+        TEST_ASSERT_EQUAL_UINT(total, last.seq);           /* newest */
+        TEST_ASSERT_EQUAL_UINT(total, ev[n - 1].seq);      /* oldest first */
+    }
+}
+
 int test_suite_net_link(void)
 {
     UnityBegin("test_net_link.c");
@@ -365,6 +432,9 @@ int test_suite_net_link(void)
     RUN_TEST(test_static_ip_survives_carrier_flap);
     RUN_TEST(test_cable_absent_boot_does_not_block);
     RUN_TEST(test_flap_after_long_bind_keeps_lease);
+    RUN_TEST(test_linklog_one_entry_per_change);
+    RUN_TEST(test_linklog_marks_replayed_bounce);
+    RUN_TEST(test_linklog_read_bounds);
     if (net_get_driver() == &fake_drv && base_drv != NULL) {
         net_register_driver(base_drv);
         net_poll();
