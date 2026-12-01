@@ -57,4 +57,4 @@ Interactive shell, command surface, observability commands, multi-session.
 - `docs/shell.md` (narrative)
 - `docs/archive/plans/dynamic-kernel-replace-plan.md` (`kernel` admin command surface)
 
-*Last updated: 1 December 2026*
+*Last updated: 30 November 2026*

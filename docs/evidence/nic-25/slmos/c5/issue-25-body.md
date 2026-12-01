@@ -4,7 +4,7 @@ Native Ethernet on the Jetson Orin Nano Super Developer Kit under **UEFI-direct 
 
 The RJ45 is **not** the Tegra EQOS MAC. It is a Realtek **RTL8168H** (PCI `10EC:8168`, rev `0x15`) behind Tegra234 PCIe root complex **C8** (`pcie@140a0000`), Gen1 x1. Stock Jetson Linux (L4T 36.4.7) drives it with Realtek's out-of-tree `r8168` driver.
 
-**State (2026-12-01):** works on jetson-nano-2. SLM-OS brings C8 up from cold after UEFI's ExitBootServices teardown and drives the RTL8168 as `eth0` beside the USB CDC-ECM `usb0`. It is at or above the Linux reference on every measured throughput, latency and boot axis. jetson-nano-2 now boots UEFI-direct SLM-OS by default. Two things remain before closing: the operator cable-pull re-test on the final image, and the final integrated Linux/SLM-OS bench run.
+**State (2026-11-30):** works on jetson-nano-2. SLM-OS brings C8 up from cold after UEFI's ExitBootServices teardown and drives the RTL8168 as `eth0` beside the USB CDC-ECM `usb0`. It is at or above the Linux reference on every measured throughput, latency and boot axis. jetson-nano-2 now boots UEFI-direct SLM-OS by default. Two things remain before closing: the operator cable-pull re-test on the final image, and the final integrated Linux/SLM-OS bench run.
 
 **Root cause of the old link-training stall (April, kexec path):** the endpoint was running without its supply. With `VDD_3V3_PCIE` (AON GPIO PAA.05) off, the link stops at LTSSM 0x03 / `APPL_DEBUG` 0x18, the April values exactly. The REFCLK override was not causal on the UEFI-direct path. The old probe also used Type 1 config requests for bus 1, which needs Type 0.
 
@@ -39,10 +39,10 @@ Match or beat stock Jetson Linux on the same board on every correctness and reli
 - ✅ r8168 `CFG_METHOD_30` init, 1000/full autoneg, EEE as r8168, IntrMask `0x013F`, rings 1024/1024
 - ✅ TX checksum offload; RX checksum IPv4 header only; RX VLAN strip with VID ≠ 0 dropped (VLAN 5 test: 0 replies)
 - ✅ Recovery: TX timeout, RX stall and SYSErr resets; re-open after a C8 power cycle; endpoint-ready gate and access bracket
-- ✅ TX stall after link loss fixed: MAC reset and restart on link up before the carrier opens (`rtl linkflap`: first TX 2-10 ms after PHY link, 0 resets)
+- ✅ TX stall after link loss fixed: MAC reset and restart on link up before the carrier opens (`rtl linkflap`: first TX 2-10 ms after the carrier opens, 2-61 ms after PHY link, 0 resets)
 - ⏸️🎫 PHY RAM code not loaded; a ROM vs RAM A/B found no axis worse — #1301
 - ⏸️🎫 Scatter-gather TX implemented but off: 713 Mbit/s vs 940.6 on the copy path — #1302
-- ☐ Last blind-critic and slmos-review round (in progress)
+- ✅ Blind critic round 4 and slmos-review round 6 passed
 
 ### C3 — Network integration and performance
 - ✅ `eth0` + `usb0` netifs, route policy (eth0 preferred while leased), source routing, carrier contract, `ifconfig <if> down|up`

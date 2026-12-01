@@ -118,6 +118,10 @@ sed -i '/^  if (tcp_paws_drop) {$/,/^  }$/d' "$WORK/tcp.c"
 sed -i 's|^  if (flags \& TCP_SYN) {$|  if (flags \& TCP_SYN) {\n    if (tcp_paws_drop) {\n      tcp_ack_now(pcb);\n      return ERR_OK;\n    }|' "$WORK/tcp.c"
 run "PAWS test inside the SYN branch fails" 1 "SYN handling"
 
+setup "$GOOD_EFI" "$GOOD_TCP"
+sed -i 's|^  if (flags \& TCP_SYN) {$|  if (pcb->flags \& TF_SYN_SEEN) {|' "$WORK/tcp.c"
+run "missing SYN anchor fails" 1 "anchor this check orders"
+
 if [[ "$fails" -ne 0 ]]; then
     echo "test-check-nic25-wiring: $fails failure(s)"
     exit 1

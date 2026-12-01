@@ -27,7 +27,7 @@ MNIST test digits correctly on the GPU. The scheduler MLP, the eviction
 Q-net and the operator library (SLM per-op kernels) run on the same
 channel (#1092); none of the Linux GPU helpers is needed.
 
-**Status (2026-12-01):** the onboard RJ45 works after a UEFI-direct boot
+**Status (2026-11-30):** the onboard RJ45 works after a UEFI-direct boot
 (#25): SLM-OS brings PCIe C8 up from cold and drives the RTL8168 as
 `eth0` (see [Onboard RJ45](#onboard-rj45-rtl8168-on-pcie-c8-25)), and
 jetson-nano-2 now boots UEFI-direct SLM-OS by default
@@ -128,14 +128,14 @@ Design decisions:
 The layout below is what jetson-nano-2 runs (set up 2026-11-02). As set
 up, it keeps SD-card Linux as the default boot and the recovery path, so
 every UEFI-direct attempt is one-shot and a power cycle returns the
-board to Linux. Since 2026-12-01 jetson-nano-2's BootOrder starts
+board to Linux. Since 2026-11-30 jetson-nano-2's BootOrder starts
 "SLM-OS Direct" instead, with SD Linux second as the fall-through and
 the recovery path (see
 [jetson-nano-2 boot order](#jetson-nano-2-boot-order-uefi-direct-slm-os-is-the-default)).
 
 | Medium | Partition | Role |
 |---|---|---|
-| microSD | `mmcblk0p1` APP (ext4) | JetPack R36.4.7 — deploy host and recovery (the default cold boot except on jetson-nano-2 since 2026-12-01) |
+| microSD | `mmcblk0p1` APP (ext4) | JetPack R36.4.7 — deploy host and recovery (the default cold boot except on jetson-nano-2 since 2026-11-30) |
 | microSD | `mmcblk0p10` esp | L4TLauncher (stock) |
 | NVMe | `nvme0n1p1` APP (ext4, 118.7 GiB) | spare L4T rootfs (bootable through entry `000E` with the stock launcher) |
 | NVMe | `nvme0n1p2` SLMOS-ESP (FAT32, 512 MiB) | `\EFI\SLMOS\SLMOS.efi` — the SLM-OS image |
@@ -457,12 +457,12 @@ Commands: `c8`, `rtl`, `net linklog`, `net dhcpbench`, `iperf3`,
 
 Still open: ☐ the operator cable-pull re-test on the final image (the
 TX stall after a link loss is fixed and measured with `rtl linkflap`,
-first TX 2-10 ms after the PHY link); ☐ the final integrated Linux and
+first TX 2-10 ms after the carrier opens, 2-61 ms after the PHY link); ☐ the final integrated Linux and
 SLM-OS bench run.
 
 ### jetson-nano-2 boot order (UEFI-direct SLM-OS is the default)
 
-Since 2026-12-01 jetson-nano-2 boots SLM-OS from the NVMe ESP on every
+Since 2026-11-30 jetson-nano-2 boots SLM-OS from the NVMe ESP on every
 power cycle (#25 C4, recorded in
 `docs/evidence/nic-25/slmos/c4/boot-config.md`):
 
@@ -1071,7 +1071,7 @@ where the two disagree.
 | `imx219: cam_i2c controller wedged at boot` | The boot-time cold run reached the controller but `tegra_i2c_init` timed out. `imx219` and captures return -7 at once, without retrying, until `slm.camera.imx219_session_reset()` from `lua-admin`, which reruns the cold sequence on next use |
 | `rj45: ... not started; no C8 access made (rc=-2N)` at boot | The RJ45 (RTL8168 on PCIe C8) boot step refused: -21 kexec boot (the RJ45 needs a UEFI-direct boot), -22 BPMP unavailable, -20 C8 not powered (its bring-up did not complete). `rtldiag` and `pcietrain` refuse the same way and return the code; no C8 register was touched (`kernel/drivers/pcie/pcie_c8_guard.h`, #25) |
 | `cdc_ecm: no USB device` after a UEFI boot | No connected USB2 root port at enumeration; check the `xhci: cold boot — device on USB2 PORTSC[...]` line |
-| Board stuck in SLM-OS on every power cycle | Expected on jetson-nano-2 since 2026-12-01 (BootOrder starts "SLM-OS Direct"). On another board: a `BOOTAA64.efi` reached the NVMe ESP, or BootOrder was changed. Either way, pick "UEFI SD Device" from the UEFI boot manager (F11 at the prompt, via `serial_send keys=["F11"]`, token obtained before the power cycle) and fix it from Linux |
+| Board stuck in SLM-OS on every power cycle | Expected on jetson-nano-2 since 2026-11-30 (BootOrder starts "SLM-OS Direct"). On another board: a `BOOTAA64.efi` reached the NVMe ESP, or BootOrder was changed. Either way, pick "UEFI SD Device" from the UEFI boot manager (F11 at the prompt, via `serial_send keys=["F11"]`, token obtained before the power cycle) and fix it from Linux |
 | `rtl` prints a refusal with -39 | The C8 endpoint is not usable: link down, or not enumerated since the last power-up or retrain (`c8 status` shows which). No register was read |
 | `GA10B cold bring-up stopped at step N` at boot | The log names the step; `nvgpu cold` resumes from it. `acr`/`pmu`/`falcons` failures print the falcon mailboxes and the PMU's RISC-V debug-buffer lines (`pmu-fw:`) |
 | `nvgpu cold check` FAIL, or `sched stats` / `eviction stats` show only fallbacks | `nvgpu cold` must reach `done=policies`; the boot log names a skipped kind (`sched-mlp-gpu:` / `eviction-qnet-gpu:` warnings: shader missing from the operator library, or AI_SCHED=OFF). `gpu debug on` traces each dispatch (slow: it prints under the dispatch lock) |

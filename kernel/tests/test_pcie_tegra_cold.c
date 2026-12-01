@@ -621,8 +621,6 @@ static void test_c8_dt_supplies_layout(void)
                              g_last_line);
 }
 
-/* The iMSI-RX target page is a whole page of the kernel image, below the
- * PMM heap, and the allocator never returns it. */
 /* #25 C1: bus 1 holds the endpoint itself, so its config requests are
  * Type 0 (iATU region 0 type CFG0); the old probe used Type 1 (CFG1) and
  * every endpoint read came back all-ones. */
@@ -637,6 +635,8 @@ static void test_c8_bus1_config_requests_are_type0(void)
     TEST_ASSERT_EQUAL_HEX32(0x816810ECu, r.ep_id);
 }
 
+/* The iMSI-RX target page is a whole page of the kernel image, below the
+ * PMM heap, and the allocator never returns it. */
 static void test_c8_msi_page_reserved_from_pmm(void)
 {
     uintptr_t page = (uintptr_t)tegra_pcie_c8_msi_page();

@@ -60,7 +60,7 @@ Realtek RTL8168H (`10EC:8168` rev `0x15`) on Tegra234 PCIe C8, Gen1 x1, brought 
 | 1 GiB to / from DUT, sha256 | 9.139 / 9.185 s, match | 9.127 / 9.172 s, match |
 | NIC error counters after the bench | 0 | 0 |
 | Link down/up (operator cable pull) | 5/5 recovered, replug to ping 5.58-5.98 s before the TX-stall fix; re-test on the final image ☐ pending | 5/5 recovered, 0.85 s median |
-| PHY flap by PHY power-down (`rtl linkflap`) after the fix | first TX 2-10 ms after PHY link, 0 resets | n/a |
+| PHY flap by PHY power-down (`rtl linkflap`) after the fix | first TX 2-10 ms after the carrier opens, 2-61 ms after PHY link, 0 resets | n/a |
 | Cable-absent boot | boots to the shell, DHCP deferred until link | n/a |
 | TCP shell / telnet over the RJ45 | ✅ | n/a |
 | Shell commands when C8 is unpowered | refuse with a code, no register access | n/a |
@@ -76,7 +76,7 @@ The 90 % TCP floors were 847.3 (RX) and 838.4 (TX) Mbit/s. CPU figures are not c
 | Command | Purpose |
 |---|---|
 | `c8 [status\|asfound\|up [novreg] [norefclk] [noenum] [noirq] [timeout=<ms>]\|off [supply]\|dump]` | C8 state, cold bring-up (with steps left out for experiments), power-down, register evidence |
-| `rtl [status\|stats\|counters\|regs\|phy\|mmd\|eee\|ethtool\|dump\|reset\|linkflap [<ms> [tx <n>]]]` | RTL8168 state, counters, register and PHY dumps, chip reset, PHY-power-down flap with recovery timing |
+| `rtl [status\|stats\|counters\|regs\|phy\|mmd\|eee\|ethtool\|dump\|reset\|linkflap [<ms> [tx <n>]]\|speed 1000\|100\|10\|auto]` | RTL8168 state, counters, register and PHY dumps, chip reset, PHY-power-down flap with recovery timing; `speed` (test only) restarts autonegotiation advertising one full-duplex mode, reverted at the next re-open |
 | `net linklog [n] [eth0\|usb0]` | last n carrier changes on the boot clock |
 | `net dhcpbench <eth0\|usb0> [n]` | n DHCP lease timings as JSON lines (releases the lease; run from the serial console) |
 | `net pump [poll\|wake]` | net_pump cadence and its yield/sleep/wake counters |
@@ -131,4 +131,4 @@ Detailed design + threat model: [`docs/ssh.md`](../ssh.md). Security audit: [`do
 - `docs/design/admin-telemetry-suite.md` §"Network feed" (telemetryd wire protocol)
 - `docs/archive/plans/usb-host-generalization-plan.md` (general USB host follow-on after the current CDC-ECM path)
 
-*Last updated: 1 December 2026*
+*Last updated: 30 November 2026*

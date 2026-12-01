@@ -349,13 +349,15 @@ static void test_flap_after_long_bind_keeps_lease(void)
     /* Hold RX for the flap poll: SLIRP answers the REBOOT request at
      * once, and without the hold its ACK is consumed in the same
      * net_poll, before the fallback check, hiding a stale budget. */
+    struct net_link_stats a = stats();
     fake_rx_hold = true;
     fake_irq(false);
     fake_irq(true);
-    net_poll();
-    int fired = net_dhcp_check_timeout();
+    net_poll();             /* runs the fallback check after the flap */
     fake_rx_hold = false;
-    TEST_ASSERT_EQUAL_INT(0, fired);
+    /* The flap really reached the stack in that poll (replayed bounce),
+     * so the check below ran against the re-confirming lease. */
+    TEST_ASSERT_EQUAL_UINT(a.up_transitions + 1u, stats().up_transitions);
     struct net_info info;
     TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
     TEST_ASSERT_NOT_EQUAL(NET_DHCP_FAILED, info.dhcp_status);

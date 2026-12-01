@@ -122,7 +122,10 @@ def check_paws(path):
         return errors + ["tcp_process does not call tcp_parseopt(pcb)"]
     test = first(pr, r"\bif\s*\(\s*tcp_paws_drop\s*\)", call)
     syn = first(pr, r"\bif\s*\(\s*flags\s*&\s*TCP_SYN\s*\)", call)
-    if test is None or (syn is not None and syn < test):
+    if syn is None:
+        return errors + ["tcp_process: no `if (flags & TCP_SYN)` after tcp_parseopt(pcb); "
+                         "the anchor this check orders the PAWS drop against is missing"]
+    if test is None or syn < test:
         return errors + ["tcp_process: no `if (tcp_paws_drop)` between tcp_parseopt(pcb) "
                          "and the SYN handling"]
     ack = first(pr, r"\btcp_ack_now\s*\(\s*pcb\s*\)", test)

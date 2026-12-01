@@ -88,8 +88,14 @@ Before trusting any docs (CLAUDE.md "Verify live board state first"):
 ### Jetson (Linux, then kexec)
 
 1. **Get Linux up.** If the board is not already at its Linux login (for example, still running SLM-OS):
-   - call `power_cycle(sbc_name)`;
-   - then `serial_capture(sbc_name, timeout=120, until_pattern="login:")`, about 60 s.
+   - **jetson-nano-1** (cold boot still falls through to SD Linux): call `power_cycle(sbc_name)`, then `serial_capture(sbc_name, timeout=120, until_pattern="login:")`, about 60 s.
+   - **jetson-nano-2:** a plain `power_cycle` boots UEFI-direct SLM-OS (BootOrder `0009,0001,...` since 2026-11-30, #25), so it reaches `slmos>`, not `login:`. That is not a broken board. Reach SD Linux through the UEFI boot manager instead (`docs/deploy/jetson-uefi-direct.md`, "Ways back to SD Linux", path A):
+     1. obtain the `serial_send` confirmation token for jetson-nano-2 BEFORE the power cycle (the firmware waits only 5 s for F11, and the confirmation round trip is slower than that);
+     2. `power_cycle(sbc_name)`;
+     3. `serial_capture(sbc_name, timeout=60, until_pattern="Boot Manager")`: the firmware prints `F11   to enter Boot Manager Menu.` about 22 s after `power_cycle` returns;
+     4. `serial_send(sbc_name, keys=["F11"])` at once, up to five times, until the menu appears;
+     5. choose "UEFI SD Device", the second entry: `serial_send(sbc_name, keys=["Down", "Enter"])`;
+     6. `serial_capture(sbc_name, timeout=120, until_pattern="login:")`, then wait for ssh.
 2. **Copy, sync and kexec** with one Bash script. Keep it in the scratchpad, not the repo. It should:
    - wait for ssh;
    - back up the board's current kernel, and stop the script on any problem. `/root/slmos.elf` is the default kernel `slmos-kexec` boots, and other sessions rely on it:
@@ -142,7 +148,7 @@ serial_send(sbc_name, data="<cmd>", capture_until="slmos>", capture_timeout=<s>)
 
   This leaves the card exactly as found. Example with one existing name: `renames=["<kernel>:<kernel>.test", "<kernel>.prev:<kernel>"], deletes=["<kernel>.test"]`.
 - **Jetson:** the deploy replaced `/root/slmos.elf` on the board's disk, so put it back:
-  1. Call `power_cycle` and wait for `login:` (Step 2.1).
+  1. Reach SD Linux as in Step 2.1 (on jetson-nano-1, `power_cycle` and wait for `login:`; on jetson-nano-2, the F11 boot-manager path, since a plain power cycle boots UEFI-direct SLM-OS).
   2. Restore the file:
      - **After a backup:** `ssh root@<ip> 'mv /root/slmos.elf.prev /root/slmos.elf && sync; sha256sum /root/slmos.elf'`.
      - **After `NO_ORIGINAL`:** `ssh root@<ip> 'rm -f /root/slmos.elf && sync'`.
@@ -180,7 +186,7 @@ CLAUDE.md asks for at least 10 runs.
   Leave out `image` and `dest`: the kernel is already on the card, and passing them makes `boot_test` overwrite it with no backup. If the result starts with `Stopped:`, report the run as incomplete, not as a pass rate.
 - **Jetson:** `boot_test` can't kexec, so loop by hand.
   - **Once, before run 1:** do Step 2.2's backup, `scp` and `sync`.
-  - **Each run:** power-cycle to Linux (Step 2.1), start `slmos-kexec /root/slmos.elf` the same detached way, then capture (Step 3). Don't repeat the backup: from run 2 on, `/root/slmos.elf.prev` exists and the check would stop the run.
+  - **Each run:** reach Linux as in Step 2.1 (on jetson-nano-2 through the F11 boot-manager path, not a plain power cycle), start `slmos-kexec /root/slmos.elf` the same detached way, then capture (Step 3). Don't repeat the backup: from run 2 on, `/root/slmos.elf.prev` exists and the check would stop the run.
   - **Once, after the last run:** Step 5.
 
 Either way, report pass/fail with the failure pattern, for example "3/10 failed, all stalled after `[GA10B-P6]`". Then do Step 5.

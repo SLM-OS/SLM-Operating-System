@@ -853,7 +853,7 @@ is available.
 | Part | State |
 |---|---|
 | PCIe C8 cold bring-up | ✅ L0 on 10/10 cold boots (C1) and on 10/10 cold + 10/10 warm boots (C4); MSI-X 500/500 per boot |
-| RTL8168 driver: MAC, PHY, rings, MSI-X, recovery | ✅ 1000/full, EEE as r8168, MAC registers match the Linux dump; final critic and review round in progress (C2) |
+| RTL8168 driver: MAC, PHY, rings, MSI-X, recovery | ✅ 1000/full, EEE as r8168, MAC registers match the Linux dump; passed blind critic round 4 and slmos-review round 6 (C2) |
 | lwIP netifs, route policy, DHCP, ping, TCP shell, telnet | ✅ eth0 beside usb0; eth0 default route while leased |
 | iperf3-protocol server, 1 GiB bulk protocol, throughput against Linux | ✅ above the Linux reference on every throughput axis (table below) |
 | Guards, kexec refusal, carrier contract, cable-absent boot | ✅ (C4); kexec refused 3/3 with -21 |
@@ -979,7 +979,7 @@ not pass/fail floors for #25.
   re-plug; `rtl linkflap` on jetson-nano-2: the same with only the
   carrier gate and the link-down reset). With the restart, `rtl linkflap`
   (PHY power-down, 3000 ms x5 and 20000 ms x1) shows the first TX 2-10 ms
-  after PHY link, 0 resets and 0 TX timeouts
+  after the carrier opens (2-61 ms after PHY link), 0 resets and 0 TX timeouts
   (`slmos/c2/raw/linkflap.txt`, before/after files alongside). `rtl
   linkflap <ms> [tx <n>]` drops the carrier by powering the PHY down and
   times the recovery. The operator cable-pull re-test on the final image
@@ -1821,4 +1821,4 @@ roadmap.
 
 ---
 
-*Last updated: 1 December 2026*
+*Last updated: 30 November 2026*

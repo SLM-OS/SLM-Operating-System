@@ -21,8 +21,12 @@
 # BOOT=none stops after step 2 (stage only: no BootNext, no reboot), for
 # a board whose BootOrder already starts SLM-OS; power-cycle it after.
 #
-# BootNext is consumed by the firmware on the next boot, so a power
-# cycle (labctl power_cycle) always returns the board to SD Linux.
+# BootNext is consumed by the firmware on the next boot; a power cycle
+# (labctl power_cycle) then follows BootOrder. On a board whose BootOrder
+# falls through to the SD entry (jetson-nano-1) that is SD Linux; on
+# jetson-nano-2, whose BootOrder starts with "SLM-OS Direct" since
+# 2026-11-30 (#25), it is UEFI-direct SLM-OS, and SD Linux is reached
+# with F11 -> "UEFI SD Device" (docs/deploy/jetson-uefi-direct.md).
 # Capture the console with labctl serial_capture after this returns.
 #
 # Usage: scripts/jetson-uefi-deploy.sh <board-ip> [slmos.bin]

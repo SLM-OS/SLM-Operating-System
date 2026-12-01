@@ -1,4 +1,4 @@
-# #25 regression-test audit (C5, 2026-12-01)
+# #25 regression-test audit (C5, 2026-11-30)
 
 For every #25 fix, a test or host check must fail when the fix is reverted. Method: revert the fix in the working tree only (never committed), run the named test or check, record the failure, and restore the original file. Restored files were byte-identical (`git status` clean for them) before the next batch ran.
 
@@ -62,7 +62,7 @@ Every fix in the list has a test that fails when the fix is reverted. Three of t
 | C | ring reap, access drain, flap-long-bind (not caught: led to the test change), PAWS pure, iperf3, bulk |
 | D | flap-long-bind alone, with the strengthened test |
 
-## Suite results after the audit (all reverts restored, 2026-12-01)
+## Suite results after the audit (all reverts restored, 2026-11-30)
 
 Run one at a time under the build lock, on this branch (merge of `nic-25/rtl8168-uefi` at 46d58589 plus the C5 changes):
 
