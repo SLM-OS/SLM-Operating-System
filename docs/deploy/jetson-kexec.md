@@ -146,8 +146,12 @@ from the UEFI boot manager (F11 at the boot prompt); permanent order
 changes live in UEFI Setup (ESC) → Boot Maintenance Manager. Both keys
 work over the labctl serial console via `serial_send` with
 `keys=["F11"]` or `keys=["ESC"]`; the firmware waits only 5 s for them,
-so confirm the `serial_send` (one call, e.g. `keys=["F11","F11","F11","F11","F11"]`)
-before the power cycle (`jetson-uefi-direct.md`, "Ways back to SD Linux").
+so confirm the `serial_send` calls before the power cycle: one for the
+key (e.g. `keys=["F11","F11","F11","F11","F11"]`, or `keys=["ESC"]`) and,
+because each confirmation token is single-use and the menu times out, a
+second one for the menu choice (the `Down` presses for the entry's
+position, then `Enter`). See `jetson-uefi-direct.md`, "Ways back to SD
+Linux", path A.
 
 ### SLM-OS extras on the development install
 

@@ -98,7 +98,7 @@ is recorded in
 | Component | Details |
 |-----------|---------|
 | Board | Jetson Orin Nano Super Developer Kit |
-| Status | 🟢 Working lab install. Since 2026-11-30 (#25) a cold boot or plain power cycle boots UEFI-direct SLM-OS from the NVMe ESP (`slmos>` with eth0 and usb0 leased in about 47 s). SD Linux (hostname `gradient-desktop`, login prompt about 65 s after power-on) is reached only through F11 → "UEFI SD Device" |
+| Status | 🟢 Working lab install. Since 2026-11-30 (#25) a cold boot or plain power cycle boots UEFI-direct SLM-OS from the NVMe ESP (`slmos>` with eth0 and usb0 leased in about 47 s). SD Linux (hostname `gradient-desktop`; about 65 s from power-on to login when it was the default boot, plus the F11 prompt and menu now) is reached only through F11 → "UEFI SD Device" |
 | QSPI firmware | UEFI 36.4.7; patched BL31 (`tools/tfa-patches/0004-*`, built 2026-05-09) |
 | Linux | JetPack R36.4.7, kernel 5.15.148-tegra, 25 W power mode |
 | microSD | 238 GB, 15-partition JetPack layout, `root=/dev/mmcblk0p1`. extlinux menu: `primary kernel` (default), `SLM-OS`, `Linux -> auto-kexec SLM-OS` |
@@ -422,9 +422,12 @@ only).
 Symptom: labctl reports power on and the serial port opens, but a
 capture after the power cycle shows no boot output at all (at most a
 stray character), and the board never answers ping or SSH. A healthy
-board prints MB1/MB2/UEFI/Linux output from the first second and
-reaches the Linux login prompt about 65 s after power-on
-(`jetson-nano-2`, 2026-10-29).
+board prints MB1/MB2/UEFI output from the first second. It then reaches
+the Linux login prompt about 65 s after power-on on a board whose default
+boot is SD Linux (`jetson-nano-2` measured 2026-10-29, when SD Linux was
+its default), or `slmos>` with eth0 leased about 47 s after power-on on
+`jetson-nano-2` since 2026-11-30, when UEFI-direct SLM-OS became its
+default boot.
 
 1. **Recovery strap asserted.** Check `actuation_status <sbc>
    recovery_mode`. `desired_state: asserted` (relay channel `closed`)

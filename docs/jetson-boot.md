@@ -221,8 +221,11 @@ ssh root@<JETSON_IP> 'slmos-kexec /root/slmos.elf'
 # 4. Observe via serial
 labctl serial-capture jetson-nano-2 --timeout 60
 
-# 5. Recover (power cycle back to Linux)
-labctl power cycle jetson-nano-2 --delay 10
+# 5. Recover to SD Linux. On jetson-nano-1 a power cycle does it. On
+#    jetson-nano-2 a power cycle boots UEFI-direct SLM-OS (BootOrder 0009
+#    first since 2026-11-30); reach SD Linux with path A in
+#    docs/deploy/jetson-uefi-direct.md, "Ways back to SD Linux".
+labctl power cycle jetson-nano-1 --delay 10
 ```
 
 ---

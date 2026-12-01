@@ -316,7 +316,8 @@ To test cold boots with `boot_test`:
 
 - **jetson-nano-2** (BootOrder `0009,0001,0008,...` since 2026-11-30):
   a plain power cycle already boots `\EFI\SLMOS\SLMOS.efi` through
-  "SLM-OS Direct", so stage the image with `BOOT=none
+  "SLM-OS Direct", so stage the image from SD Linux (reached first
+  through path A of "Ways back to SD Linux") with `BOOT=none
   scripts/jetson-uefi-deploy.sh <board-ip>` and run `boot_test`; no
   `BOOTAA64.efi` is needed (entry `0008` is reached only if `0009` and
   `0001` both fail). Afterwards reach SD Linux with F11 → "UEFI SD
@@ -506,7 +507,10 @@ A. **Boot manager over serial.** The firmware prints
    harmless has not been verified on hardware; a missed window boots
    SLM-OS and costs another power cycle.
 B. **UEFI Shell.** Same menu, "UEFI Shell" (the fourth entry with this
-   BootOrder); FS3 is the NVMe SLMOS-ESP. Type `FS3:` and then
+   BootOrder): confirm call 1 as in path A and call 2 as
+   `keys=["Down","Down","Down","Enter"]`, both before the power cycle,
+   since each token is single-use and the menu times out. FS3 is the
+   NVMe SLMOS-ESP. Type `FS3:` and then
    `\EFI\L4T\l4t.efi`, one short command per line. L4TLauncher boots the
    NVMe rootfs (`/dev/nvme0n1p1`), from which `/dev/mmcblk0p1` mounts, so
    the SD install and BootOrder can be repaired. (Verified with the
@@ -1094,4 +1098,4 @@ where the two disagree.
 | `GA10B cold bring-up stopped at step N` at boot | The log names the step; `nvgpu cold` resumes from it. `acr`/`pmu`/`falcons` failures print the falcon mailboxes and the PMU's RISC-V debug-buffer lines (`pmu-fw:`) |
 | `nvgpu cold check` FAIL, or `sched stats` / `eviction stats` show only fallbacks | `nvgpu cold` must reach `done=policies`; the boot log names a skipped kind (`sched-mlp-gpu:` / `eviction-qnet-gpu:` warnings: shader missing from the operator library, or AI_SCHED=OFF). `gpu debug on` traces each dispatch (slow: it prints under the dispatch lock) |
 | Network, telnet and the serial shell all stop, but the board is powered | CPU 0 is wedged with IRQs masked. `thermal log 2000` (start it first) keeps printing from another CPU: a frozen CPU 0 tick count names the stuck task. Look for a lock taken from an IRQs-off path while a preemptible task holds it (#1093) |
-| SD Linux does not come up (no SSH, silent console) | Recover without a re-flash: F11 at the firmware prompt (pre-confirmed `serial_send keys=["F11","F11","F11","F11","F11"]`, as in path A), choose UEFI Shell, run `FS3:\EFI\L4T\l4t.efi` (an L4TLauncher copy on the NVMe ESP, so it boots the NVMe rootfs), then mount `mmcblk0p1` from there and fix it. The UEFI Shell sees the SD ext4 rootfs read-only. Type one short command per line; long lines get mangled on this console |
+| SD Linux does not come up (no SSH, silent console) | Recover without a re-flash: F11 at the firmware prompt and choose UEFI Shell, both with `serial_send` calls confirmed before the power cycle (`keys=["F11","F11","F11","F11","F11"]`, then `keys=["Down","Down","Down","Enter"]`; path B), run `FS3:\EFI\L4T\l4t.efi` (an L4TLauncher copy on the NVMe ESP, so it boots the NVMe rootfs), then mount `mmcblk0p1` from there and fix it. The UEFI Shell sees the SD ext4 rootfs read-only. Type one short command per line; long lines get mangled on this console |
