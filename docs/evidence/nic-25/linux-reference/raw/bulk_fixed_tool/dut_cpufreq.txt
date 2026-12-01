@@ -1,0 +1,4 @@
+/sys/devices/system/cpu/cpufreq/policy0 schedutil 1190400 729600 1344000
+/sys/devices/system/cpu/cpufreq/policy4 schedutil 729600 729600 1344000
+NV Power Mode: 25W
+1

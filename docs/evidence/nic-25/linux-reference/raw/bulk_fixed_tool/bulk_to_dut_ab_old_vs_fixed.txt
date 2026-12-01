@@ -1,0 +1,6 @@
+bulk_xfer_old.py {"dir": "to_dut", "bytes": 1073741824, "seconds": 9.326, "mbit_s": 921.1, "sha_match": true, "dut_reply": "a6c70cb43ab29e37f3f94790486c6ea21c996b4cf4c71554d4823462eb8b3cdf 1073741824"}
+bulk_xfer.py {"dir": "to_dut", "bytes": 1073741824, "seconds": 9.32, "mbit_s": 921.6, "sha_match": true, "dut_reply": "a6c70cb43ab29e37f3f94790486c6ea21c996b4cf4c71554d4823462eb8b3cdf 1073741824"}
+bulk_xfer_old.py {"dir": "to_dut", "bytes": 1073741824, "seconds": 9.327, "mbit_s": 921.0, "sha_match": true, "dut_reply": "a6c70cb43ab29e37f3f94790486c6ea21c996b4cf4c71554d4823462eb8b3cdf 1073741824"}
+bulk_xfer.py {"dir": "to_dut", "bytes": 1073741824, "seconds": 9.32, "mbit_s": 921.7, "sha_match": true, "dut_reply": "a6c70cb43ab29e37f3f94790486c6ea21c996b4cf4c71554d4823462eb8b3cdf 1073741824"}
+bulk_xfer_old.py {"dir": "to_dut", "bytes": 1073741824, "seconds": 9.328, "mbit_s": 920.9, "sha_match": true, "dut_reply": "a6c70cb43ab29e37f3f94790486c6ea21c996b4cf4c71554d4823462eb8b3cdf 1073741824"}
+bulk_xfer.py {"dir": "to_dut", "bytes": 1073741824, "seconds": 9.322, "mbit_s": 921.5, "sha_match": true, "dut_reply": "a6c70cb43ab29e37f3f94790486c6ea21c996b4cf4c71554d4823462eb8b3cdf 1073741824"}
