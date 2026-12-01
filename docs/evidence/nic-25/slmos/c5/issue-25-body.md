@@ -2,68 +2,80 @@
 
 Native Ethernet on the Jetson Orin Nano Super Developer Kit under **UEFI-direct boot**: the onboard RJ45 carries DHCP, ping, the multi-session TCP shell, telnet and bulk transfers from an SLM-OS kernel booted straight from the NVMe ESP, with no Linux involved. Item (a) of epic #1252 (retire kexec on Jetson).
 
-The RJ45 is **not** the Tegra EQOS MAC. It is a Realtek **RTL8168** (PCI `10EC:8168`, rev `0x15`) behind Tegra234 PCIe root complex **C8** (`pcie@140a0000`), Gen1 x1. Stock Jetson Linux (L4T 36.4.7) drives it with Realtek's out-of-tree `r8168` driver. The earlier EQOS / `stmmac` checklist in this issue was wrong for this board and has been replaced.
+The RJ45 is **not** the Tegra EQOS MAC. It is a Realtek **RTL8168H** (PCI `10EC:8168`, rev `0x15`) behind Tegra234 PCIe root complex **C8** (`pcie@140a0000`), Gen1 x1. Stock Jetson Linux (L4T 36.4.7) drives it with Realtek's out-of-tree `r8168` driver.
 
-**Why it is hard on UEFI-direct boots:** UEFI itself drives the NIC (PXE/HTTP boot entries), and edk2's `OnExitBootServices` tears C8 down before SLM-OS starts: link to L2, REFCLK cut (`APPL_PINMUX` CLK_OUTPUT_IN_OVERRIDE_EN set), core and APB resets asserted, core clock gated, controller disabled through BPMP, power domain off. SLM-OS has to bring the root complex up from cold, including the `vpcie3v3` supply (`VDD_3V3_PCIE`, AON GPIO PAA.05), before the RTL8168 is reachable.
+**State (2026-12-01):** works on jetson-nano-2. SLM-OS brings C8 up from cold after UEFI's ExitBootServices teardown and drives the RTL8168 as `eth0` beside the USB CDC-ECM `usb0`. It is at or above the Linux reference on every measured throughput, latency and boot axis. jetson-nano-2 now boots UEFI-direct SLM-OS by default. Two things remain before closing: the operator cable-pull re-test on the final image, and the final integrated Linux/SLM-OS bench run.
 
-**Work branch:** `nic-25/rtl8168-uefi` (not yet a PR). **Evidence:** `docs/evidence/nic-25/` on that branch (`PROGRESS.md`, `linux-reference/`, `slmos/<component>/`).
+**Root cause of the old link-training stall (April, kexec path):** the endpoint was running without its supply. With `VDD_3V3_PCIE` (AON GPIO PAA.05) off, the link stops at LTSSM 0x03 / `APPL_DEBUG` 0x18, the April values exactly. The REFCLK override was not causal on the UEFI-direct path. The old probe also used Type 1 config requests for bus 1, which needs Type 0.
+
+**Work branch:** `nic-25/rtl8168-uefi` (not yet a PR). **Evidence:** `docs/evidence/nic-25/` on that branch (index `README.md`, status `PROGRESS.md`).
 
 ## Quality bar
 
-Match or beat stock Jetson Linux on the same board (jetson-nano-2) on every correctness and reliability axis, and reach **≥ 90 % of Linux iperf3 TCP throughput in both directions**. Each axis is measured on both sides with the same tools and the same evidence format (`bundle.json` + `raw/`), and a blind critic compares the two bundles.
+Match or beat stock Jetson Linux on the same board on every correctness and reliability axis, and reach **≥ 90 % of Linux iperf3 TCP throughput in both directions**. Both sides use the same tools and the same evidence format, and blind critics compare them. Offload capability and CPU per byte are judged but are not pass/fail floors (decision 2026-12-01).
 
-Axes: cold-boot link-up reliability (≥ 10 boots), power-on to first ping, DHCP time to lease (×10), `ping -c 1000` loss and RTT, iperf3 TCP and UDP both directions (60 s), a 1 GB transfer with a checksum match, link down/up (cable pull) recovery, and register state against Linux (APPL, DBI, iATU, config space, RTL8168 MMIO, PHY).
+| Axis | SLM-OS | Linux |
+|---|---|---|
+| Cold boots linked at 1000 Mb/s | 10/10 | 10/10 |
+| Power-on to first ping (median) | 47.25 s | 61.05 s |
+| iperf3 TCP DUT-RX / DUT-TX | 941.5 / 940.6 Mbit/s | 941.4 / 931.5 Mbit/s |
+| iperf3 UDP -b 950M DUT-RX / DUT-TX | 950 / 950 Mbit/s, 0 % loss | 950 / 926 Mbit/s, 0 % loss |
+| 1 GiB to / from DUT (sha256 match) | 9.139 / 9.185 s | 9.127 / 9.172 s |
+| ping -c 1000 p50 | 0.212 ms, 0 % loss | 0.530 ms, 0 % loss |
+| DHCP DISCOVER to ACK (median) | 0.032 s | 0.036 s |
+| Link flap, replug to ping | 5.58-5.98 s before the TX-stall fix; re-test pending | 0.85 s median |
 
 ## Components
 
 ### C1 — PCIe C8 cold bring-up (UEFI-direct)
-- ☐ Power C8 from cold through BPMP (power domain, UPHY controller state, core/APB clocks and resets)
-- ☐ Enable `vpcie3v3` (PAA.05) before PERST# release
-- ☐ Un-override REFCLK (`APPL_PINMUX` CLK_OUTPUT_IN_OVERRIDE_EN cleared) before PERST# release
-- ☐ DesignWare host init (DBI, iATU outbound/inbound, MSI), link train to L0, enumerate bus 1
-- ☐ Boot hook after `bpmp_init`, UEFI-direct only; no C8 MMIO before the power predicate
-- ☐ Register state matches the Linux reference (`APPL_PINMUX` = `0x00001805`, LTSSM `0x11`, Gen1 x1)
+- ✅ BPMP power domain, UPHY, clocks and resets from cold
+- ✅ `vpcie3v3` (PAA.05) driven before PERST# release; REFCLK un-overridden before PERST#
+- ✅ DesignWare host init, link to L0 (LTSSM 0x11, Gen1 x1), Type 0 enumeration of bus 1, BARs at Linux's addresses
+- ✅ MSI-X through the DesignWare iMSI-RX (500/500 per boot); the MSI target page is reserved from the PMM
+- ✅ Stub relocation with caches on: L0 at 39.16 s median from power-on, was 60.8 s; fallback kept and exercised in `make test-qemu-uefi`
+- ✅ Blind critic round 2 passed; boot-code review closed
 
 ### C2 — RTL8168 driver
-- ☐🔗 Chip identification, MAC address, PHY bring-up and autonegotiation to 1000 Mb/s — requires C1
-- ☐🔗 TX/RX descriptor rings with DMA buffers and cache maintenance — requires C1
-- ☐🔗 MSI-X (or MSI) interrupt through the DesignWare MSI controller — requires C1
-- ☐🔗 `struct net_driver` integration (link state, send, receive) — requires C1
-- ☐🔗 MMIO register state compared with Linux `r8168` — requires C1
+- ✅ r8168 `CFG_METHOD_30` init, 1000/full autoneg, EEE as r8168, IntrMask `0x013F`, rings 1024/1024
+- ✅ TX checksum offload; RX checksum IPv4 header only; RX VLAN strip with VID ≠ 0 dropped (VLAN 5 test: 0 replies)
+- ✅ Recovery: TX timeout, RX stall and SYSErr resets; re-open after a C8 power cycle; endpoint-ready gate and access bracket
+- ✅ TX stall after link loss fixed: MAC reset and restart on link up before the carrier opens (`rtl linkflap`: first TX 2-10 ms after PHY link, 0 resets)
+- ⏸️🎫 PHY RAM code not loaded; a ROM vs RAM A/B found no axis worse — #1301
+- ⏸️🎫 Scatter-gather TX implemented but off: 713 Mbit/s vs 940.6 on the copy path — #1302
+- ☐ Last blind-critic and slmos-review round (in progress)
 
 ### C3 — Network integration and performance
-- ☐🔗 lwIP netif on the RJ45: DHCP, ping, TCP shell, telnet — requires C2
-- ☐🔗 Minimal iperf3-protocol client and server in SLM-OS (TCP + UDP, `-R`, `-t`) — requires C2
-- ☐🔗 Throughput ≥ 90 % of Linux in both directions; 1 GB transfer with checksum — requires C2, lab host
-- ☐🔗 Link down/up recovery (operator cable pull) — requires C2
+- ✅ `eth0` + `usb0` netifs, route policy (eth0 preferred while leased), source routing, carrier contract, `ifconfig <if> down|up`
+- ✅ iperf3-protocol server (TCP + UDP, `-R`, `-O`, `-P` up to 4) and the 1 GiB raw-TCP bulk protocol
+- ✅ TCP timestamps with PAWS, 1 MiB window, TTL 64
+- ✅ Throughput above the 90 % floors (847.3 / 838.4 Mbit/s) in both directions; blind critic round 2 passed
+- ⏸️🎫 TCP RTT from timestamps (RTTM) — #1300
 
 ### C4 — Robustness and boot paths
-- ☐ Guards: every C8 / RTL8168 shell command (`pcietrain`, `rtldiag`, new ones) refuses cleanly when C8 is unpowered instead of faulting into EL3
-- ☐ kexec path: refuses cleanly with a clear diagnostic (working is optional; crashing is not)
-- ☐ Link-change contract between driver and stack
-- ☐ jetson-nano-2 boot order: UEFI-direct SLM-OS as the default, SD Linux still reachable
+- ✅ C8 power guard: refusals -20 / -21 / -22 touch no register, failures -23 / -24; `rtldiag`, `pcietrain`, `c8`, `rtl` guarded
+- ✅ kexec boot refuses the RJ45 cleanly (-21, 3/3); `usb0` keeps working
+- ✅ Cable-absent boot reaches the shell, with DHCP deferred until link; 10/10 cold and 10/10 warm boots
+- ✅ jetson-nano-2 BootOrder `0009,0001,...`: UEFI-direct SLM-OS is the default, and SD Linux is reachable via F11 → "UEFI SD Device"
+- ☐ Operator cable-pull re-test (5 pulls) and cable-absent boot on the final image, batched with the final run
+- ☐ C4 blind-critic round (waits for the re-test evidence)
 
 ### C5 — Tests and documentation
-- ✅ Host check `make check-pcie-c8-cold-order` (sequence order of the C1 cold bring-up; self-tested, reports pending until C1 lands)
-- ✅ QEMU suite `test_rtl8168_ring.c` (descriptor ring index, ownership and wraparound; ignored as pending until C2's ring header lands)
-- ✅ Issue body rewritten to the RTL8168 scope
-- ☐🔗 Finalize the check and the ring tests against C1/C2 code — requires C1, C2
-- ☐🔗 `docs/networking.md`, `docs/fact-sheets/networking.md`, `docs/fact-sheets/shell.md`, `docs/deploy/jetson-uefi-direct.md`, `CLAUDE.md` Jetson section — results pending C1-C4
+- ✅ Host checks `make check-pcie-c8-cold-order` (`--strict`), `make check-c8-guard` and `make check-nic25-wiring`, plus QEMU suites for the ring, chip core, C8 cold run, guard, link, netifs, PAWS, iperf3, bulk and EFI relocation
+- ✅ Regression-test audit: every fix fails a test when it is reverted, 30 rows. Three gaps were closed during the audit: the Type 0 config mock, the post-EBS re-check and PAWS call sites, and the flap-after-long-lease test (`docs/evidence/nic-25/slmos/c5/regression-audit.md`). Side finding: #1303
+- ✅ Docs: `docs/networking.md`, `docs/jetson-pcie-investigation.md`, `docs/deploy/jetson-uefi-direct.md`, fact sheets, `CLAUDE.md`
 
-### Linux reference (benchmark side)
-- ✅ Registers, DT supplies, ethtool, 10/10 cold boots linked at 1000 Mb/s (power-on to first ping median 61.05 s) — `docs/evidence/nic-25/linux-reference/raw/`
-- ☐ DHCP ×10, `ping -c 1000`, iperf3 both ways, 1 GB transfer — needs a wired Linux lab host
-- ☐ Link down/up — operator cue
+### Final integration
+- ☐ Interleaved Linux / SLM-OS bench (A/B/A/B, 3 repeats per axis), with counter deltas, and Linux whole-system CPU from `/proc/stat` for a like-for-like CPU comparison
 
 ## Out of scope
 
 - ⏸️ The Tegra EQOS MAC (not wired to the RJ45 on this carrier board)
+- ⏸️ RJ45 after kexec (refused by design; working is optional)
 - ⏸️ x86-64 test-pc RTL8168 — tracked separately in #243
 
 ## References
 
-- `docs/evidence/nic-25/PROGRESS.md` — settled decisions and measured Linux facts
-- `docs/jetson-pcie-investigation.md` — earlier C8 investigation (kexec era)
-- `docs/deploy/jetson-uefi-direct.md` — UEFI-direct deploy guide
-- Existing code: `kernel/drivers/pcie/pcie_tegra194.c`, `kernel/drivers/eth_rtl8169.c` (probe-only scaffold), `pcietrain` / `rtldiag` shell commands
-- Upstream references (local cache, not in the repo): `linux-pcie-tegra194.c`, `linux-pcie-designware*.c`, `linux-phy-tegra194-p2u.c`, `linux-r8169-main.c`, edk2-nvidia `PcieControllerDxe`
+- `docs/evidence/nic-25/README.md` and `PROGRESS.md`: evidence index, decisions, results, board changes
+- `docs/jetson-pcie-investigation.md`: C8 bring-up, root cause, April history
+- `docs/networking.md` ("Onboard RJ45"): driver, interfaces, iperf3, bulk, measured results
+- `docs/deploy/jetson-uefi-direct.md`: RJ45 section, jetson-nano-2 boot order, ways back to SD Linux

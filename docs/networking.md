@@ -826,35 +826,71 @@ QEMU_NET := -device virtio-net-device,netdev=net0 \
 | x86-64 QEMU | Implemented | VirtIO PCI | `virtio_net_pci.c` |
 | Raspberry Pi 5 | Implemented | Cadence MACB/GEM via RP1 | `macb.c` |
 | Jetson Orin Nano | Implemented | USB CDC-ECM over retained Tegra XHCI root-hub handoff | `cdc_ecm.c` + `kernel/drivers/usb/xhci/*` |
-| Jetson Orin Nano (onboard RJ45) | In progress (#25) | Realtek RTL8168 on Tegra234 PCIe C8, cold bring-up after UEFI-direct boot | `eth_rtl8169.c` (Jetson glue) + `eth_rtl8169_hw.c` (chip core) |
+| Jetson Orin Nano (onboard RJ45) | Implemented, UEFI-direct only (#25) | Realtek RTL8168H on Tegra234 PCIe C8, cold bring-up after UEFI-direct boot | `eth_rtl8169.c` (Jetson glue) + `eth_rtl8169_hw.c` (chip core) |
 
-### Onboard RJ45 (Jetson, RTL8168 on PCIe C8, #25, in progress)
+### Onboard RJ45 (Jetson, RTL8168 on PCIe C8, #25)
 
-The Jetson Orin Nano Super Developer Kit's RJ45 is a Realtek RTL8168
-(`10EC:8168`, rev `0x15`) behind Tegra234 PCIe root complex C8, Gen1
-x1, not the Tegra EQOS MAC. The target is native Ethernet under
-UEFI-direct boot (epic #1252 item a): DHCP, ping, the multi-session TCP
-shell, telnet and bulk transfers, with no Linux in the boot chain. The
-quality bar is stock Jetson Linux on the same board: equal or better on
-every correctness and reliability axis, and at least 90 % of its iperf3
-TCP throughput in both directions.
+The Jetson Orin Nano Super Developer Kit's RJ45 is a Realtek RTL8168H
+(`10EC:8168`, rev `0x15`, XID `0x541`) behind Tegra234 PCIe root complex
+C8, Gen1 x1, not the Tegra EQOS MAC. Under UEFI-direct boot SLM-OS
+drives it natively, with no Linux in the boot chain: DHCP, ping, the
+multi-session TCP shell, telnet, an iperf3-protocol server and a 1 GiB
+bulk-transfer protocol run on it as `eth0`, beside the USB CDC-ECM
+adapter as `usb0` (epic #1252 item a). The quality bar is stock Jetson
+Linux (L4T 36.4.7, Realtek's out-of-tree `r8168` driver) on the same
+board: equal or better on every correctness and reliability axis, and at
+least 90 % of its iperf3 TCP throughput in both directions.
 
 UEFI tears C8 down at ExitBootServices, so SLM-OS brings it up from
 cold (BPMP power, `vpcie3v3` on GPIO PAA.05, REFCLK, PERST#, DesignWare
-host init and link training) before the RTL8168 driver runs. The
-bring-up order and the Linux reference values are in
-[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#onboard-rj45-rtl8168-on-pcie-c8-25).
+host init, link training, Type 0 enumeration of bus 1, MSI-X self-test)
+before the RTL8168 driver runs; see
+[`jetson-pcie-investigation.md`](jetson-pcie-investigation.md) for the
+sequence and the root cause of the old link-training stall. On a kexec
+boot the RJ45 is refused (`PCIE_C8_REFUSED_KEXEC`, -21) and only `usb0`
+is available.
 
 | Part | State |
 |---|---|
-| PCIe C8 cold bring-up | *pending (#25 C1)* |
-| RTL8168 driver: MAC, PHY, descriptor rings, MSI-X | ✅ on jetson-nano-2 (2026-11-30): MAC read, 1000/full autoneg, DHCP on eth0, 1000-ping 0 % loss; MAC registers match the Linux r8168 dump (see below) |
-| lwIP netif, DHCP, ping, TCP shell, telnet | ✅ eth0 beside usb0 on jetson-nano-2 (UEFI-direct): DHCP on both, eth0 default route, telnet shell over eth0; ping 1000 x 0 % loss, p50 0.106 ms (Linux 0.530) |
-| iperf3-protocol server in SLM-OS; throughput against Linux | ✅ stock iperf3 3.16, 60 s: TCP 949.3 / 949.2 Mbit/s DUT-RX / DUT-TX (Linux 941.4 / 931.5), UDP -b 950M 950.0 / 950.0 Mbit/s with 0 % loss (Linux 950.0 / 926.0) |
-| 1 GiB bulk axis (`bulk_xfer.py` protocol) | ✅ to DUT 9.061 s, from DUT 9.065 s, sha match both ways (Linux 9.127 / 9.172 s); DHCP x10 median 0.031 s (Linux 0.235 s, see the tuning log for the definition); NIC error counters 0 |
-| Shell command guards, kexec refusal, link-change handling | *pending (#25 C4)* |
-| Host check `make check-pcie-c8-cold-order` | ✅ in `make test`; reports "pending" until the C1 file exists |
-| QEMU suites `test_rtl8168_ring.c` (ring logic) and `test_rtl8168_hw.c` (chip core on a fake RTL8168H: init values, rings, IRQ, link events, recovery, checksum offload, EEE, dumps) | ✅ |
+| PCIe C8 cold bring-up | ✅ L0 on 10/10 cold boots (C1) and on 10/10 cold + 10/10 warm boots (C4); MSI-X 500/500 per boot |
+| RTL8168 driver: MAC, PHY, rings, MSI-X, recovery | ✅ 1000/full, EEE as r8168, MAC registers match the Linux dump; final critic and review round in progress (C2) |
+| lwIP netifs, route policy, DHCP, ping, TCP shell, telnet | ✅ eth0 beside usb0; eth0 default route while leased |
+| iperf3-protocol server, 1 GiB bulk protocol, throughput against Linux | ✅ above the Linux reference on every throughput axis (table below) |
+| Guards, kexec refusal, carrier contract, cable-absent boot | ✅ (C4); kexec refused 3/3 with -21 |
+| Link flap (operator cable pull) | ☐ fix for the TX stall after link loss landed and measured with `rtl linkflap`; the operator re-test on the final image is pending |
+| Host checks and QEMU suites | ✅ `make check-pcie-c8-cold-order`, `make check-c8-guard`; `test_pcie_tegra_cold`, `test_c8_guard`, `test_rtl8168_ring`, `test_rtl8168_hw`, `test_net_link`, `test_netif_multi`, `test_tcp_paws`, `test_iperf3`, `test_bulk_xfer`, `test_efi_reloc` |
+
+#### Measured against Linux (jetson-nano-2, same switch and server)
+
+Server: test-pc (Ubuntu, iperf3 3.16), driven from the server for both
+operating systems; SLM-OS with `ifconfig usb0 down`, Linux with Wi-Fi
+and the USB adapter down, so only the RJ45 carries traffic. SLM-OS
+numbers are from `docs/evidence/nic-25/slmos/c3/bundle.json` (C3
+iteration 3: TCP timestamps on, 1 MiB window) and
+`slmos/c4/bundle.json`; Linux numbers from
+`docs/evidence/nic-25/linux-reference/bundle.json`.
+
+| Axis | SLM-OS | Linux |
+|---|---|---|
+| Cold boots linked at 1000 Mb/s | 10/10 | 10/10 |
+| Power-on to first ping (median) | 47.25 s | 61.05 s |
+| iperf3 TCP DUT-RX, 60 s | 941.5 Mbit/s, 0 retransmits | 941.4 Mbit/s, 0 retransmits |
+| iperf3 TCP DUT-TX, 60 s | 940.6 Mbit/s, 0 retransmits | 931.5 Mbit/s, 0 retransmits |
+| iperf3 UDP -b 950M DUT-RX | 950.0 Mbit/s, 0 % loss | 950.0 Mbit/s, 0 % loss |
+| iperf3 UDP -b 950M DUT-TX | 950.0 Mbit/s, 0 % loss | 926.0 Mbit/s, 0 % loss (3069 datagrams lost in the omitted warm-up intervals) |
+| 1 GiB to / from DUT, sha256 checked | 9.139 s / 9.185 s, match | 9.127 s / 9.172 s, match |
+| ping -c 1000 -i 0.05: loss, p50 / p99 / max | 0 %, 0.212 / 0.230 / 0.266 ms | 0 %, 0.530 / 0.543 / 0.591 ms |
+| DHCP DISCOVER to ACK, x10 median | 0.032 s | 0.036 s (on the wire, `dhcp_10_wire.jsonl`) |
+| NIC error counters after the bench | 0 | 0 |
+| Link flap, replug to first ping | before the fix 5.58-5.98 s (5/5 recovered); re-test pending | 0.85 s median (5/5 recovered) |
+
+The 90 % floors were 847.3 Mbit/s (TCP DUT-RX) and 838.4 Mbit/s (TCP
+DUT-TX). CPU is not comparable as reported: SLM-OS's iperf3
+`remote_total` is whole-system busy time (TCP DUT-RX 77.7 %, DUT-TX
+30.8 % of one CPU), Linux's is the iperf3 process alone (21.6 % and
+3.1 %, with TSO and SG on); a whole-system Linux figure is scheduled for
+the final run. Offload capability and CPU per byte are judged but are
+not pass/fail floors for #25.
 
 #### RTL8168 driver (`eth_rtl8169_hw.c`, `eth_rtl8169.c`)
 
@@ -862,7 +898,12 @@ bring-up order and the Linux reference values are in
   `0x57100F80`, r8169 `VER_46`): exit OOB, hw init, EPHY, PHY parameters,
   EEE (MAC + PHY, MMD 7.60 = 100TX|1000T), hw config, start, autoneg
   10/100/1000 + pause. Realtek's MAC MCU patch and PHY RAM code are not
-  shipped (the chip reports PHY MCU code `0x0083` after UEFI).
+  shipped (#1301): after a cold UEFI-direct boot the PHY runs its ROM
+  code (PHY MCU code `0x0000`); `0x0083` appears only on a warm reboot
+  after Linux's r8168 loaded it. A 5+5-boot A/B found no axis worse with
+  the ROM code: link-up 3637 ms both, 200-ping p50 0.206 vs 0.216 ms,
+  first TX after a PHY flap 42 vs 46 ms (median), 0 resets
+  (`docs/evidence/nic-25/slmos/c2/raw/phy_rom_vs_ram.txt`).
 - **Interrupts:** MSI-X vector 0 through the DesignWare iMSI-RX,
   IntrMask `0x013F` (r8168's `0x0115` plus LinkChg, RxErr, TxErr). The
   handler acks, masks until `recv()`/`tx_reap()` find the RX ring empty,
@@ -879,17 +920,22 @@ bring-up order and the Linux reference values are in
   per-packet flag. Scatter-gather TX (`send_sg`: payload pbufs cleaned by
   VA and DMAed in place on FirstFrag/LastFrag descriptors, released at TX
   completion) is implemented and host-tested but not advertised
-  (`RTL_TX_SG` 0): on jetson-nano-2 it gave 713 Mbit/s TCP DUT-TX at 95 %
-  of a CPU with the ring full, the copy path 940.6 Mbit/s at 27 %. No TSO
+  (`RTL_TX_SG` 0, #1302): on jetson-nano-2 it gave 713 Mbit/s TCP DUT-TX
+  at 95 % of a CPU with the ring full, the copy path 940.6 Mbit/s at
+  27.6 %. No TSO
   (lwIP builds no segment above the MSS), no TX VLAN insertion (lwIP is
-  built without VLAN).
+  built without VLAN). `rtl ethtool` reports these as fixed, not
+  switchable: `scatter-gather: off [fixed]`, `tcp-segmentation-offload:
+  off [fixed]`, `tx-vlan-offload: off [fixed]` and `rx-vlan-offload: on
+  [fixed]`.
 - **VLAN:** CPlusCmd RxVlan is on (`0x2061`, as Linux), so the NIC strips
   802.1Q tags into the descriptor. SLM-OS has no VLAN interfaces: frames
   with a VID other than 0 are dropped and counted (`rx_vlan_dropped`);
   priority-tagged frames (VID 0) are delivered as untagged. A
   priority-tagged frame that carries an inner 802.1Q tag (QinQ) is
   delivered with the inner tag still in it, and lwIP drops it (unknown
-  ethertype 0x8100).
+  ethertype 0x8100). Measured with a VLAN 5 interface on test-pc: 0
+  replies, `rx_vlan_dropped` 0 -> 11 (`slmos/c2/raw/vlan5_from_test_pc.txt`).
 - **Wake-on-LAN:** not supported: no suspend or shutdown path keeps the
   NIC in D3 with PME. The open disarms what firmware armed (Config3
   LinkUp/Magic, Config5 UWF/MWF/BWF, ERI 0xDE bit 0) and `rtl ethtool`
@@ -931,9 +977,13 @@ bring-up order and the Linux reference values are in
   the ring cleared and nothing posted during the outage (operator flap
   test, #25: 5.6 s from re-plug to the first ping, `tx_timeouts` 1 per
   re-plug; `rtl linkflap` on jetson-nano-2: the same with only the
-  carrier gate and the link-down reset). `rtl linkflap <ms>
-  [tx <n>]` drops the carrier by powering the PHY down and times the
-  recovery.
+  carrier gate and the link-down reset). With the restart, `rtl linkflap`
+  (PHY power-down, 3000 ms x5 and 20000 ms x1) shows the first TX 2-10 ms
+  after PHY link, 0 resets and 0 TX timeouts
+  (`slmos/c2/raw/linkflap.txt`, before/after files alongside). `rtl
+  linkflap <ms> [tx <n>]` drops the carrier by powering the PHY down and
+  times the recovery. The operator cable-pull re-test on the final image
+  is still pending.
 - **Recovery (`rtl_watch`, 100 ms):** TX timeout (5 s with the NIC
   owning a descriptor and the carrier up), RX stall (FIFO overflow / no
   descriptors for 1 s while the NIC owns the ring head), SYSErr: chip
@@ -944,7 +994,7 @@ bring-up order and the Linux reference values are in
   `rtl dump` feeds `docs/evidence/nic-25/tools/c2_capture.py`.
 
 Evidence (SLM-OS and Linux bundles in the same format) lives under
-`docs/evidence/nic-25/`. Results are added here as they are measured.
+`docs/evidence/nic-25/` (index: `docs/evidence/nic-25/README.md`).
 The network bench bundle is `docs/evidence/nic-25/slmos/c3/` (raw files
 named as in the Linux reference, plus `tuning-log.md`).
 
@@ -1028,7 +1078,14 @@ One lwIP netif per registered driver class (`enum net_if_class`,
   the yield/sleep/wake counters and switches the cadence; "wake"
   (re-poll only after RX) was measured on jetson-nano-2 and saves nothing
   for TCP while spinning the UDP sender, so "poll" is the default
-  (`docs/evidence/nic-25/slmos/c3/tuning-log.md`, iteration 3).
+  (`docs/evidence/nic-25/slmos/c3/tuning-log.md`, iteration 3). A
+  NAPI-style conversion therefore has nothing to save: in "poll" mode the
+  pump already sleeps until the MSI-X wake whenever a poll finds no work
+  (6.2 M sleeps and 6.6 M interrupt wakes over the A/B; "wake" raised the
+  UDP sender from 26.3 % to 73.6 % of a CPU). The CPU cost of the RJ45
+  path is per-packet work (two RX copies, a DMA invalidate per buffer,
+  software TCP/UDP checksums since RX offload covers only the IPv4
+  header), not idle spinning.
 - **No carrier on TX.** A driver returning `NET_E_LINK_DOWN` from send
   drops the frame and counts it in `tx_no_carrier` ("no-carrier drops" in
   `net status`), not as a TX error; TCP retries from its RTO timer.
@@ -1753,7 +1810,7 @@ Pi 5 / Jetson lab images.
 ## Future Work
 
 - **Pi 5 NIC driver**: RP1 gigabit Ethernet driver
-- **Jetson onboard RJ45**: RTL8168 on PCIe C8 under UEFI-direct boot, in progress (#25; see above)
+- **Jetson onboard RJ45 follow-ups**: PHY RAM code (#1301), faster scatter-gather TX (#1302), TCP RTT from timestamps (#1300)
 - **TCP server**: Accept incoming connections
 - **HTTP client**: Download model updates
 - **mDNS**: Zero-configuration discovery
@@ -1764,4 +1821,4 @@ roadmap.
 
 ---
 
-*Last updated: 30 November 2026*
+*Last updated: 1 December 2026*

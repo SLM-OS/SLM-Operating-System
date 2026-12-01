@@ -27,7 +27,14 @@ static bool fake_carrier;
 
 static int fake_init(void) { return 0; }
 static int fake_send(const void *buf, size_t len) { return base_drv->send(buf, len); }
-static int fake_recv(void *buf, size_t max) { return base_drv->recv(buf, max); }
+/* While set, the fake hands lwIP no frames (the base driver keeps them
+ * queued): lets a test run one net_poll before an instant SLIRP reply
+ * can complete a DHCP exchange. */
+static bool fake_rx_hold;
+static int fake_recv(void *buf, size_t max)
+{
+    return fake_rx_hold ? 0 : base_drv->recv(buf, max);
+}
 static void fake_get_mac(uint8_t mac[6]) { base_drv->get_mac(mac); }
 static bool fake_link_status(void) { return fake_carrier; }
 static void fake_tx_reap(void)
@@ -62,6 +69,7 @@ static uint32_t saved_timeout;
  * asserts return from the enclosing function, so none are used here. */
 static bool setup(bool carrier)
 {
+    fake_rx_hold = false;
     /* A failed assert returns before teardown(): put the real driver
      * back first, or the fake would wrap itself. */
     if (net_get_driver() == &fake_drv && base_drv != NULL) {
@@ -338,10 +346,16 @@ static void test_flap_after_long_bind_keeps_lease(void)
     net_set_dhcp_timeout_ms(300);
     sleep_ms(400);
 
+    /* Hold RX for the flap poll: SLIRP answers the REBOOT request at
+     * once, and without the hold its ACK is consumed in the same
+     * net_poll, before the fallback check, hiding a stale budget. */
+    fake_rx_hold = true;
     fake_irq(false);
     fake_irq(true);
     net_poll();
-    TEST_ASSERT_EQUAL_INT(0, net_dhcp_check_timeout());
+    int fired = net_dhcp_check_timeout();
+    fake_rx_hold = false;
+    TEST_ASSERT_EQUAL_INT(0, fired);
     struct net_info info;
     TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
     TEST_ASSERT_NOT_EQUAL(NET_DHCP_FAILED, info.dhcp_status);
