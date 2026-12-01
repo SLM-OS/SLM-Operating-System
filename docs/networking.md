@@ -660,7 +660,9 @@ at its prompt doesn't. Without a background driver, SLM-OS would
 only respond to inbound traffic while actively sending.
 
 `net_pump_task_entry` in `kernel/net/lwip_slm.c` loops
-`net_poll()` + `sleep_ms(10)`. The task is spawned from `main.c`
+`net_poll()`, then `yield()` after a busy poll or `task_sleep_ms(10)`
+(ended early by `net_driver_rx_wake()`) after an idle one. The task is
+spawned from `main.c`
 at boot (guarded on `ENABLE_NETWORKING` + `!ENABLE_BOOT_TESTS`) at
 `TASK_PRIORITY_IDLE` pinned to CPU 0. Pinning matches where
 peripheral IRQs land today (virtio-mmio SPI, MACB SPI), and
@@ -855,7 +857,7 @@ is available.
 | PCIe C8 cold bring-up | ✅ L0 on 10/10 cold boots (C1) and on 10/10 cold + 10/10 warm boots (C4); MSI-X 500/500 per boot |
 | RTL8168 driver: MAC, PHY, rings, MSI-X, recovery | ✅ 1000/full, EEE as r8168, MAC registers match the Linux dump; passed blind critic round 4 and slmos-review round 6 (C2) |
 | lwIP netifs, route policy, DHCP, ping, TCP shell, telnet | ✅ eth0 beside usb0; eth0 default route while leased |
-| iperf3-protocol server, 1 GiB bulk protocol, throughput against Linux | ✅ TCP and UDP at or above the Linux reference; 1 GiB to-DUT within 0.2 % of the Linux best case (table below) |
+| iperf3-protocol server, 1 GiB bulk protocol, throughput against Linux | ✅ TCP and UDP at or above the Linux reference; 1 GiB to-DUT about 0.2 % behind the Linux best case (Linux 9.127-9.320 s by boot; table below) |
 | Guards, kexec refusal, carrier contract, cable-absent boot | ✅ (C4); kexec refused 3/3 with -21 |
 | Link flap (operator cable pull) | ☐ fix for the TX stall after link loss landed and measured with `rtl linkflap`; the operator re-test on the final image is pending |
 | Host checks and QEMU suites | ✅ `make check-pcie-c8-cold-order`, `make check-c8-guard`; `test_pcie_tegra_cold`, `test_c8_guard`, `test_rtl8168_ring`, `test_rtl8168_hw`, `test_net_link`, `test_netif_multi`, `test_tcp_paws`, `test_iperf3`, `test_bulk_xfer`, `test_efi_reloc` |
@@ -882,7 +884,7 @@ to-DUT rerun with the fixed tool from
 | iperf3 TCP DUT-TX, 60 s | 940.6 Mbit/s, 0 retransmits | 931.5 Mbit/s, 0 retransmits |
 | iperf3 UDP -b 950M DUT-RX | 950.0 Mbit/s, 0 % loss | 950.0 Mbit/s, 0 % loss |
 | iperf3 UDP -b 950M DUT-TX | 950.0 Mbit/s, 0 % loss | 926.0 Mbit/s, 0 % loss (3069 datagrams lost in the omitted warm-up intervals) |
-| 1 GiB to / from DUT, sha256 checked | 9.139 s / 9.185 s, match (iteration 3); `bulk_fix/`, 3 runs, fixed tool: 9.140-9.147 s / 9.142-9.143 s, match; to-DUT within 0.2 % of the Linux best case | to-DUT 9.127-9.320 s by boot: 9.127 s (`bundle.json`, old tool; the bar) and 9.320 s median of 10 (one 9.134 s) on a later boot with the fixed tool (`bulk_fixed_tool/`; the same boot gave 9.327 s with the old tool); from-DUT 9.172 s (`bundle.json`) and 9.143 s (`bulk_fixed_tool/`); all match |
+| 1 GiB to / from DUT, sha256 checked | 9.139 s / 9.185 s, match (iteration 3); `bulk_fix/`, 3 runs, fixed tool: 9.140-9.147 s / 9.142-9.143 s, match; to-DUT about 0.2 % behind the Linux best case | to-DUT 9.127-9.320 s by boot: 9.127 s (`bundle.json`, old tool; the bar) and 9.320 s median of 10 (one 9.134 s) on a later boot with the fixed tool (`bulk_fixed_tool/`; the same boot gave 9.327 s with the old tool); from-DUT 9.172 s (`bundle.json`) and 9.143 s (`bulk_fixed_tool/`); all match |
 | ping -c 1000 -i 0.05: loss, p50 / p99 / max | 0 %, 0.212 / 0.230 / 0.266 ms | 0 %, 0.530 / 0.543 / 0.591 ms |
 | DHCP DISCOVER to ACK, x10 median | 0.032 s | 0.036 s (on the wire, `dhcp_10_wire.jsonl`) |
 | NIC error counters after the bench | 0 | 0 |
@@ -1251,10 +1253,11 @@ a 1 GiB bulk receive from about 85% to about 70%. `net rx [direct|copy]`,
 `net chksum [fast|ref]` and `net memcpy [fast|byte]` switch each one at
 run time for A/B runs; `bulk status` prints CPU 0 and all-CPU use for
 the last receive (AI scheduler builds; "n/a" without the scheduler's
-tick counters or before a receive completes). With the pool empty, each
-`net_poll()` counts one `pbuf_pool_err` whether or not a frame was
-waiting (the driver API has no "frame pending" op); lost frames are in
-`rx_dropped`. Tests: `test_net_rx_direct_path`.
+tick counters or before a receive completes). While the pool is empty,
+`pbuf_pool_err` counts one per drain-loop pass per interface (the driver
+API has no "frame pending" op, so the direct path allocates first), plus
+one per dropped frame (also counted in `rx_dropped`). Tests:
+`test_net_rx_direct_path`.
 
 The bulk sender must leave its socket send buffer to Linux autotuning.
 An explicit `SO_SNDBUF` is clamped to `net.core.wmem_max` (212992 on a

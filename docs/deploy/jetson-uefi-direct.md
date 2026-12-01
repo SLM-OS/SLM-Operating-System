@@ -418,7 +418,7 @@ variables its header lists for models and shell input.
 | Camera I2C / IMX219 | Works (#1235; see [IMX219 camera](#imx219-camera-1235)): `imx219` reads CHIP_ID 0x0219, `csidiag` captures (status=1), and Lua capture, `camera_sweep.lua`, `camera_flatfield.lua` and `demo_imx219_mnist.lua` run. Capture after a kexec boot is currently broken by an RCE `CH_SETUP` rejection; cause not established (#1296) |
 | GPU | Works (#1088). Brought up from cold during boot (see [GA10B cold bring-up](#ga10b-cold-bring-up)); the MNIST GPU pipeline (`slm.gpu_run_mnist`, `slm.model_infer_file` with `gpu use inference on`) runs on an SLM-OS-created channel. The sched and eviction GPU consumers and the operator library run on the same channel (#1092, PR #1095; see [Scheduler and eviction GPU consumers](#scheduler-and-eviction-gpu-consumers-1092)) |
 | PCIe | The generic PCIe layer has no Jetson backend (`pcie: no backend available`). PCIe C8, the only root complex SLM-OS uses on Jetson, is brought up by its own cold run (#25) |
-| Onboard RJ45 | Works (#25; see [Onboard RJ45](#onboard-rj45-rtl8168-on-pcie-c8-25)): C8 cold bring-up, RTL8168 as `eth0` beside `usb0`, DHCP, telnet, iperf3 and 1 GiB transfers at or above stock Linux. Refused on kexec boots (-21) |
+| Onboard RJ45 | Works (#25; see [Onboard RJ45](#onboard-rj45-rtl8168-on-pcie-c8-25)): C8 cold bring-up, RTL8168 as `eth0` beside `usb0`, DHCP, telnet, iperf3 TCP/UDP at or above stock Linux, 1 GiB to-DUT about 0.2 % behind its best case. Refused on kexec boots (-21) |
 | Models from disk | Works ([ADR 0002](../adr/0002-uefi-model-delivery.md), [Models on disk](#models-on-disk)): a 1.04 GiB GGUF reads in 780 ms from NVMe, 68 s from SD; 20/20 cold boots verified it, 55.6 s from power-on to `slmos>`; `slm load` takes 346 ms |
 | Memory clock | UEFI leaves EMC at 204 MHz. Right after `bpmp_init`, `main.c` asks BPMP's bandwidth manager for a 3199 MHz floor (finding 18); the rate is checked after every boot step and every 2 s after boot. `clocks` shows the rates and the check counters, `clocks emc <MHz>` requests another floor |
 
@@ -458,8 +458,11 @@ Measured on jetson-nano-2 (evidence `docs/evidence/nic-25/`): L0 and a
 working link on 10/10 cold and 10/10 warm boots; power-on to the first
 ping on the RJ45 47.25 s median (stock Linux 61.05 s); iperf3 TCP
 941.5 / 940.6 Mbit/s DUT-RX / DUT-TX, UDP 950 / 950 Mbit/s with 0 %
-loss, 1 GiB in 9.14 s / 9.19 s with matching sha256, at or above the
-Linux reference on every throughput axis. The full comparison is in
+loss (TCP and UDP at or above the Linux reference), and 1 GiB to /
+from the DUT in 9.140-9.147 s / 9.142-9.143 s with matching sha256
+(`final/slmos/bulk_fix/`). The to-DUT time is about 0.2 % behind the
+Linux best case; Linux measured 9.127-9.320 s depending on the boot.
+The full comparison is in
 [`networking.md`](../networking.md) ("Onboard RJ45"); the bring-up and
 the root cause of the old stall in
 [`jetson-pcie-investigation.md`](../jetson-pcie-investigation.md).

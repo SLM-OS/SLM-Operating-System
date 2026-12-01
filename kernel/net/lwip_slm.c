@@ -85,6 +85,7 @@ struct net_if_slot {
     bool init_failed;           /* driver init() failed; retried on re-register */
     bool attaching;             /* claimed by one net_attach_pending() caller (core lock) */
     bool admin_down;            /* `ifconfig <if> down`: no traffic, no route */
+    uint64_t rx_copy_frames;    /* frames net_poll took through the copy path */
     uint64_t bound_us;          /* net_now_us() of the last DHCP bind */
     /* DHCP phase trace, armed by net_dhcp_measure() only. */
     bool     dtr_armed;
@@ -1605,10 +1606,11 @@ static void slot_input_pbuf(struct net_if_slot *s, struct pbuf *p)
  *
  * The driver API has no "frame pending" op, so the direct path allocates
  * before it knows whether a frame is waiting: an idle poll costs one
- * pbuf_alloc/pbuf_free pair, and while the pool is empty every poll,
- * idle or not, counts one pool allocation failure (pbuf_pool_err in the
- * watchdog snapshot). pbuf_pool_err is therefore a count of polls that
- * found the pool empty, not of frames lost; rx_dropped counts those.
+ * pbuf_alloc/pbuf_free pair per interface. While the pool is empty,
+ * pbuf_pool_err (watchdog snapshot) counts one failure per drain-loop
+ * pass per attached interface, idle or not, plus one per dropped frame
+ * (slot_input_frame's own allocation; those frames are also counted in
+ * rx_dropped). It is not a count of lost frames.
  * Tests: test_net_rx_direct_path (test_net.c).
  */
 static volatile bool rx_direct = true;
@@ -1643,6 +1645,13 @@ int net_input_frame_into_stack(const uint8_t *frame, size_t len)
 int net_test_inject_rx_frame(const uint8_t *frame, size_t len)
 {
     return net_input_frame_into_stack(frame, len);
+}
+
+/* Test-only: frames net_poll took through the copy RX path on slot idx. */
+uint64_t net_test_rx_copy_frames(int idx)
+{
+    struct net_if_slot *s = slot_at(idx);
+    return s ? s->rx_copy_frames : 0;
 }
 
 /* Test-only: inject into a named interface slot. */
@@ -1719,8 +1728,9 @@ void net_poll(void) {
     /* Everything from here to the watchdog runs under the lwIP core
      * lock (#1065): the driver ops (recv fills a pool pbuf on the
      * direct path or the shared static rx_packet_buf on the copy path;
-     * send runs inside lwIP's linkoutput under the same lock), lwIP input and timers, DHCP/ping state, and the
-     * per-session TX drains. Nothing in here sleeps or yields. */
+     * send runs inside lwIP's linkoutput under the same lock), lwIP
+     * input and timers, DHCP/ping state, and the per-session TX
+     * drains. Nothing in here sleeps or yields. */
     sys_prot_t core = lwip_core_lock();
 
     for (int i = 0; i < NET_IF_COUNT; i++) {
@@ -1773,6 +1783,7 @@ void net_poll(void) {
             if (len <= 0) {
                 break;   /* nothing more buffered; wait for next tick */
             }
+            s->rx_copy_frames++;
             slot_input_frame(s, rx_packet_buf, (size_t)len);
         }
     }
@@ -1837,9 +1848,12 @@ void net_poll(void) {
  * keep running. Spawned at TASK_PRIORITY_IDLE (kernel/src/main.c) and
  * pinned to CPU 0.
  *
- * Cadence: yield() between polls when frames arrived; sleep_ms(10)
+ * Cadence: yield() between polls when frames arrived; task_sleep_ms(10)
  * only when the last poll was a no-op (#597: always sleeping capped
- * RX processing at ~100 Hz). Safe before net_init — net_poll returns
+ * RX processing at ~100 Hz). task_sleep_ms, not sleep_ms: on x86-64
+ * sleep_ms is a yield loop on the TSC that task_sleep_wake() cannot end,
+ * so net_driver_rx_wake() would be lost there (test_pump_wake_not_lost
+ * under PLATFORM=X86_64); on ARM64 sleep_ms is task_sleep_ms. Safe before net_init — net_poll returns
  * early when net_initialized is false.
  */
 /* The net_pump task, for net_driver_rx_wake(). Written once by the
@@ -1960,7 +1974,7 @@ void net_pump_task_entry(void *arg)
             yield();
         } else {
             net_pump_sleeps++;
-            sleep_ms(10);   /* net_driver_rx_wake() ends it early */
+            task_sleep_ms(10);   /* net_driver_rx_wake() ends it early */
         }
     }
 }

@@ -13,6 +13,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "slm_chksum.h"   /* slm_chksum / slm_memcpy and their switches */
+
 /* -------------------------------------------------------------------------- */
 /* Error codes                                                                 */
 /* -------------------------------------------------------------------------- */
@@ -135,9 +137,6 @@ void net_request_fast_poll(void);
  * buffer, then pbuf_take). See lwip_slm.c. */
 void net_rx_set_direct(bool direct);
 bool net_rx_get_direct(void);
-/* Checksum routine (fast or lwIP algorithm 2) and network buffer copy
- * (8-byte words or kernel memcpy) switches. */
-#include "slm_chksum.h"
 
 /* -------------------------------------------------------------------------- */
 /* Network Interface Configuration                                             */

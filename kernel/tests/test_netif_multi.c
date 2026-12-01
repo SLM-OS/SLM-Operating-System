@@ -590,14 +590,14 @@ static void test_pump_wake_not_lost(void)
     uint32_t wakes = net_get_rx_wake_count();
     net_driver_rx_wake();                 /* "IRQ" before the sleep */
     uint32_t t0 = sys_now();
-    sleep_ms(500);
+    task_sleep_ms(500);   /* what net_pump sleeps in */
     uint32_t slept = sys_now() - t0;
     net_test_set_pump_task(NULL);
     TEST_ASSERT_EQUAL_UINT32(wakes + 1, net_get_rx_wake_count());
     TEST_ASSERT_TRUE_MESSAGE(slept < 100, "wake before sleep was lost");
     /* Without a pending wake the sleep runs its course. */
     t0 = sys_now();
-    sleep_ms(30);
+    task_sleep_ms(30);
     TEST_ASSERT_TRUE(sys_now() - t0 >= 25);
     /* Mode switch round trip. */
     int m = net_pump_get_mode();
