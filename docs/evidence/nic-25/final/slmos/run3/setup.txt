@@ -1,0 +1,51 @@
+### ifconfig usb0 down @1796106822.633
+ifconfig usb0 down
+usb0 down
+slmos> 
+### net status @1796106822.637
+net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: 192.168.4.93
+    Link: connected
+    DHCP bound at: 43.680277 s (boot clock)
+    Link changes: up=1 down=0 replayed=0 driver_events=1 dhcp_restarts=0 last_ms=43625
+    RX 85 pkts 10802 bytes (dropped 0)  TX 11 pkts 1310 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+  Interface: usb0
+    IP Address: 0.0.0.0
+    Link: connected
+    DHCP bound at: 43.485934 s (boot clock)
+    Link changes: up=1 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=43439
+    RX 228 pkts 60805 bytes (dropped 0)  TX 13 pkts 1694 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+slmos> 
+### iperf3 -s @1796106828.424
+iperf3 -s
+iperf3: listening on port 5201
+slmos> 
+### bulk listen 1024 @1796106828.426
+bulk listen 1024
+bulk: listening, listening on port 5002, store 1026 MiB
+  to-DUT: 0 bytes, hashed 0, 0 us (0.0 Mbit/s) sha256 -
+  from-DUT: 0 bytes acked, 0 us (0.0 Mbit/s)
+slmos> 
+### bulk send 192.168.4.136 @1796107155.800
+bulk send 192.168.4.136
+bulk: sending to 192.168.4.136:5003 (see `bulk status`)
+slmos> 
+### bulk status @1796107164.997
+bulk status
+bulk: sent, listening on port 5002, store 1026 MiB
+  to-DUT: 1073741824 bytes, hashed 1073741824, 9303148 us (923.3 Mbit/s) sha256 eafc1e7eefa56ad20a0119d17e1012857b7182e7579eb2b5c137e4839f8a4841
+  from-DUT: 1073741824 bytes acked, 9144525 us (939.3 Mbit/s)
+slmos> 
+### iperf3d status @1796107164.998
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=4 failed=0 denied=0
+  last: 7124946264 bytes in 59999516 us (950.0 Mbit/s) retransmits=0 udp_lost=0/0 cpu=29.186%
+slmos> 
+### bulk free @1796107165.000
+bulk free
+bulk: store released
+slmos> 

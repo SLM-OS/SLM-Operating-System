@@ -1,0 +1,4 @@
+source iperf3 remote_system (scheduler running ticks over all CPUs / one CPU's wall ticks)
+busy_pct_of_one_cpu 30.43
+remote_total 30.43
+remote_user 0.00
