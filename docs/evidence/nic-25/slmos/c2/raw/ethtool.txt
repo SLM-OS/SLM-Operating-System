@@ -57,7 +57,7 @@ TX:		1024
 rx-checksumming: on
 tx-checksumming: on
 	tx-checksum-ipv4: on
-	tx-checksum-ipv6: on
+	tx-checksum-ipv6: off [fixed]
 scatter-gather: off
 	tx-scatter-gather: off
 tcp-segmentation-offload: off [fixed]

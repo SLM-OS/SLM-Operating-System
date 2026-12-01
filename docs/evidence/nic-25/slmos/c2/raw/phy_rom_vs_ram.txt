@@ -1,0 +1,328 @@
+# per boot: kind cold = power-cycled UEFI-direct boot; warm = reboot from SD Linux (r8168 loaded) into UEFI-direct SLM-OS via BootNext
+# flaps: rtl linkflap 3000 x3, each "first TX after PHY link (ms)/resets/tx_timeouts"
+boot=C1 image=60265fbe kind=cold phy_mcu_open=0x0000 phy_mcu_now=0x0000 link_up_ms_from_open=3520 speed=1000 duplex=full eee="enabled - active" ping_n=200 ping_loss_pct=0 ping_p50_ms=0.206 ping_p99_ms=0.216 flaps_txms_after_phy/resets/tx_timeouts=61/0/0,76/0/0,42/0/0
+boot=C2 image=60265fbe kind=cold phy_mcu_open=0x0000 phy_mcu_now=0x0000 link_up_ms_from_open=3637 speed=1000 duplex=full eee="enabled - active" ping_n=200 ping_loss_pct=0 ping_p50_ms=0.206 ping_p99_ms=0.214 flaps_txms_after_phy/resets/tx_timeouts=20/0/0,40/0/0,14/0/0
+boot=C3 image=60265fbe kind=cold phy_mcu_open=0x0000 phy_mcu_now=0x0000 link_up_ms_from_open=3647 speed=1000 duplex=full eee="enabled - active" ping_n=200 ping_loss_pct=0 ping_p50_ms=0.215 ping_p99_ms=0.228 flaps_txms_after_phy/resets/tx_timeouts=100/0/0,30/0/0,35/0/0
+boot=C4 image=71caee6d kind=cold phy_mcu_open=0x0000 phy_mcu_now=0x0000 link_up_ms_from_open=3637 speed=1000 duplex=full eee="enabled - active" ping_n=200 ping_loss_pct=0 ping_p50_ms=0.208 ping_p99_ms=0.220 flaps_txms_after_phy/resets/tx_timeouts=50/0/0,110/0/0,31/0/0
+boot=C5 image=71caee6d kind=cold phy_mcu_open=0x0000 phy_mcu_now=0x0000 link_up_ms_from_open=3530 speed=1000 duplex=full eee="enabled - active" ping_n=200 ping_loss_pct=0 ping_p50_ms=0.205 ping_p99_ms=0.225 flaps_txms_after_phy/resets/tx_timeouts=26/0/0,60/0/0,90/0/0
+boot=W1 image=60265fbe kind=warm phy_mcu_open=0x0083 phy_mcu_now=0x0083 link_up_ms_from_open=3637 speed=1000 duplex=full eee="enabled - active" ping_n=200 ping_loss_pct=0 ping_p50_ms=0.216 ping_p99_ms=0.233 flaps_txms_after_phy/resets/tx_timeouts=42/0/0,20/0/0,75/0/0
+boot=W2 image=60265fbe kind=warm phy_mcu_open=0x0083 phy_mcu_now=0x0083 link_up_ms_from_open=3637 speed=1000 duplex=full eee="enabled - active" ping_n=200 ping_loss_pct=0 ping_p50_ms=0.216 ping_p99_ms=0.233 flaps_txms_after_phy/resets/tx_timeouts=30/0/0,64/0/0,56/0/0
+boot=W3 image=71caee6d kind=warm phy_mcu_open=0x0083 phy_mcu_now=0x0083 link_up_ms_from_open=3826 speed=1000 duplex=full eee="enabled - active" ping_n=200 ping_loss_pct=0 ping_p50_ms=0.215 ping_p99_ms=0.234 flaps_txms_after_phy/resets/tx_timeouts=30/0/0,97/0/0,15/0/0
+boot=W4 image=71caee6d kind=warm phy_mcu_open=0x0083 phy_mcu_now=0x0083 link_up_ms_from_open=3531 speed=1000 duplex=full eee="enabled - active" ping_n=200 ping_loss_pct=0 ping_p50_ms=0.216 ping_p99_ms=0.230 flaps_txms_after_phy/resets/tx_timeouts=46/0/0,90/0/0,30/0/0
+boot=W5 image=71caee6d kind=warm phy_mcu_open=0x0083 phy_mcu_now=0x0083 link_up_ms_from_open=3727 speed=1000 duplex=full eee="enabled - active" ping_n=200 ping_loss_pct=0 ping_p50_ms=0.209 ping_p99_ms=0.233 flaps_txms_after_phy/resets/tx_timeouts=50/0/0,36/0/0,104/0/0
+
+# summary (median [min-max] over 5 boots)
+cold: phy_mcu 0x0000; link 1000/full; eee "enabled - active"; link_up_ms_from_open 3637 [3520-3647]; ping p50 0.206 [0.205-0.215] ms, p99 0.220 [0.214-0.228] ms, loss max 0.0 %; flap first TX after PHY link 42 [14-110] ms over 15 flaps, resets+tx_timeouts 0
+warm: phy_mcu 0x0083; link 1000/full; eee "enabled - active"; link_up_ms_from_open 3637 [3531-3826]; ping p50 0.216 [0.209-0.216] ms, p99 0.233 [0.230-0.234] ms, loss max 0.0 %; flap first TX after PHY link 46 [15-104] ms over 15 flaps, resets+tx_timeouts 0
+
+# raw command output per boot
+boot=C1 image=60265fbe
+    $ rtl status
+    chip:      RTL8168H/8111H, TxConfig 0x57100d00, XID 0x541, r8168 CFG_METHOD_30, r8169 VER_46
+    pci:       10ec:8168 rev 15, BAR2 0x3528004000, BAR4 0x3528000000, DevCtl 0x5010 (MRRS 4096)
+    mac:       3c:6d:66:b5:49:08
+    state:     running (init rc 0), registered yes (eth0)
+    link:      up 1000 Mb/s full duplex, pause tx on rx on (PHYstatus 0xf3), carrier on
+    link-up:   first carrier 3520 ms after the driver opened the chip
+    rings:     tx 1024 (cur 5 dirty 5) rx 1024 (cur 54), irq masked 0
+    msi:       vector 0 deliveries 560
+    phy mcu:   code version 0x0000 at open, 0x0000 now (r8168 expects 0x0083; SLM-OS loads no PHY code)
+    reset:     last link-up rc 0
+    $ rtl eee
+    EEE settings for eth0:
+    	EEE status: enabled - active
+    	Tx LPI: 12 (us)
+    	Supported EEE link modes:  100baseT/Full
+    	                           1000baseT/Full
+    	Advertised EEE link modes:  100baseT/Full
+    	                            1000baseT/Full
+    	Link partner advertised EEE link modes:  100baseT/Full
+    	                                         1000baseT/Full
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 7 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1820 ms, carrier 1878 ms, first tx done 1881 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 9 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1884 ms, carrier 1954 ms, first tx done 1960 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 8 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1616 ms, carrier 1654 ms, first tx done 1658 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+boot=C2 image=60265fbe
+    $ rtl status
+    chip:      RTL8168H/8111H, TxConfig 0x57100d00, XID 0x541, r8168 CFG_METHOD_30, r8169 VER_46
+    pci:       10ec:8168 rev 15, BAR2 0x3528004000, BAR4 0x3528000000, DevCtl 0x5010 (MRRS 4096)
+    mac:       3c:6d:66:b5:49:08
+    state:     running (init rc 0), registered yes (eth0)
+    link:      up 1000 Mb/s full duplex, pause tx on rx on (PHYstatus 0xf3), carrier on
+    link-up:   first carrier 3637 ms after the driver opened the chip
+    rings:     tx 1024 (cur 6 dirty 6) rx 1024 (cur 32), irq masked 0
+    msi:       vector 0 deliveries 539
+    phy mcu:   code version 0x0000 at open, 0x0000 now (r8168 expects 0x0083; SLM-OS loads no PHY code)
+    reset:     last link-up rc 0
+    $ rtl eee
+    EEE settings for eth0:
+    	EEE status: enabled - active
+    	Tx LPI: 12 (us)
+    	Supported EEE link modes:  100baseT/Full
+    	                           1000baseT/Full
+    	Advertised EEE link modes:  100baseT/Full
+    	                            1000baseT/Full
+    	Link partner advertised EEE link modes:  100baseT/Full
+    	                                         1000baseT/Full
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 2730 ms, carrier 2745 ms, first tx done 2750 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 6 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1744 ms, carrier 1779 ms, first tx done 1784 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 6 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1886 ms, carrier 1896 ms, first tx done 1900 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+boot=C3 image=60265fbe
+    $ rtl status
+    chip:      RTL8168H/8111H, TxConfig 0x57100d00, XID 0x541, r8168 CFG_METHOD_30, r8169 VER_46
+    pci:       10ec:8168 rev 15, BAR2 0x3528004000, BAR4 0x3528000000, DevCtl 0x5010 (MRRS 4096)
+    mac:       3c:6d:66:b5:49:08
+    state:     running (init rc 0), registered yes (eth0)
+    link:      up 1000 Mb/s full duplex, pause tx on rx on (PHYstatus 0xf3), carrier on
+    link-up:   first carrier 3647 ms after the driver opened the chip
+    rings:     tx 1024 (cur 6 dirty 6) rx 1024 (cur 42), irq masked 0
+    msi:       vector 0 deliveries 549
+    phy mcu:   code version 0x0000 at open, 0x0000 now (r8168 expects 0x0083; SLM-OS loads no PHY code)
+    reset:     last link-up rc 0
+    $ rtl eee
+    EEE settings for eth0:
+    	EEE status: enabled - active
+    	Tx LPI: 12 (us)
+    	Supported EEE link modes:  100baseT/Full
+    	                           1000baseT/Full
+    	Advertised EEE link modes:  100baseT/Full
+    	                            1000baseT/Full
+    	Link partner advertised EEE link modes:  100baseT/Full
+    	                                         1000baseT/Full
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1935 ms, carrier 2030 ms, first tx done 2035 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 9 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1660 ms, carrier 1680 ms, first tx done 1690 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 13 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1740 ms, carrier 1768 ms, first tx done 1775 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+boot=C4 image=71caee6d
+    $ rtl status
+    chip:      RTL8168H/8111H, TxConfig 0x57100d00, XID 0x541, r8168 CFG_METHOD_30, r8169 VER_46
+    pci:       10ec:8168 rev 15, BAR2 0x3528004000, BAR4 0x3528000000, DevCtl 0x5010 (MRRS 4096)
+    mac:       3c:6d:66:b5:49:08
+    state:     running (init rc 0), registered yes (eth0)
+    link:      up 1000 Mb/s full duplex, pause tx on rx on (PHYstatus 0xf3), carrier on
+    link-up:   first carrier 3637 ms after the driver opened the chip
+    rings:     tx 1024 (cur 5 dirty 5) rx 1024 (cur 48), irq masked 0
+    msi:       vector 0 deliveries 554
+    phy mcu:   code version 0x0000 at open, 0x0000 now (r8168 expects 0x0083; SLM-OS loads no PHY code)
+    reset:     last link-up rc 0
+    $ rtl eee
+    EEE settings for eth0:
+    	EEE status: enabled - active
+    	Tx LPI: 12 (us)
+    	Supported EEE link modes:  100baseT/Full
+    	                           1000baseT/Full
+    	Advertised EEE link modes:  100baseT/Full
+    	                            1000baseT/Full
+    	Link partner advertised EEE link modes:  100baseT/Full
+    	                                         1000baseT/Full
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 7 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 2400 ms, carrier 2443 ms, first tx done 2450 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 9 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1629 ms, carrier 1729 ms, first tx done 1739 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1628 ms, carrier 1656 ms, first tx done 1659 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+boot=C5 image=71caee6d
+    $ rtl status
+    chip:      RTL8168H/8111H, TxConfig 0x57100d00, XID 0x541, r8168 CFG_METHOD_30, r8169 VER_46
+    pci:       10ec:8168 rev 15, BAR2 0x3528004000, BAR4 0x3528000000, DevCtl 0x5010 (MRRS 4096)
+    mac:       3c:6d:66:b5:49:08
+    state:     running (init rc 0), registered yes (eth0)
+    link:      up 1000 Mb/s full duplex, pause tx on rx on (PHYstatus 0xf3), carrier on
+    link-up:   first carrier 3530 ms after the driver opened the chip
+    rings:     tx 1024 (cur 6 dirty 6) rx 1024 (cur 60), irq masked 0
+    msi:       vector 0 deliveries 567
+    phy mcu:   code version 0x0000 at open, 0x0000 now (r8168 expects 0x0083; SLM-OS loads no PHY code)
+    reset:     last link-up rc 0
+    $ rtl eee
+    EEE settings for eth0:
+    	EEE status: enabled - active
+    	Tx LPI: 12 (us)
+    	Supported EEE link modes:  100baseT/Full
+    	                           1000baseT/Full
+    	Advertised EEE link modes:  100baseT/Full
+    	                            1000baseT/Full
+    	Link partner advertised EEE link modes:  100baseT/Full
+    	                                         1000baseT/Full
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 2210 ms, carrier 2230 ms, first tx done 2236 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 2151 ms, carrier 2201 ms, first tx done 2211 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 2220 ms, carrier 2305 ms, first tx done 2310 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+boot=W1 image=60265fbe
+    $ rtl status
+    chip:      RTL8168H/8111H, TxConfig 0x57100d00, XID 0x541, r8168 CFG_METHOD_30, r8169 VER_46
+    pci:       10ec:8168 rev 15, BAR2 0x3528004000, BAR4 0x3528000000, DevCtl 0x5010 (MRRS 4096)
+    mac:       3c:6d:66:b5:49:08
+    state:     running (init rc 0), registered yes (eth0)
+    link:      up 1000 Mb/s full duplex, pause tx on rx on (PHYstatus 0xf3), carrier on
+    link-up:   first carrier 3637 ms after the driver opened the chip
+    rings:     tx 1024 (cur 6 dirty 6) rx 1024 (cur 28), irq masked 0
+    msi:       vector 0 deliveries 535
+    phy mcu:   code version 0x0083 at open, 0x0083 now (r8168 expects 0x0083; SLM-OS loads no PHY code)
+    reset:     last link-up rc 0
+    $ rtl eee
+    EEE settings for eth0:
+    	EEE status: enabled - active
+    	Tx LPI: 12 (us)
+    	Supported EEE link modes:  100baseT/Full
+    	                           1000baseT/Full
+    	Advertised EEE link modes:  100baseT/Full
+    	                            1000baseT/Full
+    	Link partner advertised EEE link modes:  100baseT/Full
+    	                                         1000baseT/Full
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 6 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1587 ms, carrier 1625 ms, first tx done 1629 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 7 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1587 ms, carrier 1599 ms, first tx done 1607 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 8 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1835 ms, carrier 1905 ms, first tx done 1910 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+boot=W2 image=60265fbe
+    $ rtl status
+    chip:      RTL8168H/8111H, TxConfig 0x57100d00, XID 0x541, r8168 CFG_METHOD_30, r8169 VER_46
+    pci:       10ec:8168 rev 15, BAR2 0x3528004000, BAR4 0x3528000000, DevCtl 0x5010 (MRRS 4096)
+    mac:       3c:6d:66:b5:49:08
+    state:     running (init rc 0), registered yes (eth0)
+    link:      up 1000 Mb/s full duplex, pause tx on rx on (PHYstatus 0xf3), carrier on
+    link-up:   first carrier 3637 ms after the driver opened the chip
+    rings:     tx 1024 (cur 5 dirty 5) rx 1024 (cur 30), irq masked 0
+    msi:       vector 0 deliveries 541
+    phy mcu:   code version 0x0083 at open, 0x0083 now (r8168 expects 0x0083; SLM-OS loads no PHY code)
+    reset:     last link-up rc 0
+    $ rtl eee
+    EEE settings for eth0:
+    	EEE status: enabled - active
+    	Tx LPI: 12 (us)
+    	Supported EEE link modes:  100baseT/Full
+    	                           1000baseT/Full
+    	Advertised EEE link modes:  100baseT/Full
+    	                            1000baseT/Full
+    	Link partner advertised EEE link modes:  100baseT/Full
+    	                                         1000baseT/Full
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 2390 ms, carrier 2410 ms, first tx done 2420 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 2090 ms, carrier 2148 ms, first tx done 2154 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 6 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 2160 ms, carrier 2210 ms, first tx done 2216 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+boot=W3 image=71caee6d
+    $ rtl status
+    chip:      RTL8168H/8111H, TxConfig 0x57100d00, XID 0x541, r8168 CFG_METHOD_30, r8169 VER_46
+    pci:       10ec:8168 rev 15, BAR2 0x3528004000, BAR4 0x3528000000, DevCtl 0x5010 (MRRS 4096)
+    mac:       3c:6d:66:b5:49:08
+    state:     running (init rc 0), registered yes (eth0)
+    link:      up 1000 Mb/s full duplex, pause tx on rx on (PHYstatus 0xf3), carrier on
+    link-up:   first carrier 3826 ms after the driver opened the chip
+    rings:     tx 1024 (cur 5 dirty 5) rx 1024 (cur 32), irq masked 0
+    msi:       vector 0 deliveries 538
+    phy mcu:   code version 0x0083 at open, 0x0083 now (r8168 expects 0x0083; SLM-OS loads no PHY code)
+    reset:     last link-up rc 0
+    $ rtl eee
+    EEE settings for eth0:
+    	EEE status: enabled - active
+    	Tx LPI: 12 (us)
+    	Supported EEE link modes:  100baseT/Full
+    	                           1000baseT/Full
+    	Advertised EEE link modes:  100baseT/Full
+    	                            1000baseT/Full
+    	Link partner advertised EEE link modes:  100baseT/Full
+    	                                         1000baseT/Full
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 7 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1690 ms, carrier 1713 ms, first tx done 1720 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 2010 ms, carrier 2104 ms, first tx done 2107 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 6 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1585 ms, carrier 1595 ms, first tx done 1600 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+boot=W4 image=71caee6d
+    $ rtl status
+    chip:      RTL8168H/8111H, TxConfig 0x57100d00, XID 0x541, r8168 CFG_METHOD_30, r8169 VER_46
+    pci:       10ec:8168 rev 15, BAR2 0x3528004000, BAR4 0x3528000000, DevCtl 0x5010 (MRRS 4096)
+    mac:       3c:6d:66:b5:49:08
+    state:     running (init rc 0), registered yes (eth0)
+    link:      up 1000 Mb/s full duplex, pause tx on rx on (PHYstatus 0xf3), carrier on
+    link-up:   first carrier 3531 ms after the driver opened the chip
+    rings:     tx 1024 (cur 8 dirty 8) rx 1024 (cur 42), irq masked 0
+    msi:       vector 0 deliveries 552
+    phy mcu:   code version 0x0083 at open, 0x0083 now (r8168 expects 0x0083; SLM-OS loads no PHY code)
+    reset:     last link-up rc 0
+    $ rtl eee
+    EEE settings for eth0:
+    	EEE status: enabled - active
+    	Tx LPI: 12 (us)
+    	Supported EEE link modes:  100baseT/Full
+    	                           1000baseT/Full
+    	Advertised EEE link modes:  100baseT/Full
+    	                            1000baseT/Full
+    	Link partner advertised EEE link modes:  100baseT/Full
+    	                                         1000baseT/Full
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1830 ms, carrier 1870 ms, first tx done 1876 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1585 ms, carrier 1671 ms, first tx done 1675 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 13 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1841 ms, carrier 1865 ms, first tx done 1871 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+boot=W5 image=71caee6d
+    $ rtl status
+    chip:      RTL8168H/8111H, TxConfig 0x57100d00, XID 0x541, r8168 CFG_METHOD_30, r8169 VER_46
+    pci:       10ec:8168 rev 15, BAR2 0x3528004000, BAR4 0x3528000000, DevCtl 0x5010 (MRRS 4096)
+    mac:       3c:6d:66:b5:49:08
+    state:     running (init rc 0), registered yes (eth0)
+    link:      up 1000 Mb/s full duplex, pause tx on rx on (PHYstatus 0xf3), carrier on
+    link-up:   first carrier 3727 ms after the driver opened the chip
+    rings:     tx 1024 (cur 5 dirty 5) rx 1024 (cur 33), irq masked 0
+    msi:       vector 0 deliveries 539
+    phy mcu:   code version 0x0083 at open, 0x0083 now (r8168 expects 0x0083; SLM-OS loads no PHY code)
+    reset:     last link-up rc 0
+    $ rtl eee
+    EEE settings for eth0:
+    	EEE status: enabled - active
+    	Tx LPI: 12 (us)
+    	Supported EEE link modes:  100baseT/Full
+    	                           1000baseT/Full
+    	Advertised EEE link modes:  100baseT/Full
+    	                            1000baseT/Full
+    	Link partner advertised EEE link modes:  100baseT/Full
+    	                                         1000baseT/Full
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 6 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1576 ms, carrier 1619 ms, first tx done 1626 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 6 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1590 ms, carrier 1620 ms, first tx done 1626 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+    $ rtl linkflap 3000
+    rtl: linkflap down 3000 ms (carrier lost after 5 ms), posted 0 of 0 while down (last rc 0)
+    rtl: linkflap after power-up: phy up 1835 ms, carrier 1934 ms, first tx done 1939 ms (0 = not within 10 s); resets +0, tx_timeouts +0

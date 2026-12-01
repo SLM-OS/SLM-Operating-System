@@ -1,0 +1,20 @@
+### DUT before
+rx_packets 303 rx_bytes 34105 tx_packets 218 tx_bytes 22130
+rx_errors 0 rx_crc_errors 0 rx_length_errors 0 rx_dropped 0 rx_vlan_dropped 0 rx_csum_hw_bad 0 rx_budget_stops 0
+### ping 10.55.0.2 on vlan5
+5 packets transmitted, 0 received, 100% packet loss, time 4097ms
+pipe 3
+### ARP for 192.168.4.93 on vlan5
+vlan_arp: sent 5 ARP requests for 192.168.4.93 on vlan5, replies 0
+3: vlan5@enp3s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default qlen 1000
+    link/ether 30:56:0f:22:02:4a brd ff:ff:ff:ff:ff:ff
+    RX:  bytes packets errors dropped  missed   mcast           
+             0       0      0       0       0       0 
+    TX:  bytes packets errors dropped carrier collsns           
+          5706      50      0       0       0       0 
+vlan5 deleted
+### test-pc vlan5 left behind? (expect nothing)
+Device "vlan5" does not exist.
+### DUT after
+rx_packets 329 rx_bytes 37455 tx_packets 218 tx_bytes 22130
+rx_errors 0 rx_crc_errors 0 rx_length_errors 0 rx_dropped 0 rx_vlan_dropped 11 rx_csum_hw_bad 0 rx_budget_stops 0

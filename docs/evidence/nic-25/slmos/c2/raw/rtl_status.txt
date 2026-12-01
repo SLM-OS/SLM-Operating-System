@@ -3,7 +3,8 @@ pci:       10ec:8168 rev 15, BAR2 0x3528004000, BAR4 0x3528000000, DevCtl 0x5010
 mac:       3c:6d:66:b5:49:08
 state:     running (init rc 0), registered yes (eth0)
 link:      up 1000 Mb/s full duplex, pause tx on rx on (PHYstatus 0xf3), carrier on
-rings:     tx 1024 (cur 7639173 dirty 7639173) rx 1024 (cur 5223897), irq masked 0
-msi:       vector 0 deliveries 1616421
+link-up:   first carrier 3530 ms after the driver opened the chip
+rings:     tx 1024 (cur 7639225 dirty 7639225) rx 1024 (cur 5224044), irq masked 0
+msi:       vector 0 deliveries 1625091
 phy mcu:   code version 0x0000 at open, 0x0000 now (r8168 expects 0x0083; SLM-OS loads no PHY code)
 reset:     last link-up rc 0
