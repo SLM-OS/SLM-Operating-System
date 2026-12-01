@@ -384,6 +384,7 @@ to the next boot option.
 | `make check-cam-i2c-cold-order` | The cam_i2c cold sequence reaches BPMP and the controller only through its ops table, and `main.c` / `imx219.c` call the right entry points (#1235) |
 | `make check-pcie-c8-cold-order` | The PCIe C8 cold bring-up order (#25): `vpcie3v3` (PAA.05) enabled and REFCLK un-overridden before PERST# release, the block powered before the first C8 MMIO access and the power predicate tested first, and the boot hook called once after `bpmp_init`, deciding UEFI-direct only; the self-test (`scripts/tests/test-check-pcie-c8-cold-order.sh`) shows each rule failing when its order is reversed |
 | `make check-c8-guard` | C8 MMIO is reached only through the C8 power guard (`pcie_c8_guard.h`), whose refusals return distinct codes (#25) |
+| `make check-nic25-wiring` | Two #25 call sites no QEMU test reaches: `efi_stub_entry` re-checks the caches-on prerelocation with `efi_prereloc_final()` after ExitBootServices, before the decision is published and the copy runs; lwIP's `tcp_in.c` drops a PAWS-failing segment with an ACK (`tcp_paws_drop`) |
 | `make check-imx219-session` | Every IMX219 register write goes through `imx219_session_write_table`, and every public `imx219_*` function is a thin locking wrapper except the three bus-level ones (`imx219_cam_bus_rc_from_init`, `_is_wedged`, `_note_boot_bring_up`); within `imx219.c`, the cam_i2c bring-up is reached only from `imx219_cam_bus_check` and `imx219_power_on_hw` (#1235) |
 
 `scripts/qemu-uefi-boot.sh` is the script behind `test-qemu-uefi`; it

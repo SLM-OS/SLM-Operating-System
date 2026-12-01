@@ -158,6 +158,15 @@ static uint32_t m_read(uintptr_t a)
         if (m_no_ep) {
             return 0xFFFFFFFFu;
         }
+        /* The endpoint sits directly below the root port, so it answers
+         * only Type 0 config requests (iATU region 0 type CFG0 = 4); a
+         * Type 1 request (CFG1 = 5, the pre-#25 probe's bug) gets an
+         * Unsupported Request and reads all-ones, as on hardware. */
+        uint32_t ctrl1 = 0;
+        (void)reg_get(M_ATU + 0x00, &ctrl1);
+        if ((ctrl1 & 0x1Fu) != 0x4u) {
+            return 0xFFFFFFFFu;
+        }
         return ep_cfg((uint32_t)(a - M_CFG) & 0xFFFu);
     }
     if (a == M_APPL + 0xD0) {
@@ -614,6 +623,20 @@ static void test_c8_dt_supplies_layout(void)
 
 /* The iMSI-RX target page is a whole page of the kernel image, below the
  * PMM heap, and the allocator never returns it. */
+/* #25 C1: bus 1 holds the endpoint itself, so its config requests are
+ * Type 0 (iATU region 0 type CFG0); the old probe used Type 1 (CFG1) and
+ * every endpoint read came back all-ones. */
+static void test_c8_bus1_config_requests_are_type0(void)
+{
+    mock_reset();
+    struct tegra_pcie_c8_result r;
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_cold_run_ops(&mock_ops, NULL, &r));
+    uint32_t ctrl1 = 0xFFu;
+    TEST_ASSERT_TRUE(reg_get(M_ATU + 0x00, &ctrl1));
+    TEST_ASSERT_EQUAL_HEX32(0x4u, ctrl1 & 0x1Fu);
+    TEST_ASSERT_EQUAL_HEX32(0x816810ECu, r.ep_id);
+}
+
 static void test_c8_msi_page_reserved_from_pmm(void)
 {
     uintptr_t page = (uintptr_t)tegra_pcie_c8_msi_page();
@@ -784,6 +807,7 @@ int test_suite_pcie_tegra_cold(void)
     RUN_TEST(test_c8_boot_hook_decision);
     RUN_TEST(test_c8_dump_formats_match_linux_capture);
     RUN_TEST(test_c8_dt_supplies_layout);
+    RUN_TEST(test_c8_bus1_config_requests_are_type0);
     RUN_TEST(test_c8_msi_page_reserved_from_pmm);
     RUN_TEST(test_c8_power_off_waits_for_endpoint_access);
     RUN_TEST(test_c8_power_off_drain_timeout_refuses);

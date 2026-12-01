@@ -60,8 +60,8 @@ Match or beat stock Jetson Linux on the same board on every correctness and reli
 - ☐ C4 blind-critic round (waits for the re-test evidence)
 
 ### C5 — Tests and documentation
-- ✅ Host checks `make check-pcie-c8-cold-order` and `make check-c8-guard`, plus QEMU suites for the ring, chip core, C8 cold run, guard, link, netifs, PAWS, iperf3, bulk and EFI relocation
-- ☐ Regression-test audit (each fix shown to fail its test when reverted), in progress: `docs/evidence/nic-25/slmos/c5/regression-audit.md`
+- ✅ Host checks `make check-pcie-c8-cold-order` (`--strict`), `make check-c8-guard` and `make check-nic25-wiring`, plus QEMU suites for the ring, chip core, C8 cold run, guard, link, netifs, PAWS, iperf3, bulk and EFI relocation
+- ✅ Regression-test audit: every fix fails a test when it is reverted, 30 rows. Three gaps were closed during the audit: the Type 0 config mock, the post-EBS re-check and PAWS call sites, and the flap-after-long-lease test (`docs/evidence/nic-25/slmos/c5/regression-audit.md`). Side finding: #1303
 - ✅ Docs: `docs/networking.md`, `docs/jetson-pcie-investigation.md`, `docs/deploy/jetson-uefi-direct.md`, fact sheets, `CLAUDE.md`
 
 ### Final integration
