@@ -147,8 +147,9 @@ struct net_tx_seg {
 };
 /* send_sg return value: the driver DMAs straight from the segments and
  * keeps them until TX completion; it must then call
- * net_driver_tx_release(token) from tx_reap() (net_poll, lwIP core lock
- * held), exactly once per NET_TX_HELD. */
+ * net_driver_tx_release(token) exactly once per NET_TX_HELD, in net_poll
+ * context with the lwIP core lock held: from tx_reap(), or from send() /
+ * send_sg() when they reclaim completed descriptors on a full ring. */
 #define NET_TX_HELD 1
 void net_driver_tx_release(void *token);
 

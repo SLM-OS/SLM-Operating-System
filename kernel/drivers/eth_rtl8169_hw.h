@@ -385,6 +385,7 @@ struct rtl_stats {
     uint64_t rx_errors, rx_crc_errors, rx_length_errors, rx_dropped;
     uint64_t rx_vlan_dropped, rx_csum_hw_bad, rx_budget_stops;
     uint64_t tx_busy, tx_doorbell_kicks, tx_csum_offloaded, tx_sg_frames, tx_sg_flattened;
+    uint64_t tx_pend_overflow;
     uint64_t irqs, irqs_spurious, irq_rx_fifo_over, irq_rx_desc_unavail;
     uint64_t irq_syserr, irq_linkchg, irq_rx_err, irq_tx_err;
     uint64_t link_up_events, link_down_events;
@@ -421,11 +422,13 @@ struct rtl_dev {
     /* Scatter-gather (optional, NULL = copy only): the caller's token per
      * TX slot (set at a held frame's last descriptor), tokens of frames
      * dropped by a reset waiting for release, and the release callback
-     * (net_driver_tx_release), called only from rtl_dev_tx_reap /
-     * rtl_dev_tx_drop_held, i.e. from net_poll. */
+     * (net_driver_tx_release), called only from net_poll context with the
+     * lwIP core lock held: rtl_dev_tx_reap, rtl_dev_tx_drop_held, and the
+     * reclaim inside rtl_dev_send / rtl_dev_send_sg on a full ring. */
     void    **tx_token;          /* tx.count */
-    void    **tx_pend;           /* tx.count */
+    void    **tx_pend;           /* tx_pend_cap entries */
     uint32_t  tx_pend_n;
+    uint32_t  tx_pend_cap;       /* 2 x tx.count: a second reset before a reap still fits */
     void    (*tx_release)(void *token);
     struct rtl_hw_cfg cfg;
     uint8_t  mac[6];
@@ -490,9 +493,11 @@ struct rtl_tx_seg {
 };
 int      rtl_dev_send_sg(struct rtl_dev *dev, const struct rtl_tx_seg *segs, uint32_t nseg,
                          size_t total, void *token);
-/* Release every held token without touching the chip (C8 gone, device
- * down or dead): pending ones and those of frames still in the ring,
- * which is emptied. Takes the data-path token; net_poll context. */
+/* Release every held token without touching the chip: pending ones and
+ * those of frames still in the ring, which is emptied. Only call it when
+ * the NIC can no longer DMA (C8 endpoint quiesced, see
+ * tegra_pcie_c8_endpoint_quiesced); refuses while the device is RUNNING.
+ * Takes the data-path token; net_poll context. */
 void     rtl_dev_tx_drop_held(struct rtl_dev *dev);
 
 /* Diagnostic access (shell): holds the data-path token so the ERI / OCP
@@ -544,6 +549,7 @@ struct rtl_reopen {
     uint32_t tried_gen;          /* generation of the last attempt */
     uint32_t attempts;           /* failed attempts for tried_gen */
     uint32_t next_ms;            /* earliest retry */
+    bool     forced;             /* `rtl reset` asked: log the outcome */
 };
 enum rtl_reopen_act {
     RTL_REOPEN_NONE = 0,         /* nothing to do this period */
@@ -551,12 +557,34 @@ enum rtl_reopen_act {
     RTL_REOPEN_MARK_DOWN,        /* C8 not usable: rtl_dev_mark_down */
     RTL_REOPEN_TRY,              /* probe + rtl_dev_open now */
 };
+/* dev_running: the device is RUNNING or RESETTING. Open at the current
+ * generation but not running (down or dead) means TRY. */
 enum rtl_reopen_act rtl_reopen_decide(struct rtl_reopen *r, bool c8_usable, uint32_t gen,
-                                      uint32_t now_ms);
+                                      bool dev_running, uint32_t now_ms);
 /* Record an attempt's result. Returns true when it should be logged. */
 bool rtl_reopen_done(struct rtl_reopen *r, uint32_t gen, bool ok, uint32_t now_ms);
-/* `rtl reset` on a closed chip: allow an immediate attempt. */
+/* `rtl reset` on a closed, down or dead chip: allow an immediate attempt
+ * (its outcome is logged). */
 void rtl_reopen_force(struct rtl_reopen *r, uint32_t now_ms);
+
+/*
+ * One re-open attempt for generation `gen`: take a C8 bracket, then the
+ * data-path token; mark the device down, re-enable register access
+ * (clear_lost), re-probe and rebind; release the token; open (which
+ * records its result with rtl_reopen_done); release the bracket. A
+ * failed bracket or probe counts as a failed attempt; a busy token does
+ * not. The glue supplies the ops; QEMU tests supply fakes.
+ */
+struct rtl_reopen_ops {
+    bool (*begin)(void);          /* tegra_pcie_c8_access_begin */
+    void (*end)(void);
+    void (*clear_lost)(void);
+    bool (*probe)(void);          /* BAR2 + rtl_hw_bind + identify, token held */
+    int  (*open)(uint32_t gen);   /* rtl_dev_open + rtl_reopen_done */
+    void (*log_probe_failure)(uint32_t gen, uint32_t attempts);
+};
+int rtl_reopen_run(struct rtl_dev *dev, struct rtl_reopen *r, const struct rtl_reopen_ops *ops,
+                   uint32_t gen, uint32_t now_ms);
 
 /* C8 went away under the driver (powered off): no register access;
  * state DOWN, carrier reported down once. A later rtl_dev_open restarts. */

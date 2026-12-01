@@ -870,16 +870,30 @@ bring-up order and the Linux reference values are in
   `net_pump`. RX drops for lack of buffers reach
   `net_stats_rx_no_buffers_inc()` from `tx_reap()`.
 - **Offloads:** TX checksums (IPv4 header, TCP/UDP over IPv4 and IPv6;
-  the driver seeds the pseudo-header sum like Linux's CHECKSUM_PARTIAL)
-  and RX checksum checking (bad frames dropped) via
-  `NET_DRV_F_*_CSUM_*`. No scatter-gather (one contiguous frame per
-  `send()`), no TSO.
+  the driver seeds the pseudo-header sum like Linux's CHECKSUM_PARTIAL,
+  in its own copy of the header segment), `NET_DRV_F_TX_CSUM_*`. RX: the
+  NIC checks every frame and frames it flags bad are dropped; the stack
+  skips only the IPv4 header check (`NET_DRV_F_RX_CSUM_IP`), because the
+  NIC cannot check TCP/UDP inside IP fragments and the contract has no
+  per-packet flag. Scatter-gather TX through `send_sg`: payload pbufs
+  are cleaned by VA and DMAed in place on FirstFrag/LastFrag
+  descriptors, released at TX completion. No TSO (lwIP builds no segment
+  above the MSS), no TX VLAN insertion (lwIP is built without VLAN).
 - **DMA:** rings and tally block in the NC region, packet buffers
   cacheable with DC CVAC / CIVAC.
 - **C8 power:** every BAR2 access is bracketed by
-  `tegra_pcie_c8_access_begin()/_end()`; C8 power-off clears its flags
-  and waits for open brackets before PERST#. After `c8 off; c8 up` the
-  `rtl_watch` task re-opens the chip (C8 generation counter).
+  `tegra_pcie_c8_access_begin()/_end()`, which opens only once a cold
+  run enumerated the NIC and passed the MSI-X self-test (not after
+  `c8 up noenum|noirq`, a retrain or a failed enumeration). C8
+  power-off, host init and retrain clear the flags and wait for open
+  brackets before PERST#; after 200 ms they refuse with
+  `TEGRA_PCIE_ERR_BUSY` and leave C8 up. Held TX segments go back to
+  lwIP only once the endpoint is quiesced (PERST# and clocks off) or
+  after the next open's chip reset. After `c8 up` the `rtl_watch` task
+  re-opens the chip (C8 generation counter, `rtl_reopen_decide`: one
+  attempt per generation, backoff to 5 s, at most 6); a chip left down
+  or dead at the same generation is re-opened too, and `rtl reset`
+  forces an attempt.
 - **Recovery (`rtl_watch`, 100 ms):** TX timeout (5 s with the NIC
   owning a descriptor and the link up), RX stall (FIFO overflow / no
   descriptors for 1 s while the NIC owns the ring head), SYSErr: chip

@@ -305,7 +305,7 @@ static uint8_t *t_txb[T_TX];
 static uint8_t *t_rxb[T_RX];
 static uint16_t t_txlen[T_TX];
 static void *t_txtok[T_TX];
-static void *t_txpend[T_TX];
+static void *t_txpend[2u * T_TX];
 static struct rtl_dev dev;
 static int released;
 static void *last_released;
@@ -375,6 +375,7 @@ static void dev_setup(void)
     memset(t_txpend, 0, sizeof(t_txpend));
     dev.tx_token = t_txtok;
     dev.tx_pend = t_txpend;
+    dev.tx_pend_cap = 2u * T_TX;
     dev.tx_release = on_release;
     released = 0;
     last_released = NULL;
@@ -1368,11 +1369,15 @@ static void test_rtl_held_frames_released_after_reset_and_when_down(void)
     (void)rtl_dev_tx_reap(&dev);
     TEST_ASSERT_EQUAL_INT(1, released);              /* from net_poll's reap */
     TEST_ASSERT_EQUAL_PTR(&t1, last_released);
-    /* C8 gone: tx_reap gives held segments back without register access. */
+    /* Down (C8 power-off draining, or refused): the NIC may still own the
+     * segments, so tx_reap keeps them; only an explicit drop (glue: once
+     * the endpoint is quiesced) gives them back, with no register access. */
     TEST_ASSERT_EQUAL_INT(RTL_TX_HELD, rtl_dev_send_sg(&dev, segs, 2, 154, &t2));
     rtl_dev_mark_down(&dev);
     uint32_t n = nic.mmio_accesses;
     (void)rtl_dev_tx_reap(&dev);
+    TEST_ASSERT_EQUAL_INT(1, released);
+    rtl_dev_tx_drop_held(&dev);
     TEST_ASSERT_EQUAL_INT(2, released);
     TEST_ASSERT_EQUAL_PTR(&t2, last_released);
     TEST_ASSERT_EQUAL_UINT32(n, nic.mmio_accesses);
@@ -1395,33 +1400,40 @@ static void test_rtl_reopen_policy(void)
     struct rtl_reopen r;
     memset(&r, 0, sizeof(r));
     /* First open at generation 1. */
-    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 1, 0));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 1, true, 0));
     TEST_ASSERT_FALSE(rtl_reopen_done(&r, 1, true, 0));
-    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_WATCH, rtl_reopen_decide(&r, true, 1, 100));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_WATCH, rtl_reopen_decide(&r, true, 1, true, 100));
     /* C8 off: mark down, every period, nothing else. */
-    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_MARK_DOWN, rtl_reopen_decide(&r, false, 1, 200));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_MARK_DOWN, rtl_reopen_decide(&r, false, 1, true, 200));
     /* pcietrain-style retrain: link up but not usable -> still down. */
-    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_MARK_DOWN, rtl_reopen_decide(&r, false, 1, 300));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_MARK_DOWN, rtl_reopen_decide(&r, false, 1, true, 300));
     /* New generation: immediate attempt; failure is logged once, then
      * retried with backoff 200, 400, 800 ... ms. */
-    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 2, 1000));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 2, true, 1000));
     TEST_ASSERT_TRUE(rtl_reopen_done(&r, 2, false, 1000));
     TEST_ASSERT_FALSE(r.open);
-    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_NONE, rtl_reopen_decide(&r, true, 2, 1100));
-    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 2, 1200));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_NONE, rtl_reopen_decide(&r, true, 2, true, 1100));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 2, true, 1200));
     TEST_ASSERT_FALSE(rtl_reopen_done(&r, 2, false, 1200));   /* not logged again */
-    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_NONE, rtl_reopen_decide(&r, true, 2, 1500));
-    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 2, 1600));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_NONE, rtl_reopen_decide(&r, true, 2, true, 1500));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 2, true, 1600));
     for (uint32_t i = 3; i < RTL_REOPEN_MAX; i++) {
         (void)rtl_reopen_done(&r, 2, false, 2000 + i);
     }
     TEST_ASSERT_TRUE(rtl_reopen_done(&r, 2, false, 3000));     /* give-up line */
-    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_NONE, rtl_reopen_decide(&r, true, 2, 999999));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_NONE, rtl_reopen_decide(&r, true, 2, true, 999999));
     /* `rtl reset` forces a try; success is logged as a recovery. */
     rtl_reopen_force(&r, 4000);
-    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 2, 4000));
-    TEST_ASSERT_FALSE(rtl_reopen_done(&r, 2, true, 4000));     /* attempts reset by force */
-    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_WATCH, rtl_reopen_decide(&r, true, 2, 4100));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 2, true, 4000));
+    TEST_ASSERT_TRUE(rtl_reopen_done(&r, 2, true, 4000));      /* forced recovery is logged */
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_WATCH, rtl_reopen_decide(&r, true, 2, true, 4100));
+    /* Down or dead at the current generation (refused power-off, failed
+     * reset): re-open, not WATCH forever. */
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 2, false, 4200));
+    TEST_ASSERT_FALSE(r.open);
+    TEST_ASSERT_TRUE(rtl_reopen_done(&r, 2, false, 4200));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_NONE, rtl_reopen_decide(&r, true, 2, false, 4300));
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&r, true, 2, false, 4400));
 }
 
 static void test_rtl_mmd_window_restore_in_data_mode(void)
@@ -1432,6 +1444,107 @@ static void test_rtl_mmd_window_restore_in_data_mode(void)
     nic.phy_ocp[0xA41A / 2] = 0x4007;
     TEST_ASSERT_EQUAL_HEX16(0x0044, rtl_phy_mmd_read(&dev.hw, 3, 1));
     TEST_ASSERT_EQUAL_HEX16(0x4007, nic.mmd_ctl);     /* mode and device back */
+}
+
+
+/* ---- iteration 4: re-open sequence ---- */
+static bool f_lost, f_begin_ok = true, f_probe_saw_token, f_probe_saw_lost;
+static int f_opens, f_ends;
+static struct rtl_reopen f_r;
+
+static bool f_begin(void)
+{
+    return f_begin_ok;
+}
+
+static void f_end(void)
+{
+    f_ends++;
+}
+
+static void f_clear_lost(void)
+{
+    f_lost = false;
+}
+
+static bool f_probe(void)
+{
+    f_probe_saw_token = dev.dp_owner != 0;
+    f_probe_saw_lost = f_lost;
+    return !f_lost;            /* a lost bracket reads TxConfig as all-ones */
+}
+
+static int f_open(uint32_t gen)
+{
+    f_opens++;
+    int rc = rtl_dev_open(&dev);
+    (void)rtl_reopen_done(&f_r, gen, rc == RTL_OK, 0);
+    return rc;
+}
+
+static const struct rtl_reopen_ops f_ops = { f_begin, f_end, f_clear_lost, f_probe, f_open, NULL };
+
+static void test_rtl_reopen_after_lost_bracket_succeeds(void)
+{
+    dev_up();
+    memset(&f_r, 0, sizeof(f_r));
+    f_r.open = true;
+    f_r.opened_gen = 1;
+    f_lost = true;             /* a reset lost its bracket in generation 1 */
+    f_begin_ok = true;
+    f_opens = f_ends = 0;
+    TEST_ASSERT_EQUAL_INT(RTL_REOPEN_TRY, rtl_reopen_decide(&f_r, true, 2, true, 0));
+    TEST_ASSERT_EQUAL_INT(RTL_OK, rtl_reopen_run(&dev, &f_r, &f_ops, 2, 0));
+    TEST_ASSERT_FALSE(f_probe_saw_lost);       /* cleared before the probe */
+    TEST_ASSERT_TRUE(f_probe_saw_token);       /* rebind under the token */
+    TEST_ASSERT_EQUAL_INT(1, f_opens);
+    TEST_ASSERT_EQUAL_INT(1, f_ends);
+    TEST_ASSERT_TRUE(f_r.open);
+    TEST_ASSERT_EQUAL_UINT32(2, f_r.opened_gen);
+    TEST_ASSERT_EQUAL_UINT32(RTL_ST_RUNNING, dev.state);
+    TEST_ASSERT_EQUAL_UINT32(0, dev.dp_owner);
+}
+
+static void test_rtl_reopen_run_busy_and_refused(void)
+{
+    dev_up();
+    memset(&f_r, 0, sizeof(f_r));
+    f_lost = false;
+    f_opens = f_ends = 0;
+    /* A diagnostic holds the token: not an attempt, bracket released. */
+    dev.dp_owner = 3;
+    f_begin_ok = true;
+    TEST_ASSERT_EQUAL_INT(RTL_E_BUSY, rtl_reopen_run(&dev, &f_r, &f_ops, 5, 0));
+    TEST_ASSERT_EQUAL_UINT32(0, f_r.attempts);
+    TEST_ASSERT_EQUAL_INT(1, f_ends);
+    TEST_ASSERT_EQUAL_INT(0, f_opens);
+    dev.dp_owner = 0;
+    /* C8 not usable: a failed attempt, nothing touched. */
+    f_begin_ok = false;
+    uint32_t n = nic.mmio_accesses;
+    TEST_ASSERT_EQUAL_INT(RTL_E_DEAD, rtl_reopen_run(&dev, &f_r, &f_ops, 5, 0));
+    TEST_ASSERT_EQUAL_UINT32(1, f_r.attempts);
+    TEST_ASSERT_EQUAL_UINT32(n, nic.mmio_accesses);
+    TEST_ASSERT_EQUAL_INT(1, f_ends);
+    f_begin_ok = true;
+}
+
+static void test_rtl_tx_pend_overflow_is_counted(void)
+{
+    dev_up();
+    dev.tx_pend_cap = 1;
+    uint8_t full[200], hdr[54];
+    (void)build_ipv4(full, 6, 20 + 100);
+    memcpy(hdr, full, sizeof(hdr));
+    static uint8_t p1[100];
+    struct rtl_tx_seg segs[2] = { { hdr, 54 }, { p1, 100 } };
+    int t1, t2;
+    TEST_ASSERT_EQUAL_INT(RTL_TX_HELD, rtl_dev_send_sg(&dev, segs, 2, 154, &t1));
+    TEST_ASSERT_EQUAL_INT(RTL_TX_HELD, rtl_dev_send_sg(&dev, segs, 2, 154, &t2));
+    TEST_ASSERT_EQUAL_INT(RTL_OK, rtl_dev_reset(&dev, RTL_RESET_MANUAL));
+    TEST_ASSERT_EQUAL_UINT64(1, dev.st.tx_pend_overflow);
+    (void)rtl_dev_tx_reap(&dev);
+    TEST_ASSERT_EQUAL_INT(1, released);
 }
 
 static void test_rtl_tx_reap_unmasks_irq_when_rx_empty(void)
@@ -1503,5 +1616,8 @@ int test_suite_rtl8168_hw(void)
     RUN_TEST(test_rtl_diag_token_excludes_reset);
     RUN_TEST(test_rtl_reopen_policy);
     RUN_TEST(test_rtl_mmd_window_restore_in_data_mode);
+    RUN_TEST(test_rtl_reopen_after_lost_bracket_succeeds);
+    RUN_TEST(test_rtl_reopen_run_busy_and_refused);
+    RUN_TEST(test_rtl_tx_pend_overflow_is_counted);
     return UnityEnd();
 }

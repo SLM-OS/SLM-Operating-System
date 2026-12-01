@@ -120,6 +120,11 @@ void     tegra_pcie_c8_access_hold(void);
 uint32_t tegra_pcie_c8_generation(void);
 uint32_t tegra_pcie_c8_access_users(void);
 uint32_t tegra_pcie_c8_access_drain_timeouts(void);
+/* True while the endpoint is held in reset with C8's clocks gated (a
+ * completed power-down, or not powered yet in this boot): it cannot DMA,
+ * so a driver may give back buffers it had handed to it. Unlike
+ * !is_powered(), this is false during a power-down's drain window. */
+bool     tegra_pcie_c8_endpoint_quiesced(void);
 /* ---- #25 C2: endpoint access users (end) ---- */
 
 /* ------------------------------------------------------------------ */

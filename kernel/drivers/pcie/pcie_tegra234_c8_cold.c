@@ -388,6 +388,17 @@ uint32_t tegra_pcie_c8_access_drain_timeouts(void)
     return __atomic_load_n(&g_access_drain_timeouts, __ATOMIC_ACQUIRE);
 }
 
+/* The endpoint is held in reset with its clocks gated (PERST# asserted
+ * by a completed power-down, or never powered in this boot): it cannot
+ * be bus-mastering, so buffers it was given may be reused. Cleared when
+ * a bring-up starts powering C8 again. */
+static volatile uint32_t g_quiesced = 1;
+
+bool tegra_pcie_c8_endpoint_quiesced(void)
+{
+    return __atomic_load_n(&g_quiesced, __ATOMIC_ACQUIRE) != 0;
+}
+
 /* After the flags are cleared: wait until no user is inside a BAR
  * access. False after C8_ACCESS_DRAIN_US with a user still inside: the
  * caller must then refuse (restore the flags, leave C8 up). */
@@ -679,6 +690,7 @@ static int c8_power_down(const struct tegra_pcie_c8_ops *o, bool was_powered,
     if (supply_off && supply_gpio != 0) {
         (void)o->gpio_drive(supply_gpio, false);
     }
+    __atomic_store_n(&g_quiesced, 1, __ATOMIC_RELEASE);   /* #25 C2 */
     return TEGRA_PCIE_OK;
 }
 
@@ -1399,6 +1411,7 @@ static int c8_power_and_configure(const struct tegra_pcie_c8_ops *o,
 {
     int brc;
 
+    __atomic_store_n(&g_quiesced, 0, __ATOMIC_RELEASE);   /* #25 C2: powering again */
     r->ts_hook = o->counter();
     r->counter_hz = o->counter_hz();
     r->step = C8_STEP_BPMP;
@@ -1672,10 +1685,13 @@ int tegra_pcie_c8_cold_run_ops(const struct tegra_pcie_c8_ops *ops,
     if (rc == TEGRA_PCIE_OK) {
         r.step = C8_STEP_DONE;
         /* #25 C2: the endpoint becomes usable, and a new generation
-         * starts, only once enumeration and the MSI-X self-test are done
-         * (an endpoint driver re-opens after them, never in between). */
-        __atomic_store_n(&g_ready, 1, __ATOMIC_SEQ_CST);
-        __atomic_add_fetch(&g_generation, 1, __ATOMIC_ACQ_REL);
+         * starts, only once enumeration and the MSI-X self-test actually
+         * ran and passed (an endpoint driver re-opens after them, never in
+         * between). `c8 up noenum` / `noirq` leave it unusable. */
+        if (c.enumerate && c.irq_test) {
+            __atomic_store_n(&g_ready, 1, __ATOMIC_SEQ_CST);
+            __atomic_add_fetch(&g_generation, 1, __ATOMIC_ACQ_REL);
+        }
     }
     r.rc = rc;
     g_last = r;

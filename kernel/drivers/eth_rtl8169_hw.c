@@ -1204,8 +1204,12 @@ static void tx_hold_inflight(struct rtl_dev *dev)
     }
     for (uint32_t i = dev->tx.dirty; i != dev->tx.cur; i++) {
         uint32_t slot = rtl_ring_slot(&dev->tx, i);
-        if (dev->tx_token[slot] != NULL && dev->tx_pend_n < dev->tx.count) {
-            dev->tx_pend[dev->tx_pend_n++] = dev->tx_token[slot];
+        if (dev->tx_token[slot] != NULL) {
+            if (dev->tx_pend_n < dev->tx_pend_cap) {
+                dev->tx_pend[dev->tx_pend_n++] = dev->tx_token[slot];
+            } else {
+                STAT_INC(dev, tx_pend_overflow);   /* a leaked pbuf, counted */
+            }
         }
         dev->tx_token[slot] = NULL;
         dev->tx_len[slot] = 0;
@@ -1270,8 +1274,9 @@ int rtl_dev_send_sg(struct rtl_dev *dev, const struct rtl_tx_seg *segs, uint32_t
     if (sum != total) {
         return RTL_E_INVAL;
     }
-    if (dev->tx_token == NULL || nseg == 1) {
-        /* No SG support wired, or nothing to gather: copy. */
+    if (dev->tx_token == NULL || nseg == 1 || total < 60) {
+        /* No SG support wired, nothing to gather, or a runt that is
+         * padded on the copy path: copy. */
         uint8_t flat[RTL_TX_MAX_FRAME];
         size_t off = 0;
         for (uint32_t i = 0; i < nseg; i++) {
@@ -1394,11 +1399,10 @@ uint32_t rtl_dev_tx_reap(struct rtl_dev *dev)
         return 0;
     }
     if (dev_state(dev) != RTL_ST_RUNNING) {
+        /* Held segments stay held: the NIC may still own them. They are
+         * given back by the next open (after its chip reset) or by
+         * rtl_dev_tx_drop_held once the endpoint is quiesced. */
         dp_release(dev);
-        uint32_t st = dev_state(dev);
-        if (st == RTL_ST_DOWN || st == RTL_ST_DEAD) {
-            rtl_dev_tx_drop_held(dev);     /* no chip: give lwIP its pbufs back */
-        }
         return 0;
     }
     uint32_t n = tx_reap_locked(dev);
@@ -1752,13 +1756,23 @@ enum rtl_reset_reason rtl_dev_watch(struct rtl_dev *dev, uint32_t now_ms)
 }
 
 enum rtl_reopen_act rtl_reopen_decide(struct rtl_reopen *r, bool c8_usable, uint32_t gen,
-                                      uint32_t now_ms)
+                                      bool dev_running, uint32_t now_ms)
 {
     if (!c8_usable) {
         return RTL_REOPEN_MARK_DOWN;
     }
     if (r->open && gen == r->opened_gen) {
-        return RTL_REOPEN_WATCH;
+        if (dev_running) {
+            return RTL_REOPEN_WATCH;
+        }
+        /* Down or dead at the current generation (a refused power-off's
+         * drain window, a failed reset): re-open, with the usual backoff
+         * if that fails. */
+        r->open = false;
+        r->tried_gen = gen;
+        r->attempts = 0;
+        r->next_ms = now_ms;
+        return RTL_REOPEN_TRY;
     }
     if (gen != r->tried_gen) {
         r->tried_gen = gen;
@@ -1776,12 +1790,14 @@ bool rtl_reopen_done(struct rtl_reopen *r, uint32_t gen, bool ok, uint32_t now_m
 {
     r->tried_gen = gen;
     if (ok) {
-        bool retried = r->attempts != 0;
+        bool log = r->attempts != 0 || r->forced;   /* a recovery is worth a line */
         r->open = true;
         r->opened_gen = gen;
         r->attempts = 0;
-        return retried;                 /* recovery after failures is worth a line */
+        r->forced = false;
+        return log;
     }
+    r->forced = false;
     r->open = false;
     r->attempts++;
     uint32_t backoff = 200u << (r->attempts - 1u);
@@ -1791,8 +1807,45 @@ bool rtl_reopen_done(struct rtl_reopen *r, uint32_t gen, bool ok, uint32_t now_m
 
 void rtl_reopen_force(struct rtl_reopen *r, uint32_t now_ms)
 {
+    r->open = false;
     r->attempts = 0;
     r->next_ms = now_ms;
+    r->forced = true;
+}
+
+int rtl_reopen_run(struct rtl_dev *dev, struct rtl_reopen *r, const struct rtl_reopen_ops *ops,
+                   uint32_t gen, uint32_t now_ms)
+{
+    if (!ops->begin()) {
+        (void)rtl_reopen_done(r, gen, false, now_ms);
+        return RTL_E_DEAD;
+    }
+    /* The rebind (probe: BAR2, rtl_hw_bind, identify) happens with the
+     * data-path token held, so no `rtl` diagnostic or data-path call
+     * sees dev->hw half rebound; the token is given back before the open,
+     * which takes it itself. */
+    if (!rtl_dev_diag_begin(dev)) {
+        ops->end();
+        return RTL_E_BUSY;              /* not an attempt: try next period */
+    }
+    rtl_dev_mark_down(dev);
+    /* A bracket lost during an earlier sequence disabled register access;
+     * this generation's bracket is held now, so access is safe again,
+     * and it must be re-enabled before the probe reads TxConfig. */
+    ops->clear_lost();
+    bool probed = ops->probe();
+    rtl_dev_diag_end(dev);
+    int rc;
+    if (probed) {
+        rc = ops->open(gen);            /* records the result itself */
+    } else {
+        rc = RTL_E_DEAD;
+        if (rtl_reopen_done(r, gen, false, now_ms) && ops->log_probe_failure != NULL) {
+            ops->log_probe_failure(gen, r->attempts);
+        }
+    }
+    ops->end();
+    return rc;
 }
 
 void rtl_dev_mark_down(struct rtl_dev *dev)

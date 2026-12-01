@@ -137,7 +137,7 @@ static uint8_t *g_tx_buf[RTL_TX_RING_SIZE];
 static uint8_t *g_rx_buf[RTL_RX_RING_SIZE];
 static uint16_t g_tx_len[RTL_TX_RING_SIZE];
 static void *g_tx_token[RTL_TX_RING_SIZE];
-static void *g_tx_pend[RTL_TX_RING_SIZE];
+static void *g_tx_pend[2u * RTL_TX_RING_SIZE];
 
 /* -------------------------------------------------------------------------- */
 /* Register access (BAR2, Device-nGnRE through vmm.c's RTL8169 window)         */
@@ -328,7 +328,9 @@ static void rtl_msi_handler(void *arg)
 }
 
 static void rtl_link_event(bool up);
-static int rtl_reopen(void);
+static int rtl_reopen_locked(void);
+static void init_lock(void);
+static void init_unlock(void);
 
 static uint32_t now_ms(void)
 {
@@ -336,16 +338,24 @@ static uint32_t now_ms(void)
     return f != 0 ? (uint32_t)(timer_get_count() / (f / 1000u)) : 0u;
 }
 
+static bool dev_running(void)
+{
+    uint32_t st = __atomic_load_n(&g_dev.state, __ATOMIC_ACQUIRE);
+    return st == RTL_ST_RUNNING || st == RTL_ST_RESETTING;
+}
+
 static void rtl_watch_step(void)
 {
     if (!g_rtl.initialized) {
         return;
     }
-    /* Probe usability with a bracket, then decide (rtl_reopen_decide). */
+    /* g_rtl.reopen is shared with init and `rtl reset`: all three change
+     * it under init_lock. */
+    init_lock();
     bool usable = tegra_pcie_c8_access_begin();
     uint32_t gen = tegra_pcie_c8_generation();
     uint32_t now = now_ms();
-    enum rtl_reopen_act act = rtl_reopen_decide(&g_rtl.reopen, usable, gen, now);
+    enum rtl_reopen_act act = rtl_reopen_decide(&g_rtl.reopen, usable, gen, dev_running(), now);
     if (act == RTL_REOPEN_WATCH) {
         (void)rtl_dev_watch(&g_dev, now);
     }
@@ -353,12 +363,14 @@ static void rtl_watch_step(void)
         tegra_pcie_c8_access_end();
     }
     if (act == RTL_REOPEN_MARK_DOWN) {
-        /* C8 powered off or being re-trained: no register access; the
-         * carrier is reported gone once. */
+        /* C8 powered off, being re-trained or not enumerated: no register
+         * access; the carrier is reported gone once. Held TX segments stay
+         * held until the endpoint is quiesced (tx_reap) or re-opened. */
         rtl_dev_mark_down(&g_dev);
     } else if (act == RTL_REOPEN_TRY) {
-        (void)rtl_reopen();
+        (void)rtl_reopen_locked();
     }
+    init_unlock();
 }
 
 static void rtl_watch_task(void *arg)
@@ -395,6 +407,7 @@ static void rtl_rx_no_buffers(uint32_t n)
 }
 
 static bool rtl8169_probe(void);
+static bool rtl8169_probe_locked(void);
 
 /* Open (or re-open) the chip for C8 generation `gen`; access bracket
  * held by the caller. The result goes to the re-open policy, which says
@@ -450,6 +463,7 @@ static int rtl8169_drv_init_locked(void)
     g_dev.rx_no_buffers = rtl_rx_no_buffers;
     g_dev.tx_token = g_tx_token;
     g_dev.tx_pend = g_tx_pend;
+    g_dev.tx_pend_cap = 2u * RTL_TX_RING_SIZE;
     g_dev.tx_release = net_driver_tx_release;
     (void)rtl_dev_set_rings(&g_dev, g_tx_desc, RTL_TX_RING_SIZE, g_rx_desc, RTL_RX_RING_SIZE);
     memset(g_tally, 0, RTL_TALLY_BYTES);
@@ -516,22 +530,31 @@ static int rtl8169_drv_init(void)
 
 /* `c8 off; c8 up` (a new C8 generation): BAR2 from the new enumeration,
  * then the full bring-up again. */
-static int rtl_reopen(void)
+static void reopen_clear_lost(void)
 {
-    init_lock();
-    int rc = RTL_E_DEAD;
-    uint32_t gen = tegra_pcie_c8_generation();
-    /* The chip is DOWN for the re-probe: BAR2 may only be rebound then. */
-    rtl_dev_mark_down(&g_dev);
-    if (rtl8169_probe() && tegra_pcie_c8_access_begin()) {
-        rc = rtl_open_chip(gen);
-        tegra_pcie_c8_access_end();
-    } else if (rtl_reopen_done(&g_rtl.reopen, gen, false, now_ms())) {
-        WARN("rtl8168: re-probe for C8 generation %u failed, attempt %u of %u", (unsigned)gen,
-             (unsigned)g_rtl.reopen.attempts, (unsigned)RTL_REOPEN_MAX);
-    }
-    init_unlock();
-    return rc;
+    __atomic_store_n(&g_c8_lost, 0, __ATOMIC_RELEASE);
+}
+
+static void reopen_log_probe_failure(uint32_t gen, uint32_t attempts)
+{
+    WARN("rtl8168: re-probe for C8 generation %u failed, attempt %u of %u", (unsigned)gen,
+         (unsigned)attempts, (unsigned)RTL_REOPEN_MAX);
+}
+
+static const struct rtl_reopen_ops g_reopen_ops = {
+    .begin = tegra_pcie_c8_access_begin,
+    .end = tegra_pcie_c8_access_end,
+    .clear_lost = reopen_clear_lost,
+    .probe = rtl8169_probe_locked,
+    .open = rtl_open_chip,
+    .log_probe_failure = reopen_log_probe_failure,
+};
+
+/* One re-open attempt (rtl_reopen_run); init_lock held by the caller. */
+static int rtl_reopen_locked(void)
+{
+    return rtl_reopen_run(&g_dev, &g_rtl.reopen, &g_reopen_ops, tegra_pcie_c8_generation(),
+                          now_ms());
 }
 
 static int rtl8169_drv_send(const void *buf, size_t len)
@@ -560,10 +583,14 @@ static int rtl8169_drv_recv(void *buf, size_t max_len)
 static void rtl8169_drv_tx_reap(void)
 {
     if (!tegra_pcie_c8_access_begin()) {
-        /* No C8: give lwIP back the segments of frames the dead ring
-         * still referenced (no register access). */
+        /* No usable C8 (no register access). Segments of frames still in
+         * the ring go back to lwIP only once the endpoint is held in
+         * reset with its clocks gated: during a power-off's drain window,
+         * or a refused power-off, the NIC may still DMA them. */
         rtl_dev_mark_down(&g_dev);
-        rtl_dev_tx_drop_held(&g_dev);
+        if (tegra_pcie_c8_endpoint_quiesced()) {
+            rtl_dev_tx_drop_held(&g_dev);
+        }
         return;
     }
     (void)rtl_dev_tx_reap(&g_dev);
@@ -800,7 +827,7 @@ static void rtl_out(const char *fmt, ...)
     va_list ap;
     va_start(ap, fmt);
     size_t room = sizeof(g_out) - g_out_n;
-    int n = room > 1 ? uart_vsnprintf(g_out + g_out_n, room, fmt, ap) : 0;
+    int n = room > 1 ? uart_vsnprintf(g_out + g_out_n, room, fmt, ap) : -1;
     va_end(ap);
     if (n < 0 || (size_t)n >= room) {
         g_out_truncated = true;
@@ -1167,16 +1194,27 @@ int cmd_rtl(int argc, char **argv)
         return NET_E_NO_DEVICE;
     }
     bool reset = strcmp(sub, "reset") == 0;
-    if (reset && !g_rtl.reopen.open) {
-        /* A chip the watch task gave up on: try a full re-open now. */
+    if (reset && (!g_rtl.reopen.open || !dev_running())) {
+        /* A chip the watch task gave up on, or one left down or dead at
+         * the current C8 generation: try a full re-open now. */
         if (!g_rtl.initialized) {
             shell_printf("rtl: not initialised (net start first)\r\n");
             return NET_E_NOT_INIT;
         }
+        init_lock();
         rtl_reopen_force(&g_rtl.reopen, now_ms());
-        int rc = rtl_reopen();
+        int rc = rtl_reopen_locked();
+        init_unlock();
         shell_printf("rtl: re-open rc %d, state %s\r\n", rc, rtl_state_name(g_dev.state));
         return rc;
+    }
+    bool no_regs = strcmp(sub, "status") == 0 || strcmp(sub, "stats") == 0;
+    if (!reset && !no_regs && !dev_running()) {
+        /* Registers are read only from a chip that is open and running
+         * (BAR2 bound for this C8 generation). */
+        shell_printf("rtl: chip is %s; `rtl status`, `rtl stats` or `rtl reset`\r\n",
+                     rtl_state_name(g_dev.state));
+        return NET_E_NO_DEVICE;
     }
     if (!tegra_pcie_c8_access_begin()) {
         shell_printf("rtl: C8 endpoint not usable (%d)\r\n", TEGRA_PCIE_ERR_NO_LINK);
