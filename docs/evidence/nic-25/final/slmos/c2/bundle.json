@@ -1,0 +1,138 @@
+{
+ "autoneg": {
+  "samples": [
+   "on"
+  ],
+  "unit": "ethtool",
+  "value": "on"
+ },
+ "chip_version": {
+  "samples": [
+   "0x57100F80"
+  ],
+  "unit": "XID (TxConfig>>20 & 0xfcf)",
+  "value": "0x541"
+ },
+ "cplus_cmd": {
+  "samples": [
+   "0x2061"
+  ],
+  "unit": "CPlusCmd (0xE0)",
+  "value": "0x2061"
+ },
+ "intr_mask": {
+  "samples": [
+   "0x013F"
+  ],
+  "unit": "IntrMask (0x3C)",
+  "value": "0x013F"
+ },
+ "intr_mitigation": {
+  "samples": [
+   "0x5F51"
+  ],
+  "unit": "IntrMitigate (0xE2)",
+  "value": "0x5F51"
+ },
+ "link_duplex": {
+  "samples": [
+   "Full"
+  ],
+  "unit": "ethtool",
+  "value": "Full"
+ },
+ "link_speed": {
+  "samples": [
+   1000
+  ],
+  "unit": "Mb/s",
+  "value": 1000
+ },
+ "mac_address": {
+  "samples": [
+   "3c:6d:66:b5:49:08"
+  ],
+  "unit": "MAC0/MAC4",
+  "value": "3c:6d:66:b5:49:08"
+ },
+ "notes": {
+  "cpu_per_byte": "DUT-TX 940.6 Mbit/s at 31.7 %, DUT-RX 941.5 Mbit/s at 78.3 % of one CPU (iperf3 remote_total: scheduler running ticks over all CPUs, net_pump polling included); Linux 931.4 Mbit/s at 3.1 % and 941.4 at 21.6 % (iperf3 process time only, TSO/SG on)",
+  "intr_mask": "0x013F = r8168's 0x0115 (RxOK, TxOK, RxDescUnavail, SWInt) plus LinkChg (interrupt-driven link handling: TX stops at once on link loss; the 100 ms PHYstatus poll stays as backstop) and RxErr/TxErr (mainline r8169's NAPI event set, error completions processed and counted at once). rtl stats counts both (rx_err, tx_err on the irqs line); c2_counters.txt shows them across ping_1000 and both iperf3 runs",
+  "ipv6": "lwIP is IPv4-only (LWIP_IPV6 0): tx-checksum-ipv6 off [fixed]; the descriptor IPv6 checksum path is compiled and host-tested but unused",
+  "link_flap": "linkflap_final.txt: 3 x rtl linkflap 3000 on this image; linkflap*.txt from the fix's session (before/after)",
+  "phy_dump": "BMSR (1) and ANER (6) are read twice and the second read reported (latched bits); Linux's single BMSR read is current because phylib polls BMSR; nothing in Linux's PHY path reads ANER, so why its single ANER read shows page-received clear is not established. Regs 27/28 are the PHY OCP address/data window (last indirect access)",
+  "phy_ram_code": "see phy_rom_vs_ram.txt (5 power-cycled boots with ROM code vs 5 warm reboots with r8168's RAM code: no axis worse with ROM code); #1301",
+  "phy_reg26_bit1": "PHY reg 26 on page 0 is OCP 0xA434, Realtek's PHYSR (Linux realtek_main.c RTL_VND2_PHYSR: duplex bit 3, speed bits 5:4 and 10:9, master bit 11). Bit 1 is not defined in r8168 8.053, mainline r8169 or the Linux Realtek PHY driver; r8168's MDI/MDI-X status bit 1 is in page 0xA43 reg 0x1A, a different register (OCP 0xA444), which rtl ethtool reads for MDI-X. Reg 26 is a status register; its bit 1 has read 0 and 1 on both SLM-OS and Linux across captures",
+  "ping_latency": "EEE is enabled to match r8168 (enabled - active, Tx LPI 12 us); the LPI wake costs about 0.1 ms per ping (about 0.106 ms average with EEE off, measured in an earlier round)",
+  "reg_0x7c": "0x7C is EPHY_RXER_NUM (r8168.h), the PCIe EPHY receive-error counter, written only to clear it (METHOD_11): a counter, not configuration; c2_counters.txt has it before and after each run",
+  "rx_vlan": "rx-vlan-offload on [fixed]: CPlusCmd 0x2061 as Linux, the NIC strips 802.1Q tags; frames with VID != 0 are dropped and counted (rx_vlan_dropped), priority-tagged frames (VID 0) are delivered (vlan_tests.txt: VID 5 no replies, VID 0 replies)",
+  "scatter_gather": "off [fixed]: implemented and host-tested but not advertised (RTL_TX_SG 0): measured slower without TSO (712 vs 940.6 Mbit/s TCP DUT-TX); #1302",
+  "source": "captured 2026-12-01 by c2_final_capture.sh from the running image (dev tree e0fa5aa9; check against the boot banner); per-step raw files: c2_counters, vlan_tests, linkflap_final, speed_checks",
+  "tcp_segmentation_offload": "off [fixed]: lwIP builds no segment larger than the MSS",
+  "tx_vlan_offload": "off [fixed]: lwIP is built without VLAN tagging (ETHARP_SUPPORT_VLAN 0)",
+  "wol": "Supports Wake-on: d, Wake-on: d: SLM-OS has no suspend or shutdown path that keeps the NIC in D3 with PME, so it configures no wake; the open disarms what firmware armed (Config3 LinkUp/Magic, Config5 UWF/MWF/BWF, ERI 0xDE bit 0) and Wake-on is decoded from those registers. Linux reports pumbg / g"
+ },
+ "rx_checksum_offload": {
+  "samples": [
+   "on"
+  ],
+  "unit": "ethtool -k",
+  "value": "on"
+ },
+ "rx_config": {
+  "samples": [
+   "0x0002CF4E"
+  ],
+  "unit": "RxConfig (0x44)",
+  "value": "0x0002CF4E"
+ },
+ "rx_ring_size": {
+  "samples": [
+   1024
+  ],
+  "unit": "descriptors",
+  "value": 1024
+ },
+ "scatter_gather": {
+  "samples": [
+   "off"
+  ],
+  "unit": "ethtool -k",
+  "value": "off"
+ },
+ "tcp_segmentation_offload": {
+  "samples": [
+   "off"
+  ],
+  "unit": "ethtool -k",
+  "value": "off"
+ },
+ "tx_checksum_offload": {
+  "samples": [
+   "on"
+  ],
+  "unit": "ethtool -k",
+  "value": "on"
+ },
+ "tx_config": {
+  "samples": [
+   "0x57100F80"
+  ],
+  "unit": "TxConfig (0x40)",
+  "value": "0x57100F80"
+ },
+ "tx_ring_size": {
+  "samples": [
+   1024
+  ],
+  "unit": "descriptors",
+  "value": 1024
+ },
+ "tx_vlan_offload": {
+  "samples": [
+   "off"
+  ],
+  "unit": "ethtool -k",
+  "value": "off"
+ }
+}

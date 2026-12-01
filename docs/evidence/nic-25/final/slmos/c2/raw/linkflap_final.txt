@@ -1,0 +1,15 @@
+### rtl linkflap 3000 @1796108084.778
+rtl linkflap 3000
+rtl: linkflap down 3000 ms (carrier lost after 0 ms), posted 0 of 0 while down (last rc 0)
+rtl: linkflap after power-up: phy up 1576 ms, carrier 1619 ms, first tx done 1624 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+slmos> 
+### rtl linkflap 3000 @1796108092.523
+rtl linkflap 3000
+rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 0 while down (last rc 0)
+rtl: linkflap after power-up: phy up 1824 ms, carrier 1872 ms, first tx done 1880 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+slmos> 
+### rtl linkflap 3000 @1796108100.541
+rtl linkflap 3000
+rtl: linkflap down 3000 ms (carrier lost after 6 ms), posted 0 of 0 while down (last rc 0)
+rtl: linkflap after power-up: phy up 1580 ms, carrier 1670 ms, first tx done 1672 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+slmos> 

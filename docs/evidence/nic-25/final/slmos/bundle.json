@@ -1,0 +1,76 @@
+{
+ "bulk_from_dut_1GiB": {
+  "status": "missing",
+  "value": null
+ },
+ "bulk_to_dut_1GiB": {
+  "status": "missing",
+  "value": null
+ },
+ "cold_boot_link_ok": {
+  "unit": "boots",
+  "value": "10/10"
+ },
+ "cold_boot_poweron_to_ping_s": {
+  "max": 48.51,
+  "min": 47.49,
+  "samples": [
+   47.49,
+   48.08,
+   48.51,
+   48.13,
+   48.19,
+   47.65,
+   47.65,
+   48.43,
+   48.19,
+   47.6
+  ],
+  "unit": "s (median)",
+  "value": 48.11
+ },
+ "dhcp_lease_s": {
+  "status": "missing",
+  "value": null
+ },
+ "iperf3_tcp_dut_rx": {
+  "status": "missing",
+  "value": null
+ },
+ "iperf3_tcp_dut_tx": {
+  "status": "missing",
+  "value": null
+ },
+ "iperf3_udp_dut_rx": {
+  "status": "missing",
+  "value": null
+ },
+ "iperf3_udp_dut_tx": {
+  "status": "missing",
+  "value": null
+ },
+ "link_flap_recovered": {
+  "status": "missing",
+  "value": null
+ },
+ "link_flap_replug_to_ping_s": {
+  "status": "missing",
+  "value": null
+ },
+ "ping_loss": {
+  "status": "missing",
+  "value": null
+ },
+ "ping_rtt_max": {
+  "status": "missing",
+  "value": null
+ },
+ "ping_rtt_p50": {
+  "status": "missing",
+  "value": null
+ },
+ "ping_rtt_p99": {
+  "status": "missing",
+  "value": null
+ }
+}

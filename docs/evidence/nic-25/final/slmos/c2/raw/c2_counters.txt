@@ -1,0 +1,90 @@
+### start @2026-12-01T06:51:32Z
+rx_packets 106 rx_bytes 13176 tx_packets 7 tx_bytes 1000
+rx_errors 0 rx_crc_errors 0 rx_length_errors 0 rx_dropped 0 rx_vlan_dropped 0 rx_csum_hw_bad 0 rx_budget_stops 0
+tx_busy 0 tx_doorbell_kicks 0 tx_csum_offloaded 2 tx_sg_frames 0 tx_sg_flattened 0 tx_pend_overflow 0
+irqs 113 spurious 0 rx_fifo_over 0 rx_desc_unavail 0 linkchg 1 syserr 0 rx_err 0 tx_err 0
+link_up_events 1 link_down_events 0 link_resets 1 tx_no_carrier 0
+resets 0 tx_timeouts 0 rx_stalls 0 reset_failures 0 hw_flag_timeouts 0
+RTL_7C                               0x0000007c 0x00100000
+    RX:   bytes  packets errors dropped  missed   mcast
+    RX errors:    length    crc   frame    fifo overrun
+    TX:   bytes  packets errors dropped carrier collsns
+    TX errors:   aborted   fifo  window heartbt transns
+     tx_errors: 0
+     rx_errors: 0
+     rx_missed: 0
+     align_errors: 0
+     tx_aborted: 0
+     tx_underrun: 0
+### after ping_1000 @2026-12-01T06:52:24Z
+rx_packets 1240 rx_bytes 128500 tx_packets 1012 tx_bytes 99300
+rx_errors 0 rx_crc_errors 0 rx_length_errors 0 rx_dropped 0 rx_vlan_dropped 0 rx_csum_hw_bad 0 rx_budget_stops 0
+tx_busy 0 tx_doorbell_kicks 0 tx_csum_offloaded 2 tx_sg_frames 0 tx_sg_flattened 0 tx_pend_overflow 0
+irqs 2251 spurious 0 rx_fifo_over 0 rx_desc_unavail 0 linkchg 1 syserr 0 rx_err 0 tx_err 0
+link_up_events 1 link_down_events 0 link_resets 1 tx_no_carrier 0
+resets 0 tx_timeouts 0 rx_stalls 0 reset_failures 0 hw_flag_timeouts 0
+RTL_7C                               0x0000007c 0x00100000
+    RX:   bytes  packets errors dropped  missed   mcast
+    RX errors:    length    crc   frame    fifo overrun
+    TX:   bytes  packets errors dropped carrier collsns
+    TX errors:   aborted   fifo  window heartbt transns
+     tx_errors: 0
+     rx_errors: 0
+     rx_missed: 0
+     align_errors: 0
+     tx_aborted: 0
+     tx_underrun: 0
+### after iperf3 TCP DUT-TX 60 s @2026-12-01T06:53:27Z
+rx_packets 184593 rx_bytes 12240443 tx_packets 5116607 tx_bytes 7624217916
+rx_errors 0 rx_crc_errors 0 rx_length_errors 0 rx_dropped 0 rx_vlan_dropped 0 rx_csum_hw_bad 0 rx_budget_stops 0
+tx_busy 0 tx_doorbell_kicks 483206 tx_csum_offloaded 5115591 tx_sg_frames 0 tx_sg_flattened 0 tx_pend_overflow 0
+irqs 396444 spurious 0 rx_fifo_over 0 rx_desc_unavail 0 linkchg 1 syserr 0 rx_err 0 tx_err 0
+link_up_events 1 link_down_events 0 link_resets 1 tx_no_carrier 0
+resets 0 tx_timeouts 0 rx_stalls 0 reset_failures 0 hw_flag_timeouts 0
+RTL_7C                               0x0000007c 0x00100000
+    RX:   bytes  packets errors dropped  missed   mcast
+    RX errors:    length    crc   frame    fifo overrun
+    TX:   bytes  packets errors dropped carrier collsns
+    TX errors:   aborted   fifo  window heartbt transns
+     tx_errors: 0
+     rx_errors: 0
+     rx_missed: 0
+     align_errors: 0
+     tx_aborted: 0
+     tx_underrun: 0
+### after iperf3 TCP DUT-RX 60 s @2026-12-01T06:54:32Z
+rx_packets 5224180 rx_bytes 7641908133 tx_packets 7636487 tx_bytes 7790528211
+rx_errors 0 rx_crc_errors 0 rx_length_errors 0 rx_dropped 0 rx_vlan_dropped 0 rx_csum_hw_bad 0 rx_budget_stops 0
+tx_busy 0 tx_doorbell_kicks 1409602 tx_csum_offloaded 7635468 tx_sg_frames 0 tx_sg_flattened 0 tx_pend_overflow 0
+irqs 1625345 spurious 0 rx_fifo_over 0 rx_desc_unavail 0 linkchg 1 syserr 0 rx_err 0 tx_err 0
+link_up_events 1 link_down_events 0 link_resets 1 tx_no_carrier 0
+resets 0 tx_timeouts 0 rx_stalls 0 reset_failures 0 hw_flag_timeouts 0
+RTL_7C                               0x0000007c 0x00100000
+    RX:   bytes  packets errors dropped  missed   mcast
+    RX errors:    length    crc   frame    fifo overrun
+    TX:   bytes  packets errors dropped carrier collsns
+    TX errors:   aborted   fifo  window heartbt transns
+     tx_errors: 0
+     rx_errors: 0
+     rx_missed: 0
+     align_errors: 0
+     tx_aborted: 0
+     tx_underrun: 0
+### end @2026-12-01T06:55:49Z
+rx_packets 5224750 rx_bytes 7641967981 tx_packets 7636921 tx_bytes 7790571381
+rx_errors 0 rx_crc_errors 0 rx_length_errors 0 rx_dropped 0 rx_vlan_dropped 10 rx_csum_hw_bad 0 rx_budget_stops 0
+tx_busy 0 tx_doorbell_kicks 1409603 tx_csum_offloaded 7635474 tx_sg_frames 0 tx_sg_flattened 0 tx_pend_overflow 0
+irqs 1626363 spurious 0 rx_fifo_over 0 rx_desc_unavail 0 linkchg 13 syserr 0 rx_err 0 tx_err 0
+link_up_events 7 link_down_events 6 link_resets 13 tx_no_carrier 0
+resets 0 tx_timeouts 0 rx_stalls 0 reset_failures 0 hw_flag_timeouts 0
+RTL_7C                               0x0000007c 0x00100000
+    RX:   bytes  packets errors dropped  missed   mcast
+    RX errors:    length    crc   frame    fifo overrun
+    TX:   bytes  packets errors dropped carrier collsns
+    TX errors:   aborted   fifo  window heartbt transns
+     tx_errors: 0
+     rx_errors: 0
+     rx_missed: 0
+     align_errors: 0
+     tx_aborted: 0
+     tx_underrun: 0

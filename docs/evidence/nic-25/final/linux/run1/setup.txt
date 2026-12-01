@@ -1,0 +1,40 @@
+### dut interfaces @2026-12-01T06:07:03Z
+enP8p1s0:ethernet:connected:Wired connection 1
+docker0:bridge:connected (externally):docker0
+wlP1p1s0:wifi:unavailable:
+p2p-dev-wlP1p1s0:wifi-p2p:unavailable:
+l4tbr0:bridge:unmanaged:
+can0:can:unmanaged:
+enxa0cec80e9a21:ethernet:unmanaged:
+usb0:ethernet:unmanaged:
+usb1:ethernet:unmanaged:
+lo:loopback:unmanaged:
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+can0             DOWN           
+enP8p1s0         UP             192.168.4.93/24 fe80::1f21:96e0:28e8:95b8/64 
+wlP1p1s0         DOWN           
+enxa0cec80e9a21  DOWN           192.168.4.5/24 
+l4tbr0           DOWN           
+usb0             DOWN           
+usb1             DOWN           
+docker0          DOWN           172.17.0.1/16 
+### dut interfaces after restore @2026-12-01T06:14:06Z
+enP8p1s0:ethernet:connected:Wired connection 1
+wlP1p1s0:wifi:connected:jfj
+docker0:bridge:connected (externally):docker0
+enxa0cec80e9a21:ethernet:connected (externally):enxa0cec80e9a21
+p2p-dev-wlP1p1s0:wifi-p2p:disconnected:
+l4tbr0:bridge:unmanaged:
+can0:can:unmanaged:
+usb0:ethernet:unmanaged:
+usb1:ethernet:unmanaged:
+lo:loopback:unmanaged:
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+can0             DOWN           
+enP8p1s0         UP             192.168.4.93/24 fe80::1f21:96e0:28e8:95b8/64 
+wlP1p1s0         UP             192.168.4.39/24 fe80::8ba0:ec2:52ba:c0ab/64 
+enxa0cec80e9a21  UP             192.168.4.5/24 
+l4tbr0           DOWN           
+usb0             DOWN           
+usb1             DOWN           
+docker0          DOWN           172.17.0.1/16 

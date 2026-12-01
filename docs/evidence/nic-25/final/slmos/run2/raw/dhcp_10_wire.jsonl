@@ -1,0 +1,10 @@
+{"try":1,"dhcp_s":0.037961,"addr":"192.168.4.93/24","discover_us":4,"offer_us":5395,"request_us":5401,"ack_us":37965,"bound_us":37971}
+{"try":2,"dhcp_s":0.030334,"addr":"192.168.4.93/24","discover_us":1,"offer_us":4874,"request_us":4875,"ack_us":30335,"bound_us":30338}
+{"try":3,"dhcp_s":0.031832,"addr":"192.168.4.93/24","discover_us":1,"offer_us":5224,"request_us":5225,"ack_us":31833,"bound_us":31836}
+{"try":4,"dhcp_s":0.029648,"addr":"192.168.4.93/24","discover_us":1,"offer_us":3860,"request_us":3861,"ack_us":29649,"bound_us":29652}
+{"try":5,"dhcp_s":0.032039,"addr":"192.168.4.93/24","discover_us":1,"offer_us":5268,"request_us":5269,"ack_us":32040,"bound_us":32043}
+{"try":6,"dhcp_s":0.051590,"addr":"192.168.4.93/24","discover_us":1,"offer_us":11746,"request_us":11747,"ack_us":51591,"bound_us":51595}
+{"try":7,"dhcp_s":0.035613,"addr":"192.168.4.93/24","discover_us":0,"offer_us":8482,"request_us":8484,"ack_us":35613,"bound_us":35616}
+{"try":8,"dhcp_s":0.027664,"addr":"192.168.4.93/24","discover_us":1,"offer_us":4172,"request_us":4174,"ack_us":27665,"bound_us":27668}
+{"try":9,"dhcp_s":0.031061,"addr":"192.168.4.93/24","discover_us":0,"offer_us":5337,"request_us":5338,"ack_us":31061,"bound_us":31064}
+{"try":10,"dhcp_s":0.035538,"addr":"192.168.4.93/24","discover_us":0,"offer_us":5491,"request_us":5492,"ack_us":35538,"bound_us":35542}
