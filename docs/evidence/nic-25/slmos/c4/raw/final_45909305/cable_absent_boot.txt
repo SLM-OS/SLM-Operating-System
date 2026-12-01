@@ -1,0 +1,7 @@
+# Cable-absent boot, 2026-12-01, image 45909305 (build 20261201101958), operator unplugged the RJ45 before power_cycle
+boot: power_cycle (15 s off) -> "slmos>" in 45.9 s of serial capture; prerelocated flag 2; pcie-c8 link up LTSSM 0x11 Gen1 x1 t=48.149699 s
+rtl8168: up, MAC 3c:6d:66:b5:49:08, rings 1024/1024, MSI-X vector 0, PHY MCU code 0x0000
+"DHCP auto-start on eth0 deferred until link-ready (timeout 10000 ms)"; usb0 enumerated (0bda:8153 behind hub 0bda:5489), DHCP bound at 53.364795 s
+hot-plug (operator replugged on cue): eth0 link up at 69.325121 s (boot clock); DHCP bound at 69.353131 s -> 0.028 s link-up to lease
+rtl stats after: link_up_events 1, link_down_events 0, resets 0, tx_timeouts 0, rx_stalls 0, reset_failures 0
+(2026-12-01 morning, image 171449ea: 5.608 s link-up to lease, resets 1, tx_timeouts 1)

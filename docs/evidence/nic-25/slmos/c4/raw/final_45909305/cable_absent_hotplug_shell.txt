@@ -1,0 +1,30 @@
+
+SLM-OS Debug Shell (tcp)
+Type 'help' for available commands.
+
+slmos> net linklog 64 eth0
+[   69.325121] eth0: link up
+linklog: 1 shown, 2 logged since boot
+slmos> net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: 192.168.4.93
+    Link: connected
+    DHCP bound at: 69.353131 s (boot clock)
+    Link changes: up=1 down=0 replayed=0 driver_events=1 dhcp_restarts=0 last_ms=69325
+    RX 47 pkts 5031 bytes (dropped 0)  TX 13 pkts 1465 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+  Interface: usb0
+    IP Address: 192.168.4.5
+    Link: connected
+    DHCP bound at: 53.364795 s (boot clock)
+    Link changes: up=1 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=53318
+    RX 165 pkts 26401 bytes (dropped 0)  TX 15 pkts 1638 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+slmos> rtl stats
+rx_packets 49 rx_bytes 5174 tx_packets 14 tx_bytes 2329
+rx_errors 0 rx_crc_errors 0 rx_length_errors 0 rx_dropped 0 rx_vlan_dropped 0 rx_csum_hw_bad 0 rx_budget_stops 0
+tx_busy 0 tx_doorbell_kicks 0 tx_csum_offloaded 8 tx_sg_frames 0 tx_sg_flattened 0 tx_pend_overflow 0
+irqs 63 spurious 0 rx_fifo_over 0 rx_desc_unavail 0 linkchg 1 syserr 0 rx_err 0 tx_err 0
+link_up_events 1 link_down_events 0 link_resets 1 tx_no_carrier 0
+resets 0 tx_timeouts 0 rx_stalls 0 reset_failures 0 hw_flag_timeouts 0
+slmos> 
