@@ -868,7 +868,9 @@ bring-up order and the Linux reference values are in
   handler acks, masks until `recv()`/`tx_reap()` find the RX ring empty,
   notes PHY link edges and wakes `net_pump`. RX drops for lack of buffers reach
   `net_stats_rx_no_buffers_inc()` from `tx_reap()`.
-- **Offloads:** TX checksums (IPv4 header, TCP/UDP over IPv4 and IPv6;
+- **Offloads:** TX checksums (IPv4 header, TCP/UDP over IPv4; the
+  descriptor IPv6 path is compiled and host-tested but unused, lwIP is
+  IPv4-only, so `tx-checksum-ipv6` reads `off [fixed]`;
   the driver seeds the pseudo-header sum like Linux's CHECKSUM_PARTIAL,
   in its own copy of the header segment), `NET_DRV_F_TX_CSUM_*`. RX: the
   NIC checks every frame and frames it flags bad are dropped; the stack
@@ -881,6 +883,10 @@ bring-up order and the Linux reference values are in
   of a CPU with the ring full, the copy path 940.6 Mbit/s at 27 %. No TSO
   (lwIP builds no segment above the MSS), no TX VLAN insertion (lwIP is
   built without VLAN).
+- **VLAN:** CPlusCmd RxVlan is on (`0x2061`, as Linux), so the NIC strips
+  802.1Q tags into the descriptor. SLM-OS has no VLAN interfaces: frames
+  with a VID other than 0 are dropped and counted (`rx_vlan_dropped`);
+  priority-tagged frames (VID 0) are delivered as untagged.
 - **DMA:** rings and tally block in the NC region, packet buffers
   cacheable with DC CVAC / CIVAC.
 - **C8 power:** every BAR2 access is bracketed by
@@ -895,7 +901,8 @@ bring-up order and the Linux reference values are in
   re-opens the chip (C8 generation counter, `rtl_reopen_decide`: one
   attempt per generation, retries 200 ms apart doubling up to 5 s, at
   most 6 attempts); a chip left down or dead at the same generation is
-  re-opened too (at most 6 times per generation), and `rtl reset`
+  re-opened too (at most 6 times per generation; 10 min of clean
+  running forgives earlier re-opens), and `rtl reset`
   forces another round.
 - **Carrier (r8168 `rtl8168_check_link_status`):** on link down the
   driver closes the TX path at once (`send()` returns

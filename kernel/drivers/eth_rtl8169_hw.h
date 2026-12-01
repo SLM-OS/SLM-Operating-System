@@ -189,8 +189,15 @@
 #define RTL_CSIAR_FLAG       0x80000000u
 #define RTL_CSIAR_BYTE_EN    0x0000F000u
 
-/* RX descriptor opts2: VLAN tag present (the NIC stripped one). */
+/* RX descriptor opts2: VLAN tag present (the NIC stripped one, CPlusCmd
+ * RxVlan); the TCI is in bits 15:0, byte-swapped (r8168 swab16). */
 #define RTL_RX_VLAN_TAG      (1u << 16)
+/* VLAN ID of a stripped tag (0 for a priority-tagged frame). */
+static inline uint16_t rtl_rx_vlan_id(uint32_t opts2)
+{
+    uint16_t tci = (uint16_t)(((opts2 & 0xFFu) << 8) | ((opts2 >> 8) & 0xFFu));
+    return (uint16_t)(tci & 0x0FFFu);
+}
 /* RX checksum results, 8168C and later descriptor format (r8168
  * rtl8168_rx_csum): opts1 protocol and fail bits, opts2 IP version. */
 #define RTL_RX_UDPT          (1u << 18)
@@ -582,7 +589,14 @@ struct rtl_reopen {
     uint32_t next_ms;            /* earliest retry */
     bool     forced;             /* `rtl reset` asked: log the outcome */
     uint32_t same_gen_reopens;   /* re-opens at opened_gen after it went down */
+    uint32_t running_since_ms;   /* when the device was last seen running after
+                                  * an open or a re-open at opened_gen */
+    bool     running_seen;
 };
+/* Running this long since the last re-open forgives earlier same-generation
+ * re-opens: transient deaths spread over a long uptime never exhaust
+ * RTL_REOPEN_MAX. */
+#define RTL_REOPEN_DECAY_MS (10u * 60u * 1000u)
 enum rtl_reopen_act {
     RTL_REOPEN_NONE = 0,         /* nothing to do this period */
     RTL_REOPEN_WATCH,            /* open and current: run rtl_dev_watch */

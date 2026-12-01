@@ -127,6 +127,8 @@ struct rtl8169_state {
     uint8_t  probe_mac[6];
     bool     probe_mac_valid;
     uint16_t phy_mcu_ver;
+    uint32_t open_ms;            /* rtl_open_chip started (now_ms) */
+    uint32_t carrier_ms;         /* first carrier up after that open, 0 = none yet */
 };
 
 static struct rtl8169_state g_rtl;
@@ -442,6 +444,8 @@ static bool rtl8169_probe_locked(void);
 static int rtl_open_chip(uint32_t gen)
 {
     __atomic_store_n(&g_c8_lost, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_rtl.carrier_ms, 0, __ATOMIC_RELAXED);
+    g_rtl.open_ms = now_ms();
     int mrc = tegra_pcie_c8_msi_set_handler(0, rtl_msi_handler, &g_dev);
     int rc = rtl_dev_open(&g_dev);
     if (rc == RTL_OK && !mmio_ok()) {
@@ -694,6 +698,10 @@ static const struct net_driver rtl8169_driver = {
 
 static void rtl_link_event(bool up)
 {
+    if (up && __atomic_load_n(&g_rtl.carrier_ms, __ATOMIC_RELAXED) == 0) {
+        uint32_t t = now_ms();
+        __atomic_store_n(&g_rtl.carrier_ms, t != 0 ? t : 1u, __ATOMIC_RELAXED);
+    }
     net_driver_link_event_from(&rtl8169_driver, up);
 }
 
@@ -923,6 +931,13 @@ static void rtl_cmd_status(void)
     }
     rtl_out(" (PHYstatus 0x%02x), carrier %s\r\n", (unsigned)g_dev.phystatus,
                  rtl_dev_carrier(&g_dev) ? "on" : "off");
+    uint32_t cms = __atomic_load_n(&g_rtl.carrier_ms, __ATOMIC_RELAXED);
+    if (cms != 0) {
+        rtl_out("link-up:   first carrier %u ms after the driver opened the chip\r\n",
+                (unsigned)(cms - g_rtl.open_ms));
+    } else {
+        rtl_out("link-up:   no carrier since the driver opened the chip\r\n");
+    }
     rtl_out("rings:     tx %u (cur %u dirty %u) rx %u (cur %u), irq masked %u\r\n",
                  g_dev.tx.count, g_dev.tx.cur, g_dev.tx.dirty, g_dev.rx.count,
                  g_dev.rx.cur, (unsigned)g_dev.irq_masked);
@@ -1097,7 +1112,9 @@ static void rtl_cmd_ethtool(void)
     rtl_out("rx-checksumming: %s\r\n", rx_cs ? "on" : "off");
     rtl_out("tx-checksumming: %s\r\n", g_dev.cfg.tx_csum ? "on" : "off");
     rtl_out("\ttx-checksum-ipv4: %s\r\n", g_dev.cfg.tx_csum ? "on" : "off");
-    rtl_out("\ttx-checksum-ipv6: %s\r\n", g_dev.cfg.tx_csum ? "on" : "off");
+    /* lwIP is built IPv4-only (LWIP_IPV6 0): the descriptor IPv6 path is
+     * compiled and host-tested but no IPv6 frame ever reaches it. */
+    rtl_out("\ttx-checksum-ipv6: off [fixed]\r\n");
     /* Scatter-gather through net_driver send_sg only with RTL_TX_SG (off:
      * slower without TSO, see RTL_TX_SG); lwIP builds no segment larger
      * than the MSS (no TSO) and has no GRO. */
@@ -1308,8 +1325,20 @@ static int rtl_cmd_linkflap(uint32_t down_ms, uint32_t ntx)
     while (now_ms() - t0 < down_ms) {
         task_sleep_ms(10);
     }
-    if (!linkflap_phy_power(true)) {
-        shell_printf("rtl: linkflap: could not power the PHY up again; `rtl reset`\r\n");
+    /* The power-up must not be lost: a busy token or a C8 power-off
+     * would leave the PHY powered down. Retry for up to 1 s. */
+    bool powered = false;
+    for (int i = 0; i < 100 && !powered; i++) {
+        powered = linkflap_phy_power(true);
+        if (!powered) {
+            task_sleep_ms(10);
+        }
+    }
+    if (!powered) {
+        /* `rtl reset` keeps the PHY as it is; a full re-open resets it
+         * (BMCR reset clears PDOWN). */
+        shell_printf("rtl: linkflap: could not power the PHY up again; `c8 up` re-opens the "
+                     "chip and resets the PHY\r\n");
         return NET_E_BUSY;
     }
     uint32_t t1 = now_ms();
@@ -1376,8 +1405,9 @@ int cmd_rtl(int argc, char **argv)
     bool no_regs = strcmp(sub, "status") == 0 || strcmp(sub, "stats") == 0;
     if (strcmp(sub, "linkflap") == 0) {
         uint32_t down_ms = 2000, ntx = 0;
-        if ((argc > 2 && shell_parse_uint(argv[2], &down_ms) != 0) ||
-            (argc > 4 && (strcmp(argv[3], "tx") != 0 || shell_parse_uint(argv[4], &ntx) != 0)) ||
+        if (argc == 4 || argc > 5 ||
+            (argc > 2 && shell_parse_uint(argv[2], &down_ms) != 0) ||
+            (argc == 5 && (strcmp(argv[3], "tx") != 0 || shell_parse_uint(argv[4], &ntx) != 0)) ||
             down_ms > 60000u || ntx > 64u) {
             shell_printf("usage: rtl linkflap [<down_ms> [tx <n>]] (down_ms <= 60000, n <= 64)\r\n");
             return NET_E_INVAL;
