@@ -874,10 +874,13 @@ bring-up order and the Linux reference values are in
   NIC checks every frame and frames it flags bad are dropped; the stack
   skips only the IPv4 header check (`NET_DRV_F_RX_CSUM_IP`), because the
   NIC cannot check TCP/UDP inside IP fragments and the contract has no
-  per-packet flag. Scatter-gather TX through `send_sg`: payload pbufs
-  are cleaned by VA and DMAed in place on FirstFrag/LastFrag
-  descriptors, released at TX completion. No TSO (lwIP builds no segment
-  above the MSS), no TX VLAN insertion (lwIP is built without VLAN).
+  per-packet flag. Scatter-gather TX (`send_sg`: payload pbufs cleaned by
+  VA and DMAed in place on FirstFrag/LastFrag descriptors, released at TX
+  completion) is implemented and host-tested but not advertised
+  (`RTL_TX_SG` 0): on jetson-nano-2 it gave 713 Mbit/s TCP DUT-TX at 95 %
+  of a CPU with the ring full, the copy path 940.6 Mbit/s at 27 %. No TSO
+  (lwIP builds no segment above the MSS), no TX VLAN insertion (lwIP is
+  built without VLAN).
 - **DMA:** rings and tally block in the NC region, packet buffers
   cacheable with DC CVAC / CIVAC.
 - **C8 power:** every BAR2 access is bracketed by

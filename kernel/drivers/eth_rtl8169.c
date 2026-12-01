@@ -138,6 +138,19 @@ static uint8_t *g_tally;
 static uint8_t *g_tx_buf[RTL_TX_RING_SIZE];
 static uint8_t *g_rx_buf[RTL_RX_RING_SIZE];
 static uint16_t g_tx_len[RTL_TX_RING_SIZE];
+/*
+ * Scatter-gather TX (net_driver send_sg) is off: measured on
+ * jetson-nano-2 (UEFI-direct, image dce94b2a, iperf3 TCP DUT-TX 20-60 s
+ * from test-pc), SG gave 713 Mbit/s at 95 % of a CPU with the TX ring
+ * full (tx_busy 4.7 M), the copy path 940.6 Mbit/s at 27 % of a CPU, on
+ * both a cold boot and a warm one. Without TSO every frame is two
+ * descriptors and two DMA reads over C8's Gen1 x1 link. The core keeps
+ * the SG path and its host tests; set to 1 to measure it again.
+ */
+#ifndef RTL_TX_SG
+#define RTL_TX_SG 0
+#endif
+
 static void *g_tx_token[RTL_TX_RING_SIZE];
 static void *g_tx_pend[2u * RTL_TX_RING_SIZE];
 
@@ -618,6 +631,7 @@ static void rtl8169_drv_tx_reap(void)
     tegra_pcie_c8_access_end();
 }
 
+#if RTL_TX_SG
 static int rtl8169_drv_send_sg(const struct net_tx_seg *segs, unsigned nseg, size_t total,
                                void *token)
 {
@@ -639,6 +653,7 @@ static int rtl8169_drv_send_sg(const struct net_tx_seg *segs, unsigned nseg, siz
     tegra_pcie_c8_access_end();
     return rc == RTL_TX_HELD ? NET_TX_HELD : map_rc(rc);
 }
+#endif
 
 static void rtl8169_drv_get_mac(uint8_t mac[6])
 {
@@ -672,7 +687,9 @@ static const struct net_driver rtl8169_driver = {
     .get_mac     = rtl8169_drv_get_mac,
     .link_status = rtl8169_drv_link_status,
     .tx_reap     = rtl8169_drv_tx_reap,
+#if RTL_TX_SG
     .send_sg     = rtl8169_drv_send_sg,
+#endif
 };
 
 static void rtl_link_event(bool up)
@@ -1081,10 +1098,11 @@ static void rtl_cmd_ethtool(void)
     rtl_out("tx-checksumming: %s\r\n", g_dev.cfg.tx_csum ? "on" : "off");
     rtl_out("\ttx-checksum-ipv4: %s\r\n", g_dev.cfg.tx_csum ? "on" : "off");
     rtl_out("\ttx-checksum-ipv6: %s\r\n", g_dev.cfg.tx_csum ? "on" : "off");
-    /* Scatter-gather through net_driver send_sg (multi-descriptor TX);
-     * lwIP builds no segment larger than the MSS (no TSO) and has no GRO. */
-    rtl_out("scatter-gather: on\r\n");
-    rtl_out("\ttx-scatter-gather: on\r\n");
+    /* Scatter-gather through net_driver send_sg only with RTL_TX_SG (off:
+     * slower without TSO, see RTL_TX_SG); lwIP builds no segment larger
+     * than the MSS (no TSO) and has no GRO. */
+    rtl_out("scatter-gather: %s\r\n", RTL_TX_SG ? "on" : "off");
+    rtl_out("\ttx-scatter-gather: %s\r\n", RTL_TX_SG ? "on" : "off");
     rtl_out("tcp-segmentation-offload: off [fixed]\r\n");
     rtl_out("generic-segmentation-offload: off [fixed]\r\n");
     rtl_out("generic-receive-offload: off [fixed]\r\n");
