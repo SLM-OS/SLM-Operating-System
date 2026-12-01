@@ -469,6 +469,11 @@ int iperf3_results_format(const struct iperf3_results *r, char *buf, size_t cap)
     jb_fixed(&b, r->cpu_system_milli, 3);
     jb_puts(&b, ",\"sender_has_retransmits\":");
     jb_i64(&b, r->sender_has_retransmits);
+    if (r->congestion_used != NULL) {
+        jb_puts(&b, ",\"congestion_used\":\"");
+        jb_puts(&b, r->congestion_used);
+        jb_putc(&b, '"');
+    }
     jb_puts(&b, ",\"streams\":[");
     for (int i = 0; i < r->nstreams && i < IPERF3_MAX_STREAMS; i++) {
         const struct iperf3_stream_result *s = &r->s[i];
@@ -482,7 +487,7 @@ int iperf3_results_format(const struct iperf3_results *r, char *buf, size_t cap)
         jb_puts(&b, ",\"retransmits\":");
         jb_i64(&b, s->retransmits);
         jb_puts(&b, ",\"jitter\":");
-        jb_fixed(&b, s->jitter_ns, 9);
+        jb_fixed(&b, s->jitter_ps, 12);
         jb_puts(&b, ",\"errors\":");
         jb_i64(&b, s->errors);
         jb_puts(&b, ",\"omitted_errors\":");
@@ -517,8 +522,8 @@ static void stream_visit(const char *key, size_t klen, struct jv v, void *ctx)
     } else if (key_is(key, klen, "retransmits")) {
         s->retransmits = jv_int(v, -1);
     } else if (key_is(key, klen, "jitter")) {
-        if (jv_number_scaled(v, 9, &x) == 0 && x > 0) {
-            s->jitter_ns = (uint64_t)x;
+        if (jv_number_scaled(v, 12, &x) == 0 && x > 0) {
+            s->jitter_ps = (uint64_t)x;
         }
     } else if (key_is(key, klen, "errors")) {
         s->errors = jv_int(v, 0);
@@ -752,6 +757,17 @@ void iperf3_udp_rx_reset(struct iperf3_udp_rx *rx)
 int iperf3_udp_rx_packet(struct iperf3_udp_rx *rx, const uint8_t *pkt, size_t len,
                          bool counters64, uint64_t now_us)
 {
+    return iperf3_udp_rx_packet_ns(rx, pkt, len, counters64, now_us * 1000u);
+}
+
+uint64_t iperf3_udp_rx_jitter_ps(const struct iperf3_udp_rx *rx)
+{
+    return rx->jitter16_ns > 0 ? (uint64_t)rx->jitter16_ns * 1000u / 16u : 0;
+}
+
+int iperf3_udp_rx_packet_ns(struct iperf3_udp_rx *rx, const uint8_t *pkt, size_t len,
+                            bool counters64, uint64_t now_ns)
+{
     bool first = !rx->have_first;
     rx->bytes += len;
     if (len < iperf3_udp_header_len(counters64)) {
@@ -782,17 +798,19 @@ int iperf3_udp_rx_packet(struct iperf3_udp_rx *rx, const uint8_t *pkt, size_t le
 
     /* RFC 1889 jitter on transit-time differences; the two clocks need
      * not agree, only the deltas matter. */
-    int64_t transit = (int64_t)now_us - (int64_t)(sec * 1000000u + usec);
+    int64_t transit = (int64_t)now_ns - (int64_t)((sec * 1000000u + usec) * 1000u);
     if (first) {
-        rx->prev_transit_us = transit;
+        rx->prev_transit_ns = transit;
         rx->have_first = true;
     }
-    int64_t d = transit - rx->prev_transit_us;
+    int64_t d = transit - rx->prev_transit_ns;
     if (d < 0) {
         d = -d;
     }
-    rx->prev_transit_us = transit;
-    rx->jitter_ns += (d * 1000 - rx->jitter_ns) / 16;
+    rx->prev_transit_ns = transit;
+    /* RFC 3550 A.8: J16 += |D| - J16/16 keeps J = J16/16 without the
+     * truncation bias of J += (|D| - J)/16 in integers. */
+    rx->jitter16_ns += d - ((rx->jitter16_ns + 8) >> 4);
     return 0;
 }
 
@@ -800,7 +818,7 @@ void iperf3_udp_rx_omit_done(struct iperf3_udp_rx *rx)
 {
     rx->omitted_packet_count = rx->packet_count;
     rx->omitted_cnt_error = rx->cnt_error;
-    rx->jitter_ns = 0;
+    rx->jitter16_ns = 0;
     rx->bytes = 0;
     rx->have_first = false;   /* iperf3: first packet = bytes_received == 0 */
 }

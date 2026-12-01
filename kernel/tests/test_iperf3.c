@@ -262,8 +262,8 @@ static void test_server_results_from_capture_parse(void)
                                                   strlen(cap_udp_r_server_results), &r));
     TEST_ASSERT_EQUAL_INT(0, r.sender_has_retransmits);
     TEST_ASSERT_EQUAL_UINT64(12779520ull, r.s[0].bytes);
-    /* "jitter":1.2342578173746713e-05 s -> 12342 ns */
-    TEST_ASSERT_EQUAL_UINT64(12342ull, r.s[0].jitter_ns);
+    /* "jitter":1.2342578173746713e-05 s -> 12342578 ps */
+    TEST_ASSERT_EQUAL_UINT64(12342578ull, r.s[0].jitter_ps);
     TEST_ASSERT_EQUAL_INT64(581, r.s[0].packets);
     TEST_ASSERT_EQUAL_INT64(191, r.s[0].omitted_packets);
     TEST_ASSERT_EQUAL_INT64(2, r.s[0].errors);
@@ -304,7 +304,8 @@ static void test_format_matches_iperf3_keys(void)
     r.s[0].id = 1;
     r.s[0].bytes = 7050000000ull;
     r.s[0].retransmits = 3;
-    r.s[0].jitter_ns = 12345;
+    r.s[0].jitter_ps = 12345678;
+    r.congestion_used = "reno";
     r.s[0].end_us = 60000123;
     char buf[1024];
     int n = iperf3_results_format(&r, buf, sizeof(buf));
@@ -336,10 +337,12 @@ static void test_format_matches_iperf3_keys(void)
     TEST_ASSERT_EQUAL_INT(0, iperf3_results_parse(buf, (size_t)n, &back));
     TEST_ASSERT_EQUAL_UINT64(7050000000ull, back.s[0].bytes);
     TEST_ASSERT_EQUAL_INT64(3, back.s[0].retransmits);
-    TEST_ASSERT_EQUAL_UINT64(12345ull, back.s[0].jitter_ns);
+    TEST_ASSERT_EQUAL_UINT64(12345678ull, back.s[0].jitter_ps);
     TEST_ASSERT_EQUAL_UINT64(60000123ull, back.s[0].end_us);
     /* Fixed-point formatting: 12345 ns -> "0.000012345", 60.000123 s */
-    TEST_ASSERT_NOT_NULL(strstr(buf, "\"jitter\":0.000012345,"));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"jitter\":0.000012345678,"));
+    /* Stock iperf3 puts congestion_used right after sender_has_retransmits. */
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"sender_has_retransmits\":1,\"congestion_used\":\"reno\",\"streams\""));
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"end_time\":60.000123}"));
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"start_time\":0,"));
 }
@@ -480,7 +483,7 @@ static void test_udp_rx_loss_reorder_jitter(void)
     }
     TEST_ASSERT_EQUAL_INT64(10, rx.packet_count);
     TEST_ASSERT_EQUAL_INT64(0, rx.cnt_error);
-    TEST_ASSERT_EQUAL_INT64(0, rx.jitter_ns);
+    TEST_ASSERT_EQUAL_INT64(0, rx.jitter16_ns);
     TEST_ASSERT_EQUAL_UINT64(10u * 1460u, rx.bytes);
 
     /* 11 lost, 13 before 12: one loss counted for the gap, then taken
@@ -493,15 +496,17 @@ static void test_udp_rx_loss_reorder_jitter(void)
     TEST_ASSERT_EQUAL_INT64(1, rx.cnt_error);
     TEST_ASSERT_EQUAL_INT64(1, rx.outoforder);
     TEST_ASSERT_EQUAL_INT64(13, rx.packet_count);
-    /* transit of 12 was 160 us vs 50: |d| = 110 us -> jitter 110000/16 ns */
-    TEST_ASSERT_EQUAL_INT64(110000 / 16, rx.jitter_ns);
+    /* transit of 12 was 160 us vs 50: |d| = 110 us -> J16 = 110000 ns,
+     * jitter 110000/16 = 6875 ns exactly */
+    TEST_ASSERT_EQUAL_INT64(110000, rx.jitter16_ns);
+    TEST_ASSERT_EQUAL_UINT64(6875000ull, iperf3_udp_rx_jitter_ps(&rx));
 
     /* Omit reset keeps the sequence state, zeroes bytes and jitter. */
     iperf3_udp_rx_omit_done(&rx);
     TEST_ASSERT_EQUAL_INT64(13, rx.omitted_packet_count);
     TEST_ASSERT_EQUAL_INT64(1, rx.omitted_cnt_error);
     TEST_ASSERT_EQUAL_UINT64(0, rx.bytes);
-    TEST_ASSERT_EQUAL_INT64(0, rx.jitter_ns);
+    TEST_ASSERT_EQUAL_INT64(0, rx.jitter16_ns);
 
     /* 64-bit counters and a runt. */
     iperf3_udp_rx_reset(&rx);
@@ -527,6 +532,25 @@ static void test_cpu_util_percent_of_one_cpu(void)
     TEST_ASSERT_TRUE(iperf3_results_format(&r, buf, sizeof(buf)) > 0);
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"cpu_util_total\":37.125,\"cpu_util_user\":0,"));
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"cpu_util_system\":37.125,"));
+}
+
+/* Nanosecond arrivals: a 333 ns transit change is kept, not rounded
+ * to whole microseconds; the fixed-point accumulator converges to the
+ * mean |D| without the integer truncation bias. */
+static void test_udp_jitter_ns_precision(void)
+{
+    struct iperf3_udp_rx rx;
+    uint8_t pkt[64];
+    memset(pkt, 0, sizeof(pkt));
+    iperf3_udp_rx_reset(&rx);
+    for (uint64_t s = 1; s <= 2000; s++) {
+        put_pkt(pkt, s, 1000000 + s * 10, false);
+        /* transit alternates 50000 / 50333 ns: |D| = 333 ns each time */
+        uint64_t arrive_ns = (1000000 + s * 10) * 1000u + 50000u + ((s & 1) ? 333u : 0u);
+        iperf3_udp_rx_packet_ns(&rx, pkt, sizeof(pkt), false, arrive_ns);
+    }
+    uint64_t ps = iperf3_udp_rx_jitter_ps(&rx);
+    TEST_ASSERT_TRUE(ps > 330000 && ps < 334000);   /* ~333 ns */
 }
 
 static void test_udp_header_layout(void)
@@ -559,6 +583,7 @@ int test_suite_iperf3(void)
     RUN_TEST(test_udp_handshake_bytes);
     RUN_TEST(test_udp_rx_loss_reorder_jitter);
     RUN_TEST(test_udp_header_layout);
+    RUN_TEST(test_udp_jitter_ns_precision);
     RUN_TEST(test_cpu_util_percent_of_one_cpu);
     return UnityEnd();
 }

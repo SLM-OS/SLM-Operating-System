@@ -29,8 +29,10 @@
  * (send_parameters / get_parameters / send_results / get_results /
  * JSON_write), iperf_server_api.c, iperf_udp.c.
  *
- * Everything here is integer arithmetic: jitter is kept in
- * nanoseconds and printed as seconds with nine decimals.
+ * Everything here is integer arithmetic: jitter is kept as 16 x J in
+ * nanoseconds (RFC 3550 A.8 fixed point, no truncation bias) from
+ * nanosecond arrival times, and reported in picoseconds, printed as
+ * seconds with twelve decimals.
  */
 
 #ifndef IPERF3_PROTO_H
@@ -113,7 +115,7 @@ struct iperf3_stream_result {
     int32_t  id;
     uint64_t bytes;
     int64_t  retransmits;     /* -1 when not a TCP sender */
-    uint64_t jitter_ns;
+    uint64_t jitter_ps;
     int64_t  errors;
     int64_t  omitted_errors;
     int64_t  packets;
@@ -127,6 +129,7 @@ struct iperf3_results {
     uint32_t cpu_user_milli;
     uint32_t cpu_system_milli;
     int32_t  sender_has_retransmits;   /* -1 receiver, 0/1 sender */
+    const char *congestion_used;       /* TCP tests: the algorithm; NULL omits it */
     int32_t  nstreams;
     struct iperf3_stream_result s[IPERF3_MAX_STREAMS];
 };
@@ -220,14 +223,19 @@ struct iperf3_udp_rx {
     int64_t  outoforder;
     int64_t  omitted_packet_count;
     int64_t  omitted_cnt_error;
-    int64_t  prev_transit_us;
-    int64_t  jitter_ns;
+    int64_t  prev_transit_ns;
+    int64_t  jitter16_ns;     /* 16 x jitter, nanoseconds */
     bool     have_first;
 };
 
 void iperf3_udp_rx_reset(struct iperf3_udp_rx *rx);
 /* Account one datagram that arrived at now_us. Returns -1 if shorter
  * than the header (still counted in bytes, as iperf3 does). */
+/* Same with the arrival time in nanoseconds (finer jitter). */
+int iperf3_udp_rx_packet_ns(struct iperf3_udp_rx *rx, const uint8_t *pkt, size_t len,
+                            bool counters64, uint64_t now_ns);
+/* Current jitter in picoseconds. */
+uint64_t iperf3_udp_rx_jitter_ps(const struct iperf3_udp_rx *rx);
 int iperf3_udp_rx_packet(struct iperf3_udp_rx *rx, const uint8_t *pkt, size_t len,
                          bool counters64, uint64_t now_us);
 /* End of the omit period (iperf_reset_stats()). */

@@ -1051,15 +1051,32 @@ recv callback; a TCP sender queues zero-copy `tcp_write`s from one
 static 128 KB buffer, refilled from the sent callback and from
 `iperf3d_poll()` (net_poll, core lock); a UDP sender paces datagrams to
 the client's `-b` from `iperf3d_poll()`, at most 64 per poll. Nothing
-prints per packet. CPU utilization comes from the scheduler's per-CPU tick accounting
-(CONFIG_AI_SCHEDULER builds, the Jetson and Pi 5 default): running
-ticks summed over all CPUs over the wall ticks of one CPU, a percentage
-of one CPU as iperf3 reports for a process, all of it as system time
-(builds without the accounting report 0). Known differences from
-`iperf3 -s`: `congestion_used` is not sent, and TCP retransmits are
-sampled per poll from lwIP's RTO count and fast-recovery entries (lwIP
-keeps no per-connection total), so the evidence corroborates them from
-the server side (`ss -ti` on the peer).
+prints per packet. Fields of the results the server returns (the client prints them as
+`remote_*` and `*_tcp_congestion`):
+
+- `cpu_util_total` / `cpu_util_system` (client: `remote_total`,
+  `remote_system`): whole-system busy time during the test, from the
+  scheduler's per-CPU tick accounting (CONFIG_AI_SCHEDULER builds, the
+  Jetson and Pi 5 default): non-idle ticks summed over all CPUs divided
+  by one CPU's wall ticks, a percentage of one CPU. It includes net_pump,
+  interrupt time and every other task, unlike Linux's figure, which is
+  the iperf3 process's own user + system time. Builds without the
+  accounting report 0.
+- `cpu_util_user` (`remote_user`): 0, because all SLM-OS code runs in the
+  kernel.
+- `congestion_used`: "reno" on TCP tests. lwIP's congestion control is
+  Reno with RFC 3465 byte counting: slow start, congestion avoidance,
+  fast retransmit after three duplicate ACKs, and fast recovery that ends
+  on the first new ACK (no NewReno partial-ACK handling); Linux names
+  that algorithm "reno".
+- `jitter` (UDP into the server): RFC 3550 interarrival jitter from
+  nanosecond arrival times (the platform counter) against the client's
+  microsecond send stamps, kept as 16 x J in fixed point (no truncation
+  bias) and reported to the picosecond.
+- `retransmits` (TCP out of the server): sampled per poll from lwIP's RTO
+  count and fast-recovery entries (lwIP keeps no per-connection total),
+  so the evidence corroborates them from the peer (capture and `ss -ti`,
+  `raw/tcp_dut_tx_server_view.txt`).
 
 Timeline and counts as the stock client reports them (all checked
 against a stock `iperf3 -s` 3.16 on the same host):
@@ -1076,8 +1093,14 @@ against a stock `iperf3 -s` 3.16 on the same host):
 - UDP into the server: the client counts packets after its own omit
   instant, the server after its own (when it sent TEST_START, one-way
   delay earlier), so the server's post-omit count is higher by about
-  one-way delay x packet rate (9 packets is ~110 us at 950 Mb/s). Stock
-  servers show the same.
+  one-way delay x packet rate (9 packets is ~110 us at 950 Mb/s; 24 is
+  ~300 us including the client's TEST_START handling). Stock servers do
+  the same: `iperf_run_server()` starts its omit timer when it sends
+  TEST_START. The server cannot see the client's omit instant, so the
+  window is not shifted. Loss is not affected: `errors` (the client's
+  lost_packets) comes from sequence-number gaps (highest sequence seen
+  minus packets received, minus reordered arrivals), exactly as
+  `iperf_udp_recv()` computes it, not from comparing the two counts.
 - UDP out of the server (`-R`): the server keeps sending until it reads
   TEST_END; datagrams sent after the client stopped counting are counted
   as sent but never as received or lost (loss is computed from sequence

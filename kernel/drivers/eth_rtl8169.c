@@ -1207,9 +1207,19 @@ static void rtl_cmd_counters(void)
     }
     const struct rtl_stats *s = &snap;
     bool up = rtl_dev_link_up(&g_dev);
+    /* Carrier transitions as Linux's `transns` (carrier_changes): the
+     * eth0 netif's link up + down transitions; frames dropped for no
+     * carrier as TX "dropped". n/a = not tracked by this driver. */
+    struct net_link_stats ls;
+    struct net_stats ns;
+    uint64_t transns = 0;
+    if (net_get_link_stats_if(NET_IF_ETH, &ls) == 0) {
+        transns = (uint64_t)ls.up_transitions + ls.down_transitions;
+    }
+    net_get_stats_if(NET_IF_ETH, &ns);
     rtl_out("# synthesised: driver counters in the ip -s -s link layout, then the NIC "
                  "tally in the ethtool -S layout, read %llu us apart; the tally also counts "
-                 "frames still in the RX ring or not yet reaped\r\n",
+                 "frames still in the RX ring or not yet reaped; n/a = not tracked\r\n",
                  (unsigned long long)gap_us);
     rtl_out("3: eth0: <BROADCAST,MULTICAST,UP%s> mtu 1500 qdisc none state %s mode DEFAULT "
                  "group default qlen %u\r\n",
@@ -1223,18 +1233,18 @@ static void rtl_cmd_counters(void)
                  (unsigned long long)s->rx_errors, (unsigned long long)s->rx_dropped,
                  (unsigned)t.rx_missed, (unsigned)t.rx_multicast);
     rtl_out("    RX errors:    length    crc   frame    fifo overrun\r\n");
-    rtl_out("                  %llu %llu %u %llu 0\r\n",
+    rtl_out("                  %llu %llu %u %llu n/a\r\n",
                  (unsigned long long)s->rx_length_errors,
                  (unsigned long long)s->rx_crc_errors, (unsigned)t.align_errors,
                  (unsigned long long)s->irq_rx_fifo_over);
     rtl_out("    TX:   bytes  packets errors dropped carrier collsns\r\n");
-    rtl_out("    %llu %llu %llu 0 0 %u\r\n",
+    rtl_out("    %llu %llu %llu %llu n/a %u\r\n",
                  (unsigned long long)s->tx_bytes, (unsigned long long)s->tx_packets,
-                 (unsigned long long)t.tx_errors,
+                 (unsigned long long)t.tx_errors, (unsigned long long)ns.tx_no_carrier,
                  (unsigned)(t.tx_one_collision + t.tx_multi_collision));
     rtl_out("    TX errors:   aborted   fifo  window heartbt transns\r\n");
-    rtl_out("                 %u %u 0 0 %llu\r\n", (unsigned)t.tx_aborted,
-                 (unsigned)t.tx_underrun, (unsigned long long)s->tx_timeouts);
+    rtl_out("                 %u %u n/a n/a %llu\r\n", (unsigned)t.tx_aborted,
+                 (unsigned)t.tx_underrun, (unsigned long long)transns);
     rtl_out("NIC statistics:\r\n");
     rtl_out("     tx_packets: %llu\r\n", (unsigned long long)t.tx_packets);
     rtl_out("     rx_packets: %llu\r\n", (unsigned long long)t.rx_packets);

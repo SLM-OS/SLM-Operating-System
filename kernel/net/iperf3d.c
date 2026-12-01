@@ -153,6 +153,13 @@ static uint32_t iperf3d_cpu_milli(const struct cpu_snap *a, const struct cpu_sna
     return iperf3_cpu_milli(b->running - a->running, b->wall - a->wall);
 }
 
+static uint64_t now_ns(void)
+{
+    uint64_t c = timer_get_count();
+    uint64_t f = timer_get_frequency();
+    return (c / f) * 1000000000u + ((c % f) * 1000000000u) / f;
+}
+
 static uint64_t now_us(void)
 {
     uint64_t c = timer_get_count();
@@ -382,6 +389,11 @@ static void test_end(void)
     g.last_cpu_milli = r.cpu_total_milli;
     bool server_sends = g.prm.reverse;
     r.sender_has_retransmits = !server_sends ? -1 : (g.prm.tcp ? 1 : 0);
+    /* lwIP's congestion control is Reno with RFC 3465 byte counting
+     * (slow start, congestion avoidance, fast retransmit, fast recovery
+     * that ends on the first new ACK, no NewReno partial-ACK handling);
+     * Linux names that algorithm "reno". */
+    r.congestion_used = g.prm.tcp ? "reno" : NULL;
     uint64_t bytes = 0;
     uint64_t retrans = 0;
     int64_t lost = 0;
@@ -407,7 +419,7 @@ static void test_end(void)
                 o->omitted_packets = (int64_t)s->useq_omit;
             } else {
                 o->bytes = s->urx.bytes;
-                o->jitter_ns = (uint64_t)(s->urx.jitter_ns > 0 ? s->urx.jitter_ns : 0);
+                o->jitter_ps = iperf3_udp_rx_jitter_ps(&s->urx);
                 o->errors = s->urx.cnt_error;
                 o->omitted_errors = s->urx.omitted_cnt_error;
                 o->packets = s->urx.packet_count;
@@ -638,8 +650,8 @@ static void udp_recv_cb(void *arg, struct udp_pcb *pcb, struct pbuf *p,
         size_t hl = iperf3_udp_header_len(g.prm.udp_counters_64bit);
         u16_t got = pbuf_copy_partial(p, hdr, (u16_t)hl, 0);
         if (got == hl) {
-            iperf3_udp_rx_packet(&s->urx, hdr, p->tot_len,
-                                 g.prm.udp_counters_64bit, now_us());
+            iperf3_udp_rx_packet_ns(&s->urx, hdr, p->tot_len,
+                                    g.prm.udp_counters_64bit, now_ns());
         } else {
             s->urx.bytes += p->tot_len;
         }
