@@ -634,6 +634,18 @@ void rtl_hw_ephy_config(struct rtl_hw *hw)
 #define ADV_1000_MASK   0x0300u
 #define ADV_1000FULL    0x0200u
 
+void rtl_hw_phy_power(struct rtl_hw *hw, bool on)
+{
+    rtl_mdio_write(hw, 0x1F, 0);
+    uint16_t bmcr = rtl_mdio_read(hw, MII_BMCR);
+    if (on) {
+        bmcr = (uint16_t)((bmcr & ~BMCR_PDOWN) | BMCR_ANENABLE | BMCR_ANRESTART);
+    } else {
+        bmcr = (uint16_t)(bmcr | BMCR_PDOWN);
+    }
+    rtl_mdio_write(hw, MII_BMCR, bmcr);
+}
+
 /* Linux r8168 METHOD_29/30: AdcBiasPatch from MAC OCP 0xDD02/0xDD00
  * (r8169 rtl8168h_2_get_adc_bias_ioffset). */
 static uint16_t adc_bias_ioffset(struct rtl_hw *hw)

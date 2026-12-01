@@ -1203,6 +1203,115 @@ static void rtl_cmd_counters(void)
 
 static int rtl_cmd_run(const char *sub);
 
+/* One short bracket + diagnostic token around a PHY power write. */
+static bool linkflap_phy_power(bool on)
+{
+    if (!tegra_pcie_c8_access_begin()) {
+        return false;
+    }
+    bool ok = rtl_dev_diag_begin(&g_dev);
+    if (ok) {
+        rtl_hw_phy_power(&g_dev.hw, on);
+        rtl_dev_diag_end(&g_dev);
+    }
+    tegra_pcie_c8_access_end();
+    return ok;
+}
+
+/* A 60-byte frame to the broadcast address with the IEEE local
+ * experimental ethertype 0x88B5 (nothing on the LAN acts on it). */
+static int linkflap_send_test_frame(void)
+{
+    uint8_t f[60];
+    memset(f, 0, sizeof(f));
+    memset(f, 0xFF, 6);
+    memcpy(f + 6, g_dev.mac, 6);
+    f[12] = 0x88;
+    f[13] = 0xB5;
+    memcpy(f + 14, "slmos-linkflap", 14);
+    for (int i = 0; i < 100; i++) {
+        if (!tegra_pcie_c8_access_begin()) {
+            return RTL_E_DEAD;
+        }
+        int rc = rtl_dev_send(&g_dev, f, sizeof(f));
+        tegra_pcie_c8_access_end();
+        if (rc != RTL_E_BUSY) {
+            return rc;
+        }
+        task_sleep_ms(1);
+    }
+    return RTL_E_BUSY;
+}
+
+/*
+ * `rtl linkflap <down_ms> [tx <n>]`: drop the carrier by powering the
+ * PHY down (BMCR PDOWN) for down_ms, optionally post n test frames while
+ * it is down, power it up again and time the recovery: PHY link up,
+ * carrier reported to the stack, and the first test frame sent after
+ * that completing. Runs in the shell task; holds no bracket or token
+ * while it waits.
+ */
+static int rtl_cmd_linkflap(uint32_t down_ms, uint32_t ntx)
+{
+    const struct rtl_stats *s = &g_dev.st;
+    uint64_t resets0 = s->resets, tmo0 = s->tx_timeouts;
+    if (!linkflap_phy_power(false)) {
+        shell_printf("rtl: linkflap: busy or C8 not usable\r\n");
+        return NET_E_BUSY;
+    }
+    uint32_t t0 = now_ms();
+    while (rtl8169_drv_link_status() && now_ms() - t0 < 2000u) {
+        task_sleep_ms(5);
+    }
+    uint32_t t_down = now_ms() - t0;
+    int posted = 0, last_rc = RTL_OK;
+    for (uint32_t i = 0; i < ntx; i++) {
+        last_rc = linkflap_send_test_frame();
+        if (last_rc == RTL_OK) {
+            posted++;
+        }
+    }
+    while (now_ms() - t0 < down_ms) {
+        task_sleep_ms(10);
+    }
+    if (!linkflap_phy_power(true)) {
+        shell_printf("rtl: linkflap: could not power the PHY up again; `rtl reset`\r\n");
+        return NET_E_BUSY;
+    }
+    uint32_t t1 = now_ms();
+    uint32_t t_phy = 0, t_carrier = 0, t_tx = 0;
+    uint64_t txp = 0;
+    bool sent = false;
+    while (now_ms() - t1 < 10000u) {
+        uint32_t t = now_ms() - t1;
+        if (t_phy == 0 && rtl_link_decode(g_dev.phystatus).up &&
+            __atomic_load_n(&g_dev.link_up, __ATOMIC_ACQUIRE) != 0) {
+            t_phy = t ? t : 1;
+        }
+        if (t_carrier == 0 && rtl8169_drv_link_status()) {
+            t_carrier = t ? t : 1;
+        }
+        if (t_carrier != 0 && !sent) {
+            txp = __atomic_load_n(&s->tx_packets, __ATOMIC_ACQUIRE);
+            sent = linkflap_send_test_frame() == RTL_OK;
+        }
+        if (sent && __atomic_load_n(&s->tx_packets, __ATOMIC_ACQUIRE) > txp) {
+            t_tx = t ? t : 1;
+            break;
+        }
+        task_sleep_ms(2);
+    }
+    shell_printf("rtl: linkflap down %u ms (carrier lost after %u ms), posted %d of %u while "
+                 "down (last rc %d)\r\n",
+                 (unsigned)down_ms, (unsigned)t_down, posted, (unsigned)ntx, last_rc);
+    shell_printf("rtl: linkflap after power-up: phy up %u ms, carrier %u ms, first tx done "
+                 "%u ms (0 = not within 10 s); resets +%llu, tx_timeouts +%llu\r\n",
+                 (unsigned)t_phy, (unsigned)t_carrier, (unsigned)t_tx,
+                 (unsigned long long)(s->resets - resets0),
+                 (unsigned long long)(s->tx_timeouts - tmo0));
+    return t_tx != 0 ? 0 : NET_E_TIMEOUT;
+}
+
 int cmd_rtl(int argc, char **argv)
 {
     const char *sub = argc > 1 ? argv[1] : "status";
@@ -1231,6 +1340,20 @@ int cmd_rtl(int argc, char **argv)
         return rc;
     }
     bool no_regs = strcmp(sub, "status") == 0 || strcmp(sub, "stats") == 0;
+    if (strcmp(sub, "linkflap") == 0) {
+        uint32_t down_ms = 2000, ntx = 0;
+        if ((argc > 2 && shell_parse_uint(argv[2], &down_ms) != 0) ||
+            (argc > 4 && (strcmp(argv[3], "tx") != 0 || shell_parse_uint(argv[4], &ntx) != 0)) ||
+            down_ms > 60000u || ntx > 64u) {
+            shell_printf("usage: rtl linkflap [<down_ms> [tx <n>]] (down_ms <= 60000, n <= 64)\r\n");
+            return NET_E_INVAL;
+        }
+        if (!dev_running()) {
+            shell_printf("rtl: chip is %s\r\n", rtl_state_name(g_dev.state));
+            return NET_E_NO_DEVICE;
+        }
+        return rtl_cmd_linkflap(down_ms, ntx);
+    }
     if (!reset && !no_regs && !dev_running()) {
         /* Registers are read only from a chip that is open and running
          * (BAR2 bound for this C8 generation). */
@@ -1302,7 +1425,8 @@ static int rtl_cmd_run(const char *sub)
         rtl_out("rtl: reset rc %d, state %s\r\n", rc, rtl_state_name(g_dev.state));
         return rc;
     } else {
-        rtl_out("usage: rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset]\r\n");
+        rtl_out("usage: rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset|"
+                "linkflap]\r\n");
         return NET_E_INVAL;
     }
     return 0;

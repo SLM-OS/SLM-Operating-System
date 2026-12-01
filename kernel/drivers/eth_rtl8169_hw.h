@@ -356,6 +356,9 @@ void rtl_hw_start(struct rtl_hw *hw, uint16_t intr_mask);
 /* PHY power up, advertise 10/100/1000 + pause, restart autoneg. Does
  * not wait for the link (net_driver carrier contract). */
 void rtl_hw_phy_start_aneg(struct rtl_hw *hw);
+/* BMCR power-down on/off (power-up also restarts autonegotiation): a
+ * carrier drop without touching the cable, for `rtl linkflap`. */
+void rtl_hw_phy_power(struct rtl_hw *hw, bool on);
 /* r8168 rtl8168_link_on_patch: TxConfig duplex bits from PHYstatus. */
 void rtl_hw_link_on(struct rtl_hw *hw, uint8_t phystatus);
 
