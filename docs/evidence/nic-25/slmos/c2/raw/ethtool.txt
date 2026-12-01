@@ -59,8 +59,9 @@ tx-checksumming: on
 	tx-checksum-ipv4: on
 	tx-checksum-ipv6: on
 scatter-gather: off
+	tx-scatter-gather: off
 tcp-segmentation-offload: off [fixed]
 generic-segmentation-offload: off [fixed]
 generic-receive-offload: off [fixed]
 rx-vlan-offload: on
-tx-vlan-offload: off
+tx-vlan-offload: off [fixed]

@@ -1,0 +1,48 @@
+### rtl linkflap 3000 tx 8 @1796095019.164
+rtl linkflap 3000 tx 8
+rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 8 while down (last rc -7)
+rtl: linkflap after power-up: phy up 1719 ms, carrier 1749 ms, first tx done 1759 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+slmos> 
+### rtl linkflap 3000 tx 8 @1796095027.945
+rtl linkflap 3000 tx 8
+rtl: linkflap down 3000 ms (carrier lost after 8 ms), posted 0 of 8 while down (last rc -7)
+rtl: linkflap after power-up: phy up 1748 ms, carrier 1807 ms, first tx done 1809 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+slmos> 
+### rtl linkflap 3000 tx 8 @1796095036.774
+rtl linkflap 3000 tx 8
+rtl: linkflap down 3000 ms (carrier lost after 6 ms), posted 0 of 8 while down (last rc -7)
+rtl: linkflap after power-up: phy up 1635 ms, carrier 1635 ms, first tx done 1637 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+slmos> 
+### rtl linkflap 3000 tx 8 @1796095045.425
+rtl linkflap 3000 tx 8
+rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 8 while down (last rc -7)
+rtl: linkflap after power-up: phy up 1620 ms, carrier 1630 ms, first tx done 1640 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+slmos> 
+### rtl linkflap 3000 tx 8 @1796095054.077
+rtl linkflap 3000 tx 8
+rtl: linkflap down 3000 ms (carrier lost after 9 ms), posted 0 of 8 while down (last rc -7)
+rtl: linkflap after power-up: phy up 1699 ms, carrier 1735 ms, first tx done 1739 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+slmos> 
+### rtl stats @1796095061.827
+rtl stats
+rx_packets 176 rx_bytes 19708 tx_packets 131 tx_bytes 13918
+rx_errors 0 rx_crc_errors 0 rx_length_errors 0 rx_dropped 0 rx_vlan_dropped 0 rx_csum_hw_bad 0 rx_budget_stops 0
+tx_busy 2 tx_doorbell_kicks 0 tx_csum_offloaded 7 tx_sg_frames 0 tx_sg_flattened 0 tx_pend_overflow 0
+irqs 312 spurious 0 rx_fifo_over 0 rx_desc_unavail 0 linkchg 11 syserr 0 rx_err 0 tx_err 0
+link_up_events 6 link_down_events 5 link_resets 11 tx_no_carrier 40
+resets 0 tx_timeouts 0 rx_stalls 0 reset_failures 0 hw_flag_timeouts 0
+slmos> 
+### rtl linkflap 20000 tx 64 @1796095077.956
+rtl linkflap 20000 tx 64
+rtl: linkflap down 20000 ms (carrier lost after 9 ms), posted 0 of 64 while down (last rc -7)
+rtl: linkflap after power-up: phy up 1960 ms, carrier 1985 ms, first tx done 1990 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+slmos> 
+### rtl stats @1796095099.969
+rtl stats
+rx_packets 285 rx_bytes 30976 tx_packets 218 tx_bytes 22506
+rx_errors 0 rx_crc_errors 0 rx_length_errors 0 rx_dropped 0 rx_vlan_dropped 0 rx_csum_hw_bad 0 rx_budget_stops 0
+tx_busy 2 tx_doorbell_kicks 0 tx_csum_offloaded 8 tx_sg_frames 0 tx_sg_flattened 0 tx_pend_overflow 0
+irqs 508 spurious 0 rx_fifo_over 0 rx_desc_unavail 0 linkchg 13 syserr 0 rx_err 0 tx_err 0
+link_up_events 7 link_down_events 6 link_resets 13 tx_no_carrier 104
+resets 0 tx_timeouts 0 rx_stalls 0 reset_failures 0 hw_flag_timeouts 0
+slmos> 

@@ -16,9 +16,11 @@
  *             off on CPU 0): bounded, no print, no sleeping lock.
  *   irq       MSI-X vector 0 through the DesignWare iMSI-RX (C1):
  *             rtl_dev_irq acks, masks until the RX ring drains (NAPI),
- *             and feeds LinkChg to net_driver_link_event().
+ *             and on LinkChg down closes TX and reports the carrier
+ *             down (net_driver_link_event_from).
  *   watch     a task every 100 ms: PHYstatus poll (backstop for
- *             LinkChg), link-up TxConfig patch, TX timeout / RX stall
+ *             LinkChg), the link-down ring reset, the link-up MAC
+ *             restart and carrier up, TX timeout / RX stall
  *             detection and the chip reset, all in task context with IRQs
  *             on.
  *
@@ -136,6 +138,19 @@ static uint8_t *g_tally;
 static uint8_t *g_tx_buf[RTL_TX_RING_SIZE];
 static uint8_t *g_rx_buf[RTL_RX_RING_SIZE];
 static uint16_t g_tx_len[RTL_TX_RING_SIZE];
+/*
+ * Scatter-gather TX (net_driver send_sg) is off: measured on
+ * jetson-nano-2 (UEFI-direct, image dce94b2a, iperf3 TCP DUT-TX 20-60 s
+ * from test-pc), SG gave 713 Mbit/s at 95 % of a CPU with the TX ring
+ * full (tx_busy 4.7 M), the copy path 940.6 Mbit/s at 27 % of a CPU, on
+ * both a cold boot and a warm one. Without TSO every frame is two
+ * descriptors and two DMA reads over C8's Gen1 x1 link. The core keeps
+ * the SG path and its host tests; set to 1 to measure it again.
+ */
+#ifndef RTL_TX_SG
+#define RTL_TX_SG 0
+#endif
+
 static void *g_tx_token[RTL_TX_RING_SIZE];
 static void *g_tx_pend[2u * RTL_TX_RING_SIZE];
 
@@ -147,9 +162,17 @@ static void *g_tx_pend[2u * RTL_TX_RING_SIZE];
  * and could not take it back (C8 is being powered off): every register
  * access is then skipped (reads all-ones, writes dropped), so the rest of
  * the sequence runs harmlessly to its end and sees a dead chip. Cleared
- * when the chip is opened again.
+ * by reopen_clear_lost() inside rtl_reopen_run (with the new bracket and
+ * the data-path token held, before the re-probe) and when the chip is
+ * opened.
  */
 static volatile uint32_t g_c8_lost;
+/* Latched when the endpoint has been seen quiesced (PERST# and clocks
+ * off) since the last open: the NIC was reset since every held TX frame
+ * was posted, so their segments may go back to lwIP even if C8 is
+ * powered again without becoming usable (`c8 up noenum`). Cleared by a
+ * successful open. */
+static volatile uint32_t g_quiesced_since_open;
 
 static bool mmio_ok(void)
 {
@@ -367,6 +390,9 @@ static void rtl_watch_step(void)
          * access; the carrier is reported gone once. Held TX segments stay
          * held until the endpoint is quiesced (tx_reap) or re-opened. */
         rtl_dev_mark_down(&g_dev);
+        if (tegra_pcie_c8_endpoint_quiesced()) {
+            __atomic_store_n(&g_quiesced_since_open, 1, __ATOMIC_RELEASE);
+        }
     } else if (act == RTL_REOPEN_TRY) {
         (void)rtl_reopen_locked();
     }
@@ -393,6 +419,7 @@ static int map_rc(int rc)
     case RTL_E_INVAL:       return NET_E_INVAL;
     case RTL_E_NOMEM:       return NET_E_NO_MEM;
     case RTL_E_TIMEOUT:     return NET_E_TIMEOUT;
+    case RTL_E_NO_CARRIER:  return NET_E_LINK_DOWN;
     case RTL_E_DEAD:
     case RTL_E_UNSUPPORTED: return NET_E_NO_DEVICE;
     default:                return NET_E_GENERIC;
@@ -429,6 +456,10 @@ static int rtl_open_chip(uint32_t gen)
                   (unsigned)g_rtl.reopen.attempts, (unsigned)RTL_REOPEN_MAX);
         }
         return rc;
+    }
+    __atomic_store_n(&g_quiesced_since_open, 0, __ATOMIC_RELEASE);
+    if (log) {
+        INFO("rtl8168: recovered for C8 generation %u", (unsigned)gen);
     }
     g_rtl.phy_mcu_ver = rtl_hw_phy_mcu_code_ver(&g_dev.hw);
     INFO("rtl8168: up, MAC %02x:%02x:%02x:%02x:%02x:%02x, rings %u/%u, MSI-X %s, "
@@ -528,8 +559,8 @@ static int rtl8169_drv_init(void)
     return rc;
 }
 
-/* `c8 off; c8 up` (a new C8 generation): BAR2 from the new enumeration,
- * then the full bring-up again. */
+/* Re-open ops for rtl_reopen_run: a new C8 generation (BAR2 from the new
+ * enumeration), or a chip left down or dead at the current one. */
 static void reopen_clear_lost(void)
 {
     __atomic_store_n(&g_c8_lost, 0, __ATOMIC_RELEASE);
@@ -589,6 +620,9 @@ static void rtl8169_drv_tx_reap(void)
          * or a refused power-off, the NIC may still DMA them. */
         rtl_dev_mark_down(&g_dev);
         if (tegra_pcie_c8_endpoint_quiesced()) {
+            __atomic_store_n(&g_quiesced_since_open, 1, __ATOMIC_RELEASE);
+        }
+        if (__atomic_load_n(&g_quiesced_since_open, __ATOMIC_ACQUIRE) != 0) {
             rtl_dev_tx_drop_held(&g_dev);
         }
         return;
@@ -597,6 +631,7 @@ static void rtl8169_drv_tx_reap(void)
     tegra_pcie_c8_access_end();
 }
 
+#if RTL_TX_SG
 static int rtl8169_drv_send_sg(const struct net_tx_seg *segs, unsigned nseg, size_t total,
                                void *token)
 {
@@ -618,6 +653,7 @@ static int rtl8169_drv_send_sg(const struct net_tx_seg *segs, unsigned nseg, siz
     tegra_pcie_c8_access_end();
     return rc == RTL_TX_HELD ? NET_TX_HELD : map_rc(rc);
 }
+#endif
 
 static void rtl8169_drv_get_mac(uint8_t mac[6])
 {
@@ -632,7 +668,7 @@ static void rtl8169_drv_get_mac(uint8_t mac[6])
  * watch task), no MMIO. */
 static bool rtl8169_drv_link_status(void)
 {
-    return tegra_pcie_c8_link_is_up() && rtl_dev_link_up(&g_dev);
+    return tegra_pcie_c8_link_is_up() && rtl_dev_carrier(&g_dev);
 }
 
 static const struct net_driver rtl8169_driver = {
@@ -651,7 +687,9 @@ static const struct net_driver rtl8169_driver = {
     .get_mac     = rtl8169_drv_get_mac,
     .link_status = rtl8169_drv_link_status,
     .tx_reap     = rtl8169_drv_tx_reap,
+#if RTL_TX_SG
     .send_sg     = rtl8169_drv_send_sg,
+#endif
 };
 
 static void rtl_link_event(bool up)
@@ -706,9 +744,9 @@ static bool rtl8169_probe(void)
 
 static bool rtl8169_probe_locked(void)
 {
-    /* Rebinding the register window (g_io.ctx, rtl_hw_bind) is only safe
-     * while nothing else uses it: the first probe, or a re-probe with the
-     * chip DOWN (rtl_reopen marks it down first). */
+    /* Rebinding the register window (g_io.ctx, rtl_hw_rebind) is only
+     * safe while nothing else uses it: the first probe, or a re-probe with
+     * the chip DOWN and the data-path token held (rtl_reopen_run). */
     uint32_t st = __atomic_load_n(&g_dev.state, __ATOMIC_ACQUIRE);
     if (g_rtl.probed && st != RTL_ST_DOWN && st != RTL_ST_DEAD) {
         WARN("rtl8168: re-probe refused while the chip is %s", rtl_state_name(st));
@@ -748,7 +786,11 @@ static bool rtl8169_probe_locked(void)
     }
 
     g_io.ctx = (void *)g_rtl.bar2;
-    rtl_hw_bind(&g_dev.hw, &g_io);
+    if (g_rtl.probed) {
+        rtl_hw_rebind(&g_dev.hw, &g_io);
+    } else {
+        rtl_hw_bind(&g_dev.hw, &g_io);
+    }
     int rc = rtl_hw_identify(&g_dev.hw);
     if (rc != RTL_OK) {
         WARN("rtl8168: TxConfig 0x%08x is not an RTL8168H (%d)",
@@ -879,13 +921,22 @@ static void rtl_cmd_status(void)
                      l.full_duplex ? "full" : "half", l.tx_pause ? "on" : "off",
                      l.rx_pause ? "on" : "off");
     }
-    rtl_out(" (PHYstatus 0x%02x)\r\n", (unsigned)g_dev.phystatus);
+    rtl_out(" (PHYstatus 0x%02x), carrier %s\r\n", (unsigned)g_dev.phystatus,
+                 rtl_dev_carrier(&g_dev) ? "on" : "off");
     rtl_out("rings:     tx %u (cur %u dirty %u) rx %u (cur %u), irq masked %u\r\n",
                  g_dev.tx.count, g_dev.tx.cur, g_dev.tx.dirty, g_dev.rx.count,
                  g_dev.rx.cur, (unsigned)g_dev.irq_masked);
     rtl_out("msi:       vector 0 deliveries %u\r\n", (unsigned)tegra_pcie_c8_msi_count());
-    rtl_out("phy mcu:   code version 0x%04x (r8168 expects 0x0083; SLM-OS loads no PHY code)\r\n",
-                 (unsigned)g_rtl.phy_mcu_ver);
+    if (dev_running()) {
+        /* Read again now: tells a readback that depends on the PHY's
+         * state (no cable at open) from code that is really absent. */
+        rtl_out("phy mcu:   code version 0x%04x at open, 0x%04x now (r8168 expects 0x0083; "
+                "SLM-OS loads no PHY code)\r\n",
+                (unsigned)g_rtl.phy_mcu_ver, (unsigned)rtl_hw_phy_mcu_code_ver(&g_dev.hw));
+    } else {
+        rtl_out("phy mcu:   code version 0x%04x at open (r8168 expects 0x0083; SLM-OS loads "
+                "no PHY code)\r\n", (unsigned)g_rtl.phy_mcu_ver);
+    }
     rtl_out("reset:     last %s rc %d\r\n", rtl_reset_reason_name(g_dev.last_reset_reason),
                  g_dev.last_reset_rc);
 }
@@ -902,9 +953,11 @@ static void rtl_cmd_stats(void)
                  (unsigned long long)s->rx_length_errors, (unsigned long long)s->rx_dropped,
                  (unsigned long long)s->rx_vlan_dropped, (unsigned long long)s->rx_csum_hw_bad,
                  (unsigned long long)s->rx_budget_stops);
-    rtl_out("tx_busy %llu tx_doorbell_kicks %llu tx_csum_offloaded %llu\r\n",
+    rtl_out("tx_busy %llu tx_doorbell_kicks %llu tx_csum_offloaded %llu tx_sg_frames %llu "
+                 "tx_sg_flattened %llu tx_pend_overflow %llu\r\n",
                  (unsigned long long)s->tx_busy, (unsigned long long)s->tx_doorbell_kicks,
-                 (unsigned long long)s->tx_csum_offloaded);
+                 (unsigned long long)s->tx_csum_offloaded, (unsigned long long)s->tx_sg_frames,
+                 (unsigned long long)s->tx_sg_flattened, (unsigned long long)s->tx_pend_overflow);
     rtl_out("irqs %llu spurious %llu rx_fifo_over %llu rx_desc_unavail %llu "
                  "linkchg %llu syserr %llu rx_err %llu tx_err %llu\r\n",
                  (unsigned long long)s->irqs, (unsigned long long)s->irqs_spurious,
@@ -912,8 +965,10 @@ static void rtl_cmd_stats(void)
                  (unsigned long long)s->irq_rx_desc_unavail,
                  (unsigned long long)s->irq_linkchg, (unsigned long long)s->irq_syserr,
                  (unsigned long long)s->irq_rx_err, (unsigned long long)s->irq_tx_err);
-    rtl_out("link_up_events %llu link_down_events %llu\r\n",
-                 (unsigned long long)s->link_up_events, (unsigned long long)s->link_down_events);
+    rtl_out("link_up_events %llu link_down_events %llu link_resets %llu "
+                 "tx_no_carrier %llu\r\n",
+                 (unsigned long long)s->link_up_events, (unsigned long long)s->link_down_events,
+                 (unsigned long long)s->link_resets, (unsigned long long)s->tx_no_carrier);
     rtl_out("resets %llu tx_timeouts %llu rx_stalls %llu reset_failures %llu "
                  "hw_flag_timeouts %u\r\n",
                  (unsigned long long)s->resets, (unsigned long long)s->tx_timeouts,
@@ -1043,10 +1098,11 @@ static void rtl_cmd_ethtool(void)
     rtl_out("tx-checksumming: %s\r\n", g_dev.cfg.tx_csum ? "on" : "off");
     rtl_out("\ttx-checksum-ipv4: %s\r\n", g_dev.cfg.tx_csum ? "on" : "off");
     rtl_out("\ttx-checksum-ipv6: %s\r\n", g_dev.cfg.tx_csum ? "on" : "off");
-    /* Scatter-gather through net_driver send_sg (multi-descriptor TX);
-     * lwIP builds no segment larger than the MSS (no TSO) and has no GRO. */
-    rtl_out("scatter-gather: on\r\n");
-    rtl_out("\ttx-scatter-gather: on\r\n");
+    /* Scatter-gather through net_driver send_sg only with RTL_TX_SG (off:
+     * slower without TSO, see RTL_TX_SG); lwIP builds no segment larger
+     * than the MSS (no TSO) and has no GRO. */
+    rtl_out("scatter-gather: %s\r\n", RTL_TX_SG ? "on" : "off");
+    rtl_out("\ttx-scatter-gather: %s\r\n", RTL_TX_SG ? "on" : "off");
     rtl_out("tcp-segmentation-offload: off [fixed]\r\n");
     rtl_out("generic-segmentation-offload: off [fixed]\r\n");
     rtl_out("generic-receive-offload: off [fixed]\r\n");
@@ -1181,6 +1237,115 @@ static void rtl_cmd_counters(void)
 
 static int rtl_cmd_run(const char *sub);
 
+/* One short bracket + diagnostic token around a PHY power write. */
+static bool linkflap_phy_power(bool on)
+{
+    if (!tegra_pcie_c8_access_begin()) {
+        return false;
+    }
+    bool ok = rtl_dev_diag_begin(&g_dev);
+    if (ok) {
+        rtl_hw_phy_power(&g_dev.hw, on);
+        rtl_dev_diag_end(&g_dev);
+    }
+    tegra_pcie_c8_access_end();
+    return ok;
+}
+
+/* A 60-byte frame to the broadcast address with the IEEE local
+ * experimental ethertype 0x88B5 (nothing on the LAN acts on it). */
+static int linkflap_send_test_frame(void)
+{
+    uint8_t f[60];
+    memset(f, 0, sizeof(f));
+    memset(f, 0xFF, 6);
+    memcpy(f + 6, g_dev.mac, 6);
+    f[12] = 0x88;
+    f[13] = 0xB5;
+    memcpy(f + 14, "slmos-linkflap", 14);
+    for (int i = 0; i < 100; i++) {
+        if (!tegra_pcie_c8_access_begin()) {
+            return RTL_E_DEAD;
+        }
+        int rc = rtl_dev_send(&g_dev, f, sizeof(f));
+        tegra_pcie_c8_access_end();
+        if (rc != RTL_E_BUSY) {
+            return rc;
+        }
+        task_sleep_ms(1);
+    }
+    return RTL_E_BUSY;
+}
+
+/*
+ * `rtl linkflap <down_ms> [tx <n>]`: drop the carrier by powering the
+ * PHY down (BMCR PDOWN) for down_ms, optionally post n test frames while
+ * it is down, power it up again and time the recovery: PHY link up,
+ * carrier reported to the stack, and the first test frame sent after
+ * that completing. Runs in the shell task; holds no bracket or token
+ * while it waits.
+ */
+static int rtl_cmd_linkflap(uint32_t down_ms, uint32_t ntx)
+{
+    const struct rtl_stats *s = &g_dev.st;
+    uint64_t resets0 = s->resets, tmo0 = s->tx_timeouts;
+    if (!linkflap_phy_power(false)) {
+        shell_printf("rtl: linkflap: busy or C8 not usable\r\n");
+        return NET_E_BUSY;
+    }
+    uint32_t t0 = now_ms();
+    while (rtl8169_drv_link_status() && now_ms() - t0 < 2000u) {
+        task_sleep_ms(5);
+    }
+    uint32_t t_down = now_ms() - t0;
+    int posted = 0, last_rc = RTL_OK;
+    for (uint32_t i = 0; i < ntx; i++) {
+        last_rc = linkflap_send_test_frame();
+        if (last_rc == RTL_OK) {
+            posted++;
+        }
+    }
+    while (now_ms() - t0 < down_ms) {
+        task_sleep_ms(10);
+    }
+    if (!linkflap_phy_power(true)) {
+        shell_printf("rtl: linkflap: could not power the PHY up again; `rtl reset`\r\n");
+        return NET_E_BUSY;
+    }
+    uint32_t t1 = now_ms();
+    uint32_t t_phy = 0, t_carrier = 0, t_tx = 0;
+    uint64_t txp = 0;
+    bool sent = false;
+    while (now_ms() - t1 < 10000u) {
+        uint32_t t = now_ms() - t1;
+        if (t_phy == 0 && rtl_link_decode(g_dev.phystatus).up &&
+            __atomic_load_n(&g_dev.link_up, __ATOMIC_ACQUIRE) != 0) {
+            t_phy = t ? t : 1;
+        }
+        if (t_carrier == 0 && rtl8169_drv_link_status()) {
+            t_carrier = t ? t : 1;
+        }
+        if (t_carrier != 0 && !sent) {
+            txp = __atomic_load_n(&s->tx_packets, __ATOMIC_ACQUIRE);
+            sent = linkflap_send_test_frame() == RTL_OK;
+        }
+        if (sent && __atomic_load_n(&s->tx_packets, __ATOMIC_ACQUIRE) > txp) {
+            t_tx = t ? t : 1;
+            break;
+        }
+        task_sleep_ms(2);
+    }
+    shell_printf("rtl: linkflap down %u ms (carrier lost after %u ms), posted %d of %u while "
+                 "down (last rc %d)\r\n",
+                 (unsigned)down_ms, (unsigned)t_down, posted, (unsigned)ntx, last_rc);
+    shell_printf("rtl: linkflap after power-up: phy up %u ms, carrier %u ms, first tx done "
+                 "%u ms (0 = not within 10 s); resets +%llu, tx_timeouts +%llu\r\n",
+                 (unsigned)t_phy, (unsigned)t_carrier, (unsigned)t_tx,
+                 (unsigned long long)(s->resets - resets0),
+                 (unsigned long long)(s->tx_timeouts - tmo0));
+    return t_tx != 0 ? 0 : NET_E_TIMEOUT;
+}
+
 int cmd_rtl(int argc, char **argv)
 {
     const char *sub = argc > 1 ? argv[1] : "status";
@@ -1194,7 +1359,7 @@ int cmd_rtl(int argc, char **argv)
         return NET_E_NO_DEVICE;
     }
     bool reset = strcmp(sub, "reset") == 0;
-    if (reset && (!g_rtl.reopen.open || !dev_running())) {
+    if (reset && (!__atomic_load_n(&g_rtl.reopen.open, __ATOMIC_ACQUIRE) || !dev_running())) {
         /* A chip the watch task gave up on, or one left down or dead at
          * the current C8 generation: try a full re-open now. */
         if (!g_rtl.initialized) {
@@ -1209,10 +1374,25 @@ int cmd_rtl(int argc, char **argv)
         return rc;
     }
     bool no_regs = strcmp(sub, "status") == 0 || strcmp(sub, "stats") == 0;
+    if (strcmp(sub, "linkflap") == 0) {
+        uint32_t down_ms = 2000, ntx = 0;
+        if ((argc > 2 && shell_parse_uint(argv[2], &down_ms) != 0) ||
+            (argc > 4 && (strcmp(argv[3], "tx") != 0 || shell_parse_uint(argv[4], &ntx) != 0)) ||
+            down_ms > 60000u || ntx > 64u) {
+            shell_printf("usage: rtl linkflap [<down_ms> [tx <n>]] (down_ms <= 60000, n <= 64)\r\n");
+            return NET_E_INVAL;
+        }
+        if (!dev_running()) {
+            shell_printf("rtl: chip is %s\r\n", rtl_state_name(g_dev.state));
+            return NET_E_NO_DEVICE;
+        }
+        return rtl_cmd_linkflap(down_ms, ntx);
+    }
     if (!reset && !no_regs && !dev_running()) {
         /* Registers are read only from a chip that is open and running
          * (BAR2 bound for this C8 generation). */
-        shell_printf("rtl: chip is %s; `rtl status`, `rtl stats` or `rtl reset`\r\n",
+        shell_printf("rtl: chip is %s, registers not readable; `rtl reset` re-opens it "
+                     "(`rtl status` and `rtl stats` still work)\r\n",
                      rtl_state_name(g_dev.state));
         return NET_E_NO_DEVICE;
     }
@@ -1279,7 +1459,8 @@ static int rtl_cmd_run(const char *sub)
         rtl_out("rtl: reset rc %d, state %s\r\n", rc, rtl_state_name(g_dev.state));
         return rc;
     } else {
-        rtl_out("usage: rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset]\r\n");
+        rtl_out("usage: rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset|"
+                "linkflap]\r\n");
         return NET_E_INVAL;
     }
     return 0;

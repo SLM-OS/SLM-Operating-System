@@ -101,16 +101,18 @@ bool tegra_pcie_c8_link_is_up(void);
  * endpoint driver brackets every BAR access sequence with
  * tegra_pcie_c8_access_begin() (true: the endpoint is enumerated and
  * usable, and stays powered until the matching _end) /
- * tegra_pcie_c8_access_end(). Usable means a cold run reached
- * C8_STEP_DONE (enumeration and MSI-X self-test passed) since the last
- * power-down, host init or retrain; L0 alone is not enough. Power-off,
+ * tegra_pcie_c8_access_end(). Usable means a cold run that enumerated
+ * the endpoint and passed the MSI-X self-test completed since the last
+ * power-down, host init or retrain (a run with `noenum` / `noirq` does
+ * not count); L0 alone is not enough. Power-off,
  * host init and retrain clear the flags first, then wait for every user
  * to leave (bounded, C8_ACCESS_DRAIN_US); on a timeout they refuse with
  * TEGRA_PCIE_ERR_BUSY (WARN, flags restored, nothing torn down).
  * Callable from any context, IRQ handlers included; keep the bracketed
  * sequence short (well under the drain bound; no sleeping inside).
- * tegra_pcie_c8_generation() changes each time a cold run completes, so
- * a driver can tell that C8 was powered off and on again and re-open. */
+ * tegra_pcie_c8_generation() changes each time a cold run that
+ * enumerated and passed the MSI-X self-test completes, so a driver can
+ * tell that C8 was powered off and on again and re-open. */
 bool     tegra_pcie_c8_access_begin(void);
 void     tegra_pcie_c8_access_end(void);
 /* Count a user without opening access: for a caller that dropped its

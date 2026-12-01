@@ -866,8 +866,7 @@ bring-up order and the Linux reference values are in
 - **Interrupts:** MSI-X vector 0 through the DesignWare iMSI-RX,
   IntrMask `0x013F` (r8168's `0x0115` plus LinkChg, RxErr, TxErr). The
   handler acks, masks until `recv()`/`tx_reap()` find the RX ring empty,
-  reports carrier edges with `net_driver_link_event_from()` and wakes
-  `net_pump`. RX drops for lack of buffers reach
+  notes PHY link edges and wakes `net_pump`. RX drops for lack of buffers reach
   `net_stats_rx_no_buffers_inc()` from `tx_reap()`.
 - **Offloads:** TX checksums (IPv4 header, TCP/UDP over IPv4 and IPv6;
   the driver seeds the pseudo-header sum like Linux's CHECKSUM_PARTIAL,
@@ -875,10 +874,13 @@ bring-up order and the Linux reference values are in
   NIC checks every frame and frames it flags bad are dropped; the stack
   skips only the IPv4 header check (`NET_DRV_F_RX_CSUM_IP`), because the
   NIC cannot check TCP/UDP inside IP fragments and the contract has no
-  per-packet flag. Scatter-gather TX through `send_sg`: payload pbufs
-  are cleaned by VA and DMAed in place on FirstFrag/LastFrag
-  descriptors, released at TX completion. No TSO (lwIP builds no segment
-  above the MSS), no TX VLAN insertion (lwIP is built without VLAN).
+  per-packet flag. Scatter-gather TX (`send_sg`: payload pbufs cleaned by
+  VA and DMAed in place on FirstFrag/LastFrag descriptors, released at TX
+  completion) is implemented and host-tested but not advertised
+  (`RTL_TX_SG` 0): on jetson-nano-2 it gave 713 Mbit/s TCP DUT-TX at 95 %
+  of a CPU with the ring full, the copy path 940.6 Mbit/s at 27 %. No TSO
+  (lwIP builds no segment above the MSS), no TX VLAN insertion (lwIP is
+  built without VLAN).
 - **DMA:** rings and tally block in the NC region, packet buffers
   cacheable with DC CVAC / CIVAC.
 - **C8 power:** every BAR2 access is bracketed by
@@ -891,15 +893,33 @@ bring-up order and the Linux reference values are in
   lwIP only once the endpoint is quiesced (PERST# and clocks off) or
   after the next open's chip reset. After `c8 up` the `rtl_watch` task
   re-opens the chip (C8 generation counter, `rtl_reopen_decide`: one
-  attempt per generation, backoff to 5 s, at most 6); a chip left down
-  or dead at the same generation is re-opened too, and `rtl reset`
-  forces an attempt.
+  attempt per generation, retries 200 ms apart doubling up to 5 s, at
+  most 6 attempts); a chip left down or dead at the same generation is
+  re-opened too (at most 6 times per generation), and `rtl reset`
+  forces another round.
+- **Carrier (r8168 `rtl8168_check_link_status`):** on link down the
+  driver closes the TX path at once (`send()` returns
+  `NET_E_LINK_DOWN`, counted as `tx_no_carrier`), reports the carrier
+  down, and the next `rtl_watch` step clears the rings with a chip reset,
+  as r8168's `link_down_patch` does. On link up the watch step resets,
+  configures and starts the MAC again with the link up, writes the duplex
+  into TxConfig, then opens the TX path and reports the carrier up
+  (`link_on_patch`: `rtl8168_hw_config`, which resets the MAC, and
+  `hw_start`, then `netif_carrier_on`). Both resets count in
+  `link_resets`, not `resets`. Without the link-up restart the 8168 sent
+  nothing after a link loss until the 5 s TX timeout reset it, even with
+  the ring cleared and nothing posted during the outage (operator flap
+  test, #25: 5.6 s from re-plug to the first ping, `tx_timeouts` 1 per
+  re-plug; `rtl linkflap` on jetson-nano-2: the same with only the
+  carrier gate and the link-down reset). `rtl linkflap <ms>
+  [tx <n>]` drops the carrier by powering the PHY down and times the
+  recovery.
 - **Recovery (`rtl_watch`, 100 ms):** TX timeout (5 s with the NIC
-  owning a descriptor and the link up), RX stall (FIFO overflow / no
+  owning a descriptor and the carrier up), RX stall (FIFO overflow / no
   descriptors for 1 s while the NIC owns the ring head), SYSErr: chip
   reset in task context (MAC stopped before the rings are re-armed; a
   stuck CmdReset marks the device failed).
-- **Shell:** `rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset]`; output is formatted under a
+- **Shell:** `rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset|linkflap]`; output is formatted under a
   short C8 bracket and printed after it;
   `rtl dump` feeds `docs/evidence/nic-25/tools/c2_capture.py`.
 

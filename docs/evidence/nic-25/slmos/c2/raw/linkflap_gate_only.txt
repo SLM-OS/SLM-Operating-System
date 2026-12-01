@@ -1,0 +1,46 @@
+### rtl linkflap 3000 tx 8 @1796092667.370
+rtl linkflap 3000 tx 8
+rtl: linkflap down 3000 ms (carrier lost after 6 ms), posted 0 of 8 while down (last rc -7)
+rtl: linkflap after power-up: phy up 1701 ms, carrier 1781 ms, first tx done 7677 ms (0 = not within 10 s); resets +1, tx_timeouts +1
+slmos> 
+### rtl linkflap 3000 tx 8 @1796092682.053
+rtl linkflap 3000 tx 8
+rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 8 while down (last rc -7)
+rtl: linkflap after power-up: phy up 1705 ms, carrier 1805 ms, first tx done 7180 ms (0 = not within 10 s); resets +1, tx_timeouts +1
+slmos> 
+### rtl linkflap 3000 tx 8 @1796092696.261
+rtl linkflap 3000 tx 8
+rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 8 while down (last rc -7)
+rtl: linkflap after power-up: phy up 1756 ms, carrier 1836 ms, first tx done 7181 ms (0 = not within 10 s); resets +1, tx_timeouts +1
+slmos> 
+### rtl linkflap 3000 tx 8 @1796092710.462
+rtl linkflap 3000 tx 8
+rtl: linkflap down 3000 ms (carrier lost after 5 ms), posted 0 of 8 while down (last rc -7)
+rtl: linkflap after power-up: phy up 1680 ms, carrier 1764 ms, first tx done 6970 ms (0 = not within 10 s); resets +1, tx_timeouts +1
+slmos> 
+### rtl linkflap 3000 tx 8 @1796092724.448
+rtl linkflap 3000 tx 8
+rtl: linkflap down 3000 ms (carrier lost after 10 ms), posted 0 of 8 while down (last rc -7)
+rtl: linkflap after power-up: phy up 1860 ms, carrier 1890 ms, first tx done 7144 ms (0 = not within 10 s); resets +1, tx_timeouts +1
+slmos> 
+### rtl stats @1796092737.630
+rtl stats
+rx_packets 228 rx_bytes 26254 tx_packets 131 tx_bytes 15092
+rx_errors 0 rx_crc_errors 0 rx_length_errors 0 rx_dropped 0 rx_vlan_dropped 0 rx_csum_hw_bad 0 rx_budget_stops 0
+tx_busy 1 tx_doorbell_kicks 0 tx_csum_offloaded 30
+irqs 364 spurious 1 rx_fifo_over 0 rx_desc_unavail 0 linkchg 11 syserr 0 rx_err 0 tx_err 0
+link_up_events 6 link_down_events 5 link_down_resets 5 tx_no_carrier 40
+resets 5 tx_timeouts 5 rx_stalls 0 reset_failures 0 hw_flag_timeouts 0
+slmos> 
+### rtl status @1796092737.641
+rtl status
+chip:      RTL8168H/8111H, TxConfig 0x57100d00, XID 0x541, r8168 CFG_METHOD_30, r8169 VER_46
+pci:       10ec:8168 rev 15, BAR2 0x3528004000, BAR4 0x3528000000, DevCtl 0x5010 (MRRS 4096)
+mac:       3c:6d:66:b5:49:08
+state:     running (init rc 0), registered yes (eth0)
+link:      up 1000 Mb/s full duplex, pause tx on rx on (PHYstatus 0xf3), carrier on
+rings:     tx 1024 (cur 16 dirty 16) rx 1024 (cur 19), irq masked 0
+msi:       vector 0 deliveries 866
+phy mcu:   code version 0x0000 at open, 0x0000 now (r8168 expects 0x0083; SLM-OS loads no PHY code)
+reset:     last tx-timeout rc 0
+slmos> 
