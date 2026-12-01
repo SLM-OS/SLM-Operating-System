@@ -1,0 +1,10 @@
+tree: nic-25/rtl8168-uefi at 4accdac6, merged into the integration worktree (fast-forward), clean (git status empty)
+build: make kernel-clean; make kernel PLATFORM=JETSON_ORIN_NANO (default flags), under the build lock
+banner (strings slmos.bin, and the boot console): SLM-OS v0.4.0 build 20261201055007 (4accdac6)
+slmos.bin: 9193472 bytes, sha256 79fefa33341245dcba8f255f8ea5d2d07694c3bc1489ee0bfb89cd8b1f5ce18f
+  differs from the lead's 10f4ba7f build (bd8d2ab7...) only in the build stamp and SHA string: 10f4ba7f..4accdac6 changes PROGRESS.md only
+deploy: BOOT=none scripts/jetson-uefi-deploy.sh 192.168.4.5 from SD Linux (BootCurrent 0001, / on /dev/mmcblk0p1), 2026-11-30 ~21:55 local
+ESP \EFI\SLMOS\SLMOS.efi: fsck.vfat -n clean before and after the write; fresh read-only mount sha256 79fefa33341245dcba8f255f8ea5d2d07694c3bc1489ee0bfb89cd8b1f5ce18f (9193472 B); ESP not mounted at reboot
+first boot of the image: efibootmgr -n 0009 + reboot; console banner as above, "Boot source: UEFI-direct (EFI stub)", "prerelocated flag: 2", eth0 DHCP 192.168.4.93
+BootOrder (unchanged): 0009,0001,0008,0007,000D,000C,000B,000A,0003,0005,0002,0004,0000,0006
+ESP also holds \slmos\models\qwen2.5-1.5b-instruct-q4_k_m.gguf (read by the stub at every boot, 1065 MiB, ~4.6 s); not changed by this session
