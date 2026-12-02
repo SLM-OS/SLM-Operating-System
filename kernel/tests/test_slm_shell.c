@@ -334,6 +334,37 @@ static void test_slm_launch_gpu_cpu_is_stored_and_reported(void)
 }
 
 /*
+ * Print which launch path an `slm launch` test took (#1231). The shell
+ * output goes only to the test's capture buffer, so without this line a
+ * hardware suite log cannot show whether a Jetson UEFI-direct boot built a
+ * GPU program or stayed on the CPU, and why.
+ */
+static void print_launch_path(const char *test, int rc, int gpu_rc,
+                              const SlmSessionGpuC *g)
+{
+    char banner[96];
+    size_t n = 0;
+    const char *b = strstr(cap.buf, "backend=");
+    if (b != NULL) {
+        while (b[n] != '\0' && b[n] != '\n' && b[n] != '\r' &&
+               n < sizeof(banner) - 1u) {
+            banner[n] = b[n];
+            n++;
+        }
+    }
+    banner[n] = '\0';
+    const char *path = "none";
+    if (gpu_rc == 0) {
+        path = g->path == SLM_PATH_PROGRAM ? "program"
+             : g->path == SLM_PATH_PER_OP  ? "per-op"
+             : g->path == SLM_PATH_CPU     ? "cpu" : "unknown";
+    }
+    uart_printf("[slm-launch-path] %s: rc=%d path=%s banner=\"%s\" note=\"%s\"\n",
+                test, rc, path, n != 0u ? banner : "(none)",
+                gpu_rc == 0 ? (const char *)g->note : "");
+}
+
+/*
  * --gpu auto is the default, and where the session lands depends on the
  * boot (#1231). With no SLM-OS-built channel (kexec, QEMU) it is the
  * per-op tier table. On a Jetson UEFI-direct boot the cold channel is
@@ -356,6 +387,7 @@ static void test_slm_launch_defaults_to_gpu_auto(void)
     int gpu_rc = rust_slm_session_gpu_info(0, &g);
     g.note[sizeof(g.note) - 1] = '\0';
     slm_prompt_teardown();
+    print_launch_path("test_slm_launch_defaults_to_gpu_auto", rc, gpu_rc, &g);
 
     TEST_ASSERT_EQUAL_INT(0, rc);
     TEST_ASSERT_EQUAL_INT(0, info_rc);
@@ -410,7 +442,9 @@ static void test_slm_launch_gpu_on_requires_a_program(void)
     memset(&g, 0, sizeof(g));
     int info_rc = rust_slm_session_info(0, &info);
     int gpu_rc = rust_slm_session_gpu_info(0, &g);
+    g.note[sizeof(g.note) - 1] = '\0';
     slm_prompt_teardown();
+    print_launch_path("test_slm_launch_gpu_on_requires_a_program", rc, gpu_rc, &g);
 
     if (boot_expects_cold_channel() && rc == 0) {
         TEST_ASSERT_EQUAL_INT(0, info_rc);
