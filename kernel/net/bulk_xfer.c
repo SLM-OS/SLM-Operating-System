@@ -367,11 +367,13 @@ static void rx_err_cb(void *arg, err_t err)
 }
 
 /*
- * Set (core lock) while bulk_listen grows or frees chunks[] outside the
- * core lock. A listener from an earlier `bulk listen` stays open during
- * that window, so accept_cb refuses connections while it is set:
- * rx_recv_cb would otherwise write into chunks that the resize may free
- * (slmos-review W2, #25).
+ * Set (core lock) while bulk_listen or bulk_free grows or frees chunks[]
+ * outside the core lock; whoever sets it owns chunks[] and nchunks until
+ * it clears it. During that window accept_cb refuses connections (a
+ * listener from an earlier `bulk listen` stays open, and rx_recv_cb
+ * would write into chunks the resize may free), bulk_send_start refuses
+ * (tx_fill hands chunks[] to tcp_write without copying), and a second
+ * bulk_listen or bulk_free returns busy (slmos-review W2, #25).
  */
 static bool store_resizing;
 
@@ -718,7 +720,8 @@ int bulk_send_start(uint32_t ip, uint16_t port)
         port = BULK_TX_PORT;
     }
     sys_prot_t lev = lwip_core_lock();
-    if (b.rx_pcb != NULL || b.tx_pcb != NULL) {
+    if (b.rx_pcb != NULL || b.tx_pcb != NULL || store_resizing) {
+        /* No send while chunks[] may be freed under tx_fill. */
         lwip_core_unlock(lev);
         return NET_E_BUSY;
     }
@@ -780,16 +783,29 @@ void bulk_xfer_stop(void)
     lwip_core_unlock(lev);
 }
 
-void bulk_free(void)
+int bulk_free(void)
 {
     bulk_xfer_stop();
+    /* A transfer started after the stop, or a resize in progress, keeps
+     * the store; otherwise own chunks[] until the release is done. */
+    sys_prot_t lev = lwip_core_lock();
+    bool busy = b.rx_pcb != NULL || b.tx_pcb != NULL || store_resizing;
+    if (!busy) {
+        store_resizing = true;
+    }
+    lwip_core_unlock(lev);
+    if (busy) {
+        return NET_E_BUSY;
+    }
     hasher_quiesce();
     store_release();
-    sys_prot_t lev = lwip_core_lock();
+    lev = lwip_core_lock();
     __atomic_store_n(&rx_stored, 0, __ATOMIC_RELEASE);
     b.state = BULK_IDLE;
     b.sha_hex[0] = '\0';
+    store_resizing = false;
     lwip_core_unlock(lev);
+    return NET_OK;
 }
 
 void bulk_get_status(struct bulk_status *out)

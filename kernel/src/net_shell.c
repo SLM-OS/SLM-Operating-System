@@ -1074,7 +1074,11 @@ static int cmd_bulk(int argc, char *argv[])
         return 0;
     }
     if (argc >= 2 && strcmp(argv[1], "free") == 0) {
-        bulk_free();
+        int rc = bulk_free();
+        if (rc != 0) {
+            shell_printf("bulk: free failed (%s)\n", net_strerror(rc));
+            return -1;
+        }
         shell_printf("bulk: store released\n");
         return 0;
     }

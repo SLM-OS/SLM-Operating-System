@@ -824,6 +824,14 @@ static void test_c8_diag_reads_hold_powered_bracket(void)
     TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_ERR_ARG, tegra_pcie_c8_read32(C8_REGION_DBI, 0x1000u, &v));
     tegra_pcie_c8_intr_dispatch();
     TEST_ASSERT_EQUAL_UINT32(0, tegra_pcie_c8_access_users());
+    /* msi_set_handler takes its own bracket, alone or nested in a caller's. */
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_msi_set_handler(0, NULL, NULL));
+    TEST_ASSERT_EQUAL_UINT32(0, tegra_pcie_c8_access_users());
+    TEST_ASSERT_TRUE(tegra_pcie_c8_powered_begin());
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_msi_set_handler(0, NULL, NULL));
+    TEST_ASSERT_EQUAL_UINT32(1, tegra_pcie_c8_access_users());
+    tegra_pcie_c8_access_end();
+    TEST_ASSERT_EQUAL_UINT32(0, tegra_pcie_c8_access_users());
     /* With no diagnostic inside, power-off goes through, and the
      * diagnostics then refuse without a register access. */
     TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_power_off_ops(&mock_ops, false));
@@ -833,6 +841,8 @@ static void test_c8_diag_reads_hold_powered_bracket(void)
                           tegra_pcie_c8_dump_dbi_ops(&mock_ops, count_emit, NULL));
     TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_ERR_NOT_POWERED, pcie_tegra_read_snapshot(&s));
     TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_ERR_NOT_POWERED, tegra_pcie_c8_read32(C8_REGION_DBI, 0, &v));
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_ERR_NOT_POWERED,
+                          tegra_pcie_c8_msi_set_handler(0, NULL, NULL));
     for (int i = 0; i < g_nev; i++) {
         TEST_ASSERT_FALSE(is_c8_mmio(&g_ev[i]));
     }

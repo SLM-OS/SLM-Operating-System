@@ -50,8 +50,10 @@ int bulk_send_start(uint32_t ip, uint16_t port);
 /* Close the listener and abort any transfer; keeps the store. */
 void bulk_xfer_stop(void);
 
-/* bulk_xfer_stop() and release the store. */
-void bulk_free(void);
+/* bulk_xfer_stop() and release the store. Returns 0, or NET_E_BUSY
+ * (store kept) when a transfer started after the stop or a concurrent
+ * bulk_listen/bulk_free is resizing the store. */
+int bulk_free(void);
 
 enum bulk_state {
     BULK_IDLE = 0,

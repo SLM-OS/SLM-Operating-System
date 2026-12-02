@@ -1210,8 +1210,13 @@ when the server shuts down its write side the reply
 `"<sha256-hex> <byte-count>\n"` follows as soon as the hash catches up.
 `bulk send` sends from the store with zero-copy `tcp_write` and closes
 after the last ACK. One transfer at a time; a transfer larger than the
-store is aborted ("store full"). Tests: `kernel/tests/test_bulk_xfer.c`
-(reply line, block-crossing store writes, listener alloc/free).
+store is aborted ("store full"). While `bulk listen` or `bulk free` is
+growing or releasing the store (outside the lwIP core lock), incoming
+connections, `bulk send` and a second `bulk listen`/`bulk free` are
+refused as busy, so no path reads or writes a freed block; `bulk free`
+also refuses while a transfer that started after its stop is running.
+Tests: `kernel/tests/test_bulk_xfer.c` (reply line, block-crossing store
+writes, listener alloc/free, refusals during a resize).
 
 #### Throughput tuning
 

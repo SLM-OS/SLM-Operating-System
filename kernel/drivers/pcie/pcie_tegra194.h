@@ -122,8 +122,11 @@ void     tegra_pcie_c8_access_hold(void);
 /* Powered-only bracket for root-port diagnostics (APPL, DBI, iATU, and
  * endpoint config once the caller also checked link_is_up inside it):
  * true while C8 is powered, enumerated or not; end with
- * tegra_pcie_c8_access_end(). Power-off, host init and retrain drain it
- * like access_begin. Same short-sequence rule (slmos-review W1, #25). */
+ * tegra_pcie_c8_access_end(). Power-off clears the powered flag and
+ * drains it like access_begin. Retrain drains the users already inside
+ * but leaves C8 powered, so new root-port readers may enter during it:
+ * harmless for APPL/DBI/iATU reads, and endpoint config reads still
+ * check link_is_up. Same short-sequence rule (slmos-review W1, #25). */
 bool     tegra_pcie_c8_powered_begin(void);
 uint32_t tegra_pcie_c8_generation(void);
 uint32_t tegra_pcie_c8_access_users(void);
@@ -323,6 +326,8 @@ int tegra_pcie_c8_dt_parse(const void *blob, struct tegra_pcie_c8_dt *dt);
  * cleared; a driver claims a vector (0..31, the MSI/MSI-X data value)
  * with tegra_pcie_c8_msi_set_handler, which also unmasks it (fn NULL
  * masks it again). The handler runs in IRQ context with IRQs masked.
+ * Takes its own powered bracket around the DBI mask update, so it is
+ * safe with or without a caller's bracket (brackets nest).
  * Returns TEGRA_PCIE_OK, _ERR_ARG or _ERR_NOT_POWERED. */
 int tegra_pcie_c8_msi_set_handler(uint32_t vec, void (*fn)(void *arg), void *arg);
 void tegra_pcie_c8_msi_dispatch(uint32_t status);

@@ -126,7 +126,7 @@ static void test_listen_alloc_and_free(void)
     /* Too large is refused without allocating. */
     TEST_ASSERT_EQUAL_INT(NET_E_TOO_LARGE,
                           bulk_listen((uint64_t)(BULK_MAX_CHUNKS + 1) * BULK_CHUNK_BYTES, 0));
-    bulk_free();
+    TEST_ASSERT_EQUAL_INT(0, bulk_free());
     bulk_get_status(&st);
     TEST_ASSERT_FALSE(st.listening);
     TEST_ASSERT_EQUAL_UINT64(0, st.capacity);
@@ -154,7 +154,33 @@ static void test_accept_refused_while_resizing(void)
     TEST_ASSERT_EQUAL_STRING("listening", bulk_state_name(st.state));
     bulk_test_set_resizing(false);
     TEST_ASSERT_EQUAL_INT(0, bulk_listen(1u, 0));
-    bulk_free();
+    TEST_ASSERT_EQUAL_INT(0, bulk_free());
+}
+
+/* bulk_send_start and bulk_free must not touch chunks[] while another
+ * path owns it (slmos-review re-review of W2, #25). */
+static void test_send_and_free_refused_while_resizing(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE("network not initialized");
+    }
+    TEST_ASSERT_EQUAL_INT(0, bulk_listen(1u, 0));
+    struct bulk_status st;
+    bulk_get_status(&st);
+    TEST_ASSERT_EQUAL_UINT64(BULK_CHUNK_BYTES, st.capacity);
+    bulk_test_set_resizing(true);
+    /* 127.0.0.1: refused before any connect is attempted. */
+    TEST_ASSERT_EQUAL_INT(NET_E_BUSY, bulk_send_start(0x0100007Fu, 0));
+    bulk_get_status(&st);
+    TEST_ASSERT_NOT_EQUAL(BULK_SENDING, st.state);
+    TEST_ASSERT_EQUAL_INT(NET_E_BUSY, bulk_free());
+    bulk_get_status(&st);
+    TEST_ASSERT_EQUAL_UINT64(BULK_CHUNK_BYTES, st.capacity);   /* store kept */
+    bulk_test_set_resizing(false);
+    TEST_ASSERT_EQUAL_INT(0, bulk_free());
+    bulk_get_status(&st);
+    TEST_ASSERT_EQUAL_UINT64(0, st.capacity);
+    TEST_ASSERT_EQUAL_STRING("idle", bulk_state_name(st.state));
 }
 
 int test_suite_bulk_xfer(void)
@@ -167,5 +193,6 @@ int test_suite_bulk_xfer(void)
     RUN_TEST(test_chunked_hash_equals_oneshot);
     RUN_TEST(test_listen_alloc_and_free);
     RUN_TEST(test_accept_refused_while_resizing);
+    RUN_TEST(test_send_and_free_refused_while_resizing);
     return UnityEnd();
 }

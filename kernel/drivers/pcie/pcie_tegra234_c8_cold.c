@@ -1224,7 +1224,7 @@ int tegra_pcie_c8_msi_set_handler(uint32_t vec, void (*fn)(void *arg), void *arg
     if (vec >= MSI_VECTORS) {
         return TEGRA_PCIE_ERR_ARG;
     }
-    if (!tegra_pcie_c8_is_powered() || g_ops == NULL) {
+    if (g_ops == NULL || !tegra_pcie_c8_powered_begin()) {
         return TEGRA_PCIE_ERR_NOT_POWERED;
     }
     g_msi_arg[vec] = arg;
@@ -1232,6 +1232,7 @@ int tegra_pcie_c8_msi_set_handler(uint32_t vec, void (*fn)(void *arg), void *arg
     uint32_t mask = dbi_read(g_ops, MSI_INTR0_MASK);
     mask = fn != NULL ? (mask & ~(1u << vec)) : (mask | (1u << vec));
     dbi_write(g_ops, MSI_INTR0_MASK, mask);
+    tegra_pcie_c8_access_end();
     return TEGRA_PCIE_OK;
 }
 

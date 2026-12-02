@@ -12592,7 +12592,7 @@ int cmd_pcietrain(int argc, char *argv[])
  *                 state, vpcie3v3 GPIO; no C8 MMIO unless powered.
  *   c8 asfound    BPMP queries + vpcie3v3 GPIO + PAA.05 pad only
  *                 (safe on a cold C8; the "as UEFI left it" record).
- *   c8 up [novreg] [norefclk] [noenum] [noirq] [timeout=<ms>]
+ *   c8 up [novreg] [norefclk] [noenum] [noirq] [timeout=<ms, max 60000>]
  *                 power C8 off if it is on, then run the cold bring-up
  *                 with the listed steps left out (one variable at a time).
  *   c8 off [supply]  power C8 down (and vpcie3v3 off with `supply`).
@@ -12601,6 +12601,9 @@ int cmd_pcietrain(int argc, char *argv[])
  */
 /* All c8 output goes through the shell session (serial or the TCP
  * shell), so `c8 dump` can be captured over either (#25). */
+/* Longest `c8 up timeout=` accepted: 60 s, far past the 1 s default. */
+#define C8_UP_TIMEOUT_MAX_MS 60000u
+
 static void c8_emit_line(void *ctx, const char *line)
 {
     (void)ctx;
@@ -12731,9 +12734,21 @@ int cmd_c8(int argc, char *argv[])
             } else if (strcmp(argv[i], "noirq") == 0) {
                 c.irq_test = false;
             } else if (strncmp(argv[i], "timeout=", 8) == 0) {
+                /* Bounded so the digit loop cannot wrap (slmos-review). */
                 uint32_t ms = 0;
-                for (const char *p = argv[i] + 8; *p >= '0' && *p <= '9'; p++) {
-                    ms = ms * 10u + (uint32_t)(*p - '0');
+                const char *p = argv[i] + 8;
+                bool ok = *p != '\0';
+                for (; ok && *p != '\0'; p++) {
+                    ok = *p >= '0' && *p <= '9';
+                    if (ok) {
+                        ms = ms * 10u + (uint32_t)(*p - '0');
+                        ok = ms <= C8_UP_TIMEOUT_MAX_MS;
+                    }
+                }
+                if (!ok) {
+                    shell_printf("c8 up: timeout= takes 0..%u ms\r\n",
+                                 (unsigned)C8_UP_TIMEOUT_MAX_MS);
+                    return 1;
                 }
                 c.link_timeout_ms = ms;
             } else {
