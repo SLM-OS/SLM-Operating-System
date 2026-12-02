@@ -1734,6 +1734,15 @@ check-emc-rate-path:
 	@python3 scripts/check-emc-rate-path.py kernel
 	@out="$$(bash scripts/tests/test-check-emc-rate-path.sh 2>&1)" || { echo "$$out"; exit 1; }
 
+# #1187: every ESP write by scripts/jetson-uefi-deploy.sh flushes the
+# drive cache and drops the caches before its on-disk checks, and stops
+# before BootNext/reboot when they fail. Its own dependency line so the
+# main `test:` line stays as is.
+.PHONY: test-jetson-uefi-deploy
+test-jetson-uefi-deploy:
+	@out="$$(bash scripts/tests/test-jetson-uefi-deploy.sh 2>&1)" || { echo "$$out"; exit 1; }
+test: test-jetson-uefi-deploy
+
 .PHONY: check-cpu-cache-maint
 check-cpu-cache-maint:
 	@python3 scripts/check-cpu-cache-maint.py

@@ -324,9 +324,15 @@ To test cold boots with `boot_test`:
   Device" (see "Ways back to SD Linux" below).
 - **A board with the as-found order** (SD Linux first by fall-through,
   e.g. jetson-nano-1): copy the image to `\EFI\BOOT\BOOTAA64.efi` on the
-  NVMe ESP so entry `0008` boots it on every power cycle. Return to Linux
-  through the boot manager (F11 → "UEFI SD Device", same procedure as
-  below), delete the file, and check that a power cycle reaches SD Linux.
+  NVMe ESP so entry `0008` boots it on every power cycle, with
+  `scripts/jetson-uefi-deploy.sh --put <board-ip> build/kernel/slmos.bin
+  EFI/BOOT/BOOTAA64.efi`. Return to Linux through the boot manager
+  (F11 → "UEFI SD Device", same procedure as below), delete the file with
+  `scripts/jetson-uefi-deploy.sh --rm <board-ip> EFI/BOOT/BOOTAA64.efi`,
+  and check that a power cycle reaches SD Linux. Never copy or delete it
+  by hand: these two steps were the ones followed by hard power cycles
+  in #1187, and the script's flush and on-disk check are what keep the
+  write from being lost.
 
 ---
 
@@ -339,12 +345,32 @@ scripts/jetson-uefi-deploy.sh <board-ip>       # IP from labctl lab://sbcs
 
 `scripts/jetson-uefi-deploy.sh` waits for SD Linux to answer SSH, runs
 `fsck.vfat -n` on the ESP (it refuses to write to a FAT that reports
-errors), copies the image to `\EFI\SLMOS\SLMOS.efi`, unmounts, runs
+errors), copies the image to `\EFI\SLMOS\SLMOS.efi`, unmounts, flushes
+the drive's write cache, drops the page and buffer caches, runs
 `fsck.vfat -n` again and checks the sha256 from a fresh read-only mount
 (FAT hygiene, #1187), then sets `efibootmgr --bootnext` to the
-"SLM-OS NVMe" entry and reboots. `BOOT=none` stops after the verified
-write (no BootNext, no reboot), for a board whose BootOrder already
-starts SLM-OS.
+"SLM-OS NVMe" entry and reboots with `systemctl reboot`. `BOOT=none`
+stops after the verified write (no BootNext, no reboot), for a board
+whose BootOrder already starts SLM-OS.
+
+The flush is what makes a hard power cycle after the script safe. The
+SPCC drive on jetson-nano-2 has its volatile write cache on
+(`/sys/block/nvme0n1/queue/write_cache` reads `write back`; NVMe feature 6
+is 1, checked 2026-12-02), and vfat has no `sync_fs`, so neither `sync`
+nor `umount` sends the drive a FLUSH: before #1187 an ESP update made
+with `sync` and `umount` was lost to a `power_cycle` 22 s later, and the
+stale directory entry later cross-linked with `SLMOS.efi`. The script
+now `fsync`s the partition's block device (the kernel sends a FLUSH) and
+runs `nvme flush` after the unmount, and only then checks: dropping the
+caches first means the after-write `fsck` and sha256 read the drive, not
+the copy in memory that the old check saw. Any other write to the ESP
+goes through the same steps with `--put <ip> <file> <esp-path>` and
+`--rm <ip> <esp-path>`; `--check <ip> [sha256]` runs the read-only half
+(fsck, caches dropped, sha256, `\EFI\SLMOS` listing, BootCurrent /
+BootNext / BootOrder). `make test` runs
+`scripts/tests/test-jetson-uefi-deploy.sh`, which checks that order and
+the failure paths (dirty FAT before or after, a lost write) with
+stubbed board commands.
 Then capture the console with labctl:
 
 ```
