@@ -45,7 +45,9 @@ boot.S real_start ── x1 = EFI system table? ──no──► kexec / -kerne
   │ yes
   ▼
 efi_stub_entry()                                  (MMU on, ConOut alive)
-  1. find the DTB in the EFI configuration table
+  1. find the DTB in the EFI configuration table;
+     ask EFI_RNG_PROTOCOL for a 32-byte boot seed
+     into slmos_boot_entropy (.data, #1308)
   2. GetMemoryMap; check the link-address range   ── unsafe ──► return
      with efi_check_relocation()                     EFI_LOAD_ERROR to
      read \slmos\models\*.gguf (non-fatal), re-check  UEFI (next boot
@@ -120,6 +122,18 @@ Design decisions:
   tells drivers whether Linux initialised the hardware first. It lives in
   `.data` so the value written by the stub survives the copy and the BSS
   clear.
+- **Boot entropy (#1308).** The firmware DTB has no `/chosen/rng-seed` or
+  `kaslr-seed` (kexec-tools writes an 8-byte `kaslr-seed` on the kexec
+  path), so the stub asks the firmware's EFI_RNG_PROTOCOL for 32 bytes
+  before ExitBootServices and leaves them in `slmos_boot_entropy`
+  (`kernel/include/boot_entropy.h`); `rng_init` absorbs and wipes them.
+  A `.data` record, not a DTB property: the stub only reads the
+  firmware's DTB, and adding a property would mean reallocating it. The
+  console says `[slmos] rng: EFI_RNG_PROTOCOL seed, 32 bytes` or `rng: no
+  EFI_RNG_PROTOCOL, jitter-only entropy`; the kernel's `[RNG] init:` line
+  ends in `efi_rng=32B` or `efi_rng=absent`. Without the protocol the
+  boot keeps the jitter-only entropy (and the `RNG firmware seed absent`
+  WARN) it had before.
 
 ---
 
@@ -450,8 +464,8 @@ to the next boot option.
 
 | Check | What it covers |
 |---|---|
-| `make test` | `kernel/tests/test_efi_reloc.c`: relocation decisions on synthetic memory maps, boot-source default. `kernel/tests/test_boot_models.c`: the model loader against a fake firmware (every failure path), range picking, kernel checks, reservation, `/boot/models`, zero-copy load |
-| `make test-qemu-uefi` | Boots the QEMU_VIRT `slmos.bin` under QEMU's AArch64 UEFI (AAVMF) three times and asserts each boot's lines: in place (`prerelocated flag: 1`, not applicable); with ImageBase forced to a non-RAM address so the stub must relocate (`prerelocated flag: 2`, stub copy with caches on); and the same with the test-only veto (`PRERELOC_VETO=1`), so boot.S takes the caches-off fallback (`prerelocated flag: 1`, `boot.S fallback (test veto)`). Then `scripts/test-qemu-uefi-models.sh` boots with a small GGUF on the virtual disk and with no file, a read error (QEMU blkdebug), a file too big and no memory. Needs `qemu-efi-aarch64` and `mtools` |
+| `make test` | `kernel/tests/test_boot_entropy.c` (#1308): `efi_rng_fetch()` against a fake firmware (EFI_RNG_PROTOCOL present, absent, NULL interface, GetRNG error, GetRNG overrunning its buffer) and the record hand-off; also built natively by `make test-boot-entropy-host`. `kernel/tests/test_efi_reloc.c`: relocation decisions on synthetic memory maps, boot-source default. `kernel/tests/test_boot_models.c`: the model loader against a fake firmware (every failure path), range picking, kernel checks, reservation, `/boot/models`, zero-copy load |
+| `make test-qemu-uefi` | Boots the QEMU_VIRT `slmos.bin` under QEMU's AArch64 UEFI (AAVMF) three times and asserts each boot's lines: in place (`prerelocated flag: 1`, not applicable); with ImageBase forced to a non-RAM address so the stub must relocate (`prerelocated flag: 2`, stub copy with caches on); and the same with the test-only veto (`PRERELOC_VETO=1`), so boot.S takes the caches-off fallback (`prerelocated flag: 1`, `boot.S fallback (test veto)`). The in-place boot has no RNG device, so the firmware has no EFI_RNG_PROTOCOL (`efi_rng=absent`); both relocated boots add virtio-rng-pci (`QEMU_RNG=on`), so the stub's seed must reach `rng_init` through both copy paths (`efi_rng=32B`, #1308). Then `scripts/test-qemu-uefi-models.sh` boots with a small GGUF on the virtual disk and with no file, a read error (QEMU blkdebug), a file too big and no memory. Needs `qemu-efi-aarch64` and `mtools` |
 | `make test-jetson-uefi-layout` | Structural checks on the Jetson ELF: early VBAR table, MMU-off arms, VA cleaning (no set/way), ImageBase == link address, HCR_EL2 read-modify-write, inherited PAN cleared after the E2H flip (#1079), nothing with file contents past `__data_end` (#1224) |
 | `make check-cam-i2c-cold-order` | The cam_i2c cold sequence reaches BPMP and the controller only through its ops table, and `main.c` / `imx219.c` call the right entry points (#1235) |
 | `make check-pcie-c8-cold-order` | The PCIe C8 cold bring-up order (#25): `vpcie3v3` (PAA.05) enabled and REFCLK un-overridden before PERST# release, the block powered before the first C8 MMIO access and the power predicate tested first, and the boot hook called once after `bpmp_init`, deciding UEFI-direct only; the self-test (`scripts/tests/test-check-pcie-c8-cold-order.sh`) shows each rule failing when its order is reversed |
@@ -460,7 +474,7 @@ to the next boot option.
 | `make check-imx219-session` | Every IMX219 register write goes through `imx219_session_write_table`, and every public `imx219_*` function is a thin locking wrapper except the three bus-level ones (`imx219_cam_bus_rc_from_init`, `_is_wedged`, `_note_boot_bring_up`); within `imx219.c`, the cam_i2c bring-up is reached only from `imx219_cam_bus_check` and `imx219_power_on_hw` (#1235) |
 
 `scripts/qemu-uefi-boot.sh` is the script behind `test-qemu-uefi`; it
-accepts `FORCE_IMAGE_BASE=` and `QEMU_ACPI=` for manual runs, and the
+accepts `FORCE_IMAGE_BASE=`, `QEMU_ACPI=` and `QEMU_RNG=on` for manual runs, and the
 variables its header lists for models and shell input.
 
 ---

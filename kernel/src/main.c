@@ -45,6 +45,7 @@
 #include "boot_media.h"
 #include "boot_source.h"
 #include "boot_models.h"
+#include "boot_entropy.h"
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 #include "../gpu/nvidia/ga10b_cold.h"
 #endif
@@ -371,6 +372,21 @@ void kernel_main(void *dtb)
         WARN("DTB parsing failed (code=%d), using platform defaults", dtb_ret);
     }
 
+#if defined(ENABLE_NETWORKING)
+    /* #1308: on a UEFI-direct boot the firmware DTB has neither /chosen
+     * seed; the EFI stub's EFI_RNG_PROTOCOL seed takes their place here
+     * (boot_entropy.h). Read before rng_init, which wipes the record. */
+    {
+        uint8_t efi_seed[BOOT_ENTROPY_MAX];
+        size_t n = boot_entropy_copy(&slmos_boot_entropy, efi_seed,
+                                     sizeof(efi_seed));
+        if (n > 0) {
+            lwip_rand_seed(efi_seed, n);
+        }
+        secure_zero(efi_seed, sizeof(efi_seed));
+    }
+#endif
+
     /* Show memory layout */
     uart_puts("\n");
     print_memory_info();
@@ -514,9 +530,11 @@ void kernel_main(void *dtb)
     INFO("Initializing RNG...");
     if (rng_init() != 0) {
         /* rng_init still bootstrapped the jitter pool — the non-zero
-         * return only means firmware-supplied /chosen entropy was
-         * absent. On QEMU TCG with a stock DTB this is normal; on Pi 5
-         * / Jetson it can flag a firmware-config regression. The
+         * return only means firmware-supplied entropy was absent:
+         * neither /chosen seed nor, on a UEFI-direct boot, an
+         * EFI_RNG_PROTOCOL seed (#1308; the [RNG] line says
+         * efi_rng=). On QEMU TCG with a stock DTB this is normal; on
+         * Pi 5 / Jetson it can flag a firmware-config regression. The
          * jitter source's CNTPCT samples remain the floor. */
         WARN("RNG firmware seed absent — boot entropy is jitter-only");
     }

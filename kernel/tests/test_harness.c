@@ -247,6 +247,9 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_efi_reloc);
     RUN_SUITE(test_suite_boot_models);
 #endif
+    /* UEFI stub boot entropy hand-off (#1308); the EFI_RNG_PROTOCOL
+     * cases are compiled only where efi_stub.c is. */
+    RUN_SUITE(test_suite_boot_entropy);
     RUN_SUITE(test_suite_tegra_cpufreq);
     RUN_SUITE(test_suite_tegra_fan);
     RUN_SUITE(test_suite_emc_hold);

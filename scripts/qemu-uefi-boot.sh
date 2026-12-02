@@ -37,6 +37,10 @@
 #                           errors. The hook can write this file.
 #   SHELL_CMDS="a|b"        shell commands, |-separated, typed one by one
 #                           after the first prompt.
+#   QEMU_RNG=on             add a virtio-rng-pci device, so the firmware
+#                           offers EFI_RNG_PROTOCOL (VirtioRngDxe) and
+#                           the stub hands a seed to rng_init (#1308).
+#                           Unset: no RNG device, no protocol.
 #
 # Exit status: 0 if the pattern appeared, 1 otherwise. The console log
 # is left in $OUT_DIR (default: build/qemu-uefi) for inspection.
@@ -130,6 +134,11 @@ if [ -n "${BLKDEBUG_CONF:-}" ]; then
 else
     DISK=(-drive "if=virtio,format=raw,file=$ESP")
 fi
+RNG=()
+if [ "${QEMU_RNG:-}" = "on" ]; then
+    RNG=(-object rng-random,id=rng0,filename=/dev/urandom
+         -device virtio-rng-pci,rng=rng0)
+fi
 
 # With shell commands, QEMU's stdin stays open on a FIFO. The writer runs
 # here so the console can be watched for the prompt first.
@@ -146,7 +155,7 @@ systemd-run --user --scope -q -p MemoryMax=3G -p CPUQuota=200% \
         -nographic -accel tcg,tb-size=128 -no-reboot \
         -drive if=pflash,format=raw,readonly=on,file="$FW_CODE" \
         -drive if=pflash,format=raw,file="$VARS" \
-        "${DISK[@]}" \
+        "${DISK[@]}" ${RNG[@]+"${RNG[@]}"} \
     >"$LOG" 2>&1 <&9 &
 QEMU_PID=$!
 set -e

@@ -996,9 +996,14 @@ slm-real-golden-host:
 #   3. as 2 with the test-only veto set (PRERELOC_VETO=1), so boot.S
 #      does the copy and BSS clear caches off (the fallback, flag 1).
 # All three must reach the shell prompt; each boot's console log is
-# checked before the next overwrites it. Then model delivery (ADR 0002):
-# scripts/test-qemu-uefi-models.sh boots with a small GGUF on the virtual
-# disk, and with each failure the real firmware can be made to produce.
+# checked before the next overwrites it. Boot entropy (#1308): boot 1 has
+# no RNG device, so the firmware has no EFI_RNG_PROTOCOL and the stub must
+# say so and leave the RNG jitter-plus-DTB as before (efi_rng=absent);
+# boots 2 and 3 add virtio-rng-pci (QEMU_RNG=on), so the stub's 32-byte
+# seed must reach rng_init through both relocation paths (efi_rng=32B).
+# Then model delivery (ADR 0002): scripts/test-qemu-uefi-models.sh boots
+# with a small GGUF on the virtual disk, and with each failure the real
+# firmware can be made to produce.
 # Needs the qemu-efi-aarch64 package (AAVMF firmware) and mtools. Build
 # the kernel first (`make kernel`).
 .PHONY: test-qemu-uefi
@@ -1006,26 +1011,51 @@ test-qemu-uefi:
 	@test -f $(KERNEL_BIN) || { echo "build the QEMU_VIRT kernel first: make kernel"; exit 2; }
 	@bash scripts/qemu-uefi-boot.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
 	@for pat in "prerelocated flag: 1" "prerelocated: not applicable" \
-		"Boot source: UEFI-direct"; do \
+		"Boot source: UEFI-direct" \
+		"rng: no EFI_RNG_PROTOCOL, jitter-only entropy" "efi_rng=absent"; do \
 		grep -a -q "$$pat" build/qemu-uefi/console.log \
 		|| { echo "test-qemu-uefi: in-place boot missing '$$pat'"; exit 1; }; \
 	done
-	@FORCE_IMAGE_BASE=0x1000 bash scripts/qemu-uefi-boot.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
+	@QEMU_RNG=on FORCE_IMAGE_BASE=0x1000 bash scripts/qemu-uefi-boot.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
 	@for pat in "reloc: copy to link address" "reloc: stub copy, caches on" \
 		"prerelocated flag: 2" "prerelocated: stub copy, caches on" \
-		"Boot source: UEFI-direct"; do \
+		"Boot source: UEFI-direct" \
+		"rng: EFI_RNG_PROTOCOL seed, 32 bytes" "efi_rng=32B"; do \
 		grep -a -q "$$pat" build/qemu-uefi/console.log \
 		|| { echo "test-qemu-uefi: relocated boot missing '$$pat'"; exit 1; }; \
 	done
-	@PRERELOC_VETO=1 FORCE_IMAGE_BASE=0x1000 bash scripts/qemu-uefi-boot.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
+	@QEMU_RNG=on PRERELOC_VETO=1 FORCE_IMAGE_BASE=0x1000 bash scripts/qemu-uefi-boot.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
 	@for pat in "reloc: boot.S copy, caches off" "reloc: copy to link address" \
 		"prerelocated flag: 1" "prerelocated: boot.S fallback (test veto)" \
-		"Boot source: UEFI-direct"; do \
+		"Boot source: UEFI-direct" \
+		"rng: EFI_RNG_PROTOCOL seed, 32 bytes" "efi_rng=32B"; do \
 		grep -a -q "$$pat" build/qemu-uefi/console.log \
 		|| { echo "test-qemu-uefi: vetoed relocated boot missing '$$pat'"; exit 1; }; \
 	done
 	@bash scripts/test-qemu-uefi-models.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
-	@echo "test-qemu-uefi: PASS (in-place, relocated and fallback-relocated UEFI boots, model delivery)"
+	@echo "test-qemu-uefi: PASS (in-place, relocated and fallback-relocated UEFI boots, EFI_RNG_PROTOCOL absent and present, model delivery)"
+
+# UEFI stub boot entropy hand-off (#1308) on the host: the kernel's
+# kernel/tests/test_boot_entropy.c, efi_rng.c and boot_entropy.c built
+# with the host compiler against a fake EFI boot-services table
+# (EFI_RNG_PROTOCOL present, absent, failing, overrunning). Part of
+# `make test`; the same cases also run in the QEMU test kernel.
+BOOT_ENTROPY_HOST_OUT := build/host-tools/boot-entropy
+.PHONY: test-boot-entropy-host
+test-boot-entropy-host:
+	@mkdir -p $(BOOT_ENTROPY_HOST_OUT)
+	@gcc -std=c2x -Wall -Wextra -Werror -O1 -DBOOT_ENTROPY_HOST_TEST \
+	    -Ikernel/tests -Ikernel/include -Ikernel/arch/arm64 \
+	    -o $(BOOT_ENTROPY_HOST_OUT)/test_boot_entropy \
+	    host-tools/boot-entropy/host_main.c \
+	    kernel/tests/test_boot_entropy.c \
+	    kernel/arch/arm64/efi_rng.c \
+	    kernel/src/boot_entropy.c
+	@out="$$($(BOOT_ENTROPY_HOST_OUT)/test_boot_entropy 2>&1)" \
+	    || { echo "$$out"; echo "test-boot-entropy-host: FAIL"; exit 1; }; \
+	    echo "test-boot-entropy-host: PASS ($$(echo "$$out" | grep -c '^\[PASS\]') tests)"
+
+test: test-boot-entropy-host
 
 # VBIOS parser unit tests — runs on the host, no GPU required.
 # Synthetic VBIOS image built in the test, no proprietary binaries.

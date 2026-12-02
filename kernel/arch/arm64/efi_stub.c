@@ -24,6 +24,7 @@
 #include "efi.h"
 #include "boot_source.h"
 #include "boot_models.h"
+#include "boot_entropy.h"
 #include "ncmem.h"
 #include <stddef.h>
 
@@ -605,6 +606,16 @@ static uint64_t efi_fdt_size(const void *fdt)
 }
 
 /*
+ * EFI_STUB_ABORT, after zeroing the boot entropy seed (#1308): the image
+ * goes back to the firmware, which must not find the seed in its pages.
+ */
+static void *efi_stub_abort_wipe(void)
+{
+    boot_entropy_wipe(&slmos_boot_entropy);
+    return EFI_STUB_ABORT;
+}
+
+/*
  * EFI stub entry point.
  *
  * Called from boot.S when EFI boot is detected:
@@ -665,13 +676,42 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
     efi_print_hex(sys_table, u"[slmos] fdt      =", (uint64_t)(uintptr_t)fdt);
     efi_print_hex(sys_table, u"[slmos] fdt_size =", fdt_size);
 
+    /*
+     * Boot entropy (#1308): the firmware DTB has no /chosen rng-seed or
+     * kaslr-seed, so ask EFI_RNG_PROTOCOL while boot services are alive.
+     * rng_init() reads the record (boot_entropy.h). Without the protocol
+     * the boot keeps the jitter-only entropy it had before; this line and
+     * rng_init's banner say which. The record is .data, written here at
+     * the load address before the image is copied and cleaned below.
+     */
+    static_assert(BOOT_ENTROPY_REQUEST == 32u, "the message below says 32");
+    switch (efi_rng_fetch(bs, &slmos_boot_entropy)) {
+    case BOOT_ENTROPY_OK:
+        efi_print(sys_table, u"[slmos] rng: EFI_RNG_PROTOCOL seed, 32 bytes\r\n");
+        break;
+    case BOOT_ENTROPY_FAILED:
+        efi_print_hex(sys_table,
+                      u"[slmos] ! rng: EFI_RNG_PROTOCOL GetRNG failed, status=",
+                      slmos_boot_entropy.efi_status);
+        break;
+    default:
+        efi_print(sys_table,
+                  u"[slmos] rng: no EFI_RNG_PROTOCOL, jitter-only entropy\r\n");
+        if (slmos_boot_entropy.efi_status != EFI_NOT_FOUND) {
+            /* Not a plain absence: say what LocateProtocol returned. */
+            efi_print_hex(sys_table, u"[slmos] rng: LocateProtocol status=",
+                          slmos_boot_entropy.efi_status);
+        }
+        break;
+    }
+
     efi_memory_desc_t *map = NULL;
     uint64_t buf_size = 0, map_size = 0, map_key = 0, desc_size = 0;
     status = efi_read_map(bs, &map, &buf_size, &map_size, &map_key,
                           &desc_size);
     if (status != EFI_SUCCESS) {
         efi_print(sys_table, u"[slmos] ! GetMemoryMap failed\r\n");
-        return EFI_STUB_ABORT;
+        return efi_stub_abort_wipe();
     }
 
     efi_print_relevant_descs(sys_table, map, map_size, desc_size,
@@ -685,7 +725,7 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
     efi_print_verdict(sys_table, verdict);
     if (verdict != EFI_RELOC_OK && verdict != EFI_RELOC_NOT_NEEDED) {
         bs->free_pool(map);
-        return EFI_STUB_ABORT;
+        return efi_stub_abort_wipe();
     }
 
     /*
@@ -713,7 +753,7 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
     if (status != EFI_SUCCESS) {
         efi_print(sys_table, u"[slmos] ! GetMemoryMap failed\r\n");
         efi_models_release(sys_table, &slmos_boot_models);
-        return EFI_STUB_ABORT;
+        return efi_stub_abort_wipe();
     }
     verdict = efi_check_relocation(map, map_size, desc_size, load_base,
                                    link_base, image_size,
@@ -722,7 +762,7 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
         efi_print_verdict(sys_table, verdict);
         efi_models_release(sys_table, &slmos_boot_models);
         bs->free_pool(map);
-        return EFI_STUB_ABORT;
+        return efi_stub_abort_wipe();
     }
 
     /*
@@ -812,7 +852,7 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
          * GetMemoryMap after it, so no ConOut message and no FreePool
          * here. Hand EFI_LOAD_ERROR back to the firmware; the console
          * shows "C calling ExitBootServices" with no "EL2" after it. */
-        return EFI_STUB_ABORT;
+        return efi_stub_abort_wipe();
     }
 
 #if defined(PLATFORM_JETSON_ORIN_NANO)
@@ -925,6 +965,12 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
         efi_prerelocate((uint8_t *)(uintptr_t)link_base,
                         (const uint8_t *)(uintptr_t)load_base,
                         file_len, bss_off, bss_len);
+        /* #1308: the copy at link_base carries the boot entropy seed to
+         * rng_init; the loaded image's copy (this code still runs there)
+         * is not needed any more, so zero it before the clean below. On
+         * the boot.S fallback the loaded image is the copy source, so
+         * its seed stays in that memory (boot_entropy.h). */
+        boot_entropy_wipe(&slmos_boot_entropy);
     }
 
     efi_dcache_clean_inval(load_base, image_size);

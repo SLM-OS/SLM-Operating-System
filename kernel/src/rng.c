@@ -40,6 +40,7 @@
 
 #include "rng.h"
 
+#include "boot_entropy.h"
 #include "dtb.h"
 #include "sha256.h"
 #include "spinlock.h"
@@ -198,11 +199,31 @@ static int jitter_read_locked(uint8_t *buf, size_t len)
 /* ---------------------------------------------------------------- */
 
 /*
+ * Absorb a boot entropy record's seed (#1308, boot_entropy.h) and wipe
+ * the record, whether or not it held one, so the bytes don't stay in
+ * .data. Returns the bytes absorbed.
+ */
+static size_t absorb_boot_record_locked(volatile struct boot_entropy_record *rec)
+{
+    uint8_t seed[BOOT_ENTROPY_MAX];
+    size_t n = boot_entropy_copy(rec, seed, sizeof(seed));
+    if (n > 0u) {
+        pool_absorb(seed, n);
+    }
+    secure_zero(seed, sizeof(seed));
+    boot_entropy_wipe(rec);
+    return n;
+}
+
+/*
  * Boot-time entropy mix:
  *
  *   - DTB /chosen rng-seed (firmware-supplied, up to 64 B on Pi 5
  *     and Jetson; QEMU passes through 64 B by default).
  *   - DTB /chosen kaslr-seed (16 B).
+ *   - The UEFI stub's EFI_RNG_PROTOCOL seed (32 B, boot_entropy.h), on a
+ *     UEFI-direct boot whose firmware offers the protocol (#1308); that
+ *     boot's firmware DTB carries neither /chosen seed. Wiped once read.
  *   - 8 CNTPCT delta samples captured back-to-back.
  *   - A boot constant so two boots with identical timing still
  *     differ in pool state.
@@ -217,10 +238,12 @@ static int jitter_read_locked(uint8_t *buf, size_t len)
  * firmware contribution.
  */
 static void mix_boot_entropy_locked(size_t *out_rng_seed_bytes,
-                                    size_t *out_kaslr_seed_bytes)
+                                    size_t *out_kaslr_seed_bytes,
+                                    size_t *out_efi_seed_bytes)
 {
     size_t rng_seed_bytes   = 0;
     size_t kaslr_seed_bytes = 0;
+    size_t efi_seed_bytes   = 0;
 
     const dtb_chosen_t *ch = dtb_get_chosen();
     if (ch != NULL) {
@@ -233,6 +256,9 @@ static void mix_boot_entropy_locked(size_t *out_rng_seed_bytes,
             kaslr_seed_bytes = ch->kaslr_seed_len;
         }
     }
+
+    /* #1308: the UEFI stub's seed. */
+    efi_seed_bytes = absorb_boot_record_locked(&slmos_boot_entropy);
 
     /* Capture some CNTPCT-jitter samples regardless of firmware
      * contribution. On QEMU TCG these are quasi-deterministic but
@@ -249,6 +275,7 @@ static void mix_boot_entropy_locked(size_t *out_rng_seed_bytes,
 
     if (out_rng_seed_bytes)   *out_rng_seed_bytes   = rng_seed_bytes;
     if (out_kaslr_seed_bytes) *out_kaslr_seed_bytes = kaslr_seed_bytes;
+    if (out_efi_seed_bytes)   *out_efi_seed_bytes   = efi_seed_bytes;
 }
 
 int rng_init(void)
@@ -265,7 +292,9 @@ int rng_init(void)
      * additional entropy mixed into the boot banner. */
     size_t rng_seed_bytes = 0;
     size_t kaslr_seed_bytes = 0;
-    mix_boot_entropy_locked(&rng_seed_bytes, &kaslr_seed_bytes);
+    size_t efi_seed_bytes = 0;
+    mix_boot_entropy_locked(&rng_seed_bytes, &kaslr_seed_bytes,
+                            &efi_seed_bytes);
 
     /* Probe for hardware TRNG. */
     enum rng_source probed = rng_arch_probe();
@@ -274,17 +303,30 @@ int rng_init(void)
     g_inited = true;
     spin_unlock_irqrestore(&g_rng_lock, flags);
 
-    uart_printf("[RNG] init: source=%s rng_seed=%uB kaslr_seed=%uB\r\n",
-                rng_source_name(g_active),
-                (unsigned)rng_seed_bytes,
-                (unsigned)kaslr_seed_bytes);
+    /* efi_rng: the UEFI stub's EFI_RNG_PROTOCOL seed (#1308), as a byte
+     * count, or "n/a" (not a UEFI-direct boot), "absent" (no protocol)
+     * or "failed" (GetRNG error). */
+    if (efi_seed_bytes > 0u) {
+        uart_printf("[RNG] init: source=%s rng_seed=%uB kaslr_seed=%uB efi_rng=%uB\r\n",
+                    rng_source_name(g_active),
+                    (unsigned)rng_seed_bytes,
+                    (unsigned)kaslr_seed_bytes,
+                    (unsigned)efi_seed_bytes);
+    } else {
+        uart_printf("[RNG] init: source=%s rng_seed=%uB kaslr_seed=%uB efi_rng=%s\r\n",
+                    rng_source_name(g_active),
+                    (unsigned)rng_seed_bytes,
+                    (unsigned)kaslr_seed_bytes,
+                    boot_entropy_status_name(slmos_boot_entropy.status));
+    }
     /* rng_init's documented contract: 0 on success; negative when
      * boot-time mixing produced insufficient entropy (no firmware seed
      * AND no jitter — but jitter is always available, so the only
      * remaining signal is the firmware-seed presence). Return 0 if at
      * least one firmware seed contributed; -1 otherwise so the operator
      * can see a "low-entropy boot" signal in the banner. */
-    return (rng_seed_bytes > 0u || kaslr_seed_bytes > 0u) ? 0 : -1;
+    return (rng_seed_bytes > 0u || kaslr_seed_bytes > 0u ||
+            efi_seed_bytes > 0u) ? 0 : -1;
 }
 
 /* ---------------------------------------------------------------- */
@@ -409,6 +451,14 @@ size_t rng_test_inject_bytes(const uint8_t *bytes, size_t len)
     size_t accepted = g_inject_len;
     spin_unlock_irqrestore(&g_rng_lock, flags);
     return accepted;
+}
+
+size_t rng_test_absorb_boot_record(volatile struct boot_entropy_record *rec)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_rng_lock);
+    size_t n = absorb_boot_record_locked(rec);
+    spin_unlock_irqrestore(&g_rng_lock, flags);
+    return n;
 }
 
 /* ---------------------------------------------------------------- */
