@@ -333,6 +333,22 @@ To test cold boots with `boot_test`:
   by hand: these two steps were the ones followed by hard power cycles
   in #1187, and the script's flush and on-disk check are what keep the
   write from being lost.
+- **Same board, no ESP default change** (#1311): `scripts/jetson-uefi-loop.sh
+  <board-ip> arm <N>` installs a counted boot hook on SD Linux that, for
+  the next N Linux boots, sets BootNext to "SLM-OS NVMe" and reboots; then
+  `boot_test(..., expect_pattern="slmos>")` runs unattended (each run is
+  power-on, SD Linux, reboot, SLM-OS) and `jetson-uefi-loop.sh <board-ip>
+  disarm` removes the hook, its state and any BootNext it left. BootOrder
+  and the ESP are not written. These are warm resets from Linux, not cold
+  boots: use `BOOTAA64.efi` above for a cold-boot measurement. Measured
+  on jetson-nano-1 (2026-12-02, its installed `SLMOS.efi`, build
+  20261130031517): `arm 9`, then three `boot_test(runs=3, timeout=240)`
+  calls, 9/9 PASS at 125-128 s per run (power-on, SD Linux, the hook's
+  15 s cancel window, reboot, SLM-OS); the next power cycle stayed at SD
+  Linux (`remaining=0`), and after `disarm` the ESP, BootOrder and
+  BootNext matched the record taken before `arm`. With
+  `ENTRY_LABEL="SLM-OS Session"` the loop boots the session image written
+  by `jetson-uefi-deploy.sh --session`, so `SLMOS.efi` is never replaced.
 
 ---
 
