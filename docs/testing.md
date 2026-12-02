@@ -209,12 +209,26 @@ path under `scripts/hw-suite/`:
 | File | Boot path | Tests |
 |------|-----------|-------|
 | `known-failures-jetson-1109.txt` | Jetson, kexec | 10 (11 in the `test_slm_uptime_us` window, #1124) |
-| `known-failures-jetson-uefi-1109-1231.txt` | Jetson, UEFI-direct | 15 (16 in that window) |
+| `known-failures-jetson-uefi-1109-1231.txt` | Jetson, UEFI-direct | 10 (11 in that window), the same entries as the kexec list |
 | `known-failures-pi5-1109.txt` | Pi 5 | 3, whether or not the SD card probes |
 
 `test_slm_uptime_us` fails only when it runs 36 to 72 minutes after power-on
 (and in every later second half of a 71.6-minute cycle): Lua is built with
 `LUA_32BITS`, so `slm.uptime_us()` wraps (#1124).
+
+Tests whose expected state depends on the boot path branch on it instead of
+assuming the kexec boot (#1231). `kernel/tests/test_boot_path.h`'s
+`boot_expects_cold_channel()` is true on a Jetson UEFI-direct boot, where
+the cold GPU channel with the operator library attached must be up
+(`slm_prog_available()` is 1, `slm launch --gpu auto` builds a GPU program
+or reports why it could not, never the "needs a UEFI-direct boot" reason).
+On every other boot it is false and the tests assert the no-channel state.
+`test_boot_models.c` asserts the real `/boot/models` mount after a UEFI-direct
+boot that read models. It saves the boot's model table and mount before its
+fixtures replace them and restores both afterwards, so the shell keeps its
+`/boot/models` after a suite run. `slm_prog_backend_set_none()` turns off
+every slm_prog backend, the cold channel included, so the "no channel" error
+path is tested on both boot paths.
 
 Suites that must not touch the board's boot media turn on
 `boot_media_test_set_no_device()` around their tests (`kernel/include/boot_media.h`);
