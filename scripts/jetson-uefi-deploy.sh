@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 #
 # jetson-uefi-deploy.sh — stage an SLM-OS PE image for UEFI-direct boot
-# on a Jetson Orin Nano and boot it once (#26), and make other writes to
-# the NVMe ESP with the same on-disk checks (#1187).
+# on a Jetson Orin Nano and boot it once (#26); keep and restore the
+# previous image, boot a per-session image without replacing the default
+# (#1310); make other writes to the NVMe ESP with the same on-disk checks
+# (#1187).
 #
 # Board layout this expects (set up 2026-11-02 on jetson-nano-2, see
 # docs/deploy/jetson-uefi-direct.md):
@@ -12,10 +14,17 @@
 #     \EFI\SLMOS\SLMOS.efi on that ESP.
 #
 # Usage:
-#   jetson-uefi-deploy.sh <board-ip> [slmos.bin]       deploy (default)
+#   jetson-uefi-deploy.sh <board-ip> [slmos.bin]        deploy (default)
+#   jetson-uefi-deploy.sh --restore <board-ip>          put SLMOS.efi.prev back
+#   jetson-uefi-deploy.sh --clear-prev <board-ip>       drop the backup (--keep)
+#   jetson-uefi-deploy.sh --session <board-ip> [img]    boot img once, default untouched
+#   jetson-uefi-deploy.sh --session-clear <board-ip>    remove the session image + entry
+#   jetson-uefi-deploy.sh --bootnext <board-ip>         BootNext to "SLM-OS NVMe" + reboot, no write
+#   jetson-uefi-deploy.sh --clear-bootnext <board-ip>   delete a pending BootNext, no write
 #   jetson-uefi-deploy.sh --put <board-ip> <file> <esp-path>
 #   jetson-uefi-deploy.sh --rm  <board-ip> <esp-path>
-#   jetson-uefi-deploy.sh --check <board-ip> [sha256]  read-only check
+#   jetson-uefi-deploy.sh --check <board-ip> [sha256]   read-only check and status
+#                                     (sha256: full, or a prefix of >= 16 hex digits)
 #
 # Every write is one ESP transaction, run over SSH on the board's SD
 # Linux (FAT hygiene, #1187):
@@ -28,15 +37,49 @@
 #      from the drive, not from memory
 #   5. fsck.vfat -n again, then check every written file's sha256 (and
 #      every removed file's absence) from a fresh read-only mount
-# Only then is the board rebooted (deploy) or the script done (--put,
-# --rm, BOOT=none): a hard power cycle after a successful run cannot
-# lose the write. #1187 lost an ESP update to a power cut 22 s after a
-# sync + umount: the SPCC drive has its volatile write cache on.
+# Only then is the board rebooted (deploy, --session) or the script done
+# (everything else, and BOOT=none): a hard power cycle after a
+# successful run cannot lose the write. #1187 lost an ESP update to a
+# power cut 22 s after a sync + umount: the SPCC drive has its volatile
+# write cache on.
+#
+# Deploy (#1310): the new image goes to SLMOS.new first, then the
+# current SLMOS.efi is renamed SLMOS.efi.prev and SLMOS.new becomes
+# SLMOS.efi, so at no point is the ESP left with neither image. If the
+# ESP had no SLMOS.efi, an empty SLMOS.efi.none marks that, and
+# --restore deletes the new image instead. PREV (default refuse):
+#   refuse   an existing SLMOS.efi.prev stops the deploy (exit 3,
+#            "PREV_EXISTS"): an earlier run did not restore, and that
+#            file may be the board's real original
+#   replace  overwrite the existing backup with the current image
+#   none     leave any backup alone and overwrite SLMOS.efi in place
+# --restore puts SLMOS.efi.prev back (exit 4, "NOTHING_TO_RESTORE", if
+# there is neither a backup nor a marker); --clear-prev deletes it after
+# a deliberate --keep.
 #
 # Deploy then sets `efibootmgr --bootnext <SLM-OS NVMe entry>` and runs
 # `systemctl reboot`. BOOT=none stops after the verified write (no
 # BootNext, no reboot), for a board whose BootOrder already starts
 # SLM-OS; power-cycle it after.
+#
+# --session (#1310) copies the image to \EFI\SLMOS\SESSION.efi, creates
+# the boot entry "SLM-OS Session" for that file if it is missing
+# (`efibootmgr -C`: not in BootOrder, so nothing else boots it), sets
+# BootNext to it and reboots. SLMOS.efi and its backup are not touched,
+# so the board's default image survives the session, and the next power
+# cycle follows BootOrder again. --session-clear deletes the file and
+# the entry, and a BootNext still pointing at it.
+#
+# --bootnext boots the current SLMOS.efi once through "SLM-OS NVMe"
+# (loops on a board whose power-on default is SD Linux); --clear-bootnext
+# deletes a pending BootNext (a deploy that set it but never rebooted).
+# Neither writes the ESP.
+#
+# Exit status: 0 = every check passed (deploy and --session have then
+# set BootNext and started `systemctl reboot` in the background, so the
+# script returns before the board goes down); non-zero = no BootNext was
+# set and no reboot was started. 3 = PREV_EXISTS, 4 = NOTHING_TO_RESTORE,
+# 2 = usage, 1 = anything else (fsck, checksum, ssh, missing entry).
 #
 # BootNext is consumed by the firmware on the next boot; a power cycle
 # (labctl power_cycle) then follows BootOrder. On a board whose BootOrder
@@ -49,7 +92,8 @@
 # --put copies a file to a path on the ESP (for example the BOOTAA64
 # procedure in docs/deploy/jetson-uefi-direct.md); --rm deletes one.
 # --check runs only steps 1, 4 and the sha256 read (no write) and
-# prints the ESP's \EFI\SLMOS listing and the boot variables.
+# prints the \EFI\SLMOS listing with each file's sha256 and the boot
+# variables (the deploy skill's before/after state record).
 #
 # Test hooks (scripts/tests/test-jetson-uefi-deploy.sh): JUD_SSH and
 # JUD_SCP replace the ssh and scp commands, JUD_RTMP the remote staging
@@ -63,14 +107,24 @@ case "${1:-}" in
     --put) MODE=put; shift ;;
     --rm) MODE=rm; shift ;;
     --check) MODE=check; shift ;;
+    --restore) MODE=restore; shift ;;
+    --clear-prev) MODE=clear-prev; shift ;;
+    --session) MODE=session; shift ;;
+    --session-clear) MODE=session-clear; shift ;;
+    --bootnext) MODE=bootnext; shift ;;
+    --clear-bootnext) MODE=clear-bootnext; shift ;;
+    -*) echo "jetson-uefi-deploy: unknown option $1" >&2; exit 2 ;;
 esac
 
-BOARD="${1:?usage: $0 [--put|--rm|--check] <board-ip> ...}"
+BOARD="${1:?usage: $0 [--restore|--clear-prev|--session|--session-clear|--put|--rm|--check] <board-ip> ...}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ESP_DEV="${ESP_DEV:-/dev/disk/by-partlabel/SLMOS-ESP}"
 ENTRY_LABEL="${ENTRY_LABEL:-SLM-OS NVMe}"
+SESSION_LABEL="SLM-OS Session"
 BOOT="${BOOT:-next}"
+PREV="${PREV:-refuse}"
 case "$BOOT" in next|none) ;; *) echo "jetson-uefi-deploy: BOOT must be next or none" >&2; exit 2 ;; esac
+case "$PREV" in refuse|replace|none) ;; *) echo "jetson-uefi-deploy: PREV must be refuse, replace or none" >&2; exit 2 ;; esac
 if [ -n "${JUD_SSH:-}" ]; then read -r -a SSH <<< "$JUD_SSH"
 else SSH=(ssh -o BatchMode=yes -o ConnectTimeout=5 "root@$BOARD"); fi
 if [ -n "${JUD_SCP:-}" ]; then read -r -a SCP <<< "$JUD_SCP"
@@ -101,15 +155,60 @@ check_esp_path() {
     esac
 }
 
-OPS=()        # cp:<remote tmp>:<esp path>:<sha256> | rm:<esp path>
+D=EFI/SLMOS
+# Remote operations, applied in order; the remote side records what each
+# path must hold afterwards and checks it from a fresh mount:
+#   cp:<remote tmp>:<esp path>:<sha256>   copy
+#   rm:<esp path>                         delete (absent is fine)
+#   mv:<from>:<to>                        rename; <from> must exist
+#   bak:<file>:<backup>:<policy>          rename <file> to <backup> (policy above)
+#   restore:<file>:<backup>               put <backup> back over <file>
+#   check:<esp path>:<sha256 or empty>    read-only
+OPS=()
 UPLOAD=()     # local file, remote tmp
+ENTRY=""      # label for BootNext ("" = none)
+ENTRY_CREATE="" # ESP path for a missing entry (only --session)
+ENTRY_DELETE="" # label to delete (only --session-clear)
+img_arg() {
+    IMG="${1:-$ROOT/build/kernel/slmos.bin}"
+    [ -f "$IMG" ] || die "$IMG not found"
+    check_pe "$IMG"
+    SUM=$(sha256sum "$IMG" | cut -d' ' -f1)
+    UPLOAD=("$IMG" "$RTMP/slmos-uefi.efi")
+}
 case "$MODE" in
     deploy)
-        IMG="${2:-$ROOT/build/kernel/slmos.bin}"
-        [ -f "$IMG" ] || die "$IMG not found"
-        check_pe "$IMG"
-        UPLOAD=("$IMG" "$RTMP/slmos-uefi.efi")
-        OPS=("cp:$RTMP/slmos-uefi.efi:EFI/SLMOS/SLMOS.efi:$(sha256sum "$IMG" | cut -d' ' -f1)")
+        img_arg "${2:-}"
+        if [ "$PREV" = none ]; then
+            OPS=("cp:$RTMP/slmos-uefi.efi:$D/SLMOS.efi:$SUM")
+        else
+            OPS=("cp:$RTMP/slmos-uefi.efi:$D/SLMOS.new:$SUM"
+                 "bak:$D/SLMOS.efi:$D/SLMOS.efi.prev:$PREV"
+                 "mv:$D/SLMOS.new:$D/SLMOS.efi")
+        fi
+        [ "$BOOT" = next ] && ENTRY="$ENTRY_LABEL"
+        ;;
+    restore)
+        OPS=("restore:$D/SLMOS.efi:$D/SLMOS.efi.prev")
+        ;;
+    clear-prev)
+        OPS=("rm:$D/SLMOS.efi.prev" "rm:$D/SLMOS.efi.none")
+        ;;
+    session)
+        img_arg "${2:-}"
+        OPS=("cp:$RTMP/slmos-uefi.efi:$D/SESSION.efi:$SUM")
+        if [ "$BOOT" = next ]; then ENTRY="$SESSION_LABEL"; ENTRY_CREATE='\EFI\SLMOS\SESSION.efi'; fi
+        ;;
+    session-clear)
+        OPS=("rm:$D/SESSION.efi")
+        ENTRY_DELETE="$SESSION_LABEL"
+        ;;
+    bootnext)
+        OPS=("bootnext:$D/SLMOS.efi")
+        ENTRY="$ENTRY_LABEL"
+        ;;
+    clear-bootnext)
+        OPS=("clearnext:")
         ;;
     put)
         SRC="${2:?usage: $0 --put <board-ip> <file> <esp-path>}"
@@ -119,17 +218,16 @@ case "$MODE" in
         case "$DST" in *.efi|*.EFI) check_pe "$SRC" ;; esac
         UPLOAD=("$SRC" "$RTMP/slmos-esp-put.bin")
         OPS=("cp:$RTMP/slmos-esp-put.bin:$DST:$(sha256sum "$SRC" | cut -d' ' -f1)")
-        BOOT=none
         ;;
     rm)
         DST="${2:?usage: $0 --rm <board-ip> <esp-path>}"
         check_esp_path "$DST"
         OPS=("rm:$DST")
-        BOOT=none
         ;;
     check)
-        OPS=("check:EFI/SLMOS/SLMOS.efi:${2:-}")
-        BOOT=none
+        [ -z "${2:-}" ] || [[ "${2,,}" =~ ^[0-9a-f]{16,64}$ ]] \
+            || { echo "--check: sha256 must be 16 to 64 hex digits (a prefix is compared as a prefix)" >&2; exit 2; }
+        OPS=("check:$D/SLMOS.efi:${2,,}")
         ;;
 esac
 
@@ -149,10 +247,10 @@ if [ "${#UPLOAD[@]}" -gt 0 ]; then
 fi
 
 # ssh joins its arguments into one remote command line, so quote each
-# one (the entry label contains a space).
-"${SSH[@]}" "bash -s -- $(printf '%q ' "$ESP_DEV" "$ENTRY_LABEL" "$BOOT" "$MODE" "${OPS[@]}")" <<'REMOTE'
+# one (the entry labels contain spaces).
+"${SSH[@]}" "bash -s -- $(printf '%q ' "$ESP_DEV" "$MODE" "$ENTRY" "$ENTRY_CREATE" "$ENTRY_DELETE" "${OPS[@]}")" <<'REMOTE'
 set -euo pipefail
-esp_dev="$1"; label="$2"; boot="$3"; mode="$4"; shift 4
+esp_dev="$1"; mode="$2"; entry="$3"; entry_create="$4"; entry_delete="$5"; shift 5
 drop="${JUD_DROP_CACHES:-/proc/sys/vm/drop_caches}"
 
 fsck_or_die() {
@@ -183,31 +281,92 @@ flush_esp() {
     echo 3 > "$drop"
 }
 
+# Boot entry number for a label ("" if none).
+entry_num() {
+    efibootmgr | awk -v l="$1" '
+        { name = $0; sub(/^Boot[0-9A-Fa-f]+\*? /, "", name); sub(/\t.*/, "", name) }
+        name == l && !found { print substr($1, 5, 4); found = 1 }'
+}
+
 fsck_or_die "BEFORE the write; not writing"
 mnt=$(mktemp -d)
 cleanup() { umount "$mnt" 2>/dev/null || true; rmdir "$mnt" 2>/dev/null || true; }
 trap cleanup EXIT
+sha() { if [ -e "$mnt/$1" ]; then sha256sum "$mnt/$1" | cut -d' ' -f1; else echo absent; fi; }
+
+if [ "$mode" = bootnext ] || [ "$mode" = clear-bootnext ]; then
+    rmdir "$mnt"; trap - EXIT
+    if [ "$mode" = clear-bootnext ]; then
+        if efibootmgr | grep '^BootNext:' >/dev/null; then efibootmgr -N >/dev/null; echo "efi: BootNext deleted"
+        else echo "efi: no BootNext set"; fi
+        exit 0
+    fi
+    n=$(entry_num "$entry"); [ -n "$n" ] || { echo "no UEFI boot entry labelled '$entry'" >&2; exit 1; }
+    efibootmgr --bootnext "$n" >/dev/null
+    echo "BootNext=$n ('$entry'); rebooting"
+    (sleep 1; systemctl reboot) >/dev/null 2>&1 &
+    exit 0
+fi
 
 if [ "$mode" = check ]; then
     flush_esp
     mount -o ro "$esp_dev" "$mnt"
     IFS=: read -r _ path want <<< "$1"
-    got=$(sha256sum "$mnt/$path" | cut -d' ' -f1)
-    listing=$(cd "$mnt/EFI/SLMOS" && ls -la --time-style=+%FT%T 2>/dev/null | tail -n +2 || true)
+    got=$(sha "$path")
+    echo "esp: fsck clean; fresh mount, caches dropped"
+    for f in "$mnt"/EFI/SLMOS/*; do
+        [ -e "$f" ] || continue
+        printf 'esp:   %-16s %10s  %s\n' "${f##*/}" "$(stat -c %s "$f")" "$(sha256sum "$f" | cut -c1-16)"
+    done
+    for f in EFI/BOOT/BOOTAA64.efi EFI/BOOT/BOOTAA64.EFI; do
+        [ ! -e "$mnt/$f" ] || echo "esp: WARNING $f present: the NVMe removable-media entry boots it"
+    done
     umount "$mnt"
-    echo "esp: fsck clean; fresh-mount $path sha256=$got"
-    [ -z "$want" ] || [ "$got" = "$want" ] || { echo "esp: MISMATCH, expected $want" >&2; exit 1; }
-    echo "esp: \\EFI\\SLMOS:"; echo "$listing" | sed 's/^/  /'
     efibootmgr | grep -E '^Boot(Current|Next|Order)' | sed 's/^/efi: /' || true
+    efibootmgr | grep -E 'SLM-OS' | sed 's/\t.*//; s/^/efi: /' || true
+    # The listing above prints 16 hex digits, so a before record can be
+    # compared with a prefix of at least 16; a full hash compares in full.
+    if [ -n "$want" ] && [ "${got:0:${#want}}" != "$want" ]; then
+        echo "esp: $path MISMATCH: ${got:0:16}, expected ${want:0:16}" >&2; exit 1
+    fi
     exit 0
 fi
 
+declare -A expect
+order=()
+want_path() { [ -n "${expect[$1]+x}" ] || order+=("$1"); expect[$1]=$2; }
 mount "$esp_dev" "$mnt"
 for op in "$@"; do
-    IFS=: read -r kind a b _ <<< "$op"
+    IFS=: read -r kind a b c <<< "$op"
     case "$kind" in
-        cp) mkdir -p "$mnt/$(dirname "$b")"; cp "$a" "$mnt/$b" ;;
-        rm) rm -f "$mnt/$a"; rmdir "$mnt/$(dirname "$a")" 2>/dev/null || true ;;
+        cp) mkdir -p "$mnt/$(dirname "$b")"; cp "$a" "$mnt/$b"; want_path "$b" "$c" ;;
+        rm) rm -f "$mnt/$a"; rmdir "$mnt/$(dirname "$a")" 2>/dev/null || true; want_path "$a" absent ;;
+        mv) s=$(sha "$a"); [ "$s" != absent ] || { echo "esp: $a missing, cannot rename" >&2; exit 1; }
+            mv "$mnt/$a" "$mnt/$b"; want_path "$b" "$s"; want_path "$a" absent ;;
+        bak) if [ -e "$mnt/$b" ] || [ -e "$mnt/$a.none" ]; then
+                 case "$c" in
+                     refuse) echo "PREV_EXISTS: $b (or $a.none) is already on the ESP: an earlier run did not restore. Restore it (--restore), or PREV=replace if the current image is the one to keep" >&2
+                             exit 3 ;;
+                     replace) rm -f "$mnt/$b" "$mnt/$a.none" ;;
+                 esac
+             fi
+             if [ -e "$mnt/$a" ]; then
+                 s=$(sha "$a"); mv "$mnt/$a" "$mnt/$b"; want_path "$b" "$s"
+                 echo "esp: backup $b sha256=${s:0:16}"
+             else
+                 : > "$mnt/$a.none"; want_path "$a.none" "$(sha256sum < /dev/null | cut -d' ' -f1)"
+                 echo "NO_ORIGINAL: the ESP had no $a; --restore will delete the new image"
+             fi ;;
+        restore)
+             if [ -e "$mnt/$b" ]; then
+                 s=$(sha "$b"); rm -f "$mnt/$a"; mv "$mnt/$b" "$mnt/$a"; want_path "$a" "$s"; want_path "$b" absent
+                 echo "esp: restoring $b over $a (sha256=${s:0:16})"
+             elif [ -e "$mnt/$a.none" ]; then
+                 rm -f "$mnt/$a" "$mnt/$a.none"; want_path "$a" absent; want_path "$a.none" absent
+                 echo "esp: the ESP had no $a before the deploy: deleting it"
+             else
+                 echo "NOTHING_TO_RESTORE: neither $b nor $a.none is on the ESP" >&2; exit 4
+             fi ;;
     esac
 done
 sync
@@ -215,27 +374,40 @@ umount "$mnt"
 flush_esp
 fsck_or_die "AFTER the write (on disk, caches dropped)"
 mount -o ro "$esp_dev" "$mnt"
-for op in "$@"; do
-    IFS=: read -r kind a b want <<< "$op"
-    case "$kind" in
-        cp) got=$(sha256sum "$mnt/$b" | cut -d' ' -f1)
-            [ "$got" = "$want" ] || { echo "checksum mismatch on ESP for $b (fresh mount): $got" >&2; exit 1; }
-            echo "esp: $b sha256=${got:0:12} (fresh mount, caches dropped)" ;;
-        rm) [ ! -e "$mnt/$a" ] || { echo "esp: $a still present after rm (fresh mount)" >&2; exit 1; }
-            echo "esp: $a absent (fresh mount, caches dropped)" ;;
-    esac
+for p in "${order[@]}"; do
+    got=$(sha "$p"); w=${expect[$p]}
+    if [ "$got" != "$w" ]; then
+        echo "checksum mismatch on ESP for $p (fresh mount): ${got:0:16}, expected ${w:0:16}" >&2; exit 1
+    fi
+    if [ "$w" = absent ]; then echo "esp: $p absent (fresh mount, caches dropped)"
+    else echo "esp: $p sha256=${got:0:16} (fresh mount, caches dropped)"; fi
 done
 umount "$mnt"; rmdir "$mnt"; trap - EXIT
 echo "esp: fsck clean before and after; drive cache flushed"
-if [ "$boot" = "none" ]; then
+
+if [ -n "$entry_delete" ]; then
+    n=$(entry_num "$entry_delete")
+    if [ -n "$n" ] && efibootmgr | grep "^BootNext: $n" >/dev/null; then
+        efibootmgr -N >/dev/null; echo "efi: BootNext (Boot$n) deleted"
+    fi
+    if [ -n "$n" ]; then efibootmgr -b "$n" -B >/dev/null; echo "efi: deleted Boot$n '$entry_delete'"
+    else echo "efi: no entry '$entry_delete'"; fi
+fi
+if [ -z "$entry" ]; then
     echo "done: no BootNext, no reboot; safe to power-cycle"
     exit 0
 fi
-entry=$(efibootmgr | awk -v l="$label" '
-    { name = $0; sub(/^Boot[0-9A-Fa-f]+\*? /, "", name); sub(/\t.*/, "", name) }
-    name == l { print substr($1, 5, 4); exit }')
-[ -n "$entry" ] || { echo "no UEFI boot entry labelled '$label'" >&2; exit 1; }
-efibootmgr --bootnext "$entry" >/dev/null
-echo "BootNext=$entry; rebooting"
+n=$(entry_num "$entry")
+if [ -z "$n" ] && [ -n "$entry_create" ]; then
+    part=$(readlink -f "$esp_dev")
+    disk=$(lsblk -no PKNAME "$part" | sed -n 1p)
+    pnum=$(cat "/sys/class/block/${part##*/}/partition" 2>/dev/null || echo "${part##*[!0-9]}")
+    efibootmgr -C -d "/dev/$disk" -p "$pnum" -L "$entry" -l "$entry_create" >/dev/null
+    n=$(entry_num "$entry")
+    [ -n "$n" ] && echo "efi: created Boot$n '$entry' -> $entry_create (not in BootOrder)"
+fi
+[ -n "$n" ] || { echo "no UEFI boot entry labelled '$entry'" >&2; exit 1; }
+efibootmgr --bootnext "$n" >/dev/null
+echo "BootNext=$n ('$entry'); rebooting"
 (sleep 1; systemctl reboot) >/dev/null 2>&1 &
 REMOTE

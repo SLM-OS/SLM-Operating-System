@@ -367,7 +367,26 @@ the copy in memory that the old check saw. Any other write to the ESP
 goes through the same steps with `--put <ip> <file> <esp-path>` and
 `--rm <ip> <esp-path>`; `--check <ip> [sha256]` runs the read-only half
 (fsck, caches dropped, sha256, `\EFI\SLMOS` listing, BootCurrent /
-BootNext / BootOrder). `make test` runs
+BootNext / BootOrder).
+
+Rollback and session images (#1310), all with the same transaction:
+
+| Command | What it does |
+|---|---|
+| `jetson-uefi-deploy.sh <ip> <image>` | Copies to `SLMOS.new`, renames `SLMOS.efi` to `SLMOS.efi.prev`, then `SLMOS.new` to `SLMOS.efi`; BootNext "SLM-OS NVMe" and reboot (`BOOT=none`: neither). A leftover `SLMOS.efi.prev` stops it with `PREV_EXISTS` (exit 3) unless `PREV=replace`; `PREV=none` overwrites with no backup. With no `SLMOS.efi` on the ESP it writes an empty `SLMOS.efi.none` marker (`NO_ORIGINAL`) |
+| `--restore <ip>` | Renames `SLMOS.efi.prev` back over `SLMOS.efi` (after `NO_ORIGINAL`: deletes `SLMOS.efi` and the marker). `NOTHING_TO_RESTORE`, exit 4, if neither is there |
+| `--clear-prev <ip>` | Deletes `SLMOS.efi.prev` and the marker (after a deliberate keep) |
+| `--session <ip> <image>` | Writes `SESSION.efi`, creates the entry "SLM-OS Session" (`\EFI\SLMOS\SESSION.efi`, outside BootOrder) if missing, BootNext to it and reboot. `SLMOS.efi` is untouched, so the next plain power cycle boots the board's default again |
+| `--session-clear <ip>` | Deletes `SESSION.efi`, the entry, and a BootNext still pointing at it |
+| `--bootnext <ip>` / `--clear-bootnext <ip>` | BootNext "SLM-OS NVMe" and reboot, or delete a pending BootNext; no ESP write |
+
+The firmware does take a second entry and path: on jetson-nano-2
+(2026-12-02) a session image built at `90bb8063` booted through BootNext
+to "SLM-OS Session" (Boot000F) while `SLMOS.efi` held the as-found image,
+and the next plain `power_cycle` booted the as-found image again
+(`kernel status` sha `c5e1e44e`). Exit status: 0 when every check passed
+(a reboot, if any, was started last, in the background); non-zero means
+no BootNext was set and no reboot was started. `make test` runs
 `scripts/tests/test-jetson-uefi-deploy.sh`, which checks that order and
 the failure paths (dirty FAT before or after, a lost write) with
 stubbed board commands.
@@ -520,7 +539,7 @@ Ways back to SD Linux (path A verified before and after the change,
 path B before it):
 
 A. **Boot manager over serial.** The firmware prints
-   `F11   to enter Boot Manager Menu.` about 22 s after `power_cycle`
+   `F11   to enter Boot Manager Menu.` about 18-22 s after `power_cycle`
    returns and waits only 5 s, and the labctl confirmation round trip is
    slower than that. A `serial_send` confirmation token is single-use, so
    confirm both calls before the power cycle:
@@ -532,9 +551,22 @@ A. **Boot manager over serial.** The firmware prints
    Then `power_cycle`, capture until the `Boot Manager` / `F11` prompt,
    send call 1 at once, and when the menu shows, send call 2 to pick
    "UEFI SD Device" (the second entry). Verified: BootCurrent 0001, `/`
-   on `/dev/mmcblk0p1`. That the extra F11s after the menu opens are
-   harmless has not been verified on hardware; a missed window boots
-   SLM-OS and costs another power cycle.
+   on `/dev/mmcblk0p1`. The extra F11s after the menu opens are
+   harmless: in 22 entries on 2026-12-02 they left the highlight on the
+   first entry and Down + Enter picked "UEFI SD Device" every time. The
+   menu itself does not time out quickly (it stayed open 10-15 s while a
+   fresh call-2 token was fetched). Keys sent before the 5 s window are
+   dropped, not buffered (two bursts of 40-50 F11s, one during MB1 and
+   one just after the UEFI banner, were both lost), so call 1 must go out
+   after the prompt. A missed window boots SLM-OS and costs another power
+   cycle: 9 of 31 tries that day, every one an agent turnaround of
+   10-12 s between the prompt capture and the send; issuing the power
+   cycle, the prompt capture and call 1 as consecutive calls in one
+   message gave 21 of 21. Separately, `Down` was lost 2 times in 23 menu
+   entries, so `Enter` booted "SLM-OS Direct"; cause not established, and
+   the remedy is another power cycle. Each token expires
+   120 s after it is issued, so all three (power cycle, call 1, call 2)
+   must be used within 120 s of the first.
 B. **UEFI Shell.** Same menu, "UEFI Shell" (the fourth entry with this
    BootOrder): confirm call 1 as in path A and call 2 as
    `keys=["Down","Down","Down","Enter"]`, both before the power cycle,

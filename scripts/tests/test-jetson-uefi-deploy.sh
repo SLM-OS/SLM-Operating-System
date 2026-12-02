@@ -46,9 +46,19 @@ stub sync 'echo "sync${1:+ dev}" >> "$T_LOG"'
 stub lsblk 'echo nvme0n1'
 stub nvme 'echo "nvme $1 $2" >> "$T_LOG"'
 stub blockdev 'echo "blockdev $1" >> "$T_LOG"'
+# efibootmgr keeps its entries in $T/entries ("NNNN label").
 stub efibootmgr '
-if [ "${1:-}" = "--bootnext" ]; then echo "bootnext $2" >> "$T_LOG"; exit 0; fi
-printf "BootCurrent: 0001\nBootOrder: 0009,0001\nBoot0001* UEFI SD Device\tVenHw()\nBoot000E* SLM-OS NVMe\tHD()/File(x)\n"'
+E="$T_DIR/entries"
+case "${1:-}" in
+  --bootnext) echo "bootnext $2" >> "$T_LOG"; echo "$2" > "$T_DIR/bootnext"; exit 0 ;;
+  -N) echo "clearnext" >> "$T_LOG"; rm -f "$T_DIR/bootnext"; exit 0 ;;
+  -b) echo "delete $2" >> "$T_LOG"; grep -v "^$2 " "$E" > "$E.t"; mv "$E.t" "$E"; exit 0 ;;
+  -C) while [ $# -gt 0 ]; do case "$1" in -L) l="$2"; shift ;; -l) f="$2"; shift ;; esac; shift; done
+      echo "create $l $f" >> "$T_LOG"; echo "0010 $l" >> "$E"; exit 0 ;;
+esac
+printf "BootCurrent: 0001\n"; [ ! -f "$T_DIR/bootnext" ] || printf "BootNext: %s\n" "$(cat "$T_DIR/bootnext")"; printf "BootOrder: 0009,0001\n"
+while read -r n l; do printf "Boot%s* %s\tHD()/File(x)\n" "$n" "$l"; done < "$E"'
+stub stat 'echo 1'
 stub systemctl 'echo "systemctl $*" >> "$T_LOG"'
 # ssh runs the remote command line locally; scp copies to $T/rtmp.
 printf '#!/usr/bin/env bash\nexec bash -c "$*"\n' > "$T/sshshim"
@@ -61,7 +71,7 @@ READER=$!
 
 export T_LOG="$LOG" T_DIR="$T" PATH="$T/bin:$PATH"
 export JUD_SSH="bash $T/sshshim" JUD_SCP="bash $T/scpshim" JUD_RTMP="$T/rtmp" JUD_DROP_CACHES="$T/drop"
-export WAIT_SECS=5
+export WAIT_SECS=5 ESP_DEV="$T/nvme0n1p2"
 
 mkpe() {  # <file> <tag>: smallest file check_pe accepts, tagged so contents differ
     python3 -I -c '
@@ -78,8 +88,19 @@ reset() {
     mkdir -p "$T/esp/EFI/SLMOS" "$T/esp-stale/EFI/SLMOS"
     cp "$T/old.efi" "$T/esp/EFI/SLMOS/SLMOS.efi"
     cp "$T/old.efi" "$T/esp-stale/EFI/SLMOS/SLMOS.efi"
+    printf '0001 UEFI SD Device\n000E SLM-OS NVMe\n' > "$T/entries"; rm -f "$T/bootnext"
 }
-run() { "$SCRIPT" "$@" > "$T/out" 2>&1; rc=$?; sleep 1.5; return $rc; }
+# The script starts `(sleep 1; systemctl reboot) &` last and returns at
+# once: when it said "rebooting", wait (up to 10 s) for the stub to log
+# the reboot instead of sleeping a fixed time, which raced under load.
+run() {
+    "$SCRIPT" "$@" > "$T/out" 2>&1; rc=$?
+    if grep -q "rebooting" "$T/out"; then
+        for _ in $(seq 100); do grep -q '^systemctl reboot' "$LOG" && break; sleep 0.1; done
+    fi
+    sleep 0.2   # the drop_caches FIFO reader appends asynchronously
+    return $rc
+}
 # Line number of the first log line matching $1 after line $2 (0 = none).
 at() { awk -v re="$1" -v from="${2:-0}" 'NR > from && $0 ~ re { print NR; exit }' "$LOG"; }
 has() { grep -qE "$1" "$LOG"; }
@@ -99,7 +120,9 @@ if run 192.0.2.1 "$T/new.efi"; then
        && [ "$(at '^fsck')" -lt "$w" ]; then
         ok "deploy: fsck, write, umount, flush (fsync dev + nvme flush), drop caches, fsck, ro sha, BootNext, reboot"
     else fail "deploy: step order wrong"; show; fi
-    cmp -s "$T/new.efi" "$T/esp/EFI/SLMOS/SLMOS.efi" && ok "deploy: image written" || fail "deploy: image not on the ESP"
+    if cmp -s "$T/new.efi" "$T/esp/EFI/SLMOS/SLMOS.efi" && cmp -s "$T/old.efi" "$T/esp/EFI/SLMOS/SLMOS.efi.prev" \
+       && [ ! -e "$T/esp/EFI/SLMOS/SLMOS.new" ]; then ok "deploy: image written, previous kept as SLMOS.efi.prev (#1310)"
+    else fail "deploy: image or backup wrong"; show; fi
 else fail "deploy: exited non-zero"; show; fi
 
 # 2. Dirty FAT before the write: no read-write mount.
@@ -157,5 +180,82 @@ else fail "--check"; show; fi
 reset
 if run --check 192.0.2.1 "$(sha256sum "$T/new.efi" | cut -d' ' -f1)"; then fail "--check: wrong sha accepted"
 else ok "--check: wrong sha fails"; fi
+# The listing prints 16 hex digits; a before record's prefix must match
+# (found on jetson-nano-1, 2026-12-02: the full-hash compare rejected it).
+reset
+if run --check 192.0.2.1 "$(sha256sum "$T/old.efi" | cut -c1-16)"; then ok "--check: 16-hex prefix from the listing matches"
+else fail "--check: prefix"; show; fi
+reset
+if run --check 192.0.2.1 "$(sha256sum "$T/new.efi" | cut -c1-16)"; then fail "--check: wrong prefix accepted"
+else ok "--check: wrong prefix fails"; fi
+reset
+if run --check 192.0.2.1 "$(sha256sum "$T/old.efi" | cut -c1-8)" || ! grep -q "16 to 64 hex" "$T/out"; then
+    fail "--check: 8-hex prefix accepted"; show
+else ok "--check: prefix shorter than 16 refused"; fi
+
+# 9. #1310 rollback: an existing backup stops the deploy (exit 3) and
+#    leaves the ESP unchanged; PREV=replace overwrites it; --restore puts
+#    it back; a deploy onto an empty ESP marks NO_ORIGINAL and --restore
+#    then deletes the image; nothing to restore exits 4.
+reset; cp "$T/new.efi" "$T/esp/EFI/SLMOS/SLMOS.efi.prev"
+run 192.0.2.1 "$T/new.efi"; rc=$?
+if [ "$rc" = 3 ] && grep -q PREV_EXISTS "$T/out" && cmp -s "$T/old.efi" "$T/esp/EFI/SLMOS/SLMOS.efi" \
+   && ! has '^bootnext'; then ok "rollback: existing backup refused (exit 3), ESP unchanged"
+else fail "rollback: existing backup not refused (rc=$rc)"; show; fi
+if PREV=replace BOOT=none run 192.0.2.1 "$T/new.efi" && cmp -s "$T/old.efi" "$T/esp/EFI/SLMOS/SLMOS.efi.prev"; then
+    ok "rollback: PREV=replace overwrites the backup with the current image"
+else fail "rollback: PREV=replace"; show; fi
+: > "$LOG"; rm -f "$T/fsck_count"
+if run --restore 192.0.2.1 && cmp -s "$T/old.efi" "$T/esp/EFI/SLMOS/SLMOS.efi" \
+   && [ ! -e "$T/esp/EFI/SLMOS/SLMOS.efi.prev" ] && [ -n "$(at '^drop_caches 3' "$(at '^umount')")" ] \
+   && ! has '^bootnext|^systemctl'; then ok "rollback: --restore puts the previous image back (flushed, verified)"
+else fail "rollback: --restore"; show; fi
+run --restore 192.0.2.1; rc=$?
+[ "$rc" = 4 ] && grep -q NOTHING_TO_RESTORE "$T/out" && ok "rollback: nothing to restore exits 4" \
+    || { fail "rollback: nothing-to-restore rc=$rc"; show; }
+reset; rm "$T/esp/EFI/SLMOS/SLMOS.efi"
+if BOOT=none run 192.0.2.1 "$T/new.efi" && grep -q NO_ORIGINAL "$T/out" && [ -e "$T/esp/EFI/SLMOS/SLMOS.efi.none" ] \
+   && run --restore 192.0.2.1 && [ ! -e "$T/esp/EFI/SLMOS/SLMOS.efi" ] && [ ! -e "$T/esp/EFI/SLMOS/SLMOS.efi.none" ]; then
+    ok "rollback: NO_ORIGINAL marked, --restore deletes the new image"
+else fail "rollback: NO_ORIGINAL path"; show; fi
+reset; cp "$T/new.efi" "$T/esp/EFI/SLMOS/SLMOS.efi.prev"
+if run --clear-prev 192.0.2.1 && [ ! -e "$T/esp/EFI/SLMOS/SLMOS.efi.prev" ] \
+   && cmp -s "$T/old.efi" "$T/esp/EFI/SLMOS/SLMOS.efi"; then ok "rollback: --clear-prev drops only the backup"
+else fail "rollback: --clear-prev"; show; fi
+
+# 10. #1310 per-session image: SESSION.efi + a created "SLM-OS Session"
+#     entry, BootNext to it; SLMOS.efi untouched. --session-clear removes both.
+reset
+if run --session 192.0.2.1 "$T/new.efi" && cmp -s "$T/new.efi" "$T/esp/EFI/SLMOS/SESSION.efi" \
+   && cmp -s "$T/old.efi" "$T/esp/EFI/SLMOS/SLMOS.efi" && [ ! -e "$T/esp/EFI/SLMOS/SLMOS.efi.prev" ] \
+   && has '^create SLM-OS Session \\EFI\\SLMOS\\SESSION.efi' && has '^bootnext 0010' \
+   && [ "$(at '^create')" -gt "$(at '^mount ro=1')" ] && has '^systemctl reboot'; then
+    ok "session: SESSION.efi + entry created after the on-disk check, BootNext to it, default untouched"
+else fail "session"; show; fi
+: > "$LOG"; rm -f "$T/fsck_count"
+if run --session 192.0.2.1 "$T/new.efi" && ! has '^create' && has '^bootnext 0010'; then
+    ok "session: an existing entry is reused"
+else fail "session: entry reuse"; show; fi
+: > "$LOG"; rm -f "$T/fsck_count"
+if run --session-clear 192.0.2.1 && [ ! -e "$T/esp/EFI/SLMOS/SESSION.efi" ] && has '^delete 0010' \
+   && has '^clearnext' && [ ! -f "$T/bootnext" ] \
+   && ! grep -q "Session" "$T/entries" && ! has '^bootnext|^systemctl'; then
+    ok "session-clear: file, entry and its pending BootNext removed, no reboot"
+else fail "session-clear"; show; fi
+
+# 11. --bootnext: no ESP write, BootNext to "SLM-OS NVMe", reboot.
+#     --clear-bootnext: deletes a pending BootNext, no reboot.
+reset
+if run --bootnext 192.0.2.1 && ! has '^mount' && has '^bootnext 000E' && has '^systemctl reboot'; then
+    ok "--bootnext: no ESP mount, BootNext 000E, reboot"
+else fail "--bootnext"; show; fi
+: > "$LOG"
+if run --clear-bootnext 192.0.2.1 && has '^clearnext' && [ ! -f "$T/bootnext" ] && ! has '^systemctl|^mount'; then
+    ok "--clear-bootnext: BootNext deleted, no reboot, no ESP mount"
+else fail "--clear-bootnext"; show; fi
+: > "$LOG"
+if run --clear-bootnext 192.0.2.1 && ! has '^clearnext' && grep -q "no BootNext set" "$T/out"; then
+    ok "--clear-bootnext with none set does nothing"
+else fail "--clear-bootnext (none set)"; show; fi
 
 [ "$fails" -eq 0 ] && echo "test-jetson-uefi-deploy: PASS" || { echo "test-jetson-uefi-deploy: $fails FAILED"; exit 1; }
