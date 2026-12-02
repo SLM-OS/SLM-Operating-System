@@ -1213,10 +1213,15 @@ after the last ACK. One transfer at a time; a transfer larger than the
 store is aborted ("store full"). While `bulk listen` or `bulk free` is
 growing or releasing the store (outside the lwIP core lock), incoming
 connections, `bulk send` and a second `bulk listen`/`bulk free` are
-refused as busy, so no path reads or writes a freed block; `bulk free`
-also refuses while a transfer that started after its stop is running.
+refused as busy, and the hash task's busy flag and the job flag form a
+sequentially consistent handshake, so no path reads or writes a freed
+block. `bulk free` also refuses (listener stopped, store kept) while a
+transfer that started after its stop is running or the hash task has
+not left the store within 1 s, and a `bulk listen` whose grow runs out
+of memory frees only the blocks it added.
 Tests: `kernel/tests/test_bulk_xfer.c` (reply line, block-crossing store
-writes, listener alloc/free, refusals during a resize).
+writes, listener alloc/free, refusals during a resize, hash-task
+quiesce timeout, failed grow keeps the store).
 
 #### Throughput tuning
 

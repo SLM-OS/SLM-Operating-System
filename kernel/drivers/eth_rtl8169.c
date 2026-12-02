@@ -148,6 +148,9 @@ static uint16_t g_tx_len[RTL_TX_RING_SIZE];
  * both a cold boot and a warm one. Without TSO every frame is two
  * descriptors and two DMA reads over C8's Gen1 x1 link. The core keeps
  * the SG path and its host tests; set to 1 to measure it again.
+ * Before turning it on: kernel/net/bulk_xfer.c hands its store pages
+ * to tcp_write without copying and may free them once a send stops;
+ * with SG the NIC could still be reading them by DMA (#1302).
  */
 #ifndef RTL_TX_SG
 #define RTL_TX_SG 0

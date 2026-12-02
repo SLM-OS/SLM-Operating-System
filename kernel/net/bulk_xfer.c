@@ -11,6 +11,10 @@
  *
  * Hand-off between them uses acquire/release atomics on rx_stored,
  * rx_eof, job_gen, hashed and done_gen (#1193: caches are coherent).
+ * The hasher_busy / job_active pair is a Dekker handshake (each side
+ * stores its flag, then loads the other's), so those four accesses are
+ * __ATOMIC_SEQ_CST: release/acquire lets the load pass the store (RCpc
+ * LDAPR after STLR on Cortex-A78AE, store-buffer forwarding on x86).
  */
 
 #include "bulk_xfer.h"
@@ -211,11 +215,11 @@ static void hasher_entry(void *arg)
             sleep_ms(5);
             continue;
         }
-        __atomic_store_n(&hasher_busy, true, __ATOMIC_RELEASE);
-        /* Re-check the job after announcing busy: bulk_free waits for
-         * !hasher_busy after clearing job_active. */
-        if (!__atomic_load_n(&job_active, __ATOMIC_ACQUIRE) ||
-            __atomic_load_n(&job_gen, __ATOMIC_ACQUIRE) != my_gen) {
+        __atomic_store_n(&hasher_busy, true, __ATOMIC_SEQ_CST);
+        /* Re-check the job after announcing busy: hasher_quiesce waits for
+         * !hasher_busy after clearing job_active (SEQ_CST on both sides). */
+        if (!__atomic_load_n(&job_active, __ATOMIC_SEQ_CST) ||
+            __atomic_load_n(&job_gen, __ATOMIC_SEQ_CST) != my_gen) {
             __atomic_store_n(&hasher_busy, false, __ATOMIC_RELEASE);
             continue;
         }
@@ -269,13 +273,19 @@ static void hasher_ensure(void)
     hasher_task = t;
 }
 
-/* Wait (shell context, no locks) until the hasher is off the store. */
-static void hasher_quiesce(void)
+/* Wait (shell context, no locks) until the hasher is off the store.
+ * False if it is still inside the store after the bound: the caller
+ * must then not free or replace any chunk. */
+static bool hasher_quiesce(void)
 {
-    __atomic_store_n(&job_active, false, __ATOMIC_RELEASE);
-    for (int i = 0; i < 1000 && __atomic_load_n(&hasher_busy, __ATOMIC_ACQUIRE); i++) {
+    __atomic_store_n(&job_active, false, __ATOMIC_SEQ_CST);
+    for (int i = 0; i < 1000; i++) {
+        if (!__atomic_load_n(&hasher_busy, __ATOMIC_SEQ_CST)) {
+            return true;
+        }
         sleep_ms(1);
     }
+    return !__atomic_load_n(&hasher_busy, __ATOMIC_SEQ_CST);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -513,7 +523,11 @@ static void tx_fill(void)
         }
         size_t ci = (size_t)(b.tx_queued / BULK_CHUNK_BYTES);
         size_t off = (size_t)(b.tx_queued % BULK_CHUNK_BYTES);
-        /* Zero copy: the store is not touched while a send is active. */
+        /* Zero copy: the store is not touched while a send is active.
+         * Safe only because the RTL8168 copies each frame into its own
+         * TX buffer (RTL_TX_SG 0, eth_rtl8169.c): with scatter-gather on
+         * (#1302) the NIC would DMA from these pages after tx_finish,
+         * and a `bulk free` then could free them under the DMA. */
         if (tcp_write(pcb, chunks[ci] + off, (u16_t)n, TCP_WRITE_FLAG_MORE) != ERR_OK) {
             break;
         }
@@ -605,6 +619,31 @@ void bulk_xfer_poll(void)
 }
 
 /* Test hooks for the resize window (test_bulk_xfer.c). */
+void bulk_test_set_hasher_busy(bool on)
+{
+    __atomic_store_n(&hasher_busy, on, __ATOMIC_SEQ_CST);
+}
+
+/* Fail the next allocation after `n` more succeed (-1: never). */
+static int alloc_fail_after = -1;
+
+void bulk_test_fail_alloc_after(int n)
+{
+    alloc_fail_after = n;
+}
+
+static void *store_alloc_chunk(void)
+{
+    if (alloc_fail_after == 0) {
+        alloc_fail_after = -1;
+        return NULL;
+    }
+    if (alloc_fail_after > 0) {
+        alloc_fail_after--;
+    }
+    return pmm_alloc_pages(BULK_CHUNK_PAGES);
+}
+
 void bulk_test_set_resizing(bool on)
 {
     sys_prot_t lev = lwip_core_lock();
@@ -624,15 +663,21 @@ int bulk_test_accept(struct tcp_pcb *pcb)
 /* Public API                                                                  */
 /* -------------------------------------------------------------------------- */
 
-static void store_release(void)
+/* Free chunks[from..nchunks) and shrink the store to `from` chunks. */
+static void store_release_from(size_t from)
 {
-    for (size_t i = 0; i < nchunks; i++) {
+    for (size_t i = from; i < nchunks; i++) {
         if (chunks[i] != NULL) {
             pmm_free_pages(chunks[i], BULK_CHUNK_PAGES);
             chunks[i] = NULL;
         }
     }
-    nchunks = 0;
+    nchunks = from;
+}
+
+static void store_release(void)
+{
+    store_release_from(0);
 }
 
 int bulk_listen(uint64_t capacity, uint16_t port)
@@ -661,11 +706,20 @@ int bulk_listen(uint64_t capacity, uint16_t port)
 
     /* Allocate outside any lock: the PMM may take a while for 1 GiB. */
     if (nchunks < want) {
-        hasher_quiesce();
+        if (!hasher_quiesce()) {
+            lev = lwip_core_lock();
+            store_resizing = false;
+            lwip_core_unlock(lev);
+            return NET_E_BUSY;
+        }
+        size_t had = nchunks;
         while (nchunks < want) {
-            void *c = pmm_alloc_pages(BULK_CHUNK_PAGES);
+            void *c = store_alloc_chunk();
             if (c == NULL) {
-                store_release();
+                /* Keep the earlier store (it may hold a completed
+                 * receive that `bulk send` will read): free only what
+                 * this call added. */
+                store_release_from(had);
                 lev = lwip_core_lock();
                 store_resizing = false;
                 lwip_core_unlock(lev);
@@ -797,7 +851,13 @@ int bulk_free(void)
     if (busy) {
         return NET_E_BUSY;
     }
-    hasher_quiesce();
+    if (!hasher_quiesce()) {
+        /* The hasher is still reading the store: keep it. */
+        lev = lwip_core_lock();
+        store_resizing = false;
+        lwip_core_unlock(lev);
+        return NET_E_BUSY;
+    }
     store_release();
     lev = lwip_core_lock();
     __atomic_store_n(&rx_stored, 0, __ATOMIC_RELEASE);

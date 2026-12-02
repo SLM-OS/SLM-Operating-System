@@ -1076,7 +1076,7 @@ static int cmd_bulk(int argc, char *argv[])
     if (argc >= 2 && strcmp(argv[1], "free") == 0) {
         int rc = bulk_free();
         if (rc != 0) {
-            shell_printf("bulk: free failed (%s)\n", net_strerror(rc));
+            shell_printf("bulk: listener stopped, store kept (%s)\n", net_strerror(rc));
             return -1;
         }
         shell_printf("bulk: store released\n");

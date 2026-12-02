@@ -39,7 +39,8 @@
 /*
  * Allocate `capacity` bytes of store (rounded up to 2 MiB blocks; an
  * existing store of at least that size is reused) and listen on `port`
- * (5002 when 0). Returns 0 or a negative NET_E_* code.
+ * (5002 when 0). Returns 0 or a negative NET_E_* code; on NET_E_NO_MEM
+ * the store keeps the blocks it had before the call.
  */
 int bulk_listen(uint64_t capacity, uint16_t port);
 
@@ -51,8 +52,9 @@ int bulk_send_start(uint32_t ip, uint16_t port);
 void bulk_xfer_stop(void);
 
 /* bulk_xfer_stop() and release the store. Returns 0, or NET_E_BUSY
- * (store kept) when a transfer started after the stop or a concurrent
- * bulk_listen/bulk_free is resizing the store. */
+ * (listener stopped, store kept) when a transfer started after the
+ * stop, a concurrent bulk_listen/bulk_free is resizing the store, or
+ * the hash task did not leave the store within 1 s. */
 int bulk_free(void);
 
 enum bulk_state {

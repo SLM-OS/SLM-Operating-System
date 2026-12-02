@@ -25,6 +25,8 @@
 extern void bulk_test_disable_hash_task(void);
 extern void bulk_test_set_resizing(bool on);
 extern int bulk_test_accept(struct tcp_pcb *pcb);
+extern void bulk_test_set_hasher_busy(bool on);
+extern void bulk_test_fail_alloc_after(int n);
 
 static void test_reply_line_format(void)
 {
@@ -183,6 +185,56 @@ static void test_send_and_free_refused_while_resizing(void)
     TEST_ASSERT_EQUAL_STRING("idle", bulk_state_name(st.state));
 }
 
+/* A hash task still inside the store after the quiesce bound keeps the
+ * store: neither bulk_free nor a growing bulk_listen frees or replaces
+ * chunks (slmos-review re-review W1, #25). Each refusal waits ~1 s. */
+static void test_store_kept_while_hasher_busy(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE("network not initialized");
+    }
+    TEST_ASSERT_EQUAL_INT(0, bulk_listen(1u, 0));
+    struct bulk_status st;
+    bulk_test_set_hasher_busy(true);
+    TEST_ASSERT_EQUAL_INT(NET_E_BUSY, bulk_free());
+    bulk_get_status(&st);
+    TEST_ASSERT_EQUAL_UINT64(BULK_CHUNK_BYTES, st.capacity);
+    TEST_ASSERT_FALSE(st.listening);                 /* stop already ran */
+    TEST_ASSERT_EQUAL_INT(NET_E_BUSY, bulk_listen(2u * BULK_CHUNK_BYTES, 0));
+    bulk_get_status(&st);
+    TEST_ASSERT_EQUAL_UINT64(BULK_CHUNK_BYTES, st.capacity);
+    bulk_test_set_hasher_busy(false);
+    /* The resize flag was cleared on both refusals. */
+    TEST_ASSERT_EQUAL_INT(0, bulk_free());
+    bulk_get_status(&st);
+    TEST_ASSERT_EQUAL_UINT64(0, st.capacity);
+}
+
+/* A grow that runs out of memory frees only the chunks it added: the
+ * earlier store (which may hold a completed receive) stays whole
+ * (slmos-review re-review W2, #25). */
+static void test_failed_grow_keeps_store(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE("network not initialized");
+    }
+    TEST_ASSERT_EQUAL_INT(0, bulk_listen(1u, 0));
+    struct bulk_status st;
+    bulk_get_status(&st);
+    TEST_ASSERT_EQUAL_UINT64(BULK_CHUNK_BYTES, st.capacity);
+    bulk_test_fail_alloc_after(1);                   /* 2nd new chunk fails */
+    TEST_ASSERT_EQUAL_INT(NET_E_NO_MEM, bulk_listen(3u * BULK_CHUNK_BYTES, 0));
+    bulk_get_status(&st);
+    TEST_ASSERT_EQUAL_UINT64(BULK_CHUNK_BYTES, st.capacity);
+    TEST_ASSERT_TRUE(st.stored <= st.capacity);
+    /* The store still works: a re-listen reuses it, a grow succeeds. */
+    TEST_ASSERT_EQUAL_INT(0, bulk_listen(1u, 0));
+    TEST_ASSERT_EQUAL_INT(0, bulk_listen(2u * BULK_CHUNK_BYTES, 0));
+    bulk_get_status(&st);
+    TEST_ASSERT_EQUAL_UINT64(2u * BULK_CHUNK_BYTES, st.capacity);
+    TEST_ASSERT_EQUAL_INT(0, bulk_free());
+}
+
 int test_suite_bulk_xfer(void)
 {
     bulk_test_disable_hash_task();   /* no extra task in the test kernel */
@@ -194,5 +246,7 @@ int test_suite_bulk_xfer(void)
     RUN_TEST(test_listen_alloc_and_free);
     RUN_TEST(test_accept_refused_while_resizing);
     RUN_TEST(test_send_and_free_refused_while_resizing);
+    RUN_TEST(test_store_kept_while_hasher_busy);
+    RUN_TEST(test_failed_grow_keeps_store);
     return UnityEnd();
 }
