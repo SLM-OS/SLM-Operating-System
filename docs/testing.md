@@ -222,7 +222,10 @@ assuming the kexec boot (#1231). `kernel/tests/test_boot_path.h`'s
 the cold GPU channel with the operator library attached must be up
 (`slm_prog_available()` is 1, `slm launch --gpu auto` builds a GPU program
 or reports why it could not, never the "needs a UEFI-direct boot" reason).
-On every other boot it is false and the tests assert the no-channel state.
+On every other boot it is false and the tests assert the no-channel state. The
+Jetson UEFI-direct suite therefore needs a test kernel built with the
+operator library's SASS (nvcc, `make oplib-shaders`). Without it the cold
+bring-up stops at MNIST and those tests fail with `SLM_PROG_WHY_NO_SASS`.
 `test_boot_models.c` asserts the real `/boot/models` mount after a UEFI-direct
 boot that read models. It saves the boot's model table and mount before its
 fixtures replace them and restores both afterwards, so the shell keeps its

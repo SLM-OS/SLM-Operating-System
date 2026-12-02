@@ -21,6 +21,12 @@
  * library attached: a UEFI-direct boot on Jetson. slm_prog_available()
  * must then be 1. On every other boot (kexec, QEMU, Pi 5, x86-64) it must
  * be 0. Only Jetson has the cold bring-up (slm_prog.c's jetson_backend()).
+ *
+ * The Jetson UEFI-direct suite therefore needs a test kernel with the
+ * operator library's SASS (nvcc present, `make oplib-shaders`). Without
+ * it the cold bring-up stops at MNIST, slm_prog_available() is 0 with
+ * SLM_PROG_WHY_NO_SASS, and the tests that use this helper fail on
+ * purpose: on that boot the cold channel is broken, not absent.
  */
 static inline bool boot_expects_cold_channel(void)
 {
