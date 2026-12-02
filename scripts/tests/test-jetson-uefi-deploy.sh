@@ -180,6 +180,18 @@ else fail "--check"; show; fi
 reset
 if run --check 192.0.2.1 "$(sha256sum "$T/new.efi" | cut -d' ' -f1)"; then fail "--check: wrong sha accepted"
 else ok "--check: wrong sha fails"; fi
+# The listing prints 16 hex digits; a before record's prefix must match
+# (found on jetson-nano-1, 2026-12-02: the full-hash compare rejected it).
+reset
+if run --check 192.0.2.1 "$(sha256sum "$T/old.efi" | cut -c1-16)"; then ok "--check: 16-hex prefix from the listing matches"
+else fail "--check: prefix"; show; fi
+reset
+if run --check 192.0.2.1 "$(sha256sum "$T/new.efi" | cut -c1-16)"; then fail "--check: wrong prefix accepted"
+else ok "--check: wrong prefix fails"; fi
+reset
+if run --check 192.0.2.1 "$(sha256sum "$T/old.efi" | cut -c1-8)" || ! grep -q "16 to 64 hex" "$T/out"; then
+    fail "--check: 8-hex prefix accepted"; show
+else ok "--check: prefix shorter than 16 refused"; fi
 
 # 9. #1310 rollback: an existing backup stops the deploy (exit 3) and
 #    leaves the ESP unchanged; PREV=replace overwrites it; --restore puts

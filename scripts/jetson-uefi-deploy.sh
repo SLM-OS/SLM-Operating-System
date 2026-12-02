@@ -24,6 +24,7 @@
 #   jetson-uefi-deploy.sh --put <board-ip> <file> <esp-path>
 #   jetson-uefi-deploy.sh --rm  <board-ip> <esp-path>
 #   jetson-uefi-deploy.sh --check <board-ip> [sha256]   read-only check and status
+#                                     (sha256: full, or a prefix of >= 16 hex digits)
 #
 # Every write is one ESP transaction, run over SSH on the board's SD
 # Linux (FAT hygiene, #1187):
@@ -224,7 +225,9 @@ case "$MODE" in
         OPS=("rm:$DST")
         ;;
     check)
-        OPS=("check:$D/SLMOS.efi:${2:-}")
+        [ -z "${2:-}" ] || [[ "${2,,}" =~ ^[0-9a-f]{16,64}$ ]] \
+            || { echo "--check: sha256 must be 16 to 64 hex digits (a prefix is compared as a prefix)" >&2; exit 2; }
+        OPS=("check:$D/SLMOS.efi:${2,,}")
         ;;
 esac
 
@@ -321,7 +324,9 @@ if [ "$mode" = check ]; then
     umount "$mnt"
     efibootmgr | grep -E '^Boot(Current|Next|Order)' | sed 's/^/efi: /' || true
     efibootmgr | grep -E 'SLM-OS' | sed 's/\t.*//; s/^/efi: /' || true
-    if [ -n "$want" ] && [ "$got" != "$want" ]; then
+    # The listing above prints 16 hex digits, so a before record can be
+    # compared with a prefix of at least 16; a full hash compares in full.
+    if [ -n "$want" ] && [ "${got:0:${#want}}" != "$want" ]; then
         echo "esp: $path MISMATCH: ${got:0:16}, expected ${want:0:16}" >&2; exit 1
     fi
     exit 0
