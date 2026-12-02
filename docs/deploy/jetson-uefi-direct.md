@@ -560,7 +560,11 @@ A. **Boot manager over serial.** The firmware prints
    one just after the UEFI banner, were both lost), so call 1 must go out
    after the prompt. A missed window boots SLM-OS and costs another power
    cycle: 9 of 31 tries that day, every one an agent turnaround of
-   10-12 s between the prompt capture and the send. Each token expires
+   10-12 s between the prompt capture and the send; issuing the power
+   cycle, the prompt capture and call 1 as consecutive calls in one
+   message gave 21 of 21. Separately, `Down` was lost 2 times in 23 menu
+   entries, so `Enter` booted "SLM-OS Direct"; cause not established, and
+   the remedy is another power cycle. Each token expires
    120 s after it is issued, so all three (power cycle, call 1, call 2)
    must be used within 120 s of the first.
 B. **UEFI Shell.** Same menu, "UEFI Shell" (the fourth entry with this

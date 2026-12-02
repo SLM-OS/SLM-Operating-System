@@ -118,7 +118,9 @@ SLM-OS boots from the NVMe `SLMOS-ESP`, which only SD Linux can write. Guide: `d
   5. Confirm call B. Its capture must show `L4TLauncher: Attempting Direct Boot`; that is SD Linux starting. The menu waits: it stayed open 10-15 s while a fresh call-B token was fetched.
   6. Wait for ssh in Bash, as for jetson-nano-1 (20-25 s after call B).
 
-  If call A's capture shows SLM-OS boot lines instead of the menu, the window was missed (9 of 31 tries on 2026-12-02, every one an agent turnaround of 10-12 s between steps 3 and 4): the board is booting SLM-OS. Start again from 1 with new tokens.
+  **Issue steps 2, 3 and 4 as consecutive tool calls in one message** (labctl runs them in order), so call A leaves the moment the prompt capture returns: that way 21 of 21 menu entries succeeded, against 9 misses in 31 when the agent took a turn between steps 3 and 4 (10-12 s, longer than the window). Never put two `serial_capture` calls in one message: they run at the same time and split the console stream.
+
+  If call A's capture shows SLM-OS boot lines instead of the menu, the window was missed: the board is booting SLM-OS. If call B's capture shows SLM-OS boot lines instead of `L4TLauncher`, the menu opened but `Down` was lost and `Enter` picked "SLM-OS Direct" (2 of 23 menu entries on 2026-12-02, cause not established). Either way, start again from 1 with new tokens.
 
 **2J.2 Record the before state.** Step 1b.7 (`--check`), if not done yet.
 
