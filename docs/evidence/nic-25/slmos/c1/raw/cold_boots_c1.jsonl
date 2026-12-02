@@ -1,0 +1,10 @@
+{"boot": 1, "poweron_to_l0_s": 38.93, "kernel_l0_s": 37.293, "ltssm": "0x11", "ep_id": "10ec:8168"}
+{"boot": 2, "poweron_to_l0_s": 39.01, "kernel_l0_s": 37.373, "ltssm": "0x11", "ep_id": "10ec:8168"}
+{"boot": 3, "poweron_to_l0_s": 39.07, "kernel_l0_s": 37.434, "ltssm": "0x11", "ep_id": "10ec:8168"}
+{"boot": 4, "poweron_to_l0_s": 39.25, "kernel_l0_s": 37.489, "ltssm": "0x11", "ep_id": "10ec:8168"}
+{"boot": 5, "poweron_to_l0_s": 39.23, "kernel_l0_s": 37.533, "ltssm": "0x11", "ep_id": "10ec:8168"}
+{"boot": 6, "poweron_to_l0_s": 39.15, "kernel_l0_s": 37.533, "ltssm": "0x11", "ep_id": "10ec:8168"}
+{"boot": 7, "poweron_to_l0_s": 39.2, "kernel_l0_s": 37.567, "ltssm": "0x11", "ep_id": "10ec:8168"}
+{"boot": 8, "poweron_to_l0_s": 39.23, "kernel_l0_s": 37.59, "ltssm": "0x11", "ep_id": "10ec:8168"}
+{"boot": 9, "poweron_to_l0_s": 39.1, "kernel_l0_s": 37.472, "ltssm": "0x11", "ep_id": "10ec:8168"}
+{"boot": 10, "poweron_to_l0_s": 39.16, "kernel_l0_s": 37.509, "ltssm": "0x11", "ep_id": "10ec:8168"}

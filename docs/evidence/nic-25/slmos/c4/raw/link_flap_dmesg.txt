@@ -1,0 +1,11 @@
+[   41.367914] eth0: link up
+[ 5548.693974] eth0: link down
+[ 5563.703796] eth0: link up
+[ 5673.987750] eth0: link down
+[ 5690.390334] eth0: link up
+[ 5742.367514] eth0: link down
+[ 5756.126345] eth0: link up
+[ 5822.320571] eth0: link down
+[ 5838.969300] eth0: link up
+[ 5877.368010] eth0: link down
+[ 5892.975778] eth0: link up

@@ -1,0 +1,25 @@
+PING 192.168.4.93 (192.168.4.93) 56(84) bytes of data.
+64 bytes from 192.168.4.93: icmp_seq=1 ttl=64 time=0.140 ms
+64 bytes from 192.168.4.93: icmp_seq=2 ttl=64 time=0.158 ms
+64 bytes from 192.168.4.93: icmp_seq=3 ttl=64 time=0.220 ms
+64 bytes from 192.168.4.93: icmp_seq=4 ttl=64 time=0.221 ms
+64 bytes from 192.168.4.93: icmp_seq=5 ttl=64 time=0.221 ms
+64 bytes from 192.168.4.93: icmp_seq=6 ttl=64 time=0.219 ms
+64 bytes from 192.168.4.93: icmp_seq=7 ttl=64 time=0.220 ms
+64 bytes from 192.168.4.93: icmp_seq=8 ttl=64 time=0.222 ms
+64 bytes from 192.168.4.93: icmp_seq=9 ttl=64 time=0.150 ms
+64 bytes from 192.168.4.93: icmp_seq=10 ttl=64 time=0.220 ms
+64 bytes from 192.168.4.93: icmp_seq=11 ttl=64 time=0.219 ms
+64 bytes from 192.168.4.93: icmp_seq=12 ttl=64 time=0.210 ms
+64 bytes from 192.168.4.93: icmp_seq=13 ttl=64 time=0.221 ms
+64 bytes from 192.168.4.93: icmp_seq=14 ttl=64 time=0.221 ms
+64 bytes from 192.168.4.93: icmp_seq=15 ttl=64 time=0.226 ms
+64 bytes from 192.168.4.93: icmp_seq=16 ttl=64 time=0.221 ms
+64 bytes from 192.168.4.93: icmp_seq=17 ttl=64 time=0.220 ms
+64 bytes from 192.168.4.93: icmp_seq=18 ttl=64 time=0.221 ms
+64 bytes from 192.168.4.93: icmp_seq=19 ttl=64 time=0.217 ms
+64 bytes from 192.168.4.93: icmp_seq=20 ttl=64 time=0.219 ms
+
+--- 192.168.4.93 ping statistics ---
+20 packets transmitted, 20 received, 0% packet loss, time 968ms
+rtt min/avg/max/mdev = 0.140/0.209/0.226/0.025 ms

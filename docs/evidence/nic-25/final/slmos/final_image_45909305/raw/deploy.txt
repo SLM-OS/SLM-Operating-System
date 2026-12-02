@@ -1,0 +1,2 @@
+esp: fsck clean before and after; fresh-mount sha256=42b3b2b27e73
+staged sha256=42b3b2b27e73 on /dev/disk/by-partlabel/SLMOS-ESP; BOOT=none: no BootNext, no reboot

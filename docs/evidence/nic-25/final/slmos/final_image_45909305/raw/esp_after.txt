@@ -1,0 +1,8 @@
+fsck.fat 4.2 (2021-01-31)
+/dev/disk/by-partlabel/SLMOS-ESP: 6 files, 2276/130892 clusters
+total 8988
+drwxr-xr-x 2 root root    4096 Nov  7 19:43 .
+drwxr-xr-x 4 root root    4096 Nov 30 12:48 ..
+-rwxr-xr-x 1 root root 9193472 Dec  1 02:32 SLMOS.efi
+42b3b2b27e739dca25c82a098dce9fbd4a966b8f17ae2e19a30dd68bdc88042a  /tmp/tmp.1cAfdSAsaw/EFI/SLMOS/SLMOS.efi
+BootOrder: 0009,0001,0008,0007,000D,000C,000B,000A,0003,0005,0002,0004,0000,0006

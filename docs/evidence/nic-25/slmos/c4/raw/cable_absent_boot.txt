@@ -1,0 +1,4 @@
+# Cable-absent boot, 2026-12-01, image 171449ea (C4 iter 2), operator unplugged before power-on
+boot: completed to shell in ~48.5 s after power_cycle; "DHCP auto-start on eth0 deferred until link-ready"; rtl8168 up, PHY MCU code 0x0000 (0x0083 on cabled boots)
+hot-plug: eth0 link up at 82.823508 s (boot clock); DHCP bound at 88.431240 s -> 5.608 s link-up to lease
+rtl stats after: link_up_events 1, resets 1, tx_timeouts 1 (the TX watchdog fired once before traffic flowed)

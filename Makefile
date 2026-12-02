@@ -987,12 +987,16 @@ slm-real-golden-host:
 		-- --ignored --nocapture --test-threads=1
 
 # UEFI-direct boot under QEMU's AArch64 UEFI firmware (#26). Boots the
-# QEMU_VIRT PE image (build/kernel/slmos.bin) from a FAT ESP twice:
+# QEMU_VIRT PE image (build/kernel/slmos.bin) from a FAT ESP three times:
 #   1. as built — firmware honours ImageBase (= link address);
 #   2. with ImageBase rewritten to a non-RAM address, so the firmware
 #      loads it elsewhere and the EFI stub must relocate it — the
-#      situation on Jetson, whose firmware never grants 0x80000000.
-# Both must reach the shell prompt. Then model delivery (ADR 0002):
+#      situation on Jetson, whose firmware never grants 0x80000000;
+#      the stub copies with the caches on (#25, flag 2);
+#   3. as 2 with the test-only veto set (PRERELOC_VETO=1), so boot.S
+#      does the copy and BSS clear caches off (the fallback, flag 1).
+# All three must reach the shell prompt; each boot's console log is
+# checked before the next overwrites it. Then model delivery (ADR 0002):
 # scripts/test-qemu-uefi-models.sh boots with a small GGUF on the virtual
 # disk, and with each failure the real firmware can be made to produce.
 # Needs the qemu-efi-aarch64 package (AAVMF firmware) and mtools. Build
@@ -1001,13 +1005,27 @@ slm-real-golden-host:
 test-qemu-uefi:
 	@test -f $(KERNEL_BIN) || { echo "build the QEMU_VIRT kernel first: make kernel"; exit 2; }
 	@bash scripts/qemu-uefi-boot.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
+	@for pat in "prerelocated flag: 1" "prerelocated: not applicable" \
+		"Boot source: UEFI-direct"; do \
+		grep -a -q "$$pat" build/qemu-uefi/console.log \
+		|| { echo "test-qemu-uefi: in-place boot missing '$$pat'"; exit 1; }; \
+	done
 	@FORCE_IMAGE_BASE=0x1000 bash scripts/qemu-uefi-boot.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
-	@grep -a -q "reloc: copy to link address" build/qemu-uefi/console.log \
-		|| { echo "test-qemu-uefi: relocation path was not taken"; exit 1; }
-	@grep -a -q "Boot source: UEFI-direct" build/qemu-uefi/console.log \
-		|| { echo "test-qemu-uefi: boot source not recorded across the relocation"; exit 1; }
+	@for pat in "reloc: copy to link address" "reloc: stub copy, caches on" \
+		"prerelocated flag: 2" "prerelocated: stub copy, caches on" \
+		"Boot source: UEFI-direct"; do \
+		grep -a -q "$$pat" build/qemu-uefi/console.log \
+		|| { echo "test-qemu-uefi: relocated boot missing '$$pat'"; exit 1; }; \
+	done
+	@PRERELOC_VETO=1 FORCE_IMAGE_BASE=0x1000 bash scripts/qemu-uefi-boot.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
+	@for pat in "reloc: boot.S copy, caches off" "reloc: copy to link address" \
+		"prerelocated flag: 1" "prerelocated: boot.S fallback (test veto)" \
+		"Boot source: UEFI-direct"; do \
+		grep -a -q "$$pat" build/qemu-uefi/console.log \
+		|| { echo "test-qemu-uefi: vetoed relocated boot missing '$$pat'"; exit 1; }; \
+	done
 	@bash scripts/test-qemu-uefi-models.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
-	@echo "test-qemu-uefi: PASS (in-place and relocated UEFI boots, model delivery)"
+	@echo "test-qemu-uefi: PASS (in-place, relocated and fallback-relocated UEFI boots, model delivery)"
 
 # VBIOS parser unit tests — runs on the host, no GPU required.
 # Synthetic VBIOS image built in the test, no proprietary binaries.
@@ -1654,14 +1672,14 @@ TIDY_WIDE_MAKE_ARGS = $(if $(filter X86_64,$(PLATFORM)),,NET_SSHD=ON NET_SSHD_AU
 TIDY_WIDE_CMAKE_ARGS = -DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON -DSECONDARY_PREEMPT=OFF \
 	-DJETSON_HW_TICK=OFF \
 	-DJETSON_XHCI_REBOOT_ON_NOOP=ON -DNET_TELEMETRYD_AUTOSTART=ON -DSLM_GPU_GOLDEN=ON \
-	-DSLM_REAL_GOLDEN=ON
+	-DSLM_REAL_GOLDEN=ON -DNET_IPERF3D_AUTOSTART=ON
 TIDY_WIDE_CFLAGS = -DJETSON_REBOOT_CHECKPOINT -DHAILO_HYP_A_RPC
 # Defines each wide database must contain, because CMake can silently drop an
 # option: on Pi 5, COOP_PREEMPT also needs PI5_COOP_PREEMPT. The check fails if
 # one is missing.
 TIDY_WIDE_DEFINES = HAILO_WIRE_DEBUG SLMOS_AI_WEIGHTS_REAL CONFIG_AI_SCHEDULER \
-	JETSON_XHCI_REBOOT_ON_NOOP NET_TELEMETRYD_AUTOSTART SLM_GPU_GOLDEN SLM_REAL_GOLDEN \
-	JETSON_REBOOT_CHECKPOINT HAILO_HYP_A_RPC
+	JETSON_XHCI_REBOOT_ON_NOOP NET_TELEMETRYD_AUTOSTART NET_IPERF3D_AUTOSTART SLM_GPU_GOLDEN \
+	SLM_REAL_GOLDEN JETSON_REBOOT_CHECKPOINT HAILO_HYP_A_RPC
 TIDY_WIDE_SSH_DEFINES = NET_SSHD NET_SSHD_AUTOSTART
 TIDY_WIDE_DEFINES_QEMU_VIRT = $(TIDY_WIDE_DEFINES) $(TIDY_WIDE_SSH_DEFINES)
 TIDY_WIDE_DEFINES_RASPI5 = $(TIDY_WIDE_DEFINES) $(TIDY_WIDE_SSH_DEFINES) COOP_PREEMPT
@@ -1737,8 +1755,35 @@ check-imx219-session:
 	@python3 scripts/check-imx219-session.py
 	@out="$$(bash scripts/tests/test-check-imx219-session.sh 2>&1)" || { echo "$$out"; exit 1; }
 
+# #25: every PCIe C8 / RJ45 access goes through the power guard
+# (pcie_c8_guard.h); no source outside the guarded drivers names a C8
+# window. Its own dependency line so the main `test:` line stays as is.
+.PHONY: check-c8-guard
+check-c8-guard:
+	@python3 scripts/check-c8-guard.py
+	@out="$$(bash scripts/tests/test-check-c8-guard.sh 2>&1)" || { echo "$$out"; exit 1; }
+
+test: check-c8-guard
+
+# #25: PCIe C8 (RJ45 RTL8168) cold bring-up order on UEFI-direct boots:
+# vpcie3v3 and REFCLK before PERST# release, power before C8 MMIO, the
+# boot hook after bpmp_init and UEFI-only. --strict: a missing cold file
+# or hook is a failure, not "pending".
+.PHONY: check-pcie-c8-cold-order
+check-pcie-c8-cold-order:
+	@python3 scripts/check-pcie-c8-cold-order.py --strict
+	@out="$$(bash scripts/tests/test-check-pcie-c8-cold-order.sh 2>&1)" || { echo "$$out"; exit 1; }
+
+# #25: call sites the QEMU tests cannot reach: the UEFI stub re-checks
+# the caches-on prerelocation on the final (post-EBS) memory map, and
+# lwIP's tcp_in.c drops PAWS-failing segments with an ACK.
+.PHONY: check-nic25-wiring
+check-nic25-wiring:
+	@python3 scripts/check-nic25-wiring.py
+	@out="$$(bash scripts/tests/test-check-nic25-wiring.sh 2>&1)" || { echo "$$out"; exit 1; }
+
 .PHONY: test
-test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-cam-i2c-cold-order check-imx219-session test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
+test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-cam-i2c-cold-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
 	@echo "Running kernel tests..."
 	@rm -f $(TEST_OUTPUT)
 ifeq ($(PLATFORM),X86_64)

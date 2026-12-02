@@ -1,0 +1,7 @@
+### bulk status @1796166079.749
+bulk status
+bulk: replied, listening on port 5002, store 1026 MiB
+  to-DUT: 1073741824 bytes, hashed 1073741824, 9143733 us (939.4 Mbit/s) sha256 eafc1e7eefa56ad20a0119d17e1012857b7182e7579eb2b5c137e4839f8a4841
+  to-DUT CPU: cpu0 73.7%, all CPUs 152.8% of one CPU
+  from-DUT: 0 bytes acked, 0 us (0.0 Mbit/s)
+slmos> 

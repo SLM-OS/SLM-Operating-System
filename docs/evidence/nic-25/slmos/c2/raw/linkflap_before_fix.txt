@@ -1,0 +1,10 @@
+rtl linkflap 3000 tx 8
+[   58.140582] eth0: link down
+[   62.768747] eth0: link up
+rtl: linkflap down 3000 ms (carrier lost after 0 ms), posted 8 of 8 while down (last rc 0)
+rtl: linkflap after power-up: phy up 1610 ms, carrier 1610 ms, first tx done 6750 ms (0 = not within 10 s); resets +1, tx_timeouts +1
+rtl linkflap 3000
+[   77.594095] eth0: link down
+[   82.411436] eth0: link up
+rtl: linkflap down 3000 ms (carrier lost after 12 ms), posted 0 of 0 while down (last rc 0)
+rtl: linkflap after power-up: phy up 1805 ms, carrier 1805 ms, first tx done 7090 ms (0 = not within 10 s); resets +1, tx_timeouts +1

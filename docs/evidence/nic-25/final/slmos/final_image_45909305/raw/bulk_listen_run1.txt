@@ -1,0 +1,14 @@
+### bulk listen 1024 @1796121329.587
+bulk listen 1024
+bulk: listening, listening on port 5002, store 1026 MiB
+  to-DUT: 0 bytes, hashed 0, 0 us (0.0 Mbit/s) sha256 -
+  to-DUT CPU: n/a
+  from-DUT: 0 bytes acked, 0 us (0.0 Mbit/s)
+slmos> 
+### bulk status @1796121329.591
+bulk status
+bulk: listening, listening on port 5002, store 1026 MiB
+  to-DUT: 0 bytes, hashed 0, 0 us (0.0 Mbit/s) sha256 -
+  to-DUT CPU: n/a
+  from-DUT: 0 bytes acked, 0 us (0.0 Mbit/s)
+slmos> 

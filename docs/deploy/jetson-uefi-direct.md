@@ -27,6 +27,12 @@ MNIST test digits correctly on the GPU. The scheduler MLP, the eviction
 Q-net and the operator library (SLM per-op kernels) run on the same
 channel (#1092); none of the Linux GPU helpers is needed.
 
+**Status (2026-11-30):** the onboard RJ45 works after a UEFI-direct boot
+(#25): SLM-OS brings PCIe C8 up from cold and drives the RTL8168 as
+`eth0` (see [Onboard RJ45](#onboard-rj45-rtl8168-on-pcie-c8-25)), and
+jetson-nano-2 now boots UEFI-direct SLM-OS by default
+([boot order](#jetson-nano-2-boot-order-uefi-direct-slm-os-is-the-default)).
+
 ---
 
 ## How the hand-off works
@@ -46,6 +52,9 @@ efi_stub_entry()                                  (MMU on, ConOut alive)
   3. ExitBootServices                                 option runs)
   4. install the early VBAR_EL2 fault handler
   5. record slmos_boot_source = UEFI (.data)
+  5a. primary path: copy code + .data (+ .got) to the
+     link address and zero the BSS, caches on, and set
+     slmos_efi_prerelocated = 2 (decided before step 3)
   6. DC CIVAC the loaded image, the destination
      and the DTB to the PoC
   ▼
@@ -53,10 +62,32 @@ boot.S .Lefi_continue                              (no stack use)
   7. mask IRQ/FIQ/SError
   8. MMU + caches off in the regime UEFI left active
      (E2H=0 → SCTLR_EL2 / TLBI ALLE2)
-  9. copy code + .data (+ .got) to the link address, IC IALLU
+  9. fallback only (flag 1): copy code + .data (+ .got)
+     to the link address; IC IALLU either way
  10. br into the copy ──► normal Jetson EL2 setup (VHE on),
-                          primary_cpu, kernel_main
+                          primary_cpu (BSS clear on the
+                          fallback only), kernel_main
 ```
+
+Step 5a is the primary relocation path (#25). The stub decides before
+ExitBootServices, and prints the decision through ConOut, whether the copy
+may run with UEFI's MMU, translation tables and stack still live:
+`efi_prereloc_allowed()` requires every memory-map descriptor overlapping
+`[link_base, link_base + image_size)` to be `EfiConventionalMemory`, and the
+current SP ± 64 KB to lie outside that range. The rule is checked again,
+without boot services, on the map ExitBootServices accepted (the stub's
+last prints can change the map); if it fails there the stub falls back
+and kernel_main prints `prerelocated: downgraded after EBS`. On the fast
+path the console shows `reloc: stub copy, caches on` and kernel_main
+prints `prerelocated flag: 2`. Otherwise it shows `reloc: boot.S copy, caches off`,
+the flag stays 1, and boot.S does the copy (step 9) and primary_cpu the BSS
+clear with the caches off, which took about 21 s on jetson-nano-2 (the
+fast path takes 16 ms; all 20 boots of the #25 C4 run took it,
+`docs/evidence/nic-25/slmos/c4/boot_checks.txt`). The
+`mm` lines printed before ExitBootServices list the descriptors under the
+link range (`link`); on jetson-nano-2 one type 07 (ConventionalMemory)
+descriptor of 0x3E000 pages starts at 0x80000000, so the primary path
+applies.
 
 Design decisions:
 
@@ -94,14 +125,17 @@ Design decisions:
 
 ## One-time board setup
 
-The layout below is what jetson-nano-2 runs (set up 2026-11-02). It
-keeps SD-card Linux as the default boot and the recovery path, so every
-UEFI-direct attempt is one-shot and a power cycle always returns the
-board to Linux.
+The layout below is what jetson-nano-2 runs (set up 2026-11-02). As set
+up, it keeps SD-card Linux as the default boot and the recovery path, so
+every UEFI-direct attempt is one-shot and a power cycle returns the
+board to Linux. Since 2026-11-30 jetson-nano-2's BootOrder starts
+"SLM-OS Direct" instead, with SD Linux second as the fall-through and
+the recovery path (see
+[jetson-nano-2 boot order](#jetson-nano-2-boot-order-uefi-direct-slm-os-is-the-default)).
 
 | Medium | Partition | Role |
 |---|---|---|
-| microSD | `mmcblk0p1` APP (ext4) | JetPack R36.4.7 — default cold boot, deploy host, recovery |
+| microSD | `mmcblk0p1` APP (ext4) | JetPack R36.4.7 — deploy host and recovery (the default cold boot except on jetson-nano-2 since 2026-11-30) |
 | microSD | `mmcblk0p10` esp | L4TLauncher (stock) |
 | NVMe | `nvme0n1p1` APP (ext4, 118.7 GiB) | spare L4T rootfs (bootable through entry `000E` with the stock launcher) |
 | NVMe | `nvme0n1p2` SLMOS-ESP (FAT32, 512 MiB) | `\EFI\SLMOS\SLMOS.efi` — the SLM-OS image |
@@ -131,8 +165,9 @@ take the end of the disk from `sgdisk -p`.
 `scripts/jetson-uefi-deploy.sh` boots through "SLM-OS NVMe" with BootNext.
 An entry created with `-C` is not in BootOrder, so the F11 boot menu does
 not list it. The menu's SLM-OS option is a second entry, "SLM-OS Direct"
-(Boot0009 on jetson-nano-2), which sits in BootOrder after the UEFI Shell.
-It must point at the same NVMe file, or the menu boots something the deploy
+(Boot0009 on jetson-nano-2). In the as-found order it sat in BootOrder
+after the UEFI Shell; on jetson-nano-2 it is first since 2026-11-30
+(#25), so it is also the default boot there. It must point at the same NVMe file, or the menu boots something the deploy
 never updated. Until 2026-11-07 it pointed at `\EFI\BOOT\SLMOS.efi` on the
 SD card's L4T ESP (`mmcblk0p10`), an April 2026 build that stopped the
 board with a CBB "RAS Uncorrectable Error in IOB". To recreate it:
@@ -148,10 +183,12 @@ The SD card has no SLM-OS partition; only the NVMe `SLMOS-ESP` holds the
 SLM-OS image.
 
 Do **not** put `\EFI\BOOT\BOOTAA64.efi` on the NVMe ESP. The firmware's
-own NVMe entry (`0008`) is first in BootOrder and boots that removable-
-media path; with the file present every cold boot would start SLM-OS
-and the board would no longer fall back to Linux on a power cycle.
-Without it, `0008` fails and the firmware continues to the SD card.
+own NVMe entry (`0008`) boots that removable-media path; in the
+as-found BootOrder it is first, so with the file present every cold boot
+would start SLM-OS and the board would no longer fall back to Linux on a
+power cycle. Without it, `0008` fails and the firmware continues to the
+SD card. Making SLM-OS the default is done with BootOrder instead (as on
+jetson-nano-2), which keeps the SD entry as a fall-through.
 
 ### Provisioning a board from scratch
 
@@ -275,11 +312,21 @@ and 0.400 tok/s. The forward path is single-threaded, so `--threads 4` has no
 effect yet. EMC at 204 MHz gives 165.6 s and 0.384 tok/s, so memory clock is
 not what limits the CPU path. `slm load` does feel it: 590 ms at 204 MHz.
 
-To test cold boots with `boot_test`, copy the image to `\EFI\BOOT\BOOTAA64.efi`
-on the NVMe ESP so entry `0008` boots it on every power cycle. Return to Linux
-with `serial_send keys=["F11"]` at the firmware prompt, then `["Down", "Enter"]`
-for "UEFI SD Device", delete the file, and check that a power cycle reaches SD
-Linux.
+To test cold boots with `boot_test`:
+
+- **jetson-nano-2** (BootOrder `0009,0001,0008,...` since 2026-11-30):
+  a plain power cycle already boots `\EFI\SLMOS\SLMOS.efi` through
+  "SLM-OS Direct", so stage the image from SD Linux (reached first
+  through path A of "Ways back to SD Linux") with `BOOT=none
+  scripts/jetson-uefi-deploy.sh <board-ip>` and run `boot_test`; no
+  `BOOTAA64.efi` is needed (entry `0008` is reached only if `0009` and
+  `0001` both fail). Afterwards reach SD Linux with F11 → "UEFI SD
+  Device" (see "Ways back to SD Linux" below).
+- **A board with the as-found order** (SD Linux first by fall-through,
+  e.g. jetson-nano-1): copy the image to `\EFI\BOOT\BOOTAA64.efi` on the
+  NVMe ESP so entry `0008` boots it on every power cycle. Return to Linux
+  through the boot manager (F11 → "UEFI SD Device", same procedure as
+  below), delete the file, and check that a power cycle reaches SD Linux.
 
 ---
 
@@ -290,9 +337,14 @@ make kernel PLATFORM=JETSON_ORIN_NANO          # produces build/kernel/slmos.bin
 scripts/jetson-uefi-deploy.sh <board-ip>       # IP from labctl lab://sbcs
 ```
 
-`scripts/jetson-uefi-deploy.sh` waits for SD Linux to answer SSH, copies
-the image to `\EFI\SLMOS\SLMOS.efi` on the NVMe ESP (checksum-verified),
-sets `efibootmgr --bootnext` to the "SLM-OS NVMe" entry and reboots.
+`scripts/jetson-uefi-deploy.sh` waits for SD Linux to answer SSH, runs
+`fsck.vfat -n` on the ESP (it refuses to write to a FAT that reports
+errors), copies the image to `\EFI\SLMOS\SLMOS.efi`, unmounts, runs
+`fsck.vfat -n` again and checks the sha256 from a fresh read-only mount
+(FAT hygiene, #1187), then sets `efibootmgr --bootnext` to the
+"SLM-OS NVMe" entry and reboots. `BOOT=none` stops after the verified
+write (no BootNext, no reboot), for a board whose BootOrder already
+starts SLM-OS.
 Then capture the console with labctl:
 
 ```
@@ -302,7 +354,10 @@ serial_capture(jetson-nano-2, timeout=120,
 
 From the SD-Linux reboot to the prompt takes about 40 s. To go again,
 `power_cycle` the board (BootNext was consumed, so it returns to SD
-Linux) and rerun the script.
+Linux on a board with the as-found BootOrder) and rerun the script. On
+jetson-nano-2, whose BootOrder starts SLM-OS, reach SD Linux through the
+boot manager first and deploy with `BOOT=none` (see
+[jetson-nano-2 boot order](#jetson-nano-2-boot-order-uefi-direct-slm-os-is-the-default)).
 
 The pre-`ExitBootServices` stub prints its decisions on the console:
 
@@ -335,9 +390,12 @@ to the next boot option.
 | Check | What it covers |
 |---|---|
 | `make test` | `kernel/tests/test_efi_reloc.c`: relocation decisions on synthetic memory maps, boot-source default. `kernel/tests/test_boot_models.c`: the model loader against a fake firmware (every failure path), range picking, kernel checks, reservation, `/boot/models`, zero-copy load |
-| `make test-qemu-uefi` | Boots the QEMU_VIRT `slmos.bin` under QEMU's AArch64 UEFI (AAVMF) twice: in place, and with ImageBase forced to a non-RAM address so the stub must relocate. Then `scripts/test-qemu-uefi-models.sh` boots with a small GGUF on the virtual disk and with no file, a read error (QEMU blkdebug), a file too big and no memory. Needs `qemu-efi-aarch64` and `mtools` |
+| `make test-qemu-uefi` | Boots the QEMU_VIRT `slmos.bin` under QEMU's AArch64 UEFI (AAVMF) three times and asserts each boot's lines: in place (`prerelocated flag: 1`, not applicable); with ImageBase forced to a non-RAM address so the stub must relocate (`prerelocated flag: 2`, stub copy with caches on); and the same with the test-only veto (`PRERELOC_VETO=1`), so boot.S takes the caches-off fallback (`prerelocated flag: 1`, `boot.S fallback (test veto)`). Then `scripts/test-qemu-uefi-models.sh` boots with a small GGUF on the virtual disk and with no file, a read error (QEMU blkdebug), a file too big and no memory. Needs `qemu-efi-aarch64` and `mtools` |
 | `make test-jetson-uefi-layout` | Structural checks on the Jetson ELF: early VBAR table, MMU-off arms, VA cleaning (no set/way), ImageBase == link address, HCR_EL2 read-modify-write, inherited PAN cleared after the E2H flip (#1079), nothing with file contents past `__data_end` (#1224) |
 | `make check-cam-i2c-cold-order` | The cam_i2c cold sequence reaches BPMP and the controller only through its ops table, and `main.c` / `imx219.c` call the right entry points (#1235) |
+| `make check-pcie-c8-cold-order` | The PCIe C8 cold bring-up order (#25): `vpcie3v3` (PAA.05) enabled and REFCLK un-overridden before PERST# release, the block powered before the first C8 MMIO access and the power predicate tested first, and the boot hook called once after `bpmp_init`, deciding UEFI-direct only; the self-test (`scripts/tests/test-check-pcie-c8-cold-order.sh`) shows each rule failing when its order is reversed |
+| `make check-c8-guard` | C8 MMIO is reached only through the C8 power guard (`pcie_c8_guard.h`), whose refusals return distinct codes (#25) |
+| `make check-nic25-wiring` | Two #25 call sites no QEMU test reaches: `efi_stub_entry` re-checks the caches-on prerelocation with `efi_prereloc_final()` after ExitBootServices, before the decision is published and the copy runs; lwIP's `tcp_in.c` drops a PAWS-failing segment with an ACK (`tcp_paws_drop`) |
 | `make check-imx219-session` | Every IMX219 register write goes through `imx219_session_write_table`, and every public `imx219_*` function is a thin locking wrapper except the three bus-level ones (`imx219_cam_bus_rc_from_init`, `_is_wedged`, `_note_boot_bring_up`); within `imx219.c`, the cam_i2c bring-up is reached only from `imx219_cam_bus_check` and `imx219_power_on_hw` (#1235) |
 
 `scripts/qemu-uefi-boot.sh` is the script behind `test-qemu-uefi`; it
@@ -359,9 +417,120 @@ variables its header lists for models and shell input.
 | Camera RCE | Works: `rcediag` completes HELLO, PING and `CH_SETUP`. MB2 loads the RCE firmware before UEFI, and `camrtc_init` powers RCE through BPMP the same way it does after kexec |
 | Camera I2C / IMX219 | Works (#1235; see [IMX219 camera](#imx219-camera-1235)): `imx219` reads CHIP_ID 0x0219, `csidiag` captures (status=1), and Lua capture, `camera_sweep.lua`, `camera_flatfield.lua` and `demo_imx219_mnist.lua` run. Capture after a kexec boot is currently broken by an RCE `CH_SETUP` rejection; cause not established (#1296) |
 | GPU | Works (#1088). Brought up from cold during boot (see [GA10B cold bring-up](#ga10b-cold-bring-up)); the MNIST GPU pipeline (`slm.gpu_run_mnist`, `slm.model_infer_file` with `gpu use inference on`) runs on an SLM-OS-created channel. The sched and eviction GPU consumers and the operator library run on the same channel (#1092, PR #1095; see [Scheduler and eviction GPU consumers](#scheduler-and-eviction-gpu-consumers-1092)) |
-| PCIe | No backend on Jetson on either path (`pcie: no backend available`); nothing to gate |
+| PCIe | The generic PCIe layer has no Jetson backend (`pcie: no backend available`). PCIe C8, the only root complex SLM-OS uses on Jetson, is brought up by its own cold run (#25) |
+| Onboard RJ45 | Works (#25; see [Onboard RJ45](#onboard-rj45-rtl8168-on-pcie-c8-25)): C8 cold bring-up, RTL8168 as `eth0` beside `usb0`, DHCP, telnet, iperf3 TCP/UDP at or above stock Linux, 1 GiB to-DUT about 0.2 % behind its best case. Refused on kexec boots (-21) |
 | Models from disk | Works ([ADR 0002](../adr/0002-uefi-model-delivery.md), [Models on disk](#models-on-disk)): a 1.04 GiB GGUF reads in 780 ms from NVMe, 68 s from SD; 20/20 cold boots verified it, 55.6 s from power-on to `slmos>`; `slm load` takes 346 ms |
 | Memory clock | UEFI leaves EMC at 204 MHz. Right after `bpmp_init`, `main.c` asks BPMP's bandwidth manager for a 3199 MHz floor (finding 18); the rate is checked after every boot step and every 2 s after boot. `clocks` shows the rates and the check counters, `clocks emc <MHz>` requests another floor |
+
+### Onboard RJ45 (RTL8168 on PCIe C8, #25)
+
+Works after a UEFI-direct boot. The Super Developer Kit's RJ45 is a
+Realtek RTL8168H (`10EC:8168`, rev `0x15`) behind Tegra234 PCIe root
+complex C8 (`pcie@140a0000`), Gen1 x1, not the Tegra EQOS MAC. UEFI
+drives the NIC itself (the PXE and HTTP boot entries on jetson-nano-2
+use it), and edk2's `OnExitBootServices` handler then tears C8 down:
+link to L2, REFCLK cut through `APPL_PINMUX` (CLK_OUTPUT_IN_OVERRIDE_EN
+set), core and APB resets asserted, core clock gated, controller
+disabled through BPMP, power domain off. SLM-OS brings C8 up from cold
+during boot (`tegra_pcie_c8_boot_hook()`, right after `bpmp_init`,
+UEFI-direct only), as it does for XUSB and GA10B; the RTL8168 driver
+then registers as `eth0`, beside the USB CDC-ECM `usb0`. Order
+constraints, checked on the source by `make check-pcie-c8-cold-order`:
+
+1. Power the block through BPMP before any C8 register access (an
+   access to the unpowered block raises "Unhandled Exception in EL3").
+2. Enable `vpcie3v3` (`VDD_3V3_PCIE`, a fixed regulator switched by AON
+   GPIO PAA.05, active high) before PERST# is released. With the supply
+   off the link stops at LTSSM 0x03, the stall of the April 2026 kexec
+   attempts.
+3. Clear CLK_OUTPUT_IN_OVERRIDE_EN (REFCLK on) before PERST# is
+   released.
+4. Enumerate bus 1 with Type 0 configuration requests.
+
+Boot log lines to look for: `pcie-c8: link up: LTSSM 0x11 Gen1 x1, ...`
+after the bring-up, then `rj45: PCIe C8 powered; RTL8168 driver may
+register`, the RTL8168 open, and `net: default route via eth0` once eth0
+holds a lease. A refusal prints one `rj45:` line with the code instead
+(see Troubleshooting). On a kexec boot the RJ45 is always refused (-21)
+and the board networks over `usb0`.
+
+Measured on jetson-nano-2 (evidence `docs/evidence/nic-25/`): L0 and a
+working link on 10/10 cold and 10/10 warm boots; power-on to the first
+ping on the RJ45 47.25 s median (stock Linux 61.05 s); iperf3 TCP
+941.5 / 940.6 Mbit/s DUT-RX / DUT-TX, UDP 950 / 950 Mbit/s with 0 %
+loss (TCP and UDP at or above the Linux reference), and 1 GiB to /
+from the DUT in 9.140-9.147 s / 9.142-9.143 s with matching sha256
+(`final/slmos/bulk_fix/`). The to-DUT time is about 0.2 % behind the
+Linux best case; Linux measured 9.127-9.320 s depending on the boot.
+The full comparison is in
+[`networking.md`](../networking.md) ("Onboard RJ45"); the bring-up and
+the root cause of the old stall in
+[`jetson-pcie-investigation.md`](../jetson-pcie-investigation.md).
+Commands: `c8`, `rtl`, `net linklog`, `net dhcpbench`, `iperf3`,
+`bulk` (see `help <cmd>`).
+
+Still open: ☐ the operator cable-pull re-test on the final image (the
+TX stall after a link loss is fixed and measured with `rtl linkflap`,
+first TX 2-10 ms after the carrier opens, 2-61 ms after the PHY link); ☐ the final integrated Linux and
+SLM-OS bench run.
+
+### jetson-nano-2 boot order (UEFI-direct SLM-OS is the default)
+
+Since 2026-11-30 jetson-nano-2 boots SLM-OS from the NVMe ESP on every
+power cycle (#25 C4, recorded in
+`docs/evidence/nic-25/slmos/c4/boot-config.md`):
+
+```
+BootOrder: 0009,0001,0008,0007,000D,000C,000B,000A,0003,0005,0002,0004,0000,0006
+```
+
+`0009` is "SLM-OS Direct" (`\EFI\SLMOS\SLMOS.efi` on the NVMe
+SLMOS-ESP); `0001` (UEFI SD Device) is second, so a missing or
+unloadable `SLMOS.efi` falls through to SD Linux. No
+`\EFI\BOOT\BOOTAA64.efi` is on the ESP. A plain labctl `power_cycle`
+gives the SLM-OS prompt with eth0 and usb0 leased within about 47 s.
+
+Ways back to SD Linux (path A verified before and after the change,
+path B before it):
+
+A. **Boot manager over serial.** The firmware prints
+   `F11   to enter Boot Manager Menu.` about 22 s after `power_cycle`
+   returns and waits only 5 s, and the labctl confirmation round trip is
+   slower than that. A `serial_send` confirmation token is single-use, so
+   confirm both calls before the power cycle:
+   1. one `serial_send` with `keys=["F11","F11","F11","F11","F11"]`
+      (labctl pauses between keys), and
+   2. one with `keys=["Down","Enter"]` (the boot manager menu also
+      times out, so this one is confirmed in advance too).
+
+   Then `power_cycle`, capture until the `Boot Manager` / `F11` prompt,
+   send call 1 at once, and when the menu shows, send call 2 to pick
+   "UEFI SD Device" (the second entry). Verified: BootCurrent 0001, `/`
+   on `/dev/mmcblk0p1`. That the extra F11s after the menu opens are
+   harmless has not been verified on hardware; a missed window boots
+   SLM-OS and costs another power cycle.
+B. **UEFI Shell.** Same menu, "UEFI Shell" (the fourth entry with this
+   BootOrder): confirm call 1 as in path A and call 2 as
+   `keys=["Down","Down","Down","Enter"]`, both before the power cycle,
+   since each token is single-use and the menu times out. FS3 is the
+   NVMe SLMOS-ESP. Type `FS3:` and then
+   `\EFI\L4T\l4t.efi`, one short command per line. L4TLauncher boots the
+   NVMe rootfs (`/dev/nvme0n1p1`), from which `/dev/mmcblk0p1` mounts, so
+   the SD install and BootOrder can be repaired. (Verified with the
+   as-found order.)
+
+Deploying a new image: reach SD Linux with path A, then
+`BOOT=none scripts/jetson-uefi-deploy.sh <board-ip>` (FAT-checked,
+verified write, no BootNext, no reboot) and `power_cycle`; the default
+entry boots the new image. `BOOT=next` (the default) also works and
+sets a one-shot BootNext to "SLM-OS NVMe" before rebooting.
+
+Restoring the as-found order (SD Linux first by fall-through), from SD
+Linux:
+
+```
+efibootmgr -o 0008,0001,0007,0009,000D,000C,000B,000A,0003,0005,0002,0004,0000,0006
+```
 
 ### XUSB cold bring-up
 
@@ -925,9 +1094,11 @@ where the two disagree.
 | `cam_i2c cold: ... controller left unpowered` at boot, or `imx219: cam_i2c not powered` | BPMP refused a step of the cam_i2c cold run (the line names it); `camstate` shows the I2C3 clock as BPMP sees it. No controller register was touched |
 | `imx219: cam_i2c controller wedged after init` | `tegra_i2c_init` timed out on a clocked controller (-7). Sticky until `slm.camera.imx219_session_reset()` from `lua-admin` |
 | `imx219: cam_i2c controller wedged at boot` | The boot-time cold run reached the controller but `tegra_i2c_init` timed out. `imx219` and captures return -7 at once, without retrying, until `slm.camera.imx219_session_reset()` from `lua-admin`, which reruns the cold sequence on next use |
+| `rj45: ... not started; no C8 access made (rc=-2N)` at boot | The RJ45 (RTL8168 on PCIe C8) boot step refused: -21 kexec boot (the RJ45 needs a UEFI-direct boot), -22 BPMP unavailable, -20 C8 not powered (its bring-up did not complete). `rtldiag` and `pcietrain` refuse the same way and return the code; no C8 register was touched (`kernel/drivers/pcie/pcie_c8_guard.h`, #25) |
 | `cdc_ecm: no USB device` after a UEFI boot | No connected USB2 root port at enumeration; check the `xhci: cold boot — device on USB2 PORTSC[...]` line |
-| Board stuck in SLM-OS on every power cycle | A `BOOTAA64.efi` reached the NVMe ESP, or BootOrder was changed. Pick the SD entry from the UEFI boot manager (F11 at the prompt, via `serial_send keys=["F11"]`) and fix it from Linux |
+| Board stuck in SLM-OS on every power cycle | Expected on jetson-nano-2 since 2026-11-30 (BootOrder starts "SLM-OS Direct"). On another board: a `BOOTAA64.efi` reached the NVMe ESP, or BootOrder was changed. Either way, pick "UEFI SD Device" from the UEFI boot manager (F11 at the prompt: two `serial_send` calls confirmed before the power cycle, `keys=["F11","F11","F11","F11","F11"]` then `keys=["Down","Enter"]`, as in "Ways back to SD Linux", path A) and fix it from Linux |
+| `rtl` prints a refusal with -39 | The C8 endpoint is not usable: link down, or not enumerated since the last power-up or retrain (`c8 status` shows which). No register was read |
 | `GA10B cold bring-up stopped at step N` at boot | The log names the step; `nvgpu cold` resumes from it. `acr`/`pmu`/`falcons` failures print the falcon mailboxes and the PMU's RISC-V debug-buffer lines (`pmu-fw:`) |
 | `nvgpu cold check` FAIL, or `sched stats` / `eviction stats` show only fallbacks | `nvgpu cold` must reach `done=policies`; the boot log names a skipped kind (`sched-mlp-gpu:` / `eviction-qnet-gpu:` warnings: shader missing from the operator library, or AI_SCHED=OFF). `gpu debug on` traces each dispatch (slow: it prints under the dispatch lock) |
 | Network, telnet and the serial shell all stop, but the board is powered | CPU 0 is wedged with IRQs masked. `thermal log 2000` (start it first) keeps printing from another CPU: a frozen CPU 0 tick count names the stuck task. Look for a lock taken from an IRQs-off path while a preemptible task holds it (#1093) |
-| SD Linux does not come up (no SSH, silent console) | Recover without a re-flash: F11 at the firmware prompt (`serial_send keys=["F11"]`), choose UEFI Shell, run `FS3:\EFI\L4T\l4t.efi` (an L4TLauncher copy on the NVMe ESP, so it boots the NVMe rootfs), then mount `mmcblk0p1` from there and fix it. The UEFI Shell sees the SD ext4 rootfs read-only. Type one short command per line; long lines get mangled on this console |
+| SD Linux does not come up (no SSH, silent console) | Recover without a re-flash: F11 at the firmware prompt and choose UEFI Shell, both with `serial_send` calls confirmed before the power cycle (`keys=["F11","F11","F11","F11","F11"]`, then `keys=["Down","Down","Down","Enter"]`; path B), run `FS3:\EFI\L4T\l4t.efi` (an L4TLauncher copy on the NVMe ESP, so it boots the NVMe rootfs), then mount `mmcblk0p1` from there and fix it. The UEFI Shell sees the SD ext4 rootfs read-only. Type one short command per line; long lines get mangled on this console |

@@ -64,4 +64,46 @@ static inline bool boot_source_is_uefi(void)
 #define EFI_STUB_MARKER_RAN   0x534c4d4f53554546ull   /* "SLMOSUEF" */
 extern volatile uint64_t slmos_efi_stub_marker;
 
+/*
+ * Boot timeline (#25): the ARM generic counter (CNTPCT, which counts from
+ * SoC reset) at the UEFI stub's entry, right after ExitBootServices, and
+ * at kernel_main's entry. Defined in main.c with the value 1 ("not
+ * recorded"; also keeps them in .data so the stub's writes survive the
+ * relocation copy). The kexec path leaves the two stub stamps at 1.
+ */
+extern volatile uint64_t slmos_ts_efi_entry;
+extern volatile uint64_t slmos_ts_efi_exit;
+extern volatile uint64_t slmos_ts_kernel_entry;
+
+/*
+ * Set by efi_stub_entry once it has copied the image to the link
+ * address and zeroed the BSS with the caches on (#25); boot.S then
+ * skips its caches-off copy and BSS clear. Only when
+ * efi_prereloc_allowed() said so before ExitBootServices (destination
+ * all EfiConventionalMemory, UEFI's stack clear of it) and re-checked
+ * on the map ExitBootServices accepted (DOWNGRADED otherwise); else it
+ * stays SLMOS_PRERELOCATED_NO and boot.S does both, caches off, as the
+ * fallback. Defined in main.c, .data (non-zero initialiser). boot.S
+ * reads it as a 32-bit word (efi_prereloc.h).
+ */
+#include "efi_prereloc.h"
+extern volatile uint32_t slmos_efi_prerelocated;
+/* Why the flag has its value: SLMOS_PRERELOC_DECISION_* (efi_prereloc.h),
+ * written by efi_stub_entry after ExitBootServices, printed by
+ * kernel_main. Defined in main.c, .data. */
+extern volatile uint32_t slmos_efi_prereloc_decision;
+_Static_assert(SLMOS_PRERELOCATED_DONE == 2 && SLMOS_PRERELOCATED_NO == 1,
+               "boot.S compares slmos_efi_prerelocated with these values");
+
+static inline uint64_t slmos_read_counter(void)
+{
+#if defined(__aarch64__)
+    uint64_t v;
+    __asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(v) :: "memory");
+    return v;
+#else
+    return 0;
+#endif
+}
+
 #endif /* BOOT_SOURCE_H */

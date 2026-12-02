@@ -195,6 +195,7 @@ const shell_cmd_t builtin_commands[] = {
     {"nvcsi",     cmd_nvcsi,     "Bring up NVCSI receiver for IMX219-A and dump intr status", false, SHELL_CAT_HARDWARE},
     {"nvgpu",     cmd_nvgpu,     "Jetson nvgpu bringup (nvgpu <prepare|run|info>)",           true,  SHELL_CAT_HARDWARE},
     {"pcietrain", cmd_pcietrain, "Tegra PCIe C8 host init + link train + EP probe",           false, SHELL_CAT_HARDWARE},
+    {"c8",        cmd_c8,        "PCIe C8 cold bring-up/state/dump (c8 [status|asfound|up|off|dump])", true, SHELL_CAT_HARDWARE},
 #endif
     {"peek",      cmd_peek,      "Read physical memory (peek <phys-hex> [count])",            false, SHELL_CAT_HARDWARE},
 #if !defined(PLATFORM_X86_64)
@@ -207,6 +208,7 @@ const shell_cmd_t builtin_commands[] = {
 #endif
 #if defined(PLATFORM_JETSON_ORIN_NANO) && defined(ENABLE_NETWORKING)
     {"rtldiag",   cmd_rtldiag,   "RTL8168 PCIe probe diagnostic",                             false, SHELL_CAT_HARDWARE},
+    {"rtl",       cmd_rtl,       "RJ45 RTL8168 state, stats, registers (rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset|linkflap|speed])", true, SHELL_CAT_HARDWARE},
 #endif
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     {"camstate",  cmd_camstate,  "Camera clocks + power domains as BPMP reports them",        false, SHELL_CAT_HARDWARE},
@@ -1010,6 +1012,12 @@ void shell_init(void)
     {
         extern void tcp_telemetry_server_autostart(void);
         tcp_telemetry_server_autostart();
+    }
+
+    /* iperf3 server (#25): NET_IPERF3D_AUTOSTART builds only. */
+    {
+        extern void iperf3d_autostart(void);
+        iperf3d_autostart();
     }
 
 #if defined(NET_SSHD)

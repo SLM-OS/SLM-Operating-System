@@ -1,0 +1,52 @@
+# usb0 RX stall seen during the flap session (2026-12-01, image 45909305), before the cable-absent boot
+## shell over eth0
+SLM-OS Debug Shell (tcp)
+Type 'help' for available commands.
+slmos> cdcdiag
+CDC-ECM TX diag (#427):
+  tx_completions    7370
+  tx_submits        7370
+  tx_busy_returns   0
+  tx_submit_errors  0
+  in_use_count      0 of 4
+  completed_count   0 (waiting reap)
+  per-slot:
+    [0] in_use=0 completed=0
+    [1] in_use=0 completed=0
+    [2] in_use=0 completed=0
+    [3] in_use=0 completed=0
+  inflight (submits - completions) = 0
+slmos> xhci
+slmos> net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: 192.168.4.93
+    Link: connected
+    DHCP bound at: 41575.986816 s (boot clock)
+    Link changes: up=6 down=5 replayed=0 driver_events=11 dhcp_restarts=0 last_ms=41575961
+    RX 4176000 pkts 6090425728 bytes (dropped 0)  TX 3829415 pkts 2840316909 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+  Interface: usb0
+    IP Address: 192.168.4.5
+    Link: connected
+    DHCP bound at: 46.710914 s (boot clock)
+    Link changes: up=1 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=46661
+    RX 201370 pkts 38039323 bytes (dropped 0)  TX 7370 pkts 546183 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+slmos> 
+## 10 s later (usb0 RX unchanged)
+  tx_completions    7370
+  tx_submits        7370
+  tx_busy_returns   0
+  tx_submit_errors  0
+    RX 4176055 pkts 6090430089 bytes (dropped 0)  TX 3829434 pkts 2840319467 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+    RX 201370 pkts 38039323 bytes (dropped 0)  TX 7370 pkts 546183 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+## xhci (serial, abridged)
+xhci @ 0x3610000 (op @ +0x20, rt @ +0x20000, db @ +0x30000)
+  USBCMD 0x00000001  USBSTS 0x00000000  PAGESIZE 0x00000001
+  attach_state=FRESH active_port=5 stale_portsc=0x000202e1 last_portsc=0x00000e03 prereset_speed=unknown
+  PORTSC[5]=0x00000e03 ccs=1 ped=1 pp=1 csc=0 pec=0 prc=0 pls=0 raw_speed=3 decoded=1 speed=high  <active>
+  PORTSC[6]=0x000202e1 ccs=1 ped=0 pp=1 csc=1 pec=0 prc=0 pls=7 raw_speed=0 decoded=0 speed=unknown
+  last ctrl: slot=2 dci=1 req=0x06 type=0x80 wValue=0x0303 cc=13 status=5 actual=26
+  last cmd: type=12 done=1 timeout=0 cc=1 slot=2 USBSTS=0x00000000
+  dev[0]: slot=1 root_port=6 state=configured ep0 running (hub)
+  dev[1]: slot=2 root_port=6 route=0x3 state=configured ep0 running (CDC-ECM adapter)

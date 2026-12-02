@@ -120,6 +120,7 @@ Hardware control & diagnostics:       # mix of always-available + platform-gated
   peek         Read physical memory
   poke         Write 32-bit word
   rtldiag      RTL8168 PCIe probe (Jetson + networking)
+  rtl          RJ45 RTL8168 state, stats, registers (Jetson + networking)
   thermal      BPMP temperatures, fan control, per-CPU liveness log (Jetson only)
   timdiag      Timer/interrupt delivery diagnostic (non-x86; subcommands on Pi 5)
   xhci         Tegra XHCI controller info (Jetson only)
@@ -641,9 +642,11 @@ Network initialized successfully
 
 SLM-OS> net status
 Network: UP
-  Interface: sl0
-  IP Address: 10.0.2.15
-  Link: connected
+  Default route: eth0
+  Interface: eth0
+    IP Address: 10.0.2.15
+    Link: connected
+    ...
 ```
 
 **Ping a host:**
@@ -663,7 +666,7 @@ rtt min/avg/max = 0/0/1 ms
 **Show interface configuration:**
 ```
 SLM-OS> ifconfig
-sl0: flags=UP,STATIC
+eth0: flags=UP,STATIC,DEFAULT
      ether 52:54:00:12:34:56
      inet 10.0.2.15  netmask 255.255.255.0
      gateway 10.0.2.2

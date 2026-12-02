@@ -1,0 +1,18 @@
+
+SLM-OS Debug Shell (tcp)
+Type 'help' for available commands.
+
+slmos> version
+Unknown command: version
+Type 'help' for available commands.
+slmos> rtl stats
+rx_packets 4171064 rx_bytes 6089960011 tx_packets 3825680 tx_bytes 2839989782
+rx_errors 0 rx_crc_errors 0 rx_length_errors 0 rx_dropped 0 rx_vlan_dropped 0 rx_csum_hw_bad 0 rx_budget_stops 21
+tx_busy 0 tx_doorbell_kicks 1003187 tx_csum_offloaded 3823317 tx_sg_frames 0 tx_sg_flattened 0 tx_pend_overflow 0
+irqs 1282506 spurious 0 rx_fifo_over 0 rx_desc_unavail 0 linkchg 1 syserr 0 rx_err 0 tx_err 0
+link_up_events 1 link_down_events 0 link_resets 1 tx_no_carrier 0
+resets 0 tx_timeouts 0 rx_stalls 0 reset_failures 0 hw_flag_timeouts 0
+slmos> net linklog 64 eth0
+[   46.790902] eth0: link up
+linklog: 1 shown, 2 logged since boot
+slmos> 

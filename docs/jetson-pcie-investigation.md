@@ -1,44 +1,42 @@
 # Jetson Orin Nano PCIe Investigation (#25)
 
-Bare-metal access to the Tegra T234 PCIe root complex C8 from SLM-OS
-at EL2, needed to drive the RTL8168 NIC on the Super Developer Kit.
+Bare-metal access to the Tegra234 PCIe root complex C8 from SLM-OS at
+EL2, needed to drive the RTL8168 behind the RJ45 of the Super
+Developer Kit.
 
-**Status (25 April 2026):** Still blocked for the internal-RJ45 /
-PCIe route. Root cause remains **clock gating during kexec**, not CBB
-firewall as initially assumed. Linux's `pex2_c8_core` clock (via BPMP)
-reads `0xFFFFFFFF` from APPL when disabled, matching exactly what
-SLM-OS sees post-kexec. User-space mitigations (refcount bumps,
-runtime-PM override, `mrq_rate_locked`) don't survive the kexec
-transition — something at the BPMP or TF-A firmware level re-gates the
-clock regardless of Linux's refcount.
+**Status (November 2026): resolved for UEFI-direct boot.** SLM-OS
+brings C8 up from cold after a UEFI-direct boot, reaches L0 (LTSSM
+0x11, Gen1 x1), enumerates the RTL8168 (10EC:8168), places its BARs
+where Linux does and gets MSI-X interrupts delivered: 10 of 10 cold
+boots in the C1 run, 10 of 10 cold and 10 of 10 warm boots in the C4
+run on jetson-nano-2. The RTL8168 driver and the network stack on top
+of it are described in [`networking.md`](networking.md) (section
+"Onboard RJ45"). On a kexec boot the RJ45 is refused by design
+(`PCIE_C8_REFUSED_KEXEC`, -21): SLM-OS does not bring C8 up after
+Linux has torn it down.
 
-Jetson USB CDC-ECM no longer belongs in the blocked set: that path later
-landed separately via retained XHCI/root-hub handoff (#266). This
-document now applies only to the internal Ethernet / PCIe RTL8168 path
-tracked in #25. BCT firewall override no longer looks like the fix —
-this is a kexec-shutdown-path issue, not a security-policy issue.
+**What the cause was.** The April 2026 attempts (kexec path) stalled at
+LTSSM 0x03 (POLLING.COMPLIANCE) with `APPL_DEBUG` 0x18. With
+`VDD_3V3_PCIE` (the endpoint's 3.3 V supply, switched by AON GPIO
+PAA.05) turned off, the UEFI-direct cold bring-up stops at exactly that
+state, `APPL_DEBUG` `0x00000018`, `APPL_LINK_STATUS` 0x2; driving
+PAA.05 high gives L0 within 100 ms. A powered-down endpoint does not
+train. In the April "VDD cycle" experiment, unbinding the Linux PCIe
+driver turned the regulator off and nothing turned it back on; the
+other April runs did not record the PAA.05 state, so the match of the
+stall signature is the evidence that ties them to the same cause. The
+other leads were not causal on the UEFI-direct path: the REFCLK
+override that edk2 sets at ExitBootServices is cleared by the APB reset
+release (lead 1), and UEFI leaves PAA.05 driven high (lead 2), so the
+cold run drives it only to be safe on any path where it may be off.
+Separately, the old endpoint probe used Type 1 configuration requests
+for bus 1, which the endpoint answers with Unsupported Request; bus 1
+needs Type 0. Details: "Resolution" below.
 
-**Update (20 April 2026, evening):** Step 2 landed on branch
-`jetson-bpmp-ipc`. SLM-OS can now reach BPMP over HSP + IVC + MRQ
-directly, resolving #190 (BPMP MRQ rejection was a set of driver
-bugs, not firmware policy). `bpmp pcie` from the SLM-OS shell
-walks `CLK_ENABLE(PEX2_C8_CORE)` + `RESET_DEASSERT(PEX2_CORE_8)` +
-`RESET_DEASSERT(PEX2_CORE_8_APB)`, all returning rc=0. APPL comes
-alive: `APPL_CTRL` reads `0x00449000` instead of `0xffffffff` —
-the controller wrapper is powered and held in a pre-link-training
-state (LTSSM_EN bit 7 = 0). DBI still returns all-ones because the
-link hasn't trained yet. That's Step 3 scope: toggle LTSSM_EN plus
-whatever UPHY bring-up is required to complete link training.
-
-**Update (20 April 2026):** Gen1 link-speed fallback (Step 1 of the
-#25 revived plan) is **ruled out**. The RTL8168 endpoint is a
-Gen1-only device, so the link already trains at Gen1 natively —
-there is no higher speed to fall back from. An empirical
-confirmation via `setpci CAP_EXP+30.w=0001` on the RC still left
-APPL reading `0xffffffff` post-kexec. Next action is Step 2: port
-the edk2-nvidia BPMP IPC client to SLM-OS so the PCIe RC can be
-re-initialised from bare metal. See §"Gen1 link-speed fallback
-experiment" below.
+The earlier diagnoses recorded in "History" (CBB firewall, then BPMP
+clock gating during kexec, then an endpoint firmware wedge) were each
+superseded; they are kept because the experiments behind them are still
+valid observations.
 
 ---
 
@@ -50,7 +48,13 @@ Tegra MAC. All five integrated Ethernet controllers
 (`nveqos@2310000` + 4× `mgbe@6800000..6b00000`) are marked
 `status = "disabled"` in the carrier-board device tree. The NIC sits
 behind Tegra PCIe root complex C8 (`pcie@140a0000`), with the
-bridge at bus 0 dev 0 and the endpoint at bus 1 dev 0.
+bridge at bus 0 dev 0 and the endpoint at bus 1 dev 0. The endpoint is
+Gen1-only (LnkCap2 2.5 GT/s), so the link always trains at Gen1 x1.
+
+Supplies (live DT under L4T 36.4.7): `vddio-pex-ctl-supply` =
+`VDD_1V8_AO` (fixed, always on); `vpcie3v3-supply` = `VDD_3V3_PCIE`, a
+fixed regulator enabled by AON GPIO PAA.05, active high. There is no
+`vpcie12v-supply` on this board.
 
 This supersedes an earlier revision of
 `docs/archive/plans/networking-expansion-plan.md`, which targeted an EQOS+RTL8211F
@@ -69,10 +73,240 @@ reading from Linux via `/dev/mem`:
 | ATU  | `0x2a040000` | 256 KB | iATU + eDMA registers |
 | DBI  | `0x2a080000` | 256 KB | DesignWare native regs (bus 0 dev 0 fn 0 config) |
 | MEM  | `0x3528000000` | 128 MB | Non-prefetchable MEM BAR window (RTL8168 BAR2/BAR4 land here) |
+| P2U  | `0x03f40000`, `0x03f50000` | | PHY-to-UPHY lanes 0 and 1 |
 
-## Evidence chain
+Every one of these windows is in a block that is unpowered and
+unclocked unless something in the current boot powered it. A load or
+store to it while C8 is down is answered with an external abort that
+BL31 turns into "Unhandled Exception in EL3", which stops the board.
+SLM-OS reaches C8 MMIO only through the guard and the access bracket
+described below.
 
-### 1. From Linux (EL1), the RC is alive and the RTL8168 is visible
+---
+
+## Resolution: cold bring-up after UEFI-direct boot (November 2026)
+
+Work done by the #25 builder loop on jetson-nano-2 (UEFI 36.4.7,
+patched BL31), branch `nic-25/rtl8168-uefi`. Code:
+`kernel/drivers/pcie/pcie_tegra234_c8_cold.c` (the sequence, driven
+through an ops table so the QEMU suite runs it against a mock),
+`kernel/drivers/pcie/pcie_tegra194.c` (the real ops),
+`kernel/drivers/pcie/pcie_c8_guard.{h,c}` (refusals), the boot hook
+`tegra_pcie_c8_boot_hook()` in `kernel/src/main.c` right after
+`bpmp_init`, and the shell commands `c8`, `pcietrain` and `rtldiag`.
+Evidence: `docs/evidence/nic-25/slmos/c1/` (bring-up, registers,
+interrupts) and `docs/evidence/nic-25/slmos/c4/` (boot reliability,
+kexec refusal).
+
+### Why a cold bring-up is needed
+
+UEFI drives the NIC itself (the PXE and HTTP boot entries on
+jetson-nano-2 use it), and edk2's `OnExitBootServices` handler in
+`PcieControllerDxe` then tears C8 down: link to L2, REFCLK cut through
+`APPL_PINMUX` (CLK_OUTPUT_IN_OVERRIDE_EN set, bit 5 clear), core and APB
+resets asserted, core clock gated, controller disabled through BPMP,
+power domain off. SLM-OS therefore starts from a powered-off block, as
+it does for XUSB and GA10B.
+
+### Sequence
+
+Linux's order: `tegra_pcie_config_controller`, `tegra_pcie_dw_host_init`,
+`dw_pcie_setup_rc` and `tegra_pcie_dw_start_link`. The order of the
+steps matters as much as the steps themselves:
+
+1. BPMP: power domain PCIEX4CA on, then MRQ_UPHY controller state 8 on.
+2. Turn vpcie3v3 on. Take the supply phandle from the firmware DTB
+   (`vpcie3v3-supply` → `regulator-vdd-3v3-pcie` → `gpio = <&gpio_aon 5 0>`
+   with `enable-active-high`, which is AON PAA.05) and drive the pin
+   high. Then wait 100 ms (T_PVPERL).
+3. Turn the core clock on and release the APB reset. APPL is
+   reachable from this point.
+4. Set HW_HOT_RST, run P2U power-on and calibration on both lanes, set
+   CFG_BASE, DM_TYPE=RP, SLCG, SYS_PRE_DET_STATE, ARCACHE and the
+   PINMUX REFCLK/CLKREQ bits (CLK_OUTPUT_IN_OVERRIDE_EN cleared, as
+   Linux leaves it), and set IATU_DMA_BASE.
+5. Release the core reset. DBI and the iATU are reachable from this
+   point.
+6. DBI host setup: the AMBA RRS response, EQ presets, ASPM timing,
+   speed (`max-link-speed` 3), width (`num-lanes` 2), N_FTS, iMSI-RX,
+   the type 1 header, and iATU OB1 (prefetchable), OB2 (MEM) and OB3
+   (I/O). Then set the core clock rate (BPMP grants 250 MHz) and enable
+   the APPL interrupts.
+7. Pulse PERST# with LTSSM_EN set, wait 100 ms, then poll LnkSta.DLLLA.
+8. Enumerate bus 1 through iATU OB0 with **Type 0** config, size and
+   assign the BARs, open the bridge windows, set common clock with a
+   retrain, and enable LTR. The old `pcie_tegra_probe_endpoint` used
+   Type 1 (CFG1) for bus 1, which the endpoint answers with UR.
+9. Self-test: set MSI-X entry 0 to the iMSI-RX address, enable MSI-X,
+   then raise the RTL8168 timer interrupt (TimeInt0/TCTR, IntrStatus
+   PCSTimeout). The DWC iMSI-RX vector 0 fires on GIC SPI 357 and the
+   handler counts it. TxPoll.FSWInt does not latch SWInt on this chip
+   while the MAC is idle, so the first self-test, which used FSWInt,
+   saw nothing.
+
+The iMSI-RX target is a dedicated, page-aligned 4 KiB object inside the
+kernel image (`g_c8_msi_page`), below the PMM heap start and outside
+the non-cacheable DMA pool, so no allocation can ever share the page the
+controller snoops for MSI writes
+(`docs/evidence/nic-25/slmos/c1/raw/msi_target.txt`; QEMU test
+`test_c8_msi_page_reserved_from_pmm`).
+
+`make check-pcie-c8-cold-order` checks the order on the source:
+vpcie3v3 and the REFCLK un-override before PERST# release, BPMP power
+and the power predicate before the first C8 MMIO access, and the boot
+hook once after `bpmp_init`, deciding UEFI-direct only.
+
+### Hypotheses, tests, results (one variable at a time)
+
+| # | Hypothesis | Test | Result |
+|---|------------|------|--------|
+| 1 | edk2 leaves APPL_PINMUX CLK_OUTPUT_IN_OVERRIDE_EN set, cutting REFCLK | Read APPL_PINMUX right after the APB reset release, before writing it | **Not the cause on this path.** It reads `0x00003800`: the APB reset returns APPL to its reset value, and bits 4/5 are clear. The cold run still clears both bits, as Linux leaves them (`0x1805`). |
+| 2 | VDD_3V3_PCIE (PAA.05) is off after UEFI and SLM-OS never turns it on | As found, before any write: GPIO ENABLE_CONFIG=0x3, OUTPUT_CONTROL=0x0, OUTPUT_VALUE=0x1 | UEFI leaves the supply **on** (`was_on=1` on every boot). Driving it is still needed on any path where it may be off (next row). |
+| 3 | The April stall was the endpoint running without its supply | `c8 off supply` (PAA.05 low), then `c8 up novreg noirq` | **Confirmed.** LTSSM 0x03, APPL_DEBUG `0x00000018`, LINK_STATUS `0x2`: the same values as April. With the next run, `c8 up noirq`, SLM-OS drives PAA.05 high and the link comes up at L0 in 100 ms. In April, unbinding `140a0000.pcie` turned the regulator off and nothing turned it back on. That experiment showed that a powered-down endpoint does not train. It did not show a firmware wedge. |
+| 4 | MSI delivery | First self-test (FSWInt) failed. Readback: the MSI-X table and control were correct, IntrStatus stayed 0, then a manual TimeInt0 run latched PCSTimeout | The RTL8168 did not raise SWInt; the route itself works. Switched to the timer interrupt: delivered on every boot. |
+| 5 | Bus 1 configuration requests | Endpoint VID/DID read through iATU OB0 as Type 1 (old probe) vs Type 0 | Type 1 is answered with UR; Type 0 reads 10EC:8168. Bus 1 is the directly attached bus, so it takes Type 0. |
+
+### Guard, access bracket and kexec
+
+Every C8 register access goes through two layers:
+
+- **Power guard** (`pcie_c8_guard.h`, host check `make check-c8-guard`):
+  callers ask `pcie_c8_mmio_check()` / `pcie_c8_mmio_guard()` before any
+  MMIO. Refusals touch no register and return a distinct code; failures
+  mean an attempt was made and did not complete:
+
+  | Code | Name | Meaning |
+  |---|---|---|
+  | -20 | `PCIE_C8_REFUSED_NOT_POWERED` | UEFI-direct boot, C8 not powered |
+  | -21 | `PCIE_C8_REFUSED_KEXEC` | not a UEFI-direct boot (every kexec boot) |
+  | -22 | `PCIE_C8_REFUSED_NO_BPMP` | BPMP unavailable, C8 cannot be powered |
+  | -23 | `PCIE_C8_FAILED_BRINGUP` | host init (clocks, resets, APPL) failed |
+  | -24 | `PCIE_C8_FAILED_LINK` | LTSSM never reached L0 |
+
+- **Endpoint-ready gate and access bracket** (`pcie_tegra194.h`):
+  `tegra_pcie_c8_is_powered()` and `tegra_pcie_c8_link_is_up()` are
+  software flags (no MMIO). The NIC driver wraps every BAR access
+  sequence in `tegra_pcie_c8_access_begin()` / `_access_end()`; begin
+  succeeds only while the endpoint is enumerated and its interrupt
+  route is up, and a power-down drains the open brackets before it
+  cuts power. Commands that need the endpoint refuse with -39
+  (`TEGRA_PCIE_ERR_NO_LINK`) while it is not usable.
+
+On a kexec boot the boot hook, `c8 up`, `pcietrain`, `rtldiag` and
+`rtl` all refuse with -21 before any register access (C4: 3 of 3 kexec
+boots refused cleanly, `docs/evidence/nic-25/slmos/c4/raw/kexec_refusal.txt`).
+
+### Measured
+
+**C1, 10 cold boots (labctl power_cycle, UEFI-direct):** L0 on 10 of 10
+boots, Gen1 x1. RC 10de:229c, EP 10ec:8168. BAR4 `0x35_2800_0000`
+(16 KiB), BAR2 `0x35_2800_4000` (4 KiB), I/O decode off on RC and EP
+(the EP I/O BAR stays unassigned; Linux puts it at 0x2a10_1000, outside
+its own forwarded I/O window). 500/500 MSI-X self-test interrupts on
+every boot, per-boot median latency 16.5-17.4 us, p99 at most 19.9 us
+(upper bound: handler entry minus the last CPU read of IntrStatus that
+still showed the bit clear). L0 at 37.29-37.59 s on the counter from
+SoC reset and 38.93 / 39.16 / 39.25 s (min / median / max) on the host
+clock from power_cycle; the Linux-derived figure is a median of
+51.65 s (`docs/evidence/nic-25/slmos/c1/bundle.json`,
+`raw/boot_timeline_c1.txt`).
+
+**C4, boot reliability:** 10 of 10 cold boots linked, power-on to first
+ping on the RJ45 47.25 s median (46.70-48.86; Linux 61.05 s median);
+10 of 10 warm reboots, 41.51 s median
+(`docs/evidence/nic-25/slmos/c4/bundle.json`).
+
+The register dumps match Linux's field for field wherever SLM-OS sets
+the field. The remaining differences are OS-assigned or live: the
+interrupt line (Linux writes its virq 189, SLM-OS leaves 255), the MSI
+target address, PORT_DEBUG0 (a live counter), APPL interrupt status
+bits (cleared by SLM-OS's handler after link-up), and offset 0xB30, an
+LTR latency in message format that reflects the LTR message the NIC
+driver triggers; writing the RC copy would fake a message that was
+never sent.
+
+### Boot time: the stub relocation fast path
+
+The first cold-boot run reached L0 at a 60.8 s median from power_cycle.
+The boot timeline (generic counter at `efi_entry`, `efi_exit`,
+`kernel_entry`, `c8_start`, `c8_powered`, `perst_deassert`, `l0`)
+showed 21.6 s between ExitBootServices and `kernel_main`: boot.S copied
+the ~9 MB image to the link address and zeroed the ~36 MB BSS with the
+MMU off, where every store is Device-nGnRnE. `efi_stub_entry` now does
+both with UEFI's caches on when `efi_prereloc_allowed()` permits it
+(every memory-map descriptor under the destination is
+EfiConventionalMemory and the stack ± 64 KB is outside it), checked
+before ExitBootServices and again on the map ExitBootServices accepted
+(`efi_prereloc_final()`, which downgrades the decision if the final map
+no longer allows it). Otherwise boot.S copies and clears with the caches
+off as before. The window now takes 16 ms. All 20 C4 boots took the
+stub path (`docs/evidence/nic-25/slmos/c4/boot_checks.txt`); the
+fallback is exercised by the third `make test-qemu-uefi` boot. Details:
+[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md).
+
+### Root port and endpoint configuration
+
+- AER Root Error Command = 0x7. A handler on the C8 "intr" SPI 356 W1Cs
+  every APPL status source and the RC bandwidth bits, counts AER root
+  errors and logs on the 1st, 2nd, 4th, ... error, with a storm guard of
+  1000 interrupts per second. 0 root errors were seen on 10 boots.
+- RC L1SS capability is 0x00A03C13: ASPM L1.1 and L1.2 are not
+  advertised, because the board has no CLKREQ#. L1SS timing is RC
+  0x1B4=0x9600 / 0x1B8=0x79 and EP 0x180=0x60090010 / 0x184=0x79; the
+  enables stay 0, so ASPM stays off.
+- EP MRRS is 4096 (DevCtl 0x5010), as r8168 sets it; the EP AER UR mask
+  reads 0x00500000.
+- MSI groups 1-7 are enabled and masked.
+
+### Notes
+
+- After the board ran Linux, a BootNext reboot is a warm reset and the
+  counter keeps running, so L0 times there are not comparable to a cold
+  boot.
+- The first MSI self-test interrupt arrives before `preempt_init`, so the
+  IRQ path prints `[preempt] IRQ taken pre-preempt_init ... bail` once
+  per boot. The handler still runs.
+- labctl: on boot 8 of the C1 run, one `power_cycle` returned "Error
+  executing tool" and left the board off; `power_on` recovered it.
+
+---
+
+## History: the kexec-path investigation (April 2026)
+
+Everything below describes the kexec path in April 2026: Linux booted,
+then `slmos-kexec` into SLM-OS, which tried to use the root complex
+Linux had left behind. The conclusions recorded at the time are kept
+as written, with a note where later work superseded them:
+
+- "CBB firewall" (17 April): superseded the same day by the clock
+  teardown finding.
+- "BPMP clock gating during kexec" (17-25 April): correct as an
+  observation (C8 is torn down by the time SLM-OS runs after kexec), and
+  the reason SLM-OS refuses the RJ45 on kexec boots.
+- "Endpoint not responding / firmware wedge / secure-world gating"
+  (20 April, "Definitive conclusion"): superseded. The LTSSM 0x03 stall
+  is what an endpoint without VDD_3V3_PCIE does (Resolution, row 3).
+
+Dated status notes from that period:
+
+- **25 April 2026:** still blocked. Root cause taken to be **clock
+  gating during kexec**, not the CBB firewall: Linux's `pex2_c8_core`
+  clock (via BPMP) reads `0xFFFFFFFF` from APPL when disabled, matching
+  what SLM-OS saw post-kexec. User-space mitigations (refcount bumps,
+  runtime-PM override, `mrq_rate_locked`) did not survive the kexec
+  transition. Jetson USB CDC-ECM, once in the blocked set, later landed
+  separately via retained XHCI/root-hub handoff (#266).
+- **20 April 2026, evening:** Step 2 landed on branch `jetson-bpmp-ipc`.
+  SLM-OS reaches BPMP over HSP + IVC + MRQ directly, resolving #190.
+  `bpmp pcie` walks `CLK_ENABLE(PEX2_C8_CORE)` +
+  `RESET_DEASSERT(PEX2_CORE_8)` + `RESET_DEASSERT(PEX2_CORE_8_APB)`, all
+  rc=0; `APPL_CTRL` reads `0x00449000` instead of `0xffffffff`.
+- **20 April 2026:** Gen1 link-speed fallback ruled out: the RTL8168 is
+  Gen1-only.
+
+### Evidence chain
+
+#### 1. From Linux (EL1), the RC is alive and the RTL8168 is visible
 
 ```
 peek 0x140a0004    # APPL_CTRL:  0x009490e0   (LTSSM_EN set — link up)
@@ -83,7 +317,7 @@ peek 0x2a000000    # CFG bus1:   0x816810ec   (Realtek 10EC:8168 ✓)
 Linux's iATU programming is in place at `0x2a000000` and forwards
 config reads to bus 1. Endpoint responds normally.
 
-### 2. `pcie_tegra194.ko` has `.shutdown = NULL`
+#### 2. `pcie_tegra194.ko` has `.shutdown = NULL`
 
 The L4T 5.15 variant of the Tegra PCIe driver does not install a
 `.shutdown` callback in its `platform_driver` struct. Verified by
@@ -102,7 +336,7 @@ inspecting the module's `.data` relocations:
 NULL, `device_shutdown()` during kexec is a no-op for this driver.
 The RC hardware state therefore **survives** the kexec transition.
 
-### 3. From SLM-OS at EL2 post-kexec, every PCIe MMIO read returns 0xFFFFFFFF
+#### 3. From SLM-OS at EL2 post-kexec, every PCIe MMIO read returns 0xFFFFFFFF
 
 ```
 APPL_CTRL:   0xffffffff  (expected 0x009490e0)
@@ -115,7 +349,7 @@ with all-ones. This is the same pattern as the GPU read at
 `0x17000000`, documented in `CLAUDE.md` and `docs/archive/investigations/jetson-nvidia-support.md`
 as **CBB firewall** silently rejecting unauthenticated EL2 accesses.
 
-### 4. Elimination
+#### 4. Elimination
 
 Since (2) shows the RC state is preserved through kexec, and (1)
 shows the RC is alive in the moment before kexec, and (3) shows the
@@ -124,7 +358,7 @@ that the CBB firewall blocks PCIe MMIO for non-secure EL2 accesses
 on this board's fusing. The same hardware-enforced restriction that
 blocks UARTA and the GPU register bank applies here.
 
-## What this rules out
+### What this rules out
 
 - **The slmos-kexec `.shutdown`-skip hack** — the shutdown doesn't
   run in the first place; skipping it changes nothing.
@@ -134,9 +368,9 @@ blocks UARTA and the GPU register bank applies here.
   previous sync** — the BPMP path is blocked (#190) *and* the MMIO
   path is firewalled. Both layers of the problem need solving.
 
-## What remains on the table
+### What remains on the table
 
-### Path A — Drop SLM-OS to EL1 — **RULED OUT (17 April 2026)**
+#### Path A — Drop SLM-OS to EL1 — **RULED OUT (17 April 2026)**
 
 Ran a one-shot smoke test (`kernel/tests/jetson_el1_smoke.S`, gated
 on `JETSON_EL1_SMOKE=ON`) that at boot:
@@ -170,7 +404,7 @@ The `docs/archive/investigations/jetson-nvidia-support.md` doc already phrased t
 it was EL2-specific only by coincidence because SLM-OS happens to
 run at EL2. Rephrasing the boot model would have no effect.
 
-### Path B — USB CDC-ECM — **RULED OUT (17 April 2026)**
+#### Path B — USB CDC-ECM — **RULED OUT (17 April 2026)**
 
 Plan §4.2. Relied on Tegra XHCI at `0x03610000`. Empirically tested
 via the `xhcidiag` shell command:
@@ -194,7 +428,7 @@ PCIe. The firewall rejects DMA-capable peripherals *as a class* at
 EL2 — not peripheral-by-peripheral. Path B is off the table for the
 same reason as the full r8169 port.
 
-### Path C — OEM BCT firewall override
+#### Path C — OEM BCT firewall override
 
 NVIDIA Forum thread referenced in `docs/archive/investigations/jetson-nvidia-support.md`
 (`tegra234-mb2-bct-scr-p3701-0000-override.dts`) documents
@@ -202,13 +436,13 @@ per-peripheral firewall permission overrides. Adding PCIe C8 to the
 allow-list at EL2 would require a custom BCT flash. Out of scope for
 a kexec-based workflow.
 
-### Path D — Abandon Jetson NIC; close #25 as infeasible under EL2
+#### Path D — Abandon Jetson NIC; close #25 as infeasible under EL2
 
 Document what was learned, leave the branch's scaffolding + diagnostic
 commands as infrastructure for future work if/when CBB access is
 widened, and stop.
 
-## Clock teardown investigation (follow-up, 17 April 2026)
+### Clock teardown investigation (follow-up, 17 April 2026)
 
 Rebuttal of the CBB-firewall diagnosis, prompted by research into
 BCT overrides that pointed at non-firewall root causes:
@@ -232,7 +466,7 @@ Something in the kexec shutdown path (BPMP firmware or TF-A SMC
 handler) forcibly gates `pex2_c8_core` regardless of the Linux
 clock framework's refcount. User-space mitigations don't reach it.
 
-## Kernel-module clock-hold experiment (17 April 2026)
+### Kernel-module clock-hold experiment (17 April 2026)
 
 **Result: NEGATIVE.** Added `scripts/slmos-pcie-keepalive/`
 containing a minimal Linux kernel module
@@ -262,7 +496,7 @@ The module source, Makefile, and a README with the negative result
 are kept in `scripts/slmos-pcie-keepalive/` as documented
 infrastructure for anyone revisiting this problem.
 
-## Gen1 link-speed fallback experiment (20 April 2026)
+### Gen1 link-speed fallback experiment (20 April 2026)
 
 **Result: NEGATIVE — and hypothesis was structurally wrong for this
 hardware.**
@@ -318,13 +552,13 @@ not per-trained-speed), and empirically confirmed here.
 directly to Step 2 (port the edk2-nvidia BPMP IPC client to
 SLM-OS) as the actual unblocking work.
 
-## BPMP IPC port (Step 2 landed, 20 April 2026)
+### BPMP IPC port (Step 2 landed, 20 April 2026)
 
 **Result: POSITIVE.** Port complete on branch `jetson-bpmp-ipc`.
 Four-file driver under `kernel/drivers/bpmp/` (hsp, ivc, mrq, bpmp)
 that correctly implements the Tegra234 BPMP IPC protocol.
 
-### Three bugs in the previous driver
+#### Three bugs in the previous driver
 
 Inherited from #190 (`kernel/drivers/bpmp.c`, 455 LOC, deleted in
 this branch). Each was load-bearing on its own — no single fix
@@ -361,7 +595,7 @@ would have worked.
    "peer=Established" condition as "BPMP hasn't reacted yet" rather
    than "handshake done".
 
-### End-to-end validation
+#### End-to-end validation
 
 SLM-OS boot log on jetson-nano-1 (after slmos-kexec from Linux,
 no PCIe clock pre-hold in the helper):
@@ -394,7 +628,7 @@ APPL is alive (was `0xffffffff` pre-enable). DBI still reads all-ones
 because `LTSSM_EN` hasn't been set — the controller is powered but
 not yet training the link. That is Step 3's problem.
 
-### Step 3 partial result (20 April 2026, late)
+#### Step 3 partial result (20 April 2026, late)
 
 Wrote `kernel/drivers/pcie/pcie_tegra194.c` + `pcie_tegra194.h`
 (~350 LOC). Covers BPMP UPHY/clock/reset, APPL RP programming
@@ -466,7 +700,7 @@ tree. Anyone revisiting this has empirical evidence that:
 That's a narrower scoping than "PCIe is gated off" — Step 2 cleared
 that question entirely.
 
-### Step 3.5 attempt (20 April 2026, evening)
+#### Step 3.5 attempt (20 April 2026, evening)
 
 Ported `dw_pcie_setup_rc` (DBI RC Type-1 header + link-capable
 configuration), added a full core-reset cycle before APPL
@@ -543,7 +777,7 @@ now a faithful mirror of the software-visible parts of Linux's
 is ever lifted (power cycle, different board, firmware fix), the
 driver should train the link without further modification.
 
-### Step 3.6 attempt — edk2-nvidia cross-check (20 April 2026, late)
+#### Step 3.6 attempt — edk2-nvidia cross-check (20 April 2026, late)
 
 Fetched `~/slmos-ref/tegra-l4t/edk2-nvidia-pciecontrollerdxe.c` (2368 LOC)
 and compared against our driver. Found three additional pieces
@@ -592,7 +826,7 @@ state by Linux kexec" as the cause. The endpoint gets a true VDD
 cycle and still doesn't respond to the RC's training ordered
 sets.
 
-### Definitive conclusion
+#### "Definitive conclusion" (superseded, see Resolution)
 
 Linux's own source code (`~/slmos-ref/linux/linux-pcie-designware.c:
 dw_pcie_wait_for_link`, line 791) documents:
@@ -632,12 +866,14 @@ either:
 - A direct-boot-into-SLM-OS path (skipping Linux entirely, so
   PCIe bring-up is the first software action after MB1/UEFI).
 
-### r8169 driver (Step 4, not yet started)
+#### r8169 driver (Step 4, as of April 2026)
 
 Scaffolding is in `kernel/drivers/eth_rtl8169.c`. Stage 2+ work
-blocked on Step 3.5 landing.
+blocked on Step 3.5 landing. (The driver itself landed with the
+UEFI-direct work in #25: `kernel/drivers/eth_rtl8169.c` and
+`eth_rtl8169_hw.c`; see `networking.md`.)
 
-## Immediate next steps
+### Next steps as seen in April 2026 (superseded)
 
 BCT firewall override is no longer the clear option — the problem
 isn't firewall policy. Kernel-module clock-hold has been tried and
@@ -668,7 +904,9 @@ without re-discovering it.
 
 ---
 
-*Investigation: 17 April 2026. Branch `jetson-rtl8169-driver`.
+*April investigation: 17-25 April 2026, branch `jetson-rtl8169-driver`.
+ Resolution: November 2026, branch `nic-25/rtl8168-uefi`
+ (evidence `docs/evidence/nic-25/`).
  Cached Linux references: `~/slmos-ref/linux/linux-pcie-tegra194.c`,
  `~/slmos-ref/linux/linux-r8169-main.c`. See commits 856d6d2
  (scaffolding), ec979df (correct addressing + RC-cold evidence),

@@ -1,0 +1,25 @@
+# synthesised: driver counters in the ip -s -s link layout, then the NIC tally in the ethtool -S layout, read 49 us apart; the tally also counts frames still in the RX ring or not yet reaped
+3: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc none state UP mode DEFAULT group default qlen 1024
+    link/ether 3c:6d:66:b5:49:08 brd ff:ff:ff:ff:ff:ff
+    RX:   bytes  packets errors dropped  missed   mcast
+    29861696876 20379031 0 0 0 18
+    RX errors:    length    crc   frame    fifo overrun
+                  0 0 0 0 0
+    TX:   bytes  packets errors dropped carrier collsns
+    35592340536 29200843 0 0 0 0
+    TX errors:   aborted   fifo  window heartbt transns
+                 0 0 0 0 0
+NIC statistics:
+     tx_packets: 29200843
+     rx_packets: 20379031
+     tx_errors: 0
+     rx_errors: 0
+     rx_missed: 0
+     align_errors: 0
+     tx_single_collisions: 0
+     tx_multi_collisions: 0
+     unicast: 20376340
+     broadcast: 2673
+     multicast: 18
+     tx_aborted: 0
+     tx_underrun: 0

@@ -1,0 +1,5 @@
+{"flap": 1, "carrier_down_s": 17.032, "outage_s": 17.472, "replug_to_ping_s": 0.44}
+{"flap": 2, "carrier_down_s": 17.805, "outage_s": 18.2, "replug_to_ping_s": 0.395}
+{"flap": 3, "carrier_down_s": 16.805, "outage_s": 17.264, "replug_to_ping_s": 0.459}
+{"flap": 4, "carrier_down_s": 16.251, "outage_s": 16.64, "replug_to_ping_s": 0.389}
+{"flap": 5, "carrier_down_s": 15.121, "outage_s": 15.496, "replug_to_ping_s": 0.375}

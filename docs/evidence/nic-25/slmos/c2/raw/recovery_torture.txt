@@ -1,0 +1,260 @@
+[1796095375.164] $ rtl stats  (0.01 s)
+rtl stats
+rx_packets 5224297 rx_bytes 7641915933 tx_packets 7639409 tx_bytes 7794538535
+rx_errors 0 rx_crc_errors 0 rx_length_errors 0 rx_dropped 0 rx_vlan_dropped 0 rx_csum_hw_bad 0 rx_budget_stops 0
+tx_busy 2 tx_doorbell_kicks 1385507 tx_csum_offloaded 7638180 tx_sg_frames 0 tx_sg_flattened 0 tx_pend_overflow 0
+irqs 1616051 spurious 0 rx_fifo_over 0 rx_desc_unavail 0 linkchg 13 syserr 0 rx_err 0 tx_err 0
+link_up_events 7 link_down_events 6 link_resets 13 tx_no_carrier 104
+resets 0 tx_timeouts 0 rx_stalls 0 reset_failures 0 hw_flag_timeouts 0
+slmos>
+[1796095375.164] === T1: three c8 off / c8 up cycles ===
+[1796095375.181] $ c8 off  (0.02 s)
+c8 off
+  c8 off: rc=0 (ok)
+slmos>
+[1796095377.225] eth0 ping while down: no reply
+[1796095377.237] $ rtl status  (0.01 s)
+rtl status
+Command returned error: -20
+slmos>
+[1796095377.523] $ c8 up  (0.29 s)
+c8 up
+  c8 up: rc=0 (ok)
+  last run:    rc=0 (ok) step=done bpmp=0
+  supply:      was_on=1 driven=1
+  pinmux:      before=0x00003800 after=0x00001804
+  link:        LTSSM=0x11 APPL_DEBUG=0x00000088 LINK_STATUS=0x00000003 LnkSta=0x3011
+  ids:         rc=0x229c10de ep=0x816810ec core_clk=250000000 Hz
+  timing:      perst_release=418503830 us l0=418603831 us (+100 ms) counter=13081369721
+  BAR2:        0x3528004000 size 0x1000 MEM
+  BAR4:        0x3528000000 size 0x4000 MEM
+  msi:         addr=0x80d42000 irq_rc=0 first=1 (19 us) burst=500/500 lat_ns min=13920 med=19968 p99=20320 max=23136
+  intr:        spi356=1 aer_root_errors=0
+slmos>
+[1796095382.049] eth0 answers ping after 4.5 s
+[1796095382.073] $ c8 off  (0.02 s)
+c8 off
+  c8 off: rc=0 (ok)
+slmos>
+[1796095384.137] eth0 ping while down: no reply
+[1796095384.145] $ rtl status  (0.01 s)
+rtl status
+Command returned error: -20
+slmos>
+[1796095384.431] $ c8 up  (0.29 s)
+c8 up
+  c8 up: rc=0 (ok)
+  last run:    rc=0 (ok) step=done bpmp=0
+  supply:      was_on=1 driven=1
+  pinmux:      before=0x00003800 after=0x00001804
+  link:        LTSSM=0x11 APPL_DEBUG=0x00000088 LINK_STATUS=0x00000003 LnkSta=0x3011
+  ids:         rc=0x229c10de ep=0x816810ec core_clk=250000000 Hz
+  timing:      perst_release=425410917 us l0=425510917 us (+100 ms) counter=13297216187
+  BAR2:        0x3528004000 size 0x1000 MEM
+  BAR4:        0x3528000000 size 0x4000 MEM
+  msi:         addr=0x80d42000 irq_rc=0 first=1 (37 us) burst=500/500 lat_ns min=14240 med=19968 p99=20096 max=26080
+  intr:        spi356=2 aer_root_errors=0
+slmos>
+[1796095388.954] eth0 answers ping after 4.5 s
+[1796095388.970] $ c8 off  (0.02 s)
+c8 off
+  c8 off: rc=0 (ok)
+slmos>
+[1796095390.985] eth0 ping while down: no reply
+[1796095390.999] $ rtl status  (0.01 s)
+rtl status
+Command returned error: -20
+slmos>
+[1796095391.284] $ c8 up  (0.29 s)
+c8 up
+  c8 up: rc=0 (ok)
+  last run:    rc=0 (ok) step=done bpmp=0
+  supply:      was_on=1 driven=1
+  pinmux:      before=0x00003800 after=0x00001804
+  link:        LTSSM=0x11 APPL_DEBUG=0x00000088 LINK_STATUS=0x00000003 LnkSta=0x3011
+  ids:         rc=0x229c10de ep=0x816810ec core_clk=250000000 Hz
+  timing:      perst_release=432260454 us l0=432360454 us (+100 ms) counter=13511264208
+  BAR2:        0x3528004000 size 0x1000 MEM
+  BAR4:        0x3528000000 size 0x4000 MEM
+  msi:         addr=0x80d42000 irq_rc=0 first=1 (36 us) burst=500/500 lat_ns min=16480 med=19968 p99=20064 max=22272
+  intr:        spi356=3 aer_root_errors=0
+slmos>
+[1796095395.809] eth0 answers ping after 4.5 s
+[1796095395.809] === T2a: c8 off while `rtl reset` runs (second session) ===
+[1796095395.870] $ c8 off  (0.02 s)
+c8 off
+  c8 off: rc=0 (ok)
+slmos>
+[1796095395.907] $ rtl reset  (0.06 s)
+rtl reset
+rtl: reset rc 0, state running
+slmos>
+[1796095395.969] $ rtl status  (0.06 s)
+rtl status
+Command returned error: -20
+slmos>
+[1796095396.255] $ c8 up  (0.29 s)
+c8 up
+  c8 up: rc=0 (ok)
+  last run:    rc=0 (ok) step=done bpmp=0
+  supply:      was_on=1 driven=1
+  pinmux:      before=0x00003800 after=0x00001804
+  link:        LTSSM=0x11 APPL_DEBUG=0x00000088 LINK_STATUS=0x00000003 LnkSta=0x3011
+  ids:         rc=0x229c10de ep=0x816810ec core_clk=250000000 Hz
+  timing:      perst_release=437233350 us l0=437333350 us (+100 ms) counter=13666667214
+  BAR2:        0x3528004000 size 0x1000 MEM
+  BAR4:        0x3528000000 size 0x4000 MEM
+  msi:         addr=0x80d42000 irq_rc=0 first=1 (37 us) burst=500/500 lat_ns min=14336 med=19968 p99=20064 max=20096
+  intr:        spi356=4 aer_root_errors=0
+slmos>
+[1796095400.777] eth0 answers ping after 4.5 s
+[1796095400.777] === T2b: c8 off during `rtl linkflap 3000` (second session) ===
+[1796095405.548] $ c8 off  (3.77 s)
+c8 off
+  c8 off: rc=0 (ok)
+slmos>
+[1796095405.548] $ rtl linkflap 3000  (4.77 s)
+rtl linkflap 3000
+rtl: linkflap down 3000 ms (carrier lost after 6 ms), posted 0 of 0 while down (last rc 0)
+rtl: linkflap after power-up: phy up 1725 ms, carrier 1746 ms, first tx done 1750 ms (0 = not within 10 s); resets +0, tx_timeouts +0
+slmos>
+[1796095405.826] $ c8 up  (0.28 s)
+c8 up
+  c8 up: rc=0 (ok)
+  last run:    rc=0 (ok) step=done bpmp=0
+  supply:      was_on=1 driven=1
+  pinmux:      before=0x00003800 after=0x00001804
+  link:        LTSSM=0x11 APPL_DEBUG=0x00000088 LINK_STATUS=0x00000003 LnkSta=0x3011
+  ids:         rc=0x229c10de ep=0x816810ec core_clk=250000000 Hz
+  timing:      perst_release=446802866 us l0=446902866 us (+100 ms) counter=13965714600
+  BAR2:        0x3528004000 size 0x1000 MEM
+  BAR4:        0x3528000000 size 0x4000 MEM
+  msi:         addr=0x80d42000 irq_rc=0 first=1 (36 us) burst=500/500 lat_ns min=14336 med=19968 p99=20064 max=22880
+  intr:        spi356=5 aer_root_errors=0
+slmos>
+[1796095409.531] eth0 answers ping after 3.7 s
+[1796095409.531] === T2c: c8 off while a 10 s iperf3 DUT-TX runs ===
+[1796095409.544] $ iperf3d start  (0.01 s)
+iperf3d start
+iperf3d: listening on port 5201
+slmos>
+[1796095413.556] $ c8 off  (0.01 s)
+c8 off
+  c8 off: rc=0 (ok)
+slmos>
+[1796095430.036] iperf3 client (last lines): [  5]   0.00-10.00  sec  0.00 Bytes  0.00 bits/sec                  sender | [  5]   0.00-10.00  sec   395 MBytes   331 Mbits/sec                  receiver | iperf3: error - unable to send control message - port may not be available, the other side may have stopped running, etc.: Broken pipe
+[1796095430.047] $ rtl stats  (0.01 s)
+rtl stats
+Command returned error: -20
+slmos>
+[1796095430.329] $ c8 up  (0.28 s)
+c8 up
+  c8 up: rc=0 (ok)
+  last run:    rc=0 (ok) step=done bpmp=0
+  supply:      was_on=1 driven=1
+  pinmux:      before=0x00003800 after=0x00001804
+  link:        LTSSM=0x11 APPL_DEBUG=0x00000088 LINK_STATUS=0x00000003 LnkSta=0x3011
+  ids:         rc=0x229c10de ep=0x816810ec core_clk=250000000 Hz
+  timing:      perst_release=471306927 us l0=471406927 us (+100 ms) counter=14731466485
+  BAR2:        0x3528004000 size 0x1000 MEM
+  BAR4:        0x3528000000 size 0x4000 MEM
+  msi:         addr=0x80d42000 irq_rc=0 first=1 (36 us) burst=500/500 lat_ns min=14016 med=19968 p99=20064 max=20096
+  intr:        spi356=6 aer_root_errors=0
+slmos>
+[1796095434.005] eth0 answers ping after 3.7 s
+[1796095434.022] $ iperf3d status  (0.02 s)
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=2 failed=1 denied=0
+  last: 7061636808 bytes in 60002836 us (941.5 Mbit/s) retransmits=0 udp_lost=0/0 cpu=77.865% error: test overran time + omit + grace
+slmos>
+[1796095434.022] === T3: pcietrain with eth0 open ===
+[1796095434.338] $ pcietrain  (0.32 s)
+pcietrain
+slmos>
+[1796095434.363] $ rtl status  (0.02 s)
+rtl status
+rtl: C8 endpoint not usable (-39)
+Command returned error: -39
+slmos>
+[1796095464.917] eth0 did NOT answer within 30 s
+[1796095464.917] === T4: c8 up noenum, then c8 up ===
+[1796095465.162] $ c8 up noenum  (0.25 s)
+c8 up noenum
+  power off first: rc=0
+  c8 up: rc=0 (ok)
+  last run:    rc=0 (ok) step=done bpmp=0
+  supply:      was_on=1 driven=1
+  pinmux:      before=0x00003800 after=0x00001804
+  link:        LTSSM=0x11 APPL_DEBUG=0x00000088 LINK_STATUS=0x00000003 LnkSta=0x3011
+  ids:         rc=0x229c10de ep=0x00000000 core_clk=250000000 Hz
+  timing:      perst_release=506177999 us l0=506277999 us (+100 ms) counter=15821187480
+  msi:         addr=0x80d42000 irq_rc=0 first=0 (0 us) burst=0/0 lat_ns min=0 med=0 p99=0 max=0
+  intr:        spi356=6 aer_root_errors=0
+slmos>
+[1796095467.209] eth0 ping while down: no reply
+[1796095467.212] $ rtl status  (0.00 s)
+rtl status
+rtl: C8 endpoint not usable (-39)
+Command returned error: -39
+slmos>
+[1796095467.224] $ rtl stats  (0.01 s)
+rtl stats
+rtl: C8 endpoint not usable (-39)
+Command returned error: -39
+slmos>
+[1796095470.514] $ c8 up  (0.29 s)
+c8 up
+  power off first: rc=0
+  c8 up: rc=0 (ok)
+  last run:    rc=0 (ok) step=done bpmp=0
+  supply:      was_on=1 driven=1
+  pinmux:      before=0x00003800 after=0x00001804
+  link:        LTSSM=0x11 APPL_DEBUG=0x00000088 LINK_STATUS=0x00000003 LnkSta=0x3011
+  ids:         rc=0x229c10de ep=0x816810ec core_clk=250000000 Hz
+  timing:      perst_release=511492957 us l0=511592957 us (+100 ms) counter=15987279924
+  BAR2:        0x3528004000 size 0x1000 MEM
+  BAR4:        0x3528000000 size 0x4000 MEM
+  msi:         addr=0x80d42000 irq_rc=0 first=1 (38 us) burst=500/500 lat_ns min=16448 med=19968 p99=20064 max=24480
+  intr:        spi356=7 aer_root_errors=0
+slmos>
+[1796095474.351] eth0 answers ping after 3.8 s
+[1796095474.351] === end ===
+[1796095474.361] $ rtl status  (0.01 s)
+rtl status
+chip:      RTL8168H/8111H, TxConfig 0x57100d00, XID 0x541, r8168 CFG_METHOD_30, r8169 VER_46
+pci:       10ec:8168 rev 15, BAR2 0x3528004000, BAR4 0x3528000000, DevCtl 0x5010 (MRRS 4096)
+mac:       3c:6d:66:b5:49:08
+state:     running (init rc 0), registered yes (eth0)
+link:      up 1000 Mb/s full duplex, pause tx on rx on (PHYstatus 0xf3), carrier on
+rings:     tx 1024 (cur 3 dirty 3) rx 1024 (cur 2), irq masked 0
+msi:       vector 0 deliveries 1642284
+phy mcu:   code version 0x0000 at open, 0x0000 now (r8168 expects 0x0083; SLM-OS loads no PHY code)
+reset:     last link-up rc 0
+slmos>
+[1796095474.371] $ rtl stats  (0.01 s)
+rtl stats
+rx_packets 5234735 rx_bytes 7642607868 tx_packets 7930054 tx_bytes 8227896504
+rx_errors 0 rx_crc_errors 0 rx_length_errors 0 rx_dropped 0 rx_vlan_dropped 0 rx_csum_hw_bad 0 rx_budget_stops 0
+tx_busy 2 tx_doorbell_kicks 1412628 tx_csum_offloaded 7929510 tx_sg_frames 0 tx_sg_flattened 0 tx_pend_overflow 0
+irqs 1638276 spurious 0 rx_fifo_over 0 rx_desc_unavail 0 linkchg 22 syserr 0 rx_err 0 tx_err 0
+link_up_events 15 link_down_events 7 link_resets 22 tx_no_carrier 105
+resets 1 tx_timeouts 0 rx_stalls 0 reset_failures 0 hw_flag_timeouts 0
+slmos>
+[1796095474.382] $ net status  (0.01 s)
+net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: 192.168.4.93
+    Link: connected
+    DHCP bound at: 515.409629 s (boot clock)
+    Link changes: up=15 down=14 replayed=0 driver_events=29 dhcp_restarts=0 last_ms=515380
+    RX 5234735 pkts 7642607868 bytes (dropped 0)  TX 7930749 pkts 8228939502 bytes (errors 1, ring-full retries 0)
+  Interface: usb0
+    IP Address: 192.168.4.5
+    Link: connected
+    DHCP bound at: 378.349919 s (boot clock)
+    Link changes: up=1 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=45587
+    RX 1365 pkts 219234 bytes (dropped 0)  TX 145 pkts 26781 bytes (errors 0, ring-full retries 0)
+slmos>

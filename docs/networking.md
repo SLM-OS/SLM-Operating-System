@@ -41,14 +41,21 @@ The lwIP stack is configured in `kernel/include/lwipopts.h`:
 | Option | Value | Description |
 |--------|-------|-------------|
 | `NO_SYS` | 1 | Single-threaded, polled mode |
-| `MEM_SIZE` | 256 KB | Heap for TCP send/retransmit buffers, ARP queues, HTTP/DNS state. RX no longer draws from this heap (uses `PBUF_POOL`). |
-| `PBUF_POOL_SIZE` | 64 | Number of receive packet buffers (chained for frames > 1536 B) |
+| `MEM_SIZE` | 256 KB / 4 MB | Heap for TCP send/retransmit buffers, ARP queues, HTTP/DNS state. RX no longer draws from this heap (uses `PBUF_POOL`). |
+| `PBUF_POOL_SIZE` | 64 / 1024 | Number of receive packet buffers (chained for frames > 1536 B) |
 | `PBUF_POOL_BUFSIZE` | 1536 | Size of each packet buffer |
 | `TCP_MSS` | 1460 | TCP maximum segment size (Ethernet MTU − headers) |
-| `TCP_WND` | 32×MSS (~46 KB) | Per-connection receive window. Bumped from 4×MSS in #581 for 1 GB+ transfer throughput. |
-| `TCP_SND_BUF` | 32×MSS (~46 KB) | Per-connection send buffer |
-| `TCP_SND_QUEUELEN` | 64 | Per-connection in-flight pbuf queue (sized 2×`TCP_SND_BUF`/MSS per lwip guidance) |
-| `MEMP_NUM_TCP_SEG` | 128 | Total TCP segment-buffer pool, sized for one bulk transfer + 16 telnet sessions |
+| `TCP_WND` | 32×MSS (~46 KB) / 720×MSS (1,051,200 B) | Per-connection receive window. Bumped from 4×MSS in #581; gigabit profile: >= 1 MiB with RFC 7323 scaling (shift 5), line rate up to ~8 ms RTT |
+| `TCP_SND_BUF` | 32×MSS / 720×MSS | Per-connection send buffer |
+| `LWIP_TCP_TIMESTAMPS` | 0 / 1 | RFC 7323 timestamps with PAWS (SLM-OS patch, see below) |
+| `TCP_OOSEQ_MAX_PBUFS` | none / 768 | Cap on out-of-order pbufs per connection, so reordering cannot take the whole pool |
+| `TCP_SND_QUEUELEN` | 2×`TCP_SND_BUF`/MSS (64 / 1440) | Per-connection in-flight pbuf queue (lwIP guidance) |
+| `MEMP_NUM_PBUF` | = `TCP_SND_QUEUELEN` | One reference pbuf per zero-copy `tcp_write` segment |
+| `MEMP_NUM_TCP_SEG` | `TCP_SND_QUEUELEN` + 64 | Total TCP segment-buffer pool |
+| `LWIP_NETIF_TX_SINGLE_PBUF` | 1 / 0 | Gigabit profile lets `tcp_write` reference long-lived buffers (no copy inside lwIP) |
+| `LWIP_TCP_SACK_OUT` | 0 / 1 | Receive-side SACK in the gigabit profile |
+| `LWIP_SINGLE_NETIF` | 0 | eth0 and usb0 can be up together (#25) |
+| `LWIP_CHECKSUM_CTRL_PER_NETIF` | 1 | Checksum offload per netif, from `net_driver.features` |
 | `MEMP_NUM_TCP_PCB` | 32 | Active + TIME_WAIT TCP control blocks |
 | `LWIP_TCP` | 1 | Enable TCP support |
 | `LWIP_UDP` | 1 | Enable UDP support |
@@ -56,6 +63,11 @@ The lwIP stack is configured in `kernel/include/lwipopts.h`:
 | `LWIP_DHCP` | 1 | Enable DHCP client |
 | `LWIP_SOCKET` | 0 | Disable BSD sockets (raw API only) |
 | `LWIP_NETCONN` | 0 | Disable netconn API |
+
+Where two values are given, the first is the default profile (Pi 5,
+x86-64; the pre-#25 values) and the second the gigabit profile (Jetson,
+QEMU virt). Every throughput knob is an `SLM_NET_*` macro at the top of
+`lwipopts.h` and can be overridden with `-D`; see "Throughput tuning".
 
 **RX path memory model:** every received Ethernet frame allocates from
 `PBUF_POOL` rather than the lwip heap. The 64-slot pool (≈ 96 KB BSS)
@@ -124,10 +136,15 @@ Network initialized successfully
 
 SLM-OS> net status
 Network: UP
-  Interface: sl0
-  IP Address: 10.0.2.15
-  Link: connected
+  Default route: eth0
+  Interface: eth0
+    IP Address: 10.0.2.15
+    Link: connected
+    Link changes: up=0 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=0
+    RX 412 pkts 51230 bytes (dropped 0)  TX 380 pkts 40112 bytes (errors 0, ring-full retries 0)
 ```
+
+One `Interface:` block per attached interface (eth0, usb0).
 
 ### ping
 
@@ -162,17 +179,23 @@ default output shows the DHCP-bound state:
 
 ```
 SLM-OS> ifconfig
-sl0: flags=UP,DHCP(bound)
+eth0: flags=UP,DHCP(bound),DEFAULT
      ether 52:54:00:12:34:56
      inet 10.0.2.15  netmask 255.255.255.0
      gateway 10.0.2.2
 
 SLM-OS> ifconfig dhcp
-DHCP enabled
+DHCP enabled on eth0
 
-SLM-OS> ifconfig 192.168.1.100 255.255.255.0 192.168.1.1
-IP set to 192.168.1.100
+SLM-OS> ifconfig usb0 192.168.1.100 255.255.255.0 192.168.1.1
+IP set to 192.168.1.100 on usb0
 ```
+
+`ifconfig` lists every attached interface; `ifconfig <if>` shows one.
+`dhcp` and the static form take an optional interface name first and
+otherwise act on the primary (default-route) interface. `DEFAULT` marks
+the default-route interface. Before #25 the single interface was named
+`sl0`.
 
 The DHCP status label on line one is one of:
 - `DHCP(bound)` — DHCP server answered, this IP is a lease
@@ -340,6 +363,33 @@ Completion happens later when `net_poll()` calls `tx_reap()`, which drains
 the TX used ring and frees the pool slots. Drivers that complete TX
 synchronously (e.g. an in-driver IRQ handler that clears the slot) may
 leave `tx_reap` NULL; the polling fallback only runs when it's set.
+
+**Carrier (link) handling** (#25; the contract text is in
+`kernel/include/net_driver.h`):
+
+- `init()` must not wait for carrier or autonegotiation. A boot with no
+  cable gets a working netif with the link down; auto-DHCP is deferred
+  until the first link up and never blocks the shell.
+- `link_status()` runs on every `net_poll()` under the lwIP core lock
+  (IRQs off): cheap, non-blocking, no UART, and no MMIO of a block that
+  may be unpowered. A value cached by the IRQ handler or the driver's own
+  PHY poll is the expected implementation.
+- `net_driver_link_event(bool up)` is optional: a driver calls it from any
+  context (IRQ handler included) after updating the value `link_status()`
+  returns. It only updates atomics. When carrier drops and returns between
+  two polls, the level reads "up" both times; the latched down event makes
+  `net_poll()` replay the down + up pair, so lwIP re-confirms a bound lease
+  (DHCP REBOOT) and a mid-discovery DHCP restarts.
+- On carrier down: netif link down; DHCP still discovering is paused (its
+  fallback timer stops); a bound lease is kept. On carrier up: netif link
+  up; a bound lease is re-confirmed with a fresh fallback budget (without
+  it, a lease held longer than the DHCP timeout fell back to the static
+  address on the first poll after a flap); paused or deferred DHCP starts;
+  DHCP that had timed out to the static fallback is restarted
+  (`net_set_static_ip()` cancels that).
+- Counters: `net_get_link_stats()`; `net status` prints them on a
+  `Link changes:` line. Tests: `kernel/tests/test_net_link.c` (fake driver
+  with a link-change "IRQ").
 
 The TX buffer pool is sized to allow multiple in-flight packets (currently
 16 in both VirtIO drivers — adjustable per driver). Bursts up to that depth
@@ -610,7 +660,9 @@ at its prompt doesn't. Without a background driver, SLM-OS would
 only respond to inbound traffic while actively sending.
 
 `net_pump_task_entry` in `kernel/net/lwip_slm.c` loops
-`net_poll()` + `sleep_ms(10)`. The task is spawned from `main.c`
+`net_poll()`, then `yield()` after a busy poll or `task_sleep_ms(10)`
+(ended early by `net_driver_rx_wake()`) after an idle one. The task is
+spawned from `main.c`
 at boot (guarded on `ENABLE_NETWORKING` + `!ENABLE_BOOT_TESTS`) at
 `TASK_PRIORITY_IDLE` pinned to CPU 0. Pinning matches where
 peripheral IRQs land today (virtio-mmio SPI, MACB SPI), and
@@ -776,6 +828,454 @@ QEMU_NET := -device virtio-net-device,netdev=net0 \
 | x86-64 QEMU | Implemented | VirtIO PCI | `virtio_net_pci.c` |
 | Raspberry Pi 5 | Implemented | Cadence MACB/GEM via RP1 | `macb.c` |
 | Jetson Orin Nano | Implemented | USB CDC-ECM over retained Tegra XHCI root-hub handoff | `cdc_ecm.c` + `kernel/drivers/usb/xhci/*` |
+| Jetson Orin Nano (onboard RJ45) | Implemented, UEFI-direct only (#25) | Realtek RTL8168H on Tegra234 PCIe C8, cold bring-up after UEFI-direct boot | `eth_rtl8169.c` (Jetson glue) + `eth_rtl8169_hw.c` (chip core) |
+
+### Onboard RJ45 (Jetson, RTL8168 on PCIe C8, #25)
+
+The Jetson Orin Nano Super Developer Kit's RJ45 is a Realtek RTL8168H
+(`10EC:8168`, rev `0x15`, XID `0x541`) behind Tegra234 PCIe root complex
+C8, Gen1 x1, not the Tegra EQOS MAC. Under UEFI-direct boot SLM-OS
+drives it natively, with no Linux in the boot chain: DHCP, ping, the
+multi-session TCP shell, telnet, an iperf3-protocol server and a 1 GiB
+bulk-transfer protocol run on it as `eth0`, beside the USB CDC-ECM
+adapter as `usb0` (epic #1252 item a). The quality bar is stock Jetson
+Linux (L4T 36.4.7, Realtek's out-of-tree `r8168` driver) on the same
+board: equal or better on every correctness and reliability axis, and at
+least 90 % of its iperf3 TCP throughput in both directions.
+
+UEFI tears C8 down at ExitBootServices, so SLM-OS brings it up from
+cold (BPMP power, `vpcie3v3` on GPIO PAA.05, REFCLK, PERST#, DesignWare
+host init, link training, Type 0 enumeration of bus 1, MSI-X self-test)
+before the RTL8168 driver runs; see
+[`jetson-pcie-investigation.md`](jetson-pcie-investigation.md) for the
+sequence and the root cause of the old link-training stall. On a kexec
+boot the RJ45 is refused (`PCIE_C8_REFUSED_KEXEC`, -21) and only `usb0`
+is available.
+
+| Part | State |
+|---|---|
+| PCIe C8 cold bring-up | ✅ L0 on 10/10 cold boots (C1) and on 10/10 cold + 10/10 warm boots (C4); MSI-X 500/500 per boot |
+| RTL8168 driver: MAC, PHY, rings, MSI-X, recovery | ✅ 1000/full, EEE as r8168, MAC registers match the Linux dump; passed blind critic round 4 and slmos-review round 6 (C2) |
+| lwIP netifs, route policy, DHCP, ping, TCP shell, telnet | ✅ eth0 beside usb0; eth0 default route while leased |
+| iperf3-protocol server, 1 GiB bulk protocol, throughput against Linux | ✅ TCP and UDP at or above the Linux reference; 1 GiB to-DUT about 0.2 % behind the Linux best case (Linux 9.127-9.320 s by boot; table below) |
+| Guards, kexec refusal, carrier contract, cable-absent boot | ✅ (C4); kexec refused 3/3 with -21 |
+| Link flap (operator cable pull) | ☐ fix for the TX stall after link loss landed and measured with `rtl linkflap`; the operator re-test on the final image is pending |
+| Host checks and QEMU suites | ✅ `make check-pcie-c8-cold-order`, `make check-c8-guard`; `test_pcie_tegra_cold`, `test_c8_guard`, `test_rtl8168_ring`, `test_rtl8168_hw`, `test_net_link`, `test_netif_multi`, `test_tcp_paws`, `test_iperf3`, `test_bulk_xfer`, `test_efi_reloc` |
+
+#### Measured against Linux (jetson-nano-2, same switch and server)
+
+Server: test-pc (Ubuntu, iperf3 3.16), driven from the server for both
+operating systems; SLM-OS with `ifconfig usb0 down`, Linux with Wi-Fi
+and the USB adapter down, so only the RJ45 carries traffic. SLM-OS
+numbers are from `docs/evidence/nic-25/slmos/c3/bundle.json` (C3
+iteration 3: TCP timestamps on, 1 MiB window) and
+`slmos/c4/bundle.json`, and the 1 GiB re-measurement from
+`docs/evidence/nic-25/final/slmos/bulk_fix/` (C3 iteration 5, after the
+bulk tool stopped clamping its send buffer); Linux numbers from
+`docs/evidence/nic-25/linux-reference/bundle.json`, and the Linux 1 GiB
+to-DUT rerun with the fixed tool from
+`docs/evidence/nic-25/linux-reference/raw/bulk_fixed_tool/`.
+
+| Axis | SLM-OS | Linux |
+|---|---|---|
+| Cold boots linked at 1000 Mb/s | 10/10 | 10/10 |
+| Power-on to first ping (median) | 47.25 s | 61.05 s |
+| iperf3 TCP DUT-RX, 60 s | 941.5 Mbit/s, 0 retransmits | 941.4 Mbit/s, 0 retransmits |
+| iperf3 TCP DUT-TX, 60 s | 940.6 Mbit/s, 0 retransmits | 931.5 Mbit/s, 0 retransmits |
+| iperf3 UDP -b 950M DUT-RX | 950.0 Mbit/s, 0 % loss | 950.0 Mbit/s, 0 % loss |
+| iperf3 UDP -b 950M DUT-TX | 950.0 Mbit/s, 0 % loss | 926.0 Mbit/s, 0 % loss (3069 datagrams lost in the omitted warm-up intervals) |
+| 1 GiB to / from DUT, sha256 checked | 9.139 s / 9.185 s, match (iteration 3); `bulk_fix/`, 3 runs, fixed tool: 9.140-9.147 s / 9.142-9.143 s, match; to-DUT about 0.2 % behind the Linux best case | to-DUT 9.127-9.320 s by boot: 9.127 s (`bundle.json`, old tool; the bar) and 9.320 s median of 10 (one 9.134 s) on a later boot with the fixed tool (`bulk_fixed_tool/`; the same boot gave 9.327 s with the old tool); from-DUT 9.172 s (`bundle.json`) and 9.143 s (`bulk_fixed_tool/`); all match |
+| ping -c 1000 -i 0.05: loss, p50 / p99 / max | 0 %, 0.212 / 0.230 / 0.266 ms | 0 %, 0.530 / 0.543 / 0.591 ms |
+| DHCP DISCOVER to ACK, x10 median | 0.032 s | 0.036 s (on the wire, `dhcp_10_wire.jsonl`) |
+| NIC error counters after the bench | 0 | 0 |
+| Link flap, replug to first ping | before the fix 5.58-5.98 s (5/5 recovered); re-test pending | 0.85 s median (5/5 recovered) |
+
+The 90 % floors were 847.3 Mbit/s (TCP DUT-RX) and 838.4 Mbit/s (TCP
+DUT-TX). CPU is not comparable as reported: SLM-OS's iperf3
+`remote_total` is whole-system busy time (TCP DUT-RX 77.7 %, DUT-TX
+30.8 % of one CPU), Linux's is the iperf3 process alone (21.6 % and
+3.1 %, with TSO and SG on); a whole-system Linux figure is scheduled for
+the final run. Offload capability and CPU per byte are judged but are
+not pass/fail floors for #25.
+
+#### RTL8168 driver (`eth_rtl8169_hw.c`, `eth_rtl8169.c`)
+
+- **Init sequence:** Realtek r8168 8.053.00 `CFG_METHOD_30` (TxConfig
+  `0x57100F80`, r8169 `VER_46`): exit OOB, hw init, EPHY, PHY parameters,
+  EEE (MAC + PHY, MMD 7.60 = 100TX|1000T), hw config, start, autoneg
+  10/100/1000 + pause. Realtek's MAC MCU patch and PHY RAM code are not
+  shipped (#1301): after a cold UEFI-direct boot the PHY runs its ROM
+  code (PHY MCU code `0x0000`); `0x0083` appears only on a warm reboot
+  after Linux's r8168 loaded it. A 5+5-boot A/B found no axis worse with
+  the ROM code: link-up 3637 ms both, 200-ping p50 0.206 vs 0.216 ms,
+  first TX after a PHY flap 42 vs 46 ms (median), 0 resets
+  (`docs/evidence/nic-25/slmos/c2/raw/phy_rom_vs_ram.txt`).
+- **Interrupts:** MSI-X vector 0 through the DesignWare iMSI-RX,
+  IntrMask `0x013F` (r8168's `0x0115` plus LinkChg, RxErr, TxErr). The
+  handler acks, masks until `recv()`/`tx_reap()` find the RX ring empty,
+  notes PHY link edges and wakes `net_pump`. RX drops for lack of buffers reach
+  `net_stats_rx_no_buffers_inc()` from `tx_reap()`.
+- **Offloads:** TX checksums (IPv4 header, TCP/UDP over IPv4; the
+  descriptor IPv6 path is compiled and host-tested but unused, lwIP is
+  IPv4-only, so `tx-checksum-ipv6` reads `off [fixed]`;
+  the driver seeds the pseudo-header sum like Linux's CHECKSUM_PARTIAL,
+  in its own copy of the header segment), `NET_DRV_F_TX_CSUM_*`. RX: the
+  NIC checks every frame and frames it flags bad are dropped; the stack
+  skips only the IPv4 header check (`NET_DRV_F_RX_CSUM_IP`), because the
+  NIC cannot check TCP/UDP inside IP fragments and the contract has no
+  per-packet flag. Scatter-gather TX (`send_sg`: payload pbufs cleaned by
+  VA and DMAed in place on FirstFrag/LastFrag descriptors, released at TX
+  completion) is implemented and host-tested but not advertised
+  (`RTL_TX_SG` 0, #1302): on jetson-nano-2 it gave 713 Mbit/s TCP DUT-TX
+  at 95 % of a CPU with the ring full, the copy path 940.6 Mbit/s at
+  27.6 %. No TSO
+  (lwIP builds no segment above the MSS), no TX VLAN insertion (lwIP is
+  built without VLAN). `rtl ethtool` reports these as fixed, not
+  switchable: `scatter-gather: off [fixed]`, `tcp-segmentation-offload:
+  off [fixed]`, `tx-vlan-offload: off [fixed]` and `rx-vlan-offload: on
+  [fixed]`.
+- **VLAN:** CPlusCmd RxVlan is on (`0x2061`, as Linux), so the NIC strips
+  802.1Q tags into the descriptor. SLM-OS has no VLAN interfaces: frames
+  with a VID other than 0 are dropped and counted (`rx_vlan_dropped`);
+  priority-tagged frames (VID 0) are delivered as untagged. A
+  priority-tagged frame that carries an inner 802.1Q tag (QinQ) is
+  delivered with the inner tag still in it, and lwIP drops it (unknown
+  ethertype 0x8100). Measured with a VLAN 5 interface on test-pc: 0
+  replies, `rx_vlan_dropped` 0 -> 11 (`slmos/c2/raw/vlan5_from_test_pc.txt`).
+- **Wake-on-LAN:** not supported: no suspend or shutdown path keeps the
+  NIC in D3 with PME. The open disarms what firmware armed (Config3
+  LinkUp/Magic, Config5 UWF/MWF/BWF, ERI 0xDE bit 0) and `rtl ethtool`
+  reports `Supports Wake-on: d`, `Wake-on: d`.
+- **Diagnostics:** `rtl status` prints the live TxConfig, the carrier and
+  the time from the driver's open to the first carrier (`link-up:`).
+  `rtl phy` reads BMSR (1) and ANER (6) twice and reports the second
+  read, so the latched link-down and page-received bits do not show
+  stale state. `rtl speed 1000|100|10|auto` (test only) restarts
+  autonegotiation advertising one full-duplex mode.
+- **DMA:** rings and tally block in the NC region, packet buffers
+  cacheable with DC CVAC / CIVAC.
+- **C8 power:** every BAR2 access is bracketed by
+  `tegra_pcie_c8_access_begin()/_end()`, which opens only once a cold
+  run enumerated the NIC and passed the MSI-X self-test (not after
+  `c8 up noenum|noirq`, a retrain or a failed enumeration). C8
+  power-off, host init and retrain clear the flags and wait for open
+  brackets before PERST#; after 200 ms they refuse with
+  `TEGRA_PCIE_ERR_BUSY` and leave C8 up. Held TX segments go back to
+  lwIP only once the endpoint is quiesced (PERST# and clocks off) or
+  after the next open's chip reset. After `c8 up` the `rtl_watch` task
+  re-opens the chip (C8 generation counter, `rtl_reopen_decide`: one
+  attempt per generation, retries 200 ms apart doubling up to 5 s, at
+  most 6 attempts); a chip left down or dead at the same generation is
+  re-opened too (at most 6 times per generation; 10 min running or
+  resetting without a death forgives earlier re-opens), and `rtl reset`
+  forces another round.
+- **Carrier (r8168 `rtl8168_check_link_status`):** on link down the
+  driver closes the TX path at once (`send()` returns
+  `NET_E_LINK_DOWN`, counted as `tx_no_carrier`), reports the carrier
+  down, and the next `rtl_watch` step clears the rings with a chip reset,
+  as r8168's `link_down_patch` does. On link up the watch step resets,
+  configures and starts the MAC again with the link up, writes the duplex
+  into TxConfig, then opens the TX path and reports the carrier up
+  (`link_on_patch`: `rtl8168_hw_config`, which resets the MAC, and
+  `hw_start`, then `netif_carrier_on`). Both resets count in
+  `link_resets`, not `resets`. Without the link-up restart the 8168 sent
+  nothing after a link loss until the 5 s TX timeout reset it, even with
+  the ring cleared and nothing posted during the outage (operator flap
+  test, #25: 5.6 s from re-plug to the first ping, `tx_timeouts` 1 per
+  re-plug; `rtl linkflap` on jetson-nano-2: the same with only the
+  carrier gate and the link-down reset). With the restart, `rtl linkflap`
+  (PHY power-down, 3000 ms x5 and 20000 ms x1) shows the first TX 2-10 ms
+  after the carrier opens (2-61 ms after PHY link), 0 resets and 0 TX timeouts
+  (`slmos/c2/raw/linkflap.txt`, before/after files alongside). `rtl
+  linkflap <ms> [tx <n>]` drops the carrier by powering the PHY down and
+  times the recovery. The operator cable-pull re-test on the final image
+  is still pending.
+- **Recovery (`rtl_watch`, 100 ms):** TX timeout (5 s with the NIC
+  owning a descriptor and the carrier up), RX stall (FIFO overflow / no
+  descriptors for 1 s while the NIC owns the ring head), SYSErr: chip
+  reset in task context (MAC stopped before the rings are re-armed; a
+  stuck CmdReset marks the device failed).
+- **Shell:** `rtl [status|stats|counters|regs|phy|mmd|eee|ethtool|dump|reset|linkflap|speed]`; output is formatted under a
+  short C8 bracket and printed after it;
+  `rtl dump` feeds `docs/evidence/nic-25/tools/c2_capture.py`.
+
+Evidence (SLM-OS and Linux bundles in the same format) lives under
+`docs/evidence/nic-25/` (index: `docs/evidence/nic-25/README.md`).
+The network bench bundle is `docs/evidence/nic-25/slmos/c3/` (raw files
+named as in the Linux reference, plus `tuning-log.md`).
+
+#### Interfaces and routing
+
+One lwIP netif per registered driver class (`enum net_if_class`,
+`net_driver.h`), all up together:
+
+| Name | Class | Driver | Fallback address when DHCP times out |
+|------|-------|--------|--------------------------------------|
+| `eth0` | `NET_IF_ETH` (default for a driver that sets no `.iface`) | Jetson RJ45 (RTL8168), Pi 5 MACB, QEMU/x86 virtio-net | 10.0.2.15/24 if it attached first |
+| `usb0` | `NET_IF_USB` | USB CDC-ECM adapter | 10.0.2.15/24 if it attached first, else none |
+
+- **Registration and hot plug.** A driver registered before `net_init()`
+  attaches there; one registered later (CDC-ECM after a late USB
+  enumeration on Jetson) is initialised outside the lwIP core lock and
+  attached by the next `net_poll()`. A netif never changes to another
+  class's driver, so a late CDC-ECM registration cannot take over eth0.
+  `net_unregister_class()` detaches a netif (lease released).
+- **DHCP on both.** Each netif runs its own DHCP client with the auto-DHCP
+  rules above (deferred until carrier, fallback after the timeout, retry
+  on the next carrier up). Only the first netif to attach gets the
+  10.0.2.15 placeholder, so two netifs never share an address.
+- **Carrier per netif.** The #25 carrier contract holds per netif:
+  `link_status()` is read for each attached netif on every poll, and
+  `net_driver_link_event_from(drv, up)` latches on the netif of `drv`
+  (`net_driver_link_event(up)` is the eth0 shorthand). Counters per netif:
+  `net_get_link_stats_if()`, `net status`.
+- **Default route.** Re-evaluated on every `net_poll()`; each change prints
+  `net: default route via <if> (gw ...)`. Rank (higher wins, eth0 wins
+  ties): 4 = carrier and a DHCP lease or an address set with
+  `ifconfig <if> <ip> ...`; 3 = carrier and another address (DHCP
+  fallback); 2 = carrier, no address; 1 = attached without carrier. So
+  the RJ45 is preferred whenever its link is up and leased, and USB takes
+  over when the cable is pulled.
+- **Source routing.** `LWIP_HOOK_IP4_ROUTE_SRC` (`slm_ip4_route_src()`):
+  traffic from a socket bound to a netif's address (every accepted TCP
+  connection) leaves through that netif while it has carrier, even when
+  both netifs sit on the same subnet (the Jetson lab LAN). Unbound sends
+  to the default netif's subnet use the default netif.
+- **Taking one out of use.** `ifconfig <if> down` releases that
+  interface's lease, takes its netif down and out of the route choice and
+  discards its frames; `ifconfig <if> up` brings it back with DHCP. The
+  bench runs with `ifconfig usb0 down` so only the RJ45 carries traffic.
+- **Attach exactly once.** `net_init()` (shell) and `net_poll()`
+  (net_pump) can both reach the attach step; a slot is claimed under the
+  core lock before the driver's `init()` runs, so `init()` runs once and
+  a concurrent caller skips it (`test_attach_inits_driver_once`). eth0
+  gets the 10.0.2.15 placeholder whenever it has a driver, even when usb0
+  finishes attaching first.
+- **TTL.** `IP_DEFAULT_TTL` is 64 (lwIP's default is 255), as Linux sends.
+- **TCP timestamps and PAWS (gigabit profile).** At 1 Gb/s the sequence
+  space wraps in ~34 s, under 2*MSL, so old duplicates must be rejected
+  by timestamp. lwIP 2.2 only echoes TSval; SLM-OS patches
+  `kernel/lib/lwip/src/core/tcp_in.c` (blocks marked `SLM-OS #25 PAWS`)
+  to drop, with an ACK, any segment whose TSval is older than TS.Recent
+  (RFC 7323 5.3), ignoring a TS.Recent older than 24 days (5.5). The
+  test is `slm_tcp_paws_reject()` in `kernel/include/tcp_paws.h`
+  (`test_tcp_paws.c`). RTT is still sampled by lwIP's one-segment timer,
+  not from TSecr (RTTM): #1300. Timestamps are negotiated only when the
+  peer's SYN carries them (Linux does by default); each segment then
+  carries 12 option bytes, so the MSS seen by the peer is 1448.
+- **DHCP timing.** `net dhcpbench <if> [n]` releases the lease and times
+  a fresh exchange n times. Each line is
+  `{"try":N,"dhcp_s":X,"addr":"...","discover_us":..,"offer_us":..,"request_us":..,"ack_us":..,"bound_us":..}`:
+  the phases are microseconds after `dhcp_start()`, taken when the
+  DISCOVER/REQUEST frame is handed to the driver and when the OFFER/ACK
+  frame comes up from it (a frame parser runs only while a measurement is
+  armed); `dhcp_s` is DISCOVER to ACK, the Linux reference's on-the-wire
+  definition, or start to bound if a phase was not seen. The bench file
+  is `dhcp_10_wire.jsonl`. It releases the lease, so run it from the
+  serial console, not over a telnet session on that interface.
+- **Listeners.** telnetd, the telemetry feed, sshd, iperf3d and bulk bind
+  `IP_ADDR_ANY`, so they answer on every interface.
+- **Wake hook.** `net_pump` sleeps 10 ms after an idle poll; a driver with
+  an RX interrupt calls `net_driver_rx_wake()` from the handler (IRQ-safe:
+  a counter plus `task_sleep_wake`) so the next poll runs at once.
+  `net_pump` also stays in its fast `yield()` cadence while frames are
+  being sent, not only received. A wake that lands before the pump sleeps
+  is not lost (`test_pump_wake_not_lost`). `net pump [poll|wake]` shows
+  the yield/sleep/wake counters and switches the cadence; "wake"
+  (re-poll only after RX) was measured on jetson-nano-2 and saves nothing
+  for TCP while spinning the UDP sender, so "poll" is the default
+  (`docs/evidence/nic-25/slmos/c3/tuning-log.md`, iteration 3). A
+  NAPI-style conversion therefore has nothing to save: in "poll" mode the
+  pump already sleeps until the MSI-X wake whenever a poll finds no work
+  (6.2 M sleeps and 6.6 M interrupt wakes over the A/B; "wake" raised the
+  UDP sender from 26.3 % to 73.6 % of a CPU). The CPU cost of the RJ45
+  path is per-packet work (two RX copies, a DMA invalidate per buffer,
+  software TCP/UDP checksums since RX offload covers only the IPv4
+  header), not idle spinning.
+- **No carrier on TX.** A driver returning `NET_E_LINK_DOWN` from send
+  drops the frame and counts it in `tx_no_carrier` ("no-carrier drops" in
+  `net status`), not as a TX error; TCP retries from its RTO timer.
+
+Tests: `kernel/tests/test_netif_multi.c` (route policy table, hot attach,
+per-netif carrier and counters, source routing, detach, wake hook, a full
+TX ring counted as a retry), `test_cdc_ecm.c`
+(`test_cdc_registers_usb_class_beside_eth`).
+
+#### iperf3 server
+
+`kernel/net/iperf3_proto.c` (wire protocol, pure) and
+`kernel/net/iperf3d.c` (lwIP glue) implement the server side of the
+iperf3 3.x protocol: 37-byte cookie, length-prefixed JSON parameters and
+results, the state bytes, TCP data streams (cookie per stream), the UDP
+"9876"/"6789" handshake, `-R`, `-O` omit accounting (results cover the
+span after the omit period, as `iperf3 -s` reports them), `-n`/`-k` for a
+sending server, ACCESS_DENIED for a second client, SERVER_ERROR for
+unsupported options (`--bidir`, SCTP, UDP `-P` > 1, TCP `-P` > 4, blocks
+over 128 KB). The stock client is run exactly as for Linux:
+
+```
+SLM-OS> iperf3 -s                 # or: iperf3d start [port]
+server$ iperf3 -c <dut> -t 60 -O 2 -J
+server$ iperf3 -c <dut> -t 60 -O 2 -J -R
+server$ iperf3 -c <dut> -t 60 -O 2 -J -u -b 950M
+server$ iperf3 -c <dut> -t 60 -O 2 -J -u -b 950M -R
+SLM-OS> iperf3d status            # last test, bytes, Mbit/s, retransmits, UDP loss
+```
+
+Data path: a TCP receiver frees each pbuf and calls `tcp_recved` in the
+recv callback; a TCP sender queues zero-copy `tcp_write`s from one
+static 128 KB buffer, refilled from the sent callback and from
+`iperf3d_poll()` (net_poll, core lock); a UDP sender paces datagrams to
+the client's `-b` from `iperf3d_poll()`, at most 64 per poll. Nothing
+prints per packet. Fields of the results the server returns (the client prints them as
+`remote_*` and `*_tcp_congestion`):
+
+- `cpu_util_total` / `cpu_util_system` (client: `remote_total`,
+  `remote_system`): whole-system busy time during the test, from the
+  scheduler's per-CPU tick accounting (CONFIG_AI_SCHEDULER builds, the
+  Jetson and Pi 5 default): non-idle ticks summed over all CPUs divided
+  by one CPU's wall ticks, a percentage of one CPU. It includes net_pump,
+  interrupt time and every other task, unlike Linux's figure, which is
+  the iperf3 process's own user + system time. Builds without the
+  accounting report 0.
+- `cpu_util_user` (`remote_user`): 0, because all SLM-OS code runs in the
+  kernel.
+- `congestion_used`: "reno" on TCP tests. lwIP's congestion control is
+  Reno with RFC 3465 byte counting: slow start, congestion avoidance,
+  fast retransmit after three duplicate ACKs, and fast recovery that ends
+  on the first new ACK (no NewReno partial-ACK handling); Linux names
+  that algorithm "reno".
+- `jitter` (UDP into the server): RFC 3550 interarrival jitter from
+  nanosecond arrival times (the platform counter) against the client's
+  microsecond send stamps, kept as 16 x J in fixed point (no truncation
+  bias) and reported to the picosecond.
+- `retransmits` (TCP out of the server): sampled per poll from lwIP's RTO
+  count and fast-recovery entries (lwIP keeps no per-connection total),
+  so the evidence corroborates them from the peer (capture and `ss -ti`,
+  `raw/tcp_dut_tx_server_view.txt`).
+
+Timeline and counts as the stock client reports them (all checked
+against a stock `iperf3 -s` 3.16 on the same host):
+
+- The server sends TEST_START and TEST_RUNNING back to back once every
+  stream is connected, as `iperf_run_server()` does, and starts its omit
+  timer then. With `-O 2` the stock 3.16 client sometimes reports one
+  omitted interval followed by a merged ~2 s interval that is not marked
+  omitted: its omit timer and its periodic stats timer expire in the same
+  tick, and when the omit timer runs first it resets the interval. This
+  is client-side: against a stock 3.16 server on localhost it happened in
+  9 of 12 UDP runs, 8 of 12 UDP `-R` runs and 10 of 12 TCP runs (3 s
+  tests).
+- UDP into the server: the client counts packets after its own omit
+  instant, the server after its own (when it sent TEST_START, one-way
+  delay earlier), so the server's post-omit count is higher by about
+  one-way delay x packet rate (9 packets is ~110 us at 950 Mb/s; 24 is
+  ~300 us including the client's TEST_START handling). Stock servers do
+  the same: `iperf_run_server()` starts its omit timer when it sends
+  TEST_START. The server cannot see the client's omit instant, so the
+  window is not shifted. Loss is not affected: `errors` (the client's
+  lost_packets) comes from sequence-number gaps (highest sequence seen
+  minus packets received, minus reordered arrivals), exactly as
+  `iperf_udp_recv()` computes it, not from comparing the two counts.
+- UDP out of the server (`-R`): the server keeps sending until it reads
+  TEST_END; datagrams sent after the client stopped counting are counted
+  as sent but never as received or lost (loss is computed from sequence
+  gaps among received datagrams). 73 packets is ~0.9 ms at 950 Mb/s.
+  A stock server on localhost showed the same (22,330 sent, 22,321
+  received, 0 lost). CMake `NET_IPERF3D_AUTOSTART=ON`
+starts it at boot (default OFF). Verified in QEMU against a stock iperf3
+3.16 client over user-mode networking (all four modes, JSON results
+accepted). Tests: `kernel/tests/test_iperf3.c`, built on control-channel
+captures of iperf3 3.16 talking to itself.
+
+#### Bulk transfer (1 GiB axis)
+
+`kernel/net/bulk_xfer.c` is the DUT side of
+`docs/evidence/nic-25/tools/bulk_xfer.py` (the same protocol the Linux
+reference used):
+
+```
+SLM-OS> bulk listen [MiB]          # store on TCP 5002; default 1024 MiB on Jetson
+server$ python3 bulk_xfer.py send <dut> /tmp/nic25_1g.bin   # -> sha_match
+server$ python3 bulk_xfer.py recv 300 &                     # listens on 5003
+SLM-OS> bulk send <server>         # sends the stored bytes back
+SLM-OS> bulk status                # bytes, us, Mbit/s, sha256
+SLM-OS> bulk free                  # release the store
+```
+
+`bulk listen` allocates the store as 2 MiB PMM blocks (no contiguous
+gigabyte needed) before it listens. The receive callback only copies;
+a `bulk_sha` task on the last CPU hashes behind the receive cursor, so
+when the server shuts down its write side the reply
+`"<sha256-hex> <byte-count>\n"` follows as soon as the hash catches up.
+`bulk send` sends from the store with zero-copy `tcp_write` and closes
+after the last ACK. One transfer at a time; a transfer larger than the
+store is aborted ("store full"). While `bulk listen` or `bulk free` is
+growing or releasing the store (outside the lwIP core lock), incoming
+connections, `bulk send` and a second `bulk listen`/`bulk free` are
+refused as busy, and the hash task's busy flag and the job flag form a
+sequentially consistent handshake, so no path reads or writes a freed
+block. `bulk free` also refuses (listener stopped, store kept) while a
+transfer that started after its stop is running or the hash task has
+not left the store within 1 s, and a `bulk listen` whose grow runs out
+of memory frees only the blocks it added.
+Tests: `kernel/tests/test_bulk_xfer.c` (reply line, block-crossing store
+writes, listener alloc/free, refusals during a resize, hash-task
+quiesce timeout, failed grow keeps the store).
+
+#### Throughput tuning
+
+Gigabit profile (`SLM_NET_PROFILE_GIGABIT`, Jetson and QEMU virt) in
+`kernel/include/lwipopts.h`: `SLM_NET_TCP_WND_SEGS` 720,
+`SLM_NET_TCP_SND_BUF_SEGS` 720, `SLM_NET_WND_SCALE` 5, `SLM_NET_TCP_TIMESTAMPS` 1,
+`SLM_NET_PBUF_POOL_SIZE` 1024, `SLM_NET_OOSEQ_MAX_PBUFS` 768, `SLM_NET_MEM_SIZE` 4 MB,
+`SLM_NET_TX_SINGLE_PBUF` 0, `SLM_NET_TCP_SACK_OUT` 1, `SLM_NET_TCP_MSS`
+1460; each can be overridden with `-D`. Pi 5 and x86-64 keep the pre-#25
+values until re-measured on their hardware.
+
+What the NIC driver has to provide for the window to turn into
+throughput: an RX ring that holds what the peer sends between two
+`net_poll()` drains (at 1 Gb/s, 256 descriptors are ~3 ms), a TX ring
+deep enough that `send()` rarely returns `NET_E_BUSY` (counted as
+"ring-full retries" in `net status`, not as errors; TCP retries at once
+from the next fill), `net_driver_rx_wake()` from the RX interrupt, and,
+optionally, checksum offload through `net_driver.features`
+(`NET_DRV_F_*`, contract in `net_driver.h`): lwIP then stops generating
+or checking that checksum on that netif only. A driver with `send_sg`
+receives each frame as its pbuf chain (up to `NET_TX_MAX_SEGS` segments)
+instead of one flattened copy; returning `NET_TX_HELD` keeps the chain
+referenced until the driver calls `net_driver_tx_release()` from
+`tx_reap()` (`test_scatter_gather_send`).
+
+On jetson-nano-2 the default gigabit profile, the RTL8168 driver's
+1024/1024 rings, a 64-frame RX budget per poll and the MSI-X wake already
+exceed the Linux reference (table above); no knob was changed for the
+bench (`docs/evidence/nic-25/slmos/c3/tuning-log.md`).
+
+CPU cost of the receive path: `net_poll()` receives each frame straight
+into a `PBUF_POOL` pbuf (the old path copied it through a static buffer
+first), lwIP's checksum is `slm_chksum` (64-bit words, four per loop)
+and lwIP's `MEMCPY`/`SMEMCPY` and the bulk store use `slm_memcpy`
+(8-byte words, RAM only; the kernel `memcpy` copies byte by byte). Both
+live in `kernel/net/slm_chksum.c` and are checked against the reference
+algorithm in `test_tcp_paws.c`. On jetson-nano-2 they cut CPU 0 during
+a 1 GiB bulk receive from about 85% to about 70%. `net rx [direct|copy]`,
+`net chksum [fast|ref]` and `net memcpy [fast|byte]` switch each one at
+run time for A/B runs; `bulk status` prints CPU 0 and all-CPU use for
+the last receive (AI scheduler builds; "n/a" without the scheduler's
+tick counters or before a receive completes). While the pool is empty,
+`pbuf_pool_err` counts one per drain-loop pass per interface (the driver
+API has no "frame pending" op, so the direct path allocates first), plus
+one per dropped frame (also counted in `rx_dropped`). Tests:
+`test_net_rx_direct_path`.
+
+The bulk sender must leave its socket send buffer to Linux autotuning.
+An explicit `SO_SNDBUF` is clamped to `net.core.wmem_max` (212992 on a
+stock host) and disables autotuning; with that ~416 KB buffer the
+sender's per-chunk file read and hash left the socket empty once per
+MiB in about half the runs (9.4-9.6 s per GiB instead of 9.13 s, with the
+receiver's 1 MiB window open throughout). `tools/bulk_xfer.py` no longer
+sets it (tuning-log.md, iteration 5).
 
 ### USB networking (Jetson, shipped path + archived bring-up)
 
@@ -1351,7 +1851,7 @@ Pi 5 / Jetson lab images.
 ## Future Work
 
 - **Pi 5 NIC driver**: RP1 gigabit Ethernet driver
-- **Jetson NIC driver**: Realtek/Intel NIC for Orin Nano Devkit
+- **Jetson onboard RJ45 follow-ups**: PHY RAM code (#1301), faster scatter-gather TX (#1302), TCP RTT from timestamps (#1300)
 - **TCP server**: Accept incoming connections
 - **HTTP client**: Download model updates
 - **mDNS**: Zero-configuration discovery
@@ -1362,4 +1862,4 @@ roadmap.
 
 ---
 
-*Last updated: 26 April 2026*
+*Last updated: 30 November 2026*

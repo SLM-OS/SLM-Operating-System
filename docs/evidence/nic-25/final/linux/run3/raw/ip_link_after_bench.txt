@@ -1,0 +1,24 @@
+5: enP8p1s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq state UP mode DEFAULT group default qlen 1000
+    link/ether 3c:6d:66:b5:49:08 brd ff:ff:ff:ff:ff:ff
+    RX:   bytes  packets errors dropped  missed   mcast           
+    16341529582 11063796      0       0       0     165 
+    RX errors:    length    crc   frame    fifo overrun           
+                       0      0       0       0       0 
+    TX:   bytes  packets errors dropped carrier collsns           
+    16176850871 12211689      0       0       0       0 
+    TX errors:   aborted   fifo  window heartbt transns
+                       0      0       0       0       2 
+NIC statistics:
+     tx_packets: 12211690
+     rx_packets: 11063796
+     tx_errors: 0
+     rx_errors: 0
+     rx_missed: 0
+     align_errors: 0
+     tx_single_collisions: 0
+     tx_multi_collisions: 0
+     unicast: 11062531
+     broadcast: 1100
+     multicast: 165
+     tx_aborted: 0
+     tx_underrun: 0

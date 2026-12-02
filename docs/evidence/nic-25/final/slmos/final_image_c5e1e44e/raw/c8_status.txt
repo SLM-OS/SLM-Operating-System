@@ -1,0 +1,21 @@
+### c8 status @1796165985.898
+c8 status
+  boot:        UEFI-direct
+  powered:     1  link_up: 1  msi_vec0_count: 574
+  BPMP:        PCIEX4CA pg=1 (rc=0)  PEX2_C8_CORE clk=1 (rc=0) rate=250000000 (rc=0)
+  DT:          found=1 lanes=2 speed=3 vpcie3v3=VDD_3V3_PCIE gpio=PAA.05 (line 5, base 0xc2f18a0, active-high) rc=0
+  vpcie3v3:    ENABLE_CONFIG=0x00000003 OUTPUT_CONTROL=0x00000000 OUTPUT_VALUE=0x00000001 INPUT=0x00000000
+  PAA.05 pad:  0x0000c000
+  last run:    rc=0 (ok) step=done bpmp=0
+  supply:      was_on=1 driven=1
+  pinmux:      before=0x00003800 after=0x00001804
+  link:        LTSSM=0x11 APPL_DEBUG=0x00000088 LINK_STATUS=0x00000003 LnkSta=0x3011
+  ids:         rc=0x229c10de ep=0x816810ec core_clk=250000000 Hz
+  timing:      perst_release=40494740 us l0=40594740 us (+100 ms) counter=1268585670
+  BAR2:        0x3528004000 size 0x1000 MEM
+  BAR4:        0x3528000000 size 0x4000 MEM
+  msi:         addr=0x80d42000 irq_rc=0 first=1 (6951 us) burst=500/500 lat_ns min=14016 med=20000 p99=20992 max=21984
+  intr:        spi356=0 aer_root_errors=0
+  timeline s: efi_entry=25.893 efi_exit=33.930 kernel_entry=33.947 c8_start=40.380 c8_powered=40.494 perst_deassert=40.494 l0=40.594
+  APPL:        CTRL=0x009490e0 DEBUG=0x00000088 PINMUX=0x00001805 LINK=0x00000003
+slmos> 

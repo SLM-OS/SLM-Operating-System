@@ -1,0 +1,37 @@
+### rtl stats @1796121267.168
+rtl stats
+rx_packets 176 rx_bytes 22899 tx_packets 16 tx_bytes 1770
+rx_errors 0 rx_crc_errors 0 rx_length_errors 0 rx_dropped 0 rx_vlan_dropped 0 rx_csum_hw_bad 0 rx_budget_stops 0
+tx_busy 0 tx_doorbell_kicks 0 tx_csum_offloaded 5 tx_sg_frames 0 tx_sg_flattened 0 tx_pend_overflow 0
+irqs 191 spurious 0 rx_fifo_over 0 rx_desc_unavail 0 linkchg 1 syserr 0 rx_err 0 tx_err 0
+link_up_events 1 link_down_events 0 link_resets 1 tx_no_carrier 0
+resets 0 tx_timeouts 0 rx_stalls 0 reset_failures 0 hw_flag_timeouts 0
+slmos> 
+### rtl counters @1796121267.171
+rtl counters
+# synthesised: driver counters in the ip -s -s link layout, then the NIC tally in the ethtool -S layout, read 40 us apart; the tally also counts frames still in the RX ring or not yet reaped; n/a = not tracked
+3: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc none state UP mode DEFAULT group default qlen 1024
+    link/ether 3c:6d:66:b5:49:08 brd ff:ff:ff:ff:ff:ff
+    RX:   bytes  packets errors dropped  missed   mcast
+    22979 177 0 0 0 2
+    RX errors:    length    crc   frame    fifo overrun
+                  0 0 0 0 n/a
+    TX:   bytes  packets errors dropped carrier collsns
+    2360 17 0 0 n/a 0
+    TX errors:   aborted   fifo  window heartbt transns
+                 0 0 n/a n/a 1
+NIC statistics:
+     tx_packets: 17
+     rx_packets: 177
+     tx_errors: 0
+     rx_errors: 0
+     rx_missed: 0
+     align_errors: 0
+     tx_single_collisions: 0
+     tx_multi_collisions: 0
+     unicast: 16
+     broadcast: 159
+     multicast: 2
+     tx_aborted: 0
+     tx_underrun: 0
+slmos> 

@@ -98,14 +98,14 @@ is recorded in
 | Component | Details |
 |-----------|---------|
 | Board | Jetson Orin Nano Super Developer Kit |
-| Status | 🟢 Working lab install (hostname `gradient-desktop`); boots to the Linux login prompt in about 65 s |
+| Status | 🟢 Working lab install. Since 2026-11-30 (#25) a cold boot or plain power cycle boots UEFI-direct SLM-OS from the NVMe ESP (`slmos>` with eth0 and usb0 leased in about 47 s). SD Linux (hostname `gradient-desktop`; about 65 s from power-on to login when it was the default boot, plus the F11 prompt and menu now) is reached only through F11 → "UEFI SD Device" |
 | QSPI firmware | UEFI 36.4.7; patched BL31 (`tools/tfa-patches/0004-*`, built 2026-05-09) |
 | Linux | JetPack R36.4.7, kernel 5.15.148-tegra, 25 W power mode |
 | microSD | 238 GB, 15-partition JetPack layout, `root=/dev/mmcblk0p1`. extlinux menu: `primary kernel` (default), `SLM-OS`, `Linux -> auto-kexec SLM-OS` |
-| NVMe | 119 GB SPCC: `p1` ext4 `APP` (118.7 GiB, spare L4T rootfs) and `p2` FAT32 `SLMOS-ESP` (512 MiB) holding the UEFI-direct image `\EFI\SLMOS\SLMOS.efi`. UEFI entry `SLM-OS NVMe` points at it, outside BootOrder; boot it one-shot with `scripts/jetson-uefi-deploy.sh` (#26, `docs/deploy/jetson-uefi-direct.md`). No `BOOTAA64.efi` there, so cold boots still fall through to the microSD |
+| NVMe | 119 GB SPCC: `p1` ext4 `APP` (118.7 GiB, spare L4T rootfs) and `p2` FAT32 `SLMOS-ESP` (512 MiB) holding the UEFI-direct image `\EFI\SLMOS\SLMOS.efi`. Since 2026-11-30 (#25) BootOrder starts with `0009` "SLM-OS Direct" (`0009,0001,0008,0007,000D,...`), so a cold boot or plain power cycle boots UEFI-direct SLM-OS, not the microSD. SD Linux: F11 at the firmware prompt, then "UEFI SD Device" (`docs/deploy/jetson-uefi-direct.md`). Deploy with `BOOT=none scripts/jetson-uefi-deploy.sh <board-ip>` from SD Linux, then power-cycle. No `BOOTAA64.efi` on the ESP |
 | SLM-OS extras | `slmos-kexec`, `/root/gpu-mnist` helpers, `arm_smmu_noshutdown.ko`, patched `nvgpu.ko`, `slmos-autokexec.service` (enabled) all present. Not yet staged: `gpu-kernel-eviction-qnet` (PR-6 producer) |
 | Recovery strap | labctl `recovery_mode` latch binding (applied before power-on). Must read `released` for a normal boot. Power-cycle delay 15 s in labctl, the same as `jetson-nano-1` (its threshold has not been measured separately) |
-| Network | Linux and SLM-OS both use the USB RTL8153 dongle (on-board Ethernet and WiFi are down), so both get the same DHCP reservation — the address labctl lists |
+| Network | UEFI-direct SLM-OS (the default boot) leases `eth0` on the on-board RJ45 (RTL8168, #25), the default route, and `usb0` on the USB RTL8153 dongle. A kexec boot from SD Linux refuses the RJ45 and uses `usb0` only. SD Linux brings up both the RJ45 and the dongle (WiFi down). Each interface has its own DHCP reservation; use the addresses labctl lists |
 | SSH | `ssh root@<JETSON_IP>` (key or password `slmos`) |
 | Deploy | SSH + kexec workflow (see below), or UEFI-direct (`scripts/jetson-uefi-deploy.sh`) |
 
@@ -264,10 +264,10 @@ recovery install, QSPI caveats) is covered in
 
 ### Board State
 
-| Board | Current state (2026-11-03) | Layout |
+| Board | Current state (2026-11-30) | Layout |
 |-------|----------------------------|--------|
 | jetson-nano-1 | 🟢 Working — reprovisioned 2026-11-03 (#1043) | microSD JetPack with SLM-OS extras (default boot) + NVMe rootfs copy + NVMe `SLMOS-ESP` |
-| jetson-nano-2 | 🟢 Working — microSD JetPack with SLM-OS extras | microSD JetPack with SLM-OS extras (default boot) + NVMe spare rootfs + NVMe `SLMOS-ESP` |
+| jetson-nano-2 | 🟢 Working — UEFI-direct SLM-OS is the default boot since 2026-11-30 (#25) | NVMe `SLMOS-ESP` UEFI-direct SLM-OS (default boot, BootOrder `0009,0001,...`) + microSD JetPack with SLM-OS extras (F11 → "UEFI SD Device") + NVMe spare rootfs |
 
 Serial ports, IP addresses and power: use what labctl reports.
 
@@ -330,7 +330,10 @@ ssh root@<JETSON_IP> 'slmos-kexec /root/slmos.elf'
 # 4. Observe output via serial console
 labctl serial capture <sbc> --timeout 30
 
-# 5. Recover back to Linux (power cycle)
+# 5. Recover back to Linux. jetson-nano-1: power cycle. jetson-nano-2: a
+#    power cycle boots UEFI-direct SLM-OS (its default since 2026-11-30);
+#    reach SD Linux with F11 -> "UEFI SD Device" instead
+#    (docs/deploy/jetson-uefi-direct.md, "Ways back to SD Linux").
 labctl power cycle <sbc>
 ```
 
@@ -372,9 +375,13 @@ kills the CPU core. See GitHub issue #9 for root-cause analysis.
 
 After kexec into SLM-OS, the Jetson cannot be reached via SSH. To recover:
 
-1. `labctl power cycle <sbc>` — power cycles back to Linux
+1. Power cycle the board. On jetson-nano-1 that boots back to Linux.
+   On jetson-nano-2 a plain power cycle boots UEFI-direct SLM-OS (the
+   default since 2026-11-30); reach SD Linux with F11 → "UEFI SD Device"
+   (`docs/deploy/jetson-uefi-direct.md`, "Ways back to SD Linux")
 2. Wait for Linux to boot — about 65 s from power-on to the login
-   prompt on `jetson-nano-2`. A board still silent well past that is
+   prompt (measured on `jetson-nano-2` when SD Linux was its default
+   boot). A board still silent well past that is
    most likely held in USB Force Recovery; see
    [Troubleshooting](#jetson-silent-console-and-no-network-after-power-on)
 3. SSH is available again
@@ -415,9 +422,12 @@ only).
 Symptom: labctl reports power on and the serial port opens, but a
 capture after the power cycle shows no boot output at all (at most a
 stray character), and the board never answers ping or SSH. A healthy
-board prints MB1/MB2/UEFI/Linux output from the first second and
-reaches the Linux login prompt about 65 s after power-on
-(`jetson-nano-2`, 2026-10-29).
+board prints MB1/MB2/UEFI output from the first second. It then reaches
+the Linux login prompt about 65 s after power-on on a board whose default
+boot is SD Linux (`jetson-nano-2` measured 2026-10-29, when SD Linux was
+its default), or `slmos>` with eth0 leased about 47 s after power-on on
+`jetson-nano-2` since 2026-11-30, when UEFI-direct SLM-OS became its
+default boot.
 
 1. **Recovery strap asserted.** Check `actuation_status <sbc>
    recovery_mode`. `desired_state: asserted` (relay channel `closed`)

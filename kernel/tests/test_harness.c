@@ -250,6 +250,10 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_tegra_cpufreq);
     RUN_SUITE(test_suite_tegra_fan);
     RUN_SUITE(test_suite_emc_hold);
+    /* PCIe C8 / RJ45 power guard and boot decision (#25): every platform. */
+    RUN_SUITE(test_suite_c8_guard);
+    RUN_SUITE(test_suite_rtl8168_ring);   /* #25, pure, every platform */
+    RUN_SUITE(test_suite_rtl8168_hw);     /* #25, fake MMIO, every platform */
     /* GA10B ACR LS blob builders (#1088): pure, every platform. */
     RUN_SUITE(test_suite_ga10b_netlist);
     RUN_SUITE(test_suite_ga10b_ctxsw_ucode);
@@ -283,6 +287,7 @@ static int harness_run_suites(void)
     }
     RUN_SUITE(test_suite_pcie);
     RUN_SUITE(test_suite_bpmp);
+    RUN_SUITE(test_suite_pcie_tegra_cold);
     RUN_SUITE(test_suite_inference_device);
     RUN_SUITE(test_suite_hailo);
     RUN_SUITE(test_suite_hailo_trace);
@@ -360,6 +365,11 @@ static int harness_run_suites(void)
 #if defined(ENABLE_NETWORKING)
     RUN_SUITE(test_suite_net);
     RUN_SUITE(test_suite_net_http);
+    RUN_SUITE(test_suite_net_link);  /* #25 carrier contract; after test_net */
+    RUN_SUITE(test_suite_netif_multi);  /* #25 eth0 + usb0; before test_cdc_ecm */
+    RUN_SUITE(test_suite_iperf3);       /* #25 iperf3 wire protocol */
+    RUN_SUITE(test_suite_bulk_xfer);    /* #25 1 GiB bulk protocol */
+    RUN_SUITE(test_suite_tcp_paws);     /* #25 RFC 7323 PAWS + window profile */
 #endif
 
     /* USB core tests (platform-neutral; mock HCD only). */

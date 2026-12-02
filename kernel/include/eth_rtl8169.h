@@ -1,19 +1,20 @@
 /*
- * Realtek RTL8169/RTL8168 Gigabit Ethernet Driver for Jetson Orin Nano (#25)
+ * Realtek RTL8168H Gigabit Ethernet on the Jetson Orin Nano RJ45 (#25)
  *
- * Drives the RTL8168-family NIC on PCIe root complex C8 of the Super
- * Developer Kit carrier board. Device: 0x10EC:0x8168 rev 0x15 at bus
- * 0008:01:00.0. BAR2 (MMIO regs) at 0x3528004000.
+ * Device 10EC:8168 rev 0x15 at 0008:01:00.0 behind Tegra234 PCIe root
+ * complex C8. Driven only after a UEFI-direct boot, once C1's cold
+ * bring-up (kernel/drivers/pcie/pcie_tegra234_c8_cold.c) has powered
+ * C8, trained the link and enumerated the NIC; main.c registers the
+ * driver only when the RJ45 boot decision (pcie_c8_guard.h) is OK.
+ * A kexec boot never touches C8.
  *
- * Linux trains the PCIe link + brings up the PHY before kexec; SLM-OS
- * inherits that state. No PCIe RC bring-up code is required for this
- * driver — we rely on the fact that kexec leaves the device + RC
- * intact.
- *
- * The driver is polled-only in the MVP path. Jetson IRQ delivery at
- * EL2 has the same class of concerns as Pi 5 (#134), so the
- * `net_pump` task drives `net_poll()` at ~100 Hz, and both TX
- * completion and RX reception are polled from there.
+ * Structure: kernel/drivers/eth_rtl8169_hw.{c,h} is the portable chip
+ * core (init sequence after Realtek r8168 CFG_METHOD_30, rings, IRQ,
+ * link, recovery; QEMU-tested against a fake register file),
+ * kernel/drivers/eth_rtl8169.c is the Jetson glue (BAR2, DMA memory,
+ * MSI-X vector 0, net_driver ops, watch task, `rtl` shell command).
+ * RX and TX completion are interrupt-driven (MSI-X through the
+ * DesignWare iMSI-RX) with budgeted processing from net_poll().
  */
 
 #ifndef ETH_RTL8169_H
@@ -24,15 +25,17 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-/* Registration hook — called from main.c before net_init(). Probes the
- * PCIe config space; if the device is found, hooks the driver up to
- * the net_driver interface. Safe to call even if the device is absent
- * (driver stays unregistered). */
+/* Registration hook, called from main.c before net_init() and only when
+ * pcie_c8_nic_boot_hook() returned PCIE_C8_OK. Probes the endpoint
+ * (vendor/device, BAR2 from C1's enumeration, TxConfig chip version)
+ * and registers the driver as the netif's exclusive driver. Leaves the
+ * driver unregistered (one WARN line) if anything does not match. */
 void rtl8169_register(void);
 
-/* Re-read APPL / DBI state from the Tegra PCIe RC. Warning: may
- * external-abort if the RC has been torn down (post-kexec state is
- * uncertain until slmos-kexec is updated to skip .shutdown). Called
+/* Re-read APPL / DBI state from the Tegra PCIe RC. Reads nothing (and
+ * leaves rc_alive false) unless pcie_c8_mmio_check() allows C8 MMIO:
+ * on a kexec boot, or before C8 is powered after a UEFI-direct boot,
+ * the read would raise "Unhandled Exception in EL3" (#25). Called
  * from `rtldiag` shell command, not from boot. */
 void rtl8169_refresh_rc_state(void);
 
@@ -47,7 +50,7 @@ uint16_t rtl8169_get_pci_vendor(void);
 uint16_t rtl8169_get_pci_device(void);
 uint8_t  rtl8169_get_pci_revision(void);
 uint64_t rtl8169_get_bar2(void);
-uint32_t rtl8169_get_mac_ver_raw(void);   /* TxConfig[30:20] & 0xfcf */
+uint32_t rtl8169_get_mac_ver_raw(void);   /* XID: (TxConfig >> 20) & 0xfcf */
 const uint8_t *rtl8169_get_mac_address(void);
 bool     rtl8169_get_link_up(void);
 

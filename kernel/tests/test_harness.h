@@ -123,6 +123,9 @@ int test_suite_pcie(void);
  * docs/jetson-pcie-investigation.md. */
 int test_suite_bpmp(void);
 
+/* PCIe C8 cold bring-up sequence against a mock (#25, ARM64 only). */
+int test_suite_pcie_tegra_cold(void);
+
 /* Inference-device abstraction tests (registry + fake backend;
  * cpu-mlp-specific cases gated on CONFIG_AI_SCHEDULER) */
 int test_suite_inference_device(void);
@@ -150,6 +153,11 @@ int test_suite_net(void);
 
 /* HTTP URL parsing + shell dispatch tests */
 int test_suite_net_http(void);
+int test_suite_net_link(void);
+int test_suite_netif_multi(void);
+int test_suite_iperf3(void);
+int test_suite_bulk_xfer(void);
+int test_suite_tcp_paws(void);
 
 /* USB core tests (platform-neutral; Phase 1 of #266) */
 int test_suite_usb_core(void);
@@ -280,6 +288,11 @@ int test_suite_boot_models(void);
 int test_suite_tegra_cpufreq(void);
 int test_suite_tegra_fan(void);
 int test_suite_emc_hold(void);
+int test_suite_c8_guard(void);
+
+/* RTL8168 descriptor ring and hardware-sequence logic (#25) */
+int test_suite_rtl8168_ring(void);
+int test_suite_rtl8168_hw(void);
 
 /* GA10B netlist / ctxsw surface / ACR LS blob builders (#1088) */
 int test_suite_ga10b_netlist(void);

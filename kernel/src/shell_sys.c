@@ -12098,6 +12098,7 @@ int cmd_macbdiag(int argc, char *argv[])
 
 #if defined(PLATFORM_JETSON_ORIN_NANO) && defined(ENABLE_NETWORKING)
 #include "eth_rtl8169.h"
+#include "pcie_c8_guard.h"
 
 /*
  * rtldiag — Tegra PCIe C8 / RTL8168 probe diagnostic. Reports in
@@ -12108,18 +12109,30 @@ int cmd_macbdiag(int argc, char *argv[])
  *      0x10DE:0x229c if the RC survived kexec).
  *   3. RTL8168 endpoint state (bus 1 — requires iATU programming,
  *      not yet implemented so marked pending).
+ *
+ * Guarded (#25): APPL and DBI are read only when C8 is powered in this
+ * boot. On a kexec boot, or a UEFI-direct boot where C8 bring-up has
+ * not completed, the command prints one refusal line and returns
+ * PCIE_C8_REFUSED_KEXEC / PCIE_C8_REFUSED_NOT_POWERED without touching
+ * C8: an access to the unpowered block raises "Unhandled Exception in
+ * EL3" and stops the board. rtl8169_refresh_rc_state() checks again
+ * itself, so the accessors stay safe for any other caller.
  */
 int cmd_rtldiag(int argc, char *argv[])
 {
     (void)argc; (void)argv;
 
     uart_puts("\r\n=== Tegra PCIe C8 / RTL8168 Diagnostic ===\r\n");
-    uart_puts("  [Reading live APPL + DBI registers — may abort if RC cold]\r\n");
+
+    int guard_rc = pcie_c8_mmio_guard("rtldiag");
+    if (guard_rc != PCIE_C8_OK) {
+        uart_puts("=== End Diagnostic ===\r\n");
+        return guard_rc;
+    }
 
     rtl8169_refresh_rc_state();
 
-    /* Layer 1: APPL wrapper — if clocks are gated or resets asserted,
-     * these reads will external-abort before we get here. */
+    /* Layer 1: APPL wrapper. */
     uart_printf("  APPL_CTRL:   0x%08x  (LTSSM_EN=%s)\r\n",
                 (unsigned)rtl8169_get_appl_ctrl(),
                 (rtl8169_get_appl_ctrl() & (1u << 7)) ? "1" : "0");
@@ -12133,7 +12146,7 @@ int cmd_rtldiag(int argc, char *argv[])
                 (unsigned)rtl8169_get_rc_bridge_vendor(),
                 (unsigned)rtl8169_get_rc_bridge_device());
     uart_printf("  RC alive:    %s\r\n",
-                rtl8169_get_rc_alive() ? "YES" : "NO (cold — see kexec note)");
+                rtl8169_get_rc_alive() ? "YES" : "NO (DBI reads all-ones/zeros)");
 
     if (!rtl8169_is_probed()) {
         uart_puts("  Endpoint:    NOT PROBED — bus-1 iATU setup pending\r\n");
@@ -12455,6 +12468,7 @@ int cmd_bpmp(int argc, char *argv[])
 }
 
 #include "pcie_tegra194.h"
+#include "pcie_c8_guard.h"
 
 /*
  * pcietrain — full Tegra PCIe C8 host init + link training + iATU
@@ -12471,6 +12485,18 @@ int cmd_bpmp(int argc, char *argv[])
  *   - LTSSM reaches L0 (0x11)
  *   - DBI bus 0 vendor/device reads 0x10DE:0x229c (NVIDIA RC bridge)
  *   - CFG bus 1 dev 0 fn 0 reads 0x10EC:0x8168 (Realtek RTL8168)
+ *
+ * Return codes (#25, pcie_c8_guard.h), so a caller can tell a refusal
+ * from a failure:
+ *   PCIE_C8_OK                  link at L0 (warm: already at L0)
+ *   PCIE_C8_REFUSED_KEXEC       kexec boot: nothing attempted
+ *   PCIE_C8_REFUSED_NO_BPMP     bpmp_init failed: nothing attempted
+ *   PCIE_C8_REFUSED_NOT_POWERED host init reported success but the
+ *                               power guard disagrees: no register read
+ *   PCIE_C8_FAILED_BRINGUP      pcie_tegra_host_init failed
+ *   PCIE_C8_FAILED_LINK         LTSSM did not reach L0
+ * Registers are read only after pcie_tegra_host_init succeeded and the
+ * power guard agrees.
  */
 int cmd_pcietrain(int argc, char *argv[])
 {
@@ -12478,19 +12504,35 @@ int cmd_pcietrain(int argc, char *argv[])
 
     uart_puts("\r\n=== Tegra PCIe C8 link-up sequence ===\r\n");
 
+    int guard_rc = pcie_c8_bringup_guard("pcietrain");
+    if (guard_rc != PCIE_C8_OK) {
+        uart_puts("=== End ===\r\n");
+        return guard_rc;
+    }
+
     int rc = bpmp_init();
     uart_printf("  bpmp_init:            rc=%d\r\n", rc);
     if (rc != 0) {
-        uart_puts("  (cannot proceed without BPMP)\r\n");
+        uart_printf("[WARN] pcietrain: %s; no C8 register access made (rc=%d)\r\n",
+                    pcie_c8_strerror(PCIE_C8_REFUSED_NO_BPMP), PCIE_C8_REFUSED_NO_BPMP);
         uart_puts("=== End ===\r\n");
-        return 0;
+        return PCIE_C8_REFUSED_NO_BPMP;
     }
 
     rc = pcie_tegra_host_init();
     uart_printf("  pcie host init:       rc=%d\r\n", rc);
     if (rc != 0) {
+        uart_printf("[WARN] pcietrain: %s, host init rc=%d (rc=%d)\r\n",
+                    pcie_c8_strerror(PCIE_C8_FAILED_BRINGUP), rc, PCIE_C8_FAILED_BRINGUP);
         uart_puts("=== End ===\r\n");
-        return 0;
+        return PCIE_C8_FAILED_BRINGUP;
+    }
+    /* pcie_tegra_host_init powered C8 through the cold bring-up, which
+     * sets tegra_pcie_c8_is_powered(); check it before any register. */
+    guard_rc = pcie_c8_mmio_guard("pcietrain");
+    if (guard_rc != PCIE_C8_OK) {
+        uart_puts("=== End ===\r\n");
+        return guard_rc;
     }
 
     uint32_t ltssm = 0;
@@ -12540,7 +12582,219 @@ int cmd_pcietrain(int argc, char *argv[])
     }
 
     uart_puts("=== End ===\r\n");
-    return 0;
+    return (link_rc == 0) ? PCIE_C8_OK : PCIE_C8_FAILED_LINK;
+}
+
+/*
+ * c8 — PCIe C8 (RTL8168 RJ45) cold bring-up, state and evidence (#25).
+ *
+ *   c8 [status]   predicate, last bring-up result, BPMP power/clock
+ *                 state, vpcie3v3 GPIO; no C8 MMIO unless powered.
+ *   c8 asfound    BPMP queries + vpcie3v3 GPIO + PAA.05 pad only
+ *                 (safe on a cold C8; the "as UEFI left it" record).
+ *   c8 up [novreg] [norefclk] [noenum] [noirq] [timeout=<ms, max 60000>]
+ *                 power C8 off if it is on, then run the cold bring-up
+ *                 with the listed steps left out (one variable at a time).
+ *   c8 off [supply]  power C8 down (and vpcie3v3 off with `supply`).
+ *   c8 dump       evidence sections between "=== c8:<name> ===" markers:
+ *                 appl, dbi, iatu, cfg_rc, cfg_ep, dt_supplies.
+ */
+/* All c8 output goes through the shell session (serial or the TCP
+ * shell), so `c8 dump` can be captured over either (#25). */
+/* Longest `c8 up timeout=` accepted: 60 s, far past the 1 s default. */
+#define C8_UP_TIMEOUT_MAX_MS 60000u
+
+static void c8_emit_line(void *ctx, const char *line)
+{
+    (void)ctx;
+    shell_printf("%s\r\n", line);
+}
+
+static void c8_print_result(const struct tegra_pcie_c8_result *r)
+{
+    if (!r->ran) {
+        shell_puts("  last run:    none\r\n");
+        return;
+    }
+    shell_printf("  last run:    rc=%d (%s) step=%s bpmp=%d\r\n", r->rc,
+                tegra_pcie_strerror(r->rc), tegra_pcie_c8_step_name(r->step), r->bpmp_rc);
+    shell_printf("  supply:      was_on=%u driven=%u\r\n", (unsigned)r->supply_was_on,
+                (unsigned)r->supply_driven);
+    shell_printf("  pinmux:      before=0x%08x after=0x%08x\r\n",
+                (unsigned)r->pinmux_before, (unsigned)r->pinmux_after);
+    shell_printf("  link:        LTSSM=0x%02x APPL_DEBUG=0x%08x LINK_STATUS=0x%08x LnkSta=0x%04x\r\n",
+                (unsigned)r->ltssm, (unsigned)r->appl_debug, (unsigned)r->appl_link_status,
+                (unsigned)r->lnksta);
+    shell_printf("  ids:         rc=0x%08x ep=0x%08x core_clk=%llu Hz\r\n", (unsigned)r->rc_id,
+                (unsigned)r->ep_id, (unsigned long long)r->core_clk_hz);
+    if (r->t_l0_us != 0) {
+        shell_printf("  timing:      perst_release=%llu us l0=%llu us (+%llu ms) counter=%llu\r\n",
+                    (unsigned long long)r->t_perst_release_us, (unsigned long long)r->t_l0_us,
+                    (unsigned long long)((r->t_l0_us - r->t_perst_release_us) / 1000u),
+                    (unsigned long long)r->t_l0_counter);
+    }
+    for (int b = 0; b < 6; b++) {
+        if (r->bar_cpu[b] != 0) {
+            shell_printf("  BAR%d:        0x%llx size 0x%llx %s\r\n", b,
+                        (unsigned long long)r->bar_cpu[b], (unsigned long long)r->bar_size[b],
+                        r->bar_is_io[b] ? "I/O" : "MEM");
+        }
+    }
+    shell_printf("  msi:         addr=0x%08x irq_rc=%d first=%u (%u us) burst=%u/%u "
+                "lat_ns min=%u med=%u p99=%u max=%u\r\n",
+                (unsigned)r->msi_addr, r->irq_rc, (unsigned)r->irq_count,
+                (unsigned)r->irq_wait_us, (unsigned)r->irq_burst_ok, (unsigned)r->irq_burst_n,
+                (unsigned)r->irq_lat_min_ns, (unsigned)r->irq_lat_med_ns,
+                (unsigned)r->irq_lat_p99_ns, (unsigned)r->irq_lat_max_ns);
+    shell_printf("  intr:        spi356=%u aer_root_errors=%u\r\n",
+                (unsigned)tegra_pcie_c8_intr_count(), (unsigned)tegra_pcie_c8_root_err_count());
+}
+
+static void c8_print_bpmp_state(void)
+{
+    int pg = -1, clk = -1;
+    int prc = bpmp_pg_get_state(TEGRA234_POWER_DOMAIN_PCIEX4CA, &pg);
+    int crc = bpmp_clk_is_enabled(TEGRA234_CLK_PEX2_C8_CORE, &clk);
+    uint64_t rate = 0;
+    int rrc = bpmp_clk_get_rate(TEGRA234_CLK_PEX2_C8_CORE, &rate);
+    shell_printf("  BPMP:        PCIEX4CA pg=%d (rc=%d)  PEX2_C8_CORE clk=%d (rc=%d) rate=%llu (rc=%d)\r\n",
+                pg, prc, clk, crc, (unsigned long long)rate, rrc);
+}
+
+static void c8_print_supply(void)
+{
+    struct tegra_pcie_c8_dt dt;
+    struct tegra_pcie_c8_gpio_state g;
+    int rc = tegra_pcie_c8_supply_state(&dt, &g);
+    shell_printf("  DT:          found=%u lanes=%u speed=%u vpcie3v3=%s gpio=%s (line %u, base 0x%lx, "
+                "active-%s) rc=%d\r\n",
+                (unsigned)dt.found, (unsigned)dt.num_lanes, (unsigned)dt.max_link_speed,
+                dt.vreg_found ? dt.vreg_name : "-", dt.vreg_gpio_label,
+                (unsigned)dt.vreg_gpio_line, (unsigned long)dt.vreg_gpio_base,
+                dt.vreg_active_high ? "high" : "low", rc);
+    if (g.valid) {
+        shell_printf("  vpcie3v3:    ENABLE_CONFIG=0x%08x OUTPUT_CONTROL=0x%08x OUTPUT_VALUE=0x%08x "
+                    "INPUT=0x%08x\r\n",
+                    (unsigned)g.enable_config, (unsigned)g.output_control,
+                    (unsigned)g.output_value, (unsigned)g.input);
+    }
+}
+
+static void c8_dump_section(const char *name, int rc_section)
+{
+    (void)name;
+    shell_printf("=== c8:end rc=%d ===\r\n", rc_section);
+}
+
+int cmd_c8(int argc, char *argv[])
+{
+    const char *sub = argc >= 2 ? argv[1] : "status";
+
+    if (strcmp(sub, "status") == 0 || strcmp(sub, "asfound") == 0) {
+        struct tegra_pcie_c8_result r;
+        tegra_pcie_c8_last_result(&r);
+        shell_printf("  boot:        %s\r\n", boot_source_is_uefi() ? "UEFI-direct" : "direct/kexec");
+        shell_printf("  powered:     %u  link_up: %u  msi_vec0_count: %u\r\n",
+                    (unsigned)tegra_pcie_c8_is_powered(),
+                    (unsigned)tegra_pcie_c8_link_is_up(), (unsigned)tegra_pcie_c8_msi_count());
+        c8_print_bpmp_state();
+        c8_print_supply();
+        /* PAA.05 pad (can0_en_paa5, AON pinmux +0x3028), always powered. */
+        shell_printf("  PAA.05 pad:  0x%08x\r\n",
+                    (unsigned)*(volatile uint32_t *)(TEGRA234_PINMUX_AON_BASE + 0x3028u));
+        if (strcmp(sub, "status") == 0) {
+            c8_print_result(&r);
+            char tl[224];
+            if (tegra_pcie_c8_format_timeline(tl, sizeof(tl), &r)) {
+                shell_printf("  %s\r\n", tl);
+            }
+            struct pcie_tegra_snapshot s;
+            pcie_tegra_read_snapshot(&s);
+            if (s.powered) {
+                shell_printf("  APPL:        CTRL=0x%08x DEBUG=0x%08x PINMUX=0x%08x LINK=0x%08x\r\n",
+                            (unsigned)s.appl_ctrl, (unsigned)s.appl_debug,
+                            (unsigned)s.appl_pinmux, (unsigned)s.appl_link_status);
+            }
+        }
+        return 0;
+    }
+    if (strcmp(sub, "up") == 0) {
+        /* No C8 bring-up after kexec (#25 settled decision). */
+        if (pcie_c8_bringup_guard("c8 up") != PCIE_C8_OK) {
+            return 1;
+        }
+        struct tegra_pcie_c8_cfg c = tegra_pcie_c8_default_cfg();
+        for (int i = 2; i < argc; i++) {
+            if (strcmp(argv[i], "novreg") == 0) {
+                c.enable_vpcie3v3 = false;
+            } else if (strcmp(argv[i], "norefclk") == 0) {
+                c.clear_refclk_override = false;
+            } else if (strcmp(argv[i], "noenum") == 0) {
+                c.enumerate = false;
+            } else if (strcmp(argv[i], "noirq") == 0) {
+                c.irq_test = false;
+            } else if (strncmp(argv[i], "timeout=", 8) == 0) {
+                /* Bounded so the digit loop cannot wrap (slmos-review). */
+                uint32_t ms = 0;
+                const char *p = argv[i] + 8;
+                bool ok = *p != '\0';
+                for (; ok && *p != '\0'; p++) {
+                    ok = *p >= '0' && *p <= '9';
+                    if (ok) {
+                        ms = ms * 10u + (uint32_t)(*p - '0');
+                        ok = ms <= C8_UP_TIMEOUT_MAX_MS;
+                    }
+                }
+                if (!ok) {
+                    shell_printf("c8 up: timeout= takes 0..%u ms\r\n",
+                                 (unsigned)C8_UP_TIMEOUT_MAX_MS);
+                    return 1;
+                }
+                c.link_timeout_ms = ms;
+            } else {
+                shell_printf("c8 up: unknown option %s\r\n", argv[i]);
+                return 1;
+            }
+        }
+        if (tegra_pcie_c8_is_powered()) {
+            int prc = tegra_pcie_c8_power_off(false);
+            shell_printf("  power off first: rc=%d\r\n", prc);
+        }
+        struct tegra_pcie_c8_result r;
+        int rc = tegra_pcie_c8_cold_run(&c);
+        tegra_pcie_c8_last_result(&r);
+        shell_printf("  c8 up: rc=%d (%s)\r\n", rc, tegra_pcie_strerror(rc));
+        c8_print_result(&r);
+        return 0;
+    }
+    if (strcmp(sub, "off") == 0) {
+        bool supply = argc >= 3 && strcmp(argv[2], "supply") == 0;
+        int rc = tegra_pcie_c8_power_off(supply);
+        shell_printf("  c8 off: rc=%d (%s)\r\n", rc, tegra_pcie_strerror(rc));
+        return 0;
+    }
+    if (strcmp(sub, "dump") == 0) {
+        const struct tegra_pcie_c8_ops *o = &tegra_pcie_c8_real_ops;
+        shell_puts("=== c8:appl ===\r\n");
+        c8_dump_section("appl", tegra_pcie_c8_dump_appl_ops(o, c8_emit_line, NULL));
+        shell_puts("=== c8:dbi ===\r\n");
+        c8_dump_section("dbi", tegra_pcie_c8_dump_dbi_ops(o, c8_emit_line, NULL));
+        shell_puts("=== c8:iatu ===\r\n");
+        c8_dump_section("iatu", tegra_pcie_c8_dump_iatu_ops(o, c8_emit_line, NULL));
+        shell_puts("=== c8:cfg_rc ===\r\n");
+        c8_dump_section("cfg_rc", tegra_pcie_c8_dump_cfg_ops(o, false, c8_emit_line, NULL));
+        shell_puts("=== c8:cfg_ep ===\r\n");
+        c8_dump_section("cfg_ep", tegra_pcie_c8_dump_cfg_ops(o, true, c8_emit_line, NULL));
+        struct tegra_pcie_c8_dt dt;
+        struct tegra_pcie_c8_gpio_state g;
+        (void)tegra_pcie_c8_supply_state(&dt, &g);
+        shell_puts("=== c8:dt_supplies ===\r\n");
+        c8_dump_section("dt_supplies", tegra_pcie_c8_dump_dt_supplies(&dt, &g, c8_emit_line, NULL));
+        return 0;
+    }
+    shell_puts("usage: c8 [status|asfound|up [novreg] [norefclk] [noenum] [noirq] "
+              "[timeout=<ms>]|off [supply]|dump]\r\n");
+    return 1;
 }
 
 #include "i2c_tegra.h"

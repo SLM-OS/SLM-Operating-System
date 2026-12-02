@@ -34,7 +34,11 @@ the kexec flow (the UEFI-direct flow adds one: see
 This is also why the Jetson development loop needs neither an SDWire
 nor moving the SD card between the board and the host. Each new build
 reaches the board over SSH (`scp`, then `sync`), and a power cycle
-returns the board to Linux for the next iteration.
+returns the board to Linux for the next iteration. Exception: since
+2026-11-30 jetson-nano-2's default boot is UEFI-direct SLM-OS (#25), so
+there a power cycle boots SLM-OS and SD Linux is reached with F11 →
+"UEFI SD Device" ([`jetson-uefi-direct.md`](jetson-uefi-direct.md),
+"Ways back to SD Linux").
 
 ### Recommended layout
 
@@ -60,13 +64,15 @@ swapped. A board without an NVMe drive runs the development install
 from microSD and has no recovery install.
 
 **The two lab boards currently use the swapped arrangement:** the
-microSD install is the default boot and carries the SLM-OS extras, and
-the NVMe holds a copy of that rootfs plus the `SLMOS-ESP` partition for
-UEFI-direct boot (state in `docs/lab-operations.md`; how jetson-nano-1
-was built in
+microSD install carries the SLM-OS extras, and the NVMe holds a copy of
+that rootfs plus the `SLMOS-ESP` partition for UEFI-direct boot (state
+in `docs/lab-operations.md`; how jetson-nano-1 was built in
 [`jetson-uefi-direct.md` §Provisioning a board from scratch](jetson-uefi-direct.md#provisioning-a-board-from-scratch)).
-That keeps a power cycle returning to microSD Linux, which the one-shot
-UEFI-direct loop relies on.
+On jetson-nano-1 the microSD install is the default boot, so a power
+cycle returns to microSD Linux, which the one-shot UEFI-direct loop
+relies on. On jetson-nano-2, since 2026-11-30 (#25), BootOrder starts
+with "SLM-OS Direct": a power cycle boots UEFI-direct SLM-OS, and the
+microSD install is reached with F11 → "UEFI SD Device".
 
 ### Boot firmware is shared — QSPI caveats
 
@@ -139,7 +145,13 @@ in the development install. The recovery install is a one-shot choice
 from the UEFI boot manager (F11 at the boot prompt); permanent order
 changes live in UEFI Setup (ESC) → Boot Maintenance Manager. Both keys
 work over the labctl serial console via `serial_send` with
-`keys=["F11"]` or `keys=["ESC"]`.
+`keys=["F11"]` or `keys=["ESC"]`; the firmware waits only 5 s for them,
+so confirm the `serial_send` calls before the power cycle: one for the
+key (e.g. `keys=["F11","F11","F11","F11","F11"]`, or `keys=["ESC"]`) and,
+because each confirmation token is single-use and the menu times out, a
+second one for the menu choice (the `Down` presses for the entry's
+position, then `Enter`). See `jetson-uefi-direct.md`, "Ways back to SD
+Linux", path A.
 
 ### SLM-OS extras on the development install
 
@@ -431,9 +443,13 @@ Once work in SLM-OS is finished:
 labctl power cycle <sbc>
 ```
 
-Wait for Linux to boot, then SSH is available again. A provisioned
-board reaches the login prompt about 65 s after power-on (measured on
-`jetson-nano-2`, 2026-10-29). A board that stays silent well past that
+On jetson-nano-1 that boots Linux. On jetson-nano-2 it boots UEFI-direct
+SLM-OS (the default since 2026-11-30, #25); reach SD Linux with F11 →
+"UEFI SD Device" instead ([`jetson-uefi-direct.md`](jetson-uefi-direct.md),
+"Ways back to SD Linux"). Wait for Linux to boot, then SSH is available
+again. A provisioned board reaches the login prompt about 65 s after
+power-on (measured on `jetson-nano-2`, 2026-10-29, when SD Linux was
+its default boot). A board that stays silent well past that
 is most likely held in USB Force Recovery — see Troubleshooting. SLM-OS itself has no graceful-shutdown-back-to-Linux path — the kexec is a one-way handoff.
 
 ---

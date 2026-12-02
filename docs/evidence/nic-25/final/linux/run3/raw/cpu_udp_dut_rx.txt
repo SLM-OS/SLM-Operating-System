@@ -1,0 +1,14 @@
+window_start_epoch 1796107567.906
+window_end_epoch 1796107625.271
+window_s 57.365
+ncpu 6
+jiffies_user 335
+jiffies_nice 0
+jiffies_system 2154
+jiffies_idle 27389
+jiffies_iowait 13
+jiffies_irq 2013
+jiffies_softirq 2080
+jiffies_steal 0
+busy_pct_of_one_cpu 116.21
+busy_pct_of_all_cpus 19.37

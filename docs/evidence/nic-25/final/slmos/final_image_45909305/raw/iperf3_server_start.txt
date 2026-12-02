@@ -1,0 +1,14 @@
+### iperf3d status @1796121267.236
+iperf3d status
+iperf3d: stopped
+  tests completed=0 failed=0 denied=0
+slmos> 
+### iperf3 -s @1796121267.238
+iperf3 -s
+iperf3: listening on port 5201
+slmos> 
+### iperf3d status @1796121267.240
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 

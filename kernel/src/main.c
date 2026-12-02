@@ -33,6 +33,7 @@
 #include "emc_hold.h"
 #include "i2c_tegra.h"
 #include "imx219.h"
+#include "pcie_tegra194.h"
 #include "vfs.h"
 #include "component.h"
 #include "blkdev.h"
@@ -55,6 +56,10 @@
 #include "net_driver.h"
 #if defined(PLATFORM_QEMU_VIRT)
 #include "virtio_net.h"
+#endif
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+#include "pcie_c8_guard.h"  /* #25 C4: RJ45 boot decision */
+#include "eth_rtl8169.h"
 #endif
 #endif
 #include <stdint.h>
@@ -120,6 +125,13 @@ static void main_task_func(void *arg)
  * BSS clear in boot.S. */
 volatile uint32_t slmos_boot_source = BOOT_SOURCE_DIRECT;
 
+/* Boot timeline counters (boot_source.h). 1 = not recorded. */
+volatile uint64_t slmos_ts_efi_entry = 1;
+volatile uint64_t slmos_ts_efi_exit = 1;
+volatile uint64_t slmos_ts_kernel_entry = 1;
+volatile uint32_t slmos_efi_prerelocated = SLMOS_PRERELOCATED_NO;
+volatile uint32_t slmos_efi_prereloc_decision = SLMOS_PRERELOC_DECISION_NONE;
+
 /*
  * kernel_main - Main kernel entry point
  *
@@ -129,6 +141,7 @@ volatile uint32_t slmos_boot_source = BOOT_SOURCE_DIRECT;
  */
 void kernel_main(void *dtb)
 {
+    slmos_ts_kernel_entry = slmos_read_counter();
 #if defined(PLATFORM_JETSON_ORIN_NANO) && defined(JETSON_REBOOT_CHECKPOINT)
     /*
      * CHECKPOINT TEST: Trigger immediate reboot via PSCI.
@@ -293,6 +306,19 @@ void kernel_main(void *dtb)
     INFO("Boot successful");
     INFO("Boot source: %s",
          boot_source_is_uefi() ? "UEFI-direct (EFI stub)" : "direct load");
+    /* #25: 2 = the UEFI stub copied the image and zeroed the BSS with the
+     * caches on; 1 = boot.S did (or nothing needed moving). make
+     * test-qemu-uefi checks both values. */
+    INFO("prerelocated flag: %u", (unsigned)slmos_efi_prerelocated);
+    if (boot_source_is_uefi()) {
+        uint32_t d = slmos_efi_prereloc_decision;
+        INFO("prerelocated: %s",
+             d == SLMOS_PRERELOC_DECISION_STUB ? "stub copy, caches on" :
+             d == SLMOS_PRERELOC_DECISION_FALLBACK ? "boot.S fallback (map refused before EBS)" :
+             d == SLMOS_PRERELOC_DECISION_DOWNGRADED ? "downgraded after EBS (final map refused), boot.S fallback" :
+             d == SLMOS_PRERELOC_DECISION_VETOED ? "boot.S fallback (test veto)" :
+             "not applicable");
+    }
 #if defined(PLATFORM_X86_64)
     INFO("Running in Ring 0 on %s", PLATFORM_NAME);
 #else
@@ -754,6 +780,16 @@ void kernel_main(void *dtb)
              * other bring-up path. */
             imx219_cam_bus_note_boot_bring_up(cam_i2c_rc);
         }
+        /* UEFI tears PCIe C8 (the RTL8168 RJ45) down at ExitBootServices;
+         * SLM-OS brings it up from cold here: power, vpcie3v3, REFCLK,
+         * link, bus 1, BARs, MSI-X (#25). The hook runs the cold
+         * bring-up only on a UEFI-direct boot with BPMP up; after kexec
+         * C8 stays off until a shell command powers it. A failure
+         * leaves the RJ45 unavailable; the boot goes on. */
+        int c8_rc = tegra_pcie_c8_boot_hook(bpmp_rc);
+        if (c8_rc != TEGRA_PCIE_C8_HOOK_SKIPPED) {
+            emc_hold_boot_step("tegra_pcie_c8_boot_hook");
+        }
     }
     {
         uint32_t boot0_raw = *(volatile uint32_t *)(GPU_BASE + 0x0);
@@ -884,6 +920,18 @@ void kernel_main(void *dtb)
         (void)cdc_ecm_probe_and_register();
         emc_hold_boot_step("cdc_ecm_probe");
     }
+    /* ---- #25 C4: RJ45 (RTL8168 on PCIe C8) boot decision ----
+     * Runs after the C8 bring-up hook (after bpmp_init). Only a
+     * UEFI-direct boot with BPMP up and C8 powered may register the
+     * RTL8168 driver; a kexec boot is refused before any power query,
+     * and every refusal prints one "rj45:" line and makes no C8
+     * access (pcie_c8_guard.h; decision table in test_c8_guard.c). */
+    {
+        if (pcie_c8_nic_boot_hook(bpmp_is_available()) == PCIE_C8_OK) {
+            rtl8169_register();
+        }
+    }
+    /* ---- end #25 C4 ---- */
 #endif
 #endif
 

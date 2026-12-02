@@ -15,6 +15,8 @@
  *   - SP undefined
  */
 
+#include "efi_prereloc.h"
+
 .section .text.boot
 .global _start
 .global real_start
@@ -338,12 +340,22 @@ real_start:
      *
      * The kernel is linked to run with PA == link address (kexec
      * loads it there). UEFI loads the PE image wherever it likes and,
-     * with no .reloc section, patches nothing. Copy the file-backed
-     * part of the image (code, rodata, initialized data — BSS is
-     * zeroed by primary_cpu) to the link address and jump into the
-     * copy. efi_stub_entry has already checked against the UEFI
-     * memory map that the destination is OS-owned RAM after EBS and
-     * does not overlap the source or the DTB.
+     * with no .reloc section, patches nothing.
+     *
+     * Primary path (#25): efi_stub_entry has already copied the
+     * file-backed part of the image to the link address and zeroed the
+     * BSS with UEFI's caches on, and set slmos_efi_prerelocated to
+     * SLMOS_PRERELOCATED_DONE; nothing is copied here and primary_cpu
+     * skips its BSS clear. The stub takes that path only when every
+     * memory-map descriptor under the destination is
+     * EfiConventionalMemory and UEFI's stack is clear of it
+     * (efi_prereloc_allowed).
+     *
+     * Fallback (flag SLMOS_PRERELOCATED_NO): copy the file-backed part
+     * (code, rodata, initialized data) here, caches off, and
+     * primary_cpu zeroes the BSS. efi_stub_entry has checked against
+     * the UEFI memory map that the destination is OS-owned RAM after
+     * EBS and does not overlap the source or the DTB.
      *
      * Runs with the MMU off, so every access is Device-nGnRnE and goes
      * straight to DRAM (the C side cleaned both ranges): keep the copy
@@ -358,6 +370,11 @@ real_start:
     ldr     x2, =_start                 /* dst: link address */
     cmp     x1, x2
     b.eq    .Lefi_relocated             /* already at link address */
+    /* Primary path: the stub already copied (see above). */
+    adrp    x9, slmos_efi_prerelocated
+    ldr     w9, [x9, :lo12:slmos_efi_prerelocated]
+    cmp     w9, #SLMOS_PRERELOCATED_DONE
+    b.eq    .Lefi_copy_done
     ldr     x3, =_kernel_file_size
     add     x3, x1, x3                  /* src end */
 .Lefi_copy:
@@ -365,6 +382,7 @@ real_start:
     stp     x4, x5, [x2], #16
     cmp     x1, x3
     b.lo    .Lefi_copy
+.Lefi_copy_done:
     dsb     sy
     ic      iallu
     dsb     sy
@@ -969,6 +987,14 @@ primary_cpu:
     ldr     x2, .Lbss_end_offset            /* x2 = offset to __bss_end */
     add     x1, x0, x1                      /* x1 = actual __bss_start */
     add     x2, x0, x2                      /* x2 = actual __bss_end */
+    /* The UEFI stub zeroed the BSS with the caches on (#25,
+     * SLMOS_PRERELOCATED_DONE): skip the caches-off clear, which takes
+     * seconds for a BSS this size. Every other path, including the
+     * stub's fallback, reads SLMOS_PRERELOCATED_NO and clears here. */
+    adrp    x3, slmos_efi_prerelocated
+    ldr     w3, [x3, :lo12:slmos_efi_prerelocated]
+    cmp     w3, #SLMOS_PRERELOCATED_DONE
+    b.eq    bss_done
 bss_clear:
     cmp     x1, x2
     b.ge    bss_done

@@ -434,13 +434,9 @@ endif()
 # RTL8168 via PCIe C8). Default OFF for platforms still awaiting a
 # native NIC driver.
 #
-# JETSON_ORIN_NANO caveat (#25): the RTL8168 driver is Stage-1
-# scaffolding — probe() is a no-op and no driver registers with lwIP.
-# Networking=ON on Jetson pulls the lwIP stack into the image
-# (~50 KB) without providing working networking. Kept ON so the
-# Stage-2+ work lands as additive changes; pass ENABLE_NETWORKING=OFF
-# explicitly to opt out of the stack weight. Blocker is documented
-# in docs/jetson-pcie-investigation.md.
+# JETSON_ORIN_NANO (#25): eth0 is the onboard RTL8168 on PCIe C8
+# (UEFI-direct boots; refused after kexec) beside usb0 (CDC-ECM); see
+# docs/networking.md "Onboard RJ45".
 if(PLATFORM STREQUAL "QEMU_VIRT" OR PLATFORM STREQUAL "X86_64"
    OR PLATFORM STREQUAL "RASPI5" OR PLATFORM STREQUAL "JETSON_ORIN_NANO")
     option(ENABLE_NETWORKING "Enable TCP/IP networking stack (lwIP)" ON)
@@ -517,6 +513,14 @@ endif()
 option(NET_TELEMETRYD_AUTOSTART "Start telemetryd at boot (unauthenticated TCP telemetry feed)" OFF)
 if(ENABLE_NETWORKING AND NET_TELEMETRYD_AUTOSTART)
     add_compile_definitions(NET_TELEMETRYD_AUTOSTART=1)
+endif()
+
+# iperf3-compatible server on TCP/UDP 5201 (#25). Default OFF: start it
+# with `iperf3 -s` / `iperf3d start`, or build with ON for unattended
+# benchmark boots. Same trust-the-LAN posture as telnetd.
+option(NET_IPERF3D_AUTOSTART "Start the iperf3 server at boot (unauthenticated)" OFF)
+if(ENABLE_NETWORKING AND NET_IPERF3D_AUTOSTART)
+    add_compile_definitions(NET_IPERF3D_AUTOSTART=1)
 endif()
 
 # SSH daemon (Phase 3 of #199). When ON, pulls the vendored
@@ -885,7 +889,17 @@ set(KERNEL_SOURCES
     $<$<STREQUAL:${PLATFORM},QEMU_VIRT>:kernel/drivers/pcie/pcie_qemu_gpex.c>
     $<$<STREQUAL:${PLATFORM},RASPI5>:kernel/drivers/pcie/pcie_bcm2712.c>
     $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/drivers/pcie/pcie_stub.c>
-    $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/drivers/pcie/pcie_tegra194.c>
+    # Tegra234 PCIe C8 cold bring-up (#25): the sequence and its real ops
+    # build on every ARM64 platform (off Jetson the ops refuse) so the QEMU
+    # suite runs the sequence against a mock (test_pcie_tegra_cold.c).
+    $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/drivers/pcie/pcie_tegra194.c>
+    $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/drivers/pcie/pcie_tegra234_c8_cold.c>
+    # PCIe C8 / RJ45 power guard and boot decision (#25). Every platform,
+    # so test_c8_guard.c runs the refusal paths on QEMU; no MMIO.
+    kernel/drivers/pcie/pcie_c8_guard.c
+    # RTL8168H chip core (#25): portable, every platform, so the QEMU
+    # suite drives it through a fake register file (test_rtl8168_hw.c).
+    kernel/drivers/eth_rtl8169_hw.c
 
     # Inference-device abstraction (dispatcher always compiled;
     # CPU-MLP backend added under the ai_sched library when AI_SCHED=ON)
@@ -1095,6 +1109,11 @@ set(KERNEL_SOURCES
     # Platform-independent networking stack
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/net/sys_arch.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/net/lwip_slm.c>
+    # iperf3-compatible server + raw-TCP bulk transfer (#25)
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/net/iperf3_proto.c>
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/net/iperf3d.c>
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/net/bulk_xfer.c>
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/net/slm_chksum.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/src/net_http.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/src/net_shell.c>
     # TCP shell (multi-session) — requires lwIP; Plan §1.3 + §2
@@ -1189,6 +1208,8 @@ set(TEST_SOURCES
     # Camera C-API tests + Tegra234 clock-id static_asserts (#396).
     # Pure compile-time + small-buffer tests; runs on every platform.
     kernel/tests/test_camera.c
+    # PCIe C8 cold bring-up sequence against a mock (#25).
+    $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_pcie_tegra_cold.c>
     # SHA-256 NIST-vector tests for the vendored library — Stage 4
     # of #370 too, but platform-neutral (pure computation, no MMIO).
     kernel/tests/test_sha256.c
@@ -1258,6 +1279,13 @@ set(TEST_SOURCES
     kernel/tests/test_percpu_layout.c
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net_http.c>
+    # Carrier contract between NIC drivers and the net layer (#25).
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net_link.c>
+    # iperf3 framing, bulk protocol, several netifs + route policy (#25).
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_iperf3.c>
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_bulk_xfer.c>
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_netif_multi.c>
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_tcp_paws.c>
     # USB core tests (Phase 1 of #266). Platform-neutral — the mock
     # HCD has no real hardware dependency.
     kernel/tests/test_usb_core.c
@@ -1290,6 +1318,12 @@ set(TEST_SOURCES
     kernel/tests/test_tegra_cpufreq.c
     kernel/tests/test_tegra_fan.c
     kernel/tests/test_emc_hold.c
+    # PCIe C8 / RJ45 power guard and boot decision (#25). Every platform.
+    kernel/tests/test_c8_guard.c
+    # RTL8168 descriptor ring logic (#25). Pure, every platform.
+    kernel/tests/test_rtl8168_ring.c
+    # RTL8168H chip core against a fake register file (#25). Every platform.
+    kernel/tests/test_rtl8168_hw.c
     kernel/tests/test_ga10b_netlist.c
     kernel/tests/test_ga10b_ctxsw_ucode.c
     kernel/tests/test_ga10b_acr_blob.c

@@ -1,0 +1,135 @@
+{
+ "autoneg": {
+  "samples": [
+   "on"
+  ],
+  "unit": "ethtool",
+  "value": "on"
+ },
+ "chip_version": {
+  "samples": [
+   "0x57100F80"
+  ],
+  "unit": "XID (TxConfig>>20 & 0xfcf)",
+  "value": "0x541"
+ },
+ "cplus_cmd": {
+  "samples": [
+   "0x2061"
+  ],
+  "unit": "CPlusCmd (0xE0)",
+  "value": "0x2061"
+ },
+ "intr_mask": {
+  "samples": [
+   "0x013F"
+  ],
+  "unit": "IntrMask (0x3C)",
+  "value": "0x013F"
+ },
+ "intr_mitigation": {
+  "samples": [
+   "0x5F51"
+  ],
+  "unit": "IntrMitigate (0xE2)",
+  "value": "0x5F51"
+ },
+ "link_duplex": {
+  "samples": [
+   "Full"
+  ],
+  "unit": "ethtool",
+  "value": "Full"
+ },
+ "link_speed": {
+  "samples": [
+   1000
+  ],
+  "unit": "Mb/s",
+  "value": 1000
+ },
+ "mac_address": {
+  "samples": [
+   "3c:6d:66:b5:49:08"
+  ],
+  "unit": "MAC0/MAC4",
+  "value": "3c:6d:66:b5:49:08"
+ },
+ "notes": {
+  "cpu_per_byte": "TCP DUT-TX 940.6 Mbit/s at 30.8 % of one CPU, DUT-RX 941.5 Mbit/s at 77.7 % (iperf3 remote_total: scheduler running ticks over all CPUs, net_pump polling included); Linux 931.4 at 3.1 % and 941.4 at 21.6 % (iperf3 process time only, TSO/SG on)",
+  "ipv6": "lwIP is IPv4-only (LWIP_IPV6 0): tx-checksum-ipv6 off [fixed]; the descriptor IPv6 checksum path is compiled and host-tested but unused",
+  "link_flap": "rtl linkflap (PHY BMCR power-down) 3000 ms x5 + 20000 ms x1: first TX 2-10 ms after PHY link, resets 0, tx_timeouts 0 (linkflap.txt); before the fix 5.1-5.3 s TX stall and a TX-timeout reset per flap (linkflap_before_fix.txt; linkflap_gate_only.txt with only the carrier gate and link-down reset)",
+  "phy_dump": "BMSR (1) and ANER (6) are read twice and the second read reported (latched bits cleared, as after Linux's polling): 0x79AD and 0x006D, equal to Linux. Regs 27/28 are the PHY OCP address/data window and show the last indirect access (0x801E/0x0000 after the PHY MCU readback; Linux 0x814D/0x1001)",
+  "phy_ram_code": "A/B, 5 power-cycled boots (ROM code, 0x0000) vs 5 warm reboots from SD Linux (r8168 RAM code 0x0083), raw/phy_rom_vs_ram.txt: both 1000/full and EEE enabled-active on every boot; link up 3637 ms [3520-3647] vs 3637 [3531-3826] after open; 200-ping p50 0.206 [0.205-0.215] vs 0.216 [0.209-0.216] ms, p99 0.220 vs 0.233 ms, 0 loss; link-flap first TX after PHY link 42 [14-110] vs 46 [15-104] ms over 15 flaps each, 0 resets and 0 TX timeouts. No axis is worse with the ROM code; the RAM code is not loaded (#1301, licensing)",
+  "ping_latency": "ping_1000 avg 0.215 ms (Linux 0.463): EEE is enabled to match r8168 (EEE status enabled - active, Tx LPI 12 us); with EEE off an earlier round measured about 0.106 ms, so the LPI wake costs about 0.1 ms per ping, measured",
+  "reg_0x7c": "0x7C is EPHY_RXER_NUM (r8168.h), the PCIe EPHY receive-error counter, written only to clear it (METHOD_11); a counter, not configuration: 0x000D0000 here, 0x00110000 in the Linux dump, 0x00100000 in an earlier SLM-OS dump",
+  "rx_vlan": "rx-vlan-offload on: CPlusCmd 0x2061 as Linux, the NIC strips 802.1Q tags; no VLAN stack, so frames with VID != 0 are dropped and counted (rx_vlan_dropped), priority-tagged frames (VID 0) are delivered as untagged. Hardware: vlan5 on test-pc, ping 10.55.0.2 and 5 ARP requests for 192.168.4.93: 0 replies, rx_vlan_dropped 0 -> 11 (raw/vlan5_from_test_pc.txt); vlan5 deleted afterwards",
+  "scatter_gather": "off: implemented and host-tested but not advertised (RTL_TX_SG 0): TCP DUT-TX 712 Mbit/s at 95 % CPU with SG (iperf3_tcp_dut_tx_sg.json) vs 940.6 Mbit/s at 27.6 % on the copy path (iperf3_tcp_dut_tx_copy_20s.json); #1302",
+  "source": "SLM-OS 71caee6d (clean tree), slmos.bin sha256 c9168e25cf2cd69b69b27c1a00b1913286390417cfdefa3a606309d22c435202, jetson-nano-2 UEFI-direct, power-cycled boot (PHY MCU code 0x0000): register dumps, ethtool, eee, rtl_stats, ping_1000, iperf3_tcp_dut_tx/rx (usb0 down). linkflap*, recovery_torture, iperf3_tcp_dut_tx_sg/_copy_20s, rtl_stats_after_tx_sg: earlier session on 35a1c597/dce94b2a (same link and TX path). phy_rom_vs_ram: 60265fbe and 71caee6d (identical driver). vlan5_from_test_pc: 60265fbe",
+  "tcp_segmentation_offload": "off [fixed]: lwIP builds no segment larger than the MSS",
+  "tx_vlan_offload": "off [fixed]: lwIP is built without VLAN tagging (ETHARP_SUPPORT_VLAN 0), so the stack never hands the driver a tag to insert; Linux on: kernel VLAN devices"
+ },
+ "rx_checksum_offload": {
+  "samples": [
+   "on"
+  ],
+  "unit": "ethtool -k",
+  "value": "on"
+ },
+ "rx_config": {
+  "samples": [
+   "0x0002CF4E"
+  ],
+  "unit": "RxConfig (0x44)",
+  "value": "0x0002CF4E"
+ },
+ "rx_ring_size": {
+  "samples": [
+   1024
+  ],
+  "unit": "descriptors",
+  "value": 1024
+ },
+ "scatter_gather": {
+  "samples": [
+   "off"
+  ],
+  "unit": "ethtool -k",
+  "value": "off"
+ },
+ "tcp_segmentation_offload": {
+  "samples": [
+   "off"
+  ],
+  "unit": "ethtool -k",
+  "value": "off"
+ },
+ "tx_checksum_offload": {
+  "samples": [
+   "on"
+  ],
+  "unit": "ethtool -k",
+  "value": "on"
+ },
+ "tx_config": {
+  "samples": [
+   "0x57100F80"
+  ],
+  "unit": "TxConfig (0x40)",
+  "value": "0x57100F80"
+ },
+ "tx_ring_size": {
+  "samples": [
+   1024
+  ],
+  "unit": "descriptors",
+  "value": 1024
+ },
+ "tx_vlan_offload": {
+  "samples": [
+   "off"
+  ],
+  "unit": "ethtool -k",
+  "value": "off"
+ }
+}

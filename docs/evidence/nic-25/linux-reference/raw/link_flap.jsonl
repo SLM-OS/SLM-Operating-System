@@ -1,0 +1,5 @@
+{"flap": 1, "carrier_down_s": 14.349, "outage_s": 15.704, "replug_to_ping_s": 1.355, "session_survived": true}
+{"flap": 2, "carrier_down_s": 15.373, "outage_s": 16.147, "replug_to_ping_s": 0.774, "session_survived": true}
+{"flap": 3, "carrier_down_s": 16.397, "outage_s": 17.042, "replug_to_ping_s": 0.645, "session_survived": true}
+{"flap": 4, "carrier_down_s": 15.369, "outage_s": 16.224, "replug_to_ping_s": 0.855, "session_survived": true}
+{"flap": 5, "carrier_down_s": 15.373, "outage_s": 16.457, "replug_to_ping_s": 1.084, "session_survived": true}

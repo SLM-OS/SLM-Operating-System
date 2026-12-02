@@ -1,0 +1,54 @@
+### rtl stats @1796166094.711
+rtl stats
+rx_packets 4179421 rx_bytes 6189833145 tx_packets 4684465 tx_bytes 4072454015
+rx_errors 0 rx_crc_errors 0 rx_length_errors 0 rx_dropped 0 rx_vlan_dropped 0 rx_csum_hw_bad 0 rx_budget_stops 14
+tx_busy 0 tx_doorbell_kicks 1015442 tx_csum_offloaded 4684253 tx_sg_frames 0 tx_sg_flattened 0 tx_pend_overflow 0
+irqs 1307684 spurious 0 rx_fifo_over 0 rx_desc_unavail 0 linkchg 1 syserr 0 rx_err 0 tx_err 0
+link_up_events 1 link_down_events 0 link_resets 1 tx_no_carrier 0
+resets 0 tx_timeouts 0 rx_stalls 0 reset_failures 0 hw_flag_timeouts 0
+slmos> 
+### rtl counters @1796166094.721
+rtl counters
+# synthesised: driver counters in the ip -s -s link layout, then the NIC tally in the ethtool -S layout, read 49 us apart; the tally also counts frames still in the RX ring or not yet reaped; n/a = not tracked
+3: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc none state UP mode DEFAULT group default qlen 1024
+    link/ether 3c:6d:66:b5:49:08 brd ff:ff:ff:ff:ff:ff
+    RX:   bytes  packets errors dropped  missed   mcast
+    6189833145 4179421 0 0 0 2
+    RX errors:    length    crc   frame    fifo overrun
+                  0 0 0 0 n/a
+    TX:   bytes  packets errors dropped carrier collsns
+    4072454015 4684465 0 0 n/a 0
+    TX errors:   aborted   fifo  window heartbt transns
+                 0 0 n/a n/a 1
+NIC statistics:
+     tx_packets: 4684465
+     rx_packets: 4179421
+     tx_errors: 0
+     rx_errors: 0
+     rx_missed: 0
+     align_errors: 0
+     tx_single_collisions: 0
+     tx_multi_collisions: 0
+     unicast: 4179117
+     broadcast: 302
+     multicast: 2
+     tx_aborted: 0
+     tx_underrun: 0
+slmos> 
+### net status @1796166094.736
+net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: 192.168.4.93
+    Link: connected
+    DHCP bound at: 46.101018 s (boot clock)
+    Link changes: up=1 down=0 replayed=0 driver_events=1 dhcp_restarts=0 last_ms=46061
+    RX 4179421 pkts 6189833145 bytes (dropped 0)  TX 4684465 pkts 4072453799 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+  Interface: usb0
+    IP Address: 192.168.4.5
+    Link: connected
+    DHCP bound at: 45.969309 s (boot clock)
+    Link changes: up=1 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=45923
+    RX 718 pkts 117111 bytes (dropped 0)  TX 148 pkts 61054 bytes (errors 0, ring-full retries 19, no-carrier drops 0)
+slmos> 

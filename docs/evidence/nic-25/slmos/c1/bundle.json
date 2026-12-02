@@ -1,0 +1,36 @@
+{
+  "ltssm_state": {"value": "0x11", "unit": "LTSSM code (APPL_DEBUG[8:3])", "raw": ["0x11", "0x11", "0x11", "0x11", "0x11", "0x11", "0x11", "0x11", "0x11", "0x11"]},
+  "link_speed": {"value": "2.5GT/s", "unit": "PCIe LnkSta current link speed", "raw": ["2.5GT/s"]},
+  "link_width": {"value": "x1", "unit": "PCIe LnkSta negotiated width", "raw": ["x1"]},
+  "rc_id": {"value": "10de:229c", "unit": "vendor:device, bus 0 dev 0", "raw": ["0x229C10DE"]},
+  "ep_id": {"value": "10ec:8168", "unit": "vendor:device, bus 1 dev 0", "raw": ["10ec:8168", "10ec:8168", "10ec:8168", "10ec:8168", "10ec:8168", "10ec:8168", "10ec:8168", "10ec:8168", "10ec:8168", "10ec:8168"]},
+  "bar_assignment": {
+    "value": {"bar2": "mem64 0x3528004000 (4 KiB)", "bar4": "mem64 0x3528000000 (16 KiB)", "bar0": "I/O, unassigned; I/O decode off on RC and EP", "bridge_mem_window": "0x40000000-0x400fffff", "bridge_io_window": "closed"},
+    "unit": "CPU address (bus address for bridge windows)",
+    "raw": ["EP BAR2=0x40004004", "EP BAR4=0x40000004", "EP BAR0=0x00000001", "EP cmd=0x0406", "RC cmd=0x0106", "RC 0x20=0x40004000", "RC 0x1C=0x000000F0"]
+  },
+  "interrupt_route": {
+    "value": "MSI-X vector 0 -> DesignWare iMSI-RX (MSI_INTR0 bit 0) -> GIC SPI 357; groups 1-7 enabled and masked; AER root errors -> SPI 356 handler (Root Error Command 0x7)",
+    "unit": "path",
+    "raw": ["10/10 boots: 1 + 500 deliveries on vector 0, 500/500 in the burst; 0 AER root errors"]
+  },
+  "interrupts_delivered_per_boot": {"value": "500/500", "unit": "device interrupts on vector 0 in the per-boot burst (delivered/attempted)", "raw": [500, 500, 500, 500, 500, 500, 500, 500, 500, 500]},
+  "interrupt_latency_ns": {
+    "value": {"median_of_medians": 16496, "max_p99": 19936, "max": 34016},
+    "unit": "ns, device event to handler entry, upper bound (handler entry minus the last CPU read of the NIC's IntrStatus that still showed the timer bit clear)",
+    "raw_median": [16480, 16512, 16480, 16512, 17408, 16480, 16480, 16480, 17408, 16512],
+    "raw_p99": [17536, 17568, 17536, 18496, 17536, 17504, 17504, 18432, 17504, 19936],
+    "raw_max": [23808, 23584, 22784, 23328, 23168, 34016, 21120, 20960, 25536, 21696]
+  },
+  "boots_reaching_l0": {"value": "10/10", "unit": "UEFI-direct cold boots (labctl power_cycle)", "raw": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]},
+  "poweron_to_l0_s": {
+    "value": {"min": 38.93, "median": 39.16, "max": 39.25, "spread": 0.32},
+    "unit": "s, host wall clock from labctl power_cycle return to the serial line printed after the MSI-X burst (about 0.25 s after L0)",
+    "raw": [38.93, 39.01, 39.07, 39.25, 39.23, 39.15, 39.2, 39.23, 39.1, 39.16]
+  },
+  "kernel_l0_s": {
+    "value": {"min": 37.293, "median": 37.499, "max": 37.59},
+    "unit": "s, ARM generic counter at L0 (counts from SoC reset); stage breakdown in raw/boot_timeline_c1.txt",
+    "raw": [37.293, 37.373, 37.434, 37.489, 37.533, 37.533, 37.567, 37.59, 37.472, 37.509]
+  }
+}

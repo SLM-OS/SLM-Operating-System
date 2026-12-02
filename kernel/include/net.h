@@ -11,6 +11,9 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
+
+#include "slm_chksum.h"   /* slm_chksum / slm_memcpy and their switches */
 
 /* -------------------------------------------------------------------------- */
 /* Error codes                                                                 */
@@ -111,13 +114,29 @@ int net_shutdown(void);
 void net_poll(void);
 
 /*
- * Background task entry that loops net_poll() + sleep_ms(10). Spawned
+ * Background task entry that loops net_poll() + task_sleep_ms(10). Spawned
  * once at boot (from main.c) so the RX path keeps draining when no
  * foreground command is explicitly polling — otherwise SLM-OS only
  * responds to inbound traffic while the shell is inside `ping` or
  * net_init's DHCP wait.
  */
 void net_pump_task_entry(void *arg);
+
+/* net_pump cadence (see lwip_slm.c): POLL spins while traffic flows,
+ * WAKE sleeps between interrupts. */
+#define NET_PUMP_POLL 0
+#define NET_PUMP_WAKE 1
+void net_pump_set_mode(int mode);
+int  net_pump_get_mode(void);
+void net_pump_get_counts(uint64_t *yields, uint64_t *sleeps);
+/* Called from net_poll hooks that need the next poll at once (a paced
+ * sender with nothing to receive). */
+void net_request_fast_poll(void);
+
+/* RX path: direct (driver copies into the lwIP pbuf) or copy (static
+ * buffer, then pbuf_take). See lwip_slm.c. */
+void net_rx_set_direct(bool direct);
+bool net_rx_get_direct(void);
 
 /* -------------------------------------------------------------------------- */
 /* Network Interface Configuration                                             */
@@ -218,6 +237,143 @@ int net_dhcp_check_timeout(void);
  */
 uint32_t net_get_dhcp_bind_count(void);
 
+/**
+ * Carrier-change counters since boot (#25). See the link contract in
+ * net_driver.h. All counts are monotonic.
+ */
+struct net_link_stats {
+    uint32_t driver_events;      /* net_driver_link_event() calls */
+    uint32_t up_transitions;     /* netif link up, replays included */
+    uint32_t down_transitions;   /* netif link down, replays included */
+    uint32_t bounces_replayed;   /* down+up pairs seen only as events */
+    uint32_t dhcp_carrier_restarts;  /* DHCP restarted after fallback */
+    uint32_t last_change_ms;     /* sys_now() of the last transition, 0 if none */
+};
+
+/**
+ * Copy the carrier-change counters.
+ *
+ * @param out  Filled on success
+ * @return  0, or NET_E_INVAL for NULL
+ */
+int net_get_link_stats(struct net_link_stats *out);
+
+/* -------------------------------------------------------------------------- */
+/* Several interfaces (#25)                                                    */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * Interface index = enum net_if_class (net_driver.h): 0 = "eth0" (the
+ * board's wired NIC), 1 = "usb0" (USB CDC-ECM). The calls above without
+ * an index act on the primary interface: the default-route netif when
+ * one is attached, else eth0, else usb0.
+ *
+ * Default route: eth0 when its link is up and it holds a DHCP lease or
+ * a static address set with net_set_static_ip_if(); otherwise usb0
+ * under the same test; otherwise the first netif with link up and any
+ * address (a DHCP-timeout fallback counts here); otherwise eth0 if
+ * attached. Re-evaluated on every net_poll(); every change prints one
+ * "net: default route" line.
+ */
+#define NET_MAX_IFACES 2
+
+/** Name of interface idx ("eth0", "usb0"), or NULL if out of range. */
+const char *net_iface_name(int idx);
+
+/** Index of an interface name, or -1. */
+int net_iface_lookup(const char *name);
+
+/** True while interface idx has a netif in lwIP. */
+bool net_iface_attached(int idx);
+
+/** Index of the default-route interface, or -1 if none is attached. */
+int net_default_iface(void);
+
+/** Index the no-index calls act on, or -1 if no driver is registered. */
+int net_primary_iface(void);
+
+/* Per-interface forms of the calls above. NET_E_INVAL for a bad index,
+ * NET_E_NOT_INIT when that interface is not attached. */
+int net_get_info_if(int idx, struct net_info *info);
+int net_set_static_ip_if(int idx, uint32_t ip_addr, uint32_t netmask,
+                         uint32_t gateway);
+int net_enable_dhcp_if(int idx);
+int net_get_link_stats_if(int idx, struct net_link_stats *out);
+uint32_t net_get_dhcp_bind_count_if(int idx);
+/* Microseconds since boot of the last DHCP bind on idx; 0 if none. */
+uint64_t net_get_dhcp_bound_us_if(int idx);
+
+/*
+ * Carrier-change log (#25). One entry per carrier change the net layer
+ * applies to a netif (a replayed between-polls bounce gives a down and an
+ * up entry with `replayed` set). Each entry is also printed once on the
+ * console, from net_poll() after the lwIP core lock is released, as
+ *   [  123.456789] eth0: link down
+ * on the monotonic boot clock (microseconds since boot). The time is when
+ * net_poll applied the change, at most one poll (~10 ms with net_pump)
+ * after the carrier changed.
+ */
+#define NET_LINKLOG_LEN 64
+#define NET_LINKLOG_FMT "[%5u.%06u] %s: link %s"
+#define NET_LINKLOG_ARGS(e) \
+    (unsigned)((e)->us / 1000000u), (unsigned)((e)->us % 1000000u), \
+    net_iface_name((e)->iface), (e)->up ? "up" : "down"
+
+struct net_link_event {
+    uint64_t us;        /* microseconds since boot */
+    uint32_t seq;       /* 1-based, monotonic since boot */
+    uint8_t  iface;     /* NET_IF_* */
+    bool     up;
+    bool     replayed;  /* half of a bounce seen only as a driver event */
+};
+
+/* Copy the newest min(max, logged) entries, oldest first; returns the
+ * count. The ring keeps the last NET_LINKLOG_LEN entries. */
+int net_linklog_read(struct net_link_event *out, int max);
+/* Total entries logged since boot (also the seq of the newest). */
+uint32_t net_linklog_count(void);
+
+/* `ifconfig <if> down|up`: down releases the lease, takes the netif
+ * down and out of the route choice; up restarts DHCP. */
+int net_iface_set_admin(int idx, bool up);
+bool net_iface_admin_up(int idx);
+
+/*
+ * Release the lease on idx and time a fresh DHCP exchange. Task
+ * context (polls the stack itself). Times are microseconds since boot; a phase not
+ * seen is 0. DISCOVER/REQUEST are taken when the frame is handed to the
+ * driver, OFFER/ACK when the driver hands the frame to the net layer
+ * (on-the-wire order, the same points a capture on the DUT would see).
+ */
+struct net_dhcp_timing {
+    uint64_t start_us;      /* dhcp_start() */
+    uint64_t discover_us;   /* first DISCOVER sent */
+    uint64_t offer_us;      /* first OFFER received */
+    uint64_t request_us;    /* first REQUEST sent */
+    uint64_t ack_us;        /* first ACK received */
+    uint64_t bound_us;      /* bind seen by net_poll */
+};
+int net_dhcp_measure(int idx, uint32_t timeout_ms, struct net_dhcp_timing *out);
+
+/* DHCP message type (option 53: 1 DISCOVER, 2 OFFER, 3 REQUEST, 5 ACK,
+ * 6 NAK, ...) of an Ethernet/IPv4/UDP 67<->68 frame, or 0. */
+int net_dhcp_frame_type(const uint8_t *frame, size_t len);
+
+/**
+ * Per-interface packet counters (net_get_stats() is the sum over all
+ * interfaces). Zeroed for a bad index.
+ */
+struct net_stats;
+void net_get_stats_if(int idx, struct net_stats *stats);
+
+/*
+ * Application hooks run by net_poll() under the lwIP core lock, after
+ * the RX drain and timers: iperf3 server and bulk transfer (#25) keep
+ * their senders fed from here. Each must be cheap when idle.
+ */
+void iperf3d_poll(void);
+void bulk_xfer_poll(void);
+
 /* -------------------------------------------------------------------------- */
 /* ICMP (Ping) Support                                                         */
 /* -------------------------------------------------------------------------- */
@@ -261,6 +417,8 @@ struct net_stats {
     uint64_t tx_errors;     /* Transmit errors */
     uint64_t rx_dropped;    /* Packets dropped at lwIP layer (pbuf alloc fail, input reject) */
     uint64_t rx_no_buffers; /* Packets dropped by driver: RX virtqueue post failed (no descriptor) */
+    uint64_t tx_busy;       /* Sends refused because the driver TX ring was full (retried) */
+    uint64_t tx_no_carrier; /* Sends dropped because the driver reported no carrier */
 };
 
 /**

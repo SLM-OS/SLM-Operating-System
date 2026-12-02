@@ -1,0 +1,8 @@
+### vid 5
+before: rx_vlan_dropped 0
+vlan_test: vid 5 (pcp 0) on enp3s0 to 192.168.4.93: arp sent 5 replies 0; icmp sent 5 replies 0
+after: rx_vlan_dropped 10
+### vid 0
+before: rx_vlan_dropped 10
+vlan_test: vid 0 (pcp 5) on enp3s0 to 192.168.4.93: arp sent 5 replies 5; icmp sent 5 replies 5
+after: rx_vlan_dropped 10

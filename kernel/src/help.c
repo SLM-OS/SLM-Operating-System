@@ -806,6 +806,9 @@ static const struct help_entry help_entries[] = {
         "Usage:\n"
         "  net init      Initialize network subsystem\n"
         "  net status    Show network status\n"
+        "  net linklog [n] [eth0|usb0]\n"
+        "                Last n carrier changes, oldest first, as\n"
+        "                \"[  123.456789] eth0: link down\" (boot clock)\n"
         "\n"
         "The network must be initialized before using ping, ifconfig,\n"
         "or netstat commands.\n"
@@ -836,19 +839,60 @@ static const struct help_entry help_entries[] = {
         "ifconfig - Network interface configuration\n"
         "\n"
         "Usage:\n"
-        "  ifconfig                          Show current config\n"
-        "  ifconfig dhcp                     Enable DHCP\n"
-        "  ifconfig <ip> <netmask> <gateway> Set static IP\n"
+        "  ifconfig [<if>]                          Show every interface, or one\n"
+        "  ifconfig [<if>] dhcp                     Enable DHCP\n"
+        "  ifconfig [<if>] <ip> <netmask> <gateway> Set static IP\n"
+        "  ifconfig <if> down|up                    Take out of / back into use\n"
+        "\n"
+        "Interfaces: eth0 = wired NIC (Jetson RJ45, Pi 5, virtio-net),\n"
+        "usb0 = USB CDC-ECM adapter. Without <if>, dhcp/static act on the\n"
+        "default-route interface. DEFAULT marks the default route.\n"
         "\n"
         "Examples:\n"
         "  ifconfig\n"
-        "  sl0: flags=UP,STATIC\n"
+        "  eth0: flags=UP,DHCP(bound),DEFAULT\n"
         "       ether 52:54:00:12:34:56\n"
         "       inet 10.0.2.15  netmask 255.255.255.0\n"
         "       gateway 10.0.2.2\n"
         "\n"
-        "  ifconfig 192.168.1.100 255.255.255.0 192.168.1.1\n"
-        "  IP set to 192.168.1.100\n"
+        "  ifconfig usb0 192.168.1.100 255.255.255.0 192.168.1.1\n"
+        "  IP set to 192.168.1.100 on usb0\n"
+    ),
+
+    HELP_TEXT("iperf3",
+        "iperf3 - iperf3-compatible server\n"
+        "\n"
+        "Usage:\n"
+        "  iperf3 -s [-p <port>]    Start the server (default port 5201)\n"
+        "\n"
+        "A stock iperf3 client drives it as it drives `iperf3 -s`:\n"
+        "  iperf3 -c <dut> -t 60 -O 2 -J [-R] [-u -b 950M]\n"
+        "TCP -P 1..4, UDP -P 1; --bidir is refused. One test at a time.\n"
+        "Stop or inspect it with `iperf3d stop|status`.\n"
+    ),
+
+    HELP_TEXT("iperf3d",
+        "iperf3d - iperf3 server control\n"
+        "\n"
+        "Usage:\n"
+        "  iperf3d start [<port>]   Listen on TCP+UDP <port> (5201)\n"
+        "  iperf3d stop             Abort any test and stop listening\n"
+        "  iperf3d status           Listener state and the last test\n"
+    ),
+
+    HELP_TEXT("bulk",
+        "bulk - Raw-TCP bulk transfer (1 GiB benchmark axis)\n"
+        "\n"
+        "Usage:\n"
+        "  bulk listen [<MiB>] [<port>]  Store up to <MiB> received on TCP\n"
+        "                                5002 in RAM; reply \"<sha256> <bytes>\"\n"
+        "  bulk send <ip> [<port>]       Send the stored bytes to <ip>:5003\n"
+        "  bulk status                   Sizes, times, Mbit/s, sha256\n"
+        "  bulk stop                     Close the listener, abort transfers\n"
+        "  bulk free                     Also release the store\n"
+        "\n"
+        "Server side: docs/evidence/nic-25/tools/bulk_xfer.py send|recv.\n"
+        "Default store: 1024 MiB on Jetson, 64 MiB elsewhere.\n"
     ),
 
     HELP_TEXT("netstat",
@@ -1318,6 +1362,21 @@ static const struct help_entry help_entries[] = {
         "matched device-class string. Read-only.\n"
     ),
 
+    HELP_TEXT("c8",
+        "c8 - PCIe C8 (RTL8168 RJ45) cold bring-up, state, evidence (Jetson only)\n"
+        "\n"
+        "Usage:\n"
+        "  c8 [status]       predicate, last bring-up, BPMP + supply state\n"
+        "  c8 asfound        BPMP queries + vpcie3v3 GPIO only (safe when cold)\n"
+        "  c8 up [novreg] [norefclk] [noenum] [noirq] [timeout=<ms>]\n"
+        "                    power off if on, then cold bring-up without the\n"
+        "                    listed steps\n"
+        "  c8 off [supply]   power C8 down (vpcie3v3 too with `supply`)\n"
+        "  c8 dump           APPL/DBI/iATU/config/DT-supply evidence sections\n"
+        "\n"
+        "C8 MMIO is touched only while SLM-OS has powered C8 (#25).\n"
+    ),
+
     HELP_TEXT("pcietrain",
         "pcietrain - Tegra PCIe C8 host init + link train + EP probe (Jetson only)\n"
         "\n"
@@ -1328,6 +1387,9 @@ static const struct help_entry help_entries[] = {
         "LTSSM training, and an iATU window probe of the attached\n"
         "endpoint (typically the RTL8168 NIC). Used by #25 for the\n"
         "Jetson networking path.\n"
+        "\n"
+        "Refused on a kexec boot (-21) and without BPMP (-22); returns\n"
+        "-23 when host init fails and -24 when the link does not reach L0.\n"
     ),
 
     HELP_TEXT("peek",
@@ -1361,6 +1423,35 @@ static const struct help_entry help_entries[] = {
         "  poke 0x10000000 deadbeef\n"
     ),
 
+    HELP_TEXT("rtl",
+        "rtl - RJ45 Ethernet (RTL8168H on PCIe C8) state and statistics\n"
+        "\n"
+        "Usage:\n"
+        "  rtl [status]   chip, PCI, MAC, link, rings, MSI-X, last reset\n"
+        "  rtl stats      packet, error, interrupt and recovery counters\n"
+        "  rtl counters   the chip's tally counters (ip -s -s link / ethtool -S)\n"
+        "  rtl regs       BAR2 0x00-0xFC as NAME OFFSET VALUE lines\n"
+        "  rtl phy        PHY registers 0-31 (page 0)\n"
+        "  rtl mmd        EEE MMD registers 3.1, 3.20, 7.60, 7.61 and ERI 0x1E0\n"
+        "  rtl eee        EEE state in `ethtool --show-eee` layout\n"
+        "  rtl ethtool    link settings, ring sizes, offloads, Wake-on\n"
+        "  rtl dump       all of the above between === rtl:* === markers\n"
+        "  rtl reset      reset the chip (rings re-armed, link kept); on a\n"
+        "                 chip the driver could not re-open, try again\n"
+        "  rtl linkflap [<ms> [tx <n>]]\n"
+        "                 power the PHY down for <ms> (default 2000),\n"
+        "                 post <n> test frames while it is down, power\n"
+        "                 up and time link, carrier and the first TX\n"
+        "  rtl speed 1000|100|10|auto\n"
+        "                 test only: restart autonegotiation advertising\n"
+        "                 one mode (full duplex), or all modes (auto)\n"
+        "\n"
+        "UEFI-direct boots only. Refused (one line, return code, no\n"
+        "register read) on a kexec boot (-21), while PCIe C8 is not\n"
+        "powered (-20) or while the endpoint is not usable (-39: link\n"
+        "down, or not yet enumerated after a power-up or retrain).\n"
+    ),
+
     HELP_TEXT("rtldiag",
         "rtldiag - RTL8168 PCIe probe diagnostic (Jetson + networking)\n"
         "\n"
@@ -1370,6 +1461,9 @@ static const struct help_entry help_entries[] = {
         "Walks the post-LTSSM PCIe config space for the RTL8168 NIC,\n"
         "prints BAR programming, link width/speed, and reports whether\n"
         "the device is responsive to MMIO. Companion to `pcietrain`.\n"
+        "\n"
+        "Refused (one line, return code, no register read) on a kexec\n"
+        "boot (-21) or while PCIe C8 is not powered (-20).\n"
     ),
 
     HELP_TEXT("sched",
