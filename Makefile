@@ -1751,6 +1751,14 @@ test-jetson-uefi-net-smoke:
 	@out="$$(bash scripts/tests/test-jetson-uefi-net-smoke.sh 2>&1)" || { echo "$$out"; exit 1; }
 test: test-jetson-uefi-net-smoke
 
+# Host test for scripts/jetson-uefi-loop.sh (#1311): unattended UEFI boot
+# loops on a board whose power-on default is SD Linux, via a counted
+# BootNext boot hook (stubbed efibootmgr/systemctl, no board).
+.PHONY: test-jetson-uefi-loop
+test-jetson-uefi-loop:
+	@out="$$(bash scripts/tests/test-jetson-uefi-loop.sh 2>&1)" || { echo "$$out"; exit 1; }
+test: test-jetson-uefi-loop
+
 .PHONY: check-cpu-cache-maint
 check-cpu-cache-maint:
 	@python3 scripts/check-cpu-cache-maint.py
