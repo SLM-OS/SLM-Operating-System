@@ -174,6 +174,15 @@ enum rng_source rng_test_force_source(enum rng_source src);
 size_t rng_test_inject_bytes(const uint8_t *bytes, size_t len);
 
 /*
+ * Test hook (#1308): run rng_init's boot-record step on `rec` — absorb
+ * its seed into the live pool and wipe it — and return the bytes
+ * absorbed. rng_init does the same to slmos_boot_entropy; a test kernel
+ * is never a UEFI-direct boot, so this is how the step is checked.
+ */
+struct boot_entropy_record;
+size_t rng_test_absorb_boot_record(volatile struct boot_entropy_record *rec);
+
+/*
  * Run a basic self-test on the active source. Pulls 4 KB and applies
  * a chi-squared sanity check over the byte histogram; pass threshold
  * is generous (any sane source clears it comfortably, the goal is

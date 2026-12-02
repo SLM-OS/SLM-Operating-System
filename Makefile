@@ -1000,9 +1000,10 @@ slm-real-golden-host:
 # no RNG device, so the firmware has no EFI_RNG_PROTOCOL and the stub must
 # say so and leave the RNG jitter-plus-DTB as before (efi_rng=absent);
 # boots 2 and 3 add virtio-rng-pci (QEMU_RNG=on), so the stub's 32-byte
-# seed must reach rng_init through both relocation paths (efi_rng=32B). Then model delivery (ADR 0002):
-# scripts/test-qemu-uefi-models.sh boots with a small GGUF on the virtual
-# disk, and with each failure the real firmware can be made to produce.
+# seed must reach rng_init through both relocation paths (efi_rng=32B).
+# Then model delivery (ADR 0002): scripts/test-qemu-uefi-models.sh boots
+# with a small GGUF on the virtual disk, and with each failure the real
+# firmware can be made to produce.
 # Needs the qemu-efi-aarch64 package (AAVMF firmware) and mtools. Build
 # the kernel first (`make kernel`).
 .PHONY: test-qemu-uefi
@@ -1043,7 +1044,7 @@ BOOT_ENTROPY_HOST_OUT := build/host-tools/boot-entropy
 .PHONY: test-boot-entropy-host
 test-boot-entropy-host:
 	@mkdir -p $(BOOT_ENTROPY_HOST_OUT)
-	@gcc -std=c2x -Wall -Wextra -Werror -O1 \
+	@gcc -std=c2x -Wall -Wextra -Werror -O1 -DBOOT_ENTROPY_HOST_TEST \
 	    -Ikernel/tests -Ikernel/include -Ikernel/arch/arm64 \
 	    -o $(BOOT_ENTROPY_HOST_OUT)/test_boot_entropy \
 	    host-tools/boot-entropy/host_main.c \

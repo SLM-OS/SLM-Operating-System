@@ -532,8 +532,9 @@ void kernel_main(void *dtb)
         /* rng_init still bootstrapped the jitter pool — the non-zero
          * return only means firmware-supplied entropy was absent:
          * neither /chosen seed nor, on a UEFI-direct boot, an
-         * EFI_RNG_PROTOCOL seed (#1308; the [RNG] line says efi_rng=). On QEMU TCG with a stock DTB this is normal; on Pi 5
-         * / Jetson it can flag a firmware-config regression. The
+         * EFI_RNG_PROTOCOL seed (#1308; the [RNG] line says
+         * efi_rng=). On QEMU TCG with a stock DTB this is normal; on
+         * Pi 5 / Jetson it can flag a firmware-config regression. The
          * jitter source's CNTPCT samples remain the floor. */
         WARN("RNG firmware seed absent — boot entropy is jitter-only");
     }

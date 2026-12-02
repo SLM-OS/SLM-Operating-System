@@ -22,6 +22,13 @@
  * before the image is copied to the link address and before primary_cpu
  * clears .bss. Every entry path other than the UEFI stub leaves
  * BOOT_ENTROPY_NOT_UEFI.
+ *
+ * Copies of the seed: rng_init() wipes the one the kernel runs with. On
+ * the stub's caches-on copy path the stub wipes the loaded image's copy
+ * after copying it, and every EFI_STUB_ABORT return wipes it first. On
+ * the boot.S caches-off fallback the loaded image is the copy source, so
+ * its copy is left in memory the PMM later hands out; user pages are
+ * zeroed before EL0 sees them (elf.c, syscall.c).
  */
 #ifndef BOOT_ENTROPY_H
 #define BOOT_ENTROPY_H
@@ -30,9 +37,9 @@
 #include <stdint.h>
 
 /* Bytes the stub asks EFI_RNG_PROTOCOL for (Linux's EFI stub asks for 32,
- * EFI_RANDOM_SEED_SIZE) and the record's capacity. */
+ * EFI_RANDOM_SEED_SIZE), which is also the record's capacity. */
 #define BOOT_ENTROPY_REQUEST  32u
-#define BOOT_ENTROPY_MAX      64u
+#define BOOT_ENTROPY_MAX      BOOT_ENTROPY_REQUEST
 
 enum boot_entropy_status {
     /* Not a UEFI-direct boot: the stub never ran. The initialiser. */

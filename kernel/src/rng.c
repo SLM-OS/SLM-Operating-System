@@ -199,6 +199,23 @@ static int jitter_read_locked(uint8_t *buf, size_t len)
 /* ---------------------------------------------------------------- */
 
 /*
+ * Absorb a boot entropy record's seed (#1308, boot_entropy.h) and wipe
+ * the record, whether or not it held one, so the bytes don't stay in
+ * .data. Returns the bytes absorbed.
+ */
+static size_t absorb_boot_record_locked(volatile struct boot_entropy_record *rec)
+{
+    uint8_t seed[BOOT_ENTROPY_MAX];
+    size_t n = boot_entropy_copy(rec, seed, sizeof(seed));
+    if (n > 0u) {
+        pool_absorb(seed, n);
+    }
+    secure_zero(seed, sizeof(seed));
+    boot_entropy_wipe(rec);
+    return n;
+}
+
+/*
  * Boot-time entropy mix:
  *
  *   - DTB /chosen rng-seed (firmware-supplied, up to 64 B on Pi 5
@@ -240,18 +257,8 @@ static void mix_boot_entropy_locked(size_t *out_rng_seed_bytes,
         }
     }
 
-    /* #1308: the UEFI stub's seed. The record is wiped whether or not it
-     * held one, so the bytes don't stay in .data. */
-    {
-        uint8_t efi_seed[BOOT_ENTROPY_MAX];
-        efi_seed_bytes = boot_entropy_copy(&slmos_boot_entropy, efi_seed,
-                                           sizeof(efi_seed));
-        if (efi_seed_bytes > 0u) {
-            pool_absorb(efi_seed, efi_seed_bytes);
-        }
-        secure_zero(efi_seed, sizeof(efi_seed));
-        boot_entropy_wipe(&slmos_boot_entropy);
-    }
+    /* #1308: the UEFI stub's seed. */
+    efi_seed_bytes = absorb_boot_record_locked(&slmos_boot_entropy);
 
     /* Capture some CNTPCT-jitter samples regardless of firmware
      * contribution. On QEMU TCG these are quasi-deterministic but
@@ -444,6 +451,14 @@ size_t rng_test_inject_bytes(const uint8_t *bytes, size_t len)
     size_t accepted = g_inject_len;
     spin_unlock_irqrestore(&g_rng_lock, flags);
     return accepted;
+}
+
+size_t rng_test_absorb_boot_record(volatile struct boot_entropy_record *rec)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_rng_lock);
+    size_t n = absorb_boot_record_locked(rec);
+    spin_unlock_irqrestore(&g_rng_lock, flags);
+    return n;
 }
 
 /* ---------------------------------------------------------------- */

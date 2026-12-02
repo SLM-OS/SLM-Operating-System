@@ -21,6 +21,10 @@
 #include <stddef.h>
 #include <stdbool.h>
 
+#if !defined(BOOT_ENTROPY_HOST_TEST)
+#include "../include/rng.h"
+#endif
+
 #define ASSERT_SZ(e, a) TEST_ASSERT_EQUAL_UINT64((uint64_t)(e), (uint64_t)(a))
 
 #if !defined(PLATFORM_X86_64) && !defined(PLATFORM_RASPI5)
@@ -252,6 +256,40 @@ static void test_live_record_wiped_after_rng_init(void)
     }
 }
 
+#if !defined(BOOT_ENTROPY_HOST_TEST)
+/*
+ * rng_init's boot-record step (the same helper it runs on
+ * slmos_boot_entropy): a valid seed is absorbed, counted and wiped; a
+ * record without one adds nothing. The QEMU test kernel is never a
+ * UEFI-direct boot, so the live record can't show a lost wipe; this can.
+ * Kernel only: the host build has no rng.c.
+ */
+static void test_rng_init_step_absorbs_and_wipes(void)
+{
+    (void)rng_init();       /* no-op once kernel_main has run it */
+    struct boot_entropy_record r = { .status = BOOT_ENTROPY_OK,
+                                     .len = BOOT_ENTROPY_REQUEST };
+    for (size_t i = 0; i < BOOT_ENTROPY_MAX; i++) {
+        r.seed[i] = (uint8_t)(0x90u + i);
+    }
+    ASSERT_SZ(BOOT_ENTROPY_REQUEST, rng_test_absorb_boot_record(&r));
+    TEST_ASSERT_EQUAL_UINT32(BOOT_ENTROPY_CONSUMED, r.status);
+    for (size_t i = 0; i < BOOT_ENTROPY_MAX; i++) {
+        TEST_ASSERT_EQUAL_UINT8(0, r.seed[i]);
+    }
+    /* Absorbed once only. */
+    ASSERT_SZ(0, rng_test_absorb_boot_record(&r));
+
+    struct boot_entropy_record a = { .status = BOOT_ENTROPY_ABSENT };
+    ASSERT_SZ(0, rng_test_absorb_boot_record(&a));
+    TEST_ASSERT_EQUAL_UINT32(BOOT_ENTROPY_ABSENT, a.status);
+
+    /* The pool still serves bytes afterwards. */
+    uint8_t out[16];
+    TEST_ASSERT_EQUAL_INT(0, rng_get_bytes(out, sizeof(out)));
+}
+#endif
+
 int test_suite_boot_entropy(void)
 {
     UnityBegin("Boot entropy hand-off (#1308)");
@@ -267,5 +305,8 @@ int test_suite_boot_entropy(void)
     RUN_TEST(test_wipe_consumes);
     RUN_TEST(test_status_names);
     RUN_TEST(test_live_record_wiped_after_rng_init);
+#if !defined(BOOT_ENTROPY_HOST_TEST)
+    RUN_TEST(test_rng_init_step_absorbs_and_wipes);
+#endif
     return UnityEnd();
 }
