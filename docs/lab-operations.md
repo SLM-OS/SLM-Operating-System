@@ -347,32 +347,39 @@ labctl power cycle <sbc>
 
 ### End-to-End Smoke Validation
 
-For the current `jetson-nano-2` USB networking regression check, use:
+The networking smoke test for a UEFI-direct boot (#1312) is the
+`/deploy-and-test` skill's "Networking smoke mode" (`--net-smoke`,
+`.claude/skills/deploy-and-test/SKILL.md`) on jetson-nano-2:
 
-```bash
-scripts/tests/test-jetson-kexec-networking-smoke.sh \
-    --ssh-target root@<JETSON_IP> \
-    --console-port <ser2net TCP port from labctl> \
-    --expected-ip <JETSON_IP> \
-    --expected-gateway <GATEWAY> \
-    --ping-target <GATEWAY>
-```
+- build with `NET_SSHD=ON` (the default build has no sshd or `adduser`),
+  boot it UEFI-direct (a session image keeps the board's default) and capture
+  to `slmos>` through labctl;
+- over labctl `serial_send`: `ifconfig` until `eth0` and `usb0` both show
+  `DHCP(bound)` (the reply is saved to a file), `adduser root <run password>`,
+  `iperf3d start`;
+- on the host, `scripts/tests/jetson-uefi-net-smoke.sh --ifconfig <file>
+  --password <pw>` checks each interface: DHCP bound, ping, the host's ARP
+  entry is that interface's MAC, the TCP shell (2323) answers `net status`,
+  SSH (2222) logs in with the password and answers `net status` sent on
+  stdin (the sshd starts its shell even for an exec request, #1319), and a 5 s iperf3 TCP run gives a non-zero rate;
+  it ends with `net-smoke: PASS` or `net-smoke: FAIL (<n> checks failed)`;
+- `iperf3d stop` over serial, then the skill's restore (the user is in
+  RAM-backed `/mnt/files`, and `deluser` refuses the last user, so the
+  restore's power cycle clears it).
 
-`<GATEWAY>` is the board's default gateway, as Linux on the board reports
-it (`ip route`). Pass all three address flags: the script's built-in
-defaults are fixed addresses from an earlier lab setup, not values read
-from labctl.
+Measured on jetson-nano-2, 2026-12-02: 3 boots, 12/12 checks each. iperf3
+from a Wi-Fi host: eth0 185-251 Mbit/s, usb0 15-18 Mbit/s (the gap is on
+the board side, #1318).
 
-This drives the working lab path end-to-end from the host:
+Nothing in it opens the console port itself: the board side goes through
+labctl, as CLAUDE.md requires. The host needs `iperf3`. `make test` runs
+`scripts/tests/test-jetson-uefi-net-smoke.sh` (the host script against a
+captured `ifconfig`, stubbed network tools and a fake TCP shell).
 
-- deploy the current `slmos.elf` + `slmos-kexec`
-- trigger Linux -> `kexec` -> SLM-OS
-- wait for `slmos>` over ser2net
-- run `net init`, send one `ifconfig dhcp`, poll `ifconfig` until `DHCP(bound)`, and then ping the gateway
-- verify that DHCP bound the expected address and gateway
-
-It is not a generic Jetson automation harness; it is the repeatable
-smoke test for the validated `nano-2` USB hub + RTL8153 lab setup.
+The kexec-era smoke test, `scripts/tests/test-jetson-kexec-networking-smoke.sh`
+(+ `-local.sh`), is **deprecated** (#1252): it drives Linux → `slmos-kexec` →
+SLM-OS over ser2net directly, which current lab rules forbid, and covers
+`usb0` only.
 
 The `slmos-kexec` helper script (`scripts/jetson-kexec-slmos.sh` in the repo)
 suspends the GPU via BPMP runtime PM before calling `kexec`. Without the GPU
