@@ -1,7 +1,7 @@
 ---
 name: deploy-and-test
 description: Build SLM-OS, deploy it to a lab board through labctl (Pi 5 via SDWire, Jetson UEFI-direct via the NVMe ESP from SD Linux), boot to the shell, run shell commands, and report. Use when the user says "deploy", "test on hardware", "flash and boot", "check on pi-5-N / jetson-nano-N", "boot test N times", or invokes /deploy-and-test.
-argument-hint: "<sbc-name> [build flags, e.g. AI_SCHED=ON] [--runs N] [--cmd \"<shell cmd>\" ...] [--keep] [--replace-default] [--kexec]"
+argument-hint: "<sbc-name> [build flags, e.g. AI_SCHED=ON] [--runs N] [--cmd \"<shell cmd>\" ...] [--keep] [--replace-default] [--net-smoke] [--kexec]"
 ---
 
 # Deploy and Test (SLM-OS)
@@ -39,6 +39,7 @@ From `$ARGUMENTS` and the request, work out the following. Ask only if the targe
 - Always run `make kernel-clean` first when switching platform or flags.
 - `--keep` leaves the new kernel installed. The default is to restore the board's previous kernel and power state at the end (Step 5). On jetson-nano-2, `--keep` makes the new image the board's power-on default for every later user: say so in the report.
 - `--replace-default` (Jetson): deploy over `SLMOS.efi` (with backup) for a single run too, for example to test the "SLM-OS Direct" entry itself. Not needed otherwise; the session image boots the same file contents.
+- `--net-smoke` (Jetson UEFI-direct): run the networking smoke test after boot (section at the end).
 - `--kexec` (Jetson, **deprecated**, removed in kexec-sunset Phase 3, #1252): only when the run needs the kexec boot path itself (for example a kexec-only issue labelled `kexec-sunset`). Use the "Jetson (deprecated): Linux, then kexec" steps.
 - **Results are path-specific.** GPU, network and camera results after a UEFI-direct boot come from SLM-OS's own cold bring-up at UEFI clocks; kexec-era numbers were measured on inherited Linux state. Say which path a number came from.
 - **Rebase check.** If the result will be reported as "hardware-verified" for shared infrastructure, `git log HEAD..origin/main` must be empty first. A self-contained check on an un-rebased branch is fine; say which it was.
@@ -261,3 +262,16 @@ CLAUDE.md asks for at least 10 runs. `boot_test` takes at most 3 runs per call i
   - **Once, after the last run:** Step 5.
 
 Either way, report pass/fail with the failure pattern, for example "3/10 failed, all stalled after `[GA10B-P6]`". Then do Step 5.
+
+## Networking smoke mode (`--net-smoke`, Jetson UEFI-direct)
+
+Checks both NICs after a UEFI-direct boot: eth0 (onboard RJ45, RTL8168) and usb0 (USB Ethernet). For each: DHCP bound, ping, ARP (the reply comes from that NIC's MAC), TCP shell (port 2323), SSH (port 2222) and iperf3 (port 5201). The board-side steps go through labctl serial; the host half is `scripts/tests/jetson-uefi-net-smoke.sh`.
+
+1. Build with `NET_SSHD=ON` (the default build has no SSH daemon and no `adduser`; pass `--no-ssh` to the script otherwise) and boot it (Steps 1-3; the session image keeps the board's default untouched).
+2. `serial_send(sbc_name, data="ifconfig", capture_until="slmos>", capture_timeout=10)` until both interfaces show `flags=UP,DHCP(bound)` (eth0 binds a few seconds after the prompt). Save the reply to a scratchpad file.
+3. Make a random password for this run, then `adduser root <pw>` (the reply must say `adduser root: ok`) and `iperf3d start`.
+4. `scripts/tests/jetson-uefi-net-smoke.sh --ifconfig <file> --require eth0,usb0 --password <pw>` (set `IPERF3=` if iperf3 is not on PATH). It prints one line per check and `net-smoke: PASS` or `net-smoke: FAIL (<n> checks failed)`. The SSH check logs in with the password and sends `net status` on stdin (SLM-OS's sshd starts its shell for an exec request too, so `ssh host <cmd>` does not run `<cmd>`).
+5. On a failure, `net status` on the serial shell, and report it with the script's output.
+6. Clean up: `iperf3d stop`. The user stays until the next boot: `deluser` refuses to remove the last user, and `/mnt/files` is RAM-backed on Jetson, so Step 5's power cycle or shutdown clears it.
+
+Report the per-check lines and the iperf3 numbers in the Step 5 report.

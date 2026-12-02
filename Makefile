@@ -1743,6 +1743,14 @@ test-jetson-uefi-deploy:
 	@out="$$(bash scripts/tests/test-jetson-uefi-deploy.sh 2>&1)" || { echo "$$out"; exit 1; }
 test: test-jetson-uefi-deploy
 
+# #1312: the host half of the UEFI-direct networking smoke test parses a
+# captured `ifconfig` and fails each check (DHCP, ping, ARP, TCP shell,
+# SSH, iperf3) on its own.
+.PHONY: test-jetson-uefi-net-smoke
+test-jetson-uefi-net-smoke:
+	@out="$$(bash scripts/tests/test-jetson-uefi-net-smoke.sh 2>&1)" || { echo "$$out"; exit 1; }
+test: test-jetson-uefi-net-smoke
+
 .PHONY: check-cpu-cache-maint
 check-cpu-cache-maint:
 	@python3 scripts/check-cpu-cache-maint.py
