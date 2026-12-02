@@ -24,6 +24,7 @@
 #include "../include/shell_internal.h"
 #include "../include/slm_shell.h"
 #include "../include/slm_ffi.h"
+#include "../include/slm_prog.h"
 #include "../include/string.h"
 #include "../include/shell_io.h"
 #include "../include/shell_session.h"
@@ -31,6 +32,7 @@
 #include "../include/sched.h"
 #include "../include/uart.h"
 #include "test_wait.h"
+#include "test_boot_path.h"
 
 /* ============================================================================
  * Tests
@@ -331,17 +333,82 @@ static void test_slm_launch_gpu_cpu_is_stored_and_reported(void)
     slm_prompt_teardown();
 }
 
+/*
+ * Print which launch path an `slm launch` test took (#1231). The shell
+ * output goes only to the test's capture buffer, so without this line a
+ * hardware suite log cannot show whether a Jetson UEFI-direct boot built a
+ * GPU program or stayed on the CPU, and why.
+ */
+static void print_launch_path(const char *test, int rc, int gpu_rc,
+                              const SlmSessionGpuC *g)
+{
+    char banner[96];
+    size_t n = 0;
+    const char *b = strstr(cap.buf, "backend=");
+    if (b != NULL) {
+        while (b[n] != '\0' && b[n] != '\n' && b[n] != '\r' &&
+               n < sizeof(banner) - 1u) {
+            banner[n] = b[n];
+            n++;
+        }
+    }
+    banner[n] = '\0';
+    const char *path = "none";
+    if (gpu_rc == 0) {
+        path = g->path == SLM_PATH_PROGRAM ? "program"
+             : g->path == SLM_PATH_PER_OP  ? "per-op"
+             : g->path == SLM_PATH_CPU     ? "cpu" : "unknown";
+    }
+    uart_printf("[slm-launch-path] %s: rc=%d path=%s banner=\"%s\" note=\"%s\"\n",
+                test, rc, path, n != 0u ? banner : "(none)",
+                gpu_rc == 0 ? (const char *)g->note : "");
+}
+
+/*
+ * --gpu auto is the default, and where the session lands depends on the
+ * boot (#1231). With no SLM-OS-built channel (kexec, QEMU) it is the
+ * per-op tier table. On a Jetson UEFI-direct boot the cold channel is
+ * there, so `slm launch` builds a GPU program. Its banner then reads
+ * "backend=GPU program(...)", or, if the build fails, the session stays on
+ * the CPU with the failure as its note. Either way it is not per-op, and
+ * the note is never the "needs a UEFI-direct boot" reason. The session is
+ * closed before anything is asserted, so a failing check leaves nothing
+ * open on the real channel.
+ */
 static void test_slm_launch_defaults_to_gpu_auto(void)
 {
     SLM_PROMPT_SETUP();
-    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm launch 0 --ctx 8"));
+    int rc = shell_execute("slm launch 0 --ctx 8");
     SlmSessionInfoC info;
-    TEST_ASSERT_EQUAL_INT(0, rust_slm_session_info(0, &info));
+    SlmSessionGpuC g;
+    memset(&info, 0, sizeof(info));
+    memset(&g, 0, sizeof(g));
+    int info_rc = rust_slm_session_info(0, &info);
+    int gpu_rc = rust_slm_session_gpu_info(0, &g);
+    g.note[sizeof(g.note) - 1] = '\0';
+    slm_prompt_teardown();
+    print_launch_path("test_slm_launch_defaults_to_gpu_auto", rc, gpu_rc, &g);
+
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_EQUAL_INT(0, info_rc);
+    TEST_ASSERT_EQUAL_INT(0, gpu_rc);
     TEST_ASSERT_EQUAL_UINT32(SLM_GPU_AUTO, info.gpu_mode);
     TEST_ASSERT_EQUAL_UINT32(4u, info.threads);
-    TEST_ASSERT_EQUAL_UINT32(rust_slm_gpu_tier_ops(), info.gpu_ops);
     TEST_ASSERT_NOT_NULL(strstr(cap.buf, "backend="));
-    slm_prompt_teardown();
+    if (boot_expects_cold_channel()) {
+        TEST_ASSERT_EQUAL_UINT32(0u, info.gpu_ops);
+        TEST_ASSERT_TRUE(g.path == SLM_PATH_PROGRAM || g.path == SLM_PATH_CPU);
+        if (g.path == SLM_PATH_PROGRAM) {
+            TEST_ASSERT_NOT_NULL(strstr(cap.buf, "backend=GPU program("));
+        } else {
+            TEST_ASSERT_TRUE(g.note[0] != '\0');
+            TEST_ASSERT_NULL(strstr((const char *)g.note, SLM_PROG_WHY_KEXEC));
+            TEST_ASSERT_NOT_NULL(strstr(cap.buf, "backend=CPU("));
+        }
+    } else {
+        TEST_ASSERT_EQUAL_UINT32(SLM_PATH_PER_OP, g.path);
+        TEST_ASSERT_EQUAL_UINT32(rust_slm_gpu_tier_ops(), info.gpu_ops);
+    }
 }
 
 static void test_slm_launch_rejects_bad_gpu_and_threads(void)
@@ -356,17 +423,45 @@ static void test_slm_launch_rejects_bad_gpu_and_threads(void)
     slm_prompt_teardown();
 }
 
-/* QEMU has no channel, so --gpu on has nothing to run on and says so, and
- * no session is left behind. */
+/*
+ * --gpu on needs a GPU program (#1231). With no channel (kexec, QEMU)
+ * there is nothing to run one on: the launch fails, names the
+ * UEFI-direct requirement, and leaves no session. On a Jetson UEFI-direct
+ * boot the cold channel is there. Either the program is built (rc 0, a
+ * program-path session) or the build fails for a reason of its own (rc
+ * -1, no session, and not the "needs a UEFI-direct boot" reason). The
+ * state is read before teardown and asserted after it, so a failing check
+ * leaves nothing open on the real channel.
+ */
 static void test_slm_launch_gpu_on_requires_a_program(void)
 {
     SLM_PROMPT_SETUP();
-    TEST_ASSERT_EQUAL_INT(-1, shell_execute("slm launch 0 --ctx 8 --gpu on"));
-    TEST_ASSERT_NOT_NULL(strstr(cap.buf, "no GPU program"));
-    TEST_ASSERT_NOT_NULL(strstr(cap.buf, "UEFI-direct"));
+    int rc = shell_execute("slm launch 0 --ctx 8 --gpu on");
     SlmSessionInfoC info;
-    TEST_ASSERT_EQUAL_INT(-1, rust_slm_session_info(0, &info));
+    SlmSessionGpuC g;
+    memset(&g, 0, sizeof(g));
+    int info_rc = rust_slm_session_info(0, &info);
+    int gpu_rc = rust_slm_session_gpu_info(0, &g);
+    g.note[sizeof(g.note) - 1] = '\0';
     slm_prompt_teardown();
+    print_launch_path("test_slm_launch_gpu_on_requires_a_program", rc, gpu_rc, &g);
+
+    if (boot_expects_cold_channel() && rc == 0) {
+        TEST_ASSERT_EQUAL_INT(0, info_rc);
+        TEST_ASSERT_EQUAL_INT(0, gpu_rc);
+        TEST_ASSERT_EQUAL_UINT32(SLM_GPU_ON, info.gpu_mode);
+        TEST_ASSERT_EQUAL_UINT32(SLM_PATH_PROGRAM, g.path);
+        TEST_ASSERT_NOT_NULL(strstr(cap.buf, "backend=GPU program("));
+        return;
+    }
+    TEST_ASSERT_EQUAL_INT(-1, rc);
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, "no GPU program"));
+    TEST_ASSERT_EQUAL_INT(-1, info_rc);
+    if (boot_expects_cold_channel()) {
+        TEST_ASSERT_NULL(strstr(cap.buf, SLM_PROG_WHY_KEXEC));
+    } else {
+        TEST_ASSERT_NOT_NULL(strstr(cap.buf, SLM_PROG_WHY_KEXEC));
+    }
 }
 
 /* ---- slm prompt: text and options ---- */

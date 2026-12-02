@@ -21,6 +21,7 @@
 #include "../include/slm_ffi.h"
 #include "../include/string.h"
 #include "../include/vfs.h"
+#include "test_boot_path.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -1167,13 +1168,111 @@ static void test_vfs_is_read_only(void)
     vfs_teardown();
 }
 
-static void test_no_models_means_no_mount(void)
+/*
+ * The boot's own model table and /boot/models mount (#1231). A UEFI-direct
+ * boot whose stub read models has both; kexec, QEMU and a UEFI boot with no
+ * model files have neither. The tests below replace the table with
+ * fixtures. The suite saves the boot's state before any test runs
+ * (live_models_save). The two no-models tests restore it themselves. For
+ * the vfs and `slm load` tests, whose vfs_teardown leaves the table empty,
+ * the suite calls live_models_detach() before them and
+ * live_models_restore() after them. Either way a failing check can't leave
+ * the rest of the suite, or the shell, with an empty table.
+ */
+static struct boot_model_table g_live_models;
+static bool g_live_mounted;
+
+static bool models_mounted(void)
 {
+    return vfs_is_mount(vfs_lookup(BOOT_MODELS_VFS_DIR)) != 0;
+}
+
+static void live_models_save(void)
+{
+    memcpy(&g_live_models, &slmos_boot_models, sizeof(g_live_models));
+    g_live_mounted = models_mounted();
+}
+
+/* Unmount /boot/models (an unmount leaves a plain directory) and empty the
+ * table, so a test starts from "no models". */
+static void live_models_detach(void)
+{
+    struct vfs_node *n = vfs_lookup(BOOT_MODELS_VFS_DIR);
+    if (vfs_is_mount(n)) {
+        (void)vfs_unmount(n);
+    }
     memset(&slmos_boot_models, 0, sizeof(slmos_boot_models));
+}
+
+static void live_models_restore(void)
+{
+    live_models_detach();
+    memcpy(&slmos_boot_models, &g_live_models, sizeof(slmos_boot_models));
+    if (g_live_mounted) {
+        boot_models_mount();
+    }
+}
+
+/*
+ * With `boot_mount`, the boot's models are mounted and reachable: the first
+ * one stats at its recorded size and `slm load` would handle its path.
+ * Without it, nothing is mounted. On both, emptying the table and mounting
+ * mounts nothing, and `slm load` doesn't handle a /boot/models path.
+ * Leaves the table empty and unmounted; callers restore it.
+ */
+static void check_no_models_means_no_mount(bool boot_mount)
+{
+    if (boot_mount) {
+        TEST_ASSERT_TRUE(models_mounted());
+        TEST_ASSERT_TRUE(slmos_boot_models.count > 0u);
+        const struct boot_model *m = &slmos_boot_models.models[0];
+        static char path[VFS_MAX_PATH];
+        size_t dir = strlen(BOOT_MODELS_VFS_DIR);
+        size_t len = 0;
+        while (len < sizeof(m->name) && m->name[len] != '\0') {
+            len++;
+        }
+        TEST_ASSERT_TRUE(dir + 1u + len < sizeof(path));
+        memcpy(path, BOOT_MODELS_VFS_DIR, dir);
+        path[dir] = '/';
+        memcpy(path + dir + 1u, m->name, len);
+        path[dir + 1u + len] = '\0';
+        struct vfs_entry_info info;
+        TEST_ASSERT_EQUAL_INT(0, vfs_stat_path(path, &info));
+        TEST_ASSERT_EQUAL_UINT32((uint32_t)m->size, info.size);
+        TEST_ASSERT_TRUE(boot_models_find_path(&slmos_boot_models, path) == m);
+    } else {
+        TEST_ASSERT_FALSE(models_mounted());
+    }
+
+    live_models_detach();
     boot_models_mount();
-    TEST_ASSERT_NULL(vfs_lookup("/boot/models"));
+    TEST_ASSERT_FALSE(models_mounted());
     TEST_ASSERT_EQUAL_INT(BOOT_MODEL_NOT_HANDLED,
                           boot_models_slm_load("/boot/models/x.gguf"));
+}
+
+/* This boot's state: the real /boot/models mount after a UEFI-direct boot
+ * that read models, none otherwise. Restored afterwards. */
+static void test_no_models_means_no_mount(void)
+{
+    check_no_models_means_no_mount(boot_source_is_uefi() && g_live_models.count > 0u);
+    live_models_restore();
+    TEST_ASSERT_EQUAL_INT(g_live_mounted ? 1 : 0, models_mounted() ? 1 : 0);
+}
+
+/* The UEFI branch on every boot: a fixture table mounted the way the boot
+ * mounts the stub's models, then the same check. Restored afterwards. */
+static void test_no_models_check_with_a_boot_mount(void)
+{
+    size_t n;
+    km_fixture(&n);
+    live_models_detach();
+    slmos_boot_models.count = 1;
+    km_record(&slmos_boot_models.models[0], LONG_NAME, n);
+    boot_models_mount();
+    check_no_models_means_no_mount(true);
+    live_models_restore();
 }
 
 static void test_slm_load_is_zero_copy_and_unload_keeps_pages(void)
@@ -1218,13 +1317,21 @@ static void test_slm_load_is_zero_copy_and_unload_keeps_pages(void)
     rust_slm_test_reset();
 }
 
-/* The default table stays empty on a non-UEFI boot, and in .data so the
- * stub's write survives the relocation and the BSS clear. */
-static void test_table_is_empty_and_in_data(void)
+/* After the suite the table and the mount are the boot's again (#1231):
+ * empty and unmounted on a non-UEFI boot, the stub's models on a UEFI-direct
+ * one. The table is in .data so the stub's write survives the relocation
+ * and the BSS clear. Runs after live_models_restore(). */
+static void test_table_is_the_boots_and_in_data(void)
 {
     extern char __bss_start[], __bss_end[];
     const char *p = (const char *)&slmos_boot_models;
-    TEST_ASSERT_EQUAL_UINT32(0, slmos_boot_models.count);
+    if (!boot_source_is_uefi()) {
+        TEST_ASSERT_EQUAL_UINT32(0, slmos_boot_models.count);
+        TEST_ASSERT_FALSE(models_mounted());
+    }
+    TEST_ASSERT_EQUAL_INT(0, memcmp(&slmos_boot_models, &g_live_models,
+                                    sizeof(slmos_boot_models)));
+    TEST_ASSERT_EQUAL_INT(g_live_mounted ? 1 : 0, models_mounted() ? 1 : 0);
     TEST_ASSERT_TRUE(p + sizeof(slmos_boot_models) <= __bss_start || p >= __bss_end);
 }
 
@@ -1238,6 +1345,9 @@ static void test_setup_buffers(void)
 int test_suite_boot_models(void)
 {
     UnityBegin("test_boot_models.c");
+    /* The boot's table and /boot/models mount, before any test replaces
+     * them (#1231). */
+    live_models_save();
 
     window_pages = pmm_alloc_pages(WINDOW_PAGES);
     src_pages = pmm_alloc_pages(SRC_PAGES);
@@ -1285,12 +1395,17 @@ int test_suite_boot_models(void)
     RUN_TEST(test_verify_rejects_bad_records);
     RUN_TEST(test_reserve_keeps_good_and_drops_bad);
     RUN_TEST(test_find_path_matches_only_exact_boot_paths);
-    /* First: an unmount leaves the node behind as a plain directory. */
+    /* The boot's own state, checked before any fixture is mounted. */
     RUN_TEST(test_no_models_means_no_mount);
+    RUN_TEST(test_no_models_check_with_a_boot_mount);
+    /* These mount fixtures at /boot/models: start them from no models,
+     * and give the boot its table and mount back afterwards. */
+    live_models_detach();
     RUN_TEST(test_vfs_stat_read_list);
     RUN_TEST(test_vfs_is_read_only);
     RUN_TEST(test_slm_load_is_zero_copy_and_unload_keeps_pages);
-    RUN_TEST(test_table_is_empty_and_in_data);
+    live_models_restore();
+    RUN_TEST(test_table_is_the_boots_and_in_data);
 
     pmm_free_pages(window_pages, WINDOW_PAGES);
     pmm_free_pages(src_pages, SRC_PAGES);

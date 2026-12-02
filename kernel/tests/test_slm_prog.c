@@ -25,6 +25,7 @@
 #include "../include/slm_prog.h"
 #include "pmm.h"
 #include "slm_kernels_gen.h"
+#include "test_boot_path.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -1087,13 +1088,35 @@ static void test_session_open_failures(void)
         slm_prog_close(h[i]);
     }
 
-    /* No channel at all: the error Rust maps to the per-op path. */
-    slm_prog_backend_set(NULL);
+    /* No channel at all, forced so it holds on every boot: the error Rust
+     * maps to the per-op path. */
+    slm_prog_backend_set_none();
     a = open_args(w);
     TEST_ASSERT_EQUAL_INT(SLM_PROG_ERR_NO_BACKEND, slm_prog_open(&a, &o));
     TEST_ASSERT_EQUAL_UINT32(0, slm_prog_max_batch(false));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_available());
+
+    /* The boot's own backend (#1231). kexec, QEMU, Pi 5 and x86-64 have
+     * none, so the open fails the same way. A Jetson UEFI-direct boot
+     * falls back to its cold channel and the open succeeds there. That
+     * open maps no weights into the real VM, and the session is closed
+     * before anything is asserted, so a failure can't leave it open. */
+    slm_prog_backend_set(NULL);
     ga10b_vm_destroy(&g_pm_ops, &g_vm);
     pmm_free_pages(w, wp);
+    a = open_args(NULL);
+    a.weights_bytes = 0;
+    int real_rc = slm_prog_open(&a, &o);
+    if (real_rc == 0) {
+        slm_prog_close(o.handle);
+    }
+    if (boot_expects_cold_channel()) {
+        TEST_ASSERT_EQUAL_INT(0, real_rc);
+        TEST_ASSERT_EQUAL_INT(1, slm_prog_available());
+    } else {
+        TEST_ASSERT_EQUAL_INT(SLM_PROG_ERR_NO_BACKEND, real_rc);
+        TEST_ASSERT_EQUAL_INT(0, slm_prog_available());
+    }
 }
 
 static void open_built_flags(void *w, struct slm_prog_open_out *o, uint32_t flags)
@@ -1169,10 +1192,25 @@ static void test_unavailable_reason_names_the_cause(void)
     TEST_ASSERT_EQUAL_STRING(SLM_PROG_WHY_NO_CHANNEL, slm_prog_reason_for(true, false, false, false));
     TEST_ASSERT_EQUAL_STRING(SLM_PROG_WHY_NOT_ATTACHED, slm_prog_reason_for(true, false, true, false));
     TEST_ASSERT_NULL(slm_prog_reason_for(true, false, true, true));
-    /* This boot (QEMU, x86) has no cold channel at all. */
-    slm_prog_backend_set(NULL);
+
+    /* With every backend turned off the reason still names a cause, on a
+     * UEFI-direct boot too, where the boot itself has nothing wrong. */
+    slm_prog_backend_set_none();
     TEST_ASSERT_EQUAL_INT(0, slm_prog_available());
-    TEST_ASSERT_EQUAL_STRING(SLM_PROG_WHY_KEXEC, slm_prog_unavailable_reason());
+    TEST_ASSERT_EQUAL_STRING(SLM_PROG_WHY_TEST_NONE, slm_prog_unavailable_reason());
+
+    /* This boot's own state (#1231). kexec, QEMU, Pi 5 and x86-64 have no
+     * cold channel and say they need a UEFI-direct boot. A Jetson
+     * UEFI-direct boot has the channel with the library attached: available,
+     * and no reason, in particular not the kexec one. */
+    slm_prog_backend_set(NULL);
+    if (boot_expects_cold_channel()) {
+        TEST_ASSERT_EQUAL_INT(1, slm_prog_available());
+        TEST_ASSERT_NULL(slm_prog_unavailable_reason());
+    } else {
+        TEST_ASSERT_EQUAL_INT(0, slm_prog_available());
+        TEST_ASSERT_EQUAL_STRING(SLM_PROG_WHY_KEXEC, slm_prog_unavailable_reason());
+    }
 }
 
 /* A session's two runs differ in the GPFIFO entry alone. */

@@ -142,6 +142,7 @@ const char *slm_prog_reason_for(bool uefi, bool library_empty, bool channel_up, 
     "the operator library has no SASS: this kernel was built without nvcc " \
     "(run make oplib-shaders, then rebuild)"
 #define SLM_PROG_WHY_NO_CHANNEL "GPU cold bring-up stopped before its channel (see the boot log)"
+#define SLM_PROG_WHY_TEST_NONE  "no GPU program backend (turned off by slm_prog_backend_set_none)"
 #define SLM_PROG_WHY_NOT_ATTACHED \
     "GPU cold bring-up stopped before the operator library was attached (see the boot log)"
 int slm_prog_open(const struct slm_prog_open_args *a, struct slm_prog_open_out *out);
@@ -311,5 +312,10 @@ struct slm_prog_backend {
 /* Test hook; the Jetson backend is picked automatically on a cold boot.
  * NULL restores that. */
 void slm_prog_backend_set(const struct slm_prog_backend *b);
+
+/* Test hook (#1231): as slm_prog_backend_set(NULL), but with no backend
+ * at all, not even the Jetson cold channel, so the "no channel" path is
+ * testable on a UEFI-direct boot too. slm_prog_backend_set() undoes it. */
+void slm_prog_backend_set_none(void);
 
 #endif /* SLM_PROG_H */

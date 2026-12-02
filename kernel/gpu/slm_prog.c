@@ -361,6 +361,9 @@ static struct prog_session g_sessions[SLM_PROG_MAX_SESSIONS];
 static struct prog_wmap g_wmaps[WMAP_MAX];
 static struct prog_va_range g_va_free[VA_FREE_MAX];
 static const struct slm_prog_backend *g_backend_override;
+/* Test hook (#1231): no backend at all, the platform's included, so the
+ * "no channel" path can be tested on a boot that has one. */
+static bool g_backend_none;
 static uint32_t g_leaked_sessions;
 
 /* Weights whose close found the TLB invalidate failing: their PTEs are gone
@@ -500,6 +503,7 @@ static const char *platform_reason(void);
 
 static const struct slm_prog_backend *backend(void)
 {
+    if (g_backend_none) return NULL;
     return g_backend_override ? g_backend_override : jetson_backend();
 }
 
@@ -535,8 +539,15 @@ void slm_prog_vm_lock_stats(struct slm_prog_vm_lock_stats *out)
     out->prog_waited_on_vm = __atomic_load_n(&g_vm_stats.prog_waited_on_vm, __ATOMIC_RELAXED);
 }
 
+void slm_prog_backend_set_none(void)
+{
+    slm_prog_backend_set(NULL);
+    g_backend_none = true;
+}
+
 void slm_prog_backend_set(const struct slm_prog_backend *b)
 {
+    g_backend_none = false;
     g_backend_override = b;
     g_lock = HOLD_NONE;
     memset(&g_vm_stats, 0, sizeof(g_vm_stats));
@@ -829,6 +840,9 @@ const char *slm_prog_reason_for(bool uefi, bool library_empty, bool channel_up, 
 const char *slm_prog_unavailable_reason(void)
 {
     if (backend() != NULL) return NULL;
+    /* Not platform_reason(): on a UEFI-direct boot it finds nothing wrong
+     * and would return NULL while slm_prog_available() is 0. */
+    if (g_backend_none) return SLM_PROG_WHY_TEST_NONE;
     return platform_reason();
 }
 
