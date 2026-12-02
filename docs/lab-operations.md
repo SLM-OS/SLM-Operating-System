@@ -91,7 +91,7 @@ is recorded in
 | Network | USB RTL8153 dongle for Linux and SLM-OS; the DHCP reservation is the address labctl lists |
 | SSH | `ssh root@<JETSON_IP>` (key or password `slmos`). User `slmos-1` / `slmos-1` with sudo |
 | Camera | The IMX219 `JetsonIO` overlay used by the camera work was not reapplied after the reflash; see `docs/jetson-camera-imx219-plan.md` |
-| Deploy | SSH + kexec workflow (see below), or UEFI-direct (`scripts/jetson-uefi-deploy.sh`) |
+| Deploy | UEFI-direct, the default: `scripts/jetson-uefi-deploy.sh` from SD Linux, as the `/deploy-and-test` skill runs it (previous image kept as `SLMOS.efi.prev`, `--restore` puts it back). SSH + kexec (below) is deprecated (#1252) |
 
 #### `jetson-nano-2`
 
@@ -107,7 +107,7 @@ is recorded in
 | Recovery strap | labctl `recovery_mode` latch binding (applied before power-on). Must read `released` for a normal boot. Power-cycle delay 15 s in labctl, the same as `jetson-nano-1` (its threshold has not been measured separately) |
 | Network | UEFI-direct SLM-OS (the default boot) leases `eth0` on the on-board RJ45 (RTL8168, #25), the default route, and `usb0` on the USB RTL8153 dongle. A kexec boot from SD Linux refuses the RJ45 and uses `usb0` only. SD Linux brings up both the RJ45 and the dongle (WiFi down). Each interface has its own DHCP reservation; use the addresses labctl lists |
 | SSH | `ssh root@<JETSON_IP>` (key or password `slmos`) |
-| Deploy | SSH + kexec workflow (see below), or UEFI-direct (`scripts/jetson-uefi-deploy.sh`) |
+| Deploy | UEFI-direct, the default: `scripts/jetson-uefi-deploy.sh` from SD Linux, as the `/deploy-and-test` skill runs it (previous image kept as `SLMOS.efi.prev`, `--restore` puts it back). SSH + kexec (below) is deprecated (#1252) |
 
 ---
 
@@ -250,6 +250,14 @@ Use these guides instead of trying to force an SDWire workflow onto it:
 ---
 
 ## Deploying to Jetson (SSH + kexec)
+
+**Deprecated** (kexec sunset, #1252; removed in Phase 3). The default
+Jetson deploy is UEFI-direct: `scripts/jetson-uefi-deploy.sh` from SD
+Linux, driven by the `/deploy-and-test` skill
+(`.claude/skills/deploy-and-test/SKILL.md`, "Jetson (UEFI-direct,
+default)") and documented in
+[`docs/deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#build-deploy-test).
+The kexec path below stays for kexec-only work until then.
 
 🟢 **Working** — boots to shell at EL2 via UARTC on both jetson-nano-1 and jetson-nano-2.
 
