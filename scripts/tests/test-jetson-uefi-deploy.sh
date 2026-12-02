@@ -50,12 +50,13 @@ stub blockdev 'echo "blockdev $1" >> "$T_LOG"'
 stub efibootmgr '
 E="$T_DIR/entries"
 case "${1:-}" in
-  --bootnext) echo "bootnext $2" >> "$T_LOG"; exit 0 ;;
+  --bootnext) echo "bootnext $2" >> "$T_LOG"; echo "$2" > "$T_DIR/bootnext"; exit 0 ;;
+  -N) echo "clearnext" >> "$T_LOG"; rm -f "$T_DIR/bootnext"; exit 0 ;;
   -b) echo "delete $2" >> "$T_LOG"; grep -v "^$2 " "$E" > "$E.t"; mv "$E.t" "$E"; exit 0 ;;
   -C) while [ $# -gt 0 ]; do case "$1" in -L) l="$2"; shift ;; -l) f="$2"; shift ;; esac; shift; done
       echo "create $l $f" >> "$T_LOG"; echo "0010 $l" >> "$E"; exit 0 ;;
 esac
-printf "BootCurrent: 0001\nBootOrder: 0009,0001\n"
+printf "BootCurrent: 0001\n"; [ ! -f "$T_DIR/bootnext" ] || printf "BootNext: %s\n" "$(cat "$T_DIR/bootnext")"; printf "BootOrder: 0009,0001\n"
 while read -r n l; do printf "Boot%s* %s\tHD()/File(x)\n" "$n" "$l"; done < "$E"'
 stub stat 'echo 1'
 stub systemctl 'echo "systemctl $*" >> "$T_LOG"'
@@ -87,9 +88,19 @@ reset() {
     mkdir -p "$T/esp/EFI/SLMOS" "$T/esp-stale/EFI/SLMOS"
     cp "$T/old.efi" "$T/esp/EFI/SLMOS/SLMOS.efi"
     cp "$T/old.efi" "$T/esp-stale/EFI/SLMOS/SLMOS.efi"
-    printf '0001 UEFI SD Device\n000E SLM-OS NVMe\n' > "$T/entries"
+    printf '0001 UEFI SD Device\n000E SLM-OS NVMe\n' > "$T/entries"; rm -f "$T/bootnext"
 }
-run() { "$SCRIPT" "$@" > "$T/out" 2>&1; rc=$?; sleep 1.5; return $rc; }
+# The script starts `(sleep 1; systemctl reboot) &` last and returns at
+# once: when it said "rebooting", wait (up to 10 s) for the stub to log
+# the reboot instead of sleeping a fixed time, which raced under load.
+run() {
+    "$SCRIPT" "$@" > "$T/out" 2>&1; rc=$?
+    if grep -q "rebooting" "$T/out"; then
+        for _ in $(seq 100); do grep -q '^systemctl reboot' "$LOG" && break; sleep 0.1; done
+    fi
+    sleep 0.2   # the drop_caches FIFO reader appends asynchronously
+    return $rc
+}
 # Line number of the first log line matching $1 after line $2 (0 = none).
 at() { awk -v re="$1" -v from="${2:-0}" 'NR > from && $0 ~ re { print NR; exit }' "$LOG"; }
 has() { grep -qE "$1" "$LOG"; }
@@ -215,8 +226,24 @@ if run --session 192.0.2.1 "$T/new.efi" && ! has '^create' && has '^bootnext 001
 else fail "session: entry reuse"; show; fi
 : > "$LOG"; rm -f "$T/fsck_count"
 if run --session-clear 192.0.2.1 && [ ! -e "$T/esp/EFI/SLMOS/SESSION.efi" ] && has '^delete 0010' \
+   && has '^clearnext' && [ ! -f "$T/bootnext" ] \
    && ! grep -q "Session" "$T/entries" && ! has '^bootnext|^systemctl'; then
-    ok "session-clear: file and entry removed, no reboot"
+    ok "session-clear: file, entry and its pending BootNext removed, no reboot"
 else fail "session-clear"; show; fi
+
+# 11. --bootnext: no ESP write, BootNext to "SLM-OS NVMe", reboot.
+#     --clear-bootnext: deletes a pending BootNext, no reboot.
+reset
+if run --bootnext 192.0.2.1 && ! has '^mount' && has '^bootnext 000E' && has '^systemctl reboot'; then
+    ok "--bootnext: no ESP mount, BootNext 000E, reboot"
+else fail "--bootnext"; show; fi
+: > "$LOG"
+if run --clear-bootnext 192.0.2.1 && has '^clearnext' && [ ! -f "$T/bootnext" ] && ! has '^systemctl|^mount'; then
+    ok "--clear-bootnext: BootNext deleted, no reboot, no ESP mount"
+else fail "--clear-bootnext"; show; fi
+: > "$LOG"
+if run --clear-bootnext 192.0.2.1 && ! has '^clearnext' && grep -q "no BootNext set" "$T/out"; then
+    ok "--clear-bootnext with none set does nothing"
+else fail "--clear-bootnext (none set)"; show; fi
 
 [ "$fails" -eq 0 ] && echo "test-jetson-uefi-deploy: PASS" || { echo "test-jetson-uefi-deploy: $fails FAILED"; exit 1; }

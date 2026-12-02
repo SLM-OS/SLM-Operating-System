@@ -19,6 +19,8 @@
 #   jetson-uefi-deploy.sh --clear-prev <board-ip>       drop the backup (--keep)
 #   jetson-uefi-deploy.sh --session <board-ip> [img]    boot img once, default untouched
 #   jetson-uefi-deploy.sh --session-clear <board-ip>    remove the session image + entry
+#   jetson-uefi-deploy.sh --bootnext <board-ip>         BootNext to "SLM-OS NVMe" + reboot, no write
+#   jetson-uefi-deploy.sh --clear-bootnext <board-ip>   delete a pending BootNext, no write
 #   jetson-uefi-deploy.sh --put <board-ip> <file> <esp-path>
 #   jetson-uefi-deploy.sh --rm  <board-ip> <esp-path>
 #   jetson-uefi-deploy.sh --check <board-ip> [sha256]   read-only check and status
@@ -65,7 +67,18 @@
 # BootNext to it and reboots. SLMOS.efi and its backup are not touched,
 # so the board's default image survives the session, and the next power
 # cycle follows BootOrder again. --session-clear deletes the file and
-# the entry.
+# the entry, and a BootNext still pointing at it.
+#
+# --bootnext boots the current SLMOS.efi once through "SLM-OS NVMe"
+# (loops on a board whose power-on default is SD Linux); --clear-bootnext
+# deletes a pending BootNext (a deploy that set it but never rebooted).
+# Neither writes the ESP.
+#
+# Exit status: 0 = every check passed (deploy and --session have then
+# set BootNext and started `systemctl reboot` in the background, so the
+# script returns before the board goes down); non-zero = no BootNext was
+# set and no reboot was started. 3 = PREV_EXISTS, 4 = NOTHING_TO_RESTORE,
+# 2 = usage, 1 = anything else (fsck, checksum, ssh, missing entry).
 #
 # BootNext is consumed by the firmware on the next boot; a power cycle
 # (labctl power_cycle) then follows BootOrder. On a board whose BootOrder
@@ -97,6 +110,8 @@ case "${1:-}" in
     --clear-prev) MODE=clear-prev; shift ;;
     --session) MODE=session; shift ;;
     --session-clear) MODE=session-clear; shift ;;
+    --bootnext) MODE=bootnext; shift ;;
+    --clear-bootnext) MODE=clear-bootnext; shift ;;
     -*) echo "jetson-uefi-deploy: unknown option $1" >&2; exit 2 ;;
 esac
 
@@ -187,6 +202,13 @@ case "$MODE" in
         OPS=("rm:$D/SESSION.efi")
         ENTRY_DELETE="$SESSION_LABEL"
         ;;
+    bootnext)
+        OPS=("bootnext:$D/SLMOS.efi")
+        ENTRY="$ENTRY_LABEL"
+        ;;
+    clear-bootnext)
+        OPS=("clearnext:")
+        ;;
     put)
         SRC="${2:?usage: $0 --put <board-ip> <file> <esp-path>}"
         DST="${3:?usage: $0 --put <board-ip> <file> <esp-path>}"
@@ -260,7 +282,7 @@ flush_esp() {
 entry_num() {
     efibootmgr | awk -v l="$1" '
         { name = $0; sub(/^Boot[0-9A-Fa-f]+\*? /, "", name); sub(/\t.*/, "", name) }
-        name == l { print substr($1, 5, 4); exit }'
+        name == l && !found { print substr($1, 5, 4); found = 1 }'
 }
 
 fsck_or_die "BEFORE the write; not writing"
@@ -268,6 +290,20 @@ mnt=$(mktemp -d)
 cleanup() { umount "$mnt" 2>/dev/null || true; rmdir "$mnt" 2>/dev/null || true; }
 trap cleanup EXIT
 sha() { if [ -e "$mnt/$1" ]; then sha256sum "$mnt/$1" | cut -d' ' -f1; else echo absent; fi; }
+
+if [ "$mode" = bootnext ] || [ "$mode" = clear-bootnext ]; then
+    rmdir "$mnt"; trap - EXIT
+    if [ "$mode" = clear-bootnext ]; then
+        if efibootmgr | grep '^BootNext:' >/dev/null; then efibootmgr -N >/dev/null; echo "efi: BootNext deleted"
+        else echo "efi: no BootNext set"; fi
+        exit 0
+    fi
+    n=$(entry_num "$entry"); [ -n "$n" ] || { echo "no UEFI boot entry labelled '$entry'" >&2; exit 1; }
+    efibootmgr --bootnext "$n" >/dev/null
+    echo "BootNext=$n ('$entry'); rebooting"
+    (sleep 1; systemctl reboot) >/dev/null 2>&1 &
+    exit 0
+fi
 
 if [ "$mode" = check ]; then
     flush_esp
@@ -311,7 +347,7 @@ for op in "$@"; do
              fi
              if [ -e "$mnt/$a" ]; then
                  s=$(sha "$a"); mv "$mnt/$a" "$mnt/$b"; want_path "$b" "$s"
-                 echo "esp: backup $b sha256=${s:0:12}"
+                 echo "esp: backup $b sha256=${s:0:16}"
              else
                  : > "$mnt/$a.none"; want_path "$a.none" "$(sha256sum < /dev/null | cut -d' ' -f1)"
                  echo "NO_ORIGINAL: the ESP had no $a; --restore will delete the new image"
@@ -319,7 +355,7 @@ for op in "$@"; do
         restore)
              if [ -e "$mnt/$b" ]; then
                  s=$(sha "$b"); rm -f "$mnt/$a"; mv "$mnt/$b" "$mnt/$a"; want_path "$a" "$s"; want_path "$b" absent
-                 echo "esp: restoring $b over $a (sha256=${s:0:12})"
+                 echo "esp: restoring $b over $a (sha256=${s:0:16})"
              elif [ -e "$mnt/$a.none" ]; then
                  rm -f "$mnt/$a" "$mnt/$a.none"; want_path "$a" absent; want_path "$a.none" absent
                  echo "esp: the ESP had no $a before the deploy: deleting it"
@@ -339,13 +375,16 @@ for p in "${order[@]}"; do
         echo "checksum mismatch on ESP for $p (fresh mount): ${got:0:16}, expected ${w:0:16}" >&2; exit 1
     fi
     if [ "$w" = absent ]; then echo "esp: $p absent (fresh mount, caches dropped)"
-    else echo "esp: $p sha256=${got:0:12} (fresh mount, caches dropped)"; fi
+    else echo "esp: $p sha256=${got:0:16} (fresh mount, caches dropped)"; fi
 done
 umount "$mnt"; rmdir "$mnt"; trap - EXIT
 echo "esp: fsck clean before and after; drive cache flushed"
 
 if [ -n "$entry_delete" ]; then
     n=$(entry_num "$entry_delete")
+    if [ -n "$n" ] && efibootmgr | grep "^BootNext: $n" >/dev/null; then
+        efibootmgr -N >/dev/null; echo "efi: BootNext (Boot$n) deleted"
+    fi
     if [ -n "$n" ]; then efibootmgr -b "$n" -B >/dev/null; echo "efi: deleted Boot$n '$entry_delete'"
     else echo "efi: no entry '$entry_delete'"; fi
 fi
@@ -356,7 +395,7 @@ fi
 n=$(entry_num "$entry")
 if [ -z "$n" ] && [ -n "$entry_create" ]; then
     part=$(readlink -f "$esp_dev")
-    disk=$(lsblk -no PKNAME "$part" | head -n1)
+    disk=$(lsblk -no PKNAME "$part" | sed -n 1p)
     pnum=$(cat "/sys/class/block/${part##*/}/partition" 2>/dev/null || echo "${part##*[!0-9]}")
     efibootmgr -C -d "/dev/$disk" -p "$pnum" -L "$entry" -l "$entry_create" >/dev/null
     n=$(entry_num "$entry")
