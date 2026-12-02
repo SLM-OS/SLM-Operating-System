@@ -14,7 +14,8 @@
  * The hasher_busy / job_active pair is a Dekker handshake (each side
  * stores its flag, then loads the other's), so those four accesses are
  * __ATOMIC_SEQ_CST: release/acquire lets the load pass the store (RCpc
- * LDAPR after STLR on Cortex-A78AE, store-buffer forwarding on x86).
+ * LDAPR after STLR on Cortex-A78AE; on x86 the later load completes
+ * while the earlier store still sits in the store buffer).
  */
 
 #include "bulk_xfer.h"
