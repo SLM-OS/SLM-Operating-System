@@ -24,6 +24,7 @@
 #include "efi.h"
 #include "boot_source.h"
 #include "boot_models.h"
+#include "boot_entropy.h"
 #include "ncmem.h"
 #include <stddef.h>
 
@@ -664,6 +665,30 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
     efi_print_hex(sys_table, u"[slmos] size     =", image_size);
     efi_print_hex(sys_table, u"[slmos] fdt      =", (uint64_t)(uintptr_t)fdt);
     efi_print_hex(sys_table, u"[slmos] fdt_size =", fdt_size);
+
+    /*
+     * Boot entropy (#1308): the firmware DTB has no /chosen rng-seed or
+     * kaslr-seed, so ask EFI_RNG_PROTOCOL while boot services are alive.
+     * rng_init() reads the record (boot_entropy.h). Without the protocol
+     * the boot keeps the jitter-only entropy it had before; this line and
+     * rng_init's banner say which. The record is .data, written here at
+     * the load address before the image is copied and cleaned below.
+     */
+    static_assert(BOOT_ENTROPY_REQUEST == 32u, "the message below says 32");
+    switch (efi_rng_fetch(bs, &slmos_boot_entropy)) {
+    case BOOT_ENTROPY_OK:
+        efi_print(sys_table, u"[slmos] rng: EFI_RNG_PROTOCOL seed, 32 bytes\r\n");
+        break;
+    case BOOT_ENTROPY_FAILED:
+        efi_print_hex(sys_table,
+                      u"[slmos] ! rng: EFI_RNG_PROTOCOL GetRNG failed, status=",
+                      slmos_boot_entropy.efi_status);
+        break;
+    default:
+        efi_print(sys_table,
+                  u"[slmos] rng: no EFI_RNG_PROTOCOL, jitter-only entropy\r\n");
+        break;
+    }
 
     efi_memory_desc_t *map = NULL;
     uint64_t buf_size = 0, map_size = 0, map_key = 0, desc_size = 0;

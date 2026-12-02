@@ -654,6 +654,7 @@ set(KERNEL_SOURCES
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/arch/arm64/pmu.c>
     $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/arch/arm64/efi_stub.c>
     $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/arch/arm64/efi_model.c>
+    $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/arch/arm64/efi_rng.c>
     # Per-arch RNG TRNG probes (FEAT_RNG / RDRAND). Compiled unconditionally —
     # rng_init's jitter path is useful even without SSH and is what the
     # boot banner reports. See `kernel/include/rng.h`. #199a / #893.
@@ -1127,6 +1128,7 @@ set(KERNEL_SOURCES
     # Crypto-quality RNG (jitter-pool common path). The arch-side
     # TRNG probes live next to the rest of the per-arch source. #893.
     kernel/src/rng.c
+    kernel/src/boot_entropy.c
     kernel/src/rng_shell.c
 
     # ==========================================================================
@@ -1217,6 +1219,7 @@ set(TEST_SOURCES
     # the per-arch TRNG probes are exercised indirectly via the
     # source-dispatch test; the jitter pool is covered everywhere.
     kernel/tests/test_rng.c
+    kernel/tests/test_boot_entropy.c
     # SSH daemon tests (#199a / #893). Gated on the same NET_SSHD
     # condition that compiles the daemon itself; the test_harness side
     # adds an #if defined(NET_SSHD) around the suite call so non-SSH

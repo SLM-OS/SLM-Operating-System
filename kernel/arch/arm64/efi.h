@@ -216,7 +216,36 @@ typedef struct {
         uint64_t         *num_handles,
         efi_handle_t    **buffer            /* FreePool'd by the caller */
     );
+
+    efi_status_t (*locate_protocol)(        /* +0x140 */
+        const efi_guid_t *protocol,
+        void             *registration,     /* NULL */
+        void            **interface
+    );
 } efi_boot_services_t;
+
+/*
+ * EFI_RNG_PROTOCOL (UEFI spec v2.10 §37.5), for the boot entropy seed
+ * (#1308, efi_rng.c). A NULL algorithm in GetRNG selects the firmware's
+ * default algorithm.
+ */
+#define EFI_RNG_PROTOCOL_GUID \
+    { 0x3152bca5, 0xeade, 0x433d, \
+      { 0x86, 0x2e, 0xc0, 0x1c, 0xdc, 0x29, 0x1f, 0x44 } }
+
+typedef struct efi_rng_protocol {
+    efi_status_t (*get_info)(               /* +0x00 */
+        struct efi_rng_protocol *self,
+        uint64_t                *algorithm_list_size,
+        efi_guid_t              *algorithm_list
+    );
+    efi_status_t (*get_rng)(                /* +0x08 */
+        struct efi_rng_protocol *self,
+        const efi_guid_t        *algorithm, /* NULL: default */
+        uint64_t                 value_length,
+        uint8_t                 *value
+    );
+} efi_rng_protocol_t;
 
 /* EFI_ALLOCATE_TYPE and EFI_LOCATE_SEARCH_TYPE values used by the stub. */
 #define EFI_ALLOCATE_ADDRESS    2
@@ -380,6 +409,10 @@ static_assert(offsetof(efi_boot_services_t, connect_controller) == 0x108,
               "UEFI spec: ConnectController at 0x108 in BootServices");
 static_assert(offsetof(efi_boot_services_t, locate_handle_buffer) == 0x138,
               "UEFI spec: LocateHandleBuffer at 0x138 in BootServices");
+static_assert(offsetof(efi_boot_services_t, locate_protocol) == 0x140,
+              "UEFI spec: LocateProtocol at 0x140 in BootServices");
+static_assert(offsetof(efi_rng_protocol_t, get_rng) == 0x08,
+              "UEFI spec: EFI_RNG_PROTOCOL.GetRNG at 0x08");
 static_assert(offsetof(efi_file_protocol_t, open) == 0x08,
               "UEFI spec: EFI_FILE_PROTOCOL.Open at 0x08");
 static_assert(offsetof(efi_file_protocol_t, close) == 0x10,
@@ -558,5 +591,16 @@ void efi_models_load(efi_system_table_t *sys_table,
  * table: the boot is returning to the firmware, not continuing. */
 void efi_models_release(efi_system_table_t *sys_table,
                         struct boot_model_table *table);
+
+/*
+ * Boot entropy (#1308, efi_rng.c): ask the firmware's EFI_RNG_PROTOCOL
+ * for BOOT_ENTROPY_REQUEST bytes and leave them, with the outcome, in
+ * `rec`. Never fails the boot: no protocol is BOOT_ENTROPY_ABSENT, a
+ * GetRNG error BOOT_ENTROPY_FAILED (no bytes kept). Boot services only,
+ * so before ExitBootServices. Returns the status written to `rec`.
+ */
+struct boot_entropy_record;
+uint32_t efi_rng_fetch(efi_boot_services_t *bs,
+                       volatile struct boot_entropy_record *rec);
 
 #endif /* EFI_H */
