@@ -77,15 +77,25 @@ method as the baseline.
 | kexec | **291.4** (290.0 / 291.4 / 292.7) | **323.4** (323.3 / 323.4 / 323.6) | n/a | n/a |
 
 Bar (UEFI >= 90 % of the kexec baseline): rx 306.2 >= 262.8, tx 326.8 >=
-3.6. usb0 rx still shows ~5.7-6.1 k retransmits per run (the 4-deep RX
-ring), without the collapses.
+3.6. usb0 rx still shows retransmits per run (UEFI 5744 / 6074 / 5940,
+kexec 8655 / 7119 / 6024; the 4-deep RX ring, #1335), without the
+collapses.
 
 Idle cost: CPU 0 `top` utilisation with only the serial shell (and `top`)
 running, same boot: 29 % at grace 0, 31 % at grace 2; context switches
-~150/s in both.
+~150/s in both (`raw/idle-cpu-top.txt`).
 
 Not changed: idle ping RTT to usb0 stays ~9-14 ms (a ping every 300 ms
-is outside the 2 ms window, so the pump still sleeps 10 ms between).
+is outside the 2 ms window, so the pump still sleeps 10 ms between); #1334.
+
+## Reliability (final image as `SLMOS.efi`, UEFI-direct cold boots)
+
+- Smoke test (`jetson-uefi-net-smoke.sh --require eth0,usb0`): 3 of 3
+  PASS, 12/12 checks each, on boots 1, 4 and 7 (`raw/smoke-run{1,2,3}.txt`;
+  usb0 iperf3 304.2 / 312.1 / 310.4 Mbit/s over 5 s).
+- `boot_test` to `slmos>`: 10 of 10 (boot 1 by `power_cycle`, then three
+  `boot_test` calls of 3, all PASS, 41.3-41.8 s each); `kernel status` on
+  the last boot: sha f75c6cc6.
 
 ## Files
 
