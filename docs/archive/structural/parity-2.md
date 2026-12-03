@@ -24,8 +24,8 @@ Integration critic (Fable, blind) judges the whole package at the end.
 | C1 suite UEFI vs kexec | **FAILED** (cell a, data): blocker #1338 | 1 | b, c, d (flag), restore, method pass; **a fail**; e report-only (text fixes noted) | none (stopped on a data failure) | #1338 (blocker); #1292, #1329, #1204 commented |
 | C2 boot reliability | **PASSED** | 1 | reach 20/20 pass; #1329 record pass | none | #1160 commented (echo garble) |
 | C3 capability re-check | **FAILED** (S23 / G6 oplib smoke 0, data): blocker #1145 | 1 | all boot lines, S2-S22, S25, S26, S29-S32, smoke 3/3, iperf3 (usb0 above the bar), Qwen 53.6-53.8, restore pass; **S23 fail (data)**; S27, MNIST command, xload, bulk usb0-from-board, cold-boot layout fail (method), unresolved | none (stopped on a data failure) | #1339; #1145 raised P1 (blocker) |
-| C4 camera (nano-1) | builder Phase B running on jetson-nano-1 (claimed 03:17) | 0 | - | - | - |
-| C5 deploy hygiene | not started | 0 | - | - | - |
+| C4 camera (nano-1) | builder r1 done 03:42 (board restored, off); critic r1 running | 1 | - | - | #1340 (nano-1 RJ45 MSI rc=-35) |
+| C5 deploy hygiene | builder r1 running (no lab) | 0 | - | - | - |
 | Integration | not started | 0 | - | - | - |
 
 ## Hour 0
@@ -293,6 +293,25 @@ eviction pipeline itself ran on the GPU (`nvgpu cold check` eviction PASS,
 P1, commented). The method items above are left unresolved (the rule stops
 the component at a data failure); they are listed for the integration
 critic. jetson-nano-2 claim released 03:26 (board restored and off).
+
+**C4 builder r1** (03:17-03:42, jetson-nano-1). 3 session-image boots
+(warm resets from SD Linux: deploy script for boot 1, #1311 hook armed for
+2 for boots 2-3), `kernel status` build 20261203065925 sha 23786ed9 on
+each. Builder's observations: `imx219` CHIP_ID 0x0219 3/3; first `csidiag`
+`CAPTURE SUCCESS — 1640x1232 T_R16` 3/3; second `csidiag` restream SUCCESS
+3/3 but `frame_id=2` both times (checklist expected a different frame_id;
+the stream restarts at frame 2); `camera_metrics.lua` 20/20 success, frame
+ids monotonic, 3/3; MNIST demo `Predicted digit: 6` + `Demo Complete` 3/3
+(dark scene). Deviations: boot 2 powered by `systemctl poweroff` + 45 s
+off instead of `power_cycle` (#1329 precaution); boot 3's first
+`serial_capture` errored, the retry missed only the first MB1/MB2 pass;
+shell replies were saved from the builder's own transcript by a script
+after a Bash append was blocked. Filed #1340: on nano-1 the PCIe C8 cold
+bring-up stops at MSI (`rc=-35`) on every boot and the RJ45 is not
+registered (nano-2 never shows it). Not filed: a garbled
+`WARNING: core/hsp/...` firmware line on every first `csidiag`. Restore:
+`--check` and loop `status` identical before and after; 4 ESP transactions
+clean; 5 power-ups, none silent.
 
 ## Board states
 
