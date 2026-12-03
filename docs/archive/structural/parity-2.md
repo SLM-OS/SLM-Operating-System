@@ -25,7 +25,7 @@ Integration critic (Fable, blind) judges the whole package at the end.
 | C2 boot reliability | **PASSED** | 1 | reach 20/20 pass; #1329 record pass | none | #1160 commented (echo garble) |
 | C3 capability re-check | **FAILED** (S23 / G6 oplib smoke 0, data): blocker #1145 | 1 | all boot lines, S2-S22, S25, S26, S29-S32, smoke 3/3, iperf3 (usb0 above the bar), Qwen 53.6-53.8, restore pass; **S23 fail (data)**; S27, MNIST command, xload, bulk usb0-from-board, cold-boot layout fail (method), unresolved | none (stopped on a data failure) | #1339; #1145 raised P1 (blocker) |
 | C4 camera (nano-1) | **FAILED** (step 3 second `csidiag` frame_id, data): #1341 | 1 | steps 1, 2, 4, 5 on 3/3 boots, restore pass; **step 3 fail (data)** 3/3; shell-output provenance accepted with caveat | none (stopped on a data failure) | #1340 (nano-1 RJ45 MSI rc=-35); #1341 (frame_id) |
-| C5 deploy hygiene | critic r1: FAT errors 0, exit 5 0, completeness (both) PASS; 3 wording FAILs (method); builder r2 (text) running | 2 | 4 pass / 3 fail (method, text) | 3 wording fixes | - |
+| C5 deploy hygiene | **PASSED**: #1187 commented and closed | 2 | FAT errors 0 (26 fsck), exit 5 0, completeness x2, #1329 table pass; r1 wording fails fixed in r2 | none | #1187 closed |
 | Integration | not started | 0 | - | - | - |
 
 ## Hour 0
@@ -334,6 +334,30 @@ Filed as #1341 (P3, comment-or-counter, which is intended not established).
 
 **C4 verdict: failed on step 3, data.** Blocker as recorded: **#1341**.
 jetson-nano-1 claim released 03:47 (board off, relay open).
+
+**C5 builder r1** (03:45-03:47, no lab). 16 deploy-script invocations
+recounted from raw (nano-2 12, nano-1 4): 10 writes, 6 `--check`, 26
+`fsck.vfat -n` runs, 0 FAT errors, 0 non-zero exits, 0 exit 5, 0 retries,
+0 checksum mismatches. #1311 loop touches EFI variables and rootfs only.
+#1329: 3 power-ups after an SD Linux poweroff: C1 nano-2 15 s silent
+(recovered by power_off + 45 s + power_on), C2 nano-2 15 s booted, C4
+nano-1 52 s booted. Evidence gaps: 9 of 16 outputs headerless (no command,
+time or exit on record); script discards passing fsck text.
+
+**C5 critic r1** (`C5/critic-r1.md`): FAT errors, exit 5, both completeness
+cells and the #1329 table PASS (a failed fsck exits 1 before the pass line
+prints, so the pass line proves exit status 0 even without stderr). FAIL
+(method, wording): "present at first look" (`udevadm settle` path prints
+nothing), exit-0 basis for C4's two `--check` outputs, and the #1187 draft
+(those two plus "images from main 23786ed9" without the `-dirty` note).
+
+**C5 builder r2**: the three statements reworded as the critic specified;
+scope note on "0 FAT errors" (26 exit statuses, no fsck text or dosfstools
+version on record). **C5 critic r2** (`C5/critic-r2.md`): every cell PASS.
+Optional nit left as is: missing-evidence item 1 could say "(writes)".
+
+**C5 verdict: passed** (round 2). Totals posted on #1187 and the issue
+closed (the run's closing rule: 0 FAT errors).
 
 ## Board states
 
