@@ -188,6 +188,13 @@ else fail "--check: prefix"; show; fi
 reset
 if run --check 192.0.2.1 "$(sha256sum "$T/new.efi" | cut -c1-16)"; then fail "--check: wrong prefix accepted"
 else ok "--check: wrong prefix fails"; fi
+# No sha: the skill's before record (Step 1b.7). Exit 0 with the listing
+# (#1326: ${2,,} on an unset $2 died under set -u before contacting the board).
+reset
+if run --check 192.0.2.1 && ! has '^mount ro=0' && grep -q "esp:   SLMOS.efi" "$T/out" \
+   && grep -q "BootOrder" "$T/out" && ! grep -q "unbound" "$T/out"; then
+    ok "--check with no sha: exit 0, listing and boot variables printed"
+else fail "--check with no sha"; show; fi
 reset
 if run --check 192.0.2.1 "$(sha256sum "$T/old.efi" | cut -c1-8)" || ! grep -q "16 to 64 hex" "$T/out"; then
     fail "--check: 8-hex prefix accepted"; show
