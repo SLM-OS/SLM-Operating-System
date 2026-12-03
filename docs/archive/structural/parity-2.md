@@ -25,7 +25,7 @@ Integration critic (Fable, blind) judges the whole package at the end.
 | C2 boot reliability | **PASSED** | 1 | reach 20/20 pass; #1329 record pass | none | #1160 commented (echo garble) |
 | C3 capability re-check | **FAILED** (S23 / G6 oplib smoke 0, data): blocker #1145 | 1 | all boot lines, S2-S22, S25, S26, S29-S32, smoke 3/3, iperf3 (usb0 above the bar), Qwen 53.6-53.8, restore pass; **S23 fail (data)**; S27, MNIST command, xload, bulk usb0-from-board, cold-boot layout fail (method), unresolved | none (stopped on a data failure) | #1339; #1145 raised P1 (blocker) |
 | C4 camera (nano-1) | **FAILED** (step 3 second `csidiag` frame_id, data): #1341 | 1 | steps 1, 2, 4, 5 on 3/3 boots, restore pass; **step 3 fail (data)** 3/3; shell-output provenance accepted with caveat | none (stopped on a data failure) | #1340 (nano-1 RJ45 MSI rc=-35); #1341 (frame_id) |
-| C5 deploy hygiene | builder r1 running (no lab) | 0 | - | - | - |
+| C5 deploy hygiene | critic r1: FAT errors 0, exit 5 0, completeness (both) PASS; 3 wording FAILs (method); builder r2 (text) running | 2 | 4 pass / 3 fail (method, text) | 3 wording fixes | - |
 | Integration | not started | 0 | - | - | - |
 
 ## Hour 0
