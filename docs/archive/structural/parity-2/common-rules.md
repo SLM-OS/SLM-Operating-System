@@ -23,10 +23,13 @@ path to SD Linux, `--runs`, networking smoke mode, Step 5 restore) first.
 | `test.bin` (SASS test kernel) | `4581a0ec85cfa507a8483bb4b6774c8441c5d6885647b13100bc2befe834387d` | 23786ed9 |
 | `test.elf` (same build, for kexec) | `11f2189fb8c3988339999e9dc696c99773b00fe6565e3e262beee08d13cc29f4` | 23786ed9 |
 
-Banners and `kernel status` read **`23786ed9-dirty`** on every image: the
-build counts untracked files, and two untracked run-log Markdown files were
-present at build time (`~/slmos-ref/derivatives/parity-2/images/PROVENANCE.md`).
-Record the banner verbatim; identity is the file sha256.
+Banners (corrected 01:52): `production.bin` reads `build 20261203065925
+(23786ed9)`; `sshd.bin` reads `build 20261203070115 (23786ed9-dirty)`;
+`test.bin`/`test.elf` read `build 20261203070353 (23786ed9-dirty)`. The
+build counts untracked files, and two untracked run-log Markdown files
+existed for the later two builds
+(`~/slmos-ref/derivatives/parity-2/images/PROVENANCE.md`). Record the banner
+verbatim; identity is the file sha256 and the unique build stamp.
 
 `production.bin` and `sshd.bin` have the same build sha in `kernel status`;
 tell them apart by the deploy script's `esp: ... sha256=` line and by
