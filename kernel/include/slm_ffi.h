@@ -1897,6 +1897,14 @@ extern int rust_slm_test_build_cli_fixture(uint8_t *out_buf,
                                            size_t out_capacity,
                                            size_t *out_size);
 
+/* Test-only: build the smallest model a GPU program can be built from
+ * (#1327: one block, hidden and intermediate 256, two heads of 128 on one
+ * KV head, vocab 256, Q4_K with a Q6_K ffn_down, zero weights) and load it
+ * as `name`. Writes the GGUF size to *out_size. Returns the slot index, or
+ * -1. */
+extern int rust_slm_test_load_program_fixture(const uint8_t *name,
+                                              size_t *out_size);
+
 /* Test-only: script the logits so greedy sampling produces `ids` in order
  * (looping != 0 repeats them until something stops the prompt, without
  * advancing the KV cache). n == 0 disarms. */

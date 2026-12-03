@@ -6395,6 +6395,28 @@ pub unsafe extern "C" fn rust_slm_test_build_cli_fixture(
     }
 }
 
+/// Test-only: build [`slm::registry::build_program_test_fixture`], the
+/// smallest model a GPU program can be built from (#1327), and load it as
+/// `name` (copied into PMM pages, as `slm load` does). Writes the GGUF's
+/// size to `out_size`. Returns the slot index, or -1.
+///
+/// # Safety
+/// - `name` must be NUL-terminated (read up to `SLM_NAME_LEN` bytes).
+/// - `out_size` must be a valid `*mut usize`.
+#[no_mangle]
+#[cfg(feature = "slm")]
+pub unsafe extern "C" fn rust_slm_test_load_program_fixture(name: *const u8, out_size: *mut usize) -> i32 {
+    if name.is_null() || out_size.is_null() {
+        return -1;
+    }
+    let mut buf = alloc::vec![0u8; slm::registry::PROGRAM_FIXTURE_MAX_BYTES];
+    let Some(n) = slm::registry::build_program_test_fixture(&mut buf) else {
+        return -1;
+    };
+    *out_size = n;
+    rust_slm_load(name, buf.as_ptr(), n)
+}
+
 /// Test-only: script the logits so greedy sampling produces `ids` in
 /// order. See [`slm::decoder::test_script_set`]. `n == 0` disarms.
 ///
