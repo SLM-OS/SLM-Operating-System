@@ -1,0 +1,109 @@
+# C2 boot_test result text, verbatim, one block per call.
+# Every call: boot_test(sbc_name="jetson-nano-2", expect_pattern="slmos>", runs=<n>, timeout=120,
+#   output_dir="/var/lib/labctl/output/parity-2-C2-call<k>"), no image/dest.
+# (output_dir under ~/slmos-ref was refused: "outside mcp.allowed_write_paths ... /var/lib/labctl/output";
+#  per-run files copied to ~/slmos-ref/derivatives/parity-2/C2/bt-call<k>/run_0j.txt.)
+
+## Call 1 (confirmed ~2026-12-03T09:33:10Z; per-run files written 09:34:11Z, 09:35:14Z, 09:36:16Z)
+Boot Test Results: jetson-nano-2
+========================================
+Image: (no deploy, testing current SD contents)
+Pattern: 'slmos>'
+Timeout: 120s per boot
+
+Run  1/3: PASS (41.9s) - pattern matched
+Run  2/3: PASS (43.2s) - pattern matched
+Run  3/3: PASS (42.9s) - pattern matched
+
+Result: 3/3 boots successful (100%)
+Average boot time (successful): 42.7s
+
+## Call 2 (confirmed ~2026-12-03T09:36:43Z; per-run files written 09:37:47Z, 09:38:50Z, 09:39:52Z)
+Boot Test Results: jetson-nano-2
+========================================
+Image: (no deploy, testing current SD contents)
+Pattern: 'slmos>'
+Timeout: 120s per boot
+
+Run  1/3: PASS (44.0s) - pattern matched
+Run  2/3: PASS (44.0s) - pattern matched
+Run  3/3: PASS (43.2s) - pattern matched
+
+Result: 3/3 boots successful (100%)
+Average boot time (successful): 43.7s
+
+## Call 3 (confirmed ~2026-12-03T09:40:09Z; per-run files written 09:41:15Z, 09:42:17Z, 09:43:20Z)
+Boot Test Results: jetson-nano-2
+========================================
+Image: (no deploy, testing current SD contents)
+Pattern: 'slmos>'
+Timeout: 120s per boot
+
+Run  1/3: PASS (42.2s) - pattern matched
+Run  2/3: PASS (43.2s) - pattern matched
+Run  3/3: PASS (43.1s) - pattern matched
+
+Result: 3/3 boots successful (100%)
+Average boot time (successful): 42.8s
+
+## Call 4 (confirmed ~2026-12-03T09:43:43Z; per-run files written 09:44:52Z, 09:45:56Z, 09:46:59Z)
+Boot Test Results: jetson-nano-2
+========================================
+Image: (no deploy, testing current SD contents)
+Pattern: 'slmos>'
+Timeout: 120s per boot
+
+Run  1/3: PASS (44.0s) - pattern matched
+Run  2/3: PASS (44.0s) - pattern matched
+Run  3/3: PASS (44.0s) - pattern matched
+
+Result: 3/3 boots successful (100%)
+Average boot time (successful): 44.0s
+
+## Call 5 (confirmed ~2026-12-03T09:47:16Z; per-run files written 09:48:24Z, 09:49:27Z, 09:50:30Z)
+Boot Test Results: jetson-nano-2
+========================================
+Image: (no deploy, testing current SD contents)
+Pattern: 'slmos>'
+Timeout: 120s per boot
+
+Run  1/3: PASS (44.0s) - pattern matched
+Run  2/3: PASS (44.0s) - pattern matched
+Run  3/3: PASS (43.2s) - pattern matched
+
+Result: 3/3 boots successful (100%)
+Average boot time (successful): 43.7s
+
+## Call 6 (confirmed ~2026-12-03T09:50:47Z; per-run files written 09:51:58Z, 09:53:01Z, 09:54:02Z)
+Boot Test Results: jetson-nano-2
+========================================
+Image: (no deploy, testing current SD contents)
+Pattern: 'slmos>'
+Timeout: 120s per boot
+
+Run  1/3: PASS (44.1s) - pattern matched
+Run  2/3: PASS (43.7s) - pattern matched
+Run  3/3: PASS (41.9s) - pattern matched
+
+Result: 3/3 boots successful (100%)
+Average boot time (successful): 43.2s
+
+## Call 7 (confirmed ~2026-12-03T09:54:20Z; per-run files written 09:55:26Z)
+Boot Test Results: jetson-nano-2
+========================================
+Image: (no deploy, testing current SD contents)
+Pattern: 'slmos>'
+Timeout: 120s per boot
+
+Run  1/1: PASS (43.0s) - pattern matched
+
+Result: 1/1 boots successful (100%)
+Average boot time (successful): 43.0s
+
+## Final kernel status after call 7 (serial_send at ~2026-12-03T09:55:35Z), reply verbatim
+[Captured 5 lines in 0.0s, pattern 'None' matched]
+kusoel status
+running kernel: SLM-OS 0.4.0 (build 20261203065925, sha 23786ed9)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos>
+slmos>
