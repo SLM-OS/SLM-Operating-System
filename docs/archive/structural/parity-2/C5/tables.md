@@ -22,8 +22,10 @@ Linux per invocation:
 
 Every mode first waits up to `ESP_WAIT_SECS` (30) for the ESP node; if it
 never appears the script exits 5 (`ESP_NOT_PRESENT`) before any fsck
-(lines 266-283), and prints `esp: <dev> appeared after Ns` if it had to
-wait. `fsck_or_die` (lines 285-291) discards fsck.vfat's output on success
+(lines 266-283). It prints `esp: <dev> appeared after Ns` only if a 1 s
+sleep iteration was needed: when the node is missing at first look and
+`udevadm settle` alone brings it up, the loop breaks with `waited` still 0
+and nothing is printed (lines 277-283). `fsck_or_die` (lines 285-291) discards fsck.vfat's output on success
 and exits 1 on any error after printing the fsck output to stderr; so a raw
 output holding `esp: fsck clean before and after` (writes, line 415) or
 `esp: fsck clean; fresh mount` (`--check`, line 345) proves every fsck in
@@ -43,7 +45,11 @@ C1-C3 on jetson-nano-2 (192.168.4.5), C4 on jetson-nano-1 (192.168.4.100).
 "fsck" = pass line present (`clean`). Exit: `0` where the raw file records
 `# exit=0`; `0*` where the raw file has no header and exit 0 is inferred
 from the final success line (`done: ...` or `BootNext=...; rebooting`),
-which the script prints only on its exit-0 paths.
+which the script prints only on its exit-0 paths (`done:` is followed by
+`exit 0`, lines 426-427; `BootNext=...; rebooting` is the last command,
+lines 440-441); `0**` for the two headerless `--check` outputs (rows 13
+and 16), which print neither line: see the note under the table. In no
+headerless file is the local `$?` itself on record.
 
 | # | Comp | Board | Time (UTC) | Command | Exit | fsck before | fsck after | Exit 5 / retry | Other markers | Raw file |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -59,13 +65,25 @@ which the script prints only on its exit-0 paths.
 | 10 | C3 | nano-2 | 11:09:45 | `--session-clear` | 0* | clean | clean | none / n/a | SESSION.efi absent; deleted Boot000F | `C3/esp-04-session-clear.txt` |
 | 11 | C3 | nano-2 | 11:09:46 | `--restore` | 0* | clean | clean | none / n/a | SLMOS.efi `e6394711...`, .prev absent | `C3/esp-05-restore.txt` |
 | 12 | C3 | nano-2 | 11:09:54 | `--check e639471193f089e7` | 0 | clean (single) | n/a | none / n/a | no MISMATCH; only SLMOS.efi listed | `C3/after-check.txt` |
-| 13 | C4 | nano-1 | 11:19:49 | `--check` | 0* | clean (single) | n/a | none / n/a | SLMOS.efi `2344cca7bd49a259` | `C4/esp-01-check.txt` (= `before-check.txt`) |
+| 13 | C4 | nano-1 | 11:19:49 | `--check` | 0** | clean (single) | n/a | none / n/a | SLMOS.efi `2344cca7bd49a259` | `C4/esp-01-check.txt` (= `before-check.txt`) |
 | 14 | C4 | nano-1 | 11:20:07 | `--session` `production.bin` | 0* | clean | clean | none / n/a | SESSION.efi `d4f4b91589f93531`; created Boot000E; BootNext=000E | `C4/esp-02-session.txt` |
 | 15 | C4 | nano-1 | 11:38:15 | `--session-clear` | 0* | clean | clean | none / n/a | SESSION.efi absent; deleted Boot000E | `C4/esp-03-session-clear.txt` |
-| 16 | C4 | nano-1 | 11:38:32 | `--check 2344cca7bd49a259` | 0* | clean (single) | n/a | none / n/a | no MISMATCH | `C4/esp-04-check.txt` (= `after-check.txt`) |
+| 16 | C4 | nano-1 | 11:38:32 | `--check 2344cca7bd49a259` | 0** | clean (single) | n/a | none / n/a | no MISMATCH | `C4/esp-04-check.txt` (= `after-check.txt`) |
+
+`0**` (rows 13 and 16, C4 `--check`): `--check` prints no `done:` or
+`BootNext=` line (lines 340-361), and `C4/esp-01-check.txt` and
+`esp-04-check.txt` end at an `efi:` line. Exit 0 is derived instead: the
+output reached line 355 (the `efi: Boot... SLM-OS` listing), after which
+only the MISMATCH test (line 358) can fail. Row 13 was run with no sha
+argument, so that test cannot fire; row 16's listed `SLMOS.efi` prefix
+`2344cca7bd49a259` equals the expected prefix in
+`C4/esp-transactions.tsv:5`. The command line, and so the expected sha,
+comes from the TSV only.
 
 Markers searched in all 16 raw outputs: `ESP_NOT_PRESENT` 0, `appeared
-after` 0 (the ESP node was present at first look every time), `PREV_EXISTS`
+after` 0 (no `appeared after` line was printed; the script prints none
+when `udevadm settle` alone brings the node up, lines 277-283, so
+first-look presence is not recorded), `PREV_EXISTS`
 0, `NOTHING_TO_RESTORE` 0, `NO_ORIGINAL` 0, `checksum mismatch` 0,
 `MISMATCH` 0, `fsck.vfat -n reports errors` 0, `WARNING ... BOOTAA64` 0.
 Every row agrees with its component's `esp-transactions.tsv` (time,
@@ -88,12 +106,16 @@ hashes, BootCurrent and BootOrder.
 | ESP writes | 8 (2 deploy, 2 `--restore`, 3 `--session`, 1 `--session-clear`) | 2 (1 `--session`, 1 `--session-clear`) | 10 |
 | `--check` (read-only) | 4 | 2 | 6 |
 | fsck.vfat -n runs | 20 (8 x 2 + 4 x 1) | 6 (2 x 2 + 2 x 1) | 26 |
-| FAT errors reported | 0 | 0 | 0 |
+| FAT errors reported (see scope note) | 0 | 0 | 0 |
 | Non-zero exits | 0 | 0 | 0 |
 | Exit 5 (`ESP_NOT_PRESENT`) | 0 | 0 | 0 |
 | Retries / retries passed | 0 / n/a | 0 / n/a | 0 / n/a |
 | Checksum mismatch after write | 0 | 0 | 0 |
 | Exit code recorded in raw file | 7 (C1 4, C2 2, C3 `after-check`) | 0 | 7 of 16 |
+
+Scope of "FAT errors 0": it is the count of 26 exit statuses of
+`fsck.vfat -n`, all 0 (proved by the pass lines, lines 285-291, 345,
+415). No fsck text and no dosfstools version is on record.
 
 EFI-variable-only writes in the run (no ESP access): nano-2, by the deploy
 script, Boot000F created once, BootNext set 3 times, Boot000F deleted
@@ -112,7 +134,7 @@ Linux `systemctl poweroff`, checked against the cited capture.
 | # | Comp | Board | `poweroff` sent | Ping stopped | Power cut | Ping stop -> cut | Off time | Method | Firmware output | Reached | Capture |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | C1 | nano-2 | 07:10:20Z (capture header) | 07:10:28Z | ~07:10:53Z | ~25 s | 15 s | `power_cycle` | **no**: 0 lines in 540 s, CRLF probe 0 lines in 10 s; health: power on, ping false, serial true | **no** (silent board) | `~/slmos-ref/derivatives/parity-2/C1/uefi-01.txt` (3 lines, header only) |
-| 1r | C1 | nano-2 | (recovery of row 1, board silent but powered) | - | `power_off` returned 07:21:01Z | - | ~48 s | `power_off`, 45 s, `power_on` 07:21:49Z | yes (11653 lines) | yes (`slmos>`) | `.../C1/uefi-01r.txt` (11654 lines) |
+| 1r | C1 | nano-2 | (recovery of row 1, board silent but powered) | - | `power_off` returned 07:21:01Z | - | ~48 s (or 45 s, see note) | `power_off`, 45 s, `power_on` 07:21:49Z | yes (11653 lines) | yes (`slmos>`) | `.../C1/uefi-01r.txt` (11654 lines) |
 | 2 | C2 | nano-2 | 09:30:42Z | 09:30:52Z | ~09:30:59Z (estimated from claim stamp) | ~7 s | 15 s | `power_cycle` | yes (MB1 at line 3, 1419 lines) | yes (`slmos>` 43.9 s after `power_cycle` returned) | `.../C2/run-01.txt` (1428 lines) |
 | 3 | C4 | nano-1 | 11:26:57Z | 11:27:05Z | 11:27:47Z (`power_off`) | 42 s | 52 s | `power_off`, 45 s, `power_on` 11:28:39Z | yes (MB1 at line 3) | yes (SD Linux, hook warm reset, `slmos>` 107.8 s after `power_on`) | `.../C4/boot-02.txt` (3251 lines) |
 
@@ -120,7 +142,10 @@ Counts: 3 power-ups followed an SD Linux `systemctl poweroff` (2 on
 nano-2, 1 on nano-1). Short off (15 s `power_cycle`): 2, of which 1 silent
 (C1, nano-2) and 1 booted (C2, nano-2). Long off (`power_off` + 45 s +
 `power_on`): 1 planned (C4, 52 s) plus 1 recovery (C1 row 1r, ~48 s); both
-booted. C1 commented the silent row on #1329 (C1/tables.md, issue comment
+booted. Row 1r's off time is 45 s or 48 s: `C1/power-ups.tsv:4` gives
+`power_off` both as 07:21:04Z and as "returned 07:21:01Z", with
+`power_on` 07:21:49Z. All power and ping times in these rows are
+builder-typed notes, not a tool log. C1 commented the silent row on #1329 (C1/tables.md, issue comment
 7373680877).
 
 SD Linux `systemctl poweroff` with no later power-up in the run (board
@@ -137,7 +162,8 @@ off state, so they are not in this table.
    code. For those invocations time and command come from the TSVs only;
    the image is identified by the printed sha256 prefix (`3d2c48c8` =
    `sshd.bin`, `d4f4b915` = `production.bin`), and exit 0 is inferred from
-   the success line. Whether these files captured stderr is not recorded;
+   the success line (writes) or derived as in the `0**` note (the two
+   `--check` outputs). Whether these files captured stderr is not recorded;
    the failure paths (fsck error, exit 5, mismatch) all exit before the
    success lines, so their presence still rules those failures out.
 2. **C3 `--check` has no `esp-NN` file**: its raw output is
@@ -160,8 +186,34 @@ off state, so they are not in this table.
    `loop-arm.txt` / `loop-disarm.txt`.
 7. **fsck detail**: by design the script records only pass/fail for each
    fsck (output discarded on success), so "0 FAT errors" means 26 of 26
-   `fsck.vfat -n` runs returned 0; there is no per-run fsck text.
+   `fsck.vfat -n` runs returned 0; there is no per-run fsck text and no
+   dosfstools version on record.
 8. No deploy-script invocation was found in any component's tables,
    checklists or notes without a raw output file (grep of
    `jetson-uefi-deploy`, `--session`, `--restore`, `--check`, `--bootnext`
    over `C1..C4/*.md`, `*.txt`).
+
+## Round 2 changes (2026-12-03, after `critic-r1.md`)
+
+Text only; no count changed.
+
+1. Dropped "the ESP node was present at first look every time": no
+   `appeared after` line was printed, and the script prints none when
+   `udevadm settle` alone brings the node up (`jetson-uefi-deploy.sh:277-283`),
+   so first-look presence is not recorded. Same change in the
+   "What touches the ESP" paragraph and in `issue-1187-draft.md`.
+2. Rows 13 and 16 (C4 `--check`): exit marked `0**` with the derivation
+   from line 355 and the MISMATCH test (row 13 no sha argument; row 16's
+   listed prefix equals the expected one in `C4/esp-transactions.tsv:5`;
+   command line from the TSV only), in place of the success-line footnote,
+   which `--check` output does not have. Missing-evidence item 1 updated
+   to match.
+3. Added the scope note for "FAT errors 0" (26 exit statuses of
+   `fsck.vfat -n`; no fsck text or dosfstools version on record), here and
+   in missing-evidence item 7.
+4. #1329 table: C1 recovery off time is 45 s or 48 s (both `power_off`
+   times are in `C1/power-ups.tsv:4`); power and ping times are
+   builder-typed notes.
+5. `issue-1187-draft.md`: "built at 23786ed9 (test.bin and sshd.bin
+   report 23786ed9-dirty)"; exit-0 sentence covers the two `--check`
+   outputs by the derivation; FAT-error scope note added.
