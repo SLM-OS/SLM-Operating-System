@@ -416,7 +416,13 @@ to "SLM-OS Session" (Boot000F) while `SLMOS.efi` held the as-found image,
 and the next plain `power_cycle` booted the as-found image again
 (`kernel status` sha `c5e1e44e`). Exit status: 0 when every check passed
 (a reboot, if any, was started last, in the background); non-zero means
-no BootNext was set and no reboot was started. `make test` runs
+no BootNext was set and no reboot was started. Exit 5, `ESP_NOT_PRESENT`
+("ESP device not present"), means `/dev/disk/by-partlabel/SLMOS-ESP` did
+not appear within `ESP_WAIT_SECS` (default 30) after ssh answered: right
+after SD Linux boots, ssh can answer before udev has probed the NVMe
+(#1328, the link appeared ~6 s later). Nothing was read or written; retry
+once after 10 s. It is not a FAT error, unlike `fsck.vfat -n reports
+errors`. `make test` runs
 `scripts/tests/test-jetson-uefi-deploy.sh`, which checks that order and
 the failure paths (dirty FAT before or after, a lost write) with
 stubbed board commands.

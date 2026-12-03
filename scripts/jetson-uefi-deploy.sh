@@ -28,6 +28,10 @@
 #
 # Every write is one ESP transaction, run over SSH on the board's SD
 # Linux (FAT hygiene, #1187):
+#   0. wait (ESP_WAIT_SECS, default 30) for the ESP device node: right
+#      after SD Linux boots, ssh answers before udev has probed the NVMe
+#      and created by-partlabel/SLMOS-ESP (#1328). Still missing: exit 5,
+#      ESP_NOT_PRESENT, nothing read or written (not a FAT error)
 #   1. fsck.vfat -n the ESP; refuse to write if it reports errors
 #   2. mount, apply the writes, sync, umount
 #   3. flush the drive's volatile write cache: fsync the partition's
@@ -79,7 +83,9 @@
 # set BootNext and started `systemctl reboot` in the background, so the
 # script returns before the board goes down); non-zero = no BootNext was
 # set and no reboot was started. 3 = PREV_EXISTS, 4 = NOTHING_TO_RESTORE,
-# 2 = usage, 1 = anything else (fsck, checksum, ssh, missing entry).
+# 5 = ESP_NOT_PRESENT (the ESP device node never appeared: udev still
+# probing, retry; #1328), 2 = usage, 1 = anything else (fsck, checksum,
+# ssh, missing entry).
 #
 # BootNext is consumed by the firmware on the next boot; a power cycle
 # (labctl power_cycle) then follows BootOrder. On a board whose BootOrder
@@ -122,6 +128,8 @@ ESP_DEV="${ESP_DEV:-/dev/disk/by-partlabel/SLMOS-ESP}"
 ENTRY_LABEL="${ENTRY_LABEL:-SLM-OS NVMe}"
 SESSION_LABEL="SLM-OS Session"
 BOOT="${BOOT:-next}"
+ESP_WAIT_SECS="${ESP_WAIT_SECS:-30}"
+[[ "$ESP_WAIT_SECS" =~ ^[0-9]+$ ]] || { echo "jetson-uefi-deploy: ESP_WAIT_SECS must be a number of seconds" >&2; exit 2; }
 PREV="${PREV:-refuse}"
 case "$BOOT" in next|none) ;; *) echo "jetson-uefi-deploy: BOOT must be next or none" >&2; exit 2 ;; esac
 case "$PREV" in refuse|replace|none) ;; *) echo "jetson-uefi-deploy: PREV must be refuse, replace or none" >&2; exit 2 ;; esac
@@ -250,10 +258,29 @@ fi
 
 # ssh joins its arguments into one remote command line, so quote each
 # one (the entry labels contain spaces).
-"${SSH[@]}" "bash -s -- $(printf '%q ' "$ESP_DEV" "$MODE" "$ENTRY" "$ENTRY_CREATE" "$ENTRY_DELETE" "${OPS[@]}")" <<'REMOTE'
+"${SSH[@]}" "bash -s -- $(printf '%q ' "$ESP_DEV" "$ESP_WAIT_SECS" "$MODE" "$ENTRY" "$ENTRY_CREATE" "$ENTRY_DELETE" "${OPS[@]}")" <<'REMOTE'
 set -euo pipefail
-esp_dev="$1"; mode="$2"; entry="$3"; entry_create="$4"; entry_delete="$5"; shift 5
+esp_dev="$1"; esp_wait="$2"; mode="$3"; entry="$4"; entry_create="$5"; entry_delete="$6"; shift 6
 drop="${JUD_DROP_CACHES:-/proc/sys/vm/drop_caches}"
+
+# ssh answers before udev has finished probing the NVMe right after SD
+# Linux boots, so by-partlabel/SLMOS-ESP may not exist yet (#1328: it
+# appeared ~6 s later). Wait for it; if it never appears, say so with a
+# distinct message and exit code: fsck on a missing node would report
+# "errors", which reads as a dirty FAT (#1187) and is not one.
+waited=0
+while [ ! -e "$esp_dev" ]; do
+    if [ "$waited" -ge "$esp_wait" ]; then
+        echo "ESP_NOT_PRESENT: ESP device not present: $esp_dev still missing ${esp_wait}s after ssh answered (udev not done probing the disk?). Nothing was read or written; this is not a FAT error" >&2
+        exit 5
+    fi
+    if [ "$waited" -eq 0 ] && command -v udevadm >/dev/null 2>&1; then
+        udevadm settle --timeout="$esp_wait" >/dev/null 2>&1 || true
+        [ ! -e "$esp_dev" ] || break
+    fi
+    sleep 1; waited=$((waited + 1))
+done
+[ "$waited" -eq 0 ] || echo "esp: $esp_dev appeared after ${waited}s"
 
 fsck_or_die() {
     fsck.vfat -n "$esp_dev" >/dev/null 2>&1 || {

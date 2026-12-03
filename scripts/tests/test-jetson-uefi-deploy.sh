@@ -10,7 +10,10 @@
 #   - a dirty FAT after the write, or a fresh mount that still shows the
 #     old file (a lost write), fails the run with no BootNext and no
 #     reboot;
-#   - BOOT=none, --put, --rm and --check do what their usage says.
+#   - BOOT=none, --put, --rm and --check do what their usage says;
+#   - a missing ESP device node (udev not done, #1328) is waited for, and
+#     if it never appears the run fails with ESP_NOT_PRESENT, exit 5,
+#     before fsck and with no "fsck.vfat -n reports errors" message.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -60,6 +63,7 @@ printf "BootCurrent: 0001\n"; [ ! -f "$T_DIR/bootnext" ] || printf "BootNext: %s
 while read -r n l; do printf "Boot%s* %s\tHD()/File(x)\n" "$n" "$l"; done < "$E"'
 stub stat 'echo 1'
 stub systemctl 'echo "systemctl $*" >> "$T_LOG"'
+stub udevadm 'echo "udevadm $*" >> "$T_LOG"'
 # ssh runs the remote command line locally; scp copies to $T/rtmp.
 printf '#!/usr/bin/env bash\nexec bash -c "$*"\n' > "$T/sshshim"
 printf '#!/usr/bin/env bash\ncp "$1" "${2#root@*:}"\n' > "$T/scpshim"
@@ -72,6 +76,7 @@ READER=$!
 export T_LOG="$LOG" T_DIR="$T" PATH="$T/bin:$PATH"
 export JUD_SSH="bash $T/sshshim" JUD_SCP="bash $T/scpshim" JUD_RTMP="$T/rtmp" JUD_DROP_CACHES="$T/drop"
 export WAIT_SECS=5 ESP_DEV="$T/nvme0n1p2"
+: > "$T/nvme0n1p2"   # the ESP device node the remote side waits for (#1328)
 
 mkpe() {  # <file> <tag>: smallest file check_pe accepts, tagged so contents differ
     python3 -I -c '
@@ -264,5 +269,29 @@ else fail "--clear-bootnext"; show; fi
 if run --clear-bootnext 192.0.2.1 && ! has '^clearnext' && grep -q "no BootNext set" "$T/out"; then
     ok "--clear-bootnext with none set does nothing"
 else fail "--clear-bootnext (none set)"; show; fi
+
+# 12. #1328: the ESP node is missing right after SD Linux boots (udev
+#     still probing). It is waited for; if it never appears: exit 5,
+#     ESP_NOT_PRESENT, before fsck, no fsck "errors" message, no mount.
+reset
+for args in "--check 192.0.2.1" "--restore 192.0.2.1" "192.0.2.1 $T/new.efi"; do
+    : > "$LOG"; rm -f "$T/fsck_count"
+    # shellcheck disable=SC2086
+    ESP_DEV="$T/nvme-missing" ESP_WAIT_SECS=2 run $args; rc=$?
+    if [ "$rc" = 5 ] && grep -q "ESP_NOT_PRESENT: ESP device not present" "$T/out" \
+       && ! grep -q "fsck.vfat -n reports errors" "$T/out" && ! has '^fsck|^mount|^bootnext|^systemctl' \
+       && has '^udevadm settle'; then ok "missing ESP node (${args%% *}): settle, wait, ESP_NOT_PRESENT exit 5, no fsck"
+    else fail "missing ESP node (${args%% *}): rc=$rc"; show; fi
+done
+# The node shows up after ~2 s: the run waits for it and goes on.
+reset; rm -f "$T/nvme-late"
+( sleep 2; : > "$T/nvme-late" ) & late=$!
+if ESP_DEV="$T/nvme-late" ESP_WAIT_SECS=10 run --check 192.0.2.1 && grep -q "appeared after" "$T/out" \
+   && grep -q "esp:   SLMOS.efi" "$T/out"; then ok "late ESP node: waited for, then --check passed"
+else fail "late ESP node"; show; fi
+wait "$late"
+rm -f "$T/nvme-late"
+if ESP_WAIT_SECS=x run --check 192.0.2.1; [ $? = 2 ]; then ok "ESP_WAIT_SECS must be a number"
+else fail "ESP_WAIT_SECS validation"; show; fi
 
 [ "$fails" -eq 0 ] && echo "test-jetson-uefi-deploy: PASS" || { echo "test-jetson-uefi-deploy: $fails FAILED"; exit 1; }
