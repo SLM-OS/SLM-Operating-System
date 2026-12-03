@@ -22,8 +22,8 @@ Integration critic (Fable, blind) judges the whole package at the end.
 | Component | State | Critic round | Cells passed / failed | Open fixes | Issues filed |
 |---|---|---|---|---|---|
 | C1 suite UEFI vs kexec | **FAILED** (cell a, data): blocker #1338 | 1 | b, c, d (flag), restore, method pass; **a fail**; e report-only (text fixes noted) | none (stopped on a data failure) | #1338 (blocker); #1292, #1329, #1204 commented |
-| C2 boot reliability | builder running on jetson-nano-2 (from 01:31) | 0 | - | - | - |
-| C3 capability re-check | checklist committed 8c79c730 (23:22); waits for board | 0 | - | - | - |
+| C2 boot reliability | **PASSED** | 1 | reach 20/20 pass; #1329 record pass | none | #1160 commented (echo garble) |
+| C3 capability re-check | builder Phase B running on jetson-nano-2 (handed over after C2) | 0 | - | - | - |
 | C4 camera (nano-1) | checklist committed 79dac905 (23:12); waits for board | 0 | - | - | - |
 | C5 deploy hygiene | not started | 0 | - | - | - |
 | Integration | not started | 0 | - | - | - |
@@ -221,6 +221,25 @@ board-side `sha256sum` and `slmos-kexec` transcript (not saved). Restore PASS.
 data ends the component; no round 2). Blocker filed: **#1338** (golden SLM
 tests 3/10 UEFI vs 0/10 kexec). #1292 cross-linked; the (e) table, with the
 critic's clock caveat, commented on #1204.
+
+**C2 builder r1** (01:31-01:58). `production.bin` deployed as `SLMOS.efi`
+(`esp: ... sha256=d4f4b91589f93531`, backup `e639471193f089e7`, fsck clean
+both sides). Run 1 by hand after an SD Linux `systemctl poweroff` (ping
+stopped 09:30:52Z, cut ~7 s later, 15 s off): booted, `slmos>` 43.9 s. Runs
+2-20: seven `boot_test` calls (3,3,3,3,3,3,1), all PASS, 41.9-44.1 s.
+labctl refused `output_dir` under `~/slmos-ref` (allowed:
+`/var/lib/labctl/output`); files copied to `C2/bt-call1..7/`. `kernel
+status` echoed as `kusoel status` (commented on #1160).
+
+**C2 critic r1** (Fable, `C2/critic-r1.md`): both cells **PASS**. Recount
+from raw: 20 captures, all cold (`Boot-mode : Coldboot`, `rst_source: 0x0`),
+production banner/stamp 20/20, `Boot source: UEFI-direct` 20/20, `slmos>`
+20/20, 0 `[ERROR]/[FAIL]/[WARN]/panic`; the 19 copies are byte-identical to
+labctl's output dirs, which hold exactly 19 files (no hidden re-run). Gap
+noted, not blocking: run 1's poweroff/ping/cut times exist only in the
+builder's record.
+
+**C2 verdict: passed** (round 1).
 
 ## Board states
 
