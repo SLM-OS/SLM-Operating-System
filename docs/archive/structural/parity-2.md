@@ -26,7 +26,7 @@ Integration critic (Fable, blind) judges the whole package at the end.
 | C3 capability re-check | **FAILED** (S23 / G6 oplib smoke 0, data): blocker #1145 | 1 | all boot lines, S2-S22, S25, S26, S29-S32, smoke 3/3, iperf3 (usb0 above the bar), Qwen 53.6-53.8, restore pass; **S23 fail (data)**; S27, MNIST command, xload, bulk usb0-from-board, cold-boot layout fail (method), unresolved | none (stopped on a data failure) | #1339; #1145 raised P1 (blocker) |
 | C4 camera (nano-1) | **FAILED** (step 3 second `csidiag` frame_id, data): #1341 | 1 | steps 1, 2, 4, 5 on 3/3 boots, restore pass; **step 3 fail (data)** 3/3; shell-output provenance accepted with caveat | none (stopped on a data failure) | #1340 (nano-1 RJ45 MSI rc=-35); #1341 (frame_id) |
 | C5 deploy hygiene | **PASSED**: #1187 commented and closed | 2 | FAT errors 0 (26 fsck), exit 5 0, completeness x2, #1329 table pass; r1 wording fails fixed in r2 | none | #1187 closed |
-| Integration | critic r1 running on verdict-draft.md | 1 | - | - | - |
+| Integration | r1: verdict supported, 3 draft FAILs (S27/G5 unnamed, Question 2 wrong, #1340 N2) + 10 corrections; r2 running | 2 | - | - | - |
 
 ## Hour 0
 
@@ -383,6 +383,13 @@ the orchestrator, disagreed, with both positions)_
   kexec (critic's reading of the banner lines, not checked), so this may be
   a defect in a UEFI-only capability (G8) rather than something that works
   under kexec and not under UEFI.
+- *Integration critic (corrects the orchestrator):* wrong in detail.
+  Verified in source (`golden.rs:518-540`, `session.rs:281`): the golden
+  tests run `forward_one` with `ForwardPath::PerOp` on both arms, never the
+  GPU program; on UEFI the per-op ops dispatch through the staged operator
+  library on the GPU (row G6's path, #1145), on kexec all on the CPU. So
+  #1338, #1292 and #1145 may be one defect (hypothesis). The orchestrator
+  checked the source and accepts this.
 
 **C1-D2. (e) wording.** Builder: "the ratio understates the cross-cluster
 gap #1204 describes" (as the brief asked). Critic: unsupported, and the
@@ -405,6 +412,9 @@ critic's evidence).
   an `EVICTION_MODELS=ON` image.
 - *Orchestrator:* method only (see the C3 entry in Rounds); no new image
   was built, because the brief fixes the run's images at Step 0.
+- *Integration critic:* it cannot stay folded into "method items": G5 is
+  🟡 under kexec, so the "doesn't work under kexec" argument does not cover
+  it. Named in the verdict as owner-ruled item 4.
 
 **C3-D3. MNIST command.** Builder ran `lua-admin -e` where the pre-run
 checklist said `lua -e` (the function is admin-only). Critic: FAIL
