@@ -1,4 +1,4 @@
-# Parity-2: verdict (revised after the integration critic, round 2 draft)
+# Parity-2: verdict (final, after integration critic round 2)
 
 Run: kexec-sunset Phase 2, Jetson UEFI-direct parity, #1252 gate (c),
 2026-12-02/03. Images built at main 23786ed9; `production.bin` reads
@@ -69,12 +69,15 @@ kexec + 2 (#1292 1/0); by suite, golden failures are 3 of 10 UEFI against
    path. (The run log's earlier reading, that the golden tests run the GPU
    program on UEFI, was wrong: the banner it rested on is the model-load
    message.)
-3. **Blocker 3's expectation is stale.** The `cmd_csidiag` comment
-   ("frame_id increments on back-to-back csidiag runs") dates from
-   2026-05-14; the session restream that makes every `csidiag` restart the
-   stream came with #1299 (2026-11-30). Within one stream the counter
-   advances (Lua run: frame_id 4, 6, ..., 42); each restart's first frame
-   is 2 (9/9 starts). Comment or behaviour: #1341.
+3. **Blocker 3's expectation rests on a comment older than the restream
+   code.** The `cmd_csidiag` comment ("frame_id increments on back-to-back
+   csidiag runs") dates from 2026-05-14; the session restream (a capture
+   after an earlier capture restarts the stream) came with #1299
+   (2026-11-30). Every `csidiag` capture reads `frame_id=2` (6 of 6: three
+   after a full bring-up, three after a logged restart); the Lua run's first
+   capture after its restart reads 4 on 3 of 3 boots, and the counter then
+   advances (4, 6, ..., 42). The counter restarts with the stream. Comment
+   or behaviour: #1341.
 
 ## Not verified in this run
 

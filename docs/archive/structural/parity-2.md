@@ -17,6 +17,16 @@ builder (Opus) per component runs the measurements; one blind critic (Fable)
 per component grades them from the raw captures only, at most 3 rounds.
 Integration critic (Fable, blind) judges the whole package at the end.
 
+## Verdict
+
+**Parity does not hold** (2026-12-03). Blockers under the run's bars:
+**#1338** (C1 (a), golden SLM tests on UEFI), **#1145** (C3 S23, G6
+operator-library smoke), **#1341** (C4 step 3, csidiag frame_id). Owner-ruled
+open items: S27 / G5 eviction Q-net on the GPU (image without
+`EVICTION_MODELS=ON`), N2 RJ45 failing 3/3 on nano-1 (#1340). Full text,
+findings, not-verified list and figures: `parity-2/verdict.md`. Phase 3
+does not start.
+
 ## Progress
 
 | Component | State | Critic round | Cells passed / failed | Open fixes | Issues filed |
@@ -26,7 +36,7 @@ Integration critic (Fable, blind) judges the whole package at the end.
 | C3 capability re-check | **FAILED** (S23 / G6 oplib smoke 0, data): blocker #1145 | 1 | all boot lines, S2-S22, S25, S26, S29-S32, smoke 3/3, iperf3 (usb0 above the bar), Qwen 53.6-53.8, restore pass; **S23 fail (data)**; S27, MNIST command, xload, bulk usb0-from-board, cold-boot layout fail (method), unresolved | none (stopped on a data failure) | #1339; #1145 raised P1 (blocker) |
 | C4 camera (nano-1) | **FAILED** (step 3 second `csidiag` frame_id, data): #1341 | 1 | steps 1, 2, 4, 5 on 3/3 boots, restore pass; **step 3 fail (data)** 3/3; shell-output provenance accepted with caveat | none (stopped on a data failure) | #1340 (nano-1 RJ45 MSI rc=-35); #1341 (frame_id) |
 | C5 deploy hygiene | **PASSED**: #1187 commented and closed | 2 | FAT errors 0 (26 fsck), exit 5 0, completeness x2, #1329 table pass; r1 wording fails fixed in r2 | none | #1187 closed |
-| Integration | r1: verdict supported, 3 draft FAILs (S27/G5 unnamed, Question 2 wrong, #1340 N2) + 10 corrections; r2 running | 2 | - | - | - |
+| Integration | **done**: verdict "parity does not hold" supported; corrections applied | 2 | r1: 1a-1d, 1f, 2a-2e, 3a, 3b, 3d, 5, 6 pass; 1e (S27 unnamed), 3c (N2 nano-1) fail on the draft; r2: corrections in, one figure fixed | none | - |
 
 ## Hour 0
 
@@ -358,6 +368,21 @@ Optional nit left as is: missing-evidence item 1 could say "(writes)".
 
 **C5 verdict: passed** (round 2). Totals posted on #1187 and the issue
 closed (the run's closing rule: 0 FAT errors).
+
+**Integration critic r1** (Fable, `integration-critic.md`). Verdict and
+blockers supported; every component critic's key cell re-verified from raw;
+image shas and board restores consistent. Draft FAILs: S27 / G5 unnamed
+(K = 🟡, not covered by the "doesn't work under kexec" argument); RJ45 N2
+failed 3/3 on nano-1 (#1340) yet passed on nano-2, listed only as an issue.
+Question 2 corrected from source: the golden tests run `forward_one` with
+`ForwardPath::PerOp` on both arms (per-op operator-library GPU dispatch on
+UEFI, all CPU on kexec), never the GPU program, so #1338 / #1292 / #1145 may
+be one defect. Ten corrections asked; applied in `verdict.md`.
+
+**Integration critic r2** (`integration-critic-r2.md`): all corrections in;
+one figure wrong (its own r1 error: csidiag reads frame_id=2 6/6; the Lua
+run's first capture after its restart reads 4) and the finding-3 heading
+prejudged #1341; both fixed. Verdict unchanged.
 
 ## Board states
 
