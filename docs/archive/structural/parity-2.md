@@ -23,7 +23,7 @@ Integration critic (Fable, blind) judges the whole package at the end.
 |---|---|---|---|---|---|
 | C1 suite UEFI vs kexec | **FAILED** (cell a, data): blocker #1338 | 1 | b, c, d (flag), restore, method pass; **a fail**; e report-only (text fixes noted) | none (stopped on a data failure) | #1338 (blocker); #1292, #1329, #1204 commented |
 | C2 boot reliability | **PASSED** | 1 | reach 20/20 pass; #1329 record pass | none | #1160 commented (echo garble) |
-| C3 capability re-check | builder r1 done 03:12 (board restored, off); critic r1 running | 1 | - | - | #1339 (slm-xload hang); #1145 commented |
+| C3 capability re-check | **FAILED** (S23 / G6 oplib smoke 0, data): blocker #1145 | 1 | all boot lines, S2-S22, S25, S26, S29-S32, smoke 3/3, iperf3 (usb0 above the bar), Qwen 53.6-53.8, restore pass; **S23 fail (data)**; S27, MNIST command, xload, bulk usb0-from-board, cold-boot layout fail (method), unresolved | none (stopped on a data failure) | #1339; #1145 raised P1 (blocker) |
 | C4 camera (nano-1) | builder Phase B running on jetson-nano-1 (claimed 03:17) | 0 | - | - | - |
 | C5 deploy hygiene | not started | 0 | - | - | - |
 | Integration | not started | 0 | - | - | - |
@@ -259,6 +259,41 @@ successful load (filed #1339); bulk from-board can't pick usb0 (eth0 is the
 default route), so usb0 from-board bulk was not measured. 6 ESP
 transactions, all clean; after-check identical to C1's before-check.
 
+**C3 critic r1** (Fable, `C3/critic-r1.md`). Recomputed Qwen (53.750 /
+53.752 / 53.747; 53.665 / 53.648 / 53.647, none flagged), usb0 medians rx
+316.75 / 307.13 / 309.78, tx 326.91 / 326.62 / 326.49 (above 275.6 / 294.1),
+eth0 941.3 / 940.4: all match. Checklist commit 07:22Z precedes the first
+capture 10:00Z; original rows unchanged. PASS: boot lines on 5 boots
+(incl. `efi_rng=32B`, no RNG WARN), S2-S22, S25, S26 (sched ok 1934 / 245),
+S29-S32, `nvgpu cold recover`, N1, N2, smoke 3/3 with 12/12, iperf3,
+restore. FAIL:
+- S23 `nvgpu oplib smoke` (G6): **data** on boot 1 (`boot-01.txt:2156`
+  op_kind=0 FAIL, output all 0xcafe; PASS only on resend `:2211`); boot 2
+  lines truncated (evidence). #1145, not in E1-E7.
+- S27 eviction Q-net on the GPU (G5): `Models: stubs`, GPU dispatch attempts
+  0 on both boots (`boot-01.txt:2401,2410`, `boot-02.txt:2299,2308`); the
+  production image lacks `EVICTION_MODELS=ON`, which policy dispatch needs.
+- S24/S28/S31 MNIST: checklist's `lua -e` errors (admin-only function);
+  `lua-admin -e` gave `3 40` six times (method).
+- N3b xload (B13): one clean boot of two (method).
+- N4b bulk usb0 from board: not measured (left on eth0) (method).
+- Layout: boots 3-5 were warm reboots from SD Linux (`rst_source: 0xb`), not
+  cold power-ons (method).
+- Omitted without a valid reason: N3 telemetryd / telnet client / telnetd
+  control; B13 `model load`. G13 golden unverified (not in the image).
+
+**Orchestrator on S27:** classed as method, not data. Policy-driven eviction
+GPU dispatch needs `EVICTION_MODELS=ON` on both boot paths
+(`kernel/src/help.c:1183-1185`), and the production build has it off on
+both, so the checklist expected an output this image cannot produce; the
+eviction pipeline itself ran on the GPU (`nvgpu cold check` eviction PASS,
+4 times). Not filed.
+
+**C3 verdict: failed on S23 (G6), data.** Blocker: **#1145** (raised P3 →
+P1, commented). The method items above are left unresolved (the rule stops
+the component at a data failure); they are listed for the integration
+critic. jetson-nano-2 claim released 03:26 (board restored and off).
+
 ## Board states
 
 | Board | Before | After |
@@ -291,3 +326,29 @@ clocks differ (1728 vs 1344 MHz). The user's cell (e) text asked for the
 caveat but said the totals cannot show whether the gap is present, and
 added the clock caveat (deviation from the cell's wording, made on the
 critic's evidence).
+
+**C3-D1. G6 operator library as a parity blocker.**
+- *Critic:* S23 FAIL (data); #1145 is not exempt under E1-E7; "needs your
+  ruling".
+- *Orchestrator:* counted as a blocker, because C3's bar says any failing
+  U=✅ row is one unless §4 exempts it. But G6 is ❌ under kexec (#1189), so
+  under parity-0's own bar ("every capability that works under kexec works
+  under UEFI-direct") it would not be a parity gap. For the user to rule.
+
+**C3-D2. S27 eviction Q-net on the GPU.**
+- *Critic:* FAIL, "data for production.bin; method for G5"; fix: 2 boots of
+  an `EVICTION_MODELS=ON` image.
+- *Orchestrator:* method only (see the C3 entry in Rounds); no new image
+  was built, because the brief fixes the run's images at Step 0.
+
+**C3-D3. MNIST command.** Builder ran `lua-admin -e` where the pre-run
+checklist said `lua -e` (the function is admin-only). Critic: FAIL
+(method), wants a ruling. Orchestrator: the result (`3 40`, six times) is
+the expected one and the change is only the shell prefix, but by the rule
+it stays a method failure on the record.
+
+**C3-D4. Cold-boot layout.** The user's C3 layout said "5 cold boots".
+Boots 3-5 were session images booted by the deploy script's
+`systemctl reboot` (warm), as the C3 brief (written by the orchestrator)
+prescribed. Critic: FAIL (method). Orchestrator: the brief's error, not the
+builder's.
