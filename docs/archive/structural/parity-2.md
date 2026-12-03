@@ -23,8 +23,8 @@ Integration critic (Fable, blind) judges the whole package at the end.
 |---|---|---|---|---|---|
 | C1 suite UEFI vs kexec | **FAILED** (cell a, data): blocker #1338 | 1 | b, c, d (flag), restore, method pass; **a fail**; e report-only (text fixes noted) | none (stopped on a data failure) | #1338 (blocker); #1292, #1329, #1204 commented |
 | C2 boot reliability | **PASSED** | 1 | reach 20/20 pass; #1329 record pass | none | #1160 commented (echo garble) |
-| C3 capability re-check | builder Phase B running on jetson-nano-2 (handed over after C2) | 0 | - | - | - |
-| C4 camera (nano-1) | checklist committed 79dac905 (23:12); waits for board | 0 | - | - | - |
+| C3 capability re-check | builder r1 done 03:12 (board restored, off); critic r1 running | 1 | - | - | #1339 (slm-xload hang); #1145 commented |
+| C4 camera (nano-1) | builder Phase B running on jetson-nano-1 (claimed 03:17) | 0 | - | - | - |
 | C5 deploy hygiene | not started | 0 | - | - | - |
 | Integration | not started | 0 | - | - | - |
 
@@ -240,6 +240,24 @@ noted, not blocking: run 1's poweroff/ping/cut times exist only in the
 builder's record.
 
 **C2 verdict: passed** (round 1).
+
+**C3 builder r1** (02:00-03:12). 5 boots (1-2 production via
+`boot_test(runs=1)`, 3-5 sshd session images), restore, board off. Builder's
+numbers: Qwen decode boot 1 53.750/53.752/53.747, boot 2 53.665/53.648/53.647
+tok/s (TTFT 70-71 ms, EMC 3199 / GPC 1020, 0 drops); usb0 medians rx
+316.8/307.1/309.8, tx 326.9/326.6/326.5; eth0 941.3 / 940.4; smoke 12/12 PASS
+on boots 3-5; bulk 1 GiB usb0 to-board 27.4 s (313 Mbit/s), eth0 9.14 s.
+Deviations the builder reported: MNIST rows run with `lua-admin -e`
+(`slm.gpu_run_mnist` is admin-only; `lua -e` gives a nil call); boots 1-2
+powered by `boot_test(runs=1)`; one command per send; S26 bench prints no
+winner line (sched stats ok 1934 / 245); **S27 `eviction stats` shows
+`Models: stubs`, GPU dispatch attempts 0 on both boots**; S23 boot 1 first
+`nvgpu oplib smoke 0` FAIL (out[0]=0xfe), resend PASS (commented on
+#1145); smoke boot 3 first run failed its iperf3 checks (wrapper not
+executable), rerun kept beside it; xload boot 4 script hang after a
+successful load (filed #1339); bulk from-board can't pick usb0 (eth0 is the
+default route), so usb0 from-board bulk was not measured. 6 ESP
+transactions, all clean; after-check identical to C1's before-check.
 
 ## Board states
 
