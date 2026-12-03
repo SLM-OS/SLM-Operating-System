@@ -21,10 +21,10 @@ Integration critic (Fable, blind) judges the whole package at the end.
 
 | Component | State | Critic round | Cells passed / failed | Open fixes | Issues filed |
 |---|---|---|---|---|---|
-| C1 suite UEFI vs kexec | not started | 0 | - | - | - |
-| C2 boot reliability | not started | 0 | - | - | - |
-| C3 capability re-check | not started | 0 | - | - | - |
-| C4 camera (nano-1) | not started | 0 | - | - | - |
+| C1 suite UEFI vs kexec | builder running on jetson-nano-2 (claim held, started 23:07) | 0 | - | - | - |
+| C2 boot reliability | brief ready; waits for C1's board | 0 | - | - | - |
+| C3 capability re-check | builder writing checklist (no lab) | 0 | - | - | - |
+| C4 camera (nano-1) | builder writing checklist (no lab) | 0 | - | - | - |
 | C5 deploy hygiene | not started | 0 | - | - | - |
 | Integration | not started | 0 | - | - | - |
 
@@ -105,6 +105,12 @@ Settled by the orchestrator (no user decision needed):
 10. Evidence: summaries and classify output in
     `docs/archive/structural/parity-2/<component>/`; full serial captures from
     power-on in `~/slmos-ref/derivatives/parity-2/<component>/`, cited by path.
+12. C4 "a capture" and "csidiag": the shell's only capture command is
+    `csidiag` (it calls `camera_open("imx219-0")`; `kernel/src/shell.c` has
+    `imx219`, `nvcsi`, `rcediag`, `csidiag`, `camstate` for the camera), so
+    step 2 is the first `csidiag` after `imx219` (the order that failed with
+    status=14 before #1235) and step 3 a second, back-to-back `csidiag`. The
+    Lua steps use scripts embedded in the image (`kernel/src/demo_scripts.S`).
 11. #1329 and C5 tallies are kept across every component by each builder
     (`power-ups.tsv`, `esp-transactions.tsv` in its summary dir) and
     aggregated by C5.
