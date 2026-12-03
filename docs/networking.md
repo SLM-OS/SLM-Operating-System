@@ -1092,6 +1092,27 @@ One lwIP netif per registered driver class (`enum net_if_class`,
   path is per-packet work (two RX copies, a DMA invalidate per buffer,
   software TCP/UDP checksums since RX offload covers only the IPv4
   header), not idle spinning.
+- **Grace window for interrupt-less drivers (#1318).** usb0 has no
+  interrupt: CDC-ECM completions are seen only when `net_poll()` drains
+  the polled xHCI event ring, and nothing calls `net_driver_rx_wake()`.
+  With the 10 ms sleep at the first empty pass, a host->board TCP stream
+  (one frame per ~40 us) overran the 4 posted RX URBs and the adapter's
+  FIFO, then fell into RTO stalls, and a board->host stream waited up to
+  10 ms for each ACK with its 4 TX URBs spent. A driver without an
+  interrupt sets `NET_DRV_F_POLLED` (`cdc_ecm` does); after rx/tx on such
+  an interface the pump keeps yielding until `grace` ms (default 2) pass
+  with none, then sleeps as before. Interrupt-driven drivers (eth0) never
+  arm it (`test_pump_grace_counts_polled_only`). `net pump grace <ms>`
+  sets it at run time (0 = old behaviour) and `net pump` shows the grace
+  yields. Measured on jetson-nano-2, iperf3 TCP from a wired host, 3 x
+  10 s medians, same UEFI-direct boot: host->board 88.9 Mbit/s with
+  grace 0, 313.9 with grace 2; board->host 3.6 and 326.9. eth0 unchanged
+  (941/940). Idle CPU 0 (`top`, serial shell only): 29 % at grace 0, 31 %
+  at grace 2. Raw data and both boot paths: `docs/evidence/usb0-1318/`.
+  Before the fix the gap looked like a kexec/UEFI parity gap because
+  UEFI runs CPU 0 at 1728 MHz and kexec at 1344 MHz: a faster pass more
+  often finds the next frame not yet arrived and goes to sleep (an
+  inference; the grace A/B is the measured cause).
 - **No carrier on TX.** A driver returning `NET_E_LINK_DOWN` from send
   drops the frame and counts it in `tx_no_carrier` ("no-carrier drops" in
   `net status`), not as a TX error; TCP retries from its RTO timer.

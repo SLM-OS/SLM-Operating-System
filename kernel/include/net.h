@@ -129,6 +129,21 @@ void net_pump_task_entry(void *arg);
 void net_pump_set_mode(int mode);
 int  net_pump_get_mode(void);
 void net_pump_get_counts(uint64_t *yields, uint64_t *sleeps);
+
+/*
+ * Grace window for interrupt-less drivers (NET_DRV_F_POLLED, usb0;
+ * #1318): after rx/tx activity on such an interface, net_pump yields
+ * instead of sleeping until `ms` milliseconds have passed with none.
+ * 0 restores the old behaviour (sleep at the first empty pass).
+ */
+#define NET_PUMP_GRACE_MS_DEFAULT 2u
+void     net_pump_set_grace_ms(uint32_t ms);
+uint32_t net_pump_get_grace_ms(void);
+uint64_t net_pump_get_grace_yields(void);
+/* Pure decision helper (host-testable): true when the pump should yield
+ * rather than sleep after an empty pass. sys_now() wrap-safe. */
+bool net_pump_in_grace(uint32_t now_ms, uint32_t last_polled_activity_ms,
+                       bool polled_seen, uint32_t grace_ms);
 /* Called from net_poll hooks that need the next poll at once (a paced
  * sender with nothing to receive). */
 void net_request_fast_poll(void);

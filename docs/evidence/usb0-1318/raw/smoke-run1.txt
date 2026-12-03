@@ -1,0 +1,13 @@
+net-smoke: eth0  dhcp    PASS 192.168.4.93 (flags=UP,DHCP(bound),DEFAULT)
+net-smoke: eth0  ping    PASS 3 received
+net-smoke: eth0  arp     PASS 3c:6d:66:b5:49:08
+net-smoke: eth0  tsh     PASS port 2323, net status: Network: UP
+net-smoke: eth0  ssh     PASS port 2222: password login, net status: Network: UP
+net-smoke: eth0  iperf3  PASS 941.4 Mbit/s TCP host->board, 5 s
+net-smoke: usb0  dhcp    PASS 192.168.4.5 (flags=UP,DHCP(bound))
+net-smoke: usb0  ping    PASS 3 received
+net-smoke: usb0  arp     PASS a0:ce:c8:0e:9a:21
+net-smoke: usb0  tsh     PASS port 2323, net status: Network: UP
+net-smoke: usb0  ssh     PASS port 2222: password login, net status: Network: UP
+net-smoke: usb0  iperf3  PASS 304.2 Mbit/s TCP host->board, 5 s
+net-smoke: PASS

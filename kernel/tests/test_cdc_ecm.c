@@ -418,6 +418,10 @@ static void test_probe_binds_and_registers(void)
     TEST_ASSERT_NOT_NULL(drv->get_mac);
     TEST_ASSERT_NOT_NULL(drv->link_status);
     TEST_ASSERT_NOT_NULL(drv->tx_reap);
+    /* No interrupt wakes net_pump for usb0: the driver must say so, or
+     * the pump sleeps 10 ms at the first empty pass and usb0 TCP drops
+     * to a few Mbit/s (#1318). */
+    TEST_ASSERT_TRUE((drv->features & NET_DRV_F_POLLED) != 0);
     /* Notification-capable adapters stay link-down until a real CDC
      * notification arrives; the probe-based fallback is only for
      * devices with no usable notification path. */

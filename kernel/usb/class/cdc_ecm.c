@@ -773,6 +773,9 @@ static const struct net_driver cdc_ecm_driver = {
     .link_status = cdc_ecm_net_link_status,
     .tx_reap     = cdc_ecm_net_tx_reap,
     .iface       = NET_IF_USB,   /* "usb0" (#25: coexists with eth0) */
+    /* Completions are polled from the xHCI event ring; no interrupt
+     * wakes net_pump (#1318). */
+    .features    = NET_DRV_F_POLLED,
 };
 
 /* -------------------------------------------------------------------------- */
