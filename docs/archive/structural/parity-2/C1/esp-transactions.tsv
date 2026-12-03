@@ -1,1 +1,5 @@
 time_utc	command	exit	fsck_before	fsck_after	exit5_retry	output_file
+2026-12-03T07:09:35Z	check	0	clean	n/a (check: one fsck)		esp-01-check.txt
+2026-12-03T07:09:49Z	deploy	0	clean	clean		esp-02-deploy.txt
+2026-12-03T09:24:48Z	restore	0	clean	clean		esp-03-restore.txt
+2026-12-03T09:24:55Z	check	0	clean	n/a (check: one fsck)		esp-04-check.txt

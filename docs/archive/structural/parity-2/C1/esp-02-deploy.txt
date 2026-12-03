@@ -1,0 +1,8 @@
+# 2026-12-03T07:09:49Z: BOOT=none scripts/jetson-uefi-deploy.sh 192.168.4.5 /home/john/slmos-ref/derivatives/parity-2/images/test.bin
+esp: backup EFI/SLMOS/SLMOS.efi.prev sha256=e639471193f089e7
+esp: EFI/SLMOS/SLMOS.new absent (fresh mount, caches dropped)
+esp: EFI/SLMOS/SLMOS.efi.prev sha256=e639471193f089e7 (fresh mount, caches dropped)
+esp: EFI/SLMOS/SLMOS.efi sha256=4581a0ec85cfa507 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+done: no BootNext, no reboot; safe to power-cycle
+# exit=0

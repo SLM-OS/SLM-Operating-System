@@ -1,0 +1,26 @@
+$ scripts/hw-suite/classify.sh scripts/hw-suite/known-failures-jetson-uefi-1109-1231.txt ~/slmos-ref/derivatives/parity-2/C1/uefi-*.txt
+uefi-01r.txt |  | Boot-mode : Coldboot | [FAIL] 9 total failure(s) | failing tests 9 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3 | not in known list: none | listed, not failing: #1124 x1, #1273 x1 | halts: 0
+uefi-01.txt |  |  |  | failing tests 0 | by issue: none | not in known list: none | listed, not failing: #1124 x1, #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3, #1273 x1 | halts: 0
+uefi-02.txt |  | Boot-mode : Coldboot | [FAIL] 10 total failure(s) | failing tests 10 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3 | not in known list: test_golden_first_step_logits | listed, not failing: #1124 x1, #1273 x1 | halts: 0
+uefi-03.txt |  | Boot-mode : Coldboot | [FAIL] 9 total failure(s) | failing tests 9 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3 | not in known list: none | listed, not failing: #1124 x1, #1273 x1 | halts: 0
+uefi-04.txt |  | Boot-mode : Coldboot | [FAIL] 9 total failure(s) | failing tests 9 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3 | not in known list: none | listed, not failing: #1124 x1, #1273 x1 | halts: 0
+uefi-05.txt |  | Boot-mode : Coldboot | [FAIL] 9 total failure(s) | failing tests 9 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3 | not in known list: none | listed, not failing: #1124 x1, #1273 x1 | halts: 0
+uefi-06.txt |  | Boot-mode : Coldboot | [FAIL] 9 total failure(s) | failing tests 9 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3 | not in known list: none | listed, not failing: #1124 x1, #1273 x1 | halts: 0
+uefi-07.txt |  | Boot-mode : Coldboot | [FAIL] 10 total failure(s) | failing tests 10 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3 | not in known list: test_golden_ffi_first_token | listed, not failing: #1124 x1, #1273 x1 | halts: 0
+uefi-08.txt |  | Boot-mode : Coldboot | [FAIL] 9 total failure(s) | failing tests 9 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3 | not in known list: none | listed, not failing: #1124 x1, #1273 x1 | halts: 0
+uefi-09.txt |  | Boot-mode : Coldboot | [FAIL] 10 total failure(s) | failing tests 10 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3 | not in known list: test_golden_greedy_logits | listed, not failing: #1124 x1, #1273 x1 | halts: 0
+uefi-10.txt |  | Boot-mode : Coldboot | [FAIL] 9 total failure(s) | failing tests 9 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3 | not in known list: none | listed, not failing: #1124 x1, #1273 x1 | halts: 0
+exit=1
+
+# per-capture exit codes (same command, one file at a time)
+uefi-01r.txt exit=0
+uefi-01.txt exit=0
+uefi-02.txt exit=1
+uefi-03.txt exit=0
+uefi-04.txt exit=0
+uefi-05.txt exit=0
+uefi-06.txt exit=0
+uefi-07.txt exit=1
+uefi-08.txt exit=0
+uefi-09.txt exit=1
+uefi-10.txt exit=0
