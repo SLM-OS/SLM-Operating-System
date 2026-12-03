@@ -24,7 +24,7 @@ Integration critic (Fable, blind) judges the whole package at the end.
 | C1 suite UEFI vs kexec | **FAILED** (cell a, data): blocker #1338 | 1 | b, c, d (flag), restore, method pass; **a fail**; e report-only (text fixes noted) | none (stopped on a data failure) | #1338 (blocker); #1292, #1329, #1204 commented |
 | C2 boot reliability | **PASSED** | 1 | reach 20/20 pass; #1329 record pass | none | #1160 commented (echo garble) |
 | C3 capability re-check | **FAILED** (S23 / G6 oplib smoke 0, data): blocker #1145 | 1 | all boot lines, S2-S22, S25, S26, S29-S32, smoke 3/3, iperf3 (usb0 above the bar), Qwen 53.6-53.8, restore pass; **S23 fail (data)**; S27, MNIST command, xload, bulk usb0-from-board, cold-boot layout fail (method), unresolved | none (stopped on a data failure) | #1339; #1145 raised P1 (blocker) |
-| C4 camera (nano-1) | builder r1 done 03:42 (board restored, off); critic r1 running | 1 | - | - | #1340 (nano-1 RJ45 MSI rc=-35) |
+| C4 camera (nano-1) | **FAILED** (step 3 second `csidiag` frame_id, data): #1341 | 1 | steps 1, 2, 4, 5 on 3/3 boots, restore pass; **step 3 fail (data)** 3/3; shell-output provenance accepted with caveat | none (stopped on a data failure) | #1340 (nano-1 RJ45 MSI rc=-35); #1341 (frame_id) |
 | C5 deploy hygiene | builder r1 running (no lab) | 0 | - | - | - |
 | Integration | not started | 0 | - | - | - |
 
@@ -313,12 +313,34 @@ registered (nano-2 never shows it). Not filed: a garbled
 `--check` and loop `status` identical before and after; 4 ESP transactions
 clean; 5 power-ups, none silent.
 
+**C4 critic r1** (Fable, `C4/critic-r1.md`). Recomputed equal to the
+builder's tables, line numbers included. Checklist committed 07:12:45Z,
+unchanged, first capture 11:20Z. PASS: banner / `kernel status` 23786ed9 and
+deploy `sha256=d4f4b91589f93531` on 3/3; step 1 CHIP_ID, step 2 csidiag,
+step 4 Lua capture (20/20 b2b, `metrics end ok=yes captures=51 success=51`),
+step 5 MNIST demo, 3/3 each; restore. **FAIL (data): step 3**, the
+pre-run expectation "frame_id differs from step 2's" is not met on 3/3
+(`frame_id=2` both runs; the second run restreams, `plan=2`, with a
+different `sof_ts`). No re-capture would change it. Provenance caveat (no
+cell failed on it): `boot-0N-shell.txt` were extracted from the builder's
+transcript, not saved by labctl; the critic accepted them on internal
+consistency (line counts, RCE timestamps within 0.3 s of the headers,
+`tx=0x1`/`model_id=1` per boot) but cannot prove no send is missing.
+
+**Orchestrator on step 3:** the checklist's expectation came from the
+comment in `cmd_csidiag` (`kernel/src/shell_sys.c`, "frame_id increments on
+back-to-back csidiag runs"), which predates the #1235 session restream.
+Filed as #1341 (P3, comment-or-counter, which is intended not established).
+
+**C4 verdict: failed on step 3, data.** Blocker as recorded: **#1341**.
+jetson-nano-1 claim released 03:47 (board off, relay open).
+
 ## Board states
 
 | Board | Before | After |
 |---|---|---|
-| jetson-nano-2 | off; recovery_mode released (relay open); `--check` pending | |
-| jetson-nano-1 | off; recovery_mode released (relay open); `--check` pending | |
+| jetson-nano-2 | off; recovery_mode released (relay open); `--check`: `SLMOS.efi` 9193472 B `e639471193f089e7`, BootOrder `0009,0001,0008,...`, Boot0009 SLM-OS Direct, Boot000E SLM-OS NVMe (`C1/before-check.txt`) | off (health 03:47: power off, no ping); recovery_mode released (relay open); `--check` identical to before (`C3/after-check.txt`); claim released 03:26 |
+| jetson-nano-1 | off; recovery_mode released (relay open); `--check` and loop `status` in `C4/before-check.txt`, `C4/before-loop-status.txt` (hook not armed) | off (health 03:47: power off, no ping); recovery_mode released (relay open); `--check` and loop status identical to before (`C4/after-*.txt`), session entry removed; claim released 03:47 |
 
 ## Dissent
 
@@ -371,3 +393,13 @@ Boots 3-5 were session images booted by the deploy script's
 `systemctl reboot` (warm), as the C3 brief (written by the orchestrator)
 prescribed. Critic: FAIL (method). Orchestrator: the brief's error, not the
 builder's.
+
+**C4-D1. Step 3 frame_id as a parity blocker.**
+- *Critic:* FAIL (data); needs a ruling: the expectation was wrong, or the
+  counter restart is a defect.
+- *Orchestrator:* recorded as failed because the pre-run expectation is not
+  met, and filed (#1341). But every capture succeeded, and the expectation
+  rests on a source comment that predates the restream. Camera capture does
+  not work under kexec at all (#1296, RCE `CH_SETUP` status=130), so under
+  parity-0's bar this is not a parity gap either. For the user to rule
+  whether #1341 blocks Phase 3.
