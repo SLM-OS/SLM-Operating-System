@@ -225,9 +225,11 @@ case "$MODE" in
         OPS=("rm:$DST")
         ;;
     check)
-        [ -z "${2:-}" ] || [[ "${2,,}" =~ ^[0-9a-f]{16,64}$ ]] \
+        # ${2:-} first: with no sha, a bare ${2,,} is unbound under set -u (#1326).
+        want="${2:-}"; want="${want,,}"
+        [ -z "$want" ] || [[ "$want" =~ ^[0-9a-f]{16,64}$ ]] \
             || { echo "--check: sha256 must be 16 to 64 hex digits (a prefix is compared as a prefix)" >&2; exit 2; }
-        OPS=("check:$D/SLMOS.efi:${2,,}")
+        OPS=("check:$D/SLMOS.efi:$want")
         ;;
 esac
 
