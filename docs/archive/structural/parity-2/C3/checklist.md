@@ -57,6 +57,13 @@ Phase B gets a dated note under it and the original text stays.
 | S1 | N1 | usb0 (boot lines) | boot lines | `boot: "[INFO] xhci: UEFI-direct boot — bringing XUSB up from cold"`, `/usb_core: hub port 3: CDC-ECM device — binding \(vid=0x0bda pid=0x8153\)/`, `"[INFO] Network interface initialized: usb0 (usb-cdc-ecm)"` | RefBoot:1308, 1379, 1402 | 1-5 | (S1) |
 | S1 | N2 | eth0 (boot lines) | boot lines | `boot: /\[INFO\] pcie-c8: link up: LTSSM 0x11 Gen1 x1/`, `"[INFO] rj45: PCIe C8 powered; RTL8168 driver may register"`, `/\[INFO\] rtl8168: up, MAC 3c:6d:66:b5:49:08/`, `"[INFO] Network interface initialized: eth0 (rtl8168)"` | RefBoot:1247, 1306, 1407, 1409; `jetson-uefi-direct.md` "Onboard RJ45" (boot log lines) | 1-5 | (S1) |
 
+> **Note 2026-12-03 (C3 builder, Phase B), S1 on boots 1-2:** boots 1 and 2 were
+> powered and captured with `boot_test(runs=1, timeout=180, output_dir=/var/lib/labctl/output/parity-2-C3-boot0N)`
+> rather than with `power_cycle` plus `serial_capture`. That is the same power cycle
+> (15 s off) with the capture running from power-on, and `boot_test` reports the
+> seconds to `slmos>` (42.9 and 43.0 s). Boots 3-5 were captured with `serial_capture`
+> starting when the deploy script returned, so their captures begin in Linux's shutdown output.
+
 ### Shell checks
 
 | Step | Row | Capability | Command(s) | Expected (pass) | Source | Boots | Timeout |
@@ -75,6 +82,19 @@ Phase B gets a dated note under it and the original text stays.
 | S13 | B12 | `/boot/models` listing | `ls /boot/models` | lists `qwen2.5-1.5b-instruct-q4_k_m.gguf` | `jetson-uefi-direct.md` "Models on disk" | 1, 2, 3 | 10 s |
 | S14 | G1 | Cold bring-up state from the shell | `nvgpu cold` | `"cold: rc=0 done=policies"` (all steps done, so nothing re-runs) | `jetson-uefi-direct.md` #1092 table; `shell_sys.c:7323-7346` | 1, 2 | 20 s |
 | S15 | G13, G8 | GPU program smoke (no model) | `slm gpu smoke` | `/slm gpu smoke: PASS, N launches, 0 bad elements, gpu N us \(N ns\/launch\)/` | `jetson-uefi-direct.md` "SLM GPU program" table; `kernel/src/slm_shell.c:1831` | 1, 2 | 30 s |
+
+> **Note 2026-12-03 (C3 builder, Phase B), S2:** the banner and `kernel status` read
+> `build 20261203065925 (23786ed9)` for `production.bin` (clean) and
+> `build 20261203070115 (23786ed9-dirty)` for `sshd.bin`. The `-dirty` suffix on the
+> sshd image is a build-tree property, not a different commit. Image identity
+> for this run is the build stamp together with the deploy script's
+> `esp: ... sha256=` line (`3d2c48c8f939d1b4` for `sshd.bin`).
+>
+> **Note 2026-12-03, all steps:** each shell command was sent in its own `serial_send`
+> with data starting with `"\n"`, including S19, whose row specifies one send of
+> three lines. A multi-line batch garbled on the TCU input path: the S4 batch on boot 1
+> (logged as "S4 attempt", `boot-01.txt` line 1478) was resent one command at a time.
+> Where `capture_until` matched the middle of a line, the cut is noted in the log.
 
 ### Qwen2.5-1.5B on the GPU program (G8, G13; steps S16-S20)
 
@@ -110,6 +130,22 @@ sha256 p1 `d182eeb3...cbaea0`, p2 `52f9851f...fe11f3`, p3 `9c4d95b6...b9ad0`
 | S31 | G9 | Channel recovery by hand | `nvgpu cold recover`; `nvgpu cold recover status`; `nvgpu cold check`; `lua -e "local b,a=slm.gpu_run_mnist() print(a, b and #b)"` | `"nvgpu cold recover: ok"`; `/recoveries: 1, channel up, epoch N/` and a line `/0: epoch N why N level [12] rc 0/`; then `check sched: PASS`, `check eviction: PASS`, `3	40` (consumers correct after the recovery). Reference: level-1 recovery of an idle channel ~0.5-0.57 ms (`docs/design/slm-gpu-program.md:156, 163`) | `jetson-uefi-direct.md` "SLM GPU program" table (`nvgpu cold recover`); `shell_sys.c:7013-7075` | 1, 2 | 20 s each |
 | S32 | B7, B8 | End-of-boot state | `clocks`; `thermal fan` | `emc 3199 MHz`, `0 drops`; `fan: auto ...` | as S8, S9 | 1, 2 | 10 s each |
 
+> **Note 2026-12-03 (C3 builder, Phase B), S24, S28, S31 (MNIST):** the row's command
+> `lua -e "local b,a=slm.gpu_run_mnist() ..."` returns `attempt to call a nil value
+> (field 'gpu_run_mnist')`: `slm.gpu_run_mnist` is registered only in the admin
+> library (`kernel/src/lua_slm.c:4853`, added when `admin` is true at `:4958`).
+> The same script was run with `lua-admin -e` on both boots.
+>
+> **Note 2026-12-03, S26:** `bench sched-policy` prints no "no winning policy" or
+> "Winner" line, so a `capture_until` on those words never matches (boot 1 ran the
+> full 180 s). The values recorded are `sched stats` `Policy:` and `Attempts:`
+> before and after.
+>
+> **Note 2026-12-03, S27:** `eviction stats` reports `Models: stubs` and
+> `GPU dispatch: attempts 0, ok 0` after `bench eviction` with `gpu use eviction on`
+> and `eviction policy mlp` on both boots. The benchmark's best policy was `lfu`
+> (97 faults). The eviction Q-net was not served on the GPU in this step.
+
 ## Boots 3, 4, 5 (`sshd.bin` session image)
 
 Each boot: reach SD Linux by the F11 path (skill Step 2J.1), then
@@ -128,6 +164,22 @@ once), capture that boot as S1, then the rows below.
 | N3b | B13 | Model upload over VFS (`slm xload`) | host: `python3 scripts/tools/slm-xload.py <eth0 ip> tiny scripts/fixtures/slm/tiny_qwen2.gguf` (773,280 B, sha256 recorded before the run); then serial: `slm list`; then `slm unload <N>` | script output shows the kernel lines `"SLM-XLOAD done received=773280"` and `/\[slm\] loaded handle=N/`; `slm list` prints `/Loaded SLMs \(N\):/` and a row whose `Idx` is that handle; `slm unload <N>` prints `"Unloaded SLM handle N"`. Note: the orchestrator's text says `slm close <N>`, but `slm close` takes a session (`"Closed session 0"`, S21) and a loaded model is released with `slm unload` (`kernel/src/slm_shell.c:634`); `slm unload` is the command typed | `scripts/tools/slm-xload.py` docstring (wire protocol: `SLM-XLOAD ready`, `SLM-XLOAD done received=<total>`, `[slm] loaded handle=<idx>`); `kernel/src/slm_shell.c:516, 548`; earlier run of the tool: `~/slmos-ref/derivatives/475-followups/1169/host-xload.txt` (kexec, Qwen, usb0) | 3, 4 | 120 s (no documented time for this file; 1.1 GB took ~10 min over usb0 before #1318) |
 | N4b | N4 | 1 GiB bulk transfer to and from the board, usb0 and eth0 | setup once (on test-pc, the server the tool was measured from, "stock test-pc" in its comments): `scp docs/evidence/nic-25/tools/bulk_xfer.py root@192.168.4.136:/tmp/parity2-bulk_xfer.py`; `ssh root@192.168.4.136 'head -c 1073741824 /dev/urandom > /tmp/parity2-1g.bin && sha256sum /tmp/parity2-1g.bin'`. Per interface (usb0, then eth0): serial `bulk listen`; host `ssh root@192.168.4.136 python3 /tmp/parity2-bulk_xfer.py send <if ip> /tmp/parity2-1g.bin` (to board); host `ssh root@192.168.4.136 python3 /tmp/parity2-bulk_xfer.py recv 300` started in the background, then serial `bulk send 192.168.4.136` (from board); serial `bulk status`; serial `bulk free`. Cleanup after boot 4: `ssh root@192.168.4.136 rm -f /tmp/parity2-bulk_xfer.py /tmp/parity2-1g.bin` | to board: JSON line with `"bytes": 1073741824` and `"sha_match": true`; from board: JSON line with `"bytes": 1073741824` and `"sha256"` equal to the file's sha256; `bulk status` prints sizes, times, Mbit/s and sha256 (recorded). Times recorded: eth0 reference 9.140-9.147 s to board, 9.142-9.143 s from board (`docs/evidence/nic-25/final/slmos/bulk_fix/run1-3`), Linux to-board 9.127-9.320 s; usb0 has no documented bulk time (about 28 s expected at the iperf3 rate, not a bar) | `docs/networking.md:1212-1243` ("Bulk transfer (1 GiB axis)"), `:887`; `help bulk` (`kernel/src/help.c:883-896`); `docs/evidence/nic-25/tools/bulk_xfer.py` docstring | 3, 4 | to board 120 s (usb0) / 30 s (eth0); recv 300 s |
 | N5 | — | Clean up | `iperf3d stop`; on failure also `net status` | reply recorded | skill smoke steps 5-6 | 3, 4, 5 | 10 s |
+
+> **Note 2026-12-03 (C3 builder, Phase B), N4b:** `bulk send <ip>` has no interface
+> option (`help bulk`), and eth0 carries the `DEFAULT` flag with both NICs on
+> 192.168.4.0/24. The "usb0 from board" leg therefore probably left on eth0
+> (941.0 Mbit/s on boots 3 and 4, against usb0 iperf3 tx of about 327). That is
+> an inference, not a measurement, and the usb0 from-board direction is not
+> measured. The to-board legs go to the interface's own IP and are per interface.
+>
+> **Note 2026-12-03, N3b on boot 4:** `slm-xload.py` printed `kernel: slmos>` as its
+> "done" line and hung until `timeout 300` killed it (exit 124). `slm list` then
+> showed handle 0 `tiny`, so the kernel side loaded the model. Filed #1339 (host
+> tool; replies coalesced into one recv). Not rerun.
+>
+> **Note 2026-12-03, N3 on boot 3:** the first smoke run failed both iperf3 checks
+> because the builder's wrapper script was not executable (`Permission denied`).
+> The wrapper was fixed with `chmod +x` and the smoke rerun; both outputs are kept.
 
 ## Matrix rows with U = ✅ that get no board check
 
