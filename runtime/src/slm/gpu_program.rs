@@ -2906,6 +2906,42 @@ mod tests {
         session::snapshot(sid as usize).unwrap()
     }
 
+    /// #1327: the boot suite's `slm launch` tests need a fixture small
+    /// enough for the test kernel that a program can be built from. A
+    /// `--gpu on` session on it lands on the program path, and its steps
+    /// run on the program, not the CPU.
+    #[test]
+    fn program_fixture_builds_and_runs_a_program() {
+        soft::reset_knobs();
+        crate::slm::registry::ensure_mm_initialized_for_tests();
+        reset_for_tests();
+        let mut buf = alloc::vec![0u8; registry::PROGRAM_FIXTURE_MAX_BYTES];
+        let n = registry::build_program_test_fixture(&mut buf).expect("fits PROGRAM_FIXTURE_MAX_BYTES");
+        assert!(n <= registry::PROGRAM_FIXTURE_MAX_BYTES);
+        let model = load_slm(b"prog", &buf[..n]).expect("program fixture loads") as u32;
+        let info = registry::get_info(model as usize).unwrap();
+        assert_eq!(info.vocab_size as usize, registry::PROGRAM_FIXTURE_VOCAB);
+        let desc = with_loaded_slm(model as usize, |slm| ModelDesc::from_slm(slm, info.vocab_size)).unwrap();
+        let desc = desc.expect("a program can be planned");
+        assert_eq!((desc.dims.hidden, desc.dims.intermediate), (256, 256));
+        assert_eq!((desc.dims.n_head, desc.dims.n_head_kv, desc.dims.head_dim), (2, 1, 128));
+        assert!(gqa_on_hmma(desc.dims.n_head, desc.dims.n_head_kv, desc.dims.head_dim));
+        assert_eq!(desc.layers[0].down.kernel, Kernel::MmQ6k);
+        assert_eq!(desc.layers[0].q.kernel, Kernel::MmQ4k);
+        assert!(build_tiny_result(model).is_ok());
+        let sid = open_session(model);
+        assert_eq!(crate::rust_slm_session_configure(sid, 2, 4), 0);
+        assert_eq!(snapshot(sid).path, ForwardPath::Program);
+        let got = prompt_on_session(sid, b"hi", 2);
+        assert_eq!(got.len(), 2);
+        let snap = snapshot(sid);
+        assert_eq!(snap.path, ForwardPath::Program);
+        assert!(snap.gpu_tokens >= 2);
+        assert_eq!(snap.cpu_tokens, 0);
+        assert_eq!(crate::rust_slm_session_close(sid), 0);
+        reset_for_tests();
+    }
+
     /// `--gpu on` end to end through the decoder: same tokens as llama.cpp,
     /// steps counted on the program, no per-op work.
     #[test]

@@ -266,17 +266,49 @@ static void cap_clear(void)
 
 /* Bind a capturing session and load the fixture. Macros because Unity's
  * asserts `return` from the enclosing function. */
-#define SLM_PROMPT_SETUP() \
+#define SLM_RESET_SESSIONS() \
     do { \
         rust_slm_test_reset(); \
         for (uint32_t i_ = 0; i_ < 4u; i_++) { \
             rust_slm_session_close(i_); \
         } \
+    } while (0)
+
+#define SLM_PROMPT_SETUP() \
+    do { \
+        SLM_RESET_SESSIONS(); \
         size_t size_ = 0; \
         TEST_ASSERT_EQUAL_INT(0, rust_slm_test_build_cli_fixture( \
             cli_fixture_buf, sizeof(cli_fixture_buf), &size_)); \
         TEST_ASSERT_EQUAL_INT(0, rust_slm_load((const uint8_t *)"cli", \
             cli_fixture_buf, size_)); \
+        SLM_BIND_CAPTURE(); \
+    } while (0)
+
+/*
+ * The launch-path tests load the program fixture instead (#1327): the cli
+ * fixture (hidden 16) is below the GPU program's 256-element blocks, so a
+ * program was never built from it on any boot. Its size goes to the log
+ * once per boot.
+ */
+static size_t program_fixture_bytes;
+
+#define SLM_PROGRAM_SETUP() \
+    do { \
+        SLM_RESET_SESSIONS(); \
+        size_t size_ = 0; \
+        TEST_ASSERT_EQUAL_INT(0, rust_slm_test_load_program_fixture( \
+            (const uint8_t *)"prog", &size_)); \
+        if (program_fixture_bytes == 0u) { \
+            uart_printf("[slm-launch-fixture] program fixture: %u bytes\n", \
+                        (unsigned)size_); \
+        } \
+        program_fixture_bytes = size_; \
+        SLM_BIND_CAPTURE(); \
+    } while (0)
+
+#define SLM_BIND_CAPTURE() \
+    do { \
         cap_clear(); \
         memset(&slm_io, 0, sizeof(slm_io)); \
         slm_io.read_char = cap_read_char; \
@@ -368,16 +400,14 @@ static void print_launch_path(const char *test, int rc, int gpu_rc,
  * --gpu auto is the default, and where the session lands depends on the
  * boot (#1231). With no SLM-OS-built channel (kexec, QEMU) it is the
  * per-op tier table. On a Jetson UEFI-direct boot the cold channel is
- * there, so `slm launch` builds a GPU program. Its banner then reads
- * "backend=GPU program(...)", or, if the build fails, the session stays on
- * the CPU with the failure as its note. Either way it is not per-op, and
- * the note is never the "needs a UEFI-direct boot" reason. The session is
- * closed before anything is asserted, so a failing check leaves nothing
- * open on the real channel.
+ * there, so `slm launch` builds a GPU program from the program fixture
+ * (#1327) and the session must be on the program path, with the banner
+ * "backend=GPU program(...)". The session is closed before anything is
+ * asserted, so a failing check leaves nothing open on the real channel.
  */
 static void test_slm_launch_defaults_to_gpu_auto(void)
 {
-    SLM_PROMPT_SETUP();
+    SLM_PROGRAM_SETUP();
     int rc = shell_execute("slm launch 0 --ctx 8");
     SlmSessionInfoC info;
     SlmSessionGpuC g;
@@ -397,14 +427,8 @@ static void test_slm_launch_defaults_to_gpu_auto(void)
     TEST_ASSERT_NOT_NULL(strstr(cap.buf, "backend="));
     if (boot_expects_cold_channel()) {
         TEST_ASSERT_EQUAL_UINT32(0u, info.gpu_ops);
-        TEST_ASSERT_TRUE(g.path == SLM_PATH_PROGRAM || g.path == SLM_PATH_CPU);
-        if (g.path == SLM_PATH_PROGRAM) {
-            TEST_ASSERT_NOT_NULL(strstr(cap.buf, "backend=GPU program("));
-        } else {
-            TEST_ASSERT_TRUE(g.note[0] != '\0');
-            TEST_ASSERT_NULL(strstr((const char *)g.note, SLM_PROG_WHY_KEXEC));
-            TEST_ASSERT_NOT_NULL(strstr(cap.buf, "backend=CPU("));
-        }
+        TEST_ASSERT_EQUAL_UINT32(SLM_PATH_PROGRAM, g.path);
+        TEST_ASSERT_NOT_NULL(strstr(cap.buf, "backend=GPU program("));
     } else {
         TEST_ASSERT_EQUAL_UINT32(SLM_PATH_PER_OP, g.path);
         TEST_ASSERT_EQUAL_UINT32(rust_slm_gpu_tier_ops(), info.gpu_ops);
@@ -427,15 +451,14 @@ static void test_slm_launch_rejects_bad_gpu_and_threads(void)
  * --gpu on needs a GPU program (#1231). With no channel (kexec, QEMU)
  * there is nothing to run one on: the launch fails, names the
  * UEFI-direct requirement, and leaves no session. On a Jetson UEFI-direct
- * boot the cold channel is there. Either the program is built (rc 0, a
- * program-path session) or the build fails for a reason of its own (rc
- * -1, no session, and not the "needs a UEFI-direct boot" reason). The
- * state is read before teardown and asserted after it, so a failing check
- * leaves nothing open on the real channel.
+ * boot the cold channel is there and the program fixture (#1327) is
+ * program-buildable, so the launch must succeed (rc 0) with a
+ * program-path session. The state is read before teardown and asserted
+ * after it, so a failing check leaves nothing open on the real channel.
  */
 static void test_slm_launch_gpu_on_requires_a_program(void)
 {
-    SLM_PROMPT_SETUP();
+    SLM_PROGRAM_SETUP();
     int rc = shell_execute("slm launch 0 --ctx 8 --gpu on");
     SlmSessionInfoC info;
     SlmSessionGpuC g;
@@ -446,7 +469,8 @@ static void test_slm_launch_gpu_on_requires_a_program(void)
     slm_prompt_teardown();
     print_launch_path("test_slm_launch_gpu_on_requires_a_program", rc, gpu_rc, &g);
 
-    if (boot_expects_cold_channel() && rc == 0) {
+    if (boot_expects_cold_channel()) {
+        TEST_ASSERT_EQUAL_INT(0, rc);
         TEST_ASSERT_EQUAL_INT(0, info_rc);
         TEST_ASSERT_EQUAL_INT(0, gpu_rc);
         TEST_ASSERT_EQUAL_UINT32(SLM_GPU_ON, info.gpu_mode);
@@ -457,11 +481,7 @@ static void test_slm_launch_gpu_on_requires_a_program(void)
     TEST_ASSERT_EQUAL_INT(-1, rc);
     TEST_ASSERT_NOT_NULL(strstr(cap.buf, "no GPU program"));
     TEST_ASSERT_EQUAL_INT(-1, info_rc);
-    if (boot_expects_cold_channel()) {
-        TEST_ASSERT_NULL(strstr(cap.buf, SLM_PROG_WHY_KEXEC));
-    } else {
-        TEST_ASSERT_NOT_NULL(strstr(cap.buf, SLM_PROG_WHY_KEXEC));
-    }
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, SLM_PROG_WHY_KEXEC));
 }
 
 /* ---- slm prompt: text and options ---- */

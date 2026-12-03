@@ -220,8 +220,17 @@ Tests whose expected state depends on the boot path branch on it instead of
 assuming the kexec boot (#1231). `kernel/tests/test_boot_path.h`'s
 `boot_expects_cold_channel()` is true on a Jetson UEFI-direct boot, where
 the cold GPU channel with the operator library attached must be up
-(`slm_prog_available()` is 1, `slm launch --gpu auto` builds a GPU program
-or reports why it could not, never the "needs a UEFI-direct boot" reason).
+(`slm_prog_available()` is 1, and `slm launch` with `--gpu auto` or
+`--gpu on` must build a GPU program: path `program`, banner
+`backend=GPU program(`, rc 0). The two `slm launch` tests load
+`build_program_test_fixture` (#1327, `runtime/src/slm/registry.rs`), the
+smallest model a program can be built from: one block, hidden and
+intermediate 256, two heads of 128 on one KV head, vocab 256, Q4_K with a
+Q6_K `ffn_down`, zero weights, 284,000 bytes (it prints
+`[slm-launch-fixture] program fixture: <n> bytes`). The prompt-path tests
+keep the `cli` fixture (hidden 16), which no program can be built from.
+Each launch test prints its path as `[slm-launch-path] <test>: rc=...
+path=... banner=... note=...`.
 On every other boot it is false and the tests assert the no-channel state. The
 Jetson UEFI-direct suite therefore needs a test kernel built with the
 operator library's SASS (nvcc, `make oplib-shaders`). Without it the cold

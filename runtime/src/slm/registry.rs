@@ -1195,7 +1195,7 @@ fn tensor_byte_range(
 /// something concrete to check against.
 pub fn build_qwen_test_fixture(vocab_size: usize, out: &mut [u8]) -> Option<usize> {
     let dims = FixtureDims { block_count: 28, embedding: 1536, head_count: 12, feed_forward: 8960 };
-    build_fixture(vocab_size, dims, false, out)
+    build_fixture(vocab_size, dims, false, None, out)
 }
 
 /// Vocab of [`build_cli_test_fixture`]: ids below 256 are the bytes, the
@@ -1218,7 +1218,41 @@ pub const CLI_FIXTURE_EOS: u32 = 300;
 /// drive it with [`crate::slm::decoder::test_script_set`].
 pub fn build_cli_test_fixture(out: &mut [u8]) -> Option<usize> {
     let dims = FixtureDims { block_count: 1, embedding: 16, head_count: 2, feed_forward: 32 };
-    build_fixture(CLI_FIXTURE_VOCAB, dims, true, out)
+    build_fixture(CLI_FIXTURE_VOCAB, dims, true, None, out)
+}
+
+/// Vocab of [`build_program_test_fixture`]: the ASCII bytes, then `tN`.
+pub const PROGRAM_FIXTURE_VOCAB: usize = 256;
+
+/// The smallest model a GPU program can be built from (#1327), for the
+/// `slm launch` tests that must reach the program path on a Jetson
+/// UEFI-direct boot. [`crate::slm::gpu_program::ModelDesc::from_slm`]
+/// needs hidden, intermediate and `n_head * head_dim` to be multiples of
+/// 256 (the Q4_K and Q6_K kernels decode whole 256-element blocks),
+/// `head_dim` a multiple of 32 up to 256, and every layer tensor present
+/// with dims and byte lengths that match. So: one block, hidden 256,
+/// intermediate 256, two query heads of 128 sharing one KV head (head dim
+/// 128 with whole groups is the HMMA GQA path the real Qwen2.5 model
+/// takes), vocab 256, tied embeddings. Weights are Q4_K except
+/// `ffn_down`, which is Q6_K as in a Q4_K_M file, so both matmul kernels
+/// are planned. Every block is zero (scale 0): the program is built and
+/// can run, but its logits are all zero; tests that need tokens script
+/// them. About 0.29 MB; [`PROGRAM_FIXTURE_MAX_BYTES`] bounds it.
+pub fn build_program_test_fixture(out: &mut [u8]) -> Option<usize> {
+    let dims = FixtureDims { block_count: 1, embedding: 256, head_count: 2, feed_forward: 256 };
+    build_fixture(PROGRAM_FIXTURE_VOCAB, dims, false, Some(ProgramShape { head_count_kv: 1 }), out)
+}
+
+/// Upper bound on [`build_program_test_fixture`]'s size, checked by its
+/// tests: the test kernel loads it into PMM pages (`load_slm` copies), and
+/// builds it on the Rust heap first.
+pub const PROGRAM_FIXTURE_MAX_BYTES: usize = 320 * 1024;
+
+/// What [`build_fixture`] adds for a program-buildable fixture: every layer
+/// tensor at full size, not just the two placeholder tensors.
+#[derive(Clone, Copy)]
+struct ProgramShape {
+    head_count_kv: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -1233,6 +1267,7 @@ fn build_fixture(
     vocab_size: usize,
     dims: FixtureDims,
     cli: bool,
+    program: Option<ProgramShape>,
     out: &mut [u8],
 ) -> Option<usize> {
     use crate::slm::gguf::{
@@ -1283,7 +1318,10 @@ fn build_fixture(
         ("qwen2.block_count", MetaValue::Uint32(dims.block_count)),
         ("qwen2.embedding_length", MetaValue::Uint32(dims.embedding)),
         ("qwen2.attention.head_count", MetaValue::Uint32(dims.head_count)),
-        ("qwen2.attention.head_count_kv", MetaValue::Uint32(2)),
+        (
+            "qwen2.attention.head_count_kv",
+            MetaValue::Uint32(program.map_or(2, |p| p.head_count_kv)),
+        ),
         ("qwen2.feed_forward_length", MetaValue::Uint32(dims.feed_forward)),
         ("qwen2.context_length", MetaValue::Uint32(32_768)),
         ("qwen2.rope.freq_base", MetaValue::Float32(1_000_000.0)),
@@ -1332,12 +1370,23 @@ fn build_fixture(
 
     // Order matches the descriptor list below. Keep tensor data
     // packed back-to-back so offsets are simply running sums.
-    let tensor_specs: alloc::vec::Vec<(&'static str, u32, alloc::vec::Vec<u64>, &[u8])> = alloc::vec![
-        ("output_norm.weight", GgmlType::F32.0, alloc::vec![4u64], &f32_data[..]),
-        ("token_embd.weight", GgmlType::Q4_K.0, alloc::vec![32u64, 4u64], &q4k_data[..]),
-    ];
+    let mut tensor_specs: Vec<(String, u32, Vec<u64>, Payload)> = Vec::new();
+    match program {
+        None => {
+            tensor_specs.push((String::from("output_norm.weight"), GgmlType::F32.0, alloc::vec![4u64], Payload::Bytes(f32_data.to_vec())));
+            tensor_specs.push((String::from("token_embd.weight"), GgmlType::Q4_K.0, alloc::vec![32u64, 4u64], Payload::Bytes(q4k_data)));
+        }
+        Some(p) => {
+            program_tensors(&mut tensor_specs, vocab_size as u64, dims, p)?;
+        }
+    }
 
-    let mut buf: Vec<u8> = Vec::with_capacity(2048 + vocab_size * 12);
+    // Sized up front: a program fixture's ~0.29 MB of tensor data would
+    // otherwise grow the Vec by doubling on the test kernel's small heap.
+    let data_len = tensor_specs.iter().try_fold(0usize, |a, t| a.checked_add(t.3.len()))?;
+    let mut buf: Vec<u8> = Vec::with_capacity(
+        (2048 + vocab_size * 12 + DEFAULT_ALIGNMENT as usize).checked_add(data_len)?,
+    );
     buf.extend_from_slice(&GGUF_MAGIC.to_le_bytes());
     buf.extend_from_slice(&GGUF_VERSION.to_le_bytes());
     buf.extend_from_slice(&(tensor_specs.len() as u64).to_le_bytes());
@@ -1352,7 +1401,7 @@ fn build_fixture(
     // offset)` deltas.
     let mut running_offset: u64 = 0;
     for (name, ggml_type, dims, data) in &tensor_specs {
-        write_string(&mut buf, name);
+        write_string(&mut buf, name.as_str());
         buf.extend_from_slice(&(dims.len() as u32).to_le_bytes());
         for d in dims {
             buf.extend_from_slice(&d.to_le_bytes());
@@ -1366,7 +1415,10 @@ fn build_fixture(
     buf.extend(core::iter::repeat_n(0u8, pad as usize));
     // -- Tensor data section ---------------------------------------
     for (_, _, _, data) in &tensor_specs {
-        buf.extend_from_slice(data);
+        match data {
+            Payload::Bytes(b) => buf.extend_from_slice(b),
+            Payload::Zeros(n) => buf.extend(core::iter::repeat_n(0u8, *n)),
+        }
     }
 
     if out.len() < buf.len() {
@@ -1374,6 +1426,66 @@ fn build_fixture(
     }
     out[..buf.len()].copy_from_slice(&buf);
     Some(buf.len())
+}
+
+/// A fixture tensor's data: bytes, or that many zeros (written straight
+/// into the GGUF, so a program fixture is never held twice before it).
+enum Payload {
+    Bytes(Vec<u8>),
+    Zeros(usize),
+}
+
+impl Payload {
+    fn len(&self) -> usize {
+        match self {
+            Payload::Bytes(b) => b.len(),
+            Payload::Zeros(n) => *n,
+        }
+    }
+}
+
+/// Every tensor [`crate::slm::gpu_program::ModelDesc::from_slm`] reads, at
+/// the sizes it checks, zero-filled: `(name, type, GGUF dims, data)`.
+/// GGUF dims are `[k, n]` for a `k`-in, `n`-out weight.
+fn program_tensors(
+    specs: &mut Vec<(String, u32, Vec<u64>, Payload)>,
+    vocab: u64,
+    dims: FixtureDims,
+    p: ProgramShape,
+) -> Option<()> {
+    use crate::inference::quant::quant_row_bytes;
+    let hidden = dims.embedding as u64;
+    let inter = dims.feed_forward as u64;
+    let head_dim = hidden / dims.head_count as u64;
+    let nkv = head_dim.checked_mul(p.head_count_kv as u64)?;
+    let f32s = |n: u64| -> Option<Payload> { Some(Payload::Zeros(usize::try_from(n.checked_mul(4)?).ok()?)) };
+    let quant = |t: GgmlType, k: u64, n: u64| -> Option<Payload> {
+        let row = quant_row_bytes(t, usize::try_from(k).ok()?)?;
+        Some(Payload::Zeros(row.checked_mul(usize::try_from(n).ok()?)?))
+    };
+    let mut push = |name: String, t: GgmlType, d: Vec<u64>, data: Payload| specs.push((name, t.0, d, data));
+    push(String::from("output_norm.weight"), GgmlType::F32, alloc::vec![hidden], f32s(hidden)?);
+    push(String::from("token_embd.weight"), GgmlType::Q4_K, alloc::vec![hidden, vocab], quant(GgmlType::Q4_K, hidden, vocab)?);
+    for l in 0..dims.block_count {
+        let blk = |s: &str| {
+            let mut n = String::from("blk.");
+            n.push_str(itoa_simple(l as usize).as_str());
+            n.push('.');
+            n.push_str(s);
+            n
+        };
+        push(blk("attn_norm.weight"), GgmlType::F32, alloc::vec![hidden], f32s(hidden)?);
+        push(blk("ffn_norm.weight"), GgmlType::F32, alloc::vec![hidden], f32s(hidden)?);
+        for (w, b, n) in [("attn_q.weight", "attn_q.bias", hidden), ("attn_k.weight", "attn_k.bias", nkv), ("attn_v.weight", "attn_v.bias", nkv)] {
+            push(blk(w), GgmlType::Q4_K, alloc::vec![hidden, n], quant(GgmlType::Q4_K, hidden, n)?);
+            push(blk(b), GgmlType::F32, alloc::vec![n], f32s(n)?);
+        }
+        push(blk("attn_output.weight"), GgmlType::Q4_K, alloc::vec![hidden, hidden], quant(GgmlType::Q4_K, hidden, hidden)?);
+        push(blk("ffn_gate.weight"), GgmlType::Q4_K, alloc::vec![hidden, inter], quant(GgmlType::Q4_K, hidden, inter)?);
+        push(blk("ffn_up.weight"), GgmlType::Q4_K, alloc::vec![hidden, inter], quant(GgmlType::Q4_K, hidden, inter)?);
+        push(blk("ffn_down.weight"), GgmlType::Q6_K, alloc::vec![inter, hidden], quant(GgmlType::Q6_K, inter, hidden)?);
+    }
+    Some(())
 }
 
 fn write_string(out: &mut Vec<u8>, s: &str) {
