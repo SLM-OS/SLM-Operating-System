@@ -1,0 +1,195 @@
+# Kexec sunset, Phase 2: Jetson UEFI-direct parity gauntlet (#1252, gate c)
+
+Run log, started 2026-12-02 22:45 PST. A measurement run, not a build: no
+code changes, no fixes; every defect is filed, not fixed. Verdict goes on
+#1252: "parity holds" or a named list of blockers. Phase 3 (removing kexec)
+starts only on "parity holds".
+
+Background: `docs/archive/structural/parity-0.md` (matrix, bar, exemptions
+E1-E7, user decisions on #1252, 2026-12-02).
+
+> **Bar (parity-0 §1).** Parity holds when every capability that works under
+> kexec works under UEFI-direct, and the UEFI known-failures list contains no
+> entry that the kexec list doesn't.
+
+Roles: orchestrator (Opus) schedules the lab and holds the claims; one
+builder (Opus) per component runs the measurements; one blind critic (Fable)
+per component grades them from the raw captures only, at most 3 rounds.
+Integration critic (Fable, blind) judges the whole package at the end.
+
+## Progress
+
+| Component | State | Critic round | Cells passed / failed | Open fixes | Issues filed |
+|---|---|---|---|---|---|
+| C1 suite UEFI vs kexec | not started | 0 | - | - | - |
+| C2 boot reliability | not started | 0 | - | - | - |
+| C3 capability re-check | not started | 0 | - | - | - |
+| C4 camera (nano-1) | not started | 0 | - | - | - |
+| C5 deploy hygiene | not started | 0 | - | - | - |
+| Integration | not started | 0 | - | - | - |
+
+## Hour 0
+
+| Check | Result |
+|---|---|
+| Scheduled check-in (CronCreate one-shot, set 22:45 for 22:50) | arrived 23:02:21 PST: fires only when the session is idle (was busy 22:45-23:02) |
+| Trigger delete (CronDelete) | a 23:07 test trigger cancelled, did not fire |
+| Critic model | Fable starts (`claude-fable-5-2`), test agent 22:47 |
+| labctl, gh, ssh (test-pc), Agent | first use OK; destructive labctl and Jetson ssh/scp first used by the C1 builder |
+
+## Step 0
+
+| Item | Result |
+|---|---|
+| #1333 (#1318 usb0 fix) | `make test` (QEMU ARM64) PASS on head a4bc454e; squash-merged as **23786ed9** (2026-12-02 22:55 PST) |
+| #1318 | closed by #1333 ("Fixes"); verification comment added |
+| #1252 task list | #1315 (E7) and #1316 (E6) were already removed by the 2026-12-02 decision edit; no change needed |
+| Issue: launch-test fixture, non-zero weights + reference check | **#1336** (P2) |
+| Issue: xHCI interrupt-driven completions | **#1337** (P2); linked from #1334 |
+| Images | built once from main 23786ed9, table below |
+
+### Images
+
+All from main **23786ed9**, built one after another in one worktree, copied
+to `~/slmos-ref/derivatives/parity-2/images/` (build logs there too).
+
+| Name | Build | File | sha256 (16) | Used by |
+|---|---|---|---|---|
+| production | `make kernel PLATFORM=JETSON_ORIN_NANO` | `production.bin` (PE) | `d4f4b91589f93531` | C2, C3 boots 1-2, C4 |
+| production ELF | same build | `production.elf` | `afec3f34b185e6bb` | recorded only (no component kexecs the production image) |
+| production NET_SSHD | `make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON` | `sshd.bin` | `3d2c48c8f939d1b4` | C3 boots 3-5 (smoke, iperf3, RNG and `/boot/models` re-check) |
+| SASS test kernel | `make oplib-shaders`, then `make kernel-test PLATFORM=JETSON_ORIN_NANO` | `test.bin` (PE) | `4581a0ec85cfa507` | C1 UEFI arm |
+| SASS test kernel, kexec ELF | same build | `test.elf` | `11f2189fb8c39883` | C1 kexec arm |
+
+Every PE image embeds the same operator library (308,520 B payload,
+307,456 B SASS, per the build logs). `sshd.elf` is `436b0caded78f3c2`. Full
+hashes: `images/build-summary.txt`.
+
+The brief's "kexec ELF of the same commit" is the test kernel's ELF: C1's
+kexec arm boots the suite, so it must be the same build as the UEFI arm's
+`test.bin`. The production ELF is recorded for completeness.
+
+## Settled before fan-out
+
+Decided by the user in Hour 0 (2026-12-02):
+
+1. **C1 bar replaced** (below): the named intermittents are #1262, #1284,
+   #1292; a boot whose only unlisted failures are named intermittents passes
+   (a) and is recorded as "pass (a), intermittent: <test>/<issue>".
+2. **#1204** is not a parity cell: new report-only cell C1(e), the litmus
+   ms-per-row table, commented on #1204.
+3. **A fourth image**, production + `NET_SSHD=ON`, for C3's networking smoke
+   (all 12 checks) and iperf3 rows only.
+4. **C3 layout**: 5 cold boots, boots 1-2 production (every row but smoke and
+   iperf3; Qwen tok/s from these), boots 3-5 NET_SSHD (smoke + iperf3 once per
+   boot; RNG line and `/boot/models` also on boot 3).
+
+Settled by the orchestrator (no user decision needed):
+
+5. "Every listed intermittent" (C1 d) = the entries the lists mark as
+   intermittent: `test_slm_uptime_us` (#1124), plus the three named ones.
+6. C1's UEFI arm boots `test.bin` installed as `SLMOS.efi` (replacing deploy
+   with backup, `BOOT=none`), so each UEFI suite boot is a plain cold
+   `power_cycle`; the kexec arm reaches SD Linux by F11 and runs
+   `slmos-kexec /root/slmos-parity2-test.elf` (leaves `/root/slmos.elf`
+   alone). Restored at the end of C1.
+7. C2 and C3 boots 1-2 use `production.bin` installed as `SLMOS.efi` (one
+   replacing deploy); C3 boots 3-5 boot `sshd.bin` as a session image
+   (`--session`, one deploy per boot); final restore after C3.
+8. Qwen baseline: the latest documented UEFI figure, **53.0 tok/s** decode
+   (p1-p3, greedy, 256 tokens, `docs/design/slm-gpu-program.md:73-75`, after
+   #1178). Flag below **47.7 tok/s** (a >10 % drop).
+9. usb0 baseline: #1333's after-table, UEFI-direct f75c6cc6, rx **306.2**,
+   tx **326.8** Mbit/s (medians of 3 x 10 s, test-pc wired). Bar: rx >= 275.6,
+   tx >= 294.1.
+10. Evidence: summaries and classify output in
+    `docs/archive/structural/parity-2/<component>/`; full serial captures from
+    power-on in `~/slmos-ref/derivatives/parity-2/<component>/`, cited by path.
+11. #1329 and C5 tallies are kept across every component by each builder
+    (`power-ups.tsv`, `esp-transactions.tsv` in its summary dir) and
+    aggregated by C5.
+
+## Component bars
+
+### C1. Jetson test suite, UEFI vs kexec (jetson-nano-2)
+
+10 UEFI-direct and 10 kexec suite boots of the Step 0 test kernel,
+interleaved (UEFI, kexec, UEFI, ...); `classify.sh` on each against the
+matching list (`known-failures-jetson-uefi-1109-1231.txt`,
+`known-failures-jetson-1109.txt`). "Named intermittents": #1262, #1284, #1292
+(their tests are on neither list).
+
+- (a) 10/10 UEFI boots reach Test Suite Summary with no halt, and every
+  failure is on the UEFI list or a named intermittent. classify exits 1 on a
+  named intermittent: read its output and record "pass (a), intermittent:
+  <test>/<issue>". Any other unlisted failure fails (a).
+- (b) The same rule for the kexec boots against the kexec list. Reference
+  only: reported, does not fail parity.
+- (c) `[slm-launch-path]` shows `path=program` on all 10 UEFI boots.
+- (d) For each named intermittent and every intermittent on the lists: UEFI
+  failures <= kexec failures + 2, in 10 boots each; both columns in one
+  table. A test with UEFI >= 2 and kexec 0 passes (d) but is flagged for a
+  follow-up measurement.
+- (e) #1204, report only: every `coherency litmus scale N: R rows in X ms`
+  line on both arms; per scale, median / min / max of X/R per path and the
+  UEFI/kexec ratio of medians; note if R differs; note that totals mix
+  same- and cross-cluster rows, so the ratio understates #1204's gap.
+  Commented on #1204.
+
+Neither list is edited during the run. A failure of (a), (c) or (d) is a
+parity blocker: filed with the captures, not fixed.
+
+### C2. Boot reliability (jetson-nano-2)
+
+`boot_test`, cold power-on, `production.bin` as `SLMOS.efi` (UEFI-direct,
+the board's default entry), N = 20, at most 3 runs per call (run 1 by hand
+with the `kernel status` sha check).
+- Bar: 20/20 reach `slmos>`.
+- Every power-up that follows an OS poweroff is recorded with its off time
+  (#1329 evidence).
+
+### C3. Capability re-check (jetson-nano-2, UEFI-direct)
+
+Every parity-0 matrix row with U = ✅, on 5 cold boots as settled above
+(each row on at least 2 boots). Each row's check (command and expected line
+or number) is written and committed **before** the run. Rows at least: 6 CPUs
+online; HW preemption; EMC floor; fan; BPMP; RNG (`efi_rng=32B`, no WARN);
+`usertest`, `mmaptest`, `userelf`; `/boot/models` listing; `slm launch` of
+the real Qwen model on the GPU program (tok/s against 53.0, flag < 47.7);
+MNIST GPU pipeline; `gpu use sched on`; eviction Q-net on the GPU;
+`nvgpu oplib` smoke; `nvgpu cold recover`; networking smoke (#1312) 3 times
+with usb0 and eth0 iperf3 from test-pc, usb0 >= 90 % of #1333's after-table
+both directions.
+- Bar: every row passes on every boot it runs on. A failing row is a parity
+  blocker unless parity-0 §4 exempts it.
+
+### C4. Camera (jetson-nano-1)
+
+UEFI-direct through the #1311 loop (session image, counted BootNext hook);
+no BootOrder change. 3 boots, each: IMX219 CHIP_ID, a capture, `csidiag`,
+the Lua capture, the MNIST camera demo.
+- Bar: 3/3 boots, every step passes.
+- nano-1 restored exactly: `--check` before and after, hook disarmed.
+
+### C5. Deploy hygiene (whole run)
+
+Every ESP transaction counted: fsck before and after, every exit 5
+(`ESP_NOT_PRESENT`, #1328) and whether its retry passed.
+- Bar: 0 FAT errors. Met: totals commented on #1187 and #1187 closed. Not
+  met: evidence attached, #1187 stays open.
+
+## Rounds
+
+_(one entry per builder and critic round, newest last)_
+
+## Board states
+
+| Board | Before | After |
+|---|---|---|
+| jetson-nano-2 | off; recovery_mode released (relay open); `--check` pending | |
+| jetson-nano-1 | off; recovery_mode released (relay open); `--check` pending | |
+
+## Dissent
+
+_(every point where a critic and a builder, or the integration critic and
+the orchestrator, disagreed, with both positions)_
