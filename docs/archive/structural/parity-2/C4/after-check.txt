@@ -1,0 +1,5 @@
+esp: fsck clean; fresh mount, caches dropped
+esp:   SLMOS.efi           8930304  2344cca7bd49a259
+efi: BootCurrent: 0001
+efi: BootOrder: 0002,0001,0008,0007,0006,0005,0004,0003,000A,0009,0000,000B,000C
+efi: Boot000D* SLM-OS NVMe

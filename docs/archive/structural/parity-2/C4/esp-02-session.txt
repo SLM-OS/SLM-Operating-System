@@ -1,0 +1,4 @@
+esp: EFI/SLMOS/SESSION.efi sha256=d4f4b91589f93531 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+efi: created Boot000E 'SLM-OS Session' -> \EFI\SLMOS\SESSION.efi (not in BootOrder)
+BootNext=000E ('SLM-OS Session'); rebooting
