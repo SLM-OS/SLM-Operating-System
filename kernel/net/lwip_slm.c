@@ -1920,6 +1920,67 @@ static volatile bool net_fast_poll_req;
 static uint64_t net_pump_sleeps;
 static uint64_t net_pump_yields;
 
+/*
+ * Grace window for drivers without an interrupt (NET_DRV_F_POLLED,
+ * usb0; #1318). Such a driver never calls net_driver_rx_wake(), so a
+ * 10 ms sleep at the first empty pass stalls it for the whole 10 ms:
+ * a host->board TCP stream (one frame per ~40 us at 290 Mbit/s) overruns
+ * the 4 posted RX URBs and the adapter's FIFO, and a board->host stream
+ * waits up to 10 ms for each ACK with its 4 TX URBs spent. Measured on
+ * jetson-nano-2 (docs/evidence/usb0-1318/): usb0 TCP host->board median
+ * 40.8 Mbit/s (UEFI) / 292 (kexec), board->host 3.6 / 4.0, with 700-6500
+ * retransmits per 10 s run. While the last rx/tx on a polled interface
+ * is younger than grace_ms, the pump yields instead of sleeping; IRQ
+ * drivers (eth0) are unaffected because only polled slots arm it.
+ */
+static volatile uint32_t net_pump_grace_ms = NET_PUMP_GRACE_MS_DEFAULT;
+static uint64_t net_pump_grace_yields;
+
+void net_pump_set_grace_ms(uint32_t ms)
+{
+    net_pump_grace_ms = ms;
+}
+
+uint32_t net_pump_get_grace_ms(void)
+{
+    return net_pump_grace_ms;
+}
+
+uint64_t net_pump_get_grace_yields(void)
+{
+    return net_pump_grace_yields;
+}
+
+bool net_pump_in_grace(uint32_t now_ms, uint32_t last_polled_activity_ms,
+                       bool polled_seen, uint32_t grace_ms)
+{
+    if (grace_ms == 0 || !polled_seen) {
+        return false;
+    }
+    /* Unsigned difference: correct across the 32-bit sys_now() wrap. */
+    return (uint32_t)(now_ms - last_polled_activity_ms) < grace_ms;
+}
+
+/* rx + tx packet total over attached interfaces whose driver has no
+ * interrupt. Runs on CPU 0 in the pump, like every other stats reader
+ * there; a torn read only shifts the grace window by one pass. Not
+ * static: test_netif_multi.c checks that only NET_DRV_F_POLLED
+ * interfaces count. */
+uint64_t net_polled_activity_count(void);
+uint64_t net_polled_activity_count(void)
+{
+    uint64_t sum = 0;
+    for (int i = 0; i < NET_IF_COUNT; i++) {
+        const struct net_if_slot *s = &if_slots[i];
+        if (!s->attached || s->driver == NULL ||
+            (s->driver->features & NET_DRV_F_POLLED) == 0) {
+            continue;
+        }
+        sum += s->stats.rx_packets + s->stats.tx_packets;
+    }
+    return sum;
+}
+
 void net_request_fast_poll(void)
 {
     net_fast_poll_req = true;
@@ -1950,6 +2011,9 @@ void net_pump_task_entry(void *arg)
     (void)arg;
     uint64_t prev_rx = 0;
     uint64_t prev_tx = 0;
+    uint64_t prev_polled = 0;
+    uint32_t last_polled_ms = 0;
+    bool polled_seen = false;
     __atomic_store_n(&net_pump_task, task_current(), __ATOMIC_RELEASE);
     /* From here on a task can be preempted mid-lwIP-call by net_pump,
      * so start checking that every raw-API call holds the core lock
@@ -1970,8 +2034,20 @@ void net_pump_task_entry(void *arg)
         }
         prev_rx = rx;
         prev_tx = tx;
+        uint64_t polled = net_polled_activity_count();
+        if (polled != prev_polled) {
+            prev_polled = polled;
+            last_polled_ms = sys_now();
+            polled_seen = true;
+        }
         if (again) {
             net_pump_yields++;
+            yield();
+        } else if (net_pump_in_grace(sys_now(), last_polled_ms, polled_seen,
+                                     net_pump_grace_ms)) {
+            /* Interrupt-less interface was busy a moment ago: its next
+             * frame or ACK is likely microseconds away (#1318). */
+            net_pump_grace_yields++;
             yield();
         } else {
             net_pump_sleeps++;

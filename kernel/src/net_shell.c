@@ -429,21 +429,32 @@ static int cmd_net(int argc, char *argv[]) {
     }
 
     if (strcmp(argv[1], "pump") == 0) {
-        /* net pump [wake|poll]: net_pump cadence (#25 CPU-per-byte). */
+        /* net pump [wake|poll|grace <ms>]: net_pump cadence (#25
+         * CPU-per-byte; grace window for usb0, #1318). */
         if (argc >= 3 && strcmp(argv[2], "wake") == 0) {
             net_pump_set_mode(NET_PUMP_WAKE);
         } else if (argc >= 3 && strcmp(argv[2], "poll") == 0) {
             net_pump_set_mode(NET_PUMP_POLL);
+        } else if (argc >= 4 && strcmp(argv[2], "grace") == 0) {
+            uint32_t ms = 0;
+            if (shell_parse_uint(argv[3], &ms) < 0 || ms > 1000) {
+                shell_printf("net pump grace: want 0..1000 ms\n");
+                return -1;
+            }
+            net_pump_set_grace_ms(ms);
         } else if (argc >= 3) {
-            shell_printf("Usage: net pump [wake|poll]\n");
+            shell_printf("Usage: net pump [wake|poll|grace <ms>]\n");
             return -1;
         }
         uint64_t y = 0, sl = 0;
         net_pump_get_counts(&y, &sl);
-        shell_printf("net_pump: %s, yields %llu, sleeps %llu, irq wakes %u\n",
+        shell_printf("net_pump: %s, yields %llu, sleeps %llu, irq wakes %u, "
+                     "grace %u ms (grace yields %llu)\n",
                      net_pump_get_mode() == NET_PUMP_WAKE ? "wake" : "poll",
                      (unsigned long long)y, (unsigned long long)sl,
-                     (unsigned)net_get_rx_wake_count());
+                     (unsigned)net_get_rx_wake_count(),
+                     (unsigned)net_pump_get_grace_ms(),
+                     (unsigned long long)net_pump_get_grace_yields());
         return 0;
     }
 

@@ -608,6 +608,81 @@ static void test_pump_wake_not_lost(void)
     net_pump_set_mode(m);
 }
 
+/*
+ * #1318: net_pump grace window for interrupt-less drivers. The decision
+ * is a pure helper; the pump yields instead of sleeping while the last
+ * activity on a NET_DRV_F_POLLED interface is younger than grace_ms.
+ */
+static void test_pump_grace_decision(void)
+{
+    /* Disabled, or no polled activity seen yet: always sleep. */
+    TEST_ASSERT_FALSE(net_pump_in_grace(100, 100, true, 0));
+    TEST_ASSERT_FALSE(net_pump_in_grace(100, 0, false, 2));
+    /* Inside the window: yield. */
+    TEST_ASSERT_TRUE(net_pump_in_grace(100, 100, true, 2));
+    TEST_ASSERT_TRUE(net_pump_in_grace(101, 100, true, 2));
+    /* Window over: sleep. */
+    TEST_ASSERT_FALSE(net_pump_in_grace(102, 100, true, 2));
+    TEST_ASSERT_FALSE(net_pump_in_grace(5000, 100, true, 2));
+    /* sys_now() wrap: 0xFFFFFFFF -> 0 is 1 ms, still inside. */
+    TEST_ASSERT_TRUE(net_pump_in_grace(0u, 0xFFFFFFFFu, true, 2));
+    TEST_ASSERT_FALSE(net_pump_in_grace(1u, 0xFFFFFFFFu, true, 2));
+    /* Default is on, and the setter round-trips. */
+    uint32_t g = net_pump_get_grace_ms();
+    TEST_ASSERT_EQUAL_UINT32(NET_PUMP_GRACE_MS_DEFAULT, g);
+    TEST_ASSERT_TRUE(NET_PUMP_GRACE_MS_DEFAULT > 0);
+    net_pump_set_grace_ms(0);
+    TEST_ASSERT_EQUAL_UINT32(0, net_pump_get_grace_ms());
+    net_pump_set_grace_ms(g);
+}
+
+/* Only NET_DRV_F_POLLED interfaces arm the grace window: traffic on an
+ * interrupt-driven interface (eth0 here) must leave the counter alone,
+ * so eth0's sleep-until-IRQ cadence is unchanged. */
+extern uint64_t net_polled_activity_count(void);
+static const struct net_driver fake_usb_polled = {
+    .name = "test-fake-usb-polled",
+    .init = usb_init,
+    .send = usb_send,
+    .recv = usb_recv,
+    .get_mac = usb_get_mac,
+    .link_status = usb_link,
+    .iface = NET_IF_USB,
+    .features = NET_DRV_F_POLLED,
+};
+
+static void test_pump_grace_counts_polled_only(void)
+{
+    if (!eth_ready()) {
+        TEST_IGNORE_MESSAGE("eth0 not up");
+    }
+    uint8_t frame[60];
+    memset(frame, 0, sizeof(frame));
+    memset(frame, 0xFF, 6);            /* broadcast */
+    frame[12] = 0x88;                  /* unknown ethertype: dropped by lwIP */
+    frame[13] = 0xB5;
+
+    /* Non-polled usb0: injecting on it does not count. */
+    attach_usb(true);
+    uint64_t c0 = net_polled_activity_count();
+    (void)net_test_inject_rx_frame_if(NET_IF_USB, frame, sizeof(frame));
+    (void)net_test_inject_rx_frame_if(NET_IF_ETH, frame, sizeof(frame));
+    TEST_ASSERT_EQUAL_UINT64(c0, net_polled_activity_count());
+    teardown();
+
+    /* Polled usb0: its frames count, eth0's do not. */
+    usb_carrier = true;
+    net_register_driver(&fake_usb_polled);
+    net_poll();
+    TEST_ASSERT_TRUE(net_iface_attached(NET_IF_USB));
+    c0 = net_polled_activity_count();
+    (void)net_test_inject_rx_frame_if(NET_IF_ETH, frame, sizeof(frame));
+    TEST_ASSERT_EQUAL_UINT64(c0, net_polled_activity_count());
+    (void)net_test_inject_rx_frame_if(NET_IF_USB, frame, sizeof(frame));
+    TEST_ASSERT_EQUAL_UINT64(c0 + 1, net_polled_activity_count());
+    teardown();
+}
+
 /* Originated packets carry TTL 64, as Linux sends (lwIP default 255). */
 static void test_default_ttl_is_64(void)
 {
@@ -702,6 +777,8 @@ int test_suite_netif_multi(void)
     RUN_TEST(test_scatter_gather_send);
     RUN_TEST(test_rx_wake_hook);
     RUN_TEST(test_pump_wake_not_lost);
+    RUN_TEST(test_pump_grace_decision);
+    RUN_TEST(test_pump_grace_counts_polled_only);
     RUN_TEST(test_tx_ring_full_is_not_an_error);
     RUN_TEST(test_bad_index_arguments);
     teardown();

@@ -134,6 +134,15 @@ enum net_if_class {
 #define NET_DRV_F_RX_CSUM_UDP   (1u << 5)
 
 /*
+ * The driver has no RX/TX interrupt and never calls net_driver_rx_wake():
+ * frames and completions are seen only when net_poll() runs (usb0, whose
+ * xHCI event ring is polled). net_pump then keeps polling for a short
+ * grace window after the interface's last activity instead of sleeping
+ * its 10 ms backstop at the first empty pass (#1318).
+ */
+#define NET_DRV_F_POLLED        (1u << 6)
+
+/*
  * Scatter-gather TX (#25). lwIP hands a frame to the netif as a pbuf
  * chain (Ethernet/IP/TCP headers in one pbuf, payload in others when
  * tcp_write ran without a copy). A driver with send_sg gets the chain
