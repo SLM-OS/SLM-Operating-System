@@ -21,7 +21,7 @@ Integration critic (Fable, blind) judges the whole package at the end.
 
 | Component | State | Critic round | Cells passed / failed | Open fixes | Issues filed |
 |---|---|---|---|---|---|
-| C1 suite UEFI vs kexec | builder round 1 done 01:29 (board restored, at SD Linux); critic r1 running | 1 | - | - | #1292 and #1329 commented (no new issue) |
+| C1 suite UEFI vs kexec | **FAILED** (cell a, data): blocker #1338 | 1 | b, c, d (flag), restore, method pass; **a fail**; e report-only (text fixes noted) | none (stopped on a data failure) | #1338 (blocker); #1292, #1329, #1204 commented |
 | C2 boot reliability | builder running on jetson-nano-2 (from 01:31) | 0 | - | - | - |
 | C3 capability re-check | checklist committed 8c79c730 (23:22); waits for board | 0 | - | - | - |
 | C4 camera (nano-1) | checklist committed 79dac905 (23:12); waits for board | 0 | - | - | - |
@@ -200,6 +200,28 @@ failures were commented on #1292 instead of filed (builder's deviation 3).
 Banner `23786ed9-dirty` explained in `images/PROVENANCE.md` (untracked
 run-log Markdown at build time; 11309805 adds only those two files).
 
+**C1 critic r1** (Fable, `C1/critic-r1.md`). Recounted every cell from the
+raw captures (re-ran classify; cross-checked per-suite tallies against the
+summary totals, so no failure hid in interleaved lines). (a) **FAIL, data**:
+uefi-07 `test_golden_ffi_first_token` (`uefi-07.txt:10457-10460`) and
+uefi-09 `test_golden_greedy_logits` (`uefi-09.txt:10460-10463`) are neither
+listed nor named; 7 clean, 1 "pass (a), intermittent:
+test_golden_first_step_logits/#1292", 2 fail. (b) PASS (10/10, all listed,
+exit 0). (c) PASS (20/20 `path=program`). (d) PASS with follow-up flag
+(#1124 0/0, #1262 0/0, #1284 0/0, #1292 1/0; golden suite as a whole 3/10
+UEFI vs 0/10 kexec; the arms run different forward paths there: UEFI prints
+"GPU program is built at `slm launch`", kexec "forward path stays on CPU").
+(e) numbers reproduce; text fixes: clocks differ (UEFI 1728 MHz NDIV 135,
+kexec 1344 MHz NDIV 105), so the ratio is not at equal clock, and the
+"understates" sentence is unsupported. Same build and method PASS (banner
+stamp 20261203070353 unique to test.bin/test.elf); fix asked: save the
+board-side `sha256sum` and `slmos-kexec` transcript (not saved). Restore PASS.
+
+**C1 verdict: failed on cell (a), data** (rule: a bar cell failing on real
+data ends the component; no round 2). Blocker filed: **#1338** (golden SLM
+tests 3/10 UEFI vs 0/10 kexec). #1292 cross-linked; the (e) table, with the
+critic's clock caveat, commented on #1204.
+
 ## Board states
 
 | Board | Before | After |
@@ -211,3 +233,24 @@ run-log Markdown at build time; 11309805 adds only those two files).
 
 _(every point where a critic and a builder, or the integration critic and
 the orchestrator, disagreed, with both positions)_
+
+**C1-D1. The two non-named golden failures.**
+- *Builder:* recorded them on #1292 rather than filing, because #1292's
+  thread already holds a sibling golden failure (`test_golden_ffi_greedy`,
+  same `Actual 242`); "the orchestrator may prefer separate issues".
+- *Critic:* (a) FAIL, data: neither test is listed or named; widening the
+  named set is a bar decision, not a recount.
+- *Orchestrator:* followed the bar as written: C1 failed, blocker #1338 filed
+  for all three. Open question for the integration critic and the user: the
+  golden tests appear to run on the GPU program on UEFI and on the CPU on
+  kexec (critic's reading of the banner lines, not checked), so this may be
+  a defect in a UEFI-only capability (G8) rather than something that works
+  under kexec and not under UEFI.
+
+**C1-D2. (e) wording.** Builder: "the ratio understates the cross-cluster
+gap #1204 describes" (as the brief asked). Critic: unsupported, and the
+clocks differ (1728 vs 1344 MHz). The user's cell (e) text asked for the
+"understates" sentence; the orchestrator's #1204 comment kept the mixing
+caveat but said the totals cannot show whether the gap is present, and
+added the clock caveat (deviation from the cell's wording, made on the
+critic's evidence).
