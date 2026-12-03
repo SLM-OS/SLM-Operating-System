@@ -1,0 +1,14 @@
+# UEFI-direct boot of candidate 75ebc175 (same code as f75c6cc6), uptime ~5:30-6:00,
+# no iperf3 traffic, serial shell only. `top -n 3` (CPU 1-5 0 % throughout).
+# Captured via labctl serial_send, 2026-12-03.
+
+## net pump grace 2 (default)
+frame 0  uptime 0:05:30  CPU0 31% shell  Context switches: 9058967  Timer ticks: 148386
+frame 1  uptime 0:05:31  CPU0 31% shell  Context switches: 9059117  Timer ticks: 148894
+frame 2  uptime 0:05:32  CPU0 31% shell  Context switches: 9059268  Timer ticks: 149397
+
+## net pump grace 0 (old behaviour); set right before
+net_pump: poll, yields 3335286, sleeps 790982, irq wakes 841284, grace 0 ms (grace yields 717622)
+frame 0  uptime 0:05:56  CPU0 29% shell  Context switches: 9156736  Timer ticks: 161317
+frame 1  uptime 0:05:57  CPU0 29% shell  Context switches: 9156886  Timer ticks: 161833
+frame 2  uptime 0:05:58  CPU0 29% shell  Context switches: 9157031  Timer ticks: 162339

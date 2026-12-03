@@ -1897,8 +1897,12 @@ uint32_t net_get_rx_wake_count(void)
  * sleeps until a NIC interrupt calls net_driver_rx_wake() (the RTL8168
  * MSI-X handler does, for RX and TX completions, and unmasks its
  * interrupt only once its RX ring is empty), with 10 ms as the backstop
- * for drivers without an interrupt (usb0, virtio-net) and for lwIP's
- * timers (250 ms and coarser). A wake that lands before the pump goes
+ * for drivers without an interrupt and for lwIP's timers (250 ms and
+ * coarser). Interrupt-less drivers that set NET_DRV_F_POLLED (usb0) also
+ * get the grace window above, so the pump keeps polling for a moment
+ * after their last frame instead of sleeping the whole 10 ms (#1318);
+ * virtio-net (QEMU) does not set it and keeps the plain backstop.
+ * A wake that lands before the pump goes
  * to sleep is not lost: task_sleep_wake() leaves TASK_FLAG_WAKEUP_PENDING
  * and the next sleep returns at once (test_pump_wake_not_lost).
  *
