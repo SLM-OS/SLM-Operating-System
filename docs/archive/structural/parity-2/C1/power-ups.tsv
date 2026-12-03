@@ -1,0 +1,2 @@
+time_utc	purpose	preceded_by	off_seconds	firmware_output	notes
+2026-12-03T07:08:07Z	F11 to SD Linux (before state)	board off (starting state)	15	yes (Boot Manager prompt)	power_cycle; F11 menu reached, L4TLauncher
