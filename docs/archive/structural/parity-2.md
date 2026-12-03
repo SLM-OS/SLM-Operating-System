@@ -21,10 +21,10 @@ Integration critic (Fable, blind) judges the whole package at the end.
 
 | Component | State | Critic round | Cells passed / failed | Open fixes | Issues filed |
 |---|---|---|---|---|---|
-| C1 suite UEFI vs kexec | builder running on jetson-nano-2 (claim held, started 23:07) | 0 | - | - | - |
-| C2 boot reliability | brief ready; waits for C1's board | 0 | - | - | - |
-| C3 capability re-check | builder writing checklist (no lab) | 0 | - | - | - |
-| C4 camera (nano-1) | builder writing checklist (no lab) | 0 | - | - | - |
+| C1 suite UEFI vs kexec | builder round 1 done 01:29 (board restored, at SD Linux); critic r1 running | 1 | - | - | #1292 and #1329 commented (no new issue) |
+| C2 boot reliability | builder running on jetson-nano-2 (from 01:31) | 0 | - | - | - |
+| C3 capability re-check | checklist committed 8c79c730 (23:22); waits for board | 0 | - | - | - |
+| C4 camera (nano-1) | checklist committed 79dac905 (23:12); waits for board | 0 | - | - | - |
 | C5 deploy hygiene | not started | 0 | - | - | - |
 | Integration | not started | 0 | - | - | - |
 
@@ -187,6 +187,18 @@ Every ESP transaction counted: fsck before and after, every exit 5
 ## Rounds
 
 _(one entry per builder and critic round, newest last)_
+
+**C1 builder r1** (23:07-01:29). 20 suite captures (UEFI 1r-10, kexec
+1-10) + one silent power-up (`uefi-01.txt`, #1329). Builder's counts: UEFI
+10/10 to summary, 0 halts; 7 boots only listed failures, 3 boots one extra
+golden failure each (uefi-02 `test_golden_first_step_logits` #1292,
+uefi-07 `test_golden_ffi_first_token`, uefi-09 `test_golden_greedy_logits`);
+kexec 10/10, 0 halts, the 10 listed failures each, classify exit 0;
+path=program 20/20 lines; litmus scale 10, 187 rows both paths, ms/row
+median UEFI 18.110 vs kexec 20.187 (ratio 0.897). The two non-named golden
+failures were commented on #1292 instead of filed (builder's deviation 3).
+Banner `23786ed9-dirty` explained in `images/PROVENANCE.md` (untracked
+run-log Markdown at build time; 11309805 adds only those two files).
 
 ## Board states
 
