@@ -292,10 +292,10 @@ char uart_getc(void)
      *
      * Issue `dsb sy` before each LSR read. Speculative MMIO reads
      * returned stale data (measured on the removed kexec entry, #1252),
-     * the same failure mode documented for uart_putc (see the "UART LSR Barrier" note
-     * in the root CLAUDE.md). Without the barrier, LSR_DR may appear
-     * clear when data is actually present (or vice versa), causing this
-     * loop to hang or pull garbage from RBR.
+     * the same failure mode documented for uart_putc (see the "UART LSR
+     * Barrier" note in the root CLAUDE.md). Without the barrier, LSR_DR may
+     * appear clear when data is actually present (or vice versa), causing
+     * this loop to hang or pull garbage from RBR.
      */
     for (;;) {
         __asm__ volatile("dsb sy" ::: "memory");

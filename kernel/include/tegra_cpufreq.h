@@ -88,8 +88,8 @@ uint32_t tegra234_cpufreq_get_ndiv(uint32_t cpu);
 
 /*
  * Move every present core's NDIV to the boot CPU's (#26 lowers it
- * after UEFI-direct boot; #1053 raised it on the removed kexec entry). Call after the
- * secondaries are online. Returns the number of cores changed.
+ * after UEFI-direct boot; #1053 raised it on the removed kexec entry). Call
+ * after the secondaries are online. Returns the number of cores changed.
  */
 uint32_t tegra234_cpufreq_sync_to_boot_cpu(void);
 

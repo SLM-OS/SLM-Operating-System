@@ -152,7 +152,8 @@
 /* Timer - ARM Generic Timer.
  *
  * SLM-OS boots at EL2/VHE on Jetson (UEFI-direct entry is at EL2;
- * `boot.S` enables HCR_EL2.E2H/TGE before jumping to C). Two timer IRQ configurations:
+ * `boot.S` enables HCR_EL2.E2H/TGE before jumping to C). Two timer IRQ
+ * configurations:
  *
  *   - JETSON_HW_TICK=ON  (requires patched BL31 from
  *     tools/tfa-patches/0004-*.patch): TIMER_IRQ = 26 (PPI 10 =

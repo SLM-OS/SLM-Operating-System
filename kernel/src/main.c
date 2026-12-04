@@ -440,10 +440,10 @@ void kernel_main(void *dtb)
      * and isn't enumerated by CLIDR_EL1, so explicit set/way
      * maintenance can't reach it. It can hold dirty data left by
      * earlier boot software for the addresses we're about to use as
-     * free-list block heads (seen after kexec from Linux, #608). With MMU off + SCTLR.C=0, pmm_init's
-     * pointer writes go directly to DRAM as Device-nGnRnE; once
-     * mmu_enable later activates the data cache, the next load
-     * fills L1 from L4's stale shadow, clobbering our free-list
+     * free-list block heads (seen after kexec from Linux, #608). With MMU
+     * off + SCTLR.C=0, pmm_init's pointer writes go directly to DRAM as
+     * Device-nGnRnE; once mmu_enable later activates the data cache, the
+     * next load fills L1 from L4's stale shadow, clobbering our free-list
      * pointers and producing the order-19 page fault from #608.
      *
      * Running pmm_init AFTER mmu_enable routes the pointer writes

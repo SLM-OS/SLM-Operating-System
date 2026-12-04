@@ -1440,10 +1440,10 @@ static uint64_t l3_fw_dtb[VMM_DTB_L3_TABLES][ENTRIES_PER_TABLE]
  *
  * dtb_parse() runs before the MMU is enabled, so the boot-time parse
  * reads the blob wherever it is. Later FDT lookups (dtb_get_blob()
- * users such as `dtb-dump`) run with the MMU on. UEFI leaves it in BootServicesData near the top of DRAM (0x2679DF000 on
- * jetson-nano-2), above the 0x240000000 limit of the RAM mapping, and
- * a full tree walk there stopped the board with a RAS error instead of
- * a clean fault.
+ * users such as `dtb-dump`) run with the MMU on. UEFI leaves it in
+ * BootServicesData near the top of DRAM (0x2679DF000 on jetson-nano-2),
+ * above the 0x240000000 limit of the RAM mapping, and a full tree walk
+ * there stopped the board with a RAS error instead of a clean fault.
  *
  * Pages are mapped at 4 KB granularity so no neighbouring firmware
  * carveout is reachable through the new mapping. Up to two L3 tables
