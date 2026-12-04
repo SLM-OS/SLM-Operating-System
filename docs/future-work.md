@@ -50,7 +50,7 @@ Development roadmap. Most of these items were first identified during the origin
 **Open follow-ups:**
 
 - **x86-64 SSE/AVX for the inference engine** — tracked separately in **#847**. The Rust `x86_64-unknown-none` target lacks the SSE/AVX target features needed for inline intrinsics, so the work involves shipping the kernels as a C translation unit compiled with `-msse -mavx2 -mfma` and exposed through `extern "C"`. Not a capstone dependency.
-- **Jetson re-measurement** — the #56 changes are platform-agnostic Rust + NEON intrinsics and cross-build cleanly for `PLATFORM=JETSON_ORIN_NANO`, but Jetson's post-#56 MNIST latency has not been measured on hardware (deferred; the measurement is now part of the UEFI-direct re-baseline, P6 (g) of #1252).
+- **Jetson MNIST slower than expected** — Jetson's post-#56 MNIST latency was measured on 2026-12-04 (UEFI-direct, jetson-nano-2, CPU 1728 MHz): 2.058 ms with `model bench mnist 200`, slower than the former kexec boot's pre-#56 0.746 ms and than Pi 5's 0.483 ms. The cause has not been investigated (`docs/benchmarks.md`, "Cross-Platform Inference Latency").
 - **Wider micro-kernels (4×8 / 8×4)** — the Cortex-A76 NEON register file (32 wide) has headroom; the A78AE prefetcher behaves differently from A76 and may benefit more from the tile-level prefetch infrastructure that #887 left in place.
 
 ---

@@ -9,7 +9,8 @@ run 5 close-out, Entry 39's files):
 
 | Board | Boot path | Baseline |
 |---|---|---|
-| Jetson Orin Nano (jetson-nano-2) | kexec | **88.0 ns** | <!-- P6(g) pending -->
+| Jetson Orin Nano (jetson-nano-2) | UEFI-direct | **77.0 ns** (2026-12-04) |
+| Jetson Orin Nano (jetson-nano-2) | kexec (history) | 88.0 ns |
 | Raspberry Pi 5 (pi-5-1) | SD | **100.7 ns** |
 
 ## Rule
@@ -24,10 +25,13 @@ sleep paths) adds one row to the table below, with:
 - the delta, in ns and percent;
 - **who accepted the cost and why**.
 
-The Jetson baseline, running total and rows below were measured on kexec
-boots, the Jetson boot path until ADR 0018 (#1252). They stay as the
-record; the next Jetson row measures UEFI-direct, so its own same-session
-"before" starts a UEFI-direct series.
+The Jetson UEFI-direct baseline is `bench context` × 6 on 2026-12-04: run
+means 81, 79, 74, 74, 76, 78 ns, mean 77.0 ns, spread 74-81 ns (per-run
+min/max 32-160 ns) on 2026-12-04, jetson-nano-2, UEFI-direct, image I-jetson-prod cae637f7 (sha 6ccbc328), CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz;
+raw files in `~/slmos-ref/derivatives/sunset-3/P6/g/` (kexec sunset P6, cell (g) row g02). It is the
+first UEFI-direct entry and starts the UEFI-direct series. The kexec
+baseline, its running total and the rows below were measured on kexec
+boots, the Jetson boot path until ADR 0018 (#1252), and stay as the record.
 
 The running total below is updated in the same pull request. A change that
 measures no difference still adds its row (delta 0, files linked). The
@@ -39,7 +43,8 @@ means and state the spread.
 
 | Board | Baseline | Now | Total change |
 |---|---|---|---|
-| Jetson kexec | 88.0 ns | 99.0 ns | **+11.0 ns (+12.5%)** | <!-- P6(g) pending -->
+| Jetson UEFI-direct | 77.0 ns | 77.0 ns | 0 (baseline 2026-12-04, no row since) |
+| Jetson kexec (history) | 88.0 ns | 99.0 ns | +11.0 ns (+12.5%) |
 | Pi 5 | 100.7 ns | 108.7 ns | **+8.0 ns (+7.9%)** |
 
 "Now" is the previous total plus the delta of each row, since the rows are

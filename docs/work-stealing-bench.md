@@ -95,12 +95,12 @@ implementation-defined per ARM ARM.
 ## Jetson Orin Nano — clean
 
 Cortex-A78AE, 6 cores (dual-cluster: Aff2.Aff1), 8 GB RAM; CPU clock not recorded (before the #1053 pin it varied with the governor).
-Measured on the kexec boot from L4T (the Jetson boot path until ADR 0018).
+Both rows were measured on the former Jetson kexec boot (2026-04-14), not re-measured on UEFI-direct (the Jetson boot path until ADR 0018). The kexec sunset re-baseline of 2026-12-04 did not run `bench stealing`: the `WORK_STEALING=OFF` row needs an extra build that was not made.
 
 | Build | Wall-clock (ms) | Per-CPU distribution (0/1/2/3/4/5) | Status |
 |---|---|---|---|
-| `WORK_STEALING=OFF` | 19.8 | 5 / 11 / 0 / 0 / 0 / 0 | ✅ clean | <!-- P6(g) pending -->
-| `WORK_STEALING=ON`  | 20.9 | 2 / 4 / 4 / 4 / 1 / 1 | ✅ clean (3 consecutive runs, no fault) | <!-- P6(g) pending -->
+| `WORK_STEALING=OFF` | 19.8 | 5 / 11 / 0 / 0 / 0 / 0 | ✅ clean |
+| `WORK_STEALING=ON`  | 20.9 | 2 / 4 / 4 / 4 / 1 / 1 | ✅ clean (3 consecutive runs, no fault) |
 
 The OFF/ON wall-clock numbers are within 5% because the dispatch
 fan-out amortises against a fixed 20 ms tick granularity: when the

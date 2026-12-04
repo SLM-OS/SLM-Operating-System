@@ -165,8 +165,13 @@ Verified end-to-end on `jetson-nano-1` (2026-04 to 2026-05) and `pi-5-2`
   prints, `help` runs over the encrypted channel
 - `sshd fingerprint` matches OpenSSH's host-key prompt on first
   connection (and the prompt no longer fires after pinning)
-- Host key persists across `reboot` cycles (Jetson, measured on the
-  kexec boot that ADR 0018 removed, + Pi 5 tryboot), proven by `sshd fingerprint` returning the same value <!-- P6(g) pending -->
+- Host key persistence across `reboot` depends on the board's `/mnt/files`.
+  Pi 5 (tryboot): the key persists, proven by `sshd fingerprint` returning
+  the same value. Jetson: `/mnt/files` is RAM-backed on the UEFI-direct
+  boot, so the host key is generated again on every boot and a client sees
+  a new key after each reboot (2026-12-04, jetson-nano-2, NET_SSHD image
+  at sha 6ccbc328: `SHA256:lv7BzQIM...` before `reboot`, `SHA256:haXLnZwW...`
+  after). The persistence seen on Jetson earlier was on the former kexec boot.
 
 ## Out of scope (documented non-goals)
 
