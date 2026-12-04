@@ -1,0 +1,336 @@
+# ADR 0018: Jetson boots UEFI-direct only; any other entry is refused
+
+Status: accepted (2026-12-04, kexec sunset Phase 3, #1252). Supersedes
+[ADR 0010](0010-kexec-vs-uefi-direct.md).
+
+## Context
+
+ADR 0010 kept two Jetson Orin Nano boot paths in one build, kexec from L4T
+Linux and UEFI-direct, selected at run time by `slmos_boot_source`
+(`kernel/include/boot_source.h`). Its alternatives section already recorded
+the intent to retire kexec (user, 2026-11-14); the epic is #1252.
+
+The sunset was gated on a parity bar (`docs/archive/structural/parity-0.md`
+§1, 2026-12-02): every capability that works under kexec works under
+UEFI-direct, and the UEFI known-failures list has no entry the kexec list
+lacks. The phases that measured it:
+
+- **Phase 0** (`parity-0.md`, #1317): 12 gap rows, five list entries,
+  proposed exemptions E1-E7 (§4) and the removal inventory (§6).
+- **Decisions on §4** (user, 2026-12-02, [#1252 comment
+  7340426776](https://github.com/SLM-OS/SLM-Operating-System/issues/1252#issuecomment-7340426776)):
+  - E1-E5 accepted as exemptions: the per-op hybrid GPU tier, the
+    channel-preserving inherit and the Linux GPU helpers, the `nvgpu`
+    inherit diagnostics, xHCI adoption, and the kexec mitigations.
+  - E6 (power mode, #1316) and E7 (MNIST HMMA, #1315) accepted as
+    exemptions from the parity bar; both issues stay open as
+    feature/performance items.
+  - #1253 does not block the sunset. #1314 (E1) closed as not planned.
+  - A Jetson boot that does not come through UEFI refuses to continue with
+    an "unsupported entry" message.
+  - x86-64: GRUB Multiboot2 becomes the supported path; x86 kexec stays as
+    a lab-only GPU research harness until #185 is answered.
+- **Phase 1** (UEFI lab tooling): #1309, #1310, #1311, #1312, #1187;
+  merges #1320-#1325.
+- **Phase 2 rulings** (user, 2026-12-03, [#1252 comment
+  7396093453](https://github.com/SLM-OS/SLM-Operating-System/issues/1252#issuecomment-7396093453)):
+  - #1338 was a parity blocker; it was closed by #1345.
+  - #1145, #1341 and #1340 are not parity blockers: they are UEFI-only
+    capabilities that kexec fails.
+  - The MNIST rows run under `lua-admin` are accepted.
+  - `slm gpu golden` is UEFI-only, not a parity item.
+  - The C1 (e) clock caveat is accepted (UEFI 1728 MHz vs kexec 1344 MHz).
+- **Phase 2b verdict: parity holds** (#1348, `docs/archive/structural/parity-2.md`).
+- **Phase 3 entry verdict: ready for Phase 3** (#1352,
+  `docs/archive/structural/sunset-entry.md`, merged as `84aeed15`).
+- **#1204** was closed as not planned in Phase 3 Step 0: the reported UEFI
+  slowdown does not reproduce. At matched clocks kexec is the slower path
+  (K1: cross-cluster ratio UEFI/kexec 0.763 at 1344 MHz; 0.679 with UEFI at
+  1728 MHz).
+
+The Step 0 decisions for the removal (D1-D7) are in
+`docs/archive/structural/sunset-3/step0-decisions.md` (orchestrator,
+2026-12-04); this ADR records them as the code carries them.
+
+## Decision
+
+### 1. Jetson boots UEFI-direct only
+
+The Jetson kexec path is removed: the `slmos-kexec` helper
+(`scripts/jetson-kexec-slmos.sh`), the Linux GPU helpers
+(`scripts/gpu-channel-helper.c`, `scripts/gpu-kernel-*.c`), every
+mechanism for adopting Linux-left XUSB, PCIe, GPU or camera state, and the
+`!boot_source_is_uefi()` arms in Jetson drivers that served a kexec boot.
+The removal follows `parity-0.md` §6.1-§6.2; the kernel deletions include
+`kernel/gpu/nvidia/ga10b_handoff_reserve.c`/`.h`, `ga10b_gmmu_enum.c`,
+`ga10b_ce.c`/`.h`, `ga10b_gmmu.c` (its one live helper,
+`ga10b_phys_in_dram`, moves unchanged into `ga10b_bringup.c`), the
+`ga10b_bringup_inherit` / handoff-scan / `ga10b_bringup_channel*` family,
+the inherit arm of `ensure_bringup` in `kernel/src/slm_ffi.c`,
+`slm_gpu_handoff_v1_t`, the xHCI slot-1/slot-3 adoption and STALE state
+(`xhci.c`, `xhci_device.c`, `xhci_xfer.c`, `xhci_attach.h`,
+`xhci_slot3_handoff.h`), and the `JETSON_XHCI_REBOOT_ON_NOOP` CMake option.
+
+Every cold gate that was conditional on `boot_source_is_uefi()` on Jetson
+is unconditional on Jetson, in its existing place in the boot order: the
+EMC floor (`emc_hold_boot_begin()` after `bpmp_init` in `kernel_main`,
+#1161), the GA10B cold run (`ga10b_cold_run()` loop in `kernel_main`,
+#1088), the XUSB cold bring-up (`xusb_t234_cold_bringup()` in `xhci_init`,
+#1084), and the cold-pipeline arm of `ensure_bringup`
+(`ensure_bringup_cold`, #1092). The refusal (section 2) is what makes this
+safe: no Jetson boot gets past `kernel_main`'s first lines with any other
+boot source.
+
+The camera I2C, C8/NIC and SLM GPU program checks keep their DIRECT arms,
+because on QEMU they are what `test_camera.c`, `test_c8_guard.c` and
+`test_slm_prog.c` exercise. On Jetson those arms are unreachable after the
+refusal. They are relabelled from "kexec" to "not a UEFI boot (QEMU
+DIRECT)", with the numeric codes unchanged: the C8 guard's -21 is
+`PCIE_C8_REFUSED_NOT_UEFI` (`kernel/drivers/pcie/pcie_c8_guard.c`), the
+SLM program reason is `SLM_PROG_WHY_NOT_UEFI` (`kernel/gpu/slm_prog.c`,
+`slm_prog_reason_for`), and the `!uefi_boot` arms of
+`kernel/drivers/i2c/i2c_tegra_cold.c` and the comments in
+`kernel/drivers/camera/imx219.c` describe QEMU. The old names
+`PCIE_C8_REFUSED_KEXEC` and `SLM_PROG_WHY_KEXEC` stay as aliases only
+because `test_c8_guard.c`, `test_slm_prog.c` and `test_slm_shell.c` still
+use them. `TEGRA_I2C_ERR_NOT_POWERED` (-6), `IMX219_ERR_BUS_WEDGED` (-7),
+`slm.camera.ERR_NOT_POWERED` (-4) and the C8 codes -20..-24 are unchanged.
+
+### 2. The "unsupported entry" refusal
+
+- **Decision function:** `boot_entry_supported_on(bool jetson, uint32_t
+  boot_source)` and the wrapper `boot_entry_supported(uint32_t
+  boot_source)` in `kernel/include/boot_source.h` (base commit `953f738b`).
+  With `jetson` true it returns `boot_source == BOOT_SOURCE_UEFI`;
+  otherwise it returns true. The wrapper passes `jetson =
+  defined(PLATFORM_JETSON_ORIN_NANO)`. Any value other than
+  `BOOT_SOURCE_UEFI` is refused on Jetson, including `BOOT_SOURCE_DIRECT`
+  and values that are neither.
+- **Where it runs:** `kernel_main` (`kernel/src/main.c`), in a
+  `#if defined(PLATFORM_JETSON_ORIN_NANO)` block immediately after
+  `uart_init()` and before `dtb_parse`. It therefore runs before
+  `vmm_init`, `pmm_init`, `gic_init`, `bpmp_init` and every other driver.
+  The refusal arm first prints the boot banner (`print_boot_banner()`, so
+  the build stamp and sha are on the console), then the refusal line. A
+  supported boot prints the banner where it always has, after
+  `dtb_parse`, so console output on Pi 5, QEMU and x86-64 is unchanged.
+- **What has run before it on a Jetson boot:** `boot.S` (EL2/VHE setup,
+  the SPAN/PAN fix-up of section 6, the DAIF mask at `primary_cpu`, BSS
+  clear, stack); in `kernel_main`, CLREX/SEVL/WFE (CPU-local) and the
+  Tegra watchdog disable (two MMIO writes to `WDT_BASE`); and
+  `uart_init()` on UARTC. Nothing else. The watchdog disable stays before
+  the refusal so that a refused boot stays halted instead of being reset
+  120 s later by a watchdog Linux armed.
+- **On refusal:** exactly one line,
+  `unsupported entry: Jetson boots UEFI-direct only (boot source: <direct load|unknown N>); halting`,
+  where `N` is the raw `slmos_boot_source` value, then DAIF is masked and
+  the CPU loops on `wfe` forever. No PSCI call, no reset, no other MMIO.
+- **Source-order check:** `make check-jetson-entry-order`
+  (`scripts/check-jetson-entry-order.py`, self-test
+  `scripts/tests/test-check-jetson-entry-order.sh`), on the pattern of
+  `make check-cam-i2c-cold-order`, fails unless the refusal in
+  `kernel_main` comes after `uart_init()` and before `dtb_parse`. It is a
+  prerequisite of `make test`.
+- **QEMU test:** a QEMU-suite test of `boot_entry_supported_on` over
+  {`BOOT_SOURCE_DIRECT`, `BOOT_SOURCE_UEFI`, 0, 3, `0xFFFFFFFF`} for both
+  values of `jetson`, plus an assertion that
+  `boot_entry_supported(slmos_boot_source)` holds on the running boot (QEMU
+  ARM64, QEMU UEFI and x86-64 each accept their own entry).
+
+### 3. What `slmos_boot_source` means now
+
+`BOOT_SOURCE_DIRECT` (the default in `.data`, `kernel/src/main.c`) means
+the image was loaded at its link address: QEMU `-kernel`, the Pi 5
+firmware, x86-64 Multiboot2, and the x86-64 kexec lab harness.
+`BOOT_SOURCE_UEFI` means `efi_stub_entry` ran: Jetson, and QEMU UEFI
+(`make test-qemu-uefi`). On Jetson, DIRECT is refused (section 2).
+`boot_source_is_uefi()` stays for the QEMU DIRECT arms of section 1 and for
+the boot-source log line.
+
+### 4. x86-64 is unchanged
+
+GRUB Multiboot2 (`kernel/kernel-x86_64.ld`, `0x100000`) is the supported
+x86-64 path. `make kernel-kexec`, `make kernel-bzimage`, `make
+kexec-verify`, `make kexec-deploy`, their linker scripts
+(`kernel/kernel-x86_64-kexec.ld`, `kernel/kernel-x86_64-bzimage.ld`),
+`kernel/arch/x86_64/bzimage_entry.S`, the scripts
+(`scripts/x86-kexec-slmos.sh`, `scripts/x86-kexec-deploy.sh`,
+`scripts/make-bzimage.py`, `scripts/tests/verify-kexec-build.sh`) and the
+CI cells `kexec` and `bzimage` stay as a lab-only GPU research harness
+until #185 (SEC2 unlock) is answered (ADR 0010;
+`docs/x86-64-gpu-inference-status.md`). Nothing x86 changes in this phase.
+
+### 5. Exemptions E1-E7 as applied
+
+| ID | Exempt | As applied |
+|---|---|---|
+| E1 | The kexec per-op weights pool and its staging | Deleted: the kexec weights pool in `oplib_weights_pool.c`, the `kexec_as_*` / `stage_into_helper_region` branches of `oplib_pool.c`, the kexec branches of `oplib_dispatch.c`, and the per-op staging messages and pool arms of `gpu_load_message` (`runtime/src/slm/registry.rs`). `ForwardPath::PerOp` is **kept** (user, 2026-12-04, D7): `Session::open` starts every session on it (`runtime/src/slm/session.rs`) and only `slm launch` (`choose_path`) moves a session to Program or Cpu; on UEFI its RMSNorm and GQA go to the GPU through the cold-channel operator library (the Phase 2b R4 golden path, 80/80). Its doc comment describes that path. |
+| E2 | Channel-preserving inherit and the Linux GPU helpers | Deleted (section 1). |
+| E3 | `nvgpu inherit`, `channel`, `instdump`, `rebuild-gmmu`, `runlist-dump`, `fecs-stop-restart`, `fecs-newctx`, `fecs-forcectx`, `gmmu *`, `ce smoke`, `weights-pool smoke`, non-cold `oplib stage` | Deleted with their help entries. `nvgpu cold [step\|recover\|race\|check]`, `nvgpu oplib cold` and `nvgpu oplib smoke` stay as the GPU diagnostic surface. |
+| E4 | xHCI slot-1/slot-3 adoption, DCBAA inherit, STALE state (#309) | Deleted, with the BSR=1 path of `device_open`: `cold_address` in `xhci_device.c` is unconditionally true. The `ncmem` slot-3 NC prefix shrinks from `0x5000` to `0x1000` (`ncmem.h`/`ncmem.c`, pinned by `test_vmm.c`). |
+| E5 | Kexec mitigations | The L2 early flush (`ga10b_kexec_l2_flush_early`) and the GPU handoff reserves (`ga10b_kexec_handoff_register_reserves`) are deleted with `ga10b_handoff_reserve.c`. The SPAN/PAN fix-up is kept as a boot invariant (section 6, D3). The watchdog disable is kept (section 7). |
+| E6 | Selecting a capped power mode | Exempt from the parity bar; #1316 stays open as a feature item. |
+| E7 | HMMA for the MNIST FC layer | Exempt from the parity bar; #1315 stays open as a performance item. |
+
+Correction to `parity-0.md` §6.1, row "`registry.rs:1136-1160` per-op
+staging messages; `ForwardPath::PerOp`": `ForwardPath::PerOp` is not dead;
+only the kexec staging is.
+
+### 6. Step 0 re-evaluations (D1-D4)
+
+**D1. The first-install double dispatch is kept on the cold path.**
+`kernel/src/slm_ffi.c`: on a kind's first install `ensure_bringup` (local
+handoff arm, or `ensure_bringup_cold`, limited to the first install by
+`g_cold_warmed`) runs the warmup `ga10b_bringup_launch_kernel(b)` and arms
+`g_first_install_double_dispatch_pending[kind]`, which
+`consume_first_install_double_dispatch` spends on the next user call
+(`slm_gpu_run`, `slm_gpu_run_with_input`) as one throwaway dispatch. Only
+the inherit arm is deleted, and the names lose "post-inherit". Reason: Bug
+A (#596, the first compute dispatch returning all zeros) was never shown to
+be specific to an inherited channel, and the cold channel has never run
+without this safety net, so removing it would change the UEFI path's
+first-call behaviour without a measurement. Cost: two extra dispatches
+once per kind per boot. The Linux-L2 rationale in the comments (#644's
+inherit evict) goes with the inherit arm.
+
+**D2. The address-reuse branch in `usb_enumerate_one` is kept and
+relabelled; the Jetson child `ADDRESS_DEVICE(BSR=0)` sync is deleted.**
+`kernel/usb/core/usb_core.c`: on Jetson, `device_open`
+(`kernel/drivers/usb/xhci/xhci_device.c`) always issues `ADDRESS_DEVICE`
+with BSR=0, reads the controller-assigned address from slot context DW3 and
+returns the device in `USB_STATE_ADDRESS` with a non-zero address, so the
+branch `state == USB_STATE_ADDRESS && address != 0` is taken for every
+device. It is the BSR=0 contract: usb_core must not send its own
+SET_ADDRESS, which an xHC must never see. Its log text no longer says
+"inherited". The `else` branch's Jetson block (the
+`usb_child_address_sync_bsr0` flag and `xhci_sync_child_address_bsr0`,
+prototype and body) ran only after a BSR=1 `device_open`, which no longer
+exists, and is deleted. The generic SET_ADDRESS fallback stays for other
+HCDs and for `test_usb_core.c`. The initial-descriptor retry loop stays;
+its comment no longer cites kexec.
+
+**D3. The `boot.S` SPAN/PAN fix-up is kept as a boot invariant.**
+`kernel/arch/arm64/boot.S`, Jetson block before `primary_cpu`: set
+SCTLR.SPAN (bit 23) and clear PSTATE.PAN. UEFI-direct already enters with
+SPAN=1 and PAN=0, so on the supported path it changes nothing. It is kept
+because SLM-OS reads user pointers directly from kernel code (no
+copy_from_user, #29), so the PAN state must be SLM-OS's own decision, not
+whatever the firmware that ran before left: a firmware that entered with
+SPAN=0 would bring #1079 back, and every syscall would fault on CPU 0.
+Cost: four instructions on one CPU. The comment states the invariant and
+cites #1079 as history.
+
+**D4. The MPIDR boot-CPU check stays skipped on Jetson.**
+`kernel/arch/arm64/boot.S`: Pi 5 and QEMU send a non-zero MPIDR to
+`secondary_spin`; Jetson continues on whichever CPU entered. Reason: the
+refusal of section 2 must be printed by whichever CPU a non-UEFI loader
+enters on. With the check restored, a kexec issued from Linux on a CPU
+other than MPIDR 0 would send the entering CPU to `secondary_spin` and
+hang silently, with no refusal line. On the supported path SMP bring-up
+resolves every CPU through `cpu_logical_map[]`, built from the CPU that
+entered, so nothing needs the entering CPU to be MPIDR 0. That UEFI enters
+on MPIDR 0 is assumed, not measured; nothing depends on it.
+
+### 7. Kept items
+
+Both paths used these, and they stay (`parity-0.md` §6.1 "Keep" rows);
+comments that cited kexec are reworded, code is unchanged:
+
+- `struct ga10b_channel_handoff`, `ga10b_validate_handoff`,
+  `ga10b_v7_validate_handoff`, `ga10b_bringup_install_handoff`,
+  `ga10b_bringup_handoff`, `ga10b_bringup_handoff_is_local`
+  (`kernel/gpu/nvidia/ga10b_bringup.c`): the cold path builds local
+  handoffs and installs them through these.
+- `tegra234_cpufreq_sync_to_boot_cpu()` (`kernel/drivers/tegra_cpufreq.c`,
+  called from `smp_init`): after UEFI-direct boot it moves PSCI-booted
+  cores down from NDIV 157 to CPU 0's NDIV (#1053, #26).
+- `camrtc_init` (`kernel/drivers/camrtc/camrtc.c`): its RCE power-up
+  (RCE clocks on through BPMP, reset deasserted) is what the UEFI-direct
+  camera path runs (#1235).
+- BPMP IVC resync (`ivc_handshake`, `kernel/drivers/bpmp/ivc.c`, called
+  unconditionally from `kernel/drivers/bpmp/mrq.c`): the
+  Sync/Ack/Established handshake opens the BPMP channel on every boot.
+- `uart_tegra.c` raw mode (`UART_INIT_MODE 3`): the UEFI-direct console
+  runs on it; UARTC is configured before SLM-OS starts.
+- The Tegra watchdog disable in `kernel_main`: harmless when no watchdog
+  runs, and it keeps a refused boot halted (section 2).
+- CLREX/SEVL/WFE in `kernel_main`: a CPU-local reset of the exclusive
+  monitor and event register, independent of what ran before.
+- The DAIF mask at `primary_cpu` (`msr daifset, #0xF`): exceptions stay
+  masked until VBAR and the GIC are set up, whatever the loader left.
+- `PMM_MAX_USER_RESERVES` (`kernel/include/pmm_internal.h`, 2048) and its
+  API: `boot_models.c` uses the API; the cap was sized for the kexec
+  weights extents, but shrinking it is a change nobody has measured, so
+  value and API stay.
+
+## Alternatives considered
+
+- **Keep both paths (ADR 0010).** Rejected: every Jetson driver touching
+  Linux-initialised hardware needed a boot-source branch, two inherited
+  residues (#1079, #1207) needed mitigations, the paths diverged in
+  features (ADR 0010 Consequences), and parity was shown in Phase 2b
+  (#1348) and confirmed at entry (#1352).
+- **On a non-UEFI Jetson entry, continue with every Linux-dependent driver
+  disabled.** Rejected (user, 2026-12-02, #1252 comment 7340426776: a
+  Jetson boot that does not come through UEFI refuses to continue). The
+  refusal stops before any driver.
+- **Refuse with a PSCI SYSTEM_OFF or reset.** Not chosen (D5): the
+  refusal touches no hardware beyond UARTC and leaves the board halted
+  with the line on the console (the Phase 3 check, D6.4: the line is
+  present, no later init line follows within 120 s, and the board answers
+  neither ping nor serial input).
+- **Restore the MPIDR check on Jetson.** Rejected (D4): the refusal would
+  then depend on which CPU Linux ran on.
+- **Drop the SPAN/PAN fix-up as dead.** Rejected (D3): it is a cheap
+  invariant against firmware state SLM-OS does not control.
+- **Remove the first-install double dispatch.** Rejected (D1) without a
+  cold-channel measurement of Bug A.
+- **Remove x86-64 kexec too.** Rejected (user, 2026-12-02): it is the only
+  route to an unlocked SEC2 until #185 is answered (`parity-0.md` §6.3,
+  §7).
+- **Port the per-op weights pool to the cold channel instead of exempting
+  E1.** Rejected: ADR 0003 replaced the per-op hybrid tier with the
+  whole-forward GPU program; #1314 closed as not planned.
+
+## Consequences
+
+- One Jetson boot path. Drivers no longer branch on the boot source on
+  Jetson; the remaining `boot_source_is_uefi()` arms serve QEMU DIRECT.
+- The ~50 ms DRAM handoff scan in `ga10b_handoff_reserve.c` (one walk of
+  the 4 GB IOVMM range, run on every boot including UEFI-direct,
+  `parity-0.md` B5) is gone from every boot.
+- A Jetson loaded any other way (kexec from SD Linux, for example) prints
+  the refusal line and halts; the SD Linux on the boards remains reachable
+  through the firmware (F11, `docs/deploy/jetson-uefi-direct.md`).
+- Board-side kexec leftovers are outside the tree and stay on the lab
+  boards until the owner removes them: `/usr/local/bin/slmos-kexec*`, the
+  `slmos-autokexec` units, and the extlinux entries "SLM-OS" and "Linux
+  -> auto-kexec SLM-OS" (seen on jetson-nano-2, Phase 3 Step 1b).
+- The QEMU DIRECT arms in `i2c_tegra_cold.c`, `imx219.c`,
+  `pcie_c8_guard.c` and `slm_prog.c` stay, relabelled as QEMU; their
+  tests keep their DIRECT rows.
+- Kexec can no longer be measured. K1-K3 of #1352 were the last kexec
+  reference captures.
+- Kexec-only issues labelled `kexec-sunset` (#564, #583, #657, #819,
+  #1031, #1090, #1094, #1189, #1291, #1294, #1296, #1344) describe code
+  that no longer exists.
+- ADR 0010 is superseded; its body stays as the record of the two-path
+  design.
+
+## Evidence
+
+- Parity inventory: `docs/archive/structural/parity-0.md` (#1317,
+  `21f7381a`).
+- Decisions on the exemptions: #1252 comment 7340426776 (user,
+  2026-12-02). Phase 2 rulings: #1252 comment 7396093453 (user,
+  2026-12-03). E1 as applied: user, 2026-12-04 (Phase 3 Hour 0, D7).
+- Phase 2b verdict "parity holds": #1348, `docs/archive/structural/parity-2.md`
+  section "Phase 2b"; R4 suite 10 UEFI + 10 kexec boots, golden tests 80
+  of 80 on UEFI.
+- Phase 3 entry verdict "ready for Phase 3": #1352, `84aeed15`; K1 table
+  on #1204 (closed not planned 2026-12-04); K4 production rows (Qwen
+  53.685-53.802 tok/s, `nvgpu cold check` PASS); K5 jetson-nano-1 10 of
+  10 boot_test.
+- Step 0 decisions D1-D7: `docs/archive/structural/sunset-3/step0-decisions.md`.
+- Removal: branch `kexec-sunset/p2-kernel` (kernel and runtime), base
+  commit `953f738b` (`boot_entry_supported_on` / `boot_entry_supported`).

@@ -1,6 +1,8 @@
 # ADR 0010: keep two Jetson boot paths, kexec from Linux and UEFI-direct, selected at run time
 
-Status: accepted (backfilled).
+Status: Superseded by ADR 0018 (0018-jetson-uefi-direct-only.md), 2026-12-04.
+
+Superseded: Jetson now boots UEFI-direct only and refuses any other entry; x86-64 kexec stays as a lab-only harness. See [ADR 0018](0018-jetson-uefi-direct-only.md). The body below is the historical record of the two-path design (accepted, backfilled).
 
 ## Context
 
