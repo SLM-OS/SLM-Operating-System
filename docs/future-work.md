@@ -50,7 +50,7 @@ Development roadmap. Most of these items were first identified during the origin
 **Open follow-ups:**
 
 - **x86-64 SSE/AVX for the inference engine** — tracked separately in **#847**. The Rust `x86_64-unknown-none` target lacks the SSE/AVX target features needed for inline intrinsics, so the work involves shipping the kernels as a C translation unit compiled with `-msse -mavx2 -mfma` and exposed through `extern "C"`. Not a capstone dependency.
-- **Jetson MNIST slower than expected** — Jetson's post-#56 MNIST latency was measured on 2026-12-04 (UEFI-direct, jetson-nano-2, CPU 1728 MHz): 2.058 ms with `model bench mnist 200`, slower than the former kexec boot's pre-#56 0.746 ms and than Pi 5's 0.483 ms. The cause has not been investigated (`docs/benchmarks.md`, "Cross-Platform Inference Latency").
+- **Jetson MNIST slower than expected** — Jetson's post-#56 MNIST latency was measured on 2026-12-04 (UEFI-direct, jetson-nano-2, CPU 1728 MHz): 2.058 ms with `model bench mnist 200`, slower than the former kexec boot's pre-#56 0.746 ms and than Pi 5's 0.483 ms. The benchmark tree reads the same on UEFI-direct (suite throughput 487 vs 490 infer/s), so the cause predates ADR 0018 and has not been investigated (`docs/benchmarks.md`, "Cross-Platform Inference Latency"). **Tracking:** 🎫 #1357
 - **Wider micro-kernels (4×8 / 8×4)** — the Cortex-A76 NEON register file (32 wide) has headroom; the A78AE prefetcher behaves differently from A76 and may benefit more from the tile-level prefetch infrastructure that #887 left in place.
 
 ---
