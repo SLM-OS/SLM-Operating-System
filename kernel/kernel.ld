@@ -11,7 +11,7 @@
  */
 
 /*
- * Entry point for ELF loaders (QEMU, kexec).
+ * Entry point for ELF loaders (QEMU -kernel).
  * Note: _start contains PE/COFF header for UEFI compatibility.
  * real_start is the actual executable code at offset 0x10000.
  * UEFI ignores ELF entry point and uses PE header's AddressOfEntryPoint.

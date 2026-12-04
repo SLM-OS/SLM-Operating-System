@@ -4137,8 +4137,7 @@ static const luaL_Reg slm_hailo_lib[] = {
  * Surfaces the camera capture API from kernel/include/camera.h. Two
  * backends sit behind it: "mock" (a .rodata frame embedded by CMake when
  * MOCK_CAMERA_FRAME=ON) and, on Jetson, "imx219-0", the IMX219 on
- * connector J17 (#1235). After a kexec boot its capture currently fails
- * at RCE CH_SETUP (#1296); after a UEFI-direct boot it works. Elsewhere
+ * connector J17 (#1235); its capture works after a UEFI-direct boot. Elsewhere
  * "imx219-0" returns -2 (backend not built). See
  * docs/jetson-camera-imx219-plan.md.
  *

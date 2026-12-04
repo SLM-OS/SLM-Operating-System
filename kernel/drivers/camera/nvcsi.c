@@ -269,12 +269,11 @@ int nvcsi_stream_init(const struct nvcsi_port *port)
     const struct cil_regs *active = cil_regs_for(port->cil_half);
     const struct cil_regs *unused = cil_regs_for(port->cil_half ^ 1u);
 
-    /* Step 1a: enable the VI power domain. Linux's nvhost runtime PM
-     * idle-suspends the camera subsystem when no v4l2 client is
-     * streaming, and after a UEFI-direct boot nothing has powered it.
-     * Without this the NVCSI MMIO window reads back
-     * 0xFFFFFFFF (the bus has no responder while the domain is gated).
-     * MRQ_PG is idempotent — if Linux had it on, the call is a no-op. */
+    /* Step 1a: enable the VI power domain. After a UEFI-direct boot
+     * nothing has powered it, and without it the NVCSI MMIO window
+     * reads back 0xFFFFFFFF (the bus has no responder while the domain
+     * is gated). MRQ_PG is idempotent: if the domain is already on, the
+     * call is a no-op. */
     int rc = bpmp_pg_set_state(TEGRA234_POWER_DOMAIN_VI, true);
     if (rc != 0) {
         WARN("nvcsi: bpmp_pg_set_state(VI) rc=%d", rc);

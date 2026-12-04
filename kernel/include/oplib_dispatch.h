@@ -77,13 +77,13 @@ int slm_oplib_prepare_dispatch(uint32_t op_kind,
 struct ga10b_bringup;
 
 /* Fire a single SASS kernel from the operator library through the
- * inherited GPU channel.
+ * cold GPU channel.
  *
  * Composes `slm_oplib_prepare_dispatch` (lookup SASS, take the shared
  * cbuf, populate, compute launch shape) with
  * `ga10b_dispatch_v7_pipeline_inline` (build a 1-element v7 op,
  * submit through QMD pool + pushbuffer + semaphore, poll
- * completion). The dispatcher reuses the inherited handoff's
+ * completion). The dispatcher reuses the installed handoff's
  * channel resources — caller must ensure the bringup state is
  * channel-open and the operator library is staged via
  * `oplib_pool_stage_to_gpu`.

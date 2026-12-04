@@ -71,7 +71,7 @@ static inline uint64_t read_cntpct(void)
  * so on Pi 5 we drive them directly while QEMU + x86 keep using the
  * `_EL0` names from EL1 where the access is well-defined.
  *
- * Jetson runs at NS-EL2/VHE post-kexec exactly like Pi 5 — the same
+ * Jetson runs at NS-EL2/VHE exactly like Pi 5 — the same
  * RES0 rule applies. Under JETSON_HW_TICK=ON we take the Pi 5 path
  * (cnthp_*_el2 + PPI 26); without that flag the kernel-side code is
  * inert (stock NVIDIA BL31 leaves PPIs Group 0 → trapped to EL3, so

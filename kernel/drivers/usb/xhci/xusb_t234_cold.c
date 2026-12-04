@@ -1,8 +1,7 @@
 /*
  * xusb_t234_cold.c - Bring XUSB up from cold after a UEFI-direct boot (#1084)
  *
- * The kexec path inherits a running controller from Linux. After a
- * UEFI-direct boot the firmware's XhciControllerDxe has halted the
+ * After a UEFI-direct boot the firmware's XhciControllerDxe has halted the
  * controller, powered the pads down and power-gated XUSBA/XUSBC in its
  * ExitBootServices handler, so SLM-OS has to repeat the bring-up
  * itself. The sequence follows NVIDIA's UEFI driver, which brings the
@@ -27,8 +26,8 @@
  * driver does the same), so CNR clearing after power-up is the signal
  * that the controller firmware is running.
  *
- * SuperSpeed lanes stay clamped: their UPHY PLL is a BPMP service the
- * kexec path never needed, and the CDC-ECM adapter on the lab topology
+ * SuperSpeed lanes stay clamped: their UPHY PLL is a BPMP service
+ * SLM-OS does not drive, and the CDC-ECM adapter on the lab topology
  * enumerates at high speed behind the onboard hub's USB2 half (usb2-1).
  * The USB-C port (usb2-0 / usb3-1) is a device-mode port and is left
  * alone.

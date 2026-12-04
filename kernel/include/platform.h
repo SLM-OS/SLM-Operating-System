@@ -91,7 +91,7 @@
  * UART - Tegra NS16550-compatible UART
  *
  * Uses UARTC (0x0C280000) instead of UARTA (0x03100000) because:
- *   - SLM-OS runs at EL2 after kexec (confirmed via PSCI probe)
+ *   - SLM-OS runs at EL2 (UEFI-direct entry, with VHE)
  *   - CBB firewall blocks UARTA access but allows UARTC from EL2
  *   - UARTC output is visible via TCU (Tegra Combined UART) on
  *     the USB-C debug serial console
@@ -151,9 +151,8 @@
 
 /* Timer - ARM Generic Timer.
  *
- * SLM-OS boots at EL2/VHE on Jetson (kexec-from-Linux entry path
- * leaves the CPU at EL2; `boot.S` enables HCR_EL2.E2H/TGE before
- * jumping to C). Two timer IRQ configurations:
+ * SLM-OS boots at EL2/VHE on Jetson (UEFI-direct entry is at EL2;
+ * `boot.S` enables HCR_EL2.E2H/TGE before jumping to C). Two timer IRQ configurations:
  *
  *   - JETSON_HW_TICK=ON  (requires patched BL31 from
  *     tools/tfa-patches/0004-*.patch): TIMER_IRQ = 26 (PPI 10 =
@@ -222,9 +221,9 @@
 /*
  * Watchdog Timer (WDT)
  *
- * Linux starts a hardware watchdog with a 120 second timeout.
- * After kexec, the watchdog continues running and will reset the
- * system unless disabled early in boot.
+ * A hardware watchdog left running by earlier boot software would
+ * reset the system, so SLM-OS disables it early in boot. (On the
+ * removed kexec entry Linux's 120 s watchdog kept running, #1252.)
  *
  * Register offsets (from tegra_wdt.c driver):
  *   WDT_CFG:    0x0

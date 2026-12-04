@@ -1221,8 +1221,8 @@ int slm_gpu_get_info(RustGpuInfo *info);
  * kernel modules with FP enabled) interpret as fp32. The argmax
  * helper below provides FP-free predicted-class extraction.
  *
- * Returns 0 on success; negative rc on failure (no v5 handoff,
- * channel inherit failed, dispatch timed out, etc.). On non-Jetson
+ * Returns 0 on success; negative rc on failure (no MNIST handoff,
+ * channel bring-up failed, dispatch timed out, etc.). On non-Jetson
  * platforms returns -1 unconditionally.
  */
 int slm_gpu_run_mnist(void *logits_bytes_out);

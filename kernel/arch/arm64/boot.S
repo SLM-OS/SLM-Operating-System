@@ -773,8 +773,8 @@ real_start:
     /*
      * EL2 UART PROBE: Test peripheral access from EL2.
      *
-     * Previous tests confirmed:
-     *   - SLM-OS enters at EL2 after kexec (via PSCI SYSTEM_OFF probe)
+     * Previous tests (on the removed kexec entry, #1252) confirmed:
+     *   - SLM-OS enters at EL2 (via PSCI SYSTEM_OFF probe)
      *   - UARTA (0x03100000) write from EL2 triggers CBB error
      *
      * This test tries UARTC (0x0C280000) — the peripheral a forum user
@@ -784,7 +784,7 @@ real_start:
      * Also tests UARTD (0x031D0000) as a third option.
      *
      * NS16550 THR at offset 0, reg-shift=2 (4-byte spacing).
-     * UART clocks: UARTA needs /dev/ttyTHS1 open before kexec.
+     * UART clocks: UARTA's clock state after UEFI is not known.
      *              UARTC clock status unknown (may need BPMP enablement).
      *
      * If any write succeeds, characters appear on whatever serial adapter
@@ -808,12 +808,11 @@ real_start:
      *   TGE (bit 27): Trap General Exceptions to EL2
      *   RW  (bit 31): EL1 is AArch64
      *
-     * Gated on `CurrentEL == EL2`. Kexec-from-Linux enters at EL2 from
-     * TF-A, and UEFI-direct boot on Jetson also enters at EL2+VHE
-     * (contrary to PR #226's EL1 conclusion — that was misled by an
-     * ArmCpuDxe PC-reporting quirk and DAIF.D masking brk probes; see
-     * docs/archive/investigations/jetson-uefi-direct-result.md §§5/5a/5b). Both paths take
-     * the fall-through branch here.
+     * Gated on `CurrentEL == EL2`. UEFI-direct boot on Jetson enters at
+     * EL2+VHE (contrary to PR #226's EL1 conclusion — that was misled by
+     * an ArmCpuDxe PC-reporting quirk and DAIF.D masking brk probes; see
+     * docs/archive/investigations/jetson-uefi-direct-result.md §§5/5a/5b)
+     * and takes the fall-through branch here.
      *
      * CurrentEL[3:2] encodes the EL: 0b00=EL0, 0b01=EL1, 0b10=EL2,
      * 0b11=EL3. Value 0b1000 = 8 means EL2.

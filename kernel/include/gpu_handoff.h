@@ -22,7 +22,7 @@
 /*
  * Per-op tier flag: which kernel family runs an op. Part of the
  * operator library's lookup key (op_kind, tier, dtype). See
- * docs/design/gpu-slm-handoff.md §"Tier model" for the fallback ladder.
+ * docs/archive/plans/gpu-slm-handoff.md §"Tier model" for the fallback ladder.
  */
 #define SLM_GPU_TIER_AUTO  0u  /* prefer Tier1, fall back to Tier2 → CPU */
 #define SLM_GPU_TIER_HMMA  1u  /* Tier 1: HMMA tensor-core kernel        */

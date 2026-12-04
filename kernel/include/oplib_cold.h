@@ -28,8 +28,8 @@
  *
  * The cold path is active only while the active handoff is the local
  * one for the attached channel (ga10b_bringup_handoff_is_local() and
- * the same instance block); otherwise every consumer keeps the kexec
- * behaviour.
+ * the same instance block); otherwise the operator library is
+ * unavailable and every consumer stays on the CPU.
  *
  * Jetson-only. Other platforms get stubs (attach returns -1, active
  * is false).

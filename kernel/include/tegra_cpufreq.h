@@ -12,11 +12,10 @@
  * ~/slmos-ref/linux/linux-tegra194-cpufreq.c. A cluster runs at the
  * highest NDIV requested by any of its cores.
  *
- * Why SLM-OS touches this (#1053): Linux's kexec offlines every CPU but
- * the boot CPU, and the per-core NDIV of an offlined core drops to the
- * floor. Cluster 0 keeps running at CPU 0's NDIV, but cluster 1
- * (CPUs 4-5, MPIDR 0x10200/0x10300) has no core left above the floor
- * and runs ~12x slower than CPUs 0-3 after kexec.
+ * Why SLM-OS touches this: the cores must run at one frequency. (On
+ * the removed kexec entry, #1252, Linux had offlined every CPU but the
+ * boot CPU, leaving cluster 1, CPUs 4-5, at the floor and ~12x slower,
+ * #1053.)
  *
  * UEFI-direct boot (#26) shows the opposite skew: UEFI firmware 36.4.7
  * leaves CPU 0 at NDIV 135 (1728 MHz, the top of the Orin Nano table)
@@ -70,8 +69,8 @@ uint32_t tegra234_cpufreq_sync_target(uint32_t boot_ndiv);
  * NDIV to write to a core whose register currently reads `cur_ndiv`,
  * given the sync target from tegra234_cpufreq_sync_target(), or 0 to
  * leave the core alone (no target, or already there). Moves the core
- * up (kexec: offlined core at the floor) or down (UEFI: PSCI-booted
- * core above the table ceiling) to the target.
+ * to the target: down after UEFI-direct boot (PSCI-booted core above
+ * the table ceiling), or up for a core below it.
  */
 uint32_t tegra234_cpufreq_sync_core(uint32_t cur_ndiv, uint32_t target);
 
@@ -88,8 +87,8 @@ uint32_t tegra234_cpufreq_pin_target(uint32_t ndiv);
 uint32_t tegra234_cpufreq_get_ndiv(uint32_t cpu);
 
 /*
- * Move every present core's NDIV to the boot CPU's (#1053 raises it
- * after kexec, #26 lowers it after UEFI-direct boot). Call after the
+ * Move every present core's NDIV to the boot CPU's (#26 lowers it
+ * after UEFI-direct boot; #1053 raised it on the removed kexec entry). Call after the
  * secondaries are online. Returns the number of cores changed.
  */
 uint32_t tegra234_cpufreq_sync_to_boot_cpu(void);
@@ -98,7 +97,8 @@ uint32_t tegra234_cpufreq_sync_to_boot_cpu(void);
  * Write `ndiv` to every present core's NDIV register, CPU 0 included,
  * through the same per-core words sync_to_boot_cpu writes (the same
  * write Linux's tegra194-cpufreq makes). Diagnostic only: used to run
- * UEFI-direct boots at the kexec clock (1344 MHz, NDIV 105). Returns the
+ * UEFI-direct boots at the clock the removed kexec entry ran at
+ * (1344 MHz, NDIV 105). Returns the
  * number of cores written, or -1 if tegra234_cpufreq_pin_target refuses
  * `ndiv` (nothing is written).
  */

@@ -117,7 +117,7 @@
 /* ---- MMIO accessors ----
  *
  * The pre-read DSB matches the Tegra convention used by uart_tegra.c
- * for LSR polling (see "UART LSR Read After Kexec" in the root
+ * for LSR polling (see "UART LSR Barrier" in the root
  * CLAUDE.md). Without it, a speculatively-issued earlier load can be
  * satisfied from a stale buffer and return the wrong value — this
  * matters for the SHRD_MBOX FULL bit polled here, which is the same

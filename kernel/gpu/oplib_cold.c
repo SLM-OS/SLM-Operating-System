@@ -308,7 +308,7 @@ static int attach_stage(uint64_t weights_pool_bytes)
         return -1;
     }
 
-    /* Same static probe `nvgpu oplib stage` runs on the kexec path. */
+    /* The static probe that flips the Rust tier table. */
     int simt = oplib_probe_run();
     uart_printf("[oplib-cold] attached to channel %u (inst 0x%llx): pool "
                 "gpu_va=0x%llx, cbuf 0x%llx, QMD pool %s, weights pool "

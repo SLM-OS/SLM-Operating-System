@@ -33,7 +33,7 @@ struct ga10b_channel_handoff;
 /* ---- The interface ---- */
 
 struct oplib_gpu_as {
-    const char *name;           /* "kexec-gmmu" / "cold-vm", for logs */
+    const char *name;           /* "cold-vm", for logs */
     void *ctx;
     /* `npages` physically contiguous 4 KB pages. Returns the CPU
      * pointer (NULL on failure) and the physical address in *phys.
@@ -144,9 +144,9 @@ int oplib_gpu_as_ensure_qmd_pool(const struct oplib_gpu_as *as,
  *
  * One contiguous GPU VA range (what oplib_weights_pool's bump
  * allocator hands out) backed by `n_chunks` physically contiguous
- * chunks. Unlike the kexec pool (IOVMM-stitched, phys unknown, filled
- * by the copy engine) every chunk is CPU-reachable, so staging is a
- * memcpy + clean. */
+ * chunks. Every chunk is CPU-reachable, so staging is a memcpy +
+ * clean. (The removed kexec pool was IOVMM-stitched and filled by the
+ * copy engine, #1252.) */
 #define OPLIB_WPOOL_MAX_CHUNKS      64u
 #define OPLIB_WPOOL_CHUNK_BYTES     (64ull << 20)   /* 64 MB, a PMM power of two */
 

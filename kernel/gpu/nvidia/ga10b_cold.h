@@ -3,8 +3,8 @@
  *
  * After a UEFI-direct boot nothing has initialised the GPU: nvgpu
  * never ran, so the PRI ring is down, engines sit in reset, no ACR
- * has run on the GSP and FECS/GPCCS hold no ucode. The kexec path
- * inherits all of that from Linux; this module rebuilds it, following
+ * has run on the GSP and FECS/GPCCS hold no ucode. This module
+ * brings all of that up, following
  * nvgpu's nvgpu_finalize_poweron (L4T R36.4.x) step by step. The
  * order and register values were cross-checked against an MMIO trace
  * of nvgpu's first power-on on jetson-nano-2 (see ga10b_cold.c).

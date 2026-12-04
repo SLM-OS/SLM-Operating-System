@@ -4,8 +4,7 @@
  * Linux drives the fan from userspace: nvfancontrol reads the thermal
  * zones every 2 s and sets pwm-fan's level, and pwm-fan programs PWM
  * controller 3 (pwm-tegra). SLM-OS has neither, so the fan was never
- * driven: after a UEFI-direct boot PWM3 is unclocked, and after kexec
- * Linux has disabled it. This driver clocks PWM3 and the tachometer
+ * driven: after a UEFI-direct boot PWM3 is unclocked. This driver clocks PWM3 and the tachometer
  * through BPMP and runs the same curve as nvfancontrol's default
  * "quiet" profile from a kernel task.
  *

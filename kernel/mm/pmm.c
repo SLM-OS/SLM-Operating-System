@@ -1675,9 +1675,10 @@ void pmm_init(void)
     /*
      * Post-init sanity: every order's free list head must have
      * next/prev pointers either NULL or pointing inside the heap.
-     * On Jetson kexec, if pmm_init has run BEFORE vmm_init while
-     * SCTLR.C=0, Linux's stale L4 cache lines clobber the freshly-
-     * written pointers and the next pop will fault (issue #608).
+     * If pmm_init runs BEFORE vmm_init while SCTLR.C=0, stale L4
+     * cache lines left by earlier boot software can clobber the
+     * freshly-written pointers and the next pop will fault (seen
+     * after kexec from Linux, issue #608).
      * Catching it here turns a confusing later page fault during
      * `slm load` into a clear, immediate panic that names the
      * exact cause, so a future caller-order regression doesn't
@@ -1689,8 +1690,9 @@ void pmm_init(void)
         uintptr_t haddr = (uintptr_t)head;
         if (haddr < buddy_state.heap_start || haddr >= buddy_state.heap_end) {
             panic("pmm_init: free list head order=%u outside heap "
-                  "(head=0x%lx, heap=0x%lx-0x%lx) — likely stale cache "
-                  "from kexec; ensure vmm_init runs before pmm_init",
+                  "(head=0x%lx, heap=0x%lx-0x%lx) — free-list pointers "
+                  "overwritten after pmm_init wrote them (stale cache "
+                  "lines or DMA); vmm_init must run before pmm_init",
                   o, (unsigned long)haddr,
                   (unsigned long)buddy_state.heap_start,
                   (unsigned long)buddy_state.heap_end);
@@ -1703,8 +1705,9 @@ void pmm_init(void)
                          naddr < buddy_state.heap_end);
             if (head->prev != NULL || !n_ok) {
                 panic("pmm_init: free list head order=%u corrupt "
-                      "(head=0x%lx next=0x%lx prev=0x%lx) — likely "
-                      "stale cache from kexec; ensure vmm_init runs "
+                      "(head=0x%lx next=0x%lx prev=0x%lx) — free-list "
+                      "pointers overwritten after pmm_init wrote them "
+                      "(stale cache lines or DMA); vmm_init must run "
                       "before pmm_init",
                       o, (unsigned long)haddr,
                       (unsigned long)naddr, (unsigned long)paddr);

@@ -89,8 +89,7 @@ int cmd_clocks(int argc, char *argv[])
  * them (#1235). BPMP queries only (CMD_CLK_IS_ENABLED, CMD_CLK_GET_RATE,
  * CMD_PG_GET_STATE): no camera MMIO is read, so it is safe after a
  * UEFI-direct boot, when those blocks may be unpowered. MRQ_RESET has no
- * state query, so reset lines are not shown. Run it on a kexec and a
- * UEFI-direct boot to compare what Linux left with what UEFI leaves.
+ * state query, so reset lines are not shown.
  */
 int cmd_camstate(int argc, char *argv[])
 {
