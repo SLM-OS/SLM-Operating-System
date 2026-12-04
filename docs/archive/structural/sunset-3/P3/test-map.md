@@ -6,7 +6,7 @@ One row per deleted test. Line numbers are at the benchmark sha
 covered; "Tests" is §6.1's closing test list. Paths without a directory are
 under `kernel/gpu/nvidia/`.
 
-Deleted in commit "tests: remove dead kexec tests (parity-0 §6.1 list)".
+Deleted in commit "tests: remove dead kexec tests (parity-0 §6.1 list)" (P2's copy, `c89eb4c7`, on this branch; P3's duplicate `86be96a6` is on `kexec-sunset/p3-tests` only).
 
 ## `host-tools/gsp-harness/test_ga10b_bringup.c`
 
@@ -82,17 +82,21 @@ The WAIT_RECONNECT and FRESH tests of `xhci_attach_step` stay
 
 | Test | file:line | Covered | §6.1 row |
 |---|---|---|---|
-| `kexec_reports_per_op_staging` | `runtime/src/slm/registry.rs:1567` | `gpu_load_message`'s weights-pool arms (`uefi_cold == false`, staged/failed counts) | `registry.rs:1136-1160` per-op staging messages, narrowed by step0 D7 (`ForwardPath::PerOp` stays); Tests `registry.rs:1455` |
+| `kexec_reports_per_op_staging` | `runtime/src/slm/registry.rs:1567` | Four assertions on `gpu_load_message` with `program == false`. Three cover the weights-pool arms (`(300, 0)` "every tensor staged", `(10, 290)` "some tensors staged"), which P2 deletes. The fourth, `(0, 300)` containing "no weights pool and no GPU program" and "stays on CPU", covers the no-pool, no-program arm, which stays (`registry.rs:1146-1148` at P2's head) and is what QEMU, Pi 5 and x86-64 take | `registry.rs:1136-1160` per-op staging messages, narrowed by step0 D7 (`ForwardPath::PerOp` stays); Tests `registry.rs:1455`. **The fourth assertion is kept**, in P2's `no_pool_no_program_says_cpu` (`gpu_load_message_tests`, the only copy), which this branch extends with the `(0, 300)` text check |
 | `try_from_kernel_returns_none_when_phys_is_zero` | `runtime/src/inference/gpu_slm.rs:887` | `Handoff::try_from_kernel` | `gpu_slm.rs` `Handoff`, `HandoffHeader`, `try_from_kernel`; Tests `gpu_slm.rs:887-890` |
 | `handoff_header_size_matches_c_struct` | `runtime/src/inference/gpu_slm.rs:1028` | `HandoffHeader` size vs `HANDOFF_HEADER_SIZE_BYTES` (C `slm_gpu_handoff_v1_t`) | `gpu_slm.rs` `HandoffHeader`; `slm_ffi.c` row (`slm_gpu_handoff_v1_t` in `gpu_handoff.h`); Tests `gpu_slm.rs:1028-1037` |
 
 ## Kept tests changed so they no longer depend on deleted code
 
-Not deletions; listed so the check above is complete
-(commit "test_ga10b_bringup: gateway and L2-evict pins no longer lean on the
-inherit path").
+Not deletions; listed so the check above is complete. This branch
+(`kexec-sunset/p3-tests-r2`) is stacked on P2's head `eecec332`, and P2's
+versions of these changes are the ones on it (round 1's own versions, on
+`kexec-sunset/p3-tests`, were dropped in the restack).
 
-| Test | file:line | Change |
-|---|---|---|
-| `test_fecs_method_gateway_happy_path`, `_timeout`, `_rejects_null_sentinel` | `test_ga10b_bringup.c:975, 993, 1006` | reached PMU_UP through `ga10b_bringup_inherit`; now through phases 1-4 on the mock (`drive_to_pmu_up`). The tested function, `ga10b_bringup_address_space`, is kept |
-| `test_l2_evict_call_sites_pinned_to_minimal` | `test_ga10b_bringup.c:4174` | counted the evict in `ga10b_bringup_inherit`; now skips that body and pins the one per-dispatch call in `ga10b_bringup.c` (1, was 2) |
+| Test | Change (P2's, kept) |
+|---|---|
+| `test_fecs_method_gateway_happy_path`, `_timeout`, `_rejects_null_sentinel` (`test_ga10b_bringup.c:975, 993, 1006` at the benchmark) | reached PMU_UP through `ga10b_bringup_inherit`; `drive_to_pmu_up` now sets the state directly. The tested function, `ga10b_bringup_address_space`, is kept |
+| `test_l2_evict_call_sites_pinned_to_minimal` (`:4174`) | counted the evict in `ga10b_bringup_inherit`; now pins the one per-dispatch call in `ga10b_bringup.c` (1, was 2) |
+| `test_phases_reject_wrong_state`, `test_phases_reject_null_bringup` (`:661`, `:686`) | their `ga10b_bringup_channel` calls (a §6.1 dead function) are gone (critic F2) |
+| `gpu_load_message_tests::every_message_is_nul_terminated` (`registry.rs`) | the pool-arm rows, which now return `None`, are gone |
+| `no_pool_no_program_says_cpu` (`registry.rs`, new on P2) | extended here with the `(0, 300)` assertions of `kexec_reports_per_op_staging` (see the Runtime table) |
