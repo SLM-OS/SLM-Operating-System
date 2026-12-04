@@ -701,7 +701,7 @@ Phase 3 entry items (integration critic, plus the known #1204 item):
 
 | Issue | Action |
 |---|---|
-| #1252 | rulings (issuecomment-7396093453); verdict comment posted after this section was committed (linked from the PR) |
+| #1252 | rulings (issuecomment-7396093453); verdict: parity holds (issuecomment-7404272655) |
 | #1329 | commented (skill change, evidence); left open |
 | #1339 | commented: boot-agnostic, cause; left open |
 | #1346 | filed: bulk send after a failed send transmits 0 bytes (P3) |
