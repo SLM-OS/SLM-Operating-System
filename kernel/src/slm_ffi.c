@@ -707,7 +707,7 @@ void slm_gpu_sched_dispatch_stats_reset(void)
  * Its verbs that submit work or use the shared cbuf and scratch slots
  * take this lock, staging and reading back inside it (#1111). Bring-up
  * and diagnostic verbs that change channel, page-table or engine state
- * don't: `test`, `run` (includes a smoke-test submit),
+ * don't: `test`,
  * `engine-clear` and `nvgpu cold`. They print, poll or allocate,
  * so they can't simply run under it. They're not meant to run alongside
  * FFI dispatch, and #1143 tracks them. */
@@ -1251,7 +1251,7 @@ int slm_gpu_recovery_get(uint32_t i, struct slm_gpu_recovery_rec *out)
 
 int slm_gpu_channel_recover(uint32_t why, uint64_t t_timeout_ns)
 {
-    if (!boot_source_is_uefi() || ga10b_cold_progress() < GA10B_COLD_CHANNEL) return -2;
+    if (ga10b_cold_progress() < GA10B_COLD_CHANNEL) return -2;
     /* One recovery at a time; a second caller finds the channel down. */
     if (__atomic_exchange_n(&g_rec_running, 1u, __ATOMIC_ACQUIRE) != 0u) return -1;
     uint64_t t0 = slm_get_time_ns();

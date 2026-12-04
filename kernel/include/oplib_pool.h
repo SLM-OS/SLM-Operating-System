@@ -46,8 +46,8 @@
 #define OPLIB_POOL_OFF_SCRATCH1 0x20000ull          /* slot 2 */
 #define OPLIB_POOL_OFF_SCRATCH2 0x30000ull          /* slot 3 */
 
-/* Self-allocated pools (`oplib_pool_stage_with_as`, the cold channel
- * and the kexec fallback) are sized to the library instead: SASS takes
+/* Self-allocated pools (`oplib_pool_stage_with_as`, the cold channel)
+ * are sized to the library instead: SASS takes
  * as many 64 KB slots as it needs from offset 0 and the three scratch
  * slots follow it. The scratch base is defined so that
  * `scratch_base + OPLIB_POOL_OFF_SCRATCH<N>` keeps working, i.e. it
@@ -134,8 +134,7 @@ size_t oplib_pool_blob_size(void);
 
 /* Stage the SASS region into the cold channel's VM (#1092): routes to
  * `oplib_pool_stage_with_as(oplib_cold_as())` while
- * `oplib_cold_active()`. `inst_block_phys` is ignored (kept for the
- * callers' signature).
+ * `oplib_cold_active()`.
  *
  * Idempotent: a call after a successful first call returns the cached
  * rc without re-allocating.
@@ -146,7 +145,7 @@ size_t oplib_pool_blob_size(void);
  *   -1 when no SLM-OS channel has the operator library attached
  *      (oplib_cold_attach), and on non-Jetson platforms.
  */
-int oplib_pool_stage_to_gpu(uint64_t inst_block_phys);
+int oplib_pool_stage_to_gpu(void);
 
 struct oplib_gpu_as;
 

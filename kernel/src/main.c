@@ -189,19 +189,6 @@ volatile uint32_t slmos_efi_prereloc_decision = SLMOS_PRERELOC_DECISION_NONE;
 void kernel_main(void *dtb)
 {
     slmos_ts_kernel_entry = slmos_read_counter();
-#if defined(PLATFORM_JETSON_ORIN_NANO) && defined(JETSON_REBOOT_CHECKPOINT)
-    /*
-     * CHECKPOINT TEST: Trigger immediate reboot via PSCI.
-     * If the Jetson reboots back to Linux, the kernel reached kernel_main().
-     * Enable by adding -DJETSON_REBOOT_CHECKPOINT to CFLAGS.
-     */
-    {
-        register uint64_t x0 __asm__("x0") = 0x84000009;  /* PSCI SYSTEM_RESET */
-        __asm__ volatile("smc #0" : "+r"(x0) :: "memory");
-        while(1) __asm__ volatile("wfi");
-    }
-#endif
-
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     /*
      * The exclusive monitor and the event register hold whatever the
@@ -451,9 +438,9 @@ void kernel_main(void *dtb)
      * On Tegra234 (Jetson Orin) the SCF L4 cache (4 MiB, 16-way, 8
      * slices — Orin TRM §5.2.1.2.1) sits between CCPLEX and DRAM
      * and isn't enumerated by CLIDR_EL1, so explicit set/way
-     * maintenance can't reach it. After kexec it still holds
-     * Linux's dirty data for the addresses we're about to use as
-     * free-list block heads. With MMU off + SCTLR.C=0, pmm_init's
+     * maintenance can't reach it. It can hold dirty data left by
+     * earlier boot software for the addresses we're about to use as
+     * free-list block heads (seen after kexec from Linux, #608). With MMU off + SCTLR.C=0, pmm_init's
      * pointer writes go directly to DRAM as Device-nGnRnE; once
      * mmu_enable later activates the data cache, the next load
      * fills L1 from L4's stale shadow, clobbering our free-list

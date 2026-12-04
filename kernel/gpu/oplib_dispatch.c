@@ -257,14 +257,15 @@ int slm_oplib_dispatch(struct ga10b_bringup *b,
     /* Build a single-element v7 ops array on the stack. The
      * dispatcher's per-op validity check
      * (`ga10b_pipeline_op_is_valid`) requires `qmd_gpu_va != 0` and
-     * `output_phys != 0` — those fields are MNIST helper-published
-     * sentinels that the v7 dispatch loop body doesn't actually use
-     * (the QMD slot is picked by `ga10b_qmd_pool_prepare`; the
-     * trailing semaphore is the only completion signal). Set them
-     * to a non-zero placeholder that the validity check passes.
-     * The QMD pool's GPU VA is always non-zero in v7 mode and is
-     * conveniently available — using it makes the placeholder
-     * obvious in dispatch logs ("qmd matches pool base"). */
+     * `output_phys != 0`. Those per-op fields are filled by the
+     * pipeline builders (MNIST, sched, eviction) but the v7 dispatch
+     * loop body doesn't use them (the QMD slot is picked by
+     * `ga10b_qmd_pool_prepare`; the trailing semaphore is the only
+     * completion signal). Set them to a non-zero placeholder that
+     * the validity check passes. The QMD pool's GPU VA is non-zero
+     * on the cold channel's v7 handoff (oplib_cold_attach gives a
+     * channel-only handoff a pool) and makes the placeholder obvious
+     * in dispatch logs ("qmd matches pool base"). */
     const struct ga10b_channel_handoff *h = ga10b_bringup_handoff();
     if (h == NULL || h->qmd_pool_gpu_va == 0) {
         /* Defensive: the inline dispatcher would still fail later

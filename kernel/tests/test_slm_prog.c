@@ -1185,7 +1185,7 @@ static void test_run_ok_and_patch(void)
  * bring-up stops at MNIST and the rest can't be reached. */
 static void test_unavailable_reason_names_the_cause(void)
 {
-    TEST_ASSERT_EQUAL_STRING(SLM_PROG_WHY_KEXEC, slm_prog_reason_for(false, true, false, false));
+    TEST_ASSERT_EQUAL_STRING(SLM_PROG_WHY_NOT_UEFI, slm_prog_reason_for(false, true, false, false));
     TEST_ASSERT_EQUAL_STRING(SLM_PROG_WHY_NO_SASS, slm_prog_reason_for(true, true, true, false));
     TEST_ASSERT_EQUAL_STRING(SLM_PROG_WHY_NO_SASS, slm_prog_reason_for(true, true, false, false));
     TEST_ASSERT_NOT_NULL(strstr(SLM_PROG_WHY_NO_SASS, "make oplib-shaders"));
@@ -1209,7 +1209,7 @@ static void test_unavailable_reason_names_the_cause(void)
         TEST_ASSERT_NULL(slm_prog_unavailable_reason());
     } else {
         TEST_ASSERT_EQUAL_INT(0, slm_prog_available());
-        TEST_ASSERT_EQUAL_STRING(SLM_PROG_WHY_KEXEC, slm_prog_unavailable_reason());
+        TEST_ASSERT_EQUAL_STRING(SLM_PROG_WHY_NOT_UEFI, slm_prog_unavailable_reason());
     }
 }
 

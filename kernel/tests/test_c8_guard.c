@@ -48,7 +48,7 @@ static void end(void)
 static void test_codes_are_distinct_and_classified(void)
 {
     const int codes[] = {
-        PCIE_C8_OK, PCIE_C8_REFUSED_NOT_POWERED, PCIE_C8_REFUSED_KEXEC,
+        PCIE_C8_OK, PCIE_C8_REFUSED_NOT_POWERED, PCIE_C8_REFUSED_NOT_UEFI,
         PCIE_C8_REFUSED_NO_BPMP, PCIE_C8_FAILED_BRINGUP, PCIE_C8_FAILED_LINK,
     };
     const unsigned n = sizeof(codes) / sizeof(codes[0]);
@@ -62,14 +62,14 @@ static void test_codes_are_distinct_and_classified(void)
         TEST_ASSERT_TRUE(strcmp("unknown", pcie_c8_strerror(codes[i])) != 0);
     }
     TEST_ASSERT_TRUE(pcie_c8_rc_is_refusal(PCIE_C8_REFUSED_NOT_POWERED));
-    TEST_ASSERT_TRUE(pcie_c8_rc_is_refusal(PCIE_C8_REFUSED_KEXEC));
+    TEST_ASSERT_TRUE(pcie_c8_rc_is_refusal(PCIE_C8_REFUSED_NOT_UEFI));
     TEST_ASSERT_TRUE(pcie_c8_rc_is_refusal(PCIE_C8_REFUSED_NO_BPMP));
     TEST_ASSERT_FALSE(pcie_c8_rc_is_refusal(PCIE_C8_FAILED_BRINGUP));
     TEST_ASSERT_FALSE(pcie_c8_rc_is_refusal(PCIE_C8_FAILED_LINK));
     TEST_ASSERT_FALSE(pcie_c8_rc_is_refusal(PCIE_C8_OK));
     TEST_ASSERT_TRUE(pcie_c8_rc_is_failure(PCIE_C8_FAILED_BRINGUP));
     TEST_ASSERT_TRUE(pcie_c8_rc_is_failure(PCIE_C8_FAILED_LINK));
-    TEST_ASSERT_FALSE(pcie_c8_rc_is_failure(PCIE_C8_REFUSED_KEXEC));
+    TEST_ASSERT_FALSE(pcie_c8_rc_is_failure(PCIE_C8_REFUSED_NOT_UEFI));
     TEST_ASSERT_FALSE(pcie_c8_rc_is_failure(PCIE_C8_OK));
     TEST_ASSERT_EQUAL_STRING("unknown", pcie_c8_strerror(-1));
 }
@@ -91,8 +91,8 @@ static void test_decide_table(void)
         int want;
         bool asks;
     } rows[] = {
-        { false, false, false, PCIE_C8_REFUSED_KEXEC,       false },
-        { false, true,  true,  PCIE_C8_REFUSED_KEXEC,       false },
+        { false, false, false, PCIE_C8_REFUSED_NOT_UEFI,       false },
+        { false, true,  true,  PCIE_C8_REFUSED_NOT_UEFI,       false },
         { true,  false, true,  PCIE_C8_REFUSED_NO_BPMP,     false },
         { true,  true,  false, PCIE_C8_REFUSED_NOT_POWERED, true  },
         { true,  true,  true,  PCIE_C8_OK,                  true  },
@@ -119,14 +119,14 @@ static void test_kexec_refuses_without_power_query_body(void)
     uint32_t p0 = pcie_c8_guard_test_refusals_printed;
 
     TEST_ASSERT_FALSE(pcie_c8_is_powered());
-    TEST_ASSERT_EQUAL_INT(PCIE_C8_REFUSED_KEXEC, pcie_c8_mmio_check());
+    TEST_ASSERT_EQUAL_INT(PCIE_C8_REFUSED_NOT_UEFI, pcie_c8_mmio_check());
     TEST_ASSERT_EQUAL_UINT(p0, pcie_c8_guard_test_refusals_printed);  /* quiet */
-    TEST_ASSERT_EQUAL_INT(PCIE_C8_REFUSED_KEXEC, pcie_c8_mmio_guard("test"));
+    TEST_ASSERT_EQUAL_INT(PCIE_C8_REFUSED_NOT_UEFI, pcie_c8_mmio_guard("test"));
     TEST_ASSERT_EQUAL_UINT(p0 + 1u, pcie_c8_guard_test_refusals_printed);
-    TEST_ASSERT_EQUAL_INT(PCIE_C8_REFUSED_KEXEC, pcie_c8_bringup_guard("test"));
+    TEST_ASSERT_EQUAL_INT(PCIE_C8_REFUSED_NOT_UEFI, pcie_c8_bringup_guard("test"));
     TEST_ASSERT_EQUAL_UINT(p0 + 2u, pcie_c8_guard_test_refusals_printed);
-    TEST_ASSERT_EQUAL_INT(PCIE_C8_REFUSED_KEXEC, pcie_c8_nic_boot_hook(true));
-    TEST_ASSERT_EQUAL_INT(PCIE_C8_REFUSED_KEXEC, pcie_c8_nic_boot_result());
+    TEST_ASSERT_EQUAL_INT(PCIE_C8_REFUSED_NOT_UEFI, pcie_c8_nic_boot_hook(true));
+    TEST_ASSERT_EQUAL_INT(PCIE_C8_REFUSED_NOT_UEFI, pcie_c8_nic_boot_result());
 
     TEST_ASSERT_EQUAL_UINT(q0, pcie_c8_guard_test_power_queries);
 }
@@ -185,7 +185,7 @@ static void test_guard_follows_c8_predicate_body(void)
                           pcie_c8_mmio_check());
     TEST_ASSERT_EQUAL(powered, pcie_c8_is_powered());
     set_boot(BOOT_SOURCE_DIRECT);
-    TEST_ASSERT_EQUAL_INT(PCIE_C8_REFUSED_KEXEC, pcie_c8_mmio_check());
+    TEST_ASSERT_EQUAL_INT(PCIE_C8_REFUSED_NOT_UEFI, pcie_c8_mmio_check());
     TEST_ASSERT_FALSE(pcie_c8_is_powered());
 }
 

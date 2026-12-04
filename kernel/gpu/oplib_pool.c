@@ -380,31 +380,20 @@ int oplib_pool_scratch_base(uint64_t *out_phys, uint64_t *out_gpu_va)
 
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 
-int oplib_pool_stage_to_gpu(uint64_t inst_block_phys)
+int oplib_pool_stage_to_gpu(void)
 {
     /* The channel is SLM-OS's own (the cold bring-up, #1088): stage
-     * into its VM. inst_block_phys is ignored. */
-    (void)inst_block_phys;
-    if (oplib_cold_active()) {
-        return oplib_pool_stage_with_as(oplib_cold_as());
+     * into its VM. The caller checks oplib_cold_active() first. */
+    if (!oplib_cold_active()) {
+        return -1;
     }
-    if (g_staged) {
-        return g_stage_rc;
-    }
-    /* No cold channel with the operator library attached
-     * (oplib_cold_attach): nothing to stage into. */
-    g_staged = true;
-    g_stage_rc = -1;
-    uart_puts("[oplib] stage_to_gpu: the operator library is not attached "
-              "to an SLM-OS channel (oplib_cold_attach) — not staging\n");
-    return -1;
+    return oplib_pool_stage_with_as(oplib_cold_as());
 }
 
 #else  /* !PLATFORM_JETSON_ORIN_NANO */
 
-int oplib_pool_stage_to_gpu(uint64_t inst_block_phys)
+int oplib_pool_stage_to_gpu(void)
 {
-    (void)inst_block_phys;
     /* Non-Jetson platforms have no GA10B GMMU. Staging is a no-op
      * stub; `oplib_pool_get_sass_gpu_va` will always return
      * NOT_AVAILABLE because g_sass_pool_gpu_va stays 0. */

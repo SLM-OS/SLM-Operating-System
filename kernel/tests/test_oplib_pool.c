@@ -131,7 +131,7 @@ void test_oplib_pool_stage_to_gpu_non_jetson_returns_minus_one(void)
 {
     /* On non-Jetson platforms the stub returns -1 (no GMMU available)
      * and the lookup stays NULL-returning. */
-    int rc = oplib_pool_stage_to_gpu(0xdeadbeefull);
+    int rc = oplib_pool_stage_to_gpu();
     TEST_ASSERT_EQUAL_INT(-1, rc);
     TEST_ASSERT_EQUAL_UINT64((uint64_t)0, oplib_pool_gpu_va_base());
 }

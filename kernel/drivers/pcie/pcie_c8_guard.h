@@ -41,9 +41,6 @@
 /* Refusals: nothing was attempted and no C8 register was touched. */
 #define PCIE_C8_REFUSED_NOT_POWERED  (-20)  /* UEFI boot, C8 not powered */
 #define PCIE_C8_REFUSED_NOT_UEFI     (-21)  /* not a UEFI boot (QEMU DIRECT) */
-/* The old name of -21, from when the non-UEFI Jetson boot was kexec
- * (#1252); kept for test_c8_guard.c. */
-#define PCIE_C8_REFUSED_KEXEC        PCIE_C8_REFUSED_NOT_UEFI
 #define PCIE_C8_REFUSED_NO_BPMP      (-22)  /* BPMP down: C8 cannot be powered */
 /* Failures: bring-up was attempted and did not complete. */
 #define PCIE_C8_FAILED_BRINGUP       (-23)  /* host init (clocks/resets/APPL) */

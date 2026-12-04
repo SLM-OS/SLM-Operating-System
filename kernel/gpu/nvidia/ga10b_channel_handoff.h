@@ -625,26 +625,6 @@ _Static_assert(offsetof(struct ga10b_pipeline_op_v7, barrier_count) == 76,
 int ga10b_validate_handoff(const struct ga10b_channel_handoff *h);
 
 /*
- * Pick the poll-target payload for `nvgpu launch-kernel`. v4 handoffs
- * carry a per-kernel `expected_payload`; v3 (and v4 handoffs where
- * the field is left zero) fall back to the caller-supplied default.
- *
- * `fallback` is typically GA10B_SMOKETEST_SEM_PAYLOAD (0xCAFE from
- * the write_cafe era) so existing v3 flows keep working even after
- * SLM-OS was taught to accept v4.
- *
- * Pure-logic — no MMIO, host-testable.
- */
-static inline uint32_t
-ga10b_pick_launch_payload(const struct ga10b_channel_handoff *h,
-                          uint32_t fallback)
-{
-    return (h->version >= 4u && h->expected_payload != 0u)
-           ? h->expected_payload
-           : fallback;
-}
-
-/*
  * Test whether a freshly-read poll value indicates the dispatched
  * kernel has completed.
  *

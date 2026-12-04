@@ -138,9 +138,6 @@ const char *slm_prog_unavailable_reason(void);
 const char *slm_prog_reason_for(bool uefi, bool library_empty, bool channel_up, bool attached);
 
 #define SLM_PROG_WHY_NOT_UEFI "no SLM-OS-built GPU channel (needs a UEFI-direct boot)"
-/* The old name, from when the non-UEFI Jetson boot was kexec (#1252);
- * kept for the tests that name it. */
-#define SLM_PROG_WHY_KEXEC  SLM_PROG_WHY_NOT_UEFI
 #define SLM_PROG_WHY_NO_SASS \
     "the operator library has no SASS: this kernel was built without nvcc " \
     "(run make oplib-shaders, then rebuild)"

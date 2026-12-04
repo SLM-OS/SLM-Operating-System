@@ -7175,13 +7175,8 @@ int cmd_nvgpu(int argc, char *argv[])
 
     if (strcmp(argv[1], "cold") == 0) {
         /* `nvgpu cold [step]` — cold bring-up after UEFI-direct boot
-         * (#1088). Runs every step up to `step` (default: all). The
-         * boot-source check is defensive: Jetson boots UEFI-direct only
-         * and refuses any other entry before this can run (#1252). */
-        if (!boot_source_is_uefi()) {
-            shell_puts("nvgpu cold: only after a UEFI-direct boot\r\n");
-            return -1;
-        }
+         * (#1088). Runs every step up to `step` (default: all). Every
+         * Jetson boot that reaches the shell is UEFI-direct (#1252). */
         if (argc >= 3 && strcmp(argv[2], "recover") == 0) {
             return nvgpu_cold_recover(argc, argv);
         }
@@ -7260,13 +7255,6 @@ int cmd_nvgpu(int argc, char *argv[])
         }
         rc = ga10b_bringup_acr(b_p);
         shell_printf("acr: rc=%d, state=%d\r\n", rc, (int)b_p->state);
-        return rc;
-    }
-
-    if (strcmp(argv[1], "run") == 0) {
-        int rc = ga10b_bringup_run(b_p);
-        shell_printf("run: rc=%d, state=%d, last_err_phase=%d\r\n",
-                    rc, (int)b_p->state, b_p->last_error_phase);
         return rc;
     }
 
@@ -7375,7 +7363,7 @@ int cmd_nvgpu(int argc, char *argv[])
                            "runs oplib_cold_attach)\r\n");
                 return -1;
             }
-            int rc = oplib_pool_stage_to_gpu(0);
+            int rc = oplib_pool_stage_to_gpu();
             if (rc < 0) {
                 shell_printf("oplib stage: rc=%d\r\n", rc);
                 return rc;
@@ -7778,7 +7766,7 @@ int cmd_nvgpu(int argc, char *argv[])
                          (unsigned long long)run.out_bytes);
             return 0;
         }
-        shell_puts("usage: nvgpu oplib [status | stage [<inst_hex>] | "
+        shell_puts("usage: nvgpu oplib [status | stage | "
                    "cold | wpool <MB> | vmrace [<rounds> [cpu] | stop] | "
                    "probe <op_kind> <tier> <dtype> | "
                    "dispatch-rmsnorm <n_rows> <n> | "
@@ -7807,7 +7795,7 @@ int cmd_nvgpu(int argc, char *argv[])
     shell_puts("usage: nvgpu [info | prepare | acr | test | "
               "engine-status | engine-clear | "
               "submit | submit-compute | launch-kernel | "
-              "run-mnist | fecs | gpccs | pmu | run | "
+              "run-mnist | fecs | gpccs | pmu | "
               "oplib [cold | wpool <MB> | ...] | "
               "weights-pool <status>]\r\n");
     return -1;
@@ -11353,7 +11341,6 @@ int cmd_c8(int argc, char *argv[])
     if (strcmp(sub, "status") == 0 || strcmp(sub, "asfound") == 0) {
         struct tegra_pcie_c8_result r;
         tegra_pcie_c8_last_result(&r);
-        shell_printf("  boot:        %s\r\n", boot_source_is_uefi() ? "UEFI-direct" : "direct (QEMU)");
         shell_printf("  powered:     %u  link_up: %u  msi_vec0_count: %u\r\n",
                     (unsigned)tegra_pcie_c8_is_powered(),
                     (unsigned)tegra_pcie_c8_link_is_up(), (unsigned)tegra_pcie_c8_msi_count());

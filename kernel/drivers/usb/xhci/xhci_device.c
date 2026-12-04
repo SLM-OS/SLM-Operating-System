@@ -88,7 +88,6 @@ static bool             xhci_ring_in_use[XHCI_DEV_MAX_RINGS];
  * before the first full-speed root device is opened. */
 static bool             xhci_fullspeed_power_cycle_once = true;
 
-static void xhci_try_power_cycle_port(uint8_t pidx, const char *why);
 static void xhci_build_input_ctx_for_address(struct xhci_device *d,
                                              const struct usb_device *dev,
                                              uintptr_t ep0_ring_phys);
@@ -188,9 +187,6 @@ static uint8_t xhci_active_port = 0xFF;  /* 0xFF = not yet located */
 static uint32_t xhci_active_portsc = 0;
 static uint32_t xhci_initial_portsc = 0;
 static enum usb_speed xhci_prereset_speed = USB_SPEED_UNKNOWN;
-static bool xhci_skip_next_port_reset = false;
-static bool xhci_force_connected_disabled_reset = false;
-static bool xhci_force_enabled_port_reset = false;
 
 static uint32_t xhci_ack_port_changes(uint8_t pidx, uint32_t portsc,
                                       const char *why);
@@ -633,7 +629,6 @@ bool xhci_hcd_port_status(uint8_t port, bool *connected, enum usb_speed *speed)
             INFO("xhci: fresh USB attach on PORTSC[%u]",
                  (unsigned)xhci_active_port);
             xhci_prereset_speed = s;
-            xhci_force_connected_disabled_reset = false;
         }
     }
 
@@ -815,30 +810,18 @@ int xhci_hcd_port_reset(uint8_t port)
     bool connected_enabled_u0 =
         (xhci_attach_state == XHCI_ATTACH_FRESH &&
          xhci_connected_enabled_u0_port(portsc));
-    bool connected_now = false;
-    enum usb_speed speed_now = USB_SPEED_UNKNOWN;
-    bool force_connected_disabled_reset =
-        connected_disabled && xhci_force_connected_disabled_reset;
-    bool force_enabled_port_reset = xhci_force_enabled_port_reset;
-
-    xhci_force_connected_disabled_reset = false;
-    xhci_force_enabled_port_reset = false;
-    (void)xhci_decode_portsc(portsc, &connected_now, &speed_now);
-
-    if (connected_enabled_u0 && !force_enabled_port_reset) {
+    if (connected_enabled_u0) {
         xhci_active_portsc = portsc;
         INFO("xhci: reusing already-enabled U0 PORTSC[%u] (0x%08x)",
              (unsigned)xhci_active_port, (unsigned)portsc);
         return 0;
     }
 
-    if (xhci_skip_next_port_reset ||
-        (connected_disabled && !force_connected_disabled_reset)) {
+    if (connected_disabled) {
         portsc = xhci_ack_port_changes(xhci_active_port, portsc,
                                        "connected-disabled reuse");
         portsc = xhci_resume_usb2_port_to_u0(xhci_active_port, portsc,
                                              "connected-disabled reuse");
-        xhci_skip_next_port_reset = false;
         xhci_active_portsc = portsc;
         uint32_t pls =
             (portsc & XHCI_PORTSC_PLS_MASK) >> XHCI_PORTSC_PLS_SHIFT;
@@ -848,22 +831,12 @@ int xhci_hcd_port_reset(uint8_t port)
                  (unsigned)xhci_active_port, (unsigned)portsc,
                  (unsigned)((portsc & XHCI_PORTSC_PED) ? 1u : 0u),
                  (unsigned)pls);
-        } else if (force_enabled_port_reset) {
-            INFO("xhci: forcing root-port reset on enabled PORTSC[%u] (0x%08x, pls=%u)",
-                 (unsigned)xhci_active_port, (unsigned)xhci_active_portsc,
-                 (unsigned)pls);
         } else {
             INFO("xhci: skipping root-port reset on connected-disabled PORTSC[%u] (0x%08x, pls=%u)",
                  (unsigned)xhci_active_port, (unsigned)xhci_active_portsc,
                  (unsigned)pls);
             return 0;
         }
-    }
-
-    if (force_connected_disabled_reset) {
-        INFO("xhci: forcing root-port reset on connected-disabled PORTSC[%u] (0x%08x)",
-             (unsigned)xhci_active_port, (unsigned)portsc);
-        xhci_try_power_cycle_port(xhci_active_port, "pre-reset stale-port");
     }
 
     uint8_t pidx = xhci_active_port;
@@ -997,37 +970,6 @@ static uint16_t xhci_ep0_max_packet(enum usb_speed s)
     case USB_SPEED_SUPER: return 512;
     default:              return 8;
     }
-}
-
-static void xhci_try_power_cycle_port(uint8_t pidx, const char *why)
-{
-    if (!XHCI_HCC1_PPC(xhci_caps_cached.hcc_params1)) {
-        return;
-    }
-
-    uint32_t portsc = xhci_op_r32(XHCI_OP_PORTSC(pidx));
-    if ((portsc & XHCI_PORTSC_PP) == 0) {
-        INFO("xhci: PORTSC[%u] power-cycle skipped (%s, pp=0, portsc=0x%08x)",
-             (unsigned)pidx, why ? why : "probe", (unsigned)portsc);
-        return;
-    }
-
-    uint32_t off = xhci_port_state_to_neutral(portsc) & ~XHCI_PORTSC_PP;
-    xhci_op_w32(XHCI_OP_PORTSC(pidx), off);
-    uint64_t start = timer_get_count();
-    uint64_t ticks = timer_get_frequency() / 20; /* 50 ms */
-    while (timer_get_count() - start < ticks) { }
-    uint32_t after_off = xhci_op_r32(XHCI_OP_PORTSC(pidx));
-
-    uint32_t on = xhci_port_state_to_neutral(after_off) | XHCI_PORTSC_PP;
-    xhci_op_w32(XHCI_OP_PORTSC(pidx), on);
-    start = timer_get_count();
-    while (timer_get_count() - start < ticks) { }
-    uint32_t after_on = xhci_op_r32(XHCI_OP_PORTSC(pidx));
-
-    INFO("xhci: PORTSC[%u] power-cycle (%s) 0x%08x -> off 0x%08x -> on 0x%08x",
-         (unsigned)pidx, why ? why : "probe",
-         (unsigned)portsc, (unsigned)after_off, (unsigned)after_on);
 }
 
 /*

@@ -484,30 +484,6 @@ int ga10b_bringup_probe_channel(uint32_t timeout_us, uint32_t *failed);
 #define GA10B_PROBE_PAYLOAD_HOST       0x1171A001u
 #define GA10B_PROBE_PAYLOAD_GR         0x1171A002u
 
-/* Size of the launch-kernel-with-semaphore pushbuffer in dwords.
- *
- * Extends GA10B_LAUNCH_KERNEL_PB_DWORDS (14) with a REPORT_SEMAPHORE
- * release tail (10 dwords: payload lower/upper, address lower/upper,
- * execute, each as a 1-method-1-data pair). Total: 24 dwords.
- *
- * The semaphore release on AMPERE_COMPUTE_B with default flags waits
- * for prior compute to drain and flushes L2 → DRAM before the release
- * write becomes visible. Reference: NVK's
- * `nvk_cmd_dispatch.c::nvk_dispatch_signal_semaphore` on Volta+
- * uses the same NVC7C0_REPORT_SEMAPHORE_EXECUTE encoding for kernel
- * completion (mesa-nvk_cmd_dispatch.c around the `OPERATION_RELEASE`
- * branch); the `STRUCTURE_SIZE_ONE_WORD` + default `FLUSH_DISABLE=0`
- * combination is what triggers the L2 flush.
- *
- * Using this instead of a value-sentinel poll on the kernel's output
- * buffer guarantees:
- *   - completion signal is independent of the kernel's output values
- *     (fixes the polling-zero deadlock for inputs whose sentinel cell
- *      computes to 0.0f, GH #372);
- *   - the full output reaches DRAM, not just the cells that happen
- *     to be in L2's writeback queue (fixes the 4 KB truncation, #390). */
-#define GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS 24u
-
 /* Byte offset within the channel-semaphore page used for per-op
  * completion releases. The launcher's gpu_write_handoff_v6 sets
  * `semaphore_phys = output_phys` (op 7's final-logits buffer); the
@@ -553,47 +529,14 @@ int ga10b_bringup_probe_channel(uint32_t timeout_us, uint32_t *failed);
  * in serial captures. */
 #define GA10B_SEMA_PRELAUNCH_PAYLOAD       0xCAFEBABEu
 
-/* Builder for the launch-kernel-with-semaphore pushbuffer. Same QMD
- * dispatch as ga10b_build_launch_kernel_pushbuffer, with a trailing
- * REPORT_SEMAPHORE release that fires `payload` to `sem_gpu_va` after
- * the GPU's compute pipeline has drained for this op.
- *
- * Caller must:
- *   1. Pre-clear the semaphore at sem_gpu_va to a known value
- *      (typically 0) before submission.
- *   2. After GP_PUT advances, poll the semaphore at the corresponding
- *      CPU phys for a value matching `payload` (or any non-zero if
- *      `payload` itself is non-zero and pre-clear was 0).
- *
- * `pb` must point at ≥ GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS uint32_t
- * slots. */
-uint32_t ga10b_build_launch_kernel_with_sema_pushbuffer(uint32_t *pb,
-                                                         uint64_t qmd_gpu_va,
-                                                         uint64_t sem_gpu_va,
-                                                         uint32_t payload);
-
 /* Phase 8: launch a pre-uploaded compute kernel.
  *
  * A v7 handoff (the cold channel's pipelines) dispatches its pipeline
- * ops. Otherwise it needs a v3 channel handoff with shader / QMD /
- * output pre-populated: it zeros the output buffer, posts the launch
- * pushbuffer, rings the doorbell, and polls output_phys for
- * GA10B_SMOKETEST_SEM_PAYLOAD. (The v5/v6 multi-op path for handoffs
- * a Linux launcher wrote went with Jetson kexec boot, #1252.)
- *
- * Returns 0 iff the kernel output reads back as the expected
- * payload. Returns -1 if:
- *   - `b` is NULL or state is not CHANNEL_OPEN / METHOD_ACCEPTED;
- *   - `g_handoff.version` is below 3 (v2 channel-only handoff —
- *     Phase 8 needs the v3 kernel-state extension);
- *   - `g_handoff.qmd_gpu_va` or `g_handoff.output_phys` is zero
- *     (v3 handoff is present but its kernel-launch fields were
- *     never populated);
- *   - the payload does not land at `output_phys` within the
- *     2 s poll timeout.
- * On payload-timeout the shared submit helper logs whether PBDMA
- * consumed the pushbuffer, so the caller can tell "GPU didn't see
- * our submit" from "GPU saw it but the shader didn't fire". */
+ * ops. Returns 0 when the pipeline completes; -1 if `b` is NULL, its
+ * state is not CHANNEL_OPEN / METHOD_ACCEPTED, the installed handoff
+ * is not v7 (a channel-only v2 handoff has nothing to launch), or the
+ * dispatch fails. (The v3/v4 single-shot and v5/v6 multi-op paths for
+ * handoffs a Linux helper wrote went with Jetson kexec boot, #1252.) */
 int ga10b_bringup_launch_kernel(struct ga10b_bringup *b);
 
 /* Inline dispatcher: fire a caller-supplied N-element ops_v7 array
@@ -609,13 +552,6 @@ int ga10b_bringup_launch_kernel(struct ga10b_bringup *b);
 int ga10b_dispatch_v7_pipeline_inline(struct ga10b_bringup *b,
                                        const struct ga10b_pipeline_op_v7 *ops_v7,
                                        uint32_t n);
-
-/*
- * Top-level runner. Walks phases 1–5 in order, then stops at phase 6
- * with -1: channels come from the cold bring-up (`nvgpu cold`), not
- * from this runner (the Linux-handoff channel step was removed, #1252).
- */
-int ga10b_bringup_run(struct ga10b_bringup *b);
 
 /*
  * Read the final pipeline op's output buffer into `out`. Used after a
