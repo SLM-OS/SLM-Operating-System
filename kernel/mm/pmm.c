@@ -1036,8 +1036,8 @@ static uint8_t get_block_state(uintptr_t addr)
  * from PMM_ALLOC_FAIL, writing block_state[] far outside the array. This
  * sequence produces #1207's signature in QEMU. It was not shown to occur
  * on jetson-nano-2, where the halt persisted with it fixed (3 of 20 suite
- * boots on the former kexec boot path). The head value is written only by free_list_add, so this test
- * is exact, and O(1).
+ * boots on the former kexec boot path). The head value is written only
+ * by free_list_add, so this test is exact, and O(1).
  */
 static bool is_buddy_free(uintptr_t buddy_addr, unsigned int order)
 {
@@ -1673,7 +1673,7 @@ void pmm_init(void)
      * If pmm_init runs BEFORE vmm_init while SCTLR.C=0, stale L4
      * cache lines left by earlier boot software can clobber the
      * freshly-written pointers and the next pop will fault (seen
-     * after kexec from Linux, issue #608).
+     * on the former Jetson kexec boot from Linux, issue #608).
      * Catching it here turns a confusing later page fault during
      * `slm load` into a clear, immediate panic that names the
      * exact cause, so a future caller-order regression doesn't

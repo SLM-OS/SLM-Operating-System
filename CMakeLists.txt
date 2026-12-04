@@ -1489,8 +1489,9 @@ if(PLATFORM STREQUAL "X86_64")
 else()
     # ARM64: -mgeneral-regs-only avoids FP register pollution
     # -fno-pie: bare-metal kernel at fixed address doesn't need PIE.
-    # PIE causes GOT-relative symbol lookups that fail after kexec on
-    # Jetson because the GOT page may not be cache-coherent.
+    # On the former Jetson kexec boot (removed in #1252), PIE's
+    # GOT-relative symbol lookups failed because the GOT page might not
+    # be cache-coherent.
     target_compile_options(slmos.elf PRIVATE -mgeneral-regs-only -fno-pie)
 endif()
 
