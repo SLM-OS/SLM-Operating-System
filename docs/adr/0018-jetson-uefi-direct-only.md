@@ -211,7 +211,7 @@ until #185 (SEC2 unlock) is answered (ADR 0010;
 
 | ID | Exempt | As applied |
 |---|---|---|
-| E1 | The kexec per-op weights pool and its staging | Deleted: the helper-published (v8 handoff) weights pool and its Copy Engine bounce staging in `oplib_weights_pool.c` (the file keeps only the cold-channel pool, `oplib_cold_wpool()`, staged by CPU memcpy and clean), the `kexec_as_*` / `stage_into_helper_region` branches of `oplib_pool.c`, the kexec branches of `oplib_dispatch.c`, and the per-op staging messages and pool arms of `gpu_load_message` (`runtime/src/slm/registry.rs`). `ForwardPath::PerOp` is **kept** (user, 2026-12-04, D7): `Session::open` starts every session on it (`runtime/src/slm/session.rs`) and only `slm launch` (`choose_path`) moves a session to Program or Cpu; on UEFI its RMSNorm and GQA go to the GPU through the cold-channel operator library (the Phase 2b R4 golden path, 80/80). Its doc comment describes that path. |
+| E1 | The kexec per-op weights pool and its staging | Deleted: the helper-published (v8 handoff) weights pool and its Copy Engine bounce staging in `oplib_weights_pool.c` (the file keeps only the cold-channel pool, `oplib_cold_wpool()`, staged by CPU memcpy and clean), the `kexec_as_*` / `stage_into_helper_region` branches of `oplib_pool.c`, the kexec branches of `oplib_dispatch.c`, and the per-op staging messages and pool arms of `gpu_load_message` (`runtime/src/slm/registry.rs`). With the pool arms gone, `gpu_load_message` prints nothing for staged tensors without a GPU program (test `staged_without_program_says_nothing`); that case is not reachable on a UEFI boot where the program backend is available (P2 critic round 1, `docs/archive/structural/sunset-3/critic/P2-r1.md`, "Behaviour changes" item 8). `ForwardPath::PerOp` is **kept** (user, 2026-12-04, D7): `Session::open` starts every session on it (`runtime/src/slm/session.rs`) and only `slm launch` (`choose_path`) moves a session to Program or Cpu; on UEFI its RMSNorm and GQA go to the GPU through the cold-channel operator library (the Phase 2b R4 golden path, 80/80). Its doc comment describes that path. |
 | E2 | Channel-preserving inherit and the Linux GPU helpers | Deleted (section 1). |
 | E3 | `nvgpu inherit`, `channel`, `instdump`, `rebuild-gmmu`, `runlist-dump`, `fecs-stop-restart`, `fecs-newctx`, `fecs-forcectx`, `gmmu *`, `ce smoke`, `weights-pool smoke`, non-cold `oplib stage` | Deleted with their usage strings in `kernel/src/shell_sys.c`; `help.c` had no entries for them. `nvgpu oplib stage` loses only its non-cold arm (and its `<inst_hex>` argument; the usage is `stage`) and stays for the cold channel. Also deleted: `nvgpu oplib prep-rmsnorm`, which refused on a local handoff and so could only run on a kexec channel (`docs/archive/structural/sunset-3/P2/residue.md`; `dispatch-rmsnorm` is the cold-channel verb), and `nvgpu run`, which could only stop at phase 6 with -1 (section 1). Every other `nvgpu` verb stays; examples of the cold-channel diagnostic surface are `nvgpu cold [step\|recover\|race\|check]`, `nvgpu oplib cold`, `nvgpu oplib smoke`, `nvgpu oplib stage` and `nvgpu weights-pool status`. |
 | E4 | xHCI slot-1/slot-3 adoption, DCBAA inherit, STALE state (#309) | Deleted, with the BSR=1 path of `device_open`: `ADDRESS_DEVICE` always uses BSR=0 (`xhci_device.c`; the `cold_address` variable is gone) and the initial attach state is `XHCI_ATTACH_WAIT_RECONNECT`. `NC_MEM_RESERVED_BYTES` shrinks from `0x5000` to `0x1000` on Jetson, the same one page as Pi 5 (`ncmem.h`/`ncmem.c`, pinned by `test_vmm.c`). Three of these deletions change UEFI-direct behaviour, because the code also ran there: `xhci_scrub_inherited_slots` (called unconditionally from `xhci_init`, it sent DISABLE_SLOT for slots a cold controller never enabled) is gone; the once-flag adoption of a full-speed root device on port 7 (`xhci_try_adopt_inherited_slot`, which used the slot-3 mirror pages in the NC prefix) is gone, so that device gets its contexts from `ncmem_alloc` like any other; and a device found only by the fallback port scan in `xhci_hcd_port_status` is enumerated on that call instead of waiting for a replug (#309's STALE state is gone). |
@@ -382,8 +382,17 @@ and `xhci_try_power_cycle_port` in `xhci_device.c`; the v3/v4 path and
 - Console lines that a Jetson UEFI-direct boot printed and no longer
   prints, because their file `ga10b_handoff_reserve.c` is deleted: the
   `[ga10b-l2-early] UEFI-direct boot: no inherited GPU L2, ...` skip line
-  and the `[ga10b-reserve]` lines. Console output on Pi 5, QEMU and x86-64
-  is unchanged (section 2).
+  and the `[ga10b-reserve]` lines.
+- Off Jetson, the boot banner and its place are unchanged on Pi 5, QEMU
+  and x86-64 (section 2). The only console text changes off Jetson are
+  the relabelled non-UEFI C8 guard strings of section 1 ("refused: not a
+  UEFI boot ..." and "rj45: not a UEFI boot: ..." in place of "kexec
+  boot", `kernel/drivers/pcie/pcie_c8_guard.c`, printed on QEMU DIRECT)
+  and the reworded `pmm.c` panic text.
+- The two free-list panic strings in platform-generic `kernel/mm/pmm.c`
+  no longer blame "stale cache from kexec": they read "free-list pointers
+  overwritten after pmm_init wrote them (stale cache lines or DMA);
+  vmm_init must run before pmm_init".
 - A Jetson loaded any other way (kexec from SD Linux, for example) prints
   the refusal line and halts; the SD Linux on the boards remains reachable
   through the firmware (F11, `docs/deploy/jetson-uefi-direct.md`).
