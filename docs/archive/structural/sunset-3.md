@@ -231,6 +231,45 @@ block on** and asks that the integration step fix them with a note. By the
 and the four optional nits in a separate commit on the integration
 branch, and the integration critic checks them (see Dissent).
 
+### Integration (orchestrator)
+
+Merged into `kexec-sunset/phase-3` in order, one merge commit each:
+- P1 `df3efc42` → `73939038`;
+- P2 `1ed399b7` → `dece724e` (conflict: the `boot_source.h` comment, taken from P2);
+- P3 `5e97e512` → `be7ade19` (clean);
+- P4 `1844aea4` → `bb7fd1b4` (Makefile: both sides deleted adjacent targets, so both are dropped);
+- P5 `c7dc7382` → `996e1922` (conflicts: `docs/testing.md:251` taken from P3; the two `shell_sys.c` comment hunks taken from P5).
+
+`a8ebc124` is the orchestrator's fix commit:
+- P2 round 4's six passages and four nits (comments only);
+- ADR 0018 §7, which now says the per-op timing is deleted, not kept.
+
+Deferred checks at `a8ebc124`:
+- No Makefile `REBOOT_ON_NOOP`.
+- `help.c` doesn't list `nvgpu run`. Its `run` entry is the program runner.
+- No live doc names the deleted sema builder; only the ADR cites it as deleted.
+- `networking.md` has no STALE test rows. The one remaining STALE mention describes the live state machine.
+- Root `CLAUDE.md` has the "UART LSR Barrier" label, which `camrtc.c` and `uart_tegra.c` cite.
+- `testing.md` describes kexec only as removed.
+- P4.3 over the whole tree: 0 hits in code for every deleted script name except the GPU helper names. Those remain only as dated provenance notes ("removed with Jetson kexec boot (#1252); line references are to them at 2d6d4d01") and as the version field notes in `ga10b_channel_handoff.h`, both accepted by the P2 critic.
+
+Bar at `a8ebc124`, run sequentially under `nice -n 10`. All commands exit 0.
+
+| Command | Result |
+|---|---|
+| `make test` (QEMU ARM64, default 120 s cap, first run) | PASSED |
+| `make test PLATFORM=X86_64` | PASSED |
+| `make runtime-test` | 313 / 0 / 10 and 333 / 0 / 10 (passed / failed / ignored) |
+| `make test-ga10b-bringup` | all OK |
+| `make test-qemu-uefi` | PASS: in-place, relocated, fallback, RNG, model delivery. The first try exited 2 because the bar had cleaned the QEMU_VIRT kernel (a script ordering issue); after `make kernel` it passed. |
+| `make test-jetson-uefi-layout` | All checks passed |
+| `make check-braces BRACES_BASE=2d6d4d01` | 0 violations, 0 unparsed |
+| `make check-jetson-entry-order` | 0 |
+| `make kernel` JETSON_ORIN_NANO / RASPI5 | 0 / 0 |
+| `make kernel-kexec` / `kernel-bzimage` X86_64 | 0 / 0 |
+| `make kexec-verify PLATFORM=X86_64` | ALL 23 checks passed (script unchanged from the benchmark; root CLAUDE.md's "29-check" is stale and outside this run's scope) |
+| CI build-matrix run 47360584405 (`workflow_dispatch` on the branch) | success, 121 of 121 jobs |
+
 ## Dissent
 
 (Every point where a critic and a builder, or the integration critic and
