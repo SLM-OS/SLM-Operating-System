@@ -66,8 +66,13 @@ The removal follows `parity-0.md` §6.1-§6.2; the kernel deletions include
 `ga10b_ce.c`/`.h`, `ga10b_gmmu.c` (its one live helper,
 `ga10b_phys_in_dram`, moves unchanged into `ga10b_bringup.c`), the
 `ga10b_bringup_inherit` / handoff-scan / `ga10b_bringup_channel*` family,
-the inherit arm of `ensure_bringup` in `kernel/src/slm_ffi.c`,
-`slm_gpu_handoff_v1_t`, the xHCI slot-1/slot-3 adoption and STALE state
+the inherit arm of `ensure_bringup` and the weak
+`slm_gpu_get_handoff_phys` in `kernel/src/slm_ffi.c`,
+`slm_gpu_handoff_v1_t` (`kernel/include/gpu_handoff.h` stays for the
+`SLM_GPU_OP_*`, tier and dtype enums), the runtime handoff parser
+(`Handoff`, `HandoffHeader`, `try_from_kernel` and the
+`slm_gpu_get_handoff_phys` FFI shim in `runtime/src/inference/gpu_slm.rs`),
+the xHCI slot-1/slot-3 adoption and STALE state
 (`xhci.c`, `xhci_device.c`, `xhci_xfer.c`, `xhci_attach.h`,
 `xhci_slot3_handoff.h`), and the `JETSON_XHCI_REBOOT_ON_NOOP` CMake option.
 Also deleted from `ga10b_bringup.c`: the `!local` ctxsw kick in
@@ -77,20 +82,26 @@ of the #844 recovery, which ran only on an inherited channel), the CHRAM
 dump call, the FECS probe helpers, the weights-pool accessors, and the
 #1344 pre-v7 (v5/v6) launch path.
 With `ga10b_bringup_channel` gone, the phased bring-up
-`ga10b_bringup_run` (shell `nvgpu run`) stops at phase 6 and returns -1
-("no channel to open"): GPU channels come only from the cold bring-up
-(`ga10b_cold.c`, `nvgpu cold`).
+`ga10b_bringup_run` could only stop at phase 6 with -1 ("no channel to
+open"), so its shell verb `nvgpu run` is deleted (section 5, E3): GPU
+channels come only from the cold bring-up (`ga10b_cold.c`, `nvgpu cold`).
 
 Every cold gate that was conditional on `boot_source_is_uefi()` on Jetson
 is unconditional on Jetson, in its existing place in the boot order: the
 EMC floor (`emc_hold_boot_begin()` after `bpmp_init` in `kernel_main`,
 #1161), the GA10B cold run (`ga10b_cold_run()` loop in `kernel_main`,
 #1088), the XUSB cold bring-up (`xusb_t234_cold_bringup()` in `xhci_init`,
-#1084), and the cold-pipeline arm of `ensure_bringup`
+#1084), the cold USB2 port pick in `xhci_hcd_port_status`
+(`kernel/drivers/usb/xhci/xhci_device.c`, which loses its
+`&& boot_source_is_uefi()`), and the cold-pipeline arm of `ensure_bringup`
 (`ensure_bringup_cold`, #1092; `ensure_bringup` is Jetson-only code, and
-with the inherit arm gone its cold arm is a plain `else`). The refusal (section 2) is what makes this
-safe: no Jetson boot gets past `kernel_main`'s first lines with any other
-boot source.
+with the inherit arm gone its cold arm is a plain `else`). The refusal
+(section 2) is what makes this safe: no Jetson boot gets past
+`kernel_main`'s first lines with any other boot source. For the same
+reason the remaining Jetson-only `boot_source_is_uefi()` checks, which no
+supported boot can fail, are deleted: in `slm_gpu_channel_recover`
+(`kernel/src/slm_ffi.c`), in `nvgpu cold` and in the `c8` status label
+(`kernel/src/shell_sys.c`).
 
 The camera I2C, C8/NIC and SLM GPU program checks keep their DIRECT arms
 (and `tegra_i2c_cam_boot_hook` and `tegra_pcie_c8_boot_hook` keep their
@@ -131,13 +142,17 @@ use them. `TEGRA_I2C_ERR_NOT_POWERED` (-6), `IMX219_ERR_BUS_WEDGED` (-7),
   supported boot prints the banner where it always has, after
   `dtb_parse`, so console output on Pi 5, QEMU and x86-64 is unchanged.
 - **What has run before it on a Jetson boot:** `boot.S` (EL2/VHE setup,
-  the SPAN/PAN fix-up of section 6, the DAIF mask at `primary_cpu`, BSS
-  clear, stack); in `kernel_main`, CLREX/SEVL/WFE (CPU-local) and the
-  Tegra watchdog disable (two MMIO writes to `WDT_BASE`); and
-  `uart_init()` on UARTC. Nothing else. The watchdog disable stays before
+  the generic-timer disable, the SPAN/PAN fix-up of section 6, the DAIF
+  mask at `primary_cpu`, BSS clear, stack); in `kernel_main`, the
+  boot-time counter stamp (`slmos_ts_kernel_entry = slmos_read_counter()`),
+  CLREX/SEVL/WFE (CPU-local) and the Tegra watchdog disable (two MMIO
+  writes to `WDT_BASE`); and `uart_init()` on UARTC. Nothing else. (The
+  kexec-era `JETSON_REBOOT_CHECKPOINT` build option, a PSCI SYSTEM_RESET
+  at the top of `kernel_main`, is deleted, so no build issues a PSCI call
+  before the refusal.) The watchdog disable stays before
   the refusal so that a refused boot stays halted instead of being reset
   120 s later by a watchdog Linux armed.
-- **On refusal:** exactly one line,
+- **On refusal:** the banner, then exactly one refusal line,
   `unsupported entry: Jetson boots UEFI-direct only (boot source: <direct load|unknown N>); halting`,
   where `N` is the raw `slmos_boot_source` value, then DAIF is masked and
   the CPU loops on `wfe` forever. No PSCI call, no reset, no other MMIO.
@@ -147,7 +162,8 @@ use them. `TEGRA_I2C_ERR_NOT_POWERED` (-6), `IMX219_ERR_BUS_WEDGED` (-7),
   `make check-cam-i2c-cold-order`, fails unless the refusal in
   `kernel_main` comes after `uart_init()` and before `dtb_parse`. It is a
   prerequisite of `make test`.
-- **QEMU test:** a QEMU-suite test of `boot_entry_supported_on` over
+- **QEMU test:** `kernel/tests/test_boot_entry.c` (`test_suite_boot_entry`)
+  tests `boot_entry_supported_on` over
   {`BOOT_SOURCE_DIRECT`, `BOOT_SOURCE_UEFI`, 0, 3, `0xFFFFFFFF`} for both
   values of `jetson`, plus an assertion that
   `boot_entry_supported(slmos_boot_source)` holds on the running boot (QEMU
@@ -161,7 +177,7 @@ firmware, x86-64 Multiboot2, and the x86-64 kexec lab harness.
 `BOOT_SOURCE_UEFI` means `efi_stub_entry` ran: Jetson, and QEMU UEFI
 (`make test-qemu-uefi`). On Jetson, DIRECT is refused (section 2).
 `boot_source_is_uefi()` stays for the QEMU DIRECT arms of section 1 and for
-the boot-source log line.
+the boot-source log line; the Jetson-only checks are deleted (section 1).
 
 ### 4. x86-64 is unchanged
 
@@ -182,9 +198,9 @@ until #185 (SEC2 unlock) is answered (ADR 0010;
 |---|---|---|
 | E1 | The kexec per-op weights pool and its staging | Deleted: the helper-published (v8 handoff) weights pool and its Copy Engine bounce staging in `oplib_weights_pool.c` (the file keeps only the cold-channel pool, `oplib_cold_wpool()`, staged by CPU memcpy and clean), the `kexec_as_*` / `stage_into_helper_region` branches of `oplib_pool.c`, the kexec branches of `oplib_dispatch.c`, and the per-op staging messages and pool arms of `gpu_load_message` (`runtime/src/slm/registry.rs`). `ForwardPath::PerOp` is **kept** (user, 2026-12-04, D7): `Session::open` starts every session on it (`runtime/src/slm/session.rs`) and only `slm launch` (`choose_path`) moves a session to Program or Cpu; on UEFI its RMSNorm and GQA go to the GPU through the cold-channel operator library (the Phase 2b R4 golden path, 80/80). Its doc comment describes that path. |
 | E2 | Channel-preserving inherit and the Linux GPU helpers | Deleted (section 1). |
-| E3 | `nvgpu inherit`, `channel`, `instdump`, `rebuild-gmmu`, `runlist-dump`, `fecs-stop-restart`, `fecs-newctx`, `fecs-forcectx`, `gmmu *`, `ce smoke`, `weights-pool smoke`, non-cold `oplib stage` | Deleted with their help entries. Also deleted: `nvgpu oplib prep-rmsnorm`, which refused on a local handoff and so could only run on a kexec channel (`docs/archive/structural/sunset-3/P2/residue.md`); `dispatch-rmsnorm` is the cold-channel verb. `nvgpu cold [step\|recover\|race\|check]`, `nvgpu oplib cold`, `nvgpu oplib smoke` and `nvgpu weights-pool status` (the cold pool) stay as the GPU diagnostic surface. |
+| E3 | `nvgpu inherit`, `channel`, `instdump`, `rebuild-gmmu`, `runlist-dump`, `fecs-stop-restart`, `fecs-newctx`, `fecs-forcectx`, `gmmu *`, `ce smoke`, `weights-pool smoke`, non-cold `oplib stage` | Deleted with their usage strings in `kernel/src/shell_sys.c`; `help.c` had no entries for them. `nvgpu oplib stage` loses only its non-cold arm and stays for the cold channel. Also deleted: `nvgpu oplib prep-rmsnorm`, which refused on a local handoff and so could only run on a kexec channel (`docs/archive/structural/sunset-3/P2/residue.md`; `dispatch-rmsnorm` is the cold-channel verb), and `nvgpu run`, which could only stop at phase 6 with -1 (section 1). Every other `nvgpu` verb stays; examples of the cold-channel diagnostic surface are `nvgpu cold [step\|recover\|race\|check]`, `nvgpu oplib cold`, `nvgpu oplib smoke`, `nvgpu oplib stage` and `nvgpu weights-pool status`. |
 | E4 | xHCI slot-1/slot-3 adoption, DCBAA inherit, STALE state (#309) | Deleted, with the BSR=1 path of `device_open`: `ADDRESS_DEVICE` always uses BSR=0 (`xhci_device.c`; the `cold_address` variable is gone) and the initial attach state is `XHCI_ATTACH_WAIT_RECONNECT`. `NC_MEM_RESERVED_BYTES` shrinks from `0x5000` to `0x1000` on Jetson, the same one page as Pi 5 (`ncmem.h`/`ncmem.c`, pinned by `test_vmm.c`). Three of these deletions change UEFI-direct behaviour, because the code also ran there: `xhci_scrub_inherited_slots` (called unconditionally from `xhci_init`, it sent DISABLE_SLOT for slots a cold controller never enabled) is gone; the once-flag adoption of a full-speed root device on port 7 (`xhci_try_adopt_inherited_slot`, which used the slot-3 mirror pages in the NC prefix) is gone, so that device gets its contexts from `ncmem_alloc` like any other; and a device found only by the fallback port scan in `xhci_hcd_port_status` is enumerated on that call instead of waiting for a replug (#309's STALE state is gone). |
-| E5 | Kexec mitigations | The L2 early flush (`ga10b_kexec_l2_flush_early`) and the GPU handoff reserves (`ga10b_kexec_handoff_register_reserves`) are deleted with `ga10b_handoff_reserve.c`. The SPAN/PAN fix-up is kept as a boot invariant (section 6, D3). The watchdog disable is kept (section 7). |
+| E5 | Kexec mitigations | The L2 early flush (`ga10b_kexec_l2_flush_early`) and the GPU handoff reserves (`ga10b_kexec_handoff_register_reserves`) are deleted with `ga10b_handoff_reserve.c`. The SPAN/PAN fix-up is kept as a boot invariant (section 6, D3). The watchdog disable, the generic-timer disable, the UARTC LSR `dsb sy` and the early-UART skip are kept (section 7). |
 | E6 | Selecting a capped power mode | Exempt from the parity bar; #1316 stays open as a feature item. |
 | E7 | HMMA for the MNIST FC layer | Exempt from the parity bar; #1315 stays open as a performance item. |
 
@@ -233,7 +249,8 @@ because SLM-OS reads user pointers directly from kernel code (no
 copy_from_user, #29), so the PAN state must be SLM-OS's own decision, not
 whatever the firmware that ran before left: a firmware that entered with
 SPAN=0 would bring #1079 back, and every syscall would fault on CPU 0.
-Cost: four instructions on one CPU. The comment states the invariant and
+Cost: five instructions on one CPU (`mrs`, `orr`, `msr sctlr_el1`,
+`msr pan`, `isb`; `step0-decisions.md` D3 counted four). The comment states the invariant and
 cites #1079 as history.
 
 **D4. The MPIDR boot-CPU check stays skipped on Jetson.**
@@ -252,10 +269,11 @@ on MPIDR 0 is assumed, not measured; nothing depends on it.
 Both paths used these, and they stay (`parity-0.md` §6.1 "Keep" rows);
 comments that cited kexec are reworded, code is unchanged:
 
-- `struct ga10b_channel_handoff`, `ga10b_validate_handoff`,
-  `ga10b_v7_validate_handoff`, `ga10b_bringup_install_handoff`,
-  `ga10b_bringup_handoff`, `ga10b_bringup_handoff_is_local`
-  (`kernel/gpu/nvidia/ga10b_bringup.c`): the cold path builds local
+- `struct ga10b_channel_handoff` and `ga10b_v7_validate_handoff` (a static
+  inline) in `kernel/gpu/nvidia/ga10b_channel_handoff.h`;
+  `ga10b_validate_handoff`, `ga10b_bringup_install_handoff`,
+  `ga10b_bringup_handoff` and `ga10b_bringup_handoff_is_local` in
+  `kernel/gpu/nvidia/ga10b_bringup.c`: the cold path builds local
   handoffs and installs them through these.
 - `tegra234_cpufreq_sync_to_boot_cpu()` (`kernel/drivers/tegra_cpufreq.c`,
   called from `smp_init`): after UEFI-direct boot it moves PSCI-booted
@@ -270,6 +288,15 @@ comments that cited kexec are reworded, code is unchanged:
   runs on it; UARTC is configured before SLM-OS starts.
 - The Tegra watchdog disable in `kernel_main`: harmless when no watchdog
   runs, and it keeps a refused boot halted (section 2).
+- The generic-timer disable in `boot.S` (`cntp_ctl_el0`, `cntv_ctl_el0`,
+  `cnthp_ctl_el2` cleared): no compare value left by the firmware that ran
+  before can fire before SLM-OS installs its vectors.
+- The `dsb sy` before each UARTC LSR read (`kernel/drivers/uart_tegra.c`):
+  without it a speculative MMIO read can return a stale LSR, and the
+  barrier costs nothing on a correct read.
+- The early-UART debug skip on Jetson in `boot.S` (`real_start`): the C
+  `uart_init()` is the first UART access on Jetson, and nothing needs an
+  earlier one.
 - CLREX/SEVL/WFE in `kernel_main`: a CPU-local reset of the exclusive
   monitor and event register, independent of what ran before.
 - The DAIF mask at `primary_cpu` (`msr daifset, #0xF`): exceptions stay
@@ -331,6 +358,11 @@ reached; removing them was not part of the parity-0 §6.1 list):
 - The ~50 ms DRAM handoff scan in `ga10b_handoff_reserve.c` (one walk of
   the 4 GB IOVMM range, run on every boot including UEFI-direct,
   `parity-0.md` B5) is gone from every boot.
+- Console lines that a Jetson UEFI-direct boot printed and no longer
+  prints, because their file `ga10b_handoff_reserve.c` is deleted: the
+  `[ga10b-l2-early] UEFI-direct boot: no inherited GPU L2, ...` skip line
+  and the `[ga10b-reserve]` lines. Console output on Pi 5, QEMU and x86-64
+  is unchanged (section 2).
 - A Jetson loaded any other way (kexec from SD Linux, for example) prints
   the refusal line and halts; the SD Linux on the boards remains reachable
   through the firmware (F11, `docs/deploy/jetson-uefi-direct.md`).
