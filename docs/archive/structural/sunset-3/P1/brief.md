@@ -45,7 +45,11 @@ dated user decision.
    accepted as exemptions; E6 (power mode, #1316) and E7 (MNIST HMMA,
    #1315) accepted as exemptions from the parity bar, and their issues stay
    open as feature items; #1253 does not block the sunset. #1314 (E1) was
-   closed as not planned.
+   closed as not planned. **E1 as applied (D7, user 2026-12-04):** E1 is
+   the kexec per-op weights pool and its staging; `ForwardPath::PerOp`
+   (the per-op operator-library path on the cold channel, which
+   `Session::open` starts on and the golden tests use) is kept. State
+   that correction to parity-0 §6.1.
 6. **Phase 2 rulings** (user, 2026-12-03, recorded on #1252):
    - #1338 was a parity blocker (closed by #1345).
    - #1145, #1341 and #1340 are not parity blockers: they are UEFI-only
