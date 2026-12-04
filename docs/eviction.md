@@ -729,8 +729,9 @@ and both GPU toggles on:
 **GPU dispatch latency (#965, 2026-10-30; measured on the kexec path, removed in ADR 0018).** `eviction stats` reports
 the wall time of each GPU-served dispatch (`GPU dispatch time`), from
 the try-lock through the output read, which is the span run with IRQs
-masked. It also shows the per-op split of the last pipeline dispatch
-(`Last pipeline ops:`; each op is timed to its drain-waiting semaphore).
+masked. At the time it also showed the per-op split of the last pipeline
+dispatch (`Last pipeline ops:`, each op timed to its drain-waiting
+semaphore; the per-op timing was removed in #1252).
 The numbers are from jetson-nano-2 with the default helpers preserved
 and 64-candidate decisions (`bench eviction-e2e --policy mlp`):
 
