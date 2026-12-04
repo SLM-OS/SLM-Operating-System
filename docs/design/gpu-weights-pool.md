@@ -22,6 +22,8 @@ in #1252 (exemption E1); the sections marked "kexec path" describe it.
 
 ## The problem this fixes
 
+*As written in May 2026, on the kexec path (removed in #1252).*
+
 PR #762 wired the first hybrid-forward call site (RMSNORM) through the
 GPU operator library. The pattern works because RMSNORM's input is
 small — a single 3 KB activation row — and copying it through a
@@ -44,7 +46,7 @@ that have to land on the GPU for the SLM-on-GPU demo to be worth
 running.
 
 The blocker is shared across all three: **the GPU cannot read CPU-heap
-memory directly**. Today's only GPU-readable region is the
+memory directly**. The only GPU-readable region then was the
 helper-staged 1 MB SASS pool — too small for weights, and the wrong
 addressing model (slot-allocated scratch) for stable per-tensor VAs.
 
@@ -266,7 +268,7 @@ CPU per call.
 
 | PR | Scope | Lines (est) |
 |---|---|---:|
-| **W1** | Helper `--weights-pool-size` arg + handoff `weights_pool_*` fields + SLM-OS-side accessors | ~250 |
+| **W1** | Helper `--weights-pool-size` arg + handoff `weights_pool_*` fields + SLM-OS-side accessors (kexec path, removed in #1252; the cold channel sizes the pool with `nvgpu oplib wpool`) | ~250 |
 | **W2** | `slm_runtime_stage_weight` C FFI + Rust `LoadedSlm::stage_tensor_to_gpu` + `gpu_tensor_map` | ~200 |
 | **W3** | `slm load` populates `gpu_tensor_map` for the SLM tensor set | ~150 |
 | **W4** | EMBEDDING hybrid (FFI shim + Rust backend method + forward.rs `embedding_lookup_hybrid`) | ~250 |
@@ -349,9 +351,9 @@ multi-op-on-GPU is a future arc once the per-op hybrids are all live.
   conservative page-aligned everything-else) so per-tensor offsets
   decode correctly under the GPU's GMMU view. Trivial implementation;
   pinned here so W2 doesn't ship an unaligned bump pointer.
-- **Helper backward compatibility**: production SLM-OS deployments
-  using the old helper without `--weights-pool-size` see
-  `weights_pool_size = 0`, fall through to CPU. ✓ safe.
+- **Helper backward compatibility** (kexec path, removed in #1252): SLM-OS
+  deployments using the old helper without `--weights-pool-size` saw
+  `weights_pool_size = 0` and fell through to CPU. ✓ safe.
 - **Pool exhaustion**: bump allocator, no free; user can't load two
   models that exceed the pool. Acceptable for the v8 cut; multi-model
   needs a real allocator (out of scope).
@@ -364,9 +366,9 @@ multi-op-on-GPU is a future arc once the per-op hybrids are all live.
   cache_clean_range issued before first GPU dispatch. GPU writes
   back to weights buffers shouldn't happen (read-only model
   weights), so no GPU→CPU cache_invalidate cost on the hot path.
-- **Helper restart cost**: re-running `slm load` while the helper
-  is alive in Linux requires the user to power-cycle and re-stage.
-  Same constraint as today's SASS pool.
+- **Helper restart cost** (kexec path, removed in #1252): re-running
+  `slm load` while the helper was alive in Linux required a power cycle
+  and re-stage, the same constraint as the helper-staged SASS pool.
 
 ## Future optimization: mmap-existing-pages alternative
 
@@ -396,7 +398,7 @@ Not blocking for the umbrella tracking issue.
 Each PR plugs into the existing test infrastructure rather than
 inventing a new harness:
 
-For W1 (helper + handoff schema):
+For W1 (helper + handoff schema; kexec path, removed in #1252):
 - QEMU `make test`: handoff struct size + offset `_Static_assert`s
   in `kernel/gpu/nvidia/ga10b_channel_handoff.h` catch wire-format
   drift at compile time.

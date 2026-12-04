@@ -66,7 +66,8 @@ This is the same shape of work the Linux MNIST producer did for inference
 
 - **Tensor-core (HMMA) shaders for policy MLPs.** Policy MLPs stay
   on FFMA fp32 in this spec. MNIST has since gained an HMMA tier
-  via `--gemm-tier hmma` on the launcher (#661/#676; backed by the
+  (first via `--gemm-tier hmma` on the Linux launcher of the kexec
+  path, removed in #1252; #661/#676; backed by the
   `gemm_hmma_fp16` and `gemm_hmma_fp32a_fp16w` kernels in
   `scripts/cuda/`), but the policy MLP path is intentionally not
   touched here — moving policy ops onto tensor cores is its own
@@ -74,7 +75,8 @@ This is the same shape of work the Linux MNIST producer did for inference
   inference latency these policies need.
 - **Quantised inference paths.** All policy weights stay fp32 in v1.
 - **Online training / weight updates from SLM-OS.** Read-only
-  forward pass; weight refresh is still the host helper's job.
+  forward pass; weight refresh was the host helper's job on the kexec
+  path, and the cold pipelines take the compiled-in weights at boot.
 - **Multi-policy concurrency.** One GPU dispatch in flight at a time;
   serialised through the existing engine spinlock.
 - **Removing the CPU fallback.** Always available; the toggle is
@@ -125,8 +127,9 @@ Weight blob layout (for the Linux sched-MLP producer to load): the
 runtime accepts both compiled-in (`ai_mlp_w*` / `ai_mlp_b*` from
 `ai_weights_mlp.c`) and runtime-uploaded (`sched_runtime_mlp_*`)
 sources via the `sched_runtime_mlp_acquire/release` shim. For the
-launcher, dump the compiled-in arrays once and stage them under
-`scripts/sched-weights/` mirroring the MNIST layout.
+launcher (kexec path, removed in #1252), the compiled-in arrays were
+dumped once and staged under `scripts/sched-weights/`, mirroring the
+MNIST layout; the cold pipeline transposes them at build time.
 
 Total weight floats:
 `(108·256 + 256) + (256·256 + 256) + (256·128 + 128) + (128·42 + 42)
@@ -160,8 +163,8 @@ Smaller than MNIST's weights — comfortably fits the same channel-
 handoff layout.
 
 `features[27]` is a `BlockFeatures` row from
-`runtime/src/mm/eviction/policy.rs`; the launcher needs to mirror
-that layout. The output is a single fp32 in `[0,1]` (eviction
+`runtime/src/mm/eviction/policy.rs`; the launcher had to mirror
+that layout (kexec path), as the cold pipeline does. The output is a single fp32 in `[0,1]` (eviction
 probability score) — the eviction loop ranks pages by this score
 and evicts the highest. Output decoding is CPU-side; no GPU
 argmax needed.
@@ -291,7 +294,7 @@ For each policy:
 
 1. **Host-side unit test** comparing the SASS shader's output against
    the Rust CPU reference for a fixed input (1e-5 fp32 epsilon).
-2. **Linux-side launcher self-check** — the producer's `argmax: GPU=N CPU=N`
+2. **Linux-side launcher self-check** (kexec path, removed in #1252) — the producer's `argmax: GPU=N CPU=N`
    gate (same shape as the Linux MNIST producer's
    `SUCCESS: GPU and CPU agree on MNIST class N`).
 3. **SLM-OS-side regression** under boot tests that asserts the

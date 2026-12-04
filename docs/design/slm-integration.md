@@ -118,8 +118,8 @@ Legend below the matrix: ✅ shipped · 🟡 partial · ❌ explicitly out-of-sc
                  │                             │
         ┌────────▼─────────┐         ┌─────────▼──────────────────┐
         │ kernel CPU + NC  │         │ kernel/gpu/nvidia/ga10b    │
-        │ memory + sched   │         │ + kexec-handoff bridge     │
-        └──────────────────┘         │ (PR #376; extended for SLM)│
+        │ memory + sched   │         │ + cold channel (#1088)     │
+        └──────────────────┘         │ (was kexec bridge, PR #376)│
                                      └────────────────────────────┘
 ```
 
@@ -588,8 +588,8 @@ Phase 5: `component run slm-runner` and the system becomes a chat service.
 | `runtime/src/inference/quant.rs` | new file, vendored from GGML | License header preserved. No deps beyond `core`. |
 | GGUF tooling | `host-tools/gguf-inspect/` | Host-only Rust binary for inspecting/repacking GGUF files (developer convenience). |
 | Tokenizer vocab | shipped inside the GGUF | No separate file. |
-| SASS kernel library (Path A) | `gpu/sass/qwen2/{tier1,tier2}/*.sass.bin` | Built pre-kexec on L4T, archived into the deployment image. Authored in CUDA C++ targeting `sm_87`: tier-1 kernels use `nvcuda::wmma` / `mma.sync` PTX for HMMA tensor-core tiles; tier-2 kernels use plain SIMT FP16 as graceful fallback. SASS extracted via `cuobjdump --dump-sass`. |
-| kexec-handoff schema bump | `kernel/include/gpu_handoff.h`, the Linux launcher (removed in #1252) | `slm_gpu_handoff_v1` extends MNIST handoff. |
+| SASS kernel library (Path A) | `gpu/sass/qwen2/{tier1,tier2}/*.sass.bin` | Built with nvcc on a Jetson's L4T (before the kexec on the removed kexec path), archived into the deployment image. Authored in CUDA C++ targeting `sm_87`: tier-1 kernels use `nvcuda::wmma` / `mma.sync` PTX for HMMA tensor-core tiles; tier-2 kernels use plain SIMT FP16 as graceful fallback. SASS extracted via `cuobjdump --dump-sass`. |
+| kexec-handoff schema bump (kexec path, removed in #1252) | `kernel/include/gpu_handoff.h`, the Linux launcher (removed in #1252) | `slm_gpu_handoff_v1` extended the MNIST handoff. |
 | Shell wiring | `kernel/src/slm_shell.c` | Calls `shell_register_command("slm load", ...)` etc. |
 | FFI surface additions | `kernel/include/slm_ffi.h`, `runtime/src/kernel_ffi.rs` | See "FFI Surface" below. |
 | CMake | `CMakeLists.txt` minor: register new C source | No new external libs. |

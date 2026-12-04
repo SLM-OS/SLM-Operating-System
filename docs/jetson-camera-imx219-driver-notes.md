@@ -145,9 +145,10 @@ sequence; SLM-OS's version is under "Bring-up order".
 
 2. **Wait `t4 + t5` = 6200 us.** The IMX219 datasheet calls out
    this minimum delay between XCLR rising edge and the first I2C
-   write. (Linux uses `usleep_range(6200, 7200)`.) If SLM-OS
-   inherits an already-running sensor from Linux, this delay is
-   already satisfied — but a defensive wait is cheap.
+   write. (Linux uses `usleep_range(6200, 7200)`.) On the former
+   kexec boot SLM-OS could inherit an already-running sensor from Linux,
+   which had satisfied this delay; after a UEFI-direct boot the sensor
+   starts off, so the wait is needed.
    *Shape:* `udelay(6200)`.
 
 3. **Read CHIP_ID at `0x0000` and verify == `0x0219`.**
@@ -853,7 +854,7 @@ answers follow each one.
    policy choice? SLM-OS needs the answer to pick downstream NVCSI
    D-PHY timing.
 
-6. After Linux kexec hands off to SLM-OS with the camera *not*
+6. (Kexec boot; moot since ADR 0018.) After Linux kexec hands off to SLM-OS with the camera *not*
    currently streaming, is the sensor in software standby (mode 0) or
    fully off? If Linux runs `imx219_power_off` as part of teardown,
    XCLR is low and SLM-OS must drive it high then re-run the full
