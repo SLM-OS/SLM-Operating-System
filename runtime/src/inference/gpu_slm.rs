@@ -1,8 +1,10 @@
 //! Bare-metal SLM-OS GPU backend (M6.A wired, M6.B HMMA deferred).
 //!
-//! Reads the v8 channel handoff staged by the pre-kexec L4T loader
-//! (`scripts/gpu-channel-helper.c`) and exposes a backend the M5
-//! decoder dispatches through. Per-op tier is read from `TIER_TABLE`,
+//! Exposes a backend the M5 decoder dispatches through, over the
+//! operator library on the cold-channel (UEFI-direct) GPU path. (It
+//! first read a channel handoff staged by a Linux helper before kexec;
+//! that parser went with Jetson kexec boot, #1252.)
+//! Per-op tier is read from `TIER_TABLE`,
 //! populated at boot by `oplib_probe_run` (kernel-side) calling
 //! `slm_runtime_set_tier_simt`.
 //!
@@ -14,7 +16,7 @@
 //!
 //! Every `OperatorLibraryBackend::dispatch_*` method self-gates on
 //! `select_tier(op_kind) == Tier::Simt`; if the boot probe didn't
-//! flip the op to SIMT (no SASS, no handoff, etc.), the dispatch
+//! flip the op to SIMT (no SASS, no cold channel, etc.), the dispatch
 //! returns `BackendError::NotAvailable` and `forward.rs` falls back
 //! to the M4 CPU NEON kernel.
 //!
@@ -68,7 +70,8 @@ pub enum Tier {
 /// for diagnostics in `slm gpu`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackendError {
-    /// The handoff page was never staged or has bad magic / version.
+    /// No GPU channel is available to dispatch on. (Named for the
+    /// staged handoff page of the removed kexec path, #1252.)
     NoHandoff,
     /// The op kind has no kernel for the requested tier.
     NotAvailable,
@@ -76,166 +79,6 @@ pub enum BackendError {
     BadShape,
     /// The semaphore poll timed out.
     Timeout,
-}
-
-// =====================================================================
-// Handoff parser
-// =====================================================================
-
-const SLM_GPU_HANDOFF_MAGIC: u32 = 0x534C4D47;
-const SLM_GPU_HANDOFF_VERSION: u32 = 1;
-
-/// Full mirror of `slm_gpu_handoff_v1_t` from
-/// `kernel/include/gpu_handoff.h`. The C side pins the header at
-/// exactly 120 bytes via `_Static_assert(sizeof(...) == 120)`; the
-/// Rust mirror has a matching compile-time check below
-/// (`HANDOFF_HEADER_SIZE_BYTES`). The whole struct is reproduced —
-/// not just the leading fields — so `op_desc_ptr` arithmetic
-/// advances by the *real* header size, not a stale subset.
-#[repr(C)]
-struct HandoffHeader {
-    /* Schema gates. */
-    magic: u32,
-    version: u32,
-    op_count: u32,
-    arch_kind: u32,
-
-    /* Architecture dimensions (mirrors ArchInfo from gguf.rs). */
-    block_count: u32,
-    embedding_length: u32,
-    head_count: u32,
-    head_count_kv: u32,
-    head_dim: u32,
-    feed_forward_length: u32,
-    context_length: u32,
-    vocab_size: u32,
-
-    /* Channel resources (inherited from L4T's nvgpu). */
-    channel_id: u64,
-    pushbuffer_va: u64,
-    pushbuffer_size: u64,
-    semaphore_page_va: u64,
-    doorbell_page_va: u64,
-
-    /* Weight pool. */
-    weight_pool_va: u64,
-    weight_pool_size: u64,
-
-    /* SASS kernel pool. */
-    sass_kernel_pool_va: u64,
-    sass_kernel_pool_size: u64,
-}
-
-/// Size in bytes of the C `slm_gpu_handoff_v1_t`. Pinned by both
-/// `_Static_assert` on the C side and the const-assert below; if a
-/// future field addition trips this, bump `SLM_GPU_HANDOFF_VERSION`
-/// and update both anchors.
-pub const HANDOFF_HEADER_SIZE_BYTES: usize = 120;
-
-const _: () = {
-    if core::mem::size_of::<HandoffHeader>() != HANDOFF_HEADER_SIZE_BYTES {
-        panic!("HandoffHeader size drifted from C slm_gpu_handoff_v1_t");
-    }
-};
-
-/// Read-only view onto the staged handoff page.
-///
-/// Returns `None` from `try_from_kernel` whenever the kernel-side
-/// FFI returns 0 (no page staged) or magic/version don't match.
-/// M5 callers fall back to CPU on `None`.
-pub struct Handoff {
-    /// Op count from the header.
-    op_count: u32,
-    /// Architecture kind (0 = qwen2, 1 = llama, …).
-    arch_kind: u32,
-    /// Pointer to the first `slm_gpu_op_desc_t`. The op_descs follow
-    /// the header in memory; this struct does not own them — the
-    /// kernel-managed page does.
-    _op_desc_ptr: *const u8,
-    /// Phantom: this struct is logically `'static` because the
-    /// underlying page is permanent for the kernel's lifetime.
-    _phantom: core::marker::PhantomData<&'static ()>,
-}
-
-// SAFETY: `Handoff` is a read-only window into a kernel-managed
-// page that is never mutated post-kexec, so concurrent reads from
-// multiple threads are sound. The raw pointer is never used for
-// mutation.
-unsafe impl Send for Handoff {}
-unsafe impl Sync for Handoff {}
-
-impl Handoff {
-    /// Try to attach to the staged handoff page. Returns `None` if
-    /// no page is available (kernel hasn't staged it yet, or M6.A-2
-    /// isn't wired) or the page header fails magic/version checks.
-    /// M5 callers fall back to CPU when this returns `None`.
-    ///
-    /// # M6.A-3 re-review hook
-    ///
-    /// Today this is a stub: `slm_gpu_get_handoff_phys` returns 0 on
-    /// every platform, so the magic/version check + later reads in
-    /// the `Some(Self { ... })` arm are unreachable. When M6.A-3
-    /// wires the real pre-kexec handoff loader, the magic/version
-    /// validation below has a TOCTOU window — the kernel could in
-    /// principle re-stage the page between the magic check (line
-    /// 179-183) and downstream reads of `op_count` / `arch_kind`.
-    /// At that point either:
-    ///   1. Document that the kernel must not mutate the staged
-    ///      page after `slm_gpu_get_handoff_phys` first returns
-    ///      non-zero (matches the read-only `'static` bound on
-    ///      `Handoff`'s PhantomData), OR
-    ///   2. Read the entire header into a local copy via
-    ///      `core::ptr::read_volatile` and validate the local
-    ///      copy's fields before constructing `Self`.
-    /// Pinning this here so the M6.A-3 PR reviewer doesn't have to
-    /// rediscover the constraint.
-    pub fn try_from_kernel() -> Option<Self> {
-        // SAFETY: bare-metal FFI; the kernel-side stub returns either
-        // 0 (no page staged) or a kernel-vouched physical address that
-        // is mapped readable.
-        let phys = unsafe { ffi::slm_gpu_get_handoff_phys() };
-        if phys == 0 {
-            return None;
-        }
-
-        // SAFETY: `phys` is non-zero and the kernel guarantees it
-        // points at a mapped, readable, struct-aligned page
-        // containing exactly one `slm_gpu_handoff_v1_t` followed by
-        // its op_descs. Validate magic + version BEFORE reading any
-        // other field (DoS gate — see CLAUDE.md "Checked arithmetic
-        // at boundaries").
-        let header_ptr = phys as *const HandoffHeader;
-        let header = unsafe { &*header_ptr };
-        if header.magic != SLM_GPU_HANDOFF_MAGIC
-            || header.version != SLM_GPU_HANDOFF_VERSION
-        {
-            return None;
-        }
-
-        // SAFETY: `phys` is non-zero. Adding the size of a header
-        // produces the address of the first op_desc; the kernel
-        // staged at least the header bytes here.
-        let op_desc_ptr = unsafe {
-            (phys as *const u8).add(core::mem::size_of::<HandoffHeader>())
-        };
-
-        Some(Self {
-            op_count: header.op_count,
-            arch_kind: header.arch_kind,
-            _op_desc_ptr: op_desc_ptr,
-            _phantom: core::marker::PhantomData,
-        })
-    }
-
-    /// Number of per-op descriptors that follow the header.
-    pub fn op_count(&self) -> u32 {
-        self.op_count
-    }
-
-    /// Architecture kind from the header (0 = qwen2, 1 = llama).
-    pub fn arch_kind(&self) -> u32 {
-        self.arch_kind
-    }
 }
 
 // =====================================================================
@@ -257,7 +100,7 @@ pub trait Backend {
     ) -> Result<(), BackendError>;
 }
 
-/// Stub backend used when no handoff is available. Always errors
+/// Stub backend used when no GPU channel is available. Always errors
 /// out to `NotAvailable` so M5 falls through to CPU.
 pub struct StubBackend;
 
@@ -284,7 +127,7 @@ impl Backend for StubBackend {
 // methods whose signatures match each op's natural shape; forward.rs
 // calls the one matching the op it's about to execute. The methods
 // route through per-op extern "C" FFI shims that handle the
-// CPU↔GPU staging round-trip via the helper-staged scratch slots.
+// CPU↔GPU staging round-trip via the operator library scratch slots.
 //
 // Self-gating: each method first reads `select_tier(op_kind)` and
 // returns `BackendError::NotAvailable` if the entry is `Tier::Cpu`
@@ -313,7 +156,7 @@ unsafe extern "C" {
 
     /// W2: stage `len` bytes of CPU-resident weight data into the
     /// GPU weights pool. Returns 0 + writes `*out_gpu_va` on success;
-    /// returns -1 on null arg, zero len, missing v8 handoff, pool
+    /// returns -1 on null arg, zero len, no weights pool, pool
     /// exhausted, or per-page GMMU walk failure. See
     /// `kernel/include/slm_ffi.h` for the full contract.
     fn slm_runtime_stage_weight(
@@ -454,7 +297,7 @@ impl OperatorLibraryBackend {
     /// Dispatch an RMSNORM through the GPU operator library. Returns
     /// `Ok(())` on success (output bytes written to `out`), or
     /// `BackendError::NotAvailable` if the tier table says CPU or
-    /// the FFI failed (no handoff, dispatch error, etc.). Caller —
+    /// the FFI failed (no cold channel, dispatch error, etc.). Caller —
     /// usually `forward.rs` — falls back to the CPU NEON kernel on
     /// any error.
     ///
@@ -683,7 +526,7 @@ impl OperatorLibraryBackend {
 
     /// W2: stage `bytes` into the GPU weights pool. Returns the
     /// `(gpu_va, size)` pair that `slm load` (W3) records in the
-    /// model's `gpu_tensor_map`. On any failure (no v8 handoff,
+    /// model's `gpu_tensor_map`. On any failure (no weights pool,
     /// pool exhausted, walk failure) returns
     /// `BackendError::NotAvailable` — the load path treats it as
     /// "skip this tensor; forward.rs falls through to CPU".
@@ -798,46 +641,6 @@ pub extern "C" fn slm_runtime_get_tier(op_kind: u32) -> i32 {
 }
 
 // =====================================================================
-// FFI shim
-// =====================================================================
-//
-// Real bare-metal builds link against the C symbol declared in
-// `kernel/include/slm_ffi.h`. Hosted unit tests (cargo test) use
-// the `#[cfg(test)]` override below so they don't need the kernel
-// linked in.
-
-#[cfg(not(test))]
-mod ffi {
-    unsafe extern "C" {
-        /// Returns the physical address of the staged handoff page,
-        /// or 0 if no page is staged. Defined in C kernel code
-        /// (`kernel/src/slm_ffi.c`, weak stub today; M6.A-2 will
-        /// replace it with the real lookup). For now the C side
-        /// returns 0 unconditionally — the FFI is wired so this
-        /// module compiles into the kernel image.
-        pub fn slm_gpu_get_handoff_phys() -> u64;
-    }
-}
-
-#[cfg(test)]
-mod ffi {
-    use core::sync::atomic::{AtomicU64, Ordering};
-
-    /// Test-side override of the C extern. Tests can drive this
-    /// with `set_test_phys` to simulate "no handoff" vs "handoff at
-    /// PA X" without linking the kernel.
-    static TEST_HANDOFF_PHYS: AtomicU64 = AtomicU64::new(0);
-
-    pub unsafe fn slm_gpu_get_handoff_phys() -> u64 {
-        TEST_HANDOFF_PHYS.load(Ordering::Relaxed)
-    }
-
-    pub fn set_test_phys(phys: u64) {
-        TEST_HANDOFF_PHYS.store(phys, Ordering::Relaxed);
-    }
-}
-
-// =====================================================================
 // AtomicTier — atomic wrapper around `Tier`
 // =====================================================================
 
@@ -874,12 +677,10 @@ mod tests {
 
     /// Helper: every test that touches `TIER_TABLE` should reset it
     /// first since the table is global. `cargo test` runs tests
-    /// concurrently by default — combined with the global FFI
-    /// override these tests must run single-threaded
+    /// concurrently by default, so these tests must run single-threaded
     /// (`cargo test -- --test-threads=1`); document that here so a
     /// future maintainer doesn't get confused by spurious flakes.
     fn reset_globals() {
-        ffi::set_test_phys(0);
         reset_tier_table();
     }
 
@@ -1010,7 +811,7 @@ mod tests {
     #[test]
     fn stage_tensor_returns_not_available_when_ffi_fails() {
         /* cfg(test) stub returns -1 unconditionally, mirroring the
-         * kernel-side path on a non-Jetson build (no v8 handoff,
+         * kernel-side path on a non-Jetson build (no cold channel,
          * pool size = 0). */
         let bytes = [0u8; 64];
         let r = OperatorLibraryBackend::stage_tensor(&bytes);

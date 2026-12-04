@@ -1134,21 +1134,16 @@ fn populate_gpu_tensor_map(
     }
 }
 
-/// What `slm load` says about the GPU. The per-op weights pool and the GPU
-/// program are separate paths: on a UEFI-direct boot the pool doesn't exist,
-/// and the GPU program is built when a session opens; after kexec the pool
-/// is what serves per-op dispatch. Only say "CPU" when neither can run.
+/// What `slm load` says about the GPU: the GPU program is built when a
+/// session opens, so when it can run that is the message. Only say "CPU"
+/// when no tensor could be staged and there is no GPU program. (The
+/// "staged in the weights pool" messages were for the kexec per-op weights
+/// pool, removed with Jetson kexec boot, #1252.)
 fn gpu_load_message(staged: usize, failed: usize, program: bool) -> Option<&'static [u8]> {
     if program {
         return Some(b"[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot\n\0");
     }
-    if staged > 0 && failed == 0 {
-        return Some(b"[slm] GPU staging: every tensor staged in the weights pool for per-op dispatch\n\0");
-    }
-    if staged > 0 {
-        return Some(b"[slm] GPU staging: some tensors staged in the weights pool for per-op dispatch; the rest run on the CPU\n\0");
-    }
-    if failed > 0 {
+    if staged == 0 && failed > 0 {
         return Some(b"[slm] GPU: no weights pool and no GPU program on this boot; forward path stays on CPU\n\0");
     }
     None
@@ -1567,12 +1562,25 @@ mod gpu_load_message_tests {
         assert!(gpu_load_message(0, 0, false).is_none());
     }
 
+    /// Staged tensors without a GPU program print nothing: the pool
+    /// messages went with the kexec weights pool (#1252).
+    #[test]
+    fn staged_without_program_says_nothing() {
+        assert!(gpu_load_message(1, 0, false).is_none());
+        assert!(gpu_load_message(1, 1, false).is_none());
+    }
+
+    #[test]
+    fn no_pool_no_program_says_cpu() {
+        let m = text(gpu_load_message(0, 1, false));
+        assert!(m.contains("stays on CPU"), "{m}");
+    }
+
     #[test]
     fn every_message_is_nul_terminated() {
         for m in [
             gpu_load_message(0, 1, true),
-            gpu_load_message(1, 0, false),
-            gpu_load_message(1, 1, false),
+            gpu_load_message(1, 0, true),
             gpu_load_message(0, 1, false),
         ] {
             let m = m.unwrap();

@@ -69,8 +69,10 @@ pub enum SessionState {
 pub enum ForwardPath {
     /// [`GpuProgram`]: the whole step as one GPU command stream.
     Program,
-    /// `forward_one`, each op going to the GPU if the tier table says so.
-    /// Only without a channel the program can use (kexec boots).
+    /// `forward_one`, each op going to the GPU if the tier table says so:
+    /// on a UEFI-direct boot RMSNorm and GQA attention go through the
+    /// cold-channel operator library. Every session starts here; only
+    /// `slm launch` moves it to `Program` or `Cpu`.
     PerOp,
     /// `forward_one` on this CPU, every op.
     Cpu,
