@@ -11,8 +11,7 @@
  * A load or store to any of them while C8 is down is answered with an
  * external abort that BL31 turns into "Unhandled Exception in EL3",
  * which stops the board (the camera I2C case, #1235, is the same
- * failure). UEFI powers C8 down in ExitBootServices; Linux tears it
- * down on the way into kexec.
+ * failure). UEFI powers C8 down in ExitBootServices.
  *
  * Rules:
  *   - Code reaches C8 MMIO only after pcie_c8_mmio_check() (quiet) or
@@ -20,10 +19,9 @@
  *   - A refusal returns one of the PCIE_C8_REFUSED_* codes, a failure
  *     one of the PCIE_C8_FAILED_* codes, so callers and tests can tell
  *     "not attempted, no MMIO made" from "attempted and did not work".
- *   - On a kexec boot (boot_source_is_uefi() false) everything is
- *     refused without asking whether C8 is powered: SLM-OS does not
- *     bring C8 up after kexec (settled decision, #25), and no state
- *     Linux left can be trusted.
+ *   - On a boot that is not UEFI (boot_source_is_uefi() false: QEMU
+ *     DIRECT; Jetson refuses any non-UEFI entry at boot, #1252)
+ *     everything is refused without asking whether C8 is powered.
  *
  * The powered predicate is tegra_pcie_c8_is_powered()
  * (pcie_tegra234_c8_cold.c), a software flag set by the C8 cold
@@ -42,7 +40,10 @@
 #define PCIE_C8_OK                     0
 /* Refusals: nothing was attempted and no C8 register was touched. */
 #define PCIE_C8_REFUSED_NOT_POWERED  (-20)  /* UEFI boot, C8 not powered */
-#define PCIE_C8_REFUSED_KEXEC        (-21)  /* not a UEFI-direct boot */
+#define PCIE_C8_REFUSED_NOT_UEFI     (-21)  /* not a UEFI boot (QEMU DIRECT) */
+/* The old name of -21, from when the non-UEFI Jetson boot was kexec
+ * (#1252); kept for test_c8_guard.c. */
+#define PCIE_C8_REFUSED_KEXEC        PCIE_C8_REFUSED_NOT_UEFI
 #define PCIE_C8_REFUSED_NO_BPMP      (-22)  /* BPMP down: C8 cannot be powered */
 /* Failures: bring-up was attempted and did not complete. */
 #define PCIE_C8_FAILED_BRINGUP       (-23)  /* host init (clocks/resets/APPL) */
@@ -50,7 +51,7 @@
 
 static inline bool pcie_c8_rc_is_refusal(int rc)
 {
-    return rc == PCIE_C8_REFUSED_NOT_POWERED || rc == PCIE_C8_REFUSED_KEXEC ||
+    return rc == PCIE_C8_REFUSED_NOT_POWERED || rc == PCIE_C8_REFUSED_NOT_UEFI ||
            rc == PCIE_C8_REFUSED_NO_BPMP;
 }
 
@@ -66,14 +67,14 @@ const char *pcie_c8_strerror(int rc);
 
 /*
  * True when C8 is powered, clocked and out of reset in this boot.
- * No MMIO. Always false on a kexec boot.
+ * No MMIO. Always false on a non-UEFI boot (QEMU DIRECT).
  */
 bool pcie_c8_is_powered(void);
 
 /* ---- Guards ---- */
 
 /*
- * PCIE_C8_OK when C8 MMIO is allowed now, else PCIE_C8_REFUSED_KEXEC
+ * PCIE_C8_OK when C8 MMIO is allowed now, else PCIE_C8_REFUSED_NOT_UEFI
  * or PCIE_C8_REFUSED_NOT_POWERED. Prints nothing: for driver-internal
  * accessors and per-poll paths.
  */
@@ -87,7 +88,8 @@ int pcie_c8_mmio_guard(const char *who);
 
 /*
  * Bring-up guard for commands that power C8 themselves (pcietrain):
- * PCIE_C8_REFUSED_KEXEC with one diagnostic line on a kexec boot, else
+ * PCIE_C8_REFUSED_NOT_UEFI with one diagnostic line on a non-UEFI boot
+ * (QEMU DIRECT), else
  * PCIE_C8_OK. Does not ask whether C8 is powered.
  */
 int pcie_c8_bringup_guard(const char *who);
@@ -96,7 +98,7 @@ int pcie_c8_bringup_guard(const char *who);
 
 /*
  * Pure decision for the RJ45 boot step, tested as a table on QEMU:
- *   not UEFI-direct         -> PCIE_C8_REFUSED_KEXEC (power not asked)
+ *   not UEFI-direct         -> PCIE_C8_REFUSED_NOT_UEFI (power not asked)
  *   UEFI, BPMP down         -> PCIE_C8_REFUSED_NO_BPMP (power not asked)
  *   UEFI, BPMP up, C8 down  -> PCIE_C8_REFUSED_NOT_POWERED
  *   UEFI, BPMP up, C8 up    -> PCIE_C8_OK (register the NIC driver)

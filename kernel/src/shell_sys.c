@@ -299,7 +299,8 @@ int cmd_cpu(int argc, char *argv[])
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     if (argc >= 2 && argv[1] && strcmp(argv[1], "ndiv") == 0) {
         /* #1204 diagnostic: pin every core's clock request, e.g.
-         * `cpu ndiv 105` for the kexec clock (1344 MHz). Not persistent. */
+         * `cpu ndiv 105` for the old kexec-boot clock (1344 MHz).
+         * Not persistent. */
         if (argc != 3 || !argv[2]) {
             shell_printf("usage: cpu ndiv <%u-%u>  (MHz = 12.8 x NDIV; 105 = 1344, 135 = 1728)\r\n",
                          (unsigned)TEGRA234_NDIV_MIN, (unsigned)TEGRA234_NDIV_MAX);
@@ -7178,9 +7179,7 @@ int cmd_nvgpu(int argc, char *argv[])
          * boot-source check is defensive: Jetson boots UEFI-direct only
          * and refuses any other entry before this can run (#1252). */
         if (!boot_source_is_uefi()) {
-            shell_puts("nvgpu cold: only after a UEFI-direct boot (after "
-                       "kexec the GPU is inherited from Linux and this "
-                       "would reset it)\r\n");
+            shell_puts("nvgpu cold: only after a UEFI-direct boot\r\n");
             return -1;
         }
         if (argc >= 3 && strcmp(argv[2], "recover") == 0) {
@@ -7484,49 +7483,6 @@ int cmd_nvgpu(int argc, char *argv[])
                          (unsigned long)gpu_va, size);
             return 0;
         }
-        if (strcmp(argv[2], "prep-rmsnorm") == 0) {
-            /* #714 A.2 follow-on: prepared a v7-op for RMSNORM
-             * dispatch without submitting it.
-             *
-             * Usage: nvgpu oplib prep-rmsnorm <n_rows> <n>
-             */
-            if (argc < 5) {
-                shell_puts("usage: nvgpu oplib prep-rmsnorm "
-                           "<n_rows> <n>\r\n");
-                return -1;
-            }
-            uint32_t n_rows = (uint32_t)atoi(argv[3]);
-            uint32_t n      = (uint32_t)atoi(argv[4]);
-            if (n_rows == 0 || n == 0) {
-                shell_puts("oplib prep-rmsnorm: n_rows and n must be > 0\r\n");
-                return -1;
-            }
-            /* Cap inputs at safety margins large enough for any
-             * realistic SLM workload (Qwen2.5-1.5B prefill: 16
-             * rows × 8960 elements; LM head: 1 row × 151936
-             * vocab). 1<<16 each leaves >2 orders of magnitude of
-             * headroom on both axes.
-             *
-             * Without this cap, atoi-supplied multi-million values
-             * would overflow uint32_t in `n_rows * n * 2`, allocate
-             * a tiny cbuf, and pass garbage grid_x past GA10B's
-             * 65535-CTA limit to the launch-shape function. */
-            if (n_rows > 65536u || n > 65536u) {
-                shell_printf("oplib prep-rmsnorm: n_rows=%u n=%u "
-                             "exceeds safety cap (65536 each)\r\n",
-                             (unsigned)n_rows, (unsigned)n);
-                return -1;
-            }
-
-            /* #1092: this verb mapped its buffers through the
-             * Linux-layout ga10b_gmmu.c mapper, which never served an
-             * SLM-OS-built channel; that mapper went with Jetson kexec
-             * boot (#1252), so the verb always refers to
-             * dispatch-rmsnorm, which uses the pool's scratch slots. */
-            shell_puts("oplib prep-rmsnorm: not on the SLM-OS-built "
-                       "channel — use dispatch-rmsnorm\r\n");
-            return -1;
-        }
         if (strcmp(argv[2], "dispatch-rmsnorm") == 0) {
             /* #732: end-to-end RMSNORM-on-GPU smoke test. Uses the
              * pool's scratch slots, fills input with
@@ -7588,8 +7544,7 @@ int cmd_nvgpu(int argc, char *argv[])
             int rc = slm_gpu_call_locked(oplib_rmsnorm_locked_cb, &run);
             if (run.no_pool) {
                 shell_puts("dispatch-rmsnorm: SASS/scratch pool missing — "
-                           "run `nvgpu oplib stage` (kexec) or `nvgpu cold` "
-                           "(UEFI-direct)\r\n");
+                           "run `nvgpu cold`\r\n");
                 return -1;
             }
             shell_printf("dispatch-rmsnorm: in=0x%lx gamma=0x%lx out=0x%lx "
@@ -7652,8 +7607,8 @@ int cmd_nvgpu(int argc, char *argv[])
              *
              * Usage: nvgpu oplib dispatch-rope <batch> <num_heads> <head_dim>
              *
-             * Pre: `nvgpu oplib stage` and `nvgpu channel` must
-             * have run.
+             * Pre: the operator library is attached to the cold
+             * channel (`nvgpu cold`).
              */
             if (argc < 6) {
                 shell_puts("usage: nvgpu oplib dispatch-rope "
@@ -7714,8 +7669,7 @@ int cmd_nvgpu(int argc, char *argv[])
             int rc = slm_gpu_call_locked(oplib_rope_locked_cb, &run);
             if (run.no_pool) {
                 shell_puts("dispatch-rope: SASS/scratch pool missing — "
-                           "run `nvgpu oplib stage` (kexec) or "
-                           "`nvgpu cold` (UEFI-direct)\r\n");
+                           "run `nvgpu cold`\r\n");
                 return -1;
             }
             shell_printf("dispatch-rope: vec=0x%lx pos=0x%lx "
@@ -7779,8 +7733,8 @@ int cmd_nvgpu(int argc, char *argv[])
              *
              * Usage: nvgpu oplib smoke <op_kind>
              *
-             * Pre: `nvgpu oplib stage` and `nvgpu channel` must
-             * have run.
+             * Pre: the operator library is attached to the cold
+             * channel (`nvgpu cold`).
              */
             if (argc < 4) {
                 shell_puts("usage: nvgpu oplib smoke <op_kind>\r\n"
@@ -7794,8 +7748,7 @@ int cmd_nvgpu(int argc, char *argv[])
             int rc = slm_gpu_call_locked(oplib_smoke_locked_cb, &run);
             if (run.no_pool) {
                 shell_puts("smoke: SASS/scratch pool missing — run "
-                           "`nvgpu oplib stage` (kexec) or `nvgpu cold` "
-                           "(UEFI-direct)\r\n");
+                           "`nvgpu cold`\r\n");
                 return -1;
             }
             if (run.unsupported) {
@@ -7828,7 +7781,6 @@ int cmd_nvgpu(int argc, char *argv[])
         shell_puts("usage: nvgpu oplib [status | stage [<inst_hex>] | "
                    "cold | wpool <MB> | vmrace [<rounds> [cpu] | stop] | "
                    "probe <op_kind> <tier> <dtype> | "
-                   "prep-rmsnorm <n_rows> <n> | "
                    "dispatch-rmsnorm <n_rows> <n> | "
                    "dispatch-rope <batch> <num_heads> <head_dim> | "
                    "smoke <op_kind>]\r\n");
@@ -10818,9 +10770,9 @@ int cmd_macbdiag(int argc, char *argv[])
  *      not yet implemented so marked pending).
  *
  * Guarded (#25): APPL and DBI are read only when C8 is powered in this
- * boot. On a kexec boot, or a UEFI-direct boot where C8 bring-up has
- * not completed, the command prints one refusal line and returns
- * PCIE_C8_REFUSED_KEXEC / PCIE_C8_REFUSED_NOT_POWERED without touching
+ * boot. On a non-UEFI boot (QEMU DIRECT), or a UEFI-direct boot where
+ * C8 bring-up has not completed, the command prints one refusal line and
+ * returns PCIE_C8_REFUSED_NOT_UEFI / PCIE_C8_REFUSED_NOT_POWERED without touching
  * C8: an access to the unpowered block raises "Unhandled Exception in
  * EL3" and stops the board. rtl8169_refresh_rc_state() checks again
  * itself, so the accessors stay safe for any other caller.
@@ -11149,8 +11101,8 @@ int cmd_bpmp(int argc, char *argv[])
     /* Step 3: Actually enable PEX2_C8_CORE + deassert the PCIe resets.
      * The real demonstration of BPMP IPC — and the door-opener for #25
      * Step 3 (PCIe RC re-init). Only runs when explicitly requested
-     * (not under `bpmp all`) so a stray exec doesn't disturb the
-     * already-live PCIe state when slmos-kexec pre-held the clocks. */
+     * (not under `bpmp all`) so a stray exec doesn't disturb live PCIe
+     * state (originally clocks a Linux kexec helper had held, #1252). */
     if (mode[0] == 'p' && mode[1] == 'c') { /* "pcie" */
         uart_puts("\r\n--- PCIe C8 clock/reset sequence ---\r\n");
         int en_rc = bpmp_clk_enable(TEGRA234_CLK_PEX2_C8_CORE);
@@ -11196,7 +11148,8 @@ int cmd_bpmp(int argc, char *argv[])
  * Return codes (#25, pcie_c8_guard.h), so a caller can tell a refusal
  * from a failure:
  *   PCIE_C8_OK                  link at L0 (warm: already at L0)
- *   PCIE_C8_REFUSED_KEXEC       kexec boot: nothing attempted
+ *   PCIE_C8_REFUSED_NOT_UEFI    not a UEFI boot (QEMU DIRECT):
+ *                               nothing attempted
  *   PCIE_C8_REFUSED_NO_BPMP     bpmp_init failed: nothing attempted
  *   PCIE_C8_REFUSED_NOT_POWERED host init reported success but the
  *                               power guard disagrees: no register read
@@ -11400,7 +11353,7 @@ int cmd_c8(int argc, char *argv[])
     if (strcmp(sub, "status") == 0 || strcmp(sub, "asfound") == 0) {
         struct tegra_pcie_c8_result r;
         tegra_pcie_c8_last_result(&r);
-        shell_printf("  boot:        %s\r\n", boot_source_is_uefi() ? "UEFI-direct" : "direct/kexec");
+        shell_printf("  boot:        %s\r\n", boot_source_is_uefi() ? "UEFI-direct" : "direct (QEMU)");
         shell_printf("  powered:     %u  link_up: %u  msi_vec0_count: %u\r\n",
                     (unsigned)tegra_pcie_c8_is_powered(),
                     (unsigned)tegra_pcie_c8_link_is_up(), (unsigned)tegra_pcie_c8_msi_count());
@@ -11426,7 +11379,7 @@ int cmd_c8(int argc, char *argv[])
         return 0;
     }
     if (strcmp(sub, "up") == 0) {
-        /* No C8 bring-up after kexec (#25 settled decision). */
+        /* No C8 bring-up on a non-UEFI boot (QEMU DIRECT). */
         if (pcie_c8_bringup_guard("c8 up") != PCIE_C8_OK) {
             return 1;
         }
@@ -11531,7 +11484,8 @@ int cmd_c8(int argc, char *argv[])
  * Besides the lines below it prints one key=value line per item for
  * comparing boot paths: power_on_us (imx219_power_on wall time from
  * CNTPCT), i2c3_clk, extperiph1_rate, cam_i2c_cold (the last cold run's
- * rc, parent, granted rate and reset method, or not_run on kexec),
+ * rc, parent, granted rate and reset method, or not_run on a non-UEFI
+ * boot),
  * cam_i2c_powered, the controller's
  * CNFG / CLK_DIVISOR / INTERFACE_TIM_0 / MST_FIFO_CTRL (only when the
  * bus is powered), the cam_i2c pad pinmux and the sensor GPIOs.

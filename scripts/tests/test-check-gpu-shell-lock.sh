@@ -36,7 +36,7 @@ C
 
 for fn in slm_oplib_dispatch slm_oplib_prepare_dispatch ga10b_bringup_launch_kernel \
           ga10b_bringup_read_pipeline_output ga10b_bringup_smoke_test \
-          ga10b_bringup_smoke_test_compute ga10b_ce_memcpy ga10b_submit_and_poll \
+          ga10b_bringup_smoke_test_compute ga10b_submit_and_poll \
           ga10b_dispatch_v7_pipeline_inline ga10b_bringup_set_input \
           ga10b_bringup_set_input_fill; do
     expect "direct call to $fn fails" 1 "$fn called from verb" <<C
@@ -68,7 +68,7 @@ C
 expect "call in a helper that merely looks locked fails" 1 "called from run_locked" <<'C'
 static int run_locked(void *arg)
 {
-    return ga10b_ce_memcpy(arg, 0, 0, 0);
+    return ga10b_submit_and_poll(arg, 0, 0, 0);
 }
 C
 
@@ -79,7 +79,7 @@ static int run_locked_cb(void *arg)
 }
 struct foo *verb(void)
 {
-    ga10b_ce_memcpy(0, 0, 0, 0);
+    ga10b_submit_and_poll(0, 0, 0, 0);
     return 0;
 }
 C
@@ -92,7 +92,7 @@ static int run_locked_cb(void *arg)
 int
 verb(void)
 {
-    return ga10b_ce_memcpy(0, 0, 0, 0);
+    return ga10b_submit_and_poll(0, 0, 0, 0);
 }
 C
 
@@ -153,7 +153,7 @@ expect "comments and strings don't count" 0 - <<'C'
 /* slm_oplib_dispatch(b) used to be called here */
 int verb(void)
 {
-    shell_puts("slm_oplib_dispatch(b) failed\r\n"); // ga10b_ce_memcpy(b)
+    shell_puts("slm_oplib_dispatch(b) failed\r\n"); // ga10b_submit_and_poll(b)
     return 0;
 }
 C

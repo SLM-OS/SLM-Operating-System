@@ -24,7 +24,6 @@ CHANNEL_FUNCTIONS = (
     "ga10b_bringup_read_pipeline_output",
     "ga10b_bringup_smoke_test",
     "ga10b_bringup_smoke_test_compute",
-    "ga10b_ce_memcpy",
     "ga10b_submit_and_poll",
     "ga10b_dispatch_v7_pipeline_inline",
     "ga10b_bringup_set_input",
