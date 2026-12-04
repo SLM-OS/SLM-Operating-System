@@ -1,12 +1,22 @@
 # Kexec sunset Phase 3, P3: map of the deleted tests (#1252)
 
-One row per deleted test. Line numbers are at the benchmark sha
-`2d6d4d0193b18db9e38deb6b1190cb0f30959ee2`. "§6.1 row" names the row of
+One row per test that the benchmark sha
+`2d6d4d0193b18db9e38deb6b1190cb0f30959ee2` has and this branch does not
+(a name diff of the two trees over the host harnesses, kernel suite and
+runtime: 55 names, 54 rows here plus the one rename below).
+Line numbers are at the benchmark sha. "§6.1 row" names the row of
 `docs/archive/structural/parity-0.md` §6.1 that deletes the code the test
-covered; "Tests" is §6.1's closing test list. Paths without a directory are
-under `kernel/gpu/nvidia/`.
+covered; "Tests" is §6.1's closing test list. The eight tests under
+"Deleted by P2 outside §6.1" have no §6.1 row; their "Source" column gives
+where the deletion is argued. Paths without a directory are under
+`kernel/gpu/nvidia/`.
 
-Deleted in commit "tests: remove dead kexec tests (parity-0 §6.1 list)" (P2's copy, `c89eb4c7`, on this branch; P3's duplicate `86be96a6` is on `kexec-sunset/p3-tests` only).
+One name in that diff is a rename, not a deletion, and has no row:
+`test_kexec_refuses_without_power_query` (`kernel/tests/test_c8_guard.c`,
+body function `_body`) is now `test_non_uefi_boot_refuses_without_power_query`,
+with the same body and assertions.
+
+The tests in every section except "Deleted by P2 outside §6.1" were deleted in commit "tests: remove dead kexec tests (parity-0 §6.1 list)" (P2's copy, `c89eb4c7`, on this branch; P3's duplicate `86be96a6` is on `kexec-sunset/p3-tests` only).
 
 ## `host-tools/gsp-harness/test_ga10b_bringup.c`
 
@@ -50,6 +60,25 @@ Helpers removed with them: `reserves_at`, `plant_reservable_handoff`,
 `reserved_covers`, `reserve_index`, `plant_handoff`, `code_line_starts`, the
 `l2m_*` mock and the recording state of the `pmm_user_reserve_add` /
 `ga10b_gmmu_walk` / `ga10b_test_phys_read64` mocks (now link-only stubs).
+
+## Deleted by P2 outside §6.1 (`host-tools/gsp-harness/test_ga10b_bringup.c`)
+
+Deleted in P2's commit `716f35a6` with the code they covered, the
+single-shot launch path's sema pushbuffer builder and payload picker
+(callers at the benchmark: `ga10b_bringup.c:3849` and `:3905`). Neither
+function is in §6.1; P2's `residue.md:40-41` argues their removal. At this
+branch's head neither name is in the kernel tree.
+
+| Test | file:line | Covered | Source |
+|---|---|---|---|
+| `test_launch_kernel_with_sema_pb_size` | `test_ga10b_bringup.c:1775` | `GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS` == 24, the size of `ga10b_build_launch_kernel_with_sema_pushbuffer`'s output (`ga10b_bringup.c:1991`) | P2 `716f35a6`, `P2/residue.md:40-41` (not a §6.1 row) |
+| `test_launch_kernel_with_sema_pb_layout` | `test_ga10b_bringup.c:1784` | `ga10b_build_launch_kernel_with_sema_pushbuffer`: 14-dword prefix equal to the plain launch, then the REPORT_SEMAPHORE payload, address and EXECUTE (RELEASE, ONE_WORD) methods | P2 `716f35a6`, `P2/residue.md:40-41` (not a §6.1 row) |
+| `test_launch_kernel_with_sema_pb_idempotent` | `test_ga10b_bringup.c:1846` | `ga10b_build_launch_kernel_with_sema_pushbuffer`: same inputs give the same pushbuffer | P2 `716f35a6`, `P2/residue.md:40-41` (not a §6.1 row) |
+| `test_launch_kernel_with_sema_pb_payload_passthrough` | `test_ga10b_bringup.c:1860` | `ga10b_build_launch_kernel_with_sema_pushbuffer`: caller payload lands at `pb[15]` unchanged | P2 `716f35a6`, `P2/residue.md:40-41` (not a §6.1 row) |
+| `test_pick_launch_payload_v3_uses_fallback` | `test_ga10b_bringup.c:2123` | `ga10b_pick_launch_payload` (`ga10b_channel_handoff.h:689`): v3 handoff ignores `expected_payload`, returns the fallback | P2 `716f35a6`, `P2/residue.md:40-41` (not a §6.1 row) |
+| `test_pick_launch_payload_v4_zero_uses_fallback` | `test_ga10b_bringup.c:2137` | `ga10b_pick_launch_payload`: v4 with `expected_payload == 0` returns the fallback | P2 `716f35a6`, `P2/residue.md:40-41` (not a §6.1 row) |
+| `test_pick_launch_payload_v4_uses_field` | `test_ga10b_bringup.c:2151` | `ga10b_pick_launch_payload`: v4 non-zero `expected_payload` is returned | P2 `716f35a6`, `P2/residue.md:40-41` (not a §6.1 row) |
+| `test_pick_launch_payload_future_version_uses_field` | `test_ga10b_bringup.c:2170` | `ga10b_pick_launch_payload`: v5 treated like v4 | P2 `716f35a6`, `P2/residue.md:40-41` (not a §6.1 row) |
 
 ## `host-tools/gsp-harness/test_ga10b_ce.c` and `ce_stubs.c`
 
