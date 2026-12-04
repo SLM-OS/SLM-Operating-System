@@ -294,7 +294,8 @@ A UEFI-direct boot reads `\slmos\models\*.gguf` through the firmware
 before the kernel starts, and `slm load /boot/models/<name>.gguf` then needs
 no host and no copy. Setup is in
 [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#models-on-disk).
-The rest of this section applies to the kexec path and to `slm xload`.
+The rest of this section covers `/mnt/files` and `slm xload`, which
+streams a model in over the network instead.
 
 ## Jetson SD-Card Layout
 
@@ -311,8 +312,7 @@ weights, ONNX vision models). Standard layout:
     └── *.onnx                                  # Phase-5 ONNX vision models
 ```
 
-`/mnt/files` is a 64 MB RAM-disk-backed LittleFS on Jetson kexec
-boots — sized to fit demo scripts, the help tree, and small blobs
+`/mnt/files` is a 64 MB RAM-disk-backed LittleFS on Jetson — sized to fit demo scripts, the help tree, and small blobs
 without claiming the order-19 PMM buddy that a full-size GGUF
 needs. **GGUFs are not staged here.** A 1 GB Qwen2.5-1.5B Q4_K_M
 won't fit (and even if it did, `slm load`'s alloc + copy path
@@ -327,12 +327,13 @@ straight into a single PMM buffer over the existing telnet shell
 # Fetch + verify on the dev host
 scripts/fetch-slm.sh
 
-# Power-cycle the Jetson so it boots SLM-OS via kexec, wait for
-# the shell prompt, then stream the GGUF in via the host-side
-# `slm-xload.py` reference client (drives the kernel-side
-# `slm xload` verb over the same telnet binary protocol that
-# `xput-bin` uses).
-labctl power cycle <sbc>    # <sbc>: the working Jetson (see docs/lab-operations.md)
+# Boot the Jetson into SLM-OS UEFI-direct (a labctl power cycle on
+# jetson-nano-2, whose default boot it is; elsewhere
+# scripts/jetson-uefi-deploy.sh from SD Linux, see
+# docs/lab-operations.md), wait for the shell prompt, then stream the
+# GGUF in via the host-side `slm-xload.py` reference client (drives
+# the kernel-side `slm xload` verb over the same telnet binary
+# protocol that `xput-bin` uses).
 
 # <JETSON_IP> is the address labctl reports for the target Jetson.
 python3 scripts/tools/slm-xload.py <JETSON_IP> qwen \

@@ -74,8 +74,9 @@ interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of
 All ARM64 platforms enter `kernel/arch/arm64/boot.S`. Code before the
 `primary_cpu` label runs first: UEFI detection, an early UART mark, and
 the Pi 5 and Jetson EL2/VHE setup blocks. The first instruction at
-`primary_cpu` masks all exceptions (`msr daifset, #0xF`, against stale
-interrupts after kexec) before stack, BSS and FPU setup; then `boot.S`
+`primary_cpu` masks all exceptions (`msr daifset, #0xF`, so nothing the
+previous boot stage left pending is taken before VBAR is set) before
+stack, BSS and FPU setup; then `boot.S`
 calls `kernel_main` in `kernel/src/main.c`. x86-64 enters
 through `kernel/arch/x86_64/trampoline32.S` (Multiboot2) or
 `bzimage_entry.S` (Linux bzImage protocol) and reaches `entry64.S`.
@@ -85,31 +86,36 @@ through `kernel/arch/x86_64/trampoline32.S` (Multiboot2) or
 | QEMU_VIRT | `-kernel slmos.elf` | `boot.S`, DTB in `x0` | `make run`, `make test` |
 | QEMU_VIRT | QEMU AArch64 UEFI | `kernel/arch/arm64/efi_stub.c` | host check `make test-qemu-uefi` |
 | RASPI5 | Pi firmware loads `kernel_2712.img`, with a custom TF-A BL31 as `armstub8-2712.bin` (`deploy/pi5/config.txt`) | `boot.S` | `docs/deploy/pi5-sdcard.md` |
-| JETSON_ORIN_NANO | kexec from L4T Linux | `boot.S` | `scripts/jetson-kexec-slmos.sh` (`slmos-kexec`), `docs/deploy/jetson-kexec.md` |
-| JETSON_ORIN_NANO | UEFI direct from the NVMe ESP (#26, PR #1085) | `efi_stub_entry` in `efi_stub.c`, then `boot.S` | `scripts/jetson-uefi-deploy.sh`, `docs/deploy/jetson-uefi-direct.md` |
+| JETSON_ORIN_NANO | UEFI direct from the NVMe ESP (#26, PR #1085); the only Jetson entry (ADR 0018) | `efi_stub_entry` in `efi_stub.c`, then `boot.S` | `scripts/jetson-uefi-deploy.sh`, `docs/deploy/jetson-uefi-direct.md` |
 | X86_64 | GRUB Multiboot2 ISO | `trampoline32.S`, `entry64.S` | linked at `0x100000` (`kernel-x86_64.ld`) |
-| X86_64 | kexec, Multiboot2 (`make kernel-kexec`) | as above | linked at `0x20000000` (`kernel-x86_64-kexec.ld`) |
-| X86_64 | kexec, bzImage wrapper (`make kernel-bzimage`) | `bzimage_entry.S` | linked at `0x20000000` (`kernel-x86_64-bzimage.ld`); `make kexec-verify` checks all three builds |
+| X86_64 | kexec, Multiboot2 (`make kernel-kexec`), lab-only GPU research harness | as above | linked at `0x20000000` (`kernel-x86_64-kexec.ld`) |
+| X86_64 | kexec, bzImage wrapper (`make kernel-bzimage`), lab-only GPU research harness | `bzimage_entry.S` | linked at `0x20000000` (`kernel-x86_64-bzimage.ld`); `make kexec-verify` checks all three builds |
 
-**Jetson: kexec versus UEFI direct.** A kexec boot inherits hardware that
-Linux brought up (the GPU channel, XUSB, clocks); a UEFI-direct boot
-starts from firmware state and brings that hardware up itself. Drivers
-that need Linux-initialised hardware check `boot_source_is_uefi()`
-(`kernel/include/boot_source.h`) before touching MMIO. On the UEFI path
-SLM-OS powers XUSB through BPMP (`kernel/drivers/usb/xhci/xusb_t234_cold.c`,
-#1084), runs the GPU cold bring-up (`ga10b_cold_run()` in
+**Jetson: UEFI direct only (ADR 0018).** A UEFI-direct boot starts from
+firmware state, so SLM-OS brings up every block it uses on every boot:
+it powers XUSB through BPMP (`kernel/drivers/usb/xhci/xusb_t234_cold.c`,
+#1084), brings PCIe C8 and the RTL8168 up (`tegra_pcie_c8_boot_hook()`,
+#25), clocks the camera I2C controller (`tegra_i2c_cam_boot_hook()`,
+#1235), runs the GPU cold bring-up (`ga10b_cold_run()` in
 `kernel/gpu/nvidia/ga10b_cold.c`, called from `main.c`, #1088, #1092), asks
 BPMP for an EMC bandwidth floor (`kernel/drivers/emc_hold.c`, #1161), and
 receives GGUF models read through the firmware's file protocols
 (`kernel/arch/arm64/efi_model.c`, `kernel/src/boot_models.c`, ADR 0002).
-The whole-forward-pass GPU program (ADR 0003) exists only on the UEFI
-path; kexec boots keep the per-op GPU path. The choice of two paths is
-ADR 0010.
+`slmos_boot_source` (`kernel/include/boot_source.h`) records the entry:
+`BOOT_SOURCE_UEFI` when the EFI stub ran, `BOOT_SOURCE_DIRECT` for QEMU
+`-kernel`, the Pi 5 firmware and x86-64 Multiboot2. On Jetson,
+`kernel_main` calls `boot_entry_supported()` right after `uart_init()` and
+the banner, before `dtb_parse`, and anything but UEFI prints
+`unsupported entry: Jetson boots UEFI-direct only (boot source: ...);
+halting` and halts with DAIF masked (`make check-jetson-entry-order`
+keeps the check there). The kexec-from-Linux path that ADR 0010 kept
+beside UEFI-direct was removed by ADR 0018 (#1252).
 
 **x86-64 kexec.** The kexec variants exist so that SLM-OS inherits GPU
 state from a Linux boot: after a Linux-to-SLM-OS kexec, SEC2 is
 unlocked, which the GSP bring-up needs (`docs/x86-64-gpu-inference-status.md`,
-section 0).
+section 0). They stay as a lab-only GPU research harness until #185 is
+answered; GRUB Multiboot2 is the supported x86-64 path (ADR 0018).
 
 Initialisation order in `kernel_main` (`kernel/src/main.c`): UART, VMM and
 PMM, the NC DMA block (`ncmem_init`, Pi 5 and Jetson), GIC and timer, SMP
@@ -432,8 +438,8 @@ The path is ADR 0017. Detail: `docs/hailo-protocol-architecture.md`,
 ## Jetson platform drivers
 
 BPMP IPC (`kernel/drivers/bpmp/`), Tegra PCIe C8
-(`kernel/drivers/pcie/pcie_tegra194.c`), CPU frequency sync after kexec
-(`kernel/drivers/tegra_cpufreq.c`, #1053), fan control
+(`kernel/drivers/pcie/pcie_tegra194.c`), CPU frequency sync to CPU 0's
+NDIV (`kernel/drivers/tegra_cpufreq.c`, #1053, #26), fan control
 (`kernel/drivers/tegra_fan.c`, #1105), EMC floor (`emc_hold.c`, #1161),
 camera RCE and IMX219 (`kernel/drivers/camrtc/`, `kernel/drivers/camera/`),
 GPIO and I2C. Board notes and solved hardware issues are in the project
@@ -469,9 +475,9 @@ kernel/
   usb/             USB core, CDC-ECM class driver
 runtime/src/       Rust runtime (see table above)
 user/hello/        sample EL0 program
-scripts/           deploy, kexec, checks run by make test, Lua demos, GPU kernels
+scripts/           deploy (Jetson UEFI, x86-64 kexec harness), checks run by make test, Lua demos, CUDA kernel sources
 host-tools/        host-side tools: gguf-inspect, GA10B ACR, GSP harness, Hailo RE
-tools/             nvgpu and TF-A patches (Jetson)
+tools/             TF-A patches (Jetson)
 cmake/             toolchain files, generators for build info and weights
 bench/475/         llama.cpp reference runs (ADR 0001)
 models/test/       test model fixtures
@@ -512,8 +518,10 @@ Recorded with the user's answers to the backfilled ADRs (2026-11-14):
   PAN on with checked user copies (#29), and the shell verbs moved to
   user-space ELF programs (ADR 0012). Today the only EL0 ELF consumer is
   the `userelf` verb (`kernel/src/shell_sys.c:712`).
-- **Retire kexec.** UEFI-direct becomes the only boot path on Jetson and
-  x86-64, including both x86 kexec loader variants (ADR 0010, #1252).
+- **Retire kexec.** Done on Jetson: UEFI-direct is its only boot path
+  (ADR 0018, #1252). On x86-64 GRUB Multiboot2 is the supported path, and
+  the two kexec loader variants stay as a lab-only GPU research harness
+  until #185 is answered.
 - **Replace third-party stacks.** Move SSH and crypto from GPL wolfSSH and
   wolfCrypt to an MIT/BSD-compatible stack (ADR 0014, #1258);
   project-written replacements are acceptable later.
