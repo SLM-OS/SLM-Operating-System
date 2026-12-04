@@ -270,6 +270,43 @@ Bar at `a8ebc124`, run sequentially under `nice -n 10`. All commands exit 0.
 | `make kexec-verify PLATFORM=X86_64` | ALL 23 checks passed (script unchanged from the benchmark; root CLAUDE.md's "29-check" is stale and outside this run's scope) |
 | CI build-matrix run 47360584405 (`workflow_dispatch` on the branch) | success, 121 of 121 jobs |
 
+### P6 (`a26cb4e2`, tables `sunset-3/P6/tables.md`)
+
+| Cell | Board | Result |
+|---|---|---|
+| (a) suite, UEFI-direct | jetson-nano-2 | pass: I 10/10, B 3/3 classify exit 0, same 9 listed failures, 0 halts, entry line on every I boot |
+| (b) boot time | jetson-nano-2 | pass: median I 38.4 s (20/20), B 38.6 s (12/12) |
+| (c) production + networking | jetson-nano-2 | pass: decode I 53.726 / B 53.687 tok/s; outcheck identical; eth0 iperf3 941.3/940.5 vs 941.3/940.4 |
+| (d) nano-1 via #1311 loop | jetson-nano-1 | pass: suite 3/3, camera 3/3 with all five steps |
+| (e) Pi 5 | pi-5-1 | pass: suite I 5/5, B 2/2 same 3 failures; boot_test 10/10 |
+| (f) kexec refusal | jetson-nano-2 | pass: banner, exact refusal line, nothing after |
+| (g) re-baseline | jetson-nano-2 | recorded; g13, g14, g15, g22 not measured |
+
+Orchestrator rulings on P6:
+- **e5 (no network on the I-pi5-prod boot, no B boot to compare).** Recorded, not a gate. On RASPI5 the xHCI body is `#if`'d to Jetson only (a stub), and `kernel/drivers/macb.c` differs from the benchmark only in two comments. So the Pi 5 network path is unchanged code, and this run can't have caused the missing network. The `PHY auto-negotiate timed out — no link` line points at the link itself.
+- **g13, g14, g15, g22.** Not re-measured. P5 labels those figures "measured on the former Jetson kexec boot, not re-measured on UEFI-direct". g15's per-op split is deleted.
+- **Out-of-scope findings filed:**
+  - #1354: `bench conv` unit label.
+  - #1355: sshd replies that go only to the UART.
+  - #1356: the Makefile WORK_STEALING comment and the stale kexec-verify count.
+  - Comments added to #1200 (`bench smp` placement, now also on Jetson) and #1160 (nano-2 serial burst garbling).
+  - #1351 (TCP shell stall) reproduced on both arms.
+- **Board states:** all three boards were restored to the required end states (`P6/board-states.md`).
+
+### #1139 / #1228 counts, every UEFI suite boot
+
+Rules (P6): #1139 = a `task never ran` line, or a `[FAIL]` of `test_task_entry_unmasks_irq`, `test_kernel_pan_not_armed` or `test_multicore_basic`. #1228 = a `PAGE FAULT` with ELR in `pmm_alloc_pages`. Counted by the orchestrator over the raw captures with `grep -a`:
+
+| Run | Captures | UEFI suite boots | #1139 | #1228 | Any `PAGE FAULT` |
+|---|---|---|---|---|---|
+| Phase 2 (#1342) | `parity-2/C1/uefi-01r, 02-10` (uefi-01 captured 0 lines) | 10 | 0 | 0 | 0 |
+| Phase 2b (#1348) | `parity-2b/R4/uefi-01..10` | 10 | 0 | 0 | 0 |
+| Entry (#1352) | `sunset-entry/K5/uefi-01..05` | 5 | 0 | 0 | 0 |
+| This run | `sunset-3/P6/a/{integ-01..10,bench-01..03}`, `P6/d/suite-01..03` | 16 | 0 | 0 | 0 |
+| **Total** | | **41** | **0** | **0** | **0** |
+
+Both issues qualify for closing after the integration critic passes.
+
 ## Dissent
 
 (Every point where a critic and a builder, or the integration critic and
