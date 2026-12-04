@@ -5257,7 +5257,8 @@ int cmd_poke(int argc, char *argv[])
  * xhci - Show Tegra XHCI host-controller info (#266 Phase 3A). No
  * arguments. Dumps parsed capabilities + live USBCMD / USBSTS /
  * PAGESIZE. Reports "not live" if xhci_init bailed (typically because
- * the xusb clocks weren't held through kexec).
+ * the XUSB cold bring-up did not complete; its xusb-cold boot lines say
+ * which step stopped).
  */
 int cmd_xhci(int argc, char *argv[])
 {
@@ -5277,7 +5278,7 @@ int cmd_xhci(int argc, char *argv[])
     }
 
     if (!xhci_dump_info()) {
-        shell_puts("xhci: not live (clocks gated? check slmos-kexec)\r\n");
+        shell_puts("xhci: not live (XUSB cold bring-up incomplete? see the xusb-cold boot lines)\r\n");
     }
     return 0;
 }
