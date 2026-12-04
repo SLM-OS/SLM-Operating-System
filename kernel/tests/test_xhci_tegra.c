@@ -134,8 +134,9 @@ static void test_fpci_cfg_offsets_match_linux(void)
      * These are copied verbatim from the Linux source. A typo that
      * swaps CFG_4 and CFG_7, for instance, would cause wrapper
      * programming to point the Falcon at the wrong aperture — and
-     * since Linux often leaves the state workable, the bug could
-     * silently mask itself until a future kexec variant exposed it.
+     * since Linux often left the state workable on the former kexec
+     * boot (#1252), the bug could mask itself until a cold boot
+     * exposed it.
      */
     TEST_ASSERT_EQUAL_UINT32(0x004, XUSB_CFG_1);
     TEST_ASSERT_EQUAL_UINT32(0x010, XUSB_CFG_4);

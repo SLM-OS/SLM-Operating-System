@@ -2,8 +2,10 @@
  * test_boot_entry.c - the "unsupported entry" decision (#1252, ADR 0018).
  *
  * Jetson boots UEFI-direct only. kernel_main refuses any other entry on a
- * Jetson build, right after the banner, through boot_entry_supported()
- * (boot_source.h). The refusal itself can only be seen on a Jetson that
+ * Jetson build right after uart_init(), before dtb_parse, through
+ * jetson_refuse_unsupported_entry(), which tests boot_entry_supported()
+ * (boot_source.h) and, on refusal, prints the banner and the refusal line
+ * itself and halts. The refusal itself can only be seen on a Jetson that
  * was entered some other way, so the decision is pinned here instead:
  *
  *   - boot_entry_supported_on(jetson, src) for both platform answers and

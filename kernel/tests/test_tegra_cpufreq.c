@@ -10,7 +10,8 @@
  *     and a wrong offset can hit an unbacked word (+4) that SErrors
  *     into EL3.
  *   - NDIV -> kHz: 12.8 MHz per step. Linux showed NDIV 57 = 729.6 MHz,
- *     87 = 1113.6, 105 = 1344; post-kexec CPUs 4-5 read NDIV 9 = 115.2.
+ *     87 = 1113.6, 105 = 1344; after the former kexec boot (#1252) CPUs
+ *     4-5 read NDIV 9 = 115.2.
  *   - Target selection: only an in-range boot-CPU NDIV is copied.
  */
 #include "unity.h"

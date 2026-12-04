@@ -25,10 +25,15 @@ script checks only where and how kernel_main calls it:
                PLATFORM_* undefined, #defines seen earlier in the file);
                a condition the script cannot decide counts as taken on
                both branches, so code under it must be allowlisted too.
-  refusal      jetson_refuse_unsupported_entry() tests
-               boot_entry_supported(slmos_boot_source), prints the
+  refusal      jetson_refuse_unsupported_entry() opens with
+               `if (boot_entry_supported(slmos_boot_source)) return;`
+               as its first statement (nothing may run or return ahead
+               of the decision), prints the
                "unsupported entry: Jetson boots UEFI-direct only" line,
-               masks DAIF and loops on wfe; it calls nothing but
+               and ends in the halt: `msr daifset, #0xf` in inline asm,
+               then an endless for (;;) / while (1) loop around one
+               inline-asm wfe, as the function's last statements; it
+               calls nothing but
                boot_entry_supported, print_boot_banner, uart_puts and
                uart_printf (no PSCI, no reset, no other MMIO).
 
@@ -64,6 +69,16 @@ ASM_STMT = re.compile(r'^(?:__asm__|asm)(?: (?:volatile|__volatile__))?'
                       r'\(((?:"(?:\\.|[^"\\])*")+):::"memory"\)$')
 ASM_ALLOWED_INSNS = {"clrex", "sevl", "wfe", "dsb sy"}
 PLATFORM_DEFINED = "PLATFORM_JETSON_ORIN_NANO"
+
+# The refusal body, squeezed: the decision must be its first statement and
+# the halt its last two.
+_ASM = r'(?:__asm__|asm)(?: (?:volatile|__volatile__))?'
+_WFE = _ASM + r'\("wfe"(?::::"memory")?\);'
+REFUSE_FIRST = re.compile(
+    r"^if\(boot_entry_supported\(slmos_boot_source\)\)(?:\{return;\}|return;)")
+REFUSE_HALT = re.compile(
+    _ASM + r'\("msr daifset, ?#0xf(?:\\n|\\t|;|\s|isb)*"(?::::"memory")?\);'
+    r"(?:for\(;;\)|while\(1\))(?:\{" + _WFE + r"\}|" + _WFE + r")$")
 
 
 def strip_comments(text):
@@ -343,6 +358,14 @@ def check(path):
             errors.append(f"{REFUSE} does not mask DAIF (msr daifset, #0xf)")
         if not re.search(r'"wfe"', text):
             errors.append(f"{REFUSE} does not loop on wfe")
+        inner = squeeze(text[text.find("{") + 1:text.rfind("}")])
+        if not REFUSE_FIRST.match(inner):
+            errors.append(f"{REFUSE}'s first statement is not "
+                          "`if (boot_entry_supported(slmos_boot_source)) return;`; "
+                          "nothing may run or return ahead of the decision")
+        if not REFUSE_HALT.search(inner):
+            errors.append(f"{REFUSE} does not end in the halt (`msr daifset, #0xf`, "
+                          "then for (;;) / while (1) around one wfe)")
         code = STRING.sub('""', text)
         for m in re.finditer(r"\b([A-Za-z_]\w*)\s*\(", code):
             name = m.group(1)

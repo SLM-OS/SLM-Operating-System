@@ -140,15 +140,16 @@ struct ga10b_channel_handoff {
     uint32_t cbuf_size;         /* bytes — typically 512 */
 
     /* --- v4 extension: expected-payload for generic launch_kernel. ---
-     * Zero on v2/v3. Populated by any helper running a kernel that
-     * doesn't write 0xCAFE (e.g. dot4 → 300), for the former
+     * Zero on v2/v3. Was populated by any former Linux helper that
+     * ran a kernel not writing 0xCAFE (e.g. dot4 → 300), for the
      * single-shot launch (removed with Jetson kexec boot, #1252). */
     uint32_t expected_payload;  /* value the kernel writes to *output */
     uint32_t _pad2;             /* align struct size to 8 bytes */
 
     /* --- v5 extension: multi-op pipeline. ---
-     * Zero on v2/v3/v4. Populated by helpers that need to chain N
-     * kernel dispatches (model inference). When `pipeline_n_ops > 0`,
+     * Zero on v2/v3/v4. Added for the former Linux helpers to chain
+     * N kernel dispatches (model inference); the cold pipeline
+     * builders fill it now. When `pipeline_n_ops > 0`,
      * `pipeline_ops_phys` points to an array of N
      * struct ga10b_pipeline_op (defined below); from v7 on, an
      * array of struct ga10b_pipeline_op_v7, which `nvgpu launch-kernel`
@@ -158,10 +159,11 @@ struct ga10b_channel_handoff {
     uint64_t pipeline_ops_phys;
 
     /* --- v6 extension: runtime input buffer. ---
-     * Zero on v2..v5. Populated by helpers that want SLM-OS to be
-     * able to swap the model's input tensor at runtime (e.g. classify
-     * different MNIST digit images without re-running the launcher
-     * pre-kexec). `input_buf_phys` is the CPU-physical address of
+     * Zero on v2..v5. Added so SLM-OS can swap the model's input
+     * tensor at runtime (once: classify different MNIST digit images
+     * without re-running the former Linux launcher before a kexec);
+     * the cold pipeline builders fill it now. `input_buf_phys` is the
+     * CPU-physical address of
      * the input buffer the FIRST pipeline op reads from; SLM-OS
      * writes the new tensor bytes there and the next dispatch
      * picks them up. `input_buf_size` is the buffer's capacity in
@@ -173,17 +175,17 @@ struct ga10b_channel_handoff {
      * docs/design/gpu-policy-models.md repurposes the previously-
      * reserved `_pad4` slot as a `enum ga10b_pipeline_kind`. Default
      * value 0 = MNIST keeps backward compatibility with v6 handoffs
-     * written before this field existed (Linux helpers wrote
-     * _pad4=0, which now reads as KIND_MNIST). The cold pipeline
+     * written before this field existed (the former Linux helpers
+     * wrote _pad4=0, which reads as KIND_MNIST). The cold pipeline
      * builders set it per kind (MNIST, sched-MLP, eviction), and
      * `ensure_bringup` swaps in the handoff of the kind a caller
      * asks for. */
     uint32_t pipeline_kind;
 
     /* --- v7 extension: per-dispatch QMD pool. ---
-     * Zero on v2..v6. Populated by helpers that want SLM-OS to
-     * author fresh QMDs per dispatch instead of replaying the
-     * helper-baked chain (workaround for SKED elision; issue #558).
+     * Zero on v2..v6. Added so SLM-OS authors fresh QMDs per
+     * dispatch instead of replaying the QMD chain the former Linux
+     * helpers baked (workaround for SKED elision; issue #558).
      *
      * When `version >= 7`:
      *   - `pipeline_ops_phys` points at an array of
@@ -198,14 +200,14 @@ struct ga10b_channel_handoff {
      *     fire on each launch).
      *
      * Wire-format-skew note: the struct grew from 232 → 256 bytes
-     * with this v7 extension. A pre-v7 helper that writes only the
-     * first 232 bytes leaves these trailing fields uninitialised
-     * — typically the nvmap allocator returns zeroed pages, but
-     * that isn't formally guaranteed across kexec. The
-     * load-bearing wire-format guard is `version`: SLM-OS's
-     * dispatch path takes the v7 branch only when
-     * `version >= 7`, and a pre-v7 helper writes `version` ≤ 6
-     * deterministically. The `qmd_pool_n_slots > 0 &&
+     * with this v7 extension. A pre-v7 Linux helper of the former
+     * kexec boot wrote only the first 232 bytes and left these
+     * trailing fields uninitialised (nvmap usually returned zeroed
+     * pages, but that was not guaranteed across kexec). The
+     * load-bearing guard is `version`: SLM-OS's dispatch path
+     * takes the v7 branch only when `version >= 7`, and the local
+     * handoffs SLM-OS builds now are v2 or v7. The
+     * `qmd_pool_n_slots > 0 &&
      * qmd_pool_phys != 0` checks in the dispatch path are a
      * defensive belt-and-braces against a buggy v7 producer that
      * advances the version field without populating the pool —
@@ -222,15 +224,17 @@ struct ga10b_channel_handoff {
     uint32_t qmd_pool_n_slots;
 
     /* --- v8 extension: per-channel weights pool. ---
-     * Zero on v2..v7. Populated by `gpu-channel-helper
-     * --weights-pool-size <bytes>`. When non-zero, SLM-OS's `slm
-     * load` copies model weight tensors into this pool and caches
-     * per-tensor GPU VAs in `LoadedSlm.gpu_tensor_map`; forward.rs
+     * Zero on v2..v7. Was populated by the former Linux
+     * `gpu-channel-helper --weights-pool-size <bytes>` (removed with
+     * Jetson kexec boot, #1252); no in-tree handoff writer sets it,
+     * so it reads zero on every local handoff. When non-zero,
+     * SLM-OS's `slm load` copies model weight tensors into this
+     * pool and caches per-tensor GPU VAs in `LoadedSlm.gpu_tensor_map`; forward.rs
      * hybrid wrappers then dispatch against GPU-resident weights
      * instead of round-tripping through 64 KB scratch slots
      * per-call. See docs/design/gpu-weights-pool.md.
      *
-     * Backward compatible: a v7-or-earlier helper writes these as
+     * Backward compatible: a v7-or-earlier handoff has these as
      * zero; SLM-OS then sees `weights_pool_size_bytes == 0` and
      * forward.rs falls through to CPU on every weight-bearing op
      * (existing behavior).
@@ -250,8 +254,8 @@ struct ga10b_channel_handoff {
      * pool DOES NOT WORK for the 1.5 GB weights pool. SLM-OS must
      * use the `weights_pool_gpu_va` for GPU dispatch (the SMMU
      * resolves offsets transparently) and a separate staging
-     * mechanism (W2 — TBD between GPU-CE memcpy from sysmem, or
-     * a helper-published pagemap) to populate the pool's contents
+     * mechanism (W2, at the time undecided between GPU-CE memcpy
+     * from sysmem and a pagemap the helper published) to populate the pool's contents
      * from CPU-side weight tensors. The phys field is retained for
      * diagnostic identification of the pool in /proc/iomem-style
      * dumps and as a uniqueness key, NOT as a CPU-side base
@@ -266,16 +270,17 @@ struct ga10b_channel_handoff {
     uint64_t weights_pool_size_bytes;
 
     /* --- v9 extension: weights-pool per-page physical layout. ---
-     * Zero on v2..v8. Populated by the helper when it walks the
-     * weights pool's pages via /proc/self/pagemap and coalesces
-     * consecutive physical pages into extents.
+     * Zero on v2..v8. Was populated by the former Linux helper,
+     * which walked the weights pool's pages via /proc/self/pagemap
+     * and coalesced consecutive physical pages into extents
+     * (removed with Jetson kexec boot, #1252; no in-tree writer).
      *
      * The 1.5 GB IOVMM weights pool is SMMU-stitched from
      * physically-scattered pages — `weights_pool_phys` records
      * only the FIRST page's CPU phys (the rest can't be derived
      * by `phys + offset` arithmetic). For SLM-OS to install GMMU
-     * PTEs covering the entire pool post-kexec (#788 Stage 4),
-     * the helper publishes a list of `(phys, n_pages)` extents
+     * PTEs covering the entire pool after a kexec (#788 Stage 4),
+     * the helper published a list of `(phys, n_pages)` extents
      * describing the contiguous physical runs that make up the
      * IO-virtually-contiguous 1.5 GB region.
      *
@@ -288,25 +293,25 @@ struct ga10b_channel_handoff {
      * directly without re-walking GMMU.
      *
      * `weights_n_extents` is the actual count of valid entries.
-     * If the helper finds more physical runs than the dmabuf
-     * can hold, it warns and truncates — SLM-OS only maps the
-     * extents that fit; the tail of the weights pool will
-     * trigger MMU faults if a CE memcpy writes there. The
-     * helper's warning gives a fix-by-resizing path.
+     * If the helper found more physical runs than the dmabuf
+     * could hold, it warned and truncated: SLM-OS mapped only the
+     * extents that fit, and a CE memcpy into the tail of the pool
+     * would fault. The helper's warning gave a fix-by-resizing
+     * path.
      *
-     * SLM-OS PMM also reserves every extent's pages via the
-     * `pmm_user_reserve_add` API (PR #801), so the kernel
-     * doesn't allocate from physical pages that the GPU is
-     * about to receive weight data into.
+     * The kexec boot also reserved every extent's pages via the
+     * `pmm_user_reserve_add` API (PR #801), so the kernel did not
+     * allocate from physical pages the GPU was about to receive
+     * weight data into.
      *
-     * Backward compatible: a v8-or-earlier helper writes zero
+     * Backward compatible: a v8-or-earlier handoff has zero
      * here; SLM-OS sees `weights_n_extents == 0` and falls back
      * to mapping the single first-page run from
      * `weights_pool_phys` (the Stage 3 behaviour).
      *
      * Note: this field only applies when `weights_pool_size_bytes`
-     * is non-zero. A helper that didn't allocate a weights pool
-     * leaves both at zero. */
+     * is non-zero. A handoff without a weights pool has both at
+     * zero. */
     uint64_t weights_extents_phys;
     uint32_t weights_n_extents;
     uint32_t _pad_v9;
@@ -314,15 +319,15 @@ struct ga10b_channel_handoff {
     /* --- v10 extension (#788 Mode C fix): per-channel GR context
      * buffer physical ranges. Zero on v2..v9. ---
      *
-     * The helper reads /sys/kernel/debug/gpu.0/fifo/slmos_gr_ctx_phys
+     * The former Linux helper read /sys/kernel/debug/gpu.0/fifo/slmos_gr_ctx_phys
      * (a debugfs file exported by a patched nvgpu.ko — see
      * `tools/nvgpu-patches/0001-expose-gr-ctx-phys-via-debugfs.patch`)
-     * which lists every active channel's GR context buffers
+     * which listed every active channel's GR context buffers
      * (`NVGPU_GR_CTX_CTX` at ~513 KB, `NVGPU_GR_CTX_PATCH_CTX` at
-     * 4 KB, etc.). Without this protection, SLM-OS's PMM allocates
-     * from those physical pages and FECS's next context-load reads
-     * garbage — surfaces as the `mb6=0x5a` watchdog failure that
-     * dominates the N=30 stress test (50% of iterations).
+     * 4 KB, etc.). Without this protection, SLM-OS's PMM allocated
+     * from those physical pages and FECS's next context-load read
+     * garbage, seen as the `mb6=0x5a` watchdog failure that
+     * dominated the N=30 stress test (50% of iterations).
      *
      * `gr_ctx_extents_phys` is the CPU physical address of a
      * dmabuf containing an array of `struct ga10b_phys_extent`
@@ -331,11 +336,10 @@ struct ga10b_channel_handoff {
      * reserved every extent at boot (the reserve code went with
      * Jetson kexec boot, #1252).
      *
-     * The helper publishes ALL active channels' GR contexts, not
-     * just its own — Xorg / nvgpu-internal channels also leave
-     * GR ctx state in DRAM that FECS may try to load post-kexec
-     * during context-switch. Conservatively protecting all of
-     * them is cheap (each phys_extent = 16 B; 16 channels × 8
+     * The helper published ALL active channels' GR contexts, not
+     * just its own: Xorg / nvgpu-internal channels also left GR
+     * ctx state in DRAM that FECS could try to load after a kexec
+     * during context-switch. Protecting all of them was cheap (each phys_extent = 16 B; 16 channels × 8
      * buffers × 16 B = 2 KB max). */
     uint64_t gr_ctx_extents_phys;
     uint32_t gr_ctx_n_extents;
@@ -357,16 +361,17 @@ struct ga10b_phys_extent {
     uint32_t reserved;    /* zero; reserved for future flags */
 };
 
-/* Cap on extents the helper publishes. With 1.5 GB at 4 KB pages
+/* Cap on extents the former Linux helper published (kexec boot,
+ * removed in #1252; no in-tree writer now). With 1.5 GB at 4 KB pages
  * = 393,216 pages, the worst case is one extent per page (most
  * scattered allocation) → too many to inline. In practice nvmap's
  * IOVMM allocator returns sequences of contiguous runs (often
  * dozens to low thousands of extents for a 1.5 GB CMA-backed
  * region on Tegra), so 8192 caps the dmabuf at 128 KB (8192 × 16
  * bytes) — generous for empirically-observed L4T behaviour, leaves
- * headroom for fragmentation as the system ages. If a future
- * helper logs `extents truncated`, bump this cap on both sides
- * in lock-step and re-publish the handoff. */
+ * headroom for fragmentation as the system ages. When the helper
+ * logged `extents truncated`, the fix was to raise this cap on both
+ * sides in lock-step and re-publish the handoff. */
 #define GA10B_WEIGHTS_EXTENTS_MAX 8192u
 
 /* Pipeline-kind discriminator values stored in
