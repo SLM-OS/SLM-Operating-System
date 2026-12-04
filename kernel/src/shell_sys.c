@@ -5772,7 +5772,7 @@ int cmd_telemetry(int argc, char *argv[])
  *
  *   nvgpu                Show current bringup state + firmware inventory
  *   nvgpu prepare        Run phase 0 (Falcon probes + firmware check)
- *   nvgpu run            Attempt all phases end-to-end
+ *   nvgpu cold [step]    Cold bring-up after a UEFI-direct boot
  *   nvgpu info           Show firmware inventory only
  */
 /* GA10B BAR0 base + GR/PBDMA register byte offsets used by the
