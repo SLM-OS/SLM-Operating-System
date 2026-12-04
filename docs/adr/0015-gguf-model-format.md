@@ -34,7 +34,7 @@ choice, and the backup (Llama-3.2-1B) is also a Q4_K_M GGUF.
   some tensors and other models use Q5_0/Q8_0. Q4_0, Q5_1, Q3_K and other
   types return `None`. GGUF v1/v2 are out of scope (spec §"Skipped / Blocked / Out of Scope").
 - Correctness bar: Definition of Done item 7
-  (`docs/plans/slm-integration-plan.md:572`) requires the golden-vector
+  (`docs/archive/plans/slm-integration-plan.md:572`) requires the golden-vector
   tokenizer and ops suites and an end-to-end greedy test to pass in `/ci`.
   `scripts/fixtures/slm/PROVENANCE.md` sets the reference: upstream
   llama.cpp and ggml, never SLM-OS code, with one exception, the real
