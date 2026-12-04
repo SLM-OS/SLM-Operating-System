@@ -48,7 +48,7 @@ struct ga10b_channel_handoff {
                                  * 6: v5 + input_buf_phys/size so SLM-OS
                                  *    can swap the model's input tensor
                                  *    at runtime (per-image MNIST
-                                 *    classification post-kexec).
+                                 *    classification).
                                  * 7: v6 + qmd_pool_* fields and per-op
                                  *    QMD-construction inputs (shader,
                                  *    cbuf, dims, register count) so
@@ -62,12 +62,12 @@ struct ga10b_channel_handoff {
                                  *    `struct ga10b_pipeline_op`.
                                  *    Workaround for the SKED elision
                                  *    bug — issue #558.
-                                 * SLM-OS channel inherit accepts any of
-                                 * v2..v7; `nvgpu launch-kernel` needs
-                                 * at least v3 for shader/QMD fields,
-                                 * runs the v5 pipeline if
-                                 * `pipeline_n_ops > 0`, otherwise
-                                 * single-shot per the v4 path. The v6
+                                 * The in-tree installers write v2
+                                 * (channel only) and v7 (pipelines);
+                                 * `nvgpu launch-kernel` launches only
+                                 * v7. v3-v6 were written by the Linux
+                                 * helpers of the former kexec boot
+                                 * (#1252). The v6
                                  * input swap path is opt-in via
                                  * `slm_gpu_set_mnist_input` /
                                  * `slm.gpu_set_mnist_input`. The v7
@@ -124,11 +124,10 @@ struct ga10b_channel_handoff {
     uint32_t _pad1;             /* align struct size to 8 bytes */
 
     /* --- v3 extension: compute-kernel launch state. ---
-     * Zero on v2. Populated by scripts/gpu-kernel-launch.c when
-     * called with --preserve-for-kexec. SLM-OS's `nvgpu launch-kernel`
-     * uses these to build a compute pushbuffer pointing at the
-     * pre-uploaded shader + QMD and polls `output_phys` for the
-     * expected payload. */
+     * Zero on v2. Written by the former kexec boot's Linux helper
+     * (scripts/gpu-kernel-launch.c, removed, #1252) for a single-shot
+     * launch that SLM-OS no longer runs; the v7 pipeline ops carry
+     * their own per-op shader/cbuf/output fields. */
     uint64_t shader_phys;       /* CPU-physical of shader code */
     uint64_t shader_gpu_va;     /* GPU VA of shader (== QMD PROGRAM_ADDRESS) */
     uint64_t cbuf_phys;         /* CPU-physical of cbuf[0] */
@@ -143,9 +142,8 @@ struct ga10b_channel_handoff {
 
     /* --- v4 extension: expected-payload for generic launch_kernel. ---
      * Zero on v2/v3. Populated by any helper running a kernel that
-     * doesn't write 0xCAFE (e.g. dot4 → 300). SLM-OS's
-     * `nvgpu launch-kernel` polls `output_phys` for this value;
-     * v3 handoffs fall back to GA10B_SMOKETEST_SEM_PAYLOAD. */
+     * doesn't write 0xCAFE (e.g. dot4 → 300), for the former
+     * single-shot launch (removed with Jetson kexec boot, #1252). */
     uint32_t expected_payload;  /* value the kernel writes to *output */
     uint32_t _pad2;             /* align struct size to 8 bytes */
 
@@ -153,9 +151,9 @@ struct ga10b_channel_handoff {
      * Zero on v2/v3/v4. Populated by helpers that need to chain N
      * kernel dispatches (model inference). When `pipeline_n_ops > 0`,
      * `pipeline_ops_phys` points to an array of N
-     * struct ga10b_pipeline_op (defined below). SLM-OS's
-     * `nvgpu launch-kernel` runs the chain instead of the single-QMD
-     * path. */
+     * struct ga10b_pipeline_op (defined below); from v7 on, an
+     * array of struct ga10b_pipeline_op_v7, which `nvgpu launch-kernel`
+     * runs. */
     uint32_t pipeline_n_ops;
     uint32_t _pad3;
     uint64_t pipeline_ops_phys;

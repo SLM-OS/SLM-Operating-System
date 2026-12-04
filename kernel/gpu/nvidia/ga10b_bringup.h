@@ -216,15 +216,6 @@ void ga10b_dispatch_verbose_set(bool on);
 
 bool ga10b_dispatch_verbose_get(void);
 
-/* Per-op wall time (ns) of the last completed v5/v6 pipeline dispatch
- * of any kind, submit through that op's drain-waiting semaphore
- * release (#1036). Copies up to `max` entries into `out` and returns
- * how many; `*n_total` (if non-NULL) gets the dispatch's full op count,
- * which can exceed `max`. Both are 0 if none yet, or the last dispatch
- * failed. Diagnostic, unsynchronised. */
-uint32_t ga10b_bringup_last_pipeline_op_ns(uint64_t *out, uint32_t max,
-                                           uint32_t *n_total);
-
 /* #788 diagnostic: latch FECS_CURRENT_CTX + fb_mmu_fault_inst +
  * fb_mmu_fault_addr + fb_mmu_fault_info in one tight read window,
  * decode the inst-block physical addresses, hex-dump both inst
@@ -555,10 +546,11 @@ int ga10b_dispatch_v7_pipeline_inline(struct ga10b_bringup *b,
 
 /*
  * Read the final pipeline op's output buffer into `out`. Used after a
- * successful ga10b_bringup_launch_kernel() on a v5 handoff to extract
- * the model's classifier output.
+ * successful v7 pipeline dispatch to extract the model's classifier
+ * output. (The v5/v6 op layout is still decoded; the in-tree
+ * installers write only v7.)
  *
- * The buffer copied from is the LAST op's `output_phys` in the v5
+ * The buffer copied from is the LAST op's `output_phys` in the
  * pipeline_ops array. Per the launcher's convention this is the
  * SENTINEL CELL address (= buffer base + sentinel_cell_idx × 4); for
  * MNIST the final op (AddBias on logits) uses sentinel_cell_idx = 0
@@ -569,7 +561,7 @@ int ga10b_dispatch_v7_pipeline_inline(struct ga10b_bringup *b,
  * separate "buffer base" carried in the v5 op struct; defer to a
  * follow-up if any such model lands.
  *
- * Returns the number of bytes copied on success, -1 if no v5
+ * Returns the number of bytes copied on success, -1 if no
  * pipeline is loaded or `out`/`b` is NULL.
  */
 int ga10b_bringup_read_pipeline_output(struct ga10b_bringup *b,

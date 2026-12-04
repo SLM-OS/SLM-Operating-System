@@ -5257,8 +5257,8 @@ int cmd_poke(int argc, char *argv[])
 /*
  * xhci - Show Tegra XHCI host-controller info (#266 Phase 3A). No
  * arguments. Dumps parsed capabilities + live USBCMD / USBSTS /
- * PAGESIZE. Reports "not live" if xhci_init bailed (typically because
- * the xusb clocks weren't held through kexec).
+ * PAGESIZE. Reports "not live" if xhci_init bailed (for example, the
+ * cold XUSB bring-up failed).
  */
 int cmd_xhci(int argc, char *argv[])
 {
@@ -8090,35 +8090,6 @@ static int sched_model_autoload_cmd(int argc, char *argv[])
 }
 #endif
 
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-/* #1036: per-op split of the most recent v5/v6 pipeline dispatch of
- * any kind (each op timed to its drain-waiting semaphore), shown by
- * `eviction stats` and `sched stats`. The eviction pipeline is 9 ops
- * and sched / MNIST are 8; the "+N more" note covers any future
- * pipeline over 16 (the handoff cap is GA10B_PIPELINE_MAX_OPS = 170).
- * `note` is printed after the times (may be ""). Prints nothing
- * before the first dispatch. */
-static void print_last_pipeline_ops(const char *label, const char *note)
-{
-    uint64_t op_ns[16];
-    uint32_t n_total = 0;
-    uint32_t n_ops = ga10b_bringup_last_pipeline_op_ns(
-        op_ns, (uint32_t)(sizeof(op_ns) / sizeof(op_ns[0])), &n_total);
-    if (n_ops == 0u) return;
-    shell_puts(label);
-    for (uint32_t i = 0; i < n_ops; i++) {
-        shell_printf("%s%llu", i ? " " : "",
-                     (unsigned long long)(op_ns[i] / 1000u));
-    }
-    shell_puts(" us");
-    if (n_total > n_ops) {
-        shell_printf(" (+%u more)", (unsigned)(n_total - n_ops));
-    }
-    shell_puts(note);
-    shell_puts("\r\n");
-}
-#endif
-
 #ifdef CONFIG_AI_SCHEDULER
 /* `sched stats` GPU section: routing counters and wall time of the
  * `ai_mlp` GA10B dispatches (`gpu use sched on`). Counters are since
@@ -8149,11 +8120,6 @@ static void sched_print_gpu_stats(void)
                      "(no steady-state samples)\r\n",
                      (unsigned long long)(t.first_ns / 1000u));
     }
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-    /* The split is of the latest dispatch of any kind, which after an
-     * eviction or MNIST run is not an ai_mlp pass; say so. */
-    print_last_pipeline_ops("  Last ops:     ", " (latest dispatch, any kind)");
-#endif
     shell_printf("  Toggle:       sched=%s\r\n",
                  gpu_consumer_enabled(GPU_CONSUMER_SCHED) ? "on" : "off");
     /* The GPU pipeline holds the built-in weights, so an active runtime
@@ -8693,9 +8659,6 @@ static void eviction_print_summary(const RustEvictionStats *s, const char *name)
                      "(no steady-state samples)\r\n",
                      (unsigned long long)(t.first_ns / 1000u));
     }
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-    print_last_pipeline_ops("  Last pipeline ops:   ", "");
-#endif
     shell_printf("  GPU toggles:         inference=%s eviction=%s\r\n",
                  gpu_consumer_enabled(GPU_CONSUMER_INFERENCE) ? "on" : "off",
                  gpu_consumer_enabled(GPU_CONSUMER_EVICTION) ? "on" : "off");
@@ -10753,7 +10716,7 @@ int cmd_macbdiag(int argc, char *argv[])
  *   1. APPL controller wrapper state (CTRL, DEBUG/LTSSM) — tells us
  *      whether the RC block is clocked + reset-deasserted.
  *   2. DBI bus-0 config-space readout — the RC bridge ID (NVIDIA
- *      0x10DE:0x229c if the RC survived kexec).
+ *      0x10DE:0x229c once the RC is up).
  *   3. RTL8168 endpoint state (bus 1 — requires iATU programming,
  *      not yet implemented so marked pending).
  *
@@ -11124,9 +11087,10 @@ int cmd_bpmp(int argc, char *argv[])
  *
  *   pcietrain       Default: full init + LTSSM train + EP probe.
  *   pcietrain warm  Do clock/reset + P2U init but DO NOT toggle
- *                   PEX_RST or set LTSSM_EN. Checks whether Linux's
- *                   pre-kexec link survives — if so, the problem
- *                   is in our re-init sequence, not elsewhere.
+ *                   PEX_RST or set LTSSM_EN. Checks whether a link
+ *                   trained earlier survives — if so, the problem
+ *                   is in our re-init sequence, not elsewhere. (Written
+ *                   for Linux's link on the former kexec boot.)
  *
  * The success criterion for #25 Step 3:
  *   - LTSSM reaches L0 (0x11)
@@ -11459,14 +11423,10 @@ int cmd_c8(int argc, char *argv[])
  *
  * Prerequisites:
  *   1. IMX219 module physically attached to connector A (J17).
- *   2. The IMX219-A DT overlay loaded by Linux pre-kexec (configure
- *      via `config-by-hardware.py -n 2='Camera IMX219-A'`). This
- *      ensures Linux configures the cam_i2c controller, the i2c-mux
- *      driver knows about the cam_i2cmux GPIO, and the sensor's
- *      regulator topology is set up. SLM-OS inherits all of that.
- *      After a UEFI-direct boot SLM-OS powers cam_i2c itself
- *      (tegra_i2c_cam_boot_hook at boot, #1235) and the overlay is not
- *      needed.
+ *   2. cam_i2c powered: after a UEFI-direct boot SLM-OS powers it
+ *      itself (tegra_i2c_cam_boot_hook at boot, #1235). (The former
+ *      kexec boot instead needed Linux's IMX219-A DT overlay to have
+ *      set up the controller, the cam_i2cmux GPIO and the regulators.)
  *
  * Besides the lines below it prints one key=value line per item for
  * comparing boot paths: power_on_us (imx219_power_on wall time from
@@ -11713,16 +11673,16 @@ int cmd_nvcsi(int argc, char *argv[])
  *
  * #396 Hardware Task 3 Option B prerequisite. Dumps the hsp_rce
  * controller state (DIMENSIONING + R5 power state + per-mailbox
- * SHRD_MBOX values) so a user can confirm RCE is alive and reachable
- * post-kexec, then runs the HELLO + PROTOCOL + RESUME handshake to
+ * SHRD_MBOX values) so a user can confirm RCE is alive and reachable,
+ * then runs the HELLO + PROTOCOL + RESUME handshake to
  * establish a working session with the camera firmware. After this
  * succeeds, follow-up commands (CH_SETUP, CAPTURE_PHY_STREAM_OPEN,
  * CAPTURE_CSI_STREAM_SET_CONFIG) can use camrtc_send_msg() to
  * configure NVCSI / VI through RCE — the only path that works on
  * Tegra234 (NVCSI direct-MMIO is BLOCKED, see PR #426).
  *
- * Expected output on a working setup (kexec from Linux with no
- * camera driver active so RCE is idle in WFI):
+ * Expected output on a working setup (captured on the former kexec
+ * boot, with no camera driver active so RCE is idle in WFI):
  *
  *   === RCE HSP-VM diag + handshake ===
  *   [INFO] camrtc: hsp_rce DIMENSIONING=0x00080048 (SM=8 SS=4)
