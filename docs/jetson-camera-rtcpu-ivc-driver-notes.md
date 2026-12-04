@@ -1,5 +1,11 @@
 # Jetson Camera RTCPU (RCE) IVC Driver Notes
 
+> **History note (2026-12-04):** this record describes work done while
+> Jetson booted through a kexec from Linux. ADR 0018 (#1252) removed that
+> path; Jetson boots UEFI-direct only, and the Linux helper scripts it
+> names (`slmos-kexec`, the GPU channel helpers, the noshutdown and
+> keepalive modules) were deleted. Kept as the record; not maintained.
+
 Code-read of the Linux-for-Tegra (L4T) `tegra-camera-rtcpu` platform driver and
 its HSP+IVC transport layer, captured to scope the SLM-OS port. Companion to
 `docs/jetson-camera-imx219-plan.md` (§"VI driver", §"Pre-Hardware Tasks") and

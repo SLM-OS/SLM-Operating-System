@@ -662,7 +662,7 @@ The per-op profiling harness in `runtime/src/inference/engine.rs` wraps every `e
 > - **Per-op GPU dispatch** (`engine.rs::exec_matmul_gpu` → `gpu_execute_matmul` FFI) bypasses `ops.rs::matmul_tiled` entirely; the 4×4 kernel never runs on GPU-served ops.
 > - **MNIST GPU fastpath** (`engine.rs::run_mnist_gpu_fastpath`, enabled by `gpu use inference on` + a per-model toggle, Jetson-only today) routes the whole graph through the GPU pre-uploaded handoff and returns from `run_inference` before `execute_node` is ever called. As a side effect, `model profile show` reports an empty table after a GPU-served bench — that's not a bug, it's the GPU fastpath legitimately bypassing the profile hook. Use `gpu use inference off` (default) for any per-op profile measurement.
 >
-> The 6.23× speedup below is therefore the CPU-baseline win. A similar treatment of the GPU path (e.g. tuning `scripts/gpu-kernel-mnist.c` or the GA10b channel-handoff dispatch) is out of scope for #56 and would be a separate effort.
+> The 6.23× speedup below is therefore the CPU-baseline win. A similar treatment of the GPU path (e.g. tuning the GA10B MNIST pipeline on the cold channel; at the time, the Linux-side MNIST producer and the channel-handoff dispatch, both removed with the kexec path in ADR 0018) is out of scope for #56 and would be a separate effort.
 
 All measurements on Pi 5 (BCM2712 Cortex-A76 @ 2.4 GHz), pi-5-2, `BUILD_TYPE=Release`, `model bench mnist 200`. Per-op figures are microseconds; "calls" is the count of `execute_node` invocations across the run.
 
@@ -839,7 +839,7 @@ Configuration for all batched runs: `batch_size = 8`, `timeout_us = 5000` (the s
 Pi 5 max-latency outliers at N ≥ 4 (~50 ms) reflect the default cooperative-preempt scheduling (10 ms quantum), not dispatcher contention: a worker that loses CPU just after `submit_inference_sync` returns can wait several quanta before its next iteration runs. The per-iter `min` (~3.0 ms) is the true single-inference cost; `avg` widens with N because workers serialise on `EngineGuard`.
 
 <!-- P6(g) pending: the Jetson block below (heading, table, outlier note, and the ≈ 4.2 ms / ≈ 239 req/s Jetson figures quoted under "Interpretation") was measured on the kexec path at 1344 MHz CPU / 25 W; P6 (g) re-measures it on the UEFI-direct production image. -->
-### Jetson Orin Nano (jetson-nano-1) — `bench infer-stress`, slmos-kexec, 6× Cortex-A78AE
+### Jetson Orin Nano (jetson-nano-1) — `bench infer-stress`, kexec boot (removed in ADR 0018), 6× Cortex-A78AE
 
 CPU-path matrix (the MNIST GPU fast path is single-sample only, so even ON paths take the CPU graph here; see "GPU fast path interaction" below):
 
@@ -856,7 +856,7 @@ CPU-path matrix (the MNIST GPU fast path is single-sample only, so even ON paths
 | 16 | OFF | 143 | 4175 | 28189 | 1544941 | 0 | 0 | 400 |
 | 16 | ON  | 143 | 4175 | 28022 | 1517780 | 0 | 0 | 400 |
 
-Jetson max-latency outliers (the seconds-long tails) come from L4T-side scheduling noise after `slmos-kexec` — when the Linux→SLM-OS handoff inherits a busy GIC/timer state, individual worker iterations get descheduled for hundreds of milliseconds. The per-iter `min` (~4.2 ms) reflects the actual CPU-path cost; the `avg` widens with N because workers contend on the engine lock.
+Jetson max-latency outliers (the seconds-long tails) came from L4T-side scheduling noise after the kexec hand-off (the boot path then; removed in ADR 0018) — when the Linux→SLM-OS handoff inherited a busy GIC/timer state, individual worker iterations get descheduled for hundreds of milliseconds. The per-iter `min` (~4.2 ms) reflects the actual CPU-path cost; the `avg` widens with N because workers contend on the engine lock.
 
 GPU fast path interaction: at `N = 1` with `gpu use inference on` and the GPU channel's MNIST pipeline up, the engine routes through `run_mnist_gpu_fastpath`. With batching ON or `N > 1`, the GPU fast path is skipped because the GPU FFI asserts `input_len == 784`. Documented limitation; a batched MNIST GPU dispatch would amortise per-call setup over N samples and is candidate future work.
 

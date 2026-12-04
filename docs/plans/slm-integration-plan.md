@@ -1,5 +1,11 @@
 # SLM Integration — Implementation Plan
 
+> **History note (2026-12-04):** this record describes work done while
+> Jetson booted through a kexec from Linux. ADR 0018 (#1252) removed that
+> path; Jetson boots UEFI-direct only, and the Linux helper scripts it
+> names (`slmos-kexec`, the GPU channel helpers, the noshutdown and
+> keepalive modules) were deleted. Kept as the record; not maintained.
+
 Phased delivery plan for the spec in
 [`docs/design/slm-integration.md`](../design/slm-integration.md). Brings
 **Qwen2.5-1.5B-Instruct** end-to-end on the Jetson Orin Nano Super:

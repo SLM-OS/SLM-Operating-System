@@ -1,5 +1,11 @@
 # Jetson Orin Nano PCIe Investigation (#25)
 
+> **History note (2026-12-04):** this record describes work done while
+> Jetson booted through a kexec from Linux. ADR 0018 (#1252) removed that
+> path; Jetson boots UEFI-direct only, and the Linux helper scripts it
+> names (`slmos-kexec`, the GPU channel helpers, the noshutdown and
+> keepalive modules) were deleted. Kept as the record; not maintained.
+
 Bare-metal access to the Tegra234 PCIe root complex C8 from SLM-OS at
 EL2, needed to drive the RTL8168 behind the RJ45 of the Super
 Developer Kit.

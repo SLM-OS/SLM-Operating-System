@@ -1,5 +1,11 @@
 # Jetson Camera IMX219-160 + MNIST Demo Plan
 
+> **History note (2026-12-04):** this record describes work done while
+> Jetson booted through a kexec from Linux. ADR 0018 (#1252) removed that
+> path; Jetson boots UEFI-direct only, and the Linux helper scripts it
+> names (`slmos-kexec`, the GPU channel helpers, the noshutdown and
+> keepalive modules) were deleted. Kept as the record; not maintained.
+
 **Tracking:** 🎫 #1235 (UEFI-direct); #396 closed by PR #818
 
 **Status:** ✅ The camera → MNIST demo works on jetson-nano-1. After

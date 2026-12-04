@@ -1,5 +1,11 @@
 # Jetson work-stealing reliability sweep — 2026-04-15
 
+> **History note (2026-12-04):** this record describes work done while
+> Jetson booted through a kexec from Linux. ADR 0018 (#1252) removed that
+> path; Jetson boots UEFI-direct only, and the Linux helper scripts it
+> names (`slmos-kexec`, the GPU channel helpers, the noshutdown and
+> keepalive modules) were deleted. Kept as the record; not maintained.
+
 **Purpose:** statistically confirm that PR #184's #166 fix (retiring
 `SPINLOCK_SKIP_LOCKING` on Jetson in favour of the runtime
 `spinlock_hw_enabled` flag) did not paper over a timing-dependent
