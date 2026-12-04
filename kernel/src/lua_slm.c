@@ -718,7 +718,7 @@ static int l_gpu_run_mnist(lua_State *L) {
  *
  * `bytes` is a Lua string of fp32 bit patterns (little-endian) — for
  * MNIST that's 1×1×28×28 = 784 floats = 3,136 bytes. The kernel
- * memcpys + cache-cleans into the v6 handoff's input_buf_phys.
+ * memcpys + cache-cleans into the handoff's input buffer.
  *
  * Typical Lua flow:
  *
@@ -728,7 +728,7 @@ static int l_gpu_run_mnist(lua_State *L) {
  *   print(string.format("predicted: %d", argmax))
  *
  * Returns 0 on success or a negative error code on failure
- * (-1 = no v6 handoff, -2 = bytes too long, -3 = bad arg).
+ * (-1 = no input buffer, -2 = bytes too long, -3 = bad arg).
  */
 static int l_gpu_set_mnist_input(lua_State *L) {
     if (!L) return 0;

@@ -157,7 +157,7 @@ unsafe extern "C" {
     /// W2: stage `len` bytes of CPU-resident weight data into the
     /// GPU weights pool. Returns 0 + writes `*out_gpu_va` on success;
     /// returns -1 on null arg, zero len, no weights pool, pool
-    /// exhausted, or per-page GMMU walk failure. See
+    /// exhausted, or a failed copy into the pool's chunks. See
     /// `kernel/include/slm_ffi.h` for the full contract.
     fn slm_runtime_stage_weight(
         cpu_bytes: *const u8,

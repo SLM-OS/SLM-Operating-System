@@ -7306,8 +7306,8 @@ int cmd_nvgpu(int argc, char *argv[])
         return rc;
     }
     if (strcmp(argv[1], "launch-kernel") == 0) {
-        /* Phase 8: launch the installed handoff's compute work: its
-         * v7 pipeline, or a v3 handoff's pre-uploaded kernel. */
+        /* Phase 8: launch the installed handoff's v7 pipeline (the
+         * only launchable version). */
         int rc = slm_gpu_call_locked(gpu_launch_kernel_locked_cb, b_p);
         shell_printf("launch-kernel: rc=%d, state=%d\r\n",
                      rc, (int)b_p->state);

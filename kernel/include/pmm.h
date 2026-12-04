@@ -103,10 +103,10 @@ int pmm_user_reserve_add(uint64_t phys, uint64_t size);
 
 /*
  * Bulk wrapper around `pmm_user_reserve_add` for callers that have
- * a contiguous array of (phys, size) pairs to register — the
- * canonical case being #788 Stage 4's weights-pool extent list,
- * where the helper publishes potentially thousands of extents
- * describing the physically-scattered IOVMM allocation. Calling
+ * a contiguous array of (phys, size) pairs to register. (It was
+ * added for #788 Stage 4's weights-pool extent list, which the
+ * former kexec boot's Linux helper published; that caller went
+ * with the kexec boot, #1252.) Calling
  * `pmm_user_reserve_add` per-entry would still work but spreads
  * the loop into the caller; this helper keeps the loop centralized
  * with the rest of the user-reserve API.

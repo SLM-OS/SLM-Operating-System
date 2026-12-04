@@ -216,7 +216,7 @@ ga10b_qmd_pool_prepare(uint8_t *pool_va,
     uint8_t *slot_va = pool_va + (size_t)slot * GA10B_QMD_SIZE_BYTES;
 
     /* Cast slot to uint32_t* for the encoder. The 256-byte alignment
-     * is the caller's responsibility (the helper allocates the pool
+     * is the caller's responsibility (the pool is allocated
      * page-aligned and slots are 256-byte multiples, so this falls
      * out as long as pool_va is at least 4-byte aligned). */
     ga10b_qmd_populate((uint32_t *)slot_va,

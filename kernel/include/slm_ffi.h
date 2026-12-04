@@ -1699,8 +1699,8 @@ extern int slm_runtime_oplib_scratch_read(uint32_t slot, void *dst, uint32_t byt
  *   - no weights pool exists (pool size == 0: QEMU, Pi 5, or no
  *     `nvgpu oplib wpool` on this boot),
  *   - the bump allocator is exhausted,
- *   - the per-page GMMU walk that resolves CPU-writable phys for
- *     each destination page fails.
+ *   - the copy into the pool's CPU-reachable chunks
+ *     (`oplib_wpool_write`) fails.
  *
  * Returns SLM_GPU_ERR_CHANNEL_DOWN while the cold channel is down
  * (#1171). The Rust caller (`LoadedSlm::stage_tensor_to_gpu`) treats

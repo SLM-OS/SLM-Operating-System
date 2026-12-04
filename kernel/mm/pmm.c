@@ -1270,21 +1270,14 @@ int pmm_carve_reserves(uintptr_t start, uintptr_t end,
  * 32 KB (2048 × 16 bytes) — generous over the highest observed
  * extent count (~1033 on a fragmented allocation), and small
  * enough that the boot-time BSS bloat is well within the
- * kernel image's existing budget. If a future helper logs
- * "extents truncated", bump this cap and the helper's
- * `GA10B_WEIGHTS_EXTENTS_MAX` together.
- *
- * The helper-side cap in `ga10b_channel_handoff.h`
- * (`GA10B_WEIGHTS_EXTENTS_MAX = 8192`) is larger than this cap on
- * purpose: the helper publishes the full list, and SLM-OS picks
- * the prefix that fits — anything past entry 2048 won't get a
- * PMM reservation but WILL still get a GMMU mapping (the rebuild
- * path walks the entire list, only the reservation hook truncates).
- * A page mapped but not reserved is at risk if PMM also allocates
- * from it; in practice the helper's IOVMM phys range and SLM-OS
- * PMM's allocations rarely overlap, so the partial protection is
- * sufficient until a future bump. The define lives in pmm_internal.h
- * so tests can size reserve lists from it. */
+ * kernel image's existing budget. (History: those extents were
+ * published by the Linux-side helper of the former kexec boot, whose
+ * own cap, `GA10B_WEIGHTS_EXTENTS_MAX = 8192` in
+ * `ga10b_channel_handoff.h`, was larger; that producer and the
+ * GMMU rebuild that consumed the list went with the kexec boot,
+ * #1252.) No in-tree caller registers more than a handful of
+ * reserves today. The define lives in pmm_internal.h so tests can
+ * size reserve lists from it. */
 static dtb_memreserve_t pmm_user_reserves[PMM_MAX_USER_RESERVES];
 static size_t           pmm_n_user_reserves = 0;
 

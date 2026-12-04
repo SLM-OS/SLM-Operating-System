@@ -324,9 +324,6 @@ comments that cited kexec are reworded, code is unchanged:
 Kept although no supported boot reaches them (left in place, not
 reached; removing them was not part of the parity-0 §6.1 list):
 
-- `ga10b_bringup_last_pipeline_op_ns` (`ga10b_bringup.c`/`.h`, read by
-  `kernel/src/shell_sys.c`): nothing writes `g_last_pipeline_op_ticks`
-  any more (the v5/v6 path that did is deleted), so it reports zeros.
 - `BackendError::NoHandoff` (`runtime/src/inference/gpu_slm.rs`): no code
   constructs it; its doc now reads "no GPU channel", and the name is from
   the removed handoff page.
@@ -336,6 +333,13 @@ Kept because the cold channel uses it: the QMD-pool placeholder in
 and `output_phys` to the handoff's `qmd_pool_gpu_va` so
 `ga10b_pipeline_op_is_valid` passes; the cold channel's v7 handoff
 carries a QMD pool).
+
+Deleted after this ADR was first drafted (P2 round 3): the per-op
+pipeline timing (`g_last_pipeline_op_ticks`,
+`ga10b_bringup_last_pipeline_op_ns`, `print_last_pipeline_ops`, and the
+`Last ops:` / `Last pipeline ops:` lines of `sched stats` and
+`eviction stats`). Only the deleted v5/v6 path wrote it, so on every
+supported boot it printed zeros.
 
 Deleted with the rest because no supported boot reached them: the three
 always-false xHCI flags (`xhci_skip_next_port_reset`,

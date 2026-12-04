@@ -293,7 +293,7 @@ void ai_mlp_forward_logits(const float state[AI_STATE_DIM],
                                               AI_STATE_DIM * sizeof(float),
                                               out);
         if (rc == 0) return;
-        /* Fall through to CPU on GPU failure (no v6 handoff present,
+        /* Fall through to CPU on GPU failure (no SCHED_MLP pipeline,
          * or transient dispatch error). The scheduler always gets a
          * valid logits vector — silent fallback is the right call
          * here because the alternative is "scheduler stops working

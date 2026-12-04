@@ -2463,8 +2463,8 @@ int slm_runtime_dispatch_embedding_simt(uint64_t table_gpu_va,
  * pool. See oplib_weights_pool.h for the staging mechanism. The lock guards
  * the (alloc, stage) pair so a concurrent dispatch can't run mid-stage and
  * observe a half-populated tensor — both `oplib_weights_pool_alloc`
- * (mutates the bump pointer) and `oplib_weights_pool_stage` (touches the
- * channel's GMMU walker state) need protection. */
+ * (mutates the bump pointer) and `oplib_weights_pool_stage` (writes the
+ * pool's chunks) need protection. */
 int slm_runtime_stage_weight(const void *cpu_bytes,
                               uint64_t len,
                               uint64_t *out_gpu_va)
