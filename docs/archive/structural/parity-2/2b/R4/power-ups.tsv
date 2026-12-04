@@ -1,0 +1,25 @@
+time_utc	purpose	preceded_by	method_and_off_seconds	firmware_output	notes
+2026-12-04T04:39:49Z	F11 to SD Linux (before state)	running kexec SLM-OS (R2's sshd.elf)	power_cycle, 15 s	yes (Boot Manager prompt)	menu opened on first try; call B reached L4TLauncher; ssh up 04:41:06Z
+2026-12-04T04:43:24Z	UEFI boot 1	SD Linux systemctl poweroff (issued 04:41:51Z, ping stopped 04:42:00Z, 20 s settle to 04:42:20Z)	power_off (returned ~04:42:28Z) + power_on: ~56 s off (measured sleep 04:42:33Z-04:43:21Z = 48 s, plus tool turnarounds)	yes (11655 lines, summary reached)	uefi-01.txt
+2026-12-04T04:48:20Z	kexec boot 1 (F11 to SD Linux)	running SLM-OS (UEFI boot 1)	power_cycle, 15 s	yes (Boot Manager prompt)	menu first try; L4TLauncher; kexec fired 04:49:28Z
+2026-12-04T04:55:20Z	UEFI boot 2	running SLM-OS (kexec boot 1)	power_cycle, 15 s	yes	uefi-02.txt
+2026-12-04T05:00:21Z	kexec boot 2 (F11 to SD Linux)	running SLM-OS (UEFI boot 2)	power_cycle, 15 s	yes (Boot Manager prompt)	menu first try; L4TLauncher; kexec fired 05:01:27Z
+2026-12-04T05:07:21Z	UEFI boot 3	running SLM-OS (kexec boot 2)	power_cycle, 15 s	yes	uefi-03.txt
+2026-12-04T05:12:22Z	kexec boot 3 (F11 to SD Linux)	running SLM-OS (UEFI boot 3)	power_cycle, 15 s	yes (Boot Manager prompt)	menu first try; L4TLauncher; kexec fired 05:13:24Z
+2026-12-04T05:19:22Z	UEFI boot 4	running SLM-OS (kexec boot 3)	power_cycle, 15 s	yes	uefi-04.txt
+2026-12-04T05:24:00Z	kexec boot 4, F11 attempt 1	running SLM-OS (UEFI boot 4)	power_cycle, 15 s	yes (Boot Manager prompt)	menu opened, but call B (Down, Enter) printed SLM-OS EFI-stub lines ("[slmos] A efi_entry" ... model read) instead of L4TLauncher: Enter picked "SLM-OS Direct". NOT a suite boot; not captured; F11 retried ~1 min later
+2026-12-04T05:25:23Z	kexec boot 4, F11 attempt 2	running SLM-OS (the non-suite UEFI boot of attempt 1, about 1 min in)	power_cycle, 15 s	yes (Boot Manager prompt)	menu first try; L4TLauncher; kexec fired 05:26:25Z
+2026-12-04T05:32:23Z	UEFI boot 5	running SLM-OS (kexec boot 4)	power_cycle, 15 s	yes	uefi-05.txt
+2026-12-04T05:37:01Z	kexec boot 5 (F11 to SD Linux)	running SLM-OS (UEFI boot 5)	power_cycle, 15 s	yes (Boot Manager prompt)	menu first try; L4TLauncher; kexec fired 05:38:24Z
+2026-12-04T05:44:24Z	UEFI boot 6	running SLM-OS (kexec boot 5)	power_cycle, 15 s	yes	uefi-06.txt
+2026-12-04T05:49:03Z	kexec boot 6 (F11 to SD Linux)	running SLM-OS (UEFI boot 6)	power_cycle, 15 s	yes (Boot Manager prompt)	menu first try; L4TLauncher; kexec fired 05:50:28Z
+2026-12-04T05:56:25Z	UEFI boot 7	running SLM-OS (kexec boot 6)	power_cycle, 15 s	yes	uefi-07.txt
+2026-12-04T06:01:04Z	kexec boot 7, F11 attempt 1	running SLM-OS (UEFI boot 7)	power_cycle, 15 s	yes (Boot Manager prompt)	menu opened, but call B (Down, Enter) printed SLM-OS EFI-stub lines instead of L4TLauncher: Enter picked "SLM-OS Direct". NOT a suite boot; not captured; F11 retried ~1 min later
+2026-12-04T06:02:05Z	kexec boot 7, F11 attempt 2	running SLM-OS (the non-suite UEFI boot of attempt 1, about 1 min in)	power_cycle, 15 s	yes (Boot Manager prompt)	menu first try; L4TLauncher; kexec fired 06:03:28Z
+2026-12-04T06:09:27Z	UEFI boot 8	running SLM-OS (kexec boot 7)	power_cycle, 15 s	yes	uefi-08.txt
+2026-12-04T06:14:06Z	kexec boot 8 (F11 to SD Linux)	running SLM-OS (UEFI boot 8)	power_cycle, 15 s	yes (Boot Manager prompt)	menu first try; L4TLauncher; kexec fired 06:15:28Z
+2026-12-04T06:21:28Z	UEFI boot 9	running SLM-OS (kexec boot 8)	power_cycle, 15 s	yes	uefi-09.txt
+2026-12-04T06:26:06Z	kexec boot 9 (F11 to SD Linux)	running SLM-OS (UEFI boot 9)	power_cycle, 15 s	yes (Boot Manager prompt)	menu first try; L4TLauncher; kexec fired 06:27:30Z
+2026-12-04T06:33:28Z	UEFI boot 10	running SLM-OS (kexec boot 9)	power_cycle, 15 s	yes	uefi-10.txt
+2026-12-04T06:38:12Z	kexec boot 10 (F11 to SD Linux)	running SLM-OS (UEFI boot 10)	power_cycle, 15 s	yes (Boot Manager prompt)	menu first try; L4TLauncher; kexec fired 06:39:37Z
+2026-12-04T06:45:30Z	F11 to SD Linux (restore)	running SLM-OS (kexec boot 10)	power_cycle, 15 s	yes (Boot Manager prompt)	menu first try; L4TLauncher; ssh up 06:46:43Z; board left here
