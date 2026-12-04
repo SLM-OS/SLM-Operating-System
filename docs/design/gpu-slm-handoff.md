@@ -1,5 +1,12 @@
 # GPU SLM Handoff — Design Spec
 
+> **Status (2026-12-04): historical design.** Written for the Jetson kexec
+> boot path, which ADR 0018 (#1252) removed: Jetson boots UEFI-direct only.
+> The pre-kexec loader, `slm_gpu_handoff_v1` and the Linux GPU helpers
+> (`scripts/gpu-kernel-launch.c` and the rest) are gone; the SLM runs on
+> the cold channel through the operator library and the GPU program
+> (`docs/design/slm-gpu-program.md`).
+
 **Status:** M6.A scaffolding only — schema, Rust backend skeleton, and FFI
 shim. All SLM-op SASS kernel authoring (M6.B Q4kDot/GqaAttn/SwiGlu/LmHead,
 M6.C SIMT siblings, M6.D element-wise) and the pre-kexec loader (M6.A-2)

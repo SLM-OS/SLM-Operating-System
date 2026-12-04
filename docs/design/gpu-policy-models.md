@@ -1,5 +1,13 @@
 # GPU Policy-Model Inference — Spec
 
+> **Status (2026-12-04): historical design.** Written for the Jetson kexec
+> boot path, which ADR 0018 (#1252) removed: Jetson boots UEFI-direct only.
+> The Linux producers named here (`scripts/gpu-kernel-sched-mlp.c`,
+> `scripts/gpu-kernel-eviction-qnet.c`, `gpu-kernel-mnist.c`) were deleted
+> with it; `ga10b_cold_pipelines.c` builds the same pipelines on the cold
+> channel (#1092, `docs/deploy/jetson-uefi-direct.md`, "Scheduler and
+> eviction GPU consumers").
+
 Wire the AI scheduler and page-eviction policy models to the same
 GA10B compute-dispatch path the MNIST inference engine uses today,
 so the `gpu use sched on` / `gpu use eviction on` toggles produce

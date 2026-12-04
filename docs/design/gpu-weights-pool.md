@@ -1,5 +1,13 @@
 # GPU Weights Pool — Persistent GPU-VA staging for SLM model weights
 
+> **Status (2026-12-04): historical design.** Written for the Jetson kexec
+> boot path, which ADR 0018 (#1252) removed: Jetson boots UEFI-direct only.
+> The Linux-allocated weights pool described here (the Linux GPU channel
+> helper, `--weights-pool-size`, the kexec per-op staging) was removed
+> with it (exemption E1). The cold channel's pool in SLM-OS memory
+> (`nvgpu oplib wpool`, `docs/deploy/jetson-uefi-direct.md`, "Operator
+> library on the cold channel") is the current design.
+
 Stage SLM model weight tensors into the inherited GA10B channel's address
 space at `slm load` time so the per-op hybrid forward path
 (#714 §B.3) can dispatch operators against GPU-resident weights instead

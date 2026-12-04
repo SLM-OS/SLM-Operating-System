@@ -591,9 +591,9 @@ both the direct and the registry path;
 Pi 5 still CPU-only.** The numbers above are all host-CPU paths. PR-6 of
 [`docs/design/gpu-policy-models.md`](design/gpu-policy-models.md)
 ([#965](https://github.com/SLM-OS/SLM-Operating-System/issues/965))
-wires `MlpPolicy` to the 9-op pipeline staged by
-`scripts/gpu-kernel-eviction-qnet.c --preserve-for-kexec` (PR-5,
-#968) through the `slm_gpu_run_eviction_batch` FFI (#1020), and
+wires `MlpPolicy` to the 9-op pipeline that `ga10b_cold_pipelines.c`
+builds on the cold channel (#1092; first staged by a Linux producer on
+the kexec path, PR-5, #968, removed in ADR 0018) through the `slm_gpu_run_eviction_batch` FFI (#1020), and
 `MlpPolicy::has_gpu_backend()` now returns `true`. A decision is
 offered to the GPU only when **all** of the following hold; otherwise,
 and on any dispatch failure, every candidate is scored on the CPU
@@ -771,7 +771,7 @@ and 64-candidate decisions (`bench eviction-e2e --policy mlp`):
   1011 µs. GPU dispatches add only about 15–45 µs to a run's average,
   because the 50 ms window lets few through.
 
-**Hardware status.** On 2026-10-29, jetson-nano-2 ran 10 power-cycled
+**Hardware status (kexec path, history: removed in ADR 0018).** On 2026-10-29, jetson-nano-2 ran 10 power-cycled
 boots of the PR-6 kernel (`EVICTION_MODELS=ON`). Each boot staged the
 producer with `--preserve-for-kexec`, ran `slmos-kexec`, turned on
 `gpu use inference` + `gpu use eviction` + `eviction policy mlp`, and
@@ -827,9 +827,8 @@ ranges`. With it, the eviction producer alone served a GPU score on
 **10/10** boots. The default multi-helper configuration (MNIST +
 sched-MLP + eviction channels preserved) served one on
 **10/10** boots, against 1/10 before (Fisher exact p = 0.0001).
-`slmos-kexec --no-helper` is no longer required for GPU eviction
-testing; `slmos-kexec --helpers=mnist,sched,eviction` stages the
-producer alongside the default helpers (#1055).
+The kexec helper then no longer needed `--no-helper` for GPU eviction
+testing, and staged the producer alongside the default helpers (#1055).
 On every failed boot the #552 circuit breaker tripped after three
 consecutive failures, and `bench eviction` completed on CPU scoring.
 One FECS_ERROR_PENDING boot spent more than 10 minutes in the bench
