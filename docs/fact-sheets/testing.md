@@ -25,8 +25,8 @@ Test infrastructure: unit tests, integration tests, hardware-in-loop, CI.
 
 - **#251 — `make hw-test-pi5`** target: automated `boot_test` + net init/ping regression. Planned; not implemented. Current Pi 5 HW testing is manual via labctl.
 - **Automated Jetson hardware test loop** — labctl `boot_test --count N` works, but there's no `make hw-test-jetson` shortcut like there is for x86-64. Tracked implicitly in the broader lab-automation space.
-- **GPU pipeline end-to-end test on hardware** — blocked on GPU channel submit (#258 Jetson, #185 x86-64). Host-side test coverage is complete; hardware-integrated compute inference is not testable until those unblock.
-- **Networking hardware regression on Jetson** — blocked on #25 / #266.
+- **GPU pipeline end-to-end test on hardware** — runs on Jetson: `nvgpu cold check` and the MNIST pipeline on the cold channel (#1088, #1092), the GPU-program golden `slm golden` (#1165) and `slm outcheck` (#1145). x86-64 stays blocked on #185.
+- **Networking hardware regression on Jetson** — runs: the `/deploy-and-test` skill's networking smoke mode (`--net-smoke`, `scripts/tests/jetson-uefi-net-smoke.sh`, #1312) checks DHCP, ping, the TCP shell, SSH and iperf3 on `eth0` (RJ45, #25) and `usb0` (#266).
 - **Pi 5 intermittent `test_work_stealing_distributes_load` flake** — tied to #216 (secondary dormancy). Assertion relaxed to "at least one task ran off the owner CPU" so the test passes whenever stealing actually moves work.
 - **`test_lua.c` cascade-on-failure** — Unity's `TEST_ASSERT_*` long-jumps past `lua_slm_close(L)`, leaking the state. One real failing Lua test will exhaust the test heap and cascade into apparent failures of subsequent tests, hiding the actual root cause. Tracked: #374.
 - **Full SMP preemption integration test** — exists on QEMU and x86-64; meaningfully cannot run under cooperative preemption on Pi 5 / Jetson without mid-task-preemption semantics. Five integration tests are marked accordingly.

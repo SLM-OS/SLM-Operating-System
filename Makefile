@@ -88,7 +88,7 @@ endif
 # Secondary-CPU preemption via ELR trampoline (timer-driven quantum
 # preemption on every CPU). Default ON for Pi 5 (#742/#777) and for
 # Jetson when JETSON_HW_TICK=ON (#1050, step 3.4 of
-# docs/plans/jetson-preemption-restoration-plan.md); OFF elsewhere.
+# docs/archive/plans/jetson-preemption-restoration-plan.md); OFF elsewhere.
 # Defined after JETSON_HW_TICK because the Jetson default depends on
 # it: JETSON_HW_TICK=OFF (stock BL31) keeps the cooperative path.
 # CMake then defaults COOP_PREEMPT to OFF when both are ON. Override

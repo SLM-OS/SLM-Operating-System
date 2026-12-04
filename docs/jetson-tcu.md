@@ -7,7 +7,8 @@ This document captures research into using the TCU (Tegra Combined UART) for deb
 > **April 2026 Update:** The TCU is now fully functional for bare-metal serial I/O.
 > TX: write directly to UARTC (0x0C280000), output routed through SPE/TCU to USB-C.
 > RX: read from TOP0_HSP shared mailbox 0 (0x03C10000), where SPE deposits incoming bytes.
-> The SPE firmware continues running after kexec and handles the USB-C ↔ UART multiplexing.
+> The SPE firmware keeps running after the UEFI hand-off and handles the USB-C ↔ UART multiplexing
+> (it was first shown to survive a kexec from Linux, the boot path removed in ADR 0018).
 > See `docs/archive/investigations/jetson-el2-bringup.md` and `kernel/drivers/uart_tegra.c` for implementation.
 
 ---
@@ -159,7 +160,7 @@ The TCU architecture requires **SPE firmware** to:
 2. Read messages and clear the TAG bit
 3. Forward characters to the physical UART
 
-When `kexec` executes, Linux shutdown likely stops or resets SPE firmware, leaving no listener for mailbox writes. The doorbell only works if SPE is running and waiting for interrupts - it cannot resurrect a halted processor.
+(Original April 2026 hypothesis, later disproved: SPE keeps running.) When `kexec` executes, Linux shutdown likely stops or resets SPE firmware, leaving no listener for mailbox writes. The doorbell only works if SPE is running and waiting for interrupts - it cannot resurrect a halted processor.
 
 ---
 
@@ -238,7 +239,7 @@ This uses UARTA (0x03100000), which is a standard NS16550-compatible UART that w
 
 ### 2. Boot via U-Boot Instead of kexec
 
-U-Boot may preserve SPE state better than kexec. Worth investigating if TCU is needed.
+U-Boot may preserve SPE state better than kexec. Worth investigating if TCU is needed. (Superseded: TCU works, and Jetson now boots UEFI-direct only, ADR 0018.)
 
 ### 3. SPE Firmware Modification
 

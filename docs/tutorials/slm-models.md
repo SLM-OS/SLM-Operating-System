@@ -21,7 +21,7 @@ quantized to Q4_K_M, with optional fallback to **Llama-3.2-1B-Instruct**
 (Meta, Llama-3.2 community license).
 
 See `docs/design/slm-integration.md` for the full spec and
-`docs/plans/slm-integration-plan.md` for the milestone breakdown.
+`docs/archive/plans/slm-integration-plan.md` for the milestone breakdown.
 
 ---
 
@@ -198,14 +198,14 @@ slmos> slm prompt 0 "Explain virtual memory in two sentences."
 
 A streamed coherent response on UART, followed by `[slm] ttft=… decode=… tok/s`,
 indicates the full pipeline (GGUF parse + tokenizer + transformer ops +
-GPU kexec-handoff bridge) is working.
+GPU operator library on the cold channel) is working.
 
 ---
 
 ## See also
 
 - `docs/design/slm-integration.md` — full spec
-- `docs/plans/slm-integration-plan.md` — milestone breakdown
+- `docs/archive/plans/slm-integration-plan.md` — milestone breakdown
 - `docs/tutorials/models.md` — Phase-5 ONNX (vision) path
 - `docs/model-memory.md` — pool layout
 - `docs/setup.md` §"Jetson SD-Card Layout"

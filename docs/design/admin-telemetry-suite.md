@@ -20,7 +20,7 @@ This spec is **additive**. It extends existing substrate (policy vtable, evictio
 
 ## 2. Non-goals
 
-- New GPU bringup work. The GA10B inherit-from-Linux path is the substrate; if `nvgpu inherit` succeeds the GPU is usable, otherwise the suite degrades to CPU-only.
+- New GPU bringup work. The GA10B cold bring-up is the substrate (it was the inherit-from-Linux kexec path when this was written; ADR 0018 removed that); if `nvgpu cold` reaches `done` the GPU is usable, otherwise the suite degrades to CPU-only.
 - Persistent model store semantics beyond the `/mnt/files/` workspace. `/mnt/files/` now prefers a persistent LittleFS image on boot FAT when available, but model lifecycle policy for this suite is still tracked separately in `dynamic-kernel-replace-plan.md`.
 - Multi-tenant policy isolation. There is one global scheduler and one global eviction policy at a time.
 - Auth on the telnet admin surface. This is a lab tool; trust boundary is the network. Documented in §11.
@@ -42,7 +42,7 @@ This spec is **additive**. It extends existing substrate (policy vtable, evictio
 | Lua REPL | `kernel/src/lua_shell.c` | `lua`, `lua-admin`, `lua -e`, `lua <path>`. Per-session persistent state. |
 | Pub/sub bus | message router (existing); shell `msg publish/subscribe`, Lua `slm.msg_publish/msg_subscribe/msg_drain` | string topics, table payloads |
 | Time | `slm.uptime()`, `slm.uptime_us()` (lua_slm.c:87-118) | ms / µs from `timer_get_count()` |
-| GPU shell | `kernel/src/shell_sys.c:2641,2703` | `gpu`, `nvgpu prepare/run/info/inherit/channel/submit/launch-kernel/run-mnist` |
+| GPU shell | `kernel/src/shell_sys.c:2641,2703` | `gpu`, `nvgpu prepare/info/cold` and the other `nvgpu` verbs; GPU channels come only from `nvgpu cold` (the kexec-only `inherit`/`channel` verbs and `nvgpu run` were removed in #1252) |
 | GPU Lua | `kernel/src/lua_slm.c:683,716,743,2638` | `slm.gpu_status`, `slm.gpu_run_mnist`, `slm.gpu_set_mnist_input*` |
 | Inference stats | `slm.infer_stats()` (lua_slm.c:2616-2625) | `{ total_time_ns, min_time_ns, max_time_ns, last_time_ns, count }` per model |
 
@@ -334,7 +334,7 @@ int  gpu_consumer_set(enum gpu_consumer c, bool enabled, const char **out_reason
 
 Backed by an `atomic_bool[3]`. Default: all OFF. Validation by consumer:
 
-- **inference** — accepts cleanly when `slm_gpu_available()` is non-zero. The Rust engine consults the flag in `mnist_gpu_fastpath_eligible`; flipping OFF forces CPU fallback even on Jetson with the v6 channel handoff present.
+- **inference** — accepts cleanly when `slm_gpu_available()` is non-zero. The Rust engine consults the flag in `mnist_gpu_fastpath_eligible`; flipping OFF forces CPU fallback even on Jetson with the cold channel's MNIST pipeline up.
 - **sched / eviction** — accepts with a "scaffold only" warning written to `*out_reason`. The flag still flips so `gpu use status` reflects operator intent. Both sides query `has_gpu_backend()` on the active policy: sched via `sched_policy_ops::has_gpu_backend` (kernel C), eviction via `EvictionPolicy::has_gpu_backend()` (Rust trait, gpu-policy-models.md PR-4). No shipped policy returns true today. The `gpu use` shell command renders `*out_reason` as a `note: …` line. Wiring up the actual GPU forward pass for these is `docs/design/gpu-policy-models.md`.
 - All consumers — `slm_gpu_available() == 0` short-circuits to `GPU_CONSUMER_ERR_NODEV` with reason `"GPU not available on this build"`. Disable always succeeds.
 
@@ -492,7 +492,7 @@ loose end.
 
 ## 15. References
 
-- `docs/fact-sheets/gpu-inference.md` — GA10B nvgpu bringup, what `nvgpu prepare/run/inherit` do.
+- `docs/fact-sheets/gpu-inference.md` — GA10B nvgpu bringup, what `nvgpu prepare/cold` do.
 - `docs/fact-sheets/ai-scheduler.md` — policy interface and state vector.
 - `docs/fact-sheets/ai-eviction.md` — eviction trait and feature schema.
 - `docs/fact-sheets/lua.md` — current Lua surface.

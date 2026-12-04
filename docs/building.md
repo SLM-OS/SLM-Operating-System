@@ -704,70 +704,54 @@ make kernel
 
 Output files:
 - `build/kernel/slmos.elf` - For debugging (with symbols)
-- `build/kernel/slmos.bin` - Raw binary (alternative format)
+- `build/kernel/slmos.bin` - PE32+ EFI application, the image the Jetson boots
 
 ### Deploy to Jetson
 
-1. **Mount the Jetson SD card** on a host machine
+Jetson boots SLM-OS UEFI-direct only (ADR 0018): the board's UEFI firmware
+starts `slmos.bin` from the NVMe ESP (`\EFI\SLMOS\SLMOS.efi`). Any other
+entry, such as a kexec from Linux or an extlinux entry, halts at
+`unsupported entry: Jetson boots UEFI-direct only (...); halting`.
 
-2. **Copy kernel to boot partition:**
+1. **One-time board setup:** ESP partition and UEFI boot entries, done from
+   SD-card Linux (`docs/deploy/jetson-uefi-direct.md`, "One-time board
+   setup").
+
+2. **Deploy and boot**, from the host, with SD Linux running on the board:
    ```bash
-   sudo cp build/kernel/slmos.elf /media/user/boot/boot/slmos.elf
+   scripts/jetson-uefi-deploy.sh --session <JETSON_IP> build/kernel/slmos.bin
    ```
-
-3. **Edit extlinux.conf:**
-   ```bash
-   sudo nano /media/user/boot/boot/extlinux/extlinux.conf
-   ```
-
-   Add an entry:
-   ```
-   LABEL slmos
-       MENU LABEL SLM-OS
-       LINUX /boot/slmos.elf
-       FDT /boot/tegra234-p3768-0000+p3767-0000.dtb
-       APPEND console=ttyTCU0,115200
-   ```
-
-4. **Boot the Jetson** and select SLM-OS from the boot menu
+   The script writes the image to the ESP with fsck and sha256 checks, sets
+   BootNext and reboots the board into SLM-OS once. In the lab, the
+   `/deploy-and-test` skill runs this through labctl.
 
 ### Serial Console Setup
 
-Connect to the Jetson debug UART:
-
-| Jetson J14 Pin | USB-UART Adapter |
-|----------------|------------------|
-| Pin 6 (GND)    | GND              |
-| Pin 8 (TX)     | RX               |
-| Pin 10 (RX)    | TX               |
+SLM-OS uses UARTC (0x0C280000) for output, which the SPE firmware routes
+through the TCU to the **USB-C debug port**; input arrives through the TCU
+HSP mailbox (0x03C10000). Connect a USB-C cable to the debug port; no
+adapter is needed. In the lab the console is reached only through labctl
+(`serial_capture`, `serial_send`).
 
 Serial settings: **115200 baud, 8N1**
-
-```bash
-# Linux/macOS
-screen /dev/ttyUSB0 115200
-
-# Windows (PuTTY)
-# Select COM port, 115200 baud
-```
 
 ### Platform Differences
 
 | Feature | QEMU virt | Jetson Orin Nano |
 |---------|-----------|------------------|
-| UART | PL011 (0x09000000) | UARTA NS16550 (0x03100000)† |
+| UART | PL011 (0x09000000) | UARTC NS16550 (0x0C280000) via the TCU† |
 | Timer | ARM Generic Timer | ARM Generic Timer |
 | GIC | GIC-400 (v2) | GICv3 |
 | CPUs | 4 × Cortex-A76 | 6 × Cortex-A78AE |
 | RAM | 1GB (default) | 8GB |
 | GPU | None (stub) | Ampere (1024 CUDA cores) |
 
-**†Note:** The USB-C debug port (TCU/ttyTCU0) does not work after kexec or for bare-metal code. Use UARTA via the 40-pin GPIO header (pins 6/8/10) for SLM-OS serial output.
+**†Note:** The 40-pin header UART (UARTA, 0x03100000) is blocked by the CBB firewall even at EL2. SLM-OS writes UARTC, which the SPE routes to the USB-C debug port (TCU), and reads console input from the TCU HSP mailbox.
 
 See:
 - `docs/jetson-boot.md` — Detailed boot process documentation
 - `docs/platform-abstraction.md` — Platform differences and abstraction strategy
-- `docs/jetson-tcu.md` — Why TCU doesn't work for bare-metal
+- `docs/jetson-tcu.md` — TCU research and the HSP mailbox RX path
 
 ---
 

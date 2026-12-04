@@ -1,7 +1,7 @@
 //! Next-token sampler for the SLM decoder.
 //!
 //! M5.1 of the SLM integration plan (see
-//! `docs/plans/slm-integration-plan.md` §M5 and
+//! `docs/archive/plans/slm-integration-plan.md` §M5 and
 //! `docs/design/slm-integration.md`). The decoder produces a vocab-sized
 //! logits vector at the end of every forward pass; this module turns
 //! those logits into a token id according to the configured strategy.

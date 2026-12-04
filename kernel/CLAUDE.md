@@ -148,7 +148,7 @@ Cortex-A76 (Pi 5) and Cortex-A78AE (Jetson) keep their L1 and L2 caches coherent
 
 **Switch-in after release, pinned CPU id (#1234, #1242, ADR 0008):** `schedule()` never switches in a task (other than `current` or its own idle task) whose `on_cpu` it reads as 1 under its `rq_lock` (load-acquire, paired with `sched_finish_switch`'s store-release); it runs the next ready queued task or idle instead, and idle polls the waiting task's `on_cpu` lock-free and skips only its wait instruction (masked check-then-WFI on every idle branch that unmasks before waiting; a new idle branch must follow that rule). `schedule()` masks the tick's interrupt class before reading `cpu_id()` and keeps it masked until the unlock before the switch window; any per-CPU field it uses must come from that id, and code added to the prelude must not unmask or call `schedule()`. A path that makes a task runnable on another CPU needs no `on_cpu` check of its own; it must not wait on `on_cpu` while holding any lock. Details: `docs/scheduler.md` "Task Slot Reclaim"; debug trace: `SLOT_TRACE=ON` (`kernel/include/slot_trace.h`). `SWO_DIAG=ON` (#1262) dumps every CPU's scheduler state when an R3 iteration does not finish.
 
-**Context-switch cost ledger:** a change to `kernel/sched/`, the context switch or the task lifecycle adds a row to `docs/perf/context-switch.md` (`bench context` before and after on Jetson kexec and Pi 5, the delta, who accepted it and why).
+**Context-switch cost ledger:** a change to `kernel/sched/`, the context switch or the task lifecycle adds a row to `docs/perf/context-switch.md` (`bench context` before and after on Jetson (UEFI-direct) and Pi 5, the delta, who accepted it and why; rows before ADR 0018 were measured on Jetson kexec boots).
 
 **Snapshot/lock/recheck pattern for `task->assigned_cpu` reads (April 2026):** Anywhere a function reads `task->assigned_cpu` outside `rq_lock` to choose which CPU's queue lock to take, follow the pattern below. A concurrent work-stealing thief or `sched_migrate_task` on another CPU can change `assigned_cpu` between the read and the lock acquire, causing the wrong CPU's lock to be taken silently. `sched_migrate_task`, `scheduler_remove_task`, and `scheduler_terminate_task` use this pattern; new code that touches `assigned_cpu` outside the lock must too.
 
@@ -255,7 +255,7 @@ surfaces under cooperative-only when the only ready task on CPU 0
 (e.g. the serial-console shell, pinned to CPU 0 in `shell_start`)
 calls `task_sleep_ms`: shell blocks, idle takes over, idle WFIs,
 deadlock. Reproducer (cooperative-only): `lua-admin -e slm.sleep(500)`
-on serial after a fresh `slmos-kexec`. Telnet "fixes" it because
+on serial right after a boot. Telnet "fixes" it because
 lwIP/`net_pump` activity yields on a secondary CPU and that yield
 runs `coop_preempt_maybe_tick → scheduler_tick → task_wake_sleepers`,
 which finds CPU 0's sleeper and wakes it. PR #739's spin-yield
@@ -301,7 +301,7 @@ EL3, SCR_EL3.FIQ=1 routes FIQ to EL3).
   `setup_ns_context`, `GICR_IGROUPR0=0xFFFFFFFF` written from both
   `tegra_gic_init` (primary CPU) and `tegra_gic_pcpu_init`
   (secondary CPUs on warmboot). PPI 26 (CNTHP) delivers per-CPU to
-  NS-EL2 via `VBAR_EL2` after kexec. **Default Jetson build now
+  NS-EL2 via `VBAR_EL2`. **Default Jetson build now
   ships `JETSON_HW_TICK=ON / SECONDARY_PREEMPT=ON / COOP_PREEMPT=OFF`**
   (PR #755). Override with `make kernel PLATFORM=JETSON_ORIN_NANO
   JETSON_HW_TICK=OFF` for stock-BL31 / production-fused boards.
@@ -819,7 +819,8 @@ count of that order goes down (underflows at zero), and a later
 allocation finds a count without a list and splits from `PMM_ALLOC_FAIL`
 (data abort, FAR = `&block_state[huge]`, x0 = -1). This sequence produces
 #1207's signature in QEMU; it is not shown to occur on jetson-nano-2, and
-the halt persists with it fixed (3 of 20 kexec suite boots). The head byte
+the halt persisted with it fixed (3 of 20 Jetson kexec suite boots, before
+ADR 0018). The head byte
 is written only by `free_list_add` and cleared by `free_list_remove` /
 `free_list_pop`; keep it that way in new list code. `pmm_add_region` adds
 whole pages only (start up, end down). A count without a list now panics
@@ -828,31 +829,16 @@ this per operation and walks the lists after every test suite.
 `pmm_verify_free_lists()` (every build, no table) walks the lists and
 prints a `[pmm-verify] FINDING` with the damaged block's bytes; test
 kernels call it at each suite boundary and once a second from CPU 0's
-tick. **#1207 on Jetson kexec, cause and fix.** What the rows show (all
-on jetson-nano-2): 3 of 16 baseline kexec suite boots ended with a count
-without a list. The damaged blocks were listed free heads zeroed across
-their start, always 0x100000 to 0x120000 above the MNIST hand-off
-pushbuf, between the walks after `test_suite_oplib_gpu_as` and after
-`test_suite_gpu`. A line-hash window diagnostic placed the zeroing at the
-first MNIST call, where the inherit runs `ga10b_l2_evict_sysmem()`. With
-the same UFLUSH sequence run before `pmm_init`, no zeroed free page was
-seen in 6 of 6 kexec boots (diagnostic E3) nor in 27 of 27 kexec suite
-boots (this fix plus the window diagnostic). Excluded by rows: ELPG
-(halts with it off) and the inherited channel VMs (no mapping of the
-damaged pages). Not excluded: a CPU write; no `PMM_UNMAP` boot hit the
-zero damage, so unmapping neither showed nor ruled one out. Inference,
-not shown directly: the GA10B L2 still held dirty lines for buffers nvgpu
-freed before the kexec, and that flush wrote them back over pages the PMM
-owned by then. `ga10b_kexec_l2_flush_early()` (`ga10b_handoff_reserve.c`)
-runs the flush from `kernel_main` before
-`ga10b_kexec_handoff_register_reserves()` and `pmm_init`; if it skips and
-the inherit later finds a live context, `ga10b_bringup_inherit` prints a
-WARN, because the first write-back then runs after `pmm_init`. Not
-addressed: with the fix in place, full-memory scans still saw a separate
-non-zero 64-byte write at page offset 0x2c0 (offset 0x102c0 of a 1 MB
-aligned region) during the first MNIST call, from a writer not yet
-identified. Any new GPU-side cleanup of state Linux left must also happen
-before `pmm_init`.
+tick. **#1207 on Jetson kexec (history, path removed in ADR 0018).** On
+jetson-nano-2 kexec suite boots, listed free heads were zeroed 0x100000
+to 0x120000 above the MNIST hand-off pushbuf at the first MNIST call,
+where the inherited channel's first L2 flush ran. The inference (not
+shown directly) was that the GA10B L2 still held dirty lines for buffers
+Linux's nvgpu freed before the kexec; `ga10b_kexec_l2_flush_early()` ran
+that flush before `pmm_init` until the kexec path was removed. A
+UEFI-direct boot runs no nvgpu, so no Linux-owned L2 lines exist. The
+rule that stays: any GPU-side cleanup of state a previous boot stage left
+must happen before `pmm_init`.
 
 **Statistics API:**
 ```c
@@ -889,9 +875,10 @@ lists, zero-size entries, reservations entirely outside the target
 region, and reservations that fully swallow the region.
 
 **The DTB blob is reserved too (#1244).** The blob's reserve map never
-covers the blob itself, and kexec-tools places it in the first free
-pages after the image, which is where the heap starts (Pi 5 firmware
-puts it in low RAM, also inside the heap). `pmm_collect_reserves`
+covers the blob itself. Pi 5 firmware puts it in low RAM, inside the
+heap (kexec-tools placed it in the first free pages after the image on
+the Jetson kexec path that ADR 0018 removed; UEFI leaves the Jetson DTB
+above the RAM identity map). `pmm_collect_reserves`
 appends the blob's page-aligned range (`dtb_get_blob_range()`: address
 and `totalsize`, rejected above `DTB_MAX_BLOB_SIZE`, 2 MB) to the carve
 list on every boot path that passes the blob to `dtb_parse` (Pi 5's
@@ -923,7 +910,7 @@ Tests in `kernel/tests/test_pmm.c` verify:
 - Basic alloc/free
 - Power-of-two rounding
 - Block splitting creates correct buddies
-- Coalescing enables larger allocations (run with the order-0 list drained; a Jetson kexec boot has ~100 free single pages, which made the undrained proofs fail on every Jetson kexec suite boot, #1109)
+- Coalescing enables larger allocations (run with the order-0 list drained; a Jetson kexec boot, removed in ADR 0018, had ~100 free single pages, which made the undrained proofs fail on every Jetson kexec suite boot, #1109)
 - Free-list consistency: no merge with a split buddy range, no listing of a partial page, no free over a free page (#1207)
 - Exhaustion and recovery
 - Mixed workload stress

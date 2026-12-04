@@ -49,7 +49,7 @@ following are true:
   on hardware (the blob's predictions match the trained Python
   model within tolerance).
 - You want the model to ship as the default — i.e. it should be
-  used on a fresh SD card / kexec with no `evict.smb` staged.
+  used on a fresh SD card / fresh boot with no `evict.smb` staged.
 
 Don't graduate just to "lock in" a checkpoint; the blob path is the
 right venue for ongoing experimentation. Graduation is a one-way

@@ -1,5 +1,7 @@
 # Jetson — channel-inherit helper setup
 
+> **Archived 2026-12-04: Jetson kexec boot removed (ADR 0018, #1252).**
+
 The `kexec` path from Linux to SLM-OS on Jetson Orin Nano requires a userspace **helper binary** running on Linux that owns a GPU channel, then "hands off" that channel to SLM-OS by publishing a magic-tagged dmabuf containing the channel's physical addresses. See `docs/deploy/jetson-kexec.md` for the overall flow.
 
 This document covers the per-Jetson helper-directory setup that `slmos-kexec` expects.

@@ -2,8 +2,9 @@
 
 **Tracking:** 🎫 #1235 (UEFI-direct); #396 closed by PR #818
 
-**Status:** ✅ The camera → MNIST demo works on jetson-nano-1. After
-kexec (May 2026): first light in PR #813 (NVCSI port B, D-PHY CIL
+**Status:** ✅ The camera → MNIST demo works on jetson-nano-1 after a
+UEFI-direct boot, the only Jetson boot path (ADR 0018, #1252). It was
+first built on the kexec boot (May 2026, removed in ADR 0018): first light in PR #813 (NVCSI port B, D-PHY CIL
 config, embedded-data lines; closed #518), the `camera_open("imx219-0")`
 backend in PR #814, the Lua demo in PR #818, runtime gain/exposure with
 MNIST polarity and centre crop in PR #827, and flat-field calibration
@@ -20,15 +21,15 @@ with digital gain (366, 658, 914 at D 0x100/0x200/0x400), analog gain
 and exposure (460, 790, 940 at E 400/800/1600), flat-field vignette
 44.0% / 44.4% (kexec bar from #836: about 41%), demo open 327 ms cold
 and 47 ms warm, capture 65 ms, preprocess 47 ms, inference 2 ms (kexec
-bar from #818: 390 / 188 / 191 / 4 ms). `boot_test --count 10` passes
-10/10 on both boot paths. Capture after kexec is currently broken by an
-RCE `CH_SETUP` rejection, on `origin/main` (`3fdc9c06`) as on this
-work; cause not established (#1296).
+bar from #818: 390 / 188 / 191 / 4 ms). `boot_test --count 10` passed
+10/10 on UEFI-direct (and 10/10 on the kexec boot, before ADR 0018).
+The RCE `CH_SETUP` rejection seen only after kexec (#1296) went with
+that boot path.
 
 The Architecture, Effort Estimates and Risks sections below are the
 April 2026 plan, kept as written; the task lists are the as-built record.
 
-**Progress:** 29 / 33 tasks complete.
+**Progress:** 29 / 33 tasks complete (one more closed as moot by ADR 0018).
 
 | Section | ✅ done | ☐ open | ☐🔗 blocked | ⏸️ deferred |
 |---------|--------|---------|-------------|-------------|
@@ -36,8 +37,8 @@ April 2026 plan, kept as written; the task lists are the as-built record.
 | Phase 0 — Hardware Recon | 4 | 0 | 0 | 0 |
 | Hardware Tasks (post-Phase-0) | 8 | 0 | 0 | 0 |
 | QEMU-Side Tasks | 3 | 0 | 0 | 0 |
-| UEFI-Direct Support (#1235) | 6 | 4 | 0 | 0 |
-| **Total** | **29** | **4** | **0** | **0** |
+| UEFI-Direct Support (#1235) | 6 | 3 | 0 | 0 |
+| **Total** | **29** | **3** | **0** | **0** |
 
 Icon legend (per project root `CLAUDE.md`): ✅ done · ☐ pending · ☐🔗 blocked on dependency · ⏸️ deferred to a future phase. The 🎫 on the Tracking line covers the open UEFI-direct work as a whole; a per-bullet 🎫 marks an item tracked in its own issue (#1296).
 
@@ -63,8 +64,10 @@ cam:close()
 ```
 
 The existing `slm.model_infer_bytes(idx, bytes)` binding (PR #386,
-commit `886dd0d`) already executes the MNIST CNN on the GA10B GPU when
-a v6 handoff is loaded, with a CPU fallback otherwise. **The
+commit `886dd0d`) executes the MNIST CNN on the GA10B GPU when the
+MNIST pipeline is up (a v6 handoff from Linux when this was written,
+the cold channel's v7 pipeline since #1092), with a CPU fallback
+otherwise. **The
 inference half of the demo is a one-line Lua call.** Everything in
 this plan is the camera-side work that must land before that call can
 be made.
@@ -491,8 +494,8 @@ when no userspace is using them?
   - Either probe-and-enable each clock from SLM-OS via the existing
     BPMP driver (preferred), or
   - Pre-kexec hold each required clock via a Linux script, the same
-    pattern used for `slmos-kexec` GPU-suspend
-    (`scripts/jetson-kexec-slmos.sh`).
+    pattern the Linux kexec helper used for its GPU suspend (that
+    helper was removed in #1252).
 
 **Hardware required:** yes for end-to-end verification.
 
@@ -881,12 +884,13 @@ non-hardware portions don't regress between bring-up sessions.
 
 ## UEFI-Direct Support (#1235)
 
-UEFI-direct is the priority Jetson boot path (#1252). The goal was the
-kexec results above after a UEFI-direct boot. BPMP recon on
-jetson-nano-1: after UEFI-direct the cam_i2c clock (I2C3) is off, while
-after kexec Linux has left it on. extperiph1, VI, NVCSI, NVCSILP and the
-VI/ISPA power domains are off on both paths (also under idle Linux), and
-SLM-OS powers them itself. Design and code details:
+UEFI-direct is the only Jetson boot path (ADR 0018, #1252). The goal was
+the kexec-era results above after a UEFI-direct boot. BPMP recon on
+jetson-nano-1: after UEFI-direct the cam_i2c clock (I2C3) is off (the
+removed kexec boot found it on, left so by Linux). extperiph1, VI,
+NVCSI, NVCSILP and the VI/ISPA power domains are off after UEFI (and
+were also off after kexec and under idle Linux), and SLM-OS powers them
+itself. Design and code details:
 `docs/jetson-camera-imx219-driver-notes.md`, "SLM-OS driver";
 deploy view: `docs/deploy/jetson-uefi-direct.md`, "IMX219 camera".
 
@@ -919,7 +923,7 @@ deploy view: `docs/deploy/jetson-uefi-direct.md`, "IMX219 camera".
   the `imx219` then capture cases are shown on hardware (plan=2
   below), and both are covered by the QEMU session runner tests.
 - ✅ `camstate` shell command: camera clocks and power domains from
-  BPMP queries only, safe on either boot path.
+  BPMP queries only, safe before the camera blocks are powered.
 - ✅ Metrics: `scripts/camera_metrics.lua` and
   `slm.camera.bayer_stats` / `imx219_capture_status`.
 - ✅ Hardware verification after UEFI-direct (jetson-nano-1,
@@ -938,8 +942,8 @@ deploy view: `docs/deploy/jetson-uefi-direct.md`, "IMX219 camera".
   setter still carries the previous setting; the next frame has the
   new one. The default gain (A=232 D=0x200) clips this scene, so the
   flat-field reference was taken at A=192 D=0x100 (vignette 44%).
-- ✅ Final gate: `boot_test --count 10` 10/10 on UEFI-direct and 10/10
-  on kexec (`31c64b4d`). The Jetson test kernel on UEFI-direct at
+- ✅ Final gate: `boot_test --count 10` 10/10 on UEFI-direct (and 10/10
+  on the kexec boot that ADR 0018 later removed) (`31c64b4d`). The Jetson test kernel on UEFI-direct at
   `501f7952` fails only tests that also fail on `origin/main`
   (`3fdc9c06`) built with the same operator-library shaders; at
   `31c64b4d` it also failed the two camera Lua tests that `501f7952`
@@ -947,10 +951,11 @@ deploy view: `docs/deploy/jetson-uefi-direct.md`, "IMX219 camera".
 - ☐🎫 Zero samples in the odd (Gb/B) rows of a right-edge band,
   columns 1616-1639, in every frame, dark or lit. Cause not
   established — #1298.
-- ☐🎫 Capture after kexec: RCE rejects `CH_SETUP` with status=130
+- ✅ Capture after kexec — moot: ADR 0018 (#1252) removed the kexec
+  boot. There RCE rejected `CH_SETUP` with status=130
   (`RTCPU_CH_ERR_UNKNOWN_TAG`), on `origin/main` (`3fdc9c06`) as on
-  `31c64b4d`; cause not established. `imx219` reads CHIP_ID 0x0219
-  after kexec at `31c64b4d` — #1296.
+  `31c64b4d`, cause not established; `imx219` read CHIP_ID 0x0219
+  (#1296).
 
 ## Fallback Paths (If CBB Blocks Phase 0)
 
@@ -963,8 +968,8 @@ alternatives.
 - Linux captures a frame via its existing GStreamer / V4L2 stack
   before kexec.
 - The frame is parked at a known physical address (a chunk of the
-  kexec reserved-mem region, similar to how `slmos-kexec` already
-  preserves boot args).
+  kexec reserved-mem region, similar to how the Linux kexec helper
+  preserved boot args; helper removed in #1252).
 - SLM-OS reads the buffer post-kexec, runs preprocessing + inference.
 - **Effort**: 1–2 weeks (mostly the Linux-side capture script, tiny
   SLM-OS-side reader).
@@ -1009,8 +1014,9 @@ alternatives.
 - Does Linux's idle (no `/dev/video0` open) state leave NVCSI / VI
   power-gated? If so, BPMP `pg_set_state` must run before clock
   enables. *Answered (#1235 recon): yes; BPMP reports VI, NVCSI,
-  NVCSILP, extperiph1 and the VI/ISPA power domains off on both boot
-  paths, and SLM-OS powers them itself.*
+  NVCSILP, extperiph1 and the VI/ISPA power domains off after a
+  UEFI-direct boot (and after the removed kexec boot), and SLM-OS
+  powers them itself.*
 - What's the SMMU stream-id assignment for VI on Tegra234, and is it
   in bypass mode by default?
 - Does the existing M10 MNIST handoff bundle accept normalized fp32

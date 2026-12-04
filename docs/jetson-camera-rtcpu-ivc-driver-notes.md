@@ -8,6 +8,12 @@ format is already documented via `~/slmos-ref/tegra-l4t/l4t-camrtc-capture-messa
 and `l4t-camrtc-capture.h`; this document covers the **transport layer**
 underneath them.
 
+**Status (2026-12-04):** Jetson boots UEFI-direct only (ADR 0018, #1252),
+and the RCE transport and capture path described here work after a
+UEFI-direct boot (#1235). Sections written for the kexec boot say so in
+their titles and are kept as history; the Linux kexec helper they
+mention was removed in #1252.
+
 ---
 
 ## Source and license
@@ -84,8 +90,8 @@ same time. The DT binding confirms this explicitly:
 
 In a stock JetPack 6 / L4T r35 install the on-disk RCE image lives at
 `/lib/firmware/nvidia/tegra234/camera-rtcpu-rce.img` — used by the bootloader,
-not Linux. SLM-OS does not need to ship or load this file as long as kexec
-inherits a live RCE.
+not Linux. SLM-OS does not ship or load this file: the boot firmware
+loads it, and capture works after a UEFI-direct boot (#1235).
 
 ---
 
@@ -202,9 +208,9 @@ DMB / DSB ordering already implemented in SLM-OS's `kernel/drivers/bpmp/ivc.c`.
 
 ## Bring-up sequence
 
-L4T's flow when Linux is the AP. Steps marked **inherited** can be skipped
-by SLM-OS if it kexecs from a Linux that already had RCE fully online (see
-§"Post-kexec considerations").
+L4T's flow when Linux is the AP. Steps marked **inherited** are done by
+the boot firmware before SLM-OS runs. (The kexec-era analysis of which
+steps Linux left done is in §"Post-kexec considerations", history.)
 
 1. **Bootloader** (CBoot/TF-A/MB1, before Linux):
    - Load `camera-rtcpu-rce.img` into the RCE carveout in DRAM.
@@ -288,8 +294,8 @@ by SLM-OS if it kexecs from a Linux that already had RCE fully online (see
     the FW group bits (`CAMRTC_HSP_SS_FW_MASK = 0xFFFF`), and dispatches
     each set bit to the matching IVC channel(s).
 
-For a minimal SLM-OS port targeting IMX219, steps 1–3 are inherited from
-kexec, steps 4 and 8 can be omitted, and steps 5–7 + 9–11 must be ported.
+For a minimal SLM-OS port targeting IMX219, steps 1–3 are done before
+SLM-OS runs (by Linux on the removed kexec boot), steps 4 and 8 can be omitted, and steps 5–7 + 9–11 must be ported.
 
 ---
 
@@ -308,9 +314,9 @@ CCPLEX and BPMP using HSP doorbells at `HSP_TOP_BASE = 0x03C00000`
 | Wire-message format on the mailbox | 32-bit BPMP MRQ index + IVC ring head/tail tracked separately (the doorbell only signals "look at the ring"). | 32-bit `CAMRTC_HSP_MSG(id, 24-bit param)` packed into the mailbox itself; sub-protocol of HELLO/PROTOCOL/RESUME/SUSPEND/BYE/CH_SETUP/PING/FW_HASH/IRQ. The mailbox carries control traffic; IVC frames carry capture data. | **Different. New code needed: wire encoding macros (`CAMRTC_HSP_MSG`, `CAMRTC_HSP_MSG_ID`, `CAMRTC_HSP_MSG_PARAM`) plus a small request/response state machine. ~150 lines following `l4t-rtcpu-hsp-combo.c:200-396`.** |
 | IVC ring layout + ordering | `linux-tegra-ivc.c` ring: head/tail counters, frame buffer, `smp_mb()` ordering. SLM-OS's `kernel/drivers/bpmp/ivc.c` is a port of this. | **Same** ring shape. `tegra_ivc_init_with_dma_handle` is the same call site Linux uses for both. Per-channel rings live inside a shared region instead of standalone allocations, but the per-ring code path is identical. | **Same. SLM-OS's existing `ivc.c` can be lifted with no changes; only the surrounding region-allocation / TLV-config layer is new.** |
 | Channel multiplexing | Single BPMP channel — no multiplexing. | Up to 8 groups per VM, multiple channels per group; group bits in shared semaphore identify which channel(s) to drain on RX-full. | **Different. SLM-OS needs a small dispatch table mapping group bits to channel-handler callbacks. Trivial — ~30 lines.** |
-| Boot handshake | Pi 5 / Jetson BPMP path inherits a live BPMP from kexec; SLM-OS does not re-handshake. | RCE requires HELLO + PROTOCOL + RESUME exchange before any IVC channel is usable. | **Different — but only on first bring-up. After kexec from Linux, RCE is already past handshake, and SLM-OS can either re-issue HELLO (RCE is documented to handle re-sync) or trust the existing state.** |
+| Boot handshake | SLM-OS runs the BPMP IVC Sync/Ack/Established handshake on every boot (UEFI-direct, ADR 0018). | RCE requires HELLO + PROTOCOL + RESUME exchange before any IVC channel is usable. | **Different. SLM-OS issues HELLO on every boot; RCE is documented to handle re-sync. (On the removed kexec boot RCE was already past the handshake left by Linux.)** |
 | Channel setup ("teach RCE the rings") | n/a — BPMP knows its single channel via static convention. | Per-region `CH_SETUP(iova >> 8)` HSP message, RCE reads a `camrtc_tlv_ivc_setup[]` from the region's first 4 KB. | **Different — new but small. ~80 lines of TLV-builder + one HSP send/recv.** |
-| SMMU / IOVA | BPMP IVC ring lives in cacheable carveout; BPMP accesses it directly with no IOMMU translation. | RCE goes through SMMU stream `TEGRA_SID_NISO0_RCE`. SLM-OS today has no SMMU programming and would need to either inherit Linux's existing SMMU mappings (kexec advantage — see Open Questions) or program a passthrough mapping. | **Different — and the **biggest new risk**. Discussed under §"Post-kexec considerations" and `docs/jetson-camera-imx219-plan.md` Risk 3.** |
+| SMMU / IOVA | BPMP IVC ring lives in cacheable carveout; BPMP accesses it directly with no IOMMU translation. | RCE goes through SMMU stream `TEGRA_SID_NISO0_RCE`. When written SLM-OS had no SMMU programming and would have needed to either inherit Linux's SMMU mappings (possible only on the removed kexec boot — see Open Questions) or program a passthrough mapping. | **Different — and the **biggest new risk**. Discussed under §"Post-kexec considerations" and `docs/jetson-camera-imx219-plan.md` Risk 3.** |
 
 **SLM-OS port size estimate.** ~600–900 lines of new code:
 
@@ -327,9 +333,9 @@ dimensioning logic (split into a shared helper).
 
 ---
 
-## Post-kexec considerations
+## Post-kexec considerations (history: kexec boot removed in ADR 0018)
 
-**Does Linux leave RCE running after `slmos-kexec`?** With high probability,
+**Does Linux leave RCE running after the kexec helper (removed in #1252) runs?** With high probability,
 **yes** — and SLM-OS would inherit a live RCE just like it inherits a live
 BPMP today. Evidence:
 
@@ -341,9 +347,9 @@ BPMP today. Evidence:
   active, RCE is fully online.
 - `tegra_cam_rtcpu_shutdown` (`l4t-tegra-camera-rtcpu.c:1441`) runs on a
   reboot/shutdown path but **not on kexec** unless the kexec sequence
-  explicitly calls it. The current `slmos-kexec` script only suspends GPU
-  (per `scripts/jetson-kexec-slmos.sh:1-30` — same pattern docs reference)
-  and does not touch the camera complex.
+  explicitly calls it. The Linux kexec helper of the time only suspended the
+  GPU (`scripts/jetson-kexec-slmos.sh:1-30` at 2d6d4d01; removed in #1252)
+  and did not touch the camera complex.
 - RCE state is in DRAM (firmware ELF, IVC rings, SMMU mappings). Provided
   SLM-OS does not zero those carveouts, the state survives kexec.
 
@@ -354,8 +360,8 @@ BPMP today. Evidence:
 | Active (camera was running) | (a) Re-issue `HELLO` with a fresh cookie to flush stale traffic — `camrtc_hsp_vm_hello` loops until cookie matches, so any in-flight RX is drained. (b) Re-issue `CH_SETUP` per region only if SLM-OS re-allocates IVC region IOVA; if SLM-OS reuses the existing region, no `CH_SETUP` needed. |
 | Suspended (idle 5+ s before kexec) | (a) Set `TEGRA_PM_FWLOADDONE` bit again on `rce-pm + 0x40` if the autosuspend cleared it — defensive; the L4T `tegra_camrtc_fw_suspend` only sends `CAMRTC_HSP_SUSPEND`, it does not clear FWLOADDONE. (b) Send `CAMRTC_HSP_RESUME` to wake camera HW. (c) Re-issue `CH_SETUP` if needed. |
 
-**GPU-suspend pattern as reference.** `scripts/jetson-kexec-slmos.sh` already
-runtime-PM-suspends the GPU before kexec to drain stale DMA (see
+**GPU-suspend pattern as reference.** The Linux kexec helper (removed in #1252)
+runtime-PM-suspended the GPU before kexec to drain stale DMA (see
 `CLAUDE.md` §"nvgpu RAS Error"). The analogous defensive step for RCE
 would be `echo suspend > /sys/devices/.../tegra-camera-rtcpu/power/control`
 before kexec. **Recommended for Phase 0:** do NOT add this yet. Test the
@@ -366,7 +372,7 @@ the "do nothing" path is plausible.
 
 ---
 
-## What to peek at Phase 0
+## What to peek at Phase 0 (kexec boot, history)
 
 **Recommended Phase 0 peek address: `0x0B950380` — `HSP_DIMENSIONING` on
 `hsp_rce`.**
@@ -414,7 +420,7 @@ inherits.
 
 ---
 
-## Hardware Task 3 Option B — RESOLVED (2026-04-26, issue #438)
+## Hardware Task 3 Option B — RESOLVED (2026-04-26, issue #438; kexec boot)
 
 The HELLO block documented in the section below is **resolved** by
 mirroring L4T's `tegra_camrtc_poweron` from `camrtc_init` before
@@ -451,7 +457,8 @@ inline so the comment-vs-code-vs-doc story stays consistent.
 The next investigation step (filed issue #438 has now been closed
 by this PR) was originally to write a Linux-side
 `rtcpu_noshutdown.ko` inhibitor module, mirroring the
-`arm_smmu_noshutdown.ko` workaround for tegra-xusb (#285). Turned
+Linux SMMU no-shutdown module used for tegra-xusb on the kexec path (#285;
+removed in #1252). Turned
 out the AP-side BPMP MRQs were sufficient — no kernel-module work
 needed. Lesson: try the "re-engage from the AP side via BPMP"
 path before reaching for kernel-module workarounds for similar
@@ -459,7 +466,7 @@ RTCPU blocks in the future.
 
 ---
 
-## Hardware Task 3 Option B — Phase 0 + HELLO findings (2026-04-26)
+## Hardware Task 3 Option B — Phase 0 + HELLO findings (2026-04-26, kexec boot)
 
 Live verification on jetson-nano-1 confirmed the **MMIO layer of the
 HSP-RCE IVC path is reachable from NS EL2** but the **HSP-VM HELLO
@@ -534,11 +541,11 @@ Avenues for the next investigation cycle (each a 1-day deploy
 loop on jetson-nano-1):
 
 1. ~~**Pre-kexec RCE keep-alive.**~~ **TRIED 2026-04-26 — DOES NOT
-   FIX THE HELLO BLOCK.** `scripts/jetson-kexec-slmos.sh` now writes
+   FIX THE HELLO BLOCK.** The Linux kexec helper (removed in #1252) wrote
    `power/control = on` to `tegra-camera-rtcpu` before kexec (boot
    log: `rtcpu power/control=on runtime_status=active`). RCE still
-   doesn't drain SM[0]. Hypothesis disproven; the script change is
-   kept because it's harmless and rules out the autosuspend axis
+   doesn't drain SM[0]. Hypothesis disproven; the script change was
+   kept because it was harmless and rules out the autosuspend axis
    for any future investigation.
 2. **Force pre-kexec camera activity.** Run a quick
    `gst-launch-1.0 nvarguscamerasrc num-buffers=1 ! fakesink` <30 s
@@ -571,6 +578,10 @@ intermediate state needed to pick up the trail.
 ---
 
 ## Open questions
+
+Asked for the kexec boot (April 2026). The post-kexec questions are moot
+since ADR 0018; RCE firmware and transport work after a UEFI-direct boot
+(#1235).
 
 1. **RCE firmware ownership.** The L4T binding says the bootloader loads
    the FW. **Open:** does CBoot on the Jetson Orin Nano dev kit actually

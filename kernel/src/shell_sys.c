@@ -5257,8 +5257,9 @@ int cmd_poke(int argc, char *argv[])
 /*
  * xhci - Show Tegra XHCI host-controller info (#266 Phase 3A). No
  * arguments. Dumps parsed capabilities + live USBCMD / USBSTS /
- * PAGESIZE. Reports "not live" if xhci_init bailed (for example, the
- * cold XUSB bring-up failed).
+ * PAGESIZE. Reports "not live" if xhci_init bailed (typically because
+ * the XUSB cold bring-up did not complete; its xusb-cold boot lines say
+ * which step stopped).
  */
 int cmd_xhci(int argc, char *argv[])
 {
@@ -5278,7 +5279,7 @@ int cmd_xhci(int argc, char *argv[])
     }
 
     if (!xhci_dump_info()) {
-        shell_puts("xhci: not live (clocks gated? check slmos-kexec)\r\n");
+        shell_puts("xhci: not live (XUSB cold bring-up incomplete? see the xusb-cold boot lines)\r\n");
     }
     return 0;
 }
@@ -11052,8 +11053,8 @@ int cmd_bpmp(int argc, char *argv[])
     /* Step 3: Actually enable PEX2_C8_CORE + deassert the PCIe resets.
      * The real demonstration of BPMP IPC — and the door-opener for #25
      * Step 3 (PCIe RC re-init). Only runs when explicitly requested
-     * (not under `bpmp all`) so a stray exec doesn't disturb live PCIe
-     * state (originally clocks a Linux kexec helper had held, #1252). */
+     * (not under `bpmp all`) so a stray exec doesn't disturb the
+     * already-live PCIe state (the C8 cold bring-up owns it at boot). */
     if (mode[0] == 'p' && mode[1] == 'c') { /* "pcie" */
         uart_puts("\r\n--- PCIe C8 clock/reset sequence ---\r\n");
         int en_rc = bpmp_clk_enable(TEGRA234_CLK_PEX2_C8_CORE);

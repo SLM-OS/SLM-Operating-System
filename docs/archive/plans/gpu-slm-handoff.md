@@ -1,5 +1,7 @@
 # GPU SLM Handoff — Design Spec
 
+> **Archived 2026-12-04: Jetson kexec boot removed (ADR 0018, #1252).**
+
 **Status:** M6.A scaffolding only — schema, Rust backend skeleton, and FFI
 shim. All SLM-op SASS kernel authoring (M6.B Q4kDot/GqaAttn/SwiGlu/LmHead,
 M6.C SIMT siblings, M6.D element-wise) and the pre-kexec loader (M6.A-2)
@@ -10,12 +12,12 @@ the current operator-library inventory.
 
 **Companions:**
 
-- Plan: [`docs/plans/slm-integration-plan.md`](../plans/slm-integration-plan.md) §M6
-- Spec: [`docs/design/slm-integration.md`](../design/slm-integration.md) §"GPU
+- Plan: [`docs/plans/slm-integration-plan.md`](slm-integration-plan.md) §M6
+- Spec: [`docs/design/slm-integration.md`](../../design/slm-integration.md) §"GPU
   Integration on Orin Nano"
-- MNIST precedent: [`scripts/gpu-kernel-launch.c`](../../scripts/),
+- MNIST precedent: [`scripts/gpu-kernel-launch.c`](../../../scripts/),
   PR #376
-- Ampere bringup: [`kernel/gpu/nvidia/ga10b_bringup.c`](../../kernel/gpu/nvidia/)
+- Ampere bringup: [`kernel/gpu/nvidia/ga10b_bringup.c`](../../../kernel/gpu/nvidia/)
 - **Operator library (#663/#671) — realized form of the SASS-pool half
   of this spec.** `kernel/gpu/operator_library.c` parses a packed blob
   produced by `scripts/build-operator-library.py` from
@@ -334,7 +336,7 @@ authors have the mitigations close at hand.)
 ---
 
 *Last updated: 2026-05-07. Authored as part of M6.1 (#482) — see
-[`docs/plans/slm-integration-plan.md`](../plans/slm-integration-plan.md) §M6.A.
+[`docs/plans/slm-integration-plan.md`](slm-integration-plan.md) §M6.A.
 2026-05-07 sweep aligned the spec with the operator-library schema
 landed in #663/#671 and the HMMA tensor-core ladder landed in
 #673/#674/#676 (`gemm_hmma_fp16`, `conv2d_hmma_fp16`,

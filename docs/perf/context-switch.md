@@ -9,7 +9,7 @@ run 5 close-out, Entry 39's files):
 
 | Board | Boot path | Baseline |
 |---|---|---|
-| Jetson Orin Nano (jetson-nano-2) | kexec | **88.0 ns** |
+| Jetson Orin Nano (jetson-nano-2) | kexec | **88.0 ns** | <!-- P6(g) pending -->
 | Raspberry Pi 5 (pi-5-1) | SD | **100.7 ns** |
 
 ## Rule
@@ -19,10 +19,15 @@ Every pull request that touches `kernel/sched/`, the context switch
 the task lifecycle (`task_create`, `task_exit`, `task_destroy`, wake and
 sleep paths) adds one row to the table below, with:
 
-- `bench context` **before and after, on both boards** (Jetson kexec and
-  Pi 5), at least **5 raw runs per side**, the raw capture files linked;
+- `bench context` **before and after, on both boards** (Jetson UEFI-direct
+  and Pi 5), at least **5 raw runs per side**, the raw capture files linked;
 - the delta, in ns and percent;
 - **who accepted the cost and why**.
+
+The Jetson baseline, running total and rows below were measured on kexec
+boots, the Jetson boot path until ADR 0018 (#1252). They stay as the
+record; the next Jetson row measures UEFI-direct, so its own same-session
+"before" starts a UEFI-direct series.
 
 The running total below is updated in the same pull request. A change that
 measures no difference still adds its row (delta 0, files linked). The
@@ -34,7 +39,7 @@ means and state the spread.
 
 | Board | Baseline | Now | Total change |
 |---|---|---|---|
-| Jetson kexec | 88.0 ns | 99.0 ns | **+11.0 ns (+12.5%)** |
+| Jetson kexec | 88.0 ns | 99.0 ns | **+11.0 ns (+12.5%)** | <!-- P6(g) pending -->
 | Pi 5 | 100.7 ns | 108.7 ns | **+8.0 ns (+7.9%)** |
 
 "Now" is the previous total plus the delta of each row, since the rows are

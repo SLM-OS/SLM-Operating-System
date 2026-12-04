@@ -1,5 +1,7 @@
 # Jetson work-stealing reliability sweep — 2026-04-15
 
+> **Archived 2026-12-04: Jetson kexec boot removed (ADR 0018, #1252).**
+
 **Purpose:** statistically confirm that PR #184's #166 fix (retiring
 `SPINLOCK_SKIP_LOCKING` on Jetson in favour of the runtime
 `spinlock_hw_enabled` flag) did not paper over a timing-dependent
@@ -39,7 +41,7 @@ backed by the root filesystem), so the kernel ELF was copied to
 | 10 | ✅ PASS | 16/16 | 20 ms |
 
 **Pass rate: 10/10 (100%).** Raw log in
-`docs/testing/jetson-ws-reliability-2026-04-15/runs.txt` (named
+`docs/archive/test-runs/jetson-ws-reliability-2026-04-15/runs.txt` (named
 `.txt` rather than `.log` so it is not caught by the `*.log`
 gitignore rule).
 

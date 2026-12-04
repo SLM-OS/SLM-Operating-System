@@ -130,6 +130,11 @@ make: *** [test] Error 124
 
 ## Hardware Issues (Jetson)
 
+Jetson boots UEFI-direct only (ADR 0018). The full list is in
+[`jetson-boot.md`](jetson-boot.md), "Troubleshooting", and
+[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md),
+"Troubleshooting".
+
 ### No serial output
 
 **Symptoms:**
@@ -137,48 +142,33 @@ make: *** [test] Error 124
 - Or shows garbage characters
 
 **Checklist:**
-1. **Verify wiring:**
-   | Jetson J14 | USB-UART |
-   |------------|----------|
-   | Pin 6 (GND) | GND |
-   | Pin 8 (TX) | RX |
-   | Pin 10 (RX) | TX |
-
-2. **Check baud rate:** Must be 115200, 8N1
-
-3. **Verify USB-UART adapter:**
-   - Must be 3.3V (not 5V!)
-   - Try different USB port
-   - Check device appears (`ls /dev/ttyUSB*` on Linux)
-
-4. **Try the combined UART:** Jetson Orin uses TCU (Tegra Combined UART), not traditional UART. The debug port on J14 should work.
+1. **Use the USB-C debug port** (not the power port). SLM-OS writes UARTC
+   (`0x0C280000`), which the SPE firmware routes through the TCU to that
+   port; input comes back through the TCU HSP mailbox. The 40-pin header
+   UART (UARTA) is blocked by the CBB firewall at EL2 and is not used.
+2. **Check baud rate:** 115200, 8N1.
+3. **Check the firmware lines first:** if `F11 to enter Boot Manager Menu.`
+   appears, the console path works and the problem is in SLM-OS's boot;
+   capture the whole boot (labctl `serial_capture` in the lab).
 
 ### Kernel doesn't boot
 
 **Symptoms:**
 - UEFI menu appears but SLM-OS hangs
+- `unsupported entry: Jetson boots UEFI-direct only (...); halting`
 - Or immediate reboot after selecting SLM-OS
 
 **Checklist:**
-1. **Verify extlinux.conf:**
-   ```
-   LABEL slmos
-       LINUX /boot/slmos.elf
-       FDT /boot/tegra234-p3768-0000+p3767-0000.dtb
-   ```
-
-2. **Check file permissions:**
-   ```bash
-   ls -la /boot/slmos.elf
-   # Should be readable
-   ```
-
-3. **Verify DTB path:** The exact DTB filename may vary by Jetson variant
-
-4. **Try kernel console:** Add to APPEND line:
-   ```
-   APPEND console=ttyTCU0,115200 earlyprintk
-   ```
+1. **`unsupported entry` line:** the image was not started through the EFI
+   stub (for example an extlinux `LINUX /boot/slmos.elf` entry or a kexec
+   from Linux). Deploy `slmos.bin` with `scripts/jetson-uefi-deploy.sh` and
+   boot it through a UEFI entry ("SLM-OS NVMe" / "SLM-OS Direct", or the
+   one-shot "SLM-OS Session").
+2. **Check the ESP copy:** `scripts/jetson-uefi-deploy.sh --check` from SD
+   Linux must exit 0 (`esp: fsck clean`, sha256 of `\EFI\SLMOS\SLMOS.efi`
+   matching the build).
+3. **`EFI_LOAD_ERROR` from the firmware:** the EFI stub found its link
+   address unsafe to copy to (see `jetson-boot.md`).
 
 ### Exception during hardware init
 

@@ -591,9 +591,9 @@ both the direct and the registry path;
 Pi 5 still CPU-only.** The numbers above are all host-CPU paths. PR-6 of
 [`docs/design/gpu-policy-models.md`](design/gpu-policy-models.md)
 ([#965](https://github.com/SLM-OS/SLM-Operating-System/issues/965))
-wires `MlpPolicy` to the 9-op pipeline staged by
-`scripts/gpu-kernel-eviction-qnet.c --preserve-for-kexec` (PR-5,
-#968) through the `slm_gpu_run_eviction_batch` FFI (#1020), and
+wires `MlpPolicy` to the 9-op pipeline that `ga10b_cold_pipelines.c`
+builds on the cold channel (#1092; first staged by a Linux producer on
+the kexec path, PR-5, #968, removed in ADR 0018) through the `slm_gpu_run_eviction_batch` FFI (#1020), and
 `MlpPolicy::has_gpu_backend()` now returns `true`. A decision is
 offered to the GPU only when **all** of the following hold; otherwise,
 and on any dispatch failure, every candidate is scored on the CPU
@@ -689,7 +689,9 @@ attempts and always falls back. The two-phase registry contract
 swap) is pinned by the `two_phase_*` and `mlp_finish_*` checks in
 `rust_eviction_selftest`.
 
-**Batched dispatch on hardware (#1020, 2026-10-30).** One
+<!-- P6(g) pending -->
+
+**Batched dispatch on hardware (#1020, 2026-10-30; measured on the kexec path, removed in ADR 0018).** One
 jetson-nano-2 boot of the #1020 kernel (`EVICTION_MODELS=ON`), with
 the batched producer (then `--batch 64`, built on the board) plus the
 default MNIST and sched-MLP helpers preserved, `eviction policy mlp`
@@ -722,11 +724,14 @@ and both GPU toggles on:
   decisions went through the 256-row pipeline: 204 GPU-served, 0
   errors, 0 oversize, and fault rates identical to the 64-row run.
 
-**GPU dispatch latency (#965, 2026-10-30).** `eviction stats` reports
+<!-- P6(g) pending -->
+
+**GPU dispatch latency (#965, 2026-10-30; measured on the kexec path, removed in ADR 0018).** `eviction stats` reports
 the wall time of each GPU-served dispatch (`GPU dispatch time`), from
 the try-lock through the output read, which is the span run with IRQs
-masked. It also shows the per-op split of the last pipeline dispatch
-(`Last pipeline ops:`; each op is timed to its drain-waiting semaphore).
+masked. At the time it also showed the per-op split of the last pipeline
+dispatch (`Last pipeline ops:`, each op timed to its drain-waiting
+semaphore; the per-op timing was removed in #1252).
 The numbers are from jetson-nano-2 with the default helpers preserved
 and 64-candidate decisions (`bench eviction-e2e --policy mlp`):
 
@@ -771,9 +776,9 @@ and 64-candidate decisions (`bench eviction-e2e --policy mlp`):
   1011 µs. GPU dispatches add only about 15–45 µs to a run's average,
   because the 50 ms window lets few through.
 
-**Hardware status.** On 2026-10-29, jetson-nano-2 ran 10 power-cycled
+**Hardware status (kexec path, history: removed in ADR 0018).** On 2026-10-29, jetson-nano-2 ran 10 power-cycled
 boots of the PR-6 kernel (`EVICTION_MODELS=ON`). Each boot staged the
-producer with `--preserve-for-kexec`, ran `slmos-kexec`, turned on
+producer on Linux, ran the Linux kexec helper (both removed in #1252), turned on
 `gpu use inference` + `gpu use eviction` + `eviction policy mlp`, and
 ran `bench eviction`. The producer's Linux-side self-check passed on
 every boot (|gpu − cpu| = 6e-8). After kexec:
@@ -788,8 +793,8 @@ every boot (|gpu − cpu| = 6e-8). After kexec:
 That is 1/10 end-to-end, and 1/9 given a successful inherit, well
 below the roughly 65% per-boot rate #844 records for channel inherit.
 
-A second 10-boot run the same day changed one variable: `slmos-kexec
---no-helper`, so the eviction producer was the only GPU channel
+A second 10-boot run the same day changed one variable: the kexec helper's
+`--no-helper` option, so the eviction producer was the only GPU channel
 preserved across kexec (the default also starts the MNIST and
 sched-MLP helpers). **8/10 boots served a GPU score**. The two
 failures were one FECS_ERROR_PENDING (`mb6=0x5a`) and one "GP_GET did
@@ -827,9 +832,8 @@ ranges`. With it, the eviction producer alone served a GPU score on
 **10/10** boots. The default multi-helper configuration (MNIST +
 sched-MLP + eviction channels preserved) served one on
 **10/10** boots, against 1/10 before (Fisher exact p = 0.0001).
-`slmos-kexec --no-helper` is no longer required for GPU eviction
-testing; `slmos-kexec --helpers=mnist,sched,eviction` stages the
-producer alongside the default helpers (#1055).
+The kexec helper then no longer needed `--no-helper` for GPU eviction
+testing, and staged the producer alongside the default helpers (#1055).
 On every failed boot the #552 circuit breaker tripped after three
 consecutive failures, and `bench eviction` completed on CPU scoring.
 One FECS_ERROR_PENDING boot spent more than 10 minutes in the bench

@@ -1,5 +1,7 @@
 # Jetson Preemption Restoration — Implementation Plan
 
+> **Archived 2026-12-04: Jetson kexec boot removed (ADR 0018, #1252).**
+
 Phased plan for replacing `COOP_PREEMPT` with hardware-driven preemptive
 multitasking on Jetson Orin Nano. Tracks issue **#380**.
 

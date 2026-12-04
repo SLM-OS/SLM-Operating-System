@@ -14,7 +14,7 @@ Supported platforms:
 |----------|--------|--------|
 | QEMU ARM64 | `QEMU_VIRT` (default) | Primary development target |
 | Raspberry Pi 5 | `RASPI5` | Hardware target (serial console) |
-| Jetson Orin Nano | `JETSON_ORIN_NANO` | Hardware target (EL2 via kexec) |
+| Jetson Orin Nano | `JETSON_ORIN_NANO` | Hardware target (EL2, UEFI-direct boot only, ADR 0018) |
 | x86-64 | `X86_64` | QEMU with GRUB multiboot2 |
 
 ---

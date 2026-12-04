@@ -275,13 +275,12 @@ infrastructure over the Pi 5 debug UART.
 
 ### Jetson Orin Nano
 
-The demo is currently blocked on the Jetson platform. After kexec from Linux,
-the nvgpu driver leaves stale GPU DMA operations that trigger a RAS
-Uncorrectable Error handled by TF-A (EL3), which powers off the CPU core.
-This is a Linux/TF-A interaction issue unrelated to the demo itself. Once the
-kexec RAS error is resolved, the demo is expected to work without
-modification since the Jetson platform supports all required subsystems
-(components, message routing, hot-swap).
+The demo was blocked on Jetson by a RAS Uncorrectable Error after kexec from
+Linux: stale nvgpu DMA made TF-A (EL3) power off the CPU core (#9). That was
+a property of the kexec path, which ADR 0018 removed; a UEFI-direct boot
+runs no nvgpu. The demo has not been re-run on a UEFI-direct Jetson boot
+since. The platform supports all required subsystems (components, message
+routing, hot-swap), so it is expected to work without modification.
 
 ## Known Issues
 
