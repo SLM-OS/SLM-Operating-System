@@ -1,12 +1,15 @@
 # P4 reference check: deleted scripts and directories (kexec sunset Phase 3, #1252)
 
-Tree: branch `kexec-sunset/p4-tooling` at `f571bd16339eaba5535f4ae7facfc582cec14ade` (the commit before this file was added;
+Tree: branch `kexec-sunset/p4-tooling` at `b3f4a33d39feef5e4885006e673913659f804422` (the commit before this version of the file;
 this file and the rest of `docs/archive/structural/sunset-3/` are excluded).
 
 One `git grep -n -F` per deleted path's basename, without the extension, so that
 a bare name (`gpu-kernel-mnist`, `slmos-kexec`) is caught as well as the file
-name. The installed name `slmos-kexec`, the module names with underscores and
-the `mnist-shaders` make target are searched too. Stems overlap (for example
+name. The installed name `slmos-kexec`, the module names with underscores,
+the files inside the deleted directories (`smmu_probe.c`, `verify.sh`,
+`pcie_clk_keepalive.c`, the nvgpu patch file) and the `mnist-shaders` make
+target are searched too. `verify.sh` is a generic name: every hit under it is
+checked by hand below. Stems overlap (for example
 `gpu-kernel-matmul4x4` also matches `gpu-kernel-matmul4x4-mt`), so one line
 can appear under several terms.
 
@@ -24,44 +27,49 @@ are routed to the orchestrator in the P4 final message. No hit remains in
 
 | Term | Hits outside excluded paths | Excluded hits |
 |---|---|---|
-| `jetson-kexec-slmos` | 0 | 28 |
-| `slmos-kexec` | 19 | 130 |
-| `slmos-autokexec` | 0 | 23 |
-| `scripts/systemd` | 0 | 8 |
-| `jetson-deploy-retry` | 0 | 2 |
-| `test-jetson-deploy-retry-matcher` | 0 | 1 |
-| `test-jetson-kexec` | 0 | 6 |
-| `test-jetson-kexec-networking-smoke` | 0 | 4 |
-| `test-jetson-kexec-networking-smoke-local` | 0 | 0 |
-| `jetson-gpu-lockdown-probe` | 0 | 2 |
-| `gpu-channel-helper` | 10 | 8 |
-| `gpu-kernel-add-bias-relu-fp32` | 0 | 0 |
-| `gpu-kernel-conv2d-fp32` | 0 | 0 |
-| `gpu-kernel-dot4` | 0 | 1 |
-| `gpu-kernel-eviction-qnet` | 11 | 9 |
-| `gpu-kernel-gemm-fp32` | 0 | 1 |
-| `gpu-kernel-launch` | 6 | 11 |
-| `gpu-kernel-matmul4x4` | 0 | 2 |
-| `gpu-kernel-matmul4x4-mt` | 0 | 2 |
-| `gpu-kernel-matmul4x4-mt-fp32` | 0 | 1 |
-| `gpu-kernel-matmul8x8-grid` | 0 | 1 |
-| `gpu-kernel-maxpool2d-fp32` | 0 | 0 |
-| `gpu-kernel-mnist` | 22 | 16 |
-| `gpu-kernel-pipeline-test` | 0 | 0 |
-| `gpu-kernel-sched-mlp` | 8 | 12 |
-| `gpu-launch-common` | 23 | 17 |
-| `gpu-compute-smoke` | 1 | 2 |
-| `jetson-channel-helper-rollback` | 0 | 1 |
-| `arm-smmu-noshutdown` | 0 | 14 |
-| `arm_smmu_noshutdown` | 0 | 10 |
-| `tegra-xusb-noshutdown` | 0 | 3 |
-| `tegra_xusb_noshutdown` | 0 | 0 |
-| `slmos-pcie-keepalive` | 0 | 3 |
-| `slmos_pcie_keepalive` | 0 | 0 |
-| `nvgpu-patches` | 2 | 5 |
-| `build-mnist-shaders` | 0 | 4 |
-| `test-build-mnist-shaders` | 0 | 0 |
-| `mnist-shaders` | 0 | 9 |
+| `jetson-kexec-slmos` | 0 | 39 |
+| `slmos-kexec` | 19 | 185 |
+| `slmos-autokexec` | 0 | 29 |
+| `scripts/systemd` | 0 | 13 |
+| `jetson-deploy-retry` | 0 | 8 |
+| `test-jetson-deploy-retry-matcher` | 0 | 4 |
+| `test-jetson-kexec` | 0 | 17 |
+| `test-jetson-kexec-networking-smoke` | 0 | 12 |
+| `test-jetson-kexec-networking-smoke-local` | 0 | 3 |
+| `jetson-gpu-lockdown-probe` | 0 | 5 |
+| `gpu-channel-helper` | 10 | 22 |
+| `gpu-kernel-add-bias-relu-fp32` | 0 | 3 |
+| `gpu-kernel-conv2d-fp32` | 0 | 3 |
+| `gpu-kernel-dot4` | 0 | 4 |
+| `gpu-kernel-eviction-qnet` | 11 | 31 |
+| `gpu-kernel-gemm-fp32` | 0 | 4 |
+| `gpu-kernel-launch` | 6 | 24 |
+| `gpu-kernel-matmul4x4` | 0 | 12 |
+| `gpu-kernel-matmul4x4-mt` | 0 | 9 |
+| `gpu-kernel-matmul4x4-mt-fp32` | 0 | 4 |
+| `gpu-kernel-matmul8x8-grid` | 0 | 4 |
+| `gpu-kernel-maxpool2d-fp32` | 0 | 3 |
+| `gpu-kernel-mnist` | 22 | 45 |
+| `gpu-kernel-pipeline-test` | 0 | 3 |
+| `gpu-kernel-sched-mlp` | 8 | 30 |
+| `gpu-launch-common` | 23 | 45 |
+| `gpu-compute-smoke` | 1 | 6 |
+| `jetson-channel-helper-rollback` | 0 | 4 |
+| `arm-smmu-noshutdown` | 0 | 19 |
+| `arm_smmu_noshutdown` | 0 | 16 |
+| `tegra-xusb-noshutdown` | 0 | 6 |
+| `tegra_xusb_noshutdown` | 0 | 3 |
+| `slmos-pcie-keepalive` | 0 | 7 |
+| `slmos_pcie_keepalive` | 0 | 3 |
+| `smmu_probe` | 0 | 4 |
+| `verify.sh` | 0 | 5 |
+| `pcie_clk_keepalive` | 0 | 6 |
+| `nvgpu-patches` | 2 | 17 |
+| `0001-expose-gr-ctx-phys-via-debugfs` | 2 | 9 |
+| `expose-gr-ctx-phys` | 2 | 12 |
+| `build-mnist-shaders` | 0 | 11 |
+| `test-build-mnist-shaders` | 0 | 3 |
+| `mnist-shaders` | 0 | 20 |
 
 ## Files P5 needs to update
 
@@ -93,7 +101,7 @@ Files under `docs/` (not `docs/archive/`), the `CLAUDE.md` files and
 - `docs/jetson-camera-imx219-plan.md`: `jetson-kexec-slmos`, `slmos-kexec`
 - `docs/jetson-camera-rtcpu-ivc-driver-notes.md`: `arm_smmu_noshutdown`, `jetson-kexec-slmos`, `slmos-kexec`
 - `docs/jetson-cbb-report.md`: `slmos-kexec`
-- `docs/jetson-pcie-investigation.md`: `slmos-kexec`, `slmos-pcie-keepalive`
+- `docs/jetson-pcie-investigation.md`: `pcie_clk_keepalive`, `slmos-kexec`, `slmos-pcie-keepalive`
 - `docs/lab-operations.md`: `arm_smmu_noshutdown`, `gpu-kernel-eviction-qnet`, `jetson-kexec-slmos`, `scripts/systemd`, `slmos-autokexec`, `slmos-kexec`, `test-jetson-kexec`, `test-jetson-kexec-networking-smoke`
 - `docs/networking.md`: `arm-smmu-noshutdown`
 - `docs/plans/slm-integration-plan.md`: `gpu-kernel-launch`
@@ -120,6 +128,7 @@ Excluded hits (file: matching lines):
 - CLAUDE.md (P5): `CLAUDE.md` (1)
 - docs/ (P5): `docs/adr/0010-kexec-vs-uefi-direct.md` (1), `docs/architecture.md` (1), `docs/deploy/jetson-helper-setup.md` (1), `docs/deploy/jetson-kexec.md` (4), `docs/jetson-camera-imx219-plan.md` (1), `docs/jetson-camera-rtcpu-ivc-driver-notes.md` (3), `docs/lab-operations.md` (2)
 - docs/archive/ (history, kept): `docs/archive/handoff/jetson-capstone-handoff.md` (1), `docs/archive/handoff/jetson-uefi-direct-handoff.md` (1), `docs/archive/investigations/jetson-nvgpu-bringup-research.md` (2), `docs/archive/plans/capstone-feature-status.md` (1), `docs/archive/plans/jetson-bpmp-ipc-plan.md` (1), `docs/archive/plans/jetson-usb-networking-plan.md` (5), `docs/archive/structural/parity-0.md` (3)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (11)
 
 ### `slmos-kexec`
 
@@ -156,6 +165,7 @@ Excluded hits (file: matching lines):
 - CLAUDE.md (P5): `CLAUDE.md` (2), `kernel/CLAUDE.md` (1)
 - docs/ (P5): `docs/adr/0010-kexec-vs-uefi-direct.md` (1), `docs/architecture.md` (1), `docs/benchmarks.md` (2), `docs/cross-platform-inference-bench.md` (2), `docs/demo-admin.md` (1), `docs/deploy/jetson-helper-setup.md` (4), `docs/deploy/jetson-kexec.md` (18), `docs/deploy/jetson-uefi-direct.md` (1), `docs/design/gpu-policy-models.md` (1), `docs/eviction.md` (4), `docs/evidence/nic-25/PROGRESS.md` (1), `docs/evidence/nic-25/slmos/c4/boot-config.md` (2), `docs/evidence/nic-25/slmos/c4/hw-plan.md` (1), `docs/evidence/usb0-1318/README.md` (2), `docs/fact-sheets/boot.md` (1), `docs/fact-sheets/gpu-inference.md` (1), `docs/future-work.md` (1), `docs/jetson-boot.md` (2), `docs/jetson-camera-imx219-plan.md` (2), `docs/jetson-camera-rtcpu-ivc-driver-notes.md` (2), `docs/jetson-cbb-report.md` (1), `docs/jetson-pcie-investigation.md` (5), `docs/lab-operations.md` (10), `docs/shell.md` (1), `docs/testing.md` (3), `docs/testing/jetson-ws-reliability-2026-04-15.md` (2), `docs/testing/x86-gpu-sec2-unlock-trace-2026-04-17.md` (1), `docs/work-stealing-bench.md` (1)
 - docs/archive/ (history, kept): `docs/archive/code-reviews/code-review-fixes/session-e-drivers.md` (3), `docs/archive/coherency-gauntlet/c3-audit.md` (1), `docs/archive/handoff/jetson-capstone-handoff.md` (5), `docs/archive/investigations/jetson-pcie-regression-check.md` (1), `docs/archive/investigations/jetson-uefi-direct-result.md` (1), `docs/archive/plans/capstone-feature-status.md` (1), `docs/archive/plans/capstone-thesis-framing.md` (1), `docs/archive/plans/gpu-qmd-per-dispatch-plan.md` (1), `docs/archive/plans/jetson-usb-networking-plan.md` (7), `docs/archive/plans/networking-expansion-plan.md` (1), `docs/archive/structural/parity-0.md` (9), `docs/archive/structural/parity-2.md` (2), `docs/archive/structural/parity-2/2b/R2/critic-r1.md` (1), `docs/archive/structural/parity-2/2b/R2/tables.md` (2), `docs/archive/structural/parity-2/2b/R4/brief.md` (3), `docs/archive/structural/parity-2/2b/R4/critic-r1.md` (1), `docs/archive/structural/parity-2/2b/R4/tables.md` (2), `docs/archive/structural/parity-2/2b/checklists.md` (2), `docs/archive/structural/parity-2/2b/integration-critic.md` (2), `docs/archive/structural/parity-2/C1/brief.md` (2), `docs/archive/structural/parity-2/C1/critic-r1.md` (2), `docs/archive/structural/parity-2/integration-critic.md` (1), `docs/archive/structural/parity-2/verdict.md` (1), `docs/archive/todos/TODO - PHASE 6.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (55)
 
 ### `slmos-autokexec`
 
@@ -169,6 +179,7 @@ Excluded hits (file: matching lines):
 
 - docs/ (P5): `docs/deploy/jetson-kexec.md` (12), `docs/evidence/nic-25/PROGRESS.md` (1), `docs/lab-operations.md` (8)
 - docs/archive/ (history, kept): `docs/archive/structural/parity-0.md` (2)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (6)
 
 ### `scripts/systemd`
 
@@ -182,6 +193,7 @@ Excluded hits (file: matching lines):
 
 - docs/ (P5): `docs/deploy/jetson-kexec.md` (3), `docs/lab-operations.md` (3)
 - docs/archive/ (history, kept): `docs/archive/structural/parity-0.md` (2)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (5)
 
 ### `jetson-deploy-retry`
 
@@ -194,6 +206,7 @@ Hits outside the excluded paths: none.
 Excluded hits (file: matching lines):
 
 - docs/archive/ (history, kept): `docs/archive/structural/parity-0.md` (2)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (6)
 
 ### `test-jetson-deploy-retry-matcher`
 
@@ -206,6 +219,7 @@ Hits outside the excluded paths: none.
 Excluded hits (file: matching lines):
 
 - docs/archive/ (history, kept): `docs/archive/structural/parity-0.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (3)
 
 ### `test-jetson-kexec`
 
@@ -219,6 +233,7 @@ Excluded hits (file: matching lines):
 
 - docs/ (P5): `docs/deploy/jetson-kexec.md` (1), `docs/lab-operations.md` (1)
 - docs/archive/ (history, kept): `docs/archive/structural/parity-0.md` (4)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (11)
 
 ### `test-jetson-kexec-networking-smoke`
 
@@ -232,6 +247,7 @@ Excluded hits (file: matching lines):
 
 - docs/ (P5): `docs/deploy/jetson-kexec.md` (1), `docs/lab-operations.md` (1)
 - docs/archive/ (history, kept): `docs/archive/structural/parity-0.md` (2)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (8)
 
 ### `test-jetson-kexec-networking-smoke-local`
 
@@ -241,7 +257,9 @@ $ git grep -n -F -- 'test-jetson-kexec-networking-smoke-local'
 
 Hits outside the excluded paths: none.
 
-Excluded hits: none.
+Excluded hits (file: matching lines):
+
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (3)
 
 ### `jetson-gpu-lockdown-probe`
 
@@ -254,6 +272,7 @@ Hits outside the excluded paths: none.
 Excluded hits (file: matching lines):
 
 - docs/archive/ (history, kept): `docs/archive/handoff/jetson-capstone-handoff.md` (1), `docs/archive/structural/parity-0.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (3)
 
 ### `gpu-channel-helper`
 
@@ -280,6 +299,7 @@ Excluded hits (file: matching lines):
 
 - docs/ (P5): `docs/design/gpu-weights-pool.md` (4)
 - docs/archive/ (history, kept): `docs/archive/handoff/jetson-capstone-handoff.md` (1), `docs/archive/plans/capstone-feature-status.md` (1), `docs/archive/structural/parity-0.md` (2)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (14)
 
 ### `gpu-kernel-add-bias-relu-fp32`
 
@@ -289,7 +309,9 @@ $ git grep -n -F -- 'gpu-kernel-add-bias-relu-fp32'
 
 Hits outside the excluded paths: none.
 
-Excluded hits: none.
+Excluded hits (file: matching lines):
+
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (3)
 
 ### `gpu-kernel-conv2d-fp32`
 
@@ -299,7 +321,9 @@ $ git grep -n -F -- 'gpu-kernel-conv2d-fp32'
 
 Hits outside the excluded paths: none.
 
-Excluded hits: none.
+Excluded hits (file: matching lines):
+
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (3)
 
 ### `gpu-kernel-dot4`
 
@@ -312,6 +336,7 @@ Hits outside the excluded paths: none.
 Excluded hits (file: matching lines):
 
 - docs/archive/ (history, kept): `docs/archive/handoff/jetson-capstone-handoff.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (3)
 
 ### `gpu-kernel-eviction-qnet`
 
@@ -338,6 +363,7 @@ runtime/src/mm/eviction/mlp.rs:323:    /// still requires the producer (`scripts
 Excluded hits (file: matching lines):
 
 - docs/ (P5): `docs/deploy/jetson-helper-setup.md` (4), `docs/deploy/jetson-kexec.md` (1), `docs/deploy/jetson-uefi-direct.md` (1), `docs/design/gpu-policy-models.md` (1), `docs/eviction.md` (1), `docs/lab-operations.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (22)
 
 ### `gpu-kernel-gemm-fp32`
 
@@ -350,6 +376,7 @@ Hits outside the excluded paths: none.
 Excluded hits (file: matching lines):
 
 - docs/archive/ (history, kept): `docs/archive/plans/jetson-gpu-mnist-plan.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (3)
 
 ### `gpu-kernel-launch`
 
@@ -372,6 +399,7 @@ Excluded hits (file: matching lines):
 
 - docs/ (P5): `docs/design/gpu-slm-handoff.md` (2), `docs/design/slm-integration.md` (2), `docs/plans/slm-integration-plan.md` (1)
 - docs/archive/ (history, kept): `docs/archive/handoff/jetson-capstone-handoff.md` (2), `docs/archive/investigations/jetson-nvidia-support.md` (1), `docs/archive/plans/capstone-feature-status.md` (3)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (13)
 
 ### `gpu-kernel-matmul4x4`
 
@@ -384,6 +412,7 @@ Hits outside the excluded paths: none.
 Excluded hits (file: matching lines):
 
 - docs/archive/ (history, kept): `docs/archive/handoff/jetson-capstone-handoff.md` (1), `docs/archive/plans/jetson-gpu-mnist-plan.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (10)
 
 ### `gpu-kernel-matmul4x4-mt`
 
@@ -396,6 +425,7 @@ Hits outside the excluded paths: none.
 Excluded hits (file: matching lines):
 
 - docs/archive/ (history, kept): `docs/archive/handoff/jetson-capstone-handoff.md` (1), `docs/archive/plans/jetson-gpu-mnist-plan.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (7)
 
 ### `gpu-kernel-matmul4x4-mt-fp32`
 
@@ -408,6 +438,7 @@ Hits outside the excluded paths: none.
 Excluded hits (file: matching lines):
 
 - docs/archive/ (history, kept): `docs/archive/plans/jetson-gpu-mnist-plan.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (3)
 
 ### `gpu-kernel-matmul8x8-grid`
 
@@ -420,6 +451,7 @@ Hits outside the excluded paths: none.
 Excluded hits (file: matching lines):
 
 - docs/archive/ (history, kept): `docs/archive/plans/jetson-gpu-mnist-plan.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (3)
 
 ### `gpu-kernel-maxpool2d-fp32`
 
@@ -429,7 +461,9 @@ $ git grep -n -F -- 'gpu-kernel-maxpool2d-fp32'
 
 Hits outside the excluded paths: none.
 
-Excluded hits: none.
+Excluded hits (file: matching lines):
+
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (3)
 
 ### `gpu-kernel-mnist`
 
@@ -468,6 +502,7 @@ Excluded hits (file: matching lines):
 
 - docs/ (P5): `docs/benchmarks.md` (1), `docs/deploy/jetson-helper-setup.md` (9), `docs/design/gpu-policy-models.md` (5)
 - docs/archive/ (history, kept): `docs/archive/handoff/jetson-capstone-handoff.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (29)
 
 ### `gpu-kernel-pipeline-test`
 
@@ -477,7 +512,9 @@ $ git grep -n -F -- 'gpu-kernel-pipeline-test'
 
 Hits outside the excluded paths: none.
 
-Excluded hits: none.
+Excluded hits (file: matching lines):
+
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (3)
 
 ### `gpu-kernel-sched-mlp`
 
@@ -501,6 +538,7 @@ kernel/tests/test_ga10b_cold_pipelines.c:143:    /* gpu-kernel-sched-mlp.c: GEMM
 Excluded hits (file: matching lines):
 
 - docs/ (P5): `docs/demo-admin.md` (1), `docs/deploy/jetson-helper-setup.md` (6), `docs/deploy/jetson-uefi-direct.md` (1), `docs/design/gpu-policy-models.md` (3), `docs/shell.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (18)
 
 ### `gpu-launch-common`
 
@@ -540,6 +578,7 @@ Excluded hits (file: matching lines):
 
 - docs/ (P5): `docs/deploy/jetson-helper-setup.md` (5)
 - docs/archive/ (history, kept): `docs/archive/handoff/jetson-capstone-handoff.md` (1), `docs/archive/investigations/jetson-nvidia-support.md` (1), `docs/archive/plans/capstone-feature-status.md` (1), `docs/archive/plans/gpu-qmd-per-dispatch-plan.md` (7), `docs/archive/structural/parity-0.md` (2)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (28)
 
 ### `gpu-compute-smoke`
 
@@ -556,6 +595,7 @@ kernel/gpu/nvidia/ga10b_bringup.c:2922:     * blocker; subsequent investigation 
 Excluded hits (file: matching lines):
 
 - docs/archive/ (history, kept): `docs/archive/handoff/jetson-capstone-handoff.md` (1), `docs/archive/plans/capstone-feature-status.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (4)
 
 ### `jetson-channel-helper-rollback`
 
@@ -568,6 +608,7 @@ Hits outside the excluded paths: none.
 Excluded hits (file: matching lines):
 
 - docs/archive/ (history, kept): `docs/archive/structural/parity-0.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (3)
 
 ### `arm-smmu-noshutdown`
 
@@ -581,6 +622,7 @@ Excluded hits (file: matching lines):
 
 - docs/ (P5): `docs/deploy/jetson-kexec.md` (2), `docs/networking.md` (1)
 - docs/archive/ (history, kept): `docs/archive/plans/jetson-usb-networking-plan.md` (9), `docs/archive/snapshots/open-issue-audit-2026-04-24.md` (1), `docs/archive/structural/parity-0.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (5)
 
 ### `arm_smmu_noshutdown`
 
@@ -594,6 +636,7 @@ Excluded hits (file: matching lines):
 
 - docs/ (P5): `docs/deploy/jetson-kexec.md` (4), `docs/jetson-camera-rtcpu-ivc-driver-notes.md` (1), `docs/lab-operations.md` (2)
 - docs/archive/ (history, kept): `docs/archive/plans/jetson-usb-networking-plan.md` (2), `docs/archive/structural/parity-0.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (6)
 
 ### `tegra-xusb-noshutdown`
 
@@ -606,6 +649,7 @@ Hits outside the excluded paths: none.
 Excluded hits (file: matching lines):
 
 - docs/archive/ (history, kept): `docs/archive/plans/jetson-usb-networking-plan.md` (2), `docs/archive/structural/parity-0.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (3)
 
 ### `tegra_xusb_noshutdown`
 
@@ -615,7 +659,9 @@ $ git grep -n -F -- 'tegra_xusb_noshutdown'
 
 Hits outside the excluded paths: none.
 
-Excluded hits: none.
+Excluded hits (file: matching lines):
+
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (3)
 
 ### `slmos-pcie-keepalive`
 
@@ -629,6 +675,7 @@ Excluded hits (file: matching lines):
 
 - docs/ (P5): `docs/jetson-pcie-investigation.md` (2)
 - docs/archive/ (history, kept): `docs/archive/structural/parity-0.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (4)
 
 ### `slmos_pcie_keepalive`
 
@@ -638,7 +685,46 @@ $ git grep -n -F -- 'slmos_pcie_keepalive'
 
 Hits outside the excluded paths: none.
 
-Excluded hits: none.
+Excluded hits (file: matching lines):
+
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (3)
+
+### `smmu_probe`
+
+```
+$ git grep -n -F -- 'smmu_probe'
+```
+
+Hits outside the excluded paths: none.
+
+Excluded hits (file: matching lines):
+
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (4)
+
+### `verify.sh`
+
+```
+$ git grep -n -F -- 'verify.sh'
+```
+
+Hits outside the excluded paths: none.
+
+Excluded hits (file: matching lines):
+
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (5)
+
+### `pcie_clk_keepalive`
+
+```
+$ git grep -n -F -- 'pcie_clk_keepalive'
+```
+
+Hits outside the excluded paths: none.
+
+Excluded hits (file: matching lines):
+
+- docs/ (P5): `docs/jetson-pcie-investigation.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (5)
 
 ### `nvgpu-patches`
 
@@ -657,6 +743,41 @@ Excluded hits (file: matching lines):
 
 - docs/ (P5): `docs/deploy/jetson-helper-setup.md` (2), `docs/deploy/jetson-kexec.md` (1), `docs/deploy/jetson-uefi-direct.md` (1)
 - docs/archive/ (history, kept): `docs/archive/structural/parity-0.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (12)
+
+### `0001-expose-gr-ctx-phys-via-debugfs`
+
+```
+$ git grep -n -F -- '0001-expose-gr-ctx-phys-via-debugfs'
+```
+
+Hits outside the excluded paths (2):
+
+```
+kernel/gpu/nvidia/ga10b_channel_handoff.h:328:     * `tools/nvgpu-patches/0001-expose-gr-ctx-phys-via-debugfs.patch`)
+kernel/gpu/nvidia/ga10b_handoff_reserve.c:49: * `tools/nvgpu-patches/0001-expose-gr-ctx-phys-via-debugfs.patch`.
+```
+
+Excluded hits (file: matching lines):
+
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (9)
+
+### `expose-gr-ctx-phys`
+
+```
+$ git grep -n -F -- 'expose-gr-ctx-phys'
+```
+
+Hits outside the excluded paths (2):
+
+```
+kernel/gpu/nvidia/ga10b_channel_handoff.h:328:     * `tools/nvgpu-patches/0001-expose-gr-ctx-phys-via-debugfs.patch`)
+kernel/gpu/nvidia/ga10b_handoff_reserve.c:49: * `tools/nvgpu-patches/0001-expose-gr-ctx-phys-via-debugfs.patch`.
+```
+
+Excluded hits (file: matching lines):
+
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (12)
 
 ### `build-mnist-shaders`
 
@@ -669,6 +790,7 @@ Hits outside the excluded paths: none.
 Excluded hits (file: matching lines):
 
 - docs/ (P5): `docs/deploy/jetson-helper-setup.md` (4)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (7)
 
 ### `test-build-mnist-shaders`
 
@@ -678,7 +800,9 @@ $ git grep -n -F -- 'test-build-mnist-shaders'
 
 Hits outside the excluded paths: none.
 
-Excluded hits: none.
+Excluded hits (file: matching lines):
+
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (3)
 
 ### `mnist-shaders`
 
@@ -692,4 +816,5 @@ Excluded hits (file: matching lines):
 
 - docs/ (P5): `docs/deploy/jetson-helper-setup.md` (8)
 - docs/archive/ (history, kept): `docs/archive/structural/parity-0.md` (1)
+- this run (docs/archive/structural/sunset-3/): `docs/archive/structural/sunset-3/P4/refs.md` (11)
 
