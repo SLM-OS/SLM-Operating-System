@@ -269,7 +269,7 @@ Backends recognised:
 | Name | Status | Notes |
 |------|--------|-------|
 | `"mock"` | Always reachable when the kernel is built with `MOCK_CAMERA_FRAME=ON` (default). | Returns a baked-in 1640×1232 RAW10 RGGB frame produced from a single MNIST test digit at build time. Used for QEMU CI coverage. |
-| `"imx219-0"` | Jetson Orin Nano builds only (`-2` elsewhere). | The IMX219 on the dev kit's camera connector: one fresh 1640×1232 T_R16 capture per `open` / `capture` call through the RCE (PRs #813, #814). Works after a UEFI-direct boot (#1235); after kexec, capture currently fails at RCE `CH_SETUP` (#1296). Hardware details: `docs/jetson-camera-imx219-plan.md`, `docs/jetson-camera-imx219-driver-notes.md`. |
+| `"imx219-0"` | Jetson Orin Nano builds only (`-2` elsewhere). | The IMX219 on the dev kit's camera connector: one fresh 1640×1232 T_R16 capture per `open` / `capture` call through the RCE (PRs #813, #814). Works after a UEFI-direct boot, the only Jetson boot path (#1235, ADR 0018). Hardware details: `docs/jetson-camera-imx219-plan.md`, `docs/jetson-camera-imx219-driver-notes.md`. |
 | `"imx219-1"` | Not implemented. | Reserved for the second connector; `open()` returns `(nil, -1)`. |
 
 | Function | Description |
