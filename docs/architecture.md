@@ -104,10 +104,10 @@ receives GGUF models read through the firmware's file protocols
 `slmos_boot_source` (`kernel/include/boot_source.h`) records the entry:
 `BOOT_SOURCE_UEFI` when the EFI stub ran, `BOOT_SOURCE_DIRECT` for QEMU
 `-kernel`, the Pi 5 firmware and x86-64 Multiboot2. On Jetson,
-`kernel_main` calls `boot_entry_supported()` right after `uart_init()` and
-the banner, before `dtb_parse`, and anything but UEFI prints
-`unsupported entry: Jetson boots UEFI-direct only (boot source: ...);
-halting` and halts with DAIF masked (`make check-jetson-entry-order`
+`kernel_main` calls `jetson_refuse_unsupported_entry()` right after
+`uart_init()`, before `dtb_parse`; it checks `boot_entry_supported()`,
+and anything but UEFI prints the banner, then `unsupported entry: Jetson
+boots UEFI-direct only (boot source: ...); halting`, and halts with DAIF masked (`make check-jetson-entry-order`
 keeps the check there). The kexec-from-Linux path that ADR 0010 kept
 beside UEFI-direct was removed by ADR 0018 (#1252).
 

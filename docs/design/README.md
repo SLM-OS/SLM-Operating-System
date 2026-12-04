@@ -29,4 +29,4 @@ here.
 
 - [`../fact-sheets/`](../fact-sheets/) — descriptive per-capability cross-platform coverage.
 - [`../contracts/`](../contracts/) — stable interface contracts (formats, layouts).
-- [`../plans/`](../plans/) — multi-phase plans of record (delivery milestones, not capability docs).
+- [`../archive/plans/`](../archive/plans/) — multi-phase plans of record (archived) (delivery milestones, not capability docs).

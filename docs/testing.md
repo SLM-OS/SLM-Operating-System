@@ -216,8 +216,8 @@ path under `scripts/hw-suite/`:
 (and in every later second half of a 71.6-minute cycle): Lua is built with
 `LUA_32BITS`, so `slm.uptime_us()` wraps (#1124).
 
-Tests whose expected state depends on the boot path branch on it (#1231).
-`kernel/tests/test_boot_path.h`'s
+Tests whose expected state depends on the boot path branch on it instead of
+assuming the kexec boot (#1231). `kernel/tests/test_boot_path.h`'s
 `boot_expects_cold_channel()` is true on a Jetson UEFI-direct boot, where
 the cold GPU channel with the operator library attached must be up
 (`slm_prog_available()` is 1, and `slm launch` with `--gpu auto` or
@@ -241,7 +241,7 @@ boot that read models. It saves the boot's model table and mount before its
 fixtures replace them and restores both afterwards, so the shell keeps its
 `/boot/models` after a suite run. `slm_prog_backend_set_none()` turns off
 every slm_prog backend, the cold channel included, so the "no channel" error
-path is tested on both boot paths.
+path is tested on Jetson as well as on the boots without a channel.
 
 Suites that must not touch the board's boot media turn on
 `boot_media_test_set_no_device()` around their tests (`kernel/include/boot_media.h`);

@@ -13,7 +13,7 @@ Performance measurements across all supported platforms.
 |----------|-----|-------|-------|-----|--------|
 | QEMU virt | Cortex-A76 (emulated) | 4 | N/A | 1 GB | Primary dev |
 | Raspberry Pi 5 | BCM2712 Cortex-A76 | 4 | 2.4 GHz | 4 GB | Hardware verified |
-| Jetson Orin Nano | Cortex-A78AE | 6 | 1.5 GHz | 8 GB | Hardware verified (UEFI-direct boot) |
+| Jetson Orin Nano | Cortex-A78AE | 6 | 1728 MHz (UEFI-direct default; the Jetson figures marked P6(g) pending were taken at 1344 MHz on the removed kexec boot) | 8 GB | Hardware verified (UEFI-direct boot) |
 | x86-64 (QEMU) | max | 4 | N/A | 1 GB | Experimental |
 
 ---
@@ -600,7 +600,7 @@ earlier measurements.
 | Model | Platform | Dtype | Latency (avg) | Backend | Notes |
 |-------|----------|-------|---------------|---------|-------|
 | MNIST | Raspberry Pi 5 (Cortex-A76 @ 2.4 GHz) | FP32 | **0.483 ms** | Rust + NEON (4×4 outer-product micro-kernel, #56) | Measured on hardware (pi-5-2, `model bench mnist 200`) |
-| MNIST | Jetson Orin Nano (Cortex-A78AE @ 1.5 GHz) | FP32 | **0.746 ms** | Rust + NEON | Pre-#56 baseline; not re-measured post-micro-kernel work | <!-- P6(g) pending -->
+| MNIST | Jetson Orin Nano (Cortex-A78AE @ 1344 MHz, kexec boot) | FP32 | **0.746 ms** | Rust + NEON | Pre-#56 baseline; not re-measured post-micro-kernel work | <!-- P6(g) pending -->
 | MNIST | test-pc (i7-6700 @ 3.4 GHz), scalar baseline | FP32 | *TBD* | Rust scalar fallback | Pre-C1 measurement; to be captured before removing this row |
 | MNIST | test-pc (i7-6700 @ 3.4 GHz), SSE-asm | FP32 | *TBD* | C SSE2 kernel (`kernel/arch/x86_64/sse_kernels.c`) | Post-C1 measurement on real hardware; QEMU numbers also published |
 | MNIST | Jetson Linux (Cortex-A78AE) — ONNX Runtime reference | FP32 | 0.117 ms | OpenBLAS + multi-threaded | Production runtime, not SLM-OS |
@@ -751,7 +751,7 @@ and branch mispredictions per 100 retired instructions.
 
 Total/inf: 3,008 µs.
 
-##### Jetson Orin Nano (Cortex-A78AE @ 1.5 GHz, 100 iter)
+##### Jetson Orin Nano (Cortex-A78AE @ 1344 MHz on the removed kexec boot, 100 iter)
 
 <!-- P6(g) pending: Jetson PMU profile below, and the Jetson figures quoted in its Interpretation -->
 

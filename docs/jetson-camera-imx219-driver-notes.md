@@ -128,8 +128,8 @@ appear at the head of `imx219_common_regs[]` and are mandatory.
 
 Power supplies (VANA 2.8V, VDIG 1.8V, VDDL 1.2V) must be on before
 XCLR is toggled, or the part will brown out. On the Orin Nano carrier
-they are on without any action from Linux or SLM-OS, on both boot
-paths (see "SLM-OS driver (as built)"). Steps below are the Linux
+they are on without any action from Linux or SLM-OS after a UEFI-direct
+boot (also seen after the removed kexec boot; see "SLM-OS driver (as built)"). Steps below are the Linux
 sequence; SLM-OS's version is under "Bring-up order".
 
 1. **XCLK, then the XCLR edge.** Linux applies the DT's 24 MHz
@@ -394,8 +394,8 @@ What SLM-OS does need to recreate from scratch:
 - **Power-supply ordering invariant**. Linux comments
   (`imx219_supply_name[]` line 231) say "Supplies can be enabled
   in any order" — but Sony's datasheet specifies VDIG before VANA
-  before VDDL is safest. The supplies are already on at boot on
-  both paths, so this doesn't matter today, but if SLM-OS ever
+  before VDDL is safest. The supplies are already on at boot (after
+  UEFI; also seen after the removed kexec boot), so this doesn't matter today, but if SLM-OS ever
   power-cycles the camera the order must be respected.
 
 ---
@@ -550,8 +550,8 @@ that `main.c` and `imx219.c` call the right entry points.
 and from any capture whose plan needs it, see below):
 
 1. XCLK: extperiph1 set to 24 MHz, then enabled. BPMP reports it off
-   on both boot paths and under idle Linux (51 MHz there), so SLM-OS
-   sets it on both paths.
+   after a UEFI-direct boot (also seen after the removed kexec boot and
+   under idle Linux, 51 MHz there), so SLM-OS sets it.
 2. PH.06 (`cam_reset`) and PCC.03 (`cam_i2cmux_sel`) pinmux forced to
    GPIO mode; the mux set to connector A.
 3. XCLR low for 20 µs, then high. After UEFI PH.06 comes out of SFIO
@@ -571,7 +571,7 @@ and from any capture whose plan needs it, see below):
 `cam_pwr` (PH.03) is not driven: Linux keeps it low even while
 streaming on this carrier, and driving it high did not change the
 no-SOF symptom of #518. The camera rails are on without any SLM-OS
-action on both boot paths.
+action after a UEFI-direct boot (also seen after the removed kexec boot).
 
 **A capture** (`imx219_capture_one_frame`, behind
 `camera_open("imx219-0")`, all under the session lock):
@@ -641,10 +641,10 @@ Nothing may touch cam_i2c MMIO before that.
 `camstate` prints the camera clocks (I2C2, I2C3, extperiph1, VI,
 VI_CONST, NVCSI, NVCSILP, the three RCE clocks) and the VI/ISPA power
 domains from BPMP queries only. It reads no camera MMIO, so it is safe
-on either boot path. MRQ_RESET has no state query, so reset lines are
+before the camera blocks are powered. MRQ_RESET has no state query, so reset lines are
 not shown. On jetson-nano-1 it showed I2C3 off after UEFI-direct (and on
 after the removed kexec boot), and extperiph1, VI, NVCSI, NVCSILP and both power domains
-off on both paths (also under idle Linux).
+off after UEFI-direct (also after the removed kexec boot and under idle Linux).
 
 ### Session state and locking
 

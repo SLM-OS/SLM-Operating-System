@@ -1347,7 +1347,6 @@ static const struct help_entry help_entries[] = {
         "                   GPU VM lock for <ms> (1000..60000) on a task, so\n"
         "                   a `slm close` meanwhile is deferred.\n"
         "  nvgpu prepare    Prepare GA10B GPU state (clocks, power)\n"
-        "  nvgpu run        Submit a smoke compute kernel\n"
         "  nvgpu info       Print GPU revision / aperture status\n"
         "\n"
         "This command mutates GPU clock/power state via BPMP.\n"

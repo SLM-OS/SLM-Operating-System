@@ -127,8 +127,10 @@ Design decisions:
   records whether the EFI stub ran (`BOOT_SOURCE_UEFI`) or the image was
   loaded directly (`BOOT_SOURCE_DIRECT`: QEMU `-kernel`, the Pi 5
   firmware, x86-64 Multiboot2). On Jetson, `kernel_main` refuses
-  anything but `BOOT_SOURCE_UEFI` through `boot_entry_supported()`
-  before `dtb_parse` (ADR 0018; `make check-jetson-entry-order` keeps the
+  anything but `BOOT_SOURCE_UEFI` (`jetson_refuse_unsupported_entry()`,
+  which checks `boot_entry_supported()`) right after `uart_init()`, before
+  `dtb_parse`; on refusal it prints the banner and then the `unsupported
+  entry` line (ADR 0018; `make check-jetson-entry-order` keeps the
   call between `uart_init()` and `dtb_parse`). It lives in `.data` so
   the value written by the stub survives the copy and the BSS clear.
 - **Boot entropy (#1308).** The firmware DTB has no `/chosen/rng-seed` or
@@ -737,7 +739,7 @@ capture after `csidiag`, and the first after `imx219`, each ran plan=2
 them too.
 
 `camstate` prints the camera clocks and power domains from BPMP queries
-only (no camera MMIO), so it is safe on either boot path.
+only (no camera MMIO), so it is safe before the camera blocks are powered.
 
 Measured on jetson-nano-1 at `31c64b4d`, on two UEFI-direct boots with
 the commands in different orders, the camera facing an evenly lit
@@ -757,7 +759,6 @@ light-grey card:
 Samples in the odd (Gb/B) rows of a right-edge band, columns 1616-1639,
 read zero in every frame, dark or lit; the cause is not established
 (#1298).
-
 
 ### GA10B cold bring-up
 
@@ -872,7 +873,6 @@ address space. Checks after boot:
 | `nvgpu oplib probe 0 2 2` | RMSNORM SIMT FP16 kernel VA (needs `rmsnorm_f16_shader.sass` in the build) |
 | `nvgpu oplib smoke 0` (also 2, 3, 5, 6, 12) | `PASS (N output bytes verified zero)` |
 | `nvgpu oplib dispatch-rmsnorm 4 16` | output matches the CPU reference |
-
 
 Without the SLM-op SASS (`rmsnorm_f16_shader.sass` etc., extracted on a
 Jetson, gitignored) the library only holds the MNIST kernels: lookups

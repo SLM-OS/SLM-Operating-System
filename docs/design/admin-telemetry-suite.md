@@ -42,7 +42,7 @@ This spec is **additive**. It extends existing substrate (policy vtable, evictio
 | Lua REPL | `kernel/src/lua_shell.c` | `lua`, `lua-admin`, `lua -e`, `lua <path>`. Per-session persistent state. |
 | Pub/sub bus | message router (existing); shell `msg publish/subscribe`, Lua `slm.msg_publish/msg_subscribe/msg_drain` | string topics, table payloads |
 | Time | `slm.uptime()`, `slm.uptime_us()` (lua_slm.c:87-118) | ms / µs from `timer_get_count()` |
-| GPU shell | `kernel/src/shell_sys.c:2641,2703` | `gpu`, `nvgpu prepare/run/info/cold` and the other `nvgpu` verbs (the kexec-only `inherit`/`channel` verbs were removed in ADR 0018) |
+| GPU shell | `kernel/src/shell_sys.c:2641,2703` | `gpu`, `nvgpu prepare/info/cold` and the other `nvgpu` verbs; GPU channels come only from `nvgpu cold` (the kexec-only `inherit`/`channel` verbs and `nvgpu run` were removed in #1252) |
 | GPU Lua | `kernel/src/lua_slm.c:683,716,743,2638` | `slm.gpu_status`, `slm.gpu_run_mnist`, `slm.gpu_set_mnist_input*` |
 | Inference stats | `slm.infer_stats()` (lua_slm.c:2616-2625) | `{ total_time_ns, min_time_ns, max_time_ns, last_time_ns, count }` per model |
 
@@ -492,7 +492,7 @@ loose end.
 
 ## 15. References
 
-- `docs/fact-sheets/gpu-inference.md` — GA10B nvgpu bringup, what `nvgpu prepare/run/cold` do.
+- `docs/fact-sheets/gpu-inference.md` — GA10B nvgpu bringup, what `nvgpu prepare/cold` do.
 - `docs/fact-sheets/ai-scheduler.md` — policy interface and state vector.
 - `docs/fact-sheets/ai-eviction.md` — eviction trait and feature schema.
 - `docs/fact-sheets/lua.md` — current Lua surface.

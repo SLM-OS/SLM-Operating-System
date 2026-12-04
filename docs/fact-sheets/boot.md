@@ -53,7 +53,6 @@ mailbox tags are not portable.
 - **Pi 5 vendor `armstub8-2712.bin`** — replaced by custom in-tree TF-A `bl31` (`make tfa-pi5`), required for hardware timer IRQ delivery. Vendor armstub remains the fallback if TF-A is not flashed; cooperative preemption is required in that case.
 - **Jetson OP-TEE carveout (0xBE000000–0xC2000000)** — cannot touch. PMM allocator uses three non-contiguous regions around it.
 
-
 ## See also
 
 - `docs/boot-sequence.md` (narrative)

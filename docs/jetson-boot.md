@@ -84,9 +84,11 @@ at the refusal below.
 
 `slmos_boot_source` (`kernel/include/boot_source.h`) is `BOOT_SOURCE_UEFI`
 only when the EFI stub ran. On Jetson, `kernel_main` calls
-`boot_entry_supported(slmos_boot_source)` right after `uart_init()` and
-the four banner lines, before `dtb_parse`. Any other value, for example a
-kexec from Linux, prints
+`jetson_refuse_unsupported_entry()` right after `uart_init()`, before
+`dtb_parse` and every other init stage; it checks
+`boot_entry_supported(slmos_boot_source)`. Any other value, for example a
+kexec from Linux, prints the boot banner (so the build sha is on the
+console) and then
 
 ```
 unsupported entry: Jetson boots UEFI-direct only (boot source: direct load); halting
