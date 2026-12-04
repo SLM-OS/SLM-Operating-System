@@ -1,0 +1,8 @@
+# 2026-12-03T07:09:35Z: scripts/jetson-uefi-deploy.sh --check 192.168.4.5
+esp: fsck clean; fresh mount, caches dropped
+esp:   SLMOS.efi           9193472  e639471193f089e7
+efi: BootCurrent: 0001
+efi: BootOrder: 0009,0001,0008,0007,000D,000C,000B,000A,0003,0005,0002,0004,0000,0006
+efi: Boot0009* SLM-OS Direct
+efi: Boot000E* SLM-OS NVMe
+# exit=0

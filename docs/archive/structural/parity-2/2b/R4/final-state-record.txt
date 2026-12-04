@@ -1,0 +1,13 @@
+# Machine-written record extracted verbatim from the session log
+# (Claude Code JSONL) by extract-elfstage.py; match: ['bash /tmp/claude-1000/s/768577317251/scratchpad/p2b/final-off.sh']
+
+=== call logged 2026-12-04T06:51:50.903Z
+$ bash /tmp/claude-1000/s/768577317251/scratchpad/p2b/final-off.sh
+--- result logged 2026-12-04T06:52:03.212Z
+removed '/tmp/parity2b-bulk_xfer.py'
+removed '/tmp/parity2b-1g.bin'
+ls: cannot access '/tmp/parity2b-*': No such file or directory
+ls: cannot access '/root/slmos-parity2b-*': No such file or directory
+Fri Dec  4 06:51:55 AM UTC 2026
+ping stopped 06:52:03
+

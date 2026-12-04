@@ -1,0 +1,24 @@
+$ scripts/hw-suite/classify.sh scripts/hw-suite/known-failures-jetson-1109.txt ~/slmos-ref/derivatives/parity-2/C1/kexec-*.txt
+kexec-01.txt |  |  | [FAIL] 10 total failure(s) | failing tests 10 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3, #1273 x1 | not in known list: none | listed, not failing: #1124 x1 | halts: 0
+kexec-02.txt |  |  | [FAIL] 10 total failure(s) | failing tests 10 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3, #1273 x1 | not in known list: none | listed, not failing: #1124 x1 | halts: 0
+kexec-03.txt |  |  | [FAIL] 10 total failure(s) | failing tests 10 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3, #1273 x1 | not in known list: none | listed, not failing: #1124 x1 | halts: 0
+kexec-04.txt |  |  | [FAIL] 10 total failure(s) | failing tests 10 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3, #1273 x1 | not in known list: none | listed, not failing: #1124 x1 | halts: 0
+kexec-05.txt |  |  | [FAIL] 10 total failure(s) | failing tests 10 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3, #1273 x1 | not in known list: none | listed, not failing: #1124 x1 | halts: 0
+kexec-06.txt |  |  | [FAIL] 10 total failure(s) | failing tests 10 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3, #1273 x1 | not in known list: none | listed, not failing: #1124 x1 | halts: 0
+kexec-07.txt |  |  | [FAIL] 10 total failure(s) | failing tests 10 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3, #1273 x1 | not in known list: none | listed, not failing: #1124 x1 | halts: 0
+kexec-08.txt |  |  | [FAIL] 10 total failure(s) | failing tests 10 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3, #1273 x1 | not in known list: none | listed, not failing: #1124 x1 | halts: 0
+kexec-09.txt |  |  | [FAIL] 10 total failure(s) | failing tests 10 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3, #1273 x1 | not in known list: none | listed, not failing: #1124 x1 | halts: 0
+kexec-10.txt |  |  | [FAIL] 10 total failure(s) | failing tests 10 | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3, #1273 x1 | not in known list: none | listed, not failing: #1124 x1 | halts: 0
+exit=0
+
+# per-capture exit codes (same command, one file at a time)
+kexec-01.txt exit=0
+kexec-02.txt exit=0
+kexec-03.txt exit=0
+kexec-04.txt exit=0
+kexec-05.txt exit=0
+kexec-06.txt exit=0
+kexec-07.txt exit=0
+kexec-08.txt exit=0
+kexec-09.txt exit=0
+kexec-10.txt exit=0

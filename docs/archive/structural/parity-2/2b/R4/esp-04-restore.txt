@@ -1,0 +1,5 @@
+esp: restoring EFI/SLMOS/SLMOS.efi.prev over EFI/SLMOS/SLMOS.efi (sha256=e639471193f089e7)
+esp: EFI/SLMOS/SLMOS.efi sha256=e639471193f089e7 (fresh mount, caches dropped)
+esp: EFI/SLMOS/SLMOS.efi.prev absent (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+done: no BootNext, no reboot; safe to power-cycle

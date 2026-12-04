@@ -1,0 +1,24 @@
+time_utc	purpose	preceded_by	off_seconds	firmware_output	notes
+2026-12-03T07:08:07Z	F11 to SD Linux (before state)	board off (starting state)	15	yes (Boot Manager prompt)	power_cycle; F11 menu reached, L4TLauncher
+2026-12-03T07:11:08Z	UEFI boot 1	SD Linux systemctl poweroff (ping stopped 07:10:28Z, power cut ~07:10:53Z, 25 s after ping stopped)	15	NO (0 lines in 540 s capture + 10 s CRLF probe)	silent board (#1329 evidence); recovered with power_off 45 s + power_on
+2026-12-03T07:21:49Z	UEFI boot 1 (recovery of silent board)	labctl power_off (board silent but powered)	~48 (45 s sleep between power_off and power_on)	yes (11653 lines, summary reached)	power_off 07:21:04Z, power_on 07:21:49Z (power_off returned 07:21:01Z, ~48 s off); capture uefi-01r.txt
+2026-12-03T07:26:44Z	kexec boot 1 (F11 to SD Linux)	running SLM-OS (UEFI boot 1r)	15	yes (Boot Manager prompt)	kexec fired 07:28:05Z
+2026-12-03T07:34:09Z	UEFI boot 2	running SLM-OS (kexec boot 1)	15	yes	capture uefi-02.txt
+2026-12-03T07:39:12Z	kexec boot 2 (F11 to SD Linux)	running SLM-OS (UEFI boot 2)	15	yes (Boot Manager prompt)	kexec fired 07:40:35Z
+2026-12-03T07:46:40Z	UEFI boot 3	running SLM-OS (kexec boot 2)	15	yes	capture uefi-03.txt
+2026-12-03T07:51:40Z	kexec boot 3 (F11 to SD Linux)	running SLM-OS (UEFI boot 3)	15	yes (Boot Manager prompt)	kexec fired 07:52:48Z
+2026-12-03T07:58:41Z	UEFI boot 4	running SLM-OS (kexec boot 3)	15	yes	capture uefi-04.txt
+2026-12-03T08:03:41Z	kexec boot 4 (F11 to SD Linux)	running SLM-OS (UEFI boot 4)	15	yes (Boot Manager prompt)	kexec fired 08:04:49Z
+2026-12-03T08:10:42Z	UEFI boot 5	running SLM-OS (kexec boot 4)	15	yes	capture uefi-05.txt
+2026-12-03T08:15:42Z	kexec boot 5 (F11 to SD Linux)	running SLM-OS (UEFI boot 5)	15	yes (Boot Manager prompt)	kexec fired 08:16:52Z
+2026-12-03T08:22:42Z	UEFI boot 6	running SLM-OS (kexec boot 5)	15	yes	capture uefi-06.txt
+2026-12-03T08:27:43Z	kexec boot 6 (F11 to SD Linux)	running SLM-OS (UEFI boot 6)	15	yes (Boot Manager prompt)	kexec fired 08:28:55Z
+2026-12-03T08:34:43Z	UEFI boot 7	running SLM-OS (kexec boot 6)	15	yes	capture uefi-07.txt
+2026-12-03T08:39:43Z	kexec boot 7 (F11 to SD Linux)	running SLM-OS (UEFI boot 7)	15	yes (Boot Manager prompt)	kexec fired 08:41:02Z
+2026-12-03T08:46:44Z	UEFI boot 8	running SLM-OS (kexec boot 7)	15	yes	capture uefi-08.txt
+2026-12-03T08:51:44Z	kexec boot 8 (F11 to SD Linux)	running SLM-OS (UEFI boot 8)	15	yes (Boot Manager prompt)	kexec fired 08:53:09Z
+2026-12-03T08:58:51Z	UEFI boot 9	running SLM-OS (kexec boot 8)	15	yes	capture uefi-09.txt
+2026-12-03T09:03:53Z	kexec boot 9 (F11 to SD Linux)	running SLM-OS (UEFI boot 9)	15	yes (Boot Manager prompt)	kexec fired 09:05:14Z
+2026-12-03T09:11:17Z	UEFI boot 10	running SLM-OS (kexec boot 9)	15	yes	capture uefi-10.txt
+2026-12-03T09:16:17Z	kexec boot 10 (F11 to SD Linux)	running SLM-OS (UEFI boot 10)	15	yes (Boot Manager prompt)	kexec fired 09:17:22Z
+2026-12-03T09:23:19Z	F11 to SD Linux (restore)	running SLM-OS (kexec boot 10)	15	yes (Boot Manager prompt)	L4TLauncher

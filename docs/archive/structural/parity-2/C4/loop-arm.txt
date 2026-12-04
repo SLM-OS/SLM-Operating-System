@@ -1,0 +1,7 @@
+loop: armed for 2 boots (BootNext=000E 'SLM-OS Session' each time)
+loop: ARMED, remaining=2, entry=000E
+loop:   present /etc/systemd/system/slmos-uefi-bootnext.service
+loop:   present /usr/local/sbin/slmos-uefi-bootnext
+loop:   present /var/lib/slmos-uefi-loop
+efi: BootCurrent: 0001
+efi: BootOrder: 0002,0001,0008,0007,0006,0005,0004,0003,000A,0009,0000,000B,000C

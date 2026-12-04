@@ -1,0 +1,6 @@
+time_utc	command	exit	fsck_before	fsck_after	exit5_retry	output
+2026-12-04T04:41:11Z	jetson-uefi-deploy.sh --check 192.168.4.5	0	clean (--check runs one fsck: "esp: fsck clean; fresh mount, caches dropped")	n/a (read-only)	no exit 5	esp-01-check.txt
+2026-12-04T04:41:18Z	jetson-uefi-deploy.sh --restore 192.168.4.5	0	clean	clean ("esp: fsck clean before and after; drive cache flushed")	no exit 5	esp-02-restore.txt
+2026-12-04T04:41:26Z	BOOT=none jetson-uefi-deploy.sh 192.168.4.5 ~/slmos-ref/derivatives/parity-2b/images/test.bin	0	clean	clean ("esp: fsck clean before and after; drive cache flushed")	no exit 5	esp-03-deploy.txt
+2026-12-04T06:46:50Z	jetson-uefi-deploy.sh --restore 192.168.4.5	0	clean	clean ("esp: fsck clean before and after; drive cache flushed")	no exit 5	esp-04-restore.txt
+2026-12-04T06:46:56Z	jetson-uefi-deploy.sh --check 192.168.4.5 e639471193f089e7	0	clean (one fsck)	n/a (read-only)	no exit 5	after-check.txt

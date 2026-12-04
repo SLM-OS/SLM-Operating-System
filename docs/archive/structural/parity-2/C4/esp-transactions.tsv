@@ -1,0 +1,5 @@
+time_utc	board	command	exit	fsck_before	fsck_after	exit5_retry	output_file
+2026-12-03T11:19:49Z	jetson-nano-1	--check 192.168.4.100	0	clean (single fsck)	n/a	no	esp-01-check.txt (= before-check.txt)
+2026-12-03T11:20:07Z	jetson-nano-1	--session 192.168.4.100 ~/slmos-ref/derivatives/parity-2/images/production.bin	0	clean	clean	no	esp-02-session.txt
+2026-12-03T11:38:15Z	jetson-nano-1	--session-clear 192.168.4.100	0	clean	clean	no	esp-03-session-clear.txt
+2026-12-03T11:38:32Z	jetson-nano-1	--check 192.168.4.100 2344cca7bd49a259	0	clean (single fsck)	n/a	no	esp-04-check.txt (= after-check.txt)

@@ -1,0 +1,7 @@
+time_utc	board	command	exit	fsck_before	fsck_after	exit5_retry	output_file
+2026-12-03T10:35:11Z	jetson-nano-2	--session 192.168.4.5 ~/slmos-ref/derivatives/parity-2/images/sshd.bin	0	clean	clean	no	esp-01-session.txt
+2026-12-03T10:47:08Z	jetson-nano-2	--session 192.168.4.5 ~/slmos-ref/derivatives/parity-2/images/sshd.bin	0	clean	clean	no	esp-02-session.txt
+2026-12-03T11:02:54Z	jetson-nano-2	--session 192.168.4.5 ~/slmos-ref/derivatives/parity-2/images/sshd.bin	0	clean	clean	no	esp-03-session.txt
+2026-12-03T11:09:45Z	jetson-nano-2	--session-clear 192.168.4.5 (deleted Boot000F SLM-OS Session; SESSION.efi absent)	0	clean	clean	no	esp-04-session-clear.txt
+2026-12-03T11:09:46Z	jetson-nano-2	--restore 192.168.4.5 (SLMOS.efi.prev e639471193f089e7 over SLMOS.efi; .prev now absent)	0	clean	clean	no	esp-05-restore.txt
+2026-12-03T11:09:54Z	jetson-nano-2	--check 192.168.4.5 e639471193f089e7 (read-only)	0	clean	n/a	no	after-check.txt

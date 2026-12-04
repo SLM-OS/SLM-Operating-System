@@ -1,0 +1,4 @@
+esp: EFI/SLMOS/SESSION.efi absent (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+efi: deleted Boot000E 'SLM-OS Session'
+done: no BootNext, no reboot; safe to power-cycle

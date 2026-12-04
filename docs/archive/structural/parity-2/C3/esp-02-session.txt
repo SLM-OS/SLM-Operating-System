@@ -1,0 +1,3 @@
+esp: EFI/SLMOS/SESSION.efi sha256=3d2c48c8f939d1b4 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+BootNext=000F ('SLM-OS Session'); rebooting
