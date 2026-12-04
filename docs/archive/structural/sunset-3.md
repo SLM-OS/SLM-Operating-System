@@ -365,6 +365,20 @@ deliberate edit to `main.c`. They are left as noted limits of the checker,
 not changed after the pass. T2: a CI matrix run at the final head is
 started.
 
+### Closing (after the integration critic passed)
+
+- PR #1360 is open and not merged.
+- Closed as not planned ("kexec sunset, ADR 0018, PR #1360"): #564, #583,
+  #657, #819, #1031, #1090, #1094, #1189, #1291, #1294, #1296, #1344.
+- #1139 and #1228 are closed with the 41-boot count. The wording follows
+  the integration critic's S16: the trigger path is removed and the issue
+  was not reproduced; no cause is claimed.
+- Not closed:
+  - #1252, with a comment listing the remaining gates;
+  - #1128, which also covers Pi 5;
+  - #1191, whose ramdisk bullet is not about kexec;
+  - #1353 and #1358, the follow-ups.
+
 ## Dissent
 
 (Every point where a critic and a builder, or the integration critic and
