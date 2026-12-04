@@ -79,12 +79,21 @@ Also deleted from `ga10b_bringup.c`: the `!local` ctxsw kick in
 `ga10b_bringup_launch_kernel` (`ga10b_fecs_set_current_ctx_invalid` plus
 `ga10b_gmmu_force_ctx_reload`, the `[fecs-reload]` forced context reload
 of the #844 recovery, which ran only on an inherited channel), the CHRAM
-dump call, the FECS probe helpers, the weights-pool accessors, and the
-#1344 pre-v7 (v5/v6) launch path.
-With `ga10b_bringup_channel` gone, the phased bring-up
-`ga10b_bringup_run` could only stop at phase 6 with -1 ("no channel to
-open"), so its shell verb `nvgpu run` is deleted (section 5, E3): GPU
-channels come only from the cold bring-up (`ga10b_cold.c`, `nvgpu cold`).
+dump call, the FECS probe helpers, the weights-pool accessors, the
+#1344 pre-v7 (v5/v6) launch path and the v3/v4 single-shot path, with
+their builders `ga10b_pick_launch_payload`,
+`ga10b_build_launch_kernel_with_sema_pushbuffer` and
+`GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS`. `ga10b_bringup_launch_kernel` now
+launches only a v7 pipeline handoff (every in-tree installer writes v7:
+`ga10b_mnist_pipeline.c`, `ga10b_cold_pipelines.c`); any other handoff
+fails at phase 8 ("`[GA10B-P8] handoff vN has no v7 pipeline to
+launch`"). With `ga10b_bringup_channel` gone, the phased bring-up
+`ga10b_bringup_run` could only stop at phase 6, so it is deleted with its
+shell verb `nvgpu run` (section 5, E3): GPU channels come only from the
+cold bring-up (`ga10b_cold.c`, `nvgpu cold`).
+`oplib_pool_stage_to_gpu` takes no argument (the inherited channel's
+instance-block address it took is gone) and stages into the cold
+channel's VM only.
 
 Every cold gate that was conditional on `boot_source_is_uefi()` on Jetson
 is unconditional on Jetson, in its existing place in the boot order: the
@@ -115,9 +124,8 @@ SLM program reason is `SLM_PROG_WHY_NOT_UEFI` (`kernel/gpu/slm_prog.c`,
 `slm_prog_reason_for`), and the `!uefi_boot` arms of
 `kernel/drivers/i2c/i2c_tegra_cold.c` and the comments in
 `kernel/drivers/camera/imx219.c` describe QEMU. The old names
-`PCIE_C8_REFUSED_KEXEC` and `SLM_PROG_WHY_KEXEC` stay as aliases only
-because `test_c8_guard.c`, `test_slm_prog.c` and `test_slm_shell.c` still
-use them. `TEGRA_I2C_ERR_NOT_POWERED` (-6), `IMX219_ERR_BUS_WEDGED` (-7),
+`PCIE_C8_REFUSED_KEXEC` and `SLM_PROG_WHY_KEXEC` are deleted; the tests
+use the NOT_UEFI names. `TEGRA_I2C_ERR_NOT_POWERED` (-6), `IMX219_ERR_BUS_WEDGED` (-7),
 `slm.camera.ERR_NOT_POWERED` (-4) and the C8 codes -20..-24 are unchanged.
 
 ### 2. The "unsupported entry" refusal
@@ -148,8 +156,9 @@ use them. `TEGRA_I2C_ERR_NOT_POWERED` (-6), `IMX219_ERR_BUS_WEDGED` (-7),
   CLREX/SEVL/WFE (CPU-local) and the Tegra watchdog disable (two MMIO
   writes to `WDT_BASE`); and `uart_init()` on UARTC. Nothing else. (The
   kexec-era `JETSON_REBOOT_CHECKPOINT` build option, a PSCI SYSTEM_RESET
-  at the top of `kernel_main`, is deleted, so no build issues a PSCI call
-  before the refusal.) The watchdog disable stays before
+  at the top of `kernel_main`, is deleted from `main.c` and from the
+  Makefile's tidy flag lists, so no build issues a PSCI call before the
+  refusal.) The watchdog disable stays before
   the refusal so that a refused boot stays halted instead of being reset
   120 s later by a watchdog Linux armed.
 - **On refusal:** the banner, then exactly one refusal line,
@@ -160,8 +169,14 @@ use them. `TEGRA_I2C_ERR_NOT_POWERED` (-6), `IMX219_ERR_BUS_WEDGED` (-7),
   (`scripts/check-jetson-entry-order.py`, self-test
   `scripts/tests/test-check-jetson-entry-order.sh`), on the pattern of
   `make check-cam-i2c-cold-order`, fails unless the refusal in
-  `kernel_main` comes after `uart_init()` and before `dtb_parse`. It is a
-  prerequisite of `make test`.
+  `kernel_main` comes after `uart_init()` and before `dtb_parse` (and
+  before `vmm_init`, `pmm_init`, `gic_init`, `bpmp_init`, `smp_init` and
+  `timer_init`), unless every statement a Jetson build runs before it is
+  on an allowlist (the counter stamp, inline asm of only
+  `clrex`/`sevl`/`wfe`/`dsb sy`, the two watchdog writes, `uart_init()`),
+  and unless the refusal function calls nothing but
+  `boot_entry_supported`, `print_boot_banner`, `uart_puts` and
+  `uart_printf`. It is a prerequisite of `make test`.
 - **QEMU test:** `kernel/tests/test_boot_entry.c` (`test_suite_boot_entry`)
   tests `boot_entry_supported_on` over
   {`BOOT_SOURCE_DIRECT`, `BOOT_SOURCE_UEFI`, 0, 3, `0xFFFFFFFF`} for both
@@ -198,7 +213,7 @@ until #185 (SEC2 unlock) is answered (ADR 0010;
 |---|---|---|
 | E1 | The kexec per-op weights pool and its staging | Deleted: the helper-published (v8 handoff) weights pool and its Copy Engine bounce staging in `oplib_weights_pool.c` (the file keeps only the cold-channel pool, `oplib_cold_wpool()`, staged by CPU memcpy and clean), the `kexec_as_*` / `stage_into_helper_region` branches of `oplib_pool.c`, the kexec branches of `oplib_dispatch.c`, and the per-op staging messages and pool arms of `gpu_load_message` (`runtime/src/slm/registry.rs`). `ForwardPath::PerOp` is **kept** (user, 2026-12-04, D7): `Session::open` starts every session on it (`runtime/src/slm/session.rs`) and only `slm launch` (`choose_path`) moves a session to Program or Cpu; on UEFI its RMSNorm and GQA go to the GPU through the cold-channel operator library (the Phase 2b R4 golden path, 80/80). Its doc comment describes that path. |
 | E2 | Channel-preserving inherit and the Linux GPU helpers | Deleted (section 1). |
-| E3 | `nvgpu inherit`, `channel`, `instdump`, `rebuild-gmmu`, `runlist-dump`, `fecs-stop-restart`, `fecs-newctx`, `fecs-forcectx`, `gmmu *`, `ce smoke`, `weights-pool smoke`, non-cold `oplib stage` | Deleted with their usage strings in `kernel/src/shell_sys.c`; `help.c` had no entries for them. `nvgpu oplib stage` loses only its non-cold arm and stays for the cold channel. Also deleted: `nvgpu oplib prep-rmsnorm`, which refused on a local handoff and so could only run on a kexec channel (`docs/archive/structural/sunset-3/P2/residue.md`; `dispatch-rmsnorm` is the cold-channel verb), and `nvgpu run`, which could only stop at phase 6 with -1 (section 1). Every other `nvgpu` verb stays; examples of the cold-channel diagnostic surface are `nvgpu cold [step\|recover\|race\|check]`, `nvgpu oplib cold`, `nvgpu oplib smoke`, `nvgpu oplib stage` and `nvgpu weights-pool status`. |
+| E3 | `nvgpu inherit`, `channel`, `instdump`, `rebuild-gmmu`, `runlist-dump`, `fecs-stop-restart`, `fecs-newctx`, `fecs-forcectx`, `gmmu *`, `ce smoke`, `weights-pool smoke`, non-cold `oplib stage` | Deleted with their usage strings in `kernel/src/shell_sys.c`; `help.c` had no entries for them. `nvgpu oplib stage` loses only its non-cold arm (and its `<inst_hex>` argument; the usage is `stage`) and stays for the cold channel. Also deleted: `nvgpu oplib prep-rmsnorm`, which refused on a local handoff and so could only run on a kexec channel (`docs/archive/structural/sunset-3/P2/residue.md`; `dispatch-rmsnorm` is the cold-channel verb), and `nvgpu run`, which could only stop at phase 6 with -1 (section 1). Every other `nvgpu` verb stays; examples of the cold-channel diagnostic surface are `nvgpu cold [step\|recover\|race\|check]`, `nvgpu oplib cold`, `nvgpu oplib smoke`, `nvgpu oplib stage` and `nvgpu weights-pool status`. |
 | E4 | xHCI slot-1/slot-3 adoption, DCBAA inherit, STALE state (#309) | Deleted, with the BSR=1 path of `device_open`: `ADDRESS_DEVICE` always uses BSR=0 (`xhci_device.c`; the `cold_address` variable is gone) and the initial attach state is `XHCI_ATTACH_WAIT_RECONNECT`. `NC_MEM_RESERVED_BYTES` shrinks from `0x5000` to `0x1000` on Jetson, the same one page as Pi 5 (`ncmem.h`/`ncmem.c`, pinned by `test_vmm.c`). Three of these deletions change UEFI-direct behaviour, because the code also ran there: `xhci_scrub_inherited_slots` (called unconditionally from `xhci_init`, it sent DISABLE_SLOT for slots a cold controller never enabled) is gone; the once-flag adoption of a full-speed root device on port 7 (`xhci_try_adopt_inherited_slot`, which used the slot-3 mirror pages in the NC prefix) is gone, so that device gets its contexts from `ncmem_alloc` like any other; and a device found only by the fallback port scan in `xhci_hcd_port_status` is enumerated on that call instead of waiting for a replug (#309's STALE state is gone). |
 | E5 | Kexec mitigations | The L2 early flush (`ga10b_kexec_l2_flush_early`) and the GPU handoff reserves (`ga10b_kexec_handoff_register_reserves`) are deleted with `ga10b_handoff_reserve.c`. The SPAN/PAN fix-up is kept as a boot invariant (section 6, D3). The watchdog disable, the generic-timer disable, the UARTC LSR `dsb sy` and the early-UART skip are kept (section 7). |
 | E6 | Selecting a capped power mode | Exempt from the parity bar; #1316 stays open as a feature item. |
@@ -309,18 +324,24 @@ comments that cited kexec are reworded, code is unchanged:
 Kept although no supported boot reaches them (left in place, not
 reached; removing them was not part of the parity-0 §6.1 list):
 
-- The single-shot (v3/v4) dispatch path in `ga10b_bringup_launch_kernel`
-  (`kernel/gpu/nvidia/ga10b_bringup.c`): the cold path installs v7
-  handoffs only.
 - `ga10b_bringup_last_pipeline_op_ns` (`ga10b_bringup.c`/`.h`, read by
-  `kernel/src/shell_sys.c`).
-- `xhci_skip_next_port_reset`, `xhci_force_connected_disabled_reset` and
-  `xhci_force_enabled_port_reset` (`kernel/drivers/usb/xhci/xhci_device.c`):
-  initialised false, and the code that set them went with E4.
-- `BackendError::NoHandoff` (`runtime/src/inference/gpu_slm.rs`): now
-  means "no GPU channel"; the name is from the removed handoff page.
-- The old names `PCIE_C8_REFUSED_KEXEC` and `SLM_PROG_WHY_KEXEC`, as
-  aliases of the NOT_UEFI names (section 1).
+  `kernel/src/shell_sys.c`): nothing writes `g_last_pipeline_op_ticks`
+  any more (the v5/v6 path that did is deleted), so it reports zeros.
+- `BackendError::NoHandoff` (`runtime/src/inference/gpu_slm.rs`): no code
+  constructs it; its doc now reads "no GPU channel", and the name is from
+  the removed handoff page.
+
+Kept because the cold channel uses it: the QMD-pool placeholder in
+`kernel/gpu/oplib_dispatch.c` (the single-op v7 array sets `qmd_gpu_va`
+and `output_phys` to the handoff's `qmd_pool_gpu_va` so
+`ga10b_pipeline_op_is_valid` passes; the cold channel's v7 handoff
+carries a QMD pool).
+
+Deleted with the rest because no supported boot reached them: the three
+always-false xHCI flags (`xhci_skip_next_port_reset`,
+`xhci_force_connected_disabled_reset`, `xhci_force_enabled_port_reset`)
+and `xhci_try_power_cycle_port` in `xhci_device.c`; the v3/v4 path and
+`ga10b_bringup_run` (section 1); the `*_KEXEC` aliases (section 1).
 
 ## Alternatives considered
 
