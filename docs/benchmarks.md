@@ -13,7 +13,7 @@ Performance measurements across all supported platforms.
 |----------|-----|-------|-------|-----|--------|
 | QEMU virt | Cortex-A76 (emulated) | 4 | N/A | 1 GB | Primary dev |
 | Raspberry Pi 5 | BCM2712 Cortex-A76 | 4 | 2.4 GHz | 4 GB | Hardware verified |
-| Jetson Orin Nano | Cortex-A78AE | 6 | 1.5 GHz | 8 GB | Blocked (kexec RAS) |
+| Jetson Orin Nano | Cortex-A78AE | 6 | 1.5 GHz | 8 GB | Hardware verified (UEFI-direct boot) |
 | x86-64 (QEMU) | max | 4 | N/A | 1 GB | Experimental |
 
 ---
@@ -173,12 +173,12 @@ Emulated benchmarks on the same host. QEMU ARM64 emulates Cortex-A76; QEMU x86-6
 
 | Metric | QEMU ARM64 | QEMU x86-64 | Pi 5 (native) | Jetson (native) |
 |--------|-----------|-------------|---------------|-----------------|
-| Context switch | ~807 ns | ~1,332 ns | **1,858 ns** | **3,601 ns** |
-| IPC round-trip | ~1,709 ns | ~761 ns | **132 ns** | **60 ns** |
-| Buffer write | 9.7 GB/s | 21.0 GB/s | **45.8 GB/s** | **35.1 GB/s** |
-| Buffer read | 8.2 GB/s | 14.1 GB/s | **48.1 GB/s** | **68.8 GB/s** |
-| IRQ latency | — | — | **1.7 us** | **3.7 us** |
-| MNIST inference | — | — | **483 us** | **746 us** ¹ |
+| Context switch | ~807 ns | ~1,332 ns | **1,858 ns** | **3,601 ns** | <!-- P6(g) pending: Jetson column -->
+| IPC round-trip | ~1,709 ns | ~761 ns | **132 ns** | **60 ns** | <!-- P6(g) pending: Jetson column -->
+| Buffer write | 9.7 GB/s | 21.0 GB/s | **45.8 GB/s** | **35.1 GB/s** | <!-- P6(g) pending: Jetson column -->
+| Buffer read | 8.2 GB/s | 14.1 GB/s | **48.1 GB/s** | **68.8 GB/s** | <!-- P6(g) pending: Jetson column -->
+| IRQ latency | — | — | **1.7 us** | **3.7 us** | <!-- P6(g) pending: Jetson column -->
+| MNIST inference | — | — | **483 us** | **746 us** ¹ | <!-- P6(g) pending: Jetson column -->
 | Binary size | 973 KB | 610 KB | 824 KB | 893 KB |
 | CPUs | 4 | 4 | 4 | 6 |
 | RAM | 1 GB | 256 MB | 4 GB | 8 GB |
@@ -393,12 +393,12 @@ mechanics in CI.
 | Pi 5     | ai_ppo     | synthetic |    93.7% |   8035 |  12953 |   0.125 |    1475 |
 | Pi 5     | ai_ppo     | real      |    — |  — |  — |   — |   — |
 | Pi 5     | ai_xgb     | n/a       |    6.2%* |   1151 |   4045 |   0.250 |    2764 |
-| Jetson   | heuristic  | n/a       |     0.0% |    513 |   1534 |   0.666 |    2733 |
-| Jetson   | ai_mlp     | synthetic |     0.0% |    596 |   1605 |   0.333 |    2260 |
-| Jetson   | ai_mlp     | real      |    — |  — |  — |   — |   — |
-| Jetson   | ai_ppo     | synthetic |    0.0%† |   590 |   1606 |   0.833 |    2255 |
-| Jetson   | ai_ppo     | real      |    — |  — |  — |   — |   — |
-| Jetson   | ai_xgb     | n/a       |    0.0%‡ |   519 |   1530 |   0.750 |    2694 |
+| Jetson   | heuristic  | n/a       |     0.0% |    513 |   1534 |   0.666 |    2733 | <!-- P6(g) pending -->
+| Jetson   | ai_mlp     | synthetic |     0.0% |    596 |   1605 |   0.333 |    2260 | <!-- P6(g) pending -->
+| Jetson   | ai_mlp     | real      |    — |  — |  — |   — |   — | <!-- P6(g) pending -->
+| Jetson   | ai_ppo     | synthetic |    0.0%† |   590 |   1606 |   0.833 |    2255 | <!-- P6(g) pending -->
+| Jetson   | ai_ppo     | real      |    — |  — |  — |   — |   — | <!-- P6(g) pending -->
+| Jetson   | ai_xgb     | n/a       |    0.0%‡ |   519 |   1530 |   0.750 |    2694 | <!-- P6(g) pending -->
 
 \* Pi 5 ai_xgb: no cascade staged at boot, so `assign_cpu` falls back
 to heuristic on every decision. The DL-miss% / p50 / p99 column is the
@@ -600,7 +600,7 @@ earlier measurements.
 | Model | Platform | Dtype | Latency (avg) | Backend | Notes |
 |-------|----------|-------|---------------|---------|-------|
 | MNIST | Raspberry Pi 5 (Cortex-A76 @ 2.4 GHz) | FP32 | **0.483 ms** | Rust + NEON (4×4 outer-product micro-kernel, #56) | Measured on hardware (pi-5-2, `model bench mnist 200`) |
-| MNIST | Jetson Orin Nano (Cortex-A78AE @ 1.5 GHz) | FP32 | **0.746 ms** | Rust + NEON | Pre-#56 baseline; not re-measured post-micro-kernel work |
+| MNIST | Jetson Orin Nano (Cortex-A78AE @ 1.5 GHz) | FP32 | **0.746 ms** | Rust + NEON | Pre-#56 baseline; not re-measured post-micro-kernel work | <!-- P6(g) pending -->
 | MNIST | test-pc (i7-6700 @ 3.4 GHz), scalar baseline | FP32 | *TBD* | Rust scalar fallback | Pre-C1 measurement; to be captured before removing this row |
 | MNIST | test-pc (i7-6700 @ 3.4 GHz), SSE-asm | FP32 | *TBD* | C SSE2 kernel (`kernel/arch/x86_64/sse_kernels.c`) | Post-C1 measurement on real hardware; QEMU numbers also published |
 | MNIST | Jetson Linux (Cortex-A78AE) — ONNX Runtime reference | FP32 | 0.117 ms | OpenBLAS + multi-threaded | Production runtime, not SLM-OS |
@@ -753,6 +753,8 @@ Total/inf: 3,008 µs.
 
 ##### Jetson Orin Nano (Cortex-A78AE @ 1.5 GHz, 100 iter)
 
+<!-- P6(g) pending: Jetson PMU profile below, and the Jetson figures quoted in its Interpretation -->
+
 | Op | Calls | Avg µs | Min µs | Max µs | L1D% | IPC | Mispred% |
 |----|------:|-------:|-------:|-------:|-----:|----:|---------:|
 | Conv | 200 | 1,990 | 1,450 | 2,533 | <1 | **3.63** | <1 |
@@ -836,6 +838,7 @@ Configuration for all batched runs: `batch_size = 8`, `timeout_us = 5000` (the s
 
 Pi 5 max-latency outliers at N ≥ 4 (~50 ms) reflect the default cooperative-preempt scheduling (10 ms quantum), not dispatcher contention: a worker that loses CPU just after `submit_inference_sync` returns can wait several quanta before its next iteration runs. The per-iter `min` (~3.0 ms) is the true single-inference cost; `avg` widens with N because workers serialise on `EngineGuard`.
 
+<!-- P6(g) pending: the Jetson block below (heading, table, outlier note, and the ≈ 4.2 ms / ≈ 239 req/s Jetson figures quoted under "Interpretation") was measured on the kexec path at 1344 MHz CPU / 25 W; P6 (g) re-measures it on the UEFI-direct production image. -->
 ### Jetson Orin Nano (jetson-nano-1) — `bench infer-stress`, slmos-kexec, 6× Cortex-A78AE
 
 CPU-path matrix (the MNIST GPU fast path is single-sample only, so even ON paths take the CPU graph here; see "GPU fast path interaction" below):
@@ -855,7 +858,7 @@ CPU-path matrix (the MNIST GPU fast path is single-sample only, so even ON paths
 
 Jetson max-latency outliers (the seconds-long tails) come from L4T-side scheduling noise after `slmos-kexec` — when the Linux→SLM-OS handoff inherits a busy GIC/timer state, individual worker iterations get descheduled for hundreds of milliseconds. The per-iter `min` (~4.2 ms) reflects the actual CPU-path cost; the `avg` widens with N because workers contend on the engine lock.
 
-GPU fast path interaction: at `N = 1` with `gpu use inference on` and a v6 channel handoff present, the engine routes through `run_mnist_gpu_fastpath`. With batching ON or `N > 1`, the GPU fast path is skipped because the GPU FFI asserts `input_len == 784`. Documented limitation; a batched MNIST GPU dispatch would amortise per-call setup over N samples and is candidate future work.
+GPU fast path interaction: at `N = 1` with `gpu use inference on` and the GPU channel's MNIST pipeline up, the engine routes through `run_mnist_gpu_fastpath`. With batching ON or `N > 1`, the GPU fast path is skipped because the GPU FFI asserts `input_len == 784`. Documented limitation; a batched MNIST GPU dispatch would amortise per-call setup over N samples and is candidate future work.
 
 ### Interpretation — honest characterisation
 
@@ -896,11 +899,11 @@ Measured on Jetson Orin Nano running Linux 5.15.148-tegra (6x Cortex-A78AE @ 1.5
 
 | Metric | SLM-OS (Pi 5) | SLM-OS (Jetson) | Linux (Jetson) | SLM-OS vs Linux |
 |--------|---------------|-----------------|---------------|-----------------|
-| Context switch | **1.858 us** | **3.601 us** | 13.6 us (pipe) | **3.8x faster** |
-| IPC round-trip | **132 ns** | **60 ns** | 23.7 us (UDS) | **395x faster** |
-| Boot to shell | **~1.6 s** | ~3 s | 20.8 s | **7x faster** |
+| Context switch | **1.858 us** | **3.601 us** | 13.6 us (pipe) | **3.8x faster** | <!-- P6(g) pending: Jetson column -->
+| IPC round-trip | **132 ns** | **60 ns** | 23.7 us (UDS) | **395x faster** | <!-- P6(g) pending: Jetson column -->
+| Boot to shell | **~1.6 s** | ~3 s | 20.8 s | **7x faster** | <!-- P6(g) pending: Jetson column -->
 | Kernel binary | **824 KB** | **893 KB** | 41.1 MB | **46x smaller** |
-| MNIST inference | **0.483 ms** | **0.746 ms** ¹ | 0.117 ms (ONNX RT) | 4.1x slower* |
+| MNIST inference | **0.483 ms** | **0.746 ms** ¹ | 0.117 ms (ONNX RT) | 4.1x slower* | <!-- P6(g) pending: Jetson column -->
 | CPUs | 4 | 6 | 6 | Same |
 
 ¹ Jetson MNIST inference has not been re-measured after the #56 micro-kernel work; the 746 µs figure is the pre-#56 baseline.

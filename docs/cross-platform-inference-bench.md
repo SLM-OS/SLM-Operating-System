@@ -67,9 +67,9 @@ FLOPs / call: 2·128³ = **4.19 M** (FP32/FP16) or equivalent INT8 ops.
 | Pi 5 | FP32 | — | TBD | TBD |
 | Pi 5 | FP16 | — | TBD | TBD |
 | Pi 5 | INT8 | — | TBD | TBD |
-| Jetson | FP32 | — | TBD | TBD |
-| Jetson | FP16 | — | TBD | TBD |
-| Jetson | INT8 | — | TBD | TBD |
+| Jetson | FP32 | — | TBD | TBD | <!-- P6(g) pending -->
+| Jetson | FP16 | — | TBD | TBD | <!-- P6(g) pending -->
+| Jetson | INT8 | — | TBD | TBD | <!-- P6(g) pending -->
 | x86-64 | any | — | blocked by #141 | — |
 
 **QEMU ARM64 observations:**
@@ -96,7 +96,7 @@ FLOPs / call ≈ **451 k**.
 |---|---|---|---|
 | QEMU ARM64 | 50 | 4.52 ms | 0.099 MFLOPS |
 | Pi 5 | — | TBD | TBD |
-| Jetson | — | TBD | TBD |
+| Jetson | — | TBD | TBD | <!-- P6(g) pending -->
 | x86-64 | — | blocked by #141 | — |
 
 This is the same NEON matmul kernel reached via im2col, so the
@@ -126,27 +126,28 @@ count so min/max aren't misread.
 
 ```
 make kernel PLATFORM=JETSON_ORIN_NANO
-scp build/kernel/slmos.elf jetson-nano-2:/tmp/
-ssh jetson-nano-2 sudo slmos-kexec /tmp/slmos.elf  # GSP suspend + kexec
-# Serial console on USB-C:
+# UEFI-direct, the only Jetson boot path (ADR 0018): stage the PE image on
+# the NVMe ESP from SD Linux and boot it once (or use /deploy-and-test).
+scripts/jetson-uefi-deploy.sh --session <jetson-ip> build/kernel/slmos.bin
+# Serial console on USB-C, through labctl:
 labctl serial_send jetson-nano-2 "bench matmul 50"
 labctl serial_send jetson-nano-2 "bench conv 200"
 labctl serial_send jetson-nano-2 "bench quant 50"
 ```
 
-The Cortex-A78AE at 1.5 GHz should land between Pi 5 and a modern
-laptop — the Orin Nano GPU is not in play here because the CBB
-firewall still blocks direct GPU register access at EL2, so GPU rows
-are deliberately *not* part of this benchmark.
+The Cortex-A78AE should land between Pi 5 and a modern laptop. These
+are CPU kernels: GPU rows are deliberately *not* part of this
+benchmark (GA10B compute is covered by the SLM GPU program and MNIST
+measurements in `docs/deploy/jetson-uefi-direct.md`).
 
 ### Energy (Jetson only)
 
 The Orin Nano carrier board has INA3221 power rails accessible as
 `/sys/bus/i2c/devices/.../ina3221*` **on the Linux host**, which is
-where the energy samples get taken — capture before `slmos-kexec` as
-the idle baseline and after running `bench quant` for 1 minute. The
-INA3221 is also behind the CBB firewall, so bare-metal SLM-OS cannot
-read it directly.
+where energy samples can be taken. With UEFI-direct as the only Jetson
+boot path, no Linux runs beside SLM-OS, so SD Linux gives only an idle
+reference; the INA3221 is also behind the CBB firewall, so bare-metal
+SLM-OS cannot read it directly, and energy under SLM-OS is not measured.
 
 ### x86-64
 
