@@ -15,6 +15,7 @@ with the SLM-OS rules from CLAUDE.md and memory added.
 - Never `mount`, never touch `/dev/sd*`, no `nc` / `picocom`, never stop or restart ser2net.
 - The one non-labctl step is the Jetson deploy: ssh/scp to the board's SD Linux. ESP writes and boot-variable changes (BootNext, boot entries) go only through `scripts/jetson-uefi-deploy.sh`, never by hand: the script flushes the drive cache and checks every write on disk (#1187). Other ssh use is read-only (waiting for ssh, `findmnt`) or a clean `systemctl poweroff`. The deprecated `--kexec` path keeps its own ssh steps.
 - If labctl misbehaves, record the defect. If it blocks the run, stop and tell the user rather than working around it.
+- **Jetson: after any OS-initiated poweroff, never `power_cycle`** (#1329). Once the OS has shut down (SD Linux `systemctl poweroff`, or an SLM-OS poweroff), wait for ping to stop, then call `power_off(sbc_name)`, wait **at least 45 s**, then `power_on(sbc_name)`. jetson-nano-2 came up silent (no firmware output, no ping) after `systemctl poweroff` and a 15 s `power_cycle` twice on 2026-12-02 and once in the kexec-sunset Phase 2 run (2026-12-03), and once after a 3 s `power_off`/`power_on`. Every silent board came back with 45 s or more off. A 10-per-arm trial on 2026-12-03 had 15 s cycles boot 10/10, so the cause is not established and 45 s is a margin, not a measured threshold. `power_cycle` from a running SLM-OS (no OS poweroff before it) is unaffected: 0 silent boots in about 35 such cycles, `boot_test` included.
 
 **Destructive tools** (`sdwire_update`, `power_cycle`, `power_off`, `serial_send`, `boot_test`):
 - The first call returns `status: confirmation_required` with a `confirm_token`.
@@ -109,7 +110,7 @@ Before trusting any docs (CLAUDE.md "Verify live board state first"):
 
 SLM-OS boots from the NVMe `SLMOS-ESP`, which only SD Linux can write. Guide: `docs/deploy/jetson-uefi-direct.md`.
 
-**2J.1 Reach SD Linux.** If the board is already at its SD Linux (Step 1b.6), skip this.
+**2J.1 Reach SD Linux.** If the board is already at its SD Linux (Step 1b.6), skip this. If the OS shut the board down (plug on, OS powered off), the first power-up below is `power_off`, at least 45 s, `power_on` instead of `power_cycle` (#1329). On jetson-nano-2, confirm the `power_off` and wait the 45 s first, then fetch the tokens for `power_on` and calls A and B, and use `power_on` in place of the `power_cycle` in steps 1-3 (`F11   to enter Boot Manager Menu.` then comes about 18 s after `power_on` returns).
 - **jetson-nano-1:** `power_cycle(sbc_name)`, then wait for ssh in Bash (an `until ssh -o BatchMode=yes -o ConnectTimeout=5 root@<ip> true` loop, at most ~200 s). If ssh never answers, `serial_capture(sbc_name, timeout=20, tail=40)` shows what booted instead; report it and go to Step 5.
 - **jetson-nano-2:** a plain `power_cycle` boots UEFI-direct SLM-OS, so go through the UEFI boot manager (`docs/deploy/jetson-uefi-direct.md`, "Ways back to SD Linux", path A). The firmware takes F11 only during a 5 s window after its prompt and drops keys sent before it, while a confirmation round trip is slower than that, so get every token first:
   1. Get confirmations for, in this order: `power_cycle(sbc_name)`; call A `serial_send(sbc_name, keys=["F11","F11","F11","F11","F11"], capture_timeout=8, capture_until="UEFI SD Device")`; call B `serial_send(sbc_name, keys=["Down","Enter"], capture_timeout=5)`. All three expire 120 s after the first one (the `power_cycle` token). The sequence below takes about 45 s plus the agent's own turnarounds.
@@ -210,7 +211,7 @@ These run on every path, including failures and early stops (an early stop skips
   3. Record the **after** state: `scripts/jetson-uefi-deploy.sh --check <ip> <sha256 of SLMOS.efi from the before record>` (exits non-zero on a mismatch). If a BootNext shows up that was not in the before record (a deploy that set it and never rebooted), `--clear-bootnext <ip>`. Put the before and after `\EFI\SLMOS` listings and boot variables side by side in the report; they must be identical, BootCurrent aside.
   4. Return the board to what was running at the start (Step 1b.6). SD Linux has its rootfs on the SD card, so shut it down cleanly before any power cut:
      - **off:** `ssh root@<ip> 'systemctl poweroff'`, wait for ping to stop (~20 s), then `power_off(sbc_name)`;
-     - **SLM-OS on jetson-nano-2:** `ssh root@<ip> 'systemctl poweroff'`, wait for ping to stop, then `power_cycle(sbc_name)`, capture to `slmos>` (Step 3.1) and run `kernel status`: the sha must be the one recorded in Step 1b.6. That proves the board is back in service, not just that the file hash matches;
+     - **SLM-OS on jetson-nano-2:** `ssh root@<ip> 'systemctl poweroff'`, wait for ping to stop, then `power_off(sbc_name)`, at least 45 s, `power_on(sbc_name)` (never `power_cycle` after an OS poweroff, #1329), capture to `slmos>` (Step 3.1) and run `kernel status`: the sha must be the one recorded in Step 1b.6. That proves the board is back in service, not just that the file hash matches;
      - **SD Linux:** leave it there.
 - **Jetson (deprecated kexec, `--kexec`):** the deploy replaced `/root/slmos.elf` on the board's disk, so put it back:
   1. Reach SD Linux as in Step 2J.1.
@@ -253,7 +254,7 @@ CLAUDE.md asks for at least 10 runs. `boot_test` takes at most 3 runs per call i
   Leave out `image` and `dest`: the kernel is already on the card, and passing them makes `boot_test` overwrite it with no backup.
 - **jetson-nano-2:** every power cycle boots `SLMOS.efi`, so `boot_test` works directly; these are cold boots.
   - **Once, before run 1:** Steps 2J.1-2J.2, then `BOOT=none scripts/jetson-uefi-deploy.sh <ip> build/kernel/slmos.bin` (backup, flush, on-disk check; no reboot).
-  - **Run 1 by hand:** `ssh root@<ip> 'systemctl poweroff'`, then `power_cycle`, Step 3 (capture, `kernel status` sha check, scan). This proves the loop boots the new image.
+  - **Run 1 by hand:** `ssh root@<ip> 'systemctl poweroff'`, wait for ping to stop, then `power_off`, at least 45 s, `power_on` (never `power_cycle` after an OS poweroff, #1329), Step 3 (capture, `kernel status` sha check, scan). This proves the loop boots the new image.
   - **Remaining runs:** `boot_test(sbc_name, expect_pattern="slmos>", runs=<≤3>, timeout=120)`, leaving out `image` and `dest`. `boot_test` matches only the pattern and does not scan for errors, so after the last call run `kernel status` once more and say in the report that runs 2-N were pattern-only.
   - **Once, after the last run:** Step 5.
 - **jetson-nano-1:** a power cycle reaches SD Linux, so every run boots SD Linux first and a boot hook on it sets BootNext and reboots (`scripts/jetson-uefi-loop.sh`, #1311). These are warm reboots from Linux, not cold boots; say so in the report. BootOrder is not changed (ask the user before changing jetson-nano-1's BootOrder).
