@@ -19,6 +19,9 @@ Integration critic (Fable, blind) judges the whole package at the end.
 
 ## Verdict
 
+> Superseded by Phase 2b (below, "Phase 2b verdict"): **parity holds**
+> (2026-12-04).
+
 **Parity does not hold** (2026-12-03). Blockers under the run's bars:
 **#1338** (C1 (a), golden SLM tests on UEFI), **#1145** (C3 S23, G6
 operator-library smoke), **#1341** (C4 step 3, csidiag frame_id). Owner-ruled
@@ -462,3 +465,315 @@ builder's.
   not work under kexec at all (#1296, RCE `CH_SETUP` status=130), so under
   parity-0's bar this is not a parity gap either. For the user to rule
   whether #1341 blocks Phase 3.
+
+---
+
+# Phase 2b: close the Phase 2 gaps, re-issue the verdict (2026-12-03/04)
+
+Run log, session F, started 2026-12-03 15:30 PST. Inputs: Phase 2 above
+(PR #1342), its verdict comment on #1252, and session E's result (PR #1345,
+merged as 94f8d160; #1338, #1145 and #1292 closed). Same roles: orchestrator
+(Opus), builders (Opus; the orchestrator built R1-R3 itself, a subagent
+built R4), one blind Fable critic per component (at most 3 rounds), one
+blind Fable integration critic.
+
+## Phase 2b verdict
+
+**Parity holds** (2026-12-04), under the parity-0 §1 bar as amended by
+the owner's rulings, on the evidence of Phase 2's passing results and Phase
+2b's R1-R4 (all pass). The blind integration critic reached the same line in
+round 1 (`2b/integration-critic.md`), overturned no component result, and
+named no blocker. Phase 2's blockers resolved: #1338 by session E (PR #1345,
+94f8d160) and R4 (golden tests 80 of 80 PASS on UEFI); #1145, #1341 and
+#1340 by ruling (not parity items; #1145 closed by E). The two known-failures
+lists are identical, and in R4 the UEFI failing set is a strict subset of
+the kexec set.
+
+Two scope limits go with the line (integration critic D1, D2; see Dissent):
+everything except the camera was measured on jetson-nano-2 only, and the
+production GPU rows (MNIST, sched on the GPU, oplib smoke, Qwen decode) were
+last measured at 23786ed9, before #1345 changed the end of every v7
+dispatch. Both are Phase 3 entry items, P1 and P2 below.
+
+## Rulings (user, recorded on #1252, issuecomment-7396093453)
+
+- #1338 is a blocker; session E covers it.
+- #1145, #1341 and #1340 are not parity blockers (UEFI-only; kexec fails
+  them: #1189, #1296, the -21 refusal). They stay open as bugs; #1145 is
+  closed if E fixed it (E did).
+- Re-verify: eviction on the GPU (G5), #1339, the usb0 transfer from the
+  board, cold-boot networking, telemetryd, telnet.
+- The MNIST rows under `lua-admin` are accepted.
+- `slm gpu golden` is UEFI-only, not a parity item.
+- The C1-D2 clock caveat is accepted.
+- Hour 0 decisions: wait for E and build every image from post-E main; if E
+  had ended without closing #1338, R1-R3 would still run, R4 would be
+  skipped and the verdict would read "parity blocked on #1338". E closed it,
+  so R4 ran.
+
+## Hour 0
+
+| Check | Result |
+|---|---|
+| send_later (CronCreate one-shot, set 15:39 PST for 15:44) | arrived 16:48:22 PST (64 min late): it fires only when the session is idle, and the session was busy 15:44-16:48 (as in Phase 2) |
+| Trigger delete (CronDelete) | a 15:52 test trigger cancelled, did not fire |
+| Critic model | Fable starts: test agent replied `claude-fable-5-2 READY` (15:40) |
+| gh, labctl (health, claims), ssh test-pc (192.168.4.136; the `test-pc` name does not resolve on the dev host), Agent | first use OK |
+| Board | jetson-nano-2 held by session E; ruling: wait for E. E released it at 03:39Z; claimed by session F 03:41:30Z (session hold) |
+
+## Step 0
+
+| Item | Result |
+|---|---|
+| Rulings recorded on #1252 | issuecomment-7396093453 |
+| #1329 skill change (Jetson: after any OS-initiated poweroff, `power_off`, >= 45 s, `power_on`; never `power_cycle`) | PR #1343, `make test` PASS, CI 122/122, squash-merged **e45eb2bf**; #1329 commented (issuecomment-7397167093), left open (cause unknown) |
+| R1-R3 checklists | `2b/checklists.md`, committed be0d04d1 at 2026-12-04T00:05:21Z, before any capture; Amendment 1 (image shas, R2 on R3's boots, R4 intermittents) committed 14553c2c at 03:49:50Z, before any capture |
+| Images | main **94f8d160** (post-E), clean tree, all with operator-library SASS, built 03:42-03:49Z (`2b/images/build-summary.txt`) |
+
+| Image | `.bin` sha256 (16) | `.elf` sha256 (16) | Build |
+|---|---|---|---|
+| production | 53223cb47f592266 | 45b0f9203531c7f7 | `make kernel PLATFORM=JETSON_ORIN_NANO` |
+| sshd | b7841fae71d39ec5 | 1a08c14efb0a8547 | + `NET_SSHD=ON` |
+| eviction | e382363d4b4a1976 | 47f726350e429208 | + `EVICTION_MODELS=ON` |
+| test | e311b3b3df3ecb7d | f94716a34d6f5994 | `make kernel-test PLATFORM=JETSON_ORIN_NANO` |
+
+## Components
+
+| Component | Result | Critic rounds | Evidence |
+|---|---|---|---|
+| R1 eviction on the GPU (G5) | **PASS** | 1 | `2b/R1/` |
+| R2 #1339 `slm xload` (B13) | **PASS**; hang boot-agnostic (client-side), not a parity item | 1 | `2b/R2/` |
+| R3 networking, 2 cold boots | **PASS** | 2 (r1: R3.11 evidence) | `2b/R3/` |
+| R4 suite re-run, 10 + 10 | **PASS** | 2 (r1: tally) | `2b/R4/` |
+
+### R1. Eviction on the GPU (G5)
+
+`eviction.bin` (EVICTION_MODELS=ON) as `SLMOS.efi`, 2 cold boots (boot 1
+`power_off`/~70 s/`power_on` after an SD Linux poweroff, boot 2
+`power_cycle` from SLM-OS); both `Boot-mode : Coldboot`, banner build
+20261204034619 (94f8d160).
+
+| Cell | Boot 1 | Boot 2 | Critic r1 |
+|---|---|---|---|
+| Pipeline built | yes | yes | PASS |
+| `Models:` | `trained (xgb + mlp)` | same | PASS |
+| Fastpath line (`eviction GPU fastpath dispatching (kind=EVICTION_QNET, 8 rows, first dispatch ... us incl. bring-up ...)`) | 620 us | 627 us | PASS |
+| `GPU dispatch:` attempts / ok / fallback | 311 / 1 / 310 (rate-limited 310) | 311 / 1 / 310 | PASS (bar: dispatches on the GPU, ok >= 1) |
+
+Critic findings, not changing a cell: the checklist's fastpath literal was
+the short form in `docs/eviction.md` (the build prints the long form);
+attempts 311 against the kexec-era reference 156 (= 2 x 156 - 1) are
+unexplained; transcript time labels are off by about a minute; `ok 1` meets
+the bar at its minimum (the rest are rate-limited to the CPU by design).
+
+### R2. #1339 `slm xload`
+
+5 attempts per boot (`timeout 120 slm-xload.py`, tiny_qwen2.gguf
+773,280 B) on R3's two cold UEFI boots and on 1 kexec boot of `sshd.elf`
+(same build).
+
+| Boot | Hangs (exit 124) | Model listed after every hang | Attempt 5 generation | Critic r1 |
+|---|---|---|---|---|
+| UEFI 1 | 2 of 5 (k=2, 3) | yes | `backend=GPU program`, 8 tokens, 3441.6 tok/s | PASS |
+| UEFI 2 | 1 of 5 (k=4) | yes | `backend=GPU program`, 8 tokens, 3321.5 tok/s | PASS |
+| kexec 1 | 1 of 5 (k=4) | yes | `backend=CPU(no GPU ops available)`, 8 tokens, 316.1 tok/s | (reference) |
+
+Bar (on both UEFI boots an xload completes, the model loads, a generation
+runs): PASS. Classification: the hang occurs on both paths, so it is
+boot-agnostic and not a parity item. Cause (critic-checked against
+`scripts/tools/slm-xload.py:76-77, 234-242`): the kernel's done line, load
+banner and prompt arrive in one read; `recv_until` drops the bytes after the
+match and the client waits for a prompt it already consumed. The board
+completed all 15 uploads. Commented on #1339 (issuecomment-7401440959), left
+open. Table corrections from the critic were applied (path line, ELF staging
+record, TCP-shell deviation, R3.12 ordering).
+
+### R3. Networking, `sshd.bin`, 2 cold boots
+
+| Cell (bar) | Boot 1 | Boot 2 | Critic |
+|---|---|---|---|
+| Smoke 12/12 + `net-smoke: PASS` | 12/12 | 12/12 | r1 PASS |
+| eth0 median rx / tx (>= 900) | 941.3 / 940.4 | 941.3 / 940.4 | r1 PASS |
+| usb0 median rx / tx, eth0 admin-down (>= 275.6 / 294.1) | 310.7 / 326.6 | 310.9 / 326.9 | r1 PASS |
+| telemetryd (banner + `tel.` lines on the host, `delivered=` > 0) | 24 lines, delivered=24 | 24 lines, delivered=24 | r1 PASS |
+| telnet to usb0:2323, `kernel status` sha 94f8d160 | yes, accepted 2->3 | yes, accepted 2->4 | r1 PASS |
+| raw TCP shell to eth0:2323 | yes | yes | r1 FAIL (evidence: no destination/time recorded); r2 PASS (invocation records extracted verbatim from the session log; nothing re-run) |
+
+Route and MAC with eth0 down: test-pc reaches 192.168.4.5 directly on
+`enp3s0`, neighbour a0:ce:c8:0e:9a:21 (usb0) before and after; .93 no longer
+answers. Not in the bar, the ruling's "usb0 transfer from the board", 1 GiB
+over usb0 with eth0 down, sha256 checked on test-pc: boot 1 to/from board
+306.3 / 327.8 Mbit/s; boot 2 308.2 / 327.8 Mbit/s (the from-board leg on its
+third try: try 1 an operator race, the host listener not yet bound; try 2
+sent 0 bytes, `bulk_send_start` zeroes a send after a failed send, filed
+#1346).
+
+### R4. Suite re-run
+
+`test.bin` / `test.elf` (main 94f8d160, `make kernel-test`), 10 UEFI-direct
+and 10 kexec suite boots, interleaved (UEFI 1, kexec 1, UEFI 2, ...;
+04:43-06:45Z), built by a subagent from a blind brief (`2b/R4/brief.md`).
+Every capture's banner reads `build 20261204034745 (94f8d160)`, with no
+`-dirty`; UEFI boots are `UEFI-direct (EFI stub)` with `Boot-mode : Coldboot`,
+kexec boots are `direct load`. Named intermittents: #1262, #1284 (#1292 was
+closed by E, so its test counted as unlisted).
+
+| Cell | UEFI (10) | kexec (10) | Critic r1 |
+|---|---|---|---|
+| (a) summary reached, no halt, failures on the UEFI list or named | 10/10 summary, 0 halts, `[FAIL] 9 total failure(s)` each: #1267, #1268, #1269, #1270 x3, #1271 x3; unlisted none; classify exit 0 | - | PASS (r2 carried) |
+| (b) same rule, kexec list (reference) | - | 10/10 summary, 0 halts, `[FAIL] 10` each: the UEFI 9 + #1273 `test_net_driver_registered`; unlisted none; classify exit 0 | PASS (reference) |
+| (c) `path=program` on every UEFI boot | 20/20 lines (`test_slm_launch_defaults_to_gpu_auto`, `..._gpu_on_requires_a_program`, rc=0, `backend=GPU program(launches=18 ...)`) | (reference: `per-op` / `none`, both tests pass) | PASS |
+| (d) UEFI <= kexec + 2 per intermittent; flag 2+ vs 0 | see intermittent table | | PASS; nothing flagged |
+| (e) #1204 litmus timing | report only | | numbers reproduce (report only) |
+
+Intermittents and path-dependent tests (failures of 10):
+
+| Test | Issue | UEFI | kexec |
+|---|---|---|---|
+| `test_wake_during_switch_out` | #1262 | 0 | 0 |
+| `test_preempt_flag_follows_migrated_task` | #1284 | 0 | 0 |
+| `test_slm_uptime_us` | #1124 (both lists) | 0 | 0 |
+| `test_golden_first_step_logits` | ex-#1292 (closed) | 0 | 0 |
+| `test_net_driver_registered` | #1273 (kexec list) | 0 | 10 |
+
+No test failed on UEFI and not on kexec; every other failure was 10/10 on
+both paths.
+
+#1204 litmus (`coherency litmus scale 10: 187 rows in X ms`, R = 187 in all
+20; report only):
+
+| Path | X per boot (ms) | ms/row median | min | max |
+|---|---|---|---|---|
+| UEFI | 3389 3363 3378 3417 3412 3270 3256 3452 3297 3301 | 18.024 | 17.412 | 18.460 |
+| kexec | 3820 3696 3817 3772 3768 3914 3749 3738 3788 3810 | 20.214 | 19.765 | 20.930 |
+
+UEFI/kexec ratio of medians 0.892. The clock caveat (C1-D2, accepted)
+applies: the kexec boots print cpufreq targets NDIV 105 (1344 MHz), the UEFI
+boots NDIV 135 (1728 MHz), so the paths ran at different CPU clocks. The
+totals also mix same- and cross-cluster rows and no per-row diagnostic
+exists, so this is not #1204's cross-cluster comparison. Every spec run
+printed `coherency: PASS` (MP and P4 weak rows 0).
+
+Operations: 25 power-ups (1 `power_off`/~56 s/`power_on` after an SD Linux
+poweroff, 24 `power_cycle` from a running SLM-OS), firmware output in 25 of
+25, no silent boot. F11 opened the menu 13/13; twice (before kexec boots 4
+and 7) `Down,Enter` booted SLM-OS Direct, which was not a suite boot. Each
+was recorded and retried. ESP: 5 transactions, all exit 0, fsck clean.
+Nothing was filed.
+
+Critic: r1 passed (a)-(d), identity, interleaving, pre-registration and the
+ESP state, and failed one side check (method/evidence): the builder's tally
+in `tables.md` (25 power-ups, 24 `power_cycle`, F11 13 of 13, L4TLauncher 11
+of 13) disagreed with `power-ups.tsv` (24 rows). The tsv was right:
+`R4/power-calls-log.txt`, extracted verbatim from the builder's
+machine-written log by `scripts/extract-power-calls.py`, lists 23
+`power_cycle`, 1 `power_off`, 1 `power_on` and 14 F11 entries. The tally was
+corrected with a note; r2 passed every row. Nothing was re-run. #1204
+commented (issuecomment-7404106613).
+
+## Integration
+
+One blind Fable critic, round 1, given `2b/integration-bars.md` (bar,
+rulings, Phase 2 passed results, component bars and tables). Verdict line:
+**parity holds**. Checks (all PASS): bar coverage row by row over parity-0
+§3 (every K = ✅/🟡 row has UEFI evidence, a ruling or an exemption); the
+list clause (non-comment lines identical); #1338 via E + R4; ruling 2
+items; G5 via R1; B13 via R2; the not-verified items via R3 and rulings 4,
+5; identity of all eight images and their stamps; R4 arms on one build; bars
+committed before the captures. Its own recomputation: classify re-run on the
+10 UEFI captures, golden tests, R1's bar lines, R3's eight iperf3 medians.
+
+Phase 3 entry items (integration critic, plus the known #1204 item):
+
+| # | Item | Tracking |
+|---|---|---|
+| E0 | #1204 kexec reference data: a per-row litmus timing diagnostic, and kexec reference captures on the same build (ideally at matched clocks) | #1204 |
+| P1 | One post-fix boot of the 94f8d160 `production.bin` with the GPU rows: MNIST `3 40`, `nvgpu cold check`, sched on the GPU, Qwen decode against 53.0 tok/s, `slm outcheck`. That image was built and never booted in 2b; post-fix numbers exist only in PR #1345's body | - |
+| P2 | jetson-nano-1 on UEFI-direct: no suite, `boot_test` or networking numbers in Phase 2 or 2b, and the RJ45 failed 3 of 3 (warm) boots | #1340 |
+| P3 | The hardware suite runs none of its 25 live network tests on either path: on UEFI, rtl8168 `init()` fails in `net_init` (10 of 10); on kexec, #1273. #1273's entry never fails on UEFI, so the merged list needs it re-scoped | #1347 (filed), #1273 |
+| P4 | `bulk send` after a failed send transmits 0 bytes | #1346 |
+| P5 | `slm-xload.py` hang (client side) | #1339 |
+| P6 | Lab path to SD Linux: F11 misfired 2 of 14 in R4; #1329 open. Every UEFI deploy still goes through SD Linux | #1329 |
+| P7 | Kexec reference captures wanted before removal (#1204, usb0 retransmits, eviction attempts 311 vs 156) must be taken before kexec goes | - |
+| P8 | csidiag `frame_id`: comment or behaviour | #1341 |
+
+## Issues
+
+| Issue | Action |
+|---|---|
+| #1252 | rulings (issuecomment-7396093453); verdict comment posted after this section was committed (linked from the PR) |
+| #1329 | commented (skill change, evidence); left open |
+| #1339 | commented: boot-agnostic, cause; left open |
+| #1346 | filed: bulk send after a failed send transmits 0 bytes (P3) |
+| #1204 | commented: R4 litmus data, clock caveat (issuecomment-7404106613) |
+| #1347 | filed: test kernel, UEFI-direct: rtl8168 init fails in `net_init`, 25 live network tests ignored (P3) |
+| #1338, #1145, #1292 | closed by session E (PR #1345), not by this session; R4 confirms #1338's and #1292's tests pass 10 of 10 |
+
+## Board state
+
+| | Before (session start) | After |
+|---|---|---|
+| jetson-nano-2 power | off | off (SD Linux `systemctl poweroff` 06:51:55Z, ping stopped 06:52:03Z, `power_off`) |
+| `recovery_mode` binding | released (relay open) | released (relay open) |
+| `SLMOS.efi` | 9193472 B, e639471193f089e7 | same, no `.prev`, no session files |
+| BootOrder | 0009,0001,0008,0007,000D,000C,000B,000A,0003,0005,0002,0004,0000,0006 | same |
+| SLM-OS entries | Boot0009 SLM-OS Direct, Boot000E SLM-OS NVMe | same |
+| SD Linux `/root/slmos-parity2b-*` | none | none (removed; `R4/final-state-record.txt`) |
+| test-pc | - | `/tmp/parity2b-*` removed |
+| Claim | held by session E, then claimed 03:41:30Z | released |
+
+`before/before-check.txt` and `R4/after-check.txt` are identical apart from
+timestamps.
+
+## Evidence index
+
+Repository (`docs/archive/structural/parity-2/2b/`): `checklists.md`,
+`critic-brief.md`, `integration-bars.md`, `integration-critic.md`, `images/build-summary.txt`, `R1/` (tables, power-ups,
+esp-deploy, critic-r1), `R2/` (tables, critic-r1), `R3/` (tables, critic-r1,
+critic-r2), `R4/` (brief, tables, classify outputs, TSVs, esp outputs,
+before/after checks, `power-calls-log.txt`, `final-state-record.txt`,
+critic rounds), `scripts/` (r2-xload.sh, rawtcp.py, telnet-cmd.sh,
+iperf3-wrap.sh, extract-rawtcp.py, extract-elfstage.py,
+extract-power-calls.py, final-off.sh).
+Raw captures (local, `~/slmos-ref/derivatives/parity-2b/`): `before/`,
+`images/`, `R1/` (boot captures, command transcripts), `R2/` (per-attempt
+client output, shell replies, kexec boot capture, ELF staging record),
+`R3/` (boot captures, transcripts, smoke, iperf3 JSON, route/ARP, telemetry,
+telnet, raw TCP, invocation records, bulk), `R4/` (20 suite captures).
+
+## Phase 2b dissent
+
+- **The production GPU program was not run on the post-fix build.** #1345
+  changed the trailing entry of every v7 dispatch. In 2b the GPU evidence on
+  94f8d160 is R1 (one GPU-served eviction decision per boot, the bar's
+  minimum), R4's suite (golden tests on the per-op path, `path=program`
+  selection) and R2's 8-token tiny-model generation. MNIST, sched on the
+  GPU, the oplib smokes and Qwen decode rest on 23786ed9. A stricter
+  reading holds the verdict until P1, which is one boot. The orchestrator
+  did not run it because the owner's component list did not include it;
+  that is a scope choice this log cannot settle.
+- **One board.** Gate (c)'s "both boards" is met only for the camera.
+  nano-1's UEFI evidence is three warm camera boots with a failing RJ45.
+  Removing kexec leaves nano-1 without a fallback (P2).
+- **Rulings carry part of the bar.** #1145, #1341 and #1340 pass by ruling,
+  on parity-0's kexec ❌ for G6, C2/C4 and N2. The kexec ❌ for G6 and C2/C4
+  was not re-measured in either phase.
+- **Thin cells.** R1 meets its bar at its minimum (`ok 1` of 311, 310
+  rate-limited by design), and 311 attempts against the kexec-era 156 is
+  unexplained. R1's three cells, R3's `delivered=`/`accepted=` and R4's
+  on-board `test.elf` hashes rest on hand-copied transcripts or assertions.
+  R3.11 and R2's ELF staging rest on extracts from the session log. Each
+  critic accepted them on consistency checks; none can be checked
+  independently.
+- **Bookkeeping errors were caught only by the critics.** R3's boot-1
+  transcript had impossible times, and R4's tally was off by one. Both were
+  corrected from machine-written records without a re-run, but the
+  builders' own tables were wrong until a critic read them.
+- **R2's arms differ in interface.** The UEFI attempts used eth0 and the
+  kexec attempt usb0 (the RJ45 is refused after kexec). For a client-side
+  hang this does not matter, but the arms are not identical.
+- **The suite says nothing about networking** on either path (#1347,
+  #1273). R3 is the only networking evidence, on 2 cold boots of one board.
+- **The litmus ratio is not a coherency comparison.** The paths ran at 1728
+  vs 1344 MHz, with no per-row data. Per cycle the UEFI arm is about 15 %
+  slower, which is unexplained and stays with #1204.

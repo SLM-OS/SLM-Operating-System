@@ -20,7 +20,7 @@ returns and include the firmware. The first line of every file is labctl's own
 ## Capture index
 
 Power-on times are from the labctl claim's last-activity time when `power_cycle` / `power_on`
-returned (about +-3 s). For kexec boots, power-on is the F11 power cycle that reached SD Linux;
+returned (against the call times in `power-calls-log.txt`: -3 to +20 s, corrected after R4 critic r2). For kexec boots, power-on is the F11 power cycle that reached SD Linux;
 the kexec launch time is given separately. "Capture" is labctl's count and duration.
 
 | Path | Arm | Boot | Power-on (UTC) | kexec fired | Capture | Banner line | Boot source line |
