@@ -1,18 +1,16 @@
 /*
- * ga10b_channel_handoff.h — Shared structure between the Linux-side
- * channel helper and SLM-OS for inheriting a GPU channel across kexec.
+ * ga10b_channel_handoff.h — the description of a GA10B channel that
+ * the submit and dispatch paths run on.
  *
- * The Linux helper (scripts/gpu-channel-helper.c) creates an nvgpu
- * channel, fills in this structure with the channel's physical
- * addresses, and writes it to a fixed DRAM location. SLM-OS reads
- * the structure after kexec and uses the pre-created channel to
- * submit pushbuffer methods.
+ * The cold bring-up (ga10b_cold.c, #1088) builds the channel and fills
+ * in this structure, then installs it with
+ * ga10b_bringup_install_handoff (a "local handoff"). The layout began
+ * as the wire format a Linux-side helper wrote to DRAM for SLM-OS to
+ * find after a kexec; that path was removed with Jetson kexec boot
+ * (#1252), and the field layout is kept because the dispatch code and
+ * its host tests are written against it.
  *
- * The handoff address is GA10B_CHANNEL_HANDOFF_PHYS — chosen to be
- * within Jetson's NC memory region so SLM-OS can read it without
- * cache coherency issues. The Linux helper writes it via /dev/mem.
- *
- * Wire format: all fields are little-endian uint32/uint64.
+ * All fields are little-endian uint32/uint64.
  */
 
 #ifndef GPU_NVIDIA_GA10B_CHANNEL_HANDOFF_H
@@ -22,21 +20,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Magic value to detect a valid handoff block.
- *
- * Production handoff discovery: SLM-OS scans a physical-memory range
- * for this magic value (the Linux helper allocates the handoff block
- * via nvmap which places it somewhere unpredictable in the IOVMM
- * heap). See ga10b_find_handoff_in_range() for the scanner and
- * kernel/gpu/nvidia/ga10b_bringup.c phase 6 for the range used. */
+/* Magic value marking a valid handoff block (checked by
+ * ga10b_validate_handoff and ga10b_bringup_handoff). */
 #define GA10B_CHANNEL_HANDOFF_MAGIC 0x47505548U  /* "GPUH" */
 
 /*
- * Channel handoff block — written by Linux, read by SLM-OS.
+ * Channel handoff block — written by the cold bring-up, read by the
+ * submit and dispatch paths.
  *
  * All physical addresses are CPU-physical (identity-mapped on GA10B
  * with SMMU passthrough). GPU-virtual addresses are in the channel's
- * GMMU address space (set up by nvgpu).
+ * GMMU address space (the cold channel's ga10b_vm).
  */
 struct ga10b_channel_handoff {
     uint32_t magic;             /* GA10B_CHANNEL_HANDOFF_MAGIC */
@@ -337,8 +331,8 @@ struct ga10b_channel_handoff {
      * dmabuf containing an array of `struct ga10b_phys_extent`
      * entries (same layout as the v9 weights extents). Each entry
      * covers one of the channel-internal GR buffers. SLM-OS
-     * reserves every extent in `ga10b_kexec_handoff_register_-
-     * reserves`.
+     * reserved every extent at boot (the reserve code went with
+     * Jetson kexec boot, #1252).
      *
      * The helper publishes ALL active channels' GR contexts, not
      * just its own — Xorg / nvgpu-internal channels also leave
@@ -629,50 +623,6 @@ _Static_assert(offsetof(struct ga10b_pipeline_op_v7, barrier_count) == 76,
  * are all correct. Pure-logic — no MMIO, host-testable.
  */
 int ga10b_validate_handoff(const struct ga10b_channel_handoff *h);
-
-/*
- * Scan a physical-memory range for the handoff magic at the given
- * stride. Returns the address of the first match, or 0 if not found.
- * Production callers use the IOVMM heap range; host tests pass their
- * own range over a mocked buffer.
- */
-uint64_t ga10b_find_handoff_in_range(uint64_t start, uint64_t end,
-                                     uint64_t stride);
-
-/*
- * Same as `ga10b_find_handoff_in_range` but only returns a match
- * whose `pipeline_kind` field equals `wanted_kind` (one of `enum
- * ga10b_pipeline_kind`). Skips magic-matching candidates whose
- * validation fails or whose kind doesn't match, continuing the
- * scan past each. Returns 0 if no kind-matching handoff exists.
- *
- * PR-3 of docs/design/gpu-policy-models.md. Production callers wrap
- * this in `ga10b_bringup_channel_kind`; host tests pass mocked
- * memory ranges to validate the kind-discriminator logic.
- *
- * Pure-logic — no MMIO, no globals, host-testable.
- */
-uint64_t ga10b_find_handoff_of_kind_in_range(uint64_t start, uint64_t end,
-                                             uint64_t stride,
-                                             uint32_t wanted_kind);
-
-/*
- * Locate the `wanted_kind` handoff for channel bring-up (#1037).
- * Once the boot scan has run (`ga10b_boot_handoff_scan_ran`), its
- * answer is used as is: the recorded handoff if it still validates
- * for that kind, else 0, and no DRAM walk either way. The record is
- * the handoff a fresh scan would find first (same range, stride and
- * rule), and its pages are PMM-reserved. Only when no boot scan ran
- * does this fall back to
- * `ga10b_find_handoff_of_kind_in_range(start, end, stride, ...)`, a
- * ~50 ms walk over the production range that the dispatch path
- * otherwise paid with IRQs masked on every bring-up attempt.
- * `*out_from_boot` (may be NULL) reports which path answered.
- */
-uint64_t ga10b_resolve_handoff_of_kind(uint32_t wanted_kind,
-                                       uint64_t start, uint64_t end,
-                                       uint64_t stride,
-                                       bool *out_from_boot);
 
 /*
  * Pick the poll-target payload for `nvgpu launch-kernel`. v4 handoffs

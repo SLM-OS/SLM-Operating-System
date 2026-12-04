@@ -456,17 +456,6 @@ if(JETSON_EL1_SMOKE)
     add_compile_definitions(JETSON_EL1_SMOKE=1)
 endif()
 
-# Jetson XHCI one-shot diagnostic: after a successful NO_OP round-trip,
-# immediately PSCI-reset back to Linux. Useful when serial capture is
-# unavailable but we still need to prove the post-kexec XHCI path reached
-# RUN=1 + command DMA on real hardware.
-option(JETSON_XHCI_REBOOT_ON_NOOP
-       "Reboot Jetson immediately after xHCI NO_OP succeeds (one-shot diagnostic)"
-       OFF)
-if(JETSON_XHCI_REBOOT_ON_NOOP)
-    add_compile_definitions(JETSON_XHCI_REBOOT_ON_NOOP=1)
-endif()
-
 # Auto-start DHCP at boot (issue #197).
 #
 # When ON, net_init() calls dhcp_start() before returning; the shell
@@ -490,10 +479,10 @@ endif()
 # Default is ON for Pi 5 + Jetson lab/demo images and OFF elsewhere.
 # This is a cache default only: an explicit -DNET_TELNETD_AUTOSTART=OFF
 # must win, especially on real hardware where the listener is
-# unauthenticated. Jetson is in the demo set because the canonical
-# kexec workflow leaves the device on a non-interactive serial
-# console, and telnet is the primary way the demo runbook
-# (`docs/demo-admin.md`) reaches the shell.
+# unauthenticated. Jetson is in the demo set because telnet is the
+# primary way the demo runbook (`docs/demo-admin.md`) reaches the
+# shell: the board's only serial console is the TCU on the USB-C debug
+# port, which needs a host cabled to it.
 if(PLATFORM STREQUAL "RASPI5" OR PLATFORM STREQUAL "JETSON_ORIN_NANO")
     if(NOT DEFINED NET_TELNETD_AUTOSTART)
         set(NET_TELNETD_AUTOSTART ON CACHE BOOL
@@ -708,24 +697,6 @@ set(KERNEL_SOURCES
     # Jetson-only: cold-boot sched-MLP / eviction-MLP pipeline sources,
     # build and per-kind install (#1092).
     $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_cold_pipelines_embed.c>
-    # Jetson-only: read-only GMMU page-table walker (#666 Milestone A).
-    # No-op until invoked via the `nvgpu gmmu walk` shell verb.
-    $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_gmmu.c>
-    # Jetson-only: whole-VM page enumerator — the boot reserve pins an
-    # inherited channel's page tables + mapped pages with it (#1029).
-    $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_gmmu_enum.c>
-    # Jetson-only: GA10B Copy Engine memcpy primitive — the
-    # GPU-resident weights pool staging backend (see
-    # docs/design/gpu-weights-pool.md). Pushes
-    # AMPERE_DMA_COPY_B method bursts through the inherited
-    # channel; no CPU-side phys arithmetic required, sidesteps the
-    # GMMU walk-discovery failure observed post-kexec.
-    $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_ce.c>
-    # Jetson: register the kexec'd channel's inst block as a PMM
-    # user-reserve before PMM init publishes pages, so nvgpu state
-    # surviving in DRAM doesn't get clobbered by SLM-OS kernel
-    # allocations. #788 root-cause fix.
-    $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_handoff_reserve.c>
     # Jetson: full GSP platform shim — MMIO at GPU_BASE, unified memory
     # DMA, cache maintenance, firmware via .incbin. Replaces the old
     # nvidia_gsp_platform_stub.c now that CBB firewall is bypassed.

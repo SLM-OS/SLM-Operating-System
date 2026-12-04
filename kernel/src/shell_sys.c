@@ -5744,9 +5744,6 @@ int cmd_telemetry(int argc, char *argv[])
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 #include "../gpu/nvidia/ga10b_bringup.h"
 #include "../gpu/nvidia/ga10b_channel_handoff.h"
-#include "../gpu/nvidia/ga10b_gmmu.h"
-#include "../gpu/nvidia/ga10b_handoff_reserve.h"
-#include "../gpu/nvidia/ga10b_ce.h"
 #include "../gpu/nvidia/ga10b_cold.h"
 #include "../gpu/nvidia/ga10b_cold_pipelines.h"
 #include "../gpu/nvidia/ga10b_mnist_pipeline.h"
@@ -5779,8 +5776,7 @@ int cmd_telemetry(int argc, char *argv[])
  */
 /* GA10B BAR0 base + GR/PBDMA register byte offsets used by the
  * `nvgpu engine-status` and `engine-clear` shell verbs. The BAR0
- * base mirrors `GA10B_BAR0_BASE` in kernel/gpu/nvidia/ga10b_gmmu.c
- * (file-static there); these are spelled out here rather than
+ * base is the GA10B's 0x17000000; these are spelled out here rather than
  * exported via a header because they're used only at this single
  * call site. PBDMA[0] uses the i=0 stride of pbdma_*_r(i); GR
  * registers are non-indexed. All offsets sourced from
@@ -5969,37 +5965,6 @@ static int cmd_nvgpu_engine_status(void)
     engine_status_dump_pbdma(bar);
     engine_status_dump_gr(bar);
     return 0;
-}
-
-/* #788 Stage 2: rebuild the kexec'd channel's PDB tree.
- *
- * Allocate a fresh PDB tree in SLM-OS, overwrite the inst block's
- * PDB pointer, and re-install PTEs mapping every preserved dmabuf
- * at its original GPU VA. See `ga10b_gmmu_rebuild_for_handoff` in
- * ga10b_gmmu.c.
- *
- * Requires `nvgpu channel` to have run first (so the handoff is
- * loaded). Reads `inst_block_phys` from FECS_CURRENT_CTX — the
- * runlist still references that physical page, so filling it with
- * valid contents is what makes the channel usable post-kexec. */
-static int cmd_nvgpu_rebuild_gmmu(void)
-{
-    const struct ga10b_channel_handoff *h = ga10b_bringup_handoff();
-    if (h == NULL || h->magic != GA10B_CHANNEL_HANDOFF_MAGIC) {
-        shell_puts("rebuild-gmmu: handoff not loaded — "
-                   "run `nvgpu channel` first\r\n");
-        return -1;
-    }
-    uint64_t inst_phys = ga10b_gmmu_discover_inst_block_phys();
-    if (inst_phys == 0) {
-        shell_puts("rebuild-gmmu: FECS_CURRENT_CTX returned no "
-                   "current ctx (target=0)\r\n");
-        return -1;
-    }
-    int rc = ga10b_gmmu_rebuild_for_handoff(inst_phys, h);
-    shell_printf("rebuild-gmmu: rc=%d (inst_phys=0x%lx)\r\n",
-                 rc, (unsigned long)inst_phys);
-    return rc;
 }
 
 /* ============================================================================
@@ -6250,18 +6215,6 @@ static int gpu_run_mnist_locked_cb(void *arg)
     r->read_n = ga10b_bringup_read_pipeline_output(r->b, r->logits,
                                                    sizeof(r->logits));
     return r->read_n < 0 ? -1 : 0;
-}
-
-struct oplib_prepare_run {
-    const struct operator_dispatch_args *args;
-    struct slm_oplib_dispatch_prep prep;
-};
-
-static int oplib_prepare_rmsnorm_locked_cb(void *arg)
-{
-    struct oplib_prepare_run *r = arg;
-    return slm_oplib_prepare_dispatch(SLM_GPU_OP_RMSNORM, SLM_GPU_TIER_SIMT,
-                                      SLM_GPU_DTYPE_FP16, r->args, &r->prep);
 }
 
 /* Samples of a dispatched FP16 buffer, for printing after the lock. */
@@ -6564,99 +6517,13 @@ static int oplib_smoke_locked_cb(void *arg)
     return 0;
 }
 
-/* Up to 4 KB, the verbs' own limit. Static because the shell stack
- * needn't hold it and only the serial or one telnet shell runs it at a
- * time; a racing shell would only garble its own readout. */
-static uint8_t g_ce_shell_readback[4096];
-
-struct ce_smoke_run {
-    struct ga10b_bringup *b;
-    uint32_t bytes;
-    bool not_ready;
-    uint64_t src_gva;
-    uint64_t dst_gva;
-};
-
-static int ce_smoke_locked_cb(void *arg)
-{
-    struct ce_smoke_run *r = arg;
-    const struct ga10b_channel_handoff *h = ga10b_bringup_handoff();
-
-    if (h == NULL || h->shader_phys == 0 || h->shader_gpu_va == 0 ||
-        h->shader_size < OPLIB_POOL_MIN_BYTES) {
-        r->not_ready = true;
-        return -1;
-    }
-    uint8_t *src = (uint8_t *)(uintptr_t)(h->shader_phys + OPLIB_POOL_OFF_SCRATCH0);
-    uint8_t *dst = (uint8_t *)(uintptr_t)(h->shader_phys + OPLIB_POOL_OFF_SCRATCH1);
-    r->src_gva = h->shader_gpu_va + OPLIB_POOL_OFF_SCRATCH0;
-    r->dst_gva = h->shader_gpu_va + OPLIB_POOL_OFF_SCRATCH1;
-    size_t flush_bytes = (size_t)((r->bytes + 4095u) & ~4095u);
-
-    /* Distinguishable pattern + zero destination so a stale read can't
-     * pose as success. */
-    for (uint32_t i = 0; i < r->bytes; i++) {
-        src[i] = (uint8_t)(0xA5u ^ (i & 0xFFu));
-    }
-    memset(dst, 0, (size_t)r->bytes);
-    cache_clean_range(src, flush_bytes);
-    cache_clean_range(dst, flush_bytes);
-
-    int rc = ga10b_ce_memcpy(r->b, r->src_gva, r->dst_gva, r->bytes);
-    if (rc != 0) {
-        return rc;
-    }
-    cache_invalidate_range(dst, flush_bytes);
-    memcpy(g_ce_shell_readback, dst, (size_t)r->bytes);
-    return 0;
-}
-
-struct weights_readback_run {
-    struct ga10b_bringup *b;
-    uint64_t gpu_va;
-    uint32_t bytes;
-    bool not_ready;
-};
-
-static int weights_readback_locked_cb(void *arg)
-{
-    struct weights_readback_run *r = arg;
-    const struct ga10b_channel_handoff *h = ga10b_bringup_handoff();
-
-    if (h == NULL || h->shader_phys == 0 || h->shader_gpu_va == 0 ||
-        h->shader_size < OPLIB_POOL_MIN_BYTES) {
-        r->not_ready = true;
-        return -1;
-    }
-    /* SCRATCH1: a different slot than the staging bounce, so the compare
-     * can't accidentally observe residual bounce contents. */
-    void *rb = (void *)(uintptr_t)(h->shader_phys + OPLIB_POOL_OFF_SCRATCH1);
-    size_t flush_bytes = (size_t)((r->bytes + 4095u) & ~4095ull);
-
-    /* Zero the destination before the CE so a stale read doesn't
-     * masquerade as success. */
-    memset(rb, 0, (size_t)r->bytes);
-    cache_clean_range(rb, flush_bytes);
-    int rc = ga10b_ce_memcpy(r->b, r->gpu_va,
-                             h->shader_gpu_va + OPLIB_POOL_OFF_SCRATCH1,
-                             r->bytes);
-    if (rc != 0) {
-        return rc;
-    }
-    cache_invalidate_range(rb, flush_bytes);
-    memcpy(g_ce_shell_readback, rb, (size_t)r->bytes);
-    return 0;
-}
-
 /* `cmd_nvgpu`'s long-lived bringup state. Hoisted from a function-
  * local static to file scope (#714 §B.3) so the SLM-runtime FFI
  * (`slm_runtime_dispatch_rmsnorm_simt` in `slm_ffi.c`, called from
- * Rust's OperatorLibraryBackend) can dispatch through the same
- * inherited GPU channel that the shell verbs set up. The shell's
- * `nvgpu inherit` / `channel` / `oplib stage` sequence still owns
- * the initialization; the FFI is read-mostly and only fires after
- * the boot probe (#714 §B.2) has flipped TIER_TABLE entries to
- * Simt. */
+ * Rust's OperatorLibraryBackend) can dispatch through the same GPU
+ * channel the shell verbs use. The cold bring-up installs the channel
+ * into it; the FFI is read-mostly and only fires after the boot probe
+ * (#714 §B.2) has flipped TIER_TABLE entries to Simt. */
 static struct ga10b_bringup g_nvgpu_b;
 
 struct ga10b_bringup *ga10b_bringup_state(void)
@@ -7307,9 +7174,9 @@ int cmd_nvgpu(int argc, char *argv[])
 
     if (strcmp(argv[1], "cold") == 0) {
         /* `nvgpu cold [step]` — cold bring-up after UEFI-direct boot
-         * (#1088). Runs every step up to `step` (default: all). Refused
-         * after kexec: it would re-power and reset the GPU state Linux
-         * left behind, killing the inherited channels. */
+         * (#1088). Runs every step up to `step` (default: all). The
+         * boot-source check is defensive: Jetson boots UEFI-direct only
+         * and refuses any other entry before this can run (#1252). */
         if (!boot_source_is_uefi()) {
             shell_puts("nvgpu cold: only after a UEFI-direct boot (after "
                        "kexec the GPU is inherited from Linux and this "
@@ -7397,14 +7264,6 @@ int cmd_nvgpu(int argc, char *argv[])
         return rc;
     }
 
-    if (strcmp(argv[1], "inherit") == 0) {
-        /* Path 3 (#190): detect Linux's already-bootstrapped Falcon
-         * state after a --no-gpu-suspend kexec. Skips phases 1-4. */
-        int rc = ga10b_bringup_inherit(b_p);
-        shell_printf("inherit: rc=%d, state=%d\r\n", rc, (int)b_p->state);
-        return rc;
-    }
-
     if (strcmp(argv[1], "run") == 0) {
         int rc = ga10b_bringup_run(b_p);
         shell_printf("run: rc=%d, state=%d, last_err_phase=%d\r\n",
@@ -7437,40 +7296,6 @@ int cmd_nvgpu(int argc, char *argv[])
         return rc;
     }
 
-    if (strcmp(argv[1], "channel") == 0) {
-        /* Phase 6: inherit channel from Linux handoff block. */
-        int rc = ga10b_bringup_channel(b_p);
-        shell_printf("channel: rc=%d, state=%d\r\n", rc, (int)b_p->state);
-        return rc;
-    }
-    if (strcmp(argv[1], "instdump") == 0) {
-        /* #788 diagnostic: dump the channel's inst block and the
-         * FB MMU's latched fault-inst contents.
-         *
-         *   nvgpu instdump            — dump current_ctx + fault_inst
-         *
-         * The dumper latches FECS_CURRENT_CTX + the fault registers
-         * atomically up-front (a fresh MMU fault landing mid-dump
-         * can't clobber the latched values). See
-         * `ga10b_dump_inst_blocks_atomic` in ga10b_bringup.c. */
-        ga10b_dump_inst_blocks_atomic("nvgpu-instdump");
-        return 0;
-    }
-    if (strcmp(argv[1], "rebuild-gmmu") == 0) {
-        return cmd_nvgpu_rebuild_gmmu();
-    }
-    if (strcmp(argv[1], "runlist-dump") == 0) {
-        /* #844 PBDMA-binding: decode Linux's live runlist word-layout.
-         * Run after `nvgpu inherit` + `nvgpu channel`. */
-        const struct ga10b_channel_handoff *hd = ga10b_bringup_handoff();
-        if (hd == NULL || hd->magic != GA10B_CHANNEL_HANDOFF_MAGIC) {
-            shell_puts("runlist-dump: handoff not loaded — "
-                       "run `nvgpu channel` first\r\n");
-            return -1;
-        }
-        ga10b_gmmu_dump_runlist_full(hd);
-        return 0;
-    }
     if (strcmp(argv[1], "engine-clear") == 0) {
         return cmd_nvgpu_engine_clear();
     }
@@ -7483,95 +7308,28 @@ int cmd_nvgpu(int argc, char *argv[])
         shell_printf("submit: rc=%d, state=%d\r\n", rc, (int)b_p->state);
         return rc;
     }
-    if (strcmp(argv[1], "fecs-stop-restart") == 0) {
-        /* #834 probe Y: force FECS to flush its internal "current
-         * channel" state by issuing STOP_CTXSW (method 0x38)
-         * followed by START_CTXSW (0x39).
-         *
-         * Hypothesis: the CTXSW_CHECKSUM_MISMATCH (mb6=0x21) we
-         * see during `nvgpu submit-compute` ctxsw is because FECS
-         * holds a stale "expected CRC" for the previously-current
-         * channel and compares it against the bytes it reads for
-         * OUR channel. STOP_CTXSW makes FECS drop that state;
-         * START_CTXSW re-enables it for the next runlist event.
-         * If the watchdog stops firing on a subsequent
-         * submit-compute, the staleness hypothesis is correct.
-         *
-         * Method values per `gr_fecs_method_push_adr_stop_ctxsw_v` /
-         * `_start_ctxsw_v` in nvgpu-include-nvgpu-hw-ga10b-hw_gr_
-         * ga10b.h. Both poll for `mailbox_value_pass_v` = 0x1. */
-        int s = ga10b_fecs_method_push(0x38u, 0xFFFFFFFFu, 0x1u);
-        int t = ga10b_fecs_method_push(0x39u, 0xFFFFFFFFu, 0x1u);
-        shell_printf("fecs-stop-restart: STOP_CTXSW=%d "
-                     "START_CTXSW=%d\r\n", s, t);
-        return (s == 0 && t == 0) ? 0 : -1;
-    }
-    if (strcmp(argv[1], "fecs-newctx") == 0) {
-        /* #834 probe S: poke `gr_fecs_new_ctx_r()` with the
-         * handoff's channel inst block phys so FECS knows the
-         * "next" channel for any subsequent ctxsw. Followed by
-         * `nvgpu submit-compute`, this tests whether the FECS
-         * watchdog timeout (gr_intr=0x80000) is caused by FECS
-         * trying to save a stale current_ctx (PDB=0 leftover from
-         * Linux's tear-down) rather than load our channel.
-         *
-         * Requires `nvgpu inherit` + `nvgpu channel` first. */
-        const struct ga10b_channel_handoff *h2 =
-            ga10b_bringup_handoff();
-        if (h2 == NULL || h2->inst_block_phys == 0) {
-            shell_puts("fecs-newctx: no handoff loaded "
-                       "(run nvgpu channel first)\r\n");
-            return -1;
-        }
-        int rc = ga10b_fecs_set_new_ctx(h2->inst_block_phys);
-        shell_printf("fecs-newctx: rc=%d\r\n", rc);
-        return rc;
-    }
-    if (strcmp(argv[1], "fecs-forcectx") == 0) {
-        /* #844 probe: write `gr_fecs_current_ctx_r()` (0x00409b00)
-         * directly with our channel's inst phys, displacing whatever
-         * stale Linux value is left there post-kexec. If FECS's
-         * first compute ctxsw is failing because the save-old phase
-         * dereferences Linux's stale current_ctx, this should turn
-         * mb6=0x21 (or mb6=0x5a on non-v10 helpers) into rc=0 on
-         * subsequent `nvgpu submit-compute`.
-         *
-         * Requires `nvgpu inherit` + `nvgpu channel` first. */
-        const struct ga10b_channel_handoff *h3 =
-            ga10b_bringup_handoff();
-        if (h3 == NULL || h3->inst_block_phys == 0) {
-            shell_puts("fecs-forcectx: no handoff loaded "
-                       "(run nvgpu channel first)\r\n");
-            return -1;
-        }
-        int rc = ga10b_fecs_force_current_ctx(h3->inst_block_phys);
-        shell_printf("fecs-forcectx: rc=%d\r\n", rc);
-        return rc;
-    }
     if (strcmp(argv[1], "submit-compute") == 0) {
         /* Phase 7 (compute): COMPUTE_B SEMAPHORE_RELEASE smoke test.
-         * Requires `nvgpu inherit` + `nvgpu channel` first (same as
-         * the host-family `submit`). Unblocked by PR #295. */
+         * Requires an installed channel (`nvgpu cold`), same as the
+         * host-family `submit`. Unblocked by PR #295. */
         int rc = slm_gpu_call_locked(gpu_submit_compute_locked_cb, b_p);
         shell_printf("submit-compute: rc=%d, state=%d\r\n",
                      rc, (int)b_p->state);
         return rc;
     }
     if (strcmp(argv[1], "launch-kernel") == 0) {
-        /* Phase 8: launch a pre-uploaded compute kernel from a v3
-         * handoff (shader + QMD + cbuf + output pre-populated by
-         * scripts/gpu-kernel-launch.c --preserve-for-kexec). */
+        /* Phase 8: launch the installed handoff's compute work: its
+         * v7 pipeline, or a v3 handoff's pre-uploaded kernel. */
         int rc = slm_gpu_call_locked(gpu_launch_kernel_locked_cb, b_p);
         shell_printf("launch-kernel: rc=%d, state=%d\r\n",
                      rc, (int)b_p->state);
         return rc;
     }
     if (strcmp(argv[1], "run-mnist") == 0) {
-        /* M7: dispatch a v5 multi-op pipeline (the MNIST chain
-         * pre-uploaded by scripts/gpu-kernel-mnist.c) and read
-         * back the final op's 10 fp32 logits. Argmax over those
-         * logits is the predicted class. Requires `nvgpu inherit`
-         * + `nvgpu channel` to have run already.
+        /* M7: dispatch the installed MNIST pipeline and read back
+         * the final op's 10 fp32 logits. Argmax over those logits is
+         * the predicted class. Requires the cold bring-up
+         * (`nvgpu cold`) to have installed the MNIST channel.
          *
          * Output formatting prints the logits as raw fp32 bit
          * patterns — the kernel target compiles with
@@ -7607,278 +7365,18 @@ int cmd_nvgpu(int argc, char *argv[])
             return 0;
         }
         if (strcmp(argv[2], "stage") == 0) {
-            /* Stage the embedded SASS region into GPU VA so the
-             * dispatcher (#714) can fetch instructions through the
-             * inherited channel's GMMU. Uses inst_block_phys from
-             * the loaded handoff if present, else FECS_CURRENT_CTX.
-             *
-             *   nvgpu oplib stage              — auto-discover inst block
-             *   nvgpu oplib stage <inst_hex>   — explicit inst block
-             *
-             * #1092: on a channel SLM-OS built (UEFI-direct boot) the
-             * discovery/rebuild below would point the Linux-layout
-             * ga10b_gmmu.c mapper at SLM-OS's page tables. Staging
-             * there belongs to oplib_cold_attach (run by the cold
-             * bring-up); this verb only re-runs it on the cold VM.
-             */
-            uint64_t inst_phys = 0;
-            if (oplib_cold_active()) {
-                shell_puts("oplib stage: SLM-OS-built channel — staging "
-                           "into its own VM (inst arg ignored)\r\n");
-                goto oplib_stage_call;
-            }
-            if (ga10b_bringup_handoff_is_local()) {
-                shell_puts("oplib stage: the active channel was built by "
-                           "SLM-OS but the operator library is not "
-                           "attached to it (`nvgpu cold` runs "
-                           "oplib_cold_attach)\r\n");
+            /* Re-run the operator library's staging on the SLM-OS-built
+             * channel's VM (oplib_cold_attach, run by the cold bring-up,
+             * stages it the first time). The non-cold arm, which staged
+             * through Linux's page tables after a kexec, was removed
+             * (#1252). */
+            if (!oplib_cold_active()) {
+                shell_puts("oplib stage: the operator library is not "
+                           "attached to an SLM-OS channel (`nvgpu cold` "
+                           "runs oplib_cold_attach)\r\n");
                 return -1;
             }
-            if (argc >= 4) {
-                const char *s = argv[3];
-                if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
-                    s += 2;
-                }
-                while (*s) {
-                    uint64_t d;
-                    if (*s >= '0' && *s <= '9') {
-                        d = *s - '0';
-                    } else if (*s >= 'a' && *s <= 'f') {
-                        d = 10 + (*s - 'a');
-                    } else if (*s >= 'A' && *s <= 'F') {
-                        d = 10 + (*s - 'A');
-                    } else {
-                        shell_puts("bad hex inst_phys\r\n");
-                        return -1;
-                    }
-                    inst_phys = (inst_phys << 4) | d;
-                    s++;
-                }
-            } else {
-                const struct ga10b_channel_handoff *h =
-                    ga10b_bringup_handoff();
-                /* Diagnostic dump of relevant handoff fields, gated
-                 * behind `gpu debug on` so steady-state callers
-                 * aren't spammed. Useful when the fast path doesn't
-                 * trigger and you need to tell "helper didn't pre-
-                 * stage" from "fast path picked but failed". */
-                if (ga10b_dispatch_verbose_get()) {
-                    shell_printf("oplib stage: handoff h=%p shader_phys=0x%lx "
-                                 "shader_gpu_va=0x%lx shader_size=%u "
-                                 "cbuf_phys=0x%lx cbuf_gpu_va=0x%lx\r\n",
-                                 (const void *)h,
-                                 (h ? (unsigned long)h->shader_phys : 0ul),
-                                 (h ? (unsigned long)h->shader_gpu_va : 0ul),
-                                 (h ? (unsigned)h->shader_size : 0u),
-                                 (h ? (unsigned long)h->cbuf_phys : 0ul),
-                                 (h ? (unsigned long)h->cbuf_gpu_va : 0ul));
-                }
-                /* Fast path: when the helper pre-staged the SASS
-                 * region in the channel's GMMU (v7 mode), skip
-                 * inst-block discovery entirely — `oplib_pool_-
-                 * stage_to_gpu` doesn't need it. The function
-                 * detects the pre-staged region via h->shader_*
-                 * and writes the SASS bytes directly into the
-                 * helper's mapped buffer. */
-                if (h != NULL && h->shader_gpu_va != 0 &&
-                    h->shader_phys != 0) {
-                    shell_puts("oplib stage: using helper-staged SASS "
-                               "region (no inst block discovery needed)\r\n");
-                    inst_phys = 0;
-                    goto oplib_stage_call;
-                }
-                if (h != NULL && h->inst_block_phys != 0) {
-                    /* #834 fix A: rebuild the helper-published inst
-                     * block's PDB before staging. The helper publishes
-                     * inst_block_phys via FECS_CURRENT_CTX right
-                     * after its isolation sema fires, but post-kexec
-                     * the PT pages backing Linux's PDB tree may have
-                     * been clobbered by SLM-OS PMM — static walks of
-                     * pushbuf_gpu_va against this PDB show
-                     * PDE2[127] INVALID even though the channel was
-                     * fully functional pre-kexec. The dispatch path
-                     * sees the same INVALID translations, and the
-                     * trailing sema-release write lands at an
-                     * unmapped VA.
-                     *
-                     * Rebuilding produces a fresh SLM-OS-allocated
-                     * PDB and re-installs pushbuf/sema/qmd_pool
-                     * mappings from the handoff. Then
-                     * `oplib_pool_stage_to_gpu` adds shader/cbuf
-                     * mappings to the same PDB, putting every VA
-                     * the dispatch needs in one consistent tree.
-                     *
-                     * Non-destructive (per #839 / #842): the rebuild
-                     * preserves engine_fw_magic, subcontext PDB
-                     * pointers, and Linux's other inst-block fields.
-                     * Only the main PDB pointer + RAMFC + the
-                     * subcontext-VEID slot are overridden. */
-                    shell_printf("oplib stage: rebuilding handoff "
-                                 "inst 0x%lx PDB before staging "
-                                 "(#834 fix A)\r\n",
-                                 (unsigned long)h->inst_block_phys);
-                    int rrc =
-                        ga10b_gmmu_rebuild_for_handoff(
-                            h->inst_block_phys, h);
-                    if (rrc >= 0) {
-                        inst_phys = h->inst_block_phys;
-                        goto oplib_stage_call;
-                    }
-                    shell_printf("oplib stage: rebuild-gmmu "
-                                 "rc=%d — falling through to "
-                                 "boot/FECS/DRAM discovery\r\n",
-                                 rrc);
-                    /* Fall through to the discovery path below. */
-                }
-                /* Discovery fallback — reached either because
-                 *   1) the handoff didn't publish inst_block_phys, or
-                 *   2) rebuild-gmmu above returned an error.
-                 * The block carries its own local-variable scope (boot_inst,
-                 * wr, fecs_ok, …) — kept inside `{ ... }` so they don't
-                 * leak into the enclosing oplib-stage handler. */
-                {
-                    /* Prefer the boot-time capture from
-                     * `ga10b_kexec_handoff_register_reserves` over a
-                     * live FECS_CURRENT_CTX read. The live register
-                     * has drifted by this point — SLM-OS's GPU
-                     * touches between boot and `oplib stage`
-                     * (vmm_init's GPU BAR0 identity map probe,
-                     * `nvgpu inherit`'s mailbox/cpuctl reads,
-                     * `nvgpu channel`'s handoff scan, etc.) trigger
-                     * FECS context switches to other inst blocks
-                     * Linux had loaded, which then fail the
-                     * pushbuf-PA cross-check below.
-                     *
-                     * BUT the boot capture may itself be Xorg's
-                     * channel or another non-helper channel that
-                     * happened to be GR-current at kexec time. So
-                     * we still run the same pushbuf-PA walk
-                     * validation as the live-FECS path. If the boot
-                     * capture's inst block walks to the handoff's
-                     * pushbuf_phys, we use it. Otherwise we fall
-                     * through to the existing live-FECS + DRAM walk
-                     * (which has its own validation).
-                     *
-                     * See `issue_788_stage9_gr_exception_root_cause.md`. */
-                    uint64_t boot_inst =
-                        ga10b_kexec_inherited_inst_block_phys();
-                    if (boot_inst != 0 && h != NULL &&
-                        h->pushbuf_gpu_va != 0 && h->pushbuf_phys != 0) {
-                        struct ga10b_gmmu_walk_result bwr;
-                        ga10b_gmmu_walk(boot_inst, h->pushbuf_gpu_va,
-                                        &bwr);
-                        shell_printf("oplib stage: boot-captured inst=0x%lx "
-                                     "walk status=%d levels=%d pdb=0x%lx "
-                                     "leaf=0x%lx (want 0x%lx)\r\n",
-                                     (unsigned long)boot_inst,
-                                     (int)bwr.status, bwr.levels_walked,
-                                     (unsigned long)bwr.pdb_phys,
-                                     (unsigned long)bwr.leaf_phys,
-                                     (unsigned long)h->pushbuf_phys);
-                        if (bwr.status == GA10B_GMMU_WALK_OK &&
-                            bwr.leaf_phys == h->pushbuf_phys) {
-                            inst_phys = boot_inst;
-                            goto oplib_stage_call;
-                        }
-                        shell_puts("oplib stage: boot-captured inst doesn't "
-                                   "map handoff PB — likely Xorg or another "
-                                   "non-helper channel was GR-current at "
-                                   "kexec; falling through to FECS + DRAM "
-                                   "walk\r\n");
-                    }
-
-                    /* FECS_CURRENT_CTX may hold a stale pointer when
-                     * Linux nvgpu freed and reused the inst-block-
-                     * pointing memory between the helper's last
-                     * channel activity and the kexec. Verify that the
-                     * discovered inst block actually maps the
-                     * inherited channel's pushbuffer; if not, fall
-                     * back to a DRAM walk that cross-checks every
-                     * candidate against the handoff's
-                     * (pushbuf_gpu_va, pushbuf_phys) pair. */
-                    inst_phys = ga10b_gmmu_discover_inst_block_phys();
-                    bool fecs_ok = false;
-                    if (inst_phys != 0 && h != NULL &&
-                        h->pushbuf_gpu_va != 0 && h->pushbuf_phys != 0) {
-                        struct ga10b_gmmu_walk_result wr;
-                        ga10b_gmmu_walk(inst_phys,
-                                        h->pushbuf_gpu_va, &wr);
-                        shell_printf("oplib stage: FECS inst=0x%lx walk "
-                                     "status=%d levels=%d pdb=0x%lx "
-                                     "leaf=0x%lx (want 0x%lx)\r\n",
-                                     (unsigned long)inst_phys,
-                                     (int)wr.status,
-                                     wr.levels_walked,
-                                     (unsigned long)wr.pdb_phys,
-                                     (unsigned long)wr.leaf_phys,
-                                     (unsigned long)h->pushbuf_phys);
-                        if (wr.status == GA10B_GMMU_WALK_OK &&
-                            wr.leaf_phys == h->pushbuf_phys) {
-                            fecs_ok = true;
-                        }
-                    }
-                    if (!fecs_ok) {
-                        if (h == NULL || h->pushbuf_gpu_va == 0 ||
-                            h->pushbuf_phys == 0) {
-                            shell_puts("oplib stage: no handoff and "
-                                       "FECS_CURRENT_CTX read failed\r\n");
-                            return -1;
-                        }
-                        /* Scan all of mapped DRAM — both low (Linux
-                         * dma_alloc_coherent often places inst
-                         * blocks here) and high (where the per-
-                         * channel nvmap dmabufs live). High region
-                         * scanned first since inst blocks usually
-                         * cluster near the dmabufs that follow them
-                         * in allocation order. The phys_in_dram
-                         * helper already excludes the OP-TEE
-                         * carveout (0xBE..0xC2) so the walker won't
-                         * fault inside it.
-                         *
-                         * #788 Stage 9: extended ranges to cover the
-                         * full SLM-OS PMM aperture (up to
-                         * GA10B_GMMU_DRAM_TOP=0x240000000). On
-                         * jetson-nano-2 the helper's inst block
-                         * wasn't in [0x100M..0x180M] — looks like
-                         * nvgpu places the channel inst at the
-                         * upper end of system DRAM, separate from
-                         * the dmabufs (the dmabufs themselves are
-                         * at 0x10xxxxxxx). Walks ~3.5 GB of phys at
-                         * 4 KB stride which is the cost of getting
-                         * `nvgpu oplib stage` working without
-                         * helper changes. */
-                        struct { uint64_t lo, hi; } ranges[] = {
-                            { 0x180000000ull, 0x240000000ull },
-                            { 0x100000000ull, 0x180000000ull },
-                            { 0x80000000ull,  0x100000000ull },
-                        };
-                        shell_printf("oplib stage: FECS inst=0x%lx didn't "
-                                     "map handoff PB; walking DRAM "
-                                     "(3 ranges)\r\n",
-                                     (unsigned long)inst_phys);
-                        inst_phys = 0;
-                        for (size_t r = 0; r < sizeof(ranges)/sizeof(ranges[0]);
-                             r++) {
-                            inst_phys = ga10b_gmmu_discover_inst_block_via_walk(
-                                h->pushbuf_gpu_va, h->pushbuf_phys,
-                                ranges[r].lo, ranges[r].hi);
-                            if (inst_phys != 0) break;
-                        }
-                        if (inst_phys == 0) {
-                            shell_puts("oplib stage: walk-based discovery "
-                                       "found no inst block matching the "
-                                       "handoff's PB\r\n");
-                            return -1;
-                        }
-                    }
-                    shell_printf("oplib stage: discovered inst_block_phys "
-                                 "= 0x%lx (%s)\r\n",
-                                 (unsigned long)inst_phys,
-                                 fecs_ok ? "FECS" : "DRAM walk");
-                }
-            }
-oplib_stage_call:
-            int rc = oplib_pool_stage_to_gpu(inst_phys);
+            int rc = oplib_pool_stage_to_gpu(0);
             if (rc < 0) {
                 shell_printf("oplib stage: rc=%d\r\n", rc);
                 return rc;
@@ -7886,24 +7384,18 @@ oplib_stage_call:
             shell_printf("oplib stage: ok, gpu_va_base=0x%lx\r\n",
                          (unsigned long)oplib_pool_gpu_va_base());
             /* W1 weights-pool descriptor (#714 §B.3 follow-on, see
-             * docs/design/gpu-weights-pool.md). Prints when the
-             * helper was run with --weights-pool-size N; otherwise
-             * size is 0 and the line shows "(none)" for clarity. */
+             * docs/design/gpu-weights-pool.md): the cold weights pool
+             * once `nvgpu oplib wpool <MB>` has sized it, else "(none)". */
             uint64_t wp_size = (uint64_t)oplib_weights_pool_total_size();
             if (wp_size != 0) {
-                shell_printf("[oplib-pool] weights region: phys=0x%lx "
+                shell_printf("[oplib-pool] weights region: "
                              "gpu_va=0x%lx size=%lu B (%lu MB)\r\n",
-                             (unsigned long)(oplib_cold_active()
-                                 ? 0ul : ga10b_weights_pool_phys()),
                              (unsigned long)oplib_weights_pool_gpu_va(),
                              (unsigned long)wp_size,
                              (unsigned long)(wp_size / (1024u * 1024u)));
             } else {
-                shell_puts(oplib_cold_active()
-                           ? "[oplib-pool] weights region: (none — "
-                             "`nvgpu oplib wpool <MB>`)\r\n"
-                           : "[oplib-pool] weights region: (none — "
-                             "helper run without --weights-pool-size)\r\n");
+                shell_puts("[oplib-pool] weights region: (none — "
+                           "`nvgpu oplib wpool <MB>`)\r\n");
             }
             /* #714 §B.2: walk every registered op_kind, validate the
              * dispatcher metadata accepts a representative fixture,
@@ -7993,19 +7485,10 @@ oplib_stage_call:
             return 0;
         }
         if (strcmp(argv[2], "prep-rmsnorm") == 0) {
-            /* #714 A.2 follow-on: prepare a v7-op for RMSNORM
-             * dispatch. Allocates input/gamma/output buffers via
-             * GMMU, builds + populates a cbuf, computes launch
-             * shape — everything except the actual pushbuffer
-             * submit. Prints the prepared dispatch parameters for
-             * inspection.
+            /* #714 A.2 follow-on: prepared a v7-op for RMSNORM
+             * dispatch without submitting it.
              *
              * Usage: nvgpu oplib prep-rmsnorm <n_rows> <n>
-             *
-             * Hardware verification: stage the operator library
-             * first via `nvgpu oplib stage`, then run this verb.
-             * Output should show non-zero shader_va, cbuf_va, and
-             * the expected grid/block dims.
              */
             if (argc < 5) {
                 shell_puts("usage: nvgpu oplib prep-rmsnorm "
@@ -8035,94 +7518,14 @@ oplib_stage_call:
                 return -1;
             }
 
-            /* #1092: this verb maps through ga10b_gmmu.c, which must
-             * not touch an SLM-OS-built channel's page tables. */
-            if (ga10b_bringup_handoff_is_local()) {
-                shell_puts("oplib prep-rmsnorm: not on the SLM-OS-built "
-                           "channel — use dispatch-rmsnorm\r\n");
-                return -1;
-            }
-            /* Resolve inst_block_phys: handoff first, FECS fallback. */
-            uint64_t inst_phys = 0;
-            const struct ga10b_channel_handoff *h =
-                ga10b_bringup_handoff();
-            if (h != NULL && h->inst_block_phys != 0) {
-                inst_phys = h->inst_block_phys;
-            } else {
-                inst_phys = ga10b_gmmu_discover_inst_block_phys();
-                if (inst_phys == 0) {
-                    shell_puts("oplib prep-rmsnorm: no handoff and "
-                               "FECS_CURRENT_CTX read failed\r\n");
-                    return -1;
-                }
-            }
-
-            /* Allocate input/gamma/output buffers in the channel's
-             * GMMU. RmsNorm consumes input + gamma (both n_rows*n /
-             * n FP16 halves), produces output (n_rows*n halves).
-             * Use uint64_t for the byte arithmetic — the input cap
-             * above (n_rows*n ≤ 2^32) means n_rows*n*2 fits in u64
-             * with room. Round each up to a 4 KB page boundary. */
-            uint64_t in_bytes  = (uint64_t)n_rows * n * 2u;
-            uint64_t gam_bytes = (uint64_t)n * 2u;
-            uint64_t out_bytes = (uint64_t)n_rows * n * 2u;
-            uint32_t in_pages  = (uint32_t)((in_bytes  + 4095u) / 4096u);
-            uint32_t gam_pages = (uint32_t)((gam_bytes + 4095u) / 4096u);
-            uint32_t out_pages = (uint32_t)((out_bytes + 4095u) / 4096u);
-            if (in_pages == 0)  in_pages = 1;
-            if (gam_pages == 0) gam_pages = 1;
-            if (out_pages == 0) out_pages = 1;
-
-            uint64_t in_va = 0, gam_va = 0, out_va = 0;
-            uint64_t in_phys = 0, gam_phys = 0, out_phys = 0;
-            void *in_cpu = NULL, *gam_cpu = NULL, *out_cpu = NULL;
-            int rc = ga10b_gmmu_alloc(inst_phys, in_pages, 0,
-                                       &in_va, &in_cpu, &in_phys);
-            if (rc < 0) {
-                shell_printf("oplib prep-rmsnorm: input alloc rc=%d\r\n", rc);
-                return rc;
-            }
-            rc = ga10b_gmmu_alloc(inst_phys, gam_pages, 0,
-                                   &gam_va, &gam_cpu, &gam_phys);
-            if (rc < 0) {
-                shell_printf("oplib prep-rmsnorm: gamma alloc rc=%d\r\n", rc);
-                return rc;
-            }
-            rc = ga10b_gmmu_alloc(inst_phys, out_pages, 0,
-                                   &out_va, &out_cpu, &out_phys);
-            if (rc < 0) {
-                shell_printf("oplib prep-rmsnorm: output alloc rc=%d\r\n", rc);
-                return rc;
-            }
-            shell_printf("oplib prep-rmsnorm: in=0x%lx gamma=0x%lx out=0x%lx\r\n",
-                         (unsigned long)in_va, (unsigned long)gam_va,
-                         (unsigned long)out_va);
-
-            /* Build args. eps = 1e-6f (Qwen default) — 0x358637BD
-             * is the IEEE 754 bit pattern. */
-            struct operator_dispatch_args args = {
-                .op_kind = SLM_GPU_OP_RMSNORM,
-                .u.rmsnorm = {
-                    .x_gpu_va     = in_va,
-                    .gamma_gpu_va = gam_va,
-                    .out_gpu_va   = out_va,
-                    .n_rows       = n_rows,
-                    .n            = n,
-                    .eps_bits     = 0x358637BDu,
-                },
-            };
-
-            /* Writes the shared cbuf page. */
-            struct oplib_prepare_run prepare = { .args = &args };
-            rc = slm_gpu_call_locked(oplib_prepare_rmsnorm_locked_cb, &prepare);
-            if (rc < 0) {
-                shell_printf("oplib prep-rmsnorm: prepare rc=%d "
-                             "(did you `nvgpu oplib stage` first?)\r\n", rc);
-                return rc;
-            }
-            shell_printf("oplib prep-rmsnorm: PREPARED — not submitted; "
-                         "`dispatch-rmsnorm` also submits\r\n");
-            return 0;
+            /* #1092: this verb mapped its buffers through the
+             * Linux-layout ga10b_gmmu.c mapper, which never served an
+             * SLM-OS-built channel; that mapper went with Jetson kexec
+             * boot (#1252), so the verb always refers to
+             * dispatch-rmsnorm, which uses the pool's scratch slots. */
+            shell_puts("oplib prep-rmsnorm: not on the SLM-OS-built "
+                       "channel — use dispatch-rmsnorm\r\n");
+            return -1;
         }
         if (strcmp(argv[2], "dispatch-rmsnorm") == 0) {
             /* #732: end-to-end RMSNORM-on-GPU smoke test. Uses the
@@ -8136,8 +7539,8 @@ oplib_stage_call:
              *
              * Usage: nvgpu oplib dispatch-rmsnorm <n_rows> <n>
              *
-             * Pre: `nvgpu oplib stage` must have run + the channel
-             * must be inherited. */
+             * Pre: the operator library is staged on the cold channel
+             * (`nvgpu cold`). */
             if (argc < 5) {
                 shell_puts("usage: nvgpu oplib dispatch-rmsnorm "
                            "<n_rows> <n>\r\n");
@@ -8432,576 +7835,11 @@ oplib_stage_call:
         return -1;
     }
 
-    if (strcmp(argv[1], "gmmu") == 0) {
-        /* Read-only GMMU page-table walker (#666 Milestone A).
-         *
-         * Subcommands:
-         *   nvgpu gmmu pushbuf   — walk g_handoff.pushbuf_gpu_va,
-         *                          assert leaf phys == pushbuf_phys
-         *   nvgpu gmmu walk <hex_va>
-         *                        — walk an arbitrary GPU VA against
-         *                          the loaded handoff's inst block
-         *   nvgpu gmmu walk-raw <inst_block_phys_hex> <gpu_va_hex>
-         *                        — walk against a caller-supplied
-         *                          inst-block phys. Bypasses the
-         *                          handoff requirement; useful for
-         *                          structural validation when the
-         *                          host-side helper hasn't run.
-         *
-         * `pushbuf` and `walk` need a handoff (run `nvgpu inherit`
-         * + `nvgpu channel` first). `walk-raw` doesn't.
-         */
-        if (argc < 3) {
-            shell_puts("usage: nvgpu gmmu <pushbuf | walk <hex_va> | "
-                       "walk-raw <inst_phys_hex> <hex_va> | "
-                       "alloc-page | alloc-page-synth | "
-                       "alloc-multi-synth <n_pages>>\r\n");
-            return -1;
-        }
-        if (strcmp(argv[2], "reuse-synth") == 0) {
-            /* #666 Milestone D: alloc-free-alloc round-trip on a
-             * synthetic inst block. Validates:
-             *   - free's TLB-invalidate doesn't crash the GPU
-             *   - the freed extent goes into the tracker
-             *   - the next alloc with matching n_pages reuses the
-             *     same VA from the tracker (not the bump cursor)
-             *   - the new PTE is written correctly at the reused
-             *     VA (walker reads back the new alloc's phys, not
-             *     stale bytes from the freed alloc)
-             */
-            void *inst = pmm_alloc_page();
-            void *pdb_page = pmm_alloc_page();
-            if (inst == NULL || pdb_page == NULL) {
-                shell_puts("reuse-synth: PMM exhaustion\r\n");
-                return -1;
-            }
-            for (int i = 0; i < 512; i++) {
-                ((volatile uint64_t *)inst)[i] = 0;
-                ((volatile uint64_t *)pdb_page)[i] = 0;
-            }
-            uint64_t inst_phys = (uint64_t)(uintptr_t)inst;
-            uint64_t pdb_phys = (uint64_t)(uintptr_t)pdb_page;
-            volatile uint32_t *iw = (volatile uint32_t *)inst;
-            iw[128] = ((uint32_t)pdb_phys & 0xfffff000u) |
-                      (2u << 1) | (1u << 3);
-            iw[129] = (uint32_t)(pdb_phys >> 32);
-            cache_clean_range(inst, 4096);
-            cache_clean_range(pdb_page, 4096);
-
-            /* First alloc. */
-            uint64_t va_a = 0, phys_a = 0;
-            void *cpu_a = NULL;
-            int rc = ga10b_gmmu_alloc_page(inst_phys, 0, &va_a, &cpu_a, &phys_a);
-            if (rc < 0) { shell_printf("alloc#1 rc=%d\r\n", rc); return rc; }
-            shell_printf("alloc#1 va=0x%lx phys=0x%lx\r\n",
-                         (unsigned long)va_a, (unsigned long)phys_a);
-
-            /* Free it — fires TLB invalidate, returns extent to tracker. */
-            int frc = ga10b_gmmu_free(inst_phys, va_a, 1);
-            if (frc < 0) { shell_printf("free rc=%d\r\n", frc); return frc; }
-            shell_printf("free: ok (tracker_count=%u)\r\n",
-                         (unsigned)ga10b_gmmu_free_tracker_count());
-
-            /* Second alloc — should pull va_a back out of the tracker. */
-            uint64_t va_b = 0, phys_b = 0;
-            void *cpu_b = NULL;
-            rc = ga10b_gmmu_alloc_page(inst_phys, 0, &va_b, &cpu_b, &phys_b);
-            if (rc < 0) { shell_printf("alloc#2 rc=%d\r\n", rc); return rc; }
-            shell_printf("alloc#2 va=0x%lx phys=0x%lx (tracker_count=%u)\r\n",
-                         (unsigned long)va_b, (unsigned long)phys_b,
-                         (unsigned)ga10b_gmmu_free_tracker_count());
-
-            /* Walk the reused VA — leaf must point at alloc#2's phys
-             * (not alloc#1's stale phys). */
-            struct ga10b_gmmu_walk_result wr;
-            ga10b_gmmu_walk(inst_phys, va_b, &wr);
-            if (wr.status != GA10B_GMMU_WALK_OK) {
-                shell_printf("walk after alloc#2: status=%d — FAIL\r\n",
-                             (int)wr.status);
-                return -1;
-            }
-            int va_match = (va_b == va_a) ? 1 : 0;
-            int phys_match = (wr.leaf_phys == phys_b) ? 1 : 0;
-            int phys_distinct = (phys_b != phys_a) ? 1 : 0;
-            shell_printf("VERIFY: va_reused=%s leaf_match=%s phys_distinct=%s\r\n",
-                         va_match ? "YES" : "NO",
-                         phys_match ? "YES" : "NO",
-                         phys_distinct ? "YES" : "NO");
-            return (va_match && phys_match && phys_distinct) ? 0 : -1;
-        }
-        if (strcmp(argv[2], "alloc-multi-synth") == 0) {
-            /* #666 Milestone C: alloc N contiguous-VA pages on a
-             * synthetic inst block, walk a few sample VAs to
-             * confirm leaf PTEs are valid + correct, then free
-             * and walk again to confirm PTEs are cleared.
-             *
-             * Synthetic inst block (same setup as alloc-page-synth)
-             * keeps this self-contained — no real GPU channel
-             * needed. */
-            if (argc < 4) {
-                shell_puts("usage: nvgpu gmmu alloc-multi-synth <n_pages>\r\n");
-                return -1;
-            }
-            uint32_t n_pages = 0;
-            if (shell_parse_uint(argv[3], &n_pages) < 0 ||
-                n_pages == 0 || n_pages > 512) {
-                shell_puts("n_pages must be 1..512\r\n");
-                return -1;
-            }
-            void *inst = pmm_alloc_page();
-            void *pdb_page = pmm_alloc_page();
-            if (inst == NULL || pdb_page == NULL) {
-                shell_puts("alloc-multi-synth: PMM exhaustion\r\n");
-                return -1;
-            }
-            for (int i = 0; i < 512; i++) {
-                ((volatile uint64_t *)inst)[i] = 0;
-                ((volatile uint64_t *)pdb_page)[i] = 0;
-            }
-            uint64_t inst_phys = (uint64_t)(uintptr_t)inst;
-            uint64_t pdb_phys = (uint64_t)(uintptr_t)pdb_page;
-            volatile uint32_t *iw = (volatile uint32_t *)inst;
-            iw[128] = ((uint32_t)pdb_phys & 0xfffff000u) |
-                      (2u << 1) | (1u << 3);
-            iw[129] = (uint32_t)(pdb_phys >> 32);
-            cache_clean_range(inst, 4096);
-            cache_clean_range(pdb_page, 4096);
-
-            shell_printf("alloc-multi-synth: inst=0x%lx pdb=0x%lx n=%u\r\n",
-                         (unsigned long)inst_phys,
-                         (unsigned long)pdb_phys,
-                         (unsigned)n_pages);
-
-            uint64_t va_base = 0, first_phys = 0;
-            void *first_cpu_va = NULL;
-            int rc = ga10b_gmmu_alloc(inst_phys, n_pages, 0,
-                                      &va_base, &first_cpu_va, &first_phys);
-            if (rc < 0) {
-                shell_printf("ga10b_gmmu_alloc(n=%u) failed: rc=%d\r\n",
-                             (unsigned)n_pages, rc);
-                return rc;
-            }
-            shell_printf("alloc-multi-synth: va_base=0x%lx first_cpu=%p first_phys=0x%lx\r\n",
-                         (unsigned long)va_base, first_cpu_va,
-                         (unsigned long)first_phys);
-
-            /* Walk first / middle / last to spot-check. */
-            uint32_t probes[3] = {0, n_pages / 2, n_pages - 1};
-            int n_probes = (n_pages == 1) ? 1 : (n_pages == 2 ? 2 : 3);
-            int verify_pass = 1;
-            for (int p = 0; p < n_probes; p++) {
-                uint32_t idx = probes[p];
-                uint64_t va_i = va_base + (uint64_t)idx * 4096ull;
-                struct ga10b_gmmu_walk_result wr;
-                ga10b_gmmu_walk(inst_phys, va_i, &wr);
-                if (wr.status != GA10B_GMMU_WALK_OK) {
-                    shell_printf("PROBE[%u] va=0x%lx: walk status=%d — FAIL\r\n",
-                                 (unsigned)idx, (unsigned long)va_i,
-                                 (int)wr.status);
-                    verify_pass = 0;
-                    continue;
-                }
-                shell_printf("PROBE[%u] va=0x%lx leaf_phys=0x%lx\r\n",
-                             (unsigned)idx, (unsigned long)va_i,
-                             (unsigned long)wr.leaf_phys);
-            }
-
-            /* Free and confirm PTEs are cleared. */
-            int frc = ga10b_gmmu_free(inst_phys, va_base, n_pages);
-            if (frc < 0) {
-                shell_printf("ga10b_gmmu_free failed: rc=%d\r\n", frc);
-                return frc;
-            }
-            shell_printf("free: ok (tracker_count=%u)\r\n",
-                         (unsigned)ga10b_gmmu_free_tracker_count());
-
-            int free_verify_pass = 1;
-            for (int p = 0; p < n_probes; p++) {
-                uint32_t idx = probes[p];
-                uint64_t va_i = va_base + (uint64_t)idx * 4096ull;
-                struct ga10b_gmmu_walk_result wr;
-                ga10b_gmmu_walk(inst_phys, va_i, &wr);
-                if (wr.status == GA10B_GMMU_WALK_PTE_INVALID) {
-                    shell_printf("POST-FREE[%u] va=0x%lx: PTE_INVALID — OK\r\n",
-                                 (unsigned)idx, (unsigned long)va_i);
-                } else {
-                    shell_printf("POST-FREE[%u] va=0x%lx: status=%d phys=0x%lx — FAIL\r\n",
-                                 (unsigned)idx, (unsigned long)va_i,
-                                 (int)wr.status, (unsigned long)wr.leaf_phys);
-                    free_verify_pass = 0;
-                }
-            }
-
-            shell_printf("VERIFY: alloc=%s free=%s\r\n",
-                         verify_pass ? "PASS" : "FAIL",
-                         free_verify_pass ? "PASS" : "FAIL");
-            return (verify_pass && free_verify_pass) ? 0 : -1;
-        }
-        if (strcmp(argv[2], "alloc-page-synth") == 0) {
-            /* Synthetic-handoff variant of alloc-page: build a fresh
-             * inst block + PDB page in PMM, then run the writer
-             * against that. Proves the writer composes correct
-             * PDE/PTE entries that the walker can read back —
-             * without depending on a real GPU channel handoff
-             * (jetson-nano-1 has no gpu-mnist host helper, so no
-             * handoff gets published pre-kexec).
-             *
-             * Real-channel validation needs `nvgpu inherit + channel`
-             * on a Jetson with helpers staged. Tracked in #678 /
-             * Milestone B follow-up. */
-            void *inst = pmm_alloc_page();
-            void *pdb_page = pmm_alloc_page();
-            if (inst == NULL || pdb_page == NULL) {
-                shell_puts("alloc-page-synth: PMM exhaustion\r\n");
-                return -1;
-            }
-            /* Zero both pages so all PT entries are invalid. */
-            for (int i = 0; i < 512; i++) {
-                ((volatile uint64_t *)inst)[i] = 0;
-                ((volatile uint64_t *)pdb_page)[i] = 0;
-            }
-            /* Write the PDB pointer into the inst block at byte
-             * offset 512 (= word 128 = ram_in_page_dir_base_lo_w()).
-             * Encoding: bits[2:1]=target sys_mem_coh(2), bit[3]=vol,
-             * bits[31:12]=pdb_phys[31:12], hi word = pdb_phys[63:32]. */
-            uint64_t inst_phys = (uint64_t)(uintptr_t)inst;
-            uint64_t pdb_phys = (uint64_t)(uintptr_t)pdb_page;
-            volatile uint32_t *iw = (volatile uint32_t *)inst;
-            iw[128] = ((uint32_t)pdb_phys & 0xfffff000u) |
-                      (2u << 1) /* target=sys_mem_coh */ |
-                      (1u << 3) /* volatile */;
-            iw[129] = (uint32_t)(pdb_phys >> 32);
-            cache_clean_range(inst, 4096);
-            cache_clean_range(pdb_page, 4096);
-
-            shell_printf("alloc-page-synth: inst=0x%lx pdb=0x%lx\r\n",
-                         (unsigned long)inst_phys, (unsigned long)pdb_phys);
-
-            uint64_t gpu_va = 0, phys = 0;
-            void *cpu_va = NULL;
-            int rc = ga10b_gmmu_alloc_page(inst_phys, 0,
-                                           &gpu_va, &cpu_va, &phys);
-            if (rc < 0) {
-                shell_printf("ga10b_gmmu_alloc_page failed: rc=%d\r\n", rc);
-                return rc;
-            }
-            shell_printf("alloc-page-synth: gpu_va=0x%lx cpu_va=%p phys=0x%lx\r\n",
-                         (unsigned long)gpu_va, cpu_va, (unsigned long)phys);
-
-            volatile uint32_t *sentinel = (volatile uint32_t *)cpu_va;
-            sentinel[0] = 0xDEADBEEFu;
-            sentinel[1] = 0xCAFEBABEu;
-            shell_printf("alloc-page-synth: wrote sentinel via cpu_va: "
-                         "[0]=0x%08x [1]=0x%08x\r\n",
-                         (unsigned)sentinel[0], (unsigned)sentinel[1]);
-
-            struct ga10b_gmmu_walk_result wr;
-            int wrc = ga10b_gmmu_walk(inst_phys, gpu_va, &wr);
-            if (wrc != 0) {
-                shell_printf("alloc-page-synth: walker rc=%d\r\n", wrc);
-                return wrc;
-            }
-            ga10b_gmmu_walk_print(&wr);
-            if (wr.status == GA10B_GMMU_WALK_OK && wr.leaf_phys == phys) {
-                shell_printf("VERIFY: walker leaf_phys 0x%lx == "
-                             "alloc'd phys 0x%lx — PASS\r\n",
-                             (unsigned long)wr.leaf_phys,
-                             (unsigned long)phys);
-                return 0;
-            }
-            shell_printf("VERIFY: walker leaf_phys 0x%lx != "
-                         "alloc'd phys 0x%lx — FAIL\r\n",
-                         (unsigned long)wr.leaf_phys,
-                         (unsigned long)phys);
-            return -1;
-        }
-        if (strcmp(argv[2], "alloc-page") == 0) {
-            /* #666 Milestone B: allocate a single 4 KB page in the
-             * inherited channel's GMMU address space, write a
-             * sentinel pattern via the kernel-VA alias, then re-walk
-             * the GPU VA via Milestone A's walker and confirm the
-             * leaf PTE points at our new page. CPU-side smoke test
-             * — proves the writer composed correct PDE/PTE entries
-             * that the walker can read back. Real GPU verification
-             * (a kernel that reads from gpu_va) is deferred. */
-            const struct ga10b_channel_handoff *h = ga10b_bringup_handoff();
-            if (h == NULL) {
-                shell_puts("alloc-page: no handoff loaded — run `nvgpu inherit` "
-                           "+ `nvgpu channel` first\r\n");
-                return -1;
-            }
-            uint64_t inst_phys2 = h->inst_block_phys;
-            if (inst_phys2 == 0) {
-                inst_phys2 = ga10b_gmmu_discover_inst_block_phys();
-                if (inst_phys2 == 0) {
-                    shell_puts("alloc-page: handoff inst_block_phys=0 "
-                               "and FECS_CURRENT_CTX read failed\r\n");
-                    return -1;
-                }
-                shell_printf("alloc-page: using FECS_CURRENT_CTX inst=0x%lx\r\n",
-                             (unsigned long)inst_phys2);
-            }
-            uint64_t gpu_va = 0, phys = 0;
-            void *cpu_va = NULL;
-            int rc = ga10b_gmmu_alloc_page(inst_phys2, 0,
-                                           &gpu_va, &cpu_va, &phys);
-            if (rc < 0) {
-                shell_printf("ga10b_gmmu_alloc_page failed: rc=%d\r\n", rc);
-                return rc;
-            }
-            shell_printf("alloc-page: gpu_va=0x%lx cpu_va=%p phys=0x%lx\r\n",
-                         (unsigned long)gpu_va, cpu_va, (unsigned long)phys);
-            /* Write sentinel via cpu_va to prove the page is writable. */
-            volatile uint32_t *sentinel = (volatile uint32_t *)cpu_va;
-            sentinel[0] = 0xDEADBEEFu;
-            sentinel[1] = 0xCAFEBABEu;
-            shell_printf("alloc-page: wrote sentinel via cpu_va: "
-                         "[0]=0x%08x [1]=0x%08x\r\n",
-                         (unsigned)sentinel[0], (unsigned)sentinel[1]);
-            /* Re-walk the GPU VA — leaf phys must equal phys we got. */
-            struct ga10b_gmmu_walk_result wr;
-            int wrc = ga10b_gmmu_walk(inst_phys2, gpu_va, &wr);
-            if (wrc != 0) {
-                shell_printf("alloc-page: walker rc=%d\r\n", wrc);
-                return wrc;
-            }
-            ga10b_gmmu_walk_print(&wr);
-            if (wr.status == GA10B_GMMU_WALK_OK && wr.leaf_phys == phys) {
-                shell_printf("VERIFY: walker leaf_phys 0x%lx == "
-                             "alloc'd phys 0x%lx — PASS\r\n",
-                             (unsigned long)wr.leaf_phys,
-                             (unsigned long)phys);
-                return 0;
-            }
-            shell_printf("VERIFY: walker leaf_phys 0x%lx != "
-                         "alloc'd phys 0x%lx — FAIL\r\n",
-                         (unsigned long)wr.leaf_phys,
-                         (unsigned long)phys);
-            return -1;
-        }
-        if (strcmp(argv[2], "walk-raw") == 0) {
-            if (argc < 5) {
-                shell_puts("usage: nvgpu gmmu walk-raw <inst_phys_hex> <hex_va>\r\n");
-                return -1;
-            }
-            uint64_t inst = 0, va = 0;
-            for (int a = 0; a < 2; a++) {
-                const char *s = argv[3 + a];
-                if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
-                    s += 2;
-                }
-                uint64_t v = 0;
-                while (*s) {
-                    uint64_t d;
-                    if (*s >= '0' && *s <= '9') {
-                        d = *s - '0';
-                    } else if (*s >= 'a' && *s <= 'f') {
-                        d = 10 + (*s - 'a');
-                    } else if (*s >= 'A' && *s <= 'F') {
-                        d = 10 + (*s - 'A');
-                    } else {
-                        shell_puts("bad hex\r\n");
-                        return -1;
-                    }
-                    v = (v << 4) | d;
-                    s++;
-                }
-                if (a == 0) {
-                    inst = v;
-                } else {
-                    va = v;
-                }
-            }
-            struct ga10b_gmmu_walk_result wr;
-            int rc = ga10b_gmmu_walk(inst, va, &wr);
-            if (rc != 0) {
-                shell_printf("ga10b_gmmu_walk failed: rc=%d\r\n", rc);
-                return rc;
-            }
-            ga10b_gmmu_walk_print(&wr);
-            return 0;
-        }
-        const struct ga10b_channel_handoff *h = ga10b_bringup_handoff();
-        if (h == NULL) {
-            shell_puts("gmmu: no handoff loaded — run `nvgpu inherit` "
-                       "+ `nvgpu channel` first (or use `walk-raw`)\r\n");
-            return -1;
-        }
-        if (strcmp(argv[2], "pushbuf") == 0) {
-            uint64_t inst_phys = h->inst_block_phys;
-            if (inst_phys == 0) {
-                inst_phys = ga10b_gmmu_discover_inst_block_phys();
-                if (inst_phys == 0) {
-                    shell_puts("gmmu pushbuf: handoff inst_block_phys=0 "
-                               "and FECS_CURRENT_CTX read failed\r\n");
-                    return -1;
-                }
-                shell_printf("gmmu pushbuf: handoff inst_block_phys=0; "
-                             "discovered via FECS_CURRENT_CTX = 0x%lx\r\n",
-                             (unsigned long)inst_phys);
-            }
-            struct ga10b_gmmu_walk_result wr;
-            int rc = ga10b_gmmu_walk(inst_phys, h->pushbuf_gpu_va, &wr);
-            if (rc != 0) {
-                shell_printf("ga10b_gmmu_walk failed: rc=%d\r\n", rc);
-                return rc;
-            }
-            ga10b_gmmu_walk_print(&wr);
-            if (wr.status == GA10B_GMMU_WALK_OK) {
-                if (wr.leaf_phys == h->pushbuf_phys) {
-                    shell_printf("VERIFY: leaf phys 0x%lx == "
-                                 "g_handoff.pushbuf_phys 0x%lx — PASS\r\n",
-                                 (unsigned long)wr.leaf_phys,
-                                 (unsigned long)h->pushbuf_phys);
-                    return 0;
-                }
-                shell_printf("VERIFY: leaf phys 0x%lx != "
-                             "g_handoff.pushbuf_phys 0x%lx — FAIL\r\n",
-                             (unsigned long)wr.leaf_phys,
-                             (unsigned long)h->pushbuf_phys);
-                return -1;
-            }
-            return -1;
-        }
-        if (strcmp(argv[2], "walk") == 0) {
-            if (argc < 4) {
-                shell_puts("usage: nvgpu gmmu walk <hex_va>\r\n");
-                return -1;
-            }
-            const char *s = argv[3];
-            if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
-                s += 2;
-            }
-            uint64_t va = 0;
-            while (*s) {
-                uint64_t d;
-                if (*s >= '0' && *s <= '9') {
-                    d = *s - '0';
-                } else if (*s >= 'a' && *s <= 'f') {
-                    d = 10 + (*s - 'a');
-                } else if (*s >= 'A' && *s <= 'F') {
-                    d = 10 + (*s - 'A');
-                } else {
-                    shell_puts("bad hex VA\r\n");
-                    return -1;
-                }
-                va = (va << 4) | d;
-                s++;
-            }
-            uint64_t inst_phys3 = h->inst_block_phys;
-            if (inst_phys3 == 0) {
-                inst_phys3 = ga10b_gmmu_discover_inst_block_phys();
-                if (inst_phys3 == 0) {
-                    shell_puts("walk: handoff inst_block_phys=0 "
-                               "and FECS_CURRENT_CTX read failed\r\n");
-                    return -1;
-                }
-            }
-            struct ga10b_gmmu_walk_result wr;
-            int rc = ga10b_gmmu_walk(inst_phys3, va, &wr);
-            if (rc != 0) {
-                shell_printf("ga10b_gmmu_walk failed: rc=%d\r\n", rc);
-                return rc;
-            }
-            ga10b_gmmu_walk_print(&wr);
-            return (wr.status == GA10B_GMMU_WALK_OK) ? 0 : -1;
-        }
-        shell_puts("usage: nvgpu gmmu <pushbuf | walk <hex_va>>\r\n");
-        return -1;
-    }
-
-    if (strcmp(argv[1], "ce") == 0) {
-        /* `nvgpu ce smoke [size_hex]` — proof-of-life for the GA10B
-         * Copy Engine dispatch path. Tests CE memcpy independently
-         * of the weights pool: CPU writes a pattern into SCRATCH0,
-         * CE memcpys SCRATCH0 → SCRATCH1, CPU reads SCRATCH1 back
-         * and compares.
-         *
-         * Both endpoints have helper-published contiguous phys, so
-         * a failure here is the CE infrastructure itself (class
-         * binding, runlist, method encoding) — not the pool's
-         * GMMU. Diagnostic ordering matters: run this BEFORE
-         * `nvgpu weights-pool smoke`; if `ce smoke` fails the pool
-         * smoke is guaranteed to fail too. */
-        if (argc < 3 || strcmp(argv[2], "smoke") != 0) {
-            shell_puts("usage: nvgpu ce smoke [size_hex]\r\n");
-            return -1;
-        }
-        uint32_t want_bytes = 256u;
-        if (argc >= 4) {
-            const char *s = argv[3];
-            if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
-                s += 2;
-            }
-            uint32_t v = 0;
-            while (*s) {
-                char c = *s;
-                uint32_t d;
-                if (c >= '0' && c <= '9') {
-                    d = (uint32_t)(c - '0');
-                } else if (c >= 'a' && c <= 'f') {
-                    d = 10u + (uint32_t)(c - 'a');
-                } else if (c >= 'A' && c <= 'F') {
-                    d = 10u + (uint32_t)(c - 'A');
-                } else {
-                    shell_puts("ce smoke: bad hex size\r\n");
-                    return -1;
-                }
-                v = (v << 4) | d;
-                s++;
-            }
-            if (v == 0 || v > 0x1000u) {
-                shell_puts("ce smoke: size must be in (0, 0x1000]\r\n");
-                return -1;
-            }
-            want_bytes = v;
-        }
-
-        struct ga10b_bringup *b_ce = ga10b_bringup_state();
-        struct ce_smoke_run run = { .b = b_ce, .bytes = want_bytes };
-        int rc = b_ce == NULL ? -1 : slm_gpu_call_locked(ce_smoke_locked_cb, &run);
-        if (b_ce == NULL || run.not_ready) {
-            shell_puts("ce smoke: channel state not ready — run "
-                       "`nvgpu inherit / channel / oplib stage` first\r\n");
-            return -1;
-        }
-        if (rc != 0) {
-            shell_printf("ce smoke: ga10b_ce_memcpy rc=%d "
-                         "(class/runlist binding issue?)\r\n", rc);
-            return rc;
-        }
-
-        const uint8_t *dst = g_ce_shell_readback;
-        int mismatches = 0;
-        for (uint32_t i = 0; i < want_bytes; i++) {
-            uint8_t want = (uint8_t)(0xA5u ^ (i & 0xFFu));
-            if (dst[i] != want) {
-                if (mismatches < 4) {
-                    shell_printf("  byte %u: got 0x%02x want 0x%02x\r\n",
-                                 (unsigned)i,
-                                 (unsigned)dst[i], (unsigned)want);
-                }
-                mismatches++;
-            }
-        }
-        if (mismatches != 0) {
-            shell_printf("ce smoke: FAIL, %d byte(s) differ in "
-                         "%u B span\r\n",
-                         mismatches, (unsigned)want_bytes);
-            return -1;
-        }
-        shell_printf("[ce] smoke PASS — %u B CE memcpy "
-                     "SCRATCH0(0x%lx)→SCRATCH1(0x%lx) byte-exact\r\n",
-                     (unsigned)want_bytes,
-                     (unsigned long)run.src_gva, (unsigned long)run.dst_gva);
-        return 0;
-    }
-
     if (strcmp(argv[1], "weights-pool") == 0) {
         if (argc < 3 || strcmp(argv[2], "status") == 0) {
-            /* `nvgpu weights-pool status` — describe what the v8
-             * handoff exposed and how much of the bump allocator
-             * has been consumed. */
+            /* `nvgpu weights-pool status` — the cold weights pool
+             * (`nvgpu oplib wpool`) and how much of the bump
+             * allocator has been consumed. */
             uint64_t total = (uint64_t)oplib_weights_pool_total_size();
             uint64_t used  = (uint64_t)oplib_weights_pool_bytes_used();
             shell_printf("[weights-pool] gpu_va=0x%lx size=%lu B used=%lu B\r\n",
@@ -9010,177 +7848,16 @@ oplib_stage_call:
                          (unsigned long)used);
             return 0;
         }
-        if (strcmp(argv[2], "smoke") == 0) {
-            /* `nvgpu weights-pool smoke [size_hex]` — proof-of-life
-             * for W2's stage path. Allocates a 256-byte slot
-             * (default; override via 3rd arg), fills CPU bytes with
-             * a counting pattern, calls the FFI to copy them into
-             * the pool, walks the GMMU back to the destination phys,
-             * reads the bytes via identity-mapped phys, and reports
-             * the byte-equality verdict.
-             *
-             * Hardware verification: this is what the W2 PR runs
-             * after `nvgpu inherit / channel / oplib stage` to
-             * prove `slm_runtime_stage_weight` made the bytes
-             * land. */
-            uint64_t want_bytes = 256u;
-            if (argc >= 4) {
-                const char *s = argv[3];
-                if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
-                    s += 2;
-                }
-                uint64_t v = 0;
-                while (*s) {
-                    char c = *s;
-                    uint64_t d;
-                    if (c >= '0' && c <= '9') {
-                        d = (uint64_t)(c - '0');
-                    } else if (c >= 'a' && c <= 'f') {
-                        d = 10u + (uint64_t)(c - 'a');
-                    } else if (c >= 'A' && c <= 'F') {
-                        d = 10u + (uint64_t)(c - 'A');
-                    } else {
-                        shell_puts("weights-pool smoke: bad hex size\r\n");
-                        return -1;
-                    }
-                    v = (v << 4) | d;
-                    s++;
-                }
-                if (v == 0 || v > 4096u) {
-                    shell_puts("weights-pool smoke: size must be in (0, 0x1000]\r\n");
-                    return -1;
-                }
-                want_bytes = v;
-            }
-
-            /* Build CPU pattern. Simple counting bytes — every
-             * byte's value is `i & 0xFF` so any single-byte miscopy
-             * is instantly visible in the failure print. */
-            static uint8_t pattern[4096];
-            for (uint64_t i = 0; i < want_bytes; i++) {
-                pattern[i] = (uint8_t)(i & 0xFFu);
-            }
-
-            uint64_t gpu_va = 0;
-            int rc = slm_runtime_stage_weight(pattern, want_bytes, &gpu_va);
-            if (rc != 0) {
-                shell_printf("weights-pool smoke: stage rc=%d "
-                             "(pool used=%lu B; see "
-                             "docs/design/gpu-weights-pool.md)\r\n",
-                             rc,
-                             (unsigned long)oplib_weights_pool_bytes_used());
-                return rc;
-            }
-            shell_printf("[weights-pool] staged %lu B at gpu_va=0x%lx\r\n",
-                         (unsigned long)want_bytes,
-                         (unsigned long)gpu_va);
-
-            /* CE-based readback. The stage path's CPU→bounce→CE
-             * leg only proves the GPU received our bytes; to verify
-             * they landed at the right gpu_va we need to pull them
-             * back to CPU-visible memory and compare. Use a second
-             * CE memcpy from the pool slot into SCRATCH1 (a
-             * different scratch slot than the staging bounce so the
-             * post-readback compare can't accidentally observe
-             * residual bounce contents). Both endpoints have known
-             * helper-published phys — no GMMU walk needed. */
-            if (oplib_cold_active()) {
-                /* #1092: SLM-OS-owned pool on the cold channel. Walk
-                 * the channel's GPU page tables for every staged byte
-                 * and read it back through the physical address the
-                 * GPU would use (identity-mapped), so a wrong PTE or
-                 * a missed copy both show up. No copy engine. */
-                int bad = 0;
-                for (uint64_t i = 0; i < want_bytes; i++) {
-                    uint64_t pa = oplib_cold_lookup(gpu_va + i);
-                    uint8_t got = 0;
-                    if (pa != 0) {
-                        cache_invalidate_range((void *)(uintptr_t)pa, 1);
-                        got = *(volatile uint8_t *)(uintptr_t)pa;
-                    }
-                    if (pa == 0 || got != pattern[i]) {
-                        if (bad < 4) {
-                            shell_printf("  byte %lu: pa=0x%lx got 0x%02x "
-                                         "want 0x%02x\r\n",
-                                         (unsigned long)i,
-                                         (unsigned long)pa, (unsigned)got,
-                                         (unsigned)pattern[i]);
-                        }
-                        bad++;
-                    }
-                }
-                if (bad != 0) {
-                    shell_printf("weights-pool smoke: FAIL, %d byte(s) "
-                                 "differ in %lu B span\r\n",
-                                 bad, (unsigned long)want_bytes);
-                    return -1;
-                }
-                shell_printf("[weights-pool] smoke PASS — %lu B byte-exact "
-                             "via GPU page-table walk of gpu_va=0x%lx "
-                             "(cold channel)\r\n",
-                             (unsigned long)want_bytes,
-                             (unsigned long)gpu_va);
-                return 0;
-            }
-            struct ga10b_bringup *b_dbg = ga10b_bringup_state();
-            struct weights_readback_run rb = {
-                .b = b_dbg,
-                .gpu_va = gpu_va,
-                .bytes = (uint32_t)want_bytes,
-            };
-            int rb_rc = b_dbg == NULL ? -1 :
-                slm_gpu_call_locked(weights_readback_locked_cb, &rb);
-            if (b_dbg == NULL || rb.not_ready) {
-                shell_puts("weights-pool smoke: stage succeeded but "
-                           "readback channel state unavailable\r\n");
-                return -1;
-            }
-            if (rb_rc != 0) {
-                shell_printf("weights-pool smoke: readback CE memcpy "
-                             "rc=%d\r\n", rb_rc);
-                return -1;
-            }
-            const uint8_t *readback = g_ce_shell_readback;
-
-            int mismatches = 0;
-            for (uint64_t i = 0; i < want_bytes; i++) {
-                if (readback[i] != pattern[i]) {
-                    if (mismatches < 4) {
-                        shell_printf("  byte %lu: got 0x%02x want 0x%02x\r\n",
-                                     (unsigned long)i,
-                                     (unsigned)readback[i],
-                                     (unsigned)pattern[i]);
-                    }
-                    mismatches++;
-                }
-            }
-            if (mismatches != 0) {
-                shell_printf("weights-pool smoke: FAIL, %d byte(s) "
-                             "differ in %lu B span\r\n",
-                             mismatches, (unsigned long)want_bytes);
-                return -1;
-            }
-            shell_printf("[weights-pool] smoke PASS — %lu B byte-exact "
-                         "round-trip via gpu_va=0x%lx through CE memcpy\r\n",
-                         (unsigned long)want_bytes,
-                         (unsigned long)gpu_va);
-            return 0;
-        }
-        shell_puts("usage: nvgpu weights-pool <status | smoke [size_hex]>\r\n");
+        shell_puts("usage: nvgpu weights-pool <status>\r\n");
         return -1;
     }
 
-    shell_puts("usage: nvgpu [info | prepare | inherit | acr | test | "
-              "channel | engine-status | engine-clear | "
-              "fecs-newctx | fecs-forcectx | fecs-stop-restart | "
+    shell_puts("usage: nvgpu [info | prepare | acr | test | "
+              "engine-status | engine-clear | "
               "submit | submit-compute | launch-kernel | "
               "run-mnist | fecs | gpccs | pmu | run | "
-              "gmmu <pushbuf | walk | walk-raw | "
-              "alloc-page | alloc-page-synth | "
-              "alloc-multi-synth | reuse-synth> | "
               "oplib [cold | wpool <MB> | ...] | "
-              "ce smoke | "
-              "weights-pool <status | smoke>]\r\n");
+              "weights-pool <status>]\r\n");
     return -1;
 }
 #endif /* PLATFORM_JETSON_ORIN_NANO */

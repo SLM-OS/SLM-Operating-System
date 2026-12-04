@@ -118,17 +118,9 @@ struct ga10b_bringup {
 
 int ga10b_bringup_prepare(struct ga10b_bringup *b);
 
-/* Inherit: detect Linux's already-bootstrapped Falcon state (Path 3
- * of #190). After a --no-gpu-suspend kexec, the GPU stays powered and
- * ACR/FECS/GPCCS are already in PASS state. This function verifies
- * that and jumps the state machine directly to PMU_UP, skipping
- * phases 1–4. Returns 0 on success, -1 if the state isn't clean. */
-int ga10b_bringup_inherit(struct ga10b_bringup *b);
-
-/* Evict L2 lines inherited from Linux's nvgpu (FB_FLUSH +
- * L2_FLUSH_DIRTY + L2_SYSMEM_INVALIDATE + FB_FLUSH). Called from
- * ga10b_bringup_inherit; exposed so callers can re-run the eviction
- * if a future cross-engine path wants it explicitly. Returns 0 on
+/* Write back and evict the GPU L2's sysmem lines (FB_FLUSH +
+ * L2_FLUSH_DIRTY + L2_SYSMEM_INVALIDATE + FB_FLUSH). Called between
+ * dispatches by the post-launch coherency sites. Returns 0 on
  * success, -1 on UFLUSH timeout. */
 int ga10b_l2_evict_sysmem(void);
 
@@ -145,61 +137,40 @@ int ga10b_bringup_gpccs(struct ga10b_bringup *b);
 int ga10b_bringup_pmu(struct ga10b_bringup *b);
 
 /* Phase 5: FECS method gateway — submit DISCOVER_IMAGE_SIZE via the
- * FECS push registers to verify the GR engine is alive post-inherit.
+ * FECS push registers to verify the GR engine is alive.
  * No channel, GMMU, or page tables needed. Advances state to
  * ENGINES_READY on success. */
 int ga10b_bringup_address_space(struct ga10b_bringup *b);
-
-/* Phase 6: Channel + pushbuffer allocation.
- *
- * The default form scans DRAM for a handoff with
- * `pipeline_kind == GA10B_PIPELINE_KIND_MNIST` (kind 0; legacy v6
- * handoffs from launchers that didn't set the field, or current
- * launchers that explicitly tag MNIST). The `_kind` form takes an
- * explicit `enum ga10b_pipeline_kind` and finds the matching
- * handoff — used by the sched / eviction dispatch paths so multiple
- * handoffs of different kinds can coexist in DRAM (one per Linux-
- * side launcher running --preserve-for-kexec). */
-int ga10b_bringup_channel(struct ga10b_bringup *b);
-int ga10b_bringup_channel_kind(struct ga10b_bringup *b, uint32_t wanted_kind);
 
 /* Returns the `pipeline_kind` of the handoff currently loaded into
  * the file-scope `g_handoff`. Callers use this to detect when a
  * different bringup instance has since overwritten g_handoff
  * (since g_handoff is shared, two bringup instances of different
- * kinds can't both be "live" — the most-recent channel_kind wins).
+ * kinds can't both be "live" — the most recent install wins).
  * Returns 0 (MNIST) if no handoff has been loaded yet (g_handoff is
  * zero-initialised, kind=0=MNIST). */
 uint32_t ga10b_bringup_active_pipeline_kind(void);
 
 /* Read-only view of the handoff currently in `g_handoff`. Returns
- * NULL if no handoff has been loaded (caller should run
- * `nvgpu inherit` first). The pointer is stable for the kernel's
- * lifetime — the only writer is the channel-inherit phase, which
- * runs once per boot and copies a validated handoff block into
- * `g_handoff` before any consumer reads it.
- *
- * Used by the GMMU walker (#666 Milestone A) to grab
- * `inst_block_phys` + a known-good (gpu_va, phys) pair (e.g.
- * `pushbuf_*`) for the smoke test, without making `g_handoff`
- * extern. */
+ * NULL if no handoff has been installed (the cold bring-up,
+ * `nvgpu cold`, installs one). The pointer is stable for the kernel's
+ * lifetime; the only writer is ga10b_bringup_install_handoff, which
+ * copies a validated handoff block into `g_handoff`. */
 const struct ga10b_channel_handoff *ga10b_bringup_handoff(void);
 
-/* Long-lived bringup state owned by the `nvgpu` shell verbs in
- * shell_sys.c. The shell's `nvgpu inherit` / `channel` / `oplib stage`
- * sequence initializes the state across calls; the SLM-runtime FFI
- * (`slm_runtime_dispatch_rmsnorm_simt`, #714 §B.3) reads it to fire
- * dispatches through the same inherited GPU channel. Returns NULL
- * on non-Jetson platforms (where the bringup state doesn't exist).
+/* Long-lived bringup state shared by the `nvgpu` shell verbs in
+ * shell_sys.c and the SLM-runtime FFI (`slm_runtime_dispatch_rmsnorm_simt`,
+ * #714 §B.3), which reads it to fire dispatches through the cold
+ * channel. Returns NULL on non-Jetson platforms (where the bringup
+ * state doesn't exist).
  *
- * Caller responsibility: only invoke after `nvgpu channel` has
- * succeeded (state >= 6); otherwise dispatches will fail because
- * the channel handoff fields haven't been populated. */
+ * Caller responsibility: only dispatch once a channel is installed
+ * (state >= 6); otherwise dispatches will fail because the channel
+ * handoff fields haven't been populated. */
 struct ga10b_bringup *ga10b_bringup_state(void);
 
 /* Use a channel SLM-OS created itself (UEFI-direct cold bring-up,
- * #1088) instead of scanning DRAM for a Linux helper's handoff.
- * Validates `h`, copies it as the active handoff and moves `b` to
+ * #1088). Validates `h`, copies it as the active handoff and moves `b` to
  * CHANNEL_OPEN so the submit/launch paths run on it. */
 int ga10b_bringup_install_handoff(struct ga10b_bringup *b,
                                   const struct ga10b_channel_handoff *h);
@@ -220,11 +191,10 @@ int slm_gpu_install_handoff(struct ga10b_bringup *b,
  * Defined in kernel/src/slm_ffi.c. */
 int slm_gpu_call_locked(int (*fn)(void *), void *arg);
 
-/* True when the active handoff came from ga10b_bringup_install_handoff
- * (a channel SLM-OS built), false for none or a Linux helper's. Lets
- * slm_ffi.c's ensure_bringup use the installed channel instead of
- * re-running the kexec inherit + DRAM scan, which cannot succeed after
- * a UEFI-direct boot. */
+/* True when a handoff has been installed with
+ * ga10b_bringup_install_handoff (a channel SLM-OS built), false when
+ * none has. Lets slm_ffi.c's ensure_bringup use the installed channel
+ * instead of running the cold bring-up again. */
 bool ga10b_bringup_handoff_is_local(void);
 
 /* The active handoff's QMD-pool cursor (next slot to author). Install
@@ -235,24 +205,6 @@ bool ga10b_bringup_handoff_is_local(void);
 uint32_t ga10b_bringup_qmd_pool_cursor(void);
 void ga10b_bringup_qmd_pool_cursor_set(uint32_t next_slot);
 
-/* Weights-pool descriptor convenience accessors (#714 W1, see
- * docs/design/gpu-weights-pool.md). The handoff v8 extension exposes
- * three fields (phys / gpu_va / size_bytes) that SLM-OS's `slm load`
- * reads to know where to stage model weight tensors and what the
- * pool's GPU VA base is. These accessors are thin wrappers around
- * `ga10b_bringup_handoff()->weights_pool_*` so call sites (slm_ffi.c,
- * the future `slm load` weight-staging path) don't have to know the
- * field names directly.
- *
- * Returns 0 on every field when the handoff is unstaged or carried
- * a pre-v8 helper that didn't allocate a pool (the v7 → v8 wire-
- * format extension reads as zero on a v7-built handoff, by design).
- * Callers treat 0-size as "no GPU weights pool, fall through to
- * CPU." */
-uint64_t ga10b_weights_pool_phys(void);
-uint64_t ga10b_weights_pool_gpu_va(void);
-uint64_t ga10b_weights_pool_size_bytes(void);
-
 /* Per-op dispatch tracing toggle. Default OFF. When ON, every
  * `ga10b_submit_and_poll` call and every pipeline op emits ~7
  * lines of qmd / GPFIFO / doorbell / poll / payload state — useful
@@ -262,12 +214,6 @@ uint64_t ga10b_weights_pool_size_bytes(void);
  * level summary lines bypass this gate and always print. */
 void ga10b_dispatch_verbose_set(bool on);
 
-/* Suppress the inherit / channel bring-up progress lines (errors
- * still print). Set by the dispatch path's ensure_bringup, which runs
- * them with IRQs masked, where ~950 chars of blocking UART output cost
- * ~80 ms (#1037). The shell's `nvgpu inherit` / `nvgpu channel` leave
- * it clear. */
-void ga10b_bringup_quiet_set(bool on);
 bool ga10b_dispatch_verbose_get(void);
 
 /* Per-op wall time (ns) of the last completed v5/v6 pipeline dispatch
@@ -298,50 +244,13 @@ uint32_t ga10b_bringup_last_pipeline_op_ns(uint64_t *out, uint32_t max,
  *
  * Hooked into `ga10b_dump_gr_state` so every wedge handler that
  * prints the GR-state register snapshot also dumps the inst blocks.
- * Also callable directly via the `nvgpu instdump` shell verb for
- * post-mortem inspection after the channel has been latched dead. */
+ */
 void ga10b_dump_inst_blocks_atomic(const char *tag);
 
-/* Dump a 4 KB inst block from a known phys, prefixed with `tag`.
- * Skips the FECS_CURRENT_CTX / fb_mmu_fault_inst latch — useful
- * for callers that already have the inst-block phys in hand (e.g.
- * ga10b_gmmu_rebuild_for_handoff post-write). Same DRAM bounds
- * check + pointer-scan-for-fault-VA logic as the atomic dumper. */
-void ga10b_dump_inst_block_at(const char *tag, uint64_t inst_phys);
-
-/* #834: write the channel's inst block phys into `gr_fecs_new_ctx_r()`
- * (0x00409b04) so FECS treats it as the "next" channel to load on
- * any subsequent ctxsw. Companion shell verb: `nvgpu fecs-newctx`.
- * Returns 0 on success, -1 if `inst_block_phys` is zero or not
- * page-aligned. */
-int ga10b_fecs_set_new_ctx(uint64_t inst_block_phys);
-
-/* #844 probe: force `gr_fecs_current_ctx_r()` (0x00409b00) to point
- * at our inherited channel's inst block, displacing whatever Linux
- * left there pre-kexec. Hypothesis: the per-boot variance of
- * mb6=0x21 / mb6=0x5a on first compute ctxsw comes from FECS trying
- * to *save* the stale Linux current-ctx before loading ours; if we
- * tell FECS "your current ctx is already OUR channel", the save
- * phase is a no-op and only the load phase runs.
- *
- * Differs from `ga10b_fecs_set_new_ctx` in writing 0x409b00
- * (CURRENT_CTX) directly rather than 0x409b04 (NEW_CTX) — gm20b's
- * `bind_instblk` sequence (`~/slmos-ref/nvidia/nvgpu-gr-falcon-
- * gm20b-fusa.c:145-200`) writes both, but the arbiter dance between
- * the two doesn't have ga10b register equivalents in nvgpu
- * (`bind_instblk = NULL` on ga10b — `~/slmos-ref/nvidia/nvgpu-hal-
- * init-hal_ga10b.c:792`), so we just write current_ctx directly.
- *
- * Returns 0 on success, -1 if `inst_block_phys` is zero or not
- * page-aligned. Companion shell verb: `nvgpu fecs-forcectx`. */
-int ga10b_fecs_force_current_ctx(uint64_t inst_block_phys);
-
-/* #834: submit a FECS method via the standard data+push protocol.
- * Clears mailbox 0, writes method data + push address, polls mb0
- * for `expected_mb0` (typically `gr_fecs_ctxsw_mailbox_value_pass_v`
- * = 0x1). Returns 0 on PASS, -1 on TIMEOUT / FAIL. */
-int ga10b_fecs_method_push(uint32_t method_addr, uint32_t method_data,
-                           uint32_t expected_mb0);
+/* True when [phys, phys + bytes) lies in Jetson DRAM that the VMM maps
+ * (0x80000000..0x240000000, minus the OP-TEE carveout), so the caller
+ * may dereference it. Moved from the removed ga10b_gmmu.c (#1252). */
+bool ga10b_phys_in_dram(uint64_t phys, size_t bytes);
 
 /* Phase 7: Submit host-family SEMAPHORE_RELEASE as smoke test.
  * Returns 0 iff the semaphore is observed at its target VA within
@@ -350,7 +259,7 @@ int ga10b_bringup_smoke_test(struct ga10b_bringup *b);
 
 /* Phase 7 (compute variant): submit AMPERE_COMPUTE_B-class
  * SEMAPHORE_RELEASE. Same success criterion. Validates that the GR
- * engine's compute pipeline accepts method dispatch on the inherited
+ * engine's compute pipeline accepts method dispatch on the installed
  * channel — a prerequisite for future QMD-based compute kernel
  * dispatch. Unblocked by PR #295 (method-header encoding fix); the
  * earlier MME_FE1 blocker (#291) was a symptom of the broken
@@ -484,13 +393,13 @@ uint32_t ga10b_build_compute_drain_sema_release_pushbuffer(uint32_t *pb,
                                                            uint64_t sem_gpu_va,
                                                            uint32_t payload);
 
-/* Submit a prebuilt pushbuffer through the inherited channel and poll
+/* Submit a prebuilt pushbuffer through the installed channel and poll
  * the semaphore at `poll_phys` for `expected_payload`. Drives the
  * full GPFIFO + USERD + doorbell sequence and polls the semaphore
  * for up to 2 seconds.
  *
  *   `b`                 - bringup state (must be advanced past PMU_UP /
- *                         ENGINES_READY, i.e. inherit + channel done)
+ *                         ENGINES_READY, i.e. a channel installed)
  *   `pb_buf, pb_dwords` - the prebuilt pushbuffer
  *   `poll_phys`         - identity-mapped phys of a u32 the GPU will
  *                         write `expected_payload` to when the
@@ -665,10 +574,12 @@ uint32_t ga10b_build_launch_kernel_with_sema_pushbuffer(uint32_t *pb,
 
 /* Phase 8: launch a pre-uploaded compute kernel.
  *
- * Requires a v3 channel handoff (shader / QMD / output pre-populated
- * by scripts/gpu-kernel-launch.c --preserve-for-kexec). Zeros the
- * output buffer, posts the launch pushbuffer, rings the doorbell,
- * and polls output_phys for GA10B_SMOKETEST_SEM_PAYLOAD.
+ * A v7 handoff (the cold channel's pipelines) dispatches its pipeline
+ * ops. Otherwise it needs a v3 channel handoff with shader / QMD /
+ * output pre-populated: it zeros the output buffer, posts the launch
+ * pushbuffer, rings the doorbell, and polls output_phys for
+ * GA10B_SMOKETEST_SEM_PAYLOAD. (The v5/v6 multi-op path for handoffs
+ * a Linux launcher wrote went with Jetson kexec boot, #1252.)
  *
  * Returns 0 iff the kernel output reads back as the expected
  * payload. Returns -1 if:
@@ -677,9 +588,7 @@ uint32_t ga10b_build_launch_kernel_with_sema_pushbuffer(uint32_t *pb,
  *     Phase 8 needs the v3 kernel-state extension);
  *   - `g_handoff.qmd_gpu_va` or `g_handoff.output_phys` is zero
  *     (v3 handoff is present but its kernel-launch fields were
- *     never populated — the helper was run without
- *     --preserve-for-kexec, or the kernel pre-kexec run failed
- *     before the handoff write);
+ *     never populated);
  *   - the payload does not land at `output_phys` within the
  *     2 s poll timeout.
  * On payload-timeout the shared submit helper logs whether PBDMA
@@ -688,7 +597,7 @@ uint32_t ga10b_build_launch_kernel_with_sema_pushbuffer(uint32_t *pb,
 int ga10b_bringup_launch_kernel(struct ga10b_bringup *b);
 
 /* Inline dispatcher: fire a caller-supplied N-element ops_v7 array
- * through the inherited channel's QMD pool / pushbuffer / GPFIFO /
+ * through the installed channel's QMD pool / pushbuffer / GPFIFO /
  * semaphore. The original `ga10b_dispatch_v7_pipeline` (private)
  * is now a thin wrapper that reads ops from `g_handoff` and calls
  * this — extracted so `slm_oplib_dispatch` (#714) can fire ops
@@ -702,8 +611,9 @@ int ga10b_dispatch_v7_pipeline_inline(struct ga10b_bringup *b,
                                        uint32_t n);
 
 /*
- * Top-level runner. Walks phases 1–7 in order and returns 0 iff the
- * smoke test passes. Equivalent to gsp_init() for the nvgpu path.
+ * Top-level runner. Walks phases 1–5 in order, then stops at phase 6
+ * with -1: channels come from the cold bring-up (`nvgpu cold`), not
+ * from this runner (the Linux-handoff channel step was removed, #1252).
  */
 int ga10b_bringup_run(struct ga10b_bringup *b);
 
@@ -733,7 +643,7 @@ int ga10b_bringup_read_pipeline_output(struct ga10b_bringup *b,
  * Write `bytes` from caller memory into the GPU's input buffer at the
  * v6 handoff's `input_buf_phys`. Used to swap the model's input tensor
  * at runtime — e.g. classify a different MNIST digit image without
- * re-running the launcher pre-kexec.
+ * rebuilding the pipeline.
  *
  * Cache-clean is issued after the memcpy so the GPU sees the fresh
  * data on the next dispatch. The caller passes `cap` bytes; the

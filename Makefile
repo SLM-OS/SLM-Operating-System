@@ -173,12 +173,12 @@ endif
 
 # Optional escape hatch for kernel-oriented CMake cache entries that do
 # not yet have first-class Make variables. Intended for bring-up /
-# one-shot diagnostics such as `-DJETSON_XHCI_REBOOT_ON_NOOP=ON`.
+# one-shot diagnostics such as `-DJETSON_EL1_SMOKE=ON`.
 #
 # Example:
 #   make kernel-clean
 #   make kernel PLATFORM=JETSON_ORIN_NANO \
-#       EXTRA_KERNEL_CMAKE_ARGS=-DJETSON_XHCI_REBOOT_ON_NOOP=ON
+#       EXTRA_KERNEL_CMAKE_ARGS=-DJETSON_EL1_SMOKE=ON
 #
 # `slm gpu golden` (#475) is built the same way, with
 # EXTRA_KERNEL_CMAKE_ARGS=-DSLM_GPU_GOLDEN=ON (embeds about 790 KB of
@@ -1145,8 +1145,6 @@ test-ga10b-bringup:
 	    -o build/host-tools/test_ga10b_bringup \
 	    host-tools/gsp-harness/test_ga10b_bringup.c \
 	    kernel/gpu/nvidia/ga10b_bringup.c \
-	    kernel/gpu/nvidia/ga10b_handoff_reserve.c \
-	    kernel/gpu/nvidia/ga10b_gmmu_enum.c \
 	    kernel/gpu/nvidia/ga10b_qmd.c \
 	    kernel/gpu/nvidia/falcon.c \
 	    kernel/gpu/nvidia/gsp.c
@@ -1683,14 +1681,14 @@ TIDY_WIDE_MAKE_ARGS = $(if $(filter X86_64,$(PLATFORM)),,NET_SSHD=ON NET_SSHD_AU
 	HAILO_WIRE_DEBUG=ON AI_SCHED=ON AI_WEIGHTS=real
 TIDY_WIDE_CMAKE_ARGS = -DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON -DSECONDARY_PREEMPT=OFF \
 	-DJETSON_HW_TICK=OFF \
-	-DJETSON_XHCI_REBOOT_ON_NOOP=ON -DNET_TELEMETRYD_AUTOSTART=ON -DSLM_GPU_GOLDEN=ON \
+	-DNET_TELEMETRYD_AUTOSTART=ON -DSLM_GPU_GOLDEN=ON \
 	-DSLM_REAL_GOLDEN=ON -DNET_IPERF3D_AUTOSTART=ON
 TIDY_WIDE_CFLAGS = -DJETSON_REBOOT_CHECKPOINT -DHAILO_HYP_A_RPC
 # Defines each wide database must contain, because CMake can silently drop an
 # option: on Pi 5, COOP_PREEMPT also needs PI5_COOP_PREEMPT. The check fails if
 # one is missing.
 TIDY_WIDE_DEFINES = HAILO_WIRE_DEBUG SLMOS_AI_WEIGHTS_REAL CONFIG_AI_SCHEDULER \
-	JETSON_XHCI_REBOOT_ON_NOOP NET_TELEMETRYD_AUTOSTART NET_IPERF3D_AUTOSTART SLM_GPU_GOLDEN \
+	NET_TELEMETRYD_AUTOSTART NET_IPERF3D_AUTOSTART SLM_GPU_GOLDEN \
 	SLM_REAL_GOLDEN JETSON_REBOOT_CHECKPOINT HAILO_HYP_A_RPC
 TIDY_WIDE_SSH_DEFINES = NET_SSHD NET_SSHD_AUTOSTART
 TIDY_WIDE_DEFINES_QEMU_VIRT = $(TIDY_WIDE_DEFINES) $(TIDY_WIDE_SSH_DEFINES)
@@ -1784,6 +1782,13 @@ check-cam-i2c-cold-order:
 	@python3 scripts/check-cam-i2c-cold-order.py kernel/src/main.c --cold kernel/drivers/i2c/i2c_tegra_cold.c --imx219 kernel/drivers/camera/imx219.c
 	@out="$$(bash scripts/tests/test-check-cam-i2c-cold-order.sh 2>&1)" || { echo "$$out"; exit 1; }
 
+# #1252: Jetson boots UEFI-direct only; kernel_main refuses any other
+# entry right after uart_init(), before dtb_parse and every init stage.
+.PHONY: check-jetson-entry-order
+check-jetson-entry-order:
+	@python3 scripts/check-jetson-entry-order.py kernel/src/main.c
+	@out="$$(bash scripts/tests/test-check-jetson-entry-order.sh 2>&1)" || { echo "$$out"; exit 1; }
+
 # #1235: every IMX219 sensor-state change reaches the capture session
 # through the register funnel, under the session lock, so a capture
 # after a stream-off restarts streaming.
@@ -1820,7 +1825,7 @@ check-nic25-wiring:
 	@out="$$(bash scripts/tests/test-check-nic25-wiring.sh 2>&1)" || { echo "$$out"; exit 1; }
 
 .PHONY: test
-test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-cam-i2c-cold-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
+test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-cam-i2c-cold-order check-jetson-entry-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
 	@echo "Running kernel tests..."
 	@rm -f $(TEST_OUTPUT)
 ifeq ($(PLATFORM),X86_64)

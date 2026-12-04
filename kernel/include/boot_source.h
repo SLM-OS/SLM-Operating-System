@@ -1,24 +1,29 @@
 /*
  * boot_source.h - How SLM-OS was entered (#26).
  *
- * Jetson can start SLM-OS two ways:
- *   - kexec from Linux: Linux has already powered, clocked and
- *     configured peripherals (XUSB, PCIe, GPU channels, camera RCE),
- *     and several drivers inherit that state.
- *   - UEFI-direct: the firmware launches slmos.bin as an EFI
- *     application. Nothing beyond what UEFI needed for itself has been
- *     initialised, and UEFI shuts its own devices down in
- *     ExitBootServices.
+ * Jetson boots one way: UEFI-direct. The firmware launches slmos.bin
+ * as an EFI application. Nothing beyond what UEFI needed for itself has
+ * been initialised, and UEFI shuts its own devices down in
+ * ExitBootServices, so every driver brings its hardware up from cold
+ * (XUSB via xusb_t234_cold.c #1084, PCIe C8 #25, cam_i2c #1235, the
+ * GPU via ga10b_cold.c #1088). Until the kexec sunset (#1252, ADR 0018)
+ * Jetson could also be entered by kexec from Linux, with peripherals
+ * that Linux had left powered; that path is gone, and kernel_main now
+ * refuses any Jetson entry other than UEFI (boot_entry_supported()
+ * below) before it touches any other hardware.
  *
- * Drivers that depend on Linux-inherited state must not touch their
- * hardware after a UEFI-direct boot unless they first bring it up
- * themselves (xhci_init does, via xusb_t234_cold.c, #1084): on Tegra234 an access to an
- * unpowered block is answered with an external abort that BL31 turns
- * into "Unhandled Exception in EL3", stopping the board. The power and
- * clock state can't be asked of BPMP instead — its MRQ_PG / MRQ_CLK
- * state queries report SLM-OS's own requests, not the physical state,
- * and read "off" even for XUSB that Linux left running (measured on
- * jetson-nano-2, 2026-11-03).
+ * On Tegra234 an access to an unpowered block is answered with an
+ * external abort that BL31 turns into "Unhandled Exception in EL3",
+ * stopping the board, so a driver must not touch its hardware before
+ * bringing it up. The power and clock state can't be asked of BPMP
+ * instead: its MRQ_PG / MRQ_CLK state queries report SLM-OS's own
+ * requests, not the physical state, and read "off" even for XUSB that
+ * Linux left running (measured on jetson-nano-2, 2026-11-03).
+ *
+ * On every other platform the record is DIRECT (QEMU -kernel, the Pi 5
+ * firmware, x86-64 Multiboot2 and the x86 kexec lab harness) or UEFI
+ * (QEMU's UEFI path). The QEMU suites use DIRECT to exercise the
+ * "not a UEFI boot" arms of the Jetson drivers' guards.
  *
  * The record lives in .data, not .bss: efi_stub_entry() writes it
  * before boot.S copies the image (code + .data) to the link address,
@@ -32,7 +37,8 @@
 
 enum boot_source {
     /* Loaded directly at the link address: QEMU -kernel, Pi 5
-     * firmware, kexec from Linux, multiboot2. The default. */
+     * firmware, x86-64 multiboot2 (and the x86 kexec lab harness).
+     * The default. Refused on Jetson (boot_entry_supported()). */
     BOOT_SOURCE_DIRECT = 1,
     /* Launched as a UEFI application (efi_stub_entry ran). */
     BOOT_SOURCE_UEFI   = 2,
@@ -98,7 +104,7 @@ extern volatile uint64_t slmos_efi_stub_marker;
  * SoC reset) at the UEFI stub's entry, right after ExitBootServices, and
  * at kernel_main's entry. Defined in main.c with the value 1 ("not
  * recorded"; also keeps them in .data so the stub's writes survive the
- * relocation copy). The kexec path leaves the two stub stamps at 1.
+ * relocation copy). A DIRECT boot leaves the two stub stamps at 1.
  */
 extern volatile uint64_t slmos_ts_efi_entry;
 extern volatile uint64_t slmos_ts_efi_exit;

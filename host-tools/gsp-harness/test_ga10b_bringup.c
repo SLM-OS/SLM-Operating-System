@@ -43,9 +43,6 @@
 #include "../../kernel/gpu/nvidia/falcon.h"
 #include "../../kernel/gpu/nvidia/ga10b_bringup.h"
 #include "../../kernel/gpu/nvidia/ga10b_channel_handoff.h"
-#include "../../kernel/gpu/nvidia/ga10b_gmmu.h"
-#include "../../kernel/gpu/nvidia/ga10b_gmmu_decode.h"
-#include "../../kernel/gpu/nvidia/ga10b_handoff_reserve.h"
 #include "../../kernel/gpu/nvidia/ga10b_qmd.h"
 #include "../../kernel/gpu/nvidia/gsp.h"
 #include "../../kernel/include/ga10b_qmd_selftest_reference.h"
@@ -76,71 +73,9 @@ void uart_printf(const char *fmt, ...)
     va_end(ap);
 }
 
-/* ga10b_phys_in_dram lives in ga10b_gmmu.c, which isn't part of this
- * harness's link set. Test buffers are heap-allocated so a real
- * Jetson DRAM-range check (0x80000000..0x280000000, minus OP-TEE)
- * would reject every test phys. Stub it to always-true: callers
- * downstream are dump helpers that just memcpy/print the buffer,
- * and the harness controls every phys it passes them. */
-bool ga10b_phys_in_dram(uint64_t phys, size_t bytes)
-{
-    (void)phys; (void)bytes;
-    return true;
-}
-
-/* pmm_user_reserve_add / ga10b_gmmu_walk are called by
- * ga10b_handoff_reserve.c (#1029 reserve-all-kinds tests). Record
- * every reserve so tests can assert exactly which pages were pinned;
- * the walk stub is only reached for per-op shaders without a
- * published shader_phys, which the fixtures never plant. */
-#define TEST_MAX_RESERVES 256
-static struct { uint64_t phys, size; } g_reserves[TEST_MAX_RESERVES];
-static size_t g_n_reserves;
-
-int pmm_user_reserve_add(uint64_t phys, uint64_t size)
-{
-    if (size == 0 || g_n_reserves >= TEST_MAX_RESERVES) return -1;
-    g_reserves[g_n_reserves].phys = phys;
-    g_reserves[g_n_reserves].size = size;
-    g_n_reserves++;
-    return 0;
-}
-
-static unsigned g_gmmu_walk_calls;
-int ga10b_gmmu_walk(uint64_t inst_block_phys, uint64_t gpu_va,
-                    struct ga10b_gmmu_walk_result *result)
-{
-    (void)inst_block_phys; (void)gpu_va;
-    g_gmmu_walk_calls++;
-    memset(result, 0, sizeof(*result));
-    result->status = GA10B_GMMU_WALK_BAD_INST;
-    return -1;
-}
-
-/* Fake physical memory for the channel-VM reserve walk (#1029). A
- * test maps [g_fake_phys_base, +g_fake_phys_size) onto a host buffer;
- * every other phys reads 0, which decodes as invalid at every GMMU
- * level — so fixtures that plant handoffs with made-up inst-block
- * addresses simply get no VM reservation. */
-static uint8_t *g_fake_phys_mem;
-static uint64_t g_fake_phys_base, g_fake_phys_size;
-
-uint64_t ga10b_test_phys_read64(uint64_t phys)
-{
-    if (g_fake_phys_mem == NULL || phys < g_fake_phys_base ||
-        phys + 8 > g_fake_phys_base + g_fake_phys_size) {
-        return 0;
-    }
-    uint64_t v;
-    memcpy(&v, g_fake_phys_mem + (phys - g_fake_phys_base), sizeof(v));
-    return v;
-}
-
 /* Symbols ga10b_bringup.c references that live in TUs outside this
- * harness's link set (kernel timer driver, ga10b_gmmu.c). The timer
- * pair is a real monotonic clock so timer_busy_wait_us-based polls
- * terminate; the GMMU entry points are dump/recovery helpers the
- * tests never drive, stubbed as no-op / failure. */
+ * harness's link set (the kernel timer driver). The timer pair is a
+ * real monotonic clock so timer_busy_wait_us-based polls terminate. */
 #include <time.h>
 uint64_t timer_get_frequency(void) { return 1000000000ULL; }
 uint64_t timer_get_count(void)
@@ -148,15 +83,6 @@ uint64_t timer_get_count(void)
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
-}
-int ga10b_gmmu_force_ctx_reload(const struct ga10b_channel_handoff *h)
-{
-    (void)h;
-    return -1;
-}
-void ga10b_gmmu_dump_chram_runlist(const struct ga10b_channel_handoff *h)
-{
-    (void)h;
 }
 
 static int failures;
@@ -671,7 +597,6 @@ static void test_phases_reject_wrong_state(void)
     REQUIRE_EQ(ga10b_bringup_gpccs(&b), -1);
     REQUIRE_EQ(ga10b_bringup_pmu(&b),   -1);
     REQUIRE_EQ(ga10b_bringup_address_space(&b), -1);
-    REQUIRE_EQ(ga10b_bringup_channel(&b), -1);
     REQUIRE_EQ(ga10b_bringup_smoke_test(&b), -1);
     /* smoke_test_compute + launch_kernel also reject the pre-channel
      * state — both need CHANNEL_OPEN or METHOD_ACCEPTED before
@@ -691,7 +616,6 @@ static void test_phases_reject_null_bringup(void)
     REQUIRE_EQ(ga10b_bringup_gpccs(NULL),               -1);
     REQUIRE_EQ(ga10b_bringup_pmu(NULL),                 -1);
     REQUIRE_EQ(ga10b_bringup_address_space(NULL),       -1);
-    REQUIRE_EQ(ga10b_bringup_channel(NULL),             -1);
     REQUIRE_EQ(ga10b_bringup_smoke_test(NULL),          -1);
     REQUIRE_EQ(ga10b_bringup_smoke_test_compute(NULL),  -1);
     REQUIRE_EQ(ga10b_bringup_launch_kernel(NULL),       -1);
@@ -889,23 +813,22 @@ static void test_pmu_is_noop(void)
  * wrong-state rejection.
  * ====================================================================== */
 
-/* Drive to PMU_UP via inherit so phase 5 precondition holds. */
-static void drive_to_pmu_up_via_inherit(struct ga10b_bringup *b)
+/* Put `b` at PMU_UP so the phase 5 precondition holds. (This used
+ * the kexec inherit step, removed with Jetson kexec boot, #1252;
+ * phases 1-4 have their own chain test.) */
+static void drive_to_pmu_up(struct ga10b_bringup *b)
 {
     mock_reset();
-    /* Simulate Linux's post-boot state for inherit. */
-    g_gsp.hwcfg2 = FAKE_HWCFG2_IDLE;  /* bit 13 = 0 */
-    g_gr.fecs_mbox0  = 0x1u;
-    g_gr.gpccs_mbox0 = 0x1u;
-    REQUIRE_EQ(ga10b_bringup_inherit(b), 0);
-    REQUIRE_EQ(b->state, GA10B_BRINGUP_PMU_UP);
+    firmware_fill_patterns();
+    REQUIRE_EQ(ga10b_bringup_prepare(b), 0);
+    b->state = GA10B_BRINGUP_PMU_UP;
 }
 
 static void test_fecs_method_gateway_happy_path(void)
 {
     printf("== test_fecs_method_gateway_happy_path ==\n");
     struct ga10b_bringup b;
-    drive_to_pmu_up_via_inherit(&b);
+    drive_to_pmu_up(&b);
 
     /* method_auto_respond=true, method_result=0x7d500 from mock_reset */
     int rc = ga10b_bringup_address_space(&b);
@@ -923,7 +846,7 @@ static void test_fecs_method_gateway_timeout(void)
 {
     printf("== test_fecs_method_gateway_timeout ==\n");
     struct ga10b_bringup b;
-    drive_to_pmu_up_via_inherit(&b);
+    drive_to_pmu_up(&b);
 
     /* Disable auto-respond so mailbox stays 0 → timeout. */
     g_gr.method_auto_respond = false;
@@ -936,7 +859,7 @@ static void test_fecs_method_gateway_rejects_null_sentinel(void)
 {
     printf("== test_fecs_method_gateway_rejects_null_sentinel ==\n");
     struct ga10b_bringup b;
-    drive_to_pmu_up_via_inherit(&b);
+    drive_to_pmu_up(&b);
 
     /* FECS echoes back the null sentinel instead of a real size. */
     g_gr.method_result = 0xDEADCA11u;
@@ -2246,182 +2169,6 @@ static void test_next_gp_put_wraps_at_ring_boundary(void)
 }
 
 /* ======================================================================
- * #1029: whole-VM enumeration + channel-VM boot reserve
- * ====================================================================== */
-
-/* Fake phys window the GMMU fixtures build page tables in. */
-#define VM_FAKE_BASE  0x1a0000000ULL
-#define VM_FAKE_PAGES 16u
-
-static uint64_t *vm_fake_table(unsigned page)
-{
-    return (uint64_t *)(void *)(g_fake_phys_mem + (size_t)page * 4096u);
-}
-
-static uint64_t vm_fake_phys(unsigned page)
-{
-    return VM_FAKE_BASE + (uint64_t)page * 4096u;
-}
-
-/* Entry encoders — inverses of ga10b_gmmu_decode.h (aperture 6 =
- * sys_mem_ncoh, as nvgpu writes on Tegra). */
-static uint64_t enc_pde(uint64_t phys)
-{
-    return (((phys >> 12) & 0xffffffULL) << 8) |
-           (((phys >> 36) & 0xffffffULL) << 32) | (6ULL << 1);
-}
-static uint64_t enc_dual_big(uint64_t phys)
-{
-    return (((phys >> 8) & 0x0fffffffULL) << 4) |
-           (((phys >> 36) & 0xffULL) << 32) | 6ULL;
-}
-static uint64_t enc_dual_small(uint64_t phys)
-{
-    return (((phys >> 12) & 0xffffffULL) << 8) | (6ULL << 1);
-}
-static uint64_t enc_pte(uint64_t phys)
-{
-    return (((phys >> 12) & 0xffffffULL) << 8) |
-           (((phys >> 36) & 0xffffffULL) << 32) | (6ULL << 1) | 1ULL;
-}
-
-static void vm_fake_reset(void)
-{
-    if (g_fake_phys_mem == NULL) {
-        g_fake_phys_mem = calloc(VM_FAKE_PAGES, 4096u);
-    }
-    memset(g_fake_phys_mem, 0, (size_t)VM_FAKE_PAGES * 4096u);
-    g_fake_phys_base = VM_FAKE_BASE;
-    g_fake_phys_size = (uint64_t)VM_FAKE_PAGES * 4096u;
-}
-
-/* Page layout: 0 = inst block, 1 = PDB/PDE3, 2 = PDE2, 3 = PDE1,
- * 4 = PDE0, 5 = big-page PTE table, 6 = small-page PTE table.
- *
- *   PDE3[0] → PDE2[0] → PDE1[1] (VA 512 MB) → PDE0[2] (+4 MB):
- *     big half   → big PT:   PTE[3] → 0x170000000, PTE[4] → 0x170010000
- *     small half → small PT: PTE[0] → 0x171000000, PTE[1] → 0x171001000,
- *                            PTE[7] → 0x172000000
- *
- * Returns the inst block's fake phys. */
-#define VM_VA_BASE ((1ULL << GA10B_PDE1_VA_LO) + (2ULL << GA10B_PDE0_VA_LO))
-static uint64_t vm_build_tree(void)
-{
-    vm_fake_reset();
-    uint64_t pdb = vm_fake_phys(1);
-    uint32_t lo = (uint32_t)(pdb & 0xfffff000u) | (3u << 1); /* sys_ncoh */
-    uint32_t hi = (uint32_t)(pdb >> 32);
-    memcpy(g_fake_phys_mem + INST_BLOCK_PDB_LO_BYTE_OFFSET, &lo, 4);
-    memcpy(g_fake_phys_mem + INST_BLOCK_PDB_HI_BYTE_OFFSET, &hi, 4);
-
-    vm_fake_table(1)[0] = enc_pde(vm_fake_phys(2));
-    vm_fake_table(2)[0] = enc_pde(vm_fake_phys(3));
-    vm_fake_table(3)[1] = enc_pde(vm_fake_phys(4));
-    vm_fake_table(4)[2 * 2 + 0] = enc_dual_big(vm_fake_phys(5));
-    vm_fake_table(4)[2 * 2 + 1] = enc_dual_small(vm_fake_phys(6));
-    vm_fake_table(5)[3] = enc_pte(0x170000000ULL);
-    vm_fake_table(5)[4] = enc_pte(0x170010000ULL);
-    vm_fake_table(6)[0] = enc_pte(0x171000000ULL);
-    vm_fake_table(6)[1] = enc_pte(0x171001000ULL);
-    vm_fake_table(6)[7] = enc_pte(0x172000000ULL);
-    return vm_fake_phys(0);
-}
-
-#define VM_MAX_VISITS 32
-struct vm_visit_log {
-    unsigned n;
-    struct { int kind; uint64_t va, phys, bytes; } v[VM_MAX_VISITS];
-};
-
-static void vm_log_visit(void *ctx, enum ga10b_gmmu_page_kind kind,
-                         uint64_t gpu_va, uint64_t phys, uint64_t bytes)
-{
-    struct vm_visit_log *log = ctx;
-    if (log->n < VM_MAX_VISITS) {
-        log->v[log->n].kind  = (int)kind;
-        log->v[log->n].va    = gpu_va;
-        log->v[log->n].phys  = phys;
-        log->v[log->n].bytes = bytes;
-    }
-    log->n++;
-}
-
-static void test_gmmu_enum_visits_every_table_and_leaf(void)
-{
-    printf("== test_gmmu_enum_visits_every_table_and_leaf ==\n");
-    uint64_t inst = vm_build_tree();
-    struct vm_visit_log log = {0};
-    int rc = ga10b_gmmu_enum_pages(inst, ga10b_test_phys_read64,
-                                   vm_log_visit, &log);
-    REQUIRE_EQ(rc, 11);       /* 6 tables + 5 leaves */
-    REQUIRE_EQ(log.n, 11u);
-
-    /* VA order: PDB, PDE2, PDE1, PDE0, big PT + its leaves, then the
-     * small PT + its leaves. */
-    const struct { int kind; uint64_t va, phys, bytes; } want[11] = {
-        { GA10B_GMMU_PAGE_TABLE, 0, vm_fake_phys(1), 4u * 8u },
-        { GA10B_GMMU_PAGE_TABLE, 0, vm_fake_phys(2), 512u * 8u },
-        { GA10B_GMMU_PAGE_TABLE, 0, vm_fake_phys(3), 512u * 8u },
-        { GA10B_GMMU_PAGE_TABLE, 0, vm_fake_phys(4), 256u * 16u },
-        { GA10B_GMMU_PAGE_TABLE, 0, vm_fake_phys(5), 32u * 8u },
-        { GA10B_GMMU_PAGE_LEAF, VM_VA_BASE + 3 * 0x10000ULL,
-          0x170000000ULL, 0x10000 },
-        { GA10B_GMMU_PAGE_LEAF, VM_VA_BASE + 4 * 0x10000ULL,
-          0x170010000ULL, 0x10000 },
-        { GA10B_GMMU_PAGE_TABLE, 0, vm_fake_phys(6), 512u * 8u },
-        { GA10B_GMMU_PAGE_LEAF, VM_VA_BASE, 0x171000000ULL, 0x1000 },
-        { GA10B_GMMU_PAGE_LEAF, VM_VA_BASE + 0x1000ULL,
-          0x171001000ULL, 0x1000 },
-        { GA10B_GMMU_PAGE_LEAF, VM_VA_BASE + 7 * 0x1000ULL,
-          0x172000000ULL, 0x1000 },
-    };
-    for (unsigned i = 0; i < 11u; i++) {
-        REQUIRE_EQ(log.v[i].kind, want[i].kind);
-        REQUIRE_EQ(log.v[i].va, want[i].va);
-        REQUIRE_EQ(log.v[i].phys, want[i].phys);
-        REQUIRE_EQ(log.v[i].bytes, want[i].bytes);
-    }
-}
-
-static void test_gmmu_enum_rejects_invalid_pdb(void)
-{
-    printf("== test_gmmu_enum_rejects_invalid_pdb ==\n");
-    vm_fake_reset();  /* inst block all zero: PDB target 0 */
-    struct vm_visit_log log = {0};
-    REQUIRE_EQ(ga10b_gmmu_enum_pages(vm_fake_phys(0), ga10b_test_phys_read64,
-                                     vm_log_visit, &log), -1);
-    REQUIRE_EQ(log.n, 0u);
-    REQUIRE_EQ(ga10b_gmmu_enum_pages(0, ga10b_test_phys_read64,
-                                     vm_log_visit, &log), -1);
-}
-
-static void vm_count_visit(void *ctx, enum ga10b_gmmu_page_kind kind,
-                           uint64_t gpu_va, uint64_t phys, uint64_t bytes)
-{
-    (void)kind; (void)gpu_va; (void)phys; (void)bytes;
-    (*(unsigned *)ctx)++;
-}
-
-/* A corrupt tree whose PDE1 entries all point at one PDE0 table (and
- * its entries at one PT) would fan out to ~130k table visits; the
- * budget must cut it off. */
-static void test_gmmu_enum_table_budget_stops_fanout(void)
-{
-    printf("== test_gmmu_enum_table_budget_stops_fanout ==\n");
-    vm_build_tree();
-    for (unsigned i = 0; i < 512u; i++) {
-        vm_fake_table(3)[i] = enc_pde(vm_fake_phys(4));
-    }
-    for (unsigned i = 0; i < 256u; i++) {
-        vm_fake_table(4)[2 * i + 1] = enc_dual_small(vm_fake_phys(6));
-    }
-    unsigned visits = 0;
-    REQUIRE_EQ(ga10b_gmmu_enum_pages(vm_fake_phys(0), ga10b_test_phys_read64,
-                                     vm_count_visit, &visits), -2);
-    REQUIRE(visits > 0u);
-}
-
-/* ======================================================================
  * Pipeline poll-match predicate (ga10b_channel_handoff.h
  * `ga10b_poll_match`). Used by both the kernel-side
  * ga10b_submit_and_poll and the Linux launcher's gpu_submit_and_poll.
@@ -3187,12 +2934,13 @@ static void test_qmd_set_bits_rejects_inverted_range(void)
  * AAAA on jetson-nano-2) showed the post-launch site is necessary
  * AND sufficient — every passing subset includes it; pre-launch
  * without set_input actually wedged the channel. PR #727 dropped
- * the redundant set_input + pre-launch evicts; only the inherit
- * call (`ga10b_bringup_inherit`, #596 race) and the per-dispatch
- * post-launch call (`ga10b_bringup_read_pipeline_output`) remain.
+ * the redundant set_input + pre-launch evicts; the inherit call
+ * (`ga10b_bringup_inherit`, #596 race) went with Jetson kexec boot
+ * (#1252), so only the per-dispatch post-launch call
+ * (`ga10b_bringup_read_pipeline_output`) remains.
  *
  * This test scans the source text and pins the call-site count at
- * exactly two. A future PR that re-adds an evict at set_input or
+ * exactly one. A future PR that re-adds an evict at set_input or
  * pre-launch (or anywhere else) will fail at build-time, not at
  * hardware-debug-time — same spirit as
  * `test_launch_kernel_pb_uses_ampere_pcas2_b`.
@@ -3234,11 +2982,10 @@ static void test_l2_evict_call_sites_pinned_to_minimal(void)
 {
     printf("== test_l2_evict_call_sites_pinned_to_minimal ==\n");
 
-    /* Expected sites in ga10b_bringup.c:
-     *   1. `ga10b_bringup_inherit` — post-kexec L2 evict (#596 race)
-     *   2. `ga10b_bringup_read_pipeline_output` — per-dispatch
-     *      post-launch coherency (#715 / #722, narrowed by #723) */
-    REQUIRE_EQ(count_l2_evict_call_sites("kernel/gpu/nvidia/ga10b_bringup.c"), 2);
+    /* Expected site in ga10b_bringup.c:
+     *   `ga10b_bringup_read_pipeline_output` — per-dispatch
+     *   post-launch coherency (#715 / #722, narrowed by #723) */
+    REQUIRE_EQ(count_l2_evict_call_sites("kernel/gpu/nvidia/ga10b_bringup.c"), 1);
 
     /* And one in slm_oplib_dispatch: the operator library reads its
      * output from the scratch slots without going through
@@ -3250,12 +2997,11 @@ static void test_l2_evict_call_sites_pinned_to_minimal(void)
 
 /* #1092: the v7 dispatch path runs with IRQs masked under the dispatch
  * lock, and every v7 dispatch (MNIST, and every kind on the cold
- * channel) goes through the #844 FECS recovery and the op dump. Their
- * unconditional UART lines cost ~146 ms per dispatch at 115200 baud
- * (MNIST went 146 ms -> 0.41 ms once gated). Pin each line to the
- * `gpu debug on` switch: in ga10b_bringup.c it must be a GA10B_DBG,
- * in ga10b_gmmu.c the uart_printf must sit inside an
- * `if (ga10b_dispatch_verbose_get())` opened on the line before. */
+ * channel) goes through the op dump. Its unconditional UART lines cost
+ * ~146 ms per dispatch at 115200 baud (MNIST went 146 ms -> 0.41 ms
+ * once gated). Pin the line to the `gpu debug on` switch: it must be a
+ * GA10B_DBG. (The #844 FECS recovery lines, and the ga10b_gmmu.c ones,
+ * went with Jetson kexec boot, #1252.) */
 static int file_line_matches(const char *path, const char *needle,
                              const char *prev_needle)
 {
@@ -3283,15 +3029,8 @@ static void test_v7_dispatch_trace_lines_are_gated(void)
 {
     printf("== test_v7_dispatch_trace_lines_are_gated ==\n");
     const char *br = "kernel/gpu/nvidia/ga10b_bringup.c";
-    const char *mm = "kernel/gpu/nvidia/ga10b_gmmu.c";
-    REQUIRE_EQ(file_line_matches(br, "GA10B_DBG(\"[GA10B-P8-v7] FECS current_ctx invalidated", NULL), 1);
     REQUIRE_EQ(file_line_matches(br, "GA10B_DBG(\"[GA10B-P8-v7-DBG] ops_v7 array", NULL), 1);
-    REQUIRE_EQ(file_line_matches(br, "uart_printf(\"[GA10B-P8-v7] FECS current_ctx", NULL), 0);
     REQUIRE_EQ(file_line_matches(br, "uart_printf(\"[GA10B-P8-v7-DBG] ops_v7 array", NULL), 0);
-    REQUIRE_EQ(file_line_matches(mm, "uart_printf(\"[rebuild-gmmu] topology",
-                                 "if (ga10b_dispatch_verbose_get())"), 1);
-    REQUIRE_EQ(file_line_matches(mm, "uart_printf(\"[fecs-reload] CHRAM",
-                                 "if (ga10b_dispatch_verbose_get())"), 1);
 }
 
 /* #1145/#1338/#1292: the trailing semaphore of the v7 dispatcher (every
@@ -3435,9 +3174,6 @@ int main(void)
     test_pick_launch_payload_future_version_uses_field();
     test_handoff_validate_v3_accepted();
 
-    test_gmmu_enum_visits_every_table_and_leaf();
-    test_gmmu_enum_rejects_invalid_pdb();
-    test_gmmu_enum_table_budget_stops_fanout();
 
     test_poll_match_exact();
     test_poll_match_any_nonzero();

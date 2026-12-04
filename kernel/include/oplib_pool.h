@@ -22,22 +22,21 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Layout of the helper-staged SASS pool. The Linux-side helper
- * allocates a 1 MB region and maps it into the GA10B channel's
- * GMMU; the pool is divided into 64 KB slots. Slot 0 holds the
- * staged SASS bytes (consumed by `oplib_pool_stage_to_gpu`'s
- * helper-staged fast path); slots 1-3 are scratch I/O buffers
- * carved by the per-op smoke verbs in shell_sys.c:
+/* Layout of the SASS pool. The pool is one physically contiguous
+ * buffer mapped into the GA10B channel's VM, divided into 64 KB
+ * slots (the layout comes from the Linux-side helper of the removed
+ * kexec path, #1252). Slot 0 holds the staged SASS bytes (more than
+ * one slot when the library is larger, #1092); the slots after it are
+ * scratch I/O buffers carved by the per-op smoke verbs in
+ * shell_sys.c:
  *   - rmsnorm: in / gamma / out               (slots 1-3)
  *   - rope:    vec / positions / cos_sin      (slots 1-3)
  *   - smoke EMBEDDING / Q4K_DEQUANT: 2 slots
  *   - smoke SWIGLU / Q4K_DOT:        3 slots
  *   - smoke GQA_ATTN:                4 buffers, packed via sub-
- *     page offsets within slots 1-3 (the helper's 1 MB allocation
- *     may not be physically contiguous past the first few slots —
- *     Linux nvmap can stitch discontiguous pages via GMMU PTEs,
- *     while slm_oplib_dispatch computes phys via
- *     `h->shader_phys + offset` assuming contig).
+ *     page offsets within slots 1-3 (a packing kept from the
+ *     helper's 1 MB allocation, which Linux nvmap could stitch from
+ *     discontiguous pages past the first few slots).
  * The `OPLIB_POOL_MIN_BYTES` threshold guards `h->shader_size` to
  * make sure the helper actually allocated all four slots. */
 #define OPLIB_POOL_SLOT_BYTES   0x10000u           /* 64 KB per slot */
@@ -122,46 +121,32 @@ size_t oplib_pool_blob_size(void);
  *
  * The .incbin blob lives in kernel .rodata, which is CPU-readable but not
  * GPU-readable on Jetson — the GA10B GMMU has its own page tables (the
- * inherited Linux ones, post-kexec) and only sees the VAs Linux/SLM-OS
- * maps for it. `oplib_pool_stage_to_gpu()` copies the SASS region into
- * fresh PMM pages and GMMU-maps them at a dedicated GPU VA range so the
- * dispatcher (B follow-on, #714) can reference any kernel by
+ * cold channel's ga10b_vm) and only sees the VAs SLM-OS maps for it.
+ * `oplib_pool_stage_to_gpu()` copies the SASS region into fresh PMM
+ * pages and maps them at a dedicated GPU VA range so the dispatcher
+ * (B follow-on, #714) can reference any kernel by
  * `(g_sass_pool_gpu_va + entry.sass_offset)`.
  *
- * Staging is Jetson-only (calls into ga10b_gmmu_alloc, which only exists
- * on PLATFORM_JETSON_ORIN_NANO). On other platforms the function is a
- * stub that returns -1 and `slm_oplib_get_sass_gpu_va` always returns
+ * Staging is Jetson-only. On other platforms the function is a stub
+ * that returns -1 and `slm_oplib_get_sass_gpu_va` always returns
  * NOT_AVAILABLE.
  */
 
-/* Stage the SASS region into GPU VA. Allocates PMM pages, copies the
- * region's bytes, GMMU-maps via `ga10b_gmmu_alloc`, caches the resulting
- * base GPU VA.
+/* Stage the SASS region into the cold channel's VM (#1092): routes to
+ * `oplib_pool_stage_with_as(oplib_cold_as())` while
+ * `oplib_cold_active()`. `inst_block_phys` is ignored (kept for the
+ * callers' signature).
  *
- * `inst_block_phys` identifies the GPU channel whose page tables receive
- * the new mapping. Caller obtains it from a real handoff
- * (`ga10b_bringup_handoff()->inst_block_phys`) or via FECS_CURRENT_CTX
- * read-back (`ga10b_gmmu_discover_inst_block_phys()`).
- *
- * Idempotent: a second call with the same (or any) inst_block_phys
- * after a successful first call returns the cached rc without
- * re-allocating. The staging is per-channel today — if a future use
- * case rebinds the channel (different inst block), reset state via a
- * yet-unbuilt `oplib_pool_unstage()` first.
+ * Idempotent: a call after a successful first call returns the cached
+ * rc without re-allocating.
  *
  * Returns:
  *   0 on success (or sass_region_len == 0 stub case — staging is a no-op).
- *   negative on `ga10b_gmmu_alloc` failure or PMM exhaustion.
- *   -1 on Jetson-only-platform stub fallback.
+ *   negative on an allocation/map failure.
+ *   -1 when no SLM-OS channel has the operator library attached
+ *      (oplib_cold_attach), and on non-Jetson platforms.
  */
 int oplib_pool_stage_to_gpu(uint64_t inst_block_phys);
-
-/* #1092: on Jetson, `oplib_pool_stage_to_gpu` routes to the cold
- * channel's address space (and ignores `inst_block_phys`) while
- * `oplib_cold_active()`; it refuses (-1) when the active handoff is a
- * locally built one that the operator library was never attached to,
- * so the Linux-format ga10b_gmmu.c mapper never touches SLM-OS's page
- * tables. */
 
 struct oplib_gpu_as;
 
@@ -174,10 +159,9 @@ struct oplib_gpu_as;
 int oplib_pool_stage_with_as(const struct oplib_gpu_as *as);
 
 /* Base (CPU phys, GPU VA) of the 256 KB scratch-slot pool the per-call
- * dispatchers carve OPLIB_POOL_OFF_SCRATCH0..2 from: the helper-
- * published v4 shader region if the handoff has one (kexec), else the
- * pool `oplib_pool_stage_*` allocated. Returns 0, or -1 when neither
- * exists (not staged). */
+ * dispatchers carve OPLIB_POOL_OFF_SCRATCH0..2 from: the pool
+ * `oplib_pool_stage_*` allocated. Returns 0, or -1 when it doesn't
+ * exist (not staged). */
 int oplib_pool_scratch_base(uint64_t *out_phys, uint64_t *out_gpu_va);
 
 /* Forget the staged pool so the next stage call starts over (the pages
@@ -223,33 +207,22 @@ uint64_t oplib_pool_gpu_va_base(void);
 
 /* Inspector: physical address (CPU side) of the pool's base — i.e.
  * the start of the SASS slot. Returns 0 if the pool isn't staged
- * yet, or if `oplib_pool_stage_to_gpu` took a slow path that
- * couldn't expose contiguous CPU phys (older slow path that
- * allocated non-contig PMM pages — kept as a fallback when the new
- * contig path fails).
+ * yet.
  *
  * Layered with `oplib_pool_gpu_va_base`, this gives the W-series
  * dispatch FFI (#832) a single source of truth for per-call scratch
  * slots: `(base_phys|base_gpu_va) + OPLIB_POOL_OFF_SCRATCH<N>`.
- *
- * Fast path (helper-published v4 shader region exists): returns
- * `h->shader_phys`. Slow path (this PR): returns the
- * `pmm_alloc_pages`-returned contiguous phys.
  */
 uint64_t oplib_pool_base_phys(void);
 
 /* Inspector: 4 KB cbuf page used by `slm_oplib_prepare_dispatch` to
  * stage the per-dispatch cbuf[0] argument layout. Pre-allocated and
- * mapped during `oplib_pool_stage_to_gpu`:
+ * mapped during the pool staging (a 4 KB PMM page mapped into the
+ * channel's VM).
  *
- *   - Fast path: if the helper handoff publishes `h->cbuf_*`,
- *     accessors return those addresses.
- *   - Slow path: oplib_pool allocates a 4 KB PMM page and maps it
- *     into the channel's GMMU via `ga10b_gmmu_map`.
- *
- * Returns 0 if no cbuf is available (helper didn't publish + slow
- * path allocation failed). Callers translate that into a CPU
- * fallback in the dispatch FFI.
+ * Returns 0 if no cbuf is available (not staged, or the allocation
+ * failed). Callers translate that into a CPU fallback in the
+ * dispatch FFI.
  */
 uint64_t oplib_pool_cbuf_phys(void);
 uint64_t oplib_pool_cbuf_gpu_va(void);

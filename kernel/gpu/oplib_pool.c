@@ -7,9 +7,10 @@
  * call.
  *
  * It also owns the GPU-VA staging of the SASS pool + cbuf (#718,
- * #832). Staging goes through a struct oplib_gpu_as (#1092): the
- * kexec backend below (Linux's page tables via ga10b_gmmu.c) or the
- * cold-channel backend from oplib_cold.c (SLM-OS's ga10b_vm).
+ * #832). Staging goes through a struct oplib_gpu_as (#1092): on
+ * Jetson, the cold-channel backend from oplib_cold.c (SLM-OS's
+ * ga10b_vm). The kexec backend (Linux's page tables via ga10b_gmmu.c)
+ * was removed with Jetson kexec boot (#1252).
  */
 
 #include "oplib_pool.h"
@@ -20,12 +21,7 @@
 #include "uart.h"
 
 #if defined(PLATFORM_JETSON_ORIN_NANO)
-#include "../include/cache.h"
 #include "oplib_cold.h"
-#include "../include/pmm.h"  /* pmm_alloc_pages / pmm_free_pages */
-#include "nvidia/ga10b_gmmu.h"
-#include "nvidia/ga10b_bringup.h"          /* ga10b_bringup_handoff */
-#include "nvidia/ga10b_channel_handoff.h"  /* struct ga10b_channel_handoff */
 #endif
 
 /* Linker-supplied symbols from kernel/src/oplib_embed.S. */
@@ -60,25 +56,19 @@ static size_t g_sass_pool_n_pages;
 
 /* #832: physical base of the pool — i.e. the CPU phys at slot 0
  * (SASS). Required by the W-series dispatch FFI for per-call
- * scratch-slot CPU↔GPU memcpys when the helper handoff doesn't
- * expose `h->shader_phys` (post-v6/v7 publish paths zero those
- * fields). Set in both fast path (from `h->shader_phys`) and slow
- * path (from `pmm_alloc_pages` return). Stays 0 if neither path
- * yields a contiguous-phys-mappable buffer. */
+ * scratch-slot CPU↔GPU memcpys. Set from the self-allocated pool.
+ * Stays 0 until a pool is staged. */
 static uint64_t g_sass_pool_base_phys;
 
 /* Offset of the scratch base (see oplib_pool_scratch_off) from the
- * pool base: 0 in the helper layout, more when a self-allocated pool
- * holds SASS larger than one slot (#1092). */
+ * pool base: more than 0 when the pool holds SASS larger than one
+ * slot (#1092). */
 static uint64_t g_scratch_off;
 
 /* #832: cbuf is a separate 4 KB page in the channel's GMMU,
  * populated per-dispatch by `slm_oplib_prepare_dispatch` with the
- * shader's cbuf[0] argument layout. Set by `oplib_pool_stage_to_gpu`
- * — fast path takes `h->cbuf_*`, slow path allocates a fresh PMM
- * page and maps it. Same v6/v7-publish-zeros story as shader_*; the
- * helper-published `h->cbuf_*` is the original design but isn't
- * populated by the current MNIST helper. */
+ * shader's cbuf[0] argument layout. Allocated and mapped by the
+ * staging (stage_common). */
 static uint64_t g_cbuf_phys;
 static uint64_t g_cbuf_gpu_va;
 
@@ -214,8 +204,8 @@ uint64_t oplib_pool_cbuf_gpu_va(void)
  * matters on a post-boot retry, when W-series FFIs on other CPUs read
  * the pool under the dispatch lock:
  *   1. drop stale GPU translations (an address space the GPU may
- *      already have walked: the cold channel's; the kexec mapper has
- *      no invalidate) before anything can dispatch into the new VAs;
+ *      already have walked: the cold channel's) before anything can
+ *      dispatch into the new VAs;
  *   2. write the pool fields;
  *   3. publish with g_stage_rc = 0, then g_staged (both atomic): a
  *      reader that sees rc 0 also sees the fields written before it.
@@ -277,9 +267,8 @@ static int stage_common(const struct oplib_gpu_as *as)
         return -1;
     }
 
-    /* Cbuf gets its own 4 KB page (helper-published h->cbuf_* are used
-     * instead when present; kexec fast path only). A cbuf failure makes
-     * the W-series FFIs fall back to CPU but leaves the pool usable. */
+    /* Cbuf gets its own 4 KB page. A cbuf failure makes the W-series
+     * FFIs fall back to CPU but leaves the pool usable. */
     if (g_cbuf_phys == 0 || g_cbuf_gpu_va == 0) {
         if (oplib_gpu_as_stage_cbuf(as, &sp) == OPLIB_AS_OK) {
             g_cbuf_phys   = sp.cbuf_phys;
@@ -380,17 +369,6 @@ int oplib_pool_scratch_base(uint64_t *out_phys, uint64_t *out_gpu_va)
     if (out_phys == NULL || out_gpu_va == NULL) {
         return -1;
     }
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-    /* Helper-published v4 shader region (kexec, old helpers). Never
-     * present on a locally built handoff. */
-    const struct ga10b_channel_handoff *h = ga10b_bringup_handoff();
-    if (h != NULL && h->shader_phys != 0 && h->shader_gpu_va != 0 &&
-        h->shader_size >= OPLIB_POOL_MIN_BYTES) {
-        *out_phys   = h->shader_phys;
-        *out_gpu_va = h->shader_gpu_va;
-        return 0;
-    }
-#endif
     if (g_staged && g_stage_rc == 0 && g_sass_pool_base_phys != 0 &&
         g_sass_pool_gpu_va != 0) {
         *out_phys   = g_sass_pool_base_phys + g_scratch_off;
@@ -402,172 +380,24 @@ int oplib_pool_scratch_base(uint64_t *out_phys, uint64_t *out_gpu_va)
 
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 
-/* ---- kexec backend: Linux's page tables through ga10b_gmmu.c ----
- *
- * Only for a channel Linux's helper created. ga10b_gmmu_map writes
- * 8-byte-stride dual PDE0 entries (#1090), so it must never touch a
- * VM laid out by ga10b_vm_* (the cold channel; see oplib_cold.c). */
-static void *kexec_as_alloc(void *ctx, uint32_t npages, uint64_t *phys)
-{
-    (void)ctx;
-    void *p = pmm_alloc_pages(npages);
-    if (p != NULL) {
-        *phys = (uint64_t)(uintptr_t)p;   /* identity map */
-    }
-    return p;
-}
-
-static void kexec_as_free(void *ctx, void *cpu, uint32_t npages)
-{
-    (void)ctx;
-    pmm_free_pages(cpu, npages);
-}
-
-static int kexec_as_map(void *ctx, uint64_t phys, uint64_t bytes,
-                        uint64_t *gpu_va)
-{
-    uint64_t inst = *(const uint64_t *)ctx;
-    int rc = ga10b_gmmu_map(inst, phys, (uint32_t)(bytes / 4096u), 0u, gpu_va);
-    if (rc < 0) {
-        uart_printf("[oplib] ga10b_gmmu_map(inst=0x%llx, phys=0x%llx, "
-                    "%llu B) failed rc=%d\n", (unsigned long long)inst,
-                    (unsigned long long)phys, (unsigned long long)bytes, rc);
-        return OPLIB_AS_ERR_MAP;
-    }
-    return OPLIB_AS_OK;
-}
-
-static void kexec_as_clean(void *ctx, const void *p, size_t len)
-{
-    (void)ctx;
-    cache_clean_range(p, len);
-    __asm__ volatile("dsb sy" ::: "memory");
-}
-
-/* ga10b_gmmu_map orders its own PTE writes (dsb sy) and the inherited
- * channel must not see a dispatch-time all-VA invalidate (#844), so
- * no tlb_invalidate / reserve / map_at. The pages are freed after a
- * failed map, as the pre-#1092 slow path did. */
-static void kexec_as_init(struct oplib_gpu_as *as, uint64_t *inst)
-{
-    *as = (struct oplib_gpu_as){
-        .name = "kexec-gmmu",
-        .ctx = inst,
-        .alloc = kexec_as_alloc,
-        .free = kexec_as_free,
-        .map = kexec_as_map,
-        .clean = kexec_as_clean,
-    };
-}
-
-/* kexec fast path: if the inherited channel handoff exposes a pre-
- * staged SASS region (helper allocated `shader_*` fields in the
- * channel's GMMU pre-kexec), copy the embedded SASS bytes into it and
- * use the helper's GPU VA directly. Skips the post-kexec
- * ga10b_gmmu_alloc path entirely — that path requires discovering the
- * channel's inst_block_phys, which is unreliable on a kexec'd Linux box
- * (FECS_CURRENT_CTX stale, walk-discovery blocked on big-page support).
- * Returns 1 when staged here, 0 when the helper region is unusable. */
-static int stage_into_helper_region(const struct oplib_gpu_as *kx, size_t sass_len)
-{
-    const struct ga10b_channel_handoff *h = ga10b_bringup_handoff();
-    /* Capacity check uses the page-rounded length so the last
-     * 4 KB page is fully inside the helper's mapping. */
-    size_t sass_pages_bytes = ((sass_len + 4095u) / 4096u) * 4096u;
-    /* Only when the SASS fits slot 0: the helper's slots 1-3 are
-     * the scratch buffers, and a larger library would overwrite
-     * them. Larger libraries take the self-allocated pool (stage_common). */
-    if (h != NULL && h->shader_gpu_va != 0 &&
-        h->shader_phys != 0 && h->shader_size >= sass_pages_bytes &&
-        sass_len <= OPLIB_POOL_SLOT_BYTES) {
-        /* SASS occupies slot 0 of the helper-staged pool. */
-        uint64_t sass_phys = h->shader_phys + OPLIB_POOL_OFF_SASS;
-        uint64_t sass_gva  = h->shader_gpu_va + OPLIB_POOL_OFF_SASS;
-        volatile uint8_t *dst =
-            (volatile uint8_t *)(uintptr_t)sass_phys;
-        const uint8_t *src = g_handle.sass_region;
-        for (size_t i = 0; i < sass_len; i++) {
-            dst[i] = src[i];
-        }
-        cache_clean_range((void *)(uintptr_t)sass_phys, sass_len);
-        __asm__ volatile("dsb sy" ::: "memory");
-        g_sass_pool_gpu_va = sass_gva;
-        g_sass_pool_n_pages = (sass_len + 4095) / 4096;
-        /* #832: pool base for the W-series scratch-slot math. */
-        g_sass_pool_base_phys = h->shader_phys;
-        g_scratch_off = 0;
-        if (h->cbuf_phys != 0 && h->cbuf_gpu_va != 0) {
-            g_cbuf_phys   = h->cbuf_phys;
-            g_cbuf_gpu_va = h->cbuf_gpu_va;
-        } else {
-            /* v6/v7 publish paths zero cbuf_*: own 4 KB page. */
-            struct oplib_staged_pool sp;
-            memset(&sp, 0, sizeof(sp));
-            if (oplib_gpu_as_stage_cbuf(kx, &sp) == OPLIB_AS_OK) {
-                g_cbuf_phys   = sp.cbuf_phys;
-                g_cbuf_gpu_va = sp.cbuf_gpu_va;
-                uart_printf("[oplib] stage_cbuf: allocated 4 KB cbuf at "
-                            "gpu_va=0x%llx (phys=0x%llx)\n",
-                            (unsigned long long)sp.cbuf_gpu_va,
-                            (unsigned long long)sp.cbuf_phys);
-            } else {
-                uart_puts("[oplib] stage_cbuf: cbuf alloc/map failed — "
-                          "W-series dispatches will fall back to CPU\n");
-            }
-        }
-        g_stage_rc = 0;
-        g_staged = true;
-        uart_printf("[oplib] stage_to_gpu: %zu B copied into helper-"
-                    "staged SASS region at gpu_va=0x%llx (phys=0x%llx, "
-                    "capacity %u B)\n",
-                    sass_len,
-                    (unsigned long long)sass_gva,
-                    (unsigned long long)sass_phys,
-                    (unsigned)h->shader_size);
-        return 1;
-    }
-    return 0;
-}
-
 int oplib_pool_stage_to_gpu(uint64_t inst_block_phys)
 {
-    /* UEFI-direct boot: the channel is SLM-OS's own; stage into its VM
-     * (inst_block_phys is ignored — the cold channel is not reachable
-     * through ga10b_gmmu.c). */
+    /* The channel is SLM-OS's own (the cold bring-up, #1088): stage
+     * into its VM. inst_block_phys is ignored. */
+    (void)inst_block_phys;
     if (oplib_cold_active()) {
         return oplib_pool_stage_with_as(oplib_cold_as());
     }
     if (g_staged) {
         return g_stage_rc;
     }
-    if (ga10b_bringup_handoff_is_local()) {
-        /* A local handoff without oplib_cold_attach: refusing beats
-         * writing Linux-format PDEs into SLM-OS's page tables. */
-        g_staged = true;
-        g_stage_rc = -1;
-        uart_puts("[oplib] stage_to_gpu: active channel was built by "
-                  "SLM-OS but the operator library is not attached to "
-                  "it (oplib_cold_attach) — not staging\n");
-        return -1;
-    }
-    if (!g_initialized || g_init_rc != 0 || g_handle.sass_region_len == 0) {
-        return stage_common(NULL);   /* records the init/stub outcome */
-    }
-
-    uint64_t inst = inst_block_phys;
-    struct oplib_gpu_as kx;
-    kexec_as_init(&kx, &inst);
-    size_t sass_len = g_handle.sass_region_len;
-
-    if (stage_into_helper_region(&kx, sass_len) == 1) {
-        return 0;
-    }
-
-    /* Slow path (#832): the helper's v6/v7 publish path zeros
-     * `h->shader_*`. Allocate the full pool (SASS + 3 scratch slots)
-     * as one contiguous PMM buffer and map it into the inherited
-     * channel's GMMU through the kexec address space. */
-    return stage_common(&kx);
+    /* No cold channel with the operator library attached
+     * (oplib_cold_attach): nothing to stage into. */
+    g_staged = true;
+    g_stage_rc = -1;
+    uart_puts("[oplib] stage_to_gpu: the operator library is not attached "
+              "to an SLM-OS channel (oplib_cold_attach) — not staging\n");
+    return -1;
 }
 
 #else  /* !PLATFORM_JETSON_ORIN_NANO */
