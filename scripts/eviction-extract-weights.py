@@ -2,8 +2,12 @@
 """
 eviction-extract-weights.py — Pull the eight fp32 weight tensors out of
 `runtime/src/mm/eviction/generated/mlp_policy_f32.rs` and write them as
-raw little-endian fp32 binaries for the Linux GPU launcher (removed with
-the Jetson kexec path, #1252) to mmap without parsing Rust.
+raw little-endian fp32 binaries for the Linux GPU launcher to mmap
+without parsing Rust.
+
+Note: "the launcher" below is the Linux GPU launcher this script fed. It
+was removed with Jetson kexec boot (#1252); removal of this tool: #1353.
+Text about the launcher describes how it worked.
 
 Also generates a synthetic input vector (`input_synth.bin`) and the
 matching CPU reference score (`expected_score.bin`) so the launcher

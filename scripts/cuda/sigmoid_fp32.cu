@@ -13,9 +13,10 @@
  *
  * Numerical match: the runtime CPU reference uses `libm::expf`
  * (no_std fallback for `f32::exp`), so this kernel uses the libdevice
- * `expf` rather than the `__expf` intrinsic — the launcher's
- * GPU/CPU agreement gate runs at 1e-4 absolute and that headroom is
- * what we spend the libdevice precision on.
+ * `expf` rather than the `__expf` intrinsic — PR-5's Linux launcher
+ * (removed with Jetson kexec boot, #1252) ran its GPU/CPU agreement
+ * gate at 1e-4 absolute, and that headroom is what the libdevice
+ * precision was spent on.
  *
  * Mapping:
  *   blockIdx.x * blockDim.x + threadIdx.x = i (linear element)
@@ -80,7 +81,7 @@ static int run_one(int N, const float *inputs)
         float expected = sigmoid_ref(h_x[i]);
         float err = fabsf(h_out[i] - expected);
         if (err > max_abs_err) max_abs_err = err;
-        /* PR-5's launcher-level gate is 1e-4 absolute. The
+        /* PR-5's launcher-level gate was 1e-4 absolute. The
          * per-element kernel itself should be tighter — 1e-6 absolute
          * is achievable since the operation is a single libdevice
          * expf + reciprocal.
@@ -94,7 +95,7 @@ static int run_one(int N, const float *inputs)
          *     the saturation asymptote where fp32 representation
          *     itself rounds away the sub-ULP differences).
          * Both gates are still 100× tighter than the launcher
-         * tolerance the rest of PR-5 depends on. */
+         * tolerance the rest of PR-5 depended on. */
         float tol = fmaxf(1e-6f, 1e-5f * fabsf(expected));
         if (err > tol) {
             if (reported < 4) {

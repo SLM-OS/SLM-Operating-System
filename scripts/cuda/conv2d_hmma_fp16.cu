@@ -16,7 +16,9 @@
  * im2col B matrix in-shader (no DRAM staging buffer), pays no
  * extra memory traffic vs the explicit im2col+GEMM split.
  *
- * Layout (NCHW; matches MNIST launcher today):
+ * Layout (NCHW, as in the in-tree MNIST pipeline, which runs its
+ * convolutions with conv2d_fp32_direct; nothing in the tree dispatches
+ * this kernel today):
  *   X: [N_batch, C_in,  H_in,  W_in ] half, row-major within each plane
  *   W: [K_out,   C_in,  R,     S    ] half, contiguous = [K_out, C_in·R·S]
  *   Y: [N_batch, K_out, H_out, W_out] float

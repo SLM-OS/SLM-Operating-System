@@ -12,13 +12,13 @@
  *                                          produced by
  *                                          mnist-extract-weights.py
  *                                          --dtype fp16; no transpose
- *                                          required on the launcher.
+ *                                          required by the caller.
  * Output:
  *   c (float *)        row-major [M × N]  FP32
  *
  * cbuf[0] layout: same scalar offsets as gemm_fp32.cu and
  * gemm_hmma_fp16.cu (0x160/0x168/0x170 pointers; 0x178/0x17C/0x180
- * dims). The launcher just swaps the shader and the b dtype.
+ * dims). A caller just swaps the shader and the b dtype.
  *
  * Shapes:
  *   - Tile-aligned (M/K/N % 16 == 0): all bounds checks pass
