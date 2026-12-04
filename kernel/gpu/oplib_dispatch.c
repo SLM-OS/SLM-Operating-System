@@ -31,7 +31,8 @@
 /* Populate CUDA's builtin-dim slot at cbuf[0][0x00..0x14] with the
  * blockDim and gridDim values. Mirrors the
  * gpu_write_builtin_dims() pattern documented in
- * scripts/gpu-launch-common.h:
+ * scripts/gpu-launch-common.h (a Linux GPU helper, removed with Jetson
+ * kexec boot, #1252):
  *
  *   [0x00] blockDim.x  uint32_t    [0x0C] gridDim.x   uint32_t
  *   [0x04] blockDim.y  uint32_t    [0x10] gridDim.y   uint32_t

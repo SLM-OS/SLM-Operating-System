@@ -271,8 +271,8 @@ int nvcsi_stream_init(const struct nvcsi_port *port)
 
     /* Step 1a: enable the VI power domain. Linux's nvhost runtime PM
      * idle-suspends the camera subsystem when no v4l2 client is
-     * streaming, and slmos-kexec doesn't keep it powered up across
-     * the handoff. Without this the NVCSI MMIO window reads back
+     * streaming, and after a UEFI-direct boot nothing has powered it.
+     * Without this the NVCSI MMIO window reads back
      * 0xFFFFFFFF (the bus has no responder while the domain is gated).
      * MRQ_PG is idempotent — if Linux had it on, the call is a no-op. */
     int rc = bpmp_pg_set_state(TEGRA234_POWER_DOMAIN_VI, true);

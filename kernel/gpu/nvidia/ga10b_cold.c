@@ -1173,8 +1173,8 @@ static int step_channel(void)
 
 /* ---- Step 12: MNIST pipeline ----
  *
- * What scripts/gpu-kernel-mnist.c --preserve-for-kexec --qmd-pool sets
- * up on Linux: shaders from the embedded operator library, weights from
+ * The MNIST pipeline (once built on Linux by a helper removed with
+ * Jetson kexec boot, #1252): shaders from the embedded operator library, weights from
  * the embedded mnist.onnx, cbufs, outputs, QMD pool and the v7 pipeline
  * ops, installed as the active handoff so slm_gpu_run_mnist and the
  * runtime's MNIST fastpath dispatch on this channel. On failure the
@@ -1195,8 +1195,7 @@ static int step_mnist(void)
  * per kind next to MNIST's, which stays the installed handoff;
  * ensure_bringup switches to a kind's handoff on its first dispatch.
  * The operator library (SLM ops) is attached to the channel's VM last,
- * without a weights pool: like slmos-kexec, which runs the helper
- * without --weights-pool-size, nothing reserves 1.5 GB at boot, and
+ * without a weights pool: nothing reserves 1.5 GB at boot, and
  * `nvgpu oplib wpool <MB>` sizes it before `slm load`. A consumer
  * whose shaders or weights are missing from this build is skipped with
  * a warning and stays on the CPU; only a sched / eviction pipeline

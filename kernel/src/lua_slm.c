@@ -676,9 +676,8 @@ static int l_model_load_mnist(lua_State *L) {
 
 /**
  * slm.gpu_run_mnist() - Dispatch the MNIST inference pipeline on
- * the Jetson GA10B GPU. Requires a v5 channel handoff to be
- * present in DRAM (set up pre-kexec by
- * scripts/gpu-kernel-mnist.c --preserve-for-kexec).
+ * the Jetson GA10B GPU. Requires the MNIST handoff the GPU cold
+ * bring-up installs after a UEFI-direct boot.
  *
  * Returns two values on success: a 40-byte string holding the 10
  * fp32 logits (little-endian) and the argmax index (0..9, the

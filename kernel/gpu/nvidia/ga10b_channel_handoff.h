@@ -487,10 +487,10 @@ struct ga10b_pipeline_op_v7 {
  * (weights_extents_phys + weights_n_extents + _pad_v9) → 280 + 16
  * = 296. */
 _Static_assert(sizeof(struct ga10b_channel_handoff) == 312,
-               "ga10b_channel_handoff layout changed — update Linux "
-               "helper (scripts/gpu-channel-helper.c, "
-               "scripts/gpu-kernel-launch.c, scripts/gpu-launch-common.c) "
-               "and bump version. v10 adds gr_ctx_extents (+16 B).");
+               "ga10b_channel_handoff layout changed — update every "
+               "installer (ga10b_cold.c, ga10b_mnist_pipeline.c, "
+               "ga10b_cold_pipelines.c) and bump version. v10 adds "
+               "gr_ctx_extents (+16 B).");
 _Static_assert(sizeof(struct ga10b_phys_extent) == 16,
                "ga10b_phys_extent layout changed — Linux helper and "
                "SLM-OS must agree on the v9 extents-array entry size");

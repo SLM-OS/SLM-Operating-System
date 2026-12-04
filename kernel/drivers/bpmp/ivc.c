@@ -96,7 +96,8 @@ bool ivc_rx_has_frame(const struct ivc_channel *rx)
  *                                 tx.state = Established (no doorbell — peer
  *                                 is ready).
  *
- * For a post-kexec resync from SLM-OS:
+ * For a resync from SLM-OS (BPMP keeps running across the hand-off
+ * from the boot firmware; written for the removed kexec entry, #1252):
  *
  *   1. Write our tx.count = 0 and tx.state = Sync. Ring BPMP.
  *   2. Wait for peer (BPMP) tx.state to become Ack — BPMP has seen our
@@ -111,8 +112,9 @@ bool ivc_rx_has_frame(const struct ivc_channel *rx)
  *      required to observe — the protocol permits us to start sending
  *      frames once we're in Established locally.
  *
- * Importantly: "peer Established" is the initial starting condition post-
- * kexec (BPMP kept running and its state is whatever Linux last observed).
+ * Importantly: "peer Established" can be the starting condition (BPMP
+ * kept running and its state is whatever its last peer left; on the
+ * removed kexec entry, Linux).
  * We must not treat that as a completed handshake — it means BPMP hasn't
  * reacted to us at all. The discriminating signal is "peer transitioned
  * to Ack", which only happens after BPMP processes our Sync.

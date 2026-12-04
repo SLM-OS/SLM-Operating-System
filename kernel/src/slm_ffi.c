@@ -708,8 +708,7 @@ void slm_gpu_sched_dispatch_stats_reset(void)
  * take this lock, staging and reading back inside it (#1111). Bring-up
  * and diagnostic verbs that change channel, page-table or engine state
  * don't: `test`, `run` (includes a smoke-test submit),
- * `engine-clear` and `nvgpu cold`, plus the allocations in `oplib
- * prep-rmsnorm` before its locked prepare. They print, poll or allocate,
+ * `engine-clear` and `nvgpu cold`. They print, poll or allocate,
  * so they can't simply run under it. They're not meant to run alongside
  * FFI dispatch, and #1143 tracks them. */
 static spinlock_t g_gpu_dispatch_lock = SPINLOCK_INIT;
@@ -1980,31 +1979,23 @@ void slm_runtime_dispatch_stats_reset(void)
 /* #832: resolve the (phys, gpu_va) base addresses the W-series
  * dispatch FFIs use to compute their per-call scratch slots.
  *
- * Two sources, in preference order:
+ * The source is the oplib_pool self-allocated scratch:
+ * `oplib_pool_stage_to_gpu` allocates a 256 KB contiguous PMM buffer
+ * (larger when the SASS spans more than one slot), maps it into the
+ * cold channel's VM, and exposes the scratch base via
+ * `oplib_pool_scratch_base`. (A helper-published shader region in the
+ * kexec handoff was the other source; it went with Jetson kexec boot,
+ * #1252.)
  *
- *   1. **Helper-published v4 shader region** — `h->shader_*` set
- *      by `gpu_write_handoff_v4` (or any future handoff producer
- *      that publishes a contiguous 256 KB scratch area). This is
- *      the original design; the current MNIST helper's v6/v7
- *      publish paths zero these fields ("v3 dispatch fields stay
- *      zero" per gpu-launch-common.c).
- *
- *   2. **oplib_pool self-allocated scratch** — `oplib_pool_stage_to_gpu`'s
- *      slow path (also added in this PR) allocates a 256 KB
- *      contiguous PMM buffer (larger when the SASS spans more than
- *      one slot), maps it into the channel's GMMU, and exposes the
- *      scratch base via `oplib_pool_scratch_base`.
- *
- * Returns 0 on success or -1 if neither source has scratch (no
- * helper handoff + `nvgpu oplib stage` was never called or
- * failed). Callers translate -1 into a dispatch FFI -1 return,
- * which forward.rs's hybrid wrappers turn into CPU fallback. */
+ * Returns 0 on success or -1 if there is no scratch (the operator
+ * library was never staged, or staging failed). Callers translate -1
+ * into a dispatch FFI -1 return, which forward.rs's hybrid wrappers
+ * turn into CPU fallback. */
 static int slm_ffi_resolve_scratch_base(uint64_t *out_phys,
                                          uint64_t *out_gva)
 {
-    /* oplib_pool_scratch_base resolves both sources, including the
-     * scratch offset of a self-allocated pool whose SASS spans more
-     * than one slot (#1092). */
+    /* oplib_pool_scratch_base includes the scratch offset of a pool
+     * whose SASS spans more than one slot (#1092). */
     return oplib_pool_scratch_base(out_phys, out_gva);
 }
 

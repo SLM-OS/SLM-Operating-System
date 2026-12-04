@@ -356,7 +356,7 @@ int oplib_cold_attach(const struct ga10b_gpu_ops *ops, struct ga10b_chan *ch,
     }
 
     /* From here on oplib_cold_active() is true, so every consumer
-     * routes to the cold VM and the ga10b_gmmu.c mapper is refused. */
+     * routes to the cold VM. */
     g_cold.attached = true;
     return attach_stage(weights_pool_bytes);
 }

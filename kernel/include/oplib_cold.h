@@ -2,11 +2,7 @@
  * oplib_cold.h - Operator library on the channel SLM-OS builds after a
  * UEFI-direct boot (#1092).
  *
- * On the kexec path the operator library maps its SASS pool, cbuf and
- * scratch into the channel Linux's helper created (ga10b_gmmu.c, keyed
- * off the inherited instance block) and stages weights into the
- * helper's IOVMM pool with the copy engine. None of that exists after
- * a UEFI-direct boot. Once ga10b_cold_run() has built its channel
+ * Once ga10b_cold_run() has built its channel
  * (GA10B_COLD_CHANNEL, ideally also GA10B_COLD_MNIST), the cold
  * bring-up calls oplib_cold_attach(), which:
  *
@@ -20,8 +16,10 @@
  *   4. optionally allocates and maps a weights pool from SLM-OS memory
  *      (oplib_weights_pool_* then serve it, staging by memcpy);
  *   5. invalidates the VM's TLB once;
- *   6. runs oplib_probe_run(), flipping the Rust tier table, as
- *      `nvgpu oplib stage` does on the kexec path.
+ *   6. runs oplib_probe_run(), flipping the Rust tier table.
+ *
+ * (On the removed kexec path the library was mapped into the channel a
+ * Linux helper created and weights went to the helper's pool, #1252.)
  *
  * After that the existing consumers run unchanged: the W-series FFIs
  * (slm_runtime_dispatch_*_simt, slm_runtime_stage_weight), the
@@ -56,8 +54,7 @@ struct oplib_wpool;
  * is rejected. Must not be called with the GPU dispatch lock held.
  * `weights_pool_bytes` sizes a weights pool taken from PMM in 64 MB
  * chunks (a smaller pool is accepted if memory runs out); the cold
- * bring-up passes 0, like slmos-kexec's helper without
- * --weights-pool-size, and `nvgpu oplib wpool <MB>` sizes it later
+ * bring-up passes 0, and `nvgpu oplib wpool <MB>` sizes it later
  * (oplib_cold_weights_pool_init). Returns 0, or a negative code
  * (nothing published on failure before step 3; a failed weights pool
  * is reported but not fatal). */

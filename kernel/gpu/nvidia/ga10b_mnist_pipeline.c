@@ -3,7 +3,7 @@
  * (#1088). See ga10b_mnist_pipeline.h.
  *
  * Line references are to scripts/gpu-kernel-mnist.c unless another file
- * is named.
+ * is named: the Linux GPU helpers, removed with Jetson kexec boot (#1252); line references are to them at 2d6d4d01.
  */
 #include "ga10b_mnist_pipeline.h"
 #include "ga10b_channel_handoff.h"

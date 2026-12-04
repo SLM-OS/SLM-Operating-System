@@ -264,7 +264,8 @@ int camrtc_init(void)
 {
     if (g_initialised) return 0;
 
-    /* Re-engage RCE before talking HSP-VM. Linux's kexec
+    /* Re-engage RCE before talking HSP-VM. Written for the removed
+     * kexec entry (#1252), where Linux's kexec
      * `.shutdown` callback for `tegra-camera-rtcpu` does the
      * inverse of this: sends `CAMRTC_HSP_BYE` to RCE, then calls
      * `tegra_camrtc_poweroff` which asserts `RESET_RCE_ALL` and

@@ -102,14 +102,14 @@ void uart_init(void)
      * UART initialization modes:
      * 0 = Skip UART entirely (silent mode)
      * 1 = Try BPMP to enable clock (full initialization)
-     * 2 = Direct mode - assume clock is already enabled (after kexec)
+     * 2 = Direct mode - assume clock is already enabled
      * 3 = Raw mode - just enable flag, don't touch any registers.
      *     Uses whatever baud rate/config the firmware left in place.
-     *     Needed when clock frequency is unknown (e.g., UARTC after kexec).
+     *     Needed when clock frequency is unknown (UARTC as UEFI leaves it).
      *
-     * After kexec from Linux, the UART clock should still be enabled
-     * from Linux's initialization, so we can skip BPMP communication
-     * which may not work correctly after kexec.
+     * The firmware that ran before SLM-OS (UEFI; on the removed kexec
+     * entry, Linux, #1252) leaves UARTC clocked and configured, so no BPMP
+     * communication is needed this early.
      */
 #define UART_INIT_MODE 3  /* Raw mode - don't reconfigure (EL2/UARTC boot) */
 
@@ -143,7 +143,7 @@ void uart_init(void)
 #elif UART_INIT_MODE == 2
     /*
      * Direct mode - assume UART clock is already enabled.
-     * After kexec from Linux, the UART hardware should still be
+     * The firmware that ran before SLM-OS left the UART hardware
      * configured and clocked. Just reinitialize the UART settings.
      */
     g_uart_available = true;
@@ -189,7 +189,8 @@ void uart_init(void)
 /*
  * Send a single character.
  *
- * After kexec, the TCU/SPE firmware owns the UARTC hardware state.
+ * The TCU/SPE firmware owns the UARTC hardware state (first seen on the
+ * removed kexec entry, #1252).
  * Reading LSR can interfere with TCU's internal tracking, causing
  * garbled output. Instead, use a simple delay between characters
  * to avoid overrunning the TX FIFO (same approach as the assembly
@@ -206,7 +207,7 @@ void uart_putc(char c)
 
     /*
      * Wait for TX FIFO space using LSR, but with DSB barrier before read.
-     * After kexec, the TCU/SPE firmware owns UARTC. Without a barrier,
+     * The TCU/SPE firmware owns UARTC. Without a barrier,
      * speculative or out-of-order reads of LSR can return stale data,
      * causing us to write THR when the FIFO is full — garbling output.
      */
@@ -289,8 +290,8 @@ char uart_getc(void)
     /*
      * Non-TCU path: read directly from UART RBR.
      *
-     * Issue `dsb sy` before each LSR read. After kexec from Linux,
-     * speculative MMIO reads return stale data — the same failure mode
+     * Issue `dsb sy` before each LSR read. Speculative MMIO reads
+     * returned stale data (measured on the removed kexec entry, #1252) — the same failure mode
      * documented for uart_putc (see the "UART LSR Read After Kexec" note
      * in the root CLAUDE.md). Without the barrier, LSR_DR may appear
      * clear when data is actually present (or vice versa), causing this

@@ -415,9 +415,9 @@ uint32_t ga10b_build_compute_drain_sema_release_pushbuffer(uint32_t *pb,
  * Returns 0 on success (semaphore fired with expected payload), the
  * `error_phase` value on submit-refused failures (e.g. pb_dwords
  * exceeds the channel's pushbuffer size), or a negative non-`error_phase`
- * value on dispatch timeout. Exposed in the public header so the CE
- * dispatcher in `ga10b_ce.c` can submit CE pushbuffers through the
- * same channel as the compute path. */
+ * value on dispatch timeout. Exposed in the public header for callers
+ * outside ga10b_bringup.c (the CE dispatcher that used it went with
+ * Jetson kexec boot, #1252). */
 int ga10b_submit_and_poll(struct ga10b_bringup *b,
                           const uint32_t *pb_buf,
                           uint32_t pb_dwords,

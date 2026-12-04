@@ -274,14 +274,11 @@
  *   0x2A080000 (256 KB) — DBI (DesignWare native register file; bus
  *                         0 dev 0 fn 0 config space maps here directly)
  *
- * Note: after a Linux kexec the tegra194-pcie driver's .shutdown hook
- * has torn down the RC (LTSSM off, PHY powered down, REFCLK gated,
- * clocks+resets asserted, BPMP told to disable the controller). MMIO
- * reads to DBI/APPL will abort or return 0xFFFFFFFF until either:
- *   (a) slmos-kexec is modified to unbind tegra194-pcie before kexec,
- *       preserving the running RC state through the transition, or
- *   (b) SLM-OS ports the controller bring-up sequence (blocked on #190,
- *       BPMP MRQ permissions at EL2).
+ * Note: UEFI's ExitBootServices leaves the RC torn down, so MMIO to
+ * DBI/APPL aborts until SLM-OS's own C8 bring-up has run
+ * (pcie_tegra234_c8_cold.c, guarded by pcie_c8_guard.h). (This note
+ * first described the teardown by Linux's tegra194-pcie .shutdown hook
+ * on the removed kexec path, #1252.)
  */
 #define TEGRA_PCIE_C8_APPL_BASE  0x140A0000UL    /* Controller wrapper regs */
 #define TEGRA_PCIE_C8_APPL_SIZE  0x00020000UL    /* 128 KB */

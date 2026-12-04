@@ -5,7 +5,8 @@
  * compute scheduler decodes to launch a compute kernel. Mirrors NVK's
  * `Qmd3_0` (~/slmos-ref/mesa/mesa-nak_qmd.rs:499-528) and
  * the Linux-side helper at scripts/gpu-launch-common.c — both produce
- * the same bit layout for AMPERE_COMPUTE_B.
+ * the same bit layout for AMPERE_COMPUTE_B. (The Linux GPU helpers were
+ * removed with Jetson kexec boot (#1252); line references are to them at 2d6d4d01.)
  *
  * Bit positions are fixed by NVIDIA's auto-generated header
  * (~/slmos-ref/mesa/mesa-clc7c0qmd.h, QMDV03_00 section)

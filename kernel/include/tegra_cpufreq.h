@@ -58,9 +58,9 @@ uint32_t tegra234_ndiv_to_khz(uint32_t ndiv);
 
 /*
  * NDIV to give every core, given the boot CPU's NDIV, or 0 to leave the
- * cores alone. The boot CPU's value is its frequency at kexec time
- * (slmos-kexec pins it to the cpufreq policy max first), so it is
- * within Linux's limits; anything
+ * cores alone. The boot CPU's value is the frequency the firmware left
+ * it at (on the removed kexec path, the cpufreq policy max that the
+ * Linux helper pinned, #1252); anything
  * outside [TEGRA234_NDIV_MIN, TEGRA234_NDIV_MAX] is treated as an
  * unreadable/unexpected register and ignored.
  */
