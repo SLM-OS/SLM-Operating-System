@@ -1323,6 +1323,8 @@ set(TEST_SOURCES
     kernel/tests/test_emc_hold.c
     # PCIe C8 / RJ45 power guard and boot decision (#25). Every platform.
     kernel/tests/test_c8_guard.c
+    # Jetson UEFI-only entry decision (#1252, ADR 0018). Every platform.
+    kernel/tests/test_boot_entry.c
     # RTL8168 descriptor ring logic (#25). Pure, every platform.
     kernel/tests/test_rtl8168_ring.c
     # RTL8168H chip core against a fake register file (#25). Every platform.
