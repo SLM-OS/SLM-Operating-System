@@ -952,7 +952,8 @@ static void test_imx219_uefi_unpowered_bus_never_reaches_init(void)
 /*
  * Test: the "never refuse a powered bus" half of the contract. With the
  * cam bus borrowed POWERED (on the RAM register file), for both the
- * kexec and the UEFI-direct boot source, imx219_cam_bus_ensure_powered
+ * DIRECT (not a UEFI boot) and the UEFI boot source,
+ * imx219_cam_bus_ensure_powered
  * returns 0 at once: no tegra_i2c_init call (no re-init of a bus that
  * tegra_i2c_init already powered) and no MMIO. On QEMU a capture then
  * gets past the bus check and returns the capture-pipeline stub's -1,
@@ -1554,8 +1555,9 @@ static void test_tegra_i2c_cold_run_reset_fallback(void)
 
 /*
  * Test: imx219_power_on's bring-up choice. UEFI with the bus unpowered
- * runs the cold sequence (set_parent before init); kexec, or a bus
- * already powered, runs init alone.
+ * runs the cold sequence (set_parent before init); a boot that is not
+ * UEFI-direct (the QEMU DIRECT arm), or a bus already powered, runs init
+ * alone.
  */
 static void test_tegra_i2c_bring_up_choice(void)
 {
@@ -1576,7 +1578,7 @@ static void test_tegra_i2c_bring_up_choice(void)
     TEST_ASSERT_EQUAL_INT(CM_INIT, cm.log[0]);
     TEST_ASSERT_FALSE(r.ran);
 
-    /* kexec, bus unpowered: init only (Linux left the clock running). */
+    /* Not a UEFI boot, bus unpowered: init only (the DIRECT arm). */
     struct tegra_i2c_bus bus2 = TEGRA_I2C_CAM_BUS_INIT(0);
     cm_reset();
     TEST_ASSERT_EQUAL_INT(0, tegra_i2c_bring_up_ops(&cm_ops, &bus2, false, &r));
@@ -1588,8 +1590,8 @@ static void test_tegra_i2c_bring_up_choice(void)
  * Test: main.c's boot hook decision table, on the mock. Only BPMP up
  * (rc 0) AND a UEFI-direct boot runs the cold sequence; every other
  * combination returns TEGRA_I2C_CAM_HOOK_SKIPPED without a single BPMP
- * or controller call (after kexec Linux has left the controller
- * clocked, and a cold run would pulse its reset under it).
+ * or controller call. The uefi=false rows are the "not a UEFI boot"
+ * arm that QEMU, Pi 5 and x86-64 take.
  */
 static void test_tegra_i2c_cam_boot_hook_decision(void)
 {
@@ -3316,8 +3318,8 @@ _Static_assert(TEGRA234_CLK_VI_CONST == 196u, "TEGRA234_CLK_VI_CONST drift");
 _Static_assert(TEGRA234_RESET_VI     == 112u, "TEGRA234_RESET_VI drift");
 _Static_assert(TEGRA234_RESET_VI2    == 115u, "TEGRA234_RESET_VI2 drift");
 
-/* Camera RTCPU (RCE). Used by `camrtc_init` to re-engage RCE
- * post-kexec — see `kernel/drivers/camrtc/camrtc.c` + closed
+/* Camera RTCPU (RCE). Used by `camrtc_init` to power RCE up —
+ * see `kernel/drivers/camrtc/camrtc.c` + closed
  * issue #438 for the BPMP poweron sequence that depends on these
  * exact IDs. Pin them against
  * `~/slmos-ref/linux/linux-dt-bindings-tegra234-{clock,reset}.h`. */
