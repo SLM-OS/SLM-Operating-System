@@ -47,6 +47,35 @@ static inline bool boot_source_is_uefi(void)
 }
 
 /*
+ * Supported entries (kexec sunset, #1252, ADR 0018). Jetson boots
+ * UEFI-direct only: any other record (DIRECT, which on Jetson can only
+ * be a kexec from Linux, or a value that is neither) is refused.
+ * Every other platform accepts any entry: DIRECT is QEMU -kernel, the
+ * Pi 5 firmware and x86-64 Multiboot2 (including the x86 kexec lab
+ * harness), and UEFI is QEMU's UEFI path.
+ *
+ * boot_entry_supported_on() takes the platform as an argument so the
+ * QEMU suite can check the Jetson rule too; boot_entry_supported() is
+ * what kernel_main calls for the platform it was built for.
+ */
+static inline bool boot_entry_supported_on(bool jetson, uint32_t boot_source)
+{
+    if (!jetson) {
+        return true;
+    }
+    return boot_source == BOOT_SOURCE_UEFI;
+}
+
+static inline bool boot_entry_supported(uint32_t boot_source)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    return boot_entry_supported_on(true, boot_source);
+#else
+    return boot_entry_supported_on(false, boot_source);
+#endif
+}
+
+/*
  * Second record of a UEFI-direct boot, for the boot test only (#1231).
  * efi_stub_entry() writes EFI_STUB_MARKER_RAN at the same point as it
  * writes slmos_boot_source; every other entry path leaves the
