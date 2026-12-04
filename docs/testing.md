@@ -869,7 +869,7 @@ These tests verify actual buddy allocator behavior, not just page counts. Key te
 |------|-------------|
 | test_coalesce_enables_larger_allocation | **Proves coalescing works** by allocating 4-page block after freeing 4 singles |
 | test_recursive_coalescing | Free 8 pages → verify 4+ merges → allocate 8-page block |
-| test_coalesce_with_lone_free_pages | The first proof with eight free single pages on the order-0 list (the state Jetson kexec boots left, #1109) |
+| test_coalesce_with_lone_free_pages | The first proof with eight free single pages on the order-0 list (the state the former Jetson kexec boot left, removed in ADR 0018, #1109) |
 | test_recursive_coalescing_with_lone_free_pages | The second proof in the same state |
 | test_coalesce_any_free_order | Coalescing works regardless of free order (forward, reverse, interleaved) |
 
@@ -882,8 +882,7 @@ such pages (104 to 132 in five captures, left by the carve-outs for the
 inherited GPU state); QEMU has none and Pi 5 one. That is why both proofs
 failed on every Jetson kexec suite boot (two of the #1109 known failures)
 and passed in QEMU, on Pi 5 and after a Jetson UEFI-direct boot until
-#1207. The
-`_with_lone_free_pages` tests create that state in QEMU.
+#1207. The `_with_lone_free_pages` tests create that state in QEMU.
 
 #### Split Verification
 
