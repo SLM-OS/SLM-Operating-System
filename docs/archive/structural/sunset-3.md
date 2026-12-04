@@ -17,11 +17,11 @@ blind, one per component, at most 4 rounds each.
 
 | Component | State | Critic round | Cells passed / failed | Open fixes |
 |---|---|---|---|---|
-| P1 ADR | round 2 built (`78f58ea0`); waits for P2 round 2 to re-check, then critic r2 | 1 | 2 / 2 | 3 code-dependent items |
-| P2 kernel + runtime | round 1 FAIL (P2.1, P2.4, P2.7); fixing round 2 | 1 | 5 / 3 | QMD-pool block, sema builder, ~40 residue lines, dead kexec-only code |
-| P3 tests | round 1 FAIL (P3.2); round 2 restacks on P2 as `kexec-sunset/p3-tests-r2` | 1 | 5 / 1 | no-pool arm test, comments |
+| P1 ADR | **PASS** round 3 (`df3efc42`); re-check at integration against P2's final head | 3 | 4 / 0 | - |
+| P2 kernel + runtime | round 2 FAIL (P2.4, P2.7: comments only); fixing round 3 | 2 | 6 / 2 | ~70 present-tense kexec comments; dead per-op timing |
+| P3 tests | round 2 FAIL (P3.2 evidence: 8 P2-deleted tests not mapped); fixing round 3 | 2 | 5 / 1 | test-map rows |
 | P4 scripts, tooling, CI | **PASS** round 2 (`1844aea4`); 3 checks deferred to integration | 2 | 6 / 0 | - |
-| P5 docs | round 2 built (`e7afb8b6`); critic round 2 running | 2 | r1: 1 / 4 | - |
+| P5 docs | R8 fixed (`cdce4c51`); round 4 (last) after P6 | 3 | 4 / 1 (P5.6 pending) | P6 (g) figures |
 | Integration | not started | - | - | - |
 | P6 hardware | not started | - | - | - |
 | Integration critic | not started | - | - | - |
@@ -148,6 +148,54 @@ P2's round-2 head as a new branch `kexec-sunset/p3-tests-r2` (no
 force-push), and resolves the shared test files in P2's favour. The D5
 running-boot evidence on UEFI comes from P6 (a)'s `boot-entry: boot source
 2` line, not a QEMU UEFI suite.
+
+### P5 round 2 (`e7afb8b6`, critic `critic/P5-r2.md`)
+
+Passed: P5.1, P5.4. Failed: P5.2, P5.3, P5.5 on 7 residual lines (R1-R7):
+present-tense kexec text in four live docs, "four instructions", and a
+1344 MHz clock stated for figures taken before the #1053 pin.
+
+### P1 round 2 (`19ab5e05`, critic `critic/P1-r2.md`)
+
+Every round-1 item fixed and matched against P2 `eecec332`. Failed on two
+text items: the E1 row doesn't state the no-message case of
+`gpu_load_message`, and a new Consequences sentence ("console output off
+Jetson unchanged") is contradicted by the relabelled C8 strings and the
+reworded `pmm.c` panic text.
+
+### P5 round 3 (`b5b123bb`, critic `critic/P5-r3.md`)
+
+R1-R7 fixed. Failed on one line (R8): a doc still says the
+`PCIE_C8_REFUSED_KEXEC` alias exists, but P2 round 2 deleted it. With P5.6
+still needing a round after P6 and a limit of 4 rounds, R8 is fixed now
+and graded in round 4 together with P5.6.
+
+### P1 round 3 (`df3efc42`, critic `critic/P1-r3.md`): PASS
+
+All four cells pass against P2 `eecec332`. The integration critic re-checks
+the ADR against P2's final head, and the paths that exist only after the
+merge.
+
+### P2 round 2 (`eecec332`, critic `critic/P2-r2.md`)
+
+Every ruled code deletion done; builds and suites pass;
+`check-jetson-entry-order` rejected all 17 of the critic's mutations that
+add code before the refusal. Failed: P2.4 (comments describing the deleted
+launch paths; a per-op timing accessor nothing writes any more) and P2.7
+(about 70 present-tense kexec comments that round 1's list missed). Ruling
+for round 3: delete the per-op timing and its print paths; keep
+`BackendError::NoHandoff` (orchestrator ruling, recorded); leave
+`ga10b_validate_handoff`'s accepted versions (§6.1 keeps the validator) with
+a residue note; P2 sweeps the whole history class itself.
+
+### P3 round 2 (`72f069b4` on P2 `eecec332`, critic `critic/P3-r2.md`)
+
+Round-1 items fixed; restack clean; all suites pass (ARM64 needed
+`TEST_TIMEOUT=400` once, at the known batch spot). Failed: P3.2 on evidence,
+because the test map misses the eight host tests P2 deleted with the
+semaphore builder and `ga10b_pick_launch_payload` (P2 `716f35a6`). The
+`br_retcode.result=2 (FAIL)` line is a negative test's expected output (also
+in the benchmark log).
 
 ## Dissent
 
