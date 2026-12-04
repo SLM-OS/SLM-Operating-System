@@ -180,7 +180,7 @@ Every C8 register access goes through two layers:
   | Code | Name | Meaning |
   |---|---|---|
   | -20 | `PCIE_C8_REFUSED_NOT_POWERED` | UEFI-direct boot, C8 not powered |
-  | -21 | `PCIE_C8_REFUSED_NOT_UEFI` | not a UEFI boot: QEMU DIRECT only (Jetson refuses any non-UEFI entry at boot; the old name `PCIE_C8_REFUSED_KEXEC` stays as an alias for tests) |
+  | -21 | `PCIE_C8_REFUSED_NOT_UEFI` | not a UEFI boot: QEMU DIRECT only (Jetson refuses any non-UEFI entry at boot) |
   | -22 | `PCIE_C8_REFUSED_NO_BPMP` | BPMP unavailable, C8 cannot be powered |
   | -23 | `PCIE_C8_FAILED_BRINGUP` | host init (clocks, resets, APPL) failed |
   | -24 | `PCIE_C8_FAILED_LINK` | LTSSM never reached L0 |
