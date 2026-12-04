@@ -31,6 +31,7 @@ Until PR #1052 (`9f456e96` 2026-10-31) every task started with `DAIF.I=1` and no
 - The audit of the remaining plain Rust locks (`sched/xgb.rs`, `sched/inference.rs`, `mm/eviction/store.rs`, `mm/weight_cache.rs`, `loader/registry.rs`, `inference/engine.rs`, `inference/ops.rs`, `slm/registry.rs`, `slm/session.rs`, `slm/decoder.rs`) is open as #1104.
 - The host build of the runtime stubs `slm_irq_save` to return 0 (`runtime/src/lib.rs`), so host tests do not exercise IRQ masking.
 - Stale text: the header comment of `spinlock.h` still says Jetson skips locking after kexec, and `docs/smp.md` lists a `kernel/src/spinlock.c` that does not exist.
+  *Note (2026-12-04, #1252):* the `spinlock.h` header comment was rewritten when Jetson kexec boot was removed ([ADR 0018](0018-jetson-uefi-direct-only.md)) and no longer mentions kexec; the `docs/smp.md` point is not part of that change.
 
 ## Evidence
 

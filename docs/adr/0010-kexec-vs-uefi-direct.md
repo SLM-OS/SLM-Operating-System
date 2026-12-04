@@ -1,6 +1,8 @@
 # ADR 0010: keep two Jetson boot paths, kexec from Linux and UEFI-direct, selected at run time
 
-Status: accepted (backfilled).
+Status: Superseded by ADR 0018 (0018-jetson-uefi-direct-only.md), 2026-12-04.
+
+Superseded: Jetson now boots UEFI-direct only and refuses any other entry; x86-64 kexec stays as a lab-only harness. See [ADR 0018](0018-jetson-uefi-direct-only.md). The body below is the historical record of the two-path design (accepted, backfilled).
 
 ## Context
 
@@ -12,7 +14,7 @@ UEFI-direct boot was tracked as #26. April 2026 work (PRs #226, #239, #245) did 
 
 Both paths boot the same build: kexec loads `slmos.elf`, UEFI loads `slmos.bin` (`docs/deploy/jetson-uefi-direct.md`).
 
-- **kexec:** `scripts/jetson-kexec-slmos.sh`, installed as `slmos-kexec`, holds GPU, XUSB and SMMU state across the handoff, starts the Linux GPU helpers that build channels and write handoff blocks, and pins cpufreq (`docs/deploy/jetson-kexec.md`).
+- **kexec:** `scripts/jetson-kexec-slmos.sh`, installed as `slmos-kexec`, holds GPU, XUSB and SMMU state across the handoff, starts the Linux GPU helpers that build channels and write handoff blocks, and pins cpufreq (`docs/archive/setup/jetson-kexec.md`).
 - **UEFI-direct:** `efi_stub_entry` checks the memory map, runs ExitBootServices, cleans by VA, and `boot.S` copies the image to the link address with the MMU off. It does not apply PE relocations (PR #1085).
 - The stub records `slmos_boot_source = BOOT_SOURCE_UEFI` in `.data`. Drivers that depend on Linux state call `boot_source_is_uefi()` and either bring their hardware up from cold or refuse.
 
@@ -39,7 +41,7 @@ For x86-64, the bare-metal GRUB/multiboot2 build (`kernel/kernel-x86_64.ld`, `0x
 - Every Jetson driver that touches Linux-initialised hardware needs a `boot_source_is_uefi()` branch; on Tegra234 an access to an unpowered block stops the board in EL3.
 - The two paths diverge in features: the SLM GPU program and cold-channel recovery exist only on UEFI-direct; a retest of the kexec SLM path was tracked as #1169, closed as completed on 2026-11-14.
 - `docs/deploy/jetson-uefi-direct.md` "What works" still says the sched and eviction GPU consumers need kexec helper channels; #1092 moved them to the cold channel, so that row is stale.
-- `docs/deploy/jetson-kexec.md` calls kexec the "primary deploy path".
+- `docs/archive/setup/jetson-kexec.md` calls kexec the "primary deploy path".
 
 ## Evidence
 
