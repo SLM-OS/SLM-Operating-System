@@ -2003,8 +2003,8 @@ static void test_next_gp_put_wraps_at_ring_boundary(void)
 static void test_poll_match_exact(void)
 {
     printf("== test_poll_match_exact ==\n");
-    /* Exact-match path used by v3/v4 single-shot dispatches and any
-     * v5 op that pins a bit pattern. */
+    /* Exact-match path used by any op that pins a bit pattern
+     * (a fixed semaphore release payload or an expected result). */
     REQUIRE(ga10b_poll_match(0xCAFEu, 0xCAFEu));
     REQUIRE(!ga10b_poll_match(0xCAFEu, 0xCAFFu));
     REQUIRE(!ga10b_poll_match(0u, 0xCAFEu));
