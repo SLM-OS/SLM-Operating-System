@@ -1,9 +1,9 @@
 # Jetson VI5 Driver Notes (L4T code-read)
 
-> **History note (2026-12-04):** written while Jetson booted through a
-> kexec from Linux. ADR 0018 (#1252) removed that path; Jetson boots
-> UEFI-direct only, and the camera blocks are brought up from cold
-> (#1235). Statements about post-kexec state are history.
+**Status (2026-12-04):** Jetson boots UEFI-direct only (ADR 0018,
+#1252); the camera path works after a UEFI-direct boot, with SLM-OS
+bringing the camera blocks up itself (#1235). Items below that were
+written for the kexec boot are marked so.
 
 Notes extracted from the L4T `vi5` code path during the Pre-Hardware
 Tasks for the Jetson IMX219 camera plan
@@ -386,17 +386,17 @@ sees zeros plus an error bit.
 The cleanest path is to **use a non-cacheable carveout below the
 SMMU** — that is, configure the camera-rtcpu's SMMU stream-id either
 in stream-bypass mode for the carveout's address range, or install a
-1:1 (identity) translation covering the carveout. If Linux did the
-latter, it survives kexec because the SMMU page tables are in DRAM
-and the AP-side SMMU driver does not reset them on shutdown. The
-post-kexec USB/SMMU work in #266 / #285 is directly relevant.
+1:1 (identity) translation covering the carveout. (On the kexec boot,
+removed in ADR 0018, a Linux identity mapping would have survived the
+kexec; the USB/SMMU work in #266 / #285 was the precedent.) After a
+UEFI-direct boot capture works into SLM-OS's NC carveout (#1235).
 
 If neither bypass nor an inherited identity mapping can be relied on,
 SLM-OS would need to program the SMMU's camera-rtcpu stream-id
 itself — significant scope (an `arm-smmu-v3` driver subset). This is
 the same scope decision that mothballed #266.
 
-**Probe to run before committing:** at NS EL2 after kexec, check
+**Probe to run before committing (kexec boot, history):** at NS EL2 after kexec, check
 the SMMU stream-id translation for the camera-rtcpu stream by
 reading the SMMU's STE (Stream Table Entry) for that stream-id and
 checking the V (valid) bit and the translation mode (S1+S2/S1
@@ -533,7 +533,8 @@ in SLM-OS and was skimmed but not deeply analyzed:
    camera-RTCPU HSP shared-mailbox region (~0x03C00000). HSP is
    already in use by the BPMP driver; the camera-rtcpu HSP block is
    a different instance but the same hardware family.
-2. **Camera RTCPU boot state after Linux kexec.** Linux brings up
+2. **Camera RTCPU boot state after Linux kexec (kexec boot; moot since
+   ADR 0018, RCE runs after a UEFI-direct boot, #1235).** Linux brings up
    RCE during boot (`drivers/platform/tegra/rtcpu/`), and RCE keeps
    running across kexec because it's on a separate Cortex-R5 inside
    the SoC. SLM-OS inherits a running RCE. The IVC channels Linux

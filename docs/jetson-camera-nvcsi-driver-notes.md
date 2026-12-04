@@ -1,9 +1,9 @@
 # NVCSI driver notes (from L4T code-read)
 
-> **History note (2026-12-04):** written while Jetson booted through a
-> kexec from Linux. ADR 0018 (#1252) removed that path; Jetson boots
-> UEFI-direct only, and the camera blocks are brought up from cold
-> (#1235). Statements about post-kexec state are history.
+**Status (2026-12-04):** Jetson boots UEFI-direct only (ADR 0018,
+#1252); the camera path works after a UEFI-direct boot, with SLM-OS
+bringing the camera blocks up itself (#1235). Items below that were
+written for the kexec boot are marked so.
 
 Code-read of NVIDIA's Linux for Tegra (L4T) NVCSI sources, distilled to
 what SLM-OS needs to bring up single-shot RAW10 capture from the IMX219
@@ -445,7 +445,9 @@ What SLM-OS must recreate that Linux does pre-`probe()`:
   values from `tegra234-p3768-camera-imx219-*.dtsi` is a separate
   small fetch task before bring-up; this document assumes the
   default (no swizzle, polarity = 0).
-- **Whether RTCPU firmware is already loaded post-kexec.** L4T
+- **Whether RTCPU firmware is already loaded post-kexec (kexec boot;
+  answered: after a UEFI-direct boot the boot firmware has loaded it and
+  capture works, #1235).** L4T
   loads the Camera RTCPU firmware via the `tegra_camrtc` driver
   during Linux boot. If SLM-OS pursues Option B, it inherits a
   running RTCPU only when kexec preserves it; otherwise SLM-OS

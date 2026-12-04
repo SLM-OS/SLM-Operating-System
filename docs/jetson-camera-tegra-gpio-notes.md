@@ -1,9 +1,9 @@
 # Tegra234 GPIO Controller — Driver Port Notes
 
-> **History note (2026-12-04):** written while Jetson booted through a
-> kexec from Linux. ADR 0018 (#1252) removed that path; Jetson boots
-> UEFI-direct only, and the camera blocks are brought up from cold
-> (#1235). Statements about post-kexec state are history.
+**Status (2026-12-04):** Jetson boots UEFI-direct only (ADR 0018,
+#1252); the camera path works after a UEFI-direct boot, with SLM-OS
+bringing the camera blocks up itself (#1235). Items below that were
+written for the kexec boot are marked so.
 
 Reference notes for the SLM-OS bare-metal Tegra234 GPIO driver, specifically
 focused on releasing the IMX219 `cam_reset_gpio` (PH.06 on the main controller)
@@ -244,14 +244,15 @@ These notes intentionally do **not** cover:
 - **Pinmux.** Pad function selection (alt 0 / alt 1 / GPIO) and pad electrical
   configuration (drive strength, pull-up / pull-down, schmitt) live in the
   PINMUX block at `0x02430000`, not the GPIO controller. Linux relies on
-  `pinctrl-tegra` for this. SLM-OS inherits the pinmux state set up by the
-  bootloader (cbootargs / MB1 BCT pinmux table); the camera pads are already
-  in GPIO mode by the time SLM-OS starts.
+  `pinctrl-tegra` for this. After a UEFI-direct boot PH.06 is in SFIO mode,
+  so `imx219_power_on` forces PH.06 (`cam_reset`) and PCC.03
+  (`cam_i2cmux_sel`) to GPIO mode itself (#1235); the other pads keep the
+  bootloader's pinmux (MB1 BCT table).
 - **Hardware timestamping (GTE).** The AON controller exposes
   `ENABLE_CONFIG.TIMESTAMP_FUNC` (bit 7) for capturing GPIO transitions with
   a hardware timer. Not needed for camera reset / mux selection.
 - **Secure / VM access checks.** SLM-OS runs at EL2 and (on Jetson) starts
-  from a kexec out of Linux, which has already validated access. The
+  from UEFI; the GPIO writes it needs are not refused there (#1235). The
   `GPIO_VM` / `GPIO_SCR` security aperture is described above for
   reference but not exercised by the camera path.
 
@@ -260,7 +261,8 @@ These notes intentionally do **not** cover:
 These cannot be answered from a code-read alone and need either hardware
 probing or DTS / TRM cross-reference:
 
-1. **Post-kexec ENABLE / FLOATED state.** Linux's `gpio-tegra186` sets up
+1. **Post-kexec ENABLE / FLOATED state (kexec boot; moot since ADR 0018:
+   SLM-OS programs all three registers explicitly).** Linux's `gpio-tegra186` sets up
    `ENABLE_CONFIG.ENABLE` when a consumer claims a pin. After `kexec` from a
    running Linux that had IMX219 bound, PH.06 is probably already
    `ENABLE | OUT`, with `FLOATED=0` and `OUTPUT_VALUE=1` (sensor running).
@@ -283,7 +285,7 @@ probing or DTS / TRM cross-reference:
    `nvidia,tegra-camera-platform` properties decoded.
 
 4. **Debounce / drive-strength inheritance.** Neither matters for the camera
-   path, but if any sensor signal turns out to be flaky after kexec, the
+   path, but if any sensor signal turns out to be flaky after boot, the
    pinmux block (not the GPIO controller) may need re-programming. Out of
    scope for the GPIO driver itself.
 
