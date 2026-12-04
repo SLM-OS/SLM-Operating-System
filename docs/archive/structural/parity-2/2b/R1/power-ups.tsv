@@ -1,0 +1,3 @@
+utc	board	how	off_time	before	first_fw_line	slmos_prompt	capture
+~2026-12-04T03:51:30Z	jetson-nano-2	power_off/power_on after SD Linux systemctl poweroff (poweroff 03:50:13Z, ping stopped 03:50:22Z, power_off 03:50:30Z)	~70 s	SD Linux	yes	yes	R1/boot-01.txt
+~2026-12-04T03:55:30Z	jetson-nano-2	power_cycle (15.0 s) from running SLM-OS	15 s	SLM-OS (R1 boot 1)	yes	yes	R1/boot-02.txt
