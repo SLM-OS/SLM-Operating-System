@@ -177,7 +177,9 @@ use the NOT_UEFI names. `TEGRA_I2C_ERR_NOT_POWERED` (-6), `IMX219_ERR_BUS_WEDGED
   unless the refusal function's first statement is the
   `boot_entry_supported(slmos_boot_source)` test (so a `return;` ahead of
   it is rejected) and its last are `msr daifset, #0xf` and an endless
-  `wfe` loop, and unless the refusal function calls nothing but
+  `wfe` loop, unless its only `return` is the decision's (no second
+  return, no `goto`, no `#define` of `boot_entry_supported` in `main.c`),
+  and unless the refusal function calls nothing but
   `boot_entry_supported`, `print_boot_banner`, `uart_puts` and
   `uart_printf`. It is a prerequisite of `make test`.
 - **QEMU test:** `kernel/tests/test_boot_entry.c` (`test_suite_boot_entry`)
