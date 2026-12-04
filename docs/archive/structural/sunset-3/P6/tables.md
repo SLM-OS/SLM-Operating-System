@@ -190,6 +190,7 @@ Suite boots ran in the order I I B I I B I, with the known-failures list `known-
   - `Failed to initialize network driver: cdns-macb`
   - `[TELNETD] autostart: net_init failed — skipping`
   - `cdc_ecm: no USB device`
+  - The B suite captures show the same two lines: `e/bench-01.txt:9333-9334` and `e/bench-02.txt:9347-9348` print `macb.c:640: PHY auto-negotiate timed out — no link` and `Failed to initialize network driver: cdns-macb`, as the I suite boots do (for example `e/integ-01.txt:9411-9412`). The arms agree; Pi 5 networking was exercised on neither.
 - **e6:** `running kernel: SLM-OS 0.4.0 (build 20261204154052, sha 6ccbc328)`, `active kernel: kernel_2712.img (8029824 bytes)`.
 
 ## Cell (f): kexec refusal, jetson-nano-2
@@ -280,4 +281,4 @@ g09, `bench infer-stress` (50 iterations; 25 for N = 16):
 - **`bench smp` placement.** Tasks for "CPU n" report running on other CPUs, on both arms (g21).
 - **P5 `touched.md`.** It calls `cross-platform-inference-bench.md:99` the energy row; it is the Conv2D row.
 - **Makefile comment.** `Makefile:57-62` describes a Jetson WORK_STEALING default that differs from `CMakeLists.txt`.
-- **pi-5-1 network.** `cdns-macb` PHY auto-negotiate timed out ("no link") on the I-pi5-prod boot. There is no B-pi5-prod boot to compare, so it is recorded only.
+- **pi-5-1 network.** `cdns-macb` PHY auto-negotiate timed out ("no link") on the I-pi5-prod boot. There is no B-pi5-prod boot, but the B suite captures (`e/bench-01.txt:9333-9334`, `e/bench-02.txt:9347-9348`) show the same `PHY auto-negotiate timed out` and `Failed to initialize network driver` lines as the I boots, so the arms agree; Pi 5 networking was exercised on neither.

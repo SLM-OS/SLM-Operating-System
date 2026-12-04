@@ -125,8 +125,10 @@ to demo end-to-end; the GPU path is a "nice to have" speed-up.
 - Each connector exposes 2 CSI data lanes + clock + I²C + GPIOs (reset,
   power-down) + 24 MHz XCLK.
 - The dev-kit carrier multiplexes I²C, GPIOs, and the CSI lanes
-  through SoC pinmux. Linux device tree configures pinmux at boot;
-  SLM-OS inherits that state via kexec.
+  through SoC pinmux. Linux's device tree configured pinmux at boot,
+  and SLM-OS inherited that state on the former kexec boot (removed in
+  ADR 0018); after a UEFI-direct boot `imx219_power_on` sets the GPIOs
+  it needs itself.
 
 ### Tegra234 camera subsystem
 
@@ -189,7 +191,9 @@ Six new subsystems on top of what already exists.
     bus the camera connector uses; identify from DT).
   - `bpmp_reset_deassert(TEGRA234_RESET_I2C<n>)`.
   - Pinmux is inherited from Linux pre-kexec — no programming needed
-    if SLM-OS keeps Linux's pinmux state intact (already true).
+    if SLM-OS keeps Linux's pinmux state intact (already true on the
+    kexec boot of April 2026; after a UEFI-direct boot `imx219_power_on`
+    sets the GPIOs it needs).
 - API surface:
   ```c
   int  i2c_init(uint32_t bus_id, uint32_t base_mmio);
@@ -620,8 +624,8 @@ mapped in `kernel/mm/vmm.c` under the `#396 Phase 0` block):
     means the Camera RTCPU R5 cluster is **actively running**.
   - `peek 0x0B9F0020` (RCE_PM PWR_STATUS) → `0x04600000` — bit 21
     set means the R5 is in WFI (idle, waiting for events).
-  - SLM-OS will inherit a live and quiescent RCE post-kexec —
-    no firmware load required, no R5 reset required.
+  - On the kexec boot of the time SLM-OS would inherit a live and
+    quiescent RCE — no firmware load required, no R5 reset required.
 
 **Outcome summary**: every gating address is reachable, and the
 Camera RTCPU is in the ideal state for SLM-OS to attach to its IVC
@@ -652,8 +656,8 @@ Phase 0 is GREEN; tasks are unblocked.
   task** because it requires the sensor to be powered: Linux's
   tegracam IMX219 driver runtime-suspends the sensor (XCLK off +
   reset GPIO LOW) when no v4l2 client is streaming, and the kexec
-  orderly shutdown closes any open v4l2 fd which triggers the same
-  teardown. The HSI2C driver itself is sound; what's missing is the
+  orderly shutdown of the time closed any open v4l2 fd, which triggered
+  the same teardown. The HSI2C driver itself is sound; what's missing is the
   GPIO + extperiph1 (XCLK) power-up sequence, which properly belongs
   to the IMX219 sensor driver below.
 - ✅ IMX219 sensor driver — see `kernel/include/imx219.h` and
@@ -958,6 +962,9 @@ deploy view: `docs/deploy/jetson-uefi-direct.md`, "IMX219 camera".
   (#1296).
 
 ## Fallback Paths (If CBB Blocks Phase 0)
+
+*April 2026 plan, written for the kexec boot (removed in ADR 0018). Not
+needed: Phase 0 found every camera block reachable.*
 
 If NVCSI or VI is firewalled at NS EL2, the bare-metal-camera path
 is not viable from SLM-OS as currently architected. Two pragmatic
