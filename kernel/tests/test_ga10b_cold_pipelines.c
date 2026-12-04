@@ -3,11 +3,12 @@
  * pipelines on an SLM-OS-made channel, and the per-kind handoff store
  * (#1092).
  *
- * Expected values are written out from scripts/gpu-kernel-sched-mlp.c
- * and scripts/gpu-kernel-eviction-qnet.c (buffer sizes, cbuf layouts,
+ * Expected values were written out from the Linux-side helpers
+ * (scripts/gpu-kernel-sched-mlp.c and scripts/gpu-kernel-eviction-qnet.c,
+ * removed with the kexec boot path in #1252: buffer sizes, cbuf layouts,
  * CTA dims, v6 op entries, handoff fields), independently of the spec
  * tables in ga10b_cold_pipelines.c. The checksums are FNV-1a of the
- * files the board's helpers load (sched-weights/, eviction-weights/,
+ * files those helpers loaded (sched-weights/, eviction-weights/,
  * produced by scripts/sched-extract-weights.py and
  * scripts/eviction-extract-weights.py), so the kernel's weight sources
  * and transposes are pinned to the exact bytes Linux used.
@@ -140,7 +141,7 @@ static void check_ops(const struct ga10b_cp_spec *s, const uint32_t (*want)[10],
 
 static void test_spec_tables(void)
 {
-    /* gpu-kernel-sched-mlp.c: GEMM 16x16 / ceil(N/16) x 1, Add+ReLU 32
+    /* Sched helper (as above): GEMM 16x16 / ceil(N/16) x 1, Add+ReLU 32
      * threads / 1 x N; outputs LAYER_OUT * 4; sentinels from
      * sched-weights/pipeline_sentinels.bin. */
     static const uint32_t sched[8][10] = {
@@ -164,7 +165,7 @@ static void test_spec_tables(void)
     TEST_ASSERT_EQUAL_STRING("00_gemm0", ga10b_cp_sched_spec.ops[0].name);
     TEST_ASSERT_EQUAL_STRING("07_addbias3", ga10b_cp_sched_spec.ops[7].name);
 
-    /* gpu-kernel-eviction-qnet.c at --batch 64: GEMM grid ceil(N/16) x 4,
+    /* Eviction helper (as above) at --batch 64: GEMM grid ceil(N/16) x 4,
      * Add+ReLU 32 threads / 1 x N x 64, sigmoid 256 threads / 1;
      * outputs 64 * LAYER_OUT * 4. */
     static const uint32_t evict[9][10] = {

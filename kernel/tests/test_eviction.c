@@ -1254,15 +1254,12 @@ static void test_bench_all_policies(void)
     }
     if (rc == 0) {
         /* Clear the GPU dispatch circuit breaker (#552 mitigation in
-         * slm_ffi.c). Earlier test suites (notably test_gpu) exercise
-         * kind=0 dispatch which finds the old v2 MNIST handoff from a
-         * prior boot in DRAM, fails 3× on the v3-required launch_kernel
-         * path, and trips the breaker — after which every subsequent
-         * dispatch (including our kind=EVICTION_QNET path) short-
-         * circuits to -1 before ensure_bringup ever runs. Resetting
-         * here gives MlpPolicy a clean shot at the real eviction
-         * handoff staged by scripts/gpu-kernel-eviction-qnet
-         * --preserve-for-kexec. */
+         * slm_ffi.c). An earlier suite's failing dispatches (notably
+         * test_gpu's) can trip the breaker, after which every
+         * subsequent dispatch (including our kind=EVICTION_QNET path)
+         * short-circuits to -1 before ensure_bringup ever runs.
+         * Resetting here gives MlpPolicy a clean shot at the eviction
+         * pipeline. */
         slm_gpu_dispatch_breaker_reset();
         slm_gpu_eviction_dispatch_stats_reset();
 

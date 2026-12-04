@@ -847,8 +847,8 @@ static void test_slm_gpu_run_mnist_returns_negative_off_jetson(void)
 {
     /* On non-Jetson the FFI is a stub returning -1. The kernel test
      * kernel runs on QEMU_VIRT, so this is the always-active path
-     * here. (Jetson-side coverage is in scripts/gpu-kernel-mnist
-     * hardware tests.) */
+     * here. (Jetson-side coverage is the MNIST pipeline on the cold
+     * channel, `nvgpu cold check` on hardware.) */
     uint8_t logits_bytes[40] = {0};
 #ifdef PLATFORM_JETSON_ORIN_NANO
     /* On Jetson the FFI walks inherit + channel; without a real

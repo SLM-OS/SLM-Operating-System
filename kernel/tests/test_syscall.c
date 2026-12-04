@@ -701,9 +701,9 @@ static int64_t dispatch_as(struct task *t, struct trap_frame *f)
  * run with PSTATE.PAN=0 and SCTLR.SPAN=1 (SPAN=0 sets PAN on every
  * exception taken to the kernel's EL). Checks the invariant on every CPU,
  * since Jetson secondaries get SPAN=1 from firmware rather than boot.S.
- * The #1079 failure came from state a kexec from Linux leaves on Jetson,
- * which QEMU can't produce, so `mmaptest` after slmos-kexec on hardware
- * remains the end-to-end check. */
+ * The #1079 failure came from state a kexec from Linux left on Jetson
+ * (a boot path removed in #1252), which QEMU can't produce; `mmaptest`
+ * on hardware remains the end-to-end check. */
 #define PAN_CHECK_RAN_ON_PINNED_CPU  (1U << 0)
 #define PAN_CHECK_SPAN_SET           (1U << 1)
 #define PAN_CHECK_PAN_CLEAR          (1U << 2)
