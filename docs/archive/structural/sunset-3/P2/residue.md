@@ -1,5 +1,11 @@
 # P2 residue: kexec words left in kernel/, runtime/, host-tools/ (#1252)
 
+> **Superseded.** This record describes the P2 head (`1ed399b7`), before
+> the P3, P5 and integration commits changed kernel comments; its
+> `file:line` keys and counts do not match the integrated tree. The
+> record for the integrated tree is
+> [`../residue-integrated.md`](../residue-integrated.md).
+
 Scan (run from the worktree root at the P2 head):
 
 ```
