@@ -1813,6 +1813,53 @@ static int slm_golden(int argc, char *argv[])
 }
 #endif
 
+/* runtime/src/slm/output_check.rs; keep in step with OutputCheckReport. */
+#define SLM_OUTCHECK_STEPS 16
+typedef struct {
+    uint32_t prompt_tokens;
+    uint32_t steps;
+    uint32_t verdict;          /* 0 identical, 1 near-tie, 2 FAIL */
+    int32_t first_diff;
+    int32_t margin_milli;
+    int32_t threshold_milli;
+    uint64_t gpu_us_per_token;
+    uint32_t gpu[SLM_OUTCHECK_STEPS];
+    uint32_t cpu[SLM_OUTCHECK_STEPS];
+    int32_t cpu_margin_milli[SLM_OUTCHECK_STEPS];
+} SlmOutputCheckReport;
+
+extern int32_t rust_slm_output_check(uint32_t model, SlmOutputCheckReport *out);
+
+/* slm outcheck <handle>: greedy decode of a fixed prompt for 16 tokens on
+ * the GPU program and on the CPU path (--gpu cpu), on this boot, compared
+ * token by token (#1145 follow-up for #1252: Phase 2 measured speed only).
+ * PASS when the tokens are identical, or when they first differ at a step
+ * where the CPU's top-2 logit margin is under 0.2 (two FP16 logits each
+ * within slm golden's 0.1 can swap there); FAIL otherwise. Needs a
+ * UEFI-direct boot (the GPU program needs the SLM-OS-built channel). */
+static int slm_outcheck(int argc, char *argv[])
+{
+    uint32_t h = 0;
+    if (argc < 3 || shell_parse_uint(argv[2], &h) != 0) {
+        shell_puts("Usage: slm outcheck <handle>\r\n");
+        return -1;
+    }
+    SlmOutputCheckReport r;
+    memset(&r, 0, sizeof(r));
+    if (rust_slm_output_check(h, &r) != 0) {
+        shell_puts("slm outcheck: FAIL, the check did not run\r\n");
+        return -1;
+    }
+    const char *v = r.verdict == 0u ? "PASS (identical)"
+                  : r.verdict == 1u ? "PASS (near-tie)" : "FAIL";
+    shell_printf("slm outcheck: %s, %lu prompt tokens, %lu steps, first difference at "
+                 "step %d, CPU top-2 margin there %d milli (threshold %d), GPU %llu us/token\r\n",
+                 v, (unsigned long)r.prompt_tokens, (unsigned long)r.steps,
+                 (int)r.first_diff, (int)r.margin_milli, (int)r.threshold_milli,
+                 (unsigned long long)r.gpu_us_per_token);
+    return r.verdict == 2u ? -1 : 0;
+}
+
 /* slm gpu smoke [n] [width]: launch, barrier, semaphore and evict with no model. */
 static int slm_gpu_smoke(int argc, char *argv[])
 {
@@ -2052,6 +2099,7 @@ static void slm_print_usage(void)
     shell_puts("  golden <handle> [batch] [drop-bias]\r\n"
                "                                 Real-model golden on the GPU program\r\n");
 #endif
+    shell_puts("  outcheck <handle>              GPU program vs CPU, 16 greedy tokens\r\n");
     shell_puts("  runner start|stop|status       The slm-runner bus service\r\n");
     shell_puts("  ask    [--timeout S] \"<text>\"  Ask slm-runner over the "
                "message bus\r\n");
@@ -2069,6 +2117,8 @@ static int slm_dispatch_mutating(const char *verb, int argc, char *argv[])
     if (strcmp(verb, "stream") == 0) return slm_stream(argc, argv);
     if (strcmp(verb, "reset")  == 0) return slm_reset(argc, argv);
     if (strcmp(verb, "close")  == 0) return slm_close(argc, argv);
+    /* Builds a GPU program and opens a CPU session: same lock as golden. */
+    if (strcmp(verb, "outcheck") == 0) return slm_outcheck(argc, argv);
 #ifdef SLM_REAL_GOLDEN
     /* It changes the model's weights for a mutation run, so it takes the
      * lock too: no shell `slm prompt` can run beside it. */

@@ -426,8 +426,10 @@ uint32_t ga10b_build_sema_release_pushbuffer(uint32_t *pb,
  *      [4:3] that must be SEMAPHORE_ONE_WORD (1<<3) for a 32-bit
  *      payload.
  *
- * `flags` controls optional EXECUTE bits. `0` = the historical
- * "wait for compute drain then release" behavior (FLUSH_DISABLE=0).
+ * `flags` controls optional EXECUTE bits. `0` = FLUSH_DISABLE=0, which
+ * was taken to mean "wait for compute drain then release"; on GA10B it
+ * does not wait for launched grids (#1145): completion of launched work
+ * needs ga10b_build_compute_drain_sema_release_pushbuffer.
  * `GA10B_SEMA_FLUSH_DISABLE` flips bit 5 of EXECUTE so the host
  * engine fires the release as soon as it processes the method —
  * used by the pre-launch diagnostic sema in
@@ -443,6 +445,44 @@ uint32_t ga10b_build_compute_sema_release_pushbuffer(uint32_t *pb,
                                                      uint64_t sem_gpu_va,
                                                      uint32_t payload,
                                                      uint32_t flags);
+
+/* Size of the drained COMPUTE_B semaphore release in dwords: SET_OBJECT
+ * pair, WAIT_FOR_IDLE, INVALIDATE_SHADER_CACHES {DATA, FLUSH_DATA}, then
+ * the five REPORT_SEMAPHORE pairs = 14 dwords. */
+#define GA10B_COMPUTE_DRAIN_SEMA_RELEASE_PB_DWORDS  14u
+
+/* INVALIDATE_SHADER_CACHES value the drain uses: DATA (bit 4) |
+ * FLUSH_DATA (bit 2), as ga10b_prog.c's emit_drain. */
+#define GA10B_SHADER_CACHES_DATA_FLUSH  0x0014u
+
+/* The completion signal for launched work (#1145, #1338, #1292).
+ *
+ * Writes GA10B_COMPUTE_DRAIN_SEMA_RELEASE_PB_DWORDS dwords to `pb`:
+ *
+ *   1. SET_OBJECT binding AMPERE_COMPUTE_B to subchannel 1;
+ *   2. WAIT_FOR_IDLE (method 0x0110): the front end stalls until every
+ *      launched grid has finished;
+ *   3. INVALIDATE_SHADER_CACHES with DATA | FLUSH_DATA: the SM data
+ *      caches write their dirty lines back to L2;
+ *   4. the REPORT_SEMAPHORE release of
+ *      ga10b_build_compute_sema_release_pushbuffer(flags 0).
+ *
+ * A REPORT_SEMAPHORE release with FLUSH_DISABLE=0 alone does NOT wait for
+ * launched grids on GA10B. Measured on jetson-nano-2 (UEFI-direct): with
+ * only the release after an operator-library launch, NV_PGRAPH_STATUS
+ * (0x400700) read the moment the semaphore matched was 0x01242001 (busy)
+ * on 140 of 140 dispatches, and 23 of 80 RMSNorm dispatches following a
+ * GPU program returned the output buffer's prefill, which read correct
+ * 20 us later. With WAIT_FOR_IDLE and the flush in front, the status read
+ * 0 on 140 of 140 and 0 of 80 returned stale data. ga10b_prog.c's
+ * emit_drain records the same behaviour for the GPU program.
+ *
+ * **Buffer contract:** `pb` must hold at least
+ * GA10B_COMPUTE_DRAIN_SEMA_RELEASE_PB_DWORDS uint32_t slots. Returns the
+ * dword count (always GA10B_COMPUTE_DRAIN_SEMA_RELEASE_PB_DWORDS). */
+uint32_t ga10b_build_compute_drain_sema_release_pushbuffer(uint32_t *pb,
+                                                           uint64_t sem_gpu_va,
+                                                           uint32_t payload);
 
 /* Submit a prebuilt pushbuffer through the inherited channel and poll
  * the semaphore at `poll_phys` for `expected_payload`. Drives the

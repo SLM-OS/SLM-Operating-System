@@ -1524,6 +1524,74 @@ static void test_compute_sema_release_pb_flush_disable_flag(void)
     ((4u << 29) | ((uint32_t)(data) << 16) |                           \
      ((uint32_t)(subch) << 13) | (((uint32_t)(byte_off) >> 2) & 0x1FFFu))
 
+/* ======================================================================
+ * ga10b_build_compute_drain_sema_release_pushbuffer (#1145/#1338/#1292)
+ *
+ * The v7 dispatcher's completion signal. A bare REPORT_SEMAPHORE release
+ * fired while GR was still busy (NV_PGRAPH_STATUS 0x01242001 at the match
+ * on hardware), so an operator-library op could read its output buffer
+ * before the kernel wrote it. The drain must come between SET_OBJECT and
+ * the release: WAIT_FOR_IDLE first, then the shader data flush, then the
+ * five release pairs unchanged.
+ * ====================================================================== */
+
+static void test_compute_drain_sema_release_pb_layout(void)
+{
+    printf("== test_compute_drain_sema_release_pb_layout ==\n");
+    uint32_t pb[GA10B_COMPUTE_DRAIN_SEMA_RELEASE_PB_DWORDS + 1];
+    memset(pb, 0xAB, sizeof(pb));
+
+    uint64_t sem_va  = 0x1ffc010800ULL;
+    uint32_t payload = 0xCAFEDEADu;
+    uint32_t dwords = ga10b_build_compute_drain_sema_release_pushbuffer(
+        pb, sem_va, payload);
+    REQUIRE_EQ(dwords, GA10B_COMPUTE_DRAIN_SEMA_RELEASE_PB_DWORDS);
+    REQUIRE_EQ(dwords, 14u);
+    REQUIRE_EQ(pb[14], 0xABABABABu);                    /* no overrun */
+
+    REQUIRE_EQ(pb[0], EXPECT_INC_HDR(1, 1, 0x00u));     /* SET_OBJECT */
+    REQUIRE_EQ(pb[1], GA10B_AMPERE_COMPUTE_B_CLASS_ID);
+    /* WAIT_FOR_IDLE (0x0110), immediate 0, subch 1. */
+    REQUIRE_EQ(pb[2], EXPECT_IMMD_HDR(1, 0x0110u, 0));
+    REQUIRE_EQ(pb[2], 0x80002044u);                     /* literal guard */
+    /* INVALIDATE_SHADER_CACHES (0x021c) = DATA | FLUSH_DATA (0x14). */
+    REQUIRE_EQ(GA10B_SHADER_CACHES_DATA_FLUSH, 0x0014u);
+    REQUIRE_EQ(pb[3], EXPECT_IMMD_HDR(1, 0x021Cu, 0x0014u));
+    REQUIRE_EQ(pb[3], 0x80142087u);                     /* literal guard */
+
+    /* The release that follows is byte-identical to the undrained
+     * builder's (flags 0: no FLUSH_DISABLE). */
+    uint32_t plain[GA10B_COMPUTE_SEMA_RELEASE_PB_DWORDS];
+    ga10b_build_compute_sema_release_pushbuffer(plain, sem_va, payload, 0u);
+    for (uint32_t i = 2; i < GA10B_COMPUTE_SEMA_RELEASE_PB_DWORDS; i++) {
+        REQUIRE_EQ(pb[i + 2], plain[i]);
+    }
+    REQUIRE_EQ(pb[5],  payload);
+    REQUIRE_EQ(pb[9],  0xFC010800u);                    /* VA[31:0] */
+    REQUIRE_EQ(pb[11], 0x0000001Fu);                    /* VA[39:32] */
+    REQUIRE_EQ(pb[12], EXPECT_INC_HDR(1, 1, 0x168u));   /* EXECUTE last */
+    REQUIRE_EQ(pb[13], 0x00000008u);                    /* RELEASE, ONE_WORD */
+}
+
+/* Order matters: the release must be the last method, after the wait. */
+static void test_compute_drain_sema_release_pb_wait_before_execute(void)
+{
+    printf("== test_compute_drain_sema_release_pb_wait_before_execute ==\n");
+    uint32_t pb[GA10B_COMPUTE_DRAIN_SEMA_RELEASE_PB_DWORDS];
+    ga10b_build_compute_drain_sema_release_pushbuffer(pb, 0x2000000800ULL, 1u);
+    int wfi = -1, flush = -1, exec = -1;
+    for (int i = 0; i < (int)GA10B_COMPUTE_DRAIN_SEMA_RELEASE_PB_DWORDS; i++) {
+        if (pb[i] == EXPECT_IMMD_HDR(1, 0x0110u, 0)) wfi = i;
+        if (pb[i] == EXPECT_IMMD_HDR(1, 0x021Cu, 0x0014u)) flush = i;
+        if (pb[i] == EXPECT_INC_HDR(1, 1, 0x168u)) exec = i;
+    }
+    REQUIRE(wfi >= 0 && flush >= 0 && exec >= 0);
+    REQUIRE(wfi < flush);
+    REQUIRE(flush < exec);
+    REQUIRE_EQ(exec, (int)GA10B_COMPUTE_DRAIN_SEMA_RELEASE_PB_DWORDS - 2);
+}
+
+
 static void test_launch_kernel_pb_layout(void)
 {
     printf("== test_launch_kernel_pb_layout ==\n");
@@ -4167,6 +4235,55 @@ static void test_v7_dispatch_trace_lines_are_gated(void)
                                  "if (ga10b_dispatch_verbose_get())"), 1);
 }
 
+/* #1145/#1338/#1292: the trailing semaphore of the v7 dispatcher (every
+ * operator-library op, and the MNIST/sched/eviction pipelines) must be
+ * the drained release. A bare release fired with GR still busy and the
+ * CPU read outputs the kernel had not written. Scans the body of
+ * ga10b_dispatch_v7_pipeline_inline (from its definition to the next
+ * line that is a lone `}`): the release with GA10B_SEMA_RELEASE_PAYLOAD
+ * must come from the drain builder, and the pushbuffer budget must
+ * count its 14 dwords. Returns -1 if the file or function is missing. */
+static int v7_inline_body_count(const char *path, const char *needle)
+{
+    FILE *f = fopen(path, "r");
+    if (!f) {
+        fprintf(stderr, "  could not open %s (cwd must be project root)\n", path);
+        return -1;
+    }
+    char line[512];
+    int in_body = 0, found = 0, hits = 0;
+    while (fgets(line, sizeof(line), f)) {
+        if (!in_body) {
+            if (strncmp(line, "int ga10b_dispatch_v7_pipeline_inline(", 38) == 0) {
+                in_body = 1;
+                found = 1;
+            }
+            continue;
+        }
+        if (strcmp(line, "}\n") == 0) break;
+        const char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (p[0] == '*' || (p[0] == '/' && (p[1] == '*' || p[1] == '/'))) continue;
+        if (strstr(line, needle)) hits++;
+    }
+    fclose(f);
+    return found ? hits : -1;
+}
+
+static void test_v7_trailing_semaphore_is_drained(void)
+{
+    printf("== test_v7_trailing_semaphore_is_drained ==\n");
+    const char *br = "kernel/gpu/nvidia/ga10b_bringup.c";
+    /* One drained release (the trailing one) ... */
+    REQUIRE_EQ(v7_inline_body_count(br, "ga10b_build_compute_drain_sema_release_pushbuffer("), 1);
+    /* ... one plain release (the FLUSH_DISABLE pre-launch marker) ... */
+    REQUIRE_EQ(v7_inline_body_count(br, "ga10b_build_compute_sema_release_pushbuffer("), 1);
+    REQUIRE_EQ(v7_inline_body_count(br, "GA10B_SEMA_FLUSH_DISABLE"), 1);
+    /* ... and the budget sized for the drained one. */
+    REQUIRE_EQ(v7_inline_body_count(br, "GA10B_COMPUTE_DRAIN_SEMA_RELEASE_PB_DWORDS"), 1);
+    REQUIRE_EQ(v7_inline_body_count(br, "2u * (uint64_t)pb_sema_bytes"), 0);
+}
+
 /* ======================================================================
  * Entry
  * ====================================================================== */
@@ -4229,6 +4346,8 @@ int main(void)
     test_compute_sema_release_pb_truncates_va_upper();
     test_compute_sema_release_pb_zero_payload();
     test_compute_sema_release_pb_flush_disable_flag();
+    test_compute_drain_sema_release_pb_layout();
+    test_compute_drain_sema_release_pb_wait_before_execute();
 
     test_launch_kernel_pb_layout();
     test_launch_kernel_pb_qmd_shift_lower();
@@ -4332,6 +4451,7 @@ int main(void)
     test_l2_flush_early_warns_when_inherit_finds_late_context();
     test_inherit_calls_l2_flush_early_warn_late();
     test_v7_dispatch_trace_lines_are_gated();
+    test_v7_trailing_semaphore_is_drained();
 
     if (failures) {
         fprintf(stderr, "[test_ga10b_bringup] %d FAILURES\n", failures);
