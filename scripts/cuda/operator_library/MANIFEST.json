@@ -99,13 +99,13 @@
       "tier":    "SIMT",
       "dtype":   "FP32",
       "sass":    "sigmoid_fp32_shader.sass",
-      "comment": "Element-wise FP32 sigmoid, out[i] = 1 / (1 + expf(-x[i])) with libdevice expf. cbuf: x at 0x160, out at 0x168, N (int32) at 0x170; one thread per element, 256-thread blocks. Final op of the eviction MLP pipeline (scripts/gpu-kernel-eviction-qnet.c op 8); the cold-boot eviction pipeline (kernel/gpu/nvidia/ga10b_cold_pipelines.c, #1092) takes it from the operator library. Source: scripts/cuda/sigmoid_fp32.cu."
+      "comment": "Element-wise FP32 sigmoid, out[i] = 1 / (1 + expf(-x[i])) with libdevice expf. cbuf: x at 0x160, out at 0x168, N (int32) at 0x170; one thread per element, 256-thread blocks. Final op of the eviction MLP pipeline (op 8); the cold-boot eviction pipeline (kernel/gpu/nvidia/ga10b_cold_pipelines.c, #1092) takes it from the operator library. Source: scripts/cuda/sigmoid_fp32.cu."
     }
   ],
 
   "future_entries": {
     "comment": "Add these when their kernels land. Documented here so the manifest reads as a roadmap, not a punch-list.",
-    "GEMM_GENERIC.HMMA.FP32A_FP16W": "from #661/#676 — gemm_hmma_fp32a_fp16w_shader.sass. Mixed-precision (FP32 activation × FP16 weight) GEMM used by the MNIST FC layer when it has to consume an FP32 pool2 output. Schema gap: today's (op_kind, tier, dtype) triple can't express the activation-vs-weight precision split — needs a schema bump (separate `act_dtype` + `weight_dtype` fields, or a packed dtype-pair encoding) before this can move into `entries`. The MNIST launcher (scripts/gpu-kernel-mnist.c) loads the SASS directly via --shader-dir today, bypassing the operator library, so this is dormant until the schema lands.",
+    "GEMM_GENERIC.HMMA.FP32A_FP16W": "from #661/#676 — gemm_hmma_fp32a_fp16w_shader.sass. Mixed-precision (FP32 activation × FP16 weight) GEMM used by the MNIST FC layer when it has to consume an FP32 pool2 output. Schema gap: today's (op_kind, tier, dtype) triple can't express the activation-vs-weight precision split — needs a schema bump (separate `act_dtype` + `weight_dtype` fields, or a packed dtype-pair encoding) before this can move into `entries`. The Linux MNIST launcher that loaded the SASS directly via --shader-dir, bypassing the operator library, was removed with the Jetson kexec path (#1252); the entry stays dormant until the schema lands.",
     "Q4K_GEMM.SIMT.Q4K":        "multi-row Q4_K matmul for prefill — same per-output-row kernel as Q4K_DOT but tiled across multiple input rows. Until it lands, prefill chunks dispatch Q4K_DOT once per row.",
     "Q8K_QUANTIZE.SIMT.FP16":   "FP16 → Q8_K row quantizer. Unlocks the vec_dot_q4_k_q8_k fast path that the CPU reference uses (~2× the dequant-then-FP32-dot path's perf on CPU; expect similar on GPU).",
     "GEMM_GENERIC.HMMA.BF16":   "tensor-core BF16 if a target model wants it",

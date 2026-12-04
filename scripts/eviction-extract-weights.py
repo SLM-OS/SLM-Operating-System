@@ -2,8 +2,8 @@
 """
 eviction-extract-weights.py — Pull the eight fp32 weight tensors out of
 `runtime/src/mm/eviction/generated/mlp_policy_f32.rs` and write them as
-raw little-endian fp32 binaries the GPU launcher
-(scripts/gpu-kernel-eviction-qnet.c) can mmap without parsing Rust.
+raw little-endian fp32 binaries for the Linux GPU launcher (removed with
+the Jetson kexec path, #1252) to mmap without parsing Rust.
 
 Also generates a synthetic input vector (`input_synth.bin`) and the
 matching CPU reference score (`expected_score.bin`) so the launcher
@@ -263,8 +263,7 @@ def main():
 
     # Per-op sentinels: (cell_idx, fp32_bits) for each of the 9 pipeline
     # ops. Format matches MNIST's `pipeline_sentinels.bin` / sched's
-    # equivalent so the launcher (gpu-kernel-eviction-qnet.c) can read
-    # it the same way.
+    # equivalent so a launcher can read it the same way.
     #
     # The 9-op pipeline is gemm + add_bias_relu × 3, gemm + add_bias
     # (no relu), then sigmoid:

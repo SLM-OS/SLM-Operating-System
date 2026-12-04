@@ -2,8 +2,8 @@
 """
 mnist-extract-weights.py — Pull the weight tensors out of
 models/test/mnist.onnx and write them as raw little-endian binaries
-the GPU launcher (scripts/gpu-kernel-mnist.c) can mmap without an
-ONNX parser.
+the Linux GPU launcher (removed with the Jetson kexec path, #1252) could
+mmap without an ONNX parser.
 
 Also generates a synthetic input image (`input_synth.bin`) so the
 launcher and the CPU NEON reference can be validated against the
