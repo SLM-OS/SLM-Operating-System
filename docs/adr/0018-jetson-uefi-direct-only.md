@@ -77,11 +77,14 @@ EMC floor (`emc_hold_boot_begin()` after `bpmp_init` in `kernel_main`,
 #1161), the GA10B cold run (`ga10b_cold_run()` loop in `kernel_main`,
 #1088), the XUSB cold bring-up (`xusb_t234_cold_bringup()` in `xhci_init`,
 #1084), and the cold-pipeline arm of `ensure_bringup`
-(`ensure_bringup_cold`, #1092). The refusal (section 2) is what makes this
+(`ensure_bringup_cold`, #1092; `ensure_bringup` is Jetson-only code, and
+with the inherit arm gone its cold arm is a plain `else`). The refusal (section 2) is what makes this
 safe: no Jetson boot gets past `kernel_main`'s first lines with any other
 boot source.
 
-The camera I2C, C8/NIC and SLM GPU program checks keep their DIRECT arms,
+The camera I2C, C8/NIC and SLM GPU program checks keep their DIRECT arms
+(and `tegra_i2c_cam_boot_hook` and `tegra_pcie_c8_boot_hook` keep their
+boot-source input),
 because on QEMU they are what `test_camera.c`, `test_c8_guard.c` and
 `test_slm_prog.c` exercise. On Jetson those arms are unreachable after the
 refusal. They are relabelled from "kexec" to "not a UEFI boot (QEMU
@@ -106,7 +109,8 @@ use them. `TEGRA_I2C_ERR_NOT_POWERED` (-6), `IMX219_ERR_BUS_WEDGED` (-7),
   defined(PLATFORM_JETSON_ORIN_NANO)`. Any value other than
   `BOOT_SOURCE_UEFI` is refused on Jetson, including `BOOT_SOURCE_DIRECT`
   and values that are neither.
-- **Where it runs:** `kernel_main` (`kernel/src/main.c`), in a
+- **Where it runs:** `jetson_refuse_unsupported_entry()`, called from
+  `kernel_main` (`kernel/src/main.c`) in a
   `#if defined(PLATFORM_JETSON_ORIN_NANO)` block immediately after
   `uart_init()` and before `dtb_parse`. It therefore runs before
   `vmm_init`, `pmm_init`, `gic_init`, `bpmp_init` and every other driver.
