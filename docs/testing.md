@@ -248,7 +248,7 @@ boot that read models. It saves the boot's model table and mount before its
 fixtures replace them and restores both afterwards, so the shell keeps its
 `/boot/models` after a suite run. `slm_prog_backend_set_none()` turns off
 every slm_prog backend, the cold channel included, so the "no channel" error
-path is tested on both boot paths.
+path is tested on every boot.
 
 Suites that must not touch the board's boot media turn on
 `boot_media_test_set_no_device()` around their tests (`kernel/include/boot_media.h`);

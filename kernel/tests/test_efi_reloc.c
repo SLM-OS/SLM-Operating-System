@@ -216,8 +216,8 @@ static void test_mem_type_free_after_ebs(void)
  * The stub writes two records at the same point (efi_stub.c): the boot
  * source drivers use (slmos_boot_source, main.c) and a marker that only
  * this test reads (slmos_efi_stub_marker, efi_stub.c, a different
- * object). A QEMU -kernel or kexec boot leaves both at their
- * initialisers, a UEFI-direct boot sets both, and anything else, such as
+ * object). A QEMU -kernel boot (or any other direct load) leaves both at
+ * their initialisers, a UEFI-direct boot sets both, and anything else, such as
  * a stray store or the record moved to .bss, fails here. With the marker
  * alone a UEFI-direct boot that lost its boot source would fail too:
  * xhci_init would touch unpowered XUSB. The UEFI side across the
@@ -371,7 +371,7 @@ static void test_prerelocate_copies_and_zeroes_bounded(void)
     prerelocate_case(0, 0, 0, 0);           /* writes nothing */
 }
 
-/* A -kernel / kexec boot (this suite) never ran the stub's fast path. */
+/* A -kernel boot (this suite on QEMU) never ran the stub's fast path. */
 static void test_prereloc_flag_matches_stub(void)
 {
     if (slmos_efi_stub_marker != EFI_STUB_MARKER_RAN) {

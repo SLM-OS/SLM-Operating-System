@@ -12,8 +12,12 @@
  *     platform accepts every record.
  *   - boot_entry_supported(slmos_boot_source) on the running boot: the
  *     boot that runs this suite was accepted, so the check must hold
- *     (DIRECT on QEMU -kernel, Pi 5 and x86-64 Multiboot2; UEFI on
- *     `make test-qemu-uefi` and on a Jetson suite boot).
+ *     The suite runs on QEMU -kernel and x86-64 Multiboot2 (`make test`)
+ *     and on Pi 5 hardware suite boots, all DIRECT, and on Jetson
+ *     hardware suite boots, UEFI. No make target runs the suite on a QEMU
+ *     UEFI boot (`make test-qemu-uefi` boots the shell kernel), so the
+ *     UEFI running-boot case is seen on Jetson hardware only, as
+ *     "boot-entry: boot source 2".
  *
  * Pure logic, no MMIO. Runs on every platform.
  */

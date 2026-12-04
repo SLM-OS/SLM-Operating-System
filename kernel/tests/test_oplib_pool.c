@@ -70,8 +70,8 @@ void test_oplib_pool_lookup_after_init_returns_well_defined(void)
 
 /* #1231: after a UEFI-direct boot the cold bring-up has already staged
  * the pool (oplib_cold.c), so the "unstaged" checks below do not apply.
- * Both halves are needed: a kexec or QEMU boot with a staged pool is a
- * real failure and must stay one, and a UEFI-direct boot whose staging
+ * Both halves are needed: a boot that is not UEFI-direct (QEMU, Pi 5,
+ * x86-64) with a staged pool is a real failure and must stay one, and a UEFI-direct boot whose staging
  * failed still runs the checks. */
 #define SKIP_IF_STAGED_BY_COLD_BRINGUP()                                       \
     do {                                                                      \

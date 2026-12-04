@@ -1229,13 +1229,12 @@ static void test_bench_all_policies(void)
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     /* PR-6 of gpu-policy-models.md (#965): re-run with `gpu use
      * inference on` (master) + `gpu use eviction on` so `mlp` routes
-     * through slm_gpu_run_eviction_batch when a PR-5 v6 handoff
-     * has been inherited from Linux pre-kexec. Only `mlp` is affected
+     * through slm_gpu_run_eviction_batch on the eviction pipeline
+     * (on UEFI-direct, the cold channel's, #1092). Only `mlp` is affected
      * — CACHEUS's embedded MLP expert is CPU-only, and every other
      * policy has no GPU path — and only on EVICTION_MODELS=ON builds
      * with no runtime mlp blob active (see MlpPolicy::gpu_route). If
-     * no producer staged a handoff before this test kernel booted,
-     * dispatch fails fast and the bench shows the CPU baseline; the
+     * the pipeline is not up on this boot, dispatch fails fast and the bench shows the CPU baseline; the
      * counter line printed after the mlp run tells the two apart.
      * Both toggles are restored before returning.
      *
