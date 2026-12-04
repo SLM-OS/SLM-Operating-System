@@ -22,7 +22,7 @@
       "tier":    "SIMT",
       "dtype":   "FP32",
       "sass":    "add_bias_relu_fp32_shader.sass",
-      "comment": "Add per-channel bias, optional ReLU via launcher cbuf flag. Source: scripts/cuda/add_bias_relu_fp32.cu."
+      "comment": "Add per-channel bias, optional ReLU via a cbuf flag set by the caller. Source: scripts/cuda/add_bias_relu_fp32.cu."
     },
     {
       "op_kind": "MAXPOOL",
@@ -36,7 +36,7 @@
       "tier":    "HMMA",
       "dtype":   "FP16",
       "sass":    "gemm_hmma_fp16_shader.sass",
-      "comment": "FP16/FP16 → FP32 tensor-core GEMM via nvcuda::wmma m16n16k16 (lowers to mma.sync.m16n8k16 on sm_87 GA10B). Reads M/K/N from cbuf at dispatch time, same scalar layout as the SIMT FP32 entry — the launcher just swaps the shader. Source: scripts/cuda/gemm_hmma_fp16.cu (#659/#673)."
+      "comment": "FP16/FP16 → FP32 tensor-core GEMM via nvcuda::wmma m16n16k16 (lowers to mma.sync.m16n8k16 on sm_87 GA10B). Reads M/K/N from cbuf at dispatch time, same scalar layout as the SIMT FP32 entry — a caller just swaps the shader. Source: scripts/cuda/gemm_hmma_fp16.cu (#659/#673)."
     },
     {
       "op_kind": "CONV2D",
@@ -105,7 +105,7 @@
 
   "future_entries": {
     "comment": "Add these when their kernels land. Documented here so the manifest reads as a roadmap, not a punch-list.",
-    "GEMM_GENERIC.HMMA.FP32A_FP16W": "from #661/#676 — gemm_hmma_fp32a_fp16w_shader.sass. Mixed-precision (FP32 activation × FP16 weight) GEMM used by the MNIST FC layer when it has to consume an FP32 pool2 output. Schema gap: today's (op_kind, tier, dtype) triple can't express the activation-vs-weight precision split — needs a schema bump (separate `act_dtype` + `weight_dtype` fields, or a packed dtype-pair encoding) before this can move into `entries`. The Linux MNIST launcher that loaded the SASS directly via --shader-dir, bypassing the operator library, was removed with the Jetson kexec path (#1252); the entry stays dormant until the schema lands.",
+    "GEMM_GENERIC.HMMA.FP32A_FP16W": "from #661/#676 — gemm_hmma_fp32a_fp16w_shader.sass. Mixed-precision (FP32 activation × FP16 weight) GEMM written for the MNIST FC layer consuming an FP32 pool2 output; nothing in the tree dispatches it today (the in-tree MNIST pipeline runs op 6 with the SIMT FP32 GEMM). Schema gap: today's (op_kind, tier, dtype) triple can't express the activation-vs-weight precision split — needs a schema bump (separate `act_dtype` + `weight_dtype` fields, or a packed dtype-pair encoding) before this can move into `entries`. The Linux MNIST launcher that loaded the SASS directly via --shader-dir, bypassing the operator library, was removed with the Jetson kexec path (#1252); the entry stays dormant until the schema lands.",
     "Q4K_GEMM.SIMT.Q4K":        "multi-row Q4_K matmul for prefill — same per-output-row kernel as Q4K_DOT but tiled across multiple input rows. Until it lands, prefill chunks dispatch Q4K_DOT once per row.",
     "Q8K_QUANTIZE.SIMT.FP16":   "FP16 → Q8_K row quantizer. Unlocks the vec_dot_q4_k_q8_k fast path that the CPU reference uses (~2× the dequant-then-FP32-dot path's perf on CPU; expect similar on GPU).",
     "GEMM_GENERIC.HMMA.BF16":   "tensor-core BF16 if a target model wants it",

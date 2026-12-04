@@ -11,7 +11,8 @@
  * Test data: A = [1..16] row-major as fp32, B = Aᵀ, C = A·Aᵀ.
  * C[0][0] = 1²+2²+3²+4² = 30.0f. Bit pattern 0x41F00000 — exactly
  * representable in fp32, so polling for that exact bit pattern via
- * the v4 handoff's expected_payload works.
+ * the v4 handoff's expected_payload worked (the handoff and its Linux
+ * launcher were removed with Jetson kexec boot, #1252).
  *
  * Risks documented in docs/jetson-gpu-mnist-plan.md §M1:
  *   - REGISTER_COUNT_V may need to grow above 128 for FFMA chains.
@@ -94,8 +95,9 @@ int main()
             if (v != e) all_ok = 0;
         }
     }
-    /* Print the sentinel bit pattern explicitly — the launcher and
-     * SLM-OS both poll for this exact uint32 value. */
+    /* Print the sentinel bit pattern explicitly — the Linux launcher
+     * and SLM-OS's v4 handoff path both polled for this exact uint32
+     * value (both removed with Jetson kexec boot, #1252). */
     uint32_t sent_bits;
     float sent = 30.0f;
     __builtin_memcpy(&sent_bits, &sent, 4);

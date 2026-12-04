@@ -401,8 +401,8 @@ int main(int argc, char **argv)
     rc |= run_random(1024, 256, 512, verbose);
 
     /* MNIST-shaped (M=1, N=10 below tile size) — skipped by the
-     * alignment check today. The launcher in #661 will pad M and
-     * N to multiples of 16 before dispatch. */
+     * alignment check today. A caller must pad M and N to
+     * multiples of 16 before dispatch. */
     rc |= run_one(   1, 256,  10, verbose);
     return rc;
 }

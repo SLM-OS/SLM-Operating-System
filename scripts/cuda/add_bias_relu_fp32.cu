@@ -11,8 +11,9 @@
  *   if apply_relu: out = max(0, out)
  *
  * Bias is per-channel (broadcasts over spatial dims). For the post-
- * MatMul Add (which has no spatial dims), the launcher passes
- * H = W = 1 so the broadcast becomes the identity.
+ * MatMul Add (which has no spatial dims), the caller passes
+ * H = W = 1 so the broadcast becomes the identity (the in-tree MNIST
+ * pipeline's op 7, kernel/gpu/nvidia/ga10b_mnist_pipeline.c).
  *
  * Mapping:
  *   blockIdx.z = batch n
