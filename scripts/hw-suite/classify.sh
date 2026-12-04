@@ -3,6 +3,10 @@
 #
 # Classifies the [FAIL] lines of saved test-kernel suite captures against a
 # known-failures list. Works on saved files only; it builds and boots nothing.
+# The lists are in this directory, one per platform:
+#   known-failures-jetson.txt     Jetson Orin Nano (UEFI-direct, its only boot path)
+#   known-failures-pi5-1109.txt   Raspberry Pi 5
+# e.g. scripts/hw-suite/classify.sh scripts/hw-suite/known-failures-jetson.txt boot-*.txt
 #
 # Known-failures file, one entry per line, TAB-separated:
 #   <test name><TAB>#<issue>     a counted test that fails, and the issue that owns it
@@ -10,6 +14,10 @@
 #                                (not a test, not counted)
 #   lines starting with '#' and blank lines are ignored
 # Every entry must name an issue; an entry without one is an error (exit 2).
+# An entry applies to every capture given: there is no per-board or
+# per-condition entry. A list states any such limit in a comment (see
+# known-failures-jetson.txt, test_net_driver_registered), and a failure
+# outside it must be read by hand.
 #
 # Prints one line per capture: build, boot mode, the suite's summary line, the
 # number of failing tests, failing tests per issue, any failing test that is

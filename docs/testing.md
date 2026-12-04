@@ -203,14 +203,21 @@ The Makefile primarily uses the semihosting exit code to determine pass/fail, wi
 ### Known Failures on Hardware
 
 On hardware the suite does not yet end with zero failures. Each test that is
-known to fail is listed, with the issue that owns it, in one file per boot
-path under `scripts/hw-suite/`:
+known to fail is listed, with the issue that owns it, in one file per
+platform under `scripts/hw-suite/`, and `scripts/hw-suite/classify.sh <list>
+<capture>...` classifies saved suite captures against it:
 
-| File | Boot path | Tests |
-|------|-----------|-------|
-| `known-failures-jetson-1109.txt` | Jetson, kexec | 10 (11 in the `test_slm_uptime_us` window, #1124) |
-| `known-failures-jetson-uefi-1109-1231.txt` | Jetson, UEFI-direct | 10 (11 in that window), the same entries as the kexec list |
+| File | Platform | Tests |
+|------|----------|-------|
+| `known-failures-jetson.txt` | Jetson, UEFI-direct (its only boot path, #1252) | 10 (11 in the `test_slm_uptime_us` window, #1124) |
 | `known-failures-pi5-1109.txt` | Pi 5 | 3, whether or not the SD card probes |
+
+The Jetson list's `test_net_driver_registered` entry (#1273) is expected to
+fail only on jetson-nano-1, on a boot where the RJ45 cold bring-up stops at
+MSI (#1340, `pcie-c8: cold bring-up stopped at msi ... rc=-35`); on
+jetson-nano-2 it passes (#1347). `classify.sh` has no per-board entries, so
+it accepts that failure on either board: a failure outside that condition
+is read by hand.
 
 `test_slm_uptime_us` fails only when it runs 36 to 72 minutes after power-on
 (and in every later second half of a 71.6-minute cycle): Lua is built with
