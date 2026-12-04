@@ -174,7 +174,10 @@ use the NOT_UEFI names. `TEGRA_I2C_ERR_NOT_POWERED` (-6), `IMX219_ERR_BUS_WEDGED
   `timer_init`), unless every statement a Jetson build runs before it is
   on an allowlist (the counter stamp, inline asm of only
   `clrex`/`sevl`/`wfe`/`dsb sy`, the two watchdog writes, `uart_init()`),
-  and unless the refusal function calls nothing but
+  unless the refusal function's first statement is the
+  `boot_entry_supported(slmos_boot_source)` test (so a `return;` ahead of
+  it is rejected) and its last are `msr daifset, #0xf` and an endless
+  `wfe` loop, and unless the refusal function calls nothing but
   `boot_entry_supported`, `print_boot_banner`, `uart_puts` and
   `uart_printf`. It is a prerequisite of `make test`.
 - **QEMU test:** `kernel/tests/test_boot_entry.c` (`test_suite_boot_entry`)
@@ -289,7 +292,11 @@ comments that cited kexec are reworded, code is unchanged:
   `ga10b_validate_handoff`, `ga10b_bringup_install_handoff`,
   `ga10b_bringup_handoff` and `ga10b_bringup_handoff_is_local` in
   `kernel/gpu/nvidia/ga10b_bringup.c`: the cold path builds local
-  handoffs and installs them through these.
+  handoffs and installs them through these. `ga10b_validate_handoff`
+  still accepts versions 2 to 9 although the in-tree writers produce
+  only v2 and v7 and only v7 has a pipeline to launch: its version
+  checks are part of the validator `parity-0.md` §6.1 keeps unchanged,
+  and narrowing them is a code change this ADR does not make.
 - `tegra234_cpufreq_sync_to_boot_cpu()` (`kernel/drivers/tegra_cpufreq.c`,
   called from `smp_init`): after UEFI-direct boot it moves PSCI-booted
   cores down from NDIV 157 to CPU 0's NDIV (#1053, #26).
@@ -411,8 +418,10 @@ and `xhci_try_power_cycle_port` in `xhci_device.c`; the v3/v4 path and
   path stay as history, and provenance citations into the deleted Linux
   helpers (`scripts/gpu-kernel-*.c`, `scripts/gpu-launch-common.c`) stay
   marked as references at `2d6d4d01`. Every remaining kexec mention in
-  `kernel/`, `runtime/` and `host-tools/` is classified in
-  `docs/archive/structural/sunset-3/P2/residue.md`.
+  `kernel/`, `runtime/src`, `host-tools/`, `CMakeLists.txt` and
+  `Makefile` of the integrated tree is classified in
+  `docs/archive/structural/sunset-3/residue-integrated.md`
+  (`P2/residue.md` is the earlier record at the P2 head).
 - Kexec can no longer be measured. K1-K3 of #1352 were the last kexec
   reference captures.
 - Kexec-only issues labelled `kexec-sunset` (#564, #583, #657, #819,

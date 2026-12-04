@@ -433,6 +433,79 @@ C
 echo "$GOOD_MAIN" > "$WORK/in.c"
 run "missing refusal definition fails" 1 "definition not found" < "$WORK/in.c"
 
+# A refusal made a no-op or left without its halt (integration critic S4).
+refusal "refusal with return; inserted first fails" 1 "first statement is not" <<'C'
+static void jetson_refuse_unsupported_entry(void)
+{
+    return;
+    if (boot_entry_supported(slmos_boot_source)) {
+        return;
+    }
+    print_boot_banner();
+    uart_puts("unsupported entry: Jetson boots UEFI-direct only (boot source: direct load); halting\n");
+    __asm__ volatile("msr daifset, #0xf\n\tisb" ::: "memory");
+    for (;;) {
+        __asm__ volatile("wfe" ::: "memory");
+    }
+}
+C
+
+refusal "refusal with a statement ahead of the decision fails" 1 "first statement is not" <<'C'
+static void jetson_refuse_unsupported_entry(void)
+{
+    print_boot_banner();
+    if (boot_entry_supported(slmos_boot_source)) {
+        return;
+    }
+    uart_puts("unsupported entry: Jetson boots UEFI-direct only (boot source: direct load); halting\n");
+    __asm__ volatile("msr daifset, #0xf\n\tisb" ::: "memory");
+    for (;;) {
+        __asm__ volatile("wfe" ::: "memory");
+    }
+}
+C
+
+refusal "refusal with the halt loop removed fails" 1 "does not end in the halt" <<'C'
+static void jetson_refuse_unsupported_entry(void)
+{
+    if (boot_entry_supported(slmos_boot_source)) {
+        return;
+    }
+    print_boot_banner();
+    uart_puts("unsupported entry: Jetson boots UEFI-direct only (boot source: direct load); halting\n");
+    __asm__ volatile("msr daifset, #0xf\n\tisb" ::: "memory");
+    __asm__ volatile("wfe" ::: "memory");
+}
+C
+
+refusal "refusal with a bounded halt loop fails" 1 "does not end in the halt" <<'C'
+static void jetson_refuse_unsupported_entry(void)
+{
+    if (boot_entry_supported(slmos_boot_source)) {
+        return;
+    }
+    print_boot_banner();
+    uart_puts("unsupported entry: Jetson boots UEFI-direct only (boot source: direct load); halting\n");
+    __asm__ volatile("msr daifset, #0xf\n\tisb" ::: "memory");
+    for (int i = 0; i < 1; i++) {
+        __asm__ volatile("wfe" ::: "memory");
+    }
+}
+C
+
+refusal "braceless decision and while (1) halt pass" 0 - <<'C'
+static void jetson_refuse_unsupported_entry(void)
+{
+    if (boot_entry_supported(slmos_boot_source))
+        return;
+    print_boot_banner();
+    uart_puts("unsupported entry: Jetson boots UEFI-direct only (boot source: direct load); halting\n");
+    __asm__ volatile("msr daifset, #0xf" ::: "memory");
+    while (1)
+        __asm__ volatile("wfe");
+}
+C
+
 if [[ "$fails" -ne 0 ]]; then
     echo "test-check-jetson-entry-order: $fails failure(s)"
     exit 1

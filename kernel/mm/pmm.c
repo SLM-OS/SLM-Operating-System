@@ -635,15 +635,18 @@ unsigned pmm_check_walk(const char *where)
 /* ==========================================================================
  * Free-list verification and evidence dumps (#1207), in every build
  *
- * On jetson-nano-2 after kexec, 1 to 2 suite boots in 10 end with a count
- * without a list (#1207, open). In the one boot captured with this code,
- * a listed order-4 block read all zero across its start (both links, its
- * first 64 bytes and the 64 bytes before it) while block_state[] still
- * marked it as a listed head, so no list operation had taken it. What
- * makes the bytes read zero is not known. One candidate: a device writing
- * DRAM under a line this CPU holds. A header write lost to DC IVAC is
- * ruled out on A76 / A78AE if mmu.S's note holds (run as DC CIVAC). This
- * code exists to catch such a block with its contents. No table: about
+ * History: on jetson-nano-2 after a kexec (a boot path removed in #1252),
+ * 1 to 2 suite boots in 10 ended with a count without a list (#1207, now
+ * closed). In the one boot captured with this code, a listed order-4
+ * block read all zero across its start (both links, its first 64 bytes
+ * and the 64 bytes before it) while block_state[] still marked it as a
+ * listed head, so no list operation had taken it. #1207 traced the zeros
+ * to GA10B L2 lines Linux's nvgpu had left dirty, written back by
+ * SLM-OS's first L2 flush; the kexec-only early flush that fixed it went
+ * with the kexec boot. A header write lost to DC IVAC is ruled out on
+ * A76 / A78AE if mmu.S's note holds (run as DC CIVAC). The code stays to
+ * catch any block whose header changes behind the allocator, with its
+ * contents. No table: about
  * 200 bytes (per-order "last reported" addresses, a counter, a label).
  *
  * pmm_verify_free_lists(where) walks every list: each element inside the
@@ -1031,9 +1034,9 @@ static uint8_t get_block_state(uintptr_t addr)
  * other blocks of the range stayed listed inside the merged block, and a
  * later allocation found a non-zero count over an empty list and split
  * from PMM_ALLOC_FAIL, writing block_state[] far outside the array. This
- * sequence produces #1207's signature in QEMU. It is not shown to occur on
- * jetson-nano-2, and the halt persists with it fixed (3 of 20 kexec suite
- * boots). The head value is written only by free_list_add, so this test
+ * sequence produces #1207's signature in QEMU. It was not shown to occur
+ * on jetson-nano-2, where the halt persisted with it fixed (3 of 20 suite
+ * boots on the former kexec boot path). The head value is written only by free_list_add, so this test
  * is exact, and O(1).
  */
 static bool is_buddy_free(uintptr_t buddy_addr, unsigned int order)

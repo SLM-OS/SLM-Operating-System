@@ -124,7 +124,7 @@ Cortex-A76 (Pi 5) and Cortex-A78AE (Jetson) keep their L1 and L2 caches coherent
 
 ## Non-Cacheable DMA Memory (Pi 5 + Jetson)
 
-**NC region:** Platform-specific 2MB block mapped as MAIR index 2 (Normal Non-Cacheable, Inner Shareable) via L2 table entry in `vmm.c`. Reserved from PMM in `pmm.c`. `PLATFORM_HAS_NC_REGION` (`ncmem.h`, Pi 5 and Jetson) marks the platforms that have it. Its users are device DMA buffers (xHCI rings, MACB, CDC-ECM and USB bounce buffers, camera RCE), the Jetson handoff pages at the front of the block, and the fixed-address `PI5_IRQ_DIAG` slots (`diag_pi5.h`). Do not put CPU-shared state in it: `kernel/tests/test_nc_axis.c` checks that run queues, the task table, `current_task`, `sched_diag[]` and the preemption state are cacheable WB Inner Shareable and outside the block, and that `ncmem_alloc` still returns NC memory.
+**NC region:** Platform-specific 2MB block mapped as MAIR index 2 (Normal Non-Cacheable, Inner Shareable) via L2 table entry in `vmm.c`. Reserved from PMM in `pmm.c`. `PLATFORM_HAS_NC_REGION` (`ncmem.h`, Pi 5 and Jetson) marks the platforms that have it. Its users are device DMA buffers (xHCI rings, MACB, CDC-ECM and USB bounce buffers, camera RCE) and the fixed-address `PI5_IRQ_DIAG` slots (`diag_pi5.h`). Do not put CPU-shared state in it: `kernel/tests/test_nc_axis.c` checks that run queues, the task table, `current_task`, `sched_diag[]` and the preemption state are cacheable WB Inner Shareable and outside the block, and that `ncmem_alloc` still returns NC memory.
 - Pi 5: `0xFFE00000` (last 2MB of 4GB RAM)
 - Jetson: `0xBDE00000` (last 2MB of region 1, before OP-TEE carveout)
 

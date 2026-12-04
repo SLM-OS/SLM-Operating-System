@@ -435,7 +435,8 @@ endif()
 # native NIC driver.
 #
 # JETSON_ORIN_NANO (#25): eth0 is the onboard RTL8168 on PCIe C8
-# (UEFI-direct boots; refused after kexec) beside usb0 (CDC-ECM); see
+# (UEFI-direct boots; Jetson boots no other way, ADR 0018) beside usb0
+# (CDC-ECM); see
 # docs/networking.md "Onboard RJ45".
 if(PLATFORM STREQUAL "QEMU_VIRT" OR PLATFORM STREQUAL "X86_64"
    OR PLATFORM STREQUAL "RASPI5" OR PLATFORM STREQUAL "JETSON_ORIN_NANO")
@@ -1638,7 +1639,7 @@ endif()
 # (one per class 0..9, named digit_<class>_idx<N>.bin and produced by
 # scripts/mnist-extract-test-digits.py). mnist_digit_init.c writes them
 # to /mnt/files/digits/digit_<n>.bin at boot so slm.model_infer_file()
-# has a known-good demo set immediately after kexec.
+# has a known-good demo set as soon as the shell is up.
 set(MNIST_DIGITS_DIR "" CACHE PATH
     "Path to a directory of digit_<class>_idx<N>.bin fp32 fixtures to embed")
 if(MNIST_DIGITS_DIR)

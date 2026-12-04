@@ -18,7 +18,9 @@
 
 /*
  * Capacity of the user-reserve table (pmm_user_reserve_add). Sized for the
- * GA10B weights-pool extents list; see the comment above the table in
+ * extents list of the former kexec boot's helper weights pool (removed with
+ * Jetson kexec boot, #1252), not for the cold path's weights pool, which
+ * registers no per-extent reserves; see the comment above the table in
  * pmm.c before changing it. Here so tests can size reserve lists from it.
  */
 #define PMM_MAX_USER_RESERVES 2048
