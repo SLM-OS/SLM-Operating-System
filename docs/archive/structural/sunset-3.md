@@ -22,9 +22,9 @@ blind, one per component, at most 4 rounds each.
 | P3 tests | **PASS** round 3 (`kexec-sunset/p3-tests-r2` `5e97e512`) | 3 | 6 / 0 | - |
 | P4 scripts, tooling, CI | **PASS** round 2 (`1844aea4`); 3 checks deferred to integration | 2 | 6 / 0 | - |
 | P5 docs | **blocked at the round limit** (round 4 FAIL by rule on P5.6; critic: no blocking failure); N1-N4 fixed at integration | 4 | 5 / 1 | N1-N4 (integration) |
-| Integration | not started | - | - | - |
-| P6 hardware | not started | - | - | - |
-| Integration critic | not started | - | - | - |
+| Integration | merged; bar and CI green at `51b5d899` (CI 47433760015, 121/121) | - | - | - |
+| P6 hardware | **done** (`a26cb4e2`); (a)-(f) pass, (g) recorded | - | 6 / 0 + (g) | g13-g15, g22 → #1358 |
+| Integration critic | r1 FAIL (I2), r2 FAIL (I6, README.md:18), r3 running at `110fc447` | 3 | r2: 7 / 1 | - |
 
 ## Hour 0 (2026-12-04, user present)
 
@@ -324,6 +324,37 @@ The Jetson MNIST figure (2.058 ms against the pre-#56 kexec 0.746 ms) is
 not a #1252 regression. The suite's MNIST throughput reads 487 (B) and
 490 (I) infer/s in this run, and Phase 2's UEFI boots of the benchmark
 read 476. Filed as #1357.
+
+### Integration critic round 1 (`0b8915ca`, `critic/integration-r1.md`): FAIL on I2
+
+Functional inventory, builds, hardware parity, merges and issues pass. I2
+failed because `P2/residue.md` described the P2 head, not the integrated
+tree, and about 15 live lines still described kexec in the present tense.
+
+Fixes:
+- merged origin/main (`6fdb16aa`, S1);
+- integ-fix-p2 `e0f1c2dd`: `residue-integrated.md` at the integrated tree,
+  499 lines, 0 unjustified; the I2 lines; S2, S3, S5, S12; new
+  entry-checker rules for S4;
+- integ-fix-p4 `d37d2a5c`: the `scripts/` lines;
+- integ-fix-p5 `506c131f`: S9, S13, S15 and a docs sweep.
+
+Filed:
+- #1358 (S11, re-measure g13/g14/g15/g22);
+- #1359 (`test-oplib-shaders` fails on nvcc hosts, the same on main
+  `2d6d4d01`; found by P4).
+
+Bar at `51b5d899`: all rc=0, ARM64 `make test` at the default cap.
+
+### Integration critic round 2 (`51b5d899`, `critic/integration-r2.md`): FAIL on I6
+
+I2 passes. One line was missed in round 1: `README.md:18` "Boots via
+kexec". Fixed in `0289208f`, together with:
+- R2: the checker rejects a second return, a goto, or a
+  `#define boot_entry_supported`, with three self-tests;
+- R1: the residue record's scope note.
+
+`110fc447` updates the ADR's description of the checker.
 
 ## Dissent
 
