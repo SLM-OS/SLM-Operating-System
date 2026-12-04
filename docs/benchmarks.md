@@ -13,7 +13,7 @@ Performance measurements across all supported platforms.
 |----------|-----|-------|-------|-----|--------|
 | QEMU virt | Cortex-A76 (emulated) | 4 | N/A | 1 GB | Primary dev |
 | Raspberry Pi 5 | BCM2712 Cortex-A76 | 4 | 2.4 GHz | 4 GB | Hardware verified |
-| Jetson Orin Nano | Cortex-A78AE | 6 | 1728 MHz (UEFI-direct default; the Jetson figures marked P6(g) pending were taken at 1344 MHz on the removed kexec boot) | 8 GB | Hardware verified (UEFI-direct boot) |
+| Jetson Orin Nano | Cortex-A78AE | 6 | 1728 MHz (UEFI-direct default; the Jetson figures with a P6 (g) marker were taken at 1344 MHz on the removed kexec boot) | 8 GB | Hardware verified (UEFI-direct boot) |
 | x86-64 (QEMU) | max | 4 | N/A | 1 GB | Experimental |
 
 ---
@@ -160,7 +160,7 @@ Estimated from serial output timing at 115200 baud. Total kernel init ~1.6s (ser
 |----------|--------------|----------|----------|---------|
 | QEMU ARM64 | 973 KB | 912 KB | 62 KB | 1.9 MB |
 | Pi 5 | 824 KB | 762 KB | 61 KB | 2.6 MB |
-| Jetson | 893 KB | 818 KB | 61 KB | 3.6 MB |
+| Jetson | 893 KB | 818 KB | 61 KB | 3.6 MB | <!-- P6(g) pending -->
 | x86-64 | 610 KB | 544 KB | 59 KB | 5.1 MB |
 
 BSS varies by platform due to: task table size (NC vs BSS), per-CPU data, platform-specific driver buffers. The kernel binary includes: C kernel, Lua 5.4 interpreter, embedded help files, and demo script.
@@ -173,13 +173,13 @@ Emulated benchmarks on the same host. QEMU ARM64 emulates Cortex-A76; QEMU x86-6
 
 | Metric | QEMU ARM64 | QEMU x86-64 | Pi 5 (native) | Jetson (native) |
 |--------|-----------|-------------|---------------|-----------------|
-| Context switch | ~807 ns | ~1,332 ns | **1,858 ns** | **3,601 ns** | <!-- P6(g) pending: Jetson column -->
-| IPC round-trip | ~1,709 ns | ~761 ns | **132 ns** | **60 ns** | <!-- P6(g) pending: Jetson column -->
-| Buffer write | 9.7 GB/s | 21.0 GB/s | **45.8 GB/s** | **35.1 GB/s** | <!-- P6(g) pending: Jetson column -->
-| Buffer read | 8.2 GB/s | 14.1 GB/s | **48.1 GB/s** | **68.8 GB/s** | <!-- P6(g) pending: Jetson column -->
-| IRQ latency | — | — | **1.7 us** | **3.7 us** | <!-- P6(g) pending: Jetson column -->
-| MNIST inference | — | — | **483 us** | **746 us** ¹ | <!-- P6(g) pending: Jetson column -->
-| Binary size | 973 KB | 610 KB | 824 KB | 893 KB |
+| Context switch | ~807 ns | ~1,332 ns | **1,858 ns** | **3,601 ns** | <!-- P6(g) pending --> <!-- P6(g) note: Jetson column -->
+| IPC round-trip | ~1,709 ns | ~761 ns | **132 ns** | **60 ns** | <!-- P6(g) pending --> <!-- P6(g) note: Jetson column -->
+| Buffer write | 9.7 GB/s | 21.0 GB/s | **45.8 GB/s** | **35.1 GB/s** | <!-- P6(g) pending --> <!-- P6(g) note: Jetson column -->
+| Buffer read | 8.2 GB/s | 14.1 GB/s | **48.1 GB/s** | **68.8 GB/s** | <!-- P6(g) pending --> <!-- P6(g) note: Jetson column -->
+| IRQ latency | — | — | **1.7 us** | **3.7 us** | <!-- P6(g) pending --> <!-- P6(g) note: Jetson column -->
+| MNIST inference | — | — | **483 us** | **746 us** ¹ | <!-- P6(g) pending --> <!-- P6(g) note: Jetson column -->
+| Binary size | 973 KB | 610 KB | 824 KB | 893 KB | <!-- P6(g) pending -->
 | CPUs | 4 | 4 | 4 | 6 |
 | RAM | 1 GB | 256 MB | 4 GB | 8 GB |
 
@@ -753,7 +753,7 @@ Total/inf: 3,008 µs.
 
 ##### Jetson Orin Nano (Cortex-A78AE @ 1344 MHz on the removed kexec boot, 100 iter)
 
-<!-- P6(g) pending: Jetson PMU profile below, and the Jetson figures quoted in its Interpretation -->
+<!-- P6(g) pending --> <!-- P6(g) note: Jetson PMU profile below, and the Jetson figures quoted in its Interpretation -->
 
 | Op | Calls | Avg µs | Min µs | Max µs | L1D% | IPC | Mispred% |
 |----|------:|-------:|-------:|-------:|-----:|----:|---------:|
@@ -838,7 +838,7 @@ Configuration for all batched runs: `batch_size = 8`, `timeout_us = 5000` (the s
 
 Pi 5 max-latency outliers at N ≥ 4 (~50 ms) reflect the default cooperative-preempt scheduling (10 ms quantum), not dispatcher contention: a worker that loses CPU just after `submit_inference_sync` returns can wait several quanta before its next iteration runs. The per-iter `min` (~3.0 ms) is the true single-inference cost; `avg` widens with N because workers serialise on `EngineGuard`.
 
-<!-- P6(g) pending: the Jetson block below (heading, table, outlier note, and the ≈ 4.2 ms / ≈ 239 req/s Jetson figures quoted under "Interpretation") was measured on the kexec path at 1344 MHz CPU / 25 W; P6 (g) re-measures it on the UEFI-direct production image. -->
+<!-- P6(g) pending --> <!-- P6(g) note: the Jetson block below (heading, table, outlier note, and the ≈ 4.2 ms / ≈ 239 req/s Jetson figures quoted under "Interpretation") was measured on the kexec path at 1344 MHz CPU / 25 W; P6 (g) re-measures it on the UEFI-direct production image. -->
 ### Jetson Orin Nano (jetson-nano-1) — `bench infer-stress`, kexec boot (removed in ADR 0018), 6× Cortex-A78AE
 
 CPU-path matrix (the MNIST GPU fast path is single-sample only, so even ON paths take the CPU graph here; see "GPU fast path interaction" below):
@@ -899,11 +899,11 @@ Measured on Jetson Orin Nano running Linux 5.15.148-tegra (6x Cortex-A78AE @ 1.5
 
 | Metric | SLM-OS (Pi 5) | SLM-OS (Jetson) | Linux (Jetson) | SLM-OS vs Linux |
 |--------|---------------|-----------------|---------------|-----------------|
-| Context switch | **1.858 us** | **3.601 us** | 13.6 us (pipe) | **3.8x faster** | <!-- P6(g) pending: Jetson column -->
-| IPC round-trip | **132 ns** | **60 ns** | 23.7 us (UDS) | **395x faster** | <!-- P6(g) pending: Jetson column -->
-| Boot to shell | **~1.6 s** | ~3 s | 20.8 s | **7x faster** | <!-- P6(g) pending: Jetson column -->
-| Kernel binary | **824 KB** | **893 KB** | 41.1 MB | **46x smaller** |
-| MNIST inference | **0.483 ms** | **0.746 ms** ¹ | 0.117 ms (ONNX RT) | 4.1x slower* | <!-- P6(g) pending: Jetson column -->
+| Context switch | **1.858 us** | **3.601 us** | 13.6 us (pipe) | **3.8x faster** | <!-- P6(g) pending --> <!-- P6(g) note: Jetson column -->
+| IPC round-trip | **132 ns** | **60 ns** | 23.7 us (UDS) | **395x faster** | <!-- P6(g) pending --> <!-- P6(g) note: Jetson column -->
+| Boot to shell | **~1.6 s** | ~3 s | 20.8 s | **7x faster** | <!-- P6(g) pending --> <!-- P6(g) note: Jetson column -->
+| Kernel binary | **824 KB** | **893 KB** | 41.1 MB | **46x smaller** | <!-- P6(g) pending -->
+| MNIST inference | **0.483 ms** | **0.746 ms** ¹ | 0.117 ms (ONNX RT) | 4.1x slower* | <!-- P6(g) pending --> <!-- P6(g) note: Jetson column -->
 | CPUs | 4 | 6 | 6 | Same |
 
 ¹ Jetson MNIST inference has not been re-measured after the #56 micro-kernel work; the 746 µs figure is the pre-#56 baseline.

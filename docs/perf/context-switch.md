@@ -9,7 +9,7 @@ run 5 close-out, Entry 39's files):
 
 | Board | Boot path | Baseline |
 |---|---|---|
-| Jetson Orin Nano (jetson-nano-2) | kexec | **88.0 ns** |
+| Jetson Orin Nano (jetson-nano-2) | kexec | **88.0 ns** | <!-- P6(g) pending -->
 | Raspberry Pi 5 (pi-5-1) | SD | **100.7 ns** |
 
 ## Rule
@@ -39,7 +39,7 @@ means and state the spread.
 
 | Board | Baseline | Now | Total change |
 |---|---|---|---|
-| Jetson kexec | 88.0 ns | 99.0 ns | **+11.0 ns (+12.5%)** |
+| Jetson kexec | 88.0 ns | 99.0 ns | **+11.0 ns (+12.5%)** | <!-- P6(g) pending -->
 | Pi 5 | 100.7 ns | 108.7 ns | **+8.0 ns (+7.9%)** |
 
 "Now" is the previous total plus the delta of each row, since the rows are

@@ -166,7 +166,7 @@ Verified end-to-end on `jetson-nano-1` (2026-04 to 2026-05) and `pi-5-2`
 - `sshd fingerprint` matches OpenSSH's host-key prompt on first
   connection (and the prompt no longer fires after pinning)
 - Host key persists across `reboot` cycles (Jetson, measured on the
-  kexec boot that ADR 0018 removed, + Pi 5 tryboot), proven by `sshd fingerprint` returning the same value
+  kexec boot that ADR 0018 removed, + Pi 5 tryboot), proven by `sshd fingerprint` returning the same value <!-- P6(g) pending -->
 
 ## Out of scope (documented non-goals)
 

@@ -2,7 +2,9 @@
 
 Benchmark results across all hardware platforms. All measurements taken with `bench` shell commands using the ARM generic timer (CNTPCT_EL0).
 
-**Date:** April 2026
+**Date:** April 2026. The Jetson rows were measured on the kexec boot (removed in
+ADR 0018, #1252) and are pending re-measurement on the UEFI-direct image
+(P6 (g)); `docs/benchmarks.md` holds the current figures.
 
 ---
 
@@ -12,8 +14,8 @@ Measures round-trip time for a full task context switch (save registers, switch 
 
 | Platform | CPU | Cores | Avg Latency | Rating |
 |----------|-----|-------|-------------|--------|
-| **Jetson Orin Nano** | Cortex-A78AE @ EL2 | 6 | **262 ns** | Excellent |
-| **Jetson Orin Nano** | Cortex-A78AE @ EL2 | 1 | 471 ns | Excellent |
+| **Jetson Orin Nano** | Cortex-A78AE @ EL2 | 6 | **262 ns** | Excellent | <!-- P6(g) pending -->
+| **Jetson Orin Nano** | Cortex-A78AE @ EL2 | 1 | 471 ns | Excellent | <!-- P6(g) pending -->
 | **Raspberry Pi 5** | Cortex-A76 | 4 | **1,600 ns** | Excellent |
 | **QEMU virt** | Emulated | 4 | ~20,000 ns | N/A (emulated) |
 
@@ -27,8 +29,8 @@ Measures the variation in timer IRQ delivery across 20 consecutive ticks at 100 
 
 | Platform | Cores | Min | Avg | Max | Jitter |
 |----------|-------|-----|-----|-----|--------|
-| **Jetson Orin Nano** | 6 | 224 ns | **390 ns** | 2,624 ns | 2 us |
-| **Jetson Orin Nano** | 1 | 416 ns | 595 ns | 2,432 ns | 2 us |
+| **Jetson Orin Nano** | 6 | 224 ns | **390 ns** | 2,624 ns | 2 us | <!-- P6(g) pending -->
+| **Jetson Orin Nano** | 1 | 416 ns | 595 ns | 2,432 ns | 2 us | <!-- P6(g) pending -->
 | **Raspberry Pi 5** | 4 | — | < 1,000 ns | — | — |
 
 Sub-microsecond average IRQ latency on both platforms. The Jetson's 2 us worst-case jitter is well within real-time requirements.
@@ -41,8 +43,8 @@ Measures full send+receive round-trip latency for a single message through the k
 
 | Platform | Cores | Avg Round-Trip | Per Operation |
 |----------|-------|---------------|---------------|
-| **Jetson Orin Nano** | 6 | **330 ns** | ~165 ns |
-| **Jetson Orin Nano** | 1 | 622 ns | ~311 ns |
+| **Jetson Orin Nano** | 6 | **330 ns** | ~165 ns | <!-- P6(g) pending -->
+| **Jetson Orin Nano** | 1 | 622 ns | ~311 ns | <!-- P6(g) pending -->
 | **Raspberry Pi 5** | 4 | **322 ns** (send+recv) | ~161 ns |
 
 Both platforms demonstrate sub-microsecond IPC.
@@ -53,7 +55,7 @@ Both platforms demonstrate sub-microsecond IPC.
 
 | Platform | Total RAM | Usable | Free at Boot |
 |----------|-----------|--------|-------------|
-| **Jetson Orin Nano** | 8 GB | ~6.7 GB (3 regions, OP-TEE carveout skipped) | 6,874 MB |
+| **Jetson Orin Nano** | 8 GB | ~6.7 GB (3 regions, OP-TEE carveout skipped) | 6,874 MB | <!-- P6(g) pending -->
 | **Raspberry Pi 5** | 4 GB | 4 GB | ~3.9 GB |
 | **QEMU virt** | 1 GB (configurable) | 1 GB | ~950 MB |
 
@@ -67,23 +69,23 @@ Measures GPU buffer allocation, cache maintenance (DC CVAC/IVAC), and deallocati
 
 | Operation | Time | Notes |
 |-----------|------|-------|
-| gpu_alloc (4KB) | 1,952 ns | PMM page allocation |
-| sync_for_gpu (DC CVAC) | 1,184 ns | Clean 64 cache lines to PoC |
-| sync_for_cpu (DC IVAC) | 896 ns | Invalidate 64 cache lines |
-| gpu_free | 2,272 ns | PMM page deallocation |
+| gpu_alloc (4KB) | 1,952 ns | PMM page allocation | <!-- P6(g) pending -->
+| sync_for_gpu (DC CVAC) | 1,184 ns | Clean 64 cache lines to PoC | <!-- P6(g) pending -->
+| sync_for_cpu (DC IVAC) | 896 ns | Invalidate 64 cache lines | <!-- P6(g) pending -->
+| gpu_free | 2,272 ns | PMM page deallocation | <!-- P6(g) pending -->
 | Data integrity | PASS | 0xDEADBEEF survives clean+invalidate round-trip |
 
 ---
 
 ## Core Isolation (Jetson)
 
-`bench isolate`: CPU 2 isolated from GIC SPI routing, 8 tasks dispatched across remaining 5 CPUs. 0 tasks reached isolated CPU. **PASS.**
+`bench isolate`: CPU 2 isolated from GIC SPI routing, 8 tasks dispatched across remaining 5 CPUs. 0 tasks reached isolated CPU. **PASS** (April 2026, kexec boot). <!-- P6(g) pending -->
 
 ---
 
 ## Cross-CPU Task Dispatch (Jetson)
 
-`bench smp`: dispatches tasks to CPUs 1-5, verifies each completes on the correct CPU. 3 consecutive runs, all 5/5 CPUs COMPLETED. Uses cooperative scheduling via WFE/SEV.
+`bench smp`: dispatches tasks to CPUs 1-5, verifies each completes on the correct CPU. 3 consecutive runs, all 5/5 CPUs COMPLETED (April 2026, kexec boot, cooperative scheduling via WFE/SEV; the default build now preempts on the hardware timer). <!-- P6(g) pending -->
 
 ---
 
@@ -102,7 +104,7 @@ Measures GPU buffer allocation, cache maintenance (DC CVAC/IVAC), and deallocati
 
 ## Test Suite Results
 
-### Jetson Orin Nano (Single-Core, April 2026)
+### Jetson Orin Nano (Single-Core, April 2026, kexec boot; history)
 
 All subsystems verified via interactive shell commands:
 
