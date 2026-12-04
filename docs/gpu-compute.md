@@ -2,8 +2,11 @@
 
 Design and implementation of GPU-accelerated inference in SLM-OS (Phase 5, Milestone 3).
 
-**Status (April 2026):** **GPU MNIST inference is working** on Jetson GA10B
-via an inherit-from-Linux kexec handoff. The graceful-CPU-fallback design
+**Status (December 2026):** **GPU MNIST inference is working** on Jetson
+GA10B, on the channel SLM-OS creates during its cold GPU bring-up (#1088;
+UEFI-direct is the only Jetson boot path, ADR 0018). It first worked in
+April 2026 on a channel inherited from Linux through a kexec hand-off,
+which ADR 0018 removed. The graceful-CPU-fallback design
 described below is still in place; on Jetson the engine's `run_inference`
 short-circuits through `gpu::run_mnist_gpu_fastpath` for the MNIST graph
 and only falls back to CPU on dispatch failure.
@@ -33,8 +36,8 @@ and only falls back to CPU on dispatch failure.
 > brings GA10B up itself — ACR on the GSP, the LS PMU RTOS, FECS/GPCCS,
 > golden context and its own channel — and runs the MNIST pipeline on
 > it with no Linux in the boot chain. See
-> `docs/deploy/jetson-uefi-direct.md` §"GA10B cold bring-up". The
-> kexec path still inherits Linux's channels.
+> `docs/deploy/jetson-uefi-direct.md` §"GA10B cold bring-up". Since
+> ADR 0018 this is the only GPU path on Jetson.
 
 ---
 
@@ -44,7 +47,7 @@ SLM-OS provides a GPU compute integration layer for accelerating inference workl
 
 This approach ensures that:
 1. The inference engine works correctly on all platforms (QEMU, Pi 5, Jetson, x86-64).
-2. On Jetson with the inherit-from-Linux GPU path, the MNIST graph runs end-to-end on GPU; CPU fallback engages on any dispatch error.
+2. On Jetson, with the cold channel up, the MNIST graph runs end-to-end on GPU; CPU fallback engages on any dispatch error.
 3. Cache coherency protocols are in place for CPU/GPU data sharing.
 
 ---
