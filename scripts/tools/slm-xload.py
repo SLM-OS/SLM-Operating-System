@@ -22,7 +22,7 @@ Usage:
 
   scripts/tools/slm-xload.py <host> <name> <path>
 
-Example (Jetson, after kexec'ing into SLM-OS):
+Example (Jetson, booted UEFI-direct into SLM-OS):
 
   scripts/tools/slm-xload.py 192.168.4.100 qwen \\
       ~/models/qwen2.5-1.5b-instruct-q4_k_m.gguf

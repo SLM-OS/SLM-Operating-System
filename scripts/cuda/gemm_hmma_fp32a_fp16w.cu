@@ -66,8 +66,9 @@ constexpr float HMMA_GEMM_ABS_ERR_TOL = 1e-2f;
  * configurations would deadlock at the barrier — runtime guards
  * here would make that worse, not better, since an early `return`
  * before the barrier keeps the rest of the CTA waiting forever.
- * The MNIST pipeline (op 6) dispatches with (32, 1, 1) by
- * construction. */
+ * Nothing in the tree dispatches this kernel today (the in-tree
+ * MNIST pipeline runs op 6 with the SIMT gemm_fp32 on 16x16 blocks);
+ * a future launcher must use (32, 1, 1). */
 __global__ void gemm_hmma_fp32a_fp16w(const float *a, const half *b, float *c,
                                        int M, int K, int N)
 {
