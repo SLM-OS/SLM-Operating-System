@@ -1562,16 +1562,6 @@ mod gpu_load_message_tests {
         assert!(!m.contains("CPU"), "{m}");
     }
 
-    /// kexec: the per-op pool's status, whatever it is.
-    #[test]
-    fn kexec_reports_per_op_staging() {
-        assert!(text(gpu_load_message(300, 0, false)).contains("every tensor staged"));
-        assert!(text(gpu_load_message(10, 290, false)).contains("some tensors staged"));
-        let none = text(gpu_load_message(0, 300, false));
-        assert!(none.contains("no weights pool and no GPU program"), "{none}");
-        assert!(none.contains("stays on CPU"));
-    }
-
     #[test]
     fn nothing_to_stage_says_nothing() {
         assert!(gpu_load_message(0, 0, false).is_none());

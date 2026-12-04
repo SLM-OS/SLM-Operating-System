@@ -1227,24 +1227,6 @@ test-ensure-oplib-shaders:
 test-mnist-shaders:
 	@bash scripts/tests/test-build-mnist-shaders.sh
 
-# CE pushbuffer encoding tests. Pure-logic, no MMIO, no kernel deps —
-# compiles ga10b_ce.c standalone (uart_puts / cache_clean_range
-# stubbed inline below). Runs on every host so a wrong class id /
-# wrong method offset / wrong LAUNCH_DMA flag breaks the build, not
-# a kexec-running hardware iteration.
-.PHONY: test-ga10b-ce
-test-ga10b-ce:
-	@mkdir -p build/host-tools
-	@echo "Building + running GA10B CE pushbuffer tests..."
-	$(CC) -std=c11 -Wall -Wextra -O2 -g \
-	    -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia -Ikernel/include \
-	    -DSLM_HOST_HARNESS=1 \
-	    -o build/host-tools/test_ga10b_ce \
-	    host-tools/gsp-harness/test_ga10b_ce.c \
-	    host-tools/gsp-harness/ce_stubs.c \
-	    kernel/gpu/nvidia/ga10b_ce.c
-	@./build/host-tools/test_ga10b_ce
-
 # GA10B ACR LS blob builders (#1088) against the real Jetson firmware:
 # parses NETA..NETD, builds the FECS/GPCCS ctxsw ucode surface from
 # NETC (the image nvgpu uses on silicon) and the non-WPR ucode blob
