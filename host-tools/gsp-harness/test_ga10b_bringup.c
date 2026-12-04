@@ -2175,11 +2175,11 @@ static void test_handoff_validate_gpfifo_entries(void)
  * channel after the GPFIFO ring shrank from 1024 to 512 entries to fit
  * one contiguous IOVMM page (#601): once gp_put hit gpfifo_entries,
  * USERD reads disagreed with PBDMA's internal counter and `GP_GET
- * didn't advance` on every subsequent submit. Both kernel-side
- * (`ga10b_submit_and_poll` in ga10b_bringup.c) and helper-side
- * (`gpu_submit_and_poll` in scripts/gpu-launch-common.c) call this
- * inline now; the test exercises the function directly so a future
- * refactor that replaces the callers can't silently regress the wrap. */
+ * didn't advance` on every subsequent submit. The kernel's
+ * `ga10b_submit_and_poll` (ga10b_bringup.c) calls this inline (the
+ * Linux helper that also did was removed in #1252); the test exercises
+ * the function directly so a future refactor that replaces the caller
+ * can't silently regress the wrap. */
 static void test_next_gp_put_wraps_at_ring_boundary(void)
 {
     printf("== test_next_gp_put_wraps_at_ring_boundary ==\n");
@@ -2342,10 +2342,10 @@ static void test_pipeline_max_ops_constant(void)
 
 /* ======================================================================
  * gpu_qmd_set_bits — pure-logic bit-range setter for QMDV03_00
- * (scripts/gpu-qmd-bits.h). Exercised here because the production
- * call-site (scripts/gpu-launch-common.c) only runs on Jetson and
- * has no host-side smoke coverage; bit-twiddling regressions would
- * otherwise only surface on hardware.
+ * (scripts/gpu-qmd-bits.h). Its production caller was the Linux GPU
+ * helper, removed with the kexec boot path (#1252); this harness is now
+ * its only user. The kernel encoder is ga10b_qmd_set_bits (ga10b_qmd.c),
+ * pinned by the test_qmd_* cases below.
  * ====================================================================== */
 
 static void test_qmd_set_bits_single_bit(void)
@@ -2586,8 +2586,8 @@ static void test_qmd_pool_prepare_applies_hmma_overrides(void)
      * BARRIER_COUNT. The v7 pool encoder must honor the op's
      * smem_size_bytes / barrier_count fields; without these
      * overrides, helper-staged HMMA dispatches stall the next op
-     * (observed empirically — gpu-kernel-mnist.c §"BARRIER_COUNT=3
-     * matches what the SM expects"). SIMT ops set these fields to
+     * (observed empirically with the former Linux MNIST helper:
+     * "BARRIER_COUNT=3 matches what the SM expects"). SIMT ops set these fields to
      * 0 and the encoder defaults stand. */
     uint8_t pool[4 * GA10B_QMD_SIZE_BYTES] = {0};
     uint32_t slot = 0;
