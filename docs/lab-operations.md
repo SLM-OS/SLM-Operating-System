@@ -69,29 +69,43 @@ Both boards use the same layout (`jetson-nano-1` was reprovisioned to
 match `jetson-nano-2` on 2026-11-03, #1043): JetPack on the microSD
 card is the default cold boot and the deploy host, the NVMe holds a
 copy of that rootfs plus a small `SLMOS-ESP` partition for the
-UEFI-direct image. Both the kexec path
-([`docs/deploy/jetson-kexec.md`](deploy/jetson-kexec.md)) and the
-UEFI-direct path ([`docs/deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md))
-work on either board. How `jetson-nano-1` was provisioned from scratch
-is recorded in
+UEFI-direct image. SLM-OS boots UEFI-direct only
+([`docs/deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md),
+ADR 0018): a Jetson boot that does not come through the EFI stub prints
+`unsupported entry: Jetson boots UEFI-direct only (...); halting` and
+halts. How `jetson-nano-1` was provisioned from scratch is recorded in
 [`docs/deploy/jetson-uefi-direct.md` §Provisioning a board from scratch](deploy/jetson-uefi-direct.md#provisioning-a-board-from-scratch).
+
+**Board-side kexec leftovers.** The kexec path was removed from the tree
+in ADR 0018 (#1252), but the lab boards still carry what it installed on
+SD Linux, and the run that removed it left them in place (boards go back
+to their recorded state): `/usr/local/bin/slmos-kexec*`, the
+`slmos-autokexec` systemd units (enabled), the extlinux entry
+"Linux -> auto-kexec SLM-OS" (and "SLM-OS" on `jetson-nano-2`),
+`/root/slmos.elf`, `/root/gpu-mnist` (the Linux GPU helpers),
+`arm_smmu_noshutdown.ko` and a patched `nvgpu.ko` (stock kept as
+`nvgpu.ko.stock`). Nothing in the deploy flow uses them. A current
+SLM-OS build started through any of them stops at the
+`unsupported entry` line and stays halted until power-cycled (the
+`/root/slmos.elf` already on a board is a pre-ADR 0018 build and would
+still boot the old way). Removing them is the board owner's call.
 
 #### `jetson-nano-1`
 
 | Component | Details |
 |-----------|---------|
 | Board | Jetson Orin Nano Super Developer Kit (flashed with `jetson-orin-nano-devkit-super`; DT `p3768-0000+p3767-0005-super`) |
-| Status | 🟢 Working lab install (hostname `slmos-1`), reprovisioned 2026-11-03 (#1043). kexec 10/10 and UEFI-direct 10/10 to `slmos>`; UEFI-direct cold GPU bring-up and `nvgpu cold check` pass |
+| Status | 🟢 Working lab install (hostname `slmos-1`), reprovisioned 2026-11-03 (#1043). UEFI-direct 10/10 to `slmos>`; cold GPU bring-up and `nvgpu cold check` pass |
 | QSPI firmware | UEFI 36.4.7 on both bootloader slots; patched BL31 (`tools/tfa-patches/0004-*`) in `A_secure-os` and `B_secure-os` |
 | Linux | JetPack R36.4.7 (R36.4.4 flash + apt OTA), kernel 5.15.148-tegra, 25 W power mode |
-| microSD | 64 GB, 15-partition JetPack layout, `root=/dev/mmcblk0p1`. extlinux menu: `primary kernel` (default), `Linux -> auto-kexec SLM-OS` |
+| microSD | 64 GB, 15-partition JetPack layout, `root=/dev/mmcblk0p1`. extlinux default: `primary kernel` (other entries: kexec leftovers, above) |
 | NVMe | 512 GB Samsung MZVL4512HBLU: `p1` ext4 `APP` (476.4 GiB, copy of the microSD rootfs with `root=/dev/nvme0n1p1`) and `p2` FAT32 `SLMOS-ESP` (512 MiB) holding `\EFI\SLMOS\SLMOS.efi` and an L4TLauncher copy at `\EFI\L4T\l4t.efi` (UEFI Shell recovery). UEFI entry `SLM-OS NVMe` points at the SLM-OS image, outside BootOrder. No `BOOTAA64.efi` there, so cold boots fall through to the microSD |
-| SLM-OS extras | `slmos-kexec`, `/root/gpu-mnist` (MNIST, sched-MLP and eviction producers, shaders, weights), `arm_smmu_noshutdown.ko`, patched `nvgpu.ko` (stock kept as `nvgpu.ko.stock`), `slmos-autokexec.service` (enabled) — on both media |
+| Deploy host | SD Linux: root SSH, `efibootmgr`, `fsck.vfat`, `nvme` — what `scripts/jetson-uefi-deploy.sh` runs over SSH. Nothing SLM-OS-specific is installed on Linux |
 | Recovery strap | labctl `recovery_mode` latch binding wired to J14 pins 9-10. Must read `released` for a normal boot. Power-cycle delay is 15 s (stored in labctl, `labctl edit --cycle-delay`): after a Linux shutdown the board stayed off for every off time up to 13 s and first came back at 14 s (measured 2026-11-03, 1 s steps; disconnecting the USB-C cable made no difference) |
 | Network | USB RTL8153 dongle for Linux and SLM-OS; the DHCP reservation is the address labctl lists |
 | SSH | `ssh root@<JETSON_IP>` (key or password `slmos`). User `slmos-1` / `slmos-1` with sudo |
 | Camera | The IMX219 `JetsonIO` overlay used by the camera work was not reapplied after the reflash; see `docs/jetson-camera-imx219-plan.md` |
-| Deploy | UEFI-direct, the default: `scripts/jetson-uefi-deploy.sh` from SD Linux, as the `/deploy-and-test` skill runs it (previous image kept as `SLMOS.efi.prev`, `--restore` puts it back). SSH + kexec (below) is deprecated (#1252) |
+| Deploy | UEFI-direct, the only Jetson boot path: `scripts/jetson-uefi-deploy.sh` from SD Linux, as the `/deploy-and-test` skill runs it (previous image kept as `SLMOS.efi.prev`, `--restore` puts it back) |
 
 #### `jetson-nano-2`
 
@@ -101,13 +115,13 @@ is recorded in
 | Status | 🟢 Working lab install. Since 2026-11-30 (#25) a cold boot or plain power cycle boots UEFI-direct SLM-OS from the NVMe ESP (`slmos>` with eth0 and usb0 leased in about 47 s). SD Linux (hostname `gradient-desktop`; about 65 s from power-on to login when it was the default boot, plus the F11 prompt and menu now) is reached only through F11 → "UEFI SD Device" |
 | QSPI firmware | UEFI 36.4.7; patched BL31 (`tools/tfa-patches/0004-*`, built 2026-05-09) |
 | Linux | JetPack R36.4.7, kernel 5.15.148-tegra, 25 W power mode |
-| microSD | 238 GB, 15-partition JetPack layout, `root=/dev/mmcblk0p1`. extlinux menu: `primary kernel` (default), `SLM-OS`, `Linux -> auto-kexec SLM-OS` |
+| microSD | 238 GB, 15-partition JetPack layout, `root=/dev/mmcblk0p1`. extlinux default: `primary kernel` (other entries: kexec leftovers, above) |
 | NVMe | 119 GB SPCC: `p1` ext4 `APP` (118.7 GiB, spare L4T rootfs) and `p2` FAT32 `SLMOS-ESP` (512 MiB) holding the UEFI-direct image `\EFI\SLMOS\SLMOS.efi`. Since 2026-11-30 (#25) BootOrder starts with `0009` "SLM-OS Direct" (`0009,0001,0008,0007,000D,...`), so a cold boot or plain power cycle boots UEFI-direct SLM-OS, not the microSD. SD Linux: F11 at the firmware prompt, then "UEFI SD Device" (`docs/deploy/jetson-uefi-direct.md`). Deploy with `BOOT=none scripts/jetson-uefi-deploy.sh <board-ip>` from SD Linux, then power-cycle. No `BOOTAA64.efi` on the ESP |
-| SLM-OS extras | `slmos-kexec`, `/root/gpu-mnist` helpers, `arm_smmu_noshutdown.ko`, patched `nvgpu.ko`, `slmos-autokexec.service` (enabled) all present. Not yet staged: `gpu-kernel-eviction-qnet` (PR-6 producer) |
+| Deploy host | SD Linux, as on `jetson-nano-1` |
 | Recovery strap | labctl `recovery_mode` latch binding (applied before power-on). Must read `released` for a normal boot. Power-cycle delay 15 s in labctl, the same as `jetson-nano-1` (its threshold has not been measured separately) |
-| Network | UEFI-direct SLM-OS (the default boot) leases `eth0` on the on-board RJ45 (RTL8168, #25), the default route, and `usb0` on the USB RTL8153 dongle. A kexec boot from SD Linux refuses the RJ45 and uses `usb0` only. SD Linux brings up both the RJ45 and the dongle (WiFi down). Each interface has its own DHCP reservation; use the addresses labctl lists |
+| Network | UEFI-direct SLM-OS (the default boot) leases `eth0` on the on-board RJ45 (RTL8168, #25), the default route, and `usb0` on the USB RTL8153 dongle. SD Linux brings up both the RJ45 and the dongle (WiFi down). Each interface has its own DHCP reservation; use the addresses labctl lists |
 | SSH | `ssh root@<JETSON_IP>` (key or password `slmos`) |
-| Deploy | UEFI-direct, the default: `scripts/jetson-uefi-deploy.sh` from SD Linux, as the `/deploy-and-test` skill runs it (previous image kept as `SLMOS.efi.prev`, `--restore` puts it back). SSH + kexec (below) is deprecated (#1252) |
+| Deploy | UEFI-direct, the only Jetson boot path: `scripts/jetson-uefi-deploy.sh` from SD Linux, as the `/deploy-and-test` skill runs it (previous image kept as `SLMOS.efi.prev`, `--restore` puts it back) |
 
 ---
 
@@ -249,33 +263,31 @@ Use these guides instead of trying to force an SDWire workflow onto it:
 
 ---
 
-## Deploying to Jetson (SSH + kexec)
+## Deploying to Jetson (UEFI-direct)
 
-**Deprecated** (kexec sunset, #1252; removed in Phase 3). The default
-Jetson deploy is UEFI-direct: `scripts/jetson-uefi-deploy.sh` from SD
-Linux, driven by the `/deploy-and-test` skill
-(`.claude/skills/deploy-and-test/SKILL.md`, "Jetson (UEFI-direct,
-default)") and documented in
+Jetson boots UEFI-direct only (ADR 0018, #1252). The deploy is
+`scripts/jetson-uefi-deploy.sh` run from the lab host against the board's
+SD Linux, driven by the `/deploy-and-test` skill
+(`.claude/skills/deploy-and-test/SKILL.md`) and documented in
 [`docs/deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#build-deploy-test).
-The kexec path below stays for kexec-only work until then.
 
 🟢 **Working** — boots to shell at EL2 via UARTC on both jetson-nano-1 and jetson-nano-2.
 
-Jetson deploys do not use an SDWire. All deployment is via SSH + kexec, with serial
-console and power control via labctl. No physical handling is required after initial setup.
-
-SLM-OS has no partition on either boot medium: the kernel is the file
-`/root/slmos.elf` in the Linux root filesystem, and `slmos-kexec`
-launches it from Linux. Provisioning (NVMe development install, microSD
-recovery install, QSPI caveats) is covered in
-[`docs/deploy/jetson-kexec.md` §First-time provisioning](deploy/jetson-kexec.md#first-time-provisioning-dual-media-layout).
+Jetson deploys do not use an SDWire. The image goes over SSH to SD Linux,
+which writes it to the NVMe `SLMOS-ESP` (`\EFI\SLMOS\SLMOS.efi`, or
+`SESSION.efi` for a one-boot session image) with fsck and sha256 checks
+from a fresh mount, then sets BootNext and reboots; serial console and
+power control go through labctl. No physical handling is required after
+initial setup. Provisioning (ESP, boot entries, QSPI caveats) is covered
+in
+[`docs/deploy/jetson-uefi-direct.md` §One-time board setup](deploy/jetson-uefi-direct.md#one-time-board-setup).
 
 ### Board State
 
 | Board | Current state (2026-11-30) | Layout |
 |-------|----------------------------|--------|
-| jetson-nano-1 | 🟢 Working — reprovisioned 2026-11-03 (#1043) | microSD JetPack with SLM-OS extras (default boot) + NVMe rootfs copy + NVMe `SLMOS-ESP` |
-| jetson-nano-2 | 🟢 Working — UEFI-direct SLM-OS is the default boot since 2026-11-30 (#25) | NVMe `SLMOS-ESP` UEFI-direct SLM-OS (default boot, BootOrder `0009,0001,...`) + microSD JetPack with SLM-OS extras (F11 → "UEFI SD Device") + NVMe spare rootfs |
+| jetson-nano-1 | 🟢 Working — reprovisioned 2026-11-03 (#1043) | microSD JetPack deploy host (default boot) + NVMe rootfs copy + NVMe `SLMOS-ESP` (UEFI-direct SLM-OS through BootNext) |
+| jetson-nano-2 | 🟢 Working — UEFI-direct SLM-OS is the default boot since 2026-11-30 (#25) | NVMe `SLMOS-ESP` UEFI-direct SLM-OS (default boot, BootOrder `0009,0001,...`) + microSD JetPack deploy host (F11 → "UEFI SD Device") + NVMe spare rootfs |
 
 Serial ports, IP addresses and power: use what labctl reports.
 
@@ -283,67 +295,34 @@ Serial ports, IP addresses and power: use what labctl reports.
 serial. CH340 adapters only work in one direction (TX from board) on the debug
 header — input characters don't reach the SPE firmware. CH340s are fine on Pi 5.
 
-### One-time Setup: Install kexec helper on Jetson
-
-The `slmos-kexec` helper handles GPU suspend automatically (required to prevent
-the TF-A RAS crash documented in GitHub issue #9).
-
-```bash
-# Copy the helper to the Jetson's /usr/local/bin
-scp scripts/jetson-kexec-slmos.sh root@<JETSON_IP>:/usr/local/bin/slmos-kexec
-ssh root@<JETSON_IP> "chmod +x /usr/local/bin/slmos-kexec"
-```
-
-### Optional: install the Jetson auto-kexec boot target
-
-For unattended bring-up, the repo also carries a `systemd` boot target that
-automatically runs `slmos-kexec` after Linux reaches `multi-user.target`.
-This does **not** replace the normal Linux boot; it is meant to back a
-second extlinux/boot-menu entry while leaving `primary` as the default.
-
-Install once:
-
-```bash
-scp scripts/systemd/jetson/slmos-autokexec.target root@<JETSON_IP>:/etc/systemd/system/
-scp scripts/systemd/jetson/slmos-autokexec.service root@<JETSON_IP>:/etc/systemd/system/
-scp scripts/systemd/jetson/slmos-autokexec.env root@<JETSON_IP>:/etc/default/slmos-autokexec
-ssh root@<JETSON_IP> 'systemctl daemon-reload && systemctl enable slmos-autokexec.service'
-```
-
-Then add a matching `LABEL slmos-autokexec` entry to
-`/boot/extlinux/extlinux.conf` that appends:
-
-```text
-systemd.unit=slmos-autokexec.target slmos.autokexec=1
-```
-
-See [`docs/deploy/jetson-kexec.md`](deploy/jetson-kexec.md) for the full
-entry and the expected behavior.
-
 ### Deploy Workflow
+
+Use the `/deploy-and-test` skill; by hand, with SD Linux running on the
+board:
 
 ```bash
 # 1. Build for Jetson
 make kernel-clean && make kernel PLATFORM=JETSON_ORIN_NANO
 
-# 2. Copy kernel to Jetson via SSH, then flush it to disk
-#    (without sync, the power cycle in step 5 can lose the write and
-#    the next boot silently runs the previous kernel)
-scp build/kernel/slmos.elf root@<JETSON_IP>:/root/
-ssh root@<JETSON_IP> sync
+# 2. Stage build/kernel/slmos.bin on the NVMe ESP and boot it once.
+#    --session leaves the board's default SLMOS.efi untouched; without it
+#    the image replaces SLMOS.efi and the old one is kept as SLMOS.efi.prev
+#    (--restore puts it back). Every write is fsck-checked and verified from
+#    a fresh mount before the reboot (#1187).
+scripts/jetson-uefi-deploy.sh --session <JETSON_IP> build/kernel/slmos.bin
 
-# 3. Boot via kexec (GPU suspend + kexec in one step)
-ssh root@<JETSON_IP> 'slmos-kexec /root/slmos.elf'
+# 3. Observe the console with labctl serial_capture until "slmos>";
+#    "kernel status" names the running build's sha.
 
-# 4. Observe output via serial console
-labctl serial capture <sbc> --timeout 30
-
-# 5. Recover back to Linux. jetson-nano-1: power cycle. jetson-nano-2: a
-#    power cycle boots UEFI-direct SLM-OS (its default since 2026-11-30);
-#    reach SD Linux with F11 -> "UEFI SD Device" instead
+# 4. Back to SD Linux. jetson-nano-1: power cycle. jetson-nano-2: a power
+#    cycle boots UEFI-direct SLM-OS (its default since 2026-11-30); reach
+#    SD Linux with F11 -> "UEFI SD Device" instead
 #    (docs/deploy/jetson-uefi-direct.md, "Ways back to SD Linux").
-labctl power cycle <sbc>
 ```
+
+`scripts/jetson-uefi-deploy.sh --check <JETSON_IP> [sha256]` is the
+read-only state record: ESP fsck, the `\EFI\SLMOS` listing with sha256s,
+and BootCurrent/BootNext/BootOrder.
 
 ### End-to-End Smoke Validation
 
@@ -376,19 +355,11 @@ labctl, as CLAUDE.md requires. The host needs `iperf3`. `make test` runs
 `scripts/tests/test-jetson-uefi-net-smoke.sh` (the host script against a
 captured `ifconfig`, stubbed network tools and a fake TCP shell).
 
-The kexec-era smoke test, `scripts/tests/test-jetson-kexec-networking-smoke.sh`
-(+ `-local.sh`), is **deprecated** (#1252): it drives Linux → `slmos-kexec` →
-SLM-OS over ser2net directly, which current lab rules forbid, and covers
-`usb0` only.
-
-The `slmos-kexec` helper script (`scripts/jetson-kexec-slmos.sh` in the repo)
-suspends the GPU via BPMP runtime PM before calling `kexec`. Without the GPU
-suspend, stale nvgpu DMA operations trigger a TF-A RAS Uncorrectable Error that
-kills the CPU core. See GitHub issue #9 for root-cause analysis.
-
 ### Recovery
 
-After kexec into SLM-OS, the Jetson cannot be reached via SSH. To recover:
+While SLM-OS runs, SD Linux cannot be reached via SSH (SLM-OS's own
+telnet and, with `NET_SSHD=ON`, SSH answer on the SLM-OS addresses). To
+get back to SD Linux:
 
 1. Power cycle the board. On jetson-nano-1 that boots back to Linux.
    On jetson-nano-2 a plain power cycle boots UEFI-direct SLM-OS (the
@@ -426,8 +397,9 @@ the live state through labctl rather than trusting the tables above:
    use` immediately means another console session (for example a
    forgotten `labctl console`) holds the port.
 4. **The install itself,** once SSH works: `hostname`,
-   `/etc/nv_tegra_release`, `lsblk`, and the SLM-OS extras checklist in
-   [`docs/deploy/jetson-kexec.md`](deploy/jetson-kexec.md#slm-os-extras-on-the-development-install).
+   `/etc/nv_tegra_release`, `lsblk`, and
+   `scripts/jetson-uefi-deploy.sh --check <JETSON_IP>` (ESP fsck, the
+   `\EFI\SLMOS` listing, the boot variables).
 
 Record any difference found in this document (addresses go in labctl
 only).
