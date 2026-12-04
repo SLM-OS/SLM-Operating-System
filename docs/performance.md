@@ -2,7 +2,7 @@
 
 Benchmark results across all hardware platforms. All measurements taken with `bench` shell commands using the ARM generic timer (CNTPCT_EL0).
 
-**Date:** April 2026. The 6-core Jetson rows were re-measured on 2026-12-04 on
+**Date:** April 2026. The 6-core Jetson rows were re-measured on
 2026-12-04, jetson-nano-2, UEFI-direct, image I-jetson-prod cae637f7 (sha 6ccbc328), CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz
 (commands over the TCP shell; raw files in `~/slmos-ref/derivatives/sunset-3/P6/g/`). The 1-core
 Jetson rows and the Pi 5 and QEMU rows are April 2026 figures; the

@@ -72,7 +72,7 @@ FLOPs / call: 2·128³ = **4.19 M** (FP32/FP16) or equivalent INT8 ops.
 | Jetson | INT8 (A+B) | 50 | 2.516 ms | 1.666 GOPS |
 | x86-64 | any | — | blocked by #141 | — |
 
-Jetson rows: 2026-12-04, 2026-12-04, jetson-nano-2, UEFI-direct, image I-jetson-prod cae637f7 (sha 6ccbc328), CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz; FP32 from `bench matmul 50` (`bench quant 50`'s FP32 line agrees: 1.021 ms, 4.105 GFLOPS), FP16 and INT8 from `bench quant 50`. The FP16 path is about 16× slower than FP32 on silicon too, for the reason given below.
+Jetson rows: 2026-12-04, jetson-nano-2, UEFI-direct, image I-jetson-prod cae637f7 (sha 6ccbc328), CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz; FP32 from `bench matmul 50` (`bench quant 50`'s FP32 line agrees: 1.021 ms, 4.105 GFLOPS), FP16 and INT8 from `bench quant 50`. The FP16 path is about 16× slower than FP32 on silicon too, for the reason given below.
 
 **QEMU ARM64 observations:**
 - FP32 path lands the NEON 4×4 FMA tiled kernel from G1. Emulated NEON

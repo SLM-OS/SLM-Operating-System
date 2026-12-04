@@ -165,7 +165,7 @@ Estimated from serial output timing at 115200 baud. Total kernel init ~1.6s (ser
 | Jetson (2026-12-04) | 8,914 KB | 8,753 KB | 146 KB | 41.5 MB |
 | x86-64 | 610 KB | 544 KB | 59 KB | 5.1 MB |
 
-The Jetson row is the production image of 2026-12-04 (`make kernel PLATFORM=JETSON_ORIN_NANO` at sha 6ccbc328; `stat -c %s build/kernel/slmos.bin` = 9,127,936 B, `aarch64-none-elf-size` text 8,962,610 / data 149,504 / bss 43,534,704 B). It includes the GPU firmware, SASS and operator-library objects the other platforms do not build, so it is not comparable with their rows, which are older. The former kexec-boot Jetson build was 893 KB.
+The Jetson row is the production image of 2026-12-04 (`make kernel PLATFORM=JETSON_ORIN_NANO` at sha 6ccbc328; `stat -c %s build/kernel/slmos.bin` = 9,127,936 B, `aarch64-none-elf-size` text 8,962,610 / data 149,504 / bss 43,534,704 B). It includes the GPU firmware, SASS and operator-library objects the other platforms do not build, so it is not comparable with their rows, which are older. An early 2026 Jetson build was 893 KB; the last kexec-capable build (main `2d6d4d01`, 2026-12-04) was 9,193,472 B (8,978 KB), so removing kexec shrank the image by 64 KB.
 
 BSS varies by platform due to: task table size (NC vs BSS), per-CPU data, platform-specific driver buffers. The kernel binary includes: C kernel, Lua 5.4 interpreter, embedded help files, and demo script.
 
@@ -191,7 +191,7 @@ QEMU numbers vary between runs due to host load and emulation non-determinism. P
 
 ¹ Jetson MNIST was re-measured on 2026-12-04 (`model bench mnist 200` × 3: 2,038 / 2,064 / 2,071 µs, mean 2.058 ms, min 1,934-1,941 µs). That is slower than the former kexec boot's pre-#56 figure of 0.746 ms (CPU clock not recorded), even at 1728 MHz; the cause has not been investigated.
 
-² Jetson column re-measured 2026-12-04 (see "Jetson re-baseline" above): `bench context` × 6, mean of the run means 77.0 ns (spread 74-81 ns); `bench ipc` × 3, median 90 ns (103 / 90 / 88); `bench shared` × 3, median write 45.2 GB/s, read 88.6 GB/s; `bench irq` × 3, median avg 1,308 ns (min 1,024, max 4,672-4,736, jitter 3 µs); binary as in "Binary Size". The Pi 5 and QEMU columns are older captures, and the Jetson context-switch method differs from theirs (`docs/perf/context-switch.md` has same-method figures for Pi 5 and Jetson). Former kexec-boot Jetson figures: context switch 3,601 ns, IPC 60 ns, write 35.1 GB/s, read 68.8 GB/s, IRQ 3.7 µs, binary 893 KB.
+² Jetson column re-measured 2026-12-04 (see "Jetson re-baseline" above): `bench context` × 6, mean of the run means 77.0 ns (spread 74-81 ns); `bench ipc` × 3, median 90 ns (103 / 90 / 88); `bench shared` × 3, median write 45.2 GB/s, read 88.6 GB/s; `bench irq` × 3, median avg 1,308 ns (min 1,024, max 4,672-4,736, jitter 3 µs); binary as in "Binary Size". The Pi 5 and QEMU columns are older captures, and the Jetson context-switch method differs from theirs (`docs/perf/context-switch.md` has same-method figures for Pi 5 and Jetson). Former kexec-boot Jetson figures: context switch 3,601 ns, IPC 60 ns, write 35.1 GB/s, read 68.8 GB/s, IRQ 3.7 µs; binary 893 KB (early 2026; the last kexec-capable build, `2d6d4d01`, was 8,978 KB).
 
 ---
 
@@ -406,7 +406,7 @@ mechanics in CI.
 | Jetson   | ai_ppo     | real      |    — |  — |  — |   — |   — |
 | Jetson   | ai_xgb     | n/a       |    87.5% |   6420 |  10914 |   0.250 |    1678 |
 
-Jetson rows: 2026-12-04, 2026-12-04, jetson-nano-2, UEFI-direct, image I-jetson-prod cae637f7 (sha 6ccbc328), CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz; three `bench sched-policy --workload mixed --all` runs, median by DL-miss % (runs: heuristic 62.5 / 81.2 / 81.2, ai_mlp 37.5 / 81.2 / 87.5, ai_ppo 93.7 / 87.5 / 93.7, ai_xgb 87.5 ×3). No `AI_WEIGHTS=real` build was made, so the `real` rows stay empty. The run-to-run spread is wide (heuristic 62.5-81.2 %), consistent with DL-miss % being dominated by timing noise on hardware.
+Jetson rows: 2026-12-04, jetson-nano-2, UEFI-direct, image I-jetson-prod cae637f7 (sha 6ccbc328), CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz; three `bench sched-policy --workload mixed --all` runs, median by DL-miss % (runs: heuristic 62.5 / 81.2 / 81.2, ai_mlp 37.5 / 81.2 / 87.5, ai_ppo 93.7 / 87.5 / 93.7, ai_xgb 87.5 ×3). No `AI_WEIGHTS=real` build was made, so the `real` rows stay empty. The run-to-run spread is wide (heuristic 62.5-81.2 %), consistent with DL-miss % being dominated by timing noise on hardware.
 
 Former kexec-boot Jetson rows (history, 2026-05-16, CPU clock not recorded (before the #1053 pin it varied with the governor)):
 
@@ -770,22 +770,22 @@ Total/inf: 3,008 µs.
 
 ##### Jetson Orin Nano (Cortex-A78AE @ 1728 MHz, UEFI-direct, 2026-12-04, 100 iter)
 
-Measured on 2026-12-04, jetson-nano-2, UEFI-direct, image I-jetson-prod cae637f7 (sha 6ccbc328), CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz with `model profile on; model bench mnist 100; model profile show`. The capture recorded the latency columns only; the PMU columns were not recorded on this run.
+Measured on 2026-12-04, jetson-nano-2, UEFI-direct, image I-jetson-prod cae637f7 (sha 6ccbc328), CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz with `model profile on; model bench mnist 100; model profile show`. Raw capture: `~/slmos-ref/derivatives/sunset-3/P6/g/g07-mnist-profile.txt`.
 
-| Op | Calls | Avg µs | Min µs | Max µs |
-|----|------:|-------:|-------:|-------:|
-| Conv | 200 | 941 | 385 | 1,542 |
-| Relu | 200 | 16 | 11 | 36 |
-| MatMul | 100 | 13 | 13 | 14 |
-| MaxPool | 200 | 10 | 5 | 16 |
-| Add | 300 | 3 | 1 | 12 |
-| Reshape | 200 | 0 | 0 | 1 |
+| Op | Calls | Avg µs | Min µs | Max µs | L1D% | IPC | Mispred% |
+|----|------:|-------:|-------:|-------:|-----:|----:|---------:|
+| Conv | 200 | 941 | 385 | 1,542 | 0 | 4.74 | 0 |
+| Relu | 200 | 16 | 11 | 36 | 0 | 3.46 | 0 |
+| MatMul | 100 | 13 | 13 | 14 | 0 | 3.78 | 0 |
+| MaxPool | 200 | 10 | 5 | 16 | 0 | 5.19 | 0 |
+| Add | 300 | 3 | 1 | 12 | 0 | 4.19 | 0 |
+| Reshape | 200 | 0 | 0 | 1 | 0 | 3.39 | 0 |
 
 Total/inf: 1,974 µs (506 infer/s).
 
 ##### Jetson Orin Nano, former kexec boot (history: 2026-05-15, CPU clock not recorded (before the #1053 pin it varied with the governor), 100 iter)
 
-Kept for the PMU columns, which the Interpretation below uses.
+Kept for comparison with the UEFI-direct capture above.
 
 | Op | Calls | Avg µs | Min µs | Max µs | L1D% | IPC | Mispred% |
 |----|------:|-------:|-------:|-------:|-----:|----:|---------:|
@@ -814,7 +814,8 @@ will only spike under larger models whose working set spills L2.
 
 The IPC delta between the two cores tells the second-order story:
 Cortex-A78AE retired 1.5× more instructions per cycle than
-Cortex-A76 on Conv2D (3.63 vs 2.46, the former kexec-boot capture), but
+Cortex-A76 on Conv2D (3.63 vs 2.46 on the former kexec-boot capture;
+4.74 on the 2026-12-04 UEFI-direct capture), but
 there Pi 5's higher clock more than compensated — Pi 5 finished Conv2D in
 1,431 µs vs that capture's 1,990 µs. On the UEFI-direct boot at 1728 MHz
 (2026-12-04) Jetson's Conv averages 941 µs, about 95 % of its 1,974 µs. A78AE also accumulates ~2× more
@@ -873,7 +874,7 @@ Pi 5 max-latency outliers at N ≥ 4 (~50 ms) reflect the default cooperative-pr
 
 ### Jetson Orin Nano (jetson-nano-2) — `bench infer-stress`, UEFI-direct, 2026-12-04, 6× Cortex-A78AE @ 1728 MHz
 
-Measured on 2026-12-04, jetson-nano-2, UEFI-direct, image I-jetson-prod cae637f7 (sha 6ccbc328), CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz: `infer batch off|on`, then `bench infer-stress N 50` (25 for N = 16), defaults `batch_size = 8`, `timeout_us = 5000`. The capture recorded req/s, avg and the batch counters (dispatched / full / timeout / singleton); min and max were not recorded.
+Measured on 2026-12-04, jetson-nano-2, UEFI-direct, image I-jetson-prod cae637f7 (sha 6ccbc328), CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz: `infer batch off|on`, then `bench infer-stress N 50` (25 for N = 16), defaults `batch_size = 8`, `timeout_us = 5000`. The table gives req/s, avg and the batch counters (dispatched / full / timeout / singleton); min and max per row are in the raw capture (`~/slmos-ref/derivatives/sunset-3/P6/g/g09-g16-single-session.txt`), not copied here.
 
 | N | Mode | req/s | avg µs | dispatched | batches_full | batches_timeout | singleton |
 |---|---|---|---|---|---|---|---|
@@ -913,7 +914,7 @@ GPU fast path interaction: at `N = 1` with `gpu use inference on` and the GPU ch
 
 ### Interpretation — honest characterisation
 
-**Batched dispatch almost never fires on this workload.** The `batches_full` and `batches_timeout` columns are zero across every row of the Pi 5 and kexec-era Jetson matrices, and 3 batches out of 3,780 requests in the 2026-12-04 Jetson matrix; every iteration on every run takes the singleton path. This is the honest result for MNIST + CPU graph and is explained by the dispatcher's three-way interaction with `EngineGuard` and the configured timer:
+**Batched dispatch almost never fires on this workload.** The `batches_full` and `batches_timeout` columns are zero across every row of the Pi 5 and kexec-era Jetson matrices, and 3 batches in 2,300 requests (1,150 with batching ON) in the 2026-12-04 Jetson matrix; nearly every iteration on every run takes the singleton path. This is the honest result for MNIST + CPU graph and is explained by the dispatcher's three-way interaction with `EngineGuard` and the configured timer:
 
 1. The submitter that reserves the only slot in an empty queue sees `pending_count == 1` in `decide_role` and takes the **Solo fallback** (releases the slot and dispatches via the existing singleton path). Without this fallback, an isolated request would block for the full `batch_timeout_us` waiting for peers that never arrive — but here the shortcut means a queue of one always self-clears in microseconds.
 2. Concurrent workers serialise on `EngineGuard` (the engine lock that has always protected `run_inference`). With per-inference cost ≈ 3 ms on Pi 5 and ≈ 2.0 ms on Jetson (UEFI-direct, 2026-12-04; ≈ 4.2 ms on the former kexec boot), the window between *worker A releasing its slot and entering* `run_inference` and *worker B arriving at the queue* is ≈ microseconds — orders of magnitude shorter than the inference itself. Two workers virtually never coexist as `PENDING` at the same instant.
@@ -957,7 +958,7 @@ Measured on Jetson Orin Nano running Linux 5.15.148-tegra (6x Cortex-A78AE @ 1.5
 | MNIST inference | **0.483 ms** | **2.058 ms** ³ | 0.117 ms (ONNX RT) | 17.6x slower* |
 | CPUs | 4 | 6 | 6 | Same |
 
-³ SLM-OS (Jetson) measured 2026-12-04 ("Jetson re-baseline" near the top: CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz; `bench context`, `bench ipc`, `model bench mnist 200`, build size). The ratio column compares the Jetson columns. Former kexec-boot figures: context switch 3.601 µs (3.8x), IPC 60 ns (395x), binary 893 KB (46x), MNIST 0.746 ms (pre-#56). MNIST is slower than that earlier figure; the cause has not been investigated.
+³ SLM-OS (Jetson) measured 2026-12-04 ("Jetson re-baseline" near the top: CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz; `bench context`, `bench ipc`, `model bench mnist 200`, build size). The ratio column compares the Jetson columns. Former kexec-boot figures: context switch 3.601 µs (3.8x), IPC 60 ns (395x), binary 893 KB (46x, early 2026; the last kexec-capable build was 8,978 KB), MNIST 0.746 ms (pre-#56). MNIST is slower than that earlier figure; the cause has not been investigated.
 
 ⁴ 38.4 s is the median of 20 `boot_test` runs from power-on to `slmos>`, UEFI firmware included (2026-12-04, jetson-nano-2, image I-jetson-prod cae637f7 (sha 6ccbc328)); the time from the banner to the prompt was not measured. How the Linux figure was measured is not recorded, so no ratio is given. The former kexec boot's ~3 s counted from SLM-OS's first output.
 
