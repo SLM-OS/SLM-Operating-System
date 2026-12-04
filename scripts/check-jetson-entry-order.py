@@ -15,6 +15,16 @@ script checks only where and how kernel_main calls it:
                preprocessor lines between them, and before the one
                dtb_parse() call. None of vmm_init, pmm_init, gic_init,
                bpmp_init, smp_init or timer_init is called before it.
+  prefix       every statement a Jetson build runs in kernel_main before
+               the call is on an allowlist: the entry counter stamp
+               (slmos_ts_kernel_entry = slmos_read_counter()), inline asm
+               made only of clrex/sevl/wfe/dsb sy, the watchdog unlock
+               and disable writes through wdt_unlock/wdt_cmd, and
+               uart_init(). Preprocessor conditionals are evaluated for a
+               Jetson build (PLATFORM_JETSON_ORIN_NANO defined, the other
+               PLATFORM_* undefined, #defines seen earlier in the file);
+               a condition the script cannot decide counts as taken on
+               both branches, so code under it must be allowlisted too.
   refusal      jetson_refuse_unsupported_entry() tests
                boot_entry_supported(slmos_boot_source), prints the
                "unsupported entry: Jetson boots UEFI-direct only" line,
@@ -36,6 +46,24 @@ EARLY_INIT = ("vmm_init", "pmm_init", "gic_init", "bpmp_init", "smp_init",
 ALLOWED_CALLS = {"boot_entry_supported", "print_boot_banner", "uart_puts",
                  "uart_printf", "if", "for", "while", "return", "sizeof",
                  "__asm__", "asm", "volatile"}
+
+
+# Statements allowed before the refusal in a Jetson build. Matched against
+# the statement with whitespace removed next to punctuation.
+PREFIX_ALLOW = (
+    re.compile(r"^slmos_ts_kernel_entry=slmos_read_counter\(\)$"),
+    re.compile(r"^volatile uint32_t\*wdt_unlock=\(volatile uint32_t\*\)"
+               r"\(WDT_BASE\+WDT_UNLOCK\)$"),
+    re.compile(r"^volatile uint32_t\*wdt_cmd=\(volatile uint32_t\*\)"
+               r"\(WDT_BASE\+WDT_CMD\)$"),
+    re.compile(r"^\*wdt_unlock=WDT_UNLOCK_PATTERN$"),
+    re.compile(r"^\*wdt_cmd=WDT_CMD_DISABLE$"),
+    re.compile(r"^uart_init\(\)$"),
+)
+ASM_STMT = re.compile(r'^(?:__asm__|asm)(?: (?:volatile|__volatile__))?'
+                      r'\(((?:"(?:\\.|[^"\\])*")+):::"memory"\)$')
+ASM_ALLOWED_INSNS = {"clrex", "sevl", "wfe", "dsb sy"}
+PLATFORM_DEFINED = "PLATFORM_JETSON_ORIN_NANO"
 
 
 def strip_comments(text):
@@ -65,6 +93,148 @@ def function_body(lines, name):
 def calls(body, name):
     rx = re.compile(r"(?<![\w.>])" + re.escape(name) + r"\s*\(")
     return [j for j, line in body if rx.search(line)]
+
+
+def pp_eval(expr, defines):
+    """True/False for a Jetson build, or None when it cannot be decided."""
+    unknown = []
+
+    def defined(m):
+        name = m.group(1) or m.group(2)
+        if name == PLATFORM_DEFINED or name in defines:
+            return " 1 "
+        if name.startswith("PLATFORM_"):
+            return " 0 "
+        unknown.append(name)
+        return " 0 "
+
+    e = re.sub(r"\bdefined\s*\(\s*(\w+)\s*\)|\bdefined\s+(\w+)",
+               defined, expr)
+
+    def ident(m):
+        name = m.group(0)
+        if name in defines and re.fullmatch(r"\d+", defines[name]):
+            return defines[name]
+        if re.fullmatch(r"\d+[uUlL]*", name):
+            return name.rstrip("uUlL")
+        unknown.append(name)
+        return "0"
+
+    e = re.sub(r"\b\w+\b", ident, e)
+    if unknown:
+        return None
+    e = e.replace("&&", " and ").replace("||", " or ")
+    e = re.sub(r"!(?!=)", " not ", e)
+    try:
+        return bool(eval(e, {"__builtins__": {}}, {}))
+    except Exception:
+        return None
+
+
+def active_lines(lines):
+    """Per line: True if a Jetson build compiles it (undecided counts as yes)."""
+    defines = {}
+    stack = []  # [parent_active, taken, active, unknown]
+    out = []
+    for line in lines:
+        t = line.strip()
+        cur = stack[-1][2] if stack else True
+        m = re.match(r"#\s*(if|ifdef|ifndef|elif|else|endif|define|undef)\b\s*(.*)$", t)
+        if not m:
+            out.append(cur)
+            continue
+        out.append(False)
+        kind, rest = m.group(1), m.group(2).strip()
+        if kind in ("if", "ifdef", "ifndef"):
+            if kind == "ifdef":
+                rest = f"defined({rest})"
+            elif kind == "ifndef":
+                rest = f"!defined({rest})"
+            v = pp_eval(rest, defines)
+            if v is None:
+                stack.append([cur, False, cur, True])
+            else:
+                stack.append([cur, v, cur and v, False])
+        elif kind == "elif" and stack:
+            top = stack[-1]
+            if top[3]:
+                top[2] = top[0]
+            elif top[1]:
+                top[2] = False
+            else:
+                v = pp_eval(rest, defines)
+                if v is None:
+                    top[2], top[3] = top[0], True
+                else:
+                    top[1], top[2] = v, top[0] and v
+        elif kind == "else" and stack:
+            top = stack[-1]
+            top[2] = top[0] if top[3] else (top[0] and not top[1])
+        elif kind == "endif" and stack:
+            stack.pop()
+        elif kind == "define" and cur:
+            dm = re.match(r"(\w+)(?:\s+(.*))?$", rest)
+            if dm and "(" not in dm.group(1):
+                defines[dm.group(1)] = (dm.group(2) or "1").strip()
+        elif kind == "undef" and cur:
+            defines.pop(rest.split()[0] if rest else "", None)
+    return out
+
+
+def squeeze(stmt):
+    """Collapse whitespace, then drop it next to punctuation outside strings."""
+    parts = re.split(r'("(?:\\.|[^"\\])*")', stmt)
+    for i in range(0, len(parts), 2):
+        if 0 < i < len(parts) - 1 and not parts[i].strip():
+            parts[i] = ""  # adjacent string literals
+            continue
+        x = re.sub(r"\s+", " ", parts[i])
+        x = re.sub(r"\s*([^\w\s])\s*", r"\1", x)
+        parts[i] = x
+    return "".join(parts).strip()
+
+
+def statements(text):
+    """Split code on `;`, `{` and `}` outside parentheses and strings."""
+    out, cur, depth, i = [], [], 0, 0
+    while i < len(text):
+        c = text[i]
+        if c == '"':
+            m = STRING.match(text, i)
+            if m:
+                cur.append(m.group(0))
+                i = m.end()
+                continue
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        if depth == 0 and c in ";{}":
+            stmt = "".join(cur).strip()
+            if stmt:
+                out.append(stmt)
+            cur = []
+        else:
+            cur.append(c)
+        i += 1
+    stmt = "".join(cur).strip()
+    if stmt:
+        out.append(stmt)
+    return out
+
+
+def prefix_allowed(stmt):
+    sq = squeeze(stmt)
+    if any(rx.match(sq) for rx in PREFIX_ALLOW):
+        return True
+    m = ASM_STMT.match(sq)
+    if not m:
+        return False
+    body = "".join(x[1:-1] for x in re.findall(r'"(?:\\.|[^"\\])*"', m.group(1)))
+    insns = [re.sub(r"\s+", " ", x).strip()
+             for x in re.split(r"\\n|\\t|;", body)]
+    insns = [x for x in insns if x]
+    return bool(insns) and all(x in ASM_ALLOWED_INSNS for x in insns)
 
 
 def check(path):
@@ -100,6 +270,24 @@ def check(path):
                     errors.append(f"line {i + 1}: code between uart_init() and {REFUSE}(): "
                                   f"`{t}`; the refusal must follow uart_init() directly")
                     break
+        active = active_lines(lines)
+        start = km[0][0]
+        first = lines[start]
+        open_at = first.index("{") if "{" in first else -1
+        prefix = []
+        for i in range(start, r):
+            if not active[i]:
+                continue
+            line = lines[i]
+            if i == start:
+                line = line[open_at + 1:] if open_at >= 0 else ""
+            prefix.append(line)
+        for stmt in statements("\n".join(prefix)):
+            if not prefix_allowed(stmt):
+                errors.append(f"statement before {REFUSE}() is not on the allowlist: "
+                              f"`{squeeze(stmt)}`; before the refusal kernel_main may only "
+                              "stamp the entry counter, run clrex/sevl/wfe/dsb sy, "
+                              "disable the watchdog and call uart_init()")
         for name in EARLY_INIT:
             for j in calls(km, name):
                 if j < r:

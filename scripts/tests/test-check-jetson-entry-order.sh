@@ -47,15 +47,44 @@ run() {  # run <name> <exit status> <grep pattern or "-">; main.c on stdin
     fi
 }
 
+# The inputs go through a file, not a pipe: `... | run` would run `run`
+# in a subshell, and its fails increment would be lost.
 expect() {  # expect <name> <exit> <pattern>; kernel_main on stdin, good refusal appended
-    { echo "$GOOD_REFUSE"; cat; } | run "$@"
+    { echo "$GOOD_REFUSE"; cat; } > "$WORK/in.c"
+    run "$@" < "$WORK/in.c"
 }
 
 expect "main.c's placement passes" 0 - <<'C'
 void kernel_main(void *dtb)
 {
+    slmos_ts_kernel_entry = slmos_read_counter();
 #if defined(PLATFORM_JETSON_ORIN_NANO)
-    disable_watchdog();
+    __asm__ volatile(
+        "clrex\n"       /* Clear exclusive monitor */
+        "sevl\n"
+        "wfe\n"
+        ::: "memory"
+    );
+    {
+        volatile uint32_t *wdt_unlock = (volatile uint32_t *)(WDT_BASE + WDT_UNLOCK);
+        volatile uint32_t *wdt_cmd = (volatile uint32_t *)(WDT_BASE + WDT_CMD);
+        *wdt_unlock = WDT_UNLOCK_PATTERN;
+        __asm__ volatile("dsb sy" ::: "memory");
+        *wdt_cmd = WDT_CMD_DISABLE;
+        __asm__ volatile("dsb sy" ::: "memory");
+    }
+#endif /* PLATFORM_JETSON_ORIN_NANO */
+#define JETSON_EARLY_UART_TEST 0
+#if JETSON_EARLY_UART_TEST
+    early_uart_probe();
+#endif
+#if defined(PLATFORM_RASPI5)
+    {
+        volatile uint32_t *gpio2_data = (volatile uint32_t *)0x107D517C04ULL;
+        for (int i = 0; i < 3; i++) {
+            *gpio2_data |= (1 << 9);
+        }
+    }
 #endif
     /* Initialize UART for debug output */
     uart_init();
@@ -69,6 +98,93 @@ void kernel_main(void *dtb)
     int dtb_ret = dtb_parse(dtb, &fdt_info);
     vmm_init();
     pmm_init();
+}
+C
+
+expect "a call before uart_init in a Jetson block fails" 1 "not on the allowlist: .\\(void\\)bpmp_ping\\(\\)" <<'C'
+void kernel_main(void *dtb)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    (void)bpmp_ping();
+#endif
+    uart_init();
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    jetson_refuse_unsupported_entry();
+#endif
+    int dtb_ret = dtb_parse(dtb, &fdt_info);
+}
+C
+
+expect "an unconditional MMIO write before uart_init fails" 1 "not on the allowlist: .\\*reg=1" <<'C'
+void kernel_main(void *dtb)
+{
+    slmos_ts_kernel_entry = slmos_read_counter();
+    *reg = 1;
+    uart_init();
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    jetson_refuse_unsupported_entry();
+#endif
+    int dtb_ret = dtb_parse(dtb, &fdt_info);
+}
+C
+
+expect "inline asm beyond clrex/sevl/wfe/dsb fails" 1 "not on the allowlist: .__asm__" <<'C'
+void kernel_main(void *dtb)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    __asm__ volatile("msr daifclr, #2" ::: "memory");
+#endif
+    uart_init();
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    jetson_refuse_unsupported_entry();
+#endif
+    int dtb_ret = dtb_parse(dtb, &fdt_info);
+}
+C
+
+expect "code under an undecidable #if counts as compiled" 1 "not on the allowlist: .net_probe\\(\\)" <<'C'
+void kernel_main(void *dtb)
+{
+#ifdef ENABLE_SOMETHING
+    net_probe();
+#endif
+    uart_init();
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    jetson_refuse_unsupported_entry();
+#endif
+    int dtb_ret = dtb_parse(dtb, &fdt_info);
+}
+C
+
+expect "an if before the refusal fails" 1 "not on the allowlist: .if\\(x\\)" <<'C'
+void kernel_main(void *dtb)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    if (x) {
+        *wdt_cmd = WDT_CMD_DISABLE;
+    }
+#endif
+    uart_init();
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    jetson_refuse_unsupported_entry();
+#endif
+    int dtb_ret = dtb_parse(dtb, &fdt_info);
+}
+C
+
+expect "code in the #else of the Jetson #if is not compiled" 0 - <<'C'
+void kernel_main(void *dtb)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    *wdt_cmd = WDT_CMD_DISABLE;
+#else
+    other_platform_setup();
+#endif
+    uart_init();
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    jetson_refuse_unsupported_entry();
+#endif
+    int dtb_ret = dtb_parse(dtb, &fdt_info);
 }
 C
 
@@ -227,7 +343,8 @@ void kernel_main(void *dtb)
 '
 
 refusal() {  # refusal <name> <exit> <pattern>; refusal function on stdin
-    { echo "$GOOD_MAIN"; cat; } | run "$@"
+    { echo "$GOOD_MAIN"; cat; } > "$WORK/in.c"
+    run "$@" < "$WORK/in.c"
 }
 
 refusal "refusal that skips the decision fails" 1 "does not test boot_entry_supported" <<'C'
@@ -313,7 +430,8 @@ static void jetson_refuse_unsupported_entry(void)
 }
 C
 
-{ echo "$GOOD_MAIN"; } | run "missing refusal definition fails" 1 "definition not found"
+echo "$GOOD_MAIN" > "$WORK/in.c"
+run "missing refusal definition fails" 1 "definition not found" < "$WORK/in.c"
 
 if [[ "$fails" -ne 0 ]]; then
     echo "test-check-jetson-entry-order: $fails failure(s)"
