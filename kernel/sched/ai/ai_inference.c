@@ -282,8 +282,9 @@ void ai_mlp_forward_logits(const float state[AI_STATE_DIM],
      *
      * Cost on jetson-nano-2 (2026-10-31, `sched stats`): 0.23 ms per
      * GPU-served pass with IRQs masked, of which ~0.15 ms is the 8 ops
-     * themselves. The first call also inherits the channel (~2.8 ms
-     * in all), then g_sched_bringup state is reused. At most one pass
+     * themselves. The first call also attaches the channel (~2.8 ms
+     * in all; measured on the former kexec boot), then g_sched_bringup
+     * state is reused. At most one pass
      * per 50 ms is GPU-served; the rest of a task-create burst gets
      * -1 and runs on CPU NEON. The toggle is a deliberate
      * operator-intent flag, not a perf default. */

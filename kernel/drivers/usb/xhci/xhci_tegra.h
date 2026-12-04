@@ -54,8 +54,8 @@
 /*
  * FPCI config space at offset 0 is a standard PCI header — Tegra234
  * XHCI reports 0x229810de (NVIDIA Tegra XHCI). Used as a sanity check
- * post-kexec to confirm the wrapper aperture is reachable before the
- * driver starts writing BARs.
+ * to confirm the wrapper aperture is reachable before the driver
+ * starts writing BARs.
  */
 #define XUSB_FPCI_DEV_VENDOR_ID         0x000U
 #define XUSB_FPCI_DEV_VENDOR_EXPECTED   0x229810deU

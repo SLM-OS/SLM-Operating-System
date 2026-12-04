@@ -786,7 +786,8 @@ int cdc_ecm_probe_and_register(void)
 {
     /* Idempotent once a probe has successfully bound. Phase 4 drives
      * this from net_poll() on every tick so a device that enumerates
-     * after boot (e.g. Jetson post-kexec re-plug, see #309) gets
+     * after boot (e.g. a re-plug; first needed on the former Jetson
+     * kexec boot, #309) gets
      * picked up without a dedicated callback path — but we must not
      * re-run the full probe on every tick once a device is bound, or
      * RX URB resubmission + pool counters would drift. ACQUIRE pairs

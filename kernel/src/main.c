@@ -193,8 +193,8 @@ void kernel_main(void *dtb)
     /*
      * The exclusive monitor and the event register hold whatever the
      * firmware that ran before SLM-OS left in them. Clear them before
-     * any spinlock is used (cheap and CPU-local; kept from the kexec
-     * path, where Linux left them in use):
+     * any spinlock is used (cheap and CPU-local; added on the former
+     * kexec boot, where Linux left them in use):
      * - CLREX clears the exclusive monitor (prevents stale exclusive access)
      * - SEVL sets event locally (ensures first WFE in spinlock doesn't hang)
      */

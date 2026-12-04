@@ -360,8 +360,8 @@
  * RCE main MMIO (Falcon EVP, AST). Defined here for completeness and
  * pinned by test_camera.c, but **not currently mapped** by
  * vmm.c — SLM-OS only drives RCE through HSP IPC today, never via
- * direct MMIO (the RCE Cortex-R5 is bootloader-loaded and stays
- * alive across kexec, so SLM-OS has no reason to touch the EVP/AST
+ * direct MMIO (the RCE Cortex-R5 is bootloader-loaded and keeps its
+ * firmware, so SLM-OS has no reason to touch the EVP/AST
  * apertures). If a future driver does need direct RCE access, add
  * `TEGRA234_RCE_BASE` to the `cam_bases[]` array in vmm.c — the
  * mapping pattern is one line.

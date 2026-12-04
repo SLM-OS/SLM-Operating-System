@@ -5,8 +5,9 @@
  * -------
  * `pmm_alloc_pages(N)` returns a single physically-contiguous buddy
  * block. The buddy allocator caps at `PMM_MAX_ORDER = 19` (2 GB), and
- * after the post-kexec memory layout settles (especially on Jetson
- * with a multi-GB nvmap reservation upstream) the largest *available*
+ * once the boot-time reservations are carved (first seen on the
+ * former Jetson kexec boot, with a multi-GB nvmap reservation) the
+ * largest *available*
  * single block can be much smaller than the cumulative free pages —
  * fragmentation forecloses big-order requests well before the pool is
  * exhausted.
@@ -124,8 +125,8 @@ size_t kbuf_region_count(void);
 /*
  * Test-only: force every `kbuf_alloc` to skip the fast path and use
  * the chunked VMM-remap path. Lets the QEMU unit tests exercise the
- * slow path without needing the post-kexec PMM-fragmentation pattern
- * that triggers it in production. Caller is responsible for clearing
+ * slow path without needing the PMM fragmentation pattern that
+ * triggers it on hardware. Caller is responsible for clearing
  * the flag after the test.
  *
  * Defined in `kbuf.c`; not declared inside `#ifdef TEST` because the

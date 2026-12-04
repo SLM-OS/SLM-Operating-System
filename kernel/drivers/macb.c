@@ -669,7 +669,7 @@ static void macb_tx_ring_init(void)
     }
 
     /* Point the hardware at the ring. TBQPH is zeroed explicitly so
-     * any stale upper-32-bit state left over from firmware / kexec
+     * any stale upper-32-bit state left over from firmware
      * cannot push the DMA base above 4 GB. */
     macb_writel(MACB_TBQP, (uint32_t)(uintptr_t)tx_ring);
     macb_writel(MACB_TBQPH, 0);
@@ -877,7 +877,7 @@ static void macb_rx_ring_init(void)
     macb_writel(GEM_DMACFG, dmacfg);
 
     /* Point the hardware at the ring. RBQPH is zeroed explicitly so
-     * any stale upper-32-bit state left over from firmware / kexec
+     * any stale upper-32-bit state left over from firmware
      * cannot push the DMA base above 4 GB. */
     macb_writel(MACB_RBQP, (uint32_t)(uintptr_t)rx_ring);
     macb_writel(MACB_RBQPH, 0);

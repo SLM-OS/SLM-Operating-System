@@ -54,8 +54,8 @@ static inline bool boot_source_is_uefi(void)
 
 /*
  * Supported entries (kexec sunset, #1252, ADR 0018). Jetson boots
- * UEFI-direct only: any other record (DIRECT, which on Jetson can only
- * be a kexec from Linux, or a value that is neither) is refused.
+ * UEFI-direct only: any other record (DIRECT, a direct load such as
+ * the former kexec from Linux, or a value that is neither) is refused.
  * Every other platform accepts any entry: DIRECT is QEMU -kernel, the
  * Pi 5 firmware and x86-64 Multiboot2 (including the x86 kexec lab
  * harness), and UEFI is QEMU's UEFI path.

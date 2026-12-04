@@ -3,8 +3,8 @@
  *
  * Provides clock and reset control via MRQ (Message Request) to the
  * BPMP R5 firmware running on Tegra234's boot/power management
- * processor. The BPMP survives kexec transitions because it's a
- * separate CPU — SLM-OS's IPC client reconnects via an IVC handshake
+ * processor. The BPMP keeps running across the UEFI hand-off because
+ * it's a separate CPU — SLM-OS's IPC client reconnects via an IVC handshake
  * (Sync → Ack → Established) over shared SYSRAM + HSP doorbell.
  *
  * Implementation: kernel/drivers/bpmp/{hsp,ivc,mrq,bpmp}.c — one file

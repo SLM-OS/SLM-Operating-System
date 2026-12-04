@@ -160,7 +160,7 @@ int ivc_handshake(struct ivc_channel *tx, struct ivc_channel *rx,
         }
 
         /* Handle the symmetric-reset edge case: if BPMP also went to Sync
-         * (it shouldn't post-kexec but the protocol allows it), we need
+         * (it shouldn't, but the protocol allows it), we need
          * to transition to Ack ourselves. */
         if (peer_state == IVC_STATE_SYNC && !rang_second) {
             /* Our response to (us=Sync, them=Sync): go to Ack and ring. */

@@ -51,9 +51,10 @@ _start:
                                  * load address, .bss and the boot stack
                                  * included, up to __kernel_end (as Linux's
                                  * _end - _text). A loader must leave it free:
-                                 * kexec-tools places the DTB at the first
-                                 * free page above image_base + image_size.
-                                 * With the file size here the DTB landed
+                                 * kexec-tools, which the former Jetson kexec
+                                 * boot used, places the DTB at the first
+                                 * free page above image_base + image_size;
+                                 * with the file size here the DTB landed
                                  * below __kernel_end (#1244). UEFI does not
                                  * read this field (it uses SizeOfImage). */
     .quad   0x0a                /* flags: LE kernel, 4KB pages, anywhere in RAM */
@@ -339,8 +340,8 @@ real_start:
     /*
      * Relocate to the link address.
      *
-     * The kernel is linked to run with PA == link address (kexec
-     * loads it there). UEFI loads the PE image wherever it likes and,
+     * The kernel is linked to run with PA == link address (QEMU's
+     * -kernel loads it there). UEFI loads the PE image wherever it likes and,
      * with no .reloc section, patches nothing.
      *
      * Primary path (#25): efi_stub_entry has already copied the
@@ -1126,8 +1127,8 @@ secondary_spin:
  *   - No explicit cache maintenance on the slot writes: the
  *     handler disables EL2 MMU + caches (SCTLR_EL2.M/C/I clear)
  *     BEFORE storing, so writes go through Device-nGnRnE and land
- *     in DRAM directly. A follow-up reader (kexec-from-Linux,
- *     warm-reset dump) sees them without dc civac. If the
+ *     in DRAM directly. A follow-up reader (a warm-reset dump)
+ *     sees them without dc civac. If the
  *     MMU-disable step is ever moved AFTER the slot writes, add
  *     `dc civac` + `dsb sy` per store.
  */

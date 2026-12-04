@@ -68,7 +68,7 @@ static inline size_t ncmem_used(void) { return 0; }
 /*
  * Clean and invalidate a block by VA at boot (#1196).
  *
- * On Jetson, CPU 0 is not reset across kexec or the UEFI hand-off, so
+ * On Jetson, CPU 0 is not reset across the UEFI hand-off, so
  * its caches may still hold Write-Back lines for the NC block from the
  * previous owner. SLM-OS maps the block Normal Non-cacheable; a dirty
  * line left behind would later be evicted over SLM-OS data (Arm ARM

@@ -3,8 +3,8 @@
  *
  * Wraps the camera-RTCPU HSP-VM protocol (CAMRTC_HSP_HELLO /
  * PROTOCOL / RESUME / CH_SETUP / PING) so SLM-OS can talk to the R5
- * camera firmware that's already running in the camera complex post-
- * kexec. This module is the prerequisite for everything camera-RTCPU
+ * camera firmware the bootloader loaded into the camera complex.
+ * This module is the prerequisite for everything camera-RTCPU
  * mediates on Tegra234 — NVCSI configuration, VI single-shot capture,
  * and frame-done notifications all flow through HSP-VM IVC messages
  * sent on top of this transport.
@@ -26,8 +26,8 @@
  *     (FW→VM) plus 15 group-pending bits (VM→FW). Used later for
  *     IVC ring notifications; not needed for the basic handshake.
  *
- * RCE state inheritance from kexec (verified live on jetson-nano-1,
- * 2026-04-26):
+ * RCE state found on the former kexec boot (verified live on
+ * jetson-nano-1, 2026-04-26; that boot was removed, #1252):
  *   - `0x0B9F0040 (R5_CTRL_0) bit 1 = FWLOADDONE` set → RCE firmware
  *     was loaded by the bootloader and the R5 was released.
  *   - `0x0B9F0020 (PWR_STATUS_0) bit 21 = WFIPIPESTOPPED` set → R5
@@ -180,8 +180,10 @@ int camrtc_diag_dump(void);
  * Pre-condition: `camrtc_init()` has returned 0. The HSP-VM session
  * must be established — CH_SETUP travels over the same mailbox.
  *
- * On Tegra234 post-kexec, Linux disables SMMU translation as part
- * of the handoff, so RCE sees physical addresses directly. The
+ * On Tegra234 RCE's accesses are not translated by the SMMU (found
+ * on the former kexec boot, where Linux disabled translation, and
+ * true after a UEFI-direct boot, where capture works, #1235), so RCE
+ * sees physical addresses directly. The
  * 0xBDFE0000 region is a *physical* address inside RCE's VM1 IOVA
  * aperture (0xA0000000..0xC0000000) by construction — no SMMU
  * programming needed from SLM-OS.
@@ -235,7 +237,7 @@ uintptr_t camrtc_ch_setup_capture_tx_iova(void);
  * tells RCE where each request's frame buffer lives).
  *
  * The IOVAs are returned as physical addresses inside RCE's VM1
- * aperture (no SMMU translation post-kexec). The geometry
+ * aperture (no SMMU translation). The geometry
  * accessors (queue_depth / request_size / memoryinfo_size) carry
  * the values that `camrtc_capture_channel_setup` should pass to
  * RCE so the slot stride agrees on both sides of the wire.

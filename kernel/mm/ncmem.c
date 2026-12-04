@@ -162,9 +162,10 @@ void ncmem_init(void)
 
     /*
      * #1196: clean and invalidate the whole block by VA before anything
-     * is allocated from it. On Jetson CPU 0 is not reset across kexec or
-     * the UEFI hand-off, so its caches may hold Write-Back lines for this
-     * block from Linux's linear map or UEFI's identity map. SLM-OS maps
+     * is allocated from it. On Jetson CPU 0 is not reset across the
+     * UEFI hand-off, so its caches may hold Write-Back lines for this
+     * block from UEFI's identity map (on the former kexec boot, from
+     * Linux's linear map). SLM-OS maps
      * it Normal NC, so such a line is a mismatched-attribute alias: if
      * dirty, its eviction at any later time would write the previous
      * owner's data over DMA rings and buffers or the diagnostic slots

@@ -274,19 +274,18 @@ static int poll_reg32(volatile uint8_t *base, uint32_t off,
  *                 the Falcon can issue DMA.
  *
  * Linux's flow runs this once during probe, after clocks/PHYs/power
- * domains are up. Post-kexec, first-hardware testing (jetson-nano-1,
- * feature/xhci-ifr-bringup) showed Linux leaves ALL THREE of these
- * registers correctly programmed — CFG_1 already has BUS_MASTER_EN,
- * CFG_4 points at the XUSB aperture, CFG_7 points at BAR2. The
- * original hypothesis that RUN=1 wedged because BUS_MASTER was
+ * domains are up. First-hardware testing on the former kexec boot
+ * (jetson-nano-1, feature/xhci-ifr-bringup; removed, #1252) showed Linux
+ * left ALL THREE of these registers correctly programmed — CFG_1 already
+ * has BUS_MASTER_EN, CFG_4 points at the XUSB aperture, CFG_7 points at
+ * BAR2. The original hypothesis that RUN=1 wedged because BUS_MASTER was
  * cleared turned out to be wrong.
  *
  * This function is kept as a defensive no-op: read-modify-write
  * preserves any existing bits and re-asserts the required ones. If
- * a future Jetson variant or kernel version DOES clear one of these
- * bits on kexec teardown, we'll set it here before RUN=1 runs. The
- * real #285 blocker is elsewhere (Falcon liveness / IFR state /
- * SMMU — investigated by Phase 3A.2.4 onward).
+ * a boot path leaves one of these bits clear, we'll set it here
+ * before RUN=1 runs. The real #285 blocker is elsewhere (Falcon
+ * liveness / IFR state / SMMU — investigated by Phase 3A.2.4 onward).
  *
  * Returns 0 always — the writes have no observable completion code
  * beyond "subsequent HCD reads are valid", which is verified by the
@@ -330,9 +329,9 @@ static int tegra_xusb_config(void)
     timer_busy_wait_us(200);
 
     /* Enable IO space, memory space, and bus master. The last one is
-     * the bit we most expect to have been cleared by Linux's kexec
-     * teardown — it's what lets the Falcon initiate DMA reads of
-     * DCBAA / scratchpad / command-ring state. */
+     * the bit most likely to be clear (a teardown by earlier boot
+     * software clears it) — it's what lets the Falcon initiate DMA
+     * reads of DCBAA / scratchpad / command-ring state. */
     uint32_t cfg1 = fpci_r32(XUSB_CFG_1);
     cfg1 |= XUSB_IO_SPACE_EN | XUSB_MEM_SPACE_EN | XUSB_BUS_MASTER_EN;
     fpci_w32(XUSB_CFG_1, cfg1);
@@ -409,10 +408,10 @@ static void bar2_csb_w32(uint32_t csb_off, uint32_t value)
  * On Tegra234, the IFR boots the Falcon automatically when clocks +
  * power domains come up. Linux's probe waits for CNR to go clear
  * before trusting any xHCI-level state — same thing applies to SLM-
- * OS post-kexec.
+ * OS.
  *
  * Returns 0 if CNR clears within 200 ms, -1 on timeout. Timeout here
- * is strong evidence the Falcon didn't survive the kexec handoff.
+ * is strong evidence the Falcon is not running.
  *
  * Currently unused — kept for reference; see the big CAUTION comment
  * in xhci_init where the call site was disabled after the BAR2
@@ -458,7 +457,8 @@ static int tegra_xusb_wait_for_falcon(void)
  * The caller is responsible for checking `tegra_xusb_wait_for_falcon`
  * returned 0 first — without that, the mailbox behaviour is undefined.
  *
- * DANGEROUS ON SLM-OS AT NS EL2 POST-KEXEC: the BAR2+0x1000 write
+ * DANGEROUS ON SLM-OS AT NS EL2 (found on the former kexec boot,
+ * #1252; not retested after UEFI-direct boot): the BAR2+0x1000 write
  * triggers a SNOC Write Error that TF-A traps as RAS Uncorrectable
  * and responds by powering off the core. Do not call this from
  * anywhere the board can't tolerate a crash. Kept as reference so
@@ -1353,16 +1353,16 @@ int xhci_init(void)
      *     ERROR:   IERR = SNOC Write Error: 0xd
      *
      *   TF-A at EL3 traps the error and powers off the CPU core —
-     *   same failure class as the nvgpu post-kexec RAS error that
-     *   the Linux kexec helper worked around with runtime_pm_suspend.
-     *   No equivalent pre-kexec path exists for xusb yet.
+     *   same failure class as the nvgpu RAS error that the former
+     *   kexec boot's Linux helper worked around with
+     *   runtime_pm_suspend.
      *
      *   Root cause (hypothesis): BAR2's ARU mailbox region is
      *   access-controlled at the interconnect level; Linux
-     *   reaches it only after padctl/PHY/IFR setup Linux already
-     *   finished before our kexec-inherited code runs. From NS EL2
-     *   post-kexec the aperture appears readable at offset 0 but
-     *   writes to the mailbox IOCTL register fault the interconnect.
+     *   reaches it only after padctl/PHY/IFR setup. On the former
+     *   kexec boot, from NS EL2, the aperture appeared readable at
+     *   offset 0 but writes to the mailbox IOCTL register faulted
+     *   the interconnect.
      *
      * For now: skip the mailbox IOCTL calls. USBSTS.CNR observed =
      * 0 on hardware so Falcon liveness is evidenced indirectly.
@@ -1542,8 +1542,9 @@ bool xhci_dump_info(void)
      * BAR2 reads below are safe — the RAS hazard documented in the
      * big CAUTION block in xhci_init is on *writes* to BAR2+0x1000
      * (XUSB_BAR2_ARU_FW_SCRATCH), not reads from the response
-     * register at BAR2+0x01c or from BAR2[0]. Three post-kexec
-     * deploys on jetson-nano-1 confirmed these reads are non-RAS.
+     * register at BAR2+0x01c or from BAR2[0]. Three deploys on
+     * jetson-nano-1 (former kexec boot) confirmed these reads are
+     * non-RAS.
      */
     uart_printf("  BAR2 @ %p [0]=0x%08x FW_SCRATCH_DATA0=0x%08x\r\n",
                 xhci_bar2_base,
