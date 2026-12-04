@@ -17,7 +17,7 @@
  * (kernel/gpu/nvidia/ga10b_prog.c).
  *
  * Hardware access goes through struct slm_prog_backend. The Jetson
- * backend reaches the cold channel (UEFI-direct boot only; after kexec
+ * backend reaches the cold channel (UEFI-direct boot only; without it
  * none is registered and slm_prog_open reports SLM_PROG_ERR_NO_BACKEND).
  * make test registers a fake one.
  */
@@ -98,7 +98,7 @@ struct slm_prog_run_stats {
 };
 
 /* Errors. Keep in step with gpu_program.rs. */
-#define SLM_PROG_ERR_NO_BACKEND  (-1)  /* no cold channel: kexec, QEMU, Pi 5 */
+#define SLM_PROG_ERR_NO_BACKEND  (-1)  /* no cold channel: QEMU, Pi 5 */
 #define SLM_PROG_ERR_ARG         (-2)
 #define SLM_PROG_ERR_NOMEM       (-3)
 #define SLM_PROG_ERR_MAP         (-4)
@@ -137,7 +137,7 @@ const char *slm_prog_unavailable_reason(void);
  * with no SASS, the cold bring-up's channel up, and the library attached to it. */
 const char *slm_prog_reason_for(bool uefi, bool library_empty, bool channel_up, bool attached);
 
-#define SLM_PROG_WHY_KEXEC  "no SLM-OS-built GPU channel (needs a UEFI-direct boot)"
+#define SLM_PROG_WHY_NOT_UEFI "no SLM-OS-built GPU channel (needs a UEFI-direct boot)"
 #define SLM_PROG_WHY_NO_SASS \
     "the operator library has no SASS: this kernel was built without nvcc " \
     "(run make oplib-shaders, then rebuild)"

@@ -72,8 +72,8 @@ int tegra_i2c_init(struct tegra_i2c_bus *bus)
         return -1;
     }
 
-    /* Idempotent — bpmp_clk_enable is a no-op if Linux already left the
-     * clock running, which is the normal post-kexec state for cam_i2c.
+    /* Idempotent — bpmp_clk_enable is a no-op if the clock is already
+     * running (after a UEFI-direct boot the cold run has enabled it).
      * Done before `bus->lock` is taken so no BPMP round trip (nor the
      * boot-time BPMP post-op hook, emc_hold.c) runs with IRQs off; both
      * requests are idempotent, so two racing callers are harmless. */

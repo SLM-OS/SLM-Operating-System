@@ -13,9 +13,8 @@
 #include "platform.h"   /* For PLATFORM_JETSON_ORIN_NANO (SPINLOCK_SKIP_LOCKING) */
 
 /*
- * On Jetson after kexec, the exclusive monitor is broken — skip locking.
- *
- * On Pi 5, the exclusive monitor works but ONLY after the MMU is enabled.
+ * On Pi 5 and Jetson, the exclusive monitor works but ONLY after the MMU
+ * is enabled.
  * Pre-MMU, memory is non-cacheable and ldaxr/stxr hang on Cortex-A76.
  * A runtime flag (spinlock_hw_enabled) gates real locking: set to true
  * by vmm_init() after MMU enable. Before that, spinlocks use barriers only.
@@ -132,12 +131,8 @@ static inline void spin_init(spinlock_t *lock)
  * Acquire a spinlock.
  * Spins until the lock is acquired.
  *
- * NOTE: On Jetson after kexec, the ARM exclusive monitor state is corrupted
- * in a way that LDAXR/STXR operations hang (even without WFE). Since we're
- * running single-core after kexec, we skip locking entirely and just use
- * a memory barrier.
- *
- * On Pi 5, the exclusive monitor requires cacheable memory (MMU enabled).
+ * On Pi 5 and Jetson, the exclusive monitor requires cacheable memory
+ * (MMU enabled).
  * Before MMU init, spinlock_hw_enabled is 0 and spin_lock uses barrier-only
  * fallback. After vmm_init() enables the MMU, spinlock_hw_enabled is set to 1
  * and real ldaxr/stxr operations are used.

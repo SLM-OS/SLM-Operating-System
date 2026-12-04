@@ -6,10 +6,9 @@
  * 42 ops (GA10B_PIPELINE_V7_MAX_OPS), half the 512-entry ring (254, one
  * GPFIFO entry per op), the channel's shared pushbuffer, a 1024-slot
  * QMD pool it rewrites on every launch, and one shared cbuf page, so
- * nothing can stay queued. Each call also runs the post-kexec FECS
- * recovery and polls with IRQs masked. A forward pass needs 300 to
- * 1000 launches per step, so this builder gives a program its own
- * memory instead:
+ * nothing can stay queued. Each call also polls with IRQs masked. A forward
+ * pass needs 300 to 1000 launches per step, so this builder gives a program
+ * its own memory instead:
  *
  *   pushbuffer   prologue, SEND_PCAS per launch, barriers, end semaphore
  *   QMD array    256 B per launch, written once

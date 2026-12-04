@@ -1,7 +1,8 @@
 /*
  * ga10b_qmd.c — Ampere QMDV03_00 descriptor encoder.
  *
- * Mirror of scripts/gpu-launch-common.c:gpu_populate_qmd_at, ported
+ * Mirror of scripts/gpu-launch-common.c:gpu_populate_qmd_at (a Linux
+ * GPU helper, removed with Jetson kexec boot (#1252); line references are to them at 2d6d4d01), ported
  * for SLM-OS. Same bit layout, same defaults; the only difference
  * is that the Linux-side helper calls msync(MS_SYNC) after writing
  * while SLM-OS callers invoke gsp_platform->cache_clean separately

@@ -1257,11 +1257,10 @@ int pmm_carve_reserves(uintptr_t start, uintptr_t end,
  */
 /* User-supplied reserve slots. PMM init feeds these into the same
  * `pmm_carve_reserves` pipeline as the firmware /memreserve/ entries,
- * so runtime-discovered protected ranges (the canonical case: nvgpu
- * inst block + GMMU page tables + IOVMM-stitched weights-pool
- * extents that survived kexec but live in physical pages SLM-OS
- * would otherwise allocate from) get carved out before any page is
- * published to the buddy. See `pmm_user_reserve_add` in pmm.h.
+ * so runtime-discovered protected ranges get carved out before any
+ * page is published to the buddy. (The case they were added for, GPU
+ * state the former kexec boot kept from Linux, went with that boot,
+ * #1252.) See `pmm_user_reserve_add` in pmm.h.
  *
  * Capacity bumped from 16 → 2048 in #788 Stage 4 to accommodate the
  * weights-pool extents: a 1.5 GB IOVMM-stitched allocation
@@ -1419,20 +1418,20 @@ int pmm_collect_reserves(dtb_memreserve_t *out, int max)
 {
     int n_rsv = dtb_get_memreserves(out, max < DTB_MAX_MEMRESERVES
                                              ? max : DTB_MAX_MEMRESERVES);
-    /* User-registered reserves (e.g. GPU kexec handoff state — see
-     * `pmm_user_reserve_add`). The carve helper handles unsorted,
-     * overlapping, and out-of-region entries identically to firmware
-     * reserves, so the lists can be concatenated without further
-     * bookkeeping. */
+    /* User-registered reserves (see `pmm_user_reserve_add`). The carve
+     * helper handles unsorted, overlapping, and out-of-region entries
+     * identically to firmware reserves, so the lists can be concatenated
+     * without further bookkeeping. */
     for (size_t i = 0; i < pmm_n_user_reserves && n_rsv < max; i++) {
         out[n_rsv].addr = pmm_user_reserves[i].addr;
         out[n_rsv].size = pmm_user_reserves[i].size;
         n_rsv++;
     }
     /* The DTB blob (#1244). Its own reserve map does not cover it, and
-     * the loader decides where it sits: kexec-tools puts it in the first
-     * free pages after the kernel image, which is where the heap starts;
-     * Pi 5 firmware puts it in low RAM; UEFI leaves it above the heap.
+     * the loader decides where it sits: Pi 5 firmware puts it in low
+     * RAM; UEFI leaves it above the heap; kexec-tools (the former Jetson
+     * kexec boot) put it in the first free pages after the kernel image,
+     * where the heap starts.
      * Reserved from the blob's actual address and totalsize, so every
      * boot path is covered whatever the loader does. */
     uint64_t blob_addr, blob_size;
@@ -1659,8 +1658,8 @@ void pmm_init(void)
      * shared with kernel/drivers/camrtc/camrtc.c so the carveout
      * geometry can't drift between PMM-side reservation and the
      * accessor that hands the IOVA to RCE). The carveout sits in
-     * RCE's VM1 IOVA aperture (0xA0000000..0xC0000000); SMMU-
-     * bypass post-kexec means IOVA == phys for the camera path.
+     * RCE's VM1 IOVA aperture (0xA0000000..0xC0000000); with the
+     * SMMU in bypass, IOVA == phys for the camera path.
      * PMM splits region 1 around the carveout so the buddy
      * allocator never hands out frame-buffer pages.
      */
@@ -1675,9 +1674,10 @@ void pmm_init(void)
     /*
      * Post-init sanity: every order's free list head must have
      * next/prev pointers either NULL or pointing inside the heap.
-     * On Jetson kexec, if pmm_init has run BEFORE vmm_init while
-     * SCTLR.C=0, Linux's stale L4 cache lines clobber the freshly-
-     * written pointers and the next pop will fault (issue #608).
+     * If pmm_init runs BEFORE vmm_init while SCTLR.C=0, stale L4
+     * cache lines left by earlier boot software can clobber the
+     * freshly-written pointers and the next pop will fault (seen
+     * after kexec from Linux, issue #608).
      * Catching it here turns a confusing later page fault during
      * `slm load` into a clear, immediate panic that names the
      * exact cause, so a future caller-order regression doesn't
@@ -1689,8 +1689,9 @@ void pmm_init(void)
         uintptr_t haddr = (uintptr_t)head;
         if (haddr < buddy_state.heap_start || haddr >= buddy_state.heap_end) {
             panic("pmm_init: free list head order=%u outside heap "
-                  "(head=0x%lx, heap=0x%lx-0x%lx) — likely stale cache "
-                  "from kexec; ensure vmm_init runs before pmm_init",
+                  "(head=0x%lx, heap=0x%lx-0x%lx) — free-list pointers "
+                  "overwritten after pmm_init wrote them (stale cache "
+                  "lines or DMA); vmm_init must run before pmm_init",
                   o, (unsigned long)haddr,
                   (unsigned long)buddy_state.heap_start,
                   (unsigned long)buddy_state.heap_end);
@@ -1703,8 +1704,9 @@ void pmm_init(void)
                          naddr < buddy_state.heap_end);
             if (head->prev != NULL || !n_ok) {
                 panic("pmm_init: free list head order=%u corrupt "
-                      "(head=0x%lx next=0x%lx prev=0x%lx) — likely "
-                      "stale cache from kexec; ensure vmm_init runs "
+                      "(head=0x%lx next=0x%lx prev=0x%lx) — free-list "
+                      "pointers overwritten after pmm_init wrote them "
+                      "(stale cache lines or DMA); vmm_init must run "
                       "before pmm_init",
                       o, (unsigned long)haddr,
                       (unsigned long)naddr, (unsigned long)paddr);

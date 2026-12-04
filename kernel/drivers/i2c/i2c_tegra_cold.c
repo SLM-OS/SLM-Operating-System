@@ -1,8 +1,8 @@
 /*
  * i2c_tegra_cold.c — cam_i2c cold bring-up after a UEFI-direct boot (#1235).
  *
- * UEFI leaves the camera I2C controller (I2C3, 0x03180000) unclocked;
- * after kexec Linux has left it running. The sequence follows Linux's
+ * UEFI leaves the camera I2C controller (I2C3, 0x03180000) unclocked.
+ * The sequence follows Linux's
  * order for a Tegra I2C controller: the clock framework applies
  * assigned-clock-parents at probe, runtime resume enables the clocks,
  * tegra_i2c_init pulses the reset (reset_control_reset) and programs
@@ -226,9 +226,10 @@ int tegra_i2c_cam_boot_hook_ops(const struct tegra_i2c_cold_ops *ops,
                                 struct tegra_i2c_bus *bus, int bpmp_rc, bool uefi_boot,
                                 struct tegra_i2c_cold_result *result)
 {
-    /* After kexec Linux has left the controller clocked: a cold run would
-     * re-parent and pulse the reset under it. Without BPMP there is
-     * nothing to ask. Neither case touches BPMP or the controller. */
+    /* Not a UEFI boot (QEMU DIRECT; Jetson refuses any other entry at
+     * boot, #1252): there is no cold controller to bring up. Without
+     * BPMP there is nothing to ask. Neither case touches BPMP or the
+     * controller. */
     if (bpmp_rc != 0 || !uefi_boot) {
         return TEGRA_I2C_CAM_HOOK_SKIPPED;
     }

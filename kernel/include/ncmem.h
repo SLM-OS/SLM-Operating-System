@@ -33,11 +33,15 @@
 #define NC_MEM_BASE     0xBDE00000UL    /* Last 2MB of region 1 (before OP-TEE carveout) */
 #endif
 #define NC_MEM_SIZE     0x00200000UL    /* 2 MB */
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-#define NC_MEM_RESERVED_BYTES 0x00005000UL
-#else
+/*
+ * First page of the block, never handed out by ncmem_alloc (see
+ * ncmem_init). It once held the Linux -> SLM-OS kexec handoff blocks,
+ * and on Jetson four more pages held the xHCI slot-3 handoff mirror;
+ * those went with Jetson kexec boot (#1252). One page stays reserved on
+ * both boards so the allocator layout and the #1196 preserve prefix are
+ * unchanged on Pi 5 and the same on both.
+ */
 #define NC_MEM_RESERVED_BYTES 0x00001000UL
-#endif
 
 /* Initialize NC memory allocator (call after vmm_init) */
 void ncmem_init(void);
@@ -64,7 +68,7 @@ static inline size_t ncmem_used(void) { return 0; }
 /*
  * Clean and invalidate a block by VA at boot (#1196).
  *
- * On Jetson, CPU 0 is not reset across kexec or the UEFI hand-off, so
+ * On Jetson, CPU 0 is not reset across the UEFI hand-off, so
  * its caches may still hold Write-Back lines for the NC block from the
  * previous owner. SLM-OS maps the block Normal Non-cacheable; a dirty
  * line left behind would later be evicted over SLM-OS data (Arm ARM
@@ -75,8 +79,9 @@ static inline size_t ncmem_used(void) { return 0; }
  * each page with a copy read just before. A line whose contents change
  * held a dirty line that was written back; it is counted. In the first
  * `preserve_bytes` the copy is written back over such a line, so that
- * prefix keeps the contents it had in DRAM (the Linux -> SLM-OS handoff
- * pages, which are only ever written through non-cacheable mappings or
+ * prefix keeps the contents it had in DRAM (the reserved first page,
+ * NC_MEM_RESERVED_BYTES, which held the Linux -> SLM-OS handoff before
+ * #1252 and was only ever written through non-cacheable mappings or
  * by DMA). `base` and `size` must be 4 KB aligned and `preserve_bytes`
  * a multiple of the cache line. Boot-time and tests only: one static
  * page buffer, no locking. Returns 0, or -1 for bad arguments.

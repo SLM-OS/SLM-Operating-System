@@ -1,14 +1,14 @@
 /*
  * boot_entropy.h - Firmware entropy handed over by the UEFI stub (#1308).
  *
- * A kexec boot gets an 8-byte /chosen/kaslr-seed from kexec-tools and Pi 5
- * firmware puts /chosen/rng-seed in its DTB; rng_init() folds both into the
- * pool. A UEFI-direct boot's firmware DTB carries neither, so before
- * ExitBootServices efi_stub_entry() asks the firmware's EFI_RNG_PROTOCOL
- * for BOOT_ENTROPY_REQUEST bytes (efi_rng_fetch(), efi_rng.c) and leaves
- * them in this record. rng_init() absorbs them beside the DTB seeds and
- * wipes them; kernel_main seeds lwIP from them first, as it does from the
- * DTB seeds.
+ * Pi 5 firmware puts /chosen/rng-seed in its DTB, and a loader may supply
+ * /chosen/kaslr-seed (kexec-tools did on the former Jetson kexec boot);
+ * rng_init() folds both into the pool. A UEFI-direct boot's firmware DTB
+ * carries neither, so before ExitBootServices efi_stub_entry() asks the
+ * firmware's EFI_RNG_PROTOCOL for BOOT_ENTROPY_REQUEST bytes
+ * (efi_rng_fetch(), efi_rng.c) and leaves them in this record. rng_init()
+ * absorbs them beside the DTB seeds and wipes them; kernel_main seeds lwIP
+ * from them first, as it does from the DTB seeds.
  *
  * Why a boot record and not /chosen/rng-seed in the DTB: the stub only
  * reads the firmware's DTB, and the FDT library is read-only. Adding a

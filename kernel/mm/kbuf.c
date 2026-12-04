@@ -130,8 +130,8 @@ static spinlock_t g_lock = SPINLOCK_INIT;
  * Test-only knob: when set, `try_fast_path` returns NULL
  * unconditionally so `kbuf_alloc` always falls through to the
  * chunked VMM-remap path. Lets the QEMU unit tests exercise the
- * slow path without needing the post-kexec PMM-fragmentation that
- * triggers it in production. Default OFF.
+ * slow path without needing the PMM fragmentation that triggers it
+ * on hardware. Default OFF.
  */
 static bool g_force_slow_path = false;
 

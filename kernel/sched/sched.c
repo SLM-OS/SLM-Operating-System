@@ -766,11 +766,11 @@ static void idle_task_func(void *arg)
          * the shell blocks, idle takes over, WFI hangs forever
          * waiting for an IRQ that never comes. Reproducer:
          * `lua-admin -e slm.sleep(500)` on the serial console after
-         * a fresh kexec. Telnet "fixes" it because lwIP/net_pump
-         * activity yields on a secondary CPU, and *that* yield
-         * triggers coop_preempt_maybe_tick → scheduler_tick →
-         * task_wake_sleepers, which finds CPU 0's sleeper and wakes
-         * it.
+         * a fresh boot (found on the former Jetson kexec boot). Telnet
+         * "fixes" it because lwIP/net_pump activity yields on a secondary
+         * CPU, and *that* yield triggers coop_preempt_maybe_tick →
+         * scheduler_tick → task_wake_sleepers, which finds CPU 0's sleeper
+         * and wakes it.
          *
          * Fix: on CPU 0, skip the wait entirely and fall through to
          * the post-loop yield(), which drives schedule() and fires

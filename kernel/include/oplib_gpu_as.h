@@ -4,26 +4,20 @@
  *
  * The operator library stages SASS, a cbuf page and per-call scratch
  * slots into the GPU address space of whatever channel dispatches its
- * kernels, and (for SLM inference) a weights pool. Two kinds of
- * channel exist:
+ * kernels, and (for SLM inference) a weights pool. The channel is the
+ * one ga10b_cold_run() built after a UEFI-direct boot (struct
+ * ga10b_chan); its page tables are SLM-OS's own struct ga10b_vm,
+ * extended with ga10b_vm_map (#1090). (A second kind, the channel a
+ * Linux helper built before kexec, with mappings added to Linux's page
+ * tables, went with Jetson kexec boot, #1252.)
  *
- *   - kexec boot: the channel Linux's helper built. Its page tables
- *     are Linux's; SLM-OS adds mappings through ga10b_gmmu.c, keyed
- *     off the inherited instance block.
- *   - UEFI-direct boot: the channel ga10b_cold_run() built
- *     (struct ga10b_chan). Its page tables are SLM-OS's own
- *     struct ga10b_vm and must be extended with ga10b_vm_map, never
- *     with ga10b_gmmu.c, whose PDE0 writer uses the wrong entry stride
- *     for a VM laid out by ga10b_vm_* (#1090).
- *
- * struct oplib_gpu_as hides the difference: allocate contiguous pages,
+ * struct oplib_gpu_as is the interface: allocate contiguous pages,
  * map them at a fresh GPU VA, invalidate the TLB. The staging code
- * below takes one, so the same code runs on either channel and, with
+ * below takes one, so the same code runs on the channel and, with
  * fake callbacks, in the unit tests.
  *
  * Everything in this header is pure (no MMIO, no globals) and built on
- * every platform. The Jetson glue that picks a backend at run time is
- * oplib_cold.h (cold channel) and oplib_pool.c (kexec channel).
+ * every platform. The Jetson glue is oplib_cold.h.
  */
 #ifndef OPLIB_GPU_AS_H
 #define OPLIB_GPU_AS_H
@@ -39,7 +33,7 @@ struct ga10b_channel_handoff;
 /* ---- The interface ---- */
 
 struct oplib_gpu_as {
-    const char *name;           /* "kexec-gmmu" / "cold-vm", for logs */
+    const char *name;           /* "cold-vm", for logs */
     void *ctx;
     /* `npages` physically contiguous 4 KB pages. Returns the CPU
      * pointer (NULL on failure) and the physical address in *phys.
@@ -150,9 +144,9 @@ int oplib_gpu_as_ensure_qmd_pool(const struct oplib_gpu_as *as,
  *
  * One contiguous GPU VA range (what oplib_weights_pool's bump
  * allocator hands out) backed by `n_chunks` physically contiguous
- * chunks. Unlike the kexec pool (IOVMM-stitched, phys unknown, filled
- * by the copy engine) every chunk is CPU-reachable, so staging is a
- * memcpy + clean. */
+ * chunks. Every chunk is CPU-reachable, so staging is a memcpy +
+ * clean. (The removed kexec pool was IOVMM-stitched and filled by the
+ * copy engine, #1252.) */
 #define OPLIB_WPOOL_MAX_CHUNKS      64u
 #define OPLIB_WPOOL_CHUNK_BYTES     (64ull << 20)   /* 64 MB, a PMM power of two */
 

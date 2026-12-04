@@ -481,7 +481,7 @@ static void test_slm_launch_gpu_on_requires_a_program(void)
     TEST_ASSERT_EQUAL_INT(-1, rc);
     TEST_ASSERT_NOT_NULL(strstr(cap.buf, "no GPU program"));
     TEST_ASSERT_EQUAL_INT(-1, info_rc);
-    TEST_ASSERT_NOT_NULL(strstr(cap.buf, SLM_PROG_WHY_KEXEC));
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, SLM_PROG_WHY_NOT_UEFI));
 }
 
 /* ---- slm prompt: text and options ---- */

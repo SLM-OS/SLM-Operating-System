@@ -22,8 +22,6 @@
 
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 int xhci_cmd_noop_probe(void);
-int xhci_debug_reprime_adopted_ep0(struct usb_device *dev);
-int xhci_sync_child_address_bsr0(struct usb_device *dev);
 #endif
 
 /* -------------------------------------------------------------------------- */
@@ -44,9 +42,6 @@ static bool                  root_device_present;
 static struct usb_device     hub_device;
 static bool                  hub_device_present;
 static bool                  usb_disable_hotplug_retry_after_failure = true;
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-static bool                  usb_child_address_sync_bsr0 = true;
-#endif
 static bool                  usb_child_initial_desc_bounce = true;
 static bool                  usb_child_followup_desc_bounce = true;
 static bool                  usb_hotplug_retry_blocked;
@@ -476,8 +471,8 @@ void usb_core_poll(void)
 /*
  * Hot-plug retry path — the caller (net_poll()) invokes this at a slow
  * cadence so a USB device that wasn't ready at xhci_init time (or was
- * deliberately hidden as a stale pre-kexec device, see #309) can be
- * enumerated once a fresh attach is observed.
+ * plugged in later, see #309) can be enumerated once a fresh attach is
+ * observed.
  *
  * Behaviour:
  *   - If a device has already been enumerated (root_device_present),
@@ -893,11 +888,11 @@ static int usb_enumerate_one(struct usb_device *dev, bool do_root_reset)
     bool have_full_device_desc = false;
 
     /*
-     * Some devices, especially hubs inherited across kexec, do not
-     * answer the very first 8-byte device-descriptor read cleanly even
-     * after a successful root-port reset. Mirror Linux's more defensive
-     * initial-descriptor strategy with a small reopen/retry loop before
-     * giving up on enumeration entirely.
+     * Some devices do not answer the very first device-descriptor read
+     * cleanly even after a successful root-port reset (seen with hubs
+     * on the former Jetson kexec path, #1252). Mirror Linux's more
+     * defensive initial-descriptor strategy with a small reopen/retry
+     * loop before giving up on enumeration entirely.
      */
     for (unsigned attempt = 0; attempt < 3; attempt++) {
         if (do_root_reset && active_hcd->port_reset &&
@@ -987,55 +982,27 @@ static int usb_enumerate_one(struct usb_device *dev, bool do_root_reset)
 
 got_initial_descriptor:
 
-    /* Step 4: assign the device's non-zero USB address. */
+    /*
+     * Step 4: assign the device's non-zero USB address. An HCD that
+     * addresses the device itself in device_open (xHCI ADDRESS_DEVICE
+     * with BSR=0) returns it in the Address state with that address;
+     * usb_core must then not send its own SET_ADDRESS.
+     */
     if (dev->state == USB_STATE_ADDRESS && dev->address != 0) {
-        INFO("usb_core: reusing inherited device address %u after initial descriptor",
+        INFO("usb_core: using HCD-assigned device address %u after initial descriptor",
              (unsigned)dev->address);
     } else {
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-        if (usb_child_address_sync_bsr0 && dev->route_string != 0) {
-            usb_child_address_sync_bsr0 = false;
-            /* Fresh child slots need one live ADDRESS_DEVICE(BSR=0) sync
-             * before follow-up control traffic and endpoint configure become
-             * reliable on the inherited Jetson xHCI handoff path. */
-            int addr_rc = xhci_sync_child_address_bsr0(dev);
-            INFO("usb_core: child ADDRESS_DEVICE(BSR=0) sync after initial "
-                 "descriptor rc=%d route=0x%x root_port=%u target=%u",
-                 addr_rc,
-                 (unsigned)dev->route_string,
-                 (unsigned)dev->root_hub_port,
-                 (unsigned)target_address);
-            if (addr_rc == 0) {
-                dev->address = target_address;
-                dev->state = USB_STATE_ADDRESS;
-            } else {
-                rc = usb_control_msg(dev,
-                                     USB_DIR_OUT | USB_TYPE_STANDARD | USB_RECIP_DEVICE,
-                                     USB_REQ_SET_ADDRESS,
-                                     target_address, 0, NULL, 0, 500);
-                if (rc < 0) {
-                    WARN("usb_core: SET_ADDRESS failed: %s",
-                         usb_urb_status_str((enum usb_urb_status)(-rc)));
-                    goto err_close;
-                }
-                dev->address = target_address;
-                dev->state = USB_STATE_ADDRESS;
-            }
-        } else
-#endif
-        {
-            rc = usb_control_msg(dev,
-                                 USB_DIR_OUT | USB_TYPE_STANDARD | USB_RECIP_DEVICE,
-                                 USB_REQ_SET_ADDRESS,
-                                 target_address, 0, NULL, 0, 500);
-            if (rc < 0) {
-                WARN("usb_core: SET_ADDRESS failed: %s",
-                     usb_urb_status_str((enum usb_urb_status)(-rc)));
-                goto err_close;
-            }
-            dev->address = target_address;
-            dev->state = USB_STATE_ADDRESS;
+        rc = usb_control_msg(dev,
+                             USB_DIR_OUT | USB_TYPE_STANDARD | USB_RECIP_DEVICE,
+                             USB_REQ_SET_ADDRESS,
+                             target_address, 0, NULL, 0, 500);
+        if (rc < 0) {
+            WARN("usb_core: SET_ADDRESS failed: %s",
+                 usb_urb_status_str((enum usb_urb_status)(-rc)));
+            goto err_close;
         }
+        dev->address = target_address;
+        dev->state = USB_STATE_ADDRESS;
     }
 
     /* Step 5: full device descriptor. */

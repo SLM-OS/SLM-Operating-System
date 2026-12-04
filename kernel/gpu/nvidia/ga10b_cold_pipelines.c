@@ -5,7 +5,7 @@
  *
  * "sched.c:N" is scripts/gpu-kernel-sched-mlp.c, "evict.c:N" is
  * scripts/gpu-kernel-eviction-qnet.c, "common.c:N" is
- * scripts/gpu-launch-common.c.
+ * scripts/gpu-launch-common.c: the Linux GPU helpers, removed with Jetson kexec boot (#1252); line references are to them at 2d6d4d01.
  */
 #include "ga10b_cold_pipelines.h"
 #include "ga10b_mnist_pipeline.h"   /* ga10b_mnist_round_page */

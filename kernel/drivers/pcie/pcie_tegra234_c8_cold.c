@@ -1554,7 +1554,7 @@ static int c8_power_and_configure(const struct tegra_pcie_c8_ops *o,
 }
 
 /* "<stage>=<s>" for each boot stage, seconds on the generic counter
- * (from SoC reset); 0.000 when a stamp was not recorded (kexec). */
+ * (from SoC reset); "-" when a stamp was not recorded on this boot. */
 static void ts_fmt(char *buf, size_t len, uint64_t c, uint64_t hz)
 {
     if (hz == 0 || c <= 1) {

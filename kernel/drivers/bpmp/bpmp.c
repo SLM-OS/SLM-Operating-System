@@ -4,8 +4,8 @@
  * Glue layer tying hsp.c + ivc.c + mrq.c together behind the public
  * bpmp.h interface. Replaces the old monolithic kernel/drivers/bpmp.c
  * that shipped with #190 and never successfully completed a single
- * MRQ round-trip post-kexec (root causes: wrong IVC struct layout,
- * missing handshake, hardcoded doorbell offset).
+ * MRQ round-trip on the former kexec boot (root causes: wrong IVC struct
+ * layout, missing handshake, hardcoded doorbell offset).
  */
 
 #include "platform.h"

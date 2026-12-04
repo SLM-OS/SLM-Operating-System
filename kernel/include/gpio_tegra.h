@@ -15,8 +15,8 @@
  * IMX219-specific pin mapping live in `kernel/include/platform.h` next
  * to the `TEGRA234_GPIO_*` constants. See
  * `docs/jetson-camera-tegra-gpio-notes.md` for the per-pin window
- * derivation and the open-question list around post-kexec ENABLE
- * state.
+ * derivation and the open-question list around the ENABLE state
+ * earlier boot software leaves (written for the former kexec boot).
  *
  * Lifecycle for an output pin (matches Linux's order to avoid glitch):
  *

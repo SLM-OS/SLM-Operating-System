@@ -85,8 +85,7 @@ const char *tegra_pcie_strerror(int rc);
  *
  * It is false on every boot until tegra_pcie_c8_cold_run() (UEFI-direct
  * boot hook or the `c8` shell command) or pcie_tegra_host_init() gets
- * past the core-reset deassert. A kexec boot starts false too: Linux's
- * teardown gates the core clock, so APPL is not reachable until SLM-OS
+ * past the core-reset deassert: APPL is not reachable until SLM-OS
  * powers C8 itself.
  */
 bool tegra_pcie_c8_is_powered(void);

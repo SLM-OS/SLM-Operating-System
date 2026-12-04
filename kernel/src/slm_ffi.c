@@ -9,8 +9,7 @@
 #include "kbuf.h"
 #endif
 /* Pull gpu_handoff.h into a translation unit so its _Static_assert
- * sizes are actually exercised on every kernel build (catches struct
- * drift the moment the C header is touched). */
+ * (SLM_GPU_OP_COUNT) is exercised on every kernel build. */
 #include "gpu_handoff.h"
 #include "pmm.h"
 #include "vmm.h"
@@ -434,7 +433,7 @@ int slm_gpu_get_info(RustGpuInfo *info)
 
     /* Compute readiness: true on platforms that expose a working
      * model-level GPU dispatch entrypoint via this FFI. Today only
-     * Jetson (GA10B inherit-from-Linux path) qualifies — see
+     * Jetson (GA10B cold-channel path) qualifies — see
      * slm_gpu_run_mnist below. The Rust runtime treats this as a
      * hint; actual dispatch failures fall back to the CPU path. */
 #ifdef PLATFORM_JETSON_ORIN_NANO
@@ -447,10 +446,10 @@ int slm_gpu_get_info(RustGpuInfo *info)
 }
 
 /*
- * GPU Inference (M7) — model-level entrypoints. Today only MNIST
- * is wired up; the dispatch path is the v5 multi-op pipeline that
- * scripts/gpu-kernel-mnist.c builds pre-kexec. On non-Jetson
- * platforms these are stubs returning -1.
+ * GPU Inference (M7) — model-level entrypoints: the MNIST, sched-MLP
+ * and eviction v7 pipelines the GA10B cold bring-up builds on its own
+ * channel (ga10b_mnist_pipeline.c, ga10b_cold_pipelines.c). On
+ * non-Jetson platforms these are stubs returning -1.
  */
 
 /* Sched-MLP dispatch rate-limit window (#651). Defined on every
@@ -528,7 +527,7 @@ static _Atomic uint64_t g_eviction_gpu_oversize;
  * wall time of slm_gpu_try_run_with_input for successful dispatches,
  * i.e. try-lock + set_input + launch + poll + output read, which is
  * also the span run with IRQs masked. The first success after boot
- * includes ensure_bringup (inherit + channel + warmup dispatch), so it
+ * includes ensure_bringup (pipeline install + warmup dispatch), so it
  * is kept apart in `first_ns` and excluded from count/total/min/max.
  * Written only by the dispatch winner of the try-lock, read by
  * `eviction stats`; relaxed is enough for an after-the-fact readout. */
@@ -679,8 +678,8 @@ void slm_gpu_sched_dispatch_stats_reset(void)
  * the file-scope `g_handoff` (in ga10b_bringup.c) and the per-
  * kind `g_bringups[]` slot. Without a lock, two CPUs concurrently
  * in this code can:
- *   1. Both pass the `ensure_bringup` state check, both walk
- *      inherit + channel_kind, stomping each other's writes.
+ *   1. Both pass the `ensure_bringup` state check, both install
+ *      a pipeline, stomping each other's writes.
  *   2. Even after first-time bringup, both write GP_PUT, ring the
  *      doorbell, and race the semaphore poll inside
  *      `ga10b_bringup_launch_kernel`.
@@ -695,8 +694,8 @@ void slm_gpu_sched_dispatch_stats_reset(void)
  * IRQ-off duration. `spin_lock_irqsave` disables local-CPU IRQs for
  * the lock's hold time. Empirical durations on jetson-nano-2:
  *   ~5 ms steady-state per dispatch (8-op QMD chain + per-op poll),
- *   ~300 ms one-time on first call (inherit + channel scan +
- *           embedded uart_printf calls busy-waiting the UART).
+ *   ~300 ms one-time on first call (measured on the old kexec
+ *           inherit path: inherit + channel scan + uart_printf).
  * Other CPUs spin on the lock but their local IRQs stay enabled.
  * The toggle that flips this on (`gpu use sched on`) emits a
  * perf-note line so operators see the latency cliff up front; on
@@ -708,11 +707,8 @@ void slm_gpu_sched_dispatch_stats_reset(void)
  * Its verbs that submit work or use the shared cbuf and scratch slots
  * take this lock, staging and reading back inside it (#1111). Bring-up
  * and diagnostic verbs that change channel, page-table or engine state
- * don't: `inherit`, `channel`, `test`, `run` (includes a smoke-test
- * submit), `oplib stage`, `rebuild-gmmu`, the `gmmu` allocation verbs
- * (`alloc-page`, `alloc-page-synth`, `alloc-multi-synth`, `reuse-synth`),
- * `engine-clear`, the FECS verbs and `nvgpu cold`, plus the GMMU allocations in `oplib
- * prep-rmsnorm` before its locked prepare. They print, poll or allocate,
+ * don't: `test`,
+ * `engine-clear` and `nvgpu cold`. They print, poll or allocate,
  * so they can't simply run under it. They're not meant to run alongside
  * FFI dispatch, and #1143 tracks them. */
 static spinlock_t g_gpu_dispatch_lock = SPINLOCK_INIT;
@@ -774,40 +770,35 @@ static bool dispatch_lock_acquire(irq_flags_t *irq)
 }
 
 /* Per-kind bringup state. One slot per `enum ga10b_pipeline_kind`
- * value, indexed directly by the kind. Each slot caches the GPU
- * channel inheritance + handoff lookup for that pipeline kind so
- * subsequent dispatches skip the inherit + scan. The slots share
- * `g_handoff` (a kernel singleton populated by
- * `ga10b_bringup_channel_kind`); when a different-kind dispatch
- * has overwritten g_handoff since this slot's last successful
- * call, `ensure_bringup` re-runs `ga10b_bringup_channel_kind` to
- * repopulate it. The state-machine fields in struct ga10b_bringup
- * (state, last_error_phase, etc.) stay private per slot.
+ * value, indexed directly by the kind. The slots share `g_handoff`
+ * (a kernel singleton in ga10b_bringup.c, filled by
+ * `ga10b_bringup_install_handoff`); when a different-kind dispatch
+ * has installed its pipeline since this slot's last successful call,
+ * `ensure_bringup` installs this kind's cold pipeline again. The
+ * state-machine fields in struct ga10b_bringup (state,
+ * last_error_phase, etc.) stay private per slot.
  *
- * Bug-A warmup is also per-slot: each kind needs one throwaway
- * inference after a fresh inherit so the cold-start grid quirk
+ * Bug-A warmup is also per-slot: each kind gets one throwaway
+ * inference on its first install so the cold-start grid quirk
  * doesn't corrupt the user's first call. See Bug A comment in
  * `ensure_bringup` below for the full rationale. */
 static struct ga10b_bringup g_bringups[GA10B_PIPELINE_KIND_COUNT];
 
-/* Per-kind "first user dispatch after fresh inherit needs a throwaway"
- * flag. Set in `ensure_bringup` immediately after the in-bringup
- * warmup absorbs Bug A; cleared in the user-call path
- * (slm_gpu_run / slm_gpu_run_with_input) on the next dispatch.
+/* Per-kind "first user dispatch after a kind's first install needs a
+ * throwaway" flag. Set in `ensure_bringup` right after the in-bringup
+ * warmup; cleared in the user-call path (slm_gpu_run /
+ * slm_gpu_run_with_input) on the next dispatch.
  *
- * Why this is separate from the existing in-bringup warmup: the
- * warmup absorbs Bug A (very-first-dispatch-returns-all-zeros) but
- * does NOT reliably clear residual GPU L2 lines inherited from
- * Linux's nvgpu helper. PR #644 (gpu/l2-evict-sequence) does the
- * documented L2 evict on inherit, which closes that race for the
- * common path; this flag adds belt-and-suspenders for any L2 lines
- * that re-fill between inherit and the first user dispatch. The
- * effect is that the first user call after a fresh kexec runs
- * launch_kernel twice and returns the second result, so any stale
- * cache traffic during dispatch #1 is followed by a clean dispatch
- * #2 whose output is what the user sees. ~17% pre-fix iter-1 rate
- * tracked in #596. */
-static bool g_post_inherit_double_dispatch_pending
+ * The effect is that the first user call of each kind runs
+ * launch_kernel twice and returns the second result, so a bad first
+ * dispatch (Bug A, #596: the first compute dispatch returning all
+ * zeros, ~17% pre-fix iter-1 rate) is followed by a clean dispatch
+ * whose output is what the user sees. Bug A was found on channels
+ * inherited from Linux (where #644's L2 evict also went); it was
+ * never shown to be specific to them, and the cold channel has never
+ * run without this net, so it stays on the cold path (#1252, D1). The
+ * cost is two extra dispatches once per kind per boot. */
+static bool g_first_install_double_dispatch_pending
     [GA10B_PIPELINE_KIND_COUNT] = { false };
 
 /* Sched-MLP dispatch rate limiter (#651).
@@ -870,10 +861,9 @@ static _Atomic uint64_t g_eviction_dispatch_last_ns = 0;
  *
  * Reset paths:
  *   1. Any successful dispatch zeroes the counter — useful if the
- *      GPU recovers on its own (channel-inherit doesn't, today,
- *      but the path is here for when we add a recovery routine).
+ *      GPU recovers on its own or after a channel recovery (#1171).
  *   2. `gpu use inference on` calls `slm_gpu_dispatch_breaker_reset`
- *      so the operator can manually retry after a reboot/kexec.
+ *      so the operator can manually retry after a reboot.
  *
  * Shared-counter assumption: the same atomic counter spans both
  * MNIST and sched-MLP because they share `g_gpu_dispatch_lock` and
@@ -965,7 +955,7 @@ bool slm_gpu_dispatch_breaker_is_tripped(void)
 
 /* Set-input wrapper around gpu_dispatch_record_result that filters
  * out caller-side validation errors. `slm_gpu_set_mnist_input` /
- * `_fill` return -1 (no v6 handoff / GPU dispatch failure — counts
+ * `_fill` return -1 (no input buffer / GPU dispatch failure — counts
  * toward the breaker), -2 (cap too large) or -3 (bad arg) — both
  * caller-side bugs. Recording -2/-3 would let a misbehaving caller
  * (e.g. Rust passing NULL three times in a row) trip the breaker
@@ -1000,39 +990,30 @@ int slm_gpu_dispatch_breaker_test_count(void)
                                 memory_order_relaxed);
 }
 
-/* Walk inherit + channel if needed. Returns 0 on success, negative
- * rc if either phase fails. Callers must already be inside the
- * single-threaded assumption documented above.
- *
- * PR-3 of gpu-policy-models.md: also detects when a different bringup
- * instance (e.g. g_sched_bringup) has overwritten the shared
- * g_handoff with a different pipeline_kind — in that case our state
- * is stale and we re-walk channel_kind to repopulate g_handoff with
- * MNIST data. */
 /* Cache + warmup state for one pipeline_kind. Idempotent: returns
  * 0 immediately if `g_bringups[kind]` is already in a usable state
- * AND `g_handoff` currently holds that kind; otherwise re-runs
- * inherit + channel_kind to repopulate `g_handoff` and runs a
- * one-shot warmup dispatch.
+ * AND `g_handoff` currently holds that kind; otherwise installs the
+ * kind's pipeline (the local handoff already installed, or the one
+ * the cold bring-up stored, ensure_bringup_cold) and, on a kind's
+ * first install, runs a one-shot warmup dispatch.
  *
  * Caller MUST hold `g_gpu_dispatch_lock`. The body invokes
  * `ga10b_bringup_launch_kernel` (the warmup), which assumes
  * exclusive access to the channel + handoff state.
  *
- * Bug A workaround (see #596): the very first compute dispatch
- * after channel inheritance returns all-zero logits — the GPU's
- * cold-start grid silently doesn't write its output buffer.
- * Subsequent dispatches in the same channel produce correct
- * deterministic output. Running one throwaway inference here
- * absorbs the cold start so user-visible calls see warm state.
- * Cost: one extra pipeline dispatch per fresh inherit (i.e., once
- * per kexec session, or once after a different-kind bringup
- * overwrites `g_handoff`).
+ * Bug A workaround (see #596): the very first compute dispatch on a
+ * channel was seen to return all-zero logits — the GPU's cold-start
+ * grid silently doesn't write its output buffer. Subsequent
+ * dispatches in the same channel produce correct deterministic
+ * output. Running one throwaway inference here absorbs the cold
+ * start so user-visible calls see warm state. Seen on channels
+ * inherited from Linux; kept on the cold channel (#1252, D1). Cost:
+ * one extra pipeline dispatch per kind per boot.
  *
  * Lock-hold-time note: callers run inside `g_gpu_dispatch_lock`
- * with IRQs disabled. This warmup combines with the post-inherit
+ * with IRQs disabled. This warmup combines with the first-install
  * throwaway dispatch (Option A for #596 — see
- * `g_post_inherit_double_dispatch_pending`) to triple the
+ * `g_first_install_double_dispatch_pending`) to triple the
  * worst-case lock-hold on first dispatch: warmup + throwaway +
  * user's real dispatch all run under the same lock acquisition
  * before the user gets their result. Typical cost is ~150-600 ms
@@ -1041,12 +1022,11 @@ int slm_gpu_dispatch_breaker_test_count(void)
  * 2 s per-op × 8-op MNIST pipeline × 3 dispatches ≈ 48 s of IRQ-
  * off in the worst case. A future async-warmup-from-kernel_main
  * move would relieve all three. */
-/* Per-kind wall time of the last ensure_bringup that actually ran
- * the bring-up, split by step (#1037). Recorded under the dispatch
- * lock; printed outside it (UART output inside the IRQs-masked span
- * would itself lengthen that span). Index 0 inherit, 1 channel,
- * 2 warmup dispatch. */
-static uint64_t g_bringup_step_ns[GA10B_PIPELINE_KIND_COUNT][3];
+/* Per-kind wall time of the warmup dispatch of the last ensure_bringup
+ * that ran one (#1037). Recorded under the dispatch lock; printed
+ * outside it (UART output inside the IRQs-masked span would itself
+ * lengthen that span). */
+static uint64_t g_bringup_warmup_ns[GA10B_PIPELINE_KIND_COUNT];
 /* Set by ensure_bringup when it ran a (quiet) bring-up; the caller
  * prints a one-line summary after dropping the lock. Atomic because
  * the reader runs outside the lock: the release store (under the
@@ -1066,35 +1046,28 @@ static void report_quiet_bringup(uint32_t kind)
                                   memory_order_acquire)) {
         return;
     }
-    const uint64_t *st = g_bringup_step_ns[kind];
-    uart_printf("[gpu-kind=%lu] channel bring-up: inherit %lu us, "
-                "channel %lu us, warmup %lu us (progress lines "
-                "suppressed under the dispatch lock, #1037)\n",
+    uart_printf("[gpu-kind=%lu] channel bring-up: warmup %lu us "
+                "(progress lines suppressed under the dispatch lock, "
+                "#1037)\n",
                 (unsigned long)kind,
-                (unsigned long)(st[0] / 1000u),
-                (unsigned long)(st[1] / 1000u),
-                (unsigned long)(st[2] / 1000u));
+                (unsigned long)(g_bringup_warmup_ns[kind] / 1000u));
 }
 
-/* Kinds that have had their warmup on the cold channel (UEFI-direct
- * boot, #1092): later switches back to them skip it. Written and read
- * under g_gpu_dispatch_lock. */
+/* Kinds that have had their warmup on the cold channel (#1092):
+ * later switches back to them skip it. Written and read under
+ * g_gpu_dispatch_lock. */
 static bool g_cold_warmed[GA10B_PIPELINE_KIND_COUNT];
 
-/* ensure_bringup after a UEFI-direct boot, for a kind whose pipeline
- * is not the installed one. There is no Linux state to inherit: the
- * inherit path would touch GPU blocks the cold bring-up may not have
- * powered (an EL3 SError on Tegra234) and could adopt a stale helper
- * handoff a warm reboot left in DRAM. Switch to the pipeline the cold
- * bring-up stored for this kind (#1092); the caller holds
- * g_gpu_dispatch_lock, so this installs directly rather than through
- * slm_gpu_install_handoff. Returns -1 (none stored: stay on the CPU),
- * 1 (installed, already warmed: done) or 0 (installed for the first
- * time: run the warmup). The warmup and the throwaway dispatch the
- * caller arms are the Bug A safety nets for a channel inherited from
- * Linux; the cold channel is already running, so a kind gets them on
- * its first install only, or alternating sched / eviction / MNIST
- * would run three pipelines per user call with IRQs masked. */
+/* ensure_bringup for a kind whose pipeline is not the installed one.
+ * Switch to the pipeline the cold bring-up stored for this kind
+ * (#1092); the caller holds g_gpu_dispatch_lock, so this installs
+ * directly rather than through slm_gpu_install_handoff. Returns -1
+ * (none stored: stay on the CPU), 1 (installed, already warmed: done)
+ * or 0 (installed for the first time: run the warmup). The warmup and
+ * the throwaway dispatch the caller arms are the Bug A safety nets
+ * (#596, D1); the cold channel is already running, so a kind gets
+ * them on its first install only, or alternating sched / eviction /
+ * MNIST would run three pipelines per user call with IRQs masked. */
 static int ensure_bringup_cold(struct ga10b_bringup *b, uint32_t kind)
 {
     if (ga10b_cold_pipeline_install(b, kind) != 0) return -1;
@@ -1125,45 +1098,22 @@ static int ensure_bringup(uint32_t kind)
     bool active_is_kind = (ga10b_bringup_active_pipeline_kind() == kind);
     if (channel_open && active_is_kind) return 0;
 
-    uint64_t t2;
     const struct ga10b_channel_handoff *local = ga10b_bringup_handoff();
     if (active_is_kind && local != NULL && local->pipeline_n_ops > 0u &&
         ga10b_bringup_handoff_is_local()) {
         /* A pipeline handoff for this kind on a channel SLM-OS built
-         * itself (`nvgpu cold`, #1088) is installed: use it. The kexec
-         * inherit + DRAM scan below have nothing to find after a
-         * UEFI-direct boot, and inherit would reset this slot. */
+         * itself (`nvgpu cold`, #1088) is installed: use it. */
         b->state = GA10B_BRINGUP_CHANNEL_OPEN;
         b->last_error_phase = -1;
         g_cold_warmed[kind] = true;   /* warmed below */
-        g_bringup_step_ns[kind][0] = 0;
-        g_bringup_step_ns[kind][1] = 0;
-        t2 = slm_get_time_ns();
-    } else if (boot_source_is_uefi()) {
+    } else {
         int crc = ensure_bringup_cold(b, kind);
         if (crc != 0) return crc < 0 ? -1 : 0;
-        g_bringup_step_ns[kind][0] = 0;
-        g_bringup_step_ns[kind][1] = 0;
-        t2 = slm_get_time_ns();
-    } else {
-        /* Quiet: this runs IRQs-masked under g_gpu_dispatch_lock, where
-         * the progress lines' blocking UART writes dominated (#1037). */
-        ga10b_bringup_quiet_set(true);
-        uint64_t t0 = slm_get_time_ns();
-        int rc = ga10b_bringup_inherit(b);
-        uint64_t t1 = slm_get_time_ns();
-        g_bringup_step_ns[kind][0] = t1 - t0;
-        if (rc >= 0) {
-            rc = ga10b_bringup_channel_kind(b, kind);
-        }
-        t2 = slm_get_time_ns();
-        g_bringup_step_ns[kind][1] = t2 - t1;
-        ga10b_bringup_quiet_set(false);
-        if (rc < 0) return rc;
     }
 
+    uint64_t t2 = slm_get_time_ns();
     int warmup_rc = ga10b_bringup_launch_kernel(b);
-    g_bringup_step_ns[kind][2] = slm_get_time_ns() - t2;
+    g_bringup_warmup_ns[kind] = slm_get_time_ns() - t2;
     atomic_store_explicit(&g_bringup_ran[kind], true, memory_order_release);
     if (warmup_rc < 0) {
         /* Non-fatal: the warmup failing doesn't itself prevent the
@@ -1174,15 +1124,14 @@ static int ensure_bringup(uint32_t kind)
                     (unsigned long)kind, warmup_rc);
     }
 
-    /* Arm the post-inherit double-dispatch for the next user call.
-     * See g_post_inherit_double_dispatch_pending comment for why this
-     * is a second safety net layered on top of the warmup + the L2
-     * evict in ga10b_bringup_inherit. */
-    g_post_inherit_double_dispatch_pending[kind] = true;
+    /* Arm the first-install double-dispatch for the next user call.
+     * See g_first_install_double_dispatch_pending for why this is a
+     * second safety net layered on top of the warmup. */
+    g_first_install_double_dispatch_pending[kind] = true;
     return 0;
 }
 
-/* Consume the post-inherit double-dispatch flag if armed: run one
+/* Consume the first-install double-dispatch flag if armed: run one
  * throwaway launch_kernel and clear the flag. Both user-call sites
  * (slm_gpu_run, slm_gpu_run_with_input) need the identical sequence,
  * so factoring it out keeps them in lockstep.
@@ -1192,14 +1141,14 @@ static int ensure_bringup(uint32_t kind)
  * persistent problem with its own rc. Caller must hold
  * g_gpu_dispatch_lock and have already verified `kind` is in range
  * (ensure_bringup does that). */
-static void consume_post_inherit_double_dispatch(uint32_t kind,
-                                                  struct ga10b_bringup *b)
+static void consume_first_install_double_dispatch(uint32_t kind,
+                                                   struct ga10b_bringup *b)
 {
-    if (!g_post_inherit_double_dispatch_pending[kind]) return;
-    g_post_inherit_double_dispatch_pending[kind] = false;
+    if (!g_first_install_double_dispatch_pending[kind]) return;
+    g_first_install_double_dispatch_pending[kind] = false;
     int discard_rc = ga10b_bringup_launch_kernel(b);
     if (discard_rc < 0) {
-        uart_printf("[gpu-kind=%lu] post-inherit throwaway dispatch "
+        uart_printf("[gpu-kind=%lu] first-install throwaway dispatch "
                     "returned %d (continuing to user dispatch)\n",
                     (unsigned long)kind, discard_rc);
     }
@@ -1302,7 +1251,7 @@ int slm_gpu_recovery_get(uint32_t i, struct slm_gpu_recovery_rec *out)
 
 int slm_gpu_channel_recover(uint32_t why, uint64_t t_timeout_ns)
 {
-    if (!boot_source_is_uefi() || ga10b_cold_progress() < GA10B_COLD_CHANNEL) return -2;
+    if (ga10b_cold_progress() < GA10B_COLD_CHANNEL) return -2;
     /* One recovery at a time; a second caller finds the channel down. */
     if (__atomic_exchange_n(&g_rec_running, 1u, __ATOMIC_ACQUIRE) != 0u) return -1;
     uint64_t t0 = slm_get_time_ns();
@@ -1409,8 +1358,8 @@ int slm_gpu_run(uint32_t kind, void *output, size_t output_cap)
     struct ga10b_bringup *b = &g_bringups[kind];
 
     /* Option A for #596 — one throwaway launch on the first user
-     * call after a fresh inherit. */
-    consume_post_inherit_double_dispatch(kind, b);
+     * call after a kind's first install. */
+    consume_first_install_double_dispatch(kind, b);
 
     rc = ga10b_bringup_launch_kernel(b);
     if (rc < 0) goto out;
@@ -1426,7 +1375,7 @@ out:
 int slm_gpu_set_input(uint32_t kind, const void *bytes, size_t cap)
 {
     /* NULL `bytes` falls through to ga10b_bringup_set_input, which
-     * returns -3 — preserves the error mapping (-1 no v6 handoff,
+     * returns -3 — preserves the error mapping (-1 no input buffer,
      * -2 cap too large, -3 bad arg) callers depend on. */
     if (gpu_dispatch_breaker_is_tripped_inner()) return -1;
     irq_flags_t irq;
@@ -1488,7 +1437,7 @@ static int slm_gpu_dispatch_locked(uint32_t kind,
      * set_input so the discarded launch already sees the user's
      * fresh input — both dispatches read the same input buffer, the
      * user just sees the second result. */
-    consume_post_inherit_double_dispatch(kind, b);
+    consume_first_install_double_dispatch(kind, b);
 
     rc = ga10b_bringup_launch_kernel(b);
     if (rc < 0) return rc;
@@ -1749,17 +1698,14 @@ int slm_gpu_run_eviction_batch(const float *features, size_t n_rows,
                                       memory_order_relaxed)) {
             atomic_store_explicit(&g_eviction_gpu_time_first_ns, dt,
                                   memory_order_relaxed);
-            const uint64_t *st =
-                g_bringup_step_ns[GA10B_PIPELINE_KIND_EVICTION_QNET];
+            uint64_t warm_ns =
+                g_bringup_warmup_ns[GA10B_PIPELINE_KIND_EVICTION_QNET];
             uart_printf("[INFO] eviction GPU fastpath dispatching "
                         "(kind=EVICTION_QNET, %lu rows, first dispatch "
-                        "%lu us incl. bring-up: inherit %lu us, channel "
-                        "%lu us, warmup %lu us)\n",
+                        "%lu us incl. bring-up: warmup %lu us)\n",
                         (unsigned long)n_rows,
                         (unsigned long)(dt / 1000u),
-                        (unsigned long)(st[0] / 1000u),
-                        (unsigned long)(st[1] / 1000u),
-                        (unsigned long)(st[2] / 1000u));
+                        (unsigned long)(warm_ns / 1000u));
         } else {
             dispatch_time_sample(&g_eviction_gpu_time_count,
                                  &g_eviction_gpu_time_total_ns,
@@ -1856,25 +1802,6 @@ int  slm_gpu_dispatch_breaker_test_count(void) { return 0; }
 #endif
 
 /*
- * SLM GPU handoff descriptor lookup (M6.A-1 scaffolding).
- *
- * Marked `weak` so the future M6.A-2 pre-kexec loader integration
- * can override it with a strong definition that returns the actual
- * physical address staged at kexec time. Until that lands, every
- * platform returns 0 and the Rust runtime
- * (`runtime/src/inference/gpu_slm.rs::Handoff::try_from_kernel`)
- * falls back to CPU.
- *
- * Pattern matches the `__attribute__((weak))` use elsewhere in the
- * tree (see `kernel/src/shell_sys.c:hailo_control_signal_driver_shutdown`,
- * `kernel/src/camera.c:mock_camera_frame_*`).
- */
-__attribute__((weak)) uint64_t slm_gpu_get_handoff_phys(void)
-{
-    return 0;
-}
-
-/*
  * FP-free argmax over fp32 bit patterns. The kernel target compiles
  * with -mgeneral-regs-only on AArch64, which forbids floating-point
  * comparisons in C. So we work on the fp32 bit patterns directly:
@@ -1963,13 +1890,13 @@ void slm_irq_restore(uint64_t flags)
  *
  * The Rust-side OperatorLibraryBackend in
  * runtime/src/inference/gpu_slm.rs calls these per-op shims to fire
- * a SASS dispatch through the inherited GPU channel. Each shim:
+ * a SASS dispatch through the cold GPU channel. Each shim:
  *
- *   1. Validates the helper-staged SASS pool is present (handoff
- *      has shader_phys/shader_gpu_va; size >= OPLIB_POOL_MIN_BYTES).
+ *   1. Validates the operator-library SASS pool and scratch are
+ *      staged (oplib_pool, attached to the cold channel by oplib_cold.c).
  *   2. Validates per-op size constraints fit in a 64 KB scratch slot.
  *   3. Copies CPU-side input data into the matching GPU scratch slot
- *      (helper-mapped, so the GPU can read it via its GMMU); issues
+ *      (mapped in the channel's VM, so the GPU can read it); issues
  *      cache_clean_range so the CPU's writes drain to PoC.
  *   4. Calls slm_oplib_dispatch() with the staged scratch GPU VAs.
  *   5. cache_invalidate_range on the output slot, then memcpy GPU
@@ -2052,31 +1979,23 @@ void slm_runtime_dispatch_stats_reset(void)
 /* #832: resolve the (phys, gpu_va) base addresses the W-series
  * dispatch FFIs use to compute their per-call scratch slots.
  *
- * Two sources, in preference order:
+ * The source is the oplib_pool self-allocated scratch:
+ * `oplib_pool_stage_to_gpu` allocates a 256 KB contiguous PMM buffer
+ * (larger when the SASS spans more than one slot), maps it into the
+ * cold channel's VM, and exposes the scratch base via
+ * `oplib_pool_scratch_base`. (A helper-published shader region in the
+ * kexec handoff was the other source; it went with Jetson kexec boot,
+ * #1252.)
  *
- *   1. **Helper-published v4 shader region** — `h->shader_*` set
- *      by `gpu_write_handoff_v4` (or any future handoff producer
- *      that publishes a contiguous 256 KB scratch area). This is
- *      the original design; the current MNIST helper's v6/v7
- *      publish paths zero these fields ("v3 dispatch fields stay
- *      zero" per gpu-launch-common.c).
- *
- *   2. **oplib_pool self-allocated scratch** — `oplib_pool_stage_to_gpu`'s
- *      slow path (also added in this PR) allocates a 256 KB
- *      contiguous PMM buffer (larger when the SASS spans more than
- *      one slot), maps it into the channel's GMMU, and exposes the
- *      scratch base via `oplib_pool_scratch_base`.
- *
- * Returns 0 on success or -1 if neither source has scratch (no
- * helper handoff + `nvgpu oplib stage` was never called or
- * failed). Callers translate -1 into a dispatch FFI -1 return,
- * which forward.rs's hybrid wrappers turn into CPU fallback. */
+ * Returns 0 on success or -1 if there is no scratch (the operator
+ * library was never staged, or staging failed). Callers translate -1
+ * into a dispatch FFI -1 return, which forward.rs's hybrid wrappers
+ * turn into CPU fallback. */
 static int slm_ffi_resolve_scratch_base(uint64_t *out_phys,
                                          uint64_t *out_gva)
 {
-    /* oplib_pool_scratch_base resolves both sources, including the
-     * scratch offset of a self-allocated pool whose SASS spans more
-     * than one slot (#1092). */
+    /* oplib_pool_scratch_base includes the scratch offset of a pool
+     * whose SASS spans more than one slot (#1092). */
     return oplib_pool_scratch_base(out_phys, out_gva);
 }
 
@@ -2144,16 +2063,15 @@ int slm_runtime_dispatch_rmsnorm_simt(const void *x_cpu_in,
      * same lock) and against any other concurrent caller of this
      * shim — e.g. slm-runner's task pulling /slm/prompt messages
      * while the shell user dispatches a smoke verb on a different
-     * task. Both ultimately mutate the inherited GPU channel
+     * task. Both ultimately mutate the shared GPU channel
      * (pushbuffer / semaphore / QMD pool) through `g_nvgpu_b` +
      * `g_handoff`; without the lock the channel-state mutations
      * race. The lock is cleared on every return path. */
     irq_flags_t irq;
     if (!dispatch_lock_acquire(&irq)) return SLM_GPU_ERR_CHANNEL_DOWN;   /* CPU (#1171) */
 
-    /* #832: prefer the helper-published shader region; fall back to
-     * oplib_pool's self-allocated 256 KB scratch when the helper's
-     * v6/v7 handoff zeros the v4 shader_* fields. */
+    /* #832: the scratch slots of oplib_pool's self-allocated pool
+     * (slm_ffi_resolve_scratch_base). */
     uint64_t base_phys = 0;
     uint64_t base_gva  = 0;
     if (slm_ffi_resolve_scratch_base(&base_phys, &base_gva) < 0) {
@@ -2541,12 +2459,11 @@ int slm_runtime_dispatch_embedding_simt(uint64_t table_gpu_va,
     return 0;
 }
 
-/* W2: stage CPU weight bytes into the helper-published GPU weights
- * pool. See oplib_weights_pool.h for the per-page GMMU-walk
- * staging mechanism. The lock guards the (alloc, stage) pair so a
- * concurrent dispatch can't run mid-stage and observe a half-
- * populated tensor — both `oplib_weights_pool_alloc` (mutates the
- * bump pointer) and `oplib_weights_pool_stage` (touches the
+/* W2: stage CPU weight bytes into the cold channel's GPU weights
+ * pool. See oplib_weights_pool.h for the staging mechanism. The lock guards
+ * the (alloc, stage) pair so a concurrent dispatch can't run mid-stage and
+ * observe a half-populated tensor — both `oplib_weights_pool_alloc`
+ * (mutates the bump pointer) and `oplib_weights_pool_stage` (touches the
  * channel's GMMU walker state) need protection. */
 int slm_runtime_stage_weight(const void *cpu_bytes,
                               uint64_t len,

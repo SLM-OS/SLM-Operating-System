@@ -77,12 +77,10 @@ void pmm_init(void);
  * feed `pmm_carve_reserves` so the buddy never sees the reserved pages.
  *
  * Use this for runtime-discovered reservations the firmware doesn't
- * know about — primarily GPU kexec handoff state (channel inst block,
- * page tables, save buffers) that nvgpu allocated pre-kexec and that
- * SLM-OS must not clobber. The caller discovers the physical addresses
- * from GPU MMIO registers (FECS_CURRENT_CTX, etc.) at a point in boot
- * after the MMU is up but before PMM publishes pages. See
- * `ga10b_handoff_reserve.c` for the canonical Jetson-side caller.
+ * know about, discovered at a point in boot after the MMU is up but
+ * before PMM publishes pages. (Its first caller reserved the GPU state
+ * Linux's nvgpu left in DRAM across a Jetson kexec; that caller went
+ * with Jetson kexec boot, #1252.)
  *
  * MUST be called BEFORE `pmm_init`. Reservations added after pmm_init
  * are ignored (the buddy has already been built); the function still

@@ -3,8 +3,8 @@
  *
  * The operator library is a single packed binary holding multiple
  * SASS kernel blobs indexed by (op_kind, tier, dtype). Per-model
- * launchers (today: scripts/gpu-kernel-mnist.c; future: the runtime
- * loader from #657) reference operators by their triple instead of
+ * launchers (today: the cold MNIST pipeline, ga10b_mnist_pipeline.c,
+ * and the SLM operator dispatch) reference operators by their triple instead of
  * bundling individual SASS files. One library binary, many models.
  *
  * Wire format (all little-endian):

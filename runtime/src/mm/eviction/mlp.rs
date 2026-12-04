@@ -18,8 +18,8 @@
 //! When the operator flips both `gpu use inference on` (master) and
 //! `gpu use eviction on`, [`MlpPolicy`] scores a decision's whole
 //! candidate set with one [`gpu_score_batch`] call: one dispatch of the
-//! batched pipeline staged by `scripts/gpu-kernel-eviction-qnet.c
-//! --preserve-for-kexec` (default 64 rows) and inherited across kexec.
+//! batched eviction pipeline the GPU cold bring-up builds on its own
+//! channel (`ga10b_cold_pipelines.c`, UEFI-direct boot).
 //! Either every candidate gets a GPU score or, on any failure (no
 //! producer ran, 50 ms rate-limit window, try-lock contention, more
 //! candidates than the producer's batch, a non-finite score, or any
@@ -320,9 +320,8 @@ impl EvictionPolicy for MlpPolicy {
     /// this up and the C-side `gpu_consumer_set(GPU_CONSUMER_EVICTION,
     /// true)` validation falls through to its "perf note" branch
     /// instead of the "scaffold only" warning. The dispatch itself
-    /// still requires the producer (`scripts/gpu-kernel-eviction-qnet
-    /// --preserve-for-kexec`) to have staged a v6 handoff before
-    /// kexec; if no handoff is present, `slm_gpu_run_eviction_batch`
+    /// still requires the eviction pipeline from the GPU cold bring-up
+    /// (`ga10b_cold_pipelines.c`); without it `slm_gpu_run_eviction_batch`
     /// silently returns -1 and every candidate is scored on the CPU.
     fn has_gpu_backend(&self) -> bool { self.gpu_capable }
 

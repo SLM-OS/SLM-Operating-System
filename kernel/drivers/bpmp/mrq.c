@@ -27,8 +27,8 @@
  * clock enable. */
 #define MRQ_POLL_TIMEOUT_US     100000
 
-/* How long to wait for the handshake — can be longer post-kexec when
- * BPMP is mid-transaction with Linux. */
+/* How long to wait for the handshake. BPMP may still be finishing a
+ * transaction with its previous peer (on the former kexec boot, Linux). */
 #define MRQ_HANDSHAKE_TIMEOUT_US  500000
 
 static bool              g_mrq_ready;

@@ -10,9 +10,7 @@
  */
 
 #include "ga10b_bringup.h"
-#include "ga10b_gmmu.h"
 #include "ga10b_qmd.h"
-#include "ga10b_handoff_reserve.h"   /* #1207 late-context WARN at inherit */
 #include "gsp.h"
 #include "falcon.h"
 #include "../../include/uart.h"
@@ -51,31 +49,6 @@ bool ga10b_dispatch_verbose_get(void)
     do {                                                            \
         if (atomic_load_explicit(&g_ga10b_dispatch_verbose,         \
                                  memory_order_relaxed))             \
-            uart_printf(__VA_ARGS__);                               \
-    } while (0)
-
-/* Quiet bring-up (#1037). The inherit and channel steps print ~17
- * progress lines (~950 chars). On the 115200-baud console that is
- * ~80 ms of blocking UART writes, and when the bring-up runs from the
- * dispatch path (slm_ffi.c ensure_bringup) it runs with IRQs masked
- * under the GPU dispatch lock. ensure_bringup sets this flag around
- * the bring-up so only errors print there; the shell's `nvgpu
- * inherit` / `nvgpu channel` leave it clear and keep the full trail.
- * The flag is process-wide, not per call: a shell `nvgpu inherit` on
- * another CPU during the ~2 ms dispatch-path bring-up would lose its
- * progress lines too. Accepted, since those shell commands don't take
- * g_gpu_dispatch_lock and already race dispatch on g_handoff. */
-static atomic_bool g_ga10b_bringup_quiet = false;
-
-void ga10b_bringup_quiet_set(bool on)
-{
-    atomic_store_explicit(&g_ga10b_bringup_quiet, on, memory_order_relaxed);
-}
-
-#define GA10B_PROGRESS(...)                                         \
-    do {                                                            \
-        if (!atomic_load_explicit(&g_ga10b_bringup_quiet,           \
-                                  memory_order_relaxed))            \
             uart_printf(__VA_ARGS__);                               \
     } while (0)
 
@@ -251,10 +224,8 @@ int ga10b_firmware_get(enum ga10b_firmware_kind kind,
 #define GR_FECS_CPUCTL_ALIAS        0x00409130u
 #define GR_FECS_CTXSW_MAILBOX(i)    (0x00409800u + (i) * 4u)
 #define GR_FECS_CTXSW_MAILBOX_COUNT 18u
-/* FECS ctxsw arbiter ctx pointers (nvgpu gr_fecs_current_ctx_r /
- * gr_fecs_new_ctx_r). */
+/* FECS ctxsw arbiter current-ctx pointer (nvgpu gr_fecs_current_ctx_r). */
 #define GR_FECS_CURRENT_CTX         0x00409b00u
-#define GR_FECS_NEW_CTX             0x00409b04u
 
 /* GR top-level status registers (nvgpu gr_intr_r / gr_exception_r). */
 #define GR_INTR_R                   0x00400100u
@@ -506,6 +477,66 @@ int ga10b_bringup_prepare(struct ga10b_bringup *b)
  * success pattern. On failure BR_RETCODE reports the BROM error code
  * (signature mismatch, manifest bad, etc.).
  */
+
+/* DRAM bounds check for reads of a physical address the GPU state
+ * reports (moved from the removed ga10b_gmmu.c, #1252): the inst-block
+ * dumper uses it so a garbage inst_block_phys is rejected instead of
+ * dereferenced.
+ *
+ * Jetson Orin Nano DRAM range, per platform.h / vmm_init dump:
+ *   0x80000000 .. 0x280000000  (8 GB at 2 GB base)
+ * An address outside the VMM's map would synchronous-abort on the
+ * dereference. */
+#define GA10B_GMMU_DRAM_BASE   0x80000000ull
+/* Upper bound MUST match the platform's actual VMM map. Jetson's
+ * pmm_init declares regions up to 0x240000000 (#580 has the
+ * derivation from /proc/iomem); above that the VMM doesn't map
+ * anything, so a phys_read here would synchronous-abort on the
+ * dereference. The original 0x280000000 (RAM_SIZE) was wrong for
+ * exactly this reason — observed on the inst-block walk-discovery
+ * path when a candidate PDE3 entry decoded to a 0x27e440000-class
+ * address. */
+#define GA10B_GMMU_DRAM_TOP    0x240000000ull
+
+/* Jetson VMM has three known unmapped holes inside that range. Only
+ * the largest (OP-TEE) is excluded here; the others are listed for the
+ * next person who hits a fault.
+ *
+ *   1. OP-TEE carveout       0xBE000000 .. 0xC2000000   (64 MB)
+ *   2. IMX219 frame buffer   0xA1000000 .. 0xA1400000   ( 4 MB)
+ *      camrtc.c:CAMRTC_FRAME_BUFFER_PHYS / _END
+ *   3. NC-memory page        0xBDE00000 .. 0xBE000000   ( 2 MB)
+ *      the kernel reserves this 2 MB block immediately above the
+ *      cacheable region for cross-CPU coherent state — see
+ *      ncmem.h. Nominally inside region 1 but the cacheable
+ *      heap stops at 0xBDE00000.
+ *
+ * (On the removed kexec path a GMMU page-table walker scanned for
+ * Linux's page tables; its wild PDB pointers landed in the OP-TEE hole,
+ * which is why that one is excluded, #1252.) */
+#define GA10B_GMMU_OPTEE_BASE  0xBE000000ull
+#define GA10B_GMMU_OPTEE_TOP   0xC2000000ull
+static inline bool phys_in_dram(uint64_t phys, size_t bytes)
+{
+    if (phys < GA10B_GMMU_DRAM_BASE) return false;
+    uint64_t end = phys + bytes;
+    if (end < phys) return false;        /* wrap */
+    if (end > GA10B_GMMU_DRAM_TOP) return false;
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    /* Reject any read that intersects the OP-TEE carveout. */
+    if (phys < GA10B_GMMU_OPTEE_TOP && end > GA10B_GMMU_OPTEE_BASE) {
+        return false;
+    }
+#endif
+    return true;
+}
+
+/* Non-inline public wrapper so other GA10B TUs can bounds-check a
+ * phys before dereferencing it. Declared in ga10b_bringup.h. */
+bool ga10b_phys_in_dram(uint64_t phys, size_t bytes)
+{
+    return phys_in_dram(phys, bytes);
+}
 
 /* Thin wrappers over the platform vtable — saves repeating the
  * gsp_platform-> prefix at every register poke. */
@@ -894,34 +925,11 @@ int ga10b_bringup_pmu(struct ga10b_bringup *b)
     return 0;
 }
 
-/* ---- Inherit: detect Linux's bootstrapped state ----
- *
- * Path 3 of #190: after a no-suspend kexec from Linux, the GPU stays
- * powered and the Falcon security state is preserved. Linux's nvgpu
- * driver has already run ACR, FECS, and GPCCS to completion. Instead
- * of resetting the engines (which re-asserts HWCFG2 bit 13 priv-
- * lockdown), SLM-OS reads the Falcon state registers and verifies
- * that all three engines are halted-with-PASS:
- *
- *   - HWCFG2 bit 13 = 0  (PRI aperture unlocked)
- *   - FECS ctxsw_mailbox[0] = 1 (PASS)
- *   - GPCCS ctxsw_mailbox[0] = 1 (PASS)
- *
- * On success, the state machine jumps directly to PMU_UP, skipping
- * phases 1–4. This is the fast path after `slmos-kexec --no-gpu-suspend`.
- *
- * Requires: no runtime-PM suspend in the kexec helper (GPU must NOT
- * have been power-gated). If HWCFG2 shows lockdown, returns -1 and
- * the caller should fall back to the from-scratch ACR path (which
- * will also fail on locked hardware, but with better diagnostics).
- */
-
 /* GA10B UFLUSH register block (BAR0+0x70000-0x70010), per
  * ~/slmos-ref/nvidia/nvgpu-hw-ga10b-hw_flush_ga10b.h.
  * All four registers share the layout: bit 0 = PENDING_BUSY (write 1
  * to start the op), bit 1 = OUTSTANDING_TRUE. Op completes when both
  * bits read back 0. */
-#define GA10B_GR_FECS_CURRENT_CTX_REG      0x00409b00u  /* gr_fecs_current_ctx_r */
 #define GA10B_UFLUSH_FB_FLUSH              0x00070000u
 #define GA10B_UFLUSH_L2_SYSMEM_INVALIDATE  0x00070004u
 #define GA10B_UFLUSH_L2_FLUSH_DIRTY        0x00070010u
@@ -938,8 +946,8 @@ int ga10b_bringup_pmu(struct ga10b_bringup *b)
  * Timeout: 100 retries × ~5 µs busy-wait = ~500 µs per op ceiling.
  * nvgpu uses 100 retries for FB_FLUSH, 200 for L2_INV, 2000 for
  * L2_FLUSH; 100 is sufficient for our use because we run this only
- * at inherit (no concurrent GPU traffic) so the op should complete
- * in <10 µs. Calibration of the inner busy-wait constant (7500
+ * with the GPU quiescent (between dispatches, no concurrent GPU
+ * traffic) so the op should complete in <10 µs. Calibration of the inner busy-wait constant (7500
  * volatile-loop iterations ≈ 5 µs on Cortex-A78AE @ ~1.5 GHz) follows
  * the same scheme as `ga10b_gsp_engine_reset` (15 000 ≈ 10 µs).
  *
@@ -956,33 +964,19 @@ static int ga10b_uflush_op(uint32_t reg, const char *name)
         }
         for (volatile int i = 0; i < 7500; i++) { }  /* ~5 µs */
     }
-    uart_printf("[GA10B-INHERIT] uflush %s timed out (reg=0x%lx, last=0x%lx)\n",
+    uart_printf("[GA10B-L2] uflush %s timed out (reg=0x%lx, last=0x%lx)\n",
                 name, (unsigned long)reg, (unsigned long)bar0_r32(reg));
     return -1;
 }
 
-/* Write back the GPU L2's dirty lines and evict its lines inherited
- * from Linux's nvgpu.
+/* Write back the GPU L2's dirty lines and evict its clean sysmem
+ * lines.
  *
- * After kexec, GA10B's L2 cache may still hold lines tagged for
- * physical addresses that nvgpu's MNIST helper wrote pre-handoff.
- * The first GPU dispatch in SLM-OS can read those stale lines
- * instead of fetching fresh data we wrote at the same GPU VA, which
- * surfaces as the iter-1 "got nvgpu's helper output" race (#596).
- *
- * Not only clean lines (#1207): the inherited L2 also holds DIRTY
- * lines for buffers nvgpu freed before the kexec. L2_FLUSH_DIRTY
- * below writes them back to DRAM, and when this ran first, after
- * pmm_init, those pages were already PMM free pages: the write-back
- * zeroed free-list heads (MNIST pushbuf + 0x100000 / + 0x120000 on
- * jetson-nano-2). ga10b_kexec_l2_flush_early (ga10b_handoff_reserve.c)
- * now runs the same sequence before pmm_init, so by the time this
- * runs the inherited dirty lines are gone.
- *
- * Also called between dispatches via the post-launch coherency
- * site in `ga10b_bringup_read_pipeline_output` (#722 originally
- * landed a 3-point evict; #723 narrowed to post-launch only). Same
- * UFLUSH sequence; same preconditions.
+ * Called between dispatches via the post-launch coherency site in
+ * `ga10b_bringup_read_pipeline_output` (#722 originally landed a
+ * 3-point evict; #723 narrowed to post-launch only). A second caller,
+ * for the stale-L2 race of #596 and the dirty lines of #1207 found on
+ * the former kexec boot, went with that boot (#1252).
  *
  * Sequence per gv11b_mm_l2_flush in
  * ~/slmos-ref/nvidia/nvgpu-hal-mm-cache-flush_gv11b_fusa.c
@@ -1002,19 +996,17 @@ static int ga10b_uflush_op(uint32_t reg, const char *name)
  * Preconditions (all callers must hold):
  *   - `g_gpu_dispatch_lock` IRQ-off (UFLUSH ops are not re-entrant
  *     against concurrent dispatch from another context)
- *   - GPU is quiescent on the active channel — either pre-handoff
- *     (inherit), or after a prior dispatch's sema fired and before
- *     the next submit's USERD GP_PUT write. The 100-retry budget in
+ *   - GPU is quiescent on the active channel — after a prior
+ *     dispatch's sema fired and before the next submit's USERD
+ *     GP_PUT write. The 100-retry budget in
  *     `ga10b_uflush_op` was sized for this; if the GPU has in-flight
  *     work targeting the same memory addresses, the L2_FLUSH_DIRTY
  *     op may need the larger 2000-retry budget nvgpu uses.
  *
- * Caller logging policy: the inherit caller uses the
- * `(void)ga10b_l2_evict_sysmem()` form because the failure mode
- * (iter-1 stale-read race) is observable from the calling context.
- * The post-launch dispatch caller surfaces failures explicitly
- * because a timeout there silently returns stale logits to the FFI
- * caller — there's no follow-up call to make the staleness visible.
+ * Caller logging policy: the post-launch dispatch caller surfaces
+ * failures explicitly because a timeout there silently returns stale
+ * logits to the FFI caller — there's no follow-up call to make the
+ * staleness visible.
  *
  * Lock-hold cost: 4 ops × ~500 µs/op ≈ 2 ms IRQ-off worst case if
  * every op hits its retry limit. Typical run is ~40 µs total (each
@@ -1039,173 +1031,11 @@ int ga10b_l2_evict_sysmem(void)
     return rc;
 }
 
-int ga10b_bringup_inherit(struct ga10b_bringup *b)
-{
-    if (!b) return -1;
-    memset(b, 0, sizeof(*b));
-    b->state = GA10B_BRINGUP_INIT;
-    b->last_error_phase = -1;
-
-    if (!gsp_platform) {
-        uart_puts("[GA10B-INHERIT] no platform ops installed\n");
-        return -1;
-    }
-
-    /* Check HWCFG2 bit 13 — the priv-lockdown gate. */
-    uint32_t hwcfg2 = bar0_r32(NV_PGSP_BASE + FALCON_HWCFG2);
-    uint32_t bit13 = (hwcfg2 >> 13) & 1u;
-    GA10B_PROGRESS("[GA10B-INHERIT] HWCFG2=0x%08lx bit13=%lu\n",
-                   (unsigned long)hwcfg2, (unsigned long)bit13);
-
-    if (bit13 != 0) {
-        uart_puts("[GA10B-INHERIT] FAIL — priv-lockdown is asserted. "
-                  "Was --no-gpu-suspend used?\n");
-        return -1;
-    }
-
-    /* Wake the GR engine after kexec.
-     *
-     * The post-kexec GR state on Jetson Orin Nano is "PRI-poisoned":
-     * every BAR0 register in the GR window (0x00400000..0x00408000)
-     * returns the `0xbadf1002` sentinel until the silicon's
-     * PRI-deadlock-recovery latch is tripped by *any* read from that
-     * window. The first read returns the poison value, but the read
-     * itself kicks the engine out of the deadlocked state — a second
-     * read (and every subsequent read or write) returns the real
-     * register value.
-     *
-     * That recovery is internal to the chip (not nvgpu / BPMP /
-     * SLM-OS-driven). It's specific to GA10B's PRI fabric — FECS
-     * scratch, FB MMU, runlist, and PBDMA all stay readable across
-     * kexec because they live in separate PRI domains.
-     *
-     * Empirically determined on jetson-nano-1 (2026-05-18):
-     *   - Without this wake, every later GR access reads back
-     *     `0xbadf1002`. The dispatch path's diagnostic dump shows
-     *     "gr_intr=0xbadf1002" everywhere, and the failure modes
-     *     it reports are masked by the poison rather than reflecting
-     *     real GR state.
-     *   - With this wake, GR-window registers return real values
-     *     (`gr_intr=0x00000000` etc.), exposing the real underlying
-     *     state for downstream diagnostics. The PRI wake does NOT
-     *     fix the deeper "PBDMA doesn't see our submit" wedge that
-     *     the next stages hit — that's #844 territory. Wake is a
-     *     prerequisite for further investigation, not a complete fix.
-     *
-     * Earlier attempts to "wake" GR by writing `mc_enable | bit 12`
-     * were a measurement artifact: it was the *peek of GR before the
-     * poke* that actually woke the engine, not the mc_enable write.
-     * `mc_enable[bit 12]` remains `0` post-wake and the engine still
-     * works — the PRI deadlock recovery is independent of the
-     * master-controller enable state. */
-    {
-        /* GR's PRI domain needs wall-clock settle time to ungate after
-         * kexec — poll gr_intr with a 1 ms delay per attempt until it
-         * returns a real value instead of the poison sentinel.
-         *
-         * Why a delay (not just a read count) — #978: GA10B's GR rail/
-         * clock is BPMP-gated, and nvpmodel governs how aggressively.
-         * slmos-kexec force-restores the GPU clock just before kexec,
-         * but the GR PRI fabric takes a few ms to come back after the
-         * clock returns. In nvpmodel 15W the domain happens to recover
-         * almost immediately (the original tight 16-read loop, spanning
-         * only a few µs, caught it). In 25W (the Super default) it takes
-         * ~1-2 ms, so the tight loop always saw poison and inherit
-         * failed 100% of the time. A real per-attempt delay fixes both:
-         * verified GR wakes on iter=1 (~2 ms) for 10/10 boots at 25W
-         * and still recovers immediately at 15W. The settle time is a
-         * BPMP/clock-domain property, not a read side effect — an
-         * earlier "the first read kicks the deadlock latch" reading was
-         * a measurement artifact of the un-delayed loop.
-         *
-         * 200 ms cap is generous insurance on the failure path (a truly
-         * dead engine); the success path exits at ~2 ms. */
-        const uint32_t GA10B_PRI_POISON = 0xbadf1002u;
-        const int      WAKE_MAX_ITERS   = 200;
-        /* Seed with the poison value so a zero-iteration loop (cap ever
-         * set to 0) takes the not-woken failure path rather than a false
-         * success. */
-        uint32_t value = GA10B_PRI_POISON;
-        int      iter;
-        for (iter = 0; iter < WAKE_MAX_ITERS; iter++) {
-            timer_busy_wait_us(1000u);       /* 1 ms settle per attempt */
-            value = bar0_r32(GR_INTR_R);
-            if (value != GA10B_PRI_POISON) break;
-        }
-        GA10B_PROGRESS("[GA10B-INHERIT] GR PRI wake: iter=%d "
-                       "final=0x%08lx (poison=0x%08lx)\n",
-                       iter, (unsigned long)value,
-                       (unsigned long)GA10B_PRI_POISON);
-        if (value == GA10B_PRI_POISON) {
-            /* Diagnostics: is the GPU itself powered (NV_PMC_BOOT_0
-             * returns chip id ~0x172...) or is the whole GPU gated? */
-            uint32_t boot0 = bar0_r32(0x00000000u);
-            uint32_t mc_en = bar0_r32(0x00000200u);  /* NV_PMC_ENABLE */
-            uart_printf("[GA10B-INHERIT] GR did not wake after %d ms "
-                        "(boot0=0x%08lx mc_enable=0x%08lx)\n",
-                        WAKE_MAX_ITERS, (unsigned long)boot0,
-                        (unsigned long)mc_en);
-            return -1;
-        }
-    }
-
-    /* Read FECS and GPCCS ctxsw mailboxes. */
-    uint32_t fecs_mbox0  = bar0_r32(GR_FECS_CTXSW_MAILBOX(0));
-    uint32_t gpccs_mbox0 = bar0_r32(GR_GPC0_GPCCS_CTXSW_MAILBOX(0));
-    uint32_t fecs_cpuctl  = bar0_r32(GR_FECS_CPUCTL);
-    uint32_t gpccs_cpuctl = bar0_r32(GR_GPCCS_CPUCTL);
-    uint32_t gsp_cpuctl   = bar0_r32(NV_PGSP_BASE + 0x100u);
-
-    GA10B_PROGRESS("[GA10B-INHERIT] GSP  CPUCTL=0x%08lx\n",
-                   (unsigned long)gsp_cpuctl);
-    GA10B_PROGRESS("[GA10B-INHERIT] FECS CPUCTL=0x%08lx mailbox[0]=0x%08lx\n",
-                   (unsigned long)fecs_cpuctl, (unsigned long)fecs_mbox0);
-    GA10B_PROGRESS("[GA10B-INHERIT] GPCCS CPUCTL=0x%08lx mailbox[0]=0x%08lx\n",
-                   (unsigned long)gpccs_cpuctl, (unsigned long)gpccs_mbox0);
-
-    if (fecs_mbox0 != GR_FECS_MAILBOX_PASS) {
-        uart_printf("[GA10B-INHERIT] FECS not ready (expected 1, got 0x%lx)\n",
-                    (unsigned long)fecs_mbox0);
-        return -1;
-    }
-    if (gpccs_mbox0 != GR_FECS_MAILBOX_PASS) {
-        uart_printf("[GA10B-INHERIT] GPCCS not ready (expected 1, got 0x%lx)\n",
-                    (unsigned long)gpccs_mbox0);
-        return -1;
-    }
-
-    GA10B_PROGRESS("[GA10B-INHERIT] Linux left ACR/FECS/GPCCS in PASS state — "
-                   "skipping phases 1-4\n");
-
-    /* #1207: a live inherited context here, but the boot-time L2 flush
-     * skipped, means the evict below is the first L2 write-back and it
-     * runs after pmm_init. Say so loudly. */
-    (void)ga10b_l2_flush_early_warn_late(ga10b_kexec_l2_flush_early_status(),
-                                         bar0_r32(GA10B_GR_FECS_CURRENT_CTX_REG));
-
-    /* Evict L2 lines inherited from Linux's nvgpu before any SLM-OS
-     * dispatch reads through them. See ga10b_l2_evict_sysmem header
-     * for the sequence (#596 iter-1 stale-read race). Non-fatal: a
-     * timeout here would still let the rest of bringup proceed —
-     * caller sees the iter-1 race come back instead of a hard fail. */
-    if (ga10b_l2_evict_sysmem() < 0) {
-        uart_puts("[GA10B-INHERIT] L2 evict timed out — first dispatch may "
-                  "still see stale nvgpu data\n");
-    } else {
-        GA10B_PROGRESS("[GA10B-INHERIT] L2 evict done (FB_FLUSH + "
-                       "L2_FLUSH_DIRTY + L2_SYSMEM_INVALIDATE + FB_FLUSH)\n");
-    }
-
-    b->state = GA10B_BRINGUP_PMU_UP;
-    return 0;
-}
-
 /* ---- Phase 5: FECS method gateway smoke test ----
  *
  * Submit DISCOVER_IMAGE_SIZE to FECS via the method push registers.
  * No channel, GMMU, or page tables needed. This is the minimal proof
- * that the GPU's GR engine is alive and responsive to SLM-OS commands
- * after the inherit path.
+ * that the GPU's GR engine is alive and responsive to SLM-OS commands.
  *
  * Protocol (per nvgpu gm20b_gr_falcon_submit_fecs_method_op):
  *   1. Clear ctxsw_mailbox[0] (GA10B: read-modify-write to zero)
@@ -1287,64 +1117,27 @@ int ga10b_bringup_address_space(struct ga10b_bringup *b)
     return 0;
 }
 
-/* ---- Phase 6: Inherit channel from Linux ----
+/* ---- Phase 6: the channel ----
  *
- * Channel creation from scratch at EL2 would require reimplementing
- * the nvgpu kernel driver (TSG open, channel bind, ALLOC_AS,
- * SETUP_BIND, nvmap, runlist programming). Rather than port that,
- * a Linux-side helper creates the channel via nvgpu ioctls and
- * writes the channel metadata (USERD, GPFIFO, pushbuffer, semaphore,
- * doorbell token) to a dmabuf in DRAM. SLM-OS scans DRAM for the
- * handoff magic after a --no-gpu-suspend kexec and uses the values
- * verbatim. Note: BAR0 itself is accessible at EL2 — the blocker is
- * the kernel-side ioctl surface, not a hardware firewall. An early
- * read of the commit 70d2a94 firewall map reported NV_USERMODE
- * blocked; that was a misinterpretation (wrong offset + misread of
- * the GPU's "no register here" 0xbadf response).
- *
- * This function validates the handoff block and stores the channel
- * addresses in the bringup struct for Phase 7 (method submission).
+ * The channel comes from the cold bring-up (ga10b_cold.c, #1088): it
+ * builds the channel and installs its description with
+ * ga10b_bringup_install_handoff. The Linux-side helper's handoff and
+ * the DRAM scan that found it after a kexec were removed with Jetson
+ * kexec boot (#1252).
  */
 
 #include "ga10b_channel_handoff.h"
-#include "ga10b_handoff_reserve.h"
-
-/* Per-op wall time of the last completed v5/v6 pipeline dispatch, in
- * timer ticks (#1036). Each sample covers one op's submit through its
- * trailing REPORT_SEMAPHORE release, which waits for that op's compute
- * to drain, so it is the op's real cost. Written under the dispatch
- * lock; read via ga10b_bringup_last_pipeline_op_ns for diagnostics. */
-static uint64_t g_last_pipeline_op_ticks[GA10B_PIPELINE_MAX_OPS];
-static uint32_t g_last_pipeline_n_ops;
-
-uint32_t ga10b_bringup_last_pipeline_op_ns(uint64_t *out, uint32_t max,
-                                           uint32_t *n_total)
-{
-    uint32_t n = g_last_pipeline_n_ops;
-    if (n_total) *n_total = 0;
-    if (!out || n > GA10B_PIPELINE_MAX_OPS) return 0;
-    if (n > max) n = max;
-    uint64_t freq = timer_get_frequency();
-    if (freq == 0u) return 0;
-    if (n_total) *n_total = g_last_pipeline_n_ops;
-    for (uint32_t i = 0; i < n; i++) {
-        out[i] = g_last_pipeline_op_ticks[i] * 1000000000ULL / freq;
-    }
-    return n;
-}
 
 /* Cached handoff data for use by phase 7.
  *
- * Single-channel only: each invocation of `nvgpu channel` overwrites
- * this. The shell-driven flow is inherently sequential (prepare →
- * inherit → channel → submit), so this is fine. If a future caller
- * needs multiple inherited channels, promote this to a per-channel
- * struct passed through b->.
+ * Single-channel only: each ga10b_bringup_install_handoff overwrites
+ * this. If a future caller needs multiple channels, promote this to a
+ * per-channel struct passed through b->.
  *
  * Visibility: `static` in production, file-scope under
  * SLM_HOST_HARNESS so the test harness can drive
- * input_buf_phys/size synthetically without simulating the full
- * Phase-6 inherit path. Production code does not declare an extern
+ * input_buf_phys/size synthetically without installing a full
+ * handoff. Production code does not declare an extern
  * for this symbol. */
 #ifdef SLM_HOST_HARNESS
 struct ga10b_channel_handoff g_handoff;
@@ -1367,27 +1160,9 @@ static struct ga10b_channel_handoff g_handoff;
  * not need extern visibility for tests. */
 static uint32_t g_qmd_pool_next_slot;
 
-/* True while g_handoff describes a channel SLM-OS built itself and
- * installed with ga10b_bringup_install_handoff (cold bring-up, #1088);
- * false once a Linux helper's handoff is copied in from DRAM. */
+/* True once g_handoff describes a channel SLM-OS built itself and
+ * installed with ga10b_bringup_install_handoff (cold bring-up, #1088). */
 static bool g_handoff_local;
-
-/* Scan a physical-memory range for the handoff magic, at the given
- * stride. Returns the address of the first match, or 0 if not found.
- * The stride and range are parameters so the host tests can drive this
- * against a mocked buffer; production callers use
- * GA10B_HANDOFF_SCAN_START/END from the handoff header. */
-uint64_t ga10b_find_handoff_in_range(uint64_t start, uint64_t end,
-                                     uint64_t stride)
-{
-    for (uint64_t p = start; p < end; p += stride) {
-        volatile uint32_t *w = (volatile uint32_t *)(uintptr_t)p;
-        if (*w == GA10B_CHANNEL_HANDOFF_MAGIC) {
-            return p;
-        }
-    }
-    return 0;
-}
 
 /* Validate a candidate handoff block. Returns 0 on success, -1 if
  * the magic, version, addresses, or GPFIFO entry count are invalid.
@@ -1408,54 +1183,33 @@ int ga10b_validate_handoff(const struct ga10b_channel_handoff *h)
      *      n_slots). Prefix layout is identical to v6, so the
      *      address/size/payload checks below all apply unchanged.
      *      The v7-specific tail fields are validated later at the
-     *      dispatch path via `ga10b_v7_validate_handoff`. Without
-     *      v7 in this list the scanner rejects v7 handoffs and
-     *      reports "Handoff not found" even though the magic+kind
-     *      match — the bug that blocked end-to-end v7 inherit on
-     *      hardware until 2026-05-07.
+     *      dispatch path via `ga10b_v7_validate_handoff`. (Leaving
+     *      v7 out of this list blocked v7 handoffs on the former
+     *      kexec boot until 2026-05-07.)
      * v8: + weights pool (weights_pool_phys/gpu_va/size_bytes).
      *      Strict superset of v7 — same channel + QMD pool prefix,
-     *      three trailing u64s. Adding v8 here lets the scanner
-     *      accept the W1 handoff; oplib_pool consumers still
-     *      check `version >= 8u` before reading the trailing
-     *      weights_pool_* fields.
+     *      three trailing u64s (written only by the Linux helpers
+     *      of the former kexec boot).
      * v9: + weights-pool per-page extents (weights_extents_phys +
-     *      weights_n_extents). Lets SLM-OS map the full 1.5 GB
-     *      IOVMM-stitched weights pool post-kexec instead of just
-     *      the first 4 KB. Helpers that don't allocate a weights
-     *      pool leave these at zero; SLM-OS rebuild path falls
-     *      back to the Stage 3 single-page mapping. #788 Stage 4.
-     * Phase 6 inherit accepts all eight; launch_kernel version-gates
-     * at dispatch time (v3 minimum for single-shot, v5 for pipelines,
-     * v7 for the QMD-pool path, v8 for the weights pool). */
+     *      weights_n_extents), likewise helper-only (#788).
+     * The in-tree writers (ga10b_chan.c, ga10b_mnist_pipeline.c,
+     * ga10b_cold_pipelines.c) write only v2 (channel only) and v7
+     * (pipelines), and
+     * ga10b_bringup_launch_kernel launches only v7. The list still
+     * accepts every version the layout defines; the v3-v6, v8 and v9
+     * producers went with Jetson kexec boot (#1252). */
     if (h->version != 2 && h->version != 3 &&
         h->version != 4 && h->version != 5 && h->version != 6 &&
         h->version != 7 && h->version != 8 && h->version != 9) return -1;
     if (h->userd_phys == 0 || h->gpfifo_phys == 0 ||
         h->pushbuf_phys == 0 || h->semaphore_phys == 0) return -1;
     if (h->work_submit_token == 0) return -1;
-    /* `inst_block_phys` must be non-zero. Every v2+ helper sets this
-     * via `gpu_read_fecs_inst_block_phys()` in gpu-launch-common.c;
-     * the field is 0 only when the helper's FECS read failed (priv-
-     * locked, target=0, /dev/mem open/mmap error). A handoff with
-     * inst_block_phys=0 carries no GMMU root, so SLM-OS's rebuild-
-     * gmmu path can't find Linux's page tables — `nvgpu oplib stage`
-     * gives up after falling through to a stale live FECS read.
-     *
-     * Crucially, this rejection also lets `ga10b_find_handoff_of_
-     * kind_in_range` skip past STALE handoffs left behind in DRAM by
-     * prior helper invocations. The scanner finds the first magic+
-     * kind match by address; if an older helper run wrote a struct
-     * at a lower physical address with inst_block_phys=0 (FECS read
-     * failed at that time, common on cold-boot races), and a newer
-     * run wrote a usable handoff at a higher address, the scanner
-     * used to return the stale one. With this check the validator
-     * rejects the stale candidate and the scanner advances to the
-     * fresh one. Observed on jetson-nano-2 (2026-05-16): stale
-     * handoff at 0x1159fa000 was masking the fresh helper handoff
-     * at 0x13adcc000, leaving SLM-OS unable to find any usable
-     * channel — `oplib stage` reported "no handoff and
-     * FECS_CURRENT_CTX read failed". */
+    /* `inst_block_phys` must be non-zero: every in-tree installer sets
+     * it to the channel's instance block (ga10b_chan.c), and the
+     * dispatch and recovery paths read it. A zero carries no GMMU root.
+     * (The check was added for stale handoffs a Linux helper left in
+     * DRAM before kexec, found by a DRAM scan removed with Jetson kexec
+     * boot, #1252.) */
     if (h->inst_block_phys == 0) return -1;
     /* gpfifo_entries must be a non-zero power of two. */
     if (h->gpfifo_entries == 0 ||
@@ -1471,273 +1225,6 @@ int ga10b_validate_handoff(const struct ga10b_channel_handoff *h)
     if (h->version >= 3) {
         if (h->qmd_gpu_va >= (1ULL << 40)) return -1;
     }
-    return 0;
-}
-
-/* Production scan — covers the IOVMM heap range where nvmap allocates
- * on GA10B. Originally 0x100000000..0x180000000 based on early helper
- * placements; kernel-launch helper (gpu-kernel-launch.c) allocates
- * more buffers and nvmap has been observed to place the handoff
- * dmabuf above 0x180000000 (e.g. 0x191523000 on 2026-04-21 with the
- * v3 helper). Widened to 0x200000000 (8 GB cap = physical RAM
- * ceiling on Orin Nano) to cover the full nvmap pool. ~300 ms scan
- * on hardware.
- *
- * PRECONDITION: the Jetson VMM must identity-map DRAM through at
- * least 0x200000000 as cacheable Normal memory. Today this is true
- * (Jetson's PMM/VMM maps the full 6.7 GB of non-ECC DRAM). If a
- * future VMM change skips any 4 KB page in the scan range, this
- * function will take a synchronous data abort with no recovery. */
-/* Public, host-testable kind-aware scanner. Walks the same DRAM
- * range as `ga10b_find_handoff_in_range` but skips matches whose
- * pipeline_kind doesn't equal `wanted_kind`. Each magic-matching
- * candidate is also passed through `ga10b_validate_handoff` so a
- * pseudorandom 32-bit collision with the magic doesn't masquerade
- * as a real handoff. Returns 0 if no kind-matching handoff exists.
- * PR-3 of gpu-policy-models.md.
- *
- * Pure-logic — no MMIO, no globals. Pinned by host tests in
- * host-tools/gsp-harness/test_ga10b_bringup.c. */
-uint64_t ga10b_find_handoff_of_kind_in_range(uint64_t start, uint64_t end,
-                                             uint64_t stride,
-                                             uint32_t wanted_kind)
-{
-    uint64_t cursor = start;
-    while (cursor < end) {
-        uint64_t found = ga10b_find_handoff_in_range(cursor, end, stride);
-        if (found == 0) return 0;
-        const struct ga10b_channel_handoff *h =
-            (const struct ga10b_channel_handoff *)(uintptr_t)found;
-        if (ga10b_validate_handoff(h) == 0 &&
-            h->pipeline_kind == wanted_kind) {
-            return found;
-        }
-        /* Magic matched but validation failed or kind didn't match;
-         * advance past this match and keep scanning. */
-        cursor = found + stride;
-    }
-    return 0;
-}
-
-uint64_t ga10b_resolve_handoff_of_kind(uint32_t wanted_kind,
-                                       uint64_t start, uint64_t end,
-                                       uint64_t stride,
-                                       bool *out_from_boot)
-{
-    if (ga10b_boot_handoff_scan_ran()) {
-        /* The boot answer is final (see ga10b_boot_handoff_scan_ran),
-         * so no fallback walk, even when it found nothing. A record
-         * that no longer validates is reported as missing rather than
-         * replaced by some other, unreserved, page. */
-        if (out_from_boot) *out_from_boot = true;
-        uint64_t cached = ga10b_boot_handoff_phys(wanted_kind);
-        if (cached == 0u) return 0;
-        const struct ga10b_channel_handoff *h =
-            (const struct ga10b_channel_handoff *)(uintptr_t)cached;
-        if (ga10b_validate_handoff(h) == 0 &&
-            h->pipeline_kind == wanted_kind) {
-            return cached;
-        }
-        return 0;
-    }
-    if (out_from_boot) *out_from_boot = false;
-    return ga10b_find_handoff_of_kind_in_range(start, end, stride,
-                                               wanted_kind);
-}
-
-static uint64_t find_handoff_scan_kind(uint32_t wanted_kind, bool *from_boot)
-{
-    return ga10b_resolve_handoff_of_kind(wanted_kind, 0x100000000ULL,
-                                         0x200000000ULL, 4096, from_boot);
-}
-
-int ga10b_bringup_channel(struct ga10b_bringup *b)
-{
-    /* Default: MNIST kind. Preserves the pre-PR-3 contract for
-     * existing callers (slm_gpu_run_mnist, the bringup-test shell
-     * cmd, host harness tests). */
-    return ga10b_bringup_channel_kind(b, GA10B_PIPELINE_KIND_MNIST);
-}
-
-int ga10b_bringup_channel_kind(struct ga10b_bringup *b, uint32_t wanted_kind)
-{
-    if (!b) return -1;
-    /* Accept either PMU_UP (after inherit, skip Phase 5) or
-     * ENGINES_READY (after Phase 5 FECS method test). */
-    if (b->state != GA10B_BRINGUP_ENGINES_READY &&
-        b->state != GA10B_BRINGUP_PMU_UP) return -1;
-
-    bool from_boot = false;
-    uint64_t handoff_phys = find_handoff_scan_kind(wanted_kind, &from_boot);
-    GA10B_PROGRESS("[GA10B-P6] Handoff lookup (kind=%u): %s\n",
-                   (unsigned)wanted_kind,
-                   from_boot ? "boot-scan record" : "DRAM scan");
-    if (handoff_phys == 0) {
-        uart_printf("[GA10B-P6] Handoff (kind=%u) not found. Was the Linux "
-                    "helper run?\n", (unsigned)wanted_kind);
-        b->last_error_phase = 6;
-        return -1;
-    }
-    GA10B_PROGRESS("[GA10B-P6] Found handoff at phys 0x%lx (kind=%u)\n",
-                   (unsigned long)handoff_phys, (unsigned)wanted_kind);
-
-    /* Read the handoff structure from the discovered location. */
-    volatile struct ga10b_channel_handoff *hoff =
-        (volatile struct ga10b_channel_handoff *)(uintptr_t)handoff_phys;
-
-    /* Copy to a local (non-volatile) struct for easier access. */
-    g_handoff_local = false;
-    g_handoff.magic              = hoff->magic;
-    g_handoff.version            = hoff->version;
-    g_handoff.channel_id         = hoff->channel_id;
-    g_handoff.tsg_id             = hoff->tsg_id;
-    g_handoff.userd_phys         = hoff->userd_phys;
-    g_handoff.userd_gp_put_offset = hoff->userd_gp_put_offset;
-    g_handoff.userd_gp_get_offset = hoff->userd_gp_get_offset;
-    g_handoff.gpfifo_phys        = hoff->gpfifo_phys;
-    g_handoff.gpfifo_gpu_va      = hoff->gpfifo_gpu_va;
-    g_handoff.gpfifo_entries     = hoff->gpfifo_entries;
-    g_handoff.gpfifo_entry_size  = hoff->gpfifo_entry_size;
-    g_handoff.pushbuf_phys       = hoff->pushbuf_phys;
-    g_handoff.pushbuf_gpu_va     = hoff->pushbuf_gpu_va;
-    g_handoff.pushbuf_size       = hoff->pushbuf_size;
-    g_handoff.semaphore_phys     = hoff->semaphore_phys;
-    g_handoff.semaphore_gpu_va   = hoff->semaphore_gpu_va;
-    g_handoff.inst_block_phys    = hoff->inst_block_phys;
-    g_handoff.initial_gp_put     = hoff->initial_gp_put;
-    g_handoff.initial_gp_get     = hoff->initial_gp_get;
-    g_handoff.work_submit_token  = hoff->work_submit_token;
-
-    /* v3 extension: kernel launch state. Safe to read unconditionally
-     * because the on-disk struct is always 192 bytes (static_assert
-     * in the header), but only meaningful when version==3 — v2
-     * helpers leave these fields zero, which both Phase 8's version
-     * gate and the explicit non-zero checks in launch_kernel reject. */
-    g_handoff.shader_phys        = hoff->shader_phys;
-    g_handoff.shader_gpu_va      = hoff->shader_gpu_va;
-    g_handoff.cbuf_phys          = hoff->cbuf_phys;
-    g_handoff.cbuf_gpu_va        = hoff->cbuf_gpu_va;
-    g_handoff.qmd_phys           = hoff->qmd_phys;
-    g_handoff.qmd_gpu_va         = hoff->qmd_gpu_va;
-    g_handoff.output_phys        = hoff->output_phys;
-    g_handoff.output_gpu_va      = hoff->output_gpu_va;
-    g_handoff.shader_size        = hoff->shader_size;
-    g_handoff.cbuf_size          = hoff->cbuf_size;
-
-    /* v4 extension. Safe to read unconditionally — on v2/v3 the
-     * helper leaves the field zero. launch_kernel falls back to
-     * GA10B_SMOKETEST_SEM_PAYLOAD when expected_payload is zero. */
-    g_handoff.expected_payload   = hoff->expected_payload;
-
-    /* v5 extension: pipeline pointer + count. Zero on v2/v3/v4. */
-    g_handoff.pipeline_n_ops     = hoff->pipeline_n_ops;
-    g_handoff.pipeline_ops_phys  = hoff->pipeline_ops_phys;
-
-    /* v6 extension: runtime input buffer. Zero on v2..v5. SLM-OS's
-     * slm_gpu_set_mnist_input writes user-supplied bytes to
-     * input_buf_phys (with cache_clean) before the next dispatch. */
-    g_handoff.input_buf_phys     = hoff->input_buf_phys;
-    g_handoff.input_buf_size     = hoff->input_buf_size;
-
-    /* PR-3 extension: pipeline-kind discriminator. Validated above
-     * (find_handoff_scan_kind only returns matches), but we copy it
-     * into g_handoff so launch_kernel can re-check at dispatch time
-     * for defense-in-depth. */
-    g_handoff.pipeline_kind      = hoff->pipeline_kind;
-
-    /* v7 extension: per-dispatch QMD pool descriptor. Zero on v2..v6.
-     * Without these copies `ga10b_handoff_is_v7` returns false even
-     * when the helper published v7, so `ga10b_bringup_launch_kernel`
-     * falls through to the v5/v6 path and submits dispatches against
-     * the v7 ops' empty `qmd_gpu_va` fields — observed on hardware
-     * (issue #710) as "GP_GET advanced but payload didn't land" at
-     * the first op. The receiver is unconditionally version-7-shaped
-     * (the `_Static_assert sizeof(...) == 256` covers it), so the
-     * unconditional read is safe; older helpers leave these zero
-     * and `is_v7` correctly returns false. */
-    g_handoff.qmd_pool_phys      = hoff->qmd_pool_phys;
-    g_handoff.qmd_pool_gpu_va    = hoff->qmd_pool_gpu_va;
-    g_handoff.qmd_pool_size_bytes = hoff->qmd_pool_size_bytes;
-    g_handoff.qmd_pool_n_slots   = hoff->qmd_pool_n_slots;
-
-    /* v8 extension: GPU weights pool. Zero on v2..v7. The pool's
-     * gpu_va is what `slm load` and the hybrid-forward dispatchers
-     * read; phys is informational and may be 0 when the pool is
-     * IOVMM-backed (SMMU-stitched, no single physical base). The
-     * unconditional read is safe — same `_Static_assert` shape
-     * argument as the v7 fields above. */
-    g_handoff.weights_pool_phys       = hoff->weights_pool_phys;
-    g_handoff.weights_pool_gpu_va     = hoff->weights_pool_gpu_va;
-    g_handoff.weights_pool_size_bytes = hoff->weights_pool_size_bytes;
-
-    /* v9 extension: weights-pool per-page extents. Same
-     * "unconditional read is safe" argument as v7/v8 — the
-     * `_Static_assert` pins the offsets so a v8 helper leaves
-     * these as zero and SLM-OS's rebuild path falls back to the
-     * single-page mapping. #788 Stage 4. */
-    g_handoff.weights_extents_phys = hoff->weights_extents_phys;
-    g_handoff.weights_n_extents    = hoff->weights_n_extents;
-
-    /* Validate the handoff block (pure-logic, host-testable). */
-    if (ga10b_validate_handoff((const struct ga10b_channel_handoff *)
-                                &g_handoff) < 0) {
-        uart_printf("[GA10B-P6] handoff validation FAILED: "
-                    "magic=0x%08lx version=%lu entries=%lu "
-                    "userd=0x%lx gpfifo=0x%lx pb=0x%lx sem=0x%lx\n",
-                    (unsigned long)g_handoff.magic,
-                    (unsigned long)g_handoff.version,
-                    (unsigned long)g_handoff.gpfifo_entries,
-                    (unsigned long)g_handoff.userd_phys,
-                    (unsigned long)g_handoff.gpfifo_phys,
-                    (unsigned long)g_handoff.pushbuf_phys,
-                    (unsigned long)g_handoff.semaphore_phys);
-        uart_puts("[GA10B-P6] Did the Linux helper run before kexec?\n");
-        b->last_error_phase = 6;
-        return -1;
-    }
-
-    GA10B_PROGRESS("[GA10B-P6] channel=%lu tsg=%lu\n",
-                   (unsigned long)g_handoff.channel_id,
-                   (unsigned long)g_handoff.tsg_id);
-    GA10B_PROGRESS("[GA10B-P6] userd_phys=0x%lx gp_put_off=%lu gp_get_off=%lu\n",
-                   (unsigned long)g_handoff.userd_phys,
-                   (unsigned long)g_handoff.userd_gp_put_offset,
-                   (unsigned long)g_handoff.userd_gp_get_offset);
-    GA10B_PROGRESS("[GA10B-P6] gpfifo_phys=0x%lx gpu_va=0x%lx entries=%lu\n",
-                   (unsigned long)g_handoff.gpfifo_phys,
-                   (unsigned long)g_handoff.gpfifo_gpu_va,
-                   (unsigned long)g_handoff.gpfifo_entries);
-    GA10B_PROGRESS("[GA10B-P6] pushbuf_phys=0x%lx gpu_va=0x%lx size=%lu\n",
-                   (unsigned long)g_handoff.pushbuf_phys,
-                   (unsigned long)g_handoff.pushbuf_gpu_va,
-                   (unsigned long)g_handoff.pushbuf_size);
-    GA10B_PROGRESS("[GA10B-P6] semaphore_phys=0x%lx gpu_va=0x%lx\n",
-                   (unsigned long)g_handoff.semaphore_phys,
-                   (unsigned long)g_handoff.semaphore_gpu_va);
-    GA10B_PROGRESS("[GA10B-P6] initial gp_put=%lu gp_get=%lu\n",
-                   (unsigned long)g_handoff.initial_gp_put,
-                   (unsigned long)g_handoff.initial_gp_get);
-
-    GA10B_PROGRESS("[GA10B-P6] channel handoff valid — inherited from Linux\n");
-
-    /* #834: an earlier iteration of this code (reverted) invoked
-     * `ga10b_fecs_method_push(STOP_CTXSW); _push(START_CTXSW);`
-     * here, based on a one-boot success that turned out to be
-     * unreliable. Multi-boot hardware testing (jetson-nano-2,
-     * 2026-05-16) showed the STOP/START sequence reports mb0=PASS
-     * on both methods but does NOT consistently unblock compute
-     * dispatch — about half of fresh kexec boots still hit the
-     * CTXSW_CHECKSUM_MISMATCH watchdog on first submit-compute
-     * even after the unstick.
-     *
-     * The probe still lives as `nvgpu fecs-stop-restart` for
-     * diagnostic use, but it is NOT a reliable automatic fix
-     * for the #834 W-series wedge. A deeper recovery sequence
-     * (likely involving runlist preempt + GR engine reset + the
-     * full channel-recovery path nvgpu uses) is needed before
-     * any auto-invocation here. */
-
-    b->state = GA10B_BRINGUP_CHANNEL_OPEN;
     return 0;
 }
 
@@ -1780,8 +1267,8 @@ uint32_t ga10b_bringup_active_pipeline_kind(void)
 
 const struct ga10b_channel_handoff *ga10b_bringup_handoff(void)
 {
-    /* g_handoff is zero-initialised; magic stays 0 until the
-     * channel-inherit phase copies a validated block in. Use that
+    /* g_handoff is zero-initialised; magic stays 0 until
+     * ga10b_bringup_install_handoff copies a validated block in. Use that
      * as the "loaded" signal so callers can detect the no-handoff
      * case without inspecting individual fields. */
     if (g_handoff.magic != GA10B_CHANNEL_HANDOFF_MAGIC) {
@@ -1790,37 +1277,12 @@ const struct ga10b_channel_handoff *ga10b_bringup_handoff(void)
     return &g_handoff;
 }
 
-/* Weights-pool descriptor accessors (#714 W1). Each returns 0 when:
- *   - no handoff is staged (channel-inherit not yet run), OR
- *   - the staged handoff was built by a pre-v8 helper that didn't
- *     allocate a weights pool (the v7 → v8 wire format leaves the
- *     trailing fields as zeros, by design — backward compatible).
- * Callers treat 0-size as "no GPU weights pool, fall through to
- * CPU." */
-uint64_t ga10b_weights_pool_phys(void)
-{
-    const struct ga10b_channel_handoff *h = ga10b_bringup_handoff();
-    return (h != NULL) ? h->weights_pool_phys : 0;
-}
-
-uint64_t ga10b_weights_pool_gpu_va(void)
-{
-    const struct ga10b_channel_handoff *h = ga10b_bringup_handoff();
-    return (h != NULL) ? h->weights_pool_gpu_va : 0;
-}
-
-uint64_t ga10b_weights_pool_size_bytes(void)
-{
-    const struct ga10b_channel_handoff *h = ga10b_bringup_handoff();
-    return (h != NULL) ? h->weights_pool_size_bytes : 0;
-}
-
 /* ---- Phase 7: Pushbuffer submission (NOP + SEMAPHORE_RELEASE) ----
  *
  * Write a minimal pushbuffer (NOP method + SEMAPHORE_RELEASE), add
  * a GPFIFO entry pointing to it, advance GP_PUT in USERD, and poll
  * the semaphore for completion. This is the end-to-end proof that
- * the inherited channel is live and PBDMA is consuming our work.
+ * the channel is live and PBDMA is consuming our work.
  *
  * GPFIFO entry format (8 bytes, from hw_pbdma_ga10b.h):
  *   word 0: [31:2] = gpu_va >> 2, [1] = priv, [0] = entry_type (PB=0)
@@ -1829,7 +1291,7 @@ uint64_t ga10b_weights_pool_size_bytes(void)
  *
  * Pushbuffer uses host-semaphore methods (see NVC56F_* macros near
  * the top of this file) — decoded directly by PBDMA, so no engine
- * class binding / SET_OBJECT is required for the inherit path.
+ * class binding / SET_OBJECT is required for this check.
  *
  * Success criterion: GP_GET advances (PBDMA consumed our GPFIFO
  * entry). The semaphore payload is logged as a diagnostic — it
@@ -1919,13 +1381,14 @@ static inline uint32_t ga10b_hdr_immd(uint32_t subch, uint32_t byte_off,
 uint32_t ga10b_build_launch_kernel_pushbuffer(uint32_t *pb,
                                               uint64_t qmd_gpu_va)
 {
-    /* Matches the Linux helper scripts/gpu-kernel-launch.c's dispatch
+    /* Matches the removed Linux helper scripts/gpu-kernel-launch.c's dispatch
      * pushbuffer exactly. Subch 1 = compute per NVK's nv_push.h and
      * the #273 fix. The 4 prelude methods (SET_OBJECT + two windows +
      * two cache invalidates) reproduce nvk_push_dispatch_state_init +
      * nvk_cmd_buffer_begin_compute. They're emitted every launch
-     * because channel state resets across kexec cycles are
-     * conservative; steady-state these writes are cheap and harmless. */
+     * so no launch depends on state a previous one left (a choice made
+     * on the former kexec boot, where the channel outlived Linux);
+     * steady-state these writes are cheap and harmless. */
     pb[0]  = NVC56F_METHOD_HEADER_INC(1, 1, NVC56F_SET_OBJECT);
     pb[1]  = GA10B_AMPERE_COMPUTE_B_CLASS_ID;
 
@@ -1988,54 +1451,20 @@ uint32_t ga10b_build_compute_drain_sema_release_pushbuffer(uint32_t *pb,
     return GA10B_COMPUTE_DRAIN_SEMA_RELEASE_PB_DWORDS;
 }
 
-uint32_t ga10b_build_launch_kernel_with_sema_pushbuffer(uint32_t *pb,
-                                                         uint64_t qmd_gpu_va,
-                                                         uint64_t sem_gpu_va,
-                                                         uint32_t payload)
-{
-    /* First 14 dwords: same as the plain launch_kernel pushbuffer. */
-    (void)ga10b_build_launch_kernel_pushbuffer(pb, qmd_gpu_va);
-
-    /* Trailing 10 dwords: REPORT_SEMAPHORE_PAYLOAD/ADDRESS/EXECUTE
-     * on subch 1 (already bound to AMPERE_COMPUTE_B by the prelude).
-     * REPORT_SEMAPHORE_EXECUTE with OP=RELEASE waits for the prior
-     * compute work on this channel to drain, flushes L2 → DRAM, then
-     * stores `payload` at sem_gpu_va. Same encoding as
-     * ga10b_build_compute_sema_release_pushbuffer's tail (which we
-     * use for the smoke test). */
-    pb[14] = NVC56F_METHOD_HEADER_INC(1, 1, NVC7C0_SET_REPORT_SEMAPHORE_PAYLOAD_LOWER);
-    pb[15] = payload;
-    pb[16] = NVC56F_METHOD_HEADER_INC(1, 1, NVC7C0_SET_REPORT_SEMAPHORE_PAYLOAD_UPPER);
-    pb[17] = 0u;     /* 32-bit release; high payload ignored */
-    pb[18] = NVC56F_METHOD_HEADER_INC(1, 1, NVC7C0_SET_REPORT_SEMAPHORE_ADDRESS_LOWER);
-    pb[19] = (uint32_t)(sem_gpu_va & 0xFFFFFFFFu);
-    pb[20] = NVC56F_METHOD_HEADER_INC(1, 1, NVC7C0_SET_REPORT_SEMAPHORE_ADDRESS_UPPER);
-    pb[21] = (uint32_t)((sem_gpu_va >> 32) & 0xFFu);
-    pb[22] = NVC56F_METHOD_HEADER_INC(1, 1, NVC7C0_REPORT_SEMAPHORE_EXECUTE);
-    pb[23] = NVC7C0_SEM_EXECUTE_OP_RELEASE |
-             NVC7C0_SEM_EXECUTE_STRUCTURE_SIZE_ONE_WORD;
-    return GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS;
-}
-
-/* Copy a freshly-built pushbuffer into the inherited pb_phys region,
+/* Copy a freshly-built pushbuffer into the channel's pb_phys region,
  * post a GPFIFO entry pointing at it, advance GP_PUT, ring the USERMODE
  * doorbell, and poll `poll_phys` for `expected_payload`.
  *
  * `poll_phys` is the CPU-physical target the GPU writes via the
  * submitted pushbuffer — `g_handoff.semaphore_phys` for the Phase 7
  * host-family and COMPUTE_B SEMAPHORE_RELEASE builders (both of
- * which encode the sema VA into the pushbuffer), or
- * `g_handoff.output_phys` for the Phase 8 compute-kernel launch
- * (where the shader itself stores the payload via STG.E to a VA
- * that maps to output_phys).
+ * which encode the sema VA into the pushbuffer), the two callers.
  *
  * `expected_payload` is what the GPU is supposed to write. For
  * Phase 7 sema release this is always GA10B_SMOKETEST_SEM_PAYLOAD
- * (0xCAFE). For Phase 8 launch_kernel it's whatever the v4 handoff
- * says the kernel produces, or GA10B_SMOKETEST_SEM_PAYLOAD as a
- * fallback for v3 handoffs. Making it a parameter rather than a
- * hard-coded constant is what v4 unlocks — SLM-OS can now
- * dispatch any kernel, not just write_cafe.
+ * (0xCAFE). It is a parameter because the former single-shot kernel
+ * launch passed a per-kernel value (removed with Jetson kexec boot,
+ * #1252).
  *
  * `error_phase` is written into `b->last_error_phase` on failure so
  * the caller's phase-number logging stays accurate (Phase 7 for
@@ -2224,10 +1653,10 @@ static void dump_pbdma_state(const char *tag)
  * **Safety:** `inst_phys` is bounds-checked via `ga10b_phys_in_dram`
  * before any dereference. The dumper is wired to wedge handlers
  * that receive `inst_phys` straight from FECS_CURRENT_CTX or
- * fb_mmu_fault_inst — both of which can hold garbage post-kexec or
- * after a non-channel fault. Without the bounds check, a stray
- * value landing in an MMIO aperture would fault the CPU at the
- * worst possible moment (mid-wedge diagnostic). */
+ * fb_mmu_fault_inst — both of which can hold garbage (seen on the
+ * former kexec boot) or a value from a non-channel fault. Without the
+ * bounds check, a stray value landing in an MMIO aperture would fault the
+ * CPU at the worst possible moment (mid-wedge diagnostic). */
 #define GA10B_INST_BLOCK_BYTES   4096u
 #define GA10B_INST_BLOCK_DWORDS  (GA10B_INST_BLOCK_BYTES / 4u)
 
@@ -2249,9 +1678,8 @@ static void dump_one_inst_block(const char *tag, uint64_t inst_phys)
     }
     /* Refuse to dereference anything outside DRAM. FECS_CURRENT_CTX
      * and fb_mmu_fault_inst can both hold values that decode to
-     * MMIO apertures or unmapped regions post-kexec; reading those
-     * would fault or hang the CPU. Same bounds-check the GMMU
-     * walker uses for its candidate phys (#788 investigation). */
+     * MMIO apertures or unmapped regions (seen on the former kexec
+     * boot, #788); reading those would fault or hang the CPU. */
     if (!ga10b_phys_in_dram(inst_phys, GA10B_INST_BLOCK_BYTES)) {
         uart_printf("[%s] inst_phys=0x%lx outside DRAM (or in OP-TEE "
                     "carveout) — skipping dump\n",
@@ -2317,160 +1745,11 @@ static void dump_one_inst_block(const char *tag, uint64_t inst_phys)
     }
 }
 
-/* Public wrapper around `dump_one_inst_block` for callers that
- * already know the inst-block phys (e.g. ga10b_gmmu_rebuild_for_
- * handoff post-write). Skips the FECS_CURRENT_CTX / fault-inst
- * latch in `ga10b_dump_inst_blocks_atomic`. */
-void ga10b_dump_inst_block_at(const char *tag, uint64_t inst_phys)
-{
-    dump_one_inst_block(tag, inst_phys);
-}
-
-/* FECS method-push constants used by `ga10b_fecs_method_push`. */
-
-/* FECS mailbox-clear register offset (gv11b/ga10b layout —
- * `gr_fecs_ctxsw_mailbox_clear_r(0)` per gv11b's hw_gr header;
- * ga10b inherits the offset). Writing 0xFFFFFFFF clears all bits
- * of mailbox 0 to zero. */
-#define GA10B_GR_FECS_CTXSW_MAILBOX_CLEAR_0  0x00409840u
-
-/* Poll bound for FECS method completion. Each iteration is a single
- * BAR0 read (~100 ns on Tegra GA10B), so this caps wall time at
- * roughly 100 ms — comfortably above the ~1 ms FECS round-trip nvgpu
- * source comments cite for STOP_CTXSW, while still ensuring a wedged
- * FECS can't hang the shell task indefinitely. */
-#define GA10B_FECS_METHOD_POLL_ITERATIONS    1000000u
-
-/* #834: submit a FECS method via the standard data+push protocol.
- * Used for STOP_CTXSW / START_CTXSW / golden-image methods that
- * Linux's nvgpu issues during ctxsw recovery.
- *
- * Protocol per gm20b_gr_falcon (the canonical reference; ga10b
- * inherits the layout):
- *   1. Clear mailbox 0 via `gr_fecs_ctxsw_mailbox_clear_r(0)`
- *      (= 0x00409840 — gv11b/ga10b same offset). Writing
- *      0xFFFFFFFF clears all bits of mailbox 0 to zero.
- *   2. Write `data` to `gr_fecs_method_data_r()` (0x00409500).
- *   3. Write `addr & 0xFFF` to `gr_fecs_method_push_r()`
- *      (0x00409504). FECS picks up the method.
- *   4. Poll mailbox 0 (0x00409800) for `expected_mb0` (typically
- *      PASS = 0x1). Fail value 0x2 also exits early.
- *
- * Returns 0 on PASS match, -1 on timeout or FAIL. */
-int ga10b_fecs_method_push(uint32_t method_addr, uint32_t method_data,
-                           uint32_t expected_mb0)
-{
-    bar0_w32(GA10B_GR_FECS_CTXSW_MAILBOX_CLEAR_0, 0xFFFFFFFFu);
-    gsp_platform->mb();
-
-    bar0_w32(0x00409500u, method_data);
-    bar0_w32(0x00409504u, method_addr & 0xFFFu);
-    gsp_platform->mb();
-
-    uint32_t mb0 = 0;
-    int hit = 0;
-    for (uint32_t i = 0; i < GA10B_FECS_METHOD_POLL_ITERATIONS; i++) {
-        mb0 = bar0_r32(0x00409800u);
-        if (mb0 == expected_mb0) { hit = 1; break; }
-        if (mb0 == 0x2u) break;  /* FAIL */
-    }
-
-    uart_printf("[fecs-push] addr=0x%x data=0x%08lx mb0=0x%08lx %s\n",
-                (unsigned)method_addr,
-                (unsigned long)method_data,
-                (unsigned long)mb0,
-                hit ? "OK" : "TIMEOUT_OR_FAIL");
-    return hit ? 0 : -1;
-}
-
-/* #834 experiment: write our channel's inst block phys into
- * `gr_fecs_new_ctx_r()` (0x00409b04) so FECS knows the "next"
- * channel ahead of any submit-compute ctxsw.
- *
- * Background: on a post-kexec boot, FECS_CURRENT_CTX may point at
- * an invalid (PDB=0) inst block left over from Linux's nvgpu
- * tear-down. When PBDMA later schedules our channel for GR work,
- * FECS tries to save the current (invalid) context first — which
- * watchdogs out (gr_intr=0x80000, fecs_host_int=0x80001 watchdog +
- * ctxsw_intr=1, ctxsw_mb6=0x21).
- *
- * Writing `gr_fecs_new_ctx` with our channel's inst phys is the
- * Volta+/Ampere replacement for the gm20b BIND sequence — it tells
- * FECS "the next channel to load is THIS one". Pre-ctxsw the
- * arbiter latches this into CURRENT_CTX; post-ctxsw, the bad
- * Linux state is gone.
- *
- * Returns 0 on success, -1 on bad input. Tegra GA10B PDB targets
- * sys_mem_ncoh (encoded as target=3 in the new_ctx register's
- * bits[29:28]; the valid bit is bit 31). */
-int ga10b_fecs_set_new_ctx(uint64_t inst_block_phys)
-{
-    if (inst_block_phys == 0) return -1;
-    if ((inst_block_phys & 0xFFFu) != 0) return -1;  /* page-aligned */
-
-    uint32_t inst_ptr_u32 = (uint32_t)(inst_block_phys >> 12);
-    /* bits[27:0]   = inst_phys[39:12]
-     * bits[29:28]  = target (3 = sys_mem_ncoh on Tegra)
-     * bit 31       = valid */
-    uint32_t new_ctx = inst_ptr_u32 | (3u << 28) | (1u << 31);
-
-    /* Latch current value for comparison + diagnostics. */
-    uint32_t before = bar0_r32(GR_FECS_NEW_CTX);
-    bar0_w32(GR_FECS_NEW_CTX, new_ctx);
-    gsp_platform->mb();
-    uint32_t after = bar0_r32(GR_FECS_NEW_CTX);
-    uint32_t current_ctx = bar0_r32(GR_FECS_CURRENT_CTX);
-
-    uart_printf("[fecs-newctx] new_ctx_r(0x409b04): 0x%08lx -> 0x%08lx "
-                "(want 0x%08x for inst=0x%lx)\n",
-                (unsigned long)before, (unsigned long)after,
-                (unsigned)new_ctx, (unsigned long)inst_block_phys);
-    uart_printf("[fecs-newctx] current_ctx_r(0x409b00) post-write: "
-                "0x%08lx (decode: inst=0x%lx target=%u valid=%u)\n",
-                (unsigned long)current_ctx,
-                ((unsigned long)(current_ctx & 0x0FFFFFFFu)) << 12,
-                (unsigned)((current_ctx >> 28) & 0x3u),
-                (unsigned)((current_ctx >> 31) & 1u));
-    return 0;
-}
-
-int ga10b_fecs_force_current_ctx(uint64_t inst_block_phys)
-{
-    if (inst_block_phys == 0) return -1;
-    if ((inst_block_phys & 0xFFFu) != 0) return -1;
-
-    uint32_t inst_ptr_u32 = (uint32_t)(inst_block_phys >> 12);
-    uint32_t ctx_val = inst_ptr_u32 | (3u << 28) | (1u << 31);
-
-    uint32_t before_cur = bar0_r32(GR_FECS_CURRENT_CTX);
-    uint32_t before_new = bar0_r32(GR_FECS_NEW_CTX);
-    uint32_t status_1   = bar0_r32(0x00409400u);
-
-    bar0_w32(GR_FECS_NEW_CTX, ctx_val);
-    bar0_w32(GR_FECS_CURRENT_CTX, ctx_val);
-    gsp_platform->mb();
-
-    uint32_t after_cur = bar0_r32(GR_FECS_CURRENT_CTX);
-    uint32_t after_new = bar0_r32(GR_FECS_NEW_CTX);
-
-    uart_printf("[fecs-forcectx] arb_busy=%u (status_1=0x%08lx)\n",
-                (unsigned)((status_1 >> 12) & 0x1u),
-                (unsigned long)status_1);
-    uart_printf("[fecs-forcectx] new_ctx(0x409b04):     0x%08lx -> 0x%08lx\n",
-                (unsigned long)before_new, (unsigned long)after_new);
-    uart_printf("[fecs-forcectx] current_ctx(0x409b00): 0x%08lx -> 0x%08lx "
-                "(want 0x%08x for inst=0x%lx)\n",
-                (unsigned long)before_cur, (unsigned long)after_cur,
-                (unsigned)ctx_val, (unsigned long)inst_block_phys);
-    return 0;
-}
-
 /* Decode FECS_CURRENT_CTX and fb_mmu_fault_inst into 40-bit
  * physical addresses and dump both inst blocks atomically — i.e.
  * latch every relevant register up-front before the slow DRAM
  * dumps begin, so a fresh fault landing during the dump can't
- * mutate the values we're about to print. Public so the shell
- * command (`nvgpu instdump`) can invoke it without re-entering
+ * mutate the values we're about to print. Called from the end of
  * the dump_gr_state path. */
 void ga10b_dump_inst_blocks_atomic(const char *tag)
 {
@@ -2487,7 +1766,7 @@ void ga10b_dump_inst_blocks_atomic(const char *tag)
      *   bits [27:0]  = inst_block_phys >> 12
      *   bits [29:28] = target (0=vid_mem, 2=sys_mem_coh, 3=sys_mem_ncoh)
      * target == 0 on Tegra means "no current ctx" (no vidmem there)
-     * or stale post-kexec garbage; print but skip the dump if 0. */
+     * or stale garbage; print but skip the dump if 0. */
     uint64_t channel_inst_phys = 0;
     uint8_t  ctx_target = (uint8_t)((current_ctx >> 28) & 0x3u);
     if (ctx_target != 0u) {
@@ -2620,7 +1899,7 @@ static void dump_gpc_tpc_sm(const char *tag, uint32_t gr_exception)
             /* warp_esr error code is the low 16 bits
              * (gr_..._hww_warp_esr_error_v = (r>>0)&0xffff), NOT the low
              * byte. 0x20 = error_mmu_nack (a GMMU NACK on a warp memory
-             * access — stale inherited TLB), distinct from the <=0xf
+             * access — a stale TLB), distinct from the <=0xf
              * shader-bug codes (0x5 misaligned_pc, 0x9 illegal_instr,
              * 0xe oor_addr). mmu_nack is a known-unresolved #844 mode:
              * a pre-launch all-VA TLB invalidate was tried and REVERTED
@@ -2671,10 +1950,11 @@ int ga10b_submit_and_poll(struct ga10b_bringup *b,
                           int error_phase,
                           const char *tag)
 {
-    /* Bound pb_dwords against the inherited pushbuffer size before any
-     * write. Today's callers cap at GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS
-     * (= 24), but a future caller passing a larger value would
-     * overflow g_handoff.pushbuf_phys. Cheap up-front check.
+    /* Bound pb_dwords against the channel's pushbuffer size before any
+     * write. Today's callers pass at most
+     * GA10B_COMPUTE_SEMA_RELEASE_PB_DWORDS, but a future caller passing
+     * a larger value would overflow g_handoff.pushbuf_phys. Cheap
+     * up-front check.
      *
      * Note: this and the 40-bit-VA check below intentionally use
      * unconditional `uart_printf`, not GA10B_DBG. Dispatch refusals
@@ -2706,8 +1986,7 @@ int ga10b_submit_and_poll(struct ga10b_bringup *b,
 
     /* Zero the poll target so a post-submit non-zero read is
      * unambiguous proof the GPU wrote the payload (not residue
-     * from a prior run or from the Linux helper's pre-kexec
-     * validation). */
+     * from a prior run). */
     volatile uint32_t *poll = (volatile uint32_t *)(uintptr_t)poll_phys;
     *poll = 0;
     if (gsp_platform->cache_clean) {
@@ -2794,8 +2073,7 @@ int ga10b_submit_and_poll(struct ga10b_bringup *b,
         }
         poll_val = *poll;
         /* Mode selector lives in ga10b_channel_handoff.h so host
-         * tests can pin the exact predicate without re-encoding it
-         * (and the Linux launcher uses the same helper). */
+         * tests can pin the exact predicate without re-encoding it. */
         if (ga10b_poll_match(poll_val, expected_payload)) break;
         ga10b_dispatch_poll_delay_us();
     }
@@ -2906,7 +2184,7 @@ int ga10b_bringup_smoke_test_compute(struct ga10b_bringup *b)
 {
     /* Accept CHANNEL_OPEN (first submit) or METHOD_ACCEPTED (after a
      * prior host-family submit) — a compute smoke test is valid on a
-     * channel that's either fresh-inherited or has already passed the
+     * channel that's either freshly opened or has already passed the
      * host-family check. */
     if (!b || (b->state != GA10B_BRINGUP_CHANNEL_OPEN &&
                b->state != GA10B_BRINGUP_METHOD_ACCEPTED)) return -1;
@@ -2964,7 +2242,7 @@ int ga10b_bringup_smoke_test_compute(struct ga10b_bringup *b)
  * regime; no per-op pressure.
  *
  * Layout in the pushbuffer area (`g_handoff.pushbuf_phys`,
- * size = pushbuf_size, default 65 536 B on the helper):
+ * size = pushbuf_size):
  *
  *     +---------------------------------------------------+
  *     | op[0] launch_kernel pb (14 dwords = 56 B)         |
@@ -3004,39 +2282,11 @@ int ga10b_bringup_smoke_test_compute(struct ga10b_bringup *b)
  * take handoff + slot counter as parameters and a stub-submit
  * function pointer).
  */
-/* #844: invalidate FECS current_ctx before the first post-kexec ctxsw.
- *
- * Mirrors nvgpu's `gm20b_gr_falcon_set_current_ctx_invalid`
- * (~/slmos-ref/nvidia/nvgpu-gr-falcon-gm20b-fusa.c:672-676): write
- * `gr_fecs_current_ctx_r()` (0x00409b00) with valid=false (the whole
- * register = 0 = `gr_fecs_current_ctx_valid_false_f()`).
- *
- * Post-kexec, FECS_CURRENT_CTX holds Linux's stale inst pointer (often
- * PDB=0). On the first ctxsw, FECS SAVES that "old" context before
- * loading ours — and the save checksum-fails with ctxsw mailbox6=0x21
- * (gr_fecs_ctxsw_mailbox_value_ctxsw_checksum_mismatch_v, hw_gr_ga10b.h
- * :577). Clearing the valid bit tells FECS "there is no old context to
- * save", so the save phase is skipped and only the LOAD of our channel
- * runs. This is the canonical nvgpu recovery; SLM-OS's `fecs-forcectx`
- * did the opposite (wrote valid=TRUE), which still triggered a save. */
-static void ga10b_fecs_set_current_ctx_invalid(void)
-{
-    uint32_t before = bar0_r32(GR_FECS_CURRENT_CTX);
-    bar0_w32(GR_FECS_CURRENT_CTX, 0u);
-    gsp_platform->mb();
-    /* Runs on every v7 dispatch with IRQs masked under the dispatch
-     * lock: an unconditional UART line here (and the op dump below)
-     * cost ~146 ms per dispatch at 115200 baud (#1092). Tracing only. */
-    GA10B_DBG("[GA10B-P8-v7] FECS current_ctx invalidated: "
-              "0x%08lx -> 0x00000000 (#844 skip stale-ctx save)\n",
-              (unsigned long)before);
-}
-
 /* Internal worker — fires N v7 ops + 1 trailing semaphore release
  * through g_handoff's QMD pool + pushbuf + GPFIFO + semaphore.
  *
  * Both the existing `ga10b_dispatch_v7_pipeline` (which reads ops
- * from the inherited handoff's pipeline_ops_phys) and the new
+ * from the installed handoff's pipeline_ops_phys) and the new
  * `slm_oplib_dispatch_v7_op` path (which builds ops in C memory)
  * funnel through here. Decoupling the dispatch loop from the
  * handoff-published ops array is what enables the operator-library
@@ -3117,41 +2367,9 @@ int ga10b_dispatch_v7_pipeline_inline(struct ga10b_bringup *b,
         return -1;
     }
 
-    /* #844: canonical post-kexec ctxsw recovery (nvgpu sequence),
-     * run before the first GR submit below:
-     *   1. set_current_ctx_invalid → FECS skips SAVING the stale
-     *      current_ctx (the save checksum-fails, mb6=0x21).
-     *   2. force_ctx_reload (CHRAM 0x200) → the upcoming dispatch's
-     *      ctxsw does a fresh LOAD of our channel instead of trusting
-     *      resident state.
-     *
-     * #844 NOTE: a pre-launch all-VA tlb_invalidate(our PDB) was tried
-     * here to fix the intermittent SM mmu_nack fault (warp_esr=0x20 —
-     * the compute "hang"). It DID cut mmu_nack but re-introduced Mode-A
-     * (on_pbdma=0 GP_GET-stuck, 0→5/30, pass 83%→60%): the all-VA
-     * invalidate nukes the host's GPFIFO/pushbuffer translations too, so
-     * PBDMA's fetch is disrupted. This is the THIRD dispatch-time global
-     * GPU op (after runlist-resubmit and STOP_CTXSW) to knock the
-     * inherited channel off PBDMA — the inherited channel is fragile to
-     * any dispatch-time perturbation. Reverted; the clean minimal-
-     * perturbation path is the best (~83%). */
-    /* Only for a channel inherited from Linux (kexec). On the channel
-     * SLM-OS built (UEFI-direct, #1088) FECS holds no stale context, and
-     * the forced reload with FECS's context invalidated left the host
-     * expecting a context load after every dispatch: a GR engine reset
-     * then could not bring the channel back (#1171, jetson-nano-2
-     * 2026-11-08: the second recovery of a boot, or the first after a
-     * consumer had run, stopped with the TSG pending on the engine). */
-    if (!ga10b_bringup_handoff_is_local()) {
-        ga10b_fecs_set_current_ctx_invalid();
-        ga10b_gmmu_force_ctx_reload(&g_handoff);
-    }
-
-    /* CPU-physical → identity-mapped CPU VA on Jetson. Same
-     * contract as the v3 dispatch fields: the helper allocates
-     * these via nvmap into the IOVMM heap, where SMMU passthrough
-     * makes the CPU's view of the page numerically equal to the
-     * physical address. Holds at EL2 with the unified DRAM map. */
+    /* CPU-physical → identity-mapped CPU VA on Jetson: the cold
+     * channel allocates the pool from SLM-OS memory, which the
+     * unified DRAM map identity-maps at EL2. */
     uint8_t *pool_va =
         (uint8_t *)(uintptr_t)g_handoff.qmd_pool_phys;
     /* `ops_v7` cache-invalidate is the caller's responsibility
@@ -3212,8 +2430,9 @@ int ga10b_dispatch_v7_pipeline_inline(struct ga10b_bringup *b,
               (unsigned long)g_handoff.qmd_pool_phys);
 
     /* #788 Stage 9 instrumentation — dump each op's shader/cbuf
-     * GPU VAs to confirm whether the v7 ops the helper published
-     * point at the right SASS pool. The bisect-E SM fault at PC =
+     * GPU VAs to confirm whether the v7 ops point at the right
+     * SASS pool (written for the helper-published ops of the former
+     * kexec boot). The bisect-E SM fault at PC =
      * pushbuf_gpu_va + 0x10000 suggests op[i].shader_gpu_va is
      * being mis-set. Tracing only (`gpu debug on`): it ran on every
      * dispatch under the IRQs-off lock (#1092). */
@@ -3530,11 +2749,6 @@ int ga10b_dispatch_v7_pipeline_inline(struct ga10b_bringup *b,
                     "poll=0x%lx)\n",
                     (unsigned long)final_gp_get,
                     (unsigned long)poll_val);
-        /* #844: triage the channel-not-scheduled mode — is our channel
-         * enabled in CHRAM? on the runlist (on_pbdma/on_eng)? is the
-         * runlist submit pending? */
-        ga10b_gmmu_dump_chram_runlist(&g_handoff);
-        timer_busy_wait_us(8000u);
         uart_printf("[GA10B-P8-v7]   submit ptrs: gp_put=%lu gp_get=%lu "
                     "token=0x%lx userd_phys=0x%lx\n",
                     (unsigned long)g_handoff.initial_gp_put,
@@ -3738,215 +2952,31 @@ int ga10b_bringup_launch_kernel(struct ga10b_bringup *b)
     if (!b || (b->state != GA10B_BRINGUP_CHANNEL_OPEN &&
                b->state != GA10B_BRINGUP_METHOD_ACCEPTED)) return -1;
 
-    if (g_handoff.version < 3) {
-        uart_printf("[GA10B-P8] handoff version %lu — compute-kernel "
-                    "launch requires v3 (helper must be run with "
-                    "--preserve-for-kexec)\n",
-                    (unsigned long)g_handoff.version);
-        b->last_error_phase = 8;
-        return -1;
-    }
-
-    /* v7 per-dispatch QMD path. When the helper has populated the v7
+    /* v7 per-dispatch QMD path. When the handoff carries the v7
      * pool descriptor (version >= 7 + qmd_pool_n_slots > 0), each
      * op's QMD bytes are authored *here* per-launch into a slot of
      * the GMMU-mapped QMD pool, and the slot's GPU VA is what gets
      * fed into SEND_PCAS_A. Forces SKED to redecode each launch —
-     * workaround for the off-by-one staleness that comes from
-     * replaying byte-identical helper-baked QMDs. See
+     * workaround for the off-by-one staleness that came from
+     * replaying byte-identical pre-baked QMDs. See
      * docs/archive/plans/gpu-qmd-per-dispatch-plan.md and #558.
      *
-     * Falls through to the v5/v6 path on any v7 input that's
-     * missing or out of range. The v6 path remains the default until
-     * Phase 3 (helper-side pool allocation) lands. */
+     * Every pipeline handoff the in-tree installers write is v7
+     * (ga10b_mnist_pipeline.c, ga10b_cold_pipelines.c); a channel-only
+     * v2 handoff has nothing to launch. (The v3/v4 single-shot and
+     * v5/v6 multi-op paths served handoffs a Linux helper wrote before
+     * kexec; they went with Jetson kexec boot, #1252.) */
     if (ga10b_handoff_is_v7(&g_handoff)) {
         return ga10b_dispatch_v7_pipeline(b);
     }
-
-    /* v5/v6 multi-op pipeline path (helper-baked QMDs). When
-     * pipeline_n_ops > 0, the handoff carries an array of
-     * struct ga10b_pipeline_op describing N dispatches to run in
-     * sequence. Used by model-inference helpers (MNIST and beyond)
-     * where each op's output is the next op's input. */
-    if (g_handoff.version >= 5 && g_handoff.pipeline_n_ops > 0) {
-        if (g_handoff.pipeline_ops_phys == 0) {
-            uart_puts("[GA10B-P8] pipeline_n_ops > 0 but pipeline_ops_phys "
-                      "is zero\n");
-            b->last_error_phase = 8;
-            return -1;
-        }
-        if (g_handoff.pipeline_n_ops > GA10B_PIPELINE_MAX_OPS) {
-            uart_printf("[GA10B-P8] pipeline_n_ops=%lu exceeds "
-                        "GA10B_PIPELINE_MAX_OPS=%u — refusing to "
-                        "dispatch (handoff likely corrupt)\n",
-                        (unsigned long)g_handoff.pipeline_n_ops,
-                        (unsigned)GA10B_PIPELINE_MAX_OPS);
-            b->last_error_phase = 8;
-            return -1;
-        }
-        /* Cast assumes Jetson's identity DRAM mapping at EL2: the
-         * physical address read from the handoff is also a valid
-         * virtual address SLM-OS can dereference. Same assumption
-         * the v3 path makes for shader_phys/qmd_phys. */
-        const struct ga10b_pipeline_op *ops =
-            (const struct ga10b_pipeline_op *)
-                (uintptr_t)g_handoff.pipeline_ops_phys;
-        /* Defensive: invalidate the array's cache range before the
-         * first read. In practice this is a no-op (Linux's pre-
-         * kexec msync cleaned the page; SLM-OS hasn't touched it
-         * yet) but avoids depending on that timing for correctness
-         * if a future change re-reads the array. */
-        if (gsp_platform->cache_invalidate) {
-            gsp_platform->cache_invalidate(
-                (void *)ops,
-                (size_t)g_handoff.pipeline_n_ops * sizeof(*ops));
-        }
-        GA10B_DBG("[GA10B-P8] pipeline mode — %lu ops, "
-                  "ops_phys=0x%lx\n",
-                  (unsigned long)g_handoff.pipeline_n_ops,
-                  (unsigned long)g_handoff.pipeline_ops_phys);
-        for (uint32_t i = 0; i < g_handoff.pipeline_n_ops; i++) {
-            const struct ga10b_pipeline_op *op = &ops[i];
-            if (!ga10b_pipeline_op_is_valid(op)) {
-                uart_printf("[GA10B-P8] pipeline op %lu malformed "
-                            "(qmd=0x%lx out=0x%lx) — aborting\n",
-                            (unsigned long)(i + 1),
-                            (unsigned long)op->qmd_gpu_va,
-                            (unsigned long)op->output_phys);
-                b->last_error_phase = 8;
-                return -1;
-            }
-            /* Use the channel's semaphore as the per-op completion
-             * signal instead of polling a value cell of the kernel's
-             * output. AMPERE_COMPUTE_B's REPORT_SEMAPHORE_EXECUTE
-             * with OP=RELEASE was taken to wait for the kernel to drain and
-             * flush L2 → DRAM before writing the semaphore — so
-             * polling it gives a real "all output is in DRAM"
-             * signal. Fixes both #372 (sentinel-zero deadlock) and
-             * #390 (Conv1 truncation past 4 KB). On GA10B the release
-             * does not in fact wait for the grid (#1145; this pre-v7
-             * path is unchanged and tracked in #1344).
-             *
-             * GA10B_SEMA_PAGE_OFFSET (header) documents why the
-             * per-op sema sits 2 KB into the channel-semaphore page:
-             * the launcher's gpu_write_handoff_v6 aliases that page
-             * with op 7's logits buffer, so we need a non-overlapping
-             * offset within the same 4 KB allocation. */
-            uint64_t sema_gpu_va =
-                g_handoff.semaphore_gpu_va + GA10B_SEMA_PAGE_OFFSET;
-            uint64_t sema_phys =
-                g_handoff.semaphore_phys + GA10B_SEMA_PAGE_OFFSET;
-            GA10B_DBG("[GA10B-P8]   op[%lu/%lu] qmd=0x%lx out=0x%lx "
-                      "sema_phys=0x%lx (payload=0x%x)\n",
-                      (unsigned long)(i + 1),
-                      (unsigned long)g_handoff.pipeline_n_ops,
-                      (unsigned long)op->qmd_gpu_va,
-                      (unsigned long)op->output_phys,
-                      (unsigned long)sema_phys,
-                      (unsigned)GA10B_SEMA_RELEASE_PAYLOAD);
-            uint32_t pb_buf[GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS];
-            uint32_t pb_dwords =
-                ga10b_build_launch_kernel_with_sema_pushbuffer(
-                    pb_buf, op->qmd_gpu_va,
-                    sema_gpu_va,
-                    GA10B_SEMA_RELEASE_PAYLOAD);
-            uint64_t op_t0 = timer_get_count();
-            int rc = ga10b_submit_and_poll(b, pb_buf, pb_dwords,
-                                           sema_phys,
-                                           GA10B_SEMA_RELEASE_PAYLOAD,
-                                           8, "GA10B-P8");
-            g_last_pipeline_op_ticks[i] = timer_get_count() - op_t0;
-            if (rc < 0) {
-                g_last_pipeline_n_ops = 0;
-                uart_printf("[GA10B-P8] pipeline op %lu failed (rc=%d) "
-                            "— aborting chain\n",
-                            (unsigned long)(i + 1), rc);
-                return rc;
-            }
-        }
-        g_last_pipeline_n_ops = g_handoff.pipeline_n_ops;
-        GA10B_DBG("[GA10B-P8] pipeline complete — %lu ops fired\n",
-                  (unsigned long)g_handoff.pipeline_n_ops);
-        return 0;
-    }
-
-    /* Single-shot path (v3/v4). */
-    if (g_handoff.qmd_gpu_va == 0 || g_handoff.output_phys == 0) {
-        uart_puts("[GA10B-P8] handoff missing qmd_gpu_va/output_phys\n");
-        b->last_error_phase = 8;
-        return -1;
-    }
-
-    uart_puts("[GA10B-P8] compute-kernel launch — dispatching pre-"
-              "uploaded QMD\n");
-    uart_printf("[GA10B-P8]   qmd_gpu_va=0x%lx  output_phys=0x%lx\n",
-                (unsigned long)g_handoff.qmd_gpu_va,
-                (unsigned long)g_handoff.output_phys);
-
-    /* Build the launch pushbuffer. The builder is pure logic so host
-     * tests pin its bit layout; see host-tools/gsp-harness tests.
-     *
-     * The shader (uploaded pre-kexec by the Linux helper) stores the
-     * payload via STG.E to a VA that maps to output_phys on the CPU
-     * side — that's the poll target. Unlike the host-family and
-     * COMPUTE_B SEMAPHORE_RELEASE paths (which point PBDMA at
-     * semaphore_phys), the QMD path drives the SMs through the
-     * shader code; the "side effect" is whatever the shader
-     * writes. */
-    uint32_t pb_buf[GA10B_LAUNCH_KERNEL_PB_DWORDS];
-    uint32_t pb_dwords = ga10b_build_launch_kernel_pushbuffer(
-        pb_buf, g_handoff.qmd_gpu_va);
-
-    /* v4 handoffs carry a per-kernel expected payload; v3 handoffs
-     * (and v4 handoffs with expected_payload==0) fall back to the
-     * write_cafe constant so existing flows keep working. Predicate
-     * lives in the shared header so host-test can pin the exact
-     * selection rule without re-encoding it. */
-    uint32_t expected = ga10b_pick_launch_payload(&g_handoff,
-                                                  GA10B_SMOKETEST_SEM_PAYLOAD);
-    uart_printf("[GA10B-P8]   expected_payload=0x%lx (handoff v%lu)\n",
-                (unsigned long)expected,
+    uart_printf("[GA10B-P8] handoff v%lu has no v7 pipeline to launch\n",
                 (unsigned long)g_handoff.version);
-
-    return ga10b_submit_and_poll(b, pb_buf, pb_dwords,
-                                 g_handoff.output_phys, expected,
-                                 8, "GA10B-P8");
+    b->last_error_phase = 8;
+    return -1;
 }
 
-int ga10b_bringup_run(struct ga10b_bringup *b)
-{
-    int rc;
-
-    rc = ga10b_bringup_prepare(b);
-    if (rc < 0) return rc;
-
-    rc = ga10b_bringup_acr(b);
-    if (rc < 0) { b->state = GA10B_BRINGUP_FAILED; return rc; }
-
-    rc = ga10b_bringup_fecs(b);
-    if (rc < 0) { b->state = GA10B_BRINGUP_FAILED; return rc; }
-
-    rc = ga10b_bringup_gpccs(b);
-    if (rc < 0) { b->state = GA10B_BRINGUP_FAILED; return rc; }
-
-    rc = ga10b_bringup_pmu(b);
-    if (rc < 0) { b->state = GA10B_BRINGUP_FAILED; return rc; }
-
-    rc = ga10b_bringup_address_space(b);
-    if (rc < 0) { b->state = GA10B_BRINGUP_FAILED; return rc; }
-
-    rc = ga10b_bringup_channel(b);
-    if (rc < 0) { b->state = GA10B_BRINGUP_FAILED; return rc; }
-
-    rc = ga10b_bringup_smoke_test(b);
-    if (rc < 0) { b->state = GA10B_BRINGUP_FAILED; return rc; }
-
-    uart_puts("[GA10B] bringup complete — channel open, method accepted\n");
-    return 0;
-}
-
-/* Sanity ceiling on the v6 input buffer. The launcher allocates a
- * page (4 KB) for MNIST today; cap at 1 MB so a corrupted handoff
+/* Sanity ceiling on the input buffer. The MNIST pipeline uses a
+ * page (4 KB); cap at 1 MB so a corrupted handoff
  * with bogus input_buf_size can't authorize a multi-megabyte memcpy
  * into wherever input_buf_phys points. Real models will need this
  * raised, but a hard ceiling beats trusting an arbitrary 32-bit
@@ -3993,8 +3023,8 @@ int ga10b_bringup_set_input_fill(struct ga10b_bringup *b,
 
     /* Use byte-granular memcpy rather than uint32_t* stores: avoids
      * an unaligned-pointer assumption on `input_buf_phys` (the
-     * launcher aligns to 4096, but a malformed handoff could break
-     * it). On AArch64 with SCTLR.A=1 a misaligned uint32_t store
+     * MNIST pipeline page-aligns it, but a malformed handoff could
+     * break it). On AArch64 with SCTLR.A=1 a misaligned uint32_t store
      * would fault — memcpy is alignment-safe. */
     uint8_t *dst = (uint8_t *)(uintptr_t)g_handoff.input_buf_phys;
     for (uint32_t i = 0u; i < n_floats; i++) {
@@ -4033,8 +3063,8 @@ int ga10b_bringup_read_pipeline_output(struct ga10b_bringup *b,
      * 8 in their prefix, but indexing as v6 across a v7 array reads
      * from inside an earlier op's tail (op[N-1] under v6 stride lands
      * inside op[(N-1)*3/10] under v7 stride for the MNIST 8-op
-     * shape). The helper sets v7 `expected_payload = 0` and `flags
-     * = 0` per op, so the bogus v6-cast read of `ops[7].output_phys`
+     * shape). v7 ops carry `expected_payload = 0` and `flags = 0`,
+     * so the bogus v6-cast read of `ops[7].output_phys`
      * returns 0 and this function returned -1 even when v7 dispatch
      * succeeded. Discovered via #710. */
     uint64_t last_output_phys;

@@ -23,7 +23,7 @@
  * tens of ns on Cortex-A78AE.
  *
  * Reading RNDR requires PSTATE.RNG access. Available at EL2 (Jetson's
- * runtime EL post-kexec) without HCR_EL2.{RW,E2H} requirements; the
+ * runtime EL) without HCR_EL2.{RW,E2H} requirements; the
  * Pi 5 path is uninteresting because A76 doesn't have FEAT_RNG.
  */
 

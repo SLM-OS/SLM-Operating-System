@@ -117,7 +117,7 @@
 /* ---- MMIO accessors ----
  *
  * The pre-read DSB matches the Tegra convention used by uart_tegra.c
- * for LSR polling (see "UART LSR Read After Kexec" in the root
+ * for LSR polling (see "UART LSR Barrier" in the root
  * CLAUDE.md). Without it, a speculatively-issued earlier load can be
  * satisfied from a stale buffer and return the wrong value — this
  * matters for the SHRD_MBOX FULL bit polled here, which is the same
@@ -264,25 +264,23 @@ int camrtc_init(void)
 {
     if (g_initialised) return 0;
 
-    /* Re-engage RCE before talking HSP-VM. Linux's kexec
-     * `.shutdown` callback for `tegra-camera-rtcpu` does the
-     * inverse of this: sends `CAMRTC_HSP_BYE` to RCE, then calls
-     * `tegra_camrtc_poweroff` which asserts `RESET_RCE_ALL` and
-     * disables the rce clocks (cached at
-     * `~/slmos-ref/tegra-l4t/l4t-tegra-camera-rtcpu.c:893,1402`). After
-     * kexec, R5 stops executing (clock-gated) even though
-     * `R5_CTRL_0.FWLOADDONE` stays set. SLM-OS's HELLO writes to
-     * SM[0] then sit forever because the HSP-VM ISR isn't running.
+    /* Re-engage RCE before talking HSP-VM: mirror
+     * `tegra_camrtc_poweron` (RCE clocks on, reset deasserted), which
+     * restarts the firmware in place from its DRAM carveout with no
+     * FW reload. Without it a clock-gated R5 leaves SLM-OS's HELLO
+     * writes to SM[0] sitting forever, because the HSP-VM ISR isn't
+     * running, even though `R5_CTRL_0.FWLOADDONE` is set.
      *
-     * Mirroring `tegra_camrtc_poweron` (RCE clocks on, reset
-     * deasserted) restarts the firmware in place — no FW reload
-     * needed because the RCE carveout in DRAM is preserved across
-     * kexec. Verified live on jetson-nano-1: after this sequence
-     * the firmware prints its boot line ("Camera-FW on
-     * t234-rce-safe ready") on the shared console and the HELLO
-     * + PROTOCOL + RESUME handshake completes. Each MRQ is
-     * idempotent, so the cost on a healthy RCE is one BPMP
-     * round-trip per call. */
+     * Found on the former kexec boot (#438; removed, #1252): Linux's
+     * `.shutdown` callback for `tegra-camera-rtcpu` sent
+     * `CAMRTC_HSP_BYE`, then `tegra_camrtc_poweroff` asserted
+     * `RESET_RCE_ALL` and disabled the rce clocks (cached at
+     * `~/slmos-ref/tegra-l4t/l4t-tegra-camera-rtcpu.c:893,1402`).
+     * Verified live on jetson-nano-1 then: after this sequence the
+     * firmware printed its boot line ("Camera-FW on t234-rce-safe
+     * ready") and the HELLO + PROTOCOL + RESUME handshake completed.
+     * Each MRQ is idempotent, so the cost on a healthy RCE is one
+     * BPMP round-trip per call. */
     int rc = bpmp_clk_enable(TEGRA234_CLK_RCE_CPU_NIC);
     if (rc != 0) {
         WARN("camrtc: bpmp_clk_enable(RCE_CPU_NIC) rc=%d", rc);
@@ -348,8 +346,8 @@ int camrtc_init(void)
     uint32_t request = camrtc_msg_pack(CAMRTC_HSP_HELLO, cookie);
 
     /* Drain any stale RX message before posting our request. The
-     * pre-handshake state from kexec usually has FULL clear, but
-     * defensively clear it anyway. */
+     * pre-handshake state usually has FULL clear, but defensively
+     * clear it anyway. */
     uint32_t rx_pre = mmio_read32(g_vm_rx_addr);
     if ((rx_pre & HSP_SM_SHRD_MBOX_FULL) != 0u) {
         INFO("camrtc: stale RX 0x%x cleared before HELLO",
@@ -634,8 +632,8 @@ int camrtc_diag_dump(void)
  *  1. RCE only accepts CH_SETUP IOVAs inside its compiled-in VM1
  *     aperture 0xA0000000..0xC0000000 (per
  *     `~/slmos-ref/tegra-l4t/l4t-binding-nvidia-tegra194-rce.txt:51-53`).
- *     With SMMU translation disabled by Linux pre-kexec, RCE sees
- *     physical addresses directly, so the region must be a
+ *     RCE's accesses are not SMMU-translated (see camrtc.h), so it
+ *     sees physical addresses directly, so the region must be a
  *     physical page in that aperture.
  *  2. AP↔RCE coherency: cacheable kernel-linear mappings at
  *     0xA0000000 didn't propagate AP writes to DRAM in time for
@@ -968,7 +966,7 @@ int camrtc_ch_setup_capture_control(void)
 
     /* Memory barrier: make sure all the TLV writes are visible
      * before RCE reads the region. RCE accesses physical memory
-     * through the (post-kexec, bypass) SMMU, so a DSB is sufficient
+     * through the SMMU in bypass, so a DSB is sufficient
      * — no cache maintenance needed here because PMM pages are in
      * the cacheable kernel mapping and Tegra234 CCPLEX shares
      * coherent fabric with RCE for system DRAM. */

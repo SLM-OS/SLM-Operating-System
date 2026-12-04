@@ -145,7 +145,7 @@ static int imx219_power_on_hw(void)
     /* Step 2a: force PH.06 (cam_reset) and PCC.03 (cam_i2cmux_sel)
      * pinmux registers to GPIO mode. Linux's pinctrl framework
      * handles this transparently when the kernel boots; after
-     * runtime suspend or kexec the state may revert. Without bit 10
+     * runtime suspend or a firmware hand-off the state may revert. Without bit 10
      * (GPIO_SFIO_SEL) cleared, the GPIO controller's OUTPUT_VALUE
      * writes are silently ignored — the pad stays routed to its
      * default SFIO peripheral (UART4_CTS for PH.06, SPI2_CS0 for
@@ -174,9 +174,8 @@ static int imx219_power_on_hw(void)
 
     /* Step 3: XCLR low, then high. Linux's imx219_power_off drives the
      * reset GPIO to 0, so its imx219_power_on always starts from XCLR
-     * low, with XCLK enabled before the 0 -> 1 edge. After kexec Linux
-     * has left it low; after a UEFI-direct boot PH.06 comes out of SFIO
-     * mode at an unknown level, so drive it low first (XCLK already
+     * low, with XCLK enabled before the 0 -> 1 edge. After a UEFI-direct
+     * boot PH.06 comes out of SFIO mode at an unknown level, so drive it low first (XCLK already
      * running) to give the sensor the same clean edge. */
     rc = gpio_tegra_drive_output(&gpio_tegra_cam_reset, 0);
     if (rc != 0) {
@@ -205,8 +204,9 @@ static int imx219_power_on_hw(void)
      * until slm.camera.imx219_session_reset. Otherwise
      * tegra_i2c_cam_bring_up picks the path: after a UEFI-direct boot
      * it re-runs the cold bring-up (clock parent and rate, reset
-     * pulse) rather than touch an unclocked controller; on kexec it is
-     * tegra_i2c_init alone (tested on QEMU, tegra_i2c_bring_up_ops).
+     * pulse) rather than touch an unclocked controller; on a non-UEFI
+     * boot (QEMU DIRECT) it is tegra_i2c_init alone (tested on QEMU,
+     * tegra_i2c_bring_up_ops).
      * scripts/check-cam-i2c-cold-order.py checks this wiring. */
     rc = imx219_cam_bus_check();
     if (rc != 0) {
@@ -392,7 +392,8 @@ void imx219_test_override_bring_up_rc(int rc)
  * (i2c_tegra_cold.c) chooses the path: after a UEFI-direct boot the
  * controller is unclocked, so it runs the BPMP cold bring-up, which
  * reaches tegra_i2c_init only once BPMP reports the clock on and the
- * reset released; on kexec it is tegra_i2c_init alone. Its codes keep
+ * reset released; on a non-UEFI boot (QEMU DIRECT) it is
+ * tegra_i2c_init alone. Its codes keep
  * tegra_i2c_init's split (-1..-3 and the TEGRA_I2C_COLD_ERR_* codes
  * before any controller MMIO, -4 after), which
  * imx219_cam_bus_rc_from_init maps to NOT_POWERED and BUS_WEDGED.

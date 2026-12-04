@@ -4,10 +4,10 @@
  * and the per-kind store that lets every pipeline kind share that one
  * channel.
  *
- * After a UEFI-direct boot there are no Linux helpers, so nothing has
- * staged the pipelines scripts/gpu-kernel-sched-mlp.c and
- * scripts/gpu-kernel-eviction-qnet.c build before kexec. This module
- * builds the same buffers, cbufs and op chains kernel-side, in the VM
+ * After a UEFI-direct boot there are no Linux helpers. This module
+ * builds the buffers, cbufs and op chains that
+ * scripts/gpu-kernel-sched-mlp.c and scripts/gpu-kernel-eviction-qnet.c
+ * built on Linux (the Linux GPU helpers, removed with Jetson kexec boot (#1252); line references are to them at 2d6d4d01) kernel-side, in the VM
  * of the channel ga10b_cold_run() creates (the MNIST pipeline,
  * ga10b_mnist_pipeline.h, lives there too). Each kind gets its own
  * handoff: the same channel fields, its own pipeline fields and
@@ -20,8 +20,7 @@
  *     Op 7        AddBias    + bias[42], no ReLU      -> logits[42]
  *
  *   EVICTION_QNET (kind 2), gpu-kernel-eviction-qnet.c, 9 ops over a
- *   batch of B = 64 rows (the helper's --batch default; slmos-kexec
- *   passes no --batch):
+ *   batch of B = 64 rows (the helper's --batch default):
  *     Op 0/2/4/6  GEMM       x[B,K] W[K,N]   K,N = 27,64 / 64,32 /
  *                                                  32,16 / 16,1
  *     Op 1/3/5    Add+ReLU   + bias[N]

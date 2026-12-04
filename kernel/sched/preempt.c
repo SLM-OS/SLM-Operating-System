@@ -167,8 +167,8 @@ void maybe_arm_resched_trampoline_on(struct trap_frame *tf,
      * IRQs on the primary right after timer_init() (#1198; before
      * that, the `msr daifclr, #0xf` at the tail of mmu_enable did it
      * from vmm_init()), long before scheduler_init() runs. Any IRQ
-     * delivered in that window (a pending xudc IRQ 198 inherited from
-     * Linux is the canonical trigger on Jetson) takes the el1_irq
+     * delivered in that window (found on the former Jetson kexec boot
+     * with a pending xudc IRQ 198 left by Linux, #750) takes the el1_irq
      * vector path, which under
      * SECONDARY_PREEMPT calls `bl maybe_arm_resched_trampoline`.
      * Without this guard, the original `if (!reschedule_pending[cpu])`
@@ -177,10 +177,10 @@ void maybe_arm_resched_trampoline_on(struct trap_frame *tf,
      * BL31's RAS handler catches and powers off the core.
      *
      * The window is real on every ARM64 platform that takes IRQs
-     * before scheduler_init — Jetson is the one that exercises it
-     * because Linux leaves xudc enabled across kexec. Pi 5 boots
-     * via VC firmware and clears the GIC distributor, so it never
-     * hits this case in practice; the guard is still a no-cost
+     * before scheduler_init. It was hit on Jetson when Linux left xudc
+     * enabled across the former kexec boot; Pi 5 boots via VC firmware
+     * and clears the GIC distributor, so it never hits this case in
+     * practice; the guard is still a no-cost
      * structural fix everywhere.
      *
      * No reschedule can be pending pre-preempt_init by construction,

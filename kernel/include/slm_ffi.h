@@ -1209,11 +1209,9 @@ bool eviction_active_policy_has_gpu_backend(void);
 int slm_gpu_get_info(RustGpuInfo *info);
 
 /*
- * Run the pre-loaded MNIST GPU pipeline. Requires a v5 channel
- * handoff to be present in DRAM (set up by
- * scripts/gpu-kernel-mnist.c --preserve-for-kexec pre-kexec) and
- * for the channel to have been inherited (lazy-initialised on
- * first call: nvgpu inherit + nvgpu channel run automatically).
+ * Run the pre-loaded MNIST GPU pipeline. Requires the MNIST handoff
+ * the GPU cold bring-up installs after a UEFI-direct boot
+ * (ga10b_cold.c step 12).
  *
  * `logits_bytes_out` must point at a 40-byte buffer that receives
  * the final op's output (10 fp32 values, little-endian). The
@@ -1223,8 +1221,8 @@ int slm_gpu_get_info(RustGpuInfo *info);
  * kernel modules with FP enabled) interpret as fp32. The argmax
  * helper below provides FP-free predicted-class extraction.
  *
- * Returns 0 on success; negative rc on failure (no v5 handoff,
- * channel inherit failed, dispatch timed out, etc.). On non-Jetson
+ * Returns 0 on success; negative rc on failure (no MNIST handoff,
+ * channel bring-up failed, dispatch timed out, etc.). On non-Jetson
  * platforms returns -1 unconditionally.
  */
 int slm_gpu_run_mnist(void *logits_bytes_out);
@@ -1236,7 +1234,7 @@ int slm_gpu_run_mnist(void *logits_bytes_out);
  * GA10B_PIPELINE_KIND_SCHED_MLP, GA10B_PIPELINE_KIND_EVICTION_QNET,
  * ...). The caller chooses which pre-uploaded pipeline to dispatch;
  * SLM-OS routes to the matching handoff via the kind discriminator
- * the helpers stamp into DRAM.
+ * the cold pipeline builders set.
  *
  * The kind-named entry points above (slm_gpu_run_mnist,
  * slm_gpu_run_sched_inference) are 1-line shims for backward
@@ -1284,8 +1282,7 @@ int slm_fp32_argmax(const void *logits_bytes, uint32_t n_logits);
  * at runtime. Pairs with slm_gpu_run_mnist() — call this first to
  * swap in a different image, then call run_mnist() to classify it.
  *
- * Requires a v6 channel handoff (`scripts/gpu-kernel-mnist.c`
- * --preserve-for-kexec writes one when v6 is enabled). The buffer is
+ * Requires the MNIST handoff from the GPU cold bring-up. The buffer is
  * cache-cleaned after the write so the GPU sees the fresh tensor on
  * the next dispatch.
  *
@@ -1295,7 +1292,7 @@ int slm_fp32_argmax(const void *logits_bytes, uint32_t n_logits);
  * `input_buf_size`.
  *
  * Returns 0 on success, or on Jetson:
- *   -1 = no v6 handoff loaded (input_buf_phys == 0)
+ *   -1 = no input buffer (input_buf_phys == 0)
  *   -2 = cap exceeds input_buf_size
  *   -3 = NULL bytes pointer
  * On non-Jetson platforms returns -1 unconditionally.
@@ -1312,7 +1309,7 @@ int slm_gpu_set_mnist_input(const void *bytes, size_t cap);
  * `n_floats` must be ≤ input_buf_size / 4 (3,136 / 4 = 784 for the
  * MNIST pipeline). Cache-clean is issued after the fill.
  *
- * Returns 0 on success, negative rc on failure (no v6 handoff,
+ * Returns 0 on success, negative rc on failure (no input buffer,
  * n_floats too large, etc.). On non-Jetson platforms returns -1.
  */
 int slm_gpu_set_mnist_input_fill(uint32_t value_bits, uint32_t n_floats);
@@ -1321,19 +1318,19 @@ int slm_gpu_set_mnist_input_fill(uint32_t value_bits, uint32_t n_floats);
  * Sched-MLP dispatch — PR-3 of docs/design/gpu-policy-models.md.
  *
  * Runs the AI scheduler MLP forward pass on GA10B by dispatching
- * the 8-op pipeline staged by `scripts/gpu-kernel-sched-mlp.c`
- * (handoff tagged `pipeline_kind == GA10B_PIPELINE_KIND_SCHED_MLP`,
- * so it can coexist in DRAM with an MNIST handoff from the same
- * kexec generation). One-shot semantic: caller passes the fp32
+ * the 8-op pipeline the GPU cold bring-up builds
+ * (ga10b_cold_pipelines.c; handoff tagged
+ * `pipeline_kind == GA10B_PIPELINE_KIND_SCHED_MLP`, stored next to
+ * the MNIST handoff on the same channel). One-shot semantic: caller passes the fp32
  * feature vector in `state_bytes` (length `state_bytes_len`,
  * typically 432 = AI_STATE_DIM × 4), the engine writes the input
- * into the v6 handoff's input buffer, fires the pipeline, and
+ * into the handoff's input buffer, fires the pipeline, and
  * fills `logits_bytes_out` with 168 bytes (42 fp32 logits =
  * AI_SCHED_N_ACTIONS on Jetson). Caller does argmax + decode.
  *
  * Returns 0 on success, negative rc on failure:
- *   -1  bad pointer or no v6 handoff present
- *   -2  state_bytes_len exceeds the v6 handoff's input buffer cap
+ *   -1  bad pointer or no pipeline with an input buffer
+ *   -2  state_bytes_len exceeds the handoff's input buffer cap
  *   -3  internal set_input error (kind mismatch in handoff)
  * On non-Jetson platforms returns -1.
  */
@@ -1376,14 +1373,14 @@ void slm_gpu_sched_dispatch_timing(struct slm_gpu_sched_timing *out);
  * Eviction-MLP dispatch — PR-6 of docs/design/gpu-policy-models.md.
  *
  * Runs the page-eviction MLP forward pass on GA10B by dispatching
- * the 9-op pipeline staged by `scripts/gpu-kernel-eviction-qnet.c`
- * (handoff tagged `pipeline_kind == GA10B_PIPELINE_KIND_EVICTION_QNET`,
- * so it can coexist in DRAM with MNIST and sched-MLP handoffs from
- * the same kexec generation). One call scores a whole `select_victim`
+ * the 9-op pipeline the GPU cold bring-up builds
+ * (ga10b_cold_pipelines.c; handoff tagged
+ * `pipeline_kind == GA10B_PIPELINE_KIND_EVICTION_QNET`, stored next to
+ * the MNIST and sched-MLP handoffs on the same channel). One call scores a whole `select_victim`
  * candidate set (#1020): caller passes `n_rows` rows of
  * SLM_EVICTION_FEATURE_DIM (27) fp32 features in `features`
  * (row-major, `n_rows × 27` floats), the engine writes them into the
- * v6 handoff's input buffer, fires the pipeline once, and fills
+ * handoff's input buffer, fires the pipeline once, and fills
  * `scores_out` with `n_rows` fp32 scores in [0, 1] (the sigmoid
  * output of the final layer), in row order. Caller ranks candidates
  * by these scores. The producer stages a fixed batch (`--batch`,
@@ -1393,7 +1390,7 @@ void slm_gpu_sched_dispatch_timing(struct slm_gpu_sched_timing *out);
  * Returns 0 on success (all `n_rows` scores written), negative rc on
  * failure (`scores_out` contents unspecified):
  *   -1  bad pointer, n_rows == 0 or > SLM_EVICTION_BATCH_MAX_ROWS,
- *       no v6 handoff present (`gpu use eviction on` accepted but no
+ *       no pipeline with an input buffer (`gpu use eviction on` accepted but no
  *       producer ran), rate-limited, or try-lock contended by another
  *       GPU dispatch
  *   SLM_GPU_ERR_INPUT_TOO_LARGE  n_rows exceeds the rows the producer
@@ -1413,8 +1410,8 @@ void slm_gpu_sched_dispatch_timing(struct slm_gpu_sched_timing *out);
  * The first successful dispatch after boot logs
  * "[INFO] eviction GPU fastpath dispatching". */
 #define SLM_EVICTION_FEATURE_DIM     27u
-/* Sanity cap on one request; the producer's staged batch (<= 256
- * rows, see scripts/gpu-kernel-eviction-qnet.c) is the real limit. */
+/* Sanity cap on one request; the pipeline's batch (64 rows, see
+ * ga10b_cold_pipelines.h) is the real limit. */
 #define SLM_EVICTION_BATCH_MAX_ROWS  4096u
 int slm_gpu_run_eviction_batch(const float *features, size_t n_rows,
                                float *scores_out);
@@ -1486,24 +1483,6 @@ bool slm_gpu_dispatch_breaker_is_tripped(void);
  * that include slm_ffi.h can't reach them by accident. The unit
  * tests in `kernel/tests/test_gpu_dispatch_breaker.c` include the
  * test header directly. (PR #555 round-3 review.) */
-
-/*
- * Return the physical address of the staged `slm_gpu_handoff_v1_t`
- * page, or 0 if no page is staged. Consumed by the Rust runtime's
- * GPU SLM backend (`runtime/src/inference/gpu_slm.rs`).
- *
- * M6.A scaffolding stub: the real implementation in M6.A-2 will look
- * up the address staged by the pre-kexec L4T loader
- * (`scripts/slm-gpu-bringup.c`). Until that lands, the default weak
- * implementation in `slm_ffi.c` returns 0 and the Rust side falls
- * through to CPU.
- *
- * The returned page (when non-zero) is mapped read-only and contains
- * exactly one `slm_gpu_handoff_v1_t` followed by `op_count`
- * consecutive `slm_gpu_op_desc_t` entries — see
- * `kernel/include/gpu_handoff.h`.
- */
-uint64_t slm_gpu_get_handoff_phys(void);
 
 /*
  * Print GPU status to UART (called from Rust shell command).
@@ -1678,16 +1657,16 @@ extern int slm_runtime_get_tier(uint32_t op_kind);
  *   eps_bits     IEEE 754 FP32 bit pattern for the normalization
  *                epsilon — see RMSNORM cbuf doc in operator_dispatch.h
  *
- * The shim copies CPU input + gamma into the helper-staged GPU
+ * The shim copies CPU input + gamma into the operator library's GPU
  * scratch slots, fires `slm_oplib_dispatch(SLM_GPU_OP_RMSNORM,
- * SIMT, FP16)` through the inherited GA10B channel, then copies
+ * SIMT, FP16)` through the cold GA10B channel, then copies
  * the GPU output back to `out_cpu_out`.
  *
  * Returns 0 on success, SLM_GPU_ERR_CHANNEL_DOWN when the cold
  * channel is turning dispatchers away (a program past its deadline, a
  * recovery in progress or a failed one, #1171), -1 on:
- *   - `nvgpu inherit / channel / oplib stage` not yet run (no
- *     handoff, or shader_size below OPLIB_POOL_MIN_BYTES)
+ *   - the operator library not attached to the cold channel (no
+ *     `nvgpu cold`, or its staging failed)
  *   - row dims that don't fit in a 64 KB scratch slot
  *   - GPU dispatch failure (timeout, gr_exception, etc.)
  * Every slm_runtime_dispatch_*_simt below and slm_runtime_stage_weight
@@ -1713,12 +1692,12 @@ extern int slm_runtime_oplib_scratch_read(uint32_t slot, void *dst, uint32_t byt
 
 /*
  * W2: stage `len` bytes of CPU-resident weight data into the GPU
- * weights pool published by gpu-channel-helper's --weights-pool-size
- * flag. Returns 0 on success and writes the assigned GPU VA into
+ * weights pool `nvgpu oplib wpool <MB>` sizes on the cold channel.
+ * Returns 0 on success and writes the assigned GPU VA into
  * `*out_gpu_va`; returns -1 (with `*out_gpu_va` left untouched) if:
  *   - any pointer is NULL or `len` is zero,
- *   - no v8 handoff is staged (pool size == 0 — common on QEMU and
- *     when the helper was launched without --weights-pool-size),
+ *   - no weights pool exists (pool size == 0: QEMU, Pi 5, or no
+ *     `nvgpu oplib wpool` on this boot),
  *   - the bump allocator is exhausted,
  *   - the per-page GMMU walk that resolves CPU-writable phys for
  *     each destination page fails.

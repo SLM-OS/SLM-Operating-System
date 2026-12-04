@@ -2,8 +2,7 @@
  * xusb_t234_padctl.h - Tegra234 XUSB pad controller: register map and
  * pure value helpers for the UEFI-direct cold bring-up (#1084).
  *
- * After a kexec from Linux the pads are already programmed; after a
- * UEFI-direct boot the firmware's XhciControllerDxe has powered them
+ * After a UEFI-direct boot the firmware's XhciControllerDxe has powered them
  * down again in its ExitBootServices handler. The cold bring-up in
  * xusb_t234_cold.c reprograms them with the sequence NVIDIA's own UEFI
  * driver uses on silicon:

@@ -345,14 +345,14 @@ extern "C" {
     ///
     /// `logits_bytes_out` must point at 40 bytes; on success the buffer
     /// is filled with 10 little-endian fp32 logits. Returns 0 on success,
-    /// negative rc on failure (no v5 handoff, dispatch timed out, etc.).
+    /// negative rc on failure (no MNIST pipeline, dispatch timed out, etc.).
     /// On non-Jetson platforms returns -1.
     pub fn slm_gpu_run_mnist(logits_bytes_out: *mut u8) -> i32;
 
     /// Write user-supplied input bytes into the GPU's MNIST input
     /// buffer. Pairs with `slm_gpu_run_mnist`. `cap` must be ≤ the
-    /// v6 handoff's `input_buf_size`. Returns 0 on success, negative
-    /// rc on failure (-1 = no v6 handoff, -2 = cap too large, -3 =
+    /// handoff's `input_buf_size`. Returns 0 on success, negative
+    /// rc on failure (-1 = no input buffer, -2 = cap too large, -3 =
     /// NULL bytes pointer). On non-Jetson platforms returns -1.
     pub fn slm_gpu_set_mnist_input(bytes: *const u8, cap: usize) -> i32;
 

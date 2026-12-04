@@ -640,7 +640,7 @@ static void *efi_stub_abort_wipe(void)
  * .reloc section and the kernel is not position-independent — linker
  * symbols, function-pointer tables, smp_boot.S literals and the
  * identity-mapped page tables all assume PA == link address, exactly
- * as the kexec path provides. Copying the image to the link address
+ * as QEMU's -kernel load provides. Copying the image to the link address
  * restores that invariant for the whole kernel at once.
  */
 void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
@@ -881,8 +881,9 @@ void *efi_stub_entry(efi_handle_t handle, efi_system_table_t *sys_table,
      * to install (and no way to report it: ConOut is gone after a
      * successful ExitBootServices), so the EL1 case is a silent skip.
      *
-     * Kexec path doesn't pass through here (it jumps straight to
-     * real_start with x1 = 0), so this change is UEFI-direct only.
+     * A direct load (QEMU -kernel) doesn't pass through here (it
+     * jumps straight to real_start with x1 = 0), so this change is
+     * UEFI-direct only.
      */
     {
         extern uint8_t jetson_early_vbar_el2[2048];

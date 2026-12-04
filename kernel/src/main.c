@@ -22,9 +22,6 @@
 #include "gpu.h"
 #include "shell.h"
 #include "dtb.h"
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-#include "../gpu/nvidia/ga10b_handoff_reserve.h"
-#endif
 #if !defined(PLATFORM_X86_64)
 #include "hailo_trace.h"
 #endif
@@ -100,6 +97,55 @@ static void print_memory_info(void)
                 RAM_SIZE / (1024 * 1024));
 }
 
+/*
+ * Print the boot banner (build version, stamp and sha).
+ */
+static void print_boot_banner(void)
+{
+    uart_puts("\n");
+    uart_puts("========================================\n");
+    uart_puts("  SLM-OS v" SLMOS_VERSION
+              " build " SLMOS_BUILD_STAMP
+              " (" SLMOS_BUILD_SHA ")\n");
+    uart_puts("  Small Language Model Operating System\n");
+    uart_puts("========================================\n\n");
+}
+
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+/*
+ * Refuse a Jetson entry that is not UEFI-direct (#1252, ADR 0018).
+ *
+ * Jetson boots UEFI-direct only; the drivers bring their hardware up
+ * from cold on that assumption and no longer carry a path for state
+ * another OS left behind. Called from kernel_main right after
+ * uart_init(), before dtb_parse and every other init stage. Up to here
+ * only boot.S, CLREX/SEVL/WFE, the watchdog disable and uart_init() have
+ * run. On refusal: the banner (so the build sha is on the console), one
+ * line, then DAIF masked and WFE forever. No PSCI call, no reset, no
+ * other MMIO. `make check-jetson-entry-order` checks the call's place in
+ * kernel_main.
+ */
+static void jetson_refuse_unsupported_entry(void)
+{
+    if (boot_entry_supported(slmos_boot_source)) {
+        return;
+    }
+    print_boot_banner();
+    if (slmos_boot_source == BOOT_SOURCE_DIRECT) {
+        uart_puts("unsupported entry: Jetson boots UEFI-direct only "
+                  "(boot source: direct load); halting\n");
+    } else {
+        uart_printf("unsupported entry: Jetson boots UEFI-direct only "
+                    "(boot source: unknown %u); halting\n",
+                    (unsigned)slmos_boot_source);
+    }
+    __asm__ volatile("msr daifset, #0xf\n\tisb" ::: "memory");
+    for (;;) {
+        __asm__ volatile("wfe" ::: "memory");
+    }
+}
+#endif
+
 /* ============================================================================
  * Main Task
  * ============================================================================ */
@@ -143,27 +189,14 @@ volatile uint32_t slmos_efi_prereloc_decision = SLMOS_PRERELOC_DECISION_NONE;
 void kernel_main(void *dtb)
 {
     slmos_ts_kernel_entry = slmos_read_counter();
-#if defined(PLATFORM_JETSON_ORIN_NANO) && defined(JETSON_REBOOT_CHECKPOINT)
-    /*
-     * CHECKPOINT TEST: Trigger immediate reboot via PSCI.
-     * If the Jetson reboots back to Linux, the kernel reached kernel_main().
-     * Enable by adding -DJETSON_REBOOT_CHECKPOINT to CFLAGS.
-     */
-    {
-        register uint64_t x0 __asm__("x0") = 0x84000009;  /* PSCI SYSTEM_RESET */
-        __asm__ volatile("smc #0" : "+r"(x0) :: "memory");
-        while(1) __asm__ volatile("wfi");
-    }
-#endif
-
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     /*
-     * After kexec, the ARM64 exclusive monitor and event flags may be in
-     * undefined states. Clear them before using any spinlocks.
+     * The exclusive monitor and the event register hold whatever the
+     * firmware that ran before SLM-OS left in them. Clear them before
+     * any spinlock is used (cheap and CPU-local; added on the former
+     * kexec boot, where Linux left them in use):
      * - CLREX clears the exclusive monitor (prevents stale exclusive access)
      * - SEVL sets event locally (ensures first WFE in spinlock doesn't hang)
-     *
-     * This is safe to do even in UEFI context.
      */
     __asm__ volatile(
         "clrex\n"       /* Clear exclusive monitor */
@@ -173,16 +206,14 @@ void kernel_main(void *dtb)
     );
 
     /*
-     * Disable hardware watchdog timer.
+     * Disable the hardware watchdog timer (Tegra WDT).
      *
-     * Linux starts a hardware watchdog (Tegra WDT) with a 120-second
-     * timeout. After kexec, the watchdog continues running and will
-     * reset the system unless disabled. Do this early — before any
-     * time-consuming initialization like SMP boot.
-     *
-     * Linux starts a watchdog with a 120 second timeout. After kexec, the
-     * watchdog continues running and will reset the system unless disabled.
-     * We must do this BEFORE any time-consuming initialization.
+     * SLM-OS does not service the Tegra WDT, so one left running by an
+     * earlier boot stage would reset the board. Linux, for example,
+     * arms it with a 120-second timeout. Disable it before any
+     * time-consuming initialization like SMP boot, and before the
+     * unsupported-entry refusal below, so that a refused entry (such as
+     * a kexec from Linux) stays halted instead of being reset.
      */
     {
         volatile uint32_t *wdt_unlock = (volatile uint32_t *)(WDT_BASE + WDT_UNLOCK);
@@ -209,8 +240,8 @@ void kernel_main(void *dtb)
      * - USB-serial adapter connected to 40-pin header pins 8/10 (UARTA)
      * - BPMP clock enable for UARTA (handled below)
      *
-     * See docs/jetson-tcu.md for notes on why TCU (USB-C debug) doesn't work
-     * after kexec - it requires SPE firmware cooperation.
+     * See docs/jetson-tcu.md for notes on the TCU (USB-C debug) console,
+     * which depends on SPE firmware cooperation.
      */
 #define JETSON_EARLY_UART_TEST 0  /* Disabled - testing uart_init */
 
@@ -240,6 +271,12 @@ void kernel_main(void *dtb)
 
     /* Initialize UART for debug output */
     uart_init();
+
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    /* UEFI-direct is the only supported Jetson entry: refuse any other
+     * before the first init stage (#1252). */
+    jetson_refuse_unsupported_entry();
+#endif
 
     /* Parse Device Tree (must be done early, before using platform values) */
     fdt_info_t fdt_info = {0};
@@ -296,13 +333,7 @@ void kernel_main(void *dtb)
 #endif
 
     /* Banner */
-    uart_puts("\n");
-    uart_puts("========================================\n");
-    uart_puts("  SLM-OS v" SLMOS_VERSION
-              " build " SLMOS_BUILD_STAMP
-              " (" SLMOS_BUILD_SHA ")\n");
-    uart_puts("  Small Language Model Operating System\n");
-    uart_puts("========================================\n\n");
+    print_boot_banner();
 
     INFO("Boot successful");
     INFO("Boot source: %s",
@@ -407,12 +438,12 @@ void kernel_main(void *dtb)
      * On Tegra234 (Jetson Orin) the SCF L4 cache (4 MiB, 16-way, 8
      * slices — Orin TRM §5.2.1.2.1) sits between CCPLEX and DRAM
      * and isn't enumerated by CLIDR_EL1, so explicit set/way
-     * maintenance can't reach it. After kexec it still holds
-     * Linux's dirty data for the addresses we're about to use as
-     * free-list block heads. With MMU off + SCTLR.C=0, pmm_init's
-     * pointer writes go directly to DRAM as Device-nGnRnE; once
-     * mmu_enable later activates the data cache, the next load
-     * fills L1 from L4's stale shadow, clobbering our free-list
+     * maintenance can't reach it. It can hold dirty data left by
+     * earlier boot software for the addresses we're about to use as
+     * free-list block heads (seen after kexec from Linux, #608). With MMU
+     * off + SCTLR.C=0, pmm_init's pointer writes go directly to DRAM as
+     * Device-nGnRnE; once mmu_enable later activates the data cache, the
+     * next load fills L1 from L4's stale shadow, clobbering our free-list
      * pointers and producing the order-19 page fault from #608.
      *
      * Running pmm_init AFTER mmu_enable routes the pointer writes
@@ -438,30 +469,6 @@ void kernel_main(void *dtb)
      * timer are set up below.
      */
     __asm__ volatile("msr daifclr, #0xc\n\tisb" ::: "memory");  /* D + A */
-
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-    /* #788 root-cause fix: register the kexec'd nvgpu channel's
-     * inst block as a PMM user-reserve BEFORE pmm_init publishes
-     * pages. The MMU is up (vmm_init just ran) so reading the GPU
-     * BAR0 MMIO and the inst-block DRAM page is safe. The reservation
-     * feeds into the same /memreserve/ carve path firmware DTB entries
-     * use, so kernel allocations naturally steer around the channel's
-     * pages and the post-kexec wedge (inst block clobbered with
-     * SLM-OS kernel code or model bytes — see PR #797 diagnostic)
-     * doesn't fire. Safe to call on non-kexec boots: the function
-     * early-returns when FECS_CURRENT_CTX is zero / target=0 / a
-     * poisoned-MMIO pattern.
-     *
-     * #1207: first write back and invalidate the GPU L2. Dirty lines
-     * nvgpu left for buffers it freed before the kexec would otherwise
-     * be written back by SLM-OS's first L2 flush, after pmm_init, over
-     * pages the PMM owns by then (zeroed free-list heads, then the
-     * "free list is empty but its count is N" halt). This must stay
-     * before pmm_init; test_l2_flush_early_called_before_pmm_init in
-     * host-tools/gsp-harness/test_ga10b_bringup.c checks the order. */
-    (void)ga10b_kexec_l2_flush_early();
-    ga10b_kexec_handoff_register_reserves();
-#endif
 
     /* Check the model files the EFI stub read and keep their pages out
      * of the buddy allocator (ADR 0002). Empty on every other boot path. */
@@ -500,7 +507,7 @@ void kernel_main(void *dtb)
      * network and USB drivers) runs with IRQs unmasked as before. The
      * periodic tick is not running yet (timer_start is called from
      * scheduler_start). An interrupt left pending by the previous
-     * owner (Linux's xudc IRQ 198 after a Jetson kexec, #750) is taken
+     * owner (#750 was Linux's xudc IRQ 198 on the old Jetson kexec path) is taken
      * here, still before preempt_init, and maybe_arm_resched_trampoline
      * keeps its NULL guard for that case.
      */
@@ -753,14 +760,13 @@ void kernel_main(void *dtb)
     /* Best-effort BPMP bring-up. #25 Step 2 ported edk2-nvidia's
      * BPMP IPC client to SLM-OS (kernel/drivers/bpmp/{hsp,ivc,mrq,
      * bpmp}.c); the handshake re-synchronises Sync → Ack → Established
-     * on a channel Linux may have left mid-transaction. Failure is
-     * non-fatal — the slmos-kexec helper still pre-holds GPU + USB
-     * clocks via /sys/kernel/debug/bpmp, so the rest of boot works
-     * without an SLM-OS-driven BPMP. A working bpmp unblocks PCIe
-     * Step 3 (replay MRQ_UPHY/MRQ_CLK/MRQ_RESET for pex2_c8).
+     * on a channel an earlier owner may have left mid-transaction.
+     * Failure is non-fatal for the boot, but every cold bring-up below
+     * (EMC floor, fan, cam_i2c, PCIe C8, GA10B) needs BPMP, so they are
+     * then skipped or fail and their hardware stays unavailable.
      *
-     * The diagnostic BOOT_0 read still confirms the kexec helper
-     * ungated the GPU clocks. */
+     * The diagnostic BOOT_0 read below shows whether the GPU is
+     * clocked at this point. */
     {
         int bpmp_rc = bpmp_init();
         INFO("BPMP init: rc=%d", bpmp_rc);
@@ -772,21 +778,20 @@ void kernel_main(void *dtb)
              * for a 3199 MHz floor now; an MRQ_CLK rate would be put
              * back to 204 MHz by its next recompute (#1161). The rate
              * is checked after every boot step and BPMP request, and by
-             * the fan task after boot (emc_hold.h). */
-            if (responding && boot_source_is_uefi()) {
+             * the fan task after boot (emc_hold.h). Every Jetson boot
+             * that gets here is UEFI-direct (the entry refusal above). */
+            if (responding) {
                 emc_hold_boot_begin();
             }
-            /* Nothing else drives the fan on either boot path (#1105):
-             * UEFI leaves PWM3 unclocked, Linux disables it on the way
-             * out of kexec. The control task starts with the others. */
+            /* Nothing else drives the fan (#1105): UEFI leaves PWM3
+             * unclocked. The control task starts with the others. */
             (void)tegra_fan_init();
             emc_hold_boot_step("tegra_fan_init");
         }
         /* UEFI leaves the camera I2C controller (I2C3, 0x03180000)
-         * unclocked, so SLM-OS clocks it here; after kexec Linux has
-         * already clocked it and the hook skips (#1235). The hook
-         * decides (cold bring-up only with BPMP up on a UEFI-direct boot)
-         * and is tested on QEMU. A failure leaves the bus unpowered and
+         * unclocked, so SLM-OS clocks it here (#1235). The hook
+         * decides (cold bring-up only with BPMP up on a UEFI-direct boot;
+         * QEMU DIRECT boots skip) and is tested on QEMU. A failure leaves the bus unpowered and
          * the camera unavailable; the boot goes on. */
         int cam_i2c_rc = tegra_i2c_cam_boot_hook(bpmp_rc);
         if (cam_i2c_rc != TEGRA_I2C_CAM_HOOK_SKIPPED) {
@@ -801,8 +806,8 @@ void kernel_main(void *dtb)
         /* UEFI tears PCIe C8 (the RTL8168 RJ45) down at ExitBootServices;
          * SLM-OS brings it up from cold here: power, vpcie3v3, REFCLK,
          * link, bus 1, BARs, MSI-X (#25). The hook runs the cold
-         * bring-up only on a UEFI-direct boot with BPMP up; after kexec
-         * C8 stays off until a shell command powers it. A failure
+         * bring-up only on a UEFI-direct boot with BPMP up (QEMU DIRECT
+         * boots skip). A failure
          * leaves the RJ45 unavailable; the boot goes on. */
         int c8_rc = tegra_pcie_c8_boot_hook(bpmp_rc);
         if (c8_rc != TEGRA_PCIE_C8_HOOK_SKIPPED) {
@@ -829,13 +834,12 @@ void kernel_main(void *dtb)
         jetson_gsp_platform_install();
         emc_hold_boot_step("gsp_platform_install");
         /* GA10B does not use the discrete-Ampere GSP-RM stack that
-         * gsp_init() drives (#579). After kexec, compute inherits
-         * Linux's GPU state lazily (slm_ffi.c ensure_bringup). After a
-         * UEFI-direct boot nothing has initialised the GPU, so bring
-         * it up from cold here (#1088): power, ACR, LS PMU, FECS/GPCCS,
-         * golden context and an SLM-OS-created channel. A failure
-         * leaves inference on the CPU. */
-        if (boot_source_is_uefi()) {
+         * gsp_init() drives (#579). After a UEFI-direct boot (the only
+         * Jetson entry, see the refusal above) nothing has initialised
+         * the GPU, so bring it up from cold here (#1088): power, ACR,
+         * LS PMU, FECS/GPCCS, golden context and an SLM-OS-created
+         * channel. A failure leaves inference on the CPU. */
+        {
             /* One step at a time so the EMC rate is checked after each
              * (#1161); ga10b_cold_run resumes after the last step done. */
             int cold_rc = 0;
@@ -927,12 +931,11 @@ void kernel_main(void *dtb)
 #elif defined(PLATFORM_JETSON_ORIN_NANO)
     {
         /*
-         * Jetson networking rides on USB CDC-ECM, not native PCIe
-         * Ethernet. The first probe at boot is expected to no-op on
-         * kexec boots (xHCI defers enumeration until the user re-
-         * plugs — see #309) and succeed cleanly on direct-boot cases.
-         * Either way, `net_poll()` retries `cdc_ecm_probe_and_register`
-         * on every tick until the class driver binds.
+         * USB networking (usb0) rides on USB CDC-ECM. The first probe
+         * at boot binds when xHCI enumeration has already found the
+         * gadget; otherwise `net_poll()` retries
+         * `cdc_ecm_probe_and_register` on every tick until the class
+         * driver binds.
          */
         extern int cdc_ecm_probe_and_register(void);
         (void)cdc_ecm_probe_and_register();
@@ -941,8 +944,8 @@ void kernel_main(void *dtb)
     /* ---- #25 C4: RJ45 (RTL8168 on PCIe C8) boot decision ----
      * Runs after the C8 bring-up hook (after bpmp_init). Only a
      * UEFI-direct boot with BPMP up and C8 powered may register the
-     * RTL8168 driver; a kexec boot is refused before any power query,
-     * and every refusal prints one "rj45:" line and makes no C8
+     * RTL8168 driver; a boot that is not UEFI-direct (QEMU DIRECT) is
+     * refused before any power query, and every refusal prints one "rj45:" line and makes no C8
      * access (pcie_c8_guard.h; decision table in test_c8_guard.c). */
     {
         if (pcie_c8_nic_boot_hook(bpmp_is_available()) == PCIE_C8_OK) {

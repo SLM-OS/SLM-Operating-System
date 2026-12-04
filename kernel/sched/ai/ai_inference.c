@@ -20,10 +20,10 @@
 
 /* PR-3 of gpu-policy-models.md: GPU dispatch path. The MLP forward
  * pass routes through `slm_gpu_run_sched_inference` when no runtime
- * model is active, the `gpu use sched on` toggle is set, AND a v6
+ * model is active, the `gpu use sched on` toggle is set, AND a
  * handoff with `pipeline_kind == GA10B_PIPELINE_KIND_SCHED_MLP` is
- * present in DRAM (typically published by
- * `scripts/gpu-kernel-sched-mlp.c` pre-kexec). On any error the path
+ * installed (built by the GPU cold bring-up, ga10b_cold_pipelines.c,
+ * after a UEFI-direct boot). On any error the path
  * falls back to the CPU NEON forward below — the scheduler always gets
  * a valid logits vector. */
 #include "gpu_consumer.h"
@@ -282,8 +282,9 @@ void ai_mlp_forward_logits(const float state[AI_STATE_DIM],
      *
      * Cost on jetson-nano-2 (2026-10-31, `sched stats`): 0.23 ms per
      * GPU-served pass with IRQs masked, of which ~0.15 ms is the 8 ops
-     * themselves. The first call also inherits the channel (~2.8 ms
-     * in all), then g_sched_bringup state is reused. At most one pass
+     * themselves. The first call also attaches the channel (~2.8 ms
+     * in all; measured on the former kexec boot), then g_sched_bringup
+     * state is reused. At most one pass
      * per 50 ms is GPU-served; the rest of a task-create burst gets
      * -1 and runs on CPU NEON. The toggle is a deliberate
      * operator-intent flag, not a perf default. */

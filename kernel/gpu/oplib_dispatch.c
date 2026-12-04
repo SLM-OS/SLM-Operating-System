@@ -31,7 +31,8 @@
 /* Populate CUDA's builtin-dim slot at cbuf[0][0x00..0x14] with the
  * blockDim and gridDim values. Mirrors the
  * gpu_write_builtin_dims() pattern documented in
- * scripts/gpu-launch-common.h:
+ * scripts/gpu-launch-common.h (a Linux GPU helper, removed with Jetson
+ * kexec boot, #1252):
  *
  *   [0x00] blockDim.x  uint32_t    [0x0C] gridDim.x   uint32_t
  *   [0x04] blockDim.y  uint32_t    [0x10] gridDim.y   uint32_t
@@ -104,66 +105,52 @@ int slm_oplib_prepare_dispatch(uint32_t op_kind,
      *    the SASS via cbuf[0] reads at offsets 0x160 onward — see
      *    operator_dispatch.h::OPERATOR_CBUF0_BASE.
      *
-     *    If the inherited handoff has a pre-staged cbuf
-     *    (helper allocated `cbuf_*` fields in the channel's GMMU
-     *    pre-kexec), use it directly. The cbuf is reused serially
-     *    across dispatches — slm_oplib_dispatch polls the trailing
-     *    semaphore before returning, so two dispatches can't race
-     *    on the cbuf bytes.
-     *
-     *    Otherwise: the cbuf `oplib_pool` allocated at staging time. */
+     *    The cbuf is the one `oplib_pool` allocated at staging time.
+     *    It is reused serially across dispatches — slm_oplib_dispatch
+     *    polls the trailing semaphore before returning, so two
+     *    dispatches can't race on the cbuf bytes. */
     uint64_t cbuf_va = 0;
     uint64_t cbuf_phys = 0;
     void    *cbuf_cpu = NULL;
     {
-        const struct ga10b_channel_handoff *hp = ga10b_bringup_handoff();
-        if (hp != NULL && hp->cbuf_gpu_va != 0 && hp->cbuf_phys != 0) {
-            cbuf_va  = hp->cbuf_gpu_va;
-            cbuf_phys = hp->cbuf_phys;
-            cbuf_cpu = (void *)(uintptr_t)hp->cbuf_phys;
-        } else {
-            /* #832 path: fall back to `oplib_pool`'s pre-allocated
-             * cbuf — populated during `oplib_pool_stage_to_gpu` (so
-             * `nvgpu oplib stage` must have run first). Avoids the
-             * old per-dispatch `ga10b_gmmu_alloc`, which leaked a page
-             * per dispatch and allocated under the dispatch lock. */
-            uint64_t pool_cbuf_va  = oplib_pool_cbuf_gpu_va();
-            uint64_t pool_cbuf_phys = oplib_pool_cbuf_phys();
-            if (pool_cbuf_va != 0 && pool_cbuf_phys != 0) {
-                cbuf_va   = pool_cbuf_va;
-                cbuf_phys = pool_cbuf_phys;
-                cbuf_cpu  = (void *)(uintptr_t)pool_cbuf_phys;
-            } else if (ga10b_bringup_handoff_is_local()) {
-                /* SLM-OS-built channel (#1092): its page tables are a
-                 * ga10b_vm, which the ga10b_gmmu.c mapper must not
-                 * write (#1090). The cbuf comes only from the pool
-                 * oplib_cold_attach staged. Logged once: W-series
-                 * callers run this under the IRQs-off dispatch lock
-                 * (#1037), and fall back to the CPU on every call. */
-                static bool warned;
-                if (!warned) {
-                    warned = true;
-                    uart_printf("[oplib-dispatch] no staged cbuf on the "
-                                "SLM-OS channel (oplib_cold_attach %s)\n",
-                                oplib_cold_active() ? "staging failed"
-                                                    : "not run");
-                }
-                return -1;
-            } else {
-                /* The pool is staged, or the SASS lookup above would have
-                 * missed, so its cbuf failed at staging, and re-staging
-                 * returns early without retrying it. Callers hold the
-                 * IRQs-off dispatch lock, so don't allocate here, and log
-                 * once. */
-                static bool warned_cbuf;
-                if (!warned_cbuf) {
-                    warned_cbuf = true;
-                    uart_printf("[oplib-dispatch] no cbuf: staging didn't "
-                                "get one, so ops stay on the CPU until "
-                                "reboot\n");
-                }
-                return -1;
+        /* #832 path: `oplib_pool`'s pre-allocated cbuf — populated
+         * during the pool staging (oplib_cold_attach). Avoids the
+         * old per-dispatch GMMU allocation, which leaked a page per
+         * dispatch and allocated under the dispatch lock. */
+        uint64_t pool_cbuf_va  = oplib_pool_cbuf_gpu_va();
+        uint64_t pool_cbuf_phys = oplib_pool_cbuf_phys();
+        if (pool_cbuf_va != 0 && pool_cbuf_phys != 0) {
+            cbuf_va   = pool_cbuf_va;
+            cbuf_phys = pool_cbuf_phys;
+            cbuf_cpu  = (void *)(uintptr_t)pool_cbuf_phys;
+        } else if (ga10b_bringup_handoff_is_local()) {
+            /* SLM-OS-built channel (#1092): the cbuf comes only
+             * from the pool oplib_cold_attach staged. Logged once: W-series
+             * callers run this under the IRQs-off dispatch lock
+             * (#1037), and fall back to the CPU on every call. */
+            static bool warned;
+            if (!warned) {
+                warned = true;
+                uart_printf("[oplib-dispatch] no staged cbuf on the "
+                            "SLM-OS channel (oplib_cold_attach %s)\n",
+                            oplib_cold_active() ? "staging failed"
+                                                : "not run");
             }
+            return -1;
+        } else {
+            /* The pool is staged, or the SASS lookup above would have
+             * missed, so its cbuf failed at staging, and re-staging
+             * returns early without retrying it. Callers hold the
+             * IRQs-off dispatch lock, so don't allocate here, and log
+             * once. */
+            static bool warned_cbuf;
+            if (!warned_cbuf) {
+                warned_cbuf = true;
+                uart_printf("[oplib-dispatch] no cbuf: staging didn't "
+                            "get one, so ops stay on the CPU until "
+                            "reboot\n");
+            }
+            return -1;
         }
     }
 
@@ -270,14 +257,15 @@ int slm_oplib_dispatch(struct ga10b_bringup *b,
     /* Build a single-element v7 ops array on the stack. The
      * dispatcher's per-op validity check
      * (`ga10b_pipeline_op_is_valid`) requires `qmd_gpu_va != 0` and
-     * `output_phys != 0` — those fields are MNIST helper-published
-     * sentinels that the v7 dispatch loop body doesn't actually use
-     * (the QMD slot is picked by `ga10b_qmd_pool_prepare`; the
-     * trailing semaphore is the only completion signal). Set them
-     * to a non-zero placeholder that the validity check passes.
-     * The QMD pool's GPU VA is always non-zero in v7 mode and is
-     * conveniently available — using it makes the placeholder
-     * obvious in dispatch logs ("qmd matches pool base"). */
+     * `output_phys != 0`. Those per-op fields are filled by the
+     * pipeline builders (MNIST, sched, eviction) but the v7 dispatch
+     * loop body doesn't use them (the QMD slot is picked by
+     * `ga10b_qmd_pool_prepare`; the trailing semaphore is the only
+     * completion signal). Set them to a non-zero placeholder that
+     * the validity check passes. The QMD pool's GPU VA is non-zero
+     * on the cold channel's v7 handoff (oplib_cold_attach gives a
+     * channel-only handoff a pool) and makes the placeholder obvious
+     * in dispatch logs ("qmd matches pool base"). */
     const struct ga10b_channel_handoff *h = ga10b_bringup_handoff();
     if (h == NULL || h->qmd_pool_gpu_va == 0) {
         /* Defensive: the inline dispatcher would still fail later
