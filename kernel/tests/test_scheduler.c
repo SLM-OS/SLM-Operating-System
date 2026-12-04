@@ -2359,9 +2359,10 @@ static void test_task_slot_reuse_under_switch(void)
  *
  * Further limits:
  *   - CPU 0 is not covered. pdm_c excludes it by construction, and in every
- *     capture taken for #1263 (Pi 5, Jetson UEFI-direct and kexec, QEMU;
- *     about 25,000 wake-ups of pdm_a and pdm_b) no unpinned wake-up landed
- *     on CPU 0. The flag check has never run on CPU 0.
+ *     capture taken for #1263 (Pi 5, Jetson UEFI-direct and the former
+ *     kexec boot, QEMU; about 25,000 wake-ups of pdm_a and pdm_b) no
+ *     unpinned wake-up landed on CPU 0. The flag check has never run on
+ *     CPU 0.
  *   - irq_save() masks IRQ only. In a PI5_FIQ_TIMER build (default off) the
  *     tick is an FIQ, so the pair read is not atomic there; schedule() uses
  *     sched_irq_save() for that case and this test does not.

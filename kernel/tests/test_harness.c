@@ -255,6 +255,8 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_emc_hold);
     /* PCIe C8 / RJ45 power guard and boot decision (#25): every platform. */
     RUN_SUITE(test_suite_c8_guard);
+    /* Jetson UEFI-only entry decision (#1252): every platform. */
+    RUN_SUITE(test_suite_boot_entry);
     RUN_SUITE(test_suite_rtl8168_ring);   /* #25, pure, every platform */
     RUN_SUITE(test_suite_rtl8168_hw);     /* #25, fake MMIO, every platform */
     /* GA10B ACR LS blob builders (#1088): pure, every platform. */

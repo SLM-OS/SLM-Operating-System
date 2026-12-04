@@ -663,7 +663,8 @@ static void test_nv_architecture_constants(void)
 /*
  * Test: GPU stub driver is used on Jetson (not nvidia MMIO probe).
  *
- * Regression for: Phase 5 Jetson kexec crash (syndrome 0x92000410).
+ * Regression for: the Phase 5 Jetson crash (syndrome 0x92000410), found
+ * on the former kexec boot path.
  * The nvidia driver's nv_gpu_probe() reads GPU_BASE (0x17000000),
  * which is CBB-protected. This test verifies the stub driver is active
  * by checking the driver name.
@@ -685,8 +686,8 @@ static void test_gpu_jetson_uses_stub_driver(void)
 /*
  * Test: Spinlock acquire/release works on Jetson.
  *
- * Regression for: Phase 5 Jetson kexec crash (originally used barrier-only
- * spinlocks) and issue #166 (hardware spinlocks needed post-MMU for SMP).
+ * Regression for: the Phase 5 Jetson crash found on the former kexec boot
+ * path (originally used barrier-only spinlocks) and issue #166 (hardware spinlocks needed post-MMU for SMP).
  * Post-MMU Jetson now uses real LDAXR/STXR via `spinlock_hw_enabled`.
  */
 static void test_spinlock_safe_on_jetson(void)
@@ -700,23 +701,26 @@ static void test_spinlock_safe_on_jetson(void)
 }
 
 /* ============================================================================
- * Regression Tests: Jetson kexec boot fixes (April 2026)
+ * Regression Tests: Jetson boot fixes (April 2026)
  *
- * Three issues were discovered when booting SLM-OS via kexec on the Jetson
- * Orin Nano with stock JetPack L4T 36.4.4:
+ * Three issues were found in April 2026 when SLM-OS was booted via kexec
+ * from stock JetPack L4T 36.4.4 on the Jetson Orin Nano. Jetson now boots
+ * UEFI-direct only (#1252); the first two fixes stay as boot invariants:
  *
  * 1. Stale interrupts crash during BSS clear (boot.S DAIF masking)
  * 2. UART LSR reads garble serial output (DSB barrier needed)
- * 3. GPU RAS error from stale DMA (Linux-side GPU suspend, not testable here)
+ * 3. GPU RAS error from stale DMA (#9; a Linux-side GPU suspend before
+ *    kexec, gone with that path, never testable here)
  * ============================================================================ */
 
 /*
  * Test: DAIF is masked before kernel_main entry.
  *
- * Regression for: Stale Linux interrupts crashing SLM-OS during BSS clear.
- * After kexec, Linux timers and peripheral interrupts remain pending. Without
- * DAIF masking, these fire before exception vectors are installed, causing an
- * unpredictable crash. boot.S now masks DAIF as the first instruction at
+ * Regression for: stale interrupts crashing SLM-OS during BSS clear, found
+ * after a kexec from Linux, which left its timer and peripheral interrupts
+ * pending. Any loader can leave interrupts pending; without DAIF masking
+ * they fire before exception vectors are installed, causing an
+ * unpredictable crash. boot.S masks DAIF as the first instruction at
  * primary_cpu. By the time kernel_main runs, all exceptions must be masked.
  */
 static void test_daif_masked_at_boot(void)
@@ -729,7 +733,7 @@ static void test_daif_masked_at_boot(void)
      * They get unmasked later during scheduler start, but during tests
      * (which run before the scheduler), they may or may not be masked
      * depending on test ordering. Verify at minimum that we CAN read DAIF
-     * without crashing (proves the register access works after kexec). */
+     * without crashing (proves the register access works at boot). */
     uint64_t daif;
     __asm__ volatile("mrs %0, daif" : "=r"(daif));
 
@@ -743,7 +747,8 @@ static void test_daif_masked_at_boot(void)
 /*
  * Test: UART output works without garbling after initialization.
  *
- * Regression for: UARTC LSR reads returning stale data after kexec.
+ * Regression for: UARTC LSR reads returning stale data, found after a kexec
+ * boot.
  * Without DSB barriers, speculative MMIO reads to LSR return cached/stale
  * values, causing uart_putc to write THR when the TX FIFO is full. This
  * garbles serial output. The fix adds DSB SY before each LSR read.
@@ -847,13 +852,14 @@ static void test_slm_gpu_run_mnist_returns_negative_off_jetson(void)
 {
     /* On non-Jetson the FFI is a stub returning -1. The kernel test
      * kernel runs on QEMU_VIRT, so this is the always-active path
-     * here. (Jetson-side coverage is in scripts/gpu-kernel-mnist
-     * hardware tests.) */
+     * here. (Jetson-side coverage is the MNIST pipeline on the cold
+     * channel, `nvgpu cold check` on hardware.) */
     uint8_t logits_bytes[40] = {0};
 #ifdef PLATFORM_JETSON_ORIN_NANO
-    /* On Jetson the FFI walks inherit + channel; without a real
-     * v5 handoff in DRAM that fails. Just assert the call returns
-     * a negative rc rather than crashing. */
+    /* On Jetson the FFI runs the MNIST pipeline on the cold channel
+     * when the UEFI-direct bring-up has one, so this negative-rc
+     * expectation fails there (known failure, #1271); without a
+     * channel the call returns a negative rc rather than crashing. */
     int rc = slm_gpu_run_mnist(logits_bytes);
     TEST_ASSERT_TRUE(rc < 0);
 #else
@@ -905,7 +911,7 @@ int test_suite_gpu(void)
     RUN_TEST(test_gpu_jetson_uses_stub_driver);
     RUN_TEST(test_spinlock_safe_on_jetson);
 
-    /* Regression tests: Jetson kexec boot fixes */
+    /* Regression tests: Jetson boot fixes */
     RUN_TEST(test_daif_masked_at_boot);
     RUN_TEST(test_uart_output_no_hang);
 

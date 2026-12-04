@@ -2,7 +2,7 @@
 # The 14 blob_autoload tests (#1274) no longer reach the card and are off the list. The
 # eviction selftest (#1275) failed only when those tests had activated the card's MLP blob;
 # it passes now and is off the list (#1275 stays open for the selftest's own isolation).
-# Format and rules: see known-failures-jetson-1109.txt.
+# Format and rules: see known-failures-jetson.txt.
 test_builtin_commands_grouped_and_sorted	#1269
 test_every_command_has_help_entry	#1268
 test_timer_irq_is_physical	#1267

@@ -398,7 +398,7 @@ static void print_launch_path(const char *test, int rc, int gpu_rc,
 
 /*
  * --gpu auto is the default, and where the session lands depends on the
- * boot (#1231). With no SLM-OS-built channel (kexec, QEMU) it is the
+ * boot (#1231). With no SLM-OS-built channel (QEMU, Pi 5, x86-64) it is the
  * per-op tier table. On a Jetson UEFI-direct boot the cold channel is
  * there, so `slm launch` builds a GPU program from the program fixture
  * (#1327) and the session must be on the program path, with the banner
@@ -448,7 +448,7 @@ static void test_slm_launch_rejects_bad_gpu_and_threads(void)
 }
 
 /*
- * --gpu on needs a GPU program (#1231). With no channel (kexec, QEMU)
+ * --gpu on needs a GPU program (#1231). With no channel (QEMU, Pi 5, x86-64)
  * there is nothing to run one on: the launch fails, names the
  * UEFI-direct requirement, and leaves no session. On a Jetson UEFI-direct
  * boot the cold channel is there and the program fixture (#1327) is

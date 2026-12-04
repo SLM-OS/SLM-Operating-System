@@ -242,8 +242,9 @@ static void test_buddy_address_calculation(void)
  * out of one larger block. With free single pages already on the order-0
  * list the allocator hands those out first: no split, and nothing to
  * merge with when they are freed (their buddies are in use). A Jetson
- * kexec boot has about a hundred such pages, left by the carve-outs for
- * the GPU state it inherits, so both proofs failed on every Jetson kexec
+ * kexec boot (a path removed in #1252) had about a hundred such pages,
+ * left by the carve-outs for the GPU state it inherited, so both proofs
+ * failed on every Jetson kexec
  * suite boot (#1109, #1207). They passed in QEMU (none), on Pi 5 (one)
  * and after a Jetson UEFI-direct boot.
  *
@@ -402,9 +403,10 @@ static void test_recursive_coalescing(void)
 }
 
 /*
- * The state the two tests above meet after a Jetson kexec boot (#1109,
- * #1207): free single pages on the order-0 list whose buddies are in
- * use. The reserve carve-outs leave about a hundred of them there; QEMU
+ * The state the two tests above met after a Jetson kexec boot (#1109,
+ * #1207; that path was removed in #1252): free single pages on the
+ * order-0 list whose buddies are in use. The reserve carve-outs left
+ * about a hundred of them there, and any future carve-out can again; QEMU
  * has none, so the tests never saw them. Make eight: take a
  * 16-page block and free its even pages one by one (each odd buddy stays
  * allocated, so none of them merges).
@@ -432,7 +434,7 @@ static void lone_free_pages_release(void *block)
 
 /*
  * Test: the coalescing proof holds with free single pages on the order-0
- * list (the Jetson kexec state; regression test for the #1109 failures
+ * list (the former Jetson kexec state; regression test for the #1109 failures
  * of test_coalesce_enables_larger_allocation).
  */
 static void test_coalesce_with_lone_free_pages(void)
@@ -1319,9 +1321,10 @@ static void test_ncmem_overflow_rejected(void)
  * DTB blob reservation (#1244)
  *
  * The PMM carves the DTB blob's own range out of every region and checks at
- * init that no free block overlaps it. On Jetson kexec the loader puts the
- * blob in the first free pages after the kernel image, where the heap
- * starts; on Pi 5 the firmware puts it in low RAM, also inside the heap.
+ * init that no free block overlaps it. Under the former Jetson kexec loader
+ * (#1244) the blob sat in the first free pages after the kernel image,
+ * where the heap starts; on Pi 5 the firmware puts it in low RAM, also
+ * inside the heap.
  * ============================================================================ */
 
 static void test_dtb_reserve_range_page_aligns(void)
@@ -1353,7 +1356,7 @@ static void test_dtb_reserve_range_page_aligns(void)
     TEST_ASSERT_FALSE(pmm_dtb_reserve_range(0x1000, 16, NULL));
 }
 
-/* The kexec layout of #1244: blob starts below the (64 KB aligned) end of
+/* The layout the former Jetson kexec loader produced (#1244): blob starts below the (64 KB aligned) end of
  * the image and runs about 950 KB into the heap. */
 static void test_carve_dtb_straddling_heap_start(void)
 {
@@ -1391,8 +1394,8 @@ static void test_collect_reserves_includes_live_dtb(void)
 }
 
 /* No free block overlaps the live blob (fails on a kernel without the
- * reservation wherever the loader put the blob inside the heap: Jetson
- * kexec, Pi 5). */
+ * reservation wherever the loader put the blob inside the heap, as Pi 5's
+ * firmware does and the former Jetson kexec loader did). */
 static void test_no_free_block_overlaps_live_dtb(void)
 {
     uint64_t addr, size;
@@ -1558,8 +1561,8 @@ static void test_carve_null_output_returns_zero(void)
  *
  * `pmm_user_reserve_add` registers a (phys, size) range that PMM init
  * carves out of every region added to the buddy allocator. The
- * production caller is `ga10b_kexec_handoff_register_reserves` in
- * the Jetson early-boot path; these unit tests cover the API shape
+ * production caller is `boot_models.c` (the UEFI-delivered model pages,
+ * ADR 0002); these unit tests cover the API shape
  * (count tracking, reset, full-table behaviour) so a regression
  * shows up in QEMU `make test` before it can break the Jetson
  * boot path.

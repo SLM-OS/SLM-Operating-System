@@ -1570,9 +1570,15 @@ mod gpu_load_message_tests {
         assert!(gpu_load_message(1, 1, false).is_none());
     }
 
+    /// No pool and no GPU program (QEMU, Pi 5, x86-64, or a UEFI-direct
+    /// boot whose cold bring-up failed): the forward path stays on CPU.
+    /// The assertions kept from the deleted kexec_reports_per_op_staging.
     #[test]
     fn no_pool_no_program_says_cpu() {
         let m = text(gpu_load_message(0, 1, false));
+        assert!(m.contains("stays on CPU"), "{m}");
+        let m = text(gpu_load_message(0, 300, false));
+        assert!(m.contains("no weights pool and no GPU program"), "{m}");
         assert!(m.contains("stays on CPU"), "{m}");
     }
 

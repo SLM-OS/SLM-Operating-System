@@ -1170,8 +1170,8 @@ static void test_vfs_is_read_only(void)
 
 /*
  * The boot's own model table and /boot/models mount (#1231). A UEFI-direct
- * boot whose stub read models has both; kexec, QEMU and a UEFI boot with no
- * model files have neither. The tests below replace the table with
+ * boot whose stub read models has both; QEMU -kernel, Pi 5, x86-64 and a
+ * UEFI boot with no model files have neither. The tests below replace the table with
  * fixtures. The suite saves the boot's state before any test runs
  * (live_models_save). The two no-models tests restore it themselves. For
  * the vfs and `slm load` tests, whose vfs_teardown leaves the table empty,

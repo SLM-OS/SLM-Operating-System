@@ -2,13 +2,14 @@
  * test_ga10b_mnist_pipeline.c - MNIST GPU pipeline built on an
  * SLM-OS-made channel (#1088).
  *
- * Expected values are written out from scripts/gpu-kernel-mnist.c
- * (cbuf layouts :396-718, buffer sizes :298-385, v7 ops :890-922) and
- * gpu-launch-common.c (gpu_write_handoff_v7 :1155), independently of
- * the tables in ga10b_mnist_pipeline.c. The weight checksums are FNV-1a
- * of the W_*.bin / B_*.bin files the board's helper loaded (produced
- * by scripts/mnist-extract-weights.py from models/test/mnist.onnx), so
- * the in-kernel ONNX walk is pinned to the exact bytes Linux used.
+ * Expected values were written out from the Linux-side MNIST helper
+ * (scripts/gpu-kernel-mnist.c and gpu-launch-common.c, removed with the
+ * kexec boot path in #1252: cbuf layouts, buffer sizes, v7 ops and the
+ * v7 handoff), independently of the tables in ga10b_mnist_pipeline.c.
+ * The weight checksums are FNV-1a of the W_*.bin / B_*.bin files that
+ * helper loaded (produced by scripts/mnist-extract-weights.py from
+ * models/test/mnist.onnx), so the in-kernel ONNX walk is pinned to the
+ * exact bytes Linux used.
  *
  * The builder test runs ga10b_mnist_pipeline_build against fake ops
  * whose "physical" pages sit above 4 GB.
