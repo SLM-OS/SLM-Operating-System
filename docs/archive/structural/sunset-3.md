@@ -24,7 +24,7 @@ blind, one per component, at most 4 rounds each.
 | P5 docs | **blocked at the round limit** (round 4 FAIL by rule on P5.6; critic: no blocking failure); N1-N4 fixed at integration | 4 | 5 / 1 | N1-N4 (integration) |
 | Integration | merged; bar and CI green at `51b5d899` (CI 47433760015, 121/121) | - | - | - |
 | P6 hardware | **done** (`a26cb4e2`); (a)-(f) pass, (g) recorded | - | 6 / 0 + (g) | g13-g15, g22 → #1358 |
-| Integration critic | r1 FAIL (I2), r2 FAIL (I6, README.md:18), r3 running at `110fc447` | 3 | r2: 7 / 1 | - |
+| Integration critic | **PASS** round 3 (`110fc447`); r1 FAIL (I2), r2 FAIL (I6) | 3 | 8 / 0 | - |
 
 ## Hour 0 (2026-12-04, user present)
 
@@ -355,6 +355,15 @@ kexec". Fixed in `0289208f`, together with:
 - R1: the residue record's scope note.
 
 `110fc447` updates the ADR's description of the checker.
+
+### Integration critic round 3 (`110fc447`, `critic/integration-r3.md`): PASS
+
+All eight cells pass, with no failure to block on. T1 lists three mutations
+the checker still accepts: a `#define` of `slmos_boot_source`, a `#define`
+of the refusal's name, and an inline `ret` in the refusal body. Each needs a
+deliberate edit to `main.c`. They are left as noted limits of the checker,
+not changed after the pass. T2: a CI matrix run at the final head is
+started.
 
 ## Dissent
 
