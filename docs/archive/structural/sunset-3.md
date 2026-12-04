@@ -18,10 +18,10 @@ blind, one per component, at most 4 rounds each.
 | Component | State | Critic round | Cells passed / failed | Open fixes |
 |---|---|---|---|---|
 | P1 ADR | **PASS** round 3 (`df3efc42`); re-check at integration against P2's final head | 3 | 4 / 0 | - |
-| P2 kernel + runtime | round 2 FAIL (P2.4, P2.7: comments only); fixing round 3 | 2 | 6 / 2 | ~70 present-tense kexec comments; dead per-op timing |
-| P3 tests | round 2 FAIL (P3.2 evidence: 8 P2-deleted tests not mapped); fixing round 3 | 2 | 5 / 1 | test-map rows |
+| P2 kernel + runtime | **blocked at the round limit** (round 4 FAIL by rule; critic: no blocking failure); six comment passages fixed at integration | 4 | 6 / 2 | 6 comments (integration) |
+| P3 tests | **PASS** round 3 (`kexec-sunset/p3-tests-r2` `5e97e512`) | 3 | 6 / 0 | - |
 | P4 scripts, tooling, CI | **PASS** round 2 (`1844aea4`); 3 checks deferred to integration | 2 | 6 / 0 | - |
-| P5 docs | R8 fixed (`cdce4c51`); round 4 (last) after P6 | 3 | 4 / 1 (P5.6 pending) | P6 (g) figures |
+| P5 docs | R8 and follow-ups fixed (`c7dc7382`); round 4 (last) after P6 | 3 | 4 / 1 (P5.6 pending) | P6 (g) figures |
 | Integration | not started | - | - | - |
 | P6 hardware | not started | - | - | - |
 | Integration critic | not started | - | - | - |
@@ -197,7 +197,51 @@ semaphore builder and `ga10b_pick_launch_payload` (P2 `716f35a6`). The
 `br_retcode.result=2 (FAIL)` line is a negative test's expected output (also
 in the benchmark log).
 
+### P3 round 3 (`5e97e512`, critic `critic/P3-r3.md`): PASS
+
+All six cells pass. The kernel suites, runtime tests and UEFI test are to
+be re-run on the merged tree.
+
+### P2 round 3 (`ae667e94`, critic `critic/P2-r3.md`)
+
+The per-op timing is deleted and every round-2 line is fixed; builds and
+suites pass. Failed on eight comment passages present since round 1 that
+the residue grep can't find (they describe the deleted helper cbuf arm, a
+nonexistent `shader_size` guard, and v5/v6 fall-through as present).
+Round 4 is P2's last. The builder is asked to sweep with the critic's
+wider word list.
+
+### Trial merge (orchestrator, before the final heads)
+
+P1, P2 `ae667e94`, P3-r2 `5e97e512`'s parent, P4, P5 merged in a scratch
+branch, then discarded. Four conflicts, all small:
+- the `boot_source.h` comment (take P2);
+- the Makefile, where both sides deleted adjacent targets (drop both);
+- `docs/testing.md:251` (take P3);
+- two `shell_sys.c` comments (take P5).
+
+### P2 round 4 (`1ed399b7`, critic `critic/P2-r4.md`): FAIL by rule, blocked
+
+All eight round-3 passages fixed; builds and suites pass with counts
+identical to rounds 2-3. P2.1 and P2.4 still fail on six comment passages
+(error causes naming the deleted GMMU walker, the helper's extent list,
+"a v3 handoff" in a usage comment). The critic lists **no failure it would
+block on** and asks that the integration step fix them with a note. By the
+4-round rule P2 is marked blocked. The orchestrator fixes the six passages
+and the four optional nits in a separate commit on the integration
+branch, and the integration critic checks them (see Dissent).
+
 ## Dissent
 
 (Every point where a critic and a builder, or the integration critic and
 the orchestrator, disagreed, with both positions.)
+
+- **P2 past the round limit.** The brief: at most 4 critic rounds per
+  component, then mark it blocked and report. P2's round 4 failed on six
+  comment passages; its critic said none would block and recommended fixing
+  them at integration. Orchestrator: P2 is reported as blocked by the rule,
+  but integration and P6 go ahead, because the failing items are comments
+  with no effect on any build, test or boot. The fixes are a separate
+  orchestrator commit that the integration critic grades. The user may
+  prefer to treat P2 as unfinished; the PR keeps the commit separate so it
+  can be judged alone.
