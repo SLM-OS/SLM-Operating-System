@@ -70,6 +70,10 @@ the inherit arm of `ensure_bringup` in `kernel/src/slm_ffi.c`,
 `slm_gpu_handoff_v1_t`, the xHCI slot-1/slot-3 adoption and STALE state
 (`xhci.c`, `xhci_device.c`, `xhci_xfer.c`, `xhci_attach.h`,
 `xhci_slot3_handoff.h`), and the `JETSON_XHCI_REBOOT_ON_NOOP` CMake option.
+With `ga10b_bringup_channel` gone, the phased bring-up
+`ga10b_bringup_run` (shell `nvgpu run`) stops at phase 6 and returns -1
+("no channel to open"): GPU channels come only from the cold bring-up
+(`ga10b_cold.c`, `nvgpu cold`).
 
 Every cold gate that was conditional on `boot_source_is_uefi()` on Jetson
 is unconditional on Jetson, in its existing place in the boot order: the
