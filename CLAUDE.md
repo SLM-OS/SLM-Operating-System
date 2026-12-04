@@ -220,7 +220,7 @@ make kernel-clean && make kernel PLATFORM=JETSON_ORIN_NANO
 
 **Spinlock / LSE Atomics (Solved):** On Cortex-A78AE, ARM LSE atomics (SWPALB) and exclusive operations (LDAXR/STXR) cause a Synchronous External Abort on pre-MMU, non-cacheable memory. Jetson originally defined `SPINLOCK_SKIP_LOCKING` unconditionally in `platform.h`, making every cacheable spinlock a no-op even after SMP + MMU were live — this surfaced as issue #166 (a `pmm_free_pages` free-list page fault during `bench stealing` with WORK_STEALING=ON). Jetson now shares Pi 5's runtime model: the `spinlock_hw_enabled` flag stays 0 until `vmm_init` finishes, keeping spinlocks barrier-only pre-MMU, then flips to 1 so real LDAXR/STXR run post-MMU and provide cross-CPU mutual exclusion on cacheable memory.
 
-**GPU CBB Firewall:** GPU registers at 0x17000000 are behind the CBB firewall. Reading NV_PMC_BOOT_0 triggers an external abort. The stub GPU driver is used on Jetson instead of the NVIDIA probe driver.
+**GPU BAR0 (0x17000000):** reachable from NS EL2 once the GPU is powered. Early reads of NV_PMC_BOOT_0 took an external abort and were blamed on the CBB firewall; SLM-OS now powers GA10B up itself (`ga10b_cold_run`, #1088) and drives it through the GA10B driver in `kernel/gpu/nvidia/`.
 
 **Exceptions Masked at Entry:** `boot.S` masks all exceptions (`msr daifset, #0xF`) as the first instruction at `primary_cpu`, before stack setup or BSS clear, so no interrupt left pending by the previous boot stage can be taken before VBAR is valid. (Added for stale Linux timer interrupts after kexec; kept as a boot invariant.)
 
@@ -246,7 +246,7 @@ Jetson booted by kexec from L4T Linux until ADR 0018 (#1252). Issues specific to
 
 ### CBB Firewall — Partially Bypassed
 
-The CBB firewall has per-peripheral permissions. By running at **EL2 with VHE** enabled, SLM-OS can access UARTC, GICv3, and timer — enough to boot to the shell. UARTA (40-pin header) and GPU (0x17000000) remain blocked.
+The CBB firewall has per-peripheral permissions. By running at **EL2 with VHE** enabled, SLM-OS can access UARTC, GICv3, and timer — enough to boot to the shell; GPU BAR0 (0x17000000) is reachable too once the GPU is powered (#1088). UARTA (40-pin header) remains blocked.
 
 **Working approach (first reached in April 2026 through a kexec from Linux; UEFI-direct since #26):**
 - UEFI hands control to SLM-OS's EFI stub at NS EL2

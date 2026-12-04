@@ -12474,7 +12474,7 @@ int cmd_bpmp(int argc, char *argv[])
      * The real demonstration of BPMP IPC — and the door-opener for #25
      * Step 3 (PCIe RC re-init). Only runs when explicitly requested
      * (not under `bpmp all`) so a stray exec doesn't disturb the
-     * already-live PCIe state when slmos-kexec pre-held the clocks. */
+     * already-live PCIe state (the C8 cold bring-up owns it at boot). */
     if (mode[0] == 'p' && mode[1] == 'c') { /* "pcie" */
         uart_puts("\r\n--- PCIe C8 clock/reset sequence ---\r\n");
         int en_rc = bpmp_clk_enable(TEGRA234_CLK_PEX2_C8_CORE);
