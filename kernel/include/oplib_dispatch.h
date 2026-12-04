@@ -7,9 +7,8 @@
  * (kernel/gpu/nvidia/ga10b_bringup.c). The pieces:
  *
  *   1. Look up the SASS GPU VA for the op via oplib_pool.
- *   2. Take the cbuf page: helper-published first, otherwise the one
- *      oplib_pool staged. This never allocates, because callers hold
- *      the IRQs-off dispatch lock.
+ *   2. Take the cbuf page oplib_pool staged. This never allocates,
+ *      because callers hold the IRQs-off dispatch lock.
  *   3. Populate the cbuf via the registered cbuf-args builder.
  *   4. Compute the launch shape via the registered launch-shape fn.
  *   5. Construct a v7 op struct ready to feed into the existing
@@ -50,10 +49,10 @@ struct slm_oplib_dispatch_prep {
     uint32_t barrier_count;
 };
 
-/* Prepare a v7 op for SASS dispatch. Takes the cbuf page
- * (helper-published, else the one `oplib_pool` staged; Jetson-only),
- * populates it from `args` via the registered cbuf-args builder, looks
- * up the SASS GPU VA, and computes the launch shape. Returns 0 on success and fills `out`.
+/* Prepare a v7 op for SASS dispatch. Takes the cbuf page `oplib_pool`
+ * staged (Jetson-only), populates it from `args` via the registered
+ * cbuf-args builder, looks up the SASS GPU VA, and computes the launch
+ * shape. Returns 0 on success and fills `out`.
  *
  * `tier` and `dtype` follow the operator-library schema (see
  * kernel/include/gpu_handoff.h::SLM_GPU_TIER_* and

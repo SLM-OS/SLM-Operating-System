@@ -67,12 +67,11 @@ struct ga10b_channel_handoff {
                                  * `nvgpu launch-kernel` launches only
                                  * v7. v3-v6 were written by the Linux
                                  * helpers of the former kexec boot
-                                 * (#1252). The v6
-                                 * input swap path is opt-in via
-                                 * `slm_gpu_set_mnist_input` /
-                                 * `slm.gpu_set_mnist_input`. The v7
-                                 * per-dispatch QMD path is the future
-                                 * default once the helper writes v7. */
+                                 * (#1252). The input swap is
+                                 * opt-in via `slm_gpu_set_mnist_input`
+                                 * / `slm.gpu_set_mnist_input`. The v7
+                                 * per-dispatch QMD path is the only
+                                 * dispatch path. */
     uint32_t channel_id;        /* Diagnostic only; never used as the
                                  * doorbell token. See work_submit_token
                                  * below — the kernel's allocation path
@@ -175,10 +174,10 @@ struct ga10b_channel_handoff {
      * reserved `_pad4` slot as a `enum ga10b_pipeline_kind`. Default
      * value 0 = MNIST keeps backward compatibility with v6 handoffs
      * written before this field existed (Linux helpers wrote
-     * _pad4=0, which now reads as KIND_MNIST). The SLM-OS scanner
-     * branches on this when discriminating between handoffs of
-     * different kinds in DRAM (e.g. MNIST + sched-MLP coexisting
-     * across two host-side launchers running concurrently). */
+     * _pad4=0, which now reads as KIND_MNIST). The cold pipeline
+     * builders set it per kind (MNIST, sched-MLP, eviction), and
+     * `ensure_bringup` swaps in the handoff of the kind a caller
+     * asks for. */
     uint32_t pipeline_kind;
 
     /* --- v7 extension: per-dispatch QMD pool. ---
@@ -372,8 +371,8 @@ struct ga10b_phys_extent {
 
 /* Pipeline-kind discriminator values stored in
  * `struct ga10b_channel_handoff::pipeline_kind`. Numbered to keep
- * 0 as MNIST so legacy v6 handoffs continue to dispatch correctly
- * without the producer having to set the field. */
+ * 0 as MNIST, so a handoff whose producer left the field zero (as
+ * the former kexec boot's v6 helpers did) reads as MNIST. */
 enum ga10b_pipeline_kind {
     GA10B_PIPELINE_KIND_MNIST         = 0,
     GA10B_PIPELINE_KIND_SCHED_MLP     = 1,
@@ -386,8 +385,10 @@ enum ga10b_pipeline_kind {
     GA10B_PIPELINE_KIND_COUNT
 };
 
-/* One entry per op in a v5/v6 pipeline. SLM-OS reads this array from
- * the DRAM page at handoff->pipeline_ops_phys when version <= 6. */
+/* One entry per op in a v5/v6 pipeline (the layout the former kexec
+ * boot's Linux helpers wrote, #1252). Only
+ * ga10b_bringup_read_pipeline_output still decodes it; nothing in the
+ * tree writes it. */
 struct ga10b_pipeline_op {
     uint64_t qmd_gpu_va;        /* GPU VA of this op's QMD (256 B aligned) */
     uint64_t output_phys;       /* CPU-physical sentinel target */
@@ -403,8 +404,9 @@ struct ga10b_pipeline_op {
  * sizeof when walking `pipeline_ops_phys`.
  *
  * v7 adds the inputs needed for SLM-OS to author a fresh QMD per
- * dispatch. The Linux helper writes these alongside the existing
- * `qmd_gpu_va` field; SLM-OS uses the new fields to call
+ * dispatch. The cold pipeline builders (ga10b_mnist_pipeline.c,
+ * ga10b_cold_pipelines.c) write these alongside the `qmd_gpu_va`
+ * field; SLM-OS uses the new fields to call
  * `ga10b_qmd_populate` against a slot in the QMD pool, then submits
  * the freshly-built QMD's GPU VA via `SEND_PCAS_A` instead of
  * `qmd_gpu_va`. The original `qmd_gpu_va` is kept for byte-compare
@@ -460,30 +462,29 @@ struct ga10b_pipeline_op_v7 {
 };
 
 /* Upper bound on pipeline length, enforced by the kernel-side runner.
- * Two values, one per per-op layout: the launcher allocates a single
- * 4 KB page for the ops array, so the cap is `4096 / sizeof(op)`.
+ * Two values, one per per-op layout: the ops array is a single 4 KB
+ * page, so the cap is `4096 / sizeof(op)`.
  * Anything past that would dereference into adjacent memory.
  *
  *   v6 ops (24 B): 4096 / 24 = 170 max
  *   v7 ops (96 B): 4096 / 96 = 42  max (#788 Mode B v7.1 fields)
  *
  * MNIST uses 8 ops on either layout. Larger SLMs (Qwen 2.5 1.5B has
- * ~370 ops/token) need either the launcher to allocate >1 page or
+ * ~370 ops/token) need either an ops array of more than one page or
  * a different ops-array structure entirely — tracked separately
  * (#573 covers the dispatch architecture rework). */
 #define GA10B_PIPELINE_MAX_OPS    170u   /* v6 cap (existing) */
 #define GA10B_PIPELINE_V7_MAX_OPS 42u    /* v7 cap (4096 / 96) */
 
-/* Wire-format size is locked: both the Linux helper and SLM-OS
- * depend on this exact layout. Any struct reorder or field addition
- * breaks the handoff silently — the static_assert catches it at
- * compile time on both sides. v7 grew the struct by 24 bytes
- * (qmd_pool_phys + qmd_pool_gpu_va + qmd_pool_size_bytes +
+/* Size is locked: the dispatch code and its host tests depend on
+ * this exact layout (once also the Linux helpers' wire format). Any
+ * struct reorder or field addition breaks it silently — the
+ * static_assert catches it at compile time. v7 grew the struct by 24
+ * bytes (qmd_pool_phys + qmd_pool_gpu_va + qmd_pool_size_bytes +
  * qmd_pool_n_slots) → 232 + 24 = 256. v8 grows it by another 24
- * (weights_pool_phys + weights_pool_gpu_va +
- * weights_pool_size_bytes) → 256 + 24 = 280. v9 grows it by 16
- * (weights_extents_phys + weights_n_extents + _pad_v9) → 280 + 16
- * = 296. */
+ * (weights_pool_phys + weights_pool_gpu_va + weights_pool_size_bytes)
+ * → 256 + 24 = 280. v9 grows it by 16 (weights_extents_phys +
+ * weights_n_extents + _pad_v9) → 280 + 16 = 296. */
 _Static_assert(sizeof(struct ga10b_channel_handoff) == 312,
                "ga10b_channel_handoff layout changed — update every "
                "installer (ga10b_cold.c, ga10b_mnist_pipeline.c, "
@@ -541,9 +542,8 @@ _Static_assert(offsetof(struct ga10b_channel_handoff, pipeline_kind) == 228,
                "u32 of the v6 struct, was previously _pad4)");
 
 /* v7 pool descriptor — appended after pipeline_kind. Pinning each
- * field's offset lets a v7-aware reader detect a v6-built handoff
- * (where these bytes would be zero) and fall back to the v6 dispatch
- * path. */
+ * field's offset lets a reader detect a handoff without a pool
+ * (where these bytes would be zero); the dispatch path refuses one. */
 _Static_assert(offsetof(struct ga10b_channel_handoff, qmd_pool_phys) == 232,
                "v7 qmd_pool_phys offset drifted");
 _Static_assert(offsetof(struct ga10b_channel_handoff, qmd_pool_gpu_va) == 240,
@@ -629,15 +629,15 @@ int ga10b_validate_handoff(const struct ga10b_channel_handoff *h);
  * Two modes, distinguished by `expected_payload`:
  *
  *   exact-match (expected_payload != 0): the kernel writes a known
- *     bit pattern (0xCAFE, the dot4 sentinel 300, etc.) — used for
- *     legacy v3/v4 single-shot dispatches where the launcher and
- *     SLM-OS agree on the value ahead of time.
+ *     bit pattern (0xCAFE, the dot4 sentinel 300, etc.) — used by
+ *     the Phase 7 semaphore smoke tests (and once by the v3/v4
+ *     single-shot dispatches, removed with Jetson kexec boot, #1252).
  *
  *   any-non-zero (expected_payload == 0): the kernel's output is
  *     not predictable bit-for-bit (e.g. MNIST conv outputs whose
  *     low fp32 bits depend on FFMA ordering vs CPU reference). The
  *     caller pre-zeroes the poll target; any non-zero write counts
- *     as completion. Used by v5 multi-op pipelines.
+ *     as completion. Used by multi-op pipelines.
  *
  * Pure-logic — host-testable.
  */
@@ -670,7 +670,7 @@ ga10b_next_gp_put(uint32_t cur_gp_put, uint32_t gpfifo_entries)
 }
 
 /*
- * Sanity-check a single entry in the v5 pipeline ops array. Returns
+ * Sanity-check a single entry in a pipeline ops array. Returns
  * true iff the op has plausible non-zero addresses (qmd_gpu_va,
  * output_phys). Does NOT verify that those addresses are actually
  * mapped or that the QMD content is sensible — those checks happen
@@ -698,12 +698,11 @@ ga10b_pipeline_op_is_valid(const struct ga10b_pipeline_op *op)
  * pipeline at all), qmd_pool_n_slots > 0 (a usable pool sized), and
  * qmd_pool_phys != 0 (a usable pool mapped).
  *
- * A v6 helper writes `version = 6` and zero pool fields, so
- * `is_v7` returns false and the dispatch path falls through to the
- * v5/v6 helper-baked-QMD branch. A v7 helper that hasn't allocated
- * a pool would advance `version` but leave the pool fields zero,
- * which also returns false — defensive belt-and-braces against a
- * partial v7 rollout.
+ * A handoff without a pool (a v2 channel-only handoff, or a v7 one
+ * whose pool fields are zero) returns false, and the dispatch path
+ * refuses it: ga10b_bringup_launch_kernel returns -1 with phase 8.
+ * (The v5/v6 helper-baked-QMD branch it once fell through to went
+ * with Jetson kexec boot, #1252.)
  *
  * Pure-logic — host-testable.
  */

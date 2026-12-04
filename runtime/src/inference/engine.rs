@@ -1331,7 +1331,7 @@ unsafe fn run_inference_inner(
 
     // GPU fast path: when the active model is "mnist", the GPU is
     // compute-ready, and the call is a single MNIST sample, route the
-    // whole graph through the v6 handoff. Batched dispatches always
+    // whole graph through the GPU MNIST pipeline. Batched dispatches always
     // take the CPU path because the GPU FFI's input slot is sized for
     // exactly one 1×1×28×28 sample.
     let result: Result<usize, EngineError>;

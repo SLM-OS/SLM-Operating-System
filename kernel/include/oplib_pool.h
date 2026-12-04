@@ -9,11 +9,10 @@
  *
  * The lookup API mirrors `operator_library_lookup` exactly: returns
  * a CPU pointer + size into the embedded blob's SASS region. The GPU-
- * VA staging path (allocate PMM, copy SASS region, GMMU-map, return
- * GPU VAs) is the next layer's responsibility — it lands as a small
- * follow-on PR once #666 GMMU work merges to main. Until then, the
- * dispatcher takes the CPU pointer + a separately-staged GPU buffer
- * and the launch helper handles the upload.
+ * VA staging (allocate PMM, copy the SASS region, GMMU-map into the
+ * cold channel's VM, record the GPU VAs) is `oplib_pool_stage_with_as`,
+ * run by `oplib_cold_attach`; `oplib_pool_get_sass_gpu_va` then returns
+ * the staged GPU VA for an op.
  */
 
 #ifndef OPLIB_POOL_H
@@ -37,8 +36,9 @@
  *     page offsets within slots 1-3 (a packing kept from the
  *     helper's 1 MB allocation, which Linux nvmap could stitch from
  *     discontiguous pages past the first few slots).
- * The `OPLIB_POOL_MIN_BYTES` threshold guards `h->shader_size` to
- * make sure the helper actually allocated all four slots. */
+ * `OPLIB_POOL_MIN_BYTES` is four slots, the smallest pool
+ * `oplib_pool_self_bytes` sizes (one SASS slot and the three scratch
+ * slots). */
 #define OPLIB_POOL_SLOT_BYTES   0x10000u           /* 64 KB per slot */
 #define OPLIB_POOL_MIN_BYTES    (4u * OPLIB_POOL_SLOT_BYTES)
 #define OPLIB_POOL_OFF_SASS     0x00000ull          /* slot 0 */

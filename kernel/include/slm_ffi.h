@@ -1234,7 +1234,7 @@ int slm_gpu_run_mnist(void *logits_bytes_out);
  * GA10B_PIPELINE_KIND_SCHED_MLP, GA10B_PIPELINE_KIND_EVICTION_QNET,
  * ...). The caller chooses which pre-uploaded pipeline to dispatch;
  * SLM-OS routes to the matching handoff via the kind discriminator
- * the helpers stamp into DRAM.
+ * the cold pipeline builders set.
  *
  * The kind-named entry points above (slm_gpu_run_mnist,
  * slm_gpu_run_sched_inference) are 1-line shims for backward
@@ -1292,7 +1292,7 @@ int slm_fp32_argmax(const void *logits_bytes, uint32_t n_logits);
  * `input_buf_size`.
  *
  * Returns 0 on success, or on Jetson:
- *   -1 = no v6 handoff loaded (input_buf_phys == 0)
+ *   -1 = no input buffer (input_buf_phys == 0)
  *   -2 = cap exceeds input_buf_size
  *   -3 = NULL bytes pointer
  * On non-Jetson platforms returns -1 unconditionally.
@@ -1309,7 +1309,7 @@ int slm_gpu_set_mnist_input(const void *bytes, size_t cap);
  * `n_floats` must be ≤ input_buf_size / 4 (3,136 / 4 = 784 for the
  * MNIST pipeline). Cache-clean is issued after the fill.
  *
- * Returns 0 on success, negative rc on failure (no v6 handoff,
+ * Returns 0 on success, negative rc on failure (no input buffer,
  * n_floats too large, etc.). On non-Jetson platforms returns -1.
  */
 int slm_gpu_set_mnist_input_fill(uint32_t value_bits, uint32_t n_floats);
@@ -1324,13 +1324,13 @@ int slm_gpu_set_mnist_input_fill(uint32_t value_bits, uint32_t n_floats);
  * the MNIST handoff on the same channel). One-shot semantic: caller passes the fp32
  * feature vector in `state_bytes` (length `state_bytes_len`,
  * typically 432 = AI_STATE_DIM × 4), the engine writes the input
- * into the v6 handoff's input buffer, fires the pipeline, and
+ * into the handoff's input buffer, fires the pipeline, and
  * fills `logits_bytes_out` with 168 bytes (42 fp32 logits =
  * AI_SCHED_N_ACTIONS on Jetson). Caller does argmax + decode.
  *
  * Returns 0 on success, negative rc on failure:
- *   -1  bad pointer or no v6 handoff present
- *   -2  state_bytes_len exceeds the v6 handoff's input buffer cap
+ *   -1  bad pointer or no pipeline with an input buffer
+ *   -2  state_bytes_len exceeds the handoff's input buffer cap
  *   -3  internal set_input error (kind mismatch in handoff)
  * On non-Jetson platforms returns -1.
  */
@@ -1380,7 +1380,7 @@ void slm_gpu_sched_dispatch_timing(struct slm_gpu_sched_timing *out);
  * candidate set (#1020): caller passes `n_rows` rows of
  * SLM_EVICTION_FEATURE_DIM (27) fp32 features in `features`
  * (row-major, `n_rows × 27` floats), the engine writes them into the
- * v6 handoff's input buffer, fires the pipeline once, and fills
+ * handoff's input buffer, fires the pipeline once, and fills
  * `scores_out` with `n_rows` fp32 scores in [0, 1] (the sigmoid
  * output of the final layer), in row order. Caller ranks candidates
  * by these scores. The producer stages a fixed batch (`--batch`,
@@ -1390,7 +1390,7 @@ void slm_gpu_sched_dispatch_timing(struct slm_gpu_sched_timing *out);
  * Returns 0 on success (all `n_rows` scores written), negative rc on
  * failure (`scores_out` contents unspecified):
  *   -1  bad pointer, n_rows == 0 or > SLM_EVICTION_BATCH_MAX_ROWS,
- *       no v6 handoff present (`gpu use eviction on` accepted but no
+ *       no pipeline with an input buffer (`gpu use eviction on` accepted but no
  *       producer ran), rate-limited, or try-lock contended by another
  *       GPU dispatch
  *   SLM_GPU_ERR_INPUT_TOO_LARGE  n_rows exceeds the rows the producer
@@ -1666,7 +1666,7 @@ extern int slm_runtime_get_tier(uint32_t op_kind);
  * channel is turning dispatchers away (a program past its deadline, a
  * recovery in progress or a failed one, #1171), -1 on:
  *   - the operator library not attached to the cold channel (no
- *     `nvgpu cold`, or shader_size below OPLIB_POOL_MIN_BYTES)
+ *     `nvgpu cold`, or its staging failed)
  *   - row dims that don't fit in a 64 KB scratch slot
  *   - GPU dispatch failure (timeout, gr_exception, etc.)
  * Every slm_runtime_dispatch_*_simt below and slm_runtime_stage_weight

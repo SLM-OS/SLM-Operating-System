@@ -1381,7 +1381,7 @@ static inline uint32_t ga10b_hdr_immd(uint32_t subch, uint32_t byte_off,
 uint32_t ga10b_build_launch_kernel_pushbuffer(uint32_t *pb,
                                               uint64_t qmd_gpu_va)
 {
-    /* Matches the Linux helper scripts/gpu-kernel-launch.c's dispatch
+    /* Matches the removed Linux helper scripts/gpu-kernel-launch.c's dispatch
      * pushbuffer exactly. Subch 1 = compute per NVK's nv_push.h and
      * the #273 fix. The 4 prelude methods (SET_OBJECT + two windows +
      * two cache invalidates) reproduce nvk_push_dispatch_state_init +
@@ -2073,8 +2073,7 @@ int ga10b_submit_and_poll(struct ga10b_bringup *b,
         }
         poll_val = *poll;
         /* Mode selector lives in ga10b_channel_handoff.h so host
-         * tests can pin the exact predicate without re-encoding it
-         * (and the Linux launcher uses the same helper). */
+         * tests can pin the exact predicate without re-encoding it. */
         if (ga10b_poll_match(poll_val, expected_payload)) break;
         ga10b_dispatch_poll_delay_us();
     }
@@ -2243,7 +2242,7 @@ int ga10b_bringup_smoke_test_compute(struct ga10b_bringup *b)
  * regime; no per-op pressure.
  *
  * Layout in the pushbuffer area (`g_handoff.pushbuf_phys`,
- * size = pushbuf_size, default 65 536 B on the helper):
+ * size = pushbuf_size):
  *
  *     +---------------------------------------------------+
  *     | op[0] launch_kernel pb (14 dwords = 56 B)         |
@@ -2368,11 +2367,9 @@ int ga10b_dispatch_v7_pipeline_inline(struct ga10b_bringup *b,
         return -1;
     }
 
-    /* CPU-physical → identity-mapped CPU VA on Jetson. Same
-     * contract as the v3 dispatch fields: the helper allocates
-     * these via nvmap into the IOVMM heap, where SMMU passthrough
-     * makes the CPU's view of the page numerically equal to the
-     * physical address. Holds at EL2 with the unified DRAM map. */
+    /* CPU-physical → identity-mapped CPU VA on Jetson: the cold
+     * channel allocates the pool from SLM-OS memory, which the
+     * unified DRAM map identity-maps at EL2. */
     uint8_t *pool_va =
         (uint8_t *)(uintptr_t)g_handoff.qmd_pool_phys;
     /* `ops_v7` cache-invalidate is the caller's responsibility
@@ -2433,8 +2430,9 @@ int ga10b_dispatch_v7_pipeline_inline(struct ga10b_bringup *b,
               (unsigned long)g_handoff.qmd_pool_phys);
 
     /* #788 Stage 9 instrumentation — dump each op's shader/cbuf
-     * GPU VAs to confirm whether the v7 ops the helper published
-     * point at the right SASS pool. The bisect-E SM fault at PC =
+     * GPU VAs to confirm whether the v7 ops point at the right
+     * SASS pool (written for the helper-published ops of the former
+     * kexec boot). The bisect-E SM fault at PC =
      * pushbuf_gpu_va + 0x10000 suggests op[i].shader_gpu_va is
      * being mis-set. Tracing only (`gpu debug on`): it ran on every
      * dispatch under the IRQs-off lock (#1092). */
@@ -2977,8 +2975,8 @@ int ga10b_bringup_launch_kernel(struct ga10b_bringup *b)
     return -1;
 }
 
-/* Sanity ceiling on the v6 input buffer. The launcher allocates a
- * page (4 KB) for MNIST today; cap at 1 MB so a corrupted handoff
+/* Sanity ceiling on the input buffer. The MNIST pipeline uses a
+ * page (4 KB); cap at 1 MB so a corrupted handoff
  * with bogus input_buf_size can't authorize a multi-megabyte memcpy
  * into wherever input_buf_phys points. Real models will need this
  * raised, but a hard ceiling beats trusting an arbitrary 32-bit
@@ -3025,8 +3023,8 @@ int ga10b_bringup_set_input_fill(struct ga10b_bringup *b,
 
     /* Use byte-granular memcpy rather than uint32_t* stores: avoids
      * an unaligned-pointer assumption on `input_buf_phys` (the
-     * launcher aligns to 4096, but a malformed handoff could break
-     * it). On AArch64 with SCTLR.A=1 a misaligned uint32_t store
+     * MNIST pipeline page-aligns it, but a malformed handoff could
+     * break it). On AArch64 with SCTLR.A=1 a misaligned uint32_t store
      * would fault — memcpy is alignment-safe. */
     uint8_t *dst = (uint8_t *)(uintptr_t)g_handoff.input_buf_phys;
     for (uint32_t i = 0u; i < n_floats; i++) {
@@ -3065,8 +3063,8 @@ int ga10b_bringup_read_pipeline_output(struct ga10b_bringup *b,
      * 8 in their prefix, but indexing as v6 across a v7 array reads
      * from inside an earlier op's tail (op[N-1] under v6 stride lands
      * inside op[(N-1)*3/10] under v7 stride for the MNIST 8-op
-     * shape). The helper sets v7 `expected_payload = 0` and `flags
-     * = 0` per op, so the bogus v6-cast read of `ops[7].output_phys`
+     * shape). v7 ops carry `expected_payload = 0` and `flags = 0`,
+     * so the bogus v6-cast read of `ops[7].output_phys`
      * returns 0 and this function returned -1 even when v7 dispatch
      * succeeded. Discovered via #710. */
     uint64_t last_output_phys;

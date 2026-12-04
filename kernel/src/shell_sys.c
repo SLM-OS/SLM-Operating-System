@@ -7330,7 +7330,7 @@ int cmd_nvgpu(int argc, char *argv[])
         }
         if (run.read_n < 0) {
             shell_printf("run-mnist: failed to read logits "
-                         "(no v5 handoff?)\r\n");
+                         "(no MNIST pipeline?)\r\n");
             return -1;
         }
         const uint8_t *logits_bytes = run.logits;

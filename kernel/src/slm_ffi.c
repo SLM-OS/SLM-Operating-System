@@ -955,7 +955,7 @@ bool slm_gpu_dispatch_breaker_is_tripped(void)
 
 /* Set-input wrapper around gpu_dispatch_record_result that filters
  * out caller-side validation errors. `slm_gpu_set_mnist_input` /
- * `_fill` return -1 (no v6 handoff / GPU dispatch failure — counts
+ * `_fill` return -1 (no input buffer / GPU dispatch failure — counts
  * toward the breaker), -2 (cap too large) or -3 (bad arg) — both
  * caller-side bugs. Recording -2/-3 would let a misbehaving caller
  * (e.g. Rust passing NULL three times in a row) trip the breaker
@@ -1375,7 +1375,7 @@ out:
 int slm_gpu_set_input(uint32_t kind, const void *bytes, size_t cap)
 {
     /* NULL `bytes` falls through to ga10b_bringup_set_input, which
-     * returns -3 — preserves the error mapping (-1 no v6 handoff,
+     * returns -3 — preserves the error mapping (-1 no input buffer,
      * -2 cap too large, -3 bad arg) callers depend on. */
     if (gpu_dispatch_breaker_is_tripped_inner()) return -1;
     irq_flags_t irq;
@@ -2070,9 +2070,8 @@ int slm_runtime_dispatch_rmsnorm_simt(const void *x_cpu_in,
     irq_flags_t irq;
     if (!dispatch_lock_acquire(&irq)) return SLM_GPU_ERR_CHANNEL_DOWN;   /* CPU (#1171) */
 
-    /* #832: prefer the helper-published shader region; fall back to
-     * oplib_pool's self-allocated 256 KB scratch when the helper's
-     * v6/v7 handoff zeros the v4 shader_* fields. */
+    /* #832: the scratch slots of oplib_pool's self-allocated pool
+     * (slm_ffi_resolve_scratch_base). */
     uint64_t base_phys = 0;
     uint64_t base_gva  = 0;
     if (slm_ffi_resolve_scratch_base(&base_phys, &base_gva) < 0) {
@@ -2460,12 +2459,11 @@ int slm_runtime_dispatch_embedding_simt(uint64_t table_gpu_va,
     return 0;
 }
 
-/* W2: stage CPU weight bytes into the helper-published GPU weights
- * pool. See oplib_weights_pool.h for the per-page GMMU-walk
- * staging mechanism. The lock guards the (alloc, stage) pair so a
- * concurrent dispatch can't run mid-stage and observe a half-
- * populated tensor — both `oplib_weights_pool_alloc` (mutates the
- * bump pointer) and `oplib_weights_pool_stage` (touches the
+/* W2: stage CPU weight bytes into the cold channel's GPU weights
+ * pool. See oplib_weights_pool.h for the staging mechanism. The lock guards
+ * the (alloc, stage) pair so a concurrent dispatch can't run mid-stage and
+ * observe a half-populated tensor — both `oplib_weights_pool_alloc`
+ * (mutates the bump pointer) and `oplib_weights_pool_stage` (touches the
  * channel's GMMU walker state) need protection. */
 int slm_runtime_stage_weight(const void *cpu_bytes,
                               uint64_t len,

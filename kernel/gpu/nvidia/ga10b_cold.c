@@ -1131,9 +1131,9 @@ static int step_golden(void)
 
 /* ---- Step 11: channel ----
  *
- * What the Linux helper's ioctls do kernel-side (ALLOC_AS, OPEN_TSG,
- * OPEN_CHANNEL, CREATE_SUBCONTEXT, SETUP_BIND, ALLOC_OBJ_CTX 0xC7C0,
- * SET_PREEMPTION_MODE): address space, instance block, USERD, GPFIFO,
+ * What the removed Linux helper's ioctls did kernel-side (ALLOC_AS,
+ * OPEN_TSG, OPEN_CHANNEL, CREATE_SUBCONTEXT, SETUP_BIND, ALLOC_OBJ_CTX
+ * 0xC7C0, SET_PREEMPTION_MODE): address space, instance block, USERD, GPFIFO,
  * pushbuffer, semaphore page and a GR context loaded from the golden
  * image, then the runlist submit and CHRAM enable. The result is
  * installed as the active handoff, so `nvgpu submit` /

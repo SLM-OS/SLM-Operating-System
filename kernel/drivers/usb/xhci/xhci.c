@@ -1378,7 +1378,7 @@ int xhci_init(void)
      *   bit 5 = STATE_STOPPED (Falcon is in STOPPED state)
      * Plausible values on a live IFR-booted Falcon: 0x00000020
      * (STATE_STOPPED) or 0x00000002 (STARTCPU) depending on where
-     * in the IFR boot sequence Linux left the controller.
+     * in the IFR boot sequence the controller is.
      *
      * If this read triggers the same RAS uncorrectable that the
      * mailbox write did, we've hit a hard wall via BAR2 entirely

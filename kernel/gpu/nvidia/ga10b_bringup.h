@@ -476,16 +476,13 @@ int ga10b_bringup_probe_channel(uint32_t timeout_us, uint32_t *failed);
 #define GA10B_PROBE_PAYLOAD_GR         0x1171A002u
 
 /* Byte offset within the channel-semaphore page used for per-op
- * completion releases. The launcher's gpu_write_handoff_v6 sets
- * `semaphore_phys = output_phys` (op 7's final-logits buffer); the
- * channel sema and op 7's logits therefore live in the same 4 KB
- * page. Op 7's logits are 10 fp32 = 40 bytes at offset 0; we put
- * the per-op completion sema at offset 0x800 (2 KB in) so:
- *   - op 7's logits write doesn't clobber the sema release;
- *   - the sema release write doesn't fall outside the launcher's
- *     allocated buffer (4 KB allocation, 2 KB + 4 bytes ≪ 4 KB).
- * If a future launcher allocates the channel-semaphore page smaller
- * than 4 KB, this offset must shrink to match. */
+ * completion releases. The cold channel's semaphore page is one 4 KB
+ * page (ga10b_chan.c); the per-op completion sema sits at offset
+ * 0x800 (2 KB in), clear of offset 0 and of the probe offsets below.
+ * (The offset was chosen when the former kexec boot's Linux launcher
+ * put the channel sema in the same page as op 7's logits, which
+ * occupy offset 0..40, #1252.) If the semaphore page ever shrinks
+ * below 4 KB, this offset must shrink to match. */
 #define GA10B_SEMA_PAGE_OFFSET             0x800u
 
 /* Magic payload value the per-op SEMAPHORE_RELEASE writes on
@@ -551,7 +548,7 @@ int ga10b_dispatch_v7_pipeline_inline(struct ga10b_bringup *b,
  * installers write only v7.)
  *
  * The buffer copied from is the LAST op's `output_phys` in the
- * pipeline_ops array. Per the launcher's convention this is the
+ * pipeline_ops array. Per the pipeline builders' convention this is the
  * SENTINEL CELL address (= buffer base + sentinel_cell_idx × 4); for
  * MNIST the final op (AddBias on logits) uses sentinel_cell_idx = 0
  * so the sentinel address equals the logits buffer base, and reading
@@ -569,7 +566,8 @@ int ga10b_bringup_read_pipeline_output(struct ga10b_bringup *b,
 
 /*
  * Write `bytes` from caller memory into the GPU's input buffer at the
- * v6 handoff's `input_buf_phys`. Used to swap the model's input tensor
+ * handoff's `input_buf_phys` (a v6+ field; the v7 MNIST pipeline sets
+ * it). Used to swap the model's input tensor
  * at runtime — e.g. classify a different MNIST digit image without
  * rebuilding the pipeline.
  *
@@ -578,7 +576,7 @@ int ga10b_bringup_read_pipeline_output(struct ga10b_bringup *b,
  * kernel rejects writes that exceed `g_handoff.input_buf_size`.
  *
  * Returns the number of bytes written on success, or:
- *   -1 if no v6 handoff is loaded (input_buf_phys == 0)
+ *   -1 if the handoff has no input buffer (input_buf_phys == 0)
  *   -2 if `cap` exceeds input_buf_size
  *   -3 if `bytes` or `b` is NULL
  */
@@ -597,7 +595,7 @@ int ga10b_bringup_set_input(struct ga10b_bringup *b,
  * must be ≤ input_buf_size / 4.
  *
  * Returns bytes written on success, or:
- *   -1 if no v6 handoff is loaded (input_buf_phys == 0)
+ *   -1 if the handoff has no input buffer (input_buf_phys == 0)
  *   -2 if n_floats × 4 exceeds input_buf_size
  *   -3 if `b` is NULL
  */

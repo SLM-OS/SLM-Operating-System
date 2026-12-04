@@ -78,8 +78,8 @@ pub struct OwnedTensorInfo {
 /// W2 reference into the GPU weights pool. Returned by
 /// [`crate::inference::gpu_slm::OperatorLibraryBackend::stage_tensor`]
 /// and stored in [`LoadedSlm::gpu_tensor_map`] keyed by tensor name.
-/// `gpu_va` is the GPU virtual address inside the helper-published
-/// pool (4 KB-aligned in practice — the kernel side uses 256-byte
+/// `gpu_va` is the GPU virtual address inside the cold channel's
+/// weights pool (4 KB-aligned in practice — the kernel side uses 256-byte
 /// alignment, but pool slots end up page-aligned because every slot
 /// is multi-page); `size_bytes` matches the CPU-side tensor byte
 /// count exactly so forward.rs's hybrid wrappers can shape-check.
@@ -624,8 +624,8 @@ pub fn load_slm(name: &[u8], data: &[u8]) -> Result<usize, LoadError> {
 
     /* W3: stage every supported tensor into the GPU weights pool.
      * Failures are non-fatal — `OperatorLibraryBackend::stage_tensor`
-     * returns `Err(NotAvailable)` when the helper didn't allocate a
-     * pool, the bump allocator is exhausted, or the staging backend
+     * returns `Err(NotAvailable)` when there is no weights pool (no
+     * cold channel), the bump allocator is exhausted, or the staging backend
      * itself is unavailable. In all those cases the tensor stays out
      * of `gpu_tensor_map` and forward.rs's hybrid wrappers (W4-W7)
      * fall through to the CPU path on lookup miss.
