@@ -866,15 +866,14 @@ static void test_pmu_is_noop(void)
  * wrong-state rejection.
  * ====================================================================== */
 
-/* Drive to PMU_UP via inherit so phase 5 precondition holds. */
-static void drive_to_pmu_up_via_inherit(struct ga10b_bringup *b)
+/* Drive to PMU_UP through phases 1-4 (ACR, FECS, GPCCS, PMU) so the
+ * phase 5 precondition holds. */
+static void drive_to_pmu_up(struct ga10b_bringup *b)
 {
-    mock_reset();
-    /* Simulate Linux's post-boot state for inherit. */
-    g_gsp.hwcfg2 = FAKE_HWCFG2_IDLE;  /* bit 13 = 0 */
-    g_gr.fecs_mbox0  = 0x1u;
-    g_gr.gpccs_mbox0 = 0x1u;
-    REQUIRE_EQ(ga10b_bringup_inherit(b), 0);
+    drive_to_acr_running(b);
+    REQUIRE_EQ(ga10b_bringup_fecs(b),  0);
+    REQUIRE_EQ(ga10b_bringup_gpccs(b), 0);
+    REQUIRE_EQ(ga10b_bringup_pmu(b),   0);
     REQUIRE_EQ(b->state, GA10B_BRINGUP_PMU_UP);
 }
 
@@ -882,7 +881,7 @@ static void test_fecs_method_gateway_happy_path(void)
 {
     printf("== test_fecs_method_gateway_happy_path ==\n");
     struct ga10b_bringup b;
-    drive_to_pmu_up_via_inherit(&b);
+    drive_to_pmu_up(&b);
 
     /* method_auto_respond=true, method_result=0x7d500 from mock_reset */
     int rc = ga10b_bringup_address_space(&b);
@@ -900,7 +899,7 @@ static void test_fecs_method_gateway_timeout(void)
 {
     printf("== test_fecs_method_gateway_timeout ==\n");
     struct ga10b_bringup b;
-    drive_to_pmu_up_via_inherit(&b);
+    drive_to_pmu_up(&b);
 
     /* Disable auto-respond so mailbox stays 0 → timeout. */
     g_gr.method_auto_respond = false;
@@ -913,7 +912,7 @@ static void test_fecs_method_gateway_rejects_null_sentinel(void)
 {
     printf("== test_fecs_method_gateway_rejects_null_sentinel ==\n");
     struct ga10b_bringup b;
-    drive_to_pmu_up_via_inherit(&b);
+    drive_to_pmu_up(&b);
 
     /* FECS echoes back the null sentinel instead of a real size. */
     g_gr.method_result = 0xDEADCA11u;
@@ -2988,14 +2987,15 @@ static void test_qmd_set_bits_rejects_inverted_range(void)
  * AAAA on jetson-nano-2) showed the post-launch site is necessary
  * AND sufficient — every passing subset includes it; pre-launch
  * without set_input actually wedged the channel. PR #727 dropped
- * the redundant set_input + pre-launch evicts; only the inherit
- * call (`ga10b_bringup_inherit`, #596 race) and the per-dispatch
- * post-launch call (`ga10b_bringup_read_pipeline_output`) remain.
+ * the redundant set_input + pre-launch evicts; the per-dispatch
+ * post-launch call (`ga10b_bringup_read_pipeline_output`) remains.
  *
  * This test scans the source text and pins the call-site count at
- * exactly two. A future PR that re-adds an evict at set_input or
- * pre-launch (or anywhere else) will fail at build-time, not at
- * hardware-debug-time — same spirit as
+ * exactly one. The kexec inherit path (`ga10b_bringup_inherit`, #596
+ * race) had a second call; its body is skipped, so the count is the
+ * same before and after that path is removed (#1252). A future PR
+ * that re-adds an evict at set_input or pre-launch (or anywhere else)
+ * will fail at build-time, not at hardware-debug-time — same spirit as
  * `test_launch_kernel_pb_uses_ampere_pcas2_b`.
  *
  * The test runs from the project root via `make test-ga10b-bringup`
@@ -3003,8 +3003,10 @@ static void test_qmd_set_bits_rejects_inverted_range(void)
 /* Call sites of ga10b_l2_evict_sysmem( in `path`, or -1 if the file
  * can't be opened. The cheap heuristic: ignore lines whose first
  * non-whitespace is `*` (block-comment body) or `//` (line comment),
- * and ignore the line that starts the function definition
- * (`int ga10b_l2_evict_sysmem(void)`). */
+ * ignore the line that starts the function definition
+ * (`int ga10b_l2_evict_sysmem(void)`), and ignore the body of
+ * `ga10b_bringup_inherit` (from its definition to the next line that
+ * is a lone `}`), the kexec inherit path (#1252). */
 static int count_l2_evict_call_sites(const char *path)
 {
     FILE *f = fopen(path, "r");
@@ -3015,7 +3017,13 @@ static int count_l2_evict_call_sites(const char *path)
     }
     char line[512];
     int call_sites = 0;
+    int in_inherit = 0;
     while (fgets(line, sizeof(line), f)) {
+        if (strncmp(line, "int ga10b_bringup_inherit(", 26) == 0) in_inherit = 1;
+        if (in_inherit) {
+            if (strcmp(line, "}\n") == 0) in_inherit = 0;
+            continue;
+        }
         const char *p = line;
         while (*p == ' ' || *p == '\t') p++;
         if (p[0] == '*') continue;
@@ -3035,11 +3043,10 @@ static void test_l2_evict_call_sites_pinned_to_minimal(void)
 {
     printf("== test_l2_evict_call_sites_pinned_to_minimal ==\n");
 
-    /* Expected sites in ga10b_bringup.c:
-     *   1. `ga10b_bringup_inherit` — post-kexec L2 evict (#596 race)
-     *   2. `ga10b_bringup_read_pipeline_output` — per-dispatch
-     *      post-launch coherency (#715 / #722, narrowed by #723) */
-    REQUIRE_EQ(count_l2_evict_call_sites("kernel/gpu/nvidia/ga10b_bringup.c"), 2);
+    /* Expected site in ga10b_bringup.c:
+     *   `ga10b_bringup_read_pipeline_output` — per-dispatch
+     *   post-launch coherency (#715 / #722, narrowed by #723) */
+    REQUIRE_EQ(count_l2_evict_call_sites("kernel/gpu/nvidia/ga10b_bringup.c"), 1);
 
     /* And one in slm_oplib_dispatch: the operator library reads its
      * output from the scratch slots without going through
