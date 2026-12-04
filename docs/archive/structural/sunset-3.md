@@ -21,7 +21,7 @@ blind, one per component, at most 4 rounds each.
 | P2 kernel + runtime | **blocked at the round limit** (round 4 FAIL by rule; critic: no blocking failure); six comment passages fixed at integration | 4 | 6 / 2 | 6 comments (integration) |
 | P3 tests | **PASS** round 3 (`kexec-sunset/p3-tests-r2` `5e97e512`) | 3 | 6 / 0 | - |
 | P4 scripts, tooling, CI | **PASS** round 2 (`1844aea4`); 3 checks deferred to integration | 2 | 6 / 0 | - |
-| P5 docs | R8 and follow-ups fixed (`c7dc7382`); round 4 (last) after P6 | 3 | 4 / 1 (P5.6 pending) | P6 (g) figures |
+| P5 docs | **blocked at the round limit** (round 4 FAIL by rule on P5.6; critic: no blocking failure); N1-N4 fixed at integration | 4 | 5 / 1 | N1-N4 (integration) |
 | Integration | not started | - | - | - |
 | P6 hardware | not started | - | - | - |
 | Integration critic | not started | - | - | - |
@@ -307,6 +307,24 @@ Rules (P6): #1139 = a `task never ran` line, or a `[FAIL]` of `test_task_entry_u
 
 Both issues qualify for closing after the integration critic passes.
 
+### P5 round 4 (`2c4b53b1`, merged `a553448f`, critic `critic/P5-r4.md`): FAIL by rule
+
+Every P6(g) marker is resolved, and every figure the critic checked matches
+`tables.md` and the raw capture. P5.6 fails by the letter on three wrong
+statements around correctly copied figures:
+- N1, the batch count;
+- N2, "not recorded" for columns that are in the raw captures;
+- N3, an 893 KB "kexec build" that was really an early-2026 build.
+
+The critic lists no blocking failure. Those three and the doubled-date nit
+(N4) are fixed in orchestrator commit `sunset-3 integration: P5 round-4
+items N1-N4`. Per the rule, P5 is reported as blocked (see Dissent).
+
+The Jetson MNIST figure (2.058 ms against the pre-#56 kexec 0.746 ms) is
+not a #1252 regression. The suite's MNIST throughput reads 487 (B) and
+490 (I) infer/s in this run, and Phase 2's UEFI boots of the benchmark
+read 476. Filed as #1357.
+
 ## Dissent
 
 (Every point where a critic and a builder, or the integration critic and
@@ -321,3 +339,6 @@ the orchestrator, disagreed, with both positions.)
   orchestrator commit that the integration critic grades. The user may
   prefer to treat P2 as unfinished; the PR keeps the commit separate so it
   can be judged alone.
+- **P5 past the round limit.** Same as P2: round 4 failed P5.6 by the
+  letter on three statements; its critic would not block. They are fixed in
+  a separate orchestrator commit for the integration critic to grade.
