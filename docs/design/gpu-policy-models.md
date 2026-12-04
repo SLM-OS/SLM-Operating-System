@@ -1,20 +1,19 @@
 # GPU Policy-Model Inference — Spec
 
-> **Status (2026-12-04): historical design.** Written for the Jetson kexec
-> boot path, which ADR 0018 (#1252) removed: Jetson boots UEFI-direct only.
-> The Linux producers named here (`scripts/gpu-kernel-sched-mlp.c`,
-> `scripts/gpu-kernel-eviction-qnet.c`, `gpu-kernel-mnist.c`) were deleted
-> with it; `ga10b_cold_pipelines.c` builds the same pipelines on the cold
-> channel (#1092, `docs/deploy/jetson-uefi-direct.md`, "Scheduler and
-> eviction GPU consumers").
-
 Wire the AI scheduler and page-eviction policy models to the same
 GA10B compute-dispatch path the MNIST inference engine uses today,
 so the `gpu use sched on` / `gpu use eviction on` toggles produce
 real GPU work instead of accepting-as-scaffold.
 
-**Tracking:** to be filed alongside the first implementation PR.
-**Status:** spec only. No code changes proposed in this document.
+**Tracking:** #965 (eviction), PR-1 to PR-6 below.
+**Status (2026-12-04):** implemented. The sched-MLP and eviction Q-net
+pipelines are built on the GA10B cold channel by
+`kernel/gpu/nvidia/ga10b_cold_pipelines.c` on every Jetson boot (#1092;
+Jetson boots UEFI-direct only, ADR 0018), and `nvgpu cold check`
+compares both with the CPU reference. The pipelines were first staged
+by Linux-side producers on the kexec path; those producers and the
+kexec path were removed in #1252. Sections B and the PR table below
+describe that first implementation and say so.
 
 ---
 
@@ -42,7 +41,7 @@ workload onto the GPU, three pieces have to land per policy:
 3. SLM-OS-side dispatch glue that exposes `slm_gpu_run_<policy>`
    and consults the per-consumer toggle.
 
-This is the same shape of work `gpu-kernel-mnist.c` did for inference
+This is the same shape of work the Linux MNIST producer did for inference
 — the difference is per-policy-model topology and a different op set.
 
 ## Scope (in)
@@ -59,7 +58,7 @@ This is the same shape of work `gpu-kernel-mnist.c` did for inference
   with the same shape as `slm_gpu_run_mnist`.
 - **Engine eligibility** that consults `gpu_consumer_enabled(GPU_CONSUMER_SCHED)`
   / `_EVICTION` before dispatching.
-- **Channel-handoff producer** for each — extending `gpu-kernel-mnist`'s
+- **Channel-handoff producer** for each — extending the Linux MNIST producer's
   pattern with new SASS shaders for the policy ops.
 
 ## Scope (out)
@@ -121,7 +120,7 @@ work). 4 GPU ops total; same pattern as MNIST's
 `gemm + add_bias_relu` pair, just three of them in series + one
 plain `gemm + add_bias` finalizer.
 
-Weight blob layout (for `gpu-kernel-sched-mlp.c` to load): the
+Weight blob layout (for the Linux sched-MLP producer to load): the
 runtime accepts both compiled-in (`ai_mlp_w*` / `ai_mlp_b*` from
 `ai_weights_mlp.c`) and runtime-uploaded (`sched_runtime_mlp_*`)
 sources via the `sched_runtime_mlp_acquire/release` shim. For the
@@ -191,16 +190,19 @@ dd if=<cubin> of=<kernel>_shader.sass bs=1 skip=$off count=$size
 (Same `scripts/build-shaders.sh` recipe added in the GPU-for-real
 investigation; extend it to cover the new shaders.)
 
-### B. Channel-handoff producer
+### B. Channel-handoff producer (kexec path, removed in #1252)
 
-Two new launchers, modelled on `gpu-kernel-mnist.c`:
+`ga10b_cold_pipelines.c` now builds both pipelines on SLM-OS's own
+channel; the Linux producers below are the original design.
 
-- `scripts/gpu-kernel-sched-mlp.c` — loads sched MLP weights from
+Two new launchers, modelled on the Linux MNIST producer:
+
+- the Linux sched-MLP producer (removed in #1252) — loads sched MLP weights from
   `scripts/sched-weights/` (extracted from the SLM-OS Rust runtime's
   embedded `scheduler_mlp.bin`), builds an N-op pipeline (3-5 ops),
   publishes a v6 handoff with `pipeline_n_ops` and an
   `input_buf_phys` sized for the policy's feature vector.
-- `scripts/gpu-kernel-eviction-qnet.c` — same shape for the eviction
+- the Linux eviction Q-net producer (removed in #1252) — same shape for the eviction
   Q-net.
 
 Each producer takes `--preserve-for-kexec`, runs the dispatch once
@@ -288,7 +290,7 @@ For each policy:
 1. **Host-side unit test** comparing the SASS shader's output against
    the Rust CPU reference for a fixed input (1e-5 fp32 epsilon).
 2. **Linux-side launcher self-check** — the producer's `argmax: GPU=N CPU=N`
-   gate (same shape as `gpu-kernel-mnist.c`'s
+   gate (same shape as the Linux MNIST producer's
    `SUCCESS: GPU and CPU agree on MNIST class N`).
 3. **SLM-OS-side regression** under boot tests that asserts the
    per-consumer toggle gates dispatch (master OFF + per-consumer ON
@@ -304,7 +306,7 @@ For each policy:
 | PR | Content | Hardware needed |
 |---|---|---|
 | PR-1 | ✅ **Read-and-document — landed 2026-04-27.** Op DAGs and shape tables for both policies are in §A above. Key findings: both are FFMA-fp32 matmul + ReLU chains; the only new shader needed is `sigmoid_fp32` for the eviction output (sched stays in the existing MNIST shader kit, with argmax left CPU-side). The skeleton in `runtime/src/sched/inference.rs` is a Phase-5 placeholder — the real sched MLP forward lives in `kernel/sched/ai/ai_inference.c::forward_logits` (C, gated on `AI_SCHED=ON`). | none |
-| PR-2 | ✅ **Sched shaders + launcher — landed 2026-04-27.** `scripts/gpu-kernel-sched-mlp.c` runs the 8-op pipeline (gemm + addrelu × 3, then gemm + addbias) on GA10B by reusing MNIST's `gemm_fp32` and `add_bias_relu_fp32` SASS shaders unchanged. Weights extracted from `kernel/sched/ai/ai_weights_mlp.c` by `scripts/sched-extract-weights.py` (CC0 / project-internal — the C source is auto-generated from the sibling project per `scripts/import_ai_weights.sh`); the script transposes each W from the C source's `[OUT][IN]` layout into the GEMM-expected `[IN][OUT]`. Linux-side self-check passes 5/5 deterministically: argmax GPU=CPU=8, max abs err 0.000275 across the 42-element logit vector. The handoff format does NOT yet carry a `pipeline_kind` discriminator — PR-3 will add that field to the handoff struct so SLM-OS can branch between MNIST and SCHED_MLP dispatch entries. | Jetson |
+| PR-2 | ✅ **Sched shaders + launcher — landed 2026-04-27.** the Linux sched-MLP producer (removed in #1252) runs the 8-op pipeline (gemm + addrelu × 3, then gemm + addbias) on GA10B by reusing MNIST's `gemm_fp32` and `add_bias_relu_fp32` SASS shaders unchanged. Weights extracted from `kernel/sched/ai/ai_weights_mlp.c` by `scripts/sched-extract-weights.py` (CC0 / project-internal — the C source is auto-generated from the sibling project per `scripts/import_ai_weights.sh`); the script transposes each W from the C source's `[OUT][IN]` layout into the GEMM-expected `[IN][OUT]`. Linux-side self-check passes 5/5 deterministically: argmax GPU=CPU=8, max abs err 0.000275 across the 42-element logit vector. The handoff format does NOT yet carry a `pipeline_kind` discriminator — PR-3 will add that field to the handoff struct so SLM-OS can branch between MNIST and SCHED_MLP dispatch entries. | Jetson |
 | PR-3 | ✅ **Sched dispatch — landed 2026-04-27. Dispatch-cliff fix landed 2026-05-06 (#651 + #653, commit 87849d5f).** Handoff struct gained a `pipeline_kind` discriminator (repurposes `_pad4`; default 0=MNIST keeps backward compat). New `ga10b_bringup_channel_kind(b, wanted_kind)` finds the matching handoff in DRAM. `slm_gpu_run_sched_inference(state, len, logits)` C-side entry parallels `slm_gpu_run_mnist`; `g_sched_bringup` global parallels `g_mnist_bringup`. `ai_mlp_forward_logits` routes through the GPU path when `gpu use sched on` AND the sched-MLP handoff is present, falling back to CPU NEON otherwise. `sched_policy_ai_mlp.has_gpu_backend = true` so the toggle accepts cleanly. Hardware-verified on jetson-nano-2: 3/3 `slm.task_create` calls each dispatched all 8 ops on GPU (`[GA10B-P8] payload observed — GPU executed submit` × 24), `[GA10B-P6] Found handoff at phys 0x116e13000 (kind=1)`. **Cliff fix:** the original landing exposed a 5 ms IRQ-off dispatch cost that wedged the kernel under task-create bursts (#652 — six CPUs piling up on `g_gpu_dispatch_lock` from concurrent `assign_cpu` calls starved the timer tick / RX-stall watchdog). Closed by `GPU_SCHED_DISPATCH_RATE_LIMIT_NS = 50 ms` rate limiter + `spin_trylock` on the dispatch path; over-budget or contended callers fall back silently to CPU NEON via the rc=-1 branch in `ai_mlp_forward_logits`. The pipeline holds the built-in weights, so an active runtime model skips it and stays on the CPU (#1113). Worst-case IRQ-off load now bounded at ≈ 10 % of one CPU instead of "5 ms × N CPUs per burst". 7 cross-platform predicate tests in `kernel/tests/test_gpu_dispatch_breaker.c` pin the boundary semantics. **Per-op cost (#1040, 2026-10-31, jetson-nano-2):** the producer's add_bias_relu ops now launch one-warp CTAs, as in #1036. Summed GPU time of the 8 ops (each timed to its drain-waiting semaphore, `Last pipeline ops:` in `eviction stats`) fell from 183–189 µs to 154–155 µs (3 samples each): GEMMs 2–4 (L2, L3, OUT) dropped from 26–27 / 27 / 15 µs to 9 µs each, while the two add_bias_relu ops that follow K = 256 GEMMs rose from 32 to 38–39 µs. The gain is far smaller than eviction's because the sched pipeline runs a single row (256 CTAs per add_bias_relu, not B × N). **Dispatch wall time (2026-10-31, jetson-nano-2):** `sched stats` now reports attempts / ok / rate-limited and the wall time of GPU-served passes (try-lock through logits read, the span run with IRQs masked). Over four `bench sched-policy` runs: 0.23 ms per pass (230–231 µs, 3 steady-state samples), about 80 µs of it outside the 8 ops (input copy, submit, poll, readback). The first pass, including channel bring-up, took 2.76 ms (inherit 2.08 ms, warmup 0.29 ms). 4 of 88 attempts were GPU-served and the other 84 were rate-limited: each workload's task burst falls inside one 50 ms window. | Jetson |
 | PR-4 | ✅ **Eviction trait + scaffold — landed 2026-04-27.** Default-false `EvictionPolicy::has_gpu_backend()` method added; registry-side `any_active_policy_has_gpu_backend()` scans both pools; C-side `eviction_active_policy_has_gpu_backend()` wraps the FFI; `GPU_CONSUMER_EVICTION` validation in `gpu_consumer.c` now consults it and emits the updated "no eviction policy declares a GPU backend yet" warning. Tests cover both branches via the GpuBacked test-only policy. | none |
 | PR-5 | ✅ **Eviction shaders + producer — landed 2026-05-17 (#968).** Tracked as [#964](https://github.com/SLM-OS/SLM-Operating-System/issues/964). Weights come from the in-tree fp32 source `runtime/src/mm/eviction/generated/mlp_policy_f32.rs` via a new `scripts/eviction-extract-weights.py` (mirror of `sched-extract-weights.py`). Sole new SASS kernel is `sigmoid_fp32`; everything else is satisfied by the existing `gemm_fp32` + `add_bias_relu_fp32` (with `apply_relu=0` for the output add). | Jetson |
@@ -320,7 +322,7 @@ the host-side launcher's CPU/GPU agreement self-check).
   the channel-inherit path to work. This is occasionally flaky on
   the lab Jetson Nano under `apt upgrade` drift; it's a board-side
   concern, not a SLM-OS-side blocker, but it gates verification.
-- The MNIST GPU dispatch path (`scripts/gpu-kernel-mnist.c` +
+- The MNIST GPU dispatch path (the Linux MNIST producer (removed in #1252) +
   `slm_gpu_run_mnist`) is the working baseline. Any drift in the
   channel-handoff format (`struct ga10b_channel_handoff`) reaches
   every policy producer.
