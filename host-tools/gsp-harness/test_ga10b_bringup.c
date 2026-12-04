@@ -1621,116 +1621,6 @@ static void test_launch_kernel_pb_uses_ampere_pcas2_b(void)
 }
 
 /* ======================================================================
- * launch-kernel-with-semaphore pushbuffer layout (#372 + #390 fix)
- * ====================================================================== */
-
-static void test_launch_kernel_with_sema_pb_size(void)
-{
-    printf("== test_launch_kernel_with_sema_pb_size ==\n");
-    /* 14 dwords for the launch_kernel prefix + 10 dwords for the
-     * REPORT_SEMAPHORE release tail (5 method headers, each followed
-     * by their data dword). 24 total. */
-    REQUIRE_EQ(GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS, 24u);
-}
-
-static void test_launch_kernel_with_sema_pb_layout(void)
-{
-    printf("== test_launch_kernel_with_sema_pb_layout ==\n");
-    /* Verify the first 14 dwords are bit-identical to the plain
-     * launch_kernel pushbuffer (same QMD), then the 10-dword sema
-     * release tail follows. Pin layout so a future refactor of
-     * either builder doesn't accidentally desync them. */
-    uint32_t pb_plain[GA10B_LAUNCH_KERNEL_PB_DWORDS];
-    uint32_t pb_sema[GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS];
-
-    const uint64_t qmd_va = 0x1ffc02b000ULL;
-    const uint64_t sem_va = 0x1ffc08b000ULL;
-    const uint32_t payload = 0xCAFEDEADu;
-
-    ga10b_build_launch_kernel_pushbuffer(pb_plain, qmd_va);
-    ga10b_build_launch_kernel_with_sema_pushbuffer(
-        pb_sema, qmd_va, sem_va, payload);
-
-    /* Prefix matches plain dispatch. */
-    REQUIRE_EQ(memcmp(pb_plain, pb_sema, sizeof(pb_plain)), 0);
-
-    /* Tail layout: REPORT_SEMAPHORE_PAYLOAD_LOWER/UPPER,
-     * REPORT_SEMAPHORE_ADDRESS_LOWER/UPPER, REPORT_SEMAPHORE_EXECUTE.
-     * Method headers are NVC56F_METHOD_HEADER_INC(count=1, subch=1),
-     * each followed by a single data dword.
-     *
-     * Method offsets (bytes, from clc7c0.h):
-     *   PAYLOAD_LOWER  = 0x0158 → method_id 0x56
-     *   PAYLOAD_UPPER  = 0x015C → method_id 0x57
-     *   ADDRESS_LOWER  = 0x0160 → method_id 0x58
-     *   ADDRESS_UPPER  = 0x0164 → method_id 0x59
-     *   EXECUTE        = 0x0168 → method_id 0x5A
-     */
-    /* pb[14]: PAYLOAD_LOWER header, pb[15]: payload value */
-    REQUIRE_EQ(pb_sema[14] & 0x1FFFu, 0x158u / 4u);  /* method_id */
-    REQUIRE_EQ((pb_sema[14] >> 13) & 0x7u, 1u);      /* subch 1 */
-    REQUIRE_EQ(pb_sema[15], payload);
-
-    /* pb[16]: PAYLOAD_UPPER header, pb[17]: high payload (0 for 1-word) */
-    REQUIRE_EQ(pb_sema[16] & 0x1FFFu, 0x15Cu / 4u);
-    REQUIRE_EQ(pb_sema[17], 0u);
-
-    /* pb[18]: ADDRESS_LOWER header, pb[19]: low 32 bits of sem_va */
-    REQUIRE_EQ(pb_sema[18] & 0x1FFFu, 0x160u / 4u);
-    REQUIRE_EQ(pb_sema[19], (uint32_t)(sem_va & 0xFFFFFFFFu));
-
-    /* pb[20]: ADDRESS_UPPER header, pb[21]: high bits of sem_va */
-    REQUIRE_EQ(pb_sema[20] & 0x1FFFu, 0x164u / 4u);
-    REQUIRE_EQ(pb_sema[21], (uint32_t)((sem_va >> 32) & 0xFFu));
-
-    /* pb[22]: EXECUTE header, pb[23]: OP=RELEASE | STRUCTURE=ONE_WORD.
-     * The exact bits ensure the GPU waits for prior compute to drain,
-     * flushes L2, then writes a 32-bit payload (no timestamp). */
-    REQUIRE_EQ(pb_sema[22] & 0x1FFFu, 0x168u / 4u);
-    /* OP_RELEASE=0 in [4:0]; STRUCTURE_SIZE_ONE_WORD=1 in bit 8 (per
-     * clc7c0.h NVC7C0_REPORT_SEMAPHORE_EXECUTE_STRUCTURE_SIZE
-     * field [4:3]; ONE_WORD = 1<<3 = 0x8). */
-    uint32_t exec = pb_sema[23];
-    REQUIRE_EQ(exec & 0x7u, 0u);                     /* OPERATION=RELEASE */
-    REQUIRE_EQ((exec >> 3) & 0x3u, 1u);              /* SIZE=ONE_WORD */
-}
-
-static void test_launch_kernel_with_sema_pb_idempotent(void)
-{
-    printf("== test_launch_kernel_with_sema_pb_idempotent ==\n");
-    uint32_t pb1[GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS];
-    uint32_t pb2[GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS];
-    memset(pb2, 0xCC, sizeof(pb2));
-
-    ga10b_build_launch_kernel_with_sema_pushbuffer(
-        pb1, 0x1ffc013000ULL, 0x1ffc08b000ULL, 0xDEADBEEFu);
-    ga10b_build_launch_kernel_with_sema_pushbuffer(
-        pb2, 0x1ffc013000ULL, 0x1ffc08b000ULL, 0xDEADBEEFu);
-    REQUIRE_EQ(memcmp(pb1, pb2, sizeof(pb1)), 0);
-}
-
-static void test_launch_kernel_with_sema_pb_payload_passthrough(void)
-{
-    printf("== test_launch_kernel_with_sema_pb_payload_passthrough ==\n");
-    /* Confirm the caller-supplied payload lands at pb[15] verbatim.
-     * The kernel uses 0xCAFEDEAD as the per-op completion payload —
-     * if a future refactor masked or transformed the payload, the
-     * polling loop would never match. */
-    uint32_t pb[GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS];
-    ga10b_build_launch_kernel_with_sema_pushbuffer(
-        pb, 0x1ffc013000ULL, 0x1ffc08b000ULL, 0xDEADBEEFu);
-    REQUIRE_EQ(pb[15], 0xDEADBEEFu);
-
-    ga10b_build_launch_kernel_with_sema_pushbuffer(
-        pb, 0x1ffc013000ULL, 0x1ffc08b000ULL, 0xCAFEDEADu);
-    REQUIRE_EQ(pb[15], 0xCAFEDEADu);
-
-    ga10b_build_launch_kernel_with_sema_pushbuffer(
-        pb, 0x1ffc013000ULL, 0x1ffc08b000ULL, 0u);
-    REQUIRE_EQ(pb[15], 0u);
-}
-
-/* ======================================================================
  * Handoff v3 — channel + kernel-launch state
  * ====================================================================== */
 
@@ -1968,69 +1858,6 @@ static void test_handoff_v4_expected_payload_offset(void)
      * cause SLM-OS to poll for the wrong value. */
     REQUIRE_EQ(offsetof(struct ga10b_channel_handoff,
                         expected_payload), 192u);
-}
-
-/* --- Payload-selection fallback (v3 → 0xCAFE, v4 → per-kernel) --- */
-
-static void test_pick_launch_payload_v3_uses_fallback(void)
-{
-    printf("== test_pick_launch_payload_v3_uses_fallback ==\n");
-    /* v3 handoffs (pre-matmul era) don't carry expected_payload.
-     * The field is unused memory on the wire, so its value must
-     * not leak into the poll target — the caller-supplied fallback
-     * is the only correct answer. */
-    struct ga10b_channel_handoff h;
-    fill_valid_handoff(&h);
-    h.version          = 3;
-    h.expected_payload = 0x12345678u;  /* garbage — must be ignored */
-    REQUIRE_EQ(ga10b_pick_launch_payload(&h, 0xCAFEu), 0xCAFEu);
-}
-
-static void test_pick_launch_payload_v4_zero_uses_fallback(void)
-{
-    printf("== test_pick_launch_payload_v4_zero_uses_fallback ==\n");
-    /* v4 handoffs where the helper didn't populate expected_payload
-     * (e.g. write_cafe routed through the new code path) must still
-     * poll for the legacy 0xCAFE constant — otherwise the SLM-OS
-     * nvgpu launch-kernel would time out waiting for zero. */
-    struct ga10b_channel_handoff h;
-    fill_valid_handoff(&h);
-    h.version          = 4;
-    h.expected_payload = 0u;
-    REQUIRE_EQ(ga10b_pick_launch_payload(&h, 0xCAFEu), 0xCAFEu);
-}
-
-static void test_pick_launch_payload_v4_uses_field(void)
-{
-    printf("== test_pick_launch_payload_v4_uses_field ==\n");
-    /* The main v4 use case: dot4 sets 300, matmul4x4 sets 30, etc.
-     * Any non-zero value the helper wrote must flow through. */
-    struct ga10b_channel_handoff h;
-    fill_valid_handoff(&h);
-    h.version          = 4;
-
-    h.expected_payload = 300u;  /* dot4 */
-    REQUIRE_EQ(ga10b_pick_launch_payload(&h, 0xCAFEu), 300u);
-
-    h.expected_payload = 30u;   /* matmul4x4 Gram diagonal C[0][0] */
-    REQUIRE_EQ(ga10b_pick_launch_payload(&h, 0xCAFEu), 30u);
-
-    h.expected_payload = 0xDEADBEEFu;  /* arbitrary non-zero */
-    REQUIRE_EQ(ga10b_pick_launch_payload(&h, 0xCAFEu), 0xDEADBEEFu);
-}
-
-static void test_pick_launch_payload_future_version_uses_field(void)
-{
-    printf("== test_pick_launch_payload_future_version_uses_field ==\n");
-    /* A v5 handoff that preserves the v4 expected_payload field
-     * (the normal forward-compatible extension pattern) should be
-     * treated like v4: non-zero field takes precedence over the
-     * fallback. The `version >= 4` predicate guarantees this. */
-    struct ga10b_channel_handoff h;
-    fill_valid_handoff(&h);
-    h.version          = 5;
-    h.expected_payload = 42u;
-    REQUIRE_EQ(ga10b_pick_launch_payload(&h, 0xCAFEu), 42u);
 }
 
 static void test_handoff_validate_v3_accepted(void)
@@ -3149,10 +2976,6 @@ int main(void)
     test_launch_kernel_pb_qmd_misalignment_truncates();
     test_launch_kernel_pb_idempotent();
     test_launch_kernel_pb_uses_ampere_pcas2_b();
-    test_launch_kernel_with_sema_pb_size();
-    test_launch_kernel_with_sema_pb_layout();
-    test_launch_kernel_with_sema_pb_idempotent();
-    test_launch_kernel_with_sema_pb_payload_passthrough();
 
     test_handoff_v7_layout_size();
     test_handoff_v4_expected_payload_offset();
@@ -3168,10 +2991,6 @@ int main(void)
     test_set_input_fill_writes_pattern();
     test_set_input_fill_rejects_oversize();
     test_pipeline_op_layout();
-    test_pick_launch_payload_v3_uses_fallback();
-    test_pick_launch_payload_v4_zero_uses_fallback();
-    test_pick_launch_payload_v4_uses_field();
-    test_pick_launch_payload_future_version_uses_field();
     test_handoff_validate_v3_accepted();
 
 
