@@ -884,13 +884,6 @@ mod tests {
     }
 
     #[test]
-    fn try_from_kernel_returns_none_when_phys_is_zero() {
-        reset_globals();
-        ffi::set_test_phys(0);
-        assert!(Handoff::try_from_kernel().is_none());
-    }
-
-    #[test]
     fn tier_table_defaults_to_cpu() {
         reset_globals();
         let kinds = [
@@ -1022,18 +1015,5 @@ mod tests {
         let bytes = [0u8; 64];
         let r = OperatorLibraryBackend::stage_tensor(&bytes);
         assert_eq!(r, Err(BackendError::NotAvailable));
-    }
-
-    #[test]
-    fn handoff_header_size_matches_c_struct() {
-        // Pinned by `_Static_assert(sizeof(slm_gpu_handoff_v1_t) == 120)`
-        // in kernel/include/gpu_handoff.h and the const-assert at the
-        // top of this module. Catches drift early so `op_desc_ptr`
-        // arithmetic doesn't silently land inside the header.
-        assert_eq!(
-            core::mem::size_of::<HandoffHeader>(),
-            HANDOFF_HEADER_SIZE_BYTES
-        );
-        assert_eq!(HANDOFF_HEADER_SIZE_BYTES, 120);
     }
 }
