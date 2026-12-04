@@ -689,9 +689,7 @@ attempts and always falls back. The two-phase registry contract
 swap) is pinned by the `two_phase_*` and `mlp_finish_*` checks in
 `rust_eviction_selftest`.
 
-<!-- P6(g) pending -->
-
-**Batched dispatch on hardware (#1020, 2026-10-30; measured on the kexec path, removed in ADR 0018).** One
+**Batched dispatch on hardware (#1020, 2026-10-30; measured on the former Jetson kexec boot (2026-10-30), not re-measured on UEFI-direct).** One
 jetson-nano-2 boot of the #1020 kernel (`EVICTION_MODELS=ON`), with
 the batched producer (then `--batch 64`, built on the board) plus the
 default MNIST and sched-MLP helpers preserved, `eviction policy mlp`
@@ -724,9 +722,7 @@ and both GPU toggles on:
   decisions went through the 256-row pipeline: 204 GPU-served, 0
   errors, 0 oversize, and fault rates identical to the 64-row run.
 
-<!-- P6(g) pending -->
-
-**GPU dispatch latency (#965, 2026-10-30; measured on the kexec path, removed in ADR 0018).** `eviction stats` reports
+**GPU dispatch latency (#965, 2026-10-30; measured on the former Jetson kexec boot (2026-10-30), not re-measured on UEFI-direct).** `eviction stats` reports
 the wall time of each GPU-served dispatch (`GPU dispatch time`), from
 the try-lock through the output read, which is the span run with IRQs
 masked. At the time it also showed the per-op split of the last pipeline

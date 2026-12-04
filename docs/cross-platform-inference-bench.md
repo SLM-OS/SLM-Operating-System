@@ -52,7 +52,7 @@ Units:
 |---|---|---|---|---|---|
 | QEMU ARM64 (virt) | Cortex-A76 (emulated) | 4 | host-dependent | 1 GB | ✅ captured (this doc) |
 | Raspberry Pi 5 | BCM2712 Cortex-A76 | 4 | 2.4 GHz | 4 GB | ⏳ hardware capture pending (see §Pi 5) |
-| Jetson Orin Nano | Cortex-A78AE | 6 | 1.5 GHz | 8 GB | ⏳ hardware capture pending (see §Jetson) |
+| Jetson Orin Nano | Cortex-A78AE | 6 | 1728 MHz (UEFI-direct, NDIV 135) | 8 GB | ✅ captured 2026-12-04 on jetson-nano-2 (see §Jetson) |
 | x86-64 (QEMU) | max | 4 | host-dependent | 256 MB | ❌ build blocked by #141 |
 
 ## MatMul — 128×128×128
@@ -67,10 +67,12 @@ FLOPs / call: 2·128³ = **4.19 M** (FP32/FP16) or equivalent INT8 ops.
 | Pi 5 | FP32 | — | TBD | TBD |
 | Pi 5 | FP16 | — | TBD | TBD |
 | Pi 5 | INT8 | — | TBD | TBD |
-| Jetson | FP32 | — | TBD | TBD | <!-- P6(g) pending -->
-| Jetson | FP16 | — | TBD | TBD | <!-- P6(g) pending -->
-| Jetson | INT8 | — | TBD | TBD | <!-- P6(g) pending -->
+| Jetson | FP32 | 50 | 1.022 ms | 4.101 GFLOPS (peak 4.113) |
+| Jetson | FP16 (B half) | 50 | 16.756 ms | 0.250 GFLOPS |
+| Jetson | INT8 (A+B) | 50 | 2.516 ms | 1.666 GOPS |
 | x86-64 | any | — | blocked by #141 | — |
+
+Jetson rows: 2026-12-04, 2026-12-04, jetson-nano-2, UEFI-direct, image I-jetson-prod cae637f7 (sha 6ccbc328), CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz; FP32 from `bench matmul 50` (`bench quant 50`'s FP32 line agrees: 1.021 ms, 4.105 GFLOPS), FP16 and INT8 from `bench quant 50`. The FP16 path is about 16× slower than FP32 on silicon too, for the reason given below.
 
 **QEMU ARM64 observations:**
 - FP32 path lands the NEON 4×4 FMA tiled kernel from G1. Emulated NEON
@@ -94,10 +96,12 @@ FLOPs / call ≈ **451 k**.
 
 | Platform | Iters | Avg latency | Avg throughput |
 |---|---|---|---|
-| QEMU ARM64 | 50 | 4.52 ms | 0.099 MFLOPS |
+| QEMU ARM64 | 50 | 4.52 ms | 0.099 GFLOPS (printed as `MFLOPS`, see below) |
 | Pi 5 | — | TBD | TBD |
-| Jetson | — | TBD | TBD | <!-- P6(g) pending -->
+| Jetson | 200 | 0.632 ms (min 0.611, max 0.687) | 0.714 GFLOPS (peak 0.738) |
 | x86-64 | — | blocked by #141 | — |
+
+Jetson row: `bench conv 200`, 2026-12-04, same board, image and clocks as the MatMul rows. The shell line reads `avg=0.713 MFLOPS peak=0.738 MFLOPS`, but 451,584 FLOPs / 632 µs = 714 MFLOPS: the value is in GFLOPS and the unit label is wrong (the QEMU row above has the same label). The shell is not changed here.
 
 This is the same NEON matmul kernel reached via im2col, so the
 QEMU-ARM64-vs-Pi-5 gap here will mirror the matmul gap. The conv row
