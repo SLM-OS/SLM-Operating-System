@@ -1,5 +1,10 @@
 # Tegra234 GPIO Controller — Driver Port Notes
 
+> **History note (2026-12-04):** written while Jetson booted through a
+> kexec from Linux. ADR 0018 (#1252) removed that path; Jetson boots
+> UEFI-direct only, and the camera blocks are brought up from cold
+> (#1235). Statements about post-kexec state are history.
+
 Reference notes for the SLM-OS bare-metal Tegra234 GPIO driver, specifically
 focused on releasing the IMX219 `cam_reset_gpio` (PH.06 on the main controller)
 and switching the `cam_i2cmux` selector on the AON controller.

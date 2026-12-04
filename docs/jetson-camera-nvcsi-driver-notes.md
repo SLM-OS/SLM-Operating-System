@@ -1,5 +1,10 @@
 # NVCSI driver notes (from L4T code-read)
 
+> **History note (2026-12-04):** written while Jetson booted through a
+> kexec from Linux. ADR 0018 (#1252) removed that path; Jetson boots
+> UEFI-direct only, and the camera blocks are brought up from cold
+> (#1235). Statements about post-kexec state are history.
+
 Code-read of NVIDIA's Linux for Tegra (L4T) NVCSI sources, distilled to
 what SLM-OS needs to bring up single-shot RAW10 capture from the IMX219
 on Jetson Orin Nano (Tegra234). Companion to the camera bring-up plan in

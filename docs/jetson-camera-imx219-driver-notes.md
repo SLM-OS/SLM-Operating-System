@@ -4,7 +4,8 @@ Two parts. The first is a code-read of the Linux mainline IMX219
 driver, distilled into what SLM-OS needed for a minimal bring-up (pure
 I2C-side state machine; no CSI lane manipulation lives in that driver).
 The second, "SLM-OS driver (as built)", records what the SLM-OS driver
-does on both Jetson boot paths: bring-up order, the cam_i2c bus guard,
+does on Jetson (UEFI-direct only since ADR 0018; notes on the removed kexec
+path are marked as such): bring-up order, the cam_i2c bus guard,
 session state and locking, the register-write funnel and the metrics
 (PRs #813-#836, #1235). Companion to `docs/jetson-camera-imx219-plan.md`.
 
@@ -138,8 +139,8 @@ sequence; SLM-OS's version is under "Bring-up order".
    edge. SLM-OS's `imx219_power_on` sets extperiph1 to 24 MHz, enables
    it, then drives XCLR low for 20 us and high (#1235). After a
    UEFI-direct boot PH.06 leaves SFIO mode at an unknown level, so the
-   low phase is what gives the sensor the same clean edge as on the
-   kexec path.
+   low phase is what gives the sensor a clean edge (on the removed
+   kexec path Linux had left XCLR low).
    *Shape:* GPIO writes (no I2C).
 
 2. **Wait `t4 + t5` = 6200 us.** The IMX219 datasheet calls out
@@ -338,7 +339,7 @@ static const struct imx219_reg imx219_mode_1640x1232_raw10[] = {
 /*
  * The 1640x1232 mode produces ~2.5 MB per frame
  * (1640 * 1232 * 10 / 8 = 2,525,200 bytes), which fits comfortably
- * in any of the three usable DRAM regions on Orin Nano post-kexec.
+ * in any of the usable DRAM regions on Orin Nano.
  *
  * For first-light bring-up, also write TEST_PATTERN = 2 (color bars)
  * before MODE_SELECT = 1, then read it back as 0x0002 -> if the I2C
@@ -363,8 +364,8 @@ The SLM-OS port deliberately omits most of the upstream driver:
 - **Runtime PM** (`pm_runtime_*`). SLM-OS keeps the sensor powered
   for the lifetime of the camera task; no idle/resume cycle.
 - **Regulator framework** (`regulator_bulk_enable`). The supplies
-  are on without any software action on this carrier, after kexec
-  and after a UEFI-direct boot alike; SLM-OS does not own a
+  are on without any software action on this carrier (after a
+  UEFI-direct boot, and also after the removed kexec boot); SLM-OS does not own a
   regulator state machine.
 - **Multi-format / flip / multi-mode selection logic**
   (`imx219_get_format_code`, `imx219_set_pad_format`, the four-deep
@@ -510,10 +511,12 @@ running on wrong timing config."
 ### Bring-up order
 
 **At boot** (`main.c`, right after `bpmp_init`):
-`tegra_i2c_cam_boot_hook(bpmp_rc)`. After kexec, or without BPMP, it
-does nothing: a cold run would re-parent the clock and pulse the reset
-under a controller Linux left running. On a UEFI-direct boot it runs
-`tegra_i2c_cold_run()` through `tegra_i2c_cam_boot_hook_ops`:
+`tegra_i2c_cam_boot_hook(bpmp_rc)`. Without BPMP it does nothing;
+otherwise (every Jetson boot, which is UEFI-direct only since ADR 0018)
+it runs `tegra_i2c_cold_run()` through `tegra_i2c_cam_boot_hook_ops`.
+(On the removed kexec path it did nothing, because a cold run would have
+re-parented the clock and pulsed the reset under a controller Linux left
+running.)
 
 1. `clk_set_parent(I2C3, PLLP_OUT0)`; the parent BPMP reports back
    must match.
@@ -551,13 +554,13 @@ and from any capture whose plan needs it, see below):
    sets it on both paths.
 2. PH.06 (`cam_reset`) and PCC.03 (`cam_i2cmux_sel`) pinmux forced to
    GPIO mode; the mux set to connector A.
-3. XCLR low for 20 µs, then high. After kexec Linux has left it low;
-   after UEFI PH.06 comes out of SFIO mode at an unknown level, so the
-   low phase gives the sensor the same clean edge on both paths.
+3. XCLR low for 20 µs, then high. After UEFI PH.06 comes out of SFIO
+   mode at an unknown level, so the low phase gives the sensor a clean
+   edge (the removed kexec path found it low, left so by Linux).
 4. Wait 6.2 ms (t4 + t5).
 5. cam_i2c, if it is not powered yet: `tegra_i2c_cam_bring_up()` runs
-   the cold sequence above on a UEFI-direct boot and `tegra_i2c_init`
-   alone after kexec. A powered bus is not re-initialised here;
+   the cold sequence above (on the removed kexec path it ran
+   `tegra_i2c_init` alone). A powered bus is not re-initialised here;
    `slm.camera.imx219_session_reset()` marks it unpowered
    (`imx219_cam_bus_reset`), so the next power-on or capture
    reprograms a controller that faulted mid-session.
@@ -639,8 +642,8 @@ Nothing may touch cam_i2c MMIO before that.
 VI_CONST, NVCSI, NVCSILP, the three RCE clocks) and the VI/ISPA power
 domains from BPMP queries only. It reads no camera MMIO, so it is safe
 on either boot path. MRQ_RESET has no state query, so reset lines are
-not shown. On jetson-nano-1 it showed I2C3 off after UEFI-direct and on
-after kexec, and extperiph1, VI, NVCSI, NVCSILP and both power domains
+not shown. On jetson-nano-1 it showed I2C3 off after UEFI-direct (and on
+after the removed kexec boot), and extperiph1, VI, NVCSI, NVCSILP and both power domains
 off on both paths (also under idle Linux).
 
 ### Session state and locking

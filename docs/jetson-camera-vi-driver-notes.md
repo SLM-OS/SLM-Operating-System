@@ -1,5 +1,10 @@
 # Jetson VI5 Driver Notes (L4T code-read)
 
+> **History note (2026-12-04):** written while Jetson booted through a
+> kexec from Linux. ADR 0018 (#1252) removed that path; Jetson boots
+> UEFI-direct only, and the camera blocks are brought up from cold
+> (#1235). Statements about post-kexec state are history.
+
 Notes extracted from the L4T `vi5` code path during the Pre-Hardware
 Tasks for the Jetson IMX219 camera plan
 (`docs/jetson-camera-imx219-plan.md` §"VI driver", §"Risk 3 — SMMU
