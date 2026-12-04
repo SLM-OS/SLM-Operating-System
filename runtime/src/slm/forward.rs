@@ -2,7 +2,7 @@
 //! transformer op chain.
 //!
 //! M5.3.2 of the SLM integration plan (see
-//! `docs/plans/slm-integration-plan.md` §M5). Replaces the M5.2
+//! `docs/archive/plans/slm-integration-plan.md` §M5). Replaces the M5.2
 //! zero-logit stub in [`crate::slm::decoder::forward_step`] with a
 //! Qwen2-shaped per-layer pipeline:
 //!

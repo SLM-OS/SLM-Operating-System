@@ -236,7 +236,7 @@ A short Lua publisher example lives at `scripts/slm-chat-demo.lua`
 ## See also
 
 - `docs/design/slm-integration.md` — full integration spec
-- `docs/plans/slm-integration-plan.md` — milestone-by-milestone plan
+- `docs/archive/plans/slm-integration-plan.md` — milestone-by-milestone plan
 - `docs/tutorials/slm-models.md` — fetching and staging GGUF files
 - `docs/tutorials/slm-component.md` — the `slm-runner` path
 - `docs/setup.md` §"Jetson SD-Card Layout" — where models live on disk

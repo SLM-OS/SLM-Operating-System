@@ -1,7 +1,7 @@
 //! Per-session state for the SLM decoder.
 //!
 //! M5.2 of the SLM integration plan (see
-//! `docs/plans/slm-integration-plan.md` §M5 and
+//! `docs/archive/plans/slm-integration-plan.md` §M5 and
 //! `docs/design/slm-integration.md`). A `Session` ties together a loaded
 //! GGUF model (looked up in [`crate::slm::registry`]), an FP16 KV cache
 //! ([`crate::slm::kv_cache::KvCache`]), and a sampler

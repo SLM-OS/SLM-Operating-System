@@ -21,7 +21,7 @@
 //! Hosted `cargo test` builds (`#[cfg(test)]`) link in always-fail
 //! FFI stubs so the backend tests run without a real GPU channel.
 //!
-//! See `docs/design/gpu-slm-handoff.md` for the full design and
+//! See `docs/archive/plans/gpu-slm-handoff.md` for the full design and
 //! per-section bring-up plan.
 
 #![cfg(feature = "slm")]

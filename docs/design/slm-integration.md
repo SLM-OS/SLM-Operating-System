@@ -684,7 +684,7 @@ callback pattern already used for inference probability output.
   authoritative GA10B bring-up plan (Path B's destination)
 - `docs/archive/handoff/jetson-capstone-handoff.md` — current GPU bringup
   state on jetson-nano-2
-- `docs/plans/slm-integration-plan.md` — phased delivery plan (M1–M8) for
+- `docs/archive/plans/slm-integration-plan.md` — phased delivery plan (M1–M8) for
   this spec
 - Issues to file at start: GGUF parser, BBPE tokenizer, Q4 NEON kernels,
   KV-cache allocator, decode loop, `slm` shell family, kexec-handoff schema

@@ -1,11 +1,6 @@
 # GPU SLM Handoff — Design Spec
 
-> **Status (2026-12-04): historical design.** Written for the Jetson kexec
-> boot path, which ADR 0018 (#1252) removed: Jetson boots UEFI-direct only.
-> The pre-kexec loader, `slm_gpu_handoff_v1` and the Linux GPU helpers
-> (`scripts/gpu-kernel-launch.c` and the rest) are gone; the SLM runs on
-> the cold channel through the operator library and the GPU program
-> (`docs/design/slm-gpu-program.md`).
+> **Archived 2026-12-04: Jetson kexec boot removed (ADR 0018, #1252).**
 
 **Status:** M6.A scaffolding only — schema, Rust backend skeleton, and FFI
 shim. All SLM-op SASS kernel authoring (M6.B Q4kDot/GqaAttn/SwiGlu/LmHead,
@@ -17,12 +12,12 @@ the current operator-library inventory.
 
 **Companions:**
 
-- Plan: [`docs/plans/slm-integration-plan.md`](../plans/slm-integration-plan.md) §M6
-- Spec: [`docs/design/slm-integration.md`](../design/slm-integration.md) §"GPU
+- Plan: [`docs/plans/slm-integration-plan.md`](slm-integration-plan.md) §M6
+- Spec: [`docs/design/slm-integration.md`](../../design/slm-integration.md) §"GPU
   Integration on Orin Nano"
-- MNIST precedent: [`scripts/gpu-kernel-launch.c`](../../scripts/),
+- MNIST precedent: [`scripts/gpu-kernel-launch.c`](../../../scripts/),
   PR #376
-- Ampere bringup: [`kernel/gpu/nvidia/ga10b_bringup.c`](../../kernel/gpu/nvidia/)
+- Ampere bringup: [`kernel/gpu/nvidia/ga10b_bringup.c`](../../../kernel/gpu/nvidia/)
 - **Operator library (#663/#671) — realized form of the SASS-pool half
   of this spec.** `kernel/gpu/operator_library.c` parses a packed blob
   produced by `scripts/build-operator-library.py` from
@@ -341,7 +336,7 @@ authors have the mitigations close at hand.)
 ---
 
 *Last updated: 2026-05-07. Authored as part of M6.1 (#482) — see
-[`docs/plans/slm-integration-plan.md`](../plans/slm-integration-plan.md) §M6.A.
+[`docs/plans/slm-integration-plan.md`](slm-integration-plan.md) §M6.A.
 2026-05-07 sweep aligned the spec with the operator-library schema
 landed in #663/#671 and the HMMA tensor-core ladder landed in
 #673/#674/#676 (`gemm_hmma_fp16`, `conv2d_hmma_fp16`,

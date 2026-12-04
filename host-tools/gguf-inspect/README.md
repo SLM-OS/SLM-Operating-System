@@ -6,7 +6,7 @@ developer convenience while bringing up SLM-OS's small-language-model
 support (M0 of the [SLM integration plan]).
 
 [GGUF v3]: https://github.com/ggerganov/ggml/blob/master/docs/gguf.md
-[SLM integration plan]: ../../docs/plans/slm-integration-plan.md
+[SLM integration plan]: ../../docs/archive/plans/slm-integration-plan.md
 
 ## Why a separate host tool?
 

@@ -1,7 +1,7 @@
 //! Deterministic byte-level BPE (BBPE) tokenizer for Qwen2 / Llama
 //! GGUF models.
 //!
-//! M2.1 of the SLM integration plan (see `docs/plans/slm-integration-plan.md`
+//! M2.1 of the SLM integration plan (see `docs/archive/plans/slm-integration-plan.md`
 //! §M2 and `docs/design/slm-integration.md`). Vocab + merges + special-token
 //! tables are loaded from the GGUF metadata produced by the M1.x parser
 //! ([`crate::slm::gguf`]). No external regex / tokenizer crate is pulled

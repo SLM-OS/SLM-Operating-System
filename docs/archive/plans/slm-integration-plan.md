@@ -1,13 +1,9 @@
 # SLM Integration — Implementation Plan
 
-> **History note (2026-12-04):** this record describes work done while
-> Jetson booted through a kexec from Linux. ADR 0018 (#1252) removed that
-> path; Jetson boots UEFI-direct only, and the Linux helper scripts it
-> names (`slmos-kexec`, the GPU channel helpers, the noshutdown and
-> keepalive modules) were deleted. Kept as the record; not maintained.
+> **Archived 2026-12-04: Jetson kexec boot removed (ADR 0018, #1252).**
 
 Phased delivery plan for the spec in
-[`docs/design/slm-integration.md`](../design/slm-integration.md). Brings
+[`docs/design/slm-integration.md`](../../design/slm-integration.md). Brings
 **Qwen2.5-1.5B-Instruct** end-to-end on the Jetson Orin Nano Super:
 upload → CLI launch → prompt → streaming response → live perf monitoring →
 GPU-accelerated inference.
@@ -278,7 +274,7 @@ output token-for-token.
 the Qwen2.5-1.5B forward pass on the GA10B GPU, **driving the Ampere
 tensor cores via HMMA as the main-line implementation**. Sustained
 decode ≥ 25 tok/s with ≥ 60 % tensor-core utilization on matmul ops.
-*Superseded by [ADR 0005](../adr/0005-dod6-decode-bandwidth.md): single-stream
+*Superseded by [ADR 0005](../../adr/0005-dod6-decode-bandwidth.md): single-stream
 decode is memory-bound, so the target is parity speed plus decode DRAM
 bandwidth, with tensor-core figures for information only.*
 
@@ -572,7 +568,7 @@ boot can:
    decode DRAM bandwidth as a fraction of the LPDDR5 peak (target: at least llama.cpp's fraction for the same bytes, about 41.3 %) and
    tensor-core use, the latter for information only (meaningful for prefill).
    Degraded-mode (Tier-2 fallback only) acceptance floor is ≥ 10 tok/s.
-   *Amended 2026-11-07 by [ADR 0005](../adr/0005-dod6-decode-bandwidth.md);
+   *Amended 2026-11-07 by [ADR 0005](../../adr/0005-dod6-decode-bandwidth.md);
    the original wording required ≥ 60 % tensor-core utilization during
    decode and HMMA on all matmul ops, including attention.*
 7. Pass the full `/ci` sweep (QEMU ARM64 + x86-64) with the new test
@@ -584,17 +580,17 @@ boot can:
 
 ## See also
 
-- [`docs/design/slm-integration.md`](../design/slm-integration.md) — the
+- [`docs/design/slm-integration.md`](../../design/slm-integration.md) — the
   spec this plan implements
-- [`docs/onnx-support.md`](../onnx-support.md) — the parallel ONNX path
+- [`docs/onnx-support.md`](../../onnx-support.md) — the parallel ONNX path
   (kept, not replaced)
-- [`docs/model-memory.md`](../model-memory.md) — pool layout
-- [`docs/scheduler.md`](../scheduler.md) — AI scheduler integration
-- [`docs/eviction-extended-features.md`](../eviction-extended-features.md)
+- [`docs/model-memory.md`](../../model-memory.md) — pool layout
+- [`docs/scheduler.md`](../../scheduler.md) — AI scheduler integration
+- [`docs/eviction-extended-features.md`](../../eviction-extended-features.md)
   — CACHEUS eviction
-- [`docs/archive/todos/TODO - PHASE 5.md`](../archive/todos/TODO%20-%20PHASE%205.md)
+- [`docs/archive/todos/TODO - PHASE 5.md`](../todos/TODO%20-%20PHASE%205.md)
   — the format this plan follows
-- [`docs/archive/handoff/jetson-capstone-handoff.md`](../archive/handoff/jetson-capstone-handoff.md)
+- [`docs/archive/handoff/jetson-capstone-handoff.md`](../handoff/jetson-capstone-handoff.md)
   — current Jetson GPU bringup state
 
 *Created: 27 April 2026*

@@ -1,7 +1,7 @@
 //! Per-prompt decoder loop for the SLM runtime.
 //!
 //! M5.2 of the SLM integration plan (see
-//! `docs/plans/slm-integration-plan.md` §M5 and
+//! `docs/archive/plans/slm-integration-plan.md` §M5 and
 //! `docs/design/slm-integration.md`). Drives prefill + autoregressive
 //! decode against a [`Session`], honouring the cooperative-cancel
 //! flag and per-token callback. Renders the ChatML template unless the
