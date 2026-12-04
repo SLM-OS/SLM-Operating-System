@@ -119,7 +119,7 @@ static int try_alloc(int nvmap_fd, uint64_t size)
     struct nvmap_alloc_handle al;
     memset(&al, 0, sizeof(al));
     al.handle = handle;
-    al.heap_mask = 0x40000000;  /* IOVMM heap — same as gpu-channel-helper.c */
+    al.heap_mask = 0x40000000;  /* IOVMM heap — as the former Linux channel helper used */
     al.flags = 0x8000003;       /* cacheable + nvmap-specific bits */
     al.align = 0x1000;
     al.numa_nid = -1;

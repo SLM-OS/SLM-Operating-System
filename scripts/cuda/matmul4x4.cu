@@ -13,8 +13,8 @@
  * Multi-thread scaling (thread-per-element, block-tiled, etc.) is a
  * separate follow-up that requires QMD grid/block dim tuning.
  *
- * Test vectors (pinned in the host `main` and the Linux-direct
- * launcher):
+ * Test vectors (pinned in the host `main`; the Linux-direct launcher
+ * that also pinned them was removed with the Jetson kexec path, #1252):
  *   A = [[ 1, 2, 3, 4],
  *        [ 5, 6, 7, 8],
  *        [ 9,10,11,12],
@@ -27,8 +27,8 @@
  *     etc.
  *
  * C[0][0] = 30 is the SLM-OS-side poll sentinel (via v4
- * expected_payload). Full 4×4 result is validated by the host
- * launcher pre-kexec.
+ * expected_payload). The full 4×4 result was validated by that
+ * Linux launcher.
  *
  * Compile on Jetson:
  *   nvcc -arch=sm_87 -o matmul4x4 matmul4x4.cu

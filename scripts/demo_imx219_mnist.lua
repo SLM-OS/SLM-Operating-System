@@ -52,7 +52,7 @@ local t_open = slm.uptime()
 local cam = slm.camera.open(cam_name)
 if cam == nil then
     note("Camera open failed — no '" .. cam_name .. "' backend on this build.")
-    note("On Jetson Orin Nano, kexec a JETSON_ORIN_NANO build first.")
+    note("On Jetson Orin Nano, boot a JETSON_ORIN_NANO build UEFI-direct first.")
     note("On other platforms try:  lua-admin /mnt/files/demo_imx219_mnist.lua mock")
     return
 end

@@ -4,7 +4,8 @@
  * Dumps the arg buffer (IN + OUT) for every ioctl with nvgpu magic
  * bytes ('G'=0x47 ctrl, 'H'=0x48 channel, 'A'=0x41 AS, 'T'=0x54 TSG).
  * Captures the raw struct contents CUDA passes so we can compare to
- * what the helper in scripts/gpu-channel-helper.c passes.
+ * what SLM-OS's Linux channel helper passed (removed with the Jetson
+ * kexec path, #1252).
  *
  * Build: gcc -fPIC -shared -o nvgpu_ioctl_trace.so nvgpu_ioctl_trace.c -ldl
  * Use:   LD_PRELOAD=./nvgpu_ioctl_trace.so ./minikick 2>ioctl.log

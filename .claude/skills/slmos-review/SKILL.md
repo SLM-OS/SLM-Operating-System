@@ -74,7 +74,8 @@ SLM-OS is a bare-metal OS with no libc, Linux or POSIX. The kernel runs at EL1/E
 - MMIO goes through `volatile` access at the width the spec gives. Read-modify-write on a shared register is synchronized and leaves write-1-to-clear or write-1-to-disable bits alone.
 - Device init order matches the reference driver in `~/slmos-ref/` when it's available; flag reordering.
 - Cache maintenance after DMA and page table changes.
-- **Boot path:** kexec inherits Linux-initialized hardware and UEFI-direct boot doesn't. Code touching such a block on Jetson must check `boot_source_is_uefi()`, because an unpowered block stops the board in EL3. Any new MMIO address must be mapped in every boot path that reaches it.
+- **Boot path:** Jetson boots UEFI-direct only (ADR 0018): `kernel_main` refuses any other entry (`boot_entry_supported()`, `boot_source.h`) right after the banner, so no Jetson block is ever left initialized by Linux. Code touching a Jetson block must bring it up itself (power, clocks, reset) or check that it is powered first, because an unpowered block stops the board in EL3. Flag any new code that assumes inherited Linux state, and anything added before the refusal in `kernel_main` beyond what ADR 0018 lists as running before it (`boot.S`, CPU-local setup, the Tegra watchdog disable, `uart_init()` and the banner).
+  Other supported entries: QEMU `-kernel` and Pi 5 firmware (both DIRECT), QEMU UEFI, and x86-64 GRUB Multiboot2. The x86-64 kexec and bzImage builds are a lab harness (the SEC2 unlock route, #185): they must keep building, but they are not a supported boot path. Any new MMIO address must be mapped in every boot path that reaches it.
 - Assembly and C agree: `struct task` context offset, `CTX_*` defines, and anything else hardcoded in `.S` files.
 
 **Failure and retry paths**
