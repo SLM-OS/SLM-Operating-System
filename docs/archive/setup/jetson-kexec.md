@@ -1,5 +1,7 @@
 # Deploying SLM-OS to Jetson Orin Nano — kexec from Linux
 
+> **Archived 2026-12-04: Jetson kexec boot removed (ADR 0018, #1252).**
+
 This guide covers the **primary deploy path** for Jetson Orin Nano boards: boot Linux (L4T / JetPack) from the normal rootfs, then `kexec` into SLM-OS. This inherits the NVIDIA boot chain's exception-level configuration (NS EL2 + VHE) and PCIe initialization, which SLM-OS needs for the GPU compute channels. The UEFI-direct cold-boot path ([`jetson-uefi-direct.md`](jetson-uefi-direct.md)) boots without Linux and brings USB networking, the camera RCE and GPU compute up itself (#1088, #1092). It is the only path that runs the SLM GPU program (#475); after kexec the SLM runs on the CPU ([Step 4b](#step-4b-run-the-slm-after-kexec)).
 
 The kexec-from-Linux flow is identical whether the Linux install lives on the microSD card or an NVMe SSD. [First-time provisioning](#first-time-provisioning-dual-media-layout) describes the recommended lab layout (NVMe development install plus microSD recovery install) and what each needs. SLM-OS itself never gets a partition: it is a file in the Linux root filesystem.
