@@ -296,6 +296,36 @@ int cmd_tasks(int argc, char *argv[])
  */
 int cmd_cpu(int argc, char *argv[])
 {
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    if (argc >= 2 && argv[1] && strcmp(argv[1], "ndiv") == 0) {
+        /* #1204 diagnostic: pin every core's clock request, e.g.
+         * `cpu ndiv 105` for the kexec clock (1344 MHz). Not persistent. */
+        if (argc != 3 || !argv[2]) {
+            shell_printf("usage: cpu ndiv <%u-%u>  (MHz = 12.8 x NDIV; 105 = 1344, 135 = 1728)\r\n",
+                         (unsigned)TEGRA234_NDIV_MIN, (unsigned)TEGRA234_NDIV_MAX);
+            return -1;
+        }
+        int v = atoi(argv[2]);
+        if (v < 0 || tegra234_cpufreq_pin_target((uint32_t)v) == 0) {
+            shell_printf("cpu ndiv: %d refused (allowed %u-%u)\r\n", v,
+                         (unsigned)TEGRA234_NDIV_MIN, (unsigned)TEGRA234_NDIV_MAX);
+            return -1;
+        }
+        shell_puts("cpu ndiv: before");
+        for (uint32_t c = 0; c < cpu_count; c++) {
+            shell_printf(" cpu%u=%u", c, tegra234_cpufreq_get_ndiv(c));
+        }
+        int n = tegra234_cpufreq_set_all((uint32_t)v);
+        shell_puts("\r\ncpu ndiv: after ");
+        for (uint32_t c = 0; c < cpu_count; c++) {
+            uint32_t nd = tegra234_cpufreq_get_ndiv(c);
+            shell_printf(" cpu%u=%u/%u", c, nd, tegra234_ndiv_to_khz(nd) / 1000);
+        }
+        shell_printf("\r\ncpu ndiv: %d cores set to %d (%u MHz)\r\n", n, v,
+                     tegra234_ndiv_to_khz((uint32_t)v) / 1000);
+        return n > 0 ? 0 : -1;
+    }
+#endif /* PLATFORM_JETSON_ORIN_NANO */
     if (argc >= 2 && argv[1] && strcmp(argv[1], "resurrect") == 0) {
         if (argc < 3 || !argv[2]) {
             shell_puts("usage: cpu resurrect <N>\r\n");

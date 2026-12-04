@@ -58,6 +58,9 @@
 #include "smp.h"
 #include "spinlock.h"
 #include "string.h"
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+#include "tegra_cpufreq.h"
+#endif
 #include "task.h"
 #include "uart.h"
 #include "vmm.h"
@@ -136,6 +139,7 @@ struct coh_row {
     uint64_t forbidden;
     uint64_t timeouts;
     uint64_t ms;
+    uint64_t us;                    /* same span as ms, in microseconds (rowtime) */
     uint32_t misplaced;             /* workers that ran on the wrong CPU */
     uint32_t lost;                  /* results never published */
     uint64_t aux[4];                /* control c: from the reader */
@@ -727,6 +731,7 @@ struct coh_job_cfg {
     uint64_t p4_budget_ticks;
     uint64_t timeout_ticks;         /* no-progress budget (spec: 1 s) */
     enum coh_inject inject;
+    bool row_timing;                /* print a ROWT line per row (#1204) */
 };
 
 static void coh_run_job(enum coh_pattern pat, uint64_t n, const uint32_t *cpus,
@@ -812,6 +817,7 @@ static void coh_run_job(enum coh_pattern pat, uint64_t n, const uint32_t *cpus,
     row->forbidden = 0;
     row->timeouts = 0;
     row->ms = 0;
+    row->us = 0;
     row->misplaced = 0;
     row->lost = 0;
     for (int k = 0; k < 4; k++) {
@@ -890,6 +896,7 @@ static void coh_run_job(enum coh_pattern pat, uint64_t n, const uint32_t *cpus,
     }
     if (t_min != UINT64_MAX && t_max > t_min) {
         row->ms = (t_max - t_min) * 1000u / coh_cntfrq();
+        row->us = (t_max - t_min) * 1000000u / coh_cntfrq();
     }
 }
 
@@ -995,6 +1002,73 @@ static void coh_print_row(coh_out_fn out, const struct coh_row *r)
     }
 }
 
+uint32_t coherency_cpu_cluster(uint64_t mpidr)
+{
+    return (uint32_t)((mpidr >> 16) & 0xFFu);
+}
+
+const char *coherency_row_class(const uint32_t *cpus, uint32_t nparts)
+{
+    if (nparts != 2u) {
+        return "all";
+    }
+    if (cpus[0] >= MAX_CPUS || cpus[1] >= MAX_CPUS) {
+        return "unknown";
+    }
+    return (coherency_cpu_cluster(cpu_logical_map[cpus[0]]) ==
+            coherency_cpu_cluster(cpu_logical_map[cpus[1]])) ? "same" : "cross";
+}
+
+/*
+ * #1204 diagnostic (`coherency litmus [scale] rowtime`): one line per row
+ * with its time in microseconds and whether its two CPUs share a cluster.
+ * Rows over every CPU (P4, P6) are "all". Not printed by default.
+ */
+static void coh_print_rowtime(coh_out_fn out, const struct coh_row *r,
+                              const uint32_t *cpus, uint32_t nparts)
+{
+    if (out) {
+        out("ROWT pat=%s cpus=%s class=%s us=%llu\r\n", coherency_pattern_name(r->pat),
+            r->cpus, coherency_row_class(cpus, nparts), (unsigned long long)r->us);
+    }
+}
+
+static void coh_emit_row(coh_out_fn out, const struct coh_job_cfg *cfg, const struct coh_row *r,
+                         const uint32_t *cpus, uint32_t nparts)
+{
+    coh_print_row(out, r);
+    if (cfg->row_timing) {
+        coh_print_rowtime(out, r, cpus, nparts);
+    }
+}
+
+/* Rowtime header: each CPU's cluster and (Jetson) clock request. */
+static void coh_print_rowtime_header(coh_out_fn out)
+{
+    if (!out) {
+        return;
+    }
+    char line[256];
+    size_t pos = 0;
+    line[0] = '\0';
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+        uint32_t ndiv = tegra234_cpufreq_get_ndiv(c);
+        int len = uart_snprintf(line + pos, sizeof(line) - pos, " cpu%u=cl%u/ndiv%u/%uMHz",
+                                (unsigned)c, (unsigned)coherency_cpu_cluster(cpu_logical_map[c]),
+                                (unsigned)ndiv, (unsigned)(tegra234_ndiv_to_khz(ndiv) / 1000u));
+#else
+        int len = uart_snprintf(line + pos, sizeof(line) - pos, " cpu%u=cl%u", (unsigned)c,
+                                (unsigned)coherency_cpu_cluster(cpu_logical_map[c]));
+#endif
+        if (len <= 0 || pos + (size_t)len >= sizeof(line)) {
+            break;
+        }
+        pos += (size_t)len;
+    }
+    out("# rowtime:%s\r\n", line);
+}
+
 static void coh_sum_row(struct coh_summary *sum, const struct coh_row *r)
 {
     sum->rows++;
@@ -1081,7 +1155,7 @@ static void coh_run_pairs(enum coh_pattern pat, uint64_t n, struct coh_view_src 
             struct coh_row row;
             coh_cpus_pair(row.cpus, sizeof(row.cpus), a, b);
             coh_run_job(pat, n, cpus, 2, wv, rv, cfg, &row);
-            coh_print_row(out, &row);
+            coh_emit_row(out, cfg, &row, cpus, 2);
             coh_sum_row(sum, &row);
             if (pat == COH_S1) {
                 sum->s1_pair[a][b] += row.forbidden;
@@ -1114,7 +1188,7 @@ static void coh_run_corr(uint64_t n, struct coh_view_src *src,
         struct coh_row row;
         coh_cpus_range(row.cpus, sizeof(row.cpus), (int)w, 0, cpu_count - 1);
         coh_run_job(COH_P4, n, cpus, k, wv, rv, cfg, &row);
-        coh_print_row(out, &row);
+        coh_emit_row(out, cfg, &row, cpus, k);
         coh_sum_row(sum, &row);
     }
 }
@@ -1177,6 +1251,7 @@ int coherency_litmus_run_opts(const struct coh_run_opts *opts, coh_out_fn out,
         .p4_budget_ticks = coh_ms_to_ticks(COH_P4_BUDGET_MS),
         .timeout_ticks = coh_ms_to_ticks(timeout_ms),
         .inject = inject,
+        .row_timing = opts->row_timing,
     };
     sum->p4_target = cfg.p4_target;
 
@@ -1191,6 +1266,9 @@ int coherency_litmus_run_opts(const struct coh_run_opts *opts, coh_out_fn out,
             out("# self-test run: patterns=0x%x inject=%s (not a spec run)\r\n",
                 (unsigned)mask, g_inject_names[inject]);
         }
+    }
+    if (cfg.row_timing) {
+        coh_print_rowtime_header(out);
     }
     coh_print_header(out);
 
@@ -1211,7 +1289,7 @@ int coherency_litmus_run_opts(const struct coh_run_opts *opts, coh_out_fn out,
             struct coh_row row;
             coh_cpus_range(row.cpus, sizeof(row.cpus), -1, 0, cpu_count - 1);
             coh_run_job(COH_P6, n, cpus, cpu_count, v, v, &cfg, &row);
-            coh_print_row(out, &row);
+            coh_emit_row(out, &cfg, &row, cpus, cpu_count);
             coh_sum_row(sum, &row);
         } else {
             coh_run_pairs((enum coh_pattern)p, n, &src, &cfg, out, sum);
@@ -1249,7 +1327,8 @@ int coherency_litmus_run_opts(const struct coh_run_opts *opts, coh_out_fn out,
     return (sum->failed_rows == 0) ? 0 : 1;
 }
 
-int coherency_litmus_run(uint32_t scale, coh_out_fn out, struct coh_summary *sum)
+int coherency_litmus_run_rt(uint32_t scale, bool row_timing, coh_out_fn out,
+                            struct coh_summary *sum)
 {
     struct coh_run_opts opts = {
         .scale = scale,
@@ -1257,8 +1336,14 @@ int coherency_litmus_run(uint32_t scale, coh_out_fn out, struct coh_summary *sum
         .inject = COH_INJECT_NONE,
         .timeout_ms = 0,
         .p4_target = 0,
+        .row_timing = row_timing,
     };
     return coherency_litmus_run_opts(&opts, out, sum);
+}
+
+int coherency_litmus_run(uint32_t scale, coh_out_fn out, struct coh_summary *sum)
+{
+    return coherency_litmus_run_rt(scale, false, out, sum);
 }
 
 /* ------------------------------------------------------------------------
@@ -1742,8 +1827,9 @@ static int coh_parse_scale(int argc, char **argv, uint32_t *scale)
 
 static void coh_usage(void)
 {
-    shell_puts("usage: coherency regs | litmus [scale] | neg [scale]\r\n");
+    shell_puts("usage: coherency regs | litmus [scale] [rowtime] | neg [scale]\r\n");
     shell_puts("  scale divides the spec iteration counts (1 = spec, default)\r\n");
+    shell_puts("  rowtime adds a ROWT line per row: pattern, cpus, same/cross cluster, us\r\n");
 }
 
 int cmd_coherency(int argc, char **argv)
@@ -1768,13 +1854,23 @@ int cmd_coherency(int argc, char **argv)
         return (n == (int)cpu_count) ? 0 : 1;
     }
     if (strcmp(argv[1], "litmus") == 0 || strcmp(argv[1], "neg") == 0) {
+        /* `litmus [scale] rowtime`: the #1204 per-row timing diagnostic. */
+        bool row_timing = false;
+        if (argv[1][0] == 'l' && argc >= 3 && strcmp(argv[argc - 1], "rowtime") == 0) {
+            row_timing = true;
+            argc--;
+        }
+        if (argc > 3) {
+            coh_usage();
+            return -1;
+        }
         uint32_t scale;
         if (coh_parse_scale(argc, argv, &scale) != 0) {
             shell_printf("coherency: scale is 1..%u\r\n", (unsigned)COH_MAX_SCALE);
             return -1;
         }
         if (argv[1][0] == 'l') {
-            return coherency_litmus_run(scale, shell_printf, NULL);
+            return coherency_litmus_run_rt(scale, row_timing, shell_printf, NULL);
         }
         return coherency_neg_run(scale, shell_printf, NULL);
     }
