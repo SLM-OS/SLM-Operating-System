@@ -1,0 +1,20 @@
+main: 94f8d16088baf4de9326edd0c6797b74b96a8d7e
+status lines before: 0
+2026-12-04T03:42:12Z
+== production: make kernel PLATFORM=JETSON_ORIN_NANO 
+53223cb47f592266b31ecd80e4bdaadc65336825878e6b97df709cc5420f09d4  production.bin
+45b0f9203531c7f767124044e20cb6df1949b4f3240d2a98b1a9332437270c16  production.elf
+== sshd: make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON
+b7841fae71d39ec50435861a61a125f8a7836363c9c516b95582171fd01fba03  sshd.bin
+1a08c14efb0a8547f10608a8072dd541123f2800ff42fae23367e7368c48562d  sshd.elf
+== eviction: make kernel PLATFORM=JETSON_ORIN_NANO EVICTION_MODELS=ON
+e382363d4b4a1976a04787489fc269e3965238db3c41c447baef698a33dfbd9a  eviction.bin
+47f726350e4292081f32c00477ff64e053c217c70da911811c84152a8cd54dfe  eviction.elf
+== test: make kernel-test PLATFORM=JETSON_ORIN_NANO 
+e311b3b3df3ecb7d84519cdd41127aab6c34e6a3e1f6683ea1053ccf5ac75819  test.bin
+f94716a34d6f5994ac2719fd8226be8566ed33d3d41e94f42fded625e40baca9  test.elf
+      4 -- Embedding operator library: auto-detected /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Session-F-Phase-2-re-verification-and-verdict/scripts/cuda/operator_library/MANIFEST.json (set OPLIB_BLOB to override)
+no SASS warnings
+status lines after: 0
+2026-12-04T03:49:10Z
+DONE

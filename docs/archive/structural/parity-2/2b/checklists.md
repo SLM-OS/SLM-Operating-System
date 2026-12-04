@@ -85,3 +85,21 @@ Bar:
 Also recorded, not in the bar (the ruling's "usb0 transfer from the
 board"): with eth0 down, `bulk send 192.168.4.136` 1 GiB board -> test-pc
 over usb0, sha256 checked on test-pc.
+
+## Amendment 1 (2026-12-04, before any R1-R4 capture)
+
+Images, all from main **94f8d160** (session E's fix, PR #1345), clean tree,
+`2b/images/build-summary.txt`: `production` 53223cb47f592266 / elf
+45b0f9203531c7f7, `sshd` b7841fae71d39ec5 / elf 1a08c14efb0a8547,
+`eviction` e382363d4b4a1976 / elf 47f726350e429208, `test` e311b3b3df3ecb7d
+/ elf f94716a34d6f5994 (sha256, first 16 hex).
+
+R2 image change, to save boots: the UEFI xload attempts run on R3's two
+cold `sshd.bin` boots, after every R3 step on that boot; the kexec boot is
+`sshd.elf` (same build) via `slmos-kexec` from SD Linux. Steps, expected
+lines and bar are unchanged. On kexec the xload host address is usb0's
+(eth0 is refused -21 after kexec).
+
+R4 named intermittents: #1292 was closed by PR #1345, so the named
+intermittents for C1 (a)/(d) are #1262 and #1284 only (brief: "#1292 only
+if E didn't close it").
