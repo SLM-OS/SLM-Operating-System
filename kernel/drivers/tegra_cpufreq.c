@@ -48,6 +48,14 @@ uint32_t tegra234_cpufreq_sync_core(uint32_t cur_ndiv, uint32_t target)
     return (cur_ndiv & TEGRA234_NDIV_MASK) == target ? 0 : target;
 }
 
+uint32_t tegra234_cpufreq_pin_target(uint32_t ndiv)
+{
+    if (ndiv < TEGRA234_NDIV_MIN || ndiv > TEGRA234_NDIV_MAX) {
+        return 0;
+    }
+    return ndiv;
+}
+
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 #include "smp.h"
 #include "debug.h"
@@ -103,5 +111,25 @@ uint32_t tegra234_cpufreq_sync_to_boot_cpu(void)
         changed++;
     }
     return changed;
+}
+
+int tegra234_cpufreq_set_all(uint32_t ndiv)
+{
+    uint32_t target = tegra234_cpufreq_pin_target(ndiv);
+    int written = 0;
+
+    if (target == 0) {
+        return -1;
+    }
+    for (uint32_t cpu = 0; cpu < cpu_count; cpu++) {
+        volatile uint32_t *reg = ndiv_reg(cpu);
+        if (!reg) {
+            continue;
+        }
+        *reg = target;
+        __asm__ volatile("dsb sy" ::: "memory");
+        written++;
+    }
+    return written;
 }
 #endif /* PLATFORM_JETSON_ORIN_NANO */

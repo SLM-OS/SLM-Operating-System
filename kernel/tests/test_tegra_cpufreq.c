@@ -87,6 +87,22 @@ static void test_sync_core_moves_both_directions(void)
     TEST_ASSERT_EQUAL_UINT32(0, tegra234_cpufreq_sync_core(157, 0));
 }
 
+/* `cpu ndiv <n>` (#1204 diagnostic): only [9, 135] is written; 105 is the
+ * kexec clock (1344 MHz). Above the table (157, the PSCI request) and the
+ * floor-minus-one are refused, so a pin can't raise a core past boot. */
+static void test_pin_target_range(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(105, tegra234_cpufreq_pin_target(105));
+    TEST_ASSERT_EQUAL_UINT32(TEGRA234_NDIV_MIN, tegra234_cpufreq_pin_target(TEGRA234_NDIV_MIN));
+    TEST_ASSERT_EQUAL_UINT32(TEGRA234_NDIV_MAX, tegra234_cpufreq_pin_target(TEGRA234_NDIV_MAX));
+    TEST_ASSERT_EQUAL_UINT32(0, tegra234_cpufreq_pin_target(TEGRA234_NDIV_MIN - 1u));
+    TEST_ASSERT_EQUAL_UINT32(0, tegra234_cpufreq_pin_target(TEGRA234_NDIV_MAX + 1u));
+    TEST_ASSERT_EQUAL_UINT32(0, tegra234_cpufreq_pin_target(157));
+    TEST_ASSERT_EQUAL_UINT32(0, tegra234_cpufreq_pin_target(0));
+    TEST_ASSERT_EQUAL_UINT32(0, tegra234_cpufreq_pin_target(0x1000u | 105u));
+    TEST_ASSERT_EQUAL_UINT32(1344000u, tegra234_ndiv_to_khz(tegra234_cpufreq_pin_target(105)));
+}
+
 int test_suite_tegra_cpufreq(void)
 {
     UNITY_BEGIN();
@@ -97,5 +113,6 @@ int test_suite_tegra_cpufreq(void)
     RUN_TEST(test_ndiv_to_khz_matches_linux);
     RUN_TEST(test_sync_target_copies_in_range_only);
     RUN_TEST(test_sync_core_moves_both_directions);
+    RUN_TEST(test_pin_target_range);
     return UNITY_END();
 }

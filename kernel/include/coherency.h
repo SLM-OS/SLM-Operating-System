@@ -102,6 +102,8 @@ struct coh_run_opts {
     enum coh_inject inject;
     uint32_t timeout_ms;            /* no-progress budget; 0 means the spec's 1 s */
     uint64_t p4_target;             /* P4 straddle target; 0 means coherency_p4_target(scale) */
+    bool row_timing;                /* #1204: a ROWT line per row (pattern, cpus,
+                                     * same/cross cluster, us); false by default */
 };
 
 enum coh_neg_control {
@@ -165,6 +167,28 @@ struct coh_cpu_regs {
  * (busy, a stray worker from an earlier run, or < 2 CPUs).
  */
 int coherency_litmus_run(uint32_t scale, coh_out_fn out, struct coh_summary *sum);
+
+/*
+ * As coherency_litmus_run; with @row_timing, also prints a `# rowtime:`
+ * header (each CPU's cluster and, on Jetson, its NDIV and MHz) and one
+ * `ROWT pat=<P> cpus=<a>b|w..> class=same|cross|all us=<n>` line after
+ * every row (#1204 diagnostic, `coherency litmus [scale] rowtime`).
+ */
+int coherency_litmus_run_rt(uint32_t scale, bool row_timing, coh_out_fn out,
+                            struct coh_summary *sum);
+
+/*
+ * Cluster number for a CPU's MPIDR: Aff2. Jetson Orin's two clusters are
+ * Aff2 0 (CPUs 0-3) and 1 (CPUs 4-5); Pi 5 and QEMU virt are all Aff2 0.
+ */
+uint32_t coherency_cpu_cluster(uint64_t mpidr);
+
+/*
+ * "same" or "cross" for a two-CPU row (by coherency_cpu_cluster of each
+ * CPU's cpu_logical_map entry), "all" for any other participant count,
+ * "unknown" for an out-of-range CPU id.
+ */
+const char *coherency_row_class(const uint32_t *cpus, uint32_t nparts);
 
 /* As coherency_litmus_run, for a subset of patterns and with an optional
  * fault injected. SENS lines print only when S1 and S2 both ran. */

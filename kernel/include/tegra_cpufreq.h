@@ -75,6 +75,14 @@ uint32_t tegra234_cpufreq_sync_target(uint32_t boot_ndiv);
  */
 uint32_t tegra234_cpufreq_sync_core(uint32_t cur_ndiv, uint32_t target);
 
+/*
+ * NDIV for `cpu ndiv <n>` (#1204 diagnostic, kexec-sunset Phase 3 entry):
+ * `ndiv` itself when it is inside [TEGRA234_NDIV_MIN, TEGRA234_NDIV_MAX],
+ * else 0 (refused). The ceiling is the Orin Nano table top that UEFI
+ * leaves CPU 0 at, so a pin never raises a core above what boot ran.
+ */
+uint32_t tegra234_cpufreq_pin_target(uint32_t ndiv);
+
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 /* Current NDIV of logical CPU `cpu`, or 0 if it has no valid register. */
 uint32_t tegra234_cpufreq_get_ndiv(uint32_t cpu);
@@ -85,6 +93,16 @@ uint32_t tegra234_cpufreq_get_ndiv(uint32_t cpu);
  * secondaries are online. Returns the number of cores changed.
  */
 uint32_t tegra234_cpufreq_sync_to_boot_cpu(void);
+
+/*
+ * Write `ndiv` to every present core's NDIV register, CPU 0 included,
+ * through the same per-core words sync_to_boot_cpu writes (the same
+ * write Linux's tegra194-cpufreq makes). Diagnostic only: used to run
+ * UEFI-direct boots at the kexec clock (1344 MHz, NDIV 105). Returns the
+ * number of cores written, or -1 if tegra234_cpufreq_pin_target refuses
+ * `ndiv` (nothing is written).
+ */
+int tegra234_cpufreq_set_all(uint32_t ndiv);
 #endif
 
 #endif /* TEGRA_CPUFREQ_H */

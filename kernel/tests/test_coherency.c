@@ -77,6 +77,7 @@ static struct {
     uint32_t mp_rows;           /* P1/P2/S1 rows carrying observed= */
     uint32_t pass_lines;        /* "coherency: PASS" */
     uint32_t fail_lines;        /* "coherency: FAIL (...)" */
+    uint32_t rowt;              /* "ROWT " or "# rowtime:" lines (#1204; none by default) */
     char verdict[48];           /* last verdict line, without CR/LF */
 } cap;
 
@@ -94,6 +95,9 @@ static int cap_out(const char *fmt, ...)
     va_end(ap);
     uart_puts(buf);
 
+    if (strncmp(buf, "ROWT ", 5) == 0 || strncmp(buf, "# rowtime:", 10) == 0) {
+        cap.rowt++;
+    }
     if (strncmp(buf, "SENS cpus=", 10) == 0) {
         cap.sens++;
         if (strstr(buf, " S1=") == NULL || strstr(buf, " S2=") == NULL ||
@@ -604,6 +608,8 @@ static void test_litmus_patterns_pass(void)
     TEST_ASSERT_EQUAL_UINT32(0, cap.sens_bad);
     TEST_ASSERT_EQUAL_UINT32(1, cap.pass_lines);
     TEST_ASSERT_EQUAL_UINT32(0, cap.fail_lines);
+    /* #1204: per-row timing is off unless asked for. */
+    TEST_ASSERT_EQUAL_UINT32(0, cap.rowt);
     /* S1 / S2 per-pair counts add up to the pattern totals. */
     uint64_t s1 = 0;
     uint64_t s2 = 0;
@@ -622,6 +628,118 @@ static void test_litmus_patterns_pass(void)
                 (unsigned long long)sum.timeouts[COH_S1],
                 (unsigned long long)sum.forbidden[COH_S2],
                 (unsigned long long)sum.timeouts[COH_S2]);
+}
+
+/* ------------------------------------------------------------------------
+ * #1204 per-row timing (`coherency litmus [scale] rowtime`)
+ * ------------------------------------------------------------------------ */
+
+/* Jetson Orin: CPUs 0-3 are Aff2 0, CPUs 4-5 (0x10200, 0x10300) Aff2 1.
+ * Pi 5 (one cluster, MT bit set) is Aff2 0 throughout. */
+static void test_rowtime_cluster_from_mpidr(void)
+{
+    static const uint64_t jetson[6] = { 0x000, 0x100, 0x200, 0x300, 0x10200, 0x10300 };
+    static const uint32_t want[6] = { 0, 0, 0, 0, 1, 1 };
+    for (int i = 0; i < 6; i++) {
+        TEST_ASSERT_EQUAL_UINT32(want[i], coherency_cpu_cluster(jetson[i]));
+    }
+    TEST_ASSERT_EQUAL_UINT32(0, coherency_cpu_cluster(0x81000300ull));
+    TEST_ASSERT_EQUAL_UINT32(0, coherency_cpu_cluster(0x80000100ull));
+}
+
+static void test_rowtime_row_class(void)
+{
+    uint32_t self[2] = { 0, 0 };
+    uint32_t bad[2] = { 0, MAX_CPUS };
+    uint32_t three[3] = { 0, 1, 2 };
+    TEST_ASSERT_EQUAL_STRING("same", coherency_row_class(self, 2));
+    TEST_ASSERT_EQUAL_STRING("unknown", coherency_row_class(bad, 2));
+    TEST_ASSERT_EQUAL_STRING("all", coherency_row_class(three, 3));
+    if (cpu_count >= 2) {
+        uint32_t pair[2] = { 0, 1 };
+        bool same = coherency_cpu_cluster(cpu_logical_map[0]) ==
+                    coherency_cpu_cluster(cpu_logical_map[1]);
+        TEST_ASSERT_EQUAL_STRING(same ? "same" : "cross", coherency_row_class(pair, 2));
+    }
+}
+
+/* Quiet sink for the rowtime run: counts, prints nothing, so the default
+ * suite output gains only this test's result line. */
+static struct {
+    uint32_t header;
+    uint32_t rows;              /* ROWT lines */
+    uint32_t same, cross, all;
+    uint32_t bad;               /* ROWT lines missing a field */
+    uint32_t p3, p6;
+} rt;
+
+static int rt_out(const char *fmt, ...)
+{
+    char buf[512];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = uart_vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    if (strncmp(buf, "# rowtime:", 10) == 0) {
+        rt.header++;
+    } else if (strncmp(buf, "ROWT ", 5) == 0) {
+        rt.rows++;
+        if (strstr(buf, " cpus=") == NULL || strstr(buf, " us=") == NULL) {
+            rt.bad++;
+        }
+        if (strstr(buf, " class=same ") != NULL) {
+            rt.same++;
+        } else if (strstr(buf, " class=cross ") != NULL) {
+            rt.cross++;
+        } else if (strstr(buf, " class=all ") != NULL) {
+            rt.all++;
+        } else {
+            rt.bad++;
+        }
+        if (strncmp(buf, "ROWT pat=P3 ", 12) == 0) {
+            rt.p3++;
+        } else if (strncmp(buf, "ROWT pat=P6 ", 12) == 0) {
+            rt.p6++;
+        }
+    }
+    return n;
+}
+
+static void test_rowtime_one_line_per_row(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2+ CPUs");
+    }
+    static struct coh_summary sum;
+    memset(&rt, 0, sizeof(rt));
+    struct coh_run_opts opts = {
+        .scale = TEST_COH_INJECT_SCALE,
+        .patterns = COH_PAT_BIT(COH_P3) | COH_PAT_BIT(COH_P6),
+        .inject = COH_INJECT_NONE,
+        .row_timing = true,
+    };
+    int rc = coherency_litmus_run_opts(&opts, rt_out, &sum);
+    uint32_t pairs = cpu_count * (cpu_count - 1);
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_EQUAL_UINT32(1, rt.header);
+    TEST_ASSERT_EQUAL_UINT32(sum.rows, rt.rows);
+    TEST_ASSERT_EQUAL_UINT32(pairs + 1u, rt.rows);
+    TEST_ASSERT_EQUAL_UINT32(0, rt.bad);
+    TEST_ASSERT_EQUAL_UINT32(pairs, rt.p3);
+    TEST_ASSERT_EQUAL_UINT32(1, rt.p6);
+    TEST_ASSERT_EQUAL_UINT32(pairs, rt.same + rt.cross);
+    TEST_ASSERT_EQUAL_UINT32(1, rt.all);
+    /* Expected cross-cluster pair count from the MPIDRs. */
+    uint32_t cross = 0;
+    for (uint32_t a = 0; a < cpu_count; a++) {
+        for (uint32_t b = 0; b < cpu_count; b++) {
+            if (a != b && coherency_cpu_cluster(cpu_logical_map[a]) !=
+                              coherency_cpu_cluster(cpu_logical_map[b])) {
+                cross++;
+            }
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT32(cross, rt.cross);
 }
 
 /* ------------------------------------------------------------------------
@@ -860,6 +978,9 @@ int test_suite_coherency(void)
     RUN_TEST(test_regs_every_cpu_reports);
     RUN_TEST(test_litmus_patterns_pass);
     RUN_TEST(test_subset_without_injection_passes);
+    RUN_TEST(test_rowtime_cluster_from_mpidr);
+    RUN_TEST(test_rowtime_row_class);
+    RUN_TEST(test_rowtime_one_line_per_row);
     RUN_TEST(test_inject_p3_stale_partner_fails);
     RUN_TEST(test_inject_p4_descending_writer_fails);
     RUN_TEST(test_inject_p4_weak_row_fails);
