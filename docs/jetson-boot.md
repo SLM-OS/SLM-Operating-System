@@ -2,7 +2,13 @@
 
 Boot documentation for SLM-OS on NVIDIA Jetson Orin Nano.
 
-**Status:** Working (April 2026) — SLM-OS boots via kexec at EL2 with VHE. See `docs/archive/investigations/jetson-el2-bringup.md`.
+**Status:** Working — SLM-OS boots UEFI-direct (the board's UEFI firmware
+launches `slmos.bin` as an EFI application) and runs at EL2 with VHE.
+UEFI-direct is the only supported Jetson entry (ADR 0018,
+`docs/adr/0018-jetson-uefi-direct-only.md`, #1252). Every peripheral
+SLM-OS uses (USB and RJ45 networking, GPU compute, camera, EMC floor) is
+brought up from cold by SLM-OS itself. Full guide:
+`docs/deploy/jetson-uefi-direct.md`.
 
 ---
 
@@ -15,16 +21,16 @@ The Jetson Orin Nano uses a multi-stage boot process. Unlike older Jetson models
 │                     Jetson Orin Nano Boot Flow                      │
 ├─────────────────────────────────────────────────────────────────────┤
 │                                                                     │
-│   ┌─────────┐    ┌─────────┐    ┌─────────┐    ┌─────────┐         │
-│   │ BootROM │───►│   MB1   │───►│   MB2   │───►│  UEFI   │         │
-│   │  (BR)   │    │ (BPMP)  │    │(CCPLEX) │    │         │         │
-│   └─────────┘    └─────────┘    └─────────┘    └────┬────┘         │
+│   ┌─────────┐    ┌─────────┐    ┌─────────┐    ┌─────────┐          │
+│   │ BootROM │───►│   MB1   │───►│   MB2   │───►│  UEFI   │          │
+│   │  (BR)   │    │ (BPMP)  │    │(CCPLEX) │    │         │          │
+│   └─────────┘    └─────────┘    └─────────┘    └────┬────┘          │
 │        │              │              │              │               │
 │        │              │              │              ▼               │
-│   QSPI Flash     Init SDRAM      Flash ops    ┌─────────┐          │
-│   (on module)    Init clocks     Cold boot    │ Kernel  │          │
-│                  Security                     │(SLM-OS) │          │
-│                                               └─────────┘          │
+│   QSPI Flash     Init SDRAM      Flash ops    ┌───────────┐         │
+│   (on module)    Init clocks     Cold boot    │  SLM-OS   │         │
+│                  Security        RCE, XUSB fw │ EFI stub  │         │
+│                                               └───────────┘         │
 │                                                                     │
 └─────────────────────────────────────────────────────────────────────┘
 ```
@@ -35,79 +41,64 @@ The Jetson Orin Nano uses a multi-stage boot process. Unlike older Jetson models
 |-------|-----------|---------|----------|
 | **BootROM** | BPMP | Hard-wired | Load MB1 from QSPI, hardware init |
 | **MB1** | BPMP | QSPI | SDRAM init, security config, load MB2 |
-| **MB2** | CCPLEX (CPU) | QSPI | Flashing support, cold-boot setup |
-| **UEFI** | CCPLEX | QSPI + rootfs | Load kernel via extlinux.conf |
+| **MB2** | CCPLEX (CPU) | QSPI | Flashing support, cold-boot setup, RCE and XUSB firmware |
+| **UEFI** | CCPLEX | QSPI | Runs the boot entry: SLM-OS from the NVMe ESP, or L4TLauncher for SD Linux |
+| **SLM-OS EFI stub** | CCPLEX | NVMe ESP | `efi_stub_entry`: DTB and RNG seed, model files, ExitBootServices, relocation to the link address |
 
-**Important:** The bootloader stages (BootROM → MB1 → MB2 → UEFI) are stored in **QSPI flash** on the Jetson module itself. The kernel and DTB are loaded from the **rootfs** (SD card, eMMC, NVMe, or USB).
+**Important:** The bootloader stages (BootROM → MB1 → MB2 → UEFI) are stored in **QSPI flash** on the Jetson module itself. The SLM-OS image is a file on the NVMe ESP; Linux on the microSD card is the deploy host and the recovery path, not part of the SLM-OS boot chain.
 
 ---
 
 ## UEFI Boot Configuration
 
-UEFI reads `/boot/extlinux/extlinux.conf` from the rootfs to determine which kernel to load.
+SLM-OS is started by a UEFI boot entry, not by extlinux.conf (which only
+L4TLauncher reads, to boot SD Linux).
 
-### extlinux.conf Format
+| Item | Value |
+|------|-------|
+| Image | `\EFI\SLMOS\SLMOS.efi` on NVMe partition 2 (`SLMOS-ESP`, FAT32, 512 MiB) |
+| Deploy entry | "SLM-OS NVMe", outside BootOrder; `scripts/jetson-uefi-deploy.sh` boots it once with BootNext |
+| Menu entry | "SLM-OS Direct" (Boot0009 on jetson-nano-2), same file; first in BootOrder on jetson-nano-2 since 2026-11-30 (#25) |
+| Session image | `\EFI\SLMOS\SESSION.efi` and entry "SLM-OS Session" (`--session`, #1310): boots a test image once without replacing `SLMOS.efi` |
+| Fall-through | "UEFI SD Device" (SD Linux) after the SLM-OS entry, so a missing or unloadable image falls through to Linux |
 
-```
-TIMEOUT 30
-DEFAULT primary
-
-MENU TITLE Jetson Orin Nano Boot Options
-
-LABEL primary
-    MENU LABEL SLM-OS
-    LINUX /boot/slmos.elf
-    FDT /boot/tegra234-p3768-0000+p3767-0000.dtb
-    APPEND console=ttyTCU0,115200n8
-```
-
-| Directive | Description |
-|-----------|-------------|
-| `TIMEOUT` | Seconds to wait before booting default entry |
-| `DEFAULT` | Label of default boot entry |
-| `LABEL` | Name of boot entry |
-| `LINUX` | Path to kernel image (relative to rootfs root) |
-| `FDT` | Path to device tree blob |
-| `APPEND` | Kernel command line arguments |
-
-### DTB Selection Priority
-
-UEFI selects the Device Tree Blob in this order:
-1. `FDT` tag in extlinux.conf
-2. kernel-dtb partition (A/B scheme)
-3. DTB used by UEFI itself
-
-For SLM-OS, explicitly specify the FDT to ensure the correct DTB is used.
+The firmware passes its own DTB through the EFI configuration table; the
+stub finds it there (UEFI leaves it above the RAM identity map, and
+`vmm_map_firmware_dtb()` maps it read-only). One-time setup of the ESP and
+entries: `docs/deploy/jetson-uefi-direct.md`, "One-time board setup".
 
 ---
 
 ## Kernel Image Format
 
-UEFI expects an **ARM64 Linux kernel Image** format (not raw ELF, not compressed).
+`make kernel PLATFORM=JETSON_ORIN_NANO` produces `build/kernel/slmos.bin`,
+a PE32+ EFI application whose ImageBase is the link address
+(`0x80000000`). Jetson UEFI loads it elsewhere (near `0x25C870000`); the
+EFI stub checks the UEFI memory map and copies the image to its link
+address after ExitBootServices, or returns `EFI_LOAD_ERROR` to the
+firmware when the destination is unsafe (#26, #25). `slmos.elf` is the
+same build for debugging and symbol lookup; loading it any other way ends
+at the refusal below.
 
-The kernel Image is a self-decompressing binary with a specific header that UEFI recognizes. For SLM-OS, we have two options:
+### Unsupported entry
 
-### Option 1: Use objcopy to Create Image
+`slmos_boot_source` (`kernel/include/boot_source.h`) is `BOOT_SOURCE_UEFI`
+only when the EFI stub ran. On Jetson, `kernel_main` calls
+`boot_entry_supported(slmos_boot_source)` right after `uart_init()` and
+the four banner lines, before `dtb_parse`. Any other value, for example a
+kexec from Linux, prints
 
-```bash
-aarch64-none-elf-objcopy -O binary slmos.elf slmos.bin
-# Then add ARM64 Image header (64 bytes)
+```
+unsupported entry: Jetson boots UEFI-direct only (boot source: direct load); halting
 ```
 
-### Option 2: EFI Stub (working, #26)
-
-SLM-OS is built as an EFI application (`slmos.bin` carries a PE/COFF
-header) that UEFI launches directly; the EFI stub relocates it to its
-link address after ExitBootServices. See
-`docs/deploy/jetson-uefi-direct.md`.
-
-### Option 3: Chainload from Linux (Fallback)
-
-Boot Linux normally, then use kexec to jump to SLM-OS. This is useful for early development.
-
-**Current approach:** Option 3 (kexec) is the primary path because USB
-networking, GPU compute and the camera depend on state Linux sets up;
-Option 2 boots to the shell without Linux.
+(`unknown N` with the raw value instead of `direct load` for a value that
+is neither DIRECT nor UEFI), masks DAIF and loops on `wfe`, with no PSCI
+call and no reset. Before it only `boot.S` (EL2/VHE setup, SPAN/PAN, BSS
+clear, stack), CLREX/SEVL/WFE, the Tegra watchdog disable and
+`uart_init()` have run; the watchdog disable keeps a refused boot halted
+instead of reset 120 s later. `make check-jetson-entry-order` (part of
+`make test`) fails if the check moves out of that window.
 
 ---
 
@@ -115,7 +106,7 @@ Option 2 boots to the shell without Linux.
 
 ### Hardware Connection
 
-SLM-OS uses **UARTC** (0x0C280000) for serial output, routed through the TCU to the **USB-C debug port**. No external adapter needed — connect a USB-C cable to the Jetson's debug port and use `labctl serial-capture jetson-nano-2`.
+SLM-OS uses **UARTC** (0x0C280000) for serial output, routed through the TCU to the **USB-C debug port**. No external adapter needed — connect a USB-C cable to the Jetson's debug port and capture it with the labctl `serial_capture` tool.
 
 The 40-pin GPIO header UART (UARTA at 0x03100000) is **blocked by the CBB firewall** even at EL2.
 
@@ -134,11 +125,11 @@ The 40-pin GPIO header UART (UARTA at 0x03100000) is **blocked by the CBB firewa
 | `ttyTCU0` | Via HSP | Tegra Combined UART (USB-C debug) — **used by SLM-OS** |
 | `ttyTHS0` | 0x03100000 | UARTA on GPIO header (Pin 8/10) — blocked by CBB at EL2 |
 
-**SLM-OS serial path (April 2026):**
+**SLM-OS serial path:**
 - **TX:** Direct write to UARTC THR at 0x0C280000 → SPE routes through TCU → USB-C debug port
 - **RX:** SPE reads USB-C input → writes to TCU HSP mailbox at 0x03C10000 → SLM-OS polls mailbox
 
-The SPE firmware continues running after kexec and handles the TCU multiplexing. See `docs/jetson-tcu.md` for TCU architecture details and `docs/archive/investigations/jetson-el2-bringup.md` for the implementation.
+The SPE firmware keeps running after UEFI hands over and handles the TCU multiplexing. See `docs/jetson-tcu.md` for TCU architecture details and `docs/archive/investigations/jetson-el2-bringup.md` for the original implementation.
 
 ---
 
@@ -161,11 +152,11 @@ The SPE firmware continues running after kexec and handles the TCU multiplexing.
 | UARTA | 0x03100000 | ❌ Blocked | 40-pin header UART, CBB denies |
 | GICv3 Distributor | 0x0F400000 | ✅ Works | 992 interrupt lines |
 | GICv3 Redistributor | 0x0F440000+ | ✅ Works | 6 CPUs, dual-cluster (gap at 0x0F500000) |
-| GPU (PMC) | 0x17000000 | ✅ Works | GA10B identified |
+| GPU (PMC) | 0x17000000 | ✅ Works | GA10B identified; powered by `ga10b_cold_run()` |
 | Watchdog | 0x02190000 | ✅ Works | Disabled early in boot |
 | ARM Timer | System register | ✅ Works | Generic Timer (CNTPCT_EL0), 100 Hz |
 
-See `docs/archive/investigations/jetson-el2-bringup.md` for the full CBB firewall peripheral map.
+See `docs/archive/investigations/jetson-el2-bringup.md` for the full CBB firewall peripheral map. Blocks that ExitBootServices leaves unpowered (XUSB, PCIe C8, cam_i2c, GPU) raise "Unhandled Exception in EL3" on any MMIO access until their cold bring-up has powered them.
 
 ---
 
@@ -189,9 +180,9 @@ QEMU uses GICv2 at 0x08000000/0x08010000. The platform.h `#ifdef` handles the di
 | GIC | GICv2 @ 0x08000000 | GICv3 @ 0x0F400000 |
 | RAM Base | 0x40000000 | 0x80000000 |
 | RAM Size | 128 MB (configurable) | ~6.7 GB (8 GB minus OP-TEE carveout) |
-| CPU Count | 4 (configurable) | 6 (Cortex-A78AE), 1 online (SMP blocked) |
+| CPU Count | 4 (configurable) | 6 (Cortex-A78AE), all online through PSCI `CPU_ON` |
 | Exception Level | EL1 (drops from EL3) | EL2 with VHE (stays at EL2) |
-| Bootloader | Direct load | UEFI → kexec from Linux, or UEFI-direct (EFI stub) |
+| Bootloader | Direct load (`-kernel`); `make test-qemu-uefi` also runs the EFI stub | UEFI-direct only (EFI stub); any other entry is refused |
 | Timer | Virtual | Physical (system register) |
 
 ---
@@ -200,48 +191,55 @@ QEMU uses GICv2 at 0x08000000/0x08010000. The platform.h `#ifdef` handles the di
 
 ### Prerequisites
 
-- ✅ Jetson with JetPack R36.4.x Linux on NVMe or microSD, provisioned per `docs/deploy/jetson-kexec.md` §First-time provisioning (SLM-OS needs no partition of its own — it is a file in the Linux rootfs)
+- ✅ Jetson provisioned per `docs/deploy/jetson-uefi-direct.md` ("One-time board setup", "Provisioning a board from scratch"): JetPack R36.4.x Linux on the microSD card as the deploy host, NVMe `SLMOS-ESP` and the "SLM-OS NVMe" boot entry
 - ✅ USB-C cable for serial console (via TCU debug port)
-- ✅ Network access for SSH (address from labctl)
+- ✅ Network access for SSH to SD Linux (address from labctl)
 - ✅ labctl configured for power control and serial capture
 
-### Deploy and Boot (kexec method)
+### Deploy and Boot
+
+The `/deploy-and-test` skill runs the whole cycle through labctl. By hand,
+with SD Linux running on the board:
 
 ```bash
 # 1. Build for Jetson
 make kernel-clean && make kernel PLATFORM=JETSON_ORIN_NANO
 
-# 2. Deploy via SSH
-scp build/kernel/slmos.elf root@<JETSON_IP>:/root/
-ssh root@<JETSON_IP> sync   # required — see docs/deploy/jetson-kexec.md Step 2
+# 2. Stage the PE image on the NVMe ESP and boot it once (BootNext).
+#    Every ESP write is fsck-checked and verified from a fresh mount (#1187).
+scripts/jetson-uefi-deploy.sh --session <JETSON_IP> build/kernel/slmos.bin
+#    (or without --session to replace SLMOS.efi, keeping SLMOS.efi.prev)
 
-# 3. Boot via kexec (slmos-kexec adds the GPU suspend that raw kexec lacks)
-ssh root@<JETSON_IP> 'slmos-kexec /root/slmos.elf'
+# 3. Observe the console with the labctl serial_capture tool until
+#    "slmos>" (about 56 s from power-on); "kernel status" names the build.
 
-# 4. Observe via serial
-labctl serial-capture jetson-nano-2 --timeout 60
-
-# 5. Recover to SD Linux. On jetson-nano-1 a power cycle does it. On
-#    jetson-nano-2 a power cycle boots UEFI-direct SLM-OS (BootOrder 0009
-#    first since 2026-11-30); reach SD Linux with path A in
-#    docs/deploy/jetson-uefi-direct.md, "Ways back to SD Linux".
-labctl power cycle jetson-nano-1 --delay 10
+# 4. Back to SD Linux: a power cycle on jetson-nano-1; on jetson-nano-2
+#    (SLM-OS first in BootOrder) path A of "Ways back to SD Linux" in
+#    docs/deploy/jetson-uefi-direct.md.
 ```
 
 ---
 
 ## Troubleshooting
 
-### No Serial Output After kexec
+### `unsupported entry` Line After the Banner
+
+The image was not started through the EFI stub (for example a kexec from
+Linux, or `slmos.elf` loaded by another loader). Deploy `slmos.bin` with
+`scripts/jetson-uefi-deploy.sh` and boot it through a UEFI entry. The
+board stays halted until power-cycled.
+
+### No Serial Output After a Deploy
 
 1. Verify USB-C cable is connected to debug port (not power port)
-2. Check labctl serial: `labctl serial-capture jetson-nano-2 --timeout 5`
-3. Power cycle: `labctl power cycle jetson-nano-2 --delay 10`
-4. If Jetson stuck after PSCI SYSTEM_OFF: power off for 30s, then power on
+2. Capture with labctl `serial_capture`; the firmware's own lines (`F11 to enter Boot Manager Menu.`) show the console path works
+3. `scripts/jetson-uefi-deploy.sh --check <JETSON_IP>` from SD Linux: the ESP listing, `SLMOS.efi`'s sha256 and BootNext/BootOrder
+4. If the board is stuck after PSCI SYSTEM_OFF or an OS poweroff: labctl `power_off`, wait at least 45 s, then `power_on` (#1329)
 
-### UEFI Drops to Shell
+### UEFI Boots Linux Instead of SLM-OS
 
-- SD card not detected or boot order wrong
+- BootNext was not set (the deploy script failed), or the image on the ESP is not a PE file
+- `reloc: ABORT ...` on the console: the stub's relocation check refused the move and returned to the firmware
 - Network boot timeouts add ~5 minutes — wait or press Enter
 
 ### CBB Firewall Errors (RAS)
@@ -249,7 +247,7 @@ labctl power cycle jetson-nano-1 --delay 10
 - Accessing a blocked peripheral from EL2
 - Check `docs/archive/investigations/jetson-el2-bringup.md` for the peripheral access map
 - UARTA (0x03100000) is always blocked; use UARTC (0x0C280000)
-- UART driver issue (no output visible)
+- An unpowered block (see Memory Map) stops the board with "Unhandled Exception in EL3"
 
 ### Memory Access Faults
 
@@ -257,15 +255,20 @@ labctl power cycle jetson-nano-1 --delay 10
 - Peripheral address wrong
 - MMU page table issue
 
+More symptoms and causes: `docs/deploy/jetson-uefi-direct.md`, "Troubleshooting".
+
 ---
 
 ## References
 
 ### Project Documentation
 
+- `docs/deploy/jetson-uefi-direct.md` — UEFI-direct hand-off, board setup, deploy loop, what works
+- `docs/adr/0018-jetson-uefi-direct-only.md` — why Jetson boots UEFI-direct only
 - `docs/platform-abstraction.md` — Comprehensive QEMU vs Jetson comparison, abstraction strategy
 - `docs/boot-sequence.md` — Boot sequence research, PE/COFF header encoding
-- `docs/jetson-tcu.md` — Why TCU doesn't work for bare-metal
+- `docs/jetson-tcu.md` — TCU research and the mailbox RX path
+- `docs/archive/setup/jetson-kexec.md` — the kexec-from-Linux path used until ADR 0018 (history)
 
 ### External Resources
 
@@ -277,4 +280,4 @@ labctl power cycle jetson-nano-1 --delay 10
 ---
 
 *Created: December 2025*
-*Last updated: December 2025*
+*Last updated: December 2026 (UEFI-direct only, ADR 0018)*
