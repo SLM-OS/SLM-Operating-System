@@ -15,6 +15,23 @@ grep -rniE 'kexec|inherit|handoff_v1|helper channel|slmos-kexec' \
     kernel/ runtime/src host-tools/ CMakeLists.txt Makefile
 ```
 
+**Not in this scan:** `scripts/`, `tools/`, `.github/`, `.claude/skills/`, the
+top-level `*.md` files (`README.md`, `CLAUDE.md`) and `docs/`. Those were
+checked separately:
+- `docs/` and the CLAUDE.md files by the P5 sweeps (`P5/touched.md`);
+- `scripts/` and `tools/` by P4 (`P4/refs.md`, integ-fix-p4);
+- the rest by the integration critic's round 2 widened grep.
+
+That grep found one defect, `README.md:18` ("Boots via kexec"), which is
+fixed in the commit that adds this note. A re-run of
+`grep -rniE kexec scripts tools .github .claude/skills ./*.md` without the
+x86 and history lines leaves:
+- the x86 kexec harness (`scripts/tests/verify-kexec-build.sh`, the
+  `KEXEC_*` deploy knobs in `scripts/ci/build_matrix.py`);
+- the dated `#1079` note in `scripts/test-jetson-uefi-layout.sh:322`;
+- the root `CLAUDE.md` "History (kexec, removed in ADR 0018)" bullets;
+- the `kexec/` reference-cache folder name.
+
 **499 hit lines, one row each below.** Counts:
 x86 harness 136, QEMU DIRECT 1, comment history 220, other 142, local handoff 0, unjustified 0.
 

@@ -493,6 +493,59 @@ static void jetson_refuse_unsupported_entry(void)
 }
 C
 
+# Integration critic round 2, R2: a second exit that skips the halt.
+refusal "refusal with return; before the halt fails" 1 "return statements" <<'C'
+static void jetson_refuse_unsupported_entry(void)
+{
+    if (boot_entry_supported(slmos_boot_source)) {
+        return;
+    }
+    print_boot_banner();
+    uart_puts("unsupported entry: Jetson boots UEFI-direct only (boot source: direct load); halting\n");
+    return;
+    __asm__ volatile("msr daifset, #0xf\n\tisb" ::: "memory");
+    for (;;) {
+        __asm__ volatile("wfe" ::: "memory");
+    }
+}
+C
+
+refusal "refusal with a second early return fails" 1 "return statements" <<'C'
+static void jetson_refuse_unsupported_entry(void)
+{
+    if (boot_entry_supported(slmos_boot_source)) {
+        return;
+    }
+    if (slmos_boot_source == BOOT_SOURCE_DIRECT) {
+        return;
+    }
+    print_boot_banner();
+    uart_puts("unsupported entry: Jetson boots UEFI-direct only (boot source: direct load); halting\n");
+    __asm__ volatile("msr daifset, #0xf\n\tisb" ::: "memory");
+    for (;;) {
+        __asm__ volatile("wfe" ::: "memory");
+    }
+}
+C
+
+refusal "refusal that jumps past the halt fails" 1 "uses goto" <<'C'
+static void jetson_refuse_unsupported_entry(void)
+{
+    if (boot_entry_supported(slmos_boot_source)) {
+        return;
+    }
+    print_boot_banner();
+    uart_puts("unsupported entry: Jetson boots UEFI-direct only (boot source: direct load); halting\n");
+    goto out;
+    __asm__ volatile("msr daifset, #0xf\n\tisb" ::: "memory");
+    for (;;) {
+        __asm__ volatile("wfe" ::: "memory");
+    }
+out:
+    ;
+}
+C
+
 refusal "braceless decision and while (1) halt pass" 0 - <<'C'
 static void jetson_refuse_unsupported_entry(void)
 {

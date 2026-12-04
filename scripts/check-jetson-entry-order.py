@@ -33,6 +33,7 @@ script checks only where and how kernel_main calls it:
                and ends in the halt: `msr daifset, #0xf` in inline asm,
                then an endless for (;;) / while (1) loop around one
                inline-asm wfe, as the function's last statements; it
+               has no return but the decision's and no goto, and
                calls nothing but
                boot_entry_supported, print_boot_banner, uart_puts and
                uart_printf (no PSCI, no reset, no other MMIO).
@@ -345,6 +346,11 @@ def check(path):
                           "`#if defined(PLATFORM_JETSON_ORIN_NANO)` (found: "
                           f"{stack[-1] if stack else 'no #if'})")
 
+    for r, line in enumerate(lines):
+        if re.match(r"\s*#\s*define\s+boot_entry_supported\b", line):
+            errors.append(f"line {r + 1}: main.c must not #define boot_entry_supported "
+                          "(it would replace the boot_source.h predicate)")
+
     body = function_body(lines, REFUSE)
     if body is None:
         errors.append(f"{REFUSE} definition not found")
@@ -367,6 +373,14 @@ def check(path):
             errors.append(f"{REFUSE} does not end in the halt (`msr daifset, #0xf`, "
                           "then for (;;) / while (1) around one wfe)")
         code = STRING.sub('""', text)
+        # Exactly one way out: the `return` of the decision. A second
+        # return or a goto anywhere in the body skips the halt.
+        n_ret = len(re.findall(r"\breturn\b", code))
+        if n_ret != 1:
+            errors.append(f"{REFUSE} has {n_ret} return statements; only the "
+                          "decision's return is allowed (anything else skips the halt)")
+        if re.search(r"\bgoto\b", code):
+            errors.append(f"{REFUSE} uses goto; only the decision may leave the function")
         for m in re.finditer(r"\b([A-Za-z_]\w*)\s*\(", code):
             name = m.group(1)
             if name == REFUSE or name in ALLOWED_CALLS:

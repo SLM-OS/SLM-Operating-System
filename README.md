@@ -15,7 +15,7 @@ CS capstone project, Sonoma State University Computer Science program.
 | QEMU (ARM64, `virt` machine) | `QEMU_VIRT` | Primary development target |
 | QEMU / bare-metal x86-64 | `X86_64` | Full feature parity with ARM64 |
 | Raspberry Pi 5 (BCM2712) | `RASPI5` | Boots to interactive shell over UART |
-| NVIDIA Jetson Orin Nano | `JETSON_ORIN_NANO` | Boots via kexec at NS EL2 + VHE |
+| NVIDIA Jetson Orin Nano | `JETSON_ORIN_NANO` | Boots UEFI-direct at NS EL2 + VHE (ADR 0018) |
 
 Per-feature, per-platform status: [`docs/fact-sheets/README.md`](docs/fact-sheets/README.md).
 
