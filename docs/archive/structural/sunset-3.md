@@ -379,6 +379,11 @@ started.
   - #1191, whose ramdisk bullet is not about kexec;
   - #1353 and #1358, the follow-ups.
 
+### Scheduler self-test
+
+The scheduler self-test fired at 2026-12-04T22:58:22Z, after PR #1360 was
+opened. No action was taken.
+
 ## Dissent
 
 (Every point where a critic and a builder, or the integration critic and
