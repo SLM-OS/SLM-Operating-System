@@ -6,20 +6,20 @@ How SLM-OS enters execution on each platform and reaches a running shell.
 
 | Sub-capability | QEMU (ARM64) | Pi 5 | Jetson | x86-64 |
 |---|---|---|---|---|
-| Boot chain | QEMU `-kernel` direct load | Raspberry Pi firmware (`start4.elf`) → custom TF-A `bl31.bin` → `kernel_2712.img` | Linux + kexec `HVC_SOFT_RESTART`, or UEFI-direct (EFI stub relocates to the link address) | GRUB multiboot2 (ISO or UEFI disk image) |
+| Boot chain | QEMU `-kernel` direct load | Raspberry Pi firmware (`start4.elf`) → custom TF-A `bl31.bin` → `kernel_2712.img` | UEFI-direct only (ADR 0018): UEFI → EFI stub (relocates to the link address); any other entry halts at the `unsupported entry` line | GRUB multiboot2 (ISO or UEFI disk image) |
 | Custom firmware (built in-tree) | — | `make tfa-pi5` builds patched `bl31.bin` (clears `SCR_EL3.IRQ/FIQ`, writes `GICD_IGROUPR[0]=0xFFFFFFFF`); deployed manually | — | — |
-| Entry exception level | EL1 | **NS EL2 + VHE** (`HCR_EL2.{E2H,TGE}=1`) | NS EL2 + VHE (inherits from Linux) | CPL=0 long mode |
-| Entry address | `0x40000000` | `0x80000` | `0x80000000` (kexec load addr) | multiboot2 header |
-| Kernel format | ELF | raw binary (`slmos.bin`) | PE/COFF for UEFI; kernel image for kexec | multiboot2 ELF (ISO) + UEFI disk image |
-| Bootloader → kernel hand-off | `-kernel` arg | config.txt `kernel=kernel_2712.img` | `slmos-kexec` script (`/usr/local/bin/`) | `menu.lst` or `efibootmgr` entry |
-| Platform descriptor source | DTB from QEMU | DTB from Pi firmware | DTB inherited from Linux | ACPI RSDP + MADT |
+| Entry exception level | EL1 | **NS EL2 + VHE** (`HCR_EL2.{E2H,TGE}=1`) | NS EL2 + VHE (UEFI hands over at EL2 with E2H=0; `boot.S` enables VHE) | CPL=0 long mode |
+| Entry address | `0x40000000` | `0x80000` | UEFI loads the PE image anywhere; the stub copies it to the link address `0x80000000` | multiboot2 header |
+| Kernel format | ELF | raw binary (`slmos.bin`) | PE32+ EFI application (`slmos.bin`) | multiboot2 ELF (ISO) + UEFI disk image |
+| Bootloader → kernel hand-off | `-kernel` arg | config.txt `kernel=kernel_2712.img` | UEFI boot entry for `\EFI\SLMOS\SLMOS.efi` on the NVMe ESP, staged by `scripts/jetson-uefi-deploy.sh` (BootNext) | `menu.lst` or `efibootmgr` entry |
+| Platform descriptor source | DTB from QEMU | DTB from Pi firmware | DTB from UEFI's configuration table (mapped read-only by `vmm_map_firmware_dtb()`) | ACPI RSDP + MADT |
 | DTB / ACPI parser | `kernel/src/dtb.c` | same | same | `kernel/arch/x86_64/acpi.c` |
 | First-stage UART | PL011 @ `0x09000000` | RP1 UART0 @ `0x1F00030000` via bit-bang | UARTC @ `0x0C280000` via TCU | 16550 @ `0x3F8` COM1 |
 | Exception vectors | `VBAR_EL1` | `VBAR_EL2` (under VHE, `_EL1` accesses redirect to `_EL2`) | `VBAR_EL2` (aliased to EL1 under VHE) | IDT |
 | MMU / paging enable site | `vmm_init` | `vmm_init` | `vmm_init` | 32-bit trampoline → long mode |
 | PMM init | `pmm_init` from DTB | same | `pmm_add_region` × 3 (skips OP-TEE carveout) | `pmm_init` from multiboot2 memory map |
 | GIC / IRQ controller init | GICv2 | GICv2 | GICv3 (per-CPU redistributor) | 8259 PIC mask + LAPIC + IOAPIC |
-| Boot-time-to-shell | ~200 ms | ~1.5 s (firmware + kernel) | ~45 s (Linux boot + kexec) | ~18 s (bare metal) |
+| Boot-time-to-shell | ~200 ms | ~1.5 s (firmware + kernel) | 55.6-56.6 s from power-on (firmware + kernel) | ~18 s (bare metal) |
 | Safe-to-reboot mechanism | PSCI `SYSTEM_RESET` (QEMU exit) | PSCI reset | PSCI `SYSTEM_OFF` | ACPI shutdown |
 
 ## Runtime kernel replacement (Pi 5 only)
@@ -49,10 +49,10 @@ mailbox tags are not portable.
 
 ## Skipped / Blocked
 
-- **Jetson direct UEFI boot** — boots to the shell (10/10 on jetson-nano-2, #26); see `docs/deploy/jetson-uefi-direct.md`. No USB networking or GPU compute on that path: those drivers depend on state Linux leaves behind, so kexec remains the path for them.
+- **Jetson kexec boot** — removed (ADR 0018, #1252). Jetson boots UEFI-direct only, and USB and RJ45 networking, GPU compute and the camera are brought up from cold on that path (#1084, #25, #1088, #1092, #1235); see `docs/deploy/jetson-uefi-direct.md`. A non-UEFI Jetson entry prints `unsupported entry: Jetson boots UEFI-direct only (...); halting` and halts.
 - **Pi 5 vendor `armstub8-2712.bin`** — replaced by custom in-tree TF-A `bl31` (`make tfa-pi5`), required for hardware timer IRQ delivery. Vendor armstub remains the fallback if TF-A is not flashed; cooperative preemption is required in that case.
 - **Jetson OP-TEE carveout (0xBE000000–0xC2000000)** — cannot touch. PMM allocator uses three non-contiguous regions around it.
-- **Jetson BPMP IVC** — unreachable post-kexec, so SLM-OS inherits whatever clock/power state Linux left. No dynamic re-configuration possible.
+
 
 ## See also
 
@@ -64,4 +64,4 @@ mailbox tags are not portable.
 - `docs/archive/investigations/jetson-pcie-regression-check.md` — verifies pcie_core changes are inert on Jetson
 - `docs/jetson-cbb-report.md` — CBB permissions by entry path
 
-*Last updated: 8 May 2026*
+*Last updated: 4 December 2026*

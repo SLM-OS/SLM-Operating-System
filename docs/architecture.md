@@ -169,8 +169,8 @@ decision. ADR 0007 measured the cost of the NC placement at, for example,
 What remains non-cacheable: a 2 MB block per board (`kernel/mm/ncmem.c`,
 `kernel/include/ncmem.h`, `PLATFORM_HAS_NC_REGION`; Pi 5 `0xFFE00000`,
 Jetson `0xBDE00000`) used only for device DMA buffers (xHCI, MACB,
-CDC-ECM, USB bounce buffers, camera RCE), the Jetson hand-off pages and
-the Pi 5 IRQ diagnostic slots. `kernel/include/cache.h` helpers are for
+CDC-ECM, USB bounce buffers, camera RCE) and the Pi 5 IRQ diagnostic
+slots. `kernel/include/cache.h` helpers are for
 DMA, page tables and the caches-off `secondary_mmu_*` reads only.
 Two checks hold the line: `kernel/tests/test_nc_axis.c` (placement) and
 `scripts/check-cpu-cache-maint.py` (run by `make test`; rejects cache

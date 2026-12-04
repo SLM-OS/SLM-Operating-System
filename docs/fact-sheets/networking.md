@@ -6,7 +6,7 @@ TCP/IP networking: NIC driver, stack integration, shell-visible results.
 
 | Sub-capability | QEMU (ARM64) | QEMU (x86-64) | Pi 5 | Jetson | x86-64 HW |
 |---|---|---|---|---|---|
-| Wire interface | virtio-mmio | virtio-pci | Cadence MACB/GEM via RP1 | RJ45: RTL8168H on PCIe C8 (`eth0`, UEFI-direct only, #25); USB CDC-ECM over Tegra XHCI (`usb0`; retained root-hub handoff after kexec; cold bring-up after UEFI-direct) | virtio-pci (QEMU); Realtek RTL8168 (#243) planned for HW |
+| Wire interface | virtio-mmio | virtio-pci | Cadence MACB/GEM via RP1 | RJ45: RTL8168H on PCIe C8 (`eth0`, #25); USB CDC-ECM over Tegra XHCI (`usb0`, XUSB cold bring-up, #1084) | virtio-pci (QEMU); Realtek RTL8168 (#243) planned for HW |
 | Driver file | `kernel/drivers/virtio_net.c` | `kernel/drivers/virtio_net_pci.c` | `kernel/drivers/macb.c` | `kernel/drivers/eth_rtl8169_hw.c` + `eth_rtl8169.c`; `kernel/usb/class/cdc_ecm.c` + `kernel/drivers/usb/xhci/*` | same as QEMU x86-64 for now |
 | Driver abstraction | `struct net_driver` | `struct net_driver` | `struct net_driver` | `struct net_driver` | `struct net_driver` |
 | IP stack | lwIP | lwIP | lwIP | lwIP | lwIP |
@@ -31,8 +31,8 @@ TCP/IP networking: NIC driver, stack integration, shell-visible results.
 
 ## Skipped / Blocked
 
-- **#25 — Jetson onboard RJ45: UEFI-direct only.** Works after a UEFI-direct boot (see "Jetson RJ45 (#25)" below); refused on a kexec boot (-21), where `usb0` is the network. Open follow-ups: operator link-flap re-test on the final image, the final integrated Linux/SLM-OS run, PHY RAM code (#1301), faster scatter-gather TX (#1302), TCP RTT from timestamps (#1300).
-- **#266 — Jetson USB networking** is the Jetson NIC path on kexec boots and the second interface (`usb0`) on UEFI-direct boots. Current path is USB CDC-ECM on the validated `jetson-nano-2` lab topology: retained root hub plus downstream RTL8153 after `kexec`, or the same hub and RTL8153 freshly enumerated after a UEFI-direct boot, where SLM-OS powers XUSB up itself (#1084, `docs/deploy/jetson-uefi-direct.md`). Generic multi-device USB-host work tracked in #384.
+- **#25 — Jetson onboard RJ45.** Works on every Jetson boot (UEFI-direct, the only Jetson boot path since ADR 0018; see "Jetson RJ45 (#25)" below). Open follow-ups: operator link-flap re-test on the final image, the final integrated Linux/SLM-OS run, PHY RAM code (#1301), faster scatter-gather TX (#1302), TCP RTT from timestamps (#1300).
+- **#266 — Jetson USB networking** is the second interface (`usb0`) beside the RJ45. Current path is USB CDC-ECM on the validated `jetson-nano-2` lab topology: the onboard hub and the RTL8153 behind it, enumerated after SLM-OS powers XUSB up itself (#1084, `docs/deploy/jetson-uefi-direct.md`). Generic multi-device USB-host work tracked in #384.
 - **#384 — General USB host support beyond the current Jetson NIC path.** Follow-on to the landed Jetson CDC-ECM path: generic multi-device topology, hub traversal, hotplug, alternate settings, and class binding. Plan written at `docs/archive/plans/usb-host-generalization-plan.md`.
 - **#243 — x86-64 Realtek RTL8168/8111 driver for bare-metal.** Works under QEMU x86-64 (virtio-pci); the test-pc dev board has a Realtek NIC that would need a native driver. Not blocking the capstone narrative because QEMU x86-64 demonstrates the full stack.
 - **#247 — Pi 5 RP1 MSIX_CFG engine doesn't fire TLPs.** MACB IRQ handler is registered but never runs. MACB falls back to polling (same pattern as UART RX). Functional at 2-4 ms RTT; not a correctness issue. Affects every RP1 peripheral.
@@ -64,7 +64,7 @@ Realtek RTL8168H (`10EC:8168` rev `0x15`) on Tegra234 PCIe C8, Gen1 x1, brought 
 | Cable-absent boot | boots to the shell, DHCP deferred until link | n/a |
 | TCP shell / telnet over the RJ45 | ✅ | n/a |
 | Shell commands when C8 is unpowered | refuse with a code, no register access | n/a |
-| kexec boot | RJ45 refused, -21 (3/3 clean); usb0 works | n/a |
+
 | Offloads | TX csum IPv4/TCP/UDP on; RX csum IPv4 header only; SG off [fixed] (#1302); TSO and TX VLAN off [fixed]; RX VLAN strip on [fixed], VID ≠ 0 dropped | TSO, SG, TX/RX csum, VLAN on |
 | Wake-on-LAN | disarmed at open, `rtl ethtool` reports `Supports Wake-on: d`, `Wake-on: d` (no wake-capable shutdown path) | `Supports Wake-on: pumbg`, `Wake-on: g` (`linux-reference/raw/ethtool.txt`) |
 | PHY RAM code | not loaded, ROM code after a cold boot (#1301); A/B found no axis worse | `0x0083` loaded by r8168 |
@@ -85,7 +85,7 @@ The 90 % TCP floors were 847.3 (RX) and 838.4 (TX) Mbit/s. CPU figures are not c
 | `ifconfig <if> down\|up` | take an interface out of use (lease released, frames discarded) and back |
 | `pcietrain`, `rtldiag` | older C8 diagnostics, guarded like the rest |
 
-Guard codes: -20 `PCIE_C8_REFUSED_NOT_POWERED`, -21 `PCIE_C8_REFUSED_KEXEC`, -22 `PCIE_C8_REFUSED_NO_BPMP` (refusals: no register touched); -23 `PCIE_C8_FAILED_BRINGUP`, -24 `PCIE_C8_FAILED_LINK` (an attempt that did not complete); `rtl` also refuses with -39 (`TEGRA_PCIE_ERR_NO_LINK`) while the endpoint is not usable.
+Guard codes: -20 `PCIE_C8_REFUSED_NOT_POWERED`, -21 not a UEFI boot (reachable only on QEMU DIRECT, where `test_c8_guard.c` exercises it; a non-UEFI Jetson boot halts at the `unsupported entry` line first), -22 `PCIE_C8_REFUSED_NO_BPMP` (refusals: no register touched); -23 `PCIE_C8_FAILED_BRINGUP`, -24 `PCIE_C8_FAILED_LINK` (an attempt that did not complete); `rtl` also refuses with -39 (`TEGRA_PCIE_ERR_NO_LINK`) while the endpoint is not usable.
 
 Host-side coverage: `make check-pcie-c8-cold-order` and `make check-c8-guard` (in `make test`); QEMU suites `test_pcie_tegra_cold.c`, `test_c8_guard.c`, `test_rtl8168_ring.c`, `test_rtl8168_hw.c`, `test_net_link.c`, `test_netif_multi.c`, `test_tcp_paws.c`, `test_iperf3.c`, `test_bulk_xfer.c`, `test_efi_reloc.c`; `make test-qemu-uefi` for the stub relocation paths. Evidence index: `docs/evidence/nic-25/README.md`.
 
