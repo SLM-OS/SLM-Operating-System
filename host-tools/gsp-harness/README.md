@@ -112,7 +112,7 @@ make test-bringup
 # catches method-family, bit-position, and VA-truncation bugs),
 # plus test_method_header_encoding which pins the macro against
 # nvgpu's own literal dwords including a >0xFFF offset.
-# 45 test cases.
+# 100 test cases (the registrations in main).
 make test-ga10b-bringup
 
 # Jetson GA10B platform shim — portable surfaces of

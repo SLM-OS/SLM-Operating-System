@@ -856,9 +856,10 @@ static void test_slm_gpu_run_mnist_returns_negative_off_jetson(void)
      * channel, `nvgpu cold check` on hardware.) */
     uint8_t logits_bytes[40] = {0};
 #ifdef PLATFORM_JETSON_ORIN_NANO
-    /* On Jetson the FFI walks inherit + channel; without a real
-     * v5 handoff in DRAM that fails. Just assert the call returns
-     * a negative rc rather than crashing. */
+    /* On Jetson the FFI runs the MNIST pipeline on the cold channel
+     * when the UEFI-direct bring-up has one, so this negative-rc
+     * expectation fails there (known failure, #1271); without a
+     * channel the call returns a negative rc rather than crashing. */
     int rc = slm_gpu_run_mnist(logits_bytes);
     TEST_ASSERT_TRUE(rc < 0);
 #else

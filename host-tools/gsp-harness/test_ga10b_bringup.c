@@ -13,13 +13,10 @@
  *      NULL, and when the firmware blob size is zero. Neither should
  *      crash or leave b in a partially-initialized state.
  *
- *   3. Phase-ordering state machine — phases 2–7 each refuse to run
- *      from the wrong state and set last_error_phase. Exercises the
- *      top-level ga10b_bringup_run too: in the host test we don't
- *      have Falcon hardware so we expect Phase 1 (ACR) to fail; the
- *      test verifies the state-machine behavior around that failure
- *      (state = FAILED, last_error_phase = 1, subsequent phase calls
- *      reject cleanly).
+ *   3. Phase-ordering state machine — each phase refuses to run from
+ *      the wrong state or with a NULL bringup, and a failing ACR phase
+ *      leaves the state machine short of ACR_RUNNING with
+ *      last_error_phase set.
  *
  *   4. ACR sequence plumbing (mock-vtable) — walks the ACR loader
  *      through a happy-path mock. Asserts the driver issues the
@@ -975,12 +972,11 @@ static void test_handoff_validate_bad_version(void)
      * expected_payload), v5 (+ pipeline), v6 (+ input_buf), and v7
      * (+ qmd-pool) all pass — Phase 6/7 reads only v2 fields, Phase 8
      * checks the version at dispatch time before reading v3..v7
-     * fields. v7 specifically must pass because the scan loop
-     * (`ga10b_find_handoff_of_kind_in_range`) calls this validator
-     * to filter magic-collision candidates; rejecting v7 here makes
-     * the QMD-pool path unreachable from a real kexec — the bug
-     * fixed 2026-05-07 alongside the v7 HMMA override propagation
-     * (PR #694). */
+     * fields. v7 specifically must pass: ga10b_bringup_install_handoff
+     * validates the cold path's local handoffs with it, and rejecting
+     * v7 here made the QMD-pool path unreachable (fixed 2026-05-07
+     * alongside the v7 HMMA override propagation, PR #694, when the
+     * kexec hand-off scan removed in #1252 was its caller). */
     h.version = 2;
     REQUIRE_EQ(ga10b_validate_handoff(&h), 0);
     h.version = 3;
@@ -1014,11 +1010,11 @@ static void test_handoff_validate_missing_doorbell_token(void)
 
 /* Stale handoffs left in DRAM by prior helper runs that hit one of
  * the FECS-read failure modes (priv-locked, target=0, /dev/mem
- * errors) have a zero `inst_block_phys`. The scanner used to return
- * the first such match by phys address, masking newer fresh handoffs
- * with a usable inst block written at a higher phys. The validator
- * now rejects inst_block_phys=0 so the scanner skips past the stale
- * candidate.
+ * errors) have a zero `inst_block_phys`. The kexec hand-off scanner
+ * (removed in #1252) used to return the first such match by phys
+ * address, masking newer fresh handoffs with a usable inst block
+ * written at a higher phys. The validator rejects inst_block_phys=0,
+ * which every handoff it accepts still relies on.
  *
  * Observed on jetson-nano-2 (2026-05-16): stale handoff at
  * 0x1159fa000 (v6, magic GPUH, inst_block_phys=0) was found before
@@ -1349,8 +1345,8 @@ static void test_compute_sema_release_pb_flush_disable_flag(void)
 /* ======================================================================
  * ga10b_build_launch_kernel_pushbuffer (Phase 8 — compute kernel launch)
  *
- * Tests pin the 14-dword dispatch pushbuffer that SLM-OS emits after
- * inheriting a v3 channel handoff. The crucial Ampere-vs-Turing split
+ * Tests pin the 14-dword dispatch pushbuffer that SLM-OS emits on a
+ * channel described by a v3+ handoff. The crucial Ampere-vs-Turing split
  * — SEND_SIGNALING_PCAS2_B at method 0x02C0 with PCAS_ACTION =
  * INVALIDATE_COPY_SCHEDULE (0xA), NOT the Turing-era
  * SEND_SIGNALING_PCAS_B at 0x02BC with {INVALIDATE, SCHEDULE} bits —
@@ -1699,7 +1695,7 @@ static void test_handoff_v6_input_buf_offsets(void)
  * ga10b_bringup_set_input{,_fill} — exercises the runtime-input write
  * path against a synthetic g_handoff. The harness exposes g_handoff
  * non-static under SLM_HOST_HARNESS so the test can plumb a CPU-
- * addressable buffer in without simulating the full Phase-6 inherit.
+ * addressable buffer in without simulating a full Phase-6 install.
  * ====================================================================== */
 
 extern struct ga10b_channel_handoff g_handoff;
@@ -1865,7 +1861,7 @@ static void test_handoff_validate_v3_accepted(void)
     printf("== test_handoff_validate_v3_accepted ==\n");
     struct ga10b_channel_handoff h;
 
-    /* Both v2 and v3 are valid channel-inherit handoffs. Phase 8
+    /* Both v2 and v3 are valid channel handoffs. Phase 8
      * (launch_kernel) gates on version at dispatch time. */
     fill_valid_handoff(&h);
     h.version = 2;
