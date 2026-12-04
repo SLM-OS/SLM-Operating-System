@@ -1354,7 +1354,7 @@ int xhci_init(void)
      *
      *   TF-A at EL3 traps the error and powers off the CPU core —
      *   same failure class as the nvgpu post-kexec RAS error that
-     *   the slmos-kexec helper works around with runtime_pm_suspend.
+     *   the Linux kexec helper worked around with runtime_pm_suspend.
      *   No equivalent pre-kexec path exists for xusb yet.
      *
      *   Root cause (hypothesis): BAR2's ARU mailbox region is
