@@ -3,8 +3,8 @@
 Kexec sunset Phase 3 (#1252), branch `kexec-sunset/p5-docs`, base
 `2d6d4d0193b18db9e38deb6b1190cb0f30959ee2`.
 
-**Checked against (round 2):** P2 `daa54b580c7183fb98ceae32efdfcd698952ed1a`
-(`origin/kexec-sunset/p2-kernel`), P1 `6a151c1c` (`origin/kexec-sunset/p1-adr`,
+**Checked against (round 3):** P2 `eecec332` (`origin/kexec-sunset/p2-kernel`,
+round 2; round 2 of P5 checked `daa54b58`), P1 `78f58ea0` (`origin/kexec-sunset/p1-adr`,
 `docs/adr/0018-jetson-uefi-direct-only.md`), P4 `1844aea4`, P3 `e826416c`.
 Names and behaviour in the docs follow those heads: the refusal is
 `jetson_refuse_unsupported_entry()` right after `uart_init()`, before
@@ -28,7 +28,7 @@ because P2 was not on origin then.
 | F7 refusal order | root `CLAUDE.md`, `architecture.md`, `jetson-boot.md`, `jetson-uefi-direct.md`: `jetson_refuse_unsupported_entry()` right after `uart_init()`, before `dtb_parse`; banner printed only on refusal |
 | F8 `nvgpu run` | help line removed from `help.c`; `admin-telemetry-suite.md:45, 495` say channels come only from `nvgpu cold` |
 | F9 "UART LSR Barrier" | heading kept (P2 cites it, orchestrator ruling) |
-| F11 Jetson clock | `benchmarks.md:16` 1728 MHz (UEFI default), the kexec rows' 1344 MHz stated at `:603`, `:754`; `work-stealing-bench.md` likewise |
+| F11 Jetson clock | `benchmarks.md:16` 1728 MHz (UEFI default), the kexec rows at `:603`, `:754` and `work-stealing-bench.md` labelled (corrected in round 3: CPU clock not recorded) |
 | F12 `fact-sheets/gpu-inference.md:28` | latencies labelled as kexec-path (2026-10-30) and marked pending; "producer `--batch 64`" -> "fixed batch of 64 in the cold pipeline" |
 | F13 / O1 | markers added (P6 (g) list below); `performance.md` dated as an April 2026 kexec-boot snapshot with markers on its Jetson rows |
 | O4 | empty lines removed in `fact-sheets/boot.md`, `fact-sheets/networking.md` table, `jetson-uefi-direct.md` (two double blanks) |
@@ -57,6 +57,21 @@ After round 2, `grep -rnE` for the deleted script names over `docs` minus
 allowed board-side statement) and three citations at 2d6d4d01
 (`jetson-pcie-investigation.md:475-477`, `jetson-camera-rtcpu-ivc-driver-notes.md:351`,
 `design/gpu-weights-pool.md:148`).
+
+## Round 3: critic P5-r2 findings
+
+| Finding | What changed |
+|---|---|
+| R1 `design/gpu-policy-models.md` | "Why this matters" titled "(April 2026 motivation, kexec path removed in #1252)" and opened "As written in April 2026"; "Prerequisites / blockers" titled kexec path with a line that the cold channel has no Linux prerequisite; status line names both sections |
+| R2 `design/gpu-weights-pool.md:80-87, 108` | pool-size sentence no longer counts Linux services; "Lifecycle" opens "**Kexec path (removed in #1252).**" and its kexec paragraphs end with a note that they describe the kexec-path design |
+| R3 `jetson-camera-rtcpu-ivc-driver-notes.md:317` | "Boot handshake" row: BPMP IVC handshake runs on every boot (ADR 0018 section 7), HELLO on every boot, kexec state in parentheses as history; SMMU row's "kexec advantage" put in the past tense |
+| R4 `jetson-camera-imx219-plan.md:1015-1016` | "off after a UEFI-direct boot (and after the removed kexec boot)" |
+| R5 root `CLAUDE.md:229` | "five instructions" (P2 `boot.S:899-903`, ADR 0018 section 6 D3) |
+| R6 clock figures | `benchmarks.md:16, :603, :754`, the `:841` note and `work-stealing-bench.md:97` now say "CPU clock not recorded (before the #1053 pin it varied with the governor)"; no capture in the record shows the clock for these figures (all predate `54945d05`, 2026-11-01). 1344 MHz is kept only in `networking.md:1114` (base text, post-pin iperf comparison) and `shell.md:152` (the NDIV the helper pinned) |
+| R7 `performance.md:5-7` | "will hold the re-measured figures after P6 (g)" |
+| P3 critic: `networking.md:1768, 1769, 1773` | rows for the three deleted tests (`test_attach_stale_hides_connected_device`, `test_attach_stale_unplug_advances_to_wait`, `test_attach_full_replug_sequence`) removed; the other `test_attach_*` rows exist at P3 `e826416c` |
+| `ga10b_handoff_reserve.c` / `ga10b_kexec_l2_flush_early` | P5's root `CLAUDE.md:243` and `kernel/CLAUDE.md:832-841` name the function only in the past tense ("flushed before `pmm_init`. Removed with the kexec path"; "ran ... until the kexec path was removed"); `ga10b_handoff_reserve.c` is not named. At P2 `eecec332` root `CLAUDE.md:230` and `kernel/CLAUDE.md:846` still carry the base text (present tense); P2 does not edit those lines, so P5's rewrite merges over them |
+| Orchestrator: launch path (P2 `eecec332`) | `gpu-compute.md:18-25`: the `ga10b_build_launch_kernel_with_sema_pushbuffer` bullet is now history ("removed in #1252"), with the current v7 drain-then-release entry (`ga10b_build_compute_drain_sema_release_pushbuffer`, #1145). "v6 handoff" as the current GPU path reworded to the cold channel's v7 MNIST pipeline in `demo-admin.md:298`, `design/admin-telemetry-suite.md:337`, `jetson-camera-imx219-plan.md:68`, `design/gpu-per-op-dispatch.md:28, 218`; `design/gpu-policy-models.md:234-237, 348-349` say v7 only since #1252. No doc outside `docs/archive/` names `ga10b_bringup_run`. Still current at `eecec332` and left as is: `ga10b_build_launch_kernel_pushbuffer` and the PCAS2_B rule (`kernel/CLAUDE.md:678-708`), `ga10b_bringup_launch_kernel`, `ga10b_bringup_set_input`, `ga10b_bringup_read_pipeline_output`. `design/slm-integration.md:339-341` (`nvgpu launch-kernel`) sits in the section titled "history: removed in ADR 0018" |
 
 ## Parity-0 §3.3 rows
 
@@ -149,7 +164,8 @@ allowed board-side statement) and three citations at 2d6d4d01
 ## P6 (g) pending rows
 
 Every marker is the exact string `<!-- P6(g) pending -->`. The Jetson
-figures were measured on the kexec boot at 1344 MHz CPU / 25 W (nvpmodel),
+figures were measured on the kexec boot (CPU clock not recorded before the
+#1053 pin of 2026-11-01; it varied with the governor),
 on the kernel of the time; P6 (g) re-measures them on the integrated
 production image at the UEFI default clocks (CPU 1728 MHz, EMC floor
 3199 MHz). Rows added in round 2 are marked (r2).
@@ -187,7 +203,7 @@ Key:
 
 - **X** (130 hits): x86 harness: the x86-64 kexec loader stays as a lab-only GPU research harness (ADR 0018, #185)
 - **G** (38 hits): generic use (priority inheritance, inherited firmware/link state, the ~/slmos-ref kexec/ folder), not the Jetson kexec path
-- **H** (375 hits): history of the removed Jetson kexec path, labelled in place ("removed in ADR 0018", "kexec boot", a dated measurement or a section titled as history)
+- **H** (381 hits): history of the removed Jetson kexec path, labelled in place ("removed in ADR 0018", "kexec boot", a dated measurement or a section titled as history)
 - **E** (58 hits): evidence record (raw captures, measurement notes); not edited
 - **A** (30 hits): docs/adr/ is P1's (ADR 0010 superseded by ADR 0018, other ADRs record history)
 - **R** (5 hits): the D5 refusal: a kexec from Linux is named as an example of an unsupported entry
@@ -208,6 +224,9 @@ Key:
 | `docs/performance.md:82` | 'bench isolate': CPU 2 isolated from GIC SPI routing, 8 tasks dispatched across remaining 5 CPUs. 0 tasks reached isolated CPU. **PASS** (April 202... | H |
 | `docs/performance.md:88` | 'bench smp': dispatches tasks to CPUs 1-5, verifies each completes on the correct CPU. 3 consecutive runs, all 5/5 CPUs COMPLETED (April 2026, kexe... | H |
 | `docs/performance.md:107` | ### Jetson Orin Nano (Single-Core, April 2026, kexec boot; history) | H |
+| `docs/shell.md:152` | \| 'cpu ndiv <9-135>' \| Jetson only, diagnostic (#1204). Writes the same NDIV to every core's CPU clock request register (MHz = 12.8 x NDIV: 105 =... | H |
+| `docs/shell.md:837` | 'model load', etc.) serialize on a priority-inheriting mutex so two | G |
+| `docs/shell.md:957` | serialized with a priority-inheriting mutex so TCP clients can't race | G |
 | `docs/jetson-cbb-report.md:14` | > reached Jetson through a kexec from Linux. Jetson now boots UEFI-direct | H |
 | `docs/jetson-cbb-report.md:19` | > Statements about kexec, Linux helpers and inherited state below are | H |
 | `docs/jetson-cbb-report.md:150` | a kexec from Linux, whose 'HVC_SOFT_RESTART' preserves EL2; that path | H |
@@ -230,10 +249,6 @@ Key:
 | `docs/jetson-cbb-report.md:477` | NVIDIA's position is that kexec / bare-metal-on-Jetson is | H |
 | `docs/jetson-cbb-report.md:513` | including the April 17 channel-inherit work. | H |
 | `docs/jetson-cbb-report.md:521` | - [kexec on the Jetson not working (CBB errors)](https://forums.developer.nvidia.com/t/kexec-on-the-jetson-not-working-cbb-errors/275207) | H |
-| `docs/jetson-boot.md:90` | kexec from Linux, prints the boot banner (so the build sha is on the | H |
-| `docs/jetson-boot.md:229` | The image was not started through the EFI stub (for example a kexec from | R |
-| `docs/jetson-boot.md:273` | - 'docs/archive/setup/jetson-kexec.md' — the kexec-from-Linux path used until ADR 0018 (history) | H |
-| `docs/pi5-baremetal-status.md:61` | \| Priority Inheritance Mutex \| 7 \| 0 \| 0 \| 7 \| | G |
 | `docs/testing.md:211` | \| 'known-failures-jetson-1109.txt' \| Jetson, kexec \| 10 (11 in the 'test_slm_uptime_us' window, #1124) \| | P3 |
 | `docs/testing.md:212` | \| 'known-failures-jetson-uefi-1109-1231.txt' \| Jetson, UEFI-direct \| 10 (11 in that window), the same entries as the kexec list \| | P3 |
 | `docs/testing.md:220` | assuming the kexec boot (#1231). 'kernel/tests/test_boot_path.h''s | P3 |
@@ -247,6 +262,10 @@ Key:
 | `docs/testing.md:880` | merge with. A Jetson kexec boot (removed in ADR 0018) had about a hundred | H |
 | `docs/testing.md:882` | inherited GPU state); QEMU has none and Pi 5 one. That is why both proofs | H |
 | `docs/testing.md:883` | failed on every Jetson kexec suite boot (two of the #1109 known failures) | H |
+| `docs/jetson-boot.md:90` | kexec from Linux, prints the boot banner (so the build sha is on the | H |
+| `docs/jetson-boot.md:229` | The image was not started through the EFI stub (for example a kexec from | R |
+| `docs/jetson-boot.md:273` | - 'docs/archive/setup/jetson-kexec.md' — the kexec-from-Linux path used until ADR 0018 (history) | H |
+| `docs/pi5-baremetal-status.md:61` | \| Priority Inheritance Mutex \| 7 \| 0 \| 0 \| 7 \| | G |
 | `docs/jetson-pcie-investigation.md:17` | kexec boot existed, -21 refused the RJ45 there, because Linux had torn | H |
 | `docs/jetson-pcie-investigation.md:20` | **What the cause was.** The April 2026 attempts (kexec path) stalled at | H |
 | `docs/jetson-pcie-investigation.md:39` | clock gating during kexec, then an endpoint firmware wedge) were each | H |
@@ -293,22 +312,31 @@ Key:
 | `docs/jetson-pcie-investigation.md:817` | # kexec SLM-OS (Linux kexec helper, removed in #1252) | H |
 | `docs/jetson-pcie-investigation.md:829` | state by Linux kexec" as the cause. The endpoint gets a true VDD | H |
 | `docs/jetson-pcie-investigation.md:893` | - **Crash-kernel path ('kexec -p' + sysrq-c)** — skips | H |
-| `docs/ipc.md:352` | 2. **No priority inheritance for IPC** — Blocking on IPC can cause priority inversion. (Note: Priority-inheriting mutexes exist separately.) | G |
-| `docs/platform-abstraction.md:229` | managed RAM (kexec-tools, on the Jetson kexec path removed in ADR 0018, | H |
-| `docs/ssh.md:169` | kexec boot that ADR 0018 removed, + Pi 5 tryboot), proven by 'sshd fingerprint' returning the same value <!-- P6(g) pending --> | H |
-| `docs/security.md:64` | firmware's DTB has none; kexec-tools wrote 8 B on the Jetson kexec | H |
 | `docs/gpu.md:10` | complete. Until ADR 0018 the channel was inherited from Linux through a | H |
 | `docs/gpu.md:11` | kexec hand-off; the April 2026 notes below were written on that path. | H |
 | `docs/gpu.md:15` | > after a kexec from Linux, now on the cold channel). The dispatch architecture uses 'REPORT_SEMAPHORE_EXECUTE' (Volta+ | H |
-| `docs/shell.md:152` | \| 'cpu ndiv <9-135>' \| Jetson only, diagnostic (#1204). Writes the same NDIV to every core's CPU clock request register (MHz = 12.8 x NDIV: 105 =... | H |
-| `docs/shell.md:837` | 'model load', etc.) serialize on a priority-inheriting mutex so two | G |
-| `docs/shell.md:957` | serialized with a priority-inheriting mutex so TCP clients can't race | G |
+| `docs/ipc.md:352` | 2. **No priority inheritance for IPC** — Blocking on IPC can cause priority inversion. (Note: Priority-inheriting mutexes exist separately.) | G |
+| `docs/platform-abstraction.md:229` | managed RAM (kexec-tools, on the Jetson kexec path removed in ADR 0018, | H |
+| `docs/ssh.md:169` | kexec boot that ADR 0018 removed, + Pi 5 tryboot), proven by 'sshd fingerprint' returning the same value <!-- P6(g) pending --> | H |
+| `docs/pi5-pcie1-registers.md:84` | **SLM-OS inherits a trained link** — VideoCore firmware performs reset, | G |
+| `docs/pi5-pcie1-registers.md:86` | fine; writing to it is not part of the inherited model. | G |
+| `docs/pi5-pcie1-registers.md:167` | overwriting them would break the inherited state. | G |
+| `docs/security.md:64` | firmware's DTB has none; kexec-tools wrote 8 B on the Jetson kexec | H |
 | `docs/building.md:260` | 'make check-braces' configures, the x86-64 kexec and bzImage variants, and | X |
 | `docs/building.md:466` | Each kernel variant ('build/kernel', 'kernel-kexec', 'kernel-bzimage', | X |
 | `docs/building.md:713` | entry, such as a kexec from Linux or an extlinux entry, halts at | R |
+| `docs/networking.md:862` | \| Guards, carrier contract, cable-absent boot \| ✅ (C4; the kexec refusal, -21, was also measured 3/3 before ADR 0018 removed the kexec boot) \| | H |
+| `docs/networking.md:1113` | Before the fix the gap looked like a kexec/UEFI parity gap because | H |
+| `docs/networking.md:1114` | UEFI runs CPU 0 at 1728 MHz and kexec at 1344 MHz: a faster pass more | H |
+| `docs/networking.md:1308` | all succeed. (It first shipped on the kexec path, with Linux handing the | H |
+| `docs/networking.md:1378` | \| SMMU blocker \| ✅ \| PR #303 — a Linux kernel module (removed in #1252) suppressed arm-smmu's '.shutdown' callback and installed an identity IOM... | H |
+| `docs/networking.md:1382` | \| Post-kexec retained hub handoff (history, removed in ADR 0018) \| ✅ then \| On 'jetson-nano-2', the Linux helper deauthorized the USB2 root hub ... | H |
 | `docs/demo.md:204` | instance inherits the '/sensors/data' subscription without any messages being | G |
 | `docs/demo.md:278` | The demo was blocked on Jetson by a RAS Uncorrectable Error after kexec from | H |
 | `docs/demo.md:280` | a property of the kexec path, which ADR 0018 removed; a UEFI-direct boot | H |
+| `docs/work-stealing-bench.md:98` | Measured on the kexec boot from L4T (the Jetson boot path until ADR 0018). | H |
+| `docs/future-work.md:209` | since ADR 0018), and first worked after kexec on channels Linux's nvgpu | H |
+| `docs/future-work.md:215` | 3. pi_mutex sleep queue — replaces single-CPU contended livelock on the priority-inheritance path | G |
 | `docs/eviction.md:596` | the kexec path, PR-5, #968, removed in ADR 0018) through the 'slm_gpu_run_eviction_batch' FFI (#1020), and | H |
 | `docs/eviction.md:694` | **Batched dispatch on hardware (#1020, 2026-10-30; measured on the kexec path, removed in ADR 0018).** One | H |
 | `docs/eviction.md:729` | **GPU dispatch latency (#965, 2026-10-30; measured on the kexec path, removed in ADR 0018).** 'eviction stats' reports | H |
@@ -333,14 +361,6 @@ Key:
 | `docs/eviction.md:851` | [#844](https://github.com/SLM-OS/SLM-Operating-System/issues/844). Post-kexec | H |
 | `docs/eviction.md:852` | channel inherit succeeded on about 65% of boots on either board before | H |
 | `docs/eviction.md:951` | under the allocator 'LOCK'. Its cross-CPU visibility inherits from | H |
-| `docs/future-work.md:209` | since ADR 0018), and first worked after kexec on channels Linux's nvgpu | H |
-| `docs/future-work.md:215` | 3. pi_mutex sleep queue — replaces single-CPU contended livelock on the priority-inheritance path | G |
-| `docs/networking.md:862` | \| Guards, carrier contract, cable-absent boot \| ✅ (C4; the kexec refusal, -21, was also measured 3/3 before ADR 0018 removed the kexec boot) \| | H |
-| `docs/networking.md:1113` | Before the fix the gap looked like a kexec/UEFI parity gap because | H |
-| `docs/networking.md:1114` | UEFI runs CPU 0 at 1728 MHz and kexec at 1344 MHz: a faster pass more | H |
-| `docs/networking.md:1308` | all succeed. (It first shipped on the kexec path, with Linux handing the | H |
-| `docs/networking.md:1378` | \| SMMU blocker \| ✅ \| PR #303 — a Linux kernel module (removed in #1252) suppressed arm-smmu's '.shutdown' callback and installed an identity IOM... | H |
-| `docs/networking.md:1382` | \| Post-kexec retained hub handoff (history, removed in ADR 0018) \| ✅ then \| On 'jetson-nano-2', the Linux helper deauthorized the USB2 root hub ... | H |
 | `docs/architecture.md:58` | \| 'X86_64' \| generic x86-64, '-mno-sse' in kernel C \| long mode \| LAPIC timer \| OFF \| 'kernel-x86_64.ld' (and kexec variants) \| | X |
 | `docs/architecture.md:91` | \| X86_64 \| kexec, Multiboot2 ('make kernel-kexec'), lab-only GPU research harness \| as above \| linked at '0x20000000' ('kernel-x86_64-kexec.ld'... | X |
 | `docs/architecture.md:92` | \| X86_64 \| kexec, bzImage wrapper ('make kernel-bzimage'), lab-only GPU research harness \| 'bzimage_entry.S' \| linked at '0x20000000' ('kernel-... | X |
@@ -351,14 +371,6 @@ Key:
 | `docs/architecture.md:478` | scripts/           deploy (Jetson UEFI, x86-64 kexec harness), checks run by make test, Lua demos, CUDA kernel sources | X |
 | `docs/architecture.md:521` | - **Retire kexec.** Done on Jetson: UEFI-direct is its only boot path | H |
 | `docs/architecture.md:523` | the two kexec loader variants stay as a lab-only GPU research harness | X |
-| `docs/net-dma-coherence.md:201` | 2. On Jetson, the kexec path (Linux → SLM-OS) could leave stale SMMU | H |
-| `docs/pi5-pcie1-registers.md:84` | **SLM-OS inherits a trained link** — VideoCore firmware performs reset, | G |
-| `docs/pi5-pcie1-registers.md:86` | fine; writing to it is not part of the inherited model. | G |
-| `docs/pi5-pcie1-registers.md:167` | overwriting them would break the inherited state. | G |
-| `docs/jetson-tcu.md:11` | > (it was first shown to survive a kexec from Linux, the boot path removed in ADR 0018). | H |
-| `docs/jetson-tcu.md:163` | (Original April 2026 hypothesis, later disproved: SPE keeps running.) When 'kexec' executes, Linux shutdown likely stops or resets SPE firmware, le... | H |
-| `docs/jetson-tcu.md:240` | ### 2. Boot via U-Boot Instead of kexec | H |
-| `docs/jetson-tcu.md:242` | U-Boot may preserve SPE state better than kexec. Worth investigating if TCU is needed. (Superseded: TCU works, and Jetson now boots UEFI-direct onl... | H |
 | `docs/scheduler.md:247` | /* Never below a priority inherited through a pi_mutex (#1103). */ | G |
 | `docs/scheduler.md:528` | Priority inversion occurs when a high-priority task waits on a lock held by a low-priority task, effectively running at the lower priority. SLM-OS ... | G |
 | `docs/scheduler.md:552` | ### Priority Inheritance Behavior | G |
@@ -371,16 +383,11 @@ Key:
 | `docs/scheduler.md:1214` | the two lock arrays alone are enough rests on two kexec boots of an | H |
 | `docs/scheduler.md:1289` | Jetson UEFI-direct, 1 of 3 on Pi 5, 0 of 1 on Jetson kexec), and the | H |
 | `docs/scheduler.md:1295` | 0.85 against 0.64 to 0.76, kexec 0.77 against 0.65). The raw steal | H |
-| `docs/jetson-camera-vi-driver-notes.md:6` | written for the kexec boot are marked so. | H |
-| `docs/jetson-camera-vi-driver-notes.md:389` | 1:1 (identity) translation covering the carveout. (On the kexec boot, | H |
-| `docs/jetson-camera-vi-driver-notes.md:391` | kexec; the USB/SMMU work in #266 / #285 was the precedent.) After a | H |
-| `docs/jetson-camera-vi-driver-notes.md:394` | If neither bypass nor an inherited identity mapping can be relied on, | H |
-| `docs/jetson-camera-vi-driver-notes.md:399` | **Probe to run before committing (kexec boot, history):** at NS EL2 after kexec, check | H |
-| `docs/jetson-camera-vi-driver-notes.md:529` | 1. **VI MMIO reachability from NS EL2 after kexec — moot.** The plan | H |
-| `docs/jetson-camera-vi-driver-notes.md:536` | 2. **Camera RTCPU boot state after Linux kexec (kexec boot; moot since | H |
-| `docs/jetson-camera-vi-driver-notes.md:539` | running across kexec because it's on a separate Cortex-R5 inside | H |
-| `docs/jetson-camera-vi-driver-notes.md:540` | the SoC. SLM-OS inherits a running RCE. The IVC channels Linux | H |
-| `docs/jetson-camera-vi-driver-notes.md:542` | send after kexec might receive a stale completion or fail silently. | H |
+| `docs/jetson-tcu.md:11` | > (it was first shown to survive a kexec from Linux, the boot path removed in ADR 0018). | H |
+| `docs/jetson-tcu.md:163` | (Original April 2026 hypothesis, later disproved: SPE keeps running.) When 'kexec' executes, Linux shutdown likely stops or resets SPE firmware, le... | H |
+| `docs/jetson-tcu.md:240` | ### 2. Boot via U-Boot Instead of kexec | H |
+| `docs/jetson-tcu.md:242` | U-Boot may preserve SPE state better than kexec. Worth investigating if TCU is needed. (Superseded: TCU works, and Jetson now boots UEFI-direct onl... | H |
+| `docs/net-dma-coherence.md:201` | 2. On Jetson, the kexec path (Linux → SLM-OS) could leave stale SMMU | H |
 | `docs/x86-64-gpu-inference-status.md:27` | (PR #289, 2026-04-18).** Linux→SLM-OS kexec inheritance brings | X |
 | `docs/x86-64-gpu-inference-status.md:48` | for any non-kexec boot path. Tracked as **issue #185**. | X |
 | `docs/x86-64-gpu-inference-status.md:153` | Post-kexec LAPIC / CPUID calibration regression tests — verify the | X |
@@ -482,13 +489,79 @@ Key:
 | `docs/x86-64-gpu-inference-status.md:959` | post-kexec attempt — Falcon is executing booter code, no longer | X |
 | `docs/x86-64-gpu-inference-status.md:997` | ### 4.2.m Option B-kexec — **Stage A: minimum WprMeta + radix3** (NEW 2026-04-18) | X |
 | `docs/x86-64-gpu-inference-status.md:1034` | 1. Claim test-pc, build kexec ELF, run 'gpu init' post-kexec. | X |
-| `docs/gpu-compute.md:8` | April 2026 on a channel inherited from Linux through a kexec hand-off, | H |
 | `docs/jetson-camera-nvcsi-driver-notes.md:6` | written for the kexec boot are marked so. | H |
 | `docs/jetson-camera-nvcsi-driver-notes.md:448` | - **Whether RTCPU firmware is already loaded post-kexec (kexec boot; | H |
 | `docs/jetson-camera-nvcsi-driver-notes.md:452` | during Linux boot. If SLM-OS pursues Option B, it inherits a | H |
 | `docs/jetson-camera-nvcsi-driver-notes.md:453` | running RTCPU only when kexec preserves it; otherwise SLM-OS | H |
-| `docs/work-stealing-bench.md:97` | Cortex-A78AE, 6 cores @ 1344 MHz on the kexec boot (dual-cluster: Aff2.Aff1), 8 GB RAM. | H |
-| `docs/work-stealing-bench.md:98` | Measured on the kexec boot from L4T (the Jetson boot path until ADR 0018). | H |
+| `docs/jetson-camera-vi-driver-notes.md:6` | written for the kexec boot are marked so. | H |
+| `docs/jetson-camera-vi-driver-notes.md:389` | 1:1 (identity) translation covering the carveout. (On the kexec boot, | H |
+| `docs/jetson-camera-vi-driver-notes.md:391` | kexec; the USB/SMMU work in #266 / #285 was the precedent.) After a | H |
+| `docs/jetson-camera-vi-driver-notes.md:394` | If neither bypass nor an inherited identity mapping can be relied on, | H |
+| `docs/jetson-camera-vi-driver-notes.md:399` | **Probe to run before committing (kexec boot, history):** at NS EL2 after kexec, check | H |
+| `docs/jetson-camera-vi-driver-notes.md:529` | 1. **VI MMIO reachability from NS EL2 after kexec — moot.** The plan | H |
+| `docs/jetson-camera-vi-driver-notes.md:536` | 2. **Camera RTCPU boot state after Linux kexec (kexec boot; moot since | H |
+| `docs/jetson-camera-vi-driver-notes.md:539` | running across kexec because it's on a separate Cortex-R5 inside | H |
+| `docs/jetson-camera-vi-driver-notes.md:540` | the SoC. SLM-OS inherits a running RCE. The IVC channels Linux | H |
+| `docs/jetson-camera-vi-driver-notes.md:542` | send after kexec might receive a stale completion or fail silently. | H |
+| `docs/benchmarks.md:16` | \| Jetson Orin Nano \| Cortex-A78AE \| 6 \| 1728 MHz (UEFI-direct default; the Jetson figures with a P6 (g) marker were taken on the removed kexec ... | H |
+| `docs/benchmarks.md:355` | >    policies back-to-back in one invocation, so each inherits the prior | G |
+| `docs/benchmarks.md:603` | \| MNIST \| Jetson Orin Nano (Cortex-A78AE, kexec boot, CPU clock not recorded (before the #1053 pin it varied with the governor)) \| FP32 \| **0.7... | H |
+| `docs/benchmarks.md:665` | > The 6.23× speedup below is therefore the CPU-baseline win. A similar treatment of the GPU path (e.g. tuning the GA10B MNIST pipeline on the cold ... | H |
+| `docs/benchmarks.md:754` | ##### Jetson Orin Nano (Cortex-A78AE on the removed kexec boot, CPU clock not recorded (before the #1053 pin it varied with the governor), 100 iter) | H |
+| `docs/benchmarks.md:841` | <!-- P6(g) pending --> <!-- P6(g) note: the Jetson block below (heading, table, outlier note, and the ≈ 4.2 ms / ≈ 239 req/s Jetson figures quoted ... | H |
+| `docs/benchmarks.md:842` | ### Jetson Orin Nano (jetson-nano-1) — 'bench infer-stress', kexec boot (removed in ADR 0018), 6× Cortex-A78AE | H |
+| `docs/benchmarks.md:859` | Jetson max-latency outliers (the seconds-long tails) came from L4T-side scheduling noise after the kexec hand-off (the boot path then; removed in A... | H |
+| `docs/design/README.md:24` | \| [gpu-slm-handoff.md](../archive/plans/gpu-slm-handoff.md) (archived) \| Historical (kexec path removed in ADR 0018): pre-kexec SLM model staging... | H |
+| `docs/pi5-ai-hat-plan.md:101` | **Earlier (wrong) version of this section said:** *"The Pi 5 VideoCore firmware brings up pcie1 and trains the link during early boot. SLM-OS inher... | G |
+| `docs/pi5-ai-hat-plan.md:105` | - **'pcie2'/RP1** — firmware DOES train at boot. Status register '0x10_00124068' reads '0x3e0b0' (PHY + DL both set) before any OS runs. SLM-OS inh... | G |
+| `docs/pi5-ai-hat-plan.md:180` | - Pi 5 BAR resource programming (currently inherited from VideoCore firmware). | G |
+| `docs/gpu-compute.md:8` | April 2026 on a channel inherited from Linux through a kexec hand-off, | H |
+| `docs/memory-map.md:336` | fixed (3 of 20 kexec suite boots, before ADR 0018 removed that path). | H |
+| `docs/memory-map.md:358` | **Seen on hardware (#1207, kexec path removed in ADR 0018).** On jetson-nano-2 after kexec, 1 to 2 suite | H |
+| `docs/jetson-camera-imx219-plan.md:7` | first built on the kexec boot (May 2026, removed in ADR 0018): first light in PR #813 (NVCSI port B, D-PHY CIL | H |
+| `docs/jetson-camera-imx219-plan.md:22` | 44.0% / 44.4% (kexec bar from #836: about 41%), demo open 327 ms cold | H |
+| `docs/jetson-camera-imx219-plan.md:23` | and 47 ms warm, capture 65 ms, preprocess 47 ms, inference 2 ms (kexec | H |
+| `docs/jetson-camera-imx219-plan.md:25` | 10/10 on UEFI-direct (and 10/10 on the kexec boot, before ADR 0018). | H |
+| `docs/jetson-camera-imx219-plan.md:26` | The RCE 'CH_SETUP' rejection seen only after kexec (#1296) went with | H |
+| `docs/jetson-camera-imx219-plan.md:129` | SLM-OS inherits that state via kexec. | H |
+| `docs/jetson-camera-imx219-plan.md:191` | - Pinmux is inherited from Linux pre-kexec — no programming needed | H |
+| `docs/jetson-camera-imx219-plan.md:385` | generally inherited at NS EL2-VHE, but with exceptions (UARTA is | H |
+| `docs/jetson-camera-imx219-plan.md:393` | - **Option B** (Linux pre-kexec capture): Linux captures a frame | H |
+| `docs/jetson-camera-imx219-plan.md:395` | address; SLM-OS reads the buffer post-kexec and runs inference. | H |
+| `docs/jetson-camera-imx219-plan.md:399` | SMMU-at-kexec issue (#266 / #285) and writing a UVC class | H |
+| `docs/jetson-camera-imx219-plan.md:435` | SLM-OS-supplied buffer post-kexec — either via inherited translation | H |
+| `docs/jetson-camera-imx219-plan.md:440` | inherits whatever streams Linux had translated, and Linux's kexec | H |
+| `docs/jetson-camera-imx219-plan.md:449` | leave a usable translation in place at kexec, the IOVAs SLM-OS | H |
+| `docs/jetson-camera-imx219-plan.md:457` | '0x12000000' to confirm what's configured post-kexec (the L4T BSP | H |
+| `docs/jetson-camera-imx219-plan.md:481` | ### Risk 5 — Linux pre-kexec camera state | H |
+| `docs/jetson-camera-imx219-plan.md:488` | '/dev/video0' before kexec. Most Linux platform drivers | H |
+| `docs/jetson-camera-imx219-plan.md:490` | camera subsystem is **probably gated** at kexec time. | H |
+| `docs/jetson-camera-imx219-plan.md:496` | - Pre-kexec hold each required clock via a Linux script, the same | H |
+| `docs/jetson-camera-imx219-plan.md:497` | pattern the Linux kexec helper used for its GPU suspend (that | H |
+| `docs/jetson-camera-imx219-plan.md:623` | - SLM-OS will inherit a live and quiescent RCE post-kexec — | H |
+| `docs/jetson-camera-imx219-plan.md:643` | worked because Linux left I2C3 clocked before kexec). After a | H |
+| `docs/jetson-camera-imx219-plan.md:654` | reset GPIO LOW) when no v4l2 client is streaming, and the kexec | H |
+| `docs/jetson-camera-imx219-plan.md:674` | kexec-from-Linux, with no Linux-side keepalive (the kexec helper | H |
+| `docs/jetson-camera-imx219-plan.md:681` | 0x19 std-mode clock divisor. Tegra194/234 inherits a different | H |
+| `docs/jetson-camera-imx219-plan.md:711` | Linux's kexec teardown that asserted the RCE reset and | H |
+| `docs/jetson-camera-imx219-plan.md:888` | the kexec-era results above after a UEFI-direct boot. BPMP recon on | H |
+| `docs/jetson-camera-imx219-plan.md:890` | removed kexec boot found it on, left so by Linux). extperiph1, VI, | H |
+| `docs/jetson-camera-imx219-plan.md:892` | were also off after kexec and under idle Linux), and SLM-OS powers them | H |
+| `docs/jetson-camera-imx219-plan.md:946` | on the kexec boot that ADR 0018 later removed) ('31c64b4d'). The Jetson test kernel on UEFI-direct at | H |
+| `docs/jetson-camera-imx219-plan.md:954` | - ✅ Capture after kexec — moot: ADR 0018 (#1252) removed the kexec | H |
+| `docs/jetson-camera-imx219-plan.md:966` | ### Fallback A — Pre-kexec frame snapshot | H |
+| `docs/jetson-camera-imx219-plan.md:969` | before kexec. | H |
+| `docs/jetson-camera-imx219-plan.md:971` | kexec reserved-mem region, similar to how the Linux kexec helper | H |
+| `docs/jetson-camera-imx219-plan.md:973` | - SLM-OS reads the buffer post-kexec, runs preprocessing + inference. | H |
+| `docs/jetson-camera-imx219-plan.md:984` | XHCI DMA path to be working post-kexec — currently mothballed | H |
+| `docs/jetson-camera-imx219-plan.md:985` | due to the SMMU-at-kexec blocker ('docs/jetson-usb-networking-plan.md' | H |
+| `docs/jetson-camera-imx219-plan.md:1018` | UEFI-direct boot (and after the removed kexec boot), and SLM-OS | H |
+| `docs/jetson-camera-tegra-gpio-notes.md:6` | written for the kexec boot are marked so. | H |
+| `docs/jetson-camera-tegra-gpio-notes.md:264` | 1. **Post-kexec ENABLE / FLOATED state (kexec boot; moot since ADR 0018: | H |
+| `docs/jetson-camera-tegra-gpio-notes.md:266` | 'ENABLE_CONFIG.ENABLE' when a consumer claims a pin. After 'kexec' from a | H |
+| `docs/jetson-camera-tegra-gpio-notes.md:270` | assume. (TODO: capture the pre-kexec values via 'devmem2' and confirm.) | H |
+| `docs/jetson-camera-tegra-gpio-notes.md:287` | 4. **Debounce / drive-strength inheritance.** Neither matters for the camera | G |
+| `docs/troubleshooting.md:163` | stub (for example an extlinux 'LINUX /boot/slmos.elf' entry or a kexec | H |
 | `docs/jetson-camera-imx219-driver-notes.md:7` | does on Jetson (UEFI-direct only since ADR 0018; notes on the removed kexec | H |
 | `docs/jetson-camera-imx219-driver-notes.md:32` | sequence without needing to inherit GPL-2.0. However, **verbatim | G |
 | `docs/jetson-camera-imx219-driver-notes.md:132` | boot (also seen after the removed kexec boot; see "SLM-OS driver (as built)"). Steps below are the Linux | H |
@@ -510,44 +583,13 @@ Key:
 | `docs/jetson-camera-imx219-driver-notes.md:856` | 6. After Linux kexec hands off to SLM-OS with the camera *not* | H |
 | `docs/jetson-camera-imx219-driver-notes.md:862` | which case applies requires either a kexec-time GPIO snapshot or | H |
 | `docs/jetson-camera-imx219-driver-notes.md:865` | bring-up unconditionally (see "Bring-up order"), so the inherited | H |
-| `docs/pi5-ai-hat-plan.md:101` | **Earlier (wrong) version of this section said:** *"The Pi 5 VideoCore firmware brings up pcie1 and trains the link during early boot. SLM-OS inher... | G |
-| `docs/pi5-ai-hat-plan.md:105` | - **'pcie2'/RP1** — firmware DOES train at boot. Status register '0x10_00124068' reads '0x3e0b0' (PHY + DL both set) before any OS runs. SLM-OS inh... | G |
-| `docs/pi5-ai-hat-plan.md:180` | - Pi 5 BAR resource programming (currently inherited from VideoCore firmware). | G |
-| `docs/design/README.md:24` | \| [gpu-slm-handoff.md](../archive/plans/gpu-slm-handoff.md) (archived) \| Historical (kexec path removed in ADR 0018): pre-kexec SLM model staging... | H |
-| `docs/memory-map.md:336` | fixed (3 of 20 kexec suite boots, before ADR 0018 removed that path). | H |
-| `docs/memory-map.md:358` | **Seen on hardware (#1207, kexec path removed in ADR 0018).** On jetson-nano-2 after kexec, 1 to 2 suite | H |
-| `docs/jetson-camera-tegra-gpio-notes.md:6` | written for the kexec boot are marked so. | H |
-| `docs/jetson-camera-tegra-gpio-notes.md:264` | 1. **Post-kexec ENABLE / FLOATED state (kexec boot; moot since ADR 0018: | H |
-| `docs/jetson-camera-tegra-gpio-notes.md:266` | 'ENABLE_CONFIG.ENABLE' when a consumer claims a pin. After 'kexec' from a | H |
-| `docs/jetson-camera-tegra-gpio-notes.md:270` | assume. (TODO: capture the pre-kexec values via 'devmem2' and confirm.) | H |
-| `docs/jetson-camera-tegra-gpio-notes.md:287` | 4. **Debounce / drive-strength inheritance.** Neither matters for the camera | G |
-| `docs/design/slm-integration.md:72` | \| GPU acceleration on the cold channel + GA10B v7 dispatch loop \| ❌ N/A \| ❌ N/A \| ✅ shipped — 'gpu use inference on' runs MNIST MLP through HMM... | H |
-| `docs/design/slm-integration.md:73` | \| GPU acceleration via kexec-handoff bridge (legacy Option C) \| ❌ N/A \| ❌ N/A \| ❌ removed with the kexec path (ADR 0018) \| ❌ N/A \| | H |
-| `docs/design/slm-integration.md:121` | │ memory + sched   │         │ + kexec-handoff bridge     │ | H |
-| `docs/design/slm-integration.md:275` | \| 'slm gpu' \| Inherits Phase-5 'model gpu' semantics; reports backend chosen for the active session. \| | H |
-| `docs/design/slm-integration.md:332` | ### Path A — kexec-handoff bridge (history: removed in ADR 0018) | H |
-| `docs/design/slm-integration.md:334` | > Path A was the near-term plan while Jetson booted through kexec. Path B | H |
-| `docs/design/slm-integration.md:336` | > ADR 0018 removed the kexec path and its Linux helpers. The text below is | H |
-| `docs/design/slm-integration.md:339` | The MNIST kexec-handoff bridge (a Linux launcher, removed in #1252, + post-kexec | H |
-| `docs/design/slm-integration.md:346` | - Pre-kexec on L4T: build a SASS kernel library (see *Tensor-core | H |
-| `docs/design/slm-integration.md:350` | - Post-kexec in SLM-OS: the 'slm' runtime submits each layer's pushbuffer | H |
-| `docs/design/slm-integration.md:351` | using the inherited channel; the bare-metal driver only needs to drive the | H |
-| `docs/design/slm-integration.md:364` | dispatchable without kexec dependence. The 'slm' runtime treats this as a | H |
-| `docs/design/slm-integration.md:455` | \| **Cache miss / eviction events** \| inherits from registry counters \| 'slm status' \| | G |
-| `docs/design/slm-integration.md:457` | \| **CPU cycle accounting** \| inherited per-task 'task_cycles_on_cpu' \| 'top', 'bench smp' \| | G |
-| `docs/design/slm-integration.md:465` | \| **Deadline misses** \| inherits from Phase-5 deadline scheduler \| 'sched stats' \| | G |
-| `docs/design/slm-integration.md:591` | \| SASS kernel library (Path A) \| 'gpu/sass/qwen2/{tier1,tier2}/*.sass.bin' \| Built pre-kexec on L4T, archived into the deployment image. Authore... | H |
-| `docs/design/slm-integration.md:592` | \| kexec-handoff schema bump \| 'kernel/include/gpu_handoff.h', the Linux launcher (removed in #1252) \| 'slm_gpu_handoff_v1' extends MNIST handoff... | H |
-| `docs/design/slm-integration.md:677` | inherits | G |
-| `docs/design/slm-integration.md:690` | KV-cache allocator, decode loop, 'slm' shell family, kexec-handoff schema | H |
-| `docs/troubleshooting.md:163` | stub (for example an extlinux 'LINUX /boot/slmos.elf' entry or a kexec | H |
 | `docs/jetson-camera-rtcpu-ivc-driver-notes.md:13` | UEFI-direct boot (#1235). Sections written for the kexec boot say so in | H |
 | `docs/jetson-camera-rtcpu-ivc-driver-notes.md:14` | their titles and are kept as history; the Linux kexec helper they | H |
 | `docs/jetson-camera-rtcpu-ivc-driver-notes.md:211` | L4T's flow when Linux is the AP. Steps marked **inherited** are done by | H |
 | `docs/jetson-camera-rtcpu-ivc-driver-notes.md:212` | the boot firmware before SLM-OS runs. (The kexec-era analysis of which | H |
 | `docs/jetson-camera-rtcpu-ivc-driver-notes.md:213` | steps Linux left done is in §"Post-kexec considerations", history.) | H |
 | `docs/jetson-camera-rtcpu-ivc-driver-notes.md:298` | SLM-OS runs (by Linux on the removed kexec boot), steps 4 and 8 can be omitted, and steps 5–7 + 9–11 must be ported. | H |
-| `docs/jetson-camera-rtcpu-ivc-driver-notes.md:317` | \| Boot handshake \| Pi 5 / Jetson BPMP path inherits a live BPMP from kexec; SLM-OS does not re-handshake. \| RCE requires HELLO + PROTOCOL + RESU... | H |
+| `docs/jetson-camera-rtcpu-ivc-driver-notes.md:317` | \| Boot handshake \| SLM-OS runs the BPMP IVC Sync/Ack/Established handshake on every boot (UEFI-direct, ADR 0018). \| RCE requires HELLO + PROTOCO... | H |
 | `docs/jetson-camera-rtcpu-ivc-driver-notes.md:319` | \| SMMU / IOVA \| BPMP IVC ring lives in cacheable carveout; BPMP accesses it directly with no IOMMU translation. \| RCE goes through SMMU stream '... | H |
 | `docs/jetson-camera-rtcpu-ivc-driver-notes.md:336` | ## Post-kexec considerations (history: kexec boot removed in ADR 0018) | H |
 | `docs/jetson-camera-rtcpu-ivc-driver-notes.md:338` | **Does Linux leave RCE running after the kexec helper (removed in #1252) runs?** With high probability, | H |
@@ -597,25 +639,23 @@ Key:
 | `docs/jetson-camera-rtcpu-ivc-driver-notes.md:612` | 3. **Post-kexec liveness validation.** What's the cheapest "is RCE | H |
 | `docs/design/admin-telemetry-suite.md:23` | - New GPU bringup work. The GA10B cold bring-up is the substrate (it was the inherit-from-Linux kexec path when this was written; ADR 0018 removed ... | H |
 | `docs/design/admin-telemetry-suite.md:45` | \| GPU shell \| 'kernel/src/shell_sys.c:2641,2703' \| 'gpu', 'nvgpu prepare/info/cold' and the other 'nvgpu' verbs; GPU channels come only from 'nv... | H |
-| `docs/benchmarks.md:16` | \| Jetson Orin Nano \| Cortex-A78AE \| 6 \| 1728 MHz (UEFI-direct default; the Jetson figures with a P6 (g) marker were taken at 1344 MHz on the re... | H |
-| `docs/benchmarks.md:355` | >    policies back-to-back in one invocation, so each inherits the prior | G |
-| `docs/benchmarks.md:603` | \| MNIST \| Jetson Orin Nano (Cortex-A78AE @ 1344 MHz, kexec boot) \| FP32 \| **0.746 ms** \| Rust + NEON \| Pre-#56 baseline; not re-measured post... | H |
-| `docs/benchmarks.md:665` | > The 6.23× speedup below is therefore the CPU-baseline win. A similar treatment of the GPU path (e.g. tuning the GA10B MNIST pipeline on the cold ... | H |
-| `docs/benchmarks.md:754` | ##### Jetson Orin Nano (Cortex-A78AE @ 1344 MHz on the removed kexec boot, 100 iter) | H |
-| `docs/benchmarks.md:841` | <!-- P6(g) pending --> <!-- P6(g) note: the Jetson block below (heading, table, outlier note, and the ≈ 4.2 ms / ≈ 239 req/s Jetson figures quoted ... | H |
-| `docs/benchmarks.md:842` | ### Jetson Orin Nano (jetson-nano-1) — 'bench infer-stress', kexec boot (removed in ADR 0018), 6× Cortex-A78AE | H |
-| `docs/benchmarks.md:859` | Jetson max-latency outliers (the seconds-long tails) came from L4T-side scheduling noise after the kexec hand-off (the boot path then; removed in A... | H |
 | `docs/design/gpu-policy-models.md:14` | by Linux-side producers on the kexec path; those producers and the | H |
-| `docs/design/gpu-policy-models.md:15` | kexec path were removed in #1252. Sections B and the PR table below | H |
-| `docs/design/gpu-policy-models.md:25` | Add+ReLU, MaxPool, …, MatMul, AddBias) through the inherited | H |
-| `docs/design/gpu-policy-models.md:27` | ~45 ms), the predictions are correct, the v6 channel-inherit story | H |
-| `docs/design/gpu-policy-models.md:40` | across kexec. | H |
-| `docs/design/gpu-policy-models.md:193` | ### B. Channel-handoff producer (kexec path, removed in #1252) | H |
-| `docs/design/gpu-policy-models.md:208` | Each producer takes '--preserve-for-kexec', runs the dispatch once | H |
-| `docs/design/gpu-policy-models.md:236` | which channel handoff to inherit (the producer guarantees a unique | H |
-| `docs/design/gpu-policy-models.md:310` | \| PR-3 \| ✅ **Sched dispatch — landed 2026-04-27. Dispatch-cliff fix landed 2026-05-06 (#651 + #653, commit 87849d5f).** Handoff struct gained a '... | H |
-| `docs/design/gpu-policy-models.md:313` | \| PR-6 \| **Eviction dispatch — SLM-OS side landed, QEMU-verified; hardware criteria open.** Tracked as [#965](https://github.com/SLM-OS/SLM-Opera... | H |
-| `docs/design/gpu-policy-models.md:322` | the channel-inherit path to work. This is occasionally flaky on | H |
+| `docs/design/gpu-policy-models.md:15` | kexec path were removed in #1252. "Why this matters", section B, the | H |
+| `docs/design/gpu-policy-models.md:21` | ## Why this matters (April 2026 motivation, kexec path removed in #1252) | H |
+| `docs/design/gpu-policy-models.md:26` | Add+ReLU, MaxPool, …, MatMul, AddBias) through the inherited | H |
+| `docs/design/gpu-policy-models.md:28` | ~45 ms), the predictions are correct, the v6 channel-inherit story | H |
+| `docs/design/gpu-policy-models.md:41` | across kexec. | H |
+| `docs/design/gpu-policy-models.md:194` | ### B. Channel-handoff producer (kexec path, removed in #1252) | H |
+| `docs/design/gpu-policy-models.md:209` | Each producer takes '--preserve-for-kexec', runs the dispatch once | H |
+| `docs/design/gpu-policy-models.md:237` | the per-kind pipeline: on the kexec path, which channel handoff to | H |
+| `docs/design/gpu-policy-models.md:238` | inherit (the producer guaranteed a unique magic per kind); since | H |
+| `docs/design/gpu-policy-models.md:312` | \| PR-3 \| ✅ **Sched dispatch — landed 2026-04-27. Dispatch-cliff fix landed 2026-05-06 (#651 + #653, commit 87849d5f).** Handoff struct gained a '... | H |
+| `docs/design/gpu-policy-models.md:315` | \| PR-6 \| **Eviction dispatch — SLM-OS side landed, QEMU-verified; hardware criteria open.** Tracked as [#965](https://github.com/SLM-OS/SLM-Opera... | H |
+| `docs/design/gpu-policy-models.md:321` | ## Prerequisites / blockers (kexec path, removed in #1252) | H |
+| `docs/design/gpu-policy-models.md:324` | kexec path's: | H |
+| `docs/design/gpu-policy-models.md:327` | the channel-inherit path to work. This is occasionally flaky on | H |
+| `docs/design/slm-gpu-program.md:97` | was also the case after every kexec boot. | H |
+| `docs/design/slm-gpu-program.md:158` | - A forced context reload left pending at the GR reset kept the TSG marked as on the engine (CHRAM 0xb8a, an MMU fault on an unbound instance block... | H |
 | `docs/testing/x86-gpu-sec2-unlock-trace-2026-04-17.md:223` | - **Linux→SLM-OS kexec.** Boot to Ubuntu, let nouveau probe and | X |
 | `docs/testing/x86-gpu-sec2-unlock-trace-2026-04-17.md:224` | whatever deferred work unlocks SEC2 run, then kexec to SLM-OS with | X |
 | `docs/testing/x86-gpu-sec2-unlock-trace-2026-04-17.md:226` | the only constraint. This inherits an *already-unlocked* SEC2 and | X |
@@ -624,64 +664,52 @@ Key:
 | `docs/testing/x86-gpu-sec2-unlock-trace-2026-04-17.md:235` | immediately after kexec — that alone unblocks E3.4 Booter Load. | X |
 | `docs/design/gpu-weights-pool.md:18` | published through the channel handoff on the kexec path, was removed | H |
 | `docs/design/gpu-weights-pool.md:19` | in #1252 (exemption E1); the sections marked "kexec path" describe it. | H |
-| `docs/design/gpu-weights-pool.md:82` | RAM — plenty of headroom even with the OS, Linux services pre-kexec, | H |
-| `docs/design/gpu-weights-pool.md:87` | The pool is allocated by Linux's nvmap before kexec, so it survives the | H |
-| `docs/design/gpu-weights-pool.md:108` | loses the channel (kexec or shutdown). One model per channel. | H |
-| `docs/design/gpu-weights-pool.md:114` | kexec helper's default of no pool; fewer chunks if memory runs out) | H |
-| `docs/design/gpu-weights-pool.md:123` | ### Wire-format extension: handoff 'weights_pool_*' fields (kexec path, removed in #1252) | H |
-| `docs/design/gpu-weights-pool.md:145` | ### Helper extension (kexec path, removed in #1252) | H |
-| `docs/design/gpu-weights-pool.md:157` | pool starts empty; SLM-OS populates it post-kexec. | H |
-| `docs/design/gpu-weights-pool.md:282` | ## Memory cost (kexec path, removed in #1252) | H |
-| `docs/design/gpu-weights-pool.md:286` | an inherited pool. The original kexec-path analysis: | H |
-| `docs/design/gpu-weights-pool.md:291` | 1. **Pre-kexec window** (Linux running, helper allocating). Linux | H |
-| `docs/design/gpu-weights-pool.md:295` | 2. **Post-kexec window** (SLM-OS owns RAM). Linux vacates; SLM-OS's | H |
-| `docs/design/gpu-weights-pool.md:297` | ~150 MB kernel runtime) plus the inherited 1.5 GB pool ≈ 3.7 GB | H |
+| `docs/design/gpu-weights-pool.md:82` | RAM — plenty of headroom with SLM-OS itself (the kexec-path estimate | H |
+| `docs/design/gpu-weights-pool.md:83` | also counted the Linux services left before the kexec). | H |
+| `docs/design/gpu-weights-pool.md:87` | **Kexec path (removed in #1252).** The pool was allocated by Linux's nvmap before kexec, so it survives the | H |
+| `docs/design/gpu-weights-pool.md:108` | loses the channel (kexec or shutdown). One model per channel. (The | H |
+| `docs/design/gpu-weights-pool.md:109` | paragraphs above describe the kexec-path design.) | H |
+| `docs/design/gpu-weights-pool.md:115` | kexec helper's default of no pool; fewer chunks if memory runs out) | H |
+| `docs/design/gpu-weights-pool.md:124` | ### Wire-format extension: handoff 'weights_pool_*' fields (kexec path, removed in #1252) | H |
+| `docs/design/gpu-weights-pool.md:146` | ### Helper extension (kexec path, removed in #1252) | H |
+| `docs/design/gpu-weights-pool.md:158` | pool starts empty; SLM-OS populates it post-kexec. | H |
+| `docs/design/gpu-weights-pool.md:283` | ## Memory cost (kexec path, removed in #1252) | H |
+| `docs/design/gpu-weights-pool.md:287` | an inherited pool. The original kexec-path analysis: | H |
+| `docs/design/gpu-weights-pool.md:292` | 1. **Pre-kexec window** (Linux running, helper allocating). Linux | H |
+| `docs/design/gpu-weights-pool.md:296` | 2. **Post-kexec window** (SLM-OS owns RAM). Linux vacates; SLM-OS's | H |
+| `docs/design/gpu-weights-pool.md:298` | ~150 MB kernel runtime) plus the inherited 1.5 GB pool ≈ 3.7 GB | H |
 | `docs/adr/0002-uefi-model-delivery.md:45` | - The kexec path is unchanged: its table is empty, so '/boot/models' is | A |
-| `docs/reference/README.md:25` | 'tegra-l4t/', 'linux/', 'rpi/', 'circle/', 'uboot/', 'kexec/', 'tf-a/'. | G |
+| `docs/design/slm-integration.md:72` | \| GPU acceleration on the cold channel + GA10B v7 dispatch loop \| ❌ N/A \| ❌ N/A \| ✅ shipped — 'gpu use inference on' runs MNIST MLP through HMM... | H |
+| `docs/design/slm-integration.md:73` | \| GPU acceleration via kexec-handoff bridge (legacy Option C) \| ❌ N/A \| ❌ N/A \| ❌ removed with the kexec path (ADR 0018) \| ❌ N/A \| | H |
+| `docs/design/slm-integration.md:121` | │ memory + sched   │         │ + kexec-handoff bridge     │ | H |
+| `docs/design/slm-integration.md:275` | \| 'slm gpu' \| Inherits Phase-5 'model gpu' semantics; reports backend chosen for the active session. \| | H |
+| `docs/design/slm-integration.md:332` | ### Path A — kexec-handoff bridge (history: removed in ADR 0018) | H |
+| `docs/design/slm-integration.md:334` | > Path A was the near-term plan while Jetson booted through kexec. Path B | H |
+| `docs/design/slm-integration.md:336` | > ADR 0018 removed the kexec path and its Linux helpers. The text below is | H |
+| `docs/design/slm-integration.md:339` | The MNIST kexec-handoff bridge (a Linux launcher, removed in #1252, + post-kexec | H |
+| `docs/design/slm-integration.md:346` | - Pre-kexec on L4T: build a SASS kernel library (see *Tensor-core | H |
+| `docs/design/slm-integration.md:350` | - Post-kexec in SLM-OS: the 'slm' runtime submits each layer's pushbuffer | H |
+| `docs/design/slm-integration.md:351` | using the inherited channel; the bare-metal driver only needs to drive the | H |
+| `docs/design/slm-integration.md:364` | dispatchable without kexec dependence. The 'slm' runtime treats this as a | H |
+| `docs/design/slm-integration.md:455` | \| **Cache miss / eviction events** \| inherits from registry counters \| 'slm status' \| | G |
+| `docs/design/slm-integration.md:457` | \| **CPU cycle accounting** \| inherited per-task 'task_cycles_on_cpu' \| 'top', 'bench smp' \| | G |
+| `docs/design/slm-integration.md:465` | \| **Deadline misses** \| inherits from Phase-5 deadline scheduler \| 'sched stats' \| | G |
+| `docs/design/slm-integration.md:591` | \| SASS kernel library (Path A) \| 'gpu/sass/qwen2/{tier1,tier2}/*.sass.bin' \| Built pre-kexec on L4T, archived into the deployment image. Authore... | H |
+| `docs/design/slm-integration.md:592` | \| kexec-handoff schema bump \| 'kernel/include/gpu_handoff.h', the Linux launcher (removed in #1252) \| 'slm_gpu_handoff_v1' extends MNIST handoff... | H |
+| `docs/design/slm-integration.md:677` | inherits | G |
+| `docs/design/slm-integration.md:690` | KV-cache allocator, decode loop, 'slm' shell family, kexec-handoff schema | H |
+| `docs/adr/0007-cross-cpu-coherency.md:35` | 7, kexec 0 of 10; NC 0 of 6. Next: 10+ runs with per-CPU deltas per build | A |
+| `docs/adr/0007-cross-cpu-coherency.md:83` | NC kernel over kexec and 0.397 and 0.556 over UEFI-direct, ending 63 to | A |
+| `docs/adr/0007-cross-cpu-coherency.md:85` | under the removal they executed 0.990 and 1.000 (kexec) and 0.955 and | A |
+| `docs/adr/0007-cross-cpu-coherency.md:102` | 'NC_AXIS=OFF' and removal; Jetson NC on kexec, 'NC_AXIS=OFF' and removal | A |
+| `docs/adr/0007-cross-cpu-coherency.md:109` | Jetson 5456 to 84 ns (kexec), 18008 to 66-102 ns (UEFI); IPC Pi 5 812 to | A |
 | `docs/adr/0009-el2-vhe.md:7` | Until April 2026 SLM-OS could not run on Jetson Orin Nano: the Tegra234 CBB firewall answered peripheral accesses with a RAS error that EL3 turns i... | A |
 | `docs/adr/0009-el2-vhe.md:15` | - Jetson primary: read-modify-write of 'HCR_EL2' (ORs in E2H\|RW\|TGE), after the UEFI path has turned the EL2 MMU off; then disables the inherited... | A |
+| `docs/reference/README.md:25` | 'tegra-l4t/', 'linux/', 'rpi/', 'circle/', 'uboot/', 'kexec/', 'tf-a/'. | G |
+| `docs/adr/0011-two-language-lock-model.md:33` | - Stale text: the header comment of 'spinlock.h' still says Jetson skips locking after kexec, and 'docs/smp.md' lists a 'kernel/src/spinlock.c' tha... | A |
+| `docs/adr/0003-slm-gpu-graph.md:28` | A UEFI-direct session runs every token in the program. The CPU forward path stays as the reference for the goldens and as the fallback. After a ste... | A |
 | `docs/adr/0008-switch-in-window.md:78` | \| Reproducer \| QEMU (20 runs) \| Jetson kexec (x200, 3 boots) \| Jetson UEFI-direct (x200) \| pi-5-1 (x200, 3 boots) \| | A |
 | `docs/adr/0008-switch-in-window.md:125` | fix head on kexec and UEFI-direct; if it still fails, #1238 splits from | A |
-| `docs/adr/0011-two-language-lock-model.md:33` | - Stale text: the header comment of 'spinlock.h' still says Jetson skips locking after kexec, and 'docs/smp.md' lists a 'kernel/src/spinlock.c' tha... | A |
-| `docs/jetson-camera-imx219-plan.md:7` | first built on the kexec boot (May 2026, removed in ADR 0018): first light in PR #813 (NVCSI port B, D-PHY CIL | H |
-| `docs/jetson-camera-imx219-plan.md:22` | 44.0% / 44.4% (kexec bar from #836: about 41%), demo open 327 ms cold | H |
-| `docs/jetson-camera-imx219-plan.md:23` | and 47 ms warm, capture 65 ms, preprocess 47 ms, inference 2 ms (kexec | H |
-| `docs/jetson-camera-imx219-plan.md:25` | 10/10 on UEFI-direct (and 10/10 on the kexec boot, before ADR 0018). | H |
-| `docs/jetson-camera-imx219-plan.md:26` | The RCE 'CH_SETUP' rejection seen only after kexec (#1296) went with | H |
-| `docs/jetson-camera-imx219-plan.md:127` | SLM-OS inherits that state via kexec. | H |
-| `docs/jetson-camera-imx219-plan.md:189` | - Pinmux is inherited from Linux pre-kexec — no programming needed | H |
-| `docs/jetson-camera-imx219-plan.md:383` | generally inherited at NS EL2-VHE, but with exceptions (UARTA is | H |
-| `docs/jetson-camera-imx219-plan.md:391` | - **Option B** (Linux pre-kexec capture): Linux captures a frame | H |
-| `docs/jetson-camera-imx219-plan.md:393` | address; SLM-OS reads the buffer post-kexec and runs inference. | H |
-| `docs/jetson-camera-imx219-plan.md:397` | SMMU-at-kexec issue (#266 / #285) and writing a UVC class | H |
-| `docs/jetson-camera-imx219-plan.md:433` | SLM-OS-supplied buffer post-kexec — either via inherited translation | H |
-| `docs/jetson-camera-imx219-plan.md:438` | inherits whatever streams Linux had translated, and Linux's kexec | H |
-| `docs/jetson-camera-imx219-plan.md:447` | leave a usable translation in place at kexec, the IOVAs SLM-OS | H |
-| `docs/jetson-camera-imx219-plan.md:455` | '0x12000000' to confirm what's configured post-kexec (the L4T BSP | H |
-| `docs/jetson-camera-imx219-plan.md:479` | ### Risk 5 — Linux pre-kexec camera state | H |
-| `docs/jetson-camera-imx219-plan.md:486` | '/dev/video0' before kexec. Most Linux platform drivers | H |
-| `docs/jetson-camera-imx219-plan.md:488` | camera subsystem is **probably gated** at kexec time. | H |
-| `docs/jetson-camera-imx219-plan.md:494` | - Pre-kexec hold each required clock via a Linux script, the same | H |
-| `docs/jetson-camera-imx219-plan.md:495` | pattern the Linux kexec helper used for its GPU suspend (that | H |
-| `docs/jetson-camera-imx219-plan.md:621` | - SLM-OS will inherit a live and quiescent RCE post-kexec — | H |
-| `docs/jetson-camera-imx219-plan.md:641` | worked because Linux left I2C3 clocked before kexec). After a | H |
-| `docs/jetson-camera-imx219-plan.md:652` | reset GPIO LOW) when no v4l2 client is streaming, and the kexec | H |
-| `docs/jetson-camera-imx219-plan.md:672` | kexec-from-Linux, with no Linux-side keepalive (the kexec helper | H |
-| `docs/jetson-camera-imx219-plan.md:679` | 0x19 std-mode clock divisor. Tegra194/234 inherits a different | H |
-| `docs/jetson-camera-imx219-plan.md:709` | Linux's kexec teardown that asserted the RCE reset and | H |
-| `docs/jetson-camera-imx219-plan.md:886` | the kexec-era results above after a UEFI-direct boot. BPMP recon on | H |
-| `docs/jetson-camera-imx219-plan.md:888` | removed kexec boot found it on, left so by Linux). extperiph1, VI, | H |
-| `docs/jetson-camera-imx219-plan.md:890` | were also off after kexec and under idle Linux), and SLM-OS powers them | H |
-| `docs/jetson-camera-imx219-plan.md:944` | on the kexec boot that ADR 0018 later removed) ('31c64b4d'). The Jetson test kernel on UEFI-direct at | H |
-| `docs/jetson-camera-imx219-plan.md:952` | - ✅ Capture after kexec — moot: ADR 0018 (#1252) removed the kexec | H |
-| `docs/jetson-camera-imx219-plan.md:964` | ### Fallback A — Pre-kexec frame snapshot | H |
-| `docs/jetson-camera-imx219-plan.md:967` | before kexec. | H |
-| `docs/jetson-camera-imx219-plan.md:969` | kexec reserved-mem region, similar to how the Linux kexec helper | H |
-| `docs/jetson-camera-imx219-plan.md:971` | - SLM-OS reads the buffer post-kexec, runs preprocessing + inference. | H |
-| `docs/jetson-camera-imx219-plan.md:982` | XHCI DMA path to be working post-kexec — currently mothballed | H |
-| `docs/jetson-camera-imx219-plan.md:983` | due to the SMMU-at-kexec blocker ('docs/jetson-usb-networking-plan.md' | H |
-| `docs/adr/0013-lua-in-the-kernel.md:26` | - Lua inherits the kernel's freestanding libc. Missing prototypes went unnoticed because upstream Lua was built with '-Wno-error': 'memchr' had no ... | A |
-| `docs/adr/0006-gpu-channel-recovery.md:28` | A step timeout costs the 5 s timeout plus about 0.13 s of recovery and replay, and about 1.5 s more on the first timeout of a boot, which prints th... | A |
 | `docs/adr/0010-kexec-vs-uefi-direct.md:1` | # ADR 0010: keep two Jetson boot paths, kexec from Linux and UEFI-direct, selected at run time | A |
 | `docs/adr/0010-kexec-vs-uefi-direct.md:7` | SLM-OS first ran on Jetson Orin Nano by kexec from L4T Linux, which hands over at EL2 (ADR 0009, 'd37c1149' 2026-04-05). Linux has by then powered,... | A |
 | `docs/adr/0010-kexec-vs-uefi-direct.md:9` | UEFI-direct boot was tracked as #26. April 2026 work (PRs #226, #239, #245) did not reach the shell; PR #1085 traced the remaining "RAS Uncorrectab... | A |
@@ -697,15 +725,16 @@ Key:
 | `docs/adr/0010-kexec-vs-uefi-direct.md:42` | - 'docs/deploy/jetson-kexec.md' calls kexec the "primary deploy path". | A |
 | `docs/adr/0010-kexec-vs-uefi-direct.md:46` | - 'eb094b73' PR #1085 (2026-11-03) "Jetson: boot SLM-OS directly from UEFI (#26)": 10/10 UEFI-direct boots on jetson-nano-2; kexec regression check... | A |
 | `docs/adr/0010-kexec-vs-uefi-direct.md:49` | - x86-64: 'a91bc0e1' PR #264 (2026-04-17) "x86-64 kexec path: SEC2 unlock investigation + three-loader scaffolding + SLM-OS boots via kexec"; '2e06... | A |
+| `docs/adr/0006-gpu-channel-recovery.md:28` | A step timeout costs the 5 s timeout plus about 0.13 s of recovery and replay, and about 1.5 s more on the first timeout of a boot, which prints th... | A |
+| `docs/adr/README.md:25` | \| [0010](0010-kexec-vs-uefi-direct.md) \| Keep two Jetson boot paths, kexec from Linux and UEFI-direct \| accepted (backfilled) \| | A |
+| `docs/adr/0013-lua-in-the-kernel.md:26` | - Lua inherits the kernel's freestanding libc. Missing prototypes went unnoticed because upstream Lua was built with '-Wno-error': 'memchr' had no ... | A |
+| `docs/deploy/README.md:54` | \| Jetson Orin Nano \| SD card holds the deploy host (SD Linux), not SLM-OS \| ['jetson-uefi-direct.md'](jetson-uefi-direct.md) (UEFI-direct, image... | R |
+| `docs/deploy/README.md:55` | \| x86-64 (test-pc) \| — \| ['x86-64-ssd.md'](x86-64-ssd.md) \| **Gap** (#TBD) \| UEFI disk image written to an SD card via SDWire; kexec-from-Linu... | X |
 | `docs/perf/context-switch.md:12` | \| Jetson Orin Nano (jetson-nano-2) \| kexec \| **88.0 ns** \| <!-- P6(g) pending --> | H |
 | `docs/perf/context-switch.md:27` | The Jetson baseline, running total and rows below were measured on kexec | H |
 | `docs/perf/context-switch.md:42` | \| Jetson kexec \| 88.0 ns \| 99.0 ns \| **+11.0 ns (+12.5%)** \| <!-- P6(g) pending --> | H |
 | `docs/perf/context-switch.md:52` | \| PR \| Change \| Jetson kexec before → after \| Pi 5 before → after \| Accepted by, and why \| | H |
 | `docs/perf/context-switch.md:88` | are 'A-kexec-bench-{U-ae1399ba,P-c0612fa7}-{U,P}{1,2,3}-boot.txt'; | H |
-| `docs/deploy/README.md:54` | \| Jetson Orin Nano \| SD card holds the deploy host (SD Linux), not SLM-OS \| ['jetson-uefi-direct.md'](jetson-uefi-direct.md) (UEFI-direct, image... | R |
-| `docs/deploy/README.md:55` | \| x86-64 (test-pc) \| — \| ['x86-64-ssd.md'](x86-64-ssd.md) \| **Gap** (#TBD) \| UEFI disk image written to an SD card via SDWire; kexec-from-Linu... | X |
-| `docs/deploy/x86-64-ssd.md:17` | \| x86-64 kexec from a running Linux \| [WIP, see 'docs/x86-64-gpu-inference-status.md' §4.2.k]; not yet a production deploy path \| | X |
-| `docs/deploy/x86-64-ssd.md:177` | - 'docs/x86-64-gpu-inference-status.md': GPU / GSP / SEC2 bring-up on 'test-pc'; §4.2.k covers the WIP kexec path as an alternate deploy route | X |
 | `docs/evidence/usb0-1318/README.md:15` | UEFI-direct was booted as a session image, kexec through 'slmos-kexec' | E |
 | `docs/evidence/usb0-1318/README.md:21` | \| kexec \| **292.0** (292.0 / 294.2 / 88.7) \| **4.0** (4.0 / 4.0 / 4.3) \| n/a (RJ45 refused after kexec) \| n/a \| | E |
 | `docs/evidence/usb0-1318/README.md:23` | usb0 rx retransmits per run: UEFI 812 / 726 / 2199, kexec 6571 / 4225 / 2948. | E |
@@ -719,8 +748,8 @@ Key:
 | `docs/evidence/usb0-1318/README.md:81` | kexec 8655 / 7119 / 6024; the 4-deep RX ring, #1335), without the | E |
 | `docs/evidence/usb0-1318/README.md:104` | 'uefi-base', 'kexec-base', 'uefi-fix1-grace0', 'uefi-fix1-grace2', | E |
 | `docs/evidence/usb0-1318/README.md:105` | 'uefi-fix1-eth0', 'uefi-after', 'kexec-after'. | E |
-| `docs/design/slm-gpu-program.md:97` | was also the case after every kexec boot. | H |
-| `docs/design/slm-gpu-program.md:158` | - A forced context reload left pending at the GR reset kept the TSG marked as on the engine (CHRAM 0xb8a, an MMU fault on an unbound instance block... | H |
+| `docs/deploy/x86-64-ssd.md:17` | \| x86-64 kexec from a running Linux \| [WIP, see 'docs/x86-64-gpu-inference-status.md' §4.2.k]; not yet a production deploy path \| | X |
+| `docs/deploy/x86-64-ssd.md:177` | - 'docs/x86-64-gpu-inference-status.md': GPU / GSP / SEC2 bring-up on 'test-pc'; §4.2.k covers the WIP kexec path as an alternate deploy route | X |
 | `docs/deploy/jetson-uefi-direct.md:11` | a kexec from Linux, prints 'unsupported entry: Jetson boots UEFI-direct | R |
 | `docs/deploy/jetson-uefi-direct.md:13` | halts. The kexec path that preceded it is recorded in | H |
 | `docs/deploy/jetson-uefi-direct.md:14` | ['docs/archive/setup/jetson-kexec.md'](../archive/setup/jetson-kexec.md). | H |
@@ -743,14 +772,6 @@ Key:
 | `docs/deploy/jetson-uefi-direct.md:1168` | after UEFI (Linux's 11.03 MHz was seen after kexec); both need PFM 0. | H |
 | `docs/deploy/jetson-uefi-direct.md:1202` | it as an orphan right after '__data_end'. The kexec path loaded it | H |
 | `docs/deploy/jetson-uefi-direct.md:1221` | \| 'unsupported entry: Jetson boots UEFI-direct only (boot source: ...); halting' right after the banner \| The image was not started by UEFI throu... | R |
-| `docs/adr/0007-cross-cpu-coherency.md:35` | 7, kexec 0 of 10; NC 0 of 6. Next: 10+ runs with per-CPU deltas per build | A |
-| `docs/adr/0007-cross-cpu-coherency.md:83` | NC kernel over kexec and 0.397 and 0.556 over UEFI-direct, ending 63 to | A |
-| `docs/adr/0007-cross-cpu-coherency.md:85` | under the removal they executed 0.990 and 1.000 (kexec) and 0.955 and | A |
-| `docs/adr/0007-cross-cpu-coherency.md:102` | 'NC_AXIS=OFF' and removal; Jetson NC on kexec, 'NC_AXIS=OFF' and removal | A |
-| `docs/adr/0007-cross-cpu-coherency.md:109` | Jetson 5456 to 84 ns (kexec), 18008 to 66-102 ns (UEFI); IPC Pi 5 812 to | A |
-| `docs/adr/0003-slm-gpu-graph.md:28` | A UEFI-direct session runs every token in the program. The CPU forward path stays as the reference for the goldens and as the fallback. After a ste... | A |
-| `docs/adr/README.md:25` | \| [0010](0010-kexec-vs-uefi-direct.md) \| Keep two Jetson boot paths, kexec from Linux and UEFI-direct \| accepted (backfilled) \| | A |
-| `docs/evidence/nic-25/README.md:15` | \| ['slmos/c4/'](slmos/c4/) \| Robustness and boot paths: 10 cold and 10 warm boots, kexec refusal, operator link flaps, cable-absent boot, 'boot-c... | E |
 | `docs/evidence/nic-25/PROGRESS.md:15` | \| kexec path \| Must not crash; refuses cleanly with a clear diagnostic (working is optional) \| | E |
 | `docs/evidence/nic-25/PROGRESS.md:52` | \| C4 Robustness + boot paths \| ✅ PASSED 2026-12-01 (blind critic r2: SLM-OS >= Linux on every axis; operator flaps on 45909305 median 0.395 s vs ... | E |
 | `docs/evidence/nic-25/PROGRESS.md:53` | \| C5 Tests + docs \| ✅ PASSED: regression audit (30 fixes fail on revert), all suites/builds green, docs complete. slmos-review R1-R3 findings all... | E |
@@ -758,6 +779,7 @@ Key:
 | `docs/evidence/nic-25/PROGRESS.md:107` | - '/usr/local/bin/slmos-kexec' sha256 '3d5e1901...a245b'; backups '.pre-1029' '5ae4acb6...', '.pre-1057' 'bebe9e20...', '.prev' '34511c95...'. | E |
 | `docs/evidence/nic-25/PROGRESS.md:108` | - systemd: 'slmos-autokexec.service', 'slmos-autokexec.target(.wants)'. extlinux labels 'primary', 'slmos' ('LINUX /boot/slmos.bin'), 'slmos-autoke... | E |
 | `docs/evidence/nic-25/PROGRESS.md:115` | - 2026-11-30 (C4 iter 2): '\EFI\SLMOS\SLMOS.efi' now sha256 '44f5accb...0865fc' (2 writes, fsck clean); BootOrder changed from '0008,0001,0007,0009... | E |
+| `docs/evidence/nic-25/README.md:15` | \| ['slmos/c4/'](slmos/c4/) \| Robustness and boot paths: 10 cold and 10 warm boots, kexec refusal, operator link flaps, cable-absent boot, 'boot-c... | E |
 | `docs/evidence/nic-25/final/slmos/final_image_45909305/raw/boot_console_slmos.txt:62` | [ga10b-l2-early] UEFI-direct boot: no inherited GPU L2, flush before pmm_init skipped (#1207) | E |
 | `docs/evidence/nic-25/final/slmos/final_image_45909305/raw/boot_console_slmos.txt:268` | [INFO] xhci: inherited DCBAA probe skipped (ptr=0x0) | E |
 | `docs/evidence/nic-25/final/slmos/final_image_45909305/raw/boot_console_slmos.txt:273` | [INFO] xhci: inherited-slot probe leaving slot 1 EP0 untouched for adoption | E |
@@ -782,18 +804,14 @@ Key:
 | `docs/evidence/nic-25/slmos/c4/boot-config.md:14` | - '/usr/local/bin/slmos-kexec' sha256 '3d5e1901...a245b' (unchanged). | E |
 | `docs/evidence/nic-25/slmos/c4/boot-config.md:50` | synced) for the kexec regression; '/root/kexec-25c4*.log' are its logs. | E |
 | `docs/evidence/nic-25/slmos/c4/boot-config.md:60` | - kexec SLM-OS from SD Linux: 'slmos-kexec /root/slmos-25c4.elf' | E |
+| `docs/evidence/nic-25/slmos/c5/regression-audit.md:28` | \| Distinct guard codes (-21 kexec vs -20 not powered; #1235 lesson) \| 'test_c8_guard.c' \| 'pcie_c8_mmio_check' returns 'REFUSED_NOT_POWERED' on ... | E |
 | `docs/evidence/nic-25/slmos/c5/issue-25-body.md:3` | Native Ethernet on the Jetson Orin Nano Super Developer Kit under **UEFI-direct boot**: the onboard RJ45 carries DHCP, ping, the multi-session TCP ... | E |
 | `docs/evidence/nic-25/slmos/c5/issue-25-body.md:9` | **Root cause of the old link-training stall (April, kexec path):** the endpoint was running without its supply. With 'VDD_3V3_PCIE' (AON GPIO PAA.0... | E |
 | `docs/evidence/nic-25/slmos/c5/issue-25-body.md:56` | - ✅ kexec boot refuses the RJ45 cleanly (-21, 3/3); 'usb0' keeps working | E |
 | `docs/evidence/nic-25/slmos/c5/issue-25-body.md:73` | - ⏸️ RJ45 after kexec (refused by design; working is optional) | E |
-| `docs/evidence/nic-25/slmos/c5/regression-audit.md:28` | \| Distinct guard codes (-21 kexec vs -20 not powered; #1235 lesson) \| 'test_c8_guard.c' \| 'pcie_c8_mmio_check' returns 'REFUSED_NOT_POWERED' on ... | E |
 | `docs/fact-sheets/boot.md:52` | - **Jetson kexec boot** — removed (ADR 0018, #1252). Jetson boots UEFI-direct only, and USB and RJ45 networking, GPU compute and the camera are bro... | H |
 | `docs/fact-sheets/components.md:18` | \| EL0 hardware verification \| ✅ 'usertest', 'mmaptest', 'userelf' shell verbs \| ✅ verified on pi-5-2 (under both coop and HW preempt) \| ✅ verif... | H |
-| `docs/fact-sheets/gpu-inference.md:28` | \| Operator toggle surface \| — \| — \| 'gpu use inference on/off' (master), 'model use-gpu <name> on/off' (per-model), 'gpu use sched on/off' (ai_... | H |
-| `docs/fact-sheets/gpu-inference.md:34` | - **Jetson kexec channel inherit** — removed (ADR 0018, #1252). SLM-OS brings GA10B up from cold and creates its own channel on every boot (#1088);... | H |
 | `docs/evidence/nic-25/slmos/c4/bundle.json:28` | "kexec_refusal_clean": { | E |
-| `docs/fact-sheets/ipc.md:3` | Message routing, pub/sub, shared buffers, priority-inheritance mutexes. | G |
-| `docs/fact-sheets/ipc.md:26` | \| Priority-inheritance mutex \| ✅ (mutex.h) \| Same \| Same \| Same \| | G |
 | `docs/evidence/nic-25/slmos/c4/raw/kexec_refusal.txt:1` | kexec 1 | E |
 | `docs/evidence/nic-25/slmos/c4/raw/kexec_refusal.txt:6` | [WARN] rtldiag: refused: kexec boot (C8 is brought up only after a UEFI-direct boot); no C8 register access made (rc=-21) | E |
 | `docs/evidence/nic-25/slmos/c4/raw/kexec_refusal.txt:11` | [WARN] pcietrain: refused: kexec boot (C8 is brought up only after a UEFI-direct boot); no C8 register access made (rc=-21) | E |
@@ -801,6 +819,10 @@ Key:
 | `docs/evidence/nic-25/slmos/c4/raw/kexec_refusal.txt:18` | [WARN] rj45: kexec boot: RJ45 (RTL8168 on PCIe C8) not started, it needs a UEFI-direct boot; no C8 access made (rc=-21) | E |
 | `docs/evidence/nic-25/slmos/c4/raw/kexec_refusal.txt:32` | kexec 3 | E |
 | `docs/evidence/nic-25/slmos/c4/raw/kexec_refusal.txt:35` | [WARN] rj45: kexec boot: RJ45 (RTL8168 on PCIe C8) not started, it needs a UEFI-direct boot; no C8 access made (rc=-21) | E |
+| `docs/fact-sheets/gpu-inference.md:28` | \| Operator toggle surface \| — \| — \| 'gpu use inference on/off' (master), 'model use-gpu <name> on/off' (per-model), 'gpu use sched on/off' (ai_... | H |
+| `docs/fact-sheets/gpu-inference.md:34` | - **Jetson kexec channel inherit** — removed (ADR 0018, #1252). SLM-OS brings GA10B up from cold and creates its own channel on every boot (#1088);... | H |
+| `docs/fact-sheets/ipc.md:3` | Message routing, pub/sub, shared buffers, priority-inheritance mutexes. | G |
+| `docs/fact-sheets/ipc.md:26` | \| Priority-inheritance mutex \| ✅ (mutex.h) \| Same \| Same \| Same \| | G |
 | `CLAUDE.md:134` | # x86-64 kexec paths (lab-only GPU research harness until #185, ADR 0018; | X |
 | `CLAUDE.md:135` | # Linux→SLM-OS handoff — for SEC2 unlock inheritance; not used on Jetson): | X |
 | `CLAUDE.md:136` | make kernel-kexec PLATFORM=X86_64     # Multiboot2 kexec build (linked at 0x20000000) | X |

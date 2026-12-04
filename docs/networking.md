@@ -1768,12 +1768,9 @@ runs on every platform; covers Phase 3A Step 5 + #309 re-plug state machine):
 | `test_dci_ep_addresses` | `bEndpointAddress` → DCI math (ep 1 OUT→2, ep 15 IN→31, etc.) |
 | `test_ctx_accessor_round_trip_csz0` / `_csz1` | Writes at DCI N land at the exact byte offset for that stride |
 | `test_ctx_dev_neighbours_csz0` / `_csz1` | Write at DCI 3/5/7, confirm DCI 2/4/6/8 stay zero — catches CSZ=1 padding-split-across-DCI bugs |
-| `test_attach_stale_hides_connected_device` | STALE + CCS=1 hides the stale device from usb_core |
-| `test_attach_stale_unplug_advances_to_wait` | STALE + CCS=0 transitions to WAIT_RECONNECT |
 | `test_attach_wait_reports_disconnected_while_empty` | WAIT_RECONNECT + CCS=0 stays, reports disconnected |
 | `test_attach_wait_reconnect_advances_on_attach` | WAIT_RECONNECT + CCS=1 advances to FRESH and surfaces the speed |
 | `test_attach_fresh_passes_through_connected` / `_disconnect` | FRESH reports the raw CCS+speed; stays in FRESH regardless |
-| `test_attach_full_replug_sequence` | Walks the full t0→t4 timeline (stale present → unplug → empty → re-plug → steady) |
 | `test_attach_is_idempotent` | Repeated calls with the same inputs keep `transitioned=false` and `report_connected` stable |
 
 **Tier 9 — XHCI TRB builders** (`kernel/tests/test_xhci_xfer.c`,

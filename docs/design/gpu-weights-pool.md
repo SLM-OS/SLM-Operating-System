@@ -79,12 +79,12 @@ Plus existing SASS pool (1 MB) + QMD pool (256 KB) + scratch slots
 
 **Recommended initial pool size: 1.5 GB** for Qwen2.5-1.5B with
 headroom; smaller models scale down. Jetson Orin Nano has 8 GB shared
-RAM — plenty of headroom even with the OS, Linux services pre-kexec,
-and SLM-OS itself.
+RAM — plenty of headroom with SLM-OS itself (the kexec-path estimate
+also counted the Linux services left before the kexec).
 
 ### Lifecycle
 
-The pool is allocated by Linux's nvmap before kexec, so it survives the
+**Kexec path (removed in #1252).** The pool was allocated by Linux's nvmap before kexec, so it survives the
 handoff to SLM-OS just like the SASS pool does today. SLM-OS treats
 the pool as a bump allocator with per-tensor slots:
 
@@ -105,7 +105,8 @@ Lookup is O(log n) on tensor count (~250 tensors for Qwen 30 layers)
 
 `slm unload` frees the slots back into the bump allocator's free list.
 For the simplest first cut: no free list, the pool resets when SLM-OS
-loses the channel (kexec or shutdown). One model per channel.
+loses the channel (kexec or shutdown). One model per channel. (The
+paragraphs above describe the kexec-path design.)
 
 **UEFI-direct boot (#1092).** There is no Linux helper, so there is no
 handoff pool. `oplib_cold_attach()` allocates the pool from SLM-OS's

@@ -25,8 +25,9 @@ fn mnist_gpu_fastpath_eligible(model_index: usize) -> bool {
 
 If the model is named `"mnist"`, the engine routes it through
 `gpu::run_mnist_gpu_fastpath` which dispatches a **pre-built command stream**
-the kernel uploaded to GPU FB at boot (the "v6 handoff", set up by
-`ga10b_bringup` on Jetson and the analogous path on x86-64). Any other model
+the kernel uploaded to GPU FB at boot (the "v6 handoff" from Linux
+when this spec was written; on Jetson now the v7 MNIST pipeline that
+`ga10b_cold_pipelines.c` builds on the cold channel, #1092). Any other model
 name — even an architecturally identical MNIST clone, or a model the GPU
 could trivially handle — falls through to the CPU engine.
 
@@ -215,7 +216,7 @@ Surfaced via `model stats` and the M3 telemetry feed.
 
 - **Jetson #258** (PBDMA doorbell blocked at NS EL2) blocks all per-op
   dispatch on Jetson — same blocker as the whole-graph fastpath ran
-  into. Per-op needs the doorbell open just like the v6 handoff did.
+  into. Per-op needs the doorbell open just like the whole-graph pipeline.
 - **x86-64 #185** (SEC2 priv-lockdown) blocks per-op dispatch on x86
   pending the same fix.
 - **Graph metadata in registry** — today `loader::registry` exposes

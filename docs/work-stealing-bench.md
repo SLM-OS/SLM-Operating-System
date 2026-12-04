@@ -94,7 +94,7 @@ implementation-defined per ARM ARM.
 
 ## Jetson Orin Nano — clean
 
-Cortex-A78AE, 6 cores @ 1344 MHz on the kexec boot (dual-cluster: Aff2.Aff1), 8 GB RAM.
+Cortex-A78AE, 6 cores (dual-cluster: Aff2.Aff1), 8 GB RAM; CPU clock not recorded (before the #1053 pin it varied with the governor).
 Measured on the kexec boot from L4T (the Jetson boot path until ADR 0018).
 
 | Build | Wall-clock (ms) | Per-CPU distribution (0/1/2/3/4/5) | Status |

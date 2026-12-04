@@ -12,14 +12,15 @@ pipelines are built on the GA10B cold channel by
 Jetson boots UEFI-direct only, ADR 0018), and `nvgpu cold check`
 compares both with the CPU reference. The pipelines were first staged
 by Linux-side producers on the kexec path; those producers and the
-kexec path were removed in #1252. Sections B and the PR table below
-describe that first implementation and say so.
+kexec path were removed in #1252. "Why this matters", section B, the
+PR table and "Prerequisites / blockers" below describe that first
+implementation and say so.
 
 ---
 
-## Why this matters
+## Why this matters (April 2026 motivation, kexec path removed in #1252)
 
-`gpu use inference on` already works end-to-end: the MNIST whole-graph
+As written in April 2026, before the cold channel: `gpu use inference on` already worked end-to-end: the MNIST whole-graph
 fastpath in `engine::run_inference` consults the master flag, the
 per-model `model use-gpu` flag, and dispatches eight ops (Conv2D,
 Add+ReLU, MaxPool, …, MatMul, AddBias) through the inherited
@@ -233,8 +234,9 @@ int slm_gpu_run_eviction_inference(const float *page_features,
 Each delegates to `ga10b_bringup_set_input` + `ga10b_bringup_launch_kernel`
 + `ga10b_bringup_read_pipeline_output`, exactly as
 `slm_gpu_run_mnist` does. The pipeline-kind discriminator selects
-which channel handoff to inherit (the producer guarantees a unique
-magic per kind).
+the per-kind pipeline: on the kexec path, which channel handoff to
+inherit (the producer guaranteed a unique magic per kind); since
+#1092, the per-kind v7 handoff `ga10b_cold_pipelines.c` builds.
 
 In `runtime/src/sched/inference.rs`:
 
@@ -316,7 +318,10 @@ Each PR ships independent test coverage and an end-to-end check on
 jetson-nano-2 (or, when nvgpu's ACR-bootstrap is unhappy on a board,
 the host-side launcher's CPU/GPU agreement self-check).
 
-## Prerequisites / blockers
+## Prerequisites / blockers (kexec path, removed in #1252)
+
+The cold channel (#1092) has no Linux-side prerequisite; this was the
+kexec path's:
 
 - Linux nvgpu must reach FECS/GPCCS PASS state on the test board for
   the channel-inherit path to work. This is occasionally flaky on
@@ -342,6 +347,7 @@ the host-side launcher's CPU/GPU agreement self-check).
   this spec proposes flipping per-policy
 - `runtime/src/sched/inference.rs` — current CPU MLP forward pass
 - `kernel/gpu/nvidia/ga10b_bringup.c` §`launch_kernel` — the
-  v5/v6 pipeline-mode dispatch this spec reuses
+  pipeline-mode dispatch this spec reuses (v5/v6 when written; v7
+  only since #1252)
 
 *Last updated: 2026-10-30 — #1029 whole-VM boot reserve: GPU-served eviction score 10/10 producer-alone, 10/10 with the default helpers (was 1/10). Previous: 2026-10-29 — PR-6 hardware runs on jetson-nano-2: GPU-served eviction score on 8/10 boots producer-alone, 1/10 with the default helpers (#1029). Previous: 2026-10-18 — PR-5 landed (#968); PR-6 SLM-OS dispatch landed with eviction GPU counters + QEMU toggle-matrix tests, hardware criteria still open (#965). Previous: 2026-05-17 — PR-1 (op DAG + shape tables), PR-2 (sched launcher), PR-3 (sched dispatch + pipeline_kind discriminator + dispatch-cliff fix #651/#653), and PR-4 (eviction-trait scaffold) landed. PR-5 (eviction shaders + producer) and PR-6 (eviction dispatch) are now tracked as [#964](https://github.com/SLM-OS/SLM-Operating-System/issues/964) and [#965](https://github.com/SLM-OS/SLM-Operating-System/issues/965). Earlier deferral note (2026-05-07) cited "no compiled-in source to extract from like ai_weights_mlp.c"; that turned out to be wrong — `runtime/src/mm/eviction/generated/mlp_policy_f32.rs` is the equivalent compiled-in fp32 source (gated on `feature = "ai_eviction_models"`, imported by `scripts/import_eviction_weights.sh` as an explicit OPTIONAL deliverable). PR-5's extractor parses that Rust file the same way `scripts/sched-extract-weights.py` parses `ai_weights_mlp.c`. No sibling-repo coordination required.*

@@ -64,8 +64,10 @@ cam:close()
 ```
 
 The existing `slm.model_infer_bytes(idx, bytes)` binding (PR #386,
-commit `886dd0d`) already executes the MNIST CNN on the GA10B GPU when
-a v6 handoff is loaded, with a CPU fallback otherwise. **The
+commit `886dd0d`) executes the MNIST CNN on the GA10B GPU when the
+MNIST pipeline is up (a v6 handoff from Linux when this was written,
+the cold channel's v7 pipeline since #1092), with a CPU fallback
+otherwise. **The
 inference half of the demo is a one-line Lua call.** Everything in
 this plan is the camera-side work that must land before that call can
 be made.
@@ -1012,8 +1014,9 @@ alternatives.
 - Does Linux's idle (no `/dev/video0` open) state leave NVCSI / VI
   power-gated? If so, BPMP `pg_set_state` must run before clock
   enables. *Answered (#1235 recon): yes; BPMP reports VI, NVCSI,
-  NVCSILP, extperiph1 and the VI/ISPA power domains off on both boot
-  paths, and SLM-OS powers them itself.*
+  NVCSILP, extperiph1 and the VI/ISPA power domains off after a
+  UEFI-direct boot (and after the removed kexec boot), and SLM-OS
+  powers them itself.*
 - What's the SMMU stream-id assignment for VI on Tegra234, and is it
   in bypass mode by default?
 - Does the existing M10 MNIST handoff bundle accept normalized fp32

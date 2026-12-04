@@ -4,7 +4,7 @@ Benchmark results across all hardware platforms. All measurements taken with `be
 
 **Date:** April 2026. The Jetson rows were measured on the kexec boot (removed in
 ADR 0018, #1252) and are pending re-measurement on the UEFI-direct image
-(P6 (g)); `docs/benchmarks.md` holds the current figures.
+(P6 (g)); `docs/benchmarks.md` will hold the re-measured figures after P6 (g).
 
 ---
 

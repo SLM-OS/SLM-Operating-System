@@ -295,8 +295,8 @@ gpu use status                    # tabular view of all three flags
 
 **inference** is wired through the MNIST GA10B fastpath
 (`engine::mnist_gpu_fastpath_eligible`); flipping it ON on Jetson
-with the v6 MNIST channel handoff present routes the model through
-the GPU. **sched** is wired through `slm_gpu_run_sched_inference`
+with the cold channel's MNIST pipeline up (`nvgpu cold`) routes the
+model through the GPU. **sched** is wired through `slm_gpu_run_sched_inference`
 (PR-3 of `docs/design/gpu-policy-models.md`): when ON, the active
 `ai_mlp` policy's `ai_mlp_forward_logits` runs on GA10B for every
 `assign_cpu` decision instead of CPU NEON, falling back to CPU
