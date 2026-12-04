@@ -92,8 +92,9 @@ against the exact reference (and three mutants that must fail);
   program again and replays its steps on it, the same rows in the same order,
   so the KV cache and the output are what they would have been. Only if the
   recovery or the rebuild fails does it replay its tokens on the CPU.
-- After kexec there is no cold channel: `--gpu on` is refused and
-  `--gpu auto` keeps the per-op path.
+- Without a cold channel (the GA10B cold bring-up failed) `--gpu on` is
+  refused and `--gpu auto` keeps the per-op path. Before ADR 0018 this
+  was also the case after every kexec boot.
 
 ## Measurements on SLM-OS
 

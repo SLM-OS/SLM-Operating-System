@@ -198,10 +198,10 @@ handled:
 1. Does the bootloader leave the SMMU in a pass-through state after
    handoff to SLM-OS, or will the kernel need to configure it
    explicitly before the NIC driver touches DMA?
-2. On Jetson, the post-kexec path (Linux → SLM-OS) may leave
-   stale SMMU mappings. Similar to the nvgpu RAS-error problem that
-   drove issue #9 — the fix there was runtime-PM suspend before
-   kexec; the NIC may need a similar pre-handoff shutdown.
+2. On Jetson, the kexec path (Linux → SLM-OS) could leave stale SMMU
+   mappings, as with the nvgpu RAS-error problem of issue #9. That path
+   was removed in ADR 0018; after a UEFI-direct boot SLM-OS brings the
+   NIC (RTL8168 on PCIe C8) up from cold.
 3. For Pi 5's RP1, PCIe ATS (Address Translation Services) may or
    may not be in use. Need to read the RP1 datasheet / BCM2712 SMMU
    config and document which mode the driver should target.

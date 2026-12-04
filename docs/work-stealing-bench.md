@@ -95,7 +95,7 @@ implementation-defined per ARM ARM.
 ## Jetson Orin Nano — clean
 
 Cortex-A78AE, 6 cores @ 1.5 GHz (dual-cluster: Aff2.Aff1), 8 GB RAM.
-Deployed via `sudo slmos-kexec` from L4T.
+Measured on the kexec boot from L4T (the Jetson boot path until ADR 0018).
 
 | Build | Wall-clock (ms) | Per-CPU distribution (0/1/2/3/4/5) | Status |
 |---|---|---|---|

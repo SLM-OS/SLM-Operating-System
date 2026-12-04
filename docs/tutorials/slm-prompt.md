@@ -7,7 +7,7 @@ component path.
 
 ## Prerequisites
 
-- A Jetson Orin Nano running SLM-OS post-kexec (see
+- A Jetson Orin Nano running SLM-OS, booted UEFI-direct (see
   `docs/jetson-boot.md`).
 - A GGUF v3 model. On Jetson the recommended path is `slm xload`,
   which streams the file straight into a single PMM buffer over the
@@ -125,7 +125,7 @@ section says what each one is.
 |------|----------|
 | `auto` (default) | Run on the GPU program when one can be built (a cold UEFI-direct boot on Jetson), otherwise follow the tier table, falling back to the CPU per op. |
 | `cpu` | Hold every op on the CPU for the duration of each prompt. |
-| `on` | Run on the GPU program; `slm launch` fails, saying why, when none can be built (after kexec, or off Jetson). |
+| `on` | Run on the GPU program; `slm launch` fails, saying why, when none can be built (no cold GPU channel, or off Jetson). |
 
 `--threads K` (1 to 64, default 4) is stored on the session, and has no effect
 yet: the forward path is single-threaded until the worker pool lands. The banner

@@ -19,10 +19,15 @@ Every pull request that touches `kernel/sched/`, the context switch
 the task lifecycle (`task_create`, `task_exit`, `task_destroy`, wake and
 sleep paths) adds one row to the table below, with:
 
-- `bench context` **before and after, on both boards** (Jetson kexec and
-  Pi 5), at least **5 raw runs per side**, the raw capture files linked;
+- `bench context` **before and after, on both boards** (Jetson UEFI-direct
+  and Pi 5), at least **5 raw runs per side**, the raw capture files linked;
 - the delta, in ns and percent;
 - **who accepted the cost and why**.
+
+The Jetson baseline, running total and rows below were measured on kexec
+boots, the Jetson boot path until ADR 0018 (#1252). They stay as the
+record; the next Jetson row measures UEFI-direct, so its own same-session
+"before" starts a UEFI-direct series.
 
 The running total below is updated in the same pull request. A change that
 measures no difference still adds its row (delta 0, files linked). The

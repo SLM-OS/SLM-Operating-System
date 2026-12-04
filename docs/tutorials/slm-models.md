@@ -198,7 +198,7 @@ slmos> slm prompt 0 "Explain virtual memory in two sentences."
 
 A streamed coherent response on UART, followed by `[slm] ttft=… decode=… tok/s`,
 indicates the full pipeline (GGUF parse + tokenizer + transformer ops +
-GPU kexec-handoff bridge) is working.
+GPU operator library on the cold channel) is working.
 
 ---
 

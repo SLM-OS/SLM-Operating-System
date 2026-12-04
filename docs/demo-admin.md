@@ -17,7 +17,8 @@ to file.
 ## Prerequisites
 
 * SLM-OS built with `make kernel PLATFORM=JETSON_ORIN_NANO`
-  and deployed via `sudo slmos-kexec /root/slmos.elf` to `jetson-nano-2`.
+  and deployed UEFI-direct to `jetson-nano-2` (`scripts/jetson-uefi-deploy.sh`
+  from SD Linux, or the `/deploy-and-test` skill; ADR 0018).
   The AI scheduler, networking, DHCP-at-boot, telnetd autostart, and
   GA10B firmware embedding are all default-ON for `JETSON_ORIN_NANO`. The only
   prerequisite outside the build itself is having the firmware blobs
@@ -301,8 +302,8 @@ the GPU. **sched** is wired through `slm_gpu_run_sched_inference`
 `assign_cpu` decision instead of CPU NEON, falling back to CPU
 on the 50 ms rate limit or a dispatch error. The GPU pipeline holds
 the built-in weights, so an activated runtime model keeps every
-decision on the CPU. Requires the sched-MLP v6 handoff staged via
-`scripts/gpu-kernel-sched-mlp.c --preserve-for-kexec` pre-kexec.
+decision on the CPU. Requires the sched-MLP pipeline that the GA10B
+cold bring-up builds at boot (`nvgpu cold check` tests it, #1092).
 **eviction** still accepts on/off as operator intent and emits a
 `note: scaffold only …` warning — no eviction policy declares a
 GPU forward pass yet (PR-5/PR-6 follow-up).

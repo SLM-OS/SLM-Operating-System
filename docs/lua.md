@@ -294,7 +294,7 @@ Admin-only additions (`lua-admin`):
 |----------|-------------|
 | `slm.camera.imx219_set_gain(analog, digital)` / `imx219_get_gain()` | Analog gain 0..255, digital gain 0..0xFFFF (sensor cap 0x0FFF); PR #827. |
 | `slm.camera.imx219_set_exposure(lines)` / `imx219_get_exposure()` | Coarse exposure in lines, 0..0xFFFF. |
-| `slm.camera.imx219_session_reset()` | Close the capture session, clear a wedged cam_i2c state and mark the bus unpowered, so the next capture brings the controller up again (`tegra_i2c_init` after kexec, the cold run after UEFI); this also recovers a controller that faulted mid-session. Each close leaks one RCE VI channel until power-cycle (the pool holds about 35). Returns `true` if a session was open. |
+| `slm.camera.imx219_session_reset()` | Close the capture session, clear a wedged cam_i2c state and mark the bus unpowered, so the next capture brings the controller up again (the cam_i2c cold run); this also recovers a controller that faulted mid-session. Each close leaks one RCE VI channel until power-cycle (the pool holds about 35). Returns `true` if a session was open. |
 
 Error codes and recovery for `"imx219-0"` (#1235):
 
