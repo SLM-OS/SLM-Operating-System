@@ -40,20 +40,15 @@
 
 #include "xhci.h"
 #include "xhci_internal.h"
-#include "xhci_slot3_handoff.h"
 #include "xhci_regs.h"
 #include "xhci_ring.h"
 #include "xhci_trb.h"
 #include "xhci_tegra.h"
 #include "usb.h"
-#include "dtb.h"
-#include "fdt.h"
 #include "ncmem.h"
 #include "debug.h"
 #include "timer.h"
 #include "spinlock.h"   /* dsb()/dmb() cross-platform barrier macros */
-#include "smp.h"
-#include "boot_source.h"
 #include "xusb_t234_cold.h"
 
 #include <stdint.h>
@@ -108,18 +103,6 @@ bool                  xhci_live;
 
 /* Non-static: DCBAA + ring state shared across TUs. */
 uint64_t             *xhci_dcbaa;          /* aligned(64), MaxSlots+1 entries */
-uintptr_t             xhci_inherited_slot1_devctx_raw_phys;
-uintptr_t             xhci_inherited_slot1_ep0_deq_phys;
-bool                  xhci_inherited_slot1_ctx_valid;
-uint32_t              xhci_inherited_slot1_slot_ctx_dw[4];
-uint32_t              xhci_inherited_slot1_ep0_ctx_dw[8];
-uintptr_t             xhci_inherited_slot3_devctx_phys;
-uintptr_t             xhci_inherited_slot3_devctx_raw_phys;
-uintptr_t             xhci_inherited_slot3_ep0_deq_phys;
-bool                  xhci_inherited_slot3_ctx_valid;
-uint32_t              xhci_inherited_slot3_slot_ctx_dw[4];
-uint32_t              xhci_inherited_slot3_ep0_ctx_dw[8];
-uint32_t              xhci_inherited_slot3_ep_ctx_dw[8][8];
 struct xhci_cmd_diag  xhci_last_cmd_diag;
 static uint64_t             *xhci_scratchpad_ptrs;
 static void                 *xhci_scratchpad_bufs; /* N pages × PAGESIZE */
@@ -170,651 +153,6 @@ _Static_assert(sizeof(struct xhci_erst_entry) == 16, "ERST entry 16B");
  */
 
 static struct xhci_erst_entry *xhci_erst;
-
-static bool xhci_ram_ptr_valid(uintptr_t p)
-{
-    /*
-     * Jetson Orin Nano boot path here always reports DRAM starting at
-     * 0x80000000. Keep the inherited-DCBAA probe conservative: only
-     * dereference pointers that are naturally aligned and sit inside
-     * the observed DRAM aperture.
-     */
-    return p >= 0x80000000ULL &&
-           p <  0x280000000ULL &&
-           (p & 0x3FULL) == 0;
-}
-
-static void xhci_log_inherited_dcbaa(uint64_t dcbaap)
-{
-    uintptr_t dcbaa_ptr = (uintptr_t)(dcbaap & ~0x3FULL);
-    xhci_inherited_slot1_devctx_raw_phys = 0;
-    xhci_inherited_slot1_ep0_deq_phys = 0;
-    xhci_inherited_slot1_ctx_valid = false;
-    memset(xhci_inherited_slot1_slot_ctx_dw, 0, sizeof(xhci_inherited_slot1_slot_ctx_dw));
-    memset(xhci_inherited_slot1_ep0_ctx_dw, 0, sizeof(xhci_inherited_slot1_ep0_ctx_dw));
-    xhci_inherited_slot3_devctx_phys = 0;
-    xhci_inherited_slot3_devctx_raw_phys = 0;
-    xhci_inherited_slot3_ep0_deq_phys = 0;
-    xhci_inherited_slot3_ctx_valid = false;
-    memset(xhci_inherited_slot3_slot_ctx_dw, 0, sizeof(xhci_inherited_slot3_slot_ctx_dw));
-    memset(xhci_inherited_slot3_ep0_ctx_dw, 0, sizeof(xhci_inherited_slot3_ep0_ctx_dw));
-    memset(xhci_inherited_slot3_ep_ctx_dw, 0, sizeof(xhci_inherited_slot3_ep_ctx_dw));
-    if (dcbaa_ptr == 0 || !xhci_ram_ptr_valid(dcbaa_ptr)) {
-        INFO("xhci: inherited DCBAA probe skipped (ptr=0x%lx)",
-             (unsigned long)dcbaa_ptr);
-        return;
-    }
-
-    volatile uint64_t *old_dcbaa = (volatile uint64_t *)dcbaa_ptr;
-    uint32_t max_slots = xhci_caps_cached.max_slots;
-    if (max_slots > 8) {
-        max_slots = 8;
-    }
-
-    for (uint32_t slot = 1; slot <= max_slots; slot++) {
-        uint64_t devctx = old_dcbaa[slot];
-        uintptr_t devctx_ptr = (uintptr_t)(devctx & ~0x3FULL);
-        if (slot == 1) {
-            xhci_inherited_slot1_devctx_raw_phys = devctx_ptr;
-        }
-        if (slot == 3) {
-            xhci_inherited_slot3_devctx_raw_phys = devctx_ptr;
-        }
-        if (devctx_ptr == 0 || !xhci_ram_ptr_valid(devctx_ptr)) {
-            continue;
-        }
-
-        if (slot == 3) {
-            xhci_inherited_slot3_devctx_phys = devctx_ptr;
-        }
-
-        volatile uint32_t *slot_ctx = (volatile uint32_t *)devctx_ptr;
-        uint32_t dw0 = slot_ctx[0];
-        uint32_t dw1 = slot_ctx[1];
-        uint32_t dw2 = slot_ctx[2];
-        uint32_t dw3 = slot_ctx[3];
-        uint32_t addr = dw3 & XHCI_SLOT_DW3_ADDR_MASK;
-        uint32_t state = (dw3 & XHCI_SLOT_DW3_STATE_MASK) >>
-                         XHCI_SLOT_DW3_STATE_SHIFT;
-        uint32_t root = (dw1 & XHCI_SLOT_DW1_ROOT_PORT_MASK) >>
-                        XHCI_SLOT_DW1_ROOT_PORT_SHIFT;
-
-        INFO("xhci: inherited DCBAA slot %u devctx=0x%08x%08x root=%u addr=%u state=%u "
-             "slot_dw0=0x%08x slot_dw1=0x%08x slot_dw2=0x%08x slot_dw3=0x%08x",
-             (unsigned)slot,
-             (unsigned)(devctx >> 32), (unsigned)devctx,
-             (unsigned)root, (unsigned)addr, (unsigned)state,
-             (unsigned)dw0, (unsigned)dw1, (unsigned)dw2, (unsigned)dw3);
-    }
-}
-
-static void xhci_set_inherited_slot1_context(const uint32_t slot_ctx_dw[4],
-                                             const uint32_t ep0_ctx_dw[8])
-{
-    memset(xhci_inherited_slot1_slot_ctx_dw, 0, sizeof(xhci_inherited_slot1_slot_ctx_dw));
-    memset(xhci_inherited_slot1_ep0_ctx_dw, 0, sizeof(xhci_inherited_slot1_ep0_ctx_dw));
-
-    for (unsigned i = 0; i < 4; i++) {
-        xhci_inherited_slot1_slot_ctx_dw[i] = slot_ctx_dw[i];
-    }
-    for (unsigned i = 0; i < 8; i++) {
-        xhci_inherited_slot1_ep0_ctx_dw[i] = ep0_ctx_dw[i];
-    }
-    xhci_inherited_slot1_ctx_valid = true;
-}
-
-static void xhci_set_inherited_slot3_contexts(const uint32_t slot_ctx_dw[4],
-                                              const uint32_t ep_ctx_dw[7][8])
-{
-    memset(xhci_inherited_slot3_slot_ctx_dw, 0, sizeof(xhci_inherited_slot3_slot_ctx_dw));
-    memset(xhci_inherited_slot3_ep0_ctx_dw, 0, sizeof(xhci_inherited_slot3_ep0_ctx_dw));
-    memset(xhci_inherited_slot3_ep_ctx_dw, 0, sizeof(xhci_inherited_slot3_ep_ctx_dw));
-
-    for (unsigned i = 0; i < 4; i++) {
-        xhci_inherited_slot3_slot_ctx_dw[i] = slot_ctx_dw[i];
-    }
-    for (unsigned dci = 1; dci <= 7; dci++) {
-        for (unsigned i = 0; i < 8; i++) {
-            xhci_inherited_slot3_ep_ctx_dw[dci][i] = ep_ctx_dw[dci - 1][i];
-        }
-    }
-    for (unsigned i = 0; i < 8; i++) {
-        xhci_inherited_slot3_ep0_ctx_dw[i] = xhci_inherited_slot3_ep_ctx_dw[1][i];
-    }
-    xhci_inherited_slot3_ctx_valid = true;
-}
-
-static void xhci_load_slot3_handoff(void)
-{
-    volatile struct xhci_slot3_handoff *h =
-        (volatile struct xhci_slot3_handoff *)(uintptr_t)XHCI_SLOT3_HANDOFF_PHYS;
-    uint32_t ep_ctx_dw[7][8] = {{0}};
-
-    INFO("xhci: slot3 handoff raw magic=0x%08x version=%u slot=%u root=%u "
-         "devctx=0x%08x%08x dcbaap=0x%08x%08x",
-         (unsigned)h->magic,
-         (unsigned)h->version,
-         (unsigned)h->slot_id,
-         (unsigned)h->root_port,
-         (unsigned)(h->devctx_phys >> 32), (unsigned)h->devctx_phys,
-         (unsigned)(h->dcbaap >> 32), (unsigned)h->dcbaap);
-
-    if (h->magic != XHCI_SLOT3_HANDOFF_MAGIC ||
-        h->version != XHCI_SLOT3_HANDOFF_VERSION ||
-        h->slot_id != 3 || h->devctx_phys == 0) {
-        INFO("xhci: slot3 handoff rejected");
-        return;
-    }
-
-    if (xhci_inherited_slot3_devctx_raw_phys == 0) {
-        xhci_inherited_slot3_devctx_raw_phys = (uintptr_t)h->devctx_phys;
-    }
-    xhci_inherited_slot3_ep0_deq_phys = (uintptr_t)h->ep0_deq_phys;
-
-    for (unsigned i = 0; i < 8; i++) {
-        ep_ctx_dw[0][i] = h->ep0_ctx_dw[i];
-    }
-    xhci_set_inherited_slot3_contexts((const uint32_t *)h->slot_ctx_dw, ep_ctx_dw);
-
-    INFO("xhci: slot3 handoff recovered raw devctx=0x%08x%08x dcbaap=0x%08x%08x ep0_deq=0x%08x%08x root=%u slot_dw3=0x%08x ep0_dw2=0x%08x ep0_dw3=0x%08x",
-         (unsigned)(h->devctx_phys >> 32), (unsigned)h->devctx_phys,
-         (unsigned)(h->dcbaap >> 32), (unsigned)h->dcbaap,
-         (unsigned)(h->ep0_deq_phys >> 32), (unsigned)h->ep0_deq_phys,
-         (unsigned)h->root_port,
-         (unsigned)h->slot_ctx_dw[3],
-         (unsigned)h->ep0_ctx_dw[2],
-         (unsigned)h->ep0_ctx_dw[3]);
-    INFO("xhci: slot3 handoff slot_dw0=0x%08x slot_dw1=0x%08x slot_dw2=0x%08x slot_dw3=0x%08x",
-         (unsigned)h->slot_ctx_dw[0], (unsigned)h->slot_ctx_dw[1],
-         (unsigned)h->slot_ctx_dw[2], (unsigned)h->slot_ctx_dw[3]);
-    INFO("xhci: slot3 handoff ep0_dw0=0x%08x ep0_dw1=0x%08x ep0_dw2=0x%08x ep0_dw3=0x%08x ep0_dw4=0x%08x",
-         (unsigned)h->ep0_ctx_dw[0], (unsigned)h->ep0_ctx_dw[1],
-         (unsigned)h->ep0_ctx_dw[2], (unsigned)h->ep0_ctx_dw[3],
-         (unsigned)h->ep0_ctx_dw[4]);
-}
-
-#define XHCI_SLOT3_HANDOFF_BOOTARG "slmos_xhci_slot3_handoff="
-#define XHCI_SLOT3_HANDOFF_FDT_NODE "/slmos-handoff"
-#define XHCI_SLOT1_HANDOFF_FDT_PROP "xhci-slot1-handoff"
-#define XHCI_SLOT3_HANDOFF_FDT_PROP "xhci-slot3-handoff"
-
-static const char *xhci_find_bootarg_value(const char *bootargs, uint32_t len,
-                                           const char *prefix)
-{
-    size_t prefix_len = strlen(prefix);
-    const char *p = bootargs;
-    const char *end = bootargs + len;
-
-    while (p < end && *p != '\0') {
-        const char *arg = p;
-
-        while (p < end && *p != ' ' && *p != '\0') {
-            p++;
-        }
-
-        if ((size_t)(p - arg) > prefix_len &&
-            memcmp(arg, prefix, prefix_len) == 0) {
-            return arg + prefix_len;
-        }
-
-        while (p < end && (*p == ' ' || *p == '\0')) {
-            p++;
-        }
-    }
-
-    return NULL;
-}
-
-static uint32_t xhci_read_be32(const void *p)
-{
-    const uint8_t *b = (const uint8_t *)p;
-    return ((uint32_t)b[0] << 24) |
-           ((uint32_t)b[1] << 16) |
-           ((uint32_t)b[2] << 8)  |
-           (uint32_t)b[3];
-}
-
-static uint32_t xhci_align4(uint32_t v)
-{
-    return (v + 3u) & ~3u;
-}
-
-static int xhci_bounded_strlen(const char *s, const char *end)
-{
-    int n = 0;
-
-    while (s + n < end) {
-        if (s[n] == '\0') {
-            return n;
-        }
-        n++;
-    }
-
-    return -1;
-}
-
-static void xhci_debug_dump_root_nodes(const void *dtb)
-{
-    const struct fdt_header *hdr;
-    const uint8_t *struct_base;
-    const uint8_t *p;
-    const uint8_t *end;
-    int depth = 0;
-    int dumped = 0;
-    char line[192];
-    size_t used = 0;
-
-    if (!dtb) {
-        INFO("xhci: dtb root dump skipped (no dtb)");
-        return;
-    }
-
-    hdr = (const struct fdt_header *)dtb;
-    struct_base = (const uint8_t *)dtb + xhci_read_be32(&hdr->off_dt_struct);
-    p = struct_base;
-    end = struct_base + xhci_read_be32(&hdr->size_dt_struct);
-    if (p + 4 > end || xhci_read_be32(p) != FDT_BEGIN_NODE) {
-        INFO("xhci: dtb root dump skipped (bad root token)");
-        return;
-    }
-
-    p += 4;
-    {
-        int nlen = xhci_bounded_strlen((const char *)p, (const char *)end);
-        uint32_t skip;
-        if (nlen < 0) {
-            INFO("xhci: dtb root dump skipped (bad root name)");
-            return;
-        }
-        skip = xhci_align4((uint32_t)(nlen + 1));
-        if ((size_t)(end - p) < skip) {
-            INFO("xhci: dtb root dump skipped (root name overflow)");
-            return;
-        }
-    p += skip;
-    }
-
-    memcpy(line, "xhci: dtb root children:", 24);
-    used = 24;
-    line[used] = '\0';
-
-    while (p + 4 <= end && dumped < 8) {
-        uint32_t tok = xhci_read_be32(p);
-        p += 4;
-
-        switch (tok) {
-        case FDT_BEGIN_NODE: {
-            const char *name = (const char *)p;
-            int nlen = xhci_bounded_strlen(name, (const char *)end);
-            uint32_t skip;
-
-            if (nlen < 0) {
-                INFO("xhci: dtb root dump aborted (unterminated node)");
-                return;
-            }
-            skip = xhci_align4((uint32_t)(nlen + 1));
-            if ((size_t)(end - p) < skip) {
-                INFO("xhci: dtb root dump aborted (node overflow)");
-                return;
-            }
-            depth++;
-            if (depth == 1) {
-                if (used + 4 < sizeof(line)) {
-                    line[used++] = ' ';
-                    line[used++] = '[';
-                    line[used++] = (char)('0' + dumped);
-                    line[used++] = ']';
-                }
-                for (int i = 0; i < nlen && used + 1 < sizeof(line); i++) {
-                    line[used++] = name[i];
-                }
-                line[used] = '\0';
-                dumped++;
-            }
-            p += skip;
-            break;
-        }
-
-        case FDT_END_NODE:
-            if (depth == 0) {
-                return;
-            }
-            depth--;
-            break;
-
-        case FDT_PROP: {
-            uint32_t len;
-            uint32_t skip;
-
-            if (p + 8 > end) {
-                INFO("xhci: dtb root dump aborted (short prop)");
-                return;
-            }
-            len = xhci_read_be32(p);
-            p += 8;
-            skip = xhci_align4(len);
-            if ((size_t)(end - p) < skip) {
-                INFO("xhci: dtb root dump aborted (prop overflow)");
-                return;
-            }
-            p += skip;
-            break;
-        }
-
-        case FDT_NOP:
-            break;
-
-        case FDT_END:
-            return;
-
-        default:
-            INFO("xhci: dtb root dump aborted (bad token=0x%x)", tok);
-            return;
-        }
-    }
-
-    INFO("%s", line);
-}
-
-static bool xhci_parse_u64_token(const char **cursor, const char *end,
-                                 uint64_t *out)
-{
-    const char *p = *cursor;
-    uint64_t value = 0;
-    unsigned base = 10;
-    bool any = false;
-
-    if (p >= end) {
-        return false;
-    }
-
-    if ((end - p) >= 2 && p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
-        base = 16;
-        p += 2;
-    }
-
-    while (p < end) {
-        unsigned digit;
-        char c = *p;
-
-        if (c >= '0' && c <= '9') {
-            digit = (unsigned)(c - '0');
-        } else if (base == 16 && c >= 'a' && c <= 'f') {
-            digit = 10u + (unsigned)(c - 'a');
-        } else if (base == 16 && c >= 'A' && c <= 'F') {
-            digit = 10u + (unsigned)(c - 'A');
-        } else {
-            break;
-        }
-
-        if (digit >= base) {
-            return false;
-        }
-
-        value = value * base + digit;
-        any = true;
-        p++;
-    }
-
-    if (!any) {
-        return false;
-    }
-
-    *cursor = p;
-    *out = value;
-    return true;
-}
-
-static void xhci_load_slot3_handoff_from_bootargs(void)
-{
-    const void *dtb = dtb_get_blob();
-    struct fdt_handle fdt;
-    const void *prop;
-    uint32_t len;
-    const char *value;
-    const char *p;
-    const char *end;
-    uint64_t vals[XHCI_SLOT3_HANDOFF_PAYLOAD_U64S];
-    uint32_t slot_ctx_dw[4] = {0};
-    uint32_t ep_ctx_dw[7][8] = {{0}};
-    uint32_t chosen_off;
-    unsigned count = 0;
-
-    if (!dtb) {
-        INFO("xhci: slot3 bootarg handoff skipped code=1");
-        return;
-    }
-
-    if (fdt_init(&fdt, dtb) != FDT_LIB_OK) {
-        INFO("xhci: slot3 bootarg handoff skipped code=2");
-        return;
-    }
-
-    if (fdt_find_node_by_path(&fdt, "/chosen", &chosen_off) != FDT_LIB_OK) {
-        INFO("xhci: slot3 bootarg handoff skipped code=3");
-        {
-            uint32_t off;
-            int root_rc = fdt_find_node_by_path(&fdt, "/", &off);
-            int cpus_rc = fdt_find_node_by_path(&fdt, "/cpus", &off);
-            int aliases_rc = fdt_find_node_by_path(&fdt, "/aliases", &off);
-            INFO("xhci: dtb path probe rc: /=%d /cpus=%d /aliases=%d",
-                 root_rc, cpus_rc, aliases_rc);
-        }
-        xhci_debug_dump_root_nodes(dtb);
-        return;
-    }
-
-    if (fdt_get_property(&fdt, chosen_off, "bootargs",
-                         &prop, &len) != FDT_LIB_OK) {
-        INFO("xhci: slot3 bootarg handoff skipped code=4");
-        return;
-    }
-
-    value = xhci_find_bootarg_value((const char *)prop, len,
-                                    XHCI_SLOT3_HANDOFF_BOOTARG);
-    if (!value) {
-        INFO("xhci: slot3 bootarg handoff skipped code=5");
-        return;
-    }
-
-    p = value;
-    end = value;
-    while (end < ((const char *)prop + len) && *end != ' ' && *end != '\0') {
-        end++;
-    }
-
-    while (count < XHCI_SLOT3_HANDOFF_PAYLOAD_U64S) {
-        if (!xhci_parse_u64_token(&p, end, &vals[count])) {
-            break;
-        }
-        count++;
-        if (p >= end || *p != ',') {
-            break;
-        }
-        p++;
-    }
-
-    if (vals[1] == 0) {
-        WARN("xhci: slot3 bootarg handoff missing devctx");
-        return;
-    }
-    if (count != 16 && count != XHCI_SLOT3_HANDOFF_PAYLOAD_U64S) {
-        WARN("xhci: slot3 bootarg handoff field count %u unsupported",
-             count);
-        return;
-    }
-
-    if (xhci_inherited_slot3_devctx_raw_phys == 0) {
-        xhci_inherited_slot3_devctx_raw_phys = (uintptr_t)vals[1];
-    }
-    xhci_inherited_slot3_ep0_deq_phys = (uintptr_t)vals[2];
-
-    for (unsigned i = 0; i < 4; i++) {
-        slot_ctx_dw[i] = (uint32_t)vals[4 + i];
-    }
-    if (count == 16) {
-        for (unsigned i = 0; i < 8; i++) {
-            ep_ctx_dw[0][i] = (uint32_t)vals[8 + i];
-        }
-    } else {
-        unsigned idx = 8;
-        for (unsigned dci = 0; dci < 7; dci++) {
-            for (unsigned i = 0; i < 8; i++, idx++) {
-                ep_ctx_dw[dci][i] = (uint32_t)vals[idx];
-            }
-        }
-    }
-    xhci_set_inherited_slot3_contexts(slot_ctx_dw, ep_ctx_dw);
-
-    INFO("xhci: slot3 bootarg handoff devctx=0x%08x%08x dcbaap=0x%08x%08x ep0_deq=0x%08x%08x root=%u slot_dw3=0x%08x ep0_dw2=0x%08x ep0_dw3=0x%08x",
-         (unsigned)(vals[1] >> 32), (unsigned)vals[1],
-         (unsigned)(vals[0] >> 32), (unsigned)vals[0],
-         (unsigned)(vals[2] >> 32), (unsigned)vals[2],
-         (unsigned)vals[3],
-         (unsigned)vals[7],
-         (unsigned)vals[10],
-         (unsigned)vals[11]);
-}
-
-static void xhci_load_slot3_handoff_from_fdt_node(void)
-{
-    const void *dtb = dtb_get_blob();
-    struct fdt_handle fdt;
-    const void *prop;
-    uint32_t len;
-    uint64_t vals[XHCI_SLOT3_HANDOFF_PAYLOAD_U64S];
-    uint32_t slot_ctx_dw[4] = {0};
-    uint32_t ep_ctx_dw[7][8] = {{0}};
-    const char *p;
-    const char *end;
-    uint32_t node_off;
-    unsigned count = 0;
-
-    if (!dtb) {
-        return;
-    }
-    if (fdt_init(&fdt, dtb) != FDT_LIB_OK) {
-        return;
-    }
-    if (fdt_find_node_by_path(&fdt, XHCI_SLOT3_HANDOFF_FDT_NODE,
-                              &node_off) != FDT_LIB_OK) {
-        return;
-    }
-    if (fdt_get_property(&fdt, node_off, XHCI_SLOT3_HANDOFF_FDT_PROP,
-                         &prop, &len) != FDT_LIB_OK) {
-        return;
-    }
-
-    p = (const char *)prop;
-    end = p + len;
-    while (count < XHCI_SLOT3_HANDOFF_PAYLOAD_U64S) {
-        if (!xhci_parse_u64_token(&p, end, &vals[count])) {
-            INFO("xhci: slot3 fdt-node handoff rejected at field %u", count);
-            return;
-        }
-        count++;
-        if (p >= end || *p != ',') {
-            break;
-        }
-        p++;
-    }
-    if (count != 16 && count != XHCI_SLOT3_HANDOFF_PAYLOAD_U64S) {
-        INFO("xhci: slot3 fdt-node handoff rejected at field count %u", count);
-        return;
-    }
-
-    xhci_inherited_slot3_devctx_raw_phys = (uintptr_t)vals[1];
-    xhci_inherited_slot3_ep0_deq_phys = (uintptr_t)vals[2];
-    for (unsigned i = 0; i < 4; i++) {
-        slot_ctx_dw[i] = (uint32_t)vals[4 + i];
-    }
-    if (count == 16) {
-        for (unsigned i = 0; i < 8; i++) {
-            ep_ctx_dw[0][i] = (uint32_t)vals[8 + i];
-        }
-    } else {
-        unsigned idx = 8;
-        for (unsigned dci = 0; dci < 7; dci++) {
-            for (unsigned i = 0; i < 8; i++, idx++) {
-                ep_ctx_dw[dci][i] = (uint32_t)vals[idx];
-            }
-        }
-    }
-    xhci_set_inherited_slot3_contexts(slot_ctx_dw, ep_ctx_dw);
-
-    INFO("xhci: slot3 fdt-node handoff devctx=0x%lx root=%u slot_dw3=0x%08x ep0_dw2=0x%08x ep0_dw3=0x%08x",
-         (unsigned long)xhci_inherited_slot3_devctx_raw_phys,
-         (unsigned)vals[3],
-         (unsigned)xhci_inherited_slot3_slot_ctx_dw[3],
-         (unsigned)xhci_inherited_slot3_ep0_ctx_dw[2],
-         (unsigned)xhci_inherited_slot3_ep0_ctx_dw[3]);
-}
-
-static void xhci_load_slot1_handoff_from_fdt_node(void)
-{
-    const void *dtb = dtb_get_blob();
-    struct fdt_handle fdt;
-    const void *prop;
-    uint32_t len;
-    uint64_t vals[16];
-    uint32_t slot_ctx_dw[4] = {0};
-    uint32_t ep0_ctx_dw[8] = {0};
-    const char *p;
-    const char *end;
-    uint32_t node_off;
-    unsigned count = 0;
-    const unsigned expected = (unsigned)(sizeof(vals) / sizeof(vals[0]));
-
-    if (!dtb) {
-        return;
-    }
-    if (fdt_init(&fdt, dtb) != FDT_LIB_OK) {
-        return;
-    }
-    if (fdt_find_node_by_path(&fdt, XHCI_SLOT3_HANDOFF_FDT_NODE,
-                              &node_off) != FDT_LIB_OK) {
-        return;
-    }
-    if (fdt_get_property(&fdt, node_off, XHCI_SLOT1_HANDOFF_FDT_PROP,
-                         &prop, &len) != FDT_LIB_OK) {
-        return;
-    }
-
-    p = (const char *)prop;
-    end = p + len;
-    while (count < expected) {
-        if (!xhci_parse_u64_token(&p, end, &vals[count])) {
-            INFO("xhci: slot1 fdt-node handoff rejected at field %u", count);
-            return;
-        }
-        count++;
-        if (p >= end || *p != ',') {
-            break;
-        }
-        p++;
-    }
-    if (count != expected) {
-        INFO("xhci: slot1 fdt-node handoff rejected at field count %u", count);
-        return;
-    }
-
-    xhci_inherited_slot1_devctx_raw_phys = (uintptr_t)vals[1];
-    xhci_inherited_slot1_ep0_deq_phys = (uintptr_t)vals[2];
-    for (unsigned i = 0; i < 4; i++) {
-        slot_ctx_dw[i] = (uint32_t)vals[4 + i];
-    }
-    for (unsigned i = 0; i < 8; i++) {
-        ep0_ctx_dw[i] = (uint32_t)vals[8 + i];
-    }
-    xhci_set_inherited_slot1_context(slot_ctx_dw, ep0_ctx_dw);
-
-    INFO("xhci: slot1 fdt-node handoff devctx=0x%lx root=%u slot_dw3=0x%08x ep0_dw2=0x%08x ep0_dw3=0x%08x",
-         (unsigned long)xhci_inherited_slot1_devctx_raw_phys,
-         (unsigned)vals[3],
-         (unsigned)xhci_inherited_slot1_slot_ctx_dw[3],
-         (unsigned)xhci_inherited_slot1_ep0_ctx_dw[2],
-         (unsigned)xhci_inherited_slot1_ep0_ctx_dw[3]);
-}
 
 /* -------------------------------------------------------------------------- */
 /* Register access helpers                                                     */
@@ -1188,22 +526,20 @@ static int xhci_halt(void)
  *                 controller has entered a Falcon-level reset that
  *                 only BPMP can complete, and BPMP is unreachable.
  *
- * Writing HCRST is therefore a one-way trip to a dead controller
- * post-kexec. We must NOT touch it. Instead:
+ * Writing HCRST is therefore a one-way trip to a dead controller.
+ * (That result was measured on the former kexec path, #1252.) It is
+ * not touched. Instead:
  *
- *   1. Confirm the controller is already halted by Linux (HCH=1).
- *      Everything we'll do in Step 4 (DCBAAP / CRCR / interrupter
- *      setup) assumes a halted controller, and Linux's runtime-PM
- *      dance leaves exactly that state.
- *   2. Later steps will clear Linux's ring pointers by writing the
+ *   1. Confirm the controller is halted (HCH=1). The XUSB cold
+ *      bring-up in xhci_init leaves it halted, and everything after
+ *      this (DCBAAP / CRCR / interrupter setup) assumes that.
+ *   2. Later steps overwrite the ring pointers by writing the
  *      relevant registers directly. That doesn't require HCRST.
  *
- * Tracked as #282 — if Step 4+ finds Linux's halted state is too
- * dirty to build on, we'll need a wrapper-level reset (likely via
- * the pre-kexec BPMP debugfs path rather than from SLM-OS itself).
+ * See #282 for the wrapper-level reset history.
  *
  * Returns 0 on success, negative if the controller isn't halted
- * (which would be surprising given the kexec helper's state).
+ * (which would mean the cold bring-up did not complete).
  */
 static int xhci_reset(void)
 {
@@ -1213,12 +549,11 @@ static int xhci_reset(void)
 
     if (!(sts & XHCI_STS_HCH)) {
         WARN("xhci: controller not halted (USBSTS=0x%08x) — "
-             "the kexec helper should have left HCH set", (unsigned)sts);
+             "XUSB cold bring-up incomplete?", (unsigned)sts);
         return -1;
     }
     INFO("xhci: skipping HCRST on Tegra (Falcon-reset is BPMP-only); "
-         "using the %s halted state as the init baseline",
-         boot_source_is_uefi() ? "freshly powered" : "Linux-left");
+         "using the freshly powered halted state as the init baseline");
     return 0;
 }
 
@@ -1383,13 +718,12 @@ static int xhci_alloc_dcbaa(uint8_t max_slots)
 static void xhci_program_registers(uint8_t max_slots)
 {
     /*
-     * Record Linux's leftover pointers so the serial log captures
-     * what state we're trampling. If Linux's original DCBAAP / CRCR /
-     * ERSTBA were valid SMMU-mapped addresses, replacing them with
-     * our NC-memory addresses may produce an SMMU fault that wedges
-     * the controller — this dump pins down exactly where that
-     * happens. SLM-OS's uart_printf doesn't speak `%llx` so dump
-     * each dword separately.
+     * Record the pointers left in the registers before SLM-OS
+     * overwrites them, so the serial log captures the starting state.
+     * (On the former kexec path these were Linux's leftover pointers,
+     * #1252; after the XUSB cold bring-up they are reset values.)
+     * SLM-OS's uart_printf doesn't speak `%llx` so dump each dword
+     * separately.
      */
     uint32_t orig_dcbaap_lo = r32(xhci_op_base, XHCI_OP_DCBAAP);
     uint32_t orig_dcbaap_hi = r32(xhci_op_base, XHCI_OP_DCBAAP + 4);
@@ -1400,17 +734,6 @@ static void xhci_program_registers(uint8_t max_slots)
          (unsigned)orig_crcr_hi, (unsigned)orig_crcr_lo,
          (unsigned)r32(xhci_op_base, XHCI_OP_CONFIG),
          (unsigned)r32(xhci_op_base, XHCI_OP_USBSTS));
-    xhci_log_inherited_dcbaa(((uint64_t)orig_dcbaap_hi << 32) | orig_dcbaap_lo);
-    /* The slot-1/slot-3 handoff records are written by slmos-kexec's
-     * Linux side; a UEFI-direct boot has none to adopt. */
-    if (!boot_source_is_uefi()) {
-        xhci_load_slot1_handoff_from_fdt_node();
-        xhci_load_slot3_handoff_from_fdt_node();
-        xhci_load_slot3_handoff_from_bootargs();
-        if (!xhci_inherited_slot3_ctx_valid) {
-            xhci_load_slot3_handoff();
-        }
-    }
 
     /*
      * ARM64 requires an explicit DSB between Normal-Non-Cacheable
@@ -1908,14 +1231,6 @@ static int xhci_send_noop(void)
     }
     if (cc == XHCI_CC_SUCCESS) {
         INFO("xhci: NO_OP round-trip OK (cc=SUCCESS)");
-#if defined(JETSON_XHCI_REBOOT_ON_NOOP)
-        INFO("xhci: JETSON_XHCI_REBOOT_ON_NOOP set — rebooting to Linux");
-        timer_busy_wait_us(500000);
-        psci_system_reset();
-        for (;;) {
-            __asm__ volatile("wfi");
-        }
-#endif
         return 0;
     }
     WARN("xhci: NO_OP completed with cc=%u", cc);
@@ -1928,64 +1243,6 @@ int xhci_cmd_noop_probe(void)
         return -1;
     }
     return xhci_send_noop();
-}
-
-/*
- * Tegra234 survives Linux->kexec without a full host-controller reset,
- * and the remaining EP0 failure still looks like stale controller-owned
- * device state. Probe that directly by issuing DISABLE_SLOT across the
- * controller's reported slot-id space once the command ring is live but
- * before usb_core starts touching ports.
- */
-static void xhci_scrub_inherited_slots(void)
-{
-    uint32_t max_slots = xhci_caps_cached.max_slots;
-    unsigned successes = 0;
-    bool keep_slot1 = xhci_inherited_slot1_ctx_valid &&
-                      xhci_inherited_slot1_devctx_raw_phys != 0;
-    bool keep_slot3 = xhci_inherited_slot3_ctx_valid &&
-                      xhci_inherited_slot3_devctx_raw_phys != 0;
-
-    for (uint32_t slot = 1; slot <= max_slots; slot++) {
-        struct xhci_trb cmd = {0};
-        uint8_t cc = 0;
-
-        if ((slot == 1 && keep_slot1) ||
-            (slot == 3 && keep_slot3)) {
-            INFO("xhci: inherited-slot scrub keeping slot %u for adoption probe",
-                 (unsigned)slot);
-            continue;
-        }
-
-        cmd.control = XHCI_TRB_TYPE(XHCI_TRB_CMD_DISABLE_SLOT) |
-                      ((uint32_t)slot << XHCI_TRB_SLOT_SHIFT);
-        if (xhci_cmd_submit_and_wait(&cmd, &cc, NULL, 1000) != 0) {
-            WARN("xhci: inherited-slot scrub timed out on slot %u",
-                 (unsigned)slot);
-            continue;
-        }
-        if (cc == XHCI_CC_SUCCESS) {
-            INFO("xhci: inherited-slot scrub disabled stale slot %u",
-                 (unsigned)slot);
-            successes++;
-        }
-    }
-
-    if (successes == 0) {
-        INFO("xhci: inherited-slot scrub found no live slots");
-    } else {
-        INFO("xhci: inherited-slot scrub cleared %u stale slot(s)",
-             successes);
-    }
-}
-
-static void xhci_log_inherited_slot_ep0(uint8_t slot)
-{
-    if (slot == 1 || slot == 3) {
-        INFO("xhci: inherited-slot probe leaving slot %u EP0 untouched for adoption",
-             (unsigned)slot);
-        return;
-    }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -2007,20 +1264,20 @@ int xhci_init(void)
     xhci_bar2_base = (volatile uint8_t *)(uintptr_t)TEGRA_XHCI_BAR2_BASE;
 
     /*
-     * After UEFI-direct boot (#26) the firmware has power-gated XUSB
-     * in ExitBootServices; an aperture read before it is powered again
-     * is answered with an external abort that BL31 reports as
-     * "Unhandled Exception in EL3", stopping the board. Bring the
-     * controller up from cold first (#1084, xusb_t234_cold.c) and only
-     * touch the apertures once that succeeded. See boot_source.h for
-     * why BPMP state queries can't tell us what is powered.
+     * Every Jetson boot that reaches here is UEFI-direct (#1252:
+     * kernel_main refuses any other entry before drivers run). The
+     * firmware has power-gated XUSB in ExitBootServices; an aperture
+     * read before it is powered again is answered with an external
+     * abort that BL31 reports as "Unhandled Exception in EL3",
+     * stopping the board. Bring the controller up from cold first
+     * (#1084, xusb_t234_cold.c) and only touch the apertures once that
+     * succeeded. See boot_source.h for why BPMP state queries can't
+     * tell us what is powered.
      */
-    if (boot_source_is_uefi()) {
-        INFO("xhci: UEFI-direct boot — bringing XUSB up from cold");
-        if (xusb_t234_cold_bringup() != 0) {
-            WARN("xhci: XUSB cold bring-up failed — skipping USB host");
-            return -1;
-        }
+    INFO("xhci: UEFI-direct boot — bringing XUSB up from cold");
+    if (xusb_t234_cold_bringup() != 0) {
+        WARN("xhci: XUSB cold bring-up failed — skipping USB host");
+        return -1;
     }
 
     /* Sanity check: if the clocks aren't held, CAPLENGTH reads as
@@ -2029,7 +1286,7 @@ int xhci_init(void)
     uint32_t first = r32(xhci_cap_base, 0);
     if (first == 0xFFFFFFFFu) {
         WARN("xhci: aperture reads 0xffffffff — clocks gated "
-             "(did slmos-kexec run without --no-usb-hold?)");
+             "(XUSB cold bring-up incomplete?)");
         return -1;
     }
 
@@ -2069,11 +1326,8 @@ int xhci_init(void)
 
     /*
      * Program the FPCI wrapper BEFORE any further HCD access. Linux's
-     * tegra_xusb_config runs at this point in its own probe. First-
-     * hardware testing showed Linux leaves the wrapper correctly
-     * programmed post-kexec, so this is a defensive no-op — but we
-     * re-assert the required bits in case a future kernel version
-     * or SKU changes that. See tegra_xusb_config's header comment.
+     * tegra_xusb_config runs at this point in its own probe. See
+     * tegra_xusb_config's header comment.
      */
     (void)tegra_xusb_config();
 
@@ -2085,7 +1339,8 @@ int xhci_init(void)
      * USBSTS.CNR) then `tegra_xusb_read_firmware_header` (write to
      * XUSB_BAR2_ARU_FW_SCRATCH at BAR2+0x1000, read back from
      * BAR2+0x01c). The functions are defined above for reference,
-     * but calling them from SLM-OS at NS EL2 post-kexec is UNSAFE:
+     * but calling them from SLM-OS at NS EL2 was UNSAFE on the former
+     * kexec path (#1252, not retested after UEFI-direct boot):
      *
      *   CAUTION: on jetson-nano-1 with feature/xhci-ifr-bringup
      *   task 3A.2.5, writing to BAR2+0x1000 triggered a SNOC Write
@@ -2222,9 +1477,6 @@ int xhci_init(void)
     }
 
     xhci_live = true;
-    xhci_log_inherited_slot_ep0(1);
-    xhci_log_inherited_slot_ep0(3);
-    xhci_scrub_inherited_slots();
 
     /*
      * Register with usb_core so the single-device enumeration path
@@ -2238,28 +1490,21 @@ int xhci_init(void)
     INFO("xhci: registered with usb_core — running Phase 3A Steps 5-7");
 
     /*
-     * Call usb_core_start() so the HCD's start() runs, but do NOT
-     * enumerate yet: on kexec, the device Linux already enumerated
-     * is in a state that fails the first EP0 control transfer with
-     * cc=4. We hide that stale device from usb_core in
-     * xhci_hcd_port_status until the user physically re-plugs the
-     * dongle, at which point net_poll → usb_core_hotplug_poll drives
-     * the real enumeration. See issue #309 for the permanent fix
-     * that eliminates the re-plug.
+     * Call usb_core_start() so the HCD's start() runs. Enumeration is
+     * driven by net_poll → usb_core_hotplug_poll, which sees a device
+     * already attached at init as a fresh attach on its first
+     * xhci_hcd_port_status call. (On the former kexec path, #1252, the
+     * device Linux had enumerated was hidden from usb_core until a
+     * physical re-plug, #309.)
      */
     int rc = usb_core_start();
     if (rc != 0) {
         WARN("xhci: usb_core_start returned %d", rc);
     }
-    /* The state machine in xhci_hcd_port_status defers enumeration
-     * until a fresh CCS rising edge. In the pre-existing-device case
-     * (kexec with a Linux-enumerated dongle, or future direct boot
-     * with an already-plugged device) that means the user must
-     * unplug and re-insert; the "attached at init" log above says so.
-     * On a clean boot with nothing plugged in, this log is the only
+    /* A device plugged in at boot is enumerated on the first hotplug
+     * poll. On a boot with nothing plugged in, this log is the only
      * hint that a future insertion will enumerate. */
-    INFO("xhci: hot-plug ready — waiting for USB device attach "
-         "(see #309 for the re-plug requirement on kexec boots)");
+    INFO("xhci: hot-plug ready — waiting for USB device attach");
     return 0;
 }
 

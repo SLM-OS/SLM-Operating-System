@@ -1015,7 +1015,7 @@ static void test_mmu_enable_restores_caller_daif(void)
  * that stands in for a dirty stale line being written back: for every
  * eighth line it overwrites the line with STALE. QEMU has no caches to
  * hold such a line, so this is how the counting and the restore of the
- * handoff prefix are pinned. Three pages; the kept prefix is one page
+ * reserved prefix are pinned. Three pages; the kept prefix is one page
  * plus two lines, so it ends inside a page.
  */
 #define NCT_PAGES       3U
@@ -1152,14 +1152,22 @@ static void test_ncmem_clean_inval_rejects_bad_args(void)
 #if defined(NC_MEM_BASE)
 /*
  * What ncmem_init actually did at boot: the whole NC block, every line,
- * the handoff pages kept and unchanged. A shortened range, a skipped
- * call or a lost handoff page fails here (Pi 5 and Jetson test kernels).
+ * the reserved first page kept and unchanged. A shortened range, a
+ * skipped call or a changed prefix fails here (Pi 5 and Jetson test
+ * kernels).
+ *
+ * The prefix is pinned to one page on both boards. Jetson reserved five
+ * (0x5000) while the xHCI slot-3 kexec handoff lived at +0x1000..+0x5000;
+ * that handoff was removed with Jetson kexec boot (#1252), so a value
+ * other than 0x1000 means the reservation drifted from ncmem.h's
+ * documented layout.
  */
 static void test_ncmem_boot_maint_covers_nc_block(void)
 {
     ncmem_maint_stats_t st;
     ncmem_boot_maint_stats(&st);
 
+    TEST_ASSERT_EQUAL_HEX64(0x1000ULL, NC_MEM_RESERVED_BYTES);
     TEST_ASSERT_EQUAL_HEX64(NC_MEM_BASE, st.base);
     TEST_ASSERT_EQUAL_HEX64(NC_MEM_SIZE, st.size);
     TEST_ASSERT_EQUAL_HEX64(NC_MEM_RESERVED_BYTES, st.preserve_bytes);

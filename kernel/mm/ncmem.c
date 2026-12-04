@@ -142,11 +142,12 @@ void ncmem_boot_maint_stats(ncmem_maint_stats_t *out)
 void ncmem_init(void)
 {
     /*
-     * Reserve the first NC pages for Linux -> SLM-OS handoff/state:
-     *   +0x0000 handoff block
-     *   +0x1000 retained slot-3 devctx mirror
-     *   +0x2000 retained slot-3 input ctx
-     *   +0x3000 retained slot-3 EP0 ring alias window (2 pages)
+     * Skip the first NC page (NC_MEM_RESERVED_BYTES). Nothing is stored
+     * there now: it held the Linux -> SLM-OS kexec handoff blocks, and
+     * on Jetson the next four pages held the xHCI slot-3 handoff mirror
+     * (devctx, input ctx, EP0 ring), all removed with Jetson kexec boot
+     * (#1252). The page stays reserved so the allocator layout matches
+     * Pi 5's and the boot maintenance below keeps a fixed prefix.
      */
     nc_next_free = NC_MEM_BASE + NC_MEM_RESERVED_BYTES;
     nc_total_allocated = 0;
@@ -175,13 +176,15 @@ void ncmem_init(void)
      * IRQ and FIQ are still masked (#1198), so no handler writes the
      * diagnostic slots meanwhile. On UEFI-direct boots the EFI stub has
      * already cleaned the block with UEFI's mapping live (efi_stub.c);
-     * this pass is the one that covers kexec.
+     * this pass repeats it through SLM-OS's own NC mapping (on the
+     * former kexec path, #1252, it was the only pass).
      *
-     * The handoff pages (NC_MEM_RESERVED_BYTES) keep their DRAM contents.
-     * Linux writes them only through ioremap_wc, which arm64 refuses for
-     * memory in its linear map (arch/arm64/mm/ioremap.c), so a Write-Back
-     * line for them is never newer than DRAM. A line there that the
-     * maintenance changes is written back from the copy taken just before.
+     * The reserved first page (NC_MEM_RESERVED_BYTES) keeps its DRAM
+     * contents: a line there that the maintenance changes is written
+     * back from the copy taken just before. (When the page held the
+     * kexec handoff, Linux wrote it only through ioremap_wc, which arm64
+     * refuses for memory in its linear map, arch/arm64/mm/ioremap.c, so
+     * a Write-Back line for it was never newer than DRAM.)
      *
      * Pi 5 does not need this: its cores are cold-reset and nothing runs
      * through the A76 caches in this range before SLM-OS (the firmware

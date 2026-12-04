@@ -26,14 +26,12 @@
 #include "xhci_ring.h"
 #include "xhci_trb.h"
 #include "xhci_ctx.h"
-#include "xhci_slot3_handoff.h"
 #include "xhci_attach.h"
 #include "usb.h"
 #include "ncmem.h"
 #include "debug.h"
 #include "timer.h"
 #include "spinlock.h"   /* dsb() */
-#include "boot_source.h"
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -45,9 +43,9 @@
  * Tegra234 exposes USB2 root-hub ports at xHCI ports 5..8
  * (linux-xhci-tegra.c tegra234_soc.ports.usb2.offset = 4). Linux's
  * tegra_xhci_hub_control() powers the matching UTMI pad back on
- * around USB2 reset/resume operations; SLM-OS currently does not,
- * so inherited post-kexec ports can stay logically connected while
- * the USB2 pad remains powered down.
+ * around USB2 reset/resume operations. Without that, a port can stay
+ * logically connected while the USB2 pad remains powered down (seen on
+ * the former kexec path, #1252).
  *
  * This helper mirrors the narrow part of Linux's path that is easy to
  * express locally: map the active USB2 lane to XUSB host mode and
@@ -86,11 +84,8 @@ static struct xhci_device xhci_dev_pool[2];
 #define XHCI_DEV_MAX_RINGS          8
 static struct xhci_ring xhci_ring_pool[XHCI_DEV_MAX_RINGS];
 static bool             xhci_ring_in_use[XHCI_DEV_MAX_RINGS];
-/* These one-shot Jetson bring-up workarounds are now part of the normal
- * inherited-slot path, so keep them named for behavior rather than probes. */
-static bool             xhci_adopt_inherited_slot1_once = true;
-static bool             xhci_adopt_inherited_slot3_once = true;
-static bool             xhci_reset_ep_on_adopt_slot3_once = true;
+/* One-shot Jetson bring-up workaround: power-cycle the UTMI pad once
+ * before the first full-speed root device is opened. */
 static bool             xhci_fullspeed_power_cycle_once = true;
 
 static void xhci_try_power_cycle_port(uint8_t pidx, const char *why);
@@ -191,31 +186,14 @@ bool xhci_decode_portsc(uint32_t portsc,
  */
 static uint8_t xhci_active_port = 0xFF;  /* 0xFF = not yet located */
 static uint32_t xhci_active_portsc = 0;
-static uint32_t xhci_stale_portsc_initial = 0;
+static uint32_t xhci_initial_portsc = 0;
 static enum usb_speed xhci_prereset_speed = USB_SPEED_UNKNOWN;
 static bool xhci_skip_next_port_reset = false;
 static bool xhci_force_connected_disabled_reset = false;
 static bool xhci_force_enabled_port_reset = false;
-static bool xhci_probe_fullspeed_addr3 = true;
-static bool xhci_probe_highspeed_eval_addr1 = true;
 
 static uint32_t xhci_ack_port_changes(uint8_t pidx, uint32_t portsc,
                                       const char *why);
-
-static bool xhci_inherited_slot1_matches_active_port(enum usb_speed speed)
-{
-    if (!xhci_inherited_slot1_ctx_valid ||
-        xhci_inherited_slot1_devctx_raw_phys == 0 ||
-        xhci_active_port == 0xFF ||
-        speed != USB_SPEED_HIGH) {
-        return false;
-    }
-
-    uint32_t root =
-        (xhci_inherited_slot1_slot_ctx_dw[1] & XHCI_SLOT_DW1_ROOT_PORT_MASK) >>
-        XHCI_SLOT_DW1_ROOT_PORT_SHIFT;
-    return root != 0 && root == (uint32_t)xhci_active_port + 1U;
-}
 
 static uint32_t xhci_port_state_to_neutral(uint32_t portsc)
 {
@@ -286,56 +264,6 @@ static uint32_t xhci_resume_usb2_port_to_u0(uint8_t pidx, uint32_t portsc,
     }
 
     return portsc;
-}
-
-static uint32_t xhci_nudge_disabled_port_to_u0(uint8_t pidx, uint32_t portsc,
-                                               const char *why)
-{
-    bool connected = false;
-    enum usb_speed speed = USB_SPEED_UNKNOWN;
-    (void)xhci_decode_portsc(portsc, &connected, &speed);
-
-    if (!connected || (portsc & XHCI_PORTSC_PED) || speed > USB_SPEED_HIGH) {
-        return portsc;
-    }
-
-    uint32_t pls = (portsc & XHCI_PORTSC_PLS_MASK) >> XHCI_PORTSC_PLS_SHIFT;
-    uint32_t write = (xhci_port_state_to_neutral(portsc) &
-                      ~XHCI_PORTSC_PLS_MASK) |
-                     (XHCI_PLS_RESUME << XHCI_PORTSC_PLS_SHIFT) |
-                     XHCI_PORTSC_LWS;
-    xhci_op_w32(XHCI_OP_PORTSC(pidx), write);
-
-    uint64_t start = timer_get_count();
-    uint64_t ticks = timer_get_frequency() / 50; /* 20 ms */
-    while (timer_get_count() - start < ticks) { }
-
-    uint32_t resumed = xhci_op_r32(XHCI_OP_PORTSC(pidx));
-    uint32_t resumed_pls =
-        (resumed & XHCI_PORTSC_PLS_MASK) >> XHCI_PORTSC_PLS_SHIFT;
-
-    if (resumed_pls == XHCI_PLS_RESUME) {
-        uint32_t u0 = (xhci_port_state_to_neutral(resumed) &
-                       ~XHCI_PORTSC_PLS_MASK) |
-                      (XHCI_PLS_U0 << XHCI_PORTSC_PLS_SHIFT) |
-                      XHCI_PORTSC_LWS;
-        xhci_op_w32(XHCI_OP_PORTSC(pidx), u0);
-
-        uint64_t u0_start = timer_get_count();
-        uint64_t u0_ticks = timer_get_frequency() / 100; /* 10 ms */
-        while (timer_get_count() - u0_start < u0_ticks) { }
-
-        resumed = xhci_op_r32(XHCI_OP_PORTSC(pidx));
-        resumed_pls =
-            (resumed & XHCI_PORTSC_PLS_MASK) >> XHCI_PORTSC_PLS_SHIFT;
-    }
-
-    INFO("xhci: PORTSC[%u] disabled-port nudge for %s (0x%08x -> 0x%08x, pls %u -> %u, ped=%u)",
-         (unsigned)pidx, why ? why : "probe",
-         (unsigned)portsc, (unsigned)resumed,
-         (unsigned)pls, (unsigned)resumed_pls,
-         (unsigned)((resumed & XHCI_PORTSC_PED) ? 1u : 0u));
-    return xhci_ack_port_changes(pidx, resumed, why ? why : "disabled-port nudge");
 }
 
 static uint32_t xhci_padctl_r32(uint32_t off)
@@ -445,17 +373,15 @@ static void tegra_xusb_utmi_pad_power_cycle_active_lane(const char *why)
 }
 
 /*
- * Hot-plug state: STALE at boot (assume pre-kexec stale device) →
- * WAIT_RECONNECT once CCS drops → FRESH once CCS rises again.
+ * Hot-plug state: WAIT_RECONNECT at boot → FRESH once CCS is seen set.
  * Transitions live in xhci_attach.h so they can be unit-tested.
- * Related: issue #309.
+ * Related: issue #309; the former STALE state is described there.
  */
-static enum xhci_attach_phase xhci_attach_state = XHCI_ATTACH_STALE;
+static enum xhci_attach_phase xhci_attach_state = XHCI_ATTACH_WAIT_RECONNECT;
 
 static const char *xhci_attach_phase_str(enum xhci_attach_phase state)
 {
     switch (state) {
-    case XHCI_ATTACH_STALE:          return "STALE";
     case XHCI_ATTACH_WAIT_RECONNECT: return "WAIT_RECONNECT";
     case XHCI_ATTACH_FRESH:          return "FRESH";
     }
@@ -555,100 +481,6 @@ static void xhci_log_one_devctx_snapshot(const char *tag, const char *which,
          (unsigned)ep03, (unsigned)ep04);
 }
 
-static void xhci_log_inherited_slot3_handoff_snapshot(const char *tag,
-                                                      uintptr_t phys)
-{
-    if (!xhci_inherited_slot3_ctx_valid) {
-        return;
-    }
-
-    uint32_t slot0 = xhci_inherited_slot3_slot_ctx_dw[0];
-    uint32_t slot1 = xhci_inherited_slot3_slot_ctx_dw[1];
-    uint32_t slot2 = xhci_inherited_slot3_slot_ctx_dw[2];
-    uint32_t slot3 = xhci_inherited_slot3_slot_ctx_dw[3];
-    uint32_t ep00  = xhci_inherited_slot3_ep0_ctx_dw[0];
-    uint32_t ep01  = xhci_inherited_slot3_ep0_ctx_dw[1];
-    uint32_t ep02  = xhci_inherited_slot3_ep0_ctx_dw[2];
-    uint32_t ep03  = xhci_inherited_slot3_ep0_ctx_dw[3];
-    uint32_t ep04  = xhci_inherited_slot3_ep0_ctx_dw[4];
-    uint32_t route = slot0 & XHCI_SLOT_DW0_ROUTE_MASK;
-    uint32_t speed = (slot0 & XHCI_SLOT_DW0_SPEED_MASK) >> XHCI_SLOT_DW0_SPEED_SHIFT;
-    uint32_t ctxent = (slot0 & XHCI_SLOT_DW0_CTXENT_MASK) >> XHCI_SLOT_DW0_CTXENT_SHIFT;
-    uint32_t root_port = (slot1 & XHCI_SLOT_DW1_ROOT_PORT_MASK) >> XHCI_SLOT_DW1_ROOT_PORT_SHIFT;
-    uint32_t addr = slot3 & XHCI_SLOT_DW3_ADDR_MASK;
-    uint32_t state = (slot3 & XHCI_SLOT_DW3_STATE_MASK) >> XHCI_SLOT_DW3_STATE_SHIFT;
-    uint32_t ep0_state = ep00 & XHCI_EP_DW0_STATE_MASK;
-    uint32_t ep0_type = (ep01 & XHCI_EP_DW1_EPTYPE_MASK) >> XHCI_EP_DW1_EPTYPE_SHIFT;
-    uint32_t ep0_mps = (ep01 & XHCI_EP_DW1_MAXPKT_MASK) >> XHCI_EP_DW1_MAXPKT_SHIFT;
-    uint64_t ep0_tr = ((uint64_t)ep03 << 32) | (ep02 & ~0xFULL);
-    uint32_t ep0_dcs = ep02 & 0x1U;
-
-    INFO("xhci: %s inherited-slot3 phys=0x%lx slot route=0x%x speed=%u ctx=%u root=%u addr=%u state=%s"
-         " dw0=0x%08x dw1=0x%08x dw2=0x%08x dw3=0x%08x",
-         tag, (unsigned long)phys,
-         (unsigned)route, (unsigned)speed, (unsigned)ctxent,
-         (unsigned)root_port, (unsigned)addr,
-         xhci_slot_state_str(state),
-         (unsigned)slot0, (unsigned)slot1,
-         (unsigned)slot2, (unsigned)slot3);
-    INFO("xhci: %s inherited-slot3 ep0 state=%s type=%u mps=%u tr=0x%lx dcs=%u avg=%u"
-         " dw0=0x%08x dw1=0x%08x dw2=0x%08x dw3=0x%08x dw4=0x%08x",
-         tag,
-         xhci_ep_state_str(ep0_state), (unsigned)ep0_type,
-         (unsigned)ep0_mps, (unsigned long)ep0_tr,
-         (unsigned)ep0_dcs,
-         (unsigned)(ep04 & XHCI_EP_DW4_AVG_TRB_LEN_MASK),
-         (unsigned)ep00, (unsigned)ep01, (unsigned)ep02,
-         (unsigned)ep03, (unsigned)ep04);
-}
-
-static void xhci_log_inherited_slot1_handoff_snapshot(const char *tag,
-                                                      uintptr_t phys)
-{
-    if (!xhci_inherited_slot1_ctx_valid) {
-        return;
-    }
-
-    uint32_t slot0 = xhci_inherited_slot1_slot_ctx_dw[0];
-    uint32_t slot1 = xhci_inherited_slot1_slot_ctx_dw[1];
-    uint32_t slot2 = xhci_inherited_slot1_slot_ctx_dw[2];
-    uint32_t slot3 = xhci_inherited_slot1_slot_ctx_dw[3];
-    uint32_t ep00  = xhci_inherited_slot1_ep0_ctx_dw[0];
-    uint32_t ep01  = xhci_inherited_slot1_ep0_ctx_dw[1];
-    uint32_t ep02  = xhci_inherited_slot1_ep0_ctx_dw[2];
-    uint32_t ep03  = xhci_inherited_slot1_ep0_ctx_dw[3];
-    uint32_t ep04  = xhci_inherited_slot1_ep0_ctx_dw[4];
-    uint32_t route = slot0 & XHCI_SLOT_DW0_ROUTE_MASK;
-    uint32_t speed = (slot0 & XHCI_SLOT_DW0_SPEED_MASK) >> XHCI_SLOT_DW0_SPEED_SHIFT;
-    uint32_t ctxent = (slot0 & XHCI_SLOT_DW0_CTXENT_MASK) >> XHCI_SLOT_DW0_CTXENT_SHIFT;
-    uint32_t root_port = (slot1 & XHCI_SLOT_DW1_ROOT_PORT_MASK) >> XHCI_SLOT_DW1_ROOT_PORT_SHIFT;
-    uint32_t addr = slot3 & XHCI_SLOT_DW3_ADDR_MASK;
-    uint32_t state = (slot3 & XHCI_SLOT_DW3_STATE_MASK) >> XHCI_SLOT_DW3_STATE_SHIFT;
-    uint32_t ep0_state = ep00 & XHCI_EP_DW0_STATE_MASK;
-    uint32_t ep0_type = (ep01 & XHCI_EP_DW1_EPTYPE_MASK) >> XHCI_EP_DW1_EPTYPE_SHIFT;
-    uint32_t ep0_mps = (ep01 & XHCI_EP_DW1_MAXPKT_MASK) >> XHCI_EP_DW1_MAXPKT_SHIFT;
-    uint64_t ep0_tr = ((uint64_t)ep03 << 32) | (ep02 & ~0xFULL);
-    uint32_t ep0_dcs = ep02 & 0x1U;
-
-    INFO("xhci: %s inherited-slot1 phys=0x%lx slot route=0x%x speed=%u ctx=%u root=%u addr=%u state=%s"
-         " dw0=0x%08x dw1=0x%08x dw2=0x%08x dw3=0x%08x",
-         tag, (unsigned long)phys,
-         (unsigned)route, (unsigned)speed, (unsigned)ctxent,
-         (unsigned)root_port, (unsigned)addr,
-         xhci_slot_state_str(state),
-         (unsigned)slot0, (unsigned)slot1,
-         (unsigned)slot2, (unsigned)slot3);
-    INFO("xhci: %s inherited-slot1 ep0 state=%s type=%u mps=%u tr=0x%lx dcs=%u avg=%u"
-         " dw0=0x%08x dw1=0x%08x dw2=0x%08x dw3=0x%08x dw4=0x%08x",
-         tag,
-         xhci_ep_state_str(ep0_state), (unsigned)ep0_type,
-         (unsigned)ep0_mps, (unsigned long)ep0_tr,
-         (unsigned)ep0_dcs,
-         (unsigned)(ep04 & XHCI_EP_DW4_AVG_TRB_LEN_MASK),
-         (unsigned)ep00, (unsigned)ep01, (unsigned)ep02,
-         (unsigned)ep03, (unsigned)ep04);
-}
-
 static void xhci_log_devctx_snapshot(struct xhci_device *d, const char *tag)
 {
     if (d == NULL) {
@@ -656,91 +488,6 @@ static void xhci_log_devctx_snapshot(struct xhci_device *d, const char *tag)
     }
 
     xhci_log_one_devctx_snapshot(tag, "local", d->dev_ctx);
-    if (d->adopted_inherited && d->slot_id == 1 && d->controller_devctx_phys != 0) {
-        xhci_log_inherited_slot1_handoff_snapshot(tag, d->controller_devctx_phys);
-    }
-    if (d->adopted_inherited && d->slot_id == 3 && d->controller_devctx_phys != 0) {
-        xhci_log_inherited_slot3_handoff_snapshot(tag, d->controller_devctx_phys);
-    }
-}
-
-static bool xhci_stale_signature_changed(uint32_t initial, uint32_t current)
-{
-    /*
-     * Ignore the RW1CS change bits when comparing snapshots; they can
-     * flicker transiently and aren't the structural "this is a different
-     * device/link state now" signal we care about. Everything else is
-     * fair game — on nano-2 the USB-C ethernet dongle changes PORTSC[5]
-     * without ever producing a full CCS 1->0->1 cycle, so the stale-hide
-     * logic needs another promotion path.
-     */
-    uint32_t mask = ~XHCI_PORTSC_RW1CS_MASK;
-    return (initial & mask) != (current & mask);
-}
-
-static bool xhci_stale_port_already_recovered(uint32_t portsc, bool connected)
-{
-    /*
-     * On nano-2, a USB-C ethernet dongle present across kexec can land
-     * in a "connected but deconfigured" state before SLM-OS ever polls
-     * the root port: CCS stays set, PED is clear, and PEC is already
-     * latched. In that case there is no later 1->0->1 transition for
-     * the stale-hide state machine to observe, but the controller has
-     * already told us the port changed. Surface it as a fresh attach so
-     * usb_core can drive the normal port-reset/enumeration sequence.
-     *
-     * Keep this narrow: the original stale inherited device path keeps
-     * PED set, so it still stays hidden until a real re-plug.
-     */
-    if (!connected) {
-        return false;
-    }
-
-    return !(portsc & XHCI_PORTSC_PED) &&
-           !!(portsc & (XHCI_PORTSC_PEC | XHCI_PORTSC_PRC));
-}
-
-static bool xhci_stale_port_detached_in_linux(uint32_t portsc, bool connected,
-                                              enum usb_speed speed)
-{
-    /*
-     * A Linux-side usb-device "remove" before kexec can leave the
-     * physical device still connected but the root port no longer in the
-     * old Linux-enumerated state: CCS stays set, PED is clear, and no
-     * RW1CS change bits are latched anymore. That is materially different
-     * from the original stale inherited case and is a candidate for a
-     * fresh SLM-OS enumeration attempt without waiting for a manual
-     * unplug/replug.
-     */
-    if (!connected || (portsc & XHCI_PORTSC_PED) ||
-        (portsc & XHCI_PORTSC_RW1CS_MASK)) {
-        return false;
-    }
-
-    return speed == USB_SPEED_FULL || speed == USB_SPEED_LOW ||
-           speed == USB_SPEED_HIGH;
-}
-
-static bool xhci_stale_port_enabled_inherited(uint32_t portsc, bool connected,
-                                              enum usb_speed speed)
-{
-    /*
-     * Less-destructive Linux-side cleanup (for example authorized=0)
-     * can leave the pre-kexec device still physically present and the
-     * root port fully enabled at USB2 speed, without the poisoned
-     * connected-disabled 0x0c0006e1 state from usb-device remove.
-     *
-     * Treat that as a fresh enumeration candidate for experimentation:
-     * it gives SLM-OS a live high-speed link to work with instead of
-     * forcing the old unplug/replug path up front.
-     */
-    if (!connected || !(portsc & XHCI_PORTSC_PED) ||
-        (portsc & XHCI_PORTSC_RW1CS_MASK)) {
-        return false;
-    }
-
-    return speed == USB_SPEED_FULL || speed == USB_SPEED_LOW ||
-           speed == USB_SPEED_HIGH;
 }
 
 static bool xhci_connected_disabled_port(uint32_t portsc)
@@ -810,7 +557,7 @@ static uint8_t xhci_locate_usb2_port(void)
             (s == USB_SPEED_FULL || s == USB_SPEED_LOW ||
              s == USB_SPEED_HIGH)) {
             xhci_active_portsc  = sc;
-            xhci_stale_portsc_initial = sc;
+            xhci_initial_portsc = sc;
             xhci_prereset_speed = s;
             return p;
         }
@@ -823,10 +570,10 @@ bool xhci_hcd_port_status(uint8_t port, bool *connected, enum usb_speed *speed)
     if (!xhci_live) return false;
     if (port != 0) return false;   /* Phase 3A: one logical port only. */
 
-    if (xhci_active_port == 0xFF && boot_source_is_uefi()) {
-        /* UEFI-direct (#1084): SLM-OS powered the controller up from
-         * cold, so a connected port is a fresh attach that still needs
-         * its first reset — there is no stale Linux device to hide. */
+    if (xhci_active_port == 0xFF) {
+        /* UEFI-direct (#1084; the only Jetson boot since #1252):
+         * SLM-OS powered the controller up from cold, so a connected
+         * port is a fresh attach that still needs its first reset. */
         uint32_t sc[XHCI_MAX_SCAN_PORTS] = {0};
         uint8_t n = xhci_caps_cached.max_ports;
         if (n > XHCI_MAX_SCAN_PORTS) {
@@ -841,7 +588,7 @@ bool xhci_hcd_port_status(uint8_t port, bool *connected, enum usb_speed *speed)
         if (p != 0xFF) {
             xhci_active_port = p;
             xhci_active_portsc = sc[p];
-            xhci_stale_portsc_initial = sc[p];
+            xhci_initial_portsc = sc[p];
             xhci_prereset_speed = USB_SPEED_UNKNOWN;
             xhci_attach_state = XHCI_ATTACH_FRESH;
             INFO("xhci: cold boot — device on USB2 PORTSC[%u]=0x%08x, "
@@ -853,7 +600,7 @@ bool xhci_hcd_port_status(uint8_t port, bool *connected, enum usb_speed *speed)
         xhci_active_port = xhci_locate_usb2_port();
         if (xhci_active_port == 0xFF) {
             /* No device anywhere at init — any future CCS=1 is a
-             * fresh attach. Skip the stale-hide wait. */
+             * fresh attach. */
             xhci_attach_state = XHCI_ATTACH_WAIT_RECONNECT;
             if (connected) *connected = false;
             if (speed)     *speed     = USB_SPEED_UNKNOWN;
@@ -861,15 +608,12 @@ bool xhci_hcd_port_status(uint8_t port, bool *connected, enum usb_speed *speed)
                  (unsigned)xhci_caps_cached.max_ports);
             return true;
         }
-        /* A device already attached at init is either a pre-kexec
-         * leftover Linux enumerated (the common case today — see
-         * #309) or a device that was physically plugged in before
-         * SLM-OS booted directly (the future non-kexec case). The
-         * state machine starts in STALE either way, so the user
-         * either re-plugs (kexec) or experiences a one-time extra
-         * unplug-replug (direct boot). Phrase the log neutrally. */
+        /* The cold pick above found no CCS on a USB2 port, but this
+         * scan found a device with a decoded speed. The state machine
+         * starts in WAIT_RECONNECT, so the attach_step below reports it
+         * as a fresh attach on this same call. */
         INFO("xhci: USB 2.0 device attached at init on PORTSC[%u] — "
-             "unplug and re-insert to enumerate (see #309)",
+             "enumerating",
              xhci_active_port);
     }
 
@@ -880,109 +624,12 @@ bool xhci_hcd_port_status(uint8_t port, bool *connected, enum usb_speed *speed)
     (void)xhci_decode_portsc(portsc, &c, &s);
 
     enum xhci_attach_phase prev = xhci_attach_state;
-    if (prev == XHCI_ATTACH_STALE &&
-        xhci_stale_port_already_recovered(portsc, c) &&
-        xhci_inherited_slot1_matches_active_port(s)) {
-        INFO("xhci: stale port on PORTSC[%u] matches inherited slot1 handoff "
-             "(0x%08x) — skipping reset and reusing retained slot state",
-             (unsigned)xhci_active_port, (unsigned)portsc);
-        xhci_attach_state = XHCI_ATTACH_FRESH;
-        xhci_prereset_speed = s;
-        xhci_skip_next_port_reset = true;
-        xhci_force_connected_disabled_reset = false;
-        xhci_force_enabled_port_reset = false;
-        if (connected) *connected = true;
-        if (speed)     *speed     = s;
-        return true;
-    }
-
-    if (prev == XHCI_ATTACH_STALE &&
-        xhci_stale_port_already_recovered(portsc, c)) {
-        INFO("xhci: stale port on PORTSC[%u] is connected with PED=0 "
-             "and change latched (0x%08x) — forcing reset-backed recovery",
-             (unsigned)xhci_active_port, (unsigned)portsc);
-        xhci_attach_state = XHCI_ATTACH_FRESH;
-        xhci_prereset_speed = s;
-        xhci_skip_next_port_reset = false;
-        xhci_force_connected_disabled_reset = true;
-        xhci_force_enabled_port_reset = false;
-        if (connected) *connected = true;
-        if (speed)     *speed     = s;
-        return true;
-    }
-
-    if (prev == XHCI_ATTACH_STALE &&
-        xhci_stale_port_detached_in_linux(portsc, c, s)) {
-        INFO("xhci: stale port on PORTSC[%u] is connected-disabled with "
-             "no change bits (0x%08x) — treating as fresh attach",
-             (unsigned)xhci_active_port, (unsigned)portsc);
-        xhci_attach_state = XHCI_ATTACH_FRESH;
-        xhci_prereset_speed = s;
-        xhci_skip_next_port_reset = false;
-        xhci_force_connected_disabled_reset = true;
-        xhci_force_enabled_port_reset = false;
-        if (connected) *connected = true;
-        if (speed)     *speed     = s;
-        return true;
-    }
-
-    if (prev == XHCI_ATTACH_STALE &&
-        xhci_stale_port_enabled_inherited(portsc, c, s) &&
-        xhci_inherited_slot1_matches_active_port(s)) {
-        INFO("xhci: stale port on PORTSC[%u] is already enabled and matches "
-             "inherited slot1 handoff (0x%08x) — skipping reset and reusing retained slot1 state",
-             (unsigned)xhci_active_port, (unsigned)portsc);
-        xhci_attach_state = XHCI_ATTACH_FRESH;
-        xhci_prereset_speed = s;
-        xhci_skip_next_port_reset = true;
-        xhci_force_connected_disabled_reset = false;
-        xhci_force_enabled_port_reset = false;
-        if (connected) *connected = true;
-        if (speed)     *speed     = s;
-        return true;
-    }
-
-    if (prev == XHCI_ATTACH_STALE &&
-        xhci_stale_port_enabled_inherited(portsc, c, s)) {
-        INFO("xhci: stale port on PORTSC[%u] is already enabled at USB2 speed "
-             "(0x%08x) — reusing enabled inherited state",
-             (unsigned)xhci_active_port, (unsigned)portsc);
-        xhci_attach_state = XHCI_ATTACH_FRESH;
-        xhci_prereset_speed = s;
-        xhci_skip_next_port_reset = true;
-        xhci_force_connected_disabled_reset = false;
-        xhci_force_enabled_port_reset = true;
-        if (connected) *connected = true;
-        if (speed)     *speed     = s;
-        return true;
-    }
-
-    if (prev == XHCI_ATTACH_STALE && c &&
-        xhci_stale_signature_changed(xhci_stale_portsc_initial, portsc)) {
-        INFO("xhci: stale port signature changed on PORTSC[%u] "
-             "(0x%08x -> 0x%08x) — treating as fresh attach",
-             (unsigned)xhci_active_port,
-             (unsigned)xhci_stale_portsc_initial,
-             (unsigned)portsc);
-        xhci_attach_state = XHCI_ATTACH_FRESH;
-        xhci_prereset_speed = s;
-        xhci_skip_next_port_reset = true;
-        xhci_force_connected_disabled_reset = false;
-        xhci_force_enabled_port_reset = false;
-        if (connected) *connected = true;
-        if (speed)     *speed     = s;
-        return true;
-    }
-
     struct xhci_attach_result r = xhci_attach_step(prev, c, s);
     xhci_attach_state = r.next_state;
 
     if (r.transitioned) {
-        if (prev == XHCI_ATTACH_STALE &&
-            r.next_state == XHCI_ATTACH_WAIT_RECONNECT) {
-            INFO("xhci: pre-kexec device detached — waiting for re-plug");
-        } else if (prev == XHCI_ATTACH_WAIT_RECONNECT &&
-                   r.next_state == XHCI_ATTACH_FRESH) {
+        if (prev == XHCI_ATTACH_WAIT_RECONNECT &&
+            r.next_state == XHCI_ATTACH_FRESH) {
             INFO("xhci: fresh USB attach on PORTSC[%u]",
                  (unsigned)xhci_active_port);
             xhci_prereset_speed = s;
@@ -1005,9 +652,9 @@ void xhci_dump_port_state(void)
                 xhci_attach_phase_str(xhci_attach_state),
                 xhci_active_port == 0xFF ? "unset" : "");
     if (xhci_active_port != 0xFF) {
-        uart_printf("%u stale_portsc=0x%08x last_portsc=0x%08x prereset_speed=%s",
+        uart_printf("%u initial_portsc=0x%08x last_portsc=0x%08x prereset_speed=%s",
                     (unsigned)xhci_active_port,
-                    (unsigned)xhci_stale_portsc_initial,
+                    (unsigned)xhci_initial_portsc,
                     (unsigned)xhci_active_portsc,
                     xhci_speed_str(xhci_prereset_speed));
     }
@@ -1040,23 +687,14 @@ void xhci_dump_port_state(void)
 void xhci_dump_device_state(void)
 {
     bool cz = xhci_caps_cached.ctx_64;
-    uint64_t slot3_dcbaa = xhci_dcbaa[3];
 
-    uart_printf("  inherited slot3: raw_devctx=0x%08x%08x cpu_devctx=0x%08x%08x dcbaa[3]=0x%08x%08x\r\n",
-                (unsigned)(xhci_inherited_slot3_devctx_raw_phys >> 32),
-                (unsigned)xhci_inherited_slot3_devctx_raw_phys,
-                (unsigned)(xhci_inherited_slot3_devctx_phys >> 32),
-                (unsigned)xhci_inherited_slot3_devctx_phys,
-                (unsigned)(slot3_dcbaa >> 32),
-                (unsigned)slot3_dcbaa);
     if (xhci_last_ctrl_diag.valid) {
-        uart_printf("  last ctrl: slot=%u dci=%u adopted=%u req=0x%02x type=0x%02x "
+        uart_printf("  last ctrl: slot=%u dci=%u req=0x%02x type=0x%02x "
                     "wValue=0x%04x wIndex=0x%04x wLength=%u stage=%s "
                     "done=%u timeout=%u cc=%u status=%d actual=%u residual=%u "
                     "trb=0x%08x%08x next=0x%08x%08x enqueue=%u pcs=%u\r\n",
                     (unsigned)xhci_last_ctrl_diag.slot_id,
                     (unsigned)xhci_last_ctrl_diag.dci,
-                    (unsigned)xhci_last_ctrl_diag.adopted,
                     (unsigned)xhci_last_ctrl_diag.request,
                     (unsigned)xhci_last_ctrl_diag.request_type,
                     (unsigned)xhci_last_ctrl_diag.value,
@@ -1095,11 +733,9 @@ void xhci_dump_device_state(void)
             continue;
         }
 
-        uart_printf("  dev[%u]: slot=%u root_port=%u dev_ctx=%p controller_devctx_phys=0x%08x%08x input_ctx=%p\r\n",
+        uart_printf("  dev[%u]: slot=%u root_port=%u dev_ctx=%p input_ctx=%p\r\n",
                     i, (unsigned)d->slot_id, (unsigned)d->root_port,
                     d->dev_ctx,
-                    (unsigned)(d->controller_devctx_phys >> 32),
-                    (unsigned)d->controller_devctx_phys,
                     d->input_ctx);
 
         if (d->dev_ctx != NULL) {
@@ -1140,38 +776,6 @@ void xhci_dump_device_state(void)
                         (unsigned)(ep04 & XHCI_EP_DW4_AVG_TRB_LEN_MASK),
                         (unsigned)ep00, (unsigned)ep01, (unsigned)ep02,
                         (unsigned)ep03, (unsigned)ep04);
-        }
-
-        if (d->adopted_inherited && d->slot_id == 3 && d->controller_devctx_phys != 0) {
-            uart_printf("    inherited-slot3 phys=0x%08x%08x\r\n",
-                        (unsigned)(d->controller_devctx_phys >> 32),
-                        (unsigned)d->controller_devctx_phys);
-            uart_printf("    inherited slotctx route=0x%x speed=%u ctx=%u root=%u addr=%u state=%s"
-                        " dw0=0x%08x dw1=0x%08x dw2=0x%08x dw3=0x%08x\r\n",
-                        (unsigned)(xhci_inherited_slot3_slot_ctx_dw[0] & XHCI_SLOT_DW0_ROUTE_MASK),
-                        (unsigned)((xhci_inherited_slot3_slot_ctx_dw[0] & XHCI_SLOT_DW0_SPEED_MASK) >> XHCI_SLOT_DW0_SPEED_SHIFT),
-                        (unsigned)((xhci_inherited_slot3_slot_ctx_dw[0] & XHCI_SLOT_DW0_CTXENT_MASK) >> XHCI_SLOT_DW0_CTXENT_SHIFT),
-                        (unsigned)((xhci_inherited_slot3_slot_ctx_dw[1] & XHCI_SLOT_DW1_ROOT_PORT_MASK) >> XHCI_SLOT_DW1_ROOT_PORT_SHIFT),
-                        (unsigned)(xhci_inherited_slot3_slot_ctx_dw[3] & XHCI_SLOT_DW3_ADDR_MASK),
-                        xhci_slot_state_str((xhci_inherited_slot3_slot_ctx_dw[3] & XHCI_SLOT_DW3_STATE_MASK) >> XHCI_SLOT_DW3_STATE_SHIFT),
-                        (unsigned)xhci_inherited_slot3_slot_ctx_dw[0],
-                        (unsigned)xhci_inherited_slot3_slot_ctx_dw[1],
-                        (unsigned)xhci_inherited_slot3_slot_ctx_dw[2],
-                        (unsigned)xhci_inherited_slot3_slot_ctx_dw[3]);
-            uart_printf("    inherited ep0ctx state=%s type=%u mps=%u tr=0x%08x%08x dcs=%u avg=%u"
-                        " dw0=0x%08x dw1=0x%08x dw2=0x%08x dw3=0x%08x dw4=0x%08x\r\n",
-                        xhci_ep_state_str(xhci_inherited_slot3_ep0_ctx_dw[0] & XHCI_EP_DW0_STATE_MASK),
-                        (unsigned)((xhci_inherited_slot3_ep0_ctx_dw[1] & XHCI_EP_DW1_EPTYPE_MASK) >> XHCI_EP_DW1_EPTYPE_SHIFT),
-                        (unsigned)((xhci_inherited_slot3_ep0_ctx_dw[1] & XHCI_EP_DW1_MAXPKT_MASK) >> XHCI_EP_DW1_MAXPKT_SHIFT),
-                        (unsigned)xhci_inherited_slot3_ep0_ctx_dw[3],
-                        (unsigned)(xhci_inherited_slot3_ep0_ctx_dw[2] & ~0xFULL),
-                        (unsigned)(xhci_inherited_slot3_ep0_ctx_dw[2] & 0x1U),
-                        (unsigned)(xhci_inherited_slot3_ep0_ctx_dw[4] & XHCI_EP_DW4_AVG_TRB_LEN_MASK),
-                        (unsigned)xhci_inherited_slot3_ep0_ctx_dw[0],
-                        (unsigned)xhci_inherited_slot3_ep0_ctx_dw[1],
-                        (unsigned)xhci_inherited_slot3_ep0_ctx_dw[2],
-                        (unsigned)xhci_inherited_slot3_ep0_ctx_dw[3],
-                        (unsigned)xhci_inherited_slot3_ep0_ctx_dw[4]);
         }
 
         if (d->input_ctx != NULL) {
@@ -1228,20 +832,6 @@ int xhci_hcd_port_reset(uint8_t port)
         return 0;
     }
 
-    if (connected_disabled &&
-        xhci_inherited_slot1_matches_active_port(speed_now)) {
-        portsc = xhci_ack_port_changes(xhci_active_port, portsc,
-                                       "slot1 handoff reuse");
-        portsc = xhci_nudge_disabled_port_to_u0(xhci_active_port, portsc,
-                                                "slot1 handoff reuse");
-        xhci_skip_next_port_reset = false;
-        xhci_active_portsc = portsc;
-        INFO("xhci: reusing inherited slot1 on connected-disabled PORTSC[%u] "
-             "after change-ack (0x%08x)",
-             (unsigned)xhci_active_port, (unsigned)portsc);
-        return 0;
-    }
-
     if (xhci_skip_next_port_reset ||
         (connected_disabled && !force_connected_disabled_reset)) {
         portsc = xhci_ack_port_changes(xhci_active_port, portsc,
@@ -1254,12 +844,12 @@ int xhci_hcd_port_reset(uint8_t port)
             (portsc & XHCI_PORTSC_PLS_MASK) >> XHCI_PORTSC_PLS_SHIFT;
         if (!(portsc & XHCI_PORTSC_PED) ||
             (pls != XHCI_PLS_U0 && pls != XHCI_PLS_RESUME)) {
-            WARN("xhci: inherited reuse path degraded to PORTSC[%u]=0x%08x (ped=%u pls=%u) — falling back to reset-backed recovery",
+            WARN("xhci: connected-disabled reuse path degraded to PORTSC[%u]=0x%08x (ped=%u pls=%u) — falling back to reset-backed recovery",
                  (unsigned)xhci_active_port, (unsigned)portsc,
                  (unsigned)((portsc & XHCI_PORTSC_PED) ? 1u : 0u),
                  (unsigned)pls);
         } else if (force_enabled_port_reset) {
-            INFO("xhci: forcing root-port reset on enabled inherited PORTSC[%u] (0x%08x, pls=%u)",
+            INFO("xhci: forcing root-port reset on enabled PORTSC[%u] (0x%08x, pls=%u)",
                  (unsigned)xhci_active_port, (unsigned)xhci_active_portsc,
                  (unsigned)pls);
         } else {
@@ -1271,7 +861,7 @@ int xhci_hcd_port_reset(uint8_t port)
     }
 
     if (force_connected_disabled_reset) {
-        INFO("xhci: forcing root-port reset on Linux-detached PORTSC[%u] (0x%08x)",
+        INFO("xhci: forcing root-port reset on connected-disabled PORTSC[%u] (0x%08x)",
              (unsigned)xhci_active_port, (unsigned)portsc);
         xhci_try_power_cycle_port(xhci_active_port, "pre-reset stale-port");
     }
@@ -1312,10 +902,10 @@ int xhci_hcd_port_reset(uint8_t port)
                 uint32_t final_sc = xhci_op_r32(XHCI_OP_PORTSC(pidx));
                 if (!(final_sc & XHCI_PORTSC_PED)) {
                     /*
-                     * On the inherited-kexec path the first read after
-                     * PRC frequently lands in PED=0 / PLS=7. Give the link
-                     * a little longer to settle before declaring the reset
-                     * incomplete.
+                     * On the former kexec path (#1252) the first read
+                     * after PRC frequently landed in PED=0 / PLS=7. Give
+                     * the link a little longer to settle before declaring
+                     * the reset incomplete.
                      */
                     uint64_t extra_start = timer_get_count();
                     uint64_t extra_ticks = timer_get_frequency() / 5; /* 200 ms */
@@ -1409,441 +999,6 @@ static uint16_t xhci_ep0_max_packet(enum usb_speed s)
     }
 }
 
-static void xhci_patch_inherited_address(struct xhci_device *d, uint8_t addr)
-{
-    if (d == NULL || d->dev_ctx == NULL) {
-        return;
-    }
-
-    uint32_t *slot3 = xhci_dev_slot_dw(d->dev_ctx, 3);
-    uint32_t old = *slot3;
-    uint32_t patched = old & ~(XHCI_SLOT_DW3_ADDR_MASK |
-                               XHCI_SLOT_DW3_STATE_MASK);
-    patched |= ((uint32_t)addr & XHCI_SLOT_DW3_ADDR_MASK);
-    patched |= (2U << XHCI_SLOT_DW3_STATE_SHIFT); /* addressed */
-    *slot3 = patched;
-    dsb(sy);
-
-    INFO("xhci: patched inherited slot address %u (dw3 0x%08x -> 0x%08x)",
-         (unsigned)addr, (unsigned)old, (unsigned)patched);
-}
-
-static void xhci_probe_eval_slot_address(struct xhci_device *d, uint8_t addr)
-{
-    if (d == NULL || d->input_ctx == NULL || d->dev_ctx == NULL ||
-        d->slot_id == 0) {
-        return;
-    }
-
-    bool cz = xhci_caps_cached.ctx_64;
-    memset(d->input_ctx, 0, xhci_ctx_in_bytes(cz));
-
-    uint32_t *in_add = xhci_in_control_dw(d->input_ctx, 1);
-    *in_add = XHCI_INPUT_ADD_SLOT;
-
-    /*
-     * Evaluate Context consumes the Input Context, not the cached
-     * Device Context memory we patched in earlier retained-address
-     * probes. Seed the live Slot Context image from the controller-
-     * written Device Context, then patch only addr/state for this
-     * one-shot experiment.
-     */
-    for (unsigned i = 0; i < 4; i++) {
-        *xhci_in_slot_dw(d->input_ctx, i, cz) = *xhci_dev_slot_dw(d->dev_ctx, i);
-    }
-
-    uint32_t *slot3 = xhci_in_slot_dw(d->input_ctx, 3, cz);
-    uint32_t old = *slot3;
-    uint32_t patched = old & ~(XHCI_SLOT_DW3_ADDR_MASK |
-                               XHCI_SLOT_DW3_STATE_MASK);
-    patched |= ((uint32_t)addr & XHCI_SLOT_DW3_ADDR_MASK);
-    patched |= (2U << XHCI_SLOT_DW3_STATE_SHIFT); /* addressed */
-    *slot3 = patched;
-    dsb(sy);
-
-    struct xhci_trb cmd = {0};
-    uint8_t cc = 0;
-    cmd.param_lo = (uint32_t)(d->input_ctx_phys & 0xFFFFFFFFu);
-    cmd.param_hi = (uint32_t)(d->input_ctx_phys >> 32);
-    cmd.control = XHCI_TRB_TYPE(XHCI_TRB_CMD_EVAL_CONTEXT) |
-                  ((uint32_t)d->slot_id << XHCI_TRB_SLOT_SHIFT);
-    if (xhci_cmd_submit_and_wait(&cmd, &cc, NULL, 1000) != 0) {
-        WARN("xhci: EVAL_CONTEXT(slot=%u, retained addr %u) transport failed",
-             (unsigned)d->slot_id, (unsigned)addr);
-        return;
-    }
-
-    INFO("xhci: EVAL_CONTEXT(slot=%u, retained addr %u) cc=%u dw3 0x%08x -> 0x%08x",
-         (unsigned)d->slot_id, (unsigned)addr, (unsigned)cc,
-         (unsigned)old, (unsigned)patched);
-}
-
-static uintptr_t xhci_slot3_ep0_alias_phys(void)
-{
-    uintptr_t off = xhci_inherited_slot3_ep0_deq_phys & 0xFFFu;
-
-    if (off + XHCI_SLOT3_EP0_RING_BYTES > XHCI_SLOT3_EP0_RING_SIZE) {
-        WARN("xhci: slot3 EP0 alias offset 0x%lx exceeds reserved ring window",
-             (unsigned long)off);
-        off = 0;
-    }
-
-    return (uintptr_t)XHCI_SLOT3_EP0_RING_PHYS + off;
-}
-
-static int xhci_prepare_slot3_fixed_mirror(struct xhci_device *d,
-                                           struct xhci_ring *ep0)
-{
-    bool cz = xhci_caps_cached.ctx_64;
-    uintptr_t ep0_cpu_phys = xhci_slot3_ep0_alias_phys();
-    uintptr_t ep0_controller_phys = ep0_cpu_phys;
-    uintptr_t devctx_controller_phys = (uintptr_t)XHCI_SLOT3_DEVCXT_MIRROR_PHYS;
-
-    if (d == NULL || ep0 == NULL) {
-        return -1;
-    }
-
-    d->dev_ctx = (void *)(uintptr_t)XHCI_SLOT3_DEVCXT_MIRROR_PHYS;
-    d->dev_ctx_phys = devctx_controller_phys;
-    d->input_ctx = (void *)(uintptr_t)XHCI_SLOT3_INPUT_CTX_PHYS;
-    d->input_ctx_phys = (uintptr_t)XHCI_SLOT3_INPUT_CTX_PHYS;
-
-    memset(d->dev_ctx, 0, xhci_ctx_dev_bytes(cz));
-    memset(d->input_ctx, 0, xhci_ctx_in_bytes(cz));
-    if (xhci_ring_init(ep0, (struct xhci_trb *)(uintptr_t)ep0_cpu_phys,
-                       ep0_controller_phys,
-                       XHCI_SLOT3_EP0_RING_TRBS) != 0) {
-        WARN("xhci: slot3 fixed EP0 ring init failed (cpu=0x%lx ctrl=0x%lx)",
-             (unsigned long)ep0_cpu_phys,
-             (unsigned long)ep0_controller_phys);
-        return -1;
-    }
-
-    INFO("xhci: slot3 fixed mirror devctx_cpu=0x%lx devctx_ctrl=0x%lx input=0x%lx ep0_cpu=0x%lx ep0_ctrl=0x%lx",
-         (unsigned long)(uintptr_t)d->dev_ctx,
-         (unsigned long)d->dev_ctx_phys,
-         (unsigned long)d->input_ctx_phys,
-         (unsigned long)ep0_cpu_phys,
-         (unsigned long)ep0_controller_phys);
-    return 0;
-}
-
-static int xhci_try_adopt_inherited_slot(struct xhci_device *d,
-                                         struct usb_device *dev,
-                                         struct xhci_ring *ep0)
-{
-    if (!xhci_adopt_inherited_slot3_once || d == NULL || dev == NULL ||
-        ep0 == NULL) {
-        return -1;
-    }
-
-    if (dev->route_string != 0 || dev->speed != USB_SPEED_FULL ||
-        d->root_port != 7) {
-        return -1;
-    }
-
-    /*
-     * On nano-2's inherited full-speed Bluetooth path, Linux leaves a live
-     * slot 3 EP0 object behind. Re-point that slot at one of our rings and
-     * try to use it directly instead of creating a fresh slot that wedges on
-     * the first default-address control transfer.
-     */
-    const uint8_t slot = 3;
-    uintptr_t retained_devctx_phys = xhci_inherited_slot3_devctx_raw_phys;
-    uintptr_t published_devctx_phys = retained_devctx_phys;
-    struct xhci_trb cmd = {0};
-    uint8_t cc = 0;
-
-    if (xhci_prepare_slot3_fixed_mirror(d, ep0) != 0) {
-        return -1;
-    }
-
-    cmd.control = XHCI_TRB_TYPE(XHCI_TRB_CMD_STOP_EP) |
-                  ((uint32_t)XHCI_DCI_EP0 << XHCI_TRB_EP_SHIFT) |
-                  ((uint32_t)slot << XHCI_TRB_SLOT_SHIFT);
-    if (xhci_cmd_submit_and_wait(&cmd, &cc, NULL, 1000) != 0 ||
-        cc != XHCI_CC_SUCCESS) {
-        WARN("xhci: adopt slot %u STOP_EP(ep0) cc=%u",
-             (unsigned)slot, (unsigned)cc);
-        return -1;
-    }
-
-    if (xhci_reset_ep_on_adopt_slot3_once) {
-        memset(&cmd, 0, sizeof(cmd));
-        cmd.control = XHCI_TRB_TYPE(XHCI_TRB_CMD_RESET_EP) |
-                      ((uint32_t)XHCI_DCI_EP0 << XHCI_TRB_EP_SHIFT) |
-                      ((uint32_t)slot << XHCI_TRB_SLOT_SHIFT);
-        if (xhci_cmd_submit_and_wait(&cmd, &cc, NULL, 1000) == 0) {
-            INFO("xhci: adopt slot %u RESET_EP(ep0) cc=%u",
-                 (unsigned)slot, (unsigned)cc);
-        } else {
-            WARN("xhci: adopt slot %u RESET_EP(ep0) transport failed",
-                 (unsigned)slot);
-        }
-        xhci_reset_ep_on_adopt_slot3_once = false;
-    }
-
-    memset(&cmd, 0, sizeof(cmd));
-    cmd.param_lo = (uint32_t)(ep0->phys & 0xFFFFFFFFu) | 0x1U;
-    cmd.param_hi = (uint32_t)(ep0->phys >> 32);
-    cmd.control = XHCI_TRB_TYPE(XHCI_TRB_CMD_SET_TR_DEQ) |
-                  ((uint32_t)XHCI_DCI_EP0 << XHCI_TRB_EP_SHIFT) |
-                  ((uint32_t)slot << XHCI_TRB_SLOT_SHIFT);
-    if (xhci_cmd_submit_and_wait(&cmd, &cc, NULL, 1000) != 0 ||
-        cc != XHCI_CC_SUCCESS) {
-        WARN("xhci: adopt slot %u SET_TR_DEQ(ep0, ring=0x%lx) cc=%u",
-             (unsigned)slot, (unsigned long)ep0->phys, (unsigned)cc);
-        return -1;
-    }
-
-    /*
-     * Linux's live full-speed Bluetooth path keeps using slot/address 3
-     * after deauthorize/reauthorize. When we adopt that retained slot,
-     * keep usb_core's software model aligned with the controller's
-     * apparent state so enumeration can continue from the first
-     * successful descriptor read instead of trying a fresh
-     * default-address SET_ADDRESS on an already-addressed slot.
-     */
-    dev->address = slot;
-    dev->state = USB_STATE_ADDRESS;
-    d->slot_id = slot;
-    d->ep_rings[XHCI_DCI_EP0] = ep0;
-    d->adopted_inherited = true;
-    d->controller_devctx_phys = retained_devctx_phys;
-    d->controller_devctx = NULL;
-    if (d->dev_ctx != NULL) {
-        bool cz = xhci_caps_cached.ctx_64;
-        uint32_t *s0 = xhci_dev_slot_dw(d->dev_ctx, 0);
-        uint32_t *s1 = xhci_dev_slot_dw(d->dev_ctx, 1);
-        uint32_t *s2 = xhci_dev_slot_dw(d->dev_ctx, 2);
-        uint32_t *s3 = xhci_dev_slot_dw(d->dev_ctx, 3);
-        uint32_t ep_dw_count = cz ? 8u : 4u;
-
-        if (xhci_inherited_slot3_ctx_valid) {
-            unsigned ctx_entries =
-                (unsigned)((xhci_inherited_slot3_slot_ctx_dw[0] &
-                            XHCI_SLOT_DW0_CTXENT_MASK) >>
-                           XHCI_SLOT_DW0_CTXENT_SHIFT);
-            if (ctx_entries > 7) {
-                ctx_entries = 7;
-            }
-            for (unsigned i = 0; i < 4; i++) {
-                *xhci_dev_slot_dw(d->dev_ctx, i) = xhci_inherited_slot3_slot_ctx_dw[i];
-            }
-            for (unsigned dci = 1; dci <= ctx_entries; dci++) {
-                for (unsigned i = 0; i < ep_dw_count; i++) {
-                    *xhci_dev_ep_dw(d->dev_ctx, dci, i, cz) =
-                        xhci_inherited_slot3_ep_ctx_dw[dci][i];
-                }
-            }
-            *xhci_dev_ep_dw(d->dev_ctx, XHCI_DCI_EP0, 2, cz) =
-                (uint32_t)(ep0->phys & 0xFFFFFFFFu) | 0x1U;
-            *xhci_dev_ep_dw(d->dev_ctx, XHCI_DCI_EP0, 3, cz) =
-                (uint32_t)(ep0->phys >> 32);
-            INFO("xhci: adopt slot %u copied local devctx mirror from handoff "
-                 "(ctx=%u) and patched EP0 tr=0x%lx",
-                 (unsigned)slot,
-                 (unsigned)ctx_entries,
-                 (unsigned long)ep0->phys);
-        } else {
-            uint32_t speed_id = xhci_speed_to_id(dev->speed);
-            uint32_t *e0 = xhci_dev_ep_dw(d->dev_ctx, XHCI_DCI_EP0, 0, cz);
-            uint32_t *e1 = xhci_dev_ep_dw(d->dev_ctx, XHCI_DCI_EP0, 1, cz);
-            uint32_t *e2 = xhci_dev_ep_dw(d->dev_ctx, XHCI_DCI_EP0, 2, cz);
-            uint32_t *e3 = xhci_dev_ep_dw(d->dev_ctx, XHCI_DCI_EP0, 3, cz);
-            uint32_t *e4 = xhci_dev_ep_dw(d->dev_ctx, XHCI_DCI_EP0, 4, cz);
-
-            *s0 = (dev->route_string & XHCI_SLOT_DW0_ROUTE_MASK) |
-                  (speed_id << XHCI_SLOT_DW0_SPEED_SHIFT) |
-                  (7U << XHCI_SLOT_DW0_CTXENT_SHIFT);
-            *s1 = ((uint32_t)d->root_port << XHCI_SLOT_DW1_ROOT_PORT_SHIFT);
-            *s3 = ((uint32_t)slot & XHCI_SLOT_DW3_ADDR_MASK) |
-                  (3U << XHCI_SLOT_DW3_STATE_SHIFT); /* configured */
-            *e0 = 1U; /* running */
-            *e1 = (3U << XHCI_EP_DW1_CERR_SHIFT) |
-                  (XHCI_EP_TYPE_CONTROL << XHCI_EP_DW1_EPTYPE_SHIFT) |
-                  ((uint32_t)xhci_ep0_max_packet(dev->speed) << XHCI_EP_DW1_MAXPKT_SHIFT);
-            *e2 = (uint32_t)(ep0->phys & 0xFFFFFFFFu) | 0x1U;
-            *e3 = (uint32_t)(ep0->phys >> 32);
-            *e4 = 0;
-            INFO("xhci: adopt slot %u seeded local devctx mirror route=0x%x speed=%u root=%u addr=%u state=configured tr=0x%lx",
-                 (unsigned)slot,
-                 (unsigned)dev->route_string,
-                 (unsigned)dev->speed,
-                 (unsigned)d->root_port,
-                 (unsigned)slot,
-                 (unsigned long)ep0->phys);
-        }
-        *s1 = ((uint32_t)d->root_port << XHCI_SLOT_DW1_ROOT_PORT_SHIFT);
-        *s2 = 0;
-        *s3 = ((uint32_t)(*s3 & ~XHCI_SLOT_DW3_ADDR_MASK) |
-               ((uint32_t)slot & XHCI_SLOT_DW3_ADDR_MASK));
-        *s3 = ((*s3 & ~XHCI_SLOT_DW3_STATE_MASK) |
-               (3U << XHCI_SLOT_DW3_STATE_SHIFT));
-    }
-    if (published_devctx_phys == 0) {
-        published_devctx_phys = d->dev_ctx_phys;
-    }
-    xhci_dcbaa[slot] = (uint64_t)published_devctx_phys;
-    dsb(sy);
-
-    xhci_adopt_inherited_slot3_once = false;
-    INFO("xhci: adopted inherited slot %u for full-speed root device "
-         "(root_port=%u ring=0x%lx devctx=0x%lx retained_devctx=0x%lx "
-         "dcbaa_devctx=0x%lx via on-demand SET_TR_DEQ)",
-         (unsigned)slot, (unsigned)d->root_port,
-         (unsigned long)ep0->phys,
-         (unsigned long)d->dev_ctx_phys,
-         (unsigned long)retained_devctx_phys,
-         (unsigned long)published_devctx_phys);
-    return 0;
-}
-
-static int xhci_try_adopt_inherited_slot1(struct xhci_device *d,
-                                          struct usb_device *dev,
-                                          struct xhci_ring *ep0)
-{
-    if (!xhci_adopt_inherited_slot1_once || d == NULL || dev == NULL ||
-        ep0 == NULL) {
-        return -1;
-    }
-
-    if (dev->route_string != 0 || dev->speed != USB_SPEED_HIGH ||
-        d->root_port != 6) {
-        return -1;
-    }
-
-    if (!xhci_inherited_slot1_ctx_valid ||
-        xhci_inherited_slot1_devctx_raw_phys == 0) {
-        INFO("xhci: retained slot1 handoff unavailable on high-speed root path");
-        return -1;
-    }
-
-    const uint8_t slot = 1;
-    bool cz = xhci_caps_cached.ctx_64;
-    struct xhci_trb cmd = {0};
-    uint8_t cc = 0;
-    uint32_t inherited_ep0_state =
-        xhci_inherited_slot1_ep0_ctx_dw[0] & XHCI_EP_DW0_STATE_MASK;
-
-    for (unsigned i = 0; i < 4; i++) {
-        *xhci_dev_slot_dw(d->dev_ctx, i) = xhci_inherited_slot1_slot_ctx_dw[i];
-    }
-    for (unsigned i = 0; i < 8; i++) {
-        *xhci_dev_ep_dw(d->dev_ctx, XHCI_DCI_EP0, i, cz) =
-            xhci_inherited_slot1_ep0_ctx_dw[i];
-    }
-    *xhci_dev_ep_dw(d->dev_ctx, XHCI_DCI_EP0, 2, cz) =
-        (uint32_t)(ep0->phys & 0xFFFFFFFFu) | 0x1U;
-    *xhci_dev_ep_dw(d->dev_ctx, XHCI_DCI_EP0, 3, cz) =
-        (uint32_t)(ep0->phys >> 32);
-    dsb(sy);
-
-    if (inherited_ep0_state == 1U) {
-        cmd.control = XHCI_TRB_TYPE(XHCI_TRB_CMD_STOP_EP) |
-                      ((uint32_t)XHCI_DCI_EP0 << XHCI_TRB_EP_SHIFT) |
-                      ((uint32_t)slot << XHCI_TRB_SLOT_SHIFT);
-        if (xhci_cmd_submit_and_wait(&cmd, &cc, NULL, 1000) != 0 ||
-            cc != XHCI_CC_SUCCESS) {
-            WARN("xhci: adopt slot %u STOP_EP(ep0) state=%s cc=%u",
-                 (unsigned)slot,
-                 xhci_ep_state_str(inherited_ep0_state),
-                 (unsigned)cc);
-            return -1;
-        }
-        memset(&cmd, 0, sizeof(cmd));
-    } else {
-        INFO("xhci: adopt slot %u skipping STOP_EP(ep0) because inherited state is %s",
-             (unsigned)slot, xhci_ep_state_str(inherited_ep0_state));
-    }
-
-    cmd.param_lo = (uint32_t)(ep0->phys & 0xFFFFFFFFu) | 0x1U;
-    cmd.param_hi = (uint32_t)(ep0->phys >> 32);
-    cmd.control = XHCI_TRB_TYPE(XHCI_TRB_CMD_SET_TR_DEQ) |
-                  ((uint32_t)XHCI_DCI_EP0 << XHCI_TRB_EP_SHIFT) |
-                  ((uint32_t)slot << XHCI_TRB_SLOT_SHIFT);
-    if (xhci_cmd_submit_and_wait(&cmd, &cc, NULL, 1000) != 0 ||
-        cc != XHCI_CC_SUCCESS) {
-        WARN("xhci: adopt slot %u SET_TR_DEQ(ep0, ring=0x%lx) cc=%u",
-             (unsigned)slot, (unsigned long)ep0->phys, (unsigned)cc);
-        return -1;
-    }
-
-    dev->address = slot;
-    dev->state = USB_STATE_ADDRESS;
-    d->slot_id = slot;
-    d->ep_rings[XHCI_DCI_EP0] = ep0;
-    d->adopted_inherited = true;
-    d->controller_devctx_phys = xhci_inherited_slot1_devctx_raw_phys;
-    d->controller_devctx = NULL;
-    xhci_dcbaa[slot] = (uint64_t)xhci_inherited_slot1_devctx_raw_phys;
-    dsb(sy);
-
-    xhci_adopt_inherited_slot1_once = false;
-    INFO("xhci: adopted inherited slot %u for high-speed root device "
-         "(root_port=%u ring=0x%lx retained_devctx=0x%lx)",
-         (unsigned)slot, (unsigned)d->root_port,
-         (unsigned long)ep0->phys,
-         (unsigned long)xhci_inherited_slot1_devctx_raw_phys);
-    return 0;
-}
-
-int xhci_debug_reprime_adopted_ep0(struct usb_device *dev)
-{
-    if (dev == NULL || dev->hcd_private == NULL) {
-        return -1;
-    }
-
-    struct xhci_device *d = (struct xhci_device *)dev->hcd_private;
-    if (!d->valid || !d->adopted_inherited || d->slot_id == 0) {
-        return -1;
-    }
-
-    struct xhci_ring *ep0 = d->ep_rings[XHCI_DCI_EP0];
-    if (ep0 == NULL || ep0->trbs == NULL || ep0->num_trbs == 0) {
-        return -1;
-    }
-
-    uintptr_t next_tr_phys = ep0->phys +
-                             (uintptr_t)ep0->enqueue * sizeof(struct xhci_trb);
-    uint32_t dcs = ep0->cycle_state & 0x1U;
-    struct xhci_trb cmd = {0};
-    uint8_t cc = 0;
-
-    INFO("xhci: debug reprime adopted ep0 slot=%u next=0x%lx enqueue=%u pcs=%u",
-         (unsigned)d->slot_id,
-         (unsigned long)next_tr_phys,
-         (unsigned)ep0->enqueue,
-         (unsigned)ep0->cycle_state);
-
-    cmd.control = XHCI_TRB_TYPE(XHCI_TRB_CMD_STOP_EP) |
-                  ((uint32_t)XHCI_DCI_EP0 << XHCI_TRB_EP_SHIFT) |
-                  ((uint32_t)d->slot_id << XHCI_TRB_SLOT_SHIFT);
-    if (xhci_cmd_submit_and_wait(&cmd, &cc, NULL, 1000) != 0 ||
-        cc != XHCI_CC_SUCCESS) {
-        WARN("xhci: debug reprime adopted ep0 slot=%u STOP_EP cc=%u",
-             (unsigned)d->slot_id, (unsigned)cc);
-        return -1;
-    }
-
-    memset(&cmd, 0, sizeof(cmd));
-    cmd.param_lo = (uint32_t)(next_tr_phys & 0xFFFFFFFFu) | dcs;
-    cmd.param_hi = (uint32_t)(next_tr_phys >> 32);
-    cmd.control = XHCI_TRB_TYPE(XHCI_TRB_CMD_SET_TR_DEQ) |
-                  ((uint32_t)XHCI_DCI_EP0 << XHCI_TRB_EP_SHIFT) |
-                  ((uint32_t)d->slot_id << XHCI_TRB_SLOT_SHIFT);
-    if (xhci_cmd_submit_and_wait(&cmd, &cc, NULL, 1000) != 0 ||
-        cc != XHCI_CC_SUCCESS) {
-        WARN("xhci: debug reprime adopted ep0 slot=%u SET_TR_DEQ cc=%u",
-             (unsigned)d->slot_id, (unsigned)cc);
-        return -1;
-    }
-
-    INFO("xhci: debug reprime adopted ep0 slot=%u SET_TR_DEQ ok",
-         (unsigned)d->slot_id);
-    return 0;
-}
-
 static void xhci_try_power_cycle_port(uint8_t pidx, const char *why)
 {
     if (!XHCI_HCC1_PPC(xhci_caps_cached.hcc_params1)) {
@@ -1915,18 +1070,6 @@ static void xhci_build_input_ctx_for_address(struct xhci_device *d,
           (1U       << XHCI_SLOT_DW0_CTXENT_SHIFT);
     /* Root Hub Port Number is 1-based per spec. */
     *s1 = ((uint32_t)d->root_port << XHCI_SLOT_DW1_ROOT_PORT_SHIFT);
-    if (xhci_probe_fullspeed_addr3 &&
-        dev->route_string == 0 &&
-        dev->speed == USB_SPEED_FULL &&
-        d->root_port == 7) {
-        uint32_t *s3 = xhci_in_slot_dw(d->input_ctx, 3, cz);
-        *s3 = (3U & XHCI_SLOT_DW3_ADDR_MASK) |
-              (2U << XHCI_SLOT_DW3_STATE_SHIFT);
-        INFO("xhci: probing retained address 3 in input ctx on root_port=%u slot_dw3=0x%08x",
-             (unsigned)d->root_port, (unsigned)*s3);
-        xhci_probe_fullspeed_addr3 = false;
-    }
-
     /* EP0 Context. */
     uint32_t *e0 = xhci_in_ep_dw(d->input_ctx, XHCI_DCI_EP0, 0, cz);
     uint32_t *e1 = xhci_in_ep_dw(d->input_ctx, XHCI_DCI_EP0, 1, cz);
@@ -1954,51 +1097,6 @@ static void xhci_build_input_ctx_for_address(struct xhci_device *d,
          (unsigned)*e3, (unsigned)*e4);
 }
 
-int xhci_sync_child_address_bsr0(struct usb_device *dev)
-{
-    if (!xhci_live || dev == NULL) {
-        return -1;
-    }
-
-    struct xhci_device *d = (struct xhci_device *)dev->hcd_private;
-    if (d == NULL || d->slot_id == 0 || d->adopted_inherited) {
-        return -1;
-    }
-
-    struct xhci_ring *ep0 = d->ep_rings[XHCI_DCI_EP0];
-    if (ep0 == NULL) {
-        return -1;
-    }
-
-    xhci_build_input_ctx_for_address(d, dev, ep0->phys);
-
-    struct xhci_trb cmd = {0};
-    uint8_t cc = 0;
-    cmd.param_lo = (uint32_t)(d->input_ctx_phys & 0xFFFFFFFFu);
-    cmd.param_hi = (uint32_t)(d->input_ctx_phys >> 32);
-    cmd.control  = XHCI_TRB_TYPE(XHCI_TRB_CMD_ADDRESS_DEVICE) |
-                   ((uint32_t)d->slot_id << XHCI_TRB_SLOT_SHIFT);
-
-    INFO("xhci: syncing child slot %u with ADDRESS_DEVICE(BSR=0) "
-         "route=0x%x root_port=%u addr=%u",
-         (unsigned)d->slot_id,
-         (unsigned)dev->route_string,
-         (unsigned)d->root_port,
-         (unsigned)dev->address);
-
-    if (xhci_cmd_submit_and_wait(&cmd, &cc, NULL, 1000) != 0 ||
-        cc != XHCI_CC_SUCCESS) {
-        WARN("xhci: live ADDRESS_DEVICE(BSR=0) slot=%u cc=%u",
-             (unsigned)d->slot_id, (unsigned)cc);
-        return -1;
-    }
-
-    dev->address = d->slot_id;
-    dev->state = USB_STATE_ADDRESS;
-    xhci_log_devctx_snapshot(d, "post-live-address-bsr0");
-    return 0;
-}
-
 /* -------------------------------------------------------------------------- */
 /* device_open (Step 5b)                                                       */
 /* -------------------------------------------------------------------------- */
@@ -2007,15 +1105,6 @@ int xhci_hcd_device_open(struct usb_device *dev)
 {
     if (!xhci_live) return -1;
     if (dev == NULL) return -1;
-
-    if (dev->hcd_private != NULL) {
-        struct xhci_device *existing = (struct xhci_device *)dev->hcd_private;
-        if (existing->valid && existing->adopted_inherited) {
-            INFO("xhci: reusing adopted inherited slot %u on device_open retry",
-                 (unsigned)existing->slot_id);
-            return 0;
-        }
-    }
 
     struct xhci_device *d = xhci_dev_pool_alloc();
     if (d == NULL) {
@@ -2077,10 +1166,11 @@ int xhci_hcd_device_open(struct usb_device *dev)
     }
 
     /*
-     * On the Linux-authorized=0 path, Tegra sometimes inherits the
-     * USB2 root port still enabled but sitting in U3 (0x00000e63).
-     * Normalize that here as well, so the first default-address EP0
-     * transfer doesn't depend on the earlier reset policy branch.
+     * On the former kexec path (#1252), after a Linux authorized=0,
+     * Tegra sometimes inherited the USB2 root port still enabled but
+     * sitting in U3 (0x00000e63). Normalize a suspended port here as
+     * well, so the first default-address EP0 transfer doesn't depend
+     * on the earlier reset policy branch.
      */
     xhci_active_portsc = xhci_resume_usb2_port_to_u0(xhci_active_port,
                                                      xhci_active_portsc,
@@ -2119,9 +1209,9 @@ int xhci_hcd_device_open(struct usb_device *dev)
     /*
      * Decide which speed to program into the Slot Context.
      *
-     * On Tegra234 post-kexec, the speed field in PORTSC right after
-     * the reset often reads as FULL even when the device was
-     * running at HIGH under Linux — the chirp hasn't fully settled
+     * On Tegra234 (measured on the former kexec path, #1252), the
+     * speed field in PORTSC right after the reset often read as FULL
+     * even when the device was running at HIGH — the chirp hasn't settled
      * and the value is effectively stale. If the pre-reset scan
      * observed HIGH, prefer that over the immediately-post-reset
      * value: the device was HIGH before, and a successful bus reset
@@ -2151,18 +1241,6 @@ int xhci_hcd_device_open(struct usb_device *dev)
         }
     }
 
-    if (xhci_try_adopt_inherited_slot1(d, dev, ep0) == 0) {
-        xhci_log_devctx_snapshot(d, "post-adopt");
-        dev->hcd_private = d;
-        return 0;
-    }
-
-    if (xhci_try_adopt_inherited_slot(d, dev, ep0) == 0) {
-        xhci_log_devctx_snapshot(d, "post-adopt");
-        dev->hcd_private = d;
-        return 0;
-    }
-
     /* 1. ENABLE_SLOT. */
     struct xhci_trb cmd = {0};
     cmd.control = XHCI_TRB_TYPE(XHCI_TRB_CMD_ENABLE_SLOT);
@@ -2182,103 +1260,35 @@ int xhci_hcd_device_open(struct usb_device *dev)
     dsb(sy);
 
     /*
-     * 3. ADDRESS_DEVICE. xHCI §4.6.5: BSR=1 ("Block Set Address
-     * Request") is the Phase 3A strategy we use: the HC sets up the
-     * Slot Context, transitions it to the Addressed / Default state,
-     * and does NOT issue a USB SET_ADDRESS control transfer.
+     * 3. ADDRESS_DEVICE with BSR=0 (xHCI §4.3.4, §4.6.5). SLM-OS
+     * powered the controller up from cold (#1084), so every device on
+     * the bus is freshly reset and in the Default state. With BSR=0 the
+     * controller assigns the USB address and sends SET_ADDRESS itself.
+     * The assigned address is read back from the output Slot Context
+     * and handed to usb_core with the device in the Address state, so
+     * usb_core does not send its own SET_ADDRESS control transfer (an
+     * xHC must never see one).
      *
-     * That matches how usb_core drives enumeration — it sends its
-     * own SET_ADDRESS(1) later via usb_control_msg, and xhci_xfer.c
-     * intercepts that request (since the xHCI spec doesn't let user
-     * code replace the HC's internally-chosen address after BSR=0).
-     * Net effect: device is at USB address 0 now and stays there
-     * from xHCI's point of view; usb_core believes it's at address
-     * 1 for bookkeeping. All subsequent transfers route via the
-     * Slot Context, not dev->address, so the divergence is
-     * harmless.
-     *
-     * BSR=0 was tried first and failed with cc=4 (USB transaction
-     * error) on the HC's internal SET_ADDRESS — behaviour observed
-     * on jetson-nano-1 with a FULL-speed Realtek dongle that was
-     * already enumerated by Linux before kexec. BSR=1 sidesteps the
-     * transaction error entirely because no USB packet is sent.
+     * A BSR=1 path, with retained-address probes, existed for devices
+     * Linux had enumerated before a kexec; it was removed with Jetson
+     * kexec boot (#1252).
      */
     memset(&cmd, 0, sizeof(cmd));
     cmd.param_lo = (uint32_t)(d->input_ctx_phys & 0xFFFFFFFFu);
     cmd.param_hi = (uint32_t)(d->input_ctx_phys >> 32);
-    /* control DW, bit 9 = BSR (Block Set Address Request).
-     *
-     * Keep BSR=1 here. The BSR=0 experiment was worse on nano-2: the
-     * HC's internal SET_ADDRESS failed immediately with cc=4, while
-     * BSR=1 gets far enough to exercise software-driven EP0 traffic.
-     */
-    uint8_t inherited_addr = 0;
-    bool fullspeed_addr3_probe = false;
-    if (xhci_probe_fullspeed_addr3 &&
-        d->root_port == 7 &&
-        dev->route_string == 0) {
-        /*
-         * Diagnostic probe: the always-present full-speed Bluetooth path
-         * on nano-2 hangs off root port 7 in Linux. Key the retained-
-         * address test off that port directly so the probe can't silently
-         * disappear if dev->speed bookkeeping changes while we are still
-         * narrowing the inherited-address hypothesis.
-         */
-        inherited_addr = 3;
-        fullspeed_addr3_probe = true;
-        xhci_probe_fullspeed_addr3 = false;
-    }
-    if (fullspeed_addr3_probe) {
-        INFO("xhci: forcing retained full-speed address 3 probe on root_port=%u speed=%u route=0x%x",
-             (unsigned)d->root_port,
-             (unsigned)dev->speed,
-             (unsigned)dev->route_string);
-    }
-    /*
-     * UEFI-direct (#1084): SLM-OS powered the controller up itself, so
-     * every device on the bus is freshly reset and in the Default
-     * state. Use the standard xHCI flow (§4.3.4): ADDRESS_DEVICE with
-     * BSR=0 lets the controller send SET_ADDRESS, and usb_core is told
-     * the assigned address so it does not send its own SET_ADDRESS
-     * control transfer (which an xHC must never see). The BSR=1 path
-     * and its retained-address probes below exist for devices Linux
-     * enumerated before kexec.
-     */
-    bool cold_address = boot_source_is_uefi();
     cmd.control  = XHCI_TRB_TYPE(XHCI_TRB_CMD_ADDRESS_DEVICE) |
-                   (cold_address ? 0u : (1u << 9)) |
                    ((uint32_t)slot << XHCI_TRB_SLOT_SHIFT);
     if (xhci_cmd_submit_and_wait(&cmd, &cc, NULL, 1000) != 0 ||
         cc != XHCI_CC_SUCCESS) {
-        WARN("xhci: ADDRESS_DEVICE(BSR=%u) cc=%u", cold_address ? 0u : 1u, cc);
+        WARN("xhci: ADDRESS_DEVICE(BSR=0) cc=%u", cc);
         goto err_slot;
     }
-    if (cold_address) {
-        uint32_t dw3 = *xhci_dev_slot_dw(d->dev_ctx, 3);
-        dev->address = (uint8_t)(dw3 & XHCI_SLOT_DW3_ADDR_MASK);
-        dev->state = USB_STATE_ADDRESS;
-        INFO("xhci: slot %u addressed (speed=%u, port=%u, BSR=0, address %u)",
-             slot, (unsigned)dev->speed, d->root_port, (unsigned)dev->address);
-        xhci_log_devctx_snapshot(d, "post-address");
-        dev->hcd_private = d;
-        return 0;
-    }
-    INFO("xhci: slot %u addressed (speed=%u, port=%u, BSR=1)",
-         slot, (unsigned)dev->speed, d->root_port);
-    if (inherited_addr != 0) {
-        xhci_patch_inherited_address(d, inherited_addr);
-    }
-    if (xhci_probe_highspeed_eval_addr1 &&
-        dev->route_string == 0 &&
-        dev->speed == USB_SPEED_HIGH &&
-        d->root_port == 6) {
-        xhci_probe_highspeed_eval_addr1 = false;
-        INFO("xhci: probing retained high-speed address 1 on root_port=%u",
-             (unsigned)d->root_port);
-        xhci_probe_eval_slot_address(d, 1);
-    }
+    uint32_t dw3 = *xhci_dev_slot_dw(d->dev_ctx, 3);
+    dev->address = (uint8_t)(dw3 & XHCI_SLOT_DW3_ADDR_MASK);
+    dev->state = USB_STATE_ADDRESS;
+    INFO("xhci: slot %u addressed (speed=%u, port=%u, BSR=0, address %u)",
+         slot, (unsigned)dev->speed, d->root_port, (unsigned)dev->address);
     xhci_log_devctx_snapshot(d, "post-address");
-
     dev->hcd_private = d;
     return 0;
 
@@ -2313,11 +1323,6 @@ void xhci_hcd_device_close(struct usb_device *dev)
     }
 
     if (d->slot_id != 0) {
-        if (d->adopted_inherited) {
-            INFO("xhci: preserving adopted inherited slot %u across device_close for inspection",
-                 (unsigned)d->slot_id);
-            return;
-        }
         struct xhci_trb cmd = {0};
         uint8_t cc = 0;
         cmd.control = XHCI_TRB_TYPE(XHCI_TRB_CMD_DISABLE_SLOT) |
@@ -2450,24 +1455,22 @@ int xhci_hcd_endpoint_configure(struct usb_device *dev,
     unsigned max_dci = dci;
     bool batch_all = false;
 
-    if (!d->adopted_inherited) {
-        bool any_non_ep0_configured = false;
-        unsigned valid_non_ep0 = 0;
-        for (unsigned i = 0; i < USB_MAX_ENDPOINTS_PER_DEV; i++) {
-            if (!dev->endpoints[i].valid) {
-                continue;
-            }
-            unsigned ep_dci = xhci_dci_ep(dev->endpoints[i].address);
-            if (ep_dci < 2 || ep_dci > 31) {
-                continue;
-            }
-            valid_non_ep0++;
-            if (d->ep_rings[ep_dci] != NULL) {
-                any_non_ep0_configured = true;
-            }
+    bool any_non_ep0_configured = false;
+    unsigned valid_non_ep0 = 0;
+    for (unsigned i = 0; i < USB_MAX_ENDPOINTS_PER_DEV; i++) {
+        if (!dev->endpoints[i].valid) {
+            continue;
         }
-        batch_all = !any_non_ep0_configured && valid_non_ep0 > 1;
+        unsigned ep_dci = xhci_dci_ep(dev->endpoints[i].address);
+        if (ep_dci < 2 || ep_dci > 31) {
+            continue;
+        }
+        valid_non_ep0++;
+        if (d->ep_rings[ep_dci] != NULL) {
+            any_non_ep0_configured = true;
+        }
     }
+    batch_all = !any_non_ep0_configured && valid_non_ep0 > 1;
 
     if (batch_all) {
         for (unsigned i = 0; i < USB_MAX_ENDPOINTS_PER_DEV; i++) {
@@ -2553,29 +1556,25 @@ int xhci_hcd_endpoint_configure(struct usb_device *dev,
     *s0 = (*s0 & ~XHCI_SLOT_DW0_CTXENT_MASK) |
           ((uint32_t)max_dci << XHCI_SLOT_DW0_CTXENT_SHIFT);
     if (dev->state >= USB_STATE_ADDRESS && dev->address != 0) {
-        uint32_t slot_state = d->adopted_inherited
-                              ? ((dev->state == USB_STATE_CONFIGURED) ? 3U : 2U)
-                              : 2U;
-        if (!d->adopted_inherited) {
-            uint32_t old_addr = *s3 & XHCI_SLOT_DW3_ADDR_MASK;
-            uint32_t old_state = (*s3 & XHCI_SLOT_DW3_STATE_MASK) >>
-                                 XHCI_SLOT_DW3_STATE_SHIFT;
-            if (old_addr != dev->address || old_state != slot_state) {
-                INFO("xhci: patching fresh slot %u configure ctx addr/state "
-                     "(addr %u->%u state %u->%u ep=0x%02x)",
-                     (unsigned)d->slot_id,
-                     (unsigned)old_addr,
-                     (unsigned)dev->address,
-                     (unsigned)old_state,
-                     (unsigned)slot_state,
-                     (unsigned)ep->address);
-            }
+        uint32_t slot_state = 2U;
+        uint32_t old_addr = *s3 & XHCI_SLOT_DW3_ADDR_MASK;
+        uint32_t old_state = (*s3 & XHCI_SLOT_DW3_STATE_MASK) >>
+                             XHCI_SLOT_DW3_STATE_SHIFT;
+        if (old_addr != dev->address || old_state != slot_state) {
+            INFO("xhci: patching fresh slot %u configure ctx addr/state "
+                 "(addr %u->%u state %u->%u ep=0x%02x)",
+                 (unsigned)d->slot_id,
+                 (unsigned)old_addr,
+                 (unsigned)dev->address,
+                 (unsigned)old_state,
+                 (unsigned)slot_state,
+                 (unsigned)ep->address);
         }
         *s3 = (*s3 & ~XHCI_SLOT_DW3_ADDR_MASK) |
               ((uint32_t)dev->address & XHCI_SLOT_DW3_ADDR_MASK);
         *s3 = (*s3 & ~XHCI_SLOT_DW3_STATE_MASK) |
               (slot_state << XHCI_SLOT_DW3_STATE_SHIFT);
-        if (d->dev_ctx != NULL && !d->adopted_inherited) {
+        if (d->dev_ctx != NULL) {
             uint32_t *live_s3 = xhci_dev_slot_dw(d->dev_ctx, 3);
             *live_s3 = (*live_s3 & ~XHCI_SLOT_DW3_ADDR_MASK) |
                        ((uint32_t)dev->address & XHCI_SLOT_DW3_ADDR_MASK);

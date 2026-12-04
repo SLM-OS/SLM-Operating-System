@@ -87,7 +87,6 @@ static bool xhci_verbose_ctrl_logs = false;
 /* Fresh routed child slots need one deferred NO_OP after the first short
  * device-descriptor completion or later command/control progress stalls. */
 static bool xhci_child_post_short_noop = true;
-static bool xhci_probe_soft_complete_first_child_set_address = true;
 struct xhci_ctrl_diag xhci_last_ctrl_diag;
 
 static struct xhci_urb_slot *xhci_urb_slot_alloc(void)
@@ -238,7 +237,6 @@ static void xhci_diag_record_control_submit(const struct usb_urb *urb,
 
     memset(&xhci_last_ctrl_diag, 0, sizeof(xhci_last_ctrl_diag));
     xhci_last_ctrl_diag.valid         = true;
-    xhci_last_ctrl_diag.adopted       = d->adopted_inherited;
     xhci_last_ctrl_diag.slot_id       = d->slot_id;
     xhci_last_ctrl_diag.dci           = (uint8_t)slot->dci;
     xhci_last_ctrl_diag.request       = urb->setup.bRequest;
@@ -303,40 +301,6 @@ static void xhci_diag_record_control_timeout(struct usb_urb *urb,
     xhci_last_ctrl_diag.timed_out = true;
     xhci_last_ctrl_diag.status = USB_URB_TIMEOUT;
     xhci_last_ctrl_diag.trb_phys = slot->last_trb_phys;
-}
-
-static void xhci_diag_record_control_software_complete(const struct usb_urb *urb,
-                                                       const struct xhci_device *d,
-                                                       const struct xhci_ring *r)
-{
-    if (urb == NULL || d == NULL || r == NULL ||
-        urb->transfer_type != USB_XFER_CONTROL) {
-        return;
-    }
-
-    memset(&xhci_last_ctrl_diag, 0, sizeof(xhci_last_ctrl_diag));
-    xhci_last_ctrl_diag.valid        = true;
-    xhci_last_ctrl_diag.adopted      = d->adopted_inherited;
-    xhci_last_ctrl_diag.completed    = true;
-    xhci_last_ctrl_diag.timed_out    = false;
-    xhci_last_ctrl_diag.slot_id      = d->slot_id;
-    xhci_last_ctrl_diag.dci          = XHCI_DCI_EP0;
-    xhci_last_ctrl_diag.request      = urb->setup.bRequest;
-    xhci_last_ctrl_diag.request_type = urb->setup.bmRequestType;
-    xhci_last_ctrl_diag.stage        = 3; /* synthesize success at Status Stage */
-    xhci_last_ctrl_diag.cc           = XHCI_CC_SUCCESS;
-    xhci_last_ctrl_diag.value        = urb->setup.wValue;
-    xhci_last_ctrl_diag.index        = urb->setup.wIndex;
-    xhci_last_ctrl_diag.length       = urb->setup.wLength;
-    xhci_last_ctrl_diag.status       = USB_URB_OK;
-    xhci_last_ctrl_diag.actual       = 0;
-    xhci_last_ctrl_diag.residual     = 0;
-    xhci_last_ctrl_diag.trb_phys     = 0;
-    xhci_last_ctrl_diag.next_trb_phys = r->phys +
-                                        (uintptr_t)r->enqueue *
-                                        sizeof(struct xhci_trb);
-    xhci_last_ctrl_diag.enqueue      = r->enqueue;
-    xhci_last_ctrl_diag.pcs          = r->cycle_state;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -453,10 +417,9 @@ static void xhci_log_post_short_control_state(const struct usb_urb *urb,
         ring_ctrl = r->trbs[r->enqueue].control;
     }
 
-    INFO("xhci: post-short ctrl slot=%u dci=%u adopted=%u next=0x%lx enqueue=%u pcs=%u "
+    INFO("xhci: post-short ctrl slot=%u dci=%u next=0x%lx enqueue=%u pcs=%u "
          "first=0x%lx data=0x%lx last=0x%lx ctrl=0x%08x",
          (unsigned)d->slot_id, (unsigned)slot->dci,
-         (unsigned)d->adopted_inherited,
          (unsigned long)next_trb_phys,
          (unsigned)r->enqueue, (unsigned)r->cycle_state,
          (unsigned long)slot->first_trb_phys,
@@ -494,91 +457,6 @@ static void xhci_log_post_short_control_state(const struct usb_urb *urb,
 
     xhci_dump_runtime_state_slot("post-short", d->slot_id);
 
-}
-
-static void xhci_log_adopted_submit_state(const struct usb_urb *urb,
-                                          const struct xhci_device *d,
-                                          const struct xhci_ring *r)
-{
-    if (!xhci_verbose_ctrl_logs ||
-        urb == NULL || d == NULL || r == NULL) {
-        return;
-    }
-    if (!d->adopted_inherited || urb->transfer_type != USB_XFER_CONTROL) {
-        return;
-    }
-
-    uintptr_t next_trb_phys = r->phys + (uintptr_t)r->enqueue * sizeof(struct xhci_trb);
-    uint32_t ring_ctrl = 0;
-    if (r->trbs != NULL && r->enqueue < r->num_trbs) {
-        ring_ctrl = r->trbs[r->enqueue].control;
-    }
-
-    INFO("xhci: adopted submit slot=%u addr=%u req=0x%02x len=%u next=0x%lx enqueue=%u pcs=%u ctrl=0x%08x",
-         (unsigned)d->slot_id,
-         (unsigned)urb->dev->address,
-         (unsigned)urb->setup.bRequest,
-         (unsigned)urb->setup.wLength,
-         (unsigned long)next_trb_phys,
-         (unsigned)r->enqueue,
-         (unsigned)r->cycle_state,
-         (unsigned)ring_ctrl);
-
-    xhci_dump_runtime_state_slot("pre-submit", d->slot_id);
-
-    if (d->dev_ctx != NULL) {
-        bool cz = xhci_caps_cached.ctx_64;
-        uint32_t slot0 = *xhci_dev_slot_dw(d->dev_ctx, 0);
-        uint32_t slot1 = *xhci_dev_slot_dw(d->dev_ctx, 1);
-        uint32_t slot3 = *xhci_dev_slot_dw(d->dev_ctx, 3);
-        uint32_t ep00  = *xhci_dev_ep_dw(d->dev_ctx, XHCI_DCI_EP0, 0, cz);
-        uint32_t ep01  = *xhci_dev_ep_dw(d->dev_ctx, XHCI_DCI_EP0, 1, cz);
-        uint32_t ep02  = *xhci_dev_ep_dw(d->dev_ctx, XHCI_DCI_EP0, 2, cz);
-        uint32_t ep03  = *xhci_dev_ep_dw(d->dev_ctx, XHCI_DCI_EP0, 3, cz);
-
-        INFO("xhci: adopted submit devctx slot route=0x%x speed=%u root=%u addr=%u state=%u "
-             "dw0=0x%08x dw1=0x%08x dw3=0x%08x",
-             (unsigned)(slot0 & XHCI_SLOT_DW0_ROUTE_MASK),
-             (unsigned)((slot0 & XHCI_SLOT_DW0_SPEED_MASK) >> XHCI_SLOT_DW0_SPEED_SHIFT),
-             (unsigned)((slot1 & XHCI_SLOT_DW1_ROOT_PORT_MASK) >> XHCI_SLOT_DW1_ROOT_PORT_SHIFT),
-             (unsigned)(slot3 & XHCI_SLOT_DW3_ADDR_MASK),
-             (unsigned)((slot3 & XHCI_SLOT_DW3_STATE_MASK) >> XHCI_SLOT_DW3_STATE_SHIFT),
-             (unsigned)slot0, (unsigned)slot1, (unsigned)slot3);
-        INFO("xhci: adopted submit devctx ep0 state=%u type=%u mps=%u tr=0x%lx dcs=%u "
-             "dw0=0x%08x dw1=0x%08x dw2=0x%08x dw3=0x%08x",
-             (unsigned)(ep00 & XHCI_EP_DW0_STATE_MASK),
-             (unsigned)((ep01 & XHCI_EP_DW1_EPTYPE_MASK) >> XHCI_EP_DW1_EPTYPE_SHIFT),
-             (unsigned)((ep01 & XHCI_EP_DW1_MAXPKT_MASK) >> XHCI_EP_DW1_MAXPKT_SHIFT),
-             (unsigned long)((((uint64_t)ep03) << 32) | (ep02 & ~0xFULL)),
-             (unsigned)(ep02 & 0x1U),
-             (unsigned)ep00, (unsigned)ep01, (unsigned)ep02, (unsigned)ep03);
-    }
-    if (d->adopted_inherited && d->slot_id == 3 &&
-        d->controller_devctx_phys != 0 && xhci_inherited_slot3_ctx_valid) {
-        INFO("xhci: adopted submit inherited-slot3 phys=0x%lx slot route=0x%x speed=%u root=%u addr=%u state=%u "
-             "dw0=0x%08x dw1=0x%08x dw3=0x%08x",
-             (unsigned long)d->controller_devctx_phys,
-             (unsigned)(xhci_inherited_slot3_slot_ctx_dw[0] & XHCI_SLOT_DW0_ROUTE_MASK),
-             (unsigned)((xhci_inherited_slot3_slot_ctx_dw[0] & XHCI_SLOT_DW0_SPEED_MASK) >> XHCI_SLOT_DW0_SPEED_SHIFT),
-             (unsigned)((xhci_inherited_slot3_slot_ctx_dw[1] & XHCI_SLOT_DW1_ROOT_PORT_MASK) >> XHCI_SLOT_DW1_ROOT_PORT_SHIFT),
-             (unsigned)(xhci_inherited_slot3_slot_ctx_dw[3] & XHCI_SLOT_DW3_ADDR_MASK),
-             (unsigned)((xhci_inherited_slot3_slot_ctx_dw[3] & XHCI_SLOT_DW3_STATE_MASK) >> XHCI_SLOT_DW3_STATE_SHIFT),
-             (unsigned)xhci_inherited_slot3_slot_ctx_dw[0],
-             (unsigned)xhci_inherited_slot3_slot_ctx_dw[1],
-             (unsigned)xhci_inherited_slot3_slot_ctx_dw[3]);
-        INFO("xhci: adopted submit inherited-slot3 ep0 state=%u type=%u mps=%u tr=0x%lx dcs=%u "
-             "dw0=0x%08x dw1=0x%08x dw2=0x%08x dw3=0x%08x",
-             (unsigned)(xhci_inherited_slot3_ep0_ctx_dw[0] & XHCI_EP_DW0_STATE_MASK),
-             (unsigned)((xhci_inherited_slot3_ep0_ctx_dw[1] & XHCI_EP_DW1_EPTYPE_MASK) >> XHCI_EP_DW1_EPTYPE_SHIFT),
-             (unsigned)((xhci_inherited_slot3_ep0_ctx_dw[1] & XHCI_EP_DW1_MAXPKT_MASK) >> XHCI_EP_DW1_MAXPKT_SHIFT),
-             (unsigned long)((((uint64_t)xhci_inherited_slot3_ep0_ctx_dw[3]) << 32) |
-                             (xhci_inherited_slot3_ep0_ctx_dw[2] & ~0xFULL)),
-             (unsigned)(xhci_inherited_slot3_ep0_ctx_dw[2] & 0x1U),
-             (unsigned)xhci_inherited_slot3_ep0_ctx_dw[0],
-             (unsigned)xhci_inherited_slot3_ep0_ctx_dw[1],
-             (unsigned)xhci_inherited_slot3_ep0_ctx_dw[2],
-             (unsigned)xhci_inherited_slot3_ep0_ctx_dw[3]);
-    }
 }
 
 /* TRB builders live in xhci_trb_build.h (shared with test_xhci_xfer.c). */
@@ -634,27 +512,6 @@ static int xhci_submit_control(struct usb_urb *urb, struct xhci_device *d)
         }
     }
 
-    if (xhci_probe_soft_complete_first_child_set_address &&
-        !has_data &&
-        urb->setup.bRequest == USB_REQ_SET_ADDRESS &&
-        !d->adopted_inherited &&
-        urb->dev->route_string != 0) {
-        xhci_probe_soft_complete_first_child_set_address = false;
-        INFO("xhci: probing software-completed child SET_ADDRESS value=%u "
-             "slot=%u route=0x%x root_port=%u",
-             (unsigned)urb->setup.wValue,
-             (unsigned)d->slot_id,
-             (unsigned)urb->dev->route_string,
-             (unsigned)d->root_port);
-        urb->status = USB_URB_OK;
-        urb->actual_length = 0;
-        xhci_diag_record_control_software_complete(urb, d, r);
-        if (urb->complete) {
-            urb->complete(urb);
-        }
-        return 0;
-    }
-
     struct xhci_urb_slot *slot = xhci_urb_slot_alloc();
     if (slot == NULL) {
         return -USB_URB_IO_ERROR;
@@ -685,8 +542,6 @@ static int xhci_submit_control(struct usb_urb *urb, struct xhci_device *d)
              (unsigned)has_data,
              (unsigned)data_in);
     }
-
-    xhci_log_adopted_submit_state(urb, d, r);
 
     xhci_prepare_first_control_transfer(urb, d);
 
@@ -885,7 +740,6 @@ void xhci_xfer_on_transfer_event(const struct xhci_trb *evt)
         trb_phys == slot->data_trb_phys) {
         struct xhci_device *d = (struct xhci_device *)urb->dev->hcd_private;
         if (d != NULL &&
-            !d->adopted_inherited &&
             urb->dev->route_string != 0) {
             xhci_child_post_short_noop = false;
             INFO("xhci: queueing child post-short NO_OP after event retirement "
@@ -932,19 +786,7 @@ int xhci_hcd_cancel_urb(struct usb_urb *urb)
         return 0;
     }
     if (urb->transfer_type == USB_XFER_CONTROL && urb->dev != NULL) {
-        struct xhci_device *d = (struct xhci_device *)urb->dev->hcd_private;
         xhci_diag_record_control_timeout(urb, slot);
-        if (d != NULL && d->adopted_inherited) {
-            INFO("xhci: cancel_urb on adopted control slot=%u req=0x%02x len=%u trb=0x%lx",
-                 (unsigned)d->slot_id,
-                 (unsigned)urb->setup.bRequest,
-                 (unsigned)urb->length,
-                 (unsigned long)slot->last_trb_phys);
-            if (xhci_verbose_ctrl_logs) {
-                xhci_dump_runtime_state_slot("cancel-adopted", d->slot_id);
-            }
-            xhci_dump_device_state();
-        }
     }
     urb->status       = USB_URB_CANCELLED;
     urb->hcd_private  = NULL;
