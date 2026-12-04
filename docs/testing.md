@@ -224,7 +224,8 @@ is read by hand.
 `LUA_32BITS`, so `slm.uptime_us()` wraps (#1124).
 
 Tests whose expected state depends on the boot path branch on it instead of
-assuming the kexec boot (#1231). `kernel/tests/test_boot_path.h`'s
+assuming one boot's state (#1231): a Jetson boots UEFI-direct, while QEMU,
+Pi 5 and x86-64 load the kernel directly. `kernel/tests/test_boot_path.h`'s
 `boot_expects_cold_channel()` is true on a Jetson UEFI-direct boot, where
 the cold GPU channel with the operator library attached must be up
 (`slm_prog_available()` is 1, and `slm launch` with `--gpu auto` or
