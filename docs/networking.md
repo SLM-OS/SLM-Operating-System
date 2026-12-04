@@ -1375,7 +1375,7 @@ reliability sweep (`labctl boot_test --count 10` with DHCP + ping).
 | Step | Status | Notes |
 |---|---|---|
 | 1-4 (capability probe, halt, ring allocation, NO_OP) | ✅ | Originally mothballed 2026-04-18; unblocked by PR #303 |
-| SMMU blocker | ✅ | PR #303 — `scripts/arm-smmu-noshutdown/` Linux kernel module suppresses arm-smmu's `.shutdown` callback and installs an identity IOMMU mapping for SLM-OS's NC region. Inherited SMMU state now usable across kexec (kexec-path history; module removed with ADR 0018) |
+| SMMU blocker | ✅ | PR #303 — a Linux kernel module (removed in #1252) suppressed arm-smmu's `.shutdown` callback and installed an identity IOMMU mapping for SLM-OS's NC region, so inherited SMMU state was usable across kexec (kexec-path history) |
 | 5 (port scan, slot addressing) | ✅ | PR #308 — `xhci_hcd_port_status`, `xhci_hcd_port_reset`, `xhci_hcd_device_open` with ENABLE_SLOT + ADDRESS_DEVICE(BSR=1), intercepted SET_ADDRESS |
 | 6 (control transfers) | ✅ | PR #308 — Setup / Data / Status Stage TRB builders + EP0 dispatch |
 | 7 (CONFIGURE_ENDPOINT + bulk) | ✅ | PR #308 — per-endpoint transfer-ring allocation, Normal TRB for bulk/interrupt |

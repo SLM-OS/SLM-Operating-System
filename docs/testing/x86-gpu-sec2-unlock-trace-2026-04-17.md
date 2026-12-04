@@ -229,7 +229,8 @@ only matters after SEC2 is actually accessible.
 ## 6. Recommended next steps
 
 1. **Implement Linux→SLM-OS kexec handoff** on test-pc, reusing the
-   Jetson `slmos-kexec` pattern. Preserve GPU power across the
+   Jetson kexec helper's pattern (that helper was removed in #1252).
+   Preserve GPU power across the
    transition. Validate SEC2 CPUCTL reads `0x20` from SLM-OS shell
    immediately after kexec — that alone unblocks E3.4 Booter Load.
 

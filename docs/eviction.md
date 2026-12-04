@@ -773,7 +773,7 @@ and 64-candidate decisions (`bench eviction-e2e --policy mlp`):
 
 **Hardware status (kexec path, history: removed in ADR 0018).** On 2026-10-29, jetson-nano-2 ran 10 power-cycled
 boots of the PR-6 kernel (`EVICTION_MODELS=ON`). Each boot staged the
-producer with `--preserve-for-kexec`, ran `slmos-kexec`, turned on
+producer on Linux, ran the Linux kexec helper (both removed in #1252), turned on
 `gpu use inference` + `gpu use eviction` + `eviction policy mlp`, and
 ran `bench eviction`. The producer's Linux-side self-check passed on
 every boot (|gpu − cpu| = 6e-8). After kexec:
@@ -788,8 +788,8 @@ every boot (|gpu − cpu| = 6e-8). After kexec:
 That is 1/10 end-to-end, and 1/9 given a successful inherit, well
 below the roughly 65% per-boot rate #844 records for channel inherit.
 
-A second 10-boot run the same day changed one variable: `slmos-kexec
---no-helper`, so the eviction producer was the only GPU channel
+A second 10-boot run the same day changed one variable: the kexec helper's
+`--no-helper` option, so the eviction producer was the only GPU channel
 preserved across kexec (the default also starts the MNIST and
 sched-MLP helpers). **8/10 boots served a GPU score**. The two
 failures were one FECS_ERROR_PENDING (`mb6=0x5a`) and one "GP_GET did

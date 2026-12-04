@@ -336,7 +336,7 @@ paths.
 > ADR 0018 removed the kexec path and its Linux helpers. The text below is
 > the original plan.
 
-The MNIST kexec-handoff bridge (`scripts/gpu-kernel-launch.c` + post-kexec
+The MNIST kexec-handoff bridge (a Linux launcher, removed in #1252, + post-kexec
 `nvgpu launch-kernel`, PR #376) is **already proven** end-to-end. We extend
 it from "single-op MNIST kernel chain" to "transformer layer dispatch":
 
@@ -589,7 +589,7 @@ Phase 5: `component run slm-runner` and the system becomes a chat service.
 | GGUF tooling | `host-tools/gguf-inspect/` | Host-only Rust binary for inspecting/repacking GGUF files (developer convenience). |
 | Tokenizer vocab | shipped inside the GGUF | No separate file. |
 | SASS kernel library (Path A) | `gpu/sass/qwen2/{tier1,tier2}/*.sass.bin` | Built pre-kexec on L4T, archived into the deployment image. Authored in CUDA C++ targeting `sm_87`: tier-1 kernels use `nvcuda::wmma` / `mma.sync` PTX for HMMA tensor-core tiles; tier-2 kernels use plain SIMT FP16 as graceful fallback. SASS extracted via `cuobjdump --dump-sass`. |
-| kexec-handoff schema bump | `kernel/include/gpu_handoff.h`, `scripts/gpu-kernel-launch.c` | `slm_gpu_handoff_v1` extends MNIST handoff. |
+| kexec-handoff schema bump | `kernel/include/gpu_handoff.h`, the Linux launcher (removed in #1252) | `slm_gpu_handoff_v1` extends MNIST handoff. |
 | Shell wiring | `kernel/src/slm_shell.c` | Calls `shell_register_command("slm load", ...)` etc. |
 | FFI surface additions | `kernel/include/slm_ffi.h`, `runtime/src/kernel_ffi.rs` | See "FFI Surface" below. |
 | CMake | `CMakeLists.txt` minor: register new C source | No new external libs. |
