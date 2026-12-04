@@ -1968,6 +1968,26 @@ uint32_t ga10b_build_launch_kernel_pushbuffer(uint32_t *pb,
     return GA10B_LAUNCH_KERNEL_PB_DWORDS;
 }
 
+/* WAIT_FOR_IDLE, ~/slmos-ref/mesa/mesa-clc7c0.h (NVC7C0_WAIT_FOR_IDLE). */
+#define NVC7C0_WAIT_FOR_IDLE                          0x0110u
+
+uint32_t ga10b_build_compute_drain_sema_release_pushbuffer(uint32_t *pb,
+                                                           uint64_t sem_gpu_va,
+                                                           uint32_t payload)
+{
+    /* The release itself goes after the SET_OBJECT pair and the two
+     * drain immediates; build it two dwords in, then move SET_OBJECT
+     * to the front and put the drain in its place. */
+    (void)ga10b_build_compute_sema_release_pushbuffer(pb + 2, sem_gpu_va,
+                                                      payload, 0u);
+    pb[0] = pb[2];
+    pb[1] = pb[3];
+    pb[2] = ga10b_hdr_immd(1, NVC7C0_WAIT_FOR_IDLE, 0);
+    pb[3] = ga10b_hdr_immd(1, NVC7C0_INVALIDATE_SHADER_CACHES,
+                           GA10B_SHADER_CACHES_DATA_FLUSH);
+    return GA10B_COMPUTE_DRAIN_SEMA_RELEASE_PB_DWORDS;
+}
+
 uint32_t ga10b_build_launch_kernel_with_sema_pushbuffer(uint32_t *pb,
                                                          uint64_t qmd_gpu_va,
                                                          uint64_t sem_gpu_va,
@@ -2956,14 +2976,14 @@ int ga10b_bringup_smoke_test_compute(struct ga10b_bringup *b)
  *
  * Each op's pushbuffer is a SEND_PCAS2_B-kicked dispatch only
  * (no per-op semaphore). The GPU's compute engine processes them
- * in order on subch 1. The trailing entry uses
- * NVC7C0_REPORT_SEMAPHORE with STRUCTURE_SIZE_ONE_WORD and the
- * default FLUSH_DISABLE=0, which (per Mesa NVK
- * `nvk_dispatch_signal_semaphore`) waits for the compute pipeline
- * to drain and flushes L2 → DRAM before the release write
- * becomes visible. So when the poll matches, every preceding
- * kernel has retired AND its outputs are in coherent DRAM —
- * exactly the synchronization Bug C / #596 was missing.
+ * in order on subch 1. The trailing entry is WAIT_FOR_IDLE, a shader
+ * data-cache flush and then NVC7C0_REPORT_SEMAPHORE (STRUCTURE_SIZE_ONE_WORD,
+ * FLUSH_DISABLE=0): ga10b_build_compute_drain_sema_release_pushbuffer.
+ * The release alone does not wait for launched grids on GA10B (#1145:
+ * it fired with GR busy, and outputs were read before they were
+ * written). So when the poll matches, every preceding kernel has
+ * retired and its stores are in L2; the caller's L2 evict moves them
+ * to DRAM.
  *
  * Failure mode: a poll timeout means somewhere in the chain
  * stalled — but unlike the per-op path, we lose per-op error
@@ -3078,8 +3098,11 @@ int ga10b_dispatch_v7_pipeline_inline(struct ga10b_bringup *b,
         GA10B_LAUNCH_KERNEL_PB_DWORDS * 4u;          /* 56 */
     uint32_t pb_sema_bytes =
         GA10B_COMPUTE_SEMA_RELEASE_PB_DWORDS * 4u;   /* 48 */
+    uint32_t pb_post_sema_bytes =
+        GA10B_COMPUTE_DRAIN_SEMA_RELEASE_PB_DWORDS * 4u;   /* 56 */
     uint64_t total_pb_bytes =
-        (uint64_t)n * pb_kernel_bytes + 2u * (uint64_t)pb_sema_bytes;
+        (uint64_t)n * pb_kernel_bytes + (uint64_t)pb_sema_bytes +
+        (uint64_t)pb_post_sema_bytes;
     if (total_pb_bytes > g_handoff.pushbuf_size) {
         uart_printf("[GA10B-P8-v7] %llu pushbuf bytes "
                     "(%u pre-sema + %lu ops × %u + %u post-sema) "
@@ -3088,7 +3111,7 @@ int ga10b_dispatch_v7_pipeline_inline(struct ga10b_bringup *b,
                     (unsigned)pb_sema_bytes,
                     (unsigned long)n,
                     (unsigned)pb_kernel_bytes,
-                    (unsigned)pb_sema_bytes,
+                    (unsigned)pb_post_sema_bytes,
                     (unsigned long)g_handoff.pushbuf_size);
         b->last_error_phase = 8;
         return -1;
@@ -3314,21 +3337,24 @@ int ga10b_dispatch_v7_pipeline_inline(struct ga10b_bringup *b,
                   (unsigned long)gp_idx);
     }
 
-    /* Phase 2: queue the trailing COMPUTE_B REPORT_SEMAPHORE
-     * entry. This fires AFTER all N preceding kernel dispatches
-     * drain (FLUSH_DISABLE=0 + STRUCTURE_SIZE_ONE_WORD on the
-     * REPORT_SEMAPHORE_EXECUTE method) so its release write is
-     * the unambiguous "all kernels done, all outputs in DRAM"
-     * signal. */
+    /* Phase 2: queue the trailing COMPUTE_B semaphore release, with
+     * WAIT_FOR_IDLE and a shader data-cache flush in front of it. The
+     * release alone (FLUSH_DISABLE=0) does not wait for launched grids:
+     * it fired with NV_PGRAPH_STATUS busy on every measured dispatch,
+     * and an operator-library op after a GPU program read its output
+     * buffer's prefill (#1145, #1338, #1292; numbers at
+     * ga10b_build_compute_drain_sema_release_pushbuffer). With the
+     * drain, the release write means "all N kernels finished and their
+     * stores reached L2"; a caller that reads outputs from the CPU still
+     * evicts L2 first (slm_oplib_dispatch runs ga10b_l2_evict_sysmem). */
     uint64_t pb_sema_phys =
         kernel_pb_base_phys + (uint64_t)n * pb_kernel_bytes;
     uint64_t pb_sema_gpu_va =
         kernel_pb_base_gpu_va + (uint64_t)n * pb_kernel_bytes;
     uint32_t *pb_sema_cpu = (uint32_t *)(uintptr_t)pb_sema_phys;
     uint32_t sema_pb_dwords =
-        ga10b_build_compute_sema_release_pushbuffer(
-            pb_sema_cpu, sema_gpu_va, GA10B_SEMA_RELEASE_PAYLOAD,
-            /* flags */ 0u);
+        ga10b_build_compute_drain_sema_release_pushbuffer(
+            pb_sema_cpu, sema_gpu_va, GA10B_SEMA_RELEASE_PAYLOAD);
 
     uint32_t s_e0 = (uint32_t)(pb_sema_gpu_va & 0xFFFFFFFCu);
     uint32_t s_e1 = (uint32_t)((pb_sema_gpu_va >> 32) & 0xFFu) |
@@ -3793,11 +3819,13 @@ int ga10b_bringup_launch_kernel(struct ga10b_bringup *b)
             /* Use the channel's semaphore as the per-op completion
              * signal instead of polling a value cell of the kernel's
              * output. AMPERE_COMPUTE_B's REPORT_SEMAPHORE_EXECUTE
-             * with OP=RELEASE waits for the kernel to drain and
-             * flushes L2 → DRAM before writing the semaphore — so
+             * with OP=RELEASE was taken to wait for the kernel to drain and
+             * flush L2 → DRAM before writing the semaphore — so
              * polling it gives a real "all output is in DRAM"
              * signal. Fixes both #372 (sentinel-zero deadlock) and
-             * #390 (Conv1 truncation past 4 KB).
+             * #390 (Conv1 truncation past 4 KB). On GA10B the release
+             * does not in fact wait for the grid (#1145; this pre-v7
+             * path is unchanged and tracked in #1344).
              *
              * GA10B_SEMA_PAGE_OFFSET (header) documents why the
              * per-op sema sits 2 KB into the channel-semaphore page:
@@ -4024,7 +4052,7 @@ int ga10b_bringup_read_pipeline_output(struct ga10b_bringup *b,
     if (last_output_phys == 0u) return -1;
 
     /* Post-dispatch L2 evict — load-bearing for #715. The trailing
-     * COMPUTE_SEMA_RELEASE entry in the dispatch fires with
+     * semaphore release (after WAIT_FOR_IDLE, #1145) fires with
      * FLUSH_DISABLE=0, which is supposed to flush GPU writes through to
      * sysmem before the sema release — but on GA10B silicon, hardware
      * verification showed output reads still return stale data without

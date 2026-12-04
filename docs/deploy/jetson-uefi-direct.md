@@ -998,6 +998,37 @@ harness agree; only the board tests the GPU kernels. Regenerate the fixture only
 when the reference itself moves: `scripts/tools/slm-gen-goldens.py --only
 real-model --llama-cpp <dir> --model <gguf>`.
 
+### GPU program against the CPU path: `slm outcheck` (#1145)
+
+`slm golden` compares the GPU program with a fixed reference, teacher-forced.
+`slm outcheck <handle>` checks free-running output on the production image:
+it greedy-decodes the fixed prompt `The capital of France is Paris. The
+capital of Germany is` for 16 tokens, once on the GPU program and once on the
+pure CPU path (`--gpu cpu`), on the same boot, and compares the token streams.
+
+```
+slmos> slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slmos> slm outcheck 0
+```
+
+It prints both streams with their text, the CPU top-2 logit margin at every
+step, and a verdict:
+
+| Verdict | Meaning |
+|---|---|
+| `PASS (identical)` | The two streams are the same |
+| `PASS (near-tie)` | They first differ at step k, and the CPU top-2 margin at k is under 0.2 |
+| `FAIL` | They first differ at a step whose CPU margin is 0.2 or more (the command returns -1) |
+
+The 0.2 threshold is twice `slm golden`'s per-logit tolerance (0.1): two
+logits that are each within 0.1 of the exact value can swap order only when
+their exact gap is under 0.2, so a divergence there is FP16 rounding, not a
+wrong result. A larger gap means the GPU program produced a different token
+than any rounding allows. The verb needs the GPU program, so it runs after a
+UEFI-direct boot only; it takes about a minute (the CPU path dominates).
+Source: `runtime/src/slm/output_check.rs`, `kernel/src/slm_shell.c`
+(`slm_outcheck`).
+
 ## Findings
 
 These are the causes found while making the path work, recorded so the

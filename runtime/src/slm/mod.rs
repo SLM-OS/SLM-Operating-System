@@ -15,6 +15,7 @@ pub mod golden;
 pub mod kv_cache;
 #[cfg(test)]
 pub mod numerics_probe;
+pub mod output_check;
 pub mod registry;
 pub mod sampler;
 #[cfg(test)]
