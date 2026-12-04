@@ -110,7 +110,9 @@ original text stays.
   and report them separately. Pass: exit 0 on every integrated boot, with
   the named intermittents #1262 and #1284 counted as in Phase 2's C1
   (allowed, reported). `path=program` on every boot (the suite's launch
-  path lines).
+  path lines). On every integrated boot also record the line
+  `boot-entry: boot source 2 (...), jetson build 1` (D5's running-boot
+  assertion on a UEFI boot; P3 critic F1).
 - **(b) jetson-nano-2 boot_test** of the integrated production image:
   20/20 to `slmos>` (seven calls of at most 3). For this cell the image
   must be the power-on default: use the replacing deploy (`SLMOS.efi` with

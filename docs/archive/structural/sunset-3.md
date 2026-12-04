@@ -17,11 +17,11 @@ blind, one per component, at most 4 rounds each.
 
 | Component | State | Critic round | Cells passed / failed | Open fixes |
 |---|---|---|---|---|
-| P1 ADR | built (`38c69a9d`, ADR 0010 links repointed); re-check against P2's final head, then critic | 0 | - | - |
-| P2 kernel + runtime | building (early push `24a87a5a`) | 0 | - | - |
-| P3 tests | built (`e826416c`); critic waits for P2's final head | 0 | - | - |
-| P4 scripts, tooling, CI | round 1 FAIL (P4.3); fixing round 2 | 1 | 5 / 1 | F3 comment, F4 kexec wording; P4.3 hits reassigned, re-check on integration |
-| P5 docs | built (`fa53c82e`); critic waits for P2's final head | 0 | - | P6 (g) cells pending |
+| P1 ADR | round 2 built (`78f58ea0`); waits for P2 round 2 to re-check, then critic r2 | 1 | 2 / 2 | 3 code-dependent items |
+| P2 kernel + runtime | round 1 FAIL (P2.1, P2.4, P2.7); fixing round 2 | 1 | 5 / 3 | QMD-pool block, sema builder, ~40 residue lines, dead kexec-only code |
+| P3 tests | round 1 FAIL (P3.2); round 2 restacks on P2 as `kexec-sunset/p3-tests-r2` | 1 | 5 / 1 | no-pool arm test, comments |
+| P4 scripts, tooling, CI | **PASS** round 2 (`1844aea4`); 3 checks deferred to integration | 2 | 6 / 0 | - |
+| P5 docs | round 2 built (`e7afb8b6`); critic round 2 running | 2 | r1: 1 / 4 | - |
 | Integration | not started | - | - | - |
 | P6 hardware | not started | - | - | - |
 | Integration critic | not started | - | - | - |
@@ -95,6 +95,59 @@ P4.3 is re-checked on the integration tree. Findings:
 - F6: for the integration critic.
 - F7: superseded.
 - F8: pre-existing, not acted on.
+
+### P1 round 1 (`70767175`, critic `critic/P1-r1.md`)
+
+Passed: P1.1, P1.4. Failed: P1.2 (code decisions the ADR doesn't state:
+three Jetson-only `boot_source_is_uefi()` checks, kept kexec mitigations,
+the xHCI port-pick gate, runtime parser deletions, `gpu_handoff.h`, the
+remaining `nvgpu` verbs, `JETSON_REBOOT_CHECKPOINT`) and P1.3 (five statements
+the code contradicts). Orchestrator rulings: P2 deletes the three Jetson-only
+checks, `JETSON_REBOOT_CHECKPOINT` and the `nvgpu run` verb (so the ADR's
+"nothing before the refusal / no PSCI" holds). P1 states the rest, adds
+dated notes to ADRs 0002, 0003, 0006 and 0011, and records the console
+lines that no longer print. ADR 0018 is reserved on #1252 (comment
+7410950465).
+
+### P5 round 1 (`ab44def7`, critic `critic/P5-r1.md`)
+
+Passed: P5.1. P5.6 pending (after P6). Failed: P5.2 (live claims that missed
+the grep), P5.3 (refusal placement, `nvgpu run`, a renamed heading; not
+checked against P2), P5.4 (49 deleted-script references in banner docs),
+P5.5 (unmarked kexec figures). Orchestrator ruling on banners: a history
+banner is not enough for a doc that is current or cited as current. Pure
+records move to `docs/archive/`; live docs are edited. Every kexec-measured
+Jetson figure is either marked `P6(g) pending` or labelled dated history
+that nothing compares against, and the context-switch baseline is
+re-measured by P6.
+
+### P4 round 2 (`1844aea4`, critic `critic/P4-r2.md`): PASS
+
+All cells pass (CI run 47327397727, 121/121). Deferred to integration:
+P4.3 over the whole tree, the Makefile REBOOT_ON_NOOP lines, Makefile:1181
+inside the deleted `test-ga10b-ce` block, and the slmos-review rule's
+forward references.
+
+### P2 round 1 (`daa54b58`, critic `critic/P2-r1.md`)
+
+No functional defect; every build and suite passes. Failed: P2.1 (the
+`oplib_dispatch.c` QMD-pool block left with no reason), P2.4 (a false comment
+and an orphaned semaphore builder from the #1344 removal), P2.7 (about 40
+residue rows called history that are present-tense kexec claims, and two
+panic strings). Orchestrator rulings for round 2: also delete the
+kexec-only v3/v4 single-shot path, the three always-false xHCI flags, the
+three Jetson-only non-UEFI arms, `JETSON_REBOOT_CHECKPOINT`, the `nvgpu run`
+verb and the `*_KEXEC` aliases, and make `check-jetson-entry-order` reject
+any statement before the refusal outside an allowlist.
+
+### P3 round 1 (`e826416c`, critic `critic/P3-r1.md`)
+
+Failed: P3.2, because a deleted runtime test's last assertion covered an arm
+that is still live (no-pool, no-program). Ruling: P3 restacks its work on
+P2's round-2 head as a new branch `kexec-sunset/p3-tests-r2` (no
+force-push), and resolves the shared test files in P2's favour. The D5
+running-boot evidence on UEFI comes from P6 (a)'s `boot-entry: boot source
+2` line, not a QEMU UEFI suite.
 
 ## Dissent
 
