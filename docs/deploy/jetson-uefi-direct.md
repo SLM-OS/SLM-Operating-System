@@ -5,9 +5,13 @@ application, with no Linux in the boot chain (#26). This guide covers
 how the hand-off works, the one-time board setup, the build-deploy-test
 loop, and what does and does not work after a UEFI-direct boot.
 
-The kexec-from-Linux path ([`jetson-kexec.md`](jetson-kexec.md)) remains
-available. Both paths boot the same `slmos` build: kexec loads
-`slmos.elf`; UEFI loads `slmos.bin`.
+UEFI-direct is the only way SLM-OS boots on Jetson (ADR 0018,
+[`0018-jetson-uefi-direct-only.md`](../adr/0018-jetson-uefi-direct-only.md),
+#1252). A Jetson boot that does not come through the EFI stub, for example
+a kexec from Linux, prints `unsupported entry: Jetson boots UEFI-direct
+only (boot source: direct load); halting` right after the banner and
+halts. The kexec path that preceded it is recorded in
+[`docs/archive/setup/jetson-kexec.md`](../archive/setup/jetson-kexec.md).
 
 **Status (2026-11-03):** boots to the `slmos>` shell 10/10 on
 jetson-nano-2 (UEFI 36.4.7), and 10/10 on jetson-nano-1 with the
@@ -25,7 +29,7 @@ UEFI-direct boots completed the bring-up and returned the expected
 MNIST result on the GPU, and `slm.model_infer_file` classifies the ten
 MNIST test digits correctly on the GPU. The scheduler MLP, the eviction
 Q-net and the operator library (SLM per-op kernels) run on the same
-channel (#1092); none of the Linux GPU helpers is needed.
+channel (#1092).
 
 **Status (2026-11-30):** the onboard RJ45 works after a UEFI-direct boot
 (#25): SLM-OS brings PCIe C8 up from cold and drives the RTL8168 as
@@ -41,8 +45,9 @@ jetson-nano-2 now boots UEFI-direct SLM-OS by default
 UEFI (EL2, E2H=0, MMU on)
   │  loads slmos.bin (PE32+) at an address of its choosing
   ▼
-boot.S real_start ── x1 = EFI system table? ──no──► kexec / -kernel path
-  │ yes
+boot.S real_start ── x1 = EFI system table? ──no──► direct-load path
+  │ yes                                             (QEMU -kernel; on Jetson
+  │                                                  kernel_main refuses it)
   ▼
 efi_stub_entry()                                  (MMU on, ConOut alive)
   1. find the DTB in the EFI configuration table;
@@ -96,8 +101,8 @@ Design decisions:
 - **Relocate to the link address instead of adding a `.reloc` section.**
   The kernel is linked to run with PA == link address (`0x80000000` on
   Jetson); linker symbols, function-pointer tables, `smp_boot.S`
-  literals and the identity-mapped page tables all assume it, and the
-  kexec path provides exactly that. Applying PE base relocations would
+  literals and the identity-mapped page tables all assume it (a direct
+  ELF load provides exactly that). Applying PE base relocations would
   still leave the kernel at a different physical address than every one
   of those assumptions. Copying the image restores the invariant for the
   whole kernel at once. Jetson UEFI never grants `0x80000000` to the PE
@@ -119,12 +124,15 @@ Design decisions:
   the MMU is switched off in assembly that touches no stack. See
   [Findings](#findings) for why the previous set/way approach failed.
 - **Boot source.** `slmos_boot_source` (`kernel/include/boot_source.h`)
-  tells drivers whether Linux initialised the hardware first. It lives in
-  `.data` so the value written by the stub survives the copy and the BSS
-  clear.
+  records whether the EFI stub ran (`BOOT_SOURCE_UEFI`) or the image was
+  loaded directly (`BOOT_SOURCE_DIRECT`: QEMU `-kernel`, the Pi 5
+  firmware, x86-64 Multiboot2). On Jetson, `kernel_main` refuses
+  anything but `BOOT_SOURCE_UEFI` through `boot_entry_supported()`
+  before `dtb_parse` (ADR 0018; `make check-jetson-entry-order` keeps the
+  call between `uart_init()` and `dtb_parse`). It lives in `.data` so
+  the value written by the stub survives the copy and the BSS clear.
 - **Boot entropy (#1308).** The firmware DTB has no `/chosen/rng-seed` or
-  `kaslr-seed` (kexec-tools writes an 8-byte `kaslr-seed` on the kexec
-  path), so the stub asks the firmware's EFI_RNG_PROTOCOL for 32 bytes
+  `kaslr-seed`, so the stub asks the firmware's EFI_RNG_PROTOCOL for 32 bytes
   before ExitBootServices and leaves them in `slmos_boot_entropy`
   (`kernel/include/boot_entropy.h`); `rng_init` absorbs and wipes them.
   A `.data` record, not a DTB property: the stub only reads the
@@ -243,12 +251,15 @@ starting from a USB Force Recovery flash. The steps, in order:
    then the same with `B_secure-os`. The RCM cold boot at the end of a
    flash does not re-sample the strap, so power-cycle the board (with
    the strap still closed) between the two. Verify with a
-   `COOP_PREEMPT=OFF` build (the default): `timdiag`'s
-   `timer_handler_count` must advance.
-4. **Install the SLM-OS extras** on the microSD install
-   ([`jetson-kexec.md`](jetson-kexec.md#slm-os-extras-on-the-development-install),
-   [`jetson-helper-setup.md`](jetson-helper-setup.md),
-   `tools/nvgpu-patches/README.md`) and check a kexec boot.
+   `COOP_PREEMPT=OFF` build (the default) once SLM-OS boots (step 7):
+   `timdiag`'s `timer_handler_count` must advance.
+4. **Make the microSD install the deploy host.**
+   `scripts/jetson-uefi-deploy.sh` runs everything over SSH as root, so
+   the install needs root SSH login (key or the lab password), its
+   address recorded in labctl, and `efibootmgr` and `fsck.vfat`
+   (`dosfstools`); `nvme` (`nvme-cli`) is used for the drive cache flush
+   when present. Nothing else from SLM-OS is installed on Linux: no
+   kernel module, helper or patched driver.
 5. **Make the NVMe.** Partition it as `APP` (ext4) plus a 512 MiB
    `SLMOS-ESP` (`sgdisk -o -n 1:2048:-512M -c 1:APP -n 2:0:0 -t 2:EF00
    -c 2:SLMOS-ESP`), copy the running rootfs
@@ -266,7 +277,17 @@ starting from a USB Force Recovery flash. The steps, in order:
    microSD. Also leave a copy at `\EFI\L4T\l4t.efi` on the same ESP:
    it is what the UEFI Shell recovery path in
    [Troubleshooting](#troubleshooting) runs.
-7. Deploy SLM-OS with `scripts/jetson-uefi-deploy.sh` as below.
+7. **Deploy SLM-OS and check the provisioning.** Deploy with
+   `scripts/jetson-uefi-deploy.sh` as below (or the `/deploy-and-test`
+   skill). Before the first deploy and after it,
+   `scripts/jetson-uefi-deploy.sh --check <board-ip> [sha256]` must exit
+   0 and print `esp: fsck clean`, the `\EFI\SLMOS` listing (with
+   `SLMOS.efi`'s sha256 equal to the build's after the deploy), no
+   `BOOTAA64.efi` warning, and the "SLM-OS" boot entries. On the first
+   UEFI-direct boot, `kernel status` on the serial console must print
+   `running kernel: SLM-OS <v> (build <stamp>, sha <short sha>)` with the
+   build's short sha. An `unsupported entry` line after the banner means
+   the board did not boot through the EFI stub.
 
 After a Linux shutdown, jetson-nano-1 needs its outlet off for at least
 14 s before it powers back on. With anything shorter it stays off: no
@@ -492,14 +513,14 @@ variables its header lists for models and shell input.
 | Console | UARTC output; input through the TCU HSP mailbox |
 | CPUs | 6 online at EL2h through PSCI `CPU_ON`, NDIVs equalised to CPU 0's (1728 MHz) |
 | Preemption | Hardware timer ticks on every CPU (patched BL31) |
-| Memory | Same PMM regions as kexec; UEFI's only firmware-owned RAM below `0x240000000` is 128 KB of RuntimeServicesData at `0xFFFE0000`, which the PMM range already stops at |
+| Memory | The PMM regions skip the OP-TEE carveout (~6.7 GB usable); UEFI's only firmware-owned RAM below `0x240000000` is 128 KB of RuntimeServicesData at `0xFFFE0000`, which the PMM range already stops at |
 | BPMP | IVC handshake and MRQ calls work |
 | USB / network | Works (#1084). `xhci_init` brings XUSB up from cold (see [XUSB cold bring-up](#xusb-cold-bring-up)); the hub on usb2-1 and the RTL8153 behind it enumerate, CDC-ECM binds; DHCP, ping and the telnet shell work. USB2 only: the SuperSpeed lanes are not used |
-| Camera RCE | Works: `rcediag` completes HELLO, PING and `CH_SETUP`. MB2 loads the RCE firmware before UEFI, and `camrtc_init` powers RCE through BPMP the same way it does after kexec |
-| Camera I2C / IMX219 | Works (#1235; see [IMX219 camera](#imx219-camera-1235)): `imx219` reads CHIP_ID 0x0219, `csidiag` captures (status=1), and Lua capture, `camera_sweep.lua`, `camera_flatfield.lua` and `demo_imx219_mnist.lua` run. Capture after a kexec boot is currently broken by an RCE `CH_SETUP` rejection; cause not established (#1296) |
+| Camera RCE | Works: `rcediag` completes HELLO, PING and `CH_SETUP`. MB2 loads the RCE firmware before UEFI, and `camrtc_init` powers RCE through BPMP |
+| Camera I2C / IMX219 | Works (#1235; see [IMX219 camera](#imx219-camera-1235)): `imx219` reads CHIP_ID 0x0219, `csidiag` captures (status=1), and Lua capture, `camera_sweep.lua`, `camera_flatfield.lua` and `demo_imx219_mnist.lua` run |
 | GPU | Works (#1088). Brought up from cold during boot (see [GA10B cold bring-up](#ga10b-cold-bring-up)); the MNIST GPU pipeline (`slm.gpu_run_mnist`, `slm.model_infer_file` with `gpu use inference on`) runs on an SLM-OS-created channel. The sched and eviction GPU consumers and the operator library run on the same channel (#1092, PR #1095; see [Scheduler and eviction GPU consumers](#scheduler-and-eviction-gpu-consumers-1092)) |
 | PCIe | The generic PCIe layer has no Jetson backend (`pcie: no backend available`). PCIe C8, the only root complex SLM-OS uses on Jetson, is brought up by its own cold run (#25) |
-| Onboard RJ45 | Works (#25; see [Onboard RJ45](#onboard-rj45-rtl8168-on-pcie-c8-25)): C8 cold bring-up, RTL8168 as `eth0` beside `usb0`, DHCP, telnet, iperf3 TCP/UDP at or above stock Linux, 1 GiB to-DUT about 0.2 % behind its best case. Refused on kexec boots (-21) |
+| Onboard RJ45 | Works (#25; see [Onboard RJ45](#onboard-rj45-rtl8168-on-pcie-c8-25)): C8 cold bring-up, RTL8168 as `eth0` beside `usb0`, DHCP, telnet, iperf3 TCP/UDP at or above stock Linux, 1 GiB to-DUT about 0.2 % behind its best case |
 | Models from disk | Works ([ADR 0002](../adr/0002-uefi-model-delivery.md), [Models on disk](#models-on-disk)): a 1.04 GiB GGUF reads in 780 ms from NVMe, 68 s from SD; 20/20 cold boots verified it, 55.6 s from power-on to `slmos>`; `slm load` takes 346 ms |
 | Memory clock | UEFI leaves EMC at 204 MHz. Right after `bpmp_init`, `main.c` asks BPMP's bandwidth manager for a 3199 MHz floor (finding 18); the rate is checked after every boot step and every 2 s after boot. `clocks` shows the rates and the check counters, `clocks emc <MHz>` requests another floor |
 
@@ -522,8 +543,8 @@ constraints, checked on the source by `make check-pcie-c8-cold-order`:
    access to the unpowered block raises "Unhandled Exception in EL3").
 2. Enable `vpcie3v3` (`VDD_3V3_PCIE`, a fixed regulator switched by AON
    GPIO PAA.05, active high) before PERST# is released. With the supply
-   off the link stops at LTSSM 0x03, the stall of the April 2026 kexec
-   attempts.
+   off the link stops at LTSSM 0x03, the stall of the April 2026
+   attempts (then made after a kexec from Linux).
 3. Clear CLK_OUTPUT_IN_OVERRIDE_EN (REFCLK on) before PERST# is
    released.
 4. Enumerate bus 1 with Type 0 configuration requests.
@@ -532,8 +553,7 @@ Boot log lines to look for: `pcie-c8: link up: LTSSM 0x11 Gen1 x1, ...`
 after the bring-up, then `rj45: PCIe C8 powered; RTL8168 driver may
 register`, the RTL8168 open, and `net: default route via eth0` once eth0
 holds a lease. A refusal prints one `rj45:` line with the code instead
-(see Troubleshooting). On a kexec boot the RJ45 is always refused (-21)
-and the board networks over `usb0`.
+(see Troubleshooting).
 
 Measured on jetson-nano-2 (evidence `docs/evidence/nic-25/`): L0 and a
 working link on 10/10 cold and 10/10 warm boots; power-on to the first
@@ -654,25 +674,25 @@ jetson-nano-2 (pinned in `kernel/tests/test_xhci_tegra.c`).
 The driver then treats the bus as freshly reset: the first connected
 USB2 root port is enumerated without waiting for a re-plug, and devices
 are addressed with `ADDRESS_DEVICE` (BSR=0) so the controller assigns
-the USB address. The kexec-only paths (slot handoff, retained-address
-probes) are skipped.
+the USB address; `usb_core` then reuses that address and sends no
+`SET_ADDRESS` of its own.
 
 ### IMX219 camera (#1235)
 
 UEFI leaves the camera I2C controller (`cam_i2c`, `0x03180000`)
 unclocked. That controller is I2C3 (tegra234.dtsi gives it
 `TEGRA234_CLK_I2C3`, parent `PLLP_OUT0`, and `TEGRA234_RESET_I2C3`).
-SLM-OS used I2C2's ids until #1235, and the kexec path worked only
-because Linux had left I2C3 running. BPMP reports the other camera
-blocks (extperiph1, VI, NVCSI, NVCSILP, the VI and ISPA power domains)
-off on both boot paths, even under idle Linux, and SLM-OS already
-powers them itself. The RCE clocks read on after a UEFI-direct boot
+SLM-OS used I2C2's ids until #1235 (the kexec boot used until ADR 0018
+hid the error, because Linux had left I2C3 running). BPMP reports the
+other camera blocks (extperiph1, VI, NVCSI, NVCSILP, the VI and ISPA
+power domains) off, even under idle Linux, and SLM-OS powers them
+itself. The RCE clocks read on after a UEFI-direct boot
 because `camrtc_init` turns them on.
 
 Right after `bpmp_init`, `main.c` calls
 `tegra_i2c_cam_boot_hook(bpmp_rc)` (`kernel/drivers/i2c/i2c_tegra_cold.c`).
-After kexec, or without BPMP, it does nothing. On a UEFI-direct boot it
-runs `tegra_i2c_cold_run()` (through `tegra_i2c_cam_boot_hook_ops`):
+Without BPMP it does nothing. Otherwise it runs `tegra_i2c_cold_run()`
+(through `tegra_i2c_cam_boot_hook_ops`):
 
 1. Clock parent `PLLP_OUT0` (checked against what BPMP reports).
 2. Div-clk rate 136 MHz; a rate more than 1% off is refused, because
@@ -725,37 +745,30 @@ light-grey card:
 
 | Check | Result |
 |---|---|
-| `boot_test --count 10` | 10/10, 56.6 s each to `slmos>` (kexec path: 10/10, 150.2 s including the Linux boot) |
+| `boot_test --count 10` | 10/10, 56.6 s each to `slmos>` |
 | `imx219` | `chip_id=0x0219`, `cam_i2c_powered=1`, pads already in I2C3 function |
 | `csidiag` | status=1, 1640x1232 T_R16, before the Lua runs below and again after all of them |
 | `lua-admin /mnt/files/camera_metrics.lua 20 imx219-0 reopen zeros` | 57/57 captures on each boot; 20/20 back-to-back, 5/5 after a close and re-open; SOF to EOF 23.279 ms, std 18-45 ns |
 | Gain/exposure (same script) | Green mean 366 / 658 / 914 at A=192 with D 0x100 / 0x200 / 0x400; 460 / 790 / 940 at A=232 D=0x200 with E 400 / 800 / 1600. The first frame after a setter still has the previous setting |
-| `demo_imx219_mnist.lua` | open 327 ms cold (first camera use after boot), 47 ms warm; capture 65 ms; preprocess 47 ms; inference 2 ms (kexec, PR #818: 390 / 188 / 191 / 4 ms) |
+| `demo_imx219_mnist.lua` | open 327 ms cold (first camera use after boot), 47 ms warm; capture 65 ms; preprocess 47 ms; inference 2 ms |
 | `camera_sweep.lua` | 6/6 trials; gain restored to A=232 D=0x200 |
-| `camera_flatfield.lua` | The default gain clips this scene (vignette 5.1%, clipped); a reference taken at A=192 D=0x100 gives 44.0% / 44.4% (kexec, PR #836: about 41%); `sweep 4` runs all four modes |
+| `camera_flatfield.lua` | The default gain clips this scene (vignette 5.1%, clipped); a reference taken at A=192 D=0x100 gives 44.0% / 44.4%; `sweep 4` runs all four modes |
 
 Samples in the odd (Gb/B) rows of a right-edge band, columns 1616-1639,
 read zero in every frame, dark or lit; the cause is not established
 (#1298).
 
-On a kexec boot, capture is currently broken by an RCE `CH_SETUP`
-rejection (status=130, `RTCPU_CH_ERR_UNKNOWN_TAG`). `origin/main`
-(`3fdc9c06`) fails the same way, so it predates #1235; cause not
-established (#1296). `imx219` reads CHIP_ID 0x0219 after kexec at
-`31c64b4d`, with the controller registers equal to the UEFI-direct ones.
 
 ### GA10B cold bring-up
 
 After a UEFI-direct boot nothing has touched the GPU: no PRI ring, no
 ACR, no ctxsw firmware, no channels. `main.c` therefore runs
-`ga10b_cold_run()` (`kernel/gpu/nvidia/ga10b_cold.c`) when
-`boot_source_is_uefi()`; the kexec path keeps inheriting Linux's GPU
-state. The steps follow nvgpu's `nvgpu_finalize_poweron` (L4T R36.4.x)
+`ga10b_cold_run()` (`kernel/gpu/nvidia/ga10b_cold.c`) on every boot. The
+steps follow nvgpu's `nvgpu_finalize_poweron` (L4T R36.4.x)
 and were checked against an MMIO trace of nvgpu's own first power-on on
 jetson-nano-2 (instrumented `nvgpu_writel/readl`; trace and patch in
 `~/slmos-ref/derivatives/nvgpu-traces/`). `nvgpu cold [step]` runs or
-resumes them from the shell; it is refused after kexec, where it would
-reset the GPU state inherited from Linux.
+resumes them from the shell.
 
 | Step | What it does |
 |---|---|
@@ -783,10 +796,9 @@ them and MNIST stays on the CPU. Smoke checks after boot:
 
 ### Scheduler and eviction GPU consumers (#1092)
 
-On the kexec path, `gpu-kernel-sched-mlp` and `gpu-kernel-eviction-qnet`
-build these pipelines on Linux and leave v6 handoffs in DRAM.
-`ga10b_cold_pipelines.c` builds the same pipelines on the cold channel
-instead:
+`ga10b_cold_pipelines.c` builds the scheduler MLP and eviction Q-net
+pipelines on the cold channel (before ADR 0018 the kexec path built them
+with Linux helpers):
 - the same shaders (GEMM, add-bias-ReLU, sigmoid from the operator
   library) and the same op shapes;
 - eviction batch 64; add-bias-ReLU with 32-thread CTAs (#1036/#1040);
@@ -806,8 +818,9 @@ handoff and carries the channel's live GPFIFO cursor over
 costs one warmup dispatch. A kind whose shaders or weights are missing
 from the build is skipped with a warning and stays on the CPU.
 
-`nvgpu cold check` runs both pipelines on the helpers' synthetic inputs
-and compares them with the helpers' CPU reference: argmax 8 and every
+`nvgpu cold check` runs both pipelines on fixed synthetic inputs (the
+ones the former Linux helpers used) and compares them with a CPU
+reference: argmax 8 and every
 logit within 1e-3 for the scheduler, row-0 score 0.673633 within 1e-4
 for eviction. The scheduler reference assumes the default
 `AI_WEIGHTS=synthetic`.
@@ -821,25 +834,17 @@ for eviction. The scheduler reference assumes the default
 
 ### Operator library on the cold channel (#1092)
 
-On the kexec path the operator library (SLM per-op kernels:
-`slm_runtime_dispatch_*_simt`, `slm_runtime_stage_weight`, the
-`nvgpu oplib ...` verbs) depends on state Linux's helper created: it
-maps its SASS pool, cbuf and scratch slots into the helper's channel
-through `ga10b_gmmu.c` (keyed off the inherited instance block, found by
-handoff / FECS / DRAM walk), stages weights into the helper's 1.5 GB
-IOVMM pool (handoff v8/v9) with the copy engine, and fires through the
-handoff's QMD pool. None of that exists after a UEFI-direct boot, and
-`ga10b_gmmu.c` must not write the cold channel's page tables: it writes
-dual PDE0 entries with an 8-byte stride (#1090), while the cold
-channel's `struct ga10b_vm` uses nvgpu's 16-byte entries.
+The operator library (SLM per-op kernels: `slm_runtime_dispatch_*_simt`,
+`slm_runtime_stage_weight`, the `nvgpu oplib ...` verbs) runs on the cold
+channel. Before ADR 0018 it ran on a Linux helper's channel after kexec,
+through a page-table writer for that inherited channel; both are gone.
 
-`oplib_cold_attach()` (`kernel/gpu/oplib_cold.c`) moves the operator
-library onto the cold channel. It is called by the cold bring-up once
+`oplib_cold_attach()` (`kernel/gpu/oplib_cold.c`) attaches the operator
+library to the cold channel. It is called by the cold bring-up once
 the channel's handoff is installed, and it:
 
 1. selects the channel's `ga10b_vm` as the operator library's address
-   space (`struct oplib_gpu_as`, `kernel/include/oplib_gpu_as.h`; the
-   kexec path keeps a `ga10b_gmmu.c` backend behind the same interface);
+   space (`struct oplib_gpu_as`, `kernel/include/oplib_gpu_as.h`);
 2. adds a QMD pool (1024 x 256 B) to the active handoff if it has none
    (channel-only handoff, MNIST step failed) and re-installs it;
 3. stages the SASS/scratch pool and the cbuf page into the VM. SASS
@@ -847,20 +852,18 @@ the channel's handoff is installed, and it:
    scratch slots follow it (`oplib_pool_self_bytes`). With every SLM op
    packed the SASS is ~88 KB, so the pool is 320 KB;
 4. can add a weights pool from SLM-OS memory, in 64 MB physically
-   contiguous chunks behind one GPU VA range. The boot passes no size,
-   like `slmos-kexec`'s helper without `--weights-pool-size`; run
-   `nvgpu oplib wpool <MB>` (1536 for Qwen2.5-1.5B Q4_K_M) before
+   contiguous chunks behind one GPU VA range. The boot passes no size;
+   run `nvgpu oplib wpool <MB>` (1536 for Qwen2.5-1.5B Q4_K_M) before
    `slm load`. Every chunk is CPU-reachable, so
    `slm_runtime_stage_weight` copies with memcpy + cache clean: no
    bounce slot, no copy engine;
 5. invalidates the VM's TLB once, then runs `oplib_probe_run()` (the
-   tier flip `nvgpu oplib stage` does on the kexec path).
+   tier flip).
 
 While the attached channel's handoff is the active one
 (`oplib_cold_active()`), `oplib_pool_stage_to_gpu`,
 `oplib_weights_pool_*` and `slm_oplib_prepare_dispatch` use the cold
-address space, and the PTE-writing `ga10b_gmmu.c` entry points refuse
-that channel's instance block. Checks after boot:
+address space. Checks after boot:
 
 | Command | Expected |
 |---|---|
@@ -869,7 +872,7 @@ that channel's instance block. Checks after boot:
 | `nvgpu oplib probe 0 2 2` | RMSNORM SIMT FP16 kernel VA (needs `rmsnorm_f16_shader.sass` in the build) |
 | `nvgpu oplib smoke 0` (also 2, 3, 5, 6, 12) | `PASS (N output bytes verified zero)` |
 | `nvgpu oplib dispatch-rmsnorm 4 16` | output matches the CPU reference |
-| `nvgpu oplib wpool 64`, then `nvgpu weights-pool smoke 0x1000` | `smoke PASS ... via GPU page-table walk ... (cold channel)` |
+
 
 Without the SLM-op SASS (`rmsnorm_f16_shader.sass` etc., extracted on a
 Jetson, gitignored) the library only holds the MNIST kernels: lookups
@@ -880,7 +883,8 @@ for the SLM ops miss and every op stays on the CPU.
 `slm launch --gpu auto|on` builds one GPU command stream for a session's
 whole forward step instead of dispatching ops one at a time
 ([ADR 0003](../adr/0003-slm-gpu-graph.md)). It needs the cold channel:
-after kexec `--gpu on` is refused and `--gpu auto` keeps the per-op path.
+without one (cold bring-up failed) `--gpu on` is refused and `--gpu auto`
+keeps the per-op path.
 The weights pool (`nvgpu oplib wpool`) is not used: the GGUF is mapped in
 place.
 
@@ -987,7 +991,7 @@ the shell's mutation lock, but `slm-runner` and the HTTP API do not, and the
 GPU-program check covers only the handle given. A prompt or another slot that
 reads the weights during the run sees the zeroed biases. The plain and `batch`
 runs change nothing and can run beside other work. A `slm golden` that cannot
-run (no GPU channel after kexec, a different model file, a session holding
+run (no GPU channel, a different model file, a session holding
 the weights) says why and prints `FAIL, the check did not run`.
 
 The same check runs on the host, on the real model and the software GPU, which
@@ -1063,10 +1067,10 @@ where the two disagree.
    `0x38`, so read padctl one known register at a time.
 4. **BPMP state queries do not show what Linux left on.** `MRQ_PG`
    `GET_STATE` for XUSBC and `MRQ_CLK` `IS_ENABLED` for `xusb_core_host`
-   both read "off" from SLM-OS after kexec, while the controller was
-   running and enumerating the USB network adapter. They report this
-   requester's own requests, so they cannot replace the boot-source
-   check.
+   both read "off" from SLM-OS after kexec (the boot path used until
+   ADR 0018), while the controller was running and enumerating the USB
+   network adapter. They report this requester's own requests, so they
+   cannot replace a driver's own power-state check.
 5. **PSCI-booted cores request an out-of-table frequency.** UEFI leaves
    CPU 0 at NDIV 135 (1728 MHz) while cores started with `CPU_ON`
    request NDIV 157 (2009 MHz). The cpufreq sync now moves every core
@@ -1112,9 +1116,10 @@ where the two disagree.
     Timed with the CPU counter, MNIST spent 146 ms before the doorbell
     and 0.36 ms waiting for the GPU. The lines now print only under
     `gpu debug on`. MNIST went from 146 ms to 0.41 ms per run; on the
-    kexec path the same change took it from 154 ms to 0.30 ms. The kexec
-    sched and eviction helpers publish v6 handoffs, which take another
-    path, so their 0.23–0.25 ms numbers never included this cost.
+    kexec path (removed in ADR 0018) the same change took it from 154 ms
+    to 0.30 ms. The kexec sched and eviction helpers published v6
+    handoffs, which took another path, so their 0.23–0.25 ms numbers never
+    included this cost.
 14. **oplib dispatches read their own sentinel.** `slm_oplib_dispatch`
     waited for the trailing semaphore and then read the output from
     the scratch slots, without the post-launch L2 evict that
@@ -1126,9 +1131,9 @@ where the two disagree.
     pool layout put SASS in slot 0 and scratch in slots 1-3. With all 14
     kernels packed (88 KB), staging failed, and every SLM op silently
     stayed on the CPU. Self-allocated pools now size the SASS area to
-    the library and move the scratch slots behind it. The helper-staged
-    kexec pool is used only when the SASS fits slot 0, because a larger
-    copy would overwrite the helper's scratch slots.
+    the library and move the scratch slots behind it. (The helper-staged
+    kexec pool, removed in ADR 0018, was used only when the SASS fit
+    slot 0.)
 16. **"The board goes silent under load" was a CPU 0 deadlock, not
     heat** (#1093). During `bench eviction-e2e`, ping, telnet and the
     serial shell all stopped together. `thermal log` (BPMP
@@ -1147,9 +1152,9 @@ where the two disagree.
     by #1105, item 17). Load testing still stayed far from any trip
     point (70 °C hot-surface, 99 °C slowdown).
 17. **SLM-OS drives the fan itself** (#1105). After a UEFI-direct boot
-    the fan PWM (PWM3, `0x032a0000`) has no clock; after kexec Linux
-    has disabled it (CSR 0) on its way out. Either way nothing cooled
-    the board. `tegra_fan_init()` (`kernel/drivers/tegra_fan.c`, right
+    the fan PWM (PWM3, `0x032a0000`) has no clock (and after the kexec
+    boots used until ADR 0018, Linux had disabled it, CSR 0, on its way
+    out). Nothing cooled the board. `tegra_fan_init()` (`kernel/drivers/tegra_fan.c`, right
     after BPMP comes up) clocks PWM3 and the tachometer (`0x039c0000`)
     through BPMP, deasserts their resets and sets a level. A task pinned
     to the last CPU then follows nvfancontrol's default "quiet" curve
@@ -1160,7 +1165,7 @@ where the two disagree.
     with BPMP then retried every 16 s. 95 °C or a lost temperature
     also overrides a manual level, which stays at 255 until `auto` (or
     a new level once the temperature is back). BPMP gives PWM3 9.6 MHz
-    after UEFI and Linux's 11.03 MHz after kexec; both need PFM 0.
+    after UEFI (Linux's 11.03 MHz was seen after kexec); both need PFM 0.
     `thermal fan` shows the mode, level, rpm and CSR. `thermal fan <n>`
     holds a level and `thermal fan auto` returns to the curve. On
     nano-2, level 70 gives about 1400 rpm and 255 gives 5500 rpm. With
@@ -1213,13 +1218,14 @@ where the two disagree.
 | L4TLauncher / Linux boots instead of SLM-OS | BootNext not set (deploy script failed), or the image on the ESP is not a PE file |
 | `reloc: ABORT ...` then Linux boots | The relocation check refused the move; the line names the reason |
 | Console stops after `C calling ExitBootServices` | Post-EBS fault before `primary_cpu`; the early VBAR_EL2 handler prints `!FAULT` with ESR/ELR/FAR over UARTC if it is a synchronous exception |
-| `Unhandled Exception in EL3` later in boot | A driver touched an unpowered block (or an unbacked register); power it first or gate it on `boot_source_is_uefi()` |
+| `unsupported entry: Jetson boots UEFI-direct only (boot source: ...); halting` right after the banner | The image was not started by UEFI through the EFI stub (for example a kexec from Linux, or `slmos.elf` loaded by another loader). Jetson boots UEFI-direct only (ADR 0018): deploy `slmos.bin` with `scripts/jetson-uefi-deploy.sh` and boot it through the "SLM-OS NVMe" / "SLM-OS Direct" entry. The board stays halted (watchdog off) until power-cycled |
+| `Unhandled Exception in EL3` later in boot | A driver touched an unpowered block (or an unbacked register); power it through its cold bring-up first |
 | `xusb-cold: step N/5` is the last console line | The step stopped the board: 1-2 are BPMP calls, 3 pads/fuse MMIO, 4 FPCI, 5 the CNR wait |
 | `xusb-cold: controller not ready, USBSTS=...` | CNR never cleared: the falcon did not start from IFR firmware |
 | `cam_i2c cold: ... controller left unpowered` at boot, or `imx219: cam_i2c not powered` | BPMP refused a step of the cam_i2c cold run (the line names it); `camstate` shows the I2C3 clock as BPMP sees it. No controller register was touched |
 | `imx219: cam_i2c controller wedged after init` | `tegra_i2c_init` timed out on a clocked controller (-7). Sticky until `slm.camera.imx219_session_reset()` from `lua-admin` |
 | `imx219: cam_i2c controller wedged at boot` | The boot-time cold run reached the controller but `tegra_i2c_init` timed out. `imx219` and captures return -7 at once, without retrying, until `slm.camera.imx219_session_reset()` from `lua-admin`, which reruns the cold sequence on next use |
-| `rj45: ... not started; no C8 access made (rc=-2N)` at boot | The RJ45 (RTL8168 on PCIe C8) boot step refused: -21 kexec boot (the RJ45 needs a UEFI-direct boot), -22 BPMP unavailable, -20 C8 not powered (its bring-up did not complete). `rtldiag` and `pcietrain` refuse the same way and return the code; no C8 register was touched (`kernel/drivers/pcie/pcie_c8_guard.h`, #25) |
+| `rj45: ... not started; no C8 access made (rc=-2N)` at boot | The RJ45 (RTL8168 on PCIe C8) boot step refused: -22 BPMP unavailable, -20 C8 not powered (its bring-up did not complete). `rtldiag` and `pcietrain` refuse the same way and return the code; no C8 register was touched (`kernel/drivers/pcie/pcie_c8_guard.h`, #25). -21 (not a UEFI boot) is reachable only on QEMU DIRECT: a non-UEFI Jetson boot halts at the refusal first |
 | `cdc_ecm: no USB device` after a UEFI boot | No connected USB2 root port at enumeration; check the `xhci: cold boot — device on USB2 PORTSC[...]` line |
 | Board stuck in SLM-OS on every power cycle | Expected on jetson-nano-2 since 2026-11-30 (BootOrder starts "SLM-OS Direct"). On another board: a `BOOTAA64.efi` reached the NVMe ESP, or BootOrder was changed. Either way, pick "UEFI SD Device" from the UEFI boot manager (F11 at the prompt: two `serial_send` calls confirmed before the power cycle, `keys=["F11","F11","F11","F11","F11"]` then `keys=["Down","Enter"]`, as in "Ways back to SD Linux", path A) and fix it from Linux |
 | `rtl` prints a refusal with -39 | The C8 endpoint is not usable: link down, or not enumerated since the last power-up or retrain (`c8 status` shows which). No register was read |
