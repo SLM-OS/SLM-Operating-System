@@ -6572,8 +6572,15 @@ pub extern "C" fn rust_slm_session_open(
         _ => return -1,
     };
 
-    let session = match slm::session::Session::open(model_handle, max_ctx_us, sampler, seed)
-    {
+    // Deferred: `slm launch` and slm-runner choose the path with
+    // `rust_slm_session_configure` straight after (#1362).
+    let session = match slm::session::Session::open_with(
+        model_handle,
+        max_ctx_us,
+        sampler,
+        seed,
+        slm::session::OpenPath::Deferred,
+    ) {
         Some(s) => s,
         None => return -1,
     };

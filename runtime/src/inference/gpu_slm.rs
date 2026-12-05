@@ -65,20 +65,36 @@ pub enum Tier {
     Cpu  = 3,
 }
 
-/// Backend error codes. The CPU fallback path treats every variant
-/// the same — any error means "fall back to CPU". Differentiated
-/// for diagnostics in `slm gpu`.
+/// Backend error codes. The CPU fallback computes the same thing
+/// whatever the variant; the variant says why the GPU did not, and
+/// `slm::backend_stats` counts it (#1349, `slm gpu ops`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackendError {
-    /// No GPU channel is available to dispatch on. (Named for the
-    /// staged handoff page of the removed kexec path, #1252.)
+    /// No GPU channel is available to dispatch on: the dispatch FFI
+    /// returned `SLM_GPU_ERR_CHANNEL_DOWN`. (Named for the staged
+    /// handoff page of the removed kexec path, #1252.)
     NoHandoff,
-    /// The op kind has no kernel for the requested tier.
+    /// The tier table says CPU for this op kind.
     NotAvailable,
     /// Slice / dimension mismatch with the op descriptor.
     BadShape,
     /// The semaphore poll timed out.
     Timeout,
+    /// The dispatch FFI failed with this return code (no operator-library
+    /// scratch, no bring-up, a size cap, or the dispatch itself).
+    Dispatch(i32),
+}
+
+/// `SLM_GPU_ERR_CHANNEL_DOWN` in `kernel/include/slm_ffi.h`.
+pub const SLM_GPU_ERR_CHANNEL_DOWN: i32 = -21;
+
+/// The error for a non-zero dispatch FFI return code.
+pub fn dispatch_error(rc: i32) -> BackendError {
+    if rc == SLM_GPU_ERR_CHANNEL_DOWN {
+        BackendError::NoHandoff
+    } else {
+        BackendError::Dispatch(rc)
+    }
 }
 
 // =====================================================================
@@ -296,8 +312,9 @@ unsafe fn slm_runtime_dispatch_swiglu_simt(
 impl OperatorLibraryBackend {
     /// Dispatch an RMSNORM through the GPU operator library. Returns
     /// `Ok(())` on success (output bytes written to `out`), or
-    /// `BackendError::NotAvailable` if the tier table says CPU or
-    /// the FFI failed (no cold channel, dispatch error, etc.). Caller —
+    /// `BackendError::NotAvailable` if the tier table says CPU, or
+    /// [`dispatch_error`] of the FFI's code if it failed (`NoHandoff`
+    /// when the cold channel is down, else `Dispatch(rc)`). Caller —
     /// usually `forward.rs` — falls back to the CPU NEON kernel on
     /// any error.
     ///
@@ -347,7 +364,7 @@ impl OperatorLibraryBackend {
             )
         };
         if rc != 0 {
-            return Err(BackendError::NotAvailable);
+            return Err(dispatch_error(rc));
         }
         Ok(())
     }
@@ -389,7 +406,7 @@ impl OperatorLibraryBackend {
             )
         };
         if rc != 0 {
-            return Err(BackendError::NotAvailable);
+            return Err(dispatch_error(rc));
         }
         Ok(())
     }
@@ -429,7 +446,7 @@ impl OperatorLibraryBackend {
             )
         };
         if rc != 0 {
-            return Err(BackendError::NotAvailable);
+            return Err(dispatch_error(rc));
         }
         Ok(())
     }
@@ -482,7 +499,7 @@ impl OperatorLibraryBackend {
             )
         };
         if rc != 0 {
-            return Err(BackendError::NotAvailable);
+            return Err(dispatch_error(rc));
         }
         Ok(())
     }
@@ -519,7 +536,7 @@ impl OperatorLibraryBackend {
             )
         };
         if rc != 0 {
-            return Err(BackendError::NotAvailable);
+            return Err(dispatch_error(rc));
         }
         Ok(())
     }
@@ -594,7 +611,7 @@ pub fn set_tier(op_kind: OpKind, tier: Tier) {
 /// Reset every op back to CPU. Used by tests; future uses include
 /// a `slm gpu reset` shell verb that re-runs the smoke probes.
 #[cfg(test)]
-fn reset_tier_table() {
+pub(crate) fn reset_tier_table() {
     for slot in TIER_TABLE.iter() {
         slot.store(Tier::Cpu);
     }
@@ -738,9 +755,9 @@ mod tests {
      * tests. The kernel-side FFI is stubbed to always return -1 in
      * `cargo test` (the `#[cfg(test)]` shim above), so dispatch
      * goes through the early `Tier::Cpu` short-circuit when the
-     * tier table holds the boot default, and falls through to the
-     * "FFI returned -1 → NotAvailable" branch when the tier is
-     * forced to Simt. Both paths surface as `NotAvailable` to the
+     * tier table holds the boot default (`NotAvailable`), and falls
+     * through to the "FFI returned -1 → Dispatch(-1)" branch when
+     * the tier is forced to Simt (#1349). Both paths surface as `NotAvailable` to the
      * caller so forward.rs's CPU fallback fires; the tests below
      * verify that mapping plus the BadShape pre-flight checks. */
 
@@ -759,11 +776,12 @@ mod tests {
     }
 
     #[test]
-    fn oplib_backend_returns_not_available_when_ffi_fails() {
+    fn oplib_backend_returns_dispatch_rc_when_ffi_fails() {
         reset_globals();
         /* Force Simt so the tier short-circuit doesn't fire; the
          * cfg(test) FFI stub returns -1, which dispatch_rmsnorm
-         * maps to NotAvailable. */
+         * reports as Dispatch(-1): the GPU was tried and failed, not
+         * skipped by the tier table (#1349). */
         set_tier(OpKind::RmsNorm, Tier::Simt);
         let x = [0u16; 256];
         let gamma = [0u16; 256];
@@ -771,7 +789,14 @@ mod tests {
         let r = OperatorLibraryBackend::dispatch_rmsnorm(
             &x, &gamma, &mut out, 1, 256, 1.0e-6,
         );
-        assert_eq!(r, Err(BackendError::NotAvailable));
+        assert_eq!(r, Err(BackendError::Dispatch(-1)));
+    }
+
+    #[test]
+    fn dispatch_error_maps_channel_down_to_no_handoff() {
+        assert_eq!(dispatch_error(SLM_GPU_ERR_CHANNEL_DOWN), BackendError::NoHandoff);
+        assert_eq!(dispatch_error(-1), BackendError::Dispatch(-1));
+        assert_eq!(dispatch_error(-20), BackendError::Dispatch(-20));
     }
 
     #[test]

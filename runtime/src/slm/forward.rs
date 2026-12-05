@@ -64,6 +64,7 @@ use alloc::vec::Vec;
 use core::fmt::Write as _;
 
 use crate::inference::gpu_slm::{select_tier, OpKind, OperatorLibraryBackend, Tier};
+use crate::slm::backend_stats::{self, HybridOp, Outcome};
 use crate::inference::ops_transformer::{
     gqa_decode_step, lm_head_q, matmul_quant_rows, rmsnorm, swiglu_elementwise,
     swiglu_mlp_q, RopePairing, RopeTable,
@@ -105,11 +106,17 @@ fn rmsnorm_hybrid(
     if n == 0 || gamma.len() != n || out.len() != n {
         return None;
     }
-    if gpu {
-        if let Ok(()) = OperatorLibraryBackend::dispatch_rmsnorm(
-            x, gamma, out, 1u32, n as u32, eps,
-        ) {
-            return Some(());
+    /* Every hybrid wrapper records which backend ran in
+     * `backend_stats` (#1349): one outcome per call, no console output. */
+    if !gpu {
+        backend_stats::record(HybridOp::RmsNorm, Outcome::CpuPath);
+    } else {
+        match OperatorLibraryBackend::dispatch_rmsnorm(x, gamma, out, 1u32, n as u32, eps) {
+            Ok(()) => {
+                backend_stats::record(HybridOp::RmsNorm, Outcome::Gpu);
+                return Some(());
+            }
+            Err(e) => backend_stats::record_error(HybridOp::RmsNorm, e),
         }
     }
     rmsnorm(x, gamma, eps, out)
@@ -139,34 +146,56 @@ fn embedding_lookup_hybrid(
     if hidden == 0 {
         return None;
     }
-    /* GPU path. The `if let` chain bails to CPU on any miss without
-     * rebinding ergonomics. */
-    if let Some(table) = slm.gpu_tensor_map().get("token_embd.weight").filter(|_| gpu) {
-        if select_tier(OpKind::Embedding) == Tier::Simt {
-            /* Need table_row_bytes for the kernel's Q4_K block math
-             * — derive from the on-disk tensor descriptor (the
-             * staging didn't change byte layout, just location). */
-            if let Some(info) = slm.tensor_info("token_embd.weight") {
-                let table_row_bytes = match table_row_bytes_q4k(info, hidden) {
-                    Some(b) => b,
-                    None => 0,
-                };
-                if table_row_bytes != 0 {
-                    if let Ok(()) = OperatorLibraryBackend::dispatch_embedding(
-                        table.gpu_va,
-                        table.size_bytes,
-                        token_id,
-                        out,
-                        hidden as u32,
-                        table_row_bytes,
-                    ) {
-                        return Some(());
-                    }
+    /* GPU path. Each miss records why the CPU runs (#1349). */
+    let outcome = if !gpu {
+        Outcome::CpuPath
+    } else if select_tier(OpKind::Embedding) != Tier::Simt {
+        Outcome::CpuTier
+    } else if let Some(table) = slm.gpu_tensor_map().get("token_embd.weight") {
+        /* Need table_row_bytes for the kernel's Q4_K block math
+         * — derive from the on-disk tensor descriptor (the
+         * staging didn't change byte layout, just location). */
+        let table_row_bytes = slm
+            .tensor_info("token_embd.weight")
+            .and_then(|info| table_row_bytes_q4k(info, hidden))
+            .unwrap_or(0);
+        if table_row_bytes == 0 {
+            Outcome::CpuShape
+        } else {
+            match OperatorLibraryBackend::dispatch_embedding(
+                table.gpu_va,
+                table.size_bytes,
+                token_id,
+                out,
+                hidden as u32,
+                table_row_bytes,
+            ) {
+                Ok(()) => {
+                    backend_stats::record(HybridOp::Embedding, Outcome::Gpu);
+                    return Some(());
+                }
+                Err(e) => {
+                    backend_stats::record_error(HybridOp::Embedding, e);
+                    return embedding_cpu(slm, hidden, token_id, out, cpu_scratch);
                 }
             }
         }
-    }
-    /* CPU fall-through — same as the pre-W4 path. */
+    } else {
+        Outcome::CpuUnstaged
+    };
+    backend_stats::record(HybridOp::Embedding, outcome);
+    embedding_cpu(slm, hidden, token_id, out, cpu_scratch)
+}
+
+/// The CPU half of [`embedding_lookup_hybrid`], the pre-W4 path.
+#[inline]
+fn embedding_cpu(
+    slm: &LoadedSlm,
+    hidden: usize,
+    token_id: u32,
+    out: &mut [u16],
+    cpu_scratch: &mut Vec<f32>,
+) -> Option<()> {
     let (embd_bytes, embd_quant) = tensor_q(slm, "token_embd.weight")?;
     embedding_lookup_any(
         embd_quant,
@@ -202,14 +231,16 @@ fn swiglu_elementwise_hybrid(gate: &mut [u16], up: &[u16], n: usize) {
          * behalf so the FFI stays the simple shape. The CPU
          * fallback uses `gate` in place to avoid the heap touch. */
         let mut tmp = vec![0u16; n];
-        if OperatorLibraryBackend::dispatch_swiglu(
-            &gate[..n], &up[..n], &mut tmp, n as u32,
-        )
-        .is_ok()
-        {
-            gate[..n].copy_from_slice(&tmp);
-            return;
+        match OperatorLibraryBackend::dispatch_swiglu(&gate[..n], &up[..n], &mut tmp, n as u32) {
+            Ok(()) => {
+                backend_stats::record(HybridOp::SwiGlu, Outcome::Gpu);
+                gate[..n].copy_from_slice(&tmp);
+                return;
+            }
+            Err(e) => backend_stats::record_error(HybridOp::SwiGlu, e),
         }
+    } else {
+        backend_stats::record(HybridOp::SwiGlu, Outcome::CpuTier);
     }
     swiglu_elementwise(gate, up, n);
 }
@@ -242,8 +273,13 @@ fn gqa_decode_hybrid(
     out: &mut [u16],
 ) -> Option<()> {
     /* GPU path — pre-flight shape checks BEFORE we touch the FFI
-     * (avoids the IRQ-off lock cost on the obvious miss cases). */
-    if gpu && select_tier(OpKind::GqaAttn) == Tier::Simt {
+     * (avoids the IRQ-off lock cost on the obvious miss cases).
+     * Each miss records why the CPU runs (#1349). */
+    if !gpu {
+        backend_stats::record(HybridOp::GqaAttn, Outcome::CpuPath);
+    } else if select_tier(OpKind::GqaAttn) != Tier::Simt {
+        backend_stats::record(HybridOp::GqaAttn, Outcome::CpuTier);
+    } else {
         let kv_bytes = seq_len.checked_mul(n_head_kv)?
             .checked_mul(head_dim)?
             .checked_mul(2)?;
@@ -252,15 +288,21 @@ fn gqa_decode_hybrid(
          * Q + out share SCRATCH0's first 4 KB sub-page each; KV uses
          * full 64 KB scratch slots. */
         if q_bytes <= 0x1000 && kv_bytes <= 65536 {
-            if let Ok(()) = OperatorLibraryBackend::dispatch_gqa_attn(
+            match OperatorLibraryBackend::dispatch_gqa_attn(
                 q, k, v, out,
                 n_head_q as u32,
                 n_head_kv as u32,
                 head_dim as u32,
                 seq_len as u32,
             ) {
-                return Some(());
+                Ok(()) => {
+                    backend_stats::record(HybridOp::GqaAttn, Outcome::Gpu);
+                    return Some(());
+                }
+                Err(e) => backend_stats::record_error(HybridOp::GqaAttn, e),
             }
+        } else {
+            backend_stats::record(HybridOp::GqaAttn, Outcome::CpuShape);
         }
     }
     /* CPU fall-through: same call as before. */
@@ -307,27 +349,34 @@ fn matmul_q4k_rows_hybrid(
     acts_f32_scratch: &mut [f32],
     out_fp32: &mut [f32],
 ) -> Option<()> {
-    if quant_type == GgmlType::Q4_K
-        && cols % 256 == 0
-        && cols < (1u32 << 31) as usize
-        && rows < (1u32 << 31) as usize
-        && gpu
-        && select_tier(OpKind::Q4kDot) == Tier::Simt
+    /* Each miss records why the CPU runs (#1349). */
+    if !gpu {
+        backend_stats::record(HybridOp::Q4kDot, Outcome::CpuPath);
+    } else if select_tier(OpKind::Q4kDot) != Tier::Simt {
+        backend_stats::record(HybridOp::Q4kDot, Outcome::CpuTier);
+    } else if quant_type != GgmlType::Q4_K
+        || cols % 256 != 0
+        || cols >= (1u32 << 31) as usize
+        || rows >= (1u32 << 31) as usize
     {
-        if let Some(gref) = slm.gpu_tensor_map().get(weight_name) {
-            if OperatorLibraryBackend::dispatch_q4k_dot(
-                x,
-                gref.gpu_va,
-                gref.size_bytes,
-                out_fp32,
-                cols as u32,
-                rows as u32,
-            )
-            .is_ok()
-            {
+        backend_stats::record(HybridOp::Q4kDot, Outcome::CpuShape);
+    } else if let Some(gref) = slm.gpu_tensor_map().get(weight_name) {
+        match OperatorLibraryBackend::dispatch_q4k_dot(
+            x,
+            gref.gpu_va,
+            gref.size_bytes,
+            out_fp32,
+            cols as u32,
+            rows as u32,
+        ) {
+            Ok(()) => {
+                backend_stats::record(HybridOp::Q4kDot, Outcome::Gpu);
                 return Some(());
             }
+            Err(e) => backend_stats::record_error(HybridOp::Q4kDot, e),
         }
+    } else {
+        backend_stats::record(HybridOp::Q4kDot, Outcome::CpuUnstaged);
     }
     matmul_quant_rows(
         quant_type,
@@ -1149,6 +1198,50 @@ pub fn tensor_type(slm: &LoadedSlm, name: &str) -> Option<GgmlType> {
 mod tests {
     use super::*;
     use crate::slm::gguf::{f16_to_f32, ArchKind, Q4_K_BLOCK_ELEMENTS, Q4_K_BLOCK_SIZE};
+
+    /// #1349: each hybrid call records exactly one outcome, and the reason
+    /// tells the session path, the tier table and a failed dispatch apart.
+    /// Host builds link an always-failing dispatch FFI (returns -1), so
+    /// the GPU-success row is covered on hardware by the golden tests.
+    #[test]
+    fn hybrid_wrappers_record_why_the_cpu_ran() {
+        use crate::inference::gpu_slm::{reset_tier_table, set_tier};
+        reset_tier_table();
+        backend_stats::reset();
+        let x = [0x3c00u16; 256]; // 1.0
+        let gamma = [0x3c00u16; 256];
+        let mut out = [0u16; 256];
+
+        // Not on the per-op path.
+        rmsnorm_hybrid(false, &x, &gamma, 1e-6, &mut out).unwrap();
+        assert_eq!(backend_stats::count(HybridOp::RmsNorm, Outcome::CpuPath), 1);
+        // Per-op path, tier table at its CPU default.
+        rmsnorm_hybrid(true, &x, &gamma, 1e-6, &mut out).unwrap();
+        assert_eq!(backend_stats::count(HybridOp::RmsNorm, Outcome::CpuTier), 1);
+        // Tier Simt: the stub FFI fails, so the CPU runs after a GPU error.
+        set_tier(OpKind::RmsNorm, Tier::Simt);
+        rmsnorm_hybrid(true, &x, &gamma, 1e-6, &mut out).unwrap();
+        assert_eq!(backend_stats::count(HybridOp::RmsNorm, Outcome::ErrDispatch), 1);
+        assert_eq!(backend_stats::last_rc(HybridOp::RmsNorm), -1);
+        assert_eq!(backend_stats::count(HybridOp::RmsNorm, Outcome::Gpu), 0);
+        assert_eq!(backend_stats::fallbacks(HybridOp::RmsNorm), 3);
+
+        // GQA: tier Simt but KV past the 64 KB slot is a shape miss, not an error.
+        set_tier(OpKind::GqaAttn, Tier::Simt);
+        let (hq, hkv, hd, seq) = (2usize, 1usize, 128usize, 300usize);
+        let q = alloc::vec![0u16; hq * hd];
+        let k = alloc::vec![0u16; seq * hkv * hd];
+        let v = alloc::vec![0u16; seq * hkv * hd];
+        let mut logits = alloc::vec![0f32; hq * seq];
+        let mut o = alloc::vec![0u16; hq * hd];
+        gqa_decode_hybrid(true, &q, &k, &v, hq, hkv, hd, seq, &mut logits, &mut o).unwrap();
+        assert_eq!(backend_stats::count(HybridOp::GqaAttn, Outcome::CpuShape), 1);
+        // Inside the slot: the stub FFI fails.
+        gqa_decode_hybrid(true, &q, &k[..8 * hd], &v[..8 * hd], hq, hkv, hd, 8, &mut logits, &mut o).unwrap();
+        assert_eq!(backend_stats::count(HybridOp::GqaAttn, Outcome::ErrDispatch), 1);
+        reset_tier_table();
+        backend_stats::reset();
+    }
 
     fn test_arch() -> ArchInfo {
         ArchInfo {

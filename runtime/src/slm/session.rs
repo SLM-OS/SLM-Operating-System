@@ -71,8 +71,10 @@ pub enum ForwardPath {
     Program,
     /// `forward_one`, each op going to the GPU if the tier table says so:
     /// on a UEFI-direct boot RMSNorm and GQA attention go through the
-    /// cold-channel operator library. Every session starts here; only
-    /// `slm launch` moves it to `Program` or `Cpu`.
+    /// cold-channel operator library. Sessions land here only when asked
+    /// for it ([`OpenPath::PerOp`], the golden tests) or when the boot has
+    /// no GPU program backend ([`BuildError::NoBackend`]); which backend
+    /// each op ran is in `slm::backend_stats` (#1349).
     PerOp,
     /// `forward_one` on this CPU, every op.
     Cpu,
@@ -114,6 +116,28 @@ impl GpuMode {
             _ => None,
         }
     }
+}
+
+/// The path a new session starts on (#1362). [`Session::open`] is
+/// [`OpenPath::Auto`]; the others are for callers that need one path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenPath {
+    /// [`Session::choose_path`] with [`GpuMode::Auto`]: the GPU program
+    /// when the boot has a backend for it, [`ForwardPath::PerOp`] when it
+    /// has none, [`ForwardPath::Cpu`] when the build fails.
+    Auto,
+    /// [`ForwardPath::PerOp`], no program built: the golden tests, which
+    /// check the per-op path against llama.cpp.
+    PerOp,
+    /// [`ForwardPath::Cpu`] ([`GpuMode::Cpu`]): the CPU reference of
+    /// `slm outcheck` and the program tests.
+    Cpu,
+    /// No path chosen yet: the session waits on `PerOp` for a
+    /// [`Session::choose_path`] before its first prompt. Only for
+    /// `rust_slm_session_open`, whose production callers (`slm launch`,
+    /// slm-runner) call `rust_slm_session_configure` straight after, so a
+    /// `--gpu cpu` launch never builds a program it would drop.
+    Deferred,
 }
 
 /// `--threads` when the operator didn't give one (spec default).
@@ -219,13 +243,44 @@ pub struct Session {
 }
 
 impl Session {
-    /// Open a new session over `model_handle`.
+    /// Open a new session over `model_handle` on [`OpenPath::Auto`]: the
+    /// path `slm launch` picks by default (#1362).
     ///
     /// Returns `None` if:
     /// - `model_handle` doesn't index a loaded model
     /// - `max_ctx` is 0 or KV-cache allocation fails (e.g. dimension
     ///   overflow per [`KvCache::new`])
     pub fn open(
+        model_handle: u32,
+        max_ctx: usize,
+        sampler_cfg: Sampler,
+        seed: u64,
+    ) -> Option<Self> {
+        Self::open_with(model_handle, max_ctx, sampler_cfg, seed, OpenPath::Auto)
+    }
+
+    /// [`Self::open`] on the path `how` asks for. `None` as for `open`, or
+    /// when `how` is `Auto` and the model went away before the build.
+    pub fn open_with(
+        model_handle: u32,
+        max_ctx: usize,
+        sampler_cfg: Sampler,
+        seed: u64,
+        how: OpenPath,
+    ) -> Option<Self> {
+        let mut s = Self::open_unconfigured(model_handle, max_ctx, sampler_cfg, seed)?;
+        match how {
+            OpenPath::PerOp | OpenPath::Deferred => {}
+            // Neither returns Err except for a model that is no longer
+            // loaded (Auto never refuses; Cpu never builds).
+            OpenPath::Auto => s.choose_path(GpuMode::Auto).ok()?,
+            OpenPath::Cpu => s.choose_path(GpuMode::Cpu).ok()?,
+        }
+        Some(s)
+    }
+
+    /// The session before any path is chosen: on `PerOp`, no program.
+    fn open_unconfigured(
         model_handle: u32,
         max_ctx: usize,
         sampler_cfg: Sampler,

@@ -2942,6 +2942,55 @@ mod tests {
         reset_for_tests();
     }
 
+    /// #1362: where each way of opening a session lands. `Session::open`
+    /// goes through `choose_path(Auto)` (the program when a backend exists,
+    /// PerOp when none does); the golden FFI asks for PerOp; the C open FFI
+    /// waits on PerOp for `slm launch`'s configure, building nothing.
+    #[test]
+    fn open_paths_land_where_1362_decided() {
+        use crate::slm::{sampler::Sampler, session::{OpenPath, Session}};
+        soft::reset_knobs();
+        crate::slm::registry::ensure_mm_initialized_for_tests();
+        reset_for_tests();
+        let mut buf = alloc::vec![0u8; registry::PROGRAM_FIXTURE_MAX_BYTES];
+        let n = registry::build_program_test_fixture(&mut buf).unwrap();
+        let model = load_slm(b"prog", &buf[..n]).unwrap() as u32;
+        let open = |how| Session::open_with(model, 64, Sampler::Greedy, 0, how).unwrap();
+
+        let auto = Session::open(model, 64, Sampler::Greedy, 0).unwrap();
+        assert_eq!(auto.path, ForwardPath::Program);
+        assert!(auto.gpu.is_some());
+        drop(auto);
+        let perop = open(OpenPath::PerOp);
+        assert_eq!((perop.path, perop.gpu.is_none()), (ForwardPath::PerOp, true));
+        drop(perop);
+        let cpu = open(OpenPath::Cpu);
+        assert_eq!((cpu.path, cpu.gpu.is_none()), (ForwardPath::Cpu, true));
+        drop(cpu);
+        let deferred = open(OpenPath::Deferred);
+        assert_eq!((deferred.path, deferred.gpu.is_none()), (ForwardPath::PerOp, true));
+        drop(deferred);
+
+        // The FFIs: C open is deferred (configure picks), golden is PerOp.
+        let sid = open_session(model);
+        assert_eq!(snapshot(sid).path, ForwardPath::PerOp);
+        assert_eq!(crate::rust_slm_session_configure(sid, 2, 4), 0);
+        assert_eq!(snapshot(sid).path, ForwardPath::Program);
+        assert_eq!(crate::rust_slm_session_close(sid), 0);
+        let g = crate::slm::golden::rust_slm_golden_open_greedy(model, 64);
+        assert!(g >= 0);
+        assert_eq!(snapshot(g as u32).path, ForwardPath::PerOp);
+        assert_eq!(crate::rust_slm_session_close(g as u32), 0);
+
+        // No backend (QEMU, a non-UEFI boot): Auto falls back to PerOp.
+        soft::KNOBS.lock().unwrap().no_backend = true;
+        let auto = Session::open(model, 64, Sampler::Greedy, 0).unwrap();
+        assert_eq!((auto.path, auto.gpu.is_none()), (ForwardPath::PerOp, true));
+        drop(auto);
+        soft::reset_knobs();
+        reset_for_tests();
+    }
+
     /// `--gpu on` end to end through the decoder: same tokens as llama.cpp,
     /// steps counted on the program, no per-op work.
     #[test]
@@ -3329,8 +3378,8 @@ mod tests {
         let tokens = r.u32s("greedy.tokens").unwrap();
         let logits = r.f32s("greedy.logits").unwrap();
         let n_vocab = r.u32s("greedy.n_vocab").unwrap()[0] as usize;
-        let mut cpu = Session::open(model, 64, Sampler::Greedy, 0).unwrap();
-        cpu.path = ForwardPath::Cpu;
+        let mut cpu = Session::open_with(model, 64, Sampler::Greedy, 0, session::OpenPath::Cpu).unwrap();
+        assert_eq!(cpu.path, ForwardPath::Cpu);
         let mut sc = ForwardScratch::new(&cpu.arch, cpu.max_ctx, cpu.vocab_size as usize);
         let mut p = build_tiny(model, 64);
         let mut out = Vec::new();

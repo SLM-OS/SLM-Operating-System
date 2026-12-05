@@ -838,6 +838,7 @@ mod tests {
     };
     use crate::slm::sampler::Sampler;
     use crate::slm::session::reset_for_tests as reset_sessions;
+    use crate::slm::session::OpenPath;
     use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use alloc::vec;
 
@@ -913,7 +914,7 @@ mod tests {
         let n = build_qwen_test_fixture(256, &mut buf).expect("fixture");
         buf.truncate(n);
         let handle = load_slm(b"qwen-test", &buf).expect("load_slm") as u32;
-        Session::open(handle, 16, Sampler::Greedy, 0xDEAD_BEEF).expect("open")
+        Session::open_with(handle, 16, Sampler::Greedy, 0xDEAD_BEEF, OpenPath::PerOp).expect("open")
     }
 
     /// **M5.3.2 contract update.** The synthetic fixture from M5.3.1
@@ -1082,7 +1083,8 @@ mod tests {
         let handle = load_slm(b"cli-test", &buf).expect("load_slm") as u32;
         OUTPUT.lock().unwrap().clear();
         IDS_SEEN.lock().unwrap().clear();
-        Session::open(handle, ctx, Sampler::Greedy, 1).expect("open")
+        // PerOp: these tests drive the per-op tier table (#1362).
+        Session::open_with(handle, ctx, Sampler::Greedy, 1, OpenPath::PerOp).expect("open")
     }
 
     fn model_cfg(mode: PromptMode, max_new_tokens: u32) -> DecodeConfig {

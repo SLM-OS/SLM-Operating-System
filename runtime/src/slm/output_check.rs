@@ -27,7 +27,7 @@ use alloc::vec::Vec;
 
 use crate::slm::forward::{forward_one, ForwardScratch};
 use crate::slm::gpu_program::GOLDEN_EXACT_TOLERANCE;
-use crate::slm::session::{GpuMode, Session};
+use crate::slm::session::{OpenPath, Session};
 use crate::slm::{registry, sampler::Sampler};
 
 /// Tokens decoded on each side.
@@ -97,8 +97,8 @@ fn milli(x: f32) -> i32 {
 }
 
 fn run_cpu(model: u32, ids: &[u32], picks: &mut [u32], margins: &mut [f32]) -> Result<(), &'static str> {
-    let mut s = Session::open(model, OUTCHECK_CTX, Sampler::Greedy, 0).ok_or("CPU session open")?;
-    s.choose_path(GpuMode::Cpu)?;
+    let mut s = Session::open_with(model, OUTCHECK_CTX, Sampler::Greedy, 0, OpenPath::Cpu)
+        .ok_or("CPU session open")?;
     let vocab = s.vocab_size as usize;
     let mut scratch = ForwardScratch::new(&s.arch, s.max_ctx, vocab);
     let step = |s: &mut Session, t: u32, scratch: &mut ForwardScratch| -> Result<(), &'static str> {
