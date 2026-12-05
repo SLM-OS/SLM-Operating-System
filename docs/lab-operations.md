@@ -77,18 +77,21 @@ halts. How `jetson-nano-1` was provisioned from scratch is recorded in
 [`docs/deploy/jetson-uefi-direct.md` §Provisioning a board from scratch](deploy/jetson-uefi-direct.md#provisioning-a-board-from-scratch).
 
 **Board-side kexec leftovers.** The kexec path was removed from the tree
-in ADR 0018 (#1252), but the lab boards still carry what it installed on
-SD Linux, and the run that removed it left them in place (boards go back
-to their recorded state): `/usr/local/bin/slmos-kexec*`, the
-`slmos-autokexec` systemd units (enabled), the extlinux entry
-"Linux -> auto-kexec SLM-OS" (and "SLM-OS" on `jetson-nano-2`),
-`/root/slmos.elf`, `/root/gpu-mnist` (the Linux GPU helpers),
-`arm_smmu_noshutdown.ko` and a patched `nvgpu.ko` (stock kept as
-`nvgpu.ko.stock`). Nothing in the deploy flow uses them. A current
-SLM-OS build started through any of them stops at the
-`unsupported entry` line and stays halted until power-cycled (the
-`/root/slmos.elf` already on a board is a pre-ADR 0018 build and would
-still boot the old way). Removing them is the board owner's call.
+in ADR 0018 (#1252). *Removed from SD Linux on 2026-12-04/05 (note added
+2026-12-05):* `/usr/local/bin/slmos-kexec*`, the `slmos-autokexec`
+systemd units and environment files, and the extlinux entry
+"Linux -> auto-kexec SLM-OS" on both Jetsons; on `jetson-nano-2` also
+the `slmos-kexec` sudoers rule, the extlinux "SLM-OS" entry
+(`/boot/slmos.bin`), `extlinux.conf.bak-slmos-autokexec` and the kexec
+logs. The L4TLauncher menu now offers only "primary" on both boards.
+Path, mode, sha256 and a copy of every removed file:
+`~/slmos-ref/derivatives/kexec-sunset-cleanup/<board>/MANIFEST.txt`.
+Still on the boards, unused by the deploy flow: `/root/slmos.elf` (a
+pre-ADR 0018 build), `/root/gpu-mnist` (the Linux GPU helpers),
+`arm_smmu_noshutdown.ko`, a patched `nvgpu.ko` (stock kept as
+`nvgpu.ko.stock`), and on `jetson-nano-2` `/boot/slmos.bin` (no menu
+entry loads it) and `/root/jetson-kexec-slmos.sh`. Removing those is
+the board owner's call.
 
 #### `jetson-nano-1`
 
