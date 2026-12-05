@@ -501,21 +501,13 @@ static void test_slm_launch_fixture_reference_output(void)
     SLM_PROGRAM_SETUP();
     SlmFixtureCheckReport r;
     memset(&r, 0, sizeof(r));
-    rust_slm_backend_reset();
     int32_t rc = rust_slm_fixture_check(0u, &r);
-    uint64_t rms_gpu = rust_slm_backend_count(SLM_HYBRID_OP_RMSNORM, SLM_HYBRID_GPU);
-    uint64_t gqa_gpu = rust_slm_backend_count(SLM_HYBRID_OP_GQA_ATTN, SLM_HYBRID_GPU);
-    uint64_t rms_all = 0, gqa_all = 0;
-    for (uint32_t o = 0; o < SLM_HYBRID_OUTCOME_COUNT; o++) {
-        rms_all += rust_slm_backend_count(SLM_HYBRID_OP_RMSNORM, o);
-        gqa_all += rust_slm_backend_count(SLM_HYBRID_OP_GQA_ATTN, o);
-    }
     slm_prompt_teardown();
     uart_printf("[fixture-check] rc=%ld failures=0x%lx program_rc=%ld "
-                "rmsnorm gpu=%llu/%llu gqa gpu=%llu/%llu\n",
+                "per-op rmsnorm gpu=%lu/%lu gqa gpu=%lu/%lu\n",
                 (long)rc, (unsigned long)r.failures, (long)r.program_rc,
-                (unsigned long long)rms_gpu, (unsigned long long)rms_all,
-                (unsigned long long)gqa_gpu, (unsigned long long)gqa_all);
+                (unsigned long)r.perop_rmsnorm_gpu, (unsigned long)r.perop_rmsnorm_calls,
+                (unsigned long)r.perop_gqa_gpu, (unsigned long)r.perop_gqa_calls);
 
     TEST_ASSERT_EQUAL_INT(0, rc);
     TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_CPU_REFERENCE) == 0u,
@@ -526,8 +518,8 @@ static void test_slm_launch_fixture_reference_output(void)
                              "per-op first-step logits outside the tolerance");
     TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PEROP_TOKENS) == 0u,
                              "per-op picks differ from the CPU");
-    TEST_ASSERT_TRUE(rms_all > 0u);
-    TEST_ASSERT_TRUE(gqa_all > 0u);
+    TEST_ASSERT_TRUE(r.perop_rmsnorm_calls > 0u);
+    TEST_ASSERT_TRUE(r.perop_gqa_calls > 0u);
     if (boot_expects_cold_channel()) {
         TEST_ASSERT_EQUAL_INT(SLM_FIXTURE_PROG_RAN, r.program_rc);
         TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PROG_EXACT) == 0u,
@@ -538,12 +530,13 @@ static void test_slm_launch_fixture_reference_output(void)
                                  "CPU gap under twice the GPU-vs-CPU bound");
         TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PROG_TOKENS) == 0u,
                                  "GPU program picks differ from the CPU");
-        TEST_ASSERT_TRUE_MESSAGE(rms_gpu == rms_all && gqa_gpu == gqa_all,
+        TEST_ASSERT_TRUE_MESSAGE(r.perop_rmsnorm_gpu == r.perop_rmsnorm_calls &&
+                                     r.perop_gqa_gpu == r.perop_gqa_calls,
                                  "per-op arm fell back to the CPU");
     } else {
         TEST_ASSERT_EQUAL_INT(SLM_FIXTURE_PROG_NO_BACKEND, r.program_rc);
         TEST_ASSERT_EQUAL_INT(-1, r.program_max_abs_micro);
-        TEST_ASSERT_TRUE(rms_gpu == 0u && gqa_gpu == 0u);
+        TEST_ASSERT_TRUE(r.perop_rmsnorm_gpu == 0u && r.perop_gqa_gpu == 0u);
         TEST_ASSERT_EQUAL_INT(0, r.perop_max_abs_micro);
     }
 }
