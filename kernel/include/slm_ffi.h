@@ -2119,12 +2119,16 @@ typedef struct {
     int32_t program_exact_micro;    /* GPU program vs exact FP32 reference E */
     int32_t cpu_exact_micro;        /* CPU path vs E */
     int32_t program_bound_micro;    /* tolerance + cpu_exact: GPU vs CPU bound */
+    uint32_t perop_rmsnorm_gpu;     /* per-op arm only: RMSNorm calls on the GPU */
+    uint32_t perop_rmsnorm_calls;   /* per-op arm only: all RMSNorm calls */
+    uint32_t perop_gqa_gpu;
+    uint32_t perop_gqa_calls;
     uint32_t cpu[SLM_FIXTURE_STEPS];
     uint32_t program[SLM_FIXTURE_STEPS];
     uint32_t perop[SLM_FIXTURE_STEPS];
     int32_t cpu_gap_milli[SLM_FIXTURE_STEPS];
 } SlmFixtureCheckReport;
-_Static_assert(sizeof(SlmFixtureCheckReport) == 176u,
+_Static_assert(sizeof(SlmFixtureCheckReport) == 192u,
                "SlmFixtureCheckReport must match runtime FixtureCheckReport");
 
 /* 0 when it ran (verdict in *out), -1 bad argument, -2 the CPU or per-op

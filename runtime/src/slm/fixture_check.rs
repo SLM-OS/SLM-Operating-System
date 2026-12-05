@@ -55,6 +55,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use crate::slm::backend_stats::{self, HybridOp, Outcome};
 use crate::slm::gpu_program::GOLDEN_EXACT_TOLERANCE;
 use crate::slm::output_check::{greedy_program, greedy_session, ProgramError};
 use crate::slm::session::OpenPath;
@@ -118,6 +119,13 @@ pub struct FixtureCheckReport {
     pub cpu_exact_micro: i32,
     /// The GPU-vs-CPU bound this boot: tolerance + cpu_exact, millionths.
     pub program_bound_micro: i32,
+    /// The per-op arm's own RMSNorm and GQA calls, and how many ran on the
+    /// GPU (`slm::backend_stats`, reset just before that arm; the CPU arm's
+    /// calls are recorded as `path` and are not in these).
+    pub perop_rmsnorm_gpu: u32,
+    pub perop_rmsnorm_calls: u32,
+    pub perop_gqa_gpu: u32,
+    pub perop_gqa_calls: u32,
     pub cpu: [u32; FIXTURE_STEPS],
     pub program: [u32; FIXTURE_STEPS],
     pub perop: [u32; FIXTURE_STEPS],
@@ -125,7 +133,7 @@ pub struct FixtureCheckReport {
 }
 
 // The C mirror in kernel/include/slm_ffi.h static-asserts the same size.
-const _: () = assert!(core::mem::size_of::<FixtureCheckReport>() == 176);
+const _: () = assert!(core::mem::size_of::<FixtureCheckReport>() == 192);
 
 /// Max-abs difference of two rows and where it is; a non-finite value on
 /// either side counts as infinite.
@@ -221,7 +229,13 @@ pub fn fixture_check_run(model: u32, rep: &mut FixtureCheckReport) -> Result<(),
     }
 
     let mut perop_gaps = [0.0f32; FIXTURE_STEPS];
+    backend_stats::reset();
     greedy_session(model, FIXTURE_CTX, OpenPath::PerOp, &FIXTURE_PROMPT, &mut rep.perop, &mut perop_gaps, Some(&mut first))?;
+    let calls = |op| Outcome::ALL.iter().map(|&o| backend_stats::count(op, o)).sum::<u64>() as u32;
+    rep.perop_rmsnorm_gpu = backend_stats::count(HybridOp::RmsNorm, Outcome::Gpu) as u32;
+    rep.perop_rmsnorm_calls = calls(HybridOp::RmsNorm);
+    rep.perop_gqa_gpu = backend_stats::count(HybridOp::GqaAttn, Outcome::Gpu) as u32;
+    rep.perop_gqa_calls = calls(HybridOp::GqaAttn);
     let (d, at) = max_abs_diff(&first, &cpu_first);
     rep.perop_max_abs_micro = scaled(d, 1.0e6);
     rep.perop_max_abs_at = at as u32;
@@ -302,6 +316,11 @@ mod tests {
         assert_eq!(r.failures, 0, "failures 0x{:x}", r.failures);
         // Host per-op runs on the CPU kernels: exactly the CPU path.
         assert_eq!(r.perop_max_abs_micro, 0);
+        // The per-op counts are the per-op arm's own: 3 prompt + 7 decode
+        // forwards, 3 RMSNorms (attn, ffn, output) and 1 GQA each. None on
+        // the GPU here, and the CPU arm's calls are not in them.
+        assert_eq!((r.perop_rmsnorm_calls, r.perop_gqa_calls), (30, 10));
+        assert_eq!((r.perop_rmsnorm_gpu, r.perop_gqa_gpu), (0, 0));
         reset_for_tests();
     }
 
