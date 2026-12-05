@@ -81,8 +81,8 @@ struct ivc_channel {
  *
  * Blocking: sends Sync, waits for BPMP's Ack, transitions to Established.
  * Per linux-tegra-ivc.c the receiver (BPMP) is allowed to zero both
- * sides' counters during this handshake, which is how a post-kexec
- * CCPLEX can reset Linux's stale channel state without corrupting
+ * sides' counters during this handshake, which is how the CCPLEX can
+ * reset the previous peer's stale channel state without corrupting
  * BPMP's internal bookkeeping.
  *
  * Returns 0 on success, negative on timeout/error. Rings the BPMP

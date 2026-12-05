@@ -23,9 +23,9 @@
  *   dd if=dot4.2.sm_87.cubin of=dot4_shader.sass \
  *     bs=1 skip=$(section_offset) count=$(section_size)
  *
- * (The smoke-test runner validates both the kernel output and the
- * SASS-extraction recipe; see scripts/gpu-kernel-launch.c for the
- * analogous write_cafe pattern.)
+ * (The smoke-test runner validated both the kernel output and the
+ * SASS-extraction recipe, as for the write_cafe pattern; both Linux
+ * launchers were removed with the Jetson kexec path, #1252.)
  */
 #include <cstdio>
 #include <cstdint>

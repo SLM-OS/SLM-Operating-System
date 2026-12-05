@@ -270,7 +270,7 @@ When QEMU loads the kernel with `-kernel`:
 | Aspect | QEMU virt | Jetson Orin Nano |
 |--------|-----------|------------------|
 | Boot stages | Direct kernel load | BootROM → MB1 → MB2 → UEFI |
-| Initial EL | EL1 | EL2+VHE (after UEFI or kexec — see docs/archive/investigations/jetson-uefi-direct-result.md §5b) |
+| Initial EL | EL1 | EL2 from UEFI, VHE enabled by `boot.S` (see docs/archive/investigations/jetson-uefi-direct-result.md §5b) |
 | Hardware init | Minimal needed | UEFI handles it |
 | DTB | Optional via -dtb | Required |
 
@@ -337,7 +337,7 @@ The `ccmp x18, #0, #0xd, pl` instruction:
 | Format | Use Case | DTB Passed | Entry Point |
 |--------|----------|------------|-------------|
 | ELF (`.elf`) | QEMU development | No (NULL in x0) | `real_start` via ELF entry |
-| Binary (`.bin`) | UEFI, kexec, DTB testing | Yes (valid x0) | `_start` (ccmp + branch) |
+| Binary (`.bin`) | Pi 5 firmware, Jetson UEFI (PE image, DTB from the configuration table), DTB testing | Yes (valid x0; on UEFI the stub passes it) | `_start` (ccmp + branch) |
 
 See `docs/platform-abstraction.md` § "QEMU vs Jetson: Practical Differences" for detailed platform comparison.
 

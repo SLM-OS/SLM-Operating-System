@@ -1,7 +1,8 @@
 /*
  * ga10b_qmd.c — Ampere QMDV03_00 descriptor encoder.
  *
- * Mirror of scripts/gpu-launch-common.c:gpu_populate_qmd_at, ported
+ * Mirror of scripts/gpu-launch-common.c:gpu_populate_qmd_at (a Linux
+ * GPU helper, removed with Jetson kexec boot (#1252); line references are to them at 2d6d4d01), ported
  * for SLM-OS. Same bit layout, same defaults; the only difference
  * is that the Linux-side helper calls msync(MS_SYNC) after writing
  * while SLM-OS callers invoke gsp_platform->cache_clean separately
@@ -215,7 +216,7 @@ ga10b_qmd_pool_prepare(uint8_t *pool_va,
     uint8_t *slot_va = pool_va + (size_t)slot * GA10B_QMD_SIZE_BYTES;
 
     /* Cast slot to uint32_t* for the encoder. The 256-byte alignment
-     * is the caller's responsibility (the helper allocates the pool
+     * is the caller's responsibility (the pool is allocated
      * page-aligned and slots are 256-byte multiples, so this falls
      * out as long as pool_va is at least 4-byte aligned). */
     ga10b_qmd_populate((uint32_t *)slot_va,

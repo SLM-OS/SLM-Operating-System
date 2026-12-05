@@ -203,21 +203,29 @@ The Makefile primarily uses the semihosting exit code to determine pass/fail, wi
 ### Known Failures on Hardware
 
 On hardware the suite does not yet end with zero failures. Each test that is
-known to fail is listed, with the issue that owns it, in one file per boot
-path under `scripts/hw-suite/`:
+known to fail is listed, with the issue that owns it, in one file per
+platform under `scripts/hw-suite/`, and `scripts/hw-suite/classify.sh <list>
+<capture>...` classifies saved suite captures against it:
 
-| File | Boot path | Tests |
-|------|-----------|-------|
-| `known-failures-jetson-1109.txt` | Jetson, kexec | 10 (11 in the `test_slm_uptime_us` window, #1124) |
-| `known-failures-jetson-uefi-1109-1231.txt` | Jetson, UEFI-direct | 10 (11 in that window), the same entries as the kexec list |
+| File | Platform | Tests |
+|------|----------|-------|
+| `known-failures-jetson.txt` | Jetson, UEFI-direct (its only boot path, #1252) | 10 (11 in the `test_slm_uptime_us` window, #1124) |
 | `known-failures-pi5-1109.txt` | Pi 5 | 3, whether or not the SD card probes |
+
+The Jetson list's `test_net_driver_registered` entry (#1273) is expected to
+fail only on jetson-nano-1, on a boot where the RJ45 cold bring-up stops at
+MSI (#1340, `pcie-c8: cold bring-up stopped at msi ... rc=-35`); on
+jetson-nano-2 it passes (#1347). `classify.sh` has no per-board entries, so
+it accepts that failure on either board: a failure outside that condition
+is read by hand.
 
 `test_slm_uptime_us` fails only when it runs 36 to 72 minutes after power-on
 (and in every later second half of a 71.6-minute cycle): Lua is built with
 `LUA_32BITS`, so `slm.uptime_us()` wraps (#1124).
 
 Tests whose expected state depends on the boot path branch on it instead of
-assuming the kexec boot (#1231). `kernel/tests/test_boot_path.h`'s
+assuming one boot's state (#1231): a Jetson boots UEFI-direct, while QEMU,
+Pi 5 and x86-64 load the kernel directly. `kernel/tests/test_boot_path.h`'s
 `boot_expects_cold_channel()` is true on a Jetson UEFI-direct boot, where
 the cold GPU channel with the operator library attached must be up
 (`slm_prog_available()` is 1, and `slm launch` with `--gpu auto` or
@@ -231,7 +239,8 @@ Q6_K `ffn_down`, zero weights, 284,000 bytes (it prints
 keep the `cli` fixture (hidden 16), which no program can be built from.
 Each launch test prints its path as `[slm-launch-path] <test>: rc=...
 path=... banner=... note=...`.
-On every other boot it is false and the tests assert the no-channel state. The
+On every other boot (QEMU, Pi 5, x86-64) it is false and the tests assert the
+no-channel state. The
 Jetson UEFI-direct suite therefore needs a test kernel built with the
 operator library's SASS (nvcc, `make oplib-shaders`). Without it the cold
 bring-up stops at MNIST and those tests fail with `SLM_PROG_WHY_NO_SASS`.
@@ -240,7 +249,7 @@ boot that read models. It saves the boot's model table and mount before its
 fixtures replace them and restores both afterwards, so the shell keeps its
 `/boot/models` after a suite run. `slm_prog_backend_set_none()` turns off
 every slm_prog backend, the cold channel included, so the "no channel" error
-path is tested on both boot paths.
+path is tested on every boot.
 
 Suites that must not touch the board's boot media turn on
 `boot_media_test_set_no_device()` around their tests (`kernel/include/boot_media.h`);
@@ -310,21 +319,14 @@ index makes the run enter every suite (slower, still correct) and says so.
 Suite code outside `RUN_TEST` (setup lines, `migrate_spin_cleanup()` at the
 end of the scheduler suite) runs once per pass in the selected suites.
 
-**How each hardware boot path passes it.** The Jetson boot paths cannot
-pass a command line without changing the board: `slmos-kexec` passes Linux's
-own `/proc/cmdline` (it has no option to append to it), and the UEFI-direct
-path boots `SLMOS.efi` with the firmware's device tree. Use the build-time
-filter on both, and on Pi 5 too unless the card's `cmdline.txt` is to be
-edited:
+**How each hardware boot path passes it.** Jetson cannot pass a command
+line without changing the board: its only boot path, UEFI-direct, boots
+`SLMOS.efi` with the firmware's device tree. Use the build-time filter
+there, and on Pi 5 too unless the card's `cmdline.txt` is to be edited:
 
 ```bash
-# Jetson kexec: build, then deploy and boot as usual (slmos-kexec <elf>).
-make kernel-test PLATFORM=JETSON_ORIN_NANO \
-    TEST_FILTER=test_preempt_flag_follows_migrated_task TEST_REPEAT=200
-#   -> build/kernel-test/slmos.elf
-
-# Jetson UEFI-direct: the same build (plus any flags the image needs, such
-# as the operator library); deploy build/kernel-test/slmos.bin with
+# Jetson (UEFI-direct): build (plus any flags the image needs, such as the
+# operator library); deploy build/kernel-test/slmos.bin with
 # scripts/jetson-uefi-deploy.sh and boot with BootNext as usual.
 make kernel-test PLATFORM=JETSON_ORIN_NANO \
     TEST_FILTER=test_checkerboard_fragmentation,test_exhaustion_recovery TEST_REPEAT=100
@@ -348,9 +350,10 @@ make test TEST_TIMEOUT=600 TEST_FILTER=... TEST_REPEAT=...   # long runs
 **Deviation from a boot argument (switch gauntlet run 5).** Run 5's brief
 asked for a filter passed as a kernel command line or boot argument on all
 three hardware paths. The command-line source exists and Pi 5 can use it
-(`cmdline.txt`), but neither Jetson path can carry it without changing the board (the
-installed `slmos-kexec` and the ESP boot entry), which run 5's rules
-forbid, so both Jetson paths use the build-time filter instead. The
+(`cmdline.txt`), but the Jetson boot paths of the time (kexec, removed
+since in ADR 0018, and UEFI-direct) could not carry it without changing
+the board (the installed kexec helper and the ESP boot entry), which run
+5's rules forbid, so Jetson uses the build-time filter instead. The
 command-line parser is covered by `kernel/tests/test_test_filter.c`; it has
 not been exercised on hardware by run 5's C1.
 
@@ -874,7 +877,7 @@ These tests verify actual buddy allocator behavior, not just page counts. Key te
 |------|-------------|
 | test_coalesce_enables_larger_allocation | **Proves coalescing works** by allocating 4-page block after freeing 4 singles |
 | test_recursive_coalescing | Free 8 pages → verify 4+ merges → allocate 8-page block |
-| test_coalesce_with_lone_free_pages | The first proof with eight free single pages on the order-0 list (the Jetson kexec state) |
+| test_coalesce_with_lone_free_pages | The first proof with eight free single pages on the order-0 list (the state the former Jetson kexec boot left, removed in ADR 0018, #1109) |
 | test_recursive_coalescing_with_lone_free_pages | The second proof in the same state |
 | test_coalesce_any_free_order | Coalescing works regardless of free order (forward, reverse, interleaved) |
 
@@ -882,12 +885,12 @@ The two proofs count splits and merges of single pages, so they run with
 the order-0 list emptied first (`order0_drain()` holds every free single
 page and gives them back afterwards). Without that, free single pages
 whose buddies are in use are handed out first: no split, and nothing to
-merge with. A Jetson kexec boot has about a hundred such pages (104 to 132
-in five captures, left by the carve-outs for the inherited GPU state); QEMU
-has none and Pi 5 one. That is why both proofs failed on every Jetson
-kexec suite boot (two of the #1109 known failures) and passed in QEMU, on
-Pi 5 and after a Jetson UEFI-direct boot until #1207. The
-`_with_lone_free_pages` tests create that state in QEMU.
+merge with. A Jetson kexec boot (removed in ADR 0018) had about a hundred
+such pages (104 to 132 in five captures, left by the carve-outs for the
+inherited GPU state); QEMU has none and Pi 5 one. That is why both proofs
+failed on every Jetson kexec suite boot (two of the #1109 known failures)
+and passed in QEMU, on Pi 5 and after a Jetson UEFI-direct boot until
+#1207. The `_with_lone_free_pages` tests create that state in QEMU.
 
 #### Split Verification
 

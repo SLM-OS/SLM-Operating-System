@@ -14,8 +14,8 @@
  *   - QMD needs CTA_THREAD_DIMENSION0 = 4, DIMENSION1 = 4 (was 1,1,1).
  *   - Each thread writes exactly one cell; no conflicts.
  *
- * Launcher: scripts/gpu-kernel-matmul4x4-mt.c. Validates all 16
- * cells and uses C[0][0] = 30 as the SLM-OS sentinel.
+ * Its Linux launcher (removed with the Jetson kexec path, #1252)
+ * validated all 16 cells and used C[0][0] = 30 as the SLM-OS sentinel.
  *
  * Compile + extract SASS on Jetson:
  *   nvcc -arch=sm_87 -o matmul4x4_mt matmul4x4_mt.cu

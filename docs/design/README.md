@@ -21,7 +21,7 @@ here.
 | [admin-telemetry-suite.md](admin-telemetry-suite.md) | Operator-facing admin + telemetry surface for live SLM-OS shells (per-consumer enable/disable, hot-swap of policies, streaming telemetry feed). |
 | [gpu-per-op-dispatch.md](gpu-per-op-dispatch.md) | Replace name-based whole-graph GPU eligibility with graph-aware per-op dispatch. |
 | [gpu-policy-models.md](gpu-policy-models.md) | Wire AI-scheduler and page-eviction policy models to the same GA10B compute-dispatch path used by the MNIST inference engine. |
-| [gpu-slm-handoff.md](gpu-slm-handoff.md) | Pre-kexec SLM model staging + bare-metal pushbuffer dispatch for the SLM integration milestones (M6.A → M6.D). |
+| [gpu-slm-handoff.md](../archive/plans/gpu-slm-handoff.md) (archived) | Historical (kexec path removed in ADR 0018): pre-kexec SLM model staging + bare-metal pushbuffer dispatch for the SLM integration milestones (M6.A → M6.D). |
 | [slm-gpu-program.md](slm-gpu-program.md) | How the whole-forward GPU program (ADR 0003) is built and checked, with its hardware measurements. |
 | [slm-integration.md](slm-integration.md) | Full design for end-to-end Qwen2.5-1.5B Q4_K_M inference on Jetson Orin Nano: target SLM rationale, runtime stack, memory plan, GPU integration paths, CLI surface, telemetry plan. |
 
@@ -29,4 +29,4 @@ here.
 
 - [`../fact-sheets/`](../fact-sheets/) — descriptive per-capability cross-platform coverage.
 - [`../contracts/`](../contracts/) — stable interface contracts (formats, layouts).
-- [`../plans/`](../plans/) — multi-phase plans of record (delivery milestones, not capability docs).
+- [`../archive/plans/`](../archive/plans/) — multi-phase plans of record (archived) (delivery milestones, not capability docs).

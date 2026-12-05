@@ -44,8 +44,8 @@ const char *pcie_c8_strerror(int rc)
         return "ok";
     case PCIE_C8_REFUSED_NOT_POWERED:
         return "refused: PCIe C8 not powered";
-    case PCIE_C8_REFUSED_KEXEC:
-        return "refused: kexec boot (C8 is brought up only after a UEFI-direct boot)";
+    case PCIE_C8_REFUSED_NOT_UEFI:
+        return "refused: not a UEFI boot (C8 is brought up only after a UEFI-direct boot)";
     case PCIE_C8_REFUSED_NO_BPMP:
         return "refused: BPMP unavailable, C8 cannot be powered";
     case PCIE_C8_FAILED_BRINGUP:
@@ -57,7 +57,7 @@ const char *pcie_c8_strerror(int rc)
     }
 }
 
-/* The predicate without the kexec short-circuit. */
+/* The predicate without the not-UEFI (QEMU DIRECT) short-circuit. */
 static bool c8_powered_raw(void)
 {
 #if defined(ENABLE_BOOT_TESTS)
@@ -81,7 +81,7 @@ bool pcie_c8_is_powered(void)
 int pcie_c8_mmio_check(void)
 {
     if (!boot_source_is_uefi()) {
-        return PCIE_C8_REFUSED_KEXEC;
+        return PCIE_C8_REFUSED_NOT_UEFI;
     }
     return c8_powered_raw() ? PCIE_C8_OK : PCIE_C8_REFUSED_NOT_POWERED;
 }
@@ -107,8 +107,8 @@ int pcie_c8_mmio_guard(const char *who)
 int pcie_c8_bringup_guard(const char *who)
 {
     if (!boot_source_is_uefi()) {
-        print_refusal(who, PCIE_C8_REFUSED_KEXEC);
-        return PCIE_C8_REFUSED_KEXEC;
+        print_refusal(who, PCIE_C8_REFUSED_NOT_UEFI);
+        return PCIE_C8_REFUSED_NOT_UEFI;
     }
     return PCIE_C8_OK;
 }
@@ -117,7 +117,7 @@ int pcie_c8_nic_boot_decide(bool boot_is_uefi, bool bpmp_up,
                             bool (*c8_powered)(void))
 {
     if (!boot_is_uefi) {
-        return PCIE_C8_REFUSED_KEXEC;
+        return PCIE_C8_REFUSED_NOT_UEFI;
     }
     if (!bpmp_up) {
         return PCIE_C8_REFUSED_NO_BPMP;
@@ -138,8 +138,8 @@ int pcie_c8_nic_boot_hook(bool bpmp_up)
     case PCIE_C8_OK:
         INFO("rj45: PCIe C8 powered; RTL8168 driver may register");
         break;
-    case PCIE_C8_REFUSED_KEXEC:
-        WARN("rj45: kexec boot: RJ45 (RTL8168 on PCIe C8) not started, "
+    case PCIE_C8_REFUSED_NOT_UEFI:
+        WARN("rj45: not a UEFI boot: RJ45 (RTL8168 on PCIe C8) not started, "
              "it needs a UEFI-direct boot; no C8 access made (rc=%d)", rc);
         break;
     case PCIE_C8_REFUSED_NO_BPMP:

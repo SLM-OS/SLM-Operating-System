@@ -2,8 +2,11 @@
 
 Design and implementation of GPU-accelerated inference in SLM-OS (Phase 5, Milestone 3).
 
-**Status (April 2026):** **GPU MNIST inference is working** on Jetson GA10B
-via an inherit-from-Linux kexec handoff. The graceful-CPU-fallback design
+**Status (December 2026):** **GPU MNIST inference is working** on Jetson
+GA10B, on the channel SLM-OS creates during its cold GPU bring-up (#1088;
+UEFI-direct is the only Jetson boot path, ADR 0018). It first worked in
+April 2026 on a channel inherited from Linux through a kexec hand-off,
+which ADR 0018 removed. The graceful-CPU-fallback design
 described below is still in place; on Jetson the engine's `run_inference`
 short-circuits through `gpu::run_mnist_gpu_fastpath` for the MNIST graph
 and only falls back to CPU on dispatch failure.
@@ -14,13 +17,14 @@ and only falls back to CPU on dispatch failure.
 >   `mnist` model + `compute_ready=1` and routes the whole graph through
 >   `gpu::run_mnist_gpu_fastpath`, which hits `slm_gpu_set_mnist_input`
 >   + `slm_gpu_run_mnist`.
-> - The kernel-side dispatch in `kernel/gpu/nvidia/ga10b_bringup.c` uses
->   `ga10b_build_launch_kernel_with_sema_pushbuffer` to append a
->   `REPORT_SEMAPHORE_EXECUTE` (OP=RELEASE, ONE_WORD) to each op's
->   pushbuffer. The GPU drains compute and flushes L2 → DRAM before
->   the release fires, giving a real "all output is in DRAM" completion
->   signal. Closes #372 (sentinel-zero polling deadlock) and #390
->   (Conv1 truncation past 4 KB).
+> - The kernel-side dispatch in `kernel/gpu/nvidia/ga10b_bringup.c` then
+>   appended a `REPORT_SEMAPHORE_EXECUTE` (OP=RELEASE, ONE_WORD) to each
+>   op's pushbuffer of the single-shot launch path, giving a completion
+>   signal (#372, #390). That path and its builder were removed in
+>   #1252: `ga10b_bringup_launch_kernel` launches v7 pipelines only, and
+>   their trailing entry is WAIT_FOR_IDLE + INVALIDATE_SHADER_CACHES +
+>   release (`ga10b_build_compute_drain_sema_release_pushbuffer`, #1145),
+>   because a release alone does not wait for launched grids.
 > - On Jetson `slm_gpu_get_info`'s `compute_ready` is 1; on every other
 >   platform it stays 0 and the original CPU-only fallback runs unchanged.
 >
@@ -33,8 +37,8 @@ and only falls back to CPU on dispatch failure.
 > brings GA10B up itself — ACR on the GSP, the LS PMU RTOS, FECS/GPCCS,
 > golden context and its own channel — and runs the MNIST pipeline on
 > it with no Linux in the boot chain. See
-> `docs/deploy/jetson-uefi-direct.md` §"GA10B cold bring-up". The
-> kexec path still inherits Linux's channels.
+> `docs/deploy/jetson-uefi-direct.md` §"GA10B cold bring-up". Since
+> ADR 0018 this is the only GPU path on Jetson.
 
 ---
 
@@ -44,7 +48,7 @@ SLM-OS provides a GPU compute integration layer for accelerating inference workl
 
 This approach ensures that:
 1. The inference engine works correctly on all platforms (QEMU, Pi 5, Jetson, x86-64).
-2. On Jetson with the inherit-from-Linux GPU path, the MNIST graph runs end-to-end on GPU; CPU fallback engages on any dispatch error.
+2. On Jetson, with the cold channel up, the MNIST graph runs end-to-end on GPU; CPU fallback engages on any dispatch error.
 3. Cache coherency protocols are in place for CPU/GPU data sharing.
 
 ---

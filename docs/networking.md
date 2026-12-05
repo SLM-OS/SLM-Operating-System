@@ -848,9 +848,10 @@ cold (BPMP power, `vpcie3v3` on GPIO PAA.05, REFCLK, PERST#, DesignWare
 host init, link training, Type 0 enumeration of bus 1, MSI-X self-test)
 before the RTL8168 driver runs; see
 [`jetson-pcie-investigation.md`](jetson-pcie-investigation.md) for the
-sequence and the root cause of the old link-training stall. On a kexec
-boot the RJ45 is refused (`PCIE_C8_REFUSED_KEXEC`, -21) and only `usb0`
-is available.
+sequence and the root cause of the old link-training stall. Jetson boots
+UEFI-direct only (ADR 0018), so the RJ45 is brought up on every boot; the
+-21 "not a UEFI boot" refusal is reachable only on QEMU DIRECT, where
+`test_c8_guard.c` exercises it.
 
 | Part | State |
 |---|---|
@@ -858,7 +859,7 @@ is available.
 | RTL8168 driver: MAC, PHY, rings, MSI-X, recovery | ✅ 1000/full, EEE as r8168, MAC registers match the Linux dump; passed blind critic round 4 and slmos-review round 6 (C2) |
 | lwIP netifs, route policy, DHCP, ping, TCP shell, telnet | ✅ eth0 beside usb0; eth0 default route while leased |
 | iperf3-protocol server, 1 GiB bulk protocol, throughput against Linux | ✅ TCP and UDP at or above the Linux reference; 1 GiB to-DUT about 0.2 % behind the Linux best case (Linux 9.127-9.320 s by boot; table below) |
-| Guards, kexec refusal, carrier contract, cable-absent boot | ✅ (C4); kexec refused 3/3 with -21 |
+| Guards, carrier contract, cable-absent boot | ✅ (C4; the kexec refusal, -21, was also measured 3/3 before ADR 0018 removed the kexec boot) |
 | Link flap (operator cable pull) | ☐ fix for the TX stall after link loss landed and measured with `rtl linkflap`; the operator re-test on the final image is pending |
 | Host checks and QEMU suites | ✅ `make check-pcie-c8-cold-order`, `make check-c8-guard`; `test_pcie_tegra_cold`, `test_c8_guard`, `test_rtl8168_ring`, `test_rtl8168_hw`, `test_net_link`, `test_netif_multi`, `test_tcp_paws`, `test_iperf3`, `test_bulk_xfer`, `test_efi_reloc` |
 
@@ -1301,9 +1302,11 @@ sets it (tuning-log.md, iteration 5).
 ### USB networking (Jetson, shipped path + archived bring-up)
 
 The Jetson USB CDC-ECM path tracked in #266 is now shipped for the
-validated `jetson-nano-2` lab topology: Linux with the Realtek hub +
-RTL8153 already attached, `kexec` into SLM-OS, no manual unplug/replug,
-then `net init`, DHCP, and ping all succeed. The detailed bring-up and
+validated `jetson-nano-2` lab topology: the onboard Realtek hub and the
+RTL8153 behind it are enumerated after SLM-OS powers XUSB up from cold
+(#1084), with no manual unplug/replug, then `net init`, DHCP, and ping
+all succeed. (It first shipped on the kexec path, with Linux handing the
+attached hub over; ADR 0018 removed that path.) The detailed bring-up and
 dead-end investigation record is archived at
 [`docs/archive/plans/jetson-usb-networking-plan.md`](archive/plans/jetson-usb-networking-plan.md).
 Follow-on broadening work is tracked in #384, #385, #386, and #387.
@@ -1372,11 +1375,11 @@ reliability sweep (`labctl boot_test --count 10` with DHCP + ping).
 | Step | Status | Notes |
 |---|---|---|
 | 1-4 (capability probe, halt, ring allocation, NO_OP) | ✅ | Originally mothballed 2026-04-18; unblocked by PR #303 |
-| SMMU blocker | ✅ | PR #303 — `scripts/arm-smmu-noshutdown/` Linux kernel module suppresses arm-smmu's `.shutdown` callback and installs an identity IOMMU mapping for SLM-OS's NC region. Inherited SMMU state now usable across kexec |
+| SMMU blocker | ✅ | PR #303 — a Linux kernel module (removed in #1252) suppressed arm-smmu's `.shutdown` callback and installed an identity IOMMU mapping for SLM-OS's NC region, so inherited SMMU state was usable across kexec (kexec-path history) |
 | 5 (port scan, slot addressing) | ✅ | PR #308 — `xhci_hcd_port_status`, `xhci_hcd_port_reset`, `xhci_hcd_device_open` with ENABLE_SLOT + ADDRESS_DEVICE(BSR=1), intercepted SET_ADDRESS |
 | 6 (control transfers) | ✅ | PR #308 — Setup / Data / Status Stage TRB builders + EP0 dispatch |
 | 7 (CONFIGURE_ENDPOINT + bulk) | ✅ | PR #308 — per-endpoint transfer-ring allocation, Normal TRB for bulk/interrupt |
-| Post-kexec retained hub handoff | ✅ | On `jetson-nano-2`, the Linux helper now deauthorizes the USB2 root hub before `kexec`, preserves the cleaned addressed slot-1 handoff, and skips only the stale slot-3 handoff. SLM-OS adopts the retained high-speed Realtek root hub with no manual re-plug. |
+| Post-kexec retained hub handoff (history, removed in ADR 0018) | ✅ then | On `jetson-nano-2`, the Linux helper deauthorized the USB2 root hub before `kexec`, preserves the cleaned addressed slot-1 handoff, and skips only the stale slot-3 handoff. SLM-OS adopts the retained high-speed Realtek root hub with no manual re-plug. |
 | Minimal hub support | ✅ | `usb_core` has one-tier USB 2.0 hub scaffolding sufficient for the current Jetson lab path. The walker (#575) iterates every downstream port and commits to the first one that exposes a CDC-ECM configuration — non-CDC peripherals (keyboards/mice plugged into a USB-A pass-through dongle) are released via `device_close` and skipped. Still single-device-bound and single-tier (no hub-of-hub traversal). |
 | General USB host support beyond the current NIC path | ☐ Planned | Tracked in #384. The next step is to replace the current one-tier/root-hub-specific model with generic multi-device topology, hotplug, alternate-setting, and class-binding support. See `docs/archive/plans/usb-host-generalization-plan.md`. |
 | Phase 4 (lwIP integration) | ✅ | Validated on both `jetson-nano-2` (CDC-ECM on hub port 3, no other peripherals) and `jetson-nano-1` (CDC-ECM on hub port 3, low-speed HID on hub port 1 — the hub-walker fix in #575 makes this path work). `cdc_ecm` binds Config 2, DHCP succeeds, and `ping` to the gateway round-trips in ~2 ms on both. |
@@ -1765,12 +1768,9 @@ runs on every platform; covers Phase 3A Step 5 + #309 re-plug state machine):
 | `test_dci_ep_addresses` | `bEndpointAddress` → DCI math (ep 1 OUT→2, ep 15 IN→31, etc.) |
 | `test_ctx_accessor_round_trip_csz0` / `_csz1` | Writes at DCI N land at the exact byte offset for that stride |
 | `test_ctx_dev_neighbours_csz0` / `_csz1` | Write at DCI 3/5/7, confirm DCI 2/4/6/8 stay zero — catches CSZ=1 padding-split-across-DCI bugs |
-| `test_attach_stale_hides_connected_device` | STALE + CCS=1 hides the stale device from usb_core |
-| `test_attach_stale_unplug_advances_to_wait` | STALE + CCS=0 transitions to WAIT_RECONNECT |
 | `test_attach_wait_reports_disconnected_while_empty` | WAIT_RECONNECT + CCS=0 stays, reports disconnected |
 | `test_attach_wait_reconnect_advances_on_attach` | WAIT_RECONNECT + CCS=1 advances to FRESH and surfaces the speed |
 | `test_attach_fresh_passes_through_connected` / `_disconnect` | FRESH reports the raw CCS+speed; stays in FRESH regardless |
-| `test_attach_full_replug_sequence` | Walks the full t0→t4 timeline (stale present → unplug → empty → re-plug → steady) |
 | `test_attach_is_idempotent` | Repeated calls with the same inputs keep `transitioned=false` and `report_connected` stable |
 
 **Tier 9 — XHCI TRB builders** (`kernel/tests/test_xhci_xfer.c`,

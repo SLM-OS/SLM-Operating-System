@@ -29,7 +29,7 @@ secondary_entry:
      * Check if we're at EL2 or EL1.
      *   - Pi 5 (#683): TF-A delivers secondaries at EL2 → enable VHE,
      *     stay at EL2 (matches primary in boot.S).
-     *   - Jetson: kexec/UEFI delivers secondaries at EL2 → enable
+     *   - Jetson: UEFI (PSCI) delivers secondaries at EL2 → enable
      *     VHE, stay at EL2.
      *   - QEMU: typically EL1 → skip EL2 handling, fall through.
      */

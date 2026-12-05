@@ -36,7 +36,7 @@ that was attempted but blocked.
 | SMP | ✅ 4 cores | ✅ 4 cores | ✅ 6 cores | ✅ 8 cores | [smp.md](smp.md) |
 | Memory management | ✅ | ✅ | ✅ | ✅ | [memory.md](memory.md) |
 | Preemptive multitasking | ✅ HW | ✅ HW (opt-in `SECONDARY_PREEMPT=ON`) / 🟡 cooperative (default) | ✅ HW (default `JETSON_HW_TICK=ON`) / 🟡 cooperative (`JETSON_HW_TICK=OFF`) | ✅ HW | [preemption.md](preemption.md) |
-| Networking | ✅ DHCP + ping | ✅ DHCP + ping | ✅ DHCP + ping (USB CDC-ECM) | ✅ DHCP + ping | [networking.md](networking.md) |
+| Networking | ✅ DHCP + ping | ✅ DHCP + ping | ✅ DHCP + ping (RJ45 RTL8168 + USB CDC-ECM) | ✅ DHCP + ping | [networking.md](networking.md) |
 | GPU / accelerator inference | — | ❌ Hailo-8L NPU blocked at boundary IN ch=2 (#682) — documented limitation, see [hailo-inference-wedge.md](../hailo-inference-wedge.md) | ✅ GA10B HMMA + dispatcher | 🟡 SEC2 priv-lockdown blocks dispatch (#185) | [gpu-inference.md](gpu-inference.md) |
 | Storage / filesystem | ✅ RAM disk + LittleFS | ✅ | ✅ | ✅ | [storage.md](storage.md) |
 | Shell / observability | ✅ | ✅ | ✅ | ✅ | [shell.md](shell.md) |
@@ -45,7 +45,7 @@ that was attempted but blocked.
 | IPC (message router) | ✅ | ✅ | ✅ | ✅ | [ipc.md](ipc.md) |
 | Components (hot-swap) | ✅ | ✅ | ✅ | 🟡 no EL0 yet | [components.md](components.md) |
 | Lua scripting | ✅ 5.4.7 | ✅ | ✅ | ✅ | [lua.md](lua.md) |
-| Multi-session shell (TCP + telnet + telnetd) | ✅ | ✅ | ✅ (USB CDC-ECM) | ✅ | [shell.md](shell.md) |
+| Multi-session shell (TCP + telnet + telnetd) | ✅ | ✅ | ✅ (RJ45 RTL8168 + USB CDC-ECM) | ✅ | [shell.md](shell.md) |
 | SSH (port 2222, wolfSSH + wolfCrypt, Ed25519 + scrypt auth) | ✅ | ✅ | ✅ (autostart ON) | ✅ (autostart ON) | [networking.md](networking.md) |
 | Generative SLM (Qwen2.5-1.5B Q4_K_M) | ✅ CPU | ✅ CPU | ✅ CPU + partial GPU | 🟡 SSE | [slm-integration.md](slm-integration.md) |
 | Testing / CI | ✅ full | 🟡 HW-in-loop | 🟡 HW-in-loop | ✅ QEMU + HW | [testing.md](testing.md) |

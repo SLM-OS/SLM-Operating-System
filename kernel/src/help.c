@@ -739,8 +739,9 @@ static const struct help_entry help_entries[] = {
         "\n"
         "GPU dispatch decision: `model infer-file` routes through the GPU\n"
         "fastpath when the master `gpu use inference` flag AND the per-model\n"
-        "`model use-gpu` flag are BOTH on AND a v6 channel handoff is present\n"
-        "(Jetson with --no-gpu-suspend kexec). Otherwise CPU NEON path. See\n"
+        "`model use-gpu` flag are BOTH on AND the GPU channel with the MNIST\n"
+        "pipeline is up (Jetson: the GA10B cold bring-up at boot). Otherwise\n"
+        "CPU NEON path. See\n"
         "`gpu use status` for the master flag, `model info` for per-model.\n"
     ),
 
@@ -1122,8 +1123,8 @@ static const struct help_entry help_entries[] = {
         "\n"
         "Sends an MRQ_PING to the BPMP via HSP doorbell + IVC ring buffers,\n"
         "then queries a known clock id and prints the result. Verifies the\n"
-        "post-kexec BPMP path is alive — required for downstream features\n"
-        "(camera clocks, PCIe-C8 bring-up, USB networking).\n"
+        "BPMP path is alive — required for downstream features (camera\n"
+        "clocks, PCIe-C8 bring-up, USB networking, GPU cold bring-up).\n"
     ),
 
     HELP_TEXT("diag",
@@ -1181,15 +1182,15 @@ static const struct help_entry help_entries[] = {
         "\n"
         "The `gpu use` family flips per-consumer flags read by the engine\n"
         "before attempting GPU dispatch. `inference` is wired through the\n"
-        "MNIST GA10B fastpath (Jetson, with --no-gpu-suspend kexec). `sched`\n"
+        "MNIST GA10B fastpath (Jetson, on the cold GPU channel). `sched`\n"
         "dispatches through `ai_mlp` on Jetson (PR-3 of gpu-policy-models.md;\n"
         "built-in model only, so an active runtime mlp blob stays on the CPU),\n"
         "`eviction` dispatches through `mlp` on Jetson (PR-6; also needs\n"
         "`inference` on as the master toggle, plus EVICTION_MODELS=ON and no\n"
         "runtime mlp blob) — each routes to GPU when the active policy\n"
-        "declares `has_gpu_backend = true` and the matching producer\n"
-        "(`scripts/gpu-kernel-sched-mlp.c` / `gpu-kernel-eviction-qnet.c`,\n"
-        "`--preserve-for-kexec`) ran pre-kexec, else falls back to CPU.\n"
+        "declares `has_gpu_backend = true` and the cold bring-up built the\n"
+        "matching pipeline on the GPU channel (`nvgpu cold check` tests\n"
+        "both), else falls back to CPU.\n"
         "With no GPU-backed policy active, the flip is accepted with a\n"
         "`note: scaffold only…` warning. `eviction stats` reports eviction\n"
         "GPU attempts / ok / fallback. See docs/design/gpu-policy-models.md.\n"
@@ -1232,7 +1233,7 @@ static const struct help_entry help_entries[] = {
         "Reads HSP_DIMENSIONING from the top-level HSP block to confirm\n"
         "shared-mailbox / doorbell / shared-semaphore counts, then\n"
         "exercises the BPMP_DOORBELL the BPMP IVC stack uses. Useful\n"
-        "when investigating BPMP IPC failure modes after kexec.\n"
+        "when investigating BPMP IPC failure modes.\n"
     ),
 
     HELP_TEXT("imx219",
@@ -1248,9 +1249,10 @@ static const struct help_entry help_entries[] = {
         "\n"
         "Prerequisites:\n"
         "  1. IMX219 module attached to connector A (J17).\n"
-        "  2. The IMX219-A DT overlay loaded by Linux pre-kexec.\n"
-        "  3. Sensor powered on (XCLK + reset GPIO managed by Hardware\n"
-        "     Task 2 sensor driver, or held across kexec by slmos-kexec).\n"
+        "  2. cam_i2c powered: the boot-time cold run clocks and resets\n"
+        "     it through BPMP (`camstate` shows the I2C3 clock).\n"
+        "  3. Sensor powered on (XCLK + reset GPIO programmed by the\n"
+        "     sensor driver itself; no Linux DT overlay is involved).\n"
         "\n"
         "A NACK or RX-empty result with init=OK is the expected diagnostic\n"
         "for `sensor in reset / clock-gated`; not an HSI2C bug. See\n"
@@ -1328,11 +1330,9 @@ static const struct help_entry help_entries[] = {
         "nvgpu - Jetson nvgpu bring-up (Jetson Orin Nano only)\n"
         "\n"
         "Usage:\n"
-        "  nvgpu cold [step]  Bring GA10B up from cold (UEFI-direct boot,\n"
-        "                   #1088); runs every step up to `step`, resuming\n"
-        "                   after the last one done. Runs automatically at\n"
-        "                   boot after a UEFI-direct boot; refused after\n"
-        "                   kexec (the GPU is inherited from Linux).\n"
+        "  nvgpu cold [step]  Bring GA10B up from cold (#1088); runs every\n"
+        "                   step up to `step`, resuming after the last one\n"
+        "                   done. Runs automatically at boot.\n"
         "  nvgpu cold check Run the sched MLP and eviction Q-net GPU\n"
         "                   pipelines on the synthetic inputs and compare\n"
         "                   with the CPU reference (#1092).\n"
@@ -1347,12 +1347,9 @@ static const struct help_entry help_entries[] = {
         "                   GPU VM lock for <ms> (1000..60000) on a task, so\n"
         "                   a `slm close` meanwhile is deferred.\n"
         "  nvgpu prepare    Prepare GA10B GPU state (clocks, power)\n"
-        "  nvgpu run        Submit a smoke compute kernel\n"
         "  nvgpu info       Print GPU revision / aperture status\n"
         "\n"
-        "This command mutates GPU clock/power state via BPMP. Pre-kexec\n"
-        "GPU runtime-suspend (slmos-kexec helper) is required for the\n"
-        "post-kexec inheritance path to find a sane device.\n"
+        "This command mutates GPU clock/power state via BPMP.\n"
     ),
 
     HELP_TEXT("pci",
@@ -1392,8 +1389,9 @@ static const struct help_entry help_entries[] = {
         "endpoint (typically the RTL8168 NIC). Used by #25 for the\n"
         "Jetson networking path.\n"
         "\n"
-        "Refused on a kexec boot (-21) and without BPMP (-22); returns\n"
-        "-23 when host init fails and -24 when the link does not reach L0.\n"
+        "Refused without BPMP (-22) and when not booted through UEFI\n"
+        "(-21); returns -23 when host init fails and -24 when the link\n"
+        "does not reach L0.\n"
     ),
 
     HELP_TEXT("peek",
@@ -1450,9 +1448,9 @@ static const struct help_entry help_entries[] = {
         "                 test only: restart autonegotiation advertising\n"
         "                 one mode (full duplex), or all modes (auto)\n"
         "\n"
-        "UEFI-direct boots only. Refused (one line, return code, no\n"
-        "register read) on a kexec boot (-21), while PCIe C8 is not\n"
-        "powered (-20) or while the endpoint is not usable (-39: link\n"
+        "Refused (one line, return code, no register read) while PCIe\n"
+        "C8 is not powered (-20), when not booted through UEFI (-21)\n"
+        "or while the endpoint is not usable (-39: link\n"
         "down, or not yet enumerated after a power-up or retrain).\n"
     ),
 
@@ -1466,8 +1464,9 @@ static const struct help_entry help_entries[] = {
         "prints BAR programming, link width/speed, and reports whether\n"
         "the device is responsive to MMIO. Companion to `pcietrain`.\n"
         "\n"
-        "Refused (one line, return code, no register read) on a kexec\n"
-        "boot (-21) or while PCIe C8 is not powered (-20).\n"
+        "Refused (one line, return code, no register read) while PCIe\n"
+        "C8 is not powered (-20) or when not booted through UEFI\n"
+        "(-21).\n"
     ),
 
     HELP_TEXT("sched",
@@ -1782,8 +1781,8 @@ static const struct help_entry help_entries[] = {
         "\n"
         "Reads the Tegra XUSB host controller capability + operational\n"
         "registers and prints HCS/HCC params, port count, and current\n"
-        "USBSTS. Read-only diagnostic for the post-kexec USB networking\n"
-        "path (#266 / #309).\n"
+        "USBSTS. Read-only diagnostic for the USB networking path after\n"
+        "the XUSB cold bring-up (#266 / #309 / #1084).\n"
     ),
 
     HELP_TEXT("xhcidiag",

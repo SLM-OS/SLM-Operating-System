@@ -69,8 +69,8 @@ extern struct nvcsi_port nvcsi_imx219_a_port;
  *   - BPMP IPC is up (this function calls `bpmp_pg_set_state(VI)` +
  *     `bpmp_clk_enable(NVCSI)` + `bpmp_reset_deassert(NVCSI)`
  *     idempotently — Linux's nvhost runtime PM idle-suspends the
- *     camera subsystem when no v4l2 client is streaming, and
- *     slmos-kexec doesn't keep it powered up across the handoff).
+ *     camera subsystem when no v4l2 client is streaming, and after a
+ *     UEFI-direct boot nothing has powered it).
  *   - NVCSI MMIO at TEGRA234_NVCSI_BASE is mapped (vmm.c handles).
  *   - The sensor is out of reset and has stable XCLK
  *     (`imx219_power_on()` returned 0).

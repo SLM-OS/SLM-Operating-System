@@ -2,8 +2,9 @@
  * ga10b_mnist_pipeline.h - The 8-op MNIST GPU pipeline built by SLM-OS
  * on its own channel, without Linux (#1088).
  *
- * Reproduces kernel-side what scripts/gpu-kernel-mnist.c builds before
- * kexec when run with `--preserve-for-kexec --qmd-pool` (the v7
+ * Reproduces kernel-side what scripts/gpu-kernel-mnist.c (a Linux GPU
+ * helper, removed with Jetson kexec boot (#1252); line references are
+ * to it at 2d6d4d01) built before kexec when run with `--preserve-for-kexec --qmd-pool` (the v7
  * handoff, SIMT GEMM tier): four shader buffers, six weight buffers,
  * the input buffer, one cbuf page / QMD page / output buffer per op,
  * the 1024-slot QMD pool and the v7 pipeline_ops array. The result is

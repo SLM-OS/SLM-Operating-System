@@ -2,7 +2,8 @@
  * ga10b_chan.h - GA10B address space, TSG, channel and runlist built by
  * SLM-OS, without Linux (#1088).
  *
- * Reproduces kernel-side what scripts/gpu-launch-common.c makes nvgpu
+ * Reproduces kernel-side what scripts/gpu-launch-common.c (a Linux GPU
+ * helper, removed with Jetson kexec boot (#1252); line references are to them at 2d6d4d01) made nvgpu
  * do through raw ioctls (ALLOC_AS, OPEN_TSG, OPEN_CHANNEL, AS_BIND,
  * CREATE_SUBCONTEXT, BIND_CHANNEL_EX, WDT disable, SETUP_BIND with
  * USERMODE, ALLOC_OBJ_CTX 0xC7C0, SET_PREEMPTION_MODE, MAP_BUFFER_EX,
@@ -342,7 +343,8 @@ static inline void ga10b_gpfifo_entry(uint64_t pb_va, uint32_t dwords, uint32_t 
  *                w1 = userd >> 32
  *                w2 = (inst >> 12) << 12 | chid    w3 = inst >> 32
  *
- * This is NOT the layout in ga10b_gmmu.c build_and_submit_fresh_runlist
+ * This is NOT the layout in the removed ga10b_gmmu.c
+ * build_and_submit_fresh_runlist (#1252)
  * (word 0 = chid | bit 11 | inst, word 2 = userd | 0xf): that one was
  * decoded from a Linux runlist with the words misread. A Linux channel
  * entry word 0 of 0x2a925ef0 decodes under nvgpu's layout as USERD

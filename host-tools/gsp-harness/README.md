@@ -102,18 +102,17 @@ make test-bringup
 # GA10B (Jetson integrated Ampere) nvgpu-native bringup — mock
 # BAR0 vtable + synthetic firmware blobs emitted via inline asm.
 # Covers firmware accessor, prepare guards, phase-ordering state
-# machine, ACR HS load sequence, FECS/GPCCS/PMU phases, inherit
-# (Path 3), the FECS method gateway (Phase 5), and the channel
-# handoff reader/validator (Phase 6 — magic scan + validation of the
-# handoff block written by scripts/gpu-channel-helper.c, including
-# the v2 work_submit_token field used by the Phase 7 doorbell), and
+# machine, ACR HS load sequence, FECS/GPCCS/PMU phases, the FECS
+# method gateway (Phase 5), and the channel handoff validator
+# (Phase 6, including the v2 work_submit_token field used by the
+# Phase 7 doorbell), and
 # the Phase 7 SEMAPHORE_RELEASE pushbuffer builders — both the
 # host-family variant at byte offsets 0x5C-0x6C and the COMPUTE_B
 # variant at 0x158-0x168 (dword-by-dword encoding regression —
 # catches method-family, bit-position, and VA-truncation bugs),
 # plus test_method_header_encoding which pins the macro against
 # nvgpu's own literal dwords including a >0xFFF offset.
-# 45 test cases.
+# 100 test cases (the registrations in main).
 make test-ga10b-bringup
 
 # Jetson GA10B platform shim — portable surfaces of

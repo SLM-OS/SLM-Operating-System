@@ -1,11 +1,11 @@
 /*
  * gpu-qmd-bits.h — Pure-logic bit-range setter for the QMDV03_00
- * struct (Ampere). Lives in its own header — separate from
- * gpu-launch-common.{h,c} — so the host-test harness can include
- * it directly without dragging in /usr/src/nvidia/nvgpu/... .
+ * struct (Ampere). Self-contained, so the host-test harness can
+ * include it without any nvgpu or nvmap headers.
  *
- * Used by: scripts/gpu-launch-common.c (Linux launchers),
- *          host-tools/gsp-harness/test_ga10b_bringup.c (host tests).
+ * Used by: host-tools/gsp-harness/test_ga10b_bringup.c (host tests).
+ * (The Linux GPU launchers that also used it were removed with the
+ * Jetson kexec path, #1252.)
  */
 #ifndef GPU_QMD_BITS_H
 #define GPU_QMD_BITS_H
@@ -18,8 +18,7 @@
  * boundary. Bits in `val` above (hi - lo + 1) are masked off.
  *
  * `static inline` so the host-test harness can include this header
- * directly without linking against gpu-launch-common.c (which
- * pulls in nvgpu/nvmap headers that only exist on Jetson).
+ * directly, with nothing to link.
  */
 static inline void
 gpu_qmd_set_bits(uint32_t *qmd, unsigned hi, unsigned lo, uint64_t val)

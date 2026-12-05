@@ -2,8 +2,11 @@
 """
 sched-extract-weights.py — Pull the eight fp32 weight tensors out of
 `kernel/sched/ai/ai_weights_mlp.c` and write them as raw little-endian
-fp32 binaries the GPU launcher (scripts/gpu-kernel-sched-mlp.c) can
-mmap without parsing C.
+fp32 binaries for the Linux GPU launcher to mmap without parsing C.
+
+Note: "the launcher" below is the Linux GPU launcher this script fed. It
+was removed with Jetson kexec boot (#1252); removal of this tool: #1353.
+Text about the launcher describes how it worked.
 
 Also generates a synthetic input vector (`input_synth.bin`) and the
 matching CPU reference logits (`expected_logits.bin`) so the launcher
@@ -212,8 +215,8 @@ def main():
     print(f"  argmax(expected) = {expected.index(max(expected))}")
 
     # Per-op sentinels: (cell_idx, fp32_bits) for each of the 8 pipeline
-    # ops. Format matches MNIST's `pipeline_sentinels.bin` so the
-    # launcher (gpu-kernel-sched-mlp.c) can read it the same way.
+    # ops. Format matches MNIST's `pipeline_sentinels.bin` so a
+    # launcher can read it the same way.
     #
     # The 8-op pipeline is gemm + addrelu × 3, then gemm + addbias:
     #   op 0: gemm(L0)        out[256]   pre-relu

@@ -88,7 +88,7 @@ endif
 # Secondary-CPU preemption via ELR trampoline (timer-driven quantum
 # preemption on every CPU). Default ON for Pi 5 (#742/#777) and for
 # Jetson when JETSON_HW_TICK=ON (#1050, step 3.4 of
-# docs/plans/jetson-preemption-restoration-plan.md); OFF elsewhere.
+# docs/archive/plans/jetson-preemption-restoration-plan.md); OFF elsewhere.
 # Defined after JETSON_HW_TICK because the Jetson default depends on
 # it: JETSON_HW_TICK=OFF (stock BL31) keeps the cooperative path.
 # CMake then defaults COOP_PREEMPT to OFF when both are ON. Override
@@ -173,12 +173,12 @@ endif
 
 # Optional escape hatch for kernel-oriented CMake cache entries that do
 # not yet have first-class Make variables. Intended for bring-up /
-# one-shot diagnostics such as `-DJETSON_XHCI_REBOOT_ON_NOOP=ON`.
+# one-shot diagnostics such as `-DJETSON_EL1_SMOKE=ON`.
 #
 # Example:
 #   make kernel-clean
 #   make kernel PLATFORM=JETSON_ORIN_NANO \
-#       EXTRA_KERNEL_CMAKE_ARGS=-DJETSON_XHCI_REBOOT_ON_NOOP=ON
+#       EXTRA_KERNEL_CMAKE_ARGS=-DJETSON_EL1_SMOKE=ON
 #
 # `slm gpu golden` (#475) is built the same way, with
 # EXTRA_KERNEL_CMAKE_ARGS=-DSLM_GPU_GOLDEN=ON (embeds about 790 KB of
@@ -1145,57 +1145,10 @@ test-ga10b-bringup:
 	    -o build/host-tools/test_ga10b_bringup \
 	    host-tools/gsp-harness/test_ga10b_bringup.c \
 	    kernel/gpu/nvidia/ga10b_bringup.c \
-	    kernel/gpu/nvidia/ga10b_handoff_reserve.c \
-	    kernel/gpu/nvidia/ga10b_gmmu_enum.c \
 	    kernel/gpu/nvidia/ga10b_qmd.c \
 	    kernel/gpu/nvidia/falcon.c \
 	    kernel/gpu/nvidia/gsp.c
 	@./build/host-tools/test_ga10b_bringup
-
-# ============================================================================
-# Jetson MNIST helper shaders — cross-build SASS from .cu sources
-# ============================================================================
-# Cross-builds the five MNIST-pipeline SASS shader blobs that
-# `gpu-kernel-mnist` loads at runtime on the Jetson. Compiles each
-# `scripts/cuda/*.cu` source with `nvcc -arch=sm_87`, then carves
-# the `.text.<kernel>` section out of the resulting cubin via
-# `cuobjdump --extract-elf` + `readelf -SW`. Output is byte-identical
-# to a native Jetson build (verified against `jetson-nano-2`).
-#
-# Requires the NVIDIA CUDA Toolkit on $PATH or at /usr/local/cuda/bin
-# — on the dev machine this means a one-time
-#   `sudo apt install nvidia-cuda-toolkit` (Ubuntu/Debian) or the
-# official installer from developer.nvidia.com. The script
-# auto-detects the toolchain and emits a friendly install-hint if it
-# can't find one.
-#
-# After building, scp the SASS files to the Jetson's helper dir:
-#   scp build/cuda/mnist-shaders/*.sass root@<JETSON>:/root/gpu-mnist/
-#
-# See docs/deploy/jetson-helper-setup.md for the full helper-dir
-# bring-up flow (helper binary build, weights staging, etc.).
-MNIST_SHADER_OUT := build/cuda/mnist-shaders
-MNIST_CU_SRCS    := $(addprefix scripts/cuda/, \
-    conv2d_fp32_direct.cu     \
-    add_bias_relu_fp32.cu     \
-    maxpool2d_fp32.cu         \
-    gemm_fp32.cu              \
-    gemm_hmma_fp32a_fp16w.cu)
-
-# `.stamp` is a sentinel touched after a successful build of all five
-# shaders. Depending on the stamp instead of the individual .sass
-# outputs keeps the rule simple while still skipping the rebuild when
-# all sources + script are unchanged.
-$(MNIST_SHADER_OUT)/.stamp: $(MNIST_CU_SRCS) scripts/cuda/build-mnist-shaders.sh
-	@scripts/cuda/build-mnist-shaders.sh $(MNIST_SHADER_OUT)
-	@touch $@
-
-.PHONY: mnist-shaders
-mnist-shaders: $(MNIST_SHADER_OUT)/.stamp
-
-.PHONY: mnist-shaders-clean
-mnist-shaders-clean:
-	rm -rf $(MNIST_SHADER_OUT)
 
 # Each kernel's configure rule must wait for the Rust build (#1144).
 .PHONY: test-build-order
@@ -1219,31 +1172,6 @@ test-oplib-shaders:
 test-ensure-oplib-shaders:
 	@out="$$(bash scripts/tests/test-ensure-oplib-shaders.sh 2>&1)" || { echo "$$out"; exit 1; }
 
-# test-mnist-shaders: host-only test of build-mnist-shaders.sh's cubin
-# selection and section-table parsing, with nvcc/cuobjdump/readelf
-# stubbed (no CUDA toolkit needed). Covers both cuobjdump naming
-# schemes and single-digit section numbers (#1043).
-.PHONY: test-mnist-shaders
-test-mnist-shaders:
-	@bash scripts/tests/test-build-mnist-shaders.sh
-
-# CE pushbuffer encoding tests. Pure-logic, no MMIO, no kernel deps —
-# compiles ga10b_ce.c standalone (uart_puts / cache_clean_range
-# stubbed inline below). Runs on every host so a wrong class id /
-# wrong method offset / wrong LAUNCH_DMA flag breaks the build, not
-# a kexec-running hardware iteration.
-.PHONY: test-ga10b-ce
-test-ga10b-ce:
-	@mkdir -p build/host-tools
-	@echo "Building + running GA10B CE pushbuffer tests..."
-	$(CC) -std=c11 -Wall -Wextra -O2 -g \
-	    -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia -Ikernel/include \
-	    -DSLM_HOST_HARNESS=1 \
-	    -o build/host-tools/test_ga10b_ce \
-	    host-tools/gsp-harness/test_ga10b_ce.c \
-	    host-tools/gsp-harness/ce_stubs.c \
-	    kernel/gpu/nvidia/ga10b_ce.c
-	@./build/host-tools/test_ga10b_ce
 
 # GA10B ACR LS blob builders (#1088) against the real Jetson firmware:
 # parses NETA..NETD, builds the FECS/GPCCS ctxsw ucode surface from
@@ -1701,15 +1629,15 @@ TIDY_WIDE_MAKE_ARGS = $(if $(filter X86_64,$(PLATFORM)),,NET_SSHD=ON NET_SSHD_AU
 	HAILO_WIRE_DEBUG=ON AI_SCHED=ON AI_WEIGHTS=real
 TIDY_WIDE_CMAKE_ARGS = -DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON -DSECONDARY_PREEMPT=OFF \
 	-DJETSON_HW_TICK=OFF \
-	-DJETSON_XHCI_REBOOT_ON_NOOP=ON -DNET_TELEMETRYD_AUTOSTART=ON -DSLM_GPU_GOLDEN=ON \
+	-DNET_TELEMETRYD_AUTOSTART=ON -DSLM_GPU_GOLDEN=ON \
 	-DSLM_REAL_GOLDEN=ON -DNET_IPERF3D_AUTOSTART=ON
-TIDY_WIDE_CFLAGS = -DJETSON_REBOOT_CHECKPOINT -DHAILO_HYP_A_RPC
+TIDY_WIDE_CFLAGS = -DHAILO_HYP_A_RPC
 # Defines each wide database must contain, because CMake can silently drop an
 # option: on Pi 5, COOP_PREEMPT also needs PI5_COOP_PREEMPT. The check fails if
 # one is missing.
 TIDY_WIDE_DEFINES = HAILO_WIRE_DEBUG SLMOS_AI_WEIGHTS_REAL CONFIG_AI_SCHEDULER \
-	JETSON_XHCI_REBOOT_ON_NOOP NET_TELEMETRYD_AUTOSTART NET_IPERF3D_AUTOSTART SLM_GPU_GOLDEN \
-	SLM_REAL_GOLDEN JETSON_REBOOT_CHECKPOINT HAILO_HYP_A_RPC
+	NET_TELEMETRYD_AUTOSTART NET_IPERF3D_AUTOSTART SLM_GPU_GOLDEN \
+	SLM_REAL_GOLDEN HAILO_HYP_A_RPC
 TIDY_WIDE_SSH_DEFINES = NET_SSHD NET_SSHD_AUTOSTART
 TIDY_WIDE_DEFINES_QEMU_VIRT = $(TIDY_WIDE_DEFINES) $(TIDY_WIDE_SSH_DEFINES)
 TIDY_WIDE_DEFINES_RASPI5 = $(TIDY_WIDE_DEFINES) $(TIDY_WIDE_SSH_DEFINES) COOP_PREEMPT
@@ -1802,6 +1730,13 @@ check-cam-i2c-cold-order:
 	@python3 scripts/check-cam-i2c-cold-order.py kernel/src/main.c --cold kernel/drivers/i2c/i2c_tegra_cold.c --imx219 kernel/drivers/camera/imx219.c
 	@out="$$(bash scripts/tests/test-check-cam-i2c-cold-order.sh 2>&1)" || { echo "$$out"; exit 1; }
 
+# #1252: Jetson boots UEFI-direct only; kernel_main refuses any other
+# entry right after uart_init(), before dtb_parse and every init stage.
+.PHONY: check-jetson-entry-order
+check-jetson-entry-order:
+	@python3 scripts/check-jetson-entry-order.py kernel/src/main.c
+	@out="$$(bash scripts/tests/test-check-jetson-entry-order.sh 2>&1)" || { echo "$$out"; exit 1; }
+
 # #1235: every IMX219 sensor-state change reaches the capture session
 # through the register funnel, under the session lock, so a capture
 # after a stream-off restarts streaming.
@@ -1838,7 +1773,7 @@ check-nic25-wiring:
 	@out="$$(bash scripts/tests/test-check-nic25-wiring.sh 2>&1)" || { echo "$$out"; exit 1; }
 
 .PHONY: test
-test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-cam-i2c-cold-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
+test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-cam-i2c-cold-order check-jetson-entry-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
 	@echo "Running kernel tests..."
 	@rm -f $(TEST_OUTPUT)
 ifeq ($(PLATFORM),X86_64)
@@ -2013,11 +1948,7 @@ help:
 	@echo "Test targets:"
 	@echo "  test           Run all tests in QEMU (exits on completion)"
 	@echo ""
-	@echo "Jetson helper targets (cross-build):"
-	@echo "  mnist-shaders         Build MNIST SASS shaders for gpu-kernel-mnist"
-	@echo "                        (output: $(MNIST_SHADER_OUT)/*.sass; requires CUDA Toolkit)"
-	@echo "  mnist-shaders-clean   Remove $(MNIST_SHADER_OUT)/"
-	@echo "  test-mnist-shaders    Host-only test of the shader build script (stubbed toolkit)"
+	@echo "Jetson GPU targets (cross-build):"
 	@echo "  oplib-shaders         Build every *_shader.sass and the SLM op table (requires CUDA Toolkit)"
 	@echo "  test-oplib-shaders    Test oplib-shaders; real toolkit run when nvcc is present"
 	@echo "  jetson-real-golden    Jetson image with the real-model golden for \`slm golden\` (#1165)"

@@ -1,17 +1,28 @@
 # GPU Weights Pool — Persistent GPU-VA staging for SLM model weights
 
-Stage SLM model weight tensors into the inherited GA10B channel's address
+Stage SLM model weight tensors into the GA10B channel's address
 space at `slm load` time so the per-op hybrid forward path
 (#714 §B.3) can dispatch operators against GPU-resident weights instead
 of trying to round-trip multi-MB tensors through 64 KB scratch slots
 per call.
 
-**Tracking:** to be filed alongside the first implementation PR.
-**Status:** spec only. No code changes proposed in this document.
+**Status (2026-12-04):** implemented on the GA10B cold channel. The pool
+comes from SLM-OS memory, in 64 MB physically contiguous chunks behind
+one GPU VA range, sized by `nvgpu oplib wpool <MB>` before `slm load`
+(1536 for Qwen2.5-1.5B Q4_K_M); every chunk is CPU-reachable, so
+`slm_runtime_stage_weight` copies with memcpy + cache clean, with no
+handoff fields and no bounce slot (`kernel/gpu/oplib_cold.c`;
+`docs/deploy/jetson-uefi-direct.md`, "Operator library on the cold
+channel"). The SLM GPU program does not use it: the GGUF is mapped in
+place (ADR 0003). The first implementation, a Linux-allocated pool
+published through the channel handoff on the kexec path, was removed
+in #1252 (exemption E1); the sections marked "kexec path" describe it.
 
 ---
 
 ## The problem this fixes
+
+*As written in May 2026, on the kexec path (removed in #1252).*
 
 PR #762 wired the first hybrid-forward call site (RMSNORM) through the
 GPU operator library. The pattern works because RMSNORM's input is
@@ -35,13 +46,13 @@ that have to land on the GPU for the SLM-on-GPU demo to be worth
 running.
 
 The blocker is shared across all three: **the GPU cannot read CPU-heap
-memory directly**. Today's only GPU-readable region is the
+memory directly**. The only GPU-readable region then was the
 helper-staged 1 MB SASS pool — too small for weights, and the wrong
 addressing model (slot-allocated scratch) for stable per-tensor VAs.
 
 ## Proposed: per-channel weights pool
 
-Extend the Linux-side helper (`scripts/gpu-channel-helper.c`) to
+Extend the Linux-side helper (the Linux channel helper (removed in #1252)) to
 allocate an additional, larger DMA buffer, map it into the channel's
 GMMU at a known GPU VA, and publish the descriptor in the
 `ga10b_channel_handoff`. SLM-OS at `slm load` time copies model
@@ -70,12 +81,12 @@ Plus existing SASS pool (1 MB) + QMD pool (256 KB) + scratch slots
 
 **Recommended initial pool size: 1.5 GB** for Qwen2.5-1.5B with
 headroom; smaller models scale down. Jetson Orin Nano has 8 GB shared
-RAM — plenty of headroom even with the OS, Linux services pre-kexec,
-and SLM-OS itself.
+RAM — plenty of headroom with SLM-OS itself (the kexec-path estimate
+also counted the Linux services left before the kexec).
 
 ### Lifecycle
 
-The pool is allocated by Linux's nvmap before kexec, so it survives the
+**Kexec path (removed in #1252).** The pool was allocated by Linux's nvmap before kexec, so it survives the
 handoff to SLM-OS just like the SASS pool does today. SLM-OS treats
 the pool as a bump allocator with per-tensor slots:
 
@@ -96,7 +107,8 @@ Lookup is O(log n) on tensor count (~250 tensors for Qwen 30 layers)
 
 `slm unload` frees the slots back into the bump allocator's free list.
 For the simplest first cut: no free list, the pool resets when SLM-OS
-loses the channel (kexec or shutdown). One model per channel.
+loses the channel (kexec or shutdown). One model per channel. (The
+paragraphs above describe the kexec-path design.)
 
 **UEFI-direct boot (#1092).** There is no Linux helper, so there is no
 handoff pool. `oplib_cold_attach()` allocates the pool from SLM-OS's
@@ -111,14 +123,14 @@ boundaries). The copy-engine path and the v8/v9 handoff fields are not
 used there. See `docs/deploy/jetson-uefi-direct.md` §"Operator library
 on the cold channel".
 
-### Wire-format extension: handoff `weights_pool_*` fields
+### Wire-format extension: handoff `weights_pool_*` fields (kexec path, removed in #1252)
 
 ```c
 struct ga10b_channel_handoff {
     /* … existing v7 fields … */
 
     /* --- v8 extension: weights pool. ---
-     * Zero on v2..v7. Populated by `gpu-channel-helper --weights-pool-size <N>`
+     * Zero on v2..v7. Populated by the Linux channel helper (removed in #1252)
      * (default 0 = no weights pool, equivalent to v7). When non-zero,
      * SLM-OS's `slm load` copies model weights into this pool and
      * caches per-tensor GPU VAs in `LoadedSlm`. Backward compatible:
@@ -133,10 +145,10 @@ struct ga10b_channel_handoff {
 `version` field bumps from 7 to 8 when the pool is non-zero. Existing
 v7 consumers that ignore the new fields continue to work.
 
-### Helper extension
+### Helper extension (kexec path, removed in #1252)
 
 ```
-sudo /home/slmos-1/gpu-channel-only/build/scripts/gpu-channel-helper \
+sudo <Linux channel helper, removed in #1252; scripts/gpu-channel-helper.c at 2d6d4d01> \
     --qmd-pool \
     --weights-pool-size 1610612736 \    # 1.5 GB
     --timeout-secs 600
@@ -256,7 +268,7 @@ CPU per call.
 
 | PR | Scope | Lines (est) |
 |---|---|---:|
-| **W1** | Helper `--weights-pool-size` arg + handoff `weights_pool_*` fields + SLM-OS-side accessors | ~250 |
+| **W1** | Helper `--weights-pool-size` arg + handoff `weights_pool_*` fields + SLM-OS-side accessors (kexec path, removed in #1252; the cold channel sizes the pool with `nvgpu oplib wpool`) | ~250 |
 | **W2** | `slm_runtime_stage_weight` C FFI + Rust `LoadedSlm::stage_tensor_to_gpu` + `gpu_tensor_map` | ~200 |
 | **W3** | `slm load` populates `gpu_tensor_map` for the SLM tensor set | ~150 |
 | **W4** | EMBEDDING hybrid (FFI shim + Rust backend method + forward.rs `embedding_lookup_hybrid`) | ~250 |
@@ -270,7 +282,11 @@ RMSNORM template mechanically. W4 is the natural first hybrid op to
 demonstrate the staging — it's a single tensor lookup, easy to verify
 bit-exactly against the CPU reference.
 
-## Memory cost
+## Memory cost (kexec path, removed in #1252)
+
+On the cold channel the pool is taken from SLM-OS memory when
+`nvgpu oplib wpool` runs, so only the in-SLM-OS cost below applies, without
+an inherited pool. The original kexec-path analysis:
 
 Per-channel pool of 1.5 GB on Jetson Orin Nano (8 GB total). Two
 distinct memory windows to track:
@@ -335,9 +351,9 @@ multi-op-on-GPU is a future arc once the per-op hybrids are all live.
   conservative page-aligned everything-else) so per-tensor offsets
   decode correctly under the GPU's GMMU view. Trivial implementation;
   pinned here so W2 doesn't ship an unaligned bump pointer.
-- **Helper backward compatibility**: production SLM-OS deployments
-  using the old helper without `--weights-pool-size` see
-  `weights_pool_size = 0`, fall through to CPU. ✓ safe.
+- **Helper backward compatibility** (kexec path, removed in #1252): SLM-OS
+  deployments using the old helper without `--weights-pool-size` saw
+  `weights_pool_size = 0` and fell through to CPU. ✓ safe.
 - **Pool exhaustion**: bump allocator, no free; user can't load two
   models that exceed the pool. Acceptable for the v8 cut; multi-model
   needs a real allocator (out of scope).
@@ -350,9 +366,9 @@ multi-op-on-GPU is a future arc once the per-op hybrids are all live.
   cache_clean_range issued before first GPU dispatch. GPU writes
   back to weights buffers shouldn't happen (read-only model
   weights), so no GPU→CPU cache_invalidate cost on the hot path.
-- **Helper restart cost**: re-running `slm load` while the helper
-  is alive in Linux requires the user to power-cycle and re-stage.
-  Same constraint as today's SASS pool.
+- **Helper restart cost** (kexec path, removed in #1252): re-running
+  `slm load` while the helper was alive in Linux required a power cycle
+  and re-stage, the same constraint as the helper-staged SASS pool.
 
 ## Future optimization: mmap-existing-pages alternative
 
@@ -382,7 +398,7 @@ Not blocking for the umbrella tracking issue.
 Each PR plugs into the existing test infrastructure rather than
 inventing a new harness:
 
-For W1 (helper + handoff schema):
+For W1 (helper + handoff schema; kexec path, removed in #1252):
 - QEMU `make test`: handoff struct size + offset `_Static_assert`s
   in `kernel/gpu/nvidia/ga10b_channel_handoff.h` catch wire-format
   drift at compile time.
@@ -428,7 +444,7 @@ unchanged because the weights pool is Jetson-only.
 
 - `kernel/gpu/nvidia/ga10b_channel_handoff.h` — current v7 handoff
   schema; v8 adds the three pool fields above.
-- `scripts/gpu-channel-helper.c` — Linux-side allocator + handoff
+- the Linux channel helper (removed in #1252) — Linux-side allocator + handoff
   populator.
 - `runtime/src/slm/registry.rs::LoadedSlm` — the struct that gains
   `gpu_tensor_map`.

@@ -47,8 +47,8 @@
  * UEFI-direct rule; set/way does not reach the PoC there). On
  * Cortex-A76 and A78AE DC IVAC is executed as DC CIVAC, so a dirty
  * stale line would be written back over the caches-off data; the
- * loader-side clean (Pi 5 cold reset, the kexec segment flush, the EFI
- * stub's DC CIVAC) is what rules that out. The invalidate is skipped
+ * loader-side clean (Pi 5 cold reset, the EFI stub's DC CIVAC, QEMU's
+ * caches-off load) is what rules that out. The invalidate is skipped
  * if SCTLR.C is already set, because a true invalidate would then
  * discard live dirty data.
  *
@@ -59,7 +59,7 @@
  * core's page table walker. That is correct here because the only
  * caller, vmm_init, runs on the primary CPU before secondary CPUs
  * are brought up. If this function is ever reused for a runtime
- * remap (NC region change, kexec teardown, etc.) the `dsb nsh` is
+ * remap (NC region change, etc.) the `dsb nsh` is
  * insufficient — secondaries may continue to walk through their
  * own TLBs caching the previous translations. A reuse path would
  * need to upgrade to `dsb ish` and ensure all secondaries are

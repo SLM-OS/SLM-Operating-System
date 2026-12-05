@@ -91,7 +91,7 @@
  * UART - Tegra NS16550-compatible UART
  *
  * Uses UARTC (0x0C280000) instead of UARTA (0x03100000) because:
- *   - SLM-OS runs at EL2 after kexec (confirmed via PSCI probe)
+ *   - SLM-OS runs at EL2 (UEFI-direct entry, with VHE)
  *   - CBB firewall blocks UARTA access but allows UARTC from EL2
  *   - UARTC output is visible via TCU (Tegra Combined UART) on
  *     the USB-C debug serial console
@@ -151,9 +151,9 @@
 
 /* Timer - ARM Generic Timer.
  *
- * SLM-OS boots at EL2/VHE on Jetson (kexec-from-Linux entry path
- * leaves the CPU at EL2; `boot.S` enables HCR_EL2.E2H/TGE before
- * jumping to C). Two timer IRQ configurations:
+ * SLM-OS boots at EL2/VHE on Jetson (UEFI-direct entry is at EL2;
+ * `boot.S` enables HCR_EL2.E2H/TGE before jumping to C). Two timer IRQ
+ * configurations:
  *
  *   - JETSON_HW_TICK=ON  (requires patched BL31 from
  *     tools/tfa-patches/0004-*.patch): TIMER_IRQ = 26 (PPI 10 =
@@ -222,9 +222,9 @@
 /*
  * Watchdog Timer (WDT)
  *
- * Linux starts a hardware watchdog with a 120 second timeout.
- * After kexec, the watchdog continues running and will reset the
- * system unless disabled early in boot.
+ * A hardware watchdog left running by earlier boot software would
+ * reset the system, so SLM-OS disables it early in boot. (On the
+ * removed kexec entry Linux's 120 s watchdog kept running, #1252.)
  *
  * Register offsets (from tegra_wdt.c driver):
  *   WDT_CFG:    0x0
@@ -274,14 +274,11 @@
  *   0x2A080000 (256 KB) — DBI (DesignWare native register file; bus
  *                         0 dev 0 fn 0 config space maps here directly)
  *
- * Note: after a Linux kexec the tegra194-pcie driver's .shutdown hook
- * has torn down the RC (LTSSM off, PHY powered down, REFCLK gated,
- * clocks+resets asserted, BPMP told to disable the controller). MMIO
- * reads to DBI/APPL will abort or return 0xFFFFFFFF until either:
- *   (a) slmos-kexec is modified to unbind tegra194-pcie before kexec,
- *       preserving the running RC state through the transition, or
- *   (b) SLM-OS ports the controller bring-up sequence (blocked on #190,
- *       BPMP MRQ permissions at EL2).
+ * Note: UEFI's ExitBootServices leaves the RC torn down, so MMIO to
+ * DBI/APPL aborts until SLM-OS's own C8 bring-up has run
+ * (pcie_tegra234_c8_cold.c, guarded by pcie_c8_guard.h). (This note
+ * first described the teardown by Linux's tegra194-pcie .shutdown hook
+ * on the removed kexec path, #1252.)
  */
 #define TEGRA_PCIE_C8_APPL_BASE  0x140A0000UL    /* Controller wrapper regs */
 #define TEGRA_PCIE_C8_APPL_SIZE  0x00020000UL    /* 128 KB */
@@ -363,8 +360,8 @@
  * RCE main MMIO (Falcon EVP, AST). Defined here for completeness and
  * pinned by test_camera.c, but **not currently mapped** by
  * vmm.c — SLM-OS only drives RCE through HSP IPC today, never via
- * direct MMIO (the RCE Cortex-R5 is bootloader-loaded and stays
- * alive across kexec, so SLM-OS has no reason to touch the EVP/AST
+ * direct MMIO (the RCE Cortex-R5 is bootloader-loaded and keeps its
+ * firmware, so SLM-OS has no reason to touch the EVP/AST
  * apertures). If a future driver does need direct RCE access, add
  * `TEGRA234_RCE_BASE` to the `cam_bases[]` array in vmm.c — the
  * mapping pattern is one line.

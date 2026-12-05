@@ -283,8 +283,8 @@ const struct sched_policy_ops sched_policy_ai_mlp = {
     .tick       = NULL,
     /* PR-3 of gpu-policy-models.md: ai_mlp_forward_logits routes
      * through `slm_gpu_run_sched_inference` when `gpu use sched on`
-     * is set, no runtime model is active, and a v6 handoff with
-     * kind=SCHED_MLP is in DRAM.
+     * is set, no runtime model is active, and the SCHED_MLP v7
+     * pipeline is built on the cold channel.
      * Falls back to CPU NEON otherwise, so this stays true even on
      * non-Jetson builds where the GPU path is a stub returning -1
      * — the operator just won't see the warning at toggle time, and

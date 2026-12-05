@@ -71,17 +71,17 @@ SECTIONS
      * ================================================================ */
 
     /* Initialized data — aligned to PE SectionAlignment (64KB) for proper
-     * PE/COFF .data section layout. Also satisfies kexec page-alignment. */
+     * PE/COFF .data section layout. */
     .data ALIGN(0x10000) : {
         __data_start = .;
         *(.data .data.*)
         /* The GOT holds the addresses of weak symbols (mock_camera_frame_*,
          * hailo_fw_*, hailo_control_signal_driver_shutdown). Left as an
-         * orphan, ld put it after __data_end: kexec loaded it (it is in
-         * the ELF segment), but the UEFI-direct path copies and loads only
-         * up to __data_end, so the GOT was whatever was in RAM there
-         * (#1224). scripts/test-jetson-uefi-layout.sh checks that nothing
-         * with file contents lies past __data_end. */
+         * orphan, ld put it after __data_end: the former kexec boot loaded
+         * it (it is in the ELF segment), but the UEFI-direct path copies
+         * and loads only up to __data_end, so the GOT was whatever was in
+         * RAM there (#1224). scripts/test-jetson-uefi-layout.sh checks that
+         * nothing with file contents lies past __data_end. */
         *(.got .got.plt .igot .igot.plt)
         /* Pad to PE FileAlignment (512 bytes) for SizeOfRawData compliance */
         . = ALIGN(0x200);
@@ -101,9 +101,10 @@ SECTIONS
     /*
      * Stack - 16 KB, placed after BSS
      *
-     * IMPORTANT: The stack must be part of the data segment so that kexec
-     * allocates memory for it. Previously the stack was just symbols outside
-     * any section, which meant kexec's segment allocation didn't include it.
+     * IMPORTANT: The stack must be part of the image's memory footprint
+     * (up to __kernel_end) so that a loader reserves memory for it. It was
+     * once just symbols outside any section, and the former kexec boot's
+     * segment allocation did not include it (#1252 removed that boot).
      */
     .stack (NOLOAD) : {
         . = ALIGN(16);

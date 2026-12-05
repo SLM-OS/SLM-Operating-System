@@ -51,9 +51,10 @@ _start:
                                  * load address, .bss and the boot stack
                                  * included, up to __kernel_end (as Linux's
                                  * _end - _text). A loader must leave it free:
-                                 * kexec-tools places the DTB at the first
-                                 * free page above image_base + image_size.
-                                 * With the file size here the DTB landed
+                                 * kexec-tools, which the former Jetson kexec
+                                 * boot used, places the DTB at the first
+                                 * free page above image_base + image_size;
+                                 * with the file size here the DTB landed
                                  * below __kernel_end (#1244). UEFI does not
                                  * read this field (it uses SizeOfImage). */
     .quad   0x0a                /* flags: LE kernel, 4KB pages, anywhere in RAM */
@@ -220,7 +221,8 @@ real_start:
      *   x0 = EFI_HANDLE (image handle)
      *   x1 = EFI_SYSTEM_TABLE* (system table pointer)
      *
-     * When launched via kexec:
+     * When loaded directly (QEMU -kernel; on Jetson any non-UEFI loader,
+     * which kernel_main refuses with an "unsupported entry" line, #1252):
      *   x0 = DTB pointer
      *   x1 = 0 or undefined
      *
@@ -228,25 +230,25 @@ real_start:
      * (signature "IBI SYST" = 0x5453595320494249 at the start).
      * If EFI: call efi_stub_entry() which handles ExitBootServices,
      *         disables MMU, and returns the DTB pointer in x0.
-     * If kexec: x0 already contains the DTB pointer, continue normally.
+     * If direct: x0 already contains the DTB pointer, continue normally.
      */
     cbz     x1, .Lnot_efi              /* x1 == NULL → definitely not EFI */
     /*
-     * Known kexec-vs-EFI handshake risk: this `ldr` blindly trusts
+     * Known direct-vs-EFI handshake risk: this `ldr` blindly trusts
      * x1. A predecessor passing x1 = some non-NULL non-EFI pointer
-     * (stale Linux register state, malformed kexec descriptor, etc.)
+     * (stale register state from a non-UEFI loader, etc.)
      * faults here before VBAR_EL1 is installed, so the abort is fatal
      * with no diagnostic. DAIF.A is set by the kernel entry above so
      * this would surface as a synchronous fault rather than an SError
      * storm, but neither path has an installed handler at this point.
-     * Accepted: kexec callers must pass x1 = 0 if they don't intend
+     * Accepted: direct loaders must pass x1 = 0 if they don't intend
      * the EFI handshake. UEFI launches always pass a real
      * EFI_SYSTEM_TABLE here.
      */
     ldr     x10, =0x5453595320494249    /* EFI_SYSTEM_TABLE_SIGNATURE */
     ldr     x11, [x1]                   /* Read first 8 bytes at x1 */
     cmp     x10, x11
-    b.ne    .Lnot_efi                   /* Signature mismatch → kexec boot */
+    b.ne    .Lnot_efi                   /* Signature mismatch → direct load */
 
     /*
      * EFI boot detected. x0=handle, x1=system_table.
@@ -291,7 +293,7 @@ real_start:
      * but nothing below expects an interrupt. Debug (D) is left
      * unmasked so planted `brk` probes still fire (DAIF.D masks BRK
      * — see docs/archive/investigations/jetson-uefi-direct-result.md
-     * §5a). primary_cpu masks all four again for the kexec path.
+     * §5a). primary_cpu masks all four again for the direct path.
      */
     msr     daifset, #0x7
     mov     x19, x0                     /* DTB, callee-saved */
@@ -338,8 +340,8 @@ real_start:
     /*
      * Relocate to the link address.
      *
-     * The kernel is linked to run with PA == link address (kexec
-     * loads it there). UEFI loads the PE image wherever it likes and,
+     * The kernel is linked to run with PA == link address (QEMU's
+     * -kernel loads it there). UEFI loads the PE image wherever it likes and,
      * with no .reloc section, patches nothing.
      *
      * Primary path (#25): efi_stub_entry has already copied the
@@ -414,9 +416,10 @@ real_start:
     /*
      * Early debug: Write characters to UART to confirm we reached real_start.
      *
-     * NOTE: On Jetson after kexec, early UART access causes RAS errors because
-     * peripheral clocks/power are not configured. Skip early debug for Jetson
-     * and rely on C code UART initialization instead.
+     * NOTE: On Jetson, early UART access caused RAS errors on the removed
+     * kexec entry because peripheral clocks/power were not configured
+     * (#1252). Early debug stays skipped for Jetson; C code UART
+     * initialization is relied on instead.
      *
      * QEMU PL011: 0x09000000 - works immediately, no clock setup needed.
      * Pi 5 PL011: 0x1F00030000 - via RP1, should work after firmware init.
@@ -771,8 +774,8 @@ real_start:
     /*
      * EL2 UART PROBE: Test peripheral access from EL2.
      *
-     * Previous tests confirmed:
-     *   - SLM-OS enters at EL2 after kexec (via PSCI SYSTEM_OFF probe)
+     * Previous tests (on the removed kexec entry, #1252) confirmed:
+     *   - SLM-OS enters at EL2 (via PSCI SYSTEM_OFF probe)
      *   - UARTA (0x03100000) write from EL2 triggers CBB error
      *
      * This test tries UARTC (0x0C280000) — the peripheral a forum user
@@ -782,7 +785,7 @@ real_start:
      * Also tests UARTD (0x031D0000) as a third option.
      *
      * NS16550 THR at offset 0, reg-shift=2 (4-byte spacing).
-     * UART clocks: UARTA needs /dev/ttyTHS1 open before kexec.
+     * UART clocks: UARTA's clock state after UEFI is not known.
      *              UARTC clock status unknown (may need BPMP enablement).
      *
      * If any write succeeds, characters appear on whatever serial adapter
@@ -806,12 +809,11 @@ real_start:
      *   TGE (bit 27): Trap General Exceptions to EL2
      *   RW  (bit 31): EL1 is AArch64
      *
-     * Gated on `CurrentEL == EL2`. Kexec-from-Linux enters at EL2 from
-     * TF-A, and UEFI-direct boot on Jetson also enters at EL2+VHE
-     * (contrary to PR #226's EL1 conclusion — that was misled by an
-     * ArmCpuDxe PC-reporting quirk and DAIF.D masking brk probes; see
-     * docs/archive/investigations/jetson-uefi-direct-result.md §§5/5a/5b). Both paths take
-     * the fall-through branch here.
+     * Gated on `CurrentEL == EL2`. UEFI-direct boot on Jetson enters at
+     * EL2+VHE (contrary to PR #226's EL1 conclusion — that was misled by
+     * an ArmCpuDxe PC-reporting quirk and DAIF.D masking brk probes; see
+     * docs/archive/investigations/jetson-uefi-direct-result.md §§5/5a/5b)
+     * and takes the fall-through branch here.
      *
      * CurrentEL[3:2] encodes the EL: 0b00=EL0, 0b01=EL1, 0b10=EL2,
      * 0b11=EL3. Value 0b1000 = 8 means EL2.
@@ -849,10 +851,11 @@ real_start:
     isb
 
     /*
-     * Disable ARM generic timer to prevent stale Linux timer IRQs.
-     * After kexec, the timer compare value from Linux may fire soon,
-     * causing a pending interrupt that cascades through the GIC and
-     * triggers CBB/RAS errors. Disable all timer controls early.
+     * Disable the ARM generic timers so no compare value left by the
+     * firmware that ran before can fire before SLM-OS installs its
+     * vectors. (Added for stale Linux timer IRQs on the removed kexec
+     * entry, which cascaded through the GIC into CBB/RAS errors, #1252.)
+     * Disable all timer controls early.
      *
      * With VHE (E2H=1), CNTP_CTL_EL0 and CNTV_CTL_EL0 control the
      * host physical and virtual timers respectively.
@@ -877,15 +880,18 @@ real_start:
 
 .Ljetson_post_setup:
     /*
-     * Don't inherit PAN from the previous owner of this CPU (#1079).
-     * A kexec from VHE Linux reaches here with SCTLR.SPAN=0 and
-     * PSTATE.PAN=1 on the boot CPU (measured: SCTLR 0x30401805 at the
-     * shell). cpu_soft_restart writes INIT_SCTLR_EL1_MMU_OFF, which has
-     * no SPAN, to the live register; PAN=1 is carried over from Linux.
-     * SPAN=0 re-arms PAN on every exception taken to this EL, so each
-     * syscall that dereferences a user pointer takes a level-3 permission
-     * fault. Secondaries (TF-A reset value) and UEFI-direct already
-     * have SPAN=1, PAN=0; Pi 5 gets SPAN=1 from its baseline.
+     * Boot invariant: SCTLR.SPAN=1 and PSTATE.PAN=0, set here rather than
+     * taken from whatever ran on this CPU before. Kernel code reads user
+     * pointers directly (no copy_from_user, #29), so PAN must be SLM-OS's
+     * own decision. SPAN=0 re-arms PAN on every exception taken to this
+     * EL, and then each syscall that dereferences a user pointer takes a
+     * level-3 permission fault. UEFI-direct already enters with SPAN=1,
+     * PAN=0, so on the supported path this changes nothing; it guards
+     * against an entry state that differs.
+     *
+     * History (#1079): the removed Linux kexec entry (#1252) reached here
+     * with SPAN=0 and PAN=1 on the boot CPU (SCTLR 0x30401805), and every
+     * syscall faulted on CPU 0.
      *
      * Both are needed: setting SPAN leaves the current PSTATE.PAN
      * alone. SCTLR_EL1 is SCTLR_EL2 here on the E2H=1 path.
@@ -904,9 +910,8 @@ real_start:
     mov     x19, x0
 
     /*
-     * NOTE: After kexec, we may not be on CPU 0. For testing, skip the
-     * MPIDR check and continue on whatever CPU we landed on.
-     * TODO: Properly handle SMP bring-up after kexec.
+     * Boot-CPU check. Jetson skips it (see below); Pi 5 and QEMU send
+     * any CPU other than MPIDR 0 to secondary_spin.
      */
 #if defined(PLATFORM_RASPI5)
     /* Pi 5 BCM2712: CPU ID is in MPIDR Aff1 (bits 15:8), not Aff0.
@@ -923,14 +928,20 @@ real_start:
     cbz     x1, primary_cpu
     b       secondary_spin
 #endif
-    /* On Jetson, skip MPIDR check - may not be on CPU 0 after kexec */
+    /* Jetson: no MPIDR check. kernel_main's "unsupported entry" refusal
+     * (#1252) must be printed by whichever CPU a non-UEFI loader entered
+     * on; sending a non-zero MPIDR to secondary_spin would hang it with
+     * no refusal line. SMP bring-up resolves every CPU through
+     * cpu_logical_map[], built from the CPU that entered, so nothing
+     * needs that CPU to be MPIDR 0. */
 
 primary_cpu:
     /*
      * Mask ALL exceptions before any stack/BSS/FPU setup.
      *
-     * After kexec on Jetson, stale Linux interrupts (timers, peripherals)
-     * can fire at any time. Without a valid VBAR, any exception causes an
+     * Interrupts left pending by whatever ran before (on Jetson's removed
+     * kexec entry, stale Linux timers and peripherals, #1252) must not be
+     * taken: without a valid VBAR, any exception causes an
      * unpredictable crash. This MUST be the first instruction after the
      * primary_cpu: label, before stack/FPU/BSS setup.
      *
@@ -1116,8 +1127,8 @@ secondary_spin:
  *   - No explicit cache maintenance on the slot writes: the
  *     handler disables EL2 MMU + caches (SCTLR_EL2.M/C/I clear)
  *     BEFORE storing, so writes go through Device-nGnRnE and land
- *     in DRAM directly. A follow-up reader (kexec-from-Linux,
- *     warm-reset dump) sees them without dc civac. If the
+ *     in DRAM directly. A follow-up reader (a warm-reset dump)
+ *     sees them without dc civac. If the
  *     MMU-disable step is ever moved AFTER the slot writes, add
  *     `dc civac` + `dsb sy` per store.
  */

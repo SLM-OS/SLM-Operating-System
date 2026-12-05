@@ -12,7 +12,7 @@
  *   1. Enable XCLK source (TEGRA234_CLK_EXTPERIPH1 at 24 MHz) via BPMP.
  *   2. Force PH.06 (cam_reset) and PCC.03 (cam_i2cmux_sel) pinmux to
  *      GPIO mode — Linux's pinctrl framework does this transparently
- *      at boot, but the assignment can revert across kexec.
+ *      at boot; after a UEFI-direct boot SLM-OS sets it itself.
  *   3. Pre-position the cam_i2cmux selector (gpiochip1 CC.3) LOW so the
  *      bus routes to connector A. Linux's i2c-mux-gpio toggles this
  *      per-transaction; SLM-OS just nails it to channel-0.
@@ -21,7 +21,7 @@
  *      I²C ready).
  *   6. Bring the cam_i2c controller up through imx219_cam_bus_check
  *      (tegra_i2c_cam_bring_up: the cold run after a UEFI-direct
- *      boot, tegra_i2c_init after kexec), unless it is already powered.
+ *      boot, tegra_i2c_init on QEMU DIRECT), unless it is already powered.
  *   7. Read CHIP_ID at registers 0x0000+0x0001 over cam_i2c. Expect
  *      0x0219.
  *
@@ -134,8 +134,8 @@ int imx219_power_on(void);
 /*
  * Make sure the cam_i2c controller is powered before sensor I2C:
  * returns 0 at once if tegra_i2c_init already succeeded on
- * tegra_i2c_cam_bus. Otherwise, on the kexec path (Linux left the
- * controller clocked) it runs tegra_i2c_init; after a UEFI-direct boot
+ * tegra_i2c_cam_bus. Otherwise, on a non-UEFI boot (QEMU DIRECT) it
+ * runs tegra_i2c_init; after a UEFI-direct boot
  * the controller is unclocked and tegra_i2c_init alone would touch its
  * MMIO, so it is only reached through the cold bring-up that clocks the
  * controller first (tegra_i2c_cam_bring_up -> tegra_i2c_cold_run,
@@ -186,8 +186,8 @@ void imx219_cam_bus_note_boot_bring_up(int hook_rc);
 /*
  * Reset the cam_i2c bus state, under the session lock: clear the wedged
  * flag and mark the bus unpowered, so the next bus check brings the
- * controller up again (tegra_i2c_init after kexec, the cold run after
- * UEFI). The recovery for a controller that faults mid-session;
+ * controller up again (the cold run after UEFI, tegra_i2c_init on
+ * QEMU DIRECT). The recovery for a controller that faults mid-session;
  * slm.camera.imx219_session_reset() calls it. Returns 0, or
  * IMX219_SESS_ERR_RECURSIVE when the caller already holds the lock.
  */

@@ -435,7 +435,8 @@ endif()
 # native NIC driver.
 #
 # JETSON_ORIN_NANO (#25): eth0 is the onboard RTL8168 on PCIe C8
-# (UEFI-direct boots; refused after kexec) beside usb0 (CDC-ECM); see
+# (UEFI-direct boots; Jetson boots no other way, ADR 0018) beside usb0
+# (CDC-ECM); see
 # docs/networking.md "Onboard RJ45".
 if(PLATFORM STREQUAL "QEMU_VIRT" OR PLATFORM STREQUAL "X86_64"
    OR PLATFORM STREQUAL "RASPI5" OR PLATFORM STREQUAL "JETSON_ORIN_NANO")
@@ -454,17 +455,6 @@ endif()
 option(JETSON_EL1_SMOKE "Run Jetson EL1-drop smoke test at boot (one-shot)" OFF)
 if(JETSON_EL1_SMOKE)
     add_compile_definitions(JETSON_EL1_SMOKE=1)
-endif()
-
-# Jetson XHCI one-shot diagnostic: after a successful NO_OP round-trip,
-# immediately PSCI-reset back to Linux. Useful when serial capture is
-# unavailable but we still need to prove the post-kexec XHCI path reached
-# RUN=1 + command DMA on real hardware.
-option(JETSON_XHCI_REBOOT_ON_NOOP
-       "Reboot Jetson immediately after xHCI NO_OP succeeds (one-shot diagnostic)"
-       OFF)
-if(JETSON_XHCI_REBOOT_ON_NOOP)
-    add_compile_definitions(JETSON_XHCI_REBOOT_ON_NOOP=1)
 endif()
 
 # Auto-start DHCP at boot (issue #197).
@@ -490,10 +480,10 @@ endif()
 # Default is ON for Pi 5 + Jetson lab/demo images and OFF elsewhere.
 # This is a cache default only: an explicit -DNET_TELNETD_AUTOSTART=OFF
 # must win, especially on real hardware where the listener is
-# unauthenticated. Jetson is in the demo set because the canonical
-# kexec workflow leaves the device on a non-interactive serial
-# console, and telnet is the primary way the demo runbook
-# (`docs/demo-admin.md`) reaches the shell.
+# unauthenticated. Jetson is in the demo set because telnet is the
+# primary way the demo runbook (`docs/demo-admin.md`) reaches the
+# shell: the board's only serial console is the TCU on the USB-C debug
+# port, which needs a host cabled to it.
 if(PLATFORM STREQUAL "RASPI5" OR PLATFORM STREQUAL "JETSON_ORIN_NANO")
     if(NOT DEFINED NET_TELNETD_AUTOSTART)
         set(NET_TELNETD_AUTOSTART ON CACHE BOOL
@@ -708,24 +698,6 @@ set(KERNEL_SOURCES
     # Jetson-only: cold-boot sched-MLP / eviction-MLP pipeline sources,
     # build and per-kind install (#1092).
     $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_cold_pipelines_embed.c>
-    # Jetson-only: read-only GMMU page-table walker (#666 Milestone A).
-    # No-op until invoked via the `nvgpu gmmu walk` shell verb.
-    $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_gmmu.c>
-    # Jetson-only: whole-VM page enumerator — the boot reserve pins an
-    # inherited channel's page tables + mapped pages with it (#1029).
-    $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_gmmu_enum.c>
-    # Jetson-only: GA10B Copy Engine memcpy primitive — the
-    # GPU-resident weights pool staging backend (see
-    # docs/design/gpu-weights-pool.md). Pushes
-    # AMPERE_DMA_COPY_B method bursts through the inherited
-    # channel; no CPU-side phys arithmetic required, sidesteps the
-    # GMMU walk-discovery failure observed post-kexec.
-    $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_ce.c>
-    # Jetson: register the kexec'd channel's inst block as a PMM
-    # user-reserve before PMM init publishes pages, so nvgpu state
-    # surviving in DRAM doesn't get clobbered by SLM-OS kernel
-    # allocations. #788 root-cause fix.
-    $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_handoff_reserve.c>
     # Jetson: full GSP platform shim — MMIO at GPU_BASE, unified memory
     # DMA, cache maintenance, firmware via .incbin. Replaces the old
     # nvidia_gsp_platform_stub.c now that CBB firewall is bypassed.
@@ -1323,6 +1295,8 @@ set(TEST_SOURCES
     kernel/tests/test_emc_hold.c
     # PCIe C8 / RJ45 power guard and boot decision (#25). Every platform.
     kernel/tests/test_c8_guard.c
+    # Jetson UEFI-only entry decision (#1252, ADR 0018). Every platform.
+    kernel/tests/test_boot_entry.c
     # RTL8168 descriptor ring logic (#25). Pure, every platform.
     kernel/tests/test_rtl8168_ring.c
     # RTL8168H chip core against a fake register file (#25). Every platform.
@@ -1515,8 +1489,9 @@ if(PLATFORM STREQUAL "X86_64")
 else()
     # ARM64: -mgeneral-regs-only avoids FP register pollution
     # -fno-pie: bare-metal kernel at fixed address doesn't need PIE.
-    # PIE causes GOT-relative symbol lookups that fail after kexec on
-    # Jetson because the GOT page may not be cache-coherent.
+    # On the former Jetson kexec boot (removed in #1252), PIE's
+    # GOT-relative symbol lookups failed because the GOT page might not
+    # be cache-coherent.
     target_compile_options(slmos.elf PRIVATE -mgeneral-regs-only -fno-pie)
 endif()
 
@@ -1665,7 +1640,7 @@ endif()
 # (one per class 0..9, named digit_<class>_idx<N>.bin and produced by
 # scripts/mnist-extract-test-digits.py). mnist_digit_init.c writes them
 # to /mnt/files/digits/digit_<n>.bin at boot so slm.model_infer_file()
-# has a known-good demo set immediately after kexec.
+# has a known-good demo set as soon as the shell is up.
 set(MNIST_DIGITS_DIR "" CACHE PATH
     "Path to a directory of digit_<class>_idx<N>.bin fp32 fixtures to embed")
 if(MNIST_DIGITS_DIR)

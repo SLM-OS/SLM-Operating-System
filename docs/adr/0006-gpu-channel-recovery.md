@@ -27,6 +27,8 @@ Detail, failure modes and measurements: `docs/design/slm-gpu-program.md`, "Concu
 
 A step timeout costs the 5 s timeout plus about 0.13 s of recovery and replay, and about 1.5 s more on the first timeout of a boot, which prints the full fault state. A failed recovery leaves the channel DEAD: consumers stay on the CPU without touching it, and `nvgpu cold recover` can retry. Recovery exists only for the cold channel; the kexec-inherited channel keeps its old behaviour (#1169). A consumer's own dispatch timeout does not start a recovery.
 
+*Note (2026-12-04, #1252):* Jetson kexec boot and the inherited channel were removed ([ADR 0018](0018-jetson-uefi-direct-only.md)); the cold channel is the only GPU channel, so recovery covers every channel.
+
 ## Evidence
 
 jetson-nano-2, 2026-11-08, raw logs in `~/slmos-ref/derivatives/475-followups/1171/`: every injected hang and fault recovered, each session's replay was byte-identical, every consumer was correct again 157 to 181 ms after each timeout line, and decode ran at 49.5 tok/s afterwards. One wrong operator-library result in a race with recoveries is unexplained (#1186).

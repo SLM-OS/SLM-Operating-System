@@ -92,8 +92,9 @@ against the exact reference (and three mutants that must fail);
   program again and replays its steps on it, the same rows in the same order,
   so the KV cache and the output are what they would have been. Only if the
   recovery or the rebuild fails does it replay its tokens on the CPU.
-- After kexec there is no cold channel: `--gpu on` is refused and
-  `--gpu auto` keeps the per-op path.
+- Without a cold channel (the GA10B cold bring-up failed) `--gpu on` is
+  refused and `--gpu auto` keeps the per-op path. Before ADR 0018 this
+  was also the case after every kexec boot.
 
 ## Measurements on SLM-OS
 
@@ -154,7 +155,7 @@ kernels at p1, SLM-OS's CPU path printed the same 64 tokens as the program.
 ADR 0006 records the decision; this is what jetson-nano-2 showed (2026-11-08).
 
 - Level 2 always ran for the injected hang and fault: the TSG preempt cannot stop a compute semaphore acquire or a faulted SM, so level 1 gives up after its 100 ms wait, and the GR engine reset takes about 7 ms more. A level-1 recovery by hand on an idle channel takes about 0.5 ms.
-- A forced context reload left pending at the GR reset kept the TSG marked as on the engine (CHRAM 0xb8a, an MMU fault on an unbound instance block): the first hang recovered, the second left the channel DEAD. An empty runlist before the resubmit, or clearing the latched state first, did not help. The recovery's channel reset therefore enables without a reload, and the v7 dispatch path forces one only on the kexec-inherited channel (#844).
+- A forced context reload left pending at the GR reset kept the TSG marked as on the engine (CHRAM 0xb8a, an MMU fault on an unbound instance block): the first hang recovered, the second left the channel DEAD. An empty runlist before the resubmit, or clearing the latched state first, did not help. The recovery's channel reset therefore enables without a reload, and the v7 dispatch path forced one only on the kexec-inherited channel (#844; that channel went with the kexec path in ADR 0018).
 
 Raw logs for what follows are in `~/slmos-ref/derivatives/475-followups/1171/` (MANIFEST.md lists them).
 

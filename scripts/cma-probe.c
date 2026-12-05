@@ -1,17 +1,21 @@
 /*
  * cma-probe.c — Probe Jetson's contiguous-DMA ceiling
  *
+ * Note: the Linux channel helper and the v8 handoff this tool was
+ * written for were removed with Jetson kexec boot (#1252); removal
+ * of this tool: #1353. Text about the helper describes how it worked.
+ *
  * The W1 architectural decision in `docs/design/gpu-weights-pool.md`
  * hinges on whether nvmap can grant a single ~1.5 GB contiguous DMA
  * buffer to back the SLM weights pool. If it can, the v8 handoff
  * carries one (phys, gpu_va, size) triple. If it can't, the helper
- * has to fall back to multi-chunk allocation and the wire format
- * grows an array.
+ * had to fall back to multi-chunk allocation and the wire format
+ * to grow an array.
  *
  * This tool answers that question empirically. It bisects nvmap
  * allocation sizes from 1.5 GB downward, attempts each via the same
  * NVMAP_IOC_CREATE_64 / NVMAP_IOC_ALLOC sequence the channel helper
- * uses, mmap's the result to verify the allocation is real (not a
+ * used, mmap's the result to verify the allocation is real (not a
  * deferred reservation), and reports the largest successful size.
  *
  * Run as root on a Jetson with the L4T nvmap driver loaded:
@@ -19,7 +23,7 @@
  *   sudo /home/slmos-1/cma-probe
  *
  * Standalone — does NOT open the GPU channel, set up GPFIFO, or
- * touch the existing helper machinery. The only side effect is the
+ * touch the helper machinery. The only side effect is the
  * temporary nvmap allocations themselves, all freed before exit.
  *
  * Compile on Jetson:
@@ -119,7 +123,7 @@ static int try_alloc(int nvmap_fd, uint64_t size)
     struct nvmap_alloc_handle al;
     memset(&al, 0, sizeof(al));
     al.handle = handle;
-    al.heap_mask = 0x40000000;  /* IOVMM heap — same as gpu-channel-helper.c */
+    al.heap_mask = 0x40000000;  /* IOVMM heap — as the former Linux channel helper used */
     al.flags = 0x8000003;       /* cacheable + nvmap-specific bits */
     al.align = 0x1000;
     al.numa_nid = -1;
@@ -247,8 +251,8 @@ int main(int argc, char **argv)
                largest_ok / (1024.0 * 1024.0 * 1024.0));
         printf("    means the v8 handoff MUST carry an array of\n");
         printf("    (phys, gpu_va, size) chunks rather than a single\n");
-        printf("    triple. The helper will need to allocate N buffers\n");
-        printf("    each up to %llu B and let the GMMU stitch them.\n",
+        printf("    triple, allocated as N buffers\n");
+        printf("    each up to %llu B and stitched by the GMMU.\n",
                (unsigned long long)largest_ok);
     }
 

@@ -142,8 +142,8 @@ pub enum GpuError {
 /// Per-op MatMul on GPU. Today this is a stub: SLM-OS's GA10B
 /// dispatch path only exposes whole-graph MNIST inference via
 /// `run_mnist_gpu_fastpath`. Once a per-op dispatch lands (a
-/// dedicated GEMM kernel handoff that doesn't require pre-uploading
-/// the entire MNIST pipeline pre-kexec), this can call into it.
+/// dedicated GEMM kernel that doesn't need the whole MNIST pipeline
+/// built first), this can call into it.
 /// Today returns `Err(NotReady)` so the engine falls back to CPU.
 pub fn gpu_execute_matmul(
     _a_ptr: *const f32,

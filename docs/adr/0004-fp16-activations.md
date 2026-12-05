@@ -18,7 +18,7 @@ Keep FP16 activations and exact dot products (no activation quantization) on bot
 
 Greedy text will keep departing from llama.cpp at near ties. This is expected and is not a defect. The CUDA toolkit that builds the shaders can flip a near tie (p2 differed between a 12.0 and a 12.6 build), so `scripts/cuda/build-oplib-shaders.sh` pins CUDA 12.0 (the toolkit every benchmark here used) and refuses another unless `ALLOW_CUDA_MISMATCH=1`.
 
-The default sampler (top-k 40, top-p 0.9, temperature 0.7), which an interactive `slm prompt` uses, meets Definition of Done item 3 of `docs/plans/slm-integration-plan.md` (a coherent reply to a free-form prompt) on the GPU path. Interactive use keeps it, and the benchmark stays greedy with no repetition guard (#1168).
+The default sampler (top-k 40, top-p 0.9, temperature 0.7), which an interactive `slm prompt` uses, meets Definition of Done item 3 of `docs/archive/plans/slm-integration-plan.md` (a coherent reply to a free-form prompt) on the GPU path. Interactive use keeps it, and the benchmark stays greedy with no repetition guard (#1168).
 
 ## Evidence
 

@@ -4,16 +4,18 @@ Bare-metal access to the Tegra234 PCIe root complex C8 from SLM-OS at
 EL2, needed to drive the RTL8168 behind the RJ45 of the Super
 Developer Kit.
 
-**Status (November 2026): resolved for UEFI-direct boot.** SLM-OS
+**Status (December 2026): resolved; UEFI-direct is the only Jetson boot (ADR 0018, #1252).** SLM-OS
 brings C8 up from cold after a UEFI-direct boot, reaches L0 (LTSSM
 0x11, Gen1 x1), enumerates the RTL8168 (10EC:8168), places its BARs
 where Linux does and gets MSI-X interrupts delivered: 10 of 10 cold
 boots in the C1 run, 10 of 10 cold and 10 of 10 warm boots in the C4
 run on jetson-nano-2. The RTL8168 driver and the network stack on top
 of it are described in [`networking.md`](networking.md) (section
-"Onboard RJ45"). On a kexec boot the RJ45 is refused by design
-(`PCIE_C8_REFUSED_KEXEC`, -21): SLM-OS does not bring C8 up after
-Linux has torn it down.
+"Onboard RJ45"). C8 is brought up on every Jetson boot. The -21
+refusal (`PCIE_C8_REFUSED_NOT_UEFI`, not a UEFI boot) is reachable only
+on QEMU DIRECT; Jetson halts at boot on any non-UEFI entry. (While the
+kexec boot existed, -21 refused the RJ45 there, because Linux had torn
+C8 down.)
 
 **What the cause was.** The April 2026 attempts (kexec path) stalled at
 LTSSM 0x03 (POLLING.COMPLIANCE) with `APPL_DEBUG` 0x18. With
@@ -96,7 +98,7 @@ through an ops table so the QEMU suite runs it against a mock),
 `bpmp_init`, and the shell commands `c8`, `pcietrain` and `rtldiag`.
 Evidence: `docs/evidence/nic-25/slmos/c1/` (bring-up, registers,
 interrupts) and `docs/evidence/nic-25/slmos/c4/` (boot reliability,
-kexec refusal).
+and the -21 refusal measured on the kexec boot that ADR 0018 removed).
 
 ### Why a cold bring-up is needed
 
@@ -166,7 +168,7 @@ hook once after `bpmp_init`, deciding UEFI-direct only.
 | 4 | MSI delivery | First self-test (FSWInt) failed. Readback: the MSI-X table and control were correct, IntrStatus stayed 0, then a manual TimeInt0 run latched PCSTimeout | The RTL8168 did not raise SWInt; the route itself works. Switched to the timer interrupt: delivered on every boot. |
 | 5 | Bus 1 configuration requests | Endpoint VID/DID read through iATU OB0 as Type 1 (old probe) vs Type 0 | Type 1 is answered with UR; Type 0 reads 10EC:8168. Bus 1 is the directly attached bus, so it takes Type 0. |
 
-### Guard, access bracket and kexec
+### Guard and access bracket
 
 Every C8 register access goes through two layers:
 
@@ -178,7 +180,7 @@ Every C8 register access goes through two layers:
   | Code | Name | Meaning |
   |---|---|---|
   | -20 | `PCIE_C8_REFUSED_NOT_POWERED` | UEFI-direct boot, C8 not powered |
-  | -21 | `PCIE_C8_REFUSED_KEXEC` | not a UEFI-direct boot (every kexec boot) |
+  | -21 | `PCIE_C8_REFUSED_NOT_UEFI` | not a UEFI boot: QEMU DIRECT only (Jetson refuses any non-UEFI entry at boot) |
   | -22 | `PCIE_C8_REFUSED_NO_BPMP` | BPMP unavailable, C8 cannot be powered |
   | -23 | `PCIE_C8_FAILED_BRINGUP` | host init (clocks, resets, APPL) failed |
   | -24 | `PCIE_C8_FAILED_LINK` | LTSSM never reached L0 |
@@ -192,9 +194,11 @@ Every C8 register access goes through two layers:
   cuts power. Commands that need the endpoint refuse with -39
   (`TEGRA_PCIE_ERR_NO_LINK`) while it is not usable.
 
-On a kexec boot the boot hook, `c8 up`, `pcietrain`, `rtldiag` and
-`rtl` all refuse with -21 before any register access (C4: 3 of 3 kexec
-boots refused cleanly, `docs/evidence/nic-25/slmos/c4/raw/kexec_refusal.txt`).
+On a boot that is not UEFI (QEMU DIRECT) the boot hook, `c8 up`,
+`pcietrain`, `rtldiag` and `rtl` all refuse with -21 before any
+register access; `test_c8_guard.c` covers it. Measured on hardware
+before ADR 0018, on kexec boots: 3 of 3 refused cleanly (C4,
+`docs/evidence/nic-25/slmos/c4/raw/kexec_refusal.txt`).
 
 ### Measured
 
@@ -274,7 +278,7 @@ fallback is exercised by the third `make test-qemu-uefi` boot. Details:
 ## History: the kexec-path investigation (April 2026)
 
 Everything below describes the kexec path in April 2026: Linux booted,
-then `slmos-kexec` into SLM-OS, which tried to use the root complex
+then the Linux kexec helper (removed in #1252) into SLM-OS, which tried to use the root complex
 Linux had left behind. The conclusions recorded at the time are kept
 as written, with a note where later work superseded them:
 
@@ -360,7 +364,7 @@ blocks UARTA and the GPU register bank applies here.
 
 ### What this rules out
 
-- **The slmos-kexec `.shutdown`-skip hack** — the shutdown doesn't
+- **The kexec helper's `.shutdown`-skip hack** — the shutdown doesn't
   run in the first place; skipping it changes nothing.
 - **An SLM-OS r8169 driver** — even if perfectly ported, every MMIO
   read into APPL/DBI/CFG/BAR2 returns all-ones from EL2.
@@ -468,7 +472,7 @@ clock framework's refcount. User-space mitigations don't reach it.
 
 ### Kernel-module clock-hold experiment (17 April 2026)
 
-**Result: NEGATIVE.** Added `scripts/slmos-pcie-keepalive/`
+**Result: NEGATIVE.** Added a Linux module (`scripts/slmos-pcie-keepalive/` at 2d6d4d01, removed in #1252)
 containing a minimal Linux kernel module
 (`pcie_clk_keepalive.ko`) that does `clk_get("core")` +
 `clk_prepare_enable()` on the PCIe C8 platform device at init and
@@ -493,7 +497,7 @@ powergate override — reaches the point where BPMP makes its
 decision.
 
 The module source, Makefile, and a README with the negative result
-are kept in `scripts/slmos-pcie-keepalive/` as documented
+were kept in the tree as documented (removed in #1252; see 2d6d4d01)
 infrastructure for anyone revisiting this problem.
 
 ### Gen1 link-speed fallback experiment (20 April 2026)
@@ -536,7 +540,7 @@ Ran the experiment anyway for rigor:
 3. Confirmed both sides still trained at Gen1; RC `LnkCtl2` now
    reads `Target Link Speed: 2.5GT/s` (was `8GT/s`).
 4. `busybox devmem 0x140a0004 32` → `0x009490E0` (APPL live).
-5. `slmos-kexec /root/slmos.elf`.
+5. Kexec SLM-OS with the Linux kexec helper (removed in #1252).
 6. `rtldiag` in SLM-OS shell → `APPL_CTRL: 0xffffffff`,
    `DBI bus0: vendor=0xffff device=0xffff` — identical
    post-kexec symptom.
@@ -597,7 +601,7 @@ would have worked.
 
 #### End-to-end validation
 
-SLM-OS boot log on jetson-nano-1 (after slmos-kexec from Linux,
+SLM-OS boot log on jetson-nano-1 (after the kexec from Linux,
 no PCIe clock pre-hold in the helper):
 
 ```
@@ -810,7 +814,7 @@ VDD_3V3_PCIE power-cycle of the RTL8168:
 echo 140a0000.pcie > /sys/bus/platform/drivers/tegra194-pcie/unbind
 # Regulator state drops to "disabled". SSH disconnects (expected —
 # we're sshing through the RTL8168). Serial console still works.
-slmos-kexec /root/slmos.elf
+# kexec SLM-OS (Linux kexec helper, removed in #1252)
 # After boot, from SLM-OS shell:
 slmos> pcietrain
 ```

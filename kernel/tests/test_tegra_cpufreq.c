@@ -10,7 +10,8 @@
  *     and a wrong offset can hit an unbacked word (+4) that SErrors
  *     into EL3.
  *   - NDIV -> kHz: 12.8 MHz per step. Linux showed NDIV 57 = 729.6 MHz,
- *     87 = 1113.6, 105 = 1344; post-kexec CPUs 4-5 read NDIV 9 = 115.2.
+ *     87 = 1113.6, 105 = 1344; after the former kexec boot (#1252) CPUs
+ *     4-5 read NDIV 9 = 115.2.
  *   - Target selection: only an in-range boot-CPU NDIV is copied.
  */
 #include "unity.h"
@@ -75,7 +76,7 @@ static void test_sync_target_copies_in_range_only(void)
     TEST_ASSERT_EQUAL_UINT32(0, tegra234_cpufreq_sync_target(0x1FF));
 }
 
-/* kexec (#1053): offlined core at the floor is raised to CPU 0.
+/* Former kexec path (#1053): offlined core at the floor is raised to CPU 0.
  * UEFI-direct (#26): PSCI-booted core at NDIV 157 (2009 MHz, above
  * the table) is lowered to CPU 0's 135. Equal or no target: untouched. */
 static void test_sync_core_moves_both_directions(void)

@@ -70,8 +70,8 @@ void test_oplib_pool_lookup_after_init_returns_well_defined(void)
 
 /* #1231: after a UEFI-direct boot the cold bring-up has already staged
  * the pool (oplib_cold.c), so the "unstaged" checks below do not apply.
- * Both halves are needed: a kexec or QEMU boot with a staged pool is a
- * real failure and must stay one, and a UEFI-direct boot whose staging
+ * Both halves are needed: a boot that is not UEFI-direct (QEMU, Pi 5,
+ * x86-64) with a staged pool is a real failure and must stay one, and a UEFI-direct boot whose staging
  * failed still runs the checks. */
 #define SKIP_IF_STAGED_BY_COLD_BRINGUP()                                       \
     do {                                                                      \
@@ -131,7 +131,7 @@ void test_oplib_pool_stage_to_gpu_non_jetson_returns_minus_one(void)
 {
     /* On non-Jetson platforms the stub returns -1 (no GMMU available)
      * and the lookup stays NULL-returning. */
-    int rc = oplib_pool_stage_to_gpu(0xdeadbeefull);
+    int rc = oplib_pool_stage_to_gpu();
     TEST_ASSERT_EQUAL_INT(-1, rc);
     TEST_ASSERT_EQUAL_UINT64((uint64_t)0, oplib_pool_gpu_va_base());
 }

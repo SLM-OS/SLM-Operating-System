@@ -44,6 +44,9 @@ leaves them reserved. Every failure in the stub is non-fatal.
 - `VFS_MAX_NAME` grew from 32 to 64 to hold real model file names.
 - The kexec path is unchanged: its table is empty, so `/boot/models` is
   never mounted.
+  *Note (2026-12-04, #1252):* Jetson kexec boot was removed
+  ([ADR 0018](0018-jetson-uefi-direct-only.md)); every Jetson boot is
+  UEFI-direct, so this point applies to no supported boot.
 
 ## Evidence
 

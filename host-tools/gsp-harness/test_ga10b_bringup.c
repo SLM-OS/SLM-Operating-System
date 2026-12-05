@@ -13,13 +13,10 @@
  *      NULL, and when the firmware blob size is zero. Neither should
  *      crash or leave b in a partially-initialized state.
  *
- *   3. Phase-ordering state machine — phases 2–7 each refuse to run
- *      from the wrong state and set last_error_phase. Exercises the
- *      top-level ga10b_bringup_run too: in the host test we don't
- *      have Falcon hardware so we expect Phase 1 (ACR) to fail; the
- *      test verifies the state-machine behavior around that failure
- *      (state = FAILED, last_error_phase = 1, subsequent phase calls
- *      reject cleanly).
+ *   3. Phase-ordering state machine — each phase refuses to run from
+ *      the wrong state or with a NULL bringup, and a failing ACR phase
+ *      leaves the state machine short of ACR_RUNNING with
+ *      last_error_phase set.
  *
  *   4. ACR sequence plumbing (mock-vtable) — walks the ACR loader
  *      through a happy-path mock. Asserts the driver issues the
@@ -43,9 +40,6 @@
 #include "../../kernel/gpu/nvidia/falcon.h"
 #include "../../kernel/gpu/nvidia/ga10b_bringup.h"
 #include "../../kernel/gpu/nvidia/ga10b_channel_handoff.h"
-#include "../../kernel/gpu/nvidia/ga10b_gmmu.h"
-#include "../../kernel/gpu/nvidia/ga10b_gmmu_decode.h"
-#include "../../kernel/gpu/nvidia/ga10b_handoff_reserve.h"
 #include "../../kernel/gpu/nvidia/ga10b_qmd.h"
 #include "../../kernel/gpu/nvidia/gsp.h"
 #include "../../kernel/include/ga10b_qmd_selftest_reference.h"
@@ -76,71 +70,9 @@ void uart_printf(const char *fmt, ...)
     va_end(ap);
 }
 
-/* ga10b_phys_in_dram lives in ga10b_gmmu.c, which isn't part of this
- * harness's link set. Test buffers are heap-allocated so a real
- * Jetson DRAM-range check (0x80000000..0x280000000, minus OP-TEE)
- * would reject every test phys. Stub it to always-true: callers
- * downstream are dump helpers that just memcpy/print the buffer,
- * and the harness controls every phys it passes them. */
-bool ga10b_phys_in_dram(uint64_t phys, size_t bytes)
-{
-    (void)phys; (void)bytes;
-    return true;
-}
-
-/* pmm_user_reserve_add / ga10b_gmmu_walk are called by
- * ga10b_handoff_reserve.c (#1029 reserve-all-kinds tests). Record
- * every reserve so tests can assert exactly which pages were pinned;
- * the walk stub is only reached for per-op shaders without a
- * published shader_phys, which the fixtures never plant. */
-#define TEST_MAX_RESERVES 256
-static struct { uint64_t phys, size; } g_reserves[TEST_MAX_RESERVES];
-static size_t g_n_reserves;
-
-int pmm_user_reserve_add(uint64_t phys, uint64_t size)
-{
-    if (size == 0 || g_n_reserves >= TEST_MAX_RESERVES) return -1;
-    g_reserves[g_n_reserves].phys = phys;
-    g_reserves[g_n_reserves].size = size;
-    g_n_reserves++;
-    return 0;
-}
-
-static unsigned g_gmmu_walk_calls;
-int ga10b_gmmu_walk(uint64_t inst_block_phys, uint64_t gpu_va,
-                    struct ga10b_gmmu_walk_result *result)
-{
-    (void)inst_block_phys; (void)gpu_va;
-    g_gmmu_walk_calls++;
-    memset(result, 0, sizeof(*result));
-    result->status = GA10B_GMMU_WALK_BAD_INST;
-    return -1;
-}
-
-/* Fake physical memory for the channel-VM reserve walk (#1029). A
- * test maps [g_fake_phys_base, +g_fake_phys_size) onto a host buffer;
- * every other phys reads 0, which decodes as invalid at every GMMU
- * level — so fixtures that plant handoffs with made-up inst-block
- * addresses simply get no VM reservation. */
-static uint8_t *g_fake_phys_mem;
-static uint64_t g_fake_phys_base, g_fake_phys_size;
-
-uint64_t ga10b_test_phys_read64(uint64_t phys)
-{
-    if (g_fake_phys_mem == NULL || phys < g_fake_phys_base ||
-        phys + 8 > g_fake_phys_base + g_fake_phys_size) {
-        return 0;
-    }
-    uint64_t v;
-    memcpy(&v, g_fake_phys_mem + (phys - g_fake_phys_base), sizeof(v));
-    return v;
-}
-
 /* Symbols ga10b_bringup.c references that live in TUs outside this
- * harness's link set (kernel timer driver, ga10b_gmmu.c). The timer
- * pair is a real monotonic clock so timer_busy_wait_us-based polls
- * terminate; the GMMU entry points are dump/recovery helpers the
- * tests never drive, stubbed as no-op / failure. */
+ * harness's link set (the kernel timer driver). The timer pair is a
+ * real monotonic clock so timer_busy_wait_us-based polls terminate. */
 #include <time.h>
 uint64_t timer_get_frequency(void) { return 1000000000ULL; }
 uint64_t timer_get_count(void)
@@ -148,15 +80,6 @@ uint64_t timer_get_count(void)
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
-}
-int ga10b_gmmu_force_ctx_reload(const struct ga10b_channel_handoff *h)
-{
-    (void)h;
-    return -1;
-}
-void ga10b_gmmu_dump_chram_runlist(const struct ga10b_channel_handoff *h)
-{
-    (void)h;
 }
 
 static int failures;
@@ -671,7 +594,6 @@ static void test_phases_reject_wrong_state(void)
     REQUIRE_EQ(ga10b_bringup_gpccs(&b), -1);
     REQUIRE_EQ(ga10b_bringup_pmu(&b),   -1);
     REQUIRE_EQ(ga10b_bringup_address_space(&b), -1);
-    REQUIRE_EQ(ga10b_bringup_channel(&b), -1);
     REQUIRE_EQ(ga10b_bringup_smoke_test(&b), -1);
     /* smoke_test_compute + launch_kernel also reject the pre-channel
      * state — both need CHANNEL_OPEN or METHOD_ACCEPTED before
@@ -691,7 +613,6 @@ static void test_phases_reject_null_bringup(void)
     REQUIRE_EQ(ga10b_bringup_gpccs(NULL),               -1);
     REQUIRE_EQ(ga10b_bringup_pmu(NULL),                 -1);
     REQUIRE_EQ(ga10b_bringup_address_space(NULL),       -1);
-    REQUIRE_EQ(ga10b_bringup_channel(NULL),             -1);
     REQUIRE_EQ(ga10b_bringup_smoke_test(NULL),          -1);
     REQUIRE_EQ(ga10b_bringup_smoke_test_compute(NULL),  -1);
     REQUIRE_EQ(ga10b_bringup_launch_kernel(NULL),       -1);
@@ -879,77 +800,6 @@ static void test_pmu_is_noop(void)
 }
 
 /* ======================================================================
- * Test 6: inherit (Path 3 — detect Linux's bootstrapped state)
- *
- * The inherit function reads HWCFG2 (bit 13), FECS mailbox[0], and
- * GPCCS mailbox[0]. If all show the "already booted" pattern, it
- * jumps the state machine directly to PMU_UP.
- * ====================================================================== */
-
-static void test_inherit_happy_path(void)
-{
-    printf("== test_inherit_happy_path ==\n");
-    mock_reset();
-
-    /* Pre-set the mock BAR0 to simulate Linux's post-boot state:
-     *   HWCFG2 bit 13 = 0 (unlocked)
-     *   FECS mailbox[0] = 1 (PASS)
-     *   GPCCS mailbox[0] = 1 (PASS) */
-    g_gsp.hwcfg2 = FAKE_HWCFG2_IDLE;  /* bit 13 = 0 */
-    g_gr.fecs_mbox0  = 0x1u;           /* PASS */
-    g_gr.gpccs_mbox0 = 0x1u;           /* PASS */
-
-    struct ga10b_bringup b;
-    int rc = ga10b_bringup_inherit(&b);
-    REQUIRE_EQ(rc, 0);
-    REQUIRE_EQ(b.state, GA10B_BRINGUP_PMU_UP);
-    REQUIRE_EQ(b.last_error_phase, -1);
-}
-
-static void test_inherit_rejects_priv_lockdown(void)
-{
-    printf("== test_inherit_rejects_priv_lockdown ==\n");
-    mock_reset();
-
-    /* Set bit 13 (priv-lockdown) in HWCFG2 */
-    g_gsp.hwcfg2 = FAKE_HWCFG2_IDLE | (1u << 13);
-    g_gr.fecs_mbox0  = 0x1u;
-    g_gr.gpccs_mbox0 = 0x1u;
-
-    struct ga10b_bringup b;
-    int rc = ga10b_bringup_inherit(&b);
-    REQUIRE_EQ(rc, -1);
-}
-
-static void test_inherit_rejects_fecs_not_ready(void)
-{
-    printf("== test_inherit_rejects_fecs_not_ready ==\n");
-    mock_reset();
-
-    g_gsp.hwcfg2 = FAKE_HWCFG2_IDLE;
-    g_gr.fecs_mbox0  = 0x0u;  /* NOT ready */
-    g_gr.gpccs_mbox0 = 0x1u;
-
-    struct ga10b_bringup b;
-    int rc = ga10b_bringup_inherit(&b);
-    REQUIRE_EQ(rc, -1);
-}
-
-static void test_inherit_rejects_gpccs_not_ready(void)
-{
-    printf("== test_inherit_rejects_gpccs_not_ready ==\n");
-    mock_reset();
-
-    g_gsp.hwcfg2 = FAKE_HWCFG2_IDLE;
-    g_gr.fecs_mbox0  = 0x1u;
-    g_gr.gpccs_mbox0 = 0x2u;  /* FAIL sentinel */
-
-    struct ga10b_bringup b;
-    int rc = ga10b_bringup_inherit(&b);
-    REQUIRE_EQ(rc, -1);
-}
-
-/* ======================================================================
  * Test 7: FECS method gateway (Phase 5 smoke test)
  *
  * Phase 5 submits DISCOVER_IMAGE_SIZE via the FECS method push
@@ -960,23 +810,22 @@ static void test_inherit_rejects_gpccs_not_ready(void)
  * wrong-state rejection.
  * ====================================================================== */
 
-/* Drive to PMU_UP via inherit so phase 5 precondition holds. */
-static void drive_to_pmu_up_via_inherit(struct ga10b_bringup *b)
+/* Put `b` at PMU_UP so the phase 5 precondition holds. (This used
+ * the kexec inherit step, removed with Jetson kexec boot, #1252;
+ * phases 1-4 have their own chain test.) */
+static void drive_to_pmu_up(struct ga10b_bringup *b)
 {
     mock_reset();
-    /* Simulate Linux's post-boot state for inherit. */
-    g_gsp.hwcfg2 = FAKE_HWCFG2_IDLE;  /* bit 13 = 0 */
-    g_gr.fecs_mbox0  = 0x1u;
-    g_gr.gpccs_mbox0 = 0x1u;
-    REQUIRE_EQ(ga10b_bringup_inherit(b), 0);
-    REQUIRE_EQ(b->state, GA10B_BRINGUP_PMU_UP);
+    firmware_fill_patterns();
+    REQUIRE_EQ(ga10b_bringup_prepare(b), 0);
+    b->state = GA10B_BRINGUP_PMU_UP;
 }
 
 static void test_fecs_method_gateway_happy_path(void)
 {
     printf("== test_fecs_method_gateway_happy_path ==\n");
     struct ga10b_bringup b;
-    drive_to_pmu_up_via_inherit(&b);
+    drive_to_pmu_up(&b);
 
     /* method_auto_respond=true, method_result=0x7d500 from mock_reset */
     int rc = ga10b_bringup_address_space(&b);
@@ -994,7 +843,7 @@ static void test_fecs_method_gateway_timeout(void)
 {
     printf("== test_fecs_method_gateway_timeout ==\n");
     struct ga10b_bringup b;
-    drive_to_pmu_up_via_inherit(&b);
+    drive_to_pmu_up(&b);
 
     /* Disable auto-respond so mailbox stays 0 → timeout. */
     g_gr.method_auto_respond = false;
@@ -1007,7 +856,7 @@ static void test_fecs_method_gateway_rejects_null_sentinel(void)
 {
     printf("== test_fecs_method_gateway_rejects_null_sentinel ==\n");
     struct ga10b_bringup b;
-    drive_to_pmu_up_via_inherit(&b);
+    drive_to_pmu_up(&b);
 
     /* FECS echoes back the null sentinel instead of a real size. */
     g_gr.method_result = 0xDEADCA11u;
@@ -1123,12 +972,11 @@ static void test_handoff_validate_bad_version(void)
      * expected_payload), v5 (+ pipeline), v6 (+ input_buf), and v7
      * (+ qmd-pool) all pass — Phase 6/7 reads only v2 fields, Phase 8
      * checks the version at dispatch time before reading v3..v7
-     * fields. v7 specifically must pass because the scan loop
-     * (`ga10b_find_handoff_of_kind_in_range`) calls this validator
-     * to filter magic-collision candidates; rejecting v7 here makes
-     * the QMD-pool path unreachable from a real kexec — the bug
-     * fixed 2026-05-07 alongside the v7 HMMA override propagation
-     * (PR #694). */
+     * fields. v7 specifically must pass: ga10b_bringup_install_handoff
+     * validates the cold path's local handoffs with it, and rejecting
+     * v7 here made the QMD-pool path unreachable (fixed 2026-05-07
+     * alongside the v7 HMMA override propagation, PR #694, when the
+     * kexec hand-off scan removed in #1252 was its caller). */
     h.version = 2;
     REQUIRE_EQ(ga10b_validate_handoff(&h), 0);
     h.version = 3;
@@ -1162,11 +1010,11 @@ static void test_handoff_validate_missing_doorbell_token(void)
 
 /* Stale handoffs left in DRAM by prior helper runs that hit one of
  * the FECS-read failure modes (priv-locked, target=0, /dev/mem
- * errors) have a zero `inst_block_phys`. The scanner used to return
- * the first such match by phys address, masking newer fresh handoffs
- * with a usable inst block written at a higher phys. The validator
- * now rejects inst_block_phys=0 so the scanner skips past the stale
- * candidate.
+ * errors) have a zero `inst_block_phys`. The kexec hand-off scanner
+ * (removed in #1252) used to return the first such match by phys
+ * address, masking newer fresh handoffs with a usable inst block
+ * written at a higher phys. The validator rejects inst_block_phys=0,
+ * which every handoff it accepts still relies on.
  *
  * Observed on jetson-nano-2 (2026-05-16): stale handoff at
  * 0x1159fa000 (v6, magic GPUH, inst_block_phys=0) was found before
@@ -1497,8 +1345,8 @@ static void test_compute_sema_release_pb_flush_disable_flag(void)
 /* ======================================================================
  * ga10b_build_launch_kernel_pushbuffer (Phase 8 — compute kernel launch)
  *
- * Tests pin the 14-dword dispatch pushbuffer that SLM-OS emits after
- * inheriting a v3 channel handoff. The crucial Ampere-vs-Turing split
+ * Tests pin the 14-dword dispatch pushbuffer that SLM-OS emits on a
+ * channel described by a v3+ handoff. The crucial Ampere-vs-Turing split
  * — SEND_SIGNALING_PCAS2_B at method 0x02C0 with PCAS_ACTION =
  * INVALIDATE_COPY_SCHEDULE (0xA), NOT the Turing-era
  * SEND_SIGNALING_PCAS_B at 0x02BC with {INVALIDATE, SCHEDULE} bits —
@@ -1769,116 +1617,6 @@ static void test_launch_kernel_pb_uses_ampere_pcas2_b(void)
 }
 
 /* ======================================================================
- * launch-kernel-with-semaphore pushbuffer layout (#372 + #390 fix)
- * ====================================================================== */
-
-static void test_launch_kernel_with_sema_pb_size(void)
-{
-    printf("== test_launch_kernel_with_sema_pb_size ==\n");
-    /* 14 dwords for the launch_kernel prefix + 10 dwords for the
-     * REPORT_SEMAPHORE release tail (5 method headers, each followed
-     * by their data dword). 24 total. */
-    REQUIRE_EQ(GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS, 24u);
-}
-
-static void test_launch_kernel_with_sema_pb_layout(void)
-{
-    printf("== test_launch_kernel_with_sema_pb_layout ==\n");
-    /* Verify the first 14 dwords are bit-identical to the plain
-     * launch_kernel pushbuffer (same QMD), then the 10-dword sema
-     * release tail follows. Pin layout so a future refactor of
-     * either builder doesn't accidentally desync them. */
-    uint32_t pb_plain[GA10B_LAUNCH_KERNEL_PB_DWORDS];
-    uint32_t pb_sema[GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS];
-
-    const uint64_t qmd_va = 0x1ffc02b000ULL;
-    const uint64_t sem_va = 0x1ffc08b000ULL;
-    const uint32_t payload = 0xCAFEDEADu;
-
-    ga10b_build_launch_kernel_pushbuffer(pb_plain, qmd_va);
-    ga10b_build_launch_kernel_with_sema_pushbuffer(
-        pb_sema, qmd_va, sem_va, payload);
-
-    /* Prefix matches plain dispatch. */
-    REQUIRE_EQ(memcmp(pb_plain, pb_sema, sizeof(pb_plain)), 0);
-
-    /* Tail layout: REPORT_SEMAPHORE_PAYLOAD_LOWER/UPPER,
-     * REPORT_SEMAPHORE_ADDRESS_LOWER/UPPER, REPORT_SEMAPHORE_EXECUTE.
-     * Method headers are NVC56F_METHOD_HEADER_INC(count=1, subch=1),
-     * each followed by a single data dword.
-     *
-     * Method offsets (bytes, from clc7c0.h):
-     *   PAYLOAD_LOWER  = 0x0158 → method_id 0x56
-     *   PAYLOAD_UPPER  = 0x015C → method_id 0x57
-     *   ADDRESS_LOWER  = 0x0160 → method_id 0x58
-     *   ADDRESS_UPPER  = 0x0164 → method_id 0x59
-     *   EXECUTE        = 0x0168 → method_id 0x5A
-     */
-    /* pb[14]: PAYLOAD_LOWER header, pb[15]: payload value */
-    REQUIRE_EQ(pb_sema[14] & 0x1FFFu, 0x158u / 4u);  /* method_id */
-    REQUIRE_EQ((pb_sema[14] >> 13) & 0x7u, 1u);      /* subch 1 */
-    REQUIRE_EQ(pb_sema[15], payload);
-
-    /* pb[16]: PAYLOAD_UPPER header, pb[17]: high payload (0 for 1-word) */
-    REQUIRE_EQ(pb_sema[16] & 0x1FFFu, 0x15Cu / 4u);
-    REQUIRE_EQ(pb_sema[17], 0u);
-
-    /* pb[18]: ADDRESS_LOWER header, pb[19]: low 32 bits of sem_va */
-    REQUIRE_EQ(pb_sema[18] & 0x1FFFu, 0x160u / 4u);
-    REQUIRE_EQ(pb_sema[19], (uint32_t)(sem_va & 0xFFFFFFFFu));
-
-    /* pb[20]: ADDRESS_UPPER header, pb[21]: high bits of sem_va */
-    REQUIRE_EQ(pb_sema[20] & 0x1FFFu, 0x164u / 4u);
-    REQUIRE_EQ(pb_sema[21], (uint32_t)((sem_va >> 32) & 0xFFu));
-
-    /* pb[22]: EXECUTE header, pb[23]: OP=RELEASE | STRUCTURE=ONE_WORD.
-     * The exact bits ensure the GPU waits for prior compute to drain,
-     * flushes L2, then writes a 32-bit payload (no timestamp). */
-    REQUIRE_EQ(pb_sema[22] & 0x1FFFu, 0x168u / 4u);
-    /* OP_RELEASE=0 in [4:0]; STRUCTURE_SIZE_ONE_WORD=1 in bit 8 (per
-     * clc7c0.h NVC7C0_REPORT_SEMAPHORE_EXECUTE_STRUCTURE_SIZE
-     * field [4:3]; ONE_WORD = 1<<3 = 0x8). */
-    uint32_t exec = pb_sema[23];
-    REQUIRE_EQ(exec & 0x7u, 0u);                     /* OPERATION=RELEASE */
-    REQUIRE_EQ((exec >> 3) & 0x3u, 1u);              /* SIZE=ONE_WORD */
-}
-
-static void test_launch_kernel_with_sema_pb_idempotent(void)
-{
-    printf("== test_launch_kernel_with_sema_pb_idempotent ==\n");
-    uint32_t pb1[GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS];
-    uint32_t pb2[GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS];
-    memset(pb2, 0xCC, sizeof(pb2));
-
-    ga10b_build_launch_kernel_with_sema_pushbuffer(
-        pb1, 0x1ffc013000ULL, 0x1ffc08b000ULL, 0xDEADBEEFu);
-    ga10b_build_launch_kernel_with_sema_pushbuffer(
-        pb2, 0x1ffc013000ULL, 0x1ffc08b000ULL, 0xDEADBEEFu);
-    REQUIRE_EQ(memcmp(pb1, pb2, sizeof(pb1)), 0);
-}
-
-static void test_launch_kernel_with_sema_pb_payload_passthrough(void)
-{
-    printf("== test_launch_kernel_with_sema_pb_payload_passthrough ==\n");
-    /* Confirm the caller-supplied payload lands at pb[15] verbatim.
-     * The kernel uses 0xCAFEDEAD as the per-op completion payload —
-     * if a future refactor masked or transformed the payload, the
-     * polling loop would never match. */
-    uint32_t pb[GA10B_LAUNCH_KERNEL_SEMA_PB_DWORDS];
-    ga10b_build_launch_kernel_with_sema_pushbuffer(
-        pb, 0x1ffc013000ULL, 0x1ffc08b000ULL, 0xDEADBEEFu);
-    REQUIRE_EQ(pb[15], 0xDEADBEEFu);
-
-    ga10b_build_launch_kernel_with_sema_pushbuffer(
-        pb, 0x1ffc013000ULL, 0x1ffc08b000ULL, 0xCAFEDEADu);
-    REQUIRE_EQ(pb[15], 0xCAFEDEADu);
-
-    ga10b_build_launch_kernel_with_sema_pushbuffer(
-        pb, 0x1ffc013000ULL, 0x1ffc08b000ULL, 0u);
-    REQUIRE_EQ(pb[15], 0u);
-}
-
-/* ======================================================================
  * Handoff v3 — channel + kernel-launch state
  * ====================================================================== */
 
@@ -1957,7 +1695,7 @@ static void test_handoff_v6_input_buf_offsets(void)
  * ga10b_bringup_set_input{,_fill} — exercises the runtime-input write
  * path against a synthetic g_handoff. The harness exposes g_handoff
  * non-static under SLM_HOST_HARNESS so the test can plumb a CPU-
- * addressable buffer in without simulating the full Phase-6 inherit.
+ * addressable buffer in without simulating a full Phase-6 install.
  * ====================================================================== */
 
 extern struct ga10b_channel_handoff g_handoff;
@@ -2118,75 +1856,12 @@ static void test_handoff_v4_expected_payload_offset(void)
                         expected_payload), 192u);
 }
 
-/* --- Payload-selection fallback (v3 → 0xCAFE, v4 → per-kernel) --- */
-
-static void test_pick_launch_payload_v3_uses_fallback(void)
-{
-    printf("== test_pick_launch_payload_v3_uses_fallback ==\n");
-    /* v3 handoffs (pre-matmul era) don't carry expected_payload.
-     * The field is unused memory on the wire, so its value must
-     * not leak into the poll target — the caller-supplied fallback
-     * is the only correct answer. */
-    struct ga10b_channel_handoff h;
-    fill_valid_handoff(&h);
-    h.version          = 3;
-    h.expected_payload = 0x12345678u;  /* garbage — must be ignored */
-    REQUIRE_EQ(ga10b_pick_launch_payload(&h, 0xCAFEu), 0xCAFEu);
-}
-
-static void test_pick_launch_payload_v4_zero_uses_fallback(void)
-{
-    printf("== test_pick_launch_payload_v4_zero_uses_fallback ==\n");
-    /* v4 handoffs where the helper didn't populate expected_payload
-     * (e.g. write_cafe routed through the new code path) must still
-     * poll for the legacy 0xCAFE constant — otherwise the SLM-OS
-     * nvgpu launch-kernel would time out waiting for zero. */
-    struct ga10b_channel_handoff h;
-    fill_valid_handoff(&h);
-    h.version          = 4;
-    h.expected_payload = 0u;
-    REQUIRE_EQ(ga10b_pick_launch_payload(&h, 0xCAFEu), 0xCAFEu);
-}
-
-static void test_pick_launch_payload_v4_uses_field(void)
-{
-    printf("== test_pick_launch_payload_v4_uses_field ==\n");
-    /* The main v4 use case: dot4 sets 300, matmul4x4 sets 30, etc.
-     * Any non-zero value the helper wrote must flow through. */
-    struct ga10b_channel_handoff h;
-    fill_valid_handoff(&h);
-    h.version          = 4;
-
-    h.expected_payload = 300u;  /* dot4 */
-    REQUIRE_EQ(ga10b_pick_launch_payload(&h, 0xCAFEu), 300u);
-
-    h.expected_payload = 30u;   /* matmul4x4 Gram diagonal C[0][0] */
-    REQUIRE_EQ(ga10b_pick_launch_payload(&h, 0xCAFEu), 30u);
-
-    h.expected_payload = 0xDEADBEEFu;  /* arbitrary non-zero */
-    REQUIRE_EQ(ga10b_pick_launch_payload(&h, 0xCAFEu), 0xDEADBEEFu);
-}
-
-static void test_pick_launch_payload_future_version_uses_field(void)
-{
-    printf("== test_pick_launch_payload_future_version_uses_field ==\n");
-    /* A v5 handoff that preserves the v4 expected_payload field
-     * (the normal forward-compatible extension pattern) should be
-     * treated like v4: non-zero field takes precedence over the
-     * fallback. The `version >= 4` predicate guarantees this. */
-    struct ga10b_channel_handoff h;
-    fill_valid_handoff(&h);
-    h.version          = 5;
-    h.expected_payload = 42u;
-    REQUIRE_EQ(ga10b_pick_launch_payload(&h, 0xCAFEu), 42u);
-}
-
 static void test_handoff_validate_v3_accepted(void)
 {
     printf("== test_handoff_validate_v3_accepted ==\n");
     struct ga10b_channel_handoff h;
 
-    /* Both v2 and v3 are valid channel-inherit handoffs. Phase 8
+    /* Both v2 and v3 are valid channel handoffs. Phase 8
      * (launch_kernel) gates on version at dispatch time. */
     fill_valid_handoff(&h);
     h.version = 2;
@@ -2270,11 +1945,11 @@ static void test_handoff_validate_gpfifo_entries(void)
  * channel after the GPFIFO ring shrank from 1024 to 512 entries to fit
  * one contiguous IOVMM page (#601): once gp_put hit gpfifo_entries,
  * USERD reads disagreed with PBDMA's internal counter and `GP_GET
- * didn't advance` on every subsequent submit. Both kernel-side
- * (`ga10b_submit_and_poll` in ga10b_bringup.c) and helper-side
- * (`gpu_submit_and_poll` in scripts/gpu-launch-common.c) call this
- * inline now; the test exercises the function directly so a future
- * refactor that replaces the callers can't silently regress the wrap. */
+ * didn't advance` on every subsequent submit. The kernel's
+ * `ga10b_submit_and_poll` (ga10b_bringup.c) calls this inline (the
+ * Linux helper that also did was removed in #1252); the test exercises
+ * the function directly so a future refactor that replaces the caller
+ * can't silently regress the wrap. */
 static void test_next_gp_put_wraps_at_ring_boundary(void)
 {
     printf("== test_next_gp_put_wraps_at_ring_boundary ==\n");
@@ -2317,823 +1992,6 @@ static void test_next_gp_put_wraps_at_ring_boundary(void)
 }
 
 /* ======================================================================
- * #1029: boot-time PMM reservation covers every pipeline kind
- * ====================================================================== */
-
-/* Number of recorded reserves whose base equals `phys`. */
-static unsigned reserves_at(uint64_t phys)
-{
-    unsigned n = 0;
-    for (size_t i = 0; i < g_n_reserves; i++) {
-        if (g_reserves[i].phys == phys) n++;
-    }
-    return n;
-}
-
-/* Plant a valid handoff of `kind` at page `page` whose channel buffers
- * and inst block sit at a kind-specific fake phys (never dereferenced
- * by the reserve path except the GR-ctx extents array). */
-static void plant_reservable_handoff(uint32_t *buf, size_t page,
-                                     uint32_t kind, uint64_t extents_phys,
-                                     uint32_t n_extents)
-{
-    struct ga10b_channel_handoff h;
-    fill_valid_handoff(&h);
-    uint64_t base = 0x150000000ULL + (uint64_t)kind * 0x1000000ULL;
-    h.version         = 6;
-    h.pipeline_kind   = kind;
-    h.userd_phys      = base + 0x0000;
-    h.gpfifo_phys     = base + 0x1000;
-    h.pushbuf_phys    = base + 0x10000;
-    h.semaphore_phys  = base + 0x20000;
-    h.inst_block_phys = base + 0x30000;
-    h.gr_ctx_extents_phys = extents_phys;
-    h.gr_ctx_n_extents    = n_extents;
-    memcpy((char *)buf + page * 4096, &h, sizeof(h));
-}
-
-static void test_reserve_all_kinds_covers_eviction_and_sched(void)
-{
-    printf("== test_reserve_all_kinds_covers_eviction_and_sched ==\n");
-    uint32_t *buf;
-    struct ga10b_phys_extent *ext;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0 ||
-        posix_memalign((void **)&ext, 4096, 4096) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-    memset(ext, 0, 4096);
-    /* The eviction producer publishes two GR-ctx extents. */
-    ext[0].phys = 0x160400000ULL; ext[0].n_pages = 8;
-    ext[1].phys = 0x160500000ULL; ext[1].n_pages = 1;
-    uint64_t ext_phys = (uint64_t)(uintptr_t)ext;
-
-    plant_reservable_handoff(buf, 1, GA10B_PIPELINE_KIND_MNIST, 0, 0);
-    plant_reservable_handoff(buf, 4, GA10B_PIPELINE_KIND_SCHED_MLP, 0, 0);
-    plant_reservable_handoff(buf, 8, GA10B_PIPELINE_KIND_EVICTION_QNET,
-                             ext_phys, 2);
-
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    uint64_t mnist_inst = 0x150000000ULL + 0x30000;
-    g_n_reserves = 0;
-    uint32_t mask = ga10b_reserve_handoffs_in_range(start, start + 65536,
-                                                    4096, mnist_inst);
-    REQUIRE_EQ(mask, 0x7u);
-
-    for (uint32_t kind = 0; kind < GA10B_PIPELINE_KIND_COUNT; kind++) {
-        uint64_t base = 0x150000000ULL + (uint64_t)kind * 0x1000000ULL;
-        REQUIRE_EQ(reserves_at(base + 0x0000), 1);   /* userd */
-        REQUIRE_EQ(reserves_at(base + 0x1000), 1);   /* gpfifo */
-        REQUIRE_EQ(reserves_at(base + 0x10000), 1);  /* pushbuf */
-        REQUIRE_EQ(reserves_at(base + 0x20000), 1);  /* sem */
-    }
-    /* Each handoff page itself is pinned. */
-    REQUIRE_EQ(reserves_at(start + 1 * 4096), 1);
-    REQUIRE_EQ(reserves_at(start + 4 * 4096), 1);
-    REQUIRE_EQ(reserves_at(start + 8 * 4096), 1);
-    /* Non-resident channels get their own inst block reserved; the
-     * resident one (already covered by the FECS_CURRENT_CTX pass) is
-     * not reserved twice. */
-    REQUIRE_EQ(reserves_at(mnist_inst), 0);
-    REQUIRE_EQ(reserves_at(0x151000000ULL + 0x30000), 1);
-    REQUIRE_EQ(reserves_at(0x152000000ULL + 0x30000), 1);
-    /* The eviction handoff's GR-ctx extents and their array page. */
-    REQUIRE_EQ(reserves_at(ext_phys), 1);
-    REQUIRE_EQ(reserves_at(0x160400000ULL), 1);
-    REQUIRE_EQ(reserves_at(0x160500000ULL), 1);
-    free(ext);
-    free(buf);
-    /* Leave no boot-scan record behind for later tests (#1037). */
-    ga10b_boot_handoff_reset_for_test();
-}
-
-static void test_reserve_all_kinds_eviction_only(void)
-{
-    printf("== test_reserve_all_kinds_eviction_only ==\n");
-    uint32_t *buf;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-    /* `slmos-kexec --no-helper`: only the eviction producer staged.
-     * Before #1029 nothing beyond the resident inst block was
-     * reserved in this configuration. */
-    plant_reservable_handoff(buf, 2, GA10B_PIPELINE_KIND_EVICTION_QNET,
-                             0, 0);
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    uint64_t evict_inst = 0x152000000ULL + 0x30000;
-    g_n_reserves = 0;
-    uint32_t mask = ga10b_reserve_handoffs_in_range(start, start + 65536,
-                                                    4096, evict_inst);
-    REQUIRE_EQ(mask, 1u << GA10B_PIPELINE_KIND_EVICTION_QNET);
-    REQUIRE_EQ(reserves_at(0x152000000ULL), 1);          /* userd */
-    REQUIRE_EQ(reserves_at(0x152000000ULL + 0x10000), 1); /* pushbuf */
-    REQUIRE_EQ(reserves_at(evict_inst), 0);  /* resident, not doubled */
-    free(buf);
-    /* Leave no boot-scan record behind for later tests (#1037). */
-    ga10b_boot_handoff_reset_for_test();
-}
-
-/* The single-pass scan must pick, per kind, the same handoff the
- * bringup path's per-kind scanner inherits: the first one passing
- * validation. Plants a magic-only (invalid) page and two valid
- * eviction handoffs; only the first valid one may be reserved. */
-static void test_reserve_all_kinds_picks_first_valid_per_kind(void)
-{
-    printf("== test_reserve_all_kinds_picks_first_valid_per_kind ==\n");
-    uint32_t *buf;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-    buf[1 * 1024] = GA10B_CHANNEL_HANDOFF_MAGIC;  /* page 1: magic, invalid */
-    plant_reservable_handoff(buf, 3, GA10B_PIPELINE_KIND_EVICTION_QNET, 0, 0);
-    /* A second, later eviction handoff with different buffers. */
-    struct ga10b_channel_handoff later;
-    memcpy(&later, (char *)buf + 3 * 4096, sizeof(later));
-    later.userd_phys = 0x170000000ULL;
-    memcpy((char *)buf + 6 * 4096, &later, sizeof(later));
-
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    uint64_t end   = start + 65536;
-    REQUIRE_EQ(ga10b_find_handoff_of_kind_in_range(start, end, 4096,
-                                GA10B_PIPELINE_KIND_EVICTION_QNET),
-               start + 3 * 4096);
-
-    g_n_reserves = 0;
-    uint32_t mask = ga10b_reserve_handoffs_in_range(start, end, 4096, 0);
-    REQUIRE_EQ(mask, 1u << GA10B_PIPELINE_KIND_EVICTION_QNET);
-    REQUIRE_EQ(reserves_at(start + 3 * 4096), 1);   /* first valid */
-    REQUIRE_EQ(reserves_at(start + 6 * 4096), 0);   /* later duplicate */
-    REQUIRE_EQ(reserves_at(start + 1 * 4096), 0);   /* invalid magic page */
-    REQUIRE_EQ(reserves_at(0x152000000ULL), 1);     /* first's userd */
-    REQUIRE_EQ(reserves_at(0x170000000ULL), 0);     /* later's userd */
-    free(buf);
-    /* Leave no boot-scan record behind for later tests (#1037). */
-    ga10b_boot_handoff_reset_for_test();
-}
-
-/* With no resident channel captured (FECS_CURRENT_CTX skipped, e.g.
- * a --gpu-suspend kexec), every handoff's own inst block is reserved. */
-static void test_reserve_all_kinds_no_resident_reserves_every_inst(void)
-{
-    printf("== test_reserve_all_kinds_no_resident_reserves_every_inst ==\n");
-    uint32_t *buf;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-    plant_reservable_handoff(buf, 1, GA10B_PIPELINE_KIND_MNIST, 0, 0);
-    plant_reservable_handoff(buf, 2, GA10B_PIPELINE_KIND_SCHED_MLP, 0, 0);
-    plant_reservable_handoff(buf, 5, GA10B_PIPELINE_KIND_EVICTION_QNET, 0, 0);
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    g_n_reserves = 0;
-    REQUIRE_EQ(ga10b_reserve_handoffs_in_range(start, start + 65536,
-                                               4096, 0), 0x7u);
-    for (uint32_t kind = 0; kind < GA10B_PIPELINE_KIND_COUNT; kind++) {
-        uint64_t base = 0x150000000ULL + (uint64_t)kind * 0x1000000ULL;
-        REQUIRE_EQ(reserves_at(base + 0x30000), 1);
-    }
-    free(buf);
-    /* Leave no boot-scan record behind for later tests (#1037). */
-    ga10b_boot_handoff_reset_for_test();
-}
-
-static void test_reserve_all_kinds_none_found(void)
-{
-    printf("== test_reserve_all_kinds_none_found ==\n");
-    uint32_t *buf;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    g_n_reserves = 0;
-    REQUIRE_EQ(ga10b_reserve_handoffs_in_range(start, start + 65536,
-                                               4096, 0), 0);
-    REQUIRE_EQ(g_n_reserves, 0);
-    free(buf);
-    /* Leave no boot-scan record behind for later tests (#1037). */
-    ga10b_boot_handoff_reset_for_test();
-}
-
-/* #1037: channel bring-up uses the boot scan's per-kind record instead
- * of re-walking DRAM under the IRQs-masked dispatch lock, and falls
- * back to the scan when the record no longer validates. */
-static void test_resolve_handoff_prefers_boot_record(void)
-{
-    printf("== test_resolve_handoff_prefers_boot_record ==\n");
-    uint32_t *buf;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-    plant_reservable_handoff(buf, 1, GA10B_PIPELINE_KIND_MNIST, 0, 0);
-    plant_reservable_handoff(buf, 4, GA10B_PIPELINE_KIND_SCHED_MLP, 0, 0);
-    plant_reservable_handoff(buf, 8, GA10B_PIPELINE_KIND_EVICTION_QNET, 0, 0);
-    plant_reservable_handoff(buf, 12, GA10B_PIPELINE_KIND_EVICTION_QNET, 0, 0);
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    uint64_t end = start + 65536;
-    bool from_boot = true;
-
-    /* No boot scan yet: the resolver walks the given range. */
-    ga10b_boot_handoff_reset_for_test();
-    REQUIRE(!ga10b_boot_handoff_scan_ran());
-    REQUIRE_EQ(ga10b_resolve_handoff_of_kind(
-                   GA10B_PIPELINE_KIND_EVICTION_QNET, start, end, 4096,
-                   &from_boot),
-               start + 8 * 4096);
-    REQUIRE(!from_boot);
-
-    g_n_reserves = 0;
-    REQUIRE_EQ(ga10b_reserve_handoffs_in_range(start, end, 4096, 0), 0x7u);
-    REQUIRE(ga10b_boot_handoff_scan_ran());
-
-    /* Boot scan keeps the first handoff of each kind. */
-    REQUIRE_EQ(ga10b_boot_handoff_phys(GA10B_PIPELINE_KIND_MNIST),
-               start + 1 * 4096);
-    REQUIRE_EQ(ga10b_boot_handoff_phys(GA10B_PIPELINE_KIND_EVICTION_QNET),
-               start + 8 * 4096);
-    REQUIRE_EQ(ga10b_boot_handoff_phys(GA10B_PIPELINE_KIND_COUNT), 0);
-
-    /* Record answers with an empty range, i.e. no walk. */
-    from_boot = false;
-    REQUIRE_EQ(ga10b_resolve_handoff_of_kind(GA10B_PIPELINE_KIND_SCHED_MLP,
-                                             0, 0, 4096, &from_boot),
-               start + 4 * 4096);
-    REQUIRE(from_boot);
-
-    /* Record no longer valid (magic gone): reported missing, not
-     * replaced by the later, unreserved one at page 12. */
-    buf[8 * 1024] = 0;
-    REQUIRE_EQ(ga10b_resolve_handoff_of_kind(
-                   GA10B_PIPELINE_KIND_EVICTION_QNET, start, end, 4096,
-                   &from_boot),
-               0);
-    REQUIRE(from_boot);
-
-    /* Record re-tagged to another kind: not trusted either. */
-    struct ga10b_channel_handoff *mn =
-        (struct ga10b_channel_handoff *)((char *)buf + 1 * 4096);
-    mn->pipeline_kind = GA10B_PIPELINE_KIND_SCHED_MLP;
-    REQUIRE_EQ(ga10b_resolve_handoff_of_kind(GA10B_PIPELINE_KIND_MNIST,
-                                             start, end, 4096, NULL), 0);
-
-    /* A boot scan that found nothing is final too: no walk, even
-     * though a handoff of that kind is now in range. */
-    memset(buf, 0, 65536);
-    REQUIRE_EQ(ga10b_reserve_handoffs_in_range(start, end, 4096, 0), 0);
-    plant_reservable_handoff(buf, 2, GA10B_PIPELINE_KIND_SCHED_MLP, 0, 0);
-    REQUIRE_EQ(ga10b_boot_handoff_phys(GA10B_PIPELINE_KIND_SCHED_MLP), 0);
-    REQUIRE_EQ(ga10b_resolve_handoff_of_kind(GA10B_PIPELINE_KIND_SCHED_MLP,
-                                             start, end, 4096, NULL), 0);
-    ga10b_boot_handoff_reset_for_test();
-    free(buf);
-}
-
-/* ======================================================================
- * #1029: whole-VM enumeration + channel-VM boot reserve
- * ====================================================================== */
-
-/* Fake phys window the GMMU fixtures build page tables in. */
-#define VM_FAKE_BASE  0x1a0000000ULL
-#define VM_FAKE_PAGES 16u
-
-static uint64_t *vm_fake_table(unsigned page)
-{
-    return (uint64_t *)(void *)(g_fake_phys_mem + (size_t)page * 4096u);
-}
-
-static uint64_t vm_fake_phys(unsigned page)
-{
-    return VM_FAKE_BASE + (uint64_t)page * 4096u;
-}
-
-/* Entry encoders — inverses of ga10b_gmmu_decode.h (aperture 6 =
- * sys_mem_ncoh, as nvgpu writes on Tegra). */
-static uint64_t enc_pde(uint64_t phys)
-{
-    return (((phys >> 12) & 0xffffffULL) << 8) |
-           (((phys >> 36) & 0xffffffULL) << 32) | (6ULL << 1);
-}
-static uint64_t enc_dual_big(uint64_t phys)
-{
-    return (((phys >> 8) & 0x0fffffffULL) << 4) |
-           (((phys >> 36) & 0xffULL) << 32) | 6ULL;
-}
-static uint64_t enc_dual_small(uint64_t phys)
-{
-    return (((phys >> 12) & 0xffffffULL) << 8) | (6ULL << 1);
-}
-static uint64_t enc_pte(uint64_t phys)
-{
-    return (((phys >> 12) & 0xffffffULL) << 8) |
-           (((phys >> 36) & 0xffffffULL) << 32) | (6ULL << 1) | 1ULL;
-}
-
-static void vm_fake_reset(void)
-{
-    if (g_fake_phys_mem == NULL) {
-        g_fake_phys_mem = calloc(VM_FAKE_PAGES, 4096u);
-    }
-    memset(g_fake_phys_mem, 0, (size_t)VM_FAKE_PAGES * 4096u);
-    g_fake_phys_base = VM_FAKE_BASE;
-    g_fake_phys_size = (uint64_t)VM_FAKE_PAGES * 4096u;
-}
-
-/* Page layout: 0 = inst block, 1 = PDB/PDE3, 2 = PDE2, 3 = PDE1,
- * 4 = PDE0, 5 = big-page PTE table, 6 = small-page PTE table.
- *
- *   PDE3[0] → PDE2[0] → PDE1[1] (VA 512 MB) → PDE0[2] (+4 MB):
- *     big half   → big PT:   PTE[3] → 0x170000000, PTE[4] → 0x170010000
- *     small half → small PT: PTE[0] → 0x171000000, PTE[1] → 0x171001000,
- *                            PTE[7] → 0x172000000
- *
- * Returns the inst block's fake phys. */
-#define VM_VA_BASE ((1ULL << GA10B_PDE1_VA_LO) + (2ULL << GA10B_PDE0_VA_LO))
-static uint64_t vm_build_tree(void)
-{
-    vm_fake_reset();
-    uint64_t pdb = vm_fake_phys(1);
-    uint32_t lo = (uint32_t)(pdb & 0xfffff000u) | (3u << 1); /* sys_ncoh */
-    uint32_t hi = (uint32_t)(pdb >> 32);
-    memcpy(g_fake_phys_mem + INST_BLOCK_PDB_LO_BYTE_OFFSET, &lo, 4);
-    memcpy(g_fake_phys_mem + INST_BLOCK_PDB_HI_BYTE_OFFSET, &hi, 4);
-
-    vm_fake_table(1)[0] = enc_pde(vm_fake_phys(2));
-    vm_fake_table(2)[0] = enc_pde(vm_fake_phys(3));
-    vm_fake_table(3)[1] = enc_pde(vm_fake_phys(4));
-    vm_fake_table(4)[2 * 2 + 0] = enc_dual_big(vm_fake_phys(5));
-    vm_fake_table(4)[2 * 2 + 1] = enc_dual_small(vm_fake_phys(6));
-    vm_fake_table(5)[3] = enc_pte(0x170000000ULL);
-    vm_fake_table(5)[4] = enc_pte(0x170010000ULL);
-    vm_fake_table(6)[0] = enc_pte(0x171000000ULL);
-    vm_fake_table(6)[1] = enc_pte(0x171001000ULL);
-    vm_fake_table(6)[7] = enc_pte(0x172000000ULL);
-    return vm_fake_phys(0);
-}
-
-#define VM_MAX_VISITS 32
-struct vm_visit_log {
-    unsigned n;
-    struct { int kind; uint64_t va, phys, bytes; } v[VM_MAX_VISITS];
-};
-
-static void vm_log_visit(void *ctx, enum ga10b_gmmu_page_kind kind,
-                         uint64_t gpu_va, uint64_t phys, uint64_t bytes)
-{
-    struct vm_visit_log *log = ctx;
-    if (log->n < VM_MAX_VISITS) {
-        log->v[log->n].kind  = (int)kind;
-        log->v[log->n].va    = gpu_va;
-        log->v[log->n].phys  = phys;
-        log->v[log->n].bytes = bytes;
-    }
-    log->n++;
-}
-
-static void test_gmmu_enum_visits_every_table_and_leaf(void)
-{
-    printf("== test_gmmu_enum_visits_every_table_and_leaf ==\n");
-    uint64_t inst = vm_build_tree();
-    struct vm_visit_log log = {0};
-    int rc = ga10b_gmmu_enum_pages(inst, ga10b_test_phys_read64,
-                                   vm_log_visit, &log);
-    REQUIRE_EQ(rc, 11);       /* 6 tables + 5 leaves */
-    REQUIRE_EQ(log.n, 11u);
-
-    /* VA order: PDB, PDE2, PDE1, PDE0, big PT + its leaves, then the
-     * small PT + its leaves. */
-    const struct { int kind; uint64_t va, phys, bytes; } want[11] = {
-        { GA10B_GMMU_PAGE_TABLE, 0, vm_fake_phys(1), 4u * 8u },
-        { GA10B_GMMU_PAGE_TABLE, 0, vm_fake_phys(2), 512u * 8u },
-        { GA10B_GMMU_PAGE_TABLE, 0, vm_fake_phys(3), 512u * 8u },
-        { GA10B_GMMU_PAGE_TABLE, 0, vm_fake_phys(4), 256u * 16u },
-        { GA10B_GMMU_PAGE_TABLE, 0, vm_fake_phys(5), 32u * 8u },
-        { GA10B_GMMU_PAGE_LEAF, VM_VA_BASE + 3 * 0x10000ULL,
-          0x170000000ULL, 0x10000 },
-        { GA10B_GMMU_PAGE_LEAF, VM_VA_BASE + 4 * 0x10000ULL,
-          0x170010000ULL, 0x10000 },
-        { GA10B_GMMU_PAGE_TABLE, 0, vm_fake_phys(6), 512u * 8u },
-        { GA10B_GMMU_PAGE_LEAF, VM_VA_BASE, 0x171000000ULL, 0x1000 },
-        { GA10B_GMMU_PAGE_LEAF, VM_VA_BASE + 0x1000ULL,
-          0x171001000ULL, 0x1000 },
-        { GA10B_GMMU_PAGE_LEAF, VM_VA_BASE + 7 * 0x1000ULL,
-          0x172000000ULL, 0x1000 },
-    };
-    for (unsigned i = 0; i < 11u; i++) {
-        REQUIRE_EQ(log.v[i].kind, want[i].kind);
-        REQUIRE_EQ(log.v[i].va, want[i].va);
-        REQUIRE_EQ(log.v[i].phys, want[i].phys);
-        REQUIRE_EQ(log.v[i].bytes, want[i].bytes);
-    }
-}
-
-static void test_gmmu_enum_rejects_invalid_pdb(void)
-{
-    printf("== test_gmmu_enum_rejects_invalid_pdb ==\n");
-    vm_fake_reset();  /* inst block all zero: PDB target 0 */
-    struct vm_visit_log log = {0};
-    REQUIRE_EQ(ga10b_gmmu_enum_pages(vm_fake_phys(0), ga10b_test_phys_read64,
-                                     vm_log_visit, &log), -1);
-    REQUIRE_EQ(log.n, 0u);
-    REQUIRE_EQ(ga10b_gmmu_enum_pages(0, ga10b_test_phys_read64,
-                                     vm_log_visit, &log), -1);
-}
-
-static void vm_count_visit(void *ctx, enum ga10b_gmmu_page_kind kind,
-                           uint64_t gpu_va, uint64_t phys, uint64_t bytes)
-{
-    (void)kind; (void)gpu_va; (void)phys; (void)bytes;
-    (*(unsigned *)ctx)++;
-}
-
-/* A corrupt tree whose PDE1 entries all point at one PDE0 table (and
- * its entries at one PT) would fan out to ~130k table visits; the
- * budget must cut it off. */
-static void test_gmmu_enum_table_budget_stops_fanout(void)
-{
-    printf("== test_gmmu_enum_table_budget_stops_fanout ==\n");
-    vm_build_tree();
-    for (unsigned i = 0; i < 512u; i++) {
-        vm_fake_table(3)[i] = enc_pde(vm_fake_phys(4));
-    }
-    for (unsigned i = 0; i < 256u; i++) {
-        vm_fake_table(4)[2 * i + 1] = enc_dual_small(vm_fake_phys(6));
-    }
-    unsigned visits = 0;
-    REQUIRE_EQ(ga10b_gmmu_enum_pages(vm_fake_phys(0), ga10b_test_phys_read64,
-                                     vm_count_visit, &visits), -2);
-    REQUIRE(visits > 0u);
-}
-
-/* Total reserved bytes covering [phys, phys + bytes). */
-static int reserved_covers(uint64_t phys, uint64_t bytes)
-{
-    for (size_t i = 0; i < g_n_reserves; i++) {
-        if (g_reserves[i].phys <= phys &&
-            phys + bytes <= g_reserves[i].phys + g_reserves[i].size) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-/* Plant a v6 eviction handoff (9 ops, no shader fields) whose channel
- * VM is the fake tree, and check the boot reserve pins every table
- * page and every mapped page — the pages pmm_init's free-list links
- * clobbered on hardware. */
-static void test_reserve_channel_vm_pins_tables_and_leaves(void)
-{
-    printf("== test_reserve_channel_vm_pins_tables_and_leaves ==\n");
-    uint64_t inst = vm_build_tree();
-    uint32_t *buf;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-    plant_reservable_handoff(buf, 1, GA10B_PIPELINE_KIND_EVICTION_QNET,
-                             0, 0);
-    /* Point the handoff at the fake VM and give it a v6 ops array in
-     * page 3 of the scan buffer. */
-    struct ga10b_channel_handoff *h =
-        (struct ga10b_channel_handoff *)(void *)((char *)buf + 4096);
-    h->inst_block_phys   = inst;
-    h->pipeline_n_ops    = 9;
-    h->pipeline_ops_phys = (uint64_t)(uintptr_t)buf + 3 * 4096;
-    struct ga10b_pipeline_op *ops =
-        (struct ga10b_pipeline_op *)(void *)((char *)buf + 3 * 4096);
-    for (unsigned i = 0; i < 9u; i++) {
-        ops[i].qmd_gpu_va  = 0x1ffc02d000ULL + i * 0x3000ULL;
-        ops[i].output_phys = 0x13d6a9000ULL + i * 0x2000ULL;
-    }
-
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    g_n_reserves = 0;
-    g_gmmu_walk_calls = 0;
-    REQUIRE_EQ(ga10b_reserve_handoffs_in_range(start, start + 65536,
-                                               4096, inst),
-               1u << GA10B_PIPELINE_KIND_EVICTION_QNET);
-
-    /* v6 ops must not be read as v7 (no shader walks). */
-    REQUIRE_EQ(g_gmmu_walk_calls, 0u);
-    /* Every table page (PDB..small PT = fake pages 1..6). */
-    for (unsigned pg = 1; pg <= 6u; pg++) {
-        REQUIRE(reserved_covers(vm_fake_phys(pg), 4096));
-    }
-    /* Every mapped page. */
-    REQUIRE(reserved_covers(0x170000000ULL, 0x10000));
-    REQUIRE(reserved_covers(0x170010000ULL, 0x10000));
-    REQUIRE(reserved_covers(0x171000000ULL, 0x2000));  /* coalesced */
-    REQUIRE(reserved_covers(0x172000000ULL, 0x1000));
-    /* Contiguous runs share one entry: tables 1..6 → 1 range, two big
-     * pages → 1, two small pages → 1, lone small page → 1. */
-    REQUIRE_EQ(reserves_at(vm_fake_phys(1)), 1);
-    REQUIRE_EQ(reserves_at(0x170000000ULL), 1);
-    REQUIRE_EQ(reserves_at(0x170010000ULL), 0);
-    REQUIRE_EQ(reserves_at(0x171001000ULL), 0);
-    free(buf);
-    /* Leave no boot-scan record behind for later tests (#1037). */
-    ga10b_boot_handoff_reset_for_test();
-}
-
-/* The resident inst block is usually the helper's own channel: its VM
- * must be enumerated once, not twice. */
-static void test_reserve_channel_vm_dedups_resident(void)
-{
-    printf("== test_reserve_channel_vm_dedups_resident ==\n");
-    uint64_t inst = vm_build_tree();
-    uint32_t *buf;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-    plant_reservable_handoff(buf, 1, GA10B_PIPELINE_KIND_EVICTION_QNET,
-                             0, 0);
-    ((struct ga10b_channel_handoff *)(void *)((char *)buf + 4096))
-        ->inst_block_phys = inst;
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    g_n_reserves = 0;
-    ga10b_reserve_handoffs_in_range(start, start + 65536, 4096, inst);
-    REQUIRE_EQ(reserves_at(vm_fake_phys(1)), 1);
-    REQUIRE_EQ(reserves_at(0x172000000ULL), 1);
-    free(buf);
-    /* Leave no boot-scan record behind for later tests (#1037). */
-    ga10b_boot_handoff_reset_for_test();
-}
-
-/* Index of the first recorded reserve based at `phys`, or -1. */
-static long reserve_index(uint64_t phys)
-{
-    for (size_t i = 0; i < g_n_reserves; i++) {
-        if (g_reserves[i].phys == phys) return (long)i;
-    }
-    return -1;
-}
-
-/* Channel-VM reserves can be large; they must come after every kind's
- * named buffers so a full PMM table never costs another handoff its
- * USERD / GPFIFO. MNIST (kind 0) owns the fake VM here; the sched
- * handoff's userd must still be reserved before the VM's tables. */
-static void test_reserve_channel_vm_runs_after_named_buffers(void)
-{
-    printf("== test_reserve_channel_vm_runs_after_named_buffers ==\n");
-    uint64_t inst = vm_build_tree();
-    uint32_t *buf;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-    plant_reservable_handoff(buf, 1, GA10B_PIPELINE_KIND_MNIST, 0, 0);
-    plant_reservable_handoff(buf, 4, GA10B_PIPELINE_KIND_SCHED_MLP, 0, 0);
-    ((struct ga10b_channel_handoff *)(void *)((char *)buf + 4096))
-        ->inst_block_phys = inst;
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    g_n_reserves = 0;
-    ga10b_reserve_handoffs_in_range(start, start + 65536, 4096, 0);
-    long sched_userd = reserve_index(0x151000000ULL);
-    long vm_tables   = reserve_index(vm_fake_phys(1));
-    REQUIRE(sched_userd >= 0);
-    REQUIRE(vm_tables >= 0);
-    REQUIRE(sched_userd < vm_tables);
-    free(buf);
-    /* Leave no boot-scan record behind for later tests (#1037). */
-    ga10b_boot_handoff_reset_for_test();
-}
-
-/* ======================================================================
- * Test 9: handoff scanner (finds magic in a memory buffer)
- * ====================================================================== */
-
-static void test_scanner_finds_magic_at_start(void)
-{
-    printf("== test_scanner_finds_magic_at_start ==\n");
-    /* Host-side buffer, 64 KB, page-aligned. */
-    uint32_t *buf;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-    buf[0] = GA10B_CHANNEL_HANDOFF_MAGIC;
-
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    uint64_t end   = start + 65536;
-    uint64_t found = ga10b_find_handoff_in_range(start, end, 4096);
-    REQUIRE_EQ(found, start);
-    free(buf);
-}
-
-static void test_scanner_finds_magic_midrange(void)
-{
-    printf("== test_scanner_finds_magic_midrange ==\n");
-    uint32_t *buf;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-    /* Place magic at page 8 (offset 32 KB). */
-    buf[8 * 1024] = GA10B_CHANNEL_HANDOFF_MAGIC;
-
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    uint64_t expected = start + 8 * 4096;
-    uint64_t found = ga10b_find_handoff_in_range(start, start + 65536, 4096);
-    REQUIRE_EQ(found, expected);
-    free(buf);
-}
-
-static void test_scanner_returns_zero_on_miss(void)
-{
-    printf("== test_scanner_returns_zero_on_miss ==\n");
-    uint32_t *buf;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-    /* No magic anywhere — scan should return 0. */
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    uint64_t found = ga10b_find_handoff_in_range(start, start + 65536, 4096);
-    REQUIRE_EQ(found, 0);
-    free(buf);
-}
-
-static void test_scanner_skips_between_pages(void)
-{
-    printf("== test_scanner_skips_between_pages ==\n");
-    uint32_t *buf;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-    /* Put magic at offset 4 (inside first page, not at the top). With
-     * stride 4096 the scanner reads only page-top words, so it misses. */
-    buf[1] = GA10B_CHANNEL_HANDOFF_MAGIC;
-
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    uint64_t found = ga10b_find_handoff_in_range(start, start + 65536, 4096);
-    REQUIRE_EQ(found, 0);
-    free(buf);
-}
-
-static void test_scanner_empty_range(void)
-{
-    printf("== test_scanner_empty_range ==\n");
-    /* start == end → no iterations → returns 0. */
-    uint64_t found = ga10b_find_handoff_in_range(0x1000, 0x1000, 4096);
-    REQUIRE_EQ(found, 0);
-}
-
-/* ============================================================================
- * PR-3 of gpu-policy-models.md: kind-aware scanner tests
- *
- * `ga10b_find_handoff_of_kind_in_range` walks the same DRAM range as
- * the magic-only scanner but only returns matches whose pipeline_kind
- * field equals `wanted_kind`. Plant N handoffs of various kinds in a
- * single buffer and verify the kind discriminator selects correctly.
- * ============================================================================ */
-
-/* Place a fully-valid handoff at `buf + page * 4096`, tagged with
- * the given pipeline_kind. Caller pre-zeroed the buffer and supplied
- * its CPU-physical-mapped base; this just installs the bytes. */
-static void plant_handoff(uint32_t *buf, size_t page, uint32_t kind)
-{
-    struct ga10b_channel_handoff h;
-    fill_valid_handoff(&h);
-    h.version = 6;
-    h.pipeline_kind = kind;
-    memcpy((char *)buf + page * 4096, &h, sizeof(h));
-}
-
-static void test_scanner_kind_finds_first_matching(void)
-{
-    printf("== test_scanner_kind_finds_first_matching ==\n");
-    uint32_t *buf;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-    /* Plant MNIST at page 1, SCHED_MLP at page 4, EVICTION at page 8. */
-    plant_handoff(buf, 1, GA10B_PIPELINE_KIND_MNIST);
-    plant_handoff(buf, 4, GA10B_PIPELINE_KIND_SCHED_MLP);
-    plant_handoff(buf, 8, GA10B_PIPELINE_KIND_EVICTION_QNET);
-
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    uint64_t end   = start + 65536;
-
-    /* Each kind should resolve to its planted address. */
-    REQUIRE_EQ(ga10b_find_handoff_of_kind_in_range(start, end, 4096,
-                                GA10B_PIPELINE_KIND_MNIST),
-               start + 1 * 4096);
-    REQUIRE_EQ(ga10b_find_handoff_of_kind_in_range(start, end, 4096,
-                                GA10B_PIPELINE_KIND_SCHED_MLP),
-               start + 4 * 4096);
-    REQUIRE_EQ(ga10b_find_handoff_of_kind_in_range(start, end, 4096,
-                                GA10B_PIPELINE_KIND_EVICTION_QNET),
-               start + 8 * 4096);
-    free(buf);
-}
-
-static void test_scanner_kind_returns_zero_when_kind_absent(void)
-{
-    printf("== test_scanner_kind_returns_zero_when_kind_absent ==\n");
-    uint32_t *buf;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-    /* Only an MNIST handoff is in DRAM. Asking for SCHED_MLP must
-     * return 0 — pins the discriminator skipping past wrong-kind
-     * matches without falling back to the first magic match. */
-    plant_handoff(buf, 1, GA10B_PIPELINE_KIND_MNIST);
-
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    uint64_t end   = start + 65536;
-
-    REQUIRE_EQ(ga10b_find_handoff_of_kind_in_range(start, end, 4096,
-                                GA10B_PIPELINE_KIND_SCHED_MLP),
-               0);
-    REQUIRE_EQ(ga10b_find_handoff_of_kind_in_range(start, end, 4096,
-                                GA10B_PIPELINE_KIND_EVICTION_QNET),
-               0);
-    /* But MNIST is still findable. */
-    REQUIRE_EQ(ga10b_find_handoff_of_kind_in_range(start, end, 4096,
-                                GA10B_PIPELINE_KIND_MNIST),
-               start + 1 * 4096);
-    free(buf);
-}
-
-static void test_scanner_kind_skips_invalid_handoff(void)
-{
-    printf("== test_scanner_kind_skips_invalid_handoff ==\n");
-    uint32_t *buf;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-
-    /* Page 1 has the magic but is otherwise zero (validation fails:
-     * userd/gpfifo/pushbuf/semaphore all 0). The scanner must skip
-     * it and find the real handoff at page 4. */
-    buf[1024] = GA10B_CHANNEL_HANDOFF_MAGIC;  /* page 1 word 0 */
-    plant_handoff(buf, 4, GA10B_PIPELINE_KIND_SCHED_MLP);
-
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    uint64_t end   = start + 65536;
-
-    REQUIRE_EQ(ga10b_find_handoff_of_kind_in_range(start, end, 4096,
-                                GA10B_PIPELINE_KIND_SCHED_MLP),
-               start + 4 * 4096);
-    free(buf);
-}
-
-static void test_scanner_kind_legacy_zero_is_mnist(void)
-{
-    printf("== test_scanner_kind_legacy_zero_is_mnist ==\n");
-    uint32_t *buf;
-    if (posix_memalign((void **)&buf, 4096, 65536) != 0) {
-        REQUIRE(0 && "posix_memalign");
-        return;
-    }
-    memset(buf, 0, 65536);
-
-    /* Plant a handoff with pipeline_kind explicitly zero — equivalent
-     * to a v6 producer that didn't set the field. The scanner should
-     * still find it under wanted_kind = MNIST = 0. Pins the back-
-     * compat invariant called out in the field's doc-comment. */
-    struct ga10b_channel_handoff h;
-    fill_valid_handoff(&h);
-    h.version = 6;
-    h.pipeline_kind = 0;  /* legacy / un-set */
-    memcpy((char *)buf + 1 * 4096, &h, sizeof(h));
-
-    uint64_t start = (uint64_t)(uintptr_t)buf;
-    uint64_t end   = start + 65536;
-
-    REQUIRE_EQ(ga10b_find_handoff_of_kind_in_range(start, end, 4096,
-                                GA10B_PIPELINE_KIND_MNIST),
-               start + 1 * 4096);
-    REQUIRE_EQ(ga10b_find_handoff_of_kind_in_range(start, end, 4096,
-                                GA10B_PIPELINE_KIND_SCHED_MLP),
-               0);
-    free(buf);
-}
-
-/* ======================================================================
  * Pipeline poll-match predicate (ga10b_channel_handoff.h
  * `ga10b_poll_match`). Used by both the kernel-side
  * ga10b_submit_and_poll and the Linux launcher's gpu_submit_and_poll.
@@ -3145,8 +2003,8 @@ static void test_scanner_kind_legacy_zero_is_mnist(void)
 static void test_poll_match_exact(void)
 {
     printf("== test_poll_match_exact ==\n");
-    /* Exact-match path used by v3/v4 single-shot dispatches and any
-     * v5 op that pins a bit pattern. */
+    /* Exact-match path used by any op that pins a bit pattern
+     * (a fixed semaphore release payload or an expected result). */
     REQUIRE(ga10b_poll_match(0xCAFEu, 0xCAFEu));
     REQUIRE(!ga10b_poll_match(0xCAFEu, 0xCAFFu));
     REQUIRE(!ga10b_poll_match(0u, 0xCAFEu));
@@ -3254,10 +2112,10 @@ static void test_pipeline_max_ops_constant(void)
 
 /* ======================================================================
  * gpu_qmd_set_bits — pure-logic bit-range setter for QMDV03_00
- * (scripts/gpu-qmd-bits.h). Exercised here because the production
- * call-site (scripts/gpu-launch-common.c) only runs on Jetson and
- * has no host-side smoke coverage; bit-twiddling regressions would
- * otherwise only surface on hardware.
+ * (scripts/gpu-qmd-bits.h). Its production caller was the Linux GPU
+ * helper, removed with the kexec boot path (#1252); this harness is now
+ * its only user. The kernel encoder is ga10b_qmd_set_bits (ga10b_qmd.c),
+ * pinned by the test_qmd_* cases below.
  * ====================================================================== */
 
 static void test_qmd_set_bits_single_bit(void)
@@ -3498,8 +2356,8 @@ static void test_qmd_pool_prepare_applies_hmma_overrides(void)
      * BARRIER_COUNT. The v7 pool encoder must honor the op's
      * smem_size_bytes / barrier_count fields; without these
      * overrides, helper-staged HMMA dispatches stall the next op
-     * (observed empirically — gpu-kernel-mnist.c §"BARRIER_COUNT=3
-     * matches what the SM expects"). SIMT ops set these fields to
+     * (observed empirically with the former Linux MNIST helper:
+     * "BARRIER_COUNT=3 matches what the SM expects"). SIMT ops set these fields to
      * 0 and the encoder defaults stand. */
     uint8_t pool[4 * GA10B_QMD_SIZE_BYTES] = {0};
     uint32_t slot = 0;
@@ -3890,235 +2748,6 @@ static void test_qmd_set_bits_rejects_inverted_range(void)
 }
 
 /* ======================================================================
- * #1207: GPU L2 write-back and invalidate before pmm_init
- * ====================================================================== */
-
-/* Mock BAR0 for ga10b_kexec_l2_flush_early_with: FECS_CURRENT_CTX reads
- * g_l2m_fecs; after the k-th UFLUSH write the written register reads busy
- * (PENDING|OUTSTANDING) for g_l2m_busy[k] reads, then 0. */
-#define L2M_NEVER 0xFFFFFFFFu
-static uint32_t g_l2m_fecs;
-static uint32_t g_l2m_busy[8];
-static uint32_t g_l2m_w_off[8], g_l2m_w_val[8];
-static unsigned g_l2m_nw, g_l2m_delays, g_l2m_left, g_l2m_cur_off;
-
-static uint32_t l2m_r32(uint32_t off)
-{
-    if (off == 0x00409b00u) {
-        return g_l2m_fecs;
-    }
-    if (g_l2m_nw > 0 && off == g_l2m_cur_off && g_l2m_left > 0) {
-        if (g_l2m_left != L2M_NEVER) {
-            g_l2m_left--;
-        }
-        return 0x3u;
-    }
-    return 0u;
-}
-
-static void l2m_w32(uint32_t off, uint32_t val)
-{
-    if (g_l2m_nw < 8) {
-        g_l2m_w_off[g_l2m_nw] = off;
-        g_l2m_w_val[g_l2m_nw] = val;
-        g_l2m_left = g_l2m_busy[g_l2m_nw];
-    }
-    g_l2m_cur_off = off;
-    g_l2m_nw++;
-}
-
-static void l2m_delay(void)
-{
-    g_l2m_delays++;
-}
-
-static const struct ga10b_early_mmio g_l2m_io = { l2m_r32, l2m_w32, l2m_delay };
-
-static void l2m_reset(uint32_t fecs, uint32_t b0, uint32_t b1, uint32_t b2,
-                      uint32_t b3)
-{
-    g_l2m_fecs = fecs;
-    g_l2m_busy[0] = b0;
-    g_l2m_busy[1] = b1;
-    g_l2m_busy[2] = b2;
-    g_l2m_busy[3] = b3;
-    g_l2m_nw = g_l2m_delays = g_l2m_left = g_l2m_cur_off = 0;
-    memset(g_l2m_w_off, 0, sizeof(g_l2m_w_off));
-    memset(g_l2m_w_val, 0, sizeof(g_l2m_w_val));
-}
-
-/* An inherited context: FB_FLUSH, L2_FLUSH_DIRTY, L2_SYSMEM_INVALIDATE,
- * FB_FLUSH, each written 1, each polled until busy clears, 5 us apart. */
-static void test_l2_flush_early_issues_ops_in_order_and_polls(void)
-{
-    l2m_reset(0x2013b6a7u, 0, 3, 1, 0);
-    int rc = ga10b_kexec_l2_flush_early_with(&g_l2m_io);
-    const struct ga10b_l2_flush_early_status *st = ga10b_kexec_l2_flush_early_status();
-    REQUIRE_EQ(rc, GA10B_L2_FLUSH_EARLY_DONE);
-    REQUIRE_EQ(g_l2m_nw, 4);
-    REQUIRE_EQ(g_l2m_w_off[0], 0x00070000u);
-    REQUIRE_EQ(g_l2m_w_off[1], 0x00070010u);
-    REQUIRE_EQ(g_l2m_w_off[2], 0x00070004u);
-    REQUIRE_EQ(g_l2m_w_off[3], 0x00070000u);
-    for (int i = 0; i < 4; i++) {
-        REQUIRE_EQ(g_l2m_w_val[i], 1u);
-    }
-    REQUIRE_EQ(st->polls[0], 1);
-    REQUIRE_EQ(st->polls[1], 4);
-    REQUIRE_EQ(st->polls[2], 2);
-    REQUIRE_EQ(st->polls[3], 1);
-    REQUIRE_EQ(g_l2m_delays, 4);
-    REQUIRE_EQ(st->timed_out_mask, 0);
-    REQUIRE(st->ran);
-    REQUIRE_EQ(st->fecs_current_ctx, 0x2013b6a7u);
-}
-
-/* L2_FLUSH_DIRTY never completes: nvgpu's 2000-poll budget, reported as
- * a timeout, and the remaining two ops still issued. */
-static void test_l2_flush_early_reports_timeout_and_continues(void)
-{
-    l2m_reset(0x2013b6a7u, 0, L2M_NEVER, 0, 0);
-    int rc = ga10b_kexec_l2_flush_early_with(&g_l2m_io);
-    const struct ga10b_l2_flush_early_status *st = ga10b_kexec_l2_flush_early_status();
-    REQUIRE_EQ(rc, GA10B_L2_FLUSH_EARLY_TIMEOUT);
-    REQUIRE_EQ(st->polls[1], 2000);
-    REQUIRE_EQ(st->timed_out_mask, 0x2u);
-    REQUIRE_EQ(g_l2m_nw, 4);
-    REQUIRE_EQ(g_l2m_w_off[2], 0x00070004u);
-
-    /* FB_FLUSH's budget is 100, L2_SYSMEM_INVALIDATE's 200. */
-    l2m_reset(0x2013b6a7u, L2M_NEVER, 0, 0, 0);
-    (void)ga10b_kexec_l2_flush_early_with(&g_l2m_io);
-    REQUIRE_EQ(st->polls[0], 100);
-    l2m_reset(0x2013b6a7u, 0, 0, L2M_NEVER, 0);
-    (void)ga10b_kexec_l2_flush_early_with(&g_l2m_io);
-    REQUIRE_EQ(st->polls[2], 200);
-    REQUIRE_EQ(st->timed_out_mask, 0x4u);
-}
-
-/* No inherited context: a PRI error (cold / power-gated GPU) or zero
- * skips without writing any UFLUSH register. */
-static void test_l2_flush_early_skips_on_poison_and_zero(void)
-{
-    l2m_reset(0xbadf1100u, 0, 0, 0, 0);
-    REQUIRE_EQ(ga10b_kexec_l2_flush_early_with(&g_l2m_io),
-               GA10B_L2_FLUSH_EARLY_SKIP_POISON);
-    REQUIRE_EQ(g_l2m_nw, 0);
-    l2m_reset(0x00000000u, 0, 0, 0, 0);
-    REQUIRE_EQ(ga10b_kexec_l2_flush_early_with(&g_l2m_io),
-               GA10B_L2_FLUSH_EARLY_SKIP_NO_CTX);
-    REQUIRE_EQ(g_l2m_nw, 0);
-}
-
-/* The verdict the Jetson test kernel applies: a skip passes only on a boot
- * without an inherited GPU; a kexec boot with one needs DONE. */
-static void test_l2_flush_early_verdict_requires_done_with_inherited_gpu(void)
-{
-    struct ga10b_l2_flush_early_status st = {0};
-    st.ran = true;
-    st.before_pmm_init = true;
-
-    st.rc = GA10B_L2_FLUSH_EARLY_DONE;
-    REQUIRE_EQ(ga10b_l2_flush_early_verdict(&st, false, true), 0);
-    st.rc = GA10B_L2_FLUSH_EARLY_SKIP_NO_CTX;
-    REQUIRE_EQ(ga10b_l2_flush_early_verdict(&st, false, true), -1);
-    st.rc = GA10B_L2_FLUSH_EARLY_SKIP_POISON;
-    REQUIRE_EQ(ga10b_l2_flush_early_verdict(&st, false, true), -1);
-    REQUIRE_EQ(ga10b_l2_flush_early_verdict(&st, false, false), 0);
-    st.rc = GA10B_L2_FLUSH_EARLY_SKIP_UEFI;
-    REQUIRE_EQ(ga10b_l2_flush_early_verdict(&st, true, false), 0);
-    st.rc = GA10B_L2_FLUSH_EARLY_TIMEOUT;
-    REQUIRE_EQ(ga10b_l2_flush_early_verdict(&st, false, false), -1);
-    st.rc = GA10B_L2_FLUSH_EARLY_DONE;
-    st.before_pmm_init = false;
-    REQUIRE_EQ(ga10b_l2_flush_early_verdict(&st, false, true), -1);
-    st.before_pmm_init = true;
-    st.ran = false;
-    REQUIRE_EQ(ga10b_l2_flush_early_verdict(&st, false, false), -1);
-}
-
-/* The inherit-time WARN: when the boot-time flush skipped (FECS 0 or
- * 0xbadf then) or never ran, and the inherit finds a live context. */
-static void test_l2_flush_early_warns_when_inherit_finds_late_context(void)
-{
-    struct ga10b_l2_flush_early_status st = {0};
-    st.ran = true;
-    st.before_pmm_init = true;
-    st.rc = GA10B_L2_FLUSH_EARLY_SKIP_NO_CTX;
-    REQUIRE(ga10b_l2_flush_early_warn_late(&st, 0x2013b6a7u));
-    st.rc = GA10B_L2_FLUSH_EARLY_SKIP_POISON;
-    st.fecs_current_ctx = 0xbadf1100u;
-    REQUIRE(ga10b_l2_flush_early_warn_late(&st, 0x2013b6a7u));
-    st.rc = GA10B_L2_FLUSH_EARLY_DONE;
-    REQUIRE(!ga10b_l2_flush_early_warn_late(&st, 0x2013b6a7u));
-    st.rc = GA10B_L2_FLUSH_EARLY_TIMEOUT;
-    REQUIRE(!ga10b_l2_flush_early_warn_late(&st, 0x2013b6a7u));
-    st.ran = false;
-    REQUIRE(ga10b_l2_flush_early_warn_late(&st, 0x2013b6a7u));
-}
-
-/* ga10b_bringup_inherit calls the late-context check before its evict. */
-static void test_inherit_calls_l2_flush_early_warn_late(void)
-{
-    FILE *f = fopen("kernel/gpu/nvidia/ga10b_bringup.c", "r");
-    REQUIRE(f != NULL);
-    if (!f) return;
-    char line[512];
-    int in_inherit = 0, warn = 0, evict = 0, n = 0;
-    while (fgets(line, sizeof(line), f)) {
-        n++;
-        if (strncmp(line, "int ga10b_bringup_inherit(", 26) == 0) in_inherit = 1;
-        else if (in_inherit && line[0] == '}') break;
-        if (!in_inherit) continue;
-        if (!warn && strstr(line, "ga10b_l2_flush_early_warn_late(")) warn = n;
-        if (!evict && strstr(line, "ga10b_l2_evict_sysmem() < 0")) evict = n;
-    }
-    fclose(f);
-    REQUIRE(warn > 0);
-    REQUIRE(evict > 0);
-    REQUIRE(warn < evict);
-}
-
-/* main.c (ARM64 path: x86-64 has its own vmm_init/pmm_init pair earlier
- * in the file) runs the flush after vmm_init and before both the hand-off
- * reserves and pmm_init: no pmm_init() between the vmm_init() before the
- * flush and the flush, and both the reserves call and a pmm_init() after
- * it. Statement lines only (comments skipped). */
-static int code_line_starts(const char *line, const char *needle)
-{
-    const char *p = line;
-    while (*p == ' ' || *p == '\t') p++;
-    if (p[0] == '*' || (p[0] == '/' && (p[1] == '*' || p[1] == '/'))) return 0;
-    return strncmp(p, needle, strlen(needle)) == 0;
-}
-
-static void test_l2_flush_early_called_before_pmm_init(void)
-{
-    FILE *f = fopen("kernel/src/main.c", "r");
-    REQUIRE(f != NULL);
-    if (!f) return;
-    char line[512];
-    int n = 0, vmm = -1, pmm_since_vmm = 0, flush = -1, rsv_after = -1, pmm_after = -1;
-    while (fgets(line, sizeof(line), f)) {
-        n++;
-        if (flush < 0) {
-            if (code_line_starts(line, "vmm_init();")) { vmm = n; pmm_since_vmm = 0; }
-            if (code_line_starts(line, "pmm_init();")) pmm_since_vmm = 1;
-            if (code_line_starts(line, "(void)ga10b_kexec_l2_flush_early();")) flush = n;
-        } else {
-            if (rsv_after < 0 && code_line_starts(line, "ga10b_kexec_handoff_register_reserves();")) rsv_after = n;
-            if (pmm_after < 0 && code_line_starts(line, "pmm_init();")) pmm_after = n;
-        }
-    }
-    fclose(f);
-    REQUIRE(flush > 0);
-    REQUIRE(vmm > 0 && vmm < flush);
-    REQUIRE(pmm_since_vmm == 0);
-    REQUIRE(rsv_after > flush);
-    REQUIRE(pmm_after > flush);
-}
-
-/* ======================================================================
  * Cross-dispatch L2 evict — call-site count pin (#723 / PR #727)
  * ====================================================================== */
 
@@ -4128,12 +2757,13 @@ static void test_l2_flush_early_called_before_pmm_init(void)
  * AAAA on jetson-nano-2) showed the post-launch site is necessary
  * AND sufficient — every passing subset includes it; pre-launch
  * without set_input actually wedged the channel. PR #727 dropped
- * the redundant set_input + pre-launch evicts; only the inherit
- * call (`ga10b_bringup_inherit`, #596 race) and the per-dispatch
- * post-launch call (`ga10b_bringup_read_pipeline_output`) remain.
+ * the redundant set_input + pre-launch evicts; the inherit call
+ * (`ga10b_bringup_inherit`, #596 race) went with Jetson kexec boot
+ * (#1252), so only the per-dispatch post-launch call
+ * (`ga10b_bringup_read_pipeline_output`) remains.
  *
  * This test scans the source text and pins the call-site count at
- * exactly two. A future PR that re-adds an evict at set_input or
+ * exactly one. A future PR that re-adds an evict at set_input or
  * pre-launch (or anywhere else) will fail at build-time, not at
  * hardware-debug-time — same spirit as
  * `test_launch_kernel_pb_uses_ampere_pcas2_b`.
@@ -4175,11 +2805,10 @@ static void test_l2_evict_call_sites_pinned_to_minimal(void)
 {
     printf("== test_l2_evict_call_sites_pinned_to_minimal ==\n");
 
-    /* Expected sites in ga10b_bringup.c:
-     *   1. `ga10b_bringup_inherit` — post-kexec L2 evict (#596 race)
-     *   2. `ga10b_bringup_read_pipeline_output` — per-dispatch
-     *      post-launch coherency (#715 / #722, narrowed by #723) */
-    REQUIRE_EQ(count_l2_evict_call_sites("kernel/gpu/nvidia/ga10b_bringup.c"), 2);
+    /* Expected site in ga10b_bringup.c:
+     *   `ga10b_bringup_read_pipeline_output` — per-dispatch
+     *   post-launch coherency (#715 / #722, narrowed by #723) */
+    REQUIRE_EQ(count_l2_evict_call_sites("kernel/gpu/nvidia/ga10b_bringup.c"), 1);
 
     /* And one in slm_oplib_dispatch: the operator library reads its
      * output from the scratch slots without going through
@@ -4191,12 +2820,11 @@ static void test_l2_evict_call_sites_pinned_to_minimal(void)
 
 /* #1092: the v7 dispatch path runs with IRQs masked under the dispatch
  * lock, and every v7 dispatch (MNIST, and every kind on the cold
- * channel) goes through the #844 FECS recovery and the op dump. Their
- * unconditional UART lines cost ~146 ms per dispatch at 115200 baud
- * (MNIST went 146 ms -> 0.41 ms once gated). Pin each line to the
- * `gpu debug on` switch: in ga10b_bringup.c it must be a GA10B_DBG,
- * in ga10b_gmmu.c the uart_printf must sit inside an
- * `if (ga10b_dispatch_verbose_get())` opened on the line before. */
+ * channel) goes through the op dump. Its unconditional UART lines cost
+ * ~146 ms per dispatch at 115200 baud (MNIST went 146 ms -> 0.41 ms
+ * once gated). Pin the line to the `gpu debug on` switch: it must be a
+ * GA10B_DBG. (The #844 FECS recovery lines, and the ga10b_gmmu.c ones,
+ * went with Jetson kexec boot, #1252.) */
 static int file_line_matches(const char *path, const char *needle,
                              const char *prev_needle)
 {
@@ -4224,15 +2852,8 @@ static void test_v7_dispatch_trace_lines_are_gated(void)
 {
     printf("== test_v7_dispatch_trace_lines_are_gated ==\n");
     const char *br = "kernel/gpu/nvidia/ga10b_bringup.c";
-    const char *mm = "kernel/gpu/nvidia/ga10b_gmmu.c";
-    REQUIRE_EQ(file_line_matches(br, "GA10B_DBG(\"[GA10B-P8-v7] FECS current_ctx invalidated", NULL), 1);
     REQUIRE_EQ(file_line_matches(br, "GA10B_DBG(\"[GA10B-P8-v7-DBG] ops_v7 array", NULL), 1);
-    REQUIRE_EQ(file_line_matches(br, "uart_printf(\"[GA10B-P8-v7] FECS current_ctx", NULL), 0);
     REQUIRE_EQ(file_line_matches(br, "uart_printf(\"[GA10B-P8-v7-DBG] ops_v7 array", NULL), 0);
-    REQUIRE_EQ(file_line_matches(mm, "uart_printf(\"[rebuild-gmmu] topology",
-                                 "if (ga10b_dispatch_verbose_get())"), 1);
-    REQUIRE_EQ(file_line_matches(mm, "uart_printf(\"[fecs-reload] CHRAM",
-                                 "if (ga10b_dispatch_verbose_get())"), 1);
 }
 
 /* #1145/#1338/#1292: the trailing semaphore of the v7 dispatcher (every
@@ -4315,11 +2936,6 @@ int main(void)
     test_pmu_is_noop();
     test_phases_1_through_4_chain();
 
-    test_inherit_happy_path();
-    test_inherit_rejects_priv_lockdown();
-    test_inherit_rejects_fecs_not_ready();
-    test_inherit_rejects_gpccs_not_ready();
-
     test_fecs_method_gateway_happy_path();
     test_fecs_method_gateway_timeout();
     test_fecs_method_gateway_rejects_null_sentinel();
@@ -4356,10 +2972,6 @@ int main(void)
     test_launch_kernel_pb_qmd_misalignment_truncates();
     test_launch_kernel_pb_idempotent();
     test_launch_kernel_pb_uses_ampere_pcas2_b();
-    test_launch_kernel_with_sema_pb_size();
-    test_launch_kernel_with_sema_pb_layout();
-    test_launch_kernel_with_sema_pb_idempotent();
-    test_launch_kernel_with_sema_pb_payload_passthrough();
 
     test_handoff_v7_layout_size();
     test_handoff_v4_expected_payload_offset();
@@ -4375,33 +2987,8 @@ int main(void)
     test_set_input_fill_writes_pattern();
     test_set_input_fill_rejects_oversize();
     test_pipeline_op_layout();
-    test_pick_launch_payload_v3_uses_fallback();
-    test_pick_launch_payload_v4_zero_uses_fallback();
-    test_pick_launch_payload_v4_uses_field();
-    test_pick_launch_payload_future_version_uses_field();
     test_handoff_validate_v3_accepted();
 
-    test_scanner_finds_magic_at_start();
-    test_scanner_finds_magic_midrange();
-    test_scanner_returns_zero_on_miss();
-    test_scanner_skips_between_pages();
-    test_scanner_empty_range();
-    test_scanner_kind_finds_first_matching();
-    test_scanner_kind_returns_zero_when_kind_absent();
-    test_scanner_kind_skips_invalid_handoff();
-    test_scanner_kind_legacy_zero_is_mnist();
-    test_reserve_all_kinds_covers_eviction_and_sched();
-    test_reserve_all_kinds_eviction_only();
-    test_reserve_all_kinds_picks_first_valid_per_kind();
-    test_reserve_all_kinds_no_resident_reserves_every_inst();
-    test_reserve_all_kinds_none_found();
-    test_resolve_handoff_prefers_boot_record();
-    test_gmmu_enum_visits_every_table_and_leaf();
-    test_gmmu_enum_rejects_invalid_pdb();
-    test_gmmu_enum_table_budget_stops_fanout();
-    test_reserve_channel_vm_pins_tables_and_leaves();
-    test_reserve_channel_vm_dedups_resident();
-    test_reserve_channel_vm_runs_after_named_buffers();
 
     test_poll_match_exact();
     test_poll_match_any_nonzero();
@@ -4443,13 +3030,6 @@ int main(void)
     test_qmd_set_bits_rejects_inverted_range();
 
     test_l2_evict_call_sites_pinned_to_minimal();
-    test_l2_flush_early_issues_ops_in_order_and_polls();
-    test_l2_flush_early_reports_timeout_and_continues();
-    test_l2_flush_early_skips_on_poison_and_zero();
-    test_l2_flush_early_called_before_pmm_init();
-    test_l2_flush_early_verdict_requires_done_with_inherited_gpu();
-    test_l2_flush_early_warns_when_inherit_finds_late_context();
-    test_inherit_calls_l2_flush_early_warn_late();
     test_v7_dispatch_trace_lines_are_gated();
     test_v7_trailing_semaphore_is_drained();
 

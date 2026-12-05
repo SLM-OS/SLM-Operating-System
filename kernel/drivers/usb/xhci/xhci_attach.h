@@ -1,6 +1,5 @@
 /*
- * xhci_attach.h - Hot-plug state machine for #309 (post-kexec re-plug
- *                  workaround).
+ * xhci_attach.h - Root-port hot-plug state machine (#309).
  *
  * Extracted from xhci_hcd_port_status so the pure state-transition
  * logic can be unit-tested without a live xHCI controller. The .c
@@ -8,18 +7,18 @@
  * this header owns the decision of "what does usb_core see?" given
  * (current phase, raw PORTSC CCS+speed).
  *
- *   STALE          Pre-kexec device seen at init. CCS=1 but device
- *                  state is whatever Linux left — first EP0 control
- *                  transfer fails cc=4. Hide until unplug.
- *   WAIT_RECONNECT Device has been unplugged (or was never present
- *                  at init). Report disconnected until CCS rises.
- *   FRESH          Clean attach observed; pass through raw CCS/speed
- *                  to usb_core. Stays in FRESH thereafter — a future
- *                  disconnect reports disconnected but does not
- *                  re-arm the stale-hide logic.
+ *   WAIT_RECONNECT Initial state. No device attach observed yet.
+ *                  Report disconnected until CCS rises; a device
+ *                  already attached at init is therefore reported as
+ *                  a fresh attach on the first poll.
+ *   FRESH          Attach observed; pass through raw CCS/speed to
+ *                  usb_core. Stays in FRESH thereafter — a future
+ *                  disconnect reports disconnected.
  *
- * See issue #309 for the permanent fix that eliminates the re-plug
- * requirement.
+ * A third state, STALE, hid the device Linux had enumerated before a
+ * kexec until it was re-plugged. It was removed with Jetson kexec boot
+ * (#1252): every boot now powers XUSB up from cold, so nothing on the
+ * bus was enumerated before SLM-OS.
  */
 
 #ifndef XHCI_ATTACH_H
@@ -32,8 +31,7 @@
 #include <stdint.h>
 
 enum xhci_attach_phase {
-    XHCI_ATTACH_STALE = 0,
-    XHCI_ATTACH_WAIT_RECONNECT,
+    XHCI_ATTACH_WAIT_RECONNECT = 0,
     XHCI_ATTACH_FRESH,
 };
 
@@ -63,14 +61,6 @@ xhci_attach_step(enum xhci_attach_phase state,
     };
 
     switch (state) {
-    case XHCI_ATTACH_STALE:
-        if (!raw_connected) {
-            r.next_state   = XHCI_ATTACH_WAIT_RECONNECT;
-            r.transitioned = true;
-        }
-        /* Hide the stale device regardless of raw CCS. */
-        return r;
-
     case XHCI_ATTACH_WAIT_RECONNECT:
         if (raw_connected) {
             r.next_state       = XHCI_ATTACH_FRESH;
@@ -83,9 +73,8 @@ xhci_attach_step(enum xhci_attach_phase state,
 
     case XHCI_ATTACH_FRESH:
         /* Pass through raw CCS/speed. Once FRESH, stay FRESH — a
-         * disconnect reports disconnected but does not re-arm the
-         * stale-hide logic (the dongle has already been enumerated
-         * at least once, so any future attach is trustworthy). */
+         * disconnect reports disconnected and a later attach is
+         * passed straight through. */
         r.report_connected = raw_connected;
         r.report_speed     = raw_speed;
         return r;
@@ -98,10 +87,10 @@ xhci_attach_step(enum xhci_attach_phase state,
 /*
  * Cold-boot root-port pick (#1084). After a UEFI-direct boot SLM-OS
  * powers the controller up itself, so nothing on the bus has been
- * enumerated by anyone this power cycle and there is no stale device to
- * hide. A USB2 port that sees a device reports CCS=1 with PED=0 and no
- * speed until software resets it (xHCI 1.2 §4.19.1.1), so the kexec
- * scan, which keys on a decoded speed, finds nothing.
+ * enumerated by anyone this power cycle. A USB2 port that sees a device
+ * reports CCS=1 with PED=0 and no speed until software resets it
+ * (xHCI 1.2 §4.19.1.1), so the fallback scan (xhci_locate_usb2_port),
+ * which keys on a decoded speed, finds nothing.
  *
  * Returns the lowest xHCI port index in [usb2_first, usb2_first +
  * usb2_count) whose PORTSC has CCS set, or 0xFF if none does. On the

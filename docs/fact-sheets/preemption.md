@@ -81,7 +81,7 @@ flashed via R36.4.4 BSP USB-recovery.
 ## See also
 
 - `docs/scheduler.md` (narrative)
-- `docs/plans/jetson-preemption-restoration-plan.md`
+- `docs/archive/plans/jetson-preemption-restoration-plan.md`
 - `kernel/CLAUDE.md` §"ARM64 Hardware Timer IRQs"
 - `kernel/CLAUDE.md` §"Secondary-CPU preemption — SECONDARY_PREEMPT"
 

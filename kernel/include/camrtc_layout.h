@@ -61,8 +61,8 @@
  * Sized for IMX219 binning-mode RAW10 (1640×1232) written by VI5
  * as 16-bit-per-pixel via TEGRA_IMAGE_FORMAT_T_R16 = 1640 × 2 ×
  * 1232 = 4,040,960 bytes round-up to 4 MB. Must lie inside RCE's
- * VM1 IOVA aperture (0xA0000000..0xC0000000) since SMMU bypass
- * post-kexec means IOVA == phys for the camera path. */
+ * VM1 IOVA aperture (0xA0000000..0xC0000000) since, with the SMMU
+ * in bypass, IOVA == phys for the camera path (camrtc.h). */
 #define CAMRTC_FRAME_BUFFER_PHYS  0xA1000000u
 #define CAMRTC_FRAME_BUFFER_SIZE  0x00400000u  /* 4 MB */
 #define CAMRTC_FRAME_BUFFER_END   (CAMRTC_FRAME_BUFFER_PHYS + CAMRTC_FRAME_BUFFER_SIZE)

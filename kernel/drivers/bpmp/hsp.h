@@ -95,7 +95,7 @@ void hsp_ack_bpmp_notification(void);
 /*
  * Wait up to timeout_us for BPMP to authorise CCPLEX as a doorbell sender.
  * BPMP writes HSP_DB_MASTER_CCPLEX into the BPMP doorbell's ENABLE register
- * at its own boot time; the wait may block post-kexec while BPMP re-arms.
+ * at its own boot time; the wait may block while BPMP re-arms.
  * Returns 0 on success, -1 on timeout.
  */
 int hsp_wait_bpmp_doorbell_enabled(uint32_t timeout_us);

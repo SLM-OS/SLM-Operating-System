@@ -231,18 +231,19 @@ void ns16550_init(uintptr_t base) {
 }
 ```
 
-### Post-kexec MMIO Ordering
+### MMIO Ordering Before LSR Reads
 
 Both the TCU-mailbox path and the direct NS16550 fallback in
-`uart_tegra.c` issue `dsb sy` before every LSR read. After kexec from
-Linux, speculative MMIO reads can return stale values — LSR_DR can
+`uart_tegra.c` issue `dsb sy` before every LSR read. Without it,
+speculative MMIO reads can return stale values (first seen after a kexec
+from Linux, the boot path removed in ADR 0018) — LSR_DR can
 appear clear when data is actually present, or LSR_THRE can appear set
 when the holding register is still full. The barrier forces the
 previous writes to complete and retires any speculative reads before
 the driver samples the status register.
 
 This is the same class of bug documented for TX in the root
-`CLAUDE.md` ("UART LSR Read After Kexec"); DRV-H1 extended the fix to
+`CLAUDE.md` ("UART LSR Barrier"); DRV-H1 extended the fix to
 the non-TCU RX fallback for consistency (see
 `kernel/drivers/uart_tegra.c` — the `#else` arm of `#ifdef TCU_RX_MBOX`).
 

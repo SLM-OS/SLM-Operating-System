@@ -332,8 +332,8 @@ a block on a free list carries `BLOCK_FREE_HEAD | order`, written only by
   merged block. A later allocation then found a non-zero count over an
   empty list, split from the failure sentinel and wrote `block_state[]`
   far outside the array. This sequence produces #1207's signature in QEMU.
-  It is not shown to occur on jetson-nano-2, and the halt persists with it
-  fixed (3 of 20 kexec suite boots).
+  It is not shown to occur on jetson-nano-2, and the halt persisted with it
+  fixed (3 of 20 kexec suite boots, before ADR 0018 removed that path).
 - **A free must cover allocated pages only.** `pmm_free_pages` rejects a
   range whose first page is free (double free, WARN) and a range that
   holds a free page further in (ERROR): an over-sized count, or a free
@@ -355,7 +355,7 @@ a block on a free list carries `BLOCK_FREE_HEAD | order`, written only by
 every suite boundary and once a second. The `PMM_CHECK=ON` build option
 adds per-operation assertions (`docs/testing.md`, "PMM_CHECK").
 
-**Open on hardware (#1207).** On jetson-nano-2 after kexec, 1 to 2 suite
+**Seen on hardware (#1207, kexec path removed in ADR 0018).** On jetson-nano-2 after kexec, 1 to 2 suite
 boots in 10 still end with a count without a list (3 of 20 with the merge
 rule above in place, so that rule does not prevent it). In the one boot
 captured with the verifier, a listed order-4 block read all zero across

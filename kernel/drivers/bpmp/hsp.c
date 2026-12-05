@@ -48,12 +48,12 @@ static uintptr_t  g_bpmp_doorbell_addr;
 static uintptr_t  g_ccplex_doorbell_addr;
 
 /*
- * MMIO accessors. The Tegra convention (see kernel CLAUDE.md "UART LSR
- * Read After Kexec") is to issue `dsb sy` *before* every read so a
+ * MMIO accessors. The Tegra convention (see the root CLAUDE.md "UART
+ * LSR Barrier") is to issue `dsb sy` *before* every read so a
  * speculatively-reordered earlier load can't return stale data —
  * uart_tegra.c does this for LSR/RBR. Polling registers like
  * HSP_DB_REG_PENDING / HSP_DB_REG_ENABLE need the same treatment to be
- * reliable post-kexec on Jetson.
+ * reliable on Jetson (found on the former kexec boot, #1252).
  *
  * Writes get a trailing `dsb sy` so subsequent code observes the side
  * effect (e.g. doorbell ring) before continuing.

@@ -291,6 +291,9 @@ int test_suite_tegra_fan(void);
 int test_suite_emc_hold(void);
 int test_suite_c8_guard(void);
 
+/* Jetson UEFI-only entry decision (#1252, ADR 0018) */
+int test_suite_boot_entry(void);
+
 /* RTL8168 descriptor ring and hardware-sequence logic (#25) */
 int test_suite_rtl8168_ring(void);
 int test_suite_rtl8168_hw(void);

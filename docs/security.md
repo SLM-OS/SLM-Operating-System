@@ -60,8 +60,9 @@ bound state-compromise impact.
 
 1. DTB `/chosen/rng-seed` — firmware-supplied, up to 64 B on Pi 5
    and Jetson, 64 B on QEMU.
-2. DTB `/chosen/kaslr-seed` — 16 B on Pi 5 / QEMU; 8 B on a Jetson
-   kexec boot, where kexec-tools writes it.
+2. DTB `/chosen/kaslr-seed` — 16 B on Pi 5 / QEMU (the Jetson UEFI
+   firmware's DTB has none; kexec-tools wrote 8 B on the Jetson kexec
+   path removed in ADR 0018).
 3. The UEFI stub's EFI_RNG_PROTOCOL seed (32 B) on a UEFI-direct boot
    whose firmware offers the protocol (#1308). `efi_stub_entry` calls
    `efi_rng_fetch()` (`kernel/arch/arm64/efi_rng.c`) before
@@ -76,8 +77,7 @@ bound state-compromise impact.
    boots still differ in pool state.
 
 The boot banner reports each firmware source:
-`[RNG] init: source=jitter rng_seed=0B kaslr_seed=8B efi_rng=n/a` on a
-kexec boot; `efi_rng=32B` on a UEFI-direct boot with the protocol,
+`efi_rng=32B` on a UEFI-direct boot with the protocol,
 `efi_rng=absent` without it (the stub's console also prints
 `[slmos] rng: no EFI_RNG_PROTOCOL, jitter-only entropy`), `efi_rng=failed`
 when GetRNG returned an error. `RNG firmware seed absent — boot entropy
@@ -88,9 +88,9 @@ cases; `make test-boot-entropy-host` and the test kernel's
 
 The firmware seeds are the strongest entropy source in this mix on
 platforms with a firmware that supplies them (Pi 5's `bootcode.bin`
-populates `/chosen`; on Jetson, kexec-tools does after kexec, and
-UEFI-direct depends on the firmware's EFI_RNG_PROTOCOL; whether the
-Jetson UEFI firmware offers it is not yet measured). The CNTPCT-jitter samples
+populates `/chosen`; on Jetson, which boots UEFI-direct only, it
+depends on the firmware's EFI_RNG_PROTOCOL; whether the Jetson UEFI
+firmware offers it is not yet measured). The CNTPCT-jitter samples
 are the lower-bound source; on QEMU TCG they are quasi-deterministic
 but the host scheduler's contribution to the busy-wait loop still
 gives meaningful boot-to-boot variation.

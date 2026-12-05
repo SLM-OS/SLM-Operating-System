@@ -26,9 +26,10 @@
  * unclocked until the cold run has set it up: MMIO then stops the board
  * with "Unhandled Exception in EL3". It is reached only through
  * tegra_i2c_cam_bring_up (the cold run after UEFI, tegra_i2c_init
- * after kexec), which imx219_cam_bus_ensure_powered and the other
- * imx219_* entry points call under the session lock after checking the
- * wedged state, and main.c's tegra_i2c_cam_boot_hook.
+ * alone on a non-UEFI boot, QEMU DIRECT), which
+ * imx219_cam_bus_ensure_powered and the other imx219_* entry points call
+ * under the session lock after checking the wedged state, and main.c's
+ * tegra_i2c_cam_boot_hook.
  *
  * Controller bring-up (tegra_i2c_init) and the cam_i2c bus instance are
  * Jetson-only; other platforms link an init stub that returns -1. The
@@ -128,7 +129,7 @@ struct tegra_i2c_bus {
 bool tegra_i2c_bus_is_powered(const struct tegra_i2c_bus *bus);
 
 /* Clear `powered` under bus->lock, so the next bring-up reprograms the
- * controller (tegra_i2c_init after kexec, the cold run after UEFI) and
+ * controller (the cold run after UEFI, tegra_i2c_init on QEMU DIRECT) and
  * no transfer is in flight when it changes. No MMIO. The cam_i2c
  * caller is imx219_cam_bus_reset, under the imx219 session lock. */
 void tegra_i2c_bus_mark_unpowered(struct tegra_i2c_bus *bus);
@@ -233,7 +234,7 @@ struct tegra_i2c_cold_ops {
 
 /* What the last cold run did, for the `imx219` shell command. */
 struct tegra_i2c_cold_result {
-    bool     ran;            /* false: never run (kexec boot, or off Jetson) */
+    bool     ran;            /* false: not run (no UEFI boot, or off Jetson) */
     int      rc;
     uint32_t parent;         /* parent BPMP reported */
     uint64_t rate_hz;        /* rate BPMP reported after set_rate */
@@ -247,8 +248,8 @@ int tegra_i2c_cold_run(const struct tegra_i2c_cold_ops *ops,
 /*
  * Bring a bus up for use: after a UEFI-direct boot with the bus not yet
  * powered (boot-time cold run failed or never ran), the cold sequence;
- * otherwise (kexec boot, where Linux left the controller clocked, or a
- * bus already powered) ops->init alone. tegra_i2c_cam_bring_up() is the
+ * otherwise (a non-UEFI boot, QEMU DIRECT, or a bus already powered)
+ * ops->init alone. tegra_i2c_cam_bring_up() is the
  * cam_i2c instance with the real ops and boot_source_is_uefi();
  * imx219_power_on uses it.
  */
@@ -261,7 +262,7 @@ int tegra_i2c_cam_bring_up(void);
  * bpmp_init() with its result: runs the cold bring-up only when BPMP came
  * up (bpmp_rc == 0) AND the boot is UEFI-direct; otherwise returns
  * TEGRA_I2C_CAM_HOOK_SKIPPED without touching BPMP or the controller
- * (after kexec Linux has left cam_i2c clocked). On a cold run it returns
+ * (a non-UEFI boot is QEMU DIRECT). On a cold run it returns
  * tegra_i2c_cold_run()'s codes. The _ops form takes the ops table, bus
  * and boot source explicitly, so QEMU tests run the decision on a mock.
  */
@@ -289,7 +290,7 @@ void tegra_i2c_cam_cold_state_restore(const struct tegra_i2c_cold_state *in);
 /*
  * Bring the controller up: enable the BPMP clock, deassert reset (if
  * applicable), program packet mode + standard-mode (100 kHz)
- * timings, flush FIFOs. Idempotent — Linux's pre-kexec configuration
+ * timings, flush FIFOs. Idempotent — any earlier configuration
  * is overwritten with SLM-OS's known-good defaults. It does not select
  * the clock parent or rate: after a UEFI-direct boot the cold run
  * (tegra_i2c_cold_run, via tegra_i2c_cam_boot_hook or

@@ -224,10 +224,10 @@ buddy could hand out reserved pages and a concurrent
 VPU/firmwarekms write would silently corrupt them.
 
 **The DTB blob itself (#1244).** Neither encoding covers the blob that
-carries it, and the loader decides where the blob sits: kexec-tools puts
-it in the first free pages after the kernel image (where the heap
-starts), Pi 5 firmware puts it in low RAM (inside the heap), and UEFI
-leaves it above the managed RAM. QEMU's `-kernel` ELF load hands SLM-OS
+carries it, and the loader decides where the blob sits: Pi 5 firmware
+puts it in low RAM (inside the heap), and UEFI leaves it above the
+managed RAM (kexec-tools, on the Jetson kexec path removed in ADR 0018,
+put it in the first free pages after the kernel image). QEMU's `-kernel` ELF load hands SLM-OS
 no DTB, so there is nothing to reserve there. The PMM appends the blob's
 own page-aligned range, taken from its address and the header's
 `totalsize` (`dtb_get_blob_range()`), to the carve list
@@ -510,10 +510,10 @@ This section documents runtime differences discovered during development. These 
 
 | Aspect | QEMU | Jetson Orin Nano |
 |--------|------|------------------|
-| Boot method | Direct `-kernel` load | kexec from Linux or UEFI |
-| Kernel format | ELF (`.elf`) or Image (`.bin`) | Image format (PE/COFF header) |
-| DTB source | QEMU-generated | Bootloader-provided |
-| DTB in x0 | Only with `.bin` format | Yes (kexec/UEFI pass it) |
+| Boot method | Direct `-kernel` load | UEFI-direct only (EFI stub, ADR 0018) |
+| Kernel format | ELF (`.elf`) or Image (`.bin`) | PE32+ EFI application (`slmos.bin`) |
+| DTB source | QEMU-generated | UEFI configuration table |
+| DTB in x0 | Only with `.bin` format | No: the EFI stub finds it in the configuration table and hands it to `boot.S` |
 | Load address | ELF: fixed at 0x40000000<br>BIN: 2MB-aligned (e.g., 0x40200000) | Runtime-determined by bootloader |
 
 **Key finding:** QEMU's ELF loader (`-kernel foo.elf`) does *not* pass DTB address in x0. Use binary format for DTB testing, or accept platform.h defaults for ELF testing.
@@ -547,7 +547,7 @@ stub then copies it to the link address after ExitBootServices
 | Clock init | Not needed | BPMP clock enable required |
 | IRQ | 33 (SPI 1) | Configured via BPMP |
 
-**Jetson-specific:** UARTA requires BPMP IPC to enable clock before use. The USB-C debug port uses TCU (Tegra Combined UART), which requires SPE firmware cooperation and doesn't work after kexec. See `docs/jetson-tcu.md`.
+**Jetson-specific:** UARTA requires BPMP IPC to enable clock before use (and stays blocked by the CBB firewall at EL2). SLM-OS writes UARTC, which the SPE firmware routes through the TCU (Tegra Combined UART) to the USB-C debug port, and reads input from the TCU HSP mailbox. See `docs/jetson-tcu.md`.
 
 ### Memory Map
 
@@ -583,7 +583,7 @@ Jetson peripherals are clock-gated by default. The BPMP (Boot and Power Manageme
 
 1. **Primary development:** Use QEMU with ELF format for fast iteration
 2. **DTB testing:** Use binary format (`slmos.bin`) to get DTB from QEMU
-3. **Hardware testing:** Always use binary format (required for kexec/UEFI)
+3. **Hardware testing:** Always use binary format (Pi 5 firmware; the Jetson UEFI firmware needs the PE image)
 4. **Platform defaults:** `platform.h` values match QEMU virt machine
 5. **Jetson bring-up:** Requires serial console via 40-pin header UART
 

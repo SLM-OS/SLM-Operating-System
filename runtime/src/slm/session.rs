@@ -1,7 +1,7 @@
 //! Per-session state for the SLM decoder.
 //!
 //! M5.2 of the SLM integration plan (see
-//! `docs/plans/slm-integration-plan.md` §M5 and
+//! `docs/archive/plans/slm-integration-plan.md` §M5 and
 //! `docs/design/slm-integration.md`). A `Session` ties together a loaded
 //! GGUF model (looked up in [`crate::slm::registry`]), an FP16 KV cache
 //! ([`crate::slm::kv_cache::KvCache`]), and a sampler
@@ -69,8 +69,10 @@ pub enum SessionState {
 pub enum ForwardPath {
     /// [`GpuProgram`]: the whole step as one GPU command stream.
     Program,
-    /// `forward_one`, each op going to the GPU if the tier table says so.
-    /// Only without a channel the program can use (kexec boots).
+    /// `forward_one`, each op going to the GPU if the tier table says so:
+    /// on a UEFI-direct boot RMSNorm and GQA attention go through the
+    /// cold-channel operator library. Every session starts here; only
+    /// `slm launch` moves it to `Program` or `Cpu`.
     PerOp,
     /// `forward_one` on this CPU, every op.
     Cpu,

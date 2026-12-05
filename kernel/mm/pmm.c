@@ -635,15 +635,18 @@ unsigned pmm_check_walk(const char *where)
 /* ==========================================================================
  * Free-list verification and evidence dumps (#1207), in every build
  *
- * On jetson-nano-2 after kexec, 1 to 2 suite boots in 10 end with a count
- * without a list (#1207, open). In the one boot captured with this code,
- * a listed order-4 block read all zero across its start (both links, its
- * first 64 bytes and the 64 bytes before it) while block_state[] still
- * marked it as a listed head, so no list operation had taken it. What
- * makes the bytes read zero is not known. One candidate: a device writing
- * DRAM under a line this CPU holds. A header write lost to DC IVAC is
- * ruled out on A76 / A78AE if mmu.S's note holds (run as DC CIVAC). This
- * code exists to catch such a block with its contents. No table: about
+ * History: on jetson-nano-2 after a kexec (a boot path removed in #1252),
+ * 1 to 2 suite boots in 10 ended with a count without a list (#1207, now
+ * closed). In the one boot captured with this code, a listed order-4
+ * block read all zero across its start (both links, its first 64 bytes
+ * and the 64 bytes before it) while block_state[] still marked it as a
+ * listed head, so no list operation had taken it. #1207 traced the zeros
+ * to GA10B L2 lines Linux's nvgpu had left dirty, written back by
+ * SLM-OS's first L2 flush; the kexec-only early flush that fixed it went
+ * with the kexec boot. A header write lost to DC IVAC is ruled out on
+ * A76 / A78AE if mmu.S's note holds (run as DC CIVAC). The code stays to
+ * catch any block whose header changes behind the allocator, with its
+ * contents. No table: about
  * 200 bytes (per-order "last reported" addresses, a counter, a label).
  *
  * pmm_verify_free_lists(where) walks every list: each element inside the
@@ -1031,10 +1034,10 @@ static uint8_t get_block_state(uintptr_t addr)
  * other blocks of the range stayed listed inside the merged block, and a
  * later allocation found a non-zero count over an empty list and split
  * from PMM_ALLOC_FAIL, writing block_state[] far outside the array. This
- * sequence produces #1207's signature in QEMU. It is not shown to occur on
- * jetson-nano-2, and the halt persists with it fixed (3 of 20 kexec suite
- * boots). The head value is written only by free_list_add, so this test
- * is exact, and O(1).
+ * sequence produces #1207's signature in QEMU. It was not shown to occur
+ * on jetson-nano-2, where the halt persisted with it fixed (3 of 20 suite
+ * boots on the former kexec boot path). The head value is written only
+ * by free_list_add, so this test is exact, and O(1).
  */
 static bool is_buddy_free(uintptr_t buddy_addr, unsigned int order)
 {
@@ -1257,11 +1260,10 @@ int pmm_carve_reserves(uintptr_t start, uintptr_t end,
  */
 /* User-supplied reserve slots. PMM init feeds these into the same
  * `pmm_carve_reserves` pipeline as the firmware /memreserve/ entries,
- * so runtime-discovered protected ranges (the canonical case: nvgpu
- * inst block + GMMU page tables + IOVMM-stitched weights-pool
- * extents that survived kexec but live in physical pages SLM-OS
- * would otherwise allocate from) get carved out before any page is
- * published to the buddy. See `pmm_user_reserve_add` in pmm.h.
+ * so runtime-discovered protected ranges get carved out before any
+ * page is published to the buddy. (The case they were added for, GPU
+ * state the former kexec boot kept from Linux, went with that boot,
+ * #1252.) See `pmm_user_reserve_add` in pmm.h.
  *
  * Capacity bumped from 16 → 2048 in #788 Stage 4 to accommodate the
  * weights-pool extents: a 1.5 GB IOVMM-stitched allocation
@@ -1271,21 +1273,14 @@ int pmm_carve_reserves(uintptr_t start, uintptr_t end,
  * 32 KB (2048 × 16 bytes) — generous over the highest observed
  * extent count (~1033 on a fragmented allocation), and small
  * enough that the boot-time BSS bloat is well within the
- * kernel image's existing budget. If a future helper logs
- * "extents truncated", bump this cap and the helper's
- * `GA10B_WEIGHTS_EXTENTS_MAX` together.
- *
- * The helper-side cap in `ga10b_channel_handoff.h`
- * (`GA10B_WEIGHTS_EXTENTS_MAX = 8192`) is larger than this cap on
- * purpose: the helper publishes the full list, and SLM-OS picks
- * the prefix that fits — anything past entry 2048 won't get a
- * PMM reservation but WILL still get a GMMU mapping (the rebuild
- * path walks the entire list, only the reservation hook truncates).
- * A page mapped but not reserved is at risk if PMM also allocates
- * from it; in practice the helper's IOVMM phys range and SLM-OS
- * PMM's allocations rarely overlap, so the partial protection is
- * sufficient until a future bump. The define lives in pmm_internal.h
- * so tests can size reserve lists from it. */
+ * kernel image's existing budget. (History: those extents were
+ * published by the Linux-side helper of the former kexec boot, whose
+ * own cap, `GA10B_WEIGHTS_EXTENTS_MAX = 8192` in
+ * `ga10b_channel_handoff.h`, was larger; that producer and the
+ * GMMU rebuild that consumed the list went with the kexec boot,
+ * #1252.) No in-tree caller registers more than a handful of
+ * reserves today. The define lives in pmm_internal.h so tests can
+ * size reserve lists from it. */
 static dtb_memreserve_t pmm_user_reserves[PMM_MAX_USER_RESERVES];
 static size_t           pmm_n_user_reserves = 0;
 
@@ -1419,20 +1414,20 @@ int pmm_collect_reserves(dtb_memreserve_t *out, int max)
 {
     int n_rsv = dtb_get_memreserves(out, max < DTB_MAX_MEMRESERVES
                                              ? max : DTB_MAX_MEMRESERVES);
-    /* User-registered reserves (e.g. GPU kexec handoff state — see
-     * `pmm_user_reserve_add`). The carve helper handles unsorted,
-     * overlapping, and out-of-region entries identically to firmware
-     * reserves, so the lists can be concatenated without further
-     * bookkeeping. */
+    /* User-registered reserves (see `pmm_user_reserve_add`). The carve
+     * helper handles unsorted, overlapping, and out-of-region entries
+     * identically to firmware reserves, so the lists can be concatenated
+     * without further bookkeeping. */
     for (size_t i = 0; i < pmm_n_user_reserves && n_rsv < max; i++) {
         out[n_rsv].addr = pmm_user_reserves[i].addr;
         out[n_rsv].size = pmm_user_reserves[i].size;
         n_rsv++;
     }
     /* The DTB blob (#1244). Its own reserve map does not cover it, and
-     * the loader decides where it sits: kexec-tools puts it in the first
-     * free pages after the kernel image, which is where the heap starts;
-     * Pi 5 firmware puts it in low RAM; UEFI leaves it above the heap.
+     * the loader decides where it sits: Pi 5 firmware puts it in low
+     * RAM; UEFI leaves it above the heap; kexec-tools (the former Jetson
+     * kexec boot) put it in the first free pages after the kernel image,
+     * where the heap starts.
      * Reserved from the blob's actual address and totalsize, so every
      * boot path is covered whatever the loader does. */
     uint64_t blob_addr, blob_size;
@@ -1659,8 +1654,8 @@ void pmm_init(void)
      * shared with kernel/drivers/camrtc/camrtc.c so the carveout
      * geometry can't drift between PMM-side reservation and the
      * accessor that hands the IOVA to RCE). The carveout sits in
-     * RCE's VM1 IOVA aperture (0xA0000000..0xC0000000); SMMU-
-     * bypass post-kexec means IOVA == phys for the camera path.
+     * RCE's VM1 IOVA aperture (0xA0000000..0xC0000000); with the
+     * SMMU in bypass, IOVA == phys for the camera path.
      * PMM splits region 1 around the carveout so the buddy
      * allocator never hands out frame-buffer pages.
      */
@@ -1675,9 +1670,10 @@ void pmm_init(void)
     /*
      * Post-init sanity: every order's free list head must have
      * next/prev pointers either NULL or pointing inside the heap.
-     * On Jetson kexec, if pmm_init has run BEFORE vmm_init while
-     * SCTLR.C=0, Linux's stale L4 cache lines clobber the freshly-
-     * written pointers and the next pop will fault (issue #608).
+     * If pmm_init runs BEFORE vmm_init while SCTLR.C=0, stale L4
+     * cache lines left by earlier boot software can clobber the
+     * freshly-written pointers and the next pop will fault (seen
+     * on the former Jetson kexec boot from Linux, issue #608).
      * Catching it here turns a confusing later page fault during
      * `slm load` into a clear, immediate panic that names the
      * exact cause, so a future caller-order regression doesn't
@@ -1689,8 +1685,9 @@ void pmm_init(void)
         uintptr_t haddr = (uintptr_t)head;
         if (haddr < buddy_state.heap_start || haddr >= buddy_state.heap_end) {
             panic("pmm_init: free list head order=%u outside heap "
-                  "(head=0x%lx, heap=0x%lx-0x%lx) — likely stale cache "
-                  "from kexec; ensure vmm_init runs before pmm_init",
+                  "(head=0x%lx, heap=0x%lx-0x%lx) — free-list pointers "
+                  "overwritten after pmm_init wrote them (stale cache "
+                  "lines or DMA); vmm_init must run before pmm_init",
                   o, (unsigned long)haddr,
                   (unsigned long)buddy_state.heap_start,
                   (unsigned long)buddy_state.heap_end);
@@ -1703,8 +1700,9 @@ void pmm_init(void)
                          naddr < buddy_state.heap_end);
             if (head->prev != NULL || !n_ok) {
                 panic("pmm_init: free list head order=%u corrupt "
-                      "(head=0x%lx next=0x%lx prev=0x%lx) — likely "
-                      "stale cache from kexec; ensure vmm_init runs "
+                      "(head=0x%lx next=0x%lx prev=0x%lx) — free-list "
+                      "pointers overwritten after pmm_init wrote them "
+                      "(stale cache lines or DMA); vmm_init must run "
                       "before pmm_init",
                       o, (unsigned long)haddr,
                       (unsigned long)naddr, (unsigned long)paddr);

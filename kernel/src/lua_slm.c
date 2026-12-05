@@ -676,9 +676,8 @@ static int l_model_load_mnist(lua_State *L) {
 
 /**
  * slm.gpu_run_mnist() - Dispatch the MNIST inference pipeline on
- * the Jetson GA10B GPU. Requires a v5 channel handoff to be
- * present in DRAM (set up pre-kexec by
- * scripts/gpu-kernel-mnist.c --preserve-for-kexec).
+ * the Jetson GA10B GPU. Requires the MNIST handoff the GPU cold
+ * bring-up installs after a UEFI-direct boot.
  *
  * Returns two values on success: a 40-byte string holding the 10
  * fp32 logits (little-endian) and the argmax index (0..9, the
@@ -719,7 +718,7 @@ static int l_gpu_run_mnist(lua_State *L) {
  *
  * `bytes` is a Lua string of fp32 bit patterns (little-endian) — for
  * MNIST that's 1×1×28×28 = 784 floats = 3,136 bytes. The kernel
- * memcpys + cache-cleans into the v6 handoff's input_buf_phys.
+ * memcpys + cache-cleans into the handoff's input buffer.
  *
  * Typical Lua flow:
  *
@@ -729,7 +728,7 @@ static int l_gpu_run_mnist(lua_State *L) {
  *   print(string.format("predicted: %d", argmax))
  *
  * Returns 0 on success or a negative error code on failure
- * (-1 = no v6 handoff, -2 = bytes too long, -3 = bad arg).
+ * (-1 = no input buffer, -2 = bytes too long, -3 = bad arg).
  */
 static int l_gpu_set_mnist_input(lua_State *L) {
     if (!L) return 0;
@@ -4138,8 +4137,7 @@ static const luaL_Reg slm_hailo_lib[] = {
  * Surfaces the camera capture API from kernel/include/camera.h. Two
  * backends sit behind it: "mock" (a .rodata frame embedded by CMake when
  * MOCK_CAMERA_FRAME=ON) and, on Jetson, "imx219-0", the IMX219 on
- * connector J17 (#1235). After a kexec boot its capture currently fails
- * at RCE CH_SETUP (#1296); after a UEFI-direct boot it works. Elsewhere
+ * connector J17 (#1235); its capture works after a UEFI-direct boot. Elsewhere
  * "imx219-0" returns -2 (backend not built). See
  * docs/jetson-camera-imx219-plan.md.
  *

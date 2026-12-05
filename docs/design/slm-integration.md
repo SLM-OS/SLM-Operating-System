@@ -69,8 +69,8 @@ Legend below the matrix: ✅ shipped · 🟡 partial · ❌ explicitly out-of-sc
 | `slm load / launch / prompt / status / unload / xload` shell verbs | ✅ shipped | ✅ | ✅ | 🟡 |
 | Task stack large enough for SLM forward (256 KB, was 64 KB pre-#643) | ✅ shipped | ✅ | ✅ | ✅ |
 | Rust runtime heap raised for Qwen2.5-1.5B (#634) | ✅ default 128 MB | ✅ 128 MB | ✅ **256 MB** to fit Qwen + KV | ✅ |
-| GPU acceleration via channel-inherit + GA10B v7 dispatch loop | ❌ N/A | ❌ N/A | ✅ shipped — `gpu use inference on` runs MNIST MLP through HMMA SASS | ❌ N/A |
-| GPU acceleration via kexec-handoff bridge (legacy Option C) | ❌ N/A | ❌ N/A | 🟡 superseded by the channel-preserving kexec path (PR #740 default) | ❌ N/A |
+| GPU acceleration on the cold channel + GA10B v7 dispatch loop | ❌ N/A | ❌ N/A | ✅ shipped — `gpu use inference on` runs MNIST MLP through HMMA SASS; the channel is SLM-OS's own (#1088; the channel-inherit path it replaced was removed in ADR 0018) | ❌ N/A |
+| GPU acceleration via kexec-handoff bridge (legacy Option C) | ❌ N/A | ❌ N/A | ❌ removed with the kexec path (ADR 0018) | ❌ N/A |
 | GPU acceleration native (in-house GA10B driver, Option A) | ❌ N/A | ❌ N/A | 🟡 GMMU + dispatcher landed (#666 / #714 / #732 / #737); transformer-op coverage incomplete | ❌ N/A |
 | **GPU tensor-core (HMMA FP16) utilization** for matmul ops | ❌ N/A | ❌ N/A | ✅ shipped end-to-end — MNIST cross-dispatch coherency closed (#710 / #722 / #727) | ❌ N/A |
 | Operators ported to GA10B GPU | ❌ N/A | ❌ N/A | RMSNORM, GQA_ATTN FP16 (#540), EMBEDDING.Q4K FP16 (#540), HMMA matmul, MNIST MLP | ❌ N/A |
@@ -118,8 +118,8 @@ Legend below the matrix: ✅ shipped · 🟡 partial · ❌ explicitly out-of-sc
                  │                             │
         ┌────────▼─────────┐         ┌─────────▼──────────────────┐
         │ kernel CPU + NC  │         │ kernel/gpu/nvidia/ga10b    │
-        │ memory + sched   │         │ + kexec-handoff bridge     │
-        └──────────────────┘         │ (PR #376; extended for SLM)│
+        │ memory + sched   │         │ + cold channel (#1088)     │
+        └──────────────────┘         │ (was kexec bridge, PR #376)│
                                      └────────────────────────────┘
 ```
 
@@ -262,7 +262,7 @@ session-oriented and prompt-aware.
 | `slm load <vfs-path>` | Parse GGUF, allocate weight blocks in weight pool, register model. Prints model handle, parameter count, file format, quant scheme, vocab size. Wraps `rust_slm_load(name, data, len)`. |
 | `slm list` | Lists all loaded SLMs (handle, name, params, quant, weight bytes resident). |
 | `slm info <handle>` | Detailed metadata: arch (`qwen2`), n_layer, n_head, n_kv_head, head_dim, hidden, vocab, RoPE theta, max ctx. |
-| `slm launch <handle> [--ctx N] [--threads K] [--gpu auto\|cpu\|on]` | Creates a **session**: allocates KV-cache slot, returns a `session_id`. Default `--ctx 2048`, `--gpu auto`. `--gpu cpu` holds every op on the CPU for each prompt; `--gpu on` runs the whole forward pass as one GPU program and fails, saying why, when none can be built (after kexec, or off Jetson); `--gpu auto` uses the program when it can and the per-op tiers otherwise. `--threads K` (default 4) is stored but has no effect until the worker pool lands. The banner states the real backend. |
+| `slm launch <handle> [--ctx N] [--threads K] [--gpu auto\|cpu\|on]` | Creates a **session**: allocates KV-cache slot, returns a `session_id`. Default `--ctx 2048`, `--gpu auto`. `--gpu cpu` holds every op on the CPU for each prompt; `--gpu on` runs the whole forward pass as one GPU program and fails, saying why, when none can be built (no cold channel, or off Jetson); `--gpu auto` uses the program when it can and the per-op tiers otherwise. `--threads K` (default 4) is stored but has no effect until the worker pool lands. The banner states the real backend. |
 | `slm prompt <session_id> [--raw] [--max N] "<text>"` | Renders the chat template, tokenizes, runs prefill, runs decode to EOS or `--max` (default 256). Prints generated text **streaming** to UART, one token at a time. `--raw` feeds the text without the template, parsing special-token names. `\n`, `\t`, `\\` in the text are unescaped. Ctrl-C stops it. |
 | `slm stream <session_id> [--raw] [--max N]` | Reads from stdin (UART line) until blank line, then runs prompt. Convenience for interactive use over serial console. |
 | `slm stop <session_id>` | Stops a running decode from another shell session: sets an atomic per-session flag without taking any lock. The decoder checks it before each forward step. A stopped session takes new prompts; the conversation continues. |
@@ -272,7 +272,7 @@ session-oriented and prompt-aware.
 | `slm status` | One-line summary: loaded models, active sessions, pool utilization. |
 | `slm stats [<session_id>]` | Last-prompt and cumulative stats (see "Telemetry" below). |
 | `slm bench <handle> [--prompt-len N] [--gen-len M] [--runs R]` | Synthetic throughput benchmark: warm-up, R runs, reports prefill tok/s, decode tok/s, TTFT, peak-resident MB. |
-| `slm gpu` | Inherits Phase-5 `model gpu` semantics; reports backend chosen for the active session and any kexec-handoff state. |
+| `slm gpu` | Inherits Phase-5 `model gpu` semantics; reports backend chosen for the active session. |
 
 The shell parser handles quotes for every command (#1136). The figures in the
 example below are illustrative.
@@ -329,9 +329,14 @@ The integration uses two dispatch paths and a third fallback, with
 tensor-core kernels as the **main-line** implementation across both GPU
 paths.
 
-### Path A — kexec-handoff bridge (primary, near-term)
+### Path A — kexec-handoff bridge (history: removed in ADR 0018)
 
-The MNIST kexec-handoff bridge (`scripts/gpu-kernel-launch.c` + post-kexec
+> Path A was the near-term plan while Jetson booted through kexec. Path B
+> (the native GA10B bring-up) shipped as the cold bring-up (#1088), and
+> ADR 0018 removed the kexec path and its Linux helpers. The text below is
+> the original plan.
+
+The MNIST kexec-handoff bridge (a Linux launcher, removed in #1252, + post-kexec
 `nvgpu launch-kernel`, PR #376) is **already proven** end-to-end. We extend
 it from "single-op MNIST kernel chain" to "transformer layer dispatch":
 
@@ -583,8 +588,8 @@ Phase 5: `component run slm-runner` and the system becomes a chat service.
 | `runtime/src/inference/quant.rs` | new file, vendored from GGML | License header preserved. No deps beyond `core`. |
 | GGUF tooling | `host-tools/gguf-inspect/` | Host-only Rust binary for inspecting/repacking GGUF files (developer convenience). |
 | Tokenizer vocab | shipped inside the GGUF | No separate file. |
-| SASS kernel library (Path A) | `gpu/sass/qwen2/{tier1,tier2}/*.sass.bin` | Built pre-kexec on L4T, archived into the deployment image. Authored in CUDA C++ targeting `sm_87`: tier-1 kernels use `nvcuda::wmma` / `mma.sync` PTX for HMMA tensor-core tiles; tier-2 kernels use plain SIMT FP16 as graceful fallback. SASS extracted via `cuobjdump --dump-sass`. |
-| kexec-handoff schema bump | `kernel/include/gpu_handoff.h`, `scripts/gpu-kernel-launch.c` | `slm_gpu_handoff_v1` extends MNIST handoff. |
+| SASS kernel library (Path A) | `gpu/sass/qwen2/{tier1,tier2}/*.sass.bin` | Built with nvcc on a Jetson's L4T (before the kexec on the removed kexec path), archived into the deployment image. Authored in CUDA C++ targeting `sm_87`: tier-1 kernels use `nvcuda::wmma` / `mma.sync` PTX for HMMA tensor-core tiles; tier-2 kernels use plain SIMT FP16 as graceful fallback. SASS extracted via `cuobjdump --dump-sass`. |
+| kexec-handoff schema bump (kexec path, removed in #1252) | `kernel/include/gpu_handoff.h`, the Linux launcher (removed in #1252) | `slm_gpu_handoff_v1` extended the MNIST handoff. |
 | Shell wiring | `kernel/src/slm_shell.c` | Calls `shell_register_command("slm load", ...)` etc. |
 | FFI surface additions | `kernel/include/slm_ffi.h`, `runtime/src/kernel_ffi.rs` | See "FFI Surface" below. |
 | CMake | `CMakeLists.txt` minor: register new C source | No new external libs. |
@@ -679,7 +684,7 @@ callback pattern already used for inference probability output.
   authoritative GA10B bring-up plan (Path B's destination)
 - `docs/archive/handoff/jetson-capstone-handoff.md` — current GPU bringup
   state on jetson-nano-2
-- `docs/plans/slm-integration-plan.md` — phased delivery plan (M1–M8) for
+- `docs/archive/plans/slm-integration-plan.md` — phased delivery plan (M1–M8) for
   this spec
 - Issues to file at start: GGUF parser, BBPE tokenizer, Q4 NEON kernels,
   KV-cache allocator, decode loop, `slm` shell family, kexec-handoff schema

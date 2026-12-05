@@ -2,8 +2,8 @@
  * efi_rng.c - Boot entropy from EFI_RNG_PROTOCOL (#1308).
  *
  * Called by efi_stub_entry() before ExitBootServices. The firmware DTB a
- * UEFI-direct boot receives has no /chosen/rng-seed or kaslr-seed (a kexec
- * boot gets an 8-byte kaslr-seed from kexec-tools), so the seed comes from
+ * UEFI-direct boot receives has no /chosen/rng-seed or kaslr-seed, so the
+ * seed comes from
  * the firmware's RNG protocol when it offers one; boot_entropy.h says why
  * it goes in a boot record and not in the DTB.
  *

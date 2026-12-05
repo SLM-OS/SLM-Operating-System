@@ -267,7 +267,7 @@ slmos> slm runner stop             # the runner: ends any prompt, closes the ses
 
 See [`docs/design/slm-integration.md`](../design/slm-integration.md)
 "Component Integration" for the design rationale and
-[`docs/plans/slm-integration-plan.md`](../plans/slm-integration-plan.md)
+[`docs/archive/plans/slm-integration-plan.md`](../archive/plans/slm-integration-plan.md)
 M8 for the delivery context.
 
 ---

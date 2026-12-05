@@ -10,6 +10,15 @@ together material previously scattered across `docs/archive/investigations/jetso
 **Audience:** Future SLM-OS developers and anyone evaluating how much
 Jetson hardware is addressable from a bare-metal kernel at NS EL2.
 
+> **Status (2026-12-04).** Much of this report was written while SLM-OS
+> reached Jetson through a kexec from Linux. Jetson now boots UEFI-direct
+> only (ADR 0018, #1252), and UEFI also hands over at NS EL2, so the
+> peripheral map below still holds. What changed: BPMP IVC works and
+> drives every cold bring-up (XUSB, PCIe C8 and the RJ45, camera I2C, the
+> GPU, the EMC floor), and SLM-OS creates its own GPU channel (#1088).
+> Statements about kexec, Linux helpers and inherited state below are
+> history.
+
 **Last updated:** 25 April 2026 (USB networking path shipped; historical blocker notes retained where still useful)
 
 ---
@@ -136,14 +145,15 @@ Two facts matter for the rest of this report:
 ## 3. The EL2 + VHE Partial Bypass (What Works Today)
 
 Per `docs/archive/investigations/jetson-el2-bringup.md`, SLM-OS runs at **NS EL2 with VHE
-(HCR_EL2.E2H=1, TGE=1, RW=1)** after kexec from Linux. Linux itself
-runs at EL2-VHE (verified via `CurrentEL` probe), and kexec's
-`HVC_SOFT_RESTART` preserves the privilege level.
+(HCR_EL2.E2H=1, TGE=1, RW=1)**. UEFI hands the EFI stub control at NS
+EL2 (E2H clear) and `boot.S` enables VHE. (This was first reached after
+a kexec from Linux, whose `HVC_SOFT_RESTART` preserves EL2; that path
+was removed in ADR 0018.)
 
 Why this matters: the CBB's permissions table allows EL2-NS access to
 a wider peripheral set than EL1-NS, because NVIDIA's stock Linux uses
-EL2-VHE itself. SLM-OS "inherits" that permission profile by running
-at the same EL as Linux was running at when kexec handed off.
+EL2-VHE itself. SLM-OS gets that permission profile by running at the
+same EL as Linux does.
 
 ### Peripherals reachable from NS EL2
 
@@ -162,7 +172,7 @@ at the same EL as Linux was running at when kexec handed off.
 | HSP mailboxes (TCU) | `0x03C00000+` | ✅ | Serial input routing |
 | PSCI calls | SMC | ✅ | CPU power, SYSTEM_OFF |
 | XUSB pad controller | `0x03520000` | ✅ | USB networking UPHY config (#266 Phase 0) |
-| Tegra XHCI host | `0x03610000` | ✅ Reachable on the shipped Linux-cooperative handoff path | Used by the landed Jetson USB CDC-ECM path (#266): Linux-side `slmos-kexec` preserves the required XUSB/XHCI state, SLM-OS adopts the retained root-hub path, and downstream RTL8153 networking comes up without unplug/replug. The archived bring-up record is `docs/archive/plans/jetson-usb-networking-plan.md`; broader follow-on work is tracked in #385 and #386. |
+| Tegra XHCI host | `0x03610000` | ✅ Reachable once XUSB is powered | Used by the Jetson USB CDC-ECM path (#266): SLM-OS powers XUSB through BPMP and brings the controller up from cold (#1084), then the downstream RTL8153 networking comes up without unplug/replug (the kexec path that inherited Linux's XUSB state was removed in ADR 0018). The archived bring-up record is `docs/archive/plans/jetson-usb-networking-plan.md`; broader follow-on work is tracked in #385 and #386. |
 | Tegra XUDC device | `0x03550000` | ✅ (clock-dark unless Linux leaves it prepared) | Investigated early as USB networking Option B fallback (#266 Phase 0), but not pursued once the XHCI host path shipped. No current in-tree SLM-OS consumer. |
 
 ### Peripherals blocked even from NS EL2
@@ -171,15 +181,20 @@ at the same EL as Linux was running at when kexec handed off.
 |---|---|---|---|
 | UARTA | `0x03100000` | 40-pin header UART | Secondary serial console; diagnostic uplink when USB-C is busy |
 | OP-TEE carveout | `0xBE000000`–`0xC2000000` | OP-TEE secure world | 64 MB of DRAM (unusable; we skip it) |
-| INA3221 telemetry | I²C behind CBB | Power/energy measurement | Energy/power readings have to be captured pre-kexec from Linux |
-| BPMP IVC | `0x0C168000` | Clock, power domain control | Cannot reconfigure any clock post-kexec |
+| INA3221 telemetry | I²C behind CBB | Power/energy measurement | Energy/power readings can only be taken under Linux (SD Linux), not while SLM-OS runs |
 | Fuse controller | varies | Secure boot identity | Cannot inspect platform fuses |
 | QSPI flash | behind firewall | Firmware storage | Cannot update boot chain from SLM-OS |
 
-### Secondary consequence: BPMP is unreachable
+### Correction: BPMP is reachable
 
-Because BPMP IVC is behind the CBB, SLM-OS cannot talk to the Boot and
-Power Management Processor after kexec. Practical effects:
+This section once said BPMP IVC was behind the CBB. It is not: SLM-OS
+talks to BPMP over HSP doorbells and IVC on every boot, and the cold
+bring-ups (XUSB, PCIe C8, camera I2C, GPU, EMC floor, fan) depend on
+it. The 0xFFFFFFFF reads behind the old claim were clock gating after
+the kexec teardown. The original text, kept as history:
+
+> Because BPMP IVC is behind the CBB, SLM-OS cannot talk to the Boot and
+> Power Management Processor after kexec. Practical effects:
 
 - Cannot enable/disable any peripheral clock (UART clocks, EQOS clock,
   GPU clock, etc.) — must inherit whatever Linux left enabled.
@@ -202,10 +217,10 @@ Cross-walked to the five tracked features (see
 |---|---|---|
 | **SMP / cross-CPU dispatch** | ✅ 6 cores online, `bench smp` passes | No impact — GIC and CPU power are reachable. |
 | **Preemptive multitasking** | 🟡 Cooperative (`COOP_PREEMPT`) | Separate blocker: GIC Group config is locked by TF-A, not CBB. Timer IRQs don't deliver to NS EL2 regardless of CBB. See `kernel/CLAUDE.md` §"ARM64 Hardware Timer IRQs." |
-| **GPU inference** | 🟢 Detection + FECS gateway + Phase 7 host-family + Phase 7 COMPUTE_B SEMAPHORE_RELEASE + **Phase 8 compute kernel launch** all firing from SLM-OS post-kexec (2026-04-21) | No CBB wall in the submit path. Channel *creation* still requires the Linux-side helper (kernel-mode nvgpu ioctl surface), but once the channel exists, SLM-OS writes GP_PUT in DRAM and rings the USERMODE doorbell at BAR0+0xBB0090 directly from EL2. Phase 8 dispatches a CUDA-compiled compute kernel via `SEND_PCAS_A` + `SEND_SIGNALING_PCAS2_B`; GPU SMs execute and write 0xCAFE to a known phys address. #258, #273, #297, #291, #356 all closed. |
+| **GPU inference** | 🟢 Cold bring-up and SLM-OS's own channel on every boot (#1088); first shown post-kexec on a Linux-created channel (2026-04-21) | No CBB wall in the submit path or in channel creation (the kexec-era note that creation needed the Linux-side helper is history). Once the channel exists, SLM-OS writes GP_PUT in DRAM and rings the USERMODE doorbell at BAR0+0xBB0090 directly from EL2. Phase 8 dispatches a CUDA-compiled compute kernel via `SEND_PCAS_A` + `SEND_SIGNALING_PCAS2_B`; GPU SMs execute and write 0xCAFE to a known phys address. #258, #273, #297, #291, #356 all closed. |
 | **AI scheduler** | ✅ Running | No CBB dependency — pure CPU/NEON path. |
 | **AI page eviction** | ✅ Running | No CBB dependency. |
-| **Networking** | 🟢 USB CDC-ECM path shipped (#266); internal RJ45 still future work (#25) | The shipped Jetson networking path uses Linux-cooperative XUSB/XHCI handoff plus retained root-hub adoption, not the internal Ethernet. The remaining onboard-RJ45 gap is the separate PCIe RTL8168 path in `docs/jetson-pcie-investigation.md`. |
+| **Networking** | 🟢 Onboard RJ45 (RTL8168 on PCIe C8, #25) and USB CDC-ECM (#266) | Both are brought up from cold after the UEFI hand-off (`docs/jetson-pcie-investigation.md`, #1084). |
 | **USB** | 🟢 Shipped for the validated Jetson USB networking path; broader follow-on work open (#384, #385, #386, #387) | USB is not CBB-blocked on the shipped path. Earlier kexec/SMMU bring-up failures are now historical investigation notes captured in `docs/archive/plans/jetson-usb-networking-plan.md`; current work is about broadening and hardening the landed path rather than proving basic viability. |
 
 The CBB still blocks several secondary peripherals (UARTA, BPMP IVC,
@@ -281,10 +296,11 @@ path. The COMPUTE_B path also works end-to-end (#291 closed
 bug, not a missing MME init). Phase 8 compute kernel launch via
 QMD (#356) was added on top of this foundation.
 
-### Why the inherit approach is still needed
+### Why the inherit approach was used (history)
 
-The inherit path (PR #256) is still the right pattern for Jetson,
-but for a different reason than previously claimed. Channel
+The inherit path (PR #256) was the pattern for Jetson until the cold
+bring-up (#1088) replaced it and ADR 0018 removed it, for a different
+reason than first claimed. Channel
 *creation* goes through nvgpu's kernel-mode ioctls — roughly 10 of
 them, plus SMMU programming and runlist management — which is a
 Linux kernel driver SLM-OS hasn't ported. The Linux-side helper

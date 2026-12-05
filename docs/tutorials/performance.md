@@ -87,7 +87,7 @@ Typical results:
 
 | Platform | Latency |
 |----------|---------|
-| Jetson Orin Nano (A78AE) | ~262 ns |
+| Jetson Orin Nano (A78AE, UEFI-direct, 1728 MHz) | ~77 ns (2026-12-04, jetson-nano-2) |
 | Raspberry Pi 5 (A76) | ~1,600 ns |
 | QEMU virt (emulated) | ~20,000 ns |
 

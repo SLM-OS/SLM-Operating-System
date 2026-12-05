@@ -13,8 +13,9 @@
  *   if (i >= M || j >= N) return;       (edge handling)
  *   c[i,j] = sum_{k=0..K-1} a[i,k] * b[k,j]
  *
- * Launcher uses a 16×16-thread CTA and a ceil(N/16) × ceil(M/16)
- * grid, which gives a "thread per output cell" tiling that handles
+ * The in-tree MNIST pipeline (op 6 in
+ * kernel/gpu/nvidia/ga10b_mnist_pipeline.c) uses a 16×16-thread CTA
+ * and a ceil(N/16) × ceil(M/16) grid, which gives a "thread per output cell" tiling that handles
  * any M×K×N up to ~65k×K×65k (CTA grid limit). For the MNIST FC
  * layer (M=1, K=256, N=10) most threads are idle but the kernel
  * still produces correct output — perf concerns are deferred to
@@ -30,8 +31,8 @@
  *
  * Test pattern in host main: A and B all 1.0f → C[i,j] = K for all
  * (i, j). Sentinel C[0][0] = K.0f bit pattern. Every shape tested
- * uses this pattern so the same launcher binary handles every
- * shape with one expected output table.
+ * uses this pattern so one expected output table covers every
+ * shape.
  *
  * Compile + extract SASS on Jetson:
  *   nvcc -arch=sm_87 -o gemm_fp32 gemm_fp32.cu

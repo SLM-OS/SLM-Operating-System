@@ -761,7 +761,7 @@ pub fn unavailable_reason() -> &'static str {
 /// Why no program exists for a session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuildError {
-    /// This boot has no channel to run on (kexec, QEMU, Pi 5).
+    /// This boot has no channel to run on (QEMU, Pi 5).
     NoBackend,
     /// The model or the library can't run this way.
     Failed(&'static str),
@@ -850,7 +850,7 @@ fn err_message(rc: i32) -> &'static str {
 }
 
 /// Whether a GPU program can be built on this boot: the cold channel of a
-/// UEFI-direct boot. False after kexec, on QEMU and on Pi 5.
+/// UEFI-direct boot. False on QEMU and on Pi 5.
 pub fn backend_available() -> bool {
     // SAFETY: plain FFI query with no arguments.
     unsafe { slm_prog_available() != 0 }
@@ -3229,7 +3229,7 @@ mod tests {
         assert_eq!(crate::rust_slm_session_configure(a, 2, 4), crate::SLM_ERR_GPU_PROGRAM);
         assert_eq!(crate::rust_slm_session_close(a), 0);
 
-        // No channel at all (kexec, QEMU): auto keeps the per-op tier
+        // No channel at all (QEMU): auto keeps the per-op tier
         // table; on fails; cpu is cpu.
         soft::reset_knobs();
         soft::KNOBS.lock().unwrap().no_backend = true;

@@ -22,7 +22,7 @@ is `docs/architecture.md`.
 | [0007](0007-cross-cpu-coherency.md) | Cross-CPU state is cacheable on Pi 5 and Jetson (implemented in PR #1225) | accepted |
 | [0008](0008-switch-in-window.md) | A task is switched in only after its previous CPU has saved it (#1234, #1242) | accepted |
 | [0009](0009-el2-vhe.md) | Run the ARM64 hardware kernels at EL2 with VHE | accepted (backfilled) |
-| [0010](0010-kexec-vs-uefi-direct.md) | Keep two Jetson boot paths, kexec from Linux and UEFI-direct | accepted (backfilled) |
+| [0010](0010-kexec-vs-uefi-direct.md) | Keep two Jetson boot paths, kexec from Linux and UEFI-direct | superseded by [0018](0018-jetson-uefi-direct-only.md) (2026-12-04) |
 | [0011](0011-two-language-lock-model.md) | Separate C and Rust spinlocks; Rust locks reached from IRQs-off paths save IRQs or try-lock | accepted (backfilled) |
 | [0012](0012-shell-as-integration-surface.md) | The in-kernel shell is the integration surface for every subsystem | accepted (backfilled) |
 | [0013](0013-lua-in-the-kernel.md) | Embed a Lua interpreter in the kernel for scripting | accepted (backfilled) |
@@ -30,6 +30,7 @@ is `docs/architecture.md`.
 | [0015](0015-gguf-model-format.md) | GGUF v3 is the SLM model format, checked against llama.cpp goldens | accepted (backfilled) |
 | [0016](0016-compiled-c-model-weights.md) | Policy model weights are compiled into the image, runtime blobs override (runtime loading preferred, #1253) | accepted (backfilled), regretted |
 | [0017](0017-hailo-path.md) | Drive the Pi 5 Hailo-8L NPU from a native bare-metal driver, without HailoRT | deprecated; frozen (#1254) |
+| [0018](0018-jetson-uefi-direct-only.md) | Jetson boots UEFI-direct only; any other entry is refused (supersedes 0010; x86-64 kexec stays as a lab harness) | accepted |
 
 ## Format
 

@@ -828,7 +828,7 @@ int slm_prog_available(void)
 
 const char *slm_prog_reason_for(bool uefi, bool library_empty, bool channel_up, bool attached)
 {
-    if (!uefi) return SLM_PROG_WHY_KEXEC;
+    if (!uefi) return SLM_PROG_WHY_NOT_UEFI;
     /* First: with no SASS nothing later can succeed, and the cold bring-up
      * stops at MNIST, which would otherwise read as a GPU fault. */
     if (library_empty) return SLM_PROG_WHY_NO_SASS;
@@ -1560,7 +1560,7 @@ static const struct slm_prog_backend *platform_lock_backend(void)
 
 static const char *platform_reason(void)
 {
-    return SLM_PROG_WHY_KEXEC;
+    return SLM_PROG_WHY_NOT_UEFI;
 }
 
 void slm_prog_clocks(uint64_t *emc_hz, uint64_t *gpc_hz)

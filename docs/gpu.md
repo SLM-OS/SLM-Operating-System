@@ -2,13 +2,17 @@
 
 Design and implementation documentation for GPU support in SLM-OS (Phase 3, Milestone 3).
 
-**Status (April 2026):** GPU **compute** is working end-to-end on Jetson GA10B
-via the inherit-from-Linux kexec handoff path. Memory abstraction, NVIDIA GPU
-probe, and the platform-agnostic GPU HAL are all complete.
+**Status (December 2026):** GPU **compute** is working end-to-end on Jetson
+GA10B. SLM-OS brings the GPU up from cold and creates its own channel on
+every boot (UEFI-direct, the only Jetson boot path; #1088, #1092, ADR 0018;
+`docs/deploy/jetson-uefi-direct.md` §"GA10B cold bring-up"). Memory
+abstraction, NVIDIA GPU probe, and the platform-agnostic GPU HAL are all
+complete. Until ADR 0018 the channel was inherited from Linux through a
+kexec hand-off; the April 2026 notes below were written on that path.
 
 > **GPU compute is live (April 2026):** MNIST inference dispatches end-to-end
-> on the GA10B GPU from SLM-OS post-kexec for arbitrary user-supplied digit
-> images. The dispatch architecture uses `REPORT_SEMAPHORE_EXECUTE` (Volta+
+> on the GA10B GPU for arbitrary user-supplied digit images (first shown
+> after a kexec from Linux, now on the cold channel). The dispatch architecture uses `REPORT_SEMAPHORE_EXECUTE` (Volta+
 > AMPERE_COMPUTE_B) for op completion — fixed both the polling-zero deadlock
 > (closed #372) and the apparent Conv1 4 KB truncation (closed #390) at the
 > same time. The whole 8-op pipeline (Conv1 → Add+ReLU → Pool1 → Conv2 →

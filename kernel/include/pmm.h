@@ -77,12 +77,10 @@ void pmm_init(void);
  * feed `pmm_carve_reserves` so the buddy never sees the reserved pages.
  *
  * Use this for runtime-discovered reservations the firmware doesn't
- * know about — primarily GPU kexec handoff state (channel inst block,
- * page tables, save buffers) that nvgpu allocated pre-kexec and that
- * SLM-OS must not clobber. The caller discovers the physical addresses
- * from GPU MMIO registers (FECS_CURRENT_CTX, etc.) at a point in boot
- * after the MMU is up but before PMM publishes pages. See
- * `ga10b_handoff_reserve.c` for the canonical Jetson-side caller.
+ * know about, discovered at a point in boot after the MMU is up but
+ * before PMM publishes pages. (Its first caller reserved the GPU state
+ * Linux's nvgpu left in DRAM across a Jetson kexec; that caller went
+ * with Jetson kexec boot, #1252.)
  *
  * MUST be called BEFORE `pmm_init`. Reservations added after pmm_init
  * are ignored (the buddy has already been built); the function still
@@ -105,10 +103,10 @@ int pmm_user_reserve_add(uint64_t phys, uint64_t size);
 
 /*
  * Bulk wrapper around `pmm_user_reserve_add` for callers that have
- * a contiguous array of (phys, size) pairs to register — the
- * canonical case being #788 Stage 4's weights-pool extent list,
- * where the helper publishes potentially thousands of extents
- * describing the physically-scattered IOVMM allocation. Calling
+ * a contiguous array of (phys, size) pairs to register. (It was
+ * added for #788 Stage 4's weights-pool extent list, which the
+ * former kexec boot's Linux helper published; that caller went
+ * with the kexec boot, #1252.) Calling
  * `pmm_user_reserve_add` per-entry would still work but spreads
  * the loop into the caller; this helper keeps the loop centralized
  * with the rest of the user-reserve API.

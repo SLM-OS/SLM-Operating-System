@@ -1,7 +1,7 @@
 ---
 name: deploy-and-test
 description: Build SLM-OS, deploy it to a lab board through labctl (Pi 5 via SDWire, Jetson UEFI-direct via the NVMe ESP from SD Linux), boot to the shell, run shell commands, and report. Use when the user says "deploy", "test on hardware", "flash and boot", "check on pi-5-N / jetson-nano-N", "boot test N times", or invokes /deploy-and-test.
-argument-hint: "<sbc-name> [build flags, e.g. AI_SCHED=ON] [--runs N] [--cmd \"<shell cmd>\" ...] [--keep] [--replace-default] [--net-smoke] [--kexec]"
+argument-hint: "<sbc-name> [build flags, e.g. AI_SCHED=ON] [--runs N] [--cmd \"<shell cmd>\" ...] [--keep] [--replace-default] [--net-smoke]"
 ---
 
 # Deploy and Test (SLM-OS)
@@ -13,7 +13,7 @@ with the SLM-OS rules from CLAUDE.md and memory added.
 **Hard rules (CLAUDE.md "labctl Is the Only Hardware Interface"):**
 - Use the labctl MCP tools only, never the labctl CLI.
 - Never `mount`, never touch `/dev/sd*`, no `nc` / `picocom`, never stop or restart ser2net.
-- The one non-labctl step is the Jetson deploy: ssh/scp to the board's SD Linux. ESP writes and boot-variable changes (BootNext, boot entries) go only through `scripts/jetson-uefi-deploy.sh`, never by hand: the script flushes the drive cache and checks every write on disk (#1187). Other ssh use is read-only (waiting for ssh, `findmnt`) or a clean `systemctl poweroff`. The deprecated `--kexec` path keeps its own ssh steps.
+- The one non-labctl step is the Jetson deploy: ssh/scp to the board's SD Linux. ESP writes and boot-variable changes (BootNext, boot entries) go only through `scripts/jetson-uefi-deploy.sh`, never by hand: the script flushes the drive cache and checks every write on disk (#1187). Other ssh use is read-only (waiting for ssh, `findmnt`) or a clean `systemctl poweroff`.
 - If labctl misbehaves, record the defect. If it blocks the run, stop and tell the user rather than working around it.
 - **Jetson: after any OS-initiated poweroff, never `power_cycle`** (#1329). Once the OS has shut down (SD Linux `systemctl poweroff`, or an SLM-OS poweroff), wait for ping to stop, then call `power_off(sbc_name)`, wait **at least 45 s**, then `power_on(sbc_name)`. jetson-nano-2 came up silent (no firmware output, no ping) after `systemctl poweroff` and a 15 s `power_cycle` twice on 2026-12-02 and once in the kexec-sunset Phase 2 run (2026-12-03), and once after a 3 s `power_off`/`power_on`. Every silent board came back with 45 s or more off. A 10-per-arm trial on 2026-12-03 had 15 s cycles boot 10/10, so the cause is not established and 45 s is a margin, not a measured threshold. `power_cycle` from a running SLM-OS (no OS poweroff before it) is unaffected: 0 silent boots in about 35 such cycles, `boot_test` included.
 
@@ -31,7 +31,7 @@ From `$ARGUMENTS` and the request, work out the following. Ask only if the targe
 | Item | Pi 5 (`pi-5-1`, `pi-5-2`) | Jetson (`jetson-nano-1`, `jetson-nano-2`) |
 |---|---|---|
 | Build | `make kernel PLATFORM=RASPI5 <flags>` | `make kernel PLATFORM=JETSON_ORIN_NANO <flags>` |
-| Artifact | `build/kernel/slmos.bin` | `build/kernel/slmos.bin` (PE image; `slmos.elf` only for `--kexec`) |
+| Artifact | `build/kernel/slmos.bin` | `build/kernel/slmos.bin` (PE image) |
 | Deploy | `sdwire_update`, partition 1 | from SD Linux, `scripts/jetson-uefi-deploy.sh`: by default a one-shot **session image** (`\EFI\SLMOS\SESSION.efi`, booted once with BootNext; the board's default image untouched). `--runs` on jetson-nano-2, `--keep` and `--replace-default` replace `\EFI\SLMOS\SLMOS.efi` and keep the old one as `SLMOS.efi.prev` |
 | Shell prompt | `slmos>` | `slmos>` |
 | Boot to prompt | ~15 s | measured on jetson-nano-2 (2026-12-02): banner ~40 s after the script's reboot, `slmos>` a few s later; plain `power_cycle` to `slmos>` ~35-40 s. Reaching SD Linux first: ~65 s on jetson-nano-1 (cold boot falls through to it), ~45-55 s on jetson-nano-2 (F11 boot manager, Step 2J.1; ~1.5 min more per missed F11 window) |
@@ -41,8 +41,7 @@ From `$ARGUMENTS` and the request, work out the following. Ask only if the targe
 - `--keep` leaves the new kernel installed. The default is to restore the board's previous kernel and power state at the end (Step 5). On jetson-nano-2, `--keep` makes the new image the board's power-on default for every later user: say so in the report.
 - `--replace-default` (Jetson): deploy over `SLMOS.efi` (with backup) for a single run too, for example to test the "SLM-OS Direct" entry itself. Not needed otherwise; the session image boots the same file contents.
 - `--net-smoke` (Jetson UEFI-direct): run the networking smoke test after boot (section at the end).
-- `--kexec` (Jetson, **deprecated**, removed in kexec-sunset Phase 3, #1252): only when the run needs the kexec boot path itself (for example a kexec-only issue labelled `kexec-sunset`). Use the "Jetson (deprecated): Linux, then kexec" steps.
-- **Results are path-specific.** GPU, network and camera results after a UEFI-direct boot come from SLM-OS's own cold bring-up at UEFI clocks; kexec-era numbers were measured on inherited Linux state. Say which path a number came from.
+- **Older Jetson numbers are not comparable.** GPU, network and camera results come from SLM-OS's own cold bring-up at UEFI clocks. Numbers from before the kexec sunset (#1252, ADR 0018) were measured on Linux state inherited through kexec; when comparing with one, say so.
 - **Rebase check.** If the result will be reported as "hardware-verified" for shared infrastructure, `git log HEAD..origin/main` must be empty first. A self-contained check on an un-rebased branch is fine; say which it was.
 - Board IPs and other lab config live in labctl; don't hard-code them here or in memory. For a Jetson, read the address from the labctl MCP resource `lab://sbcs` (it lists each SBC's IP; SD Linux answers on the primary IP).
 
@@ -106,7 +105,7 @@ Before trusting any docs (CLAUDE.md "Verify live board state first"):
    `reboot=true` power-cycles the board when done, which also powers on a board that started off.
 5. **If the result says `Not power cycled: ...`,** the claim was lost: report it and stop.
 
-### Jetson (UEFI-direct, default)
+### Jetson (UEFI-direct)
 
 SLM-OS boots from the NVMe `SLMOS-ESP`, which only SD Linux can write. Guide: `docs/deploy/jetson-uefi-direct.md`.
 
@@ -142,30 +141,6 @@ Either form is one ESP transaction: `fsck.vfat -n` first (refuses a dirty FAT), 
 
 **2J.4** Go to Step 3.
 
-### Jetson (deprecated): Linux, then kexec
-
-**Deprecated** (kexec sunset, #1252; removed in Phase 3). Use only with `--kexec`. jetson-nano-2's `slmos-kexec`, `/root/slmos.elf` and `.prev` handling are unchanged.
-
-1. **Get Linux up** as in Step 2J.1.
-2. **Copy, sync and kexec** with one Bash script. Keep it in the scratchpad, not the repo. It should:
-   - wait for ssh;
-   - back up the board's current kernel, and stop the script on any problem. `/root/slmos.elf` is the default kernel `slmos-kexec` boots, and other sessions rely on it:
-     ```
-     ssh root@<ip> 'if [ -e /root/slmos.elf.prev ]; then echo PREV_EXISTS; exit 3; fi
-                    if [ -e /root/slmos.elf ]; then cp -p /root/slmos.elf /root/slmos.elf.prev
-                    else echo NO_ORIGINAL; fi; sync' || exit 1
-     ```
-     - `PREV_EXISTS` (exit 3): an earlier run left a backup. Stop and ask, as for Pi 5; if the user says the earlier run was a deliberate `--keep`, the backup can be deleted.
-     - `NO_ORIGINAL`: the board had no kernel there. Note it for Step 5, which then deletes the new file instead of restoring;
-   - `scp` the ELF to `root@<ip>:/root/slmos.elf`;
-   - run `ssh root@<ip> 'sync; sha256sum /root/slmos.elf'`, and compare the hash with Step 1. On a mismatch, stop before the kexec;
-   - start `setsid nohup slmos-kexec /root/slmos.elf > /tmp/slmos-kexec.log 2>&1 < /dev/null &` over ssh, with `-o ServerAliveInterval=2 -o ServerAliveCountMax=2`, and give up on the ssh session after about 60 s.
-
-   An ssh "server not responding" message at the end is expected: kexec has dropped Linux. Notes:
-   - The `sync` is mandatory. Without it, a later hard power-cycle loses the write and the board boots the last-synced kernel.
-   - Plain `slmos-kexec` preserves the MNIST and sched-MLP GPU channels. Add `--no-helper` only when the run needs the eviction producer alone.
-   - Boot to prompt: ~60 s Linux, then ~60 s kexec to shell.
-
 ## Step 3: Boot and capture
 
 1. Wait for the shell with one capture: `serial_capture(sbc_name, timeout=<90 Pi 5 | 120 Jetson>, until_pattern="slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:", tail=40)`.
@@ -177,8 +152,7 @@ Either form is one ESP transaction: `fsck.vfat -n` first (refuses a dirty FAT), 
    - warnings: `[WARN]`, `warning`.
 
    Expected noise to ignore:
-   - `[TELNETD] autostart: net_init failed` on Pi 5 without a network;
-   - `cdc_ecm: network connection down` on Jetson (kexec-era note; not re-checked on UEFI boots, so report it if it shows up).
+   - `[TELNETD] autostart: net_init failed` on Pi 5 without a network.
 
 ## Step 4: Run shell commands
 
@@ -190,7 +164,7 @@ serial_send(sbc_name, data="<cmd>", capture_until="slmos>", capture_timeout=<s>)
 - **Always set `capture_until`** to a literal `slmos>`, not `&gt;`. Without it the call blocks for the whole timeout.
 - For commands whose output ends with a known line (for example, a bench footer), match that line instead.
 - **Garbled first characters** of the echoed command are a known cosmetic labctl issue. The command itself arrives intact; `Unknown command` means the build lacks it (for example `adduser` without `NET_SSHD=ON`).
-- **On Jetson, output can slip to the next send.** Right after boot, the first command's output sometimes arrives with the following send (seen after kexec; on UEFI boots, boot-time lines such as the DHCP messages interleave the same way). If a reply is empty or belongs to the previous command, send it again.
+- **On Jetson, output can slip to the next send.** Right after boot, the first command's output sometimes arrives with the following send (boot-time lines such as the DHCP messages interleave with it). If a reply is empty or belongs to the previous command, send it again.
 - **Bench timeouts:** give `bench sched-policy` up to 90 s and set `capture_until` to its last line, `no winning policy`.
 
 ## Step 5: Restore, release, report
@@ -213,18 +187,10 @@ These run on every path, including failures and early stops (an early stop skips
      - **off:** `ssh root@<ip> 'systemctl poweroff'`, wait for ping to stop (~20 s), then `power_off(sbc_name)`;
      - **SLM-OS on jetson-nano-2:** `ssh root@<ip> 'systemctl poweroff'`, wait for ping to stop, then `power_off(sbc_name)`, at least 45 s, `power_on(sbc_name)` (never `power_cycle` after an OS poweroff, #1329), capture to `slmos>` (Step 3.1) and run `kernel status`: the sha must be the one recorded in Step 1b.6. That proves the board is back in service, not just that the file hash matches;
      - **SD Linux:** leave it there.
-- **Jetson (deprecated kexec, `--kexec`):** the deploy replaced `/root/slmos.elf` on the board's disk, so put it back:
-  1. Reach SD Linux as in Step 2J.1.
-  2. Restore the file:
-     - **After a backup:** `ssh root@<ip> 'mv /root/slmos.elf.prev /root/slmos.elf && sync; sha256sum /root/slmos.elf'`.
-     - **After `NO_ORIGINAL`:** `ssh root@<ip> 'rm -f /root/slmos.elf && sync'`.
-
-  The board is then left at Linux with `/root/slmos.elf` as it was found. If it started off, call `power_off` after the restore.
 
 **With `--keep`:** the new kernel stays installed. Clear the backup, or the next run's leftover-backup check stops on it. The power-state item above still applies.
 - **Pi 5:** to clear it, run one `sdwire_update(sbc_name, 1, deletes=["<kernel>.prev", ...], reboot=<started on>)`, listing each `.prev` the deploy made. To keep the backups instead, list them in the report.
 - **Jetson (UEFI-direct):** `--keep` uses the replacing deploy. From SD Linux, `scripts/jetson-uefi-deploy.sh --clear-prev <ip>` (deletes `SLMOS.efi.prev` and an `SLMOS.efi.none` marker); or leave the board at the SLM-OS shell, and the report must then say that `SLMOS.efi.prev` still needs clearing or restoring. The after `--check` then differs from the before record in `SLMOS.efi` only (and in the backup, if kept): list that difference. On jetson-nano-2 the new image is now every user's power-on default; say so.
-- **Jetson (deprecated kexec):** to clear it, run `ssh root@<ip> 'rm -f /root/slmos.elf.prev && sync'` once Linux is up. Or leave the board at the SLM-OS shell; the report must then say that `/root/slmos.elf.prev` still needs deleting or restoring.
 
 **Release on every path,** including failures and early stops: `release_sbc(sbc_name)`.
 
@@ -233,7 +199,7 @@ These run on every path, including failures and early stops (an early stop skips
 Deploy & Test: <sbc>  (<branch> @ <short sha>, rebased: yes/no)
 -----------------------------------------------------------------
 Build:   make kernel PLATFORM=<P> <flags> ... OK  (sha <16 hex>)
-Deploy:  <Pi 5 sdwire | Jetson UEFI session | Jetson UEFI replace (backup) | Jetson kexec (deprecated)> ... OK
+Deploy:  <Pi 5 sdwire | Jetson UEFI session | Jetson UEFI replace (backup)> ... OK
 Boot:    'slmos>' after <N> s ... PASS | FAIL (<last lines>)  [kernel status sha <short sha>]
 Command: <cmd>
          <relevant output lines>
@@ -261,10 +227,6 @@ CLAUDE.md asks for at least 10 runs. `boot_test` takes at most 3 runs per call i
   - **Once, before run 1:** Steps 2J.1-2J.2, then `scripts/jetson-uefi-deploy.sh --session <ip> build/kernel/slmos.bin` (boots run 1 by hand: Step 3 with the `kernel status` sha check). Then `power_cycle`, wait for ssh, and `ENTRY_LABEL="SLM-OS Session" scripts/jetson-uefi-loop.sh <ip> arm <N-1>`.
   - **Remaining runs:** `boot_test(sbc_name, expect_pattern="slmos>", runs=<≤3>, timeout=240)`, leaving out `image` and `dest` (each run took 125-128 s on jetson-nano-1: SD Linux, the hook's 15 s cancel window, the reboot, SLM-OS). The hook counts down and stops at 0, so arm exactly the runs `boot_test` will do. After the last call, `kernel status` once more.
   - **Once, after the last run:** `scripts/jetson-uefi-loop.sh <ip> disarm` (waits for ssh; power-cycle first if the board is at SLM-OS: the hook's 15 s cancel window keeps it at SD Linux), then Step 5. `disarm` also clears a BootNext an interrupted run left; `status` shows the hook and boot variables.
-- **`--kexec` (deprecated):** `boot_test` can't kexec, so loop by hand.
-  - **Once, before run 1:** do the kexec Step 2's backup, `scp` and `sync`.
-  - **Each run:** reach Linux as in Step 2J.1, start `slmos-kexec /root/slmos.elf` the same detached way, then capture (Step 3). Don't repeat the backup: from run 2 on, `/root/slmos.elf.prev` exists and the check would stop the run.
-  - **Once, after the last run:** Step 5.
 
 Either way, report pass/fail with the failure pattern, for example "3/10 failed, all stalled after `[GA10B-P6]`". Then do Step 5.
 
