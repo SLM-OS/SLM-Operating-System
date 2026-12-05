@@ -212,9 +212,9 @@ platform under `scripts/hw-suite/`, and `scripts/hw-suite/classify.sh <list>
 | `known-failures-jetson.txt` | Jetson, UEFI-direct (its only boot path, #1252) | 10 (11 in the `test_slm_uptime_us` window, #1124) |
 | `known-failures-pi5-1109.txt` | Pi 5 | 3, whether or not the SD card probes |
 
-The Jetson list's `test_net_driver_registered` entry (#1273) is expected to
+The Jetson list's `test_net_driver_registered` entry (#1340) is expected to
 fail only on jetson-nano-1, on a boot where the RJ45 cold bring-up stops at
-MSI (#1340, `pcie-c8: cold bring-up stopped at msi ... rc=-35`); on
+MSI (`pcie-c8: cold bring-up stopped at msi ... rc=-35`); on
 jetson-nano-2 it passes (#1347). `classify.sh` has no per-board entries, so
 it accepts that failure on either board: a failure outside that condition
 is read by hand.
