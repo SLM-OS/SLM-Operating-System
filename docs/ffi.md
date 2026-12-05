@@ -552,6 +552,29 @@ desyncing the Rust↔C layout.
 
 The `slm_gpu_available()` function delegates to the kernel's `gpu_available()`, which checks whether a GPU driver has been registered and initialized. The `slm_gpu_get_info()` function queries the active GPU driver via `gpu_get_info()` and copies the result into the `RustGpuInfo` layout expected by Rust.
 
+### SLM hybrid-op backend counters (called from C, #1349)
+
+`runtime/src/slm/backend_stats.rs`. Every per-op hybrid wrapper in
+`forward.rs` (the `ForwardPath::PerOp` path) records, per call, which
+backend ran. Relaxed atomics: no lock and no console output, so the
+recording is safe beside `g_gpu_dispatch_lock`. Codes are the
+`SLM_HYBRID_OP_*` and `SLM_HYBRID_*` constants in `slm_ffi.h`, mirrored
+by `HybridOp` and `Outcome` (a host test pins the discriminants).
+
+```c
+uint64_t rust_slm_backend_count(uint32_t op, uint32_t outcome); // 0 for unknown codes
+int32_t  rust_slm_backend_last(uint32_t op);    // last outcome, -1 before the first call
+int32_t  rust_slm_backend_last_rc(uint32_t op); // last failing dispatch FFI code, 0 if none
+void     rust_slm_backend_reset(void);
+```
+
+Outcomes: `GPU`; CPU by design, `CPU_PATH` (session not on the per-op
+path), `CPU_TIER` (tier table says CPU), `CPU_SHAPE` (outside the
+kernel's limits), `CPU_UNSTAGED` (weight not staged); CPU after a GPU
+error, `ERR_BADSHAPE`, `ERR_NOCHANNEL` (`SLM_GPU_ERR_CHANNEL_DOWN`) and
+`ERR_DISPATCH` (any other non-zero FFI code). `slm gpu ops` prints them;
+the golden tests assert on them.
+
 ### Component System (called from C)
 
 The component system is implemented in Rust (`runtime/src/component/`) with C FFI wrappers.

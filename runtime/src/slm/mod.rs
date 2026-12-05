@@ -6,6 +6,7 @@
 
 #![cfg(feature = "slm")]
 
+pub mod backend_stats;
 pub mod chat_template;
 pub mod decoder;
 pub mod forward;

@@ -910,6 +910,7 @@ gives the same reason.
 | `slm gpu golden [batch]` | `PASS`: same top token every step, within 1.5 of llama.cpp and 0.1 of the exact CPU reference on the tiny model. Needs a build with the fixtures embedded (about 790 KB): `make kernel-clean && make kernel PLATFORM=JETSON_ORIN_NANO EXTRA_KERNEL_CMAKE_ARGS=-DSLM_GPU_GOLDEN=ON`, then deploy as above |
 | `slm launch 0 --gpu on` | `backend=GPU program(launches=.. barriers=.. batch=.. arena=..MB weights=64KB)`, or the reason it was refused |
 | `slm gpu` | EMC and GPC clocks, and per session the path and tokens run on it |
+| `slm gpu ops [reset]` | Per-op path only (#1349): for each hybrid op (RMSNORM, EMBEDDING, GQA_ATTN, Q4K_DOT, SWIGLU), how many calls ran on the GPU and how many ran on the CPU, by reason: `path` (session not on the per-op path), `tier` (tier table says CPU), `shape` (outside the kernel's limits), `unstaged` (weight not on the GPU), or after a GPU error `e-shape`, `e-chan` (channel down), `e-disp` (dispatch failed; `rc` is the last code). Counters only, never printed from the dispatch path. A GPU-program or `--gpu cpu` session calls none of these ops, so a Qwen run on the program leaves every row at 0 |
 
 UEFI leaves EMC at 204 MHz. `main.c` asks BPMP's bandwidth manager for a
 3199 MHz floor right after `bpmp_init` (finding 18), so `slm gpu` reads

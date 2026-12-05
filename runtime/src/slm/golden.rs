@@ -48,7 +48,7 @@ use crate::inference::quant::{
 };
 use crate::slm::forward::{forward_one, project_with_bias, ForwardScratch};
 use crate::slm::gguf::{f16_to_f32, f32_to_f16, GgmlType};
-use crate::slm::{registry, sampler::Sampler, session::Session};
+use crate::slm::{registry, sampler::Sampler, session::{OpenPath, Session}};
 
 /// Relative allowance for F32 evaluation-order differences: a few ULP (F32
 /// ULP is 1.2e-7) across the short sums in these ops.
@@ -525,7 +525,8 @@ fn check_steps(
     tolerance: f32,
     rms_tolerance: f32,
 ) -> Result<(), Mismatch> {
-    let mut session = Session::open(model, 64, Sampler::Greedy, 0)
+    // The golden tests check the per-op path (#1362): ask for it.
+    let mut session = Session::open_with(model, 64, Sampler::Greedy, 0, OpenPath::PerOp)
         .ok_or_else(|| malformed("session open"))?;
     let mut scratch =
         ForwardScratch::new(&session.arch, session.max_ctx, session.vocab_size as usize);
@@ -1149,11 +1150,18 @@ pub unsafe extern "C" fn rust_slm_golden_record(
     bytes.len() as i32
 }
 
-/// Open a greedy session. C test files build with `-mgeneral-regs-only`, so
-/// they cannot pass the two `f32` arguments of `rust_slm_session_open`.
+/// Open a greedy session on the per-op path, as the golden tests need
+/// (#1362). C test files build with `-mgeneral-regs-only`, so they cannot
+/// pass the two `f32` arguments of `rust_slm_session_open`. A caller that
+/// wants another path calls `rust_slm_session_configure` after it, as the
+/// program tests do.
 #[no_mangle]
 pub extern "C" fn rust_slm_golden_open_greedy(model: u32, max_ctx: u32) -> i32 {
-    crate::rust_slm_session_open(model, max_ctx, 0, 0.0, 0, 0.0, 0)
+    let Ok(ctx) = usize::try_from(max_ctx) else { return -1 };
+    match Session::open_with(model, ctx, Sampler::Greedy, 0, OpenPath::PerOp) {
+        Some(s) => crate::slm::session::insert(s).map_or(-1, |i| i as i32),
+        None => -1,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1633,7 +1641,7 @@ mod tests {
         let n_vocab = r.u32s("greedy.n_vocab").unwrap()[0] as usize;
         let mut seq = ids.to_vec();
         seq.extend_from_slice(&tokens);
-        let mut session = Session::open(model, 64, Sampler::Greedy, 0).unwrap();
+        let mut session = Session::open_with(model, 64, Sampler::Greedy, 0, OpenPath::PerOp).unwrap();
         let mut scratch =
             ForwardScratch::new(&session.arch, session.max_ctx, session.vocab_size as usize);
         for step in 0..want.len() / n_vocab {
@@ -1716,7 +1724,7 @@ mod tests {
         let total = want.len() / n_vocab;
         let steps = total.min(max_steps);
 
-        let mut session = Session::open(model, total + 8, Sampler::Greedy, 0).unwrap();
+        let mut session = Session::open_with(model, total + 8, Sampler::Greedy, 0, OpenPath::PerOp).unwrap();
         let mut scratch =
             ForwardScratch::new(&session.arch, session.max_ctx, session.vocab_size as usize);
         // The pairing before #1156, for the before/after table in the design doc.
@@ -1839,7 +1847,7 @@ mod tests {
     fn numerics_probe_all_flags_matches_forward_one() {
         use crate::slm::numerics_probe::{Probe, Rounding};
         let model = load_tiny();
-        let mut session = Session::open(model, 16, Sampler::Greedy, 0).unwrap();
+        let mut session = Session::open_with(model, 16, Sampler::Greedy, 0, OpenPath::PerOp).unwrap();
         let n_vocab = session.vocab_size as usize;
         let mut scratch = ForwardScratch::new(&session.arch, session.max_ctx, n_vocab);
         let mut probe = registry::with_loaded_slm(model as usize, |slm| {

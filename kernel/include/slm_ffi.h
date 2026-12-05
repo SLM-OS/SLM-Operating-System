@@ -2049,6 +2049,40 @@ extern int32_t rust_slm_session_reset(uint32_t session_id);
  * Returns 0 on success, -1 on a bad argument or session id,
  * SLM_ERR_BUSY while a prompt runs on it.
  */
+/* ---------------------------------------------------------------------------
+ * Hybrid-op backend counters (#1349), runtime/src/slm/backend_stats.rs.
+ *
+ * Each per-op hybrid wrapper in forward.rs (the ForwardPath::PerOp path)
+ * records, per call, which backend ran: the GPU operator library, or the
+ * CPU and why. Relaxed atomics, no lock, no console output; `slm gpu ops`
+ * prints them. The counters are global across sessions.
+ * ------------------------------------------------------------------------- */
+#define SLM_HYBRID_OP_RMSNORM    0u
+#define SLM_HYBRID_OP_EMBEDDING  1u
+#define SLM_HYBRID_OP_GQA_ATTN   2u
+#define SLM_HYBRID_OP_Q4K_DOT    3u
+#define SLM_HYBRID_OP_SWIGLU     4u
+#define SLM_HYBRID_OP_COUNT      5u
+
+#define SLM_HYBRID_GPU           0u  /* GPU operator library ran */
+#define SLM_HYBRID_CPU_PATH      1u  /* CPU: session not on the per-op path */
+#define SLM_HYBRID_CPU_TIER      2u  /* CPU: tier table says CPU */
+#define SLM_HYBRID_CPU_SHAPE     3u  /* CPU: shape/quant outside the kernel */
+#define SLM_HYBRID_CPU_UNSTAGED  4u  /* CPU: weight not staged on the GPU */
+#define SLM_HYBRID_ERR_BADSHAPE  5u  /* CPU after GPU: dispatcher refused shape */
+#define SLM_HYBRID_ERR_NOCHANNEL 6u  /* CPU after GPU: SLM_GPU_ERR_CHANNEL_DOWN */
+#define SLM_HYBRID_ERR_DISPATCH  7u  /* CPU after GPU: dispatch FFI failed */
+#define SLM_HYBRID_OUTCOME_COUNT 8u
+
+/* Calls of `op` that ended in `outcome` since the last reset (0 for an
+ * unknown op or outcome). */
+extern uint64_t rust_slm_backend_count(uint32_t op, uint32_t outcome);
+/* Outcome of the last call of `op`, -1 before the first call. */
+extern int32_t rust_slm_backend_last(uint32_t op);
+/* Last failing dispatch FFI return code for `op` (ERR_DISPATCH), 0 if none. */
+extern int32_t rust_slm_backend_last_rc(uint32_t op);
+extern void rust_slm_backend_reset(void);
+
 /* Returned by rust_slm_session_configure for --gpu on without a program. */
 #define SLM_ERR_GPU_PROGRAM  (-16)
 

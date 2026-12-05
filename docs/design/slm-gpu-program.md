@@ -95,6 +95,17 @@ against the exact reference (and three mutants that must fail);
 - Without a cold channel (the GA10B cold bring-up failed) `--gpu on` is
   refused and `--gpu auto` keeps the per-op path. Before ADR 0018 this
   was also the case after every kexec boot.
+- Which path a session opens on (#1362). `Session::open` runs
+  `choose_path(Auto)`: the program when the boot has a backend, the per-op
+  path when it has none, the CPU when the build fails. A caller that needs
+  one path says so with `Session::open_with(.., OpenPath)`: the golden
+  tests ask for `PerOp` (they check that path against llama.cpp),
+  `slm outcheck`'s reference for `Cpu`. `rust_slm_session_open` opens
+  `Deferred` (on `PerOp`, nothing built) because both of its production
+  callers, `slm launch` and slm-runner, call `rust_slm_session_configure`
+  straight after; their behaviour is unchanged. On the per-op path,
+  `slm gpu ops` counts which backend each hybrid op ran and why the CPU
+  ran when it did (#1349).
 
 ## Measurements on SLM-OS
 

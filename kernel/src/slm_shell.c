@@ -1899,8 +1899,44 @@ static int slm_gpu_opcheck(int argc, char *argv[])
     return rc == 0 ? 0 : -1;
 }
 
+/* slm gpu ops [reset]: which backend each per-op hybrid wrapper ran
+ * (#1349). Counters only: the wrappers never print, so nothing reaches the
+ * UART from the dispatch path; this verb reads them afterwards. */
+static int slm_gpu_ops(int argc, char *argv[])
+{
+    if (argc >= 4 && strcmp(argv[3], "reset") == 0) {
+        rust_slm_backend_reset();
+        shell_puts("slm gpu ops: counters reset\r\n");
+        return 0;
+    }
+    static const char *const op_names[SLM_HYBRID_OP_COUNT] = {
+        "RMSNORM", "EMBEDDING", "GQA_ATTN", "Q4K_DOT", "SWIGLU",
+    };
+    static const char *const out_names[SLM_HYBRID_OUTCOME_COUNT] = {
+        "gpu", "path", "tier", "shape", "unstaged", "e-shape", "e-chan", "e-disp",
+    };
+    shell_puts("per-op hybrid backends (PerOp sessions; CPU columns say why):\r\n");
+    shell_puts("op         ");
+    for (uint32_t o = 0; o < SLM_HYBRID_OUTCOME_COUNT; o++) {
+        shell_printf(" %9s", out_names[o]);
+    }
+    shell_puts("  last  rc\r\n");
+    for (uint32_t op = 0; op < SLM_HYBRID_OP_COUNT; op++) {
+        shell_printf("%-11s", op_names[op]);
+        for (uint32_t o = 0; o < SLM_HYBRID_OUTCOME_COUNT; o++) {
+            shell_printf(" %9llu", (unsigned long long)rust_slm_backend_count(op, o));
+        }
+        int32_t last = rust_slm_backend_last(op);
+        shell_printf("  %-5s %ld\r\n",
+                     last < 0 ? "-" : out_names[(uint32_t)last],
+                     (long)rust_slm_backend_last_rc(op));
+    }
+    return 0;
+}
+
 static int slm_gpu(int argc, char *argv[])
 {
+    if (argc >= 3 && strcmp(argv[2], "ops") == 0) return slm_gpu_ops(argc, argv);
     if (argc >= 3 && strcmp(argv[2], "opts") == 0) return slm_gpu_opts(argc, argv);
     if (argc >= 3 && strcmp(argv[2], "opcheck") == 0) return slm_gpu_opcheck(argc, argv);
     if (argc >= 4 && strcmp(argv[2], "profile") == 0) {
@@ -2095,6 +2131,7 @@ static void slm_print_usage(void)
     shell_puts("  stats  <session> [--verbose] [--gpu] [--power] [--profile [on|off]] [--follow [ms]]\r\n"
                "                                 Per-session telemetry, live during a prompt\r\n");
     shell_puts("  gpu                            GPU dispatch state\r\n");
+    shell_puts("  gpu ops [reset]                Backend each per-op hybrid op ran\r\n");
 #ifdef SLM_REAL_GOLDEN
     shell_puts("  golden <handle> [batch] [drop-bias]\r\n"
                "                                 Real-model golden on the GPU program\r\n");

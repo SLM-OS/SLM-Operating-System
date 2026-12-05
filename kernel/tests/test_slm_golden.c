@@ -10,10 +10,22 @@
  *
  * The tokenizer goldens need the 5.9 MB real vocabulary and stay host-only:
  * BPE is integer code with no per-architecture path.
+ *
+ * Backend (#1349, #1362): the session tests open on ForwardPath::PerOp
+ * explicitly and then check the hybrid-op counters. On a Jetson UEFI-direct
+ * boot (boot_expects_cold_channel) RMSNorm and GQA attention must have run
+ * on the GPU operator library on every call, with no CPU fallback of any
+ * kind, so a pass there is a GPU result, not a CPU one. Embedding and Q4_K
+ * dot read staged weights, and the test kernel stages none (the GPU program
+ * maps the weights itself), so they run the CPU by design; their counts are
+ * printed, not asserted. Every other boot has no operator library: the ops
+ * must have been reached and must not report a GPU run.
  */
 
 #include "unity.h"
 #include "../include/slm_ffi.h"
+#include "../include/uart.h"
+#include "test_boot_path.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -73,6 +85,57 @@ static void unload_tiny(int idx)
     rust_slm_test_reset();
 }
 
+static uint64_t hybrid_total(uint32_t op)
+{
+    uint64_t n = 0;
+    for (uint32_t o = 0; o < SLM_HYBRID_OUTCOME_COUNT; o++) {
+        n += rust_slm_backend_count(op, o);
+    }
+    return n;
+}
+
+/* One line per op for the capture: the evidence of which backend ran. */
+static void print_backends(const char *test)
+{
+    static const char *const names[SLM_HYBRID_OP_COUNT] = {
+        "rmsnorm", "embedding", "gqa", "q4k_dot", "swiglu",
+    };
+    for (uint32_t op = 0; op < SLM_HYBRID_OP_COUNT; op++) {
+        uart_printf("[golden-backend] %s %s gpu=%llu path=%llu tier=%llu shape=%llu "
+                    "unstaged=%llu e-shape=%llu e-chan=%llu e-disp=%llu last_rc=%ld\n",
+                    test, names[op],
+                    (unsigned long long)rust_slm_backend_count(op, SLM_HYBRID_GPU),
+                    (unsigned long long)rust_slm_backend_count(op, SLM_HYBRID_CPU_PATH),
+                    (unsigned long long)rust_slm_backend_count(op, SLM_HYBRID_CPU_TIER),
+                    (unsigned long long)rust_slm_backend_count(op, SLM_HYBRID_CPU_SHAPE),
+                    (unsigned long long)rust_slm_backend_count(op, SLM_HYBRID_CPU_UNSTAGED),
+                    (unsigned long long)rust_slm_backend_count(op, SLM_HYBRID_ERR_BADSHAPE),
+                    (unsigned long long)rust_slm_backend_count(op, SLM_HYBRID_ERR_NOCHANNEL),
+                    (unsigned long long)rust_slm_backend_count(op, SLM_HYBRID_ERR_DISPATCH),
+                    (long)rust_slm_backend_last_rc(op));
+    }
+}
+
+/* The check the file header describes, for the session test just run. */
+static void assert_backends(const char *test)
+{
+    print_backends(test);
+    static const uint32_t gpu_ops[] = { SLM_HYBRID_OP_RMSNORM, SLM_HYBRID_OP_GQA_ATTN };
+    for (size_t i = 0; i < sizeof(gpu_ops) / sizeof(gpu_ops[0]); i++) {
+        uint32_t op = gpu_ops[i];
+        uint64_t total = hybrid_total(op);
+        uint64_t gpu = rust_slm_backend_count(op, SLM_HYBRID_GPU);
+        TEST_ASSERT_TRUE_MESSAGE(total > 0, "the per-op wrapper was never called");
+        if (boot_expects_cold_channel()) {
+            TEST_ASSERT_TRUE_MESSAGE(gpu > 0, "UEFI boot: op never ran on the GPU");
+            TEST_ASSERT_TRUE_MESSAGE(gpu == total,
+                                     "UEFI boot: op fell back to the CPU (see [golden-backend])");
+        } else {
+            TEST_ASSERT_TRUE_MESSAGE(gpu == 0, "GPU run reported with no operator library");
+        }
+    }
+}
+
 typedef struct {
     uint32_t ids[MAX_TOKENS];
     uint32_t count;
@@ -107,6 +170,7 @@ static void check_prompt(const char *text_rec, const char *tokens_rec)
 
     int idx = -1;
     load_tiny(&idx);
+    rust_slm_backend_reset();
     int32_t session = rust_slm_golden_open_greedy((uint32_t)idx, 64u);
     TEST_ASSERT_GREATER_OR_EQUAL(0, session);
 
@@ -120,6 +184,7 @@ static void check_prompt(const char *text_rec, const char *tokens_rec)
     for (uint32_t i = 0; i < want_count; i++) {
         TEST_ASSERT_EQUAL_UINT32(want[i], got.ids[i]);
     }
+    assert_backends(tokens_rec);
 
     TEST_ASSERT_EQUAL_INT(0, rust_slm_session_close((uint32_t)session));
     unload_tiny(idx);
@@ -151,8 +216,10 @@ static void test_golden_first_step_logits(void)
 {
     int idx = -1;
     load_tiny(&idx);
+    rust_slm_backend_reset();
     TEST_ASSERT_EQUAL_INT(0, rust_slm_golden_check(GOLDEN_FIRST_STEP, (uint32_t)idx,
                                                    slm_golden_greedy_start, greedy_len()));
+    assert_backends("first_step_logits");
     unload_tiny(idx);
 }
 
@@ -165,8 +232,10 @@ static void test_golden_greedy_logits(void)
 {
     int idx = -1;
     load_tiny(&idx);
+    rust_slm_backend_reset();
     TEST_ASSERT_EQUAL_INT(0, rust_slm_golden_check(GOLDEN_GREEDY, (uint32_t)idx,
                                                    slm_golden_greedy_start, greedy_len()));
+    assert_backends("greedy_logits");
     unload_tiny(idx);
 }
 
