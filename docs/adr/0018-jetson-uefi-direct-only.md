@@ -409,10 +409,17 @@ and `xhci_try_power_cycle_port` in `xhci_device.c`; the v3/v4 path and
 - A Jetson loaded any other way (kexec from SD Linux, for example) prints
   the refusal line and halts; the SD Linux on the boards remains reachable
   through the firmware (F11, `docs/deploy/jetson-uefi-direct.md`).
-- Board-side kexec leftovers are outside the tree and stay on the lab
-  boards until the owner removes them: `/usr/local/bin/slmos-kexec*`, the
-  `slmos-autokexec` units, and the extlinux entries "SLM-OS" and "Linux
-  -> auto-kexec SLM-OS" (seen on jetson-nano-2, Phase 3 Step 1b).
+- Board-side kexec leftovers are outside the tree. *Removed on
+  2026-12-04/05 (note added 2026-12-05):* `/usr/local/bin/slmos-kexec*`,
+  the `slmos-autokexec` units and environment files, and the extlinux
+  entry "Linux -> auto-kexec SLM-OS" on jetson-nano-1 and jetson-nano-2
+  (#1252 Part B), then on jetson-nano-2 the `slmos-kexec` sudoers rule,
+  the extlinux "SLM-OS" entry that loaded `/boot/slmos.bin`, the
+  `extlinux.conf.bak-slmos-autokexec` backup and the kexec logs. DEFAULT
+  and the "primary" entry are unchanged on both boards. Each removed
+  file's path, mode and sha256, and a copy of it, are in the cleanup
+  MANIFEST: `~/slmos-ref/derivatives/kexec-sunset-cleanup/<board>/MANIFEST.txt`
+  (local reference library, outside the repo).
 - The QEMU DIRECT arms in `i2c_tegra_cold.c`, `imx219.c`,
   `pcie_c8_guard.c` and `slm_prog.c` stay, relabelled as QEMU; their
   tests keep their DIRECT rows.
