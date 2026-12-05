@@ -1034,6 +1034,29 @@ UEFI-direct boot only; it takes about a minute (the CPU path dominates).
 Source: `runtime/src/slm/output_check.rs`, `kernel/src/slm_shell.c`
 (`slm_outcheck`).
 
+### Program fixture against references: the suite's fixture check (#1336)
+
+The `slm launch` tests load `build_program_test_fixture` (#1327), whose
+weights are seeded and non-zero (seed `PROGRAM_FIXTURE_SEED`, generated, no
+file committed, 0.29 MB). `test_slm_launch_fixture_reference_output` runs the
+prompt `Hi!` and 8 greedy steps on the CPU path, the GPU program and the
+per-op path on one boot and prints:
+
+```
+[fixture-check] cpu [80 80 214 67 37 0 86 224] min gap 1287 milli (min 200); reference [...]
+[fixture-check] program rc 0 [...] vs cpu <d> micro at <i> (bound <b> = tol 100 milli + cpu-vs-exact <e>); vs exact <x> micro
+[fixture-check] per-op [...] max|dlogit| <p> micro at <i>; failures 0x0
+```
+
+On a UEFI-direct boot the test needs, besides the CPU picks equal to the
+host-pinned ones: the GPU program within 0.1 of the exact FP32 reference
+(`slm golden`'s standard), within 0.1 + |exact - CPU| of the CPU path, and
+the same 8 picks; the per-op path within 0.1 of the CPU path with the same
+picks, and RMSNorm and GQA on the GPU for every call. The CPU path is not
+the exact reference (it rounds activations to Q8_K), hence the second bound.
+Elsewhere the program arm must report no backend. The reasoning, and how the
+seed was chosen, are in `runtime/src/slm/fixture_check.rs`.
+
 ## Findings
 
 These are the causes found while making the path work, recorded so the

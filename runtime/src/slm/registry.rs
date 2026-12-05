@@ -1230,13 +1230,32 @@ pub const PROGRAM_FIXTURE_VOCAB: usize = 256;
 /// 128 with whole groups is the HMMA GQA path the real Qwen2.5 model
 /// takes), vocab 256, tied embeddings. Weights are Q4_K except
 /// `ffn_down`, which is Q6_K as in a Q4_K_M file, so both matmul kernels
-/// are planned. Every block is zero (scale 0): the program is built and
-/// can run, but its logits are all zero; tests that need tokens script
-/// them. About 0.29 MB; [`PROGRAM_FIXTURE_MAX_BYTES`] bounds it.
+/// are planned.
+///
+/// The weights are deterministic and non-zero (#1336): every tensor comes
+/// from a SplitMix64 stream seeded from [`PROGRAM_FIXTURE_SEED`] and the
+/// tensor's index, so the GPU program and the CPU path compute real,
+/// different-per-token logits that `slm::fixture_check` compares. Scales
+/// (see [`program_tensors`]) keep every activation well inside FP16 and
+/// the logits spread enough that greedy picks are not near-ties. No file
+/// is committed: the bytes are generated here, about 0.29 MB, written
+/// straight into the GGUF; [`PROGRAM_FIXTURE_MAX_BYTES`] bounds it.
 pub fn build_program_test_fixture(out: &mut [u8]) -> Option<usize> {
-    let dims = FixtureDims { block_count: 1, embedding: 256, head_count: 2, feed_forward: 256 };
-    build_fixture(PROGRAM_FIXTURE_VOCAB, dims, false, Some(ProgramShape { head_count_kv: 1 }), out)
+    build_program_test_fixture_seeded(PROGRAM_FIXTURE_SEED, out)
 }
+
+/// [`build_program_test_fixture`] with another seed: for the seed survey
+/// in `slm::fixture_check`'s tests only.
+pub fn build_program_test_fixture_seeded(seed: u64, out: &mut [u8]) -> Option<usize> {
+    let dims = FixtureDims { block_count: 1, embedding: 256, head_count: 2, feed_forward: 256 };
+    build_fixture(PROGRAM_FIXTURE_VOCAB, dims, false, Some(ProgramShape { head_count_kv: 1, seed }), out)
+}
+
+/// Seed of [`build_program_test_fixture`]'s weights (#1336), chosen by the
+/// survey in `slm::fixture_check` (module docs, "Seed"). Changing it changes
+/// every logit: `slm::fixture_check::FIXTURE_CPU_TOKENS` must be regenerated
+/// with it (its host test prints the new values).
+pub const PROGRAM_FIXTURE_SEED: u64 = 0x133a;
 
 /// Upper bound on [`build_program_test_fixture`]'s size, checked by its
 /// tests: the test kernel loads it into PMM pages (`load_slm` copies), and
@@ -1248,6 +1267,8 @@ pub const PROGRAM_FIXTURE_MAX_BYTES: usize = 320 * 1024;
 #[derive(Clone, Copy)]
 struct ProgramShape {
     head_count_kv: u32,
+    /// Seed of the weights ([`PROGRAM_FIXTURE_SEED`]).
+    seed: u64,
 }
 
 #[derive(Clone, Copy)]
@@ -1412,7 +1433,7 @@ fn build_fixture(
     for (_, _, _, data) in &tensor_specs {
         match data {
             Payload::Bytes(b) => buf.extend_from_slice(b),
-            Payload::Zeros(n) => buf.extend(core::iter::repeat_n(0u8, *n)),
+            Payload::Seeded { fill, len, seed } => fill_seeded(&mut buf, *fill, *len, *seed),
         }
     }
 
@@ -1423,25 +1444,104 @@ fn build_fixture(
     Some(buf.len())
 }
 
-/// A fixture tensor's data: bytes, or that many zeros (written straight
-/// into the GGUF, so a program fixture is never held twice before it).
+/// A fixture tensor's data: bytes, or that many seeded bytes. Seeded bytes
+/// are generated straight into the GGUF, so a program fixture is never
+/// held twice before it.
 enum Payload {
     Bytes(Vec<u8>),
-    Zeros(usize),
+    Seeded { fill: Fill, len: usize, seed: u64 },
 }
 
 impl Payload {
     fn len(&self) -> usize {
         match self {
             Payload::Bytes(b) => b.len(),
-            Payload::Zeros(n) => *n,
+            Payload::Seeded { len, .. } => *len,
         }
     }
 }
 
+/// How [`fill_seeded`] makes a tensor's bytes.
+#[derive(Clone, Copy)]
+enum Fill {
+    /// F32 values uniform in `[lo, hi)`.
+    F32 { lo: f32, hi: f32 },
+    /// Q4_K blocks with this `d` and `dmin`, random 6-bit scales and mins
+    /// and random nibbles.
+    Q4k { d: f32, dmin: f32 },
+    /// Q6_K blocks with this `d`, random int8 scales and random 6-bit
+    /// quants.
+    Q6k { d: f32 },
+}
+
+/// SplitMix64 (Steele, Lea, Flood 2014): small, and the same sequence on
+/// every target, so the fixture is bit-identical on host and kernel.
+struct SplitMix64(u64);
+
+impl SplitMix64 {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    /// Uniform in `[0, 1)`, from the top 24 bits.
+    fn unit(&mut self) -> f32 {
+        (self.next() >> 40) as f32 / (1u32 << 24) as f32
+    }
+}
+
+fn fill_seeded(buf: &mut Vec<u8>, fill: Fill, len: usize, seed: u64) {
+    use crate::slm::gguf::{f32_to_f16, Q4_K_BLOCK_SIZE};
+    let mut rng = SplitMix64(seed);
+    let start = buf.len();
+    match fill {
+        Fill::F32 { lo, hi } => {
+            for _ in 0..len / 4 {
+                buf.extend_from_slice(&(lo + (hi - lo) * rng.unit()).to_le_bytes());
+            }
+        }
+        Fill::Q4k { d, dmin } => {
+            for _ in 0..len / Q4_K_BLOCK_SIZE {
+                buf.extend_from_slice(&f32_to_f16(d).to_le_bytes());
+                buf.extend_from_slice(&f32_to_f16(dmin).to_le_bytes());
+                for _ in 0..Q4_K_BLOCK_SIZE - 4 {
+                    buf.push(rng.next() as u8);
+                }
+            }
+        }
+        Fill::Q6k { d } => {
+            // ql[128], qh[64], scales[16] (int8), then d.
+            for _ in 0..len / Q6_K_BLOCK_BYTES {
+                for _ in 0..Q6_K_BLOCK_BYTES - 2 {
+                    buf.push(rng.next() as u8);
+                }
+                buf.extend_from_slice(&f32_to_f16(d).to_le_bytes());
+            }
+        }
+    }
+    // Whole blocks only: the sizes come from quant_row_bytes.
+    debug_assert_eq!(buf.len() - start, len);
+}
+
+/// Q6_K super-block: 256 weights in 210 bytes.
+const Q6_K_BLOCK_BYTES: usize = 210;
+
 /// Every tensor [`crate::slm::gpu_program::ModelDesc::from_slm`] reads, at
-/// the sizes it checks, zero-filled: `(name, type, GGUF dims, data)`.
+/// the sizes it checks, seeded (#1336): `(name, type, GGUF dims, data)`.
 /// GGUF dims are `[k, n]` for a `k`-in, `n`-out weight.
+///
+/// Scales. A Q4_K weight is `d*sc*q - dmin*mn` with `sc`, `mn` in 0..63
+/// and `q` in 0..15; with random bytes its standard deviation is about
+/// `258*d`, and `dmin = 7.5*d` centres it near zero. Layer weights use
+/// `d = 2^-11` (sigma ~0.13), so a 256-wide projection of a unit-RMS row
+/// stays near 2. A Q6_K weight is `d*sc*(q-32)`, sigma about `1370*d`;
+/// `ffn_down` uses `d = 2^-14` (sigma ~0.08). The tied embedding uses
+/// `d = 2^-9` (sigma ~0.5), so the logits (embedding rows dotted with the
+/// final unit-RMS hidden row) spread with sigma ~8 and the top two are
+/// rarely close. Norm weights are in [0.5, 1.5), biases in [-0.1, 0.1).
 fn program_tensors(
     specs: &mut Vec<(String, u32, Vec<u64>, Payload)>,
     vocab: u64,
@@ -1453,14 +1553,28 @@ fn program_tensors(
     let inter = dims.feed_forward as u64;
     let head_dim = hidden / dims.head_count as u64;
     let nkv = head_dim.checked_mul(p.head_count_kv as u64)?;
-    let f32s = |n: u64| -> Option<Payload> { Some(Payload::Zeros(usize::try_from(n.checked_mul(4)?).ok()?)) };
-    let quant = |t: GgmlType, k: u64, n: u64| -> Option<Payload> {
+    const NORM: Fill = Fill::F32 { lo: 0.5, hi: 1.5 };
+    const BIAS: Fill = Fill::F32 { lo: -0.1, hi: 0.1 };
+    const LAYER: Fill = Fill::Q4k { d: 1.0 / 2048.0, dmin: 7.5 / 2048.0 };
+    const EMBED: Fill = Fill::Q4k { d: 1.0 / 512.0, dmin: 7.5 / 512.0 };
+    const DOWN: Fill = Fill::Q6k { d: 1.0 / 16384.0 };
+    // Each tensor its own stream: seed and index through SplitMix64's mix.
+    let seed_of = |i: usize| SplitMix64(p.seed ^ (i as u64).wrapping_mul(0xD1B5_4A32_D192_ED03)).next();
+    let f32s = |n: u64, fill: Fill, i: usize| -> Option<Payload> {
+        Some(Payload::Seeded { fill, len: usize::try_from(n.checked_mul(4)?).ok()?, seed: seed_of(i) })
+    };
+    let quant = |t: GgmlType, k: u64, n: u64, fill: Fill, i: usize| -> Option<Payload> {
         let row = quant_row_bytes(t, usize::try_from(k).ok()?)?;
-        Some(Payload::Zeros(row.checked_mul(usize::try_from(n).ok()?)?))
+        Some(Payload::Seeded { fill, len: row.checked_mul(usize::try_from(n).ok()?)?, seed: seed_of(i) })
     };
     let mut push = |name: String, t: GgmlType, d: Vec<u64>, data: Payload| specs.push((name, t.0, d, data));
-    push(String::from("output_norm.weight"), GgmlType::F32, alloc::vec![hidden], f32s(hidden)?);
-    push(String::from("token_embd.weight"), GgmlType::Q4_K, alloc::vec![hidden, vocab], quant(GgmlType::Q4_K, hidden, vocab)?);
+    let mut i = 0usize;
+    let mut next = || {
+        i += 1;
+        i
+    };
+    push(String::from("output_norm.weight"), GgmlType::F32, alloc::vec![hidden], f32s(hidden, NORM, next())?);
+    push(String::from("token_embd.weight"), GgmlType::Q4_K, alloc::vec![hidden, vocab], quant(GgmlType::Q4_K, hidden, vocab, EMBED, next())?);
     for l in 0..dims.block_count {
         let blk = |s: &str| {
             let mut n = String::from("blk.");
@@ -1469,16 +1583,16 @@ fn program_tensors(
             n.push_str(s);
             n
         };
-        push(blk("attn_norm.weight"), GgmlType::F32, alloc::vec![hidden], f32s(hidden)?);
-        push(blk("ffn_norm.weight"), GgmlType::F32, alloc::vec![hidden], f32s(hidden)?);
+        push(blk("attn_norm.weight"), GgmlType::F32, alloc::vec![hidden], f32s(hidden, NORM, next())?);
+        push(blk("ffn_norm.weight"), GgmlType::F32, alloc::vec![hidden], f32s(hidden, NORM, next())?);
         for (w, b, n) in [("attn_q.weight", "attn_q.bias", hidden), ("attn_k.weight", "attn_k.bias", nkv), ("attn_v.weight", "attn_v.bias", nkv)] {
-            push(blk(w), GgmlType::Q4_K, alloc::vec![hidden, n], quant(GgmlType::Q4_K, hidden, n)?);
-            push(blk(b), GgmlType::F32, alloc::vec![n], f32s(n)?);
+            push(blk(w), GgmlType::Q4_K, alloc::vec![hidden, n], quant(GgmlType::Q4_K, hidden, n, LAYER, next())?);
+            push(blk(b), GgmlType::F32, alloc::vec![n], f32s(n, BIAS, next())?);
         }
-        push(blk("attn_output.weight"), GgmlType::Q4_K, alloc::vec![hidden, hidden], quant(GgmlType::Q4_K, hidden, hidden)?);
-        push(blk("ffn_gate.weight"), GgmlType::Q4_K, alloc::vec![hidden, inter], quant(GgmlType::Q4_K, hidden, inter)?);
-        push(blk("ffn_up.weight"), GgmlType::Q4_K, alloc::vec![hidden, inter], quant(GgmlType::Q4_K, hidden, inter)?);
-        push(blk("ffn_down.weight"), GgmlType::Q6_K, alloc::vec![inter, hidden], quant(GgmlType::Q6_K, inter, hidden)?);
+        push(blk("attn_output.weight"), GgmlType::Q4_K, alloc::vec![hidden, hidden], quant(GgmlType::Q4_K, hidden, hidden, LAYER, next())?);
+        push(blk("ffn_gate.weight"), GgmlType::Q4_K, alloc::vec![hidden, inter], quant(GgmlType::Q4_K, hidden, inter, LAYER, next())?);
+        push(blk("ffn_up.weight"), GgmlType::Q4_K, alloc::vec![hidden, inter], quant(GgmlType::Q4_K, hidden, inter, LAYER, next())?);
+        push(blk("ffn_down.weight"), GgmlType::Q6_K, alloc::vec![inter, hidden], quant(GgmlType::Q6_K, inter, hidden, DOWN, next())?);
     }
     Some(())
 }

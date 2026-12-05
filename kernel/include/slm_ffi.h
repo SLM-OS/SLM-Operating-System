@@ -2083,6 +2083,54 @@ extern int32_t rust_slm_backend_last(uint32_t op);
 extern int32_t rust_slm_backend_last_rc(uint32_t op);
 extern void rust_slm_backend_reset(void);
 
+/* ---------------------------------------------------------------------------
+ * Program-fixture reference check (#1336), runtime/src/slm/fixture_check.rs.
+ *
+ * On the fixture rust_slm_test_load_program_fixture loads: a fixed prompt
+ * and SLM_FIXTURE_STEPS greedy steps on the CPU path (the reference, also
+ * checked against host-pinned tokens), the GPU program (when the boot has
+ * a program backend) and the per-op path. Test-only.
+ * ------------------------------------------------------------------------- */
+#define SLM_FIXTURE_STEPS 8u
+
+#define SLM_FIXTURE_PROG_RAN        0
+#define SLM_FIXTURE_PROG_NO_BACKEND 1
+#define SLM_FIXTURE_PROG_FAILED     2
+
+#define SLM_FIXTURE_FAIL_CPU_REFERENCE (1u << 0)
+#define SLM_FIXTURE_FAIL_CPU_GAP       (1u << 1)
+#define SLM_FIXTURE_FAIL_PROG_LOGITS   (1u << 2)
+#define SLM_FIXTURE_FAIL_PROG_TOKENS   (1u << 3)
+#define SLM_FIXTURE_FAIL_PEROP_LOGITS  (1u << 4)
+#define SLM_FIXTURE_FAIL_PEROP_TOKENS  (1u << 5)
+#define SLM_FIXTURE_FAIL_PROG_EXACT    (1u << 6)  /* GPU program vs exact FP32 */
+#define SLM_FIXTURE_FAIL_PROG_GAP      (1u << 7)  /* CPU gap under 2 * bound */
+
+typedef struct {
+    uint32_t failures;              /* SLM_FIXTURE_FAIL_* of the arms that ran */
+    int32_t program_rc;             /* SLM_FIXTURE_PROG_* */
+    int32_t tolerance_milli;        /* max-abs first-step logit tolerance */
+    int32_t min_gap_milli;          /* CPU top-2 gap floor */
+    int32_t cpu_min_gap_milli;
+    int32_t program_max_abs_micro;  /* -1: arm did not run */
+    int32_t perop_max_abs_micro;
+    uint32_t program_max_abs_at;
+    uint32_t perop_max_abs_at;
+    int32_t program_exact_micro;    /* GPU program vs exact FP32 reference E */
+    int32_t cpu_exact_micro;        /* CPU path vs E */
+    int32_t program_bound_micro;    /* tolerance + cpu_exact: GPU vs CPU bound */
+    uint32_t cpu[SLM_FIXTURE_STEPS];
+    uint32_t program[SLM_FIXTURE_STEPS];
+    uint32_t perop[SLM_FIXTURE_STEPS];
+    int32_t cpu_gap_milli[SLM_FIXTURE_STEPS];
+} SlmFixtureCheckReport;
+_Static_assert(sizeof(SlmFixtureCheckReport) == 176u,
+               "SlmFixtureCheckReport must match runtime FixtureCheckReport");
+
+/* 0 when it ran (verdict in *out), -1 bad argument, -2 the CPU or per-op
+ * arm could not run. */
+extern int32_t rust_slm_fixture_check(uint32_t model, SlmFixtureCheckReport *out);
+
 /* Returned by rust_slm_session_configure for --gpu on without a program. */
 #define SLM_ERR_GPU_PROGRAM  (-16)
 

@@ -484,6 +484,70 @@ static void test_slm_launch_gpu_on_requires_a_program(void)
     TEST_ASSERT_NOT_NULL(strstr(cap.buf, SLM_PROG_WHY_NOT_UEFI));
 }
 
+/*
+ * #1336: the program fixture's weights are seeded and non-zero, so the GPU
+ * program can be checked for the right numbers, not just for being built.
+ * rust_slm_fixture_check runs a fixed prompt and 8 greedy steps on the CPU
+ * path (the reference: the host-pinned tokens, and a top-2 gap above the
+ * floor at every step), the GPU program and the per-op path, and compares
+ * first-step logits (max-abs) and picks. On a Jetson UEFI-direct boot the
+ * GPU program must run and match, and the per-op arm must have run RMSNorm
+ * and GQA on the GPU with no fallback. Elsewhere there is no program
+ * backend (the no-channel state, test_boot_path.h) and the per-op arm runs
+ * on the CPU. Asserted after teardown, like the launch tests above.
+ */
+static void test_slm_launch_fixture_reference_output(void)
+{
+    SLM_PROGRAM_SETUP();
+    SlmFixtureCheckReport r;
+    memset(&r, 0, sizeof(r));
+    rust_slm_backend_reset();
+    int32_t rc = rust_slm_fixture_check(0u, &r);
+    uint64_t rms_gpu = rust_slm_backend_count(SLM_HYBRID_OP_RMSNORM, SLM_HYBRID_GPU);
+    uint64_t gqa_gpu = rust_slm_backend_count(SLM_HYBRID_OP_GQA_ATTN, SLM_HYBRID_GPU);
+    uint64_t rms_all = 0, gqa_all = 0;
+    for (uint32_t o = 0; o < SLM_HYBRID_OUTCOME_COUNT; o++) {
+        rms_all += rust_slm_backend_count(SLM_HYBRID_OP_RMSNORM, o);
+        gqa_all += rust_slm_backend_count(SLM_HYBRID_OP_GQA_ATTN, o);
+    }
+    slm_prompt_teardown();
+    uart_printf("[fixture-check] rc=%ld failures=0x%lx program_rc=%ld "
+                "rmsnorm gpu=%llu/%llu gqa gpu=%llu/%llu\n",
+                (long)rc, (unsigned long)r.failures, (long)r.program_rc,
+                (unsigned long long)rms_gpu, (unsigned long long)rms_all,
+                (unsigned long long)gqa_gpu, (unsigned long long)gqa_all);
+
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_CPU_REFERENCE) == 0u,
+                             "CPU picks differ from the host-pinned reference");
+    TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_CPU_GAP) == 0u,
+                             "CPU top-2 gap under the floor: the fixture is degenerate");
+    TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PEROP_LOGITS) == 0u,
+                             "per-op first-step logits outside the tolerance");
+    TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PEROP_TOKENS) == 0u,
+                             "per-op picks differ from the CPU");
+    TEST_ASSERT_TRUE(rms_all > 0u);
+    TEST_ASSERT_TRUE(gqa_all > 0u);
+    if (boot_expects_cold_channel()) {
+        TEST_ASSERT_EQUAL_INT(SLM_FIXTURE_PROG_RAN, r.program_rc);
+        TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PROG_EXACT) == 0u,
+                                 "GPU program first-step logits over 0.1 from exact FP32");
+        TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PROG_LOGITS) == 0u,
+                                 "GPU program first-step logits outside 0.1 + |E - CPU| of the CPU");
+        TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PROG_GAP) == 0u,
+                                 "CPU gap under twice the GPU-vs-CPU bound");
+        TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PROG_TOKENS) == 0u,
+                                 "GPU program picks differ from the CPU");
+        TEST_ASSERT_TRUE_MESSAGE(rms_gpu == rms_all && gqa_gpu == gqa_all,
+                                 "per-op arm fell back to the CPU");
+    } else {
+        TEST_ASSERT_EQUAL_INT(SLM_FIXTURE_PROG_NO_BACKEND, r.program_rc);
+        TEST_ASSERT_EQUAL_INT(-1, r.program_max_abs_micro);
+        TEST_ASSERT_TRUE(rms_gpu == 0u && gqa_gpu == 0u);
+        TEST_ASSERT_EQUAL_INT(0, r.perop_max_abs_micro);
+    }
+}
+
 /* ---- slm prompt: text and options ---- */
 
 /* The old path split on spaces, cut at SHELL_MAX_ARGS and kept the opening
@@ -1101,6 +1165,7 @@ int test_suite_slm_shell(void)
     RUN_TEST(test_slm_launch_defaults_to_gpu_auto);
     RUN_TEST(test_slm_launch_rejects_bad_gpu_and_threads);
     RUN_TEST(test_slm_launch_gpu_on_requires_a_program);
+    RUN_TEST(test_slm_launch_fixture_reference_output);
     RUN_TEST(test_slm_prompt_long_quoted_text_arrives_whole);
     RUN_TEST(test_slm_prompt_too_many_unquoted_words_is_an_error);
     RUN_TEST(test_slm_prompt_renders_chatml_by_default);
