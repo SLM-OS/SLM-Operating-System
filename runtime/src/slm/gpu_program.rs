@@ -1273,49 +1273,6 @@ impl GpuProgram {
         Ok(())
     }
 
-    /// The exact CPU reference (FP32 dot products, as `slm golden` uses) of
-    /// feeding `tokens` one per step from position 0: the logits after the
-    /// last one. Memory of its own with the arena's layout, so the program's
-    /// arena and KV cache are untouched (#1336).
-    pub fn exact_reference(&self, model: u32, rope_table: &[f32], tokens: &[u32]) -> Result<Vec<f32>, &'static str> {
-        let (weights, weights_len) = crate::slm::registry::with_loaded_slm(model as usize, |slm| {
-            slm.weight_bytes().map(|b| (b.as_ptr() as usize, b.len()))
-        })
-        .flatten()
-        .ok_or("model has no weight bytes")?;
-        let rope_bytes = rope_table.len() * 4;
-        if (self.arena.kv_k - self.arena.rope) < rope_bytes as u64 {
-            return Err("RoPE table does not fit");
-        }
-        let mut data = alloc::vec![0u64; self.arena.data_bytes as usize / 8 + 1];
-        let mut step = alloc::vec![0u64; self.arena.step_bytes as usize / 8 + 1];
-        let mem = reference::Mem {
-            weights_va: self.bases.weights,
-            weights,
-            weights_len,
-            data_va: self.bases.data,
-            data: data.as_mut_ptr() as usize,
-            data_len: self.arena.data_bytes as usize,
-            step_va: self.bases.step,
-            step: step.as_mut_ptr() as usize,
-            step_len: self.arena.step_bytes as usize,
-            exact: true,
-        };
-        // SAFETY: the arena reserves room for the table at `rope`, checked above.
-        unsafe {
-            core::ptr::copy_nonoverlapping(
-                rope_table.as_ptr() as *const u8,
-                (mem.data + self.arena.rope as usize) as *mut u8,
-                rope_bytes,
-            );
-        }
-        let mut out = Vec::new();
-        for (i, &t) in tokens.iter().enumerate() {
-            self.reference_step(&mem, core::slice::from_ref(&t), i, &mut out)?;
-        }
-        Ok(out)
-    }
-
     /// Time per decode step, and with `slm gpu opts ... profile` what each
     /// kernel took in the last one, to the console.
     pub fn print_profile(&self) {

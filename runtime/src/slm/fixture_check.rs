@@ -4,59 +4,60 @@
 //! `build_program_test_fixture` (#1327) is the smallest model a GPU program
 //! can be built from. Its weights are seeded and non-zero, so a program that
 //! computes the wrong numbers gives different logits. On one boot this runs
-//! a fixed prompt and [`FIXTURE_STEPS`] greedy steps three ways:
+//! a fixed prompt and [`FIXTURE_STEPS`] greedy steps four ways:
 //!
-//! - **CPU path** (`OpenPath::Cpu`, every op on this CPU): the reference.
-//!   Its picks must equal [`FIXTURE_CPU_TOKENS`], computed on the host by
-//!   this module's test (provenance there), and its top-2 logit gap must be
-//!   above [`FIXTURE_MIN_GAP`] at every step.
+//! - **CPU path** (`OpenPath::Cpu`). Its picks must equal
+//!   [`FIXTURE_CPU_TOKENS`] (pinned on the host, provenance in this
+//!   module's tests). Precondition: its top-2 logit gap is at least
+//!   [`FIXTURE_MIN_GAP`] at every checked step. Otherwise the fixture is
+//!   degenerate (a pick could flip on rounding alone) and the check fails
+//!   with `FIXTURE_FAIL_DEGENERATE`; it never passes.
+//! - **Naive reference** ([`crate::slm::naive_ref`]): a straight-line FP32
+//!   forward over the loaded model's GGUF bytes, with its own GGUF reader,
+//!   dequantizers, RoPE and attention. It uses nothing of the GPU
+//!   program's plan, arena layout or kernels, nor the CPU path's ops. Its
+//!   first-step logits must be within [`FIXTURE_NAIVE_CPU_BOUND`] of the
+//!   CPU path's, and its picks must equal the CPU path's.
 //! - **GPU program** (`slm launch --gpu on`'s build), only on a boot with a
 //!   program backend (Jetson UEFI-direct; elsewhere the arm reports
-//!   `NoBackend`, the no-channel state). Three checks: its first-step
-//!   logits against the exact FP32 reference E of the same step, its
-//!   first-step logits against the CPU path, and the same picks as the CPU
-//!   path at every step.
-//! - **Per-op path** (`OpenPath::PerOp`, the golden tests' path): first-step
-//!   logits within [`FIXTURE_LOGIT_TOLERANCE`] of the CPU path and the same
-//!   picks. On a UEFI-direct boot RMSNorm and GQA attention run on the
-//!   operator library through the v7 inline dispatcher, whose trailing drain
-//!   (#1345) the GPU program does not use; this arm is what sees that
-//!   dispatcher. Its matmuls are the CPU path's own, so only the two GPU
-//!   ops differ. Elsewhere it is the CPU path and must match exactly.
+//!   `NoBackend`, the no-channel state). [`compare_program`]: first-step
+//!   logits within [`FIXTURE_LOGIT_TOLERANCE`] of the naive reference, and
+//!   the same picks as the naive reference at every step. Second check: the
+//!   same picks as the CPU path.
+//! - **Per-op path** (`OpenPath::PerOp`): first-step logits within
+//!   [`FIXTURE_LOGIT_TOLERANCE`] of the CPU path, and the same picks. On a
+//!   UEFI-direct boot RMSNorm and GQA attention run on the operator library
+//!   through the v7 inline dispatcher. Elsewhere it is the CPU path and must
+//!   match exactly.
 //!
-//! Tolerance. [`FIXTURE_LOGIT_TOLERANCE`] is `GOLDEN_EXACT_TOLERANCE` (0.1),
-//! the bound `slm golden` holds the GPU program to: FP16 activations
-//! against an exact FP32 reference E (`GpuProgram::exact_reference`, dot
-//! products over dequantized weights). It was fixed before any fixture
-//! logit was measured. The CPU path is not E: like llama.cpp it rounds
-//! activations to Q8_K before each Q4_K matmul (`GOLDEN_LLAMA_TOLERANCE`
-//! covers up to 1.43 of that on the tiny golden model), so a correct
-//! program and the CPU path differ by more than 0.1. Measured on the host
-//! (soft backend, where the program equals E): |E - CPU| = 0.18 to 1.48
-//! over 16 seeds. So the GPU program is held to two bounds, neither tuned:
-//! |G - E| <= 0.1 (FP16 vs FP32, the golden standard), and
-//! |G - CPU| <= 0.1 + |E - CPU| (triangle inequality), with |E - CPU|
-//! measured on the CPU on the same boot. Picks can only differ, with every
-//! logit within that bound, where the CPU gap is at most twice the bound,
-//! so a program run also needs every CPU gap above 2 * (0.1 + |E - CPU|)
-//! (`FIXTURE_FAIL_PROG_GAP`); with that met, a differing pick means a
-//! logit outside the bound.
+//! Tolerances, both existing constants fixed before any fixture logit was
+//! measured:
 //!
-//! [`FIXTURE_MIN_GAP`] (0.2, twice the tolerance) is the floor on every
-//! boot, so the fixture is never decided by near-ties even where there is
-//! no program to derive the tighter floor from.
+//! - [`FIXTURE_LOGIT_TOLERANCE`] = `GOLDEN_EXACT_TOLERANCE` (0.1), the bound
+//!   `slm golden` holds the GPU program to against an exact FP32 reference.
+//!   The program keeps activations in FP16; the naive reference keeps them
+//!   in FP32.
+//! - [`FIXTURE_NAIVE_CPU_BOUND`] = `GOLDEN_LLAMA_TOLERANCE` (1.5). The CPU
+//!   path, like llama.cpp, rounds activations to Q8_K before every
+//!   quantized matmul. On the tiny golden model that rounding accounts for
+//!   up to about 1.43, which is what the constant bounds. The value on this
+//!   fixture is printed by `fixture_naive_reference_matches_cpu_path`.
 //!
-//! Seed. `PROGRAM_FIXTURE_SEED` is 0x133a: of the 16 seeds from 0x1336
-//! (`fixture_seed_survey`, ignored test), 3 have every CPU gap above the
-//! program-run floor; 0x133a has the widest margin (min gap 1.287 against
-//! a floor of 0.882) and 7 distinct tokens in its 8 picks.
+//! [`FIXTURE_MIN_GAP`] (0.2, twice the tolerance): with every program logit
+//! within 0.1 of the naive reference, a pick can only differ from the naive
+//! one where the top-2 gap is under 0.2. The floor therefore makes a
+//! differing pick a real failure, not a near-tie.
+//!
+//! Seed. `PROGRAM_FIXTURE_SEED` is 0x133a. Of the 16 seeds from 0x1336
+//! (`fixture_seed_survey`, ignored test), it has the widest CPU top-2 gap
+//! (min 1.287) and 7 distinct tokens in its 8 picks.
 
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::slm::backend_stats::{self, HybridOp, Outcome};
-use crate::slm::gpu_program::GOLDEN_EXACT_TOLERANCE;
+use crate::slm::gpu_program::{GOLDEN_EXACT_TOLERANCE, GOLDEN_LLAMA_TOLERANCE};
 use crate::slm::output_check::{greedy_program, greedy_session, ProgramError};
 use crate::slm::session::OpenPath;
 
@@ -65,9 +66,12 @@ pub const FIXTURE_STEPS: usize = 8;
 /// The prompt, as token ids: the fixture's ids below 128 are the ASCII
 /// bytes, so this is "Hi!".
 pub const FIXTURE_PROMPT: [u32; 3] = [b'H' as u32, b'i' as u32, b'!' as u32];
-/// Max-abs first-step logit bound: GPU program vs E, per-op vs CPU path,
-/// and the fixed part of GPU program vs CPU path (module docs).
+/// Max-abs first-step logit bound: GPU program vs the naive reference, and
+/// per-op vs the CPU path (module docs).
 pub const FIXTURE_LOGIT_TOLERANCE: f32 = GOLDEN_EXACT_TOLERANCE;
+/// Max-abs first-step logit bound, naive reference vs the CPU path: the CPU
+/// path's Q8_K activation rounding (module docs).
+pub const FIXTURE_NAIVE_CPU_BOUND: f32 = GOLDEN_LLAMA_TOLERANCE;
 /// Smallest CPU top-2 gap allowed at a checked step (module docs).
 pub const FIXTURE_MIN_GAP: f32 = 2.0 * FIXTURE_LOGIT_TOLERANCE;
 /// The CPU path's picks for [`FIXTURE_PROMPT`] on the fixture built with
@@ -85,13 +89,21 @@ pub const FIXTURE_PROG_FAILED: i32 = 2;
 
 /// Failure bits in [`FixtureCheckReport::failures`].
 pub const FIXTURE_FAIL_CPU_REFERENCE: u32 = 1 << 0;
-pub const FIXTURE_FAIL_CPU_GAP: u32 = 1 << 1;
+/// A CPU top-2 gap under [`FIXTURE_MIN_GAP`]: the fixture is degenerate.
+pub const FIXTURE_FAIL_DEGENERATE: u32 = 1 << 1;
+/// GPU program first-step logits over the tolerance from the naive reference.
 pub const FIXTURE_FAIL_PROG_LOGITS: u32 = 1 << 2;
+/// GPU program picks differ from the naive reference's.
 pub const FIXTURE_FAIL_PROG_TOKENS: u32 = 1 << 3;
 pub const FIXTURE_FAIL_PEROP_LOGITS: u32 = 1 << 4;
 pub const FIXTURE_FAIL_PEROP_TOKENS: u32 = 1 << 5;
-pub const FIXTURE_FAIL_PROG_EXACT: u32 = 1 << 6;
-pub const FIXTURE_FAIL_PROG_GAP: u32 = 1 << 7;
+/// GPU program picks differ from the CPU path's.
+pub const FIXTURE_FAIL_PROG_CPU_TOKENS: u32 = 1 << 6;
+/// Naive reference vs CPU path: logits over [`FIXTURE_NAIVE_CPU_BOUND`] or
+/// different picks.
+pub const FIXTURE_FAIL_NAIVE_VS_CPU: u32 = 1 << 7;
+/// The naive reference could not run.
+pub const FIXTURE_FAIL_NAIVE_RUN: u32 = 1 << 8;
 
 /// Mirrored by `SlmFixtureCheckReport` in kernel/include/slm_ffi.h.
 #[repr(C)]
@@ -105,20 +117,18 @@ pub struct FixtureCheckReport {
     pub min_gap_milli: i32,
     /// Smallest CPU top-2 gap over the checked steps, thousandths.
     pub cpu_min_gap_milli: i32,
-    /// Max-abs first-step logit difference to the CPU, millionths
-    /// (i32::MAX for a non-finite logit, -1 when the arm did not run).
+    /// GPU program vs the naive reference: max-abs first-step logit
+    /// difference in millionths (i32::MAX for a non-finite logit, -1 when
+    /// the arm did not run), and its vocab index.
     pub program_max_abs_micro: i32,
-    pub perop_max_abs_micro: i32,
-    /// Vocab index of each max-abs difference.
     pub program_max_abs_at: u32,
+    /// Naive reference vs the CPU path, millionths (-1: did not run), and
+    /// its bound in thousandths.
+    pub naive_cpu_max_abs_micro: i32,
+    pub naive_cpu_bound_milli: i32,
+    /// Per-op path vs the CPU path, millionths, and its vocab index.
+    pub perop_max_abs_micro: i32,
     pub perop_max_abs_at: u32,
-    /// GPU program vs the exact FP32 reference E, first step, millionths.
-    pub program_exact_micro: i32,
-    /// CPU path vs E, first step, millionths: what the CPU path's own
-    /// rounding (Q8_K activations, FP16 rows) contributes.
-    pub cpu_exact_micro: i32,
-    /// The GPU-vs-CPU bound this boot: tolerance + cpu_exact, millionths.
-    pub program_bound_micro: i32,
     /// The per-op arm's own RMSNorm and GQA calls, and how many ran on the
     /// GPU (`slm::backend_stats`, reset just before that arm; the CPU arm's
     /// calls are recorded as `path` and are not in these).
@@ -127,17 +137,21 @@ pub struct FixtureCheckReport {
     pub perop_gqa_gpu: u32,
     pub perop_gqa_calls: u32,
     pub cpu: [u32; FIXTURE_STEPS],
+    pub naive: [u32; FIXTURE_STEPS],
     pub program: [u32; FIXTURE_STEPS],
     pub perop: [u32; FIXTURE_STEPS],
     pub cpu_gap_milli: [i32; FIXTURE_STEPS],
 }
 
 // The C mirror in kernel/include/slm_ffi.h static-asserts the same size.
-const _: () = assert!(core::mem::size_of::<FixtureCheckReport>() == 192);
+const _: () = assert!(core::mem::size_of::<FixtureCheckReport>() == 220);
 
-/// Max-abs difference of two rows and where it is; a non-finite value on
-/// either side counts as infinite.
+/// Max-abs difference of two rows and where it is. A non-finite value on
+/// either side counts as infinite, and so do rows of different lengths.
 pub fn max_abs_diff(a: &[f32], b: &[f32]) -> (f32, usize) {
+    if a.len() != b.len() {
+        return (f32::INFINITY, a.len().min(b.len()));
+    }
     let mut worst = (0.0f32, 0usize);
     for (i, (x, y)) in a.iter().zip(b).enumerate() {
         let d = if x.is_finite() && y.is_finite() { (x - y).abs() } else { f32::INFINITY };
@@ -145,35 +159,67 @@ pub fn max_abs_diff(a: &[f32], b: &[f32]) -> (f32, usize) {
             worst = (d, i);
         }
     }
-    if a.len() != b.len() {
-        return (f32::INFINITY, a.len().min(b.len()));
-    }
     worst
+}
+
+/// The fixture is degenerate when any checked CPU top-2 gap is under
+/// [`FIXTURE_MIN_GAP`] (or is not a number).
+pub fn fixture_degenerate(gaps: &[f32]) -> bool {
+    gaps.iter().any(|g| !(*g >= FIXTURE_MIN_GAP))
+}
+
+/// The GPU program's verdict. `FIXTURE_FAIL_PROG_LOGITS` when its
+/// first-step logits are more than [`FIXTURE_LOGIT_TOLERANCE`] from the
+/// naive reference's (or either row is empty or of another length);
+/// `FIXTURE_FAIL_PROG_TOKENS` when any pick differs from the naive
+/// reference's; `FIXTURE_FAIL_PROG_CPU_TOKENS` when any differs from the
+/// CPU path's. Also returns the max-abs difference and its index.
+pub fn compare_program(
+    prog_first: &[f32],
+    naive_first: &[f32],
+    prog: &[u32],
+    naive: &[u32],
+    cpu: &[u32],
+) -> (u32, f32, usize) {
+    let mut f = 0u32;
+    let (d, at) = max_abs_diff(prog_first, naive_first);
+    if prog_first.is_empty() || !(d <= FIXTURE_LOGIT_TOLERANCE) {
+        f |= FIXTURE_FAIL_PROG_LOGITS;
+    }
+    if prog != naive {
+        f |= FIXTURE_FAIL_PROG_TOKENS;
+    }
+    if prog != cpu {
+        f |= FIXTURE_FAIL_PROG_CPU_TOKENS;
+    }
+    (f, d, at)
 }
 
 fn scaled(x: f32, by: f32) -> i32 {
     if x.is_finite() && (x * by) < i32::MAX as f32 { (x * by) as i32 } else { i32::MAX }
 }
 
-fn ids(picks: &[u32]) -> String {
-    let v: Vec<String> = picks.iter().map(|t| format!("{t}")).collect();
+fn list<T: core::fmt::Display>(v: &[T]) -> String {
+    let v: Vec<String> = v.iter().map(|t| format!("{t}")).collect();
     v.join(" ")
 }
 
-/// Run the three arms on `model` (the program fixture). `Err` only when the
-/// CPU or per-op arm could not run at all; a GPU program that could not be
-/// built or run is reported in `program_rc`.
+/// Run the four arms on `model` (the program fixture). `Err` only when the
+/// CPU or per-op arm could not run at all. A GPU program that could not be
+/// built or run is reported in `program_rc`; a naive reference that could
+/// not run, as `FIXTURE_FAIL_NAIVE_RUN`.
 pub fn fixture_check_run(model: u32, rep: &mut FixtureCheckReport) -> Result<(), &'static str> {
     *rep = FixtureCheckReport {
         tolerance_milli: scaled(FIXTURE_LOGIT_TOLERANCE, 1000.0),
         min_gap_milli: scaled(FIXTURE_MIN_GAP, 1000.0),
+        naive_cpu_bound_milli: scaled(FIXTURE_NAIVE_CPU_BOUND, 1000.0),
         program_max_abs_micro: -1,
+        naive_cpu_max_abs_micro: -1,
         perop_max_abs_micro: -1,
-        program_exact_micro: -1,
-        cpu_exact_micro: -1,
-        program_bound_micro: -1,
         ..Default::default()
     };
+
+    // CPU path, and the gap precondition.
     let mut gaps = [0.0f32; FIXTURE_STEPS];
     let mut cpu_first = Vec::new();
     greedy_session(model, FIXTURE_CTX, OpenPath::Cpu, &FIXTURE_PROMPT, &mut rep.cpu, &mut gaps, Some(&mut cpu_first))?;
@@ -186,40 +232,43 @@ pub fn fixture_check_run(model: u32, rep: &mut FixtureCheckReport) -> Result<(),
     if rep.cpu != FIXTURE_CPU_TOKENS {
         rep.failures |= FIXTURE_FAIL_CPU_REFERENCE;
     }
-    if !(min_gap > FIXTURE_MIN_GAP) {
-        rep.failures |= FIXTURE_FAIL_CPU_GAP;
+    if fixture_degenerate(&gaps) {
+        rep.failures |= FIXTURE_FAIL_DEGENERATE;
     }
 
+    // Naive reference, over a copy of the loaded model's GGUF bytes (the
+    // registry keeps the whole file), taken under the registry lock and
+    // run without it.
+    let mut naive_first = Vec::new();
+    let mut naive_gaps = [0.0f32; FIXTURE_STEPS];
+    let gguf = crate::slm::registry::with_loaded_slm(model as usize, |slm| slm.weight_bytes().map(|b| b.to_vec())).flatten();
+    let naive = match gguf {
+        Some(bytes) => crate::slm::naive_ref::greedy(&bytes, &FIXTURE_PROMPT, &mut rep.naive, &mut naive_gaps, &mut naive_first),
+        None => Err("model has no bytes"),
+    };
+    match naive {
+        Ok(()) => {
+            let (d, _) = max_abs_diff(&naive_first, &cpu_first);
+            rep.naive_cpu_max_abs_micro = scaled(d, 1.0e6);
+            if !(d <= FIXTURE_NAIVE_CPU_BOUND) || rep.naive != rep.cpu {
+                rep.failures |= FIXTURE_FAIL_NAIVE_VS_CPU;
+            }
+        }
+        Err(why) => {
+            rep.failures |= FIXTURE_FAIL_NAIVE_RUN;
+            crate::kernel_ffi::print(format!("[fixture-check] naive reference: {why}\n\0").as_bytes());
+        }
+    }
+
+    // GPU program, against the naive reference (and the CPU path's picks).
     let mut first = Vec::new();
-    let mut exact = Vec::new();
-    match greedy_program(model, FIXTURE_CTX, &FIXTURE_PROMPT, &mut rep.program, Some(&mut first), Some(&mut exact)) {
+    match greedy_program(model, FIXTURE_CTX, &FIXTURE_PROMPT, &mut rep.program, Some(&mut first)) {
         Ok(_) => {
             rep.program_rc = FIXTURE_PROG_RAN;
-            // FP16 vs FP32: the program against E, held to the tolerance.
-            let (ge, _) = max_abs_diff(&first, &exact);
-            rep.program_exact_micro = scaled(ge, 1.0e6);
-            if !(ge <= FIXTURE_LOGIT_TOLERANCE) {
-                rep.failures |= FIXTURE_FAIL_PROG_EXACT;
-            }
-            // Against the independent CPU path: |G-C| <= |G-E| + |E-C|.
-            let (ec, _) = max_abs_diff(&exact, &cpu_first);
-            let bound = FIXTURE_LOGIT_TOLERANCE + ec;
-            rep.cpu_exact_micro = scaled(ec, 1.0e6);
-            rep.program_bound_micro = scaled(bound, 1.0e6);
-            let (d, at) = max_abs_diff(&first, &cpu_first);
+            let (f, d, at) = compare_program(&first, &naive_first, &rep.program, &rep.naive, &rep.cpu);
+            rep.failures |= f;
             rep.program_max_abs_micro = scaled(d, 1.0e6);
             rep.program_max_abs_at = at as u32;
-            if !(d <= bound) {
-                rep.failures |= FIXTURE_FAIL_PROG_LOGITS;
-            }
-            // Picks can only differ, with every logit within the bound,
-            // where the CPU gap is at most twice it.
-            if !(min_gap > 2.0 * bound) {
-                rep.failures |= FIXTURE_FAIL_PROG_GAP;
-            }
-            if rep.program != rep.cpu {
-                rep.failures |= FIXTURE_FAIL_PROG_TOKENS;
-            }
         }
         Err(ProgramError::NoBackend) => rep.program_rc = FIXTURE_PROG_NO_BACKEND,
         Err(ProgramError::Failed(why)) => {
@@ -228,6 +277,7 @@ pub fn fixture_check_run(model: u32, rep: &mut FixtureCheckReport) -> Result<(),
         }
     }
 
+    // Per-op path, against the CPU path.
     let mut perop_gaps = [0.0f32; FIXTURE_STEPS];
     backend_stats::reset();
     greedy_session(model, FIXTURE_CTX, OpenPath::PerOp, &FIXTURE_PROMPT, &mut rep.perop, &mut perop_gaps, Some(&mut first))?;
@@ -247,14 +297,20 @@ pub fn fixture_check_run(model: u32, rep: &mut FixtureCheckReport) -> Result<(),
     }
 
     // After every arm, so nothing prints while a GPU step runs.
+    let degenerate = if rep.failures & FIXTURE_FAIL_DEGENERATE != 0 {
+        "[fixture-check] FAIL: fixture degenerate (a CPU top-2 gap is under the floor)\n"
+    } else {
+        ""
+    };
     let line = format!(
-        "[fixture-check] cpu [{}] min gap {} milli (min {}); reference [{}]\n\
-         [fixture-check] program rc {} [{}] vs cpu {} micro at {} (bound {} = tol {} milli + cpu-vs-exact {}); vs exact {} micro\n\
+        "{degenerate}[fixture-check] cpu [{}] gaps [{}] milli (floor {}); reference [{}]\n\
+         [fixture-check] naive [{}] vs cpu {} micro (bound {} milli)\n\
+         [fixture-check] program rc {} [{}] vs naive {} micro at {} (tol {} milli)\n\
          [fixture-check] per-op [{}] max|dlogit| {} micro at {}; failures 0x{:x}\n\0",
-        ids(&rep.cpu), rep.cpu_min_gap_milli, rep.min_gap_milli, ids(&FIXTURE_CPU_TOKENS),
-        rep.program_rc, ids(&rep.program), rep.program_max_abs_micro, rep.program_max_abs_at,
-        rep.program_bound_micro, rep.tolerance_milli, rep.cpu_exact_micro, rep.program_exact_micro,
-        ids(&rep.perop), rep.perop_max_abs_micro, rep.perop_max_abs_at, rep.failures,
+        list(&rep.cpu), list(&rep.cpu_gap_milli), rep.min_gap_milli, list(&FIXTURE_CPU_TOKENS),
+        list(&rep.naive), rep.naive_cpu_max_abs_micro, rep.naive_cpu_bound_milli,
+        rep.program_rc, list(&rep.program), rep.program_max_abs_micro, rep.program_max_abs_at, rep.tolerance_milli,
+        list(&rep.perop), rep.perop_max_abs_micro, rep.perop_max_abs_at, rep.failures,
     );
     crate::kernel_ffi::print(line.as_bytes());
     Ok(())
@@ -266,22 +322,35 @@ mod tests {
     use crate::slm::gpu_program::soft;
     use crate::slm::registry::{self, ensure_mm_initialized_for_tests, load_slm, reset_for_tests};
 
-    fn load_fixture() -> u32 {
-        ensure_mm_initialized_for_tests();
-        reset_for_tests();
+    fn fixture_bytes() -> Vec<u8> {
         let mut buf = alloc::vec![0u8; registry::PROGRAM_FIXTURE_MAX_BYTES];
         let n = registry::build_program_test_fixture(&mut buf).unwrap();
-        load_slm(b"prog", &buf[..n]).unwrap() as u32
+        buf.truncate(n);
+        buf
+    }
+
+    fn load(bytes: &[u8]) -> u32 {
+        ensure_mm_initialized_for_tests();
+        reset_for_tests();
+        load_slm(b"prog", bytes).unwrap() as u32
+    }
+
+    fn naive_of(bytes: &[u8]) -> ([u32; FIXTURE_STEPS], [f32; FIXTURE_STEPS], Vec<f32>) {
+        let mut picks = [0u32; FIXTURE_STEPS];
+        let mut gaps = [0.0f32; FIXTURE_STEPS];
+        let mut first = Vec::new();
+        crate::slm::naive_ref::greedy(bytes, &FIXTURE_PROMPT, &mut picks, &mut gaps, &mut first).unwrap();
+        (picks, gaps, first)
     }
 
     /// Provenance of [`FIXTURE_CPU_TOKENS`]: the CPU path on the host
     /// (x86-64, scalar kernels). Prints what it computed, so a seed change
-    /// shows the new constant. Also: the fixture is not degenerate (every
-    /// gap above the floor) and the picks are not all one token.
+    /// shows the new constant. Also: the fixture is not degenerate and the
+    /// picks are not all one token.
     #[test]
     fn fixture_cpu_reference_is_pinned() {
         soft::reset_knobs();
-        let model = load_fixture();
+        let model = load(&fixture_bytes());
         let mut picks = [0u32; FIXTURE_STEPS];
         let mut gaps = [0.0f32; FIXTURE_STEPS];
         let mut first = Vec::new();
@@ -289,31 +358,54 @@ mod tests {
         let max_logit = first.iter().fold(0.0f32, |m, x| m.max(x.abs()));
         std::println!("fixture CPU picks {picks:?} gaps {gaps:?} max|logit| {max_logit}");
         assert_eq!(picks, FIXTURE_CPU_TOKENS, "regenerate FIXTURE_CPU_TOKENS");
-        for (i, g) in gaps.iter().enumerate() {
-            assert!(*g > FIXTURE_MIN_GAP, "step {i}: gap {g} at or under {FIXTURE_MIN_GAP}");
-        }
+        assert!(!fixture_degenerate(&gaps), "gaps {gaps:?}");
         assert!(picks.iter().any(|&p| p != picks[0]), "a degenerate fixture repeats one token");
         assert!(first.iter().any(|&x| x != 0.0));
         reset_for_tests();
     }
 
-    /// The whole check on the host: the soft backend runs the program's ops
+    /// The naive reference against the CPU path on the host: same 8 picks,
+    /// first-step logits within the Q8_K bound (`GOLDEN_LLAMA_TOLERANCE`).
+    /// Prints the measured difference and the naive reference's gaps.
+    #[test]
+    fn fixture_naive_reference_matches_cpu_path() {
+        soft::reset_knobs();
+        let bytes = fixture_bytes();
+        let model = load(&bytes);
+        let mut picks = [0u32; FIXTURE_STEPS];
+        let mut gaps = [0.0f32; FIXTURE_STEPS];
+        let mut cpu_first = Vec::new();
+        greedy_session(model, FIXTURE_CTX, OpenPath::Cpu, &FIXTURE_PROMPT, &mut picks, &mut gaps, Some(&mut cpu_first)).unwrap();
+        let (naive, naive_gaps, naive_first) = naive_of(&bytes);
+        let (d, at) = max_abs_diff(&naive_first, &cpu_first);
+        std::println!("naive picks {naive:?} gaps {naive_gaps:?}; naive vs cpu max-abs {d} at {at} (bound {FIXTURE_NAIVE_CPU_BOUND})");
+        assert_eq!(naive, picks);
+        assert_eq!(naive, FIXTURE_CPU_TOKENS);
+        assert!(d <= FIXTURE_NAIVE_CPU_BOUND, "naive vs cpu {d}");
+        // Not trivially equal: the CPU path rounds activations, this does not.
+        assert!(d > 0.0);
+        reset_for_tests();
+    }
+
+    /// The whole check on the host. The soft backend runs the program's ops
     /// on CPU kernels with FP16 arena storage, so this measures how far a
-    /// correct program's FP16 intermediates move the logits. Printed, and
-    /// held to the same tolerance the kernel suite uses.
+    /// correct program's FP16 intermediates move the logits from the naive
+    /// FP32 reference. Printed, and held to the same tolerance the kernel
+    /// suite uses.
     #[test]
     fn fixture_check_passes_on_the_soft_program() {
         soft::reset_knobs();
-        let model = load_fixture();
+        let model = load(&fixture_bytes());
         let mut r = FixtureCheckReport::default();
         fixture_check_run(model, &mut r).unwrap();
         std::println!(
-            "soft program vs cpu {} micro at {} (bound {}), vs exact {} micro, cpu vs exact {} micro, per-op {} micro, cpu min gap {} milli",
-            r.program_max_abs_micro, r.program_max_abs_at, r.program_bound_micro, r.program_exact_micro,
-            r.cpu_exact_micro, r.perop_max_abs_micro, r.cpu_min_gap_milli
+            "soft program vs naive {} micro at {}, naive vs cpu {} micro, per-op {} micro, cpu gaps {:?} milli",
+            r.program_max_abs_micro, r.program_max_abs_at, r.naive_cpu_max_abs_micro, r.perop_max_abs_micro, r.cpu_gap_milli
         );
         assert_eq!(r.program_rc, FIXTURE_PROG_RAN);
         assert_eq!(r.failures, 0, "failures 0x{:x}", r.failures);
+        assert_eq!(r.naive, FIXTURE_CPU_TOKENS);
+        assert_eq!(r.program, FIXTURE_CPU_TOKENS);
         // Host per-op runs on the CPU kernels: exactly the CPU path.
         assert_eq!(r.perop_max_abs_micro, 0);
         // The per-op counts are the per-op arm's own: 3 prompt + 7 decode
@@ -324,17 +416,14 @@ mod tests {
         reset_for_tests();
     }
 
-    /// The check can fail: a corrupted weight (one Q4_K block's scale) moves
-    /// the CPU reference off the pinned tokens or logits.
+    /// The check can fail: a corrupted weight (one Q4_K block's scale per
+    /// embedding row) moves the CPU reference off the pinned tokens.
     #[test]
     fn fixture_check_fails_on_a_corrupted_weight() {
         soft::reset_knobs();
-        ensure_mm_initialized_for_tests();
-        reset_for_tests();
-        let mut buf = alloc::vec![0u8; registry::PROGRAM_FIXTURE_MAX_BYTES];
-        let n = registry::build_program_test_fixture(&mut buf).unwrap();
+        let mut buf = fixture_bytes();
         let at = {
-            let g = crate::slm::gguf::Gguf::parse(&buf[..n]).unwrap();
+            let g = crate::slm::gguf::Gguf::parse(&buf).unwrap();
             let t = g.tensor("token_embd.weight").unwrap();
             g.tensor_data_start() + t.offset as usize
         };
@@ -343,16 +432,82 @@ mod tests {
         for r in 0..registry::PROGRAM_FIXTURE_VOCAB {
             buf[at + r * row..at + r * row + 2].copy_from_slice(&crate::slm::gguf::f32_to_f16(1.0).to_le_bytes());
         }
-        let model = load_slm(b"prog", &buf[..n]).unwrap() as u32;
+        let model = load(&buf);
         let mut r = FixtureCheckReport::default();
         fixture_check_run(model, &mut r).unwrap();
         assert_ne!(r.failures & FIXTURE_FAIL_CPU_REFERENCE, 0);
         reset_for_tests();
     }
 
+    /// A degenerate fixture fails as such: with every weight zeroed every
+    /// logit is equal, every gap is 0, and the check reports
+    /// `FIXTURE_FAIL_DEGENERATE` instead of passing on agreeing picks.
+    #[test]
+    fn fixture_check_fails_degenerate_on_a_zero_model() {
+        soft::reset_knobs();
+        let mut buf = fixture_bytes();
+        let start = crate::slm::gguf::Gguf::parse(&buf).unwrap().tensor_data_start();
+        for b in &mut buf[start..] {
+            *b = 0;
+        }
+        let model = load(&buf);
+        let mut r = FixtureCheckReport::default();
+        fixture_check_run(model, &mut r).unwrap();
+        assert_ne!(r.failures & FIXTURE_FAIL_DEGENERATE, 0, "failures 0x{:x}", r.failures);
+        assert_eq!(r.cpu_min_gap_milli, 0);
+        reset_for_tests();
+    }
+
+    /// Comparator self-test, logits: the fixture's own naive first-step
+    /// logits as the program's, with one logit off by 0.2 (and, separately,
+    /// every logit off by 0.2), must fail; unchanged, must pass.
+    #[test]
+    fn comparator_fails_on_logits_off_by_0_2() {
+        let (naive, _, first) = naive_of(&fixture_bytes());
+        let (f, d, _) = compare_program(&first, &first, &naive, &naive, &naive);
+        assert_eq!((f, d), (0, 0.0));
+        let mut one = first.clone();
+        one[17] += 0.2;
+        let (f, d, at) = compare_program(&one, &first, &naive, &naive, &naive);
+        assert_eq!(f, FIXTURE_FAIL_PROG_LOGITS, "d {d}");
+        assert_eq!(at, 17);
+        let all: Vec<f32> = first.iter().map(|x| x - 0.2).collect();
+        let (f, _, _) = compare_program(&all, &first, &naive, &naive, &naive);
+        assert_eq!(f, FIXTURE_FAIL_PROG_LOGITS);
+        // Within the tolerance passes.
+        let mut near = first.clone();
+        near[17] += 0.09;
+        assert_eq!(compare_program(&near, &first, &naive, &naive, &naive).0, 0);
+        // A missing or short row fails.
+        assert_eq!(compare_program(&[], &first, &naive, &naive, &naive).0, FIXTURE_FAIL_PROG_LOGITS);
+        assert_eq!(compare_program(&first[1..], &first, &naive, &naive, &naive).0, FIXTURE_FAIL_PROG_LOGITS);
+    }
+
+    /// Comparator self-test, tokens: a sequence that differs from the
+    /// reference only at step 5 must fail, against the naive reference and
+    /// against the CPU path.
+    #[test]
+    fn comparator_fails_on_tokens_differing_at_step_5() {
+        let (naive, _, first) = naive_of(&fixture_bytes());
+        let mut prog = naive;
+        prog[5] = (prog[5] + 1) % registry::PROGRAM_FIXTURE_VOCAB as u32;
+        let (f, _, _) = compare_program(&first, &first, &prog, &naive, &naive);
+        assert_eq!(f, FIXTURE_FAIL_PROG_TOKENS | FIXTURE_FAIL_PROG_CPU_TOKENS);
+        // Differing from the CPU path alone is caught by the second check.
+        let (f, _, _) = compare_program(&first, &first, &naive, &naive, &prog);
+        assert_eq!(f, FIXTURE_FAIL_PROG_CPU_TOKENS);
+    }
+
+    #[test]
+    fn degenerate_gap_floor_is_inclusive() {
+        assert!(!fixture_degenerate(&[1.0, 0.2, 3.0]));
+        assert!(fixture_degenerate(&[1.0, 0.19, 3.0]));
+        assert!(fixture_degenerate(&[1.0, f32::NAN]));
+        assert!(!fixture_degenerate(&[]));
+    }
+
     /// How `PROGRAM_FIXTURE_SEED` was picked: for each of 16 seeds from
-    /// 0x1336, the CPU min gap and the gap floor a program run needs,
-    /// 2 * (tolerance + |E - C|). Run by hand:
+    /// 0x1336, the CPU picks and min top-2 gap. Run by hand:
     /// `cargo test ... fixture_seed_survey -- --ignored --nocapture`.
     #[test]
     #[ignore]
@@ -366,11 +521,7 @@ mod tests {
             let model = load_slm(b"prog", &buf[..n]).unwrap() as u32;
             let mut r = FixtureCheckReport::default();
             fixture_check_run(model, &mut r).unwrap();
-            let floor = 2 * r.program_bound_micro / 1000;
-            std::println!(
-                "seed {seed:#x}: cpu {:?} min gap {} milli, floor {} milli, ratio {:.2}",
-                r.cpu, r.cpu_min_gap_milli, floor, r.cpu_min_gap_milli as f32 / floor as f32
-            );
+            std::println!("seed {seed:#x}: cpu {:?} min gap {} milli", r.cpu, r.cpu_min_gap_milli);
         }
         reset_for_tests();
     }
@@ -383,9 +534,10 @@ mod tests {
     }
 
     #[test]
-    fn gap_floor_is_twice_the_tolerance() {
+    fn tolerances_are_the_golden_constants() {
         assert_eq!(FIXTURE_LOGIT_TOLERANCE, 0.1);
         assert_eq!(FIXTURE_MIN_GAP, 0.2);
+        assert_eq!(FIXTURE_NAIVE_CPU_BOUND, 1.5);
     }
 }
 

@@ -1039,23 +1039,38 @@ Source: `runtime/src/slm/output_check.rs`, `kernel/src/slm_shell.c`
 The `slm launch` tests load `build_program_test_fixture` (#1327), whose
 weights are seeded and non-zero (seed `PROGRAM_FIXTURE_SEED`, generated, no
 file committed, 0.29 MB). `test_slm_launch_fixture_reference_output` runs the
-prompt `Hi!` and 8 greedy steps on the CPU path, the GPU program and the
-per-op path on one boot and prints:
+prompt `Hi!` and 8 greedy steps four ways on one boot and prints:
 
 ```
-[fixture-check] cpu [80 80 214 67 37 0 86 224] min gap 1287 milli (min 200); reference [...]
-[fixture-check] program rc 0 [...] vs cpu <d> micro at <i> (bound <b> = tol 100 milli + cpu-vs-exact <e>); vs exact <x> micro
+[fixture-check] cpu [80 80 214 67 37 0 86 224] gaps [<8 values>] milli (floor 200); reference [...]
+[fixture-check] naive [...] vs cpu <n> micro (bound 1500 milli)
+[fixture-check] program rc 0 [...] vs naive <d> micro at <i> (tol 100 milli)
 [fixture-check] per-op [...] max|dlogit| <p> micro at <i>; failures 0x0
 ```
 
-On a UEFI-direct boot the test needs, besides the CPU picks equal to the
-host-pinned ones: the GPU program within 0.1 of the exact FP32 reference
-(`slm golden`'s standard), within 0.1 + |exact - CPU| of the CPU path, and
-the same 8 picks; the per-op path within 0.1 of the CPU path with the same
-picks, and RMSNorm and GQA on the GPU for every call. The CPU path is not
-the exact reference (it rounds activations to Q8_K), hence the second bound.
-Elsewhere the program arm must report no backend. The reasoning, and how the
-seed was chosen, are in `runtime/src/slm/fixture_check.rs`.
+- **CPU path:** picks equal to the host-pinned ones. Precondition: a top-2
+  logit gap of at least 0.2 at every one of the 8 steps. Under it the test
+  fails with `fixture degenerate`; it does not pass.
+- **Naive reference** (`runtime/src/slm/naive_ref.rs`): a straight-line FP32
+  forward over the loaded GGUF bytes, with its own GGUF reader, Q4_K/Q6_K
+  decoding, RMSNorm, RoPE, attention and SwiGLU. It uses none of the GPU
+  program's plan, arena layout or kernels, nor the CPU path's ops. It must be
+  within 1.5 (`GOLDEN_LLAMA_TOLERANCE`, the CPU path's Q8_K activation
+  rounding) of the CPU path and pick the same tokens.
+- **GPU program** (UEFI-direct only): first-step logits within 0.1
+  (`slm golden`'s FP16-vs-FP32 standard) of the naive reference, and the same
+  8 picks as the naive reference and as the CPU path. Elsewhere the arm must
+  report no backend.
+- **Per-op path:** within 0.1 of the CPU path, same picks, and on UEFI-direct
+  RMSNorm and GQA on the GPU for every call.
+
+The drains the GPU program depends on (barriers between launches, lean QMD
+data invalidates, the end-of-program drain, the prologue invalidate, the
+profile and mark drains, and the v7 dispatcher's trailing drain from #1345)
+each have a host test in `make test-ga10b-bringup` that fails when the drain
+is removed; the plan's barrier placement is `every_dependency_has_a_barrier`
+in `make runtime-test`. The reasoning, and how the seed was chosen, are in
+`runtime/src/slm/fixture_check.rs`.
 
 ## Findings
 

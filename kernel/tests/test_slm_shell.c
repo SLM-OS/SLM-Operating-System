@@ -487,14 +487,22 @@ static void test_slm_launch_gpu_on_requires_a_program(void)
 /*
  * #1336: the program fixture's weights are seeded and non-zero, so the GPU
  * program can be checked for the right numbers, not just for being built.
- * rust_slm_fixture_check runs a fixed prompt and 8 greedy steps on the CPU
- * path (the reference: the host-pinned tokens, and a top-2 gap above the
- * floor at every step), the GPU program and the per-op path, and compares
- * first-step logits (max-abs) and picks. On a Jetson UEFI-direct boot the
- * GPU program must run and match, and the per-op arm must have run RMSNorm
- * and GQA on the GPU with no fallback. Elsewhere there is no program
- * backend (the no-channel state, test_boot_path.h) and the per-op arm runs
- * on the CPU. Asserted after teardown, like the launch tests above.
+ * rust_slm_fixture_check runs a fixed prompt and 8 greedy steps on:
+ *   - the CPU path: the host-pinned tokens, and a top-2 gap of at least 0.2
+ *     at every step (precondition: under it the fixture is degenerate and
+ *     this test fails, it does not pass);
+ *   - the naive FP32 reference (runtime/src/slm/naive_ref.rs: its own GGUF
+ *     reader, dequantizers and forward, nothing of the GPU program's plan),
+ *     which must agree with the CPU path within the Q8_K bound and pick the
+ *     same tokens;
+ *   - the GPU program: first-step logits within 0.1 of the naive reference
+ *     and the same 8 picks as it, and as the CPU path;
+ *   - the per-op path: within 0.1 of the CPU path, same picks.
+ * On a Jetson UEFI-direct boot the GPU program must run, and the per-op arm
+ * must have run RMSNorm and GQA on the GPU with no fallback. Elsewhere
+ * there is no program backend (the no-channel state, test_boot_path.h) and
+ * the per-op arm runs on the CPU. Asserted after teardown, like the launch
+ * tests above.
  */
 static void test_slm_launch_fixture_reference_output(void)
 {
@@ -503,17 +511,21 @@ static void test_slm_launch_fixture_reference_output(void)
     memset(&r, 0, sizeof(r));
     int32_t rc = rust_slm_fixture_check(0u, &r);
     slm_prompt_teardown();
-    uart_printf("[fixture-check] rc=%ld failures=0x%lx program_rc=%ld "
+    uart_printf("[fixture-check] rc=%ld failures=0x%lx program_rc=%ld cpu_min_gap=%ld milli "
                 "per-op rmsnorm gpu=%lu/%lu gqa gpu=%lu/%lu\n",
-                (long)rc, (unsigned long)r.failures, (long)r.program_rc,
+                (long)rc, (unsigned long)r.failures, (long)r.program_rc, (long)r.cpu_min_gap_milli,
                 (unsigned long)r.perop_rmsnorm_gpu, (unsigned long)r.perop_rmsnorm_calls,
                 (unsigned long)r.perop_gqa_gpu, (unsigned long)r.perop_gqa_calls);
 
     TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_DEGENERATE) == 0u,
+                             "fixture degenerate: a CPU top-2 gap is under 0.2");
     TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_CPU_REFERENCE) == 0u,
                              "CPU picks differ from the host-pinned reference");
-    TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_CPU_GAP) == 0u,
-                             "CPU top-2 gap under the floor: the fixture is degenerate");
+    TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_NAIVE_RUN) == 0u,
+                             "naive reference did not run");
+    TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_NAIVE_VS_CPU) == 0u,
+                             "naive reference outside the Q8_K bound of the CPU path, or other picks");
     TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PEROP_LOGITS) == 0u,
                              "per-op first-step logits outside the tolerance");
     TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PEROP_TOKENS) == 0u,
@@ -522,13 +534,11 @@ static void test_slm_launch_fixture_reference_output(void)
     TEST_ASSERT_TRUE(r.perop_gqa_calls > 0u);
     if (boot_expects_cold_channel()) {
         TEST_ASSERT_EQUAL_INT(SLM_FIXTURE_PROG_RAN, r.program_rc);
-        TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PROG_EXACT) == 0u,
-                                 "GPU program first-step logits over 0.1 from exact FP32");
         TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PROG_LOGITS) == 0u,
-                                 "GPU program first-step logits outside 0.1 + |E - CPU| of the CPU");
-        TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PROG_GAP) == 0u,
-                                 "CPU gap under twice the GPU-vs-CPU bound");
+                                 "GPU program first-step logits over 0.1 from the naive reference");
         TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PROG_TOKENS) == 0u,
+                                 "GPU program picks differ from the naive reference");
+        TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PROG_CPU_TOKENS) == 0u,
                                  "GPU program picks differ from the CPU");
         TEST_ASSERT_TRUE_MESSAGE(r.perop_rmsnorm_gpu == r.perop_rmsnorm_calls &&
                                      r.perop_gqa_gpu == r.perop_gqa_calls,
@@ -539,6 +549,8 @@ static void test_slm_launch_fixture_reference_output(void)
         TEST_ASSERT_TRUE(r.perop_rmsnorm_gpu == 0u && r.perop_gqa_gpu == 0u);
         TEST_ASSERT_EQUAL_INT(0, r.perop_max_abs_micro);
     }
+    /* No failure bit of any arm may be set. */
+    TEST_ASSERT_EQUAL_HEX32(0u, r.failures);
 }
 
 /* ---- slm prompt: text and options ---- */

@@ -13,6 +13,7 @@ pub mod fixture_check;
 pub mod forward;
 pub mod gpu_program;
 pub mod gguf;
+pub mod naive_ref;
 pub mod golden;
 pub mod kv_cache;
 #[cfg(test)]

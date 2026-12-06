@@ -142,7 +142,7 @@ pub(crate) fn greedy_session(
 }
 
 fn run_gpu(model: u32, ids: &[u32], picks: &mut [u32]) -> Result<u64, &'static str> {
-    greedy_program(model, OUTCHECK_CTX, ids, picks, None, None).map_err(|e| match e {
+    greedy_program(model, OUTCHECK_CTX, ids, picks, None).map_err(|e| match e {
         ProgramError::NoBackend => "no SLM-OS-built GPU channel (needs a UEFI-direct boot)",
         ProgramError::Failed(w) => w,
     })
@@ -158,16 +158,13 @@ pub(crate) enum ProgramError {
 }
 
 /// [`greedy_session`] on a GPU program built as `slm launch --gpu on`
-/// builds it. Returns the program's GPU microseconds per token. `exact`,
-/// if given, gets the exact CPU reference's logits for the same first step
-/// ([`GpuProgram::exact_reference`]).
+/// builds it. Returns the program's GPU microseconds per token.
 pub(crate) fn greedy_program(
     model: u32,
     ctx: usize,
     ids: &[u32],
     picks: &mut [u32],
     mut first: Option<&mut Vec<f32>>,
-    exact: Option<&mut Vec<f32>>,
 ) -> Result<u64, ProgramError> {
     use crate::inference::ops_transformer::{RopePairing, RopeTable};
     use crate::slm::gpu_program::{BuildError, GpuProgram};
@@ -189,9 +186,6 @@ pub(crate) fn greedy_program(
             BuildError::NoBackend => ProgramError::NoBackend,
             BuildError::Failed(w) => Failed(w),
         })?;
-    if let Some(e) = exact {
-        *e = prog.exact_reference(model, &rope.cos_sin, ids).map_err(Failed)?;
-    }
     let mut out = Vec::new();
     for (i, &t) in ids.iter().enumerate() {
         prog.run(core::slice::from_ref(&t), i, &mut out).map_err(Failed)?;
