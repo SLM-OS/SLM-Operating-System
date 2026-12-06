@@ -139,7 +139,7 @@ between boot and the first `adduser` is safe.
 | Test | Suite size | Scope |
 |---|---|---|
 | `kernel/tests/test_rng.c` | 9 cases | RNG init / source dispatch / jitter pool / injection / chi-squared self-test |
-| `kernel/tests/test_sshd.c` | 8 cases | Listener + ring buffer round-trip + pre-auth deadline predicate via the test hooks in `sshd_test.h` |
+| `kernel/tests/test_sshd.c` | 11 cases | Listener + ring buffer round-trip + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355) |
 | `kernel/tests/test_host_key.c` | 6 cases | Generate / persist / load / fingerprint round-trip via the actual VFS mount |
 | `kernel/tests/test_passwd.c` | 10 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour |
 | `kernel/tests/test_wolf_heap.c` | 11 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression |
@@ -147,11 +147,21 @@ between boot and the first `adduser` is safe.
 
 Run via `make test NET_SSHD=ON` (the Makefile forwards `NET_SSHD` to
 CMake and raises the QEMU timeout to 400 s for this suite, since real
-scrypt is slow under TCG; ~4 min). All 59 SSH-related tests pass on
-QEMU. The atomic-replace behaviour the passwd and host-key saves rely
+scrypt is slow under TCG; ~4 min). All 62 SSH-related tests pass on
+QEMU apart from two shell-session tests that fail on main under
+`NET_SSHD=ON` because the external shell-command table is full (#1375).
+The atomic-replace behaviour the passwd and host-key saves rely
 on (`littlefs_rename` over an existing file, no remove first) is
 pinned by `test_rename_replaces_existing_destination` in the default
 suite.
+
+## Command output
+
+The `sshd`, `adduser`, `passwd`, `deluser` and `whoami` verbs print with
+`shell_printf` / `shell_puts`, so their output goes to the session that
+ran them: the UART console, a telnet session or an SSH channel. Until
+#1355 `sshd fingerprint`, `sshd status` and `adduser` wrote straight to
+the UART, and a remote session saw nothing.
 
 ## Hardware validation
 

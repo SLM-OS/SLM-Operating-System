@@ -47,10 +47,10 @@ static void print_status(void)
     struct sshd_stats st;
     sshd_get_stats(&st);
 
-    /* Build the whole line into one buffer then emit via a single
-     * uart_puts. Avoids interleaving with another CPU's uart_printf
-     * traffic between the base-status and last-failure-detail
-     * chunks. */
+    /* Build the whole line into one buffer then emit it with a single
+     * shell_printf, to the session that ran the command (#1355: it
+     * went to the UART only). One write keeps the base status and the
+     * last-failure detail together. */
     char buf[192];
     int  n = uart_snprintf(buf, sizeof(buf),
                 "sshd: %s port=%u accepted=%u kex_ok=%u kex_fail=%u active=%u",
@@ -66,8 +66,7 @@ static void print_status(void)
                             (unsigned)st.kex_timeouts,
                             st.last_kex_err, (unsigned)st.last_kex_cpu);
     }
-    uart_puts(buf);
-    uart_puts("\r\n");
+    shell_printf("%s\r\n", buf);
 }
 
 static int do_start(int argc, char **argv)
@@ -75,7 +74,7 @@ static int do_start(int argc, char **argv)
     uint16_t port = SSHD_DEFAULT_PORT;
     if (argc >= 3) {
         if (parse_decimal_u16(argv[2], &port) != 0 || port == 0) {
-            uart_printf("usage: sshd start [port]\r\n");
+            shell_printf("usage: sshd start [port]\r\n");
             return -1;
         }
     }
@@ -83,19 +82,19 @@ static int do_start(int argc, char **argv)
     if (!net_is_up()) {
         int rc = net_init();
         if (rc != 0) {
-            uart_printf("sshd start: net_init failed (%d)\r\n", rc);
+            shell_printf("sshd start: net_init failed (%d)\r\n", rc);
             return rc;
         }
     }
 
     int rc = sshd_start(port);
     switch (rc) {
-    case SSHD_OK:            uart_printf("sshd: listening on port %u\r\n", (unsigned)port); break;
-    case SSHD_E_ALREADY_UP:  uart_printf("sshd: already running on a different port (sshd stop first)\r\n"); break;
-    case SSHD_E_NO_HOSTKEY:  uart_printf("sshd: host-key generation failed\r\n"); break;
-    case SSHD_E_LISTEN_FAIL: uart_printf("sshd: listen on port %u failed\r\n", (unsigned)port); break;
-    case SSHD_E_WOLF_INIT:   uart_printf("sshd: wolfSSH init failed\r\n"); break;
-    default:                 uart_printf("sshd start: rc=%d\r\n", rc); break;
+    case SSHD_OK:            shell_printf("sshd: listening on port %u\r\n", (unsigned)port); break;
+    case SSHD_E_ALREADY_UP:  shell_printf("sshd: already running on a different port (sshd stop first)\r\n"); break;
+    case SSHD_E_NO_HOSTKEY:  shell_printf("sshd: host-key generation failed\r\n"); break;
+    case SSHD_E_LISTEN_FAIL: shell_printf("sshd: listen on port %u failed\r\n", (unsigned)port); break;
+    case SSHD_E_WOLF_INIT:   shell_printf("sshd: wolfSSH init failed\r\n"); break;
+    default:                 shell_printf("sshd start: rc=%d\r\n", rc); break;
     }
     return rc;
 }
@@ -104,15 +103,15 @@ static int do_fingerprint(void)
 {
     const uint8_t *pub = sshd_internal_public_key();
     if (!pub) {
-        uart_printf("sshd: no host key loaded — run `sshd start` first\r\n");
+        shell_printf("sshd: no host key loaded — run `sshd start` first\r\n");
         return -1;
     }
     char fp[HOST_KEY_FINGERPRINT_MAX];
     if (host_key_fingerprint(pub, fp, sizeof(fp)) != HOST_KEY_OK) {
-        uart_printf("sshd: fingerprint computation failed\r\n");
+        shell_printf("sshd: fingerprint computation failed\r\n");
         return -1;
     }
-    uart_printf("%s\r\n", fp);
+    shell_printf("%s\r\n", fp);
     return 0;
 }
 
@@ -125,14 +124,14 @@ static int do_regenerate(void)
      * write since `buf` is dead after the function returns. */
     secure_zero(buf, sizeof(buf));
     if (rc != HOST_KEY_OK) {
-        uart_printf("sshd: regenerate failed (rc=%d)\r\n", rc);
+        shell_printf("sshd: regenerate failed (rc=%d)\r\n", rc);
         return rc;
     }
     /* Tear down the cached sshd state so the next sshd start picks up
      * the new key. If the listener is currently up, stop it first. */
     sshd_stop();
     sshd_invalidate_hostkey();
-    uart_printf("sshd: host key regenerated; run `sshd start` to bring "
+    shell_printf("sshd: host key regenerated; run `sshd start` to bring "
                 "the listener back up\r\n");
     return 0;
 }
@@ -155,7 +154,7 @@ int cmd_sshd(int argc, char **argv)
     if (strcmp(argv[1], "regenerate-host-key") == 0) {
         return do_regenerate();
     }
-    uart_printf("usage: sshd [status|start [port]|stop|fingerprint|"
+    shell_printf("usage: sshd [status|start [port]|stop|fingerprint|"
                 "regenerate-host-key]\r\n");
     return -1;
 }
