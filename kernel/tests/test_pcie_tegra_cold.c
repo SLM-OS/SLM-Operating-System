@@ -17,6 +17,7 @@
 #include "test_harness.h"
 #include "pcie_tegra194.h"
 #include "pmm.h"
+#include "kprintf.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -849,8 +850,58 @@ static void test_c8_diag_reads_hold_powered_bracket(void)
     TEST_ASSERT_EQUAL_UINT32(0, tegra_pcie_c8_access_users());
 }
 
+/* #1347: what the suite does around its cases, on a mock C8 that is
+ * up and enumerated, with an endpoint handler registered: save, a mock
+ * reset (what every case starts with), restore. The endpoint is usable
+ * again, on the same generation, with the same handler, and a second
+ * restore of the same slot is refused. */
+static int g_restore_hits;
+static void restore_handler(void *arg)
+{
+    (void)arg;
+    g_restore_hits++;
+}
+
+static void test_c8_state_restore_hooks(void)
+{
+    mock_reset();
+    struct tegra_pcie_c8_result r;
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_cold_run_ops(&mock_ops, NULL, &r));
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_msi_set_handler(3, restore_handler, NULL));
+    TEST_ASSERT_TRUE(tegra_pcie_c8_access_begin());
+    tegra_pcie_c8_access_end();
+    uint32_t gen = tegra_pcie_c8_generation();
+
+    tegra_pcie_c8_test_save(1);
+    /* A case that clears the vector, as test_c8_diag_reads_hold_powered_bracket does. */
+    TEST_ASSERT_EQUAL_INT(TEGRA_PCIE_OK, tegra_pcie_c8_msi_set_handler(3, NULL, NULL));
+    mock_reset();
+    TEST_ASSERT_FALSE(tegra_pcie_c8_is_powered());
+    TEST_ASSERT_FALSE(tegra_pcie_c8_access_begin());   /* the #1347 refusal */
+    TEST_ASSERT_TRUE(tegra_pcie_c8_endpoint_quiesced());
+
+    TEST_ASSERT_TRUE(tegra_pcie_c8_test_restore(1));
+    TEST_ASSERT_TRUE(tegra_pcie_c8_is_powered());
+    TEST_ASSERT_TRUE(tegra_pcie_c8_link_is_up());
+    TEST_ASSERT_TRUE(tegra_pcie_c8_access_begin());
+    tegra_pcie_c8_access_end();
+    TEST_ASSERT_FALSE(tegra_pcie_c8_endpoint_quiesced());
+    TEST_ASSERT_EQUAL_UINT32(gen, tegra_pcie_c8_generation());
+    TEST_ASSERT_EQUAL_UINT32(0, tegra_pcie_c8_access_users());
+    g_restore_hits = 0;
+    tegra_pcie_c8_msi_dispatch(1u << 3);
+    TEST_ASSERT_EQUAL_INT(1, g_restore_hits);
+    TEST_ASSERT_FALSE(tegra_pcie_c8_test_restore(1));
+    TEST_ASSERT_FALSE(tegra_pcie_c8_test_restore(-1));
+    mock_reset();
+}
+
 int test_suite_pcie_tegra_cold(void)
 {
+    /* #1347: on Jetson the real C8 is up and the RTL8168 sits on it.
+     * Every case resets this driver through mock ops, which clears its
+     * software state; save it first, put it back at the end. */
+    tegra_pcie_c8_test_save(0);
     UNITY_BEGIN();
     RUN_TEST(test_c8_cold_run_reaches_l0_and_enumerates);
     RUN_TEST(test_c8_no_mmio_before_power_and_clock);
@@ -874,8 +925,16 @@ int test_suite_pcie_tegra_cold(void)
     RUN_TEST(test_c8_access_refused_after_failed_enumeration);
     RUN_TEST(test_c8_noenum_run_leaves_endpoint_unusable);
     RUN_TEST(test_c8_diag_reads_hold_powered_bracket);
-    /* Leave the driver state as the boot found it. */
+    RUN_TEST(test_c8_state_restore_hooks);
+    /* Leave the driver state as the boot found it: off through the
+     * mocks (what QEMU and a no-C8 boot had), then the saved state put
+     * back, so a real powered C8 is powered, linked and ready again. */
     m_bpmp_ok = true;
     (void)tegra_pcie_c8_power_off_ops(&mock_ops, false);
-    return UNITY_END();
+    int failures = UNITY_END();
+    if (!tegra_pcie_c8_test_restore(0)) {
+        uart_printf("[FAIL] pcie_tegra_cold: C8 driver state was not restored (#1347)\n");
+        failures++;
+    }
+    return failures;
 }

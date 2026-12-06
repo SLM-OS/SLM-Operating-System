@@ -55,6 +55,7 @@ The lwIP stack is configured in `kernel/include/lwipopts.h`:
 | `LWIP_NETIF_TX_SINGLE_PBUF` | 1 / 0 | Gigabit profile lets `tcp_write` reference long-lived buffers (no copy inside lwIP) |
 | `LWIP_TCP_SACK_OUT` | 0 / 1 | Receive-side SACK in the gigabit profile |
 | `LWIP_SINGLE_NETIF` | 0 | eth0 and usb0 can be up together (#25) |
+| `LWIP_HAVE_LOOPIF` / `LWIP_NETIF_LOOPBACK` | 1 / 1 | `lo` (127.0.0.1) for on-board TCP; `net_poll` calls `netif_poll_all()` to deliver looped packets; `LWIP_LOOPBACK_MAX_PBUFS` 64 (#1347) |
 | `LWIP_CHECKSUM_CTRL_PER_NETIF` | 1 | Checksum offload per netif, from `net_driver.features` |
 | `MEMP_NUM_TCP_PCB` | 32 | Active + TIME_WAIT TCP control blocks |
 | `LWIP_TCP` | 1 | Enable TCP support |
@@ -1600,7 +1601,7 @@ on both ARM64 MMIO and x86-64 PCI paths):
 | Test | Description |
 |------|-------------|
 | `test_net_driver_registered` | Platform init hooked `net_register_driver()` |
-| `test_net_init_live` | Driver probes device, reads MAC, brings link UP |
+| `test_net_init_live` | Driver probes device, reads MAC, brings link UP; on a `net_init` failure it skips only when no NIC driver is registered, otherwise it fails with the driver error (#1347) |
 | `test_net_poll_after_init` | Recv path doesn't fault on empty ring |
 | `test_net_auto_dhcp_at_boot` | `NET_DHCP_AT_BOOT=ON` starts DHCP during init |
 | `test_net_dhcp_binds` | QEMU SLIRP answers DISCOVER → BOUND state |
@@ -1618,6 +1619,8 @@ on both ARM64 MMIO and x86-64 PCI paths):
 | `test_net_msix_handler_drains_tx` | Direct handler invocation bumps `virtio_net_pci_get_irq_count()` and drains the TX used ring (#204 item 3) |
 | `test_net_mmio_watchdog_quiet` / `test_net_pci_watchdog_quiet` | Watchdog stays silent on normal TX burst + drain (#204 item 4) |
 | `test_net_mmio_watchdog_fires_on_stall` / `test_net_pci_watchdog_fires_on_stall` | Synthetic trigger bumps the stall counter exactly once (#204 item 4) |
+| `test_net_require_dhcp_bound` | Some interface reaches a DHCP bind within 20 s; every board with a NIC, QEMU included (#1347, `docs/testing.md` "Network Requirement") |
+| `test_net_require_loopback_tcp_round_trip` | 1460-byte TCP echo over 127.0.0.1 through the loopback netif (#1347) |
 
 **Tier 4 — USB core against a mock HCD** (`kernel/tests/test_usb_core.c`,
 runs on every platform the test harness builds for — the mock HCD has

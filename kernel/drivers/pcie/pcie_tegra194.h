@@ -350,6 +350,17 @@ uint32_t tegra_pcie_c8_root_err_count(void);
 int tegra_pcie_c8_power_off_ops(const struct tegra_pcie_c8_ops *ops, bool supply_off);
 int tegra_pcie_c8_power_off(bool supply_off);
 
+/* #1347: test_pcie_tegra_cold.c runs this driver through mock ops; it
+ * saves the real C8 software state first and restores it at its end,
+ * so a real, powered C8 (and the RTL8168 on it) is usable afterwards.
+ * Two slots, so a case can save and restore inside the suite's own
+ * save. Restore returns false when nothing was saved in the slot.
+ * Built in every kernel, because CMakeLists.txt compiles the test files
+ * into every image (they run only in ENABLE_BOOT_TESTS kernels). */
+#define TEGRA_PCIE_C8_TEST_SLOTS 2
+void tegra_pcie_c8_test_save(int slot);
+bool tegra_pcie_c8_test_restore(int slot);
+
 /* One INFO line with the boot timeline (stub entry/exit, kernel entry,
  * cold-run start, powered, PERST# deassert, L0) in seconds from SoC reset. */
 void tegra_pcie_c8_print_timeline(const struct tegra_pcie_c8_result *r);

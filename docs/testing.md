@@ -219,6 +219,38 @@ jetson-nano-2 it passes (#1347). `classify.sh` has no per-board entries, so
 it accepts that failure on either board: a failure outside that condition
 is read by hand.
 
+### Network Requirement (#1347)
+
+On every board with a NIC the suite requires two things, checked by
+`test_suite_net_require` (`kernel/tests/test_net_require.c`), which runs
+right after `test_suite_net`:
+
+- `test_net_require_dhcp_bound`: at least one interface reaches a DHCP
+  bind (non-zero address) within 20 s. It prints one
+  `[net-require] <if>: link .., dhcp .., inet ..` line per interface.
+- `test_net_require_loopback_tcp_round_trip`: a 1460-byte TCP echo over
+  127.0.0.1 through lwIP's loopback interface, printed as
+  `[net-require] loopback: connected=.. echoed=.. got=.. match=..`.
+
+A skip is allowed only with a named reason. The one reason in the code is
+`no NIC driver on this platform`, for a build with no network driver
+registered. A `net_init()` failure on a board that has a NIC driver fails
+these tests and `test_net_init_live`, with the driver error in the
+message. `test_net_init_live` then waits up to 10 s for some interface to
+report a link (a Jetson eth0 carrier comes about 3 s after the RTL8168
+opens) and fails by name if none does. The live tests after it skip only
+as "network not up: see test_net_init_live". Before #1347 that failure was printed as the skip "network not
+initialized", and every live network test after it was skipped.
+
+On Jetson that hidden failure came from `test_suite_pcie_tegra_cold`. Its
+mock-ops cold runs and mock power-off rewrote the real C8 driver's state
+(powered and link-up cleared, generation advanced) while the RTL8168
+stayed up, so `rtl8169_drv_init_locked` was refused by
+`tegra_pcie_c8_access_begin`. The suite now saves the C8 state with
+`tegra_pcie_c8_test_save()` before its first test and puts it back with
+`tegra_pcie_c8_test_restore()` after its last. A
+failed restore is counted as a suite failure.
+
 `test_slm_uptime_us` fails only when it runs 36 to 72 minutes after power-on
 (and in every later second half of a 71.6-minute cycle): Lua is built with
 `LUA_32BITS`, so `slm.uptime_us()` wraps (#1124).

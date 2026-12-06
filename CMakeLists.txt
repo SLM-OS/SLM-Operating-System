@@ -1256,6 +1256,7 @@ set(TEST_SOURCES
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net_http.c>
     # Carrier contract between NIC drivers and the net layer (#25).
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net_link.c>
+    $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net_require.c>
     # iperf3 framing, bulk protocol, several netifs + route policy (#25).
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_iperf3.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_bulk_xfer.c>

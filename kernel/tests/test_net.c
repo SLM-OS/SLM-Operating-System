@@ -8,6 +8,12 @@
 
 #include "unity.h"
 
+/* #1347: how long test_net_init_live waits for a carrier after net_init,
+ * and the named reason the live tests after it print when the network is
+ * not up (test_net_init_live reports why, as a failure). */
+#define NET_LIVE_LINK_WAIT_MS 10000u
+#define NET_NOT_UP_SKIP "network not up: see test_net_init_live"
+
 #if defined(ENABLE_NETWORKING)
 #include "../include/net.h"
 #include "../include/tcp_shell_server.h"
@@ -364,7 +370,7 @@ static void test_net_get_stats_safety(void)
 static void test_net_rx_no_buffers_clean(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -997,7 +1003,15 @@ static void link_test_driver_tx_reap(void)
     }
 }
 
-static const struct net_driver link_test_driver = {
+/* Not const: link_test_install copies the wrapped driver's interface
+ * class into .iface, so the wrapper replaces that driver in its own slot.
+ * With .iface left at 0 (NET_IF_ETH) on a board whose primary interface
+ * is usb0 (jetson-nano-2: CDC-ECM links up before the RTL8168), the
+ * wrapper went into the eth0 slot around the CDC-ECM driver, and
+ * link_test_restore put CDC-ECM back in the usb0 slot and cleared the
+ * base, leaving eth0 on a wrapper with a NULL base: the next net_poll
+ * read NULL->tx_reap (data abort at 0x30, #1347). */
+static struct net_driver link_test_driver = {
     .name = "test-link-wrapper",
     .init = link_test_driver_init,
     .send = link_test_driver_send,
@@ -1009,8 +1023,13 @@ static const struct net_driver link_test_driver = {
 
 static void link_test_install(bool link_up)
 {
+    /* A wrapper left installed by a test that failed before its restore
+     * is put back by tearDown (test_net_teardown_reclaim); never wrap the
+     * wrapper itself. */
+    TEST_ASSERT_NULL(link_test_base_driver);
     link_test_base_driver = net_get_driver();
     TEST_ASSERT_NOT_NULL(link_test_base_driver);
+    link_test_driver.iface = link_test_base_driver->iface;
     link_test_force_up = link_up;
     net_register_driver(&link_test_driver);
 }
@@ -1025,6 +1044,32 @@ static void link_test_restore(void)
     TEST_ASSERT_NOT_NULL(link_test_base_driver);
     net_register_driver(link_test_base_driver);
     link_test_base_driver = NULL;
+}
+
+/* Called from the global tearDown (test_integration.c) after every test:
+ * a test that installs the link-test wrapper and then fails an assertion
+ * returns before link_test_restore, which would leave the wrapper in the
+ * driver slot for every later test. Put the real driver back. */
+void test_net_teardown_reclaim(void)
+{
+    if (link_test_base_driver != NULL) {
+        net_register_driver(link_test_base_driver);
+        link_test_base_driver = NULL;
+    }
+    /* The DHCP timeout, likewise: tests set 0, 5 or 20 ms and restore it
+     * on their last line, which a failed assertion skips. On
+     * jetson-nano-2 a 0 ms timeout left that way made later DHCP requests
+     * (test_netif_multi, the network requirement) fall back to static
+     * within milliseconds. The first tearDown of the run, before any
+     * network test, records the boot default. */
+    static bool have_default_timeout;
+    static uint32_t default_timeout_ms;
+    if (!have_default_timeout) {
+        default_timeout_ms = net_get_dhcp_timeout_ms();
+        have_default_timeout = true;
+    } else if (net_get_dhcp_timeout_ms() != default_timeout_ms) {
+        net_set_dhcp_timeout_ms(default_timeout_ms);
+    }
 }
 
 /*
@@ -1052,9 +1097,9 @@ static void test_net_driver_registered(void)
  * probes the device, negotiates features, sets up virtqueues, and the
  * lwIP netif comes up with the default 10.0.2.15 address.
  *
- * If the device is missing (no -netdev / -device on the QEMU command
- * line) the driver init returns -1 and the test skips rather than failing —
- * this lets the test kernel run in environments without networking.
+ * If no NIC driver registered (no -netdev / -device on the QEMU command
+ * line, so virtio-net found nothing) the test skips with that reason; a
+ * registered driver whose init fails is a failure (#1347).
  */
 static void test_net_init_live(void)
 {
@@ -1065,11 +1110,31 @@ static void test_net_init_live(void)
 
     int ret = net_init();
     if (ret != 0) {
-        TEST_IGNORE_MESSAGE("VirtIO-Net device not present — skipping live test");
+        /* #1347: a skip only when no NIC driver registered at all; with
+         * one registered (virtio-net, MACB, RTL8168, CDC-ECM) a failed
+         * init is the failure itself, not a missing device. */
+        if (net_get_driver() == NULL && net_get_driver_class(NET_IF_ETH) == NULL &&
+            net_get_driver_class(NET_IF_USB) == NULL) {
+            TEST_IGNORE_MESSAGE("no NIC driver on this platform");
+            return;
+        }
+        static char msg[96];
+        uart_snprintf(msg, sizeof(msg), "net_init failed with a NIC driver registered: %d (%s)",
+                      ret, net_strerror(ret));
+        TEST_FAIL_MESSAGE(msg);
         return;
     }
 
-    TEST_ASSERT_TRUE(net_is_up());
+    /* #1347: a real NIC reports carrier some time after net_init opens
+     * it (Jetson eth0 about 3 s after the RTL8168 opens). QEMU's
+     * virtio-net is up at once. Poll the stack until some interface has
+     * a link, so the live tests after this one run instead of skipping,
+     * and fail by name if none comes up. */
+    uint32_t link_start = sys_now();
+    while (!net_is_up() && (sys_now() - link_start) < NET_LIVE_LINK_WAIT_MS) {
+        net_poll();
+    }
+    TEST_ASSERT_TRUE_MESSAGE(net_is_up(), "net_init succeeded but no interface reported a link within 10 s");
 
     struct net_info info;
     TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
@@ -1101,7 +1166,7 @@ static void test_net_init_live(void)
 static void test_net_poll_after_init(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1125,7 +1190,7 @@ static void test_net_poll_after_init(void)
 static void test_net_auto_dhcp_at_boot(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1160,7 +1225,7 @@ static void test_net_auto_dhcp_at_boot(void)
 static void test_net_dhcp_binds(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1214,7 +1279,7 @@ static void test_net_dhcp_binds(void)
 static void test_net_dhcp_bind_notification(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1250,7 +1315,7 @@ static void test_net_dhcp_bind_notification(void)
 static void test_net_dhcp_fallback(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1294,6 +1359,40 @@ static void test_net_dhcp_fallback(void)
 }
 
 /*
+ * Test: the link-test wrapper replaces the wrapped driver in that
+ * driver's own interface slot, and restore puts it back there (#1347).
+ * On jetson-nano-2 the primary interface is usb0; a wrapper registered
+ * into the eth0 slot left eth0 on a wrapper with a NULL base after
+ * restore, and the next net_poll faulted. With one ETH NIC (QEMU) the
+ * slots coincide, so this guards the multi-NIC boards.
+ */
+static void test_net_link_wrapper_uses_wrapped_slot(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
+        return;
+    }
+    const struct net_driver *base = net_get_driver();
+    TEST_ASSERT_NOT_NULL(base);
+    enum net_if_class cls = base->iface;
+
+    link_test_install(true);
+    TEST_ASSERT_EQUAL_PTR(&link_test_driver, net_get_driver_class(cls));
+    for (int i = 0; i < NET_IF_COUNT; i++) {
+        if (i != (int)cls) {
+            TEST_ASSERT_TRUE(net_get_driver_class((enum net_if_class)i) != &link_test_driver);
+        }
+    }
+    link_test_restore();
+
+    TEST_ASSERT_EQUAL_PTR(base, net_get_driver_class(cls));
+    for (int i = 0; i < NET_IF_COUNT; i++) {
+        TEST_ASSERT_TRUE(net_get_driver_class((enum net_if_class)i) != &link_test_driver);
+    }
+    net_poll();
+}
+
+/*
  * Test: a manual DHCP request made while the link is down stays
  * pending until the client can actually start, rather than burning
  * its timeout budget before link-ready.
@@ -1301,7 +1400,7 @@ static void test_net_dhcp_fallback(void)
 static void test_net_dhcp_fallback_while_link_down(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1351,7 +1450,7 @@ static void test_net_dhcp_fallback_while_link_down(void)
 static void test_net_dhcp_duplicate_request_preserves_timeout(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1385,7 +1484,7 @@ static void test_net_dhcp_duplicate_request_preserves_timeout(void)
 static void test_net_boot_deferred_dhcp_waits_for_real_start(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1423,7 +1522,7 @@ static void test_net_boot_deferred_dhcp_waits_for_real_start(void)
 static void test_net_dhcp_start_failure_clears_pending_state(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1449,7 +1548,7 @@ static void test_net_dhcp_start_failure_clears_pending_state(void)
 static void test_net_dhcp_link_drop_restarts_timeout(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1521,7 +1620,7 @@ static void test_net_build_loopback_frame(uint8_t frame[64])
 static void test_net_driver_tx(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1545,7 +1644,7 @@ static void test_net_driver_tx(void)
 static void test_net_driver_has_tx_reap(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1581,7 +1680,7 @@ static void test_net_driver_has_tx_reap(void)
 static void test_net_send_returns_quickly(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1611,7 +1710,7 @@ static void test_net_send_returns_quickly(void)
 static void test_net_send_oversized_rejected(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1648,7 +1747,7 @@ static void test_net_send_oversized_rejected(void)
 static void test_net_send_pool_exhaustion(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1709,7 +1808,7 @@ static void test_net_send_pool_exhaustion(void)
 static void test_net_burst_8_sends_async(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1752,7 +1851,7 @@ static void test_net_burst_8_sends_async(void)
 static void test_net_irq_handler_registered(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1789,7 +1888,7 @@ static void test_net_irq_handler_registered(void)
 static void test_net_irq_handler_drains_tx(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1829,7 +1928,7 @@ static void test_net_irq_handler_drains_tx(void)
 static void test_net_msix_enabled(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
     TEST_ASSERT_MESSAGE(virtio_net_pci_msix_enabled(),
@@ -1847,7 +1946,7 @@ static void test_net_msix_enabled(void)
 static void test_net_msix_vector_is_in_range(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
     uint32_t v = virtio_net_pci_get_msix_vector();
@@ -1868,7 +1967,7 @@ static void test_net_msix_vector_is_in_range(void)
 static void test_net_msix_handler_drains_tx(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
     if (!virtio_net_pci_msix_enabled()) {
@@ -1912,7 +2011,7 @@ static void test_net_msix_handler_drains_tx(void)
 static void test_net_pci_watchdog_quiet(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1947,7 +2046,7 @@ static void test_net_pci_watchdog_quiet(void)
 static void test_net_pci_watchdog_fires_on_stall(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1969,7 +2068,7 @@ static void test_net_pci_watchdog_fires_on_stall(void)
 static void test_net_mmio_watchdog_quiet(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -1993,7 +2092,7 @@ static void test_net_mmio_watchdog_quiet(void)
 static void test_net_mmio_watchdog_fires_on_stall(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -2163,7 +2262,7 @@ static struct net_driver rx_burst_test_driver = {
 static void test_net_rx_burst_uses_pbuf_pool_not_heap(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -2328,7 +2427,7 @@ static struct rxd_result rxd_burst(int idx)
 static void test_net_rx_direct_path(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
     test_net_build_loopback_frame(rx_burst_test_frame);
@@ -2392,7 +2491,7 @@ static void test_net_rx_direct_path(void)
 static void test_net_poll_drains_all_buffered_frames(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -2498,7 +2597,7 @@ static uint8_t chained_pbuf_readback[CHAINED_PBUF_TEST_FRAME_LEN];
 static void test_net_rx_chained_pbuf_assembly(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -2589,7 +2688,7 @@ static void test_net_rx_chained_pbuf_assembly(void)
 static void test_net_shutdown_then_init_succeeds(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -2645,7 +2744,7 @@ static void test_net_shutdown_then_init_succeeds(void)
 static void test_net_shutdown_clears_in_tree_listeners(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -2718,7 +2817,7 @@ static bool test_irqs_unmasked(void)
 static void test_lwip_core_lock_held_by_task_context_paths(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
         return;
     }
 
@@ -2832,6 +2931,7 @@ int test_suite_net(void)
     RUN_TEST(test_net_dhcp_binds);
     RUN_TEST(test_net_dhcp_bind_notification);
     RUN_TEST(test_net_dhcp_fallback);
+    RUN_TEST(test_net_link_wrapper_uses_wrapped_slot);
     RUN_TEST(test_net_dhcp_fallback_while_link_down);
     RUN_TEST(test_net_dhcp_duplicate_request_preserves_timeout);
     RUN_TEST(test_net_boot_deferred_dhcp_waits_for_real_start);
@@ -2887,3 +2987,10 @@ int test_suite_net(void)
     return 0;
 #endif
 }
+
+#if !defined(ENABLE_NETWORKING)
+/* tearDown calls this on every platform; nothing to reclaim here. */
+void test_net_teardown_reclaim(void)
+{
+}
+#endif

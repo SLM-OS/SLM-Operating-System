@@ -154,6 +154,7 @@ int test_suite_net(void);
 /* HTTP URL parsing + shell dispatch tests */
 int test_suite_net_http(void);
 int test_suite_net_link(void);
+int test_suite_net_require(void);
 int test_suite_netif_multi(void);
 int test_suite_iperf3(void);
 int test_suite_bulk_xfer(void);

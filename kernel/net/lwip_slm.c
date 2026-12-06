@@ -1788,6 +1788,10 @@ void net_poll(void) {
         }
     }
 
+    /* Deliver frames queued on the loopback netif (127.0.0.1, and a
+     * packet sent to one of this board's own addresses), #1347. */
+    netif_poll_all();
+
     /* Process lwIP timers */
     sys_check_timeouts();
 
