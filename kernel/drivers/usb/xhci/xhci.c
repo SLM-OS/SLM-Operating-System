@@ -1593,6 +1593,7 @@ const struct usb_hcd xhci_hcd = {
     .submit_urb          = xhci_hcd_submit_urb,
     .cancel_urb          = xhci_hcd_cancel_urb,
     .poll                = xhci_hcd_poll,
+    .urbs_in_flight      = xhci_hcd_urbs_in_flight,
 };
 
 #else  /* !PLATFORM_JETSON_ORIN_NANO */

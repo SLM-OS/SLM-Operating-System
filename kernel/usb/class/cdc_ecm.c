@@ -185,6 +185,7 @@ static struct {
     uint32_t          tx_submits;        /* successful usb_submit_urb */
     uint32_t          tx_busy_returns;   /* all slots busy → NET_E_BUSY */
     uint32_t          tx_submit_errors;  /* usb_submit_urb returned !=0 */
+    uint32_t          init_count;        /* cdc_ecm_net_init calls (#1383) */
 } cdc;
 
 /*
@@ -575,6 +576,26 @@ static int cdc_ecm_net_init(void)
     int dma_rc = cdc_ecm_dma_init();
     if (dma_rc != NET_OK) {
         return dma_rc;
+    }
+    /* #1383: what this init inherits from the previous one. An RX URB
+     * still owned by the HCD (hcd_private set) has a TRB on the bulk-IN
+     * ring and an entry in the HCD's URB pool. */
+    {
+        unsigned pending = 0;
+        unsigned ready = 0;
+        for (unsigned i = 0; i < CDC_ECM_RX_SLOTS; i++) {
+            if (cdc.rx[i].urb.hcd_private != NULL) {
+                pending++;
+            }
+            if (__atomic_load_n(&cdc.rx[i].ready, __ATOMIC_ACQUIRE)) {
+                ready++;
+            }
+        }
+        cdc.init_count++;
+        INFO("cdc_ecm: init #%u: rx slots pending=%u ready=%u of %u; hcd urbs in flight %d; notify %s",
+             (unsigned)cdc.init_count, pending, ready, (unsigned)CDC_ECM_RX_SLOTS,
+             usb_urbs_in_flight(),
+             __atomic_load_n(&cdc.notif.in_use, __ATOMIC_ACQUIRE) ? "pending" : "idle");
     }
     for (unsigned i = 0; i < CDC_ECM_RX_SLOTS; i++) {
         int rc = cdc_rx_submit(&cdc.rx[i]);

@@ -176,6 +176,7 @@ int   xhci_hcd_endpoint_configure(struct usb_device *dev,
                                   const struct usb_endpoint *ep);
 int   xhci_hcd_submit_urb(struct usb_urb *urb);
 int   xhci_hcd_cancel_urb(struct usb_urb *urb);
+unsigned xhci_hcd_urbs_in_flight(void);
 void  xhci_hcd_poll(void);
 
 #endif /* XHCI_INTERNAL_H */
