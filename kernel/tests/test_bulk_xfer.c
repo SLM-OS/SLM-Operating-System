@@ -236,6 +236,253 @@ static void test_failed_grow_keeps_store(void)
     TEST_ASSERT_EQUAL_INT(0, bulk_free());
 }
 
+/* ---- #1346: a send after a failed send must carry the store ----
+ *
+ * Over the loopback interface (127.0.0.1, #1347): a raw lwIP client
+ * uploads BULK1346_BYTES to the bulk listener (state "replied"), a
+ * send to a port with no listener fails (RST, state "failed"), and the
+ * next send to a raw lwIP receiver must deliver every stored byte. The
+ * send-side bug sent 0 bytes there and reported "sent": the failed
+ * send's BULK_FAILED read as a failed receive. */
+#define BULK1346_BYTES   20000u
+#define BULK1346_DEAD    5097u   /* nothing listens here */
+#define BULK1346_SINK    5098u
+
+static uint8_t b1346_pattern(uint32_t i)
+{
+    return (uint8_t)(i * 31u + 7u);
+}
+
+static struct {
+    struct tcp_pcb *up;        /* uploader (client to the bulk listener) */
+    uint32_t up_sent;
+    char reply[BULK_REPLY_MAX];
+    uint32_t reply_len;
+    struct tcp_pcb *sink_l;    /* receiver for bulk send */
+    struct tcp_pcb *sink;
+    uint32_t sink_got;
+    bool sink_match;
+    bool sink_closed;
+} t46;
+
+static void b1346_up_fill(struct tcp_pcb *pcb)
+{
+    static uint8_t buf[1024];
+    while (t46.up_sent < BULK1346_BYTES) {
+        uint32_t n = BULK1346_BYTES - t46.up_sent;
+        if (n > sizeof(buf)) {
+            n = sizeof(buf);
+        }
+        if (n > tcp_sndbuf(pcb)) {
+            n = tcp_sndbuf(pcb);
+        }
+        if (n == 0) {
+            break;
+        }
+        for (uint32_t k = 0; k < n; k++) {
+            buf[k] = b1346_pattern(t46.up_sent + k);
+        }
+        if (tcp_write(pcb, buf, (u16_t)n, TCP_WRITE_FLAG_COPY) != ERR_OK) {
+            break;
+        }
+        t46.up_sent += n;
+    }
+    if (t46.up_sent == BULK1346_BYTES) {
+        (void)tcp_shutdown(pcb, 0, 1);   /* peer finished: bulk replies */
+    }
+    (void)tcp_output(pcb);
+}
+
+static err_t b1346_up_sent_cb(void *arg, struct tcp_pcb *pcb, u16_t len)
+{
+    (void)arg;
+    (void)len;
+    if (t46.up_sent < BULK1346_BYTES) {
+        b1346_up_fill(pcb);
+    }
+    return ERR_OK;
+}
+
+static err_t b1346_up_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err)
+{
+    (void)arg;
+    (void)err;
+    if (p == NULL) {
+        return ERR_OK;
+    }
+    for (struct pbuf *q = p; q != NULL; q = q->next) {
+        for (u16_t k = 0; k < q->len && t46.reply_len + 1 < sizeof(t46.reply); k++) {
+            t46.reply[t46.reply_len++] = ((const char *)q->payload)[k];
+        }
+    }
+    t46.reply[t46.reply_len] = '\0';
+    tcp_recved(pcb, p->tot_len);
+    pbuf_free(p);
+    return ERR_OK;
+}
+
+static err_t b1346_up_connected(void *arg, struct tcp_pcb *pcb, err_t err)
+{
+    (void)arg;
+    if (err == ERR_OK) {
+        b1346_up_fill(pcb);
+    }
+    return ERR_OK;
+}
+
+static void b1346_up_err(void *arg, err_t err)
+{
+    (void)arg;
+    (void)err;
+    t46.up = NULL;
+}
+
+static err_t b1346_sink_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err)
+{
+    (void)arg;
+    (void)err;
+    if (p == NULL) {
+        t46.sink_closed = true;
+        return ERR_OK;
+    }
+    for (struct pbuf *q = p; q != NULL; q = q->next) {
+        const uint8_t *d = q->payload;
+        for (u16_t k = 0; k < q->len; k++) {
+            if (d[k] != b1346_pattern(t46.sink_got)) {
+                t46.sink_match = false;
+            }
+            t46.sink_got++;
+        }
+    }
+    tcp_recved(pcb, p->tot_len);
+    pbuf_free(p);
+    return ERR_OK;
+}
+
+static void b1346_sink_err(void *arg, err_t err)
+{
+    (void)arg;
+    (void)err;
+    t46.sink = NULL;
+    t46.sink_closed = true;
+}
+
+static err_t b1346_sink_accept(void *arg, struct tcp_pcb *pcb, err_t err)
+{
+    (void)arg;
+    if (err != ERR_OK || pcb == NULL) {
+        return ERR_VAL;
+    }
+    t46.sink = pcb;
+    tcp_recv(pcb, b1346_sink_recv);
+    tcp_err(pcb, b1346_sink_err);
+    return ERR_OK;
+}
+
+static void b1346_close(struct tcp_pcb **pp, bool listener)
+{
+    if (*pp == NULL) {
+        return;
+    }
+    if (!listener) {
+        tcp_recv(*pp, NULL);
+        tcp_sent(*pp, NULL);
+        tcp_err(*pp, NULL);
+    }
+    if (tcp_close(*pp) != ERR_OK) {
+        tcp_abort(*pp);
+    }
+    *pp = NULL;
+}
+
+/* Pumps the stack until the bulk state leaves `from` (or 5 s). */
+static enum bulk_state b1346_wait_state_not(enum bulk_state from)
+{
+    struct bulk_status st;
+    uint32_t start = sys_now();
+    do {
+        net_poll();
+        bulk_get_status(&st);
+    } while ((st.state == from || st.state == BULK_RECEIVING || st.state == BULK_HASHING) &&
+             (sys_now() - start) < 5000u);
+    return st.state;
+}
+
+static void test_send_after_failed_send_sends_store(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE("network not up: test_net_require reports why");
+    }
+    memset(&t46, 0, sizeof(t46));
+    t46.sink_match = true;
+    const uint32_t lo = 0x0100007Fu;   /* 127.0.0.1, network order */
+    ip_addr_t lo_addr;
+    IP_ADDR4(&lo_addr, 127, 0, 0, 1);
+    TEST_ASSERT_EQUAL_INT(0, bulk_listen(BULK1346_BYTES, 0));
+
+    /* 1. Upload: state "replied", store = BULK1346_BYTES. */
+    sys_prot_t lev = lwip_core_lock();
+    t46.up = tcp_new_ip_type(IPADDR_TYPE_V4);
+    err_t cerr = ERR_MEM;
+    if (t46.up != NULL) {
+        tcp_recv(t46.up, b1346_up_recv);
+        tcp_sent(t46.up, b1346_up_sent_cb);
+        tcp_err(t46.up, b1346_up_err);
+        cerr = tcp_connect(t46.up, &lo_addr, BULK_RX_PORT, b1346_up_connected);
+    }
+    lwip_core_unlock(lev);
+    TEST_ASSERT_EQUAL_INT(ERR_OK, cerr);
+    struct bulk_status st;
+    uint32_t start = sys_now();
+    do {
+        net_poll();
+        bulk_get_status(&st);
+    } while (st.state != BULK_FAILED &&
+             (st.state != BULK_REPLIED || strchr(t46.reply, '\n') == NULL) &&
+             (sys_now() - start) < 5000u);
+    lev = lwip_core_lock();
+    b1346_close(&t46.up, false);
+    lwip_core_unlock(lev);
+    TEST_ASSERT_EQUAL_STRING("replied", bulk_state_name(st.state));
+    TEST_ASSERT_EQUAL_UINT64(BULK1346_BYTES, st.stored);
+    TEST_ASSERT_TRUE(t46.reply_len > 64);   /* "<sha256> <count>\n" came back */
+
+    /* 2. A send that fails: nothing listens on 127.0.0.1:BULK1346_DEAD. */
+    TEST_ASSERT_EQUAL_INT(0, bulk_send_start(lo, BULK1346_DEAD));
+    TEST_ASSERT_EQUAL_STRING("failed", bulk_state_name(b1346_wait_state_not(BULK_SENDING)));
+
+    /* 3. The next send must carry the whole store. */
+    lev = lwip_core_lock();
+    struct tcp_pcb *l = tcp_new_ip_type(IPADDR_TYPE_V4);
+    if (l != NULL && tcp_bind(l, &lo_addr, BULK1346_SINK) == ERR_OK) {
+        t46.sink_l = tcp_listen(l);
+        if (t46.sink_l != NULL) {
+            tcp_accept(t46.sink_l, b1346_sink_accept);
+        }
+    }
+    if (t46.sink_l == NULL && l != NULL) {
+        tcp_close(l);
+    }
+    lwip_core_unlock(lev);
+    TEST_ASSERT_NOT_NULL(t46.sink_l);
+    TEST_ASSERT_EQUAL_INT(0, bulk_send_start(lo, BULK1346_SINK));
+    start = sys_now();
+    while (!t46.sink_closed && (sys_now() - start) < 5000u) {
+        net_poll();
+    }
+    enum bulk_state end = b1346_wait_state_not(BULK_SENDING);
+    lev = lwip_core_lock();
+    b1346_close(&t46.sink, false);
+    b1346_close(&t46.sink_l, true);
+    lwip_core_unlock(lev);
+    bulk_get_status(&st);
+    TEST_ASSERT_EQUAL_INT(0, bulk_free());
+    TEST_ASSERT_EQUAL_STRING("sent", bulk_state_name(end));
+    TEST_ASSERT_EQUAL_UINT32(BULK1346_BYTES, t46.sink_got);    /* was 0 (#1346) */
+    TEST_ASSERT_TRUE(t46.sink_match);
+    TEST_ASSERT_EQUAL_UINT64(BULK1346_BYTES, st.sent);
+}
+
 int test_suite_bulk_xfer(void)
 {
     bulk_test_disable_hash_task();   /* no extra task in the test kernel */
@@ -249,5 +496,6 @@ int test_suite_bulk_xfer(void)
     RUN_TEST(test_send_and_free_refused_while_resizing);
     RUN_TEST(test_store_kept_while_hasher_busy);
     RUN_TEST(test_failed_grow_keeps_store);
+    RUN_TEST(test_send_after_failed_send_sends_store);
     return UnityEnd();
 }

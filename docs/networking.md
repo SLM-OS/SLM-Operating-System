@@ -1241,10 +1241,15 @@ sequentially consistent handshake, so no path reads or writes a freed
 block. `bulk free` also refuses (listener stopped, store kept) while a
 transfer that started after its stop is running or the hash task has
 not left the store within 1 s, and a `bulk listen` whose grow runs out
-of memory frees only the blocks it added.
+of memory frees only the blocks it added. A `bulk send` sends the whole
+store unless the last receive failed: a failed send (peer refused or
+reset) leaves the store as it was, and the next send carries it all
+(#1346: it sent 0 bytes and reported "sent", because the failed send's
+state was read as a failed receive).
 Tests: `kernel/tests/test_bulk_xfer.c` (reply line, block-crossing store
 writes, listener alloc/free, refusals during a resize, hash-task
-quiesce timeout, failed grow keeps the store).
+quiesce timeout, failed grow keeps the store, send after a failed send
+carries the store over loopback).
 
 #### Throughput tuning
 
