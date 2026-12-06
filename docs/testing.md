@@ -209,7 +209,7 @@ platform under `scripts/hw-suite/`, and `scripts/hw-suite/classify.sh <list>
 
 | File | Platform | Tests |
 |------|----------|-------|
-| `known-failures-jetson.txt` | Jetson, UEFI-direct (its only boot path, #1252) | 10 (11 in the `test_slm_uptime_us` window, #1124) |
+| `known-failures-jetson.txt` | Jetson, UEFI-direct (its only boot path, #1252) | 16 (17 in the `test_slm_uptime_us` window, #1124); six are the network tests #1383-#1388 |
 | `known-failures-pi5-1109.txt` | Pi 5 | 3, whether or not the SD card probes |
 
 The Jetson list's `test_net_driver_registered` entry (#1340) is expected to
