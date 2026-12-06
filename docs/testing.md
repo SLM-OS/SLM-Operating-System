@@ -232,15 +232,34 @@ right after `test_suite_net`:
   127.0.0.1 through lwIP's loopback interface, printed as
   `[net-require] loopback: connected=.. echoed=.. got=.. match=..`.
 
-A skip is allowed only with a named reason. The one reason in the code is
-`no NIC driver on this platform`, for a build with no network driver
-registered. A `net_init()` failure on a board that has a NIC driver fails
+A skip is allowed only with a named reason. The code has two:
+
+- `no NIC driver on this platform`: a build with no network driver
+  registered.
+- `NIC present, no link at init: no carrier (cable or switch port)`:
+  `net_init()` returned `NET_E_LINK_DOWN`, which it does only when every
+  driver that failed reported no link at init
+  (`net_init_failure_code()`, checked by `test_net_init_failure_code`).
+  The MACB driver returns it when PHY auto-negotiation times out. In
+  that case `test_net_init_live` and the DHCP requirement skip by this
+  name, and the loopback round trip still runs on the stack alone: lwIP
+  and its loopback interface are up even when no NIC attached
+  (`net_stack_initialized()`), and the test drives the loopback
+  interface itself, printing
+  `[net-require] loopback: no NIC link, round trip on the stack alone`.
+  pi-5-1 has been in this state since at least 2026-12-06: its
+  production kernel logs `PHY auto-negotiate timed out — no link` too.
+
+Any other `net_init()` failure on a board that has a NIC driver fails
 these tests and `test_net_init_live`, with the driver error in the
 message. `test_net_init_live` then waits up to 10 s for some interface to
 report a link (a Jetson eth0 carrier comes about 3 s after the RTL8168
 opens) and fails by name if none does. The live tests after it skip only
-as "network not up: see test_net_init_live". Before #1347 that failure was printed as the skip "network not
-initialized", and every live network test after it was skipped.
+with a named reason (`NET_NOT_UP_SKIP` in `kernel/tests/test_net_skip.h`,
+"network not up: see test_net_init_live", used by `test_net.c`,
+`test_net_link.c` and `test_bulk_xfer.c`). Before #1347 that failure was
+printed as the skip "network not initialized", and every live network
+test after it was skipped.
 
 On Jetson that hidden failure came from `test_suite_pcie_tegra_cold`. Its
 mock-ops cold runs and mock power-off rewrote the real C8 driver's state

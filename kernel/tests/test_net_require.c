@@ -9,7 +9,10 @@
  * A skip is allowed only with a named reason printed, never "network
  * not initialized": if net_init() fails on a board that has a NIC
  * driver, that is the failure #1347 hid, and it fails here, with the
- * driver error in the message.
+ * driver error in the message. The one exception is a NIC with no
+ * carrier at init (every failed driver returned NET_E_LINK_DOWN: no
+ * cable, or the switch port down): DHCP then skips by that name, and
+ * the loopback round trip still runs, on the stack alone.
  *
  * Runs after test_suite_net, which brings the network up.
  */
@@ -22,6 +25,8 @@
 #include "../include/kprintf.h"
 #include "lwip/tcp.h"
 #include "lwip/ip_addr.h"
+#include "lwip/netif.h"
+#include "lwip/timeouts.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -49,9 +54,12 @@ static bool no_nic_driver(void)
  * the failure, by name (the driver error). A link is not required here:
  * a carrier comes some seconds after the NIC opens, and the DHCP test
  * waits for it; the loopback test needs none. */
+static bool req_no_link;   /* last net_init returned NET_E_LINK_DOWN */
+
 static const char *net_up_failure(void)
 {
     int rc = net_init();
+    req_no_link = (rc == NET_E_LINK_DOWN);
     if (rc != 0) {
         static char msg[96];
         uart_snprintf(msg, sizeof(msg), "net_init failed: %d (%s)", rc, net_strerror(rc));
@@ -60,21 +68,29 @@ static const char *net_up_failure(void)
     return NULL;
 }
 
-/* Common prologue: named skip, or named failure. */
-#define REQUIRE_NET_UP()                                        \
-    do {                                                        \
-        if (no_nic_driver()) {                                  \
-            TEST_IGNORE_MESSAGE("no NIC driver on this platform"); \
-        }                                                       \
-        const char *why_ = net_up_failure();                    \
-        if (why_ != NULL) {                                     \
-            TEST_FAIL_MESSAGE(why_);                            \
-        }                                                       \
+#define REQ_NO_LINK_SKIP "NIC present, no link at init: no carrier (cable or switch port)"
+
+/* Common prologue: named skip, or named failure. allow_no_link: the
+ * test can run without a NIC link (loopback, on the stack alone);
+ * otherwise no link is the named skip. Any other net_init failure
+ * fails by name. */
+#define REQUIRE_NET_UP(allow_no_link)                                  \
+    do {                                                               \
+        if (no_nic_driver()) {                                         \
+            TEST_IGNORE_MESSAGE("no NIC driver on this platform");     \
+        }                                                              \
+        const char *why_ = net_up_failure();                           \
+        if (why_ != NULL && req_no_link && !(allow_no_link)) {         \
+            TEST_IGNORE_MESSAGE(REQ_NO_LINK_SKIP);                     \
+        }                                                              \
+        if (why_ != NULL && !(req_no_link && net_stack_initialized())) { \
+            TEST_FAIL_MESSAGE(why_);                                   \
+        }                                                              \
     } while (0)
 
 static void test_net_require_dhcp_bound(void)
 {
-    REQUIRE_NET_UP();
+    REQUIRE_NET_UP(false);
     /* Ask for DHCP on every attached interface that is not bound now,
      * with this test's own timeout: suites before it set static
      * addresses and short DHCP timeouts (5 ms), and a failed assertion
@@ -236,9 +252,28 @@ static void lp_close_all(void)
     lwip_core_unlock(lev);
 }
 
+/* Moves loopback frames along. With a NIC up, net_poll does it (it ends
+ * with netif_poll_all). With no link, net_init left the stack up but no
+ * interface attached and net_poll returns at once, so drive the loopback
+ * interface and lwIP's timers directly, under the core lock. */
+static void lp_pump(void)
+{
+    if (!req_no_link) {
+        net_poll();
+        return;
+    }
+    sys_prot_t lev = lwip_core_lock();
+    netif_poll_all();
+    sys_check_timeouts();
+    lwip_core_unlock(lev);
+}
+
 static void test_net_require_loopback_tcp_round_trip(void)
 {
-    REQUIRE_NET_UP();
+    REQUIRE_NET_UP(true);
+    if (req_no_link) {
+        uart_printf("[net-require] loopback: no NIC link, round trip on the stack alone\n");
+    }
     memset(&lp, 0, sizeof(lp));
     lp.match = true;
     for (uint32_t i = 0; i < REQ_LOOP_BYTES; i++) {
@@ -279,7 +314,7 @@ static void test_net_require_loopback_tcp_round_trip(void)
     }
     uint32_t start = sys_now();
     while (!lp.failed && lp.got < REQ_LOOP_BYTES && (sys_now() - start) < REQ_LOOP_WAIT_MS) {
-        net_poll();
+        lp_pump();
     }
     uint32_t ms = sys_now() - start;
     uart_printf("[net-require] loopback: connected=%d echoed=%u got=%u match=%d in %u ms\n",

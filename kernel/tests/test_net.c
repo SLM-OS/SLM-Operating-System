@@ -7,12 +7,12 @@
  */
 
 #include "unity.h"
+#include "test_net_skip.h"
 
 /* #1347: how long test_net_init_live waits for a carrier after net_init,
  * and the named reason the live tests after it print when the network is
  * not up (test_net_init_live reports why, as a failure). */
 #define NET_LIVE_LINK_WAIT_MS 10000u
-#define NET_NOT_UP_SKIP "network not up: see test_net_init_live"
 
 #if defined(ENABLE_NETWORKING)
 #include "../include/net.h"
@@ -235,6 +235,29 @@ static void test_net_strerror_coverage(void)
     /* Unknown codes fall through to the catch-all */
     TEST_ASSERT_EQUAL_STRING("unknown", net_strerror(-999));
     TEST_ASSERT_EQUAL_STRING("unknown", net_strerror(42));
+}
+
+/*
+ * Test (#1347): net_init's failure code. NET_E_LINK_DOWN only when every
+ * driver that failed reported no link at init, so a NIC without a cable
+ * is a named skip in the requirement while any real driver failure (or a
+ * mix of the two) stays a failure. Pure: no driver, no net_init cycle.
+ */
+static void test_net_init_failure_code(void)
+{
+    const int all_down[] = { NET_E_LINK_DOWN, NET_E_LINK_DOWN };
+    const int one_down[] = { NET_E_LINK_DOWN };
+    const int mixed[]    = { NET_E_LINK_DOWN, -20 };
+    const int generic[]  = { -1 };
+    const int mixed_r[]  = { NET_E_GENERIC, NET_E_LINK_DOWN };
+
+    TEST_ASSERT_EQUAL_INT(NET_E_LINK_DOWN, net_init_failure_code(all_down, 2));
+    TEST_ASSERT_EQUAL_INT(NET_E_LINK_DOWN, net_init_failure_code(one_down, 1));
+    TEST_ASSERT_EQUAL_INT(NET_E_GENERIC,   net_init_failure_code(mixed, 2));
+    TEST_ASSERT_EQUAL_INT(NET_E_GENERIC,   net_init_failure_code(mixed_r, 2));
+    TEST_ASSERT_EQUAL_INT(NET_E_GENERIC,   net_init_failure_code(generic, 1));
+    TEST_ASSERT_EQUAL_INT(NET_E_GENERIC,   net_init_failure_code(all_down, 0));
+    TEST_ASSERT_EQUAL_INT(NET_E_GENERIC,   net_init_failure_code(NULL, 2));
 }
 
 /*
@@ -1116,6 +1139,14 @@ static void test_net_init_live(void)
         if (net_get_driver() == NULL && net_get_driver_class(NET_IF_ETH) == NULL &&
             net_get_driver_class(NET_IF_USB) == NULL) {
             TEST_IGNORE_MESSAGE("no NIC driver on this platform");
+            return;
+        }
+        /* Every driver that failed reported no link at init (macb's PHY
+         * auto-negotiation timed out, no cable or switch port down):
+         * the board has a NIC but no carrier, a named skip. Any other
+         * init failure falls through to the failure below. */
+        if (ret == NET_E_LINK_DOWN) {
+            TEST_IGNORE_MESSAGE("NIC present, no link at init: no carrier (cable or switch port)");
             return;
         }
         static char msg[96];
@@ -2882,6 +2913,7 @@ int test_suite_net(void)
 
     /* Error code tests (#213) */
     RUN_TEST(test_net_strerror_coverage);
+    RUN_TEST(test_net_init_failure_code);
     RUN_TEST(test_net_error_codes_are_negative);
 
     /* Network state tests */

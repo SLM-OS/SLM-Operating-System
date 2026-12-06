@@ -72,9 +72,27 @@ const char *net_strerror(int err);
  * 3. Configures the network interface
  * 4. Starts DHCP if enabled
  *
- * @return  0 on success, negative error code on failure
+ * @return  0 on success, negative error code on failure: NET_E_NO_DRIVER
+ *          with no driver registered, NET_E_LINK_DOWN when every driver
+ *          that failed reported no link at init (a NIC with no carrier),
+ *          NET_E_GENERIC for any other failure (#1347)
  */
 int net_init(void);
+
+/**
+ * The net_init failure code for the init() return codes of the drivers
+ * that failed (#1347): NET_E_LINK_DOWN when n > 0 and every code is
+ * NET_E_LINK_DOWN, else NET_E_GENERIC.
+ */
+int net_init_failure_code(const int *rcs, int n);
+
+/**
+ * True once the lwIP stack itself is initialized (inside the first
+ * net_init, before any driver attaches). The loopback interface
+ * (127.0.0.1) exists from then on, even when net_init failed because
+ * no NIC attached.
+ */
+bool net_stack_initialized(void);
 
 /**
  * Tear down the network subsystem so it can be re-initialized

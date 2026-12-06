@@ -83,6 +83,7 @@ struct net_if_slot {
     char lwip_name[2];
     bool attached;
     bool init_failed;           /* driver init() failed; retried on re-register */
+    int  init_rc;               /* that init()'s return code (#1347) */
     bool attaching;             /* claimed by one net_attach_pending() caller (core lock) */
     bool admin_down;            /* `ifconfig <if> down`: no traffic, no route */
     uint64_t rx_copy_frames;    /* frames net_poll took through the copy path */
@@ -1309,6 +1310,7 @@ static int net_attach_pending(void) {
         if (rc < 0) {
             ERROR("Failed to initialize network driver: %s", drv->name);
             s->init_failed = true;
+            s->init_rc = rc;
             s->init_failed_drv = drv;
         } else if (s->driver == drv && !s->attached && net_initialized &&
                    slot_attach_locked(s) == NET_OK) {
@@ -1318,6 +1320,33 @@ static int net_attach_pending(void) {
         lwip_core_unlock(lev);
     }
     return attached;
+}
+
+/*
+ * What net_init returns when no interface attached (#1347): the init()
+ * codes of the drivers that failed. NET_E_LINK_DOWN when every one of
+ * them reported no link at init (a NIC with no carrier: no cable, or the
+ * switch port down), so a caller can tell that apart from a driver that
+ * failed; NET_E_GENERIC otherwise, and for an empty list. Pure, so the
+ * test kernel checks it without a NIC.
+ */
+int net_init_failure_code(const int *rcs, int n) {
+    if (rcs == NULL || n <= 0) {
+        return NET_E_GENERIC;
+    }
+    for (int i = 0; i < n; i++) {
+        if (rcs[i] != NET_E_LINK_DOWN) {
+            return NET_E_GENERIC;
+        }
+    }
+    return NET_E_LINK_DOWN;
+}
+
+/* True once lwip_init() has run (it runs once per boot, inside the
+ * first net_init, before any driver attaches). The loopback interface
+ * exists from then on, even when no NIC attached. */
+bool net_stack_initialized(void) {
+    return lwip_subsystem_initialized;
 }
 
 /* Test hook: the attach step net_init / net_poll run. */
@@ -1406,8 +1435,15 @@ int net_init(void) {
                 raw_remove(ping_pcb);
                 ping_pcb = NULL;
             }
+            int rcs[NET_IF_COUNT];
+            int nfail = 0;
+            for (int i = 0; i < NET_IF_COUNT; i++) {
+                if (if_slots[i].driver != NULL && if_slots[i].init_failed) {
+                    rcs[nfail++] = if_slots[i].init_rc;
+                }
+            }
             lwip_core_unlock(lev);
-            return NET_E_GENERIC;
+            return net_init_failure_code(rcs, nfail);
         }
     }
     return 0;
