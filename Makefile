@@ -1710,6 +1710,13 @@ test-jetson-uefi-net-smoke:
 	@out="$$(bash scripts/tests/test-jetson-uefi-net-smoke.sh 2>&1)" || { echo "$$out"; exit 1; }
 test: test-jetson-uefi-net-smoke
 
+# #1339: slm-xload.py keeps the bytes after each reply it waits for, so
+# `done`, `loaded` and the prompt arriving in one recv() do not hang it.
+.PHONY: test-slm-xload
+test-slm-xload:
+	@out="$$(python3 scripts/tests/test-slm-xload.py 2>&1)" || { echo "$$out"; exit 1; }
+test: test-slm-xload
+
 # Host test for scripts/jetson-uefi-loop.sh (#1311): unattended UEFI boot
 # loops on a board whose power-on default is SD Linux, via a counted
 # BootNext boot hook (stubbed efibootmgr/systemctl, no board).

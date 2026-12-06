@@ -46,38 +46,57 @@ CHUNK_BYTES = 131072
 DEFAULT_PORT = 2323
 
 
-def recv_until(sock: socket.socket, needle: bytes, timeout: float) -> bytes:
-    """Read from `sock` until `needle` appears in the buffer or `timeout`
-    seconds elapse. Returns the full buffer received so far on success;
-    raises `TimeoutError` if the deadline passes without a match, or
-    `EOFError` if the peer closed first.
+class Reader:
+    """Buffered reader over the shell socket.
 
-    Note: bytes received past `needle` in the same `recv()` call are
-    discarded along with the local buffer when the function returns.
-    Currently safe because each consecutive call in this script waits
-    for a reply that the kernel emits with a long-enough gap (post-
-    upload `SLM-XLOAD done`, post-load info banner, then prompt) that
-    they don't get coalesced into one TCP segment. If a future caller
-    adds two replies that could land in one read, the leftover would
-    silently vanish — refactor to a closure-level buffer at that
-    point."""
-    buf = bytearray()
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        readable, _, _ = select.select([sock], [], [], 1.0)
-        if not readable:
-            continue
-        data = sock.recv(65536)
-        if not data:
-            raise EOFError(
-                f"connection closed waiting for {needle!r}; got {bytes(buf)!r}"
-            )
-        buf.extend(data)
-        if needle in buf:
-            return bytes(buf)
-    raise TimeoutError(
-        f"timeout waiting for {needle!r}; got {bytes(buf)!r}"
-    )
+    `until(needle)` returns everything up to and including the first
+    `needle` and keeps the bytes after it for the next call. The old
+    `recv_until()` returned the whole buffer and dropped what followed
+    the needle. After a small upload the kernel's `SLM-XLOAD done`,
+    `[slm] loaded ...` and `slmos>` arrive in one recv(); the prompt was
+    dropped with the buffer, and the final wait for `slmos>` then ran
+    to `--load-timeout` (#1339)."""
+
+    def __init__(self, sock: socket.socket) -> None:
+        self.sock = sock
+        self.buf = bytearray()
+
+    def until(self, needle: bytes, timeout: float) -> bytes:
+        """Read until `needle` is buffered or `timeout` seconds pass.
+        Returns the bytes up to and including the needle; raises
+        `TimeoutError` on the deadline or `EOFError` if the peer closed
+        first. Bytes after the needle stay buffered."""
+        deadline = time.time() + timeout
+        while True:
+            i = self.buf.find(needle)
+            if i >= 0:
+                end = i + len(needle)
+                out = bytes(self.buf[:end])
+                del self.buf[:end]
+                return out
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                raise TimeoutError(
+                    f"timeout waiting for {needle!r}; got {bytes(self.buf)!r}"
+                )
+            readable, _, _ = select.select([self.sock], [], [],
+                                           min(1.0, remaining))
+            if not readable:
+                continue
+            data = self.sock.recv(65536)
+            if not data:
+                raise EOFError(
+                    f"connection closed waiting for {needle!r}; "
+                    f"got {bytes(self.buf)!r}"
+                )
+            self.buf.extend(data)
+
+    def line(self, needle: bytes, timeout: float) -> str:
+        """Wait for `needle`, then return the whole line it starts (up
+        to its CR LF), needle included, without the line ending."""
+        self.until(needle, timeout)
+        rest = self.until(b"\n", timeout=timeout)
+        return (needle + rest).decode(errors="replace").strip()
 
 
 def stream_payload(sock: socket.socket, path: str, size: int) -> None:
@@ -210,18 +229,17 @@ def main() -> int:
     # send buffer waiting for an ACK that the kernel only sends after
     # it sees the missing bytes — same gotcha as `slm-put.py` documents.
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    reader = Reader(sock)
     try:
         # Wait for the shell prompt before sending the command. Skipping
         # this would race with the telnet handshake on a freshly-accepted
         # connection.
-        recv_until(sock, b"slmos>", timeout=args.connect_timeout)
+        reader.until(b"slmos>", timeout=args.connect_timeout)
 
         cmd = f"slm xload {args.name} {size}\r\n".encode()
         sock.sendall(cmd)
 
-        ready = recv_until(sock, b"SLM-XLOAD ready",
-                           timeout=args.connect_timeout)
-        ready_line = ready.decode(errors="replace").strip().splitlines()[-1]
+        ready_line = reader.line(b"SLM-XLOAD ready", timeout=args.connect_timeout)
         print(f"[slm-xload] kernel: {ready_line}", flush=True)
 
         t_xfer_start = time.time()
@@ -230,16 +248,17 @@ def main() -> int:
 
         # `SLM-XLOAD done` arrives shortly after the last byte; the
         # subsequent `[slm] loaded handle=...` line then runs through
-        # rust_slm_load_take_pages, which can take tens of seconds.
-        done = recv_until(sock, b"SLM-XLOAD done", timeout=args.load_timeout)
-        done_line = done.decode(errors="replace").strip().splitlines()[-1]
+        # rust_slm_load_take_pages, which can take tens of seconds. For
+        # a small model all three replies can arrive in one recv(): the
+        # reader keeps what follows each match (#1339).
+        done_line = reader.line(b"SLM-XLOAD done", timeout=args.load_timeout)
         print(f"[slm-xload] kernel: {done_line}", flush=True)
 
         # Surface the post-load info lines (handle, arch, dims) before
         # the next prompt. Best-effort: if the connection closes here
         # we still consider the upload succeeded, the model is loaded.
         try:
-            tail = recv_until(sock, b"slmos>", timeout=args.load_timeout)
+            tail = reader.until(b"slmos>", timeout=args.load_timeout)
             for line in tail.decode(errors="replace").splitlines():
                 line = line.strip()
                 if line and "slmos>" not in line and "SLM-XLOAD" not in line:

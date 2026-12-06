@@ -154,6 +154,14 @@ python3 scripts/tools/slm-xload.py <JETSON_IP> qwen \
 the existing telnet binary protocol (same wire format as `xput-bin`).
 Peak kernel memory == file size; no second copy.
 
+The client reads the shell's replies through one buffer that keeps any
+bytes left over after the line it was waiting for. The kernel's `done`
+line, the `loaded` line and the next prompt often arrive in a single
+TCP segment; before #1339 the client dropped what followed `done` and
+then waited forever for a prompt it had already received.
+`make test-slm-xload` (part of `make test`) replays that coalesced reply
+against the client.
+
 For platforms where the SD card / LittleFS path fits the GGUF
 (smaller models, or a future multi-block PMM allocator), the
 `/mnt/files`-staged `slm load <path>` workflow still works and
