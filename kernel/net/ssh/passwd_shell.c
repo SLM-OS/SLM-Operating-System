@@ -47,11 +47,11 @@ static const char *result_str(int rc)
 int cmd_adduser(int argc, char **argv)
 {
     if (argc < 3) {
-        uart_printf("usage: adduser <name> <password>\r\n");
+        shell_printf("usage: adduser <name> <password>\r\n");
         return -1;
     }
     int rc = passwd_adduser(argv[1], argv[2]);
-    uart_printf("adduser %s: %s\r\n", argv[1], result_str(rc));
+    shell_printf("adduser %s: %s\r\n", argv[1], result_str(rc));
     return rc;
 }
 
@@ -67,22 +67,22 @@ int cmd_adduser(int argc, char **argv)
 int cmd_passwd(int argc, char **argv)
 {
     if (argc < 3) {
-        uart_printf("usage: passwd <name> <new-password>\r\n");
+        shell_printf("usage: passwd <name> <new-password>\r\n");
         return -1;
     }
     int rc = passwd_set(argv[1], argv[2]);
-    uart_printf("passwd %s: %s\r\n", argv[1], result_str(rc));
+    shell_printf("passwd %s: %s\r\n", argv[1], result_str(rc));
     return rc;
 }
 
 int cmd_deluser(int argc, char **argv)
 {
     if (argc < 2) {
-        uart_printf("usage: deluser <name>\r\n");
+        shell_printf("usage: deluser <name>\r\n");
         return -1;
     }
     int rc = passwd_deluser(argv[1]);
-    uart_printf("deluser %s: %s\r\n", argv[1], result_str(rc));
+    shell_printf("deluser %s: %s\r\n", argv[1], result_str(rc));
     return rc;
 }
 
@@ -103,11 +103,11 @@ int cmd_whoami(int argc, char **argv)
     (void)argc; (void)argv;
     struct shell_session *s = shell_session_current();
     if (s && s->id == 0u) {
-        uart_printf("console\r\n");
+        shell_printf("console\r\n");
     } else if (s) {
-        uart_printf("ssh\r\n");   /* placeholder until #199d-2 plumbs identity */
+        shell_printf("ssh\r\n");   /* placeholder until #199d-2 plumbs identity */
     } else {
-        uart_printf("?\r\n");
+        shell_printf("?\r\n");
     }
     return 0;
 }

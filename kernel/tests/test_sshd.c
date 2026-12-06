@@ -20,6 +20,12 @@
 
 #include "sshd.h"
 #include "sshd_test.h"
+#include "passwd.h"
+#include "shell.h"
+#include "shell_internal.h"
+#include "shell_io.h"
+#include "shell_session.h"
+#include "task.h"
 #include "unity.h"
 
 #include <stdint.h>
@@ -221,6 +227,116 @@ static void test_slot_pool_respects_max_sessions(void)
     sshd_test_release_slot(recheck);
 }
 
+/* ============================================================================
+ * #1355: `sshd status`, `sshd fingerprint` and `adduser` write to the
+ * session that ran them (they printed to the UART only, so a TCP or SSH
+ * shell got nothing). Each verb runs with a capturing session bound to
+ * the test task; before the fix the capture stayed empty.
+ * ============================================================================ */
+
+#define VERB_CAP_SIZE 512
+
+struct verb_cap {
+    char   buf[VERB_CAP_SIZE];
+    size_t len;
+};
+
+static int verb_cap_read(struct shell_io *io)
+{
+    (void)io;
+    return -1;
+}
+
+static void verb_cap_write(struct shell_io *io, const char *buf, size_t len)
+{
+    struct verb_cap *c = (struct verb_cap *)io->ctx;
+    for (size_t i = 0; i < len && c->len + 1 < VERB_CAP_SIZE; i++) {
+        c->buf[c->len++] = buf[i];
+    }
+    c->buf[c->len] = '\0';
+}
+
+static void verb_cap_flush(struct shell_io *io)
+{
+    (void)io;
+}
+
+static void verb_cap_close(struct shell_io *io)
+{
+    (void)io;
+}
+
+static bool verb_cap_is_open(struct shell_io *io)
+{
+    (void)io;
+    return true;
+}
+
+/* Run one verb with its output captured from the current session. */
+static void run_captured(int (*verb)(int, char **), int argc, char **argv,
+                         struct verb_cap *cap)
+{
+    struct shell_io io;
+    memset(&io, 0, sizeof(io));
+    io.read_char     = verb_cap_read;
+    io.try_read_char = verb_cap_read;
+    io.write         = verb_cap_write;
+    io.flush         = verb_cap_flush;
+    io.close         = verb_cap_close;
+    io.is_open       = verb_cap_is_open;
+    io.ctx           = cap;
+    cap->len = 0;
+    cap->buf[0] = '\0';
+
+    struct shell_session *s = shell_session_alloc();
+    TEST_ASSERT_NOT_NULL(s);
+    s->io = &io;
+    struct task *t = task_current();
+    shell_session_bind(t, s);
+    (void)verb(argc, argv);
+    shell_session_unbind(t);
+    s->io = NULL;
+    shell_session_free(s);
+}
+
+static void test_sshd_status_writes_to_session(void)
+{
+    struct verb_cap cap;
+    char *argv[] = { "sshd", "status", NULL };
+    run_captured(cmd_sshd, 2, argv, &cap);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(cap.buf, "sshd: "), cap.buf);
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, "port="));
+}
+
+static void test_sshd_fingerprint_writes_to_session(void)
+{
+    /* Either the SHA256 fingerprint (a key is loaded) or the "no host
+     * key" line: both must reach the session. */
+    struct verb_cap cap;
+    char *argv[] = { "sshd", "fingerprint", NULL };
+    run_captured(cmd_sshd, 2, argv, &cap);
+    TEST_ASSERT_TRUE_MESSAGE(strstr(cap.buf, "SHA256:") != NULL ||
+                             strstr(cap.buf, "no host key") != NULL, cap.buf);
+}
+
+static void test_adduser_writes_to_session(void)
+{
+    /* A name longer than PASSWD_MAX_USERNAME_LEN is refused before the
+     * password file is read, so this needs no /mnt/files mount. */
+    char name[PASSWD_MAX_USERNAME_LEN + 8u + 1u];
+    memset(name, 'u', sizeof(name) - 1u);
+    name[sizeof(name) - 1u] = '\0';
+    struct verb_cap cap;
+    char *argv[] = { "adduser", name, "pw", NULL };
+    run_captured(cmd_adduser, 3, argv, &cap);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(cap.buf, "adduser "), cap.buf);
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, ": bad argument"));
+
+    char *usage[] = { "adduser", NULL };
+    run_captured(cmd_adduser, 1, usage, &cap);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(cap.buf, "usage: adduser"), cap.buf);
+}
+
 int test_suite_sshd(void)
 {
     UnityBegin("sshd (public API + RX ring)");
@@ -233,6 +349,9 @@ int test_suite_sshd(void)
     RUN_TEST(test_ring_wraps_around);
     RUN_TEST(test_slot_pool_respects_max_sessions);
     RUN_TEST(test_preauth_deadline);
+    RUN_TEST(test_sshd_status_writes_to_session);
+    RUN_TEST(test_sshd_fingerprint_writes_to_session);
+    RUN_TEST(test_adduser_writes_to_session);
 
     return UnityEnd();
 }
