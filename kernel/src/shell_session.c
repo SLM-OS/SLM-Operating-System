@@ -162,6 +162,19 @@ struct shell_session *shell_session_alloc(void)
     return NULL;
 }
 
+uint32_t shell_session_pool_in_use(void)
+{
+    uint32_t n = 0;
+    irq_flags_t flags = spin_lock_irqsave(&pool_lock);
+    for (uint32_t i = 0; i < MAX_TCP_SHELL_SESSIONS; i++) {
+        if (tcp_session_pool[i].in_use) {
+            n++;
+        }
+    }
+    spin_unlock_irqrestore(&pool_lock, flags);
+    return n;
+}
+
 void shell_session_free(struct shell_session *s)
 {
     if (!s || s == &console_session) {

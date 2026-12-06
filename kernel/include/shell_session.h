@@ -188,6 +188,9 @@ struct shell_session *shell_session_alloc(void);
  * before freeing. */
 void shell_session_free(struct shell_session *s);
 
+/* Pool slots currently allocated (#1392 leak counter). */
+uint32_t shell_session_pool_in_use(void);
+
 /* Defensive cleanup for an in-flight xput upload that's still
  * active when its owning session is torn down (peer RST, task
  * forced exit, etc.). Closes the LittleFS file handle held in

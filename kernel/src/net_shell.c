@@ -17,6 +17,15 @@
 #include "arch/sys_arch.h"
 #include "iperf3d.h"
 #include "bulk_xfer.h"
+#include "net_sessdiag.h"
+#include "task.h"
+#include "pmm.h"
+#include "slm_ffi.h"   /* rust_heap_used_bytes */
+#include "lwip/stats.h"
+#include "lwip/memp.h"
+#if defined(NET_SSHD)
+#include "../net/ssh/sshd.h"
+#endif
 
 #include <stddef.h>
 #include <string.h>
@@ -349,9 +358,91 @@ static int net_cmd_linklog(int argc, char *argv[]) {
     return 0;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Session resource counters (#1392)                                           */
+/* -------------------------------------------------------------------------- */
+
+static uint32_t memp_used(memp_t t)
+{
+#if MEMP_STATS
+    return lwip_stats.memp[t] ? (uint32_t)lwip_stats.memp[t]->used : 0u;
+#else
+    (void)t;
+    return 0u;
+#endif
+}
+
+void net_sessdiag_snapshot(struct net_sessdiag *out)
+{
+    if (!out) {
+        return;
+    }
+    memset(out, 0, sizeof(*out));
+    out->sess_in_use = shell_session_pool_in_use();
+    out->sess_max    = MAX_TCP_SHELL_SESSIONS;
+    out->tasks_max   = MAX_TASKS;
+    for (uint32_t i = 0; i < MAX_TASKS; i++) {
+        /* Iterate slots, not ids: ids are monotonic (#321). */
+        struct task *t = task_slot(i);
+        if (!t || t->id == 0) {
+            continue;
+        }
+        if (t->state == TASK_TERMINATED) {
+            out->tasks_terminated++;
+            continue;
+        }
+        out->tasks_live++;
+        switch (t->state) {
+        case TASK_READY:   out->tasks_ready++;   break;
+        case TASK_BLOCKED: out->tasks_blocked++; break;
+        case TASK_RUNNING: out->tasks_running++; break;
+        default: break;
+        }
+        if (strncmp(t->name, "shell-tcp", 9) == 0 ||
+            strncmp(t->name, "sshd-", 5) == 0) {
+            out->shell_tasks++;
+        }
+    }
+    out->tcpio_active    = shell_io_tcp_active_count();
+    out->telnet_accepted = tcp_shell_server_accepted();
+#if defined(NET_SSHD)
+    struct sshd_stats ss;
+    sshd_get_stats(&ss);
+    out->sshd_active   = ss.active;
+    out->sshd_accepted = ss.connections_accepted;
+#endif
+    out->tcp_pcb_used   = memp_used(MEMP_TCP_PCB);
+    out->tcp_seg_used   = memp_used(MEMP_TCP_SEG);
+    out->pbuf_pool_used = memp_used(MEMP_PBUF_POOL);
+#if MEM_STATS
+    out->lwip_heap_used = (uint32_t)lwip_stats.mem.used;
+#endif
+    out->rust_heap_used = (uint64_t)rust_heap_used_bytes();
+    out->free_pages     = (uint64_t)pmm_get_free_pages();
+}
+
+static void net_sessdiag_print(void)
+{
+    struct net_sessdiag d;
+    net_sessdiag_snapshot(&d);
+    shell_printf("sessdiag: sess=%u/%u tasks=%u/%u ready=%u blocked=%u running=%u "
+                 "terminated=%u shell_tasks=%u tcpio=%u telnet_acc=%u sshd=%u sshd_acc=%u "
+                 "tcp_pcb=%u tcp_seg=%u pbuf_pool=%u lwip_heap=%u rust_heap=%lu free_pages=%lu\n",
+                 (unsigned)d.sess_in_use, (unsigned)d.sess_max,
+                 (unsigned)d.tasks_live, (unsigned)d.tasks_max,
+                 (unsigned)d.tasks_ready, (unsigned)d.tasks_blocked,
+                 (unsigned)d.tasks_running, (unsigned)d.tasks_terminated,
+                 (unsigned)d.shell_tasks, (unsigned)d.tcpio_active,
+                 (unsigned)d.telnet_accepted, (unsigned)d.sshd_active,
+                 (unsigned)d.sshd_accepted, (unsigned)d.tcp_pcb_used,
+                 (unsigned)d.tcp_seg_used, (unsigned)d.pbuf_pool_used,
+                 (unsigned)d.lwip_heap_used, (unsigned long)d.rust_heap_used,
+                 (unsigned long)d.free_pages);
+}
+
 static int cmd_net(int argc, char *argv[]) {
     if (argc < 2) {
-        shell_printf("Usage: net <init|start|stop|restart|status|linklog|watchdog>\n");
+        shell_printf("Usage: net <init|start|stop|restart|status|linklog|watchdog|sessdiag>\n");
         shell_printf("  net init               - Initialize network subsystem\n");
         shell_printf("  net start              - Synonym for `init`\n");
         shell_printf("  net stop               - Tear down lwIP / abort TCP PCBs / release DHCP\n");
@@ -361,7 +452,13 @@ static int cmd_net(int argc, char *argv[]) {
                      NET_LINKLOG_LEN);
         shell_printf("  net dhcpbench <if> [n] - Time n DHCP leases (releases the lease)\n");
         shell_printf("  net watchdog [<ms>]    - Show or set RX-stall watchdog threshold\n");
+        shell_printf("  net sessdiag           - Shell session resource counters (#1392)\n");
         return -1;
+    }
+
+    if (strcmp(argv[1], "sessdiag") == 0) {
+        net_sessdiag_print();
+        return 0;
     }
 
     if (strcmp(argv[1], "watchdog") == 0) {
