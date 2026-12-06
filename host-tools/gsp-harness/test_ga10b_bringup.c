@@ -40,6 +40,7 @@
 #include "../../kernel/gpu/nvidia/falcon.h"
 #include "../../kernel/gpu/nvidia/ga10b_bringup.h"
 #include "../../kernel/gpu/nvidia/ga10b_channel_handoff.h"
+#include "../../kernel/gpu/nvidia/ga10b_prog.h"
 #include "../../kernel/gpu/nvidia/ga10b_qmd.h"
 #include "../../kernel/gpu/nvidia/gsp.h"
 #include "../../kernel/include/ga10b_qmd_selftest_reference.h"
@@ -2906,6 +2907,201 @@ static void test_v7_trailing_semaphore_is_drained(void)
 }
 
 /* ======================================================================
+ * GPU program drains (#1336), kernel/gpu/nvidia/ga10b_prog.c
+ *
+ * Every drain the SLM GPU program depends on, on the host. Each test
+ * fails when its drain is removed (shown with local mutants on #1336's
+ * PR). The QEMU suite (kernel/tests/test_slm_prog.c) checks the same
+ * pushbuffers in the kernel build.
+ *
+ *   1. Barrier between dependent launches: WAIT_FOR_IDLE (the SLM
+ *      default, GA10B_PROG_BARRIER_WFI), WAIT_FOR_IDLE + data flush
+ *      (WFI_FLUSH), flush alone (FLUSH).
+ *   2. Lean QMDs (the SLM default) keep the per-launch shader data and
+ *      constant buffer invalidates: with the WFI-only barrier they are
+ *      what makes a writer's data visible to the next launch.
+ *   3. End of program: WAIT_FOR_IDLE + INVALIDATE_SHADER_CACHES
+ *      (DATA|FLUSH_DATA) right before the end release, for every barrier
+ *      kind and QMD flavour (a bare release fired with work still running
+ *      and logits read back half-computed).
+ *   4. Prologue: INVALIDATE_SHADER_CACHES(ALL) before the first launch
+ *      (shader code and constants just uploaded).
+ *   5. `slm stats --profile`: a drain before each per-launch timestamp.
+ *   6. Marks under the flush-only barrier: a WAIT_FOR_IDLE before the
+ *      mark's release.
+ * The v7 dispatcher's trailing drain (#1345) is covered by
+ * test_compute_drain_sema_release_pb_layout and
+ * test_v7_trailing_semaphore_is_drained; the GPU program plan's barrier
+ * placement by every_dependency_has_a_barrier (runtime/src/slm/
+ * gpu_program.rs, `make runtime-test`).
+ * ====================================================================== */
+
+#define PD_PB_DW 1024u
+static uint32_t pd_pb[PD_PB_DW] __attribute__((aligned(256)));
+static uint32_t pd_qmd[8u * GA10B_QMD_DWORDS] __attribute__((aligned(256)));
+static uint8_t pd_cb[8u * GA10B_PROG_CBUF_STRIDE] __attribute__((aligned(256)));
+static uint8_t pd_sm[32u * GA10B_PROG_SEMA_SLOT_BYTES] __attribute__((aligned(16)));
+
+#define PD_WFI        0x80002044u  /* WAIT_FOR_IDLE, immediate 0, subch 1 */
+#define PD_FLUSH      0x80142087u  /* INVALIDATE_SHADER_CACHES DATA|FLUSH_DATA */
+#define PD_INVAL_ALL  0x90172087u  /* INVALIDATE_SHADER_CACHES 0x1017 */
+#define PD_PCAS2      0x800a20b0u  /* SEND_SIGNALING_PCAS2_B: end of a launch */
+#define PD_SEMA_HDR   0x20052056u  /* REPORT_SEMAPHORE run of 5 from 0x158 */
+#define PD_QMD_BIT(q_, b) (((q_)[(b) / 32u] >> ((b) % 32u)) & 1u)
+
+static int pd_init(struct ga10b_prog *p, uint32_t flags, enum ga10b_prog_barrier b)
+{
+    memset(pd_pb, 0, sizeof(pd_pb));
+    struct ga10b_prog_mem pb = { (uint8_t *)pd_pb, 0x1000000000ull, sizeof(pd_pb) };
+    struct ga10b_prog_mem q = { (uint8_t *)pd_qmd, 0x1000010000ull, sizeof(pd_qmd) };
+    struct ga10b_prog_mem c = { pd_cb, 0x1000020000ull, sizeof(pd_cb) };
+    struct ga10b_prog_mem s = { pd_sm, 0x1000030000ull, sizeof(pd_sm) };
+    return ga10b_prog_init(p, &pb, &q, &c, &s, 8u, flags, b);
+}
+
+static struct ga10b_prog_launch pd_launch(void)
+{
+    static const uint8_t args[4] = { 1, 2, 3, 4 };
+    struct ga10b_prog_launch l;
+    memset(&l, 0, sizeof(l));
+    l.shader_gpu_va = 0x77000100ull;
+    l.register_count_v = 64;
+    l.grid_x = l.grid_y = l.grid_z = 1;
+    l.block_x = 32;
+    l.block_y = l.block_z = 1;
+    l.args = args;
+    l.args_len = sizeof(args);
+    return l;
+}
+
+/* Dword index of the first `v` at or after `from`, or PD_PB_DW. */
+static uint32_t pd_find(uint32_t v, uint32_t from, uint32_t n)
+{
+    for (uint32_t i = from; i < n; i++) {
+        if (pd_pb[i] == v) return i;
+    }
+    return PD_PB_DW;
+}
+
+/* 1. launch, barrier, launch: what lies between the two launches. */
+static void test_prog_drain_barrier_between_launches(void)
+{
+    printf("== test_prog_drain_barrier_between_launches ==\n");
+    static const struct {
+        enum ga10b_prog_barrier kind;
+        uint32_t n;
+        uint32_t w[2];
+    } want[] = {
+        { GA10B_PROG_BARRIER_WFI, 1u, { PD_WFI, 0u } },
+        { GA10B_PROG_BARRIER_WFI_FLUSH, 2u, { PD_WFI, PD_FLUSH } },
+        { GA10B_PROG_BARRIER_FLUSH, 1u, { PD_FLUSH, 0u } },
+    };
+    for (size_t k = 0; k < sizeof(want) / sizeof(want[0]); k++) {
+        static struct ga10b_prog p;
+        struct ga10b_prog_launch l = pd_launch();
+        REQUIRE_EQ(pd_init(&p, GA10B_PROG_F_LEAN_QMD, want[k].kind), GA10B_PROG_OK);
+        REQUIRE_EQ(ga10b_prog_add_launch(&p, &l), 0);
+        uint32_t after_first = p.pb_dwords;
+        REQUIRE_EQ(pd_pb[after_first - 1u], PD_PCAS2);
+        REQUIRE_EQ(ga10b_prog_add_barrier(&p), GA10B_PROG_OK);
+        REQUIRE_EQ(ga10b_prog_add_launch(&p, &l), 1);
+        /* Exactly the barrier's words, then the second launch. */
+        REQUIRE_EQ(p.pb_dwords - after_first, want[k].n + 3u);
+        for (uint32_t i = 0; i < want[k].n; i++) {
+            REQUIRE_EQ(pd_pb[after_first + i], want[k].w[i]);
+        }
+        REQUIRE_EQ(p.pb_dwords > 0u ? pd_pb[p.pb_dwords - 1u] : 0u, PD_PCAS2);
+    }
+}
+
+/* 2. A lean QMD drops icache/texture/membar work but keeps the shader
+ * data and constant buffer invalidates. */
+static void test_prog_drain_lean_qmd_keeps_data_invalidate(void)
+{
+    printf("== test_prog_drain_lean_qmd_keeps_data_invalidate ==\n");
+    static struct ga10b_prog p;
+    struct ga10b_prog_launch l = pd_launch();
+    REQUIRE_EQ(pd_init(&p, GA10B_PROG_F_LEAN_QMD, GA10B_PROG_BARRIER_WFI), GA10B_PROG_OK);
+    REQUIRE_EQ(ga10b_prog_add_launch(&p, &l), 0);
+    const uint32_t *q = ga10b_prog_qmd(&p, 0);
+    REQUIRE_EQ(PD_QMD_BIT(q, GA10B_QMD_INVALIDATE_SHADER_DATA_CACHE_BIT), 1u);
+    REQUIRE_EQ(PD_QMD_BIT(q, GA10B_QMD_CBUF_INVALIDATE_BASE), 1u);
+    REQUIRE_EQ(PD_QMD_BIT(q, GA10B_QMD_INVALIDATE_INSTRUCTION_CACHE_BIT), 0u);
+}
+
+/* 3. The end release comes right after WFI + flush, whatever the barrier
+ * kind or QMD flavour. */
+static void test_prog_drain_before_end_release(void)
+{
+    printf("== test_prog_drain_before_end_release ==\n");
+    for (uint32_t kind = 0; kind < (uint32_t)GA10B_PROG_BARRIER_COUNT; kind++) {
+        for (uint32_t lean = 0; lean < 2u; lean++) {
+            static struct ga10b_prog p;
+            struct ga10b_prog_launch l = pd_launch();
+            REQUIRE_EQ(pd_init(&p, lean ? GA10B_PROG_F_LEAN_QMD : 0u, (enum ga10b_prog_barrier)kind),
+                       GA10B_PROG_OK);
+            REQUIRE_EQ(ga10b_prog_add_launch(&p, &l), 0);
+            uint32_t after_launch = p.pb_dwords;
+            REQUIRE_EQ(ga10b_prog_finish(&p), GA10B_PROG_OK);
+            /* launch | WFI | FLUSH | end release (6 words, payload END). */
+            REQUIRE_EQ(p.pb_dwords, after_launch + 2u + 6u);
+            REQUIRE_EQ(pd_pb[after_launch], PD_WFI);
+            REQUIRE_EQ(pd_pb[after_launch + 1u], PD_FLUSH);
+            REQUIRE_EQ(pd_pb[after_launch + 2u], PD_SEMA_HDR);
+            REQUIRE_EQ(pd_pb[after_launch + 3u], GA10B_PROG_PAYLOAD_END);
+        }
+    }
+}
+
+/* 4. The prologue invalidates every shader cache before the start
+ * semaphore and the first launch. */
+static void test_prog_drain_prologue_invalidates_all(void)
+{
+    printf("== test_prog_drain_prologue_invalidates_all ==\n");
+    static struct ga10b_prog p;
+    REQUIRE_EQ(pd_init(&p, GA10B_PROG_F_LEAN_QMD, GA10B_PROG_BARRIER_WFI), GA10B_PROG_OK);
+    uint32_t inval = pd_find(PD_INVAL_ALL, 0u, p.pb_dwords);
+    uint32_t start = pd_find(GA10B_PROG_PAYLOAD_START, 0u, p.pb_dwords);
+    REQUIRE(inval < p.pb_dwords);
+    REQUIRE(start < p.pb_dwords);
+    REQUIRE(inval < start);
+}
+
+/* 5. Profile: each launch is followed by WFI + flush, then its own
+ * timestamp release. */
+static void test_prog_drain_before_profile_timestamp(void)
+{
+    printf("== test_prog_drain_before_profile_timestamp ==\n");
+    static struct ga10b_prog p;
+    struct ga10b_prog_launch l = pd_launch();
+    REQUIRE_EQ(pd_init(&p, GA10B_PROG_F_PROFILE | GA10B_PROG_F_LEAN_QMD, GA10B_PROG_BARRIER_WFI),
+               GA10B_PROG_OK);
+    uint32_t before = p.pb_dwords;
+    REQUIRE_EQ(ga10b_prog_add_launch(&p, &l), 0);
+    REQUIRE_EQ(p.pb_dwords, before + 3u + 2u + 6u);
+    REQUIRE_EQ(pd_pb[before + 3u], PD_WFI);
+    REQUIRE_EQ(pd_pb[before + 4u], PD_FLUSH);
+    REQUIRE_EQ(pd_pb[before + 5u], PD_SEMA_HDR);
+    REQUIRE_EQ(pd_pb[before + 6u], GA10B_PROG_PAYLOAD_OP);
+}
+
+/* 6. A mark after a flush-only barrier idles first. */
+static void test_prog_drain_mark_idles_under_flush_barrier(void)
+{
+    printf("== test_prog_drain_mark_idles_under_flush_barrier ==\n");
+    static struct ga10b_prog p;
+    struct ga10b_prog_launch l = pd_launch();
+    REQUIRE_EQ(pd_init(&p, GA10B_PROG_F_MARKS, GA10B_PROG_BARRIER_FLUSH), GA10B_PROG_OK);
+    REQUIRE_EQ(ga10b_prog_add_launch(&p, &l), 0);
+    REQUIRE_EQ(ga10b_prog_add_barrier(&p), GA10B_PROG_OK);
+    uint32_t before = p.marks_dwords;
+    REQUIRE_EQ(ga10b_prog_add_mark(&p), 0);
+    REQUIRE_EQ(p.marks_dwords, before + 7u);
+    REQUIRE_EQ(pd_pb[p.marks_base + before], PD_WFI);
+    REQUIRE_EQ(pd_pb[p.marks_base + before + 1u], PD_SEMA_HDR);
+}
+
+/* ======================================================================
  * Entry
  * ====================================================================== */
 
@@ -3032,6 +3228,13 @@ int main(void)
     test_l2_evict_call_sites_pinned_to_minimal();
     test_v7_dispatch_trace_lines_are_gated();
     test_v7_trailing_semaphore_is_drained();
+
+    test_prog_drain_barrier_between_launches();
+    test_prog_drain_lean_qmd_keeps_data_invalidate();
+    test_prog_drain_before_end_release();
+    test_prog_drain_prologue_invalidates_all();
+    test_prog_drain_before_profile_timestamp();
+    test_prog_drain_mark_idles_under_flush_barrier();
 
     if (failures) {
         fprintf(stderr, "[test_ga10b_bringup] %d FAILURES\n", failures);

@@ -97,8 +97,23 @@ fn milli(x: f32) -> i32 {
 }
 
 fn run_cpu(model: u32, ids: &[u32], picks: &mut [u32], margins: &mut [f32]) -> Result<(), &'static str> {
-    let mut s = Session::open_with(model, OUTCHECK_CTX, Sampler::Greedy, 0, OpenPath::Cpu)
-        .ok_or("CPU session open")?;
+    greedy_session(model, OUTCHECK_CTX, OpenPath::Cpu, ids, picks, margins, None)
+}
+
+/// Greedy decode on a session of `model` opened on `how`: feed `ids`, then
+/// pick `picks.len()` tokens, each fed back. `margins` gets the top-2 margin
+/// of every pick; `first`, if given, the logits of the first pick (the step
+/// after the prompt). Shared with `slm::fixture_check` (#1336).
+pub(crate) fn greedy_session(
+    model: u32,
+    ctx: usize,
+    how: OpenPath,
+    ids: &[u32],
+    picks: &mut [u32],
+    margins: &mut [f32],
+    mut first: Option<&mut Vec<f32>>,
+) -> Result<(), &'static str> {
+    let mut s = Session::open_with(model, ctx, Sampler::Greedy, 0, how).ok_or("session open")?;
     let vocab = s.vocab_size as usize;
     let mut scratch = ForwardScratch::new(&s.arch, s.max_ctx, vocab);
     let step = |s: &mut Session, t: u32, scratch: &mut ForwardScratch| -> Result<(), &'static str> {
@@ -111,6 +126,12 @@ fn run_cpu(model: u32, ids: &[u32], picks: &mut [u32], margins: &mut [f32]) -> R
     }
     for i in 0..picks.len() {
         let (pick, margin) = top2(&scratch.logits[..vocab]);
+        if i == 0 {
+            if let Some(f) = first.as_deref_mut() {
+                f.clear();
+                f.extend_from_slice(&scratch.logits[..vocab]);
+            }
+        }
         picks[i] = pick;
         margins[i] = margin;
         if i + 1 < picks.len() {
@@ -121,36 +142,67 @@ fn run_cpu(model: u32, ids: &[u32], picks: &mut [u32], margins: &mut [f32]) -> R
 }
 
 fn run_gpu(model: u32, ids: &[u32], picks: &mut [u32]) -> Result<u64, &'static str> {
+    greedy_program(model, OUTCHECK_CTX, ids, picks, None).map_err(|e| match e {
+        ProgramError::NoBackend => "no SLM-OS-built GPU channel (needs a UEFI-direct boot)",
+        ProgramError::Failed(w) => w,
+    })
+}
+
+/// Why [`greedy_program`] did not decode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ProgramError {
+    /// No GPU program backend on this boot (`BuildError::NoBackend`).
+    NoBackend,
+    /// The build or a run failed.
+    Failed(&'static str),
+}
+
+/// [`greedy_session`] on a GPU program built as `slm launch --gpu on`
+/// builds it. Returns the program's GPU microseconds per token.
+pub(crate) fn greedy_program(
+    model: u32,
+    ctx: usize,
+    ids: &[u32],
+    picks: &mut [u32],
+    mut first: Option<&mut Vec<f32>>,
+) -> Result<u64, ProgramError> {
     use crate::inference::ops_transformer::{RopePairing, RopeTable};
     use crate::slm::gpu_program::{BuildError, GpuProgram};
+    use ProgramError::Failed;
 
-    let info = registry::get_info(model as usize).ok_or("model not loaded")?;
+    let info = registry::get_info(model as usize).ok_or(Failed("model not loaded"))?;
     let (head_dim, base, arch) = registry::with_loaded_slm(model as usize, |slm| {
         (slm.arch().head_dim, slm.arch().rope_freq_base, slm.arch().architecture)
     })
-    .ok_or("model not loaded")?;
-    let rope = RopeTable::new(head_dim as usize, OUTCHECK_CTX, base, RopePairing::for_arch(arch));
+    .ok_or(Failed("model not loaded"))?;
+    let rope = RopeTable::new(head_dim as usize, ctx, base, RopePairing::for_arch(arch));
     // Read and pin under the registry lock, build without it, as
     // `Session::choose_path` does for `slm launch --gpu on`.
     let prep = registry::with_loaded_slm(model as usize, |slm| GpuProgram::prepare(slm, info.vocab_size))
-        .ok_or("model not loaded")?;
+        .ok_or(Failed("model not loaded"))?;
     let mut prog = prep
-        .and_then(|i| GpuProgram::build_prepared(i, OUTCHECK_CTX, &rope.cos_sin))
+        .and_then(|i| GpuProgram::build_prepared(i, ctx, &rope.cos_sin))
         .map_err(|e| match e {
-            BuildError::NoBackend => "no SLM-OS-built GPU channel (needs a UEFI-direct boot)",
-            BuildError::Failed(w) => w,
+            BuildError::NoBackend => ProgramError::NoBackend,
+            BuildError::Failed(w) => Failed(w),
         })?;
     let mut out = Vec::new();
     for (i, &t) in ids.iter().enumerate() {
-        prog.run(core::slice::from_ref(&t), i, &mut out)?;
+        prog.run(core::slice::from_ref(&t), i, &mut out).map_err(Failed)?;
     }
     for i in 0..picks.len() {
         if out.len() != info.vocab_size as usize {
-            return Err("the program returned a short row");
+            return Err(Failed("the program returned a short row"));
+        }
+        if i == 0 {
+            if let Some(f) = first.as_deref_mut() {
+                f.clear();
+                f.extend_from_slice(&out);
+            }
         }
         picks[i] = top2(&out).0;
         if i + 1 < picks.len() {
-            prog.run(core::slice::from_ref(&picks[i]), ids.len() + i, &mut out)?;
+            prog.run(core::slice::from_ref(&picks[i]), ids.len() + i, &mut out).map_err(Failed)?;
         }
     }
     Ok(prog.gpu_us_per_token())

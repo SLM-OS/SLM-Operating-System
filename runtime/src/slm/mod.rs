@@ -9,9 +9,11 @@
 pub mod backend_stats;
 pub mod chat_template;
 pub mod decoder;
+pub mod fixture_check;
 pub mod forward;
 pub mod gpu_program;
 pub mod gguf;
+pub mod naive_ref;
 pub mod golden;
 pub mod kv_cache;
 #[cfg(test)]

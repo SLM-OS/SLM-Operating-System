@@ -2083,6 +2083,61 @@ extern int32_t rust_slm_backend_last(uint32_t op);
 extern int32_t rust_slm_backend_last_rc(uint32_t op);
 extern void rust_slm_backend_reset(void);
 
+/* ---------------------------------------------------------------------------
+ * Program-fixture reference check (#1336), runtime/src/slm/fixture_check.rs.
+ *
+ * On the fixture rust_slm_test_load_program_fixture loads: a fixed prompt
+ * and SLM_FIXTURE_STEPS greedy steps on the CPU path (host-pinned tokens,
+ * and every top-2 gap at least the floor or the fixture is degenerate), on
+ * the naive FP32 reference (runtime/src/slm/naive_ref.rs, independent of
+ * the GPU program's plan), on the GPU program (when the boot has a program
+ * backend; held to the naive reference) and on the per-op path. Test-only.
+ * ------------------------------------------------------------------------- */
+#define SLM_FIXTURE_STEPS 8u
+
+#define SLM_FIXTURE_PROG_RAN        0
+#define SLM_FIXTURE_PROG_NO_BACKEND 1
+#define SLM_FIXTURE_PROG_FAILED     2
+
+#define SLM_FIXTURE_FAIL_CPU_REFERENCE  (1u << 0)
+#define SLM_FIXTURE_FAIL_DEGENERATE     (1u << 1)  /* a CPU top-2 gap under the floor */
+#define SLM_FIXTURE_FAIL_PROG_LOGITS    (1u << 2)  /* GPU program vs naive, first step */
+#define SLM_FIXTURE_FAIL_PROG_TOKENS    (1u << 3)  /* GPU program picks vs naive */
+#define SLM_FIXTURE_FAIL_PEROP_LOGITS   (1u << 4)
+#define SLM_FIXTURE_FAIL_PEROP_TOKENS   (1u << 5)
+#define SLM_FIXTURE_FAIL_PROG_CPU_TOKENS (1u << 6) /* GPU program picks vs CPU */
+#define SLM_FIXTURE_FAIL_NAIVE_VS_CPU   (1u << 7)  /* naive vs CPU: Q8_K bound or picks */
+#define SLM_FIXTURE_FAIL_NAIVE_RUN      (1u << 8)
+
+typedef struct {
+    uint32_t failures;              /* SLM_FIXTURE_FAIL_* of the arms that ran */
+    int32_t program_rc;             /* SLM_FIXTURE_PROG_* */
+    int32_t tolerance_milli;        /* GPU program vs naive, max-abs first-step logits */
+    int32_t min_gap_milli;          /* CPU top-2 gap floor */
+    int32_t cpu_min_gap_milli;
+    int32_t program_max_abs_micro;  /* vs naive; -1: arm did not run */
+    uint32_t program_max_abs_at;
+    int32_t naive_cpu_max_abs_micro;
+    int32_t naive_cpu_bound_milli;
+    int32_t perop_max_abs_micro;    /* vs CPU */
+    uint32_t perop_max_abs_at;
+    uint32_t perop_rmsnorm_gpu;     /* per-op arm only: RMSNorm calls on the GPU */
+    uint32_t perop_rmsnorm_calls;   /* per-op arm only: all RMSNorm calls */
+    uint32_t perop_gqa_gpu;
+    uint32_t perop_gqa_calls;
+    uint32_t cpu[SLM_FIXTURE_STEPS];
+    uint32_t naive[SLM_FIXTURE_STEPS];
+    uint32_t program[SLM_FIXTURE_STEPS];
+    uint32_t perop[SLM_FIXTURE_STEPS];
+    int32_t cpu_gap_milli[SLM_FIXTURE_STEPS];
+} SlmFixtureCheckReport;
+_Static_assert(sizeof(SlmFixtureCheckReport) == 220u,
+               "SlmFixtureCheckReport must match runtime FixtureCheckReport");
+
+/* 0 when it ran (verdict in *out), -1 bad argument, -2 the CPU or per-op
+ * arm could not run. */
+extern int32_t rust_slm_fixture_check(uint32_t model, SlmFixtureCheckReport *out);
+
 /* Returned by rust_slm_session_configure for --gpu on without a program. */
 #define SLM_ERR_GPU_PROGRAM  (-16)
 
