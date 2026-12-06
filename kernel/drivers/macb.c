@@ -638,7 +638,9 @@ static int macb_phy_bringup(void)
     }
 
     ERROR("PHY auto-negotiate timed out — no link");
-    return -1;
+    /* Named for net_init (#1347): a NIC with no carrier at init (no
+     * cable, switch port down) is told apart from a driver failure. */
+    return NET_E_LINK_DOWN;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1297,8 +1299,9 @@ int macb_init(void)
     /* Stage 2: MACB MDIO path + PHY bring-up. */
     macb_mdio_bringup();
 
-    if (macb_phy_bringup() < 0) {
-        return -1;
+    int phy_rc = macb_phy_bringup();
+    if (phy_rc < 0) {
+        return phy_rc;
     }
 
     /* Stage 3: bring up the TX ring. RX ring lands in Stage 4; until

@@ -1,5 +1,5 @@
 # Known test-kernel failures: Jetson Orin Nano. Jetson boots UEFI-direct only (#1252,
-# ADR 0018), so this is the one Jetson list. 10 tests; 11 when test_slm_uptime_us (#1124)
+# ADR 0018), so this is the one Jetson list. 16 tests; 17 when test_slm_uptime_us (#1124)
 # falls in its failing window. test_net_driver_registered (#1340) is expected to fail only
 # on jetson-nano-1, see below.
 # Read by classify.sh. Format, one entry per line, TAB-separated:
@@ -26,12 +26,25 @@
 # per-condition entries, so it accepts this failure on any board and any boot: a
 # test_net_driver_registered failure on jetson-nano-2, or on jetson-nano-1 without the
 # rc=-35 line, is not what this entry covers and must be raised by hand.
+# The six network tests in the list below (#1383-#1388) ran on hardware for the first time with #1347,
+# which made net_init succeed in the test kernel; before it every live network test skipped as
+# "network not initialized". Each fails on jetson-nano-2 and has its own issue. Most assert
+# QEMU's single-NIC setup (10.0.2.15, eth0 as the default interface) where jetson-nano-2 has
+# usb0 as the primary interface beside eth0; #1383 (usb0 fails to re-init after repeated
+# net_shutdown/net_init) is a driver bug. Remove an entry when its issue closes. #1389-#1391
+# failed only on state leaked by an earlier failed test, and pass since test_net_teardown_reclaim.
 gpu: capabilities detect valid	#1270
 test_builtin_commands_grouped_and_sorted	#1269
 test_every_command_has_help_entry	#1268
 test_gpu_get_info_valid	#1270
 test_gpu_jetson_uses_stub_driver	#1270
+test_net_burst_8_sends_async	#1388
+test_net_dhcp_duplicate_request_preserves_timeout	#1387
+test_net_dhcp_fallback	#1385
+test_net_dhcp_fallback_while_link_down	#1386
 test_net_driver_registered	#1340
+test_net_init_live	#1384
+test_net_shutdown_clears_in_tree_listeners	#1383
 test_slm_gpu_run_mnist_returns_negative_off_jetson	#1271
 test_slm_gpu_set_mnist_input_fill_returns_negative_off_jetson	#1271
 test_slm_gpu_set_mnist_input_returns_negative_off_jetson	#1271

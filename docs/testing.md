@@ -209,7 +209,7 @@ platform under `scripts/hw-suite/`, and `scripts/hw-suite/classify.sh <list>
 
 | File | Platform | Tests |
 |------|----------|-------|
-| `known-failures-jetson.txt` | Jetson, UEFI-direct (its only boot path, #1252) | 10 (11 in the `test_slm_uptime_us` window, #1124) |
+| `known-failures-jetson.txt` | Jetson, UEFI-direct (its only boot path, #1252) | 16 (17 in the `test_slm_uptime_us` window, #1124); six are the network tests #1383-#1388 |
 | `known-failures-pi5-1109.txt` | Pi 5 | 3, whether or not the SD card probes |
 
 The Jetson list's `test_net_driver_registered` entry (#1340) is expected to
@@ -218,6 +218,57 @@ MSI (`pcie-c8: cold bring-up stopped at msi ... rc=-35`); on
 jetson-nano-2 it passes (#1347). `classify.sh` has no per-board entries, so
 it accepts that failure on either board: a failure outside that condition
 is read by hand.
+
+### Network Requirement (#1347)
+
+On every board with a NIC the suite requires two things, checked by
+`test_suite_net_require` (`kernel/tests/test_net_require.c`), which runs
+right after `test_suite_net`:
+
+- `test_net_require_dhcp_bound`: at least one interface reaches a DHCP
+  bind (non-zero address) within 20 s. It prints one
+  `[net-require] <if>: link .., dhcp .., inet ..` line per interface.
+- `test_net_require_loopback_tcp_round_trip`: a 1460-byte TCP echo over
+  127.0.0.1 through lwIP's loopback interface, printed as
+  `[net-require] loopback: connected=.. echoed=.. got=.. match=..`.
+
+A skip is allowed only with a named reason. The code has two:
+
+- `no NIC driver on this platform`: a build with no network driver
+  registered.
+- `NIC present, no link at init: no carrier (cable or switch port)`:
+  `net_init()` returned `NET_E_LINK_DOWN`, which it does only when every
+  driver that failed reported no link at init
+  (`net_init_failure_code()`, checked by `test_net_init_failure_code`).
+  The MACB driver returns it when PHY auto-negotiation times out. In
+  that case `test_net_init_live` and the DHCP requirement skip by this
+  name, and the loopback round trip still runs on the stack alone: lwIP
+  and its loopback interface are up even when no NIC attached
+  (`net_stack_initialized()`), and the test drives the loopback
+  interface itself, printing
+  `[net-require] loopback: no NIC link, round trip on the stack alone`.
+  pi-5-1 has been in this state since at least 2026-12-06: its
+  production kernel logs `PHY auto-negotiate timed out — no link` too.
+
+Any other `net_init()` failure on a board that has a NIC driver fails
+these tests and `test_net_init_live`, with the driver error in the
+message. `test_net_init_live` then waits up to 10 s for some interface to
+report a link (a Jetson eth0 carrier comes about 3 s after the RTL8168
+opens) and fails by name if none does. The live tests after it skip only
+with a named reason (`NET_NOT_UP_SKIP` in `kernel/tests/test_net_skip.h`,
+"network not up: see test_net_init_live", used by `test_net.c`,
+`test_net_link.c` and `test_bulk_xfer.c`). Before #1347 that failure was
+printed as the skip "network not initialized", and every live network
+test after it was skipped.
+
+On Jetson that hidden failure came from `test_suite_pcie_tegra_cold`. Its
+mock-ops cold runs and mock power-off rewrote the real C8 driver's state
+(powered and link-up cleared, generation advanced) while the RTL8168
+stayed up, so `rtl8169_drv_init_locked` was refused by
+`tegra_pcie_c8_access_begin`. The suite now saves the C8 state with
+`tegra_pcie_c8_test_save()` before its first test and puts it back with
+`tegra_pcie_c8_test_restore()` after its last. A
+failed restore is counted as a suite failure.
 
 `test_slm_uptime_us` fails only when it runs 36 to 72 minutes after power-on
 (and in every later second half of a 71.6-minute cycle): Lua is built with

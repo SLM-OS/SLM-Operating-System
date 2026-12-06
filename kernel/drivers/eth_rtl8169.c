@@ -481,7 +481,10 @@ static int rtl_open_chip(uint32_t gen)
 
 static int rtl8169_drv_init_locked(void)
 {
+    /* #1347: each refusal names its reason. A test kernel's init failed
+     * with no line beyond "Failed to initialize network driver". */
     if (!g_rtl.probed) {
+        WARN("rtl8168: init refused: no RTL8168 was probed on C8");
         return NET_E_NO_DEVICE;
     }
     if (g_rtl.initialized) {
@@ -518,6 +521,8 @@ static int rtl8169_drv_init_locked(void)
     g_dev.cfg.rx_csum = true;
 
     if (!tegra_pcie_c8_access_begin()) {
+        WARN("rtl8168: init refused: C8 not usable (powered=%d link_up=%d)",
+             tegra_pcie_c8_is_powered() ? 1 : 0, tegra_pcie_c8_link_is_up() ? 1 : 0);
         return NET_E_NO_DEVICE;
     }
     rc = rtl_open_chip(tegra_pcie_c8_generation());

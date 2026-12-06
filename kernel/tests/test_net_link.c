@@ -10,6 +10,7 @@
  * every test is ignored when it is not up.
  */
 #include "unity.h"
+#include "test_net_skip.h"
 #include "test_harness.h"
 #include "../include/net.h"
 #include "../include/net_driver.h"
@@ -67,6 +68,10 @@ static uint32_t saved_timeout;
 
 /* False (test ignored by the caller) when the netif is not up. Unity's
  * asserts return from the enclosing function, so none are used here. */
+/* Why the last setup() returned false, printed as the test's skip
+ * reason (#1347: a named reason, never "network not initialized"). */
+static const char *setup_why = NET_NOT_UP_SKIP;
+
 static bool setup(bool carrier)
 {
     fake_rx_hold = false;
@@ -75,11 +80,17 @@ static bool setup(bool carrier)
     if (net_get_driver() == &fake_drv && base_drv != NULL) {
         net_register_driver(base_drv);
     }
-    if (!net_is_up() || net_get_driver() == NULL) {
+    if (!net_is_up()) {
+        setup_why = NET_NOT_UP_SKIP;
+        return false;
+    }
+    if (net_get_driver() == NULL) {
+        setup_why = "no driver in the default interface slot";
         return false;
     }
     if (net_set_static_ip(net_ip4_addr(10, 0, 2, 15), net_ip4_addr(255, 255, 255, 0),
                           net_ip4_addr(10, 0, 2, 2)) != 0) {
+        setup_why = "net_set_static_ip on the default interface failed";
         return false;
     }
     base_drv = net_get_driver();
@@ -117,7 +128,7 @@ static void test_link_stats_rejects_null(void)
 static void test_bounce_between_polls_is_replayed(void)
 {
     if (!setup(true)) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(setup_why);
         return;
     }
     struct net_link_stats a = stats();
@@ -143,7 +154,7 @@ static void test_bounce_between_polls_is_replayed(void)
 static void test_up_event_alone_is_not_a_bounce(void)
 {
     if (!setup(true)) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(setup_why);
         return;
     }
     struct net_link_stats a = stats();
@@ -160,7 +171,7 @@ static void test_up_event_alone_is_not_a_bounce(void)
 static void test_level_down_then_up(void)
 {
     if (!setup(true)) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(setup_why);
         return;
     }
     struct net_link_stats a = stats();
@@ -190,7 +201,7 @@ static void test_level_down_then_up(void)
 static void test_late_down_event_is_not_double_counted(void)
 {
     if (!setup(true)) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(setup_why);
         return;
     }
     struct net_link_stats a = stats();
@@ -212,7 +223,7 @@ static void test_late_down_event_is_not_double_counted(void)
 static void test_dhcp_restarts_on_carrier_after_fallback(void)
 {
     if (!setup(true)) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(setup_why);
         return;
     }
     net_set_dhcp_timeout_ms(0);
@@ -240,7 +251,7 @@ static void test_dhcp_restarts_on_carrier_after_fallback(void)
 static void test_static_ip_survives_carrier_flap(void)
 {
     if (!setup(true)) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(setup_why);
         return;
     }
     /* Arm the retry, then override it with a static address. */
@@ -273,7 +284,7 @@ static void test_static_ip_survives_carrier_flap(void)
 static void test_cable_absent_boot_does_not_block(void)
 {
     if (!setup(false)) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(setup_why);
         return;
     }
     net_set_dhcp_timeout_ms(0);
@@ -332,7 +343,7 @@ static bool poll_until_bound(uint32_t ms)
 static void test_flap_after_long_bind_keeps_lease(void)
 {
     if (!setup(true)) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(setup_why);
         return;
     }
     net_set_dhcp_timeout_ms(5000);
@@ -373,7 +384,7 @@ static void test_flap_after_long_bind_keeps_lease(void)
 static void test_linklog_one_entry_per_change(void)
 {
     if (!setup(true)) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(setup_why);
         return;
     }
     uint32_t c0 = net_linklog_count();
@@ -402,7 +413,7 @@ static void test_linklog_one_entry_per_change(void)
 static void test_linklog_marks_replayed_bounce(void)
 {
     if (!setup(true)) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(setup_why);
         return;
     }
     uint32_t c0 = net_linklog_count();

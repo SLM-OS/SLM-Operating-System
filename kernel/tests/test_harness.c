@@ -369,6 +369,9 @@ static int harness_run_suites(void)
     /* Networking tests run on all platforms with ENABLE_NETWORKING */
 #if defined(ENABLE_NETWORKING)
     RUN_SUITE(test_suite_net);
+    /* #1347: the suite's network requirement (a DHCP bind on one
+     * interface, a loopback TCP round trip); named skips only. */
+    RUN_SUITE(test_suite_net_require);
     RUN_SUITE(test_suite_net_http);
     RUN_SUITE(test_suite_net_link);  /* #25 carrier contract; after test_net */
     RUN_SUITE(test_suite_netif_multi);  /* #25 eth0 + usb0; before test_cdc_ecm */

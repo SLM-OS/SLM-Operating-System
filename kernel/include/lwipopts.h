@@ -369,9 +369,14 @@ struct netif *slm_ip4_route_src(const struct ip4_addr *src,
 /* Hardware address length (Ethernet = 6) */
 #define NETIF_MAX_HWADDR_LEN        6
 
-/* Loopback interface */
-#define LWIP_HAVE_LOOPIF            0
-#define LWIP_NETIF_LOOPBACK         0
+/* Loopback interface (#1347): `lo`, 127.0.0.1/8, so the test suite's
+ * network requirement can make an on-board TCP round trip. NO_SYS:
+ * looped frames are queued by netif_loop_output and delivered by
+ * netif_poll_all() in net_poll(), under the core lock. The queue is
+ * capped so a stuck consumer cannot take the whole heap. */
+#define LWIP_HAVE_LOOPIF            1
+#define LWIP_NETIF_LOOPBACK         1
+#define LWIP_LOOPBACK_MAX_PBUFS     64
 
 /* -------------------------------------------------------------------------- */
 /* Checksum Configuration                                                      */

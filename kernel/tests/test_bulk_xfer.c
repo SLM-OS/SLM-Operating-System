@@ -11,6 +11,7 @@
  * against bulk_xfer.py over QEMU user networking; see docs/networking.md).
  */
 #include "unity.h"
+#include "test_net_skip.h"
 #include "test_harness.h"
 #include "../include/bulk_xfer.h"
 #include "../include/sha256.h"
@@ -112,7 +113,7 @@ static void test_chunked_hash_equals_oneshot(void)
 static void test_listen_alloc_and_free(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
     }
     TEST_ASSERT_EQUAL_INT(0, bulk_listen(3u * 1024u * 1024u, 0));
     struct bulk_status st;
@@ -141,7 +142,7 @@ static void test_listen_alloc_and_free(void)
 static void test_accept_refused_while_resizing(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
     }
     TEST_ASSERT_EQUAL_INT(0, bulk_listen(1u, 0));
     bulk_test_set_resizing(true);
@@ -164,7 +165,7 @@ static void test_accept_refused_while_resizing(void)
 static void test_send_and_free_refused_while_resizing(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
     }
     TEST_ASSERT_EQUAL_INT(0, bulk_listen(1u, 0));
     struct bulk_status st;
@@ -191,7 +192,7 @@ static void test_send_and_free_refused_while_resizing(void)
 static void test_store_kept_while_hasher_busy(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
     }
     TEST_ASSERT_EQUAL_INT(0, bulk_listen(1u, 0));
     struct bulk_status st;
@@ -216,7 +217,7 @@ static void test_store_kept_while_hasher_busy(void)
 static void test_failed_grow_keeps_store(void)
 {
     if (!net_is_up()) {
-        TEST_IGNORE_MESSAGE("network not initialized");
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
     }
     TEST_ASSERT_EQUAL_INT(0, bulk_listen(1u, 0));
     struct bulk_status st;

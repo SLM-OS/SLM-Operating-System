@@ -2427,3 +2427,122 @@ uint32_t tegra_pcie_c8_msi_count(void)
 {
     return __atomic_load_n(&g_msi_count, __ATOMIC_RELAXED);
 }
+
+/* ------------------------------------------------------------------ */
+/* Test hooks (#1347)                                                   */
+/* ------------------------------------------------------------------ */
+/* test_pcie_tegra_cold.c drives this file's state machine through mock
+ * ops: every case starts with a mock power-off and the suite ends with
+ * one. On a Jetson boot the real C8 is up and the RTL8168 is probed on
+ * it, so those calls cleared the real driver's powered / link / ready
+ * flags (and replaced g_ops and the MSI handlers) while the hardware
+ * stayed up; every later tegra_pcie_c8_access_begin() then refused and
+ * rtl8169_drv_init() returned NET_E_NO_DEVICE ("Failed to initialize
+ * network driver: rtl8168", #1347). The suite saves the whole software
+ * state first and restores it last. Mock ops touch no hardware, so the
+ * saved state still describes the real C8 afterwards. */
+static struct {
+    int powered, link_up, busy;
+    uint32_t pcie_cap, ep_pcie_cap, cfg_bdf;
+    struct tegra_pcie_c8_result last;
+    uint32_t msi_count, msi_last_status, msi_addr;
+    uint64_t msi_last_counter;
+    uint32_t intr_count, root_err_count, intr_storm;
+    uint64_t intr_window_start;
+    uint32_t intr_window_n, rc_aer;
+    void (*msi_handler[MSI_VECTORS])(void *arg);
+    void *msi_arg[MSI_VECTORS];
+    uint32_t generation, access_drain_timeouts, ready, quiesced;
+    const struct tegra_pcie_c8_ops *ops;
+    uint32_t lat_ns[C8_IRQ_BURST];
+    struct tegra_pcie_c8_result legacy;
+    bool saved;
+} g_test_saved_slots[TEGRA_PCIE_C8_TEST_SLOTS];
+
+void tegra_pcie_c8_test_save(int slot)
+{
+    if (slot < 0 || slot >= TEGRA_PCIE_C8_TEST_SLOTS) {
+        return;
+    }
+    typeof(g_test_saved_slots[0]) *sv = &g_test_saved_slots[slot];
+    sv->powered = g_powered;
+    sv->link_up = g_link_up;
+    sv->busy = g_busy;
+    sv->pcie_cap = g_pcie_cap;
+    sv->ep_pcie_cap = g_ep_pcie_cap;
+    sv->cfg_bdf = g_cfg_bdf;
+    sv->last = g_last;
+    sv->msi_count = g_msi_count;
+    sv->msi_last_status = g_msi_last_status;
+    sv->msi_addr = g_msi_addr;
+    sv->msi_last_counter = g_msi_last_counter;
+    sv->intr_count = g_intr_count;
+    sv->root_err_count = g_root_err_count;
+    sv->intr_storm = g_intr_storm;
+    sv->intr_window_start = g_intr_window_start;
+    sv->intr_window_n = g_intr_window_n;
+    sv->rc_aer = g_rc_aer;
+    for (int i = 0; i < MSI_VECTORS; i++) {
+        sv->msi_handler[i] = g_msi_handler[i];
+        sv->msi_arg[i] = g_msi_arg[i];
+    }
+    sv->generation = g_generation;
+    sv->access_drain_timeouts = g_access_drain_timeouts;
+    sv->ready = g_ready;
+    sv->quiesced = g_quiesced;
+    sv->ops = g_ops;
+    for (uint32_t i = 0; i < C8_IRQ_BURST; i++) {
+        sv->lat_ns[i] = g_lat_ns[i];
+    }
+    sv->legacy = g_legacy;
+    sv->saved = true;
+}
+
+bool tegra_pcie_c8_test_restore(int slot)
+{
+    if (slot < 0 || slot >= TEGRA_PCIE_C8_TEST_SLOTS) {
+        return false;
+    }
+    typeof(g_test_saved_slots[0]) *sv = &g_test_saved_slots[slot];
+    if (!sv->saved) {
+        return false;
+    }
+    g_pcie_cap = sv->pcie_cap;
+    g_ep_pcie_cap = sv->ep_pcie_cap;
+    g_cfg_bdf = sv->cfg_bdf;
+    g_last = sv->last;
+    g_msi_count = sv->msi_count;
+    g_msi_last_status = sv->msi_last_status;
+    g_msi_addr = sv->msi_addr;
+    g_msi_last_counter = sv->msi_last_counter;
+    g_intr_count = sv->intr_count;
+    g_root_err_count = sv->root_err_count;
+    g_intr_storm = sv->intr_storm;
+    g_intr_window_start = sv->intr_window_start;
+    g_intr_window_n = sv->intr_window_n;
+    g_rc_aer = sv->rc_aer;
+    for (int i = 0; i < MSI_VECTORS; i++) {
+        __atomic_store_n(&g_msi_arg[i], sv->msi_arg[i], __ATOMIC_RELAXED);
+        __atomic_store_n(&g_msi_handler[i], sv->msi_handler[i], __ATOMIC_RELEASE);
+    }
+    __atomic_store_n(&g_access_drain_timeouts, sv->access_drain_timeouts,
+                     __ATOMIC_RELAXED);
+    for (uint32_t i = 0; i < C8_IRQ_BURST; i++) {
+        g_lat_ns[i] = sv->lat_ns[i];
+    }
+    g_legacy = sv->legacy;
+    g_ops = sv->ops;
+    /* The generation goes back to the saved value: the mock bring-ups
+     * bumped it, but the real C8 never went through another power
+     * cycle, so an endpoint driver that recorded the saved value is
+     * still talking to the same link. */
+    __atomic_store_n(&g_generation, sv->generation, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&g_quiesced, sv->quiesced, __ATOMIC_RELEASE);
+    /* Flags last, in the order a bring-up publishes them. */
+    __atomic_store_n(&g_powered, sv->powered, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&g_link_up, sv->link_up, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&g_ready, sv->ready, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&g_busy, sv->busy, __ATOMIC_RELEASE);
+    sv->saved = false;
+    return true;
+}
