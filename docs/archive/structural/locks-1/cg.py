@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Load gcc -fcallgraph-info .ci files from one or more build dirs into one
+call graph and answer reachability queries.
+
+Static functions that share a name across files are keyed file::name and
+edges inside a file resolve to the local definition."""
+import re, os, sys, collections
+
+NODE = re.compile(r'node: \{ title: "([^"]+)" label: "([^"\\]+)\\n([^:"]+):(\d+):\d+"( shape : ellipse)?')
+EDGE = re.compile(r'edge: \{ sourcename: "([^"]+)" targetname: "([^"]+)"')
+
+def _rel(path):
+    rel = path.split('/kernel/', 1)
+    return ('kernel/' + rel[1]) if len(rel) == 2 else path
+
+def _norm(title, path=None):
+    """gcc titles a static function 'ABSPATH:name'; a global just 'name'."""
+    if ':' in title:
+        p, n = title.rsplit(':', 1)
+        return n, _rel(p)
+    return title, (_rel(path) if path else None)
+
+def load(dirs):
+    defs = collections.defaultdict(set)     # name -> {file}
+    raw_edges = []                          # (src title, dst title)
+    titles = {}                             # title -> (name, file)
+    for d in dirs:
+        for root, _, files in os.walk(d):
+            for f in files:
+                if not f.endswith('.ci') or 'CompilerId' in root:
+                    continue
+                txt = open(os.path.join(root, f), errors='replace').read()
+                for m in NODE.finditer(txt):
+                    title, _, path, _, ext = m.groups()
+                    if not ext:
+                        n, p = _norm(title, path)
+                        defs[n].add(p)
+                        titles[title] = (n, p)
+                for m in EDGE.finditer(txt):
+                    raw_edges.append((m.group(1), m.group(2)))
+    dup = {n for n, fs in defs.items() if len(fs) > 1}
+    def key(title):
+        if title in titles:
+            n, p = titles[title]
+        else:
+            n, p = _norm(title)
+        if n in dup and p:
+            return p + '::' + n
+        return n
+    g = collections.defaultdict(set)
+    for s_, t in raw_edges:
+        g[key(s_)].add(key(t))
+    allkeys = set()
+    for n, fs in defs.items():
+        if n in dup:
+            for f in fs: allkeys.add(f + '::' + n)
+        else:
+            allkeys.add(n)
+    return g, defs, dup, allkeys
+
+def reach(g, roots, stop=()):
+    seen = {}; stack = [(r, None) for r in roots]
+    while stack:
+        n, parent = stack.pop()
+        if n in seen: continue
+        seen[n] = parent
+        if n in stop: continue
+        for t in g.get(n, ()):
+            if t not in seen: stack.append((t, n))
+    return seen
+
+def path(seen, n):
+    out = []
+    while n is not None:
+        out.append(n); n = seen[n]
+    return ' <- '.join(out)
