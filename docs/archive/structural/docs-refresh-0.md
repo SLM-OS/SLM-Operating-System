@@ -544,7 +544,7 @@ wrong (#1394); "needed" means no figure exists.
 | ID | Number | Method | Compared against | Status |
 |---|---|---|---|---|
 | Q1 | Decode tok/s, p1-p3, 64-token prompt, 256 tokens | `slm reset 0`; `slm prompt 0 --raw --max 256`; `slm gpu profile 0` | L1, L3 | **Existing:** 53.559-53.785 tok/s, mean 53.726 (P6 cell (c) I arm, `docs/archive/structural/sunset-3/P6/tables.md:109-116`, jetson-nano-2, image I-jetson-prod cae637f7, tree 6ccbc328, NDIV 135, EMC 3199, GPC 1020, 2026-12-04; the B arm spans 53.394-53.811). Re-measure in the D1 set so all Linux comparisons share one window. |
-| Q2 | TTFT and 64-row prefill ms, 64-token prompt | same run, `[slm] ttft=` line and `slm gpu profile` | L1 prefill 74 ms / 135 ms (ADR 0001) | **Existing (TTFT):** 70-71 ms on all twelve P6 cell (c) runs (`[slm] ttft=` lines in the raw captures, `~/slmos-ref/derivatives/sunset-3/P6/c/bench-01.txt`, `bench-02.txt`, `integ-02.txt`; same image and clocks as Q1); D1 should copy them into `docs/evidence/`. **Re-measure (prefill ms):** 67.8 ms (`docs/design/slm-gpu-program.md:73-75`) has no sha or date. |
+| Q2 | TTFT and 64-row prefill ms, 64-token prompt | same run, `[slm] ttft=` line and `slm gpu profile` | L1 prefill 74 ms / 135 ms (ADR 0001) | **Existing (TTFT):** 71 / 70 / 70 ms for p1 / p2 / p3 on the I arm (six runs in `~/slmos-ref/derivatives/sunset-3/P6/c/integ-01.txt` and `integ-02.txt`, image I-jetson-prod cae637f7, clocks as Q1); the B-arm files (`bench-01.txt`, `bench-02.txt`, B-jetson-prod) show the same values. D1 should copy them into `docs/evidence/`. **Re-measure (prefill ms):** 67.8 ms (`docs/design/slm-gpu-program.md:73-75`) has no sha or date. |
 | Q3 | TTFT and prefill ms at 512 and 2048-token prompts | as Q2, new prompts, `--ctx 4096` | L2, L3 | **Needed.** Nothing measures TTFT beyond 64 tokens. |
 | Q4 | Decode tok/s at context position 512 and 2048 (decode after a long prompt; and a 1900-token generation at `--ctx 2048`) | as Q1 with long prompts and `--max` | L2 | **Re-measure:** 51.8 vs 37.8 tok/s at `--ctx 2048` (`slm-gpu-program.md:75-77`) is pre-current and partial. |
 | Q5 | Decode DRAM bandwidth, % of 102.37 GB/s | `slm stats --gpu` after Q1 | llama.cpp's fraction for the same bytes (ADR 0005 method) | **Re-measure:** 47.8-48.1 % (ADR 0005) is pre-#1167. |
@@ -558,14 +558,14 @@ wrong (#1394); "needed" means no figure exists.
 
 | ID | Number | Method | Status |
 |---|---|---|---|
-| L1 | llama.cpp CUDA decode tok/s, prefill ms, TTFT, p1-p3 | `bench/475/run-llama.sh` (`-ngl 99 -t 4 -c 4096 -b 64 --temp 0 --seed 1`), warm kernel cache, at ca89968a (the ADR 0001 bar) and at one current release, both recorded | **Existing (64-token, ca89968a):** decode 43.0 tok/s, prefill 74 ms at MAXN_SUPER + jetson_clocks; 39.1 / 135 ms at 25W (ADR 0001; `bench/475/llama-results-ca89968a.tgz`). **Re-measure:** the figures are complete except for the date, which is not recorded, so under this section's definition they are not "existing"; re-run in the D1 window. |
+| L1 | llama.cpp CUDA decode tok/s, prefill ms, TTFT, p1-p3 | `bench/475/run-llama.sh` (`-ngl 99 -t 4 -c 4096 -b 64 --temp 0 --seed 1`), warm kernel cache, at ca89968a (the ADR 0001 bar) and at one current release, both recorded | **Re-measure (64-token, ca89968a):** decode 43.0 tok/s, prefill 74 ms at MAXN_SUPER + jetson_clocks; 39.1 / 135 ms at 25W (ADR 0001; `bench/475/llama-results-ca89968a.tgz`). The figures are complete except for the date, which is not recorded, so under this section's definition they are not "existing"; re-run in the D1 window. |
 | L2 | llama.cpp at 512 and 2048-token prompts: TTFT, prefill, decode at those positions | same runner, new prompts | **Needed.** |
 | L3 | Ollama decode tok/s, prompt-eval ms, TTFT, at 64/512/2048 tokens | Ollama's JetPack build; model created from the same GGUF (`FROM ./qwen2.5-1.5b-instruct-q4_k_m.gguf`), `raw: true` so the pre-rendered prompt is used unchanged, `temperature 0`, `seed 1`, `num_ctx 4096`, `num_predict 256`, all layers on the GPU (check `ollama ps`); read `eval_count`/`eval_duration`, `prompt_eval_duration` and wall-clock TTFT from the streaming API; Ollama version and its bundled llama.cpp commit recorded | **Needed.** Never measured. |
 | L4 | Greedy text from L1 and L3 for each prompt (input to Q6b) | natural runs saved | **Re-measure** for llama.cpp (p1-p3 text exists in the ca89968a tarball); **needed** for Ollama. |
 | L5 | Board power during L1 and L3 decode | `tegrastats` VDD_IN | **Re-measure** for llama.cpp (17.4 W at MAXN, ADR 0001, undated); **needed** for Ollama. |
-| L6 | llama.cpp CPU-only on the Jetson (`-ngl 0 -t 6`), p1-p3 (counterpart of Q7) | same runner | **Needed.** |
+| L6 | llama.cpp CPU-only on the Jetson, p1-p3: `-ngl 0 -t 1` (the counterpart of Q7, whose CPU path is single-threaded, `docs/deploy/jetson-uefi-direct.md:348`) and `-ngl 0 -t 6` | same runner | **Needed.** |
 | L7 | llama.cpp and Ollama peak RSS and GPU memory (counterpart of Q9) | `/usr/bin/time -v`, `tegrastats` RAM | **Needed.** |
-| L8 | llama.cpp decode DRAM bandwidth fraction (counterpart of Q5) | ADR 0005 method: bytes per token from the GGUF tensor sizes x tok/s, against 102.37 GB/s | **Re-measure** (ADR 0005 computed it pre-#1167). |
+| L8 | llama.cpp decode DRAM bandwidth fraction (counterpart of Q5) | ADR 0005 method: bytes per token from the GGUF tensor sizes x tok/s, against 102.37 GB/s | **Re-measure** (derived from L1, which is undated and is re-run). |
 
 Headline rule for README.md and `docs/results.md`: a comparison is stated per metric (decode,
 TTFT at each prompt length) with both values and the ratio; "beats Linux" is used only for the
@@ -627,12 +627,12 @@ metrics where it holds.
 | R1 | Eviction `select_victim` latency per policy (lru, lfu, arc, slm, mlp, xgboost 16-tree, cacheus) with `EVICTION_MODELS=ON`, Pi 5 and Jetson, Release build | **Re-measure:** the tables in `docs/eviction.md:348-378` measured the old 200-tree model on the kexec boot; the 16-tree figure (about 270-300 ns) is only in commit messages (77ae4a68, 2b0b5124). |
 | R2 | Eviction quality: end-to-end fault-rate matrix per policy and workload | **Re-measure** with a sha (ML rows are in prose only). |
 | R3 | GPU eviction per-decision dispatch latency and GPU-served ratio on the cold channel | **Needed:** only the kexec 0.25 ms exists (#1358). |
-| R4 | Scheduler per-decision latency: heuristic, `ai_mlp` CPU, `ai_mlp` GPU, `ai_ppo`, `ai_xgb` (`AI_SCHED=ON AI_WEIGHTS=real`) | **Existing:** `ai_mlp` on GA10B 0.154 ms avg over 77 passes (2026-12-04, nano-2, cae637f7, clocks recorded; `docs/fact-sheets/gpu-inference.md`). **Re-measure:** CPU 41.9 µs / ~2 µs (no provenance). |
+| R4 | Scheduler per-decision latency: heuristic, `ai_mlp` CPU, `ai_mlp` GPU, `ai_ppo`, `ai_xgb` (`AI_SCHED=ON AI_WEIGHTS=real`) | **Existing (synthetic weights only):** `ai_mlp` on GA10B 0.154 ms avg over 77 passes (2026-12-04, nano-2, cae637f7, the default `AI_WEIGHTS=synthetic` image, clocks recorded; `docs/fact-sheets/gpu-inference.md`). Latency is weight-independent for a fixed architecture, but the row is re-run on the `AI_WEIGHTS=real` image to be sure. **Re-measure:** CPU 41.9 µs / ~2 µs (no provenance). |
 | R5 | Scheduling quality: DL-miss % per policy, `bench sched-policy --workload` | **Re-measure:** the Jetson UEFI-direct matrix (`docs/benchmarks.md:402-409`) used synthetic weights (`:409`), so it says nothing about the trained policies; re-measure with `AI_WEIGHTS=real`, enough runs to clear the noise floor, on Jetson and Pi 5. |
 | R6 | XGBoost bit-equality: `bench xgb-equiv` (scheduler) and `bench xgb-equiv-evict` | **Re-measure:** the recorded 23/1000 predates the #920 fix (443f6129: 1000/1000 in the commit only). |
 | R7 | Work-stealing speedup (burst and `--sustain`), Jetson and Pi 5, `WORK_STEALING=ON` | **Re-measure** (kexec / pre-#777 figures; #1358). |
 | R8 | Noise floor: run-to-run spread (min, median, max, n) for every R row, so `docs/results.md` can say which differences are real | **Needed** (the sched-quality noise floor is known to dominate on Pi 5, not quantified in a doc). |
-| R9 | Out-of-distribution behaviour: each learned policy on a workload outside its training set (for example eviction `mlp`/`xgboost` on a scan or loop trace, scheduler `ai_mlp` on `cpu-bound`) against the classical policy | **Needed.** `docs/results.md` promises the weaknesses; only prose exists. |
+| R9 | Out-of-distribution behaviour: each learned policy on a workload outside its training set (for example eviction `mlp`/`xgboost` on a scan or loop trace, scheduler `ai_mlp` on `cpu-bound`) against the classical policy, with each model's training distribution (trace set or workload mix) stated beside the row | **Needed.** `docs/results.md` promises the weaknesses; only prose exists. |
 
 ### 7.10 Verification and other
 
@@ -660,7 +660,7 @@ estimates in Appendix A. Batches that need D1 numbers say so; the others can sta
 | **1. Front door** | README.md (section 5), new `docs/results.md`, new `docs/README.md` (reader index), architecture.md (results paragraph, what runs where, RJ45 status; its lock sections wait for #1365), fact-sheets/README.md (full pass) | **yes**: written as soon as D1's numbers exist | L (about 8 h) |
 | **2. Results and GPU inference** | benchmarks.md (absorbing performance.md and cross-platform-inference-bench.md; new Linux comparison method; "Why SLM-OS is faster" replaced), tutorials/performance.md, fact-sheets/boot.md, fact-sheets/gpu-inference.md, fact-sheets/slm-integration.md, design/slm-gpu-program.md (current table, pre-#1167 table labelled), design/slm-integration.md (split), gpu.md (absorbing gpu-compute.md), design/README.md; archive design/gpu-per-op-dispatch.md | **yes** | L (about 14 h; can split 2a benchmarks / 2b GPU design) |
 | **3. Model and SLM user path** | tutorials/slm-models.md (ADR 0002 delivery first), tutorials/slm-prompt.md, tutorials/slm-component.md, deploy/slm-modelctl.md, deploy/slm-put.md, onnx-support.md (absorbing tutorials/models.md tables), tutorials/models.md, one ONNX engine reference from api/inference.md + api/model-loader.md, model-memory.md, contracts/runtime-blob-formats.md | partly (Q8, Q9) | L (about 10 h) |
-| **4. Developer onboarding** | setup.md, building.md (single build and option reference), getting-started.md (absorbing reference/README.md), troubleshooting.md, code-review-standards.md, tutorials/component.md (absorbing components.md and component-development.md), future-work.md (open items with issue numbers only), adr/README.md, contracts/README.md, fact-sheets/components.md | no | L (about 10 h) |
+| **4. Developer onboarding** | Precondition for the building.md Jetson adapter line: the same labctl serial-device check as batch 5. setup.md, building.md (single build and option reference), getting-started.md (absorbing reference/README.md), troubleshooting.md, code-review-standards.md, tutorials/component.md (absorbing components.md and component-development.md), future-work.md (open items with issue numbers only), adr/README.md, contracts/README.md, fact-sheets/components.md | no | L (about 10 h) |
 | **5. Lab operator** | Precondition: read the Jetson serial device from labctl (adapter type, where it is wired) before editing any adapter or "USB-C debug port" text. lab-operations.md (MCP-first, serialization, claims, the Jetson 45 s power rule, card inventory), deploy/README.md, deploy/jetson-uefi-direct.md (operator guide) + new jetson-bringup.md, jetson-boot.md, deploy/pi5-sdcard.md, deploy/pi5-sdwire.md, deploy/x86-64-ssd.md, pi5-dual-boot-setup.md, demo.md, demo-admin.md | partly (B1, B3) | L (about 12 h) |
 | **6. Learned policies (research)** | eviction.md (absorbing eviction-extended-features.md; kexec GPU history archived), eviction-online-retraining.md, eviction-xgboost-graduation.md, fact-sheets/ai-eviction.md, fact-sheets/ai-scheduler.md, work-stealing-bench.md, design/gpu-policy-models.md, sched-trace-format.md | **yes** (R1-R7) | L (about 9 h) |
 | **7a. Kernel reference: boot, platform, memory** | boot-sequence.md, platform-abstraction.md (the platform matrix), memory-map.md, mmu.md (#1135), uart-hardware.md, pmu-bringup.md, api/kernel.md, api/syscalls.md, component-isolation.md, fact-sheets/memory.md, fact-sheets/preemption.md | no | L (about 12 h) |
@@ -757,7 +757,17 @@ and #1403 in the code, and the verdict counts.
   networking follow-up stated; credential rotation added to batch 0; number-free README fixes
   moved into batch 0; unaudited reader-facing files listed; #1395/#1396 marked code-read.
 
-All 14 required fixes were applied. Round 2 is recorded below.
+All 14 required fixes were applied.
+
+**Round 2: ACCEPT WITH FIXES.** Eleven of the 14 fixes were correct. It found the same
+unverified adapter inference in the building.md record (now unverified, with the labctl check
+added to batch 4), a swapped pair of appendix header dates (models.md / api/runtime.md, now
+fixed), jetson-tcu.md still "archive" in the D1a table, L1 still labelled existing, Q2 citing
+B-arm files as the Q1 image (now the I-arm files `integ-01/02`), L6 lacking the single-thread
+counterpart, L8 giving a wrong reason, R4's existing value coming from synthetic weights, and
+R9 needing each model's training distribution. Eight new sampled claims were all correct
+(36 sampled over both rounds: 32 correct, 3 partly, 1 wrong, all corrected). The eight
+round-2 fixes were applied; per the two-round limit there is no round 3.
 
 ## 12. Appendix A: per-document records
 
@@ -864,7 +874,7 @@ Evidence column format: doc claim @ doc:line, then truth @ code:line / ADR:line 
 - Purpose / audience: build/run/debug reference; developer.
 - Stale or wrong claims:
   1. "### Build for Jetson / The same kernel binary works for both QEMU and Jetson: `make kernel`" @ :697-703. Wrong: needs `make kernel PLATFORM=JETSON_ORIN_NANO` (CMakeLists.txt:33 sets cortex-a78ae and Jetson linker script only for that platform; CLAUDE.md "Other platforms"). Severity H.
-  2. Jetson prerequisites "SD card ... with JetPack flashed; USB-to-UART adapter (3.3V TTL, connected to J14 header)" @ :692-695. Console is the USB-C debug port via TCU (building.md:730-734 itself; platform.h:103 UARTC); J14 is the button header (CLAUDE.md "Button Header (J14)"). Severity M.
+  2. UNVERIFIED after critic round 2 (was listed as stale): Jetson prerequisites "SD card ... with JetPack flashed; USB-to-UART adapter (3.3V TTL, connected to J14 header)" @ :692-695. The SD/JetPack part is stale (UEFI-direct boots from the NVMe ESP; SD Linux is only the deploy host), but whether an external adapter is wired is evidenced only by other docs. Batch 4 checks the Jetson serial device in labctl before editing this line.
   3. Shell sample "SLM-OS Shell ... slm> help" @ :173-181. Prompt is `"slmos> "` @ kernel/include/shell.h:17. Severity L.
   4. `make info` sample "Build type: Debug ... QEMU memory: 512M" @ :375-385. BUILD_TYPE defaults to Release (Makefile:13) and QEMU_MEMORY is 1G (Makefile:253,258). Severity L.
   5. Build types "make BUILD_TYPE=Debug / make BUILD_TYPE=Release  # Default" @ :405-407 contradicts :290-294 ("Build runtime only (debug) make runtime"; "release ... make BUILD_TYPE=Release runtime") and runtime output table @ :131-132, :317-320 listing debug first. Default is Release (Makefile:13, cargo `--release` when Release, Makefile:1272). Severity L.
@@ -1871,7 +1881,7 @@ listed below).
 - Contradictions where code may be wrong: see model-memory.md item C1 (ONNX weight copy can overrun the single 2 MB block).
 - Verdict: rewrite (M) — merge with api/inference.md into one ONNX engine reference.
 
-##### docs/api/runtime.md (384 lines, last touched 2026-04-27, 18b75d33 Doc sweep + buf-variant success-path test for PR #501)
+##### docs/api/runtime.md (384 lines, last touched 2026-05-05, 218f0576 M0.2 review: drive test pool consts from config + doc drift)
 - Purpose / audience: index of every Rust `extern "C"` entry point. developer.
 - Stale or wrong claims:
   1. Pool sizes "Jetson 2048/256" @ runtime.md:50 → Jetson is 1024/256 @ kernel/include/config.h:140-142 (capped at 1024 by _Static_assert @ config.h:169-170, #578). H (wrong number for headline platform).
@@ -1927,7 +1937,7 @@ listed below).
 - Contradictions where code may be wrong: none beyond model-memory C1.
 - Verdict: rewrite (S-M) — keep as the canonical ONNX page; fold tutorials/models.md's reference tables into it.
 
-##### docs/tutorials/models.md (296 lines, last touched 2026-05-05, 218f0576 M0.2 review: drive test pool consts from config + doc drift)
+##### docs/tutorials/models.md (296 lines, last touched 2026-04-27, 18b75d33 Doc sweep + buf-variant success-path test for PR #501)
 - Purpose / audience: walkthrough for loading and running an ONNX model. developer / new-reader.
 - Stale or wrong claims:
   1. "The MNIST test model is available at /mnt/files/mnist.onnx" / `model load /mnt/files/mnist.onnx` @ models.md:85, 94 → not written by any code (see above); use `model load mnist` (shell_sys.c:3998). H (step 2 of the tutorial fails). Note: kernel/src/component_runtime.c:391,402 prints the same stale path.
@@ -2513,7 +2523,7 @@ Classification asked for in the task:
 | jetson-camera-tegra-gpio-notes.md | (a)-ish register reference for one small driver | merge the facts into the reference, archive the rest |
 | jetson-cbb-report.md | (c) April report under a December banner | rewrite (M) into a short current "EL2 peripheral reachability" doc; archive the April body |
 | jetson-pcie-investigation.md | (c) current Resolution (~280 lines) plus kexec log (~640 lines) | split: keep the Resolution as the C8 reference, archive the History |
-| jetson-tcu.md | (b) dead-end log (Dec 2025) with a contradictory resolved banner | archive (jetson-boot.md already covers the working TCU path) |
+| jetson-tcu.md | (b) dead-end log (Dec 2025) with a contradictory resolved banner | split: HSP/mailbox reference into jetson-boot.md, log archived (revised after critic round 1) |
 
 **Proposed single camera driver reference:** `docs/jetson-camera.md`, made by
 renaming and rewriting `docs/jetson-camera-imx219-driver-notes.md`. That file's
@@ -2676,7 +2686,7 @@ at `jetson-camera.md`.
 - Overlap with: jetson-boot.md "Serial console" (jetson-boot.md:111-134), which is current and links here "for TCU architecture details" (jetson-boot.md:134); root CLAUDE.md serial table.
 - Numbers stated: none.
 - Contradictions where the CODE may be wrong: none.
-- Verdict: **split** (revised after critic round 1: it still describes the live console path and is cited by `docs/jetson-boot.md:134,272`). Move the HSP/mailbox reference (TRM §8.6 tables, doc:34-111) into jetson-boot.md's serial section and repoint those links; then archive the dead-end log (docs/archive/investigations/jetson-tcu.md). If the HSP layout (TRM §8.6 tables, doc:34-111) is wanted, move it into jetson-boot.md's serial section. Update jetson-boot.md:134 to drop or retarget the link.
+- Verdict: **split** (revised after critic round 1: it still describes the live console path and is cited by `docs/jetson-boot.md:134,272`). Move the HSP/mailbox reference (TRM §8.6 tables, doc:34-111) into jetson-boot.md's serial section and repoint those links; then archive the dead-end log (docs/archive/investigations/jetson-tcu.md).
 
 ---
 
