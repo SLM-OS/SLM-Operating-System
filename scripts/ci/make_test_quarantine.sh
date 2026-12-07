@@ -19,7 +19,7 @@
 #                                       mp_weak_rows > 0 under host load);
 #                                       removed when the MP writer hold made
 #                                       the MP-progress check independent of
-#                                       host vCPU scheduling
+#                                       when the reader vCPU runs
 #
 # MAKE (default: make) and MAKE_TEST_QUARANTINE (default: QUARANTINE) are
 # overridable so scripts/ci/test_make_test_quarantine.sh can run this

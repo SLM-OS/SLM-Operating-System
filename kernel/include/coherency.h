@@ -94,7 +94,7 @@ enum coh_inject {
     COH_INJECT_MP_STALE_FLAG,       /* P1/P2/S1: flag and data preloaded with another
                                      * row's final values, writer silent */
     COH_INJECT_MP_LATE_READER,      /* P1/P2/S1: the reader starts COH_LATE_READER_MS
-                                     * after the start barrier (a descheduled vCPU, #1230) */
+                                     * after the start barrier (a stalled vCPU, #1230) */
     COH_INJECT_MP_BLIND_READER,     /* P1/P2/S1: the reader waits for the final value
                                      * and never observes the row in progress */
     COH_INJECT_COUNT

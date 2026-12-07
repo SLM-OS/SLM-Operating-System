@@ -381,14 +381,17 @@ enum coh_mp_kind {
  * @seen, which the reader does at its first observation of the row in
  * progress (own tag, index below n). A reader that was racing the writer
  * has published long before, so the writer does not wait at all. A reader
- * that was not running during the stores (on QEMU TCG a vCPU thread the
- * host has descheduled for longer than the whole row) gets to observe
- * index n - 1 instead of only the final value.
+ * whose vCPU executed nothing during the stores gets to observe index
+ * n - 1 instead of only the final value. On QEMU TCG a reader vCPU
+ * thread stalls for longer than a whole row (1 to 4 ms at scale 10) in
+ * most runs (#1230): every CNTPCT read in its wait loop takes QEMU's
+ * global lock, and the host can deschedule the thread.
  *
  * The wait is bounded by half the no-progress budget and gives up without
  * counting anything (half, so that a reader still spinning on an
- * unchanged flag sees index n before its own no-progress timeout): the writer then stores index n as before, and a
- * reader that never observed the row in progress still reports
+ * unchanged flag sees index n before its own no-progress timeout): the
+ * writer then stores index n as before, and a reader that never
+ * observed the row in progress still reports
  * observed=0, so its row is weak and fails exactly as without the hold.
  * The forbidden-outcome checks do not change: every store the writer
  * makes and every observation the reader judges is the same as before;

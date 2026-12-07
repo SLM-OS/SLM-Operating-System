@@ -28,7 +28,7 @@
  * MP hold (#1230): in litmus runs the MP writer waits after index n - 1
  * until the reader has published that it observed the row in progress
  * (coh_mp_hold in coherency_litmus.h), so a reader that was not running
- * during the row (a descheduled QEMU vCPU thread) still sees it in
+ * during the row (a stalled QEMU vCPU thread) still sees it in
  * progress. The wait gives up after half the no-progress budget and the
  * writer stores index n, so a reader that never observes progress still
  * makes its row weak. The negative controls run without the hold.

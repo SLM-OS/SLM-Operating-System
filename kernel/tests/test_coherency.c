@@ -276,7 +276,8 @@ static void test_mp_reader_times_out_without_progress(void)
     test_vars.data.v = T(3);
     struct coh_env env = test_env();
     struct coh_result res = {0};
-    coh_mp_reader(COH_MP_DMB, &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100, NULL, &env, &res);
+    coh_mp_reader(COH_MP_DMB, &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100, NULL, &env,
+                  &res);
     TEST_ASSERT_EQUAL_UINT64(0, res.forbidden);
     TEST_ASSERT_EQUAL_UINT64(1, res.timeouts);
     TEST_ASSERT_TRUE(res.observed > 0);
@@ -958,8 +959,8 @@ static void test_inject_mp_stale_flag_fails(void)
 /*
  * #1230 regression. COH_INJECT_MP_LATE_READER keeps every P1/P2/S1 reader
  * away for COH_LATE_READER_MS after the start barrier, far longer than a
- * whole row at this scale: what a reader vCPU the host has descheduled
- * looks like to the litmus. Without the hold (the pre-fix writer) the
+ * whole row at this scale: what a stalled reader vCPU looks like to the
+ * litmus. Without the hold (the pre-fix writer) the
  * reader sees only the final value and its row is weak, the signature of
  * the QEMU failures (forbidden 0, timeouts 0, observed=0).
  */
@@ -982,7 +983,7 @@ static void test_inject_mp_late_reader_without_hold_is_weak(void)
     TEST_ASSERT_EQUAL_UINT32(pairs, sum.rows);
     TEST_ASSERT_EQUAL_UINT64(0, sum.forbidden[COH_P1]);
     TEST_ASSERT_EQUAL_UINT64(0, sum.timeouts[COH_P1]);
-    /* A writer the host stalls for the whole delay can let a row through;
+    /* A writer stalled for the whole delay can let a row through;
      * most rows must still be weak. */
     TEST_ASSERT_TRUE(sum.mp_weak_rows * 2u > pairs);
     TEST_ASSERT_EQUAL_UINT32(sum.mp_weak_rows, sum.failed_rows);
