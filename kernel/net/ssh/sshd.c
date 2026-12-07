@@ -808,13 +808,7 @@ int sshd_stop(void)
 {
     if (!g_listen_pcb) return SSHD_OK;
 
-    {
-        sys_prot_t lev = lwip_core_lock();
-        tcp_close(g_listen_pcb);
-        g_listen_pcb  = NULL;
-        g_listen_port = 0;
-        lwip_core_unlock(lev);
-    }
+    sshd_release_listener();
 
     /* Tear down any open sessions (peer will see RST). */
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
@@ -827,6 +821,28 @@ int sshd_stop(void)
 
     uart_printf("[SSHD] stopped\r\n");
     return SSHD_OK;
+}
+
+void sshd_release_listener(void)
+{
+    sys_prot_t lev = lwip_core_lock();
+    if (g_listen_pcb) {
+        tcp_accept(g_listen_pcb, NULL);
+        tcp_close(g_listen_pcb);
+        g_listen_pcb  = NULL;
+        g_listen_port = 0;
+    }
+    lwip_core_unlock(lev);
+}
+
+bool sshd_listening(void)
+{
+    return g_listen_pcb != NULL;
+}
+
+uint16_t sshd_listen_port(void)
+{
+    return g_listen_port;
 }
 
 void sshd_get_stats(struct sshd_stats *out)

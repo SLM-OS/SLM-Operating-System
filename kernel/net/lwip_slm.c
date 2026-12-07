@@ -37,6 +37,11 @@
 #include "tcp_shell_server.h"
 #include "tcp_telemetry_server.h"
 #include "admin_telemetry.h"
+#include "iperf3d.h"
+#include "bulk_xfer.h"
+#if defined(NET_SSHD)
+#include "ssh/sshd.h"
+#endif
 #include "netif/ethernet.h"
 #include "arch/sys_arch.h"
 
@@ -1377,6 +1382,125 @@ static bool any_attach_in_progress(void) {
 /* Public API Implementation                                                   */
 /* -------------------------------------------------------------------------- */
 
+/*
+ * Listen-pcb owners across net_shutdown / net_init (#1415).
+ *
+ * Rule: only a listener's owner ever frees it. net_shutdown asks each
+ * owner below to close its own listen pcb (which clears the owner's
+ * pointer in the same call), remembers the port of every one that was
+ * listening, and net_init re-creates those listeners through the
+ * owner's normal start path. The net layer never tcp_close()s a listen
+ * pcb it does not own: before #1415 a defensive walk closed whatever
+ * was left, which freed sshd's listener while sshd kept the pointer,
+ * and a later `sshd stop` closed the slot lwIP had reused for iperf3d.
+ *
+ * A new service that keeps a listen pcb must get a row here, or
+ * net_shutdown reports it ("listen pcb on port N has no owner row")
+ * and leaves it open; it is then left listening, not freed.
+ */
+struct net_listen_service {
+    const char *name;
+    bool     (*running)(void);
+    uint16_t (*port)(void);
+    void     (*release)(void);           /* owner closes its listener */
+    int      (*restore)(uint16_t port);  /* NULL: net_init does not restart it */
+};
+
+static bool iperf3d_svc_running(void)
+{
+    struct iperf3d_status st;
+    iperf3d_get_status(&st);
+    return st.listening;
+}
+
+static uint16_t iperf3d_svc_port(void)
+{
+    struct iperf3d_status st;
+    iperf3d_get_status(&st);
+    return st.listening ? st.port : 0;
+}
+
+static bool bulk_svc_running(void)
+{
+    struct bulk_status st;
+    bulk_get_status(&st);
+    return st.listening;
+}
+
+static uint16_t bulk_svc_port(void)
+{
+    struct bulk_status st;
+    bulk_get_status(&st);
+    return st.listening ? st.port : 0;
+}
+
+static const struct net_listen_service net_listen_services[] = {
+    { "telnetd",   tcp_shell_server_running, tcp_shell_server_port,
+      tcp_shell_server_stop, tcp_shell_server_start },
+    { "telemetryd", tcp_telemetry_server_running, tcp_telemetry_server_port,
+      tcp_telemetry_server_stop, tcp_telemetry_server_start },
+    { "iperf3d",   iperf3d_svc_running, iperf3d_svc_port,
+      iperf3d_stop, iperf3d_start },
+    /* bulk's listener is armed per transfer (`bulk listen <size>`,
+     * sized store): stopped here, re-armed by the operator. */
+    { "bulk",      bulk_svc_running, bulk_svc_port,
+      bulk_xfer_stop, NULL },
+#if defined(NET_SSHD)
+    /* Listener only: sessions are aborted below and close themselves
+     * (sshd_stop would wolfSSH_free a session its task still runs). */
+    { "sshd",      sshd_listening, sshd_listen_port,
+      sshd_release_listener, sshd_start },
+#endif
+};
+
+#define NET_LISTEN_SERVICE_COUNT \
+    ((int)(sizeof(net_listen_services) / sizeof(net_listen_services[0])))
+
+/* Port each service listened on at the last net_shutdown (0: none). */
+static uint16_t net_listen_restore_port[NET_LISTEN_SERVICE_COUNT];
+/* Listen pcbs net_shutdown found with no owner row (left open). */
+static uint32_t net_unowned_listeners_last;
+
+int net_listen_service_count(void)
+{
+    return NET_LISTEN_SERVICE_COUNT;
+}
+
+const char *net_listen_service_name(int i)
+{
+    if (i < 0 || i >= NET_LISTEN_SERVICE_COUNT) {
+        return NULL;
+    }
+    return net_listen_services[i].name;
+}
+
+uint32_t net_shutdown_unowned_listeners(void)
+{
+    return net_unowned_listeners_last;
+}
+
+/* net_init, after a successful attach: restart what net_shutdown
+ * stopped, on the same port. Task context, no lwIP lock held (each
+ * start takes it; sshd_start does crypto setup outside it). */
+static void net_restore_listen_services(void)
+{
+    for (int i = 0; i < NET_LISTEN_SERVICE_COUNT; i++) {
+        const struct net_listen_service *svc = &net_listen_services[i];
+        uint16_t port = net_listen_restore_port[i];
+        net_listen_restore_port[i] = 0;
+        if (port == 0 || svc->restore == NULL || svc->running()) {
+            continue;
+        }
+        int rc = svc->restore(port);
+        if (rc == 0) {
+            INFO("net: %s listening again on port %u", svc->name, (unsigned)port);
+        } else {
+            WARN("net: %s did not restart on port %u (rc=%d)",
+                 svc->name, (unsigned)port, rc);
+        }
+    }
+}
+
 int net_init(void) {
     if (net_initialized) {
         return 0;
@@ -1451,9 +1575,11 @@ int net_init(void) {
                 }
             }
             lwip_core_unlock(lev);
+            /* The restore ports stay recorded for the next net_init. */
             return net_init_failure_code(rcs, nfail);
         }
     }
+    net_restore_listen_services();
     return 0;
 }
 
@@ -1490,9 +1616,10 @@ static void abort_tcp_pcb_list(struct tcp_pcb *head)
  * without rebooting (#609). Inverse of `net_init` for everything
  * except the one-shot `lwip_init()` call.
  *
- * Sequence: stop in-tree listeners (they null their cached pcb
- * pointers first, avoiding the tcp_free: LISTEN use-after-free), abort
- * every TCP PCB, drop the ping raw pcb, release DHCP and remove every
+ * Sequence: each listen-pcb owner in net_listen_services closes its own
+ * listener (and its port is recorded so net_init restarts it, #1415),
+ * abort every other TCP PCB (listen pcbs with no owner row are left
+ * open, never freed), drop the ping raw pcb, release DHCP and remove every
  * netif, reset the RX-stall watchdog, clear net_initialized. Drivers
  * stay registered; their rings are not reset, and frames keep arriving
  * but are dropped at the lwIP boundary until `net start`.
@@ -1509,28 +1636,31 @@ int net_shutdown(void) {
 
     sys_prot_t lev = lwip_core_lock();
 
-    /* Stop in-tree listen-pcb owners FIRST so they nullify their own
-     * static `listen_pcb` pointers before lwIP frees the underlying
-     * memory. Any new in-tree listen-pcb owner must be added here too;
-     * the listen-pcb walk below is a defense-in-depth net. */
-    tcp_shell_server_stop();
-    tcp_telemetry_server_stop();
-    {
-        extern void iperf3d_stop(void);
-        extern void bulk_xfer_stop(void);
-        iperf3d_stop();
-        bulk_xfer_stop();
+    /* Each listen-pcb owner closes its own listener (clearing its
+     * pointer in the same call); net_init re-creates the ones that
+     * were listening (#1415, net_listen_services above). The release
+     * functions also end their service's transfers and sessions where
+     * that is safe (iperf3d, bulk, telemetry); sessions they leave are
+     * aborted below and reach their owners through tcp_err. */
+    for (int i = 0; i < NET_LISTEN_SERVICE_COUNT; i++) {
+        const struct net_listen_service *svc = &net_listen_services[i];
+        net_listen_restore_port[i] = svc->running() ? svc->port() : 0;
+        svc->release();
     }
 
     abort_tcp_pcb_list(tcp_active_pcbs);
     abort_tcp_pcb_list(tcp_tw_pcbs);
-    {
-        struct tcp_pcb_listen *pcb = tcp_listen_pcbs.listen_pcbs;
-        while (pcb != NULL) {
-            struct tcp_pcb_listen *next = pcb->next;
-            tcp_close((struct tcp_pcb *)pcb);
-            pcb = next;
-        }
+
+    /* A listen pcb still here has no owner row. Leave it open: closing
+     * it would free memory its owner still points at (#1415), while a
+     * listener bound to the any-address stays valid across netif
+     * removal and accepts again after net_init. */
+    net_unowned_listeners_last = 0;
+    for (struct tcp_pcb_listen *pcb = tcp_listen_pcbs.listen_pcbs;
+         pcb != NULL; pcb = pcb->next) {
+        net_unowned_listeners_last++;
+        WARN("net_shutdown: listen pcb on port %u has no owner row; left open",
+             (unsigned)pcb->local_port);
     }
 
     if (ping_pcb != NULL) {

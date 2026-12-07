@@ -975,6 +975,13 @@ static void test_virtqueue_add_two_distinct_buffers(void)
 #include "net_driver.h"
 #include "arch/sys_arch.h"  /* sys_now() for DHCP timeout polling */
 #include "lwip/stats.h"     /* MEMP_PBUF_POOL peak tracking for #581 regression test */
+#include "lwip/tcp.h"       /* #1415 loopback probes */
+#include "lwip/priv/tcp_priv.h"  /* tcp_listen_pcbs (#1415) */
+#include "../include/iperf3d.h"
+#if defined(NET_SSHD)
+#include "../net/ssh/sshd.h"
+#include "../net/ssh/sshd_test.h"
+#endif
 extern void net_test_force_boot_deferred_dhcp(void);
 extern void net_test_force_boot_deferred_dhcp_if(int idx);
 extern void net_test_force_dhcp_start_fail(void);
@@ -2973,6 +2980,257 @@ static void test_net_shutdown_clears_in_tree_listeners(void)
     rc = net_init();
     TEST_ASSERT_EQUAL_INT(0, rc);
     TEST_ASSERT_TRUE(net_is_up());
+
+    /* #1415: net_init restarts both, on the ports they had. */
+    TEST_ASSERT_TRUE(tcp_shell_server_running());
+    TEST_ASSERT_EQUAL_UINT16(2324, tcp_shell_server_port());
+    TEST_ASSERT_TRUE(tcp_telemetry_server_running());
+    tcp_shell_server_stop();
+    tcp_telemetry_server_stop();
+}
+
+/*
+ * #1415: listeners across net restart, probed over 127.0.0.1.
+ *
+ * A probe is a raw lwIP client: it counts as accepted when the
+ * three-way handshake completes (the listener answered the SYN), as
+ * refused on RST or error. The loopback netif is lwIP's own and stays
+ * across net_shutdown; net_poll drives it only while the stack is up,
+ * so probes run only then.
+ */
+struct lo_probe {
+    volatile bool connected;   /* handshake completed (sticky) */
+    volatile bool freed;       /* tcp_err ran: lwIP freed the pcb */
+};
+
+static err_t lo_probe_connected(void *arg, struct tcp_pcb *pcb, err_t err)
+{
+    (void)pcb;
+    if (err == ERR_OK) {
+        ((struct lo_probe *)arg)->connected = true;
+    }
+    return ERR_OK;
+}
+
+static void lo_probe_err(void *arg, err_t err)
+{
+    (void)err;
+    /* A listener with no accept callback aborts right after the
+     * handshake, so the RST can land in the same net_poll as the
+     * SYN-ACK: `connected` stays set. */
+    ((struct lo_probe *)arg)->freed = true;
+}
+
+static bool lo_accepts(uint16_t port)
+{
+    struct lo_probe pr = { 0 };
+    ip_addr_t lo;
+    IP_ADDR4(&lo, 127, 0, 0, 1);
+    sys_prot_t lev = lwip_core_lock();
+    struct tcp_pcb *pcb = tcp_new_ip_type(IPADDR_TYPE_V4);
+    err_t e = ERR_MEM;
+    if (pcb != NULL) {
+        tcp_arg(pcb, &pr);
+        tcp_err(pcb, lo_probe_err);
+        e = tcp_connect(pcb, &lo, port, lo_probe_connected);
+        if (e != ERR_OK) {
+            tcp_arg(pcb, NULL);
+            tcp_err(pcb, NULL);
+            tcp_abort(pcb);
+        }
+    }
+    lwip_core_unlock(lev);
+    if (e != ERR_OK) {
+        return false;
+    }
+    uint32_t start = sys_now();
+    while (!pr.connected && !pr.freed && (sys_now() - start) < 3000u) {
+        net_poll();
+    }
+    if (!pr.freed) {
+        /* Connected or timed out: the pcb is still ours. */
+        lev = lwip_core_lock();
+        tcp_arg(pcb, NULL);
+        tcp_err(pcb, NULL);
+        tcp_abort(pcb);
+        lwip_core_unlock(lev);
+    }
+    /* Let the server side see the RST and free its session. */
+    for (int i = 0; i < 20; i++) {
+        net_poll();
+    }
+    return pr.connected;
+}
+
+#define T1415_TELNETD_PORT  2326u   /* 2325 is telemetryd's default */
+#define T1415_IPERF3D_PORT  5299u
+#define T1415_SSHD_PORT     2299u
+#define T1415_FOREIGN_PORT  2398u
+
+static void t1415_stop_all(void);
+
+static void t1415_start_all(void)
+{
+    t1415_stop_all();   /* a failed earlier test may have left some up */
+    TEST_ASSERT_EQUAL_INT(0, tcp_shell_server_start(T1415_TELNETD_PORT));
+    TEST_ASSERT_EQUAL_INT(0, tcp_telemetry_server_start(0));
+    TEST_ASSERT_EQUAL_INT(NET_OK, iperf3d_start(T1415_IPERF3D_PORT));
+#if defined(NET_SSHD)
+    sshd_test_release_all_slots();
+    TEST_ASSERT_EQUAL_INT(SSHD_OK, sshd_start(T1415_SSHD_PORT));
+#endif
+}
+
+static void t1415_stop_all(void)
+{
+    tcp_shell_server_stop();
+    tcp_telemetry_server_stop();
+    iperf3d_stop();
+#if defined(NET_SSHD)
+    sshd_stop();
+#endif
+    for (int i = 0; i < 20; i++) {
+        net_poll();
+    }
+}
+
+static void t1415_assert_all_accept(const char *when)
+{
+    TEST_ASSERT_TRUE_MESSAGE(lo_accepts(T1415_TELNETD_PORT), when);
+    TEST_ASSERT_TRUE_MESSAGE(lo_accepts(tcp_telemetry_server_port()), when);
+    TEST_ASSERT_TRUE_MESSAGE(lo_accepts(T1415_IPERF3D_PORT), when);
+#if defined(NET_SSHD)
+    TEST_ASSERT_TRUE_MESSAGE(lo_accepts(T1415_SSHD_PORT), when);
+#endif
+}
+
+/*
+ * #1415: after a net restart every listening service accepts again,
+ * with no command from the operator, and the owner table covered every
+ * listener (none left for the "no owner row" path). Before the fix sshd
+ * still held its freed listen pcb: sshd_listening() stayed true across
+ * the shutdown and nothing answered on its port.
+ */
+static void test_net_restart_each_service_accepts(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
+        return;
+    }
+    t1415_start_all();
+    t1415_assert_all_accept("before net restart");
+
+    for (int cycle = 0; cycle < 3; cycle++) {
+        TEST_ASSERT_EQUAL_INT(0, net_shutdown());
+        TEST_ASSERT_EQUAL_UINT32(0, net_shutdown_unowned_listeners());
+        TEST_ASSERT_FALSE(tcp_shell_server_running());
+        TEST_ASSERT_FALSE(tcp_telemetry_server_running());
+        struct iperf3d_status ist;
+        iperf3d_get_status(&ist);
+        TEST_ASSERT_FALSE(ist.listening);
+#if defined(NET_SSHD)
+        TEST_ASSERT_FALSE_MESSAGE(sshd_listening(),
+            "sshd must give up its listen pcb in net_shutdown (#1415)");
+#endif
+        TEST_ASSERT_EQUAL_INT(0, net_init());
+        TEST_ASSERT_TRUE(tcp_shell_server_running());
+        TEST_ASSERT_EQUAL_UINT16(T1415_TELNETD_PORT, tcp_shell_server_port());
+        TEST_ASSERT_TRUE(tcp_telemetry_server_running());
+        iperf3d_get_status(&ist);
+        TEST_ASSERT_TRUE(ist.listening);
+        TEST_ASSERT_EQUAL_UINT16(T1415_IPERF3D_PORT, ist.port);
+#if defined(NET_SSHD)
+        TEST_ASSERT_TRUE(sshd_listening());
+        TEST_ASSERT_EQUAL_UINT16(T1415_SSHD_PORT, sshd_listen_port());
+#endif
+        t1415_assert_all_accept("after net restart");
+    }
+    t1415_stop_all();
+}
+
+/*
+ * #1415, the hardware failure: net restart, then `sshd stop` closed a
+ * listen-pcb slot lwIP had reused for another listener, and iperf3d
+ * reported "listening" while its port refused. After a restart, sshd
+ * stop must leave every other listener accepting, and sshd start must
+ * bring sshd's own port back.
+ */
+static void test_net_restart_then_sshd_stop_keeps_other_listeners(void)
+{
+#if !defined(NET_SSHD)
+    TEST_IGNORE_MESSAGE("sshd is built only with NET_SSHD=ON");
+#else
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
+        return;
+    }
+    t1415_start_all();
+    TEST_ASSERT_EQUAL_INT(0, net_shutdown());
+    TEST_ASSERT_EQUAL_INT(0, net_init());
+
+    TEST_ASSERT_EQUAL_INT(SSHD_OK, sshd_stop());
+    TEST_ASSERT_FALSE(sshd_listening());
+    TEST_ASSERT_FALSE_MESSAGE(lo_accepts(T1415_SSHD_PORT),
+        "sshd's port must refuse after sshd stop");
+    TEST_ASSERT_TRUE_MESSAGE(lo_accepts(T1415_TELNETD_PORT),
+        "telnetd must still accept after sshd stop");
+    TEST_ASSERT_TRUE_MESSAGE(lo_accepts(tcp_telemetry_server_port()),
+        "telemetryd must still accept after sshd stop");
+    TEST_ASSERT_TRUE_MESSAGE(lo_accepts(T1415_IPERF3D_PORT),
+        "iperf3d must still accept after sshd stop");
+
+    TEST_ASSERT_EQUAL_INT(SSHD_OK, sshd_start(T1415_SSHD_PORT));
+    t1415_assert_all_accept("after sshd stop + start");
+    t1415_stop_all();
+#endif
+}
+
+/*
+ * #1415: net_shutdown never frees a listen pcb it has no owner row
+ * for. The test owns one here; it must stay allocated, be counted, and
+ * accept again after net_init (it would be a freed slot before the
+ * fix, with this test's pointer dangling).
+ */
+static void test_net_shutdown_leaves_unowned_listener_open(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
+        return;
+    }
+    sys_prot_t lev = lwip_core_lock();
+    struct tcp_pcb *pcb = tcp_new_ip_type(IPADDR_TYPE_V4);
+    struct tcp_pcb *l = NULL;
+    if (pcb != NULL) {
+        ip_addr_t any = IPADDR4_INIT(IPADDR_ANY);
+        if (tcp_bind(pcb, &any, T1415_FOREIGN_PORT) == ERR_OK) {
+            l = tcp_listen(pcb);
+        }
+        if (l == NULL) {
+            tcp_close(pcb);
+        }
+    }
+    lwip_core_unlock(lev);
+    TEST_ASSERT_NOT_NULL(l);
+
+    TEST_ASSERT_EQUAL_INT(0, net_shutdown());
+    uint32_t unowned = net_shutdown_unowned_listeners();
+    bool still_listed = false;
+    lev = lwip_core_lock();
+    for (struct tcp_pcb_listen *p = tcp_listen_pcbs.listen_pcbs; p != NULL; p = p->next) {
+        still_listed = still_listed || ((struct tcp_pcb *)p == l);
+    }
+    lwip_core_unlock(lev);
+    TEST_ASSERT_EQUAL_INT(0, net_init());
+    bool accepts = lo_accepts(T1415_FOREIGN_PORT);   /* no accept cb: lwIP aborts after the handshake */
+
+    lev = lwip_core_lock();
+    tcp_close(l);
+    lwip_core_unlock(lev);
+
+    TEST_ASSERT_EQUAL_UINT32(1, unowned);
+    TEST_ASSERT_TRUE_MESSAGE(still_listed,
+        "net_shutdown must not free a listen pcb it does not own (#1415)");
+    TEST_ASSERT_TRUE(accepts);
 }
 
 
@@ -3170,6 +3428,10 @@ int test_suite_net(void)
      * `listen_pcb` pointers. Same destructive shape as the test
      * above — runs after it for the same reason. */
     RUN_TEST(test_net_shutdown_clears_in_tree_listeners);
+    /* #1415: listeners across net restart (loopback probes). */
+    RUN_TEST(test_net_restart_each_service_accepts);
+    RUN_TEST(test_net_restart_then_sshd_stop_keeps_other_listeners);
+    RUN_TEST(test_net_shutdown_leaves_unowned_listener_open);
     RUN_TEST(test_lwip_core_lock_held_by_task_context_paths);
 
     return UNITY_END();
