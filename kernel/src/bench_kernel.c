@@ -140,17 +140,24 @@ static void ctx_task(void *arg)
     while (!ctx.stop && ctx.count < ctx.target) {
         /* Both tasks are pinned to one CPU, so masking IRQs makes the
          * bookkeeping atomic against a preempting tick switching to the
-         * partner mid-update. */
+         * partner mid-update. `last` names this task only once the stamp
+         * is written (both volatile, one CPU, so in program order): a tick
+         * that switched to the partner before then leaves `last` at 2 and
+         * the partner records nothing, instead of timing an older stamp
+         * across two switches. A tick between `last = me` and yield()
+         * switches to the partner once, so that sample is one switch plus
+         * the tick handler. */
         irq_flags_t f = irq_save();
         uint64_t now = slm_get_time_ns();
         if (ctx.last == 1 - me && ctx.count < ctx.target) {
             ctx.samples[ctx.count] = now - ctx.stamp;
             ctx.count = ctx.count + 1;
         }
-        ctx.last = me;
+        ctx.last = 2;
         irq_restore(f);
 
         ctx.stamp = slm_get_time_ns();
+        ctx.last = me;
         yield();
     }
 
@@ -164,10 +171,12 @@ int bench_ctx_run(uint32_t cpu, uint32_t iters, uint32_t timeout_ms,
     if (!out || cpu >= cpu_count || iters == 0 || iters > BENCH_MAX_SAMPLES) {
         return BENCH_ERR_ARG;
     }
-    *out = (struct bench_ctx_result){ .cpu = cpu };
+    /* A busy return leaves *out alone: the caller may share it with the
+     * active run (the shell's bench_ctx_last). */
     if (__atomic_exchange_n(&ctx.active, 1, __ATOMIC_ACQ_REL)) {
         return BENCH_ERR_BUSY;
     }
+    *out = (struct bench_ctx_result){ .cpu = cpu };
 
     ctx.target = iters;
     ctx.count = 0;
@@ -421,7 +430,16 @@ int bench_ipc_run(uint32_t cpu_a, uint32_t cpu_b, uint32_t iters,
     if (!ok) {
         return BENCH_ERR_TIMEOUT;
     }
-    return n == 0 ? BENCH_ERR_NOTHING : BENCH_OK;
+    if (n == 0) {
+        return BENCH_ERR_NOTHING;
+    }
+    /* Every requested round trip, and B saw each request plus the stop
+     * message: anything less means A left its loop on an error or a
+     * mismatched reply. */
+    if (n != iters || out->b_received != iters + 1) {
+        return BENCH_ERR_SHORT;
+    }
+    return BENCH_OK;
 }
 
 /* ---- shared buffer ---- */
@@ -435,11 +453,11 @@ int bench_shared_run(uint32_t size, uint32_t iters,
     }
     *out = (struct bench_shared_result){ .size = size, .iters = iters };
 
-    struct shared_buffer *buf = shared_buffer_create(size, 0);
+    struct shared_buffer *buf = shared_buffer_create(size, SHM_RDWR);
     if (!buf) {
         return BENCH_ERR_NOMEM;
     }
-    volatile uint64_t *p = shared_buffer_map(buf, task_current(), 0x3);
+    volatile uint64_t *p = shared_buffer_map(buf, task_current(), SHM_RDWR);
     if (!p) {
         shared_buffer_destroy(buf);
         return BENCH_ERR_NOMEM;

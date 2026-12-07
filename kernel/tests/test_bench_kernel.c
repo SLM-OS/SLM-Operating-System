@@ -112,6 +112,9 @@ static void check_irq_on(uint32_t cpu)
     /* A tick handled a whole period late would have been merged with the
      * next one; the mean lateness is far below a period. */
     TEST_ASSERT_TRUE(r.lat.mean_ns < 1000000000ULL / TIMER_HZ);
+    /* A hook moved after the deadline reload, or reading the wrong
+     * counter, clamps every sample to 0: some tick must read late. */
+    TEST_ASSERT_MESSAGE(r.lat.max_ns > 0, "every tick read 0 ns late");
     TEST_ASSERT_EQUAL_HEX32(BENCH_TICK_OFF, bench_tick_cpu);
 }
 
@@ -128,10 +131,8 @@ static void test_irq_run_times_ticks_on_last_cpu(void)
     check_irq_on(cpu_count - 1);
 }
 
-static void test_irq_sample_ignores_extra_ticks(void)
+static void test_irq_run_rejects_bad_args(void)
 {
-    /* bench_tick_sample stores nothing while no run is active (target 0
-     * after the last run filled its samples). */
     struct bench_irq_result r;
     TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_irq_run(0, 0, 10, &r));
     TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_irq_run(cpu_count, 1, 10, &r));
@@ -206,7 +207,7 @@ int test_suite_bench_kernel(void)
 
     RUN_TEST(test_irq_run_times_ticks_on_cpu0);
     RUN_TEST(test_irq_run_times_ticks_on_last_cpu);
-    RUN_TEST(test_irq_sample_ignores_extra_ticks);
+    RUN_TEST(test_irq_run_rejects_bad_args);
 
     RUN_TEST(test_ipc_same_cpu_round_trips);
     RUN_TEST(test_ipc_cross_cpu_round_trips);

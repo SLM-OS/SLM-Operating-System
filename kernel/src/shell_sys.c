@@ -776,6 +776,7 @@ static const char *bench_rc_str(int rc)
     case BENCH_ERR_TIMEOUT: return "timed out (partial result)";
     case BENCH_ERR_NOTHING: return "measured nothing";
     case BENCH_ERR_BUSY:    return "another run is active";
+    case BENCH_ERR_SHORT:   return "ended early (partial result)";
     default:                return "error";
     }
 }
@@ -828,7 +829,15 @@ static bool bench_ctx_quiet = false;
 
 static int bench_context_switch_on(uint32_t cpu, uint32_t iters)
 {
-    bench_ctx_last_rc = bench_ctx_run(cpu, iters, 5000, &bench_ctx_last);
+    int rc = bench_ctx_run(cpu, iters, 5000, &bench_ctx_last);
+    if (rc == BENCH_ERR_BUSY) {
+        /* bench_ctx_last still belongs to the active run. */
+        if (!bench_ctx_quiet) {
+            shell_printf("    Result: %s\r\n", bench_rc_str(rc));
+        }
+        return rc;
+    }
+    bench_ctx_last_rc = rc;
     if (bench_ctx_quiet) {
         return bench_ctx_last_rc;
     }
@@ -937,6 +946,15 @@ static int bench_ipc_latency_on(uint32_t cpu_a, uint32_t cpu_b, uint32_t n)
     if (r.round_trips > 0) {
         bench_print_lat("    ", &r.lat);
     }
+#if !defined(PLATFORM_X86_64)
+    if (r.cpu_a != r.cpu_b) {
+        /* smp_notify_cpu() is SEV, which does not wake a CPU idle in
+         * WFI: the wake then waits for that CPU's next tick (#1396). */
+        shell_printf("    Note: waking an idle CPU waits for its next timer"
+                     " tick (%u ms, #1396); Min is a round trip with B's CPU"
+                     " awake\r\n", (unsigned)(1000 / TIMER_HZ));
+    }
+#endif
     shell_printf("    Result: %s\r\n", bench_rc_str(rc));
     return rc;
 }

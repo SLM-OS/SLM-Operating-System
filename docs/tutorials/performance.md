@@ -111,7 +111,11 @@ Task A sends an 8-byte message to task B and blocks for the reply; B
 echoes it. Each sample is one round trip (two copied messages, two
 blocking receives). `same` puts both tasks on CPU 1, `cross` puts B on
 CPU 2. Same-CPU round trips take 634 ns (Jetson) and 872 ns (Pi 5);
-cross-CPU round trips are dominated by waking the idle receiver CPU.
+cross-CPU round trips are dominated by waking the idle receiver CPU: on ARM64
+the wake (SEV) does not end WFI, so B runs at its CPU's next 10 ms tick
+(#1396); the verb prints a note saying so, and Min is the round trip with
+B's CPU awake. A run that ends early on an IPC error reports `ended early
+(partial result)`.
 
 ### Shared Buffer Throughput (`bench shared`)
 

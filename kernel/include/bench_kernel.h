@@ -35,6 +35,7 @@
 #define BENCH_ERR_TIMEOUT   -3  /* did not finish in time; partial result */
 #define BENCH_ERR_NOTHING   -4  /* finished but saw nothing to measure */
 #define BENCH_ERR_BUSY      -5  /* another run of the same bench is active */
+#define BENCH_ERR_SHORT     -6  /* finished early on an error; partial result */
 
 #define BENCH_MAX_SAMPLES   1000u
 
