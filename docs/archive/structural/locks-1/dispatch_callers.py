@@ -31,4 +31,4 @@ print('slm_gpu_call_locked callbacks:', ' '.join(cbs))
 names = sorted({f for _, f in fns} | set(cbs))
 sys.stdout.flush()
 subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), 'fn_reach.py'),
-                exports_file, bdir] + names)
+                root, exports_file, bdir] + names)

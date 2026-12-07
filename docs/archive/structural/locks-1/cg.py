@@ -72,14 +72,23 @@ def load(dirs):
     return g, defs, dup, allkeys
 
 def reach(g, roots, stop=()):
-    seen = {}; stack = [(r, None) for r in roots]
-    while stack:
-        n, parent = stack.pop()
-        if n in seen: continue
-        seen[n] = parent
+    # Breadth-first, roots and successors in sorted order: the reachable
+    # set is the same as any traversal's, and the parent recorded for each
+    # node (the witness path printed by path()) is a shortest path chosen
+    # deterministically, so re-runs give byte-identical output.
+    seen = {}
+    queue = collections.deque()
+    for r in sorted(set(roots)):
+        if r not in seen:
+            seen[r] = None
+            queue.append(r)
+    while queue:
+        n = queue.popleft()
         if n in stop: continue
-        for t in g.get(n, ()):
-            if t not in seen: stack.append((t, n))
+        for t in sorted(g.get(n, ())):
+            if t not in seen:
+                seen[t] = n
+                queue.append(t)
     return seen
 
 def path(seen, n):

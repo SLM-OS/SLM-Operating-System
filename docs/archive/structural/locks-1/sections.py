@@ -150,9 +150,18 @@ def section(code, start_idx, body_end, lock, unlockpat, lockpat, unl_macros, loc
     boundary = body_end
 
     def is_unlock(j):
-        t = code[j] + (code[j + 1] if j + 1 <= boundary else '')
-        return (re.search(unlockpat, code[j]) and L in norm(t)) or \
-            any(re.search(r'\b%s\s*\(' % m, code[j]) for m in unl_macros)
+        # The unlock's argument list is read from line j, and from the next
+        # line only when the call's parentheses are still open at the end
+        # of line j (an argument list split across lines). Reading the next
+        # line unconditionally would take an inner unlock followed by the
+        # outer one as the outer unlock, one line early.
+        for m in re.finditer(unlockpat, code[j]):
+            t = code[j][m.start():]
+            if t.count('(') > t.count(')') and j + 1 <= boundary:
+                t += code[j + 1]
+            if L in norm(t):
+                return True
+        return any(re.search(r'\b%s\s*\(' % m, code[j]) for m in unl_macros)
 
     # Brace depth at the start of each line, relative to the acquisition line.
     depth = 0

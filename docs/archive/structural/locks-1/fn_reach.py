@@ -3,19 +3,21 @@
 from named C functions (whole function bodies, an over-approximation of a
 lock section inside them).
 
-usage: fn_reach.py <export_locks.txt> <build dir> <fn> [fn...]
+usage: fn_reach.py <source tree> <export_locks.txt> <build dir> <fn> [fn...]
 
 Indirect call sites are resolved by c_analysis_lib (as in c_analysis.py).
 A named function with no graph node (inlined static) is followed through
-its written body (textdefs.py, worktree = this file's ../../../..)."""
+its written body (textdefs.py), read from <source tree>."""
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 import cg
 import c_analysis_lib as ca
 import textdefs
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..'))
-exports_file, bdir, fns = sys.argv[1], sys.argv[2], sys.argv[3:]
+if len(sys.argv) < 5:
+    sys.exit(__doc__)
+ROOT = os.path.abspath(sys.argv[1])
+exports_file, bdir, fns = sys.argv[2], sys.argv[3], sys.argv[4:]
 ca.ROOT = ROOT
 g, defs, dup, allkeys = cg.load([bdir])
 ca.add_indirect(g, allkeys)

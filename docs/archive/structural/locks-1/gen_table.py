@@ -151,7 +151,7 @@ C_NOTE = {
     'kernel/src/shell_io_tcp.c:749': ('safe', R1 + '; section to :786; the S-check hit is the ring-full branch: it releases at :753, then tcp_write_timeout_bail (:761) or sleep_ms (:765) and `continue` re-acquire, so neither runs under the lock', ''),
     'kernel/src/shell_io_tcp.c:828': ('safe', R1 + '; section to :867; the ring-full branch releases at :832 before tcp_write_timeout_bail (:834) and sleep_ms (:837), as shell_io_tcp.c:749', ''),
     'kernel/drivers/i2c/i2c_tegra_xfer.c:62': ('safe', R1 + '; i2c_bus_acquire returns holding the lock (:64) to its callers in this file, whose sections the S-check runs (tegra_i2c_write_reg16 :214-219, _write_reg16_val16 :240-245, _read_reg16 :260-268, tegra_i2c_dump_status :298-310): no blocking call, no plain lock', ''),
-    'kernel/sched/ai/runtime_model.c:571': ('safe', R1 + '; rust_sched_xgb_stage_blob is called before the lock (runtime_model.c:559)', ''),
+    'kernel/sched/ai/runtime_model.c:571': ('safe', R1 + '; section to :603 (sched_model_lock nests inside, released at :602); rust_sched_xgb_stage_blob is called before the lock (runtime_model.c:559)', ''),
     'kernel/sched/ai/runtime_model.c:618': ('safe', R1 + '; rust_sched_xgb_validate_blob is called before the lock (runtime_model.c:610)', ''),
     'kernel/sched/ai/runtime_model.c:730': ('safe', R1 + '; rust_sched_xgb_clear is called before the lock (runtime_model.c:720)', ''),
 }
