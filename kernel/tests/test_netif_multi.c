@@ -154,14 +154,25 @@ static void test_names_and_lookup(void)
 static void test_register_by_class(void)
 {
     const struct net_driver *eth = net_get_driver_class(NET_IF_ETH);
+    /* Whichever interface is primary now (eth0 on QEMU; on jetson-nano-2
+     * the one holding the best address, often usb0) stays primary:
+     * registering a driver by class does not move it. */
+    int primary = net_primary_iface();
     net_register_driver(&fake_usb);
-    TEST_ASSERT_EQUAL_PTR(&fake_usb, net_get_driver_class(NET_IF_USB));
-    TEST_ASSERT_EQUAL_PTR(eth, net_get_driver_class(NET_IF_ETH));
-    if (eth != NULL) {
-        /* The primary interface is still eth0. */
-        TEST_ASSERT_EQUAL_PTR(eth, net_get_driver());
-    }
+    const struct net_driver *usb_now = net_get_driver_class(NET_IF_USB);
+    const struct net_driver *eth_now = net_get_driver_class(NET_IF_ETH);
+    int primary_now = net_primary_iface();
+    const struct net_driver *primary_drv = net_get_driver();
+    /* Undo before asserting, so a failure here does not leave the fake
+     * in the usb0 slot for the tests after it. */
     net_unregister_class(NET_IF_USB);
+
+    TEST_ASSERT_EQUAL_PTR(&fake_usb, usb_now);
+    TEST_ASSERT_EQUAL_PTR(eth, eth_now);
+    TEST_ASSERT_EQUAL_INT(primary, primary_now);
+    if (eth != NULL && primary == NET_IF_ETH) {
+        TEST_ASSERT_EQUAL_PTR(eth, primary_drv);
+    }
     TEST_ASSERT_NULL(net_get_driver_class(NET_IF_USB));
     TEST_ASSERT_EQUAL_PTR(eth, net_get_driver_class(NET_IF_ETH));
 }
