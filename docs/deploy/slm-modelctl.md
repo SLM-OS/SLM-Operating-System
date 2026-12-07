@@ -132,10 +132,17 @@ python3 scripts/tools/slm-modelctl.py \
 - `slm-put.py` now auto-caps chunk sizes to stay under the shell line
   limit while still allowing larger requested chunk sizes.
 - `--tryboot` is intended for dual-boot Pi maintenance workflows such as
-  `pi-5-2`; it uses `labctl ssh` to reach the board's Pi OS and sends the
-  reboot only after answering a password prompt itself, so it fails when
-  the login uses a key (no prompt) or the password has changed; the script needs a fix before it fits the key-login
-  rule (`scripts/tools/slm-modelctl.py`, `tryboot_to_slmos`). Agents log in with SSH keys from the lab host; passwords are held by the owner and aren't stored in the repo.
+  `pi-5-2`. It logs in to the board's Pi OS with `labctl ssh`, sends
+  `sudo reboot '0 tryboot'` at the shell prompt and waits for the
+  disconnect. An SSH key login is preferred: the shell prompt then appears
+  without a password prompt and no password is needed. Agents log in with
+  SSH keys from the lab host; passwords are held by the owner and aren't
+  stored in the repo. Only if ssh asks for a password does the script take
+  one, from the `SLMOS_MODELCTL_PASSWORD` environment variable or, when
+  stdin is a terminal, from a `getpass` prompt (not echoed). It never
+  prints the password. With neither available it stops at once with an
+  error naming the variable; a rejected password is reported, not retried.
+  The script holds no password.
 - With `--transport serial`, `slm-modelctl.py` now sequences shell
   access and uploads instead of trying to hold two serial-console
   sessions at once.
@@ -164,6 +171,10 @@ python3 scripts/tools/slm-modelctl.py \
 
 - direct-run host-side functional coverage exists in:
   - `python3 scripts/tools/test_slm_tooling.py`
+  - `python3 scripts/tools/test_slm_modelctl_tryboot.py` (the `--tryboot`
+    login against a fake `labctl`: password from the variable or the
+    prompt, key login, missing and rejected password; part of `make test`
+    as `test-slm-modelctl-host`)
 - hardware-validated on `pi-5-2` for explicit lifecycle subcommands:
   - `load`
   - `activate`
@@ -173,7 +184,9 @@ python3 scripts/tools/slm-modelctl.py \
 - hardware-validated on `pi-5-2` for both upload/control transports:
   - telnet + `--labctl`
   - serial fallback
-- hardware-validated on `pi-5-2` for the maintenance-OS workflow too:
+- hardware-validated on `pi-5-2` for the maintenance-OS workflow too
+  (before the login took its password from the environment or a prompt;
+  the new login path is host-tested only):
   - authenticate to Pi OS over `labctl ssh`
   - trigger one-shot `sudo reboot '0 tryboot'`
   - wait for the SLM-OS shell to become ready
