@@ -72,7 +72,10 @@ struct coh_summary {
     uint64_t forbidden[COH_PATTERN_COUNT];      /* totals per pattern */
     uint64_t timeouts[COH_PATTERN_COUNT];
     uint32_t p4_weak_rows;                      /* P4 rows with a 0-straddle reader */
-    uint32_t mp_weak_rows;                      /* P1/P2/S1 rows whose reader observed nothing */
+    uint32_t mp_weak_rows;                      /* P1/P2/S1 rows whose reader observed
+                                                 * nothing, or held where not accepted */
+    uint32_t mp_held_rows;                      /* P1/P2/S1 rows whose writer waited in
+                                                 * the #1230 hold */
     uint64_t p4_min_straddles;                  /* fewest straddles of any P4 reader */
     uint64_t p4_target;                         /* straddle target this run used */
     /* S1 / S2 relaxed outcomes per ordered pair [a][b], for the SENS lines. */
@@ -100,6 +103,12 @@ enum coh_inject {
     COH_INJECT_COUNT
 };
 
+enum coh_mp_held {
+    COH_MP_HELD_PLATFORM = 0,       /* COH_MP_ACCEPT_HELD decides (the default) */
+    COH_MP_HELD_ACCEPT = 1,         /* self-test: the QEMU judgement on any build */
+    COH_MP_HELD_WEAK = 2,           /* self-test: the hardware judgement on any build */
+};
+
 struct coh_run_opts {
     uint32_t scale;                 /* divides the spec counts; 0 means 1 */
     uint32_t patterns;              /* COH_PAT_BIT() mask; 0 means COH_PAT_ALL */
@@ -110,7 +119,25 @@ struct coh_run_opts {
                                      * same/cross cluster, us); false by default */
     bool mp_no_hold;                /* self-test only: P1/P2/S1 writers store all n
                                      * values back to back, without the #1230 hold */
+    enum coh_mp_held mp_held;       /* self-test only: how a held row is judged;
+                                     * COH_MP_HELD_PLATFORM outside the tests */
 };
+
+/*
+ * How a P1/P2/S1 row whose writer had to wait in the #1230 hold is judged
+ * ("held": the reader had not published that it saw the row in progress
+ * when the writer reached index n - 1, so the reader's observations may
+ * all be of the parked writer, not of a store in flight). Only the QEMU
+ * build accepts held rows (its reader vCPUs stall for longer than a row,
+ * #1230); every hardware build judges a held row weak, as a reader that
+ * observed nothing was before the hold. Held rows are counted and printed
+ * on every build.
+ */
+#if defined(PLATFORM_QEMU_VIRT)
+#define COH_MP_ACCEPT_HELD      1
+#else
+#define COH_MP_ACCEPT_HELD      0
+#endif
 
 /* COH_INJECT_MP_LATE_READER: how long the reader stays away after the
  * start barrier. Longer than a whole MP row at the injection scale. */

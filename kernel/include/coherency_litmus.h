@@ -269,6 +269,8 @@ struct coh_result {
     uint64_t pairs;                 /* P4 reader: read pairs taken */
     uint64_t straddles;             /* P4 reader: pairs whose two reads differed */
     uint64_t writes;                /* P4 writer: writes made */
+    uint64_t held;                  /* MP writer: 1 if it waited in the hold (#1230) */
+    uint64_t held_ticks;            /* MP writer: CNTPCT ticks it spent there */
 };
 
 enum coh_wait_status {
@@ -382,10 +384,18 @@ enum coh_mp_kind {
  * progress (own tag, index below n). A reader that was racing the writer
  * has published long before, so the writer does not wait at all. A reader
  * whose vCPU executed nothing during the stores gets to observe index
- * n - 1 instead of only the final value. On QEMU TCG a reader vCPU
- * thread stalls for longer than a whole row (1 to 4 ms at scale 10) in
- * most runs (#1230): every CNTPCT read in its wait loop takes QEMU's
- * global lock, and the host can deschedule the thread.
+ * n - 1 instead of only the final value. Measured on QEMU TCG (#1230):
+ * in most runs some reader vCPU executes no load for longer than a whole
+ * row (1 to 4 ms at scale 10). Why is not settled; a hypothesis is that
+ * the vCPU thread waits for QEMU's global lock, which every CNTPCT read
+ * takes (reading CNTPCT less often in the wait loops roughly halved the
+ * failure rate; a larger CPU quota or weight for QEMU did not lower it).
+ *
+ * A row whose writer had to wait is "held": the reader's observations may
+ * all be of the writer parked at index n - 1, so the row no longer shows
+ * an observation racing a store. The writer records it in @res (held,
+ * held_ticks), every row prints it, and only the QEMU build accepts a
+ * held row; hardware builds judge it weak (COH_MP_ACCEPT_HELD).
  *
  * The wait is bounded by half the no-progress budget and gives up without
  * counting anything (half, so that a reader still spinning on an
@@ -397,26 +407,38 @@ enum coh_mp_kind {
  * makes and every observation the reader judges is the same as before;
  * the hold only adds time between the last two stores.
  *
- * Returns false if another role raised the abort flag.
+ * Returns false if another role raised the abort flag. Sets res->held to
+ * 1 when the first look at @seen did not find @tag (the writer waited,
+ * however briefly) and res->held_ticks to the time spent (@res may be
+ * NULL).
  */
 static inline bool coh_mp_hold(const volatile uint64_t *seen, uint64_t tag,
-                               const struct coh_env *env)
+                               const struct coh_env *env, struct coh_result *res)
 {
+    if (coh_ld(seen) == tag) {
+        return true;                /* the reader published while the writer stored */
+    }
     uint64_t start = coh_cntpct();
     uint32_t spins = 0;
+    bool ok = true;
     while (coh_ld(seen) != tag) {
         if (++spins < COH_CHECK_SPINS) {
             continue;
         }
         spins = 0;
         if (coh_ld(env->abort) != 0) {
-            return false;
+            ok = false;
+            break;
         }
         if (coh_cntpct() - start > env->timeout_ticks / 2u) {
             break;                  /* give up; the row judges observed as before */
         }
     }
-    return true;
+    if (res != NULL) {
+        res->held = 1;
+        res->held_ticks = coh_cntpct() - start;
+    }
+    return ok;
 }
 
 /* One writer step: data = flag = coh_tagged(@tag, @i) in the shape of @kind. */
@@ -444,12 +466,14 @@ static inline void coh_mp_write_once(enum coh_mp_kind kind, volatile uint64_t *d
 /*
  * Writer for i = 1..n stores data = flag = coh_tagged(@tag, i). With
  * @seen non-NULL and n >= 2 the loop stops at index n - 1 and the store
- * of index n follows the hold (coh_mp_hold); NULL keeps all n stores back
- * to back. The loops are the revision 3 loops; only their bound moved.
+ * of index n follows the hold (coh_mp_hold), which records in @res (may be
+ * NULL) whether the writer waited; NULL @seen keeps all n stores back to
+ * back. The loops are the revision 3 loops; only their bound moved.
  */
 static inline void coh_mp_writer(enum coh_mp_kind kind, volatile uint64_t *data,
                                  volatile uint64_t *flag, uint64_t tag, uint64_t n,
-                                 const volatile uint64_t *seen, const struct coh_env *env)
+                                 const volatile uint64_t *seen, const struct coh_env *env,
+                                 struct coh_result *res)
 {
     uint64_t last = (seen != NULL && n >= 2) ? n - 1 : n;
     switch (kind) {
@@ -485,7 +509,7 @@ static inline void coh_mp_writer(enum coh_mp_kind kind, volatile uint64_t *data,
         }
         break;
     }
-    if (last == n || !coh_mp_hold(seen, tag, env)) {
+    if (last == n || !coh_mp_hold(seen, tag, env, res)) {
         return;
     }
     coh_mp_write_once(kind, data, flag, tag, n);

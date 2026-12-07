@@ -278,7 +278,8 @@ the suite, so every other test still runs and gates. Any other failure, or a
 timeout or crash with no failure summary, fails the job. The list is empty:
 its one entry, the QEMU litmus flake `test_litmus_patterns_pass` (#1230), came
 off when the MP writer hold made that test independent of when the reader
-vCPU runs (`docs/shell.md`, `coherency litmus`).
+vCPU runs (the QEMU build accepts rows the hold had to wait for; hardware
+builds judge them weak; `docs/shell.md`, `coherency litmus`).
 `scripts/ci/test_make_test_quarantine.sh` tests the script against a fake
 `make` (its own empty list, and a one-entry test list for the mechanism), and
 the job runs it first.

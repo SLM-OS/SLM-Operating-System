@@ -28,10 +28,15 @@
  * MP hold (#1230): in litmus runs the MP writer waits after index n - 1
  * until the reader has published that it observed the row in progress
  * (coh_mp_hold in coherency_litmus.h), so a reader that was not running
- * during the row (a stalled QEMU vCPU thread) still sees it in
- * progress. The wait gives up after half the no-progress budget and the
- * writer stores index n, so a reader that never observes progress still
- * makes its row weak. The negative controls run without the hold.
+ * during the row (on QEMU TCG a reader vCPU that executed nothing for
+ * longer than the row) still sees it in progress. The wait gives up after
+ * half the no-progress budget and the writer stores index n, so a reader
+ * that never observes progress still makes its row weak. A row whose
+ * writer waited at all is "held"; MP rows print ` held=0|1` (and
+ * ` held_us=<n>` when held), the run prints `# MP held rows: N`, and only
+ * the QEMU build accepts a held row: every hardware build judges it weak
+ * (COH_MP_ACCEPT_HELD in coherency.h). The negative controls run without
+ * the hold.
  *
  * Per-CPU dispatch: a worker task per remote participant, created at
  * TASK_PRIORITY_HIGH, pinned with task_set_affinity() and queued with
@@ -160,6 +165,10 @@ struct coh_row {
     uint32_t nobserved;
     uint64_t observed[MAX_CPUS];
     bool weak;                      /* some reader saw no straddle / observed nothing */
+    /* P1/P2/S1 with the #1230 hold only. */
+    bool hold_on;                   /* the writer ran with the hold: print held= */
+    bool held;                      /* the writer waited in the hold */
+    uint64_t held_us;
 };
 
 static const char *const g_pattern_names[COH_PATTERN_COUNT] = {
@@ -331,7 +340,7 @@ static void coh_part_body(const struct coh_part *pp, uint64_t *local_sense,
             /* COH_INJECT_MP_STALE_FLAG: a silent writer, so the reader only
              * ever sees the stale foreign-tag values the driver preloaded. */
             if (pp->inject != COH_INJECT_MP_STALE_FLAG) {
-                coh_mp_writer(kind, &wv->data.v, &wv->flag.v, pp->tag, n, seen, env);
+                coh_mp_writer(kind, &wv->data.v, &wv->flag.v, pp->tag, n, seen, env, res);
             }
         } else if (pp->inject == COH_INJECT_MP_BLIND_READER) {
             coh_mp_blind_reader(&rv->flag.v, pp->tag, n, env, res);
@@ -782,6 +791,7 @@ struct coh_job_cfg {
     enum coh_inject inject;
     bool row_timing;                /* print a ROWT line per row (#1204) */
     bool mp_hold;                   /* P1/P2/S1 writer holds before index n (#1230) */
+    bool mp_accept_held;            /* a held row is not weak (QEMU build only) */
 };
 
 static void coh_run_job(enum coh_pattern pat, uint64_t n, const uint32_t *cpus,
@@ -877,6 +887,10 @@ static void coh_run_job(enum coh_pattern pat, uint64_t n, const uint32_t *cpus,
     row->nreaders = (pat == COH_P4 && nparts > 0) ? nparts - 1u : 0u;
     row->nobserved = (coh_is_mp(pat) && nparts > 0) ? nparts - 1u : 0u;
     row->weak = false;
+    row->hold_on = cfg->mp_hold && coh_is_mp(pat);
+    row->held = false;
+    row->held_us = 0;
+    uint64_t held_ticks = 0;
     for (uint32_t k = 0; k < MAX_CPUS; k++) {
         row->pairs[k] = 0;
         row->straddles[k] = 0;
@@ -916,6 +930,10 @@ static void coh_run_job(enum coh_pattern pat, uint64_t n, const uint32_t *cpus,
         if (coh_is_mp(pat) && i > 0) {
             row->observed[i - 1u] = p->res.observed;
         }
+        if (coh_is_mp(pat) && i == 0 && p->res.held != 0) {
+            row->held = true;
+            held_ticks = p->res.held_ticks;
+        }
         if (p->t_start != 0 && p->t_start < t_min) {
             t_min = p->t_start;
         }
@@ -932,6 +950,12 @@ static void coh_run_job(enum coh_pattern pat, uint64_t n, const uint32_t *cpus,
     for (uint32_t k = 0; k < row->nobserved; k++) {
         if (row->observed[k] == 0) {
             row->weak = true;       /* the reader never saw the row in progress */
+        }
+    }
+    if (row->held) {
+        row->held_us = held_ticks * 1000000u / coh_cntfrq();
+        if (!cfg->mp_accept_held) {
+            row->weak = true;       /* no observation is known to have raced a store */
         }
     }
 
@@ -1042,6 +1066,14 @@ static void coh_print_row(coh_out_fn out, const struct coh_row *r)
     if (r->nobserved != 0) {
         coh_list_append(line, sizeof(line), &pos, "observed", r->observed, r->nobserved);
     }
+    if (r->hold_on && pos < sizeof(line)) {
+        if (r->held) {
+            (void)uart_snprintf(line + pos, sizeof(line) - pos, " held=1 held_us=%llu",
+                                (unsigned long long)r->held_us);
+        } else {
+            (void)uart_snprintf(line + pos, sizeof(line) - pos, " held=0");
+        }
+    }
     out("%s\r\n", line);
     if (r->misplaced != 0) {
         out("# %s %s: %u worker(s) ran on the wrong CPU (counted as timeouts)\r\n",
@@ -1127,6 +1159,9 @@ static void coh_sum_row(struct coh_summary *sum, const struct coh_row *r)
     sum->timeouts[r->pat] += r->timeouts;
     if (coh_is_mp(r->pat) && r->weak) {
         sum->mp_weak_rows++;
+    }
+    if (coh_is_mp(r->pat) && r->held) {
+        sum->mp_held_rows++;
     }
     if (r->pat == COH_P4) {
         if (r->weak) {
@@ -1304,6 +1339,8 @@ int coherency_litmus_run_opts(const struct coh_run_opts *opts, coh_out_fn out,
         .inject = inject,
         .row_timing = opts->row_timing,
         .mp_hold = !opts->mp_no_hold,
+        .mp_accept_held = (opts->mp_held == COH_MP_HELD_ACCEPT) ||
+                          (opts->mp_held == COH_MP_HELD_PLATFORM && COH_MP_ACCEPT_HELD != 0),
     };
     sum->p4_target = cfg.p4_target;
 
@@ -1314,10 +1351,12 @@ int coherency_litmus_run_opts(const struct coh_run_opts *opts, coh_out_fn out,
             (unsigned)caller.cpu, (unsigned long long)cfg.p4_target,
             (unsigned)COH_P4_BUDGET_MS);
         if (mask != COH_PAT_ALL || inject != COH_INJECT_NONE || timeout_ms != COH_TIMEOUT_MS ||
-            opts->p4_target != 0 || opts->mp_no_hold) {
-            out("# self-test run: patterns=0x%x inject=%s%s (not a spec run)\r\n",
+            opts->p4_target != 0 || opts->mp_no_hold || opts->mp_held != COH_MP_HELD_PLATFORM) {
+            out("# self-test run: patterns=0x%x inject=%s%s%s (not a spec run)\r\n",
                 (unsigned)mask, g_inject_names[inject],
-                opts->mp_no_hold ? " mp_hold=off" : "");
+                opts->mp_no_hold ? " mp_hold=off" : "",
+                (opts->mp_held == COH_MP_HELD_ACCEPT) ? " held=accept" :
+                (opts->mp_held == COH_MP_HELD_WEAK) ? " held=weak" : "");
         }
     }
     if (cfg.row_timing) {
@@ -1365,6 +1404,13 @@ int coherency_litmus_run_opts(const struct coh_run_opts *opts, coh_out_fn out,
         if ((mask & (COH_PAT_BIT(COH_P1) | COH_PAT_BIT(COH_P2) | COH_PAT_BIT(COH_S1))) != 0) {
             out("# MP weak rows (a reader observed nothing): %u\r\n",
                 (unsigned)sum->mp_weak_rows);
+            if (cfg.mp_hold) {
+                /* Where held rows are not accepted they are weak rows too
+                 * (counted in the line above). */
+                out("# MP held rows (the writer waited for the reader before index n): %u, %s\r\n",
+                    (unsigned)sum->mp_held_rows,
+                    cfg.mp_accept_held ? "accepted (QEMU build)" : "judged weak (counted above)");
+            }
         }
         if ((mask & COH_PAT_BIT(COH_P4)) != 0) {
             out("# P4 weak rows: %u, fewest straddles of any reader: %llu (target %llu)\r\n",
