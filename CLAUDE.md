@@ -208,6 +208,10 @@ make kernel-clean && make kernel PLATFORM=JETSON_ORIN_NANO
    - The Makefile's `check-build-dir` target tries to detect this, but may not catch all cases
    - Manual fix: Kill QEMU processes, then `make kernel-clean` and rebuild
 
+2. **`make test` fails at once with a missing compiler or `cargo: command not found`**
+   - Background and non-interactive shells (an agent's Bash tool, a script) don't load the login profile, so the ARM toolchain and `~/.cargo/bin` are not on PATH. The tests never run.
+   - Run make through a login shell: `bash -lc 'make test'` (the same for `make runtime-test`, `make test-ga10b-bringup` and other targets).
+
 ---
 
 ## Jetson Hardware
