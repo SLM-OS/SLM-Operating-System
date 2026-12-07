@@ -1,0 +1,2081 @@
+===== 2026-12-07T09:42:52Z cmd: slm close 0
+slm close 0
+slm close: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:42:52Z cmd: slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+[slm] loaded handle=2  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+[slm] zero-copy from boot memory, 588 ms
+slmos> 
+===== end (224 B, 0.6 s, prompt)
+===== 2026-12-07T09:42:52Z cmd: slm list
+slm list
+Loaded SLMs (3):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    qwen2             151936    1065        qwen2.5-1.5b-instruct-q4_k_m
+  1    llama             49152     100         smollm2-135m-instruct-q4_k_m
+  2    llama             128256    770         llama-3.2-1b-instruct-q4_k_m
+slmos> 
+===== end (372 B, 0.0 s, prompt)
+===== 2026-12-07T09:42:52Z cmd: slm launch 2 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 2 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (242 B, 0.2 s, prompt)
+===== 2026-12-07T09:42:53Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:42:53Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+A
+a
+a
+a
+in
+in
+in
+in
+in
+in
+in
+in
+The
+The
+The
+The
+The
+The
+The
+in
+in
+in
+in
+in
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a
+a
+a
+a
+a
+a
+the
+the
+the
+the
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+TheThe
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+[slm] ttft=96 ms  decode=57.902 tok/s  total=4500 ms tokens=256 bytes=481 stop=max
+slmos> 
+===== end (1184 B, 4.5 s, prompt)
+===== 2026-12-07T09:42:57Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:42:57Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+A
+a
+a
+a
+in
+in
+in
+in
+in
+in
+in
+in
+The
+The
+The
+The
+The
+The
+The
+in
+in
+in
+in
+in
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a
+a
+a
+a
+a
+a
+the
+the
+the
+the
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+TheThe
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+[slm] ttft=96 ms  decode=57.905 tok/s  total=4499 ms tokens=256 bytes=481 stop=max
+slmos> 
+===== end (1184 B, 4.5 s, prompt)
+===== 2026-12-07T09:43:02Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:43:02Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+A
+a
+a
+a
+in
+in
+in
+in
+in
+in
+in
+in
+The
+The
+The
+The
+The
+The
+The
+in
+in
+in
+in
+in
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a
+a
+a
+a
+a
+a
+the
+the
+the
+the
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+TheThe
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+[slm] ttft=96 ms  decode=57.909 tok/s  total=4499 ms tokens=256 bytes=481 stop=max
+slmos> 
+===== end (1184 B, 4.5 s, prompt)
+===== 2026-12-07T09:43:06Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:43:06Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+A
+a
+a
+a
+in
+in
+in
+in
+in
+in
+in
+in
+The
+The
+The
+The
+The
+The
+The
+in
+in
+in
+in
+in
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a
+a
+a
+a
+a
+a
+the
+the
+the
+the
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+TheThe
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+[slm] ttft=95 ms  decode=57.896 tok/s  total=4500 ms tokens=256 bytes=481 stop=max
+slmos> 
+===== end (1184 B, 4.5 s, prompt)
+===== 2026-12-07T09:43:11Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:43:11Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+A
+a
+a
+a
+in
+in
+in
+in
+in
+in
+in
+in
+The
+The
+The
+The
+The
+The
+The
+in
+in
+in
+in
+in
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a
+a
+a
+a
+a
+a
+the
+the
+the
+the
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+TheThe
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+[slm] ttft=95 ms  decode=57.901 tok/s  total=4500 ms tokens=256 bytes=481 stop=max
+slmos> 
+===== end (1184 B, 4.5 s, prompt)
+===== 2026-12-07T09:43:15Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:43:15Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+A
+a
+a
+a
+in
+in
+in
+in
+in
+in
+in
+in
+The
+The
+The
+The
+The
+The
+The
+in
+in
+in
+in
+in
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a
+a
+a
+a
+a
+a
+the
+the
+the
+the
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+TheThe
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+[slm] ttft=96 ms  decode=57.903 tok/s  total=4499 ms tokens=256 bytes=481 stop=max
+slmos> 
+===== end (1184 B, 4.5 s, prompt)
+===== 2026-12-07T09:43:20Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:43:20Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p2.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+##_–
+the
+the
+to
+  but
+and  and  the
+and  and  and  and  the  the  the  it  the  the  in  the  the  and  on  on  on  on  the
+ 2
+ to
+ to
+a
+  the
+a
+  and
+  and  in
+   the  and  to  and  and  and  and  and  and  and  and  and  and  and  to  in  to  to  and  to  to  and  and  and 2
+ a  a 2
+ a
+ the
+ a
+ a
+ a
+  a
+   the
+     the
+  the
+  the
+  the
+ and
+ the
+ the
+ and
+ the  the     the  the
+the
+the  the  the  the
+the
+to
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the.  the.  the
+.  the
+.
+[slm] ttft=96 ms  decode=57.896 tok/s  total=4500 ms tokens=256 bytes=507 stop=max
+slmos> 
+===== end (1110 B, 4.5 s, prompt)
+===== 2026-12-07T09:43:24Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:43:24Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p2.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+##_–
+the
+the
+to
+  but
+and  and  the
+and  and  and  and  the  the  the  it  the  the  in  the  the  and  on  on  on  on  the
+ 2
+ to
+ to
+a
+  the
+a
+  and
+  and  in
+   the  and  to  and  and  and  and  and  and  and  and  and  and  and  to  in  to  to  and  to  to  and  and  and 2
+ a  a 2
+ a
+ the
+ a
+ a
+ a
+  a
+   the
+     the
+  the
+  the
+  the
+ and
+ the
+ the
+ and
+ the  the     the  the
+the
+the  the  the  the
+the
+to
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the.  the.  the
+.  the
+.
+[slm] ttft=95 ms  decode=57.901 tok/s  total=4500 ms tokens=256 bytes=507 stop=max
+slmos> 
+===== end (1110 B, 4.5 s, prompt)
+===== 2026-12-07T09:43:29Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:43:29Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p2.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+##_–
+the
+the
+to
+  but
+and  and  the
+and  and  and  and  the  the  the  it  the  the  in  the  the  and  on  on  on  on  the
+ 2
+ to
+ to
+a
+  the
+a
+  and
+  and  in
+   the  and  to  and  and  and  and  and  and  and  and  and  and  and  to  in  to  to  and  to  to  and  and  and 2
+ a  a 2
+ a
+ the
+ a
+ a
+ a
+  a
+   the
+     the
+  the
+  the
+  the
+ and
+ the
+ the
+ and
+ the  the     the  the
+the
+the  the  the  the
+the
+to
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the.  the.  the
+.  the
+.
+[slm] ttft=95 ms  decode=57.897 tok/s  total=4500 ms tokens=256 bytes=507 stop=max
+slmos> 
+===== end (1110 B, 4.5 s, prompt)
+===== 2026-12-07T09:43:33Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:43:33Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p2.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+##_–
+the
+the
+to
+  but
+and  and  the
+and  and  and  and  the  the  the  it  the  the  in  the  the  and  on  on  on  on  the
+ 2
+ to
+ to
+a
+  the
+a
+  and
+  and  in
+   the  and  to  and  and  and  and  and  and  and  and  and  and  and  to  in  to  to  and  to  to  and  and  and 2
+ a  a 2
+ a
+ the
+ a
+ a
+ a
+  a
+   the
+     the
+  the
+  the
+  the
+ and
+ the
+ the
+ and
+ the  the     the  the
+the
+the  the  the  the
+the
+to
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the.  the.  the
+.  the
+.
+[slm] ttft=95 ms  decode=57.888 tok/s  total=4500 ms tokens=256 bytes=507 stop=max
+slmos> 
+===== end (1110 B, 4.5 s, prompt)
+===== 2026-12-07T09:43:38Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:43:38Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p2.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+##_–
+the
+the
+to
+  but
+and  and  the
+and  and  and  and  the  the  the  it  the  the  in  the  the  and  on  on  on  on  the
+ 2
+ to
+ to
+a
+  the
+a
+  and
+  and  in
+   the  and  to  and  and  and  and  and  and  and  and  and  and  and  to  in  to  to  and  to  to  and  and  and 2
+ a  a 2
+ a
+ the
+ a
+ a
+ a
+  a
+   the
+     the
+  the
+  the
+  the
+ and
+ the
+ the
+ and
+ the  the     the  the
+the
+the  the  the  the
+the
+to
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the.  the.  the
+.  the
+.
+[slm] ttft=95 ms  decode=57.895 tok/s  total=4500 ms tokens=256 bytes=507 stop=max
+slmos> 
+===== end (1110 B, 4.5 s, prompt)
+===== 2026-12-07T09:43:42Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:43:42Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p2.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+##_–
+the
+the
+to
+  but
+and  and  the
+and  and  and  and  the  the  the  it  the  the  in  the  the  and  on  on  on  on  the
+ 2
+ to
+ to
+a
+  the
+a
+  and
+  and  in
+   the  and  to  and  and  and  and  and  and  and  and  and  and  and  to  in  to  to  and  to  to  and  and  and 2
+ a  a 2
+ a
+ the
+ a
+ a
+ a
+  a
+   the
+     the
+  the
+  the
+  the
+ and
+ the
+ the
+ and
+ the  the     the  the
+the
+the  the  the  the
+the
+to
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the
+.  the.  the.  the
+.  the
+.
+[slm] ttft=95 ms  decode=57.891 tok/s  total=4500 ms tokens=256 bytes=507 stop=max
+slmos> 
+===== end (1110 B, 4.5 s, prompt)
+===== 2026-12-07T09:43:47Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:43:47Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p3.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+##_“_“_“_.
+
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a
+a
+The
+The
+a
+a
+a
+The 2
+The
+the
+The
+The
+the
+a
+a
+a
+the
+the
+the
+the
+the
+the
+a
+a
+a
+the
+the
+is
+is
+the
+the
+the
+a
+is
+is
+is
+is
+the
+The
+The
+spin
+a
+a
+The
+The
+The
+The
+The
+The
+The
+a
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a practical
+sp
+a
+a
+a
+a
+a
+the
+s
+the
+the
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+
+[slm] ttft=96 ms  decode=57.891 tok/s  total=4501 ms tokens=256 bytes=468 stop=max
+slmos> 
+===== end (1164 B, 4.5 s, prompt)
+===== 2026-12-07T09:43:52Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:43:52Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p3.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+##_“_“_“_.
+
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a
+a
+The
+The
+a
+a
+a
+The 2
+The
+the
+The
+The
+the
+a
+a
+a
+the
+the
+the
+the
+the
+the
+a
+a
+a
+the
+the
+is
+is
+the
+the
+the
+a
+is
+is
+is
+is
+the
+The
+The
+spin
+a
+a
+The
+The
+The
+The
+The
+The
+The
+a
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a practical
+sp
+a
+a
+a
+a
+a
+the
+s
+the
+the
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+
+[slm] ttft=96 ms  decode=57.896 tok/s  total=4500 ms tokens=256 bytes=468 stop=max
+slmos> 
+===== end (1164 B, 4.5 s, prompt)
+===== 2026-12-07T09:43:56Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:43:56Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p3.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+##_“_“_“_.
+
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a
+a
+The
+The
+a
+a
+a
+The 2
+The
+the
+The
+The
+the
+a
+a
+a
+the
+the
+the
+the
+the
+the
+a
+a
+a
+the
+the
+is
+is
+the
+the
+the
+a
+is
+is
+is
+is
+the
+The
+The
+spin
+a
+a
+The
+The
+The
+The
+The
+The
+The
+a
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a practical
+sp
+a
+a
+a
+a
+a
+the
+s
+the
+the
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+
+[slm] ttft=96 ms  decode=57.898 tok/s  total=4500 ms tokens=256 bytes=468 stop=max
+slmos> 
+===== end (1164 B, 4.5 s, prompt)
+===== 2026-12-07T09:44:01Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:44:01Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p3.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+##_“_“_“_.
+
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a
+a
+The
+The
+a
+a
+a
+The 2
+The
+the
+The
+The
+the
+a
+a
+a
+the
+the
+the
+the
+the
+the
+a
+a
+a
+the
+the
+is
+is
+the
+the
+the
+a
+is
+is
+is
+is
+the
+The
+The
+spin
+a
+a
+The
+The
+The
+The
+The
+The
+The
+a
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a practical
+sp
+a
+a
+a
+a
+a
+the
+s
+the
+the
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+
+[slm] ttft=96 ms  decode=57.889 tok/s  total=4501 ms tokens=256 bytes=468 stop=max
+slmos> 
+===== end (1164 B, 4.5 s, prompt)
+===== 2026-12-07T09:44:05Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:44:05Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p3.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+##_“_“_“_.
+
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a
+a
+The
+The
+a
+a
+a
+The 2
+The
+the
+The
+The
+the
+a
+a
+a
+the
+the
+the
+the
+the
+the
+a
+a
+a
+the
+the
+is
+is
+the
+the
+the
+a
+is
+is
+is
+is
+the
+The
+The
+spin
+a
+a
+The
+The
+The
+The
+The
+The
+The
+a
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a practical
+sp
+a
+a
+a
+a
+a
+the
+s
+the
+the
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+
+[slm] ttft=96 ms  decode=57.891 tok/s  total=4500 ms tokens=256 bytes=468 stop=max
+slmos> 
+===== end (1164 B, 4.5 s, prompt)
+===== 2026-12-07T09:44:10Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:44:10Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p3.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+##_“_“_“_.
+
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a
+a
+The
+The
+a
+a
+a
+The 2
+The
+the
+The
+The
+the
+a
+a
+a
+the
+the
+the
+the
+the
+the
+a
+a
+a
+the
+the
+is
+is
+the
+the
+the
+a
+is
+is
+is
+is
+the
+The
+The
+spin
+a
+a
+The
+The
+The
+The
+The
+The
+The
+a
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+a practical
+sp
+a
+a
+a
+a
+a
+the
+s
+the
+the
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+The
+
+[slm] ttft=96 ms  decode=57.897 tok/s  total=4500 ms tokens=256 bytes=468 stop=max
+slmos> 
+===== end (1164 B, 4.5 s, prompt)
+===== 2026-12-07T09:44:14Z cmd: slm stats 0 --gpu
+slm stats 0 --gpu
+session 0  prompts=1  tokens_in=68  tokens_out=256
+  ttft     : 96 ms
+  prefill  : 68 tokens, 91 ms, 746.0 tok/s
+  decode   : 256 tokens, 4404 ms total, 57.8 tok/s
+  stop     : max
+  kv_used  : 323 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 113, tier-2 130, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  clocks   : EMC 3199 MHz, GPC 1020 MHz
+  op tiers :
+    embed          1  tier-2 SIMT
+    rmsnorm       33  tier-2 SIMT
+    matmul-attn   64  tier-1 HMMA
+    rope          32  tier-2 SIMT
+    gqa           16  tier-2 SIMT
+    matmul-mlp    48  tier-1 HMMA
+    swiglu        16  tier-2 SIMT
+    add           32  tier-2 SIMT
+    lm_head        1  tier-1 HMMA
+  launches : 243 per token, 178 barriers, 178 timestamps with --profile
+  dram est : 762 MB weights + 10 MB KV per token (plan, before L2)
+  dram bw  : decode 46.9 GB/s = 45.82 % of 102.3 GB/s LPDDR5 peak (derived from plan bytes per pass); target llama.cpp parity 34.05 %: met
+  gpu busy : decode 4277.18 ms over 255 steps (decode wall 4404 ms), prefill 89.76 ms over 2 steps
+             last step 17.59 ms; evict 52 us per step
+  tensor core utilization (information only, ADR 0005; prefill is where it is meaningful):
+    mma issue time / matmul wall (derived): n/a (needs --profile tokens and a known GPC clock)
+    tensor-core share of matmul+GQA MACs (derived): 98.31 %
+    SM tensor-pipe counter: n/a (not read: signal selects are not public)
+    embed       n/a (tier-2 SIMT)
+    rmsnorm     n/a (tier-2 SIMT)
+    rope        n/a (tier-2 SIMT)
+    gqa         n/a (tier-2 SIMT)
+    swiglu      n/a (tier-2 SIMT)
+    add         n/a (tier-2 SIMT)
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (1884 B, 0.1 s, prompt)
+===== 2026-12-07T09:44:14Z cmd: slm stats 0 --verbose
+slm stats 0 --verbose
+session 0  prompts=1  tokens_in=68  tokens_out=256
+  ttft     : 96 ms
+  prefill  : 68 tokens, 91 ms, 746.0 tok/s
+  decode   : 256 tokens, 4404 ms total, 57.8 tok/s
+  stop     : max
+  kv_used  : 323 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 113, tier-2 130, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  itl      : min 16.47 ms  avg 17.27 ms  max 18.09 ms over 255 tokens
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (619 B, 0.0 s, prompt)
+===== 2026-12-07T09:44:14Z cmd: slm outcheck 2
+slm outcheck 2
+slm outcheck: FAIL, 12 prompt tokens, 16 steps, first difference at step 0, CPU top-2 margin there 4387 milli (threshold 200), GPU 15665 us/token
+Command returned error: -1
+slmos> 
+===== end (198 B, 56.9 s, prompt)
+===== 2026-12-07T09:45:11Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)

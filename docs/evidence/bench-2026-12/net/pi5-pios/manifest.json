@@ -1,0 +1,115 @@
+{
+ "board": "pi-5-2",
+ "clocks": "CPU up to 2400 MHz, ondemand",
+ "command": "iperf3 -s -D on the board; iperf-matrix.sh 192.168.4.97 <out> 6 20 on test-pc",
+ "date_utc": "2026-12-07T09:17Z",
+ "files": {
+  "env.txt": {
+   "bytes": 176,
+   "sha256": "e07ddc4b460010a518fe4e377ae9c1fadb688957cbb65447ed4ae64bba589dbb"
+  },
+  "runs.tsv": {
+   "bytes": 873,
+   "sha256": "3c10576bd428ac62f903dc2cc22e61e8c2f2768b490f38a7065a29e852fb7afe"
+  },
+  "tcp-rx-1.json": {
+   "bytes": 14757,
+   "sha256": "943b92812a68a573ba9fb1843e31b517b6f14db6ae25f67a9b207d931479e2d7"
+  },
+  "tcp-rx-2.json": {
+   "bytes": 15143,
+   "sha256": "0e56ff37e45f90aca2d0739b8f4ad3518000fd18bc90155f5d614ac69101391b"
+  },
+  "tcp-rx-3.json": {
+   "bytes": 14631,
+   "sha256": "d95d0f8621ab100edac04e20acef89a22581f3ea36c7d751ccca0a17bd6c93a9"
+  },
+  "tcp-rx-4.json": {
+   "bytes": 14632,
+   "sha256": "5b14eddeb1f55a9ebfbb49dd026cf2537915eadb49eb611199bcf9ca4c598fd7"
+  },
+  "tcp-rx-5.json": {
+   "bytes": 15287,
+   "sha256": "ba84ce35c2d8d74e380a7da370990c729a40d29de9fb861c6c7458759aec7441"
+  },
+  "tcp-rx-6.json": {
+   "bytes": 15287,
+   "sha256": "2fb4af7ee9f5fc119b0cac75962786633384be0593e5d4e75c645829129bdbc6"
+  },
+  "tcp-tx-1.json": {
+   "bytes": 12015,
+   "sha256": "66bd1b30c3ac41a0ef972e143bd46e02e8c91e66a2276e9d1d3c34435bce11c7"
+  },
+  "tcp-tx-2.json": {
+   "bytes": 12013,
+   "sha256": "72ebd2d055b4340e557e05d8a97917ae52a6a2950971f19c56b38c0ad57f6d21"
+  },
+  "tcp-tx-3.json": {
+   "bytes": 12059,
+   "sha256": "767762dbaf2f6cc7408e5429dc572bad76e8a877a66f523c854a90e09182f48c"
+  },
+  "tcp-tx-4.json": {
+   "bytes": 12103,
+   "sha256": "d63724e603f4e509f4e504fd47f60f3251fdf8afc2e47a30ed13b1c896498e78"
+  },
+  "tcp-tx-5.json": {
+   "bytes": 12078,
+   "sha256": "4b5cc4fccadc43d1e49673f753bba274e241ad3894564e4b8bcd58e36e2fc59d"
+  },
+  "tcp-tx-6.json": {
+   "bytes": 12030,
+   "sha256": "00684a3e4481c2a7d09b5363b1ac4c4a14724f0ddee0d1f8d2dd17ab77e8d2f8"
+  },
+  "udp-rx-1.json": {
+   "bytes": 12525,
+   "sha256": "72f21e924a3965ca773453ee9ce3a8aa8194877ffeef83844e42de0702673998"
+  },
+  "udp-rx-2.json": {
+   "bytes": 12037,
+   "sha256": "622d608215008ac819894f0f23ec2969fd28eac6b0ba8d11c15338e37a851f5e"
+  },
+  "udp-rx-3.json": {
+   "bytes": 12215,
+   "sha256": "0fb1d69256cb61aea7b30a233daea3eccf959fd81de818258a86b917b2761ec8"
+  },
+  "udp-rx-4.json": {
+   "bytes": 12465,
+   "sha256": "9214c6b62ce4d7dffc8865e2a911e879672656de34b66814ede33c21164c1cd6"
+  },
+  "udp-rx-5.json": {
+   "bytes": 12371,
+   "sha256": "0313a6a94f54e4fc7fc06d4cb1f0f5e8c9d1d41b3c85007c8789e71024dc7124"
+  },
+  "udp-rx-6.json": {
+   "bytes": 12480,
+   "sha256": "cca1785552103ec4c88cb36ca3367ab72ad530ef19e9f5c447cf81c053b02fbc"
+  },
+  "udp-tx-1.json": {
+   "bytes": 16319,
+   "sha256": "47127e793512ad741b6e369edb2516ca39e3d21ba3465498c91cb0cce4dacaa2"
+  },
+  "udp-tx-2.json": {
+   "bytes": 16924,
+   "sha256": "48c98c5463e7a0ddf5a85955c5d3164c61a0141f7010e54c1a592e82187e3339"
+  },
+  "udp-tx-3.json": {
+   "bytes": 17014,
+   "sha256": "3730fe79839d8f6dac355e8a179a0b349cb682ac048572996c097a306c0f3b3e"
+  },
+  "udp-tx-4.json": {
+   "bytes": 16990,
+   "sha256": "445fe62b73871af8da1eedcbdd0658878ddb810c3bdb7500c8ce067523f53533"
+  },
+  "udp-tx-5.json": {
+   "bytes": 17004,
+   "sha256": "e0b239425b04a8f1534e056b3a5f5ca12fbde0ec727fd31686e85b9f4d8d803d"
+  },
+  "udp-tx-6.json": {
+   "bytes": 17022,
+   "sha256": "53e473e0c503e53f9aa6c702049797d80e2c1980e2f600f83095688701c0f1ba"
+  }
+ },
+ "notes": "eth0 = BCM2712 MACB via RP1",
+ "os": "Raspberry Pi OS (Debian 13 trixie, kernel 6.12.75+rpt-rpi-2712) on the SD card p2/p3; llama.cpp 1579b025 CPU build",
+ "power_mode": "n/a"
+}

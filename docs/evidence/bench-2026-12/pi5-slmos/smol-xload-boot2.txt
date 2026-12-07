@@ -1,0 +1,27 @@
+2026-12-07T07:42:30Z
+[slm-xload] /home/john/models/SmolLM2-135M-Instruct.Q4_K_M.gguf -> 192.168.4.97:2323 as 'smol' (105454144 bytes)
+[slm-xload] kernel: SLM-XLOAD ready name=smol total=105454144
+  4980736/105454144 (4.7%) | 0.95 MB/s | ETA 101s
+  10223616/105454144 (9.7%) | 0.97 MB/s | ETA 93s
+  15335424/105454144 (14.5%) | 0.97 MB/s | ETA 88s
+  20578304/105454144 (19.5%) | 0.97 MB/s | ETA 83s
+  25821184/105454144 (24.5%) | 0.97 MB/s | ETA 77s
+  30932992/105454144 (29.3%) | 0.97 MB/s | ETA 73s
+  36175872/105454144 (34.3%) | 0.97 MB/s | ETA 67s
+  41156608/105454144 (39.0%) | 0.97 MB/s | ETA 63s
+  47316992/105454144 (44.9%) | 0.99 MB/s | ETA 55s
+  54001664/105454144 (51.2%) | 1.02 MB/s | ETA 48s
+  60555264/105454144 (57.4%) | 1.04 MB/s | ETA 41s
+  67371008/105454144 (63.9%) | 1.06 MB/s | ETA 34s
+  73924608/105454144 (70.1%) | 1.07 MB/s | ETA 28s
+  80478208/105454144 (76.3%) | 1.08 MB/s | ETA 21s
+  86900736/105454144 (82.4%) | 1.09 MB/s | ETA 16s
+  93323264/105454144 (88.5%) | 1.10 MB/s | ETA 10s
+  99876864/105454144 (94.7%) | 1.11 MB/s | ETA 4s
+[slm-xload] kernel: SLM-XLOAD done received=105454144
+  [slm] loaded handle=0  arch=llama  blocks=30 hidden=576 head=9/3 head_dim=64 vocab=49152 ctx=8192 source=100 MB
+[slm-xload] streamed 105454144 bytes in 90.3s (1.11 MB/s)
+
+real	1m30.727s
+user	0m0.187s
+sys	0m0.195s

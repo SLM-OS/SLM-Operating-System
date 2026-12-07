@@ -1,0 +1,179 @@
+{
+ "board": "jetson-nano-1 (Jetson Orin Nano Engineering Reference Developer Kit Super, 8 GB)",
+ "clocks": "GPU 1020 MHz fixed, EMC 3199 MHz, CPU 1728 MHz x6 (env.txt snapshots)",
+ "command": "scripts/bench/jetson-linux-llm.sh /root/d1/results maxn-jc <qwen.gguf> (llama-bench GPU tg/pp/depth, CPU -t 1/-t 6, llama-server, Ollama)",
+ "date_utc": "2026-12-07T07:28Z",
+ "files": {
+  "bench-cpu-t1.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-cpu-t1.jsonl": {
+   "bytes": 2212,
+   "sha256": "55d03ef961da3c046613702bce1c9a05b58cb4f935658abe423dcbf38ad8a54d"
+  },
+  "bench-cpu-t6.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-cpu-t6.jsonl": {
+   "bytes": 2208,
+   "sha256": "ff55f1d40aec5e1c6995e971ddf9dba78a9927879c0d170ffd9f315c1fcee40b"
+  },
+  "bench-gpu-pp.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-gpu-pp.jsonl": {
+   "bytes": 3305,
+   "sha256": "1d54e463ff2fdd6d45dc22f95fcd28befbc9c5c65bfc3daf99b4474027a7d64c"
+  },
+  "bench-gpu-tg.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-gpu-tg.jsonl": {
+   "bytes": 1107,
+   "sha256": "062bed0074b1c1d74dd7eab6c8c0964d1e433175c833f196b4f5d09de1aab2af"
+  },
+  "bench-gpu-tgdepth.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-gpu-tgdepth.jsonl": {
+   "bytes": 2217,
+   "sha256": "d88761c6a0a1ea0790541738f07416c893e58decc313d70fdfb758df2e832d92"
+  },
+  "env.txt": {
+   "bytes": 14340,
+   "sha256": "67cf713f5fbb3c14610f1cf436f638d19abdf8818a059bff82babe20c738be60"
+  },
+  "linux-kbench.txt": {
+   "bytes": 3488,
+   "sha256": "60292195b052b10edd806a9b555de58a510ca9434b753daeaf8ac68b79f0d80d"
+  },
+  "ollama-probs.jsonl": {
+   "bytes": 222638,
+   "sha256": "894c04e6fe30e164b3d68129b51f6992f8951c84a59001f30d2660e423f05aa0"
+  },
+  "ollama-ps-before.txt": {
+   "bytes": 63,
+   "sha256": "5afa09229b3b77bf40e327b47400ebb2c2db2ccd95aed96f020f1b9e3c688143"
+  },
+  "ollama-ps.txt": {
+   "bytes": 197,
+   "sha256": "f416231d5b81b02d863098b884b5eb49d4588c0f36a873e1be08add11d528b19"
+  },
+  "ollama-show.json": {
+   "bytes": 4338,
+   "sha256": "e6e73a01a6b5c931d974ed29a44e875a371999d8178452efe58a1b1f3c3db2c3"
+  },
+  "ollama.jsonl": {
+   "bytes": 44924,
+   "sha256": "88043e418b1004fcfabd5f484bcf4736b7b601df97700db37e5fc8ba88880a2e"
+  },
+  "ollama.out": {
+   "bytes": 1905,
+   "sha256": "efcbb6c9d91080b8bc74b55cb06304bb1348950693e4484b4bbbd2f53c09d24f"
+  },
+  "ort-mnist.txt": {
+   "bytes": 967,
+   "sha256": "0e0ac4e9117d3e87fccee0adb775753b434967579a9fbee4dec868cb9b99a1b7"
+  },
+  "server-mem.txt": {
+   "bytes": 38,
+   "sha256": "cb4d5146caac6150ae4962b0ec046cb1a000debf47db0719c983161cf33f5b9d"
+  },
+  "server-probs.jsonl": {
+   "bytes": 249538,
+   "sha256": "e8386ed322c6f7f3a8ee4eedd76c211eb8f1572de29a4aac7f6e8400e2bd03e0"
+  },
+  "server.jsonl": {
+   "bytes": 48212,
+   "sha256": "b186fa71a1c6472caffea8c2d257ff47792b47f552efb390a26ea08f2cb93b30"
+  },
+  "server.log": {
+   "bytes": 35504,
+   "sha256": "f95f29fd8d4550377416e6cf832f509abaa9a2d424ea5326dfdcca4e1d0849aa"
+  },
+  "server.out": {
+   "bytes": 1871,
+   "sha256": "c4f2662d295d69654d9e3d25e09231c5b5e8dc9a0e842bad36c80d5f42e110bb"
+  },
+  "superseded/ollama-np-default/ollama-probs.jsonl": {
+   "bytes": 222637,
+   "sha256": "54cc5388bc66e170f0d163e397d9351d061f7446e2b5f409b7aa18174655733c"
+  },
+  "superseded/ollama-np-default/ollama-ps-before.txt": {
+   "bytes": 197,
+   "sha256": "f416231d5b81b02d863098b884b5eb49d4588c0f36a873e1be08add11d528b19"
+  },
+  "superseded/ollama-np-default/ollama-ps.txt": {
+   "bytes": 197,
+   "sha256": "f416231d5b81b02d863098b884b5eb49d4588c0f36a873e1be08add11d528b19"
+  },
+  "superseded/ollama-np-default/ollama-show.json": {
+   "bytes": 4338,
+   "sha256": "e6e73a01a6b5c931d974ed29a44e875a371999d8178452efe58a1b1f3c3db2c3"
+  },
+  "superseded/ollama-np-default/ollama.jsonl": {
+   "bytes": 43711,
+   "sha256": "3c46d413077039750d929fc6ac37ef487489450f087a96b29055ee5bc0049263"
+  },
+  "superseded/ollama-np-default/ollama.out": {
+   "bytes": 1889,
+   "sha256": "1fe6f1c1a98564a9344d239416c93ca6afeb16b27acb01ac438b87861689db50"
+  },
+  "superseded/ollama-np1/ollama-probs.jsonl": {
+   "bytes": 222637,
+   "sha256": "72ef331ef6ccb35431a85351b1ca51936ccd41a64ef1e0e44aaeec6c1281b0bd"
+  },
+  "superseded/ollama-np1/ollama-ps-before.txt": {
+   "bytes": 63,
+   "sha256": "5afa09229b3b77bf40e327b47400ebb2c2db2ccd95aed96f020f1b9e3c688143"
+  },
+  "superseded/ollama-np1/ollama-ps.txt": {
+   "bytes": 197,
+   "sha256": "f416231d5b81b02d863098b884b5eb49d4588c0f36a873e1be08add11d528b19"
+  },
+  "superseded/ollama-np1/ollama-show.json": {
+   "bytes": 4338,
+   "sha256": "e6e73a01a6b5c931d974ed29a44e875a371999d8178452efe58a1b1f3c3db2c3"
+  },
+  "superseded/ollama-np1/ollama.jsonl": {
+   "bytes": 43703,
+   "sha256": "60cdd5363201ea477601010426392fbff44f60c58abfcf9424d63f493b6112b1"
+  },
+  "superseded/ollama-np1/ollama.out": {
+   "bytes": 1886,
+   "sha256": "e11524c8e6623bb51c606541381d47fa774179e985dd10f5eb58f8ec77859070"
+  },
+  "superseded/ollama-probs.jsonl": {
+   "bytes": 222637,
+   "sha256": "521de39c8361d14f713f056ba4cb69046b6f6473dbbb5782b2791956dcf6c9cc"
+  },
+  "superseded/ollama-ps-before.txt": {
+   "bytes": 63,
+   "sha256": "5afa09229b3b77bf40e327b47400ebb2c2db2ccd95aed96f020f1b9e3c688143"
+  },
+  "superseded/ollama-ps.txt": {
+   "bytes": 197,
+   "sha256": "f416231d5b81b02d863098b884b5eb49d4588c0f36a873e1be08add11d528b19"
+  },
+  "superseded/ollama.jsonl": {
+   "bytes": 45188,
+   "sha256": "7b6afdbae0b387e7ceb4c164d9ce8e9ca82f0bb068bcf838b3c1d072f316c092"
+  },
+  "superseded/ollama.out": {
+   "bytes": 1890,
+   "sha256": "4045d4cb668048205ec264880b758d7c26638bf59c1dc7679821cb07e0808750"
+  },
+  "tegrastats.log": {
+   "bytes": 655380,
+   "sha256": "a2020f864e0dababd7e6200e39736ca501f0eb6f8b6deb4d34267064e2b89b49"
+  }
+ },
+ "model_sha256": "qwen2.5-1.5b-instruct-q4_k_m.gguf 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+ "os": "JetPack 6.2.1 (L4T R36.4.7, kernel 5.15.148-tegra) on the SD card; llama.cpp 1579b025 (CUDA 12.6); Ollama 0.40.21",
+ "power_mode": "nvpmodel 2 (MAXN_SUPER) + jetson_clocks"
+}

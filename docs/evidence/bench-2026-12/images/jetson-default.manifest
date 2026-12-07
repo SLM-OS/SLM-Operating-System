@@ -1,0 +1,14 @@
+image: jetson-default
+date_utc: 2026-12-07T07:29:40Z
+git_sha: 602a5e55deb221c2f43643b7416b81ae08f135fc
+git_dirty: 0 modified tracked files
+command: make kernel PLATFORM=JETSON_ORIN_NANO
+cc: aarch64-none-elf-gcc (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 13.3.1 20240614
+rustc: rustc 1.94.1 (e408947bf 2026-03-25)
+nvcc: 12.0
+shaders_sha256: e0ed4821ad4f66670fc85872aac7c409bb3f851f2d496efa9d1348800dee69fa
+sha256 jetson-default.elf: 56a0df0f2a8db879765042222009f57169afdc3ed643c1e73ed730fd596be734  bytes: 11341528
+sha256 jetson-default.bin: 9ce575089638f1c436c12f59e5079319c0c5fcd529852422cd5f6cfe67d5d7d8  bytes: 9193984
+size (aarch64-none-elf-size -A, text/data/bss):
+     text	   data	    bss	    dec	    hex	filename
+  9026578	 150016	43604800	52781394	3256152	/tmp/claude-1000/s/111998003148/scratchpad/images/jetson-default.elf

@@ -1,0 +1,394 @@
+  Loaded XGBoost model: /home/john/projects/slm-os-page-sim/data/models/xgb_model.json
+  Loaded MLP model: /home/john/projects/slm-os-page-sim/data/models/mlp_model.pt
+  Created CACHEUS selector with 5 experts
+
+Running benchmarks (8 policies x 8 scenarios x 5 seeds = 320 runs)...
+  [1/320] Belady-Optimal / single_inference / 42: faults=1345
+  [2/320] LRU / single_inference / 42: faults=1921
+  [3/320] LFU / single_inference / 42: faults=1921
+  [4/320] ARC / single_inference / 42: faults=1921
+  [5/320] SLM-Heuristic / single_inference / 42: faults=1921
+  [6/320] XGBoost / single_inference / 42: faults=1619
+  [7/320] MLP / single_inference / 42: faults=1349
+  [8/320] CACHEUS / single_inference / 42: faults=1630
+  [9/320] Belady-Optimal / single_inference / 123: faults=1345
+  [10/320] LRU / single_inference / 123: faults=1921
+  [11/320] LFU / single_inference / 123: faults=1921
+  [12/320] ARC / single_inference / 123: faults=1921
+  [13/320] SLM-Heuristic / single_inference / 123: faults=1921
+  [14/320] XGBoost / single_inference / 123: faults=1619
+  [15/320] MLP / single_inference / 123: faults=1348
+  [16/320] CACHEUS / single_inference / 123: faults=1630
+  [17/320] Belady-Optimal / single_inference / 456: faults=1345
+  [18/320] LRU / single_inference / 456: faults=1921
+  [19/320] LFU / single_inference / 456: faults=1921
+  [20/320] ARC / single_inference / 456: faults=1921
+  [21/320] SLM-Heuristic / single_inference / 456: faults=1921
+  [22/320] XGBoost / single_inference / 456: faults=1619
+  [23/320] MLP / single_inference / 456: faults=1348
+  [24/320] CACHEUS / single_inference / 456: faults=1630
+  [25/320] Belady-Optimal / single_inference / 789: faults=1345
+  [26/320] LRU / single_inference / 789: faults=1921
+  [27/320] LFU / single_inference / 789: faults=1921
+  [28/320] ARC / single_inference / 789: faults=1921
+  [29/320] SLM-Heuristic / single_inference / 789: faults=1921
+  [30/320] XGBoost / single_inference / 789: faults=1619
+  [31/320] MLP / single_inference / 789: faults=1348
+  [32/320] CACHEUS / single_inference / 789: faults=1630
+  [33/320] Belady-Optimal / single_inference / 1337: faults=1345
+  [34/320] LRU / single_inference / 1337: faults=1921
+  [35/320] LFU / single_inference / 1337: faults=1921
+  [36/320] ARC / single_inference / 1337: faults=1921
+  [37/320] SLM-Heuristic / single_inference / 1337: faults=1921
+  [38/320] XGBoost / single_inference / 1337: faults=1619
+  [39/320] MLP / single_inference / 1337: faults=1348
+  [40/320] CACHEUS / single_inference / 1337: faults=1630
+  [41/320] Belady-Optimal / multi_model / 42: faults=1197
+  [42/320] LRU / multi_model / 42: faults=1683
+  [43/320] LFU / multi_model / 42: faults=1683
+  [44/320] ARC / multi_model / 42: faults=1683
+  [45/320] SLM-Heuristic / multi_model / 42: faults=1683
+  [46/320] XGBoost / multi_model / 42: faults=1430
+  [47/320] MLP / multi_model / 42: faults=1430
+  [48/320] CACHEUS / multi_model / 42: faults=1590
+  [49/320] Belady-Optimal / multi_model / 123: faults=1197
+  [50/320] LRU / multi_model / 123: faults=1683
+  [51/320] LFU / multi_model / 123: faults=1683
+  [52/320] ARC / multi_model / 123: faults=1683
+  [53/320] SLM-Heuristic / multi_model / 123: faults=1683
+  [54/320] XGBoost / multi_model / 123: faults=1431
+  [55/320] MLP / multi_model / 123: faults=1430
+  [56/320] CACHEUS / multi_model / 123: faults=1531
+  [57/320] Belady-Optimal / multi_model / 456: faults=1207
+  [58/320] LRU / multi_model / 456: faults=1683
+  [59/320] LFU / multi_model / 456: faults=1683
+  [60/320] ARC / multi_model / 456: faults=1683
+  [61/320] SLM-Heuristic / multi_model / 456: faults=1683
+  [62/320] XGBoost / multi_model / 456: faults=1422
+  [63/320] MLP / multi_model / 456: faults=1439
+  [64/320] CACHEUS / multi_model / 456: faults=1564
+  [65/320] Belady-Optimal / multi_model / 789: faults=1206
+  [66/320] LRU / multi_model / 789: faults=1683
+  [67/320] LFU / multi_model / 789: faults=1683
+  [68/320] ARC / multi_model / 789: faults=1683
+  [69/320] SLM-Heuristic / multi_model / 789: faults=1683
+  [70/320] XGBoost / multi_model / 789: faults=1432
+  [71/320] MLP / multi_model / 789: faults=1440
+  [72/320] CACHEUS / multi_model / 789: faults=1523
+  [73/320] Belady-Optimal / multi_model / 1337: faults=1204
+  [74/320] LRU / multi_model / 1337: faults=1683
+  [75/320] LFU / multi_model / 1337: faults=1683
+  [76/320] ARC / multi_model / 1337: faults=1683
+  [77/320] SLM-Heuristic / multi_model / 1337: faults=1683
+  [78/320] XGBoost / multi_model / 1337: faults=1434
+  [79/320] MLP / multi_model / 1337: faults=1438
+  [80/320] CACHEUS / multi_model / 1337: faults=1573
+  [81/320] Belady-Optimal / hot_swap / 42: faults=2370
+  [82/320] LRU / hot_swap / 42: faults=2882
+  [83/320] LFU / hot_swap / 42: faults=2882
+  [84/320] ARC / hot_swap / 42: faults=2882
+  [85/320] SLM-Heuristic / hot_swap / 42: faults=2882
+  [86/320] XGBoost / hot_swap / 42: faults=2618
+  [87/320] MLP / hot_swap / 42: faults=2626
+  [88/320] CACHEUS / hot_swap / 42: faults=2626
+  [89/320] Belady-Optimal / hot_swap / 123: faults=2370
+  [90/320] LRU / hot_swap / 123: faults=2882
+  [91/320] LFU / hot_swap / 123: faults=2882
+  [92/320] ARC / hot_swap / 123: faults=2882
+  [93/320] SLM-Heuristic / hot_swap / 123: faults=2882
+  [94/320] XGBoost / hot_swap / 123: faults=2618
+  [95/320] MLP / hot_swap / 123: faults=2626
+  [96/320] CACHEUS / hot_swap / 123: faults=2626
+  [97/320] Belady-Optimal / hot_swap / 456: faults=2370
+  [98/320] LRU / hot_swap / 456: faults=2882
+  [99/320] LFU / hot_swap / 456: faults=2882
+  [100/320] ARC / hot_swap / 456: faults=2882
+  [101/320] SLM-Heuristic / hot_swap / 456: faults=2882
+  [102/320] XGBoost / hot_swap / 456: faults=2618
+  [103/320] MLP / hot_swap / 456: faults=2626
+  [104/320] CACHEUS / hot_swap / 456: faults=2626
+  [105/320] Belady-Optimal / hot_swap / 789: faults=2370
+  [106/320] LRU / hot_swap / 789: faults=2882
+  [107/320] LFU / hot_swap / 789: faults=2882
+  [108/320] ARC / hot_swap / 789: faults=2882
+  [109/320] SLM-Heuristic / hot_swap / 789: faults=2882
+  [110/320] XGBoost / hot_swap / 789: faults=2618
+  [111/320] MLP / hot_swap / 789: faults=2626
+  [112/320] CACHEUS / hot_swap / 789: faults=2626
+  [113/320] Belady-Optimal / hot_swap / 1337: faults=2370
+  [114/320] LRU / hot_swap / 1337: faults=2882
+  [115/320] LFU / hot_swap / 1337: faults=2882
+  [116/320] ARC / hot_swap / 1337: faults=2882
+  [117/320] SLM-Heuristic / hot_swap / 1337: faults=2882
+  [118/320] XGBoost / hot_swap / 1337: faults=2618
+  [119/320] MLP / hot_swap / 1337: faults=2626
+  [120/320] CACHEUS / hot_swap / 1337: faults=2626
+  [121/320] Belady-Optimal / burst_load / 42: faults=173
+  [122/320] LRU / burst_load / 42: faults=293
+  [123/320] LFU / burst_load / 42: faults=293
+  [124/320] ARC / burst_load / 42: faults=293
+  [125/320] SLM-Heuristic / burst_load / 42: faults=293
+  [126/320] XGBoost / burst_load / 42: faults=218
+  [127/320] MLP / burst_load / 42: faults=173
+  [128/320] CACHEUS / burst_load / 42: faults=246
+  [129/320] Belady-Optimal / burst_load / 123: faults=173
+  [130/320] LRU / burst_load / 123: faults=293
+  [131/320] LFU / burst_load / 123: faults=293
+  [132/320] ARC / burst_load / 123: faults=293
+  [133/320] SLM-Heuristic / burst_load / 123: faults=293
+  [134/320] XGBoost / burst_load / 123: faults=218
+  [135/320] MLP / burst_load / 123: faults=173
+  [136/320] CACHEUS / burst_load / 123: faults=246
+  [137/320] Belady-Optimal / burst_load / 456: faults=173
+  [138/320] LRU / burst_load / 456: faults=293
+  [139/320] LFU / burst_load / 456: faults=293
+  [140/320] ARC / burst_load / 456: faults=293
+  [141/320] SLM-Heuristic / burst_load / 456: faults=293
+  [142/320] XGBoost / burst_load / 456: faults=218
+  [143/320] MLP / burst_load / 456: faults=173
+  [144/320] CACHEUS / burst_load / 456: faults=246
+  [145/320] Belady-Optimal / burst_load / 789: faults=173
+  [146/320] LRU / burst_load / 789: faults=293
+  [147/320] LFU / burst_load / 789: faults=293
+  [148/320] ARC / burst_load / 789: faults=293
+  [149/320] SLM-Heuristic / burst_load / 789: faults=293
+  [150/320] XGBoost / burst_load / 789: faults=218
+  [151/320] MLP / burst_load / 789: faults=173
+  [152/320] CACHEUS / burst_load / 789: faults=246
+  [153/320] Belady-Optimal / burst_load / 1337: faults=173
+  [154/320] LRU / burst_load / 1337: faults=293
+  [155/320] LFU / burst_load / 1337: faults=293
+  [156/320] ARC / burst_load / 1337: faults=293
+  [157/320] SLM-Heuristic / burst_load / 1337: faults=293
+  [158/320] XGBoost / burst_load / 1337: faults=218
+  [159/320] MLP / burst_load / 1337: faults=173
+  [160/320] CACHEUS / burst_load / 1337: faults=246
+  [161/320] Belady-Optimal / mixed_priority / 42: faults=378
+  [162/320] LRU / mixed_priority / 42: faults=722
+  [163/320] LFU / mixed_priority / 42: faults=722
+  [164/320] ARC / mixed_priority / 42: faults=722
+  [165/320] SLM-Heuristic / mixed_priority / 42: faults=722
+  [166/320] XGBoost / mixed_priority / 42: faults=469
+  [167/320] MLP / mixed_priority / 42: faults=470
+  [168/320] CACHEUS / mixed_priority / 42: faults=589
+  [169/320] Belady-Optimal / mixed_priority / 123: faults=378
+  [170/320] LRU / mixed_priority / 123: faults=722
+  [171/320] LFU / mixed_priority / 123: faults=722
+  [172/320] ARC / mixed_priority / 123: faults=722
+  [173/320] SLM-Heuristic / mixed_priority / 123: faults=722
+  [174/320] XGBoost / mixed_priority / 123: faults=469
+  [175/320] MLP / mixed_priority / 123: faults=470
+  [176/320] CACHEUS / mixed_priority / 123: faults=589
+  [177/320] Belady-Optimal / mixed_priority / 456: faults=378
+  [178/320] LRU / mixed_priority / 456: faults=722
+  [179/320] LFU / mixed_priority / 456: faults=722
+  [180/320] ARC / mixed_priority / 456: faults=722
+  [181/320] SLM-Heuristic / mixed_priority / 456: faults=722
+  [182/320] XGBoost / mixed_priority / 456: faults=469
+  [183/320] MLP / mixed_priority / 456: faults=470
+  [184/320] CACHEUS / mixed_priority / 456: faults=589
+  [185/320] Belady-Optimal / mixed_priority / 789: faults=378
+  [186/320] LRU / mixed_priority / 789: faults=722
+  [187/320] LFU / mixed_priority / 789: faults=722
+  [188/320] ARC / mixed_priority / 789: faults=722
+  [189/320] SLM-Heuristic / mixed_priority / 789: faults=722
+  [190/320] XGBoost / mixed_priority / 789: faults=469
+  [191/320] MLP / mixed_priority / 789: faults=470
+  [192/320] CACHEUS / mixed_priority / 789: faults=589
+  [193/320] Belady-Optimal / mixed_priority / 1337: faults=378
+  [194/320] LRU / mixed_priority / 1337: faults=722
+  [195/320] LFU / mixed_priority / 1337: faults=722
+  [196/320] ARC / mixed_priority / 1337: faults=722
+  [197/320] SLM-Heuristic / mixed_priority / 1337: faults=722
+  [198/320] XGBoost / mixed_priority / 1337: faults=469
+  [199/320] MLP / mixed_priority / 1337: faults=470
+  [200/320] CACHEUS / mixed_priority / 1337: faults=589
+  [201/320] Belady-Optimal / gpu_contention / 42: faults=2777
+  [202/320] LRU / gpu_contention / 42: faults=3122
+  [203/320] LFU / gpu_contention / 42: faults=3122
+  [204/320] ARC / gpu_contention / 42: faults=3122
+  [205/320] SLM-Heuristic / gpu_contention / 42: faults=3122
+  [206/320] XGBoost / gpu_contention / 42: faults=2872
+  [207/320] MLP / gpu_contention / 42: faults=2867
+  [208/320] CACHEUS / gpu_contention / 42: faults=3122
+  [209/320] Belady-Optimal / gpu_contention / 123: faults=2777
+  [210/320] LRU / gpu_contention / 123: faults=3122
+  [211/320] LFU / gpu_contention / 123: faults=3122
+  [212/320] ARC / gpu_contention / 123: faults=3122
+  [213/320] SLM-Heuristic / gpu_contention / 123: faults=3122
+  [214/320] XGBoost / gpu_contention / 123: faults=2872
+  [215/320] MLP / gpu_contention / 123: faults=2867
+  [216/320] CACHEUS / gpu_contention / 123: faults=3122
+  [217/320] Belady-Optimal / gpu_contention / 456: faults=2765
+  [218/320] LRU / gpu_contention / 456: faults=3122
+  [219/320] LFU / gpu_contention / 456: faults=3122
+  [220/320] ARC / gpu_contention / 456: faults=3122
+  [221/320] SLM-Heuristic / gpu_contention / 456: faults=3122
+  [222/320] XGBoost / gpu_contention / 456: faults=2869
+  [223/320] MLP / gpu_contention / 456: faults=2863
+  [224/320] CACHEUS / gpu_contention / 456: faults=3122
+  [225/320] Belady-Optimal / gpu_contention / 789: faults=2758
+  [226/320] LRU / gpu_contention / 789: faults=3122
+  [227/320] LFU / gpu_contention / 789: faults=3122
+  [228/320] ARC / gpu_contention / 789: faults=3122
+  [229/320] SLM-Heuristic / gpu_contention / 789: faults=3122
+  [230/320] XGBoost / gpu_contention / 789: faults=2870
+  [231/320] MLP / gpu_contention / 789: faults=2854
+  [232/320] CACHEUS / gpu_contention / 789: faults=3122
+  [233/320] Belady-Optimal / gpu_contention / 1337: faults=2772
+  [234/320] LRU / gpu_contention / 1337: faults=3122
+  [235/320] LFU / gpu_contention / 1337: faults=3122
+  [236/320] ARC / gpu_contention / 1337: faults=3122
+  [237/320] SLM-Heuristic / gpu_contention / 1337: faults=3122
+  [238/320] XGBoost / gpu_contention / 1337: faults=2870
+  [239/320] MLP / gpu_contention / 1337: faults=2864
+  [240/320] CACHEUS / gpu_contention / 1337: faults=3122
+  [241/320] Belady-Optimal / adversarial / 42: faults=142
+  [242/320] LRU / adversarial / 42: faults=5000
+  [243/320] LFU / adversarial / 42: faults=5000
+  [244/320] ARC / adversarial / 42: faults=5000
+  [245/320] SLM-Heuristic / adversarial / 42: faults=5000
+  [246/320] XGBoost / adversarial / 42: faults=152
+  [247/320] MLP / adversarial / 42: faults=196
+  [248/320] CACHEUS / adversarial / 42: faults=784
+  [249/320] Belady-Optimal / adversarial / 123: faults=142
+  [250/320] LRU / adversarial / 123: faults=5000
+  [251/320] LFU / adversarial / 123: faults=5000
+  [252/320] ARC / adversarial / 123: faults=5000
+  [253/320] SLM-Heuristic / adversarial / 123: faults=5000
+  [254/320] XGBoost / adversarial / 123: faults=152
+  [255/320] MLP / adversarial / 123: faults=193
+  [256/320] CACHEUS / adversarial / 123: faults=784
+  [257/320] Belady-Optimal / adversarial / 456: faults=142
+  [258/320] LRU / adversarial / 456: faults=5000
+  [259/320] LFU / adversarial / 456: faults=5000
+  [260/320] ARC / adversarial / 456: faults=5000
+  [261/320] SLM-Heuristic / adversarial / 456: faults=5000
+  [262/320] XGBoost / adversarial / 456: faults=152
+  [263/320] MLP / adversarial / 456: faults=193
+  [264/320] CACHEUS / adversarial / 456: faults=784
+  [265/320] Belady-Optimal / adversarial / 789: faults=142
+  [266/320] LRU / adversarial / 789: faults=5000
+  [267/320] LFU / adversarial / 789: faults=5000
+  [268/320] ARC / adversarial / 789: faults=5000
+  [269/320] SLM-Heuristic / adversarial / 789: faults=5000
+  [270/320] XGBoost / adversarial / 789: faults=152
+  [271/320] MLP / adversarial / 789: faults=193
+  [272/320] CACHEUS / adversarial / 789: faults=784
+  [273/320] Belady-Optimal / adversarial / 1337: faults=142
+  [274/320] LRU / adversarial / 1337: faults=5000
+  [275/320] LFU / adversarial / 1337: faults=5000
+  [276/320] ARC / adversarial / 1337: faults=5000
+  [277/320] SLM-Heuristic / adversarial / 1337: faults=5000
+  [278/320] XGBoost / adversarial / 1337: faults=152
+  [279/320] MLP / adversarial / 1337: faults=193
+  [280/320] CACHEUS / adversarial / 1337: faults=784
+  [281/320] Belady-Optimal / multimodel_skew / 42: faults=1944
+  [282/320] LRU / multimodel_skew / 42: faults=2880
+  [283/320] LFU / multimodel_skew / 42: faults=1944
+  [284/320] ARC / multimodel_skew / 42: faults=2880
+  [285/320] SLM-Heuristic / multimodel_skew / 42: faults=2880
+  [286/320] XGBoost / multimodel_skew / 42: faults=1944
+  [287/320] MLP / multimodel_skew / 42: faults=3784
+  [288/320] CACHEUS / multimodel_skew / 42: faults=1944
+  [289/320] Belady-Optimal / multimodel_skew / 123: faults=1944
+  [290/320] LRU / multimodel_skew / 123: faults=2880
+  [291/320] LFU / multimodel_skew / 123: faults=1944
+  [292/320] ARC / multimodel_skew / 123: faults=2880
+  [293/320] SLM-Heuristic / multimodel_skew / 123: faults=2880
+  [294/320] XGBoost / multimodel_skew / 123: faults=1944
+  [295/320] MLP / multimodel_skew / 123: faults=3784
+  [296/320] CACHEUS / multimodel_skew / 123: faults=1944
+  [297/320] Belady-Optimal / multimodel_skew / 456: faults=1944
+  [298/320] LRU / multimodel_skew / 456: faults=2880
+  [299/320] LFU / multimodel_skew / 456: faults=1944
+  [300/320] ARC / multimodel_skew / 456: faults=2880
+  [301/320] SLM-Heuristic / multimodel_skew / 456: faults=2880
+  [302/320] XGBoost / multimodel_skew / 456: faults=1944
+  [303/320] MLP / multimodel_skew / 456: faults=3784
+  [304/320] CACHEUS / multimodel_skew / 456: faults=1944
+  [305/320] Belady-Optimal / multimodel_skew / 789: faults=1944
+  [306/320] LRU / multimodel_skew / 789: faults=2880
+  [307/320] LFU / multimodel_skew / 789: faults=1944
+  [308/320] ARC / multimodel_skew / 789: faults=2880
+  [309/320] SLM-Heuristic / multimodel_skew / 789: faults=2880
+  [310/320] XGBoost / multimodel_skew / 789: faults=1944
+  [311/320] MLP / multimodel_skew / 789: faults=3784
+  [312/320] CACHEUS / multimodel_skew / 789: faults=1944
+  [313/320] Belady-Optimal / multimodel_skew / 1337: faults=1944
+  [314/320] LRU / multimodel_skew / 1337: faults=2880
+  [315/320] LFU / multimodel_skew / 1337: faults=1944
+  [316/320] ARC / multimodel_skew / 1337: faults=2880
+  [317/320] SLM-Heuristic / multimodel_skew / 1337: faults=2880
+  [318/320] XGBoost / multimodel_skew / 1337: faults=1944
+  [319/320] MLP / multimodel_skew / 1337: faults=3784
+  [320/320] CACHEUS / multimodel_skew / 1337: faults=1944
+
+Results saved: /tmp/claude-1000/s/111998003148/scratchpad/raw/pagesim/benchmark_results.csv
+
+--- Summary ---
+        policy         scenario  fault_rate_mean  fault_rate_std  norm_rate_mean  norm_rate_std
+           ARC      adversarial         1.000000        0.000000        1.000000       0.000000
+           ARC       burst_load         0.540590        0.000000        1.000000       0.000000
+           ARC   gpu_contention         0.727739        0.000000        1.000000       0.000000
+           ARC         hot_swap         0.759420        0.000000        1.000000       0.000000
+           ARC   mixed_priority         0.864671        0.000000        1.000000       0.000000
+           ARC      multi_model         0.820976        0.000000        1.000000       0.000000
+           ARC  multimodel_skew         0.750000        0.000000        1.000000       0.000000
+           ARC single_inference         0.790535        0.000000        1.000000       0.000000
+Belady-Optimal      adversarial         0.028400        0.000000        0.000000       0.000000
+Belady-Optimal       burst_load         0.319188        0.000000        0.000000       0.000000
+Belady-Optimal   gpu_contention         0.645641        0.001918        0.000000       0.000000
+Belady-Optimal         hot_swap         0.624506        0.000000        0.000000       0.000000
+Belady-Optimal   mixed_priority         0.452695        0.000000        0.000000       0.000000
+Belady-Optimal      multi_model         0.586439        0.002375        0.000000       0.000000
+Belady-Optimal  multimodel_skew         0.506250        0.000000        0.000000       0.000000
+Belady-Optimal single_inference         0.553498        0.000000        0.000000       0.000000
+       CACHEUS      adversarial         0.156800        0.000000        0.132153       0.000000
+       CACHEUS       burst_load         0.453875        0.000000        0.608333       0.000000
+       CACHEUS   gpu_contention         0.727739        0.000000        1.000000       0.000000
+       CACHEUS         hot_swap         0.691963        0.000000        0.500000       0.000000
+       CACHEUS   mixed_priority         0.705389        0.000000        0.613372       0.000000
+       CACHEUS      multi_model         0.759122        0.013846        0.736162       0.059440
+       CACHEUS  multimodel_skew         0.506250        0.000000        0.000000       0.000000
+       CACHEUS single_inference         0.670782        0.000000        0.494792       0.000000
+           LFU      adversarial         1.000000        0.000000        1.000000       0.000000
+           LFU       burst_load         0.540590        0.000000        1.000000       0.000000
+           LFU   gpu_contention         0.727739        0.000000        1.000000       0.000000
+           LFU         hot_swap         0.759420        0.000000        1.000000       0.000000
+           LFU   mixed_priority         0.864671        0.000000        1.000000       0.000000
+           LFU      multi_model         0.820976        0.000000        1.000000       0.000000
+           LFU  multimodel_skew         0.506250        0.000000        0.000000       0.000000
+           LFU single_inference         0.790535        0.000000        1.000000       0.000000
+           LRU      adversarial         1.000000        0.000000        1.000000       0.000000
+           LRU       burst_load         0.540590        0.000000        1.000000       0.000000
+           LRU   gpu_contention         0.727739        0.000000        1.000000       0.000000
+           LRU         hot_swap         0.759420        0.000000        1.000000       0.000000
+           LRU   mixed_priority         0.864671        0.000000        1.000000       0.000000
+           LRU      multi_model         0.820976        0.000000        1.000000       0.000000
+           LRU  multimodel_skew         0.750000        0.000000        1.000000       0.000000
+           LRU single_inference         0.790535        0.000000        1.000000       0.000000
+           MLP      adversarial         0.038720        0.000268        0.010622       0.000276
+           MLP       burst_load         0.319188        0.000000        0.000000       0.000000
+           MLP   gpu_contention         0.667366        0.001244        0.264568       0.005697
+           MLP         hot_swap         0.691963        0.000000        0.500000       0.000000
+           MLP   mixed_priority         0.562874        0.000000        0.267442       0.000000
+           MLP      multi_model         0.700195        0.002429        0.485065       0.005274
+           MLP  multimodel_skew         0.985417        0.000000        1.965812       0.000000
+           MLP single_inference         0.554815        0.000184        0.005556       0.000776
+ SLM-Heuristic      adversarial         1.000000        0.000000        1.000000       0.000000
+ SLM-Heuristic       burst_load         0.540590        0.000000        1.000000       0.000000
+ SLM-Heuristic   gpu_contention         0.727739        0.000000        1.000000       0.000000
+ SLM-Heuristic         hot_swap         0.759420        0.000000        1.000000       0.000000
+ SLM-Heuristic   mixed_priority         0.864671        0.000000        1.000000       0.000000
+ SLM-Heuristic      multi_model         0.820976        0.000000        1.000000       0.000000
+ SLM-Heuristic  multimodel_skew         0.750000        0.000000        1.000000       0.000000
+ SLM-Heuristic single_inference         0.790535        0.000000        1.000000       0.000000
+       XGBoost      adversarial         0.030400        0.000000        0.002058       0.000000
+       XGBoost       burst_load         0.402214        0.000000        0.375000       0.000000
+       XGBoost   gpu_contention         0.669138        0.000313        0.285947       0.013794
+       XGBoost         hot_swap         0.689855        0.000000        0.484375       0.000000
+       XGBoost   mixed_priority         0.561677        0.000000        0.264535       0.000000
+       XGBoost      multi_model         0.697463        0.002246        0.473310       0.012442
+       XGBoost  multimodel_skew         0.506250        0.000000        0.000000       0.000000
+       XGBoost single_inference         0.666255        0.000000        0.475694       0.000000

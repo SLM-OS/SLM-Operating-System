@@ -1,0 +1,103 @@
+{
+ "board": "jetson-nano-1 (Jetson Orin Nano Engineering Reference Developer Kit Super, 8 GB)",
+ "clocks": "dynamic: GPU up to 918 MHz, EMC up to 3199 MHz, CPU up to 1344 MHz (env.txt snapshots)",
+ "command": "scripts/bench/jetson-linux-llm.sh /root/d1/results 25w <qwen.gguf>",
+ "date_utc": "2026-12-07T08:13Z",
+ "files": {
+  "bench-cpu-t1.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-cpu-t1.jsonl": {
+   "bytes": 2212,
+   "sha256": "a8320149c3979a5e4b624fb38f120b319c4235965a885367d37da0c479ef9b83"
+  },
+  "bench-cpu-t6.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-cpu-t6.jsonl": {
+   "bytes": 2206,
+   "sha256": "af998184a45358f095e9fc71843b2507b0e8f7b086fb3e9549ae7586c7537cb0"
+  },
+  "bench-gpu-pp.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-gpu-pp.jsonl": {
+   "bytes": 3309,
+   "sha256": "ebc91931ed39aceafa0cbb2aa2b4d0206b5f95526f911ca5fef6d494f1d9f50f"
+  },
+  "bench-gpu-tg.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-gpu-tg.jsonl": {
+   "bytes": 1106,
+   "sha256": "289b8c5d532f09d52ecaf3735388715014da343dd6471f80fbf1c09bd75228e9"
+  },
+  "bench-gpu-tgdepth.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-gpu-tgdepth.jsonl": {
+   "bytes": 2219,
+   "sha256": "fe6c7177420fcf7296bffba523eaefe648c497eb1aec72554fbc5e637c692147"
+  },
+  "env.txt": {
+   "bytes": 6696,
+   "sha256": "dc85ca2c011c9d17133f5a7273d16a50d41f7c95c861608f2c00e23681b04414"
+  },
+  "ollama-probs.jsonl": {
+   "bytes": 222637,
+   "sha256": "d9bd08cd913670fc9f62079ba039d6b775db1aecd9de52fa582a5f09cdb72650"
+  },
+  "ollama-ps-before.txt": {
+   "bytes": 63,
+   "sha256": "5afa09229b3b77bf40e327b47400ebb2c2db2ccd95aed96f020f1b9e3c688143"
+  },
+  "ollama-ps.txt": {
+   "bytes": 197,
+   "sha256": "f416231d5b81b02d863098b884b5eb49d4588c0f36a873e1be08add11d528b19"
+  },
+  "ollama-show.json": {
+   "bytes": 4338,
+   "sha256": "e6e73a01a6b5c931d974ed29a44e875a371999d8178452efe58a1b1f3c3db2c3"
+  },
+  "ollama.jsonl": {
+   "bytes": 44923,
+   "sha256": "022ea5a8c269ab9354ccff5f9d9863fbedf5fe1d461f0b0c1ca5d9c2920500df"
+  },
+  "ollama.out": {
+   "bytes": 1907,
+   "sha256": "9627acd662dd2844344929e054ab95a973d468f5b8e8bbf7d597a31f0f8b335e"
+  },
+  "server-mem.txt": {
+   "bytes": 38,
+   "sha256": "5e5e9b8c27f8119bd171de1519c59764884ad198d20e8a8617a1b863146bd645"
+  },
+  "server-probs.jsonl": {
+   "bytes": 249539,
+   "sha256": "603f23dd8eecbdfeb27458ab15fa5c8b0d2a81a2b11b1ee5e4e7e7dfd86c216b"
+  },
+  "server.jsonl": {
+   "bytes": 48216,
+   "sha256": "5cd1d03f3a2ed4928eb85ec03e5165e5f1a46c2c9fbf80f2039443d9c67f317d"
+  },
+  "server.log": {
+   "bytes": 38996,
+   "sha256": "fa77c532d0e75c065ff58c73915f26c433d866379c54d99bad63773858e1535a"
+  },
+  "server.out": {
+   "bytes": 1872,
+   "sha256": "d294e0a468394674c8aaed4a89437f25507d4beba74a276a647e78bf0e155a2a"
+  },
+  "tegrastats.log": {
+   "bytes": 486733,
+   "sha256": "1d8410cc315b48927fa6c00e4511b0bfd4be28b9ce63472e8e511db53c2726d9"
+  }
+ },
+ "model_sha256": "qwen2.5-1.5b-instruct-q4_k_m.gguf 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+ "os": "JetPack 6.2.1 (L4T R36.4.7, kernel 5.15.148-tegra) on the SD card; llama.cpp 1579b025 (CUDA 12.6); Ollama 0.40.21",
+ "power_mode": "nvpmodel 1 (25W, board default), no jetson_clocks"
+}

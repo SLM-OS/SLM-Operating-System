@@ -1,0 +1,87 @@
+{
+ "board": "pi-5-2 (Raspberry Pi 5 Model B Rev 1.1, 8 GB)",
+ "clocks": "CPU 2400 MHz (firmware default; SLM-OS does not scale)",
+ "command": "slmos-kbench-block.sh (boots 1-3), model bench mnist 200 (boots 2-3), slm xload + slmos-qwen-block.sh cpu256 (SmolLM2, boots 2-3), slmos-policy-block.sh (boots 7-9), bench stealing (boot 9)",
+ "date_utc": "2026-12-06/07",
+ "files": {
+  "after-xload.txt": {
+   "bytes": 776,
+   "sha256": "28ffb1ff5be6fea978fe649445d6c8822cbbdf7f6d7e8081d7bfc28ed329b315"
+  },
+  "help.txt": {
+   "bytes": 1171,
+   "sha256": "1c4ee5b89342c22c87e9d547ee7c22571047077c8376b87229c00634b4de7d21"
+  },
+  "iperf-server-boot4.txt": {
+   "bytes": 770,
+   "sha256": "adf40e5ccbe2ba05e655064edd91ace8412d6d5827792a6148b12de901cdd7da"
+  },
+  "kbench-boot1.txt": {
+   "bytes": 11095,
+   "sha256": "292c14e1247575d099a3c23cb78ac9c025a2fa4a53a44a5cb2b24d2a3b584bec"
+  },
+  "kbench-boot2.txt": {
+   "bytes": 11094,
+   "sha256": "1f70ab814431df99b70f98d7772f2c35886453c5eecd7dea25d3b922949778c1"
+  },
+  "kbench-boot3.txt": {
+   "bytes": 11093,
+   "sha256": "a9ecd4721a3b4ce38d2fcc2aed8932fd2c3bb70d47d828ad4e41d50c73b5ee9e"
+  },
+  "mnist-boot2.txt": {
+   "bytes": 5302,
+   "sha256": "948062bd1a40f064037fdb5c5e14178b9472fe402fa373fd279f0109521112a2"
+  },
+  "mnist-boot3.txt": {
+   "bytes": 2624,
+   "sha256": "f85609b44f3e61415877afc58d2d76facee6e03127402d41abb44be2072b3d5e"
+  },
+  "policy-boot7.txt": {
+   "bytes": 22609,
+   "sha256": "97790669a57c69b5b9bd211d0888a7b4a62efd11d8b92ec7acd75a14a7930bdf"
+  },
+  "policy-boot8.txt": {
+   "bytes": 37893,
+   "sha256": "d374d02bcc49a13a9e60f817cca90c93499e3ce7072106cdec00f1e8487c9f2f"
+  },
+  "policy-boot9.txt": {
+   "bytes": 37894,
+   "sha256": "7f414b24d0c403009d1aac5c3fe61662fa26eecc26be90cada8e704d7002b5c7"
+  },
+  "policy-probe.txt": {
+   "bytes": 820,
+   "sha256": "7da96545d39454adf788cac88f60c0cc01e08db3726e90f3dd26af0dd54f0dbd"
+  },
+  "qwen-xload-boot1.txt": {
+   "bytes": 1590,
+   "sha256": "a5071bc9d2912a6d579e98fff16e179dc7cc1c816bf221e1777c7e6fa7bd074c"
+  },
+  "smol-cpu-boot2.txt": {
+   "bytes": 15869,
+   "sha256": "877d37299eb2bbc040f2fc5af91e54a04ee0173ee13ee25f024e9dc9d23e4102"
+  },
+  "smol-cpu-boot3.txt": {
+   "bytes": 1448,
+   "sha256": "dd83c6b58f2fa3ce0822bb96bb47da837e4e558f4deb42d3fb9536144b10662d"
+  },
+  "smol-xload-boot2.txt": {
+   "bytes": 1329,
+   "sha256": "7ec206de87cd8c1f063b4eab6eb9490ff97afdc77283258cb3fdf1a55644316b"
+  },
+  "smol-xload-boot3.txt": {
+   "bytes": 1706,
+   "sha256": "dc62a0070f950bcb66773b853a0323e712dfe0d95e9ee71646e6570a97cf18d6"
+  },
+  "steal-boot9.txt": {
+   "bytes": 36540,
+   "sha256": "79ab82d7cc3afb51c25a7c1b3a9aeb1c1b14673e404a11f0ac1b97d2ebeb9e78"
+  },
+  "stealing-probe.txt": {
+   "bytes": 4015,
+   "sha256": "d5a2b19821053af2359b18517b918d93f22f3b794f0a129385796e7083bb170c"
+  }
+ },
+ "notes": "boot numbers are per-file suffixes; Qwen did not run (qwen-xload-boot1.txt: weight pool 512 MB < 1065 MB, xload stalls, #1425)",
+ "os": "SLM-OS 0.4.0, image pi5-d1 (602a5e55, make kernel PLATFORM=RASPI5 NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON), SD card p1 kernel_2712.img",
+ "power_mode": "n/a"
+}

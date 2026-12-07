@@ -1,0 +1,100 @@
+===== 2026-12-07T08:07:00Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261207072943, sha 602a5e55-dirty)
+staged image:   none
+active kernel:  kernel_2712.img (8431600 bytes)
+slmos> 
+===== end (166 B, 0.1 s, prompt)
+===== 2026-12-07T08:07:00Z cmd: model bench mnist 200
+model bench mnist 200
+Benchmarking model 'mnist' (200 iterations)...
+  [10/200] last=3535 us
+  [20/200] last=3537 us
+  [30/200] last=3535 us
+  [40/200] last=3537 us
+  [50/200] last=3535 us
+  [60/200] last=3550 us
+  [70/200] last=3535 us
+  [80/200] last=3537 us
+  [90/200] last=3535 us
+  [100/200] last=3535 us
+  [110/200] last=3535 us
+  [120/200] last=3535 us
+  [130/200] last=3534 us
+  [140/200] last=3535 us
+  [150/200] last=3537 us
+  [160/200] last=3535 us
+  [170/200] last=3537 us
+  [180/200] last=3535 us
+  [190/200] last=3538 us
+  [200/200] last=3535 us
+
+Benchmark Results (200 iterations):
+  Min latency:  3534 us
+  Avg latency:  3537 us
+  Max latency:  3560 us
+  Throughput:   282 infer/sec
+slmos> 
+===== end (734 B, 0.9 s, prompt)
+===== 2026-12-07T08:07:01Z cmd: model bench mnist 200
+model bench mnist 200
+Benchmarking model 'mnist' (200 iterations)...
+  [10/200] last=3535 us
+  [20/200] last=3535 us
+  [30/200] last=3539 us
+  [40/200] last=3535 us
+  [50/200] last=3537 us
+  [60/200] last=3535 us
+  [70/200] last=3539 us
+  [80/200] last=3536 us
+  [90/200] last=3536 us
+  [100/200] last=3535 us
+  [110/200] last=3536 us
+  [120/200] last=3536 us
+  [130/200] last=3538 us
+  [140/200] last=3535 us
+  [150/200] last=3538 us
+  [160/200] last=3536 us
+  [170/200] last=3538 us
+  [180/200] last=3536 us
+  [190/200] last=3538 us
+  [200/200] last=3535 us
+
+Benchmark Results (200 iterations):
+  Min latency:  3534 us
+  Avg latency:  3568 us
+  Max latency:  9624 us
+  Throughput:   280 infer/sec
+slmos> 
+===== end (734 B, 0.8 s, prompt)
+===== 2026-12-07T08:07:02Z cmd: model bench mnist 200
+model bench mnist 200
+Benchmarking model 'mnist' (200 iterations)...
+  [10/200] last=3536 us
+  [20/200] last=3535 us
+  [30/200] last=3538 us
+  [40/200] last=3535 us
+  [50/200] last=3538 us
+  [60/200] last=3536 us
+  [70/200] last=3540 us
+  [80/200] last=3536 us
+  [90/200] last=3538 us
+  [100/200] last=3536 us
+  [110/200] last=3535 us
+  [120/200] last=3536 us
+  [130/200] last=3535 us
+  [140/200] last=3535 us
+  [150/200] last=3535 us
+  [160/200] last=3538 us
+  [170/200] last=3535 us
+  [180/200] last=3537 us
+  [190/200] last=3534 us
+  [200/200] last=3536 us
+
+Benchmark Results (200 iterations):
+  Min latency:  3534 us
+  Avg latency:  3537 us
+  Max latency:  3552 us
+  Throughput:   282 infer/sec
+slmos> 
+===== end (734 B, 0.7 s, prompt)

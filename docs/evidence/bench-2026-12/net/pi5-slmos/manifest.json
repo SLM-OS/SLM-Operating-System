@@ -1,0 +1,95 @@
+{
+ "board": "pi-5-2",
+ "clocks": "CPU 2400 MHz",
+ "command": "iperf3 -s on the board; iperf-matrix.sh on test-pc",
+ "date_utc": "2026-12-06",
+ "files": {
+  "env.txt": {
+   "bytes": 176,
+   "sha256": "5c81bb413c3278953b6dcec732943b6f274dbe4a8bdeb4430fbf2a91f7d444ef"
+  },
+  "runs.tsv": {
+   "bytes": 698,
+   "sha256": "adbf4c75b1f7de88d577e1b524f6020fc63b005c704b0dbe8836c330b6bfd115"
+  },
+  "tcp-rx-1.json": {
+   "bytes": 14336,
+   "sha256": "e7e9b25cf9706d01936b0dbf5501dfada9188d70105c2e8516523223c09acd2e"
+  },
+  "tcp-rx-2.json": {
+   "bytes": 14250,
+   "sha256": "5e0d30be23fa36344970c0abfe8ba25118c8b6fc29ea7f0a82ad07a561d8ad14"
+  },
+  "tcp-rx-3.json": {
+   "bytes": 14198,
+   "sha256": "582dc642b71e4ce8f4319fe753b2c0b160d62b0cfe55c9272caa975449ce9d52"
+  },
+  "tcp-rx-4.json": {
+   "bytes": 14215,
+   "sha256": "1394d1b1c5aa3c0d554cfac7ee754685aaaa87ee28d058381054501335120132"
+  },
+  "tcp-rx-5.json": {
+   "bytes": 14282,
+   "sha256": "e8edb389aac7be32a2a4faf1e24547d52047ffd2f529a7744d6218ee7ae5a357"
+  },
+  "tcp-rx-6.json": {
+   "bytes": 295,
+   "sha256": "d484dcf28cad3f514fae8d864b23306dc5422e4b25ebd0be2445a83227cf0372"
+  },
+  "tcp-tx-1.json": {
+   "bytes": 43,
+   "sha256": "de25f493e2a030af329f5f01121c9f9249da8508936bfa0a119d0a5c8f638731"
+  },
+  "tcp-tx-2.json": {
+   "bytes": 10866,
+   "sha256": "bcbf148086fd3fb2d3455103c4851febf1cc535383200f61e87a1e23715ab6af"
+  },
+  "tcp-tx-3.json": {
+   "bytes": 10892,
+   "sha256": "1ba394792d468a15e4e2985e27cc5561e73de0747f46b375034742553e369684"
+  },
+  "tcp-tx-4.json": {
+   "bytes": 43,
+   "sha256": "de25f493e2a030af329f5f01121c9f9249da8508936bfa0a119d0a5c8f638731"
+  },
+  "tcp-tx-5.json": {
+   "bytes": 10932,
+   "sha256": "c531a5de9fa5b706b4417c164ba49283ff2c23699e17436d00f6fe8aee184896"
+  },
+  "tcp-tx-6.json": {
+   "bytes": 295,
+   "sha256": "d484dcf28cad3f514fae8d864b23306dc5422e4b25ebd0be2445a83227cf0372"
+  },
+  "udp-rx-1.json": {
+   "bytes": 12426,
+   "sha256": "f440aa7fa8e557ddefe83ed6d01dc048745b210de92e5fe4b6ad6393b7876da7"
+  },
+  "udp-rx-2.json": {
+   "bytes": 12570,
+   "sha256": "3353fec0acddf3c7b69ec822297f7eb633a169edeafdec556e163845d65671fd"
+  },
+  "udp-rx-3.json": {
+   "bytes": 12481,
+   "sha256": "3ad97b86bf5ef1e539c6e11a07fb7f45e73803b62393a13ef03763d046178684"
+  },
+  "udp-rx-4.json": {
+   "bytes": 12464,
+   "sha256": "32d798890d6877736b6ace13b8159b7af3d857b80d3b723b1f855a79eefdc83c"
+  },
+  "udp-rx-5.json": {
+   "bytes": 12698,
+   "sha256": "dc9a5c7dcc73122ef2f70fa3ecf7da360d5d42db480c503f766cfbd4307a862b"
+  },
+  "udp-rx-6.json": {
+   "bytes": 12627,
+   "sha256": "a0fd1523d72fb1fbeaecd9cebe05965744355bbd8f7e1940346a7771a59cc570"
+  },
+  "udp-tx-1.json": {
+   "bytes": 1479,
+   "sha256": "bac38f0b19ddc80b0797de88eb2fc1cf2e9b2537042e16ff300a5a82b96d342d"
+  }
+ },
+ "notes": "bulk RX collapses (#1425): most runs errored",
+ "os": "SLM-OS 0.4.0, image pi5-d1 (602a5e55, make kernel PLATFORM=RASPI5 NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON), SD card p1 kernel_2712.img",
+ "power_mode": "n/a"
+}
