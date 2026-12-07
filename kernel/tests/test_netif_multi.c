@@ -23,6 +23,7 @@
 #include "lwip/pbuf.h"
 #include "../include/task.h"    /* task_current (pump wake test) */
 #include "../include/timer.h"   /* sleep_ms */
+#include "../include/uart.h"    /* uart_printf */
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -769,9 +770,45 @@ static void test_bad_index_arguments(void)
     TEST_ASSERT_FALSE(net_iface_attached(7));
 }
 
+/*
+ * The live tests below need eth0's carrier. On jetson-nano-2 the RTL8168
+ * negotiates for about 4 s after each net_init, and the suite before this
+ * one ends with a net_init; test_net_require used to wait out that window
+ * only because usb0 was missing (#1383), so with usb0 back these tests
+ * started before eth0 had a link and skipped. Wait (bounded) for eth0's
+ * carrier when eth0 is attached; on QEMU the virtio link is up at once.
+ * Returns the milliseconds waited, or -1 if eth0 did not come up.
+ */
+#define ETH_CARRIER_WAIT_MS 10000u
+
+static int wait_for_eth0_carrier(void)
+{
+    if (!net_iface_attached(NET_IF_ETH) || net_get_driver_class(NET_IF_ETH) == NULL) {
+        return -1;
+    }
+    struct net_info e;
+    uint32_t t0 = sys_now();
+    for (;;) {
+        net_poll();
+        if (net_get_info_if(NET_IF_ETH, &e) == 0 && e.link_up) {
+            return (int)(sys_now() - t0);
+        }
+        if (sys_now() - t0 >= ETH_CARRIER_WAIT_MS) {
+            return -1;
+        }
+    }
+}
+
 int test_suite_netif_multi(void)
 {
     UnityBegin("test_netif_multi.c");
+    int waited = wait_for_eth0_carrier();
+    if (waited < 0) {
+        uart_printf("[netif-multi] eth0 carrier not up after %u ms (or eth0 absent)\n",
+                    ETH_CARRIER_WAIT_MS);
+    } else {
+        uart_printf("[netif-multi] eth0 carrier up after %d ms\n", waited);
+    }
     RUN_TEST(test_route_pick_policy);
     RUN_TEST(test_names_and_lookup);
     RUN_TEST(test_register_by_class);
