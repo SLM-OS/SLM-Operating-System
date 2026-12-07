@@ -79,7 +79,7 @@
 //! guards had too). [`RtLock::lock_yielding`] therefore sleeps 1 ms per
 //! attempt after [`SLEEP_AFTER_YIELDS`] yields, which lets every lower
 //! priority run; `test_rtlock_high_waiter_lower_holder_same_cpu` (kernel
-//! test) contends one lock between a NORMAL holder and a HIGH waiter on CPU 0.
+//! test) contends one lock between a LOW holder and a HIGH waiter on CPU 0.
 
 use core::marker::PhantomData;
 use core::sync::atomic::{AtomicBool, Ordering};

@@ -15,14 +15,10 @@
  *
  *   - test_rtlock_high_waiter_lower_holder_same_cpu: the scheduler is strict
  *     priority per CPU. A HIGH task waiting in lock_yielding on a lock a
- *     NORMAL task holds on the same CPU is picked again after every yield, so
+ *     LOW task holds on the same CPU is picked again after every yield, so
  *     the holder only runs once the waiter sleeps (sync.rs,
- *     SLEEP_AFTER_YIELDS). All three tasks (harness NORMAL, holder NORMAL,
- *     waiter HIGH) are pinned to CPU 0. The suite runs right after the
- *     pi_mutex suite (test_harness.c), which uses the same pinned-task
- *     pattern. Run after the Rust FFI tests instead, the holder (LOW, then
- *     NORMAL) never ran within 3 s, with no lock contended yet; the cause
- *     is tracked in #1451.
+ *     SLEEP_AFTER_YIELDS). The holder (LOW) and the waiter (HIGH) are
+ *     pinned to and queued on CPU 0, as test_pi_mutex.c's tasks are.
  */
 
 #include "unity.h"
@@ -73,7 +69,7 @@ static void test_rtlock_netpump_path_irqs_masked(void)
 #endif
 }
 
-/* ---------- HIGH waiter, NORMAL holder, one CPU ------------------------ */
+/* ---------- HIGH waiter, LOW holder, one CPU --------------------------- */
 
 static volatile int rl_holder_locked;
 static volatile int rl_waiter_started;
@@ -129,6 +125,7 @@ static struct task *rl_create(const char *name, task_entry_t entry, uint8_t pri)
     struct task *t = task_create_with_priority(name, entry, NULL, pri);
     if (t) {
         task_set_affinity(t, 0);
+        scheduler_add_task_to_cpu(t, 0);
     }
     return t;
 }
@@ -156,10 +153,7 @@ static void test_rtlock_high_waiter_lower_holder_same_cpu(void)
     rl_acquire_seq = 0;
     rl_waiter_sleeps = 0;
 
-    uint32_t saved_affinity = task_current()->cpu_affinity;
-    task_set_affinity(task_current(), 0);
-
-    struct task *holder = rl_create("rtlock-holder", rl_holder_entry, TASK_PRIORITY_NORMAL);
+    struct task *holder = rl_create("rtlock-holder", rl_holder_entry, TASK_PRIORITY_LOW);
     TEST_ASSERT_NOT_NULL(holder);
     bool locked = rl_wait(&rl_holder_locked);
     struct task *waiter = NULL;
@@ -176,11 +170,10 @@ static void test_rtlock_high_waiter_lower_holder_same_cpu(void)
         scheduler_terminate_task(waiter);
         task_destroy(waiter);
     }
-    task_set_affinity(task_current(), saved_affinity);
 
-    TEST_ASSERT_TRUE_MESSAGE(locked, "NORMAL holder never took the lock");
+    TEST_ASSERT_TRUE_MESSAGE(locked, "LOW holder never took the lock");
     TEST_ASSERT_NOT_NULL(waiter);
-    TEST_ASSERT_TRUE_MESSAGE(done, "HIGH waiter or NORMAL holder did not finish (livelock)");
+    TEST_ASSERT_TRUE_MESSAGE(done, "HIGH waiter or LOW holder did not finish (livelock)");
     TEST_ASSERT_TRUE(rl_release_seq > 0);
     TEST_ASSERT_TRUE(rl_acquire_seq > rl_release_seq);
     TEST_ASSERT_TRUE_MESSAGE(rl_waiter_sleeps > 0,
