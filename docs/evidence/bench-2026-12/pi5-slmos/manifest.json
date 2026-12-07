@@ -81,7 +81,11 @@
    "sha256": "d5a2b19821053af2359b18517b918d93f22f3b794f0a129385796e7083bb170c"
   }
  },
+ "model_sha256": [
+  "SmolLM2-135M-Instruct.Q4_K_M.gguf 8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684",
+  "mnist.onnx 5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd"
+ ],
  "notes": "boot numbers are per-file suffixes; Qwen did not run (qwen-xload-boot1.txt: weight pool 512 MB < 1065 MB, xload stalls, #1425)",
- "os": "SLM-OS 0.4.0, image pi5-d1 (602a5e55, make kernel PLATFORM=RASPI5 NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON), SD card p1 kernel_2712.img",
+ "os": "SLM-OS 0.4.0, image pi5-d1 (602a5e55, make kernel PLATFORM=RASPI5 NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON), SD card p1 kernel_2712.img, bin sha256 73dd9f0bcd9b97406ac7bc4e1f0c05626845dd3a072378eedbde341a05ec6077",
  "power_mode": "n/a"
 }

@@ -5,7 +5,7 @@
 # Usage: scripts/bench/build-images.sh <out-dir> [image ...]
 #   image names (default: all, in this order):
 #     jetson-d1       PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON
-#     jetson-d1-ws    jetson-d1 + WORK_STEALING=ON   (Jetson's default is OFF; R7 only)
+#     jetson-d1-ws    jetson-d1 + WORK_STEALING=ON   (already the Jetson default: differs from jetson-d1 only in build-stamp bytes)
 #     jetson-default  PLATFORM=JETSON_ORIN_NANO      (size row only)
 #     pi5-d1          PLATFORM=RASPI5 NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON
 #     pi5-default     PLATFORM=RASPI5                (size row only)
@@ -60,6 +60,7 @@ for name in "${ORDER[@]}"; do
     echo "date_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "git_sha: $(git rev-parse HEAD)"
     echo "git_dirty: $(git status --porcelain --untracked-files=no | wc -l) modified tracked files"
+    echo "git_untracked (the build stamp counts these as -dirty): $(git status --porcelain | grep "^??" | cut -c4- | tr "\n" " ")"
     echo "command: make $target $flags"
     echo "cc: $(aarch64-none-elf-gcc --version | head -1)"
     echo "rustc: $(cd runtime && rustc --version)"

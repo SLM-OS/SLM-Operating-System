@@ -2,7 +2,7 @@
  "board": "pi-5-2",
  "clocks": "CPU 2400 MHz",
  "command": "iperf3 -s on the board; iperf-matrix.sh on test-pc",
- "date_utc": "2026-12-06",
+ "date_utc": "2026-12-07T08:15Z",
  "files": {
   "env.txt": {
    "bytes": 176,
@@ -90,6 +90,6 @@
   }
  },
  "notes": "bulk RX collapses (#1425): most runs errored",
- "os": "SLM-OS 0.4.0, image pi5-d1 (602a5e55, make kernel PLATFORM=RASPI5 NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON), SD card p1 kernel_2712.img",
+ "os": "SLM-OS 0.4.0, image pi5-d1 (602a5e55, make kernel PLATFORM=RASPI5 NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON), SD card p1 kernel_2712.img, bin sha256 73dd9f0bcd9b97406ac7bc4e1f0c05626845dd3a072378eedbde341a05ec6077",
  "power_mode": "n/a"
 }

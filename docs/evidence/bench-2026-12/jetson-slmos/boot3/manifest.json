@@ -141,7 +141,11 @@
    "sha256": "95df06b4bfddd209366105b693df5b5f364ce852a4078bbbe25f81381dd579f5"
   }
  },
- "model_sha256": "qwen2.5-1.5b-instruct-q4_k_m.gguf 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+ "model_sha256": [
+  "qwen2.5-1.5b-instruct-q4_k_m.gguf 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+  "SmolLM2-135M-Instruct.Q4_K_M.gguf 8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684",
+  "mnist.onnx 5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd"
+ ],
  "os": "SLM-OS 0.4.0, image jetson-d1 (602a5e55, make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON), bin sha256 58dea8d18e8774d240d3b54090af1b8ff97fda07d5ce2780b379f8363c11cc58, UEFI-direct from the NVMe ESP",
  "power_mode": "n/a (SLM-OS sets the clocks itself; no nvpmodel)"
 }

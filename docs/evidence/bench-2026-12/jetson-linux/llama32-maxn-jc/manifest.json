@@ -1,7 +1,7 @@
 {
  "board": "jetson-nano-1 (Jetson Orin Nano Engineering Reference Developer Kit Super, 8 GB)",
  "clocks": "GPU 1020 MHz, EMC 3199 MHz, CPU 1728 MHz",
- "command": "PROMPTS=prompts/llama32/p1-p3.nobos scripts/bench/jetson-linux-llm.sh /root/d1/results llama32-maxn-jc <llama.gguf> (no Ollama)",
+ "command": "MODEL_FILE=llama-3.2-1b-instruct-q4_k_m.gguf PROMPTS=\"prompts/llama32/p1.nobos.txt ..p3\" scripts/bench/jetson-linux-llm.sh /root/d1/results llama32-maxn-jc 2 on env bench-gpu bench-cpu server  (no Ollama)",
  "date_utc": "2026-12-07T08:42:41Z",
  "files": {
   "bench-cpu-t1.err": {
@@ -74,6 +74,7 @@
   }
  },
  "model_sha256": "llama-3.2-1b-instruct-q4_k_m.gguf 6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83",
+ "notes": "bench-cpu-* ran the CUDA build with -ngl 0: tg (decode) is CPU, pp (prefill) was offloaded to the GPU (docs-refresh-1.md \u00a73)",
  "os": "JetPack 6.2.1 (L4T R36.4.7, kernel 5.15.148-tegra) on the SD card; llama.cpp 1579b025 (CUDA 12.6); Ollama 0.40.21",
  "power_mode": "nvpmodel 2 (MAXN_SUPER) + jetson_clocks"
 }

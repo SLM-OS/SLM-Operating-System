@@ -8,6 +8,7 @@
    "bytes": 4666,
    "sha256": "2e47e2e50e069cecfd1935ed03f878afb82d9104e68972da64fc1ec5e4b6dd26"
   },
+  "clean-rebuild.txt": "f9d765e5d0db8c4878c2d3239ddd1bed9aa7c0ba965bf72d16605f5fa31c4136",
   "jetson-d1-ws.manifest": {
    "bytes": 895,
    "sha256": "07621b4cc9dc76b38c1d86c5830d941866074565edd8396211e6eeb834d2b1d6"

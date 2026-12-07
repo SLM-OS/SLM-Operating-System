@@ -81,6 +81,8 @@ def compare(ref, other):
     pos, mins = 0, None
     for i, (b, m) in enumerate(ref):
         if other[pos:pos + len(b)] != b:
+            if len(other) - pos < len(b) and b.startswith(other[pos:]):
+                return i, 'end', mins     # other output ended here: truncated
             return i, m, mins
         pos += len(b)
         if m is not None:
@@ -98,6 +100,9 @@ for o in sys.argv[2:]:
         step, m, mins = compare(ref[p], oth[p])
         n = len(ref[p])
         agree = n if step is None else step
+        if m == 'end':
+            print(f'{os.path.basename(o)} {p}: agree {agree}/{n} truncated (output ended, no divergence)')
+            continue
         print(f'{os.path.basename(o)} {p}: agree {agree}/{n} diverge {"-" if step is None else step} '
               f'margin {"-" if m is None else f"{m:.3f}"} '
               f'min_margin {"-" if mins is None else f"{mins:.3f}"}')

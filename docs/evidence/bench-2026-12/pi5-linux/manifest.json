@@ -97,7 +97,11 @@
    "sha256": "5d663e9bf604ae4c8c97f6ed1427bcf0767abf4942926e2eff8ccd0c014302d0"
   }
  },
- "model_sha256": "qwen2.5-1.5b-instruct-q4_k_m.gguf 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+ "model_sha256": [
+  "qwen2.5-1.5b-instruct-q4_k_m.gguf 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+  "SmolLM2-135M-Instruct.Q4_K_M.gguf 8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684",
+  "mnist.onnx 5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd"
+ ],
  "notes": "superseded/kbench-sched-other.txt ran without root (SCHED_OTHER) and is not used",
  "os": "Raspberry Pi OS (Debian 13 trixie, kernel 6.12.75+rpt-rpi-2712) on the SD card p2/p3; llama.cpp 1579b025 CPU build",
  "power_mode": "n/a"
