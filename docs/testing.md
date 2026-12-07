@@ -544,30 +544,51 @@ unconditional UART lines on the per-dispatch path is checked twice.
 
 **Statically, by `make test`** (`make check-gpu-lock-print`,
 `scripts/check-gpu-lock-print.py`). It builds a name-based call graph of
-`kernel/` (function definitions and function-like macros; `kernel/lib/`
-and the three generated tables `kernel/sched/ai/ai_weights_{mlp,mlp_real,ppo}.c`
+`kernel/` (function definitions, also with `__attribute__((...))` in the
+head or inside `extern "C" { }`; function-like macros; object-like macros
+that alias one name, such as `#define LOG uart_printf`. `kernel/lib/` and
+the three generated tables `kernel/sched/ai/ai_weights_{mlp,mlp_real,ppo}.c`
 are not read) and walks it from every `g_gpu_dispatch_lock` section,
-every `*_locked_cb` and every function passed to `slm_gpu_call_locked`.
-A section runs from a `spin_lock[_irqsave]`/`spin_trylock` on the lock, or
-a call to a helper that returns with it held (`dispatch_lock_take`,
-`dispatch_lock_acquire`, or any function found to do so), to the matching
-release; lock calls split over lines are matched. A call resolves to the
-caller's own file first, else to every non-static definition and every
-`static inline` in a header. Every `uart_printf`, `uart_printf_unlocked`,
-`uart_vprintf`, `uart_puts`, `uart_puts_unlocked`, `uart_putc`,
-`shell_printf`, `shell_puts`, `shell_putc`, `shell_io_printf`,
-`shell_io_vprintf` or `shell_io_puts` call it reaches must be in
-`scripts/gpu-lock-print-allowlist.txt`, which gives each function its exact
-count of such calls and a reason that names an issue. One more call fails
-the check, and so does a count that is too high; the key is the function
-and its count, not the call site. `--list` prints every reachable call
-with the chain that reaches it. The check cannot see calls through
-function pointers (other than the `slm_gpu_call_locked` argument), Rust
-code, assembly, object-like macros, library code, or a call whose name and
-`(` are on different lines (other than the lock calls); it reads every
-`#if` branch and every path, so dead code counts. The script's docstring
-has the full definition; `scripts/tests/test-check-gpu-lock-print.sh`
-tests it.
+every `*_locked_cb` and every function named in the first argument of
+`slm_gpu_call_locked` (`fn`, `&fn` or a cast). A section runs from a
+`spin_lock[_irqsave]`/`spin_trylock` on the lock, or a call to a helper
+that returns with it held (`dispatch_lock_take`, `dispatch_lock_acquire`,
+or any function or function-like macro found to do so), to the matching
+release (`spin_unlock[_irqrestore]`, or a release helper such as
+`dispatch_lock_release`); calls in the release call's own arguments are in
+the section, and lock calls split over lines are matched. A release
+helper is scanned with the lock held on entry, so what
+`dispatch_lock_release` does before its `spin_unlock_irqrestore` is
+checked, callees included, and so is the tail of `dispatch_lock_take`
+after its acquire. A call resolves to the caller's own file first, else
+to every non-static definition and every `static inline` in a header; a
+macro or header function resolves in the `.c` file that uses it as well,
+so a header macro that calls a static of that file is followed. Every
+`uart_printf`, `uart_printf_unlocked`, `uart_vprintf`, `uart_puts`,
+`uart_puts_unlocked`, `uart_putc`, `shell_printf`, `shell_puts`,
+`shell_putc`, `shell_io_printf`, `shell_io_vprintf`, `shell_io_puts` or
+libc-style (`printf`, `puts`, `putchar`, `fprintf`, `fputs`, `fputc`,
+`vprintf`, `vfprintf`; the Lua stubs define them on the UART) call it
+reaches must be in `scripts/gpu-lock-print-allowlist.txt`, which gives each
+function its exact count of such calls and a reason that names an issue.
+One more call fails the check, and so does a count that is too high; the
+key is the function and its count, not the call site. `--list` prints
+every reachable call with the chain that reaches it.
+
+The check cannot see: calls through function pointers (ops tables such as
+`ops->rd32`, the per-operator `build_cbuf`/`launch_shape` callbacks, a
+callback passed on through a wrapper of `slm_gpu_call_locked`); the lock
+reached through a pointer (`spinlock_t *l = &g_gpu_dispatch_lock`); an
+object-like macro that expands to more than one token (`#define SAY
+uart_puts("x")`), a print name built by token pasting (`uart_##kind`), and
+the statement argument of a macro that takes and drops the lock in one
+body; a call whose name and `(` are on different lines (other than the lock
+calls and `slm_gpu_call_locked`); library code; Rust code; assembly. It
+reads every `#if` branch and every path, so dead code counts, and a
+release inside a nested block does not end the section (false
+positives). The script's docstring has the full definition;
+`scripts/tests/test-check-gpu-lock-print.sh` tests each case it catches
+and pins each listed blind spot.
 
 **At run time, with `LOCKDEP=ON`** (CMake `-DLOCKDEP=ON`, macro
 `CONFIG_LOCKDEP`). A debug option: on by default in test kernels
@@ -588,7 +609,12 @@ this hold, `total` the prints counted since boot. A hold through the
 try-lock dispatch path (sched-MLP, whose caller may have IRQs masked) is
 reported at the next blocking release, with the counts added up. Prints
 during a fault dump, direct `uart_putc` calls and shell sessions on other
-transports are not counted. Without `CONFIG_LOCKDEP` the hooks compile to
+transports are not counted, and neither is a print in the two windows
+where the lock is held but no owner is recorded: between the spinlock
+call and `lockdep_gpu_uart_acquired()` in `dispatch_lock_take`, and
+between `lockdep_gpu_uart_releasing()` and the unlock in
+`dispatch_lock_release` (the owner has to be cleared before the unlock).
+The static check covers both windows. Without `CONFIG_LOCKDEP` the hooks compile to
 nothing, so images behave and print exactly as before.
 `kernel/tests/test_lockdep_gpu_uart.c` takes the real lock through a
 test seam (`slm_gpu_dispatch_lock_test_run`) on every platform and checks

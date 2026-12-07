@@ -34,6 +34,15 @@
  *   - prints made during a fault dump (fault_dump.h) are not counted.
  *   Not seen at run time: direct uart_putc calls and shell sessions on
  *   other transports (telnet/ssh); the static check covers uart_putc.
+ *   Also not seen: a print in the two windows where the lock is held but
+ *   no owner is recorded, between spin_lock_irqsave() and
+ *   lockdep_gpu_uart_acquired() in dispatch_lock_take(), and between
+ *   lockdep_gpu_uart_releasing() and spin_unlock_irqrestore() in
+ *   dispatch_lock_release() (the same on the try-lock path). The owner
+ *   has to be cleared before the unlock, or a CPU that takes the lock
+ *   next could have its owner overwritten. The static check covers both
+ *   windows: it scans dispatch_lock_take() after its acquire and
+ *   dispatch_lock_release() before its release, callees included.
  *
  * Without CONFIG_LOCKDEP (production images) every function below is an
  * empty inline, the owner is never written and kprintf.c and

@@ -369,6 +369,350 @@ void finished(struct shell_io *io)
 C
 expect "shell_io_printf is a print call itself" 1 "shell_io_printf in finished"
 
+# Round 3 (#1365 L4): release helpers, attribute heads, macro helpers,
+# slm_gpu_call_locked argument forms, header context, extern "C".
+
+file a.c <<'C'
+static spinlock_t g_gpu_dispatch_lock;
+static void dispatch_lock_release(irq_flags_t irq)
+{
+    uart_puts("still held\n");
+    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    uart_puts("released\n");
+}
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    dispatch_lock_release(irq);
+    return 0;
+}
+C
+expect "print in the release helper before its unlock fails (only that one)" 1 \
+    "dispatch_lock_release: 1 print call\(s\)"
+
+file a.c <<'C'
+static spinlock_t g_gpu_dispatch_lock;
+static bool releasing(void) { uart_printf("note\n"); return false; }
+static void dispatch_lock_release(irq_flags_t irq)
+{
+    bool r = releasing();
+    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    (void)r;
+}
+C
+expect "print in a callee of the release helper, before the unlock, fails" 1 \
+    "uart_printf in releasing, reached under g_gpu_dispatch_lock via dispatch_lock_release \(lock section"
+
+file a.c <<'C'
+static void done(irq_flags_t f)
+{
+    uart_puts("bye\n");
+    dispatch_lock_release(f);
+}
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    done(irq);
+    uart_puts("after\n");
+    return 0;
+}
+C
+expect "a new release wrapper is scanned with the lock held on entry" 1 \
+    "a.c:3: uart_puts in done, reached under g_gpu_dispatch_lock via done \(lock section"
+
+file a.c <<'C'
+static void __attribute__((noinline)) noisy(void)
+{
+    uart_puts("x\n");
+}
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    noisy();
+    dispatch_lock_release(irq);
+    return 0;
+}
+C
+expect "a definition with __attribute__((..)) before its name is parsed" 1 \
+    "a.c:3: uart_puts in noisy"
+
+file a.c <<'C'
+#define MY_LOCK() spin_lock_irqsave(&g_gpu_dispatch_lock)
+#define MY_UNLOCK(f) spin_unlock_irqrestore(&g_gpu_dispatch_lock, (f))
+int run(void)
+{
+    irq_flags_t irq = MY_LOCK();
+    uart_puts("held\n");
+    MY_UNLOCK(irq);
+    uart_puts("free\n");
+    return 0;
+}
+C
+expect "a lock taken and dropped through function-like macros opens a section" 1 \
+    "run: 1 print call"
+
+file a.c <<'C'
+static int probe(void *a) { (void)a; uart_puts("x\n"); return 0; }
+int verb(void) { return slm_gpu_call_locked(&probe, NULL); }
+C
+expect "slm_gpu_call_locked(&fn, ..) roots fn" 1 "uart_puts in probe.*slm_gpu_call_locked callback"
+
+file a.c <<'C'
+static int probe(void *a) { (void)a; uart_puts("x\n"); return 0; }
+int verb(void) { return slm_gpu_call_locked((int (*)(void *))probe, NULL); }
+C
+expect "slm_gpu_call_locked((cast)fn, ..) roots fn" 1 "uart_puts in probe.*slm_gpu_call_locked callback"
+
+file a.c <<'C'
+int slm_gpu_call_locked(int (*fn)(void *), void *arg);
+static int fn(void *a) { (void)a; uart_puts("x\n"); return 0; }
+int other(void) { return fn(NULL); }
+C
+expect "a slm_gpu_call_locked declaration roots nothing" 0 -
+
+file trace.h <<'C'
+#define TRACE(x) trace_impl(x)
+C
+file a.c <<'C'
+static void trace_impl(int x) { (void)x; uart_puts("x\n"); }
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    TRACE(1);
+    dispatch_lock_release(irq);
+    return 0;
+}
+C
+expect "a header macro's call resolves to a static of the including .c" 1 \
+    "uart_puts in trace_impl.*TRACE -> trace_impl"
+
+file h.h <<'C'
+#ifdef __cplusplus
+extern "C" {
+#endif
+static inline int next(int v)
+{
+    uart_printf("x\n");
+    return v + 1;
+}
+#ifdef __cplusplus
+}
+#endif
+C
+file a.c <<'C'
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    int v = next(1);
+    dispatch_lock_release(irq);
+    return v;
+}
+C
+expect "a header inline inside extern \"C\" { } is parsed" 1 "h.h:6: uart_printf in next"
+
+file a.c <<'C'
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    dispatch_lock_release((uart_puts("x\n"), irq));
+    return 0;
+}
+C
+expect "a print in the release call's own arguments fails" 1 "a.c:4: uart_puts in run"
+
+file a.c <<'C'
+#define LOG uart_printf
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    LOG("x\n");
+    dispatch_lock_release(irq);
+    return 0;
+}
+C
+expect "an object-like alias of a print name is followed" 1 "uart_printf in LOG"
+
+file a.c <<'C'
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    printf("x\n");
+    dispatch_lock_release(irq);
+    return 0;
+}
+C
+expect "printf (Lua stubs) is a print call itself" 1 "a.c:4: printf in run"
+
+file a.c <<'C'
+#define SET(r, v) \
+    do { /* write, \
+            then read back */ \
+        wr((r), (v)); \
+    } while (0)
+static void noisy(void) { uart_puts("x\n"); }
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    noisy();
+    dispatch_lock_release(irq);
+    SET(1, 2);
+    return 0;
+}
+C
+expect "a backslash inside a comment in a #define doesn't hide later code" 1 "a.c:6: uart_puts in noisy"
+
+file a.c <<'C'
+static spinlock_t g_gpu_dispatch_lock;
+static bool maybe_take(irq_flags_t *out)
+{
+    irq_flags_t f = spin_lock_irqsave(&g_gpu_dispatch_lock);
+    if (ready()) {
+        *out = f;
+        return true;
+    }
+    spin_unlock_irqrestore(&g_gpu_dispatch_lock, f);
+    return false;
+}
+int run(void)
+{
+    irq_flags_t irq;
+    if (!maybe_take(&irq)) return -1;
+    uart_puts("x\n");
+    dispatch_lock_release(irq);
+    return 0;
+}
+C
+expect "an acquire helper held on some paths only: its caller becomes a release helper" 1 "a.c:16: uart_puts in run"
+
+# Stated blind spots (see "What it can't see"): pinned so a change shows.
+
+file a.c <<'C'
+int run(void)
+{
+    spinlock_t *l = &g_gpu_dispatch_lock;
+    irq_flags_t irq = spin_lock_irqsave(l);
+    uart_puts("x\n");
+    spin_unlock_irqrestore(l, irq);
+    return 0;
+}
+C
+expect "known blind spot: the lock through a pointer is not seen" 0 -
+
+file a.c <<'C'
+#define SAY uart_puts("x\n")
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    SAY;
+    dispatch_lock_release(irq);
+    return 0;
+}
+C
+expect "known blind spot: an object-like macro expanding to a print" 0 -
+
+file a.c <<'C'
+#define OUT(kind, s) uart_##kind(s)
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    OUT(puts, "x\n");
+    dispatch_lock_release(irq);
+    return 0;
+}
+C
+expect "known blind spot: a print name built by token pasting" 0 -
+
+file a.c <<'C'
+#define WITH_LOCK(stmt) do { irq_flags_t f_ = dispatch_lock_take(); stmt; \
+    dispatch_lock_release(f_); } while (0)
+int run(void)
+{
+    WITH_LOCK(uart_puts("x\n"));
+    return 0;
+}
+C
+expect "known blind spot: the statement argument of a take-and-drop macro" 0 -
+
+file a.c <<'C'
+static int probe(void *a) { (void)a; uart_puts("x\n"); return 0; }
+static int call(int (*fn)(void *), void *a) { return slm_gpu_call_locked(fn, a); }
+int verb(void) { return call(probe, NULL); }
+C
+expect "known blind spot: a callback passed through a wrapper of slm_gpu_call_locked" 0 -
+
+file a.c <<'C'
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    uart_puts
+        ("x\n");
+    dispatch_lock_release(irq);
+    return 0;
+}
+C
+expect "known blind spot: a call whose name and ( are on different lines" 0 -
+
+file a.c <<'C'
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    lib_helper();
+    dispatch_lock_release(irq);
+    return 0;
+}
+C
+mkdir -p "$WORK/case/lib"
+cat > "$WORK/case/lib/third_party.c" <<'C'
+void lib_helper(void) { uart_puts("x\n"); }
+C
+expect "known blind spot: kernel/lib/ is not read" 0 -
+
+file a.c <<'C'
+/* Caller holds g_gpu_dispatch_lock. */
+void step_held(void) { uart_puts("x\n"); }
+C
+expect "known blind spot: a 'caller holds the lock' function no section reaches" 0 -
+
+file a.c <<'C'
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    if (0) {
+        uart_puts("never\n");
+    }
+    dispatch_lock_release(irq);
+    return 0;
+}
+C
+expect "known false positive: a dead branch under the lock counts" 1 "a.c:5: uart_puts in run"
+
+file a.c <<'C'
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    {
+        dispatch_lock_release(irq);
+    }
+    uart_puts("x\n");
+    return 0;
+}
+C
+expect "known false positive: a release in a nested block doesn't end the section" 1 "a.c:7: uart_puts in run"
+
+file a.c <<'C'
+#if 0
+static void off(void) { uart_puts("x\n"); }
+#endif
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    off();
+    dispatch_lock_release(irq);
+    return 0;
+}
+C
+expect "known false positive: code in a compiled-out #if branch counts" 1 "uart_puts in off"
+
 # Allowlist behaviour.
 two_prints() {
     file a.c <<'C'
