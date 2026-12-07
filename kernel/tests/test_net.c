@@ -1197,6 +1197,13 @@ static void test_net_init_live(void)
     bool leased = info.dhcp_status == NET_DHCP_BOUND && info.ip_addr != 0;
     TEST_ASSERT_MESSAGE(info.ip_addr == fallback || leased,
         "primary interface holds neither its configured address nor a DHCP lease");
+    /* No address at all is acceptable only while DHCP is still asking
+     * for one; otherwise 0.0.0.0 == 0.0.0.0 would pass with nothing
+     * configured. */
+    if (info.ip_addr == 0) {
+        TEST_ASSERT_MESSAGE(info.dhcp_status == NET_DHCP_PENDING,
+            "primary interface has no address and no DHCP request in progress");
+    }
 #if defined(PLATFORM_QEMU_VIRT) || defined(PLATFORM_X86_64)
     /* QEMU user-mode networking: one NIC, 10.0.2.15 static and leased. */
     TEST_ASSERT_EQUAL_HEX32(net_ip4_addr(10, 0, 2, 15), info.ip_addr);

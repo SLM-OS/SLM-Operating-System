@@ -2187,7 +2187,8 @@ int net_set_static_ip_if(int idx, uint32_t ip_addr, uint32_t netmask, uint32_t g
      * placeholder: 10.0.2.15 for the first interface (so QEMU passed),
      * 0.0.0.0 for any other, so on jetson-nano-2 a DHCP timeout on usb0
      * after `ifconfig usb0 <addr>` dropped the address. Clearing the
-     * address (0) keeps the placeholder. */
+     * address (0) keeps the last configured fallback. Re-attaching the
+     * interface (`net restart`) resets it to the placeholder. */
     if (ip_addr != 0) {
         s->static_ip_fallback = ip_addr;
         s->static_nm_fallback = netmask;

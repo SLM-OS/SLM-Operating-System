@@ -106,7 +106,8 @@ Behavior:
   <addr>`), else the attach-time placeholder in the interface table
   (eth0/usb0, below) (#1385; before, a set address was not kept as the
   fallback, so usb0 fell back to 0.0.0.0). `net_get_static_fallback_if()`
-  reads it.
+  reads it. The fallback lasts until the interface is re-attached:
+  `net restart` resets it to the placeholder.
 - Status: `struct net_info.dhcp_status` reports DISABLED, PENDING,
   BOUND, or FAILED. `ifconfig` prints this as `DHCP(bound)` etc.
 
