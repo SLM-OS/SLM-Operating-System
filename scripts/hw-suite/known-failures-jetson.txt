@@ -44,7 +44,6 @@ test_net_dhcp_fallback	#1385
 test_net_dhcp_fallback_while_link_down	#1386
 test_net_driver_registered	#1340
 test_net_init_live	#1384
-test_net_shutdown_clears_in_tree_listeners	#1383
 test_slm_gpu_run_mnist_returns_negative_off_jetson	#1271
 test_slm_gpu_set_mnist_input_fill_returns_negative_off_jetson	#1271
 test_slm_gpu_set_mnist_input_returns_negative_off_jetson	#1271
