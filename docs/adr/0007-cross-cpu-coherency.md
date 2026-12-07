@@ -113,3 +113,12 @@ Evidence: `coherency-3.md`, `critic-3-C1.md` and `critic-3-C2.md` on
   10627 and 9831. `bench smp` always completed.
 - Boots: Pi 5 rebased removal 10/10 and 22 test-kernel boots (10 rebased,
   12 pre-rebase; integration 16/16 each); Jetson as above.
+
+## Amendment, 2026-12-07
+
+The context-switch figures above timed a `schedule()` call that returned
+without switching (#1394, fixed in #1417). The NC removal's improvement
+holds for that scheduler path, not for switch cost. Real per-switch cost,
+measured with the corrected bench verb on 2026-12-06: 162 ns on Jetson
+(jetson-nano-1, UEFI-direct, 1728 MHz), 236 ns on Pi 5 (pi-5-2). See
+[`docs/perf/context-switch.md`](../perf/context-switch.md).
