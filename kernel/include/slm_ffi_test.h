@@ -82,4 +82,9 @@ void gpu_consumer_test_force(int consumer, bool enabled);
  * dispatch lock from fn deadlocks. */
 int slm_gpu_dispatch_lock_test_run(int (*fn)(void *), void *arg, bool keep);
 
+/* End of a boot-test run: flush any kept LOCKDEP record and print
+ * "LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=T reports=R".
+ * Nothing without CONFIG_LOCKDEP. */
+void slm_gpu_dispatch_lock_lockdep_summary(void);
+
 #endif /* SLM_FFI_TEST_H */

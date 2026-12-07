@@ -724,6 +724,21 @@ int slm_gpu_dispatch_lock_test_run(int (*fn)(void *), void *arg, bool keep)
     return rc;
 }
 
+/* Test harness, at the end of a boot-test run (slm_ffi_test.h): with
+ * LOCKDEP, report what the run counted, so a capture shows the total
+ * even when it is zero. A try-lock hold's record waits for a blocking
+ * release, so take and release the lock once first: anything kept is
+ * reported now. Without CONFIG_LOCKDEP it does nothing. */
+void slm_gpu_dispatch_lock_lockdep_summary(void)
+{
+#ifdef CONFIG_LOCKDEP
+    irq_flags_t irq = dispatch_lock_take();
+    dispatch_lock_release(irq);
+    uart_printf("LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=%u reports=%u\n",
+                (unsigned)lockdep_gpu_uart_total(), (unsigned)lockdep_gpu_uart_reports());
+#endif
+}
+
 #ifdef PLATFORM_JETSON_ORIN_NANO
 /* Per-kind dispatch lock — serialises every `slm_gpu_*` entry
  * point (run / set_input / set_input_fill / run_with_input and

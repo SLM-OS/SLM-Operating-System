@@ -9,43 +9,64 @@ this check covers every function the lock's holder can reach.
 
 What it does
 ------------
-1. Reads every .c and .h file under the given roots (default: kernel/).
-   Comments and string literals are blanked first.
+1. Reads every .c and .h file under the given roots (default: kernel/),
+   except kernel/lib/ and the three generated tables named below.
+   Comments and string literals are blanked first. A lock call
+   (spin_lock[_irqsave] / spin_trylock / spin_unlock[_irqrestore] on
+   &g_gpu_dispatch_lock) or a "slm_gpu_call_locked(<fn>," that is split
+   over several lines is joined onto its first line, so it is matched
+   like a one-line call and later line numbers do not move.
 2. Finds every function definition (a name followed by a parameter list
    and a body at brace depth 0) and every function-like #define, and the
    calls each one makes (an identifier followed by "("). A function-like
    macro is a node like a function, so INFO()/WARN()/ERROR() lead to
    uart_printf.
 3. Roots (code that runs with the lock held):
-   - lock sections: the lines of a function between an acquire
-     (spin_lock[_irqsave] / spin_trylock on &g_gpu_dispatch_lock, or a
-     dispatch_lock_acquire / dispatch_lock_take call) and the matching
-     release (dispatch_lock_release, or spin_unlock[_irqrestore] on
-     &g_gpu_dispatch_lock). A release at a
-     deeper brace depth than its acquire is an early-exit branch and does
-     not end the section;
+   - lock sections: the lines of a function between an acquire and the
+     matching release. An acquire is spin_lock[_irqsave] / spin_trylock
+     on &g_gpu_dispatch_lock, or a call to an acquire helper; a release
+     is spin_unlock[_irqrestore] on &g_gpu_dispatch_lock, or a call to a
+     release helper. Helpers: dispatch_lock_acquire, dispatch_lock_take
+     and dispatch_lock_release by name, plus any function found to return
+     with the lock still held (an acquire helper) or to release it without
+     taking it (a release helper), repeated so wrappers of wrappers are
+     found. A release at a deeper brace depth than its acquire is an
+     early-exit branch and does not end the section;
    - every function whose name ends in _locked_cb;
    - every function passed as the first argument of slm_gpu_call_locked.
 4. Walks the call graph from the roots and reports each print call
    reachable from them: uart_printf, uart_printf_unlocked, uart_vprintf,
    uart_puts, uart_puts_unlocked, uart_putc, shell_printf, shell_puts,
-   shell_putc. The walk stops at those (it does not descend into the
+   shell_putc, shell_io_printf, shell_io_vprintf, shell_io_puts. The walk
+   stops at those (it does not descend into the
    print implementation) and at the functions in STOP.
 5. Each function that contains reachable print calls must be in
    ALLOWLIST with exactly that many call sites; a new function, or one
    more call in an allowlisted function, fails the check, and so does an
-   allowlist entry that is now too high (lower it, or drop it).
+   allowlist entry that is now too high (lower it, or drop it). The key
+   is the function and its count, not the call site: replacing one print
+   in a listed function with another (a failure-path line with a
+   success-path one) keeps the count and passes.
 
 Name resolution: a call resolves to the definition in the same file if
 there is one (a static shadows), else to every non-static definition of
-that name in the tree. Several non-static definitions (one per platform)
-are all followed.
+that name in the tree and every static one in a header (static inline
+helpers; any header, whether or not the caller includes it). Several
+definitions (one per platform) are all followed.
 
 What it can't see (each is a false negative unless noted)
 ---------------------------------------------------------
 - kernel/lib/ (wolfSSL, wolfSSH, FatFs, lwIP: third-party, no lock
-  sections) and generated *weights* tables are not read, so a print
-  inside a library function called under the lock is not seen.
+  sections) and the generated scheduler weight tables
+  kernel/sched/ai/ai_weights_{mlp,mlp_real,ppo}.c (data only, ~3 MB
+  each) are not read, so a print inside a library function called under
+  the lock is not seen. Every other file with "weights" in its name
+  (oplib_weights_pool.c, ai_weights_stub.c, ...) is read.
+- A call whose name and "(" are on different lines, other than the lock
+  calls and slm_gpu_call_locked above.
+- An acquire helper that returns with the lock held on some paths only
+  (like dispatch_lock_acquire) is found only if it is named in
+  NAMED_ACQUIRE.
 - Calls through function pointers (ops tables, callbacks), other than the
   first argument of slm_gpu_call_locked. Shell output goes through
   struct shell_io's write pointer, which is why shell_printf/puts/putc are
@@ -81,6 +102,7 @@ PRINTS = frozenset((
     "uart_printf", "uart_printf_unlocked", "uart_vprintf",
     "uart_puts", "uart_puts_unlocked", "uart_putc",
     "shell_printf", "shell_puts", "shell_putc",
+    "shell_io_printf", "shell_io_vprintf", "shell_io_puts",
 ))
 
 # The walk does not descend into these.
@@ -103,14 +125,19 @@ DEFINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)\(")
 PREPROC = re.compile(r"^[ \t]*#")
 HEAD = re.compile(r"([A-Za-z_]\w*)\s*\(([^;{}]*)\)\s*"
                   r"(?:__attribute__\s*\(\((?:[^()]|\([^()]*\))*\)\)\s*)*$")
-LOCK_ACQUIRE = re.compile(
-    r"\bspin_lock(?:_irqsave)?\s*\(\s*&\s*g_gpu_dispatch_lock\b"
-    r"|\bspin_trylock\s*\(\s*&\s*g_gpu_dispatch_lock\b"
-    r"|\bdispatch_lock_(?:acquire|take)\s*\(")
-LOCK_RELEASE = re.compile(
-    r"\bspin_unlock(?:_irqrestore)?\s*\(\s*&\s*g_gpu_dispatch_lock\b"
-    r"|\bdispatch_lock_release\s*\(")
+# The spinlock calls on the lock itself. \s also matches a newline, and
+# join_multiline() puts a match that spans lines onto one line.
+BASE_ACQUIRE = (r"\bspin_(?:lock(?:_irqsave)?|trylock)\s*\(\s*&\s*"
+                r"g_gpu_dispatch_lock\b")
+BASE_RELEASE = r"\bspin_unlock(?:_irqrestore)?\s*\(\s*&\s*g_gpu_dispatch_lock\b"
 CALL_LOCKED_ARG = re.compile(r"\bslm_gpu_call_locked\s*\(\s*([A-Za-z_]\w*)\s*,")
+# Helpers in slm_ffi.c that take or drop the lock for their caller.
+# find_helpers() also finds any other function that does, but these are
+# named: dispatch_lock_acquire returns with the lock held on one path only,
+# which the detection does not see, and the host tests use the names
+# without defining them.
+NAMED_ACQUIRE = frozenset(("dispatch_lock_acquire", "dispatch_lock_take"))
+NAMED_RELEASE = frozenset(("dispatch_lock_release",))
 
 
 def strip_noise(text):
@@ -123,7 +150,7 @@ def strip_noise(text):
 
 class Func:
     __slots__ = ("name", "path", "line", "static", "calls", "prints",
-                 "sections", "is_macro")
+                 "sections", "is_macro", "segs")
 
     def __init__(self, name, path, line, static, is_macro=False):
         self.name = name
@@ -134,6 +161,7 @@ class Func:
         self.calls = []      # (line, callee)
         self.prints = []     # (line, print function)
         self.sections = []   # (line, callee) called while the lock is held
+        self.segs = []       # (line, brace depth, text) of the body
 
 
 def parse_macros(path, lines):
@@ -175,24 +203,32 @@ def parse_macros(path, lines):
 def record_call(func, line, callee, held):
     if callee in KEYWORDS or callee == func.name and func.is_macro:
         return
-    if callee in PRINTS:
-        func.prints.append((line, callee))
-        if held:
-            func.sections.append((line, callee))
-        return
-    func.calls.append((line, callee))
     if held:
         func.sections.append((line, callee))
+        return
+    if callee in PRINTS:
+        func.prints.append((line, callee))
+    else:
+        func.calls.append((line, callee))
+
+
+def join_multiline(text):
+    """Put each lock call and slm_gpu_call_locked(<fn>, that is split over
+    lines onto its first line, moving the newlines after it, so line
+    numbers below stay the same."""
+    def join(m):
+        return re.sub(r"\s*\n\s*", "", m[0]) + "\n" * m[0].count("\n")
+    pattern = "|".join((BASE_ACQUIRE, BASE_RELEASE, CALL_LOCKED_ARG.pattern))
+    return re.sub(pattern, join, text)
 
 
 def parse_file(path):
-    text = strip_noise(Path(path).read_text(errors="replace"))
+    text = join_multiline(strip_noise(Path(path).read_text(errors="replace")))
     lines = text.split("\n")
     funcs = parse_macros(path, lines)
     roots_by_arg = []
     depth = 0
     current = None
-    held_at = None          # brace depth of the acquire, or None
     pending = []            # text since the last ';', '{' or '}' at depth 0
     for number, line in enumerate(lines, 1):
         for c in CALL_LOCKED_ARG.finditer(line):
@@ -208,7 +244,6 @@ def parse_file(path):
                         static = bool(re.search(r"\bstatic\b", before))
                         current = Func(m[1], path, number, static)
                         funcs.append(current)
-                        held_at = None
                 pending = []
                 depth += 1
                 continue
@@ -216,7 +251,6 @@ def parse_file(path):
                 depth -= 1
                 if current is not None and depth == 0:
                     current = None
-                    held_at = None
                 pending = []
                 continue
             if current is None:
@@ -226,31 +260,89 @@ def parse_file(path):
                     else:
                         pending.append(seg)
                 continue
-            # Inside a function body: calls, and lock state.
-            acquire = LOCK_ACQUIRE.search(seg)
-            release = LOCK_RELEASE.search(seg)
-            for c in IDENT_CALL.finditer(seg):
-                held = held_at is not None
-                if acquire and c.start() >= acquire.start():
-                    held = True
-                if release and held_at is not None and c.start() >= release.start() \
-                        and depth <= held_at:
-                    held = False
-                if c[1] in ("dispatch_lock_acquire", "dispatch_lock_take",
-                            "dispatch_lock_release"):
-                    held = False
-                record_call(current, number, c[1], held)
-            if acquire and held_at is None:
-                held_at = depth
-            if release and held_at is not None and depth <= held_at:
-                held_at = None
+            current.segs.append((number, depth, seg))
     return funcs, roots_by_arg
 
 
+def scan_body(func, acquire, release, helpers, record):
+    """Walk a function body in source order with the lock state. Returns
+    (held at the end, released without holding). With record, file each
+    call as made with or without the lock held."""
+    held_at = None          # brace depth of the acquire, or None
+    stray_release = False
+    for number, depth, seg in func.segs:
+        a = acquire.search(seg)
+        r = release.search(seg)
+        if record:
+            for c in IDENT_CALL.finditer(seg):
+                held = held_at is not None
+                if a and c.start() >= a.start():
+                    held = True
+                if r and held_at is not None and c.start() >= r.start() \
+                        and depth <= held_at:
+                    held = False
+                if c[1] in helpers:
+                    held = False
+                record_call(func, number, c[1], held)
+        if r and held_at is None and not a:
+            stray_release = True
+        if a and held_at is None:
+            held_at = depth
+        if r and held_at is not None and depth <= held_at:
+            held_at = None
+    return held_at is not None, stray_release
+
+
+def compile_lock_patterns(acquire_helpers, release_helpers):
+    def alt(base, names):
+        if not names:
+            return re.compile(base)
+        return re.compile(base + r"|\b(?:" + "|".join(sorted(names)) + r")\s*\(")
+    return alt(BASE_ACQUIRE, acquire_helpers), alt(BASE_RELEASE, release_helpers)
+
+
+def find_helpers(funcs):
+    """A function that returns with the lock still held is an acquire
+    helper (dispatch_lock_take); one that releases a lock it did not take
+    is a release helper (dispatch_lock_release). Calls to either open or
+    close a section in their caller. Repeated so a wrapper of a helper is
+    found too."""
+    acq, rel = set(NAMED_ACQUIRE), set(NAMED_RELEASE)
+    for _ in range(8):
+        acquire, release = compile_lock_patterns(acq, rel)
+        new_acq, new_rel = set(acq), set(rel)
+        for f in funcs:
+            if f.is_macro or f.name in acq or f.name in rel:
+                continue
+            held_end, stray = scan_body(f, acquire, release, (), False)
+            if held_end:
+                new_acq.add(f.name)
+            if stray:
+                new_rel.add(f.name)
+        if (new_acq, new_rel) == (acq, rel):
+            break
+        acq, rel = new_acq, new_rel
+    return acq, rel
+
+
+def mark_sections(funcs):
+    acq, rel = find_helpers(funcs)
+    acquire, release = compile_lock_patterns(acq, rel)
+    helpers = acq | rel
+    for f in funcs:
+        if not f.is_macro:
+            scan_body(f, acquire, release, helpers, True)
+    return acq, rel
+
+
+# Generated weight tables (data only, ~3 MB each); see skipped().
+GENERATED = re.compile(r"^ai_weights_(?:mlp|mlp_real|ppo)\.c$")
+
+
 def skipped(rel):
-    """Third-party libraries and generated weight tables: no lock sections,
-    and they are most of the bytes in the tree."""
-    return rel.parts[:1] == ("lib",) or "weights" in rel.name
+    """Third-party libraries and the generated scheduler weight tables: no
+    lock sections, and they are most of the bytes in the tree."""
+    return rel.parts[:1] == ("lib",) or bool(GENERATED.match(rel.name))
 
 
 def build(roots):
@@ -265,6 +357,7 @@ def build(roots):
             f, args = parse_file(p)
             funcs.extend(f)
             call_locked_args.extend(args)
+    mark_sections(funcs)
     by_name = {}
     for f in funcs:
         by_name.setdefault(f.name, []).append(f)
@@ -272,11 +365,14 @@ def build(roots):
 
 
 def resolve(by_name, caller, callee):
+    """The definition in the caller's file if there is one; else every
+    non-static definition, and every static one in a header (a static
+    inline helper is defined in each file that includes its header)."""
     defs = by_name.get(callee, ())
     same = [d for d in defs if d.path == caller.path]
     if same:
         return same
-    return [d for d in defs if not d.static]
+    return [d for d in defs if not d.static or Path(d.path).suffix == ".h"]
 
 
 def reachable(funcs, by_name, call_locked_args):

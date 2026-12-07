@@ -40,7 +40,10 @@ static int quiet_cb(void *arg)
     return 7;
 }
 
-/* Two prints under the lock: the first one is the recorded site. */
+/* Two prints under the lock: the first one is the recorded site.
+ * Deliberate: these lines go out under the real g_gpu_dispatch_lock with
+ * IRQs masked (a few ms each at 115200 baud on hardware). That is what
+ * the check has to see, so don't move them out of the callback. */
 static int seed_print_cb(void *arg)
 {
     (void)arg;

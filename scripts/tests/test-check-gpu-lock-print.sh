@@ -231,6 +231,144 @@ int run(void)
 C
 expect "print in a function the lock never reaches passes" 0 -
 
+file a.c <<'C'
+#include "helpers.h"
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    int v = is_ready(1);
+    dispatch_lock_release(irq);
+    return v;
+}
+C
+file helpers.h <<'C'
+static inline int is_ready(int x)
+{
+    if (!x) {
+        uart_puts("not ready\n");
+    }
+    return x;
+}
+C
+expect "print in a static inline header function called under the lock fails" 1 \
+    "helpers.h:4: uart_puts in is_ready"
+
+file a.c <<'C'
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    int v = is_ready(1);
+    dispatch_lock_release(irq);
+    return v;
+}
+C
+file helpers.h <<'C'
+static inline int is_ready(int x) { noisy(); return x; }
+C
+file noisy.c <<'C'
+void noisy(void) { uart_printf("reached through a header inline\n"); }
+C
+expect "print reached only through a static inline header function fails" 1 \
+    "noisy.c:1: uart_printf in noisy, .* -> is_ready -> noisy"
+
+file a.c <<'C'
+void finished(void)
+{
+    irq_flags_t irq = spin_lock_irqsave(
+        &g_gpu_dispatch_lock);
+    uart_puts("split acquire\n");
+    spin_unlock_irqrestore(
+        &g_gpu_dispatch_lock, irq);
+    uart_puts("after the split release\n");
+}
+C
+expect "acquire and release split over lines are matched, line numbers kept" 1 \
+    "a.c:5: uart_puts in finished.*lock section"
+file a.c <<'C'
+void finished(void)
+{
+    irq_flags_t irq = spin_lock_irqsave(
+        &g_gpu_dispatch_lock);
+    spin_unlock_irqrestore(
+        &g_gpu_dispatch_lock, irq);
+    uart_puts("after the split release\n");
+}
+C
+expect "print after a release split over lines passes" 0 -
+
+file a.c <<'C'
+static int my_probe(void *a) { (void)a; uart_puts("probe\n"); return 0; }
+static void my_verb(void) { (void)slm_gpu_call_locked(
+        my_probe, NULL); }
+C
+expect "slm_gpu_call_locked callback on the next line is a root" 1 \
+    "uart_puts in my_probe.*slm_gpu_call_locked callback"
+
+file a.c <<'C'
+static spinlock_t g_gpu_dispatch_lock;
+static irq_flags_t my_lock(void) { return spin_lock_irqsave(&g_gpu_dispatch_lock); }
+static void my_unlock(irq_flags_t f) { spin_unlock_irqrestore(&g_gpu_dispatch_lock, f); }
+void finished(void)
+{
+    irq_flags_t irq = my_lock();
+    uart_puts("under a wrapper\n");
+    my_unlock(irq);
+    uart_puts("after the wrapper release\n");
+}
+C
+expect "a new take/release wrapper of the lock is found and opens a section" 1 \
+    "a.c:7: uart_puts in finished.*lock section"
+file a.c <<'C'
+static spinlock_t g_gpu_dispatch_lock;
+static irq_flags_t my_lock(void) { return spin_lock_irqsave(&g_gpu_dispatch_lock); }
+static void my_unlock(irq_flags_t f) { spin_unlock_irqrestore(&g_gpu_dispatch_lock, f); }
+void finished(void)
+{
+    irq_flags_t irq = my_lock();
+    my_unlock(irq);
+    uart_puts("after the wrapper release\n");
+}
+C
+expect "print after a wrapper release passes" 0 -
+
+file a.c <<'C'
+int stage(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    int rc = pool_stage();
+    dispatch_lock_release(irq);
+    return rc;
+}
+C
+file oplib_weights_pool.c <<'C'
+int pool_stage(void) { uart_printf("staging\n"); return 0; }
+C
+expect "a hand-written file with 'weights' in its name is read" 1 "uart_printf in pool_stage"
+
+file a.c <<'C'
+int stage(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    int rc = table_lookup();
+    dispatch_lock_release(irq);
+    return rc;
+}
+C
+file ai_weights_mlp.c <<'C'
+int table_lookup(void) { uart_printf("generated table, not read\n"); return 0; }
+C
+expect "the generated ai_weights_{mlp,mlp_real,ppo}.c tables are not read (stated)" 0 -
+
+file a.c <<'C'
+void finished(struct shell_io *io)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    shell_io_printf(io, "x\n");
+    dispatch_lock_release(irq);
+}
+C
+expect "shell_io_printf is a print call itself" 1 "shell_io_printf in finished"
+
 # Allowlist behaviour.
 two_prints() {
     file a.c <<'C'

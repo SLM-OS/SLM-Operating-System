@@ -25,7 +25,12 @@
  *                site=0xADDR "text"
  *     (one line, shown wrapped here). The try-lock dispatch path, whose
  *     caller may have IRQs masked, leaves its record in place, and the
- *     next blocking release prints it with the counts added up.
+ *     next blocking release prints it with the counts added up. The
+ *     test harness forces such a release at the end of a boot-test run
+ *     and prints "LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=T
+ *     reports=R" (slm_gpu_dispatch_lock_lockdep_summary);
+ *   - one shell write counts as one print, so a shell_printf that the
+ *     shell layer writes in several pieces counts more than once;
  *   - prints made during a fault dump (fault_dump.h) are not counted.
  *   Not seen at run time: direct uart_putc calls and shell sessions on
  *   other transports (telnet/ssh); the static check covers uart_putc.

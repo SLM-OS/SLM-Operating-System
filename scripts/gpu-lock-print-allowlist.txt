@@ -8,6 +8,11 @@
 # the lock). `python3 scripts/check-gpu-lock-print.py --list` shows every
 # site and the call chain that reaches it.
 #
+# Entries are keyed by function and count, not by call site: swapping one
+# print in a listed function for another (a failure-path line for a
+# success-path one) keeps the count and passes, so review a diff that
+# touches a listed function's prints by hand.
+#
 # "gated" means the line prints only with `gpu debug on`
 # (ga10b_dispatch_verbose): the root CLAUDE.md rule bans unconditional
 # lines, so these stay, but they still run under the lock.
