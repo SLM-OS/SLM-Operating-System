@@ -362,6 +362,7 @@ int test_suite_admin_telemetry(void);
 
 /* Telemetry feed pub/sub event counter tests (admin & telemetry, M4) */
 int test_suite_telemetry_feed(void);
+int test_suite_rtlock(void);   /* test_rtlock.c: Rust RtLock, net_pump path + priority (#1104) */
 
 /* Model engine registry + .meta parser tests (admin & telemetry, M5) */
 int test_suite_model_engine(void);

@@ -357,6 +357,10 @@ impl Session {
     /// Reset KV cache and counters for a fresh conversation, keeping
     /// the loaded model and sampler config. Transitions any state
     /// other than [`SessionState::Closed`] back to [`SessionState::Open`].
+    ///
+    /// Runs under the session table lock with IRQs masked (`slm reset`,
+    /// #1104), so it must not allocate or free: field stores,
+    /// `KvCache::clear` (sets `len`) and `Vec<u32>::clear`.
     pub fn reset(&mut self) {
         self.kv.clear();
         if let Some(p) = self.gpu.as_mut() {
@@ -611,9 +615,9 @@ fn slot_is(slot: &Slot, seq: u64) -> bool {
 /// and `rust_slm_stop` must work with IRQs masked (the #1093 rule that
 /// `test_runner_parks_without_a_lock` pins), so a holder must not be
 /// preemptible. Every section only moves sessions in or out of their
-/// slots, copies a snapshot or bumps an `Arc` count: nothing is freed or
-/// allocated under it (displaced values are dropped after the guard), and
-/// a reset runs on a checked-out session, outside the lock.
+/// slots, copies a snapshot, bumps an `Arc` count or runs a
+/// [`Session::reset`] (stores and `Vec<u32>::clear`): nothing is freed or
+/// allocated under it (displaced values are dropped after the guard).
 static SESSION_LOCK: RtLock = RtLock::new("slm::session");
 /// Next [`Session::open_seq`]. Starts at 1: 0 means "no session".
 static NEXT_OPEN_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -669,8 +673,8 @@ pub fn remove_seq(index: usize, seq: u64) -> Result<Session, SlotError> {
 
 /// Run a closure against the session at `index` while the table lock
 /// is held, with IRQs masked: the closure must be short, must not
-/// allocate or free, and must not re-enter the table (a reset does all
-/// three; `rust_slm_session_reset_seq` checks the session out instead).
+/// allocate or free, and must not re-enter the table ([`Session::reset`]
+/// qualifies: it only stores and clears `Vec<u32>`s).
 /// Fails with [`SlotError::Busy`] while a prompt holds the session.
 pub fn try_with_session<R, F>(index: usize, f: F) -> Result<R, SlotError>
 where
@@ -1150,12 +1154,11 @@ mod tests {
         assert_eq!(request_stop(SLM_MAX_SESSIONS), Err(SlotError::Empty));
     }
 
-    /// #1104: the session lock masks IRQs, so `slm reset` checks the session
-    /// out and resets it outside the lock: busy while a prompt runs, the
-    /// counters cleared and the slot back to idle afterwards, and the lock
-    /// never held across the reset.
+    /// #1104: `slm reset` (the FFI) keeps its pre-migration behaviour under
+    /// the now IRQ-saving table lock: busy while a prompt runs, counters
+    /// cleared and the slot idle afterwards, the lock released.
     #[test]
-    fn ffi_reset_runs_on_a_checked_out_session() {
+    fn ffi_reset_under_the_table_lock() {
         let _serial = TestSerialGuard::new();
         reset_registry();
         reset_for_tests();

@@ -193,6 +193,14 @@ int slm_task_set_deadline(uint32_t task_id, uint64_t deadline_ns);
 uint32_t slm_task_current(void);
 
 /*
+ * The current task's ID, or UINT32_MAX if this CPU has no current task
+ * (its scheduler has not started). Unlike slm_task_current(), 0 here
+ * always means the idle task. Rust lockdep (runtime/src/sync.rs) uses it
+ * to skip only early boot (#1104).
+ */
+uint32_t slm_task_current_or_none(void);
+
+/*
  * ==========================================================================
  * IPC - Message Queues
  * ==========================================================================

@@ -6451,6 +6451,33 @@ pub unsafe extern "C" fn rust_slm_test_script(ids: *const u32, n: usize, looping
     if slm::decoder::test_script_set(slice, looping != 0) { 0 } else { -1 }
 }
 
+/// Test-only (kernel test `test_rtlock_high_waiter_low_holder_same_cpu`,
+/// #1104): take the test lock class `sync::kernel_test_contended` with
+/// [`sync::RtLock::lock_yielding`], run `cb(arg)` while holding it, release.
+/// Returns how many 1 ms sleeps the acquisition took.
+#[no_mangle]
+pub extern "C" fn rust_rtlock_test_hold(
+    cb: Option<unsafe extern "C" fn(*mut core::ffi::c_void)>,
+    arg: *mut core::ffi::c_void,
+) -> u32 {
+    static CONTENDED: sync::RtLock = sync::RtLock::new("sync::kernel_test_contended");
+    let (guard, sleeps) = CONTENDED.lock_yielding_counted();
+    if let Some(cb) = cb {
+        // SAFETY: the kernel test passes a valid callback and its argument.
+        unsafe { cb(arg) };
+    }
+    drop(guard);
+    sleeps
+}
+
+/// `LOCKDEP: rust` lines printed since boot (lockdep kernels; the kernel
+/// test `test_rtlock_netpump_path_irqs_masked` checks it does not move).
+#[no_mangle]
+#[cfg(feature = "lockdep")]
+pub extern "C" fn rust_lockdep_report_count() -> u32 {
+    sync::lockdep::report_count()
+}
+
 /// Test-only: GPU-tier op count seen by the last scripted forward step.
 #[no_mangle]
 #[cfg(feature = "slm")]
@@ -6956,14 +6983,10 @@ pub extern "C" fn rust_slm_session_reset(session_id: u32) -> i32 {
 #[no_mangle]
 #[cfg(feature = "slm")]
 pub extern "C" fn rust_slm_session_reset_seq(session_id: u32, seq: u64) -> i32 {
-    // Checked out, not reset under the table lock: the session lock masks
-    // IRQs (#1104) and a reset clears the KV cache and may touch the GPU
-    // program. A prompt that arrives meanwhile is told the session is busy.
-    match slm::session::checkout_seq(session_id as usize, seq) {
-        Ok(mut lease) => {
-            lease.reset();
-            0
-        }
+    // Under the session table lock, which masks IRQs (#1104): a reset only
+    // stores to fields and clears Vec<u32>s (no allocation, no free).
+    match slm::session::try_with_session_seq(session_id as usize, seq, |s| s.reset()) {
+        Ok(()) => 0,
         Err(slm::session::SlotError::Busy) => SLM_ERR_BUSY,
         Err(slm::session::SlotError::Empty) => -1,
     }

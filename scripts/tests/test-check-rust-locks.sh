@@ -64,12 +64,95 @@ expect "LOCK-named AtomicBool static fails" 1 "\(lock-static\) in static TABLE_L
 static TABLE_LOCK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 RS
 
-expect "spin crate mutex fails" 1 "\(extern-lock\) in <module>" <<'RS'
+expect "spin crate mutex fails" 1 "\(extern-lock\) in static M" <<'RS'
 static M: spin::Mutex<u32> = spin::Mutex::new(0);
 RS
 
 expect "other .lock() fails" 1 "\(lock-call\) in Foo::bar" <<'RS'
 impl Foo { fn bar(&self) { let _g = self.m.lock(); } }
+RS
+
+# Round-2 shapes (#1104 review): rustfmt splits calls over lines, flags are
+# not always bools or named *LOCK*, and a busy wait can be built from any
+# try-lock, RtLock's included.
+expect "rustfmt multi-line CAS on a non-LOCK static fails" 1 "m.rs:4: plain spin lock \(tas-acquire\) in f" <<'RS'
+static BUSY: AtomicBool = AtomicBool::new(false);
+fn f() {
+    while BUSY
+        .compare_exchange_weak(
+            false,
+            true,
+            Ordering::Acquire,
+            Ordering::Relaxed,
+        )
+        .is_err()
+    {}
+}
+RS
+
+expect "CAS with named constants fails" 1 "\(tas-acquire\) in f" <<'RS'
+const FREE: bool = false; const HELD: bool = true;
+fn f() { while FLAG.compare_exchange(FREE, HELD, Ordering::Acquire, Ordering::Relaxed).is_err() {} }
+RS
+
+expect "AtomicU8 CAS(0, 1) fails" 1 "\(tas-acquire\) in f" <<'RS'
+fn f() { while STATE.compare_exchange(0, 1, Ordering::Acquire, Ordering::Relaxed).is_err() {} }
+RS
+
+expect "CAS update loop on a computed value passes" 0 - <<'RS'
+fn bump() { let mut cur = N.load(Relaxed); while let Err(v) = N.compare_exchange(cur, cur + 1, AcqRel, Relaxed) { cur = v; } }
+RS
+
+expect "fetch_or(true) acquire fails" 1 "\(tas-swap\) in f" <<'RS'
+fn f() { while FLAG.fetch_or(true, Ordering::Acquire) {} }
+RS
+
+expect "multi-line swap(true) fails" 1 "m.rs:1: plain spin lock \(tas-swap\) in f" <<'RS'
+fn f() { while FLAG.swap(
+    true, Ordering::Acquire) {} }
+RS
+
+expect "extern C spin_lock fails" 1 "m.rs:2: plain spin lock \(c-spin-lock\) in f" <<'RS'
+extern "C" { fn spin_lock(l: *mut u8); fn spin_unlock(l: *mut u8); }
+fn f() { unsafe { spin_lock(core::ptr::null_mut()); } }
+RS
+
+expect "lock type from another crate fails" 1 "\(lock-type\) in use other_crate::RwLock" <<'RS'
+use other_crate::RwLock;
+static M: RwLock<u32> = RwLock::new(0);
+fn f() { let g = M.write(); let h = M.read(); }
+RS
+
+expect "Spinlock type with acquire() fails" 1 "\(lock-type\) in static M" <<'RS'
+use parking::Spinlock;
+static M: Spinlock<u32> = Spinlock::new(0);
+fn f() { let g = M.acquire(); }
+RS
+
+expect "busy loop on RtLock::try_lock fails" 1 "\(try-lock-loop\) in f" <<'RS'
+static L: RtLock = RtLock::new("x");
+fn f() { let g = loop { if let Some(g) = L.try_lock() { break g; } }; }
+RS
+
+expect "try_lock in a while condition fails" 1 "\(try-lock-loop\) in f" <<'RS'
+fn f() { while L.try_lock().is_none() { core_relax(); } }
+RS
+
+expect "one-shot try_lock passes, also beside a loop and in a for<'a> bound" 0 - <<'RS'
+fn f() -> bool { for x in 0..3 { use_it(x); } L.try_lock().is_some() }
+fn g<F: for<'a> Fn(&'a u8)>(cb: F) -> bool { L.try_lock().is_some() }
+RS
+
+expect "duplicate RtLock class fails" 1 "duplicate lock class \(dup-class\) 'a::b'" <<'RS'
+static A: RtLock = RtLock::new("a::b");
+static B: RtLock = RtLock::new("a::b");
+RS
+
+ALLOW='runtime/src/m.rs | static ALLOCATOR | heap' \
+expect "module-scope hits are named by statement" 1 "\(extern-lock\) in use linked_list_allocator::LockedHeap" <<'RS'
+use linked_list_allocator::LockedHeap;
+#[global_allocator]
+static ALLOCATOR: LockedHeap = LockedHeap::empty();
 RS
 
 expect "patterns in comments and strings pass" 0 - <<'RS'

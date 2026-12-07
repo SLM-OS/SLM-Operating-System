@@ -19,7 +19,7 @@
 //! |---|---|---|---|
 //! | [`RtLock::lock_irqsave`] | masked | spinning, IRQs masked | short sections with no allocation, reachable from IRQs-off code |
 //! | [`RtLock::try_lock`] | unchanged | never waits | a caller that must not wait (IRQs-off readers of a long-held lock) |
-//! | [`RtLock::lock_yielding`] | unchanged (on) | try, spin briefly, then `yield()` | sections that allocate or run long; task context only |
+//! | [`RtLock::lock_yielding`] | unchanged (on) | try, spin briefly, `yield()`, then sleep 1 ms per try | sections that allocate or run long; task context only |
 //!
 //! A class may mix [`RtLock::try_lock`] with either of the others. It
 //! must not mix [`RtLock::lock_irqsave`] with a holder that keeps IRQs
@@ -43,10 +43,43 @@
 //! LOCKDEP: rust class=<name> held with IRQs on by a preemptible task (<how>, task <id>) and waited on with IRQs masked (<how>, task <id>) (#1093)
 //! ```
 //!
-//! Acquisitions with no current task (boot before the scheduler starts)
-//! are not recorded: nothing can preempt a holder then. The `make test`
-//! kernels build with lockdep on, production images (`make kernel`) with
-//! it off (`LOCKDEP=ON|OFF`); with it off none of this code is compiled.
+//! A waiter that entered [`RtLock::lock_irqsave`] with IRQs already
+//! masked (net_pump in the lwIP core lock, an ISR) is named as such in the
+//! report: `(lock_irqsave, IRQs already masked, task 3)`.
+//!
+//! Only acquisitions on a CPU whose scheduler has not started (no current
+//! task at all: early boot) are skipped, since nothing can preempt a holder
+//! then. Task id 0 is the idle task, and an ISR runs on the task it
+//! interrupted; both are recorded (`task 0 (idle)` in a report). The
+//! `make test` kernels build with lockdep on, production images
+//! (`make kernel`) with it off (`LOCKDEP=ON|OFF`); with it off none of
+//! the lockdep code is compiled.
+//!
+//! # `lock_yielding` with IRQs masked, in every build
+//!
+//! [`RtLock::lock_yielding`] never calls `yield()` or sleeps when IRQs are
+//! masked on entry (an ISR, a `spin_lock_irqsave` section, net_pump):
+//! switching away there is not allowed. It spins instead, and prints one
+//! line per lock, in production images too:
+//!
+//! ```text
+//! RTLOCK: class=<name> lock_yielding called with IRQs masked: spinning without yielding (#1104)
+//! ```
+//!
+//! That spin is the #1093 shape if the holder is a preempted task on this
+//! CPU; lockdep (test kernels) reports the class, and
+//! `test_rtlock_netpump_path_irqs_masked` drives the real net_pump path
+//! with IRQs masked so such a regression fails `make test`.
+//!
+//! # Priority
+//!
+//! The scheduler is strict priority per CPU, so a higher-priority waiter
+//! that only yields is picked again at once and a lower-priority holder
+//! preempted on the same CPU never runs (a livelock the old plain spin
+//! guards had too). [`RtLock::lock_yielding`] therefore sleeps 1 ms per
+//! attempt after [`SLEEP_AFTER_YIELDS`] yields, which lets every lower
+//! priority run; `test_rtlock_high_waiter_low_holder_same_cpu` (kernel
+//! test) contends one lock between a LOW holder and a HIGH waiter on CPU 0.
 
 use core::marker::PhantomData;
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -56,11 +89,19 @@ use core::sync::atomic::{AtomicBool, Ordering};
 /// this; a holder preempted on this CPU only runs once we yield.
 const YIELD_AFTER_SPINS: u32 = 64;
 
+/// Yields [`RtLock::lock_yielding`] makes before it sleeps 1 ms per
+/// attempt instead: a yield only lets tasks of the waiter's priority or
+/// higher run, a sleep lets a lower-priority holder run too.
+pub const SLEEP_AFTER_YIELDS: u32 = 16;
+
 /// A spin lock with a lock class. See the module docs for the three ways
 /// to take it.
 pub struct RtLock {
     locked: AtomicBool,
     class: &'static str,
+    /// The once-per-lock `RTLOCK:` line for a `lock_yielding` call with
+    /// IRQs masked has been printed (all builds).
+    warned_masked: AtomicBool,
     #[cfg(any(test, feature = "lockdep"))]
     dep: lockdep::ClassState,
 }
@@ -82,6 +123,7 @@ impl RtLock {
         RtLock {
             locked: AtomicBool::new(false),
             class,
+            warned_masked: AtomicBool::new(false),
             #[cfg(any(test, feature = "lockdep"))]
             dep: lockdep::ClassState::new(),
         }
@@ -110,7 +152,7 @@ impl RtLock {
     /// yield or take a [`RtLock::lock_yielding`] lock.
     pub fn lock_irqsave(&self) -> RtGuard<'_> {
         let flags = irq::save();
-        dep::wait_irqs_off(self, dep::How::IrqSave);
+        dep::wait_irqs_off(self, dep::How::IrqSave, irq::was_masked(flags));
         while !self.try_acquire() {
             while self.locked.load(Ordering::Relaxed) {
                 core::hint::spin_loop();
@@ -131,23 +173,66 @@ impl RtLock {
 
     /// Take the lock from task context with IRQs on: try, spin briefly,
     /// then `yield()` between attempts so a holder preempted on this CPU
-    /// gets to run and release it. For sections that allocate or run
-    /// long (model inference, a policy consult). Never call it with IRQs
-    /// masked: lockdep reports that as waiting with IRQs off.
+    /// gets to run and release it, and after [`SLEEP_AFTER_YIELDS`]
+    /// yields sleep 1 ms per attempt so a lower-priority holder runs too.
+    /// For sections that allocate or run long (model inference, a policy
+    /// consult).
+    ///
+    /// Never call it with IRQs masked. If it is, it neither yields nor
+    /// sleeps (it spins), prints one `RTLOCK:` line per lock in every
+    /// build, and lockdep reports the class as waited on with IRQs off.
     pub fn lock_yielding(&self) -> RtGuard<'_> {
-        dep::before_yielding(self);
+        self.lock_yielding_counted().0
+    }
+
+    /// [`RtLock::lock_yielding`], also returning how many 1 ms sleeps it
+    /// took (the kernel livelock test checks the sleep path ran).
+    pub fn lock_yielding_counted(&self) -> (RtGuard<'_>, u32) {
+        let masked = !irq::enabled();
+        let mut sleeps: u32 = 0;
+        if masked {
+            dep::wait_irqs_off(self, dep::How::Yielding, true);
+            self.warn_masked();
+        }
         let mut spins: u32 = 0;
+        let mut yields: u32 = 0;
         while !self.try_acquire() {
             spins += 1;
-            if spins >= YIELD_AFTER_SPINS {
-                spins = 0;
+            if masked || spins < YIELD_AFTER_SPINS {
+                core::hint::spin_loop();
+                continue;
+            }
+            spins = 0;
+            if yields < SLEEP_AFTER_YIELDS {
+                yields += 1;
                 irq::yield_cpu();
             } else {
-                core::hint::spin_loop();
+                sleeps += 1;
+                irq::sleep_1ms();
             }
         }
         dep::held(self, dep::How::Yielding);
-        RtGuard { lock: self, irq_flags: None, _not_send: PhantomData }
+        (RtGuard { lock: self, irq_flags: None, _not_send: PhantomData }, sleeps)
+    }
+
+    #[cold]
+    fn warn_masked(&self) {
+        // Early boot runs with IRQs masked and no scheduler: spinning is
+        // all lock_yielding can do there, and nothing can preempt a holder.
+        if irq::current_task() == irq::NO_TASK {
+            return;
+        }
+        if self.warned_masked.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let mut line = Line::new();
+        use core::fmt::Write;
+        let _ = write!(
+            line,
+            "RTLOCK: class={} lock_yielding called with IRQs masked: spinning without yielding (#1104)\n",
+            self.class
+        );
+        line.emit();
     }
 }
 
@@ -158,6 +243,52 @@ impl Drop for RtGuard<'_> {
             irq::restore(flags);
         }
     }
+}
+
+/// Fixed buffer for one report line (no allocation: the reporter may
+/// run with IRQs masked).
+pub(crate) struct Line {
+    buf: [u8; 320],
+    len: usize,
+}
+
+impl Line {
+    pub(crate) fn new() -> Self {
+        Line { buf: [0; 320], len: 0 }
+    }
+
+    #[cfg(not(test))]
+    pub(crate) fn emit(&mut self) {
+        let end = self.len.min(self.buf.len() - 1);
+        self.buf[end] = 0;
+        // SAFETY: NUL-terminated buffer that outlives the call. The
+        // UART lock is IRQ-saving and never calls back into Rust.
+        unsafe { crate::kernel_ffi::uart_puts(self.buf.as_ptr()) };
+    }
+
+    #[cfg(test)]
+    pub(crate) fn emit(&mut self) {
+        let text = std::string::String::from_utf8_lossy(&self.buf[..self.len]).into_owned();
+        eprint!("{}", text);
+        LAST.with(|l| *l.borrow_mut() = text);
+    }
+}
+
+impl core::fmt::Write for Line {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        let room = self.buf.len() - 1 - self.len;
+        let n = s.len().min(room);
+        self.buf[self.len..self.len + n].copy_from_slice(&s.as_bytes()[..n]);
+        self.len += n;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// The last line this thread emitted (host tests).
+    pub(crate) static LAST: core::cell::RefCell<std::string::String> =
+        const { core::cell::RefCell::new(std::string::String::new()) };
 }
 
 /// Lockdep hooks: forward to [`lockdep`] when it is built, compile to
@@ -175,10 +306,11 @@ mod dep {
         Yielding,
     }
 
+    /// `_caller_masked`: IRQs were already masked when the caller came in.
     #[inline(always)]
-    pub fn wait_irqs_off(_lock: &RtLock, _how: How) {
+    pub fn wait_irqs_off(_lock: &RtLock, _how: How, _caller_masked: bool) {
         #[cfg(any(test, feature = "lockdep"))]
-        super::lockdep::note_wait_irqs_off(_lock, _how);
+        super::lockdep::note_wait_irqs_off(_lock, _how, _caller_masked);
     }
 
     #[inline(always)]
@@ -187,14 +319,6 @@ mod dep {
         super::lockdep::note_held(_lock, _how);
     }
 
-    /// `lock_yielding` with IRQs already masked waits with IRQs off.
-    #[inline(always)]
-    pub fn before_yielding(_lock: &RtLock) {
-        #[cfg(any(test, feature = "lockdep"))]
-        if !super::irq::enabled() {
-            super::lockdep::note_wait_irqs_off(_lock, How::Yielding);
-        }
-    }
 }
 
 /// IRQ state and yield. Kernel builds call the kernel; host tests run a
@@ -206,6 +330,20 @@ mod irq {
         fn slm_irq_restore(flags: u64);
         #[link_name = "yield"]
         fn sched_yield();
+        fn task_sleep_ms(ms: u32);
+        /// Current task id, `UINT32_MAX` if this CPU has no current task
+        /// (kernel/src/slm_ffi.c). 0 is the idle task.
+        fn slm_task_current_or_none() -> u32;
+    }
+
+    /// [`current_task`] when this CPU's scheduler has not started.
+    pub const NO_TASK: u32 = u32::MAX;
+
+    /// The current task's id (0: idle), or [`NO_TASK`] in early boot.
+    #[cfg(not(test))]
+    pub fn current_task() -> u32 {
+        // SAFETY: reads this CPU's current-task pointer; no side effects.
+        unsafe { slm_task_current_or_none() }
     }
 
     #[cfg(not(test))]
@@ -227,8 +365,28 @@ mod irq {
         unsafe { sched_yield() }
     }
 
+    #[cfg(not(test))]
+    pub fn sleep_1ms() {
+        // SAFETY: task context with IRQs on (lock_yielding never sleeps
+        // with IRQs masked).
+        unsafe { task_sleep_ms(1) }
+    }
+
+    /// Whether the `flags` a `save()` returned say IRQs were already masked.
+    #[cfg(not(test))]
+    pub fn was_masked(flags: u64) -> bool {
+        #[cfg(target_arch = "aarch64")]
+        {
+            flags & (1 << 7) != 0
+        }
+        #[cfg(target_arch = "x86_64")]
+        {
+            flags & (1 << 9) == 0
+        }
+    }
+
     /// Whether IRQs are unmasked on this CPU.
-    #[cfg(all(not(test), feature = "lockdep"))]
+    #[cfg(not(test))]
     pub fn enabled() -> bool {
         #[cfg(target_arch = "aarch64")]
         {
@@ -247,7 +405,7 @@ mod irq {
     }
 
     #[cfg(test)]
-    pub use sim::{enabled, restore, save, yield_cpu};
+    pub use sim::{enabled, restore, save, sleep_1ms, task as current_task, was_masked, yield_cpu};
 
     /// Host-test simulation: IRQs start enabled (a task), `save` masks.
     #[cfg(test)]
@@ -257,7 +415,10 @@ mod irq {
             static IRQS_ON: Cell<bool> = const { Cell::new(true) };
             static TASK: Cell<u32> = const { Cell::new(1) };
             static YIELDS: Cell<u32> = const { Cell::new(0) };
+            static SLEEPS: Cell<u32> = const { Cell::new(0) };
         }
+        /// `task()` value for "no current task" (scheduler not started).
+        pub const NO_TASK: u32 = super::NO_TASK;
         pub fn save() -> u64 {
             let was = IRQS_ON.with(|c| c.replace(false));
             if was { 0 } else { 1 }
@@ -267,6 +428,16 @@ mod irq {
         }
         pub fn enabled() -> bool {
             IRQS_ON.with(|c| c.get())
+        }
+        pub fn was_masked(flags: u64) -> bool {
+            flags != 0
+        }
+        pub fn sleep_1ms() {
+            SLEEPS.with(|c| c.set(c.get() + 1));
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        pub fn sleeps() -> u32 {
+            SLEEPS.with(|c| c.get())
         }
         pub fn yield_cpu() {
             YIELDS.with(|c| c.set(c.get() + 1));
@@ -287,7 +458,7 @@ mod irq {
 #[cfg(any(test, feature = "lockdep"))]
 pub mod lockdep {
     //! Per-class IRQ-state tracking (see the module docs above).
-    use super::RtLock;
+    use super::{Line, RtLock};
     use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 
     const WAIT_IRQS_OFF: u8 = 1;
@@ -319,6 +490,8 @@ pub mod lockdep {
         first_wait: AtomicU32,
         /// First "held with IRQs on": `how << 24 | task id`.
         first_held: AtomicU32,
+        /// First wait whose caller already had IRQs masked, same encoding.
+        first_masked_wait: AtomicU32,
         reported: AtomicBool,
     }
 
@@ -328,6 +501,7 @@ pub mod lockdep {
                 usage: AtomicU8::new(0),
                 first_wait: AtomicU32::new(0),
                 first_held: AtomicU32::new(0),
+                first_masked_wait: AtomicU32::new(0),
                 reported: AtomicBool::new(false),
             }
         }
@@ -340,33 +514,35 @@ pub mod lockdep {
         REPORTS.load(Ordering::Relaxed)
     }
 
-    #[cfg(not(test))]
-    fn current_task() -> u32 {
-        crate::kernel_ffi::task_current().0
-    }
+    use super::irq::{current_task, NO_TASK};
 
-    #[cfg(test)]
-    fn current_task() -> u32 {
-        super::irq::sim::task()
-    }
+    /// Tag bit: the waiter came in with IRQs already masked.
+    const CALLER_MASKED: u32 = 1 << 23;
+    const TASK_MASK: u32 = CALLER_MASKED - 1;
 
-    pub(super) fn note_wait_irqs_off(lock: &RtLock, how: How) {
-        note(lock, WAIT_IRQS_OFF, how);
+    pub(super) fn note_wait_irqs_off(lock: &RtLock, how: How, caller_masked: bool) {
+        note(lock, WAIT_IRQS_OFF, how, caller_masked);
     }
 
     pub(super) fn note_held(lock: &RtLock, how: How) {
         if super::irq::enabled() {
-            note(lock, HELD_IRQS_ON, how);
+            note(lock, HELD_IRQS_ON, how, false);
         }
     }
 
-    fn note(lock: &RtLock, bit: u8, how: How) {
+    fn note(lock: &RtLock, bit: u8, how: How, caller_masked: bool) {
         let task = current_task();
-        if task == 0 {
-            return; // boot, before the scheduler: no preemptible holder
+        if task == NO_TASK {
+            return; // early boot, scheduler not started: no preemptible holder
         }
         let st = &lock.dep;
-        let tag = ((how as u32) << 24) | (task & 0x00FF_FFFF);
+        let tag = ((how as u32) << 24)
+            | if caller_masked { CALLER_MASKED } else { 0 }
+            | (task & TASK_MASK);
+        if bit == WAIT_IRQS_OFF && caller_masked {
+            // Prefer a waiter that really had IRQs masked for the report.
+            let _ = st.first_masked_wait.compare_exchange(0, tag, Ordering::Relaxed, Ordering::Relaxed);
+        }
         let first = if bit == WAIT_IRQS_OFF { &st.first_wait } else { &st.first_held };
         let _ = first.compare_exchange(0, tag, Ordering::Relaxed, Ordering::Relaxed);
         let prev = st.usage.fetch_or(bit, Ordering::AcqRel);
@@ -377,75 +553,46 @@ pub mod lockdep {
         }
     }
 
+    /// `task 3`, `task 0 (idle)`.
+    struct Who(u32);
+
+    impl core::fmt::Display for Who {
+        fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            let id = self.0 & TASK_MASK;
+            if id == 0 {
+                write!(f, "task 0 (idle)")
+            } else {
+                write!(f, "task {}", id)
+            }
+        }
+    }
+
     fn report(lock: &RtLock) {
         let st = &lock.dep;
         let held = st.first_held.load(Ordering::Relaxed);
-        let wait = st.first_wait.load(Ordering::Relaxed);
+        let masked = st.first_masked_wait.load(Ordering::Relaxed);
+        let wait = if masked != 0 { masked } else { st.first_wait.load(Ordering::Relaxed) };
         let mut line = Line::new();
         use core::fmt::Write;
         let _ = write!(
             line,
-            "LOCKDEP: rust class={} held with IRQs on by a preemptible task ({}, task {}) \
-             and waited on with IRQs masked ({}, task {}) (#1093)\n",
+            "LOCKDEP: rust class={} held with IRQs on by a preemptible task ({}, {}) \
+             and waited on with IRQs masked ({}{}, {}) (#1093)\n",
             lock.class,
             How::name(held >> 24),
-            held & 0x00FF_FFFF,
+            Who(held),
             How::name(wait >> 24),
-            wait & 0x00FF_FFFF,
+            if wait & CALLER_MASKED != 0 { ", IRQs already masked" } else { "" },
+            Who(wait),
         );
         REPORTS.fetch_add(1, Ordering::Relaxed);
         line.emit();
     }
 
-    /// Fixed buffer for one report line (no allocation: the reporter may
-    /// run with IRQs masked).
-    pub(super) struct Line {
-        buf: [u8; 320],
-        len: usize,
-    }
-
-    impl Line {
-        fn new() -> Self {
-            Line { buf: [0; 320], len: 0 }
-        }
-
-        #[cfg(not(test))]
-        fn emit(&mut self) {
-            let end = self.len.min(self.buf.len() - 1);
-            self.buf[end] = 0;
-            // SAFETY: NUL-terminated buffer that outlives the call. The
-            // UART lock is IRQ-saving and never calls back into Rust.
-            unsafe { crate::kernel_ffi::uart_puts(self.buf.as_ptr()) };
-        }
-
-        #[cfg(test)]
-        fn emit(&mut self) {
-            let text = std::string::String::from_utf8_lossy(&self.buf[..self.len]).into_owned();
-            eprint!("{}", text);
-            LAST.with(|l| *l.borrow_mut() = text);
-        }
-    }
-
-    impl core::fmt::Write for Line {
-        fn write_str(&mut self, s: &str) -> core::fmt::Result {
-            let room = self.buf.len() - 1 - self.len;
-            let n = s.len().min(room);
-            self.buf[self.len..self.len + n].copy_from_slice(&s.as_bytes()[..n]);
-            self.len += n;
-            Ok(())
-        }
-    }
-
-    #[cfg(test)]
-    std::thread_local! {
-        static LAST: core::cell::RefCell<std::string::String> =
-            const { core::cell::RefCell::new(std::string::String::new()) };
-    }
-
     /// The last report line this thread printed (host tests).
     #[cfg(test)]
     pub fn last_report() -> std::string::String {
-        LAST.with(|l| l.borrow().clone())
+        super::LAST.with(|l| l.borrow().clone())
     }
 
     /// Kernel self-test (`rust_run_tests`, lockdep kernels): reproduce the
@@ -456,13 +603,15 @@ pub mod lockdep {
     #[cfg(not(test))]
     pub fn self_test() -> bool {
         static SELFTEST: RtLock = RtLock::new("lockdep_selftest.expected_report");
-        if !super::irq::enabled() || current_task() == 0 {
+        if !super::irq::enabled() || current_task() == NO_TASK {
             return false; // must run in a task with IRQs on
         }
         let before = report_count();
         drop(SELFTEST.lock_yielding()); // preemptible holder, IRQs on
         let after_holder = report_count();
+        let masked = super::irq::save(); // an IRQs-off caller, as net_pump
         drop(SELFTEST.lock_irqsave()); // IRQs-off waiter: the report
+        super::irq::restore(masked);
         let after_waiter = report_count();
         drop(SELFTEST.lock_irqsave()); // once per class
         drop(SELFTEST.lock_yielding());
@@ -554,7 +703,7 @@ mod tests {
         let line = last_report();
         assert!(line.starts_with("LOCKDEP: rust class=test.netpump_shape "), "{line}");
         assert!(line.contains("held with IRQs on by a preemptible task (lock_yielding, task 7)"), "{line}");
-        assert!(line.contains("waited on with IRQs masked (lock_irqsave, task 3)"), "{line}");
+        assert!(line.contains("waited on with IRQs masked (lock_irqsave, IRQs already masked, task 3)"), "{line}");
         // Once per class.
         drop(L.lock_yielding());
         drop(L.lock_irqsave());
@@ -575,7 +724,7 @@ mod tests {
         let line = last_report();
         assert!(line.contains("class=test.yield_irqs_off"), "{line}");
         assert!(line.contains("(try_lock, task 1)"), "{line}");
-        assert!(line.contains("(lock_yielding, task 1)"), "{line}");
+        assert!(line.contains("(lock_yielding, IRQs already masked, task 1)"), "{line}");
     }
 
     #[test]
@@ -603,12 +752,118 @@ mod tests {
     fn boot_context_is_not_recorded() {
         static L: RtLock = RtLock::new("test.boot");
         let before = report_count();
-        sim::set_task(0);
+        sim::set_task(sim::NO_TASK); // this CPU's scheduler has not started
         let m = sim::save();
-        drop(L.lock_yielding());
+        drop(L.lock_irqsave());
         sim::restore(m);
         sim::set_task(1);
         drop(L.lock_yielding());
         assert_eq!(report_count(), before);
+    }
+
+    /// Task id 0 is the idle task, not boot: an ISR that interrupts idle
+    /// and waits with IRQs masked is recorded (round-1 review).
+    #[test]
+    fn idle_task_and_isr_on_idle_are_recorded() {
+        static L: RtLock = RtLock::new("test.isr_on_idle");
+        let before = report_count();
+        drop(L.lock_yielding()); // task 1, IRQs on
+        sim::set_task(0); // an ISR on the idle task: IRQs masked
+        let m = sim::save();
+        drop(L.lock_irqsave());
+        sim::restore(m);
+        sim::set_task(1);
+        assert_eq!(report_count(), before + 1);
+        let line = last_report();
+        assert!(line.contains("(lock_irqsave, IRQs already masked, task 0 (idle))"), "{line}");
+    }
+
+    /// The report names a waiter that really had IRQs masked when there is
+    /// one, not the first `lock_irqsave` from a task with IRQs on.
+    #[test]
+    fn report_prefers_the_irqs_off_caller() {
+        static L: RtLock = RtLock::new("test.prefers_masked_caller");
+        static M: RtLock = RtLock::new("test.unmasked_caller_only");
+        let before = report_count();
+        sim::set_task(5);
+        drop(L.lock_irqsave()); // a task, IRQs on: masks inside
+        sim::set_task(3);
+        let core_lock = sim::save(); // net_pump in the lwIP core lock
+        drop(L.lock_irqsave());
+        sim::restore(core_lock);
+        sim::set_task(7);
+        drop(L.lock_yielding()); // the preemptible holder: report
+        sim::set_task(1);
+        assert_eq!(report_count(), before + 1);
+        let line = last_report();
+        assert!(line.contains("waited on with IRQs masked (lock_irqsave, IRQs already masked, task 3)"), "{line}");
+        // With no IRQs-off caller the report says so by leaving it out.
+        drop(M.lock_irqsave());
+        drop(M.lock_yielding());
+        let line = last_report();
+        assert!(line.contains("class=test.unmasked_caller_only"), "{line}");
+        assert!(line.contains("waited on with IRQs masked (lock_irqsave, task 1)"), "{line}");
+    }
+
+    /// `lock_yielding` with IRQs masked never yields or sleeps (it spins),
+    /// warns once per lock in every build, and lockdep records the wait.
+    #[test]
+    fn lock_yielding_with_irqs_masked_spins_and_warns_once() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        static L: RtLock = RtLock::new("test.yielding_masked");
+        let g = L.lock_yielding(); // held by this thread
+        let got = Arc::new(AtomicBool::new(false));
+        let got2 = got.clone();
+        let t = std::thread::spawn(move || {
+            let (y, z) = (sim::yields(), sim::sleeps());
+            let m = sim::save();
+            drop(L.lock_yielding());
+            sim::restore(m);
+            got2.store(true, Ordering::SeqCst);
+            // The RTLOCK line is this thread's last emitted line; a second
+            // masked call prints nothing more.
+            let warn = super::LAST.with(|l| l.borrow().clone());
+            super::LAST.with(|l| l.borrow_mut().clear());
+            let m = sim::save();
+            drop(L.lock_yielding());
+            sim::restore(m);
+            let again = super::LAST.with(|l| l.borrow().clone());
+            (sim::yields() - y, sim::sleeps() - z, warn, again)
+        });
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        assert!(!got.load(Ordering::SeqCst));
+        drop(g);
+        let (yields, sleeps, warn, again) = t.join().unwrap();
+        assert_eq!((yields, sleeps), (0, 0), "no yield or sleep with IRQs masked");
+        assert!(
+            warn.starts_with("RTLOCK: class=test.yielding_masked lock_yielding called with IRQs masked"),
+            "{warn}"
+        );
+        assert!(again.is_empty(), "once per lock: {again}");
+    }
+
+    /// The livelock fix: a waiter that keeps failing moves from yields to
+    /// 1 ms sleeps, so a lower-priority holder on its CPU gets to run.
+    #[test]
+    fn lock_yielding_sleeps_after_yields() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        static L: RtLock = RtLock::new("test.yielding_sleeps");
+        let g = L.lock_yielding();
+        let got = Arc::new(AtomicBool::new(false));
+        let got2 = got.clone();
+        let t = std::thread::spawn(move || {
+            let (y, z) = (sim::yields(), sim::sleeps());
+            drop(L.lock_yielding());
+            got2.store(true, Ordering::SeqCst);
+            (sim::yields() - y, sim::sleeps() - z)
+        });
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(!got.load(Ordering::SeqCst));
+        drop(g);
+        let (yields, sleeps) = t.join().unwrap();
+        assert_eq!(yields, SLEEP_AFTER_YIELDS, "yields first, up to the cap");
+        assert!(sleeps > 0, "then sleeps between attempts");
     }
 }

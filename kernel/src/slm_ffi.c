@@ -286,6 +286,12 @@ uint32_t slm_task_current(void)
     return task ? task->id : 0;
 }
 
+uint32_t slm_task_current_or_none(void)
+{
+    struct task *task = task_current();
+    return task ? task->id : UINT32_MAX;
+}
+
 /*
  * IPC - Message Queues
  */

@@ -213,7 +213,7 @@ static LOCK: RtLock = RtLock::new("mm::model_mem");   // class name
 
 let _g = LOCK.lock_irqsave();       // masks IRQs, spins; short, no allocation
 let g = LOCK.try_lock();            // one attempt, never waits; Option<RtGuard>
-let _g = LOCK.lock_yielding();      // task context only: spins briefly, then yield()s
+let _g = LOCK.lock_yielding();      // task context only: spins, yield()s, then sleeps 1 ms per try
 ```
 
 | Method | IRQs while held | Use for |
@@ -221,6 +221,15 @@ let _g = LOCK.lock_yielding();      // task context only: spins briefly, then yi
 | `lock_irqsave` | masked | short sections with no allocation, reachable from IRQs-off code |
 | `try_lock` | unchanged | a caller that must not wait (an IRQs-off reader of a long-held lock) |
 | `lock_yielding` | unchanged (on) | sections that allocate or run long; task context only |
+
+`lock_yielding` yields 16 times (`SLEEP_AFTER_YIELDS`), then sleeps 1 ms
+per attempt: the scheduler is strict priority per CPU, so a waiter that
+only yields starves a lower-priority holder on its CPU
+(`test_rtlock_high_waiter_low_holder_same_cpu`). Called with IRQs masked
+(an ISR, a `spin_lock_irqsave` section) it never yields or sleeps; it
+spins and prints `RTLOCK: class=<name> lock_yielding called with IRQs
+masked: spinning without yielding (#1104)` once per lock, in every
+build. That is a bug to fix, not a mode to use.
 
 The guard (`RtGuard`) releases the lock on drop (and restores IRQs for
 `lock_irqsave`), so `?` early returns cannot leak it. Panics compile to
@@ -232,12 +241,19 @@ Mutable statics without a held lock are UB under the Rust memory model;
 the compiler warns `static_mut_refs` on any unguarded reference.
 
 **No other spin lock.** `make check-rust-locks` (run by `make test`,
-`scripts/check-rust-locks.py`) rejects a test-and-set loop
-(`compare_exchange(false, true, ..)`, `swap(true, ..)`), a `spin_loop()`
-wait, a `*LOCK*: AtomicBool` static, a third-party spin lock (`spin::`,
-`LockedHeap`) or any other `.lock()` call anywhere in `runtime/src`,
-unless `scripts/rust-lock-allowlist.txt` lists the file and item with a
-reason. The allowlist holds the `RtLock` implementation, the heap's
+`scripts/check-rust-locks.py`) matches across line breaks and rejects a
+test-and-set (`compare_exchange[_weak]` on two literals or UPPER_CASE
+constants such as `false, true`, `0, 1`, `FREE, HELD`; `swap` or
+`fetch_or` of `true`, `1` or a constant), a `spin_loop()` wait, a
+`*LOCK*: AtomicBool` static, a lock crate (`spin::`, `spinning_top`,
+`lock_api`, `parking_lot`, `critical_section`, `LockedHeap`), a lock type
+other than `RtLock` (`Mutex`, `RwLock`, `Spinlock`, ...), the kernel's C
+`spin_lock*()` called over FFI, any other `.lock()` call, a `try_lock()`
+inside a loop or loop condition (a busy wait lockdep cannot see), and two
+`RtLock`s with the same class name (lockdep state is per lock, so a class
+names one lock), unless `scripts/rust-lock-allowlist.txt` lists the file
+and item with a reason. At module scope the item is the statement head
+(`static ALLOCATOR`, `use linked_list_allocator::LockedHeap`). The allowlist holds the `RtLock` implementation, the heap's
 `LockedHeap` (#1435), one-shot flags and bounded waits that are not locks,
 and the `#[cfg(test)]` host-test modules. An entry that matches nothing
 fails the check.
@@ -251,11 +267,19 @@ with IRQs already masked) or *held with IRQs on* (`lock_yielding`, or a
 printed and the kernel keeps running:
 
 ```text
-LOCKDEP: rust class=<name> held with IRQs on by a preemptible task (<how>, task <id>) and waited on with IRQs masked (<how>, task <id>) (#1093)
+LOCKDEP: rust class=<name> held with IRQs on by a preemptible task (<how>, task <id>) and waited on with IRQs masked (<how>[, IRQs already masked], task <id>) (#1093)
 ```
 
-Acquisitions with no current task (boot, before the scheduler) are not
-recorded. The test kernel's Rust boot tests include a self-test
+`IRQs already masked` marks a waiter whose caller had IRQs masked (net_pump,
+an ISR); the report prefers such a waiter when the class has one. Only a
+CPU whose scheduler has not started (no current task:
+`slm_task_current_or_none()` returns `UINT32_MAX`) is skipped. Task 0 is
+the idle task and is recorded (`task 0 (idle)`); an ISR is recorded under
+the task it interrupted. The kernel test
+`test_rtlock_netpump_path_irqs_masked` (`kernel/tests/test_rtlock.c`)
+runs the real net_pump telemetry path once with IRQs on and once with IRQs
+masked and fails if the report count moves. The test kernel's Rust boot
+tests include a self-test
 (`rust_lockdep_reports_preemptible_holder_vs_irqs_off_waiter`) that
 triggers the report on a private class named
 `lockdep_selftest.expected_report`; any other `LOCKDEP: rust` line is a
@@ -313,7 +337,7 @@ The classes and how each is taken (#1104):
 | `inference::ops` | `inference/ops.rs` | `lock_yielding` | held across im2col/matmul on static scratch |
 | `sched::inference::scratch` | `sched/inference.rs` | `lock_yielding` | held across a batched engine dispatch |
 | `slm::registry` | `slm/registry.rs` | `lock_yielding` | `with_loaded_slm` closures run forward passes; load/unload allocate |
-| `slm::session` | `slm/session.rs` | `lock_irqsave` | `rust_slm_session_busy` / `rust_slm_stop` must work with IRQs masked (`test_runner_parks_without_a_lock`); sections only move sessions and bump `Arc` counts, resets run on a checked-out session |
+| `slm::session` | `slm/session.rs` | `lock_irqsave` | `rust_slm_session_busy` / `rust_slm_stop` must work with IRQs masked (`test_runner_parks_without_a_lock`); sections only move sessions, bump `Arc` counts or reset one (stores, `Vec<u32>::clear`) |
 | `infer_stress.busy` | `lib.rs` | `try_lock` | one stress run at a time; a second caller gets -3 |
 
 ### FFI output buffers — prefer stack-local arrays over `static mut`
