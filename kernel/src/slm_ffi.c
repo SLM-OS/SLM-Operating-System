@@ -19,6 +19,7 @@
 #include "sched.h"
 #include "ipc.h"
 #include "spinlock.h"
+#include "lockdep_gpu_uart.h"
 #include "vfs.h"
 #include "../gpu/gpu.h"
 #include "gpu_consumer.h"
@@ -665,6 +666,64 @@ void slm_gpu_sched_dispatch_stats_reset(void)
     atomic_store_explicit(&g_sched_gpu_time_max_ns, 0u, memory_order_relaxed);
 }
 
+/* g_gpu_dispatch_lock: see the comment at the top of the Jetson block
+ * below for what it serialises. Defined on every platform so that
+ * slm_gpu_dispatch_lock_test_run can take it in QEMU test kernels; only
+ * Jetson dispatches under it. */
+static spinlock_t g_gpu_dispatch_lock = SPINLOCK_INIT;
+
+/* Take and release g_gpu_dispatch_lock. Every blocking acquire and
+ * release in this file goes through these two, so LOCKDEP
+ * (lockdep_gpu_uart.h) knows which CPU holds the lock: a print on that
+ * CPU before the release is counted, and dispatch_lock_release prints one
+ * "LOCKDEP: uart-under-gpu-dispatch-lock" line once the lock is free and
+ * IRQs are back. Without CONFIG_LOCKDEP they are exactly
+ * spin_lock_irqsave / spin_unlock_irqrestore. (The try-lock path in
+ * slm_gpu_try_run_with_input marks the lock by hand.) */
+static irq_flags_t dispatch_lock_take(void)
+{
+    irq_flags_t f = spin_lock_irqsave(&g_gpu_dispatch_lock);
+    lockdep_gpu_uart_acquired();
+    return f;
+}
+
+static void dispatch_lock_release(irq_flags_t irq)
+{
+    struct lockdep_gpu_uart_report rep;
+    bool report = lockdep_gpu_uart_releasing(&rep);
+    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    if (report) {
+        lockdep_gpu_uart_report(&rep);
+    }
+}
+
+/* Test seam (slm_ffi_test.h): run fn(arg) with g_gpu_dispatch_lock held
+ * and IRQs masked, as a dispatch does, so the LOCKDEP check can be tested
+ * on every platform (kernel/tests/test_lockdep_gpu_uart.c). keep releases
+ * the way the try-lock dispatch path does, leaving any LOCKDEP record for
+ * the next blocking release. fn is called through a pointer, which
+ * scripts/check-gpu-lock-print.py does not follow, so a test callback
+ * may print on purpose. */
+int slm_gpu_dispatch_lock_test_run(int (*fn)(void *), void *arg, bool keep)
+{
+    if (!fn) return -1;
+    int rc;
+    if (keep) {
+        irq_flags_t irq = irq_save();
+        spin_lock(&g_gpu_dispatch_lock);
+        lockdep_gpu_uart_acquired();
+        rc = fn(arg);
+        lockdep_gpu_uart_releasing_keep();
+        spin_unlock(&g_gpu_dispatch_lock);
+        irq_restore(irq);
+    } else {
+        irq_flags_t irq = dispatch_lock_take();
+        rc = fn(arg);
+        dispatch_lock_release(irq);
+    }
+    return rc;
+}
+
 #ifdef PLATFORM_JETSON_ORIN_NANO
 /* Per-kind dispatch lock — serialises every `slm_gpu_*` entry
  * point (run / set_input / set_input_fill / run_with_input and
@@ -710,8 +769,11 @@ void slm_gpu_sched_dispatch_stats_reset(void)
  * don't: `test`,
  * `engine-clear` and `nvgpu cold`. They print, poll or allocate,
  * so they can't simply run under it. They're not meant to run alongside
- * FFI dispatch, and #1143 tracks them. */
-static spinlock_t g_gpu_dispatch_lock = SPINLOCK_INIT;
+ * FFI dispatch, and #1143 tracks them.
+ *
+ * The lock itself and dispatch_lock_take/_release are defined above this
+ * #ifdef, on every platform, so the LOCKDEP test seam can take it in
+ * QEMU. */
 
 /* The cold channel's state and the GPU program in flight (#475, #1171;
  * kernel/gpu/slm_prog.c, gpu_chan_state.h). The program is submitted
@@ -757,13 +819,13 @@ static enum gpu_chan_gate chan_gate_locked(void)
 static bool dispatch_lock_acquire(irq_flags_t *irq)
 {
     for (;;) {
-        irq_flags_t f = spin_lock_irqsave(&g_gpu_dispatch_lock);
+        irq_flags_t f = dispatch_lock_take();
         enum gpu_chan_gate g = chan_gate_locked();
         if (g == GPU_CHAN_GO) {
             *irq = f;
             return true;
         }
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, f);
+        dispatch_lock_release(f);
         if (g == GPU_CHAN_DOWN) return false;
         __asm__ volatile("yield");
     }
@@ -1175,7 +1237,7 @@ int slm_gpu_install_handoff(struct ga10b_bringup *b,
     irq_flags_t irq;
     if (!dispatch_lock_acquire(&irq)) return -1;
     int rc = ga10b_bringup_install_handoff(b, h);
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     return rc;
 }
 
@@ -1193,15 +1255,15 @@ int slm_gpu_prog_submit(uint64_t gp_entry, const volatile void *end_slot, uint32
         gpu_chan_flight_start(&g_chan,
                               slm_get_time_ns() + (uint64_t)timeout_ms * 1000000ull);
     }
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     return rc;
 }
 
 void slm_gpu_prog_finished(void)
 {
-    irq_flags_t irq = spin_lock_irqsave(&g_gpu_dispatch_lock);
+    irq_flags_t irq = dispatch_lock_take();
     gpu_chan_flight_end(&g_chan);
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
 }
 
 int slm_gpu_prog_l2_evict(void)
@@ -1209,7 +1271,7 @@ int slm_gpu_prog_l2_evict(void)
     irq_flags_t irq;
     if (!dispatch_lock_acquire(&irq)) return -1;
     int rc = ga10b_l2_evict_sysmem();
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     return rc;
 }
 
@@ -1255,9 +1317,9 @@ int slm_gpu_channel_recover(uint32_t why, uint64_t t_timeout_ns)
     /* One recovery at a time; a second caller finds the channel down. */
     if (__atomic_exchange_n(&g_rec_running, 1u, __ATOMIC_ACQUIRE) != 0u) return -1;
     uint64_t t0 = slm_get_time_ns();
-    irq_flags_t irq = spin_lock_irqsave(&g_gpu_dispatch_lock);
+    irq_flags_t irq = dispatch_lock_take();
     bool mine = gpu_chan_recover_begin(&g_chan);
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     if (!mine) {
         __atomic_store_n(&g_rec_running, 0u, __ATOMIC_RELEASE);
         return -1;
@@ -1268,7 +1330,7 @@ int slm_gpu_channel_recover(uint32_t why, uint64_t t_timeout_ns)
     int level = why == SLM_GPU_RECOVER_MANUAL_L2 ? 2 : why == SLM_GPU_RECOVER_MANUAL_L1 ? 1 : 0;
     int rc = ga10b_cold_recover(level, &r);
 
-    irq = spin_lock_irqsave(&g_gpu_dispatch_lock);
+    irq = dispatch_lock_take();
     if (rc == 0) {
         /* RAMFC/USERD restarted the GPFIFO at 0 (ga10b_cold_recover
          * reset the active handoff's cursor), and the GR context is a
@@ -1280,7 +1342,7 @@ int slm_gpu_channel_recover(uint32_t why, uint64_t t_timeout_ns)
     }
     gpu_chan_recover_end(&g_chan, rc == 0);
     uint32_t epoch = g_chan.epoch;
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     uint64_t t1 = slm_get_time_ns();
 
     uint32_t i = g_rec_count;
@@ -1341,7 +1403,7 @@ int slm_gpu_call_locked(int (*fn)(void *), void *arg)
     irq_flags_t irq;
     if (!dispatch_lock_acquire(&irq)) return SLM_GPU_ERR_CHANNEL_DOWN;
     int rc = fn(arg);
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     return rc;
 }
 
@@ -1366,7 +1428,7 @@ int slm_gpu_run(uint32_t kind, void *output, size_t output_cap)
     int n = ga10b_bringup_read_pipeline_output(b, output, output_cap);
     rc = n < 0 ? -1 : 0;
 out:
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     report_quiet_bringup(kind);
     gpu_dispatch_record_result(rc);
     return rc;
@@ -1386,7 +1448,7 @@ int slm_gpu_set_input(uint32_t kind, const void *bytes, size_t cap)
     int n = ga10b_bringup_set_input(&g_bringups[kind], bytes, cap);
     rc = n < 0 ? n : 0;
 out:
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     report_quiet_bringup(kind);
     /* Filtered: only -1 / 0 reach the breaker counter. -2 (cap too
      * large) and -3 (bad arg) are caller-side validation errors. */
@@ -1407,7 +1469,7 @@ int slm_gpu_set_input_fill(uint32_t kind, uint32_t value_bits,
                                           n_floats);
     rc = n < 0 ? n : 0;
 out:
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     report_quiet_bringup(kind);
     gpu_dispatch_record_set_input_result(rc);
     return rc;
@@ -1464,7 +1526,7 @@ int slm_gpu_run_with_input(uint32_t kind,
     if (!dispatch_lock_acquire(&irq)) return SLM_GPU_ERR_CHANNEL_DOWN;
     int rc = slm_gpu_dispatch_locked(kind, input, input_cap,
                                       output, output_cap);
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     report_quiet_bringup(kind);
     if (rc != SLM_GPU_ERR_INPUT_TOO_LARGE) gpu_dispatch_record_result(rc);
     return rc;
@@ -1505,7 +1567,12 @@ static int slm_gpu_try_run_with_input(uint32_t kind,
     /* A program in flight is the same thing: this dispatch would spin
      * with IRQs off until the program ended. A channel that is down
      * takes the fallback too. */
+    /* LOCKDEP: the caller may have IRQs masked, so a report of prints
+     * made under the lock waits for the next blocking release
+     * (lockdep_gpu_uart_releasing_keep). */
+    lockdep_gpu_uart_acquired();
     if (chan_gate_locked() != GPU_CHAN_GO) {
+        lockdep_gpu_uart_releasing_keep();
         spin_unlock(&g_gpu_dispatch_lock);
         irq_restore(irq);
         return -1;
@@ -1513,6 +1580,7 @@ static int slm_gpu_try_run_with_input(uint32_t kind,
 
     int rc = slm_gpu_dispatch_locked(kind, input, input_cap,
                                       output, output_cap);
+    lockdep_gpu_uart_releasing_keep();
     spin_unlock(&g_gpu_dispatch_lock);
     irq_restore(irq);
     /* No report_quiet_bringup here: the try-lock callers print it
@@ -2014,13 +2082,13 @@ int slm_runtime_oplib_scratch_read(uint32_t slot, void *dst, uint32_t bytes)
     uint64_t base_phys = 0;
     uint64_t base_gva = 0;
     if (slm_ffi_resolve_scratch_base(&base_phys, &base_gva) < 0) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return -1;
     }
     void *src = (void *)(uintptr_t)(base_phys + off[slot]);
     cache_invalidate_range(src, (size_t)((bytes + 4095u) & ~4095u));
     memcpy(dst, src, bytes);
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     return 0;
 }
 
@@ -2075,12 +2143,12 @@ int slm_runtime_dispatch_rmsnorm_simt(const void *x_cpu_in,
     uint64_t base_phys = 0;
     uint64_t base_gva  = 0;
     if (slm_ffi_resolve_scratch_base(&base_phys, &base_gva) < 0) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return -1;
     }
     struct ga10b_bringup *b = ga10b_bringup_state();
     if (b == NULL) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return -1;
     }
 
@@ -2119,7 +2187,7 @@ int slm_runtime_dispatch_rmsnorm_simt(const void *x_cpu_in,
                                  SLM_GPU_DTYPE_FP16,
                                  &args);
     if (rc < 0) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return rc;
     }
 
@@ -2128,7 +2196,7 @@ int slm_runtime_dispatch_rmsnorm_simt(const void *x_cpu_in,
                            (size_t)((out_bytes + 4095u) & ~4095ull));
     memcpy(out_cpu_out, (void *)(uintptr_t)out_phys, (size_t)out_bytes);
 
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     op_dispatch_record_ok(SLM_GPU_OP_RMSNORM);
     return 0;
 }
@@ -2157,12 +2225,12 @@ int slm_runtime_dispatch_swiglu_simt(const void *gate_cpu_in,
     uint64_t base_phys = 0;
     uint64_t base_gva  = 0;
     if (slm_ffi_resolve_scratch_base(&base_phys, &base_gva) < 0) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return -1;
     }
     struct ga10b_bringup *b = ga10b_bringup_state();
     if (b == NULL) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return -1;
     }
 
@@ -2194,7 +2262,7 @@ int slm_runtime_dispatch_swiglu_simt(const void *gate_cpu_in,
                                  SLM_GPU_DTYPE_FP16,
                                  &args);
     if (rc < 0) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return rc;
     }
 
@@ -2202,7 +2270,7 @@ int slm_runtime_dispatch_swiglu_simt(const void *gate_cpu_in,
                            (size_t)((bytes + 4095u) & ~4095ull));
     memcpy(out_cpu_out, (void *)(uintptr_t)out_phys, (size_t)bytes);
 
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     op_dispatch_record_ok(SLM_GPU_OP_SWIGLU);
     return 0;
 }
@@ -2249,12 +2317,12 @@ int slm_runtime_dispatch_gqa_attn_simt(const void *q_cpu_in,
     uint64_t base_phys = 0;
     uint64_t base_gva  = 0;
     if (slm_ffi_resolve_scratch_base(&base_phys, &base_gva) < 0) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return -1;
     }
     struct ga10b_bringup *b = ga10b_bringup_state();
     if (b == NULL) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return -1;
     }
 
@@ -2295,14 +2363,14 @@ int slm_runtime_dispatch_gqa_attn_simt(const void *q_cpu_in,
                                  SLM_GPU_DTYPE_FP16,
                                  &args);
     if (rc < 0) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return rc;
     }
 
     cache_invalidate_range((void *)(uintptr_t)out_phys, 4096u);
     memcpy(out_cpu_out, (void *)(uintptr_t)out_phys, (size_t)out_bytes);
 
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     op_dispatch_record_ok(SLM_GPU_OP_GQA_ATTN);
     return 0;
 }
@@ -2340,12 +2408,12 @@ int slm_runtime_dispatch_q4k_dot_simt(const void *x_cpu_in,
     uint64_t base_phys = 0;
     uint64_t base_gva  = 0;
     if (slm_ffi_resolve_scratch_base(&base_phys, &base_gva) < 0) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return -1;
     }
     struct ga10b_bringup *b = ga10b_bringup_state();
     if (b == NULL) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return -1;
     }
 
@@ -2373,7 +2441,7 @@ int slm_runtime_dispatch_q4k_dot_simt(const void *x_cpu_in,
                                  SLM_GPU_DTYPE_FP16,
                                  &args);
     if (rc < 0) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return rc;
     }
 
@@ -2381,7 +2449,7 @@ int slm_runtime_dispatch_q4k_dot_simt(const void *x_cpu_in,
                            (size_t)((out_bytes + 4095u) & ~4095ull));
     memcpy(out_cpu_out, (void *)(uintptr_t)out_phys, (size_t)out_bytes);
 
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     op_dispatch_record_ok(SLM_GPU_OP_Q4K_DOT);
     return 0;
 }
@@ -2417,12 +2485,12 @@ int slm_runtime_dispatch_embedding_simt(uint64_t table_gpu_va,
     uint64_t base_phys = 0;
     uint64_t base_gva  = 0;
     if (slm_ffi_resolve_scratch_base(&base_phys, &base_gva) < 0) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return -1;
     }
     struct ga10b_bringup *b = ga10b_bringup_state();
     if (b == NULL) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return -1;
     }
 
@@ -2446,7 +2514,7 @@ int slm_runtime_dispatch_embedding_simt(uint64_t table_gpu_va,
                                  SLM_GPU_DTYPE_FP16,
                                  &args);
     if (rc < 0) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return rc;
     }
 
@@ -2454,7 +2522,7 @@ int slm_runtime_dispatch_embedding_simt(uint64_t table_gpu_va,
                            (size_t)((out_bytes + 4095u) & ~4095ull));
     memcpy(out_cpu_out, (void *)(uintptr_t)out_phys, (size_t)out_bytes);
 
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     op_dispatch_record_ok(SLM_GPU_OP_EMBEDDING);
     return 0;
 }
@@ -2478,16 +2546,16 @@ int slm_runtime_stage_weight(const void *cpu_bytes,
 
     uint64_t gva = oplib_weights_pool_alloc((size_t)len, 0);
     if (gva == 0) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return -1;
     }
     int rc = oplib_weights_pool_stage(gva, cpu_bytes, (size_t)len);
     if (rc != 0) {
-        spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+        dispatch_lock_release(irq);
         return rc;
     }
     *out_gpu_va = gva;
-    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    dispatch_lock_release(irq);
     return 0;
 }
 

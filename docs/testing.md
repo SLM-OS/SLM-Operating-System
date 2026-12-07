@@ -535,6 +535,58 @@ A list link overwritten by something other than the PMM is therefore
 reported at the first suite boundary after the write, which names the
 suite to look in.
 
+### LOCKDEP: No UART Output Under the GPU Dispatch Lock (#1365 L4)
+
+`g_gpu_dispatch_lock` (`kernel/src/slm_ffi.c`) is held with IRQs masked
+for about 5 ms per GPU dispatch, and a UART line takes the UART lock and
+about 7 ms at 115200 baud. The root `CLAUDE.md` rule against
+unconditional UART lines on the per-dispatch path is checked twice.
+
+**Statically, by `make test`** (`make check-gpu-lock-print`,
+`scripts/check-gpu-lock-print.py`). It builds a name-based call graph of
+`kernel/` (function definitions and function-like macros; `kernel/lib/`
+and the generated weight tables are not read) and walks it from every
+`g_gpu_dispatch_lock` section, every `*_locked_cb` and every function
+passed to `slm_gpu_call_locked`. Every `uart_printf`, `uart_printf_unlocked`,
+`uart_vprintf`, `uart_puts`, `uart_puts_unlocked`, `uart_putc`,
+`shell_printf`, `shell_puts` or `shell_putc` call it reaches must be in
+`scripts/gpu-lock-print-allowlist.txt`, which gives each function its exact
+count of such calls and a reason that names an issue. One more call fails
+the check, and so does a count that is too high. `--list` prints every
+reachable call with the chain that reaches it. The check cannot see calls
+through function pointers (other than the `slm_gpu_call_locked`
+argument), Rust code, assembly, object-like macros or library code; it
+reads every `#if` branch and every path, so dead code counts. The script's
+docstring has the full definition; `scripts/tests/test-check-gpu-lock-print.sh`
+tests it.
+
+**At run time, with `LOCKDEP=ON`** (CMake `-DLOCKDEP=ON`, macro
+`CONFIG_LOCKDEP`). A debug option: on by default in test kernels
+(`make test`, `make kernel-test`, both architectures), off in images
+(`make kernel`); `make test LOCKDEP=OFF` and `make kernel LOCKDEP=ON`
+override it. Every acquire of the lock records the holding CPU, and every
+print through `kprintf.c` or a UART shell session on that CPU before the
+release is counted. The print still goes out. After the release, with
+IRQs back on, one line reports the hold:
+
+```
+LOCKDEP: uart-under-gpu-dispatch-lock cpu=0 prints=2 total=2 site=0x400a1b2c "first print's text or format"
+```
+
+`site` is the return address of the first print call of the hold (map it
+with `addr2line -e build/kernel-test/slmos.elf`), `prints` the prints of
+this hold, `total` the prints counted since boot. A hold through the
+try-lock dispatch path (sched-MLP, whose caller may have IRQs masked) is
+reported at the next blocking release, with the counts added up. Prints
+during a fault dump, direct `uart_putc` calls and shell sessions on other
+transports are not counted. Without `CONFIG_LOCKDEP` the hooks compile to
+nothing, so images behave and print exactly as before.
+`kernel/tests/test_lockdep_gpu_uart.c` takes the real lock through a
+test seam (`slm_gpu_dispatch_lock_test_run`) on every platform and checks
+the count, the report and the try-lock deferral. On Jetson every report
+line in a boot capture is a print under the lock: file it, or link it to
+the allowlist entry's issue.
+
 ---
 
 ## Current Test Suites

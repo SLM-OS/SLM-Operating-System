@@ -21,6 +21,7 @@
 #include "spinlock.h"
 #include "string.h"
 #include "fault_dump.h"
+#include "lockdep_gpu_uart.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -207,7 +208,7 @@ static struct fmt_output fmt_output_buf(char *buf, size_t size)
  * Use for panic handlers or very early boot.
  * Converts \n to \r\n for proper terminal display.
  */
-void uart_puts_unlocked(const char *s)
+static void puts_raw(const char *s)
 {
     while (*s) {
         if (*s == '\n') {
@@ -217,6 +218,16 @@ void uart_puts_unlocked(const char *s)
     }
 }
 
+/* Each public print entry point below tells the LOCKDEP check
+ * (lockdep_gpu_uart.h) about the print, once, with its caller's address;
+ * internal calls between them go through the _raw helpers so a print is
+ * not counted twice. Without CONFIG_LOCKDEP the note is nothing. */
+void uart_puts_unlocked(const char *s)
+{
+    LOCKDEP_GPU_UART_NOTE(s, 0);
+    puts_raw(s);
+}
+
 /*
  * Send a null-terminated string (synchronized).
  * Acquires lock to prevent interleaved output from multiple CPUs.
@@ -224,8 +235,9 @@ void uart_puts_unlocked(const char *s)
  */
 void uart_puts(const char *s)
 {
+    LOCKDEP_GPU_UART_NOTE(s, 0);
     UART_LOCK_IRQSAVE();
-    uart_puts_unlocked(s);
+    puts_raw(s);
     UART_UNLOCK_IRQRESTORE();
 }
 
@@ -624,11 +636,17 @@ static void fmt_vprintf(struct fmt_output *out, const char *fmt, va_list args_in
  *   Length: l (long)
  *   Specifiers: c, s, d, i, u, x, X, p, %
  */
-int uart_vprintf(const char *fmt, va_list args)
+static int vprintf_raw(const char *fmt, va_list args)
 {
     struct fmt_output out = fmt_output_uart();
     fmt_vprintf(&out, fmt, args);
     return out.count;
+}
+
+int uart_vprintf(const char *fmt, va_list args)
+{
+    LOCKDEP_GPU_UART_NOTE(fmt, 0);
+    return vprintf_raw(fmt, args);
 }
 
 /*
@@ -640,8 +658,9 @@ int uart_printf_unlocked(const char *fmt, ...)
     va_list args;
     int count;
 
+    LOCKDEP_GPU_UART_NOTE(fmt, 0);
     va_start(args, fmt);
-    count = uart_vprintf(fmt, args);
+    count = vprintf_raw(fmt, args);
     va_end(args);
 
     return count;
@@ -656,9 +675,10 @@ int uart_printf(const char *fmt, ...)
     va_list args;
     int count;
 
+    LOCKDEP_GPU_UART_NOTE(fmt, 0);
     UART_LOCK_IRQSAVE();
     va_start(args, fmt);
-    count = uart_vprintf(fmt, args);
+    count = vprintf_raw(fmt, args);
     va_end(args);
     UART_UNLOCK_IRQRESTORE();
 

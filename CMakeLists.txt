@@ -181,6 +181,15 @@ if(NOT SETWAY_INVAL)
     endif()
 endif()
 
+# Lock-discipline debug checks (#1365). OFF here and in production images
+# (`make kernel`); the Makefile turns it ON for test kernels (`make test`,
+# `make kernel-test`) unless LOCKDEP=OFF is given. Defines CONFIG_LOCKDEP.
+option(LOCKDEP "Lock-discipline debug checks (lockdep-lite)" OFF)
+if(LOCKDEP)
+    add_compile_definitions(CONFIG_LOCKDEP=1)
+    message(STATUS "LOCKDEP=ON: lock-discipline debug checks")
+endif()
+
 # Jetson hardware-tick mode — enables the per-CPU CNTHP path on Jetson
 # Orin Nano. Pairs with the patched BL31 from
 # tools/tfa-patches/0004-SLM-OS-Jetson-IRQ-routing-patches.patch which
@@ -903,6 +912,7 @@ set(KERNEL_SOURCES
     kernel/src/main.c
     kernel/src/panic.c
     kernel/src/kprintf.c
+    kernel/src/lockdep_gpu_uart.c   # LOCKDEP: UART under g_gpu_dispatch_lock
     kernel/src/fault_dump.c     # serialized exception/panic dumps
     kernel/src/string.c
 
@@ -1138,6 +1148,7 @@ set(TEST_SOURCES
     kernel/tests/test_operator_dispatch.c
     kernel/tests/test_oplib_probe.c
     kernel/tests/test_gpu_dispatch_breaker.c
+    kernel/tests/test_lockdep_gpu_uart.c
     kernel/tests/test_admin_telemetry.c
     kernel/tests/test_telemetry_feed.c
     kernel/tests/test_model_engine.c

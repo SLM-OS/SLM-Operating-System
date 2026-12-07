@@ -8,6 +8,7 @@
 
 #include "shell_io.h"
 #include "uart.h"
+#include "lockdep_gpu_uart.h"
 #include "task.h"
 
 #include <stdarg.h>
@@ -32,6 +33,12 @@ static int uart_try_read_char(struct shell_io *io)
 static void uart_write(struct shell_io *io, const char *buf, size_t len)
 {
     (void)io;
+    /* LOCKDEP: shell output to the UART under g_gpu_dispatch_lock
+     * (lockdep_gpu_uart.h). The site is this writer's caller in the shell
+     * output layer; the text names the line. */
+    if (len != 0) {
+        LOCKDEP_GPU_UART_NOTE(buf, len);
+    }
     /* uart_puts acquires a lock and handles \n -> \r\n conversion.
      * Writing char-by-char via uart_putc would bypass both. To avoid
      * an extra copy we loop on uart_putc and emit \r manually. */

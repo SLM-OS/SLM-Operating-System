@@ -231,6 +231,7 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_operator_dispatch);
     RUN_SUITE(test_suite_oplib_probe);
     RUN_SUITE(test_suite_gpu_dispatch_breaker);
+    RUN_SUITE(test_suite_lockdep_gpu_uart);
     RUN_SUITE(test_suite_admin_telemetry);
     RUN_SUITE(test_suite_telemetry_feed);
     RUN_SUITE(test_suite_model_engine);
