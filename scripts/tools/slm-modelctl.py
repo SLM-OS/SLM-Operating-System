@@ -9,6 +9,7 @@ This is an operator wrapper around `slm-put.py` plus the shell-level
 from __future__ import annotations
 
 import argparse
+import getpass
 import os
 import pathlib
 import posixpath
@@ -541,16 +542,68 @@ def resolve_labctl_target(name: str) -> str:
     raise RuntimeError(f"no network address found in `labctl info {name}`")
 
 
-def tryboot_to_slmos(target: str) -> None:
+TRYBOOT_PASSWORD_ENV = "SLMOS_MODELCTL_PASSWORD"
+
+
+class TrybootPasswordUnavailable(RuntimeError):
+    """ssh asked for a password for --tryboot and none could be obtained."""
+
+
+def tryboot_password(
+    target: str,
+    environ: dict[str, str] | None = None,
+    stdin_isatty: bool | None = None,
+    prompt_fn: Callable[[str], str] | None = None,
+) -> str:
+    """Password for the Pi OS login that --tryboot answers.
+
+    Only asked for when ssh shows a password prompt: a key login never
+    gets here. Taken from $SLMOS_MODELCTL_PASSWORD, else from an
+    interactive getpass prompt when stdin is a terminal. Never stored in
+    the source and never printed or logged.
+    """
+    env = os.environ if environ is None else environ
+    value = env.get(TRYBOOT_PASSWORD_ENV, "")
+    if value:
+        return value
+    isatty = sys.stdin.isatty() if stdin_isatty is None else stdin_isatty
+    if isatty:
+        ask = getpass.getpass if prompt_fn is None else prompt_fn
+        value = ask(f"Pi OS password for {target} (--tryboot): ")
+        if value:
+            return value
+    raise TrybootPasswordUnavailable(
+        f"{target} asked for a password for --tryboot and none is available: "
+        f"set {TRYBOOT_PASSWORD_ENV}, run from a terminal to be prompted, or "
+        f"install an SSH key for the Pi OS login (preferred: no password needed)"
+    )
+
+
+def _looks_like_shell_prompt(buf: bytes | bytearray) -> bool:
+    tail = bytes(buf).rstrip()
+    return tail.endswith(b"$") or tail.endswith(b"#")
+
+
+def tryboot_to_slmos(target: str, settle_s: float = 5.0) -> None:
+    """Log in to the board's Pi OS over `labctl ssh` and reboot it into
+    SLM-OS for one boot (`sudo reboot '0 tryboot'`).
+
+    An SSH key login is preferred: the shell prompt then appears without a
+    password prompt and no password is needed. If ssh asks for a password,
+    it comes from tryboot_password() (environment or getpass prompt).
+    """
     pid, master_fd = pty.fork()
     if pid == 0:
         os.execvp("labctl", ["labctl", "ssh", target])
         raise RuntimeError("execvp returned unexpectedly")
 
-    deadline = time.monotonic() + 45.0
-    sent_password = False
+    login_timeout_s = 45.0
+    deadline = time.monotonic() + login_timeout_s
+    logged_in = False
+    password_sent = False
     sent_reboot = False
     saw_disconnect = False
+    login_error: Exception | None = None
     buf = bytearray()
     child_alive = True
 
@@ -580,7 +633,7 @@ def tryboot_to_slmos(target: str) -> None:
 
             ready, _, _ = select.select([master_fd], [], [], 0.25)
             if not ready:
-                if not sent_password and time.monotonic() + 5.0 >= deadline:
+                if not logged_in and time.monotonic() + 5.0 >= deadline:
                     os.write(master_fd, b"\n")
                 continue
 
@@ -597,16 +650,32 @@ def tryboot_to_slmos(target: str) -> None:
             buf.extend(chunk)
             lower = bytes(buf).lower()
 
-            if not sent_password and b"password:" in lower:
-                write_line(b"slmos")
-                sent_password = True
+            if not sent_reboot and b"password:" in lower:
+                if password_sent:
+                    login_error = RuntimeError(
+                        f"{target} rejected the --tryboot password "
+                        f"(from {TRYBOOT_PASSWORD_ENV} or the prompt)"
+                    )
+                    break
+                try:
+                    password = tryboot_password(target)
+                except TrybootPasswordUnavailable as e:
+                    login_error = e
+                    break
+                write_line(password.encode())
+                del password
+                password_sent = True
+                buf.clear()
+                # A getpass prompt may have taken a while.
+                deadline = time.monotonic() + login_timeout_s
                 continue
 
-            if sent_password and not sent_reboot:
-                if b"$" in buf or b"#" in buf or b"pi@pi-5-2" in lower:
-                    write_line(b"sudo reboot '0 tryboot'")
-                    sent_reboot = True
-                    continue
+            if not sent_reboot and _looks_like_shell_prompt(buf):
+                logged_in = True
+                write_line(b"sudo reboot '0 tryboot'")
+                sent_reboot = True
+                buf.clear()
+                continue
 
             if sent_reboot and (
                 b"closed by remote host" in lower
@@ -638,14 +707,18 @@ def tryboot_to_slmos(target: str) -> None:
     except ChildProcessError:
         pass
 
-    if not sent_password:
-        raise RuntimeError(f"failed to authenticate to {target} for tryboot")
+    if login_error is not None:
+        raise login_error
+    if not logged_in:
+        raise RuntimeError(
+            f"failed to log in to {target} for tryboot (no shell prompt seen)"
+        )
     if not sent_reboot:
         raise RuntimeError(f"failed to trigger tryboot reboot on {target}")
     if not saw_disconnect:
         raise RuntimeError(f"did not observe SSH disconnect after tryboot on {target}")
 
-    time.sleep(5.0)
+    time.sleep(settle_s)
 
 
 def run_shell_command(shell: Shell, command: str, debug: bool) -> bytes:

@@ -1057,6 +1057,17 @@ test-boot-entropy-host:
 
 test: test-boot-entropy-host
 
+# slm-modelctl.py --tryboot login: password from SLMOS_MODELCTL_PASSWORD or
+# a getpass prompt (never from the source), key login needs none, clear
+# error when it is missing. Host only: a fake `labctl` plays the board.
+.PHONY: test-slm-modelctl-host
+test-slm-modelctl-host:
+	@out="$$(timeout 120 python3 scripts/tools/test_slm_modelctl_tryboot.py </dev/null 2>&1)" \
+	    || { echo "$$out"; echo "test-slm-modelctl-host: FAIL"; exit 1; }; \
+	    echo "test-slm-modelctl-host: PASS ($$(echo "$$out" | grep -c '^\[PASS\]') tests)"
+
+test: test-slm-modelctl-host
+
 # VBIOS parser unit tests — runs on the host, no GPU required.
 # Synthetic VBIOS image built in the test, no proprietary binaries.
 .PHONY: test-vbios
