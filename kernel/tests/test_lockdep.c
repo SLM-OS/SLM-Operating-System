@@ -385,6 +385,10 @@ static void test_lockdep_cross_cpu_unlock_reported(void)
     struct task *u = task_create("ld_xunlock", ld_xcpu_unlocker, NULL);
     TEST_ASSERT_NOT_NULL(l);
     TEST_ASSERT_NOT_NULL(u);
+    /* Pinned: an unpinned task queued on CPU 1 can be stolen by another
+     * CPU before it runs (seen on Pi 5: the locker ran on CPU 3). */
+    task_set_affinity(l, 1);
+    task_set_affinity(u, 2);
     scheduler_add_task_to_cpu(l, 1);
     scheduler_add_task_to_cpu(u, 2);
     TEST_ASSERT_TRUE(test_wait_task_terminated("ld_xlock", l, TEST_WAIT_S(5)) >= 0);
@@ -448,6 +452,9 @@ static void test_lockdep_held_stack_follows_migrated_task(void)
     uint32_t unlisted = lockdep_unlisted_count();
     struct task *t = task_create("ld_migrate", ld_mig_task, NULL);
     TEST_ASSERT_NOT_NULL(t);
+    /* Pinned to CPU 1, then the task itself re-pins to CPU 2: work
+     * stealing never moves a pinned task, so neither CPU can change
+     * under the test. */
     task_set_affinity(t, 1);
     scheduler_add_task_to_cpu(t, 1);
     TEST_ASSERT_TRUE(test_wait_task_terminated("ld_migrate", t, TEST_WAIT_S(5)) >= 0);
@@ -489,7 +496,9 @@ static void test_lockdep_held_at_exit_reported(void)
     uint32_t unlisted = lockdep_unlisted_count();
     struct task *t = task_create("ld_exit", ld_exit_task, NULL);
     TEST_ASSERT_NOT_NULL(t);
-    scheduler_add_task_to_cpu(t, cpus_online > 1 ? 1 : 0);
+    uint32_t exit_cpu = cpus_online > 1 ? 1u : 0u;
+    task_set_affinity(t, exit_cpu);         /* deterministic report text */
+    scheduler_add_task_to_cpu(t, exit_cpu);
     TEST_ASSERT_TRUE(test_wait_task_terminated("ld_exit", t, TEST_WAIT_S(5)) >= 0);
 
     TEST_ASSERT_EQUAL_UINT32(before + 1, lockdep_report_count_of(LOCKDEP_HELD_AT_EXIT));
