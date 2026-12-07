@@ -102,7 +102,7 @@ fewer than the samples.
 Each sample is the lateness of one timer tick: the counter value at timer
 handler entry minus the deadline the tick was programmed for. It covers the
 interrupt's delivery and the exception entry up to the handler, not the
-handler's work. About 280 ns on both boards; QEMU timings are not
+handler's work. 276-278 ns on Pi 5 and 206-280 ns on Jetson (two boots each); QEMU timings are not
 meaningful due to emulation overhead.
 
 ### IPC Round-Trip (`bench ipc`)

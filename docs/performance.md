@@ -27,7 +27,7 @@ UEFI-direct at 1728 MHz; pi-5-2):
 | Measurement | Jetson Orin Nano | Raspberry Pi 5 |
 |-------------|------------------|----------------|
 | Task-to-task switch, two tasks on CPU 1 (`bench context`, mean of 6 runs over 3 boots) | **162.5 ns** | **236.3 ns** |
-| Timer tick lateness, deadline to handler, CPU 0 (`bench irq`, mean of 200 ticks) | **280 ns** | **276 ns** |
+| Timer tick lateness, deadline to handler, CPU 0 (`bench irq`, mean of 200 ticks, two boots) | **206-280 ns** | **276-278 ns** |
 | IPC round trip, two tasks on CPU 1 (`bench ipc same`, mean of 100) | **634 ns** | **872 ns** |
 | IPC round trip, CPU 1 to CPU 2 (`bench ipc cross`, minimum / mean of 100) | 1,120 ns / 4.6 ms | 1,593 ns / 7.3 ms |
 

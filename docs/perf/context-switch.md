@@ -42,6 +42,14 @@ after `jetson-uefi-deploy.sh --session`, boots 2 and 3 through
 222 ns and p50 241 ns on every Pi 5 run; min 128 ns and p50 160 ns on every
 Jetson run. Raw captures: `docs/evidence/bench-1394/`.
 
+The baseline was measured on afe1c604. The merged verb (72581507) adds the
+review fixes: the stamp and its owner are one store, so a tick in the
+bookkeeping drops a sample instead of timing two switches as one. The
+timed path is the same code apart from a shift and an OR on the stamp. On
+one boot per board with 72581507: jetson-nano-1 162 and 161 ns, pi-5-2 237
+and 236 ns, inside each baseline's run spread, so the baseline stands for
+the merged verb.
+
 ## Rule
 
 Every pull request that touches `kernel/sched/`, the context switch

@@ -1,0 +1,10 @@
+# pi-5-2, 2026-12-07 (UTC), final commit 72581507 (after the critic fixes), build 20261207032611,
+# slmos.bin sha256 51df5e5d60d1b56e, deployed as kernel_2712.img; one boot, verbs in this order.
+bench context: switches 1000, pair 1004, cpu 1005; Min 222 p50 241 p95 241 p99 241 Max 426; Mean 237 ns; Result: ok
+bench ipc cross: CPU 1 -> CPU 2; round trips 100, B received 101; Min 1685 p50 9999352 p95 10001130 p99 19999204 Max 19999204; Mean 7300258 ns
+  Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+  Result: ok
+bench ipc same: CPU 1; round trips 100, B received 101; Min 833 p50 870 p95 889 p99 1240 Max 1240; Mean 867 ns; Result: ok
+bench irq: CPU 0, 200 ticks, counter 54000000 Hz (resolution 18 ns); Min 259 p50 277 p95 277 p99 296 Max 666; Mean 278 ns; Result: ok
+bench shared: 4096 x 1000; Write 7314 MiB/s (4096000 B in 534074 ns); Read 7105 MiB/s (4096000 B in 549722 ns)
+bench context: switches 1000, pair 1004, cpu 1005; Min 222 p50 241 p95 241 p99 241 Max 371; Mean 236 ns; Result: ok

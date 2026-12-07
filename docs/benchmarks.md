@@ -58,10 +58,16 @@ handler, read in the handler. 200 ticks per run.
 
 | Board | Min | p50 | Mean | Max |
 |-------|-----|-----|------|-----|
-| Jetson Orin Nano (jetson-nano-1) | 256 ns | 288 ns | **280 ns** | 288 ns |
-| Raspberry Pi 5 (pi-5-2) | 259 ns | 277 ns | **276 ns** | 277 ns |
+| Jetson Orin Nano (jetson-nano-1), boot 1 | 256 ns | 288 ns | **280 ns** | 288 ns |
+| Jetson Orin Nano (jetson-nano-1), final commit | 192 ns | 192 ns | **206 ns** | 256 ns |
+| Raspberry Pi 5 (pi-5-2), boot 1 | 259 ns | 277 ns | **276 ns** | 277 ns |
+| Raspberry Pi 5 (pi-5-2), final commit | 259 ns | 277 ns | **278 ns** | 666 ns |
 
-One run each on an idle system.
+One run per boot on an idle system (raw: `docs/evidence/bench-1394/`). Pi 5
+repeats within one counter step; on Jetson the two boots differ by more
+than two 32 ns steps, so its figure is a range, about 200-280 ns, not a
+single value. The sampled CPU is idle in WFI, so this is the idle-wake
+case.
 
 ### IPC Round Trip (`bench ipc`)
 
@@ -217,7 +223,7 @@ Emulated benchmarks on the same host. QEMU ARM64 emulates Cortex-A76; QEMU x86-6
 | IPC round-trip (same CPU) | — ⁶ | — ⁶ | **872 ns** ⁶ | **634 ns** ⁶ |
 | Buffer write (4 KiB, L1) | — ⁶ | — ⁶ | **7,304 MiB/s** ⁶ | **12,853 MiB/s** ⁶ |
 | Buffer read (4 KiB, L1) | — ⁶ | — ⁶ | **7,092 MiB/s** ⁶ | **10,905 MiB/s** ⁶ |
-| Timer tick lateness | — ⁶ | — ⁶ | **276 ns** ⁶ | **280 ns** ⁶ |
+| Timer tick lateness | — ⁶ | — ⁶ | **276-278 ns** ⁶ | **206-280 ns** ⁶ |
 | MNIST inference | — | — | **483 us** | **2,058 us** ¹ ² |
 | Binary size | 973 KB | 610 KB | 824 KB | 8,914 KB ² |
 | CPUs | 4 | 4 | 4 | 6 |
