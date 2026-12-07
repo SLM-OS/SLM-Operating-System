@@ -27,6 +27,7 @@
 #include "../include/slm_ffi.h"
 #include "../include/task.h"
 #include "../include/sched.h"
+#include "../include/timer.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -180,10 +181,39 @@ static void test_rtlock_high_waiter_lower_holder_same_cpu(void)
         "the waiter got the lock without sleeping: the holder never had to run");
 }
 
+/* ---------- lock back-off keeps a pending wake ------------------------- */
+
+/*
+ * lock_yielding's 1 ms back-off sleeps through task_backoff_sleep_ms, which
+ * must not eat a task_sleep_wake meant for the caller's own wait
+ * (TASK_FLAG_WAKEUP_PENDING, #332): the next task_sleep_ms still returns
+ * at once.
+ */
+static void test_rtlock_backoff_sleep_keeps_pending_wake(void)
+{
+    struct task *self = task_current();
+    TEST_ASSERT_NOT_NULL(self);
+    task_sleep_wake(self);  /* not on the sleep queue: sets the pending flag */
+    TEST_ASSERT_TRUE((self->flags & TASK_FLAG_WAKEUP_PENDING) != 0);
+
+    task_backoff_sleep_ms(1);
+    bool kept = (self->flags & TASK_FLAG_WAKEUP_PENDING) != 0;
+
+    uint64_t freq = timer_get_frequency();
+    uint64_t t0 = timer_get_count();
+    task_sleep_ms(1000);  /* the kept wake ends this at once */
+    uint64_t elapsed_ms = freq ? (timer_get_count() - t0) * 1000u / freq : 0;
+
+    TEST_ASSERT_TRUE_MESSAGE(kept, "the back-off sleep consumed the pending wake");
+    TEST_ASSERT_TRUE_MESSAGE(elapsed_ms < 500u, "the caller's own wait did not see the wake");
+    TEST_ASSERT_TRUE((self->flags & TASK_FLAG_WAKEUP_PENDING) == 0);
+}
+
 int test_suite_rtlock(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_rtlock_netpump_path_irqs_masked);
     RUN_TEST(test_rtlock_high_waiter_lower_holder_same_cpu);
+    RUN_TEST(test_rtlock_backoff_sleep_keeps_pending_wake);
     return UNITY_END();
 }

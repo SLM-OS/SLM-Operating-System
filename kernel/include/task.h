@@ -566,6 +566,16 @@ struct task *task_slot(uint32_t idx);
 void task_sleep_ms(uint32_t ms);
 
 /*
+ * task_sleep_ms for a lock back-off (Rust RtLock::lock_yielding, #1104):
+ * a TASK_FLAG_WAKEUP_PENDING set before the call is kept rather than
+ * consumed, and an early wake by task_sleep_wake during the sleep is
+ * turned back into a pending wake, so the caller's own later
+ * task_sleep_ms wait still sees it. Same rules as task_sleep_ms
+ * otherwise (task context, IRQs on, no spinlock held).
+ */
+void task_backoff_sleep_ms(uint32_t ms);
+
+/*
  * Wake any tasks whose sleep deadline has expired.
  *
  * Called from scheduler_tick(). Walks the sleep queue, moves every

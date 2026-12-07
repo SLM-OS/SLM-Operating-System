@@ -33,6 +33,7 @@
 #include "sched.h"
 #include "spinlock.h"
 #include "timer.h"
+#include <stdbool.h>
 #include <stdint.h>
 
 /* Global sleep queue. Singly-linked via task->sleep_next. Unsorted —
@@ -103,6 +104,34 @@ void task_sleep_ms(uint32_t ms)
      * — that would just run task_wake_sleepers, see our deadline
      * isn't met yet, and leave us alone. Safe. */
     schedule();
+}
+
+void task_backoff_sleep_ms(uint32_t ms)
+{
+    struct task *self = task_current();
+    uint64_t freq = timer_get_frequency();
+    if (ms == 0 || !self || freq == 0) {
+        return;
+    }
+
+    /* Set the caller's pending wake aside, so this sleep really sleeps
+     * and the wake survives for the wait it was meant for. */
+    irq_flags_t flags = spin_lock_irqsave(&sleep_queue_lock);
+    bool pending = (self->flags & TASK_FLAG_WAKEUP_PENDING) != 0;
+    self->flags &= (uint8_t)~TASK_FLAG_WAKEUP_PENDING;
+    spin_unlock_irqrestore(&sleep_queue_lock, flags);
+
+    uint64_t deadline = timer_get_count() + (freq / 1000) * (uint64_t)ms;
+    task_sleep_ms(ms);
+
+    /* Back before the deadline: task_sleep_wake took us off the sleep
+     * queue (task_wake_sleepers only wakes at or after it). That wake
+     * was meant for the caller's own wait too, so keep it pending. */
+    if (pending || timer_get_count() < deadline) {
+        flags = spin_lock_irqsave(&sleep_queue_lock);
+        self->flags |= TASK_FLAG_WAKEUP_PENDING;
+        spin_unlock_irqrestore(&sleep_queue_lock, flags);
+    }
 }
 
 void task_wake_sleepers(void)

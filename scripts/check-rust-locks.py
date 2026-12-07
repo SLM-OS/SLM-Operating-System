@@ -59,7 +59,9 @@ from pathlib import Path
 
 _ARG = r"(?:false|true|\d+|[A-Z][A-Z0-9_]*)"
 PATTERNS = (
-    ("tas-acquire", re.compile(r"\bcompare_exchange(?:_weak)?\s*\(\s*" + _ARG + r"\s*,\s*" + _ARG + r"\s*,")),
+    # Not the release shapes (true, false) / (1, 0): those hand a flag back.
+    ("tas-acquire", re.compile(r"\bcompare_exchange(?:_weak)?\s*\(\s*(?!(?:true\s*,\s*false|1\s*,\s*0)\b)"
+                               + _ARG + r"\s*,\s*" + _ARG + r"\s*,")),
     ("tas-swap", re.compile(r"\.(?:swap|fetch_or)\s*\(\s*(?:true|1|[A-Z][A-Z0-9_]*)\s*,")),
     ("spin-wait", re.compile(r"\bspin_loop(?:_hint)?\s*\(")),
     ("lock-static", re.compile(r"\bstatic\s+(?:mut\s+)?\w*LOCK\w*\s*:\s*(?:[\w:]*::)?AtomicBool\b")),

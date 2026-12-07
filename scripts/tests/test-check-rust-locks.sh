@@ -103,6 +103,11 @@ expect "CAS update loop on a computed value passes" 0 - <<'RS'
 fn bump() { let mut cur = N.load(Relaxed); while let Err(v) = N.compare_exchange(cur, cur + 1, AcqRel, Relaxed) { cur = v; } }
 RS
 
+expect "release-side CAS(true, false) / (1, 0) passes" 0 - <<'RS'
+fn release() { let _ = FLAG.compare_exchange(true, false, Ordering::Release, Ordering::Relaxed); }
+fn release_u8() { let _ = STATE.compare_exchange(1, 0, Ordering::Release, Ordering::Relaxed); }
+RS
+
 expect "fetch_or(true) acquire fails" 1 "\(tas-swap\) in f" <<'RS'
 fn f() { while FLAG.fetch_or(true, Ordering::Acquire) {} }
 RS

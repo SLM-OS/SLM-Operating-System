@@ -292,6 +292,18 @@ uint32_t slm_task_current_or_none(void)
     return task ? task->id : UINT32_MAX;
 }
 
+bool slm_cpu_tasks_run_masked(void)
+{
+#if defined(PLATFORM_X86_64)
+    /* x86-64 tasks run with IF set (their own context setup), whatever
+     * task_entry_unmasks_irq() says. */
+    return false;
+#else
+    struct task *task = task_current();
+    return task && task->id != 0 && !task_entry_unmasks_irq(cpu_id());
+#endif
+}
+
 /*
  * IPC - Message Queues
  */

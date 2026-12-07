@@ -231,6 +231,24 @@ spins and prints `RTLOCK: class=<name> lock_yielding called with IRQs
 masked: spinning without yielding (#1104)` once per lock, in every
 build. That is a bug to fix, not a mode to use.
 
+Builds whose tasks run with IRQs masked by design (Pi 5 and Jetson
+secondaries without `SECONDARY_PREEMPT`, e.g. `JETSON_HW_TICK=OFF`;
+`task_entry_unmasks_irq()` is false there) would otherwise hit that branch
+on every task-side call. `slm_cpu_tasks_run_masked()` tells Rust that a
+non-idle task is running on such a CPU, and `RtLock` then counts the
+caller as IRQs on: `lock_yielding` yields and sleeps, prints nothing, and
+lockdep records a held class instead of a masked wait. Those tasks are
+only descheduled at their own yields, and an ISR there can only interrupt
+the idle task, which still counts as masked. The cost: an
+`irqsave` section inside such a task looks like plain task context, so a
+`lock_yielding` there yields; lockdep on the default builds (all tasks
+unmasked) catches that shape.
+
+The back-off sleep is `task_backoff_sleep_ms` (`kernel/sched/task_sleep.c`),
+not `task_sleep_ms`: it keeps a pending `task_sleep_wake`
+(`TASK_FLAG_WAKEUP_PENDING`) for the caller's own later wait instead of
+consuming it (`test_rtlock_backoff_sleep_keeps_pending_wake`).
+
 The guard (`RtGuard`) releases the lock on drop (and restores IRQs for
 `lock_irqsave`), so `?` early returns cannot leak it. Panics compile to
 `abort` (`Cargo.toml [profile.*] panic = "abort"`), so the guard does not

@@ -201,6 +201,14 @@ uint32_t slm_task_current(void);
 uint32_t slm_task_current_or_none(void);
 
 /*
+ * True when a non-idle task is running on a CPU whose tasks run with IRQs
+ * masked by design (task_entry_unmasks_irq() false: Pi 5 / Jetson
+ * secondaries without SECONDARY_PREEMPT, e.g. JETSON_HW_TICK=OFF). Rust
+ * RtLock treats that as IRQs on for lock_yielding and lockdep (#1104).
+ */
+bool slm_cpu_tasks_run_masked(void);
+
+/*
  * ==========================================================================
  * IPC - Message Queues
  * ==========================================================================
