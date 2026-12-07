@@ -101,7 +101,12 @@ Behavior:
 - Timeout: if no DHCP server responds within `dhcp_timeout_ms`
   (`NET_DHCP_TIMEOUT_DEFAULT_MS` = 10 s at compile time, runtime-
   adjustable via `net_set_dhcp_timeout_ms()`), the system stops DHCP
-  and falls back to the static configuration that was applied at init.
+  and falls back to the interface's static configuration: the last
+  non-zero address set with `net_set_static_ip_if()` (`ifconfig <if>
+  <addr>`), else the attach-time placeholder in the table under
+  "Interfaces" (#1385; before, a set address was not kept as the
+  fallback, so usb0 fell back to 0.0.0.0). `net_get_static_fallback_if()`
+  reads it.
 - Status: `struct net_info.dhcp_status` reports DISABLED, PENDING,
   BOUND, or FAILED. `ifconfig` prints this as `DHCP(bound)` etc.
 
@@ -1011,7 +1016,7 @@ named as in the Linux reference, plus `tuning-log.md`).
 One lwIP netif per registered driver class (`enum net_if_class`,
 `net_driver.h`), all up together:
 
-| Name | Class | Driver | Fallback address when DHCP times out |
+| Name | Class | Driver | Fallback address when DHCP times out (until a static address is set) |
 |------|-------|--------|--------------------------------------|
 | `eth0` | `NET_IF_ETH` (default for a driver that sets no `.iface`) | Jetson RJ45 (RTL8168), Pi 5 MACB, QEMU/x86 virtio-net | 10.0.2.15/24 if it attached first |
 | `usb0` | `NET_IF_USB` | USB CDC-ECM adapter | 10.0.2.15/24 if it attached first, else none |
