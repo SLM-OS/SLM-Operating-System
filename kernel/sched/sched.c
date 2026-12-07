@@ -1008,16 +1008,14 @@ void scheduler_init(void)
     /* Initialize per-CPU run queues with per-queue locks */
     for (uint32_t i = 0; i < MAX_CPUS; i++) {
         spin_init(SPINLOCK_AT(rq_lock, i));
-        /* One lockdep class for every CPU's run-queue lock; scheduler
-         * locks are exempt from the sleep check (docs/lockdep.md). */
-        lockdep_set_class(SPINLOCK_AT(rq_lock, i), "rq_lock", LOCKDEP_F_SCHED);
+        /* One lockdep class for every CPU's run-queue lock. */
+        lockdep_set_class(SPINLOCK_AT(rq_lock, i), "rq_lock", 0);
         /* Whole struct, not field by field: the AI tick counters were
          * missed that way and started from leftover data (#1045). */
         sched_runqueue_clear(cpu_rq(i));
 #if CONFIG_WORK_STEALING
         spin_init(SPINLOCK_AT(steal_deque_lock, i));
-        lockdep_set_class(SPINLOCK_AT(steal_deque_lock, i), "steal_deque_lock",
-                          LOCKDEP_F_SCHED);
+        lockdep_set_class(SPINLOCK_AT(steal_deque_lock, i), "steal_deque_lock", 0);
         steal_deque_init(&cpu_steal_deques[i]);
 #endif
     }
@@ -2621,6 +2619,7 @@ relock:
         uint32_t own0 = swo_rq_owner[this_cpu].v;
         uint32_t own1 = 0;
         bool sampled = false;
+        lockdep_spin_wait(SPINLOCK_AT(rq_lock, this_cpu));  /* blocking acquire */
         while (!spin_trylock(SPINLOCK_AT(rq_lock, this_cpu))) {
             spins++;
             if (!sampled && swo_diag_us(swo_l0) > 1000) {

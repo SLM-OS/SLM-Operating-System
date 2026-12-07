@@ -135,16 +135,32 @@ static void test_lockdep_three_class_cycle_reported(void)
 
 static struct lockdep_key k_irq = SEEDED("ld_test_irq_unsafe");
 static spinlock_t irq_lock;
+static spinlock_t *volatile irq_hook_lock;
 static volatile uint32_t irq_ran;
 static volatile uint32_t irq_depth_seen;
 
 static void ld_irq_hook(void)
 {
     /* Runs inside lockdep_irq_enter(), from the real IRQ vector. */
-    spin_lock(&irq_lock);
+    spin_lock(irq_hook_lock);
     irq_depth_seen = arch_irqs_enabled() ? 0u : 1u;
-    spin_unlock(&irq_lock);
+    spin_unlock(irq_hook_lock);
     __atomic_store_n(&irq_ran, 1u, __ATOMIC_RELEASE);
+}
+
+/* Take `l` once from the next IRQ on this CPU; true if the IRQ came.
+ * IRQs open and no migration window: the hook is armed for the CPU that
+ * arms it. */
+static bool ld_lock_from_irq(spinlock_t *l)
+{
+    irq_hook_lock = l;
+    irq_ran = 0;
+    irq_flags_t f = irq_save();
+    lockdep_test_irq_once(ld_irq_hook);
+    arch_irq_enable();
+    bool ran = ld_spin_until(&irq_ran);
+    irq_restore(f);
+    return ran;
 }
 
 static void test_lockdep_irq_unsafe_class_reported(void)
@@ -153,23 +169,16 @@ static void test_lockdep_irq_unsafe_class_reported(void)
     lockdep_test_forget(keys, 1);
     spin_init(&irq_lock);
     lockdep_set_key(&irq_lock, &k_irq);
-    irq_ran = 0;
 
     uint32_t before = lockdep_report_count_of(LOCKDEP_IRQ_UNSAFE);
     uint32_t unlisted = lockdep_unlisted_count();
 
-    /* Wait for the next IRQ on this CPU with IRQs open and no migration
-     * window: the hook is armed for the CPU that arms it. */
-    irq_flags_t f = irq_save();
-    lockdep_test_irq_once(ld_irq_hook);
-    arch_irq_enable();
-    bool ran = ld_spin_until(&irq_ran);
-    irq_restore(f);
+    bool ran = ld_lock_from_irq(&irq_lock);
     TEST_ASSERT_TRUE_MESSAGE(ran, "no IRQ ran the hook within 2 s");
     TEST_ASSERT_EQUAL_UINT32(1, irq_depth_seen);   /* IRQs masked in the hook */
     TEST_ASSERT_EQUAL_UINT32(before, lockdep_report_count_of(LOCKDEP_IRQ_UNSAFE));
 
-    f = irq_save();
+    irq_flags_t f = irq_save();
     arch_irq_enable();
     spin_lock(&irq_lock);                           /* IRQs enabled: unsafe */
     spin_unlock(&irq_lock);
@@ -186,13 +195,44 @@ static void test_lockdep_irq_unsafe_class_reported(void)
     TEST_ASSERT_EQUAL_UINT32(before + 1, lockdep_report_count_of(LOCKDEP_IRQ_UNSAFE));
 }
 
+/* A lock taken from an IRQ and trylocked with IRQs enabled is just as
+ * unsafe: the trylock holds it, and an IRQ on this CPU would spin on it. */
+static struct lockdep_key k_irq_try = SEEDED("ld_test_irq_unsafe_trylock");
+
+static void test_lockdep_irq_unsafe_via_trylock_reported(void)
+{
+    static spinlock_t t;
+    struct lockdep_key *const keys[] = { &k_irq_try };
+    lockdep_test_forget(keys, 1);
+    spin_init(&t);
+    lockdep_set_key(&t, &k_irq_try);
+
+    uint32_t before = lockdep_report_count_of(LOCKDEP_IRQ_UNSAFE);
+    uint32_t unlisted = lockdep_unlisted_count();
+    TEST_ASSERT_TRUE_MESSAGE(ld_lock_from_irq(&t), "no IRQ ran the hook within 2 s");
+    TEST_ASSERT_EQUAL_UINT32(before, lockdep_report_count_of(LOCKDEP_IRQ_UNSAFE));
+
+    irq_flags_t f = irq_save();
+    arch_irq_enable();
+    int got = spin_trylock(&t);                     /* IRQs enabled: unsafe */
+    if (got) {
+        spin_unlock(&t);
+    }
+    irq_restore(f);
+
+    TEST_ASSERT_EQUAL_INT(1, got);
+    TEST_ASSERT_EQUAL_UINT32(before + 1, lockdep_report_count_of(LOCKDEP_IRQ_UNSAFE));
+    TEST_ASSERT_TRUE(ld_streq("ld_test_irq_unsafe_trylock",
+                              lockdep_last_class(LOCKDEP_IRQ_UNSAFE, 0)));
+    TEST_ASSERT_EQUAL_UINT32(unlisted, lockdep_unlisted_count());
+}
+
 /* ------------------------------------------------------------------ */
-/* 3. sleep (yield) under a spinlock; scheduler classes exempt         */
+/* 3. sleep (yield) under a spinlock; no class is exempt               */
 /* ------------------------------------------------------------------ */
 
 static struct lockdep_key k_sleep = SEEDED("ld_test_sleep");
-static struct lockdep_key k_sched = { .name = "ld_test_sched_exempt",
-                                      .flags = LOCKDEP_F_SEEDED | LOCKDEP_F_SCHED };
+static struct lockdep_key k_sched_like = SEEDED("ld_test_sched_like");
 
 static void test_lockdep_yield_under_lock_reported(void)
 {
@@ -212,19 +252,38 @@ static void test_lockdep_yield_under_lock_reported(void)
     TEST_ASSERT_EQUAL_UINT32(unlisted, lockdep_unlisted_count());
 }
 
-static void test_lockdep_sched_class_exempt_from_sleep_check(void)
+/*
+ * The scheduler's own locks are exempt by where the check sits, not by
+ * class: the sleep check runs on entry to yield(), task_sleep_ms(),
+ * pi_mutex_lock() and the preempt point, before schedule() takes rq_lock
+ * or steal_deque_lock, and schedule() drops rq_lock before switch_to. So
+ * a yield with nothing held makes no report although schedule() takes
+ * scheduler locks inside it. A caller that reaches a sleep point holding
+ * any lock, a scheduler lock included, is reported: no class flag hides
+ * one.
+ */
+static void test_lockdep_scheduler_locks_exempt_by_placement_only(void)
 {
     static spinlock_t s;
-    struct lockdep_key *const keys[] = { &k_sched };
+    struct lockdep_key *const keys[] = { &k_sched_like };
     lockdep_test_forget(keys, 1);
     spin_init(&s);
-    lockdep_set_key(&s, &k_sched);
+    lockdep_set_key(&s, &k_sched_like);
 
     uint32_t before = lockdep_report_count_of(LOCKDEP_SLEEP);
-    spin_lock(&s);
-    yield();
-    spin_unlock(&s);
+    uint32_t unlisted = lockdep_unlisted_count();
+    for (int i = 0; i < 3; i++) {
+        yield();                    /* schedule() takes rq_lock inside */
+    }
     TEST_ASSERT_EQUAL_UINT32(before, lockdep_report_count_of(LOCKDEP_SLEEP));
+
+    /* The check itself (no real sleep) under a lock: reported. */
+    spin_lock(&s);
+    LOCKDEP_MIGHT_SLEEP("test_sleep_point");
+    spin_unlock(&s);
+    TEST_ASSERT_EQUAL_UINT32(before + 1, lockdep_report_count_of(LOCKDEP_SLEEP));
+    TEST_ASSERT_TRUE(ld_streq("ld_test_sched_like", lockdep_last_class(LOCKDEP_SLEEP, 0)));
+    TEST_ASSERT_EQUAL_UINT32(unlisted, lockdep_unlisted_count());
 }
 
 /* ------------------------------------------------------------------ */
@@ -284,6 +343,71 @@ static void test_lockdep_cross_cpu_unlock_reported(void)
     TEST_ASSERT_TRUE(ld_streq("ld_test_cross_cpu",
                               lockdep_last_class(LOCKDEP_CROSS_CPU, 0)));
     /* The locker exited with a stale entry: no held-at-exit report. */
+    TEST_ASSERT_EQUAL_UINT32(unlisted, lockdep_unlisted_count());
+}
+
+/*
+ * The held stack follows its task across switch_to and a migration, and
+ * the task's own unlock on the new CPU is not a cross-CPU unlock. The
+ * task, pinned to CPU 1, takes the lock, sets its affinity to CPU 2 and
+ * sleeps 1 ms holding it: schedule() switches it out (its entry moves to
+ * the task), and the wake-up places it on CPU 2 (scheduler_add_task puts
+ * a pinned task on its affinity CPU), where schedule() switches it in.
+ * The sleep under the lock is itself one seeded sleep report.
+ */
+static struct lockdep_key k_mig = SEEDED("ld_test_migrate");
+static spinlock_t mig_lock;
+static volatile uint32_t mig_cpu0, mig_cpu1, mig_held0, mig_held1, mig_held_after;
+
+static void ld_mig_task(void *arg)
+{
+    (void)arg;
+    spin_lock(&mig_lock);
+    mig_cpu0 = cpu_id();
+    mig_held0 = lockdep_test_holds(&mig_lock) ? 1u : 0u;
+    sched_set_task_affinity(task_current(), 2);
+    task_sleep_ms(1);
+    mig_cpu1 = cpu_id();
+    mig_held1 = lockdep_test_holds(&mig_lock) ? 1u : 0u;
+    spin_unlock(&mig_lock);
+    mig_held_after = lockdep_test_holds(&mig_lock) ? 1u : 0u;
+}
+
+static void test_lockdep_held_stack_follows_migrated_task(void)
+{
+    if (cpus_online < 3) {
+        TEST_IGNORE_MESSAGE("needs 3 CPUs");
+        return;
+    }
+    struct lockdep_key *const keys[] = { &k_mig };
+    lockdep_test_forget(keys, 1);
+    spin_init(&mig_lock);
+    lockdep_set_key(&mig_lock, &k_mig);
+    mig_cpu0 = 0xFFu;
+    mig_cpu1 = 0xFFu;
+    mig_held0 = 0;
+    mig_held1 = 0;
+    mig_held_after = 1;
+
+    uint32_t xcpu = lockdep_report_count_of(LOCKDEP_CROSS_CPU);
+    uint32_t sleep = lockdep_report_count_of(LOCKDEP_SLEEP);
+    uint32_t total = lockdep_report_count();
+    uint32_t unlisted = lockdep_unlisted_count();
+    struct task *t = task_create("ld_migrate", ld_mig_task, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    task_set_affinity(t, 1);
+    scheduler_add_task_to_cpu(t, 1);
+    TEST_ASSERT_TRUE(test_wait_task_terminated("ld_migrate", t, TEST_WAIT_S(5)) >= 0);
+
+    TEST_ASSERT_EQUAL_UINT32(1, mig_cpu0);
+    TEST_ASSERT_EQUAL_UINT32(2, mig_cpu1);          /* resumed on another CPU */
+    TEST_ASSERT_EQUAL_UINT32(1, mig_held0);
+    TEST_ASSERT_EQUAL_UINT32(1, mig_held1);         /* entry moved with the task */
+    TEST_ASSERT_EQUAL_UINT32(0, mig_held_after);
+    TEST_ASSERT_EQUAL_UINT32(0, mig_lock.lock);
+    TEST_ASSERT_EQUAL_UINT32(xcpu, lockdep_report_count_of(LOCKDEP_CROSS_CPU));
+    TEST_ASSERT_EQUAL_UINT32(sleep + 1, lockdep_report_count_of(LOCKDEP_SLEEP));
+    TEST_ASSERT_EQUAL_UINT32(total + 1, lockdep_report_count());
     TEST_ASSERT_EQUAL_UINT32(unlisted, lockdep_unlisted_count());
 }
 
@@ -399,9 +523,11 @@ int test_suite_lockdep(void)
     RUN_TEST(test_lockdep_abba_inversion_reported_once);
     RUN_TEST(test_lockdep_three_class_cycle_reported);
     RUN_TEST(test_lockdep_irq_unsafe_class_reported);
+    RUN_TEST(test_lockdep_irq_unsafe_via_trylock_reported);
     RUN_TEST(test_lockdep_yield_under_lock_reported);
-    RUN_TEST(test_lockdep_sched_class_exempt_from_sleep_check);
+    RUN_TEST(test_lockdep_scheduler_locks_exempt_by_placement_only);
     RUN_TEST(test_lockdep_cross_cpu_unlock_reported);
+    RUN_TEST(test_lockdep_held_stack_follows_migrated_task);
     RUN_TEST(test_lockdep_held_at_exit_reported);
     RUN_TEST(test_lockdep_recursion_reported_nested_allowed);
     RUN_TEST(test_lockdep_clean_sequence_no_report);

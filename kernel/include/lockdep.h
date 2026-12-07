@@ -12,7 +12,9 @@
  *   order-inversion   a new class edge closes a cycle (ABBA or longer)
  *   irq-unsafe        a class taken in IRQ context and with IRQs enabled
  *   sleep-under-lock  yield/sleep/blocking wait with a spinlock held
- *   cross-cpu-unlock  unlock on a CPU other than the one that locked
+ *   cross-cpu-unlock  unlock on a CPU other than the one that locked, by a
+ *                     context that does not hold the lock (a task that
+ *                     migrated holding it is the holder)
  *   held-at-exit      a task exits (or is destroyed) holding a spinlock
  *   recursion         a class taken while this context already holds it
  */
@@ -81,6 +83,8 @@ void lockdep_test_forget(struct lockdep_key *const *keys, uint32_t n);
 /* Test only: run fn once from the next IRQ on this CPU, in IRQ context. */
 void lockdep_test_irq_once(void (*fn)(void));
 bool lockdep_test_irq_pending(void);
+/* Test only: this CPU's held stack (the running context's) has `lock`. */
+bool lockdep_test_holds(const spinlock_t *lock);
 
 #else /* !CONFIG_LOCKDEP */
 

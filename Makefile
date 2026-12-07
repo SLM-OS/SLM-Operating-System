@@ -1554,7 +1554,12 @@ gdb:
 TEST_OUTPUT := $(BUILD_DIR)/test-output.log
 # The NET_SSHD=ON suite runs real scrypt (N=2^15) under TCG and needs
 # ~3-4 min, so it gets a longer cap (#1068).
-TEST_TIMEOUT := $(if $(filter ON,$(NET_SSHD)),400,120)
+# TEST_TIMEOUT is a hang guard, not a time budget. The ARM64 suite takes
+# 103-111 s under TCG on a loaded host, and with LOCKDEP=ON (the test
+# kernel default, #1365) a few seconds more; at 120 s one run in three
+# was killed while still making progress (#1446). ARM64 gets 180 s;
+# x86-64 (62-64 s) keeps 120 s.
+TEST_TIMEOUT := $(if $(filter ON,$(NET_SSHD)),400,$(if $(filter X86_64,$(PLATFORM)),120,180))
 # Hard memory limit for QEMU process (host RSS, not guest RAM).
 # systemd-run enforces this via cgroups — kernel OOM-kills QEMU if exceeded.
 # Guest RAM is QEMU_TEST_MEMORY; this caps total process memory including overhead.
@@ -1771,6 +1776,14 @@ check-cpu-cache-maint:
 	@python3 scripts/check-cpu-cache-maint.py
 	@out="$$(bash scripts/tests/test-check-cpu-cache-maint.sh 2>&1)" || { echo "$$out"; exit 1; }
 
+# #1367: the production build of spin_trylock() is strong on ARM64 (the
+# STXR failure branch retries the LDAXR; no test hook). The boot test runs
+# the boot-test build of the same instruction sequence.
+.PHONY: check-trylock-strong
+check-trylock-strong:
+	@bash scripts/check-trylock-strong.sh
+	@out="$$(bash scripts/tests/test-check-trylock-strong.sh 2>&1)" || { echo "$$out"; exit 1; }
+
 # #1235: the Jetson cam_i2c cold bring-up runs after bpmp_init, UEFI only;
 # its sequence goes through the ops table the QEMU mock tests use, and
 # imx219_power_on brings the bus up through tegra_i2c_cam_bring_up().
@@ -1822,7 +1835,7 @@ check-nic25-wiring:
 	@out="$$(bash scripts/tests/test-check-nic25-wiring.sh 2>&1)" || { echo "$$out"; exit 1; }
 
 .PHONY: test
-test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-cam-i2c-cold-order check-jetson-entry-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
+test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-trylock-strong check-cam-i2c-cold-order check-jetson-entry-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
 	@echo "Running kernel tests..."
 	@rm -f $(TEST_OUTPUT)
 ifeq ($(PLATFORM),X86_64)

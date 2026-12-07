@@ -34,7 +34,7 @@ LOCKDEP: <check>: <details naming the classes, CPU, task and call sites>
 | `order-inversion` | a class edge A -> B (B taken while A is held) is new and B -> ... -> A was already seen: ABBA, or a longer cycle (the chain is printed) |
 | `irq-unsafe` | one class is taken in IRQ context and also taken with IRQs enabled |
 | `sleep-under-lock` | `yield()`, `task_sleep_ms()`, `pi_mutex_lock()` blocking or a cooperative preempt point runs while the caller holds a spinlock |
-| `cross-cpu-unlock` | a lock is released on a CPU other than the one that took it |
+| `cross-cpu-unlock` | a lock is released on a CPU other than the one that took it, by a context that does not hold it (a task that migrated while holding the lock is its holder; its own unlock is not reported) |
 | `held-at-exit` | a task calls `task_exit()` (or is destroyed) while holding a spinlock |
 | `recursion` | a class is taken while the same context already holds that class with the same subclass |
 | `internal` | a lockdep table or held-lock stack overflowed (reported once) |
@@ -62,7 +62,7 @@ A class is a `struct lockdep_key`, a static object created at one source site
   `file.c:123`. Every lock initialised at that line (for example the lock of
   every IPC queue) shares the class, as in Linux.
 - `lockdep_set_class(l, "name", flags)`: names a class at run time, one class
-  per call site. `rq_lock[]` and `steal_deque_lock[]` are named this way in
+  per call site (`flags` is 0 outside the seeded tests). `rq_lock[]` and `steal_deque_lock[]` are named this way in
   `scheduler_init()`.
 - A lock that was never initialised through any of these (zero-filled memory)
   takes the site of its first acquisition as its class, `anon@file.c:123`.
@@ -85,7 +85,12 @@ out while it holds a spinlock (tasks run with IRQs enabled since #1047).
 `schedule()` therefore moves the CPU's entries and its IRQ-context depth into a
 per-task save slot just before `switch_to` and back when the task resumes, so
 the stack always describes the context running on the CPU. A task that resumes
-on another CPU and unlocks there is reported as `cross-cpu-unlock`.
+on another CPU brings its entries with it, so its own unlock there finds the
+entry on the CPU's stack and is not a `cross-cpu-unlock`; only a context that
+does not hold the lock, on another CPU, is reported. Test:
+`test_lockdep_held_stack_follows_migrated_task` (a task takes a lock on CPU 1,
+sleeps holding it with its affinity moved to CPU 2, resumes there, finds the
+entry on CPU 2's stack and unlocks without a cross-CPU report).
 
 IRQ context is counted per CPU by `lockdep_irq_enter()` / `lockdep_irq_exit()`
 around the C IRQ/FIQ handlers (`vectors.S` on ARM64, `exception_handler()` on
@@ -97,22 +102,40 @@ x86-64) saves the depth with the outgoing task.
 The sleep check runs at the voluntary entry points (`yield()`,
 `task_sleep_ms()`, `pi_mutex_lock()` before it blocks, the cooperative preempt
 point), not inside `schedule()`. Involuntary preemption from the timer is not
-a sleep. The scheduler's own locks (`rq_lock[]`, `steal_deque_lock[]`) carry
-`LOCKDEP_F_SCHED`: the sleep check skips them and the switch-out leaves them on
-the CPU's stack, since they belong to the CPU's switch path, not to the task.
-In the current scheduler `schedule()` drops the run-queue lock before
-`switch_to`, so the exemption is a guard for a scheduler that holds one across
-the switch.
+a sleep.
+
+The scheduler's own locks are exempt by that placement, not by class: the
+check runs before `schedule()` takes `rq_lock[]` or `steal_deque_lock[]`, and
+`schedule()` releases the run-queue lock before `switch_to`, so the
+scheduler's own acquisitions are never on the stack when a check runs. No
+class is skipped: a caller that reaches a sleep point while holding any
+spinlock, a scheduler lock included, is reported (an earlier version flagged
+the scheduler classes and skipped them, which would have hidden a real
+`yield()` under `steal_deque_lock`). Test:
+`test_lockdep_scheduler_locks_exempt_by_placement_only`.
 
 ## Trylock and IRQ usage
 
 `spin_trylock` cannot deadlock by waiting, so a successful trylock is pushed
 on the held stack (later locks taken under it get edges from it) but adds no
-order edge to itself and marks no IRQ usage, as in Linux.
+order edge to itself. It does mark IRQ usage, as in Linux: a lock trylocked
+with IRQs enabled is held, and an IRQ on the same CPU that spins on it
+deadlocks just the same (test `test_lockdep_irq_unsafe_via_trylock_reported`).
+
+A loop that spins on `spin_trylock` until it succeeds is a blocking
+acquisition; `lockdep_spin_wait(l)` before the loop gives it the order and
+IRQ checks of `spin_lock` (used by `schedule()`'s `SWO_DIAG` lock-wait probe).
+With `LOCKDEP=OFF` it is empty.
 
 `spin_trylock`'s contract is strong (#1367): it returns 0 only when the lock
 was seen held; on ARM64 it retries the LDAXR/STXR pair after a spurious STXR
-failure. See the comment at `spin_trylock` in `spinlock.h`.
+failure. See the comment at `spin_trylock` in `spinlock.h`. Production and
+boot-test kernels build one instruction sequence (`SPIN_TRYLOCK_ASM`); the
+boot-test build only inserts the CLREX hook that
+`test_spin_trylock_strong_under_stxr_failure` uses to force STXR failures, and
+`make check-trylock-strong` (part of `make test`) disassembles the production
+build for each ARM64 platform and checks that the STXR's failure branch goes
+back to the LDAXR.
 
 ## Cost
 

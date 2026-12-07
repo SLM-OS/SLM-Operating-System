@@ -102,7 +102,6 @@ struct lockdep_key {
     uint16_t flags;             /* LOCKDEP_F_* given at the key's site */
 };
 
-#define LOCKDEP_F_SCHED   0x1u  /* scheduler lock: exempt from the sleep check */
 #define LOCKDEP_F_SEEDED  0x2u  /* seeded-violation test class */
 
 #define LOCKDEP_STR_(x) #x
@@ -304,23 +303,34 @@ static inline int SPIN_RAW(spin_trylock)(spinlock_t *lock)
 
     uint32_t tmp, result;
 
+    /*
+     * One instruction sequence for production and boot-test kernels: the
+     * test kernel inserts only the hook (HOOK, three instructions before
+     * the STXR); the load, the held test, the store and the retry branch
+     * are the same text. scripts/check-trylock-strong.sh checks the
+     * production build of this sequence (the STXR's failure branch goes
+     * back to the LDAXR), and test_spin_trylock_strong_under_stxr_failure
+     * runs the test build with forced STXR failures.
+     */
+#define SPIN_TRYLOCK_ASM(HOOK)                                               \
+        "1: ldaxr   %w[tmp], [%[addr]]\n"                                    \
+        "   cbnz    %w[tmp], 3f\n"          /* held: fail */                 \
+        HOOK                                                                 \
+        "2: stxr    %w[tmp], %w[one], [%[addr]]\n"                           \
+        "   cbnz    %w[tmp], 1b\n"          /* free, only the STXR failed: retry */ \
+        "   mov     %w[res], #1\n"                                           \
+        "   b       4f\n"                                                    \
+        "3: mov     %w[res], #0\n"                                           \
+        "4:\n"
 #if defined(ENABLE_BOOT_TESTS)
     uint32_t inject = (lock == spin_trylock_test_lock) ? spin_trylock_test_clrex : 0;
 
     __asm__ volatile(
-        "1: ldaxr   %w0, [%3]\n"
-        "   cbnz    %w0, 3f\n"         /* held: fail */
-        "   cbz     %w2, 2f\n"         /* test hook: force an STXR failure */
-        "   sub     %w2, %w2, #1\n"
-        "   clrex\n"
-        "2: stxr    %w0, %w4, [%3]\n"
-        "   cbnz    %w0, 1b\n"         /* free, only the STXR failed: retry */
-        "   mov     %w1, #1\n"
-        "   b       4f\n"
-        "3: mov     %w1, #0\n"
-        "4:\n"
-        : "=&r"(tmp), "=&r"(result), "+r"(inject)
-        : "r"(&lock->lock), "r"(1)
+        SPIN_TRYLOCK_ASM("   cbz     %w[inj], 2f\n"   /* test hook: force an STXR failure */
+                         "   sub     %w[inj], %w[inj], #1\n"
+                         "   clrex\n")
+        : [tmp] "=&r"(tmp), [res] "=&r"(result), [inj] "+r"(inject)
+        : [addr] "r"(&lock->lock), [one] "r"(1)
         : "memory"
     );
     if (lock == spin_trylock_test_lock) {
@@ -328,19 +338,13 @@ static inline int SPIN_RAW(spin_trylock)(spinlock_t *lock)
     }
 #else
     __asm__ volatile(
-        "1: ldaxr   %w0, [%2]\n"
-        "   cbnz    %w0, 2f\n"         /* held: fail */
-        "   stxr    %w0, %w3, [%2]\n"
-        "   cbnz    %w0, 1b\n"         /* free, only the STXR failed: retry */
-        "   mov     %w1, #1\n"
-        "   b       3f\n"
-        "2: mov     %w1, #0\n"
-        "3:\n"
-        : "=&r"(tmp), "=&r"(result)
-        : "r"(&lock->lock), "r"(1)
+        SPIN_TRYLOCK_ASM("")
+        : [tmp] "=&r"(tmp), [res] "=&r"(result)
+        : [addr] "r"(&lock->lock), [one] "r"(1)
         : "memory"
     );
 #endif
+#undef SPIN_TRYLOCK_ASM
 
     return result;
 #endif
@@ -581,6 +585,7 @@ static inline void spin_unlock_irqrestore(spinlock_t *lock, irq_flags_t flags)
 #if defined(CONFIG_LOCKDEP)
 void lockdep_acquire(spinlock_t *lock, struct lockdep_key *site, uint32_t subclass);
 void lockdep_acquired(spinlock_t *lock, struct lockdep_key *site, uint32_t subclass);
+void lockdep_try_acquired(spinlock_t *lock, struct lockdep_key *site);
 void lockdep_release(spinlock_t *lock, struct lockdep_key *site);
 
 static inline void lockdep_spin_init(spinlock_t *lock, struct lockdep_key *key)
@@ -603,7 +608,7 @@ static inline int lockdep_spin_trylock(spinlock_t *lock, struct lockdep_key *sit
 {
     int ok = arch_spin_trylock(lock);
     if (ok) {
-        lockdep_acquired(lock, site, 0);
+        lockdep_try_acquired(lock, site);
     }
     return ok;
 }
@@ -639,7 +644,12 @@ static inline void lockdep_spin_unlock_irqrestore(spinlock_t *lock, irq_flags_t 
 #define spin_lock_irqsave(l)           lockdep_spin_lock_irqsave((l), LOCKDEP_SITE(), 0)
 #define spin_lock_irqsave_nested(l, s) lockdep_spin_lock_irqsave((l), LOCKDEP_SITE(), (s))
 #define spin_unlock_irqrestore(l, f)   lockdep_spin_unlock_irqrestore((l), (f), LOCKDEP_SITE())
+/* Before a loop that spins on spin_trylock() until it succeeds: the loop
+ * is a blocking acquisition, so it gets the order and IRQ checks of
+ * spin_lock() here (the successful trylock then pushes the held entry). */
+#define lockdep_spin_wait(l)           lockdep_acquire((l), LOCKDEP_SITE(), 0)
 #else
+#define lockdep_spin_wait(l)           ((void)0)
 #define spin_init_named(l, n)          spin_init(l)
 #define spin_lock_nested(l, s)         spin_lock(l)
 #define spin_lock_irqsave_nested(l, s) spin_lock_irqsave(l)

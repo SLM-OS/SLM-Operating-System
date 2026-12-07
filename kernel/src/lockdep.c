@@ -21,8 +21,14 @@
  *    edge A -> B triggers a search for a path B -> ... -> A; one found is
  *    an order inversion (ABBA when the path is one edge).
  *  - IRQ usage. A class acquired in IRQ context and a class acquired with
- *    IRQs enabled (outside IRQ context) is IRQ-unsafe. Trylocks do not
- *    mark usage or add order edges (they cannot deadlock by waiting).
+ *    IRQs enabled (outside IRQ context) is IRQ-unsafe. A successful
+ *    trylock marks usage like any acquisition (the lock is held, so an
+ *    IRQ on the same CPU can still deadlock on it) but adds no order edge
+ *    to itself, since it cannot deadlock by waiting.
+ *  - Unlock. A lock released by a context whose held stack does not
+ *    have it, on a CPU other than the one it was taken on, is a
+ *    cross-CPU unlock. A task that migrated while holding a lock carries
+ *    the entry with it, so its own unlock on the new CPU is not one.
  *  - Reports print with this CPU's lockdep recursion flag set, so the
  *    UART lock taken by uart_printf is not tracked, and never under the
  *    graph lock.
@@ -562,6 +568,25 @@ void lockdep_acquired(spinlock_t *l, struct lockdep_key *site, uint32_t sub)
     irq_restore(f);
 }
 
+/* After a successful trylock: mark IRQ usage (no order edge: a trylock
+ * cannot deadlock by waiting), then push the held entry. */
+void lockdep_try_acquired(spinlock_t *l, struct lockdep_key *site)
+{
+    if (ld_on) {
+        bool irqs_on = arch_irqs_enabled() != 0;
+        irq_flags_t f = irq_save();
+        struct ld_cpu *c = ld_this();
+        if (!c->in_ld) {
+            uint32_t cls = ld_class_of(c, l, site);
+            if (cls != 0) {
+                ld_mark_usage(c, cls - 1u, c->irq_depth > 0, irqs_on, site);
+            }
+        }
+        irq_restore(f);
+    }
+    lockdep_acquired(l, site, 0);
+}
+
 /* Before the raw unlock. */
 void lockdep_release(spinlock_t *l, struct lockdep_key *site)
 {
@@ -577,17 +602,24 @@ void lockdep_release(spinlock_t *l, struct lockdep_key *site)
     uint32_t cpu = (uint32_t)(c - ld_cpus);
     struct lockdep_key *held_site = l->ld_site;
     __atomic_store_n(&l->ld_owner, 0u, __ATOMIC_RELAXED);
+    bool held_here = false;
     for (uint32_t i = c->depth; i-- > 0;) {
         if (c->held[i].lock == l && c->held[i].token == tok) {
             for (uint32_t j = i; j + 1 < c->depth; j++) {
                 c->held[j] = c->held[j + 1];
             }
             c->depth--;
+            held_here = true;
             break;
         }
     }
+    /* The token names the CPU of the acquisition. A context that has the
+     * entry on its stack is the holder even on another CPU: the entry
+     * moved with it at switch-out/switch-in (preempted, then resumed
+     * elsewhere). Only an unlock by a context that does not hold the
+     * lock, on another CPU, is reported. */
     uint32_t owner = (tok & 0xFFu) - 1u;
-    if (owner != cpu && !c->in_ld && l->ld_key != NULL && l->ld_key->cls != 0) {
+    if (!held_here && owner != cpu && !c->in_ld && l->ld_key != NULL && l->ld_key->cls != 0) {
         uint32_t cls = l->ld_key->cls - 1u;
         if (ld_first_report_locked(LOCKDEP_CROSS_CPU, cls, cls, site)) {
             ld_report(c, LOCKDEP_CROSS_CPU, cls, cls,
@@ -641,9 +673,6 @@ void lockdep_might_sleep(const char *what, void *caller)
     ld_compact(c);
     for (uint32_t i = 0; i < c->depth; i++) {
         const struct ld_held *h = &c->held[i];
-        if (ld_classes[h->cls].flags & LOCKDEP_F_SCHED) {
-            continue;       /* scheduler locks: see docs/lockdep.md */
-        }
         if (ld_first_report_locked(LOCKDEP_SLEEP, h->cls, h->cls, caller)) {
             ld_report(c, LOCKDEP_SLEEP, h->cls, h->cls,
                       "%s() called from pc 0x%lx on cpu %u by task '%s' (id %u) "
@@ -665,18 +694,13 @@ void lockdep_switch_out(struct task *prev)
     struct ld_cpu *c = ld_this();
     struct ld_task *s = ld_slot(prev);
     ld_compact(c);
-    uint32_t keep = 0;
     if (s != NULL) {
         s->depth = 0;
-    }
-    for (uint32_t i = 0; i < c->depth; i++) {
-        if (ld_classes[c->held[i].cls].flags & LOCKDEP_F_SCHED) {
-            c->held[keep++] = c->held[i];
-        } else if (s != NULL) {
+        for (uint32_t i = 0; i < c->depth; i++) {
             s->held[s->depth++] = c->held[i];
         }
     }
-    c->depth = keep;
+    c->depth = 0;
     if (s != NULL) {
         s->irq_depth = c->irq_depth;
     }
@@ -727,16 +751,11 @@ void lockdep_task_exit(struct task *t)
     irq_flags_t f = irq_save();
     struct ld_cpu *c = ld_this();
     ld_compact(c);
-    uint32_t keep = 0;
     for (uint32_t i = 0; i < c->depth; i++) {
         struct ld_held h = c->held[i];
-        if (ld_classes[h.cls].flags & LOCKDEP_F_SCHED) {
-            c->held[keep++] = h;
-            continue;
-        }
         ld_report_held(c, &h, t, "exited");
     }
-    c->depth = keep;
+    c->depth = 0;
     irq_restore(f);
 }
 
@@ -797,6 +816,21 @@ void lockdep_test_irq_once(void (*fn)(void))
     ld_test_irq_cpu = ld_cpu_id();
     __atomic_store_n(&ld_test_irq_fn, fn, __ATOMIC_RELEASE);
     irq_restore(f);
+}
+
+bool lockdep_test_holds(const spinlock_t *lock)
+{
+    irq_flags_t f = irq_save();
+    struct ld_cpu *c = ld_this();
+    bool found = false;
+    for (uint32_t i = 0; i < c->depth; i++) {
+        if (c->held[i].lock == lock && ld_valid(&c->held[i])) {
+            found = true;
+            break;
+        }
+    }
+    irq_restore(f);
+    return found;
 }
 
 bool lockdep_test_irq_pending(void)
