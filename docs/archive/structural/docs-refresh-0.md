@@ -1,6 +1,6 @@
 # Documentation refresh, phase D0: audit and plan (2026-12-06)
 
-Branch `docs-refresh/d0`, base `a0f8ef54` (origin/main, 2026-12-06). Read-only audit; this file
+PR #1406, branch `docs-refresh/d0`, base `a0f8ef54` (origin/main, 2026-12-06). Read-only audit; this file
 is the only change. No code, script, skill, ADR body or CLAUDE.md rule was edited, and no lab
 board was used.
 
