@@ -17,6 +17,7 @@
 #include "../include/shell_session.h"
 #include "../include/shell_io.h"
 #include "../include/task.h"
+#include "../include/spinlock.h"
 #include "../include/string.h"
 #include "../include/vfs.h"
 #include "../include/littlefs_slm.h"
@@ -266,12 +267,16 @@ static void test_bind_works_for_task_id_past_max_tasks(void)
     uint32_t saved_id = t->id;
     uint32_t refused_before = shell_session_bind_refused();
 
-    t->id = MAX_TASKS + 37;  /* no yield between here and the restore */
+    /* IRQs masked while the running task carries a fake id, so no tick
+     * can preempt it and requeue it in that state. */
+    irq_flags_t flags = irq_save();
+    t->id = MAX_TASKS + 37;
     shell_session_bind(t, s);
     struct shell_session *seen = shell_session_current();
     shell_session_unbind(t);
     struct shell_session *after = shell_session_current();
     t->id = saved_id;
+    irq_restore(flags);
 
     shell_session_free(s);
     TEST_ASSERT_EQUAL_PTR(s, seen);
@@ -289,9 +294,14 @@ static void test_binding_not_inherited_by_recycled_slot(void)
     uint32_t saved_gen = t->generation;
 
     shell_session_bind(t, s);
+    /* IRQs masked while the running task carries a fake generation: the
+     * steal deque and the zombie reaper compare it, so no tick may preempt
+     * and requeue the task in that state. */
+    irq_flags_t flags = irq_save();
     t->generation = saved_gen + 1;  /* as task_destroy + task_create would */
     struct shell_session *seen = shell_session_current();
     t->generation = saved_gen;
+    irq_restore(flags);
     struct shell_session *own = shell_session_current();
     shell_session_unbind(t);
 
