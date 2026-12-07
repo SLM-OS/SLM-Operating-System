@@ -340,6 +340,15 @@ if(PMM_CHECK)
     add_compile_definitions(CONFIG_PMM_CHECK=1)
 endif()
 
+# Lock checks (epic #1365). Debug option: the Makefile turns it on for the
+# test kernels and leaves it off for production images (LOCKDEP=ON|OFF).
+# Defines CONFIG_LOCKDEP for C; the Rust half is the runtime's `lockdep`
+# cargo feature, which the Makefile passes with the same setting.
+option(LOCKDEP "Lock-class checks (debug only)" OFF)
+if(LOCKDEP)
+    add_compile_definitions(CONFIG_LOCKDEP=1)
+endif()
+
 option(STAGE25_TRACE_PI5 "Pi 5 vector + trampoline trace markers (debug only)" OFF)
 if(PLATFORM STREQUAL "RASPI5" AND STAGE25_TRACE_PI5)
     add_compile_definitions(STAGE25_TRACE_PI5=1)

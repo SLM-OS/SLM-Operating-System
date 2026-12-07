@@ -17,7 +17,9 @@
 //! reparse, and the source buffer the caller passed to [`load_slm`]
 //! can be freed immediately after the call returns.
 
-use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use core::sync::atomic::{AtomicU32, Ordering};
+
+use crate::sync::RtLock;
 
 use alloc::collections::BTreeMap;
 use alloc::string::String;
@@ -351,7 +353,11 @@ const _: () = assert!(core::mem::size_of::<SlmModelInfoC>() == 92);
 // Slot table + spinlock
 // ---------------------------------------------------------------------------
 
-static SLM_LOCK: AtomicBool = AtomicBool::new(false);
+/// Task context only, `RtLock::lock_yielding` (#1104): `with_loaded_slm`
+/// runs its closure (a forward pass, a GPU program setup) under it, and
+/// load/unload allocate and free. Callers are shell verbs, the SLM runner
+/// and sessions.
+static SLM_LOCK: RtLock = RtLock::new("slm::registry");
 static mut SLOTS: [Option<LoadedSlm>; SLM_MAX_SLOTS] = [EMPTY_SLOT; SLM_MAX_SLOTS];
 /// When each occupied slot was filled, counting loads since boot from 1.
 /// Tells "most recently loaded" apart from "highest slot", and a reloaded
@@ -392,7 +398,7 @@ pub fn pin_for_gpu(slm: &LoadedSlm) -> Option<GpuPin> {
 /// waits under it.
 #[cfg(test)]
 pub fn lock_held_for_tests() -> bool {
-    SLM_LOCK.load(Ordering::Acquire)
+    SLM_LOCK.is_locked()
 }
 
 /// Whether a GPU program still maps slot `index`'s weights.
@@ -418,26 +424,6 @@ fn gpu_still_maps(e: &LoadedSlm) -> bool {
     // SAFETY: the kernel only compares the address range with its session
     // table; it takes no lock and dereferences nothing.
     unsafe { slm_prog_weights_mapped(p.as_ptr(), bytes) != 0 }
-}
-
-struct SpinGuard;
-
-impl SpinGuard {
-    fn new() -> Self {
-        while SLM_LOCK
-            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
-            core::hint::spin_loop();
-        }
-        SpinGuard
-    }
-}
-
-impl Drop for SpinGuard {
-    fn drop(&mut self) {
-        SLM_LOCK.store(false, Ordering::Release);
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -750,11 +736,11 @@ pub fn unload_slm(index: usize) -> Result<(), LoadError> {
     // program can only map these weights while it holds a pin: once
     // the kernel says no session maps them, none will.
     let taken = {
-        let _g = SpinGuard::new();
+        let _g = SLM_LOCK.lock_yielding();
         if gpu_pinned(index) {
             return Err(LoadError::InUse);
         }
-        // SAFETY: SpinGuard held — exclusive access to SLOTS.
+        // SAFETY: lock held — exclusive access to SLOTS.
         let slot = unsafe { &mut *core::ptr::addr_of_mut!(SLOTS) };
         // After the pin check: a pin is dropped only after its program's
         // close returned, deferred or not (#1159).
@@ -788,8 +774,8 @@ pub fn get_info(index: usize) -> Option<SlmModelInfoC> {
     if index >= SLM_MAX_SLOTS {
         return None;
     }
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to SLOTS.
+    let _g = SLM_LOCK.lock_yielding();
+    // SAFETY: lock held — exclusive access to SLOTS.
     let slot = unsafe { &*core::ptr::addr_of!(SLOTS) };
     let entry = slot[index].as_ref()?;
     Some(slm_info_to_c(entry))
@@ -809,8 +795,8 @@ where
     if index >= SLM_MAX_SLOTS {
         return None;
     }
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to SLOTS for the
+    let _g = SLM_LOCK.lock_yielding();
+    // SAFETY: lock held — exclusive access to SLOTS for the
     // duration of `f`.
     let slot = unsafe { &*core::ptr::addr_of!(SLOTS) };
     let entry = slot[index].as_ref()?;
@@ -828,8 +814,8 @@ where
     if index >= SLM_MAX_SLOTS {
         return None;
     }
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to SLOTS for the
+    let _g = SLM_LOCK.lock_yielding();
+    // SAFETY: lock held — exclusive access to SLOTS for the
     // duration of `f`.
     let slot = unsafe { &mut *core::ptr::addr_of_mut!(SLOTS) };
     let entry = slot[index].as_mut()?;
@@ -841,23 +827,23 @@ pub fn load_seq(index: usize) -> Option<u64> {
     if index >= SLM_MAX_SLOTS {
         return None;
     }
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held.
+    let _g = SLM_LOCK.lock_yielding();
+    // SAFETY: lock held.
     let slot = unsafe { &*core::ptr::addr_of!(SLOTS) };
     slot[index].as_ref()?;
-    // SAFETY: SpinGuard held.
+    // SAFETY: lock held.
     Some(unsafe { SLOT_LOAD_SEQ[index] })
 }
 
 /// The occupied slot loaded last, with its load sequence number.
 pub fn latest_loaded() -> Option<(usize, u64)> {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held.
+    let _g = SLM_LOCK.lock_yielding();
+    // SAFETY: lock held.
     let slot = unsafe { &*core::ptr::addr_of!(SLOTS) };
     let mut best = None;
     for (i, s) in slot.iter().enumerate() {
         if s.is_some() {
-            // SAFETY: SpinGuard held.
+            // SAFETY: lock held.
             let seq = unsafe { SLOT_LOAD_SEQ[i] };
             if best.map_or(true, |(_, b)| seq > b) {
                 best = Some((i, seq));
@@ -868,8 +854,8 @@ pub fn latest_loaded() -> Option<(usize, u64)> {
 }
 
 pub fn count() -> usize {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held.
+    let _g = SLM_LOCK.lock_yielding();
+    // SAFETY: lock held.
     let slot = unsafe { &*core::ptr::addr_of!(SLOTS) };
     slot.iter().filter(|s| s.is_some()).count()
 }
@@ -879,8 +865,8 @@ pub(crate) fn reset_for_tests() {
     // First, free any pool blocks held by occupied slots so we don't
     // leak weight-pool capacity across tests.
     {
-        let _g = SpinGuard::new();
-        // SAFETY: SpinGuard held; only used in cfg(test).
+        let _g = SLM_LOCK.lock_yielding();
+        // SAFETY: lock held; only used in cfg(test).
         let slot = unsafe { &mut *core::ptr::addr_of_mut!(SLOTS) };
         for s in slot.iter_mut() {
             if let Some(entry) = s.take() {
@@ -920,13 +906,13 @@ pub(crate) fn ensure_mm_initialized_for_tests() {
 // ---------------------------------------------------------------------------
 
 fn insert_entry(entry: LoadedSlm) -> Result<usize, LoadError> {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held.
+    let _g = SLM_LOCK.lock_yielding();
+    // SAFETY: lock held.
     let slot = unsafe { &mut *core::ptr::addr_of_mut!(SLOTS) };
     for (i, s) in slot.iter_mut().enumerate() {
         if s.is_none() {
             *s = Some(entry);
-            // SAFETY: SpinGuard held.
+            // SAFETY: lock held.
             unsafe {
                 SLOT_LOAD_SEQ[i] = NEXT_LOAD_SEQ;
                 NEXT_LOAD_SEQ += 1;
@@ -1714,6 +1700,7 @@ mod gpu_load_message_tests {
 mod tests {
     use super::*;
     use alloc::vec;
+    use core::sync::atomic::AtomicBool;
 
     /// `cargo test` runs tests in parallel by default. All five
     /// tests in this module mutate the global `SLOTS` table; without

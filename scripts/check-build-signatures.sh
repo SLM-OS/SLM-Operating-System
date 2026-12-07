@@ -87,6 +87,26 @@ ai_default() {  # ai_default <want ON|OFF> <make args...>
         fail=1
     fi
 }
+# LOCKDEP (epic #1365): off in production images, on in the test kernel,
+# and LOCKDEP=ON|OFF moves the variants off their defaults.
+check LOCKDEP=ON kernel kernel-kexec kernel-bzimage
+check LOCKDEP=OFF kernel-test
+lockdep_default() {  # lockdep_default <variant> <want yes|no> <make args...>
+    local v="$1" want="$2"; shift 2
+    local got=no
+    if grep -q -- "^$v=.*-DLOCKDEP=ON" <<<"$(sigs "$@")"; then
+        got=yes
+    fi
+    if [ "$got" != "$want" ]; then
+        echo "FAIL LOCKDEP in the $v build for '$*' is $got, expected $want"
+        fail=1
+    fi
+}
+lockdep_default kernel no
+lockdep_default kernel-test yes
+lockdep_default kernel-test no LOCKDEP=OFF
+lockdep_default kernel yes LOCKDEP=ON
+
 ai_default ON  PLATFORM=RASPI5
 ai_default ON  PLATFORM=JETSON_ORIN_NANO
 ai_default OFF PLATFORM=JETSON_ORIN_NANO AI_SCHED=OFF
@@ -94,6 +114,6 @@ ai_default OFF PLATFORM=QEMU_VIRT
 ai_default OFF PLATFORM=X86_64
 
 if [ "$fail" -eq 0 ]; then
-    echo "All $(( ${#common[@]} + ${#main_only[@]} )) build-signature options change their variants' signatures; AI scheduler defaults match"
+    echo "All $(( ${#common[@]} + ${#main_only[@]} + 2 )) build-signature options change their variants' signatures; AI scheduler and LOCKDEP defaults match"
 fi
 exit "$fail"

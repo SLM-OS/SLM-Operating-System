@@ -5,15 +5,16 @@
 //! protected by a dedicated spinlock so that policy swaps and
 //! allocator-driven `select_victim` calls never race.
 //!
-//! Follows the `model_mem` SpinGuard RAII pattern (no `std::sync::Mutex`
-//! available in `no_std`).
+//! The lock is a `sync::RtLock` (#1104) taken with `lock_yielding`, or
+//! with `try_lock` by readers that must not wait.
 //!
 //! ## Runtime contract
 //!
-//! - **Task context only.** The SpinGuard here does not disable IRQs,
-//!   matching the `model_mem` allocator's long-standing contract.
-//!   Calling from an interrupt handler can deadlock if the interrupted
-//!   task already holds the lock.
+//! - **Task context only.** The lock is held while a policy runs (MLP
+//!   inference, heap allocation), so it leaves IRQs on and a contending
+//!   task yields (`RtLock::lock_yielding`). IRQs-off callers use
+//!   [`try_with_active_policy`], which gives up when the lock is held;
+//!   lockdep reports any other IRQs-off acquisition.
 //! - **Lock ordering.** The allocator's pool `LOCK` (in
 //!   `mm::model_mem`) must be released before calling any public
 //!   function in this module; `mm::model_mem::evict_and_retry` already
@@ -34,7 +35,8 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::ptr::addr_of_mut;
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicU64, Ordering};
+use crate::sync::RtLock;
 
 use super::policy::{BlockFeatures, BlockMeta, EvictionPolicy, PoolType};
 
@@ -164,7 +166,7 @@ impl EvictionPolicy for FirstCandidatePolicy {
     }
 }
 
-static REGISTRY_LOCK: AtomicBool = AtomicBool::new(false);
+static REGISTRY_LOCK: RtLock = RtLock::new("mm::eviction::registry");
 // SAFETY: Only accessed while holding REGISTRY_LOCK.
 // Per-pool policies (#120): index 0 = Weight, index 1 = Workspace.
 const NUM_POOLS: usize = 2;
@@ -188,42 +190,13 @@ fn pool_index(pool: PoolType) -> usize {
     }
 }
 
-/// RAII spinlock guard for the registry.
-struct SpinGuard;
-
-impl SpinGuard {
-    fn new() -> Self {
-        while REGISTRY_LOCK
-            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
-            core::hint::spin_loop();
-        }
-        SpinGuard
-    }
-
-    /// One attempt; `None` if the lock is held.
-    fn try_new() -> Option<Self> {
-        REGISTRY_LOCK
-            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .ok()
-            .map(|_| SpinGuard)
-    }
-}
-
-impl Drop for SpinGuard {
-    fn drop(&mut self) {
-        REGISTRY_LOCK.store(false, Ordering::Release);
-    }
-}
-
 /// Install the default policy if none is set. Idempotent.
 ///
 /// Called by `mm::eviction::init()` once the Rust heap is up. Safe to
 /// call multiple times; the first call wins. Use `reset_to_default()`
 /// to force a replacement.
 pub fn init_default() {
-    let _g = SpinGuard::new();
+    let _g = REGISTRY_LOCK.lock_yielding();
     // SAFETY: _g held — exclusive access.
     unsafe {
         let p = addr_of_mut!(ACTIVE_POLICIES);
@@ -239,7 +212,7 @@ pub fn init_default() {
 /// Force-replace both pool policies with the default. Used by the
 /// selftest to leave the registry in a known state.
 pub fn reset_to_default() {
-    let _g = SpinGuard::new();
+    let _g = REGISTRY_LOCK.lock_yielding();
     // SAFETY: _g held — exclusive access.
     unsafe {
         let p = addr_of_mut!(ACTIVE_POLICIES);
@@ -255,7 +228,7 @@ pub fn reset_to_default() {
 /// This is the backward-compatible entry point used by the shell's
 /// `eviction policy <name>` command.
 pub fn set_eviction_policy(policy: Box<dyn EvictionPolicy + Send>) {
-    let _g = SpinGuard::new();
+    let _g = REGISTRY_LOCK.lock_yielding();
     // SAFETY: _g held — exclusive access.
     // Both pools share the same boxed policy instance — but we can't
     // share a Box across slots, so we install into weight and create a
@@ -283,7 +256,7 @@ pub fn set_eviction_policy_for_pool(
     pool: PoolType,
     policy: Box<dyn EvictionPolicy + Send>,
 ) {
-    let _g = SpinGuard::new();
+    let _g = REGISTRY_LOCK.lock_yielding();
     // SAFETY: _g held — exclusive access.
     unsafe {
         (*addr_of_mut!(ACTIVE_POLICIES))[pool_index(pool)] = Some(policy);
@@ -300,7 +273,7 @@ pub fn get_eviction_policy_name() -> &'static str {
 
 /// Name of a specific pool's policy. #120.
 pub fn get_eviction_policy_name_for_pool(pool: PoolType) -> &'static str {
-    let _g = SpinGuard::new();
+    let _g = REGISTRY_LOCK.lock_yielding();
     // SAFETY: _g held — exclusive access.
     unsafe {
         match &(*addr_of_mut!(ACTIVE_POLICIES))[pool_index(pool)] {
@@ -324,7 +297,7 @@ pub fn with_active_policy<R>(f: impl FnOnce(&mut dyn EvictionPolicy) -> R) -> Op
 /// preempted; spinning on it with IRQs masked on the holder's CPU
 /// would never end.
 pub fn try_with_active_policy<R>(f: impl FnOnce(&mut dyn EvictionPolicy) -> R) -> Option<R> {
-    let _g = SpinGuard::try_new()?;
+    let _g = REGISTRY_LOCK.try_lock()?;
     // SAFETY: _g held — exclusive access.
     unsafe {
         match &mut (*addr_of_mut!(ACTIVE_POLICIES))[pool_index(PoolType::Weight)] {
@@ -339,7 +312,7 @@ pub fn with_active_policy_for_pool<R>(
     pool: PoolType,
     f: impl FnOnce(&mut dyn EvictionPolicy) -> R,
 ) -> Option<R> {
-    let _g = SpinGuard::new();
+    let _g = REGISTRY_LOCK.lock_yielding();
     // SAFETY: _g held — exclusive access.
     unsafe {
         match &mut (*addr_of_mut!(ACTIVE_POLICIES))[pool_index(pool)] {
@@ -360,7 +333,7 @@ pub fn with_active_policy_for_pool<R>(
 /// matching `slm_gpu_run_eviction_batch` dispatch
 /// (`docs/design/gpu-policy-models.md` PR-6).
 pub fn any_active_policy_has_gpu_backend() -> bool {
-    let _g = SpinGuard::new();
+    let _g = REGISTRY_LOCK.lock_yielding();
     // SAFETY: _g held — exclusive access to ACTIVE_POLICIES.
     unsafe {
         let p = addr_of_mut!(ACTIVE_POLICIES);
@@ -378,7 +351,7 @@ pub fn any_active_policy_has_gpu_backend() -> bool {
 /// Drop the installed policies (test-only).
 #[cfg(test)]
 pub fn clear_for_test() {
-    let _g = SpinGuard::new();
+    let _g = REGISTRY_LOCK.lock_yielding();
     // SAFETY: _g held — exclusive access.
     unsafe {
         let p = addr_of_mut!(ACTIVE_POLICIES);
@@ -472,7 +445,7 @@ pub(crate) fn select_victim_with_scorer(
 /// Whether REGISTRY_LOCK is currently held by anyone. Selftest-only
 /// observability for the "dispatch runs unlocked" contract.
 pub(crate) fn registry_lock_held_for_test() -> bool {
-    REGISTRY_LOCK.load(Ordering::Relaxed)
+    REGISTRY_LOCK.is_locked()
 }
 
 /// Forward feedback to the active policy. No-op if the registry is

@@ -49,8 +49,8 @@ pub struct Tensor {
 // the `*const f32` to `*mut f32` and lets a shared `&Tensor` produce
 // a writable pointer. With Sync, two threads holding `&Tensor`
 // could both call `data_mut()` and race on the underlying buffer.
-// Higher-level synchronization (engine_lock, ops_lock, the pool's
-// SpinGuard) is what serializes accesses today; this comment marks
+// Higher-level synchronization (ENGINE_LOCK, OPS_LOCK, the pool's
+// LOCK) is what serializes accesses today; this comment marks
 // the constraint so a future maintainer doesn't add `unsafe impl
 // Sync` without first hiding `data_mut` behind `&mut self`.
 unsafe impl Send for Tensor {}

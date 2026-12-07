@@ -1,0 +1,36 @@
+# Allowlist for scripts/check-rust-locks.py (#1104, epic #1365).
+#
+# Every lock in runtime/src is a sync::RtLock. The entries below are the
+# only other spin-lock shapes the check accepts, each with its reason.
+# Format: <path> | <item path, `::*` for a whole module> | <reason>
+# An entry that matches nothing fails the check, so remove it with its code.
+
+# The shared lock type itself.
+runtime/src/sync.rs | RtLock::try_acquire | the RtLock implementation: the one compare_exchange(false, true) acquire in the runtime
+runtime/src/sync.rs | RtLock::lock_irqsave | the RtLock implementation: spins with IRQs masked, so the holder cannot be preempted
+runtime/src/sync.rs | RtLock::lock_yielding | the RtLock implementation: brief spin between yields, IRQs on, task context only (lockdep checks)
+runtime/src/sync.rs | lockdep::note | lockdep's once-per-class `reported` flag (swap(true)); a one-shot latch, never waited on
+
+# Third-party heap lock (linked_list_allocator::LockedHeap, a plain spin
+# lock with IRQs on). Safe only because nothing allocates or frees with
+# IRQs masked (runtime/CLAUDE.md; RtLock::lock_irqsave sections must not
+# allocate). Making it IRQ-saving is #1435.
+runtime/src/lib.rs | <module> | `use linked_list_allocator::LockedHeap` and the #[global_allocator] static: the Rust heap's own lock (#1435)
+runtime/src/lib.rs | rust_heap_init | LockedHeap::lock() once at boot, before any other Rust code runs (#1435)
+runtime/src/lib.rs | rust_heap_used_bytes | LockedHeap::lock() for a stats read; callers are shell verbs in task context (`mem`, `net sessdiag`) (#1435)
+runtime/src/lib.rs | rust_heap_free_bytes | LockedHeap::lock() for a stats read; caller is the `mem` shell verb in task context (#1435)
+
+# Not locks: one-shot flags and bounded waits.
+runtime/src/lib.rs | rust_panic | panic latch: a second panicker parks forever by design (panic = abort); nothing is protected or released
+runtime/src/lib.rs | ffi_cb::try_install | one-shot busy flag for the SLM prompt callback bridge, set in try_install and cleared in clear(); a busy caller gets -1, never waits
+runtime/src/msg_router.rs | Mailbox::clear | waits at most CLEAR_WAIT_MS (5 ms, timer-bounded) for a writer's claim, which is held with IRQs masked; not a lock (see runtime/CLAUDE.md, #1058)
+runtime/src/slm/telemetry.rs | Telemetry::snapshot | seqlock reader: at most 8 retries, then returns with consistent = 0; never waits on a holder
+
+# Host-test modules (#[cfg(test)]): std threads on the build host, never
+# built into the kernel.
+runtime/src/mm/model_mem.rs | eviction_tests::* | host-test serializer (TestSerialGuard) for tests that share the global pools
+runtime/src/slm/decoder.rs | tests::* | host-test serializer and std::sync::Mutex capture buffers
+runtime/src/slm/gpu_program.rs | soft::* | host software GPU (std::sync::Mutex knobs), #[cfg(test)]
+runtime/src/slm/gpu_program.rs | tests::* | host tests reading the soft GPU's std::sync::Mutex knobs
+runtime/src/slm/registry.rs | tests::* | host-test serializer (TestSerialGuard) for tests that share SLOTS
+runtime/src/slm/session.rs | tests::* | host-test serializer (TestSerialGuard) for tests that share SESSIONS

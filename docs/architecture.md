@@ -492,7 +492,7 @@ docs/              documentation; docs/adr/ for decisions
 `make test` builds a test kernel (`ENABLE_BOOT_TESTS`) and runs the
 suites in `kernel/tests/` under QEMU, together with host-side checks under
 `scripts/` (for example `check-cpu-cache-maint.py`,
-`check-gpu-shell-lock.py`, `check-emc-rate-path.py`). The Rust crate has
+`check-gpu-shell-lock.py`, `check-emc-rate-path.py`, `check-rust-locks.py`). The Rust crate has
 host unit tests, run twice by `make runtime-test` (`--features slm`, then
 `--features slm,ai_eviction_models`; `Makefile`). CI is a report-only
 GitHub Actions build matrix that builds every platform × option, build

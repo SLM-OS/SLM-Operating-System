@@ -198,6 +198,17 @@ else
     CARGO_FEATURES_FLAG := --features $(CARGO_FEATURES)
 endif
 
+# Lock checks (epic #1365): a debug option, OFF in production images
+# (`make kernel`) and ON in the test kernels (`make test`, `kernel-test`).
+# LOCKDEP=ON|OFF on the command line sets both. The Rust half is the
+# runtime's `lockdep` cargo feature (sync::RtLock, #1104); the C half is
+# the CMake option LOCKDEP, which defines CONFIG_LOCKDEP.
+LOCKDEP ?=
+LOCKDEP_KERNEL := $(if $(LOCKDEP),$(LOCKDEP),OFF)
+LOCKDEP_KERNEL_TEST := $(if $(LOCKDEP),$(LOCKDEP),ON)
+# Which setting `make runtime` builds; the test-kernel build passes its own.
+RUNTIME_LOCKDEP ?= $(LOCKDEP_KERNEL)
+
 # Directories
 BUILD_DIR := build
 KERNEL_BUILD_DIR := $(BUILD_DIR)/kernel
@@ -321,9 +332,12 @@ KERNEL_BLOB_CMAKE_ARGS = \
 	$(if $(OPLIB_BLOB),-DOPLIB_BLOB=$(OPLIB_BLOB)) \
 	$(if $(MNIST_DIGITS_DIR),-DMNIST_DIGITS_DIR=$(MNIST_DIGITS_DIR))
 
-KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
-KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) -DKEXEC_BUILD=1 $(EXTRA_KERNEL_CMAKE_ARGS)
-KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(EXTRA_KERNEL_CMAKE_ARGS)
+# LOCKDEP is passed only when ON, so default production signatures stay as they were.
+KERNEL_LOCKDEP_CMAKE_ARGS      = $(if $(filter ON,$(LOCKDEP_KERNEL)),-DLOCKDEP=ON)
+KERNEL_TEST_LOCKDEP_CMAKE_ARGS = $(if $(filter ON,$(LOCKDEP_KERNEL_TEST)),-DLOCKDEP=ON)
+KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_LOCKDEP_CMAKE_ARGS) -DKEXEC_BUILD=1 $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_LOCKDEP_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(EXTRA_KERNEL_CMAKE_ARGS)
 # Boot-test filter (docs/testing.md "Running selected tests"):
 #   make kernel-test TEST_FILTER=test_a,test_b TEST_REPEAT=50
 # bakes the filter into the test kernel, for boot paths that cannot pass a
@@ -334,7 +348,7 @@ KERNEL_TEST_FILTER_ARGS = \
 	$(if $(TEST_FILTER),-DTEST_FILTER=$(TEST_FILTER)) \
 	$(if $(TEST_REPEAT),-DTEST_REPEAT=$(TEST_REPEAT)) \
 	$(if $(filter ON,$(FAULT_DUMP_SELFTEST)),-DFAULT_DUMP_SELFTEST=ON)
-KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_TEST_LOCKDEP_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 
 KERNEL_BUILD_SIGNATURE         = $(strip $(KERNEL_CMAKE_ARGS))
 KERNEL_KEXEC_BUILD_SIGNATURE   = $(strip $(KERNEL_KEXEC_CMAKE_ARGS))
@@ -1279,8 +1293,13 @@ endif
 
 .PHONY: runtime
 runtime:
-	@echo "Building runtime... (cargo features: $(if $(CARGO_FEATURES),$(CARGO_FEATURES),none))"
-	cd runtime && SLM_DEFAULT_EVICTION_POLICY=$(EVICTION_DEFAULT_POLICY) $(if $(RUST_RUSTFLAGS),RUSTFLAGS="$$RUSTFLAGS $(RUST_RUSTFLAGS)") cargo build $(RUST_TARGET_FLAG) $(if $(filter Release,$(BUILD_TYPE)),--release,) $(CARGO_FEATURES_FLAG)
+	@echo "Building runtime... (cargo features: $(if $(CARGO_FEATURES),$(CARGO_FEATURES),none)$(if $(filter ON,$(RUNTIME_LOCKDEP)), lockdep))"
+	cd runtime && SLM_DEFAULT_EVICTION_POLICY=$(EVICTION_DEFAULT_POLICY) $(if $(RUST_RUSTFLAGS),RUSTFLAGS="$$RUSTFLAGS $(RUST_RUSTFLAGS)") cargo build $(RUST_TARGET_FLAG) $(if $(filter Release,$(BUILD_TYPE)),--release,) $(CARGO_FEATURES_FLAG) $(if $(filter ON,$(RUNTIME_LOCKDEP)),--features lockdep)
+
+# The runtime the test kernel links: lockdep on unless LOCKDEP=OFF.
+.PHONY: runtime-kernel-test
+runtime-kernel-test:
+	@$(MAKE) --no-print-directory runtime RUNTIME_LOCKDEP=$(LOCKDEP_KERNEL_TEST)
 
 .PHONY: runtime-clean
 runtime-clean:
@@ -1556,7 +1575,7 @@ kernel-test:
 	    $(MAKE) --no-print-directory _kernel-test-build
 
 .PHONY: _kernel-test-build
-_kernel-test-build: runtime kernel-test-config-check
+_kernel-test-build: runtime-kernel-test kernel-test-config-check
 	@test -f $(KERNEL_TEST_BUILD_DIR)/Makefile || $(MAKE) --no-print-directory $(KERNEL_TEST_BUILD_DIR)/Makefile
 	@echo "Building test kernel..."
 	$(CMAKE) --build $(KERNEL_TEST_BUILD_DIR)
@@ -1743,6 +1762,16 @@ test: test-jetson-uefi-loop
 test-fetch-slm:
 	@out="$$(bash scripts/tests/test-fetch-slm.sh 2>&1)" || { echo "$$out"; exit 1; }
 test: test-fetch-slm
+
+# #1104: every Rust runtime lock is a sync::RtLock (IRQ-saving, try-lock or
+# yielding, with lockdep); any other spin lock in runtime/src needs an entry
+# with its reason in scripts/rust-lock-allowlist.txt. Its own dependency line
+# so the main `test:` line stays as is.
+.PHONY: check-rust-locks
+check-rust-locks:
+	@python3 scripts/check-rust-locks.py
+	@out="$$(bash scripts/tests/test-check-rust-locks.sh 2>&1)" || { echo "$$out"; exit 1; }
+test: check-rust-locks
 
 .PHONY: check-cpu-cache-maint
 check-cpu-cache-maint:

@@ -4,7 +4,7 @@
 //! of model entries protected by a spinlock.
 
 use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicBool, Ordering};
+use crate::sync::RtLock;
 
 use crate::mm::{self, ModelHandle};
 use crate::loader::error::LoadError;
@@ -206,32 +206,10 @@ impl<T> SyncWrapper<T> {
 }
 
 static REGISTRY: SyncWrapper<ModelRegistry> = SyncWrapper::new(ModelRegistry::new());
-static LOCK: AtomicBool = AtomicBool::new(false);
-
-/// RAII guard for the registry spinlock.
-///
-/// Released on drop so early returns via `?` or panics (even with
-/// `panic = "abort"`, this remains the safer pattern) can't leak the
-/// lock.
-struct SpinGuard;
-
-impl SpinGuard {
-    fn new() -> Self {
-        while LOCK
-            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
-            core::hint::spin_loop();
-        }
-        SpinGuard
-    }
-}
-
-impl Drop for SpinGuard {
-    fn drop(&mut self) {
-        LOCK.store(false, Ordering::Release);
-    }
-}
+/// Task context only, `RtLock::lock_yielding` (#1104): sections clone
+/// operator graphs and weight tables and free model memory on unload
+/// (heap work), and no IRQs-off path reads the model registry.
+static LOCK: RtLock = RtLock::new("loader::registry");
 
 // =============================================================================
 // Public API
@@ -239,8 +217,8 @@ impl Drop for SpinGuard {
 
 /// Initialize the model registry.
 pub fn init() {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive access to REGISTRY.
     unsafe {
         let reg = &mut *REGISTRY.get();
         if !reg.initialized {
@@ -307,7 +285,7 @@ fn prepare_onnx_payload(name: &[u8], data: &[u8]) -> Result<PreparedPayload, Loa
         // Stack-allocated decode buffer (per-call). A prior version
         // stashed this in a `static mut` for stack savings under the
         // assumption that load was serialized — that assumption was
-        // wrong (SpinGuard is acquired much later) and concurrent
+        // wrong (LOCK is acquired much later) and concurrent
         // loaders / swaps would have raced on the buffer. MAX_DIMS=8
         // → 64 bytes is small enough to be safe on the kernel stack.
         let mut i64_decode_buf = [0u8; 64];
@@ -472,8 +450,8 @@ pub fn load_model(name: &[u8], data: &[u8]) -> Result<usize, LoadError> {
     let payload_workspace = payload.workspace;
 
     let result = {
-        let _g = SpinGuard::new();
-        // SAFETY: SpinGuard held — exclusive access to REGISTRY.
+        let _g = LOCK.lock_yielding();
+        // SAFETY: LOCK held — exclusive access to REGISTRY.
         unsafe {
             let reg = &mut *REGISTRY.get();
 
@@ -580,8 +558,8 @@ pub fn swap_model(index: usize, name: &[u8], data: &[u8]) -> Result<(), LoadErro
     // backend in place, the inside-lock recheck still catches the
     // race correctly — at the cost of one wasted multi-MB parse.
     {
-        let _g = SpinGuard::new();
-        // SAFETY: SpinGuard held — exclusive read access to REGISTRY.
+        let _g = LOCK.lock_yielding();
+        // SAFETY: LOCK held — exclusive read access to REGISTRY.
         unsafe {
             let reg = &*REGISTRY.get();
             let entry = &reg.entries[index];
@@ -603,8 +581,8 @@ pub fn swap_model(index: usize, name: &[u8], data: &[u8]) -> Result<(), LoadErro
     // because the slot could have been unloaded between the
     // pre-flight read and now.
     let outcome: Result<(ModelHandle, ModelHandle), LoadError> = {
-        let _g = SpinGuard::new();
-        // SAFETY: SpinGuard held — exclusive access to REGISTRY.
+        let _g = LOCK.lock_yielding();
+        // SAFETY: LOCK held — exclusive access to REGISTRY.
         unsafe {
             let reg = &mut *REGISTRY.get();
             let entry = &mut reg.entries[index];
@@ -647,8 +625,8 @@ pub fn swap_model(index: usize, name: &[u8], data: &[u8]) -> Result<(), LoadErro
 /// Touch a model (update last_used timestamp and use_count).
 /// Called on each inference to maintain LRU ordering.
 pub fn touch_model(index: usize) {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive access to REGISTRY.
     unsafe {
         let reg = &mut *REGISTRY.get();
         if index < MAX_MODELS && reg.entries[index].active {
@@ -660,8 +638,8 @@ pub fn touch_model(index: usize) {
 
 /// Pin a model to prevent LRU eviction.
 pub fn pin_model(index: usize) -> bool {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive access to REGISTRY.
     unsafe {
         let reg = &mut *REGISTRY.get();
         if index < MAX_MODELS && reg.entries[index].active {
@@ -676,8 +654,8 @@ pub fn pin_model(index: usize) -> bool {
 /// Set the per-model GPU-dispatch toggle. Returns true if the index
 /// is a loaded model and the flag was updated; false otherwise.
 pub fn set_gpu_dispatch_enabled(index: usize, enabled: bool) -> bool {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive access to REGISTRY.
     unsafe {
         let reg = &mut *REGISTRY.get();
         if index < MAX_MODELS && reg.entries[index].active {
@@ -693,8 +671,8 @@ pub fn set_gpu_dispatch_enabled(index: usize, enabled: bool) -> bool {
 /// for any index outside the active set, so a stale call from a
 /// pre-unload code path can't accidentally enable GPU dispatch.
 pub fn gpu_dispatch_enabled(index: usize) -> bool {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive read access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive read access to REGISTRY.
     unsafe {
         let reg = &*REGISTRY.get();
         index < MAX_MODELS
@@ -713,8 +691,8 @@ pub fn gpu_dispatch_enabled(index: usize) -> bool {
 /// have already rejected — callers should treat `Some(0)` the same
 /// as `None`.
 pub fn expected_input_floats(index: usize) -> Option<usize> {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive read access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive read access to REGISTRY.
     unsafe {
         let reg = &*REGISTRY.get();
         if index >= MAX_MODELS || !reg.entries[index].active {
@@ -737,8 +715,8 @@ pub fn expected_input_floats(index: usize) -> Option<usize> {
 
 /// Unpin a model (allow LRU eviction).
 pub fn unpin_model(index: usize) -> bool {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive access to REGISTRY.
     unsafe {
         let reg = &mut *REGISTRY.get();
         if index < MAX_MODELS && reg.entries[index].active {
@@ -752,8 +730,8 @@ pub fn unpin_model(index: usize) -> bool {
 
 /// Unload a model by registry index.
 pub fn unload_model(index: usize) -> Result<(), LoadError> {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive access to REGISTRY.
     unsafe {
         let reg = &mut *REGISTRY.get();
         if index >= MAX_MODELS || !reg.entries[index].active {
@@ -773,8 +751,8 @@ pub fn unload_model(index: usize) -> Result<(), LoadError> {
 
 /// Get model info by index.
 pub fn get_info(index: usize) -> Option<ModelInfoC> {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive read access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive read access to REGISTRY.
     unsafe {
         let reg = &*REGISTRY.get();
         if index >= MAX_MODELS || !reg.entries[index].active {
@@ -795,8 +773,8 @@ pub fn get_info(index: usize) -> Option<ModelInfoC> {
 
 /// Get the operator graph for a loaded model.
 pub fn get_graph(index: usize) -> Option<OperatorGraph> {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive read access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive read access to REGISTRY.
     unsafe {
         let reg = &*REGISTRY.get();
         if index >= MAX_MODELS || !reg.entries[index].active {
@@ -809,8 +787,8 @@ pub fn get_graph(index: usize) -> Option<OperatorGraph> {
 
 /// Get the weight memory handle for a loaded model.
 pub fn get_weights(index: usize) -> Option<ModelHandle> {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive read access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive read access to REGISTRY.
     unsafe {
         let reg = &*REGISTRY.get();
         if index >= MAX_MODELS || !reg.entries[index].active {
@@ -827,8 +805,8 @@ pub fn get_weights(index: usize) -> Option<ModelHandle> {
 /// even if the original model is unloaded. The caller must call
 /// `mm::free()` on the returned handle when done.
 pub fn share_weights(index: usize) -> Option<ModelHandle> {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive read access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive read access to REGISTRY.
     unsafe {
         let reg = &*REGISTRY.get();
         if index >= MAX_MODELS || !reg.entries[index].active {
@@ -885,8 +863,8 @@ impl Drop for WeightLease {
 
 /// Get the workspace memory handle for a loaded model.
 pub fn get_workspace(index: usize) -> Option<ModelHandle> {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive read access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive read access to REGISTRY.
     unsafe {
         let reg = &*REGISTRY.get();
         if index >= MAX_MODELS || !reg.entries[index].active {
@@ -899,8 +877,8 @@ pub fn get_workspace(index: usize) -> Option<ModelHandle> {
 
 /// Get the weight table for a loaded model.
 pub fn get_weight_table(index: usize) -> Option<WeightTable> {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive read access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive read access to REGISTRY.
     unsafe {
         let reg = &*REGISTRY.get();
         if index >= MAX_MODELS || !reg.entries[index].active {
@@ -920,8 +898,8 @@ pub fn find_by_name(name: &[u8]) -> Option<usize> {
         name
     };
 
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive read access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive read access to REGISTRY.
     unsafe {
         let reg = &*REGISTRY.get();
         let mut found = None;
@@ -945,8 +923,8 @@ pub fn find_by_name(name: &[u8]) -> Option<usize> {
 ///
 /// Avoids returning the 6KB OperatorGraph by value (stack overflow in debug).
 pub fn copy_graph_into(index: usize, dest: &mut OperatorGraph) -> bool {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive read access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive read access to REGISTRY.
     unsafe {
         let reg = &*REGISTRY.get();
         if index >= MAX_MODELS || !reg.entries[index].active {
@@ -965,8 +943,8 @@ pub fn copy_graph_into(index: usize, dest: &mut OperatorGraph) -> bool {
 
 /// Copy a model's weight table directly into a caller-provided buffer.
 pub fn copy_weight_table_into(index: usize, dest: &mut WeightTable) -> bool {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive read access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive read access to REGISTRY.
     unsafe {
         let reg = &*REGISTRY.get();
         if index >= MAX_MODELS || !reg.entries[index].active {
@@ -984,8 +962,8 @@ pub fn copy_weight_table_into(index: usize, dest: &mut WeightTable) -> bool {
 
 /// Get the number of loaded models.
 pub fn count() -> usize {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive read access to REGISTRY.
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive read access to REGISTRY.
     unsafe {
         let reg = &*REGISTRY.get();
         reg.entries.iter().filter(|e| e.active).count()

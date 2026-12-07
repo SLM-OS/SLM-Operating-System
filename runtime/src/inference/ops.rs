@@ -28,44 +28,15 @@
 //! See `docs/jetson-capstone-execution-plan.md` "Shared Infrastructure
 //! Prerequisites" for context on this dispatch scaffolding.
 
-use core::sync::atomic::{AtomicBool, Ordering};
+use crate::sync::RtLock;
 use super::tensor::Tensor;
 use super::engine::EngineError;
 use crate::loader::registry::fp16_to_f32;
 
-/// Spinlock protecting static scratch buffers (IM2COL_BUF, FP16_BUF)
-/// from concurrent access on SMP systems.
-static OPS_LOCK: AtomicBool = AtomicBool::new(false);
-
-fn ops_lock() {
-    while OPS_LOCK.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
-        core::hint::spin_loop();
-    }
-}
-
-fn ops_unlock() {
-    OPS_LOCK.store(false, Ordering::Release);
-}
-
-/// RAII guard for OPS_LOCK. Use this anywhere a function holds the
-/// lock across calls that could fail or panic — without RAII, the
-/// lock would leak (panic = abort, but `?` early-returns or future
-/// edits adding error paths still benefit). Currently used by the
-/// im2col/matmul paths whose static scratch buffers it protects.
-struct OpsGuard;
-
-impl OpsGuard {
-    fn new() -> Self {
-        ops_lock();
-        OpsGuard
-    }
-}
-
-impl Drop for OpsGuard {
-    fn drop(&mut self) {
-        ops_unlock();
-    }
-}
+/// Lock for the static scratch buffers (IM2COL_BUF, FP16_BUF) on SMP.
+/// Task context only, `RtLock::lock_yielding` (#1104): held across a
+/// whole im2col/matmul, and inference never runs from IRQs-off code.
+static OPS_LOCK: RtLock = RtLock::new("inference::ops");
 
 // =============================================================================
 // Software prefetch helper (#56 PR 3)
@@ -350,13 +321,10 @@ pub fn conv2d(
 
         if use_im2col {
             // im2col + matmul path — RAII guard protects static buffer
-            // from SMP races. If matmul_inner or add_scalar_simd ever
-            // grow a panicking branch, the guard releases the lock on
-            // unwind/return; the previous bare ops_lock()/ops_unlock()
-            // pair would have leaked the lock.
-            let _g = OpsGuard::new();
+            // from SMP races and releases OPS_LOCK on every return.
+            let _g = OPS_LOCK.lock_yielding();
             static mut IM2COL_BUF: [f32; IM2COL_MAX] = [0.0; IM2COL_MAX];
-            // SAFETY: OPS_LOCK held via OpsGuard — no concurrent access.
+            // SAFETY: OPS_LOCK held — no concurrent access.
             // addr_of_mut! avoids materialising a `&mut [f32; N]` reference
             // (static_mut_refs UB pattern); the raw pointer is the only
             // route to the buffer from here on.
@@ -400,7 +368,7 @@ pub fn conv2d(
                     }
                 }
             }
-            // _g (OpsGuard) drops here, releasing OPS_LOCK.
+            // _g drops here, releasing OPS_LOCK.
         } else {
             // Direct computation fallback for large convolutions
             for n in 0..batch {
@@ -867,11 +835,11 @@ pub fn matmul(a: &Tensor, b: &Tensor, out: &mut Tensor) -> Result<(), EngineErro
             // FP16 weight matrix — RAII guard protects FP16_BUF from
             // SMP races even if fp16_row_to_f32 / simd_fma_row ever
             // grow a panicking path.
-            let _g = OpsGuard::new();
+            let _g = OPS_LOCK.lock_yielding();
             static mut FP16_BUF: [f32; FP16_ROW_BUF_SIZE] = [0.0; FP16_ROW_BUF_SIZE];
             let ap = a.data;
             let bp_u16 = b.data as *const u16;
-            // SAFETY: OPS_LOCK held via OpsGuard. addr_of_mut! avoids the
+            // SAFETY: OPS_LOCK held. addr_of_mut! avoids the
             // `&mut [f32; N]` reference that triggers static_mut_refs UB.
             let buf = core::ptr::addr_of_mut!(FP16_BUF) as *mut f32;
             for i in 0..m {

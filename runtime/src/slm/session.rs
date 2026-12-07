@@ -12,7 +12,7 @@
 //!
 //! A 4-slot fixed table mirrors the registry's pattern from M1.4: bounded
 //! to keep the `no_std` runtime predictable, and protected by a
-//! SpinGuard for cross-FFI access from the M7 shell. The guard is only
+//! `RtLock` (`SESSION_LOCK`) for cross-FFI access from the M7 shell. The guard is only
 //! ever held for table bookkeeping: a prompt takes the session out of
 //! its slot with [`checkout`], so a decode that runs for minutes doesn't
 //! keep `slm stop` or `slm stats` spinning on the lock.
@@ -25,6 +25,7 @@ use alloc::boxed::Box;
 use alloc::sync::Arc;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use crate::sync::RtLock;
 
 use crate::inference::ops_transformer::{RopePairing, RopeTable};
 use crate::slm::{
@@ -606,30 +607,13 @@ fn slot_is(slot: &Slot, seq: u64) -> bool {
         }
 }
 
-static SESSION_LOCK: AtomicBool = AtomicBool::new(false);
+/// Task context only, `RtLock::lock_yielding` (#1104): sections move
+/// and drop boxed sessions (heap), and every caller is a shell verb or
+/// the SLM runner task.
+static SESSION_LOCK: RtLock = RtLock::new("slm::session");
 /// Next [`Session::open_seq`]. Starts at 1: 0 means "no session".
 static NEXT_OPEN_SEQ: AtomicU64 = AtomicU64::new(1);
 static mut SESSIONS: [Slot; SLM_MAX_SESSIONS] = [EMPTY_SLOT; SLM_MAX_SESSIONS];
-
-struct SpinGuard;
-
-impl SpinGuard {
-    fn new() -> Self {
-        while SESSION_LOCK
-            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
-            core::hint::spin_loop();
-        }
-        SpinGuard
-    }
-}
-
-impl Drop for SpinGuard {
-    fn drop(&mut self) {
-        SESSION_LOCK.store(false, Ordering::Release);
-    }
-}
 
 /// Insert a freshly-opened session into the first free slot.
 ///
@@ -637,8 +621,8 @@ impl Drop for SpinGuard {
 /// caller usually calls [`Session::open`] first and hands the result
 /// here.
 pub fn insert(mut session: Session) -> Option<usize> {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to SESSIONS.
+    let _g = SESSION_LOCK.lock_yielding();
+    // SAFETY: lock held — exclusive access to SESSIONS.
     let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
     for (i, slot) in slots.iter_mut().enumerate() {
         if matches!(slot, Slot::Empty) {
@@ -661,8 +645,8 @@ pub fn remove_seq(index: usize, seq: u64) -> Result<Session, SlotError> {
     if index >= SLM_MAX_SESSIONS {
         return Err(SlotError::Empty);
     }
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held.
+    let _g = SESSION_LOCK.lock_yielding();
+    // SAFETY: lock held.
     let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
     if !slot_is(&slots[index], seq) {
         return Err(SlotError::Empty);
@@ -695,8 +679,8 @@ where
     if index >= SLM_MAX_SESSIONS {
         return Err(SlotError::Empty);
     }
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to SESSIONS for the
+    let _g = SESSION_LOCK.lock_yielding();
+    // SAFETY: lock held — exclusive access to SESSIONS for the
     // duration of `f`.
     let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
     if !slot_is(&slots[index], seq) {
@@ -743,8 +727,8 @@ impl Drop for SessionLease {
     fn drop(&mut self) {
         if let Some(session) = self.session.take() {
             session.stop_flag.store(false, Ordering::Release);
-            let _g = SpinGuard::new();
-            // SAFETY: SpinGuard held.
+            let _g = SESSION_LOCK.lock_yielding();
+            // SAFETY: lock held.
             let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
             slots[self.index] = Slot::Ready(session);
         }
@@ -761,8 +745,8 @@ pub fn checkout_seq(index: usize, seq: u64) -> Result<SessionLease, SlotError> {
     if index >= SLM_MAX_SESSIONS {
         return Err(SlotError::Empty);
     }
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held.
+    let _g = SESSION_LOCK.lock_yielding();
+    // SAFETY: lock held.
     let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
     if !slot_is(&slots[index], seq) {
         return Err(SlotError::Empty);
@@ -799,8 +783,8 @@ pub fn request_stop_seq(index: usize, seq: u64) -> Result<bool, SlotError> {
     if index >= SLM_MAX_SESSIONS {
         return Err(SlotError::Empty);
     }
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held; the flag itself is atomic and the decoder
+    let _g = SESSION_LOCK.lock_yielding();
+    // SAFETY: lock held; the flag itself is atomic and the decoder
     // reads it without this lock.
     let slots = unsafe { &*core::ptr::addr_of!(SESSIONS) };
     if !slot_is(&slots[index], seq) {
@@ -822,8 +806,8 @@ pub fn snapshot(index: usize) -> Option<SessionSnapshot> {
     if index >= SLM_MAX_SESSIONS {
         return None;
     }
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held.
+    let _g = SESSION_LOCK.lock_yielding();
+    // SAFETY: lock held.
     let slots = unsafe { &*core::ptr::addr_of!(SESSIONS) };
     match &slots[index] {
         Slot::Ready(session) => Some(session.snapshot()),
@@ -839,8 +823,8 @@ pub fn telemetry(index: usize) -> Option<Arc<Telemetry>> {
     if index >= SLM_MAX_SESSIONS {
         return None;
     }
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held.
+    let _g = SESSION_LOCK.lock_yielding();
+    // SAFETY: lock held.
     let slots = unsafe { &*core::ptr::addr_of!(SESSIONS) };
     match &slots[index] {
         Slot::Ready(session) => Some(session.telemetry.clone()),
@@ -865,8 +849,8 @@ pub extern "C" fn rust_slm_session_open_seq(session_id: u32) -> u64 {
 
 /// Whether a running prompt is using `model_handle`.
 pub fn model_busy(model_handle: u32) -> bool {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held.
+    let _g = SESSION_LOCK.lock_yielding();
+    // SAFETY: lock held.
     let slots = unsafe { &*core::ptr::addr_of!(SESSIONS) };
     slots.iter().any(|slot| {
         matches!(slot, Slot::Leased(leased) if leased.snapshot.model_handle == model_handle)
@@ -875,16 +859,16 @@ pub fn model_busy(model_handle: u32) -> bool {
 
 /// Number of currently-open sessions, including any running a prompt.
 pub fn count() -> usize {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held.
+    let _g = SESSION_LOCK.lock_yielding();
+    // SAFETY: lock held.
     let slots = unsafe { &*core::ptr::addr_of!(SESSIONS) };
     slots.iter().filter(|s| !matches!(s, Slot::Empty)).count()
 }
 
 #[cfg(test)]
 pub(crate) fn reset_for_tests() {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held; cfg(test) only.
+    let _g = SESSION_LOCK.lock_yielding();
+    // SAFETY: lock held; cfg(test) only.
     let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
     for s in slots.iter_mut() {
         *s = Slot::Empty;
