@@ -103,6 +103,19 @@ static struct xhci_urb_slot *xhci_urb_slot_alloc(void)
     return NULL;
 }
 
+unsigned xhci_hcd_urbs_in_flight(void)
+{
+    unsigned n = 0;
+    irq_flags_t flags = spin_lock_irqsave(&xhci_urb_slot_lock);
+    for (unsigned i = 0; i < XHCI_MAX_INFLIGHT_URBS; i++) {
+        if (xhci_urbs[i].in_use) {
+            n++;
+        }
+    }
+    spin_unlock_irqrestore(&xhci_urb_slot_lock, flags);
+    return n;
+}
+
 static void xhci_urb_slot_free(struct xhci_urb_slot *s)
 {
     if (s == NULL) return;
@@ -805,6 +818,7 @@ void xhci_hcd_poll(void)
 
 int  xhci_hcd_submit_urb(struct usb_urb *u)  { (void)u; return -1; }
 int  xhci_hcd_cancel_urb(struct usb_urb *u)  { (void)u; return -1; }
+unsigned xhci_hcd_urbs_in_flight(void)       { return 0; }
 void xhci_hcd_poll(void)                     { }
 void xhci_xfer_on_transfer_event(const struct xhci_trb *e) { (void)e; }
 

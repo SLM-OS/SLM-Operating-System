@@ -457,6 +457,14 @@ int usb_cancel_urb(struct usb_urb *urb)
     return active_hcd->cancel_urb(urb);
 }
 
+int usb_urbs_in_flight(void)
+{
+    if (active_hcd == NULL || active_hcd->urbs_in_flight == NULL) {
+        return -1;
+    }
+    return (int)active_hcd->urbs_in_flight();
+}
+
 /* -------------------------------------------------------------------------- */
 /* Polling                                                                     */
 /* -------------------------------------------------------------------------- */

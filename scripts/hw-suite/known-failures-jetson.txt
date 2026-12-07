@@ -39,6 +39,7 @@ test_every_command_has_help_entry	#1268
 test_gpu_get_info_valid	#1270
 test_gpu_jetson_uses_stub_driver	#1270
 test_net_driver_registered	#1340
+test_net_init_live	#1384
 test_net_shutdown_clears_in_tree_listeners	#1383
 test_slm_gpu_run_mnist_returns_negative_off_jetson	#1271
 test_slm_gpu_set_mnist_input_fill_returns_negative_off_jetson	#1271

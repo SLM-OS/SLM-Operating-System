@@ -333,6 +333,13 @@ struct usb_hcd {
      * shell/tests can run without IRQs online.
      */
     void (*poll)(void);
+
+    /*
+     * Optional: number of URBs the HCD is tracking as in flight
+     * (submitted, completion not yet delivered). Diagnostics only
+     * (#1383); NULL means unknown.
+     */
+    unsigned (*urbs_in_flight)(void);
 };
 
 /* -------------------------------------------------------------------------- */
@@ -402,6 +409,8 @@ void usb_core_reset(void);
  */
 int usb_submit_urb(struct usb_urb *urb);
 int usb_cancel_urb(struct usb_urb *urb);
+/* In-flight URBs per the active HCD, or -1 when it cannot say (#1383). */
+int usb_urbs_in_flight(void);
 
 /*
  * Blocking control transfer helper — mirrors Linux's usb_control_msg().

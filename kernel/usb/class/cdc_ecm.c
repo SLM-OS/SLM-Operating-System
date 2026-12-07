@@ -185,6 +185,7 @@ static struct {
     uint32_t          tx_submits;        /* successful usb_submit_urb */
     uint32_t          tx_busy_returns;   /* all slots busy → NET_E_BUSY */
     uint32_t          tx_submit_errors;  /* usb_submit_urb returned !=0 */
+    uint32_t          init_count;        /* cdc_ecm_net_init calls (#1383) */
 } cdc;
 
 /*
@@ -445,7 +446,20 @@ static int cdc_rx_submit(struct cdc_rx_slot *slot)
     slot->urb.complete      = cdc_rx_complete;
     slot->urb.context       = slot;
     slot->urb.status        = USB_URB_PENDING;
-    return usb_submit_urb(&slot->urb);
+    int rc = usb_submit_urb(&slot->urb);
+    if (rc != 0) {
+        /* Not queued: leave the slot idle, not "in flight" (#1383). */
+        slot->urb.status = USB_URB_IO_ERROR;
+    }
+    return rc;
+}
+
+/* An RX URB is in flight from a successful submit until its completion
+ * (or a cancel) replaces USB_URB_PENDING. HCD-independent: every HCD
+ * sets the final status before it calls urb->complete. */
+static bool cdc_rx_in_flight(const struct cdc_rx_slot *slot)
+{
+    return __atomic_load_n(&slot->urb.status, __ATOMIC_ACQUIRE) == USB_URB_PENDING;
 }
 
 static int cdc_notify_submit(void)
@@ -576,7 +590,40 @@ static int cdc_ecm_net_init(void)
     if (dma_rc != NET_OK) {
         return dma_rc;
     }
+    /* #1383: what this init inherits from the previous one. An RX URB
+     * still in flight (status PENDING) has a TRB on the bulk-IN
+     * ring and an entry in the HCD's URB pool. */
+    {
+        unsigned pending = 0;
+        unsigned ready = 0;
+        for (unsigned i = 0; i < CDC_ECM_RX_SLOTS; i++) {
+            if (cdc_rx_in_flight(&cdc.rx[i])) {
+                pending++;
+            }
+            if (__atomic_load_n(&cdc.rx[i].ready, __ATOMIC_ACQUIRE)) {
+                ready++;
+            }
+        }
+        cdc.init_count++;
+        INFO("cdc_ecm: init #%u: rx slots pending=%u ready=%u of %u; hcd urbs in flight %d; notify %s",
+             (unsigned)cdc.init_count, pending, ready, (unsigned)CDC_ECM_RX_SLOTS,
+             usb_urbs_in_flight(),
+             __atomic_load_n(&cdc.notif.in_use, __ATOMIC_ACQUIRE) ? "pending" : "idle");
+    }
     for (unsigned i = 0; i < CDC_ECM_RX_SLOTS; i++) {
+        /* #1383: net_shutdown does not cancel RX URBs (the xHCI cancel
+         * only drops its bookkeeping; the TRB stays on the bulk-IN
+         * ring), so after a shutdown/init pair a slot's URB can still
+         * be owned by the HCD. Resubmitting it queued a second TRB for
+         * the same URB and leaked the first one's pool entry: four per
+         * init, and the third init ran the 16-entry pool out. A pending
+         * URB keeps its buffer and completes into this slot as before;
+         * a slot holding an unconsumed frame is resubmitted by recv
+         * once the frame is read. Only an idle slot is submitted. */
+        if (cdc_rx_in_flight(&cdc.rx[i]) ||
+            __atomic_load_n(&cdc.rx[i].ready, __ATOMIC_ACQUIRE)) {
+            continue;
+        }
         int rc = cdc_rx_submit(&cdc.rx[i]);
         if (rc != 0) {
             WARN("cdc_ecm: initial RX submit failed (slot %u rc=%d)", i, rc);
@@ -915,6 +962,17 @@ int cdc_ecm_probe_and_register(void)
     }
     if (!have_mac) {
         generate_fallback_mac(cdc.mac);
+    }
+
+    /* A new bind starts the data path from nothing: an RX URB still
+     * marked pending belongs to the previous device's ring, so drop the
+     * HCD's bookkeeping for it (net_init submits only idle slots, #1383). */
+    for (unsigned i = 0; i < CDC_ECM_RX_SLOTS; i++) {
+        if (cdc_rx_in_flight(&cdc.rx[i])) {
+            (void)usb_cancel_urb(&cdc.rx[i].urb);
+            cdc.rx[i].urb.status = USB_URB_CANCELLED;
+        }
+        __atomic_store_n(&cdc.rx[i].ready, false, __ATOMIC_RELAXED);
     }
 
     cdc.dev           = dev;
