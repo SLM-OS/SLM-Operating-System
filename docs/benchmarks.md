@@ -22,43 +22,79 @@ Performance measurements across all supported platforms.
 
 ## Kernel Benchmarks
 
-### Context Switch Latency
+These four verbs were rewritten in #1394 (2026-12-06): until then
+`bench context` timed a `schedule()` call that did not switch, `bench irq`
+timed 20 `yield()` calls from the shell with no interrupt in the timed path,
+`bench ipc` had one task send to and receive from its own queue with IRQs
+masked, and `bench shared` touched one byte per 64-byte line while counting
+all 4096 bytes of each pass (and its MiB/s were relabelled GB/s here). Figures from before
+#1394 are not comparable and are not listed. Raw captures:
+`docs/evidence/bench-1394/`; the switch figures are the baseline of
+`docs/perf/context-switch.md`.
 
-Measures round-trip time for two tasks yielding back and forth on the same CPU. 99 round-trips per measurement.
+Boards and images: jetson-nano-1, UEFI-direct, CPU NDIV 135 (1728 MHz),
+slmos.bin sha256 bb972cc0fdd1a6db; pi-5-2, slmos.bin sha256 2792c81401dd5105;
+both built from afe1c604 with default flags. Counter resolution: 32 ns on
+Jetson (31.25 MHz), 18.5 ns on Pi 5 (54 MHz).
 
-| Platform | Average | Rating |
-|----------|---------|--------|
-| Pi 5 | **1.858 us** | Excellent (< 10 us) |
-| QEMU ARM64 | ~5-15 us | Good (emulation overhead) |
+### Context Switch Latency (`bench context`)
 
-**Target:** < 10 us. **Achieved on Pi 5.**
+Two `TASK_PRIORITY_HIGH` tasks pinned to CPU 1 hand the CPU to each other
+with `yield()`; each sample is one task-to-task switch, from one task's call
+to `yield()` to the other task's resumption (1000 samples per run). The verb
+checks the CPU's `switch_to` count against the samples.
 
-### Interrupt Latency (Timer Tick Jitter)
+| Board | Per switch (mean of run means) | p50 | Runs |
+|-------|-------------------------------|-----|------|
+| Jetson Orin Nano (jetson-nano-1) | **162.5 ns** | 160 ns | 6 (3 boots), run means 161-164 ns |
+| Raspberry Pi 5 (pi-5-2) | **236.3 ns** | 241 ns | 6 (3 boots), run means 235-237 ns |
 
-Measures deviation from the expected 10 ms timer tick interval using 20 consecutive samples. The measurement captures the full IRQ path: hardware interrupt assertion, GIC acknowledge, exception vector entry, handler dispatch, timer reload, and counter read. This represents the worst-case overhead added to each timer tick.
+### Timer Tick Latency (`bench irq`)
 
-| Platform | Min | Average | Max | Jitter (max-min) |
-|----------|-----|---------|-----|-------------------|
-| Pi 5 | 1.445 us | 1.705 us | 2.055 us | 0.6 us |
-| Pi 5 (under load) | 1.482 us | 1.782 us | 3.074 us | 1.6 us |
+Lateness of the 100 Hz timer tick on CPU 0: the time from the tick's
+programmed deadline (CNTHP_CVAL on Pi 5 and Jetson, CNTP_CVAL elsewhere on
+ARM64; the LAPIC count on x86-64) to the first instruction of the timer
+handler, read in the handler. 200 ticks per run.
 
-Timer frequency: 54 MHz (BCM2712 system counter). The "under load" measurement was taken with active tasks and shell output. The sub-2us average confirms that the GIC-to-handler path has minimal overhead on Cortex-A76.
+| Board | Min | p50 | Mean | Max |
+|-------|-----|-----|------|-----|
+| Jetson Orin Nano (jetson-nano-1) | 256 ns | 288 ns | **280 ns** | 288 ns |
+| Raspberry Pi 5 (pi-5-2) | 259 ns | 277 ns | **276 ns** | 277 ns |
 
-### IPC Latency
+One run each on an idle system.
 
-Message queue send + receive round-trip, 100 iterations.
+### IPC Round Trip (`bench ipc`)
 
-| Platform | Total | Average |
-|----------|-------|---------|
-| Pi 5 | 13.248 us | **132 ns** |
+Task A sends an 8-byte message to task B's queue and blocks on its reply
+queue; B blocks on its queue and echoes. One sample is one round trip:
+two copied messages and two blocking receives. 100 round trips per run;
+the verb checks that B received every message.
 
-### Shared Buffer Throughput
+| Board | Placement | Min | p50 | Mean |
+|-------|-----------|-----|-----|------|
+| Jetson Orin Nano (jetson-nano-1) | A and B on CPU 1 | 576 ns | 608 ns | **634 ns** |
+| Raspberry Pi 5 (pi-5-2) | A and B on CPU 1 | 833 ns | 870 ns | **872 ns** |
+| Jetson Orin Nano (jetson-nano-1) | A on CPU 1, B on CPU 2 | 1,120 ns | 1,920 ns | 4.6 ms |
+| Raspberry Pi 5 (pi-5-2) | A on CPU 1, B on CPU 2 | 1,593 ns | 10.0 ms | 7.3 ms |
 
-4 KB buffer, 1000 iterations, 64-byte stride.
+The cross-CPU round trip is dominated by the wake: when the receiver's
+CPU is idle in WFI, the message's wake is noticed at that CPU's next 10 ms
+tick (the SEV that `smp_notify_cpu` sends does not wake a CPU from WFI).
+The minimum shows the round trip when the receiver was already awake.
+One run each.
 
-| Platform | Write | Read |
-|----------|-------|------|
-| Pi 5 | **45.8 GB/s** | **48.1 GB/s** |
+### Shared Buffer Throughput (`bench shared`)
+
+A 4 KiB buffer written then read in full with 64-bit accesses, 1000 passes
+each; every byte counts once. The buffer stays in L1, so this is the
+cache's bandwidth, not DRAM's.
+
+| Board | Write | Read |
+|-------|-------|------|
+| Jetson Orin Nano (jetson-nano-1) | **12,853 MiB/s** | **10,905 MiB/s** |
+| Raspberry Pi 5 (pi-5-2) | **7,304 MiB/s** | **7,092 MiB/s** |
+
+One run each.
 
 ### Component Benchmarks (Pi 5)
 
@@ -69,7 +105,7 @@ Measured via Lua REPL with `slm.uptime()` timing. Includes UART output overhead.
 | Component load (`component_run`) | **3 ms** | Register + task create + add to scheduler |
 | Component hot-swap | **11 ms** | Unregister old + load new + transfer subscriptions |
 | Message publish + process | **6.39 ms** | Publish → route → subscriber receive → process → yield (100-msg avg, includes UART print per message) |
-| Message publish (raw) | **~0.2 ms** | Estimated without UART overhead (IPC round-trip is 132 ns) |
+| Message publish (raw) | **~0.2 ms** | Estimated without UART overhead (IPC two-task round trip: 872 ns on pi-5-2, `bench ipc same`, #1394) |
 
 ### End-to-End Component Pipeline
 
@@ -177,21 +213,23 @@ Emulated benchmarks on the same host. QEMU ARM64 emulates Cortex-A76; QEMU x86-6
 
 | Metric | QEMU ARM64 | QEMU x86-64 | Pi 5 (native) | Jetson (native) |
 |--------|-----------|-------------|---------------|-----------------|
-| Context switch | ~807 ns | ~1,332 ns | **1,858 ns** | **77 ns** ² |
-| IPC round-trip | ~1,709 ns | ~761 ns | **132 ns** | **90 ns** ² |
-| Buffer write | 9.7 GB/s | 21.0 GB/s | **45.8 GB/s** | **45.2 GB/s** ² |
-| Buffer read | 8.2 GB/s | 14.1 GB/s | **48.1 GB/s** | **88.6 GB/s** ² |
-| IRQ latency | — | — | **1.7 us** | **1.3 us** ² |
+| Context switch | — ⁶ | — ⁶ | **236 ns** ⁶ | **162.5 ns** ⁶ |
+| IPC round-trip (same CPU) | — ⁶ | — ⁶ | **872 ns** ⁶ | **634 ns** ⁶ |
+| Buffer write (4 KiB, L1) | — ⁶ | — ⁶ | **7,304 MiB/s** ⁶ | **12,853 MiB/s** ⁶ |
+| Buffer read (4 KiB, L1) | — ⁶ | — ⁶ | **7,092 MiB/s** ⁶ | **10,905 MiB/s** ⁶ |
+| Timer tick lateness | — ⁶ | — ⁶ | **276 ns** ⁶ | **280 ns** ⁶ |
 | MNIST inference | — | — | **483 us** | **2,058 us** ¹ ² |
 | Binary size | 973 KB | 610 KB | 824 KB | 8,914 KB ² |
 | CPUs | 4 | 4 | 4 | 6 |
 | RAM | 1 GB | 256 MB | 4 GB | 8 GB |
 
+⁶ The fixed #1394 verbs (section "Kernel Benchmarks" above; pi-5-2 and jetson-nano-1, 2026-12-06/07). The QEMU columns' former figures came from the old verbs and have not been re-measured.
+
 QEMU numbers vary between runs due to host load and emulation non-determinism. Pi 5 native numbers are the authoritative measurements for capstone evaluation.
 
 ¹ Jetson MNIST was re-measured on 2026-12-04 (`model bench mnist 200` × 3: 2,038 / 2,064 / 2,071 µs, mean 2.058 ms, min 1,934-1,941 µs). That is slower than the former kexec boot's pre-#56 figure of 0.746 ms (CPU clock not recorded), even at 1728 MHz; the cause has not been investigated.
 
-² Jetson column re-measured 2026-12-04 (see "Jetson re-baseline" above): `bench context` × 6, mean of the run means 77.0 ns (spread 74-81 ns); `bench ipc` × 3, median 90 ns (103 / 90 / 88); `bench shared` × 3, median write 45.2 GB/s, read 88.6 GB/s; `bench irq` × 3, median avg 1,308 ns (min 1,024, max 4,672-4,736, jitter 3 µs); binary as in "Binary Size". The Pi 5 and QEMU columns are older captures, and the Jetson context-switch method differs from theirs (`docs/perf/context-switch.md` has same-method figures for Pi 5 and Jetson). Former kexec-boot Jetson figures: context switch 3,601 ns, IPC 60 ns, write 35.1 GB/s, read 68.8 GB/s, IRQ 3.7 µs; binary 893 KB (early 2026; the last kexec-capable build, `2d6d4d01`, was 8,978 KB).
+² Jetson column re-measured 2026-12-04 (see "Jetson re-baseline" above). Its kernel-bench figures, listed here as measured, used the pre-#1394 verbs and are replaced in the table by ⁶; the MNIST and binary figures stand: `bench context` × 6, mean of the run means 77.0 ns (spread 74-81 ns); `bench ipc` × 3, median 90 ns (103 / 90 / 88); `bench shared` × 3, median write 45.2 GB/s, read 88.6 GB/s; `bench irq` × 3, median avg 1,308 ns (min 1,024, max 4,672-4,736, jitter 3 µs); binary as in "Binary Size". The Pi 5 and QEMU columns are older captures, and the Jetson context-switch method differs from theirs (`docs/perf/context-switch.md` has same-method figures for Pi 5 and Jetson). Former kexec-boot Jetson figures: context switch 3,601 ns, IPC 60 ns, write 35.1 GB/s, read 68.8 GB/s, IRQ 3.7 µs; binary 893 KB (early 2026; the last kexec-capable build, `2d6d4d01`, was 8,978 KB).
 
 ---
 
@@ -951,16 +989,18 @@ Measured on Jetson Orin Nano running Linux 5.15.148-tegra (6x Cortex-A78AE @ 1.5
 
 | Metric | SLM-OS (Pi 5) | SLM-OS (Jetson) | Linux (Jetson) | SLM-OS vs Linux |
 |--------|---------------|-----------------|---------------|-----------------|
-| Context switch | **1.858 us** | **0.077 us** ³ | 13.6 us (pipe) | **177x faster** |
-| IPC round-trip | **132 ns** | **90 ns** ³ | 23.7 us (UDS) | **263x faster** |
+| Context switch | **236 ns** ⁵ | **162.5 ns** ⁵ | 13.6 us (pipe) | not the same measurement ⁵ |
+| IPC round-trip | **872 ns** ⁵ | **634 ns** ⁵ | 23.7 us (UDS) | not the same measurement ⁵ |
 | Boot to shell | **~1.6 s** | 38.4 s ⁴ | 20.8 s | not comparable ⁴ |
 | Kernel binary | **824 KB** | **8,914 KB** ³ | 41.1 MB | **4.6x smaller** |
 | MNIST inference | **0.483 ms** | **2.058 ms** ³ | 0.117 ms (ONNX RT) | 17.6x slower* |
 | CPUs | 4 | 6 | 6 | Same |
 
-³ SLM-OS (Jetson) measured 2026-12-04 ("Jetson re-baseline" near the top: CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz; `bench context`, `bench ipc`, `model bench mnist 200`, build size). The ratio column compares the Jetson columns. Former kexec-boot figures: context switch 3.601 µs (3.8x), IPC 60 ns (395x), binary 893 KB (46x, early 2026; the last kexec-capable build was 8,978 KB), MNIST 0.746 ms (pre-#56). MNIST is slower than that earlier figure; the cause has not been investigated.
+³ SLM-OS (Jetson) measured 2026-12-04 ("Jetson re-baseline" near the top: CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz; `model bench mnist 200`, build size; the context-switch and IPC rows now use ⁵). The ratio column compares the Jetson columns. Former kexec-boot figures (old verbs): context switch 3.601 µs, IPC 60 ns, binary 893 KB (46x, early 2026; the last kexec-capable build was 8,978 KB), MNIST 0.746 ms (pre-#56). MNIST is slower than that earlier figure; the cause has not been investigated.
 
 ⁴ 38.4 s is the median of 20 `boot_test` runs from power-on to `slmos>`, UEFI firmware included (2026-12-04, jetson-nano-2, image I-jetson-prod cae637f7 (sha 6ccbc328)); the time from the banner to the prompt was not measured. How the Linux figure was measured is not recorded, so no ratio is given. The former kexec boot's ~3 s counted from SLM-OS's first output.
+
+⁵ The fixed #1394 verbs, 2026-12-06/07, pi-5-2 and jetson-nano-1 (see "Kernel Benchmarks" above). The former entries (1.858 µs and 132 ns Pi 5, 77 ns and 90 ns Jetson) came from the old verbs, which did not switch tasks and had one task message itself; the "177x faster" and "263x faster" ratios rested on them and are withdrawn. The Linux figures are a pipe ping-pong and a Unix-domain-socket round trip between two processes, each including system calls and process wake-ups; how they were measured is not recorded beyond that, so no ratio is given. A like-for-like comparison would run a yield ping-pong between two threads pinned to one CPU on the same Jetson under Linux.
 
 *\* ONNX Runtime uses optimized BLAS (OpenBLAS/LAPACK) with cache-optimized tiling and multi-threaded matmul. SLM-OS uses a single-threaded NEON matmul with 32×32 cache tiling and a 4×4 register-blocked outer-product micro-kernel (landed in #56: PRs #849/#876/#887). The remaining ~4× gap to ONNX Runtime is attributable to multi-threading and BLAS-specific tuning, not the matmul micro-architecture; the in-kernel single-threaded path is no longer the bottleneck. The inference engine remains functionally correct and deterministic (8 µs jitter under the pre-#56 1000-iter distribution; post-#56 percentile sweep not yet captured).*
 
@@ -970,7 +1010,7 @@ Measured on Jetson Orin Nano running Linux 5.15.148-tegra (6x Cortex-A78AE @ 1.5
 - **No virtual memory TLB faults:** identity-mapped 2 MB blocks
 - **No process isolation:** all code runs in kernel mode (EL1)
 - **No scheduler complexity:** 8-priority cooperative + deadline boost vs CFS
-- **Purpose-built IPC:** zero-copy message queues in shared address space vs kernel-mediated pipes/sockets
+- **Purpose-built IPC:** message queues in one shared address space (each send and receive copies the message, `kernel/ipc/ipc.c`) with no privilege crossing, vs kernel-mediated pipes/sockets
 - **No driver framework:** direct register access vs driver model layers
 
 ### Tradeoffs

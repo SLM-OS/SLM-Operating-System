@@ -1,17 +1,46 @@
 # Context-Switch Cost Ledger
 
-A running record of what each scheduler change costs in `bench context`
-(one round trip between two tasks, nanoseconds per switch, mean of the
-run means).
+A running record of what each scheduler change costs in `bench context`:
+two `TASK_PRIORITY_HIGH` tasks pinned to CPU 1 hand the CPU to each other
+with `yield()`, and each sample is the time from one task's call to
+`yield()` to the other task's resumption, one real `switch_to` per sample
+(nanoseconds per switch, mean of the run means; 1000 switches per run).
 
-**Baseline** (`bench context` at main dc51107c, 2026-11-14, switch gauntlet
-run 5 close-out, Entry 39's files):
+**This method dates from #1394 (2026-12-06).** Until then `bench context`
+timed a `schedule()` call that did not switch: the scheduler picked the
+calling task again and returned. Every figure in this ledger before #1394
+(the 77.0, 88.0 and 100.7 ns baselines, the rows and the running totals
+under "Before #1394" below) measured that path, not a context switch. They
+stay as the record of what each change cost on the `schedule()` path, which
+#1234's prelude does run on, but none of them is a switch cost and they are
+not comparable with the figures above them.
 
-| Board | Boot path | Baseline |
-|---|---|---|
-| Jetson Orin Nano (jetson-nano-2) | UEFI-direct | **77.0 ns** (2026-12-04) |
-| Jetson Orin Nano (jetson-nano-2) | kexec (history) | 88.0 ns |
-| Raspberry Pi 5 (pi-5-1) | SD | **100.7 ns** |
+**Baseline** (fixed `bench context`, branch `fix/1394-bench-verbs` afe1c604,
+2026-12-06/07, 3 boots x 2 runs per board):
+
+| Board | Boot path | Baseline | Runs (run means, ns) |
+|---|---|---|---|
+| Jetson Orin Nano (jetson-nano-1) | UEFI-direct | **162.5 ns** | 164, 163, 162, 163, 161, 162 |
+| Raspberry Pi 5 (pi-5-2) | SD | **236.3 ns** | 236, 236, 237, 237, 235, 237 |
+
+These are new boards for the ledger: the earlier rows were measured on
+jetson-nano-2 and pi-5-1, which belong to other work. To check that the
+boards are comparable, the old verb was run on them too:
+
+- pi-5-2, main be65419f (slmos.bin sha256 026b4ad7d31c12db): 111.3 ns
+  (3 runs, 114 / 113 / 107), against 108.7 ns, pi-5-1's last total on the
+  same verb;
+- jetson-nano-1, its default image b905ae9e-dirty (2026-11-30): 76 ns
+  (2 runs, 76 / 76), CPU NDIV 135 (1728 MHz) on all six CPUs, against
+  77.0 ns, jetson-nano-2's 2026-12-04 baseline at the same clock.
+
+Both agree within 2.5 %. The fix images are slmos.bin sha256
+2792c81401dd5105 (pi-5-2, deployed as `kernel_2712.img`) and
+bb972cc0fdd1a6db (jetson-nano-1, booted as the UEFI session image; boot 1
+after `jetson-uefi-deploy.sh --session`, boots 2 and 3 through
+`jetson-uefi-loop.sh` with `ENTRY_LABEL="SLM-OS Session"`). Per-run min
+222 ns and p50 241 ns on every Pi 5 run; min 128 ns and p50 160 ns on every
+Jetson run. Raw captures: `docs/evidence/bench-1394/`.
 
 ## Rule
 
@@ -21,17 +50,11 @@ the task lifecycle (`task_create`, `task_exit`, `task_destroy`, wake and
 sleep paths) adds one row to the table below, with:
 
 - `bench context` **before and after, on both boards** (Jetson UEFI-direct
-  and Pi 5), at least **5 raw runs per side**, the raw capture files linked;
+  and Pi 5, naming the board), at least **5 raw runs per side**, the raw
+  capture files linked; a "before" measured with the pre-#1394 verb is not
+  a valid "before";
 - the delta, in ns and percent;
 - **who accepted the cost and why**.
-
-The Jetson UEFI-direct baseline is `bench context` × 6 on 2026-12-04: run
-means 81, 79, 74, 74, 76, 78 ns, mean 77.0 ns, spread 74-81 ns (per-run
-min/max 32-160 ns) on 2026-12-04, jetson-nano-2, UEFI-direct, image I-jetson-prod cae637f7 (sha 6ccbc328), CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz;
-raw files in `~/slmos-ref/derivatives/sunset-3/P6/g/` (kexec sunset P6, cell (g) row g02). It is the
-first UEFI-direct entry and starts the UEFI-direct series. The kexec
-baseline, its running total and the rows below were measured on kexec
-boots, the Jetson boot path until ADR 0018 (#1252), and stay as the record.
 
 The running total below is updated in the same pull request. A change that
 measures no difference still adds its row (delta 0, files linked). The
@@ -43,6 +66,38 @@ means and state the spread.
 
 | Board | Baseline | Now | Total change |
 |---|---|---|---|
+| Jetson UEFI-direct (jetson-nano-1) | 162.5 ns | 162.5 ns | 0 (baseline, no row since) |
+| Pi 5 (pi-5-2) | 236.3 ns | 236.3 ns | 0 (baseline, no row since) |
+
+## Rows
+
+| PR | Change | Jetson before → after | Pi 5 before → after | Accepted by, and why |
+|---|---|---|---|---|
+| #1394 (this PR) | Adds the per-CPU `sched_diag[cpu].switches` counter (one increment per `switch_to` in `schedule()` and `scheduler_start`), which the new verb checks against its timed samples | no "before" exists: the new verb is introduced here, and the old verb does not run the switch path | same | The baseline above includes the increment. Accepted by the user as part of the D1-prep #1394 task (2026-12-06); the increment is one store to a CPU-local cache line already written on that path (`sched_diag[cpu].schedule`, `.picked`). |
+
+## Before #1394: the `schedule()` call, not a switch
+
+Everything below was measured with the old `bench context` (one task, 99
+calls to `schedule()` that returned without switching) on jetson-nano-2 and
+pi-5-1, under the old wording "one round trip between two tasks". The
+figures are kept as measured.
+
+Old baseline (main dc51107c, 2026-11-14, switch gauntlet run 5 close-out,
+Entry 39's files): jetson-nano-2 UEFI-direct 77.0 ns (2026-12-04), kexec
+88.0 ns, pi-5-1 100.7 ns.
+
+The Jetson UEFI-direct baseline is `bench context` × 6 on 2026-12-04: run
+means 81, 79, 74, 74, 76, 78 ns, mean 77.0 ns, spread 74-81 ns (per-run
+min/max 32-160 ns) on 2026-12-04, jetson-nano-2, UEFI-direct, image I-jetson-prod cae637f7 (sha 6ccbc328), CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz;
+raw files in `~/slmos-ref/derivatives/sunset-3/P6/g/` (kexec sunset P6, cell (g) row g02). It is the
+first UEFI-direct entry and starts the UEFI-direct series. The kexec
+baseline, its running total and the rows below were measured on kexec
+boots, the Jetson boot path until ADR 0018 (#1252), and stay as the record.
+
+### Old running total
+
+| Board | Old baseline | Now | Total change |
+|---|---|---|---|
 | Jetson UEFI-direct | 77.0 ns | 77.0 ns | 0 (baseline 2026-12-04, no row since) |
 | Jetson kexec (history) | 88.0 ns | 99.0 ns | +11.0 ns (+12.5%) |
 | Pi 5 | 100.7 ns | 108.7 ns | **+8.0 ns (+7.9%)** |
@@ -52,7 +107,7 @@ measured in different sessions against their own same-session "before"
 (97.3 + 1.7 and 109.0 - 0.3). The #1263 row's deltas are inside the
 run-to-run spread on both boards.
 
-## Rows
+### Old rows
 
 | PR | Change | Jetson kexec before → after | Pi 5 before → after | Accepted by, and why |
 |---|---|---|---|---|
