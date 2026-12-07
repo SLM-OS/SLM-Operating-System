@@ -110,7 +110,7 @@ is noticed.
   release counts, code before the helper call included (a false
   positive, not a negative).
 - Calls through function pointers: ops tables (ops->rd32, the per-operator
-  build_cbuf/launch_shape callbacks), callbacks passed on to a wrapper of
+  build_cbuf/launch_shape callbacks; #1454), callbacks passed on to a wrapper of
   slm_gpu_call_locked, and a callback in slm_gpu_call_locked's first
   argument that is a member (ops->fn) or a call result. Shell output goes
   through struct shell_io's write pointer, which is why
@@ -138,6 +138,14 @@ is noticed.
   "release(f);") with no release after it in the function: it ends the
   section, and the code after it is filed as not held. If a release
   follows on the other path, the goto rule above files that code as held.
+- A backward goto: a print after the function's last release that jumps
+  back to an earlier unlock ("out: release; return; fail: print; goto
+  out;"). The scan is in source order, so the print is filed as not held.
+- The goto rule's false positive: in correct code that prints after the
+  success path's unlock ("release; print; return; out_unlock: release;"),
+  the error label's release makes that print count as under the lock.
+  Moving the print after the error label's code, or into a function
+  called after the return, avoids it.
 - Lock sections that span functions other than through the helpers above
   (a function documented "caller holds the lock" is covered only because
   it is reached from a section, which is how every such function is

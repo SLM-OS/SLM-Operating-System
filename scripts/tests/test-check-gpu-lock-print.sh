@@ -923,6 +923,36 @@ int run(void)
 C
 expect "known false positive: code in a compiled-out #if branch counts" 1 "uart_puts in off"
 
+file a.c <<'C'
+void finished(int bad)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    if (bad) goto fail;
+out:
+    dispatch_lock_release(irq);
+    return;
+fail:
+    uart_puts("error path\n");
+    goto out;
+}
+C
+expect "known blind spot: a backward goto to the unlock" 0 -
+
+file a.c <<'C'
+void finished(int bad)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    if (bad) goto out_unlock;
+    dispatch_lock_release(irq);
+    uart_puts("done\n");
+    return;
+out_unlock:
+    dispatch_lock_release(irq);
+}
+C
+expect "known false positive: a print after the success unlock, with an error label's unlock below" 1 \
+    "a.c:6: uart_puts in finished"
+
 # Allowlist behaviour.
 two_prints() {
     file a.c <<'C'

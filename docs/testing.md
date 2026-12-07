@@ -588,7 +588,7 @@ moving the report above the unlock in `dispatch_lock_release` fails the
 check.
 
 The check cannot see: calls through function pointers (ops tables such as
-`ops->rd32`, the per-operator `build_cbuf`/`launch_shape` callbacks, a
+`ops->rd32`, the per-operator `build_cbuf`/`launch_shape` callbacks, #1454; a
 callback passed on through a wrapper of `slm_gpu_call_locked`); the lock
 reached through a pointer (`spinlock_t *l = &g_gpu_dispatch_lock`); an
 object-like macro that expands to more than one token (`#define SAY
@@ -596,10 +596,16 @@ uart_puts("x")`), a print name built by token pasting (`uart_##kind`), and
 the statement argument of a macro that takes and drops the lock in one
 body; a call whose name and `(` are on different lines (other than the lock
 calls and `slm_gpu_call_locked`); a release in a brace-less `if` arm on its
-own line with no release after it; library code; Rust code; assembly. It
+own line with no release after it; a backward `goto` (a print after the
+function's last release that jumps back to an earlier unlock: `out:
+release; return; fail: print; goto out;`); library code; Rust code;
+assembly. It
 reads every `#if` branch and every path, so dead code counts, and a
 release inside a nested block does not end the section (false
-positives). The script's docstring has the full definition;
+positives). A print after the success path's unlock is also flagged when
+an error label below the function's `return` has its own unlock
+(`release; print; return; out_unlock: release;`): the `goto` rule cannot
+tell which path reached that print (a false positive on correct code). The script's docstring has the full definition;
 `scripts/tests/test-check-gpu-lock-print.sh` tests each case it catches
 and pins each listed blind spot.
 
