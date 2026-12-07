@@ -171,7 +171,11 @@ release function, and aborts the active and TIME-WAIT connections; `net_init`
 then restarts the recorded ones. A listening pcb that no row owns is left open
 with a `listen pcb on port N has no owner row` warning
 (`net_shutdown_unowned_listeners()` counts them): only the code that holds a
-pcb may free it. A new listening service adds a row.
+pcb may free it. A new listening service adds a row. A service stopped
+while the network is down (after `net_shutdown`, or after a `net_init` that
+failed) is still restarted by the next successful `net_init`, because its
+stop finds no listener and the recorded port stays. To keep it down, stop
+it again after the restart.
 
 Before #1415 `net_shutdown` closed every listening pcb itself, sshd's
 included, while sshd kept the pointer. The next listener created took the

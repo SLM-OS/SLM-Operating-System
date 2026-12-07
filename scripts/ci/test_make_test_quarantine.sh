@@ -16,11 +16,17 @@ cat > "$W/fake-make" <<'EOF'
 W="$(dirname "$0")"
 echo "$*" >> "$W/calls"
 case "$(cat "$W/outcome")" in
+# Shapes follow the Makefile: "FAILED - Test failures detected:" then every
+# output line containing "[FAIL]", in output order (per-test lines, each
+# failing suite's count line, the total line).
 pass)    echo "All test suites passed"; exit 0 ;;
-litmus)  printf 'FAILED - Test failures detected:\r\n  [FAIL] test_litmus_patterns_pass\r\n[FAIL] 1 test(s) failed\r\n'; exit 2 ;;
-litmus+other) printf 'FAILED - Test failures detected:\n  [FAIL] test_litmus_patterns_pass\n  [FAIL] test_net_restart_each_service_accepts\n[FAIL] 2 test(s) failed\n'; exit 2 ;;
-other)   printf 'FAILED - Test failures detected:\n  [FAIL] test_net_restart_each_service_accepts\n[FAIL] 1 test(s) failed\n'; exit 2 ;;
-prefix)  printf 'FAILED - Test failures detected:\n  [FAIL] test_litmus_patterns_pass_extra\n[FAIL] 1 test(s) failed\n'; exit 2 ;;
+litmus)  printf 'FAILED - Test failures detected:\r\n  [FAIL] test_litmus_patterns_pass\r\n[FAIL] 1 test(s) failed\r\n[FAIL] 1 total failure(s)\r\n'; exit 2 ;;
+litmus+same-suite) printf 'FAILED - Test failures detected:\n  [FAIL] test_litmus_patterns_pass\n  [FAIL] test_litmus_rowtime\n[FAIL] 2 test(s) failed\n[FAIL] 2 total failure(s)\n'; exit 2 ;;
+litmus-then-later-suite) printf 'FAILED - Test failures detected:\n  [FAIL] test_litmus_patterns_pass\n[FAIL] 1 test(s) failed\n  [FAIL] test_net_restart_each_service_accepts\n[FAIL] 1 test(s) failed\n[FAIL] 2 total failure(s)\n'; exit 2 ;;
+earlier-suite-then-litmus) printf 'FAILED - Test failures detected:\n  [FAIL] test_pmm_alloc_basic\n[FAIL] 1 test(s) failed\n  [FAIL] test_litmus_patterns_pass\n[FAIL] 1 test(s) failed\n[FAIL] 2 total failure(s)\n'; exit 2 ;;
+litmus+check-line) printf 'FAILED - Test failures detected:\n[INFO] [FAIL] row MP weak rows: 1\n  [FAIL] test_litmus_patterns_pass\n[FAIL] 1 test(s) failed\n[FAIL] 1 total failure(s)\n'; exit 2 ;;
+other)   printf 'FAILED - Test failures detected:\n  [FAIL] test_net_restart_each_service_accepts\n[FAIL] 1 test(s) failed\n[FAIL] 1 total failure(s)\n'; exit 2 ;;
+prefix)  printf 'FAILED - Test failures detected:\n  [FAIL] test_litmus_patterns_pass_extra\n[FAIL] 1 test(s) failed\n[FAIL] 1 total failure(s)\n'; exit 2 ;;
 timeout) echo "  [FAIL] test_litmus_patterns_pass"; echo "qemu: terminating on signal 15"; exit 124 ;;
 esac
 EOF
@@ -48,11 +54,14 @@ case_() {
     rm -f "$W/test-output.txt"
 }
 
-case_ "pass"                               pass         0   0
-case_ "litmus only: quarantined, passes"   litmus       0   1
-case_ "litmus plus another test"           litmus+other 2   0
-case_ "another test only"                  other        2   0
-case_ "similar name is not quarantined"    prefix       2   0
-case_ "timeout, no failure summary"        timeout    124   0
+case_ "pass"                               pass                      0   0
+case_ "litmus only: quarantined, passes"   litmus                    0   1
+case_ "litmus plus another in its suite"   litmus+same-suite         2   0
+case_ "litmus, then a later suite fails"   litmus-then-later-suite   2   0
+case_ "earlier suite fails, then litmus"   earlier-suite-then-litmus 2   0
+case_ "litmus plus another [FAIL] line"    litmus+check-line         2   0
+case_ "another test only"                  other                     2   0
+case_ "similar name is not quarantined"    prefix                    2   0
+case_ "timeout, no failure summary"        timeout                 124   0
 
 exit "$fail"

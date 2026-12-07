@@ -31,19 +31,29 @@ OUT=test-output.txt
 rc=${PIPESTATUS[0]}
 [ "$rc" -eq 0 ] && exit 0
 
-# Test names in the suite's failure summary:
-#   FAILED - Test failures detected:
-#     [FAIL] <test>
-#   [FAIL] <n> test(s) failed
-fails=$(tr -d '\r' < "$OUT" | awk '
-    /^FAILED - Test failures detected:/ { on = 1; next }
-    on && /^  \[FAIL\] / { sub(/^  \[FAIL\] /, ""); print; next }
-    on { on = 0 }' | sort -u)
+# The Makefile's failure summary is "FAILED - Test failures detected:"
+# followed by EVERY line of the run that contains "[FAIL]" (grep -F), in
+# output order: per-test lines ("  [FAIL] <test>"), each failing suite's
+# "[FAIL] <n> test(s) failed", the final "[FAIL] <n> total failure(s)", and
+# any other line a test printed with "[FAIL]" in it. Quarantine only the
+# exact single-failure shape:
+#     [FAIL] <quarantined test>
+#   [FAIL] 1 test(s) failed
+#   [FAIL] 1 total failure(s)
+# Any other [FAIL] line anywhere in the summary means something else failed.
+summary=$(tr -d '\r' < "$OUT" | sed -n '/^FAILED - Test failures detected:/,$p' | sed 1d | grep -F '[FAIL]')
+shape_ok() {   # shape_ok <test name>
+    [ -n "$summary" ] || return 1
+    [ "$(printf '%s\n' "$summary" | grep -c -F '[FAIL]')" -eq 3 ] || return 1
+    printf '%s\n' "$summary" | grep -qx "  \[FAIL\] $1" || return 1
+    printf '%s\n' "$summary" | grep -qx '\[FAIL\] 1 test(s) failed' || return 1
+    printf '%s\n' "$summary" | grep -qx '\[FAIL\] 1 total failure(s)' || return 1
+}
 
 for q in $QUARANTINE; do
     name=${q%%:*}
     issue=${q#*:}
-    if [ "$fails" = "$name" ]; then
+    if shape_ok "$name"; then
         echo "::warning title=Quarantined test failed: ${name} (#${issue})::make test failed only in ${name}, quarantined for #${issue}; every other test passed. The job passes; see test-output.txt"
         exit 0
     fi

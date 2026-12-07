@@ -3047,14 +3047,16 @@ static bool lo_accepts(uint16_t port)
     while (!pr.connected && !pr.freed && (sys_now() - start) < 3000u) {
         net_poll();
     }
+    /* Connected or timed out: the pcb is still ours unless lwIP freed it.
+     * Test `freed` under the core lock: net_pump can run lwIP (and call
+     * lo_probe_err) between an unlocked check and the abort. */
+    lev = lwip_core_lock();
     if (!pr.freed) {
-        /* Connected or timed out: the pcb is still ours. */
-        lev = lwip_core_lock();
         tcp_arg(pcb, NULL);
         tcp_err(pcb, NULL);
         tcp_abort(pcb);
-        lwip_core_unlock(lev);
     }
+    lwip_core_unlock(lev);
     /* Let the server side see the RST and free its session. */
     for (int i = 0; i < 20; i++) {
         net_poll();
