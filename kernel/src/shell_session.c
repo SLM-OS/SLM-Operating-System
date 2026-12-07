@@ -36,6 +36,14 @@
  * by task->id; slots for non-shell tasks stay NULL. */
 static struct shell_session *sessions_by_task[MAX_TASKS];
 
+/* Binds shell_session_bind could not record (#1392 diagnostics). */
+static uint32_t bind_refused;
+
+uint32_t shell_session_bind_refused(void)
+{
+    return __atomic_load_n(&bind_refused, __ATOMIC_RELAXED);
+}
+
 /* Singleton console session (UART-backed). */
 static struct shell_session console_session;
 static bool                  console_session_ready;
@@ -105,6 +113,9 @@ void shell_session_bind(struct task *t, struct shell_session *s)
         return;
     }
     if (t->id >= MAX_TASKS) {
+        /* #1392 counter: a bind dropped here leaves the task on the
+         * console session. */
+        __atomic_fetch_add(&bind_refused, 1u, __ATOMIC_RELAXED);
         return;
     }
     sessions_by_task[t->id] = s;

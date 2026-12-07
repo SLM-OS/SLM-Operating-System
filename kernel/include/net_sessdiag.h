@@ -22,6 +22,8 @@ struct net_sessdiag {
     uint32_t tasks_terminated; /* slots still holding a terminated task */
     uint32_t tasks_max;        /* MAX_TASKS */
     uint32_t shell_tasks;      /* live tasks named shell-tcp* or sshd-* */
+    uint32_t max_task_id;      /* highest id among live tasks */
+    uint32_t bind_refused;     /* shell_session_bind calls not recorded */
     uint32_t tcpio_active;     /* shell_io_tcp contexts in use */
     uint32_t telnet_accepted;  /* telnetd sessions accepted since start */
     uint32_t sshd_active;      /* sshd connection slots in use (0 without NET_SSHD) */

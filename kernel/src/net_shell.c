@@ -392,6 +392,9 @@ void net_sessdiag_snapshot(struct net_sessdiag *out)
             continue;
         }
         out->tasks_live++;
+        if (t->id > out->max_task_id) {
+            out->max_task_id = t->id;
+        }
         switch (t->state) {
         case TASK_READY:   out->tasks_ready++;   break;
         case TASK_BLOCKED: out->tasks_blocked++; break;
@@ -403,6 +406,7 @@ void net_sessdiag_snapshot(struct net_sessdiag *out)
             out->shell_tasks++;
         }
     }
+    out->bind_refused    = shell_session_bind_refused();
     out->tcpio_active    = shell_io_tcp_active_count();
     out->telnet_accepted = tcp_shell_server_accepted();
 #if defined(NET_SSHD)
@@ -426,13 +430,14 @@ static void net_sessdiag_print(void)
     struct net_sessdiag d;
     net_sessdiag_snapshot(&d);
     shell_printf("sessdiag: sess=%u/%u tasks=%u/%u ready=%u blocked=%u running=%u "
-                 "terminated=%u shell_tasks=%u tcpio=%u telnet_acc=%u sshd=%u sshd_acc=%u "
+                 "terminated=%u shell_tasks=%u max_task_id=%u bind_refused=%u tcpio=%u telnet_acc=%u sshd=%u sshd_acc=%u "
                  "tcp_pcb=%u tcp_seg=%u pbuf_pool=%u lwip_heap=%u rust_heap=%lu free_pages=%lu\n",
                  (unsigned)d.sess_in_use, (unsigned)d.sess_max,
                  (unsigned)d.tasks_live, (unsigned)d.tasks_max,
                  (unsigned)d.tasks_ready, (unsigned)d.tasks_blocked,
                  (unsigned)d.tasks_running, (unsigned)d.tasks_terminated,
-                 (unsigned)d.shell_tasks, (unsigned)d.tcpio_active,
+                 (unsigned)d.shell_tasks, (unsigned)d.max_task_id,
+                 (unsigned)d.bind_refused, (unsigned)d.tcpio_active,
                  (unsigned)d.telnet_accepted, (unsigned)d.sshd_active,
                  (unsigned)d.sshd_accepted, (unsigned)d.tcp_pcb_used,
                  (unsigned)d.tcp_seg_used, (unsigned)d.pbuf_pool_used,
