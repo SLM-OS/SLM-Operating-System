@@ -356,8 +356,16 @@ uint32_t net_get_dhcp_timeout_ms(void) {
     return dhcp_timeout_ms;
 }
 
+void net_test_force_boot_deferred_dhcp_if(int idx);
+
 void net_test_force_boot_deferred_dhcp(void) {
-    struct net_if_slot *s = slot_at(net_primary_iface());
+    net_test_force_boot_deferred_dhcp_if(net_primary_iface());
+}
+
+/* Tests that drop the wrapped link pin the interface first: with the
+ * link down the primary can move to another NIC (#1386). */
+void net_test_force_boot_deferred_dhcp_if(int idx) {
+    struct net_if_slot *s = slot_at(idx);
     if (s == NULL) {
         return;
     }

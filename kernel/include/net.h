@@ -234,8 +234,9 @@ int net_enable_dhcp(void);
  * Override the DHCP bind timeout at runtime.
  *
  * Primarily for tests that want to exercise the auto-DHCP fallback
- * path without waiting the full default (10 s). Passing 0 restores
- * the compile-time default (NET_DHCP_TIMEOUT_DEFAULT_MS).
+ * path without waiting the full default (10 s). 0 is taken as is: the
+ * next check falls back at once (tests use it for that). Restore the
+ * value net_get_dhcp_timeout_ms() returned before.
  *
  * @param ms  New timeout in milliseconds
  */

@@ -814,6 +814,7 @@ static int virtio_net_drv_recv(void *buf, size_t max_len) {
 }
 
 static const struct net_driver virtio_net_mmio_driver = {
+    .tx_depth    = TX_BUFFER_COUNT,
     .name        = "virtio-net-mmio",
     .init        = virtio_net_init,
     .send        = virtio_net_drv_send,
