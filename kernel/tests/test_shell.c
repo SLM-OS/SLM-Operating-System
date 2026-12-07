@@ -3981,6 +3981,25 @@ static void test_shell_gpu_cmd_platform_correctness(void)
 #endif
 }
 
+/* #1375: the external table must hold every production verb of this build
+ * (NET_SSHD=ON adds five) and still leave room for the fixtures test
+ * suites register at runtime and never remove. At 24 slots NET_SSHD=ON
+ * left none, and two shell_session tests failed on their own
+ * shell_register_command. 8 is the margin those suites need today. */
+static void test_external_command_table_has_headroom(void)
+{
+    int free_slots = shell_external_command_capacity() - num_external_commands;
+    TEST_ASSERT_TRUE_MESSAGE(free_slots >= 8,
+        "external command table has fewer than 8 free slots for test fixtures");
+    /* Every production verb this build registers made it in. */
+    TEST_ASSERT_TRUE(cmd_table_has(external_commands, num_external_commands, "telnetd") ||
+                     !cmd_table_has(external_commands, num_external_commands, "net"));
+#if defined(NET_SSHD)
+    TEST_ASSERT_TRUE(cmd_table_has(external_commands, num_external_commands, "sshd"));
+    TEST_ASSERT_TRUE(cmd_table_has(external_commands, num_external_commands, "whoami"));
+#endif
+}
+
 static void test_lua_shell_commands_registered_with_expected_mutation_modes(void)
 {
     bool lua_found = false;
@@ -4559,6 +4578,7 @@ int test_suite_shell(void)
     RUN_TEST(test_shell_help_file_content);
     RUN_TEST(test_every_command_has_help_entry);
     RUN_TEST(test_shell_help_dir_listing);
+    RUN_TEST(test_external_command_table_has_headroom);
     RUN_TEST(test_lua_shell_commands_registered_with_expected_mutation_modes);
 
     /* Write/modify command tests */

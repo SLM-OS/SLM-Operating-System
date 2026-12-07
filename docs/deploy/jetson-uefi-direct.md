@@ -186,6 +186,11 @@ efibootmgr -C -d /dev/nvme0n1 -p 2 -L "SLM-OS NVMe" -l '\EFI\SLMOS\SLMOS.efi'
 The sector numbers are for the 119.2 GiB SPCC drive on jetson-nano-2;
 take the end of the disk from `sgdisk -p`.
 
+A 512 MiB ESP cannot hold a model for `/boot/models` (the Qwen2.5-1.5B
+GGUF is 1.1 GB). jetson-nano-1's ESP was grown to 4 GiB on 2026-12-07 the
+same way, ending `p1` 4 GiB before the end of the disk; its layout is in
+`docs/lab-operations.md`, with jetson-nano-2's.
+
 `scripts/jetson-uefi-deploy.sh` boots through "SLM-OS NVMe" with BootNext.
 An entry created with `-C` is not in BootOrder, so the F11 boot menu does
 not list it. The menu's SLM-OS option is a second entry, "SLM-OS Direct"
@@ -262,8 +267,9 @@ starting from a USB Force Recovery flash. The steps, in order:
    (`dosfstools`); `nvme` (`nvme-cli`) is used for the drive cache flush
    when present. Nothing else from SLM-OS is installed on Linux: no
    kernel module, helper or patched driver.
-5. **Make the NVMe.** Partition it as `APP` (ext4) plus a 512 MiB
-   `SLMOS-ESP` (`sgdisk -o -n 1:2048:-512M -c 1:APP -n 2:0:0 -t 2:EF00
+5. **Make the NVMe.** Partition it as `APP` (ext4) plus a 4 GiB
+   `SLMOS-ESP`, large enough for a model under `\slmos\models`
+   (`sgdisk -o -n 1:2048:-4G -c 1:APP -n 2:0:0 -t 2:EF00
    -c 2:SLMOS-ESP`), copy the running rootfs
    (`rsync -aAXH --one-file-system`), then in the copy change every
    `root=/dev/mmcblk0p1` in `/boot/extlinux/extlinux.conf` to

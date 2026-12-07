@@ -110,6 +110,9 @@ void shell_run(void);
  */
 int shell_register_command(const shell_cmd_t *cmd);
 
+/* Size of the external command table (#1375). */
+int shell_external_command_capacity(void);
+
 /*
  * Execute a command string directly.
  * Useful for scripting or testing.

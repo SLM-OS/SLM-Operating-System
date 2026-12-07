@@ -103,6 +103,15 @@ All 8 failures were Kasa smart plug authentication errors (transient cloud API i
 
 ## Performance Benchmarks (April 5, 2026)
 
+**Superseded (#1394).** The figures in this section came from the
+pre-#1394 `bench` verbs, which did not measure what they were named after:
+the "context switch" did not switch tasks, the "timer jitter" timed
+`yield()` calls with no interrupt in the timed path, and the "IPC
+round-trip" was one task messaging its own queue. They are kept as measured
+(April 2026). Current figures from the fixed verbs (pi-5-2, 2026-12-06):
+236 ns per task-to-task switch, 276 ns timer tick lateness, 872 ns
+two-task IPC round trip; see `docs/benchmarks.md` "Kernel Benchmarks".
+
 Measured on Pi 5 hardware (Cortex-A76 @ default clock, 4 GB RAM) using the `bench all` shell command:
 
 | Benchmark | Result | Rating |

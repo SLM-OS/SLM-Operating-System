@@ -21,6 +21,7 @@
 #include "uart.h"
 #include "cpuid.h"
 #include "x86_lapic_consts.h"
+#include "bench_kernel.h"   /* bench irq tick-lateness hook (#1394) */
 
 /* LAPIC timer interface (lapic.c) */
 extern uint32_t lapic_timer_calibrate(void);
@@ -55,9 +56,22 @@ static uint32_t lapic_ticks_per_sec;
 static uint32_t lapic_initial_count;
 
 /* Timer ISR — called from IDT for LAPIC timer vector */
+extern uint32_t lapic_timer_current(void);
+
 static void lapic_timer_irq(uint8_t irq)
 {
     (void)irq;
+    /* bench irq (#1394): the LAPIC timer is periodic and reloads its
+     * current count from the initial count when it expires, so initial -
+     * current is the time since the deadline, in LAPIC timer ticks. */
+    if (bench_tick_cpu != BENCH_TICK_OFF && bench_tick_cpu == cpu_id() &&
+        lapic_initial_count != 0) {
+        uint32_t cur = lapic_timer_current();
+        uint32_t late = cur <= lapic_initial_count ? lapic_initial_count - cur : 0;
+        /* The timer counts at the calibrated rate divided by 16 (divide
+         * register 0x03, see timer_init). */
+        bench_tick_sample(late, lapic_ticks_per_sec / 16);
+    }
     /* Only BSP increments the global tick counter (avoid 8× rate with SMP) */
     if (cpu_id() == 0) {
         pit_ticks++;

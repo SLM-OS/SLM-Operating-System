@@ -1,0 +1,37 @@
+# pi-5-2, fix image afe1c604 (build 20261207015919, slmos.bin sha256 2792c81401dd5105), boot 1, 2026-12-06 ~18:06 PST
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261207015919, sha afe1c604)
+
+bench context  (run 1)
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 444 ns
+    Mean: 236 ns (n=1000)
+    Round trip (two switches): 472 ns
+    Result: ok
+
+bench irq
+  Timer tick lateness on CPU 0 (deadline -> timer handler entry, 100 Hz tick):
+    Ticks timed: 200   counter 54000000 Hz (resolution 18 ns)
+    Min: 259 ns   p50: 277 ns   p95: 277 ns   p99: 277 ns   Max: 277 ns
+    Mean: 276 ns (n=200)
+    Result: ok
+
+bench ipc same
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 833 ns   p50: 870 ns   p95: 889 ns   p99: 1704 ns   Max: 1704 ns
+    Mean: 872 ns (n=100)
+    Result: ok
+
+bench ipc cross
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 1593 ns   p50: 9999352 ns   p95: 10001222 ns   p99: 19999000 ns   Max: 19999000 ns
+    Mean: 7300266 ns (n=100)
+    Result: ok
+
+bench shared
+  Shared buffer, 4096 bytes x 1000 passes, every byte touched (64-bit accesses):
+    Write: 7304 MiB/s (4096000 bytes in 534778 ns)
+    Read:  7092 MiB/s (40960   [capture stopped at the "Read:" line]

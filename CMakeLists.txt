@@ -913,6 +913,9 @@ set(KERNEL_SOURCES
     kernel/src/shell_io_uart.c
     kernel/src/shell_session.c
     kernel/src/shell_sys.c
+    # bench context/irq/ipc/shared measurement core (#1394); timer.c and
+    # timer_x86.c call its tick hook, so every build needs it
+    kernel/src/bench_kernel.c
     kernel/src/timdiag_pi5_probes.c
     # `coherency` verb + litmus driver (#1193). ARM64 only (inline asm).
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/src/coherency.c>
@@ -1126,6 +1129,7 @@ set(TEST_SOURCES
     kernel/tests/test_steal_shares.c
     kernel/tests/test_sched_trace.c
     kernel/tests/test_latency_hist.c
+    kernel/tests/test_bench_kernel.c
     kernel/tests/test_gpu_consumer.c
     kernel/tests/test_gpu_tier.c
     kernel/tests/test_operator_library.c

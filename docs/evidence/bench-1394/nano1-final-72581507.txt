@@ -1,0 +1,12 @@
+# jetson-nano-1, 2026-12-07 (UTC), UEFI-direct session image, final commit 72581507 (after the critic
+# fixes), build 20261207034005, slmos.bin sha256 4cc05c097381db78. `kernel status` reads
+# "72581507-dirty": the only uncommitted change at build time was the untracked pi-5-2 evidence
+# file next to this one; kernel sources were 72581507. One boot, verbs in this order.
+bench context: switches 1000, pair 1004, cpu 1005; Min 128 p50 160 p95 192 p99 192 Max 1120; Mean 162 ns; Result: ok
+bench ipc cross: CPU 1 -> CPU 2; round trips 100, B received 101; Min 1088 p50 1152 p95 9998432 p99 10000896 Max 10000896; Mean 801007 ns
+  Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+  Result: ok
+bench ipc same: CPU 1; round trips 100, B received 101; Min 576 p50 608 p95 672 p99 928 Max 928; Mean 623 ns; Result: ok
+bench irq: CPU 0, 200 ticks, counter 31250000 Hz (resolution 32 ns); Min 192 p50 192 p95 224 p99 256 Max 256; Mean 206 ns; Result: ok
+bench shared: 4096 x 1000; Write 12848 MiB/s (4096000 B in 304032 ns); Read 11264 MiB/s (line cut off by the capture)
+bench context: switches 1000, pair 1004, cpu 1005; Min 128 p50 160 p95 192 p99 192 Max 224; Mean 161 ns; Result: ok
