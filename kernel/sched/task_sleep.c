@@ -57,7 +57,12 @@ static void sleep_queue_add_locked(struct task *task)
     sleep_queue_head = task;
 }
 
-void task_sleep_ms(uint32_t ms)
+/*
+ * backoff == false: task_sleep_ms. backoff == true: task_backoff_sleep_ms,
+ * which sleeps even with a wake pending and hands both that wake and an
+ * early wake during the sleep back as TASK_FLAG_WAKEUP_PENDING (#1104).
+ */
+static void sleep_ms_common(uint32_t ms, bool backoff)
 {
     if (ms == 0) {
         return;
@@ -78,17 +83,25 @@ void task_sleep_ms(uint32_t ms)
 
     uint64_t deadline = timer_get_count() + (freq / 1000) * (uint64_t)ms;
 
+    bool kept = false;
     irq_flags_t flags = spin_lock_irqsave(&sleep_queue_lock);
     /* #332: race-close check. If task_sleep_wake fired between this
      * task's caller deciding to sleep and reaching here, the wake
      * lands on TASK_FLAG_WAKEUP_PENDING (the task wasn't on the
      * sleep queue yet for the wake to remove). Consume the flag and
-     * skip the actual sleep — the caller's condition is already met. */
+     * skip the actual sleep — the caller's condition is already met.
+     * A back-off sleep sets the wake aside instead and sleeps: the
+     * wake is for the caller's own wait, not for the lock it backs
+     * off from. */
     if (self->flags & TASK_FLAG_WAKEUP_PENDING) {
         self->flags &= (uint8_t)~TASK_FLAG_WAKEUP_PENDING;
-        spin_unlock_irqrestore(&sleep_queue_lock, flags);
-        return;
+        if (!backoff) {
+            spin_unlock_irqrestore(&sleep_queue_lock, flags);
+            return;
+        }
+        kept = true;
     }
+    self->flags &= (uint8_t)~TASK_FLAG_SLEEP_WOKEN;
     self->wake_time_ns = deadline;
     sleep_queue_add_locked(self);
     self->state = TASK_BLOCKED;
@@ -104,34 +117,28 @@ void task_sleep_ms(uint32_t ms)
      * — that would just run task_wake_sleepers, see our deadline
      * isn't met yet, and leave us alone. Safe. */
     schedule();
+
+    if (backoff) {
+        /* TASK_FLAG_SLEEP_WOKEN: task_sleep_wake, not the deadline,
+         * ended this sleep. Recorded under the lock by the waker, so it
+         * holds however late this task runs again. */
+        flags = spin_lock_irqsave(&sleep_queue_lock);
+        if (kept || (self->flags & TASK_FLAG_SLEEP_WOKEN)) {
+            self->flags |= TASK_FLAG_WAKEUP_PENDING;
+        }
+        self->flags &= (uint8_t)~TASK_FLAG_SLEEP_WOKEN;
+        spin_unlock_irqrestore(&sleep_queue_lock, flags);
+    }
+}
+
+void task_sleep_ms(uint32_t ms)
+{
+    sleep_ms_common(ms, false);
 }
 
 void task_backoff_sleep_ms(uint32_t ms)
 {
-    struct task *self = task_current();
-    uint64_t freq = timer_get_frequency();
-    if (ms == 0 || !self || freq == 0) {
-        return;
-    }
-
-    /* Set the caller's pending wake aside, so this sleep really sleeps
-     * and the wake survives for the wait it was meant for. */
-    irq_flags_t flags = spin_lock_irqsave(&sleep_queue_lock);
-    bool pending = (self->flags & TASK_FLAG_WAKEUP_PENDING) != 0;
-    self->flags &= (uint8_t)~TASK_FLAG_WAKEUP_PENDING;
-    spin_unlock_irqrestore(&sleep_queue_lock, flags);
-
-    uint64_t deadline = timer_get_count() + (freq / 1000) * (uint64_t)ms;
-    task_sleep_ms(ms);
-
-    /* Back before the deadline: task_sleep_wake took us off the sleep
-     * queue (task_wake_sleepers only wakes at or after it). That wake
-     * was meant for the caller's own wait too, so keep it pending. */
-    if (pending || timer_get_count() < deadline) {
-        flags = spin_lock_irqsave(&sleep_queue_lock);
-        self->flags |= TASK_FLAG_WAKEUP_PENDING;
-        spin_unlock_irqrestore(&sleep_queue_lock, flags);
-    }
+    sleep_ms_common(ms, true);
 }
 
 void task_wake_sleepers(void)
@@ -192,6 +199,7 @@ void task_sleep_wake(struct task *t)
             t->sleep_next = NULL;
             t->wake_time_ns = 0;
             t->state = TASK_READY;
+            t->flags |= TASK_FLAG_SLEEP_WOKEN;  /* for task_backoff_sleep_ms */
             removed = true;
             break;
         }

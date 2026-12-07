@@ -39,6 +39,12 @@
  * by task_sleep_ms before it would have slept. Closes the wake-before-
  * sleep race in the hailo control wait-queue (and any future consumer).
  *
+ * TASK_FLAG_SLEEP_WOKEN (#1104) is a transient bit under sleep_queue_lock:
+ * cleared when a task enqueues itself on the sleep queue, set by
+ * task_sleep_wake when it takes the task off the queue (an early wake,
+ * not a deadline expiry). task_backoff_sleep_ms reads it to hand that
+ * wake on as TASK_FLAG_WAKEUP_PENDING.
+ *
  * The `flags` field is a `uint8_t`. Permanent-bit set-once-at-creation
  * (TASK_FLAG_IDLE) and lock-protected transient bits (TASK_FLAG_WAKEUP_PENDING)
  * coexist because the only concurrent reader of permanent bits checks a
@@ -51,6 +57,7 @@
  * not a uniform property of this field. */
 #define TASK_FLAG_IDLE             (1u << 0)   /* per-CPU perpetual idle task */
 #define TASK_FLAG_WAKEUP_PENDING   (1u << 1)   /* task_sleep_wake fired pre-sleep */
+#define TASK_FLAG_SLEEP_WOKEN      (1u << 2)   /* task_sleep_wake ended a sleep */
 
 /* Task states */
 typedef enum {
@@ -218,7 +225,13 @@ struct task {
      * Flag bits are ORed in; never cleared. Adding a new bit is
      * additive and won't affect existing callers. */
     uint8_t flags;                      /* TASK_FLAG_* bits */
-    uint8_t _user_pad[6];              /* Alignment padding */
+    /* 1: task_entry_trampoline left this task's IRQs masked by design
+     * (task_entry_unmasks_irq() false on the CPU it started on). Written
+     * only by the task itself at entry, 0 at creation; its own byte so no
+     * RMW races the lock-protected `flags`. Read through
+     * slm_task_runs_masked() by Rust RtLock (#1104). */
+    uint8_t entry_masked;
+    uint8_t _user_pad[5];              /* Alignment padding */
     void (*user_entry)(void *arg);      /* EL0 entry point (for user tasks) */
 
     /* Per-task TTBR0_EL1 L1 table (#697 PR-3 scaffolding).
@@ -383,6 +396,17 @@ int task_canary_check_all_unlocked(void);
 static inline bool is_idle_task(const struct task *t)
 {
     return t && (t->flags & TASK_FLAG_IDLE);
+}
+
+/*
+ * task_runs_masked — `t` is a non-idle task that runs with IRQs masked by
+ * design: task_entry_trampoline left it masked (entry_masked) because
+ * task_entry_unmasks_irq() was false where it started. A property of the
+ * task, which keeps it wherever it runs (#1104; slm_task_runs_masked).
+ */
+static inline bool task_runs_masked(const struct task *t)
+{
+    return t && !is_idle_task(t) && t->entry_masked;
 }
 
 /*
@@ -569,7 +593,8 @@ void task_sleep_ms(uint32_t ms);
  * task_sleep_ms for a lock back-off (Rust RtLock::lock_yielding, #1104):
  * a TASK_FLAG_WAKEUP_PENDING set before the call is kept rather than
  * consumed, and an early wake by task_sleep_wake during the sleep is
- * turned back into a pending wake, so the caller's own later
+ * turned back into a pending wake (task_sleep_wake records it as
+ * TASK_FLAG_SLEEP_WOKEN), so the caller's own later
  * task_sleep_ms wait still sees it. Same rules as task_sleep_ms
  * otherwise (task context, IRQs on, no spinlock held).
  */

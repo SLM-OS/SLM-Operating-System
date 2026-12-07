@@ -108,6 +108,21 @@ fn release() { let _ = FLAG.compare_exchange(true, false, Ordering::Release, Ord
 fn release_u8() { let _ = STATE.compare_exchange(1, 0, Ordering::Release, Ordering::Relaxed); }
 RS
 
+expect "inverted-polarity lock: while CAS(true, false).is_err() fails" 1 "\(tas-acquire\) in acquire" <<'RS'
+static AVAILABLE: AtomicBool = AtomicBool::new(true);
+pub fn acquire() { while AVAILABLE.compare_exchange(true, false, Ordering::Acquire, Ordering::Relaxed).is_err() {} }
+pub fn release() { AVAILABLE.store(true, Ordering::Release); }
+RS
+
+expect "inverted-polarity lock: while CAS_weak(1, 0).is_err() fails" 1 "\(tas-acquire\) in acquire_u8" <<'RS'
+static STATE: AtomicU8 = AtomicU8::new(1);
+pub fn acquire_u8() { while STATE.compare_exchange_weak(1, 0, Ordering::Acquire, Ordering::Relaxed).is_err() {} }
+RS
+
+expect "inverted-polarity try-acquire: if CAS(true, false).is_ok() fails" 1 "\(tas-acquire\) in try_take" <<'RS'
+pub fn try_take() -> bool { if FREE_FLAG.compare_exchange(true, false, Ordering::Acquire, Ordering::Relaxed).is_ok() { return true; } false }
+RS
+
 expect "fetch_or(true) acquire fails" 1 "\(tas-swap\) in f" <<'RS'
 fn f() { while FLAG.fetch_or(true, Ordering::Acquire) {} }
 RS

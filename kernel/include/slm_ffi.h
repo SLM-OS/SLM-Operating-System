@@ -194,19 +194,24 @@ uint32_t slm_task_current(void);
 
 /*
  * The current task's ID, or UINT32_MAX if this CPU has no current task
- * (its scheduler has not started). Unlike slm_task_current(), 0 here
- * always means the idle task. Rust lockdep (runtime/src/sync.rs) uses it
- * to skip only early boot (#1104).
+ * (its scheduler has not started). A running task never has ID 0 (idle
+ * tasks have ordinary IDs; see slm_task_current_is_idle). Rust lockdep
+ * (runtime/src/sync.rs) uses it to skip only early boot (#1104).
  */
 uint32_t slm_task_current_or_none(void);
 
+/* is_idle_task(task_current()); false with no current task. */
+bool slm_task_current_is_idle(void);
+
 /*
- * True when a non-idle task is running on a CPU whose tasks run with IRQs
- * masked by design (task_entry_unmasks_irq() false: Pi 5 / Jetson
- * secondaries without SECONDARY_PREEMPT, e.g. JETSON_HW_TICK=OFF). Rust
- * RtLock treats that as IRQs on for lock_yielding and lockdep (#1104).
+ * True when the current task is a non-idle task that runs with IRQs
+ * masked by design: task_entry_trampoline left it masked because
+ * task_entry_unmasks_irq() was false on the CPU it started on (Pi 5 /
+ * Jetson secondaries without SECONDARY_PREEMPT, e.g. JETSON_HW_TICK=OFF).
+ * The flag stays with the task wherever it later runs. Rust RtLock counts
+ * such a task as IRQs on for lock_yielding and lockdep (#1104).
  */
-bool slm_cpu_tasks_run_masked(void);
+bool slm_task_runs_masked(void);
 
 /*
  * ==========================================================================

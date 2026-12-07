@@ -49,8 +49,9 @@
 //!
 //! Only acquisitions on a CPU whose scheduler has not started (no current
 //! task at all: early boot) are skipped, since nothing can preempt a holder
-//! then. Task id 0 is the idle task, and an ISR runs on the task it
-//! interrupted; both are recorded (`task 0 (idle)` in a report). The
+//! then. The idle tasks (ordinary task ids, flagged `TASK_FLAG_IDLE`), and
+//! an ISR, which runs on the task it interrupted, are recorded
+//! (`task 2 (idle)` in a report). The
 //! `make test` kernels build with lockdep on, production images
 //! (`make kernel`) with it off (`LOCKDEP=ON|OFF`); with it off none of
 //! the lockdep code is compiled.
@@ -66,17 +67,25 @@
 //! RTLOCK: class=<name> lock_yielding called with IRQs masked: spinning without yielding (#1104)
 //! ```
 //!
-//! On a CPU whose tasks run with IRQs masked by design (Pi 5 and Jetson
-//! secondaries built without `SECONDARY_PREEMPT`, e.g. `JETSON_HW_TICK=OFF`:
-//! `task_entry_unmasks_irq()` is false there), task context counts as IRQs
-//! on for all of this: `lock_yielding` yields and sleeps, prints nothing,
-//! and lockdep records a held class rather than a masked wait. Those tasks
-//! can only be descheduled at their own yields (cooperative preemption),
-//! and an ISR there can only arrive in the idle task, which still counts as
-//! masked. An `irqsave` section inside such a task is indistinguishable
-//! from plain task context, so a `lock_yielding` there would yield as it
-//! did before #1104's masked check; lockdep on the default builds (every
-//! task unmasked) is what catches that shape.
+//! A task that runs with IRQs masked by design counts as IRQs on for all
+//! of this: `lock_yielding` yields and sleeps, prints nothing, and lockdep
+//! records a held class rather than a masked wait. Those are the tasks that
+//! start on a Pi 5 or Jetson secondary built without `SECONDARY_PREEMPT`
+//! (e.g. `JETSON_HW_TICK=OFF`): `task_entry_unmasks_irq()` is false there,
+//! so `task_entry_trampoline` leaves them masked and records that on the
+//! task (`entry_masked`, read through `slm_task_runs_masked()`). It is a
+//! property of the task, not of the CPU, because the mask travels with the
+//! task: `schedule()` restores its saved DAIF wherever work stealing or
+//! `CPU_AFFINITY_ANY` moves it. Such a task is descheduled only at its own
+//! yields (cooperative preemption) and takes no ISR while masked. A task
+//! that started unmasked is never treated this way, so its ISRs and
+//! `irqsave` sections stay masked callers on any CPU. Idle tasks are never
+//! treated this way either (on these builds a secondary's idle loop waits
+//! with WFE and never unmasks). The cost: an `irqsave` section inside a
+//! masked-by-design task is indistinguishable from its plain task context,
+//! so a `lock_yielding` there would yield as it did before #1104's masked
+//! check; lockdep on the default builds (every task unmasked) is what
+//! catches that shape.
 //!
 //! That spin is the #1093 shape if the holder is a preempted task on this
 //! CPU; lockdep (test kernels) reports the class, and
@@ -164,9 +173,9 @@ impl RtLock {
     /// yield or take a [`RtLock::lock_yielding`] lock.
     pub fn lock_irqsave(&self) -> RtGuard<'_> {
         let flags = irq::save();
-        // A task on a CPU whose tasks run masked by design is not an
-        // IRQs-off caller (it can be descheduled only at its own yields).
-        let caller_masked = irq::was_masked(flags) && !irq::cpu_tasks_run_masked();
+        // A task that runs masked by design is not an IRQs-off caller
+        // (it can be descheduled only at its own yields).
+        let caller_masked = irq::was_masked(flags) && !irq::task_runs_masked();
         dep::wait_irqs_off(self, dep::How::IrqSave, caller_masked);
         while !self.try_acquire() {
             while self.locked.load(Ordering::Relaxed) {
@@ -349,35 +358,47 @@ mod irq {
         /// later wait (kernel/sched/task_sleep.c).
         fn task_backoff_sleep_ms(ms: u32);
         /// Current task id, `UINT32_MAX` if this CPU has no current task
-        /// (kernel/src/slm_ffi.c). 0 is the idle task.
+        /// (kernel/src/slm_ffi.c). A running task never has id 0.
         fn slm_task_current_or_none() -> u32;
-        /// A non-idle task is running on a CPU whose tasks run with IRQs
-        /// masked by design (kernel/src/slm_ffi.c).
-        fn slm_cpu_tasks_run_masked() -> bool;
+        /// The current task is a per-CPU idle task (kernel/src/slm_ffi.c).
+        fn slm_task_current_is_idle() -> bool;
+        /// The current task is a non-idle task that runs with IRQs masked
+        /// by design (kernel/src/slm_ffi.c).
+        fn slm_task_runs_masked() -> bool;
     }
 
-    /// Task context on a CPU whose tasks run with IRQs masked by design:
-    /// Pi 5 / Jetson secondaries built without SECONDARY_PREEMPT (e.g.
-    /// JETSON_HW_TICK=OFF; `task_entry_unmasks_irq()` is false there).
+    /// The current task runs with IRQs masked by design: its entry
+    /// trampoline left it masked because it started on a Pi 5 / Jetson
+    /// secondary built without SECONDARY_PREEMPT (e.g. JETSON_HW_TICK=OFF;
+    /// `task_entry_unmasks_irq()` is false there). A property of the task,
+    /// not of the CPU: the mask travels with the task when it is stolen
+    /// or moved. Never true for an idle task.
     #[cfg(not(test))]
-    pub fn cpu_tasks_run_masked() -> bool {
-        // SAFETY: reads this CPU's id and current task; no side effects.
-        unsafe { slm_cpu_tasks_run_masked() }
+    pub fn task_runs_masked() -> bool {
+        // SAFETY: reads the current task's flag byte; no side effects.
+        unsafe { slm_task_runs_masked() }
+    }
+
+    /// The current task is a per-CPU idle task.
+    #[cfg(not(test))]
+    pub fn current_is_idle() -> bool {
+        // SAFETY: reads the current task's flags; no side effects.
+        unsafe { slm_task_current_is_idle() }
     }
 
     /// The caller runs as a task would with IRQs on: IRQs are unmasked,
-    /// or it is task context on a CPU whose tasks run masked by design.
+    /// or it is a task that runs masked by design.
     /// [`RtLock::lock_yielding`](super::RtLock::lock_yielding) and lockdep
     /// use this instead of the raw mask, so those builds neither warn nor
     /// spin on every task-side acquisition.
     pub fn task_irqs_on() -> bool {
-        enabled() || cpu_tasks_run_masked()
+        enabled() || task_runs_masked()
     }
 
     /// [`current_task`] when this CPU's scheduler has not started.
     pub const NO_TASK: u32 = u32::MAX;
 
-    /// The current task's id (0: idle), or [`NO_TASK`] in early boot.
+    /// The current task's id, or [`NO_TASK`] in early boot.
     #[cfg(not(test))]
     pub fn current_task() -> u32 {
         // SAFETY: reads this CPU's current-task pointer; no side effects.
@@ -445,8 +466,8 @@ mod irq {
 
     #[cfg(test)]
     pub use sim::{
-        cpu_tasks_run_masked, enabled, restore, save, sleep_1ms, task as current_task, was_masked,
-        yield_cpu,
+        current_is_idle, enabled, restore, save, sleep_1ms, task as current_task, task_runs_masked,
+        was_masked, yield_cpu,
     };
 
     /// Host-test simulation: IRQs start enabled (a task), `save` masks.
@@ -458,13 +479,21 @@ mod irq {
             static TASK: Cell<u32> = const { Cell::new(1) };
             static YIELDS: Cell<u32> = const { Cell::new(0) };
             static SLEEPS: Cell<u32> = const { Cell::new(0) };
-            static TASKS_RUN_MASKED: Cell<bool> = const { Cell::new(false) };
+            static RUNS_MASKED: Cell<bool> = const { Cell::new(false) };
+            static IDLE: Cell<bool> = const { Cell::new(false) };
         }
-        pub fn cpu_tasks_run_masked() -> bool {
-            TASKS_RUN_MASKED.with(|c| c.get()) && task() != 0 && task() != NO_TASK
+        /// Like the kernel's slm_task_runs_masked: never for idle.
+        pub fn task_runs_masked() -> bool {
+            RUNS_MASKED.with(|c| c.get()) && !current_is_idle() && task() != NO_TASK
         }
-        pub fn set_cpu_tasks_run_masked(on: bool) {
-            TASKS_RUN_MASKED.with(|c| c.set(on));
+        pub fn set_task_runs_masked(on: bool) {
+            RUNS_MASKED.with(|c| c.set(on));
+        }
+        pub fn current_is_idle() -> bool {
+            IDLE.with(|c| c.get())
+        }
+        pub fn set_idle(on: bool) {
+            IDLE.with(|c| c.set(on));
         }
         /// `task()` value for "no current task" (scheduler not started).
         pub const NO_TASK: u32 = super::NO_TASK;
@@ -563,11 +592,14 @@ pub mod lockdep {
         REPORTS.load(Ordering::Relaxed)
     }
 
-    use super::irq::{current_task, NO_TASK};
+    use super::irq::{current_is_idle, current_task, NO_TASK};
 
     /// Tag bit: the waiter came in with IRQs already masked.
     const CALLER_MASKED: u32 = 1 << 23;
-    const TASK_MASK: u32 = CALLER_MASKED - 1;
+    /// Tag bit: the task was a per-CPU idle task (idle tasks have
+    /// ordinary ids, 1 to 4 on QEMU).
+    const IDLE: u32 = 1 << 22;
+    const TASK_MASK: u32 = IDLE - 1;
 
     pub(super) fn note_wait_irqs_off(lock: &RtLock, how: How, caller_masked: bool) {
         note(lock, WAIT_IRQS_OFF, how, caller_masked);
@@ -587,6 +619,7 @@ pub mod lockdep {
         let st = &lock.dep;
         let tag = ((how as u32) << 24)
             | if caller_masked { CALLER_MASKED } else { 0 }
+            | if current_is_idle() { IDLE } else { 0 }
             | (task & TASK_MASK);
         if bit == WAIT_IRQS_OFF && caller_masked {
             // Prefer a waiter that really had IRQs masked for the report.
@@ -602,14 +635,14 @@ pub mod lockdep {
         }
     }
 
-    /// `task 3`, `task 0 (idle)`.
+    /// `task 3`, `task 2 (idle)`.
     struct Who(u32);
 
     impl core::fmt::Display for Who {
         fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
             let id = self.0 & TASK_MASK;
-            if id == 0 {
-                write!(f, "task 0 (idle)")
+            if self.0 & IDLE != 0 {
+                write!(f, "task {} (idle)", id)
             } else {
                 write!(f, "task {}", id)
             }
@@ -810,21 +843,25 @@ mod tests {
         assert_eq!(report_count(), before);
     }
 
-    /// Task id 0 is the idle task, not boot: an ISR that interrupts idle
-    /// and waits with IRQs masked is recorded (round-1 review).
+    /// An idle task is a task, not boot: an ISR that interrupts idle and
+    /// waits with IRQs masked is recorded (round-1 review). Idle tasks have
+    /// ordinary ids; the report names them by their idle flag.
     #[test]
     fn idle_task_and_isr_on_idle_are_recorded() {
         static L: RtLock = RtLock::new("test.isr_on_idle");
         let before = report_count();
         drop(L.lock_yielding()); // task 1, IRQs on
-        sim::set_task(0); // an ISR on the idle task: IRQs masked
+        sim::set_task(2); // an ISR on idle task 2: IRQs masked
+        sim::set_idle(true);
         let m = sim::save();
         drop(L.lock_irqsave());
         sim::restore(m);
+        sim::set_idle(false);
         sim::set_task(1);
         assert_eq!(report_count(), before + 1);
         let line = last_report();
-        assert!(line.contains("(lock_irqsave, IRQs already masked, task 0 (idle))"), "{line}");
+        assert!(line.contains("(lock_irqsave, IRQs already masked, task 2 (idle))"), "{line}");
+        assert!(line.contains("(lock_yielding, task 1)"), "{line}");
     }
 
     /// The report names a waiter that really had IRQs masked when there is
@@ -892,32 +929,47 @@ mod tests {
         assert!(again.is_empty(), "once per lock: {again}");
     }
 
-    /// Tasks on a CPU that runs them with IRQs masked by design count as
-    /// IRQs on: no RTLOCK line, no spin-only wait, no lockdep report for a
-    /// task-only class (JETSON_HW_TICK=OFF secondaries).
+    /// A task that runs with IRQs masked by design counts as IRQs on: no
+    /// RTLOCK line, no spin-only wait, no lockdep report for a task-only
+    /// class (tasks started on JETSON_HW_TICK=OFF secondaries).
     #[test]
     fn masked_by_design_task_context_counts_as_irqs_on() {
         static L: RtLock = RtLock::new("test.masked_by_design");
         let before = report_count();
-        sim::set_cpu_tasks_run_masked(true);
-        let m = sim::save(); // the task's normal state on that CPU
+        sim::set_task_runs_masked(true);
+        let m = sim::save(); // the task's normal state
         drop(L.lock_yielding());
         drop(L.try_lock());
         drop(L.lock_yielding());
         sim::restore(m);
-        sim::set_cpu_tasks_run_masked(false);
+        sim::set_task_runs_masked(false);
         assert!(!L.warned_masked.load(core::sync::atomic::Ordering::SeqCst), "no RTLOCK line");
         assert_eq!(report_count(), before);
-        // The idle task (an ISR on idle) is still masked there.
-        sim::set_cpu_tasks_run_masked(true);
-        sim::set_task(0);
+        // A task that started unmasked (no flag) waiting with IRQs masked,
+        // an ISR on it or an irqsave section: still a masked caller.
         let m = sim::save();
         drop(L.lock_yielding());
         sim::restore(m);
-        sim::set_task(1);
-        sim::set_cpu_tasks_run_masked(false);
         assert!(L.warned_masked.load(core::sync::atomic::Ordering::SeqCst));
-        assert_eq!(report_count(), before + 1, "held by a task, waited on in an ISR on idle");
+        assert_eq!(report_count(), before + 1, "held by a task, waited on with IRQs masked");
+    }
+
+    /// The flag never applies to an idle task (the kernel predicate checks
+    /// is_idle_task; idle tasks have ordinary ids).
+    #[test]
+    fn masked_by_design_never_applies_to_idle() {
+        static L: RtLock = RtLock::new("test.masked_by_design_idle");
+        sim::set_task_runs_masked(true);
+        sim::set_task(3);
+        sim::set_idle(true);
+        assert!(!sim::task_runs_masked());
+        let m = sim::save();
+        drop(L.lock_yielding());
+        sim::restore(m);
+        sim::set_idle(false);
+        sim::set_task(1);
+        sim::set_task_runs_masked(false);
+        assert!(L.warned_masked.load(core::sync::atomic::Ordering::SeqCst), "idle is masked");
     }
 
     /// The livelock fix: a waiter that keeps failing moves from yields to

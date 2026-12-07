@@ -59,9 +59,8 @@ from pathlib import Path
 
 _ARG = r"(?:false|true|\d+|[A-Z][A-Z0-9_]*)"
 PATTERNS = (
-    # Not the release shapes (true, false) / (1, 0): those hand a flag back.
-    ("tas-acquire", re.compile(r"\bcompare_exchange(?:_weak)?\s*\(\s*(?!(?:true\s*,\s*false|1\s*,\s*0)\b)"
-                               + _ARG + r"\s*,\s*" + _ARG + r"\s*,")),
+    # See discarded_release() for the one exempt shape.
+    ("tas-acquire", re.compile(r"\bcompare_exchange(?:_weak)?\s*\(\s*" + _ARG + r"\s*,\s*" + _ARG + r"\s*,")),
     ("tas-swap", re.compile(r"\.(?:swap|fetch_or)\s*\(\s*(?:true|1|[A-Z][A-Z0-9_]*)\s*,")),
     ("spin-wait", re.compile(r"\bspin_loop(?:_hint)?\s*\(")),
     ("lock-static", re.compile(r"\bstatic\s+(?:mut\s+)?\w*LOCK\w*\s*:\s*(?:[\w:]*::)?AtomicBool\b")),
@@ -157,11 +156,28 @@ def impl_name(rest):
     return names[-1] if names else "impl"
 
 
+RELEASE_SHAPE = re.compile(r"\bcompare_exchange(?:_weak)?\s*\(\s*(?:true\s*,\s*false|1\s*,\s*0)\s*,")
+DISCARD_PREFIX = re.compile(r"\s*let\s+_\s*=\s*[\w:.&()\[\]]*\.\s*")
+
+
+def discarded_release(source, pos):
+    """A release-shape CAS (true, false) / (1, 0) whose result is thrown
+    away (`let _ = X.compare_exchange(true, false, ..)`) hands a flag
+    back and cannot be a lock. In a loop or `if` condition, or with its
+    result used, the same shape is an inverted-polarity acquire
+    (`while AVAILABLE.compare_exchange(true, false, ..).is_err() {}`)."""
+    if not RELEASE_SHAPE.match(source, pos):
+        return False
+    start = max(source.rfind(c, 0, pos) for c in ";{}") + 1
+    return DISCARD_PREFIX.fullmatch(source, start, pos) is not None
+
+
 def scan_source(source):
     """Yield (line, item path, kind) for every flagged pattern in stripped
     source. Patterns match across line breaks; the item is the enclosing
     `mod`/`impl`/`fn` path at the match's first character."""
-    hits = [(m.start(), kind, False) for kind, rx in PATTERNS for m in rx.finditer(source)]
+    hits = [(m.start(), kind, False) for kind, rx in PATTERNS for m in rx.finditer(source)
+            if not (kind == "tas-acquire" and discarded_release(source, m.start()))]
     hits += [(m.start(), kind, True) for kind, rx in LOOP_PATTERNS for m in rx.finditer(source)]
     hits.sort()
     line_starts = [0] + [i + 1 for i, c in enumerate(source) if c == "\n"]

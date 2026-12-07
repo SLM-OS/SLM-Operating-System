@@ -80,6 +80,7 @@ static volatile uint32_t rl_seq;
 static volatile uint32_t rl_release_seq;
 static volatile uint32_t rl_acquire_seq;
 static volatile uint32_t rl_waiter_sleeps;
+static volatile int rl_waiter_kept_wake;
 
 #define RL_WAIT_MS 3000u
 
@@ -116,7 +117,13 @@ static void rl_waiter_entry(void *arg)
 {
     (void)arg;
     rl_waiter_started = 1;
+    /* A wake meant for this task's own later wait, pending before it
+     * contends: lock_yielding's back-off sleeps must hand it back
+     * (task_backoff_sleep_ms), not consume it as task_sleep_ms would. */
+    struct task *self = task_current();
+    task_sleep_wake(self);
     rl_waiter_sleeps = rust_rtlock_test_hold(rl_waiter_cb, NULL);
+    rl_waiter_kept_wake = (self->flags & TASK_FLAG_WAKEUP_PENDING) != 0;
     rl_waiter_done = 1;
     task_exit();
 }
@@ -153,6 +160,7 @@ static void test_rtlock_high_waiter_lower_holder_same_cpu(void)
     rl_release_seq = 0;
     rl_acquire_seq = 0;
     rl_waiter_sleeps = 0;
+    rl_waiter_kept_wake = 0;
 
     struct task *holder = rl_create("rtlock-holder", rl_holder_entry, TASK_PRIORITY_LOW);
     TEST_ASSERT_NOT_NULL(holder);
@@ -179,6 +187,8 @@ static void test_rtlock_high_waiter_lower_holder_same_cpu(void)
     TEST_ASSERT_TRUE(rl_acquire_seq > rl_release_seq);
     TEST_ASSERT_TRUE_MESSAGE(rl_waiter_sleeps > 0,
         "the waiter got the lock without sleeping: the holder never had to run");
+    TEST_ASSERT_TRUE_MESSAGE(rl_waiter_kept_wake,
+        "lock_yielding's back-off sleep consumed the waiter's pending wake");
 }
 
 /* ---------- lock back-off keeps a pending wake ------------------------- */
@@ -209,11 +219,155 @@ static void test_rtlock_backoff_sleep_keeps_pending_wake(void)
     TEST_ASSERT_TRUE((self->flags & TASK_FLAG_WAKEUP_PENDING) == 0);
 }
 
+/* ---------- slm_task_runs_masked: a property of the task -------------- */
+
+/*
+ * The predicate Rust RtLock uses for "masked by design" (#1104) reads the
+ * task's entry_masked byte, not the CPU: a task keeps its masked entry state
+ * wherever it runs, idle tasks never qualify, and on this build (QEMU or
+ * x86-64: every task unmasked at entry, or x86's own setup) a freshly
+ * started task does not qualify.
+ */
+static volatile int pr_started;
+static volatile int pr_runs_masked;
+static volatile int pr_entry_masked;
+
+static void pr_entry(void *arg)
+{
+    (void)arg;
+    pr_runs_masked = slm_task_runs_masked() ? 1 : 0;
+    pr_entry_masked = task_current()->entry_masked;
+    pr_started = 1;
+    task_exit();
+}
+
+static void test_rtlock_task_runs_masked_predicate(void)
+{
+    struct task *self = task_current();
+    TEST_ASSERT_NOT_NULL(self);
+    TEST_ASSERT_FALSE(slm_task_current_is_idle());
+
+    /* A task started here: the trampoline did not leave it masked. */
+    pr_started = 0;
+    pr_runs_masked = -1;
+    pr_entry_masked = -1;
+    struct task *t = task_create_with_priority("rtlock-pred", pr_entry, NULL, self->priority);
+    TEST_ASSERT_NOT_NULL(t);
+    task_set_affinity(t, cpu_id());
+    scheduler_add_task_to_cpu(t, cpu_id());
+    bool started = rl_wait(&pr_started);
+    if (!started) {
+        scheduler_terminate_task(t);
+        task_destroy(t);
+    }
+    TEST_ASSERT_TRUE(started);
+    TEST_ASSERT_EQUAL_INT(0, pr_entry_masked);
+    TEST_ASSERT_EQUAL_INT(0, pr_runs_masked);
+
+    /* The flag, not the CPU, decides (what a JETSON_HW_TICK=OFF secondary
+     * task carries after being stolen by CPU 0, task_entry_unmasks_irq(0)
+     * being true there and here). */
+    uint8_t saved = self->entry_masked;
+    self->entry_masked = 1;
+    bool flagged = slm_task_runs_masked();
+    self->entry_masked = 0;
+    bool unflagged = slm_task_runs_masked();
+    self->entry_masked = saved;
+    TEST_ASSERT_TRUE_MESSAGE(flagged, "slm_task_runs_masked ignores the task's entry_masked");
+    TEST_ASSERT_FALSE(unflagged);
+
+    /* The FFI is task_runs_masked(task_current()). */
+    TEST_ASSERT_TRUE(task_runs_masked(self) == slm_task_runs_masked());
+
+    /* An idle task never qualifies, whatever its byte says; idle tasks
+     * have ordinary nonzero ids (no running task has id 0). */
+    struct task *idle = sched_cpu_rq(cpu_id())->idle_task;
+    TEST_ASSERT_NOT_NULL(idle);
+    TEST_ASSERT_TRUE(is_idle_task(idle));
+    TEST_ASSERT_NOT_EQUAL(0u, idle->id);
+    TEST_ASSERT_NOT_EQUAL(0u, self->id);
+    uint8_t idle_saved = idle->entry_masked;
+    idle->entry_masked = 1;
+    bool idle_qualifies = task_runs_masked(idle);
+    idle->entry_masked = idle_saved;
+    TEST_ASSERT_FALSE_MESSAGE(idle_qualifies, "an idle task counted as masked by design");
+}
+
+/* ---------- a wake that ends a back-off sleep early is kept ----------- */
+
+/*
+ * A HIGH task on this CPU waits until the test task is on the sleep queue
+ * inside task_backoff_sleep_ms(BW_SLEEP_MS), wakes it with task_sleep_wake,
+ * then holds the CPU past the sleep's deadline. The test task therefore
+ * resumes after its deadline, yet the wake ended its sleep: it must come
+ * back as TASK_FLAG_WAKEUP_PENDING (task_sleep_wake records the early
+ * removal as TASK_FLAG_SLEEP_WOKEN; nothing is inferred from the clock).
+ */
+#define BW_SLEEP_MS 200u
+#define BW_HOLD_MS  300u
+
+static struct task *volatile bw_target;
+static volatile int bw_woke_blocked;
+static volatile int bw_done;
+
+static void bw_waker_entry(void *arg)
+{
+    (void)arg;
+    struct task *t = bw_target;
+    for (uint32_t i = 0; i < RL_WAIT_MS && t->state != TASK_BLOCKED; i++) {
+        task_sleep_ms(1);
+    }
+    bw_woke_blocked = (t->state == TASK_BLOCKED);
+    task_sleep_wake(t);
+    /* Keep the CPU past the sleeper's deadline. */
+    uint64_t freq = timer_get_frequency();
+    uint64_t end = timer_get_count() + (freq / 1000u) * BW_HOLD_MS;
+    while (timer_get_count() < end) {
+    }
+    bw_done = 1;
+    task_exit();
+}
+
+static void test_rtlock_backoff_sleep_keeps_early_wake(void)
+{
+    struct task *self = task_current();
+    TEST_ASSERT_NOT_NULL(self);
+    bw_target = self;
+    bw_woke_blocked = 0;
+    bw_done = 0;
+
+    uint8_t pri = self->priority < TASK_PRIORITY_CRITICAL
+                      ? (uint8_t)(self->priority + 1u) : TASK_PRIORITY_CRITICAL;
+    struct task *w = task_create_with_priority("rtlock-waker", bw_waker_entry, NULL, pri);
+    TEST_ASSERT_NOT_NULL(w);
+    task_set_affinity(w, cpu_id());
+    scheduler_add_task_to_cpu(w, cpu_id());
+
+    task_backoff_sleep_ms(BW_SLEEP_MS);
+    bool kept = (self->flags & TASK_FLAG_WAKEUP_PENDING) != 0;
+    bool woken = (self->flags & TASK_FLAG_SLEEP_WOKEN) != 0;
+
+    bool finished = rl_wait(&bw_done);  /* consumes the kept wake on its first sleep */
+    if (!finished) {
+        scheduler_terminate_task(w);
+        task_destroy(w);
+    }
+    self->flags &= (uint8_t)~TASK_FLAG_WAKEUP_PENDING;
+
+    TEST_ASSERT_TRUE_MESSAGE(finished, "waker task did not finish");
+    TEST_ASSERT_TRUE_MESSAGE(bw_woke_blocked,
+        "the waker never saw the test task blocked in the back-off sleep");
+    TEST_ASSERT_TRUE_MESSAGE(kept, "a wake that ended the back-off sleep early was dropped");
+    TEST_ASSERT_FALSE_MESSAGE(woken, "TASK_FLAG_SLEEP_WOKEN left set");
+}
+
 int test_suite_rtlock(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_rtlock_netpump_path_irqs_masked);
     RUN_TEST(test_rtlock_high_waiter_lower_holder_same_cpu);
     RUN_TEST(test_rtlock_backoff_sleep_keeps_pending_wake);
+    RUN_TEST(test_rtlock_backoff_sleep_keeps_early_wake);
+    RUN_TEST(test_rtlock_task_runs_masked_predicate);
     return UNITY_END();
 }

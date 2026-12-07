@@ -231,23 +231,38 @@ spins and prints `RTLOCK: class=<name> lock_yielding called with IRQs
 masked: spinning without yielding (#1104)` once per lock, in every
 build. That is a bug to fix, not a mode to use.
 
-Builds whose tasks run with IRQs masked by design (Pi 5 and Jetson
-secondaries without `SECONDARY_PREEMPT`, e.g. `JETSON_HW_TICK=OFF`;
-`task_entry_unmasks_irq()` is false there) would otherwise hit that branch
-on every task-side call. `slm_cpu_tasks_run_masked()` tells Rust that a
-non-idle task is running on such a CPU, and `RtLock` then counts the
-caller as IRQs on: `lock_yielding` yields and sleeps, prints nothing, and
-lockdep records a held class instead of a masked wait. Those tasks are
-only descheduled at their own yields, and an ISR there can only interrupt
-the idle task, which still counts as masked. The cost: an
-`irqsave` section inside such a task looks like plain task context, so a
-`lock_yielding` there yields; lockdep on the default builds (all tasks
-unmasked) catches that shape.
+Tasks that run with IRQs masked by design would otherwise hit that branch
+on every task-side call. They are the tasks that start on a Pi 5 or
+Jetson secondary built without `SECONDARY_PREEMPT` (e.g.
+`JETSON_HW_TICK=OFF`): `task_entry_unmasks_irq()` is false there, so
+`task_entry_trampoline` leaves the task masked and sets its
+`entry_masked` byte. `slm_task_runs_masked()` reads it (false for idle
+tasks, `is_idle_task()`), and `RtLock` then counts the caller as IRQs on:
+`lock_yielding` yields and sleeps, prints nothing, and lockdep records a
+held class instead of a masked wait. The flag belongs to the task, not
+the CPU, because `schedule()` restores the task's saved DAIF wherever work
+stealing or `CPU_AFFINITY_ANY` moves it: a masked-by-design task stolen
+by CPU 0 still counts as IRQs on, and a task that started unmasked on CPU
+0 is a masked caller in its ISRs and `irqsave` sections on any CPU. Such
+a task is descheduled only at its own yields and takes no ISR while
+masked; on these builds a secondary's idle loop waits with WFE and never
+unmasks. The cost: an `irqsave` section inside a masked-by-design task
+looks like its plain task context, so a `lock_yielding` there yields;
+lockdep on the default builds (all tasks unmasked) catches that shape.
+Kernel test: `test_rtlock_task_runs_masked_predicate`. This path has only
+been built (`make kernel PLATFORM=JETSON_ORIN_NANO JETSON_HW_TICK=OFF`),
+not run on a board.
 
 The back-off sleep is `task_backoff_sleep_ms` (`kernel/sched/task_sleep.c`),
-not `task_sleep_ms`: it keeps a pending `task_sleep_wake`
-(`TASK_FLAG_WAKEUP_PENDING`) for the caller's own later wait instead of
-consuming it (`test_rtlock_backoff_sleep_keeps_pending_wake`).
+not `task_sleep_ms`: it sleeps even with a wake pending and hands that
+`task_sleep_wake` (`TASK_FLAG_WAKEUP_PENDING`) back for the caller's own
+later wait instead of consuming it. A wake that ends the back-off sleep
+early is handed back too: `task_sleep_wake` records it on the task as
+`TASK_FLAG_SLEEP_WOKEN` under `sleep_queue_lock`, so it does not depend on
+when the task runs again. Kernel tests
+`test_rtlock_backoff_sleep_keeps_pending_wake`,
+`test_rtlock_backoff_sleep_keeps_early_wake` and the pending-wake check in
+`test_rtlock_high_waiter_lower_holder_same_cpu` (through `lock_yielding`).
 
 The guard (`RtGuard`) releases the lock on drop (and restores IRQs for
 `lock_irqsave`), so `?` early returns cannot leak it. Panics compile to
@@ -291,9 +306,9 @@ LOCKDEP: rust class=<name> held with IRQs on by a preemptible task (<how>, task 
 `IRQs already masked` marks a waiter whose caller had IRQs masked (net_pump,
 an ISR); the report prefers such a waiter when the class has one. Only a
 CPU whose scheduler has not started (no current task:
-`slm_task_current_or_none()` returns `UINT32_MAX`) is skipped. Task 0 is
-the idle task and is recorded (`task 0 (idle)`); an ISR is recorded under
-the task it interrupted. The kernel test
+`slm_task_current_or_none()` returns `UINT32_MAX`) is skipped. Idle tasks
+have ordinary ids and are recorded, named by their idle flag
+(`task 2 (idle)`); an ISR is recorded under the task it interrupted. The kernel test
 `test_rtlock_netpump_path_irqs_masked` (`kernel/tests/test_rtlock.c`)
 runs the real net_pump telemetry path once with IRQs on and once with IRQs
 masked and fails if the report count moves. The test kernel's Rust boot
