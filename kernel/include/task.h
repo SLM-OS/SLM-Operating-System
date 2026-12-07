@@ -541,6 +541,14 @@ struct task *task_get(uint32_t id);
 struct task *task_slot(uint32_t idx);
 
 /*
+ * Inverse of task_slot(): the task-table slot index of `t`, or MAX_TASKS
+ * if `t` is NULL or not a task_table entry. Bounded by MAX_TASKS for any
+ * task, unlike t->id. Per-task side tables index by this, with
+ * t->generation to tell a recycled slot from its previous task (#1392).
+ */
+uint32_t task_slot_index(const struct task *t);
+
+/*
  * Sleep the current task for the given number of milliseconds (#319).
  *
  * Unlike the earlier busy-wait sleep_ms, this blocks the calling task

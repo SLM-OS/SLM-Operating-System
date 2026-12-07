@@ -254,6 +254,65 @@ static void test_bind_overrides_prior_binding(void)
     shell_session_free(second);
 }
 
+/* #1392: task ids are monotonic and pass MAX_TASKS once a few dozen tasks
+ * have come and gone (each network session is one). The map used to be
+ * indexed by id and dropped such a bind, so the session task fell back to
+ * the console: its banner went to the UART and it never freed its slot. */
+static void test_bind_works_for_task_id_past_max_tasks(void)
+{
+    struct task *t = task_current();
+    struct shell_session *s = shell_session_alloc();
+    TEST_ASSERT_NOT_NULL(s);
+    uint32_t saved_id = t->id;
+    uint32_t refused_before = shell_session_bind_refused();
+
+    t->id = MAX_TASKS + 37;  /* no yield between here and the restore */
+    shell_session_bind(t, s);
+    struct shell_session *seen = shell_session_current();
+    shell_session_unbind(t);
+    struct shell_session *after = shell_session_current();
+    t->id = saved_id;
+
+    shell_session_free(s);
+    TEST_ASSERT_EQUAL_PTR(s, seen);
+    TEST_ASSERT_EQUAL_PTR(shell_session_console(), after);
+    TEST_ASSERT_EQUAL_UINT32(refused_before, shell_session_bind_refused());
+}
+
+/* A task-table slot is reused by later tasks: a binding left by the slot's
+ * previous task (generation differs) must not be inherited. */
+static void test_binding_not_inherited_by_recycled_slot(void)
+{
+    struct task *t = task_current();
+    struct shell_session *s = shell_session_alloc();
+    TEST_ASSERT_NOT_NULL(s);
+    uint32_t saved_gen = t->generation;
+
+    shell_session_bind(t, s);
+    t->generation = saved_gen + 1;  /* as task_destroy + task_create would */
+    struct shell_session *seen = shell_session_current();
+    t->generation = saved_gen;
+    struct shell_session *own = shell_session_current();
+    shell_session_unbind(t);
+
+    shell_session_free(s);
+    TEST_ASSERT_EQUAL_PTR(shell_session_console(), seen);
+    TEST_ASSERT_EQUAL_PTR(s, own);
+}
+
+static void test_task_slot_index_inverts_task_slot(void)
+{
+    for (uint32_t i = 0; i < MAX_TASKS; i++) {
+        TEST_ASSERT_EQUAL_UINT32(i, task_slot_index(task_slot(i)));
+    }
+    TEST_ASSERT_EQUAL_UINT32(MAX_TASKS, task_slot_index(NULL));
+    struct task outside;
+    TEST_ASSERT_EQUAL_UINT32(MAX_TASKS, task_slot_index(&outside));
+    const struct task *mid =
+        (const struct task *)((const char *)task_slot(1) + 8);
+    TEST_ASSERT_EQUAL_UINT32(MAX_TASKS, task_slot_index(mid));
+}
+
 static void test_unbind_null_task_is_noop(void)
 {
     /* Must not crash. */
@@ -837,6 +896,9 @@ int test_suite_shell_session(void)
     RUN_TEST(test_current_falls_back_to_console);
     RUN_TEST(test_bind_unbind_round_trip);
     RUN_TEST(test_bind_overrides_prior_binding);
+    RUN_TEST(test_bind_works_for_task_id_past_max_tasks);
+    RUN_TEST(test_binding_not_inherited_by_recycled_slot);
+    RUN_TEST(test_task_slot_index_inverts_task_slot);
     RUN_TEST(test_unbind_null_task_is_noop);
 
     RUN_TEST(test_cwd_isolated_per_session);

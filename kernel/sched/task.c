@@ -787,6 +787,18 @@ struct task *task_slot(uint32_t idx)
     return &task_table[idx];
 }
 
+uint32_t task_slot_index(const struct task *t)
+{
+    uintptr_t base = (uintptr_t)&task_table[0];
+    uintptr_t p = (uintptr_t)t;
+    if (t == NULL || p < base ||
+        p >= base + sizeof(struct task) * (uintptr_t)MAX_TASKS ||
+        (p - base) % sizeof(struct task) != 0) {
+        return MAX_TASKS;
+    }
+    return (uint32_t)((p - base) / sizeof(struct task));
+}
+
 /*
  * Free a terminated task's resources.
  *

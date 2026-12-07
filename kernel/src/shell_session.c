@@ -7,11 +7,18 @@
  * threading a shell_session* through every command handler.
  *
  * Concurrency model for sessions_by_task[]:
+ *   - Indexed by task-table slot (task_slot_index), never by task id:
+ *     ids are monotonic and pass MAX_TASKS after a few dozen tasks, and
+ *     until #1392 a bind for such a task was dropped, leaving it on the
+ *     console session (its banner went to the UART, it read UART input
+ *     beside the serial shell, and it never returned its pool slot).
+ *     The task's generation is recorded with the binding, so a recycled
+ *     slot does not inherit a binding its previous task left behind.
  *   - Each task only writes its own slot (via shell_session_bind or
  *     shell_session_unbind from the task that will own / has owned
  *     the binding).
  *   - Each task's shell_* wrappers read only its own slot (via
- *     task_current() -> id).
+ *     task_current()).
  *   - Aligned pointer reads/writes are atomic on both targets (ARM64
  *     and x86-64 guarantee single-machine-word accesses tear-free).
  *   - Therefore no lock is required between a read and a write of
@@ -32,9 +39,10 @@
 
 #include <stddef.h>
 
-/* Map from task id to the session bound to that task. Indexed directly
- * by task->id; slots for non-shell tasks stay NULL. */
+/* Map from task-table slot to the session bound to the task in it, with
+ * that task's generation at bind time; NULL for non-shell tasks. */
 static struct shell_session *sessions_by_task[MAX_TASKS];
+static uint32_t sessions_gen[MAX_TASKS];
 
 /* Binds shell_session_bind could not record (#1392 diagnostics). */
 static uint32_t bind_refused;
@@ -112,13 +120,15 @@ void shell_session_bind(struct task *t, struct shell_session *s)
     if (!t) {
         return;
     }
-    if (t->id >= MAX_TASKS) {
-        /* #1392 counter: a bind dropped here leaves the task on the
-         * console session. */
+    uint32_t idx = task_slot_index(t);
+    if (idx >= MAX_TASKS) {
+        /* Not a task_table entry: nothing to index. Counted, because a
+         * bind dropped here leaves the task on the console session. */
         __atomic_fetch_add(&bind_refused, 1u, __ATOMIC_RELAXED);
         return;
     }
-    sessions_by_task[t->id] = s;
+    sessions_gen[idx] = t->generation;
+    sessions_by_task[idx] = s;
     if (s) {
         s->owner_task = t;
     }
@@ -126,11 +136,12 @@ void shell_session_bind(struct task *t, struct shell_session *s)
 
 void shell_session_unbind(struct task *t)
 {
-    if (!t || t->id >= MAX_TASKS) {
+    uint32_t idx = task_slot_index(t);
+    if (idx >= MAX_TASKS) {
         return;
     }
-    struct shell_session *s = sessions_by_task[t->id];
-    sessions_by_task[t->id] = NULL;
+    struct shell_session *s = sessions_by_task[idx];
+    sessions_by_task[idx] = NULL;
     if (s && s->owner_task == t) {
         s->owner_task = NULL;
     }
@@ -139,9 +150,10 @@ void shell_session_unbind(struct task *t)
 struct shell_session *shell_session_current(void)
 {
     struct task *t = task_current();
-    if (t && t->id < MAX_TASKS) {
-        struct shell_session *s = sessions_by_task[t->id];
-        if (s) {
+    uint32_t idx = task_slot_index(t);
+    if (idx < MAX_TASKS) {
+        struct shell_session *s = sessions_by_task[idx];
+        if (s && sessions_gen[idx] == t->generation) {
             return s;
         }
     }
