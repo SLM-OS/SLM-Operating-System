@@ -2,10 +2,10 @@
 """Generate the audit table rows (markdown) from the analysis outputs.
 
 usage: gen_table.py <worktree> <workdir>
-reads  <workdir>/c_sections.txt c_ctx.txt sections_reach_all.txt g3_hits.txt g4_hits.txt
-       g3_facts.txt g4_facts.txt
+reads  <workdir>/c_sections2.txt g2s2.txt c_ctx2.txt sr2-*.txt (S-check per build)
+       g3_hits.txt g4_hits.txt g3_facts.txt g4_facts.txt
 writes the table to stdout."""
-import sys, os, re, collections
+import sys, os, re, collections, glob
 
 root, wd = sys.argv[1], sys.argv[2]
 
@@ -14,15 +14,24 @@ def rd(n):
 
 # ---------------------------------------------------------------- C rows
 secs = []
-for line in rd('c_sections.txt'):
+for line in rd('c_sections2.txt'):
     m = re.match(r'(\S+) \[(\S+)\] lock=(.*?) end=(\S+) calls=(.*)$', line.strip())
     if m:
         secs.append(m.groups())
 ctx = {}
-for line in rd('c_ctx.txt'):
+for line in rd('c_ctx2.txt'):
     if ' | ' in line:
         p = line.split(' | ')
         ctx[p[0]] = p[3].replace('ctx=', '')
+
+WATCH = collections.defaultdict(set)
+for fn in sorted(glob.glob(os.path.join(wd, 'sr2-*.txt'))):
+    cur = None
+    for line in open(fn):
+        if line.startswith('== '):
+            cur = line[3:].split()[0]
+        elif cur and line.startswith('   watch: '):
+            WATCH[cur].add(line.split()[1] + ' ' + line.split()[2])
 
 CTXTXT = {
     'ISR': 'ISR', 'SYSCALL': 'EL0 syscall', 'NETPOLL': 'net_poll/lwIP cb', 'SCHED': 'schedule()',
@@ -78,12 +87,13 @@ CLOCK = {
     ('kernel/net/ssh/wolf_heap.c', '&g_lock'): 'wolfSSH heap (sshd tasks)',
     ('kernel/sched/ai/runtime_model.c', '&sched_model_lock'): 'sched model store (shell/Lua staging, AI policies in assign_cpu)',
     ('kernel/sched/ai/runtime_model.c', '&sched_model_stage_lock'): 'sched model staging scratch (shell/Lua)',
-    ('kernel/sched/sched.c', 'SPINLOCK_AT(rq_lock, cpu)'): 'run queues: schedule(), tick, add/migrate (17 wrapper call sites)',
+    ('kernel/sched/sched.c', 'SPINLOCK_AT(rq_lock, cpu)'): 'run queues: schedule(), tick, add/migrate (15 wrapper call sites: 13 rq_lock_irqsave, 2 rq_lock_masked)',
     ('kernel/sched/sched.c', 'SPINLOCK_AT(rq_lock, old_cpu)'): 'sched_migrate_task second run-queue lock',
     ('kernel/sched/sched.c', 'SPINLOCK_AT(rq_lock, target_cpu)'): 'sched_migrate_task second run-queue lock',
     ('kernel/sched/sched.c', 'SPINLOCK_AT(steal_deque_lock, cpu)'): 'steal deques: add/terminate (task, ISR wake path)',
     ('kernel/sched/sched.c', 'SPINLOCK_AT(steal_deque_lock, victim)'): 'steal deques: thief in schedule()/idle',
     ('kernel/sched/smp.c', '&test_lock'): 'boot spinlock self-test only',
+    ('kernel/sched/task.c', '&task_lock'): 'task table: task create/destroy (tasks, lwIP accept, schedule() zombie reap)',
     ('kernel/sched/task_sleep.c', '&sleep_queue_lock'): 'sleep queue: task_sleep_ms (task), tick wake (ISR), MSI wake (ISR)',
     ('kernel/src/boot_media.c', '&g_boot_media_lock'): 'FatFs boot-media acquire/release (shell, model load)',
     ('kernel/src/component_runtime.c', '&direct_channel_lock'): 'component direct channels (component tasks)',
@@ -103,6 +113,7 @@ R1 = ('R1: irqsave masks DAIF.I before spinning, so the holder is neither preemp
       'interrupted on its CPU')
 SECOK = 'section makes no blocking call and takes no plain lock (S-check)'
 
+HAZ_ = 'wake_one (ipc.c:148) calls scheduler_add_task under the lock (:378, :498), and assign_cpu then spins with IRQs masked on the plain xgb STORE_LOCK (ai_xgb, #1104) or blocks in hailo_backend_run (ai_hailo: pi_mutex_lock, task_sleep_ms, #1448)'
 C_NOTE = {
     'kernel/include/spinlock.h:418': ('n/a', 'definition of spin_lock_irqsave (irq_save() then spin_lock()), not a section', ''),
     'kernel/include/spinlock.h:422': ('n/a', 'the spin_lock() call inside the spin_lock_irqsave definition, not a section', ''),
@@ -110,38 +121,58 @@ C_NOTE = {
     'kernel/include/spinlock.h:100': ('n/a', 'comment (SPINLOCK_ARRAY usage example), not a section', ''),
     'kernel/include/spinlock.h:102': ('n/a', 'comment, not a section', ''),
     'kernel/ai_accel/hailo/hailo_infer.c:71': ('n/a', 'comment proposing a future infer_lock; no such lock exists', ''),
-    'kernel/sched/task.c:33': ('safe', R1 + '; macro TASK_LOCK_IRQSAVE, used by task_create/task_destroy/task lookups (task.c); those sections only edit the task table', ''),
-    'kernel/sched/sched.c:172': ('safe', R1 + '; wrapper rq_lock_irqsave_l used by 17 rq_lock_irqsave/rq_lock_masked call sites; no site spins on another CPU\'s on_cpu under it (kernel/CLAUDE.md rule)', ''),
-    'kernel/sched/sched.c:189': ('safe', 'R2: plain spin_lock in rq_lock_masked_l, called only from schedule() after it masks IRQs (comment sched.c:186, #1242); every other rq_lock taker is irqsave', ''),
+    'kernel/sched/task.c:33': ('safe', R1 + '; macro TASK_LOCK_IRQSAVE; sections at its uses: task_alloc :213-235, task_create_with_priority :310-333, task_destroy_impl :867-926; inside them only task-table edits, alloc_task_slot, str_copy, SLOT_TRACE, pmm_free_pages (pmm_lock, irqsave, nests) and ERROR/WARN prints (UART under the lock, out of class); the task cleanup callback (component_task_cleanup, elf_cleanup) runs after the release at :926 (task.c:930); S-check: no blocking call, no plain lock', ''),
+    'kernel/fs/littlefs_slm.c:539': ('safe', R1 + '; macro VALIDATE_FILE; sections at its uses: littlefs_file_read :550-553, littlefs_file_write :561-564, littlefs_file_seek :572-575, littlefs_file_size :582-584, littlefs_file_sync :591-593, littlefs_file_truncate :600-602; each calls one lfs_file_* under the lock, which reaches the LittleFS block callbacks (lfs_blkdev_read/prog/erase/sync -> ramdisk, SDHCI or persistent-store ops, all irqsave locks); S-check over all five builds: no blocking call, no plain lock; out of class: lfs_file_sync -> lfs_blkdev_sync -> persistent_lfs_sync -> persistent_lfs_flush_image runs boot_media_acquire, pmm_alloc_pages, FatFs f_mount/f_open/f_write and an SDHCI write of the LittleFS image with IRQs masked under mnt->lock (#1450)', ''),
+    'kernel/sched/sched.c:172': ('safe', R1 + '; wrapper rq_lock_irqsave_l returns holding the lock; the S-check runs each caller\'s section (rq_lock_irqsave to its rq_unlock_irqrestore, 13 call sites in 12 functions, listed in sections-*.txt) in all five builds: no blocking call, no Rust export, no plain lock; no site spins on another CPU\'s on_cpu under it (kernel/CLAUDE.md rule)', ''),
+    'kernel/sched/sched.c:189': ('safe', 'R2: plain spin_lock in rq_lock_masked_l, called only from schedule() after it masks IRQs (comment sched.c:186, #1242; sections schedule :2599-2601 and :2648-2845); every other rq_lock taker is irqsave; the S-check hit (component_get_info / component_set_state, plain REGISTRY_LOCK) is task_destroy_gen at :2690/:2709, which runs after rq_unlock_masked at :2670, outside the section (its own IRQs-off spin is #1438); uart_printf / panic under the lock are diagnostics (out of class)', ''),
     'kernel/sched/sched.c:1656': ('safe', 'R2: second run-queue lock in sched_migrate_task, taken after rq_lock_irqsave of the first (sched.c:1655), IRQs already masked; CPU-id lock order', ''),
     'kernel/sched/sched.c:1660': ('safe', 'R2: as sched.c:1656 (other branch of the CPU-id order)', ''),
     'kernel/sched/smp.c:498': ('safe', 'R3: boot self-test spinlock_run_tests on its own static test_lock; no other taker', ''),
     'kernel/sched/smp.c:546': ('safe', 'R3: boot self-test spinlock_run_tests on its own static test_lock; no other taker', ''),
-    'kernel/ipc/ipc.c:132': ('safe', R1 + '; block_on_queue releases (ipc.c:127) before yield() and re-acquires here, returning the lock to the msg_send/msg_recv loop', ''),
-    'kernel/ipc/ipc.c:356': ('safe', R1 + '; wake_one (ipc.c:148) calls scheduler_add_task under this lock, which reaches ai_xgb_assign_cpu -> xgb STORE_LOCK (that lock is unsafe, see its rows); this holder itself is IRQs-off', ''),
-    'kernel/ipc/ipc.c:450': ('safe', R1 + '; releases before block_on_queue/yield (ipc.c:466-471); wake_one -> scheduler_add_task under the lock at ipc.c:497 reaches xgb STORE_LOCK (unsafe, see its rows)', ''),
-    'kernel/ipc/ipc.c:472': ('safe', R1 + '; re-acquire after yield(); wake_one -> scheduler_add_task at ipc.c:497 under the lock reaches xgb STORE_LOCK (unsafe, see its rows)', ''),
-    'kernel/ipc/pi_mutex.c:119': ('safe', R1 + '; slow path drops the guard (pi_mutex.c:153) before schedule() (:164)', ''),
+    'kernel/ipc/ipc.c:132': ('unsafe', 'block_on_queue returns holding the lock into the msg_send_priority (:351-380) and msg_recv (:467-500) loops; there %s; yield() at :129 runs after the release at :126' % HAZ_, '#1104, #1448'),
+    'kernel/ipc/ipc.c:334': ('unsafe', 'irqsave section to :380; %s; the yield() at :355 and block_on_queue run with the lock dropped (:354, :126)' % HAZ_, '#1104, #1448'),
+    'kernel/ipc/ipc.c:356': ('unsafe', 'irqsave re-acquire after yield(), section to :380; %s' % HAZ_, '#1104, #1448'),
+    'kernel/ipc/ipc.c:450': ('unsafe', 'irqsave section to :500; %s; the yield() at :471 and block_on_queue run with the lock dropped (:470, :126)' % HAZ_, '#1104, #1448'),
+    'kernel/ipc/ipc.c:472': ('unsafe', 'irqsave re-acquire after yield(), section to :500; %s' % HAZ_, '#1104, #1448'),
+    'kernel/ipc/pi_mutex.c:119': ('safe', R1 + '; section to :154: the slow path drops the guard at :154 before schedule() at :164; try_boost_owner / sched_reposition_task under it take only irqsave run-queue locks (S-check)', ''),
     'kernel/ipc/pi_mutex.c:208': ('safe', R1 + '; INFO print under the guard is out of class (#1127); scheduler_add_task_to_cpu runs after the release (:281)', ''),
-    'kernel/src/lua_slm.c:1175': ('safe', R1 + '; luaL_unref under the lock allocates through lua_stubs malloc (heap_lock, irqsave, nests safely); its out-of-memory path aborts with the lock held (out of class)', ''),
-    'kernel/src/lua_slm.c:1209': ('safe', R1 + '; as lua_slm.c:1175 (luaL_unref under the lock)', ''),
-    'kernel/src/slm_ffi.c:760': ('safe', R1 + '; dispatch_lock_acquire returns holding the lock to 15 slm_ffi.c callers, and slm_gpu_call_locked runs 11 callbacks under it; none of them reaches a Rust export or a blocking call in the Jetson call graph (dispatch_callers.py); UART under the lock is out of class (#1140, #1434)', ''),
+    'kernel/src/lua_slm.c:1107': ('unsafe', 'irqsave section to :1158 (l_msg_subscribe); luaL_ref (:1121) can grow the registry table (lauxlib.c:686-687 -> luaH_resize); on out-of-memory luaM_error longjmps to the enclosing lua_pcall with lua_msg_subs_lock held and IRQs masked, and with no protected caller the panic path prints over telnet (sleep_ms) under the lock; msg_router_subscribe under it takes MSG_ROUTER_LOCK (IRQ-saving, nests)', '#1449'),
+    'kernel/src/lua_slm.c:1175': ('safe', R1 + '; section to :1186; luaL_unref (lauxlib.c:692-700) rewrites t[ref] and t[freelist], both present after the luaL_ref that made ref, so luaH_setint finds the slots and neither allocates nor raises; the S-check paths through luaH_newkey / luaH_resize need an absent key', ''),
+    'kernel/src/lua_slm.c:1209': ('safe', R1 + '; section to :1218; luaL_unref of a live subscription ref, as lua_slm.c:1175 (no allocation, no error)', ''),
+    'kernel/src/slm_ffi.c:760': ('safe', R1 + '; dispatch_lock_acquire returns holding the lock (:764) to 15 slm_ffi.c callers, whose sections the S-check runs (sections-*.txt), and slm_gpu_call_locked runs 11 callbacks under it (fn(arg) at :1343, resolved); with the GPU ops tables resolved (ga10b_chan.c ops, operator metadata, oplib_cold tlb_invalidate) none of them reaches a Rust export, a blocking call or an unresolved indirect site in any of the five call graphs (dispatch_callers.py, dispatch-*.txt); UART under the lock is out of class (#1140, #1434)', ''),
     'kernel/drivers/camrtc/camrtc.c:498': ('safe', R1 + '; ' + SECOK + '; long IRQs-off poll is out of class (#466)', ''),
     'kernel/drivers/usb/xhci/xhci_xfer.c:129': ('safe', R1 + '; ' + SECOK + '; the returned pointer outlives the lock (#467, out of class)', ''),
-    'kernel/src/component_runtime.c:908': ('safe', R1 + '; export_fn under the lock is sensor_monitor_export_state (component_runtime.c:305-314, memcpy only); component_hot_swap runs after the release (:928)', ''),
+    'kernel/src/component_runtime.c:908': ('safe', R1 + '; section to :927; export_fn (call site :914, resolved) is sensor_monitor_export_state (component_runtime.c:305-314, memcpy only); component_hot_swap runs after the release (:934)', ''),
     'kernel/inference/inference_device_hailo.c:2216': ('safe', R1 + '; slot claim loop only (2216-2257); context_switch_load and RPCs run after the release', ''),
     'kernel/sched/task_sleep.c:80': ('safe', R1 + '; schedule() runs after the release (task_sleep.c:93-105)', ''),
     'kernel/sched/task_sleep.c:117': ('safe', R1 + '; wakes (scheduler_add_task) run after the release (task_sleep.c:133-145)', ''),
     'kernel/sched/task_sleep.c:156': ('safe', R1 + '; scheduler_add_task runs after the release (task_sleep.c:192-195)', ''),
-    'kernel/src/shell_io_tcp.c:600': ('safe', R1 + '; yield() in tcp_read_buf runs after the release (shell_io_tcp.c:629)', ''),
-    'kernel/src/shell_io_tcp.c:749': ('safe', R1 + '; sleep_ms in tcp_write_buf runs after the release (shell_io_tcp.c:752)', ''),
-    'kernel/src/shell_io_tcp.c:828': ('safe', R1 + '; the wait in tcp_write_raw_buf runs after the release', ''),
+    'kernel/src/shell_io_tcp.c:600': ('safe', R1 + '; section to :629; yield() in tcp_read_buf runs after the release', ''),
+    'kernel/src/shell_io_tcp.c:749': ('safe', R1 + '; section to :786; the S-check hit is the ring-full branch: it releases at :753, then tcp_write_timeout_bail (:761) or sleep_ms (:765) and `continue` re-acquire, so neither runs under the lock', ''),
+    'kernel/src/shell_io_tcp.c:828': ('safe', R1 + '; section to :867; the ring-full branch releases at :832 before tcp_write_timeout_bail (:834) and sleep_ms (:837), as shell_io_tcp.c:749', ''),
+    'kernel/drivers/i2c/i2c_tegra_xfer.c:62': ('safe', R1 + '; i2c_bus_acquire returns holding the lock (:64) to its callers in this file, whose sections the S-check runs (tegra_i2c_write_reg16 :214-219, _write_reg16_val16 :240-245, _read_reg16 :260-268, tegra_i2c_dump_status :298-310): no blocking call, no plain lock', ''),
     'kernel/sched/ai/runtime_model.c:571': ('safe', R1 + '; rust_sched_xgb_stage_blob is called before the lock (runtime_model.c:559)', ''),
     'kernel/sched/ai/runtime_model.c:618': ('safe', R1 + '; rust_sched_xgb_validate_blob is called before the lock (runtime_model.c:610)', ''),
     'kernel/sched/ai/runtime_model.c:730': ('safe', R1 + '; rust_sched_xgb_clear is called before the lock (runtime_model.c:720)', ''),
 }
 for l in [55, 87, 120, 147, 155, 163, 170, 177, 184]:
     C_NOTE.setdefault('kernel/src/boot_media.c:%d' % l, ('safe', R1 + '; ' + SECOK + '; f_mount serialisation is out of class (#802)', ''))
+
+def extent(fn, end):
+    """'(fn, to :N)' or, for macro / wrapper rows, every use or call site."""
+    if end.startswith(('macro:', 'wrap:')):
+        kind, rng = end.split(':', 1)
+        fns = fn.split('+')
+        parts = []
+        for i, r in enumerate(rng.split(',')):
+            r0 = r.split('^')[0]
+            held = r.split('^')[1:]
+            name = fns[i] if i < len(fns) else '?'
+            parts.append('%s :%s' % (name, r0) + (' (returns holding at :%s)' % ',:'.join(held) if held else ''))
+        return ('macro, sections at its uses: ' if kind == 'macro' else
+                'returns holding; sections at its callers: ') + '; '.join(parts)
+    return '%s, to :%s' % (fn, end)
+
 
 def ctrows():
     out = []
@@ -156,7 +187,10 @@ def ctrows():
         if site in C_NOTE:
             cls, reason, iss = C_NOTE[site]
         else:
-            cls, reason, iss = 'safe', '%s; %s (%s, to :%s)' % (R1, SECOK, fn, end), ''
+            cls, reason, iss = 'safe', '%s; %s (%s)' % (R1, SECOK, extent(fn, end)), ''
+        if site in WATCH and cls == 'safe':
+            reason += ('; out of class: the section reaches persistent_lfs_flush_image (FatFs and an SD write '
+                       'of the LittleFS image with IRQs masked), an IRQs-off latency problem (#1450)')
         if cls == 'n/a':
             lk = '-'
         name = lock if lock not in ('?',) else '-'
@@ -164,7 +198,7 @@ def ctrows():
     return out
 
 G2 = set()
-for line in rd('g2_sections.txt'):
+for line in rd('g2s2.txt'):
     if line.strip():
         G2.add(line.split(' ')[0])
 
@@ -263,8 +297,10 @@ def rrow(site, grep):
             return (site, grep, lk, prim, 'boot only (component_system_init, main.c:732)', 'safe',
                     'R3: boot call before scheduler_start (main.c:1118); no other task exists yet', '')
         who = 'guard constructor SpinGuard::new, used by every acquisition below' if fn == 'new' else fn
-        return (site, grep, lk, prim, 'component tasks, Lua, shell (IRQs on); IRQs-off spinner: msg_router_list', 'unsafe',
-                UNSAFE_PLAIN + ': preemptible holder (%s); msg_router_list spins on this lock inside its IRQ-saving guard (msg_router.rs:1546)' % who, ISSUE[f])
+        return (site, grep, lk, prim, 'component tasks, Lua, shell (IRQs on); IRQs-off spinners: msg_router_list, schedule() zombie reap', 'unsafe',
+                UNSAFE_PLAIN + ': preemptible holder (%s); msg_router_list spins on this lock inside its IRQ-saving guard (msg_router.rs:1546), '
+                'and schedule() reaps a zombie with the caller\'s IRQ state (sched.c:2671, :2709): task_destroy_impl -> component_task_cleanup '
+                '(task.c:930) -> component_get_info / component_set_state spin on it with IRQs masked from the tick, EL0 faults and syscalls' % who, ISSUE[f])
     if f == 'runtime/src/sched/xgb.rs':
         if fn == 'predict':
             return (site, grep, lk, prim, 'IRQs-off: %s' % IRQS_OFF_TXT['rust_sched_xgb_predict'], 'unsafe',

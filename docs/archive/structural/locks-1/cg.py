@@ -7,7 +7,13 @@ edges inside a file resolve to the local definition."""
 import re, os, sys, collections
 
 NODE = re.compile(r'node: \{ title: "([^"]+)" label: "([^"\\]+)\\n([^:"]+):(\d+):\d+"( shape : ellipse)?')
-EDGE = re.compile(r'edge: \{ sourcename: "([^"]+)" targetname: "([^"]+)"')
+EDGE = re.compile(r'edge: \{ sourcename: "([^"]+)" targetname: "([^"]+)"(?: label: "([^"]*)")?')
+
+# After load(): function key -> set of 'file:line' indirect call sites
+# (gcc's "__indirect_call" placeholder edges, labelled with the call site).
+INDIRECT_SITES = {}
+# After load(): keys of non-static (global) functions.
+GLOBAL_KEYS = set()
 
 def _rel(path):
     rel = path.split('/kernel/', 1)
@@ -37,7 +43,7 @@ def load(dirs):
                         defs[n].add(p)
                         titles[title] = (n, p)
                 for m in EDGE.finditer(txt):
-                    raw_edges.append((m.group(1), m.group(2)))
+                    raw_edges.append((m.group(1), m.group(2), m.group(3) or ''))
     dup = {n for n, fs in defs.items() if len(fs) > 1}
     def key(title):
         if title in titles:
@@ -48,7 +54,14 @@ def load(dirs):
             return p + '::' + n
         return n
     g = collections.defaultdict(set)
-    for s_, t in raw_edges:
+    INDIRECT_SITES.clear()
+    GLOBAL_KEYS.clear()
+    GLOBAL_KEYS.update(key(t) for t in titles if ':' not in t)
+    for s_, t, lab in raw_edges:
+        if t == '__indirect_call':
+            site = ':'.join(_rel(lab).split(':')[:2]) if lab else '?'
+            INDIRECT_SITES.setdefault(key(s_), set()).add(site)
+            continue
         g[key(s_)].add(key(t))
     allkeys = set()
     for n, fs in defs.items():

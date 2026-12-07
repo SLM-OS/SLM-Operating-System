@@ -16,15 +16,17 @@ byname = {}
 for raw, d in D.items():
     byname.setdefault(d, set()).add(raw)
 
-# Exports the C call graph reaches from an IRQs-off context (isr.txt and the
-# verified in-section call of scheduler_add_task in ipc.c).
+# Exports the C call graph reaches from an IRQs-off context (isr2-*.txt and
+# the verified in-section call of scheduler_add_task in ipc.c).
 IRQS_OFF = {
     'rust_sched_xgb_predict': 'timer ISR / hailo MSI ISR / lwIP on_accept / ipc queue->lock (scheduler_add_task -> ai_xgb_assign_cpu)',
     'msg_router_publish_nowait': 'timer ISR (ai_assign_cpu_common -> admin_telemetry_record_ai_decision); net_poll telemetry pump',
     'msg_router_ack': 'net_poll (tcp_telemetry_server_poll); EL0 SYS_RECV',
     'msg_router_receive': 'net_poll (tcp_telemetry_server_poll); EL0 SYS_RECV',
     'msg_router_publish': 'EL0 SYS_SEND',
-    'msg_router_unsubscribe_all': 'lwIP on_accept -> shell_session_free -> lua_slm_close',
+    'msg_router_unsubscribe_all': 'schedule() zombie reap -> task_destroy_gen -> component_task_cleanup (caller IRQ state)',
+    'component_get_info': 'schedule() zombie reap -> task_destroy_gen -> component_task_cleanup (caller IRQ state)',
+    'component_set_state': 'schedule() zombie reap -> task_destroy_gen -> component_task_cleanup (caller IRQ state)',
     'rust_eviction_get_stats': 'net_poll (admin_telemetry_periodic_pump)',
     'rust_infer': 'EL0 SYS_INFER (syscalls run with DAIF.I=1)',
     'rust_model_touch': 'EL0 SYS_TOUCH_BLOCK',

@@ -4,7 +4,9 @@
 Runs the four audit greps (G1-G4) with `git grep` at a revision and checks
 that every grep hit has exactly one table row with the same grep tag, and
 that every table row is a grep hit. Also checks each row's class is one of
-safe / unsafe / n/a and that every unsafe row names an issue.
+safe / unsafe / unknown / n/a, that every unsafe row names an issue, and
+that every unknown row names an issue or says what is missing (a reason
+starting "unknown:").
 
 usage: check_rows.py <repo> <rev> <audit.md>
 exit 0 when both directions match, 1 otherwise."""
@@ -44,15 +46,17 @@ def main():
         if len(cells) != 9:
             bad.append('malformed row: %s' % line.strip()[:80])
             continue
-        _, site, g, _, _, _, cls, _, iss = cells
+        _, site, g, _, _, _, cls, reason, iss = cells
         site = site.strip('`')
         cls = cls.strip()
         key = (g, site)
         if key in rows:
             dup.append(key)
         rows[key] = (cls, iss.strip())
-        if cls not in ('safe', 'unsafe', 'n/a'):
+        if cls not in ('safe', 'unsafe', 'unknown', 'n/a'):
             bad.append('%s %s: class %r' % (g, site, cls))
+        if cls == 'unknown' and not (re.search(r'#\d+', iss) or reason.startswith('unknown:')):
+            bad.append('%s %s: unknown row with neither an issue nor an "unknown:" reason' % (g, site))
         if cls == 'unsafe' and not re.search(r'#\d+', iss):
             bad.append('%s %s: unsafe row without an issue' % (g, site))
     ok = True

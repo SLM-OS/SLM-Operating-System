@@ -28,6 +28,7 @@ for line in open(secfile):
 
 ctx = collections.defaultdict(set)      # site -> groups
 hasnode = collections.defaultdict(bool)
+ca.ROOT = root
 for d in dirs:
     g, defs, dup, allkeys = cg.load([d])
     ca.add_indirect(g, allkeys)
@@ -38,7 +39,7 @@ for d in dirs:
         reach[label] = cg.reach(g, rts, stop=set(exports))
     for site, fn, lock, calls in rows:
         f = site.split(':')[0]
-        keys = [k for k in ca.keys_for(fn, allkeys) if k.startswith(f + '::') or '::' not in k]
+        keys = [k for one in fn.split('+') for k in ca.keys_for(one, allkeys) if k.startswith(f + '::') or '::' not in k]
         if any(k in allkeys for k in keys):
             hasnode[site] = True
         for label, seen in reach.items():
