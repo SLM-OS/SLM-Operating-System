@@ -276,9 +276,9 @@ The industrial IoT demo exercises the major runtime subsystems:
 
 | Command | Description |
 |---------|-------------|
-| `bench context` | Context switch latency |
-| `bench irq` | Interrupt handling latency |
-| `bench ipc` | IPC throughput |
+| `bench context` | Task-to-task context switch time (two tasks on one CPU) |
+| `bench irq` | Timer tick lateness (deadline to handler entry) |
+| `bench ipc` | Two-task IPC round trip (`same` or `cross` CPU) |
 | `bench stats` | Scheduler statistics |
 | `bench all` | Run all benchmarks |
 

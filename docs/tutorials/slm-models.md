@@ -43,10 +43,13 @@ See `docs/design/slm-integration.md` for the full spec and
 
 `scripts/fetch-slm.sh --list` enumerates the model registry. Today:
 
-| Name | Size | License | Source |
-|------|------|---------|--------|
-| `qwen2.5-1.5b-instruct-q4_k_m` | ~1.0 GB | Apache-2.0 | Qwen/Qwen2.5-1.5B-Instruct-GGUF |
-| `llama-3.2-1b-instruct-q4_k_m` | ~0.8 GB | Llama-3.2 community | bartowski/Llama-3.2-1B-Instruct-GGUF |
+| Name | Size | License | Source | Pinned SHA256 |
+|------|------|---------|--------|---------------|
+| `qwen2.5-1.5b-instruct-q4_k_m` | 1117320736 B | Apache-2.0 | Qwen/Qwen2.5-1.5B-Instruct-GGUF | `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e` |
+| `llama-3.2-1b-instruct-q4_k_m` | 807694464 B | Llama-3.2 community | bartowski/Llama-3.2-1B-Instruct-GGUF | `6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83` |
+
+The Qwen pin is the bench/475 file. Both pins equal the SHA256 Hugging Face
+publishes for the file (#1398).
 
 Architectures outside the LLaMA-family decoder-only shape (encoder-only,
 encoder-decoder, mixture-of-experts, vision-language) are not supported.
@@ -106,15 +109,18 @@ scripts/fetch-slm.sh --model llama-3.2-1b-instruct-q4_k_m
 # verify a previously-downloaded copy without re-downloading
 scripts/fetch-slm.sh --verify-only
 
-# print the on-disk SHA256 (used to bootstrap a TBD-PIN entry)
+# print the on-disk SHA256
 scripts/fetch-slm.sh --print-sha
 ```
 
-If the registry's SHA256 entry is still `TBD-PIN-AFTER-FIRST-DOWNLOAD`,
-the script will refuse the verify step and print the actual hash. Pin
-that hash into `MODEL_SHA256[<name>]` in the script and commit before
-relying on the file for a demo run — this is the gate that prevents a
-silent upstream swap from being accepted.
+The download goes to `<name>.gguf.part` and is renamed only after its hash
+matches the pin. On a mismatch the script deletes the download and exits 5,
+so a file the upstream has replaced is never accepted; `--verify-only` on a
+file that does not match also exits 5. A model added to the registry without
+a 64-hex-digit pin is refused with exit 4 before anything is downloaded. To
+add a model, hash a hand download with `sha256sum`, check it against the hash
+on the Hugging Face file page, and add it to `MODEL_SHA256`.
+`make test-fetch-slm` (part of `make test`) checks this with a stub `curl`.
 
 ### Step 2: Inspect the file
 

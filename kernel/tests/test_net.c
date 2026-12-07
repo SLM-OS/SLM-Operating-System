@@ -976,6 +976,7 @@ static void test_virtqueue_add_two_distinct_buffers(void)
 #include "arch/sys_arch.h"  /* sys_now() for DHCP timeout polling */
 #include "lwip/stats.h"     /* MEMP_PBUF_POOL peak tracking for #581 regression test */
 extern void net_test_force_boot_deferred_dhcp(void);
+extern void net_test_force_boot_deferred_dhcp_if(int idx);
 extern void net_test_force_dhcp_start_fail(void);
 #if defined(PLATFORM_QEMU_VIRT)
 #include "../include/virtio_net.h"  /* virtio_net_get_irq_count (ARM64 MMIO) */
@@ -1053,6 +1054,7 @@ static void link_test_install(bool link_up)
     link_test_base_driver = net_get_driver();
     TEST_ASSERT_NOT_NULL(link_test_base_driver);
     link_test_driver.iface = link_test_base_driver->iface;
+    link_test_driver.tx_depth = link_test_base_driver->tx_depth;
     link_test_force_up = link_up;
     net_register_driver(&link_test_driver);
 }
@@ -1111,6 +1113,8 @@ static void test_net_driver_registered(void)
     TEST_ASSERT_NOT_NULL(drv->recv);
     TEST_ASSERT_NOT_NULL(drv->get_mac);
     TEST_ASSERT_NOT_NULL(drv->link_status);
+    /* #1388: the burst test sizes itself from this. */
+    TEST_ASSERT_TRUE(drv->tx_depth > 0);
 }
 
 /*
@@ -1167,8 +1171,12 @@ static void test_net_init_live(void)
     }
     TEST_ASSERT_TRUE_MESSAGE(net_is_up(), "net_init succeeded but no interface reported a link within 10 s");
 
+    /* The interface the no-index calls act on, read once so the checks
+     * below all look at the same one (#1384). */
+    int idx = net_primary_iface();
+    TEST_ASSERT_TRUE(idx >= 0);
     struct net_info info;
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
+    TEST_ASSERT_EQUAL_INT(0, net_get_info_if(idx, &info));
 
     /* MAC address must be non-zero (driver should have read it from
      * the device's config space, or fallen back to a locally-administered
@@ -1179,10 +1187,30 @@ static void test_net_init_live(void)
     }
     TEST_ASSERT_MESSAGE(any_nonzero, "MAC address should be non-zero after init");
 
-    /* Default IP should be QEMU's 10.0.2.15 (set by net_init before DHCP) */
+    /* Right after init the interface holds either the address the stack
+     * configured for it (its static fallback: 10.0.2.15 for the first
+     * interface, 0.0.0.0 for usb0 waiting for DHCP) or a DHCP lease that
+     * already arrived. Asked of the stack, not assumed (#1384: on
+     * jetson-nano-2 the primary is usb0, not QEMU's eth0). */
+    uint32_t fallback = 0;
+    TEST_ASSERT_EQUAL_INT(0, net_get_static_fallback_if(idx, &fallback));
+    bool leased = info.dhcp_status == NET_DHCP_BOUND && info.ip_addr != 0;
+    TEST_ASSERT_MESSAGE(info.ip_addr == fallback || leased,
+        "primary interface holds neither its configured address nor a DHCP lease");
+    /* No address at all is acceptable only while DHCP is still asking
+     * for one; otherwise 0.0.0.0 == 0.0.0.0 would pass with nothing
+     * configured. */
+    if (info.ip_addr == 0) {
+        TEST_ASSERT_MESSAGE(info.dhcp_status == NET_DHCP_PENDING,
+            "primary interface has no address and no DHCP request in progress");
+    }
+#if defined(PLATFORM_QEMU_VIRT) || defined(PLATFORM_X86_64)
+    /* QEMU user-mode networking: one NIC, 10.0.2.15 static and leased. */
     TEST_ASSERT_EQUAL_HEX32(net_ip4_addr(10, 0, 2, 15), info.ip_addr);
+#endif
 
-    /* Link should be up since QEMU emulates an always-connected link */
+    /* net_is_up() above means some interface has a link; the primary is
+     * chosen among linked interfaces once any has one. */
     TEST_ASSERT_TRUE(info.link_up);
 }
 
@@ -1330,6 +1358,97 @@ static void test_net_dhcp_bind_notification(void)
 }
 
 /*
+ * The DHCP-fallback tests below act on one interface for their whole run
+ * and use that interface's own address (#1385-#1387). They used to set
+ * QEMU's 10.0.2.15 on whatever the primary interface was and read the
+ * primary back: on jetson-nano-2 that replaced usb0's lab address, and
+ * the primary can move to the other NIC when a test drops the wrapped
+ * link, so the reads looked at a different interface than the writes.
+ *
+ * begin: pin the primary interface, record its state and pick the static
+ * address to use (its current address, so the board stays reachable, or
+ * TEST-NET-1, RFC 5737, if it has none). end: leave it static at that
+ * address and, if it had no address and DHCP was running, restart DHCP.
+ */
+struct dhcp_test_iface {
+    int idx;
+    struct net_info orig;
+    uint32_t ip, nm, gw;
+};
+
+static bool dhcp_test_begin(struct dhcp_test_iface *t)
+{
+    t->idx = net_primary_iface();
+    if (t->idx < 0 || net_get_info_if(t->idx, &t->orig) != 0) {
+        return false;
+    }
+    if (t->orig.ip_addr != 0) {
+        t->ip = t->orig.ip_addr;
+        t->nm = t->orig.netmask;
+        t->gw = t->orig.gateway;
+    } else {
+        t->ip = net_ip4_addr(192, 0, 2, 10);
+        t->nm = net_ip4_addr(255, 255, 255, 0);
+        t->gw = net_ip4_addr(192, 0, 2, 1);
+    }
+    return true;
+}
+
+static void dhcp_test_end(const struct dhcp_test_iface *t)
+{
+    if (t->orig.ip_addr == 0) {
+        net_set_static_ip_if(t->idx, 0, 0, 0);
+        if (t->orig.dhcp_enabled) {
+            net_enable_dhcp_if(t->idx);
+        }
+        return;
+    }
+    net_set_static_ip_if(t->idx, t->ip, t->nm, t->gw);
+}
+
+/*
+ * Test: a DHCP timeout falls back to the static address last set on the
+ * interface, not the attach-time placeholder (#1385); clearing the
+ * address keeps that fallback.
+ */
+static void test_net_dhcp_fallback_uses_last_static_address(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
+        return;
+    }
+    struct dhcp_test_iface t;
+    TEST_ASSERT_TRUE(dhcp_test_begin(&t));
+    uint32_t saved_timeout = net_get_dhcp_timeout_ms();
+
+    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip_if(t.idx, t.ip, t.nm, t.gw));
+    uint32_t fb = 0;
+    TEST_ASSERT_EQUAL_INT(0, net_get_static_fallback_if(t.idx, &fb));
+    bool fallback_follows = fb == t.ip;
+
+    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip_if(t.idx, 0, 0, 0));
+    TEST_ASSERT_EQUAL_INT(0, net_get_static_fallback_if(t.idx, &fb));
+    bool kept_on_clear = fb == t.ip;
+
+    net_set_dhcp_timeout_ms(0);
+    int en_rc = net_enable_dhcp_if(t.idx);
+    net_dhcp_check_timeout();
+    struct net_info info;
+    int info_rc = net_get_info_if(t.idx, &info);
+    net_set_dhcp_timeout_ms(saved_timeout);
+    dhcp_test_end(&t);
+
+    TEST_ASSERT_TRUE_MESSAGE(fallback_follows,
+        "net_set_static_ip_if should make its address the DHCP fallback");
+    TEST_ASSERT_TRUE_MESSAGE(kept_on_clear,
+        "clearing the address should keep the last configured fallback");
+    TEST_ASSERT_EQUAL_INT(0, en_rc);
+    TEST_ASSERT_EQUAL_INT(0, info_rc);
+    TEST_ASSERT_EQUAL_INT(NET_DHCP_FAILED, info.dhcp_status);
+    TEST_ASSERT_EQUAL_HEX32(t.ip, info.ip_addr);
+}
+
+/*
  * Test: DHCP fallback restores static IP when no server answers
  * (issue #197, auto-DHCP fallback path).
  *
@@ -1350,16 +1469,17 @@ static void test_net_dhcp_fallback(void)
         return;
     }
 
+    struct dhcp_test_iface t;
+    TEST_ASSERT_TRUE(dhcp_test_begin(&t));
+
     /* Save the current timeout to restore at end */
     uint32_t saved_timeout = net_get_dhcp_timeout_ms();
 
     /* Reset to static IP first — this stops any in-progress DHCP so
-     * the re-enable below has fresh state. net_set_static_ip also
+     * the re-enable below has fresh state. net_set_static_ip_if also
      * clears the netif's DHCP binding, so dhcp_supplied_address()
      * returns false on the next poll. */
-    int ret = net_set_static_ip(net_ip4_addr(10, 0, 2, 15),
-                                net_ip4_addr(255, 255, 255, 0),
-                                net_ip4_addr(10, 0, 2, 2));
+    int ret = net_set_static_ip_if(t.idx, t.ip, t.nm, t.gw);
     TEST_ASSERT_EQUAL_INT(0, ret);
 
     /* Re-enable DHCP with a 0 ms timeout — the fallback check will
@@ -1367,26 +1487,30 @@ static void test_net_dhcp_fallback(void)
      * to respond. Avoids the recv → OFFER → bind race that makes
      * millisecond timeouts non-deterministic in CI. */
     net_set_dhcp_timeout_ms(0);
-    ret = net_enable_dhcp();
-    TEST_ASSERT_EQUAL_INT(0, ret);
+    ret = net_enable_dhcp_if(t.idx);
 
     /* Direct call — bypasses net_poll()'s recv path so SLIRP can't
      * bind DHCP before the timeout check runs. */
     int fired = net_dhcp_check_timeout();
-    TEST_ASSERT_MESSAGE(fired == 1,
-        "net_dhcp_check_timeout should fire fallback with 0 ms timeout");
 
     struct net_info info;
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
+    int info_rc = net_get_info_if(t.idx, &info);
+
+    /* Restore before asserting, so a failure leaves no 0 ms timeout or
+     * test address behind for the tests after it. */
+    net_set_dhcp_timeout_ms(saved_timeout);
+    dhcp_test_end(&t);
+
+    TEST_ASSERT_EQUAL_INT(0, ret);
+    TEST_ASSERT_MESSAGE(fired == 1,
+        "net_dhcp_check_timeout should fire fallback with 0 ms timeout");
+    TEST_ASSERT_EQUAL_INT(0, info_rc);
     TEST_ASSERT_MESSAGE(info.dhcp_status == NET_DHCP_FAILED,
         "fallback should transition dhcp_status to NET_DHCP_FAILED");
     TEST_ASSERT_MESSAGE(!info.dhcp_enabled,
         "dhcp_enabled should be cleared after fallback");
-    TEST_ASSERT_MESSAGE(info.ip_addr == net_ip4_addr(10, 0, 2, 15),
+    TEST_ASSERT_MESSAGE(info.ip_addr == t.ip,
         "fallback should restore the original static IP");
-
-    /* Restore default timeout for subsequent tests */
-    net_set_dhcp_timeout_ms(saved_timeout);
 }
 
 /*
@@ -1435,43 +1559,51 @@ static void test_net_dhcp_fallback_while_link_down(void)
         return;
     }
 
+    /* Pinned before the link drops: with the wrapped link down the
+     * primary moves to the other NIC on a two-NIC board (#1386). */
+    struct dhcp_test_iface t;
+    TEST_ASSERT_TRUE(dhcp_test_begin(&t));
     uint32_t saved_timeout = net_get_dhcp_timeout_ms();
 
-    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip(net_ip4_addr(10, 0, 2, 15),
-                                               net_ip4_addr(255, 255, 255, 0),
-                                               net_ip4_addr(10, 0, 2, 2)));
+    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip_if(t.idx, t.ip, t.nm, t.gw));
 
     link_test_install(false);
     net_poll();
 
     net_set_dhcp_timeout_ms(20);
-    TEST_ASSERT_EQUAL_INT(0, net_enable_dhcp());
-    TEST_ASSERT_EQUAL_INT(0, net_dhcp_check_timeout());
+    int en_rc = net_enable_dhcp_if(t.idx);
+    int fired1 = net_dhcp_check_timeout();
 
-    struct net_info info;
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
-    TEST_ASSERT_EQUAL_INT(NET_DHCP_PENDING, info.dhcp_status);
-    TEST_ASSERT_TRUE(info.dhcp_enabled);
-    TEST_ASSERT_EQUAL_HEX32(net_ip4_addr(10, 0, 2, 15), info.ip_addr);
+    struct net_info down;
+    int down_rc = net_get_info_if(t.idx, &down);
 
     extern void sleep_ms(uint32_t ms);
     sleep_ms(30);
-    TEST_ASSERT_EQUAL_INT(0, net_dhcp_check_timeout());
+    int fired2 = net_dhcp_check_timeout();
 
     link_test_set(true);
     net_poll();
-    TEST_ASSERT_EQUAL_INT(0, net_dhcp_check_timeout());
+    int fired3 = net_dhcp_check_timeout();
 
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
-    TEST_ASSERT_NOT_EQUAL(NET_DHCP_FAILED, info.dhcp_status);
-    TEST_ASSERT_TRUE(info.dhcp_enabled);
+    struct net_info up;
+    int up_rc = net_get_info_if(t.idx, &up);
 
-    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip(net_ip4_addr(10, 0, 2, 15),
-                                               net_ip4_addr(255, 255, 255, 0),
-                                               net_ip4_addr(10, 0, 2, 2)));
     link_test_restore();
     net_poll();
     net_set_dhcp_timeout_ms(saved_timeout);
+    dhcp_test_end(&t);
+
+    TEST_ASSERT_EQUAL_INT(0, en_rc);
+    TEST_ASSERT_EQUAL_INT(0, fired1);
+    TEST_ASSERT_EQUAL_INT(0, down_rc);
+    TEST_ASSERT_EQUAL_INT(NET_DHCP_PENDING, down.dhcp_status);
+    TEST_ASSERT_TRUE(down.dhcp_enabled);
+    TEST_ASSERT_EQUAL_HEX32(t.ip, down.ip_addr);
+    TEST_ASSERT_EQUAL_INT(0, fired2);
+    TEST_ASSERT_EQUAL_INT(0, fired3);
+    TEST_ASSERT_EQUAL_INT(0, up_rc);
+    TEST_ASSERT_NOT_EQUAL(NET_DHCP_FAILED, up.dhcp_status);
+    TEST_ASSERT_TRUE(up.dhcp_enabled);
 }
 
 /*
@@ -1485,27 +1617,31 @@ static void test_net_dhcp_duplicate_request_preserves_timeout(void)
         return;
     }
 
+    struct dhcp_test_iface t;
+    TEST_ASSERT_TRUE(dhcp_test_begin(&t));
     uint32_t saved_timeout = net_get_dhcp_timeout_ms();
 
-    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip(net_ip4_addr(10, 0, 2, 15),
-                                               net_ip4_addr(255, 255, 255, 0),
-                                               net_ip4_addr(10, 0, 2, 2)));
+    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip_if(t.idx, t.ip, t.nm, t.gw));
 
     /* Immediate timeout so the direct fallback check stays
      * deterministic and avoids the live recv path. */
     net_set_dhcp_timeout_ms(0);
-    TEST_ASSERT_EQUAL_INT(0, net_enable_dhcp());
-    TEST_ASSERT_EQUAL_INT(0, net_enable_dhcp());
-
-    TEST_ASSERT_EQUAL_INT(1, net_dhcp_check_timeout());
+    int en1 = net_enable_dhcp_if(t.idx);
+    int en2 = net_enable_dhcp_if(t.idx);
+    int fired = net_dhcp_check_timeout();
 
     struct net_info info;
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
+    int info_rc = net_get_info_if(t.idx, &info);
+    net_set_dhcp_timeout_ms(saved_timeout);
+    dhcp_test_end(&t);
+
+    TEST_ASSERT_EQUAL_INT(0, en1);
+    TEST_ASSERT_EQUAL_INT(0, en2);
+    TEST_ASSERT_EQUAL_INT(1, fired);
+    TEST_ASSERT_EQUAL_INT(0, info_rc);
     TEST_ASSERT_EQUAL_INT(NET_DHCP_FAILED, info.dhcp_status);
     TEST_ASSERT_FALSE(info.dhcp_enabled);
-    TEST_ASSERT_EQUAL_HEX32(net_ip4_addr(10, 0, 2, 15), info.ip_addr);
-
-    net_set_dhcp_timeout_ms(saved_timeout);
+    TEST_ASSERT_EQUAL_HEX32(t.ip, info.ip_addr);
 }
 
 /*
@@ -1519,31 +1655,32 @@ static void test_net_boot_deferred_dhcp_waits_for_real_start(void)
         return;
     }
 
+    struct dhcp_test_iface t;
+    TEST_ASSERT_TRUE(dhcp_test_begin(&t));
     uint32_t saved_timeout = net_get_dhcp_timeout_ms();
 
-    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip(net_ip4_addr(10, 0, 2, 15),
-                                               net_ip4_addr(255, 255, 255, 0),
-                                               net_ip4_addr(10, 0, 2, 2)));
+    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip_if(t.idx, t.ip, t.nm, t.gw));
 
     link_test_install(false);
     net_poll();
 
     net_set_dhcp_timeout_ms(0);
-    net_test_force_boot_deferred_dhcp();
-    TEST_ASSERT_EQUAL_INT(0, net_dhcp_check_timeout());
+    net_test_force_boot_deferred_dhcp_if(t.idx);
+    int fired = net_dhcp_check_timeout();
 
     struct net_info info;
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
-    TEST_ASSERT_EQUAL_INT(NET_DHCP_PENDING, info.dhcp_status);
-    TEST_ASSERT_TRUE(info.dhcp_enabled);
-    TEST_ASSERT_EQUAL_HEX32(net_ip4_addr(10, 0, 2, 15), info.ip_addr);
+    int info_rc = net_get_info_if(t.idx, &info);
 
-    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip(net_ip4_addr(10, 0, 2, 15),
-                                               net_ip4_addr(255, 255, 255, 0),
-                                               net_ip4_addr(10, 0, 2, 2)));
     link_test_restore();
     net_poll();
     net_set_dhcp_timeout_ms(saved_timeout);
+    dhcp_test_end(&t);
+
+    TEST_ASSERT_EQUAL_INT(0, fired);
+    TEST_ASSERT_EQUAL_INT(0, info_rc);
+    TEST_ASSERT_EQUAL_INT(NET_DHCP_PENDING, info.dhcp_status);
+    TEST_ASSERT_TRUE(info.dhcp_enabled);
+    TEST_ASSERT_EQUAL_HEX32(t.ip, info.ip_addr);
 }
 
 /*
@@ -1557,18 +1694,24 @@ static void test_net_dhcp_start_failure_clears_pending_state(void)
         return;
     }
 
-    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip(net_ip4_addr(10, 0, 2, 15),
-                                               net_ip4_addr(255, 255, 255, 0),
-                                               net_ip4_addr(10, 0, 2, 2)));
+    struct dhcp_test_iface t;
+    TEST_ASSERT_TRUE(dhcp_test_begin(&t));
+    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip_if(t.idx, t.ip, t.nm, t.gw));
 
+    /* The hook arms the primary interface, which is t.idx here: no link
+     * changes in this test. */
     net_test_force_dhcp_start_fail();
-    TEST_ASSERT_EQUAL_INT(NET_E_NO_MEM, net_enable_dhcp());
+    int en_rc = net_enable_dhcp_if(t.idx);
 
     struct net_info info;
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
+    int info_rc = net_get_info_if(t.idx, &info);
+    dhcp_test_end(&t);
+
+    TEST_ASSERT_EQUAL_INT(NET_E_NO_MEM, en_rc);
+    TEST_ASSERT_EQUAL_INT(0, info_rc);
     TEST_ASSERT_EQUAL_INT(NET_DHCP_DISABLED, info.dhcp_status);
     TEST_ASSERT_FALSE(info.dhcp_enabled);
-    TEST_ASSERT_EQUAL_HEX32(net_ip4_addr(10, 0, 2, 15), info.ip_addr);
+    TEST_ASSERT_EQUAL_HEX32(t.ip, info.ip_addr);
 }
 
 /*
@@ -1584,36 +1727,41 @@ static void test_net_dhcp_link_drop_restarts_timeout(void)
     }
 
     extern void sleep_ms(uint32_t ms);
+    struct dhcp_test_iface t;
+    TEST_ASSERT_TRUE(dhcp_test_begin(&t));
     uint32_t saved_timeout = net_get_dhcp_timeout_ms();
 
-    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip(net_ip4_addr(10, 0, 2, 15),
-                                               net_ip4_addr(255, 255, 255, 0),
-                                               net_ip4_addr(10, 0, 2, 2)));
+    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip_if(t.idx, t.ip, t.nm, t.gw));
 
     link_test_install(true);
     net_poll();
 
     net_set_dhcp_timeout_ms(20);
-    TEST_ASSERT_EQUAL_INT(0, net_enable_dhcp());
+    int en_rc = net_enable_dhcp_if(t.idx);
 
     link_test_set(false);
     net_poll();
     sleep_ms(30);
-    TEST_ASSERT_EQUAL_INT(0, net_dhcp_check_timeout());
+    int fired_down = net_dhcp_check_timeout();
 
     link_test_set(true);
     net_poll();
-
-    TEST_ASSERT_EQUAL_INT(0, net_dhcp_check_timeout());
+    int fired_up = net_dhcp_check_timeout();
 
     struct net_info info;
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
-    TEST_ASSERT_TRUE(info.dhcp_enabled);
-    TEST_ASSERT_NOT_EQUAL(NET_DHCP_FAILED, info.dhcp_status);
+    int info_rc = net_get_info_if(t.idx, &info);
 
     link_test_restore();
     net_poll();
     net_set_dhcp_timeout_ms(saved_timeout);
+    dhcp_test_end(&t);
+
+    TEST_ASSERT_EQUAL_INT(0, en_rc);
+    TEST_ASSERT_EQUAL_INT(0, fired_down);
+    TEST_ASSERT_EQUAL_INT(0, fired_up);
+    TEST_ASSERT_EQUAL_INT(0, info_rc);
+    TEST_ASSERT_TRUE(info.dhcp_enabled);
+    TEST_ASSERT_NOT_EQUAL(NET_DHCP_FAILED, info.dhcp_status);
 }
 
 /*
@@ -1822,8 +1970,8 @@ static void test_net_send_pool_exhaustion(void)
  * Test: multiple back-to-back sends fit in the TX buffer pool without
  * blocking, completion drains via net_poll() (#204).
  *
- * Submits 8 frames in rapid succession (TX_BUFFER_COUNT == 16, so
- * 8 fits with margin). With the old synchronous TX each send would
+ * Submits min(8, the driver's tx_depth) frames in rapid succession
+ * (virtio-net 16, CDC-ECM 4, #1388). With the old synchronous TX each send would
  * spin for completion; with async, all 8 submit immediately and the
  * pool absorbs them. After a few net_poll() cycles, tx_reap drains
  * the used ring and frees the slots. Asserts:
@@ -1844,22 +1992,32 @@ static void test_net_burst_8_sends_async(void)
     }
 
     const struct net_driver *drv = net_get_driver();
+    /* Up to 8, but never more than the driver says its pool holds
+     * (#1388: CDC-ECM on usb0 has 4 TX slots; virtio-net 16). Drain
+     * first so frames from earlier tests do not hold slots. */
+    TEST_ASSERT_MESSAGE(drv->tx_depth > 0, "driver must state its TX depth");
+    int burst = drv->tx_depth < 8 ? (int)drv->tx_depth : 8;
+    for (int i = 0; i < 32; i++) {
+        net_poll();
+    }
     uint8_t frame[64];
     test_net_build_loopback_frame(frame);
 
     uint32_t start = sys_now();
     int ok = 0;
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < burst; i++) {
         if (drv->send(frame, sizeof(frame)) == 0) {
             ok++;
         }
     }
     uint32_t submit_elapsed = sys_now() - start;
 
-    TEST_ASSERT_MESSAGE(ok == 8,
-        "all 8 back-to-back sends should fit in the TX pool");
+    static char msg[96];
+    uart_snprintf(msg, sizeof(msg), "%s: %d of %d back-to-back sends fit in its %u-deep TX pool",
+                  drv->name, ok, burst, (unsigned)drv->tx_depth);
+    TEST_ASSERT_MESSAGE(ok == burst, msg);
     TEST_ASSERT_MESSAGE(submit_elapsed < 100,
-        "8 async submits should complete in <100ms (was 8×100ms sync)");
+        "async submits should complete in <100ms (was 100ms each when sync)");
 
     /* Drive completion: net_poll calls tx_reap, freeing pool slots */
     for (int i = 0; i < 32; i++) {
@@ -2962,6 +3120,7 @@ int test_suite_net(void)
     RUN_TEST(test_net_auto_dhcp_at_boot);
     RUN_TEST(test_net_dhcp_binds);
     RUN_TEST(test_net_dhcp_bind_notification);
+    RUN_TEST(test_net_dhcp_fallback_uses_last_static_address);
     RUN_TEST(test_net_dhcp_fallback);
     RUN_TEST(test_net_link_wrapper_uses_wrapped_slot);
     RUN_TEST(test_net_dhcp_fallback_while_link_down);

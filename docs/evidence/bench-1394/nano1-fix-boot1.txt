@@ -1,0 +1,16 @@
+# jetson-nano-1, fix image afe1c604 (build 20261207020117, slmos.bin sha256 bb972cc0fdd1a6db) as SESSION.efi, UEFI-direct, 2026-12-07 ~02:2x UTC
+# after ESP resize to 4 GiB; default JETSON_HW_TICK=ON build; board flashed non-Super
+
+bench context run1: samples 1000, pair 1004, cpu 1005; Min 128 p50 160 p95 192 p99 192 Max 448; Mean 164 ns; RT 328
+bench context run2: samples 1000, pair 1004, cpu 1005; Min 128 p50 160 p95 192 p99 192 Max 352; Mean 163 ns; RT 326
+bench irq: CPU 0, 200 ticks, counter 31250000 Hz (32 ns); Min 256 p50 288 p95 288 p99 288 Max 288; Mean 280 ns
+bench ipc same: CPU1->CPU1, 100 RT, B received 101; Min 576 p50 608 p95 672 p99 1504 Max 1504; Mean 634 ns
+bench ipc cross: CPU1->CPU2, 100 RT, B received 101; Min 1120 p50 1920 p95 9998912 p99 9999616 Max 9999616; Mean 4600230 ns
+bench shared: 4096 B x 1000; Write 12853 MiB/s (303904 ns); Read 10905 MiB/s (358176 ns)
+
+ls /boot/models -> qwen2.5-1.5b-instruct-q4_k_m.gguf (1117320736 bytes)
+slm load -> handle=0 arch=qwen2 blocks=28 hidden=1536 vocab=151936 source=1065 MB, zero-copy from boot memory, 339 ms
+slm launch 0 --gpu on --sampler greedy -> backend=GPU program(launches=423 barriers=310 batch=64 arena=61MB weights=64KB); EMC 3199 MHz
+slm prompt 0 --max 24 "The capital of France is" -> "The capital of France is Paris." ttft=67 ms decode=51.210 tok/s tokens=7 stop=eos
+slm outcheck 0 -> GPU == CPU [19846 13 576 6722 315 15344 374 21718 13 576 6722 315 17689 374 24081 13]
+   " Berlin. The capital of Italy is Rome. The capital of Spain is Madrid."  -> PASS (identical)

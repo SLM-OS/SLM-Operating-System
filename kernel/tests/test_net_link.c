@@ -21,7 +21,7 @@
 #include <string.h>
 
 extern void sleep_ms(uint32_t ms);
-extern void net_test_force_boot_deferred_dhcp(void);
+extern void net_test_force_boot_deferred_dhcp_if(int idx);
 
 static const struct net_driver *base_drv;
 static bool fake_carrier;
@@ -45,7 +45,8 @@ static void fake_tx_reap(void)
     }
 }
 
-static const struct net_driver fake_drv = {
+/* Not const: setup() gives it the wrapped driver's interface slot. */
+static struct net_driver fake_drv = {
     .name = "test-link-fake",
     .init = fake_init,
     .send = fake_send,
@@ -55,11 +56,22 @@ static const struct net_driver fake_drv = {
     .tx_reap = fake_tx_reap,
 };
 
+/*
+ * The interface under test, pinned in setup(): the slot of the driver
+ * the fake wraps (the primary interface when setup ran), and the static
+ * address the tests use on it (its own address, or TEST-NET-1 if it had
+ * none). Every call below names this interface: the fake used to take
+ * the eth0 slot and the reads followed the primary, which on
+ * jetson-nano-2 is usb0 (#1409).
+ */
+static int test_idx;
+static uint32_t test_ip, test_nm, test_gw;
+
 /* What a driver's link-change IRQ does: level first, then the event. */
 static void fake_irq(bool up)
 {
     fake_carrier = up;
-    net_driver_link_event(up);
+    net_driver_link_event_from(&fake_drv, up);
 }
 
 /* Saved once per suite run, not per test: a test that stops on a failed
@@ -77,7 +89,7 @@ static bool setup(bool carrier)
     fake_rx_hold = false;
     /* A failed assert returns before teardown(): put the real driver
      * back first, or the fake would wrap itself. */
-    if (net_get_driver() == &fake_drv && base_drv != NULL) {
+    if (base_drv != NULL && net_get_driver_class((enum net_if_class)fake_drv.iface) == &fake_drv) {
         net_register_driver(base_drv);
     }
     if (!net_is_up()) {
@@ -88,12 +100,28 @@ static bool setup(bool carrier)
         setup_why = "no driver in the default interface slot";
         return false;
     }
-    if (net_set_static_ip(net_ip4_addr(10, 0, 2, 15), net_ip4_addr(255, 255, 255, 0),
-                          net_ip4_addr(10, 0, 2, 2)) != 0) {
-        setup_why = "net_set_static_ip on the default interface failed";
+    base_drv = net_get_driver();
+    test_idx = base_drv->iface;
+    struct net_info cur;
+    if (net_get_info_if(test_idx, &cur) != 0) {
+        setup_why = "net_get_info_if on the default interface failed";
         return false;
     }
-    base_drv = net_get_driver();
+    if (cur.ip_addr != 0) {
+        test_ip = cur.ip_addr;
+        test_nm = cur.netmask;
+        test_gw = cur.gateway;
+    } else {
+        test_ip = net_ip4_addr(192, 0, 2, 10);
+        test_nm = net_ip4_addr(255, 255, 255, 0);
+        test_gw = net_ip4_addr(192, 0, 2, 1);
+    }
+    if (net_set_static_ip_if(test_idx, test_ip, test_nm, test_gw) != 0) {
+        setup_why = "net_set_static_ip_if on the default interface failed";
+        return false;
+    }
+    fake_drv.iface = base_drv->iface;
+    fake_drv.tx_depth = base_drv->tx_depth;
     fake_carrier = carrier;
     net_register_driver(&fake_drv);
     net_poll();   /* lwIP takes the fake's level; consumes any stale latch */
@@ -103,8 +131,7 @@ static bool setup(bool carrier)
 
 static void teardown(void)
 {
-    (void)net_set_static_ip(net_ip4_addr(10, 0, 2, 15), net_ip4_addr(255, 255, 255, 0),
-                            net_ip4_addr(10, 0, 2, 2));
+    (void)net_set_static_ip_if(test_idx, test_ip, test_nm, test_gw);
     net_register_driver(base_drv);
     net_poll();
     net_set_dhcp_timeout_ms(saved_timeout);
@@ -114,7 +141,7 @@ static struct net_link_stats stats(void)
 {
     struct net_link_stats s;
     memset(&s, 0, sizeof(s));
-    (void)net_get_link_stats(&s);   /* NULL is the only failure; tested below */
+    (void)net_get_link_stats_if(test_idx, &s);   /* NULL is the only failure; tested below */
     return s;
 }
 
@@ -142,7 +169,7 @@ static void test_bounce_between_polls_is_replayed(void)
     TEST_ASSERT_EQUAL_UINT(a.up_transitions + 1u, b.up_transitions);
 
     struct net_info info;
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
+    TEST_ASSERT_EQUAL_INT(0, net_get_info_if(test_idx, &info));
     TEST_ASSERT_TRUE(info.link_up);
 
     /* The latch was consumed: the next poll replays nothing. */
@@ -179,7 +206,7 @@ static void test_level_down_then_up(void)
 
     fake_irq(false);
     net_poll();
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
+    TEST_ASSERT_EQUAL_INT(0, net_get_info_if(test_idx, &info));
     TEST_ASSERT_FALSE(info.link_up);
     struct net_link_stats b = stats();
     TEST_ASSERT_EQUAL_UINT(a.down_transitions + 1u, b.down_transitions);
@@ -187,7 +214,7 @@ static void test_level_down_then_up(void)
 
     fake_irq(true);
     net_poll();
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
+    TEST_ASSERT_EQUAL_INT(0, net_get_info_if(test_idx, &info));
     TEST_ASSERT_TRUE(info.link_up);
     struct net_link_stats c = stats();
     TEST_ASSERT_EQUAL_UINT(b.up_transitions + 1u, c.up_transitions);
@@ -207,7 +234,7 @@ static void test_late_down_event_is_not_double_counted(void)
     struct net_link_stats a = stats();
     fake_carrier = false;           /* level first ... */
     net_poll();                     /* ... poll sees it ... */
-    net_driver_link_event(false);   /* ... then the event lands */
+    net_driver_link_event_from(&fake_drv, false);   /* ... then the event lands */
     fake_irq(true);
     net_poll();
     net_poll();
@@ -227,10 +254,10 @@ static void test_dhcp_restarts_on_carrier_after_fallback(void)
         return;
     }
     net_set_dhcp_timeout_ms(0);
-    TEST_ASSERT_EQUAL_INT(0, net_enable_dhcp());
+    TEST_ASSERT_EQUAL_INT(0, net_enable_dhcp_if(test_idx));
     TEST_ASSERT_EQUAL_INT(1, net_dhcp_check_timeout());
     struct net_info info;
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
+    TEST_ASSERT_EQUAL_INT(0, net_get_info_if(test_idx, &info));
     TEST_ASSERT_EQUAL_INT(NET_DHCP_FAILED, info.dhcp_status);
 
     net_set_dhcp_timeout_ms(5000);
@@ -241,7 +268,7 @@ static void test_dhcp_restarts_on_carrier_after_fallback(void)
     net_poll();
     struct net_link_stats b = stats();
     TEST_ASSERT_EQUAL_UINT(a.dhcp_carrier_restarts + 1u, b.dhcp_carrier_restarts);
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
+    TEST_ASSERT_EQUAL_INT(0, net_get_info_if(test_idx, &info));
     TEST_ASSERT_TRUE(info.dhcp_enabled);
     TEST_ASSERT_NOT_EQUAL(NET_DHCP_FAILED, info.dhcp_status);
     teardown();
@@ -256,11 +283,9 @@ static void test_static_ip_survives_carrier_flap(void)
     }
     /* Arm the retry, then override it with a static address. */
     net_set_dhcp_timeout_ms(0);
-    TEST_ASSERT_EQUAL_INT(0, net_enable_dhcp());
+    TEST_ASSERT_EQUAL_INT(0, net_enable_dhcp_if(test_idx));
     TEST_ASSERT_EQUAL_INT(1, net_dhcp_check_timeout());
-    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip(net_ip4_addr(10, 0, 2, 15),
-                                               net_ip4_addr(255, 255, 255, 0),
-                                               net_ip4_addr(10, 0, 2, 2)));
+    TEST_ASSERT_EQUAL_INT(0, net_set_static_ip_if(test_idx, test_ip, test_nm, test_gw));
     struct net_link_stats a = stats();
     fake_irq(false);
     net_poll();
@@ -272,10 +297,10 @@ static void test_static_ip_survives_carrier_flap(void)
     struct net_link_stats b = stats();
     TEST_ASSERT_EQUAL_UINT(a.dhcp_carrier_restarts, b.dhcp_carrier_restarts);
     struct net_info info;
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
+    TEST_ASSERT_EQUAL_INT(0, net_get_info_if(test_idx, &info));
     TEST_ASSERT_FALSE(info.dhcp_enabled);
     TEST_ASSERT_EQUAL_INT(NET_DHCP_DISABLED, info.dhcp_status);
-    TEST_ASSERT_EQUAL_HEX32(net_ip4_addr(10, 0, 2, 15), info.ip_addr);
+    TEST_ASSERT_EQUAL_HEX32(test_ip, info.ip_addr);
     teardown();
 }
 
@@ -288,7 +313,7 @@ static void test_cable_absent_boot_does_not_block(void)
         return;
     }
     net_set_dhcp_timeout_ms(0);
-    net_test_force_boot_deferred_dhcp();
+    net_test_force_boot_deferred_dhcp_if(test_idx);
 
     uint32_t worst = 0;
     uint32_t t0 = sys_now();
@@ -308,17 +333,17 @@ static void test_cable_absent_boot_does_not_block(void)
     TEST_ASSERT_LESS_THAN(2000u, total);
 
     struct net_info info;
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
+    TEST_ASSERT_EQUAL_INT(0, net_get_info_if(test_idx, &info));
     TEST_ASSERT_FALSE(info.link_up);
     TEST_ASSERT_EQUAL_INT(NET_DHCP_PENDING, info.dhcp_status);
-    TEST_ASSERT_EQUAL_HEX32(net_ip4_addr(10, 0, 2, 15), info.ip_addr);
+    TEST_ASSERT_EQUAL_HEX32(test_ip, info.ip_addr);
 
     /* Cable plugged in: DHCP starts now, with its full budget. */
     net_set_dhcp_timeout_ms(5000);
     fake_irq(true);
     net_poll();
     TEST_ASSERT_EQUAL_INT(0, net_dhcp_check_timeout());
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
+    TEST_ASSERT_EQUAL_INT(0, net_get_info_if(test_idx, &info));
     TEST_ASSERT_TRUE(info.link_up);
     TEST_ASSERT_TRUE(info.dhcp_enabled);
     TEST_ASSERT_NOT_EQUAL(NET_DHCP_FAILED, info.dhcp_status);
@@ -331,7 +356,7 @@ static bool poll_until_bound(uint32_t ms)
     uint32_t start = sys_now();
     while ((sys_now() - start) < ms) {
         net_poll();
-        if (net_get_info(&info) == 0 && info.dhcp_status == NET_DHCP_BOUND) {
+        if (net_get_info_if(test_idx, &info) == 0 && info.dhcp_status == NET_DHCP_BOUND) {
             return true;
         }
     }
@@ -347,7 +372,7 @@ static void test_flap_after_long_bind_keeps_lease(void)
         return;
     }
     net_set_dhcp_timeout_ms(5000);
-    TEST_ASSERT_EQUAL_INT(0, net_enable_dhcp());
+    TEST_ASSERT_EQUAL_INT(0, net_enable_dhcp_if(test_idx));
     if (!poll_until_bound(3000)) {
         teardown();
         TEST_IGNORE_MESSAGE("DHCP did not bind within 3 s (no SLIRP server?)");
@@ -370,7 +395,7 @@ static void test_flap_after_long_bind_keeps_lease(void)
      * so the check below ran against the re-confirming lease. */
     TEST_ASSERT_EQUAL_UINT(a.up_transitions + 1u, stats().up_transitions);
     struct net_info info;
-    TEST_ASSERT_EQUAL_INT(0, net_get_info(&info));
+    TEST_ASSERT_EQUAL_INT(0, net_get_info_if(test_idx, &info));
     TEST_ASSERT_NOT_EQUAL(NET_DHCP_FAILED, info.dhcp_status);
 
     net_set_dhcp_timeout_ms(5000);

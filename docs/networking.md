@@ -101,7 +101,13 @@ Behavior:
 - Timeout: if no DHCP server responds within `dhcp_timeout_ms`
   (`NET_DHCP_TIMEOUT_DEFAULT_MS` = 10 s at compile time, runtime-
   adjustable via `net_set_dhcp_timeout_ms()`), the system stops DHCP
-  and falls back to the static configuration that was applied at init.
+  and falls back to the interface's static configuration: the last
+  non-zero address set with `net_set_static_ip_if()` (`ifconfig <if>
+  <addr>`), else the attach-time placeholder in the interface table
+  (eth0/usb0, below) (#1385; before, a set address was not kept as the
+  fallback, so usb0 fell back to 0.0.0.0). `net_get_static_fallback_if()`
+  reads it. The fallback lasts until the interface is re-attached:
+  `net restart` resets it to the placeholder.
 - Status: `struct net_info.dhcp_status` reports DISABLED, PENDING,
   BOUND, or FAILED. `ifconfig` prints this as `DHCP(bound)` etc.
 
@@ -146,6 +152,27 @@ Network: UP
 ```
 
 One `Interface:` block per attached interface (eth0, usb0).
+
+`net sessdiag` prints one line of per-session resource counters for the
+network shells (telnetd and sshd), for checking that a closed session
+gives everything back:
+
+```
+sessdiag: sess=1/16 tasks=11/64 ready=3 blocked=2 running=6 terminated=0 shell_tasks=1 max_task_id=513 bind_refused=0 tcpio=1 telnet_acc=501 sshd=0 sshd_acc=0 tcp_pcb=1 tcp_seg=0 pbuf_pool=0 lwip_heap=144 rust_heap=4096 free_pages=904502
+```
+
+`sess` is the shared shell-session pool, `tasks` the task table (live
+and by state), `shell_tasks` the live `shell-tcp*`/`sshd-*` tasks,
+`tcpio` the telnet I/O contexts (a closed one stays for 1.5 s while its
+heap delta settles), `tcp_pcb`/`tcp_seg`/`pbuf_pool` lwIP's pools,
+`lwip_heap` and `rust_heap` bytes in use and `free_pages` the PMM.
+`bind_refused` counts session tasks the per-task session map could not
+record. Until #1392 the map was indexed by task id, so once ids passed
+`MAX_TASKS` (64; about 51 sessions after boot, or one session after a
+`coherency litmus`, #1351) every new session task stayed on the console:
+its banner went to the UART, it read UART input beside the serial shell,
+and the network shells stopped answering. The map is indexed by task
+slot now and `bind_refused` should stay 0.
 
 ### ping
 
@@ -1011,7 +1038,7 @@ named as in the Linux reference, plus `tuning-log.md`).
 One lwIP netif per registered driver class (`enum net_if_class`,
 `net_driver.h`), all up together:
 
-| Name | Class | Driver | Fallback address when DHCP times out |
+| Name | Class | Driver | Fallback address when DHCP times out (until a static address is set) |
 |------|-------|--------|--------------------------------------|
 | `eth0` | `NET_IF_ETH` (default for a driver that sets no `.iface`) | Jetson RJ45 (RTL8168), Pi 5 MACB, QEMU/x86 virtio-net | 10.0.2.15/24 if it attached first |
 | `usb0` | `NET_IF_USB` | USB CDC-ECM adapter | 10.0.2.15/24 if it attached first, else none |

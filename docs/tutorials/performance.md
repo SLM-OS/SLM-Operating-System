@@ -72,36 +72,55 @@ Statistics are tracked via atomic counters in the Rust inference engine and accu
 The `bench` command measures core OS primitive performance:
 
 ```
-SLM-OS> bench context    # Context switch latency
-SLM-OS> bench irq        # Timer interrupt jitter
-SLM-OS> bench ipc        # IPC message round-trip
-SLM-OS> bench smp        # Cross-CPU task dispatch
-SLM-OS> bench all        # Run all benchmarks
+SLM-OS> bench context [cpu] [switches]   # Task-to-task context switch
+SLM-OS> bench irq [cpu] [ticks]          # Timer tick lateness
+SLM-OS> bench ipc [same|cross] [n]       # Two-task IPC round trip
+SLM-OS> bench shared [bytes] [passes]    # Buffer write/read throughput
+SLM-OS> bench smp                        # Cross-CPU task dispatch
+SLM-OS> bench all                        # Run all benchmarks
 ```
+
+`help bench` gives the exact arguments and the method of each verb. The
+four verbs below were rewritten in #1394; figures from before 2026-12-06
+measured something else and are not comparable.
 
 ### Context Switch Latency (`bench context`)
 
-Measures the time for a full task context switch: save callee-saved registers, switch stack pointer, restore registers. The benchmark creates a temporary task, performs a round-trip switch, and destroys it.
+Two `TASK_PRIORITY_HIGH` tasks pinned to one CPU (CPU 1 by default) hand
+the CPU to each other with `yield()`. Each sample is one switch: from one
+task's call to `yield()` until the other task runs. The verb also reports
+how many `switch_to` calls the pair and the CPU saw, and fails if they are
+fewer than the samples.
 
-Typical results:
+| Platform | Per switch |
+|----------|------------|
+| Jetson Orin Nano (A78AE, UEFI-direct, 1728 MHz) | ~162 ns (jetson-nano-1, 2026-12-07) |
+| Raspberry Pi 5 (A76) | ~236 ns (pi-5-2, 2026-12-06) |
 
-| Platform | Latency |
-|----------|---------|
-| Jetson Orin Nano (A78AE, UEFI-direct, 1728 MHz) | ~77 ns (2026-12-04, jetson-nano-2) |
-| Raspberry Pi 5 (A76) | ~1,600 ns |
-| QEMU virt (emulated) | ~20,000 ns |
+### Timer Tick Latency (`bench irq`)
 
-### Interrupt Latency (`bench irq`)
-
-Measures timer tick jitter by comparing consecutive `CNTPCT_EL0` readings across 20 timer interrupts at 100 Hz. Reports min, average, and max inter-tick intervals.
-
-Sub-microsecond average latency is expected on real hardware. QEMU timings are not meaningful due to emulation overhead.
+Each sample is the lateness of one timer tick: the counter value at timer
+handler entry minus the deadline the tick was programmed for. It covers the
+interrupt's delivery and the exception entry up to the handler, not the
+handler's work. 276-278 ns on Pi 5 and 206-280 ns on Jetson (two boots each); QEMU timings are not
+meaningful due to emulation overhead.
 
 ### IPC Round-Trip (`bench ipc`)
 
-Measures the time for a send+receive cycle through the kernel message queue subsystem. Runs 100 iterations and reports average per-operation latency.
+Task A sends an 8-byte message to task B and blocks for the reply; B
+echoes it. Each sample is one round trip (two copied messages, two
+blocking receives). `same` puts both tasks on CPU 1, `cross` puts B on
+CPU 2. Same-CPU round trips take 634 ns (Jetson) and 872 ns (Pi 5);
+cross-CPU round trips are dominated by waking the idle receiver CPU: on ARM64
+the wake (SEV) does not end WFI, so B runs at its CPU's next 10 ms tick
+(#1396); the verb prints a note saying so, and Min is the round trip with
+B's CPU awake. A run that ends early on an IPC error reports `ended early
+(partial result)`.
 
-Both Jetson and Pi 5 demonstrate sub-microsecond IPC.
+### Shared Buffer Throughput (`bench shared`)
+
+Writes then reads a buffer (4 KiB by default) in full with 64-bit
+accesses and reports MiB/s for each direction; every byte counts once.
 
 ### SMP Dispatch (`bench smp`)
 

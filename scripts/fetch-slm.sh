@@ -10,6 +10,11 @@
 # Output directory defaults to ./build/slm-models/. The script is idempotent:
 # a file already on disk that matches the registered SHA256 is left alone.
 #
+# Every model has a pinned SHA256 (#1398). A download is written to its
+# final name only after its hash matches the pin; on a mismatch the script
+# deletes it and exits 5. A model with no valid pin is refused (exit 4)
+# before anything is downloaded.
+#
 # Usage:
 #   scripts/fetch-slm.sh [--target DIR] [--model NAME] [--verify-only]
 #                        [--print-sha] [--list]
@@ -20,8 +25,10 @@
 #                    (default: qwen2.5-1.5b-instruct-q4_k_m).
 #   --verify-only    Don't download; just verify the file already on disk.
 #   --print-sha      Compute the SHA256 of the on-disk file and print it.
-#                    Useful when the registered SHA256 is still TBD.
 #   --list           List the registered models and exit.
+#
+# Exit codes: 0 verified, 1 file missing, 2 usage, 3 missing tool or old
+# bash, 4 no valid pin for the model, 5 SHA256 mismatch.
 
 set -euo pipefail
 
@@ -35,18 +42,16 @@ if (( BASH_VERSINFO[0] < 4 )); then
 fi
 
 # -----------------------------------------------------------------------------
-# Model registry. SHA256 strings marked `TBD-PIN-AFTER-FIRST-DOWNLOAD` are
-# placeholder pins; they must be replaced with a real hex digest before the
-# script will declare a verified download a success. The recommended workflow:
+# Model registry. Every entry needs a 64-hex-digit SHA256 pin; the pin is the
+# model's identity (the D1 comparison runs SLM-OS, llama.cpp and Ollama on
+# the same GGUF). To add a model, download it once by hand, hash it with
+# sha256sum, check the hash against the publisher's (Hugging Face shows it
+# on the file page), and add it here. A file the upstream replaces later
+# fails the check with exit 5 instead of being accepted.
 #
-#   1. Run `scripts/fetch-slm.sh --model qwen2.5-1.5b-instruct-q4_k_m`.
-#      The script will refuse the verify step but report the *actual* hash
-#      of the freshly downloaded file.
-#   2. Replace the TBD entry below with that hash and commit.
-#
-# This gate prevents an attacker swapping the upstream file from being
-# silently accepted, while still letting a developer bootstrap the pin from
-# their own download.
+# Pins (#1398, both downloaded 2026-12-06 from the URLs below):
+#   qwen2.5-1.5b-instruct-q4_k_m: the bench/475 file, 1117320736 bytes.
+#   llama-3.2-1b-instruct-q4_k_m: 807694464 bytes.
 # -----------------------------------------------------------------------------
 
 declare -A MODEL_URL=(
@@ -55,8 +60,8 @@ declare -A MODEL_URL=(
 )
 
 declare -A MODEL_SHA256=(
-    [qwen2.5-1.5b-instruct-q4_k_m]="TBD-PIN-AFTER-FIRST-DOWNLOAD"
-    [llama-3.2-1b-instruct-q4_k_m]="TBD-PIN-AFTER-FIRST-DOWNLOAD"
+    [qwen2.5-1.5b-instruct-q4_k_m]="6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
+    [llama-3.2-1b-instruct-q4_k_m]="6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83"
 )
 
 declare -A MODEL_SIZE_MB=(
@@ -141,14 +146,6 @@ compute_sha() {
 
 verify_file() {
     local file="$1" expected="$2"
-    if [[ "$expected" == "TBD-PIN-AFTER-FIRST-DOWNLOAD" ]]; then
-        local actual; actual=$(compute_sha "$file")
-        echo "fetch-slm.sh: SHA256 pin is unset for '$MODEL_NAME'." >&2
-        echo "  Actual SHA256 of '$file':" >&2
-        echo "    $actual" >&2
-        echo "  Update MODEL_SHA256[$MODEL_NAME] in scripts/fetch-slm.sh and re-run." >&2
-        return 4
-    fi
     local actual; actual=$(compute_sha "$file")
     if [[ "$actual" != "$expected" ]]; then
         echo "fetch-slm.sh: SHA256 mismatch for '$file'." >&2
@@ -158,6 +155,14 @@ verify_file() {
     fi
     return 0
 }
+
+# A model without a valid pin is refused before any download or check, so
+# an unverified file never lands under its final name (#1398).
+if [[ ! "$EXPECTED_SHA" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "fetch-slm.sh: no valid SHA256 pin for '$MODEL_NAME' ('$EXPECTED_SHA')." >&2
+    echo "  Add the 64-hex-digit hash to MODEL_SHA256 in scripts/fetch-slm.sh." >&2
+    exit 4
+fi
 
 mkdir -p "$TARGET_DIR"
 
@@ -181,7 +186,8 @@ if [[ "$VERIFY_ONLY" -eq 1 ]]; then
         echo "fetch-slm.sh: file not found at '$DEST' (use without --verify-only to download)." >&2
         exit 1
     fi
-    verify_file "$DEST" "$EXPECTED_SHA"
+    rc=0; verify_file "$DEST" "$EXPECTED_SHA" || rc=$?
+    [[ "$rc" -eq 0 ]] || exit "$rc"
     echo "OK: $DEST  (sha256=$EXPECTED_SHA)"
     exit 0
 fi
@@ -193,23 +199,6 @@ fi
 # mistaken for a complete file on the next run.
 # -----------------------------------------------------------------------------
 if [[ -f "$DEST" ]]; then
-    if [[ "$EXPECTED_SHA" == "TBD-PIN-AFTER-FIRST-DOWNLOAD" ]]; then
-        # File already exists and the pin is unset. Re-downloading would
-        # clobber the on-disk copy a developer is about to hash-pin —
-        # which would silently swap them to a different upstream payload
-        # if it changed mid-flight. Refuse and force the developer to
-        # either pin or delete first.
-        actual=$(compute_sha "$DEST")
-        echo "fetch-slm.sh: '$DEST' already exists but the SHA256 pin is unset." >&2
-        echo "  Actual SHA256 of the on-disk file:" >&2
-        echo "    $actual" >&2
-        echo "  Either:" >&2
-        echo "    1. Pin that hash by setting MODEL_SHA256[$MODEL_NAME] in scripts/fetch-slm.sh," >&2
-        echo "       commit, and re-run; OR" >&2
-        echo "    2. Delete '$DEST' to force a fresh download." >&2
-        exit 4
-    fi
-
     actual=$(compute_sha "$DEST")
     if [[ "$actual" == "$EXPECTED_SHA" ]]; then
         echo "OK: $DEST already present and verified (sha256=$EXPECTED_SHA)"
@@ -232,33 +221,10 @@ curl --fail --location --show-error \
      --output "$PART" "$URL"
 echo "Download complete: $(stat --format='%s' "$PART") bytes"
 
-if [[ "$EXPECTED_SHA" == "TBD-PIN-AFTER-FIRST-DOWNLOAD" ]]; then
-    actual=$(compute_sha "$PART")
-    # Refuse to clobber an existing $DEST when the pin is unset —
-    # the on-disk copy may already be the developer's known-good
-    # blob waiting to be hash-pinned, and overwriting it would
-    # silently swap them to whatever the upstream returned this
-    # run. The earlier check at the top of the script already
-    # bails when $DEST exists with a TBD pin; this is a second
-    # gate in case someone reordered the early-return logic.
-    if [[ -e "$DEST" ]]; then
-        echo "fetch-slm.sh: refusing to overwrite existing '$DEST' with unverified download." >&2
-        echo "  Either pin SHA256 for '$MODEL_NAME' or delete '$DEST' first." >&2
-        rm -f "$PART"
-        trap - EXIT
-        exit 5
-    fi
-    mv "$PART" "$DEST"
-    trap - EXIT
-    echo "DOWNLOADED: $DEST" >&2
-    echo "fetch-slm.sh: SHA256 pin is unset for '$MODEL_NAME' — file written to '$DEST' but NOT verified." >&2
-    echo "  Actual SHA256 of the downloaded file:" >&2
-    echo "    $actual" >&2
-    echo "  Update MODEL_SHA256[$MODEL_NAME] in scripts/fetch-slm.sh and re-run to verify." >&2
-    exit 4
-fi
-
-verify_file "$PART" "$EXPECTED_SHA"
+# On a mismatch the EXIT trap deletes the .part file: nothing is left at
+# $DEST, and the exit code is 5.
+rc=0; verify_file "$PART" "$EXPECTED_SHA" || rc=$?
+[[ "$rc" -eq 0 ]] || exit "$rc"
 mv -f "$PART" "$DEST"
 trap - EXIT
 echo "OK: $DEST  (sha256=$EXPECTED_SHA)"

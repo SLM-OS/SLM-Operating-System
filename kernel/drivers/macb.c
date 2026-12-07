@@ -1366,6 +1366,7 @@ static bool macb_link_status(void)
 }
 
 static const struct net_driver macb_driver = {
+    .tx_depth    = MACB_TX_RING_SIZE,
     .name        = "cdns-macb",
     .init        = macb_init,
     .send        = macb_send,

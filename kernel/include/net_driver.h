@@ -190,6 +190,12 @@ struct net_driver {
     /* NET_DRV_F_* offload bits; 0 = lwIP does every checksum. */
     uint32_t features;
     /*
+     * Frames send() accepts back to back, with nothing reaped, before it
+     * returns NET_E_BUSY: the TX buffer pool or ring size. Tests ask for
+     * it instead of assuming virtio-net's 16 (#1388); 0 = not stated.
+     */
+    uint32_t tx_depth;
+    /*
      * Optional scatter-gather send of one frame of `total` bytes in
      * `nseg` segments (1..NET_TX_MAX_SEGS), called under the lwIP core
      * lock like send(). Returns 0 if the driver copied the bytes (the

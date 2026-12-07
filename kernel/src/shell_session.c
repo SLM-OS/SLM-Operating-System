@@ -7,11 +7,18 @@
  * threading a shell_session* through every command handler.
  *
  * Concurrency model for sessions_by_task[]:
+ *   - Indexed by task-table slot (shell_session_task_slot), never by task id:
+ *     ids are monotonic and pass MAX_TASKS after a few dozen tasks, and
+ *     until #1392 a bind for such a task was dropped, leaving it on the
+ *     console session (its banner went to the UART, it read UART input
+ *     beside the serial shell, and it never returned its pool slot).
+ *     The task's generation is recorded with the binding, so a recycled
+ *     slot does not inherit a binding its previous task left behind.
  *   - Each task only writes its own slot (via shell_session_bind or
  *     shell_session_unbind from the task that will own / has owned
  *     the binding).
  *   - Each task's shell_* wrappers read only its own slot (via
- *     task_current() -> id).
+ *     task_current()).
  *   - Aligned pointer reads/writes are atomic on both targets (ARM64
  *     and x86-64 guarantee single-machine-word accesses tear-free).
  *   - Therefore no lock is required between a read and a write of
@@ -32,9 +39,39 @@
 
 #include <stddef.h>
 
-/* Map from task id to the session bound to that task. Indexed directly
- * by task->id; slots for non-shell tasks stay NULL. */
+/* Map from task-table slot to the session bound to the task in it, with
+ * that task's generation at bind time; NULL for non-shell tasks. */
 static struct shell_session *sessions_by_task[MAX_TASKS];
+static uint32_t sessions_gen[MAX_TASKS];
+
+uint32_t shell_session_task_slot(const struct task *t)
+{
+    /* task_slot() hands out &task_table[i], so a task's slot is its
+     * offset from slot 0. Anything outside the table is MAX_TASKS. */
+    const struct task *base = task_slot(0);
+    if (t == NULL || base == NULL) {
+        return MAX_TASKS;
+    }
+    uintptr_t p = (uintptr_t)t;
+    uintptr_t b = (uintptr_t)base;
+    if (p < b) {
+        return MAX_TASKS;
+    }
+    uintptr_t off = p - b;
+    if (off % sizeof(struct task) != 0 ||
+        off / sizeof(struct task) >= (uintptr_t)MAX_TASKS) {
+        return MAX_TASKS;
+    }
+    return (uint32_t)(off / sizeof(struct task));
+}
+
+/* Binds shell_session_bind could not record (#1392 diagnostics). */
+static uint32_t bind_refused;
+
+uint32_t shell_session_bind_refused(void)
+{
+    return __atomic_load_n(&bind_refused, __ATOMIC_RELAXED);
+}
 
 /* Singleton console session (UART-backed). */
 static struct shell_session console_session;
@@ -104,10 +141,15 @@ void shell_session_bind(struct task *t, struct shell_session *s)
     if (!t) {
         return;
     }
-    if (t->id >= MAX_TASKS) {
+    uint32_t idx = shell_session_task_slot(t);
+    if (idx >= MAX_TASKS) {
+        /* Not a task_table entry: nothing to index. Counted, because a
+         * bind dropped here leaves the task on the console session. */
+        __atomic_fetch_add(&bind_refused, 1u, __ATOMIC_RELAXED);
         return;
     }
-    sessions_by_task[t->id] = s;
+    sessions_gen[idx] = t->generation;
+    sessions_by_task[idx] = s;
     if (s) {
         s->owner_task = t;
     }
@@ -115,11 +157,12 @@ void shell_session_bind(struct task *t, struct shell_session *s)
 
 void shell_session_unbind(struct task *t)
 {
-    if (!t || t->id >= MAX_TASKS) {
+    uint32_t idx = shell_session_task_slot(t);
+    if (idx >= MAX_TASKS) {
         return;
     }
-    struct shell_session *s = sessions_by_task[t->id];
-    sessions_by_task[t->id] = NULL;
+    struct shell_session *s = sessions_by_task[idx];
+    sessions_by_task[idx] = NULL;
     if (s && s->owner_task == t) {
         s->owner_task = NULL;
     }
@@ -128,9 +171,10 @@ void shell_session_unbind(struct task *t)
 struct shell_session *shell_session_current(void)
 {
     struct task *t = task_current();
-    if (t && t->id < MAX_TASKS) {
-        struct shell_session *s = sessions_by_task[t->id];
-        if (s) {
+    uint32_t idx = shell_session_task_slot(t);
+    if (idx < MAX_TASKS) {
+        struct shell_session *s = sessions_by_task[idx];
+        if (s && sessions_gen[idx] == t->generation) {
             return s;
         }
     }
@@ -160,6 +204,19 @@ struct shell_session *shell_session_alloc(void)
     }
     spin_unlock_irqrestore(&pool_lock, flags);
     return NULL;
+}
+
+uint32_t shell_session_pool_in_use(void)
+{
+    uint32_t n = 0;
+    irq_flags_t flags = spin_lock_irqsave(&pool_lock);
+    for (uint32_t i = 0; i < MAX_TCP_SHELL_SESSIONS; i++) {
+        if (tcp_session_pool[i].in_use) {
+            n++;
+        }
+    }
+    spin_unlock_irqrestore(&pool_lock, flags);
+    return n;
 }
 
 void shell_session_free(struct shell_session *s)

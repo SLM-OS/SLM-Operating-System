@@ -188,6 +188,18 @@ struct shell_session *shell_session_alloc(void);
  * before freeing. */
 void shell_session_free(struct shell_session *s);
 
+/* Pool slots currently allocated (#1392 leak counter). */
+uint32_t shell_session_pool_in_use(void);
+
+/* shell_session_bind calls that could not record a binding: the task
+ * stayed on the console session (#1392 leak counter). */
+uint32_t shell_session_bind_refused(void);
+
+/* Task-table slot of `t` (the inverse of task_slot()), or MAX_TASKS if
+ * `t` is NULL or not a task_table entry. The per-task session map is
+ * indexed by this, not by t->id, which passes MAX_TASKS (#1392). */
+uint32_t shell_session_task_slot(const struct task *t);
+
 /* Defensive cleanup for an in-flight xput upload that's still
  * active when its owning session is torn down (peer RST, task
  * forced exit, etc.). Closes the LittleFS file handle held in
