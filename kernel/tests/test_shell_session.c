@@ -300,17 +300,17 @@ static void test_binding_not_inherited_by_recycled_slot(void)
     TEST_ASSERT_EQUAL_PTR(s, own);
 }
 
-static void test_task_slot_index_inverts_task_slot(void)
+static void test_session_task_slot_inverts_task_slot(void)
 {
     for (uint32_t i = 0; i < MAX_TASKS; i++) {
-        TEST_ASSERT_EQUAL_UINT32(i, task_slot_index(task_slot(i)));
+        TEST_ASSERT_EQUAL_UINT32(i, shell_session_task_slot(task_slot(i)));
     }
-    TEST_ASSERT_EQUAL_UINT32(MAX_TASKS, task_slot_index(NULL));
+    TEST_ASSERT_EQUAL_UINT32(MAX_TASKS, shell_session_task_slot(NULL));
     struct task outside;
-    TEST_ASSERT_EQUAL_UINT32(MAX_TASKS, task_slot_index(&outside));
+    TEST_ASSERT_EQUAL_UINT32(MAX_TASKS, shell_session_task_slot(&outside));
     const struct task *mid =
         (const struct task *)((const char *)task_slot(1) + 8);
-    TEST_ASSERT_EQUAL_UINT32(MAX_TASKS, task_slot_index(mid));
+    TEST_ASSERT_EQUAL_UINT32(MAX_TASKS, shell_session_task_slot(mid));
 }
 
 static void test_unbind_null_task_is_noop(void)
@@ -898,7 +898,7 @@ int test_suite_shell_session(void)
     RUN_TEST(test_bind_overrides_prior_binding);
     RUN_TEST(test_bind_works_for_task_id_past_max_tasks);
     RUN_TEST(test_binding_not_inherited_by_recycled_slot);
-    RUN_TEST(test_task_slot_index_inverts_task_slot);
+    RUN_TEST(test_session_task_slot_inverts_task_slot);
     RUN_TEST(test_unbind_null_task_is_noop);
 
     RUN_TEST(test_cwd_isolated_per_session);

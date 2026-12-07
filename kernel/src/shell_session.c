@@ -7,7 +7,7 @@
  * threading a shell_session* through every command handler.
  *
  * Concurrency model for sessions_by_task[]:
- *   - Indexed by task-table slot (task_slot_index), never by task id:
+ *   - Indexed by task-table slot (shell_session_task_slot), never by task id:
  *     ids are monotonic and pass MAX_TASKS after a few dozen tasks, and
  *     until #1392 a bind for such a task was dropped, leaving it on the
  *     console session (its banner went to the UART, it read UART input
@@ -43,6 +43,27 @@
  * that task's generation at bind time; NULL for non-shell tasks. */
 static struct shell_session *sessions_by_task[MAX_TASKS];
 static uint32_t sessions_gen[MAX_TASKS];
+
+uint32_t shell_session_task_slot(const struct task *t)
+{
+    /* task_slot() hands out &task_table[i], so a task's slot is its
+     * offset from slot 0. Anything outside the table is MAX_TASKS. */
+    const struct task *base = task_slot(0);
+    if (t == NULL || base == NULL) {
+        return MAX_TASKS;
+    }
+    uintptr_t p = (uintptr_t)t;
+    uintptr_t b = (uintptr_t)base;
+    if (p < b) {
+        return MAX_TASKS;
+    }
+    uintptr_t off = p - b;
+    if (off % sizeof(struct task) != 0 ||
+        off / sizeof(struct task) >= (uintptr_t)MAX_TASKS) {
+        return MAX_TASKS;
+    }
+    return (uint32_t)(off / sizeof(struct task));
+}
 
 /* Binds shell_session_bind could not record (#1392 diagnostics). */
 static uint32_t bind_refused;
@@ -120,7 +141,7 @@ void shell_session_bind(struct task *t, struct shell_session *s)
     if (!t) {
         return;
     }
-    uint32_t idx = task_slot_index(t);
+    uint32_t idx = shell_session_task_slot(t);
     if (idx >= MAX_TASKS) {
         /* Not a task_table entry: nothing to index. Counted, because a
          * bind dropped here leaves the task on the console session. */
@@ -136,7 +157,7 @@ void shell_session_bind(struct task *t, struct shell_session *s)
 
 void shell_session_unbind(struct task *t)
 {
-    uint32_t idx = task_slot_index(t);
+    uint32_t idx = shell_session_task_slot(t);
     if (idx >= MAX_TASKS) {
         return;
     }
@@ -150,7 +171,7 @@ void shell_session_unbind(struct task *t)
 struct shell_session *shell_session_current(void)
 {
     struct task *t = task_current();
-    uint32_t idx = task_slot_index(t);
+    uint32_t idx = shell_session_task_slot(t);
     if (idx < MAX_TASKS) {
         struct shell_session *s = sessions_by_task[idx];
         if (s && sessions_gen[idx] == t->generation) {
