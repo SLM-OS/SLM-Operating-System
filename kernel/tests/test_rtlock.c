@@ -368,50 +368,77 @@ static void test_rtlock_backoff_sleep_keeps_early_wake(void)
  * does) must not hand TASK_FLAG_WAKEUP_PENDING to the next task created in
  * its slot: that task's first task_sleep_ms would return at once. Seen as
  * test_task_sleep_ms_multiple_sleepers_wake_in_order failing (the 80 ms
- * sleeper finished first) before task creation cleared `flags`.
+ * sleeper finished first) before task creation and task_destroy cleared
+ * `flags` (#1104).
+ *
+ * Deterministic: the slot is one this test owns. `s` is created and never
+ * made runnable, so no reaper or other CPU touches it; task_sleep_wake(s)
+ * sets its pending flag (it is not asleep), and the test destroys it
+ * itself. task_destroy must clear the flags (first check). The bits are
+ * then put back on the free slot, which is what a destroy that did not
+ * clear them would leave, and the slot is claimed again: slot allocation
+ * is first-free, so tasks are created, and held, until one lands in `s`'s
+ * slot (bounded by MAX_TASKS). task_create must clear the flags (second
+ * check). Every task the test made is terminated, never having run, and
+ * destroyed.
  */
-static volatile int fr_done;
-static volatile int fr_pending_at_exit;
-
-static void fr_entry(void *arg)
+static void sr_entry(void *arg)
 {
     (void)arg;
-    struct task *self = task_current();
-    task_sleep_wake(self);  /* not asleep: leaves the pending flag set */
-    fr_pending_at_exit = (self->flags & TASK_FLAG_WAKEUP_PENDING) != 0;
-    fr_done = 1;
-    task_exit();
+    task_exit();  /* never runs: no task here is made runnable */
+}
+
+static void sr_reclaim(struct task *t)
+{
+    scheduler_terminate_task(t);  /* never queued: just marks TERMINATED */
+    task_destroy(t);
 }
 
 static void test_rtlock_reused_slot_has_no_stale_flags(void)
 {
     struct task *self = task_current();
     TEST_ASSERT_NOT_NULL(self);
-    fr_done = 0;
-    fr_pending_at_exit = 0;
-    struct task *a = task_create_with_priority("rtlock-stale", fr_entry, NULL, self->priority);
-    TEST_ASSERT_NOT_NULL(a);
-    task_set_affinity(a, cpu_id());
-    scheduler_add_task_to_cpu(a, cpu_id());
-    bool done = rl_wait(&fr_done);
-    for (uint32_t i = 0; i < RL_WAIT_MS && a->state != TASK_TERMINATED; i++) {
-        task_sleep_ms(1);
-    }
-    if (a->state != TASK_TERMINATED) {
-        scheduler_terminate_task(a);
-    }
-    task_destroy(a);  /* or the reaper already has (#1213 gen guard) */
 
-    /* First-free slot allocation: the slot just freed comes back. */
-    struct task *b = task_create_with_priority("rtlock-fresh", fr_entry, NULL, self->priority);
-    TEST_ASSERT_NOT_NULL(b);
-    uint8_t flags = b->flags;
-    bool same = (a == b);
-    task_destroy(b);
+    struct task *s = task_create_with_priority("rtlock-slot", sr_entry, NULL, self->priority);
+    TEST_ASSERT_NOT_NULL(s);
+    task_sleep_wake(s);  /* not on the sleep queue: sets the pending flag */
+    bool seeded = (s->flags & TASK_FLAG_WAKEUP_PENDING) != 0;
+    sr_reclaim(s);
+    bool freed = (s->id == 0);
+    uint8_t after_destroy = s->flags;
 
-    TEST_ASSERT_TRUE(done);
-    TEST_ASSERT_TRUE_MESSAGE(fr_pending_at_exit, "the exiting task did not leave a pending wake");
-    TEST_ASSERT_TRUE_MESSAGE(same, "task slot not reused: the flags check proves nothing");
+    /* What an uncleared destroy would leave on the free slot. */
+    s->flags = (uint8_t)(TASK_FLAG_WAKEUP_PENDING | TASK_FLAG_SLEEP_WOKEN);
+
+    static struct task *held[MAX_TASKS];
+    uint32_t nheld = 0;
+    struct task *b = NULL;
+    while (freed && nheld < MAX_TASKS) {
+        struct task *t = task_create_with_priority("rtlock-fresh", sr_entry, NULL,
+                                                   self->priority);
+        if (!t) {
+            break;
+        }
+        if (t == s) {
+            b = t;
+            break;
+        }
+        held[nheld++] = t;  /* a lower free slot: keep it so the next create moves on */
+    }
+    uint8_t flags = b ? b->flags : 0xFFu;
+    if (b) {
+        sr_reclaim(b);
+    } else if (freed && s->id == 0) {
+        s->flags = 0;  /* not claimed: leave the free slot clean */
+    }
+    for (uint32_t i = 0; i < nheld; i++) {
+        sr_reclaim(held[i]);
+    }
+
+    TEST_ASSERT_TRUE_MESSAGE(seeded, "task_sleep_wake did not set the pending flag");
+    TEST_ASSERT_TRUE_MESSAGE(freed, "task_destroy did not free the never-run task");
+    TEST_ASSERT_TRUE_MESSAGE(after_destroy == 0, "task_destroy left the slot's flags set");
+    TEST_ASSERT_NOT_NULL_MESSAGE(b, "the freed slot was never handed out again");
     TEST_ASSERT_TRUE_MESSAGE(flags == 0, "a new task inherited its slot's flags");
 }
 
