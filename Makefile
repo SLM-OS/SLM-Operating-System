@@ -1286,6 +1286,7 @@ runtime:
 runtime-clean:
 	@echo "Cleaning runtime build..."
 	cd runtime && cargo clean
+	rm -rf $(RUNTIME_TEST_TARGET_DIR)
 
 .PHONY: runtime-rebuild
 runtime-rebuild: runtime-clean runtime
@@ -1301,12 +1302,50 @@ runtime-rebuild: runtime-clean runtime
 # models compiled in, whose #[cfg(test)] modules the default build
 # skips. Kernel C symbols the test binary reaches need a host stub in
 # `test_ffi_stubs` (runtime/src/lib.rs). Part of /ci since #1034.
+#
+# Own cargo target dir, $(BUILD_DIR)/runtime-host-test, not
+# runtime/target: runtime/target is shared by every build dir of a
+# checkout, and a host `cargo test` there takes the same cargo lock as
+# the kernel's `cargo build` (and shares runtime/target/debug for build
+# scripts), so it would block or race a concurrent `make kernel` /
+# `make test`. A target dir per BUILD_DIR keeps two `make test` runs
+# in different build dirs independent as well (#1365 L5).
+# `make runtime-clean` removes it with runtime/target.
+RUNTIME_TEST_TARGET_DIR := $(abspath $(BUILD_DIR)/runtime-host-test)
+RUNTIME_TEST_CARGO := cargo test --target x86_64-unknown-linux-gnu --target-dir $(RUNTIME_TEST_TARGET_DIR)
+
 .PHONY: runtime-test
 runtime-test:
 	@echo "Running runtime cargo test (--features slm, --test-threads=1)..."
-	cd runtime && cargo test --target x86_64-unknown-linux-gnu --features slm -- --test-threads=1
+	cd runtime && $(RUNTIME_TEST_CARGO) --features slm -- --test-threads=1
 	@echo "Running runtime cargo test (--features slm,ai_eviction_models, --test-threads=1)..."
-	cd runtime && cargo test --target x86_64-unknown-linux-gnu --features slm,ai_eviction_models -- --test-threads=1
+	cd runtime && $(RUNTIME_TEST_CARGO) --features slm,ai_eviction_models -- --test-threads=1
+
+# `make test` runs `make runtime-test` (#1365 L5), so a failing runtime
+# #[test] fails `make test`. Only the ARM64 `make test` runs it by
+# default: the host tests build for x86_64-unknown-linux-gnu with fixed
+# features, whatever PLATFORM and the kernel options are, so
+# `make test PLATFORM=X86_64` would run the identical binaries a second
+# time. RUNTIME_TEST=OFF skips them (CI's second qemu-test job, which
+# differs only in a kernel option); RUNTIME_TEST=ON forces them on X86_64.
+RUNTIME_TEST ?= $(if $(filter X86_64,$(PLATFORM)),OFF,ON)
+ifeq ($(filter ON OFF,$(RUNTIME_TEST)),)
+    $(error RUNTIME_TEST must be ON or OFF (got '$(RUNTIME_TEST)'))
+endif
+ifeq ($(RUNTIME_TEST),ON)
+test: runtime-test
+endif
+
+# Dry-run checks of the wiring above: which `make test` runs include
+# runtime-test, and that every host `cargo test` uses the separate
+# target dir (scripts/tests/test-runtime-test-wiring.sh).
+.PHONY: check-runtime-test-wiring
+check-runtime-test-wiring:
+	@out="$$(bash scripts/tests/test-runtime-test-wiring.sh 2>&1)" \
+	    || { echo "$$out"; echo "check-runtime-test-wiring: FAIL"; exit 1; }; \
+	    echo "check-runtime-test-wiring: PASS ($$(echo "$$out" | grep -c '^\[PASS\]') checks)"
+
+test: check-runtime-test-wiring
 
 .PHONY: rustdoc
 rustdoc:

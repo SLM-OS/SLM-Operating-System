@@ -200,9 +200,22 @@ Builds a special test kernel (with `ENABLE_BOOT_TESTS` flag) and runs it in QEMU
 
 ```bash
 make test                    # Run tests (uses kernel-test build)
+make test RUNTIME_TEST=OFF   # Same, without the runtime host cargo tests
 make kernel-test             # Build test kernel only
 make kernel-test-clean       # Clean test kernel build
 ```
+
+The ARM64 `make test` also runs `make runtime-test` (#1365 L5), the Rust
+runtime's host `cargo test`, twice (`--features slm`, then
+`--features slm,ai_eviction_models`), before the QEMU suite; a failing
+runtime test fails `make test`. The host tests use their own cargo target
+dir, `$(BUILD_DIR)/runtime-host-test`, so they never take the lock on
+`runtime/target` that the kernel's `cargo build` uses, and two `make test`
+runs in different `BUILD_DIR`s do not block each other.
+`make test PLATFORM=X86_64` skips them by default, since the host binaries
+are identical whatever the platform; `RUNTIME_TEST=OFF` skips them and
+`RUNTIME_TEST=ON` forces them. `make check-runtime-test-wiring` (part of
+`make test`) checks this wiring with dry runs.
 
 The test runner:
 1. Builds `build/kernel-test/slmos.elf` with `ENABLE_BOOT_TESTS=ON`
@@ -269,7 +282,10 @@ while it runs and collide with gauntlets and lab sessions. Hardware
 verification is done in deliberate lab sessions instead (#46).
 
 The same workflow's `qemu-test` job does gate: it runs `make test` on QEMU
-ARM64, default and `NET_SSHD=ON`, and a failing test fails it. It runs the
+ARM64, default and `NET_SSHD=ON`, and a failing test fails it. The default
+job also runs the runtime host tests (`make runtime-test`, part of the ARM64
+`make test`); the `NET_SSHD=ON` job passes `RUNTIME_TEST=OFF`, because the
+host tests do not depend on kernel options. It runs the
 suite through `scripts/ci/make_test_quarantine.sh`, which quarantines the
 known QEMU litmus flake `test_litmus_patterns_pass` (#1230, still open). When
 the only failing test in the suite's failure summary is that test, the job

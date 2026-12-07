@@ -157,6 +157,18 @@ PASSED - All tests passed (exit code 0)
 
 The test kernel executes all Unity test suites, Rust FFI tests, and multi-core integration tests, then exits via ARM semihosting.
 
+The ARM64 `make test` also runs `make runtime-test` (#1365 L5), the Rust
+runtime's host `cargo test`, twice (`--features slm`, then
+`--features slm,ai_eviction_models`), before the QEMU suite; a failing
+runtime test fails `make test`. The host tests use their own cargo target
+dir, `$(BUILD_DIR)/runtime-host-test`, so they never take the lock on
+`runtime/target` that the kernel's `cargo build` uses, and two `make test`
+runs in different `BUILD_DIR`s do not block each other.
+`make test PLATFORM=X86_64` skips them by default, since the host binaries
+are identical whatever the platform; `RUNTIME_TEST=OFF` skips them and
+`RUNTIME_TEST=ON` forces them. `make check-runtime-test-wiring` (part of
+`make test`) checks this wiring with dry runs.
+
 ### `make shell` Target
 
 For interactive use, `make shell` boots directly to the shell without running tests:
