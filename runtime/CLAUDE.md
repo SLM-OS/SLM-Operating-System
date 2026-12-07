@@ -313,7 +313,7 @@ The classes and how each is taken (#1104):
 | `inference::ops` | `inference/ops.rs` | `lock_yielding` | held across im2col/matmul on static scratch |
 | `sched::inference::scratch` | `sched/inference.rs` | `lock_yielding` | held across a batched engine dispatch |
 | `slm::registry` | `slm/registry.rs` | `lock_yielding` | `with_loaded_slm` closures run forward passes; load/unload allocate |
-| `slm::session` | `slm/session.rs` | `lock_yielding` | moves and drops boxed sessions |
+| `slm::session` | `slm/session.rs` | `lock_irqsave` | `rust_slm_session_busy` / `rust_slm_stop` must work with IRQs masked (`test_runner_parks_without_a_lock`); sections only move sessions and bump `Arc` counts, resets run on a checked-out session |
 | `infer_stress.busy` | `lib.rs` | `try_lock` | one stress run at a time; a second caller gets -3 |
 
 ### FFI output buffers — prefer stack-local arrays over `static mut`

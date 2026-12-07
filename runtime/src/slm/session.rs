@@ -607,9 +607,13 @@ fn slot_is(slot: &Slot, seq: u64) -> bool {
         }
 }
 
-/// Task context only, `RtLock::lock_yielding` (#1104): sections move
-/// and drop boxed sessions (heap), and every caller is a shell verb or
-/// the SLM runner task.
+/// IRQ-saving, `RtLock::lock_irqsave` (#1104): `rust_slm_session_busy`
+/// and `rust_slm_stop` must work with IRQs masked (the #1093 rule that
+/// `test_runner_parks_without_a_lock` pins), so a holder must not be
+/// preemptible. Every section only moves sessions in or out of their
+/// slots, copies a snapshot or bumps an `Arc` count: nothing is freed or
+/// allocated under it (displaced values are dropped after the guard), and
+/// a reset runs on a checked-out session, outside the lock.
 static SESSION_LOCK: RtLock = RtLock::new("slm::session");
 /// Next [`Session::open_seq`]. Starts at 1: 0 means "no session".
 static NEXT_OPEN_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -621,7 +625,9 @@ static mut SESSIONS: [Slot; SLM_MAX_SESSIONS] = [EMPTY_SLOT; SLM_MAX_SESSIONS];
 /// caller usually calls [`Session::open`] first and hands the result
 /// here.
 pub fn insert(mut session: Session) -> Option<usize> {
-    let _g = SESSION_LOCK.lock_yielding();
+    // On a full table `session` is dropped on return, after the guard:
+    // parameters drop after the function's locals.
+    let _g = SESSION_LOCK.lock_irqsave();
     // SAFETY: lock held — exclusive access to SESSIONS.
     let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
     for (i, slot) in slots.iter_mut().enumerate() {
@@ -645,7 +651,7 @@ pub fn remove_seq(index: usize, seq: u64) -> Result<Session, SlotError> {
     if index >= SLM_MAX_SESSIONS {
         return Err(SlotError::Empty);
     }
-    let _g = SESSION_LOCK.lock_yielding();
+    let _g = SESSION_LOCK.lock_irqsave();
     // SAFETY: lock held.
     let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
     if !slot_is(&slots[index], seq) {
@@ -662,7 +668,9 @@ pub fn remove_seq(index: usize, seq: u64) -> Result<Session, SlotError> {
 }
 
 /// Run a closure against the session at `index` while the table lock
-/// is held. The closure must be short and must not re-enter the table.
+/// is held, with IRQs masked: the closure must be short, must not
+/// allocate or free, and must not re-enter the table (a reset does all
+/// three; `rust_slm_session_reset_seq` checks the session out instead).
 /// Fails with [`SlotError::Busy`] while a prompt holds the session.
 pub fn try_with_session<R, F>(index: usize, f: F) -> Result<R, SlotError>
 where
@@ -679,7 +687,7 @@ where
     if index >= SLM_MAX_SESSIONS {
         return Err(SlotError::Empty);
     }
-    let _g = SESSION_LOCK.lock_yielding();
+    let _g = SESSION_LOCK.lock_irqsave();
     // SAFETY: lock held — exclusive access to SESSIONS for the
     // duration of `f`.
     let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
@@ -727,10 +735,13 @@ impl Drop for SessionLease {
     fn drop(&mut self) {
         if let Some(session) = self.session.take() {
             session.stop_flag.store(false, Ordering::Release);
-            let _g = SESSION_LOCK.lock_yielding();
-            // SAFETY: lock held.
-            let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
-            slots[self.index] = Slot::Ready(session);
+            let leased = {
+                let _g = SESSION_LOCK.lock_irqsave();
+                // SAFETY: lock held.
+                let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
+                core::mem::replace(&mut slots[self.index], Slot::Ready(session))
+            };
+            drop(leased); // its Arc clones, released outside the lock
         }
     }
 }
@@ -745,7 +756,7 @@ pub fn checkout_seq(index: usize, seq: u64) -> Result<SessionLease, SlotError> {
     if index >= SLM_MAX_SESSIONS {
         return Err(SlotError::Empty);
     }
-    let _g = SESSION_LOCK.lock_yielding();
+    let _g = SESSION_LOCK.lock_irqsave();
     // SAFETY: lock held.
     let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
     if !slot_is(&slots[index], seq) {
@@ -783,7 +794,7 @@ pub fn request_stop_seq(index: usize, seq: u64) -> Result<bool, SlotError> {
     if index >= SLM_MAX_SESSIONS {
         return Err(SlotError::Empty);
     }
-    let _g = SESSION_LOCK.lock_yielding();
+    let _g = SESSION_LOCK.lock_irqsave();
     // SAFETY: lock held; the flag itself is atomic and the decoder
     // reads it without this lock.
     let slots = unsafe { &*core::ptr::addr_of!(SESSIONS) };
@@ -806,7 +817,7 @@ pub fn snapshot(index: usize) -> Option<SessionSnapshot> {
     if index >= SLM_MAX_SESSIONS {
         return None;
     }
-    let _g = SESSION_LOCK.lock_yielding();
+    let _g = SESSION_LOCK.lock_irqsave();
     // SAFETY: lock held.
     let slots = unsafe { &*core::ptr::addr_of!(SESSIONS) };
     match &slots[index] {
@@ -823,7 +834,7 @@ pub fn telemetry(index: usize) -> Option<Arc<Telemetry>> {
     if index >= SLM_MAX_SESSIONS {
         return None;
     }
-    let _g = SESSION_LOCK.lock_yielding();
+    let _g = SESSION_LOCK.lock_irqsave();
     // SAFETY: lock held.
     let slots = unsafe { &*core::ptr::addr_of!(SESSIONS) };
     match &slots[index] {
@@ -849,7 +860,7 @@ pub extern "C" fn rust_slm_session_open_seq(session_id: u32) -> u64 {
 
 /// Whether a running prompt is using `model_handle`.
 pub fn model_busy(model_handle: u32) -> bool {
-    let _g = SESSION_LOCK.lock_yielding();
+    let _g = SESSION_LOCK.lock_irqsave();
     // SAFETY: lock held.
     let slots = unsafe { &*core::ptr::addr_of!(SESSIONS) };
     slots.iter().any(|slot| {
@@ -859,7 +870,7 @@ pub fn model_busy(model_handle: u32) -> bool {
 
 /// Number of currently-open sessions, including any running a prompt.
 pub fn count() -> usize {
-    let _g = SESSION_LOCK.lock_yielding();
+    let _g = SESSION_LOCK.lock_irqsave();
     // SAFETY: lock held.
     let slots = unsafe { &*core::ptr::addr_of!(SESSIONS) };
     slots.iter().filter(|s| !matches!(s, Slot::Empty)).count()
@@ -867,12 +878,13 @@ pub fn count() -> usize {
 
 #[cfg(test)]
 pub(crate) fn reset_for_tests() {
-    let _g = SESSION_LOCK.lock_yielding();
-    // SAFETY: lock held; cfg(test) only.
-    let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
-    for s in slots.iter_mut() {
-        *s = Slot::Empty;
-    }
+    let old: [Slot; SLM_MAX_SESSIONS] = {
+        let _g = SESSION_LOCK.lock_irqsave();
+        // SAFETY: lock held; cfg(test) only.
+        let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
+        core::mem::replace(slots, [EMPTY_SLOT; SLM_MAX_SESSIONS])
+    };
+    drop(old); // sessions freed outside the lock
 }
 
 // ---------------------------------------------------------------------------
@@ -1136,6 +1148,30 @@ mod tests {
         assert!(matches!(checkout(idx), Err(SlotError::Empty)));
         assert_eq!(request_stop(idx), Err(SlotError::Empty));
         assert_eq!(request_stop(SLM_MAX_SESSIONS), Err(SlotError::Empty));
+    }
+
+    /// #1104: the session lock masks IRQs, so `slm reset` checks the session
+    /// out and resets it outside the lock: busy while a prompt runs, the
+    /// counters cleared and the slot back to idle afterwards, and the lock
+    /// never held across the reset.
+    #[test]
+    fn ffi_reset_runs_on_a_checked_out_session() {
+        let _serial = TestSerialGuard::new();
+        reset_registry();
+        reset_for_tests();
+        let idx = insert(make_session()).expect("insert");
+        with_session(idx, |s| s.prompts_completed = 3).expect("slot");
+
+        let lease = checkout(idx).expect("checkout");
+        assert!(crate::rust_slm_session_reset(idx as u32) != 0, "busy while leased");
+        drop(lease);
+
+        assert_eq!(crate::rust_slm_session_reset(idx as u32), 0);
+        assert!(!SESSION_LOCK.is_locked());
+        let snap = snapshot(idx).expect("snapshot");
+        assert!(!snap.busy, "the slot is back to idle after the reset");
+        assert_eq!(with_session(idx, |s| s.prompts_completed), Some(0));
+        assert_eq!(crate::rust_slm_session_reset(SLM_MAX_SESSIONS as u32), -1);
     }
 
     #[test]

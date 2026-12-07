@@ -6956,8 +6956,14 @@ pub extern "C" fn rust_slm_session_reset(session_id: u32) -> i32 {
 #[no_mangle]
 #[cfg(feature = "slm")]
 pub extern "C" fn rust_slm_session_reset_seq(session_id: u32, seq: u64) -> i32 {
-    match slm::session::try_with_session_seq(session_id as usize, seq, |s| s.reset()) {
-        Ok(()) => 0,
+    // Checked out, not reset under the table lock: the session lock masks
+    // IRQs (#1104) and a reset clears the KV cache and may touch the GPU
+    // program. A prompt that arrives meanwhile is told the session is busy.
+    match slm::session::checkout_seq(session_id as usize, seq) {
+        Ok(mut lease) => {
+            lease.reset();
+            0
+        }
         Err(slm::session::SlotError::Busy) => SLM_ERR_BUSY,
         Err(slm::session::SlotError::Empty) => -1,
     }
