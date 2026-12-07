@@ -870,9 +870,9 @@ static int bench_context_switch_cli(int argc, char *argv[])
     return bench_context_switch_on(cpu, n) == BENCH_OK ? 0 : 1;
 }
 
-static void bench_context_switch(void)
+static int bench_context_switch(void)
 {
-    (void)bench_context_switch_on(bench_default_cpu(), BENCH_CTX_ITERATIONS);
+    return bench_context_switch_on(bench_default_cpu(), BENCH_CTX_ITERATIONS);
 }
 
 /* --- Timer tick latency benchmark (#1394) ---
@@ -946,7 +946,10 @@ static int bench_ipc_latency_on(uint32_t cpu_a, uint32_t cpu_b, uint32_t n)
     if (r.round_trips > 0) {
         bench_print_lat("    ", &r.lat);
     }
-#if !defined(PLATFORM_X86_64)
+#if defined(SECONDARY_PREEMPT) && \
+    (!defined(PLATFORM_JETSON_ORIN_NANO) || defined(JETSON_HW_TICK))
+    /* Builds whose idle CPUs WFI (sched.c idle_task_func); a WFE idle
+     * (cooperative Jetson, non-preempt Pi 5 secondaries) wakes on SEV. */
     if (r.cpu_a != r.cpu_b) {
         /* smp_notify_cpu() is SEV, which does not wake a CPU idle in
          * WFI: the wake then waits for that CPU's next tick (#1396). */
@@ -3227,7 +3230,7 @@ int cmd_bench(int argc, char *argv[])
     } else if (strcmp(argv[1], "all") == 0) {
         shell_puts("SLM-OS Performance Benchmarks\r\n");
         shell_puts("=============================\r\n\r\n");
-        bench_context_switch();
+        (void)bench_context_switch();
         shell_puts("\r\n");
         bench_irq_latency();
         shell_puts("\r\n");
@@ -8443,7 +8446,7 @@ int cmd_sched(int argc, char *argv[])
             uint64_t t0 = slm_get_time_ns();
 
             bench_ctx_quiet = true;
-            bench_context_switch();
+            int ctx_rc = bench_context_switch();
             bench_ctx_quiet = false;
 
             uint64_t t1 = slm_get_time_ns();
@@ -8453,7 +8456,8 @@ int cmd_sched(int argc, char *argv[])
             uint64_t elapsed_ms = elapsed_ns / 1000000ULL;
             uint64_t ctx = s1.context_switches - s0.context_switches;
             uint64_t avg_ns = 0;
-            if (bench_ctx_last_rc == BENCH_OK) {
+            /* A busy return leaves bench_ctx_last to the other run. */
+            if (ctx_rc == BENCH_OK) {
                 avg_ns = bench_ctx_last.lat.mean_ns;
             }
             shell_printf("%-15s  %12lu  %13lu  %7lu\r\n",

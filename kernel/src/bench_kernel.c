@@ -117,7 +117,8 @@ static struct {
     volatile uint32_t target;
     volatile uint32_t count;
     volatile uint32_t stop;
-    volatile uint32_t last;          /* 0 or 1: who stamped last; 2 = nobody */
+    /* Stamp and owner in one word, written with one store: time_ns << 2,
+     * bit 1 = valid, bit 0 = the task that stamped. 0 = nobody. */
     volatile uint64_t stamp;
     volatile uint32_t done[2];
     volatile uint32_t switches[2];   /* task->switches at exit */
@@ -140,24 +141,24 @@ static void ctx_task(void *arg)
     while (!ctx.stop && ctx.count < ctx.target) {
         /* Both tasks are pinned to one CPU, so masking IRQs makes the
          * bookkeeping atomic against a preempting tick switching to the
-         * partner mid-update. `last` names this task only once the stamp
-         * is written (both volatile, one CPU, so in program order): a tick
-         * that switched to the partner before then leaves `last` at 2 and
-         * the partner records nothing, instead of timing an older stamp
-         * across two switches. A tick between `last = me` and yield()
-         * switches to the partner once, so that sample is one switch plus
-         * the tick handler. */
+         * partner mid-update. The sample is taken only from a stamp the
+         * partner wrote, and the stamp is invalidated here, so each stamp
+         * is timed at most once. The stamp and its owner are one store
+         * after irq_restore: a tick before it finds no valid stamp (the
+         * partner records nothing), a tick after it switches to the
+         * partner once (one switch plus the tick handler). Never two
+         * switches as one sample. */
         irq_flags_t f = irq_save();
         uint64_t now = slm_get_time_ns();
-        if (ctx.last == 1 - me && ctx.count < ctx.target) {
-            ctx.samples[ctx.count] = now - ctx.stamp;
+        uint64_t w = ctx.stamp;
+        if ((w & 2u) && (w & 1u) == 1u - me && ctx.count < ctx.target) {
+            ctx.samples[ctx.count] = now - (w >> 2);
             ctx.count = ctx.count + 1;
         }
-        ctx.last = 2;
+        ctx.stamp = 0;
         irq_restore(f);
 
-        ctx.stamp = slm_get_time_ns();
-        ctx.last = me;
+        ctx.stamp = (slm_get_time_ns() << 2) | 2u | me;
         yield();
     }
 
@@ -181,7 +182,6 @@ int bench_ctx_run(uint32_t cpu, uint32_t iters, uint32_t timeout_ms,
     ctx.target = iters;
     ctx.count = 0;
     ctx.stop = 0;
-    ctx.last = 2;
     ctx.stamp = 0;
     ctx.done[0] = ctx.done[1] = 0;
     ctx.switches[0] = ctx.switches[1] = 0;
