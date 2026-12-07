@@ -1725,6 +1725,14 @@ test-jetson-uefi-loop:
 	@out="$$(bash scripts/tests/test-jetson-uefi-loop.sh 2>&1)" || { echo "$$out"; exit 1; }
 test: test-jetson-uefi-loop
 
+# Host test for scripts/fetch-slm.sh (#1398): every model has a SHA256 pin, a
+# mismatched download exits 5 and leaves nothing, an unset pin is refused
+# before the download (stub curl, no network).
+.PHONY: test-fetch-slm
+test-fetch-slm:
+	@out="$$(bash scripts/tests/test-fetch-slm.sh 2>&1)" || { echo "$$out"; exit 1; }
+test: test-fetch-slm
+
 .PHONY: check-cpu-cache-maint
 check-cpu-cache-maint:
 	@python3 scripts/check-cpu-cache-maint.py
