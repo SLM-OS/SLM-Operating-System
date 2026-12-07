@@ -75,6 +75,13 @@ static struct {
     uint64_t tx_acked;
     char     sha_hex[SHA256_HEX_LEN + 1];
     const char *error;
+    /* #1346: the last to-DUT receive failed, so the store holds a
+     * partial job and a send returns nothing. Kept apart from `state`,
+     * which a failed *send* also sets to BULK_FAILED: deciding from
+     * `state` made the send after a failed send transmit 0 bytes of a
+     * complete store and report "sent". Set by rx_fail / rx_err_cb,
+     * cleared by accept_cb (a new job) and bulk_free. */
+    bool     rx_failed;
 } b;
 
 /* CPU use during the last to-DUT run (CONFIG_AI_SCHEDULER tick
@@ -322,6 +329,7 @@ static void rx_fail(const char *why)
     }
     __atomic_store_n(&job_active, false, __ATOMIC_RELEASE);
     b.state = BULK_FAILED;
+    b.rx_failed = true;
     b.error = why;
 }
 
@@ -374,6 +382,7 @@ static void rx_err_cb(void *arg, err_t err)
     b.rx_pcb = NULL;   /* freed by lwIP */
     __atomic_store_n(&job_active, false, __ATOMIC_RELEASE);
     b.state = BULK_FAILED;
+    b.rx_failed = true;
     b.error = "connection reset during receive";
 }
 
@@ -404,6 +413,7 @@ static err_t accept_cb(void *arg, struct tcp_pcb *newpcb, err_t err)
     tcp_recv(newpcb, rx_recv_cb);
     tcp_err(newpcb, rx_err_cb);
     b.state = BULK_RECEIVING;
+    b.rx_failed = false;
     b.error = NULL;
     b.sha_hex[0] = '\0';
     b.rx_t0_us = now_us();
@@ -785,11 +795,10 @@ int bulk_send_start(uint32_t ip, uint16_t port)
         lwip_core_unlock(lev);
         return NET_E_NO_MEM;
     }
-    b.tx_total = __atomic_load_n(&rx_stored, __ATOMIC_ACQUIRE);
-    if (b.state != BULK_REPLIED && b.state != BULK_SENT) {
-        /* Nothing complete to send back: send what is stored (0 if none). */
-        b.tx_total = b.state == BULK_FAILED ? 0 : b.tx_total;
-    }
+    /* What the store holds, unless the last receive failed (#1346:
+     * judged from rx_failed, not from `state`, which a failed send also
+     * sets to BULK_FAILED). */
+    b.tx_total = b.rx_failed ? 0 : __atomic_load_n(&rx_stored, __ATOMIC_ACQUIRE);
     b.tx_queued = 0;
     b.tx_acked = 0;
     b.tx_us = 0;
@@ -863,6 +872,7 @@ int bulk_free(void)
     lev = lwip_core_lock();
     __atomic_store_n(&rx_stored, 0, __ATOMIC_RELEASE);
     b.state = BULK_IDLE;
+    b.rx_failed = false;
     b.sha_hex[0] = '\0';
     store_resizing = false;
     lwip_core_unlock(lev);
