@@ -7,6 +7,7 @@
  */
 
 #include "shell.h"
+#include "debug.h"
 #include "shell_internal.h"
 #include "shell_io.h"
 #include "shell_session.h"
@@ -232,13 +233,17 @@ const shell_cmd_t builtin_commands[] = {
 
 const int NUM_BUILTIN_COMMANDS = sizeof(builtin_commands) / sizeof(builtin_commands[0]);
 
-/* External command slots for runtime registration */
-/* External command slots — sized to cover every production registration
- * (net_shell, kernel_cmd, nvidia_gpu_register_shell_commands, etc.) plus
- * a handful of test fixtures registered at runtime. Bumped from 16 in
- * #199a / #893 to absorb the new `sshd` verb alongside the existing
- * net verbs without crowding out test-time fixtures. */
-#define MAX_EXTERNAL_COMMANDS 24
+/* External command slots for runtime registration — sized to cover every
+ * production registration (net_shell, kernel_cmd, lua_shell, hailo, the
+ * x86 GPU/PCI verbs) in every build combination, plus the test fixtures
+ * registered at runtime (which are never unregistered). 16 → 24 in
+ * #199a / #893 for `sshd`; 24 → 48 in #1375, when NET_SSHD=ON (sshd,
+ * adduser, deluser, passwd, whoami) left no room for the fixtures and two
+ * shell_session tests failed. Overflow WARNs with the command's name:
+ * boot-time registration sites ignore the return value, so a silent -1
+ * would drop a real verb. test_external_command_table_has_headroom keeps
+ * the margin. */
+#define MAX_EXTERNAL_COMMANDS 48
 shell_cmd_t external_commands[MAX_EXTERNAL_COMMANDS];
 int num_external_commands = 0;
 
@@ -1034,12 +1039,19 @@ void shell_init(void)
     shell_puts("\r\n");
 }
 
+int shell_external_command_capacity(void)
+{
+    return MAX_EXTERNAL_COMMANDS;
+}
+
 /*
  * Register an external command.
  */
 int shell_register_command(const shell_cmd_t *cmd)
 {
     if (num_external_commands >= MAX_EXTERNAL_COMMANDS) {
+        WARN("shell: external command table full (%d); '%s' not registered",
+             MAX_EXTERNAL_COMMANDS, (cmd && cmd->name) ? cmd->name : "?");
         return -1;
     }
 
