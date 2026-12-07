@@ -1402,14 +1402,19 @@ int coherency_litmus_run_opts(const struct coh_run_opts *opts, coh_out_fn out,
             (unsigned long long)sum->forbidden[COH_S1],
             (unsigned long long)sum->forbidden[COH_S2]);
         if ((mask & (COH_PAT_BIT(COH_P1) | COH_PAT_BIT(COH_P2) | COH_PAT_BIT(COH_S1))) != 0) {
-            out("# MP weak rows (a reader observed nothing): %u\r\n",
-                (unsigned)sum->mp_weak_rows);
+            /* Where held rows are not accepted they are weak rows too. */
+            bool held_weak = cfg.mp_hold && !cfg.mp_accept_held;
+            out("# MP weak rows (a reader observed nothing%s): %u\r\n",
+                held_weak ? ", or the row was held" : "", (unsigned)sum->mp_weak_rows);
             if (cfg.mp_hold) {
-                /* Where held rows are not accepted they are weak rows too
-                 * (counted in the line above). */
+                bool forced = opts->mp_held != COH_MP_HELD_PLATFORM;
+                const char *how = cfg.mp_accept_held ?
+                                  (forced ? "accepted (forced by the self-test)" :
+                                            "accepted (QEMU build)") :
+                                  (forced ? "judged weak (forced by the self-test, counted above)" :
+                                            "judged weak (counted above)");
                 out("# MP held rows (the writer waited for the reader before index n): %u, %s\r\n",
-                    (unsigned)sum->mp_held_rows,
-                    cfg.mp_accept_held ? "accepted (QEMU build)" : "judged weak (counted above)");
+                    (unsigned)sum->mp_held_rows, how);
             }
         }
         if ((mask & COH_PAT_BIT(COH_P4)) != 0) {

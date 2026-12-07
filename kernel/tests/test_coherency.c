@@ -36,6 +36,14 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+/* #1230: only the QEMU build accepts held MP rows; pin it, so a change to
+ * COH_MP_ACCEPT_HELD cannot pass unnoticed on any build. */
+#if defined(PLATFORM_QEMU_VIRT)
+_Static_assert(COH_MP_ACCEPT_HELD == 1, "QEMU accepts held MP rows (#1230)");
+#else
+_Static_assert(COH_MP_ACCEPT_HELD == 0, "hardware builds judge held MP rows weak (#1230)");
+#endif
+
 /*
  * Divisor on the spec counts for `make test`: P1/P2/S1 run 10^5 per pair,
  * P3/P5/S2 10^4 rounds per pair, P6 10^5 per CPU, P4 at least 10^5 writes
@@ -717,6 +725,11 @@ static void test_litmus_patterns_pass(void)
     TEST_ASSERT_EQUAL_UINT32(sum.mp_held_rows, cap.mp_held);
 #if !COH_MP_ACCEPT_HELD
     TEST_ASSERT_EQUAL_UINT32(0, sum.mp_held_rows);
+#else
+    /* QEMU: a few held rows are the #1230 stall (at most 7 of 36 in 103
+     * runs); half or more would mean readers start late as a rule (start
+     * barrier, worker dispatch), which the hold must not hide. */
+    TEST_ASSERT_TRUE(sum.mp_held_rows * 2u < 3u * pairs);
 #endif
     uart_printf("[INFO] coherency litmus: MP held rows %u of %u (%s)\r\n",
                 (unsigned)sum.mp_held_rows, (unsigned)(3u * pairs),
