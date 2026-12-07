@@ -658,7 +658,9 @@ static void test_pit_rate_approximately_100hz(void)
 
 /*
  * Test: cpu_context struct is at offset 0x20 in struct task.
- * context.S hardcodes TASK_CONTEXT_OFFSET = 0x20.
+ * context.S uses TASK_CONTEXT_OFFSET from task_layout.h, and task.h
+ * _Static_asserts the same equality at build time; this runtime check
+ * also pins the value itself to 0x20.
  */
 static void test_cpu_context_offset(void)
 {
@@ -666,7 +668,8 @@ static void test_cpu_context_offset(void)
 }
 
 /*
- * Test: cpu_context fields are at expected offsets (must match context.S).
+ * Test: cpu_context fields are at expected offsets (the CTX_* values in
+ * task_layout.h, also _Static_asserted in task.h).
  */
 static void test_cpu_context_field_offsets(void)
 {

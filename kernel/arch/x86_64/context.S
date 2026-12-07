@@ -15,21 +15,12 @@
 .section .text
 .code64
 
-/* struct task context offset (must match task.h) */
-#define TASK_CONTEXT_OFFSET  0x20
-
-/* struct cpu_context field offsets (must match task.h) */
-#define CTX_RBX     0x00
-#define CTX_RBP     0x08
-#define CTX_R12     0x10
-#define CTX_R13     0x18
-#define CTX_R14     0x20
-#define CTX_R15     0x28
-#define CTX_RSP     0x30
-#define CTX_RIP     0x38
-#define CTX_RFLAGS  0x40
-/* 0x48: 8-byte pad to align fxsave area (task.h's _pad0). */
-#define CTX_FXSAVE  0x50    /* 512-byte FXSAVE area (D2 / P1-6) */
+/* struct task / struct cpu_context offsets (TASK_CONTEXT_OFFSET, CTX_*):
+ * task_layout.h, pinned to the C structs by _Static_assert in task.h. */
+#include "task_layout.h"
+#ifndef CTX_FXSAVE
+#error "task_layout.h: x86-64 CTX_* offsets not selected (PLATFORM_X86_64 undefined)"
+#endif
 
 .global switch_to
 .type switch_to, @function
