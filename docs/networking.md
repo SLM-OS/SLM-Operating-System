@@ -147,6 +147,27 @@ Network: UP
 
 One `Interface:` block per attached interface (eth0, usb0).
 
+`net sessdiag` prints one line of per-session resource counters for the
+network shells (telnetd and sshd), for checking that a closed session
+gives everything back:
+
+```
+sessdiag: sess=1/16 tasks=11/64 ready=3 blocked=2 running=6 terminated=0 shell_tasks=1 max_task_id=513 bind_refused=0 tcpio=1 telnet_acc=501 sshd=0 sshd_acc=0 tcp_pcb=1 tcp_seg=0 pbuf_pool=0 lwip_heap=144 rust_heap=4096 free_pages=904502
+```
+
+`sess` is the shared shell-session pool, `tasks` the task table (live
+and by state), `shell_tasks` the live `shell-tcp*`/`sshd-*` tasks,
+`tcpio` the telnet I/O contexts (a closed one stays for 1.5 s while its
+heap delta settles), `tcp_pcb`/`tcp_seg`/`pbuf_pool` lwIP's pools,
+`lwip_heap` and `rust_heap` bytes in use and `free_pages` the PMM.
+`bind_refused` counts session tasks the per-task session map could not
+record. Until #1392 the map was indexed by task id, so once ids passed
+`MAX_TASKS` (64; about 51 sessions after boot, or one session after a
+`coherency litmus`, #1351) every new session task stayed on the console:
+its banner went to the UART, it read UART input beside the serial shell,
+and the network shells stopped answering. The map is indexed by task
+slot now and `bind_refused` should stay 0.
+
 ### ping
 
 Send ICMP echo requests to a remote host.
