@@ -102,6 +102,59 @@ static void test_lockdep_abba_inversion_reported_once(void)
     TEST_ASSERT_EQUAL_UINT32(unlisted, lockdep_unlisted_count());
 }
 
+/* A loop that spins on spin_trylock until it succeeds is a blocking
+ * acquisition. lockdep_spin_wait() before the loop records the order edge
+ * that spin_lock would (schedule()'s SWO_DIAG lock wait and kprintf's
+ * uart_lock_ordinary() use it). Control: the same loop without
+ * lockdep_spin_wait() records no edge, so the reverse order is not an
+ * inversion (a single trylock cannot deadlock by waiting). */
+static struct lockdep_key k_wait_a = SEEDED("ld_test_spin_wait_A");
+static struct lockdep_key k_wait_b = SEEDED("ld_test_spin_wait_B");
+static struct lockdep_key k_trywait_a = SEEDED("ld_test_trylock_loop_A");
+static struct lockdep_key k_trywait_b = SEEDED("ld_test_trylock_loop_B");
+
+static void ld_trylock_loop_under(spinlock_t *outer, spinlock_t *inner, bool wait)
+{
+    spin_lock(outer);
+    if (wait) {
+        lockdep_spin_wait(inner);
+    }
+    while (!spin_trylock(inner)) {
+    }
+    spin_unlock(inner);
+    spin_unlock(outer);
+    spin_lock(inner);                      /* the reverse order */
+    spin_lock(outer);
+    spin_unlock(outer);
+    spin_unlock(inner);
+}
+
+static void test_lockdep_spin_wait_gives_trylock_loop_order_edge(void)
+{
+    static spinlock_t a, b, ca, cb;
+    struct lockdep_key *const keys[] = { &k_wait_a, &k_wait_b, &k_trywait_a, &k_trywait_b };
+    lockdep_test_forget(keys, 4);
+    spin_init(&a);
+    spin_init(&b);
+    spin_init(&ca);
+    spin_init(&cb);
+    lockdep_set_key(&a, &k_wait_a);
+    lockdep_set_key(&b, &k_wait_b);
+    lockdep_set_key(&ca, &k_trywait_a);
+    lockdep_set_key(&cb, &k_trywait_b);
+    uint32_t before = lockdep_report_count_of(LOCKDEP_ORDER);
+    uint32_t unlisted = lockdep_unlisted_count();
+
+    ld_trylock_loop_under(&ca, &cb, false);
+    TEST_ASSERT_EQUAL_UINT32(before, lockdep_report_count_of(LOCKDEP_ORDER));
+
+    ld_trylock_loop_under(&a, &b, true);
+    TEST_ASSERT_EQUAL_UINT32(before + 1, lockdep_report_count_of(LOCKDEP_ORDER));
+    TEST_ASSERT_TRUE(ld_streq("ld_test_spin_wait_B", lockdep_last_class(LOCKDEP_ORDER, 0)));
+    TEST_ASSERT_TRUE(ld_streq("ld_test_spin_wait_A", lockdep_last_class(LOCKDEP_ORDER, 1)));
+    TEST_ASSERT_EQUAL_UINT32(unlisted, lockdep_unlisted_count());
+}
+
 /* A longer cycle: A -> B, B -> C, then C -> A. */
 static struct lockdep_key k_cyc_a = SEEDED("ld_test_cycle_A");
 static struct lockdep_key k_cyc_b = SEEDED("ld_test_cycle_B");
@@ -522,6 +575,7 @@ int test_suite_lockdep(void)
     RUN_TEST(test_lockdep_is_active);
     RUN_TEST(test_lockdep_abba_inversion_reported_once);
     RUN_TEST(test_lockdep_three_class_cycle_reported);
+    RUN_TEST(test_lockdep_spin_wait_gives_trylock_loop_order_edge);
     RUN_TEST(test_lockdep_irq_unsafe_class_reported);
     RUN_TEST(test_lockdep_irq_unsafe_via_trylock_reported);
     RUN_TEST(test_lockdep_yield_under_lock_reported);

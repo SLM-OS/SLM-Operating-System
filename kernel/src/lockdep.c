@@ -717,10 +717,21 @@ void lockdep_switch_in(struct task *next)
     struct ld_cpu *c = ld_this();
     struct ld_task *s = ld_slot(next);
     if (s != NULL) {
-        for (uint32_t i = 0; i < s->depth && c->depth < LD_DEPTH; i++) {
-            if (ld_valid(&s->held[i])) {
-                c->held[c->depth++] = s->held[i];
+        bool dropped = false;
+        for (uint32_t i = 0; i < s->depth; i++) {
+            if (!ld_valid(&s->held[i])) {
+                continue;
             }
+            if (c->depth < LD_DEPTH) {
+                c->held[c->depth++] = s->held[i];
+            } else {
+                dropped = true;
+            }
+        }
+        if (dropped) {
+            /* A dropped entry's later unlock would look like a
+             * cross-CPU unlock; say that tracking is incomplete. */
+            ld_report_internal(c, "held-lock stack full at switch-in, entries dropped");
         }
         c->irq_depth = s->irq_depth;
         s->depth = 0;

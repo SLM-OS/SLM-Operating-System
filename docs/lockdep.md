@@ -37,7 +37,7 @@ LOCKDEP: <check>: <details naming the classes, CPU, task and call sites>
 | `cross-cpu-unlock` | a lock is released on a CPU other than the one that took it, by a context that does not hold it (a task that migrated while holding the lock is its holder; its own unlock is not reported) |
 | `held-at-exit` | a task calls `task_exit()` (or is destroyed) while holding a spinlock |
 | `recursion` | a class is taken while the same context already holds that class with the same subclass |
-| `internal` | a lockdep table or held-lock stack overflowed (reported once) |
+| `internal` | a lockdep table or held-lock stack overflowed, or a task's saved entries did not fit the CPU's stack at switch-in (reported once) |
 
 Every distinct class pair (order), class (IRQ, recursion), class and site
 (sleep, unlock, exit) is reported once. No check halts the kernel. A same-lock
@@ -124,7 +124,9 @@ deadlocks just the same (test `test_lockdep_irq_unsafe_via_trylock_reported`).
 
 A loop that spins on `spin_trylock` until it succeeds is a blocking
 acquisition; `lockdep_spin_wait(l)` before the loop gives it the order and
-IRQ checks of `spin_lock` (used by `schedule()`'s `SWO_DIAG` lock-wait probe).
+IRQ checks of `spin_lock` (used by `uart_lock_ordinary()` in `kprintf.c` and by
+`schedule()`'s `SWO_DIAG` lock-wait probe; test
+`test_lockdep_spin_wait_gives_trylock_loop_order_edge`).
 With `LOCKDEP=OFF` it is empty.
 
 `spin_trylock`'s contract is strong (#1367): it returns 0 only when the lock

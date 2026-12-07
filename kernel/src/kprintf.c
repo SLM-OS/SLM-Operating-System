@@ -113,6 +113,11 @@ bool uart_lock_is_held(void)
 static irq_flags_t uart_lock_ordinary(bool *held)
 {
     irq_flags_t flags = irq_save();
+    if (fault_dump_cpus == 0) {
+        /* The loop below is a blocking acquisition: give it spin_lock's
+         * order and recursion checks (#1365; empty with LOCKDEP=OFF). */
+        lockdep_spin_wait(&uart_lock);
+    }
     for (;;) {
         if (fault_dump_cpus != 0) {
             if (fault_dump_this_cpu() || fault_dump_holder_silent()) {
