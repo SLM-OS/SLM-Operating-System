@@ -1304,12 +1304,14 @@ runtime-rebuild: runtime-clean runtime
 # `test_ffi_stubs` (runtime/src/lib.rs). Part of /ci since #1034.
 #
 # Own cargo target dir, $(BUILD_DIR)/runtime-host-test, not
-# runtime/target: runtime/target is shared by every build dir of a
-# checkout, and a host `cargo test` there takes the same cargo lock as
-# the kernel's `cargo build` (and shares runtime/target/debug for build
-# scripts), so it would block or race a concurrent `make kernel` /
-# `make test`. A target dir per BUILD_DIR keeps two `make test` runs
-# in different build dirs independent as well (#1365 L5).
+# runtime/target, which every build dir of a checkout shares for the
+# kernel's `cargo build`. The host tests then never build in that dir,
+# and each BUILD_DIR's host tests have a target dir of their own
+# (#1365 L5). Measured at L5: a host `cargo test` started beside the
+# kernel's `cargo build` waited only on cargo's package-cache lock (in
+# CARGO_HOME, which no target dir avoids), not on a target-dir lock: the
+# kernel build is release, the host tests debug/test. The kernel builds
+# of two build dirs still serialize on runtime/target (#941).
 # `make runtime-clean` removes it with runtime/target.
 #
 # The test profile is built at opt-level 1 (CARGO_PROFILE_TEST_OPT_LEVEL):
