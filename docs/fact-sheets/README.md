@@ -35,7 +35,7 @@ that was attempted but blocked.
 | Boot to shell | ✅ | ✅ | ✅ | ✅ | [boot.md](boot.md) |
 | SMP | ✅ 4 cores | ✅ 4 cores | ✅ 6 cores | ✅ 8 cores | [smp.md](smp.md) |
 | Memory management | ✅ | ✅ | ✅ | ✅ | [memory.md](memory.md) |
-| Preemptive multitasking | ✅ HW | ✅ HW (opt-in `SECONDARY_PREEMPT=ON`) / 🟡 cooperative (default) | ✅ HW (default `JETSON_HW_TICK=ON`) / 🟡 cooperative (`JETSON_HW_TICK=OFF`) | ✅ HW | [preemption.md](preemption.md) |
+| Preemptive multitasking | ✅ HW | ✅ HW (default `SECONDARY_PREEMPT=ON`) / 🟡 cooperative (`SECONDARY_PREEMPT=OFF` plus `EXTRA_KERNEL_CMAKE_ARGS="-DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON"`, see preemption.md) | ✅ HW (default `JETSON_HW_TICK=ON`) / 🟡 cooperative (`JETSON_HW_TICK=OFF`) | ✅ HW | [preemption.md](preemption.md) |
 | Networking | ✅ DHCP + ping | ✅ DHCP + ping | ✅ DHCP + ping (RJ45 RTL8168 + USB CDC-ECM) | ✅ DHCP + ping | [networking.md](networking.md) |
 | GPU / accelerator inference | — | ❌ Hailo-8L NPU blocked at boundary IN ch=2 (#682) — documented limitation, see [hailo-inference-wedge.md](../hailo-inference-wedge.md) | ✅ GA10B HMMA + dispatcher | 🟡 SEC2 priv-lockdown blocks dispatch (#185) | [gpu-inference.md](gpu-inference.md) |
 | Storage / filesystem | ✅ RAM disk + LittleFS | ✅ | ✅ | ✅ | [storage.md](storage.md) |
@@ -46,8 +46,8 @@ that was attempted but blocked.
 | Components (hot-swap) | ✅ | ✅ | ✅ | 🟡 no EL0 yet | [components.md](components.md) |
 | Lua scripting | ✅ 5.4.7 | ✅ | ✅ | ✅ | [lua.md](lua.md) |
 | Multi-session shell (TCP + telnet + telnetd) | ✅ | ✅ | ✅ (RJ45 RTL8168 + USB CDC-ECM) | ✅ | [shell.md](shell.md) |
-| SSH (port 2222, wolfSSH + wolfCrypt, Ed25519 + scrypt auth) | ✅ | ✅ | ✅ (autostart ON) | ✅ (autostart ON) | [networking.md](networking.md) |
-| Generative SLM (Qwen2.5-1.5B Q4_K_M) | ✅ CPU | ✅ CPU | ✅ CPU + partial GPU | 🟡 SSE | [slm-integration.md](slm-integration.md) |
+| SSH (port 2222, wolfSSH + wolfCrypt, Ed25519 + scrypt auth; built only with `NET_SSHD=ON`, default OFF) | ✅ | ✅ (autostart ON when built) | ✅ (autostart ON when built) | — not built (wolfSSH is ARM64-only) | [networking.md](networking.md) |
+| Generative SLM (Qwen2.5-1.5B Q4_K_M) | ✅ CPU | ✅ CPU | ✅ CPU + whole forward pass on the GPU (GPU program, `slm launch --gpu auto\|on`) | 🟡 SSE | [slm-integration.md](slm-integration.md) |
 | Testing / CI | ✅ full | 🟡 HW-in-loop | 🟡 HW-in-loop | ✅ QEMU + HW | [testing.md](testing.md) |
 
 ---
@@ -64,4 +64,4 @@ that was attempted but blocked.
 - [`../design/`](../design/) — design specs and engineering proposals (forward-looking).
 - [`../contracts/`](../contracts/) — stable interface contracts (e.g. runtime blob formats, device-file layout).
 
-*Last updated: 18 October 2026*
+*Last updated: 6 December 2026*
