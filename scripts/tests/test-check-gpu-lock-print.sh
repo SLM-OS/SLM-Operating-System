@@ -584,6 +584,216 @@ int run(void)
 C
 expect "an acquire helper held on some paths only: its caller becomes a release helper" 1 "a.c:16: uart_puts in run"
 
+# Round 4 (#1365 L4): goto error paths, the report under the lock, head
+# names, parenthesised lock, brace-less early exits.
+
+file a.c <<'C'
+void finished(int bad)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    if (bad) goto fail;
+    dispatch_lock_release(irq);
+    return;
+fail:
+    uart_puts("error path\n");
+    dispatch_lock_release(irq);
+}
+C
+expect "a print on a goto error path after a same-depth release fails" 1 \
+    "a.c:8: uart_puts in finished.*lock section"
+
+file a.c <<'C'
+static spinlock_t g_gpu_dispatch_lock;
+void finished(int bad)
+{
+    irq_flags_t irq = spin_lock_irqsave(&g_gpu_dispatch_lock);
+    if (bad) goto fail;
+    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    return;
+fail:
+    uart_puts("error path\n");
+    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+}
+C
+expect "the same goto error path with the raw spinlock calls fails" 1 "a.c:9: uart_puts in finished"
+
+file a.c <<'C'
+static void say(void) { uart_puts("error path\n"); }
+void finished(int bad)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    if (bad) goto fail;
+    dispatch_lock_release(irq);
+    return;
+fail:
+    say();
+    dispatch_lock_release(irq);
+}
+C
+expect "a callee reached only from the goto label code fails" 1 \
+    "uart_puts in say, reached under g_gpu_dispatch_lock via finished \(lock section"
+
+file a.c <<'C'
+void finished(int bad)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    if (bad) goto fail;
+    dispatch_lock_release(irq);
+    return;
+fail:
+    dispatch_lock_release(irq);
+}
+int run(void)
+{
+    finished(0);
+    uart_puts("not under the lock\n");
+    return 0;
+}
+C
+expect "a function with a goto error path is not a release helper" 0 -
+
+file a.c <<'C'
+void two_sections(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    dispatch_lock_release(irq);
+    uart_puts("between\n");
+    irq = dispatch_lock_take();
+    dispatch_lock_release(irq);
+    uart_puts("after\n");
+}
+C
+expect "prints between two real sections and after the last one pass" 0 -
+
+file a.c <<'C'
+void finished(int x)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    if (x)
+        dispatch_lock_release(irq);
+    else {
+        uart_puts("else arm\n");
+        dispatch_lock_release(irq);
+    }
+}
+C
+expect "a print in the else arm after a brace-less releasing if arm fails" 1 "a.c:7: uart_puts in finished"
+
+file a.c <<'C'
+void finished(int x)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    if (x) return dispatch_lock_release(irq);
+    uart_puts("still held\n");
+    dispatch_lock_release(irq);
+}
+C
+expect "a brace-less 'if (x) return release()' is an early exit" 1 "a.c:5: uart_puts in finished"
+
+file a.c <<'C'
+static spinlock_t g_gpu_dispatch_lock;
+void finished(void)
+{
+    irq_flags_t irq = spin_lock_irqsave(&(g_gpu_dispatch_lock));
+    uart_puts("held\n");
+    spin_unlock_irqrestore(&(g_gpu_dispatch_lock), irq);
+}
+C
+expect "the lock in extra parentheses is matched" 1 "a.c:5: uart_puts in finished"
+
+file a.c <<'C'
+static spinlock_t g_gpu_dispatch_lock;
+void lockdep_gpu_uart_report(const void *r) { (void)r; uart_printf("LOCKDEP: ...\n"); }
+static void dispatch_lock_release(irq_flags_t irq)
+{
+    int rep = 0;
+    lockdep_gpu_uart_report(&rep);
+    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+}
+C
+expect "the LOCKDEP report called before the unlock fails" 1 \
+    "uart_printf in lockdep_gpu_uart_report, reached under g_gpu_dispatch_lock via dispatch_lock_release"
+
+file a.c <<'C'
+static spinlock_t g_gpu_dispatch_lock;
+void lockdep_gpu_uart_report(const void *r) { (void)r; uart_printf("LOCKDEP: ...\n"); }
+static void dispatch_lock_release(irq_flags_t irq)
+{
+    int rep = 0;
+    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    lockdep_gpu_uart_report(&rep);
+}
+C
+expect "the LOCKDEP report called after the unlock passes" 0 -
+
+file a.c <<'C'
+#define TAG(x)
+#define SECTION(s)
+TAG(gpu)
+static void tagged(void) { uart_puts("x\n"); }
+static SECTION(".text.hot") void placed(void) { uart_puts("y\n"); }
+static int (*pick(void))(void *) { uart_puts("z\n"); return 0; }
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    tagged();
+    placed();
+    (void)pick();
+    dispatch_lock_release(irq);
+    return 0;
+}
+C
+expect "head names: after a macro call, a macro in the head, a function-pointer return" 1 \
+    "a.c:4: uart_puts in tagged"
+file a.c <<'C'
+#define SECTION(s)
+static SECTION(".text.hot") void placed(void) { uart_puts("y\n"); }
+static int (*pick(void))(void *) { uart_puts("z\n"); return 0; }
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    placed();
+    (void)pick();
+    dispatch_lock_release(irq);
+    return 0;
+}
+C
+expect "head names: a macro in the head and a function-pointer return" 1 \
+    "placed: 1 print call"
+file a.c <<'C'
+static int (*pick(void))(void *) { uart_puts("z\n"); return 0; }
+int run(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    (void)pick();
+    dispatch_lock_release(irq);
+    return 0;
+}
+C
+expect "head names: a function returning a function pointer" 1 "a.c:1: uart_puts in pick"
+
+file a.c <<'C'
+static void relax(irq_flags_t *f) { uart_puts("x\n"); dispatch_lock_release(*f); *f = dispatch_lock_take(); }
+void fin(void)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    relax(&irq);
+    dispatch_lock_release(irq);
+}
+C
+expect "a drop-and-retake helper's print before the drop fails" 1 "a.c:1: uart_puts in relax"
+
+file a.c <<'C'
+void finished(int x)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    if (x)
+        dispatch_lock_release(irq);
+    uart_puts("held when !x\n");
+}
+C
+expect "known blind spot: a brace-less release arm on its own line with no later release" 0 -
+
 # Stated blind spots (see "What it can't see"): pinned so a change shows.
 
 file a.c <<'C'

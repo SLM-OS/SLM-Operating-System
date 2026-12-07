@@ -14,13 +14,20 @@ What it does
    Comments and string literals are blanked first (a backslash that ends
    a line inside a comment is kept, since it still continues a #define).
    A lock call (spin_lock[_irqsave] / spin_trylock /
-   spin_unlock[_irqrestore] on &g_gpu_dispatch_lock) or a
+   spin_unlock[_irqrestore] on &g_gpu_dispatch_lock, extra parentheses
+   such as &(g_gpu_dispatch_lock) allowed) or a
    "slm_gpu_call_locked(<first argument>," that is split over several
    lines is joined onto its first line, so it is matched like a one-line
    call and later line numbers do not move.
-2. Finds every function definition (a name followed by a parameter list
-   and a body at brace depth 0; __attribute__((...)) anywhere in the head
-   is skipped, and an extern "C" { } block is not a brace level), every
+2. Finds every function definition (a head ending in a parameter list,
+   then a body at brace depth 0). The name is the identifier just before
+   the last top-level parenthesis group of the head, so a macro call
+   earlier in the head ("TAG(x) static void f(void)", "static
+   SECTION(".s") void f(void)") is skipped; for a function returning a
+   function pointer, "int (*f(void))(void *)", it is the identifier
+   before the parameter list inside the first group.
+   __attribute__((...)) anywhere in the head is skipped, and an extern
+   "C" { } block is not a brace level. It also finds every
    function-like #define, and every object-like #define whose body is one
    identifier (an alias: "#define LOG uart_printf" makes LOG(...) a call
    of uart_printf). It records the calls each one makes (an identifier
@@ -37,8 +44,17 @@ What it does
      by name, plus any function or function-like macro found to return
      with the lock still held (an acquire helper) or to release it without
      taking it (a release helper), repeated so wrappers of wrappers are
-     found. A release at a deeper brace depth than its acquire is an
-     early-exit branch and does not end the section;
+     found. A release at a deeper brace depth than its acquire, or one
+     in a brace-less if/else arm on its own line ("if (x) release(f);",
+     "if (x) return release(f);"), is an early-exit branch and does not
+     end the section. After a release that does end the section, code is
+     not under the lock, except: in a function that took the lock, a
+     release met while not holding it shows that some path reached it
+     with the lock held (a goto error path: "release; return; fail:
+     print; release"), so every call since the section-ending release is
+     in the section, and the function is not a release helper. The same
+     rule covers an if/else whose first arm releases without braces
+     ("if (x)" / "release(f);" / "else { print; release(f); }");
    - the tail of each acquire helper after its acquire, and the head of
      each release helper before its release: a release helper is scanned
      with the lock held on entry, so dispatch_lock_release and what it
@@ -118,6 +134,10 @@ is noticed.
   taken): the check is path-insensitive, so they count. The same holds
   for a release inside a nested block (the depth rule above): the code
   after the block still counts as under the lock (a false positive).
+- A release in a brace-less if arm on its own line ("if (x)" then
+  "release(f);") with no release after it in the function: it ends the
+  section, and the code after it is filed as not held. If a release
+  follows on the other path, the goto rule above files that code as held.
 - Lock sections that span functions other than through the helpers above
   (a function documented "caller holds the lock" is covered only because
   it is reached from a section, which is how every such function is
@@ -125,7 +145,9 @@ is noticed.
 
 panic() and the fault-dump paths are in STOP: a fault dump under the
 lock is a crash report, not ordinary output, and fault_dump.h serializes
-it separately.
+it separately. lockdep_gpu_uart_report() is not in STOP: it prints, so
+dispatch_lock_release must call it after the unlock, and the check fails
+if it is moved under the lock.
 
 Exit status: 0 clean, 1 violations, 2 usage. Tested by
 scripts/tests/test-check-gpu-lock-print.sh.
@@ -150,7 +172,6 @@ PRINTS = frozenset((
 STOP = frozenset((
     "panic",                      # crash report, serialized by fault_dump
     "fault_dump_begin", "fault_dump_end", "fault_dump_putc",
-    "lockdep_gpu_uart_report",    # runs after the lock is released
 ))
 
 KEYWORDS = frozenset((
@@ -167,13 +188,13 @@ DEFINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)\(")
 ALIAS = re.compile(r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)[ \t]+"
                    r"([A-Za-z_]\w*)[ \t]*$")
 PREPROC = re.compile(r"^[ \t]*#")
-HEAD = re.compile(r"([A-Za-z_]\w*)\s*\(([^;{}]*)\)\s*$")
 ATTRIBUTE = re.compile(r"\b(?:__attribute__|__attribute|__declspec)\s*\(")
 # The spinlock calls on the lock itself. \s also matches a newline, and
 # join_multiline() puts a match that spans lines onto one line.
-BASE_ACQUIRE = (r"\bspin_(?:lock(?:_irqsave)?|trylock)\s*\(\s*&\s*"
+BASE_ACQUIRE = (r"\bspin_(?:lock(?:_irqsave)?|trylock)\s*\([\s(]*&[\s(]*"
                 r"g_gpu_dispatch_lock\b")
-BASE_RELEASE = r"\bspin_unlock(?:_irqrestore)?\s*\(\s*&\s*g_gpu_dispatch_lock\b"
+BASE_RELEASE = (r"\bspin_unlock(?:_irqrestore)?\s*\([\s(]*&[\s(]*"
+                r"g_gpu_dispatch_lock\b")
 # slm_gpu_call_locked(<first argument>, : the argument may hold up to two
 # levels of parentheses, so a cast "(int (*)(void *))fn" or "(&fn)" fits.
 CALL_LOCKED_ARG = re.compile(
@@ -305,6 +326,45 @@ def strip_attributes(head):
         i = j
 
 
+def last_group(text):
+    """Index of the '(' that opens the last top-level parenthesis group,
+    if text ends with ')'; else None."""
+    text = text.rstrip()
+    if not text.endswith(")"):
+        return None
+    depth = 0
+    for i in range(len(text) - 1, -1, -1):
+        depth += {")": 1, "(": -1}.get(text[i], 0)
+        if depth == 0:
+            return i
+    return None
+
+
+def head_name(head):
+    """(name, index) of the function a definition head declares: the
+    identifier just before the last top-level parenthesis group (the
+    parameter list), so macro calls earlier in the head ("TAG(x) static
+    void f(void)", "static SECTION(".s") void f(void)") are skipped. For a
+    function returning a function pointer, "int (*f(void))(void *)", the
+    name is looked for inside the group before the parameter list. None if
+    the head does not end with a parameter list."""
+    i = last_group(head)
+    if i is None:
+        return None
+    inner = head[:i].rstrip()
+    m = re.search(r"([A-Za-z_]\w*)$", inner)
+    if m:
+        return m[1], m.start()
+    j = last_group(inner)
+    if j is None:
+        return None
+    sub = head_name(inner[j + 1:len(inner) - 1].lstrip("* \t"))
+    if sub is None:
+        return None
+    start = inner.index(sub[0], j)
+    return sub[0], start
+
+
 def call_locked_target(arg):
     """The function named in slm_gpu_call_locked's first argument: the last
     identifier that is not a type word and not itself called, so "fn",
@@ -340,12 +400,12 @@ def parse_file(path):
                         transparent += 1
                         pending = []
                         continue
-                    m = HEAD.search(head)
-                    if m and not re.search(r"=\s*$", head[:m.start()]) \
-                            and m[1] not in KEYWORDS:
-                        before = head[:m.start()]
+                    m = head_name(head)
+                    if m and not re.search(r"=\s*$", head[:m[1]]) \
+                            and m[0] not in KEYWORDS:
+                        before = head[:m[1]]
                         static = bool(re.search(r"\bstatic\b", before))
-                        current = Func(m[1], path, number, static)
+                        current = Func(m[0], path, number, static)
                         funcs.append(current)
                 pending = []
                 depth += 1
@@ -385,37 +445,75 @@ def close_paren(seg, start):
     return len(seg)
 
 
+# Text before a release on its own line that makes it a brace-less
+# conditional arm: "if (x) release(..)", "if (x) return release(..)",
+# "else release(..)".
+BRACELESS_ARM = re.compile(r"(?:\belse|\))\s*(?:return\s*)?$")
+
+
 def scan_body(func, acquire, release, helpers, record, held_on_entry=False):
     """Walk a function body in source order with the lock state. Returns
     (held at the end, released without holding). With record, file each
     call as made with or without the lock held. held_on_entry is set for
     a release helper: its caller holds the lock, so everything it does
-    before its release runs under the lock."""
+    before its release runs under the lock.
+
+    A release that ends the section (at the acquire's depth, not in a
+    brace-less if/else arm on the same line) is followed by code filed as
+    not held. But if the function took the lock and then meets a release
+    while not holding it, some path reached that release with the lock
+    held (a goto error path: "release; return; fail: print; release"),
+    so the calls since the last section-ending release are filed as
+    section calls, and the function is not a release helper."""
     held_at = 1 if held_on_entry else None   # brace depth of the acquire
+    took = held_on_entry
     stray_release = False
+    since_release = []      # (line, callee) not held, after a release
+
+    def flush(held):
+        for line, callee in since_release:
+            record_call(func, line, callee, held)
+        since_release.clear()
+
     for number, depth, seg in func.segs:
         a = acquire.search(seg)
         r = release.search(seg)
         r_end = close_paren(seg, r.start()) if r else 0
+        arm = False
+        if r:
+            prefix = seg[:r.start()].rsplit(";", 1)[-1]
+            arm = bool(re.search(r"\b(?:if|else)\b", prefix)
+                       and BRACELESS_ARM.search(prefix))
+        ends = bool(r and held_at is not None and depth <= held_at and not arm)
+        late = bool(r and held_at is None and not a and took)
         if record:
             for c in IDENT_CALL.finditer(seg):
                 held = held_at is not None
                 if a and c.start() >= a.start():
                     held = True
-                if r and held_at is not None and c.start() >= r.start() \
-                        and depth <= held_at:
+                if ends and c.start() >= r.start():
                     # Calls in the release call's own arguments run
                     # before it, with the lock held.
                     held = r.start() < c.start() < r_end
+                if late and c.start() >= r.start():
+                    if c.start() == r.start():
+                        flush(True)
+                    held = r.start() < c.start() < r_end
                 if c[1] in helpers:
                     held = False
+                elif not held and took and not (r and c.start() == r.start()):
+                    since_release.append((number, c[1]))
+                    continue
                 record_call(func, number, c[1], held)
-        if r and held_at is None and not a:
+        if r and held_at is None and not a and not took:
             stray_release = True
         if a and held_at is None:
+            flush(False)
             held_at = depth
-        if r and held_at is not None and depth <= held_at:
+            took = True
+        if r and held_at is not None and depth <= held_at and not arm:
             held_at = None
+    flush(False)
     return held_at is not None, stray_release
 
 

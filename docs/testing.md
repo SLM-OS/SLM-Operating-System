@@ -544,8 +544,10 @@ unconditional UART lines on the per-dispatch path is checked twice.
 
 **Statically, by `make test`** (`make check-gpu-lock-print`,
 `scripts/check-gpu-lock-print.py`). It builds a name-based call graph of
-`kernel/` (function definitions, also with `__attribute__((...))` in the
-head or inside `extern "C" { }`; function-like macros; object-like macros
+`kernel/` (function definitions, named by the identifier before the
+head's parameter list, so macro calls or `__attribute__((...))` earlier in
+the head and a function-pointer return type are handled, also inside
+`extern "C" { }`; function-like macros; object-like macros
 that alias one name, such as `#define LOG uart_printf`. `kernel/lib/` and
 the three generated tables `kernel/sched/ai/ai_weights_{mlp,mlp_real,ppo}.c`
 are not read) and walks it from every `g_gpu_dispatch_lock` section,
@@ -556,7 +558,14 @@ that returns with it held (`dispatch_lock_take`, `dispatch_lock_acquire`,
 or any function or function-like macro found to do so), to the matching
 release (`spin_unlock[_irqrestore]`, or a release helper such as
 `dispatch_lock_release`); calls in the release call's own arguments are in
-the section, and lock calls split over lines are matched. A release
+the section, and lock calls split over lines or with extra parentheses
+(`&(g_gpu_dispatch_lock)`) are matched. A release in a nested block or in a
+brace-less `if (x) release(..)` / `if (x) return release(..)` on one line
+is an early exit and does not end the section. When a function that took
+the lock meets a release while not holding it, some path reached that
+release with the lock held (a `goto` error path: `release; return; fail:
+print; release`), so the calls since the previous release count as in the
+section. A release
 helper is scanned with the lock held on entry, so what
 `dispatch_lock_release` does before its `spin_unlock_irqrestore` is
 checked, callees included, and so is the tail of `dispatch_lock_take`
@@ -573,7 +582,10 @@ reaches must be in `scripts/gpu-lock-print-allowlist.txt`, which gives each
 function its exact count of such calls and a reason that names an issue.
 One more call fails the check, and so does a count that is too high; the
 key is the function and its count, not the call site. `--list` prints
-every reachable call with the chain that reaches it.
+every reachable call with the chain that reaches it. Only `panic()` and the
+fault-dump functions are exempt; `lockdep_gpu_uart_report()` is not, so
+moving the report above the unlock in `dispatch_lock_release` fails the
+check.
 
 The check cannot see: calls through function pointers (ops tables such as
 `ops->rd32`, the per-operator `build_cbuf`/`launch_shape` callbacks, a
@@ -583,7 +595,8 @@ object-like macro that expands to more than one token (`#define SAY
 uart_puts("x")`), a print name built by token pasting (`uart_##kind`), and
 the statement argument of a macro that takes and drops the lock in one
 body; a call whose name and `(` are on different lines (other than the lock
-calls and `slm_gpu_call_locked`); library code; Rust code; assembly. It
+calls and `slm_gpu_call_locked`); a release in a brace-less `if` arm on its
+own line with no release after it; library code; Rust code; assembly. It
 reads every `#if` branch and every path, so dead code counts, and a
 release inside a nested block does not end the section (false
 positives). The script's docstring has the full definition;
