@@ -214,9 +214,11 @@ struct task {
     /* User mode support (Phase 5 M4) */
     uint8_t is_user;                    /* 1 if runs at EL0, 0 for kernel EL1 */
 
-    /* Task-flag bits (#200 investigation, 2026-05-03). Currently
-     * only TASK_FLAG_IDLE is defined; set once at idle creation in
-     * `scheduler_init` / `scheduler_init_secondary`. Used by
+    /* Task-flag bits (#200 investigation, 2026-05-03). TASK_FLAG_IDLE
+     * is permanent, set once at idle creation in `scheduler_init` /
+     * `scheduler_init_secondary`; TASK_FLAG_WAKEUP_PENDING and
+     * TASK_FLAG_SLEEP_WOKEN are transient, under sleep_queue_lock (see
+     * the TASK_FLAG_* comment). TASK_FLAG_IDLE is used by
      * `is_idle_task(t)` for O(1) guards in state-mutation paths
      * (terminate, destroy, kill) — replaces the old loop-over-cpu_rq
      * pointer comparison. Pattern ported from Linux's PF_IDLE

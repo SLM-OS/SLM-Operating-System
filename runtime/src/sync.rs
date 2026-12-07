@@ -77,7 +77,9 @@
 //! property of the task, not of the CPU, because the mask travels with the
 //! task: `schedule()` restores its saved DAIF wherever work stealing or
 //! `CPU_AFFINITY_ANY` moves it. Such a task is descheduled only at its own
-//! yields (cooperative preemption) and takes no ISR while masked. A task
+//! yields (cooperative preemption) and takes no ISR while masked in the
+//! kernel; an EL0 user task with the flag set runs with IRQs on in user
+//! mode, and an ISR taken from there would count as IRQs on (#1456). A task
 //! that started unmasked is never treated this way, so its ISRs and
 //! `irqsave` sections stay masked callers on any CPU. Idle tasks are never
 //! treated this way either (on these builds a secondary's idle loop waits
@@ -85,7 +87,8 @@
 //! masked-by-design task is indistinguishable from its plain task context,
 //! so a `lock_yielding` there would yield as it did before #1104's masked
 //! check; lockdep on the default builds (every task unmasked) is what
-//! catches that shape.
+//! catches that shape (#1456 tracks these gaps and the fact that this
+//! path has only been built, never run on a board).
 //!
 //! That spin is the #1093 shape if the holder is a preempted task on this
 //! CPU; lockdep (test kernels) reports the class, and
@@ -173,10 +176,7 @@ impl RtLock {
     /// yield or take a [`RtLock::lock_yielding`] lock.
     pub fn lock_irqsave(&self) -> RtGuard<'_> {
         let flags = irq::save();
-        // A task that runs masked by design is not an IRQs-off caller
-        // (it can be descheduled only at its own yields).
-        let caller_masked = irq::was_masked(flags) && !irq::task_runs_masked();
-        dep::wait_irqs_off(self, dep::How::IrqSave, caller_masked);
+        dep::wait_irqs_off(self, dep::How::IrqSave, irq::was_masked(flags));
         while !self.try_acquire() {
             while self.locked.load(Ordering::Relaxed) {
                 core::hint::spin_loop();
@@ -361,6 +361,8 @@ mod irq {
         /// (kernel/src/slm_ffi.c). A running task never has id 0.
         fn slm_task_current_or_none() -> u32;
         /// The current task is a per-CPU idle task (kernel/src/slm_ffi.c).
+        /// Only lockdep names idle tasks.
+        #[cfg(feature = "lockdep")]
         fn slm_task_current_is_idle() -> bool;
         /// The current task is a non-idle task that runs with IRQs masked
         /// by design (kernel/src/slm_ffi.c).
@@ -379,8 +381,8 @@ mod irq {
         unsafe { slm_task_runs_masked() }
     }
 
-    /// The current task is a per-CPU idle task.
-    #[cfg(not(test))]
+    /// The current task is a per-CPU idle task (lockdep only).
+    #[cfg(all(not(test), feature = "lockdep"))]
     pub fn current_is_idle() -> bool {
         // SAFETY: reads the current task's flags; no side effects.
         unsafe { slm_task_current_is_idle() }
@@ -602,6 +604,10 @@ pub mod lockdep {
     const TASK_MASK: u32 = IDLE - 1;
 
     pub(super) fn note_wait_irqs_off(lock: &RtLock, how: How, caller_masked: bool) {
+        // A task that runs masked by design is not an IRQs-off caller (it
+        // is descheduled only at its own yields). Asked here, under the
+        // lockdep feature, so production lock_irqsave makes no FFI call.
+        let caller_masked = caller_masked && !super::irq::task_runs_masked();
         note(lock, WAIT_IRQS_OFF, how, caller_masked);
     }
 

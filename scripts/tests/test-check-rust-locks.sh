@@ -119,6 +119,10 @@ static STATE: AtomicU8 = AtomicU8::new(1);
 pub fn acquire_u8() { while STATE.compare_exchange_weak(1, 0, Ordering::Acquire, Ordering::Relaxed).is_err() {} }
 RS
 
+expect "discarded CAS(true, false) with its result used before the ; fails" 1 "\(tas-acquire\) in f" <<'RS'
+fn f() { loop { let _ = AVAIL.compare_exchange(true, false, Ordering::Acquire, Ordering::Relaxed).is_err() && { work(); true }; } }
+RS
+
 expect "inverted-polarity try-acquire: if CAS(true, false).is_ok() fails" 1 "\(tas-acquire\) in try_take" <<'RS'
 pub fn try_take() -> bool { if FREE_FLAG.compare_exchange(true, false, Ordering::Acquire, Ordering::Relaxed).is_ok() { return true; } false }
 RS

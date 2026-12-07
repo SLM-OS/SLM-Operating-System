@@ -163,13 +163,26 @@ DISCARD_PREFIX = re.compile(r"\s*let\s+_\s*=\s*[\w:.&()\[\]]*\.\s*")
 def discarded_release(source, pos):
     """A release-shape CAS (true, false) / (1, 0) whose result is thrown
     away (`let _ = X.compare_exchange(true, false, ..)`) hands a flag
-    back and cannot be a lock. In a loop or `if` condition, or with its
+    back and cannot be a lock; `;` must follow the call's `)`. In a loop
+    or `if` condition, or with its
     result used, the same shape is an inverted-polarity acquire
     (`while AVAILABLE.compare_exchange(true, false, ..).is_err() {}`)."""
     if not RELEASE_SHAPE.match(source, pos):
         return False
     start = max(source.rfind(c, 0, pos) for c in ";{}") + 1
-    return DISCARD_PREFIX.fullmatch(source, start, pos) is not None
+    if DISCARD_PREFIX.fullmatch(source, start, pos) is None:
+        return False
+    # The statement must end at the call's own `)`: nothing may use the
+    # result (`let _ = X.compare_exchange(true, false, ..).is_err() && ..`).
+    depth = 0
+    for i in range(source.index("(", pos), len(source)):
+        if source[i] == "(":
+            depth += 1
+        elif source[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return re.match(r"\s*;", source[i + 1:]) is not None
+    return False
 
 
 def scan_source(source):

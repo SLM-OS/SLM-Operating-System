@@ -245,13 +245,16 @@ stealing or `CPU_AFFINITY_ANY` moves it: a masked-by-design task stolen
 by CPU 0 still counts as IRQs on, and a task that started unmasked on CPU
 0 is a masked caller in its ISRs and `irqsave` sections on any CPU. Such
 a task is descheduled only at its own yields and takes no ISR while
-masked; on these builds a secondary's idle loop waits with WFE and never
+masked in the kernel (an EL0 user task with the flag runs with IRQs on in
+user mode, and an ISR taken from EL0 would count as IRQs on: #1456); on
+these builds a secondary's idle loop waits with WFE and never
 unmasks. The cost: an `irqsave` section inside a masked-by-design task
 looks like its plain task context, so a `lock_yielding` there yields;
 lockdep on the default builds (all tasks unmasked) catches that shape.
 Kernel test: `test_rtlock_task_runs_masked_predicate`. This path has only
 been built (`make kernel PLATFORM=JETSON_ORIN_NANO JETSON_HW_TICK=OFF`),
-not run on a board.
+not run on a board. The gaps are tracked in #1456. In production images
+`lock_irqsave` makes no call for this; only lockdep asks.
 
 The back-off sleep is `task_backoff_sleep_ms` (`kernel/sched/task_sleep.c`),
 not `task_sleep_ms`: it sleeps even with a wake pending and hands that
@@ -293,7 +296,13 @@ and item with a reason. At module scope the item is the statement head
 (`static ALLOCATOR`, `use linked_list_allocator::LockedHeap`). The allowlist holds the `RtLock` implementation, the heap's
 `LockedHeap` (#1435), one-shot flags and bounded waits that are not locks,
 and the `#[cfg(test)]` host-test modules. An entry that matches nothing
-fails the check.
+fails the check. One CAS shape is exempt without an entry: a release
+`(true, false)` / `(1, 0)` whose result is discarded, `let _ =
+X.compare_exchange(true, false, ..);` with the `;` right after the call;
+in a loop or `if` condition, or with its result used, the same shape is
+an inverted-polarity acquire and is flagged. The check is lexical; its
+known misses (lowercase CAS operands, UFCS calls, `fetch_update`, a
+ticket lock, a `try_lock` loop behind a helper) are #1457.
 
 **Lockdep.** Under the `lockdep` cargo feature (on in the `make test`
 kernels and in every host test build, off in production images;

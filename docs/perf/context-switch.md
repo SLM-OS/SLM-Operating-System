@@ -82,6 +82,7 @@ means and state the spread.
 | PR | Change | Jetson before → after | Pi 5 before → after | Accepted by, and why |
 |---|---|---|---|---|
 | #1394 (this PR) | Adds the per-CPU `sched_diag[cpu].switches` counter (one increment per `switch_to` in `schedule()` and `scheduler_start`), which the new verb checks against its timed samples | no "before" exists: the new verb is introduced here, and the old verb does not run the switch path | same | The baseline above includes the increment. Accepted by the user as part of the D1-prep #1394 task (2026-12-06); the increment is one store to a CPU-local cache line already written on that path (`sched_diag[cpu].schedule`, `.picked`). |
+| #1104 Rust lock type (L3, this PR) | `kernel/sched/task.c`: `task_entry_trampoline` records `entry_masked` (a former padding byte; no `struct task` offset moves); task creation and `task_destroy` zero `flags`. `kernel/sched/task_sleep.c`: `task_sleep_ms` and the new `task_backoff_sleep_ms` share one body; `task_sleep_wake` sets `TASK_FLAG_SLEEP_WOKEN`. Expected delta **0**: none of it is on the timed `yield()` → `schedule()` → `switch_to` path; `schedule()`, `sched.c` and `context.S` are unchanged, and the changed code runs at task entry, create/destroy and sleep/wake, which the verb does not sample | TBD (orchestrator) | TBD (orchestrator) | TBD (orchestrator): measured at integration with the fixed `bench context` |
 
 ## Before #1394: the `schedule()` call, not a switch
 
