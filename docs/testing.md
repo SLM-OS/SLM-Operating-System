@@ -163,7 +163,10 @@ runtime's host `cargo test`, twice (`--features slm`, then
 runtime test fails `make test`. The host tests use their own cargo target
 dir, `$(BUILD_DIR)/runtime-host-test`, so they never take the lock on
 `runtime/target` that the kernel's `cargo build` uses, and two `make test`
-runs in different `BUILD_DIR`s do not block each other.
+runs in different `BUILD_DIR`s do not block each other. They build at
+opt-level 1 (`CARGO_PROFILE_TEST_OPT_LEVEL=1`, debug assertions and overflow
+checks still on): unoptimized, the numeric suites take about two minutes per
+feature set instead of about 15 s.
 `make test PLATFORM=X86_64` skips them by default, since the host binaries
 are identical whatever the platform; `RUNTIME_TEST=OFF` skips them and
 `RUNTIME_TEST=ON` forces them. `make check-runtime-test-wiring` (part of

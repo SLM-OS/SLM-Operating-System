@@ -13,6 +13,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MK=(make --no-print-directory -C "$ROOT" -f "$ROOT/Makefile")
 fails=0
 
+# A real cargo invocation in the dry-run recipe (not the echo lines):
+# "cd runtime && [VAR=value ...] cargo test ...".
+CARGO_RE='&& ([A-Z_]+=[^ ]+ )*cargo test '
+
 pass() { echo "[PASS] $1"; }
 fail() { echo "[FAIL] $1"; fails=$((fails + 1)); }
 
@@ -61,8 +65,8 @@ check_target_dir() {   # check_target_dir <expected dir> <make args>...
     local want=$1; shift
     local recipe n_cargo n_dir
     recipe=$("${MK[@]}" -n runtime-test "$@" 2>&1)
-    n_cargo=$(printf '%s\n' "$recipe" | grep -c '&& cargo test')
-    n_dir=$(printf '%s\n' "$recipe" | grep '&& cargo test' | grep -c -- "--target-dir $want ")
+    n_cargo=$(printf '%s\n' "$recipe" | grep -cE "$CARGO_RE")
+    n_dir=$(printf '%s\n' "$recipe" | grep -E "$CARGO_RE" | grep -c -- "--target-dir $want ")
     if [ "$n_cargo" -eq 2 ] && [ "$n_dir" -eq 2 ]; then
         pass "both cargo test runs use --target-dir $want${1:+ ($*)}"
     else
@@ -76,7 +80,7 @@ check_target_dir "/tmp/slmos-wiring-check/runtime-host-test" BUILD_DIR=/tmp/slmo
 
 # 4. No host cargo test anywhere in runtime-test's recipe falls back to
 #    runtime/target (which the kernel's cargo build shares).
-if "${MK[@]}" -n runtime-test 2>&1 | grep '&& cargo test' | grep -qv -- '--target-dir '; then
+if "${MK[@]}" -n runtime-test 2>&1 | grep -E "$CARGO_RE" | grep -qv -- '--target-dir '; then
     fail "no cargo test in runtime-test without --target-dir"
 else
     pass "no cargo test in runtime-test without --target-dir"
@@ -91,6 +95,15 @@ for feats in "--features slm --" "--features slm,ai_eviction_models --"; do
         fail "runtime-test runs cargo test $feats"
     fi
 done
+
+# 6. Both runs build the test profile at opt-level 1 (unoptimized, the
+#    numeric suites take ~120 s per feature set instead of ~15 s).
+n_opt=$(printf '%s\n' "$recipe" | grep -E "$CARGO_RE" | grep -c 'CARGO_PROFILE_TEST_OPT_LEVEL=1 ')
+if [ "$n_opt" -eq 2 ]; then
+    pass "both cargo test runs build at CARGO_PROFILE_TEST_OPT_LEVEL=1"
+else
+    fail "both cargo test runs build at CARGO_PROFILE_TEST_OPT_LEVEL=1 (found $n_opt)"
+fi
 
 if [ "$fails" -ne 0 ]; then
     echo "$fails check(s) failed"

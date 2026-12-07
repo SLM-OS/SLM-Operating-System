@@ -57,7 +57,7 @@ No separate command: the ARM64 `make test` of step 4 runs `make runtime-test`
 before the QEMU suite (#1365 L5), and a failure there fails step 4. It runs the
 Rust runtime's `#[cfg(test)]` modules on the host via `cargo test`, once with the
 default features and once with `slm,ai_eviction_models`, in their own target dir
-(`build/runtime-host-test`). Read the two `test result: ok.` lines in step 4's
+(`build/runtime-host-test`), built at opt-level 1. Read the two `test result: ok.` lines in step 4's
 output for this row. `make runtime-test` runs them alone.
 These tests catch compile or link rot in test-only code, which the test kernel
 never builds: it went unnoticed for months before #1034.

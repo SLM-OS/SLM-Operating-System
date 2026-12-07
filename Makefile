@@ -1311,8 +1311,14 @@ runtime-rebuild: runtime-clean runtime
 # `make test`. A target dir per BUILD_DIR keeps two `make test` runs
 # in different build dirs independent as well (#1365 L5).
 # `make runtime-clean` removes it with runtime/target.
+#
+# The test profile is built at opt-level 1 (CARGO_PROFILE_TEST_OPT_LEVEL):
+# unoptimized, the numeric suites (sampler, soft GPU, goldens) take about
+# 120 s per feature set; at opt-level 1 about 15 s, for about 10 s more
+# compile on a cold target dir. debug-assertions and overflow-checks stay on
+# (the test profile inherits them from dev; opt-level does not change them).
 RUNTIME_TEST_TARGET_DIR := $(abspath $(BUILD_DIR)/runtime-host-test)
-RUNTIME_TEST_CARGO := cargo test --target x86_64-unknown-linux-gnu --target-dir $(RUNTIME_TEST_TARGET_DIR)
+RUNTIME_TEST_CARGO := CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --target x86_64-unknown-linux-gnu --target-dir $(RUNTIME_TEST_TARGET_DIR)
 
 .PHONY: runtime-test
 runtime-test:
