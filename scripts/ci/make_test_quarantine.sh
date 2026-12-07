@@ -12,18 +12,23 @@
 # unchanged: a second failing test, a timeout or crash with no failure
 # summary, or a quarantined test failing together with another one.
 #
-# Quarantined tests (one test name per entry, each with the issue that owns
-# it; the issue stays open until the test is fixed and removed from here):
-#   test_litmus_patterns_pass   #1230  (QEMU TCG: mp_weak_rows=1; ~3 of 20
-#                                       locally, failed twice in a row on a
-#                                       GitHub runner, so a retry is not enough)
+# Quarantined tests: QUARANTINE below, space-separated `<test>:<issue>`
+# entries; each issue stays open until its test is fixed and removed from
+# here. The list is empty. History:
+#   test_litmus_patterns_pass   #1230  quarantined by #1428 (QEMU TCG:
+#                                       mp_weak_rows > 0 under host load);
+#                                       removed when the MP writer hold made
+#                                       the MP-progress check independent of
+#                                       host vCPU scheduling
 #
-# MAKE (default: make) is overridable so scripts/ci/test_make_test_quarantine.sh
-# can run this against a fake make.
+# MAKE (default: make) and MAKE_TEST_QUARANTINE (default: QUARANTINE) are
+# overridable so scripts/ci/test_make_test_quarantine.sh can run this
+# against a fake make and a test list of its own.
 
 set -u
 
-QUARANTINE="test_litmus_patterns_pass:1230"
+QUARANTINE=""
+QUARANTINE="${MAKE_TEST_QUARANTINE-$QUARANTINE}"
 MAKE="${MAKE:-make}"
 OUT=test-output.txt
 
