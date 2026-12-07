@@ -10,7 +10,13 @@
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-MK=(make --no-print-directory -C "$ROOT" -f "$ROOT/Makefile")
+# Run under a make that was given variables (CI runs
+# `make test NET_SSHD=ON RUNTIME_TEST=OFF`), this script inherits them through
+# MAKEFLAGS and the environment, and every make below would see them: start
+# each one clean so only the arguments a check passes count.
+MK=(env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u MAKEOVERRIDES
+    -u RUNTIME_TEST -u PLATFORM -u BUILD_DIR -u NET_SSHD
+    make --no-print-directory -C "$ROOT" -f "$ROOT/Makefile")
 fails=0
 
 # A real cargo invocation in the dry-run recipe (not the echo lines):
