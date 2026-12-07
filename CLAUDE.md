@@ -154,6 +154,11 @@ make kernel AI_SCHED=ON                        # QEMU ARM64 with AI scheduler
 make test AI_SCHED=ON                          # Run tests with AI scheduler
 make kernel PLATFORM=X86_64 AI_SCHED=ON        # x86-64 with AI scheduler (SSE)
 
+# Lockdep-lite for C spinlocks (#1365, docs/lockdep.md): OFF in production
+# images, ON by default in test kernels (both arches):
+make test LOCKDEP=OFF                          # test kernel without lockdep
+make kernel LOCKDEP=ON                         # production image with lockdep
+
 # Coherency gauntlet switch (#1193, Pi 5 and Jetson only; default ON = current behavior):
 make kernel PLATFORM=RASPI5 SETWAY_INVAL=OFF   # no post-MMU set/way loop on secondaries
 ```

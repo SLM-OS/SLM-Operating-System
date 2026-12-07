@@ -535,6 +535,18 @@ A list link overwritten by something other than the PMM is therefore
 reported at the first suite boundary after the write, which names the
 suite to look in.
 
+### LOCKDEP (Spinlock Discipline Checks)
+
+Test kernels (`make test`, `kernel-test`, both arches) build with
+`LOCKDEP=ON` by default; `make test LOCKDEP=OFF` builds without it, and
+production `make kernel` images leave it off. Each violation prints one
+`LOCKDEP: <check>: ...` line, once per distinct class pair or site, and
+the kernel continues. `test_suite_lockdep` (first suite) seeds one
+violation per check on test-only classes; `test_suite_lockdep_final`
+(last suite) prints `[LOCKDEP] summary: ...` and fails if any report came
+from a class outside the seeded tests. Design and checks:
+`docs/lockdep.md`.
+
 ---
 
 ## Current Test Suites

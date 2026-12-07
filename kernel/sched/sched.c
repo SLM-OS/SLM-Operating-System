@@ -1652,6 +1652,8 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
     /*
      * Lock both queues in CPU ID order to prevent deadlock.
      * If old_cpu < target_cpu, lock old first; otherwise lock target first.
+     * The second rq_lock is the same lockdep class as the first, taken in
+     * that fixed order, so it is marked as a deliberate nesting.
      */
     struct cpu_runqueue *rq_old __attribute__((unused)) = cpu_rq(old_cpu);
     struct cpu_runqueue *rq_new __attribute__((unused)) = cpu_rq(target_cpu);
@@ -1659,11 +1661,11 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
 
     if (old_cpu < target_cpu) {
         flags = rq_lock_irqsave(old_cpu);
-        spin_lock(SPINLOCK_AT(rq_lock, target_cpu));
+        spin_lock_nested(SPINLOCK_AT(rq_lock, target_cpu), 1);
         SWO_RQ_OWN(target_cpu, __LINE__);
     } else {
         flags = rq_lock_irqsave(target_cpu);
-        spin_lock(SPINLOCK_AT(rq_lock, old_cpu));
+        spin_lock_nested(SPINLOCK_AT(rq_lock, old_cpu), 1);
         SWO_RQ_OWN(old_cpu, __LINE__);
     }
 
