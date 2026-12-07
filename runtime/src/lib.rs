@@ -6451,7 +6451,7 @@ pub unsafe extern "C" fn rust_slm_test_script(ids: *const u32, n: usize, looping
     if slm::decoder::test_script_set(slice, looping != 0) { 0 } else { -1 }
 }
 
-/// Test-only (kernel test `test_rtlock_high_waiter_low_holder_same_cpu`,
+/// Test-only (kernel test `test_rtlock_high_waiter_lower_holder_same_cpu`,
 /// #1104): take the test lock class `sync::kernel_test_contended` with
 /// [`sync::RtLock::lock_yielding`], run `cb(arg)` while holding it, release.
 /// Returns how many 1 ms sleeps the acquisition took.

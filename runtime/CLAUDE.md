@@ -225,7 +225,7 @@ let _g = LOCK.lock_yielding();      // task context only: spins, yield()s, then 
 `lock_yielding` yields 16 times (`SLEEP_AFTER_YIELDS`), then sleeps 1 ms
 per attempt: the scheduler is strict priority per CPU, so a waiter that
 only yields starves a lower-priority holder on its CPU
-(`test_rtlock_high_waiter_low_holder_same_cpu`). Called with IRQs masked
+(`test_rtlock_high_waiter_lower_holder_same_cpu`). Called with IRQs masked
 (an ISR, a `spin_lock_irqsave` section) it never yields or sleeps; it
 spins and prints `RTLOCK: class=<name> lock_yielding called with IRQs
 masked: spinning without yielding (#1104)` once per lock, in every
