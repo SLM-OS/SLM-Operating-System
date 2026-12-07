@@ -462,6 +462,66 @@ static void test_net_init_queues_rx_urbs(void)
     TEST_ASSERT_EQUAL_INT(before + 4, mock.bulk_in_submits);
 }
 
+/* #1383: a second net_init (net_shutdown does not cancel RX URBs) must
+ * not resubmit an URB the HCD still holds. Before the fix every init
+ * submitted all four again: on xHCI that queued a second TRB per URB and
+ * leaked the first one's pool entry, and the third init failed. */
+static void test_net_init_again_submits_only_idle_rx_slots(void)
+{
+    reset_all();
+    TEST_ASSERT_EQUAL_INT(0, cdc_ecm_probe_and_register());
+    const struct net_driver *drv = net_get_driver_class(NET_IF_USB);
+
+    int base = mock.bulk_in_submits;
+    TEST_ASSERT_EQUAL_INT(0, drv->init());
+    TEST_ASSERT_EQUAL_INT(base + 4, mock.bulk_in_submits);
+
+    /* All four still in flight: a second and third init submit none. */
+    TEST_ASSERT_EQUAL_INT(0, drv->init());
+    TEST_ASSERT_EQUAL_INT(0, drv->init());
+    TEST_ASSERT_EQUAL_INT(base + 4, mock.bulk_in_submits);
+
+    /* One completes with a frame nobody has read: init leaves it for
+     * recv, which resubmits it after the read. */
+    uint8_t frame[60];
+    memset(frame, 0xA5, sizeof(frame));
+    TEST_ASSERT_NOT_NULL(mock_complete_pending_rx(frame, sizeof(frame)));
+    TEST_ASSERT_EQUAL_INT(0, drv->init());
+    TEST_ASSERT_EQUAL_INT(base + 4, mock.bulk_in_submits);
+    uint8_t out[2048];
+    TEST_ASSERT_EQUAL_INT((int)sizeof(frame), drv->recv(out, sizeof(out)));
+    TEST_ASSERT_EQUAL_INT(base + 5, mock.bulk_in_submits);
+
+    /* One completes with an error: the slot is idle, so init submits
+     * exactly that one. */
+    bool completed = false;
+    for (int i = 0; i < MOCK_MAX_INFLIGHT && !completed; i++) {
+        struct usb_urb *urb = mock.in_flight[i];
+        if (urb == NULL || urb->transfer_type != USB_XFER_BULK ||
+            !(urb->endpoint & USB_DIR_IN)) {
+            continue;
+        }
+        urb->status = USB_URB_STALL;
+        mock.in_flight[i] = NULL;
+        urb->complete(urb);
+        completed = true;
+    }
+    TEST_ASSERT_TRUE(completed);
+    TEST_ASSERT_EQUAL_INT(0, drv->init());
+    TEST_ASSERT_EQUAL_INT(base + 6, mock.bulk_in_submits);
+
+    /* Never more bulk-IN URBs in flight than RX slots. */
+    int in_flight = 0;
+    for (int i = 0; i < MOCK_MAX_INFLIGHT; i++) {
+        struct usb_urb *urb = mock.in_flight[i];
+        if (urb != NULL && urb->transfer_type == USB_XFER_BULK &&
+            (urb->endpoint & USB_DIR_IN)) {
+            in_flight++;
+        }
+    }
+    TEST_ASSERT_EQUAL_INT(4, in_flight);
+}
+
 static void test_net_init_queues_notification_urb(void)
 {
     reset_all();
@@ -1084,6 +1144,7 @@ int test_suite_cdc_ecm(void)
     RUN_TEST(test_probe_binds_and_registers);
     RUN_TEST(test_probe_skips_when_no_device);
     RUN_TEST(test_net_init_queues_rx_urbs);
+    RUN_TEST(test_net_init_again_submits_only_idle_rx_slots);
     RUN_TEST(test_net_init_queues_notification_urb);
     RUN_TEST(test_link_status_tracks_network_connection_notification);
     RUN_TEST(test_link_status_infers_up_from_speed_change);
