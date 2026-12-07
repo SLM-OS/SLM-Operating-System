@@ -2100,6 +2100,18 @@ void net_pump_task_entry(void *arg)
     }
 }
 
+int net_get_static_fallback_if(int idx, uint32_t *ip_addr) {
+    struct net_if_slot *s = slot_at(idx);
+    if (s == NULL || ip_addr == NULL) {
+        return NET_E_INVAL;
+    }
+    if (!net_initialized || !s->attached) {
+        return NET_E_NOT_INIT;
+    }
+    *ip_addr = s->static_ip_fallback;
+    return 0;
+}
+
 int net_get_info_if(int idx, struct net_info *info) {
     struct net_if_slot *s = slot_at(idx);
     if (!info || s == NULL) {
@@ -2162,6 +2174,17 @@ int net_set_static_ip_if(int idx, uint32_t ip_addr, uint32_t netmask, uint32_t g
     s->dhcp_fallback_done = false;
     s->dhcp_retry_on_carrier = false;
     s->static_configured = ip_addr != 0;
+    /* A configured static address is what a later DHCP timeout falls
+     * back to (#1385). Before, the fallback stayed at the attach-time
+     * placeholder: 10.0.2.15 for the first interface (so QEMU passed),
+     * 0.0.0.0 for any other, so on jetson-nano-2 a DHCP timeout on usb0
+     * after `ifconfig usb0 <addr>` dropped the address. Clearing the
+     * address (0) keeps the placeholder. */
+    if (ip_addr != 0) {
+        s->static_ip_fallback = ip_addr;
+        s->static_nm_fallback = netmask;
+        s->static_gw_fallback = gateway;
+    }
 
     ip4_addr_t ip, nm, gw;
     ip.addr = ip_addr;
