@@ -279,6 +279,7 @@ struct task *task_alloc(const char *name, uint8_t priority)
      * slot whose previous owner was an EL0 task. */
     task->is_user = 0;
     task->entry_masked = 0;
+    task->flags = 0;    /* slot may be reused: no stale WAKEUP_PENDING (#1104) */
     task->user_entry = NULL;
     task->user_l1_pa = 0;
     task->user_stack_top = 0;
@@ -432,6 +433,7 @@ struct task *task_create_with_priority(const char *name, task_entry_t entry,
      * guards against stale-slot reuse. */
     task->is_user = 0;
     task->entry_masked = 0;
+    task->flags = 0;    /* slot may be reused: no stale WAKEUP_PENDING (#1104) */
     task->user_entry = NULL;
     task->user_l1_pa = 0;
     task->user_stack_top = 0;
@@ -916,6 +918,7 @@ static int task_destroy_impl(struct task *task, bool check_gen,
     task->cleanup_arg = NULL;
     task->is_user = 0;
     task->entry_masked = 0;
+    task->flags = 0;    /* slot may be reused: no stale WAKEUP_PENDING (#1104) */
     task->user_entry = NULL;
     task->user_l1_pa = 0;
     task->user_stack_top = 0;

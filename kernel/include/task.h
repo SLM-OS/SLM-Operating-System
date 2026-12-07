@@ -222,8 +222,12 @@ struct task {
      * pointer comparison. Pattern ported from Linux's PF_IDLE
      * (`include/linux/sched.h:PF_IDLE`).
      *
-     * Flag bits are ORed in; never cleared. Adding a new bit is
-     * additive and won't affect existing callers. */
+     * Permanent bits are ORed in and never cleared; transient bits
+     * follow the lifecycles in the TASK_FLAG_* comment above. The whole
+     * byte is zeroed when a slot is allocated or destroyed, so a task
+     * never inherits its slot's previous owner's bits (#1104: a stale
+     * WAKEUP_PENDING made a new task's first task_sleep_ms return at
+     * once). */
     uint8_t flags;                      /* TASK_FLAG_* bits */
     /* 1: task_entry_trampoline left this task's IRQs masked by design
      * (task_entry_unmasks_irq() false on the CPU it started on). Written

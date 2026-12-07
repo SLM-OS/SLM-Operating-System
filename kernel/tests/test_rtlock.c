@@ -361,6 +361,60 @@ static void test_rtlock_backoff_sleep_keeps_early_wake(void)
     TEST_ASSERT_FALSE_MESSAGE(woken, "TASK_FLAG_SLEEP_WOKEN left set");
 }
 
+/* ---------- a reused task slot starts with no flags --------------------- */
+
+/*
+ * A task that exits with a wake pending (the lock_yielding waiter above
+ * does) must not hand TASK_FLAG_WAKEUP_PENDING to the next task created in
+ * its slot: that task's first task_sleep_ms would return at once. Seen as
+ * test_task_sleep_ms_multiple_sleepers_wake_in_order failing (the 80 ms
+ * sleeper finished first) before task creation cleared `flags`.
+ */
+static volatile int fr_done;
+static volatile int fr_pending_at_exit;
+
+static void fr_entry(void *arg)
+{
+    (void)arg;
+    struct task *self = task_current();
+    task_sleep_wake(self);  /* not asleep: leaves the pending flag set */
+    fr_pending_at_exit = (self->flags & TASK_FLAG_WAKEUP_PENDING) != 0;
+    fr_done = 1;
+    task_exit();
+}
+
+static void test_rtlock_reused_slot_has_no_stale_flags(void)
+{
+    struct task *self = task_current();
+    TEST_ASSERT_NOT_NULL(self);
+    fr_done = 0;
+    fr_pending_at_exit = 0;
+    struct task *a = task_create_with_priority("rtlock-stale", fr_entry, NULL, self->priority);
+    TEST_ASSERT_NOT_NULL(a);
+    task_set_affinity(a, cpu_id());
+    scheduler_add_task_to_cpu(a, cpu_id());
+    bool done = rl_wait(&fr_done);
+    for (uint32_t i = 0; i < RL_WAIT_MS && a->state != TASK_TERMINATED; i++) {
+        task_sleep_ms(1);
+    }
+    if (a->state != TASK_TERMINATED) {
+        scheduler_terminate_task(a);
+    }
+    task_destroy(a);  /* or the reaper already has (#1213 gen guard) */
+
+    /* First-free slot allocation: the slot just freed comes back. */
+    struct task *b = task_create_with_priority("rtlock-fresh", fr_entry, NULL, self->priority);
+    TEST_ASSERT_NOT_NULL(b);
+    uint8_t flags = b->flags;
+    bool same = (a == b);
+    task_destroy(b);
+
+    TEST_ASSERT_TRUE(done);
+    TEST_ASSERT_TRUE_MESSAGE(fr_pending_at_exit, "the exiting task did not leave a pending wake");
+    TEST_ASSERT_TRUE_MESSAGE(same, "task slot not reused: the flags check proves nothing");
+    TEST_ASSERT_TRUE_MESSAGE(flags == 0, "a new task inherited its slot's flags");
+}
+
 int test_suite_rtlock(void)
 {
     UNITY_BEGIN();
@@ -369,5 +423,6 @@ int test_suite_rtlock(void)
     RUN_TEST(test_rtlock_backoff_sleep_keeps_pending_wake);
     RUN_TEST(test_rtlock_backoff_sleep_keeps_early_wake);
     RUN_TEST(test_rtlock_task_runs_masked_predicate);
+    RUN_TEST(test_rtlock_reused_slot_has_no_stale_flags);
     return UNITY_END();
 }

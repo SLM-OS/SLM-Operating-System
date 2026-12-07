@@ -263,6 +263,10 @@ when the task runs again. Kernel tests
 `test_rtlock_backoff_sleep_keeps_pending_wake`,
 `test_rtlock_backoff_sleep_keeps_early_wake` and the pending-wake check in
 `test_rtlock_high_waiter_lower_holder_same_cpu` (through `lock_yielding`).
+A task that exits with a wake still pending does not pass it on: task
+creation and `task_destroy` zero `flags`
+(`test_rtlock_reused_slot_has_no_stale_flags`; before that, the next task
+in the slot had its first `task_sleep_ms` return at once).
 
 The guard (`RtGuard`) releases the lock on drop (and restores IRQs for
 `lock_irqsave`), so `?` early returns cannot leak it. Panics compile to
