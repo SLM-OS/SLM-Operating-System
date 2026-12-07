@@ -1,0 +1,4 @@
+Startup finished in 2.775s (kernel) + 9.628s (userspace) = 12.403s 
+Startup finished in 2.781s (kernel) + 9.568s (userspace) = 12.349s 
+Startup finished in 2.779s (kernel) + 10.440s (userspace) = 13.220s 
+Startup finished in 2.592s (kernel) + 9.775s (userspace) = 12.368s 

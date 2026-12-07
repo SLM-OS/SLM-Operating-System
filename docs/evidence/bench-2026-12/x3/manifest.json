@@ -1,0 +1,18 @@
+{
+ "board": "build-host",
+ "clocks": "n/a",
+ "command": "scripts/bench/policy_bytes.py; nm -S of the five images",
+ "date_utc": "2026-12-06",
+ "files": {
+  "nm-images.txt": {
+   "bytes": 4928,
+   "sha256": "b5781f24b29f9559626162a707e7658b78dc2cd62f83ac2e8867404e2f146b5e"
+  },
+  "policy_bytes.txt": {
+   "bytes": 902,
+   "sha256": "0111d9d941173831d8e2fdafe6710b5109b1f6e4d9aefff7a21f46d5223adc87"
+  }
+ },
+ "os": "n/a",
+ "power_mode": "n/a"
+}

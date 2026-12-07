@@ -1,0 +1,26 @@
+===== 2026-12-07T08:15:20Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261207072943, sha 602a5e55-dirty)
+staged image:   none
+active kernel:  kernel_2712.img (8431600 bytes)
+slmos> 
+===== end (166 B, 0.1 s, prompt)
+===== 2026-12-07T08:15:20Z cmd: ifconfig
+ifconfig
+eth0: flags=UP,DHCP(bound),DEFAULT
+     ether 2c:cf:67:ca:a0:b5
+     inet 192.168.4.97  netmask 255.255.255.0
+     gateway 192.168.4.1
+slmos> 
+===== end (156 B, 0.0 s, prompt)
+===== 2026-12-07T08:15:20Z cmd: iperf3 -s
+iperf3 -s
+iperf3: listening on port 5201
+slmos> 
+===== end (50 B, 0.0 s, prompt)
+===== 2026-12-07T08:15:20Z cmd: iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+===== end (101 B, 0.0 s, prompt)
