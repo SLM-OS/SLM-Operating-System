@@ -103,8 +103,8 @@ Behavior:
   adjustable via `net_set_dhcp_timeout_ms()`), the system stops DHCP
   and falls back to the interface's static configuration: the last
   non-zero address set with `net_set_static_ip_if()` (`ifconfig <if>
-  <addr>`), else the attach-time placeholder in the table under
-  "Interfaces" (#1385; before, a set address was not kept as the
+  <addr>`), else the attach-time placeholder in the interface table
+  (eth0/usb0, below) (#1385; before, a set address was not kept as the
   fallback, so usb0 fell back to 0.0.0.0). `net_get_static_fallback_if()`
   reads it.
 - Status: `struct net_info.dhcp_status` reports DISABLED, PENDING,
