@@ -93,6 +93,10 @@ enum coh_inject {
     COH_INJECT_P6_SUM_OFFSET,       /* P6 sum starts at 1 */
     COH_INJECT_MP_STALE_FLAG,       /* P1/P2/S1: flag and data preloaded with another
                                      * row's final values, writer silent */
+    COH_INJECT_MP_LATE_READER,      /* P1/P2/S1: the reader starts COH_LATE_READER_MS
+                                     * after the start barrier (a descheduled vCPU, #1230) */
+    COH_INJECT_MP_BLIND_READER,     /* P1/P2/S1: the reader waits for the final value
+                                     * and never observes the row in progress */
     COH_INJECT_COUNT
 };
 
@@ -104,7 +108,13 @@ struct coh_run_opts {
     uint64_t p4_target;             /* P4 straddle target; 0 means coherency_p4_target(scale) */
     bool row_timing;                /* #1204: a ROWT line per row (pattern, cpus,
                                      * same/cross cluster, us); false by default */
+    bool mp_no_hold;                /* self-test only: P1/P2/S1 writers store all n
+                                     * values back to back, without the #1230 hold */
 };
+
+/* COH_INJECT_MP_LATE_READER: how long the reader stays away after the
+ * start barrier. Longer than a whole MP row at the injection scale. */
+#define COH_LATE_READER_MS      20u
 
 enum coh_neg_control {
     COH_NEG_NONSHARE = 0,   /* (a) reader on a Normal WB Non-shareable alias */

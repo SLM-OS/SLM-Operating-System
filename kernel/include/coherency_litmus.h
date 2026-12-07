@@ -126,6 +126,8 @@ struct coh_vars {
     struct coh_line abort;      /* non-zero once any role timed out */
     struct coh_line p4_done;    /* P4: writer finished (STLR) */
     struct coh_line strad[MAX_CPUS];    /* P4: straddles per reader (role - 1) */
+    struct coh_line mp_seen;    /* P1/P2/S1 hold (#1230): the reader's row tag once it
+                                 * has observed the row in progress */
 };
 
 /* ------------------------------------------------------------------------
@@ -373,14 +375,83 @@ enum coh_mp_kind {
     COH_MP_NONE = 2,        /* S1: no barriers (relaxed outcome allowed) */
 };
 
-/* Writer for i = 1..n stores data = flag = coh_tagged(@tag, i). */
-static inline void coh_mp_writer(enum coh_mp_kind kind, volatile uint64_t *data,
-                                 volatile uint64_t *flag, uint64_t tag, uint64_t n,
-                                 const struct coh_env *env)
+/*
+ * MP hold (#1230). The writer stores index n - 1, then, before the final
+ * store of index n, waits until the reader has published the row tag in
+ * @seen, which the reader does at its first observation of the row in
+ * progress (own tag, index below n). A reader that was racing the writer
+ * has published long before, so the writer does not wait at all. A reader
+ * that was not running during the stores (on QEMU TCG a vCPU thread the
+ * host has descheduled for longer than the whole row) gets to observe
+ * index n - 1 instead of only the final value.
+ *
+ * The wait is bounded by half the no-progress budget and gives up without
+ * counting anything (half, so that a reader still spinning on an
+ * unchanged flag sees index n before its own no-progress timeout): the writer then stores index n as before, and a
+ * reader that never observed the row in progress still reports
+ * observed=0, so its row is weak and fails exactly as without the hold.
+ * The forbidden-outcome checks do not change: every store the writer
+ * makes and every observation the reader judges is the same as before;
+ * the hold only adds time between the last two stores.
+ *
+ * Returns false if another role raised the abort flag.
+ */
+static inline bool coh_mp_hold(const volatile uint64_t *seen, uint64_t tag,
+                               const struct coh_env *env)
 {
+    uint64_t start = coh_cntpct();
+    uint32_t spins = 0;
+    while (coh_ld(seen) != tag) {
+        if (++spins < COH_CHECK_SPINS) {
+            continue;
+        }
+        spins = 0;
+        if (coh_ld(env->abort) != 0) {
+            return false;
+        }
+        if (coh_cntpct() - start > env->timeout_ticks / 2u) {
+            break;                  /* give up; the row judges observed as before */
+        }
+    }
+    return true;
+}
+
+/* One writer step: data = flag = coh_tagged(@tag, @i) in the shape of @kind. */
+static inline void coh_mp_write_once(enum coh_mp_kind kind, volatile uint64_t *data,
+                                     volatile uint64_t *flag, uint64_t tag, uint64_t i)
+{
+    uint64_t v = coh_tagged(tag, i);
     switch (kind) {
     case COH_MP_REL_ACQ:
-        for (uint64_t i = 1; i <= n; i++) {
+        coh_st(data, v);
+        coh_stlr(flag, v);
+        break;
+    case COH_MP_DMB:
+        coh_st(data, v);
+        coh_dmb_ishst();
+        coh_st(flag, v);
+        break;
+    default:
+        coh_st(data, v);
+        coh_st(flag, v);
+        break;
+    }
+}
+
+/*
+ * Writer for i = 1..n stores data = flag = coh_tagged(@tag, i). With
+ * @seen non-NULL and n >= 2 the loop stops at index n - 1 and the store
+ * of index n follows the hold (coh_mp_hold); NULL keeps all n stores back
+ * to back. The loops are the revision 3 loops; only their bound moved.
+ */
+static inline void coh_mp_writer(enum coh_mp_kind kind, volatile uint64_t *data,
+                                 volatile uint64_t *flag, uint64_t tag, uint64_t n,
+                                 const volatile uint64_t *seen, const struct coh_env *env)
+{
+    uint64_t last = (seen != NULL && n >= 2) ? n - 1 : n;
+    switch (kind) {
+    case COH_MP_REL_ACQ:
+        for (uint64_t i = 1; i <= last; i++) {
             uint64_t v = coh_tagged(tag, i);
             coh_st(data, v);
             coh_stlr(flag, v);
@@ -390,7 +461,7 @@ static inline void coh_mp_writer(enum coh_mp_kind kind, volatile uint64_t *data,
         }
         break;
     case COH_MP_DMB:
-        for (uint64_t i = 1; i <= n; i++) {
+        for (uint64_t i = 1; i <= last; i++) {
             uint64_t v = coh_tagged(tag, i);
             coh_st(data, v);
             coh_dmb_ishst();
@@ -401,7 +472,7 @@ static inline void coh_mp_writer(enum coh_mp_kind kind, volatile uint64_t *data,
         }
         break;
     case COH_MP_NONE:
-        for (uint64_t i = 1; i <= n; i++) {
+        for (uint64_t i = 1; i <= last; i++) {
             uint64_t v = coh_tagged(tag, i);
             coh_st(data, v);
             coh_st(flag, v);
@@ -411,6 +482,10 @@ static inline void coh_mp_writer(enum coh_mp_kind kind, volatile uint64_t *data,
         }
         break;
     }
+    if (last == n || !coh_mp_hold(seen, tag, env)) {
+        return;
+    }
+    coh_mp_write_once(kind, data, flag, tag, n);
 }
 
 /* One reader observation in the shape of @kind: f = flag, then d = data. */
@@ -474,10 +549,13 @@ static inline uint32_t coh_mp_check(uint64_t tag, uint64_t n, uint64_t f, uint64
 
 /* Reads until the flag holds this row's index n; counts forbidden
  * observations and, in res->observed, observations of the row in
- * progress. A flag that never shows the row's tag is a timeout. */
+ * progress. A flag that never shows the row's tag is a timeout. With
+ * @seen non-NULL, the first observation of the row in progress stores
+ * @tag there, releasing the writer's hold (coh_mp_hold). */
 static inline void coh_mp_reader(enum coh_mp_kind kind, const volatile uint64_t *data,
                                  const volatile uint64_t *flag, uint64_t tag, uint64_t n,
-                                 const struct coh_env *env, struct coh_result *res)
+                                 volatile uint64_t *seen, const struct coh_env *env,
+                                 struct coh_result *res)
 {
     uint64_t f;
     uint64_t d;
@@ -487,6 +565,10 @@ static inline void coh_mp_reader(enum coh_mp_kind kind, const volatile uint64_t 
     coh_wait_init(&w, f);
     for (;;) {
         res->forbidden += coh_mp_check(tag, n, f, d, &st);
+        if (seen != NULL && st.observed == 1) {
+            coh_st(seen, tag);
+            seen = NULL;            /* once per row */
+        }
         if (st.done) {
             break;
         }
