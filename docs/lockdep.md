@@ -116,7 +116,20 @@ failure. See the comment at `spin_trylock` in `spinlock.h`.
 
 ## Cost
 
-Measured in the QEMU suites (component L2 round evidence): the `make test`
-wall-clock delta with lockdep on is stated in the gauntlet record. Lockdep
-state is about 400 KB of BSS (class table, edge matrix, edge records,
-per-CPU and per-task stacks).
+QEMU suite time (from `Running kernel tests...` to the end of `make test`),
+three alternating ON/OFF pairs per arch on a shared host with load average
+6 to 10 (December 2026, #1365 L2):
+
+| Arch | LOCKDEP=ON (s) | LOCKDEP=OFF (s) | Mean ON - OFF |
+|------|----------------|-----------------|---------------|
+| ARM64 | 108.8, 120.2 (timeout), 110.9 | 107.0, 107.5, 103.4 | +7.4 s (the timed-out run is cut at 120 s) |
+| x86-64 | 64.1, 62.2, 64.2 | 63.6, 61.7, 62.9 | +0.8 s |
+
+The ARM64 suite already runs within about 10 to 17 s of the 120 s
+`TEST_TIMEOUT` on a loaded host with lockdep off, so the extra seconds
+matter there: #1446.
+
+Memory with lockdep on: about 370 KiB of BSS in `lockdep.c` (class table,
+edge matrix and edge records, reported list, per-CPU and per-task stacks),
+and `spinlock_t` grows from 4 to 24 bytes (owner token and two key
+pointers). None of it exists with `LOCKDEP=OFF`.
