@@ -685,6 +685,7 @@ static bool rtl8169_drv_link_status(void)
 }
 
 static const struct net_driver rtl8169_driver = {
+    .tx_depth    = RTL_TX_RING_SIZE,
     .name        = "rtl8168",
     .iface       = NET_IF_ETH,     /* "eth0" */
     /* TX: the NIC fills the IPv4 header and TCP/UDP checksums. RX: the

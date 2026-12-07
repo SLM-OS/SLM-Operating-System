@@ -765,6 +765,7 @@ static bool cdc_ecm_net_link_status(void)
 }
 
 static const struct net_driver cdc_ecm_driver = {
+    .tx_depth    = CDC_ECM_TX_SLOTS,
     .name        = "usb-cdc-ecm",
     .init        = cdc_ecm_net_init,
     .send        = cdc_ecm_net_send,

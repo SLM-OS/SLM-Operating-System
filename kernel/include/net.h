@@ -234,8 +234,9 @@ int net_enable_dhcp(void);
  * Override the DHCP bind timeout at runtime.
  *
  * Primarily for tests that want to exercise the auto-DHCP fallback
- * path without waiting the full default (10 s). Passing 0 restores
- * the compile-time default (NET_DHCP_TIMEOUT_DEFAULT_MS).
+ * path without waiting the full default (10 s). 0 is taken as is: the
+ * next check falls back at once (tests use it for that). Restore the
+ * value net_get_dhcp_timeout_ms() returned before.
  *
  * @param ms  New timeout in milliseconds
  */
@@ -328,6 +329,10 @@ int net_primary_iface(void);
 /* Per-interface forms of the calls above. NET_E_INVAL for a bad index,
  * NET_E_NOT_INIT when that interface is not attached. */
 int net_get_info_if(int idx, struct net_info *info);
+/* The address a DHCP timeout on interface `idx` falls back to: the last
+ * non-zero net_set_static_ip_if() address, else the attach-time
+ * placeholder (10.0.2.15 for the first interface, 0.0.0.0 otherwise). */
+int net_get_static_fallback_if(int idx, uint32_t *ip_addr);
 int net_set_static_ip_if(int idx, uint32_t ip_addr, uint32_t netmask,
                          uint32_t gateway);
 int net_enable_dhcp_if(int idx);

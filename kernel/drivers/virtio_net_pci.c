@@ -1111,6 +1111,7 @@ void virtio_net_pci_test_trigger_watchdog(void) {
 /* -------------------------------------------------------------------------- */
 
 static const struct net_driver virtio_net_pci_driver = {
+    .tx_depth    = TX_BUFFER_COUNT,
     .name        = "virtio-net-pci",
     .init        = virtio_net_pci_init,
     .send        = virtio_net_pci_send,
