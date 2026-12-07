@@ -990,7 +990,11 @@ static void test_inject_mp_late_reader_without_hold_is_weak(void)
 }
 
 /* The same late readers with the hold (the default): every writer waits at
- * index n - 1, every reader observes the row in progress, the run passes. */
+ * index n - 1, every reader observes the row in progress, the run passes.
+ * P1 only, like the run above (each row costs COH_LATE_READER_MS, and the
+ * suite runs close to TEST_TIMEOUT, #1446): the hold is the same code after
+ * all three store loops, test_mp_writer_hold covers each kind, and
+ * test_litmus_patterns_pass runs P1, P2 and S1 with the hold. */
 static void test_inject_mp_late_reader_with_hold_passes(void)
 {
     if (cpu_count < 2) {
@@ -1000,15 +1004,15 @@ static void test_inject_mp_late_reader_with_hold_passes(void)
     uint32_t pairs = cpu_count * (cpu_count - 1);
     struct coh_run_opts opts = {
         .scale = TEST_COH_INJECT_SCALE,
-        .patterns = COH_PAT_BIT(COH_P1) | COH_PAT_BIT(COH_P2) | COH_PAT_BIT(COH_S1),
+        .patterns = COH_PAT_BIT(COH_P1),
         .inject = COH_INJECT_MP_LATE_READER,
     };
     cap_reset();
     int rc = coherency_litmus_run_opts(&opts, cap_out, &sum);
     TEST_ASSERT_EQUAL_INT(0, rc);
-    TEST_ASSERT_EQUAL_UINT32(3u * pairs, sum.rows);
+    TEST_ASSERT_EQUAL_UINT32(pairs, sum.rows);
     TEST_ASSERT_EQUAL_UINT32(0, sum.mp_weak_rows);
-    TEST_ASSERT_EQUAL_UINT32(3u * pairs, cap.mp_rows);
+    TEST_ASSERT_EQUAL_UINT32(pairs, cap.mp_rows);
     for (int p = COH_P1; p <= COH_P6; p++) {
         TEST_ASSERT_MESSAGE(sum.forbidden[p] == 0, coherency_pattern_name(p));
         TEST_ASSERT_MESSAGE(sum.timeouts[p] == 0, coherency_pattern_name(p));
