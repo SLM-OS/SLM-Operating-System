@@ -182,8 +182,40 @@ static inline void spin_lock(spinlock_t *lock)
 }
 
 /*
+ * Boot-test kernels only (#1367): spin_trylock() on the lock at
+ * spin_trylock_test_lock executes CLREX between its LDAXR and STXR on
+ * the next spin_trylock_test_clrex attempts, which makes those STXRs
+ * fail exactly as an exception return between the pair does. Defined in
+ * kernel/tests/test_percpu_layout.c; production images have no hook.
+ */
+#if defined(ENABLE_BOOT_TESTS) && !defined(PLATFORM_X86_64) && !defined(SPINLOCK_SKIP_LOCKING)
+extern spinlock_t *volatile spin_trylock_test_lock;
+extern volatile uint32_t spin_trylock_test_clrex;
+#endif
+
+/*
  * Try to acquire a spinlock without blocking.
- * Returns: 1 if lock acquired, 0 if lock was already held.
+ * Returns: 1 if lock acquired, 0 if the lock was seen held.
+ *
+ * Contract: strong (#1367). A 0 return means the lock word was observed
+ * non-zero; spin_trylock never fails on a free lock. The owner chose
+ * strong over "may fail spuriously" because every caller reads 0 as
+ * "someone holds it": slm_gpu_try_run_with_input counts it as dispatch
+ * contention and falls back to the CPU path, pmm_verify_tick skips its
+ * walk, smp.c's boot self-test and the trylock tests assert that a free
+ * lock is taken, and the kprintf/SWO_DIAG loops only retry. No caller
+ * wants a spurious failure, and a weak contract would put a retry loop
+ * in each of them.
+ *
+ * ARM64: a store-exclusive can fail without another CPU taking the lock
+ * (the local monitor is cleared by an exception return, e.g. a timer
+ * IRQ landing between LDAXR and STXR, or by CLREX; on QEMU TCG by other
+ * events too). The loop below therefore retries the LDAXR/STXR pair
+ * while the loaded value is 0 and only the STXR failed; it returns 0
+ * only when LDAXR loads a non-zero word. The retry ends as soon as
+ * another CPU takes the lock (the reload sees it held).
+ * x86-64: XCHG has no spurious failure, so it is already strong.
+ * Regression test: test_spin_trylock_strong_under_stxr_failure.
  */
 static inline int spin_trylock(spinlock_t *lock)
 {
@@ -202,19 +234,43 @@ static inline int spin_trylock(spinlock_t *lock)
 
     uint32_t tmp, result;
 
+#if defined(ENABLE_BOOT_TESTS)
+    uint32_t inject = (lock == spin_trylock_test_lock) ? spin_trylock_test_clrex : 0;
+
     __asm__ volatile(
-        "   ldaxr   %w0, [%2]\n"
-        "   cbnz    %w0, 1f\n"
-        "   stxr    %w0, %w3, [%2]\n"
-        "   cbnz    %w0, 1f\n"
+        "1: ldaxr   %w0, [%3]\n"
+        "   cbnz    %w0, 3f\n"         /* held: fail */
+        "   cbz     %w2, 2f\n"         /* test hook: force an STXR failure */
+        "   sub     %w2, %w2, #1\n"
+        "   clrex\n"
+        "2: stxr    %w0, %w4, [%3]\n"
+        "   cbnz    %w0, 1b\n"         /* free, only the STXR failed: retry */
         "   mov     %w1, #1\n"
-        "   b       2f\n"
-        "1: mov     %w1, #0\n"
-        "2:\n"
+        "   b       4f\n"
+        "3: mov     %w1, #0\n"
+        "4:\n"
+        : "=&r"(tmp), "=&r"(result), "+r"(inject)
+        : "r"(&lock->lock), "r"(1)
+        : "memory"
+    );
+    if (lock == spin_trylock_test_lock) {
+        spin_trylock_test_clrex = inject;
+    }
+#else
+    __asm__ volatile(
+        "1: ldaxr   %w0, [%2]\n"
+        "   cbnz    %w0, 2f\n"         /* held: fail */
+        "   stxr    %w0, %w3, [%2]\n"
+        "   cbnz    %w0, 1b\n"         /* free, only the STXR failed: retry */
+        "   mov     %w1, #1\n"
+        "   b       3f\n"
+        "2: mov     %w1, #0\n"
+        "3:\n"
         : "=&r"(tmp), "=&r"(result)
         : "r"(&lock->lock), "r"(1)
         : "memory"
     );
+#endif
 
     return result;
 #endif
