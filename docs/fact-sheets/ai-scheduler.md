@@ -24,7 +24,7 @@ runtime-selectable via `sched_set_policy(name)` — see #848 for the
 | GPU backend (`ai_mlp` on Ampere) | — | — | ✅ shipped — `slm_gpu_run_sched_inference` runs the MLP on GA10B; toggled via `gpu use sched on/off`; rate-limited under bursts (#651/#653); built-in weights only, so an active runtime model stays on the CPU (#1113) | — |
 | FFI path to runtime | extern-C from `ops.rs` | Same | Same | Same |
 | Forward-pass file | `kernel/sched/ai/ai_inference.c` | Same | Same | Same |
-| Decision trigger | Every `scheduler_tick()` | Hardware tick (default `SECONDARY_PREEMPT=ON`) / synthesized at yield (`SECONDARY_PREEMPT=OFF`) | Hardware tick (default `JETSON_HW_TICK=ON`) / synthesized at yield (`JETSON_HW_TICK=OFF`) | Every tick |
+| Decision trigger | Every `scheduler_tick()` | Hardware tick (default `SECONDARY_PREEMPT=ON`) / synthesized at yield (`SECONDARY_PREEMPT=OFF COOP_PREEMPT=ON PI5_COOP_PREEMPT=ON`) | Hardware tick (default `JETSON_HW_TICK=ON`) / synthesized at yield (`JETSON_HW_TICK=OFF`) | Every tick |
 | Inference latency target | <50 μs on Cortex-A76 | Same | Same (A78AE) | <50 μs on Skylake |
 | Build gate | `AI_SCHED=ON` → `ENABLE_AI_SCHEDULER=ON` (default OFF) | Same (default ON) | Same (default ON) | Same (default OFF) |
 | Observability | `sched stats`, AI-policy counter | Same | Same | Same |

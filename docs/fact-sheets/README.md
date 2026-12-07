@@ -35,7 +35,7 @@ that was attempted but blocked.
 | Boot to shell | ✅ | ✅ | ✅ | ✅ | [boot.md](boot.md) |
 | SMP | ✅ 4 cores | ✅ 4 cores | ✅ 6 cores | ✅ 8 cores | [smp.md](smp.md) |
 | Memory management | ✅ | ✅ | ✅ | ✅ | [memory.md](memory.md) |
-| Preemptive multitasking | ✅ HW | ✅ HW (default `SECONDARY_PREEMPT=ON`) / 🟡 cooperative (`SECONDARY_PREEMPT=OFF`) | ✅ HW (default `JETSON_HW_TICK=ON`) / 🟡 cooperative (`JETSON_HW_TICK=OFF`) | ✅ HW | [preemption.md](preemption.md) |
+| Preemptive multitasking | ✅ HW | ✅ HW (default `SECONDARY_PREEMPT=ON`) / 🟡 cooperative (`SECONDARY_PREEMPT=OFF COOP_PREEMPT=ON PI5_COOP_PREEMPT=ON`) | ✅ HW (default `JETSON_HW_TICK=ON`) / 🟡 cooperative (`JETSON_HW_TICK=OFF`) | ✅ HW | [preemption.md](preemption.md) |
 | Networking | ✅ DHCP + ping | ✅ DHCP + ping | ✅ DHCP + ping (RJ45 RTL8168 + USB CDC-ECM) | ✅ DHCP + ping | [networking.md](networking.md) |
 | GPU / accelerator inference | — | ❌ Hailo-8L NPU blocked at boundary IN ch=2 (#682) — documented limitation, see [hailo-inference-wedge.md](../hailo-inference-wedge.md) | ✅ GA10B HMMA + dispatcher | 🟡 SEC2 priv-lockdown blocks dispatch (#185) | [gpu-inference.md](gpu-inference.md) |
 | Storage / filesystem | ✅ RAM disk + LittleFS | ✅ | ✅ | ✅ | [storage.md](storage.md) |

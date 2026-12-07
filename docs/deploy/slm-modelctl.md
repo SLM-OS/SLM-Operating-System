@@ -132,7 +132,11 @@ python3 scripts/tools/slm-modelctl.py \
 - `slm-put.py` now auto-caps chunk sizes to stay under the shell line
   limit while still allowing larger requested chunk sizes.
 - `--tryboot` is intended for dual-boot Pi maintenance workflows such as
-  `pi-5-2`; it uses `labctl ssh` to reach the board's Pi OS. Agents log in with SSH keys from the lab host; passwords are held by the owner and aren't stored in the repo.
+  `pi-5-2`; it uses `labctl ssh` to reach the board's Pi OS and sends the
+  reboot only after answering a password prompt itself, so it fails with
+  "failed to authenticate" when the login uses a key (no prompt) or the
+  password has changed; the script needs a fix before it fits the key-login
+  rule (`scripts/tools/slm-modelctl.py`, `tryboot_to_slmos`). Agents log in with SSH keys from the lab host; passwords are held by the owner and aren't stored in the repo.
 - With `--transport serial`, `slm-modelctl.py` now sequences shell
   access and uploads instead of trying to hold two serial-console
   sessions at once.
