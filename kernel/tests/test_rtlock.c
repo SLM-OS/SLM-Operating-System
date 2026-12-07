@@ -18,10 +18,11 @@
  *     NORMAL task holds on the same CPU is picked again after every yield, so
  *     the holder only runs once the waiter sleeps (sync.rs,
  *     SLEEP_AFTER_YIELDS). All three tasks (harness NORMAL, holder NORMAL,
- *     waiter HIGH) are pinned to CPU 0. The holder is NORMAL, not LOW: by
- *     the time this suite runs, earlier suites have left NORMAL tasks on
- *     CPU 0 (components, monitors), and they starve a LOW holder whatever
- *     the lock does (a LOW holder never ran in 3 s in the first run).
+ *     waiter HIGH) are pinned to CPU 0. The suite runs right after the
+ *     pi_mutex suite (test_harness.c), which uses the same pinned-task
+ *     pattern. Run after the Rust FFI tests instead, the holder (LOW, then
+ *     NORMAL) never ran within 3 s, with no lock contended yet; the cause
+ *     is tracked in #1451.
  */
 
 #include "unity.h"
