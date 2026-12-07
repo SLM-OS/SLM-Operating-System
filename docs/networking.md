@@ -153,6 +153,33 @@ Network: UP
 
 One `Interface:` block per attached interface (eth0, usb0).
 
+`net restart` runs `net_shutdown()` then `net_init()`. Every listening
+service is released by its own owner and comes back on the same port
+after the re-init (#1415):
+
+```
+[INFO] net: telnetd listening again on port 2323
+[INFO] net: iperf3d listening again on port 5201
+[INFO] net: sshd listening again on port 2222
+```
+
+The owners are the rows of `net_listen_services[]` in
+`kernel/net/lwip_slm.c`: telnetd, telemetryd, iperf3d, bulk (released, not
+restored: a transfer re-arms it) and sshd (NET_SSHD builds). `net_shutdown`
+records which of them were running and on which port, calls each row's
+release function, and aborts the active and TIME-WAIT connections; `net_init`
+then restarts the recorded ones. A listening pcb that no row owns is left open
+with a `listen pcb on port N has no owner row` warning
+(`net_shutdown_unowned_listeners()` counts them): only the code that holds a
+pcb may free it. A new listening service adds a row.
+
+Before #1415 `net_shutdown` closed every listening pcb itself, sshd's
+included, while sshd kept the pointer. The next listener created took the
+same memp slot (iperf3d's, in the lab), so `sshd stop` closed that one:
+after a reinit, port 2222 refused connections, and after `sshd stop` and
+`sshd start` iperf3d still reported `listening on port 5201` while 5201
+refused.
+
 `net sessdiag` prints one line of per-session resource counters for the
 network shells (telnetd and sshd), for checking that a closed session
 gives everything back:
@@ -1638,6 +1665,10 @@ on both ARM64 MMIO and x86-64 PCI paths):
 | `test_net_auto_dhcp_at_boot` | `NET_DHCP_AT_BOOT=ON` starts DHCP during init |
 | `test_net_dhcp_binds` | QEMU SLIRP answers DISCOVER → BOUND state |
 | `test_net_dhcp_fallback` | Forced timeout → `NET_DHCP_FAILED`, static IP restored |
+| `test_net_shutdown_clears_in_tree_listeners` | `net_shutdown` releases telnetd and telemetryd; `net_init` restores both on their ports |
+| `test_net_restart_each_service_accepts` | 3 restarts: no listener left without an owner, nothing running while down, then telnetd, telemetryd, iperf3d and (NET_SSHD) sshd accept on 127.0.0.1 on their original ports (#1415) |
+| `test_net_restart_then_sshd_stop_keeps_other_listeners` | NET_SSHD only: after a restart, `sshd_stop` refuses only sshd's port; the other listeners still accept, and `sshd_start` brings sshd back (#1415) |
+| `test_net_shutdown_leaves_unowned_listener_open` | A listener not in the owner table is warned about and left open, not freed behind its holder's back (#1415) |
 | `test_net_driver_tx` | Raw 64-byte frame traverses the TX virtqueue to completion |
 | `test_net_driver_has_tx_reap` | Driver exposes the async TX reap op (#204) |
 | `test_net_send_returns_quickly` | `send()` returns in <50 ms — guards against the spin-wait regression (#204) |

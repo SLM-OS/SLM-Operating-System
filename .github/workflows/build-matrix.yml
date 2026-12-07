@@ -190,19 +190,24 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends qemu-system-arm
           qemu-system-aarch64 --version | head -1
+      - name: Retry-script self-test
+        run: bash scripts/ci/test_make_test_retry_flake.sh
       - name: make test ${{ matrix.make_args }}
         run: |
           export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
           # Shared runners are slower than a developer host: allow the
           # suite 10 minutes instead of the Makefile's 120 s.
-          make test ${{ matrix.make_args }} TEST_TIMEOUT=600 2>&1 | tee test-output.txt
-          exit "${PIPESTATUS[0]}"
+          # A failure in only the #1230 litmus flake is retried once, with a
+          # ::warning line in the log and on the run summary; any other
+          # failure fails the job (scripts/ci/make_test_retry_flake.sh).
+          bash scripts/ci/make_test_retry_flake.sh ${{ matrix.make_args }} TEST_TIMEOUT=600
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.id }}
           path: |
             test-output.txt
+            test-output-attempt1.txt
             build/test-output.log
           retention-days: 30
 

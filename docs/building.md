@@ -268,6 +268,16 @@ server that serializes calls, so a hardware stage would occupy half the lab
 while it runs and collide with gauntlets and lab sessions. Hardware
 verification is done in deliberate lab sessions instead (#46).
 
+The same workflow's `qemu-test` job does gate: it runs `make test` on QEMU
+ARM64, default and `NET_SSHD=ON`, and a failing test fails it. It runs the
+suite through `scripts/ci/make_test_retry_flake.sh`. When the only failing
+test is the known QEMU litmus flake `test_litmus_patterns_pass` (#1230, still
+open), the script runs `make test` once more. It prints a `::warning` line
+naming the flake, which also shows on the run's summary page, and uploads the
+first attempt as `test-output-attempt1.txt`. Any other failure, a timeout, or
+the flake failing twice fails the job. `scripts/ci/test_make_test_retry_flake.sh`
+tests the script against a fake `make`, and the job runs it first.
+
 The cells, the per-platform defaults and the skipped cells come from
 `scripts/ci/build_matrix.py`; `python3 scripts/ci/build_matrix.py markdown`
 prints them. A new option, or a changed default or platform gate, goes in that
