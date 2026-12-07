@@ -96,8 +96,8 @@ static const char *const shell_cat_labels[SHELL_CAT_COUNT] = {
 };
 
 /* Cap on the number of commands gathered into the per-category sort
- * buffer. Sized for builtin_commands[] (~50) + MAX_EXTERNAL_COMMANDS (16)
- * with headroom. */
+ * buffer, per category. builtin_commands[] plus every external command
+ * (MAX_EXTERNAL_COMMANDS, 48) fit in one category with headroom. */
 #define HELP_GATHER_MAX 96
 
 int cmd_help(int argc, char *argv[])
