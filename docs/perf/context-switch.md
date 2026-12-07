@@ -86,7 +86,7 @@ Old baseline (main dc51107c, 2026-11-14, switch gauntlet run 5 close-out,
 Entry 39's files): jetson-nano-2 UEFI-direct 77.0 ns (2026-12-04), kexec
 88.0 ns, pi-5-1 100.7 ns.
 
-The Jetson UEFI-direct baseline is `bench context` × 6 on 2026-12-04: run
+The old Jetson UEFI-direct baseline was the old `bench context` × 6 on 2026-12-04: run
 means 81, 79, 74, 74, 76, 78 ns, mean 77.0 ns, spread 74-81 ns (per-run
 min/max 32-160 ns) on 2026-12-04, jetson-nano-2, UEFI-direct, image I-jetson-prod cae637f7 (sha 6ccbc328), CPU NDIV 135 (1728 MHz, all 6 CPUs), emc 3199 MHz, gpc0clk 1020 MHz;
 raw files in `~/slmos-ref/derivatives/sunset-3/P6/g/` (kexec sunset P6, cell (g) row g02). It is the
