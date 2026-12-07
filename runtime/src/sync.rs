@@ -488,12 +488,16 @@ mod tests {
         }
         assert!(!L.is_locked());
         assert!(sim::enabled(), "lock_irqsave restores IRQs on drop");
+        // A second class for the IRQs-on methods: mixing them with
+        // lock_irqsave on L would be the reported #1093 shape.
+        static T: RtLock = RtLock::new("test.guards_task");
         {
-            let _g = L.try_lock().expect("free");
-            assert!(L.is_locked());
+            let _g = T.try_lock().expect("free");
+            assert!(T.is_locked());
+            assert!(sim::enabled(), "try_lock leaves IRQs alone");
         }
-        drop(L.lock_yielding());
-        assert!(!L.is_locked());
+        drop(T.lock_yielding());
+        assert!(!T.is_locked());
     }
 
     #[test]
