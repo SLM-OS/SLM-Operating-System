@@ -10,46 +10,30 @@ Jetson rows and the Pi 5 and QEMU rows are April 2026 figures; the
 
 ---
 
-## Context Switch Latency
+## Context Switch, Timer Tick and IPC (`bench`, #1394)
 
-Measures round-trip time for a full task context switch (save registers, switch page tables, restore registers).
+The `bench context`, `bench irq`, `bench ipc` and `bench shared` verbs were
+rewritten in #1394 (2026-12-06) because they measured something other than
+their names (no switch, no interrupt, one task messaging itself, one byte
+in 64 counted as all). This page's earlier figures (77 ns and 1,600 ns
+context switch, 1.3 µs tick jitter, 90 ns and 322 ns IPC, all April 2026 or
+2026-12-04) came from those verbs and are withdrawn. The method of each
+verb and the full results are in `docs/benchmarks.md` "Kernel Benchmarks";
+the context-switch ledger is `docs/perf/context-switch.md`.
 
-| Platform | CPU | Cores | Avg Latency | Rating |
-|----------|-----|-------|-------------|--------|
-| **Jetson Orin Nano** | Cortex-A78AE @ EL2 | 6 | **77 ns** (2026-12-04, `bench context` × 6, mean of run means) | Excellent |
-| **Jetson Orin Nano** | Cortex-A78AE @ EL2 | 1 | 471 ns (measured on the former Jetson kexec boot (April 2026), not re-measured on UEFI-direct) | Excellent |
-| **Raspberry Pi 5** | Cortex-A76 | 4 | **1,600 ns** | Excellent |
-| **QEMU virt** | Emulated | 4 | ~20,000 ns | N/A (emulated) |
+Fixed verbs, 2026-12-06/07, default builds of afe1c604 (jetson-nano-1
+UEFI-direct at 1728 MHz; pi-5-2):
 
-The two Jetson-vs-Pi 5 rows are from different dates and kernels, so no ratio is given; `docs/perf/context-switch.md` has same-method figures for both boards.
+| Measurement | Jetson Orin Nano | Raspberry Pi 5 |
+|-------------|------------------|----------------|
+| Task-to-task switch, two tasks on CPU 1 (`bench context`, mean of 6 runs over 3 boots) | **162.5 ns** | **236.3 ns** |
+| Timer tick lateness, deadline to handler, CPU 0 (`bench irq`, mean of 200 ticks, two boots) | **206-280 ns** | **276-278 ns** |
+| IPC round trip, two tasks on CPU 1 (`bench ipc same`, mean of 100) | **634 ns** | **872 ns** |
+| IPC round trip, CPU 1 to CPU 2 (`bench ipc cross`, minimum / mean of 100) | 1,120 ns / 4.6 ms | 1,593 ns / 7.3 ms |
 
----
-
-## Interrupt Latency (Timer Tick Jitter)
-
-Measures the variation in timer IRQ delivery across 20 consecutive ticks at 100 Hz.
-
-| Platform | Cores | Min | Avg | Max | Jitter |
-|----------|-------|-----|-----|-----|--------|
-| **Jetson Orin Nano** (2026-12-04, `bench irq` × 3, median) | 6 | 1,024 ns | **1,308 ns** | 4,672 ns | 3 us |
-| **Jetson Orin Nano** (measured on the former Jetson kexec boot (April 2026), not re-measured on UEFI-direct) | 1 | 416 ns | 595 ns | 2,432 ns | 2 us |
-| **Raspberry Pi 5** | 4 | — | < 1,000 ns | — | — |
-
-The Jetson's average tick deviation is 1.3 µs on UEFI-direct (2026-12-04; 390 ns on the former kexec boot in April 2026), with 3 µs jitter.
-
----
-
-## IPC Message Passing
-
-Measures full send+receive round-trip latency for a single message through the kernel IPC subsystem (100 iterations).
-
-| Platform | Cores | Avg Round-Trip | Per Operation |
-|----------|-------|---------------|---------------|
-| **Jetson Orin Nano** (2026-12-04, `bench ipc` × 3, median) | 6 | **90 ns** | ~45 ns |
-| **Jetson Orin Nano** (measured on the former Jetson kexec boot (April 2026), not re-measured on UEFI-direct) | 1 | 622 ns | ~311 ns |
-| **Raspberry Pi 5** | 4 | **322 ns** (send+recv) | ~161 ns |
-
-Both platforms demonstrate sub-microsecond IPC.
+The cross-CPU mean is dominated by waking an idle receiver CPU, which
+waits for its next 10 ms tick (see `docs/benchmarks.md`). QEMU and the
+former 1-core Jetson figures were not re-measured.
 
 ---
 

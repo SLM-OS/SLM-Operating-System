@@ -35,6 +35,7 @@ struct sched_diag_cpu {
     volatile uint32_t steal_stale;          /* stale pointer discarded */
     volatile uint32_t steal_empty_victim;   /* victim had nothing to take */
     volatile uint32_t steal_push_full;      /* push failed, deque full (#175) */
+    volatile uint32_t switches;             /* switch_to calls into a task other than current (#1394) */
 } CACHE_LINE_ALIGNED;
 
 CACHE_LINE_ASSERT_PADDED(struct sched_diag_cpu);
