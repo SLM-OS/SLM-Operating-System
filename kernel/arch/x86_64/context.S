@@ -51,9 +51,10 @@ switch_to:
 
     /* Save x87 + MMX + XMM state (D2 / P1-6). fxsave requires a
      * 16-byte aligned destination — task.h forces the fxsave array
-     * to 16-byte alignment and _pad0 ensures the offset 0x50 is
-     * 16-aligned within cpu_context (which itself starts at
-     * task offset 0x20, 16-aligned).
+     * to 16-byte alignment and _pad0 ensures CTX_FXSAVE is
+     * 16-aligned within cpu_context, which itself starts at
+     * TASK_CONTEXT_OFFSET (16-aligned; both values from
+     * task_layout.h and _Static_asserted in task.h).
      * Note: CR4.OSFXSR is set in trampoline32.S / ap_trampoline.S
      * (C2) so fxsave executes at CPL=0 without #UD. */
     fxsave  CTX_FXSAVE(%rdx)
