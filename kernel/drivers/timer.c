@@ -12,6 +12,7 @@
 #include "debug.h"
 #include "platform.h"
 #include "pmm.h"        /* pmm_verify_tick (test kernels, #1207) */
+#include "bench_kernel.h" /* bench irq tick-lateness hook (#1394) */
 
 /*
  * Timer selection.
@@ -107,6 +108,20 @@ static inline void write_timer_tval(int64_t val)
 #endif
 }
 
+/* The tick's programmed deadline (compare value). The reload below
+ * writes TVAL, which sets CVAL = CNTPCT + TVAL, so CVAL still holds the
+ * deadline of the tick being handled until that write (#1394). */
+static inline uint64_t read_timer_cval(void)
+{
+    uint64_t val;
+#if defined(SLMOS_TIMER_USES_CNTHP_EL2)
+    __asm__ volatile("mrs %0, cnthp_cval_el2" : "=r"(val));
+#else
+    __asm__ volatile("mrs %0, cntp_cval_el0" : "=r"(val));
+#endif
+    return val;
+}
+
 /* Timer control bits (CNTP_CTL_EL0 — also the layout of CNTHP_CTL_EL2
  * that VHE redirects accesses to under HCR_EL2.E2H=1) */
 #define CNTP_CTL_ENABLE     (1 << 0)
@@ -174,6 +189,17 @@ volatile uint64_t pit_ticks;            /* 100 Hz tick counter (cross-platform) 
 
 void timer_handler(void)
 {
+    /* bench irq (#1394): how late this tick ran against its programmed
+     * deadline, read before the reload overwrites CVAL. One load when
+     * no bench is armed. */
+    if (bench_tick_cpu != BENCH_TICK_OFF) {
+        uint64_t now = read_cntpct();
+        uint64_t cval = read_timer_cval();
+        if (bench_tick_cpu == cpu_id()) {
+            bench_tick_sample(now >= cval ? now - cval : 0, read_cntfrq());
+        }
+    }
+
     timer_handler_count++;
     pit_ticks++;
 

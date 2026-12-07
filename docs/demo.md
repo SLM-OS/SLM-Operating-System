@@ -318,7 +318,7 @@ The sensor monitor uses a 30-second hardware counter timeout. If the demo appear
 slmos> bench irq
 ```
 
-If the timer frequency shows 0, the ARM generic timer was not initialized.
+If it reports `Result: timed out (partial result)` or `measured nothing`, or a counter of 0 Hz, the timer is not running or its interrupt is not delivered.
 
 ### Component already running
 

@@ -1,0 +1,22 @@
+# jetson-nano-1 bench context series, 2026-12-07 (UTC), UEFI-direct, default build (JETSON_HW_TICK=ON)
+# CPU NDIV 135 (1728 MHz) on all six CPUs (`cpu`, read on the old-verb boot)
+# Fix arm: fix/1394-bench-verbs afe1c604, build 20261207020117, slmos.bin sha256 bb972cc0fdd1a6db,
+#   booted as \EFI\SLMOS\SESSION.efi ("SLM-OS Session"): boot 1 by jetson-uefi-deploy.sh --session,
+#   boots 2 and 3 by ENTRY_LABEL="SLM-OS Session" jetson-uefi-loop.sh arm 2 + labctl power_cycle
+#   (each boot: power-on -> SD Linux -> BootNext -> warm reset -> SLM-OS)
+# Old arm: the board's default \EFI\SLMOS\SLMOS.efi (sha256 2344cca7bd49a259), kernel status
+#   "build 20261130031517, sha b905ae9e-dirty"; boot 3 of the #1311 loop check (boot_test 3/3)
+
+## Fix arm (fixed verb), 3 boots x 2 runs, 1000 timed switches per run
+boot1 run1: samples 1000, pair 1004, cpu 1005; Min 128 p50 160 p95 192 p99 192 Max 448; Mean 164 ns
+boot1 run2: samples 1000, pair 1004, cpu 1005; Min 128 p50 160 p95 192 p99 192 Max 352; Mean 163 ns
+boot2 run1: samples 1000, pair 1004, cpu 1005; Min 128 p50 160 p95 192 p99 192 Max 384; Mean 162 ns
+boot2 run2: samples 1000, pair 1004, cpu 1005; Min 128 p50 160 p95 192 p99 192 Max 224; Mean 163 ns
+boot3 run1: samples 1000, pair 1004, cpu 1005; Min 128 p50 160 p95 192 p99 192 Max 416; Mean 161 ns
+boot3 run2: samples 1000, pair 1004, cpu 1005; Min 128 p50 160 p95 192 p99 192 Max 224; Mean 162 ns
+mean of run means: 162.5 ns (spread 161-164); round trip (2 switches) 325 ns
+
+## Old arm (old verb, b905ae9e-dirty), 1 boot x 2 runs, 99 schedule() calls per run
+run1: 99 round-trips, Average 76 ns; Min 32 Max 160; p50 64 p95 96 p99 160
+run2: 99 round-trips, Average 76 ns; Min 32 Max 128; p50 64 p95 96 p99 128
+mean: 76 ns (jetson-nano-2 baseline on the same verb, 2026-12-04, same clock: 77.0 ns)

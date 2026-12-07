@@ -1,0 +1,20 @@
+# pi-5-2 bench context series, 2026-12-06 (PST evening), EEPROM as found, default Pi 5 build (SECONDARY_PREEMPT=ON)
+# Fix arm: branch fix/1394-bench-verbs afe1c604, build 20261207015919, slmos.bin sha256 2792c81401dd5105
+#   new bench context: 1000 timed task-to-task switches on CPU 1 per run
+# Old arm: origin/main be65419f (built from `git archive`, build 202612070203xx), slmos.bin sha256 026b4ad7d31c12db
+#   old bench context: 99 non-switching schedule() calls per run (#1394)
+
+## Fix arm (fixed verb), 3 boots x 2 runs
+boot1 run1: samples 1000, pair 1004, cpu 1005; Min 222 p50 241 p95 241 p99 241 Max 444; Mean 236 ns
+boot1 run2: samples 1000, pair 1004, cpu 1005; Min 222 p50 241 p95 241 p99 259 Max 333; Mean 236 ns
+boot2 run1: samples 1000, pair 1004, cpu 1005; Min 222 p50 241 p95 241 p99 259 Max 445; Mean 237 ns
+boot2 run2: samples 1000, pair 1004, cpu 1005; Min 222 p50 241 p95 241 p99 259 Max 333; Mean 237 ns
+boot3 run1: samples 1000, pair 1004, cpu 1005; Min 222 p50 241 p95 241 p99 241 Max 463; Mean 235 ns
+boot3 run2: samples 1000, pair 1004, cpu 1005; Min 222 p50 241 p95 241 p99 259 Max 334; Mean 237 ns
+mean of run means: 236.3 ns (spread 235-237); round trip (2 switches) 472.7 ns
+
+## Old arm (old verb, main be65419f), 1 boot x 3 runs
+run1: 99 round-trips, Average 114 ns; Min 92 Max 223; p50 111 p95 130 p99 223
+run2: 99 round-trips, Average 113 ns; Min 92 Max 130; p50 111 p95 130 p99 130
+run3: 99 round-trips, Average 107 ns; Min 92 Max 112; p50 111 p95 112 p99 112
+mean of run means: 111.3 ns (ledger "now" for pi-5-1 on the same verb: 108.7 ns)
