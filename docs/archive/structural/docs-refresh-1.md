@@ -179,7 +179,7 @@ All on jetson-nano-1. "Linux" is MAXN_SUPER + `jetson_clocks` unless the row say
 | Q2 / L1 | TTFT, 64 tokens | 76 ms [76-77]; prefill 68 ms (939 tok/s, `slm stats`) | llama-server 52.4 ms (prefill 50.9); Ollama 59.4 ms (prompt eval 54.4); llama-bench pp64 46.6 ms | SLM-OS TTFT is 45 % above llama.cpp's |
 | Q3 / L2 / L3 | TTFT, 512 / 2048 tokens | 564 / 2314 ms; prefill 2290 ms at 2048 (894 tok/s) | llama-server 270.0 / 1100.4 ms; Ollama 279.0 / 1117.1 ms; llama-bench pp512 264.4 ms, pp2048 1093.9 ms | Long-prompt TTFT is 2.1 times llama.cpp's: prefill is SLM-OS's weak side |
 | Q4 / L2 | Decode after 512 / 2048 prompt tokens | 53.34 [53.33-53.35] / 51.17 [51.16-51.18] | llama-server 45.12 / 43.85; Ollama 45.51 / 44.20; llama-bench tg128 at depth 512 / 2048: 46.14 / 44.80 | The decode lead holds at depth (17-18 %) |
-| Q5 / L8 | Decode DRAM bandwidth | 53.2 GB/s = 52.1 % of 102.3 GB/s (`slm stats --gpu`; plan bytes 942 MiB = 0.987 GB per token, weights + KV) | same bytes × 45.26 tok/s = 44.7 GB/s = 43.7 % (ADR 0005 method; arithmetic, not measured on Linux) | SLM-OS moves the same bytes per token 19 % faster |
+| Q5 / L8 | Decode DRAM bandwidth | 53.2 GB/s = 52.1 % of 102.3 GB/s (`slm stats --gpu`; plan bytes 942 MiB = 0.988 GB per token, weights + KV) | same bytes × 45.26 tok/s = 44.7 GB/s = 43.7 % (ADR 0005 method; arithmetic, not measured on Linux) | SLM-OS moves the same bytes per token 19 % faster |
 | Q7 / L6 | CPU path, single thread, p1 | 0.396 tok/s [0.395-0.396], TTFT 160.8 s (n=6, 16 tokens) | llama-bench `-ngl 0 -t 1`: tg128 4.80 tok/s; `-t 6`: 23.45 tok/s (decode only, see note) | SLM-OS's CPU-path decode is 12 times slower than llama.cpp's single-thread decode (#1170) |
 | Q8 | Model load | `slm load` 346 ms [344-349] (n=3 boots; zero-copy from the pages the EFI stub filled) | — | Load time; the ESP read itself was not captured (§12) |
 | Q9 / L7 | Peak memory | 1184 MB at `--ctx 4096`, 1084 MB at `--ctx 512` (weights + KV + GPU arena) | llama-server VmHWM 1.78 GB (process RSS, unified memory) | Not the same quantity: no "less memory" claim |
@@ -273,7 +273,7 @@ BOS itself.
 | Row | Measure | SLM-OS | Linux | Claims this supports |
 |---|---|---|---|---|
 | P1 | Qwen2.5-1.5B | **does not run**: the Pi has no UEFI model delivery, `slm xload` over telnet stalls (#1425), and the 512 MB weight pool is smaller than the 1065 MB of weights | llama.cpp `-t 4`: tg128 10.75 tok/s, pp64 1073 ms; server decode 9.26 tok/s, TTFT 1455 ms (throttled, §2) [m](../../evidence/bench-2026-12/pi5-linux/manifest.json) | The fact sheets' "SLM on Pi 5 ✅" holds for SmolLM2 only |
-| P1 | SmolLM2-135M | 1.470 tok/s, TTFT 40.7 s (CPU path; 1 boot, **[below method]**) [m](../../evidence/bench-2026-12/pi5-slmos/manifest.json) | llama.cpp `-t 1` 52.7 tok/s; `-t 4` 75.4 tok/s | SLM-OS's CPU path is 36 times slower per thread on the Pi (#1170) |
+| P1 | SmolLM2-135M | 1.470 tok/s, TTFT 40.7 s (CPU path; 1 boot, **[below method]**) [m](../../evidence/bench-2026-12/pi5-slmos/manifest.json) | llama.cpp `-t 1` 52.7 tok/s; `-t 4` 75.4 tok/s | SLM-OS's CPU-path decode is 36 times slower per thread on the Pi (#1170; one-boot figure, [below method]) |
 | P3 / M3 | MNIST CNN, CPU, `model bench mnist 200` | Pi 5: 3537 µs [3536-3568] (n=7, 2 boots, **[below method: 2 boots]**); Jetson: 1970 µs [1959-2004] (n=9, 3 boots) | ONNX Runtime CPU, same model (sha256 `5c688690…`): Pi 136.0 µs single-thread, 68.5 µs default threads (warm runs 2-6); Jetson 158.9 / 87.0 µs | ONNX Runtime is 12-26 times faster than SLM-OS's CPU ONNX engine; no "faster than" claim for MNIST |
 
 The Pi 5 MNIST figure is 7 times the 0.483 ms D0 cites (no sha, no provenance) and slower
@@ -424,7 +424,8 @@ What R2 supports:
   policy** (`runtime/src/mm/eviction/registry.rs`): it equals MLP on single_inference,
   multi_model, hot_swap, mixed_priority, gpu_contention and adversarial (55/69/69/56/66/4),
   and beats MLP and XGBoost on multimodel_skew (51 against 98 and 62). Only burst_load (32
-  against 66) shows a learned advantage over it. The claim the data supports is "learned
+  against 66) shows a clear learned advantage over it; XGBoost and CACHEUS also edge it by
+  2-6 points on hot_swap, mixed_priority and adversarial. The claim the data supports is "learned
   policies beat LRU/LFU/ARC on these traces", not "learned policies beat classical
   eviction".
 - MLP matches the offline optimum on burst_load (31.9 % both) and comes within 0.2 points of
@@ -571,8 +572,8 @@ What R5/R8 support:
   image.
 - **#1425** (filed earlier in D1, P2-medium): Pi 5 eth0 bulk RX collapses (iperf3 about 0
   Mbit/s, xload stalls).
-- **#1170** (updated): the measured per-thread CPU-path gap against llama.cpp `-t 1`, 12-36
-  times.
+- **#1170** (updated): the measured per-thread CPU-path decode gap against llama.cpp `-t 1`:
+  12 times on the Jetson; 36 times on the Pi 5 from a one-boot figure [below method].
 
 ## 14. Board changes and power-on behaviour
 

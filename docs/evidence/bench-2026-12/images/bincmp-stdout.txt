@@ -1,0 +1,5 @@
+size: 9521664 bytes each
+raw differing bytes: 13092
+source-dir prefix occurrences: 152 / 152
+14-digit build stamps: 6 / 6
+differing bytes after neutralising both: 0
