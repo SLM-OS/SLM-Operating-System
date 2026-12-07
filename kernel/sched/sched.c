@@ -23,6 +23,7 @@
 #include "pmu.h"
 #endif
 #include "spinlock.h"
+#include "lockdep.h"
 #include "slm_ffi.h"
 #include "gic.h"
 #include "timer.h"
@@ -1007,11 +1008,16 @@ void scheduler_init(void)
     /* Initialize per-CPU run queues with per-queue locks */
     for (uint32_t i = 0; i < MAX_CPUS; i++) {
         spin_init(SPINLOCK_AT(rq_lock, i));
+        /* One lockdep class for every CPU's run-queue lock; scheduler
+         * locks are exempt from the sleep check (docs/lockdep.md). */
+        lockdep_set_class(SPINLOCK_AT(rq_lock, i), "rq_lock", LOCKDEP_F_SCHED);
         /* Whole struct, not field by field: the AI tick counters were
          * missed that way and started from leftover data (#1045). */
         sched_runqueue_clear(cpu_rq(i));
 #if CONFIG_WORK_STEALING
         spin_init(SPINLOCK_AT(steal_deque_lock, i));
+        lockdep_set_class(SPINLOCK_AT(steal_deque_lock, i), "steal_deque_lock",
+                          LOCKDEP_F_SCHED);
         steal_deque_init(&cpu_steal_deques[i]);
 #endif
     }
@@ -2395,6 +2401,7 @@ void slm_preempt_check_and_yield(void)
     }
 
     slm_preempt_point_schedule_calls++;
+    LOCKDEP_MIGHT_SLEEP("slm_preempt_check_and_yield");
     schedule();
 }
 #endif /* COOP_PREEMPT */
@@ -2909,8 +2916,10 @@ relock:
 
     SLOT_TRACE(ST_SWITCH, next, SLOT_TRACE_PACK(current), next->context.sp,
                next->context.x19);
+    lockdep_switch_out(current);    /* held locks follow the task */
     struct task *prev = switch_to(current, next);
     sched_finish_switch(prev);
+    lockdep_switch_in(task_current());
 
 #if !defined(PLATFORM_X86_64)
     SLOT_TRACE_ONLY({
@@ -2947,6 +2956,7 @@ relock:
  */
 void yield(void)
 {
+    LOCKDEP_MIGHT_SLEEP("yield");
     schedule();
 }
 

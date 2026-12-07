@@ -447,7 +447,7 @@ static void pi5_udelay(uint32_t usec)
  * is the edge that lets the IRQ fire. The trampoline therefore only
  * runs *after* the publish has been observed.
  */
-static spinlock_t irq_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(irq_lock);
 static void (*user_irq_handler)(void *);
 static void  *user_irq_ctx;
 

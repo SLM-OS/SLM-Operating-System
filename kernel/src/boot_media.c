@@ -5,7 +5,7 @@
 #include "sdhci.h"
 #include "spinlock.h"
 
-static spinlock_t g_boot_media_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(g_boot_media_lock);
 static struct blkdev *g_boot_media_dev;
 static unsigned g_boot_media_refs;
 static struct blkdev *g_boot_media_test_dev;

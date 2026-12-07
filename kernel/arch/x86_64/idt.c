@@ -10,6 +10,7 @@
 /* Serial output wrappers — thin adapters onto uart.h. */
 #include "uart.h"
 #include "fault_dump.h"
+#include "lockdep.h"
 static void serial_puts(const char *s) { uart_puts(s); }
 static void serial_print_hex(uint64_t v) { uart_printf("0x%lx", v); }
 
@@ -276,9 +277,11 @@ void exception_handler(struct interrupt_frame *frame)
          * via schedule() and never return here. */
         uint8_t irq = vec - 32;
         gic_end_interrupt(vec);  /* LAPIC EOI for all APIC-delivered interrupts */
+        lockdep_irq_enter();
         if (irq < 32 && irq_handlers[irq]) {
             irq_handlers[irq](irq);
         }
+        lockdep_irq_exit();
     }
 }
 

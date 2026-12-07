@@ -116,6 +116,18 @@ endif
 #   make kernel PLATFORM=JETSON_ORIN_NANO SETWAY_INVAL=OFF
 SETWAY_INVAL ?=
 
+# Lockdep-lite for C spinlocks (#1365 L2, docs/lockdep.md). A debug option:
+# OFF in production images, ON by default in boot-test kernels.
+#
+#   make kernel LOCKDEP=ON     production image with lockdep
+#   make test LOCKDEP=OFF      test kernel without lockdep
+#
+# Empty (the default) passes nothing to the production configures, so their
+# build signatures and objects are unchanged; the test kernel gets ON.
+LOCKDEP ?=
+KERNEL_LOCKDEP_CMAKE_ARGS = $(if $(filter ON,$(LOCKDEP)),-DLOCKDEP=ON)
+KERNEL_TEST_LOCKDEP := $(if $(filter OFF,$(LOCKDEP)),OFF,ON)
+
 # CMake arguments for the preemption flags. Every kernel configure rule
 # (kernel, kexec, bzImage, test) passes this one variable, and
 # print-preempt-config prints it, so scripts/check-preempt-config.sh
@@ -191,6 +203,16 @@ ifeq ($(EVICTION_MODELS),ON)
     CARGO_FEATURES := ai_eviction_models
 else ifeq ($(DISABLE_EVICTION),OFF)
     CARGO_FEATURES := ai_eviction
+endif
+# Rust `lockdep` feature (docs/lockdep.md): on when the kernel this make
+# builds has lockdep on, i.e. LOCKDEP=ON, or a test-kernel goal without
+# LOCKDEP=OFF. The test kernel's runtime is built in the _kernel-test-build
+# sub-make, whose goal is listed here.
+LOCKDEP_TEST_GOALS := test kernel-test _kernel-test-build
+RUNTIME_LOCKDEP := $(if $(filter ON,$(LOCKDEP)),ON,$(if $(filter OFF,$(LOCKDEP)),OFF,$(if $(filter $(LOCKDEP_TEST_GOALS),$(MAKECMDGOALS)),ON,OFF)))
+ifeq ($(RUNTIME_LOCKDEP),ON)
+    LOCKDEP_COMMA := ,
+    CARGO_FEATURES := $(if $(CARGO_FEATURES),$(CARGO_FEATURES)$(LOCKDEP_COMMA)lockdep,lockdep)
 endif
 ifeq ($(CARGO_FEATURES),)
     CARGO_FEATURES_FLAG :=
@@ -321,9 +343,9 @@ KERNEL_BLOB_CMAKE_ARGS = \
 	$(if $(OPLIB_BLOB),-DOPLIB_BLOB=$(OPLIB_BLOB)) \
 	$(if $(MNIST_DIGITS_DIR),-DMNIST_DIGITS_DIR=$(MNIST_DIGITS_DIR))
 
-KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
-KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) -DKEXEC_BUILD=1 $(EXTRA_KERNEL_CMAKE_ARGS)
-KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(KERNEL_LOCKDEP_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) -DKEXEC_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 # Boot-test filter (docs/testing.md "Running selected tests"):
 #   make kernel-test TEST_FILTER=test_a,test_b TEST_REPEAT=50
 # bakes the filter into the test kernel, for boot paths that cannot pass a
@@ -334,7 +356,7 @@ KERNEL_TEST_FILTER_ARGS = \
 	$(if $(TEST_FILTER),-DTEST_FILTER=$(TEST_FILTER)) \
 	$(if $(TEST_REPEAT),-DTEST_REPEAT=$(TEST_REPEAT)) \
 	$(if $(filter ON,$(FAULT_DUMP_SELFTEST)),-DFAULT_DUMP_SELFTEST=ON)
-KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON -DLOCKDEP=$(KERNEL_TEST_LOCKDEP) $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 
 KERNEL_BUILD_SIGNATURE         = $(strip $(KERNEL_CMAKE_ARGS))
 KERNEL_KEXEC_BUILD_SIGNATURE   = $(strip $(KERNEL_KEXEC_CMAKE_ARGS))

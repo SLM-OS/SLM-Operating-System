@@ -1,0 +1,122 @@
+# Lockdep-lite for C spinlocks
+
+Lockdep-lite checks how the kernel uses C `spinlock_t` locks at run time and
+prints one line for each problem it finds. It is a debug option (epic #1365,
+component L2):
+
+| Build | Default | Override |
+|-------|---------|----------|
+| Production image (`make kernel`, every platform) | OFF | `make kernel LOCKDEP=ON` |
+| Boot-test kernel (`make test`, `make kernel-test`, both arches) | ON | `make test LOCKDEP=OFF` |
+
+Names used everywhere: Make variable `LOCKDEP=ON|OFF`, CMake option `LOCKDEP`,
+C macro `CONFIG_LOCKDEP` (defined to 1 when on, undefined when off), Rust cargo
+feature `lockdep` (passed to the runtime build when the kernel being built has
+lockdep on; the C checks do not need it).
+
+With `LOCKDEP=OFF` every hook is an empty macro and `spinlock.h` produces the
+same code as before: production objects are byte-identical to a build without
+lockdep (checked with a `__LINE__`-neutral object hash compare).
+
+Code: `kernel/include/spinlock.h` (classes, wrappers), `kernel/include/lockdep.h`
+(API), `kernel/src/lockdep.c`, tests in `kernel/tests/test_lockdep.c`.
+
+## Checks
+
+Each report is one console line:
+
+```
+LOCKDEP: <check>: <details naming the classes, CPU, task and call sites>
+```
+
+| Check | Fires when |
+|-------|------------|
+| `order-inversion` | a class edge A -> B (B taken while A is held) is new and B -> ... -> A was already seen: ABBA, or a longer cycle (the chain is printed) |
+| `irq-unsafe` | one class is taken in IRQ context and also taken with IRQs enabled |
+| `sleep-under-lock` | `yield()`, `task_sleep_ms()`, `pi_mutex_lock()` blocking or a cooperative preempt point runs while the caller holds a spinlock |
+| `cross-cpu-unlock` | a lock is released on a CPU other than the one that took it |
+| `held-at-exit` | a task calls `task_exit()` (or is destroyed) while holding a spinlock |
+| `recursion` | a class is taken while the same context already holds that class with the same subclass |
+| `internal` | a lockdep table or held-lock stack overflowed (reported once) |
+
+Every distinct class pair (order), class (IRQ, recursion), class and site
+(sleep, unlock, exit) is reported once. No check halts the kernel. A same-lock
+recursion is reported before the lock spins, then the CPU deadlocks as it
+would without lockdep.
+
+Counters for tests: `lockdep_report_count()`, `lockdep_report_count_of(check)`,
+`lockdep_unlisted_count()` (reports that name no seeded test class) and
+`lockdep_last_class(check, 0|1)`. The boot-test kernel prints
+`[LOCKDEP] summary: ...` after the last suite and fails
+`test_lockdep_no_unlisted_reports` if any report outside the seeded tests was
+made.
+
+## Classes
+
+A class is a `struct lockdep_key`, a static object created at one source site
+(a C23 `static` compound literal), so its address is unique per site:
+
+- `DEFINE_SPINLOCK(x)`, `SPINLOCK_INIT_NAMED("x")`, `spin_init_named(l, "x")`:
+  class `x`. Static locks use `DEFINE_SPINLOCK`.
+- `SPINLOCK_INIT`, `spin_init(l)`: class keyed by the init site,
+  `file.c:123`. Every lock initialised at that line (for example the lock of
+  every IPC queue) shares the class, as in Linux.
+- `lockdep_set_class(l, "name", flags)`: names a class at run time, one class
+  per call site. `rq_lock[]` and `steal_deque_lock[]` are named this way in
+  `scheduler_init()`.
+- A lock that was never initialised through any of these (zero-filled memory)
+  takes the site of its first acquisition as its class, `anon@file.c:123`.
+
+Nested instances of one class are allowed when the inner one is taken with
+`spin_lock_nested(l, subclass)` or `spin_lock_irqsave_nested(l, subclass)`
+(subclass non-zero); the recursion check compares class and subclass. With
+`LOCKDEP=OFF` these are plain `spin_lock` / `spin_lock_irqsave`.
+
+## Held-lock stack
+
+Each CPU has a held-lock stack. An entry is pushed after the raw lock is taken
+and popped before the raw unlock. Each acquisition gets a token (CPU and a
+per-CPU sequence) stored both in the lock (`ld_owner`) and in the entry; an
+entry whose lock no longer carries its token is stale and dropped (the lock
+was released on another CPU, or orphaned by a `held-at-exit` report).
+
+`spin_lock` does not disable preemption in SLM-OS, so a task can be switched
+out while it holds a spinlock (tasks run with IRQs enabled since #1047).
+`schedule()` therefore moves the CPU's entries and its IRQ-context depth into a
+per-task save slot just before `switch_to` and back when the task resumes, so
+the stack always describes the context running on the CPU. A task that resumes
+on another CPU and unlocks there is reported as `cross-cpu-unlock`.
+
+IRQ context is counted per CPU by `lockdep_irq_enter()` / `lockdep_irq_exit()`
+around the C IRQ/FIQ handlers (`vectors.S` on ARM64, `exception_handler()` on
+x86-64). A timer IRQ that switches tasks from inside the handler (QEMU ARM64,
+x86-64) saves the depth with the outgoing task.
+
+## Scheduler locks and the sleep check
+
+The sleep check runs at the voluntary entry points (`yield()`,
+`task_sleep_ms()`, `pi_mutex_lock()` before it blocks, the cooperative preempt
+point), not inside `schedule()`. Involuntary preemption from the timer is not
+a sleep. The scheduler's own locks (`rq_lock[]`, `steal_deque_lock[]`) carry
+`LOCKDEP_F_SCHED`: the sleep check skips them and the switch-out leaves them on
+the CPU's stack, since they belong to the CPU's switch path, not to the task.
+In the current scheduler `schedule()` drops the run-queue lock before
+`switch_to`, so the exemption is a guard for a scheduler that holds one across
+the switch.
+
+## Trylock and IRQ usage
+
+`spin_trylock` cannot deadlock by waiting, so a successful trylock is pushed
+on the held stack (later locks taken under it get edges from it) but adds no
+order edge to itself and marks no IRQ usage, as in Linux.
+
+`spin_trylock`'s contract is strong (#1367): it returns 0 only when the lock
+was seen held; on ARM64 it retries the LDAXR/STXR pair after a spurious STXR
+failure. See the comment at `spin_trylock` in `spinlock.h`.
+
+## Cost
+
+Measured in the QEMU suites (component L2 round evidence): the `make test`
+wall-clock delta with lockdep on is stated in the gauntlet record. Lockdep
+state is about 400 KB of BSS (class table, edge matrix, edge records,
+per-CPU and per-task stacks).

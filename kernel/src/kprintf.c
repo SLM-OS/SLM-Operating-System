@@ -31,7 +31,7 @@
  * (fault_dump.h) the dumping CPU skips it and holds it for the dump's
  * length, and an ordinary printer stops waiting for it once the dump's
  * holder has printed nothing for FAULT_DUMP_STALL_MS. */
-static spinlock_t uart_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(uart_lock);
 
 static irq_flags_t uart_lock_ordinary(bool *held);
 
