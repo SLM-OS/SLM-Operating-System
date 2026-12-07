@@ -139,18 +139,19 @@ back to the LDAXR.
 
 ## Cost
 
-QEMU suite time (from `Running kernel tests...` to the end of `make test`),
-three alternating ON/OFF pairs per arch on a shared host with load average
-6 to 10 (December 2026, #1365 L2):
+QEMU suite time (from `Running kernel tests...` to the end of `make test`)
+on a shared host with load average 5 to 17 (December 2026, #1365 L2,
+second measurement after the review fixes):
 
 | Arch | LOCKDEP=ON (s) | LOCKDEP=OFF (s) | Mean ON - OFF |
 |------|----------------|-----------------|---------------|
-| ARM64 | 108.8, 120.2 (timeout), 110.9 | 107.0, 107.5, 103.4 | +7.4 s (the timed-out run is cut at 120 s) |
-| x86-64 | 64.1, 62.2, 64.2 | 63.6, 61.7, 62.9 | +0.8 s |
+| ARM64 | 115.3, 117.7, 114.7, 109.9, 110.0, 113.4 | 108.1, 107.9, 106.2 | +6.1 s |
+| x86-64 | 64.5, 56.5, 58.6 | 64.0, 65.1, 54.2, 60.3, 59.2 | no measurable difference (-0.7 s) |
 
-The ARM64 suite already runs within about 10 to 17 s of the 120 s
-`TEST_TIMEOUT` on a loaded host with lockdep off, so the extra seconds
-matter there: #1446.
+`TEST_TIMEOUT` is a hang guard, not a time budget: the ARM64 suite runs
+within a few seconds of 120 s on a loaded host, and one LOCKDEP=ON run in the
+first measurement was killed at 120 s while still making progress, so ARM64
+uses 180 s (x86-64 keeps 120 s; #1446).
 
 Memory with lockdep on: about 370 KiB of BSS in `lockdep.c` (class table,
 edge matrix and edge records, reported list, per-CPU and per-task stacks),
