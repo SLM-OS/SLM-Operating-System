@@ -107,6 +107,12 @@ bool net_stack_initialized(void);
  * After this, `net_is_up()` returns false. Subsequent `net_init()`
  * brings the netif back up and restarts DHCP.
  *
+ * Listening services (telnetd, telemetryd, iperf3d, sshd, bulk) close
+ * their own listen pcbs here; the next successful `net_init()` restarts
+ * each one that was listening, on the same port (bulk excepted: its
+ * listener is armed per transfer). Listen pcbs with no owner row are
+ * left open, never freed (#1415).
+ *
  * Idempotent — calling on an uninitialized stack is a no-op.
  *
  * Caveat: aborts every TCP PCB including the caller's own session
@@ -116,6 +122,12 @@ bool net_stack_initialized(void);
  * @return  0 on success.
  */
 int net_shutdown(void);
+
+/* Listen-pcb owner table (#1415), for tests and diagnostics. */
+int         net_listen_service_count(void);
+const char *net_listen_service_name(int i);
+/* Listen pcbs the last net_shutdown found with no owner row. */
+uint32_t    net_shutdown_unowned_listeners(void);
 
 /**
  * Process pending network events

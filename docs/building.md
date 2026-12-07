@@ -268,6 +268,19 @@ server that serializes calls, so a hardware stage would occupy half the lab
 while it runs and collide with gauntlets and lab sessions. Hardware
 verification is done in deliberate lab sessions instead (#46).
 
+The same workflow's `qemu-test` job does gate: it runs `make test` on QEMU
+ARM64, default and `NET_SSHD=ON`, and a failing test fails it. It runs the
+suite through `scripts/ci/make_test_quarantine.sh`, which quarantines the
+known QEMU litmus flake `test_litmus_patterns_pass` (#1230, still open). When
+the only failing test in the suite's failure summary is that test, the job
+passes with a `::warning` line naming it. The warning also shows on the run's
+summary page. A failed test does not stop the suite, so every other test
+still runs and gates. Any other failure, or a timeout or crash with no failure
+summary, fails the job. A retry was tried first, but the flake failed twice in
+a row on a GitHub runner. `scripts/ci/test_make_test_quarantine.sh` tests the
+script against a fake `make`, and the job runs it first. When #1230 is fixed,
+the test comes off the script's quarantine list.
+
 The cells, the per-platform defaults and the skipped cells come from
 `scripts/ci/build_matrix.py`; `python3 scripts/ci/build_matrix.py markdown`
 prints them. A new option, or a changed default or platform gate, goes in that

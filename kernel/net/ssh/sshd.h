@@ -56,6 +56,19 @@ int sshd_start(uint16_t port);
 /* Stop accepting new connections + tear down any open sessions. */
 int sshd_stop(void);
 
+/* Close the listen pcb and forget it, leaving open sessions alone.
+ * Called by net_shutdown (#1415) under the lwIP core lock: sshd owns
+ * its listen pcb, so sshd closes it and clears g_listen_pcb before the
+ * stack goes down (net_init re-creates it through sshd_start). Open
+ * sessions are not torn down here: net_shutdown aborts their pcbs,
+ * on_tcp_err clears c->pcb and the session task closes its own slot.
+ * Idempotent. */
+void sshd_release_listener(void);
+
+/* True while sshd holds a listen pcb; its port (0 when not listening). */
+bool     sshd_listening(void);
+uint16_t sshd_listen_port(void);
+
 /* Fill `out` with current stats. Always succeeds when `out != NULL`. */
 void sshd_get_stats(struct sshd_stats *out);
 
