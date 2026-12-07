@@ -2795,6 +2795,7 @@ relock:
     next->state = TASK_RUNNING;
     next->on_cpu = 1;           /* cleared by sched_finish_switch (#1213) */
     next->switches++;
+    sched_diag[this_cpu].switches++;   /* per-CPU, read by bench context (#1394) */
     sched.context_switches++;  /* Racy but acceptable for stats */
 
     /*
@@ -2994,6 +2995,7 @@ void scheduler_start(uint32_t this_cpu)
     first->state = TASK_RUNNING;
     first->on_cpu = 1;          /* cleared by sched_finish_switch (#1213) */
     first->switches++;
+    sched_diag[this_cpu].switches++;
     sched.context_switches++;  /* Racy but acceptable for stats */
 
     task_set_current(first);

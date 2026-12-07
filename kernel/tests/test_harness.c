@@ -222,6 +222,7 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_fault_dump);
     RUN_SUITE(test_suite_sched_trace);
     RUN_SUITE(test_suite_latency_hist);
+    RUN_SUITE(test_suite_bench_kernel);
     RUN_SUITE(test_suite_gpu_consumer);
     RUN_SUITE(test_suite_gpu_tier);
     RUN_SUITE(test_suite_operator_library);

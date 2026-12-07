@@ -37,6 +37,7 @@
 #endif
 #include "cpu_supervisor.h"
 #include "ipc.h"
+#include "bench_kernel.h"
 #include "timer.h"
 #include "timdiag_pi5_probes.h"
 #include "slm_ffi.h"
@@ -758,301 +759,212 @@ int cmd_userelf(int argc, char *argv[])
 /* ============================================================================
  * bench - Performance benchmarking
  *
- * Subcommands:
- *   bench context  — Context switch latency (create/switch/destroy)
- *   bench irq      — Interrupt latency (timer tick interval accuracy)
- *   bench ipc      — IPC message round-trip latency
- *   bench all      — Run all benchmarks
+ * The kernel micro-benchmarks (context, irq, ipc, shared) live in
+ * bench_kernel.c, which states what each one measures (#1394); these are
+ * their shell front ends.
  * ============================================================================ */
 
 #define BENCH_ITERATIONS 100
 #define SCHED_COMPARE_ITERATIONS 50
 
-/* ============================================================================
- * Latency histogram (#196)
+static const char *bench_rc_str(int rc)
+{
+    switch (rc) {
+    case BENCH_OK:          return "ok";
+    case BENCH_ERR_ARG:     return "bad argument";
+    case BENCH_ERR_NOMEM:   return "allocation failed";
+    case BENCH_ERR_TIMEOUT: return "timed out (partial result)";
+    case BENCH_ERR_NOTHING: return "measured nothing";
+    case BENCH_ERR_BUSY:    return "another run is active";
+    default:                return "error";
+    }
+}
+
+static void bench_print_lat(const char *indent, const struct bench_lat_stats *s)
+{
+    shell_printf("%sMin: %lu ns   p50: %lu ns   p95: %lu ns   p99: %lu ns"
+                 "   Max: %lu ns\r\n", indent,
+                 (unsigned long)s->min_ns, (unsigned long)s->p50_ns,
+                 (unsigned long)s->p95_ns, (unsigned long)s->p99_ns,
+                 (unsigned long)s->max_ns);
+    shell_printf("%sMean: %lu ns (n=%lu)\r\n", indent,
+                 (unsigned long)s->mean_ns, (unsigned long)s->n);
+}
+
+/* Optional numeric argument argv[i], else def. Returns false if present
+ * but not a number. */
+static bool bench_arg_u32(int argc, char *argv[], int i, uint32_t def,
+                          uint32_t *out)
+{
+    *out = def;
+    if (i >= argc) {
+        return true;
+    }
+    return shell_parse_uint(argv[i], out) == 0;
+}
+
+static uint32_t bench_default_cpu(void)
+{
+    return cpu_count > 1 ? 1u : 0u;
+}
+
+/* --- Context switch benchmark (#1394) ---
  *
- * Log-scale buckets covering 0 to >1 ms. Each bucket upper bound is
- * 2× the previous, starting at 500 ns. Sample recording is O(1); the
- * bar-chart renderer walks the fixed-size array.
- * ============================================================================ */
+ * Two tasks at TASK_PRIORITY_HIGH pinned to one CPU take turns: each
+ * stamps the time and yields; the partner records stamp -> its return
+ * from yield(). One sample is one task-to-task switch. Default CPU 1
+ * (CPU 0 also runs the shell, lwIP and net_pump), CPU 0 on one-CPU
+ * machines. */
 
-enum { HIST_N_BUCKETS = 12 };
+#define BENCH_CTX_ITERATIONS 1000
 
-struct latency_histogram {
-    uint32_t count;
-    uint64_t sum_ns;
-    uint64_t min_ns;
-    uint64_t max_ns;
-    uint32_t buckets[HIST_N_BUCKETS];
-    uint64_t samples[BENCH_ITERATIONS]; /* raw samples for percentiles */
-};
+/* Last bench context result, for sched compare. */
+static struct bench_ctx_result bench_ctx_last;
+static int bench_ctx_last_rc = BENCH_ERR_NOTHING;
 
-static const uint64_t HIST_BOUNDS[HIST_N_BUCKETS] = {
-    /* 0 */ 500,        /*   0 -   500 ns */
-    /* 1 */ 1000,       /* 500 -  1000 ns */
-    /* 2 */ 2000,       /*  1  -   2 us   */
-    /* 3 */ 5000,       /*  2  -   5 us   */
-    /* 4 */ 10000,      /*  5  -  10 us   */
-    /* 5 */ 20000,      /* 10  -  20 us   */
-    /* 6 */ 50000,      /* 20  -  50 us   */
-    /* 7 */ 100000,     /* 50  - 100 us   */
-    /* 8 */ 200000,     /*100  - 200 us   */
-    /* 9 */ 500000,     /*200  - 500 us   */
-    /*10 */ 1000000,    /*500us-   1 ms   */
-    /*11 */ UINT64_MAX, /* >1 ms          */
-};
-
-static const char *HIST_LABELS[HIST_N_BUCKETS] = {
-    "   0-  500ns",
-    " 500- 1000ns",
-    "   1-    2us",
-    "   2-    5us",
-    "   5-   10us",
-    "  10-   20us",
-    "  20-   50us",
-    "  50-  100us",
-    " 100-  200us",
-    " 200-  500us",
-    " 500- 1000us",
-    "1000+    us ",
-};
-
-static void hist_init(struct latency_histogram *h)
-{
-    h->count = 0;
-    h->sum_ns = 0;
-    h->min_ns = UINT64_MAX;
-    h->max_ns = 0;
-    for (int i = 0; i < HIST_N_BUCKETS; i++) h->buckets[i] = 0;
-}
-
-static void hist_record(struct latency_histogram *h, uint64_t ns)
-{
-    if (ns < h->min_ns) h->min_ns = ns;
-    if (ns > h->max_ns) h->max_ns = ns;
-    h->sum_ns += ns;
-    if (h->count < BENCH_ITERATIONS) {
-        h->samples[h->count] = ns;
-    }
-    h->count++;
-    for (int i = 0; i < HIST_N_BUCKETS; i++) {
-        if (ns <= HIST_BOUNDS[i]) {
-            h->buckets[i]++;
-            return;
-        }
-    }
-    h->buckets[HIST_N_BUCKETS - 1]++;
-}
-
-static void hist_sort_samples(struct latency_histogram *h)
-{
-    uint32_t n = h->count < BENCH_ITERATIONS ? h->count : BENCH_ITERATIONS;
-    for (uint32_t i = 1; i < n; i++) {
-        uint64_t key = h->samples[i];
-        uint32_t j = i;
-        while (j > 0 && h->samples[j - 1] > key) {
-            h->samples[j] = h->samples[j - 1];
-            j--;
-        }
-        h->samples[j] = key;
-    }
-}
-
-static void hist_print(struct latency_histogram *h)
-{
-    if (h->count == 0) {
-        shell_puts("  (no samples)\r\n");
-        return;
-    }
-    /* Find max bucket for bar scaling. */
-    uint32_t peak = 0;
-    for (int i = 0; i < HIST_N_BUCKETS; i++) {
-        if (h->buckets[i] > peak) peak = h->buckets[i];
-    }
-    if (peak == 0) peak = 1;
-
-    shell_puts("  Latency distribution:\r\n");
-    for (int i = 0; i < HIST_N_BUCKETS; i++) {
-        uint32_t c = h->buckets[i];
-        /* Bar: up to 40 '#' characters, proportional to peak. */
-        uint32_t bar_len = (c * 40u + peak - 1) / peak;
-        shell_printf("    %s: %5u ", HIST_LABELS[i], c);
-        for (uint32_t b = 0; b < bar_len; b++) shell_putc('#');
-        shell_puts("\r\n");
-    }
-
-    hist_sort_samples(h);
-    uint32_t n = h->count < BENCH_ITERATIONS ? h->count : BENCH_ITERATIONS;
-    uint64_t p50 = h->samples[n * 50 / 100];
-    uint64_t p95 = h->samples[n * 95 / 100];
-    uint64_t p99 = h->samples[n * 99 / 100];
-    uint64_t mean = h->sum_ns / h->count;
-
-    shell_printf("\r\n  Min: %lu ns   Max: %lu ns   Mean: %lu ns\r\n",
-                (unsigned long)h->min_ns, (unsigned long)h->max_ns,
-                (unsigned long)mean);
-    shell_printf("  p50: %lu ns   p95: %lu ns   p99: %lu ns\r\n",
-                (unsigned long)p50, (unsigned long)p95, (unsigned long)p99);
-}
-
-/* --- Context switch benchmark --- */
-
-static volatile int bench_ctx_done;
-static volatile uint64_t bench_ctx_start;
-static volatile uint64_t bench_ctx_total;
-static volatile int bench_ctx_count;
-static struct latency_histogram bench_ctx_hist;
-
-static void bench_ctx_task(void *arg)
-{
-    (void)arg;
-    while (bench_ctx_count < BENCH_ITERATIONS) {
-        uint64_t now = slm_get_time_ns();
-        if (bench_ctx_start > 0) {
-            uint64_t dt = now - bench_ctx_start;
-            bench_ctx_total += dt;
-            hist_record(&bench_ctx_hist, dt);
-        }
-        bench_ctx_count++;
-        bench_ctx_start = slm_get_time_ns();
-        yield();
-    }
-    bench_ctx_done = 1;
-}
-
-/* When true, bench_context_switch suppresses its verbose per-run
- * output (sched compare uses it for a quiet measurement pass and
- * prints a consolidated table instead). */
+/* When true, bench_context_switch suppresses its verbose output (sched
+ * compare uses it for a quiet measurement pass and prints a table). */
 static bool bench_ctx_quiet = false;
+
+static int bench_context_switch_on(uint32_t cpu, uint32_t iters)
+{
+    bench_ctx_last_rc = bench_ctx_run(cpu, iters, 5000, &bench_ctx_last);
+    if (bench_ctx_quiet) {
+        return bench_ctx_last_rc;
+    }
+    const struct bench_ctx_result *r = &bench_ctx_last;
+    shell_printf("  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU %lu"
+                 " (yield -> partner resumes):\r\n", (unsigned long)r->cpu);
+    shell_printf("    Switches timed: %lu   switch_to into the pair: %lu"
+                 "   switch_to on CPU %lu during the run: %lu\r\n",
+                 (unsigned long)r->samples, (unsigned long)r->pair_switches,
+                 (unsigned long)r->cpu, (unsigned long)r->cpu_switches);
+    if (r->samples > 0) {
+        bench_print_lat("    ", &r->lat);
+        shell_printf("    Round trip (two switches): %lu ns\r\n",
+                     (unsigned long)(2 * r->lat.mean_ns));
+    }
+    shell_printf("    Result: %s\r\n", bench_rc_str(bench_ctx_last_rc));
+    return bench_ctx_last_rc;
+}
+
+static int bench_context_switch_cli(int argc, char *argv[])
+{
+    uint32_t cpu, n;
+    if (!bench_arg_u32(argc, argv, 2, bench_default_cpu(), &cpu) ||
+        !bench_arg_u32(argc, argv, 3, BENCH_CTX_ITERATIONS, &n) ||
+        cpu >= cpu_count || n == 0 || n > BENCH_MAX_SAMPLES) {
+        shell_printf("Usage: bench context [cpu 0-%lu] [switches 1-%u]\r\n",
+                     (unsigned long)(cpu_count - 1), BENCH_MAX_SAMPLES);
+        return 1;
+    }
+    return bench_context_switch_on(cpu, n) == BENCH_OK ? 0 : 1;
+}
 
 static void bench_context_switch(void)
 {
-    bench_ctx_done = 0;
-    bench_ctx_start = 0;
-    bench_ctx_total = 0;
-    bench_ctx_count = 0;
-    hist_init(&bench_ctx_hist);
-
-    struct task *t = task_create_with_priority("bench_ctx",
-        bench_ctx_task, NULL, TASK_PRIORITY_HIGH);
-    if (!t) {
-        if (!bench_ctx_quiet) {
-            shell_puts("  Failed to create benchmark task\r\n");
-        }
-        return;
-    }
-    scheduler_add_task_to_cpu(t, 0);
-
-    /* Wait for completion */
-    int timeout = 500;
-    while (!bench_ctx_done && timeout > 0) {
-        yield();
-        timeout--;
-    }
-
-    if (bench_ctx_quiet) {
-        return;
-    }
-
-    if (bench_ctx_count > 1) {
-        uint64_t avg_ns = bench_ctx_total / (uint64_t)(bench_ctx_count - 1);
-        shell_printf("  Context switch: %d round-trips\r\n", bench_ctx_count - 1);
-        shell_printf("    Average: %lu ns (%lu us)\r\n",
-                    (unsigned long)avg_ns, (unsigned long)(avg_ns / 1000));
-        if (avg_ns < 10000) {
-            shell_puts("    Rating:  Excellent (< 10 us)\r\n");
-        } else if (avg_ns < 50000) {
-            shell_puts("    Rating:  Good (< 50 us)\r\n");
-        } else if (avg_ns < 100000) {
-            shell_puts("    Rating:  Acceptable (< 100 us)\r\n");
-        } else {
-            shell_puts("    Rating:  Needs optimization (> 100 us)\r\n");
-        }
-        hist_print(&bench_ctx_hist);
-    } else {
-        shell_puts("  Context switch: insufficient data\r\n");
-    }
+    (void)bench_context_switch_on(bench_default_cpu(), BENCH_CTX_ITERATIONS);
 }
 
-/* --- Interrupt latency benchmark --- */
+/* --- Timer tick latency benchmark (#1394) ---
+ *
+ * How late each timer tick runs against its programmed deadline:
+ * CNTPCT - CVAL at timer_handler() entry on ARM64 (CNTHP on Pi 5 and
+ * Jetson), LAPIC initial - current count on x86-64. The shell sleeps
+ * meanwhile, so the sampled CPU is mostly idle in WFI when its tick
+ * fires unless something else runs there. */
+
+#define BENCH_IRQ_SAMPLES 200
+
+static int bench_irq_latency_on(uint32_t cpu, uint32_t n)
+{
+    struct bench_irq_result r;
+    uint32_t timeout_ms = n * (1000 / TIMER_HZ) * 2 + 1000;
+    int rc = bench_irq_run(cpu, n, timeout_ms, &r);
+    shell_printf("  Timer tick lateness on CPU %lu (deadline -> timer handler"
+                 " entry, %u Hz tick):\r\n", (unsigned long)r.cpu,
+                 (unsigned)TIMER_HZ);
+    shell_printf("    Ticks timed: %lu", (unsigned long)r.samples);
+    if (r.counter_hz) {
+        shell_printf("   counter %lu Hz (resolution %lu ns)",
+                     (unsigned long)r.counter_hz,
+                     (unsigned long)(1000000000ULL / r.counter_hz));
+    }
+    shell_puts("\r\n");
+    if (r.samples > 0) {
+        bench_print_lat("    ", &r.lat);
+    }
+    shell_printf("    Result: %s\r\n", bench_rc_str(rc));
+    return rc;
+}
+
+static int bench_irq_latency_cli(int argc, char *argv[])
+{
+    uint32_t cpu, n;
+    if (!bench_arg_u32(argc, argv, 2, 0, &cpu) ||
+        !bench_arg_u32(argc, argv, 3, BENCH_IRQ_SAMPLES, &n) ||
+        cpu >= cpu_count || n == 0 || n > BENCH_MAX_SAMPLES) {
+        shell_printf("Usage: bench irq [cpu 0-%lu] [ticks 1-%u]\r\n",
+                     (unsigned long)(cpu_count - 1), BENCH_MAX_SAMPLES);
+        return 1;
+    }
+    return bench_irq_latency_on(cpu, n) == BENCH_OK ? 0 : 1;
+}
 
 static void bench_irq_latency(void)
 {
-    uint64_t freq = timer_get_frequency();
-    uint64_t expected_interval_ns = 10000000ULL; /* 100 Hz = 10ms */
-    uint64_t samples[20];
-    int count = 0;
-
-    shell_printf("  Timer frequency: %lu Hz (expected 10 ms ticks)\r\n",
-                (unsigned long)freq);
-
-    /* Measure actual tick intervals by reading counter across yields */
-    uint64_t prev = slm_get_time_ns();
-    for (int i = 0; i < 20; i++) {
-        /* yield() allows timer tick to preempt, then we resume */
-        yield();
-        uint64_t now = slm_get_time_ns();
-        samples[count++] = now - prev;
-        prev = now;
-    }
-
-    /* Calculate stats */
-    uint64_t min_ns = UINT64_MAX, max_ns = 0, sum_ns = 0;
-    for (int i = 0; i < count; i++) {
-        if (samples[i] < min_ns) min_ns = samples[i];
-        if (samples[i] > max_ns) max_ns = samples[i];
-        sum_ns += samples[i];
-    }
-    uint64_t avg_ns = sum_ns / (uint64_t)count;
-
-    shell_printf("  Timer tick jitter (%d samples):\r\n", count);
-    shell_printf("    Min: %lu ns (%lu us)\r\n",
-                (unsigned long)min_ns, (unsigned long)(min_ns / 1000));
-    shell_printf("    Avg: %lu ns (%lu us)\r\n",
-                (unsigned long)avg_ns, (unsigned long)(avg_ns / 1000));
-    shell_printf("    Max: %lu ns (%lu us)\r\n",
-                (unsigned long)max_ns, (unsigned long)(max_ns / 1000));
-
-    /* Jitter = max deviation from expected interval */
-    int64_t jitter = (int64_t)max_ns - (int64_t)min_ns;
-    shell_printf("    Jitter (max-min): %lu us\r\n",
-                (unsigned long)(jitter > 0 ? (uint64_t)jitter / 1000 : 0));
-    (void)expected_interval_ns;
+    (void)bench_irq_latency_on(0, BENCH_IRQ_SAMPLES);
 }
 
-/* --- IPC benchmark --- */
+/* --- IPC round-trip benchmark (#1394) ---
+ *
+ * Task A sends an 8-byte message on a request queue, task B (blocked in
+ * msg_recv) receives it and sends it back on a reply queue, A receives
+ * the reply: one round trip, timed in A. Both queues copy the message on
+ * send and on receive. `same`: A and B on one CPU (two switches per round
+ * trip); `cross`: A and B on different CPUs (two cross-CPU wakes). */
+
+static int bench_ipc_latency_on(uint32_t cpu_a, uint32_t cpu_b, uint32_t n)
+{
+    struct bench_ipc_result r;
+    int rc = bench_ipc_run(cpu_a, cpu_b, n, 10000, &r);
+    shell_printf("  IPC round trip, task A (CPU %lu) -> task B (CPU %lu) -> A,"
+                 " %lu-byte copied message, blocking receive:\r\n",
+                 (unsigned long)r.cpu_a, (unsigned long)r.cpu_b,
+                 (unsigned long)r.msg_size);
+    shell_printf("    Round trips timed: %lu   messages B received: %lu\r\n",
+                 (unsigned long)r.round_trips, (unsigned long)r.b_received);
+    if (r.round_trips > 0) {
+        bench_print_lat("    ", &r.lat);
+    }
+    shell_printf("    Result: %s\r\n", bench_rc_str(rc));
+    return rc;
+}
+
+static int bench_ipc_latency_cli(int argc, char *argv[])
+{
+    bool cross = argc > 2 && strcmp(argv[2], "cross") == 0;
+    bool same = argc <= 2 || strcmp(argv[2], "same") == 0;
+    uint32_t n;
+    uint32_t a = bench_default_cpu();
+    uint32_t b = cross ? (cpu_count > 2 ? 2u : 0u) : a;
+    if ((!cross && !same) ||
+        !bench_arg_u32(argc, argv, 3, BENCH_ITERATIONS, &n) ||
+        n == 0 || n > BENCH_MAX_SAMPLES || (cross && cpu_count < 2)) {
+        shell_printf("Usage: bench ipc [same|cross] [round-trips 1-%u]"
+                     " (cross needs 2+ CPUs)\r\n", BENCH_MAX_SAMPLES);
+        return 1;
+    }
+    return bench_ipc_latency_on(a, b, n) == BENCH_OK ? 0 : 1;
+}
 
 static void bench_ipc_latency(void)
 {
-    struct msg_queue *q = msg_queue_create(16, 8);
-    if (!q) {
-        shell_puts("  Failed to create message queue\r\n");
-        return;
+    uint32_t a = bench_default_cpu();
+    (void)bench_ipc_latency_on(a, a, BENCH_ITERATIONS);
+    if (cpu_count > 2) {
+        (void)bench_ipc_latency_on(a, 2, BENCH_ITERATIONS);
     }
-
-    uint8_t msg[8] = {0};
-    uint8_t buf[8];
-    uint64_t total_ns = 0;
-    int ipc_iters = BENCH_ITERATIONS;
-
-    /* Measure send+recv round-trip on same CPU (no cross-CPU overhead) */
-    irq_flags_t flags = irq_save();
-    for (int i = 0; i < ipc_iters; i++) {
-        uint64_t start = slm_get_time_ns();
-        msg_send(q, msg, 0);
-        msg_recv(q, buf, 0);
-        uint64_t end = slm_get_time_ns();
-        total_ns += end - start;
-    }
-    irq_restore(flags);
-
-    uint64_t avg_ns = total_ns / (uint64_t)ipc_iters;
-    shell_printf("  IPC send+recv round-trip (%d iterations):\r\n", ipc_iters);
-    shell_printf("    Total: %lu ns\r\n", (unsigned long)total_ns);
-    shell_printf("    Average: %lu ns (%lu us)\r\n",
-                (unsigned long)avg_ns, (unsigned long)(avg_ns / 1000));
-
-    msg_queue_destroy(q);
 }
 
 /* --- Scheduler policy inference-latency micro-benchmark (Phase 6.2d) ---
@@ -1919,57 +1831,49 @@ static void bench_core_isolation(void)
     shell_puts("  CPU 2 un-isolated.\r\n");
 }
 
-/* --- Shared buffer throughput benchmark --- */
+/* --- Shared buffer throughput benchmark (#1394) ---
+ *
+ * Writes, then reads, every byte of a mapped shared buffer with 64-bit
+ * accesses, `iters` passes each; the byte counts are the bytes touched.
+ * The default 4 KiB buffer stays in L1, so this is the cached
+ * shared-mapping access rate, not DRAM bandwidth. Units are MiB/s. */
+
+static int bench_shared_buffer_on(uint32_t size, uint32_t iters)
+{
+    struct bench_shared_result r;
+    int rc = bench_shared_run(size, iters, &r);
+    if (rc != BENCH_OK) {
+        shell_printf("  Shared buffer: %s\r\n", bench_rc_str(rc));
+        return rc;
+    }
+    shell_printf("  Shared buffer, %lu bytes x %lu passes, every byte"
+                 " touched (64-bit accesses):\r\n",
+                 (unsigned long)r.size, (unsigned long)r.iters);
+    shell_printf("    Write: %lu MiB/s (%lu bytes in %lu ns)\r\n",
+                 (unsigned long)bench_mib_per_s(r.bytes_written, r.write_ns),
+                 (unsigned long)r.bytes_written, (unsigned long)r.write_ns);
+    shell_printf("    Read:  %lu MiB/s (%lu bytes in %lu ns)\r\n",
+                 (unsigned long)bench_mib_per_s(r.bytes_read, r.read_ns),
+                 (unsigned long)r.bytes_read, (unsigned long)r.read_ns);
+    return rc;
+}
+
+static int bench_shared_buffer_cli(int argc, char *argv[])
+{
+    uint32_t size, iters;
+    if (!bench_arg_u32(argc, argv, 2, 4096, &size) ||
+        !bench_arg_u32(argc, argv, 3, 1000, &iters) ||
+        size == 0 || (size % 8) != 0 || size > (1u << 20) || iters == 0) {
+        shell_puts("Usage: bench shared [bytes, multiple of 8, <= 1048576]"
+                   " [passes]\r\n");
+        return 1;
+    }
+    return bench_shared_buffer_on(size, iters) == BENCH_OK ? 0 : 1;
+}
 
 static void bench_shared_buffer(void)
 {
-    /* Create a shared buffer and measure write+read throughput */
-    struct shared_buffer *buf = shared_buffer_create(4096, 0);
-    if (!buf) {
-        shell_puts("  Failed to create shared buffer\r\n");
-        return;
-    }
-
-    void *ptr = shared_buffer_map(buf, task_current(), 0x3); /* RW */
-    if (!ptr) {
-        shell_puts("  Failed to map shared buffer\r\n");
-        shared_buffer_destroy(buf);
-        return;
-    }
-
-    /* Write 4KB, 1000 iterations */
-    uint64_t start = slm_get_time_ns();
-    for (int i = 0; i < 1000; i++) {
-        volatile uint8_t *p = (volatile uint8_t *)ptr;
-        for (int j = 0; j < 4096; j += 64) {
-            p[j] = (uint8_t)i;
-        }
-    }
-    uint64_t write_ns = slm_get_time_ns() - start;
-
-    /* Read 4KB, 1000 iterations */
-    start = slm_get_time_ns();
-    volatile uint8_t sink = 0;
-    for (int i = 0; i < 1000; i++) {
-        volatile uint8_t *p = (volatile uint8_t *)ptr;
-        for (int j = 0; j < 4096; j += 64) {
-            sink = p[j];
-        }
-    }
-    (void)sink;
-    uint64_t read_ns = slm_get_time_ns() - start;
-
-    uint64_t write_mbps = (4096ULL * 1000 * 1000000000ULL) / (write_ns * 1024 * 1024);
-    uint64_t read_mbps = (4096ULL * 1000 * 1000000000ULL) / (read_ns * 1024 * 1024);
-
-    shell_printf("  Shared buffer (4 KB, 1000 iterations, 64B stride):\r\n");
-    shell_printf("    Write: %lu MB/s (%lu ns total)\r\n",
-                (unsigned long)write_mbps, (unsigned long)write_ns);
-    shell_printf("    Read:  %lu MB/s (%lu ns total)\r\n",
-                (unsigned long)read_mbps, (unsigned long)read_ns);
-
-    shared_buffer_unmap(buf, task_current());
-    shared_buffer_destroy(buf);
+    (void)bench_shared_buffer_on(4096, 1000);
 }
 
 /* SMP cross-CPU dispatch test: task runs on target CPU, writes NC done flag */
@@ -2699,15 +2603,15 @@ int cmd_bench(int argc, char *argv[])
     if (strcmp(argv[1], "context") == 0) {
         shell_puts("Context Switch Benchmark\r\n");
         shell_puts("========================\r\n");
-        bench_context_switch();
+        return bench_context_switch_cli(argc, argv);
     } else if (strcmp(argv[1], "irq") == 0) {
-        shell_puts("Interrupt Latency Benchmark\r\n");
-        shell_puts("===========================\r\n");
-        bench_irq_latency();
+        shell_puts("Timer Tick Latency Benchmark\r\n");
+        shell_puts("============================\r\n");
+        return bench_irq_latency_cli(argc, argv);
     } else if (strcmp(argv[1], "ipc") == 0) {
-        shell_puts("IPC Latency Benchmark\r\n");
-        shell_puts("=====================\r\n");
-        bench_ipc_latency();
+        shell_puts("IPC Round-Trip Benchmark\r\n");
+        shell_puts("========================\r\n");
+        return bench_ipc_latency_cli(argc, argv);
     } else if (strcmp(argv[1], "eviction") == 0) {
         shell_puts("Eviction Policy Fault-Rate Comparison (#117)\r\n");
         shell_puts("=============================================\r\n");
@@ -2795,7 +2699,7 @@ int cmd_bench(int argc, char *argv[])
     } else if (strcmp(argv[1], "shared") == 0) {
         shell_puts("Shared Buffer Throughput Benchmark\r\n");
         shell_puts("==================================\r\n");
-        bench_shared_buffer();
+        return bench_shared_buffer_cli(argc, argv);
     } else if (strcmp(argv[1], "matmul") == 0) {
         shell_puts("NEON FP32 MatMul Benchmark\r\n");
         shell_puts("==========================\r\n");
@@ -8493,9 +8397,9 @@ int cmd_sched(int argc, char *argv[])
 
         shell_puts("Scheduler policy comparison\r\n");
         shell_puts("---------------------------\r\n");
-        shell_puts("Workload: bench context (" "100"
-                  " round-trips, TASK_PRIORITY_HIGH)\r\n\r\n");
-        shell_puts("Policy           Runtime(ms)   Ctx switches   Avg(us)\r\n");
+        shell_puts("Workload: bench context (1000 task-to-task switches,"
+                  " two TASK_PRIORITY_HIGH tasks on one CPU)\r\n\r\n");
+        shell_puts("Policy           Runtime(ms)   Ctx switches   Avg(ns)\r\n");
         shell_puts("---------------  ------------  -------------  -------\r\n");
 
         uint64_t best_avg_ns = UINT64_MAX;
@@ -8531,16 +8435,14 @@ int cmd_sched(int argc, char *argv[])
             uint64_t elapsed_ms = elapsed_ns / 1000000ULL;
             uint64_t ctx = s1.context_switches - s0.context_switches;
             uint64_t avg_ns = 0;
-            if (bench_ctx_count > 1) {
-                avg_ns = bench_ctx_total / (uint64_t)(bench_ctx_count - 1);
+            if (bench_ctx_last_rc == BENCH_OK) {
+                avg_ns = bench_ctx_last.lat.mean_ns;
             }
-            uint64_t avg_us = avg_ns / 1000;
-
             shell_printf("%-15s  %12lu  %13lu  %7lu\r\n",
                         p->name,
                         (unsigned long)elapsed_ms,
                         (unsigned long)ctx,
-                        (unsigned long)avg_us);
+                        (unsigned long)avg_ns);
 
             if (avg_ns > 0 && avg_ns < best_avg_ns) {
                 best_avg_ns = avg_ns;
@@ -8550,8 +8452,8 @@ int cmd_sched(int argc, char *argv[])
 
         if (best_policy) {
             shell_printf("\r\nBest average context-switch latency: %s "
-                        "(%lu us)\r\n",
-                        best_policy, (unsigned long)(best_avg_ns / 1000));
+                        "(%lu ns)\r\n",
+                        best_policy, (unsigned long)best_avg_ns);
         }
 
         /* Restore the caller's original policy. */
