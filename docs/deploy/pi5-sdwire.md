@@ -33,7 +33,8 @@ fast iteration path when the hardware supports it.
 |---|---|
 | Pi 5 with SDWire installed | SDWire (FTDI, original) or SDWireC (Realtek, newer). Both are supported. |
 | SDWire registered in labctl and assigned to the board | `lab://sbcs` lists an `sdwire` entry for the board |
-| SD card provisioned for bare-metal SLM-OS | Per [`pi5-sdcard.md`](pi5-sdcard.md) |
+| SD card provisioned for bare-metal SLM-OS | Per [`pi5-sdcard.md`](pi5-sdcard.md), including `armstub8-2712.bin` on partition 1 (`deploy/pi5/config.txt` names it; Step 4 there installs it) |
+| Pi 5 EEPROM firmware | September 2024 build only; see Troubleshooting below |
 | labctl CLI or MCP access | See `docs/lab-operations.md` |
 | SLM-OS source checkout | `make kernel PLATFORM=RASPI5` succeeds |
 
@@ -174,8 +175,8 @@ When multiple USB devices are plugged in or the system reboots, Linux may reassi
 Most common causes, in order:
 
 1. **Copy destination doesn't match `kernel=` in `config.txt`.** The firmware loads only the file `kernel=` names (`kernel_2712.img` by default); a `slmos.bin`, or a kernel copied under another name, is ignored and the old kernel keeps booting. Check the destination in the Step 2 `copies` / `--copy` argument.
-2. **`config.txt` missing required bare-metal keys.** Diff the card's `config.txt` against [`deploy/pi5/config.txt`](../../deploy/pi5/config.txt) — that file is the source of truth. Without `os_check=0`, `arm_64bit=1` and a `kernel=` line naming the deployed file, the firmware won't start SLM-OS. `uart_2ndstage=1` is what makes the firmware banner appear, so a card without it is silent until SLM-OS's own UART comes up. The reference file also sets `kernel_address=0x80000` and `pciex4_reset=0` (see [`docs/pi5-baremetal-status.md`](../pi5-baremetal-status.md) §Configuration), but the lab's pi-5-1 card boots without `kernel_address`, so a missing key is not by itself proof of the cause.
-3. **Pi firmware on the card is newer than what the kernel was tested against.** Pi 5 firmware updates in 2025 changed the RP1 init sequence. Bare-metal SLM-OS has been validated against **March 2025 firmware** (see [`pi5-sdcard.md`](pi5-sdcard.md) §Troubleshooting for how to verify / revert). Newer firmware may silently break UART bring-up.
+2. **`config.txt` missing required bare-metal keys.** Diff the card's `config.txt` against [`deploy/pi5/config.txt`](../../deploy/pi5/config.txt) — that file is the source of truth. Without `os_check=0`, `arm_64bit=1` and a `kernel=` line naming the deployed file, the firmware won't start SLM-OS. `uart_2ndstage=1` is what makes the firmware banner appear, so a card without it is silent until SLM-OS's own UART comes up. The reference file's `armstub=armstub8-2712.bin` line also needs that file on partition 1 (the patched TF-A BL31 built by `make tfa-pi5`; [`pi5-sdcard.md`](pi5-sdcard.md) Step 4). The reference file also sets `kernel_address=0x80000` and `pciex4_reset=0` (see [`docs/pi5-baremetal-status.md`](../pi5-baremetal-status.md) §Configuration), but the lab's pi-5-1 card boots without `kernel_address`, so a missing key is not by itself proof of the cause.
+3. **The board's EEPROM firmware is not the September 2024 build.** The September 2024 EEPROM is the only firmware with which the bare-metal console works. Every build tested from after January 2025 (v2025.05.08, v2025.07.17, v2025.11.05) breaks RP1 UART access from SLM-OS: the bootloader output still appears, then the kernel prints nothing although it is running (the LED still blinks). Builds between September 2024 and January 2025 are untested. Keep the board on the September 2024 EEPROM and do not update it. Evidence and symptoms: [`docs/pi5-baremetal-status.md`](../pi5-baremetal-status.md) §"EEPROM Firmware Investigation".
 
 ---
 

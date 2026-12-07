@@ -8,7 +8,7 @@ Legend: ✅ shipped · 🟡 partial · ❌ not applicable on this platform
 
 | Sub-capability | QEMU (ARM64) | Pi 5 | Jetson Orin Nano | x86-64 |
 |---|---|---|---|---|
-| GGUF model upload via VFS / `slm xload` | ✅ | ✅ (RAM-constrained) | ✅ primary target | 🟡 if VFS reachable |
+| GGUF model upload via VFS / `slm xload` | ✅ | ✅ (RAM-constrained) | ✅ (the primary Jetson path is UEFI boot delivery to `/boot/models`, [ADR 0002](../adr/0002-uefi-model-delivery.md)) | 🟡 if VFS reachable |
 | GGUF v3 parser | ✅ | ✅ | ✅ | ✅ |
 | Q4_K_M dequant + vec_dot (NEON SDOT, 3.3× scalar) | ✅ | ✅ | ✅ | 🟡 SSE scalar |
 | Multi-quant dispatch (Q4_0, Q4_K, Q5_0, Q6_K, Q8_0) | ✅ | ✅ | ✅ | 🟡 |
@@ -18,8 +18,8 @@ Legend: ✅ shipped · 🟡 partial · ❌ not applicable on this platform
 | Autoregressive decode loop | ✅ | ✅ | ✅ | 🟡 |
 | Streaming output to UART (token-by-token) | ✅ | ✅ | ✅ | 🟡 |
 | `slm load / launch / prompt / status / unload / xload` shell verbs | ✅ | ✅ | ✅ | 🟡 |
-| GPU-accelerated transformer ops (HMMA FP16) | ❌ | ❌ | ✅ partial — RMSNORM, GQA_ATTN, EMBEDDING.Q4K, HMMA matmul, MNIST MLP | ❌ |
-| GPU-resident full transformer chain | ❌ | ❌ | 🟡 RoPE, SwiGLU down-projection, LM-head still CPU | ❌ |
+| GPU-accelerated transformer ops (HMMA FP16) | ❌ | ❌ | ✅ the GPU program's HMMA kernels carry every matmul ([ADR 0003](../adr/0003-slm-gpu-graph.md)); the per-op operator library covers RMSNORM, GQA_ATTN, EMBEDDING.Q4K, HMMA matmul, MNIST MLP | ❌ |
+| GPU-resident full transformer chain | ❌ | ❌ | ✅ whole forward pass as one GPU program, RoPE, SwiGLU and the LM head included (`slm launch --gpu auto\|on`, UEFI-direct; [ADR 0003](../adr/0003-slm-gpu-graph.md)) | ❌ |
 | Per-token latency / TTFT / throughput telemetry | ✅ | ✅ | ✅ | 🟡 |
 | Sampler (greedy, temperature, top-k, top-p) | ✅ | ✅ | ✅ | 🟡 |
 | Chat template renderer (Qwen ChatML) | ✅ | ✅ | ✅ | 🟡 |
@@ -40,3 +40,5 @@ Legend: ✅ shipped · 🟡 partial · ❌ not applicable on this platform
 - [`gpu-inference.md`](gpu-inference.md) — GA10B compute path the GPU-resident ops dispatch through.
 - [`components.md`](components.md) — component lifecycle the `slm-runner` uses.
 - [`../tutorials/slm-component.md`](../tutorials/slm-component.md) — the `slm-runner` topics, delivery guarantees and lifecycle.
+
+*Last updated: 6 December 2026 (model-upload and GPU rows)*

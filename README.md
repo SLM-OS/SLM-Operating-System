@@ -13,7 +13,7 @@ CS capstone project, Sonoma State University Computer Science program.
 | Platform | Target ID | Status |
 |---|---|---|
 | QEMU (ARM64, `virt` machine) | `QEMU_VIRT` | Primary development target |
-| QEMU / bare-metal x86-64 | `X86_64` | Full feature parity with ARM64 |
+| QEMU / bare-metal x86-64 | `X86_64` | Boots to the shell in QEMU and on the lab's x86-64 test PC; not at parity with ARM64: no SSH daemon (wolfSSH is built for ARM64 only), GPU dispatch blocked (#185) |
 | Raspberry Pi 5 (BCM2712) | `RASPI5` | Boots to interactive shell over UART |
 | NVIDIA Jetson Orin Nano | `JETSON_ORIN_NANO` | Boots UEFI-direct at NS EL2 + VHE (ADR 0018) |
 
@@ -81,8 +81,13 @@ Makefile         Top-level orchestration
 
 ### CI
 
-GitHub Actions is **not** the CI pipeline for this project. CI is run
-locally via a Claude Code slash command:
+GitHub Actions runs one workflow, `.github/workflows/build-matrix.yml`, on
+pull requests to `main`, nightly and by hand. Its build cells build every
+platform with one build option flipped at a time and only report: their
+failures never fail the workflow. Its `qemu-test` job runs `make test`
+(QEMU ARM64, default and `NET_SSHD=ON`), and a test failure fails it (#1375).
+
+The full CI pipeline is run locally via a Claude Code slash command:
 
 ```
 /ci

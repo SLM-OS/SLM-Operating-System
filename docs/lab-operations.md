@@ -107,7 +107,7 @@ the board owner's call.
 | Deploy host | SD Linux: root SSH, `efibootmgr`, `fsck.vfat`, `nvme` — what `scripts/jetson-uefi-deploy.sh` runs over SSH. Nothing SLM-OS-specific is installed on Linux (the D1 baseline software above is for comparison runs) |
 | Recovery strap | labctl `recovery_mode` latch binding wired to J14 pins 9-10. Must read `released` for a normal boot. Power-cycle delay is 15 s (stored in labctl, `labctl edit --cycle-delay`): after a Linux shutdown the board stayed off for every off time up to 13 s and first came back at 14 s (measured 2026-11-03, 1 s steps; disconnecting the USB-C cable made no difference) |
 | Network | USB RTL8153 dongle for Linux and SLM-OS; the DHCP reservation is the address labctl lists |
-| SSH | `ssh root@<JETSON_IP>` (key or password `slmos`). User `slmos-1` / `slmos-1` with sudo |
+| SSH | `ssh root@<JETSON_IP>`. Agents log in with SSH keys from the lab host; passwords are held by the owner and aren't stored in the repo. A non-root sudo account also exists |
 | Camera | The IMX219 `JetsonIO` overlay used by the camera work was not reapplied after the reflash; see `docs/jetson-camera-imx219-plan.md` |
 | Deploy | UEFI-direct, the only Jetson boot path: `scripts/jetson-uefi-deploy.sh` from SD Linux, as the `/deploy-and-test` skill runs it (previous image kept as `SLMOS.efi.prev`, `--restore` puts it back) |
 
@@ -124,7 +124,7 @@ the board owner's call.
 | Deploy host | SD Linux, as on `jetson-nano-1` |
 | Recovery strap | labctl `recovery_mode` latch binding (applied before power-on). Must read `released` for a normal boot. Power-cycle delay 15 s in labctl, the same as `jetson-nano-1` (its threshold has not been measured separately) |
 | Network | UEFI-direct SLM-OS (the default boot) leases `eth0` on the on-board RJ45 (RTL8168, #25), the default route, and `usb0` on the USB RTL8153 dongle. SD Linux brings up both the RJ45 and the dongle (WiFi down). Each interface has its own DHCP reservation; use the addresses labctl lists |
-| SSH | `ssh root@<JETSON_IP>` (key or password `slmos`) |
+| SSH | `ssh root@<JETSON_IP>`. Agents log in with SSH keys from the lab host; passwords are held by the owner and aren't stored in the repo. |
 | Deploy | UEFI-direct, the only Jetson boot path: `scripts/jetson-uefi-deploy.sh` from SD Linux, as the `/deploy-and-test` skill runs it (previous image kept as `SLMOS.efi.prev`, `--restore` puts it back) |
 
 ---

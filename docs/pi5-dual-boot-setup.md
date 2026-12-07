@@ -15,7 +15,7 @@ preserve both.
 
 ## TL;DR
 
-SSH into Pi OS (once set up): `ssh pi@<PI_IP>` password `slmos`, where `<PI_IP>` is the address labctl reports for the board.
+SSH into Pi OS (once set up): `ssh pi@<PI_IP>`, where `<PI_IP>` is the address labctl reports for the board. Agents log in with SSH keys from the lab host; passwords are held by the owner and aren't stored in the repo.
 
 Switch from Pi OS to SLM-OS for one boot:
 ```bash
@@ -263,14 +263,13 @@ sudo touch /mnt/sdc2/ssh
 
 # userconf.txt creates the `pi` user with the given hashed password on
 # first boot. The line format is `pi:<crypt(3) SHA-512 hash>`.
-HASHED=$(echo 'slmos' | openssl passwd -6 -stdin)
+HASHED=$(echo '<password>' | openssl passwd -6 -stdin)
 echo "pi:${HASHED}" | sudo tee /mnt/sdc2/userconf.txt > /dev/null
 ```
 
-If you want a different password, change `'slmos'` above. If you want
-SSH key auth instead, drop an `authorized_keys` file into
-`/mnt/sdc3/home/pi/.ssh/` and make sure it's mode `0600` owned by uid
-1000 (the pi user).
+`<password>` is a placeholder. Agents log in with SSH keys from the lab host; passwords are held by the owner and aren't stored in the repo. For key login, an
+`authorized_keys` file goes into `/mnt/sdc3/home/pi/.ssh/`, mode `0600`,
+owned by uid 1000 (the pi user).
 
 Both the `ssh` marker and `userconf.txt` are **one-shot** — Pi OS
 consumes them on first boot. If you re-populate the rootfs from the
@@ -308,7 +307,7 @@ labctl serial capture <sbc> --timeout 60 --until "raspberrypi login:"
 
 On first boot, Pi OS:
 1. Processes the `ssh` marker and enables sshd.
-2. Processes `userconf.txt` and creates the `pi` user with your password.
+2. Processes `userconf.txt` and creates the `pi` user with the hashed password.
 3. Resizes the root filesystem to fill the partition if the `resize`
    cmdline flag is present (harmless even if the partition already fills).
 

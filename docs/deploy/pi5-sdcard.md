@@ -26,7 +26,8 @@ Cards prepared with a Raspberry Pi OS maintenance install can also update `kerne
 | SD card, ≥ 2 GB | microSD recommended |
 | SLM-OS source checkout | `make kernel PLATFORM=RASPI5` succeeds |
 | ARM GNU Toolchain | `aarch64-none-elf-gcc` (see `docs/getting-started.md`) |
-| Pi 5 board with up-to-date EEPROM | Sep 2024 firmware minimum. See `docs/pi5-baremetal-status.md`. **Do not upgrade past the tested version** without checking the memory note at `pi5_eeprom_findings.md`. |
+| Pi 5 board on the September 2024 EEPROM | The September 2024 build is the only EEPROM firmware with which the bare-metal console works; every build tested from after January 2025 breaks RP1 UART access from SLM-OS. **Do not update the EEPROM.** See `docs/pi5-baremetal-status.md` §"EEPROM Firmware Investigation". |
+| `armstub8-2712.bin` | The patched TF-A BL31 that `deploy/pi5/config.txt` loads as the EL3 armstub (`armstub=armstub8-2712.bin`). Built by `make tfa-pi5` into `build/armstub/armstub8-2712.bin`; needs the TF-A tree described in `tools/tfa-patches/README.md`. Pi OS Lite's boot partition does not supply it. |
 | USB-to-serial adapter (3.3 V) | Required — Pi 5 has no HDMI output from bare-metal SLM-OS. CH340 or CP2102 adapters both work on Pi 5. |
 
 ---
@@ -84,6 +85,10 @@ fi
 sudo cp -v deploy/pi5/config.txt   "$MNT/config.txt"
 sudo cp -v deploy/pi5/tryboot.txt  "$MNT/tryboot.txt"
 
+# Install the EL3 armstub both configs name (armstub=armstub8-2712.bin):
+# the patched TF-A BL31 from `make tfa-pi5`
+sudo cp -v build/armstub/armstub8-2712.bin "$MNT/armstub8-2712.bin"
+
 # Install the SLM-OS kernel
 sudo cp -v build/kernel/slmos.bin "$MNT/kernel_2712.img"
 
@@ -103,6 +108,7 @@ After this completes, the boot partition contains:
 | `kernel_2712.img` | SLM-OS binary (the Pi firmware looks for this filename on Pi 5) |
 | `config.txt` | Bare-metal boot configuration — copied from `deploy/pi5/config.txt` |
 | `tryboot.txt` | Tryboot config (loaded instead of `config.txt` when the bootloader tryboot flag is armed) — copied from `deploy/pi5/tryboot.txt`. See `deploy/pi5/README.md`. |
+| `armstub8-2712.bin` | EL3 armstub named by both configs: the patched TF-A BL31 from `make tfa-pi5` (`tools/tfa-patches/README.md`) |
 | `config.txt.pios-bak` | Original Raspberry Pi OS `config.txt` |
 | `cmdline.txt.pios-bak` | Original kernel command line (unused by bare-metal SLM-OS) |
 | `kernel_2712.img.pios-bak` | Original Linux kernel |
@@ -283,7 +289,7 @@ If `cmp` reports "EOF on ...slmos.bin" after N bytes, the kernel was only partia
 
 If the Pi firmware banner appears but SLM-OS never prints, the most common causes are:
 
-1. **EEPROM too new.** Firmware past the Sep 2024 build has changed the RP1 initialization sequence and breaks the bare-metal UART driver. See `docs/pi5-baremetal-status.md`.
+1. **EEPROM not the September 2024 build.** Every EEPROM build tested from after January 2025 breaks RP1 UART access from SLM-OS (the kernel runs but prints nothing); builds between September 2024 and January 2025 are untested. See `docs/pi5-baremetal-status.md` §"EEPROM Firmware Investigation".
 2. **Stale initramfs loaded.** If `auto_initramfs=0` is missing from `config.txt`, the firmware tries to load `initramfs_2712` over the kernel load address and corrupts it.
 
 ### "Permission denied" mounting the card
