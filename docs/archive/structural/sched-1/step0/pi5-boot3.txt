@@ -1,0 +1,39 @@
+## pi-5-1, Step 0 baseline, boot 3 (power_cycle 2026-12-08 ~11:38Z), image base-fbbd0ebf-pi5.bin, single serial sends
+bench context
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 463 ns
+    Mean: 236 ns (n=1000)
+    Result: ok
+bench context
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 315 ns
+    Mean: 237 ns (n=1000)
+    Result: ok
+bench ipc same 1000
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1888 ns
+    Mean: 861 ns (n=1000)
+    Result: ok
+bench ipc same 1000
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1111 ns
+    Mean: 860 ns (n=1000)
+    Result: ok
+bench ipc cross 1000
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1704 ns   p50: 9999389 ns   p95: 19998889 ns   p99: 19999000 ns   Max: 19999111 ns
+    Mean: 8160285 ns (n=1000)
+    Result: ok
+bench ipc cross 1000
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1703 ns   p50: 9999389 ns   p95: 19998871 ns   p99: 19998963 ns   Max: 20000666 ns
+    Mean: 8100283 ns (n=1000)
+    Result: ok
+bench idle-wakes
+  Interval: 5000 ms at rest (shell sleeping), 4 CPUs
+  Idle wakes per CPU (rest, 5004379 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=rest cpu=0 idle=501 ticks=501 us=5004379 idle_per_s=100.1 ticks_per_s=100.1
+  iw mode=rest cpu=1 idle=500 ticks=500 us=5004379 idle_per_s=99.9 ticks_per_s=99.9
+  iw mode=rest cpu=2 idle=500 ticks=500 us=5004379 idle_per_s=99.9 ticks_per_s=99.9
+  iw mode=rest cpu=3 idle=500 ticks=500 us=5004379 idle_per_s=99.9 ticks_per_s=99.9

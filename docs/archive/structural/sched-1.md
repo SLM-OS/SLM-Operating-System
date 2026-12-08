@@ -26,7 +26,33 @@ component.
 
 ## Step 0 measurements
 
-(pending)
+Production images at the benchmark (`make kernel`, default flags), 3 boots per board, 2026-12-08
+11:30-11:58Z. Raw: `sched-1/step0/`.
+
+- pi-5-1: image sha256 `faddcaed…` (`kernel status`: sha fbbd0ebf), deployed as `kernel_2712.img`
+  (original kept as `kernel_2712.img.prev`).
+- jetson-nano-2 UEFI-direct: image sha256 `8d7b7565…`, deployed over `SLMOS.efi` (original
+  e639471193f089e7 kept as `SLMOS.efi.prev`); NDIV 135 (1728 MHz) on all six CPUs. Its stamp reads
+  `b81b2b9c-dirty`: the build was configured before the race_inject commit and stamped after it
+  (RACE_INJECT off, `race_inject.c` not built, nothing includes the header), so its code is the
+  benchmark's.
+
+| Board | `bench context` (ns, 6 run means) | `bench ipc same` (ns, 6 run means) | `bench ipc cross` per run: p50 / p99 | idle-wakes at rest |
+|---|---|---|---|---|
+| pi-5-1 | **237.2** (238, 239, 236, 237, 236, 237; sd 1.2) | **860.8** (861, 862, 861, 860, 861, 860; sd 0.8) | 10.00 / 10.00 ms, 10.00 / 10.00 ms, 10.00 / 20.00 ms, 10.00 / 20.00 ms, 10.00 / 20.00 ms, 10.00 / 20.00 ms; min 1.6-1.7 µs (boots 2-3) | 100 wakes/s per CPU = tick rate, every CPU, every boot |
+| jetson-nano-2 | **159.8** (161, 159, 161, 161, 158, 159; sd 1.3) | **624.0** (623, 621, 623, 633, 623, 621; sd 4.5) | 1.66 µs / 10.0 ms, 10.0 ms / 10.0 ms, 1.15 µs / 10.0 ms, 1.15 µs / 10.0 ms, 1.54 µs / 10.0 ms, 1.15 µs / 9.81 ms; min 1.0-1.1 µs | 100 wakes/s per CPU 1-5; CPU 0 101-102 (`idle` vs `ticks`) |
+
+Cross-CPU round trips are tick-bound on both boards (#1396): every Pi 5 sample of boot 1 is one
+10 ms tick, later boots split between one and two ticks; on Jetson the p50 is microseconds when the
+receiver's CPU happened to be awake and the p99 is always one tick.
+
+Observed on Jetson, for S0: CPU 0's `schedule()` count runs at about 1 M/s with the shell idle
+(`cpu`: CPU 0 28,238,827 schedule calls after about 29 s, CPUs 1-5 about 5,850), i.e. CPU 0 is not a
+WFI-idle CPU on this board while the serial shell waits for input.
+
+Batched serial input (several commands in one send) loses characters while the shell is busy;
+every measurement after the first batch was a single command per send (one batched `ipc same` run on
+Pi boot 1 is kept: its output is complete).
 
 ## Progress
 
@@ -55,7 +81,14 @@ component.
 
 ## Board changes
 
-(pending)
+Starting state (2026-12-08 11:21Z): jetson-nano-2 on, at SLM-OS `SLMOS.efi` e639471193f089e7 (build
+20261201225356), BootOrder `0009,0001,0008,0007,000D,000C,000B,000A,0003,0005,0002,0004,0000,0006`,
+recovery relay released; pi-5-1 off, `kernel_2712.img` 6935256 bytes (2026-10-29), no `.prev`.
+
+| Board | Change | When | State now |
+|---|---|---|---|
+| pi-5-1 | `kernel_2712.img` replaced by the Step 0 baseline image (original kept as `kernel_2712.img.prev`) | 11:29Z | off; power-on boots the baseline image |
+| jetson-nano-2 | `SLMOS.efi` replaced by the Step 0 baseline image 8d7b7565 (original kept as `SLMOS.efi.prev`, `jetson-uefi-deploy.sh` replace form); BootOrder unchanged | 11:45Z | on at `slmos>` (baseline image); power-on boots the baseline image |
 
 ## Dissent
 

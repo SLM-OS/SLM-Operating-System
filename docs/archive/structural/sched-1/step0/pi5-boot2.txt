@@ -1,0 +1,41 @@
+## pi-5-1, Step 0 baseline, boot 2 (power_cycle 2026-12-08 ~11:36Z), image base-fbbd0ebf-pi5.bin, single serial sends
+bench context
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 463 ns
+    Mean: 236 ns (n=1000)
+    Result: ok
+bench context
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 333 ns
+    Mean: 237 ns (n=1000)
+    Result: ok
+bench ipc same 1000
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1723 ns
+    Mean: 861 ns (n=1000)
+    Result: ok
+bench ipc same 1000
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1111 ns
+    Mean: 860 ns (n=1000)
+    Result: ok
+bench ipc cross 1000
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1666 ns   p50: 9999296 ns   p95: 10000981 ns   p99: 19998907 ns   Max: 20000630 ns
+    Mean: 6960239 ns (n=1000)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+bench ipc cross 1000
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1630 ns   p50: 9999297 ns   p95: 10000611 ns   p99: 19999000 ns   Max: 20000704 ns
+    Mean: 7040242 ns (n=1000)
+    Result: ok
+bench idle-wakes
+  Interval: 5000 ms at rest (shell sleeping), 4 CPUs
+  Idle wakes per CPU (rest, 5008339 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=rest cpu=0 idle=501 ticks=501 us=5008339 idle_per_s=100.0 ticks_per_s=100.0
+  iw mode=rest cpu=1 idle=501 ticks=501 us=5008339 idle_per_s=100.0 ticks_per_s=100.0
+  iw mode=rest cpu=2 idle=501 ticks=501 us=5008339 idle_per_s=100.0 ticks_per_s=100.0
+  iw mode=rest cpu=3 idle=50   (capture stopped at the match; line truncated by the capture)

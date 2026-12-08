@@ -1,0 +1,57 @@
+## pi-5-1, Step 0 baseline, boot 1 (same boot as pi5-boot1-context.txt), sha fbbd0ebf build 20261208112234
+## run 1 of `bench ipc same 1000` came from a batched send whose first line was merged with a leftover "echo" (shown as received):
+bench ipc same 1000
+Unknown command: echobench
+Type 'help' for available commands.
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 2092 ns
+    Mean: 861 ns (n=1000)
+    Result: ok
+slmos> bench ipc crch ipc cross 1000
+(garbled batched line, rejected with usage error; the rest of that batch was lost: discarded)
+## single sends from here
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 870 ns   p95: 888 ns   p99: 889 ns   Max: 1130 ns
+    Mean: 862 ns (n=1000)
+    Result: ok
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 10000166 ns   p50: 10000351 ns   p95: 10000463 ns   p99: 10000482 ns   Max: 10001019 ns
+    Mean: 10000350 ns (n=1000)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 10000111 ns   p50: 10000352 ns   p95: 10000463 ns   p99: 10000555 ns   Max: 10000870 ns
+    Mean: 10000350 ns (n=1000)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+bench idle-wakes
+
+Idle Wake Rate (#1216)
+======================
+  Interval: 5000 ms at rest (shell sleeping), 4 CPUs
+
+  Idle wakes per CPU (rest, 5005037 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=rest cpu=0 idle=501 ticks=501 us=5005037 idle_per_s=100.0 ticks_per_s=100.0
+  iw mode=rest cpu=1 idle=500 ticks=500 us=5005037 idle_per_s=99.8 ticks_per_s=99.8
+  iw mode=rest cpu=2 idle=500 ticks=500 us=5005037 idle_per_s=99.8 ticks_per_s=99.8
+  iw mode=rest cpu=3 idle=500 ticks=500 us=5005037 idle_per_s=99.8 ticks_per_s=99.8
