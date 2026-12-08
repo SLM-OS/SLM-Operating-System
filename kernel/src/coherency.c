@@ -722,6 +722,13 @@ static bool coh_wait_done(volatile uint64_t *done, uint64_t nonce, struct coh_re
             coh_remote_abandon(r);
             return false;
         }
+        /* S6 MUTATION C: the collector's first sleep lasts 600 s. */
+        static int mut_c_once;
+        if (!mut_c_once) {
+            mut_c_once = 1;
+            uart_printf("[mut_c] collector sleeping 600 s\r\n");
+            task_sleep_ms(600000);
+        }
         task_sleep_ms(1);
     }
 }
