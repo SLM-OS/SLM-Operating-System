@@ -1,0 +1,27 @@
+{
+ "board": "build-host",
+ "clocks": "n/a",
+ "command": "PYTHONPATH=. python scripts/benchmark.py --seeds 5 --output-dir <out> --model-dir data/models",
+ "date_utc": "2026-12-07",
+ "files": {
+  "benchmark-stdout-timeout1800.txt": {
+   "bytes": 8238,
+   "sha256": "82f40059bdccb6f5c73f588ad02f3ca7344c40e4d4cc362e41ff4e1fc07736db"
+  },
+  "benchmark-stdout.txt": {
+   "bytes": 23703,
+   "sha256": "2b1a254de795bb205b30eb45eaca5b28798c5e88054f33fd756cfd889caf3dad"
+  },
+  "benchmark_results.csv": {
+   "bytes": 20241,
+   "sha256": "bdcefe08bc4a7601dd0e1901fe33783af2c8ed96b4ef7745fb758688ca0624f2"
+  },
+  "benchmark_summary.csv": {
+   "bytes": 3747,
+   "sha256": "cc47f974b3e6bba3f8b7e82b88ebb3f4c44b7b707a668b3d186553cb129fdff1"
+  }
+ },
+ "notes": "benchmark-stdout-timeout1800.txt is a first run cut by a 30 min timeout (incomplete, not used)",
+ "os": "Ubuntu host, slm-os-page-sim 485e2c2 (.venv python)",
+ "power_mode": "n/a"
+}

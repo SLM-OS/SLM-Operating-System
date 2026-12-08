@@ -1,0 +1,37 @@
+{
+ "board": "build-host",
+ "clocks": "n/a",
+ "command": "scripts/bench/build-images.sh (one make kernel per image; flags in each .manifest)",
+ "date_utc": "2026-12-07T07:25Z",
+ "files": {
+  "bincmp-stdout.txt": "d5ab86909561904f42b14644c8b95e9f5510ac0eeec1860c38b2f54044e35017",
+  "build-all.log": {
+   "bytes": 4666,
+   "sha256": "2e47e2e50e069cecfd1935ed03f878afb82d9104e68972da64fc1ec5e4b6dd26"
+  },
+  "clean-rebuild.txt": "f9d765e5d0db8c4878c2d3239ddd1bed9aa7c0ba965bf72d16605f5fa31c4136",
+  "jetson-d1-ws.manifest": {
+   "bytes": 895,
+   "sha256": "07621b4cc9dc76b38c1d86c5830d941866074565edd8396211e6eeb834d2b1d6"
+  },
+  "jetson-d1.manifest": {
+   "bytes": 866,
+   "sha256": "e72e6678d4c32b3eed8e6701c3e6093d2c860dcda441200386ca07a04134a631"
+  },
+  "jetson-default.manifest": {
+   "bytes": 839,
+   "sha256": "dcdbc3789c0125ba91e54b424e55dee215eccaf7dad2d39655537d2e8787964b"
+  },
+  "pi5-d1.manifest": {
+   "bytes": 844,
+   "sha256": "cc1714834e1d6175f4486a48abb9ee10e6509bb47fb7532a959f5ec571c25f49"
+  },
+  "pi5-default.manifest": {
+   "bytes": 817,
+   "sha256": "f056ce9a1eb0c76f67e1b6f0419c1cf107ac02b0f774dd9ad49490f9ccbea564"
+  }
+ },
+ "notes": "binaries not committed; sha256 of each .bin/.elf is in its .manifest",
+ "os": "Ubuntu host, aarch64-none-elf-gcc 13.3.1, rustc 1.94.1, nvcc 12.0",
+ "power_mode": "n/a"
+}

@@ -1,0 +1,206 @@
+===== 2026-12-07T07:44:17Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261207072943, sha 602a5e55-dirty)
+staged image:   none
+active kernel:  kernel_2712.img (8431600 bytes)
+slmos> 
+===== end (166 B, 0.1 s, prompt)
+===== 2026-12-07T07:44:17Z cmd: cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x9dee40 val[0]=0x3a6e
+    0     14958  153654030  267232141        43690
+    1     14967     33860    7243        58658
+    2     14966     30236     608        58657
+    3     14966     29932       0        58657
+  timer_handler_count: 45756
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  40067488         0         0  120197090         0
+    1     29935         1         0     87292         0
+    2     29932         0         1     72294         0
+    3     29932         0         0     74791         0
+  CPU 0 TTBR0: 0x9af000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> 
+===== end (2063 B, 0.1 s, prompt)
+===== 2026-12-07T07:44:17Z cmd: clocks
+clocks
+Unknown command: clocks
+Type 'help' for available commands.
+slmos> 
+===== end (77 B, 0.0 s, prompt)
+===== 2026-12-07T07:44:17Z cmd: slm gpu
+slm gpu
+clocks: EMC 0 MHz, GPC 0 MHz
+op           tier  attempts          ok          fallback
+-----------  ----  ----------------  ----------  --------
+RMSNORM      CPU   0                 0           0
+ROPE         CPU   0                 0           0
+EMBEDDING    CPU   0                 0           0
+Q4K_DOT      CPU   0                 0           0
+Q4K_GEMM     CPU   0                 0           0
+GQA_ATTN     CPU   0                 0           0
+SWIGLU       CPU   0                 0           0
+LM_HEAD      CPU   0                 0           0
+slmos> 
+===== end (580 B, 0.0 s, prompt)
+===== 2026-12-07T07:44:17Z cmd: thermal
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+===== end (79 B, 0.0 s, prompt)
+===== 2026-12-07T07:44:17Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (185 B, 0.1 s, prompt)
+===== 2026-12-07T07:44:17Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T07:44:17Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is mapped to a page that is not currently in physical memory.
+
+Here's how it works: when a program attempts to access a page that is not currently resident in physical memory, the program's address space is mapped to a page that is not currently in physical memory. This page is called the page table page, and it is stored in the page table.
+
+The page table page is a table that maps the program's address to a page in the program's address space. When a program accesses a page that is not currently resident in physical memory, the program's address is mapped to the page table page.
+
+Here's how it works: when the program accesses a page that is not currently resident in physical memory, the program's address is mapped to the page table page. The page table page is a table that maps the program's address to a page in the program's address space. When the program accesses a page that is not currently resident in physical memory, the program's address
+[slm] ttft=40664 ms  decode=1.471 tok/s  total=213994 ms tokens=256 bytes=1215 stop=max
+slmos> 
+===== end (1711 B, 214.0 s, prompt)
+===== 2026-12-07T07:47:51Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T07:47:51Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is mapped to a page that is not currently in physical memory.
+
+Here's how it works: when a program attempts to access a page that is not currently resident in physical memory, the program's address space is mapped to a page that is not currently in physical memory. This page is called the page table page, and it is stored in the page table.
+
+The page table page is a table that maps the program's address to a page in the program's address space. When a program accesses a page that is not currently resident in physical memory, the program's address is mapped to the page table page.
+
+Here's how it works: when the program accesses a page that is not currently resident in physical memory, the program's address is mapped to the page table page. The page table page is a table that maps the program's address to a page in the program's address space. When the program accesses a page that is not currently resident in physical memory, the program's address
+[slm] ttft=40654 ms  decode=1.471 tok/s  total=213993 ms tokens=256 bytes=1215 stop=max
+slmos> 
+===== end (1711 B, 214.0 s, prompt)
+===== 2026-12-07T07:51:25Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T07:51:25Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is mapped to a page that is not currently in physical memory.
+
+Here's how it works: when a program attempts to access a page that is not currently resident in physical memory, the program's address space is mapped to a page that is not currently in physical memory. This page is called the page table page, and it is stored in the page table.
+
+The page table page is a table that maps the program's address to a page in the program's address space. When a program accesses a page that is not currently resident in physical memory, the program's address is mapped to the page table page.
+
+Here's how it works: when the program accesses a page that is not currently resident in physical memory, the program's address is mapped to the page table page. The page table page is a table that maps the program's address to a page in the program's address space. When the program accesses a page that is not currently resident in physical memory, the program's address
+[slm] ttft=40663 ms  decode=1.470 tok/s  total=214110 ms tokens=256 bytes=1215 stop=max
+slmos> 
+===== end (1711 B, 214.1 s, prompt)
+===== 2026-12-07T07:54:59Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T07:54:59Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is mapped to a page that is not currently in physical memory.
+
+Here's how it works: when a program attempts to access a page that is not currently resident in physical memory, the program's address space is mapped to a page that is not currently in physical memory. This page is called the page table page, and it is stored in the page table.
+
+The page table page is a table that maps the program's address to a page in the program's address space. When a program accesses a page that is not currently resident in physical memory, the program's address is mapped to the page table page.
+
+Here's how it works: when the program accesses a page that is not currently resident in physical memory, the program's address is mapped to the page table page. The page table page is a table that maps the program's address to a page in the program's address space. When the program accesses a page that is not currently resident in physical memory, the program's address
+[slm] ttft=40672 ms  decode=1.470 tok/s  total=214116 ms tokens=256 bytes=1215 stop=max
+slmos> 
+===== end (1711 B, 214.2 s, prompt)
+===== 2026-12-07T07:58:34Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T07:58:34Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is mapped to a page that is not currently in physical memory.
+
+Here's how it works: when a program attempts to access a page that is not currently resident in physical memory, the program's address space is mapped to a page that is not currently in physical memory. This page is called the page table page, and it is stored in the page table.
+
+The page table page is a table that maps the program's address to a page in the program's address space. When a program accesses a page that is not currently resident in physical memory, the program's address is mapped to the page table page.
+
+Here's how it works: when the program accesses a page that is not currently resident in physical memory, the program's address is mapped to the page table page. The page table page is a table that maps the program's address to a page in the program's address space. When the program accesses a page that is not currently resident in physical memory, the program's address
+[slm] ttft=40675 ms  decode=1.471 tok/s  total=214003 ms tokens=256 bytes=1215 stop=max
+slmos> 
+===== end (1711 B, 214.0 s, prompt)
+===== 2026-12-07T08:02:08Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T08:02:08Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is mapped to a page that is not currently in physical memory.
+
+Here's how it works: when a program attempts to access a page that is not currently resident in physical memory, the program's address space is mapped to a page that is not currently in physical memory. This page is called the page table page, and it is stored in the page table.
+
+The page table page is a table that maps the program's address to a page in the program's address space. When a program accesses a page that is not currently resident in physical memory, the program's address is mapped to the page table page.
+
+Here's how it works: when the program accesses a page that is not currently resident in physical memory, the program's address is mapped to the page table page. The page table page is a table that maps the program's address to a page in the program's address space. When the program accesses a page that is not currently resident in physical memory, the program's address
+[slm] ttft=40662 ms  decode=1.470 tok/s  total=214089 ms tokens=256 bytes=1215 stop=max
+slmos> 
+===== end (1711 B, 214.1 s, prompt)
+===== 2026-12-07T08:05:42Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)

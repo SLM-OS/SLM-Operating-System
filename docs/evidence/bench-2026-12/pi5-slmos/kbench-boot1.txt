@@ -1,0 +1,307 @@
+===== 2026-12-07T07:35:12Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261207072943, sha 602a5e55-dirty)
+staged image:   none
+active kernel:  kernel_2712.img (8431600 bytes)
+slmos> 
+===== end (166 B, 0.1 s, prompt)
+===== 2026-12-07T07:35:12Z cmd: cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x9dee40 val[0]=0xb29
+    0      2857  20231379  20347909        43690
+    1      2864      5730       4        46555
+    2      2864      5728       0        46555
+    3      2864      5728       0        46555
+  timer_handler_count: 9014
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  20113867         0         0  60338860         0
+    1      5729         1         0     14078         0
+    2      5728         0         1     14131         0
+    3      5728         0         0     14513         0
+  CPU 0 TTBR0: 0x9af000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> 
+===== end (2058 B, 0.1 s, prompt)
+===== 2026-12-07T07:35:12Z cmd: bench context
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 407 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos> 
+===== end (421 B, 0.1 s, prompt)
+===== 2026-12-07T07:35:12Z cmd: bench ipc same
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 833 ns   p50: 888 ns   p95: 908 ns   p99: 1778 ns   Max: 1778 ns
+    Mean: 887 ns (n=100)
+    Result: ok
+slmos> 
+===== end (348 B, 0.1 s, prompt)
+===== 2026-12-07T07:35:12Z cmd: bench ipc cross
+bench ipc cross
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 10000056 ns   p50: 10000351 ns   p95: 10000555 ns   p99: 10000685 ns   Max: 10000685 ns
+    Mean: 10000344 ns (n=100)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+slmos> 
+===== end (492 B, 1.0 s, prompt)
+===== 2026-12-07T07:35:13Z cmd: bench irq
+bench irq
+
+Timer Tick Latency Benchmark
+============================
+  Timer tick lateness on CPU 0 (deadline -> timer handler entry, 100 Hz tick):
+    Ticks timed: 200   counter 54000000 Hz (resolution 18 ns)
+    Min: 240 ns   p50: 592 ns   p95: 1203 ns   p99: 1240 ns   Max: 1240 ns
+    Mean: 669 ns (n=200)
+    Result: ok
+slmos> 
+===== end (341 B, 2.0 s, prompt)
+===== 2026-12-07T07:35:15Z cmd: bench shared
+bench shared
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 1000 passes, every byte touched (64-bit accesses):
+    Write: 7314 MiB/s (4096000 bytes in 534074 ns)
+    Read:  7105 MiB/s (4096000 bytes in 549723 ns)
+slmos> 
+===== end (281 B, 0.0 s, prompt)
+===== 2026-12-07T07:35:15Z cmd: bench context
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 389 ns
+    Mean: 236 ns (n=1000)
+    Round trip (two switches): 472 ns
+    Result: ok
+slmos> 
+===== end (421 B, 0.1 s, prompt)
+===== 2026-12-07T07:35:15Z cmd: bench ipc same
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 834 ns   p50: 888 ns   p95: 908 ns   p99: 1241 ns   Max: 1241 ns
+    Mean: 882 ns (n=100)
+    Result: ok
+slmos> 
+===== end (348 B, 0.1 s, prompt)
+===== 2026-12-07T07:35:16Z cmd: bench ipc cross
+bench ipc cross
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 10000000 ns   p50: 10000352 ns   p95: 10000556 ns   p99: 10000685 ns   Max: 10000685 ns
+    Mean: 10000343 ns (n=100)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+slmos> 
+===== end (492 B, 1.0 s, prompt)
+===== 2026-12-07T07:35:17Z cmd: bench irq
+bench irq
+
+Timer Tick Latency Benchmark
+============================
+  Timer tick lateness on CPU 0 (deadline -> timer handler entry, 100 Hz tick):
+    Ticks timed: 200   counter 54000000 Hz (resolution 18 ns)
+    Min: 259 ns   p50: 666 ns   p95: 1185 ns   p99: 1222 ns   Max: 1240 ns
+    Mean: 694 ns (n=200)
+    Result: ok
+slmos> 
+===== end (341 B, 2.0 s, prompt)
+===== 2026-12-07T07:35:19Z cmd: bench shared
+bench shared
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 1000 passes, every byte touched (64-bit accesses):
+    Write: 7314 MiB/s (4096000 bytes in 534018 ns)
+    Read:  7108 MiB/s (4096000 bytes in 549500 ns)
+slmos> 
+===== end (281 B, 0.0 s, prompt)
+===== 2026-12-07T07:35:19Z cmd: bench context
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 296 ns
+    Mean: 237 ns (n=1000)
+    Round trip (two switches): 474 ns
+    Result: ok
+slmos> 
+===== end (421 B, 0.1 s, prompt)
+===== 2026-12-07T07:35:19Z cmd: bench ipc same
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 851 ns   p50: 888 ns   p95: 908 ns   p99: 1296 ns   Max: 1296 ns
+    Mean: 882 ns (n=100)
+    Result: ok
+slmos> 
+===== end (348 B, 0.1 s, prompt)
+===== 2026-12-07T07:35:19Z cmd: bench ipc cross
+bench ipc cross
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 10000111 ns   p50: 10000351 ns   p95: 10000519 ns   p99: 10000630 ns   Max: 10000630 ns
+    Mean: 10000340 ns (n=100)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+slmos> 
+===== end (492 B, 1.0 s, prompt)
+===== 2026-12-07T07:35:20Z cmd: bench irq
+bench irq
+
+Timer Tick Latency Benchmark
+============================
+  Timer tick lateness on CPU 0 (deadline -> timer handler entry, 100 Hz tick):
+    Ticks timed: 200   counter 54000000 Hz (resolution 18 ns)
+    Min: 259 ns   p50: 629 ns   p95: 1203 ns   p99: 1277 ns   Max: 1555 ns
+    Mean: 672 ns (n=200)
+    Result: ok
+slmos> 
+===== end (341 B, 2.0 s, prompt)
+===== 2026-12-07T07:35:22Z cmd: bench shared
+bench shared
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 1000 passes, every byte touched (64-bit accesses):
+    Write: 7314 MiB/s (4096000 bytes in 534037 ns)
+    Read:  7105 MiB/s (4096000 bytes in 549778 ns)
+slmos> 
+===== end (281 B, 0.0 s, prompt)
+===== 2026-12-07T07:35:22Z cmd: cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x9dee40 val[0]=0xef9
+    0      3833  28341792  29251967        43690
+    1      3841     11608    7243        47532
+    2      3840      7983     606        47531
+    3      3840      7680       0        47531
+  timer_handler_count: 11943
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  27429205         0         0  82283880         0
+    1      7683         1         0     19633         0
+    2      7680         0         1     19336         0
+    3      7680         0         0     19525         0
+  CPU 0 TTBR0: 0x9af000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> 
+===== end (2059 B, 0.1 s, prompt)

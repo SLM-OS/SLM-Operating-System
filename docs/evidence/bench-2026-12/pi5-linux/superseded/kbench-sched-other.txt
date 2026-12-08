@@ -1,0 +1,41 @@
+### 2026-12-07T08:55:55Z raspberrypi 6.12.75+rpt-rpi-2712
+Raspberry Pi 5 Model B Rev 1.1
+cpu0 gov ondemand kHz 2400000
+cpu1 gov ondemand kHz 2400000
+cpu2 gov ondemand kHz 2400000
+cpu3 gov ondemand kHz 2400000
+gcc: gcc (Debian 14.2.0-19) 14.2.0
+--- run 1
+linux yield cpu 1: n 1000; Min 704 p50 722 p95 741 p99 759 Max 870; Mean 720 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 2833 p50 2926 p95 3500 p99 3685 Max 3685; Mean 2998 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 5463 p50 5574 p95 5759 p99 8370 Max 8370; Mean 5626 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux shared: 4096 x 1000; Write 9527 MiB/s; Read 10577 MiB/s (acc 642304000)
+--- run 2
+linux yield cpu 1: n 1000; Min 500 p50 722 p95 741 p99 778 Max 80741; Mean 804 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 2833 p50 2926 p95 3500 p99 14944 Max 14944; Mean 3126 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 5426 p50 5519 p95 5667 p99 8463 Max 8463; Mean 5554 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux shared: 4096 x 1000; Write 9527 MiB/s; Read 10096 MiB/s (acc 642304000)
+--- run 3
+linux yield cpu 1: n 1000; Min 519 p50 722 p95 741 p99 741 Max 944; Mean 728 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 2833 p50 2944 p95 3500 p99 14685 Max 14685; Mean 3114 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 5481 p50 5574 p95 5722 p99 9056 Max 9056; Mean 5626 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux shared: 4096 x 1000; Write 9526 MiB/s; Read 10578 MiB/s (acc 642304000)
+--- run 4
+linux yield cpu 1: n 1000; Min 704 p50 722 p95 722 p99 759 Max 889; Mean 718 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 2815 p50 2889 p95 3463 p99 4685 Max 4685; Mean 2970 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 5481 p50 5611 p95 6093 p99 70889 Max 70889; Mean 6325 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux shared: 4096 x 1000; Write 9527 MiB/s; Read 10578 MiB/s (acc 642304000)
+--- run 5
+linux yield cpu 1: n 1000; Min 519 p50 722 p95 741 p99 741 Max 796; Mean 728 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 2833 p50 2926 p95 3611 p99 27556 Max 27556; Mean 3280 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 5481 p50 5556 p95 5759 p99 8278 Max 8278; Mean 5598 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux shared: 4096 x 1000; Write 9527 MiB/s; Read 10578 MiB/s (acc 642304000)
+--- run 6
+linux yield cpu 1: n 1000; Min 704 p50 722 p95 722 p99 759 Max 907; Mean 717 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 2833 p50 2926 p95 3463 p99 3907 Max 3907; Mean 2985 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 5537 p50 5667 p95 5796 p99 8796 Max 8796; Mean 5703 ns; counter 54000000 Hz; policy SCHED_OTHER (no root?)
+linux shared: 4096 x 1000; Write 9527 MiB/s; Read 10578 MiB/s (acc 642304000)
+end cpu0 kHz 2400000
+end cpu1 kHz 2400000
+end cpu2 kHz 2400000
+end cpu3 kHz 2400000

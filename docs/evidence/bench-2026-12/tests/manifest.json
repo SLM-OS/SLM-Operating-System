@@ -1,0 +1,26 @@
+{
+ "board": "build-host",
+ "clocks": "n/a",
+ "command": "make test (QEMU virt ARM64) and make test PLATFORM=X86_64 at 602a5e55",
+ "date_utc": "2026-12-06",
+ "files": {
+  "qemu-arm64-make-test.log": {
+   "bytes": 117465,
+   "sha256": "3bcc5a2514545695decc891a5986c1fe08ade784d0f2006d44f093649aa7a768"
+  },
+  "qemu-arm64-run1-test-output.log": {
+   "bytes": 525435,
+   "sha256": "9715909ece4c907f62d10775edee7a6729fcf1b73d736ec5f1cea34baaf71ee8"
+  },
+  "qemu-x86-make-test.log": {
+   "bytes": 113938,
+   "sha256": "0a017285014e78353f3ab552821a44caddfbf10a7ae0255e7cea53943ae5d4d0"
+  },
+  "qemu-x86-test-output.log": {
+   "bytes": 199931,
+   "sha256": "74f35409d4fac598f146e15ba057f508e66741f11fa9c32137373fb3a6190f7a"
+  }
+ },
+ "os": "Ubuntu host, QEMU (make test)",
+ "power_mode": "n/a"
+}

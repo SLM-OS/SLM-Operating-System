@@ -1,0 +1,10 @@
+{
+ "tokens": 512,
+ "chunks": 3,
+ "chunk_tokens": [
+  212,
+  266,
+  34
+ ],
+ "sum_chunk_tokens": 512
+}

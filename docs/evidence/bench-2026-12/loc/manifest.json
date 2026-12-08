@@ -1,0 +1,30 @@
+{
+ "board": "build-host",
+ "clocks": "n/a",
+ "command": "scripts/bench/loc.sh at 602a5e55 (cloc over git-tracked files)",
+ "date_utc": "2026-12-06",
+ "files": {
+  "loc-all.txt": {
+   "bytes": 125162,
+   "sha256": "f4d6d4309dad648abce4f012afa3deba205223e14907656ff903c0e860861566"
+  },
+  "loc-authored.txt": {
+   "bytes": 76355,
+   "sha256": "9e55a31408cd01670f9e6dc7ba62be0d1db54b7697ba8e20049c6cbcee57c563"
+  },
+  "loc-generated.txt": {
+   "bytes": 315,
+   "sha256": "7855809204faa528217beb7c75de9a36483f3f7220ba3d8b1227470ba540c192"
+  },
+  "loc-vendored.txt": {
+   "bytes": 48492,
+   "sha256": "57eacf9eb3fccfabd5ae42020658af0a101a649f39019989824b75d2645f7902"
+  },
+  "loc.txt": {
+   "bytes": 3201,
+   "sha256": "35d4104c29b0914424380320285bab306695de2ec3f14e1f74f8a1891205e286"
+  }
+ },
+ "os": "n/a",
+ "power_mode": "n/a"
+}

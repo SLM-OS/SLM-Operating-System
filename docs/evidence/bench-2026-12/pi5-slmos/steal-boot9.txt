@@ -1,0 +1,300 @@
+===== 2026-12-07T08:35:00Z cmd: bench stealing
+bench stealing
+
+Work-Stealing Load-Imbalance Benchmark (S3 / Phase C)
+=====================================================
+  Tasks dispatched:  16 (all to CPU 1)
+  Online CPUs:       4
+  CONFIG_WORK_STEALING: ON  (expect parallel completion)
+
+  Results:
+    Completed:    16 / 16
+    Wall-clock:   17 ms (17382 us)
+    Per-task avg: 1086 us
+
+    Per-CPU execution distribution:
+      CPU 0: 0 tasks
+      CPU 1: 2 tasks
+      CPU 2: 7 tasks
+      CPU 3: 7 tasks
+
+    Steal counter deltas this run:
+    CPU  Attempts  Successes  PushFull
+    ---  --------  ---------  --------
+      0         0          0         0
+      1         2          0         0
+      2         9          7         0
+      3         9          7         0
+
+  c2t-format v2 mode=burst run=2 cntfrq=54000000 cpus=4 tasks=16 depth=0 work=1 sustain_ms=0
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=1 idle=0 sched=24115 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=1 tick_first_us=8549 tick_last_us=8549 win_n=1,0,0,24114,0 win_sum_us=0,0,0,2113,0 win_max_us=0,0,0,0,0 wph=16,13,42,69,140,419,697,2116,8350,12253,0 wlog=-
+  c2t cpu=1 exec=2 att=2 diag_att=2 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=6 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=16 dq_drains=1 dq_drain_us=14900 dq_last_push_us=16 first_att_us=14925 first_ok_us=- last_att_us=14927 ticks=1 idle=1 sched=4 lk_hw=1 log=0E,1E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=0,0,0,0,0,0,0,0,2,0,0 tick_n=1 tick_first_us=9979 tick_last_us=9979 win_n=1,0,0,2,0 win_sum_us=0,0,0,0,0 win_max_us=0,0,0,0,0 wph=1,0,0,0,0,0,0,0,2,0,0 wlog=9979:425:T,12453:259:O,14926:148:O
+  c2t cpu=2 exec=7 att=9 diag_att=9 ok=7 diag_ok=7 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=4 v_pd_work=0 v_busy=0 v_empty=16 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=57 first_ok_us=57 last_att_us=17374 ticks=2 idle=1 sched=10 lk_hw=1 log=0S,2472S,4945S,7419S,9893S,10000S,14842S,17315E,17317E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,2,0,0,0,0,2,5,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=2,0,0,0,0,0,0,0,3,4,0 tick_n=2 tick_first_us=57 tick_last_us=10057 win_n=2,0,0,7,0 win_sum_us=3,0,0,1,0 win_max_us=2,0,0,0,0 wph=2,0,0,0,0,0,0,0,4,3,0 wlog=-
+  c2t cpu=3 exec=7 att=9 diag_att=9 ok=7 diag_ok=7 iso=0 f_stale=0 f_pd=1 f_empty=1 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=0 v_empty=12 v_gen=0 v_state=2 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=57 first_ok_us=57 last_att_us=17371 ticks=2 idle=1 sched=10 lk_hw=1 log=0S,2473S,4945S,7419S,9892S,10000S,14839S,17312E,17314P w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,2,0,0,0,0,2,5,0 ph_w_pd=0,0,0,0,0,0,0,0,0,1,0 ph_own=2,0,0,0,0,0,0,0,3,4,0 tick_n=2 tick_first_us=57 tick_last_us=10057 win_n=2,0,0,7,0 win_sum_us=2,0,0,1,0 win_max_us=1,0,0,0,0 wph=2,0,0,0,0,0,0,0,4,3,0 wlog=-
+
+slmos> 
+===== end (3912 B, 0.1 s, prompt)
+===== 2026-12-07T08:35:00Z cmd: bench stealing
+bench stealing
+
+Work-Stealing Load-Imbalance Benchmark (S3 / Phase C)
+=====================================================
+  Tasks dispatched:  16 (all to CPU 1)
+  Online CPUs:       4
+  CONFIG_WORK_STEALING: ON  (expect parallel completion)
+
+  Results:
+    Completed:    16 / 16
+    Wall-clock:   24 ms (24752 us)
+    Per-task avg: 1547 us
+
+    Per-CPU execution distribution:
+      CPU 0: 0 tasks
+      CPU 1: 6 tasks
+      CPU 2: 5 tasks
+      CPU 3: 5 tasks
+
+    Steal counter deltas this run:
+    CPU  Attempts  Successes  PushFull
+    ---  --------  ---------  --------
+      0         0          0         0
+      1         2          0         0
+      2         8          5         0
+      3         8          5         0
+
+  c2t-format v2 mode=burst run=3 cntfrq=54000000 cpus=4 tasks=16 depth=0 work=1 sustain_ms=0
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=2 idle=0 sched=34345 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2 tick_first_us=8474 tick_last_us=18474 win_n=0,0,0,34345,0 win_sum_us=0,0,0,2997,0 win_max_us=0,0,0,1,0 wph=24,27,84,140,279,837,1392,3401,12504,15655,0 wlog=-
+  c2t cpu=1 exec=6 att=2 diag_att=2 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=6 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=16 dq_drains=1 dq_drain_us=19980 dq_last_push_us=15 first_att_us=24742 first_ok_us=- last_att_us=24743 ticks=2 idle=1 sched=9 lk_hw=1 log=0E,1E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=0,0,0,0,0,0,0,0,2,0,0 tick_n=2 tick_first_us=9902 tick_last_us=19902 win_n=2,0,0,6,0 win_sum_us=1,0,0,1,0 win_max_us=1,0,0,0,0 wph=2,0,0,0,0,0,0,0,4,2,0 wlog=9902:425:T,12376:240:O,14849:203:O,17322:222:O,19795:185:O,19902:1074:T,22376:203:O,24743:92:O
+  c2t cpu=2 exec=5 att=8 diag_att=8 ok=5 diag_ok=5 iso=0 f_stale=0 f_pd=2 f_empty=1 f_other=0 chk=0 v_pd=5 v_pd_work=0 v_busy=4 v_empty=14 v_gen=0 v_state=3 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=9980 first_ok_us=9980 last_att_us=22349 ticks=2 idle=1 sched=8 lk_hw=1 log=0S,2472S,4945S,7418S,9892S,10000P,12367P,12368E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,2,0,0,0,0,3,3,0 ph_w_pd=0,0,0,1,0,0,0,0,1,0,0 ph_own=2,0,0,0,0,0,0,0,4,2,0 tick_n=2 tick_first_us=9979 tick_last_us=19980 win_n=2,0,0,5,0 win_sum_us=2,0,0,0,0 win_max_us=1,0,0,0,0 wph=2,0,0,0,0,0,0,0,3,2,0 wlog=-
+  c2t cpu=3 exec=5 att=8 diag_att=8 ok=5 diag_ok=5 iso=0 f_stale=1 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=3 v_empty=12 v_gen=0 v_state=3 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=9980 first_ok_us=9980 last_att_us=22350 ticks=2 idle=1 sched=8 lk_hw=1 log=0S,2472S,4946S,7419S,9892S,10000X,12368E,12369E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,2,0,0,0,0,3,3,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=2,0,0,0,0,0,0,0,4,2,0 tick_n=2 tick_first_us=9979 tick_last_us=19980 win_n=2,0,0,5,0 win_sum_us=3,0,0,0,0 win_max_us=1,0,0,0,0 wph=2,0,0,0,0,0,0,0,3,2,0 wlog=-
+
+slmos> 
+===== end (3973 B, 0.0 s, prompt)
+===== 2026-12-07T08:35:00Z cmd: bench stealing
+bench stealing
+
+Work-Stealing Load-Imbalance Benchmark (S3 / Phase C)
+=====================================================
+  Tasks dispatched:  16 (all to CPU 1)
+  Online CPUs:       4
+  CONFIG_WORK_STEALING: ON  (expect parallel completion)
+
+  Results:
+    Completed:    16 / 16
+    Wall-clock:   16 ms (16257 us)
+    Per-task avg: 1016 us
+
+    Per-CPU execution distribution:
+      CPU 0: 0 tasks
+      CPU 1: 6 tasks
+      CPU 2: 5 tasks
+      CPU 3: 5 tasks
+
+    Steal counter deltas this run:
+    CPU  Attempts  Successes  PushFull
+    ---  --------  ---------  --------
+      0         0          0         0
+      1         2          0         0
+      2         8          5         0
+      3         8          5         0
+
+  c2t-format v2 mode=burst run=4 cntfrq=54000000 cpus=4 tasks=16 depth=0 work=1 sustain_ms=0
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=1 idle=0 sched=22537 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=1 tick_first_us=9982 tick_last_us=9982 win_n=1,0,0,22536,0 win_sum_us=0,0,0,1965,0 win_max_us=0,0,0,0,0 wph=16,14,45,138,280,836,1393,2782,8340,8693,0 wlog=-
+  c2t cpu=1 exec=6 att=2 diag_att=2 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=6 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=16 dq_drains=1 dq_drain_us=11486 dq_last_push_us=15 first_att_us=16246 first_ok_us=- last_att_us=16248 ticks=2 idle=1 sched=9 lk_hw=1 log=0E,1E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=0,0,0,0,0,0,0,0,2,0,0 tick_n=2 tick_first_us=1407 tick_last_us=11408 win_n=2,0,0,6,0 win_sum_us=1,0,0,1,0 win_max_us=1,0,0,0,0 wph=2,0,0,0,0,0,0,0,4,2,0 wlog=1408:425:T,3881:240:O,6354:240:O,8827:203:O,11299:203:O,11408:1000:T,13882:148:O,16247:111:O
+  c2t cpu=2 exec=5 att=8 diag_att=8 ok=5 diag_ok=5 iso=0 f_stale=1 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=18 v_gen=0 v_state=2 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=1486 first_ok_us=1486 last_att_us=13858 ticks=2 idle=1 sched=8 lk_hw=1 log=0S,2473S,4947S,7421S,9894S,10000X,12371E,12372E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,2,0,0,0,0,3,3,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=2,0,0,0,0,0,0,0,4,2,0 tick_n=2 tick_first_us=1485 tick_last_us=11486 win_n=2,0,0,5,0 win_sum_us=3,0,0,0,0 win_max_us=1,0,0,0,0 wph=2,0,0,0,0,0,0,0,3,2,0 wlog=-
+  c2t cpu=3 exec=5 att=8 diag_att=8 ok=5 diag_ok=5 iso=0 f_stale=0 f_pd=2 f_empty=1 f_other=0 chk=0 v_pd=3 v_pd_work=0 v_busy=1 v_empty=11 v_gen=0 v_state=4 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=1486 first_ok_us=1486 last_att_us=13856 ticks=2 idle=1 sched=8 lk_hw=1 log=0S,2473S,4946S,7420S,9894S,10000P,12369P,12370E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,2,0,0,0,0,3,3,0 ph_w_pd=0,0,0,1,0,0,0,0,1,0,0 ph_own=2,0,0,0,0,0,0,0,4,2,0 tick_n=2 tick_first_us=1485 tick_last_us=11486 win_n=2,0,0,5,0 win_sum_us=2,0,0,0,0 win_max_us=1,0,0,0,0 wph=2,0,0,0,0,0,0,0,3,2,0 wlog=-
+
+slmos> 
+===== end (3968 B, 0.1 s, prompt)
+===== 2026-12-07T08:35:00Z cmd: bench stealing
+bench stealing
+
+Work-Stealing Load-Imbalance Benchmark (S3 / Phase C)
+=====================================================
+  Tasks dispatched:  16 (all to CPU 1)
+  Online CPUs:       4
+  CONFIG_WORK_STEALING: ON  (expect parallel completion)
+
+  Results:
+    Completed:    16 / 16
+    Wall-clock:   17 ms (17385 us)
+    Per-task avg: 1086 us
+
+    Per-CPU execution distribution:
+      CPU 0: 0 tasks
+      CPU 1: 2 tasks
+      CPU 2: 7 tasks
+      CPU 3: 7 tasks
+
+    Steal counter deltas this run:
+    CPU  Attempts  Successes  PushFull
+    ---  --------  ---------  --------
+      0         0          0         0
+      1         2          0         0
+      2         9          7         0
+      3         9          7         0
+
+  c2t-format v2 mode=burst run=5 cntfrq=54000000 cpus=4 tasks=16 depth=0 work=1 sustain_ms=0
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=1 idle=0 sched=24081 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=1 tick_first_us=8558 tick_last_us=8558 win_n=1,0,0,24080,0 win_sum_us=0,0,0,2102,0 win_max_us=0,0,0,0,0 wph=16,13,42,69,140,418,696,2129,8333,12225,0 wlog=-
+  c2t cpu=1 exec=2 att=2 diag_att=2 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=6 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=16 dq_drains=1 dq_drain_us=14901 dq_last_push_us=15 first_att_us=14926 first_ok_us=- last_att_us=14927 ticks=1 idle=1 sched=4 lk_hw=1 log=0E,1E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=0,0,0,0,0,0,0,0,2,0,0 tick_n=1 tick_first_us=9981 tick_last_us=9981 win_n=1,0,0,2,0 win_sum_us=0,0,0,0,0 win_max_us=0,0,0,0,0 wph=1,0,0,0,0,0,0,0,2,0,0 wlog=9981:314:T,12453:203:O,14927:148:O
+  c2t cpu=2 exec=7 att=9 diag_att=9 ok=7 diag_ok=7 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=3 v_pd_work=0 v_busy=2 v_empty=17 v_gen=0 v_state=1 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=59 first_ok_us=59 last_att_us=17376 ticks=2 idle=1 sched=10 lk_hw=1 log=0S,2472S,4945S,7418S,9892S,10000S,14842S,17315E,17317E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,2,0,0,0,0,2,5,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=2,0,0,0,0,0,0,0,3,4,0 tick_n=2 tick_first_us=59 tick_last_us=10059 win_n=2,0,0,7,0 win_sum_us=3,0,0,1,0 win_max_us=2,0,0,0,0 wph=2,0,0,0,0,0,0,0,4,3,0 wlog=-
+  c2t cpu=3 exec=7 att=9 diag_att=9 ok=7 diag_ok=7 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=13 v_gen=0 v_state=1 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=59 first_ok_us=59 last_att_us=17374 ticks=2 idle=1 sched=10 lk_hw=1 log=0S,2473S,4945S,7418S,9892S,10001S,14840S,17313E,17315E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,2,0,0,0,0,2,5,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=2,0,0,0,0,0,0,0,3,4,0 tick_n=2 tick_first_us=59 tick_last_us=10059 win_n=2,0,0,7,0 win_sum_us=2,0,0,1,0 win_max_us=1,0,0,0,0 wph=2,0,0,0,0,0,0,0,4,3,0 wlog=-
+
+slmos> 
+===== end (3912 B, 0.1 s, prompt)
+===== 2026-12-07T08:35:00Z cmd: bench stealing
+bench stealing
+
+Work-Stealing Load-Imbalance Benchmark (S3 / Phase C)
+=====================================================
+  Tasks dispatched:  16 (all to CPU 1)
+  Online CPUs:       4
+  CONFIG_WORK_STEALING: ON  (expect parallel completion)
+
+  Results:
+    Completed:    16 / 16
+    Wall-clock:   24 ms (24740 us)
+    Per-task avg: 1546 us
+
+    Per-CPU execution distribution:
+      CPU 0: 0 tasks
+      CPU 1: 6 tasks
+      CPU 2: 5 tasks
+      CPU 3: 5 tasks
+
+    Steal counter deltas this run:
+    CPU  Attempts  Successes  PushFull
+    ---  --------  ---------  --------
+      0         0          0         0
+      1         2          0         0
+      2         8          5         0
+      3         8          5         0
+
+  c2t-format v2 mode=burst run=6 cntfrq=54000000 cpus=4 tasks=16 depth=0 work=1 sustain_ms=0
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=2 idle=0 sched=34301 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=2 tick_first_us=8470 tick_last_us=18471 win_n=2,0,0,34299,0 win_sum_us=0,0,0,2998,0 win_max_us=0,0,0,0,0 wph=29,28,84,140,277,838,1392,3397,12503,15613,0 wlog=-
+  c2t cpu=1 exec=6 att=2 diag_att=2 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=6 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=16 dq_drains=1 dq_drain_us=19970 dq_last_push_us=15 first_att_us=24730 first_ok_us=- last_att_us=24731 ticks=2 idle=1 sched=9 lk_hw=1 log=0E,1E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=0,0,0,0,0,0,0,0,2,0,0 tick_n=2 tick_first_us=9891 tick_last_us=19891 win_n=2,0,0,6,0 win_sum_us=1,0,0,1,0 win_max_us=1,0,0,0,0 wph=2,0,0,0,0,0,0,0,4,2,0 wlog=9891:370:T,12365:222:O,14838:185:O,17311:259:O,19784:185:O,19892:1018:T,22364:166:O,24731:92:O
+  c2t cpu=2 exec=5 att=8 diag_att=8 ok=5 diag_ok=5 iso=0 f_stale=1 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=3 v_pd_work=0 v_busy=1 v_empty=15 v_gen=0 v_state=3 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=9970 first_ok_us=9970 last_att_us=22341 ticks=2 idle=1 sched=8 lk_hw=1 log=0S,2473S,4946S,7420S,9893S,10000X,12369E,12370E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,2,0,0,0,0,3,3,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=2,0,0,0,0,0,0,0,4,2,0 tick_n=2 tick_first_us=9970 tick_last_us=19970 win_n=2,0,0,5,0 win_sum_us=3,0,0,0,0 win_max_us=1,0,0,0,0 wph=2,0,0,0,0,0,0,0,3,2,0 wlog=-
+  c2t cpu=3 exec=5 att=8 diag_att=8 ok=5 diag_ok=5 iso=0 f_stale=0 f_pd=2 f_empty=1 f_other=0 chk=0 v_pd=2 v_pd_work=0 v_busy=1 v_empty=12 v_gen=0 v_state=3 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=9970 first_ok_us=9970 last_att_us=22338 ticks=2 idle=1 sched=8 lk_hw=1 log=0S,2473S,4946S,7419S,9892S,10000P,12367P,12368E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,2,0,0,0,0,3,3,0 ph_w_pd=0,0,0,1,0,0,0,0,1,0,0 ph_own=2,0,0,0,0,0,0,0,4,2,0 tick_n=2 tick_first_us=9970 tick_last_us=19970 win_n=2,0,0,5,0 win_sum_us=2,0,0,0,0 win_max_us=1,0,0,0,0 wph=2,0,0,0,0,0,0,0,3,2,0 wlog=-
+
+slmos> 
+===== end (3973 B, 0.1 s, prompt)
+===== 2026-12-07T08:35:00Z cmd: bench stealing
+bench stealing
+
+Work-Stealing Load-Imbalance Benchmark (S3 / Phase C)
+=====================================================
+  Tasks dispatched:  16 (all to CPU 1)
+  Online CPUs:       4
+  CONFIG_WORK_STEALING: ON  (expect parallel completion)
+
+  Results:
+    Completed:    16 / 16
+    Wall-clock:   16 ms (16246 us)
+    Per-task avg: 1015 us
+
+    Per-CPU execution distribution:
+      CPU 0: 0 tasks
+      CPU 1: 6 tasks
+      CPU 2: 5 tasks
+      CPU 3: 5 tasks
+
+    Steal counter deltas this run:
+    CPU  Attempts  Successes  PushFull
+    ---  --------  ---------  --------
+      0         0          0         0
+      1         2          0         0
+      2         8          5         0
+      3         8          5         0
+
+  c2t-format v2 mode=burst run=7 cntfrq=54000000 cpus=4 tasks=16 depth=0 work=1 sustain_ms=0
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=1 idle=0 sched=22515 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=1 tick_first_us=9981 tick_last_us=9981 win_n=1,0,0,22514,0 win_sum_us=0,0,0,1962,0 win_max_us=0,0,0,0,0 wph=16,13,47,137,280,837,1392,2784,8334,8675,0 wlog=-
+  c2t cpu=1 exec=6 att=2 diag_att=2 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=6 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=16 dq_drains=1 dq_drain_us=11476 dq_last_push_us=15 first_att_us=16236 first_ok_us=- last_att_us=16238 ticks=2 idle=1 sched=9 lk_hw=1 log=0E,1E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=0,0,0,0,0,0,0,0,2,0,0 tick_n=2 tick_first_us=1396 tick_last_us=11397 win_n=2,0,0,6,0 win_sum_us=1,0,0,1,0 win_max_us=0,0,0,0,0 wph=2,0,0,0,0,0,0,0,4,2,0 wlog=1397:351:T,3870:296:O,6343:185:O,8817:203:O,11289:185:O,11397:981:T,13871:148:O,16237:166:O
+  c2t cpu=2 exec=5 att=8 diag_att=8 ok=5 diag_ok=5 iso=0 f_stale=0 f_pd=1 f_empty=2 f_other=0 chk=0 v_pd=2 v_pd_work=0 v_busy=1 v_empty=17 v_gen=0 v_state=4 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=1476 first_ok_us=1476 last_att_us=13844 ticks=2 idle=1 sched=8 lk_hw=1 log=0S,2473S,4946S,7419S,9892S,10000P,12367E,12368E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,2,0,0,0,0,3,3,0 ph_w_pd=0,0,0,1,0,0,0,0,0,0,0 ph_own=2,0,0,0,0,0,0,0,4,2,0 tick_n=2 tick_first_us=1475 tick_last_us=11476 win_n=2,0,0,5,0 win_sum_us=2,0,0,0,0 win_max_us=1,0,0,0,0 wph=2,0,0,0,0,0,0,0,3,2,0 wlog=-
+  c2t cpu=3 exec=5 att=8 diag_att=8 ok=5 diag_ok=5 iso=0 f_stale=1 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=3 v_pd_work=0 v_busy=1 v_empty=10 v_gen=0 v_state=2 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=1476 first_ok_us=1476 last_att_us=13846 ticks=2 idle=1 sched=8 lk_hw=1 log=0S,2473S,4946S,7419S,9892S,10000X,12369E,12369E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,2,0,0,0,0,3,3,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=2,0,0,0,0,0,0,0,4,2,0 tick_n=2 tick_first_us=1475 tick_last_us=11476 win_n=2,0,0,5,0 win_sum_us=2,0,0,0,0 win_max_us=1,0,0,0,0 wph=2,0,0,0,0,0,0,0,3,2,0 wlog=-
+
+slmos> 
+===== end (3967 B, 0.1 s, prompt)
+===== 2026-12-07T08:35:00Z cmd: bench stealing --sustain
+bench stealing --sustain
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 2500 ms, 16 tasks outstanding on CPU 1, work x8
+  Online CPUs:       4
+
+  Results:
+    Issued:       389 (create failures 0)
+    Completed:    389 / 389
+    Supply:       2487147 us (dispatch start to last issue)
+    Wall-clock:   2591571 us (dispatch start to last completion)
+    Polls:        1699090, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 0 tasks (0.0%)
+      CPU 1: 111 tasks (28.5%)
+      CPU 2: 145 tasks (37.2%)
+      CPU 3: 133 tasks (34.1%)
+
+  c2t-format v2 mode=sustained run=8 cntfrq=54000000 cpus=4 tasks=389 depth=16 work=8 sustain_ms=2500
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=259 idle=0 sched=3398438 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=259 tick_first_us=8565 tick_last_us=2588747 win_n=201,0,0,3398235,0 win_sum_us=42,0,0,297352,0 win_max_us=0,0,0,1,0 wph=3486,3463,10137,17006,34092,102312,170268,340762,1021168,1695704,35 wlog=-
+  c2t cpu=1 exec=111 att=3 diag_att=3 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=1 f_empty=2 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=0 v_empty=8 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=389 dq_drains=1 dq_drain_us=2530150 dq_last_push_us=2487147 first_att_us=2590077 first_ok_us=- last_att_us=2591561 ticks=259 idle=1 sched=371 lk_hw=1 log=0E,1483E,1483P w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,2,0,0,0 tick_n=259 tick_first_us=9978 tick_last_us=2590077 win_n=259,0,79,32,0 win_sum_us=192,0,15,5,0 win_max_us=2,0,0,0,0 wph=259,0,0,0,0,0,0,1,1,109,0 wlog=9979:333:T,19979:703:T,29979:574:T,39980:629:T,49980:592:T,59981:555:T,69981:537:T,79982:555:T,89758:222:P,89982:1074:T,99982:425:T,109757:222:P,109983:1055:T,119759:166:O,119983:1000:T,129983:666:T,139759:166:O,139984:1129:T,149984:611:T,159985:574:T,169985:500:T,179985:481:T,189538:222:P,189986:1055:T,199987:462:T,209537:240:P,209987:1092:T,219764:185:O,219987:1092:T,229988:500:T,239763:166:O,239988:1148:T,249988:629:T,259989:592:T,269989:574:T,279990:481:T,289542:222:P,289990:1074:T,299990:481:T,309542:222:P,309991:1037:T,319765:166:O,319991:1166:T,329991:555:T,339766:166:O,339992:1037:T,349992:574:T,359993:537:T,369993:666:T,379993:537:T,389544:203:P,389994:1018:T,399994:555:T,409995:518:T,419545:166:O,419995:1111:T,429995:629:T,439996:518:T,449770:240:P,449996:1000:T,459997:592:T,469997:611:T,479998:500:T,489998:444:T,499324:185:P,499998:981:T,509774:222:P,509998:1111:T,519999:555:T,529999:685:T,540000:518:T,549776:203:P,550000:1000:T,560001:481:T,569102:222:P,570001:1074:T,580001:592:T,590002:574:T,600002:481:T,609778:240:P,610002:944:T,619556:222:P,620003:1055:T,629779:185:P,630003:1111:T,640004:425:T,650004:462:T,659778:148:O,660004:1166:T,670005:425:T,680005:518:T,690005:462:T,700006:462:T,710006:537:T,719783:222:P,720007:1111:T,730007:444:T,739784:203:P,740007:1018:T,750008:425:T,759784:222:P,760008:1000:T,769782:166:O,770008:1000:T,780009:592:T,790009:574:T,800010:537:T,810010:518:T,819787:240:P,820010:1055:T,830011:500:T,839337:203:P,840011:1203:T,850011:462:T,859786:166:P,860012:1037:T,869788:185:O,870012:1111:T,880013:611:T,890013:555:T,900013:574:T,910014:462:T,919790:222:P,920015:1092:T,930015:518:T,939567:203:P,940015:1111:T,950016:407:T
+  c2t cpu=2 exec=145 att=155 diag_att=155 ok=144 diag_ok=144 iso=0 f_stale=0 f_pd=0 f_empty=11 f_other=0 chk=0 v_pd=25 v_pd_work=0 v_busy=1 v_empty=293 v_gen=0 v_state=73 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=1 dq_drains=1 dq_drain_us=2550151 dq_last_push_us=2348731 first_att_us=57 first_ok_us=57 last_att_us=2590151 ticks=260 idle=5 sched=410 lk_hw=1 log=0S,10000S,30001S,50002S,70002S,90004S,110003S,130005S,140005S,160005S,180006S,200007S,210007S,230008S,240008S,260009S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,1,0,149,0,0,0,0,0,5,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=149,0,0,0,0,0,0,0,0,6,0 tick_n=260 tick_first_us=57 tick_last_us=2590150 win_n=260,0,0,145,0 win_sum_us=255,0,0,19,0 win_max_us=2,0,0,0,0 wph=260,0,0,2,1,1,5,9,35,92,0 wlog=-
+  c2t cpu=3 exec=133 att=143 diag_att=143 ok=132 diag_ok=132 iso=0 f_stale=0 f_pd=2 f_empty=9 f_other=0 chk=0 v_pd=20 v_pd_work=1 v_busy=1 v_empty=145 v_gen=0 v_state=41 v_cpu=1 v_aff=0 v_rm=0 pushfull=0 dq_push=2 dq_drains=2 dq_drain_us=1360106 dq_last_push_us=1348663 first_att_us=57 first_ok_us=57 last_att_us=2590153 ticks=260 idle=5 sched=398 lk_hw=1 log=0S,10000S,30001S,40001S,60002S,80002S,100004S,110004S,130005S,150006S,170006S,190007S,210008S,230009S,250009S,270010S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,139,0,0,0,0,0,4,0 ph_w_pd=0,0,0,0,0,0,0,0,0,2,0 ph_own=139,0,0,0,0,0,0,0,0,4,0 tick_n=260 tick_first_us=57 tick_last_us=2590152 win_n=260,0,1,133,0 win_sum_us=228,0,0,17,0 win_max_us=1,0,0,0,0 wph=260,0,0,1,2,3,5,10,31,82,0 wlog=-
+
+  Idle wakes per CPU (sustained, 2591571 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=259 us=2591571 idle_per_s=0.0 ticks_per_s=99.9
+  iw mode=sustained cpu=1 idle=1 ticks=259 us=2591571 idle_per_s=0.3 ticks_per_s=99.9
+  iw mode=sustained cpu=2 idle=5 ticks=260 us=2591571 idle_per_s=1.9 ticks_per_s=100.3
+  iw mode=sustained cpu=3 idle=5 ticks=260 us=2591571 idle_per_s=1.9 ticks_per_s=100.3
+slmos> 
+===== end (6222 B, 2.6 s, prompt)
+===== 2026-12-07T08:35:03Z cmd: bench stealing --sustain
+bench stealing --sustain
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 2500 ms, 16 tasks outstanding on CPU 1, work x8
+  Online CPUs:       4
+
+  Results:
+    Issued:       391 (create failures 0)
+    Completed:    391 / 391
+    Supply:       2496934 us (dispatch start to last issue)
+    Wall-clock:   2599769 us (dispatch start to last completion)
+    Polls:        1691774, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 1 tasks (0.2%)
+      CPU 1: 116 tasks (29.6%)
+      CPU 2: 141 tasks (36.0%)
+      CPU 3: 133 tasks (34.0%)
+
+  c2t-format v2 mode=sustained run=9 cntfrq=54000000 cpus=4 tasks=391 depth=16 work=8 sustain_ms=2500
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=1 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=1 dq_drains=1 dq_drain_us=720079 dq_last_push_us=718696 first_att_us=- first_ok_us=- last_att_us=- ticks=260 idle=0 sched=3383804 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=260 tick_first_us=8650 tick_last_us=2599204 win_n=192,0,0,3383611,0 win_sum_us=40,0,0,296111,0 win_max_us=0,0,0,1,0 wph=3480,3430,10115,16960,33975,101942,168929,338482,1016401,1690057,28 wlog=-
+  c2t cpu=1 exec=116 att=2 diag_att=2 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=6 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=391 dq_drains=1 dq_drain_us=2540146 dq_last_push_us=2496934 first_att_us=2599758 first_ok_us=- last_att_us=2599760 ticks=259 idle=1 sched=376 lk_hw=1 log=0E,2E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=0,0,0,0,0,0,0,0,0,2,0 tick_n=259 tick_first_us=9977 tick_last_us=2590075 win_n=259,0,86,30,0 win_sum_us=189,0,15,4,0 win_max_us=1,0,0,0,0 wph=259,0,0,0,0,0,0,0,0,116,0 wlog=9977:481:T,19978:944:T,29978:592:T,39979:500:T,49979:629:T,59979:518:T,69979:574:T,79980:500:T,89755:222:P,89980:1111:T,99981:462:T,109754:240:P,109981:1111:T,119756:166:O,119981:962:T,129982:555:T,139757:148:O,139982:1037:T,149983:518:T,159983:518:T,169983:518:T,179984:500:T,189534:222:P,189984:1055:T,199984:500:T,209536:240:P,209985:1037:T,219762:185:O,219985:1037:T,229986:462:T,239760:185:O,239986:1185:T,249986:574:T,259987:537:T,269987:629:T,279988:444:T,289539:203:P,289988:1037:T,299988:500:T,309537:222:P,309989:1000:T,319763:148:O,319989:1148:T,329990:555:T,339763:166:O,339990:1037:T,349991:537:T,359991:518:T,369991:518:T,379992:518:T,389542:222:P,389992:1092:T,399993:481:T,409542:203:P,409993:1055:T,419771:185:O,419994:1018:T,429994:462:T,439767:166:O,439994:1166:T,449995:574:T,459995:537:T,469995:555:T,479996:481:T,489549:203:P,489996:1037:T,499997:481:T,509544:148:P,509997:1055:T,519772:148:O,519997:1055:T,529998:537:T,539773:166:O,539998:1148:T,549998:518:T,559999:518:T,569999:518:T,580000:537:T,589552:240:P,590000:1148:T,600001:574:T,609553:166:P,610001:981:T,619775:166:O,620001:1055:T,630001:537:T,639777:222:O,640002:1166:T,650002:555:T,660003:666:T,669778:148:O,670003:1000:T,679553:222:P,680003:1166:T,690004:537:T,700004:648:T,710004:537:T,720005:370:T,729780:166:O,730005:870:T,740005:703:T,750006:481:T,760006:462:T,769782:166:P,770007:962:T,778886:240:P,780007:1055:T,790008:574:T,800008:537:T,809783:166:O,810008:1037:T,820009:462:T,829784:129:P,830009:1000:T,840009:537:T,850010:518:T,860010:592:T,870010:481:T,879562:185:P,880011:1018:T,890011:462:T,899338:185:P,900011:1000:T,909787:148:P,910012:1055:T,920012:500:T,929787:166:P,930013:1000:T
+  c2t cpu=2 exec=141 att=152 diag_att=152 ok=141 diag_ok=141 iso=0 f_stale=0 f_pd=1 f_empty=10 f_other=0 chk=0 v_pd=16 v_pd_work=0 v_busy=0 v_empty=299 v_gen=0 v_state=87 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=50 first_ok_us=50 last_att_us=2590143 ticks=260 idle=5 sched=406 lk_hw=1 log=0S,10000S,30001S,40001S,60002S,80002S,100003S,110003S,130004S,140005S,160005S,180006S,200007S,210007S,230008S,240008S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,1,146,0,0,0,0,0,5,0 ph_w_pd=0,0,0,1,0,0,0,0,0,0,0 ph_own=146,0,0,0,0,0,0,0,0,6,0 tick_n=260 tick_first_us=50 tick_last_us=2590142 win_n=260,0,0,141,0 win_sum_us=247,0,0,19,0 win_max_us=1,0,0,0,0 wph=260,0,0,1,2,4,7,13,35,79,0 wlog=-
+  c2t cpu=3 exec=133 att=141 diag_att=141 ok=132 diag_ok=132 iso=0 f_stale=0 f_pd=0 f_empty=9 f_other=0 chk=0 v_pd=16 v_pd_work=0 v_busy=0 v_empty=142 v_gen=0 v_state=32 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=1 dq_drains=1 dq_drain_us=1730112 dq_last_push_us=1719143 first_att_us=53 first_ok_us=53 last_att_us=2590148 ticks=260 idle=4 sched=397 lk_hw=1 log=0S,10000S,30001S,50001S,70002S,90003S,110004S,130004S,150005S,170006S,190006S,210007S,230008S,250009S,270009S,290010S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,1,136,0,0,0,0,2,2,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=136,0,0,0,0,0,0,0,2,3,0 tick_n=260 tick_first_us=52 tick_last_us=2590147 win_n=260,0,0,133,0 win_sum_us=221,0,0,17,0 win_max_us=1,0,0,0,0 wph=260,0,1,0,1,4,5,13,38,71,0 wlog=-
+
+  Idle wakes per CPU (sustained, 2599769 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=260 us=2599769 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=1 idle=1 ticks=259 us=2599769 idle_per_s=0.3 ticks_per_s=99.6
+  iw mode=sustained cpu=2 idle=5 ticks=260 us=2599769 idle_per_s=1.9 ticks_per_s=100.0
+  iw mode=sustained cpu=3 idle=4 ticks=260 us=2599769 idle_per_s=1.5 ticks_per_s=100.0
+slmos> 
+===== end (6213 B, 2.6 s, prompt)
