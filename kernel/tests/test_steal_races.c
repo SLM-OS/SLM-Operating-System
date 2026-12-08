@@ -50,6 +50,8 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#if CONFIG_WORK_STEALING
+
 #define SR_MAX_TASKS  8
 
 static volatile uint32_t sr_stop;
@@ -182,8 +184,6 @@ static bool sr_finish(struct task **all, uint32_t nall, struct task **sleepers,
     }
     return done;
 }
-
-#if CONFIG_WORK_STEALING
 
 /* ============================================================================
  * #1216: steal of the victim's outgoing task mid-switch.
