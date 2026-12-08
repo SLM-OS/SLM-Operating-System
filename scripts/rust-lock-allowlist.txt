@@ -12,17 +12,6 @@ runtime/src/sync.rs | RtLock::lock_yielding_counted | the RtLock implementation:
 runtime/src/sync.rs | lockdep::note | lockdep's once-per-class `reported` flag (swap(true)); a one-shot latch, never waited on
 runtime/src/sync.rs | RtLock::warn_masked | once-per-lock `warned_masked` latch for the RTLOCK line (swap(true)); never waited on
 
-# Third-party heap lock (linked_list_allocator::LockedHeap, a plain spin
-# lock with IRQs on). Safe only while nothing allocates or frees with
-# IRQs masked (runtime/CLAUDE.md; RtLock::lock_irqsave sections must not
-# allocate). Making it IRQ-saving is #1435; the one known exception, the
-# last Arc drop in sched::xgb::predict from IRQ context, is #1436.
-runtime/src/lib.rs | use linked_list_allocator::LockedHeap | the import of the Rust heap's lock type (#1435)
-runtime/src/lib.rs | static ALLOCATOR | the #[global_allocator] static: the Rust heap's own lock (#1435)
-runtime/src/lib.rs | rust_heap_init | LockedHeap::lock() once at boot, before any other Rust code runs (#1435)
-runtime/src/lib.rs | rust_heap_used_bytes | LockedHeap::lock() for a stats read; callers are shell verbs in task context (`mem`, `net sessdiag`) (#1435)
-runtime/src/lib.rs | rust_heap_free_bytes | LockedHeap::lock() for a stats read; caller is the `mem` shell verb in task context (#1435)
-
 # Not locks: one-shot flags and bounded waits.
 runtime/src/lib.rs | rust_panic | panic latch: a second panicker parks forever by design (panic = abort); nothing is protected or released
 runtime/src/lib.rs | ffi_cb::try_install | one-shot busy flag for the SLM prompt callback bridge, set in try_install and cleared in clear(); a busy caller gets -1, never waits
@@ -40,4 +29,3 @@ runtime/src/slm/gpu_program.rs | tests::* | host tests reading the soft GPU's st
 runtime/src/slm/registry.rs | tests::* | host-test serializer (TestSerialGuard) for tests that share SLOTS
 runtime/src/sched/xgb.rs | tests::* | host-test serializer (std::sync::Mutex STORE_TESTS) for tests that share the global STORE
 runtime/src/slm/session.rs | tests::* | host-test serializer (TestSerialGuard) for tests that share SESSIONS
-runtime/src/lib.rs | heap_test::* | kernel-test access to the Rust heap's lock (rust_test_heap_hold / _rescue, kernel/tests/test_s5_l6.c, #1435): holds it while a test callback runs; the rescue frees a holder that can no longer run

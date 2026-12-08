@@ -570,8 +570,29 @@ void el0_sync_handler(struct trap_frame *tf)
     uint32_t ec = (esr >> 26) & 0x3F;
 
     if (ec == 0x15) {
-        /* SVC from AArch64 EL0 — dispatch syscall */
+        /* SVC from AArch64 EL0 — dispatch syscall.
+         *
+         * The exception masked IRQs (and FIQs); the syscall runs with the
+         * task's own interrupt state instead, the I and F bits EL0 had
+         * (SPSR), as a kernel task runs since #1047 (#1439). A syscall
+         * may run a whole inference and take runtime locks that tasks
+         * hold with IRQs on (ENGINE_LOCK, OPS_LOCK, the model registry):
+         * with IRQs masked it spun in lock_yielding without yielding, and
+         * a holder preempted on this CPU never ran again (the #1093
+         * shape). With them on it yields and sleeps like any task, and
+         * the CPU's tick preempts it. The trap frame is saved, so a
+         * nested IRQ cannot lose ELR/SPSR; they are masked again (the
+         * DAIF the exception left) before restore_regs writes ELR/SPSR
+         * back and erets. A task that runs masked by design
+         * (task_runs_masked) keeps IRQs masked. */
+        uint64_t daif_entry;
+        __asm__ volatile("mrs %0, daif" : "=r"(daif_entry));
+        if (!task_runs_masked(task_current())) {
+            uint64_t daif_task = (daif_entry & ~(uint64_t)0xC0) | (tf->spsr & 0xC0);
+            __asm__ volatile("msr daif, %0" :: "r"(daif_task) : "memory");
+        }
         syscall_dispatch(tf);
+        __asm__ volatile("msr daif, %0" :: "r"(daif_entry) : "memory");
         return;  /* restore_regs + eret returns to EL0 */
     }
 

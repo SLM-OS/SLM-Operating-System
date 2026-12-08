@@ -10,15 +10,14 @@
 
 // `alloc` provides `Box`, `Vec`, `VecDeque`, `BTreeMap`, etc. We enable
 // it unconditionally; it links fine without a global allocator, and
-// `linked_list_allocator` installs one below. The eviction subsystem
+// `IrqSafeHeap` (a `linked_list_allocator::Heap` behind an IRQ-saving
+// `RtLock`) installs one below. The eviction subsystem
 // (and future ML policies) require it; other modules can remain pure
 // `core` + static arrays as they do today.
 extern crate alloc;
 
 #[cfg(not(test))]
 use core::panic::PanicInfo;
-#[cfg(not(test))]
-use linked_list_allocator::LockedHeap;
 
 // =============================================================================
 // Modules
@@ -48,9 +47,68 @@ pub use component::{ComponentState, ComponentInfo, ComponentType, Priority as Co
 // Global Allocator
 // =============================================================================
 
+/// The Rust heap: a `linked_list_allocator::Heap` behind an IRQ-saving
+/// [`sync::RtLock`] (#1435).
+///
+/// Locking argument. Every heap operation (alloc, dealloc, init, the
+/// stats reads) takes `lock` with `lock_irqsave`, so IRQs stay masked
+/// from before the lock word is claimed until after it is released:
+/// - a holder cannot be preempted or interrupted inside the heap, so a
+///   waiter on the holder's CPU never exists, and a waiter on another
+///   CPU waits at most one heap operation (bounded: the section never
+///   sleeps, yields or takes another lock; the allocator does not print);
+/// - a caller that already has IRQs masked (an ISR, a `spin_lock_irqsave`
+///   section, a syscall before #1439) therefore never spins on a holder
+///   that was descheduled on its own CPU (the #1093 shape), and a HIGH
+///   task never livelocks against a preempted LOW holder (#1441).
+/// The old `LockedHeap` was a plain spin lock taken with IRQs on: both
+/// hangs above were possible (kernel test `test_suite_s5_l6`).
+#[cfg(not(test))]
+pub(crate) struct IrqSafeHeap {
+    lock: sync::RtLock,
+    heap: core::cell::UnsafeCell<linked_list_allocator::Heap>,
+}
+
+// SAFETY: `heap` is only touched while `lock` is held (see `with`).
+#[cfg(not(test))]
+unsafe impl Sync for IrqSafeHeap {}
+
+#[cfg(not(test))]
+impl IrqSafeHeap {
+    const fn empty() -> Self {
+        IrqSafeHeap {
+            lock: sync::RtLock::new("rust::heap"),
+            heap: core::cell::UnsafeCell::new(linked_list_allocator::Heap::empty()),
+        }
+    }
+
+    /// Run `f` on the heap with the lock held and IRQs masked. `f` must
+    /// stay short and must not allocate (it would deadlock on `lock`).
+    fn with<R>(&self, f: impl FnOnce(&mut linked_list_allocator::Heap) -> R) -> R {
+        let _g = self.lock.lock_irqsave();
+        // SAFETY: the lock gives exclusive access to `heap`.
+        f(unsafe { &mut *self.heap.get() })
+    }
+}
+
+#[cfg(not(test))]
+unsafe impl core::alloc::GlobalAlloc for IrqSafeHeap {
+    unsafe fn alloc(&self, layout: core::alloc::Layout) -> *mut u8 {
+        self.with(|h| h.allocate_first_fit(layout))
+            .map_or(core::ptr::null_mut(), |p| p.as_ptr())
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: core::alloc::Layout) {
+        // SAFETY: GlobalAlloc contract: `ptr` came from `alloc` with `layout`.
+        self.with(|h| unsafe {
+            h.deallocate(core::ptr::NonNull::new_unchecked(ptr), layout)
+        })
+    }
+}
+
 #[cfg(not(test))]
 #[global_allocator]
-static ALLOCATOR: LockedHeap = LockedHeap::empty();
+static ALLOCATOR: IrqSafeHeap = IrqSafeHeap::empty();
 
 /// Kernel-test access to the heap's lock (`rust_test_heap_*`).
 #[cfg(not(test))]
@@ -58,13 +116,16 @@ mod heap_test {
     pub static RESCUED: core::sync::atomic::AtomicBool =
         core::sync::atomic::AtomicBool::new(false);
 
-    /// Run `f` holding the heap lock; forget the guard if a rescue
-    /// released the lock meanwhile.
+    /// Run `f` holding the heap lock, exactly as an allocation does
+    /// (IRQ-saving); leave the lock word alone if a rescue released it
+    /// meanwhile.
     pub fn hold(f: impl FnOnce()) {
-        let guard = super::ALLOCATOR.lock();
+        let guard = super::ALLOCATOR.lock.lock_irqsave();
         f();
         if RESCUED.swap(false, core::sync::atomic::Ordering::AcqRel) {
-            core::mem::forget(guard);
+            // The rescuer cleared the lock word: restore our IRQ state
+            // without clearing it again (another holder may have it).
+            guard.forget_lock_for_test();
         } else {
             drop(guard);
         }
@@ -73,7 +134,7 @@ mod heap_test {
     /// # Safety
     /// See `rust_test_heap_rescue`.
     pub unsafe fn force_unlock() {
-        super::ALLOCATOR.force_unlock();
+        super::ALLOCATOR.lock.force_unlock_for_test();
     }
 }
 
@@ -99,7 +160,7 @@ static RUST_HEAP_SIZE_BYTES: core::sync::atomic::AtomicUsize =
 /// - `heap_start` must be a valid pointer to allocatable memory
 /// - `heap_size` must accurately reflect the available memory
 /// - This function must only be called once. A second call would
-///   re-`init` the underlying `LockedHeap` (corrupting any
+///   re-`init` the underlying heap (corrupting any
 ///   already-issued allocations) and overwrite `RUST_HEAP_SIZE_BYTES`
 ///   with the new size. The boot path in `kernel/src/main.c` is the
 ///   only legitimate caller; if a second caller appears, add a
@@ -108,7 +169,8 @@ static RUST_HEAP_SIZE_BYTES: core::sync::atomic::AtomicUsize =
 #[cfg(not(test))]
 #[no_mangle]
 pub unsafe extern "C" fn rust_heap_init(heap_start: *mut u8, heap_size: usize) {
-    ALLOCATOR.lock().init(heap_start, heap_size);
+    // SAFETY: the caller's contract above.
+    ALLOCATOR.with(|h| unsafe { h.init(heap_start, heap_size) });
     RUST_HEAP_SIZE_BYTES.store(heap_size, core::sync::atomic::Ordering::Release);
 }
 
@@ -127,24 +189,24 @@ pub extern "C" fn rust_heap_size_bytes() -> usize {
 /// shell command so the operator can spot heap pressure during
 /// large-model inference. Zero before `rust_heap_init` runs.
 ///
-/// Briefly takes the allocator's spinlock — safe to call from any
-/// kernel context that doesn't already hold it.
+/// Briefly takes the allocator's IRQ-saving lock — safe to call from
+/// any kernel context that doesn't already hold it.
 #[cfg(not(test))]
 #[no_mangle]
 pub extern "C" fn rust_heap_used_bytes() -> usize {
-    // Short-circuit pre-init: `LockedHeap::empty()` has a valid
-    // mutex but a zero-sized region; `.used()` would return 0
+    // Short-circuit pre-init: `IrqSafeHeap::empty()` has a valid
+    // lock but a zero-sized region; `.used()` would return 0
     // anyway, but skipping the lock acquisition entirely matters
     // if a very-early-boot diagnostic path (running before
     // `rust_heap_init`) ever calls this.
     if RUST_HEAP_SIZE_BYTES.load(core::sync::atomic::Ordering::Acquire) == 0 {
         return 0;
     }
-    ALLOCATOR.lock().used()
+    ALLOCATOR.with(|h| h.used())
 }
 
 /// Currently-free bytes inside the Rust heap. Briefly takes the
-/// allocator's spinlock; see [`rust_heap_used_bytes`] for the
+/// allocator's lock; see [`rust_heap_used_bytes`] for the
 /// pre-init short-circuit and locking semantics.
 #[cfg(not(test))]
 #[no_mangle]
@@ -152,7 +214,7 @@ pub extern "C" fn rust_heap_free_bytes() -> usize {
     if RUST_HEAP_SIZE_BYTES.load(core::sync::atomic::Ordering::Acquire) == 0 {
         return 0;
     }
-    ALLOCATOR.lock().free()
+    ALLOCATOR.with(|h| h.free())
 }
 
 // =============================================================================

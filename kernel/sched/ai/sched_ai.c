@@ -26,6 +26,8 @@
 #include "sched.h"
 #include "sched_trace_ai.h"
 #include "smp.h"
+#include "spinlock.h"
+#include "task.h"
 #include "slm_ffi.h"
 #include "debug.h"
 #include <string.h>
@@ -521,6 +523,128 @@ int ai_policy_hailo_set_model_from_raw(inference_model_handle_t handle,
     return 0;
 }
 
+/* ----------------------------------------------------------------------------
+ * Decision worker (#1448)
+ *
+ * assign_cpu runs with IRQs masked (the tick's sleeper wake, the IRQ-off
+ * scheduler_add_task paths), and the Hailo backend's run() takes a
+ * pi_mutex and sleeps until the device completes. So assign_cpu never
+ * runs the device: it posts its state vector to a one-slot request and
+ * returns the decision the worker task last completed (or -1, so
+ * ai_assign_cpu_common falls back to the heuristic, until there is one).
+ * The worker, a kernel task with IRQs on, takes the newest request, runs
+ * the device and caches the action.
+ *
+ * Trade-off: a decision is made from the state of an earlier assign_cpu
+ * call (one request behind, plus up to AI_HAILO_WORKER_POLL_MS), and the
+ * policy's decision latency no longer includes the device round trip.
+ *
+ * Locking: ai_hailo_req_lock (spin_lock_irqsave) guards ai_hailo_req and
+ * the cached decision; each section copies at most AI_STATE_DIM floats
+ * and never sleeps, so it is safe from IRQ context. The device runs
+ * outside it. The worker polls (task_sleep_ms) instead of being woken
+ * by assign_cpu, so assign_cpu never calls into the scheduler.
+ *
+ * Lifetime: ai_hailo_worker_word holds the number of init calls not yet
+ * matched by a shutdown (low bits) and AI_HAILO_WORKER_ALIVE while a
+ * worker task exists. init adds one and creates the worker only if none
+ * is alive, so one worker exists at most, also when init runs again
+ * before the old worker has exited, and when sched_set_policy re-selects
+ * ai_hailo (init, then the old instance's shutdown). shutdown (IRQs
+ * masked inside sched_set_policy, so it cannot wait) subtracts one; the
+ * worker exits when it moves the word from exactly ALIVE (no user) to 0,
+ * in one compare-exchange, so a concurrent init either sees it alive or
+ * starts a new one.
+ * ------------------------------------------------------------------------- */
+
+#define AI_HAILO_WORKER_POLL_MS 2u
+
+#define AI_HAILO_WORKER_ALIVE 0x10000u
+#define AI_HAILO_WORKER_USERS 0x0FFFFu
+
+static DEFINE_SPINLOCK(ai_hailo_req_lock);
+static struct {
+    bool  pending;                  /* a state not yet taken by the worker */
+    float state[AI_STATE_DIM];
+    bool  have_action;              /* the worker completed a decision */
+    struct ai_sched_action action;
+} ai_hailo_req;
+static uint32_t ai_hailo_worker_word;
+
+static int ai_hailo_run_device(const float *state, struct ai_sched_action *action);
+
+static void ai_hailo_worker(void *arg)
+{
+    (void)arg;
+    float state[AI_STATE_DIM];
+    for (;;) {
+        uint32_t expect = AI_HAILO_WORKER_ALIVE;   /* alive, no user */
+        if (__atomic_compare_exchange_n(&ai_hailo_worker_word, &expect, 0u, false,
+                                        __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            break;
+        }
+
+        bool have = false;
+        irq_flags_t f = spin_lock_irqsave(&ai_hailo_req_lock);
+        if (ai_hailo_req.pending) {
+            memcpy(state, ai_hailo_req.state, sizeof(state));
+            ai_hailo_req.pending = false;
+            have = true;
+        }
+        spin_unlock_irqrestore(&ai_hailo_req_lock, f);
+
+        if (have) {
+            struct ai_sched_action action;
+            FP_CONTEXT_SAVE();
+            int rc = ai_hailo_run_device(state, &action);
+            FP_CONTEXT_RESTORE();
+            f = spin_lock_irqsave(&ai_hailo_req_lock);
+            ai_hailo_req.have_action = (rc == 0);
+            if (rc == 0) {
+                ai_hailo_req.action = action;
+            }
+            spin_unlock_irqrestore(&ai_hailo_req_lock, f);
+        }
+        task_sleep_ms(AI_HAILO_WORKER_POLL_MS);
+    }
+    task_exit();
+}
+
+/* Start the worker, or keep the one that is still running (see above). */
+static void ai_hailo_worker_start(void)
+{
+    irq_flags_t f = spin_lock_irqsave(&ai_hailo_req_lock);
+    ai_hailo_req.pending = false;
+    ai_hailo_req.have_action = false;
+    spin_unlock_irqrestore(&ai_hailo_req_lock, f);
+
+    uint32_t old = __atomic_load_n(&ai_hailo_worker_word, __ATOMIC_ACQUIRE);
+    uint32_t want;
+    do {
+        want = (old + 1u) | AI_HAILO_WORKER_ALIVE;
+    } while (!__atomic_compare_exchange_n(&ai_hailo_worker_word, &old, want, false,
+                                          __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE));
+    if (old & AI_HAILO_WORKER_ALIVE) {
+        return;   /* the existing worker keeps running */
+    }
+    struct task *w = task_create("ai_hailo", ai_hailo_worker, NULL);
+    if (w) {
+        scheduler_add_task(w);
+    } else {
+        __atomic_fetch_and(&ai_hailo_worker_word, ~AI_HAILO_WORKER_ALIVE, __ATOMIC_ACQ_REL);
+        WARN("AI Hailo: could not create the decision worker; scheduling "
+             "decisions will fall back to the heuristic policy.");
+    }
+}
+
+/* Kernel-test hook (kernel/tests/test_s5_l6.c, #1448): whether a
+ * decision worker task exists (it has not exited yet). */
+bool ai_policy_hailo_worker_alive_for_test(void)
+{
+    return (__atomic_load_n(&ai_hailo_worker_word, __ATOMIC_ACQUIRE)
+            & AI_HAILO_WORKER_ALIVE) != 0;
+}
+
 static int ai_hailo_init(void)
 {
     ai_hailo_stats.decisions = 0;
@@ -553,11 +677,17 @@ static int ai_hailo_init(void)
         INFO("AI Hailo: policy initialized (model handle=%d already armed)",
              (int)ai_hailo_model.handle);
     }
+    ai_hailo_worker_start();
     return 0;
 }
 
 static void ai_hailo_shutdown(void)
 {
+    uint32_t old = __atomic_load_n(&ai_hailo_worker_word, __ATOMIC_ACQUIRE);
+    while ((old & AI_HAILO_WORKER_USERS) != 0u &&
+           !__atomic_compare_exchange_n(&ai_hailo_worker_word, &old, old - 1u, false,
+                                        __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+    }
     if (ai_hailo_stats.decisions > 0) {
         uint64_t avg_ns = ai_hailo_stats.total_latency_ns / ai_hailo_stats.decisions;
         INFO("AI Hailo: %u decisions, %u fallbacks, avg latency %lu ns",
@@ -598,8 +728,30 @@ static void quantize_fp32_to_int8(const float *src, int8_t *dst, uint32_t n,
     }
 }
 
+/* The assign_cpu side (#1448): post the state, return the worker's last
+ * decision. Never runs the device. */
 static int ai_schedule_mlp_via_hailo(const float *state,
                                      struct ai_sched_action *action)
+{
+    if (!__atomic_load_n(&ai_hailo_model.loaded, __ATOMIC_ACQUIRE)
+     || !cached_hailo_dev) {
+        return -1;
+    }
+    irq_flags_t f = spin_lock_irqsave(&ai_hailo_req_lock);
+    memcpy(ai_hailo_req.state, state, sizeof(ai_hailo_req.state));
+    ai_hailo_req.pending = true;
+    bool have = ai_hailo_req.have_action;
+    if (have) {
+        *action = ai_hailo_req.action;
+    }
+    spin_unlock_irqrestore(&ai_hailo_req_lock, f);
+    return have ? 0 : -1;
+}
+
+/* The worker side: run the device on one state vector (task context,
+ * IRQs on; the Hailo backend sleeps). */
+static int ai_hailo_run_device(const float *state,
+                               struct ai_sched_action *action)
 {
     /* Acquire-load loaded: on true, we see all set_model field writes. */
     if (!__atomic_load_n(&ai_hailo_model.loaded, __ATOMIC_ACQUIRE)

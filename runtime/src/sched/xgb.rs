@@ -180,11 +180,17 @@ impl Slot {
     }
 }
 
+/// Cascades taken out of the store while a `predict` may still hold a
+/// clone (#1436). See [`retire`].
+const RETIRED_SLOTS: usize = 8;
+const NO_CASCADE: Option<Arc<XgbCascade>> = None;
+
 struct Store {
     staged: Slot,
     active: Slot,
     rollback: Slot,
     state: u16,
+    retired: [Option<Arc<XgbCascade>>; RETIRED_SLOTS],
 }
 
 impl Store {
@@ -194,6 +200,7 @@ impl Store {
             active: Slot::empty(),
             rollback: Slot::empty(),
             state: SCHED_MODEL_EMPTY,
+            retired: [NO_CASCADE; RETIRED_SLOTS],
         }
     }
 }
@@ -201,9 +208,8 @@ impl Store {
 /// IRQ-saving (#1104): `predict` runs from the AI scheduler's
 /// `assign_cpu`, in IRQ context on hardware-tick paths, so a holder must
 /// not be preemptible. Every section is O(1): an `Arc` clone or a few
-/// moves. Nothing is freed under it: displaced cascades are moved out
-/// and dropped after the guard (freeing takes the heap lock, which
-/// leaves IRQs on). The reader-side last drop in `predict` is #1436.
+/// moves. Nothing is freed under it, and `predict` never frees: see
+/// [`retire`].
 static STORE_LOCK: RtLock = RtLock::new("sched::xgb");
 static mut STORE: Store = Store::empty();
 
@@ -316,12 +322,77 @@ fn parse_full(bytes: &[u8]) -> Result<(SchedModelMetaC, XgbCascade), XgbStageErr
 // All operations short-circuit in O(1) if the store is empty.
 // ---------------------------------------------------------------------
 
+/// Free a cascade taken out of the store, in task context, without ever
+/// letting a `predict` drop the last reference (#1436).
+///
+/// Lifetime argument. A reader (`predict`, from IRQ context) gets its
+/// clone only from the store's `active` slot, under `STORE_LOCK`. Once a
+/// cascade has left the store (the caller of `retire` owns the store's
+/// reference), no new clone of it can appear, so its strong count only
+/// goes down. If `Arc::try_unwrap` succeeds the caller held the only
+/// reference and frees it here. Otherwise a reader still holds one, and
+/// the store's reference is parked in `retired`, under `STORE_LOCK`;
+/// while it is parked the count is at least 1, so the reader's drop is
+/// never the last one and frees nothing. [`reap_retired`] (every store
+/// operation, task context) frees parked cascades whose count is back to
+/// 1 (the parked reference alone): checked under the lock, freed after.
+/// A full list (8 cascades all still read) waits 1 ms per attempt in
+/// task context; a reader holds its clone for one tree walk.
+fn retire(mut arc: Arc<XgbCascade>) {
+    loop {
+        match Arc::try_unwrap(arc) {
+            Ok(cascade) => {
+                drop(cascade); // task context, no lock held
+                return;
+            }
+            Err(still_read) => arc = still_read,
+        }
+        {
+            let _g = STORE_LOCK.lock_irqsave();
+            // SAFETY: lock held — exclusive access to STORE.
+            let s = unsafe { &mut *store_mut() };
+            if let Some(slot) = s.retired.iter_mut().find(|r| r.is_none()) {
+                *slot = Some(arc);
+                return;
+            }
+        }
+        reap_retired();
+        crate::sync::task_sleep_1ms();
+    }
+}
+
+/// Free every parked cascade no reader holds any more (task context).
+fn reap_retired() {
+    let mut done: [Option<Arc<XgbCascade>>; RETIRED_SLOTS] = [NO_CASCADE; RETIRED_SLOTS];
+    {
+        let _g = STORE_LOCK.lock_irqsave();
+        // SAFETY: lock held — exclusive access to STORE.
+        let s = unsafe { &mut *store_mut() };
+        for (slot, out) in s.retired.iter_mut().zip(done.iter_mut()) {
+            // Count 1 = the parked reference only. It cannot rise again
+            // (not in the store), so the drop below is the last one.
+            if slot.as_ref().is_some_and(|a| Arc::strong_count(a) == 1) {
+                *out = slot.take();
+            }
+        }
+    }
+    drop(done); // freed with IRQs on, outside the lock
+}
+
+/// Retire every cascade an operation took out of the store.
+fn retire_all<const N: usize>(displaced: [Option<Arc<XgbCascade>>; N]) {
+    for arc in displaced.into_iter().flatten() {
+        retire(arc);
+    }
+}
+
 pub fn validate(bytes: &[u8]) -> Result<(), XgbStageError> {
     parse_full(bytes).map(|_| ())
 }
 
 pub fn stage(bytes: &[u8]) -> Result<(), XgbStageError> {
     let (meta, cascade) = parse_full(bytes)?;
+    reap_retired();
     let arc = Arc::new(cascade);
     let displaced = {
         let _g = STORE_LOCK.lock_irqsave();
@@ -334,11 +405,12 @@ pub fn stage(bytes: &[u8]) -> Result<(), XgbStageError> {
             old
         }
     };
-    drop(displaced); // freed with IRQs on, outside the lock
+    retire_all([displaced]); // outside the lock
     Ok(())
 }
 
 pub fn activate() -> Result<(), XgbStageError> {
+    reap_retired();
     let displaced = {
         let _g = STORE_LOCK.lock_irqsave();
         // SAFETY: lock held — exclusive access to STORE.
@@ -360,11 +432,12 @@ pub fn activate() -> Result<(), XgbStageError> {
             old_rollback
         }
     };
-    drop(displaced);
+    retire_all([displaced]);
     Ok(())
 }
 
 pub fn rollback() -> Result<(), XgbStageError> {
+    reap_retired();
     let _g = STORE_LOCK.lock_irqsave();
     // SAFETY: lock held — exclusive access to STORE. Only swaps: nothing
     // is dropped.
@@ -385,17 +458,18 @@ pub fn rollback() -> Result<(), XgbStageError> {
 }
 
 pub fn clear() {
+    reap_retired();
     let displaced = {
         let _g = STORE_LOCK.lock_irqsave();
         // SAFETY: lock held — exclusive access to STORE.
         unsafe {
             let s = &mut *store_mut();
-            let out = (s.staged.clear(), s.active.clear(), s.rollback.clear());
+            let out = [s.staged.clear(), s.active.clear(), s.rollback.clear()];
             s.state = SCHED_MODEL_EMPTY;
             out
         }
     };
-    drop(displaced);
+    retire_all(displaced);
 }
 
 pub fn status() -> SchedModelStatusC {
@@ -529,7 +603,8 @@ pub struct CascadeOutput {
 }
 
 /// The reader side of `predict`: clone the active cascade under
-/// `STORE_LOCK`. The caller drops the clone when its tree walk is done.
+/// `STORE_LOCK`. The caller drops the clone when its tree walk is done;
+/// that drop never frees (see [`retire`]).
 fn snapshot_active() -> Option<Arc<XgbCascade>> {
     let _g = STORE_LOCK.lock_irqsave();
     // SAFETY: lock held — exclusive access to STORE.

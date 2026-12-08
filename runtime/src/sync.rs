@@ -272,6 +272,28 @@ impl RtLock {
     }
 }
 
+/// Sleep the calling task 1 ms. Task context with IRQs on and no lock
+/// held only: for a bounded wait outside every lock (`sched::xgb`'s
+/// retired list, #1436).
+pub(crate) fn task_sleep_1ms() {
+    irq::sleep_1ms();
+}
+
+impl RtGuard<'_> {
+    /// Give up the guard without touching the lock word, restoring the
+    /// IRQ state `lock_irqsave` saved. Kernel-test hooks only: for a
+    /// holder whose lock a test rescue already released (see
+    /// [`RtLock::force_unlock_for_test`]).
+    #[allow(dead_code)]
+    pub fn forget_lock_for_test(self) {
+        let flags = self.irq_flags;
+        core::mem::forget(self);
+        if let Some(flags) = flags {
+            irq::restore(flags);
+        }
+    }
+}
+
 impl Drop for RtGuard<'_> {
     fn drop(&mut self) {
         self.lock.locked.store(false, Ordering::Release);

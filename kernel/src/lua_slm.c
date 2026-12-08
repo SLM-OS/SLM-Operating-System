@@ -1104,6 +1104,17 @@ static int l_msg_subscribe(lua_State *L) {
         prefix_len = (uint8_t)(tlen - 1);  /* everything before the '*' */
     }
 
+    /* Reference the callback before taking lua_msg_subs_lock (#1449).
+     * luaL_ref can grow the registry, and an allocation failure raises a
+     * Lua error (longjmp) out of this function: under the lock that left
+     * it held with IRQs masked, and the next msg.subscribe or drain on
+     * this CPU spun forever. Nothing between lock and unlock below may
+     * raise a Lua error: only plain C and msg_router_subscribe run there.
+     * (luaL_unref, which msg.unsubscribe and the state cleanup call under
+     * the lock, writes existing registry slots and does not allocate.) */
+    lua_pushvalue(L, 2);
+    int ref = luaL_ref(L, LUA_REGISTRYINDEX);
+
     irq_flags_t flags = spin_lock_irqsave(&lua_msg_subs_lock);
     /* Find a free slot */
     int slot = -1;
@@ -1112,13 +1123,10 @@ static int l_msg_subscribe(lua_State *L) {
     }
     if (slot < 0) {
         spin_unlock_irqrestore(&lua_msg_subs_lock, flags);
+        luaL_unref(L, LUA_REGISTRYINDEX, ref);
         lua_pushnil(L);
         return 1;
     }
-
-    /* Reference the callback (arg 2 is on top after the checks) */
-    lua_pushvalue(L, 2);
-    int ref = luaL_ref(L, LUA_REGISTRYINDEX);
 
     struct lua_msg_sub *s = &lua_msg_subs[slot];
     s->handle = lua_msg_next_handle++;

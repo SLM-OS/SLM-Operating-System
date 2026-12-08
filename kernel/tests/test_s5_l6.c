@@ -460,6 +460,14 @@ static void test_s5_ai_hailo_assign_cpu_never_runs_device(void)
     if (sched_policy_ai_hailo.shutdown) {
         sched_policy_ai_hailo.shutdown();
     }
+    /* The worker (fixed code) sees the stop within one poll. */
+    bool worker_gone = false;
+    for (int ms = 0; ms < 500 && !worker_gone; ms++) {
+        worker_gone = !ai_policy_hailo_worker_alive_for_test();
+        if (!worker_gone) {
+            task_sleep_ms(1);
+        }
+    }
     (void)ai_policy_hailo_set_device_for_test(prev);
     t->state = TASK_TERMINATED;
     task_destroy(t);
@@ -470,6 +478,8 @@ static void test_s5_ai_hailo_assign_cpu_never_runs_device(void)
         "ai_hailo assign_cpu ran the inference device with IRQs masked (#1448)");
     TEST_ASSERT_TRUE_MESSAGE(fh_runs_harness == 0,
         "ai_hailo assign_cpu ran the inference device on the caller's path (#1448)");
+    TEST_ASSERT_TRUE_MESSAGE(fh_runs > 0, "the policy never ran the inference device");
+    TEST_ASSERT_TRUE_MESSAGE(worker_gone, "ai_hailo's decision worker did not exit after shutdown");
 }
 #endif /* CONFIG_AI_SCHEDULER */
 

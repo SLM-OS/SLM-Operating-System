@@ -17,6 +17,7 @@
 #define AI_POLICY_HAILO_H
 
 #include "inference_device.h"
+#include <stdbool.h>
 #include <stdint.h>
 
 /*
@@ -93,5 +94,9 @@ inference_model_handle_t ai_policy_hailo_get_model_handle(void);
  * the previous one. Tests only. */
 struct inference_device;
 struct inference_device *ai_policy_hailo_set_device_for_test(struct inference_device *dev);
+
+/* Kernel-test hook (#1448): whether the policy's decision worker task
+ * exists (init starts it, shutdown asks it to exit). Tests only. */
+bool ai_policy_hailo_worker_alive_for_test(void);
 
 #endif /* AI_POLICY_HAILO_H */
