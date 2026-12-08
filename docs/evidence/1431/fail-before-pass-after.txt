@@ -1,0 +1,42 @@
+# #1431 Step 3: the Llama-shaped fixture, fail before / pass after
+#
+# Failure bits: 0x4 PROG_LOGITS, 0x8 PROG_TOKENS, 0x40 PROG_CPU_TOKENS,
+# 0x1 CPU_REFERENCE, 0x80 NAIVE_VS_CPU (runtime/src/slm/fixture_check.rs).
+
+## Host (x86-64 cargo test, soft GPU program: gpu_program::soft runs the plan's ops through reference::exec)
+## cd runtime && cargo test --target x86_64-unknown-linux-gnu --features slm -- --test-threads=1 --nocapture fixture_check_passes_on_the_soft_program
+
+### R1: fix reverted locally, the plan's RoPE scal[0] always 0 (half-split for every arch: the program before the fix)
+test slm::fixture_check::tests::fixture_check_passes_on_the_soft_program ... soft program vs naive 11280 micro at 70, naive vs cpu 342029 micro, per-op 0 micro, cpu gaps [2767, 3095, 2561, 1287, 1402, 2317, 2418, 3128] milli
+test slm::fixture_check::tests::llama_fixture_check_passes_on_the_soft_program ... llama: soft program vs naive 22627822 micro at 13, naive vs cpu 689981 micro, per-op 0 micro, cpu gaps [24449, 26538, 8117, 10309, 11551, 6833, 3689, 4033] milli
+thread 'slm::fixture_check::tests::llama_fixture_check_passes_on_the_soft_program' (1967379) panicked at src/slm/fixture_check.rs:642:9:
+assertion `left == right` failed: failures 0x4c
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 373 filtered out; finished in 0.07s
+
+### R2: fix reverted locally, rope_freqs ignored in RopeTable::with_factors (CPU path and program alike)
+test slm::fixture_check::tests::fixture_check_passes_on_the_soft_program ... soft program vs naive 11280 micro at 70, naive vs cpu 342029 micro, per-op 0 micro, cpu gaps [2767, 3095, 2561, 1287, 1402, 2317, 2418, 3128] milli
+test slm::fixture_check::tests::llama_fixture_check_passes_on_the_soft_program ... llama: soft program vs naive 20614464 micro at 113, naive vs cpu 20538596 micro, per-op 0 micro, cpu gaps [14280, 17260, 16165, 18327, 23166, 11393, 5540, 5462] milli
+thread 'slm::fixture_check::tests::llama_fixture_check_passes_on_the_soft_program' (1968107) panicked at src/slm/fixture_check.rs:642:9:
+assertion `left == right` failed: failures 0x8d
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 373 filtered out; finished in 0.07s
+
+### Fixed tree (18dbd460)
+test slm::fixture_check::tests::fixture_check_passes_on_the_soft_program ... soft program vs naive 11280 micro at 70, naive vs cpu 342029 micro, per-op 0 micro, cpu gaps [2767, 3095, 2561, 1287, 1402, 2317, 2418, 3128] milli
+test slm::fixture_check::tests::llama_fixture_check_passes_on_the_soft_program ... llama: soft program vs naive 27670 micro at 218, naive vs cpu 689981 micro, per-op 0 micro, cpu gaps [24449, 26538, 8117, 10309, 11551, 6833, 3689, 4033] milli
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 374 filtered out; finished in 0.07s
+
+## Hardware (jetson-nano-2, UEFI-direct, SASS test kernel, real GA10B GPU program)
+
+### D: 18dbd460 with R1 reverted (image sha256 d4b9de322441a496, kernel status sha 18dbd460-dirty), one session boot
+[fixture-check] qwen2 cpu [80 80 214 67 37 0 86 224] gaps [2767 3095 2561 1287 1402 2317 2418 3128] milli (floor 200); reference [80 80 214 67 37 0 86 224]
+[fixture-check] program rc 0 [80 80 214 67 37 0 86 224] vs naive 11818 micro at 4 (tol 100 milli)
+[fixture-check] llama cpu [33 33 33 250 250 250 250 109] gaps [24449 26538 8117 10309 11551 6833 3689 4033] milli (floor 200); reference [33 33 33 250 250 250 250 109]
+[fixture-check] naive [33 33 33 250 250 250 250 109] vs cpu 689981 micro (bound 1500 milli)
+[fixture-check] program rc 0 [33 165 20 165 28 51 51 51] vs naive 22641982 micro at 13 (tol 100 milli)
+[fixture-check] per-op [33 33 33 250 250 250 250 109] max|dlogit| 0 micro at 0; failures 0x4c
+[fixture-check-llama] rc=0 failures=0x4c program_rc=0 program_max_abs=22641982 micro cpu_min_gap=3689 milli per-op rmsnorm gpu=30/30 gqa gpu=10/10
+  [FAIL] test_slm_launch_llama_fixture_reference_output
+classify.sh: [FAIL] 10 total failure(s) | by issue: #1267 x1, #1268 x1, #1269 x1, #1270 x3, #1271 x3 | not in known list: test_slm_launch_llama_fixture_reference_output
+
+### C: fixed (image sha256 ae4e17ff7908b081, kernel status sha 18dbd460), three cold boots
+(see README.md, "Bar (c)")

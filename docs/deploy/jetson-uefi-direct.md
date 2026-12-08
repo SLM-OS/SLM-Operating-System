@@ -1038,6 +1038,15 @@ their exact gap is under 0.2, so a divergence there is FP16 rounding, not a
 wrong result. A larger gap means the GPU program produced a different token
 than any rounding allows. The verb needs the GPU program, so it runs after a
 UEFI-direct boot only; it takes about a minute (the CPU path dominates).
+
+Before the verdict it also prints the first pick's logits, GPU program against
+the CPU path (#1431): `first-step logits GPU vs CPU: max|d|=... at <token>
+rms(d)=... rms(cpu)=... cos=...`. The line is informational; the verdict
+depends on the picks only. The CPU path rounds activations to Q8_K and the
+program keeps them in FP16, so the two never match exactly. On jetson-nano-2
+(2026-12-08) Qwen2.5-1.5B read max 0.370, cos 0.99966, and Llama-3.2-1B read
+max 0.373, cos 0.99948. A value well above `GOLDEN_LLAMA_TOLERANCE` (1.5)
+points at the program, not the rounding.
 Source: `runtime/src/slm/output_check.rs`, `kernel/src/slm_shell.c`
 (`slm_outcheck`).
 

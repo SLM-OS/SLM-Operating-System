@@ -1,0 +1,14 @@
+image B 18dbd460 sha256 089409b5bc50a77f, jetson-nano-2 UEFI-direct boot 3 (cold power_cycle, SLMOS.efi), serial via labctl
+kernel status: running kernel: SLM-OS 0.4.0 (build 20261208071540, sha 18dbd460)
+handle 0 llama (zero-copy 569 ms)
+
+slm outcheck 0   (Llama-3.2-1B)
+[slm] outcheck GPU program: [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU path   : [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU top-2 margins (milli): 4308 3575 3115 5429 6556 476 6019 6722 1826 2943 5458 6158 142 5942 4902 1348
+[slm] outcheck first-step logits GPU vs CPU: max|d|=0.3733 at 87683 rms(d)=0.0761 rms(cpu)=2.3518 cos=0.999476 (n=128256)
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin ther[e ... capture ended on the pattern]
+
+Llama decode (launches=243 barriers=178), llama32/p1, 256 tokens
+[slm] ttft=96 ms  decode=57.825 tok/s  total=4506 ms tokens=256 bytes=1322 stop=max
+[slm] ttft=96 ms  decode=57.810 tok/s  total=4507 ms tokens=256 bytes=1322 stop=max

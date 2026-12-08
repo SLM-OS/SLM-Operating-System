@@ -1,0 +1,27 @@
+image B 18dbd460 sha256 089409b5bc50a77f, jetson-nano-2 UEFI-direct boot 1 (PREV=none deploy, BootNext 000E), serial via labctl
+kernel status: running kernel: SLM-OS 0.4.0 (build 20261208071540, sha 18dbd460)
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] loaded handle=1  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+
+slm outcheck 1   (Llama-3.2-1B; first attempt identical picks, logits line truncated by the capture pattern; second run below)
+[slm] outcheck GPU program: [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU path   : [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU top-2 margins (milli): 4308 3575 3115 5429 6556 476 6019 6722 1826 2943 5458 6158 142 5942 4902 1348
+[slm] outcheck first-step logits GPU vs CPU: max|d|=0.3733 at 87683 rms(d)=0.0761 rms(cpu)=2.3518 cos=0.999476 (n=128256)
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15643 us/token
+
+slm outcheck 0   (Qwen2.5-1.5B control)
+[slm] outcheck GPU program: [19846 13 576 6722 315 15344 374 21718 13 576 6722 315 17689 374 24081 13] " Berlin. The capital of Italy is Rome. The capital of Spain is Madrid."
+[slm] outcheck CPU path   : [19846 13 576 6722 315 15344 374 21718 13 576 6722 315 17689 374 24081 13] " Berlin. The capital of Italy is Rome. The capital of Spain is Madrid."
+[slm] outcheck CPU top-2 margins (milli): 4878 2701 1290 5739 6173 1000 7566 4526 2595 1148 5385 6268 2485 7753 4362 2753
+[slm] outcheck first-step logits GPU vs CPU: max|d|=0.3701 at 113159 rms(d)=0.0781 rms(cpu)=3.0070 cos=0.999664 (n=151936)
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 17947 us/token
+
+Llama decode: slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on (launches=243 barriers=178 arena=133MB); prompt scripts/bench/prompts/llama32/p1.txt, --max 256, slm reset 0 between
+[slm] ttft=97 ms  decode=57.795 tok/s  total=4509 ms tokens=256 bytes=1322 stop=max
+[slm] ttft=96 ms  decode=57.797 tok/s  total=4508 ms tokens=256 bytes=1322 stop=max
+text start: "I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space. **Virtual Memory Overview** ..."
+
+Qwen decode: slm close 0; slm launch 0 ... --gpu on (launches=423 barriers=310); prompt scripts/bench/prompts/p1.txt
+[slm] ttft=77 ms  decode=53.746 tok/s  total=4822 ms tokens=256 bytes=1376 stop=max
+[slm] ttft=77 ms  decode=53.744 tok/s  total=4821 ms tokens=256 bytes=1376 stop=max
