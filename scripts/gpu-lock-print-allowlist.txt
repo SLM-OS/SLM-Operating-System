@@ -48,3 +48,10 @@ dump_one_inst_block                   9  timeout dump: #1140
 # nvgpu submit / submit-compute (shell, under slm_gpu_call_locked)
 ga10b_bringup_smoke_test              1  unconditional success-path progress line: #1434
 ga10b_bringup_smoke_test_compute      1  unconditional success-path progress line: #1434
+# Integration of L2 lockdep-lite with L4 (#1458): lockdep prints a report
+# where a lock under g_gpu_dispatch_lock trips a check (LOCKDEP=ON kernels,
+# once per class pair, only on an existing violation). fmt_vprintf's
+# out->putc callback is a member call and no longer resolves to the Lua
+# stub putc, so no entry is needed for it.
+ld_report                             1  lockdep report on a violation, LOCKDEP=ON only, #1458
+ld_report_internal                    1  lockdep internal-error report, LOCKDEP=ON only, #1458

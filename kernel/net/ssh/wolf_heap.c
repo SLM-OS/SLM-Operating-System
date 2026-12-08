@@ -70,7 +70,7 @@ struct wolf_block {
 static uint8_t          *g_wolf_heap;
 static struct wolf_block *g_head;
 static bool              g_inited;
-static spinlock_t        g_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(g_lock);
 
 static bool wolf_heap_init_locked(void)
 {

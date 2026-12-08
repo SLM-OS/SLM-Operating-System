@@ -24,7 +24,7 @@
  * (see spinlock_hw_enabled, set below). Before MMU enable only CPU 0
  * runs, so the lock is barrier-only and effectively a no-op.
  */
-static spinlock_t vmm_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(vmm_lock);
 
 /*
  * Runtime flag for spinlock hardware support.
@@ -754,7 +754,7 @@ void vmm_user_addrspace_switch(uint64_t l1_pa, uint16_t asid)
 
 static uint64_t asid_in_use[ASID_BITMAP_WORDS];
 static uint64_t asid_recycled[ASID_BITMAP_WORDS];
-static spinlock_t asid_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(asid_lock);
 
 static inline void asid_bit_set(uint64_t *bm, uint16_t i)
 {

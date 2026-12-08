@@ -389,7 +389,7 @@ static struct {
  * only primitive that pairs with both task-context and hard-IRQ
  * context safely. Polled today, but the lock is real so the
  * _locked suffix on macb_tx_reap_locked stops being aspirational. */
-static spinlock_t tx_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(tx_lock);
 
 /* Warn-once latch for RX partial-frame drops. Keeps the log quiet
  * when a degraded MAC streams partial frames. Reset on any

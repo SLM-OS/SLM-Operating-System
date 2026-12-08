@@ -9,6 +9,7 @@
 #include "debug.h"
 #include "smp.h"
 #include "spinlock.h"
+#include "lockdep.h"
 #include "arch.h"
 #include "steal_trace.h"
 #include "slot_trace.h"
@@ -28,7 +29,7 @@ static struct task task_table_fallback[MAX_TASKS];
 static uint32_t next_task_id = 1;       /* ID 0 reserved for idle task */
 
 /* Lock protecting task_table and next_task_id. */
-static spinlock_t task_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(task_lock);
 #define TASK_LOCK_IRQSAVE() \
     irq_flags_t _task_flags = spin_lock_irqsave(&task_lock)
 #define TASK_UNLOCK_IRQRESTORE() \
@@ -145,7 +146,14 @@ void task_entry_trampoline(uint64_t entry_addr, uint64_t arg_addr,
             steal_pdwin_clear((uint32_t)hw_cpu);    /* #1216 trace */
         }
         __asm__ volatile("dsb sy" ::: "memory");
-        if (hw_cpu >= 0 && task_entry_unmasks_irq((uint32_t)hw_cpu)) {
+        bool unmask = hw_cpu >= 0 && task_entry_unmasks_irq((uint32_t)hw_cpu);
+        struct task *self = task_current();
+        if (self) {
+            /* The mask is the task's from here on: schedule() restores
+             * its saved DAIF wherever it runs next (#1104). */
+            self->entry_masked = unmask ? 0 : 1;
+        }
+        if (unmask) {
 #if defined(PI5_FIQ_TIMER)
             __asm__ volatile("msr daifclr, #3" ::: "memory");  /* I+F */
 #else
@@ -271,6 +279,8 @@ struct task *task_alloc(const char *name, uint8_t priority)
      * guards against stale-slot reuse: alloc_task_slot may return a
      * slot whose previous owner was an EL0 task. */
     task->is_user = 0;
+    task->entry_masked = 0;
+    task->flags = 0;    /* slot may be reused: no stale WAKEUP_PENDING (#1104) */
     task->user_entry = NULL;
     task->user_l1_pa = 0;
     task->user_stack_top = 0;
@@ -423,6 +433,8 @@ struct task *task_create_with_priority(const char *name, task_entry_t entry,
      * user_entry; #697 PR-3 will populate user_l1_pa. Explicit init
      * guards against stale-slot reuse. */
     task->is_user = 0;
+    task->entry_masked = 0;
+    task->flags = 0;    /* slot may be reused: no stale WAKEUP_PENDING (#1104) */
     task->user_entry = NULL;
     task->user_l1_pa = 0;
     task->user_stack_top = 0;
@@ -706,6 +718,7 @@ void task_exit(void)
      * setting TASK_TERMINATED and scheduler_terminate_task(), causing
      * schedule() to find a terminated task still in the run queue
      * (pick_next_task returns it, next == current → panic). */
+    lockdep_task_exit(task);        /* LOCKDEP: held-at-exit */
     arch_irq_disable();
     SWO_PHASE(cpu_id(), SWO_PH_EXIT, task->id);
 
@@ -886,6 +899,7 @@ static int task_destroy_impl(struct task *task, bool check_gen,
 
     SLOT_TRACE(ST_DESTROY, task, __builtin_return_address(0), task->stack_base,
                task->context.sp);
+    lockdep_task_free(task);        /* LOCKDEP: a destroyed task's held locks */
 
     /* Capture info before clearing */
     void *stack = task->stack_base;
@@ -906,6 +920,8 @@ static int task_destroy_impl(struct task *task, bool check_gen,
     task->cleanup = NULL;
     task->cleanup_arg = NULL;
     task->is_user = 0;
+    task->entry_masked = 0;
+    task->flags = 0;    /* slot may be reused: no stale WAKEUP_PENDING (#1104) */
     task->user_entry = NULL;
     task->user_l1_pa = 0;
     task->user_stack_top = 0;

@@ -283,6 +283,55 @@ static void test_spinlock_array_elements_are_independent(void)
     TEST_ASSERT_EQUAL_UINT32(0, SPINLOCK_AT(locks, 1)->lock);
 }
 
+/* spin_trylock contract (#1367): strong. The boot-test hook in
+ * spinlock.h executes CLREX between LDAXR and STXR, which makes the STXR
+ * fail on a free lock exactly as a timer IRQ (exception return) between
+ * the pair does, but every time instead of once in many runs. A trylock
+ * that reported such a failure as "held" (the pre-#1367 code) returns 0
+ * here; the strong loop retries the pair, consumes all three forced
+ * failures and takes the lock. A held lock still fails, on the first
+ * LDAXR, without reaching the STXR. x86-64's XCHG has no spurious
+ * failure; there the test checks the same contract directly. */
+#if defined(ENABLE_BOOT_TESTS) && !defined(PLATFORM_X86_64) && !defined(SPINLOCK_SKIP_LOCKING)
+spinlock_t *volatile spin_trylock_test_lock;
+volatile uint32_t spin_trylock_test_clrex;
+#endif
+
+static void test_spin_trylock_strong_under_stxr_failure(void)
+{
+    static SPINLOCK_ARRAY(lk, 1);
+    spinlock_t *lock = SPINLOCK_AT(lk, 0);
+    spin_init(lock);
+
+#if defined(ENABLE_BOOT_TESTS) && !defined(PLATFORM_X86_64) && !defined(SPINLOCK_SKIP_LOCKING)
+    TEST_ASSERT_TRUE(spinlock_hw_enabled);
+
+    spin_trylock_test_clrex = 3;
+    spin_trylock_test_lock = lock;
+    int got = spin_trylock(lock);
+    uint32_t left = spin_trylock_test_clrex;
+    spin_trylock_test_lock = NULL;
+    spin_trylock_test_clrex = 0;
+    TEST_ASSERT_MESSAGE(left == 0, "forced STXR failures not all consumed");
+    TEST_ASSERT_MESSAGE(got == 1, "free lock reported held after an STXR failure");
+    TEST_ASSERT_EQUAL_UINT32(1, lock->lock);
+
+    spin_trylock_test_clrex = 2;
+    spin_trylock_test_lock = lock;
+    got = spin_trylock(lock);
+    left = spin_trylock_test_clrex;
+    spin_trylock_test_lock = NULL;
+    spin_trylock_test_clrex = 0;
+    TEST_ASSERT_MESSAGE(got == 0, "held lock reported free");
+    TEST_ASSERT_MESSAGE(left == 2, "held lock reached the STXR");
+#else
+    TEST_ASSERT_EQUAL_INT(1, spin_trylock(lock));
+    TEST_ASSERT_EQUAL_INT(0, spin_trylock(lock));
+#endif
+    spin_unlock(lock);
+    TEST_ASSERT_EQUAL_UINT32(0, lock->lock);
+}
+
 int test_suite_percpu_layout(void)
 {
     UnityBegin("test_percpu_layout.c");
@@ -296,5 +345,6 @@ int test_suite_percpu_layout(void)
     RUN_TEST(test_pmu_arrays_one_line_per_cpu);
     RUN_TEST(test_slot_trace_arrays_one_line_per_cpu);
     RUN_TEST(test_spinlock_array_elements_are_independent);
+    RUN_TEST(test_spin_trylock_strong_under_stxr_failure);
     return UnityEnd();
 }

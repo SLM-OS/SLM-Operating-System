@@ -16,52 +16,15 @@
  * Saves callee-saved registers and FPU/SIMD state to old task's context,
  * then restores from new task's context.
  *
- * struct cpu_context layout (offsets in bytes):
- *   0x00: x19
- *   0x08: x20
- *   0x10: x21
- *   0x18: x22
- *   0x20: x23
- *   0x28: x24
- *   0x30: x25
- *   0x38: x26
- *   0x40: x27
- *   0x48: x28
- *   0x50: x29 (fp)
- *   0x58: x30 (lr)
- *   0x60: sp
- *   0x68: v0-v31 (32 * 16 = 512 bytes)
- *   0x268: fpcr
- *   0x270: fpsr
- *
- * struct task layout:
- *   0x00: id (4 bytes)
- *   0x04: name (16 bytes)
- *   0x14: state (4 bytes)
- *   0x18: next (8 bytes)
- *   0x20: context starts here (cpu_affinity/assigned_cpu moved after context)
+ * The struct task and struct cpu_context offsets used below
+ * (TASK_CONTEXT_OFFSET, CTX_*) come from task_layout.h, which task.h
+ * pins to the C structs with _Static_assert.
  */
 
-#define TASK_CONTEXT_OFFSET     0x20
-
-#define CTX_X19     0x00
-#define CTX_X20     0x08
-#define CTX_X21     0x10
-#define CTX_X22     0x18
-#define CTX_X23     0x20
-#define CTX_X24     0x28
-#define CTX_X25     0x30
-#define CTX_X26     0x38
-#define CTX_X27     0x40
-#define CTX_X28     0x48
-#define CTX_X29     0x50
-#define CTX_X30     0x58
-#define CTX_SP      0x60
-/* 8 bytes padding here due to alignas(16) on v[] */
-#define CTX_V0      0x70
-#define CTX_FPCR    0x270
-#define CTX_FPSR    0x278
-#define CTX_DAIF    0x280
+#include "task_layout.h"
+#ifndef CTX_DAIF
+#error "task_layout.h: ARM64 CTX_* offsets not selected"
+#endif
 
 .global switch_to
 .type switch_to, @function

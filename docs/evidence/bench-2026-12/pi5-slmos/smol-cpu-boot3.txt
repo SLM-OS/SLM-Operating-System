@@ -1,0 +1,32 @@
+===== 2026-12-07T08:09:21Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+
+SLM-OS Debug Shell (tcp)
+Type 'help' for available commands.
+
+slmos> 
+===== end (74 B, 4.0 s, prompt)
+===== 2026-12-07T08:09:25Z cmd: slm reset 0
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+slm launch: session_open failed (model not loaded, session table full, or KV cache OOM)
+Command returned error: -1
+slmos> 
+===== end (185 B, 5.0 s, prompt)
+===== 2026-12-07T08:09:30Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p1.txt
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 8.9 s, prompt)
+===== 2026-12-07T08:09:39Z cmd: slm reset 0
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (515 B, 6.1 s, prompt)
+===== 2026-12-07T08:09:45Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p1.txt
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 5.9 s, prompt)

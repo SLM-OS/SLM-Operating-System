@@ -1,0 +1,158 @@
+{
+ "board": "jetson-nano-1 and pi-5-2",
+ "clocks": "as booted",
+ "command": "console: labctl boot_test runs=1 (pattern slmos> or login:); network: labctl power_off, >= 45 s off, scripts/bench/boot_net_time.py started, labctl power_on (t_on = claim expires_at - 1800 s); boots.tsv network columns superseded by pon.tsv",
+ "date_utc": "2026-12-07",
+ "files": {
+  "boots.tsv": {
+   "bytes": 1927,
+   "sha256": "4012b0417412d2a33f34e687a4a831ba668993652f75308f92e95599f8f196b1"
+  },
+  "jetpack-systemd-analyze.txt": {
+   "bytes": 432,
+   "sha256": "6eafc76f101ca99c6b0d5c3e2a9aa58f4406f2851ea9ab39d3df554fb4b035b5"
+  },
+  "nano1-jetpack-net-1.json": {
+   "bytes": 276,
+   "sha256": "1d85b453f7e61999e3115604e1e8f7686dc6a8d83fce8db9145aed428fb3894f"
+  },
+  "nano1-jetpack-net-2.json": {
+   "bytes": 276,
+   "sha256": "23ff26d0afdbc7b2960c4d189f601177e33743f664ff3b99cedd49699ab7d923"
+  },
+  "nano1-jetpack-net-3.json": {
+   "bytes": 276,
+   "sha256": "94d687f6552661f5864a4e6c78d979c8a9752a4cc88272aec60a1063da112470"
+  },
+  "nano1-jetpack-net-4.json": {
+   "bytes": 276,
+   "sha256": "84dff23eaee154de057205863edc02ed8c922f56b419e20993ce771b27e4c450"
+  },
+  "nano1-jetpack-net-5.json": {
+   "bytes": 276,
+   "sha256": "899b22591373b91981bd7a4c5937ffebddbbfe8ba4a378355beb70980ff4fdd5"
+  },
+  "nano1-jetpack-pon-1.json": {
+   "bytes": 276,
+   "sha256": "cd8cf5bb1ef94d53cd908836c452439f00575eccb7476a796c3ac5646cf416a2"
+  },
+  "nano1-jetpack-pon-2.json": {
+   "bytes": 276,
+   "sha256": "028b05923d0529e0753230396e64f369b8f1d0f414fdf616bcb160aae992e9bf"
+  },
+  "nano1-jetpack-pon-3.json": {
+   "bytes": 276,
+   "sha256": "b1b94350a693eac6a40d006620be529eddafa78caaf007cfc1945d32af866572"
+  },
+  "nano1-jetpack-pon-4.json": {
+   "bytes": 276,
+   "sha256": "d3c8ed6cb3222160a93020005efff975dabeebd5acab9664c58bc6f14a8a5ea1"
+  },
+  "nano1-jetpack-pon-5.json": {
+   "bytes": 276,
+   "sha256": "bc1ac919c5efd82e011eb6cb8a44303edc715df6af56eb45fb9b9db33d2f3378"
+  },
+  "nano1-slmos-net-1.json": {
+   "bytes": 306,
+   "sha256": "015302f8fd638815559f5dae54e594c9f67df55bb6fa128fa8a49bf9302e0f0d"
+  },
+  "nano1-slmos-pon-1.json": {
+   "bytes": 306,
+   "sha256": "f82d68fcb2433025631e305c379615e71f166b2a4f43eeb20e2611ecbb54fe6c"
+  },
+  "nano1-slmos-pon-2.json": {
+   "bytes": 279,
+   "sha256": "1e4a3fb8d7ca04c9783715572dc5f67e53a5e708e5610fa12c67dd5912b36e47"
+  },
+  "nano1-slmos-pon-3.json": {
+   "bytes": 279,
+   "sha256": "322957496812c7d721dfee2b1e8ece0319c5a10eeb63aad90c6bf1ad619c0145"
+  },
+  "nano1-slmos-pon-4.json": {
+   "bytes": 306,
+   "sha256": "2fe7958669d4de9632eee0d3c263729facb95b0f9770504faa79714097e37e19"
+  },
+  "nano1-slmos-pon-5.json": {
+   "bytes": 306,
+   "sha256": "c10db05ba3a024e19a09de48c12145cad467f8eda9cc2ef137bc1226240eea3a"
+  },
+  "pi5-pios-net-1.json": {
+   "bytes": 274,
+   "sha256": "78aa7ad141c54cddd6f4cee4f9eec54210decd4200adad4e640d7de7857b43a4"
+  },
+  "pi5-pios-net-2.json": {
+   "bytes": 274,
+   "sha256": "3ff0b03bd0491b03ea7080277cf66822189b0904a0e2c38df1b64d8236bc444f"
+  },
+  "pi5-pios-net-3.json": {
+   "bytes": 274,
+   "sha256": "f985b35e1ebb54af12d330354052d109b3f7682a730888a342515f42c5053c7b"
+  },
+  "pi5-pios-net-4.json": {
+   "bytes": 274,
+   "sha256": "39d7b0f03153fe40e9c6cebba502885c2367f8bf0c52742a1a289dcae5a7d417"
+  },
+  "pi5-pios-net-5.json": {
+   "bytes": 274,
+   "sha256": "892acfcc15958cd0717ebc6f98dc9bf38dfd01130a68d9ff3855edba450d4f5c"
+  },
+  "pi5-pios-pon-1.json": {
+   "bytes": 274,
+   "sha256": "ba615addc5e8491e7bde2a5ff72ce52f09efc834268c37899b84391bc62d7508"
+  },
+  "pi5-pios-pon-2.json": {
+   "bytes": 274,
+   "sha256": "b7e762f2b022b4fbcb4875043f7f6e8d0f90a1a905542cb184d27d0ce7b9c352"
+  },
+  "pi5-pios-pon-3.json": {
+   "bytes": 247,
+   "sha256": "8095c11c7dfe45c07e3d6701f5952e416298cf08c3bfc82260c12df39e46434a"
+  },
+  "pi5-pios-pon-4.json": {
+   "bytes": 274,
+   "sha256": "f1adc3e7f3ab9df61081ede3b8c80e5791212d0ecfa64d8ef23ecc0f0f27318e"
+  },
+  "pi5-pios-pon-5.json": {
+   "bytes": 274,
+   "sha256": "be26e6e7a0afe6ffdc6590a2a80e5ae3b0e5ef42c9c9a6051f82c445e5578f27"
+  },
+  "pi5-slmos-boottest-1.txt": {
+   "bytes": 293,
+   "sha256": "d50a1a90c4c1852d734dfb0dc19434041ee58f6720f49ce557097ac1bbc39a48"
+  },
+  "pi5-slmos-boottest-2.txt": {
+   "bytes": 186,
+   "sha256": "e0645da45fce9238ec3affbea027a6d485f7de3a6196530b006c264b40d17fc1"
+  },
+  "pi5-slmos-pon-1.json": {
+   "bytes": 305,
+   "sha256": "e799bd8ea9becee53ad13d5feb8e58831a3dab927223787e33d52d759b39d73b"
+  },
+  "pi5-slmos-pon-2.json": {
+   "bytes": 305,
+   "sha256": "2ed91ec9c3aedd06429fee918daa1b094035f1d7879cac9d00701b88c3a178ec"
+  },
+  "pi5-slmos-pon-3.json": {
+   "bytes": 305,
+   "sha256": "f51c0ffd6d8b727d20e89919270de0ec7684d7d0e012a92a1572f8266ac53c68"
+  },
+  "pi5-slmos-pon-4.json": {
+   "bytes": 305,
+   "sha256": "3794b06f3f9dced56ea824a3f31c5b70d076442bc773488106c7ea7902f759f7"
+  },
+  "pi5-slmos-pon-5.json": {
+   "bytes": 305,
+   "sha256": "f5d3ad1fe58311ea13694081555f095ac18154ad8790ebeafb244b0431fffda8"
+  },
+  "pios-systemd-analyze.txt": {
+   "bytes": 273,
+   "sha256": "8c8f70f7baffe3f96b02aea2730c0d6836c4f04bff929f84d2ad4f6882e5f027"
+  },
+  "pon.tsv": {
+   "bytes": 1708,
+   "sha256": "1312339b6498110f643b181002c775b072873ab1c5d257f0eba7076f232304fb"
+  }
+ },
+ "os": "SLM-OS jetson-d1 / pi5-d1 (602a5e55) and pi5 original image; JetPack 6.2.1 (25W default); Raspberry Pi OS",
+ "power_mode": "JetPack nvpmodel 1 (25W, default)"
+}

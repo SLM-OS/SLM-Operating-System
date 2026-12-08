@@ -1,0 +1,227 @@
+===== 2026-12-07T09:51:37Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)
+===== 2026-12-07T09:51:37Z cmd: slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+slm load: failed to parse /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf (not a GGUF or unsupported architecture)
+Command returned error: -1
+slmos> 
+===== end (207 B, 66.3 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm list
+slm list
+Loaded SLMs (4):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    qwen2             151936    1065        qwen2.5-1.5b-instruct-q4_k_m
+  1    llama             49152     100         smollm2-135m-instruct-q4_k_m
+  2    llama             128256    770         llama-3.2-1b-instruct-q4_k_m
+  3    llama             49152     100         smollm2-135m-instruct-q4_k_m
+slmos> 
+===== end (449 B, 0.0 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm launch 4 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+slm launch 4 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+slm launch: session_open failed (model not loaded, session table full, or KV cache OOM)
+Command returned error: -1
+slmos> 
+===== end (185 B, 0.0 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 16 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (605 B, 0.0 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 16 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (605 B, 0.0 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 16 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (605 B, 0.0 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 16 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (605 B, 0.0 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 16 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (605 B, 0.0 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 16 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (605 B, 0.0 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm stats 0 --gpu
+slm stats 0 --gpu
+slm stats: session 0 not open
+Command returned error: -1
+slmos> 
+===== end (85 B, 0.1 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm stats 0 --verbose
+slm stats 0 --verbose
+slm stats: session 0 not open
+Command returned error: -1
+slmos> 
+===== end (89 B, 0.0 s, prompt)
+===== 2026-12-07T09:52:44Z cmd: slm close 0
+slm close 0
+slm close: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:53:12Z cmd: slm list
+slm list
+Loaded SLMs (4):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    qwen2             151936    1065        qwen2.5-1.5b-instruct-q4_k_m
+  1    llama             49152     100         smollm2-135m-instruct-q4_k_m
+  2    llama             128256    770         llama-3.2-1b-instruct-q4_k_m
+  3    llama             49152     100         smollm2-135m-instruct-q4_k_m
+slmos> 
+===== end (449 B, 0.0 s, prompt)
+===== 2026-12-07T09:53:12Z cmd: slm launch 2 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+slm launch 2 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (185 B, 0.1 s, prompt)
+===== 2026-12-07T09:53:12Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:53:12Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 16 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating
+[slm] ttft=142498 ms  decode=0.474 tok/s  total=174149 ms tokens=16 bytes=79 stop=max
+slmos> 
+===== end (657 B, 174.2 s, prompt)
+===== 2026-12-07T09:56:06Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:56:06Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 16 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating
+[slm] ttft=142517 ms  decode=0.474 tok/s  total=174174 ms tokens=16 bytes=79 stop=max
+slmos> 
+===== end (657 B, 174.9 s, prompt)
+===== 2026-12-07T09:59:01Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.1 s, prompt)
+===== 2026-12-07T09:59:01Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 16 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating
+[slm] ttft=142516 ms  decode=0.474 tok/s  total=174171 ms tokens=16 bytes=79 stop=max
+slmos> 
+===== end (657 B, 174.2 s, prompt)
+===== 2026-12-07T10:01:55Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T10:01:55Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 16 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating
+[slm] ttft=142518 ms  decode=0.474 tok/s  total=174172 ms tokens=16 bytes=79 stop=max
+slmos> 
+===== end (657 B, 174.2 s, prompt)
+===== 2026-12-07T10:04:49Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T10:04:49Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 16 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating
+[slm] ttft=142524 ms  decode=0.474 tok/s  total=174182 ms tokens=16 bytes=79 stop=max
+slmos> 
+===== end (657 B, 174.2 s, prompt)
+===== 2026-12-07T10:07:43Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T10:07:43Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 16 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating
+[slm] ttft=142509 ms  decode=0.474 tok/s  total=174160 ms tokens=16 bytes=79 stop=max
+slmos> 
+===== end (657 B, 174.2 s, prompt)
+===== 2026-12-07T10:10:38Z cmd: slm stats 0 --verbose
+slm stats 0 --verbose
+session 0  prompts=1  tokens_in=68  tokens_out=16
+  ttft     : 142509 ms
+  prefill  : 68 tokens, 142503 ms, 0.4 tok/s
+  decode   : 16 tokens, 31651 ms total, 0.4 tok/s
+  stop     : max
+  kv_used  : 83 / 4096
+  peak mem : 898 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 243
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  itl      : min 2106.48 ms  avg 2110.10 ms  max 2113.69 ms over 15 tokens
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (567 B, 0.0 s, prompt)
+===== 2026-12-07T10:10:38Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)

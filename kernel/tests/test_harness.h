@@ -112,6 +112,10 @@ int test_suite_vmm(void);
 int test_suite_coherency(void);   /* #1193, ARM64 only */
 int test_suite_nc_axis(void);     /* #1193 cacheable placement, ARM64 only */
 int test_suite_percpu_layout(void);   /* #1263 one cache line per per-CPU element */
+#if defined(CONFIG_LOCKDEP)
+int test_suite_lockdep(void);         /* #1365 L2 seeded lockdep violations */
+int test_suite_lockdep_final(void);   /* #1365 L2 no unlisted lockdep reports */
+#endif
 
 /* PMM buddy allocator tests */
 int test_suite_pmm(void);
@@ -363,6 +367,7 @@ int test_suite_admin_telemetry(void);
 
 /* Telemetry feed pub/sub event counter tests (admin & telemetry, M4) */
 int test_suite_telemetry_feed(void);
+int test_suite_rtlock(void);   /* test_rtlock.c: Rust RtLock, net_pump path + priority (#1104) */
 
 /* Model engine registry + .meta parser tests (admin & telemetry, M5) */
 int test_suite_model_engine(void);

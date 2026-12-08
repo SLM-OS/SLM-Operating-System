@@ -245,10 +245,10 @@ Use `pi_mutex_t` instead of `spinlock_t` for mutexes held across blocking operat
 - Random crashes after task switch
 - Register values wrong after yield()
 
-**Cause:** `struct task` layout changed without updating assembly offsets.
+**Cause:** `struct task` or `struct cpu_context` layout changed without updating assembly offsets.
 
 **Solution:**
-Verify `TASK_CONTEXT_OFFSET` in `context.S` matches actual offset of `context` field in `struct task`.
+Both `context.S` files take `TASK_CONTEXT_OFFSET` and the `CTX_*` field offsets from `kernel/include/task_layout.h`, and `task.h` checks each one against `offsetof()` with `_Static_assert`, so a mismatch now fails the build. After a layout change, update `task_layout.h` to match the struct. If the symptom appears anyway, check hand-written assembly outside `context.S` that dereferences a task or context pointer with literal offsets.
 
 ---
 

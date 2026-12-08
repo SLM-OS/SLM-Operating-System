@@ -981,6 +981,34 @@ expect "allowlist entry with nothing reachable fails" 1 "ghost: allowlisted \(1\
 two_prints; echo "diag 2 no issue named" > "$WORK/allow"
 expect "allowlist entry without an issue is a usage error" 2 "names no issue"
 
+# #1458: putc() is a print call, and a member call out->putc() is not a call
+# of the global putc.
+file a.c <<'C'
+int putc(int c, void *f) { return fputc(c, f); }
+int run(void)
+{
+    irq_flags_t irq = spin_lock_irqsave(&g_gpu_dispatch_lock);
+    putc('x', 0);
+    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    return 0;
+}
+C
+expect "putc() under the lock fails" 1 "putc"
+
+file a.c <<'C'
+int putc(int c, void *f) { return fputc(c, f); }
+struct out { void (*putc)(struct out *o, char c); };
+static void emit(struct out *o) { o->putc(o, 'x'); o -> putc(o, 'y'); }
+int run(struct out *o)
+{
+    irq_flags_t irq = spin_lock_irqsave(&g_gpu_dispatch_lock);
+    emit(o);
+    spin_unlock_irqrestore(&g_gpu_dispatch_lock, irq);
+    return 0;
+}
+C
+expect "member call o->putc() is not the global putc (function-pointer blind spot)" 0 -
+
 if [[ "$fails" != 0 ]]; then
     echo "$fails test(s) failed"
     exit 1

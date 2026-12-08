@@ -287,6 +287,26 @@ uint32_t slm_task_current(void)
     return task ? task->id : 0;
 }
 
+uint32_t slm_task_current_or_none(void)
+{
+    struct task *task = task_current();
+    return task ? task->id : UINT32_MAX;
+}
+
+bool slm_task_current_is_idle(void)
+{
+    return is_idle_task(task_current());
+}
+
+bool slm_task_runs_masked(void)
+{
+    /* A property of the task, not of this CPU: the mask travels with
+     * the task (schedule() restores its saved DAIF), and work stealing
+     * or CPU_AFFINITY_ANY can move it to a CPU that would have
+     * unmasked it. Set by task_entry_trampoline; never on x86-64. */
+    return task_runs_masked(task_current());
+}
+
 /*
  * IPC - Message Queues
  */
@@ -670,7 +690,7 @@ void slm_gpu_sched_dispatch_stats_reset(void)
  * below for what it serialises. Defined on every platform so that
  * slm_gpu_dispatch_lock_test_run can take it in QEMU test kernels; only
  * Jetson dispatches under it. */
-static spinlock_t g_gpu_dispatch_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(g_gpu_dispatch_lock);
 
 /* Take and release g_gpu_dispatch_lock. Every blocking acquire and
  * release in this file goes through these two, so LOCKDEP

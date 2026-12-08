@@ -34,10 +34,18 @@ chmod +x "$W/fake-make"
 
 fail=0
 # case_ <name> <outcome> <expected rc> <expect quarantine notice 0|1>
+# With QLIST set, the script runs with QLIST as its quarantine list; with
+# QLIST unset, with the script's own (empty) list.
 case_() {
     local name=$1 outcome=$2 want_rc=$3 want_note=$4
     rm -f "$W/calls" && echo "$outcome" > "$W/outcome"
-    (cd "$W" && MAKE="$W/fake-make" bash "$SCRIPT" NET_SSHD=ON TEST_TIMEOUT=600 > "$W/out" 2>&1)
+    if [ -n "${QLIST+x}" ]; then
+        (cd "$W" && MAKE="$W/fake-make" MAKE_TEST_QUARANTINE="$QLIST" bash "$SCRIPT" \
+            NET_SSHD=ON TEST_TIMEOUT=600 > "$W/out" 2>&1)
+    else
+        (cd "$W" && MAKE="$W/fake-make" bash "$SCRIPT" NET_SSHD=ON TEST_TIMEOUT=600 \
+            > "$W/out" 2>&1)
+    fi
     local rc=$? runs note=0
     runs=$(wc -l < "$W/calls")
     grep -q '^::warning title=Quarantined test failed: test_litmus_patterns_pass (#1230)' "$W/out" && note=1
@@ -54,8 +62,18 @@ case_() {
     rm -f "$W/test-output.txt"
 }
 
+# The script's own list is empty since #1230 was fixed: a litmus failure
+# now fails the job like any other test.
+unset QLIST
+case_ "own list: pass"                     pass                      0   0
+case_ "own list: litmus fails the job"     litmus                    2   0
+case_ "own list: timeout"                  timeout                 124   0
+
+# The quarantine mechanism itself, with a one-entry list (the test name and
+# issue the fake outcomes use).
+QLIST="test_litmus_patterns_pass:1230"
 case_ "pass"                               pass                      0   0
-case_ "litmus only: quarantined, passes"   litmus                    0   1
+case_ "listed test only: quarantined"      litmus                    0   1
 case_ "litmus plus another in its suite"   litmus+same-suite         2   0
 case_ "litmus, then a later suite fails"   litmus-then-later-suite   2   0
 case_ "earlier suite fails, then litmus"   earlier-suite-then-litmus 2   0

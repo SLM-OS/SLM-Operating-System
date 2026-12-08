@@ -25,6 +25,7 @@ use linked_list_allocator::LockedHeap;
 // =============================================================================
 
 pub mod kernel_ffi;
+pub mod sync;
 pub mod log;
 pub mod ml;
 pub mod mm;
@@ -1046,6 +1047,23 @@ pub extern "C" fn rust_run_tests() -> i32 {
         if !binary_ok { failures += 1; }
 
         sched::xgb::clear();
+    }
+
+    // Rust lockdep (#1104, lockdep kernels only): reproduce the #1093
+    // shape on a private class (a preemptible holder with IRQs on, then
+    // an IRQs-off waiter) and check that exactly one report is printed.
+    #[cfg(feature = "lockdep")]
+    {
+        // Every Rust lock the suites above took: no class may have been
+        // both held with IRQs on and waited on with IRQs masked.
+        let real = sync::lockdep::report_count();
+        print_test_result(b"rust_lockdep_no_reports_before_selftest\0", real == 0);
+        if real != 0 { failures += 1; }
+
+        kernel_ffi::print(b"  [INFO] lockdep self-test: the next LOCKDEP line (class=lockdep_selftest.expected_report) is expected\n\0");
+        let ok = sync::lockdep::self_test();
+        print_test_result(b"rust_lockdep_reports_preemptible_holder_vs_irqs_off_waiter\0", ok);
+        if !ok { failures += 1; }
     }
 
     // Summary
@@ -6433,6 +6451,33 @@ pub unsafe extern "C" fn rust_slm_test_script(ids: *const u32, n: usize, looping
     if slm::decoder::test_script_set(slice, looping != 0) { 0 } else { -1 }
 }
 
+/// Test-only (kernel test `test_rtlock_high_waiter_lower_holder_same_cpu`,
+/// #1104): take the test lock class `sync::kernel_test_contended` with
+/// [`sync::RtLock::lock_yielding`], run `cb(arg)` while holding it, release.
+/// Returns how many 1 ms sleeps the acquisition took.
+#[no_mangle]
+pub extern "C" fn rust_rtlock_test_hold(
+    cb: Option<unsafe extern "C" fn(*mut core::ffi::c_void)>,
+    arg: *mut core::ffi::c_void,
+) -> u32 {
+    static CONTENDED: sync::RtLock = sync::RtLock::new("sync::kernel_test_contended");
+    let (guard, sleeps) = CONTENDED.lock_yielding_counted();
+    if let Some(cb) = cb {
+        // SAFETY: the kernel test passes a valid callback and its argument.
+        unsafe { cb(arg) };
+    }
+    drop(guard);
+    sleeps
+}
+
+/// `LOCKDEP: rust` lines printed since boot (lockdep kernels; the kernel
+/// test `test_rtlock_netpump_path_irqs_masked` checks it does not move).
+#[no_mangle]
+#[cfg(feature = "lockdep")]
+pub extern "C" fn rust_lockdep_report_count() -> u32 {
+    sync::lockdep::report_count()
+}
+
 /// Test-only: GPU-tier op count seen by the last scripted forward step.
 #[no_mangle]
 #[cfg(feature = "slm")]
@@ -6938,6 +6983,8 @@ pub extern "C" fn rust_slm_session_reset(session_id: u32) -> i32 {
 #[no_mangle]
 #[cfg(feature = "slm")]
 pub extern "C" fn rust_slm_session_reset_seq(session_id: u32, seq: u64) -> i32 {
+    // Under the session table lock, which masks IRQs (#1104): a reset only
+    // stores to fields and clears Vec<u32>s (no allocation, no free).
     match slm::session::try_with_session_seq(session_id as usize, seq, |s| s.reset()) {
         Ok(()) => 0,
         Err(slm::session::SlotError::Busy) => SLM_ERR_BUSY,
@@ -7382,7 +7429,7 @@ const STRESS_JOIN_PER_ITER_NS: u64 = 100_000_000;
 // generation at entry and a stale-generation check on the back-edge
 // drops straggler writes if a prior run's join deadline expired and
 // a fresh run started before the straggler finished.
-static STRESS_BUSY: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static STRESS_BUSY: sync::RtLock = sync::RtLock::new("infer_stress.busy");
 static STRESS_GENERATION: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 static STRESS_WORKERS_DONE: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 static STRESS_ITERS_PER_WORKER: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
@@ -7520,20 +7567,10 @@ pub unsafe extern "C" fn rust_infer_stress_run(
         return -1;
     }
 
-    // Serialise concurrent stress invocations.
-    if STRESS_BUSY
-        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed)
-        .is_err()
-    {
+    // Serialise concurrent stress invocations: one attempt, never waits.
+    let Some(_busy) = STRESS_BUSY.try_lock() else {
         return -3;
-    }
-    struct BusyGuard;
-    impl Drop for BusyGuard {
-        fn drop(&mut self) {
-            STRESS_BUSY.store(false, Ordering::Release);
-        }
-    }
-    let _busy = BusyGuard;
+    };
 
     // Resolve MNIST model index.
     let model_idx = match loader::registry::find_by_name(b"mnist") {

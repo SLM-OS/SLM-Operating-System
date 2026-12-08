@@ -49,8 +49,8 @@ enum {
     SCHED_DENSE_POOL_ROWS = 2,
 };
 
-static spinlock_t sched_model_lock = SPINLOCK_INIT;
-static spinlock_t sched_model_stage_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(sched_model_lock);
+static DEFINE_SPINLOCK(sched_model_stage_lock);
 static struct sched_runtime_mlp_model
     sched_dense_pool[SCHED_DENSE_POOL_ROWS][SCHED_MODEL_SLOT_COUNT];
 static struct sched_runtime_mlp_model stage_scratch_dense;

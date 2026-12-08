@@ -104,7 +104,7 @@ static struct {
  * SPINLOCK_SKIP_LOCKING no-op let concurrent CPUs corrupt this free
  * list (issue #166).
  */
-static spinlock_t pmm_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(pmm_lock);
 
 /*
  * Block state bitmap - tracks whether each minimum-sized block is free/allocated.

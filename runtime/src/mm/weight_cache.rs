@@ -29,7 +29,7 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 use core::ptr::addr_of_mut;
-use core::sync::atomic::{AtomicBool, Ordering};
+use crate::sync::RtLock;
 
 use crate::kernel_ffi;
 use super::eviction;
@@ -106,28 +106,13 @@ fn scenario_dir(idx: u32) -> Option<(u32, u32)> {
 }
 
 // -----------------------------------------------------------------------------
-// Lock + state (mirrors the SpinGuard pattern used in model_mem.rs)
+// Lock + state
 // -----------------------------------------------------------------------------
 
-static LOCK: AtomicBool = AtomicBool::new(false);
-
-struct SpinGuard;
-impl SpinGuard {
-    fn new() -> Self {
-        while LOCK
-            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
-            core::hint::spin_loop();
-        }
-        SpinGuard
-    }
-}
-impl Drop for SpinGuard {
-    fn drop(&mut self) {
-        LOCK.store(false, Ordering::Release);
-    }
-}
+/// Task context only, `RtLock::lock_yielding` (#1104): held across a
+/// whole scenario replay, which allocates from the model pools (and may
+/// evict through the eviction registry) and grows `reload_ns`.
+static LOCK: RtLock = RtLock::new("mm::weight_cache");
 
 /// A resident block in the harness cache. The harness owns
 /// `access_count` + `load_ns` so feature-time is fully under its control
@@ -227,7 +212,7 @@ pub fn reset(
         return -1;
     }
 
-    let _g = SpinGuard::new();
+    let _g = LOCK.lock_yielding();
     // SAFETY: LOCK held.
     let st = unsafe { state_mut() };
     // Free any blocks we still own (stale handles no-op on generation
@@ -334,7 +319,7 @@ pub fn run_scenario(idx: u32) -> Option<RunResult> {
     let _ = eviction::with_active_policy_for_pool(eviction::PoolType::Workspace, |p| p.reset());
 
     {
-        let _g = SpinGuard::new();
+        let _g = LOCK.lock_yielding();
         // SAFETY: LOCK held.
         let st = unsafe { state_mut() };
         // Fresh counters/residency for this scenario (pools already sized).
@@ -366,7 +351,7 @@ pub fn run_scenario(idx: u32) -> Option<RunResult> {
     // wall-clock again.
     eviction::clear_clock_override();
 
-    let _g = SpinGuard::new();
+    let _g = LOCK.lock_yielding();
     // SAFETY: LOCK held.
     let st = unsafe { state_mut() };
     let mut v = st.reload_ns.clone();

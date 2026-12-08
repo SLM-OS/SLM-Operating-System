@@ -282,7 +282,7 @@ static spinlock_t cfg_lock;            /* guards EXT_CFG_INDEX/DATA pair */
  * against a future caller doing runtime MSI alloc.
  */
 static uint8_t mip1_vec_inuse;
-static spinlock_t msi_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(msi_lock);
 
 static inline uint32_t pcie1_r32(uint32_t off)
 {

@@ -796,7 +796,7 @@ struct direct_channel {
 };
 
 static struct direct_channel direct_channels[DIRECT_CHANNEL_MAX];
-static spinlock_t direct_channel_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(direct_channel_lock);
 
 int component_direct_channel_create(int sender_idx, int receiver_idx)
 {
@@ -872,7 +872,7 @@ void component_direct_init(void)
  * and the import side (component_get_swap_state) so Lua-triggered hot-swaps
  * running on different CPUs can't race on the buffer. */
 static component_swap_state_t swap_state_buf;
-static spinlock_t swap_state_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(swap_state_lock);
 
 uint32_t component_get_swap_state(uint8_t *buf, uint32_t max_size)
 {

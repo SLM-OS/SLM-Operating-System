@@ -152,7 +152,7 @@ static const struct emc_hold_ops g_bpmp_ops = {
  * requests are made under it (the MRQ lock nests inside). g_hold_busy
  * stops the boot-time BPMP hook from re-checking the requests a check
  * makes itself. */
-static spinlock_t g_hold_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(g_hold_lock);
 static struct emc_hold_state g_hold;
 static bool g_hold_ready;
 static bool g_hold_busy;

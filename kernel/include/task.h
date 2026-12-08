@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "config.h"
+#include "task_layout.h"   /* TASK_CONTEXT_OFFSET, CTX_*: shared with context.S */
 
 /* CPU affinity constants */
 #define CPU_AFFINITY_ANY    ((uint32_t)-1)  /* Task can run on any CPU */
@@ -39,6 +40,12 @@
  * by task_sleep_ms before it would have slept. Closes the wake-before-
  * sleep race in the hailo control wait-queue (and any future consumer).
  *
+ * TASK_FLAG_SLEEP_WOKEN (#1104) is a transient bit under sleep_queue_lock:
+ * cleared when a task enqueues itself on the sleep queue, set by
+ * task_sleep_wake when it takes the task off the queue (an early wake,
+ * not a deadline expiry). task_backoff_sleep_ms reads it to hand that
+ * wake on as TASK_FLAG_WAKEUP_PENDING.
+ *
  * The `flags` field is a `uint8_t`. Permanent-bit set-once-at-creation
  * (TASK_FLAG_IDLE) and lock-protected transient bits (TASK_FLAG_WAKEUP_PENDING)
  * coexist because the only concurrent reader of permanent bits checks a
@@ -51,6 +58,7 @@
  * not a uniform property of this field. */
 #define TASK_FLAG_IDLE             (1u << 0)   /* per-CPU perpetual idle task */
 #define TASK_FLAG_WAKEUP_PENDING   (1u << 1)   /* task_sleep_wake fired pre-sleep */
+#define TASK_FLAG_SLEEP_WOKEN      (1u << 2)   /* task_sleep_wake ended a sleep */
 
 /* Task states */
 typedef enum {
@@ -89,8 +97,8 @@ struct cpu_context {
      * SIMD kernels are invoked from more than one task. The
      * alignas(16) makes the whole cpu_context struct 16-byte aligned
      * so the fxsave/fxrstor instructions don't #GP. Offsets above
-     * stay unchanged so kernel/arch/x86_64/context.S's CTX_* defines
-     * don't shift. */
+     * stay unchanged so the CTX_* offsets in task_layout.h (used by
+     * kernel/arch/x86_64/context.S) don't shift. */
     alignas(16) uint8_t fxsave[512];  /* 0x50 */
 };
 
@@ -136,12 +144,44 @@ struct cpu_context {
     uint64_t daif;      /* DAIF register (interrupt mask state) */
 };
 
-/* Pin offsets that kernel/arch/arm64/context.S uses as `CTX_DAIF`
- * literals. If a future field is appended without updating the
- * matching .S defines, the assembly would read garbage on restore.
- * Crash early at compile time instead. */
-_Static_assert(offsetof(struct cpu_context, daif) == 0x280,
-               "CTX_DAIF in arm64/context.S expects daif at offset 0x280");
+#endif /* PLATFORM_X86_64 */
+
+/* Pin every struct cpu_context offset that context.S reads through the
+ * CTX_* values in task_layout.h. A field added, removed or resized ahead
+ * of one of them fails the build here instead of making switch_to save
+ * and restore the wrong slots. */
+#if defined(PLATFORM_X86_64)
+_Static_assert(offsetof(struct cpu_context, rbx) == CTX_RBX, "CTX_RBX in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, rbp) == CTX_RBP, "CTX_RBP in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, r12) == CTX_R12, "CTX_R12 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, r13) == CTX_R13, "CTX_R13 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, r14) == CTX_R14, "CTX_R14 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, r15) == CTX_R15, "CTX_R15 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, rsp) == CTX_RSP, "CTX_RSP in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, rip) == CTX_RIP, "CTX_RIP in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, rflags) == CTX_RFLAGS,
+               "CTX_RFLAGS in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, fxsave) == CTX_FXSAVE,
+               "CTX_FXSAVE in task_layout.h");
+_Static_assert(CTX_FXSAVE % 16 == 0, "fxsave/fxrstor need a 16-byte aligned area");
+#else /* ARM64 */
+_Static_assert(offsetof(struct cpu_context, x19) == CTX_X19, "CTX_X19 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x20) == CTX_X20, "CTX_X20 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x21) == CTX_X21, "CTX_X21 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x22) == CTX_X22, "CTX_X22 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x23) == CTX_X23, "CTX_X23 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x24) == CTX_X24, "CTX_X24 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x25) == CTX_X25, "CTX_X25 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x26) == CTX_X26, "CTX_X26 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x27) == CTX_X27, "CTX_X27 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x28) == CTX_X28, "CTX_X28 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x29) == CTX_X29, "CTX_X29 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x30) == CTX_X30, "CTX_X30 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, sp) == CTX_SP, "CTX_SP in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, v) == CTX_V0, "CTX_V0 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, fpcr) == CTX_FPCR, "CTX_FPCR in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, fpsr) == CTX_FPSR, "CTX_FPSR in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, daif) == CTX_DAIF, "CTX_DAIF in task_layout.h");
 #endif /* PLATFORM_X86_64 */
 
 /* Task cleanup callback (called when task is destroyed) */
@@ -161,7 +201,9 @@ struct task {
     task_state_t state;                 /* Current task state */
     struct task *next;                  /* Next task in queue (run queue or wait queue) */
 
-    /* CPU context (saved/restored on switch) - MUST be at offset 0x20 for context.S */
+    /* CPU context (saved/restored on switch). Must stay at
+     * TASK_CONTEXT_OFFSET (task_layout.h), which context.S uses; the
+     * _Static_assert after this struct fails the build if it moves. */
     struct cpu_context context;
 
     /* Stack */
@@ -207,18 +249,30 @@ struct task {
     /* User mode support (Phase 5 M4) */
     uint8_t is_user;                    /* 1 if runs at EL0, 0 for kernel EL1 */
 
-    /* Task-flag bits (#200 investigation, 2026-05-03). Currently
-     * only TASK_FLAG_IDLE is defined; set once at idle creation in
-     * `scheduler_init` / `scheduler_init_secondary`. Used by
+    /* Task-flag bits (#200 investigation, 2026-05-03). TASK_FLAG_IDLE
+     * is permanent, set once at idle creation in `scheduler_init` /
+     * `scheduler_init_secondary`; TASK_FLAG_WAKEUP_PENDING and
+     * TASK_FLAG_SLEEP_WOKEN are transient, under sleep_queue_lock (see
+     * the TASK_FLAG_* comment). TASK_FLAG_IDLE is used by
      * `is_idle_task(t)` for O(1) guards in state-mutation paths
      * (terminate, destroy, kill) — replaces the old loop-over-cpu_rq
      * pointer comparison. Pattern ported from Linux's PF_IDLE
      * (`include/linux/sched.h:PF_IDLE`).
      *
-     * Flag bits are ORed in; never cleared. Adding a new bit is
-     * additive and won't affect existing callers. */
+     * Permanent bits are ORed in and never cleared; transient bits
+     * follow the lifecycles in the TASK_FLAG_* comment above. The whole
+     * byte is zeroed when a slot is allocated or destroyed, so a task
+     * never inherits its slot's previous owner's bits (#1104: a stale
+     * WAKEUP_PENDING made a new task's first task_sleep_ms return at
+     * once). */
     uint8_t flags;                      /* TASK_FLAG_* bits */
-    uint8_t _user_pad[6];              /* Alignment padding */
+    /* 1: task_entry_trampoline left this task's IRQs masked by design
+     * (task_entry_unmasks_irq() false on the CPU it started on). Written
+     * only by the task itself at entry, 0 at creation; its own byte so no
+     * RMW races the lock-protected `flags`. Read through
+     * slm_task_runs_masked() by Rust RtLock (#1104). */
+    uint8_t entry_masked;
+    uint8_t _user_pad[5];              /* Alignment padding */
     void (*user_entry)(void *arg);      /* EL0 entry point (for user tasks) */
 
     /* Per-task TTBR0_EL1 L1 table (#697 PR-3 scaffolding).
@@ -314,6 +368,16 @@ struct task {
 #endif
 };
 
+/* switch_to (kernel/arch/{arm64,x86_64}/context.S) finds the saved
+ * registers at TASK_CONTEXT_OFFSET from the task pointer. Any field
+ * inserted, removed or resized before `context` moves it: fail the build
+ * on every architecture instead of corrupting the first context switch. */
+_Static_assert(offsetof(struct task, context) == TASK_CONTEXT_OFFSET,
+               "struct task: context must be at TASK_CONTEXT_OFFSET (task_layout.h), "
+               "the offset context.S uses");
+_Static_assert(TASK_CONTEXT_OFFSET % 16 == 0,
+               "struct cpu_context is 16-byte aligned (v[] / fxsave)");
+
 #ifdef CONFIG_AI_SCHEDULER
 #define TASK_AI_PRIORITY_NONE  0xFFu
 #endif
@@ -383,6 +447,17 @@ int task_canary_check_all_unlocked(void);
 static inline bool is_idle_task(const struct task *t)
 {
     return t && (t->flags & TASK_FLAG_IDLE);
+}
+
+/*
+ * task_runs_masked — `t` is a non-idle task that runs with IRQs masked by
+ * design: task_entry_trampoline left it masked (entry_masked) because
+ * task_entry_unmasks_irq() was false where it started. A property of the
+ * task, which keeps it wherever it runs (#1104; slm_task_runs_masked).
+ */
+static inline bool task_runs_masked(const struct task *t)
+{
+    return t && !is_idle_task(t) && t->entry_masked;
 }
 
 /*
@@ -564,6 +639,17 @@ struct task *task_slot(uint32_t idx);
  * ms == 0 returns immediately.
  */
 void task_sleep_ms(uint32_t ms);
+
+/*
+ * task_sleep_ms for a lock back-off (Rust RtLock::lock_yielding, #1104):
+ * a TASK_FLAG_WAKEUP_PENDING set before the call is kept rather than
+ * consumed, and an early wake by task_sleep_wake during the sleep is
+ * turned back into a pending wake (task_sleep_wake records it as
+ * TASK_FLAG_SLEEP_WOKEN), so the caller's own later
+ * task_sleep_ms wait still sees it. Same rules as task_sleep_ms
+ * otherwise (task context, IRQs on, no spinlock held).
+ */
+void task_backoff_sleep_ms(uint32_t ms);
 
 /*
  * Wake any tasks whose sleep deadline has expired.

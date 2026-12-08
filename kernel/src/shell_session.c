@@ -83,7 +83,7 @@ static bool                  console_session_ready;
  * accept callback (net_pump ctx) and a session-teardown path on the
  * shell task can't race. */
 static struct shell_session tcp_session_pool[MAX_TCP_SHELL_SESSIONS];
-static spinlock_t            pool_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(pool_lock);
 
 static void session_reset_defaults(struct shell_session *s)
 {

@@ -669,7 +669,7 @@ static struct hailo_model_slot slots[HAILO_MAX_MODELS];
  * IRQ-disabling lock flavour is mandatory because run() is reachable
  * from scheduler-policy paths that can execute with IRQs disabled.
  */
-static spinlock_t slots_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(slots_lock);
 
 /* Phase 8 progress tracker: updated at each cs_load stage, readable by
  * shell command `hailo stage` after a wedge. uart_puts diagnostics

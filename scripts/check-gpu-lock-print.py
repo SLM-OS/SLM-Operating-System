@@ -68,7 +68,7 @@ What it does
    uart_puts, uart_puts_unlocked, uart_putc, shell_printf, shell_puts,
    shell_putc, shell_io_printf, shell_io_vprintf, shell_io_puts, and the
    libc-style names the Lua stubs define on the UART (printf, vprintf,
-   puts, putchar, fprintf, vfprintf, fputs, fputc). The walk stops at
+   puts, putchar, putc, fprintf, vfprintf, fputs, fputc). The walk stops at
    those (it does not descend into the print implementation) and at the
    functions in STOP.
 5. Each function that contains reachable print calls must be in
@@ -112,7 +112,9 @@ is noticed.
 - Calls through function pointers: ops tables (ops->rd32, the per-operator
   build_cbuf/launch_shape callbacks; #1454), callbacks passed on to a wrapper of
   slm_gpu_call_locked, and a callback in slm_gpu_call_locked's first
-  argument that is a member (ops->fn) or a call result. Shell output goes
+  argument that is a member (ops->fn) or a call result. A member call
+  (out->putc(...)) is never taken as a call of the global function of the
+  same name (#1458). Shell output goes
   through struct shell_io's write pointer, which is why
   shell_printf/puts/putc are treated as print calls themselves.
 - The lock reached through a pointer (spinlock_t *l = &g_gpu_dispatch_lock;
@@ -172,8 +174,8 @@ PRINTS = frozenset((
     "shell_printf", "shell_puts", "shell_putc",
     "shell_io_printf", "shell_io_vprintf", "shell_io_puts",
     # libc-style names: the Lua stubs (lua_stubs.c) define them on the UART.
-    "printf", "vprintf", "puts", "putchar", "fprintf", "vfprintf", "fputs",
-    "fputc",
+    "printf", "vprintf", "puts", "putchar", "putc", "fprintf", "vfprintf",
+    "fputs", "fputc",
 ))
 
 # The walk does not descend into these.
@@ -190,7 +192,9 @@ KEYWORDS = frozenset((
     "offsetof", "__builtin_offsetof",
 ))
 
-IDENT_CALL = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
+# A call of a member (out->putc(...), s.fn(...)) is a call through a function
+# pointer, never of the global function that shares its name (#1458).
+IDENT_CALL = re.compile(r"(?<!->)(?<!-> )(?<!\.)(?<!\. )\b([A-Za-z_]\w*)\s*\(")
 DEFINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)\(")
 # An object-like macro whose whole body is one identifier: an alias.
 ALIAS = re.compile(r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)[ \t]+"

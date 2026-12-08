@@ -34,7 +34,7 @@ extern void sched_rebalance_tick(uint32_t cpu);
 #include <limits.h>
 
 /* Test state for tracking task execution order */
-static spinlock_t test_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(test_lock);
 static volatile int execution_order[8];
 static volatile int execution_index = 0;
 
@@ -2132,7 +2132,7 @@ static void test_stress_mixed_priorities(void)
  * ============================================================================ */
 
 static volatile uint32_t rapid_exit_count;
-static spinlock_t rapid_exit_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(rapid_exit_lock);
 
 static void rapid_exit_task(void *arg)
 {
