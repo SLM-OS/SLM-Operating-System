@@ -7,11 +7,29 @@ engineering measurements behind the ADR. Shell verbs are listed in
 the GPU up and submits work is in [`../gpu.md`](../gpu.md).
 
 **Current figures are in [`../results.md`](../results.md#language-model-inference-against-linux-jetson)**
-(D1, 2026-12-06/07, jetson-nano-1): Qwen2.5-1.5B decodes at 53.92 tok/s
-on the GPU program against 45.26 for llama-server (llama.cpp CUDA) at
-identical clocks, and its first token takes 76 ms against 52.4 ms for a
-64-token prompt. Every other figure on this page is engineering history: a
-dated measurement on an older build, kept for the decision it supported.
+(D1, the 2026-12-06/07 benchmark campaign, jetson-nano-1). Qwen2.5-1.5B
+decodes at 53.92 tok/s on the GPU program (median of 21 runs over 3 boots)
+against 45.26 for llama-server (llama.cpp `1579b025`, CUDA 12.6, all layers on
+the GPU, stock settings, median of 5), for a 64-token prompt with 256 greedy
+tokens, the same GGUF file and identical clocks (MAXN_SUPER plus
+`jetson_clocks`: GPU 1020 MHz, memory 3199 MHz). Its first token is slower:
+76 ms against 52.4 ms. Every other figure on this page is engineering
+history: a dated measurement on an older build, kept for the decision it
+supported.
+
+Terms used below:
+- **p1, p2, p3:** the three fixed benchmark prompts
+  (`scripts/bench/prompts/`).
+- **The bar from ADR 0001:** the original target, llama.cpp CUDA on JetPack
+  at the time (43.0 tok/s decode, 74 ms for a 63-token prefill).
+- **The DoD:** the definition of done of #475, the GPU-program work item; its
+  60 % tensor-core target was replaced by ADR 0005.
+- **C3K:** the #475 kernel-tuning stage whose kernels were developed in the
+  native harness under JetPack (section "Kernels under JetPack").
+- **Step page:** a small control page the CPU writes before each step (token
+  ids, positions) and the kernels read.
+- **Tier:** which backend an operator is allowed to use (GPU or CPU), set per
+  op class.
 
 **Model support.** The plan builder accepts a model whose activation sizes
 are multiples of 256 and whose matmul weights are Q4_K or Q6_K. Qwen2.5-1.5B
@@ -153,7 +171,9 @@ jetson-nano-2, cold UEFI-direct boot, model from `/boot/models`, GPC
 | p3 r3 | 49.519 | 75 | 72.52 |
 
 The bar from ADR 0001 is 43.0 tok/s decode and 74 ms for a 63-token
-prefill. Both are met. A decode step takes 19.82 ms: 19.32 ms on the GPU,
+prefill; this build met both. The bar is from an earlier llama.cpp run; the
+current comparison, in which the first token is slower than llama.cpp's,
+is the one in `results.md`. A decode step takes 19.82 ms: 19.32 ms on the GPU,
 52 us of L2 evict. The previous build (C3K kernels at 97d69f43, split
 `_b64` for the small-N matmuls) gave 49.42 to 49.44 tok/s, 88.5 ms of
 prefill and 91 to 92 ms to the first token.
@@ -183,14 +203,14 @@ kernels at p1, SLM-OS's CPU path printed the same 64 tokens as the program.
 
 - `slm gpu opcheck 0`: every kernel at 1, 2, 9, 63 and 64 rows on the real
   model's tensors against an exact FP64 dot product over dequantized
-  weights. 0 failed; the largest error is 7 milli (`mm_down`, 63 and 64
-  rows). FP16 subnormals are honoured. The `vs q8k` lines compare against
+  weights. 0 failed; the largest absolute error is 0.007 (the FFN down
+  projection, `mm_down`, at 63 and 64 rows). FP16 subnormals are honoured. The `vs q8k` lines compare against
   llama.cpp-style Q8_K activations and are informational.
 - `slm gpu golden` on the tiny model: same top token on 10 of 10 steps, at
   most 1.423 from llama.cpp (limit 1.5) and 0.021 from the exact CPU
   reference (limit 0.1).
-- Launch overhead, measured with the earlier kernels: 4.1 us per launch and
-  barrier, against CUDA's 1 to 3 us.
+- Launch overhead, measured with the earlier kernels: 4.1 µs per launch and
+  barrier.
 
 ### Failure and race tests
 
@@ -215,13 +235,16 @@ Raw logs for what follows are in `~/slmos-ref/derivatives/475-followups/1171/` (
 - One boot, Qwen2.5-1.5B session with `--gpu on`: 20 injected hangs and 5 injected faults, each in a fresh session. 25 of 25 recovered at level 2 (level 1: the TSG preempt timed out). Failure to working channel: 1.594 s the first time (with the full fault dump), then 124.7 to 125.0 ms. Each session rebuilt its program and replayed its 64 steps on the GPU in 134 ms, and every reply was byte-identical to the run without an injection.
 - `nvgpu cold race` (sched MLP, eviction Q-net, MNIST, the operator library's RMSNorm) ran through all 25 recoveries: 160830 rounds, 0 wrong results. First correct result after each timeout line: sched 158 ms, eviction 169 to 170 ms, MNIST and RMSNorm 181 ms (1627 to 1650 ms after the first). Calls that arrived while a recovery was running were turned away to the CPU, 448 per consumer. On this image the race counted 198 of the RMSNorm refusals as errors, because the operator library returned -1 for a refusal; it now returns `SLM_GPU_ERR_CHANNEL_DOWN`.
 - After the 25 recoveries, p1 (256 tokens, greedy) decoded at 49.507 tok/s with TTFT 75 ms. The text was the same as before the injections. `nvgpu cold check` passed. A level-1 recovery by hand on the idle channel took 570 us.
-- Gate boot of image 1c392ce5: nine greedy runs of p1 to p3 at 49.416 to 49.528 tok/s, TTFT 75 to 76 ms, prefill 72.4 to 73.1 ms, text byte-identical to main; 10 of 10 cold boots. Then 5 injected hangs with the race running: 5 of 5 recovered, every consumer correct again 157 to 181 ms after each timeout line, and the refusals counted as down. One RMSNorm result out of 18375 rounds was wrong, cause not known yet (#1186); the race now records the first wrong result of each consumer.
+- Gate boot of image 1c392ce5: nine greedy runs of p1 to p3 at 49.416 to 49.528 tok/s, TTFT 75 to 76 ms, prefill 72.4 to 73.1 ms, text byte-identical to main; 10 of 10 cold boots. Then 5 injected hangs with the race running: 5 of 5 recovered, every consumer correct again 157 to 181 ms after each timeout line, and the refusals counted as down. One RMSNorm result out of 18375 rounds was wrong (#1186). That run predates the v7 dispatcher's drain (#1345, above), which fixed stale RMSNorm reads; #1186 stays open until a race on the drained dispatcher shows none. The race now records the first wrong result of each consumer.
 - Wrong-result rate of the race's operator-library RMSNorm, per round, two-sided 95% bounds: main without the recovery code 0 in 105,368 [0, 3.5e-5]; the recovery images with recoveries 1 in 305,173 over 51 recoveries (3.3e-6 [8e-8, 1.8e-5]); without recoveries 0 in 81,735. The two cannot be told apart at these counts; the one wrong result is tracked in #1186, and `nvgpu cold race status` records the next one's detail (scratch slots after, a re-run, its epoch).
 
 ## Kernels under JetPack (C3K)
 
 Native CUDA 12.6 harness (`scripts/cuda/harness/`), MAXN_SUPER, 1020 MHz,
-479 ops in one CUDA graph, real weights, random 63-token prompt.
+479 ops in one CUDA graph, real weights, random 63-token prompt. These
+figures are for the kernels built by CUDA 12.6 on JetPack, not for the CUDA
+12.0 SASS that SLM-OS embeds; the shipped kernels are checked on SLM-OS by
+`slm gpu opcheck` and `slm outcheck`.
 
 | | Native harness | Bar |
 |---|---|---|
@@ -332,4 +355,4 @@ Every disagreement is a near tie. The FP16 divergences are the ones seen on SLM-
 - The q8_1 activation emulation (ADR 0004) is compiled into the matmul kernels only with `-DSLM_MM_XQ_EMULATE` (harness use). Having it in the production kernels cost about 0.7 ms per decode step (47.8 instead of 49.4 tok/s).
 - `slm gpu golden` exists only in a build with `SLM_GPU_GOLDEN=ON`.
 
-*Last updated: 8 December 2026*
+*Last updated: 7 December 2026*

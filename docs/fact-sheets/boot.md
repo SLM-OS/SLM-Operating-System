@@ -65,4 +65,4 @@ mailbox tags are not portable.
 - `docs/archive/investigations/jetson-pcie-regression-check.md` — verifies pcie_core changes are inert on Jetson
 - `docs/jetson-cbb-report.md` — CBB permissions by entry path
 
-*Last updated: 8 December 2026 (boot-time row from D1)*
+*Last updated: 7 December 2026 (boot-time row from D1)*

@@ -1,6 +1,6 @@
 # GPU Per-Op Dispatch — Spec
 
-> **Archived 2026-12-08 (docs refresh D2 batch 2): abandoned plan.** This
+> **Archived 2026-12-07 (docs refresh D2 batch 2): abandoned plan.** This
 > ONNX per-op GPU dispatch spec was never filed or started; its blocker (#258,
 > the PBDMA doorbell at NS EL2) closed when SLM-OS began creating its own GPU
 > channel (#1088), and GPU work went to the SLM GPU program

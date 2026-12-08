@@ -34,7 +34,7 @@ Other models run on the CPU path; their GPU status
 | Model | CPU path | GPU program |
 |---|---|---|
 | Qwen2.5-1.5B-Instruct Q4_K_M | ✅ | ✅ |
-| Llama-3.2-1B-Instruct Q4_K_M | ✅ output matches llama.cpp | builds and runs, but its output is wrong from the first token ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431), fix in progress); CPU path only |
+| Llama-3.2-1B-Instruct Q4_K_M | ✅ correct output (D1) | builds and runs, but its output is wrong from the first token ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431), fix in progress); CPU path only |
 | SmolLM2-135M-Instruct Q4_K_M | ✅ | none: hidden size 576 is not a multiple of 256, so the plan builder refuses it and `--gpu auto` runs the CPU |
 
 Llama-3.2-1B differs from Qwen2.5 in head dim (64), head counts (32 query /
@@ -151,7 +151,8 @@ Pool and heap sizes per platform come from `kernel/include/config.h`
   upload stalls ([#1425](https://github.com/SLM-OS/SLM-Operating-System/issues/1425)).
 - **Measured peak** for Qwen2.5-1.5B on the GPU program at a 4096-token
   context: 1184 MB (weights, KV cache and GPU arena; one reading per boot,
-  [below method], [results](../results.md#language-model-inference-against-linux-jetson)).
+  so below `results.md`'s rule for a quotable median and an observation
+  only; [results](../results.md#language-model-inference-against-linux-jetson)).
 - The Jetson's OP-TEE carveout (`0xBE000000`-`0xC2000000`) is skipped by the
   PMM (`docs/fact-sheets/memory.md`).
 
@@ -239,16 +240,22 @@ trusting it. Qwen2.5-1.5B passes; Llama-3.2-1B does not (#1431).
 **CPU path.** Single-threaded NEON on ARM64
 ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170) for a
 worker pool). It is the reference the GPU program is checked against, and it
-is much slower than llama.cpp's CPU build
+is much slower than llama.cpp's CPU build: for Qwen2.5-1.5B on the Jetson, 12
+times slower than llama.cpp's single-thread decode
 ([results](../results.md#other-models-the-cpu-path-and-the-pi-5)).
 
 **Per-op hybrid path.** The forward loop of the CPU path with five operators
 (`rmsnorm_hybrid`, `embedding_lookup_hybrid`, `gqa_decode_hybrid`,
 `matmul_q4k_rows_hybrid`, `swiglu_elementwise_hybrid`) offered to the
 operator library on the cold channel, each falling back to the CPU when the
-op's tier, shape or staged weights do not allow the GPU. It predates the GPU
-program; it remains as the golden tests' target and as the `--gpu auto` path
-on a boot without a program backend. `slm gpu ops` reports, per op, GPU runs,
+op's tier, shape or staged weights do not allow the GPU. RMSNorm and GQA
+need nothing staged; the embedding and Q4_K matmuls run on the GPU only if a GPU weights pool was
+sized with `nvgpu oplib wpool <MB>` before `slm load`, which then copies the
+model's tensors into it (a second copy beside the one the CPU reads), and
+count as "unstaged" CPU runs otherwise. The path predates the GPU program. It remains as the golden
+tests' target and as the `--gpu auto` path on a boot without a program
+backend, where every op runs on the CPU; in normal use on the Jetson a
+session gets the GPU program instead. `slm gpu ops` reports, per op, GPU runs,
 CPU-by-design runs and CPU-after-error runs with the error code, using relaxed
 atomics only (nothing printed or locked on the dispatch path).
 
@@ -277,8 +284,9 @@ lock a reader holds, so `slm stats` from another shell cannot stall a prompt
 
 **Cost of profiling.** With `--profile` off a GPU step runs the plain
 pushbuffer; the marked one sits beside it and choosing between them is one
-GPFIFO entry. With it on, a step adds one FLUSH_DISABLE semaphore release per
-class boundary, after a WAIT_FOR_IDLE that was already there. Engineering
+GPFIFO entry. With it on, a step adds, at each class boundary, a drain
+(WAIT_FOR_IDLE and a shader data flush, where a barrier was already needed)
+followed by a FLUSH_DISABLE semaphore release carrying the GPU timestamp. Engineering
 history (jetson-nano-2, UEFI-direct, GPC 1020 MHz, EMC 3199 MHz, p1 greedy,
 2026-11-07, before GQA moved to tensor cores in #1167): profiling cost 0.08 %
 of decode rate, about 16 µs per token, with identical text. On that build the
@@ -348,4 +356,4 @@ lifecycle: [`../tutorials/slm-component.md`](../tutorials/slm-component.md).
   [`../tutorials/slm-prompt.md`](../tutorials/slm-prompt.md)
 - [`../model-memory.md`](../model-memory.md) — pool layout and refcounting
 
-*Last updated: 8 December 2026*
+*Last updated: 7 December 2026*

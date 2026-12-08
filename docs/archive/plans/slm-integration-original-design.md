@@ -1,6 +1,6 @@
 # SLM Integration on Jetson Orin Nano — Design Spec
 
-> **Archived 2026-12-08 (docs refresh D2 batch 2): original design, May 2026.**
+> **Archived 2026-12-07 (docs refresh D2 batch 2): original design, May 2026.**
 > This is the design spec as last updated before the GPU program shipped. Its
 > GPU paths (A: kexec hand-off bridge; B: native per-op SASS library; C: CPU),
 > tier budgets (25-35 tok/s GPU, 8-12 tok/s CPU), performance targets and

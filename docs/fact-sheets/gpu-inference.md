@@ -64,4 +64,4 @@ is chosen per session by `slm launch --gpu`.
 - [`../archive/plans/gpu-qmd-per-dispatch-plan.md`](../archive/plans/gpu-qmd-per-dispatch-plan.md)
   — per-dispatch QMD plan (archived)
 
-*Last updated: 8 December 2026*
+*Last updated: 7 December 2026*

@@ -55,4 +55,4 @@ Legend: ✅ shipped · 🟡 partial · ❌ not available on this platform · ☐
 - [`../tutorials/slm-component.md`](../tutorials/slm-component.md) — the
   `slm-runner` topics and lifecycle.
 
-*Last updated: 8 December 2026*
+*Last updated: 7 December 2026*

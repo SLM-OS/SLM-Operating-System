@@ -183,4 +183,4 @@ Sizes per platform, from `kernel/include/config.h`:
 
 ---
 
-*Last updated: 8 December 2026*
+*Last updated: 7 December 2026*
