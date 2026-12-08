@@ -15,12 +15,14 @@ with the SLM-OS rules from CLAUDE.md and memory added.
 - Never `mount`, never touch `/dev/sd*`, no `nc` / `picocom`, never stop or restart ser2net.
 - The one non-labctl step is the Jetson deploy: ssh/scp to the board's SD Linux. ESP writes and boot-variable changes (BootNext, boot entries) go only through `scripts/jetson-uefi-deploy.sh`, never by hand: the script flushes the drive cache and checks every write on disk (#1187). Other ssh use is read-only (waiting for ssh, `findmnt`) or a clean `systemctl poweroff`.
 - If labctl misbehaves, record the defect. If it blocks the run, stop and tell the user rather than working around it.
-- **Jetson: after any OS-initiated poweroff, never `power_cycle`** (#1329). Once the OS has shut down (SD Linux `systemctl poweroff`, or an SLM-OS poweroff), wait for ping to stop, then call `power_off(sbc_name)`, wait **at least 45 s**, then `power_on(sbc_name)`. jetson-nano-2 came up silent (no firmware output, no ping) after `systemctl poweroff` and a 15 s `power_cycle` twice on 2026-12-02 and once in the kexec-sunset Phase 2 run (2026-12-03), and once after a 3 s `power_off`/`power_on`. Every silent board came back with 45 s or more off. A 10-per-arm trial on 2026-12-03 had 15 s cycles boot 10/10, so the cause is not established and 45 s is a margin, not a measured threshold. `power_cycle` from a running SLM-OS (no OS poweroff before it) is unaffected: 0 silent boots in about 35 such cycles, `boot_test` included.
+- **Jetson: after any OS-initiated poweroff, never `power_cycle`** (#1329). Once the OS has shut down (SD Linux `systemctl poweroff`, or an SLM-OS poweroff), wait for ping to stop, then call `power_off(sbc_name)`, wait **at least 45 s**, then `power_on(sbc_name)`. jetson-nano-2 came up silent (no firmware output, no ping) after `systemctl poweroff` and a 15 s `power_cycle` twice on 2026-12-02 and once in the kexec-sunset Phase 2 run (2026-12-03), once after a 3 s `power_off`/`power_on`, and once more on 2026-12-08 after a 12 s `power_off`/`power_on`. Every silent board came back with 45 s or more off. A 10-per-arm trial on 2026-12-03 had 15 s cycles boot 10/10, so the cause is not established and 45 s is a margin, not a measured threshold. `power_cycle` from a running SLM-OS (no OS poweroff before it) is unaffected: 0 silent boots in about 35 such cycles, `boot_test` included.
 
-**Destructive tools** (`sdwire_update`, `power_cycle`, `power_off`, `serial_send`, `boot_test`):
+**Destructive tools** (in this skill `sdwire_update`, `power_cycle`, `power_off`, `serial_send`, `boot_test`; also `sdwire_to_host`, `flash_image`, `enter_recovery`, `exit_recovery` and the actuator tools. `power_on` is not one: it needs no token):
 - The first call returns `status: confirmation_required` with a `confirm_token`.
 - Check the plan, then repeat the call with identical arguments plus the token. The token is single-use and lasts 120 s.
 - In the steps below, "call X" means both calls.
+
+**Arguments.** Most tools take `sbc_name`. The serial tools take **`port_name`** instead: `serial_capture(port_name, timeout, until_pattern, tail)` and `serial_send(port_name, data, keys, capture_until, capture_timeout, ...)`. Pass the board name (`port_name="jetson-nano-1"`): labctl resolves an SBC name to its console port. The port aliases themselves (`port-2-3` and so on) are in the labctl MCP resources `lab://ports` and `lab://sbcs`; an agent without resource access uses the board name. Below, `sbc_name` and `<sbc>` both stand for the board name.
 
 **Announce waits.** Before any call that leaves the user waiting more than 5 s (builds, boot captures, long `serial_send`), say what is running and roughly how long.
 
@@ -43,14 +45,14 @@ From `$ARGUMENTS` and the request, work out the following. Ask only if the targe
 - `--net-smoke` (Jetson UEFI-direct): run the networking smoke test after boot (section at the end).
 - **Older Jetson numbers are not comparable.** GPU, network and camera results come from SLM-OS's own cold bring-up at UEFI clocks. Numbers from before the kexec sunset (#1252, ADR 0018) were measured on Linux state inherited through kexec; when comparing with one, say so.
 - **Rebase check.** If the result will be reported as "hardware-verified" for shared infrastructure, `git log HEAD..origin/main` must be empty first. A self-contained check on an un-rebased branch is fine; say which it was.
-- Board IPs and other lab config live in labctl; don't hard-code them here or in memory. For a Jetson, read the address from the labctl MCP resource `lab://sbcs` (it lists each SBC's IP; SD Linux answers on the primary IP).
+- Board IPs and other lab config live in labctl; don't hard-code them here or in memory. For a Jetson, read the address from the labctl MCP resource `lab://sbcs` (`primary_ip`; SD Linux answers on it, as `ssh_user` root). No labctl tool returns it: an agent without MCP resource access (Claude Code's `ReadMcpResourceTool`, loaded through ToolSearch) asks whoever started it. Use only that address: the hostname (`slmos-1.local`) resolves to the USB-C link `192.168.55.1`.
 
-What each Jetson boots, as set up (check it in Step 1b; don't trust this table over the board). "SLM-OS NVMe" (outside BootOrder, the deploy's BootNext target) and "SLM-OS Direct" (`0009`) are two entries for the same file, `\EFI\SLMOS\SLMOS.efi` on the NVMe ESP:
+What each Jetson boots, as set up (check it in Step 1b; don't trust this table over the board). Both boards have "SLM-OS NVMe" (outside BootOrder, the deploy's BootNext target) for `\EFI\SLMOS\SLMOS.efi` on the NVMe ESP; only jetson-nano-2 also has "SLM-OS Direct", in BootOrder, for the same file. Entry numbers are per board: `0009` is "SLM-OS Direct" on jetson-nano-2 but an HTTPv4 network entry on jetson-nano-1, and the firmware's own NVMe entry is `0008` on jetson-nano-2 and `0002` on jetson-nano-1.
 
-| Board | Plain `power_cycle` boots | BootOrder (as set up) | SD Linux is reached by |
-|---|---|---|---|
-| jetson-nano-1 | SD Linux (fall-through) | "SLM-OS Direct" not first (`docs/deploy/jetson-uefi-direct.md`, as-found order) | `power_cycle`, then ssh |
-| jetson-nano-2 | UEFI-direct SLM-OS through `0009` "SLM-OS Direct" (since 2026-11-30, #25) | `0009,0001,0008,0007,000D,000C,000B,000A,0003,0005,0002,0004,0000,0006` | F11 boot manager over serial (Step 2J.1) |
+| Board | Plain `power_cycle` boots | BootOrder (as set up) | SLM-OS entries `--check` prints | SD Linux is reached by |
+|---|---|---|---|---|
+| jetson-nano-1 | SD Linux: `0002` (NVMe, no `BOOTAA64.efi`) falls through to `0001` "UEFI SD Device" | `0002,0001,0008,0007,0006,0005,0004,0003,000A,0009,0000,000B,000C` (read 2026-12-08) | `Boot000D* SLM-OS NVMe` only; no "SLM-OS Direct" | `power_cycle`, then ssh |
+| jetson-nano-2 | UEFI-direct SLM-OS through `0009` "SLM-OS Direct" (since 2026-11-30, #25) | `0009,0001,0008,0007,000D,000C,000B,000A,0003,0005,0002,0004,0000,0006` | `Boot0009* SLM-OS Direct`, `Boot000E* SLM-OS NVMe` (recreated with these numbers 2026-12-07) | F11 boot manager over serial (Step 2J.1) |
 
 ## Step 1: Build
 
@@ -65,16 +67,16 @@ Pi 5 deploys need no copy: `build/kernel` is inside the MCP server's `mcp.allowe
 Before trusting any docs (CLAUDE.md "Verify live board state first"):
 
 1. **Health:** `run_health_check(sbc_name)` reports power, ping and serial. Note the **starting power state**; Step 5 restores it.
-2. **Claims:** `list_claims`. If another agent holds the board, report who and stop. `request_sbc_release` may be used; don't force anything.
-3. **Bindings:** `bindings_list(sbc_name)`, then `actuation_status` for each binding. A Jetson `recovery_mode` binding left `asserted` holds the board in USB Force Recovery: silent console, no network. Fix that, or report it, before going further.
+2. **Claims:** `list_claims`. If another agent holds the board, report who and stop. `request_sbc_release(sbc_name, reason)` may be used; don't force anything.
+3. **Bindings:** `bindings_list(sbc_name)`, then `actuation_status(sbc_name, purpose)` for each binding (a Jetson's is `purpose="recovery_mode"`). A Jetson `recovery_mode` binding left `asserted` holds the board in USB Force Recovery: silent console, no network. Fix that, or report it, before going further.
 4. **Claim:** `claim_sbc(sbc_name, ..., reason="deploy-and-test: <what>", agent_name="claude-code", context={branch, issue})`. Pi 5: about 30 min for a single run, N × 2 min + 10 for `--runs N`. Jetson: `hold="session"` (a single run reaches SD Linux twice, and each missed F11 window adds ~1.5 min), released in Step 5.
 5. **Renew** a fixed claim with `renew_sbc_claim` before any long gap.
-6. **Jetson: what is running now.** If the board is on: SD Linux if ssh answers on the primary IP and `findmnt -n -o SOURCE /` is `/dev/mmcblk0p1`; otherwise `serial_send(sbc_name, data="kernel status", capture_until="running kernel", capture_timeout=10)` shows a running SLM-OS and which build. Record it (off / SD Linux / SLM-OS `<sha>` / unknown): Step 5 returns the board to it.
-7. **Jetson boot state** (once SD Linux is up, Step 2J.1): run `scripts/jetson-uefi-deploy.sh --check <ip>` and keep its output as the **before** record. It checks the ESP (`fsck.vfat -n`, caches dropped, fresh read-only mount) and prints every file in `\EFI\SLMOS` with size and sha256 (`SLMOS.efi`, a leftover `SLMOS.efi.prev` or `SLMOS.efi.none`, a `SESSION.efi`), warns if `\EFI\BOOT\BOOTAA64.efi` is present, and prints BootCurrent, BootNext, BootOrder and the `SLM-OS` entries. The power-on default is what BootOrder says (`0009` first: SLM-OS; `0008`/`0001` first and no `BOOTAA64.efi`: SD Linux). Stop and ask if:
+6. **Jetson: what is running now.** If the board is on: SD Linux if ssh answers on the primary IP and `findmnt -n -o SOURCE /` is `/dev/mmcblk0p1`; otherwise `serial_send(port_name=<sbc>, data="kernel status", capture_until="running kernel", capture_timeout=10)` shows a running SLM-OS and which build. Record it (off / SD Linux / SLM-OS `<sha>` / unknown): Step 5 returns the board to it.
+7. **Jetson boot state** (once SD Linux is up, Step 2J.1): run `scripts/jetson-uefi-deploy.sh --check <ip>` and keep its output as the **before** record. It checks the ESP (`fsck.vfat -n`, caches dropped, fresh read-only mount) and prints every file in `\EFI\SLMOS` with size and sha256 (`SLMOS.efi`, a leftover `SLMOS.efi.prev` or `SLMOS.efi.none`, a `SESSION.efi`), warns if `\EFI\BOOT\BOOTAA64.efi` is present, and prints BootCurrent, BootNext, BootOrder and the `SLM-OS` entries. The power-on default is what BootOrder says, read with the board's entry names from the Step 0 table (jetson-nano-2: `0009` "SLM-OS Direct" first, so SLM-OS; jetson-nano-1: `0002`, the NVMe with no `BOOTAA64.efi`, falls through to `0001`, so SD Linux). `--check` prints an `efi: BootNext` line only when BootNext is set, and session lines only when a session file or entry exists. Stop and ask if:
    - fsck reports errors (don't repair it; report it on #1187). Exit 5, `ESP_NOT_PRESENT` ("ESP device not present"), is not that: right after SD Linux boots, udev may not have created `/dev/disk/by-partlabel/SLMOS-ESP` yet, and the script already waited 30 s for it (#1328). Run the same command once more after 10 s; if it exits 5 again, stop and report it (the NVMe or its partition table is missing), not on #1187;
    - `SLMOS.efi.prev` or `SLMOS.efi.none` is already there: an earlier run never restored, and the backup may be the board's real original;
    - BootNext is set: the next boot would go wherever it points (`--clear-bootnext <ip>` deletes it, if the user agrees);
-   - BootOrder differs from the table in Step 0, or `BOOTAA64.efi` is present: the board does not boot what this skill assumes;
+   - BootOrder is not exactly the board's row in the Step 0 table, the `SLM-OS` entries printed are not that row's (an "SLM-OS Session" entry is the next item), or `BOOTAA64.efi` is present: the board does not boot what this skill assumes. Compare the strings for the board being tested; the two boards' orders and entry numbers differ;
    - an "SLM-OS Session" entry or `SESSION.efi` is left over (`--session-clear <ip>` removes both, if the user agrees).
 
    An early stop still ends with Step 5's power-state and release items: a board forced to SD Linux for this check goes back to what was running at the start.
@@ -87,9 +89,9 @@ Before trusting any docs (CLAUDE.md "Verify live board state first"):
 2. **Find the kernel name(s):** `sdwire_cat(sbc_name, 1, "config.txt")`.
    - If it sets `kernel=<name>`, deploy to that name only.
    - If there is no `kernel=` line, deploy to both `kernel_2712.img` and `kernel8.img`. The firmware loads `kernel_2712.img`, and a stale copy under either name can keep booting silently.
-3. **Check for a leftover backup:** `sdwire_ls(sbc_name, 1)`.
-   - If any `<kernel>.prev` already exists, an earlier run never restored. That file may be the board's real original kernel, and this deploy would overwrite it.
-   - Stop and ask whether to restore it first (Step 5) or treat the current kernel as the one to keep.
+3. **Check for a leftover backup and dual boot:** `sdwire_ls(sbc_name, 1)`.
+   - If any `<kernel>.prev` already exists, an earlier run never restored. That file may be the board's real original kernel, and this deploy would overwrite it. Stop and ask whether to restore it first (Step 5) or treat the current kernel as the one to keep.
+   - If `autoboot.txt` is there (not `autoboot.txt.disabled`), the card dual-boots and power-on boots Pi OS from partition 2: the new kernel would run only on a tryboot reboot, so Step 3's capture would see Pi OS or nothing (`docs/pi5-dual-boot-setup.md`). Stop and ask; don't rename it without the user's agreement. pi-5-2's card is dual-boot with `autoboot.txt.disabled` (SLM-OS boots) as set up.
    - Note which of the kernel names from Step 2 exist on the card; Step 5 needs that list.
 4. **Deploy and back up in one call.** Copies run first, then renames. For each kernel name:
    - **If it exists on the card:** copy `"<abs path>/build/kernel/slmos.bin:<kernel>.new"`, then rename `"<kernel>:<kernel>.prev"` and `"<kernel>.new:<kernel>"`.
@@ -109,12 +111,12 @@ Before trusting any docs (CLAUDE.md "Verify live board state first"):
 
 SLM-OS boots from the NVMe `SLMOS-ESP`, which only SD Linux can write. Guide: `docs/deploy/jetson-uefi-direct.md`.
 
-**2J.1 Reach SD Linux.** If the board is already at its SD Linux (Step 1b.6), skip this. If the OS shut the board down (plug on, OS powered off), the first power-up below is `power_off`, at least 45 s, `power_on` instead of `power_cycle` (#1329). On jetson-nano-2, confirm the `power_off` and wait the 45 s first, then fetch the tokens for `power_on` and calls A and B, and use `power_on` in place of the `power_cycle` in steps 1-3 (`F11   to enter Boot Manager Menu.` then comes about 18 s after `power_on` returns).
-- **jetson-nano-1:** `power_cycle(sbc_name)`, then wait for ssh in Bash (an `until ssh -o BatchMode=yes -o ConnectTimeout=5 root@<ip> true` loop, at most ~200 s). If ssh never answers, `serial_capture(sbc_name, timeout=20, tail=40)` shows what booted instead; report it and go to Step 5.
+**2J.1 Reach SD Linux.** If the board is already at its SD Linux (Step 1b.6), skip this. If the OS shut the board down (plug on, OS powered off), the first power-up below is `power_off`, at least 45 s, `power_on` instead of `power_cycle` (#1329). On jetson-nano-2, confirm the `power_off` and wait the 45 s first, then fetch the tokens for calls A and B only (`power_on` needs no token), and use `power_on` in place of the `power_cycle` in steps 1-3: issue `power_on`, the prompt capture and call A as consecutive calls in one message (`F11   to enter Boot Manager Menu.` comes about 18 s after `power_on` returns).
+- **jetson-nano-1:** `power_cycle(sbc_name)`, then wait for ssh in Bash (an `until ssh -o BatchMode=yes -o ConnectTimeout=5 root@<ip> true` loop, at most ~200 s). If ssh never answers, `serial_capture(port_name=<sbc>, timeout=20, tail=40)` shows what booted instead; report it and go to Step 5.
 - **jetson-nano-2:** a plain `power_cycle` boots UEFI-direct SLM-OS, so go through the UEFI boot manager (`docs/deploy/jetson-uefi-direct.md`, "Ways back to SD Linux", path A). The firmware takes F11 only during a 5 s window after its prompt and drops keys sent before it, while a confirmation round trip is slower than that, so get every token first:
-  1. Get confirmations for, in this order: `power_cycle(sbc_name)`; call A `serial_send(sbc_name, keys=["F11","F11","F11","F11","F11"], capture_timeout=8, capture_until="UEFI SD Device")`; call B `serial_send(sbc_name, keys=["Down","Enter"], capture_timeout=5)`. All three expire 120 s after the first one (the `power_cycle` token). The sequence below takes about 45 s plus the agent's own turnarounds.
+  1. Get confirmations for, in this order: `power_cycle(sbc_name)`; call A `serial_send(port_name=<sbc>, keys=["F11","F11","F11","F11","F11"], capture_timeout=8, capture_until="UEFI SD Device")`; call B `serial_send(port_name=<sbc>, keys=["Down","Enter"], capture_timeout=5)`. All three expire 120 s after the first one (the `power_cycle` token). The sequence below takes about 45 s plus the agent's own turnarounds.
   2. Confirm the `power_cycle` (returns after the 15 s off time).
-  3. `serial_capture(sbc_name, timeout=60, until_pattern="Boot Manager", tail=1)`: the firmware prints `F11   to enter Boot Manager Menu.` about 18 s after `power_cycle` returns.
+  3. `serial_capture(port_name=<sbc>, timeout=60, until_pattern="Boot Manager", tail=1)`: the firmware prints `F11   to enter Boot Manager Menu.` about 18 s after `power_cycle` returns.
   4. Confirm call A **immediately**, with nothing else in between. Its capture shows the menu ("Please select boot device:", `SLM-OS Direct` first, `UEFI SD Device` second). The first F11 opens the menu; the remaining F11s leave the highlight on the first entry (verified 22 times on jetson-nano-2, 2026-12-02).
   5. Confirm call B. Its capture must show `L4TLauncher: Attempting Direct Boot`; that is SD Linux starting. The menu waits: it stayed open 10-15 s while a fresh call-B token was fetched.
   6. Wait for ssh in Bash, as for jetson-nano-1 (20-25 s after call B).
@@ -133,9 +135,10 @@ Either form is one ESP transaction: `fsck.vfat -n` first (refuses a dirty FAT), 
 - **Exit 0:** `esp: EFI/SLMOS/<file> sha256=<16 hex>` equals Step 1's 16 hex digits (the script already compared the full hash before setting BootNext). Go to Step 3 at once: the reboot is under way, and the banner is ~40 s away.
 - **Exit 3, `PREV_EXISTS`** (replacing forms only): an earlier run left a backup. Nothing was written. Stop and ask, as for Pi 5. If the user says the earlier run was a deliberate `--keep`, rerun with `PREV=replace` (the current image becomes the backup) or clear it first with `--clear-prev`.
 - **`NO_ORIGINAL`:** the ESP had no `SLMOS.efi`; an empty `SLMOS.efi.none` marks that, and Step 5's `--restore` deletes the new image instead.
+- **Exit 6, `NOT_PE`:** `jetson-uefi-deploy: NOT_PE: <file> is not a PE image (<reason>); nothing was copied`. The build artifact is wrong (for example the ELF, or a Pi 5 build): nothing touched the board. Fix the build or the path; then Step 5's power-state and release items.
 - **Exit 5, `ESP_NOT_PRESENT`:** the ESP device node was not there 30 s after ssh answered (udev still probing the NVMe, #1328). Nothing was read or written, and it is not a FAT error: don't report it on #1187. Rerun the same command once after 10 s; a second exit 5 means the disk or its partition is missing: stop and report it, then Step 5's power-state and release items.
 - **Exit 1 or 2:** no BootNext was set and no reboot started (the reboot is the script's last action, after every check), so the board is still at SD Linux. Read which step failed:
-  - `fsck ... BEFORE the write`, a usage error or "not a PE image": nothing was written. Report it (a dirty FAT goes on #1187), then Step 5's power-state and release items; no restore.
+  - `fsck ... BEFORE the write` or a usage error: nothing was written. Report it (a dirty FAT goes on #1187), then Step 5's power-state and release items; no restore.
   - `fsck ... AFTER the write` or `checksum mismatch`: the ESP is in an unknown state. Run `--check <ip>`, report both outputs, don't repair and don't power-cycle into it; stop and ask.
   - ssh or scp errors: run `--check <ip>`; if it matches the before record, nothing changed (Step 5's power-state and release items only); otherwise stop and ask.
 
@@ -143,10 +146,10 @@ Either form is one ESP transaction: `fsck.vfat -n` first (refuses a dirty FAT), 
 
 ## Step 3: Boot and capture
 
-1. Wait for the shell with one capture: `serial_capture(sbc_name, timeout=<90 Pi 5 | 120 Jetson>, until_pattern="slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:", tail=40)`.
-   - If it times out with no failure line, the prompt line may have been interleaved with DHCP lines (seen on Jetson UEFI boots): `serial_send(sbc_name, data="", capture_until="slmos>", capture_timeout=10)`; a `slmos>` reply means the shell is up.
-   - **Jetson: confirm the image.** `serial_send(sbc_name, data="kernel status", capture_until="running kernel", capture_timeout=10)`: the `sha` must be the build's short sha (Step 1). A different sha means the firmware booted another image: FAIL.
-2. **On a timeout or panic,** report the last captured lines, mark the run FAIL, and go to Step 5. On Jetson, `L4TLauncher` or `login:` means the firmware skipped SLM-OS and booted SD Linux (see the deploy guide's Troubleshooting: `reloc: ABORT`, not a PE file, BootNext not set).
+1. Wait for the shell with one capture: `serial_capture(port_name=<sbc>, timeout=<90 Pi 5 | 120 Jetson>, until_pattern="slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:", tail=40)`.
+   - If it times out with no failure line, the prompt line may have been interleaved with DHCP lines (seen on Jetson UEFI boots): `serial_send(port_name=<sbc>, data="", capture_until="slmos>", capture_timeout=10)`; a `slmos>` reply means the shell is up.
+   - **Jetson: confirm the image.** `serial_send(port_name=<sbc>, data="kernel status", capture_until="running kernel", capture_timeout=10)`: the `sha` must be the build's short sha (Step 1). A different sha means the firmware booted another image: FAIL.
+2. **On a timeout or panic,** report the last captured lines, mark the run FAIL, and go to Step 5. On Jetson, `L4TLauncher` or `login:` means the firmware skipped SLM-OS and booted SD Linux (see the deploy guide's Troubleshooting: `reloc: ABORT`, BootNext not set).
 3. **Scan the capture for problems:**
    - errors: `[ERROR]`, `[FAIL]`, `panic`, `fault`, `exception`, `Synchronous`, `Unhandled Exception in EL3`;
    - warnings: `[WARN]`, `warning`.
@@ -158,7 +161,7 @@ Either form is one ESP transaction: `fsck.vfat -n` first (refuses a dirty FAT), 
 
 For each requested command:
 ```
-serial_send(sbc_name, data="<cmd>", capture_until="slmos>", capture_timeout=<s>)
+serial_send(port_name=<sbc>, data="<cmd>", capture_until="slmos>", capture_timeout=<s>)
 ```
 
 - **Always set `capture_until`** to a literal `slmos>`, not `&gt;`. Without it the call blocks for the whole timeout.
@@ -235,7 +238,7 @@ Either way, report pass/fail with the failure pattern, for example "3/10 failed,
 Checks both NICs after a UEFI-direct boot: eth0 (onboard RJ45, RTL8168) and usb0 (USB Ethernet). For each: DHCP bound, ping, ARP (the reply comes from that NIC's MAC), TCP shell (port 2323), SSH (port 2222) and iperf3 (port 5201). The board-side steps go through labctl serial; the host half is `scripts/tests/jetson-uefi-net-smoke.sh`.
 
 1. Build with `NET_SSHD=ON` (the default build has no SSH daemon and no `adduser`; pass `--no-ssh` to the script otherwise) and boot it (Steps 1-3; the session image keeps the board's default untouched).
-2. `serial_send(sbc_name, data="ifconfig", capture_until="slmos>", capture_timeout=10)` until both interfaces show `flags=UP,DHCP(bound)` (eth0 binds a few seconds after the prompt). Save the reply to a scratchpad file.
+2. `serial_send(port_name=<sbc>, data="ifconfig", capture_until="slmos>", capture_timeout=10)` until both interfaces show `flags=UP,DHCP(bound)` (eth0 binds a few seconds after the prompt). Save the reply to a scratchpad file.
 3. Make a random password for this run, then `adduser root <pw>` (the reply must say `adduser root: ok`) and `iperf3d start`.
 4. `scripts/tests/jetson-uefi-net-smoke.sh --ifconfig <file> --require eth0,usb0 --password <pw>` (set `IPERF3=` if iperf3 is not on PATH). It prints one line per check and `net-smoke: PASS` or `net-smoke: FAIL (<n> checks failed)`. The SSH check logs in with the password and sends `net status` on stdin (SLM-OS's sshd starts its shell for an exec request too, so `ssh host <cmd>` does not run `<cmd>`).
 5. On a failure, `net status` on the serial shell, and report it with the script's output.

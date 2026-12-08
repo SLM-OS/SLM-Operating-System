@@ -178,15 +178,17 @@ Exit status:
 | Exit | Meaning | What to do |
 |---|---|---|
 | 0 | Every check passed; for deploy and `--session` the reboot has started | Compare the printed `esp: EFI/SLMOS/<file> sha256=<16 hex>` with the build, then capture the boot at once |
-| 1 | Anything else: fsck, checksum, SSH, a missing entry. No BootNext was set and no reboot started | Read which step failed. `fsck ... BEFORE the write` or "not a PE image": nothing was written. `fsck ... AFTER the write` or `checksum mismatch`: the ESP is in an unknown state; run `--check`, don't repair it, don't power-cycle into it, stop and ask. SSH or SCP errors: run `--check` and compare with the before record |
+| 1 | Anything else: fsck, checksum, SSH, a missing entry. No BootNext was set and no reboot started | Read which step failed. `fsck ... BEFORE the write`: nothing was written. `fsck ... AFTER the write` or `checksum mismatch`: the ESP is in an unknown state; run `--check`, don't repair it, don't power-cycle into it, stop and ask. SSH or SCP errors: run `--check` and compare with the before record |
 | 2 | Usage error (also a bad `BOOT`, `PREV` or `ESP_WAIT_SECS`) | Fix the command |
 | 3 | `PREV_EXISTS`: an earlier run left `SLMOS.efi.prev`, which may be the board's real original. Nothing written | Stop and ask. If that run was a deliberate keep, rerun with `PREV=replace` or `--clear-prev` first |
 | 4 | `NOTHING_TO_RESTORE` (`--restore` with neither a backup nor a marker) | The deploy never got as far as the backup: compare `--check` with the before record |
 | 5 | `ESP_NOT_PRESENT` ("ESP device not present"): the ESP device node was not there 30 s after SSH answered. Nothing read or written; not a FAT error | Right after SD Linux boots, SSH can answer before udev has probed the NVMe (#1328; the link appeared about 6 s later). Rerun the same command once after 10 s. A second exit 5 means the disk or its partition table is missing: stop and report it |
+| 6 | `NOT_PE`: `jetson-uefi-deploy: NOT_PE: <file> is not a PE image (<reason>); nothing was copied`. The image (or an `.efi` given to `--put`) has no MZ header or no PE signature; refused on the host before any SSH | Fix the build or the path (`build/kernel/slmos.bin` from a Jetson build, not the ELF or a Pi 5 image) |
 
 `make test` runs `scripts/tests/test-jetson-uefi-deploy.sh`, which checks the
 transaction order and the failure paths (dirty FAT before or after, a lost
-write) against stubbed board commands.
+write, a missing ESP node, a non-PE image refused with exit 6) against stubbed
+board commands.
 
 ---
 
