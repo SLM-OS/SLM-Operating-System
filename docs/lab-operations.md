@@ -348,7 +348,9 @@ The skill's `--net-smoke` mode checks both Jetson NICs after a UEFI-direct
 boot (DHCP, ping, ARP, the TCP shell on 2323, SSH on 2222 in a `NET_SSHD=ON`
 build, iperf3), with the board side over labctl serial and the host side in
 `scripts/tests/jetson-uefi-net-smoke.sh` (SKILL.md, "Networking smoke mode").
-Measured on jetson-nano-2 on 2026-12-02: 3 boots, 12/12 checks each. The SSH
+Measured on jetson-nano-2 on 2026-12-02: 3 boots, 12/12 checks each; iperf3
+from a Wi-Fi host gave eth0 185-251 Mbit/s and usb0 15-18 Mbit/s (the gap is
+on the board side, #1318). The SSH
 check waits `SSH_CMD_WAIT` (3 s) after sending `net status` and `SSH_EXIT_WAIT`
 (1 s) after `exit`, so the board answers before the session closes. `make test`
 runs `scripts/tests/test-jetson-uefi-net-smoke.sh` (the host script against a
