@@ -32,10 +32,10 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
 1. **Its own GPU and inference stack, no Linux.** SLM-OS powers the Jetson's
    GPU up from cold and runs Qwen2.5-1.5B's whole forward pass as one GPU
    program: a single command stream of tensor-core GPU kernels, submitted once
-   per token. It loads NVIDIA's signed GPU firmware, but no NVIDIA driver or
+   per token. It loads NVIDIA's signed GPU firmware and uses no NVIDIA driver or
    CUDA runtime. The OS kernel, SMP scheduler, drivers and GGUF and ONNX
    runtimes are its own too: about 285,000 lines written for the project, tests
-   and tooling included, excluding vendored libraries.
+   and tooling included, excluding vendored and generated code.
    Sources: [code size by language](docs/results.md#code-size-and-test-suite),
    [GPU program design](docs/design/slm-gpu-program.md)
 2. **Faster decode than llama.cpp on the same Jetson.** SLM-OS generates
