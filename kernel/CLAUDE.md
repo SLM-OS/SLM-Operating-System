@@ -8,13 +8,9 @@ Notes for working on the C kernel code.
 
 ### struct task Field Ordering
 
-**CRITICAL:** The `context` field in `struct task` MUST remain at offset 0x20. The assembly code in `context.S` has a hardcoded `TASK_CONTEXT_OFFSET = 0x20`.
+The offset of `context` in `struct task` is `TASK_CONTEXT_OFFSET` (0x20 on both architectures), defined once in `kernel/include/task_layout.h`. Both `kernel/arch/arm64/context.S` and `kernel/arch/x86_64/context.S` include that header, and so does `task.h`, where `_Static_assert(offsetof(struct task, context) == TASK_CONTEXT_OFFSET)` fails the build on ARM64 and x86-64 if the struct and the define disagree (#1365 L1). The `CTX_*` offsets inside `struct cpu_context` live in the same header and are pinned the same way.
 
-If you need to add new fields to `struct task`:
-- Add them AFTER the `context` field, not before
-- Or update `TASK_CONTEXT_OFFSET` in `context.S` to match
-
-If the offset is wrong, context switches will corrupt memory and cause crashes (typically instruction abort at address 0x0).
+**When adding a field to `struct task`:** nothing has to be kept in sync by hand. A field after `context` changes nothing. A field before `context` (or a resize of one) moves the offset, and the build stops at the assert; either put the field after `context` or update `TASK_CONTEXT_OFFSET` in `task_layout.h` (it must stay 16-byte aligned, which is asserted too). A wrong offset can no longer reach a context switch.
 
 ---
 
@@ -22,18 +18,18 @@ If the offset is wrong, context switches will corrupt memory and cause crashes (
 
 ### Struct Offsets in Assembly
 
-**Issue:** Hardcoded struct offsets in assembly files (like `context.S`) must match the actual C struct layout. When C structs change — especially due to alignment attributes like `alignas(16)` — the assembly offsets become stale and cause subtle bugs (typically alignment faults jumping to exception vectors).
+**Issue:** Any other hardcoded struct offset in an assembly file must match the C struct layout. When a C struct changes, especially through alignment attributes such as `alignas(16)`, a hand-written offset goes stale and causes subtle bugs (typically corrupted registers, or alignment faults that jump to the exception vectors).
 
 **Example:** Adding `alignas(16)` to a struct member inserts padding, shifting all subsequent field offsets.
 
 **Prevention:**
-- When modifying structs accessed by assembly, update the corresponding `#define` offsets in `.S` files
-- Consider using `offsetof()` in C to generate offsets and pass to assembly
-- Add comments linking assembly offsets to their C struct definitions
+- Follow the `task_layout.h` pattern: put the offsets in a header of `#define`s that both the `.S` file and C include, and pin each value with `_Static_assert(offsetof(...) == ...)` next to the struct
+- Where that is not done yet, update the `.S` offsets with the struct and add a comment linking each offset to its C definition
 
-**Affected files:**
-- `kernel/include/task.h` — defines `struct cpu_context` and `struct task`
-- `kernel/src/context.S` — has `CTX_*` and `TASK_CONTEXT_OFFSET` defines
+**Example of the pattern:**
+- `kernel/include/task_layout.h` — `TASK_CONTEXT_OFFSET` and the `CTX_*` offsets (assembler-safe, `#define`s only)
+- `kernel/include/task.h` — `struct cpu_context`, `struct task` and the `_Static_assert`s
+- `kernel/arch/arm64/context.S`, `kernel/arch/x86_64/context.S` — include `task_layout.h`
 
 ---
 
@@ -757,7 +753,7 @@ existing fixtures keep working.
 
 ## UART Lock
 
-The UART lock (`kernel/src/kprintf.c`) is a cacheable `spin_lock_irqsave` lock on every platform: a real cross-CPU lock once `vmm_init` sets `spinlock_hw_enabled` (barrier only before that, while only CPU 0 runs). Secondary CPUs may print through it; each call holds the lock for its whole line, so output from different CPUs interleaves by line, not by character. It used to be IRQ-disable-only on Pi 5 and Jetson, with a rule that secondaries do not print after boot; that rule went with the NC design (#1193, `docs/adr/0007-cross-cpu-coherency.md`). Fault dumps (`kernel/include/fault_dump.h`: `panic()`, the EL1 fault dump, the x86-64 exception dump, the SLOT_TRACE dumps) are serialized by a separate dump lock; the dumping CPU's own prints skip the UART lock and the dump holds the UART lock for its length when it can get it within 20 ms, so other CPUs' prints wait instead of splitting dump lines. An ordinary print waits only while the dump's holder keeps printing: once the holder has printed nothing for 50 ms (a hung or parked holder) prints go out without the lock. Every dump must call `fault_dump_end()` before it halts or parks, or the lock stays held. The lock is held with IRQs masked, so do not print from paths that must stay short under another IRQs-off lock (the GPU dispatch path, see the root `CLAUDE.md`).
+The UART lock (`kernel/src/kprintf.c`) is a cacheable `spin_lock_irqsave` lock on every platform: a real cross-CPU lock once `vmm_init` sets `spinlock_hw_enabled` (barrier only before that, while only CPU 0 runs). Secondary CPUs may print through it; each call holds the lock for its whole line, so output from different CPUs interleaves by line, not by character. It used to be IRQ-disable-only on Pi 5 and Jetson, with a rule that secondaries do not print after boot; that rule went with the NC design (#1193, `docs/adr/0007-cross-cpu-coherency.md`). Fault dumps (`kernel/include/fault_dump.h`: `panic()`, the EL1 fault dump, the x86-64 exception dump, the SLOT_TRACE dumps) are serialized by a separate dump lock; the dumping CPU's own prints skip the UART lock and the dump holds the UART lock for its length when it can get it within 20 ms, so other CPUs' prints wait instead of splitting dump lines. An ordinary print waits only while the dump's holder keeps printing: once the holder has printed nothing for 50 ms (a hung or parked holder) prints go out without the lock. Every dump must call `fault_dump_end()` before it halts or parks, or the lock stays held. The lock is held with IRQs masked, so do not print from paths that must stay short under another IRQs-off lock (the GPU dispatch path, see the root `CLAUDE.md`). Under the GPU dispatch lock that rule is enforced: `scripts/check-gpu-lock-print.py` (in `make test`) and, with `LOCKDEP=ON` (test kernels), a run-time count of prints made by the lock's holder (`kernel/include/lockdep_gpu_uart.h`, docs/testing.md).
 
 ---
 
