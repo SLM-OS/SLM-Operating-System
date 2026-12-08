@@ -184,16 +184,20 @@ small margin means a near-tie. Manifests as in the inference table.
 | SLM-OS GPU vs llama.cpp CUDA | 49 (margin 0.161) | 82 (0.006) | 19 (0.035) |
 | llama.cpp CPU on the Pi 5 vs llama.cpp CUDA | 55 (0.032) | 111 (0.012) | 19 (0.035) |
 
-| Llama-3.2-1B pair (after #1468) | p1 | p2 | p3 |
+| Llama-3.2-1B pair | p1 | p2 | p3 |
 |---|---|---|---|
 | Ollama vs llama.cpp CUDA | 256/256 | 256/256 | 256/256 |
-| SLM-OS GPU vs llama.cpp CUDA | 249 (margin 0.049) | 65 (0.023) | 26 (0.010) |
+| SLM-OS GPU vs llama.cpp CUDA, after #1486 (prompts tokenized as llama.cpp's) | 249 (margin 0.049) | 25 (0.049) | 244 (0.039) |
+| SLM-OS GPU vs llama.cpp CUDA, after #1468, before #1486 (68-token prompts) | 249 (0.049) | 65 (0.023) | 26 (0.010) |
 
 | SmolLM2-135M pair | p1 |
 |---|---|
 | SLM-OS CPU (Jetson and Pi 5) vs llama.cpp CUDA | 13 (0.162) |
 | llama.cpp CPU on the Pi 5 vs llama.cpp CUDA | 13 (0.162) |
 
+- The SmolLM2 row predates #1486, which also moved SmolLM2 to llama.cpp's
+  `smollm` split; p1 tokenizes the same before and after (host tokenizer
+  corpus), so the row stands. Not re-run on a board.
 - SLM-OS diverges from llama.cpp only at low-margin steps (0.006 to 0.16). On p3
   llama.cpp's own CPU build diverges at the same step with the same margin.
 - On p1 SLM-OS flips at margin 0.161, a step llama.cpp's CPU build passes. So
@@ -201,15 +205,25 @@ small margin means a near-tie. Manifests as in the inference table.
   CPU-to-CUDA distance. This is ordinary numerical difference (SLM-OS keeps
   activations in FP16, [ADR 0004](adr/0004-fp16-activations.md)), not a defect
   shown by this test, but "matches llama.cpp" would be too strong.
-- **Llama-3.2-1B** ([SLM-OS boots 1][m-jsl1], [2][m-jsl2], [3][m-jsl3],
-  [Linux][m-jl32b]): the same counts on all 3 SLM-OS boots, and every
-  divergence is at a low margin (0.010 to 0.049). The inputs are not identical:
-  SLM-OS's tokenizer splits Llama 3 prompts differently from llama.cpp (68
-  tokens for p1 against llama.cpp's 66;
-  [#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)), so this
-  compares outputs for slightly different token sequences. No llama.cpp CPU
-  run was made for Llama, so there is no CPU-to-CUDA baseline for these
-  margins.
+- **Llama-3.2-1B, after #1486** ([SLM-OS][m-tok1486], [Linux][m-jl32b]):
+  SLM-OS now tokenizes the three prompts to llama.cpp's 66 tokens (the same
+  ids: the host tokenizer corpus, `docs/testing.md`; the board's `slm stats`
+  prints `tokens_in=66`), so both sides decode from the same input. Every
+  divergence is at a low margin (0.039 to 0.049); the smallest margin SLM-OS
+  passes before a divergence is 0.008 (p1). The p1 output is byte-identical to
+  the run before the fix; p2 diverges earlier (step 25, was 65) and p3 much
+  later (step 244, was 26). The reference is the same llama-server recording
+  as before (jetson-nano-1, llama.cpp 1579b025, whose tokenizer was always
+  right); SLM-OS ran one boot on jetson-nano-2 (image built at 9268e24a,
+  whose `runtime/` and `kernel/` equal commit 1ffa6c0e of PR #1494), with
+  D1's commands. One boot, not D1's three: the earlier three boots gave the
+  same counts on every boot. No llama.cpp CPU run was made for Llama, so
+  there is no CPU-to-CUDA baseline for these margins.
+- **Llama-3.2-1B, before #1486** ([SLM-OS boots 1][m-jsl1], [2][m-jsl2],
+  [3][m-jsl3]): the same counts on all 3 boots, every divergence at a low
+  margin (0.010 to 0.049), but for slightly different inputs: SLM-OS split
+  Llama 3 prompts with GPT-2's rule (68 tokens for p1 against llama.cpp's 66;
+  [#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)).
 - For Qwen2.5-1.5B (D1), on the board, `slm outcheck 0` (the GPU program against SLM-OS's own CPU path,
   16 steps) passed on all 3 boots, and `slm gpu opcheck 0` (each GPU op against
   its CPU reference), run on boots 2 and 3 only, reported 0 failures on both. `slm gpu golden`
@@ -232,9 +246,9 @@ sha256 `6f85a640…`). Manifests: SLM-OS boots [1][m-jsl1], [2][m-jsl2],
 | | SLM-OS GPU program | llama.cpp CUDA (llama-server) | Ollama 0.40.21 |
 |---|---|---|---|
 | Decode, tok/s, short prompt (p1) | 57.12 [55.40-57.49] (n=18, 3 boots) | 67.52 [67.51-67.53] (n=5) | **67.81** [67.71-67.96] (n=5) |
-| TTFT, short prompt | 96 ms [96-96] (68 tokens) | **41.2 ms** [41.2-45.5] (66 tokens) | 47.0 ms [46.9-47.2] |
-| TTFT, 512-token prompt | 832 ms [831-832] (n=15; 540 tokens, host tokenizer) | **200.7 ms** [200.7-201.2] | 207.9 ms [207.1-238.0] |
-| TTFT, 2048-token prompt | 8174 ms [8164-8177] (n=15; 2280 tokens) | **813.2 ms** [812.8-813.3] | 832.8 ms [830.9-835.3] |
+| TTFT, short prompt | 96 ms [96-96] (68 tokens, before #1486) | **41.2 ms** [41.2-45.5] (66 tokens) | 47.0 ms [46.9-47.2] |
+| TTFT, 512-token prompt | 832 ms [831-832] (n=15; 540 tokens, host tokenizer, before #1486) | **200.7 ms** [200.7-201.2] | 207.9 ms [207.1-238.0] |
+| TTFT, 2048-token prompt | 8174 ms [8164-8177] (n=15; 2280 tokens, before #1486) | **813.2 ms** [812.8-813.3] | 832.8 ms [830.9-835.3] |
 | Decode after the 2048-token prompt | 32.42 [32.42-32.42] | 63.19 [63.18-63.36] | **64.79** [64.62-64.89] |
 | Board input power during decode, short prompt | not measured | 20.8 W (`tegrastats` VDD_IN) | 20.6 W |
 
@@ -255,15 +269,20 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
   decode after that prompt falls to 32.4 tok/s, 43 % below its short-prompt
   speed; llama.cpp loses 6 %. Qwen2.5-1.5B loses 5 % over the same range
   ([#1488](https://github.com/SLM-OS/SLM-Operating-System/issues/1488)).
-- **The prompts are not token-matched.** SLM-OS uses the GPT-2 pre-tokenizer
-  for Llama 3's `llama-bpe`
-  ([#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)): p1 is
-  68 tokens on SLM-OS and 66 on llama.cpp, the 512-token prompt 540 and the
-  2048-token prompt 2280 (p1 and 2280 from the board's `slm stats`, 540 from
-  SLM-OS's tokenizer run on the host:
-  [`host-tokenizer-1486.txt`](evidence/bench-2026-12/jetson-slmos-llama/host-tokenizer-1486.txt)). SLM-OS's long-prompt TTFTs
-  therefore cover 5 % and 11 % more tokens; per token, its 2048-token prefill
-  is still about 9 times slower.
+- **These SLM-OS figures predate the tokenizer fix and were not re-measured.**
+  They were measured with SLM-OS splitting Llama 3's `llama-bpe` with GPT-2's
+  rule ([#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)):
+  p1 was 68 tokens on SLM-OS and 66 on llama.cpp, the 512-token prompt 540 and
+  the 2048-token prompt 2280 (p1 and 2280 from the board's `slm stats`, 540
+  from SLM-OS's tokenizer run on the host:
+  [`host-tokenizer-1486.txt`](evidence/bench-2026-12/jetson-slmos-llama/host-tokenizer-1486.txt)),
+  so its long-prompt TTFTs cover 5 % and 11 % more tokens; per token, its
+  2048-token prefill is still about 9 times slower. Since the fix SLM-OS
+  tokenizes them to 66, 512 and 2048, llama.cpp's counts (66 on the board,
+  [evidence][m-tok1486]; 512 and 2048 from the host tokenizer corpus,
+  `docs/testing.md`); the decode and time-to-first-token rows above
+  stay as measured. Only the greedy agreement was re-measured
+  ([Output agreement](#output-agreement-with-llamacpp)).
 - **Stop at EOS.** On the long prompts SLM-OS and Ollama stop at the
   end-of-turn token (SLM-OS after 147 and 159 tokens, Ollama after 191 and
   161); llama-server runs to 256 (`ignore_eos`). Decode after a long prompt is
@@ -585,6 +604,7 @@ The campaign report's section 12 gives the reason for each.
 [m-jlsmol]: evidence/bench-2026-12/jetson-linux/smol-maxn-jc/manifest.json
 [m-jl32b]: evidence/bench-2026-12/jetson-linux/llama32-1468-maxn-jc/manifest.json
 [m-jsl1]: evidence/bench-2026-12/jetson-slmos-llama/boot1/manifest.json
+[m-tok1486]: evidence/tokenizer-1486/manifest.json
 [m-jsl2]: evidence/bench-2026-12/jetson-slmos-llama/boot2/manifest.json
 [m-jsl3]: evidence/bench-2026-12/jetson-slmos-llama/boot3/manifest.json
 [m-ps]: evidence/bench-2026-12/pi5-slmos/manifest.json

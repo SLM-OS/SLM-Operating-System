@@ -1,0 +1,760 @@
+running 5 tests
+test slm::tokenizer_corpus::corpus_chunks_match_llama_cpp ... chunks: 1064 of 1548 (case, split) pairs match llama.cpp
+
+thread 'slm::tokenizer_corpus::corpus_chunks_match_llama_cpp' (3531758) panicked at src/slm/tokenizer_corpus.rs:168:5:
+484 differ:
+llama3 prompt_llama32_p1: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 prompt_llama32_p1_plain: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 prompt_llama32_p2: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 prompt_llama32_p2_plain: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 prompt_llama32_p3: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 prompt_llama32_p3_plain: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 prompt_llama32_L512: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 prompt_llama32_L512_plain: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 prompt_llama32_L2048: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 prompt_llama32_L2048_plain: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 prompt_p1: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 prompt_p1_plain: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 prompt_p2: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 prompt_p2_plain: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 prompt_p3: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 prompt_p3_plain: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 prompt_L512: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 prompt_L512_plain: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 prompt_L2048: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 prompt_L2048_plain: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 chatml_0: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 llama3chat_0: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 chatml_1: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 llama3chat_1: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 chatml_2: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 llama3chat_2: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 chatml_3: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 llama3chat_3: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 chatml_4: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 llama3chat_4: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 chatml_5: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 llama3chat_5: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 chatml_6: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 llama3chat_6: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 chatml_7: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 llama3chat_7: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 chatml_8: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 llama3chat_8: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 chatml_9: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 llama3chat_9: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 chatml_10: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 llama3chat_10: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 chatml_11: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 llama3chat_11: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 basic_3: chunk 1: got Some("'"), llama.cpp Some("'S")
+llama3 basic_4: chunk 1: got Some(" 2024"), llama.cpp Some(" ")
+llama3 basic_5: chunk 0: got Some("0123456789"), llama.cpp Some("012")
+llama3 basic_7: chunk 3: got Some("."), llama.cpp Some(".\n")
+llama3 basic_8: chunk 1: got Some("+"), llama.cpp Some("+b")
+llama3 basic_9: chunk 3: got Some("."), llama.cpp Some(".com")
+llama3 basic_15: chunk 2: got Some("\t"), llama.cpp Some("\tcol")
+llama3 basic_18: chunk 1: got Some("\r"), llama.cpp Some("\r\n")
+llama3 basic_19: chunk 3: got Some("  \n\n "), llama.cpp Some("  \n\n")
+llama3 basic_23: chunk 0: got Some("9999999999999999999999999999999999999999999999999999999999999999"), llama.cpp Some("999")
+llama3 basic_24: chunk 2: got Some("_"), llama.cpp Some("_start")
+llama3 basic_25: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 contraction_7: chunk 1: got Some("'"), llama.cpp Some("'S")
+llama3 contraction_8: chunk 1: got Some("'"), llama.cpp Some("'T")
+llama3 contraction_9: chunk 1: got Some("'"), llama.cpp Some("'RE")
+llama3 contraction_10: chunk 1: got Some("'"), llama.cpp Some("'Re")
+llama3 contraction_11: chunk 1: got Some("'"), llama.cpp Some("'rE")
+llama3 contraction_12: chunk 1: got Some("'"), llama.cpp Some("'VE")
+llama3 contraction_13: chunk 1: got Some("'"), llama.cpp Some("'M")
+llama3 contraction_14: chunk 1: got Some("'"), llama.cpp Some("'LL")
+llama3 contraction_15: chunk 1: got Some("'"), llama.cpp Some("'Ll")
+llama3 contraction_16: chunk 1: got Some("'"), llama.cpp Some("'lL")
+llama3 contraction_17: chunk 1: got Some("'"), llama.cpp Some("'D")
+llama3 contraction_18: chunk 1: got Some("'"), llama.cpp Some("'x")
+llama3 contraction_20: chunk 1: got Some("'"), llama.cpp Some("'r")
+llama3 contraction_21: chunk 1: got Some("'"), llama.cpp Some("'v")
+llama3 contraction_22: chunk 1: got Some("'"), llama.cpp Some("'l")
+llama3 contractions_0: chunk 9: got Some("'"), llama.cpp Some("'all")
+llama3 contractions_1: chunk 1: got Some("'"), llama.cpp Some("'M")
+llama3 contractions_6: chunk 1: got Some("’"), llama.cpp Some("’n")
+llama3 contractions_7: chunk 1: got Some("'"), llama.cpp Some("'été")
+llama3 contractions_8: chunk 0: got Some("'"), llama.cpp Some("'S")
+llama3 contractions_9: chunk 1: got Some("'"), llama.cpp Some("'\n")
+llama3 digits_sp_1: chunk 1: got Some(" 5"), llama.cpp Some(" ")
+llama3 digits_sp_2: chunk 1: got Some(" 55"), llama.cpp Some(" ")
+llama3 digits_sp_3: chunk 1: got Some(" 555"), llama.cpp Some(" ")
+llama3 digits_4: chunk 0: got Some("3074"), llama.cpp Some("307")
+llama3 digits_sp_4: chunk 1: got Some(" 5555"), llama.cpp Some(" ")
+llama3 digits_5: chunk 0: got Some("30741"), llama.cpp Some("307")
+llama3 digits_sp_5: chunk 1: got Some(" 55555"), llama.cpp Some(" ")
+llama3 digits_6: chunk 0: got Some("307418"), llama.cpp Some("307")
+llama3 digits_sp_6: chunk 1: got Some(" 555555"), llama.cpp Some(" ")
+llama3 digits_7: chunk 0: got Some("3074185"), llama.cpp Some("307")
+llama3 digits_sp_7: chunk 1: got Some(" 5555555"), llama.cpp Some(" ")
+llama3 digits_8: chunk 0: got Some("30741852"), llama.cpp Some("307")
+llama3 digits_sp_8: chunk 1: got Some(" 55555555"), llama.cpp Some(" ")
+llama3 digits_9: chunk 0: got Some("307418529"), llama.cpp Some("307")
+llama3 digits_sp_9: chunk 1: got Some(" 555555555"), llama.cpp Some(" ")
+llama3 digits_10: chunk 0: got Some("3074185296"), llama.cpp Some("307")
+llama3 digits_sp_10: chunk 1: got Some(" 5555555555"), llama.cpp Some(" ")
+llama3 digits_11: chunk 0: got Some("30741852963"), llama.cpp Some("307")
+llama3 digits_sp_11: chunk 1: got Some(" 55555555555"), llama.cpp Some(" ")
+llama3 digits_12: chunk 0: got Some("307418529630"), llama.cpp Some("307")
+llama3 digits_sp_12: chunk 1: got Some(" 555555555555"), llama.cpp Some(" ")
+llama3 numbers_0: chunk 2: got Some("14159"), llama.cpp Some("141")
+llama3 numbers_1: chunk 4: got Some(" 1"), llama.cpp Some(" ")
+llama3 numbers_3: chunk 1: got Some(" 000"), llama.cpp Some(" ")
+llama3 numbers_5: chunk 5: got Some(" 2026"), llama.cpp Some(" ")
+llama3 numbers_6: chunk 6: got Some("-"), llama.cpp Some("-rc")
+llama3 numbers_7: chunk 8: got Some("8080"), llama.cpp Some("808")
+llama3 numbers_8: chunk 1: got Some(" 555"), llama.cpp Some(" ")
+llama3 numbers_9: chunk 1: got Some(" 978"), llama.cpp Some(" ")
+llama3 numbers_10: chunk 0: got Some("٠١٢٣٤٥٦٧٨٩"), llama.cpp Some("٠١٢")
+llama3 numbers_11: chunk 0: got Some("۰۱۲۳۴۵"), llama.cpp Some("۰۱۲")
+llama3 numbers_12: chunk 0: got Some("०१२३४५६७८९"), llama.cpp Some("०१२")
+llama3 numbers_13: chunk 0: got Some("０１２３４５６７８９"), llama.cpp Some("０１２")
+llama3 numbers_15: chunk 1: got Some(" ¼"), llama.cpp Some(" ")
+llama3 numbers_16: chunk 1: got Some(" Ⅱ"), llama.cpp Some(" ")
+llama3 numbers_19: chunk 1: got Some("1234"), llama.cpp Some("123")
+llama3 numbers_20: chunk 0: got Some("12345678901234567890"), llama.cpp Some("123")
+llama3 numbers_27: chunk 7: got Some("4444"), llama.cpp Some("444")
+llama3 ws_0_1: chunk 1: got Some(" 1"), llama.cpp Some(" ")
+llama3 ws_1_1: chunk 2: got Some(" 1"), llama.cpp Some(" ")
+llama3 ws_2_1: chunk 2: got Some(" 1"), llama.cpp Some(" ")
+llama3 ws_3_0: chunk 1: got Some("\t"), llama.cpp Some("\tx")
+llama3 ws_3_4: chunk 1: got Some("\t"), llama.cpp Some("\té")
+llama3 ws_3_5: chunk 1: got Some("\t"), llama.cpp Some("\t中")
+llama3 ws_4_0: chunk 2: got Some("\t"), llama.cpp Some("\tx")
+llama3 ws_4_4: chunk 2: got Some("\t"), llama.cpp Some("\té")
+llama3 ws_4_5: chunk 2: got Some("\t"), llama.cpp Some("\t中")
+llama3 ws_6_0: chunk 1: got Some("\n"), llama.cpp Some("\n\n")
+llama3 ws_6_1: chunk 1: got Some("\n"), llama.cpp Some("\n\n")
+llama3 ws_6_2: chunk 1: got Some("\n"), llama.cpp Some("\n\n")
+llama3 ws_6_4: chunk 1: got Some("\n"), llama.cpp Some("\n\n")
+llama3 ws_6_5: chunk 1: got Some("\n"), llama.cpp Some("\n\n")
+llama3 ws_7_0: chunk 1: got Some("\r"), llama.cpp Some("\r\n")
+llama3 ws_7_1: chunk 1: got Some("\r"), llama.cpp Some("\r\n")
+llama3 ws_7_2: chunk 1: got Some("\r"), llama.cpp Some("\r\n")
+llama3 ws_7_4: chunk 1: got Some("\r"), llama.cpp Some("\r\n")
+llama3 ws_7_5: chunk 1: got Some("\r"), llama.cpp Some("\r\n")
+llama3 ws_8_0: chunk 1: got Some(" "), llama.cpp Some(" \n")
+llama3 ws_8_1: chunk 1: got Some(" "), llama.cpp Some(" \n")
+llama3 ws_8_2: chunk 1: got Some(" "), llama.cpp Some(" \n")
+llama3 ws_8_4: chunk 1: got Some(" "), llama.cpp Some(" \n")
+llama3 ws_8_5: chunk 1: got Some(" "), llama.cpp Some(" \n")
+llama3 ws_9_1: chunk 2: got Some(" 1"), llama.cpp Some(" ")
+llama3 ws_9_3: chunk 1: got Some("\n "), llama.cpp Some("\n")
+llama3 ws_10_1: chunk 2: got Some(" 1"), llama.cpp Some(" ")
+llama3 ws_11_0: chunk 1: got Some("\n\n"), llama.cpp Some("\n\n\n")
+llama3 ws_11_1: chunk 1: got Some("\n\n"), llama.cpp Some("\n\n\n")
+llama3 ws_11_2: chunk 1: got Some("\n\n"), llama.cpp Some("\n\n\n")
+llama3 ws_11_4: chunk 1: got Some("\n\n"), llama.cpp Some("\n\n\n")
+llama3 ws_11_5: chunk 1: got Some("\n\n"), llama.cpp Some("\n\n\n")
+llama3 ws_13_0: chunk 1: got Some("\u{a0}"), llama.cpp Some("\u{a0}x")
+llama3 ws_13_4: chunk 1: got Some("\u{a0}"), llama.cpp Some("\u{a0}é")
+llama3 ws_13_5: chunk 1: got Some("\u{a0}"), llama.cpp Some("\u{a0}中")
+llama3 ws_14_0: chunk 1: got Some("\u{3000}"), llama.cpp Some("\u{3000}x")
+llama3 ws_14_4: chunk 1: got Some("\u{3000}"), llama.cpp Some("\u{3000}é")
+llama3 ws_14_5: chunk 1: got Some("\u{3000}"), llama.cpp Some("\u{3000}中")
+llama3 ws_15_0: chunk 1: got Some("  \n "), llama.cpp Some("  \n")
+llama3 ws_15_1: chunk 1: got Some("  \n "), llama.cpp Some("  \n")
+llama3 ws_15_2: chunk 1: got Some("  \n "), llama.cpp Some("  \n")
+llama3 ws_15_3: chunk 1: got Some("  \n  "), llama.cpp Some("  \n")
+llama3 ws_15_4: chunk 1: got Some("  \n "), llama.cpp Some("  \n")
+llama3 ws_15_5: chunk 1: got Some("  \n "), llama.cpp Some("  \n")
+llama3 unicode_ws_0: chunk 0: got Some("\u{a0}"), llama.cpp Some("\u{a0}x")
+llama3 unicode_ws_1: chunk 1: got Some("\u{a0}"), llama.cpp Some("\u{a0}b")
+llama3 unicode_ws_3: chunk 1: got Some("\u{2028}"), llama.cpp Some("\u{2028}b")
+llama3 unicode_ws_4: chunk 1: got Some("\u{202f}"), llama.cpp Some("\u{202f}y")
+llama3 unicode_ws_5: chunk 0: got Some("\u{1680}"), llama.cpp Some("\u{1680}a")
+llama3 unicode_ws_6: chunk 1: got Some("\u{85}"), llama.cpp Some("\u{85}b")
+llama3 unicode_ws_7: chunk 1: got Some("\u{b}"), llama.cpp Some("\u{b}b")
+llama3 unicode_ws_8: chunk 1: got Some("\u{200b}"), llama.cpp Some("\u{200b}b")
+llama3 unicode_ws_9: chunk 0: got Some("\u{feff}"), llama.cpp Some("\u{feff}hello")
+llama3 unicode_ws_10: chunk 1: got Some("\u{180e}"), llama.cpp Some("\u{180e}b")
+llama3 unicode_ws_11: chunk 1: got Some("\u{3000}"), llama.cpp Some("\u{3000}x")
+llama3 unicode_ws_13: chunk 0: got Some("\t \t"), llama.cpp Some("\t \t\n")
+llama3 code_0: chunk 2: got Some("("), llama.cpp Some("(x")
+llama3 code_1: chunk 5: got Some(" 0"), llama.cpp Some(" ")
+llama3 code_2: chunk 3: got Some(" {"), llama.cpp Some(" {\n")
+llama3 code_3: chunk 6: got Some(" 2"), llama.cpp Some(" ")
+llama3 code_4: chunk 0: got Some("<"), llama.cpp Some("<div")
+llama3 code_5: chunk 9: got Some(" 21"), llama.cpp Some(" ")
+llama3 code_7: chunk 3: got Some("."), llama.cpp Some(".compile")
+llama3 code_8: chunk 3: got Some("\\"), llama.cpp Some("\\n")
+llama3 code_9: chunk 2: got Some("\n       "), llama.cpp Some("\n")
+llama3 code_11: chunk 0: got Some("#"), llama.cpp Some("#include")
+llama3 code_13: chunk 0: got Some("@"), llama.cpp Some("@decorator")
+llama3 code_14: chunk 8: got Some(" */"), llama.cpp Some(" */\n")
+llama3 code_15: chunk 7: got Some("80000000"), llama.cpp Some("800")
+llama3 code_17: chunk 1: got Some("("), llama.cpp Some("(x")
+llama3 code_18: chunk 5: got Some(":"), llama.cpp Some(":\n")
+llama3 code_19: chunk 4: got Some("/"), llama.cpp Some("/f")
+llama3 unicode_5: chunk 1: got Some("\u{94d}"), llama.cpp Some("\u{94d}त")
+llama3 unicode_6: chunk 1: got Some("，"), llama.cpp Some("，世界")
+llama3 unicode_7: chunk 1: got Some("、"), llama.cpp Some("、カタカナ漢字")
+llama3 unicode_10: chunk 3: got Some("\u{3000}"), llama.cpp Some("\u{3000}d")
+llama3 unicode_11: chunk 8: got Some("，"), llama.cpp Some("，score")
+llama3 unicode_15: chunk 0: got Some("தமிழ"), llama.cpp Some("தம")
+llama3 unicode_16: chunk 0: got Some("ব\u{9be}ংল\u{9be}"), llama.cpp Some("ব")
+llama3 unicode_17: chunk 0: got Some("ગ\u{ac1}જરાતી"), llama.cpp Some("ગ")
+llama3 unicode_18: chunk 1: got Some("\u{ccd}"), llama.cpp Some("\u{ccd}ನಡ")
+llama3 unicode_19: chunk 0: got Some("മലയ\u{d3e}ളം"), llama.cpp Some("മലയ")
+llama3 unicode_20: chunk 0: got Some("ස\u{dd2}ංහල"), llama.cpp Some("ස")
+llama3 unicode_22: chunk 1: got Some("\u{17d2}"), llama.cpp Some("\u{17d2}ម")
+llama3 unicode_23: chunk 0: got Some("မြန"), llama.cpp Some("မ")
+llama3 unicode_32: chunk 0: got Some("«"), llama.cpp Some("«quoted")
+llama3 unicode_33: chunk 0: got Some("—"), llama.cpp Some("—dash")
+llama3 unicode_34: chunk 1: got Some("\u{301}"), llama.cpp Some("\u{301}e")
+llama3 unicode_36: chunk 1: got Some("\u{94d}"), llama.cpp Some("\u{94d}ष")
+llama3 unicode_37: chunk 3: got Some("\u{362}"), llama.cpp Some("\u{362}l")
+llama3 unicode_41: chunk 1: got Some("\u{200d}"), llama.cpp Some("\u{200d}b")
+llama3 emoji_8: chunk 1: got Some("😀"), llama.cpp Some("😀text")
+llama3 random_0: chunk 2: got Some("\u{a0}"), llama.cpp Some("\u{a0}rea")
+llama3 random_1: chunk 0: got Some("\u{200d}"), llama.cpp Some("\u{200d}éZ")
+llama3 random_2: chunk 0: got Some("303123456"), llama.cpp Some("303")
+llama3 random_3: chunk 2: got Some("123456"), llama.cpp Some("123")
+llama3 random_5: chunk 4: got Some("\t"), llama.cpp Some("\tt")
+llama3 random_6: chunk 3: got Some(","), llama.cpp Some(",\n\n")
+llama3 random_7: chunk 0: got Some("\\"), llama.cpp Some("\\中")
+llama3 random_8: chunk 1: got Some("\\"), llama.cpp Some("\\\n\n")
+llama3 random_9: chunk 3: got Some("123456"), llama.cpp Some("123")
+llama3 random_10: chunk 3: got Some("123456"), llama.cpp Some("123")
+llama3 random_11: chunk 0: got Some(","), llama.cpp Some(",a")
+llama3 random_12: chunk 8: got Some("\\|'"), llama.cpp Some("\\|'\n")
+llama3 random_16: chunk 11: got Some("\u{301}"), llama.cpp Some("\u{301}\n\n")
+llama3 random_17: chunk 0: got Some("\n\n"), llama.cpp Some("\n\n\n")
+llama3 random_19: chunk 6: got Some("\t"), llama.cpp Some("\tZ")
+llama3 random_20: chunk 2: got Some("\\"), llama.cpp Some("\\é")
+llama3 random_21: chunk 4: got Some("/"), llama.cpp Some("/a")
+llama3 random_22: chunk 1: got Some("!"), llama.cpp Some("!中")
+llama3 random_23: chunk 1: got Some("123456"), llama.cpp Some("123")
+llama3 random_24: chunk 3: got Some("\u{301}"), llama.cpp Some("\u{301}t")
+llama3 random_25: chunk 1: got Some("\r "), llama.cpp Some("\r \r")
+llama3 random_26: chunk 0: got Some("\r\n"), llama.cpp Some("\r\n\n")
+llama3 random_27: chunk 3: got Some("\t"), llama.cpp Some("\tt")
+llama3 random_28: chunk 4: got Some("\n"), llama.cpp Some("\n\n")
+llama3 random_29: chunk 0: got Some("  "), llama.cpp Some("  \n")
+llama3 random_30: chunk 0: got Some("\""), llama.cpp Some("\"ß")
+llama3 random_32: chunk 2: got Some("123456123456"), llama.cpp Some("123")
+llama3 random_36: chunk 2: got Some("\u{200d}\\?"), llama.cpp Some("\u{200d}\\?\n")
+llama3 random_38: chunk 1: got Some("\t"), llama.cpp Some("\tt")
+llama3 random_39: chunk 6: got Some(" \u{378}"), llama.cpp Some(" \u{378}\n\n")
+llama3 random_40: chunk 4: got Some("123456"), llama.cpp Some("123")
+llama3 random_41: chunk 0: got Some("\n"), llama.cpp Some("\n\n")
+llama3 random_44: chunk 1: got Some("\n"), llama.cpp Some("\n\n")
+llama3 random_49: chunk 0: got Some("_"), llama.cpp Some("_a")
+llama3 random_50: chunk 7: got Some(" 1"), llama.cpp Some(" ")
+llama3 random_52: chunk 0: got Some("\n"), llama.cpp Some("\n\n")
+llama3 random_53: chunk 4: got Some("\u{200d}"), llama.cpp Some("\u{200d}\r\r")
+llama3 random_54: chunk 1: got Some("123456"), llama.cpp Some("123")
+llama3 random_55: chunk 2: got Some(">👍🏽"), llama.cpp Some(">👍🏽\r")
+llama3 random_57: chunk 1: got Some("\""), llama.cpp Some("\"s")
+llama3 random_58: chunk 1: got Some("-"), llama.cpp Some("-ll")
+llama3 random_59: chunk 1: got Some("123456"), llama.cpp Some("123")
+llama3 random_60: chunk 1: got Some("\u{3000}"), llama.cpp Some("\u{3000}ll")
+llama3 random_61: chunk 0: got Some("\u{200d}"), llama.cpp Some("\u{200d}re中")
+llama3 random_62: chunk 0: got Some("123456"), llama.cpp Some("123")
+llama3 random_63: chunk 2: got Some("'/"), llama.cpp Some("'/\n\n\n")
+llama3 random_64: chunk 1: got Some("123456"), llama.cpp Some("123")
+llama3 random_65: chunk 2: got Some("\n"), llama.cpp Some("\n\r")
+llama3 random_66: chunk 7: got Some("?"), llama.cpp Some("?\n")
+llama3 random_67: chunk 1: got Some("\""), llama.cpp Some("\"é")
+llama3 random_68: chunk 1: got Some("'"), llama.cpp Some("'é")
+llama3 random_69: chunk 2: got Some(" 0"), llama.cpp Some(" ")
+llama3 random_70: chunk 5: got Some("?"), llama.cpp Some("?\n")
+llama3 random_71: chunk 0: got Some("\t"), llama.cpp Some("\tß")
+llama3 random_73: chunk 5: got Some("\u{a0}"), llama.cpp Some("\u{a0}ß")
+llama3 random_74: chunk 2: got Some("3123456"), llama.cpp Some("312")
+llama3 random_75: chunk 4: got Some("123456"), llama.cpp Some("123")
+llama3 random_76: chunk 6: got Some(" "), llama.cpp Some(" \n")
+llama3 random_78: chunk 3: got Some("0123456"), llama.cpp Some("012")
+llama3 random_79: chunk 0: got Some("\u{200d}"), llama.cpp Some("\u{200d}s")
+llama3 random_80: chunk 2: got Some("\\"), llama.cpp Some("\\t")
+llama3 random_81: chunk 3: got Some(">"), llama.cpp Some(">Ztsll")
+llama3 random_82: chunk 4: got Some("\\"), llama.cpp Some("\\\n")
+llama3 random_83: chunk 3: got Some(",\u{301}"), llama.cpp Some(",\u{301}\n\n\n")
+llama3 random_84: chunk 5: got Some("123456"), llama.cpp Some("123")
+llama3 random_85: chunk 9: got Some(" !"), llama.cpp Some(" !\r")
+llama3 random_86: chunk 2: got Some(" 123456"), llama.cpp Some(" ")
+llama3 random_87: chunk 4: got Some("-"), llama.cpp Some("-re")
+llama3 random_88: chunk 4: got Some("\\"), llama.cpp Some("\\ll")
+llama3 random_90: chunk 0: got Some("\\"), llama.cpp Some("\\\r")
+llama3 random_91: chunk 1: got Some("\u{a0}"), llama.cpp Some("\u{a0}re")
+llama3 random_92: chunk 5: got Some("'>"), llama.cpp Some("'>\n")
+llama3 random_93: chunk 1: got Some("👍🏽."), llama.cpp Some("👍🏽.\n\n")
+llama3 random_94: chunk 0: got Some("|"), llama.cpp Some("|ß")
+llama3 random_95: chunk 4: got Some("<"), llama.cpp Some("<中")
+llama3 random_97: chunk 3: got Some("\u{301}"), llama.cpp Some("\u{301}\n")
+llama3 random_99: chunk 7: got Some("\""), llama.cpp Some("\"中")
+llama3 random_100: chunk 4: got Some(" 3"), llama.cpp Some(" ")
+llama3 random_101: chunk 1: got Some("'"), llama.cpp Some("'\n\n")
+llama3 random_102: chunk 2: got Some("|"), llama.cpp Some("|ß")
+llama3 random_103: chunk 2: got Some("1234560"), llama.cpp Some("123")
+llama3 random_104: chunk 0: got Some("\u{301}\u{301}"), llama.cpp Some("\u{301}\u{301}\r")
+llama3 random_105: chunk 0: got Some(","), llama.cpp Some(",Z")
+llama3 random_106: chunk 0: got Some(" \r\u{3000}"), llama.cpp Some(" \r")
+llama3 random_107: chunk 1: got Some("😀"), llama.cpp Some("😀ll")
+llama3 random_108: chunk 1: got Some(" 2"), llama.cpp Some(" ")
+llama3 random_110: chunk 0: got Some("!"), llama.cpp Some("!s")
+llama3 random_111: chunk 0: got Some(" 0"), llama.cpp Some(" ")
+llama3 random_113: chunk 0: got Some(">."), llama.cpp Some(">.\n")
+llama3 random_114: chunk 0: got Some("123456"), llama.cpp Some("123")
+llama3 random_116: chunk 0: got Some("!"), llama.cpp Some("!éß")
+llama3 random_117: chunk 2: got Some("<"), llama.cpp Some("<é")
+llama3 random_118: chunk 0: got Some("<"), llama.cpp Some("<Z")
+llama3 random_120: chunk 2: got Some("\u{200d}"), llama.cpp Some("\u{200d}中s")
+llama3 random_121: chunk 0: got Some("'"), llama.cpp Some("'\n\n")
+llama3 random_124: chunk 0: got Some("123456٣"), llama.cpp Some("123")
+llama3 random_125: chunk 0: got Some("|"), llama.cpp Some("|té")
+llama3 random_126: chunk 2: got Some(" ٣"), llama.cpp Some(" ")
+llama3 random_127: chunk 0: got Some("\\"), llama.cpp Some("\\中sß")
+llama3 random_128: chunk 4: got Some("\u{200d}"), llama.cpp Some("\u{200d}\n")
+llama3 random_130: chunk 4: got Some("😀"), llama.cpp Some("😀t")
+llama3 random_131: chunk 1: got Some("123456"), llama.cpp Some("123")
+llama3 random_132: chunk 0: got Some(">"), llama.cpp Some(">\n\n\n")
+llama3 random_133: chunk 3: got Some(" 😀"), llama.cpp Some(" 😀\n")
+llama3 random_134: chunk 0: got Some("123456"), llama.cpp Some("123")
+llama3 random_135: chunk 0: got Some("\n"), llama.cpp Some("\n\n")
+llama3 random_136: chunk 0: got Some("123456"), llama.cpp Some("123")
+llama3 random_137: chunk 4: got Some("|"), llama.cpp Some("|tre")
+llama3 random_139: chunk 5: got Some("\u{200d}"), llama.cpp Some("\u{200d}Za")
+llama3 random_140: chunk 3: got Some("\u{301}"), llama.cpp Some("\u{301}llZ")
+llama3 random_141: chunk 8: got Some("|"), llama.cpp Some("|ß")
+llama3 random_142: chunk 4: got Some("!"), llama.cpp Some("!ß")
+llama3 random_143: chunk 1: got Some("123456123456"), llama.cpp Some("123")
+llama3 random_144: chunk 5: got Some("\u{301}?\\"), llama.cpp Some("\u{301}?\\\n\n")
+llama3 random_145: chunk 1: got Some("123456"), llama.cpp Some("123")
+llama3 random_146: chunk 0: got Some(","), llama.cpp Some(",s")
+llama3 random_147: chunk 1: got Some("\"👍🏽"), llama.cpp Some("\"👍🏽\n\n")
+llama3 random_149: chunk 0: got Some("-"), llama.cpp Some("-\n")
+llama3 random_150: chunk 0: got Some("\u{378}"), llama.cpp Some("\u{378}\r")
+llama3 random_153: chunk 3: got Some("\u{301}"), llama.cpp Some("\u{301}llZ")
+llama3 random_155: chunk 0: got Some("2123456"), llama.cpp Some("212")
+llama3 random_156: chunk 2: got Some("-"), llama.cpp Some("-re")
+llama3 random_157: chunk 1: got Some(" "), llama.cpp Some(" \r")
+llama3 random_158: chunk 6: got Some("\u{a0}"), llama.cpp Some("\u{a0}ßt")
+smollm prompt_llama32_L512: chunk 70: got Some(" 2026"), llama.cpp Some(" ")
+smollm prompt_llama32_L512_plain: chunk 70: got Some(" 2026"), llama.cpp Some(" ")
+smollm prompt_llama32_L2048: chunk 70: got Some(" 2026"), llama.cpp Some(" ")
+smollm prompt_llama32_L2048_plain: chunk 70: got Some(" 2026"), llama.cpp Some(" ")
+smollm prompt_L512: chunk 46: got Some(" 2026"), llama.cpp Some(" ")
+smollm prompt_L512_plain: chunk 46: got Some(" 2026"), llama.cpp Some(" ")
+smollm prompt_L2048: chunk 46: got Some(" 2026"), llama.cpp Some(" ")
+smollm prompt_L2048_plain: chunk 46: got Some(" 2026"), llama.cpp Some(" ")
+smollm chatml_1: chunk 27: got Some(" 2"), llama.cpp Some(" ")
+smollm llama3chat_1: chunk 51: got Some(" 2"), llama.cpp Some(" ")
+smollm chatml_10: chunk 7: got Some("1234567"), llama.cpp Some("1")
+smollm llama3chat_10: chunk 21: got Some("\n"), llama.cpp Some("\n\n")
+smollm basic_4: chunk 1: got Some(" 2024"), llama.cpp Some(" ")
+smollm basic_5: chunk 0: got Some("0123456789"), llama.cpp Some("0")
+smollm basic_23: chunk 0: got Some("9999999999999999999999999999999999999999999999999999999999999999"), llama.cpp Some("9")
+smollm contractions_10: chunk 3: got Some("99"), llama.cpp Some("9")
+smollm digits_sp_1: chunk 1: got Some(" 5"), llama.cpp Some(" ")
+smollm digits_2: chunk 0: got Some("30"), llama.cpp Some("3")
+smollm digits_sp_2: chunk 1: got Some(" 55"), llama.cpp Some(" ")
+smollm digits_3: chunk 0: got Some("307"), llama.cpp Some("3")
+smollm digits_sp_3: chunk 1: got Some(" 555"), llama.cpp Some(" ")
+smollm digits_4: chunk 0: got Some("3074"), llama.cpp Some("3")
+smollm digits_sp_4: chunk 1: got Some(" 5555"), llama.cpp Some(" ")
+smollm digits_5: chunk 0: got Some("30741"), llama.cpp Some("3")
+smollm digits_sp_5: chunk 1: got Some(" 55555"), llama.cpp Some(" ")
+smollm digits_6: chunk 0: got Some("307418"), llama.cpp Some("3")
+smollm digits_sp_6: chunk 1: got Some(" 555555"), llama.cpp Some(" ")
+smollm digits_7: chunk 0: got Some("3074185"), llama.cpp Some("3")
+smollm digits_sp_7: chunk 1: got Some(" 5555555"), llama.cpp Some(" ")
+smollm digits_8: chunk 0: got Some("30741852"), llama.cpp Some("3")
+smollm digits_sp_8: chunk 1: got Some(" 55555555"), llama.cpp Some(" ")
+smollm digits_9: chunk 0: got Some("307418529"), llama.cpp Some("3")
+smollm digits_sp_9: chunk 1: got Some(" 555555555"), llama.cpp Some(" ")
+smollm digits_10: chunk 0: got Some("3074185296"), llama.cpp Some("3")
+smollm digits_sp_10: chunk 1: got Some(" 5555555555"), llama.cpp Some(" ")
+smollm digits_11: chunk 0: got Some("30741852963"), llama.cpp Some("3")
+smollm digits_sp_11: chunk 1: got Some(" 55555555555"), llama.cpp Some(" ")
+smollm digits_12: chunk 0: got Some("307418529630"), llama.cpp Some("3")
+smollm digits_sp_12: chunk 1: got Some(" 555555555555"), llama.cpp Some(" ")
+smollm numbers_0: chunk 2: got Some("14159"), llama.cpp Some("1")
+smollm numbers_1: chunk 1: got Some("42"), llama.cpp Some("4")
+smollm numbers_2: chunk 2: got Some("234"), llama.cpp Some("2")
+smollm numbers_3: chunk 1: got Some(" 000"), llama.cpp Some(" ")
+smollm numbers_4: chunk 3: got Some("000"), llama.cpp Some("0")
+smollm numbers_5: chunk 0: got Some("12"), llama.cpp Some("1")
+smollm numbers_7: chunk 0: got Some("192"), llama.cpp Some("1")
+smollm numbers_8: chunk 1: got Some(" 555"), llama.cpp Some(" ")
+smollm numbers_9: chunk 1: got Some(" 978"), llama.cpp Some(" ")
+smollm numbers_10: chunk 0: got Some("٠١٢٣٤٥٦٧٨٩"), llama.cpp Some("٠")
+smollm numbers_11: chunk 0: got Some("۰۱۲۳۴۵"), llama.cpp Some("۰")
+smollm numbers_12: chunk 0: got Some("०१२३४५६७८९"), llama.cpp Some("०")
+smollm numbers_13: chunk 0: got Some("０１２３４５６７８９"), llama.cpp Some("０")
+smollm numbers_14: chunk 0: got Some("¹²³"), llama.cpp Some("¹")
+smollm numbers_15: chunk 1: got Some(" ¼"), llama.cpp Some(" ")
+smollm numbers_16: chunk 1: got Some(" Ⅱ"), llama.cpp Some(" ")
+smollm numbers_17: chunk 0: got Some("①②③"), llama.cpp Some("①")
+smollm numbers_19: chunk 1: got Some("1234"), llama.cpp Some("1")
+smollm numbers_20: chunk 0: got Some("12345678901234567890"), llama.cpp Some("1")
+smollm numbers_21: chunk 0: got Some("007"), llama.cpp Some("0")
+smollm numbers_24: chunk 0: got Some("100"), llama.cpp Some("1")
+smollm numbers_25: chunk 0: got Some("50"), llama.cpp Some("5")
+smollm numbers_26: chunk 4: got Some("12"), llama.cpp Some("1")
+smollm numbers_27: chunk 3: got Some("22"), llama.cpp Some("2")
+smollm ws_0_1: chunk 1: got Some(" 1"), llama.cpp Some(" ")
+smollm ws_1_1: chunk 1: got Some(" "), llama.cpp Some("  ")
+smollm ws_2_1: chunk 1: got Some("  "), llama.cpp Some("   ")
+smollm ws_4_1: chunk 1: got Some("\t"), llama.cpp Some("\t\t")
+smollm ws_6_1: chunk 1: got Some("\n"), llama.cpp Some("\n\n")
+smollm ws_7_1: chunk 1: got Some("\r"), llama.cpp Some("\r\n")
+smollm ws_8_1: chunk 1: got Some(" "), llama.cpp Some(" \n")
+smollm ws_9_1: chunk 1: got Some("\n"), llama.cpp Some("\n ")
+smollm ws_10_1: chunk 1: got Some(" \t"), llama.cpp Some(" \t ")
+smollm ws_11_1: chunk 1: got Some("\n\n"), llama.cpp Some("\n\n\n")
+smollm ws_15_1: chunk 1: got Some("  \n "), llama.cpp Some("  \n  ")
+smollm code_0: chunk 9: got Some(" 2"), llama.cpp Some(" ")
+smollm code_1: chunk 5: got Some(" 0"), llama.cpp Some(" ")
+smollm code_2: chunk 11: got Some("32"), llama.cpp Some("3")
+smollm code_3: chunk 6: got Some(" 2"), llama.cpp Some(" ")
+smollm code_5: chunk 9: got Some(" 21"), llama.cpp Some(" ")
+smollm code_15: chunk 7: got Some("80000000"), llama.cpp Some("8")
+smollm unicode_5: chunk 2: got Some("त\u{947}"), llama.cpp Some("त")
+smollm unicode_11: chunk 13: got Some("95"), llama.cpp Some("9")
+smollm unicode_15: chunk 0: got Some("தமிழ"), llama.cpp Some("தம")
+smollm unicode_16: chunk 0: got Some("ব\u{9be}ংল\u{9be}"), llama.cpp Some("ব")
+smollm unicode_17: chunk 0: got Some("ગ\u{ac1}જરાતી"), llama.cpp Some("ગ")
+smollm unicode_19: chunk 0: got Some("മലയ\u{d3e}ളം"), llama.cpp Some("മലയ")
+smollm unicode_20: chunk 0: got Some("ස\u{dd2}ංහල"), llama.cpp Some("ස")
+smollm unicode_22: chunk 2: got Some("មែរ"), llama.cpp Some("ម")
+smollm unicode_23: chunk 0: got Some("မြန"), llama.cpp Some("မ")
+smollm emoji_13: chunk 0: got Some("𝟘𝟙𝟚"), llama.cpp Some("𝟘")
+smollm random_0: chunk 5: got Some("\n"), llama.cpp Some("\n\n")
+smollm random_1: chunk 9: got Some("\n\n\t"), llama.cpp Some("\n\n\t ")
+smollm random_2: chunk 0: got Some("303123456"), llama.cpp Some("3")
+smollm random_3: chunk 2: got Some("123456"), llama.cpp Some("1")
+smollm random_5: chunk 9: got Some(" ٣"), llama.cpp Some(" ")
+smollm random_9: chunk 3: got Some("123456"), llama.cpp Some("1")
+smollm random_10: chunk 3: got Some("123456"), llama.cpp Some("1")
+smollm random_17: chunk 0: got Some("\n\n"), llama.cpp Some("\n\n\n")
+smollm random_22: chunk 5: got Some("123456"), llama.cpp Some("1")
+smollm random_23: chunk 1: got Some("123456"), llama.cpp Some("1")
+smollm random_24: chunk 14: got Some("\n\n\n"), llama.cpp Some("\n\n\n\n")
+smollm random_26: chunk 0: got Some("\r\n"), llama.cpp Some("\r\n\n")
+smollm random_27: chunk 5: got Some("30"), llama.cpp Some("3")
+smollm random_32: chunk 2: got Some("123456123456"), llama.cpp Some("1")
+smollm random_40: chunk 1: got Some("0٣"), llama.cpp Some("0")
+smollm random_41: chunk 0: got Some("\n"), llama.cpp Some("\n\n")
+smollm random_47: chunk 7: got Some("03"), llama.cpp Some("0")
+smollm random_50: chunk 7: got Some(" 1"), llama.cpp Some(" ")
+smollm random_52: chunk 6: got Some("2٣"), llama.cpp Some("2")
+smollm random_54: chunk 1: got Some("123456"), llama.cpp Some("1")
+smollm random_55: chunk 4: got Some("123456"), llama.cpp Some("1")
+smollm random_59: chunk 1: got Some("123456"), llama.cpp Some("1")
+smollm random_61: chunk 6: got Some("11"), llama.cpp Some("1")
+smollm random_62: chunk 0: got Some("123456"), llama.cpp Some("1")
+smollm random_64: chunk 1: got Some("123456"), llama.cpp Some("1")
+smollm random_69: chunk 2: got Some(" 0"), llama.cpp Some(" ")
+smollm random_71: chunk 9: got Some("\n"), llama.cpp Some("\n\n")
+smollm random_74: chunk 2: got Some("3123456"), llama.cpp Some("3")
+smollm random_75: chunk 4: got Some("123456"), llama.cpp Some("1")
+smollm random_78: chunk 3: got Some("0123456"), llama.cpp Some("0")
+smollm random_80: chunk 6: got Some("23"), llama.cpp Some("2")
+smollm random_82: chunk 3: got Some("٣1"), llama.cpp Some("٣")
+smollm random_84: chunk 5: got Some("123456"), llama.cpp Some("1")
+smollm random_85: chunk 12: got Some("1234562"), llama.cpp Some("1")
+smollm random_86: chunk 1: got Some(" "), llama.cpp Some("  ")
+smollm random_87: chunk 6: got Some("٣٣"), llama.cpp Some("٣")
+smollm random_92: chunk 2: got Some("10"), llama.cpp Some("1")
+smollm random_94: chunk 16: got Some("123456"), llama.cpp Some("1")
+smollm random_95: chunk 9: got Some("1234563"), llama.cpp Some("1")
+smollm random_97: chunk 7: got Some("123456123456"), llama.cpp Some("1")
+smollm random_100: chunk 3: got Some(" "), llama.cpp Some("  ")
+smollm random_103: chunk 2: got Some("1234560"), llama.cpp Some("1")
+smollm random_104: chunk 3: got Some("1234560"), llama.cpp Some("1")
+smollm random_108: chunk 1: got Some(" 2"), llama.cpp Some(" ")
+smollm random_111: chunk 0: got Some(" 0"), llama.cpp Some(" ")
+smollm random_114: chunk 0: got Some("123456"), llama.cpp Some("1")
+smollm random_120: chunk 1: got Some("1٣"), llama.cpp Some("1")
+smollm random_124: chunk 0: got Some("123456٣"), llama.cpp Some("1")
+smollm random_126: chunk 1: got Some(" "), llama.cpp Some("  ")
+smollm random_131: chunk 1: got Some("123456"), llama.cpp Some("1")
+smollm random_134: chunk 0: got Some("123456"), llama.cpp Some("1")
+smollm random_136: chunk 0: got Some("123456"), llama.cpp Some("1")
+smollm random_137: chunk 10: got Some("0123456"), llama.cpp Some("0")
+smollm random_139: chunk 9: got Some("\n\n"), llama.cpp Some("\n\n\u{a0}")
+smollm random_143: chunk 1: got Some("123456123456"), llama.cpp Some("1")
+smollm random_144: chunk 6: got Some("\n"), llama.cpp Some("\n\n")
+smollm random_145: chunk 1: got Some("123456"), llama.cpp Some("1")
+smollm random_146: chunk 2: got Some("23"), llama.cpp Some("2")
+smollm random_150: chunk 5: got Some(" "), llama.cpp Some("  ")
+smollm random_153: chunk 16: got Some("123456"), llama.cpp Some("1")
+smollm random_155: chunk 0: got Some("2123456"), llama.cpp Some("2")
+smollm random_156: chunk 15: got Some("20"), llama.cpp Some("2")
+smollm random_158: chunk 8: got Some("123456"), llama.cpp Some("1")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test slm::tokenizer_corpus::corpus_header_names_llama_cpp_and_models ... ok
+test slm::tokenizer_corpus::corpus_llama3_ids_match_llama_cpp ... llama3: 298 of 516 corpus cases match llama.cpp's ids
+
+thread 'slm::tokenizer_corpus::corpus_llama3_ids_match_llama_cpp' (3531761) panicked at src/slm/tokenizer_corpus.rs:120:5:
+218 of 516 cases differ:
+llama3 prompt_llama32_p1: 68 ids, llama.cpp 66; first difference at 4: got [198, 198, 2675, 527], want [271, 2675, 527, 264]
+llama3 prompt_llama32_p1_plain: 133 ids, llama.cpp 112; first difference at 3: got [62, 1073, 62, 1342], want [3659, 4424, 91, 1822]
+llama3 prompt_llama32_p2: 68 ids, llama.cpp 66; first difference at 4: got [198, 198, 2675, 527], want [271, 2675, 527, 264]
+llama3 prompt_llama32_p2_plain: 133 ids, llama.cpp 112; first difference at 3: got [62, 1073, 62, 1342], want [3659, 4424, 91, 1822]
+llama3 prompt_llama32_p3: 68 ids, llama.cpp 66; first difference at 4: got [198, 198, 2675, 527], want [271, 2675, 527, 264]
+llama3 prompt_llama32_p3_plain: 133 ids, llama.cpp 112; first difference at 3: got [62, 1073, 62, 1342], want [3659, 4424, 91, 1822]
+llama3 prompt_llama32_L512: 540 ids, llama.cpp 512; first difference at 4: got [198, 198, 2675, 527], want [271, 2675, 527, 264]
+llama3 prompt_llama32_L512_plain: 606 ids, llama.cpp 559; first difference at 3: got [62, 1073, 62, 1342], want [3659, 4424, 91, 1822]
+llama3 prompt_llama32_L2048: 2280 ids, llama.cpp 2048; first difference at 4: got [198, 198, 2675, 527], want [271, 2675, 527, 264]
+llama3 prompt_llama32_L2048_plain: 2346 ids, llama.cpp 2095; first difference at 3: got [62, 1073, 62, 1342], want [3659, 4424, 91, 1822]
+llama3 prompt_p1: 92 ids, llama.cpp 85; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 9125]
+llama3 prompt_p1_plain: 92 ids, llama.cpp 85; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 9125]
+llama3 prompt_p2: 92 ids, llama.cpp 85; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 9125]
+llama3 prompt_p2_plain: 92 ids, llama.cpp 85; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 9125]
+llama3 prompt_p3: 92 ids, llama.cpp 85; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 9125]
+llama3 prompt_p3_plain: 92 ids, llama.cpp 85; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 9125]
+llama3 prompt_L512: 546 ids, llama.cpp 513; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 9125]
+llama3 prompt_L512_plain: 546 ids, llama.cpp 513; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 9125]
+llama3 prompt_L2048: 2201 ids, llama.cpp 1977; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 9125]
+llama3 prompt_L2048_plain: 2201 ids, llama.cpp 1977; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 9125]
+llama3 chatml_0: 27 ids, llama.cpp 23; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 882]
+llama3 llama3chat_0: 13 ids, llama.cpp 12; first difference at 4: got [198, 198, 13347, 0], want [271, 13347, 0, 128009]
+llama3 chatml_1: 55 ids, llama.cpp 48; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 9125]
+llama3 llama3chat_1: 31 ids, llama.cpp 29; first difference at 4: got [198, 198, 2675, 527], want [271, 2675, 527, 264]
+llama3 chatml_2: 28 ids, llama.cpp 23; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 882]
+llama3 llama3chat_2: 12 ids, llama.cpp 11; first difference at 4: got [271, 198, 9906, 128009], want [1432, 9906, 128009, 128006]
+llama3 chatml_3: 29 ids, llama.cpp 24; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 882]
+llama3 llama3chat_3: 13 ids, llama.cpp 12; first difference at 4: got [1038, 198, 9906, 1070], want [14963, 9906, 1070, 128009]
+llama3 chatml_4: 27 ids, llama.cpp 23; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 882]
+llama3 chatml_5: 30 ids, llama.cpp 26; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 882]
+llama3 chatml_6: 30 ids, llama.cpp 25; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 882]
+llama3 llama3chat_6: 14 ids, llama.cpp 13; first difference at 5: got [201, 198, 13466, 1584], want [319, 13466, 1584, 128009]
+llama3 chatml_7: 26 ids, llama.cpp 22; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 882]
+llama3 chatml_8: 29 ids, llama.cpp 24; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 882]
+llama3 llama3chat_8: 13 ids, llama.cpp 12; first difference at 4: got [198, 198, 13347, 2355], want [271, 13347, 2355, 128009]
+llama3 chatml_9: 37 ids, llama.cpp 32; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 882]
+llama3 llama3chat_9: 22 ids, llama.cpp 20; first difference at 4: got [198, 198, 111602, 115605], want [271, 111602, 115605, 13153]
+llama3 chatml_10: 34 ids, llama.cpp 30; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 882]
+llama3 llama3chat_10: 19 ids, llama.cpp 18; first difference at 4: got [198, 198, 4513, 1774], want [271, 4513, 10961, 22]
+llama3 chatml_11: 87 ids, llama.cpp 74; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 9125]
+llama3 llama3chat_11: 43 ids, llama.cpp 39; first difference at 4: got [198, 198, 3513, 10015], want [271, 3513, 10015, 13]
+llama3 basic_3: 9 ids, llama.cpp 7; first difference at 1: got [6, 50, 45373, 6], want [13575, 45373, 17773, 20255]
+llama3 basic_4: 16 ids, llama.cpp 16; first difference at 2: got [508, 1187, 11, 220], want [2366, 19, 11, 220]
+llama3 basic_5: 4 ids, llama.cpp 4; first difference at 0: got [15, 4513, 10961, 16474], want [11531, 12901, 17458, 24]
+llama3 basic_7: 15 ids, llama.cpp 10; first difference at 3: got [13, 198, 5971, 1584], want [627, 5971, 1584, 2268]
+llama3 basic_8: 22 ids, llama.cpp 20; first difference at 1: got [10, 65, 28, 66], want [36193, 20105, 26, 865]
+llama3 basic_9: 19 ids, llama.cpp 14; first difference at 3: got [13, 884, 14, 64], want [916, 14520, 3554, 44882]
+llama3 basic_15: 10 ids, llama.cpp 8; first difference at 2: got [197, 2119, 17, 197], want [47740, 17, 197, 47740]
+llama3 basic_18: 8 ids, llama.cpp 5; first difference at 1: got [201, 198, 20375, 319], want [319, 20375, 881, 28956]
+llama3 basic_23: 32 ids, llama.cpp 22; first difference at 0: got [1484, 1484, 1484, 1484], want [5500, 5500, 5500, 5500]
+llama3 basic_24: 18 ids, llama.cpp 15; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 882]
+llama3 basic_25: 38 ids, llama.cpp 29; first difference at 3: got [62, 1073, 62, 1342], want [3659, 4424, 91, 1822]
+llama3 contraction_7: 12 ids, llama.cpp 10; first difference at 1: got [6, 50, 323, 364], want [13575, 323, 364, 50]
+llama3 contraction_8: 11 ids, llama.cpp 9; first difference at 1: got [6, 51, 323, 364], want [17773, 323, 364, 32684]
+llama3 contraction_9: 12 ids, llama.cpp 10; first difference at 1: got [6, 793, 323, 364], want [95253, 323, 364, 793]
+llama3 contraction_10: 12 ids, llama.cpp 10; first difference at 1: got [6, 697, 323, 364], want [50527, 323, 364, 49]
+llama3 contraction_11: 14 ids, llama.cpp 12; first difference at 1: got [6, 81, 36, 323], want [97670, 36, 323, 364]
+llama3 contraction_13: 12 ids, llama.cpp 10; first difference at 1: got [6, 44, 323, 364], want [28703, 323, 364, 44]
+llama3 contraction_15: 14 ids, llama.cpp 12; first difference at 1: got [6, 43, 75, 323], want [92526, 75, 323, 364]
+llama3 contraction_16: 15 ids, llama.cpp 13; first difference at 1: got [6, 75, 43, 323], want [64966, 43, 323, 364]
+llama3 contraction_17: 12 ids, llama.cpp 10; first difference at 1: got [6, 35, 323, 364], want [28805, 323, 364, 35]
+llama3 contraction_20: 11 ids, llama.cpp 9; first difference at 1: got [6, 81, 323, 364], want [97670, 323, 364, 12940]
+llama3 contraction_22: 11 ids, llama.cpp 9; first difference at 1: got [6, 75, 323, 364], want [64966, 323, 364, 32547]
+llama3 contractions_0: 22 ids, llama.cpp 18; first difference at 9: got [6, 543, 7643, 6], want [65948, 7643, 58591, 297]
+llama3 contractions_1: 25 ids, llama.cpp 22; first difference at 1: got [6, 44, 19804, 11], want [28703, 19804, 11, 15334]
+llama3 contractions_6: 8 ids, llama.cpp 6; first difference at 1: got [529, 77, 529, 1119], want [61131, 529, 1119, 433]
+llama3 contractions_7: 6 ids, llama.cpp 5; first difference at 4: got [6, 478], want [17771]
+llama3 contractions_8: 6 ids, llama.cpp 3; first difference at 0: got [6, 50, 6, 51], want [13575, 17773, 95253]
+llama3 contractions_9: 4 ids, llama.cpp 3; first difference at 1: got [6, 198, 65], want [1270, 65]
+llama3 digits_4: 2 ids, llama.cpp 2; first difference at 0: got [966, 5728], want [14777, 19]
+llama3 digits_sp_4: 5 ids, llama.cpp 5; first difference at 2: got [2131, 2131, 379], want [14148, 20, 379]
+llama3 digits_sp_5: 5 ids, llama.cpp 5; first difference at 2: got [2131, 14148, 379], want [14148, 2131, 379]
+llama3 digits_6: 3 ids, llama.cpp 2; first difference at 0: got [966, 5728, 972], want [14777, 19770]
+llama3 digits_sp_6: 6 ids, llama.cpp 5; first difference at 2: got [2131, 2131, 2131, 379], want [14148, 14148, 379]
+llama3 digits_7: 3 ids, llama.cpp 3; first difference at 0: got [966, 5728, 9741], want [14777, 19770, 20]
+llama3 digits_sp_7: 6 ids, llama.cpp 6; first difference at 2: got [2131, 2131, 14148, 379], want [14148, 14148, 20, 379]
+llama3 digits_8: 4 ids, llama.cpp 3; first difference at 0: got [966, 5728, 972, 4103], want [14777, 19770, 4103]
+llama3 digits_sp_8: 7 ids, llama.cpp 6; first difference at 2: got [2131, 2131, 2131, 2131], want [14148, 14148, 2131, 379]
+llama3 digits_9: 4 ids, llama.cpp 3; first difference at 0: got [966, 5728, 9741, 1682], want [14777, 19770, 21618]
+llama3 digits_sp_9: 7 ids, llama.cpp 6; first difference at 2: got [2131, 2131, 2131, 14148], want [14148, 14148, 14148, 379]
+llama3 digits_10: 4 ids, llama.cpp 4; first difference at 0: got [966, 5728, 9741, 17408], want [14777, 19770, 21618, 21]
+llama3 digits_sp_10: 8 ids, llama.cpp 7; first difference at 2: got [2131, 2131, 2131, 2131], want [14148, 14148, 14148, 20]
+llama3 digits_11: 5 ids, llama.cpp 4; first difference at 0: got [966, 5728, 9741, 1682], want [14777, 19770, 21618, 5495]
+llama3 digits_sp_11: 8 ids, llama.cpp 7; first difference at 2: got [2131, 2131, 2131, 2131], want [14148, 14148, 14148, 2131]
+llama3 digits_12: 5 ids, llama.cpp 4; first difference at 0: got [966, 5728, 9741, 17408], want [14777, 19770, 21618, 18660]
+llama3 digits_sp_12: 9 ids, llama.cpp 7; first difference at 2: got [2131, 2131, 2131, 2131], want [14148, 14148, 14148, 14148]
+llama3 numbers_0: 14 ids, llama.cpp 14; first difference at 2: got [975, 11068, 220, 17], want [9335, 2946, 220, 17]
+llama3 numbers_1: 28 ids, llama.cpp 28; first difference at 22: got [605, 806, 220, 15], want [4645, 16, 220, 15]
+llama3 numbers_5: 12 ids, llama.cpp 12; first difference at 6: got [508, 1627, 12, 717], want [2366, 21, 12, 717]
+llama3 numbers_7: 10 ids, llama.cpp 10; first difference at 8: got [1490, 1490], want [11770, 15]
+llama3 numbers_8: 7 ids, llama.cpp 7; first difference at 4: got [15, 4513, 1457], want [11531, 18, 1457]
+llama3 numbers_9: 13 ids, llama.cpp 12; first difference at 8: got [975, 5833, 605, 12], want [10410, 14487, 12, 15]
+llama3 numbers_15: 8 ids, llama.cpp 8; first difference at 1: got [2188, 120, 2188, 122], want [220, 42973, 220, 68496]
+llama3 numbers_16: 13 ids, llama.cpp 13; first difference at 2: got [2928, 227, 94, 2928], want [220, 71567, 94, 220]
+llama3 numbers_19: 4 ids, llama.cpp 4; first difference at 1: got [717, 1958, 65], want [4513, 19, 65]
+llama3 numbers_20: 8 ids, llama.cpp 7; first difference at 2: got [2495, 1954, 4513, 10961], want [16474, 11531, 12901, 17458]
+llama3 numbers_27: 9 ids, llama.cpp 9; first difference at 7: got [2096, 2096], want [14870, 19]
+llama3 ws_3_0: 3 ids, llama.cpp 2; first difference at 1: got [197, 87], want [10436]
+llama3 ws_4_0: 4 ids, llama.cpp 3; first difference at 2: got [197, 87], want [10436]
+llama3 ws_6_0: 4 ids, llama.cpp 3; first difference at 1: got [198, 198, 87], want [271, 87]
+llama3 ws_6_1: 4 ids, llama.cpp 3; first difference at 1: got [198, 198, 16], want [271, 16]
+llama3 ws_6_2: 4 ids, llama.cpp 3; first difference at 1: got [198, 198, 0], want [271, 0]
+llama3 ws_6_4: 4 ids, llama.cpp 3; first difference at 1: got [198, 198, 978], want [271, 978]
+llama3 ws_6_5: 4 ids, llama.cpp 3; first difference at 1: got [198, 198, 16325], want [271, 16325]
+llama3 ws_7_0: 4 ids, llama.cpp 3; first difference at 1: got [201, 198, 87], want [319, 87]
+llama3 ws_7_1: 4 ids, llama.cpp 3; first difference at 1: got [201, 198, 16], want [319, 16]
+llama3 ws_7_2: 4 ids, llama.cpp 3; first difference at 1: got [201, 198, 0], want [319, 0]
+llama3 ws_7_4: 4 ids, llama.cpp 3; first difference at 1: got [201, 198, 978], want [319, 978]
+llama3 ws_7_5: 4 ids, llama.cpp 3; first difference at 1: got [201, 198, 16325], want [319, 16325]
+llama3 ws_8_0: 4 ids, llama.cpp 3; first difference at 1: got [220, 198, 87], want [720, 87]
+llama3 ws_8_1: 4 ids, llama.cpp 3; first difference at 1: got [220, 198, 16], want [720, 16]
+llama3 ws_8_2: 4 ids, llama.cpp 3; first difference at 1: got [220, 198, 0], want [720, 0]
+llama3 ws_8_4: 4 ids, llama.cpp 3; first difference at 1: got [220, 198, 978], want [720, 978]
+llama3 ws_8_5: 4 ids, llama.cpp 3; first difference at 1: got [220, 198, 16325], want [720, 16325]
+llama3 ws_11_0: 4 ids, llama.cpp 3; first difference at 1: got [271, 198, 87], want [1432, 87]
+llama3 ws_11_1: 4 ids, llama.cpp 3; first difference at 1: got [271, 198, 16], want [1432, 16]
+llama3 ws_11_2: 4 ids, llama.cpp 3; first difference at 1: got [271, 198, 0], want [1432, 0]
+llama3 ws_11_4: 4 ids, llama.cpp 3; first difference at 1: got [271, 198, 978], want [1432, 978]
+llama3 ws_11_5: 4 ids, llama.cpp 3; first difference at 1: got [271, 198, 16325], want [1432, 16325]
+llama3 unicode_ws_1: 3 ids, llama.cpp 2; first difference at 1: got [4194, 65], want [115648]
+llama3 unicode_ws_13: 3 ids, llama.cpp 3; first difference at 0: got [49030, 198, 87], want [3762, 1602, 87]
+llama3 code_0: 16 ids, llama.cpp 14; first difference at 2: got [7, 87, 1680, 198], want [2120, 997, 262, 471]
+llama3 code_1: 27 ids, llama.cpp 22; first difference at 15: got [314, 198, 197, 1264], want [341, 32579, 1447, 264]
+llama3 code_2: 33 ids, llama.cpp 27; first difference at 3: got [314, 198, 262, 1095], want [341, 262, 1095, 348]
+llama3 code_4: 21 ids, llama.cpp 19; first difference at 0: got [27, 614, 538, 429], want [2691, 538, 429, 87]
+llama3 code_7: 20 ids, llama.cpp 18; first difference at 3: got [13, 21065, 7, 81], want [19458, 2666, 20826, 59]
+llama3 code_8: 16 ids, llama.cpp 15; first difference at 3: got [59, 77, 498, 865], want [1734, 498, 865, 1237]
+llama3 code_9: 10 ids, llama.cpp 10; first difference at 7: got [197, 57785, 198], want [2157, 3366, 198]
+llama3 code_11: 28 ids, llama.cpp 21; first difference at 0: got [2, 1012, 366, 10558], want [1085, 366, 10558, 870]
+llama3 code_13: 18 ids, llama.cpp 15; first difference at 6: got [7, 33, 11, 2322], want [5462, 11, 2322, 68628]
+llama3 code_14: 10 ids, llama.cpp 9; first difference at 8: got [642, 198], want [740]
+llama3 code_15: 24 ids, llama.cpp 23; first difference at 8: got [410, 931, 198, 73477], want [931, 410, 198, 73477]
+llama3 code_17: 12 ids, llama.cpp 11; first difference at 1: got [7, 87, 6226, 88], want [2120, 6226, 88, 2178]
+llama3 code_18: 15 ids, llama.cpp 14; first difference at 5: got [25, 198, 220, 482], want [512, 220, 482, 264]
+llama3 code_19: 31 ids, llama.cpp 26; first difference at 4: got [14, 69, 293, 14], want [6801, 293, 6801, 198]
+llama3 unicode_5: 10 ids, llama.cpp 9; first difference at 3: got [30707, 80338, 35470, 100291], want [100365, 35470, 100291, 101391]
+llama3 unicode_22: 10 ids, llama.cpp 8; first difference at 2: got [45358, 240, 21549, 246], want [73673, 246, 45358, 224]
+llama3 unicode_36: 3 ids, llama.cpp 2; first difference at 1: got [30707, 101876], want [100580]
+llama3 random_0: 16 ids, llama.cpp 14; first difference at 5: got [13, 198, 198, 4513], want [382, 4513, 10961, 91]
+llama3 random_5: 23 ids, llama.cpp 21; first difference at 5: got [197, 83, 14, 15], want [3324, 14, 15, 1]
+llama3 random_6: 16 ids, llama.cpp 14; first difference at 4: got [11, 198, 198, 657], want [3638, 657, 23249, 9468]
+llama3 random_8: 10 ids, llama.cpp 9; first difference at 2: got [198, 198, 6, 0], want [271, 6, 0, 16]
+llama3 random_10: 9 ids, llama.cpp 7; first difference at 5: got [565, 198, 198, 64], want [25174, 64]
+llama3 random_11: 2 ids, llama.cpp 1; first difference at 0: got [11, 64], want [15362]
+llama3 random_12: 26 ids, llama.cpp 25; first difference at 14: got [6, 198, 220, 9507], want [1270, 220, 9507, 9468]
+llama3 random_16: 23 ids, llama.cpp 21; first difference at 19: got [198, 198, 62, 265], want [271, 1311]
+llama3 random_17: 19 ids, llama.cpp 18; first difference at 0: got [271, 198, 16, 137], want [1432, 16, 137, 116]
+llama3 random_19: 13 ids, llama.cpp 11; first difference at 6: got [197, 57, 15260, 83], want [36953, 15260, 83, 36953]
+llama3 random_20: 21 ids, llama.cpp 19; first difference at 4: got [198, 198, 30, 83], want [271, 69754, 16325, 17]
+llama3 random_21: 11 ids, llama.cpp 10; first difference at 4: got [14, 64, 4194, 14], want [14520, 4194, 14, 17]
+llama3 random_22: 36 ids, llama.cpp 33; first difference at 3: got [0, 198, 4513, 10961], want [4999, 4513, 10961, 9468]
+llama3 random_24: 32 ids, llama.cpp 29; first difference at 3: got [54939, 83, 15, 12], want [122095, 15, 12, 978]
+llama3 random_25: 5 ids, llama.cpp 4; first difference at 2: got [220, 201, 54939], want [119080, 54939]
+llama3 random_26: 6 ids, llama.cpp 5; first difference at 0: got [319, 198, 17, 62], want [81923, 17, 62, 5512]
+llama3 random_27: 8 ids, llama.cpp 7; first difference at 5: got [197, 83, 966], want [3324, 966]
+llama3 random_28: 8 ids, llama.cpp 7; first difference at 4: got [198, 198, 76460, 222], want [271, 76460, 222]
+llama3 random_29: 5 ids, llama.cpp 4; first difference at 0: got [256, 198, 64, 16325], want [2355, 64, 16325, 11]
+llama3 random_32: 23 ids, llama.cpp 22; first difference at 19: got [197, 198, 21230, 27], want [1602, 21230, 27]
+llama3 random_36: 14 ids, llama.cpp 12; first difference at 4: got [30, 198, 71149, 198], want [5380, 12, 19327, 14]
+llama3 random_38: 8 ids, llama.cpp 7; first difference at 1: got [197, 83, 54939, 198], want [3324, 54939, 198, 82]
+llama3 random_39: 25 ids, llama.cpp 24; first difference at 19: got [198, 198, 978, 27], want [271, 978, 27, 197]
+llama3 random_40: 26 ids, llama.cpp 25; first difference at 22: got [62, 265, 220, 264], want [1311, 220, 264]
+llama3 random_41: 18 ids, llama.cpp 16; first difference at 0: got [198, 198, 18, 3762], want [271, 18, 3762, 1901]
+llama3 random_44: 9 ids, llama.cpp 8; first difference at 1: got [198, 198, 83, 1901], want [271, 83, 1901, 15]
+llama3 random_49: 13 ids, llama.cpp 11; first difference at 0: got [62, 64, 2355, 198], want [4404, 19124, 76460, 222]
+llama3 random_52: 12 ids, llama.cpp 11; first difference at 0: got [198, 198, 69011, 978], want [271, 69011, 978, 64]
+llama3 random_57: 3 ids, llama.cpp 2; first difference at 1: got [1, 82], want [41887]
+llama3 random_60: 27 ids, llama.cpp 26; first difference at 8: got [27, 198, 17, 9468], want [31658, 17, 9468, 239]
+llama3 random_62: 27 ids, llama.cpp 25; first difference at 4: got [720, 198, 29, 17], want [4815, 29, 17, 91]
+llama3 random_63: 7 ids, llama.cpp 6; first difference at 3: got [271, 198, 1, 54939], want [1432, 1, 54939]
+llama3 random_65: 23 ids, llama.cpp 20; first difference at 16: got [6, 978, 6, 978], want [31769, 31769, 530, 25279]
+llama3 random_66: 21 ids, llama.cpp 20; first difference at 8: got [30, 198, 12, 5325], want [5380, 12, 5325, 366]
+llama3 random_68: 7 ids, llama.cpp 6; first difference at 1: got [6, 978, 48676, 978], want [31769, 48676, 978, 17]
+llama3 random_70: 16 ids, llama.cpp 15; first difference at 6: got [30, 198, 7673, 498], want [5380, 7673, 498, 23249]
+llama3 random_71: 27 ids, llama.cpp 26; first difference at 19: got [198, 198, 4513, 10961], want [271, 4513, 10961, 4194]
+llama3 random_73: 23 ids, llama.cpp 22; first difference at 16: got [198, 198, 82, 16325], want [271, 82, 16325, 29]
+llama3 random_74: 22 ids, llama.cpp 22; first difference at 2: got [18, 4513, 10961, 54939], want [13384, 12901, 21, 54939]
+llama3 random_76: 25 ids, llama.cpp 23; first difference at 12: got [220, 198, 29, 64], want [720, 44975, 17, 91]
+llama3 random_78: 25 ids, llama.cpp 25; first difference at 3: got [15, 4513, 10961, 6], want [11531, 12901, 21, 6]
+llama3 random_80: 11 ids, llama.cpp 10; first difference at 3: got [59, 83, 117413, 76460], want [5061, 117413, 76460, 222]
+llama3 random_81: 10 ids, llama.cpp 9; first difference at 3: got [29, 57, 2641, 657], want [64516, 2641, 657, 27]
+llama3 random_82: 11 ids, llama.cpp 10; first difference at 6: got [59, 198, 265, 12], want [5779, 265, 12, 220]
+llama3 random_85: 26 ids, llama.cpp 26; first difference at 17: got [1774, 5538, 29, 59113], want [10961, 17, 29, 59113]
+llama3 random_87: 17 ids, llama.cpp 16; first difference at 4: got [12, 265, 117413, 117413], want [5621, 117413, 117413, 657]
+llama3 random_92: 26 ids, llama.cpp 24; first difference at 5: got [6404, 198, 30, 197], want [9723, 30, 197, 21025]
+llama3 random_93: 18 ids, llama.cpp 16; first difference at 7: got [13, 198, 198, 82], want [382, 82, 17, 220]
+llama3 random_94: 22 ids, llama.cpp 21; first difference at 12: got [197, 83, 91, 82], want [3324, 91, 82, 7255]
+llama3 random_95: 15 ids, llama.cpp 15; first difference at 12: got [1774, 5495, 4815], want [10961, 18, 4815]
+llama3 random_100: 30 ids, llama.cpp 29; first difference at 28: got [13, 64], want [5973]
+llama3 random_101: 9 ids, llama.cpp 7; first difference at 1: got [6, 198, 198, 64], want [3961, 64, 13, 137]
+llama3 random_103: 28 ids, llama.cpp 28; first difference at 6: got [1774, 1399, 2351, 220], want [10961, 15, 2351, 220]
+llama3 random_104: 11 ids, llama.cpp 11; first difference at 5: got [1774, 1399, 137, 116], want [10961, 15, 137, 116]
+llama3 random_105: 21 ids, llama.cpp 19; first difference at 0: got [11, 57, 15, 20788], want [51932, 15, 6, 8851]
+llama3 random_108: 11 ids, llama.cpp 10; first difference at 8: got [1, 198, 16], want [702, 16]
+llama3 random_113: 22 ids, llama.cpp 21; first difference at 0: got [14611, 198, 197, 137], want [30916, 197, 137, 116]
+llama3 random_116: 16 ids, llama.cpp 15; first difference at 3: got [198, 198, 8156, 197], want [271, 8156, 197, 9468]
+llama3 random_117: 17 ids, llama.cpp 16; first difference at 14: got [1432, 198, 0], want [1038, 0]
+llama3 random_120: 21 ids, llama.cpp 20; first difference at 14: got [319, 198, 16325, 16325], want [81923, 16325, 16325, 16]
+llama3 random_121: 22 ids, llama.cpp 18; first difference at 0: got [6, 198, 198, 62], want [3961, 62, 274, 220]
+llama3 random_125: 19 ids, llama.cpp 18; first difference at 17: got [62, 64], want [4404]
+llama3 random_126: 19 ids, llama.cpp 19; first difference at 2: got [100256, 96, 9468, 239], want [220, 117413, 9468, 239]
+llama3 random_130: 23 ids, llama.cpp 22; first difference at 18: got [198, 198, 76460, 222], want [271, 76460, 222, 4194]
+llama3 random_131: 26 ids, llama.cpp 26; first difference at 4: got [17, 4513, 10961, 1717], want [11227, 12901, 21, 1717]
+llama3 random_132: 13 ids, llama.cpp 11; first difference at 0: got [29, 271, 198, 54939], want [10586, 54939, 17, 11]
+llama3 random_135: 15 ids, llama.cpp 14; first difference at 0: got [198, 198, 137, 116], want [271, 137, 116, 54939]
+llama3 random_136: 17 ids, llama.cpp 16; first difference at 4: got [198, 198, 657, 220], want [271, 657, 220, 220]
+llama3 random_137: 14 ids, llama.cpp 14; first difference at 10: got [15, 4513, 10961, 1], want [11531, 12901, 21, 1]
+llama3 random_139: 18 ids, llama.cpp 17; first difference at 13: got [13, 64, 6, 23249], want [5973, 6, 23249, 17]
+llama3 random_140: 26 ids, llama.cpp 25; first difference at 14: got [198, 198, 83, 59], want [271, 83, 59, 197]
+llama3 random_144: 23 ids, llama.cpp 22; first difference at 9: got [198, 198, 4513, 10961], want [271, 4513, 10961, 54939]
+llama3 random_145: 25 ids, llama.cpp 24; first difference at 5: got [198, 198, 81, 486], want [271, 81, 486, 137]
+llama3 random_146: 15 ids, llama.cpp 14; first difference at 0: got [11, 82, 1419, 59], want [10900, 1419, 59, 57]
+llama3 random_147: 18 ids, llama.cpp 17; first difference at 8: got [198, 198, 57, 201], want [271, 57, 201, 137]
+llama3 random_149: 15 ids, llama.cpp 14; first difference at 0: got [12, 198, 137, 116], want [7058, 137, 116, 59]
+llama3 random_153: 20 ids, llama.cpp 18; first difference at 8: got [0, 198, 198, 8156], want [2268, 8156, 198, 265]
+llama3 random_155: 17 ids, llama.cpp 16; first difference at 0: got [17, 4513, 10961, 16325], want [11227, 12901, 21, 16325]
+llama3 random_156: 22 ids, llama.cpp 19; first difference at 2: got [12, 265, 51442, 220], want [5621, 51442, 119080, 102470]
+llama3 random_157: 14 ids, llama.cpp 10; first difference at 1: got [220, 201, 265, 12], want [119080, 265, 11419, 2268]
+FAILED
+test slm::tokenizer_corpus::corpus_qwen2_ids_match_llama_cpp ... qwen2: 516 of 516 corpus cases match llama.cpp's ids
+ok
+test slm::tokenizer_corpus::corpus_smollm_ids_match_llama_cpp ... smollm: 489 of 516 corpus cases match llama.cpp's ids
+
+thread 'slm::tokenizer_corpus::corpus_smollm_ids_match_llama_cpp' (3532030) panicked at src/slm/tokenizer_corpus.rs:120:5:
+27 of 516 cases differ:
+smollm llama3chat_10: 70 ids, llama.cpp 69; first difference at 27: got [198, 198, 33, 34], want [1116, 33, 34, 35]
+smollm numbers_15: 8 ids, llama.cpp 9; first difference at 1: got [3351, 137, 3351, 139], want [216, 28151, 216, 43124]
+smollm numbers_16: 15 ids, llama.cpp 18; first difference at 3: got [4636, 223, 111, 4636], want [216, 173, 223, 111]
+smollm ws_1_1: 4 ids, llama.cpp 3; first difference at 1: got [216, 216, 33], want [256, 33]
+smollm ws_2_1: 4 ids, llama.cpp 3; first difference at 1: got [256, 216, 33], want [333, 33]
+smollm ws_4_1: 4 ids, llama.cpp 3; first difference at 1: got [197, 197, 33], want [1656, 33]
+smollm ws_6_1: 4 ids, llama.cpp 3; first difference at 1: got [198, 198, 33], want [1116, 33]
+smollm ws_7_1: 4 ids, llama.cpp 3; first difference at 1: got [201, 198, 33], want [2738, 33]
+smollm ws_8_1: 4 ids, llama.cpp 3; first difference at 1: got [216, 198, 33], want [3717, 33]
+smollm ws_9_1: 4 ids, llama.cpp 3; first difference at 1: got [198, 216, 33], want [3805, 33]
+smollm ws_11_1: 4 ids, llama.cpp 3; first difference at 1: got [1116, 198, 33], want [16506, 33]
+smollm ws_15_1: 5 ids, llama.cpp 4; first difference at 2: got [3805, 216, 33], want [11181, 33]
+smollm random_0: 22 ids, llama.cpp 21; first difference at 7: got [198, 198, 33, 34], want [1116, 33, 34, 35]
+smollm random_5: 29 ids, llama.cpp 30; first difference at 11: got [16936, 113, 31, 33], want [216, 164, 113, 31]
+smollm random_17: 24 ids, llama.cpp 23; first difference at 0: got [1116, 198, 33, 152], want [16506, 33, 152, 133]
+smollm random_24: 40 ids, llama.cpp 39; first difference at 25: got [16506, 198, 33, 34], want [22342, 33, 34, 35]
+smollm random_26: 6 ids, llama.cpp 6; first difference at 0: got [2738, 198, 34, 79], want [201, 1116, 34, 79]
+smollm random_41: 21 ids, llama.cpp 20; first difference at 0: got [198, 198, 35, 197], want [1116, 35, 197, 216]
+smollm random_69: 16 ids, llama.cpp 15; first difference at 4: got [216, 216, 33, 34], want [256, 33, 34, 35]
+smollm random_71: 34 ids, llama.cpp 33; first difference at 21: got [198, 198, 33, 34], want [1116, 33, 34, 35]
+smollm random_86: 34 ids, llama.cpp 33; first difference at 4: got [216, 216, 33, 34], want [256, 33, 34, 35]
+smollm random_100: 32 ids, llama.cpp 31; first difference at 5: got [216, 216, 35, 17], want [256, 35, 17, 152]
+smollm random_126: 25 ids, llama.cpp 25; first difference at 1: got [216, 16936, 113, 10813], want [256, 164, 113, 10813]
+smollm random_136: 21 ids, llama.cpp 20; first difference at 11: got [216, 216, 33, 29], want [256, 33, 29, 34]
+smollm random_144: 37 ids, llama.cpp 36; first difference at 13: got [198, 198, 33, 34], want [1116, 33, 34, 35]
+smollm random_145: 32 ids, llama.cpp 31; first difference at 18: got [216, 216, 34, 44], want [256, 34, 44, 33]
+smollm random_150: 22 ids, llama.cpp 21; first difference at 13: got [216, 216, 35, 31], want [256, 35, 31, 10813]
+FAILED
+
+failures:
+
+failures:
+    slm::tokenizer_corpus::corpus_chunks_match_llama_cpp
+    slm::tokenizer_corpus::corpus_llama3_ids_match_llama_cpp
+    slm::tokenizer_corpus::corpus_smollm_ids_match_llama_cpp
+
+test result: FAILED. 2 passed; 3 failed; 0 ignored; 0 measured; 379 filtered out; finished in 3.48s
+
+error: test failed, to rerun pass `--lib`

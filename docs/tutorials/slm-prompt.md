@@ -126,7 +126,7 @@ Command returned error: -1
 A pass means the GPU program agrees with SLM-OS's CPU path, not that both are
 right: a difference the two paths share (such as the RMSNorm epsilon both
 hard-coded before [#1468](https://github.com/SLM-OS/SLM-Operating-System/issues/1468),
-or the tokenizer, [#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486))
+or Llama 3's pre-tokenizer before [#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486))
 does not show. Agreement with llama.cpp is measured separately
 ([`results.md`](../results.md#output-agreement-with-llamacpp)). Without a GPU program
 backend the check cannot run (QEMU, this checkout):

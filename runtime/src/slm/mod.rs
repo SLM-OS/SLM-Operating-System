@@ -27,4 +27,6 @@ mod sampler_bench;
 pub mod session;
 pub mod telemetry;
 pub mod tokenizer;
+#[cfg(test)]
+mod tokenizer_corpus;
 mod unicode_tables;

@@ -30,7 +30,7 @@ use crate::loader::error::LoadError;
 use crate::slm::gguf::{
     ArchInfo, ArchKind, GgmlType, Gguf, GgufError, MetaValue,
 };
-use crate::slm::tokenizer::Bbpe;
+use crate::slm::tokenizer::{pre_tokenizer_name, Bbpe, TokenizerError};
 
 /// Maximum number of SLMs that can be loaded concurrently. The
 /// Jetson SLM weight pool sized in M0.2 (2 GB) realistically only
@@ -461,6 +461,34 @@ fn gpu_still_maps(e: &LoadedSlm) -> bool {
 // Public API
 // ---------------------------------------------------------------------------
 
+/// Most characters of a GGUF's `tokenizer.ggml.pre` a refusal prints: the
+/// GGUF parser accepts strings up to 16 MiB, and a malformed file must not
+/// push that through the UART.
+const PRE_NAME_PRINT_MAX: usize = 64;
+
+/// The named reason a load refuses a tokenizer for (#1486), or `None` when
+/// the error is not about the pre-tokenizer. `name` is the GGUF's
+/// `tokenizer.ggml.pre` (None when absent or not a string); it is cut to
+/// [`PRE_NAME_PRINT_MAX`] characters.
+fn pre_tokenizer_refusal(e: &TokenizerError, name: Option<&str>) -> Option<String> {
+    match e {
+        TokenizerError::MissingPreTokenizer => Some(String::from(
+            "the GGUF names no tokenizer.ggml.pre; refusing to guess its pre-tokenizer",
+        )),
+        TokenizerError::UnknownPreTokenizer => {
+            let name = name.unwrap_or("<not a string>");
+            let cut: String = name.chars().take(PRE_NAME_PRINT_MAX).collect();
+            let more = if cut.len() < name.len() { "..." } else { "" };
+            Some(alloc::format!(
+                "tokenizer.ggml.pre {cut:?}{more} is not a pre-tokenizer SLM-OS implements \
+                 (llama-bpe and its llama.cpp aliases, qwen2 and its aliases, smollm); \
+                 refusing to guess its split"
+            ))
+        }
+        _ => None,
+    }
+}
+
 /// Parse + validate a GGUF byte slice and emit the metadata pieces
 /// that go into a [`LoadedSlm`]. Both load entry points
 /// ([`load_slm`] copying-in and [`load_slm_take_pages`]
@@ -555,7 +583,23 @@ fn parse_gguf_for_registry(
     // Build the tokenizer up-front. If this fails the GGUF lacked a
     // tokens/merges array — surface as CorruptedData rather than a
     // separate variant, mirroring the existing GgufError mapping.
-    let tokenizer = Bbpe::from_gguf(&gguf).map_err(|_| {
+    let tokenizer = Bbpe::from_gguf(&gguf).map_err(|e| {
+        // A split SLM-OS does not implement is refused by name, not
+        // guessed (#1486): the model would get ids it never saw. Printed
+        // with uart_puts like the other load failures, so the reason shows
+        // at every log level.
+        if let Some(why) = pre_tokenizer_refusal(&e, pre_tokenizer_name(&gguf)) {
+            let mut m = alloc::format!(": {why} (#1486)\n");
+            m.push('\0');
+            // SAFETY: each `uart_puts` call gets a NUL-terminated C
+            // string: the literal, `tag` (a `CStr`) and `m` (pushed above).
+            unsafe {
+                kernel_ffi::uart_puts(b"[slm] \0".as_ptr());
+                kernel_ffi::uart_puts(tag.as_ptr() as *const u8);
+                kernel_ffi::uart_puts(m.as_ptr());
+            }
+            return LoadError::InvalidFormat;
+        }
         // SAFETY: same as the vocab_size_of error block above.
         unsafe {
             kernel_ffi::uart_puts(b"[slm] \0".as_ptr());
@@ -1450,6 +1494,11 @@ fn build_fixture(
         ]
     };
     kvs.extend([
+        // Bbpe::from_gguf refuses a GGUF that names no split (#1486).
+        (
+            "tokenizer.ggml.pre",
+            MetaValue::String(String::from(if llama { "llama-bpe" } else { "qwen2" })),
+        ),
         (
             "tokenizer.ggml.tokens",
             MetaValue::Array(MetaArray {
@@ -2025,6 +2074,45 @@ mod tests {
             Err(LoadError::CorruptedData) => {}
             other => panic!("expected CorruptedData, got {other:?}"),
         }
+    }
+
+    /// #1486: a GGUF whose tokenizer.ggml.pre SLM-OS does not implement is
+    /// refused at load, not given a guessed split.
+    #[test]
+    fn load_refuses_unknown_pre_tokenizer() {
+        let _serial = TestSerialGuard::new();
+        ensure_mm_initialized();
+        reset_for_tests();
+        let mut bytes = build_qwen_gguf_with_vocab(8);
+        assert!(load_slm(b"known", &bytes).is_ok());
+        reset_for_tests();
+        // Key, then u32 type and u64 length, then the 5-byte value "qwen2":
+        // overwrite the value in place so the file stays well formed.
+        let key = b"tokenizer.ggml.pre";
+        let at = bytes.windows(key.len()).position(|w| w == key).expect("pre key") + key.len() + 12;
+        assert_eq!(&bytes[at..at + 5], b"qwen2");
+        bytes[at..at + 5].copy_from_slice(b"gpt-2");
+        match load_slm(b"unknown", &bytes) {
+            Err(LoadError::InvalidFormat) => {}
+            other => panic!("expected InvalidFormat, got {other:?}"),
+        }
+        reset_for_tests();
+    }
+
+    /// #1486: the refusal names the split, and a huge name is cut.
+    #[test]
+    fn pre_tokenizer_refusal_names_and_bounds_the_split() {
+        let m = pre_tokenizer_refusal(&TokenizerError::UnknownPreTokenizer, Some("gpt-2")).unwrap();
+        assert!(m.starts_with("tokenizer.ggml.pre \"gpt-2\" is not"), "{m}");
+        let m = pre_tokenizer_refusal(&TokenizerError::MissingPreTokenizer, None).unwrap();
+        assert!(m.contains("names no tokenizer.ggml.pre"), "{m}");
+        let m = pre_tokenizer_refusal(&TokenizerError::UnknownPreTokenizer, None).unwrap();
+        assert!(m.contains("\"<not a string>\""), "{m}");
+        let long = "é".repeat(1 << 20);
+        let m = pre_tokenizer_refusal(&TokenizerError::UnknownPreTokenizer, Some(&long)).unwrap();
+        assert!(m.len() < 400, "{} bytes", m.len());
+        assert!(m.contains("\"...") && m.contains(&"é".repeat(PRE_NAME_PRINT_MAX)), "{m}");
+        assert!(!m.contains(&"é".repeat(PRE_NAME_PRINT_MAX + 1)));
     }
 
     #[test]

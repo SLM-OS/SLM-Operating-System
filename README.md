@@ -74,11 +74,12 @@ Llama-3.2-1B GPU figures, measured with the same method on the same Jetson on
   short prompt, and 8.2 s against 0.81 s at a 2048-token prompt: its prefill
   and its decode slow down sharply as the context grows
   ([#1488](https://github.com/SLM-OS/SLM-Operating-System/issues/1488)).
-  SLM-OS's tokenizer splits Llama 3 prompts differently from llama.cpp, so the
-  model sees slightly different input
-  ([#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)); its
-  greedy output keeps llama.cpp's tokens for the first 249, 65 and 26 tokens
-  of three prompts, diverging at low-margin steps.
+  These speed figures were measured before the tokenizer fix (#1486, below)
+  and were not re-measured; the 2048-token prompt was 2280 tokens to SLM-OS
+  then. SLM-OS now tokenizes Llama 3 prompts as llama.cpp does
+  ([#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)), and
+  its greedy output keeps llama.cpp's tokens for the first 249, 25 and 244
+  tokens of three prompts, diverging at low-margin steps (0.039-0.049).
   [Source](docs/results.md#llama-32-1b-against-linux-jetson)
 - **The CPU path is slow.** Single-thread decode is 12 times slower than
   llama.cpp's on the Jetson; SLM-OS's CPU forward pass is single-threaded
@@ -109,7 +110,7 @@ Llama-3.2-1B GPU figures, measured with the same method on the same Jetson on
 | Qwen2.5-1.5B greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 19, 49 and 82 tokens of three prompts, then diverges at low-margin steps; on one prompt earlier than llama.cpp's own CPU build | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
 | Llama-3.2-1B decode, short prompt (Jetson) | 57.12 tok/s | **llama.cpp 67.52; Ollama 67.81** | [Llama](docs/results.md#llama-32-1b-against-linux-jetson) |
 | Llama-3.2-1B time to first token, short / 512 / 2048-token prompt (Jetson) | 96 ms / 832 ms / 8174 ms | **llama.cpp 41.2 ms / 200.7 ms / 813.2 ms** | [Llama](docs/results.md#llama-32-1b-against-linux-jetson) |
-| Llama-3.2-1B greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 249, 65 and 26 tokens of three prompts, then diverges at low-margin steps (0.010-0.049); prompts tokenized differently (#1486) | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
+| Llama-3.2-1B greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 249, 25 and 244 tokens of three prompts, then diverges at low-margin steps (0.039-0.049); same prompt tokens as llama.cpp since #1486 | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
 | Power-on to shell prompt (Jetson) | **39.1 s** (NVMe) | JetPack `login:` 52.6 s (SD card) | [boot](docs/results.md#boot-time) |
 | TCP over the same USB Ethernet adapter, to / from board (Jetson) | 338.9 / 326.5 Mbit/s | **355.4 / 346.6 Mbit/s** | [network](docs/results.md#network) |
 | Learned page eviction, 8 synthetic traces | fewer faults than the best of LRU, LFU and ARC on 7 of 8 (on one by only 1-3 points), but a trivial policy matches the MLP on 6 of 8 | — | [policies](docs/results.md#learned-kernel-policies) |
@@ -259,9 +260,7 @@ The documentation index, by reader, is [`docs/README.md`](docs/README.md):
 
 ## Roadmap (planned, not done)
 
-- Llama 3's pre-tokenizer
-  ([#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)) and
-  Llama-3.2-1B's speed at long contexts
+- Llama-3.2-1B's speed at long contexts
   ([#1488](https://github.com/SLM-OS/SLM-Operating-System/issues/1488)); speed up
   prompt processing
   ([#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166)).

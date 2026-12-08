@@ -247,6 +247,7 @@ mod tests {
         let kvs: Vec<(&'static str, MetaValue)> = vec![
             ("general.alignment", MetaValue::Uint32(DEFAULT_ALIGNMENT as u32)),
             ("general.architecture", MetaValue::String(String::from("qwen2"))),
+            ("tokenizer.ggml.pre", MetaValue::String(String::from("qwen2"))),
             ("qwen2.block_count", MetaValue::Uint32(1)),
             ("qwen2.embedding_length", MetaValue::Uint32(16)),
             ("qwen2.attention.head_count", MetaValue::Uint32(2)),

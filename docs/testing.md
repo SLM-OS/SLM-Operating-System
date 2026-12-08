@@ -176,6 +176,20 @@ are identical whatever the platform; `RUNTIME_TEST=OFF` skips them and
 `runtime-test` is a prerequisite of `test`, so a runtime-test failure stops
 `make test` before the QEMU suite runs.
 
+The runtime tests include the tokenizer corpus (#1486,
+`runtime/src/slm/tokenizer_corpus.rs`): 516 strings with llama.cpp's token
+ids and pre-tokenizer chunks for Llama 3, Qwen2 and SmolLM2, from
+`scripts/tools/slm-gen-tokenizer-corpus.py` (provenance in
+`scripts/fixtures/slm/PROVENANCE.md`). `make runtime-test` checks every
+chunk list and the Qwen2 and SmolLM2 ids; the Llama 3 ids need the
+Llama-3.2-1B GGUF, whose vocabulary is not in the tree, so that one test is
+ignored there and runs with `make test-tokenizer-corpus`
+(`SLMOS_LLAMA3_GGUF`, default `build/slm-models/llama-3.2-1b-instruct-q4_k_m.gguf`).
+Known gap the corpus cannot hold yet: plain text containing a USER_DEFINED
+token name (Qwen's `<tool_call>`), which llama.cpp matches as one token and
+SLM-OS splits
+([#1501](https://github.com/SLM-OS/SLM-Operating-System/issues/1501)).
+
 Every `make test`, on every platform, also runs the cheap host unit tests
 (`make host-unit-tests`, #1470). They need only the host compiler (and
 clang-tidy for the brace checker's tests), use synthetic inputs, and are

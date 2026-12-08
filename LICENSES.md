@@ -65,5 +65,22 @@ that SLM-OS's own exact CPU reference computed from the model's weights. It
 holds no weights. It is linked only into images built with
 `SLM_REAL_GOLDEN=ON`.
 
+## SmolLM2-135M-Instruct tokenizer — Apache-2.0
+
+`scripts/fixtures/slm/smollm_vocab.gguf` holds the tokenizer metadata (tokens,
+token types, merges) of SmolLM2-135M-Instruct and no model weights. The
+tokenizer corpus test reads it (#1486), and it is not linked into any kernel.
+
+- Original source: <https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct>
+- License: Apache License 2.0, <https://www.apache.org/licenses/LICENSE-2.0>
+
+`scripts/fixtures/slm/tokenizer_corpus.tsv` (#1486) holds strings written for
+SLM-OS and the D1 prompts, with llama.cpp's token ids and pre-tokenizer
+chunks for them under three vocabularies: Qwen2.5-1.5B-Instruct and
+SmolLM2-135M-Instruct (Apache-2.0, above) and Llama-3.2-1B-Instruct. It holds
+token ids only, no Llama vocabulary or weights: Llama 3.2's tokenizer is
+under the Llama 3.2 Community License, so the Llama id check reads the real
+model file instead of a copy in this repository.
+
 The other fixtures in that directory are outputs of llama.cpp / ggml (MIT, see
 above) on inputs SLM-OS generated.

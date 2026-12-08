@@ -70,6 +70,8 @@ def build(vocab):
         _kv("qwen2.feed_forward_length", T_U32, struct.pack("<I", 8960)),
         _kv("qwen2.context_length", T_U32, struct.pack("<I", 32768)),
         _kv("qwen2.rope.freq_base", T_F32, struct.pack("<f", 1000000.0)),
+        # Bbpe::from_gguf refuses a GGUF that names no split (#1486).
+        _kv("tokenizer.ggml.pre", T_STR, _s("qwen2")),
         _kv("tokenizer.ggml.tokens", T_ARR,
             struct.pack("<IQ", T_STR, len(tokens)) +
             b"".join(_s(t) for t in tokens)),

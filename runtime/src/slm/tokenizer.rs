@@ -18,7 +18,7 @@
 //! | `tokenizer.ggml.tokens`      | `Array<String>`  | One entry per id, indexed by token id.   |
 //! | `tokenizer.ggml.merges`      | `Array<String>`  | `"left right"` per entry; first-space.   |
 //! | `tokenizer.ggml.token_type`  | `Array<I32>`     | Optional. 1 = NORMAL, 2 = BYTE, 3 = CTRL.|
-//! | `tokenizer.ggml.pre`         | `String`         | Optional. Selects the [`PreTokenizer`].  |
+//! | `tokenizer.ggml.pre`         | `String`         | Required. Selects the [`PreTokenizer`].  |
 //!
 //! For absent `token_type` metadata the loader falls back to detecting
 //! special tokens by the `<|...|>` pattern and assumes any single-byte
@@ -100,6 +100,15 @@ pub enum TokenizerError {
     VocabTooLarge,
     /// Merge count exceeds [`MAX_PLAUSIBLE_MERGES`].
     MergesTooLarge,
+    /// The GGUF names no `tokenizer.ggml.pre`. llama.cpp falls back to a
+    /// default split and warns that quality will suffer; SLM-OS refuses
+    /// rather than guess (#1486).
+    MissingPreTokenizer,
+    /// `tokenizer.ggml.pre` names a split SLM-OS does not implement
+    /// ([`pre_tokenizer_name`] gives the name). Refused, never guessed:
+    /// a wrong split gives the model token ids it was never trained on
+    /// (#1486).
+    UnknownPreTokenizer,
 }
 
 // ---------------------------------------------------------------------------
@@ -109,25 +118,62 @@ pub enum TokenizerError {
 /// The regex that cuts text into chunks before BPE merging. Different splits
 /// give different token ids for the same text, and a model only ever saw the
 /// one it was trained with.
+///
+/// Each variant names the `tokenizer.ggml.pre` values llama.cpp (1579b025,
+/// `llama_vocab::impl::load`) maps to the same split and the same encode
+/// flags. Any other value, or none, is refused with
+/// [`TokenizerError::UnknownPreTokenizer`] /
+/// [`TokenizerError::MissingPreTokenizer`] (#1486): until then every name
+/// but Qwen2's got GPT-2's split, which gave Llama 3 different ids.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PreTokenizer {
-    /// `'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+`.
-    /// Any GGUF that does not name a pre-tokenizer below.
-    Gpt2,
-    /// Qwen2's split, see [`next_chunk_qwen2`]. `tokenizer.ggml.pre` of `qwen2`
-    /// and the other names llama.cpp maps to `LLAMA_VOCAB_PRE_TYPE_QWEN2`.
+    /// `LLAMA_VOCAB_PRE_TYPE_LLAMA3`: Qwen2's split but with digits in runs
+    /// of up to three (`\p{N}{1,3}`), see [`next_chunk_llama3_family`]. Also
+    /// llama.cpp's `ignore_merges`: a chunk that is a whole vocab entry is
+    /// that token, without running the merges. `llama-bpe` (Llama 3.x),
+    /// `llama3`, `llama-v3`, `falcon3`, `falcon-h1`, `midm-2.0`,
+    /// `jina-v5-nano`.
+    Llama3,
+    /// `LLAMA_VOCAB_PRE_TYPE_QWEN2`: one digit per chunk, see
+    /// [`next_chunk_llama3_family`]. `qwen2`, `deepseek-r1-qwen`, `kormo`,
+    /// `f2llmv2`, `domyn-edge`.
     Qwen2,
+    /// `LLAMA_VOCAB_PRE_TYPE_SMOLLM` (`smollm`, SmolLM2): every `\p{N}` is a
+    /// chunk of its own, and GPT-2's split runs on the text between digits,
+    /// see [`next_chunk_gpt2`].
+    Smollm,
+}
+
+/// `tokenizer.ggml.pre` as the GGUF stores it, for error messages.
+pub fn pre_tokenizer_name<'a>(gguf: &'a Gguf<'_>) -> Option<&'a str> {
+    match gguf.metadata("tokenizer.ggml.pre") {
+        Some(MetaValue::String(s)) => Some(s.as_str()),
+        _ => None,
+    }
 }
 
 impl PreTokenizer {
-    fn from_gguf(gguf: &Gguf<'_>) -> Self {
-        match gguf.metadata("tokenizer.ggml.pre") {
-            Some(MetaValue::String(s))
-                if matches!(s.as_str(), "qwen2" | "deepseek-r1-qwen" | "kormo" | "f2llmv2") =>
-            {
-                PreTokenizer::Qwen2
+    /// The split named by `name`, a `tokenizer.ggml.pre` value; `None` for a
+    /// name SLM-OS does not implement.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "llama-bpe" | "llama3" | "llama-v3" | "falcon3" | "falcon-h1" | "midm-2.0"
+            | "jina-v5-nano" => Some(PreTokenizer::Llama3),
+            "qwen2" | "deepseek-r1-qwen" | "kormo" | "f2llmv2" | "domyn-edge" => {
+                Some(PreTokenizer::Qwen2)
             }
-            _ => PreTokenizer::Gpt2,
+            "smollm" => Some(PreTokenizer::Smollm),
+            _ => None,
+        }
+    }
+
+    fn from_gguf(gguf: &Gguf<'_>) -> Result<Self, TokenizerError> {
+        match gguf.metadata("tokenizer.ggml.pre") {
+            None => Err(TokenizerError::MissingPreTokenizer),
+            Some(MetaValue::String(s)) => {
+                Self::from_name(s.as_str()).ok_or(TokenizerError::UnknownPreTokenizer)
+            }
+            Some(_) => Err(TokenizerError::UnknownPreTokenizer),
         }
     }
 }
@@ -180,6 +226,9 @@ impl Bbpe {
     /// the type metadata, the loader falls back to detecting tokens
     /// matching the `<|...|>` pattern.
     pub fn from_gguf(gguf: &Gguf<'_>) -> Result<Self, TokenizerError> {
+        // Refuse an unknown split before building anything.
+        let pre = PreTokenizer::from_gguf(gguf)?;
+
         // -- Vocab ---------------------------------------------------
         let tokens_meta = gguf
             .metadata("tokenizer.ggml.tokens")
@@ -369,7 +418,7 @@ impl Bbpe {
 
         Ok(Self {
             oov_pieces: core::sync::atomic::AtomicU64::new(0),
-            pre: PreTokenizer::from_gguf(gguf),
+            pre,
             vocab,
             bytes_to_id,
             merges,
@@ -488,6 +537,15 @@ impl Bbpe {
             encoded.reserve(chunk.len() * 2);
             for &b in chunk.as_bytes() {
                 encoded.push(byte_to_unicode_char(b));
+            }
+            // llama.cpp's `ignore_merges` (Llama 3): a chunk that is a
+            // vocab entry is that token. The merges could reach a
+            // different split of the same text.
+            if self.pre == PreTokenizer::Llama3 {
+                if let Some(&id) = self.bytes_to_id.get(encoded.as_bytes()) {
+                    out.push(id);
+                    continue;
+                }
             }
             self.encode_piece(encoded.as_bytes(), &mut out);
         }
@@ -900,14 +958,14 @@ impl<'a> Iterator for PreTokens<'a> {
             return None;
         }
         let rest = &self.text[self.pos..];
-        let (start, end) = match self.kind {
-            PreTokenizer::Gpt2 => next_chunk(rest)?,
-            PreTokenizer::Qwen2 => (0, next_chunk_qwen2(rest)?),
+        let len = match self.kind {
+            PreTokenizer::Llama3 => next_chunk_llama3_family(rest, 3)?,
+            PreTokenizer::Qwen2 => next_chunk_llama3_family(rest, 1)?,
+            PreTokenizer::Smollm => next_chunk_smollm(rest)?,
         };
-        let abs_start = self.pos + start;
-        let abs_end = self.pos + end;
-        self.pos = abs_end;
-        Some(&self.text[abs_start..abs_end])
+        let start = self.pos;
+        self.pos += len;
+        Some(&self.text[start..self.pos])
     }
 }
 
@@ -943,16 +1001,20 @@ fn is_other(c: char) -> bool {
     !c.is_whitespace() && !is_letter(c) && !is_number(c)
 }
 
-/// Byte length of the next Qwen2 chunk of `rest`, `None` when it is empty:
+/// Byte length of the next chunk of `rest` under the Llama 3 / Qwen2 split,
+/// `None` when it is empty. `max_digits` is 3 for Llama 3, 1 for Qwen2:
 ///
 /// ```text
-/// (?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+
+/// (?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+
 /// ```
 ///
-/// Port of llama.cpp's `unicode_regex_split_custom_qwen2`, which the tokenizer
-/// goldens in `scripts/fixtures/slm/` come from. The alternatives run in order,
-/// and each `at` below is a char boundary because it only moves by whole chars.
-fn next_chunk_qwen2(rest: &str) -> Option<usize> {
+/// (Qwen2's has `\p{N}` for `\p{N}{1,3}`.) Port of llama.cpp's
+/// `unicode_regex_split_custom_llama3` and `_qwen2`, which differ only
+/// there. The goldens in `scripts/fixtures/slm/` and the corpus
+/// `tokenizer_corpus.tsv` come from llama.cpp. The alternatives run in order,
+/// and each `at` below is a char boundary because it only moves by whole
+/// chars.
+fn next_chunk_llama3_family(rest: &str, max_digits: usize) -> Option<usize> {
     let at = |pos: usize| rest[pos..].chars().next();
     let c0 = at(0)?;
     let p1 = c0.len_utf8();
@@ -985,9 +1047,19 @@ fn next_chunk_qwen2(rest: &str) -> Option<usize> {
         return Some(pos);
     }
 
-    // \p{N}: one digit per chunk.
+    // \p{N}{1,max_digits}: a longer run goes out in chunks of max_digits from
+    // the left.
     if is_number(c0) {
-        return Some(p1);
+        let mut pos = 0;
+        let mut n = 0;
+        while let Some(c) = at(pos).filter(|&c| is_number(c)) {
+            pos += c.len_utf8();
+            n += 1;
+            if n == max_digits {
+                break;
+            }
+        }
+        return Some(pos);
     }
 
     // <space>?[^\s\p{L}\p{N}]+[\r\n]*. A lone final space comes through here
@@ -1032,127 +1104,83 @@ fn next_chunk_qwen2(rest: &str) -> Option<usize> {
     Some(run_end.max(p1))
 }
 
-/// Find the next chunk in `rest` and return its `(start, end)` byte
-/// offsets relative to `rest`. `start` is always 0 (we never skip
-/// bytes); the function returns `None` when `rest` is empty.
-fn next_chunk(rest: &str) -> Option<(usize, usize)> {
-    if rest.is_empty() {
-        return None;
+/// Byte length of the next SmolLM2 chunk of `rest`, `None` when it is empty.
+/// llama.cpp runs two regexes in turn: `\p{N}` cuts every digit out as a chunk
+/// of its own, then GPT-2's split runs on each stretch between digits, which
+/// it cannot see past.
+fn next_chunk_smollm(rest: &str) -> Option<usize> {
+    let c0 = rest.chars().next()?;
+    if is_number(c0) {
+        return Some(c0.len_utf8());
+    }
+    let segment_end = rest.char_indices().find(|&(_, c)| is_number(c)).map_or(rest.len(), |(i, _)| i);
+    next_chunk_gpt2(&rest[..segment_end])
+}
+
+/// Byte length of the next GPT-2 chunk of `rest`, `None` when it is empty:
+///
+/// ```text
+/// 's|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+
+/// ```
+///
+/// Port of llama.cpp's `unicode_regex_split_custom_gpt2`. Contractions are
+/// case-sensitive here, unlike Llama 3's.
+fn next_chunk_gpt2(rest: &str) -> Option<usize> {
+    let at = |pos: usize| rest[pos..].chars().next();
+    let c0 = at(0)?;
+    let p1 = c0.len_utf8();
+    let c1 = at(p1);
+
+    // 's|'t|'re|'ve|'m|'ll|'d
+    if c0 == '\'' {
+        if let Some(next) = c1 {
+            if matches!(next, 's' | 't' | 'm' | 'd') {
+                return Some(p1 + 1);
+            }
+            if let Some(n2) = at(p1 + next.len_utf8()) {
+                if matches!((next, n2), ('r', 'e') | ('v', 'e') | ('l', 'l')) {
+                    return Some(p1 + 2);
+                }
+            }
+        }
     }
 
-    // Rule 1: contraction prefixes. `'s`, `'d`, `'m`, `'t`, `'ll`, `'ve`, `'re`.
-    if let Some(end) = match_contraction(rest) {
-        return Some((0, end));
-    }
-
-    let bytes = rest.as_bytes();
-    let first = bytes[0];
-
-    // Rule 2/3/4: optional leading space + run of letters / digits / other.
-    // The space is consumed by the chunk only when followed by a
-    // non-whitespace, non-empty body (which the head_char check below
-    // re-validates).
-    let head_byte_idx = if first == b' ' && rest.len() > 1 {
-        1usize
-    } else {
-        0usize
+    // <space>?\p{L}+ | <space>?\p{N}+ | <space>?[^\s\p{L}\p{N}]+: the class of
+    // the char after an optional space picks the run. A lone final space
+    // falls through to the whitespace rules.
+    let body = if c0 == ' ' { p1 } else { 0 };
+    let class: Option<fn(char) -> bool> = match at(body) {
+        Some(c) if is_letter(c) => Some(is_letter),
+        Some(c) if is_number(c) => Some(is_number),
+        Some(c) if is_other(c) => Some(is_other),
+        _ => None,
     };
-
-    if head_byte_idx < rest.len() {
-        let head_char = rest[head_byte_idx..].chars().next()?;
-        if head_char.is_alphabetic() {
-            let end = run_chars(rest, head_byte_idx, char::is_alphabetic);
-            return Some((0, end));
+    if let Some(class) = class {
+        let mut pos = body;
+        while let Some(c) = at(pos).filter(|&c| class(c)) {
+            pos += c.len_utf8();
         }
-        if head_char.is_numeric() {
-            let end = run_chars(rest, head_byte_idx, char::is_numeric);
-            return Some((0, end));
-        }
-        if !head_char.is_whitespace() {
-            // "Other" — punctuation/symbol/anything not letter/digit/whitespace.
-            let end = run_chars(rest, head_byte_idx, |c| {
-                !c.is_alphabetic() && !c.is_numeric() && !c.is_whitespace()
-            });
-            return Some((0, end));
-        }
+        return Some(pos);
     }
 
-    // Rule 5/6: whitespace runs. Reached either when the first char is
-    // whitespace (so rules 2/3/4 above didn't fire) or when the input
-    // is a single space with nothing usable behind it.
-    let mut end = 0usize;
-    let mut chars = rest.char_indices();
-    while let Some((i, c)) = chars.next() {
-        if c.is_whitespace() {
-            end = i + c.len_utf8();
-        } else {
+    // Whitespace run.
+    let mut count = 0usize;
+    let mut run_end = 0usize;
+    let mut before_last = 0usize;
+    for (i, c) in rest.char_indices() {
+        if !c.is_whitespace() {
             break;
         }
+        count += 1;
+        before_last = i;
+        run_end = i + c.len_utf8();
     }
-    if end == 0 {
-        // Defensive: if nothing matched (shouldn't happen given the
-        // exhaustive rules above), advance one char so the iterator
-        // still terminates.
-        let c = rest.chars().next()?;
-        end = c.len_utf8();
+    // \s+(?!\S): the last space stays for the chunk after it.
+    if count > 1 && run_end < rest.len() {
+        return Some(before_last);
     }
-
-    // Implement the `\s+(?!\S)` priority by trimming the trailing
-    // whitespace if there's a non-space character after the whitespace
-    // run *and* the run contains more than one whitespace char.
-    if end > 0 && end < rest.len() {
-        // Trailing whitespace block before non-space. Per the GPT-2
-        // regex's `\s+(?!\S)` alternation, we keep all whitespace
-        // characters EXCEPT the last one before the non-space — that
-        // last one belongs with the next chunk's optional leading
-        // space. Drop the last whitespace char.
-        let mut last = end;
-        let prev_char = rest[..end].chars().next_back()?;
-        last -= prev_char.len_utf8();
-        if last > 0 {
-            end = last;
-        }
-    }
-
-    Some((0, end))
-}
-
-/// Match a contraction-style prefix (`'s`, `'d`, `'m`, `'t`, `'ll`,
-/// `'ve`, `'re`). Returns the byte length of the match, or `None` if
-/// no contraction prefix is present.
-fn match_contraction(rest: &str) -> Option<usize> {
-    let bytes = rest.as_bytes();
-    if bytes.first() != Some(&b'\'') {
-        return None;
-    }
-    if bytes.len() >= 3 {
-        let two = &bytes[1..3];
-        if two == b"ll" || two == b"ve" || two == b"re" {
-            return Some(3);
-        }
-    }
-    if bytes.len() >= 2 {
-        match bytes[1] {
-            b's' | b'd' | b'm' | b't' => return Some(2),
-            _ => {}
-        }
-    }
-    None
-}
-
-/// Walk `rest` from `start` while `pred` holds, returning the absolute
-/// byte index of the first char that fails `pred`.
-fn run_chars(rest: &str, start: usize, pred: impl Fn(char) -> bool) -> usize {
-    let mut iter = rest[start..].char_indices();
-    let mut last = start;
-    while let Some((i, c)) = iter.next() {
-        if pred(c) {
-            last = start + i + c.len_utf8();
-        } else {
-            return start + i;
-        }
-    }
-    last
+    // \s+
+    Some(run_end.max(p1))
 }
 
 // ---------------------------------------------------------------------------
@@ -1222,23 +1250,57 @@ mod tests {
         assert!(is_number('7') && is_number('\u{0660}') && !is_number('a'));
     }
 
-    /// `tokenizer.ggml.pre` picks the split: SmolLM2 and fixtures that name
-    /// nothing else keep GPT-2's.
+    /// `tokenizer.ggml.pre` picks the split, and a GGUF that names an unknown
+    /// split or none is refused rather than given a guessed one (#1486).
     #[test]
     fn pre_tokenizer_comes_from_gguf_metadata() {
         let tiny = build_tiny_gguf();
         let gguf = Gguf::parse(&tiny).expect("fixture parses");
-        assert_eq!(Bbpe::from_gguf(&gguf).unwrap().pre_tokenizer(), PreTokenizer::Gpt2);
+        assert_eq!(Bbpe::from_gguf(&gguf).unwrap().pre_tokenizer(), PreTokenizer::Qwen2);
 
         let vocab = include_bytes!("../../../scripts/fixtures/slm/qwen_vocab.gguf");
         let gguf = Gguf::parse(vocab).expect("vocab fixture parses");
         assert_eq!(Bbpe::from_gguf(&gguf).unwrap().pre_tokenizer(), PreTokenizer::Qwen2);
+
+        for (name, want) in [
+            ("llama-bpe", Some(PreTokenizer::Llama3)),
+            ("llama3", Some(PreTokenizer::Llama3)),
+            ("qwen2", Some(PreTokenizer::Qwen2)),
+            ("smollm", Some(PreTokenizer::Smollm)),
+            ("gpt-2", None),
+            ("default", None),
+            ("tekken", None),
+            ("", None),
+            ("Llama-bpe", None),
+        ] {
+            assert_eq!(PreTokenizer::from_name(name), want, "{name:?}");
+        }
+
+        for (pre, want) in [
+            (Some(MetaValue::String(String::from("tekken"))), TokenizerError::UnknownPreTokenizer),
+            (Some(MetaValue::Uint32(2)), TokenizerError::UnknownPreTokenizer),
+            (None, TokenizerError::MissingPreTokenizer),
+        ] {
+            let bytes = build_tiny_gguf_with_pre(pre.clone());
+            let gguf = Gguf::parse(&bytes).expect("fixture parses");
+            let name = match &pre {
+                Some(MetaValue::String(s)) => Some(s.as_str()),
+                _ => None,
+            };
+            assert_eq!(pre_tokenizer_name(&gguf), name);
+            assert_eq!(Bbpe::from_gguf(&gguf).err(), Some(want), "{pre:?}");
+        }
     }
 
     /// Build a tiny synthetic GGUF whose tokenizer metadata covers the
     /// pieces a tokenizer test needs: ASCII byte tokens, a few merges,
     /// and a couple of `<|...|>`-style specials.
     fn build_tiny_gguf() -> Vec<u8> {
+        build_tiny_gguf_with_pre(Some(MetaValue::String(String::from("qwen2"))))
+    }
+
+    /// [`build_tiny_gguf`] with `tokenizer.ggml.pre` set to `pre`, or absent.
+    fn build_tiny_gguf_with_pre(pre: Option<MetaValue>) -> Vec<u8> {
         use crate::slm::gguf::{
             DEFAULT_ALIGNMENT, GGUF_MAGIC, GGUF_VERSION, MetaArray, MetaType, MetaValue,
         };
@@ -1345,6 +1407,11 @@ mod tests {
                 }),
             ),
         ];
+
+        let mut kvs = kvs;
+        if let Some(pre) = pre {
+            kvs.push(("tokenizer.ggml.pre", pre));
+        }
 
         let mut buf: Vec<u8> = Vec::with_capacity(4096);
         buf.extend_from_slice(&GGUF_MAGIC.to_le_bytes());
@@ -1468,26 +1535,64 @@ mod tests {
         assert_eq!(tok.encode("\n"), [tok.byte_table[0x0A].unwrap()]);
     }
 
+    /// Llama 3 differs from Qwen2 only in digit runs: up to three per chunk,
+    /// cut from the left (#1486).
     #[test]
-    fn pre_tokenize_splits_letters_digits_punct() {
-        let chunks: Vec<&str> = pre_tokenize("Hi 42!", PreTokenizer::Gpt2).collect();
-        assert_eq!(chunks, vec!["Hi", " 42", "!"]);
+    fn llama3_split_groups_digits_in_threes() {
+        let cases: &[(&str, &[&str])] = &[
+            ("in 2024", &["in", " ", "202", "4"]),
+            ("1234567", &["123", "456", "7"]),
+            ("12", &["12"]),
+            ("x1y", &["x", "1", "y"]),
+            ("\u{0660}\u{0661}\u{0662}\u{0663}", &["\u{0660}\u{0661}\u{0662}", "\u{0663}"]),
+            // The rest is Qwen2's split: the #1486 newline case, contractions.
+            ("<|end_header_id|>\n\nYou", &["<|", "end", "_header", "_id", "|>\n\n", "You"]),
+            ("x\n\nYou", &["x", "\n\n", "You"]),
+            ("IT'S don't", &["IT", "'S", " don", "'t"]),
+        ];
+        for (text, want) in cases {
+            let got: Vec<&str> = pre_tokenize(text, PreTokenizer::Llama3).collect();
+            assert_eq!(&got, want, "{text:?}");
+        }
+        let got: Vec<&str> = pre_tokenize("1234567", PreTokenizer::Qwen2).collect();
+        assert_eq!(got, ["1", "2", "3", "4", "5", "6", "7"]);
     }
 
+    /// SmolLM2: digits alone, GPT-2's split between them.
     #[test]
-    fn pre_tokenize_handles_apostrophe_contractions() {
-        let chunks: Vec<&str> = pre_tokenize("don't", PreTokenizer::Gpt2).collect();
-        assert_eq!(chunks, vec!["don", "'t"]);
+    fn smollm_split_isolates_digits_then_gpt2() {
+        let cases: &[(&str, &[&str])] = &[
+            ("Hi 42!", &["Hi", " ", "4", "2", "!"]),
+            ("don't", &["don", "'t"]),
+            // GPT-2's contractions are case-sensitive.
+            ("DON'T", &["DON", "'", "T"]),
+            // \s+(?!\S) leaves the last space to the word after it.
+            ("Hi   x", &["Hi", "  ", " x"]),
+            // ... but cannot see past a digit, which ends the stretch.
+            ("a   1", &["a", "   ", "1"]),
+            // The optional prefix is a space, never a newline.
+            ("a\n\nb", &["a", "\n", "\n", "b"]),
+            (" !!", &[" !!"]),
+            ("a ", &["a", " "]),
+        ];
+        for (text, want) in cases {
+            let got: Vec<&str> = pre_tokenize(text, PreTokenizer::Smollm).collect();
+            assert_eq!(&got, want, "{text:?}");
+        }
     }
 
+    /// No split may lose bytes or stall, whatever the input holds.
     #[test]
-    fn pre_tokenize_trailing_space_priority() {
-        // "Hi   x" — three spaces between Hi and x. The `\s+(?!\S)`
-        // alternation should keep two spaces with the whitespace run
-        // and hand the last one off to the next chunk's optional
-        // leading-space rule.
-        let chunks: Vec<&str> = pre_tokenize("Hi   x", PreTokenizer::Gpt2).collect();
-        assert_eq!(chunks, vec!["Hi", "  ", " x"]);
+    fn every_split_covers_every_byte() {
+        let text = "a\u{0301} \u{00A0}\u{3000}x'\r\n\t\u{FFFD}\u{1F600}9 1234 \u{0660}' ";
+        for kind in [PreTokenizer::Llama3, PreTokenizer::Qwen2, PreTokenizer::Smollm] {
+            for start in text.char_indices().map(|(i, _)| i) {
+                let tail = &text[start..];
+                let chunks: Vec<&str> = pre_tokenize(tail, kind).collect();
+                assert!(chunks.iter().all(|c| !c.is_empty()), "{kind:?} {tail:?}");
+                assert_eq!(chunks.concat(), tail, "{kind:?}");
+            }
+        }
     }
 
     #[test]
