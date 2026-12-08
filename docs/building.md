@@ -1,795 +1,350 @@
 # Building SLM-OS
 
-This document describes how to build, run, and debug SLM-OS.
+The build reference: targets, platforms, options, what `make test` runs, and
+what CI checks. Installing the tools is in [`setup.md`](setup.md); running and
+debugging a kernel in QEMU is in [`getting-started.md`](getting-started.md);
+the test framework is in [`testing.md`](testing.md).
+
+All commands run from the repository root. In a shell that loads no profile
+(a script, an IDE task, an agent's shell tool), run them through a login
+shell, `bash -lc 'make test'`, or the toolchains are not on PATH
+([`setup.md`](setup.md#5-path-for-every-kind-of-shell)).
 
 ---
 
-## Prerequisites
+## How the build fits together
 
-### Required Tools
+`make` drives two builds. Cargo builds the Rust runtime (`runtime/`) into a
+static library, `libslm_runtime.a`; then CMake configures and builds the C
+kernel (`kernel/`), links that library in, and writes the image. The Makefile
+picks the toolchain, the CMake toolchain file, the QEMU binary and the QEMU
+machine from `PLATFORM`.
 
-| Tool | Purpose | Installation |
-|------|---------|--------------|
-| `aarch64-none-elf-gcc` | ARM64 cross-compiler | [ARM GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads) |
-| `cmake` | Build system generator | [CMake Downloads](https://cmake.org/download/) |
-| `clang-tidy` | C brace check (`make check-braces`) | `apt install clang-tidy`, or [LLVM Releases](https://releases.llvm.org/download.html) |
-| `make` | Build automation | Included with Cygwin or MinGW |
-| `qemu-system-aarch64` | ARM64 emulator | [QEMU Downloads](https://www.qemu.org/download/) |
-| `aarch64-none-elf-gdb` | Debugger | Included with ARM GNU Toolchain |
-| `cargo` | Rust build tool (Phase 2+) | [rustup.rs](https://rustup.rs/) |
+| `PLATFORM` | Target | C compiler | Output used |
+|---|---|---|---|
+| `QEMU_VIRT` (default) | QEMU `virt`, 4 × Cortex-A76, 1 GB | `aarch64-none-elf-gcc -mcpu=cortex-a76` | `build/kernel/slmos.elf` (QEMU loads it directly) |
+| `RASPI5` | Raspberry Pi 5 | `aarch64-none-elf-gcc -mcpu=cortex-a76` | `build/kernel/slmos.bin`, copied to the SD card as `kernel_2712.img` ([`deploy/pi5-sdcard.md`](deploy/pi5-sdcard.md)) |
+| `JETSON_ORIN_NANO` | Jetson Orin Nano Super | `aarch64-none-elf-gcc -mcpu=cortex-a78ae` | `build/kernel/slmos.bin`, a PE32+ EFI application that UEFI starts from the NVMe ESP ([`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md)) |
+| `X86_64` | QEMU `q35` and bare-metal x86-64 | host `gcc`, freestanding | `build/kernel/slmos.elf`, booted by GRUB (multiboot2) from an ISO, or `build/kernel/slmos-x86.img` for an SSD ([`deploy/x86-64-ssd.md`](deploy/x86-64-ssd.md)) |
 
-### Rust Setup
+The kernel's C code is C23 with GNU extensions off, `-Wall -Wextra
+-Wpedantic -Werror`, freestanding (`-ffreestanding -nostdlib`); ARM64 kernel
+code adds `-mgeneral-regs-only` (no FP/SIMD registers outside the code that
+saves them). The vendored Lua library is the exception: it builds as `gnu11`
+with `-Wno-error` and prints `-Wpedantic` warnings on every build, which are
+expected. Release
+builds use `-O2 -DNDEBUG`, Debug builds `-g -O0 -DDEBUG`
+(`CMakeLists.txt`).
 
-Rust is required for the runtime component. Install via rustup:
+### Build times
 
-**Windows:**
-```
-Download and run: https://win.rustup.rs/x86_64
-```
+Measured in the reference container (6 CPUs, 2026-12-08; see
+[`evidence/dev-setup-2026-12/`](evidence/dev-setup-2026-12/README.md)), from a
+clean build directory with the Rust crates already downloaded:
 
-**After installation, add the bare-metal target:**
-```bash
-rustup target add aarch64-unknown-none
-```
+| Command | Time |
+|---|---|
+| `make kernel` (QEMU ARM64) | 98 s |
+| `make kernel PLATFORM=RASPI5` | 88 s |
+| `make kernel PLATFORM=JETSON_ORIN_NANO` | 103 s |
+| `make kernel PLATFORM=X86_64` | 56 s |
+| `make test` (QEMU ARM64), from `git clone` to `PASSED` | 428 s (7 min 8 s) |
 
-**For Cygwin/Git Bash users:** Add cargo to PATH in `~/.bash_profile`:
-```bash
-export PATH="/c/Users/<username>/.cargo/bin:$PATH"
-```
-
-Then `source ~/.bash_profile` to apply.
-
-### Verify Installation
-
-```bash
-make check-tools
-```
-
-Expected output:
-```
-Checking required tools...
-  [OK] aarch64-none-elf-gcc
-  [OK] cmake
-  [OK] cargo
-  [OK] qemu-system-aarch64
-  [OK] clang-tidy
-  [OK] aarch64-none-elf-gdb
-```
-
-Verify Rust target:
-```bash
-rustup target list --installed | grep aarch64
-# Should show: aarch64-unknown-none
-```
-
-### Codex Worktrees
-
-If you use Codex for development, prefer launching it from a dedicated
-branch worktree instead of the main checkout. This keeps `main` clean
-and avoids accidental direct commits there.
-
-Repo helper:
+CMake builds serially unless told otherwise; `CMAKE_BUILD_PARALLEL_LEVEL`
+sets the job count (CI uses 4):
 
 ```bash
-scripts/codex-worktree.sh <branch-name> [base-ref]
+CMAKE_BUILD_PARALLEL_LEVEL=$(nproc) make kernel
 ```
-
-Example:
-
-```bash
-scripts/codex-worktree.sh feature-eviction-loader
-```
-
-That will:
-
-- fetch `origin`
-- create a sibling worktree on a new branch from `origin/main` by default
-- `cd` into that worktree
-- launch `codex`
 
 ---
 
-## Build Targets
+## Targets
 
-### Quick Reference
+### Build
 
-| Command | Description |
-|---------|-------------|
-| `make` | Build kernel and runtime (default) |
-| `make kernel` | Build C kernel only |
-| `make kernel-test` | Build test kernel (with ENABLE_BOOT_TESTS) |
-| `make runtime` | Build Rust runtime only |
-| `make run` | Build and run in QEMU |
-| `make shell` | Build and run with interactive shell |
-| `make test` | Build test kernel and run in QEMU (CI mode) |
-| `make debug` | Build and run with GDB server |
-| `make gdb` | Connect GDB to running QEMU |
-| `make clean` | Remove all build artifacts |
-| `make kernel-clean` | Remove kernel build artifacts |
-| `make kernel-test-clean` | Remove test kernel build artifacts |
-| `make runtime-clean` | Remove runtime build artifacts |
-| `make kernel-rebuild` | Clean and rebuild kernel |
-| `make runtime-rebuild` | Clean and rebuild runtime |
-| `make help` | Show all available targets |
+| Command | Result |
+|---|---|
+| `make` / `make all` / `make kernel` | Runtime, then kernel: `build/kernel/slmos.elf` and `slmos.bin` |
+| `make kernel PLATFORM=<platform>` | The same for another platform (see the table above) |
+| `make kernel-test` | The boot-test kernel, `build/kernel-test/slmos.elf` (`ENABLE_BOOT_TESTS=ON`, lockdep on) |
+| `make runtime` | The Rust runtime only; `make kernel` builds it first anyway |
+| `make rustdoc` | Runtime API documentation: `runtime/target/aarch64-unknown-none/doc/slm_runtime/index.html` (`x86_64-unknown-none` with `PLATFORM=X86_64`) |
+| `make oplib-shaders` | The Jetson GPU kernels (SASS) from `scripts/cuda/`, with `nvcc` 12.0 ([`setup.md`](setup.md#cuda-120-for-the-jetson-gpu-kernels)) |
+| `make x86-disk PLATFORM=X86_64` | UEFI-bootable GPT disk image `build/kernel/slmos-x86.img` (no `sudo`: `mtools` writes the FAT32 partition) |
+| `make x86-disk-verify PLATFORM=X86_64` | The same, plus structural checks of the image |
+| `make kernel-kexec PLATFORM=X86_64`, `make kernel-bzimage PLATFORM=X86_64` | x86-64 kexec variants for the GPU research harness (lab only, ADR 0018); `make kexec-verify PLATFORM=X86_64` checks all three x86-64 builds |
+| `make info` | Platform, build type, output paths and QEMU settings |
+| `make help` | The target list |
 
-### Build Targets
+### Run and debug
 
-#### `make` / `make all`
-Builds both the C kernel and Rust runtime (when available).
+| Command | Result |
+|---|---|
+| `make run` (or `make shell`, the same) | Build, then boot the kernel in QEMU to the `slmos>` shell; Ctrl-A then X quits |
+| `make run PLATFORM=X86_64` | The same on QEMU `q35`, from a GRUB ISO |
+| `make debug` | QEMU paused, with a GDB server on port 1234 |
+| `make gdb` | `aarch64-none-elf-gdb` attached to port 1234 (ARM64 only; for x86-64 use `gdb-multiarch build/kernel/slmos.elf -ex 'target remote :1234'`) |
 
-#### `make kernel`
-Builds only the C kernel. This is the most common target during development.
+`make run` gives QEMU a user-mode network and forwards host port 2323 to the
+guest's telnet port, so after `net init` and `telnetd start` at the console,
+`telnet 127.0.0.1 2323` reaches a second shell. Using
+the shell is in [`getting-started.md`](getting-started.md).
 
-Output:
-- `build/kernel/slmos.elf` - Kernel ELF (for QEMU and debugging)
-- `build/kernel/slmos.bin` - Raw binary (for real hardware)
+### Test
 
-#### `make runtime`
-Builds the Rust runtime component. This produces a static library that is linked with the C kernel.
+| Command | Result |
+|---|---|
+| `make test` | Every host check, the runtime host tests, the host unit tests, then the boot-test kernel in QEMU (next section) |
+| `make test PLATFORM=X86_64` | The same on x86-64, without the runtime host tests (`RUNTIME_TEST=ON` forces them) |
+| `make runtime-test` | The Rust runtime's host `cargo test`, alone |
+| `make host-unit-tests` | The host unit tests alone (GA10B, VBIOS, firmware wrapper, GSP bring-up, Falcon, GSP platform shim, RPC ring, GSP extraction script, brace checker); each is also its own target, such as `make test-ga10b-bringup` |
+| `make kernel-test TEST_FILTER=<a,b> TEST_REPEAT=<n>` | A test kernel that runs only the named tests ([`testing.md`](testing.md), "Running Selected Tests") |
+| `make check-braces` | `clang-tidy`'s brace rule on C lines changed since `origin/main` ([`code-review-standards.md`](code-review-standards.md)); `BRACES_ARGS=--all` for the whole tree |
 
-Output:
-- `runtime/target/aarch64-unknown-none/debug/libslm_runtime.a` - Debug build
-- `runtime/target/aarch64-unknown-none/release/libslm_runtime.a` - Release build
+### Clean
 
-Note: `make kernel` automatically builds the runtime first, so explicit `make runtime` is rarely needed.
+| Command | Removes |
+|---|---|
+| `make kernel-clean` | `build/kernel` |
+| `make kernel-test-clean` | `build/kernel-test` |
+| `make runtime-clean` | `runtime/target` |
+| `make clean` | All of them, and the `check-braces` compile database |
+| `make kernel-rebuild`, `make runtime-rebuild` | Clean, then build (not under `make -j`, #1151) |
 
-### Clean Targets
+Use these instead of `rm -rf`. A clean is needed after installing something
+the configure step looks for: CMake records a missing GSP firmware or GA10B
+firmware directory in its cache, so `make kernel-clean` is the step after
+installing either (seen in the container check: the x86-64 build failed again
+after the firmware was installed, until the clean).
 
-#### `make clean`
-Removes all build artifacts (kernel, test kernel, and runtime).
+---
 
-#### `make kernel-clean`
-Removes only kernel build artifacts. Use when CMake cache needs refreshing.
+## What `make test` runs
 
-#### `make kernel-test-clean`
-Removes only test kernel build artifacts (`build/kernel-test/`).
+`make test` (QEMU ARM64 unless `PLATFORM` says otherwise) first runs its
+prerequisites and stops at the first that fails, then boots the test kernel:
 
-#### `make kernel-rebuild`
-Equivalent to `make kernel-clean && make kernel`.
+1. **Host checks**, each a script or dry run on the host: build signatures and
+   configure order, the deploy configs, the preemption flags, the Rust lock
+   rules (`check-rust-locks`), the GPU dispatch-lock print rule, the PCIe C8,
+   camera I2C, EMC and Jetson entry-order guards, the cache-maintenance rule,
+   the strong trylock, the operator-library helper, the deploy-script tests and
+   others (the `test:` prerequisites in the `Makefile`).
+2. **The test kernel build**, `make kernel-test`: the kernel with
+   `ENABLE_BOOT_TESTS=ON` and lockdep-lite on (#1365,
+   [`lockdep.md`](lockdep.md); `LOCKDEP=OFF` turns it off), in
+   `build/kernel-test`.
+3. **`make host-unit-tests`** (every platform, #1471, #1470): host C tests of
+   the GA10B driver (pushbuffer and QMD layout, ACR plumbing, the drained
+   semaphore release), the VBIOS and firmware-wrapper parsers, GSP-RM bring-up,
+   the Falcon driver, the Jetson GSP platform shim and the RPC ring, plus the
+   GSP firmware extraction script and the brace checker's own tests. They use
+   the host `gcc` (and `clang-tidy` for the brace checker), about 20 s in all.
+   The table of what each covers is in [`testing.md`](testing.md).
+4. **`make runtime-test`** (ARM64 by default, #1365 L5): the Rust runtime's
+   host `cargo test`, twice (`--features slm`, then
+   `--features slm,ai_eviction_models`). It builds for the host in its own
+   target directory, `build/runtime-host-test`, with the test profile at
+   opt-level 1. `RUNTIME_TEST=OFF` skips it.
+5. **The QEMU suite**: the test kernel boots under QEMU (4 CPUs, 1 GB), runs
+   every Unity suite and exits through semihosting (ARM64) or
+   `isa-debug-exit` (x86-64). The output is in `build/test-output.log`.
 
-### Run Targets
+The result line is `PASSED - All tests passed (exit code 0)` on ARM64 and
+`PASSED - All tests passed (isa-debug-exit code 1 = success)` on x86-64. The
+suite needs network access from QEMU's user-mode network for its DHCP and DNS
+tests ([`testing.md`](testing.md), "Network Requirement").
 
-#### `make run`
-Builds the kernel (if needed) and launches QEMU. Boots directly to the interactive shell.
+The test counts and the last full run are in [`results.md`](results.md),
+"Code size and test suite". In the reference container (6 CPUs) the whole
+`make test` took 7 min 8 s from `git clone` to `PASSED`, with the tools
+installed and the Rust crates already downloaded by an earlier build in the
+container. A second run in the same checkout
+took 4 min 37 s: about 35 s of host checks, 21 s of host unit tests, 13 s per
+runtime feature set, about 80 s of deploy-script tests (they contain fixed
+waits), and 112 s for the QEMU suite.
 
-```bash
-qemu-system-aarch64 \
-    -machine virt \
-    -cpu cortex-a76 \
-    -smp cores=4 \
-    -m 1G \
-    -nographic \
-    -kernel build/kernel/slmos.elf
-```
+**Resource guards.** QEMU runs under `timeout` (`TEST_TIMEOUT`: 180 s for
+ARM64, 120 s for x86-64, 400 s with `NET_SSHD=ON`), and, where
+`systemd-run --user` works, inside a scope with `MemoryMax=3G` and
+`CPUQuota=200%`. Inside a container or a session without a systemd user
+manager the scope is skipped and only the timeout applies. On a loaded host the
+ARM64 suite has come within 10 to 17 s of the old 120 s limit (#1446); raise it
+with `make test TEST_TIMEOUT=600` (what CI does). A run that ends with exit code
+137 and `Killed` was stopped by the memory cap.
 
-**QEMU Controls:**
-- `Ctrl-A X` - Exit QEMU
-- `Ctrl-A C` - Switch to QEMU monitor
-- `Ctrl-A H` - Show help
-
-#### `make shell`
-Same as `make run`. Builds the kernel and launches QEMU with the interactive shell:
-
-```
-SLM-OS Shell - Type 'help' for commands
-slm> help
-Available commands:
-  help     - Show this help message
-  mem      - Show memory statistics
-  tasks    - List all tasks
-  ...
-slm>
-```
-
-Use `Ctrl-A X` to exit QEMU when done.
-
-#### `make debug`
-Starts QEMU with GDB server enabled, waiting for debugger connection:
-
-```bash
-qemu-system-aarch64 \
-    ... \
-    -S \              # Start paused
-    -gdb tcp::1234    # GDB server on port 1234
-```
-
-Run this in one terminal, then `make gdb` in another.
-
-#### `make test`
-Builds a special test kernel (with `ENABLE_BOOT_TESTS` flag) and runs it in QEMU. The test kernel runs all test suites at boot and exits via semihosting with an appropriate exit code. Designed for CI/CD pipelines.
-
-```bash
-make test                    # Run tests (uses kernel-test build)
-make test RUNTIME_TEST=OFF   # Same, without the runtime host cargo tests
-make kernel-test             # Build test kernel only
-make kernel-test-clean       # Clean test kernel build
-```
-
-The ARM64 `make test` also runs `make runtime-test` (#1365 L5), the Rust
-runtime's host `cargo test`, twice (`--features slm`, then
-`--features slm,ai_eviction_models`), before the QEMU suite; a failing
-runtime test fails `make test`. The host tests use their own cargo target
-dir, `$(BUILD_DIR)/runtime-host-test`, not `runtime/target`, so they never
-build in the kernel's target dir, and the host tests of two `make test` runs
-in different `BUILD_DIR`s do not share a target dir. The kernel's own
-`cargo build` still uses `runtime/target` for every build dir, so two
-concurrent runs still serialize there (#941). They build at
-opt-level 1 (`CARGO_PROFILE_TEST_OPT_LEVEL=1`, debug assertions and overflow
-checks still on): unoptimized, the numeric suites take about two minutes per
-feature set instead of about 15 s.
-`make test PLATFORM=X86_64` skips them by default, since the host binaries
-are identical whatever the platform; `RUNTIME_TEST=OFF` skips them and
-`RUNTIME_TEST=ON` forces them. `make check-runtime-test-wiring` (part of
-`make test`) checks this wiring with dry runs.
-
-The test runner:
-1. Builds `build/kernel-test/slmos.elf` with `ENABLE_BOOT_TESTS=ON`
-2. Launches QEMU with `-semihosting` flag
-3. QEMU exits automatically when tests complete (via semihosting exit)
-4. Returns exit code 0 on success, 1 on failure
-
-Output on success:
-```
-Test Results:
-=============
-PASSED - All tests passed (exit code 0)
-```
-
-Output on failure:
-```
-Test Results:
-=============
-FAILED - Test failures detected:
-  [FAIL] test_something
-```
-
-Test output is saved to `build/test-output.log`.
-See `docs/testing.md` for details on the test framework.
-
-#### `make gdb`
-Connects GDB to a running QEMU instance:
+Running QEMU by hand: keep the same guards, because `-m` limits only guest
+RAM and QEMU's translation cache can grow past 40 GB on a CPU-bound test
+kernel:
 
 ```bash
-aarch64-none-elf-gdb build/kernel/slmos.elf \
-    -ex "target remote localhost:1234" \
-    -ex "set confirm off"
+systemd-run --user --scope -q -p MemoryMax=3G -p CPUQuota=200% \
+    timeout 120 qemu-system-aarch64 -machine virt -cpu cortex-a76 \
+    -smp cores=4 -m 1G -nographic -semihosting \
+    -accel tcg,tb-size=128 -kernel build/kernel-test/slmos.elf
 ```
 
-**Common GDB Commands:**
-| Command | Description |
-|---------|-------------|
-| `c` | Continue execution |
-| `si` | Step one instruction |
-| `n` | Step over (next line) |
-| `b *0x40000000` | Breakpoint at address |
-| `b kernel_main` | Breakpoint at function |
-| `info registers` | Show all registers |
-| `x/10i $pc` | Disassemble 10 instructions at PC |
-| `x/10x $sp` | Examine 10 words at stack pointer |
+Host test targets that `make test` still does not run are tracked in #1470:
+`make test-oplib-shaders` is one (it fails with `nvcc` 12.0 installed, #1479),
+and `make test-jetson-uefi-layout`, which needs a Jetson build, is another.
 
-### CI build matrix (report-only)
+---
 
-`.github/workflows/build-matrix.yml` runs on GitHub Actions for every pull
-request to `main`, nightly at 11:17 UTC (03:17 PST, 04:17 PDT), and on demand
-(`workflow_dispatch`). It does not run on every push, and a newer run for the
-same pull request cancels the older one. Every job uses the standard
-`ubuntu-24.04` runner. It builds every
-platform's default kernel, test kernel and the wide configuration that
-`make check-braces` configures, the x86-64 kexec and bzImage variants, and
-every build option flipped from its platform default one at a time. It only
-builds: nothing runs, and neither a failed cell nor a warning fails the
-workflow. The job summary lists each cell's result, its warning count and the
-warnings its platform's default cell does not have.
+## Build options
 
-Hardware runs stay outside CI. The lab has two shared boards and one labctl
-server that serializes calls, so a hardware stage would occupy half the lab
-while it runs and collide with gauntlets and lab sessions. Hardware
-verification is done in deliberate lab sessions instead (#46).
+Options are Make variables (`make kernel AI_SCHED=ON`); the Makefile turns
+each into a CMake option. Only those below have Make variables. Any other
+CMake option is passed with
+`EXTRA_KERNEL_CMAKE_ARGS="-DOPTION=VALUE"`, for example
+`make kernel EXTRA_KERNEL_CMAKE_ARGS="-DNET_TELNETD_AUTOSTART=OFF"`.
 
-The same workflow's `qemu-test` job does gate: it runs `make test` on QEMU
-ARM64, default and `NET_SSHD=ON`, and a failing test fails it. The default
-job also runs the runtime host tests (`make runtime-test`, part of the ARM64
-`make test`); the `NET_SSHD=ON` job passes `RUNTIME_TEST=OFF`, because the
-host tests do not depend on kernel options. It runs the
-suite through `scripts/ci/make_test_quarantine.sh`, which can quarantine a
-known flake: when the only failing test in the suite's failure summary is a
-listed test, the job passes with a `::warning` line naming it and its issue.
-The warning also shows on the run's summary page. A failed test does not stop
-the suite, so every other test still runs and gates. Any other failure, or a
-timeout or crash with no failure summary, fails the job. The list is empty:
-its one entry, the QEMU litmus flake `test_litmus_patterns_pass` (#1230), came
-off when the MP writer hold made that test independent of when the reader
-vCPU runs (the QEMU build accepts rows the hold had to wait for; hardware
-builds judge them weak; `docs/shell.md`, `coherency litmus`).
-`scripts/ci/test_make_test_quarantine.sh` tests the script against a fake
-`make` (its own empty list, and a one-entry test list for the mechanism), and
-the job runs it first.
+| Make variable | QEMU | Pi 5 | Jetson | x86-64 | Effect |
+|---|---|---|---|---|---|
+| `PLATFORM` | `QEMU_VIRT` | `RASPI5` | `JETSON_ORIN_NANO` | `X86_64` | Target platform |
+| `BUILD_TYPE` | Release | Release | Release | Release | `Debug` for `-O0 -g` (x86-64 Debug does not build, #1248) |
+| `AI_SCHED` | OFF | ON | ON | OFF | AI scheduler policies (MLP, PPO) with compiled-in weights |
+| `AI_WEIGHTS` | synthetic | synthetic | synthetic | synthetic | `real` for the fine-tuned scheduler weights (only with `AI_SCHED=ON`) |
+| `WORK_STEALING` | OFF | ON | ON | ON | Per-CPU work stealing |
+| `SECONDARY_PREEMPT` | OFF | ON | ON | OFF | Timer preemption on every CPU through the ELR trampoline |
+| `JETSON_HW_TICK` | – | – | ON | – | Jetson per-CPU hardware timer; needs the patched BL31. `OFF` for stock-BL31 boards (cooperative fallback) |
+| `SETWAY_INVAL` | – | ON | ON | – | Post-MMU set/way invalidate on secondary CPUs (#1193) |
+| `LOCKDEP` | OFF | OFF | OFF | OFF | Lockdep-lite and the Rust lock checks; test kernels default to ON ([`lockdep.md`](lockdep.md)) |
+| `DISABLE_EVICTION` | OFF | OFF | OFF | OFF | Compile the eviction framework out |
+| `EVICTION_MODELS` | OFF | OFF | OFF | OFF | Trained XGBoost and MLP eviction weights; run `scripts/import_eviction_weights.sh` first ([`eviction.md`](eviction.md)) |
+| `EVICTION_DEFAULT_POLICY` | lru | lru | lru | lru | Compiled-in default eviction policy |
+| `EMBED_DEMO_SCRIPTS` | ON | ON | ON | ON | Embed `scripts/*.lua` into `/mnt/files` |
+| `NET_SSHD` | OFF | OFF | OFF | – | SSH daemon (vendored wolfSSH 1.4.18 and wolfCrypt, port 2222); not built for x86-64 |
+| `NET_SSHD_AUTOSTART` | OFF | ON | ON | – | Start sshd at boot (only with `NET_SSHD=ON`); it refuses every login until a console `adduser` |
+| `NET_SSHD_DEMO_ALLOW_ALL` | OFF | OFF | OFF | – | Debugging only: accept every SSH login, with a boot warning |
+| `PMM_CHECK`, `SLOT_TRACE`, `SWITCH_CHECK`, `SWO_DIAG` | OFF | OFF | OFF | OFF | Debug checks and traces ([`testing.md`](testing.md)) |
+| `HAILO_FW_BLOB`, `SCHEDULER_HEF_BLOB`, `USER_HEF_BLOB` | – | unset | – | – | Hailo firmware and compiled models to embed (frozen path, [`hailo-toolchain.md`](hailo-toolchain.md)) |
+| `OPLIB_BLOB` | – | – | auto | – | Operator library to embed; empty packs `scripts/cuda/operator_library/*.sass`, or a 32-byte stub when there is none |
+| `EXTRA_KERNEL_CMAKE_ARGS` | | | | | Any other CMake option |
 
-The cells, the per-platform defaults and the skipped cells come from
-`scripts/ci/build_matrix.py`; `python3 scripts/ci/build_matrix.py markdown`
-prints them. A new option, or a changed default or platform gate, goes in that
-file too. One cell can be reproduced locally with its environment variables:
+"–": the option has no effect on that platform. Networking (`lwIP`) is on for
+every platform. The unauthenticated telnet server on port 2323 starts at boot
+on Pi 5 and Jetson (CMake option `NET_TELNETD_AUTOSTART`, default ON there and
+OFF elsewhere); see [`security.md`](security.md).
+
+The table is the curated view. The complete list, with every CMake-only option
+and each platform's default as the CI build matrix uses it, is printed by:
+
+```bash
+python3 scripts/ci/build_matrix.py markdown
+```
+
+That inventory is copied by hand from the build files (#1257): its line
+references can lag, and a disagreement with `Makefile` or `CMakeLists.txt` is a
+bug in the inventory.
+
+**Firmware and model blobs.** Two platform builds look for files outside the
+repository at configure time: x86-64 embeds the GA107 GSP firmware from
+`/lib/firmware/nvidia/ga107/gsp/` (setup step 2, #1247), and Jetson embeds the
+GA10B firmware from `~/jetson-ga10b-firmware` when that directory exists
+(`GA10B_FIRMWARE_DIR`), plus the GPU kernels in
+`scripts/cuda/operator_library/`. A Jetson image built without them boots with
+the GPU off ([`setup.md`](setup.md#7-optional-extras)).
+
+### When a build directory reconfigures
+
+Each kernel variant (`build/kernel`, `build/kernel-kexec`,
+`build/kernel-bzimage`, `build/kernel-test`) stores its CMake arguments in
+`.build-config`; when they change (another `PLATFORM`, another option), the
+directory is wiped and reconfigured on the next build. Switching platforms
+therefore needs no manual clean. New configure options go into
+`KERNEL_COMMON_CMAKE_ARGS` and its siblings in the Makefile, not into one
+configure rule. `make check-build-signatures` (in `make test`) toggles every
+option and fails if a variant would build with a stale configuration;
+`make print-build-signatures` shows them (#1072). The configure waits for the
+Rust build, because CMake decides at configure time whether to link the
+library; `make test-build-order` checks that order (#1144).
+
+Builds of one checkout share `runtime/target`, so two kernel builds must not
+run at the same time in one checkout, even with different `BUILD_DIR`s (#941).
+
+---
+
+## The Rust runtime
+
+`runtime/` is a `no_std` crate (`slm_runtime`) built as a static library for
+`aarch64-unknown-none` or `x86_64-unknown-none`, with the release profile and
+LTO unless `BUILD_TYPE=Debug`. Its modules are `component/`, `inference/`
+(ONNX engine), `loader/`, `ml/` (XGBoost and MLP policy evaluators), `mm/`
+(model memory pools), `sched/`, `slm/` (GGUF, tokenizer, transformer, GPU
+program), `msg_router.rs`, `log.rs`, `sync.rs` and the kernel FFI
+(`kernel_ffi.rs`). Dependencies are `linked_list_allocator`, `bitflags` and
+`libm` (pinned exactly, `=0.2.16`, #729); `runtime/Cargo.lock` is committed
+(#1072), so update it only on purpose (`cargo update` in `runtime/`) and commit
+the result. Conventions for runtime code are in
+[`runtime/CLAUDE.md`](../runtime/CLAUDE.md); the C/Rust boundary is in
+[`ffi.md`](ffi.md).
+
+Output: `runtime/target/<target>/release/libslm_runtime.a` (or `debug/`).
+
+---
+
+## Hardware builds
+
+Building the Pi 5 and Jetson images needs nothing beyond [`setup.md`](setup.md).
+Deploying them needs a board, and in the project's lab every board operation
+goes through labctl; a container or a workstation without the lab cannot do
+these steps.
+
+- **Raspberry Pi 5:** card layout, firmware, `config.txt` and the patched
+  `armstub8-2712.bin`: [`deploy/pi5-sdcard.md`](deploy/pi5-sdcard.md). The
+  console is the RP1 UART0 on GPIO 14/15 at 115200 8N1.
+- **Jetson Orin Nano:** UEFI-direct only (ADR 0018). One-time ESP setup and the
+  deploy script `scripts/jetson-uefi-deploy.sh`:
+  [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md). The console
+  is UARTC through the TCU on the USB-C debug port, 115200 8N1; the 40-pin
+  header UART is blocked by the CBB firewall. The default build needs the
+  patched BL31 for its hardware timer; boards with stock firmware build with
+  `JETSON_HW_TICK=OFF`.
+- **x86-64 on hardware:** [`deploy/x86-64-ssd.md`](deploy/x86-64-ssd.md).
+- **Lab operation** (claims, power, serial, the deploy skill):
+  [`lab-operations.md`](lab-operations.md).
+
+---
+
+## CI
+
+One GitHub Actions workflow, `.github/workflows/build-matrix.yml`, runs on
+every pull request to `main`, nightly at 11:17 UTC, and on demand
+(`workflow_dispatch`); a newer run for the same pull request cancels the older
+one. Every job runs on `ubuntu-24.04` with the ARM toolchain 13.3.rel1 and the
+Rust version from `rust-toolchain.toml`, downloaded once and cached. It has
+three kinds of job:
+
+| Job | What it does | Gates? |
+|---|---|---|
+| `build` (one job per cell) | Builds every platform's default kernel, test kernel and the wide configuration `make check-braces` configures, the x86-64 kexec and bzImage variants, and every build option flipped from its platform default one at a time. Cells come from `scripts/ci/build_matrix.py`; the `summary` job lists each cell's result and new warnings. | No: report only, nothing runs, failures and warnings never fail the workflow |
+| `qemu-test-default`, `qemu-test-NET_SSHD=ON` | `make test` on QEMU ARM64 (the default job includes the runtime host tests; the `NET_SSHD=ON` job passes `RUNTIME_TEST=OFF`), with `TEST_TIMEOUT=600`, through `scripts/ci/make_test_quarantine.sh` | **Yes**: any failing test fails the job |
+| `host-test` | `make -k host-unit-tests` with the host `gcc` and `clang-tidy` (without the ARM toolchain or QEMU; `-k` runs every test so each failure shows) | **Yes** |
+
+The quarantine script lets a known flaky test fail alone with a `::warning`
+line instead of failing the job; its list is empty (the last entry, `test_litmus_patterns_pass` for #1230, was removed once fixed).
+`scripts/ci/test_make_test_quarantine.sh` tests the script and runs first in
+each `qemu-test` job. One build cell can be reproduced locally:
 
 ```bash
 CELL_ID=pi5-SETWAY_INVAL=OFF CELL_PLATFORM=RASPI5 CELL_TARGET=kernel \
 CELL_MAKE_ARGS="SETWAY_INVAL=OFF" bash scripts/ci/build_cell.sh
 ```
 
----
-
-## Rust Runtime
-
-The Rust runtime provides higher-level components that link with the C kernel.
-
-### Building the Runtime
-
-```bash
-# Build runtime only (debug)
-make runtime
-
-# Build runtime only (release, with LTO)
-make BUILD_TYPE=Release runtime
-
-# Clean runtime build
-make runtime-clean
-
-# Clean and rebuild runtime
-make runtime-rebuild
-```
-
-Note: `make kernel` automatically builds the runtime first, so explicit `make runtime` is rarely needed.
-
-### Direct Cargo Build
-
-Build directly with Cargo (useful for IDE integration):
-
-```bash
-cd runtime
-cargo build                    # Debug build
-cargo build --release          # Release build
-```
-
-### Build Output
-
-| Build Type | Output Path |
-|------------|-------------|
-| Debug | `runtime/target/aarch64-unknown-none/debug/libslm_runtime.a` |
-| Release | `runtime/target/aarch64-unknown-none/release/libslm_runtime.a` |
-
-### Runtime Structure
-
-```
-runtime/
-├── Cargo.toml              # Crate configuration
-├── .cargo/
-│   └── config.toml         # Cross-compilation settings
-└── src/
-    ├── lib.rs              # Entry points (rust_init, rust_hello)
-    └── kernel_ffi.rs       # FFI declarations and safe wrappers
-```
-
-### Dependencies
-
-| Crate | Purpose |
-|-------|---------|
-| `linked_list_allocator` | Heap allocator for `no_std` |
-| `bitflags` | Type-safe flag enums |
-| `libm` | `no_std` float math |
-
-`runtime/Cargo.lock` is committed (#1072), so every checkout builds
-with the same dependency versions. Update it deliberately with
-`cargo update` in `runtime/` and commit the result.
-
-### Troubleshooting Rust Builds
-
-**Target not installed:**
-```bash
-rustup target add aarch64-unknown-none
-```
-
-**Cargo not found (Cygwin/Git Bash):**
-Add to `~/.bash_profile`:
-```bash
-export PATH="/c/Users/<username>/.cargo/bin:$PATH"
-```
-
-**Build fails with linker error:**
-Ensure ARM GNU Toolchain is in PATH (provides `aarch64-none-elf-gcc` linker).
-
-**Hard link warning on Google Drive:**
-```
-warning: hard linking files in the incremental compilation cache failed
-```
-This is harmless - Cargo falls back to copying. Can be ignored.
-
----
-
-### Utility Targets
-
-#### `make info`
-Shows current build configuration:
-
-```
-SLM-OS Build Information
-========================
-Build type:     Debug
-Kernel ELF:     build/kernel/slmos.elf
-Kernel binary:  build/kernel/slmos.bin
-QEMU machine:   virt
-QEMU CPU:       cortex-a76
-QEMU memory:    512M
-QEMU cores:     4
-```
-
-#### `make test-build-order`
-Checks the configure order under `make -j` for all four kernel variants, using a delayed `cargo` and a stand-in `cmake`, so it compiles no kernel code. See [When a Build Directory Reconfigures](#when-a-build-directory-reconfigures). It uses the real `runtime/target`, so it must not run beside another build in the same checkout.
-
-#### `make check-braces`
-Runs `clang-tidy`'s brace rule on C lines changed since `origin/main`, as the main, test and check-only wide kernel of all four platforms; the wide kernel turns on default-off features such as `NET_SSHD`. It configures each one but compiles nothing. `BRACES_BASE=<ref>` changes the diff base, and `BRACES_ARGS=--all` reports the whole tree. `make test-check-braces` tests the check itself; `make test` and CI run it.
-
-#### `make check-tools`
-Verifies all required tools are installed and in PATH.
-
-#### `make help`
-Displays help text with all available targets.
-
----
-
-## Build Configuration
-
-### Build Types
-
-```bash
-make BUILD_TYPE=Debug    # Debug symbols, no optimization
-make BUILD_TYPE=Release  # Default: optimized, no debug symbols
-```
-
-**Debug build flags:**
-```
--g -O0 -DDEBUG
-```
-
-**Release build flags:**
-```
--O2 -DNDEBUG
-```
-
-### Optional Features
-
-```bash
-make kernel AI_SCHED=ON               # AI scheduler (MLP/PPO, kernel-side, C);
-                                      #   default ON for RASPI5 and JETSON_ORIN_NANO,
-                                      #   AI_SCHED=OFF to drop it there
-make kernel                          # eviction enabled by default (LRU)
-make kernel EVICTION_DEFAULT_POLICY=lfu
-make kernel EVICTION_MODELS=ON        # trained XGBoost + int8 MLP policies
-make kernel DISABLE_EVICTION=ON       # compile eviction out entirely
-```
-
-`EVICTION_MODELS=ON` implies eviction remains enabled. Before enabling
-`EVICTION_MODELS`, run `./scripts/import_eviction_weights.sh` to
-stage the generated weight files from the sibling `slm-os-page-sim`
-project. See `docs/eviction.md` for the full workflow.
-
-#### Networking + SSH flags
-
-```bash
-make kernel ENABLE_NETWORKING=ON      # default for QEMU_VIRT/X86_64/RASPI5/JETSON_ORIN_NANO
-make kernel NET_TELNETD_AUTOSTART=ON  # unauthenticated telnet on port 2323 at boot
-make kernel NET_SSHD=ON               # vendored wolfSSH 1.4.18 + wolfCrypt — port 2222
-```
-
-`NET_SSHD=ON` pulls in the vendored wolfSSH / wolfCrypt sources
-(~205K LOC) and the SLM-OS-side glue (`kernel/net/ssh/`). It is
-default OFF on every platform. With `NET_SSHD=ON`, `NET_SSHD_AUTOSTART`
-(default ON for `RASPI5` and `JETSON_ORIN_NANO`, OFF elsewhere) brings
-the daemon up at boot; the bootstrap gate
-makes that safe — the daemon refuses every login until at least one
-user has been provisioned via the console-side `adduser` shell
-verb. Full design + threat model: `docs/ssh.md` + `docs/security.md`.
-
-```bash
-make kernel NET_SSHD=ON NET_SSHD_AUTOSTART=ON      # opt in on QEMU
-make kernel NET_SSHD=ON NET_SSHD_DEMO_ALLOW_ALL=ON # debugging: skip password auth
-```
-
-`NET_SSHD_DEMO_ALLOW_ALL` is for development only — it replaces
-the scrypt-against-passwd check with a stub that accepts every
-login. `sshd_autostart` prints a loud WARNING on every boot when
-this is wired.
-
-### When a Build Directory Reconfigures
-
-Each kernel variant (`build/kernel`, `kernel-kexec`, `kernel-bzimage`,
-`kernel-test`) stores its configure options in `.build-config` and is
-wiped and reconfigured when they change. The options are the variant's
-full CMake argument list (`KERNEL_CMAKE_ARGS` and friends in the
-Makefile, built from one shared `KERNEL_COMMON_CMAKE_ARGS`), including
-`EXTRA_KERNEL_CMAKE_ARGS`. New configure options go into those
-variables, not into a single configure rule.
-`make check-build-signatures` (part of `make test`) toggles every
-option and fails if a variant would keep building with a stale
-configuration; `make print-build-signatures` shows the current
-values (#1072).
-
-The configure runs after both the Rust build and the config check have
-finished, because CMake decides at configure time whether to link the
-library. Under
-`make -j`, anything else that uses the build directory must also wait
-for the kernel, as the SD test image and the x86-64 GRUB ISO do.
-`make test-build-order` checks this order for all four variants (#1144).
-
-### Compiler Flags
-
-Defined in `CMakeLists.txt`. Uses **C23 standard** with strict warnings:
-
-```cmake
-# C23 standard (for __VA_OPT__, nullptr, etc.)
--std=c23
-
-# Strict warnings (all treated as errors)
--Wall -Wextra -Wpedantic -Werror
--Wshadow -Wcast-align -Wstrict-prototypes
--Wformat=2 -Wunused -Wunreachable-code
-
-# Freestanding environment
--ffreestanding -nostdlib
-
-# Target CPU
--mcpu=cortex-a78ae       # ARM Cortex-A78AE (Jetson Orin Nano)
--mgeneral-regs-only      # No FPU in kernel code (except context switch)
-```
-
-The codebase compiles with zero warnings at maximum strictness.
-
----
-
-## QEMU Configuration
-
-### Machine: `virt`
-
-QEMU's generic ARM virtual machine with:
-- PL011 UART at `0x0900_0000`
-- GICv2 at `0x0800_0000` (distributor) and `0x0801_0000` (CPU interface)
-- RAM starting at `0x4000_0000`
-- Direct kernel loading (no bootloader)
-
-### CPU: `cortex-a76`
-
-Emulates ARM Cortex-A76 (same as Raspberry Pi 5). Supports:
-- ARMv8.2-A architecture
-- All standard ARM64 features used by SLM-OS
-
-### Memory: `1G`
-
-1GB RAM (scaled for model testing). The VMM maps all RAM at boot, supporting:
-- 256MB weight pool + 128MB workspace pool = 384MB for model memory
-- Remaining RAM for kernel, tasks, and test allocations
-
-Can be adjusted in `Makefile`:
-
-```bash
-QEMU_MEMORY := 512M  # Smaller for faster tests
-QEMU_MEMORY := 2G    # Larger if needed
-```
-
-### Cores: `4`
-
-4 CPU cores. All cores are booted via PSCI and run the per-core scheduler. Tasks can be assigned to specific CPUs or migrated between them.
-
----
-
-## Debugging Tips
-
-### Common Issues
-
-#### Kernel hangs silently
-1. Run `make debug` + `make gdb`
-2. Set breakpoint: `b kernel_main`
-3. Continue: `c`
-4. If it doesn't hit, check boot.S
-
-#### Exception/crash
-1. Look for exception output (EC, ESR, FAR, ELR)
-2. Use `addr2line` to find source location:
-   ```bash
-   aarch64-none-elf-addr2line -e build/kernel/slmos.elf 0x40001234
-   ```
-
-#### UART not working
-1. Verify UART_BASE in `platform.h` matches QEMU
-2. Check PL011 initialization in `uart_pl011.c`
-
-#### MMU-related crash
-1. Disable MMU temporarily (comment out `vmm_init()`)
-2. Verify page table alignment (4KB)
-3. Check identity mapping covers current PC
-
-### Useful GDB Scripts
-
-Add to `~/.gdbinit`:
-
-```gdb
-# ARM64 helpers
-define regs
-    info registers x0 x1 x2 x3 x4 x5 x6 x7
-    info registers x29 x30 sp pc
-end
-
-define stack
-    x/20x $sp
-end
-```
-
----
-
-## Project Structure
-
-```
-CS-496-SLM-Operating-System/
-├── Makefile                 # Top-level build orchestration
-├── CMakeLists.txt           # Kernel CMake configuration
-├── version.txt              # Single source of truth for SLMOS_VERSION
-├── cmake/
-│   ├── toolchain-aarch64-none-elf.cmake
-│   └── gen_build_info.cmake # Generates build_info.h every build
-├── kernel/
-│   ├── kernel.ld            # Linker script
-│   ├── include/             # Header files
-│   │   └── slm_ffi.h        # FFI declarations for Rust
-│   ├── src/                 # C and assembly sources
-│   │   └── slm_ffi.c        # FFI implementations
-│   └── drivers/             # Hardware drivers
-├── runtime/                 # Rust runtime
-│   ├── Cargo.toml           # Rust crate configuration
-│   ├── .cargo/
-│   │   └── config.toml      # Cross-compilation settings
-│   └── src/
-│       ├── lib.rs           # Runtime entry points
-│       └── kernel_ffi.rs    # Rust FFI bindings
-├── build/                   # Build output (generated)
-│   ├── kernel/              # Normal kernel build
-│   │   ├── include/
-│   │   │   └── build_info.h # Generated: VERSION + UTC stamp + git SHA
-│   │   ├── slmos.elf        # Kernel ELF (boots to shell)
-│   │   └── slmos.bin        # Raw binary
-│   ├── kernel-test/         # Test kernel build (ENABLE_BOOT_TESTS)
-│   │   └── slmos.elf        # Test kernel ELF (runs tests, exits)
-│   └── test-output.log      # Test output from last `make test`
-└── docs/                    # Documentation
-    └── ffi.md               # FFI documentation
-```
-
----
-
-## Platform-Specific Notes
-
-### Windows (Cygwin)
-
-The Makefile uses Windows paths for CMake compatibility:
-
-```makefile
-CMAKE := "C:/Program Files/CMake/bin/cmake.exe"
-```
-
-If using a different CMake location, update this path.
-
-### Path with Spaces
-
-The project is on Google Drive (`H:\My Drive\...`). This can cause issues:
-- CMake handles it correctly with quoted paths
-- Some tools may have problems with spaces in paths
-
-### Build Directory on Network Drive
-
-Google Drive syncing during builds can cause file locking issues:
-- Build may fail with "file in use" errors
-- Solution: Pause sync during builds, or use a local build directory
+CI does not run the x86-64 QEMU suite, any hardware, `make check-braces`
+(only the brace checker's own tests), or the host targets #1470 still lists. The fuller local sweep (all targets, both
+QEMU suites) is the `/ci` skill (`.claude/skills/ci/`). Hardware stays out of
+CI because the lab's boards and its labctl server are shared and serialize
+calls; hardware verification is done in lab sessions (the hardware test farm of #46 was closed without being built).
 
 ---
 
 ## Troubleshooting
 
-### CMake configuration fails
-
-```bash
-make kernel-clean
-make kernel
-```
-
-### "No rule to make target"
-
-Ensure you're in the project root directory:
-```bash
-cd /path/to/CS-496-SLM-Operating-System
-make kernel
-```
-
-### QEMU not found
-
-Add QEMU to PATH or update Makefile:
-```makefile
-QEMU := /path/to/qemu-system-aarch64
-```
-
-### GDB connection refused
-
-1. Ensure `make debug` is running in another terminal
-2. Check port 1234 is not blocked by firewall
-3. Try explicit host: `target remote 127.0.0.1:1234`
+Build and QEMU problems (missing tools, stale configuration, a hung or killed
+QEMU) are in [`troubleshooting.md`](troubleshooting.md).
 
 ---
 
-## Building for Jetson Orin Nano
-
-For deployment to real Jetson hardware, additional steps are required.
-
-### Prerequisites
-
-- Jetson Orin Nano Developer Kit
-- SD card (32GB+ recommended) with JetPack flashed
-- USB-to-UART adapter (3.3V TTL, connected to J14 header)
-- Serial terminal (PuTTY, minicom, or screen)
-
-### Build for Jetson
-
-The same kernel binary works for both QEMU and Jetson:
-
-```bash
-make kernel
-```
-
-Output files:
-- `build/kernel/slmos.elf` - For debugging (with symbols)
-- `build/kernel/slmos.bin` - PE32+ EFI application, the image the Jetson boots
-
-### Deploy to Jetson
-
-Jetson boots SLM-OS UEFI-direct only (ADR 0018): the board's UEFI firmware
-starts `slmos.bin` from the NVMe ESP (`\EFI\SLMOS\SLMOS.efi`). Any other
-entry, such as a kexec from Linux or an extlinux entry, halts at
-`unsupported entry: Jetson boots UEFI-direct only (...); halting`.
-
-1. **One-time board setup:** ESP partition and UEFI boot entries, done from
-   SD-card Linux (`docs/deploy/jetson-uefi-direct.md`, "One-time board
-   setup").
-
-2. **Deploy and boot**, from the host, with SD Linux running on the board:
-   ```bash
-   scripts/jetson-uefi-deploy.sh --session <JETSON_IP> build/kernel/slmos.bin
-   ```
-   The script writes the image to the ESP with fsck and sha256 checks, sets
-   BootNext and reboots the board into SLM-OS once. In the lab, the
-   `/deploy-and-test` skill runs this through labctl.
-
-### Serial Console Setup
-
-SLM-OS uses UARTC (0x0C280000) for output, which the SPE firmware routes
-through the TCU to the **USB-C debug port**; input arrives through the TCU
-HSP mailbox (0x03C10000). Connect a USB-C cable to the debug port; no
-adapter is needed. In the lab the console is reached only through labctl
-(`serial_capture`, `serial_send`).
-
-Serial settings: **115200 baud, 8N1**
-
-### Platform Differences
-
-| Feature | QEMU virt | Jetson Orin Nano |
-|---------|-----------|------------------|
-| UART | PL011 (0x09000000) | UARTC NS16550 (0x0C280000) via the TCU† |
-| Timer | ARM Generic Timer | ARM Generic Timer |
-| GIC | GIC-400 (v2) | GICv3 |
-| CPUs | 4 × Cortex-A76 | 6 × Cortex-A78AE |
-| RAM | 1GB (default) | 8GB |
-| GPU | None (stub) | Ampere (1024 CUDA cores) |
-
-**†Note:** The 40-pin header UART (UARTA, 0x03100000) is blocked by the CBB firewall even at EL2. SLM-OS writes UARTC, which the SPE routes to the USB-C debug port (TCU), and reads console input from the TCU HSP mailbox.
-
-See:
-- `docs/jetson-boot.md` — Detailed boot process documentation
-- `docs/platform-abstraction.md` — Platform differences and abstraction strategy
-- `docs/jetson-tcu.md` — TCU research and the HSP mailbox RX path
-
----
-
-*Last updated: December 2025*
+*Last updated: 8 December 2026*

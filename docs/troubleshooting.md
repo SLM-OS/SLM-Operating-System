@@ -1,476 +1,298 @@
-# Troubleshooting Guide
+# Troubleshooting
 
-Common issues and solutions for SLM-OS development and hardware bring-up.
-
----
-
-## Build Issues
-
-### Permission denied during linking
-
-**Symptom:**
-```
-ld: cannot open output file slmos.elf: Permission denied
-```
-
-**Causes:**
-1. QEMU process holding lock on the ELF file
-2. CLion or IDE indexing the build directory
-3. Google Drive sync locking files
-
-**Solutions:**
-1. Kill any running QEMU processes:
-   ```bash
-   # Windows (from Cygwin/Git Bash)
-   tasklist.exe | grep -i qemu
-   taskkill.exe /F /PID <pid>
-
-   # Or use Task Manager
-   ```
-
-2. Build to a local directory (not on Google Drive):
-   ```bash
-   make BUILD_DIR=/c/temp/slmos-build kernel
-   ```
-
-3. If using CLion, disable auto-reload in Settings > Build > CMake
-
-### Rust compilation fails
-
-**Symptom:**
-```
-error: could not find `aarch64-unknown-none` in target list
-```
-
-**Solution:**
-Add the bare-metal target:
-```bash
-rustup target add aarch64-unknown-none
-```
-
-### "make: command not found"
-
-**Solution:**
-Use the full path to Cygwin make:
-```bash
-"C:/cygwin64/bin/make.exe" kernel
-```
+Symptoms and what to do about them, for development on a workstation and on
+the lab boards. Jetson boot problems have their own pages:
+[`jetson-boot.md`](jetson-boot.md), "Troubleshooting", and
+[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md),
+"Troubleshooting". Known open bugs are GitHub issues; search them before
+debugging (`gh issue list --search "<words>"`).
 
 ---
 
-## QEMU Issues
+## Setup and build
 
-### Kernel hangs silently (no output)
+### `aarch64-none-elf-gcc: command not found`, `cargo: command not found`, or `[MISSING]` in `make check-tools`
 
-**Possible causes:**
-1. Boot code crashes before UART init
-2. Exception during early boot
-3. MMU misconfiguration
+The toolchains are not on PATH in this shell. Shells that load no profile
+(scripts, IDE tasks, agent shell tools) do not read `~/.bashrc`; put the PATH
+line in `~/.profile` as well and run make through a login shell,
+`bash -lc 'make test'` ([`setup.md`](setup.md#5-path-for-every-kind-of-shell)).
+`make check-tools` exits 0 even with tools missing (#1484), so read its lines.
 
-**Debugging steps:**
-1. Run with GDB:
-   ```bash
-   make debug    # In one terminal
-   make gdb      # In another terminal
-   ```
+### x86-64: `#error "GSP_FW_*_PATH defines must be supplied by the build system"`
 
-2. Set breakpoint at entry:
-   ```gdb
-   b _start
-   c
-   ```
+The x86-64 kernel embeds NVIDIA's GA107 GSP firmware from
+`/lib/firmware/nvidia/ga107/gsp/`, and the build stops in
+`nvidia_gsp_firmware.S` without it, whatever `ENABLE_GSP_FIRMWARE` says
+(#1247). Install it, then clean, because the failed configure cached the
+firmware as absent:
 
-3. Single-step through boot code:
-   ```gdb
-   si
-   ```
+```bash
+sudo apt install -y linux-firmware-nvidia-graphics zstd
+make kernel-clean && make kernel PLATFORM=X86_64
+```
+
+### A newly installed file or tool is not picked up
+
+CMake caches what it found at the first configure (firmware directories, the
+operator library). After installing something the configure looks for, run
+`make kernel-clean` (or `make kernel-test-clean`). A change of `PLATFORM` or
+of any Make option needs no clean: the build directory is reconfigured
+automatically ([`building.md`](building.md#when-a-build-directory-reconfigures)).
+
+### Jetson build prints `WARNING: no SASS ... The SLM GPU path will be CPU-only`
+
+Expected without `nvcc`: the image builds and boots, with every GPU consumer
+on the CPU. A GPU image needs CUDA 12.0 and the GA10B firmware
+([`setup.md`](setup.md#7-optional-extras)). With another CUDA release,
+`make oplib-shaders` stops with exit code 3 (the kernels are pinned to 12.0,
+ADR 0004); `ALLOW_CUDA_MISMATCH=1` overrides it.
+
+### `-Wpedantic` warnings from `kernel/lib/lua/` and `lua_slm.c`
+
+Expected on every build: the vendored Lua builds without `-Werror`. A warning
+anywhere else stops the build (`-Werror`).
+
+### Two builds interfere, or the runtime was built with the wrong features
+
+Every build in one checkout shares `runtime/target` (#941), so two `make`
+runs at once in the same checkout can mix cargo features, even with different
+`BUILD_DIR`s. Run one build at a time per checkout, or use a second worktree.
+
+### `ld: cannot open output file slmos.elf: Permission denied`
+
+A QEMU or GDB process still holds the file. Find it with
+`pgrep -a qemu-system`, stop it (`kill -TERM <pid>`), then
+`make kernel-clean` and rebuild. The Makefile's `check-build-dir` step catches
+most cases by itself.
+
+### Rust: `toolchain '1.94.1' is not installed`, or the targets are missing
+
+`rust-toolchain.toml` pins Rust 1.94.1 with both bare-metal targets, and
+`rustup` installs them on first use. Without network access that fails; run
+`rustc --version` once in the repository root while online. No
+`rustup target add` is needed.
+
+---
+
+## `make test`
+
+### `TIMEOUT - Tests did not complete within 180s`
+
+The QEMU suite did not finish. On a loaded host it can run close to the limit
+(#1446); rerun with `make test TEST_TIMEOUT=600` (what CI uses). If it times
+out again, the last lines of `build/test-output.log` name the test that hung.
+Run that test alone with
+`make kernel-test TEST_FILTER=<name>` ([`testing.md`](testing.md), "Running Selected
+Tests").
+
+### `make test` fails with exit code 137 and the log ends in `Killed`
+
+The `systemd-run` scope's memory cap (`MemoryMax=3G`) stopped QEMU. A QEMU
+process far above a few GB of RSS is a runaway; stop it. Never run QEMU by hand
+without the same guards ([`building.md`](building.md#what-make-test-runs)).
+
+### A failure before `Running kernel tests...`
+
+A host check, `runtime-test` or `test-ga10b-bringup` failed, and `make` stopped
+before the QEMU suite. The line above the failure names the target; each can
+be run alone (`make runtime-test`, `make test-ga10b-bringup`,
+`make check-<name>`).
+
+### A test fails once and passes on the next run
+
+Some tests are known to be intermittent; each has an issue. Search for the
+test name in the issues before debugging, and see [`testing.md`](testing.md),
+"Known Failures on Hardware".
+
+### Network tests fail
+
+The QEMU suite's DHCP and DNS tests need QEMU's user-mode network to reach
+the host's resolver ([`testing.md`](testing.md), "Network Requirement").
+
+---
+
+## QEMU and the shell
+
+### The kernel hangs with no output
+
+Boot it under the debugger: `make debug` in one terminal, `make gdb` in
+another, then `b _start` (first instruction) or `b kernel_main`, and `c`;
+`si` steps one instruction. If `kernel_main` is never reached, the fault is in
+`kernel/arch/arm64/boot.S`.
 
 ### Exception at address 0x0
 
-**Symptom:**
 ```
 [EXCEPTION] Instruction Abort
   ELR: 0x0000000000000000
 ```
 
-**Cause:** Null pointer dereference, likely due to:
-- Uninitialized function pointer
-- Stack corruption
-- Context switch bug
+A call through a null or corrupted function pointer, or a corrupted saved
+context. Map other addresses in the dump to source lines with
+`aarch64-none-elf-addr2line -e build/kernel/slmos.elf <address>`.
 
-**Solution:**
-Check recent changes to task creation or context switch code. Verify `struct task` field offsets match assembly constants in `context.S`.
+### `lua /mnt/files/demo.lua` stops with `attempt to call a nil value (field 'component_run')`
 
-### Tests timeout
+The demo starts components, which is an admin binding: run it with
+`lua-admin /mnt/files/demo.lua` (#1483). The `topic name too long (max 15 bytes)` lines
+it prints, and `Alerts seen: 0`, are a known defect (#1397).
 
-**Symptom:**
-```
-make: *** [test] Error 124
-```
+### `[msg] publish: topic name too long (max 15 bytes)`
 
-**Causes:**
-1. Infinite loop in test code
-2. Deadlock in scheduler
-3. Test waiting for event that never occurs
+The message router refuses a topic name longer than 15 bytes, on subscribe and
+publish (#69). Use a shorter topic.
 
-**Solutions:**
-1. Increase timeout:
-   ```bash
-   make TEST_TIMEOUT=120 test
-   ```
+### Telnet to `127.0.0.1:2323` is refused under `make run`
 
-2. Run interactively to see output:
-   ```bash
-   make run
-   ```
-
-3. Check for spinlock deadlocks (wrong lock ordering)
+QEMU builds start neither the network nor the telnet server at boot (Pi 5 and
+Jetson start both). Run `net init`, then `telnetd start`, at the console;
+`telnetd start` alone answers `network not initialized (run net init first)`.
 
 ---
 
-## Hardware Issues (Jetson)
+## Scheduler
 
-Jetson boots UEFI-direct only (ADR 0018). The full list is in
-[`jetson-boot.md`](jetson-boot.md), "Troubleshooting", and
-[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md),
-"Troubleshooting".
+### A task never runs
 
-### No serial output
+The task is blocked, pinned to a CPU that never schedules it, or created and
+destroyed before it ran. Check its state with `tasks` and its CPU with `cpu`;
+use `CPU_AFFINITY_ANY` unless pinning is needed. A test that times out waiting
+for a task must call `scheduler_terminate_task()` before `task_destroy()`, or
+the unterminated task leaks onto its CPU's run queue
+([`kernel/CLAUDE.md`](../kernel/CLAUDE.md)).
 
-**Symptoms:**
-- Terminal shows nothing after power-on
-- Or shows garbage characters
+### Priority inversion
 
-**Checklist:**
-1. **Use the USB-C debug port** (not the power port). SLM-OS writes UARTC
-   (`0x0C280000`), which the SPE firmware routes through the TCU to that
-   port; input comes back through the TCU HSP mailbox. The 40-pin header
-   UART (UARTA) is blocked by the CBB firewall at EL2 and is not used.
-2. **Check baud rate:** 115200, 8N1.
-3. **Check the firmware lines first:** if `F11 to enter Boot Manager Menu.`
-   appears, the console path works and the problem is in SLM-OS's boot;
-   capture the whole boot (labctl `serial_capture` in the lab).
+Use `pi_mutex_t` (`kernel/include/pi_mutex.h`), not `spinlock_t`, for a lock
+held across a blocking operation. Priority inheritance is one level deep
+(#1121).
 
-### Kernel doesn't boot
+### Random crashes after a context switch
 
-**Symptoms:**
-- UEFI menu appears but SLM-OS hangs
-- `unsupported entry: Jetson boots UEFI-direct only (...); halting`
-- Or immediate reboot after selecting SLM-OS
+The `struct task` or `struct cpu_context` layout and the assembly disagree.
+Both `context.S` files take their offsets from `kernel/include/task_layout.h`,
+and `task.h` checks each one with `_Static_assert`, so a mismatch fails the
+build; look for hand-written assembly elsewhere that uses literal offsets.
 
-**Checklist:**
-1. **`unsupported entry` line:** the image was not started through the EFI
-   stub (for example an extlinux `LINUX /boot/slmos.elf` entry or a kexec
-   from Linux). Deploy `slmos.bin` with `scripts/jetson-uefi-deploy.sh` and
-   boot it through a UEFI entry ("SLM-OS NVMe" / "SLM-OS Direct", or the
-   one-shot "SLM-OS Session").
-2. **Check the ESP copy:** `scripts/jetson-uefi-deploy.sh --check` from SD
-   Linux must exit 0 (`esp: fsck clean`, sha256 of `\EFI\SLMOS\SLMOS.efi`
-   matching the build).
-3. **`EFI_LOAD_ERROR` from the firmware:** the EFI stub found its link
-   address unsafe to copy to (see `jetson-boot.md`).
+### A hang or report from lockdep in a test kernel
 
-### Exception during hardware init
-
-**Symptom:**
-```
-[EXCEPTION] Data Abort at 0x...
-  FAR: 0x03880000  (some hardware address)
-```
-
-**Cause:** Accessing hardware register that:
-- Requires different clock/power configuration
-- Has different address on Jetson vs QEMU
-- Needs privilege level configuration
-
-**Solution:**
-1. Check if address matches expected peripheral (compare to Tegra TRM)
-2. Verify platform detection is working
-3. Ensure clocks/power domains are enabled before access
-
-### Memory issues on Jetson
-
-**Symptom:**
-- Works on QEMU but crashes on Jetson
-- Or only some memory is accessible
-
-**Causes:**
-1. Different RAM base address
-2. Memory carve-outs for GPU/firmware
-3. DRAM configuration differences
-
-**Solutions:**
-1. Check device tree for memory node:
-   ```bash
-   # On running Linux Jetson:
-   cat /proc/device-tree/memory@80000000/reg | xxd
-   ```
-
-2. Verify `RAM_BASE` and `RAM_SIZE` in `platform.h` match actual hardware
-
-3. Leave space for firmware/GPU carve-outs (typically first ~128MB reserved)
+Test kernels run lockdep-lite, which prints one `LOCKDEP:` line per problem
+([`lockdep.md`](lockdep.md)).
 
 ---
 
-## Scheduler Issues
+## Memory and models
 
-### Tasks never run
+### `model load` or `slm load` fails, or a pool runs out
 
-**Symptom:**
-- Task created but entry function never executes
-- `produced=0, consumed=0` in multi-task tests
+Sizes are per platform in `kernel/include/config.h`:
 
-**Causes:**
-1. Task stuck in BLOCKED state
-2. Scheduler not running on secondary CPUs
-3. Task pinned to CPU that's not processing run queue
+| | QEMU, x86-64 | Pi 5 | Jetson |
+|---|---|---|---|
+| Model weight pool | 256 MB | 512 MB | 1024 MB |
+| Model workspace pool | 128 MB | 256 MB | 256 MB |
+| Rust heap (`RUST_HEAP_MB`) | 4 MB | 256 MB | 1024 MB |
+| RAM disk at `/mnt/files` | 32 MB | 32 MB | 64 MB |
+| Task stack (`STACK_SIZE`) | 256 KB | 256 KB | 256 KB |
 
-**Solutions:**
-1. Check task state after creation
-2. Verify secondary CPUs are running (`smp_boot()` succeeded)
-3. Use `CPU_AFFINITY_ANY` instead of pinning
+Pools allocate 2 MB blocks and are capped at 1024 MB each. `model pools` shows
+their use; unload models after use (`model unload <name>`). An ONNX model with
+more than 2 MB of weights overruns its single weight block (#1395), and one
+with more than 12 nodes or 16 initializers is truncated instead of refused
+(#1478). The language-model registry does not use these pools; it maps the
+GGUF file directly.
 
-### Priority inversion symptoms
+### Stack overflow during model load or inference
 
-**Symptom:**
-- High-priority task waits unexpectedly
-- Low-priority task runs while high-priority blocked
+Task stacks are 256 KB, sized for the Qwen2.5-1.5B forward pass; the scheduler
+checks the live stack pointer against the task's stack at every switch and
+panics naming the task. Do not lower `STACK_SIZE` without measuring the
+deepest path ([`kernel/CLAUDE.md`](../kernel/CLAUDE.md), "Task Stack Sizing").
 
-**Solution:**
-Use `pi_mutex_t` instead of `spinlock_t` for mutexes held across blocking operations.
+### ONNX tensor names not found (`WeightNotFound`)
 
-### Context switch corruption
+The ONNX parser keeps names up to 39 characters (`NAME_LEN` 40 in
+`runtime/src/loader/onnx_parser.rs`); longer names are truncated and stop
+matching. The supported operators and limits are in
+[`onnx-support.md`](onnx-support.md).
 
-**Symptom:**
-- Random crashes after task switch
-- Register values wrong after yield()
+### `slm load` reports `file too large`
 
-**Cause:** `struct task` or `struct cpu_context` layout changed without updating assembly offsets.
+The GGUF must fit one physical allocation: the cap is
+`MAX_PLAUSIBLE_GGUF_BYTES` (2 GiB) in `runtime/src/slm/registry.rs`. Use a
+smaller quantization of the model. Lifting the limit is #550.
 
-**Solution:**
-Both `context.S` files take `TASK_CONTEXT_OFFSET` and the `CTX_*` field offsets from `kernel/include/task_layout.h`, and `task.h` checks each one against `offsetof()` with `_Static_assert`, so a mismatch now fails the build. After a layout change, update `task_layout.h` to match the struct. If the symptom appears anyway, check hand-written assembly outside `context.S` that dereferences a task or context pointer with literal offsets.
+### `slm load` reports `failed to parse` for a good GGUF
 
----
+The file is truncated or corrupt (re-fetch it with `scripts/fetch-slm.sh`, which
+checks its hash), it is not GGUF v3, or all four registry slots are full: a
+full registry is misreported as a parse failure (#1472); `slm unload` one.
 
-## Memory Issues
+### `slm prompt` panics in a memory allocation
 
-### Page fault during model allocation
+A panic from a failed allocation after `slm load` and `slm launch` succeeded
+means the KV cache and scratch buffers outgrew the Rust heap (table above). The KV
+cache needs `2 × n_layers × n_kv_heads × head_dim × ctx × 2` bytes; lower
+`--ctx` at `slm launch`. Loading models is described in
+[`tutorials/slm-models.md`](tutorials/slm-models.md).
 
-**Symptom:**
-```
-[EXCEPTION] Data Abort - Translation fault
-```
+### Jetson: `slm launch --gpu on` is refused, or everything runs on the CPU
 
-**Causes:**
-1. Model memory pools not initialized
-2. Allocation request exceeds pool size
-3. MMU mappings incomplete
+The image was built without the GPU kernels or without the GA10B firmware
+(the boot log prints `ga10b-cold: GA10B firmware not embedded`), or the
+cold GPU bring-up failed (the boot log says at which step). See
+[`setup.md`](setup.md#7-optional-extras) and
+[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md), "GA10B cold
+bring-up".
 
-**Solutions:**
-1. Verify `rust_model_mem_init(MODEL_MEM_WEIGHT_MB, MODEL_MEM_WORKSPACE_MB)` is called during boot (call site in `kernel/src/main.c`)
-2. Check the per-platform pool sizes in `kernel/include/config.h` — Jetson Orin Nano needs 2048/256 for SLM workloads; QEMU defaults of 256/128 will under-fit a 1.5 B parameter Q4_K_M model
-3. Verify physical memory is mapped in page tables
+### The serial console stalls during a large `slm` operation
 
-### Memory leak detected
-
-**Symptom:**
-- Free page count decreases over time
-- `pmm_get_free_pages()` shows fewer pages than expected
-
-**Debugging:**
-1. Use IPC memory leak test pattern:
-   ```c
-   size_t before = pmm_get_free_pages();
-   // ... operations ...
-   size_t after = pmm_get_free_pages();
-   ASSERT(before == after);
-   ```
-
-2. Check for missing `free()` calls after allocation
-
-3. Verify reference counting in shared resources
+At 115200 baud the console is slow; the shell stays quiet while it reads a
+large file. Use a telnet session (port 2323) for long operations. On the Jetson
+the model arrives through UEFI at boot instead
+([`tutorials/slm-models.md`](tutorials/slm-models.md)).
 
 ---
 
-## IPC Issues
+## Lab boards
 
-### Message queue timeout
+Board work goes through labctl only ([`lab-operations.md`](lab-operations.md)).
 
-**Symptom:**
-```
-msg_recv() returned IPC_ERR_TIMEOUT
-```
+### A board shows nothing on the console
 
-**Causes:**
-1. Producer not sending messages
-2. Queue capacity too small
-3. Timeout value too short
+Check the live board state before anything else: labctl health (power, ping,
+serial), the board's bindings and their actuation state, and serial port
+ownership ([`lab-operations.md`](lab-operations.md), "Verify live board state
+first"). A Jetson whose `recovery_mode` binding is left asserted sits in USB
+Force Recovery: no console, no network.
 
-**Solutions:**
-1. Verify producer task is running
-2. Increase queue capacity in `msg_queue_create()`
-3. Use `TIMEOUT_INFINITE` for blocking operations
+On a Jetson the console is the USB-C debug port (UARTC through the TCU), not
+the 40-pin header, which the CBB firewall blocks. If the firmware's
+`F11 to enter Boot Manager Menu.` line appears, the console works and the
+problem is in SLM-OS's boot.
 
-### Shared memory access fault
+### Jetson: `unsupported entry: Jetson boots UEFI-direct only (...); halting`
 
-**Symptom:**
-```
-[EXCEPTION] Data Abort accessing shared buffer
-```
+The image was started some other way than through the EFI stub (a kexec, an
+extlinux entry). Deploy `slmos.bin` with `scripts/jetson-uefi-deploy.sh` and
+boot it through a UEFI entry ([`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md)).
 
-**Causes:**
-1. Buffer not mapped in task's address space
-2. Wrong permissions (writing to read-only)
-3. Buffer freed while still mapped
+### Jetson: `Unhandled Exception in EL3`, then the board stops
 
-**Solutions:**
-1. Call `shm_map()` before accessing buffer
-2. Check `SHM_PROT_*` flags match access pattern
-3. Verify buffer lifetime extends beyond all mappings
+An MMIO access reached a hardware block that is not powered. After
+ExitBootServices, XUSB, PCIe C8, the camera I2C bus and the GPU are off until
+their cold bring-up powers them, and each driver checks that before touching
+registers ([`jetson-boot.md`](jetson-boot.md)). A new access path needs the
+same check.
 
----
+### Jetson: the board is powered, the console silent, telnet dead
 
-## Debugging Tips
-
-### Finding crash location
-
-```bash
-# Get address from exception output, then:
-aarch64-none-elf-addr2line -e build/kernel/slmos.elf 0x40001234
-```
-
-### Dumping task state
-
-Add to shell or debug code:
-```c
-extern void task_dump_all(void);  // Prints all task states
-```
-
-### Checking scheduler state
-
-```c
-extern void sched_dump_queues(void);  // Prints per-CPU run queues
-```
-
-### Verifying memory pools
-
-```c
-PoolStats stats = weight_pool_stats();
-uart_printf("Weight pool: %zu/%zu blocks free\n",
-    stats.free_blocks, stats.total_blocks);
-```
+Most likely CPU 0 deadlocked with interrupts masked, as in #1093 (a Rust lock
+held by a preempted task, spun on from an IRQs-off path). Rust locks reached
+from IRQs-off paths must save IRQs or try-lock
+([`runtime/CLAUDE.md`](../runtime/CLAUDE.md)).
 
 ---
 
-## Getting Help
-
-1. Check existing documentation in `docs/`
-2. Review test cases in `kernel/tests/` for usage examples
-3. Search for similar issues in git history
-4. Check `FUTURE.md` for known limitations
-
----
-
-## Phase 5: Model Loading and Inference Issues
-
-### Stack Overflow During Model Loading or Inference
-
-**Symptom:** Kernel panic (data abort, instruction abort) during `model load` or `model infer`.
-
-**Cause:** The `ParsedOnnx` struct (~6KB) and `OperatorGraph` (~4KB) are stack-allocated. In debug builds, Rust creates larger stack frames. Combined with the inference engine call chain, total stack usage can exceed the limit.
-
-**Fix:**
-- Use Release builds (`BUILD_TYPE=Release` in Makefile) for smaller stack frames
-- Stack size is configured in `kernel/include/config.h` as `STACK_SIZE` (currently 64KB)
-- Reduce parser constants in `runtime/src/loader/onnx_parser.rs` (`MAX_NODES`, `MAX_INITIALIZERS`, `NAME_LEN`) if models exceed limits
-
-### Model Memory Pool Exhaustion
-
-**Symptom:** `model load` fails after loading/unloading several models, or tests hang during model loading.
-
-**Cause:** The model memory pools (weight pool: 256MB, workspace pool: 128MB) allocate in 2MB blocks. Each model load consumes at least 1 weight block + 1 workspace block (4MB minimum). Repeated load/unload in test suites can exhaust available blocks.
-
-**Fix:**
-- Check pool status with `model pools`
-- Ensure models are unloaded after use (`model unload <name>`)
-- The registry `init()` function only initializes once — it does NOT free existing allocations
-
-### Inference Engine Deadlock
-
-**Symptom:** `model infer` or `rust_infer_classify` hangs indefinitely.
-
-**Cause (fixed):** The `run_inference()` function acquired a spinlock but early-return on init failure (via `?` operator) skipped the unlock. All subsequent inference calls would spin forever.
-
-**Fix:** This was fixed by replacing the `?` early return with an explicit `match` that ensures `engine_unlock()` is always called. If the issue recurs, check that all paths through `run_inference()` in `runtime/src/inference/engine.rs` release the `ENGINE_LOCK`.
-
-### MMU Hang with EL0-Writable Kernel RAM
-
-**Symptom:** System hangs at "Enabling MMU..." with no further output when the kernel's RAM mapping has AP=01. Setting `VMM_FLAG_USER` on that mapping doesn't get this far: `make_block_desc` panics with `VMM_FLAG_USER on block descriptor`.
-
-**Cause:** Arm treats any region writable at EL0 as PXN at EL1. With AP=01 on the kernel's RAM mapping, the kernel can't fetch its own code, so the first fetch after MMU enable takes a permission fault. The vectors are on those pages too, so it faults repeatedly with no output. Forcing the AP bits on QEMU with a temporary patch, `-d int` shows repeated Prefetch Aborts with ESR `0x8600000e`. With AP=11, which isn't writable at EL0, fetches work and the first fault is a Data Abort on a kernel write (ESR `0x9600004e`). This was measured on QEMU; the rule is architectural, not specific to QEMU.
-
-**Status:** Avoided by design: kernel pages keep AP=00, user pages live in per-task `TTBR0_EL1` tables, and `make_block_desc` rejects `VMM_FLAG_USER`. EL0 tasks are verified on Pi 5 (#697) and Jetson (#1079). See `docs/component-isolation.md` for details.
-
-### ONNX Model Name Truncation
-
-**Symptom:** Tensor names not found during inference (WeightNotFound error).
-
-**Cause:** The ONNX parser uses fixed-size name buffers (`NAME_LEN=40` in parser, `TENSOR_NAME_LEN=40` in graph). ONNX models with tensor names longer than 39 characters will have their names truncated, causing name-mismatch errors during graph construction or inference.
-
-**Fix:** Increase `NAME_LEN` and `TENSOR_NAME_LEN` if the target model has longer names. Be aware this increases struct sizes and stack usage.
-
----
-
-## SLM (Small Language Model) Runtime
-
-### `slm load` reports "file too large"
-
-**Symptom:** `slm load /mnt/files/foo.gguf` returns `file too large (X bytes, cap Y)`.
-
-**Cause:** GGUF buffer cap is `MAX_PLAUSIBLE_GGUF_BYTES` in `runtime/src/slm/registry.rs` — 2 GiB today, matching the PMM buddy max-order (`PMM_MAX_ORDER = 19`). Larger files would not fit a single contiguous PMM allocation. The C shell queries this cap via `rust_slm_max_gguf_bytes()` so both sides stay in lockstep.
-
-**Fix:** Either use a smaller-quantization variant (Q4_K_M < Q8_0 < FP16) of the same model, or wait on the multi-block weight allocator (#550) which lifts the ceiling.
-
-### `slm load` reports "failed to parse" on a file under the cap
-
-**Symptom:** `slm load` rejects a known-good GGUF that's smaller than the size cap.
-
-**Causes (in order of likelihood):**
-1. File is truncated — verify with `stat /mnt/files/foo.gguf` and re-fetch via `scripts/fetch-slm.sh`.
-2. SHA256 mismatch from a corrupted transfer — re-run the fetch script (it verifies after download).
-3. GGUF version unsupported — the registry parses GGUF v3 only. Older v1/v2 files are rejected.
-
-### GPU acceleration silently disabled on Jetson
-
-**Symptom:** `slm prompt` runs but `slm stats <session>` reports CPU-only execution; `gpu use status` shows `inference: off`.
-
-**Causes:**
-1. Build was configured without `-DGA10B_FIRMWARE_DIR=…`. Re-configure with `make kernel PLATFORM=JETSON_ORIN_NANO` after running `scripts/tools/fetch-ga10b-firmware.sh` to populate `~/jetson-ga10b-firmware`.
-2. Firmware directory was set but missing files — CMake emits a `WARNING` (not a fatal error) and disables embedding. Watch the configure output for `GA10B firmware: <path>` vs `GA10B firmware: ... missing files`. SLM-OS also logs `[GPU] GA10B firmware not embedded — compute disabled` at boot if the embed was disabled.
-3. GA10B GSP loader code-path mismatch — the bringup runs the discrete-Ampere loader instead of the GA10B nvgpu loader. Tracked in #579; doesn't currently block CPU inference.
-
-### Shell hangs streaming a large GGUF over UART
-
-**Symptom:** `slm load <large-file>` causes the serial console to wedge for tens of seconds with no output.
-
-**Cause:** UART is a serial bottleneck — at 115200 baud, transferring even progress bytes for a 1 GB file would saturate the link. The shell deliberately stays silent during PMM allocation + VFS read for files this size.
-
-**Workaround:** Use telnet (`nc <ip> 2323`) instead of the serial console for any `slm` operation on files > ~10 MB. Telnet over Ethernet has orders-of-magnitude more bandwidth.
-
-### `slm launch` rejects a sampler option
-
-**Symptom:** `slm launch 0 --sampler topkp --temp 0.7` reports `unknown sampler kind` or similar.
-
-**Cause:** Sampler kind names are case-sensitive and must match exactly: `greedy`, `temp`, `topk`, `topp`, `topkp` (the `topkp` form is the demo default). Numeric `SLM_SAMPLER_*` constants are also accepted.
-
-### Rust heap exhaustion mid-decode
-
-**Symptom:** Boot succeeds, `slm load` succeeds, `slm launch` succeeds — but `slm prompt` panics with `alloc::alloc::handle_alloc_error`.
-
-**Cause:** KV cache + `ForwardScratch` outgrew the per-platform `RUST_HEAP_MB` set in `kernel/include/config.h` (Jetson 128 MB / Pi 5 64 MB / QEMU 4 MB). KV cache scales as `2 × n_layers × n_kv_heads × head_dim × ctx × 2 B`; a 4 K-context Qwen2.5-1.5B run needs ≈112 MB just for KV.
-
-**Fix:** Either reduce the `--ctx` value at `slm launch` (drop from 4096 → 2048 → 1024), or bump `RUST_HEAP_MB` for the platform. Sizing rationale lives in the comment block above `RUST_HEAP_MB` in `<config.h>`.
-
----
-
-*Last updated: April 2026*
+*Last updated: 8 December 2026*

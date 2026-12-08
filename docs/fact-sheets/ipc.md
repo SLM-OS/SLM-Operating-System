@@ -56,7 +56,7 @@ that run on every `make test`:
 ## See also
 
 - `docs/ipc.md` (narrative)
-- `docs/component-development.md` §"Message router hookup"
+- `docs/tutorials/component.md` §"Messages" (the router from a component's side)
 - `docs/archive/plans/m7-message-router.md` (original Phase-5 implementation log)
 
 *Last updated: 15 May 2026 (#67 concurrency-test audit)*

@@ -34,13 +34,30 @@ produces HEFs incompatible with our firmware (v4.23).
 - ~5 GB disk space for the venv (TensorFlow / CUDA runtime dependencies)
 - 8+ GB RAM for compilation of models larger than a few MB
 
+System packages: Python 3.10 beside the system Python, and the C headers
+`pygraphviz` (a DFC dependency) builds against. Ubuntu 22.04's `python3` is
+3.10 already; on Ubuntu 24.04 (Python 3.12), Python 3.10 comes from the
+deadsnakes PPA:
+
+```bash
+sudo add-apt-repository ppa:deadsnakes/ppa     # Ubuntu 24.04 only
+sudo apt install -y python3.10 python3.10-venv python3.10-dev \
+    libgraphviz-dev graphviz pkg-config
+```
+
+(Moved here from `setup.md` on 8 December 2026. These steps were not re-run
+in the 2026-12 container check of `setup.md`, because the path is frozen and
+the wheels need a Hailo account.)
+
 ### 3. Python venv
+
+From the repository root (`venv/` there is ignored by git):
 
 ```bash
 python3.10 -m venv venv
 source venv/bin/activate
 pip install /path/to/hailo_dataflow_compiler-3.33.1-py3-none-linux_x86_64.whl
-# Optional, if you want to use Hailo Model Zoo recipes:
+# Optional, for the Hailo Model Zoo recipes:
 pip install /path/to/hailo_model_zoo-2.18.0-py3-none-any.whl
 ```
 
@@ -119,7 +136,21 @@ Flags:
 | `--outdir <path>` | no | `build/hailo` | Where the HEF lands |
 | `--keep-intermediates` | no | off | Retain `.har` files (useful for debug) |
 
-Output lands at `<outdir>/<name>.hef`.
+Output lands at `<outdir>/<name>.hef`. `make hailo-clean` removes everything
+under `build/hailo/`.
+
+The scheduler MLP goes through the same wrapper. The export writes both
+variants, `build/hailo/scheduler_mlp_pi5.onnx` (24 actions) and
+`scheduler_mlp_jetson.onnx` (42 actions), from the C weight tables, and the
+calibration script writes `build/hailo/calibration_states.npy`:
+
+```bash
+python3 scripts/hailo/export_scheduler_mlp_onnx.py
+python3 scripts/hailo/generate_calibration_data.py
+scripts/hailo/compile_hef.sh --onnx build/hailo/scheduler_mlp_pi5.onnx \
+    --calib build/hailo/calibration_states.npy --arch hailo8
+# -> build/hailo/scheduler_mlp_pi5.hef
+```
 
 ## Consuming the HEF in a SLM-OS Build
 
@@ -176,10 +207,10 @@ make kernel PLATFORM=RASPI5 \
     HAILO_FW_BLOB=/usr/lib/firmware/hailo/hailo8_fw.4.23.0.bin
 
 # 4. Deploy + run (shell commands once pi-5-1 is up)
-#    slm> hailo probe
-#    slm> hailo boot
-#    slm> hailo load /mnt/files/user.hef sched
-#    slm> lua /mnt/files/demo_hailo.lua /mnt/files/user.hef 100
+#    slmos> hailo probe
+#    slmos> hailo boot
+#    slmos> hailo load /mnt/files/user.hef sched
+#    slmos> lua /mnt/files/demo_hailo.lua /mnt/files/user.hef 100
 ```
 
 ## Troubleshooting

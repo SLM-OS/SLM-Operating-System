@@ -2,9 +2,9 @@
 
 Each ADR records one decision: the situation that forced it, what was
 decided, what else was considered, and what follows from it. ADRs 0001 to
-0007 were written when the decision was made (from 2026-11-07 on). ADRs
-0009 to 0017 were backfilled in November 2026 from git history, issues,
-PRs and documentation. Points the record did not settle were answered
+0008 and 0018 were written when the decision was made (from 2026-11-07 on;
+0008 on 2026-11-14, 0018 on 2026-12-04). ADRs 0009 to 0017 were backfilled
+in November 2026 from git history, issues, PRs and documentation. Points the record did not settle were answered
 by the user on 2026-11-14 and are cited as "(user, 2026-11-14)"; where
 the answer is that something was not recorded, the ADR says so. The system overview
 is `docs/architecture.md`.
@@ -69,3 +69,5 @@ The coherency ADR was renumbered to 0007 afterwards (commit `5d70fdbd`,
 "Coherency ADR is 0007; point references at it", 2026-11-09). 0008 was
 reserved this way for gauntlet Brief 5, which wrote it as
 `0008-switch-in-window.md` (#1234).
+
+*Last updated: 8 December 2026*

@@ -459,7 +459,7 @@ The path is ADR 0017. Detail: `docs/hailo-protocol-architecture.md`,
   `user/hello/`). Kernel-mode ELF loading in `kernel/src/elf.c`.
 - **Components.** C helpers in `kernel/src/component.c` and
   `component_runtime.c`, registry in `runtime/src/component/`. Detail:
-  `docs/components.md`, `docs/component-isolation.md`.
+  `docs/tutorials/component.md`, `docs/component-isolation.md`.
 - **IPC.** Message queues and shared buffers in `kernel/ipc/ipc.c`;
   publish/subscribe in `runtime/src/msg_router.rs`. Detail: `docs/ipc.md`.
 

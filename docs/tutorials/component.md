@@ -1,349 +1,210 @@
-# Tutorial: Creating an SLM-OS Component
+# Components: Concepts and a First Component
 
-Step-by-step guide for building a new built-in component in SLM-OS. This tutorial uses the existing `sensor_monitor` and `digit_classifier` components as reference implementations.
-
-**Prerequisites:** Familiarity with the SLM-OS build system and shell. See `docs/building.md` for build instructions.
-
----
-
-## Overview
-
-An SLM-OS component is a self-contained C function that runs as a kernel task. Components communicate through topic-based publish/subscribe messaging and can optionally invoke the Rust inference engine for AI workloads. Each component follows a standard lifecycle managed by the Rust component registry.
-
-The component system is designed for edge/IoT scenarios: small, single-purpose services that subscribe to data topics, process input, and publish results.
+The component system and how to add a component to it. It replaces the
+earlier `components.md` (concepts) and `component-development.md` (guide),
+which now point here. It assumes a working build ([`../setup.md`](../setup.md),
+[`../building.md`](../building.md)) and the QEMU shell
+([`../getting-started.md`](../getting-started.md)). The component system's
+status per platform is in
+[`../fact-sheets/components.md`](../fact-sheets/components.md).
 
 ---
 
-## Step 1: Define the Entry Function
+## What a component is
 
-Every component starts with an entry function. The function signature is always:
+A component is a named, versioned unit of kernel code that runs as its own
+task, talks to other components through a topic-based publish/subscribe
+message router, and can be stopped, started and hot-swapped while the system
+runs. Components are kernel code: they run at the kernel's exception level,
+with no isolation from each other or from the kernel. Built-in components are
+C functions compiled into the image and listed in the `builtin_components[]`
+table in `kernel/src/component_runtime.c`; there is no loader for component
+binaries.
 
-```c
-static void my_component_entry(void *arg)
-```
+The parts:
 
-The `arg` parameter carries the component index (cast from `uintptr_t`). The entry function must manage its own lifecycle by setting state transitions.
+| Part | Where | Role |
+|---|---|---|
+| Registry | `runtime/src/component/` (Rust), `kernel/include/component.h` (C API) | Up to 16 registered components (`COMPONENT_MAX_COUNT`): name (31 characters), version, type, priority, state, task id |
+| Built-in table and runtime | `kernel/src/component_runtime.c` | The six built-ins, `component_run()`, hot swap, direct channels |
+| Message router | `runtime/src/msg_router.rs`, declarations in `kernel/include/slm_ffi.h` | Topics, subscriptions and per-subscriber mailboxes ([`../ipc.md`](../ipc.md)) |
+| Shell | `kernel/src/shell_component.c` | The `component` and `msg` commands |
+| Lua | `kernel/src/lua_slm.c` | `slm.component_*` and `slm.msg_*` ([`../lua.md`](../lua.md)) |
 
-### Minimal Skeleton
+`runtime/src/component/manifest.rs` holds a key-value manifest parser
+(`name=`, `version=`, `type=`, `priority=`) from the original design for
+loadable components; nothing calls it outside its own tests. The VFS creates
+an empty `/components/` directory for the same reason.
 
-```c
-static void my_component_entry(void *arg)
-{
-    int comp_idx = (int)(uintptr_t)arg;
+### Built-in components
 
-    /* 1. Transition to RUNNING */
-    component_set_state((uint32_t)comp_idx, COMPONENT_RUNNING);
+`component builtins` lists them:
 
-    /* 2. Component logic goes here */
-    uart_puts("[my_component] Running\r\n");
+| Name | Type | Priority | What it does |
+|---|---|---|---|
+| `counter` | service | normal | Counts to 10 at 500 ms intervals, then exits |
+| `echo` | service | idle | Echoes a message sent with `component send <msg>` (shared mailbox) |
+| `listener` | service | idle | Prints every message on topic `events` |
+| `sensor_monitor` | service | idle | Reads integers on `/sensors/data`; above 50 it publishes an alert on `/alerts/threshold` (refused, see below) |
+| `digit_classifier` | application | normal | On each message on `/input/digits`, runs the MNIST model and publishes `class=<n>` on `/output/class` |
+| `slm-runner` | application | idle | Language-model service: prompts on `/slm/prompt`, tokens out on `/slm/token` ([`slm-component.md`](slm-component.md)) |
 
-    /* 3. Transition to TERMINATING before returning */
-    component_set_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
-}
-```
+The services that wait for messages exit after 30 s with none (60 s for
+`echo`).
 
-The cleanup callback registered by `component_run()` handles the final transition to `COMPONENT_UNLOADED` and unsubscribes from all topics after the task exits.
+**Known defect (#1397):** `sensor_monitor`'s alert topic,
+`/alerts/threshold`, is 17 bytes, and the router refuses topic names longer
+than 15 bytes (next section), so its alerts are never delivered: the console
+shows `[msg] publish: topic name too long (max 15 bytes)` for each.
 
-### Lifecycle States
+### Lifecycle
 
-| State | When Set | By Whom |
-|-------|----------|---------|
-| `COMPONENT_INITIALIZING` | Before task starts | `component_run()` |
-| `COMPONENT_RUNNING` | Entry function begins | Entry function |
-| `COMPONENT_TERMINATING` | Entry function is about to return | Entry function |
-| `COMPONENT_UNLOADED` | After task exits | Cleanup callback |
+A component's state is one of `COMPONENT_LOADED`, `_INITIALIZING`,
+`_RUNNING`, `_SUSPENDED`, `_UPDATING`, `_TERMINATING` and `_UNLOADED`
+(`component.h`). A built-in goes through four of them:
 
----
+| State | Set when | By |
+|---|---|---|
+| `COMPONENT_INITIALIZING` | After registration, before the task starts | `component_run()` |
+| `COMPONENT_RUNNING` | The entry function starts | The entry function |
+| `COMPONENT_TERMINATING` | The entry function is about to return | The entry function |
+| `COMPONENT_UNLOADED` | The task has exited | The cleanup callback `component_run()` installed, which also removes every subscription the component held |
 
-## Step 2: Register in the Built-in Table
+`component run <name>` (or `component_run()`):
 
-Add the component to the `builtin_components[]` array in `kernel/src/component_runtime.c`:
+1. refuses a component that is running, or whose earlier task is still alive
+   in any other state (starting or stopping); a stale entry whose task is gone
+   is replaced;
+2. if the table entry sets `.run`, calls that instead and stops here (a
+   component that serializes its own starts and stops, such as `slm-runner`,
+   spawns itself with `component_spawn()`);
+3. registers the component and sets it to `INITIALIZING`;
+4. if the entry sets `.model_name`, makes sure that model is loaded first:
+   it waits up to 2 s for an in-flight `model preload`, otherwise loads it
+   (only the built-in MNIST model can be loaded this way);
+5. creates the task at the component's priority, pinned to CPU 0 (where the
+   shell runs), and links the task to the registry slot.
 
-```c
-static const struct builtin_component builtin_components[] = {
-    /* ... existing components ... */
-    {
-        .name = "my_component",
-        .version = "1.0",
-        .description = "Brief description of purpose",
-        .type = COMPONENT_TYPE_SERVICE,
-        .priority = COMPONENT_PRIORITY_IDLE,
-        .entry = my_component_entry,
-    },
-};
-```
+### Messages
 
-### Field Reference
+The router keeps up to 16 topics with up to 4 subscribers each, plus up to 8
+wildcard subscriptions (a topic ending in `*` matches every topic with that
+prefix, for example `/sensors/*`). Limits:
 
-| Field | Type | Notes |
-|-------|------|-------|
-| `name` | `const char *` | Unique name, used with `component run <name>` |
-| `version` | `const char *` | Version string (e.g., "1.0") |
-| `description` | `const char *` | Shown in `component builtins` output |
-| `type` | `uint8_t` | `COMPONENT_TYPE_SERVICE`, `_DRIVER`, or `_APPLICATION` |
-| `priority` | `uint8_t` | `COMPONENT_PRIORITY_IDLE` through `_CRITICAL` |
-| `entry` | `component_entry_t` | Pointer to the entry function |
+- **Topic names:** at most 15 bytes. Longer names are refused on subscribe and
+  on publish (#69), with `[msg] ... topic name too long (max 15 bytes)` on the
+  console. A buffer passed to `msg_router_receive()` for the topic needs
+  `MSG_ROUTER_TOPIC_LEN` (16) bytes.
+- **Messages:** at most 511 bytes; a longer publish is refused.
+- **Delivery:** each subscriber has one mailbox slot. `msg_router_publish`
+  waits up to 5 s for a subscriber that has not acknowledged its previous
+  message; `msg_router_publish_nowait` drops and counts instead, and
+  `msg_router_publish_reliable` reports per subscriber.
+  `msg_router_publish_priority` adds a priority: a subscriber with several
+  pending messages receives the highest first. A publisher that subscribes
+  to its own topic uses `msg_router_publish_from`, so it is not waited on for
+  its own copy (`slm.msg_publish` does this).
 
-### Priority Guidance
+Two components can also talk over a direct channel, which bypasses the
+topics: `component_direct_channel_create()`, `_send()`, `_receive()` and
+`_ack()` (`component.h`).
 
-- **`COMPONENT_PRIORITY_IDLE` (0):** For most components. Shares the CPU with the shell via round-robin scheduling.
-- **`COMPONENT_PRIORITY_NORMAL` (4):** For latency-sensitive components (e.g., inference).
-- **`COMPONENT_PRIORITY_HIGH` (6) / `_CRITICAL` (7):** Reserved for real-time or safety-critical tasks.
+### Hot swap
 
----
-
-## Step 3: Subscribe to Topics and Receive Messages
-
-Components communicate through the topic-based message router. The standard pattern involves subscribing to one or more topics, then polling in a loop.
-
-### Subscribe
-
-```c
-msg_router_subscribe("/sensors/data", comp_idx);
-```
-
-### Polling Loop with Timeout
-
-The polling loop uses `yield()` for cooperative scheduling and `pit_ticks` for timeout management. The `pit_ticks` counter increments at 100 Hz (10 ms per tick).
-
-```c
-extern volatile uint64_t pit_ticks;
-uint64_t timeout_tick = pit_ticks + 3000;  /* 30 seconds at 100 Hz */
-
-while (pit_ticks < timeout_tick) {
-    char topic_buf[16];
-    const char *data = msg_router_receive(comp_idx, topic_buf);
-
-    if (data) {
-        /* Process the message */
-        uart_printf("[my_component] Received: %s\r\n", data);
-
-        /* IMPORTANT: Acknowledge after processing */
-        msg_router_ack(comp_idx);
-
-        /* Reset timeout on activity */
-        timeout_tick = pit_ticks + 3000;
-    } else {
-        yield();  /* Cooperative yield -- lets other tasks run */
-    }
-}
-```
-
-**Key points:**
-
-- `msg_router_receive()` returns a pointer to the message data, or `NULL` if no message is pending. The `topic_buf` receives the topic name.
-- `msg_router_ack()` must be called after processing to consume the message and free the slot.
-- `yield()` is essential in the else branch. Without it, the component would busy-wait and starve other tasks.
-- The timeout prevents the component from running indefinitely if no messages arrive.
-
-### Real-World Example: sensor_monitor
-
-The `sensor_monitor` component parses integer values from messages and checks a threshold:
-
-```c
-if (data) {
-    /* Parse integer value (simple atoi) */
-    int value = 0;
-    for (int i = 0; data[i] >= '0' && data[i] <= '9' && i < 10; i++) {
-        value = value * 10 + (data[i] - '0');
-    }
-    msg_router_ack(comp_idx);
-
-    /* Threshold check */
-    if (value > 50) {
-        /* Publish alert */
-        msg_router_publish("/alerts/threshold", "ALERT: threshold exceeded");
-    }
-    timeout_tick = pit_ticks + 3000;
-} else {
-    yield();
-}
-```
+`component swap <old> <new>` (`component_hot_swap()`) replaces a running
+component with another built-in (or a fresh instance of the same one) and
+moves every topic subscription to the new one; nothing else carries over.
+`component_hot_swap_stateful()` (Lua `slm.component_hot_swap_stateful`, admin
+only) also passes up to 256 bytes of state: the old component's export
+callback fills a buffer, and the new one reads it with
+`component_get_swap_state()` when it starts (`sensor_monitor` carries its alert
+count this way).
 
 ---
 
-## Step 4: Publish Messages
+## Commands
 
-Publishing sends a message to all subscribers of a given topic:
+```
+component list                              Registered components and their states
+component builtins                          The built-in table
+component run <name>                        Start a built-in
+component swap <old> <new>                  Hot-swap, keeping subscriptions
+component send <msg>                        Send a message to the echo service
+component register <name> <version> <type>  Register an entry by hand (no task)
+component unregister <index>                Remove a registry entry
+component status <name|index>               One component's details
 
-```c
-msg_router_publish("/output/result", "class=7");
+msg send <topic> <data>                     Publish
+msg list                                    Topics and subscribers
+msg subscribe <topic> <idx>                 Subscribe component <idx> to a topic
 ```
 
-Published messages are delivered asynchronously. Each subscriber receives a copy in its per-component mailbox slot. If a subscriber has not acknowledged its previous message, `msg_router_publish` waits for it, for up to 5 s, and `msg_router_publish_nowait` drops the new message and counts it. Messages are up to 511 bytes; a longer publish is refused. A stream that can't lose messages uses `msg_router_publish_reliable`, which reports what happened per subscriber. A publisher that subscribes to its own topic, as a Lua state can, is not waited on for its own copy: `slm.msg_publish` uses `msg_router_publish_from`.
+A session in QEMU (`make run`):
 
-### Message Router API Summary
+```
+slmos> component run listener
+slmos> msg send events hello
+slmos> component run digit_classifier
+slmos> msg send /input/digits go
+slmos> msg list
+slmos> component list
+```
 
-| Function | Purpose |
-|----------|---------|
-| `msg_router_subscribe(topic, idx)` | Subscribe component `idx` to `topic` |
-| `msg_router_receive(idx, topic_out)` | Check for pending message (returns data or NULL) |
-| `msg_router_ack(idx)` | Acknowledge and consume the current message |
-| `msg_router_publish(topic, data)` | Publish a message to all subscribers of `topic` |
-| `msg_router_unsubscribe_all(idx)` | Remove all subscriptions for component `idx` |
+`listener` prints `hello`; `digit_classifier` loads MNIST if needed, runs it
+on the message and publishes the class on `/output/class`. The same steps from
+Lua, with the hot swap, are `lua-admin /mnt/files/demo.lua`
+([`../getting-started.md`](../getting-started.md#the-demo)).
 
 ---
 
-## Step 5: Using Inference from a Component
+## Writing a component
 
-Components that need ML inference use the FFI bridge to the Rust inference engine. The model must be loaded before the component starts.
+The steps below add a built-in that watches temperature readings and
+publishes an alert above a threshold. The code goes into
+`kernel/src/component_runtime.c`, next to the existing entry functions, so it
+can use that file's static helpers. There is no separate build step: the
+component is part of the kernel.
 
-### Find the Model
-
-```c
-int model_idx = rust_model_find("mnist");
-if (model_idx < 0) {
-    uart_puts("[my_component] ERROR: Model not loaded\r\n");
-    uart_puts("[my_component] Load with: model load /mnt/files/mnist.onnx\r\n");
-    component_set_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
-    return;
-}
-```
-
-`rust_model_find()` searches the model registry by name and returns the registry index, or -1 if not found.
-
-### Run Inference
-
-For integer-class results (most common for classification components):
+### 1. The entry function
 
 ```c
-int predicted_class = rust_infer_classify((uint32_t)model_idx);
-if (predicted_class >= 0) {
-    uart_printf("[my_component] Predicted class: %d\r\n", predicted_class);
-}
+static void temp_alert_entry(void *arg)
 ```
 
-`rust_infer_classify()` runs the full inference pipeline with a zero-valued input buffer and returns the argmax of the output tensor as an integer. This avoids floating-point handling in kernel-mode C code.
-
-### Real-World Example: digit_classifier
-
-The `digit_classifier` combines subscription, inference, and publishing:
+`arg` is the component's registry index, cast through `uintptr_t`. The
+function sets `COMPONENT_RUNNING` when it starts and `COMPONENT_TERMINATING`
+before it returns; the cleanup callback does the rest:
 
 ```c
-if (data) {
-    msg_router_ack(comp_idx);
-
-    /* Run inference */
-    int predicted_class = rust_infer_classify((uint32_t)model_idx);
-
-    if (predicted_class >= 0) {
-        /* Build result string and publish */
-        char result[16];
-        result[0] = 'c'; result[1] = 'l'; result[2] = 'a';
-        result[3] = 's'; result[4] = 's'; result[5] = '=';
-        result[6] = '0' + (char)(predicted_class % 10);
-        result[7] = '\0';
-
-        msg_router_publish("/output/class", result);
-    }
-    timeout_tick = pit_ticks + 3000;
-} else {
-    yield();
-}
-```
-
-### Inference API Summary
-
-| Function | Purpose |
-|----------|---------|
-| `rust_model_find(name)` | Find model by name, returns index or -1 |
-| `rust_infer_classify(index)` | Run inference, return argmax class |
-| `rust_infer(index, in, in_len, out, out_len)` | Run inference with custom FP32 input/output |
-
----
-
-## Step 6: Build and Test
-
-### Build
-
-From the project root:
-
-```bash
-make kernel                  # Build for QEMU (default)
-make kernel PLATFORM=RASPI5  # Build for Raspberry Pi 5
-```
-
-No separate compilation step is needed for components -- they are compiled as part of the kernel since they reside in `kernel/src/component_runtime.c`.
-
-### Test in QEMU
-
-```bash
-make run
-```
-
-At the SLM-OS shell:
-
-```
-SLM-OS> component builtins
-SLM-OS> component run my_component
-SLM-OS> msg send /sensors/data 75
-SLM-OS> component list
-```
-
-### Test with Inference
-
-To test a component that uses the inference engine:
-
-```
-SLM-OS> model load /mnt/files/mnist.onnx
-SLM-OS> component run digit_classifier
-SLM-OS> msg send /input/digits test
-SLM-OS> msg list
-```
-
-### Automated Testing
-
-The project test suite includes component integration tests. Run all tests with:
-
-```bash
-make test
-```
-
-Component-related tests verify lifecycle management, message routing, and inference integration.
-
----
-
-## Complete Example: A Custom Threshold Component
-
-This example combines all steps into a complete component that subscribes to temperature readings, runs a simple threshold check, and publishes alerts.
-
-```c
-/*
- * Temperature Alert Component
- *
- * Subscribes to /sensors/temperature, alerts when value > 80.
- * Publishes alerts to /alerts/temperature.
- */
 static void temp_alert_entry(void *arg)
 {
     int comp_idx = (int)(uintptr_t)arg;
     component_set_state((uint32_t)comp_idx, COMPONENT_RUNNING);
 
-    msg_router_subscribe("/sensors/temperature", comp_idx);
-    uart_puts("[temp_alert] Started, watching /sensors/temperature\r\n");
+    msg_router_subscribe("/sensors/temp", comp_idx);  /* 13 bytes: under the 15-byte limit */
+    uart_puts("[temp_alert] Started, watching /sensors/temp\r\n");
 
-    extern volatile uint64_t pit_ticks;
-    uint64_t timeout_tick = pit_ticks + 6000;  /* 60s timeout */
     int alerts = 0;
+    uint64_t start = hw_timeout_start();
 
-    while (pit_ticks < timeout_tick) {
-        char topic_buf[16];
+    while (!hw_timeout_expired(start, 60)) {      /* exit after 60 s with no message */
+        char topic_buf[MSG_ROUTER_TOPIC_LEN];
         const char *data = msg_router_receive(comp_idx, topic_buf);
 
         if (data) {
             int value = 0;
-            for (int i = 0; data[i] >= '0' && data[i] <= '9' && i < 10; i++)
+            for (int i = 0; i < 10 && data[i] >= '0' && data[i] <= '9'; i++) {
                 value = value * 10 + (data[i] - '0');
-
-            msg_router_ack(comp_idx);
+            }
+            msg_router_ack(comp_idx);             /* frees the mailbox slot */
 
             if (value > 80) {
-                msg_router_publish("/alerts/temperature", "HIGH TEMP");
+                msg_router_publish((const uint8_t *)"/alerts/temp",
+                                   (const uint8_t *)"HIGH TEMP");
                 alerts++;
                 uart_printf("[temp_alert] HIGH: %d (alert #%d)\r\n", value, alerts);
             }
-
-            timeout_tick = pit_ticks + 6000;
+            start = hw_timeout_start();           /* restart the idle timeout */
         } else {
             yield();
         }
@@ -354,7 +215,28 @@ static void temp_alert_entry(void *arg)
 }
 ```
 
-Register in the built-in table:
+Points that matter:
+
+- **Ack every message** with `msg_router_ack()` once it is processed. Until
+  then the slot stays full and publishers to this component wait (up to 5 s
+  each).
+- **Yield when idle.** `yield()` in the empty branch lets the shell and the
+  other CPU-0 tasks run; a loop without it holds CPU 0 until the next timer
+  tick.
+- **Time with the hardware counter.** `hw_timeout_start()` and
+  `hw_timeout_expired(start, seconds)` read the architectural counter
+  (`timer_get_count()`), which runs whatever the interrupt state. The
+  `pit_ticks` global that older examples used is bumped by every CPU's tick,
+  so on ARM64 it is not wall time.
+- **Keep topics to 15 bytes.** Both topics here fit; a longer name fails at
+  subscribe or publish.
+- Kernel C rules apply: C23 without GNU extensions, no libc headers, braces on
+  every body ([`../../kernel/CLAUDE.md`](../../kernel/CLAUDE.md),
+  [`../code-review-standards.md`](../code-review-standards.md)).
+
+### 2. The table entry
+
+Add the component to `builtin_components[]` in the same file:
 
 ```c
 {
@@ -367,18 +249,80 @@ Register in the built-in table:
 },
 ```
 
+| Field | Type | Meaning |
+|---|---|---|
+| `name` | `const char *` | Unique; used by `component run <name>` (at most 31 characters) |
+| `version` | `const char *` | Free-form, at most 15 characters |
+| `description` | `const char *` | Shown by `component builtins` |
+| `type` | `uint8_t` | `COMPONENT_TYPE_SERVICE`, `_DRIVER` or `_APPLICATION` |
+| `priority` | `uint8_t` | `COMPONENT_PRIORITY_IDLE` (0), `_LOW` (2), `_NORMAL` (4), `_HIGH` (6), `_CRITICAL` (7); the task's scheduling priority |
+| `entry` | `component_entry_t` | The entry function |
+| `model_name` | `const char *` | Optional: an ONNX model that must be loaded before the task starts (only `"mnist"` can be loaded automatically; any other must already be loaded) |
+| `run` | `int (*)(void)` | Optional: the component's own start, called by `component run` instead of the default spawn; it spawns with `component_spawn()` and returns the registry index or -1 |
+
+Priority: `IDLE` is the shell's own priority, so the component and the shell
+take turns on CPU 0. A higher priority runs before the shell whenever it is
+ready, so a long computation at `NORMAL` or above makes the shell unresponsive
+until it yields or blocks (the reason `slm-runner` runs at `IDLE`).
+
+### 3. Inference, if the component needs a model
+
+```c
+int model_idx = rust_model_find("mnist");          /* registry index, or -1 */
+if (model_idx < 0) {
+    uart_puts("[my_component] model not loaded\r\n");
+    component_set_state((uint32_t)comp_idx, COMPONENT_TERMINATING);
+    return;
+}
+int cls = rust_infer_classify((uint32_t)model_idx); /* argmax of the output, or < 0 */
+```
+
+`rust_infer_classify()` runs the model on an all-zero input and returns the
+argmax as an integer, which keeps floating point out of kernel C.
+`rust_infer(index, in, in_len, out, out_len)` takes an FP32 input and returns
+the FP32 output. Both are declared in `kernel/include/slm_ffi.h`; the FFI is in
+[`../ffi.md`](../ffi.md), and the ONNX operators the engine supports are in
+[`../onnx-support.md`](../onnx-support.md). Setting `.model_name` in the table
+entry loads the model before the task starts. `digit_classifier` is the full
+example.
+
+### 4. Build and try it
+
+```bash
+make run
+```
+
+```
+slmos> component builtins
+slmos> component run temp_alert
+slmos> msg send /sensors/temp 75
+slmos> msg send /sensors/temp 95
+slmos> component list
+```
+
+The second message prints `[temp_alert] HIGH: 95 (alert #1)`.
+
+### 5. Test it
+
+Add the component's tests to the boot-test suites in `kernel/tests/`:
+`test_component.c` covers the registry, and `test_msg_router.c` and the
+integration tests the router and the built-ins. Run them with `make test`.
+How suites are written and registered is in [`../testing.md`](../testing.md).
+
 ---
 
-## Source Files
+## Source files
 
-| File | Purpose |
-|------|---------|
-| `kernel/src/component_runtime.c` | Built-in component table and entry functions |
-| `kernel/include/component.h` | Component types, states, priorities, API |
-| `kernel/include/slm_ffi.h` | FFI declarations for inference and model loader |
-| `runtime/src/component/` | Rust component registry (register, find, lifecycle) |
-| `runtime/src/msg_router.rs` | Rust message router (subscribe, publish, receive) |
+| File | Contents |
+|---|---|
+| `kernel/src/component_runtime.c` | The built-in table and entry functions, `component_run()`, hot swap, direct channels |
+| `kernel/include/component.h` | Types, states, priorities, the C API |
+| `kernel/include/slm_ffi.h` | Router and inference declarations |
+| `kernel/src/shell_component.c` | `component` and `msg` shell commands |
+| `runtime/src/component/` | Rust registry (`registry.rs`), types (`state.rs`), FFI (`mod.rs`), manifest parser (`manifest.rs`) |
+| `runtime/src/msg_router.rs` | Message router |
+| `kernel/tests/test_component.c` | Registry tests |
 
 ---
 
-*Last updated: April 2026*
+*Last updated: 8 December 2026*
