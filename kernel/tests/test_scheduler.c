@@ -4998,7 +4998,7 @@ static void test_policy_set_null_rejected(void)
 static uint32_t stub_assign_cpu(struct task *task)
 {
     (void)task;
-    return 0;
+    return 1;  /* S6 MUTATION: policy result not CPU 0 */
 }
 
 static int stub_init_called;
