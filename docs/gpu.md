@@ -10,7 +10,8 @@ Related pages:
 - [`design/slm-gpu-program.md`](design/slm-gpu-program.md): the language-model
   forward pass as one GPU program;
 - [`design/gpu-policy-models.md`](design/gpu-policy-models.md): the scheduler
-  and eviction networks on the GPU;
+  and eviction networks on the GPU (page not yet revised: its timings are from
+  the removed kexec channel);
 - [`fact-sheets/gpu-inference.md`](fact-sheets/gpu-inference.md): status per
   platform;
 - [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md),
@@ -67,7 +68,8 @@ All GPU work shares one channel and one GPU address space.
 The `gpu use` toggles are all off at boot (`kernel/src/gpu_consumer.c`); the
 shell prints a note when a toggle has no effect with the active policy. No
 current GPU latency figure exists for MNIST or the two policy networks on
-this channel (D1 timed their CPU paths); the older figures in
+this channel (the D1 benchmark campaign of 2026-12-06/07 timed their CPU
+paths); the older figures in
 [`design/gpu-policy-models.md`](design/gpu-policy-models.md) were measured on
 the removed kexec channel.
 
@@ -240,7 +242,8 @@ the drain for the v7 dispatcher and for every drain in the GPU program
 `g_gpu_dispatch_lock`, because there is one channel. The GPU program holds it
 only to submit and waits for completion with the lock released and IRQs on;
 other dispatchers wait, and the scheduler's try-locked path takes its CPU
-fallback. Nothing may print to the UART under that lock (`make test` checks it
+fallback; the wait is bounded by the step's 5 s timeout and recovery.
+Nothing may print to the UART under that lock (`make test` checks it
 statically and, with `LOCKDEP=ON`, at run time; `docs/testing.md`).
 
 ### Errors and recovery
@@ -261,9 +264,14 @@ GR, PBDMA and MMU fault registers are read and printed after it.
 - **Pipelines and operator-library launches** (MNIST, scheduler, eviction,
   per-op): the v7 dispatcher polls for up to 2 s with IRQs masked, then
   returns an error and the consumer runs on the CPU. These timeouts do not
-  start a channel recovery. After 3 consecutive failures a circuit breaker
-  sends every dispatch straight to the CPU, without taking the lock, until a
-  dispatch succeeds again or `gpu use inference on` resets it.
+  start a channel recovery: the work that hung stays on the channel. After 3
+  consecutive failures a circuit breaker sends every pipeline dispatch
+  straight to the CPU, without trying the GPU or taking the lock. It closes
+  only when a channel recovery succeeds or `gpu use inference on` resets it.
+  With no language-model session running, nothing recovers the channel on its
+  own: the GPU stays unused (every consumer on its CPU path) until
+  `nvgpu cold recover` is run or a GPU-program step times out and recovers
+  it.
 - `nvgpu cold recover` drives the recovery by hand; `slm gpu inject
   hang|fault` forces a test fault in the next GPU-program launch.
 
