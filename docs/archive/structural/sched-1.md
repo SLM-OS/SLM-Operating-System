@@ -63,7 +63,7 @@ Pi boot 1 is kept: its output is complete).
 | S2 #1216 #139 #1210 #1122 | building | - | - | - | #1505 (P1) |
 | S3 #1241 #1147 | building r2 | 1 | 1/2 (a P, b P) | 1241: test the snapshot retry with a non-wait_lock mover, correct the locking comment, forced ran==0, rate unit; 1147: msg_send waiter test, slm.task_kill, other force-terminators, assigned_cpu of a running task; defects 1-10 | #1500 |
 | S4 #1262 | waiting (T11) | - | - | - | - |
-| S5 L6 unsafe rows | critic r2 running (head 657bfcf3) | 2 | r1: 6/5 | - | #1497, #1498, #1507 |
+| S5 L6 unsafe rows | r2 FAIL; r3 fixes held for resume (head 657bfcf3) | 2 | r2: 10/1 (S5.z PARTIAL) | S5.z ledger row + interleaved base/head Jetson measure; D1-D8 | #1497, #1498, #1507 |
 | S6 #1233 #1260 #1184 | building r2 | 1 | 2/2 (a P, b P) | 1233: benchmark-only repro, steal evidence for bench, 7 unfenced tests, assert table; 1260: benchmark run, >=120 suites or stated odds, wider watchdog, nudge mutation; manifest/dirty fixes | - |
 | Integration | - | - | - | - | - |
 
@@ -76,6 +76,25 @@ Boards at the pause:
 - jetson-nano-2: on at `slmos>` on the benchmark fbbd0ebf production image, which power-on boots; `SLMOS.efi.prev` is S5 r2 production; original `SLMOS.efi` (e6394711) on the host in the main checkout's build/kernel; BootOrder unchanged.
 
 ## Critic rounds
+
+### S5 round 2 (head 657bfcf3), Fable critic: FAIL, 10 of 11 cells pass
+
+| Cell | Verdict | Fix required |
+|---|---|---|
+| S5.1435 | PASS | none (see D1, D2) |
+| S5.1436 | PASS | none |
+| S5.1438 | PASS (safe) | none |
+| S5.1439 | PASS | none (see D3) |
+| S5.1440 | PASS (safe, deviation stated) | none (see D4) |
+| S5.1441 | PASS | none |
+| S5.1448 | PASS | none (see D5, D6) |
+| S5.1449 | PASS | none |
+| S5.1450 | PASS (blocked on #1497) | none |
+| S5.table | PASS | none (see D7) |
+| S5.z | PARTIAL | ledger row still reports 61ccf4ec; replace with 657bfcf3 figures; settle the Jetson +0.94 % (t=2.18) with base and head interleaved in one session, at least 3 boots x 3 each |
+
+Other defects: D1 record the 483 µs heap free figure and that the hole walk is unbounded; D2 measure the per-operation clock reads in `with_op` on an allocation-heavy path or gate them; D3 `el0_sync_handler` restores F as well as I; D4 `sched_diag.h` comment says PPI 30 only; D5 `ai_hailo_worker_task` never cleared; D6 worker never run on a real Hailo-8, cached decision has no age bound; D7 manifest cites round-1 hardware where head captures exist; D8 two lock checks have no output line.
+
 
 (One entry per round, newest last. Verdicts verbatim in the run's scratch `critic/<S>-r<N>-part*.md`; summarised here.)
 
