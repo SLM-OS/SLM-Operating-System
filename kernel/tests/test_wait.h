@@ -115,6 +115,19 @@ long long test_wait_us_between(uint64_t a, uint64_t b);
  * has already logged each CPU's state, released whatever spinners
  * started and restored IRQs; the caller must not call end and should fail
  * the test.
+ *
+ * Spinners left alive: begin (on failure) and end reap each spinner that
+ * exits within 1 s of the release. One that does not (its CPU never ran it,
+ * or never ran it again) is logged ("left alive") and not destroyed, so its
+ * task slot and stack leak. It cannot disturb a later fence: every fence
+ * has an epoch, each spinner carries the epoch of the fence that created
+ * it, a release marks that epoch released, and a spinner whose epoch is
+ * released exits without reporting or spinning when it finally runs; begin
+ * counts only reports tagged with its own epoch.
+ *
+ * Platforms: used and tested by the ARM64 scheduler suite (QEMU virt, 4
+ * CPUs). It compiles on x86-64 (the spin hint is `pause`) but no x86-64
+ * test calls it, so it is untested there.
  */
 bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
                           irq_flags_t *flags);

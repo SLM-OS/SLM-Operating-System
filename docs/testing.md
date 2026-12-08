@@ -139,6 +139,16 @@ values and assert after the end. A task the test must keep on one CPU for
 its whole life, rather than just read, is pinned instead
 (`task_set_affinity()`), as `test_benchmark_context_switch` does.
 
+Create the tasks before the fence (`task_create` allocates and may wait), and
+reclaim a task that was queued and removed but never ran with
+`t->state = TASK_TERMINATED; task_destroy(t);` after the fence. The older
+`t->id = 0` frees the slot but leaks the 256 KB stack, and on a task another
+CPU had taken it freed a slot still queued or running elsewhere (the #1213
+class). A test needs no fence only when no other CPU can steal: for example
+when every other CPU is isolated (`test_multiple_cores_isolated`), since an
+isolated CPU never steals. The fence is exercised only on ARM64; it compiles
+on x86-64 but no x86-64 test calls it.
+
 ### Test Output Format
 
 ```

@@ -175,18 +175,28 @@ long long test_wait_task_terminated(const char *what, struct task *t,
  * CPU fence (#1233), see test_wait.h
  * ------------------------------------------------------------------------ */
 
-/* fence_in[c]: 0 not yet spinning, 1 spinning on CPU c, 2 spinning on the
- * wrong CPU (a pinning failure; begin then fails). Written by the spinner
- * with a store-release after it has masked IRQs, read by begin with a
- * load-acquire. */
+/* Each fence has an epoch (fence_epoch, never 0 once a fence has begun).
+ * A spinner carries the epoch of the fence that created it. fence_in[c] is
+ * written by the spinner for CPU c with a store-release after it has masked
+ * IRQs, as FENCE_IN(epoch, state); begin counts a CPU only when the value is
+ * FENCE_IN(current epoch, FENCE_IN_SPINNING). So a spinner left alive by an
+ * earlier fence (one whose CPU never ran it before that fence gave up) can
+ * neither be counted by a later fence nor make it spin: fence_released is
+ * set to the epoch at every release, and a spinner whose epoch is at or
+ * below fence_released exits at once without reporting. */
 #define FENCE_IN_SPINNING  1u
-#define FENCE_IN_WRONG_CPU 2u
+#define FENCE_IN_WRONG_CPU 2u   /* spinning on the wrong CPU: begin fails */
+#define FENCE_IN(epoch, state) (((uint32_t)(epoch) << 2) | (state))
 
 static struct task *fence_task[MAX_CPUS];
 static volatile uint32_t fence_in[MAX_CPUS];
-static volatile uint32_t fence_release;
+static volatile uint32_t fence_epoch;
+static volatile uint32_t fence_released;
 static uint32_t fence_owner;
 static bool fence_active;
+
+/* Spinner argument: CPU in the low 8 bits, epoch above. */
+#define FENCE_ARG(epoch, c) ((void *)(((uintptr_t)(epoch) << 8) | (c)))
 
 static inline void fence_spin_hint(void)
 {
@@ -197,18 +207,32 @@ static inline void fence_spin_hint(void)
 #endif
 }
 
+/* True while the fence of epoch e has not been released. Epochs are
+ * compared by signed difference so the counter may wrap. */
+static inline bool fence_held(uint32_t e)
+{
+    return (int32_t)(e - __atomic_load_n(&fence_released, __ATOMIC_ACQUIRE))
+           > 0;
+}
+
 static void fence_spin_entry(void *arg)
 {
-    uint32_t c = (uint32_t)(uintptr_t)arg;
+    uint32_t c = (uint32_t)((uintptr_t)arg & 0xffu);
+    uint32_t e = (uint32_t)((uintptr_t)arg >> 8);
     /* Masked before reporting: from the report on, this CPU takes no tick
      * and so cannot be preempted into schedule() until the release. */
     irq_flags_t f = irq_save();
-    __atomic_store_n(&fence_in[c],
-                     cpu_id() == c ? FENCE_IN_SPINNING : FENCE_IN_WRONG_CPU,
-                     __ATOMIC_RELEASE);
-    while (__atomic_load_n(&fence_release, __ATOMIC_ACQUIRE) == 0u) {
-        fence_spin_hint();
+    if (fence_held(e)) {
+        __atomic_store_n(&fence_in[c],
+                         FENCE_IN(e, cpu_id() == c ? FENCE_IN_SPINNING
+                                                   : FENCE_IN_WRONG_CPU),
+                         __ATOMIC_RELEASE);
+        while (fence_held(e)) {
+            fence_spin_hint();
+        }
     }
+    /* else: a spinner from a fence that already gave up (or ended) ran
+     * late; it exits without reporting. */
     irq_restore(f);
     task_exit();
 }
@@ -222,7 +246,8 @@ static void fence_log_cpus(const char *what)
         uart_printf("[cpu_fence] %s: cpu%u in=%u current=%s tick=%u "
                     "schedule=%u idle_loops=%u last_tick_age_us=%lld\n",
                     what, (unsigned)c,
-                    (unsigned)__atomic_load_n(&fence_in[c], __ATOMIC_ACQUIRE),
+                    (unsigned)(__atomic_load_n(&fence_in[c], __ATOMIC_ACQUIRE)
+                               & 3u),
                     cur ? cur->name : "(none)",
                     (unsigned)sched_diag[c].tick,
                     (unsigned)sched_diag[c].schedule,
@@ -237,7 +262,7 @@ static void fence_log_cpus(const char *what)
 static bool fence_release_and_reap(irq_flags_t flags)
 {
     bool ok = true;
-    __atomic_store_n(&fence_release, 1u, __ATOMIC_RELEASE);
+    __atomic_store_n(&fence_released, fence_epoch, __ATOMIC_RELEASE);
     irq_restore(flags);
     for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
         struct task *t = fence_task[c];
@@ -247,6 +272,9 @@ static bool fence_release_and_reap(irq_flags_t flags)
         fence_task[c] = NULL;
         if (test_wait_task_terminated("cpu_fence spinner exit", t,
                                       TEST_WAIT_S(1)) < 0) {
+            /* Left alive and not destroyed: its slot and stack leak. It
+             * holds an old epoch, so when its CPU runs it, it exits without
+             * reporting and cannot satisfy or stall a later fence. */
             uart_printf("[cpu_fence] spinner for cpu%u did not exit; left "
                         "alive\n", (unsigned)c);
             ok = false;
@@ -269,7 +297,11 @@ bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
     }
     fence_active = true;
     fence_owner = cpu_id();
-    __atomic_store_n(&fence_release, 0u, __ATOMIC_RELEASE);
+    uint32_t e = fence_epoch + 1u;
+    if (e == 0u) {
+        e = 1u;
+    }
+    __atomic_store_n(&fence_epoch, e, __ATOMIC_RELEASE);
 
     bool created = true;
     for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
@@ -280,7 +312,7 @@ bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
         }
         struct task *t = task_create_with_priority("cpu_fence",
                                                    fence_spin_entry,
-                                                   (void *)(uintptr_t)c,
+                                                   FENCE_ARG(e, c),
                                                    TASK_PRIORITY_CRITICAL);
         if (t == NULL) {
             created = false;
@@ -302,7 +334,7 @@ bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
         for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
             if (c != fence_owner &&
                 __atomic_load_n(&fence_in[c], __ATOMIC_ACQUIRE) !=
-                    FENCE_IN_SPINNING) {
+                    FENCE_IN(e, FENCE_IN_SPINNING)) {
                 all = false;
             }
         }

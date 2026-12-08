@@ -110,6 +110,13 @@ static void nop_entry(void *arg)
 #define RI_S6_CFG_AGGRESSIVE      706u
 #define RI_S6_REBALANCE           707u
 #define RI_S6_MIGRATE_STOLEN      708u
+#define RI_S6_ANY_AVOIDS_ISO      709u   /* round 2: same-shape tests */
+#define RI_S6_ROUND_ROBIN         710u
+#define RI_S6_ISO_DISPATCH        711u
+#define RI_S6_POLICY_BYPASS       712u
+#define RI_S6_S5_ISOLATION        713u
+#define RI_S6_HEUR_DISTRIBUTE     714u
+#define RI_S6_AI_MLP_SWITCH       715u
 
 #if defined(CONFIG_RACE_INJECT)
 #define TEST_RACE_WINDOW_US 20000u
@@ -1530,24 +1537,35 @@ static void test_affinity_any_avoids_isolated(void)
 
     /* Create task with no affinity (CPU_AFFINITY_ANY) */
     struct task *t = task_create_with_priority("any_aff", nop_entry, NULL, TASK_PRIORITY_NORMAL);
-    TEST_ASSERT_NOT_NULL(t);
-    TEST_ASSERT_EQUAL_UINT32(CPU_AFFINITY_ANY, t->cpu_affinity);
+    uint32_t affinity = t ? t->cpu_affinity : 0u;
 
-    /* Disable interrupts to prevent scheduler from running the task */
-    irq_flags_t flags = irq_save();
+    /* #1233: read the placement inside a CPU fence. With IRQs masked on
+     * the caller only, CPU 2 or 3 could steal the task off CPU 1 before
+     * the read and the `!= 1` check would pass on a wrong placement. The
+     * assert also used to sit inside the IRQs-masked region. */
+    uint32_t placed = UINT32_MAX;
+    irq_flags_t flags;
+    bool fenced = t != NULL &&
+        test_cpu_fence_begin("any_aff", SCHED_FENCE_TIMEOUT_US, &flags);
+    if (fenced) {
+        scheduler_add_task(t);
+        TEST_RACE_WINDOW(RI_S6_ANY_AVOIDS_ISO);
+        placed = t->assigned_cpu;
+        scheduler_remove_task(t);
+        fenced = test_cpu_fence_end(flags);
+    }
 
-    scheduler_add_task(t);
-
-    /* Task should NOT be assigned to isolated CPU 1 */
-    TEST_ASSERT(t->assigned_cpu != 1);
-
-    scheduler_remove_task(t);
-    irq_restore(flags);
-
-    /* Clean up */
+    /* Clean up before asserting */
     sched_unisolate_core(1);
-    t->state = TASK_TERMINATED;
-    task_destroy(t);
+    if (t) {
+        reap_unrun(t);
+    }
+
+    TEST_ASSERT_NOT_NULL(t);
+    TEST_ASSERT_EQUAL_UINT32(CPU_AFFINITY_ANY, affinity);
+    TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    /* Task should NOT be assigned to isolated CPU 1 */
+    TEST_ASSERT(placed != 1);
 }
 
 /*
@@ -1876,7 +1894,11 @@ static void test_multiple_cores_isolated(void)
     }
     uint32_t isolated = sched_get_isolated_cores();
 
-    /* Task with CPU_AFFINITY_ANY should go to CPU 0 (only non-isolated) */
+    /* Task with CPU_AFFINITY_ANY should go to CPU 0 (only non-isolated).
+     * No CPU fence needed (#1233): every CPU but 0 is isolated and an
+     * isolated CPU never steals (sched_try_steal returns at once for
+     * it), and CPU 0 is the caller with IRQs masked, so nothing can take
+     * the task between the add and the read. */
     struct task *t = task_create_with_priority("multi", nop_entry, NULL, TASK_PRIORITY_NORMAL);
     uint32_t assigned = UINT32_MAX;
     if (t != NULL) {
@@ -4403,30 +4425,40 @@ static void test_round_robin_distributes_tasks(void)
     }
 
     /* Create and dispatch 4 tasks via scheduler_add_task (uses find_target_cpu).
-     * IRQ protection keeps the tasks from running on secondary CPUs before
-     * assigned_cpu is read. */
+     * #1233: the reads are taken inside a CPU fence. Masking IRQs on the
+     * caller alone does not stop another CPU from stealing a task before
+     * assigned_cpu is read, and a steal can satisfy `cpus_used >= 2` on
+     * its own. Tasks are created before the fence (task_create may not
+     * run inside it). */
     uint32_t cpu_hits[MAX_CPUS] = {0};
     struct task *tasks[4] = {NULL, NULL, NULL, NULL};
     int created = 0;
-    irq_flags_t rr_flags = irq_save();
     for (int i = 0; i < 4; i++) {
         struct task *t = task_create("rr_test", nop_entry, NULL);
         if (t == NULL) {
             break;
         }
         tasks[created++] = t;
-        scheduler_add_task(t);
-        uint32_t assigned = t->assigned_cpu;
-        if (assigned < MAX_CPUS) cpu_hits[assigned]++;
-        scheduler_remove_task(t);
     }
-    irq_restore(rr_flags);
+    irq_flags_t rr_flags;
+    bool fenced = created == 4 &&
+        test_cpu_fence_begin("rr_test", SCHED_FENCE_TIMEOUT_US, &rr_flags);
+    if (fenced) {
+        for (int i = 0; i < created; i++) {
+            scheduler_add_task(tasks[i]);
+            TEST_RACE_WINDOW(RI_S6_ROUND_ROBIN);
+            uint32_t assigned = tasks[i]->assigned_cpu;
+            if (assigned < MAX_CPUS) cpu_hits[assigned]++;
+            scheduler_remove_task(tasks[i]);
+        }
+        fenced = test_cpu_fence_end(rr_flags);
+    }
     for (int i = 0; i < created; i++) {
-        tasks[i]->state = TASK_TERMINATED;
-        task_destroy(tasks[i]);
+        reap_unrun(tasks[i]);
     }
 
     TEST_ASSERT_MESSAGE(created == 4, "task_create failed");
+    TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
     /* At least 2 different CPUs should have been selected */
     int cpus_used = 0;
     for (int i = 0; i < MAX_CPUS; i++) {
@@ -4479,7 +4511,7 @@ static void test_deadline_boost_raises_priority(void)
 
     scheduler_remove_task(t);
     irq_restore(flags);
-    t->id = 0;
+    reap_unrun(t);
 }
 
 #ifdef CONFIG_AI_SCHEDULER
@@ -4578,7 +4610,7 @@ static void test_ai_priority_action_survives_enqueue(void)
     scheduler_remove_task(t);
     irq_restore(flags);
 
-    t->id = 0;
+    reap_unrun(t);
 }
 
 /*
@@ -4599,7 +4631,7 @@ static void test_ai_priority_deadline_boost_never_lowers(void)
     scheduler_remove_task(t);
     irq_restore(flags);
 
-    t->id = 0;
+    reap_unrun(t);
 }
 
 /*
@@ -4646,7 +4678,7 @@ static void test_ai_priority_action_skipped_while_inheriting(void)
     t->ai_priority = TASK_AI_PRIORITY_NONE;
     irq_restore(flags);
 
-    t->id = 0;
+    reap_unrun(t);
 
     TEST_ASSERT_EQUAL_UINT8(TASK_AI_PRIORITY_NONE, ai_borrowed);
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_NORMAL, refreshed);
@@ -4695,7 +4727,7 @@ static void test_inherited_priority_is_floor_on_recompute(void)
     uint8_t after_inheritance = t->effective_priority;
 
     irq_restore(flags);
-    t->id = 0;
+    reap_unrun(t);
 
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_HIGH, no_deadline);
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_HIGH, far_deadline);
@@ -4738,8 +4770,8 @@ static void test_reposition_keeps_place_when_order_holds(void)
     scheduler_remove_task(b);
     b->pi_priority = 0;
     irq_restore(flags);
-    a->id = 0;
-    b->id = 0;
+    reap_unrun(a);
+    reap_unrun(b);
 
     TEST_ASSERT_EQUAL_PTR(b, after_low_floor);
     TEST_ASSERT_EQUAL_PTR(b, after_equal_floor);
@@ -4775,7 +4807,7 @@ static void test_reposition_only_moves_queued_task(void)
     scheduler_remove_task(t);
     t->pi_priority = 0;
     irq_restore(flags);
-    t->id = 0;
+    reap_unrun(t);
 
     TEST_ASSERT_EQUAL_UINT32(ready_before, ready_unqueued);
     TEST_ASSERT_EQUAL_UINT32(ready_before + 1, ready_queued);
@@ -4910,20 +4942,40 @@ static void test_isolation_excludes_from_dispatch(void)
 
     sched_isolate_core(2);
 
+    /* #1233: placements read inside a CPU fence (a steal off CPU 2 by
+     * CPU 1 or 3 would hide a wrong placement), tasks created before it,
+     * asserts after it (the old TEST_ASSERT_NOT_NULL sat inside the
+     * IRQs-masked loop), never-run tasks reaped rather than `id = 0`. */
     int landed_on_2 = 0;
-    irq_flags_t iso_flags = irq_save();
+    int created = 0;
+    struct task *ts[8] = {NULL};
     for (int i = 0; i < 8; i++) {
-        struct task *t = task_create("iso_d", nop_entry, NULL);
-        TEST_ASSERT_NOT_NULL(t);
-        scheduler_add_task(t);
-        if (t->assigned_cpu == 2) landed_on_2++;
-        scheduler_remove_task(t);
-        t->id = 0;
+        ts[i] = task_create("iso_d", nop_entry, NULL);
+        if (ts[i] == NULL) {
+            break;
+        }
+        created++;
     }
-    irq_restore(iso_flags);
+    irq_flags_t iso_flags;
+    bool fenced = created == 8 &&
+        test_cpu_fence_begin("iso_d", SCHED_FENCE_TIMEOUT_US, &iso_flags);
+    if (fenced) {
+        for (int i = 0; i < 8; i++) {
+            scheduler_add_task(ts[i]);
+            TEST_RACE_WINDOW(RI_S6_ISO_DISPATCH);
+            if (ts[i]->assigned_cpu == 2) landed_on_2++;
+            scheduler_remove_task(ts[i]);
+        }
+        fenced = test_cpu_fence_end(iso_flags);
+    }
+    for (int i = 0; i < created; i++) {
+        reap_unrun(ts[i]);
+    }
 
     sched_unisolate_core(2);
 
+    TEST_ASSERT_MESSAGE(created == 8, "task_create failed");
+    TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
     TEST_ASSERT_MESSAGE(landed_on_2 == 0,
         "No tasks should land on isolated CPU 2");
 }
@@ -5180,31 +5232,54 @@ static void test_policy_bypassed_for_explicit_affinity(void)
     tracking_count = 0;
     sched_set_policy(&tracking_policy);
 
-    irq_flags_t flags = irq_save();
+    /* #1233: both halves run inside a CPU fence and assert after it (the
+     * old asserts sat inside the IRQs-masked region). The aff_any task
+     * is unpinned, so with only the caller's IRQs masked another CPU
+     * could steal and run it between the add and the remove; the remove
+     * and the old `id = 0` reclaim then acted on a task queued or running
+     * elsewhere (#1213 class). The pinned half needs no fence but shares
+     * it. Tasks are created before the fence. */
+    struct task *pin = task_create("aff_pin", nop_entry, NULL);
+    struct task *any = task_create("aff_any", nop_entry, NULL);
+    if (pin) {
+        task_set_affinity(pin, 0);
+    }
+    int pin_before = 0, pin_after = 0, any_before = 0, any_after = 0;
+    uint32_t pin_placed = UINT32_MAX;
+    irq_flags_t flags;
+    bool fenced = pin != NULL && any != NULL &&
+        test_cpu_fence_begin("aff_bypass", SCHED_FENCE_TIMEOUT_US, &flags);
+    if (fenced) {
+        /* Task with explicit affinity — should NOT call policy */
+        pin_before = tracking_count;
+        scheduler_add_task(pin);
+        pin_after = tracking_count;
+        pin_placed = pin->assigned_cpu;
+        scheduler_remove_task(pin);
 
-    /* Task with explicit affinity — should NOT call policy */
-    struct task *t = task_create("aff_pin", nop_entry, NULL);
-    TEST_ASSERT_NOT_NULL(t);
-    task_set_affinity(t, 0);
-    int count_before = tracking_count;
-    scheduler_add_task(t);
-    TEST_ASSERT_EQUAL_INT(count_before, tracking_count);
-    TEST_ASSERT_EQUAL_UINT32(0, t->assigned_cpu);
-    scheduler_remove_task(t);
-    t->id = 0;
-
-    /* Task with CPU_AFFINITY_ANY — SHOULD call policy */
-    t = task_create("aff_any", nop_entry, NULL);
-    TEST_ASSERT_NOT_NULL(t);
-    count_before = tracking_count;
-    scheduler_add_task(t);
-    TEST_ASSERT_EQUAL_INT(count_before + 1, tracking_count);
-    scheduler_remove_task(t);
-    t->id = 0;
-
-    irq_restore(flags);
+        /* Task with CPU_AFFINITY_ANY — SHOULD call policy */
+        any_before = tracking_count;
+        scheduler_add_task(any);
+        TEST_RACE_WINDOW(RI_S6_POLICY_BYPASS);
+        any_after = tracking_count;
+        scheduler_remove_task(any);
+        fenced = test_cpu_fence_end(flags);
+    }
+    if (pin) {
+        reap_unrun(pin);
+    }
+    if (any) {
+        reap_unrun(any);
+    }
 
     sched_set_policy(sched_find_policy("heuristic"));
+
+    TEST_ASSERT_NOT_NULL(pin);
+    TEST_ASSERT_NOT_NULL(any);
+    TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_EQUAL_INT(pin_before, pin_after);
+    TEST_ASSERT_EQUAL_UINT32(0, pin_placed);
+    TEST_ASSERT_EQUAL_INT(any_before + 1, any_after);
 }
 
 /*
@@ -5319,30 +5394,55 @@ static void test_proactive_load_balance_respects_isolation(void)
         sched_isolate_core(c);
     }
 
-    irq_flags_t flags = irq_save();
+    /* #1233: the placements are read inside a CPU fence (CPU 1 is not
+     * isolated and could steal a task off CPU 0, and a steal rewrites
+     * assigned_cpu), tasks are created before it, and the asserts come
+     * after it (an assert inside used to return with IRQs masked and the
+     * tasks queued). As before, all N tasks stay queued while the later
+     * ones are added, so the override sees CPU 0 loaded. The old test
+     * read every placement after the last add; this one reads each right
+     * after its own add, which is the S5 decision the check is about. */
     const int N = 6;
-    struct task *tasks[6];
+    struct task *tasks[6] = {NULL};
+    uint32_t placed[6];
+    int created = 0;
     for (int i = 0; i < N; i++) {
+        placed[i] = UINT32_MAX;
         tasks[i] = task_create("s5_iso", nop_entry, NULL);
-        TEST_ASSERT_NOT_NULL(tasks[i]);
-        scheduler_add_task(tasks[i]);
+        if (tasks[i] == NULL) {
+            break;
+        }
+        created++;
     }
-
-    for (int i = 0; i < N; i++) {
-        TEST_ASSERT_MESSAGE(tasks[i]->assigned_cpu < 2,
-            "S5 redirected onto an isolated CPU");
+    irq_flags_t flags;
+    bool fenced = created == N &&
+        test_cpu_fence_begin("s5_iso", SCHED_FENCE_TIMEOUT_US, &flags);
+    if (fenced) {
+        for (int i = 0; i < N; i++) {
+            scheduler_add_task(tasks[i]);
+            TEST_RACE_WINDOW(RI_S6_S5_ISOLATION);
+            placed[i] = tasks[i]->assigned_cpu;
+        }
+        for (int i = 0; i < N; i++) {
+            scheduler_remove_task(tasks[i]);
+        }
+        fenced = test_cpu_fence_end(flags);
     }
-
-    for (int i = 0; i < N; i++) {
-        scheduler_remove_task(tasks[i]);
-        tasks[i]->id = 0;
+    for (int i = 0; i < created; i++) {
+        reap_unrun(tasks[i]);
     }
-    irq_restore(flags);
 
     for (uint32_t c = 2; c < cpu_count; c++) {
         sched_unisolate_core(c);
     }
     sched_set_policy(sched_find_policy("heuristic"));
+
+    TEST_ASSERT_MESSAGE(created == N, "task_create failed");
+    TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    for (int i = 0; i < N; i++) {
+        TEST_ASSERT_MESSAGE(placed[i] < 2,
+            "S5 redirected onto an isolated CPU");
+    }
 }
 
 /*
@@ -6272,30 +6372,49 @@ static void test_policy_heuristic_distributes_tasks(void)
      * record placements and clean up at the end.
      *
      * We record assigned_cpu into cpu_hits[] *inside* the add-loop,
-     * right after scheduler_add_task returns. That read captures
-     * the policy's placement decision directly; a subsequent steal
-     * that moves the task to a different CPU doesn't affect our
-     * observation. No irq_save is needed — it wouldn't help
-     * anyway, since IRQ disable on the running CPU doesn't prevent
-     * other CPUs from stealing. */
+     * right after scheduler_add_task returns. #1233: that read is the
+     * policy's decision only if no other CPU can steal the task first
+     * (a steal rewrites assigned_cpu and can on its own make
+     * cpus_used >= 2). With the tasks queued and IRQs on, another CPU
+     * could also run one, after which the remove and the old `id = 0`
+     * reclaim acted on a task that had run (#1213 class). So the adds,
+     * reads and removes run inside a CPU fence; the tasks are created
+     * before it and reaped as never-run after it. */
     const int N = 8;
-    struct task *tasks[8];
+    struct task *tasks[8] = {NULL};
     uint32_t cpu_hits[8] = {0};
+    int created = 0;
 
     for (int i = 0; i < N; i++) {
         tasks[i] = task_create("dist", nop_entry, NULL);
-        TEST_ASSERT_NOT_NULL(tasks[i]);
-        scheduler_add_task(tasks[i]);
-        uint32_t assigned = tasks[i]->assigned_cpu;
-        if (assigned < 8) cpu_hits[assigned]++;
+        if (tasks[i] == NULL) {
+            break;
+        }
+        created++;
     }
+    irq_flags_t flags;
+    bool fenced = created == N &&
+        test_cpu_fence_begin("dist", SCHED_FENCE_TIMEOUT_US, &flags);
+    if (fenced) {
+        for (int i = 0; i < N; i++) {
+            scheduler_add_task(tasks[i]);
+            TEST_RACE_WINDOW(RI_S6_HEUR_DISTRIBUTE);
+            uint32_t assigned = tasks[i]->assigned_cpu;
+            if (assigned < 8) cpu_hits[assigned]++;
+        }
 
-    /* Clean up all tasks before the assertion so a partial test
-     * failure doesn't leak live tasks into run queues. */
-    for (int i = 0; i < N; i++) {
-        scheduler_remove_task(tasks[i]);
-        tasks[i]->id = 0;
+        /* Clean up all tasks before the assertion so a partial test
+         * failure doesn't leak live tasks into run queues. */
+        for (int i = 0; i < N; i++) {
+            scheduler_remove_task(tasks[i]);
+        }
+        fenced = test_cpu_fence_end(flags);
     }
+    for (int i = 0; i < created; i++) {
+        reap_unrun(tasks[i]);
+    }
+    TEST_ASSERT_MESSAGE(created == N, "task_create failed");
+    TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
 
     int cpus_used = 0;
     for (uint32_t i = 0; i < cpu_count && i < 8; i++) {
@@ -6668,7 +6787,7 @@ static void test_ai_arrival_time_set(void)
 
     scheduler_remove_task(t);
     irq_restore(flags);
-    t->id = 0;
+    reap_unrun(t);
 #else
     TEST_IGNORE_MESSAGE("CONFIG_AI_SCHEDULER not enabled");
 #endif
@@ -6756,16 +6875,33 @@ static void test_ai_policy_switch_to_mlp_and_back(void)
     TEST_ASSERT_EQUAL_INT(0, ret);
     TEST_ASSERT_EQUAL_STRING("ai_mlp", sched_get_policy());
 
-    /* Tasks should still be assignable (AI policy picks a valid CPU) */
-    irq_flags_t flags = irq_save();
+    /* Tasks should still be assignable (AI policy picks a valid CPU).
+     * #1233: inside a CPU fence, so that no other CPU steals or runs the
+     * unpinned task before the remove and the reclaim (#1213 class); the
+     * task is created before the fence and the assert comes after it
+     * (an assert inside used to return with IRQs masked). */
     struct task *t = task_create("ai_test", nop_entry, NULL);
+    uint32_t placed = UINT32_MAX;
+    irq_flags_t flags;
+    bool fenced = t != NULL &&
+        test_cpu_fence_begin("ai_test", SCHED_FENCE_TIMEOUT_US, &flags);
+    if (fenced) {
+        scheduler_add_task(t);
+        TEST_RACE_WINDOW(RI_S6_AI_MLP_SWITCH);
+        placed = t->assigned_cpu;
+        scheduler_remove_task(t);
+        fenced = test_cpu_fence_end(flags);
+    }
+    if (t) {
+        reap_unrun(t);
+    }
+    if (t == NULL || !fenced || placed >= cpu_count) {
+        (void)sched_set_policy(sched_find_policy("heuristic"));
+    }
     TEST_ASSERT_NOT_NULL(t);
-    scheduler_add_task(t);
-    TEST_ASSERT_MESSAGE(t->assigned_cpu < cpu_count,
+    TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_MESSAGE(placed < cpu_count,
         "AI policy assigned to invalid CPU");
-    scheduler_remove_task(t);
-    t->id = 0;
-    irq_restore(flags);
 
     /* Switch back */
     ret = sched_set_policy(sched_find_policy("heuristic"));
