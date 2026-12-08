@@ -52,6 +52,31 @@ pub use component::{ComponentState, ComponentInfo, ComponentType, Priority as Co
 #[global_allocator]
 static ALLOCATOR: LockedHeap = LockedHeap::empty();
 
+/// Kernel-test access to the heap's lock (`rust_test_heap_*`).
+#[cfg(not(test))]
+mod heap_test {
+    pub static RESCUED: core::sync::atomic::AtomicBool =
+        core::sync::atomic::AtomicBool::new(false);
+
+    /// Run `f` holding the heap lock; forget the guard if a rescue
+    /// released the lock meanwhile.
+    pub fn hold(f: impl FnOnce()) {
+        let guard = super::ALLOCATOR.lock();
+        f();
+        if RESCUED.swap(false, core::sync::atomic::Ordering::AcqRel) {
+            core::mem::forget(guard);
+        } else {
+            drop(guard);
+        }
+    }
+
+    /// # Safety
+    /// See `rust_test_heap_rescue`.
+    pub unsafe fn force_unlock() {
+        super::ALLOCATOR.force_unlock();
+    }
+}
+
 /// Bytes passed to the most recent `rust_heap_init` call. Exposed via
 /// `rust_heap_size_bytes` so a kernel-side smoke test can confirm the
 /// per-platform `RUST_HEAP_MB` was actually honored — catches a
@@ -6488,6 +6513,72 @@ pub extern "C" fn rust_rtlock_test_hold(
     }
     drop(guard);
     sleeps
+}
+
+/// Test-only (`kernel/tests/test_s5_l6.c`, #1439): take the inference
+/// engine lock and keep it after returning, as a task preempted in the
+/// middle of an inference would. Release with
+/// [`rust_test_engine_lock_release`].
+#[no_mangle]
+pub extern "C" fn rust_test_engine_lock_hold() {
+    inference::engine::test_hold_engine_lock();
+}
+
+/// Test-only: release the lock taken by [`rust_test_engine_lock_hold`].
+/// The test also calls it from another CPU to free a waiter that hangs
+/// on the benchmark code, so the suite can report the failure.
+#[no_mangle]
+pub extern "C" fn rust_test_engine_lock_release() {
+    // SAFETY: test hook; the holder forgot its guard and touches no
+    // engine state while it holds the lock.
+    unsafe { inference::engine::test_release_engine_lock() };
+}
+
+/// Test-only: whether the inference engine lock is held.
+#[no_mangle]
+pub extern "C" fn rust_test_engine_lock_held() -> i32 {
+    inference::engine::test_engine_lock_held() as i32
+}
+
+/// Test-only (`kernel/tests/test_s5_l6.c`, #1435 / #1441): take the Rust
+/// heap's lock exactly as an allocation does, run `cb(arg)` while holding
+/// it, release. If [`rust_test_heap_rescue`] freed the lock meanwhile the
+/// guard is forgotten instead (the rescuer already released it).
+#[cfg(not(test))]
+#[no_mangle]
+pub extern "C" fn rust_test_heap_hold(
+    cb: Option<unsafe extern "C" fn(*mut core::ffi::c_void)>,
+    arg: *mut core::ffi::c_void,
+) {
+    heap_test::hold(|| {
+        if let Some(cb) = cb {
+            // SAFETY: the kernel test passes a valid callback and argument.
+            unsafe { cb(arg) };
+        }
+    });
+}
+
+/// Test-only: free the heap lock held by a [`rust_test_heap_hold`]
+/// caller that can no longer run (the reproduction's stuck holder), so
+/// the waiter it blocks finishes and the suite can report the failure.
+#[cfg(not(test))]
+#[no_mangle]
+pub extern "C" fn rust_test_heap_rescue() {
+    heap_test::RESCUED.store(true, core::sync::atomic::Ordering::Release);
+    // SAFETY: test hook; the holder only runs the test callback (no heap
+    // data is touched) and forgets its guard once it sees RESCUED.
+    unsafe { heap_test::force_unlock() };
+}
+
+/// Test-only: allocate and free `bytes` through the Rust global
+/// allocator (a waiter on the heap lock). Returns 0 on success.
+#[cfg(not(test))]
+#[no_mangle]
+pub extern "C" fn rust_test_heap_alloc_free(bytes: usize) -> i32 {
+    let v: alloc::vec::Vec<u8> = alloc::vec::Vec::with_capacity(bytes.max(1));
+    let ok = v.capacity() >= bytes.max(1);
+    drop(core::hint::black_box(v));
+    if ok { 0 } else { -1 }
 }
 
 /// `LOCKDEP: rust` lines printed since boot (lockdep kernels; the kernel

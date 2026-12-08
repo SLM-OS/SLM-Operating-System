@@ -1201,6 +1201,19 @@ static int l_msg_drain(lua_State *L) {
     return 0;
 }
 
+/* Kernel-test hooks (kernel/tests/test_s5_l6.c, #1449): whether
+ * lua_msg_subs_lock is held, and a release for a test that finds it left
+ * held (so the suite can go on and report the failure). */
+bool lua_msg_subs_lock_held_for_test(void)
+{
+    return spin_is_locked(&lua_msg_subs_lock) != 0;
+}
+
+void lua_msg_subs_force_unlock_for_test(void)
+{
+    spin_unlock(&lua_msg_subs_lock);
+}
+
 /* Teardown helper — release all Lua refs belonging to this state and
  * ask the router to drop the Lua mailbox if no Lua sub remains. Called
  * from lua_slm_close. */

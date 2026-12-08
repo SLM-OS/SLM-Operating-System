@@ -453,6 +453,17 @@ void ai_policy_hailo_set_model(inference_model_handle_t handle,
     __atomic_store_n(&ai_hailo_model.loaded, true, __ATOMIC_RELEASE);
 }
 
+/* Kernel-test hook (kernel/tests/test_s5_l6.c, #1448): put a fake
+ * device in place of the "hailo-8" lookup ai_hailo_init does. QEMU has
+ * no Hailo; the fake records the context its run() is called from.
+ * Returns the previous device. */
+struct inference_device *ai_policy_hailo_set_device_for_test(struct inference_device *dev)
+{
+    struct inference_device *prev = cached_hailo_dev;
+    cached_hailo_dev = dev;
+    return prev;
+}
+
 inference_model_handle_t ai_policy_hailo_get_model_handle(void)
 {
     /* Acquire matches the release in ai_policy_hailo_set_model so if

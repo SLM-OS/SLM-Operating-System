@@ -89,4 +89,9 @@ int  ai_policy_hailo_set_model_from_raw(inference_model_handle_t handle,
  */
 inference_model_handle_t ai_policy_hailo_get_model_handle(void);
 
+/* Kernel-test hook (#1448): replace the cached "hailo-8" device; returns
+ * the previous one. Tests only. */
+struct inference_device;
+struct inference_device *ai_policy_hailo_set_device_for_test(struct inference_device *dev);
+
 #endif /* AI_POLICY_HAILO_H */

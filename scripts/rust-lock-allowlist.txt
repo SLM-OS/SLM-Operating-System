@@ -38,4 +38,6 @@ runtime/src/slm/decoder.rs | tests::* | host-test serializer and std::sync::Mute
 runtime/src/slm/gpu_program.rs | soft::* | host software GPU (std::sync::Mutex knobs), #[cfg(test)]
 runtime/src/slm/gpu_program.rs | tests::* | host tests reading the soft GPU's std::sync::Mutex knobs
 runtime/src/slm/registry.rs | tests::* | host-test serializer (TestSerialGuard) for tests that share SLOTS
+runtime/src/sched/xgb.rs | tests::* | host-test serializer (std::sync::Mutex STORE_TESTS) for tests that share the global STORE
 runtime/src/slm/session.rs | tests::* | host-test serializer (TestSerialGuard) for tests that share SESSIONS
+runtime/src/lib.rs | heap_test::* | kernel-test access to the Rust heap's lock (rust_test_heap_hold / _rescue, kernel/tests/test_s5_l6.c, #1435): holds it while a test callback runs; the rescue frees a holder that can no longer run

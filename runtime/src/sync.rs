@@ -239,6 +239,18 @@ impl RtLock {
         (RtGuard { lock: self, irq_flags: None, _not_send: PhantomData }, sleeps)
     }
 
+    /// Release the lock without a guard. Kernel-test hooks only: a test
+    /// that reproduces a hang (a holder that never runs again) uses it
+    /// from another CPU to free the stuck waiter so the suite can go on
+    /// and report the failure.
+    ///
+    /// # Safety
+    /// The caller must know the holder will not touch the protected data
+    /// again and will not release the lock itself (it forgets its guard).
+    pub unsafe fn force_unlock_for_test(&self) {
+        self.locked.store(false, Ordering::Release);
+    }
+
     #[cold]
     fn warn_masked(&self) {
         // Early boot runs with IRQs masked and no scheduler: spinning is
@@ -344,6 +356,11 @@ mod dep {
     }
 
 }
+
+/// The host-test IRQ simulation, for other modules' tests (e.g. a drop
+/// made "in IRQ context" in `sched::xgb`).
+#[cfg(test)]
+pub(crate) use irq::sim as irq_sim_for_tests;
 
 /// IRQ state and yield. Kernel builds call the kernel; host tests run a
 /// per-thread simulation so they can reproduce IRQs-off callers.
@@ -675,6 +692,20 @@ pub mod lockdep {
         );
         REPORTS.fetch_add(1, Ordering::Relaxed);
         line.emit();
+    }
+
+    /// Whether `lock`'s class has been held with IRQs on by a task (a
+    /// preemptible holder) since boot. Host tests use it to show a class
+    /// is only ever taken IRQ-saving (`component::registry`, #1438).
+    #[cfg(test)]
+    pub fn held_with_irqs_on(lock: &RtLock) -> bool {
+        lock.dep.usage.load(Ordering::Acquire) & HELD_IRQS_ON != 0
+    }
+
+    /// Whether `lock`'s class has been waited on with IRQs masked.
+    #[cfg(test)]
+    pub fn waited_irqs_off(lock: &RtLock) -> bool {
+        lock.dep.usage.load(Ordering::Acquire) & WAIT_IRQS_OFF != 0
     }
 
     /// The last report line this thread printed (host tests).

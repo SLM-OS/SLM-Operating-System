@@ -221,6 +221,8 @@ static int harness_run_suites(void)
      * It counts LOCKDEP reports from its own start, so it may run before
      * rust_run_tests (#1104). */
     RUN_SUITE(test_suite_rtlock);
+    /* Lock-section audit unsafe rows (#1365 S5); some tests hold CPU 1. */
+    RUN_SUITE(test_suite_s5_l6);
     RUN_SUITE(test_suite_steal_deque);
     RUN_SUITE(test_suite_steal_shares);
     RUN_SUITE(test_suite_test_filter);

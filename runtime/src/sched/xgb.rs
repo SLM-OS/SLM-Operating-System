@@ -528,6 +528,14 @@ pub struct CascadeOutput {
     pub preempt: i32,
 }
 
+/// The reader side of `predict`: clone the active cascade under
+/// `STORE_LOCK`. The caller drops the clone when its tree walk is done.
+fn snapshot_active() -> Option<Arc<XgbCascade>> {
+    let _g = STORE_LOCK.lock_irqsave();
+    // SAFETY: lock held — exclusive access to STORE.
+    unsafe { (*store_mut()).active.cascade.clone() }
+}
+
 pub fn predict(state: &[f32; STATE_DIM]) -> Option<CascadeOutput> {
     // Snapshot the active cascade under the lock, release the lock,
     // then walk the trees. `Arc::clone` is a single refcount bump
@@ -535,11 +543,7 @@ pub fn predict(state: &[f32; STATE_DIM]) -> Option<CascadeOutput> {
     // Without this, every IRQ-context `assign_cpu` on every CPU
     // would serialise on the lock for the full tree walk
     // (hundreds of thousands of node reads).
-    let cascade: Arc<XgbCascade> = {
-        let _g = STORE_LOCK.lock_irqsave();
-        // SAFETY: lock held — exclusive access to STORE.
-        unsafe { (*store_mut()).active.cascade.clone() }
-    }?;
+    let cascade: Arc<XgbCascade> = snapshot_active()?;
     debug_assert_eq!(cascade.classifiers.len(), 3);
 
     let derived = compute_derived(state);
@@ -871,15 +875,74 @@ mod tests {
         super::build_smoke_blob()
     }
 
+    /// Serializes the tests that use the global STORE: cargo runs tests
+    /// on parallel threads, and one test's `clear()` between another's
+    /// steps would change what that test sees.
+    static STORE_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// Reset the global STORE between tests — module-static state would
-    /// otherwise carry over and conflate failure attribution.
-    fn reset_store() {
+    /// otherwise carry over and conflate failure attribution. Hold the
+    /// returned guard for the whole test.
+    fn reset_store() -> std::sync::MutexGuard<'static, ()> {
+        let g = STORE_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         clear();
+        g
+    }
+
+    /// #1436: `predict` runs in IRQ context and drops its clone of the
+    /// active cascade after the tree walk. When a task cleared or
+    /// replaced the cascade meanwhile, that drop must not be the last one
+    /// (it would free the cascade through the heap with IRQs masked).
+    /// The reader here is `snapshot_active`, the clone `predict` takes,
+    /// dropped with IRQs masked (the host simulation), 1000 times over
+    /// both ways the store lets a cascade go: `clear()`, and two
+    /// stage+activate rounds (the first active leaves through rollback).
+    #[test]
+    fn store_cleared_while_predict_holds_clone_is_not_freed_on_predict_path() {
+        use crate::sync::irq_sim_for_tests as sim;
+        let _serial = reset_store();
+        let blob = build_minimal_cascade_blob();
+        const ROUNDS: u32 = 1000;
+        let mut freed_by_reader = 0u32;
+        let mut outlived = 0u32;
+        for i in 0..ROUNDS {
+            stage(&blob).unwrap();
+            activate().unwrap();
+            let reader = snapshot_active().expect("active cascade");
+            let alive = Arc::downgrade(&reader);
+            if i % 2 == 0 {
+                clear();
+            } else {
+                stage(&blob).unwrap();
+                activate().unwrap();
+                stage(&blob).unwrap();
+                activate().unwrap();
+            }
+            // predict's drop, in IRQ context.
+            let masked = sim::save();
+            drop(reader);
+            sim::restore(masked);
+            if alive.upgrade().is_none() {
+                freed_by_reader += 1;
+            }
+            // The next store operation (task context) frees it.
+            clear();
+            if alive.upgrade().is_some() {
+                outlived += 1;
+            }
+            let _ = i;
+        }
+        eprintln!("xgb #1436: rounds={ROUNDS} freed_by_reader={freed_by_reader} outlived={outlived}");
+        assert_eq!(
+            freed_by_reader, 0,
+            "{freed_by_reader} of {ROUNDS} rounds freed the cascade on predict's drop (IRQ context)"
+        );
+        assert_eq!(outlived, 0, "{outlived} of {ROUNDS} retired cascades outlived the next store operation");
     }
 
     #[test]
     fn outer_header_rejects_wrong_kind() {
-        reset_store();
+        let _serial = reset_store();
         let mut blob = build_minimal_cascade_blob();
         // Overwrite kind id at offset 6 with a foreign value.
         blob[6] = 0x99;
@@ -891,7 +954,7 @@ mod tests {
 
     #[test]
     fn outer_header_rejects_bad_checksum() {
-        reset_store();
+        let _serial = reset_store();
         let mut blob = build_minimal_cascade_blob();
         // Flip a byte in the payload (after the 24-byte header).
         let last = blob.len() - 1;
@@ -901,7 +964,7 @@ mod tests {
 
     #[test]
     fn stage_activate_predict_round_trip() {
-        reset_store();
+        let _serial = reset_store();
         let blob = build_minimal_cascade_blob();
         assert!(stage(&blob).is_ok());
         let s = status();
@@ -923,7 +986,7 @@ mod tests {
 
     #[test]
     fn rollback_restores_prior_active() {
-        reset_store();
+        let _serial = reset_store();
         let blob = build_minimal_cascade_blob();
         stage(&blob).unwrap();
         activate().unwrap();
@@ -941,20 +1004,20 @@ mod tests {
 
     #[test]
     fn predict_returns_none_when_no_active_cascade() {
-        reset_store();
+        let _serial = reset_store();
         let state = [0.0_f32; STATE_DIM];
         assert!(predict(&state).is_none());
     }
 
     #[test]
     fn activate_without_staged_returns_not_present() {
-        reset_store();
+        let _serial = reset_store();
         assert!(matches!(activate(), Err(XgbStageError::NotPresent)));
     }
 
     #[test]
     fn rollback_without_prior_returns_not_present() {
-        reset_store();
+        let _serial = reset_store();
         assert!(matches!(rollback(), Err(XgbStageError::NotPresent)));
     }
 
