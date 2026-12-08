@@ -74,10 +74,13 @@ most cases by itself.
 The ARM toolchain's GDB is linked against ncurses 5, which Ubuntu 24.04 no
 longer packages. Use `gdb-multiarch` (setup step 2): `make gdb GDB=gdb-multiarch`.
 
-### `grub-mkrescue: error: ... /usr/lib/grub/i386-pc ... not found`
+### x86-64 `make run` or `make test` fails at the ISO step with no message
 
-`grub-pc-bin` is missing. The x86-64 ISO uses a BIOS-compatible GRUB stage, so
-it is needed on 64-bit hosts too (setup step 2).
+The Makefile runs `grub-mkrescue` with its errors discarded. Running it by hand
+shows the cause, for example
+`grub-mkrescue -o /tmp/t.iso build/kernel-test/iso`; the usual one is a missing
+`grub-pc-bin` (the x86-64 ISO uses a BIOS-compatible GRUB stage, so it is
+needed on 64-bit hosts too) or a missing `xorriso` or `mtools` (setup step 2).
 
 ### Rust: `toolchain '1.94.1' is not installed`, or the targets are missing
 

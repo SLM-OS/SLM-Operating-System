@@ -697,3 +697,31 @@ test result: ok. 384 passed; 0 failed; 12 ignored; 0 measured; 0 filtered out; f
 rc=0 19s
 ### exit=0  elapsed=19s  end=2026-12-08T10:14:34Z
 ### runB done
+
+### STEP: post-review checks (fact critic round 2): disk use, clean QEMU make kernel, gdb-multiarch
+### user=dev start=2026-12-08T10:37:28Z
+$ du -sh /usr /opt/arm-gnu-toolchain ~/.rustup ~/.cargo ~/SLM-Operating-System
+2.7G	/usr
+478M	/opt/arm-gnu-toolchain
+1.3G	/home/dev/.rustup
+24M	/home/dev/.cargo
+646M	/home/dev/SLM-Operating-System
+$ aarch64-none-elf-gdb --version
+aarch64-none-elf-gdb: error while loading shared libraries: libncursesw.so.5: cannot open shared object file: No such file or directory
+$ make kernel-clean && time make kernel
+rc=0 94s
+$ make debug (background); gdb-multiarch -batch build/kernel/slmos.elf -ex "target remote :1234" -ex "info registers pc" -ex "b kernel_main" -ex c -ex "info registers pc" -ex kill
+0x0000000040010000 in real_start ()
+pc             0x40010000          0x40010000 <real_start>
+Breakpoint 1 at 0x40051d1c
+
+Thread 1 hit Breakpoint 1, 0x0000000040051d1c in kernel_main ()
+pc             0x40051d1c          0x40051d1c <kernel_main+24>
+Kill the program being debugged? (y or n) [answered Y; input not from terminal]
+[Inferior 1 (process 1) killed]
+$ make debug (background); make gdb GDB=gdb-multiarch < /dev/null
+0x0000000040010000 in real_start ()
+(gdb) Detaching from program: /home/dev/SLM-Operating-System/build/kernel/slmos.elf, process 1
+Ending remote debugging.
+[Inferior 1 (process 1) detached]
+### end=2026-12-08T10:39:23Z

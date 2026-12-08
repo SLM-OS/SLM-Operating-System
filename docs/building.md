@@ -47,11 +47,11 @@ clean build directory with the Rust crates already downloaded:
 
 | Command | Time |
 |---|---|
-| `make kernel` (QEMU ARM64) | 85 s |
+| `make kernel` (QEMU ARM64) | 94 s |
 | `make kernel PLATFORM=RASPI5` | 91 s |
 | `make kernel PLATFORM=JETSON_ORIN_NANO` | 90 s |
 | `make kernel PLATFORM=X86_64` | 51 s |
-| `make test` (QEMU ARM64), from `git clone` to `PASSED` | 428 s (7 min 8 s) |
+| `make test` (QEMU ARM64), from `git clone` to `PASSED`, tools installed | 428 s (7 min 8 s; measured on ARM toolchain 14.2.Rel1) |
 
 CMake builds serially unless told otherwise; `CMAKE_BUILD_PARALLEL_LEVEL`
 sets the job count (CI uses 4):
@@ -198,7 +198,8 @@ and `make test-jetson-uefi-layout`, which needs a Jetson build, is another.
 
 Options are Make variables (`make kernel AI_SCHED=ON`); the Makefile turns
 each into a CMake option. The table lists the main ones; a few debug and Hailo
-trace switches also have Make variables (the `Makefile` header lists them all).
+trace switches also have Make variables (all of them are passed to CMake through
+`KERNEL_COMMON_CMAKE_ARGS` and `KERNEL_BLOB_CMAKE_ARGS` in the `Makefile`).
 Any other CMake option is passed with
 `EXTRA_KERNEL_CMAKE_ARGS="-DOPTION=VALUE"`, for example
 `make kernel EXTRA_KERNEL_CMAKE_ARGS="-DNET_TELNETD_AUTOSTART=OFF"`.

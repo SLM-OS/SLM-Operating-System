@@ -34,10 +34,10 @@ The ARM toolchain 14.2.rel1 also built every kernel in the container check;
 13.3.rel1 is the version CI and the project's own builds use, so results stay
 comparable on it.
 
-About 5.5 GB of disk is used once everything below and one build of each
-platform are in place, measured in the reference container: 2.7 GB of system
-packages (`/usr`), 1.3 GB for the Rust toolchain, 0.5 GB for the ARM
-toolchain and 0.8 GB for the repository with its build directories.
+About 5 GB of disk is used once everything below is installed and the kernels
+are built, measured in the reference container: 2.7 GB of system packages
+(`/usr`), 1.3 GB for the Rust toolchain, 0.5 GB for the ARM toolchain and
+0.6 to 0.8 GB for the repository with its build directories.
 
 ---
 
