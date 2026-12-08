@@ -736,8 +736,11 @@ void task_sleep_init(void);
  * @task:     Task to modify
  * @cpu:      CPU ID to pin to, or CPU_AFFINITY_ANY for any CPU
  *
- * Note: If task is currently running on a different CPU, it will
- * be migrated on its next scheduling event.
+ * Only for a task that is not on a run queue yet (between task_create and
+ * scheduler_add_task, as every caller does): it writes assigned_cpu without
+ * any rq_lock, and assigned_cpu of a queued task must name its queue
+ * (#1241). For a live task use sched_set_task_affinity(), which moves it
+ * under the run-queue locks.
  */
 void task_set_affinity(struct task *task, uint32_t cpu);
 
