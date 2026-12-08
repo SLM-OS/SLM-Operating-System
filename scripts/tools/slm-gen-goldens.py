@@ -706,7 +706,7 @@ TOKENIZER_CORPUS_PROVENANCE = """## Tokenizer corpus (#1486)
 their own llama.cpp: the TSV's header records the commit (`1579b025`, the
 llama.cpp build llama-server runs on jetson-nano-1 in D1), its
 `llama-tokenize --version`, the three models' sha256 and
-`tokenizer.ggml.pre`, and the regexes read from that tree. 512 cases
+`tokenizer.ggml.pre`, and the regexes read from that tree. 516 cases
 (D1 prompts in both chat templates, Unicode, digits, whitespace runs, code,
 contractions, emoji, seeded random mixes), each with llama.cpp's ids
 (`llama_tokenize`, no BOS) and pre-tokenizer chunks (`unicode_regex_split`)

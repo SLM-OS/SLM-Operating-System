@@ -177,7 +177,7 @@ are identical whatever the platform; `RUNTIME_TEST=OFF` skips them and
 `make test` before the QEMU suite runs.
 
 The runtime tests include the tokenizer corpus (#1486,
-`runtime/src/slm/tokenizer_corpus.rs`): 512 strings with llama.cpp's token
+`runtime/src/slm/tokenizer_corpus.rs`): 516 strings with llama.cpp's token
 ids and pre-tokenizer chunks for Llama 3, Qwen2 and SmolLM2, from
 `scripts/tools/slm-gen-tokenizer-corpus.py` (provenance in
 `scripts/fixtures/slm/PROVENANCE.md`). `make runtime-test` checks every

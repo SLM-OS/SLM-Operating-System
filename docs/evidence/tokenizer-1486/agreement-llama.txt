@@ -1,0 +1,4 @@
+reference docs/evidence/bench-2026-12/jetson-linux/llama32-1468-maxn-jc/server-probs.jsonl: prompts ['p1.txt', 'p2.txt', 'p3.txt']
+nano2-boot.txt p1.txt: agree 249/256 diverge 249 margin 0.049 min_margin 0.008
+nano2-boot.txt p2.txt: agree 25/256 diverge 25 margin 0.049 min_margin 0.160
+nano2-boot.txt p3.txt: agree 244/256 diverge 244 margin 0.039 min_margin 0.010

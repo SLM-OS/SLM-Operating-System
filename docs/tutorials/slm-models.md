@@ -22,7 +22,7 @@ campaign on jetson-nano-1 and pi-5-2, whose raw logs are under
 | Model | Jetson Orin Nano | Raspberry Pi 5 | QEMU ARM64 |
 |---|---|---|---|
 | Qwen2.5-1.5B-Instruct Q4_K_M | ✅ GPU program and CPU path | ❌ does not run (see [Pi 5 and QEMU](#pi-5-and-qemu-slm-xload)) | ❌ too large for the 1 GB guest |
-| Llama-3.2-1B-Instruct Q4_K_M | ✅ GPU program (since [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)) and CPU path; tokenizer differs from llama.cpp's ([#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)) | not tried | not tried |
+| Llama-3.2-1B-Instruct Q4_K_M | ✅ GPU program (since [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)) and CPU path; tokenizer matches llama.cpp's since [#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486) | not tried | not tried |
 | SmolLM2-135M-Instruct Q4_K_M | ✅ CPU path only (no GPU program for its shapes) | ✅ CPU path | not tried |
 | `scripts/fixtures/slm/tiny_qwen2.gguf` (773 KB test model) | — | — | ✅ CPU path, used by `make test`; its output is not meaningful text |
 
@@ -38,14 +38,13 @@ match) (PR #1476, [`../evidence/1431/`](../evidence/1431/README.md)). Since
 [#1468](https://github.com/SLM-OS/SLM-Operating-System/issues/1468) both paths
 use the GGUF's RMSNorm epsilon (1e-5 for Llama; `slm load` prints it). Measured
 with D1's method after that fix, it decodes at 57.1 tok/s against llama.cpp's
-67.5 and keeps llama.cpp's greedy tokens for the first 249, 65 and 26 tokens of
-the three short prompts
-([`results.md`](../results.md#llama-32-1b-against-linux-jetson)). Two known
-gaps: SLM-OS tokenizes Llama 3 prompts with the GPT-2 pre-tokenizer, not
-`llama-bpe`, so a prompt's tokens can differ from llama.cpp's
-([#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)), and long
-prompts are slow (8.2 s to the first token for the 2048-token prompt, which
-SLM-OS tokenizes to 2280 tokens,
+67.5 ([`results.md`](../results.md#llama-32-1b-against-linux-jetson)). Since
+[#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486) SLM-OS
+tokenizes Llama 3 prompts with `llama-bpe`'s split, as llama.cpp does, and keeps
+llama.cpp's greedy tokens for the first 249, 25 and 244 tokens of the three short
+prompts ([`results.md`](../results.md#output-agreement-with-llamacpp)). Known
+gap: long prompts are slow (8.2 s to the first token for the 2048-token prompt,
+measured before #1486, when SLM-OS tokenized it to 2280 tokens,
 [#1488](https://github.com/SLM-OS/SLM-Operating-System/issues/1488)). D1's Llama
 GPU captures predate the fix and show the old failure. Llama uses its own chat template, so prompts go in with `--raw`
 ([`slm-prompt.md`](slm-prompt.md#prompt-text-and-options)).

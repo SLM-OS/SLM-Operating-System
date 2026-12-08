@@ -43,7 +43,7 @@ hardcoded it as EOS. `golden_stop_ids_are_the_real_models_not_token_2` and
 their own llama.cpp: the TSV's header records the commit (`1579b025`, the
 llama.cpp build llama-server runs on jetson-nano-1 in D1), its
 `llama-tokenize --version`, the three models' sha256 and
-`tokenizer.ggml.pre`, and the regexes read from that tree. 512 cases
+`tokenizer.ggml.pre`, and the regexes read from that tree. 516 cases
 (D1 prompts in both chat templates, Unicode, digits, whitespace runs, code,
 contractions, emoji, seeded random mixes), each with llama.cpp's ids
 (`llama_tokenize`, no BOS) and pre-tokenizer chunks (`unicode_regex_split`)
@@ -63,7 +63,7 @@ special-token case give the same ids from the `llama-tokenize` binary, and
 | `smollm_vocab.gguf` | 1768256 |
 | `tiny_qwen2.gguf` | 773280 |
 | `tiny_qwen2_greedy.rec` | 12018 |
-| `tokenizer_corpus.tsv` | 479403 |
+| `tokenizer_corpus.tsv` | 732229 |
 | `tokenizer_goldens.tsv` | 7364 |
 
 `*.rec` layout (little endian), read by `runtime/src/slm/golden.rs`: `SGR1`,

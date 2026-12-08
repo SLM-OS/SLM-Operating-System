@@ -1,14 +1,18 @@
 running 5 tests
-test slm::tokenizer_corpus::corpus_chunks_match_llama_cpp ... chunks: 1060 of 1536 (case, split) pairs match llama.cpp
+test slm::tokenizer_corpus::corpus_chunks_match_llama_cpp ... chunks: 1064 of 1548 (case, split) pairs match llama.cpp
 
-thread 'slm::tokenizer_corpus::corpus_chunks_match_llama_cpp' (3324047) panicked at src/slm/tokenizer_corpus.rs:168:5:
-476 differ:
+thread 'slm::tokenizer_corpus::corpus_chunks_match_llama_cpp' (3531758) panicked at src/slm/tokenizer_corpus.rs:168:5:
+484 differ:
 llama3 prompt_llama32_p1: chunk 2: got Some("_"), llama.cpp Some("_of")
 llama3 prompt_llama32_p1_plain: chunk 2: got Some("_"), llama.cpp Some("_of")
 llama3 prompt_llama32_p2: chunk 2: got Some("_"), llama.cpp Some("_of")
 llama3 prompt_llama32_p2_plain: chunk 2: got Some("_"), llama.cpp Some("_of")
 llama3 prompt_llama32_p3: chunk 2: got Some("_"), llama.cpp Some("_of")
 llama3 prompt_llama32_p3_plain: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 prompt_llama32_L512: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 prompt_llama32_L512_plain: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 prompt_llama32_L2048: chunk 2: got Some("_"), llama.cpp Some("_of")
+llama3 prompt_llama32_L2048_plain: chunk 2: got Some("_"), llama.cpp Some("_of")
 llama3 prompt_p1: chunk 2: got Some("_"), llama.cpp Some("_start")
 llama3 prompt_p1_plain: chunk 2: got Some("_"), llama.cpp Some("_start")
 llama3 prompt_p2: chunk 2: got Some("_"), llama.cpp Some("_start")
@@ -330,6 +334,10 @@ llama3 random_155: chunk 0: got Some("2123456"), llama.cpp Some("212")
 llama3 random_156: chunk 2: got Some("-"), llama.cpp Some("-re")
 llama3 random_157: chunk 1: got Some(" "), llama.cpp Some(" \r")
 llama3 random_158: chunk 6: got Some("\u{a0}"), llama.cpp Some("\u{a0}ßt")
+smollm prompt_llama32_L512: chunk 70: got Some(" 2026"), llama.cpp Some(" ")
+smollm prompt_llama32_L512_plain: chunk 70: got Some(" 2026"), llama.cpp Some(" ")
+smollm prompt_llama32_L2048: chunk 70: got Some(" 2026"), llama.cpp Some(" ")
+smollm prompt_llama32_L2048_plain: chunk 70: got Some(" 2026"), llama.cpp Some(" ")
 smollm prompt_L512: chunk 46: got Some(" 2026"), llama.cpp Some(" ")
 smollm prompt_L512_plain: chunk 46: got Some(" 2026"), llama.cpp Some(" ")
 smollm prompt_L2048: chunk 46: got Some(" 2026"), llama.cpp Some(" ")
@@ -482,16 +490,20 @@ smollm random_158: chunk 8: got Some("123456"), llama.cpp Some("1")
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 FAILED
 test slm::tokenizer_corpus::corpus_header_names_llama_cpp_and_models ... ok
-test slm::tokenizer_corpus::corpus_llama3_ids_match_llama_cpp ... llama3: 298 of 512 corpus cases match llama.cpp's ids
+test slm::tokenizer_corpus::corpus_llama3_ids_match_llama_cpp ... llama3: 298 of 516 corpus cases match llama.cpp's ids
 
-thread 'slm::tokenizer_corpus::corpus_llama3_ids_match_llama_cpp' (3324049) panicked at src/slm/tokenizer_corpus.rs:120:5:
-214 of 512 cases differ:
+thread 'slm::tokenizer_corpus::corpus_llama3_ids_match_llama_cpp' (3531761) panicked at src/slm/tokenizer_corpus.rs:120:5:
+218 of 516 cases differ:
 llama3 prompt_llama32_p1: 68 ids, llama.cpp 66; first difference at 4: got [198, 198, 2675, 527], want [271, 2675, 527, 264]
 llama3 prompt_llama32_p1_plain: 133 ids, llama.cpp 112; first difference at 3: got [62, 1073, 62, 1342], want [3659, 4424, 91, 1822]
 llama3 prompt_llama32_p2: 68 ids, llama.cpp 66; first difference at 4: got [198, 198, 2675, 527], want [271, 2675, 527, 264]
 llama3 prompt_llama32_p2_plain: 133 ids, llama.cpp 112; first difference at 3: got [62, 1073, 62, 1342], want [3659, 4424, 91, 1822]
 llama3 prompt_llama32_p3: 68 ids, llama.cpp 66; first difference at 4: got [198, 198, 2675, 527], want [271, 2675, 527, 264]
 llama3 prompt_llama32_p3_plain: 133 ids, llama.cpp 112; first difference at 3: got [62, 1073, 62, 1342], want [3659, 4424, 91, 1822]
+llama3 prompt_llama32_L512: 540 ids, llama.cpp 512; first difference at 4: got [198, 198, 2675, 527], want [271, 2675, 527, 264]
+llama3 prompt_llama32_L512_plain: 606 ids, llama.cpp 559; first difference at 3: got [62, 1073, 62, 1342], want [3659, 4424, 91, 1822]
+llama3 prompt_llama32_L2048: 2280 ids, llama.cpp 2048; first difference at 4: got [198, 198, 2675, 527], want [271, 2675, 527, 264]
+llama3 prompt_llama32_L2048_plain: 2346 ids, llama.cpp 2095; first difference at 3: got [62, 1073, 62, 1342], want [3659, 4424, 91, 1822]
 llama3 prompt_p1: 92 ids, llama.cpp 85; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 9125]
 llama3 prompt_p1_plain: 92 ids, llama.cpp 85; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 9125]
 llama3 prompt_p2: 92 ids, llama.cpp 85; first difference at 3: got [62, 2527, 91, 29], want [5011, 91, 29, 9125]
@@ -701,12 +713,12 @@ llama3 random_155: 17 ids, llama.cpp 16; first difference at 0: got [17, 4513, 1
 llama3 random_156: 22 ids, llama.cpp 19; first difference at 2: got [12, 265, 51442, 220], want [5621, 51442, 119080, 102470]
 llama3 random_157: 14 ids, llama.cpp 10; first difference at 1: got [220, 201, 265, 12], want [119080, 265, 11419, 2268]
 FAILED
-test slm::tokenizer_corpus::corpus_qwen2_ids_match_llama_cpp ... qwen2: 512 of 512 corpus cases match llama.cpp's ids
+test slm::tokenizer_corpus::corpus_qwen2_ids_match_llama_cpp ... qwen2: 516 of 516 corpus cases match llama.cpp's ids
 ok
-test slm::tokenizer_corpus::corpus_smollm_ids_match_llama_cpp ... smollm: 485 of 512 corpus cases match llama.cpp's ids
+test slm::tokenizer_corpus::corpus_smollm_ids_match_llama_cpp ... smollm: 489 of 516 corpus cases match llama.cpp's ids
 
-thread 'slm::tokenizer_corpus::corpus_smollm_ids_match_llama_cpp' (3324236) panicked at src/slm/tokenizer_corpus.rs:120:5:
-27 of 512 cases differ:
+thread 'slm::tokenizer_corpus::corpus_smollm_ids_match_llama_cpp' (3532030) panicked at src/slm/tokenizer_corpus.rs:120:5:
+27 of 516 cases differ:
 smollm llama3chat_10: 70 ids, llama.cpp 69; first difference at 27: got [198, 198, 33, 34], want [1116, 33, 34, 35]
 smollm numbers_15: 8 ids, llama.cpp 9; first difference at 1: got [3351, 137, 3351, 139], want [216, 28151, 216, 43124]
 smollm numbers_16: 15 ids, llama.cpp 18; first difference at 3: got [4636, 223, 111, 4636], want [216, 173, 223, 111]
@@ -743,6 +755,6 @@ failures:
     slm::tokenizer_corpus::corpus_llama3_ids_match_llama_cpp
     slm::tokenizer_corpus::corpus_smollm_ids_match_llama_cpp
 
-test result: FAILED. 2 passed; 3 failed; 0 ignored; 0 measured; 379 filtered out; finished in 1.59s
+test result: FAILED. 2 passed; 3 failed; 0 ignored; 0 measured; 379 filtered out; finished in 3.48s
 
 error: test failed, to rerun pass `--lib`

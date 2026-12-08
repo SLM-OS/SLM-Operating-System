@@ -1,13 +1,13 @@
 running 5 tests
 test slm::tokenizer_corpus::corpus_header_names_llama_cpp_and_models ... ok
-chunks: 1536 of 1536 (case, split) pairs match llama.cpp
+chunks: 1548 of 1548 (case, split) pairs match llama.cpp
 test slm::tokenizer_corpus::corpus_chunks_match_llama_cpp ... ok
-smollm: 512 of 512 corpus cases match llama.cpp's ids
+smollm: 516 of 516 corpus cases match llama.cpp's ids
 test slm::tokenizer_corpus::corpus_smollm_ids_match_llama_cpp ... ok
-qwen2: 512 of 512 corpus cases match llama.cpp's ids
+qwen2: 516 of 516 corpus cases match llama.cpp's ids
 test slm::tokenizer_corpus::corpus_qwen2_ids_match_llama_cpp ... ok
-llama3: 512 of 512 corpus cases match llama.cpp's ids
+llama3: 516 of 516 corpus cases match llama.cpp's ids
 test slm::tokenizer_corpus::corpus_llama3_ids_match_llama_cpp ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 379 filtered out; finished in 1.12s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 380 filtered out; finished in 2.98s
 
