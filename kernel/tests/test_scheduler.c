@@ -863,6 +863,7 @@ static void test_distant_deadline_no_boost(void)
 
     /* Add to CPU 0 directly - this triggers boost calculation */
     scheduler_add_task_to_cpu(t, 0);
+    S6_WIN(716u, "deadline_dist_dl", t);
 
     /* With 200ms remaining, no boost should be applied */
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_LOW, t->effective_priority);
@@ -896,6 +897,7 @@ static void test_deadline_100ms_boost_plus_one(void)
 
     /* Add to CPU 0 directly to test boost logic in isolation */
     scheduler_add_task_to_cpu(t, 0);
+    S6_WIN(716u, "deadline_90ms_dl", t);
 
     /* Should be boosted by +1 (LOW=2 -> 3) */
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_LOW + 1, t->effective_priority);
@@ -928,6 +930,7 @@ static void test_deadline_50ms_boost_to_high(void)
 
     /* Add to CPU 0 directly to test boost logic in isolation */
     scheduler_add_task_to_cpu(t, 0);
+    S6_WIN(716u, "deadline_45ms_dl", t);
 
     /* Should be boosted to HIGH (not CRITICAL) */
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_HIGH, t->effective_priority);
@@ -960,6 +963,7 @@ static void test_deadline_10ms_boost_to_critical(void)
 
     /* Add to CPU 0 directly to test boost logic in isolation */
     scheduler_add_task_to_cpu(t, 0);
+    S6_WIN(716u, "deadline_5ms_dl", t);
 
     /* Should be boosted to CRITICAL */
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_CRITICAL, t->effective_priority);
@@ -992,6 +996,7 @@ static void test_missed_deadline_boost_to_critical(void)
 
     /* Add to CPU 0 directly to test boost logic in isolation */
     scheduler_add_task_to_cpu(t, 0);
+    S6_WIN(716u, "deadline_past_dl", t);
 
     /* Missed deadline should be CRITICAL */
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_CRITICAL, t->effective_priority);
@@ -3567,6 +3572,11 @@ static void test_benchmark_queue_operations(void)
     uint64_t end = slm_get_time_ns();
     irq_restore(flags);
     add_total = end - start;
+    for (int i = 0; i < BENCH_QUEUE_OPS; i++) {
+        flags = irq_save();
+        S6_WIN(717u, "queue_bench", tasks[i]);
+        irq_restore(flags);
+    }
 
     /* Benchmark: Remove tasks from queue */
     flags = irq_save();
@@ -5837,6 +5847,9 @@ static void test_sched_runtime_thresholds_override_deadline_boost(void)
     scheduler_add_task_to_cpu(t_critical, 0);
     scheduler_add_task_to_cpu(t_high, 0);
     scheduler_add_task_to_cpu(t_boost, 0);
+    S6_WIN(718u, "thresholds_crit", t_critical);
+    S6_WIN(718u, "thresholds_high", t_high);
+    S6_WIN(718u, "thresholds_boost", t_boost);
 
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_CRITICAL, t_critical->effective_priority);
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_HIGH, t_high->effective_priority);
