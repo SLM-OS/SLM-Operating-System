@@ -39,7 +39,7 @@ This document describes the x86-64 port of SLM-OS, including architecture detail
 
 ## Current Status
 
-*Last verified: April 2026 on Gigabyte H610M S2H V2 (i7-6700 + RTX 3050)*
+*Last verified: April 2026 on Gigabyte H610M S2H V2 (i3-12100F + RTX 3050)*
 
 ### What Works
 
@@ -83,7 +83,7 @@ This document describes the x86-64 port of SLM-OS, including architecture detail
 | M8 | Testing & Validation | ✅ Complete (90 tests, CI, benchmarks) |
 | M9 | Documentation | ✅ Complete (GSP, arch comparison, Jetson checklist) |
 
-### Hardware Test Results (i7-6700 + RTX 3050)
+### Hardware Test Results (i3-12100F + RTX 3050)
 
 ```
 8/8 CPUs online (4 cores × 2 hyperthreads)
@@ -132,7 +132,7 @@ The x86-64 port enables SLM-OS to run on standard PC hardware with x86-64 proces
 ### Primary Target
 
 - **Board**: Gigabyte H610M S2H V2
-- **CPU**: Intel Core i7-6700 (Skylake, 4 cores / 8 threads)
+- **CPU**: Intel Core i3-12100F (Alder Lake, 4 cores / 8 threads)
 - **GPU**: NVIDIA GeForce RTX 3050 (for future CUDA support)
 - **Memory**: 16 GB DDR4
 - **Boot media**: SD card via SDWire (USB mass storage to UEFI)
@@ -283,7 +283,7 @@ The boot code creates an identity mapping in two stages:
 
 **Stage 1 (trampoline32.S, 32-bit):** Maps the first 4 GB using 4 PD pages.
 
-**Stage 2 (vmm_init, 64-bit C):** Extends the mapping to cover all RAM detected from the Multiboot2 memory map. On the i7-6700 with 16 GB, this maps 20 GB (20 PD pages total).
+**Stage 2 (vmm_init, 64-bit C):** Extends the mapping to cover all RAM detected from the Multiboot2 memory map. On the i3-12100F with 16 GB, this maps 20 GB (20 PD pages total).
 
 - **PML4[0]** → PDPT (single entry, covers 512 GB)
 - **PDPT[0..N]** → PD[0..N] (one per GB of mapped RAM)
@@ -418,7 +418,7 @@ The per-CPU LAPIC timer replaces the legacy 8254 PIT:
 - **Divide**: 16 (LAPIC timer divide register = 0x03)
 - **Vector**: 48
 
-On the i7-6700, the LAPIC timer clock runs at ~1 GHz. Each CPU has its own LAPIC timer for preemptive scheduling. Only the BSP (CPU 0) increments the global `pit_ticks` counter — secondary CPUs call `scheduler_tick()` but don't update the tick counter (prevents N× tick rate on N-CPU systems).
+On the i3-12100F, the LAPIC timer clock runs at ~1 GHz. Each CPU has its own LAPIC timer for preemptive scheduling. Only the BSP (CPU 0) increments the global `pit_ticks` counter — secondary CPUs call `scheduler_tick()` but don't update the tick counter (prevents N× tick rate on N-CPU systems).
 
 ---
 
@@ -433,7 +433,7 @@ CPUs are discovered via ACPI MADT parsing (`acpi.c`). The MADT provides:
 - I/O APIC address and GSI base
 - Interrupt Source Overrides
 
-On the i7-6700: 16 MADT entries, 8 enabled (4 cores × 2 hyperthreads).
+On the i3-12100F: 16 MADT entries, 8 enabled (4 cores × 2 hyperthreads).
 On QEMU with `-smp 4`: 4 MADT entries, 4 enabled.
 
 ### AP Boot Sequence
@@ -563,7 +563,7 @@ After PCI enumeration finds an NVIDIA device (vendor 0x10DE, display class 0x03)
 | 0xA00 | NV_PMC_BOOT_42 | Preferred GPU identification |
 | 0x200 | NV_PMC_ENABLE | Engine master enable bitmap |
 
-### Hardware Verification (i7-6700 + RTX 3050)
+### Hardware Verification (i3-12100F + RTX 3050)
 
 Verified on Gigabyte H610M S2H V2 via labctl (April 2026):
 
@@ -1056,7 +1056,7 @@ The UEFI firmware outputs POST messages on the serial port at a different baud r
 
 ### Feature Parity Matrix
 
-| Feature | ARM64 (Pi 5) | ARM64 (QEMU) | x86-64 (QEMU) | x86-64 (i7-6700) |
+| Feature | ARM64 (Pi 5) | ARM64 (QEMU) | x86-64 (QEMU) | x86-64 (i3-12100F) |
 |---------|-------------|--------------|----------------|-------------------|
 | Boot | ✅ SD card | ✅ `-kernel` | ✅ GRUB ISO | ✅ SD via SDWire |
 | SMP | ✅ 4 cores | ✅ 4 cores | ✅ 4 cores | ✅ 8 CPUs (4c×2HT) |
@@ -1078,7 +1078,7 @@ The UEFI firmware outputs POST messages on the serial port at a different baud r
 
 ### Performance Comparison
 
-| Metric | ARM64 (Pi 5, 2.4 GHz) | x86-64 (i7-6700, 3.4 GHz) |
+| Metric | ARM64 (Pi 5, 2.4 GHz) | x86-64 (i3-12100F, 3.3 GHz) |
 |--------|----------------------|---------------------------|
 | Context switch | ~1-5 µs (estimated) | **104 ns** |
 | IPC round-trip | ~1-5 µs (estimated) | **113 ns** |

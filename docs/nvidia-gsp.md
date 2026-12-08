@@ -37,7 +37,7 @@ On Ampere:
 
 ## What SLM-OS Can Do Without GSP
 
-Verified on real hardware (i7-6700 + RTX 3050, GA107):
+Verified on real hardware (i3-12100F + RTX 3050, GA107):
 
 | Capability | Status | Notes |
 |------------|--------|-------|
@@ -476,5 +476,5 @@ population, and the RPC marshalling that lights up GSP_INIT_DONE.
 ---
 
 *Research completed: April 2026*
-*Hardware: i7-6700 + NVIDIA GeForce RTX 3050 (GA107, device 0x2584)*
+*Hardware: i3-12100F + NVIDIA GeForce RTX 3050 (GA107, device 0x2584)*
 *References: NVIDIA open-gpu-kernel-modules, Linux kernel nouveau driver, envytools*

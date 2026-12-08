@@ -22,7 +22,7 @@ firmware cache-coherency gap.
 
 | | QEMU | Pi 5 | Jetson | x86-64 |
 |--|------|------|--------|--------|
-| Cores booted | 4/4 | 4/4 | 6/6 | 8/8 (i7-6700) |
+| Cores booted | 4/4 | 4/4 | 6/6 | 8/8 (i3-12100F) |
 | Boot mechanism | PSCI (HVC) | PSCI (SMC) | PSCI (SMC, EL2 post-kexec) | INIT-SIPI-SIPI + ACPI MADT |
 | Cross-CPU dispatch | Full | Full (fixed Apr 16) | Full (fixed Apr 15) | Full |
 | IPI / wake | SEV broadcast | SEV broadcast | SEV broadcast | LAPIC IPI (vector 49) |
@@ -66,7 +66,7 @@ LDAXR/STXR provide real mutual exclusion. Prior bug (#166): compile-time
 free-list corruption under concurrent work-stealing. NC memory at
 `0xBDE00000` (2 MB, last block before OP-TEE carveout).
 
-**x86-64 (i7-6700, 8 cores):** Full SMP via INIT-SIPI-SIPI sequence.
+**x86-64 (i3-12100F, 8 cores):** Full SMP via INIT-SIPI-SIPI sequence.
 ACPI MADT parsing discovers CPUs. BSP copies AP trampoline to low memory
 (0x8000); each AP transitions through 16-bit real mode, 32-bit protected
 mode, and 64-bit long mode before entering `ap_entry_64()`. Per-CPU TSS

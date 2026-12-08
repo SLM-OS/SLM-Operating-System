@@ -543,7 +543,7 @@
 #define TIMER_IRQ           32              /* IRQ 0 → vector 32 */
 
 /* CPU configuration */
-#define CPU_MAX             8               /* i7-6700: 4 cores / 8 threads */
+#define CPU_MAX             8               /* test-pc i3-12100F: 4 cores / 8 threads */
 
 #endif /* PLATFORM_X86_64 */
 

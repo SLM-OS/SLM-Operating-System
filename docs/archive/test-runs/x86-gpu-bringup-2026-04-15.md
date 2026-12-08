@@ -1,6 +1,6 @@
 # x86-64 GSP bringup validation — 2026-04-15
 
-**Board:** test-pc (Gigabyte H610M S2H V2, i7-6700, 16 GB DDR4, RTX 3050 / GA107).
+**Board:** test-pc (Gigabyte H610M S2H V2, i3-12100F, 16 GB DDR4, RTX 3050 / GA107).
 **Image:** bare-metal SLM-OS, branch `worktree-x86-gpu-inference` at commit
 `0682e4f`, built with `make x86-disk PLATFORM=X86_64`.
 **Deploy:** `labctl sdwire flash --no-reboot test-pc build/kernel/slmos-x86.img`

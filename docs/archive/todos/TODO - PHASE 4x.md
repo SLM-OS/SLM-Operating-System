@@ -15,7 +15,7 @@ This document tracks the x86-64 port of SLM-OS for desktop PC with NVIDIA RTX 30
 
 **Hardware:**
 - **Board:** Gigabyte H610M S2H V2
-- **CPU:** Intel Core i7-6700 @ 3.40GHz (4 cores, 8 threads, Skylake)
+- **CPU:** Intel Core i3-12100F @ 3.30GHz (4 cores, 8 threads, Alder Lake)
 - **GPU:** NVIDIA GeForce RTX 3050 6GB (GA107, device 0x2584, Ampere)
 - **Memory:** 16 GB DDR4 (19,914 MB usable by SLM-OS)
 - **Boot Device:** SD card via SDWire (USB mass storage to UEFI)
@@ -34,7 +34,7 @@ This document tracks the x86-64 port of SLM-OS for desktop PC with NVIDIA RTX 30
 ### M1 Boot Foundation — ✅ Complete (April 2026)
 
 **What's Working:**
-- x86-64 kernel boots in QEMU and on real i7-6700 hardware
+- x86-64 kernel boots in QEMU and on real i3-12100F hardware
 - Full 32-bit to 64-bit long mode transition
 - 4-level page tables with 2MB pages (up to 20GB identity mapped)
 - 64-bit GDT with code/data segments
@@ -80,7 +80,7 @@ make -f kernel/arch/x86_64/Makefile.test disk
 - Multiboot2 memory map parsed to detect RAM end
 - PMM buddy allocator running (uses `x86_detected_ram_end` instead of hardcoded `RAM_SIZE`)
 - Page tables extended to map up to 20GB (trampoline maps 0-4GB, `vmm_init()` extends)
-- Verified: QEMU 4GB → 5113 MB, i7-6700 16GB → 19914 MB
+- Verified: QEMU 4GB → 5113 MB, i3-12100F 16GB → 19914 MB
 - Identity mapping (virtual == physical), no higher-half yet
 
 **Remaining M2 items (deferred):**
@@ -97,7 +97,7 @@ make -f kernel/arch/x86_64/Makefile.test disk
 - **LAPIC timer**: Periodic mode, calibrated against PIT channel 2, 100Hz tick
 - **Context switch**: `context.S` saves/restores RBX, RBP, R12-R15, RSP, RIP, RFLAGS
 - **Exception handling**: Full register dump on fault, CR2 for page faults
-- Preemptive scheduling verified working on QEMU and i7-6700 hardware
+- Preemptive scheduling verified working on QEMU and i3-12100F hardware
 
 **Key files:**
 | File | Purpose |
@@ -164,7 +164,7 @@ make -f kernel/arch/x86_64/Makefile.test disk
 
 ### External SSD Setup
 - ✅ UEFI-bootable disk image via `make disk` (grub-mkimage + GPT + ESP)
-- ✅ Verified boot on Gigabyte H610M S2H V2 / i7-6700 via SDWire + labctl
+- ✅ Verified boot on Gigabyte H610M S2H V2 / i3-12100F via SDWire + labctl
 - ✅ Document boot configuration in `docs/x86-64-port.md`
 
 ### Testing & Documentation
@@ -191,7 +191,7 @@ make -f kernel/arch/x86_64/Makefile.test disk
 ### Physical Memory
 - ✅ Parse Multiboot2 memory map (type 6 tag) to detect RAM end
 - ✅ PMM buddy allocator works for x86-64 (uses `x86_detected_ram_end`)
-- ✅ Support > 4GB RAM — i7-6700 reports 19914 MB usable
+- ✅ Support > 4GB RAM — i3-12100F reports 19914 MB usable
 - ✅ `vmm_init()` extends page tables from boot's 4GB to detected RAM (up to 20GB)
 
 ### Virtual Memory (x86-64 Paging)
@@ -246,7 +246,7 @@ make -f kernel/arch/x86_64/Makefile.test disk
 ### SMP Discovery
 - ✅ ACPI MADT parsing discovers CPUs, LAPIC base, IOAPIC (`acpi.c`)
 - ✅ `smp_init()` populates `cpu_data[]` and `cpu_logical_map[]` from ACPI
-- ✅ i7-6700: MADT reports 16 CPUs (8 enabled), APIC IDs stored
+- ✅ i3-12100F: MADT reports 16 CPUs (8 enabled), APIC IDs stored
 - ✅ QEMU: 4 CPUs detected, all brought online
 - ✅ `cpu_count` set from ACPI, `CPU_MAX` = 8
 
@@ -351,7 +351,7 @@ make -f kernel/arch/x86_64/Makefile.test disk
   - ✅ Read NV_PMC_ENABLE for engine status
 - ✅ `gpu` shell command — shows GPU info, BARs, registers
 - ✅ Graceful no-GPU path (QEMU: "No NVIDIA GPU found")
-- ✅ Verified on real i7-6700 + RTX 3050: GA107 (0x177), Ampere, Rev 10.1, BAR0=0x53000000, BAR1=0x40000000
+- ✅ Verified on real i3-12100F + RTX 3050: GA107 (0x177), Ampere, Rev 10.1, BAR0=0x53000000, BAR1=0x40000000
 
 ### VRAM Access
 - ✅ `nvidia_gpu_vram_test()` — write/read pattern to BAR1 VRAM
@@ -437,7 +437,7 @@ This is a project-scale effort deferred to post-capstone.
 - ✅ CI pipeline: x86-64 build + QEMU boot test in GitHub Actions
 
 ### Real Hardware Boot
-- ✅ Boot from SD card via SDWire on real PC (Gigabyte H610M / i7-6700)
+- ✅ Boot from SD card via SDWire on real PC (Gigabyte H610M / i3-12100F)
 - ✅ Serial console working (COM1 at 115200 baud via labctl)
 - ✅ All 8 cores detected and booted (4 cores × 2 HT)
 - ✅ Timer interrupts firing correctly (LAPIC timer at 100 Hz)
@@ -450,7 +450,7 @@ This is a project-scale effort deferred to post-capstone.
 - ✅ Data transfer CPU ↔ VRAM works (write/read pattern test PASS)
 
 ### Performance Comparison
-- ✅ Context switch: 104 ns (i7-6700, RDTSC-measured)
+- ✅ Context switch: 104 ns (i3-12100F, RDTSC-measured)
 - ✅ IPC round-trip: 113 ns
 - ✅ Timer jitter: 116 ns avg (99-251 ns range)
 - ✅ Documented in `docs/x86-64-port.md` Architecture Comparison section
@@ -481,7 +481,7 @@ This is a project-scale effort deferred to post-capstone.
 ## Phase 4X Completion Checklist
 
 ### Deliverables
-- ✅ SLM-OS boots on x86-64 PC (i7-6700, 8 CPUs, 20 GB RAM)
+- ✅ SLM-OS boots on x86-64 PC (i3-12100F, 8 CPUs, 20 GB RAM)
 - ✅ Multi-core scheduling working (INIT-SIPI-SIPI, 8/8 CPUs online)
 - ✅ 90 functional tests pass on x86-64
 - ✅ RTX 3050 detected: chip identified (GA107), VRAM read/write verified

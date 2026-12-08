@@ -11,6 +11,7 @@
 #     old file (a lost write), fails the run with no BootNext and no
 #     reboot;
 #   - BOOT=none, --put, --rm and --check do what their usage says;
+#   - a non-PE image is refused on the host: NOT_PE, exit 6, no traceback;
 #   - a missing ESP device node (udev not done, #1328) is waited for, and
 #     if it never appears the run fails with ESP_NOT_PRESENT, exit 5,
 #     before fsck and with no "fsck.vfat -n reports errors" message.
@@ -164,11 +165,28 @@ if BOOT=none run 192.0.2.1 "$T/new.efi" && has '^nvme flush' && ! has '^bootnext
    && grep -q "safe to power-cycle" "$T/out"; then ok "BOOT=none: flushed, no BootNext, no reboot"
 else fail "BOOT=none"; show; fi
 
-# 6. Not a PE image: refused before anything is copied.
-reset
-if run 192.0.2.1 "$T/text.bin"; then fail "non-PE: accepted"; show
-elif [ -s "$LOG" ]; then fail "non-PE: touched the board"; show
-else ok "non-PE: refused on the host"; fi
+# 6. Not a PE image: refused on the host with NOT_PE, exit 6, a one-line
+#    reason and no Python traceback, before anything is copied. Covers a
+#    file with no MZ, an MZ file whose PE offset holds no PE signature,
+#    --session, and an .efi given to --put.
+notpe() {  # <label> <expected reason> <args...>
+    local label="$1" why="$2"; shift 2
+    reset
+    run "$@"; rc=$?
+    if [ "$rc" != 6 ]; then fail "$label: exit $rc, expected 6 (NOT_PE)"; show
+    elif [ -s "$LOG" ]; then fail "$label: touched the board"; show
+    elif ! grep -q "NOT_PE: .* is not a PE image ($why" "$T/out"; then fail "$label: no NOT_PE message"; show
+    elif grep -qE "Traceback|AssertionError" "$T/out"; then fail "$label: Python traceback in output"; show
+    else ok "$label: NOT_PE, exit 6, nothing copied"; fi
+}
+python3 -I -c '
+import sys
+b = bytearray(0x48); b[0:2] = b"MZ"; b[0x3C:0x40] = (0x40).to_bytes(4, "little"); b[0x40:0x44] = b"XX\0\0"
+open(sys.argv[1], "wb").write(bytes(b))' "$T/mz-only.bin"
+notpe "non-PE deploy" "no MZ signature" 192.0.2.1 "$T/text.bin"
+notpe "MZ without PE signature" "no PE signature at offset 0x40" 192.0.2.1 "$T/mz-only.bin"
+notpe "non-PE --session" "no MZ signature" --session 192.0.2.1 "$T/text.bin"
+notpe "non-PE --put .efi" "no MZ signature" --put 192.0.2.1 "$T/text.bin" EFI/BOOT/BOOTAA64.efi
 
 # 7. --put / --rm with the same checks; bad paths refused.
 reset

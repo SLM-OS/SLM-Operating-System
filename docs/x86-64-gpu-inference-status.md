@@ -64,7 +64,7 @@ forward are realistic.
 
 | Component | State |
 |---|---|
-| Host | Gigabyte H610M S2H V2, i7-6700, 16 GB DDR4 |
+| Host | Gigabyte H610M S2H V2, i3-12100F, 16 GB DDR4 |
 | GPU | NVIDIA RTX 3050 6 GB — chip GA107, device id `0x2584` |
 | OS | Ubuntu 24.04 on external SSD, `vfio-pci` bound to the dGPU at boot |
 | Remote | `root@<TEST_PC_IP>` (address from labctl), passwordless SSH from dev box |
@@ -737,7 +737,7 @@ prompt:
    to CPUID leaf 0x15 (core crystal Hz) with leaf 0x16 fallback
    (base MHz), and put a TSC-based ~200 ms timeout on the PIT
    busy-wait so the fallback path can't hang either. On test-pc
-   (i7-6700, Skylake), CPUID 0x15 returns the numbers directly:
+   (i3-12100F, Alder Lake), CPUID 0x15 returns the numbers directly:
    LAPIC timer 38.4 MHz, TSC 3302 MHz.
 
 The kexec path is now **fully unblocked** for the capstone

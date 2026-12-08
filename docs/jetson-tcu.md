@@ -5,17 +5,21 @@ This document captures research into using the TCU (Tegra Combined UART) for deb
 **Status:** RESOLVED (April 2026) — TCU RX works via HSP mailbox at EL2
 
 > **April 2026 Update:** The TCU is now fully functional for bare-metal serial I/O.
-> TX: write directly to UARTC (0x0C280000), output routed through SPE/TCU to USB-C.
+> TX: write directly to UARTC (0x0C280000).
 > RX: read from TOP0_HSP shared mailbox 0 (0x03C10000), where SPE deposits incoming bytes.
-> The SPE firmware keeps running after the UEFI hand-off and handles the USB-C ↔ UART multiplexing
+> The SPE firmware keeps running after the UEFI hand-off and fills that mailbox
 > (it was first shown to survive a kexec from Linux, the boot path removed in ADR 0018).
+> In the lab the console is a CP2102 USB-to-UART adapter on the lab host, registered in
+> labctl as each board's console port; it is not the board's USB-C port (a device-mode
+> port, wired for USB Force Recovery). See `docs/jetson-boot.md` "Serial Console" and
+> `docs/lab-operations.md` "Serial console".
 > See `docs/archive/investigations/jetson-el2-bringup.md` and `kernel/drivers/uart_tegra.c` for implementation.
 
 ---
 
 ## Background
 
-The Jetson Orin Nano's USB-C debug port uses the **Tegra Combined UART (TCU)**, which multiplexes debug output from multiple processors through the SPE (Sensor Processing Engine) to a physical UART.
+The Jetson Orin Nano's debug console uses the **Tegra Combined UART (TCU)**, which multiplexes debug output from multiple processors through the SPE (Sensor Processing Engine) to a physical UART. (This research assumed the console reached the host through the USB-C port; the lab console is a CP2102 adapter on the debug UART, as the note above says.)
 
 ### Architecture
 
@@ -23,7 +27,7 @@ The Jetson Orin Nano's USB-C debug port uses the **Tegra Combined UART (TCU)**, 
 ┌──────────────┐    ┌───────────────┐    ┌──────────────┐
 │   CCPLEX     │───▶│               │    │              │
 │  (our code)  │ TX │  AON HSP      │───▶│    SPE       │───▶ Physical UART
-│              │◀───│  0x0c150000   │◀───│  (firmware)  │     (USB-C debug)
+│              │◀───│  0x0c150000   │◀───│  (firmware)  │     (debug UART)
 └──────────────┘ RX └───────────────┘    └──────────────┘
 ```
 
@@ -114,7 +118,7 @@ Doorbell 4 trigger: `TOP0_HSP_BASE + 0x90000 + (4 * 0x100) = 0x03c90400`
 
 ### Attempt 1: SBSA UART (0x31d0000)
 
-The device tree shows an SBSA (PL011-compatible) UART at 0x31d0000 with status "okay". We tried writing directly to it, but no output appeared on USB-C debug console.
+The device tree shows an SBSA (PL011-compatible) UART at 0x31d0000 with status "okay". We tried writing directly to it, but no output appeared on the debug console.
 
 ### Attempt 2: Direct Mailbox Write
 
@@ -228,9 +232,9 @@ static inline void tcu_puts(const char *s)
 
 ## Alternative Approaches
 
-### 1. USB-Serial Adapter (Recommended)
+### 1. USB-Serial Adapter on the 40-pin header (not usable)
 
-Connect a USB-to-TTL adapter to 40-pin header:
+Historical: UARTA is blocked by the CBB firewall even at EL2, so this does not work. The working console is UARTC through a CP2102 adapter, above. The original suggestion was to connect a USB-to-TTL adapter to the 40-pin header:
 - Pin 8: UART TX (GPIO)
 - Pin 10: UART RX (GPIO)
 - Pin 6: GND
@@ -258,10 +262,10 @@ Would require access to SPE firmware source (not publicly available) or deep rev
 
 ## See Also
 
-**`docs/archive/investigations/jetson-nvidia-support.md`** — Comprehensive documentation of all Jetson blockers. Even with USB-serial adapter, bare-metal UART access is blocked by CBB firewall.
+**`docs/archive/investigations/jetson-nvidia-support.md`** — Comprehensive documentation of the Jetson blockers as they stood then (UARTA on the 40-pin header stays blocked by the CBB firewall; UARTC works from EL2).
 
 ---
 
 *Created: December 2025*
-*Updated: January 2026*
-*Status: TCU not viable for bare-metal. USB-serial adapter also blocked by CBB firewall.*
+*Updated: 8 December 2026 (console wiring: CP2102 adapter on the debug UART, not USB-C)*
+*Status: resolved. UARTC TX and TCU-mailbox RX work at EL2; UARTA on the 40-pin header stays blocked by the CBB firewall.*

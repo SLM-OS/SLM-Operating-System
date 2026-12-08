@@ -268,7 +268,7 @@ The CBB firewall has per-peripheral permissions. By running at **EL2 with VHE** 
 **Working approach (first reached in April 2026 through a kexec from Linux; UEFI-direct since #26):**
 - UEFI hands control to SLM-OS's EFI stub at NS EL2
 - Enable VHE (HCR_EL2.E2H=1, TGE=1) → transparent EL1 register redirection
-- Use UARTC (0x0C280000) for serial console (visible via TCU on USB-C debug)
+- Use UARTC (0x0C280000) for serial console (input through the TCU HSP mailbox; in the lab, a CP2102 USB-serial adapter on the lab host)
 - OP-TEE carveout at 0xBE-0xC2 skipped; ~6.7 GB usable across 3 regions
 
 **SMP:**
@@ -319,14 +319,16 @@ stock-BL31 / production-fused boards. Hardware verification:
 | Port | Address | Type | Connection | Status |
 |------|---------|------|------------|--------|
 | UARTA | 0x03100000 | NS16550 | 40-pin header pins 8/10 | BLOCKED by CBB (even at EL2) |
-| UARTC | 0x0C280000 | NS16550 | Via TCU → USB-C debug | ✅ TX+RX working at EL2 |
-| TCU | HSP mailbox | Combined UART | USB-C debug port | Routes UARTC output to USB-C |
+| UARTC | 0x0C280000 | NS16550 | Debug UART → CP2102 USB-serial adapter on the lab host | ✅ TX+RX working at EL2 |
+| TCU | HSP mailbox 0x03C10000 | Combined UART (SPE firmware) | Console input path | Delivers console RX to SLM-OS |
 
-**UARTC (Working):** UARTC at 0x0C280000 is accessible from EL2. TX writes directly to UARTC THR. RX arrives via TCU HSP mailbox at 0x03C10000 (SPE firmware routes USB-C input there). Both directions fully functional.
+**UARTC (Working):** UARTC at 0x0C280000 is accessible from EL2. TX writes directly to UARTC THR. RX arrives via the TCU HSP mailbox at 0x03C10000, which the SPE firmware fills with the bytes typed on the console. Both directions fully functional.
+
+**Lab console:** each Jetson's console is a CP2102 USB-to-UART adapter on the lab host, registered in labctl as the board's console port (2026-12-08: jetson-nano-1 `port-2-3`, jetson-nano-2 `port-2-1`, 115200; port names from labctl `lab://ports`, or pass the board name as `port_name`). It is not the board's USB-C port, which is a device-mode port wired for USB Force Recovery. Details: `docs/jetson-boot.md` "Serial Console", `docs/lab-operations.md` "Serial console".
 
 **UARTA (Blocked):** The 40-pin header UART at 0x03100000 remains blocked by the CBB firewall even at EL2.
 
-**TCU:** SPE firmware keeps running after UEFI hands over and routes UARTC output through the USB-C debug port.
+**TCU:** SPE firmware keeps running after UEFI hands over and feeds console input to the HSP mailbox.
 
 ### Button Header (J14) Quick Reference
 
@@ -495,4 +497,4 @@ gh issue list --search "MPIDR"
 
 ---
 
-*Last updated: 4 December 2026*
+*Last updated: 8 December 2026*

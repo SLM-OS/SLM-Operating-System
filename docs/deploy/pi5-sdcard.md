@@ -149,12 +149,23 @@ For explicit Linux/SLM-OS boot selection, rather than a Linux rootfs
 that merely sits on the same card, use the dual-boot setup in
 [`../pi5-dual-boot-setup.md`](../pi5-dual-boot-setup.md).
 
-**Lab cards differ from this reference.** pi-5-2's card, read through
-labctl on 2026-12-08, has no `armstub=` line in its `config.txt`, and its
-stub file is renamed `armstub8-2712.bin.disabled`, so that board boots on
-the firmware's built-in BL31. The reference
-[`deploy/pi5/config.txt`](../../deploy/pi5/config.txt) names the patched
-TF-A. A card's own `config.txt` is the record of what it boots.
+**Lab cards differ from this reference.** pi-5-2's card had no `armstub=`
+line until 2026-12-08, when the patched TF-A from `make tfa-pi5` and the
+`armstub=armstub8-2712.bin` line were added (its other `config.txt` lines
+differ from the reference: [`../lab-operations.md`](../lab-operations.md),
+"Raspberry Pi 5 boards"). A card's own `config.txt` is the record of what it
+boots.
+
+**`make tfa-pi5` needs a pinned TF-A base (2026-12-08).** The target clones
+upstream TF-A into `~/slmos-ref/tf-a` when that directory has no `.git`, and
+applies the patches on top of the clone's `master`. Two things break that
+today: the lab's `~/slmos-ref/tf-a` is a plain tree (no `.git`, and patch
+0003 is not applied in it), so the clone step fails; and patch 0002 no longer
+applies to current upstream `master` (`context_mgmt.c`). The patches apply to
+upstream `ae943f169e74905471e3f7d323ccaf1da733b1a4` (master on 2026-05-06,
+the patches' date; every pre-image blob matches). The armstub on pi-5-2 was
+built by running `make tfa-pi5 TFA_DIR=<scratch clone>` with that clone's
+`master` reset to `ae943f16`.
 
 ### Step 5: Wire up the serial console
 

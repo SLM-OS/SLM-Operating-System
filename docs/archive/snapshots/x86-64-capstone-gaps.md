@@ -5,7 +5,7 @@
 the x86-64 port — preemptive multitasking, SMP, and GPU-accelerated model
 inference. Identifies what is working, what is not, and what is needed to
 close each gap.
-**Target hardware:** Gigabyte H610M S2H V2 dev PC (i7-6700, 8 logical CPUs,
+**Target hardware:** Gigabyte H610M S2H V2 dev PC (i3-12100F, 8 logical CPUs,
 NVIDIA RTX 3050 / GA107 / Ampere).
 **Baseline:** commit after PR #103 merge (`c22431c` + `7c79eea`).
 
@@ -127,7 +127,7 @@ failure at boot and are **unrelated to scheduling**.
 | # | Gap | Impact | Priority |
 |---|---|---|---|
 | P1-1 | **No TSS IST entry for timer vector.** Timer ISR runs on the current task's kernel stack. A task-stack overflow corrupts the ISR frame. Linux uses IST for NMI/DF/timer; SLM-OS has none. | Hardens against task-stack bugs. Not blocking today. | HIGH |
-| P1-2 | **Real-hardware validation missing.** All multi-task preemption testing is QEMU-only. i7-6700 has never run two timer-preempted tasks simultaneously end-to-end. Timing races at 3+ GHz vs QEMU's 100 MHz virtual timebase can expose bugs that QEMU hides. | Risk of latent race. | HIGH |
+| P1-2 | **Real-hardware validation missing.** All multi-task preemption testing is QEMU-only. i3-12100F has never run two timer-preempted tasks simultaneously end-to-end. Timing races at 3+ GHz vs QEMU's 100 MHz virtual timebase can expose bugs that QEMU hides. | Risk of latent race. | HIGH |
 | P1-3 | **Idle task's `hlt` masks secondary-CPU timers until next wake.** `sched.c:427-428` — idle does `sti; hlt`; halted APs only wake on timer tick or IPI. Without a reschedule IPI (see SMP §2.2) newly-dispatched tasks wait up to 10 ms (one timer period). | See SMP §2.2 — same root cause. | MEDIUM |
 | P1-4 | **`sleep_ms()` polls BSP-only `pit_ticks`.** `timer_x86.c:145-152` — `sleep_ms()` loops on `pit_ticks`, which is only incremented by BSP's timer ISR (`timer_x86.c:60-62`). A task pinned to an AP therefore relies on cross-CPU cache-coherent propagation of BSP's `pit_ticks` increment — it works, but with 10 ms granularity skew and cache-line latency. **Fix is trivial: route `sleep_ms()` through the already-calibrated TSC via `timer_get_count()` / `timer_get_frequency()`.** | Latent timing bug, affects any future AP-pinned inference task and any bench harness that runs on an AP. | **MEDIUM** |
 | P1-5 | **`lapic_timer_mask()` / `unmask()` are unused.** `lapic.c:178-186`. Kept in the tree from a failed #91 approach. | Dead code; remove to reduce confusion. | LOW |

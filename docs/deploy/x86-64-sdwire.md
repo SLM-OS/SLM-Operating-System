@@ -1,6 +1,6 @@
 # Deploying SLM-OS to x86-64: UEFI Disk Image on an SDWire SD Card
 
-This guide covers deploying SLM-OS to the lab's x86-64 target (`test-pc`): a Gigabyte H610M with i7-6700, 16 GB DDR4, and an RTX 3050. The deploy medium is an SD card behind an SDWire. The SDWire connects the card either to the lab host, for flashing, or to `test-pc`'s card reader, for booting, so a new image can be flashed and booted without moving anything by hand.
+This guide covers deploying SLM-OS to the lab's x86-64 target (`test-pc`): a Gigabyte H610M with i3-12100F, 16 GB DDR4, and an RTX 3050. The deploy medium is an SD card behind an SDWire. The SDWire connects the card either to the lab host, for flashing, or to `test-pc`'s card reader, for booting, so a new image can be flashed and booted without moving anything by hand.
 
 The boot chain is: **UEFI firmware → GRUB (embedded in the disk image) → multiboot2 → SLM-OS**.
 

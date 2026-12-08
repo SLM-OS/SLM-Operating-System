@@ -543,11 +543,11 @@ stub then copies it to the link address after ExitBootServices
 | Aspect | QEMU | Jetson Orin Nano |
 |--------|------|------------------|
 | Primary UART | PL011 at 0x09000000 | UARTA (NS16550) at 0x03100000 |
-| Debug port | `-serial stdio` | USB-C (TCU) or 40-pin header |
+| Debug port | `-serial stdio` | UARTC debug UART (CP2102 USB-serial adapter in the lab); RX through the TCU mailbox |
 | Clock init | Not needed | BPMP clock enable required |
 | IRQ | 33 (SPI 1) | Configured via BPMP |
 
-**Jetson-specific:** UARTA requires BPMP IPC to enable clock before use (and stays blocked by the CBB firewall at EL2). SLM-OS writes UARTC, which the SPE firmware routes through the TCU (Tegra Combined UART) to the USB-C debug port, and reads input from the TCU HSP mailbox. See `docs/jetson-tcu.md`.
+**Jetson-specific:** UARTA requires BPMP IPC to enable clock before use (and stays blocked by the CBB firewall at EL2). SLM-OS writes UARTC and reads input from the TCU (Tegra Combined UART) HSP mailbox, which the SPE firmware fills. In the lab the console is a CP2102 USB-serial adapter on the lab host, reached through labctl, not the board's USB-C port (`docs/lab-operations.md`, "Serial console"). See `docs/jetson-tcu.md`.
 
 ### Memory Map
 
@@ -652,4 +652,4 @@ See `docs/pi5-baremetal-status.md` for full details.
 
 ---
 
-*Last updated: January 2026*
+*Last updated: 8 December 2026 (Jetson console wiring)*

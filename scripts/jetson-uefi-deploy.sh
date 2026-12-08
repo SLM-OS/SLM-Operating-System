@@ -84,8 +84,9 @@
 # script returns before the board goes down); non-zero = no BootNext was
 # set and no reboot was started. 3 = PREV_EXISTS, 4 = NOTHING_TO_RESTORE,
 # 5 = ESP_NOT_PRESENT (the ESP device node never appeared: udev still
-# probing, retry; #1328), 2 = usage, 1 = anything else (fsck, checksum,
-# ssh, missing entry).
+# probing, retry; #1328), 6 = NOT_PE (the image, or an .efi given to
+# --put, is not a PE image; refused on the host, nothing copied),
+# 2 = usage, 1 = anything else (fsck, checksum, ssh, missing entry).
 #
 # BootNext is consumed by the firmware on the next boot; a power cycle
 # (labctl power_cycle) then follows BootOrder. On a board whose BootOrder
@@ -148,17 +149,26 @@ die() { echo "jetson-uefi-deploy: $*" >&2; exit 2; }
 
 # Refuse anything that is not a PE32+ image: the firmware would just
 # skip it and boot the next entry, which looks like a silent hang of
-# SLM-OS.
+# SLM-OS. Exit 6, NOT_PE, before anything is copied to the board.
 check_pe() {
-    python3 -I - "$1" <<'PY'
+    local why
+    if ! why=$(python3 -I - "$1" <<'PY'
 import struct, sys
 with open(sys.argv[1], "rb") as f:
     hdr = f.read(0x40)
-    assert hdr[:2] == b"MZ", "no MZ signature"
+    if hdr[:2] != b"MZ":
+        print("no MZ signature"); sys.exit(1)
+    if len(hdr) < 0x40:
+        print("truncated DOS header"); sys.exit(1)
     pe = struct.unpack("<I", hdr[0x3C:0x40])[0]
     f.seek(pe)
-    assert f.read(4) == b"PE\0\0", "no PE signature"
+    if f.read(4) != b"PE\0\0":
+        print("no PE signature at offset 0x%x" % pe); sys.exit(1)
 PY
+    ); then
+        echo "jetson-uefi-deploy: NOT_PE: $1 is not a PE image (${why:-unreadable}); nothing was copied" >&2
+        exit 6
+    fi
 }
 
 # ESP paths are relative to the ESP root, '/'-separated, no '..'.
