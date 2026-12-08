@@ -89,14 +89,11 @@ publishes sensor readings through the message router, hot-swaps the component
 with its subscriptions carried over, and classifies a digit with the MNIST
 model. It takes about 13 s. It needs `lua-admin`: under the plain `lua` command
 it stops at step 2 with `attempt to call a nil value (field 'component_run')`,
-because starting components is an admin binding (the script's own usage line
-still says `lua`, #1483). Two lines of its output show
-a known defect: `[msg] publish: topic name too long (max 15 bytes)`, and the
-summary's `Alerts seen: 0`. The component's alert topic,
-`/alerts/threshold`, is longer than the router's 15-byte topic limit, so the
-alerts are refused (#1397). The other embedded scripts are listed in
-[`lua.md`](lua.md) and [`demo.md`](demo.md) (which still says `lua` for this
-script, #1483).
+because starting components is an admin binding. Each reading above 50
+raises an alert on `/alerts/thresh`, which the script prints as
+`[alert-consumer] received: ALERT: value=78`, and the summary counts them
+(`Alerts seen: 4`). The other embedded scripts are listed in
+[`lua.md`](lua.md) and [`demo.md`](demo.md).
 
 ---
 

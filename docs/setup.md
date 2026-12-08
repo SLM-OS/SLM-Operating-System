@@ -163,22 +163,30 @@ make check-tools
 prints one line per tool:
 
 ```
-Checking required tools...
+Checking required tools (PLATFORM=QEMU_VIRT)...
   [OK] aarch64-none-elf-gcc
   [OK] cmake
   [OK] cargo
+  [OK] python3
+  [OK] gcc
   [OK] qemu-system-aarch64
+Checking optional tools...
   [OK] clang-tidy
+  [OK] systemd-run
   [OK] aarch64-none-elf-gdb
+All required tools found.
 ```
 
-Any `[MISSING]` line needs fixing first, except `aarch64-none-elf-gdb`, which
-is optional (debugging uses `gdb-multiarch`, step 2). `[OK]` only means the
-file is on PATH: on Ubuntu 24.04 `aarch64-none-elf-gdb` is found but fails to
-start for want of `libncursesw.so.5`. The target exits 0 even when a tool
-is missing (#1484), so read its output rather than its exit status. It checks the
-ARM64 tools only; `make check-tools PLATFORM=X86_64` checks
-`qemu-system-x86_64` instead of `qemu-system-aarch64`.
+A `[MISSING]` line is a required tool: the target then ends with
+`Missing required tool(s): ...`, naming each one, and exits 1 (#1484). A
+`[WARN]` line is an optional tool and does not change the exit status:
+`clang-tidy` (`make check-braces`), `systemd-run` (without it `make test` runs
+QEMU without its memory and CPU caps) and a debugger (`aarch64-none-elf-gdb`
+or `gdb-multiarch`, step 2). `[OK]` only means the file is on PATH: on Ubuntu
+24.04 `aarch64-none-elf-gdb` is found but fails to start for want of
+`libncursesw.so.5`. `make check-tools PLATFORM=X86_64` checks the x86-64 set
+instead: `qemu-system-x86_64` and `grub-mkrescue`, without the ARM toolchain.
+The list is in `scripts/check-tools.sh`; `make test` runs its self-test.
 
 Versions, for a bug report:
 

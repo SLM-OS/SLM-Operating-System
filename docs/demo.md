@@ -59,10 +59,17 @@ initialization.
 
 ## Running the Demo
 
+The demo scripts start components, kill tasks and run shell commands, which
+only the admin Lua library offers, so they run under `lua-admin`; under plain
+`lua` they stop at the first such call with `attempt to call a nil value`
+(#1483). `make check-lua-admin-usage` (in `make test`) keeps the scripts' usage
+lines, the help text and these docs in step with the bindings each script
+calls. The Hailo demo needs no admin binding and runs under `lua`.
+
 ### Linear walkthrough
 
 ```
-slmos> lua /mnt/files/demo.lua
+slmos> lua-admin /mnt/files/demo.lua
 ```
 
 Runs the industrial IoT scenario end to end. Each section includes brief
@@ -71,7 +78,7 @@ pauses (`sleep`) for readability on a serial console.
 ### Interactive menu (recommended for live demonstrations)
 
 ```
-slmos> lua /mnt/files/demo_menu.lua
+slmos> lua-admin /mnt/files/demo_menu.lua
 ```
 
 A menu of fourteen entries (keys 1-9, h, t, p, s, q; `scripts/demo_menu.lua`) — one per core feature plus an all-in-one
@@ -100,7 +107,7 @@ shell output) flowing through Lua.
 ### Multi-process reference demo
 
 ```
-slmos> lua /mnt/files/multiproc_demo.lua
+slmos> lua-admin /mnt/files/multiproc_demo.lua
 ```
 
 A separate scenario focused on multi-task concurrency — spawns the
@@ -193,7 +200,13 @@ further action.
 **Anomalous readings** (78, 95, 62) -- above the threshold. For each, the sensor
 monitor:
 - Logs an alert message (`ALERT: value=78`, etc.)
-- Publishes an alert to `/alerts/threshold` via `msg_router_publish`
+- Publishes an alert to `/alerts/thresh` via `msg_router_publish`; the
+  script subscribes to that topic and prints each alert as
+  `[alert-consumer] received: ALERT: value=78`, and its closing summary
+  counts them (`Alerts seen: 4`, the three anomalies plus the reading of 88
+  after the hot swap). The topic was `/alerts/threshold` until #1397: 17
+  bytes, over the router's 15-byte limit, so every alert was refused and the
+  summary read `Alerts seen: 0`.
 
 Each `msg_publish` call returns the number of subscribers that received the
 message (expected: 1). Between readings, `yield()` and `sleep(300)` give the
@@ -281,7 +294,7 @@ The script uses only components, message routing, hot-swap and the CPU
 MNIST model, which every platform has. No hardware run of it is recorded
 with a build and date; the last recorded Jetson attempt was on the kexec
 path that ADR 0018 removed (blocked then by #9, a property of that path).
-Run it with `/deploy-and-test <board> --cmd "lua /mnt/files/demo.lua"`.
+Run it with `/deploy-and-test <board> --cmd "lua-admin /mnt/files/demo.lua"`.
 
 ## Known Issues
 
@@ -306,7 +319,7 @@ lua: cannot open demo.lua
 The embedded demo is at `/mnt/files/demo.lua`, not a relative path. Use the full path:
 
 ```
-slmos> lua /mnt/files/demo.lua
+slmos> lua-admin /mnt/files/demo.lua
 ```
 
 If the file is missing, the LittleFS filesystem may not have mounted. Check boot output for `LittleFS mounted at /mnt/files`. A clean reboot should restore it (the demo is written at every boot by `demo_init()`).

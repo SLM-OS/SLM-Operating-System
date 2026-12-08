@@ -45,17 +45,17 @@ an empty `/components/` directory for the same reason.
 | `counter` | service | normal | Counts to 10 at 500 ms intervals, then exits |
 | `echo` | service | idle | Echoes a message sent with `component send <msg>` (shared mailbox) |
 | `listener` | service | idle | Prints every message on topic `events` |
-| `sensor_monitor` | service | idle | Reads integers on `/sensors/data`; above 50 it publishes an alert on `/alerts/threshold` (refused, see below) |
-| `digit_classifier` | application | normal | On each message on `/input/digits`, runs the MNIST model and publishes `class=<n>` on `/output/class` |
+| `sensor_monitor` | service | idle | Reads integers on `/sensors/data`; above 50 it publishes an alert on `/alerts/thresh` |
+| `digit_classifier` | application | idle | On each message on `/input/digits`, runs the MNIST model and publishes `class=<n>` on `/output/class` |
 | `slm-runner` | application | idle | Language-model service: prompts on `/slm/prompt`, tokens out on `/slm/token` ([`slm-component.md`](slm-component.md)) |
 
 The services that wait for messages exit after 30 s with none (60 s for
 `echo`).
 
-**Known defect (#1397):** `sensor_monitor`'s alert topic,
-`/alerts/threshold`, is 17 bytes, and the router refuses topic names longer
-than 15 bytes (next section), so its alerts are never delivered: the console
-shows `[msg] publish: topic name too long (max 15 bytes)` for each.
+`sensor_monitor`'s alert topic was `/alerts/threshold` until #1397: 17
+bytes, over the router's 15-byte limit (next section), so every alert was
+refused. It is `SENSOR_MONITOR_ALERT_TOPIC` in `component.h` now, and a
+`static_assert` in `component_runtime.c` keeps it within the limit.
 
 ### Lifecycle
 
@@ -163,13 +163,43 @@ Registered Components: 1
 the hot swap, are `lua-admin /mnt/files/demo.lua`
 ([`../getting-started.md`](../getting-started.md#the-demo)).
 
-**Known defect (#1491):** `digit_classifier` cannot be driven from the shell
-this way. It runs at `NORMAL` priority on CPU 0 and polls with `yield()`, so
-the shell (`IDLE`, also on CPU 0) gets no CPU time while it waits: commands
-typed after `component run digit_classifier` are read only when its 30 s
-timeout has expired and it has exited (`Exiting (0 inferences)`), and a
-`msg send /input/digits go` then runs no inference (the router may still
-report a subscriber, but the component has exited).
+`digit_classifier` is driven the same way. Continuing the session above,
+from the same boot:
+
+```
+slmos> uptime
+Uptime: 0:00:04
+slmos> component run digit_classifier
+[component] Model 'mnist' already loaded (idx 0) for digit_classifier
+Component 'digit_classifier' v1.0 started (idx=1, task=10)
+slmos> [digit_classifier] Started with model at slot 0
+uptime
+Uptime: 0:00:05
+slmos> msg send /input/digits go
+Message delivered to 1 subscriber(s)
+slmos> [digit_classifier] Predicted class: 5
+msg list
+Message Router (2 topics):
+  Topic 'events' (1 subscribers):
+    → component 'listener' (idx 0)
+  Topic '/input/digits' (1 subscribers):
+    → component 'digit_classifier' (idx 1)
+slmos> component list
+Registered Components: 2
+  Idx  Name                 Version   Type        State       Pri
+  ---  ----                 -------   ----        -----       ---
+    0  listener             1.0       service     running     idle
+    1  digit_classifier     1.0       application running     idle
+```
+
+The model runs on an all-zero input, so the class is always 5. Before #1491
+the shell went silent here: `digit_classifier` ran at `NORMAL` and polled with
+`yield()`, so a command typed after `component run` was read only after its
+30 s idle timeout, and a `msg send` then reached no running component. It
+now sleeps 10 ms between mailbox polls and runs at `IDLE`. The test
+`test_digit_classifier_leaves_cpu0_to_the_shell` (`kernel/tests/test_lua.c`)
+checks that a task at the shell's priority on CPU 0 keeps running while it
+waits, and the round trip above.
 
 ---
 
@@ -222,7 +252,7 @@ static void temp_alert_entry(void *arg)
             }
             start = hw_timeout_start();           /* restart the idle timeout */
         } else {
-            yield();
+            task_sleep_ms(10);                    /* idle: give CPU 0 away */
         }
     }
 
@@ -236,9 +266,12 @@ Points that matter:
 - **Ack every message** with `msg_router_ack()` once it is processed. Until
   then the slot stays full and publishers to this component wait (up to 5 s
   each).
-- **Yield when idle.** `yield()` in the empty branch lets the shell and the
-  other CPU-0 tasks run; a loop without it holds CPU 0 until the next timer
-  tick.
+- **Sleep when idle.** `task_sleep_ms()` in the empty branch gives CPU 0 to
+  the shell and every other task there, whatever their priority, until the
+  next poll. The router has no blocking receive, so a 10 ms poll is the
+  pattern (`digit_classifier`, `slm-runner`). A `yield()` there only lets
+  tasks of the same or higher priority run (see Priority below), and a loop
+  with neither holds CPU 0 until the next timer tick.
 - **Time with the hardware counter.** `hw_timeout_start()` and
   `hw_timeout_expired(start, seconds)` read the architectural counter
   (`timer_get_count()`), which runs whatever the interrupt state. The
@@ -280,9 +313,14 @@ Priority: `IDLE` is the shell's own priority, so the component and the shell
 take turns on CPU 0. A higher priority runs before the shell whenever it is
 ready, so a component at `NORMAL` or above makes the shell unresponsive until
 it blocks (sleeps, waits) or exits. `yield()` does not help: the scheduler picks
-the higher-priority task again, which is how `digit_classifier` starves the
-shell (#1491). A component that polls for messages runs at `IDLE`, as
-`temp_alert` above, `listener` and `slm-runner` do.
+the higher-priority task again. That is how `digit_classifier` starved the
+shell until #1491: it ran at `NORMAL` and polled with `yield()`, so commands
+typed after `component run digit_classifier` were read only after its 30 s
+idle timeout. A component that waits for messages runs at `IDLE`, as
+`temp_alert` above, `listener`, `digit_classifier` and `slm-runner` do. A
+publisher above `IDLE` has one more trap: `msg_router_publish` waits for each
+subscriber's ack with `yield()`, so a lower-priority subscriber on CPU 0 does
+not run during that wait and the publish times out after 5 s.
 
 ### 3. Inference, if the component needs a model
 

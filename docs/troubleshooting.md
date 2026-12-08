@@ -20,7 +20,8 @@ The toolchains are not on PATH in this shell. Shells that load no profile
 (scripts, IDE tasks, agent shell tools) do not read `~/.bashrc`; put the PATH
 line in `~/.profile` as well and run make through a login shell,
 `bash -lc 'make test'` ([`setup.md`](setup.md#5-path-for-every-kind-of-shell)).
-`make check-tools` exits 0 even with tools missing (#1484), so read its lines.
+`make check-tools` exits 1 and ends with `Missing required tool(s): ...`
+naming each one; `[WARN]` lines are optional tools and do not fail it.
 
 ### x86-64: `#error "GSP_FW_*_PATH defines must be supplied by the build system"`
 
@@ -151,11 +152,13 @@ A call through a null or corrupted function pointer, or a corrupted saved
 context. Map other addresses in the dump to source lines with
 `aarch64-none-elf-addr2line -e build/kernel/slmos.elf <address>`.
 
-### `lua /mnt/files/demo.lua` stops with `attempt to call a nil value (field 'component_run')`
+### `lua /mnt/files/demo.lua` stops with `attempt to call a nil value (field 'component_run')` <!-- lua-admin-usage: ok -->
 
 The demo starts components, which is an admin binding: run it with
-`lua-admin /mnt/files/demo.lua` (#1483). The `topic name too long (max 15 bytes)` lines
-it prints, and `Alerts seen: 0`, are a known defect (#1397).
+`lua-admin /mnt/files/demo.lua`, as its usage line, `help lua` and
+[`demo.md`](demo.md) say (#1483). A build older than #1397 also prints
+`topic name too long (max 15 bytes)` for each alert and ends with
+`Alerts seen: 0`; the alert topic is `/alerts/thresh` now.
 
 ### `[msg] publish: topic name too long (max 15 bytes)`
 
