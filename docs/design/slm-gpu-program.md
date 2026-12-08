@@ -118,8 +118,9 @@ output within 4 FP16 ULP of an exact reference where `slm_gqa_w8` is.
 Selection depends on rows only, because a prebuilt program cannot change
 kernels with the KV length and the pair is faster at every length measured.
 
-Native harness (`scripts/cuda/harness/gqa_bench.cu`, 25W, GPU 918 MHz,
-L2 scrubbed before each launch), median us per layer:
+Engineering history (#1167, 2026-11-08). Native harness under JetPack
+(`scripts/cuda/harness/gqa_bench.cu`, 25W, GPU 918 MHz, L2 scrubbed before
+each launch), median µs per layer:
 
 | KV length | Decode `w8` | Decode `_hmma_dec` | Prefill 64 rows `w8` | Prefill `_hmma_pf` |
 |---|---|---|---|---|
@@ -201,6 +202,8 @@ kernels at p1, SLM-OS's CPU path printed the same 64 tokens as the program.
   below 0.2. On a boot without a program backend (QEMU) the GPU arm reports
   no backend; on the Jetson it runs in the UEFI test suite boot.
 
+Engineering history, the same 2026-11-07 build (before #1167) unless noted:
+
 - `slm gpu opcheck 0`: every kernel at 1, 2, 9, 63 and 64 rows on the real
   model's tensors against an exact FP64 dot product over dequantized
   weights. 0 failed; the largest absolute error is 0.007 (the FFN down
@@ -219,7 +222,7 @@ kernels at p1, SLM-OS's CPU path printed the same 64 tokens as the program.
   leave the shell working. On that build (before #1171) the other consumers on
   the channel then timed out too until a reboot; since #1171 the channel is
   recovered in place (next section).
-- `nvgpu cold race 2000` during p1 gave 4000 correct results with no errors
+- (2026-11-07, before #1167) `nvgpu cold race 2000` during p1 gave 4000 correct results with no errors
   and unchanged text. Decode dropped to 48.92 tok/s; the slowest consumer
   pair took 87.6 ms (it waited out the prefill).
 
@@ -240,7 +243,8 @@ Raw logs for what follows are in `~/slmos-ref/derivatives/475-followups/1171/` (
 
 ## Kernels under JetPack (C3K)
 
-Native CUDA 12.6 harness (`scripts/cuda/harness/`), MAXN_SUPER, 1020 MHz,
+Engineering history (#475, 2026-11-07, before #1167). Native CUDA 12.6
+harness (`scripts/cuda/harness/`), MAXN_SUPER, 1020 MHz,
 479 ops in one CUDA graph, real weights, random 63-token prompt. These
 figures are for the kernels built by CUDA 12.6 on JetPack, not for the CUDA
 12.0 SASS that SLM-OS embeds; the shipped kernels are checked on SLM-OS by
@@ -277,6 +281,8 @@ How each step was found:
 
 ### Tensor-core utilization
 
+Engineering history (#475, 2026-11-07, before #1167):
+
 - `ncu` counter `sm__pipe_tensor_cycles_active`, percent of peak elapsed:
   decode matmuls 2 to 10 percent, prefill 13 to 23 percent. llama.cpp under
   the same tool: decode 0.2 to 0.9 percent, prefill 1.1 to 14.6 percent.
@@ -291,7 +297,7 @@ How each step was found:
 
 ## Greedy text against llama.cpp
 
-Greedy text against llama.cpp CUDA (`run-teacher.sh`, p1 to p3, 256 tokens, llama.cpp's tokens fed back):
+Engineering history (#475, 2026-11-07, before #1167). Greedy text against llama.cpp CUDA (`run-teacher.sh`, p1 to p3, 256 tokens, llama.cpp's tokens fed back); the current agreement figures are in [`../results.md`](../results.md#output-agreement-with-llamacpp):
 
 | Matmul input | Top-1 agreement | Largest llama.cpp gap where we differ | First free-run divergence |
 |---|---|---|---|
@@ -352,7 +358,7 @@ Every disagreement is a near tie. The FP16 divergences are the ones seen on SLM-
 - A GPU program pins its model: `slm unload` returns BUSY while one is mapped.
 - A deferred close keeps the model too (#1159). When another holder keeps the program lock past a close's 9 s wait (a step timeout's dump, which is 5 s plus about 270 UART lines, or an operator-library VM writer), `slm_prog_close` marks the session and returns; the holder's unlock removes its PTEs later. The program's Drop has already dropped the registry pin by then, so the pin alone would let `slm unload` free owned weight pages (a VFS copy or `slm xload`) that the GPU VM still maps. Each session records its weights range, and `slm_prog_weights_mapped` (`slm_prog.h`, no lock) reports 1 for any session that maps the range until `session_free` has removed its PTEs and invalidated the TLB (a release store of `open`). The registry's `unload_slm` asks it under the registry lock after the pin check; no new mapping can start then, because a program maps weights only while it holds a pin and pins are taken under that lock. Boot models (`/boot/models`) are borrowed and never freed, but unload refuses for them in the same way. Tests: `test_deferred_close_keeps_weights_mapped` and `test_e2e_unload_waits_for_a_deferred_close` (`kernel/tests/test_slm_prog.c`), `unload_refused_until_a_deferred_close_finishes` (`runtime/src/slm/gpu_program.rs`).
 - At build, each tensor's dims, type and byte length are checked against the plan; a mismatch keeps the session on the CPU and says why.
-- The q8_1 activation emulation (ADR 0004) is compiled into the matmul kernels only with `-DSLM_MM_XQ_EMULATE` (harness use). Having it in the production kernels cost about 0.7 ms per decode step (47.8 instead of 49.4 tok/s).
+- The q8_1 activation emulation (ADR 0004) is compiled into the matmul kernels only with `-DSLM_MM_XQ_EMULATE` (harness use). Having it in the production kernels cost about 0.7 ms per decode step (47.8 instead of 49.4 tok/s on the 2026-11-07 build).
 - `slm gpu golden` exists only in a build with `SLM_GPU_GOLDEN=ON`.
 
 *Last updated: 7 December 2026*

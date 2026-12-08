@@ -22,7 +22,8 @@ comments) is [`../archive/plans/slm-integration-plan.md`](../archive/plans/slm-i
 program is built and measured for: 28 layers, hidden 1536, GQA with 12 query
 and 2 KV heads, head dim 128, SwiGLU (intermediate 8960), RMSNorm, RoPE
 (theta 1,000,000), untied output head, vocabulary 151,936, 1065 MB of weights
-(`slm load` prints these; one GGUF file, sha256 in the D1 manifests).
+(one GGUF file, sha256 in the D1 manifests; `slm load` prints the block count,
+hidden size, heads, head dim, vocabulary, context and size).
 
 It was chosen because it fits the Jetson's 8 GB with room for KV cache and a
 second model, its architecture is the plain LLaMA family (every operator has
@@ -144,8 +145,9 @@ Pool and heap sizes per platform come from `kernel/include/config.h`
   stay packed and are dequantised inside the matmul (CPU) or the kernel (GPU).
   The GPU program maps the same bytes into the GPU's address space on 64 KB
   pages without a copy.
-- **Model size limits.** The 1 GB weight-pool cap is the PMM buddy allocator's
-  largest block (#578); a multi-block allocator is #550. On the Jetson the
+- **Model size limits.** A weight pool holds at most 512 blocks of 2 MB, 1 GB
+  (`MAX_BLOCKS_PER_POOL`, `runtime/src/mm/model_mem.rs`; the PMM's largest
+  buddy block is 2 GB); a multi-block allocator is #550. On the Jetson the
   boot-model path sidesteps the pool. On the Pi 5, Qwen2.5-1.5B's 1065 MB does
   not fit the 512 MB pool, the Pi has no firmware model delivery, and network
   upload stalls ([#1425](https://github.com/SLM-OS/SLM-Operating-System/issues/1425)).

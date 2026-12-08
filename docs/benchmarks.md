@@ -243,9 +243,9 @@ measured on the Pi 5 or on x86-64 hardware.
 ## ONNX Model Inference (MNIST)
 
 Figures: [`results.md`, "Other models, the CPU path and the Pi 5"](results.md#other-models-the-cpu-path-and-the-pi-5)
-(MNIST row). The built-in MNIST classifier: 26 KB ONNX file, 5,998
-parameters, 12 operator nodes (Conv2D, MaxPool, Gemm, Relu, Reshape, Add,
-Softmax), loaded with `rust_model_load_builtin_mnist()`. `model bench mnist 200`
+(MNIST row). The built-in MNIST classifier: 26 KB ONNX file, about 6,000
+parameters, 12 operator nodes (2 Conv, 2 MaxPool, 1 MatMul, 2 Relu, 2 Reshape,
+3 Add), loaded with `rust_model_load_builtin_mnist()`. `model bench mnist 200`
 times 200 inferences on the single-threaded CPU engine. ONNX Runtime ran the
 same model with one thread and with its default thread count
 (`ort-mnist.txt` in the Linux manifests).
@@ -335,7 +335,7 @@ the two cores' absolute Conv times are not comparable from those captures.
 
 ### Model memory utilisation
 
-The MNIST model's 23,982 bytes of weights take one 2 MB weight-pool block, and
+The MNIST model's weights (about 24 KB) take one 2 MB weight-pool block, and
 its workspace one 2 MB block. The 2 MB granularity wastes most of a block on
 small models; a sub-block allocator would improve density for many small
 models.
@@ -434,7 +434,7 @@ slm.sched_set_policy("ai_xgb")
 ```
 
 The cascade was trained on a 6-core action space; on the 4-core Pi 5
-`sched_xgb_assign_cpu` clamps the core by modulo with a one-time WARN. In D1,
+`ai_xgb_assign_cpu` clamps the core by modulo with a one-time WARN. In D1,
 `bench sched-policy` reported no XGBoost cascade staged on the measured
 image, so what `ai_xgb` executed there was not established (`results.md`).
 
@@ -482,9 +482,7 @@ bench xgb-equiv-evict 0:/slmstore/test_vectors_xgb_evict.bin 0:/slmstore/expecte
 
 Engineering history: pi-5-2, 2026-05-17, 1000 of 1000 vectors matched at
 about 1.41 ms per inference (a 200-tree walk in software plus a blob re-parse
-on every FFI call; latency work is
-[#108](https://github.com/SLM-OS/SLM-Operating-System/issues/108)). Not
-re-checked on the current image.
+on every FFI call). Not re-checked on the current image.
 
 ### Eviction quality
 
@@ -515,8 +513,9 @@ with batching on in the 2026-12-04 capture, none in the others. Throughput
 stays at the single-thread engine rate whatever N is; extra workers add
 latency, not throughput. Not re-measured in D1. The reasons are structural:
 
-1. The submitter that reserves the only slot of an empty queue sees
-   `pending_count == 1` and takes the solo fallback, dispatching through the
+1. The submitter that reserves the only slot of an empty queue is the only
+   pending request, so it takes the solo fallback (`release_slot_as_solo`,
+   `runtime/src/sched/inference.rs`), dispatching through the
    singleton path at once (otherwise an isolated request would wait the full
    timeout).
 2. Workers serialise on `ENGINE_LOCK`, which protects `run_inference`. The

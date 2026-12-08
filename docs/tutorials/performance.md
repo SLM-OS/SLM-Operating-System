@@ -151,7 +151,7 @@ Sizes per platform, from `kernel/include/config.h`:
 - The stack is 256 KB because a 64 KB stack overflowed in the SLM forward path
   (PR #643; `kernel/CLAUDE.md`, "Task Stack Sizing"). Do not shrink it without
   auditing that path.
-- `mem` shows the buddy allocator's free blocks per order (4 KB to 1 GB) and
+- `mem` shows the buddy allocator's free blocks per order (4 KB to 2 GB) and
   its allocation and merge counts.
 
 ---

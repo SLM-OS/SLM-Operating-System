@@ -94,8 +94,10 @@ llama.cpp CUDA on the same board, are in
   be replaced. They are proprietary and not kept in this repository:
   `scripts/tools/fetch-ga10b-firmware.sh` copies them from a Jetson running
   L4T to the build host, and the build embeds them in the image
-  (`kernel/arch/arm64/nvidia_ga10b_firmware.S`). Without them the build warns
-  and the GPU bring-up stops at the ACR step.
+  (`kernel/arch/arm64/nvidia_ga10b_firmware.S`). An image built without them
+  stops the GPU bring-up at step 5 (netlist not embedded) and runs every
+  consumer on the CPU; the build warns only when a firmware directory is given
+  but incomplete.
 - **The CUDA compiler.** GPU kernels are CUDA C sources compiled ahead of time
   with `nvcc` on the build host (see "Where the GPU kernels come from").
   Nothing of CUDA runs on the board.
