@@ -63,9 +63,17 @@ Pi boot 1 is kept: its output is complete).
 | S2 #1216 #139 #1210 #1122 | building | - | - | - | #1505 (P1) |
 | S3 #1241 #1147 | building r2 | 1 | 1/2 (a P, b P) | 1241: test the snapshot retry with a non-wait_lock mover, correct the locking comment, forced ran==0, rate unit; 1147: msg_send waiter test, slm.task_kill, other force-terminators, assigned_cpu of a running task; defects 1-10 | #1500 |
 | S4 #1262 | waiting (T11) | - | - | - | - |
-| S5 L6 unsafe rows | building r2 | 1 | 6/5 (1440 F, 1450 F, table F, 1448 P, z P) | 1440 proof or verdict; 1448 self-trigger, set_policy path, generation; table + 1450 verdict in package; ledger row; D1-D8 | #1497, #1498 |
+| S5 L6 unsafe rows | critic r2 running (head 657bfcf3) | 2 | r1: 6/5 | - | #1497, #1498, #1507 |
 | S6 #1233 #1260 #1184 | building r2 | 1 | 2/2 (a P, b P) | 1233: benchmark-only repro, steal evidence for bench, 7 unfenced tests, assert table; 1260: benchmark run, >=120 suites or stated odds, wider watchdog, nudge mutation; manifest/dirty fixes | - |
 | Integration | - | - | - | - | - |
+
+## Pause (2026-12-08 ~18:55Z)
+
+Paused at the user's request at a clean point: no labctl call in flight, both boards released, builders told to finish their current step, push, write STATE.md in their round dir and stop. In flight at the pause: S5 critic round 2 (read-only). Waiting to resume: S0, S1, S2 round 1 (not delivered); S3 and S6 round 2 (building); S4 not started (waits on S0 and S1).
+
+Boards at the pause:
+- pi-5-1: off; power-on boots S5 r2 production (657bfcf3); `kernel_2712.img.prev` is the original.
+- jetson-nano-2: on at `slmos>` on the benchmark fbbd0ebf production image, which power-on boots; `SLMOS.efi.prev` is S5 r2 production; original `SLMOS.efi` (e6394711) on the host in the main checkout's build/kernel; BootOrder unchanged.
 
 ## Critic rounds
 
@@ -123,6 +131,10 @@ Method: production image of the component head; `bench context` (1000 timed swit
 | S5 (61ccf4ec) | jetson-nano-2 | 161.17 ns | 159.83 ns | +0.83 % | 1.74 | no |
 | S3 (194ab2df) | pi-5-1 | 237.67 ns (237,238,238,238,238,237) | 237.17 ns | +0.21 % | 0.96 | no |
 | S3 (194ab2df) | jetson-nano-2 | 160.17 ns (161,159,160,161,160,160) | 159.83 ns | +0.21 % | 0.53 | no |
+| S5 r2 (657bfcf3) | pi-5-1 | 237.67 ns (238,238,238,238,237,237) | 237.17 ns | +0.21 % | 0.96 | no |
+| S5 r2 (657bfcf3) | jetson-nano-2 | 161.33 ns (163,160,161,162,161,161) | 159.83 ns | +0.94 % | 2.18 | no |
+
+S5 r2 heap lock section (IRQs masked, new `mem` counter), jetson-nano-2 production, Qwen 1.5B: alloc max 768 ns throughout; free max 608 ns over 1,259,442 ops before any unload, 483,424 ns after one unload and reload. `slm unload` takes ~57 s on the benchmark image too (#1180, commented).
 
 ## Integration
 
