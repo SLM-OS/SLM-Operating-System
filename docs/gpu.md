@@ -242,7 +242,9 @@ the drain for the v7 dispatcher and for every drain in the GPU program
 `g_gpu_dispatch_lock`, because there is one channel. The GPU program holds it
 only to submit and waits for completion with the lock released and IRQs on;
 other dispatchers wait, and the scheduler's try-locked path takes its CPU
-fallback; the wait is bounded by the step's 5 s timeout and recovery.
+fallback. The waiter spins with its caller's IRQ state restored (IRQs on
+for a task caller), and the wait is bounded by the program's deadline; a
+program past it sends the waiter to its CPU fallback at once.
 Nothing may print to the UART under that lock (`make test` checks it
 statically and, with `LOCKDEP=ON`, at run time; `docs/testing.md`).
 

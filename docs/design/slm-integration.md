@@ -4,7 +4,8 @@ How SLM-OS runs GGUF language models: the runtime stack, where memory comes
 from, the shell surface, the three forward paths, numerics against llama.cpp,
 and telemetry. Status per platform is in
 [`../fact-sheets/slm-integration.md`](../fact-sheets/slm-integration.md);
-measured figures are in [`../results.md`](../results.md); the GPU program has
+measured figures are in [`../results.md`](../results.md) (from D1, the
+2026-12-06/07 benchmark campaign); the GPU program has
 its own design page, [`slm-gpu-program.md`](slm-gpu-program.md).
 
 This page replaces the May 2026 design spec, whose GPU paths, tier budgets and
