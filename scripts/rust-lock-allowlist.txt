@@ -11,6 +11,8 @@ runtime/src/sync.rs | RtLock::lock_irqsave | the RtLock implementation: spins wi
 runtime/src/sync.rs | RtLock::lock_yielding_counted | the RtLock implementation: brief spin between yields and 1 ms sleeps, IRQs on, task context only; spins without yielding if called with IRQs masked (RTLOCK line, lockdep reports)
 runtime/src/sync.rs | lockdep::note | lockdep's once-per-class `reported` flag (swap(true)); a one-shot latch, never waited on
 runtime/src/sync.rs | RtLock::warn_masked | once-per-lock `warned_masked` latch for the RTLOCK line (swap(true)); never waited on
+runtime/src/sync.rs | test_hold::Handoff::holder_release | boot-test hook handshake (boot_test_hooks feature only): one compare_exchange(HELD, FREE) decides whether the holder or the rescue clears a test-held lock; never retried or waited on
+runtime/src/sync.rs | test_hold::Handoff::rescue | boot-test hook handshake (boot_test_hooks feature only): one compare_exchange(HELD, RESCUED), the rescue side of holder_release; never retried or waited on
 
 # Not locks: one-shot flags and bounded waits.
 runtime/src/lib.rs | rust_panic | panic latch: a second panicker parks forever by design (panic = abort); nothing is protected or released

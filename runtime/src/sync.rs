@@ -246,7 +246,9 @@ impl RtLock {
     ///
     /// # Safety
     /// The caller must know the holder will not touch the protected data
-    /// again and will not release the lock itself (it forgets its guard).
+    /// again and will not release the lock itself; [`test_hold::Handoff`]
+    /// decides which of the two releases.
+    #[cfg(feature = "boot_test_hooks")]
     pub unsafe fn force_unlock_for_test(&self) {
         self.locked.store(false, Ordering::Release);
     }
@@ -279,17 +281,64 @@ pub(crate) fn task_sleep_1ms() {
     irq::sleep_1ms();
 }
 
+#[cfg(feature = "boot_test_hooks")]
 impl RtGuard<'_> {
     /// Give up the guard without touching the lock word, restoring the
     /// IRQ state `lock_irqsave` saved. Kernel-test hooks only: for a
     /// holder whose lock a test rescue already released (see
     /// [`RtLock::force_unlock_for_test`]).
-    #[allow(dead_code)]
     pub fn forget_lock_for_test(self) {
         let flags = self.irq_flags;
         core::mem::forget(self);
         if let Some(flags) = flags {
             irq::restore(flags);
+        }
+    }
+}
+
+/// Kernel-test hold/rescue handshake (boot-test builds only, #1365 S5).
+///
+/// A reproduction holds a lock in a task that may never run again (that
+/// is the hang it shows); after a timeout another CPU frees the lock so
+/// the suite can report the failure. Exactly one of the two may clear
+/// the lock word: if both did, the second clear could release the lock
+/// under a new holder. The holder marks `HELD` after taking the lock;
+/// the holder's release and the rescue each move `HELD` away with one
+/// compare-exchange, and only the side whose exchange succeeds clears
+/// the lock word. AcqRel on the exchange orders the holder's critical
+/// section before a rescuer's clear, and the rescue before the holder's
+/// check.
+#[cfg(feature = "boot_test_hooks")]
+pub mod test_hold {
+    use core::sync::atomic::{AtomicU8, Ordering};
+
+    const FREE: u8 = 0;
+    const HELD: u8 = 1;
+    const RESCUED: u8 = 2;
+
+    pub struct Handoff(AtomicU8);
+
+    impl Handoff {
+        pub const fn new() -> Self {
+            Handoff(AtomicU8::new(FREE))
+        }
+        /// The holder has the lock (call right after taking it).
+        pub fn held(&self) {
+            self.0.store(HELD, Ordering::Release);
+        }
+        /// The holder is done: true if it still owns the lock word and
+        /// must release it, false if a rescue already did.
+        pub fn holder_release(&self) -> bool {
+            self.0
+                .compare_exchange(HELD, FREE, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        }
+        /// The rescuer: true if it now owns the lock word and must clear
+        /// it, false if the holder released it first (nothing to do).
+        pub fn rescue(&self) -> bool {
+            self.0
+                .compare_exchange(HELD, RESCUED, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
         }
     }
 }

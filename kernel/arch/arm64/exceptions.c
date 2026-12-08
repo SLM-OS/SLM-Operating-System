@@ -448,6 +448,17 @@ void el1_fiq_handler(struct trap_frame *tf)
 #endif
 
 #if defined(PI5_FIQ_TIMER)
+    /* #1440 evidence: count timer PPIs (26 CNTHP, the EL2/VHE tick; 30
+     * CNTP) that arrive here as FIQ, per CPU. `test_s5_irqsave_section_blocks_tick`
+     * prints them next to sched_diag[].tick. */
+    if (irq_num == 26 || irq_num == 30) {
+        uint64_t fiq_mpidr;
+        __asm__ volatile("mrs %0, mpidr_el1" : "=r"(fiq_mpidr));
+        int fiq_cpu = cpu_logical_id(fiq_mpidr);
+        if (fiq_cpu >= 0 && fiq_cpu < (int)MAX_CPUS) {
+            sched_diag[fiq_cpu].fiq_tick++;
+        }
+    }
     if (irq_num == 30) {
         *aeoir = irq;
         timer_handler();

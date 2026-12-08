@@ -279,6 +279,15 @@ extern size_t rust_heap_used_bytes(void);
 extern size_t rust_heap_free_bytes(void);
 
 /*
+ * Longest Rust heap lock section since boot (or the last reset), in ns.
+ * Every heap operation holds the lock with IRQs masked (#1435), so this
+ * is the heap's IRQs-off cost. kind 0 = alloc, 1 = dealloc, 2 = number
+ * of heap operations counted (not ns). reset != 0 clears all three after
+ * the read. Printed by `mem`; 0 before rust_heap_init.
+ */
+extern uint64_t rust_heap_section_max_ns(uint32_t kind, uint32_t reset);
+
+/*
  * Initialize Rust runtime.
  * Called by C kernel during boot.
  * Returns: 42 on success (magic number for verification)

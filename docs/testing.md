@@ -597,6 +597,22 @@ violation per check on test-only classes; `test_suite_lockdep_final`
 from a class outside the seeded tests. Design and checks:
 `docs/lockdep.md`.
 
+### Boot-Test Hooks (Lock Holds and Rescues)
+
+Some regression tests reproduce a hang: a task holds a lock and then
+cannot run, and after a timeout the harness frees the stuck waiter so
+the suite can report the failure (`kernel/tests/test_s5_l6.c`, epic
+#1365 S5). The hooks that hold and force-release locks for them (the
+Rust heap and inference-engine locks, `lua_msg_subs_lock`, the
+`ai_hailo` fake-device and counter hooks) exist only in boot-test
+builds: C code under `ENABLE_BOOT_TESTS`, Rust code under the runtime's
+`boot_test_hooks` cargo feature, which `runtime-kernel-test` turns on
+for every test kernel and `make runtime` (production) leaves off. Every
+image compiles the test sources, so a test that needs a hook sits under
+`#if defined(ENABLE_BOOT_TESTS)`. The holder's release and the rescue
+go through one compare-exchange (`sync::test_hold::Handoff`), so only
+one of them clears the lock word.
+
 ### LOCKDEP: No UART Output Under the GPU Dispatch Lock (#1365 L4)
 
 `g_gpu_dispatch_lock` (`kernel/src/slm_ffi.c`) is held with IRQs masked

@@ -32,6 +32,12 @@ ai_eviction_models = ["ai_eviction"]
 # `make test` kernels, off in production images (`LOCKDEP=ON|OFF`).
 # Host tests (`make runtime-test`) always build the checks.
 lockdep = []
+# Kernel-test hooks reached from `kernel/tests/` (#1365 S5): lock holds and
+# force-unlock rescues for the heap and inference-engine locks. On in the
+# boot-test kernels only (`make test`, `kernel-test`, through
+# `runtime-kernel-test`), never in production images; the C hooks they
+# pair with are under ENABLE_BOOT_TESTS.
+boot_test_hooks = []
 
 [lints.rust]
 warnings = "deny"

@@ -146,7 +146,7 @@ Hardware control & diagnostics:       # mix of always-available + platform-gated
 | Command | Description |
 |---------|-------------|
 | `help [cmd]` | List commands, or show detailed help for a specific command |
-| `mem` | Show PMM statistics (total pages, free, allocated) |
+| `mem [heapmax-reset]` | Show PMM statistics (total pages, free, allocated) and the Rust heap: used, free, and the longest heap lock section (IRQs masked, #1435) for alloc and free; `heapmax-reset` clears that maximum after printing |
 | `tasks` | List all tasks with ID, state, CPU affinity, priority, and name |
 | `cpu` | Show per-core status (online state, current task) |
 | `cpu ndiv <9-135>` | Jetson only, diagnostic (#1204). Writes the same NDIV to every core's CPU clock request register (MHz = 12.8 x NDIV: 105 = 1344, the clock the removed kexec path pinned; 135 = 1728, where UEFI-direct boots run). Values outside 9..135 are refused and nothing is written. Prints each core's NDIV before and after. Not persistent: the next boot's `tegra234_cpufreq_sync_to_boot_cpu` sets the clocks again. |

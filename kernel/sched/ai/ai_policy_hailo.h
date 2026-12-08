@@ -90,13 +90,26 @@ int  ai_policy_hailo_set_model_from_raw(inference_model_handle_t handle,
  */
 inference_model_handle_t ai_policy_hailo_get_model_handle(void);
 
-/* Kernel-test hook (#1448): replace the cached "hailo-8" device; returns
- * the previous one. Tests only. */
+#if defined(ENABLE_BOOT_TESTS)
+/* Kernel-test hooks (#1448), boot-test builds only. */
+
+/* Replace the "hailo-8" device, now and in every later ai_hailo_init
+ * (NULL ends the override); returns the previous cached device. */
 struct inference_device;
 struct inference_device *ai_policy_hailo_set_device_for_test(struct inference_device *dev);
 
-/* Kernel-test hook (#1448): whether the policy's decision worker task
- * exists (init starts it, shutdown asks it to exit). Tests only. */
+/* Whether the policy's decision worker task exists (init starts it,
+ * shutdown asks it to exit). */
 bool ai_policy_hailo_worker_alive_for_test(void);
+
+struct ai_policy_hailo_test_counters {
+    uint32_t posts;         /* requests posted by assign_cpu (other tasks) */
+    uint32_t self_skips;    /* worker placements that posted nothing */
+    uint32_t stale_drops;   /* device results of an earlier generation */
+    uint32_t gen;           /* current activation generation */
+    bool     have_action;   /* a cached decision of this generation */
+};
+void ai_policy_hailo_counters_for_test(struct ai_policy_hailo_test_counters *out);
+#endif
 
 #endif /* AI_POLICY_HAILO_H */

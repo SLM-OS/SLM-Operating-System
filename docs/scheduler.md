@@ -866,9 +866,27 @@ started by the policy's `init` and asked to exit by its `shutdown`,
 polls the request every 2 ms, runs the device in task context with IRQs
 on, and caches the action. A decision is therefore made from the state
 of an earlier `assign_cpu` call, and the policy's recorded decision
-latency no longer includes the device round trip. Kernel test:
-`test_s5_ai_hailo_assign_cpu_never_runs_device` (`AI_SCHED=ON`), with a
-fake device that records the context of every `run()`.
+latency no longer includes the device round trip.
+
+Only other tasks' placements post requests: the worker's own wake from
+its 2 ms sleep goes through `assign_cpu` like any unpinned task, and
+`ai_hailo_assign_cpu` places it with the heuristic without posting, so
+the device runs at most once per other task's placement and never on an
+idle system (the worker still wakes every 2 ms to look). Each `init`
+starts a new generation and clears the request and the cached decision;
+a device run that was in flight across a `shutdown`/`init` (a re-select
+through `sched_set_policy`) has its result dropped, so no decision from
+an earlier activation is served. `sched_set_policy` runs `init` with
+IRQs masked; `task_create` and `scheduler_add_task` there take only
+IRQ-saving locks.
+
+Kernel tests (`AI_SCHED=ON`), with a fake device that records the
+context of every `run()`: `test_s5_ai_hailo_assign_cpu_never_runs_device`
+(`assign_cpu` called with IRQs masked never runs the device) and
+`test_s5_ai_hailo_set_policy_bounded_runs` (through `sched_set_policy`:
+no device run in a window with no other task's request while the worker
+keeps waking, runs on external placements, the stale result dropped
+across a re-select, the worker gone after switching away).
 
 #### `ai_xgb` cascade policy (#855)
 

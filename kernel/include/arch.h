@@ -42,14 +42,25 @@ static inline int arch_irqs_enabled(void)
 
 #else /* ARM64 */
 
+/* On a PI5_FIQ_TIMER build the tick may arrive as FIQ, so "interrupts
+ * off" masks I and F and "on" unmasks both (#1440, as irq_save and
+ * sched_irq_save do). Other builds: I only. */
 static inline void arch_irq_enable(void)
 {
+#if defined(PI5_FIQ_TIMER)
+    __asm__ volatile("msr daifclr, #3" ::: "memory");
+#else
     __asm__ volatile("msr daifclr, #2" ::: "memory");
+#endif
 }
 
 static inline void arch_irq_disable(void)
 {
+#if defined(PI5_FIQ_TIMER)
+    __asm__ volatile("msr daifset, #3" ::: "memory");
+#else
     __asm__ volatile("msr daifset, #2" ::: "memory");
+#endif
 }
 
 static inline int arch_irqs_enabled(void)

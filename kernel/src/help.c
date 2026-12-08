@@ -429,11 +429,15 @@ static const struct help_entry help_entries[] = {
         "\n"
         "Usage:\n"
         "  mem\n"
+        "  mem heapmax-reset\n"
         "\n"
         "Displays physical memory manager (PMM) statistics:\n"
         "  - Total and free pages\n"
         "  - Memory in KB/MB\n"
         "  - Buddy allocator state\n"
+        "and the Rust heap: total, used, free, and the longest heap\n"
+        "lock section (IRQs masked) for alloc and free since boot;\n"
+        "heapmax-reset prints, then clears that maximum.\n"
     ),
 
 #if defined(NET_SSHD)

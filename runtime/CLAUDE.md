@@ -364,7 +364,13 @@ every lock it takes:
   `lib.rs`, class `rust::heap`), so an allocation there can no longer
   hang on a preempted holder, but a large free still lengthens the
   IRQs-off window; `sched::xgb` retires cascades so `predict` (IRQ
-  context) never frees one (#1436).
+  context) never frees one (#1436). The heap records its longest lock
+  section per alloc and free (`rust_heap_section_max_ns`; the `mem`
+  shell command prints it, `mem heapmax-reset` clears it).
+- Test-only lock hooks (holds, force-unlock rescues) go under the
+  `boot_test_hooks` cargo feature (boot-test kernels only), never in
+  production images; a rescue and the holder's release decide who
+  clears the lock word through `sync::test_hold::Handoff`.
 - The kernel UART lock is a real IRQ-saving cross-CPU spinlock on
   every platform. A Rust guard that calls `uart_puts`/`uart_printf`
   while held therefore nests `<rust lock>` → `uart_lock`; that is safe

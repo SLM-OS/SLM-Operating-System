@@ -2363,7 +2363,8 @@ static void test_task_slot_reuse_under_switch(void)
  *     kexec boot, QEMU; about 25,000 wake-ups of pdm_a and pdm_b) no
  *     unpinned wake-up landed on CPU 0. The flag check has never run on
  *     CPU 0.
- *   - In a PI5_FIQ_TIMER build (default off) the tick is an FIQ; irq_save()
+ *   - A PI5_FIQ_TIMER build (default off) is meant to take the tick as an
+ *     FIQ (on the shipped firmware it is still an IRQ, #1440); irq_save()
  *     masks it too since #1440, so the pair read is atomic there as well.
  *   - With fewer than 4 CPUs the test returns a pass without running (not
  *     an IGNORE), so a pass on such a machine says nothing.

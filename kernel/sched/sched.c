@@ -729,9 +729,10 @@ static void idle_task_func(void *arg)
          * idle. Secondary CPUs use WFE and rely on cooperative
          * cross-CPU dispatch (SEV).
          *
-         * With PI5_FIQ_TIMER: also clear DAIF.F. On this GICv2 the
-         * timer PPI remains in Group 0 and arrives as FIQ; masking F
-         * would keep the interrupt line dead. (daifclr #3 clears I+F.) */
+         * With PI5_FIQ_TIMER: also clear DAIF.F, for a timer PPI left
+         * in Group 0 that would arrive as FIQ (masking F would keep the
+         * line dead). On the shipped firmware the PPIs are Group 1 and
+         * the tick is an IRQ (#1440). (daifclr #3 clears I+F.) */
 #if defined(PI5_FIQ_TIMER)
         __asm__ volatile("msr daifset, #3" ::: "memory");
         __asm__ volatile("isb" ::: "memory");

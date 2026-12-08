@@ -34,9 +34,11 @@
  *     backend takes a pi_mutex and sleeps). A fake device stands in for
  *     the Hailo and records the context of every run().
  *   - test_s5_irqsave_section_blocks_tick (#1440): no timer tick is taken
- *     on a CPU while it holds a spin_lock_irqsave section. Trivially true
- *     where the tick is an IRQ; the case it guards is PI5_FIQ_TIMER on
- *     Pi 5, where the tick is an FIQ (hardware only).
+ *     on a CPU while it holds a spin_lock_irqsave section, and how the
+ *     tick arrived (sched_diag[].fiq_tick: timer PPIs taken as FIQ, counted
+ *     on PI5_FIQ_TIMER builds). The case it guards is a PI5_FIQ_TIMER
+ *     build on Pi 5 taking the tick as FIQ; on the shipped firmware the
+ *     tick is an IRQ there too (hardware only).
  */
 
 #include "unity.h"
@@ -71,15 +73,24 @@
 #define S5_CPU        1u      /* where the stuck work runs */
 #define S5_WAIT_MS    1000u   /* how long the harness waits before a rescue */
 
+/* The tests below except the tick test drive locks through test-only
+ * hooks (lock holds, force-unlock rescues) that exist only in boot-test
+ * builds (ENABLE_BOOT_TESTS; the runtime's boot_test_hooks feature).
+ * Every image compiles TEST_SOURCES, so other images get the tick test
+ * alone. */
+#if defined(ENABLE_BOOT_TESTS)
 /* runtime/src/lib.rs */
 extern void rust_test_heap_hold(void (*cb)(void *), void *arg);
-extern void rust_test_heap_rescue(void);
+extern int  rust_test_heap_rescue(void);
 extern int  rust_test_heap_alloc_free(size_t bytes);
 extern void rust_test_engine_lock_hold(void);
 extern void rust_test_engine_lock_release(void);
+extern int  rust_test_engine_lock_rescue(void);
 extern int  rust_test_engine_lock_held(void);
 #ifdef CONFIG_LOCKDEP
 extern uint32_t rust_lockdep_report_count(void);
+#endif
+
 #endif
 
 static uint64_t s5_now_ms(void)
@@ -87,6 +98,7 @@ static uint64_t s5_now_ms(void)
     return slm_get_time_ns() / 1000000u;
 }
 
+#if defined(ENABLE_BOOT_TESTS)
 /* Sleep-poll a flag from the harness (CPU 0) for up to `ms`. */
 static bool s5_wait(volatile int *flag, uint32_t ms)
 {
@@ -210,6 +222,27 @@ static void test_s5_heap_holder_masked_waiter_same_cpu(void)
     s5_heap_case(true);
 }
 
+/* D6 instrument (#1435): the heap's lock-section maxima count heap
+ * operations and reset on request. The figures themselves are measured
+ * on hardware (`mem`); QEMU's are printed for reference only. */
+static void test_s5_heap_section_stats(void)
+{
+    (void)rust_heap_section_max_ns(0u, 1u);   /* reset */
+    uint64_t ops0 = rust_heap_section_max_ns(2u, 0u);
+    for (int i = 0; i < 64; i++) {
+        TEST_ASSERT_EQUAL_INT(0, rust_test_heap_alloc_free(4096u));
+    }
+    uint64_t ops1 = rust_heap_section_max_ns(2u, 0u);
+    uint64_t a = rust_heap_section_max_ns(0u, 0u);
+    uint64_t f = rust_heap_section_max_ns(1u, 1u);  /* read, then reset */
+    uint64_t ops2 = rust_heap_section_max_ns(2u, 0u);
+    uart_printf("[S5] heap sections: ops %lu -> %lu, max alloc %lu ns, max free %lu ns\n",
+                (unsigned long)ops0, (unsigned long)ops1, (unsigned long)a,
+                (unsigned long)f);
+    TEST_ASSERT_TRUE_MESSAGE(ops1 >= ops0 + 128u, "heap operations not counted");
+    TEST_ASSERT_TRUE_MESSAGE(ops2 < ops1, "heapmax reset did not clear the stats");
+}
+
 /* ---------- EL0 SYS_INFER while a task holds ENGINE_LOCK --------------- */
 
 #if !defined(PLATFORM_X86_64)
@@ -227,9 +260,9 @@ static void ei_holder_entry(void *arg)
     rust_test_engine_lock_hold();
     ei_locked = 1;
     task_sleep_ms(EI_HOLD_MS);
-    if (!ei_rescued) {
-        rust_test_engine_lock_release();
-    }
+    /* A no-op if the test's rescue released the lock first: the
+     * Rust-side handshake lets exactly one of the two clear it (D8). */
+    rust_test_engine_lock_release();
     ei_holder_done = 1;
     task_exit();
 }
@@ -275,7 +308,7 @@ static void test_s5_syscall_infer_with_engine_lock_held(void)
         ei_rescued = 1;
         uart_printf("[S5] SYS_INFER on CPU %u stuck on ENGINE_LOCK (held=%d); rescuing\n",
                     S5_CPU, rust_test_engine_lock_held());
-        rust_test_engine_lock_release();
+        (void)rust_test_engine_lock_rescue();
         for (uint32_t ms = 0; ms < S5_WAIT_MS && !ei_task_gone(uid); ms++) {
             task_sleep_ms(1);
         }
@@ -392,6 +425,14 @@ static volatile uint32_t fh_runs;
 static volatile uint32_t fh_runs_masked;
 static volatile uint32_t fh_runs_harness;
 static struct task *volatile fh_harness;
+/* Gate (generation test): with fh_gating set, run number N (1-based)
+ * waits until fh_open >= N, at most FH_GATE_MAX_MS; fh_gated is the
+ * number of the run waiting at the gate. */
+static volatile uint32_t fh_gating;
+static volatile uint32_t fh_open;
+static volatile uint32_t fh_gated;
+
+#define FH_GATE_MAX_MS 3000u
 
 static int fh_init(struct inference_device *dev)
 {
@@ -405,12 +446,19 @@ static int fh_run(struct inference_device *dev, inference_model_handle_t h,
     (void)dev;
     (void)h;
     (void)in;
-    fh_runs++;
+    uint32_t n = ++fh_runs;
     if (!arch_irqs_enabled()) {
         fh_runs_masked++;
     }
     if (task_current() == fh_harness) {
         fh_runs_harness++;
+    }
+    if (fh_gating && arch_irqs_enabled()) {
+        fh_gated = n;
+        for (uint32_t ms = 0; ms < FH_GATE_MAX_MS && fh_gating && fh_open < n; ms++) {
+            task_sleep_ms(1);
+        }
+        fh_gated = 0;
     }
     int8_t *o = (int8_t *)out->data;
     for (uint32_t i = 0; i < out->n_elems; i++) {
@@ -481,7 +529,158 @@ static void test_s5_ai_hailo_assign_cpu_never_runs_device(void)
     TEST_ASSERT_TRUE_MESSAGE(fh_runs > 0, "the policy never ran the inference device");
     TEST_ASSERT_TRUE_MESSAGE(worker_gone, "ai_hailo's decision worker did not exit after shutdown");
 }
+
+static void fh_exit_entry(void *arg)
+{
+    (void)arg;
+    task_exit();
+}
+
+/* An unpinned task placed through the active policy's assign_cpu (one
+ * external request for ai_hailo). */
+static bool fh_place_unpinned(void)
+{
+    struct task *t = task_create("s5-hailo-req", fh_exit_entry, NULL);
+    if (!t) {
+        return false;
+    }
+    scheduler_add_task(t);
+    return true;
+}
+
+static bool fh_wait_alive(bool want, uint32_t ms)
+{
+    for (uint32_t i = 0; i < ms; i++) {
+        if (ai_policy_hailo_worker_alive_for_test() == want) {
+            return true;
+        }
+        task_sleep_ms(1);
+    }
+    return ai_policy_hailo_worker_alive_for_test() == want;
+}
+
+/*
+ * #1448 through the production path (critic r1 fixes 1448.1-3):
+ * sched_set_policy(&sched_policy_ai_hailo) runs init with IRQs masked
+ * and makes ai_hailo the policy every placement goes through.
+ *   1. Quiet window (this task busy-waits with IRQs on, so it posts
+ *      nothing): the worker's own poll wakes are placed without a post
+ *      (self_skips > 0), and the device runs at most once per request
+ *      some other task posted (+1 for a request already pending).
+ *   2. External placements post requests and the device runs on them.
+ *   3. A device run that straddles a re-select (init, then the old
+ *      instance's shutdown) has its result dropped as stale: no decision
+ *      from the earlier activation is served. Re-select keeps one worker.
+ *   4. Switching away stops the worker.
+ */
+static void test_s5_ai_hailo_set_policy_bounded_runs(void)
+{
+    const struct sched_policy_ops *prev = sched_find_policy(sched_get_policy());
+    TEST_ASSERT_NOT_NULL(prev);
+    TEST_ASSERT_TRUE_MESSAGE(prev != &sched_policy_ai_hailo, "ai_hailo already active");
+
+    fh_runs = 0;
+    fh_runs_masked = 0;
+    fh_runs_harness = 0;
+    fh_harness = NULL;
+    fh_gating = 0;
+    fh_open = 0;
+    fh_gated = 0;
+    struct inference_device *old_dev = ai_policy_hailo_set_device_for_test(&fh_dev);
+    ai_policy_hailo_set_model_placeholder((inference_model_handle_t)1,
+                                          AI_STATE_DIM, AI_SCHED_N_ACTIONS);
+
+    TEST_ASSERT_EQUAL_INT(0, sched_set_policy(&sched_policy_ai_hailo));
+    bool started = fh_wait_alive(true, 100);
+
+    /* 1. Quiet window. */
+    struct ai_policy_hailo_test_counters c0, c1;
+    ai_policy_hailo_counters_for_test(&c0);
+    uint32_t r0 = fh_runs;
+    uint64_t t0 = s5_now_ms();
+    while (s5_now_ms() - t0 < 200u) {
+        __asm__ volatile("" ::: "memory");
+    }
+    ai_policy_hailo_counters_for_test(&c1);
+    uint32_t q_runs = fh_runs - r0;
+    uint32_t q_posts = c1.posts - c0.posts;
+    uint32_t q_skips = c1.self_skips - c0.self_skips;
+
+    /* 2. External requests. */
+    uint32_t r1 = fh_runs;
+    bool placed = true;
+    for (int i = 0; i < 5; i++) {
+        placed = fh_place_unpinned() && placed;
+        task_sleep_ms(5);
+    }
+    for (uint32_t ms = 0; ms < 200 && fh_runs == r1; ms++) {
+        task_sleep_ms(1);
+    }
+    struct ai_policy_hailo_test_counters c2;
+    ai_policy_hailo_counters_for_test(&c2);
+    uint32_t e_runs = fh_runs - r1;
+    uint32_t e_posts = c2.posts - c1.posts;
+
+    /* 3. A run straddling a re-select. */
+    fh_open = fh_runs;           /* the next run waits at the gate */
+    fh_gating = 1;
+    (void)fh_place_unpinned();
+    for (uint32_t ms = 0; ms < 500 && fh_gated == 0; ms++) {
+        task_sleep_ms(1);
+    }
+    uint32_t gated = fh_gated;
+    struct ai_policy_hailo_test_counters c3, c4;
+    ai_policy_hailo_counters_for_test(&c3);
+    int reselect_rc = sched_set_policy(&sched_policy_ai_hailo);
+    bool alive_after_reselect = ai_policy_hailo_worker_alive_for_test();
+    ai_policy_hailo_counters_for_test(&c4);
+    fh_open = gated;             /* release that run; any later one waits */
+    struct ai_policy_hailo_test_counters c5;
+    ai_policy_hailo_counters_for_test(&c5);
+    for (uint32_t ms = 0; ms < 500 && c5.stale_drops == c4.stale_drops; ms++) {
+        task_sleep_ms(1);
+        ai_policy_hailo_counters_for_test(&c5);
+    }
+    fh_gating = 0;
+
+    /* 4. Switch away. */
+    int back_rc = sched_set_policy(prev);
+    bool stopped = fh_wait_alive(false, 500);
+
+    ai_policy_hailo_set_model_placeholder(INF_INVALID_HANDLE, 0, 0);
+    (void)ai_policy_hailo_set_device_for_test(old_dev);
+
+    uart_printf("[S5] ai_hailo policy: quiet runs=%u posts=%u self_skips=%u; "
+                "external runs=%u posts=%u; gated run=%u gen %u->%u stale_drops %u->%u "
+                "have_action=%d; masked runs=%u\n",
+                (unsigned)q_runs, (unsigned)q_posts, (unsigned)q_skips,
+                (unsigned)e_runs, (unsigned)e_posts, (unsigned)gated,
+                (unsigned)c3.gen, (unsigned)c4.gen,
+                (unsigned)c4.stale_drops, (unsigned)c5.stale_drops,
+                c5.have_action ? 1 : 0, (unsigned)fh_runs_masked);
+    TEST_ASSERT_TRUE_MESSAGE(started, "sched_set_policy(ai_hailo) started no worker");
+    TEST_ASSERT_TRUE_MESSAGE(q_skips > 0,
+        "the worker's own wakes were not recognised (it would post its own requests)");
+    TEST_ASSERT_TRUE_MESSAGE(q_runs <= q_posts + 1u,
+        "the device ran more often than other tasks posted requests (#1448 self-trigger)");
+    TEST_ASSERT_TRUE(placed);
+    TEST_ASSERT_TRUE_MESSAGE(e_posts >= 5u, "unpinned placements did not post requests");
+    TEST_ASSERT_TRUE_MESSAGE(e_runs > 0u, "the device never ran on an external request");
+    TEST_ASSERT_TRUE_MESSAGE(gated != 0u, "no device run reached the gate");
+    TEST_ASSERT_EQUAL_INT(0, reselect_rc);
+    TEST_ASSERT_TRUE_MESSAGE(alive_after_reselect, "re-selecting ai_hailo stopped its worker");
+    TEST_ASSERT_TRUE_MESSAGE(c4.gen == c3.gen + 1u, "re-select did not start a new generation");
+    TEST_ASSERT_TRUE_MESSAGE(c5.stale_drops == c4.stale_drops + 1u,
+        "a device result from before the re-select was not dropped");
+    TEST_ASSERT_FALSE_MESSAGE(c5.have_action,
+        "a decision from the previous activation is served after re-select");
+    TEST_ASSERT_EQUAL_INT(0, back_rc);
+    TEST_ASSERT_TRUE_MESSAGE(stopped, "the worker did not exit after switching away");
+    TEST_ASSERT_TRUE_MESSAGE(fh_runs_masked == 0, "the device ran with IRQs masked");
+}
 #endif /* CONFIG_AI_SCHEDULER */
+
+#endif /* ENABLE_BOOT_TESTS */
 
 /* ---------- no tick inside a spin_lock_irqsave section ----------------- */
 
@@ -494,11 +693,17 @@ static void test_s5_irqsave_section_blocks_tick(void)
     /* The tick does run on this CPU with IRQs (and FIQs) open. */
     uint32_t cpu = cpu_id();
     uint64_t open0 = sched_diag[cpu].tick;
+    uint32_t fiq0 = sched_diag[cpu].fiq_tick;
     uint64_t t0 = s5_now_ms();
     while (s5_now_ms() - t0 < TK_HOLD_MS && cpu_id() == cpu) {
         __asm__ volatile("" ::: "memory");
     }
     bool ticks_open = cpu_id() == cpu && sched_diag[cpu].tick != open0;
+    /* How the tick arrived while open (#1440): timer PPIs taken through
+     * el1_fiq_handler (counted on PI5_FIQ_TIMER builds only; 0 elsewhere)
+     * against all ticks. */
+    uint32_t fiq_open = sched_diag[cpu].fiq_tick - fiq0;
+    uint32_t ticks_open_n = (uint32_t)(sched_diag[cpu].tick - open0);
 
     irq_flags_t f = spin_lock_irqsave(&s5_tick_lock);
     cpu = cpu_id();
@@ -510,9 +715,16 @@ static void test_s5_irqsave_section_blocks_tick(void)
     uint64_t after = sched_diag[cpu].tick;
     spin_unlock_irqrestore(&s5_tick_lock, f);
 
-    uart_printf("[S5] tick: cpu %u ticks while open=%d, inside irqsave %lu -> %lu\n",
-                (unsigned)cpu, ticks_open ? 1 : 0,
-                (unsigned long)before, (unsigned long)after);
+    uart_printf("[S5] tick: cpu %u ticks while open=%d (%u, %u of them via FIQ), "
+                "inside irqsave %lu -> %lu\n",
+                (unsigned)cpu, ticks_open ? 1 : 0, (unsigned)ticks_open_n,
+                (unsigned)fiq_open, (unsigned long)before, (unsigned long)after);
+    uart_printf("[S5] tick: timer FIQs since boot per CPU:");
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        uart_printf(" cpu%u=%u/%u", (unsigned)c, (unsigned)sched_diag[c].fiq_tick,
+                    (unsigned)sched_diag[c].tick);
+    }
+    uart_printf("\n");
     TEST_ASSERT_TRUE_MESSAGE(ticks_open, "no tick on this CPU with interrupts open");
     TEST_ASSERT_TRUE_MESSAGE(before == after,
         "a timer tick ran inside a spin_lock_irqsave section (#1440)");
@@ -521,15 +733,19 @@ static void test_s5_irqsave_section_blocks_tick(void)
 int test_suite_s5_l6(void)
 {
     UNITY_BEGIN();
+#if defined(ENABLE_BOOT_TESTS)
     RUN_TEST(test_s5_heap_holder_high_waiter_same_cpu);
     RUN_TEST(test_s5_heap_holder_masked_waiter_same_cpu);
+    RUN_TEST(test_s5_heap_section_stats);
 #if !defined(PLATFORM_X86_64)
     RUN_TEST(test_s5_syscall_infer_with_engine_lock_held);
 #endif
     RUN_TEST(test_s5_lua_subscribe_oom_releases_lock);
 #ifdef CONFIG_AI_SCHEDULER
     RUN_TEST(test_s5_ai_hailo_assign_cpu_never_runs_device);
+    RUN_TEST(test_s5_ai_hailo_set_policy_bounded_runs);
 #endif
+#endif /* ENABLE_BOOT_TESTS */
     RUN_TEST(test_s5_irqsave_section_blocks_tick);
     return UNITY_END();
 }

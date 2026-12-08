@@ -18,6 +18,7 @@
 #include "fp_context.h"
 #include "admin_telemetry.h"
 #include "ai_inference.h"
+#include "ai_policy_hailo.h"
 #include "ai_state.h"
 #include "ai_types.h"
 #include "inference_device.h"
@@ -455,16 +456,22 @@ void ai_policy_hailo_set_model(inference_model_handle_t handle,
     __atomic_store_n(&ai_hailo_model.loaded, true, __ATOMIC_RELEASE);
 }
 
+#if defined(ENABLE_BOOT_TESTS)
 /* Kernel-test hook (kernel/tests/test_s5_l6.c, #1448): put a fake
- * device in place of the "hailo-8" lookup ai_hailo_init does. QEMU has
- * no Hailo; the fake records the context its run() is called from.
- * Returns the previous device. */
+ * device in place of the "hailo-8" lookup, now and in every later
+ * ai_hailo_init (NULL ends the override). QEMU has no Hailo; the fake
+ * records the context its run() is called from. Returns the previous
+ * device. Boot-test builds only. */
+static struct inference_device *ai_hailo_test_dev;
+
 struct inference_device *ai_policy_hailo_set_device_for_test(struct inference_device *dev)
 {
     struct inference_device *prev = cached_hailo_dev;
+    ai_hailo_test_dev = dev;
     cached_hailo_dev = dev;
     return prev;
 }
+#endif
 
 inference_model_handle_t ai_policy_hailo_get_model_handle(void)
 {
@@ -545,6 +552,19 @@ int ai_policy_hailo_set_model_from_raw(inference_model_handle_t handle,
  * outside it. The worker polls (task_sleep_ms) instead of being woken
  * by assign_cpu, so assign_cpu never calls into the scheduler.
  *
+ * Requests come from other tasks only. The worker's own poll wake goes
+ * through scheduler_add_task -> assign_cpu like any unpinned task's;
+ * ai_hailo_assign_cpu places the worker with the heuristic and posts
+ * nothing for it, so the device runs at most once per assign_cpu call
+ * for some other task and an idle system runs it never (the worker
+ * still wakes every AI_HAILO_WORKER_POLL_MS to look).
+ *
+ * Generations: every ai_hailo_worker_start (each init) moves
+ * ai_hailo_req.gen on and clears the request and the cached decision.
+ * The worker takes the generation with the state and caches its result
+ * only if the generation is unchanged, so a device run that straddled a
+ * shutdown/re-init never serves a decision from the earlier activation.
+ *
  * Lifetime: ai_hailo_worker_word holds the number of init calls not yet
  * matched by a shutdown (low bits) and AI_HAILO_WORKER_ALIVE while a
  * worker task exists. init adds one and creates the worker only if none
@@ -554,7 +574,9 @@ int ai_policy_hailo_set_model_from_raw(inference_model_handle_t handle,
  * masked inside sched_set_policy, so it cannot wait) subtracts one; the
  * worker exits when it moves the word from exactly ALIVE (no user) to 0,
  * in one compare-exchange, so a concurrent init either sees it alive or
- * starts a new one.
+ * starts a new one. init runs with IRQs masked under sched_set_policy:
+ * task_create and scheduler_add_task take only irqsave locks, which
+ * nest (kernel test test_s5_ai_hailo_set_policy_bounded_runs).
  * ------------------------------------------------------------------------- */
 
 #define AI_HAILO_WORKER_POLL_MS 2u
@@ -564,12 +586,19 @@ int ai_policy_hailo_set_model_from_raw(inference_model_handle_t handle,
 
 static DEFINE_SPINLOCK(ai_hailo_req_lock);
 static struct {
-    bool  pending;                  /* a state not yet taken by the worker */
-    float state[AI_STATE_DIM];
-    bool  have_action;              /* the worker completed a decision */
+    bool     pending;               /* a state not yet taken by the worker */
+    float    state[AI_STATE_DIM];
+    uint32_t gen;                   /* activation; moved on by each init */
+    bool     have_action;           /* a decision of this generation */
     struct ai_sched_action action;
+#if defined(ENABLE_BOOT_TESTS)
+    uint32_t posts;                 /* requests posted (other tasks) */
+    uint32_t self_skips;            /* worker placements not posted */
+    uint32_t stale_drops;           /* results of an earlier generation */
+#endif
 } ai_hailo_req;
 static uint32_t ai_hailo_worker_word;
+static struct task *volatile ai_hailo_worker_task;
 
 static int ai_hailo_run_device(const float *state, struct ai_sched_action *action);
 
@@ -585,10 +614,12 @@ static void ai_hailo_worker(void *arg)
         }
 
         bool have = false;
+        uint32_t gen = 0;
         irq_flags_t f = spin_lock_irqsave(&ai_hailo_req_lock);
         if (ai_hailo_req.pending) {
             memcpy(state, ai_hailo_req.state, sizeof(state));
             ai_hailo_req.pending = false;
+            gen = ai_hailo_req.gen;
             have = true;
         }
         spin_unlock_irqrestore(&ai_hailo_req_lock, f);
@@ -599,10 +630,17 @@ static void ai_hailo_worker(void *arg)
             int rc = ai_hailo_run_device(state, &action);
             FP_CONTEXT_RESTORE();
             f = spin_lock_irqsave(&ai_hailo_req_lock);
-            ai_hailo_req.have_action = (rc == 0);
-            if (rc == 0) {
-                ai_hailo_req.action = action;
+            if (gen == ai_hailo_req.gen) {
+                ai_hailo_req.have_action = (rc == 0);
+                if (rc == 0) {
+                    ai_hailo_req.action = action;
+                }
             }
+#if defined(ENABLE_BOOT_TESTS)
+            else {
+                ai_hailo_req.stale_drops++;
+            }
+#endif
             spin_unlock_irqrestore(&ai_hailo_req_lock, f);
         }
         task_sleep_ms(AI_HAILO_WORKER_POLL_MS);
@@ -614,6 +652,7 @@ static void ai_hailo_worker(void *arg)
 static void ai_hailo_worker_start(void)
 {
     irq_flags_t f = spin_lock_irqsave(&ai_hailo_req_lock);
+    ai_hailo_req.gen++;
     ai_hailo_req.pending = false;
     ai_hailo_req.have_action = false;
     spin_unlock_irqrestore(&ai_hailo_req_lock, f);
@@ -629,6 +668,11 @@ static void ai_hailo_worker_start(void)
     }
     struct task *w = task_create("ai_hailo", ai_hailo_worker, NULL);
     if (w) {
+        /* Published before the worker can run, so its first wake is
+         * already recognised in ai_hailo_assign_cpu. A stale pointer
+         * after it exits matches no live placement but a reused slot's,
+         * which then just takes the heuristic once. */
+        ai_hailo_worker_task = w;
         scheduler_add_task(w);
     } else {
         __atomic_fetch_and(&ai_hailo_worker_word, ~AI_HAILO_WORKER_ALIVE, __ATOMIC_ACQ_REL);
@@ -637,13 +681,26 @@ static void ai_hailo_worker_start(void)
     }
 }
 
-/* Kernel-test hook (kernel/tests/test_s5_l6.c, #1448): whether a
- * decision worker task exists (it has not exited yet). */
+#if defined(ENABLE_BOOT_TESTS)
+/* Kernel-test hooks (kernel/tests/test_s5_l6.c, #1448). Boot-test
+ * builds only. */
 bool ai_policy_hailo_worker_alive_for_test(void)
 {
     return (__atomic_load_n(&ai_hailo_worker_word, __ATOMIC_ACQUIRE)
             & AI_HAILO_WORKER_ALIVE) != 0;
 }
+
+void ai_policy_hailo_counters_for_test(struct ai_policy_hailo_test_counters *out)
+{
+    irq_flags_t f = spin_lock_irqsave(&ai_hailo_req_lock);
+    out->posts = ai_hailo_req.posts;
+    out->self_skips = ai_hailo_req.self_skips;
+    out->stale_drops = ai_hailo_req.stale_drops;
+    out->gen = ai_hailo_req.gen;
+    out->have_action = ai_hailo_req.have_action;
+    spin_unlock_irqrestore(&ai_hailo_req_lock, f);
+}
+#endif
 
 static int ai_hailo_init(void)
 {
@@ -658,6 +715,11 @@ static int ai_hailo_init(void)
     rate_ewma_init(&ai_hailo_stats.fallback_rate, 0);
 
     cached_hailo_dev = inference_device_find("hailo-8");
+#if defined(ENABLE_BOOT_TESTS)
+    if (ai_hailo_test_dev) {
+        cached_hailo_dev = ai_hailo_test_dev;
+    }
+#endif
 
     /* Two degraded paths, both non-fatal so the policy switch still
      * succeeds and the user can load a model or move to a different
@@ -740,6 +802,9 @@ static int ai_schedule_mlp_via_hailo(const float *state,
     irq_flags_t f = spin_lock_irqsave(&ai_hailo_req_lock);
     memcpy(ai_hailo_req.state, state, sizeof(ai_hailo_req.state));
     ai_hailo_req.pending = true;
+#if defined(ENABLE_BOOT_TESTS)
+    ai_hailo_req.posts++;
+#endif
     bool have = ai_hailo_req.have_action;
     if (have) {
         *action = ai_hailo_req.action;
@@ -837,6 +902,17 @@ static int ai_hailo_run_device(const float *state,
 
 static uint32_t ai_hailo_assign_cpu(struct task *task)
 {
+    /* The worker's own wake posts nothing (see "Decision worker"):
+     * otherwise every poll would post a request for the next poll and
+     * the device would run forever on an idle system. */
+    if (task == ai_hailo_worker_task) {
+#if defined(ENABLE_BOOT_TESTS)
+        irq_flags_t f = spin_lock_irqsave(&ai_hailo_req_lock);
+        ai_hailo_req.self_skips++;
+        spin_unlock_irqrestore(&ai_hailo_req_lock, f);
+#endif
+        return sched_policy_heuristic.assign_cpu(task);
+    }
     return ai_assign_cpu_common(task, ai_schedule_mlp_via_hailo,
                                 &ai_hailo_stats, ADMIN_TEL_AI_POLICY_HAILO);
 }
