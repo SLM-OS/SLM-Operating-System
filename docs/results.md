@@ -8,7 +8,9 @@ command and date, plus the sha256 of every raw file.
 
 **Campaign.** All figures come from benchmark campaign D1 (phase 1 of the
 documentation refresh), measured
-2026-12-06/07 on two boards:
+2026-12-06/07 on two boards, except the
+[Llama-3.2-1B GPU section](#llama-32-1b-against-linux-jetson), measured with
+the same method on 2026-12-08 at commit `05ea3791`:
 
 - **jetson-nano-1**: Jetson Orin Nano Super Developer Kit, 8 GB.
 - **pi-5-2**: Raspberry Pi 5 Model B Rev 1.1, 8 GB.
@@ -230,7 +232,7 @@ sha256 `6f85a640…`). Manifests: SLM-OS boots [1][m-jsl1], [2][m-jsl2],
 |---|---|---|---|
 | Decode, tok/s, short prompt (p1) | 57.12 [55.40-57.49] (n=18, 3 boots) | 67.52 [67.51-67.53] (n=5) | **67.81** [67.71-67.96] (n=5) |
 | TTFT, short prompt | 96 ms [96-96] (68 tokens) | **41.2 ms** [41.2-45.5] (66 tokens) | 47.0 ms [46.9-47.2] |
-| TTFT, 512-token prompt | 832 ms [831-832] (n=15; 540 tokens) | **200.7 ms** [200.7-201.2] | 207.9 ms [207.1-238.0] |
+| TTFT, 512-token prompt | 832 ms [831-832] (n=15; 540 tokens, host tokenizer) | **200.7 ms** [200.7-201.2] | 207.9 ms [207.1-238.0] |
 | TTFT, 2048-token prompt | 8174 ms [8164-8177] (n=15; 2280 tokens) | **813.2 ms** [812.8-813.3] | 832.8 ms [830.9-835.3] |
 | Decode after the 2048-token prompt | 32.42 [32.42-32.42] | 63.19 [63.18-63.36] | **64.79** [64.62-64.89] |
 | Board input power during decode, short prompt | not measured | 20.8 W (`tegrastats` VDD_IN) | 20.6 W |
@@ -249,8 +251,10 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
 - **The prompts are not token-matched.** SLM-OS uses the GPT-2 pre-tokenizer
   for Llama 3's `llama-bpe`
   ([#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)): p1 is
-  68 tokens on SLM-OS and 66 on llama.cpp, the 512-token prompt 540 (host
-  tokenizer) and the 2048-token prompt 2280. SLM-OS's long-prompt TTFTs
+  68 tokens on SLM-OS and 66 on llama.cpp, the 512-token prompt 540 and the
+  2048-token prompt 2280 (p1 and 2280 from the board's `slm stats`, 540 from
+  SLM-OS's tokenizer run on the host:
+  [`host-tokenizer-1486.txt`](evidence/bench-2026-12/jetson-slmos-llama/host-tokenizer-1486.txt)). SLM-OS's long-prompt TTFTs
   therefore cover 5 % and 11 % more tokens; per token, its 2048-token prefill
   is still about 9 times slower.
 - **Stop at EOS.** On the long prompts SLM-OS and Ollama stop at the

@@ -315,8 +315,11 @@ medians are printed by `scripts/bench/summarize-llama-1468.sh`, whose output is
 - **Deviation: the prompts are not token-matched.** SLM-OS's tokenizer uses the GPT-2 split
   for Llama 3's `llama-bpe` pre-tokenizer (**#1486**, filed here): `slm stats` shows p1 as 68
   tokens (llama.cpp 66: each `\n\n` after a header followed by text is two tokens, 198 198,
-  instead of 271) and the 2048-token prompt as 2280; the host tokenizer gives 540 for the
-  512-token prompt. The TTFTs at 512 and 2048 therefore cover 5 % and 11 % more tokens on
+  instead of 271) and the 2048-token prompt as 2280; SLM-OS's tokenizer run on the host gives 540 for the
+  512-token prompt and shows the 198 198 split
+  ([`host-tokenizer-1486.txt`](../../evidence/bench-2026-12/jetson-slmos-llama/host-tokenizer-1486.txt)).
+  Image, model and ESP before/after outputs:
+  [`lab-notes.txt`](../../evidence/bench-2026-12/jetson-slmos-llama/lab-notes.txt). The TTFTs at 512 and 2048 therefore cover 5 % and 11 % more tokens on
   SLM-OS, and the agreement compares outputs for slightly different inputs. All divergences
   are at margins of 0.010-0.049. No llama.cpp CPU run was made for Llama, so there is no
   CPU-to-CUDA baseline for these margins (as §4 had for Qwen).
