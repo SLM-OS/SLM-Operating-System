@@ -779,6 +779,41 @@ static void regs_watchdog_entry(void *arg)
     task_exit();
 }
 
+/* S6 MUTATION: stall the last CPU across coherency_regs_collect(). */
+#include "../include/task.h"
+#include "../include/sched.h"
+#include "../include/spinlock.h"
+static volatile uint32_t mut_stall_in;
+static volatile uint32_t mut_stall_release;
+static void mut_stall_entry(void *arg)
+{
+    (void)arg;
+    irq_flags_t f = irq_save();
+    __atomic_store_n(&mut_stall_in, 1u, __ATOMIC_RELEASE);
+    while (__atomic_load_n(&mut_stall_release, __ATOMIC_ACQUIRE) == 0u) {
+    }
+    irq_restore(f);
+    task_exit();
+}
+static void mut_stall_begin(void)
+{
+    uint32_t c = cpu_count - 1u;
+    __atomic_store_n(&mut_stall_in, 0u, __ATOMIC_RELEASE);
+    __atomic_store_n(&mut_stall_release, 0u, __ATOMIC_RELEASE);
+    struct task *t = task_create_with_priority("mut_stall", mut_stall_entry,
+                                               NULL, TASK_PRIORITY_CRITICAL);
+    task_set_affinity(t, c);
+    scheduler_add_task_to_cpu(t, c);
+    while (__atomic_load_n(&mut_stall_in, __ATOMIC_ACQUIRE) == 0u) {
+        yield();
+    }
+    uart_printf("[mut_stall] cpu%u occupied with IRQs masked\r\n", (unsigned)c);
+}
+static void mut_stall_end(void)
+{
+    __atomic_store_n(&mut_stall_release, 1u, __ATOMIC_RELEASE);
+}
+
 static void test_regs_every_cpu_reports(void)
 {
     static struct coh_cpu_regs regs[MAX_CPUS];
@@ -792,7 +827,13 @@ static void test_regs_every_cpu_reports(void)
     task_set_affinity(wd, cpu_id());
     scheduler_add_task_to_cpu(wd, cpu_id());
 
+    mut_stall_begin();
+    uint64_t mut_t0 = timer_get_count();
     int n = coherency_regs_collect(regs, false);
+    uart_printf("[mut_stall] coherency_regs_collect returned %d after %llu ms\r\n", n,
+                (unsigned long long)((timer_get_count() - mut_t0) * 1000u /
+                                     timer_get_frequency()));
+    mut_stall_end();
 
     __atomic_store_n(&regs_wd_done, 1u, __ATOMIC_RELEASE);
     bool wd_exited = test_wait_task_terminated("regs_wd exit", wd,
