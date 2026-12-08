@@ -239,6 +239,17 @@ size_t msg_queue_count(struct msg_queue *queue);
 struct msg_queue *msg_queue_lookup(uint32_t id);
 
 /*
+ * task_kill's detach from a message queue's wait list (#1147). Called with
+ * t->wait_lock held and t BLOCKED with wait_kind TASK_WAIT_MSGQ_SEND or
+ * TASK_WAIT_MSGQ_RECV (so the queue in t->wait_obj is live:
+ * msg_queue_destroy refuses a queue with waiters). Takes queue->lock with a
+ * trylock (the normal order is queue->lock -> wait_lock); returns false if
+ * it is busy (the caller retries), else unlinks t, marks it TERMINATED and
+ * returns true.
+ */
+bool msg_queue_kill_detach(struct task *t);
+
+/*
  * Get message queue statistics.
  *
  * @queue: Queue to query

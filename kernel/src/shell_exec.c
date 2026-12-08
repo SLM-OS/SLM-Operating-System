@@ -263,6 +263,8 @@ int cmd_kill(int argc, char *argv[])
         shell_printf("No task with PID %lu\r\n", (unsigned long)pid);
         return -1;
     }
+    /* Pins this occupant of the slot for task_kill (#1147). */
+    uint32_t target_gen = target->generation;
 
     /* Don't allow killing the current task (shell) */
     struct task *current = task_current();
@@ -289,13 +291,35 @@ int cmd_kill(int argc, char *argv[])
 
     shell_printf("Killing task '%s' (pid=%lu)...\r\n", target->name, (unsigned long)pid);
 
-    /* Mark as terminated and remove from scheduler */
-    target->state = TASK_TERMINATED;
-    scheduler_remove_task(target);
-
-    /* Destroy the task (frees stack) */
-    task_destroy(target);
-
-    shell_puts("Task terminated.\r\n");
-    return 0;
+    /* task_kill (#1147) takes the task out of whatever it waits in (pi_mutex
+     * wait queue, sleep queue, message-queue wait list) or off its run queue
+     * under that structure's lock before it marks it TERMINATED, so no later
+     * unlock, deadline or send can make the reclaimed slot READY, and it
+     * refuses a task that holds a pi_mutex. The old sequence here (plain
+     * TERMINATED store, scheduler_remove_task, task_destroy) left a blocked
+     * target linked in its wait. The generation pins the slot looked up
+     * above. */
+    int rc = task_kill(target, target_gen);
+    switch (rc) {
+    case TASK_KILL_OK:
+        shell_puts("Task terminated.\r\n");
+        return 0;
+    case TASK_KILL_ALREADY:
+        shell_printf("Task %lu is already terminated\r\n", (unsigned long)pid);
+        return 0;
+    case TASK_KILL_GONE:
+        shell_printf("Task %lu exited before it could be killed\r\n",
+                     (unsigned long)pid);
+        return 0;
+    case TASK_KILL_HOLDS_LOCK:
+        shell_puts("Refused: the task holds a lock (pi_mutex); killing it would "
+                   "leave the lock held forever\r\n");
+        return -1;
+    case TASK_KILL_LEAKED:
+        shell_puts("Task terminated, but its slot could not be reclaimed\r\n");
+        return -1;
+    default:
+        shell_printf("Kill failed (%d)\r\n", rc);
+        return -1;
+    }
 }

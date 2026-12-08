@@ -134,6 +134,14 @@ bool sched_test_dequeue(struct task *task, uint32_t cpu);
 #endif
 
 /*
+ * task_kill's step for a READY or RUNNING task (#1147): marks it TERMINATED
+ * and dequeues it under rq_lock[assigned_cpu]. Caller holds task->wait_lock.
+ * Returns 0 when done, nonzero when the task is in a transient state (READY
+ * between another CPU's dequeue and enqueue); the caller retries.
+ */
+int scheduler_kill_task(struct task *task);
+
+/*
  * Mark a task TERMINATED and dequeue it atomically under rq_lock.
  * Used by task_exit to close the pick-a-terminated-task race:
  * without a single locked region around state=TERMINATED + dequeue,

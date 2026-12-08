@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include "config.h"
 #include "task_layout.h"   /* TASK_CONTEXT_OFFSET, CTX_*: shared with context.S */
+#include "spinlock.h"      /* spinlock_t wait_lock (#1147) */
 
 /* CPU affinity constants */
 #define CPU_AFFINITY_ANY    ((uint32_t)-1)  /* Task can run on any CPU */
@@ -338,6 +339,32 @@ struct task {
      * frees the stack or lets the slot be reused. Uses the former
      * padding word, so the layout is unchanged. */
     uint32_t on_cpu;
+
+    /* Blocking waits and kill (#1147, #1241). wait_lock serializes this
+     * task's entry into and exit from a wait, its kill and its migration:
+     *
+     *  - a task blocks (RUNNING -> BLOCKED) only through task_block_begin(),
+     *    holding the wait's own lock W and then wait_lock, and records in
+     *    wait_kind / wait_obj which wait it is linked into;
+     *  - its waker leaves it (BLOCKED -> READY) only through
+     *    task_wake_locked(), holding W and then wait_lock;
+     *  - task_kill() holds wait_lock for its whole decision, so the state it
+     *    reads cannot become or stop being BLOCKED under it, and a linked
+     *    task's wait (and so the wait object) cannot go away under it; it
+     *    takes W only with a trylock (W -> wait_lock is the normal order);
+     *  - sched_migrate_task() holds it around its rq_locks (wait_lock ->
+     *    rq_lock, the order task_kill() uses too), so a BLOCKED task cannot
+     *    be woken onto another CPU while its assigned_cpu hint is written.
+     *
+     * Lock order: W -> wait_lock -> rq_lock; never rq_lock -> wait_lock.
+     * wait_kind is a TASK_WAIT_* value, nonzero exactly while the task is
+     * linked into that wait. The lock is initialised once per slot by
+     * task_table_init() and never re-initialised, so a reused slot keeps a
+     * consistent lock word. */
+    spinlock_t wait_lock;
+    void *wait_obj;
+    uint8_t wait_kind;
+    uint8_t _wait_pad[7];
 
 #ifdef CONFIG_AI_SCHEDULER
     /* AI scheduler tracking (M5) */
@@ -690,6 +717,15 @@ void task_wake_sleepers(void);
 void task_sleep_wake(struct task *t);
 
 /*
+ * task_kill's detach from the sleep queue (#1147). Called with
+ * t->wait_lock held and t BLOCKED with wait_kind TASK_WAIT_SLEEP. Takes
+ * sleep_queue_lock with a trylock (the normal order is sleep_queue_lock ->
+ * wait_lock); returns false if it is busy (the caller retries), else
+ * unlinks t, marks it TERMINATED and returns true.
+ */
+bool task_sleep_kill_detach(struct task *t);
+
+/*
  * Initialize sleep-queue state. Called once from scheduler_init.
  */
 void task_sleep_init(void);
@@ -780,6 +816,68 @@ void task_destroy(struct task *task);
  * was not TERMINATED).
  */
 int task_destroy_gen(struct task *task, uint32_t generation);
+
+/* What a BLOCKED task waits on (task->wait_kind, #1147). */
+#define TASK_WAIT_NONE       0u
+#define TASK_WAIT_PI_MUTEX   1u   /* wait_obj: pi_mutex_t * */
+#define TASK_WAIT_SLEEP      2u   /* wait_obj: NULL (the global sleep queue) */
+#define TASK_WAIT_MSGQ_SEND  3u   /* wait_obj: struct msg_queue * (send_waiters) */
+#define TASK_WAIT_MSGQ_RECV  4u   /* wait_obj: struct msg_queue * (recv_waiters) */
+
+/*
+ * Enter a wait (#1147). Called by the current task with its wait's lock
+ * held (IRQs masked), just before it links itself into that wait. Takes
+ * self->wait_lock; if the task has been killed (TASK_TERMINATED) it returns
+ * false and changes nothing: the caller must not link itself, must release
+ * its wait lock and call task_die_killed(). Otherwise records kind/obj, sets
+ * TASK_BLOCKED and returns true.
+ */
+bool task_block_begin(struct task *self, uint8_t kind, void *obj);
+
+/*
+ * Leave a wait (#1147). Called by the waker with the wait's lock held, after
+ * unlinking `t`. Under t->wait_lock clears wait_kind/wait_obj and sets
+ * TASK_READY; the caller then queues `t` (scheduler_add_task*).
+ */
+void task_wake_locked(struct task *t);
+
+/*
+ * The current task found itself killed at a point where it would have
+ * blocked or taken a lock. It holds no lock; it switches away for good
+ * (schedule() never re-queues a TERMINATED task) and its killer or the
+ * zombie reaper reclaims the slot.
+ */
+void task_die_killed(void) __attribute__((noreturn));
+
+/* task_kill() results. */
+#define TASK_KILL_OK            0
+#define TASK_KILL_REFUSED      -1   /* current task or an idle task */
+#define TASK_KILL_GONE         -2   /* the slot no longer holds that task */
+#define TASK_KILL_ALREADY      -3   /* already TERMINATED */
+#define TASK_KILL_HOLDS_LOCK   -4   /* holds a pi_mutex: refused */
+#define TASK_KILL_BUSY         -5   /* never settled in a killable state */
+#define TASK_KILL_LEAKED       -6   /* terminated, but the slot was not reclaimed */
+
+/*
+ * Kill `t` (the `kill` shell command, #1147) and reclaim its slot.
+ * `generation` is t->generation as read when the caller looked the task up;
+ * a different value means the slot was reused and nothing is done.
+ *
+ *  - BLOCKED in a pi_mutex wait queue, the sleep queue or a message-queue
+ *    wait list: unlinked from that wait under the wait's lock and marked
+ *    TERMINATED, so no later unlock, deadline or send can make it READY.
+ *  - READY on a run queue: dequeued and marked TERMINATED under the rq_lock.
+ *  - RUNNING: marked TERMINATED under its CPU's rq_lock; it stops at its next
+ *    schedule() (or at its next attempt to block or take a pi_mutex) and the
+ *    reclaim waits for it to leave the CPU (task_destroy's on_cpu wait).
+ *  - Holding a pi_mutex: refused (TASK_KILL_HOLDS_LOCK), because the mutex
+ *    would stay owned by a destroyed slot and every later locker would block
+ *    forever. Exact: pi_mutex_lock/trylock take the task's wait_lock to
+ *    count an acquisition, and task_kill holds it while it decides.
+ *
+ * Returns a TASK_KILL_* value. Must not be called with any spinlock held.
+ */
+int task_kill(struct task *t, uint32_t generation);
 
 /*
  * Set task cleanup callback.

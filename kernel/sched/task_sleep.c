@@ -34,6 +34,7 @@
 #include "spinlock.h"
 #include "lockdep.h"
 #include "timer.h"
+#include "debug.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -102,10 +103,15 @@ static void sleep_ms_common(uint32_t ms, bool backoff)
         }
         kept = true;
     }
+    /* Enter the wait (#1147): a task killed while it ran does not join the
+     * sleep queue, where its deadline would make the reclaimed slot READY. */
+    if (!task_block_begin(self, TASK_WAIT_SLEEP, NULL)) {
+        spin_unlock_irqrestore(&sleep_queue_lock, flags);
+        task_die_killed();
+    }
     self->flags &= (uint8_t)~TASK_FLAG_SLEEP_WOKEN;
     self->wake_time_ns = deadline;
     sleep_queue_add_locked(self);
-    self->state = TASK_BLOCKED;
     spin_unlock_irqrestore(&sleep_queue_lock, flags);
 
     /* schedule() sees TASK_BLOCKED and picks a different runnable task
@@ -157,8 +163,12 @@ void task_wake_sleepers(void)
     while (*link) {
         struct task *t = *link;
         if (t->wake_time_ns <= now) {
-            /* Detach from sleep queue */
+            /* Detach from sleep queue, and leave the wait under the lock
+             * (BLOCKED -> READY with t->wait_lock, #1147), so task_kill sees
+             * either a linked sleeper or a READY task, never a detached
+             * BLOCKED one. */
             *link = t->sleep_next;
+            task_wake_locked(t);
             /* Reuse sleep_next to build a private wake list (the task
              * is no longer on the sleep queue, so sleep_next is free
              * to repurpose briefly). */
@@ -171,14 +181,12 @@ void task_wake_sleepers(void)
     spin_unlock_irqrestore(&sleep_queue_lock, flags);
 
     /* Wake each expired task. scheduler_add_task handles the run
-     * queue re-entry; set state first so the scheduler accepts the
-     * task. */
+     * queue re-entry; the state is already READY (set above). */
     while (to_wake) {
         struct task *t = to_wake;
         to_wake = t->sleep_next;
         t->sleep_next = NULL;
         t->wake_time_ns = 0;
-        t->state = TASK_READY;
         scheduler_add_task(t);
     }
 }
@@ -200,7 +208,7 @@ void task_sleep_wake(struct task *t)
             *link = t->sleep_next;
             t->sleep_next = NULL;
             t->wake_time_ns = 0;
-            t->state = TASK_READY;
+            task_wake_locked(t);                /* READY, under wait_lock (#1147) */
             t->flags |= TASK_FLAG_SLEEP_WOKEN;  /* for task_backoff_sleep_ms */
             removed = true;
             break;
@@ -233,4 +241,35 @@ void task_sleep_wake(struct task *t)
     if (removed) {
         scheduler_add_task(t);
     }
+}
+
+bool task_sleep_kill_detach(struct task *t)
+{
+    if (!spin_trylock(&sleep_queue_lock)) {
+        return false;
+    }
+    bool found = false;
+    struct task **link = &sleep_queue_head;
+    while (*link) {
+        if (*link == t) {
+            *link = t->sleep_next;
+            found = true;
+            break;
+        }
+        link = &(*link)->sleep_next;
+    }
+    if (found) {
+        t->sleep_next = NULL;
+        t->wake_time_ns = 0;
+        t->wait_kind = TASK_WAIT_NONE;
+        t->wait_obj = NULL;
+        /* TERMINATED under sleep_queue_lock: task_wake_sleepers and
+         * task_sleep_wake only wake tasks they find on the queue. */
+        t->state = TASK_TERMINATED;
+    }
+    spin_unlock(&sleep_queue_lock);
+    if (!found) {
+        WARN("task_sleep_kill_detach: task '%s' not on the sleep queue", t->name);
+    }
+    return found;
 }

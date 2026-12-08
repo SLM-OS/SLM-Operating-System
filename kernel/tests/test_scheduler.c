@@ -1594,9 +1594,13 @@ static void test_set_affinity_invalid_cpu(void)
  * This test simulates the stolen-task case by manually removing the task
  * from its queue (via scheduler_remove_task) before calling sched_migrate_task.
  * The fix returns success (ret == 0) without adding the task to the target
- * queue, and updates task->assigned_cpu so future placement prefers the
- * target. The task's `next` pointer and the target queue's head/tail are
+ * queue. The task's `next` pointer and the target queue's head/tail are
  * left untouched — there's nothing to queue because the task isn't here.
+ * Since #1241 it also leaves task->assigned_cpu alone: the task is in
+ * another mover's hands, and that mover's enqueue sets assigned_cpu under
+ * the destination's rq_lock. Writing the target here (the April 2026 code)
+ * made assigned_cpu name a queue that does not hold the task whenever the
+ * thief had already queued it on a third CPU (test_sched_lifecycle.c).
  */
 static void test_migrate_stolen_task_no_double_queue(void)
 {
@@ -1646,9 +1650,10 @@ static void test_migrate_stolen_task_no_double_queue(void)
     int ret = sched_migrate_task(t, 3);
     TEST_ASSERT_MESSAGE(ret == 0, "migrate should succeed");
 
-    /* Assigned CPU is updated so future placement lands on the target. */
-    TEST_ASSERT_MESSAGE(t->assigned_cpu == 3,
-        "task->assigned_cpu should be updated to target");
+    /* #1241: assigned_cpu is not rewritten for a task this call did not
+     * move (it stays what the last enqueue set, CPU 1 here). */
+    TEST_ASSERT_MESSAGE(t->assigned_cpu == 1,
+        "task->assigned_cpu must not be rewritten for a task not on old_cpu's queue");
 
     /* Task must NOT be linked into CPU 3's queue — it was already "stolen"
      * and is logically somewhere else. If the fix regresses, the task is

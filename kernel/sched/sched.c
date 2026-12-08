@@ -1642,79 +1642,120 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
         return -1;
     }
 
-    uint32_t old_cpu = task->assigned_cpu;
-    RACE_INJECT_POINT(RI_S3_MIGRATE_SNAPSHOT);
-
-    if (old_cpu == target_cpu) {
-        return 0;  /* Already on target CPU */
-    }
-
     /*
-     * Lock both queues in CPU ID order to prevent deadlock.
-     * If old_cpu < target_cpu, lock old first; otherwise lock target first.
-     * The second rq_lock is the same lockdep class as the first, taken in
-     * that fixed order, so it is marked as a deliberate nesting.
+     * Locking (#1241). task->assigned_cpu of a task queued READY must name
+     * the queue that holds it: scheduler_remove_task, scheduler_terminate_task,
+     * sched_reposition_task and scheduler_kill_task lock
+     * rq_lock[assigned_cpu] and trust a match under it. Every queue insertion
+     * (add_to_cpu_queue_locked) writes assigned_cpu under the destination's
+     * rq_lock. This function used to write it in two places without the lock
+     * of the queue the task was actually on:
+     *
+     *  1. READY but not on old_cpu's queue (another mover took it between
+     *     the unlocked snapshot and the locks): it wrote target_cpu while the
+     *     task sat on a third CPU's queue, so a later remove/terminate locked
+     *     target_cpu, found nothing and left the task queued (a TERMINATED
+     *     one panics pick_next_task). Now it re-checks the snapshot under
+     *     rq_lock[old_cpu] (any mover that moves the task off old_cpu's queue
+     *     holds that lock and rewrites assigned_cpu before releasing it, so a
+     *     match means the task has not been moved by a queue mover since), and
+     *     if the task is READY but still not on old_cpu's queue it is in
+     *     another mover's hands between its dequeue and its enqueue (steal,
+     *     rebalance, a wake): that mover's enqueue sets assigned_cpu, so this
+     *     function leaves it alone.
+     *  2. Not READY: it wrote the hint for a task that might, at that moment,
+     *     be woken (BLOCKED -> READY) and queued on any CPU by a waker holding
+     *     neither lock, or be RUNNING on old_cpu. Now task->wait_lock is held
+     *     around the whole locked section: every BLOCKED -> READY transition
+     *     (task_wake_locked, pi_mutex hand-off) and RUNNING -> BLOCKED
+     *     (task_block_begin) takes it, so under it a BLOCKED task stays
+     *     BLOCKED and its waker reads assigned_cpu only after this write; and
+     *     a task found RUNNING is refused (rc -1) instead of getting a
+     *     placement hint that no longer names its CPU.
+     *
+     * Order: wait_lock -> rq_lock (old, target in CPU id order), as in
+     * task_kill. Nothing takes wait_lock under an rq_lock.
      */
-    struct cpu_runqueue *rq_old __attribute__((unused)) = cpu_rq(old_cpu);
-    struct cpu_runqueue *rq_new __attribute__((unused)) = cpu_rq(target_cpu);
-    irq_flags_t flags;
+    irq_flags_t flags = spin_lock_irqsave(&task->wait_lock);
+    int rc = -1;
+    bool moved = false;
+    bool settled = false;
 
-    if (old_cpu < target_cpu) {
-        flags = rq_lock_irqsave(old_cpu);
-        spin_lock_nested(SPINLOCK_AT(rq_lock, target_cpu), 1);
-        SWO_RQ_OWN(target_cpu, __LINE__);
-    } else {
-        flags = rq_lock_irqsave(target_cpu);
-        spin_lock_nested(SPINLOCK_AT(rq_lock, old_cpu), 1);
-        SWO_RQ_OWN(old_cpu, __LINE__);
-    }
+    for (int attempts = 0; attempts < 8 && !settled; attempts++) {
+        uint32_t old_cpu = task->assigned_cpu;
+        RACE_INJECT_POINT(RI_S3_MIGRATE_SNAPSHOT);
 
-    /* Remove from old CPU queue if task is ready.
-     *
-     * Check the remove return value: between the outer `old_cpu =
-     * task->assigned_cpu` read and this lock-protected region, a
-     * work-stealing thief on another CPU may have pulled the task
-     * from old_cpu's queue and put it on its own. In that case
-     * remove_from_cpu_queue_locked returns 0 and we must NOT
-     * add_to_cpu_queue_locked — that would set task->next (and
-     * rq->head/tail) and link the task into target_cpu's queue
-     * while it's still on the thief's queue, producing a task that
-     * exists in two queues simultaneously. Two different CPUs would
-     * then pick it up and run it concurrently on shared stack state.
-     *
-     * If the task was stolen, just update assigned_cpu so future
-     * placements prefer target_cpu; the thief (or whoever has the
-     * task) will run it. */
-    if (task->state == TASK_READY) {
-        if (remove_from_cpu_queue_locked(task, old_cpu)) {
-            add_to_cpu_queue_locked(task, target_cpu);
-        } else {
-            /* Stolen during the lock window. Record target preference
-             * without corrupting queues. */
-            task->assigned_cpu = target_cpu;
+        if (old_cpu >= cpu_count) {
+            settled = true;             /* Defensive: corrupt assigned_cpu. */
+            break;
         }
-    } else {
-        /* Task is blocked - just update assigned_cpu */
-        task->assigned_cpu = target_cpu;
+        if (old_cpu == target_cpu) {
+            rc = 0;                     /* Already on target CPU */
+            settled = true;
+            break;
+        }
+
+        /*
+         * Lock both queues in CPU ID order to prevent deadlock. The second
+         * rq_lock is the same lockdep class as the first, taken in that fixed
+         * order, so it is marked as a deliberate nesting. IRQs are already
+         * masked by the wait_lock acquire.
+         */
+        uint32_t first = old_cpu < target_cpu ? old_cpu : target_cpu;
+        uint32_t second = old_cpu < target_cpu ? target_cpu : old_cpu;
+        rq_lock_masked(first);
+        spin_lock_nested(SPINLOCK_AT(rq_lock, second), 1);
+        SWO_RQ_OWN(second, __LINE__);
+
+        if (task->assigned_cpu != old_cpu) {
+            /* Moved between the snapshot and the locks: retry from the
+             * queue it is on now. */
+            SWO_RQ_DISOWN(second);
+            spin_unlock(SPINLOCK_AT(rq_lock, second));
+            rq_unlock_masked(first);
+            continue;
+        }
+
+        if (task->state == TASK_READY) {
+            /* Check the remove result (double-queue race, April 2026): a
+             * READY task not on old_cpu's queue is in another mover's hands
+             * and must not be linked into target_cpu's queue too. */
+            if (remove_from_cpu_queue_locked(task, old_cpu)) {
+                add_to_cpu_queue_locked(task, target_cpu);
+                moved = true;
+            }
+            /* else: leave assigned_cpu alone (case 1 above). */
+            rc = 0;
+        } else if (task->state == TASK_RUNNING) {
+            rc = -1;                    /* switched in since the check above */
+        } else {
+            /* BLOCKED (held there by wait_lock) or TERMINATED: on no queue,
+             * so assigned_cpu is only a placement hint for its next wake. */
+            task->assigned_cpu = target_cpu;
+            rc = 0;
+        }
+
+        DEBUG_PRINT("Migrated task '%s' from CPU %u to CPU %u",
+                    task->name, old_cpu, target_cpu);
+
+        /* #195: migration trace event. Recorded inside the dual-locked
+         * region to keep the event timestamp ordered with the state
+         * change. No-op when tracing is disabled. */
+        if (rc == 0) {
+            sched_trace_record_migrate(task, old_cpu, target_cpu);
+        }
+
+        /* Unlock in reverse order */
+        SWO_RQ_DISOWN(second);
+        spin_unlock(SPINLOCK_AT(rq_lock, second));
+        rq_unlock_masked(first);
+        settled = true;
     }
 
-    DEBUG_PRINT("Migrated task '%s' from CPU %u to CPU %u",
-                task->name, old_cpu, target_cpu);
-
-    /* #195: migration trace event. Recorded inside the dual-locked
-     * region to keep the event timestamp ordered with the state
-     * change. No-op when tracing is disabled. */
-    sched_trace_record_migrate(task, old_cpu, target_cpu);
-
-    /* Unlock in reverse order */
-    if (old_cpu < target_cpu) {
-        SWO_RQ_DISOWN(target_cpu);
-        spin_unlock(SPINLOCK_AT(rq_lock, target_cpu));
-        rq_unlock_irqrestore(old_cpu, flags);
-    } else {
-        SWO_RQ_DISOWN(old_cpu);
-        spin_unlock(SPINLOCK_AT(rq_lock, old_cpu));
-        rq_unlock_irqrestore(target_cpu, flags);
+    spin_unlock_irqrestore(&task->wait_lock, flags);
+    if (!settled) {
+        WARN("sched_migrate_task: '%s' kept moving; retry budget exhausted",
+             task->name);
     }
 
     /* Wake target CPU if it's parked in WFE. spin_unlock's SEV is
@@ -1722,9 +1763,64 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
      * an explicit notify ensures target_cpu actually re-checks its
      * run queue after the migration is committed. Cheap no-op when
      * target_cpu == cpu_id(). */
-    smp_notify_cpu(target_cpu);
+    if (moved) {
+        smp_notify_cpu(target_cpu);
+    }
 
-    return 0;
+    return rc;
+}
+
+/*
+ * task_kill's step for a READY or RUNNING task (#1147). Called with
+ * task->wait_lock held (IRQs masked), so the task cannot block or be woken
+ * meanwhile. Under rq_lock[assigned_cpu] (snapshot/lock/recheck):
+ *  - READY and on that queue: dequeue and mark TERMINATED (as
+ *    scheduler_terminate_task); a READY task not on it is between another
+ *    mover's dequeue and enqueue: return 1, the caller retries;
+ *  - RUNNING: mark TERMINATED. Its CPU re-queues a RUNNING current only under
+ *    this same rq_lock (assigned_cpu of a running task names its CPU: it was
+ *    set when the task was queued there, and sched_migrate_task refuses a
+ *    RUNNING task), so the CPU sees TERMINATED at its next schedule() and
+ *    switches away for good.
+ * Returns 0 when the task is TERMINATED and on no run queue.
+ */
+int scheduler_kill_task(struct task *task)
+{
+    int rc = 1;
+    uint32_t cpu = 0;
+    for (int attempts = 0; attempts < 8; attempts++) {
+        cpu = task->assigned_cpu;
+        if (cpu >= cpu_count) {
+            return 1;
+        }
+        rq_lock_masked(cpu);
+        if (task->assigned_cpu != cpu) {
+            rq_unlock_masked(cpu);
+            continue;
+        }
+        if (task->state == TASK_READY) {
+            if (remove_from_cpu_queue_locked(task, cpu)) {
+                task->state = TASK_TERMINATED;
+                sched.task_count--;
+                rc = 0;
+            }
+        } else if (task->state == TASK_RUNNING) {
+            task->state = TASK_TERMINATED;
+            rc = 0;
+        }
+        SLOT_TRACE(ST_TERMINATE, task, cpu, rc == 0, 1);
+        rq_unlock_masked(cpu);
+        break;
+    }
+#if CONFIG_WORK_STEALING
+    if (rc == 0) {
+        /* As scheduler_terminate_task: drop a deque entry for the slot. */
+        spin_lock(SPINLOCK_AT(steal_deque_lock, cpu));
+        steal_deque_remove(&cpu_steal_deques[cpu], task);
+        spin_unlock(SPINLOCK_AT(steal_deque_lock, cpu));
+    }
+#endif
+    return rc;
 }
 
 #if defined(ENABLE_BOOT_TESTS)

@@ -251,7 +251,13 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
     S3_ST(&s3_mv_count, 0u);
     s3_mv_target[1] = 2;
 
-    uint32_t in_window = 0, mismatch = 0, left_queued = 0, lost = 0;
+    /* entered: CPU 0 called sched_migrate_task while mover A was inside its
+     * delay (between its assigned_cpu snapshot and its rq_locks), the
+     * interleaving #1241 needs. overlapped: CPU 0's call also returned
+     * before A's did; on the benchmark code it always does, with the fix A
+     * holds T's wait_lock across the window, so CPU 0's call waits for A
+     * and this counts only the gap between A's unlock and its done store. */
+    uint32_t in_window = 0, entered = 0, mismatch = 0, left_queued = 0, lost = 0;
     uint32_t setup_fail = 0;
     uint32_t ran0 = S3_LD(&s3_target_ran);
 
@@ -272,6 +278,9 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
         /* Mover A is inside its window once its delay is claimed. */
         bool armed; S3_SPIN_UNTIL(armed, race_inject_delays(RI_S3_MIGRATE_SNAPSHOT) >= 1,
                                    1000000u);
+        if (armed && S3_LD(&s3_mv_done[1]) != it) {
+            entered++;
+        }
         (void)sched_migrate_task(t, 3);
         if (armed && S3_LD(&s3_mv_done[1]) != it) {
             in_window++;
@@ -316,13 +325,13 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
     s3_mover_stop_all(mover, 1);
     s3_hold_stop_all(hold, 2);
 
-    uart_printf("  s3-1241 forced: iterations=%u in_window=%u mismatch=%u "
+    uart_printf("  s3-1241 forced: iterations=%u entered=%u in_window=%u mismatch=%u "
                 "left_queued=%u lost=%u setup_fail=%u target_ran=%u\n",
-                S3_1241_ITERS, in_window, mismatch, left_queued, lost,
+                S3_1241_ITERS, entered, in_window, mismatch, left_queued, lost,
                 setup_fail, S3_LD(&s3_target_ran) - ran0);
     TEST_ASSERT_TRUE_MESSAGE((setup_fail) == 0, "setup");
-    TEST_ASSERT_TRUE_MESSAGE(in_window >= S3_1241_ITERS / 2,
-                             "window covered in at least half the iterations");
+    TEST_ASSERT_TRUE_MESSAGE(entered >= S3_1241_ITERS / 2,
+                             "window entered in at least half the iterations");
     TEST_ASSERT_TRUE_MESSAGE((mismatch) == 0, "assigned_cpu names a queue that does not hold T");
     TEST_ASSERT_TRUE_MESSAGE((left_queued) == 0, "remove left T queued");
     TEST_ASSERT_TRUE_MESSAGE((lost) == 0, "T on no queue");

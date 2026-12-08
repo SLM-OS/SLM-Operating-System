@@ -88,6 +88,16 @@ void pi_mutex_unlock(pi_mutex_t *mutex);
 bool pi_mutex_held_by_self(pi_mutex_t *mutex);
 
 /*
+ * task_kill's detach from a pi_mutex wait queue (#1147). Called with
+ * t->wait_lock held and t BLOCKED with wait_kind TASK_WAIT_PI_MUTEX (so the
+ * mutex in t->wait_obj is live: it has a waiter). Takes the guard with a
+ * trylock (the normal order is guard -> wait_lock); returns false if it is
+ * busy (the caller retries), else unlinks t, marks it TERMINATED and returns
+ * true.
+ */
+bool pi_mutex_kill_detach(struct task *t);
+
+/*
  * Check if a priority inversion was detected.
  *
  * Returns: 1 if priority inheritance was applied, 0 otherwise.

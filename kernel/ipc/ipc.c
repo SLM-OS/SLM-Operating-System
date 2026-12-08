@@ -108,18 +108,25 @@ static inline int timeout_expired(uint64_t start_time, uint64_t timeout_ticks)
  * ISR firing in that window and contending the same `lock` would
  * deadlock the CPU.
  */
-static irq_flags_t block_on_queue(struct task **wait_queue,
+static irq_flags_t block_on_queue(struct msg_queue *queue, uint8_t kind,
+                                  struct task **wait_queue,
                                   spinlock_t *lock,
                                   irq_flags_t flags)
 {
     struct task *current = task_current();
 
+    /* Enter the wait (#1147): marks BLOCKED under current->wait_lock and
+     * records the queue, so task_kill can unlink this task. A task killed
+     * while it ran does not join the list (the next send/recv would make the
+     * reclaimed slot READY). */
+    if (!task_block_begin(current, kind, queue)) {
+        spin_unlock_irqrestore(lock, flags);
+        task_die_killed();
+    }
+
     /* Add to wait queue (simple linked list) */
     current->next = *wait_queue;
     *wait_queue = current;
-
-    /* Mark as blocked and remove from scheduler */
-    current->state = TASK_BLOCKED;
 
     /* Release lock + restore IRQs as one operation so we never sit
      * lock-held with IRQs enabled. */
@@ -144,7 +151,7 @@ static struct task *wake_one(struct task **wait_queue)
     if (task) {
         *wait_queue = task->next;
         task->next = NULL;
-        task->state = TASK_READY;
+        task_wake_locked(task);         /* READY, under wait_lock (#1147) */
         scheduler_add_task(task);
     }
 
@@ -348,7 +355,8 @@ int msg_send_priority(struct msg_queue *queue, const void *msg,
 
         if (timeout_ms < 0) {
             /* Infinite wait: block until space available */
-            flags = block_on_queue(&queue->send_waiters, &queue->lock, flags);
+            flags = block_on_queue(queue, TASK_WAIT_MSGQ_SEND,
+                                   &queue->send_waiters, &queue->lock, flags);
         } else {
             /* Timed wait: yield and retry */
             spin_unlock_irqrestore(&queue->lock, flags);
@@ -464,7 +472,8 @@ int msg_recv(struct msg_queue *queue, void *msg, int timeout_ms)
 
         if (timeout_ms < 0) {
             /* Infinite wait: block until message available */
-            flags = block_on_queue(&queue->recv_waiters, &queue->lock, flags);
+            flags = block_on_queue(queue, TASK_WAIT_MSGQ_RECV,
+                                   &queue->recv_waiters, &queue->lock, flags);
         } else {
             /* Timed wait: yield and retry */
             spin_unlock_irqrestore(&queue->lock, flags);
@@ -513,6 +522,38 @@ size_t msg_queue_count(struct msg_queue *queue)
     spin_unlock_irqrestore(&queue->lock, flags);
 
     return count;
+}
+
+bool msg_queue_kill_detach(struct task *t)
+{
+    struct msg_queue *queue = t->wait_obj;
+    if (!spin_trylock(&queue->lock)) {
+        return false;
+    }
+    struct task **link = (t->wait_kind == TASK_WAIT_MSGQ_SEND)
+                             ? &queue->send_waiters : &queue->recv_waiters;
+    bool found = false;
+    while (*link) {
+        if (*link == t) {
+            *link = t->next;
+            found = true;
+            break;
+        }
+        link = &(*link)->next;
+    }
+    if (found) {
+        t->next = NULL;
+        t->wait_kind = TASK_WAIT_NONE;
+        t->wait_obj = NULL;
+        /* TERMINATED under queue->lock: wake_one only wakes listed tasks. */
+        t->state = TASK_TERMINATED;
+    }
+    spin_unlock(&queue->lock);
+    if (!found) {
+        WARN("msg_queue_kill_detach: task '%s' not on its queue's wait list",
+             t->name);
+    }
+    return found;
 }
 
 struct msg_queue *msg_queue_lookup(uint32_t id)
