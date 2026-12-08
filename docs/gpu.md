@@ -266,7 +266,7 @@ GR, PBDMA and MMU fault registers are read and printed after it.
 - **Pipelines and operator-library launches** (MNIST, scheduler, eviction,
   per-op): the v7 dispatcher polls for up to 2 s with IRQs masked, then
   returns an error and the consumer runs on the CPU. These timeouts do not
-  start a channel recovery: the work that hung stays on the channel. After 3
+  start a channel recovery, so nothing clears the hung work. After 3
   consecutive failures a circuit breaker sends every pipeline dispatch
   straight to the CPU, without trying the GPU or taking the lock. It closes
   only when a channel recovery succeeds or `gpu use inference on` resets it.
