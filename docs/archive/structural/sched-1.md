@@ -58,13 +58,13 @@ Pi boot 1 is kept: its output is complete).
 
 | Component | State | Critic round | Cells passed/failed | Open fixes | Issues filed |
 |---|---|---|---|---|---|
-| S0 #1396 cross-CPU wake | building | - | - | - | - |
-| S1 #1287 PD_WITNESS, #1284 | building | - | - | - | - |
-| S2 #1216 #139 #1210 #1122 | building | - | - | - | - |
-| S3 #1241 #1147 | building | - | - | - | - |
+| S0 #1396 cross-CPU wake | building (head rerun) | - | - | - | - |
+| S1 #1287 PD_WITNESS, #1284 | building (mutations M1-M3) | - | - | - | #1499 |
+| S2 #1216 #139 #1210 #1122 | building | - | - | - | #1505 (P1) |
+| S3 #1241 #1147 | delivered r1; hardware ledger + tests running | - | - | - | #1500 |
 | S4 #1262 | waiting (T11) | - | - | - | - |
-| S5 L6 unsafe rows | building | - | - | - | - |
-| S6 #1233 #1260 #1184 | building | - | - | - | - |
+| S5 L6 unsafe rows | critic r1 running | 1 | - | - | #1497, #1498 |
+| S6 #1233 #1260 #1184 | critic r1 running | 1 | - | - | - |
 | Integration | - | - | - | - | - |
 
 ## Critic rounds
@@ -88,7 +88,9 @@ recovery relay released; pi-5-1 off, `kernel_2712.img` 6935256 bytes (2026-10-29
 | Board | Change | When | State now |
 |---|---|---|---|
 | pi-5-1 | `kernel_2712.img` replaced by the Step 0 baseline image (original kept as `kernel_2712.img.prev`) | 11:29Z | off; power-on boots the baseline image |
-| jetson-nano-2 | `SLMOS.efi` replaced by the Step 0 baseline image 8d7b7565 (original kept as `SLMOS.efi.prev`, `jetson-uefi-deploy.sh` replace form); BootOrder unchanged | 11:45Z | on at `slmos>` (baseline image); power-on boots the baseline image |
+| jetson-nano-2 | `SLMOS.efi` replaced by the Step 0 baseline image 8d7b7565 (original kept as `SLMOS.efi.prev`, `jetson-uefi-deploy.sh` replace form); BootOrder unchanged | 11:45Z | superseded |
+| jetson-nano-2 | original `SLMOS.efi` (e639471193f089e7) copied to the host (`build/kernel/nano2-SLMOS.efi.orig-e6394711` in the main checkout); from then on each image goes in with `PREV=replace` (S5 test, suite and production images; the benchmark suite image) | 14:58-15:22Z | on, running the fbbd0ebf test kernel; power-on boots it (suite then shell) |
+| pi-5-1 | S5 images in turn as `kernel_2712.img` (H1 repro, x1000, suite, production); `kernel_2712.img.prev` still the original | 14:31-14:55Z | off; power-on boots S5's production image |
 
 ## Dissent
 
