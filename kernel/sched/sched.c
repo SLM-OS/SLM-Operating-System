@@ -36,8 +36,8 @@
 #include "runtime_model.h"
 #if CONFIG_WORK_STEALING
 #include "steal_deque.h"
-#include "steal_race.h"
 #endif
+#include "steal_race.h"     /* S2 RACE_INJECT ids; empty points without RACE_INJECT */
 #include "slot_trace.h"
 #include "switch_check.h"
 #include "percpu_layout.h"
