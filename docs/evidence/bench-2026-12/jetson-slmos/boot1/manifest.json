@@ -1,0 +1,168 @@
+{
+ "board": "jetson-nano-1 (Jetson Orin Nano Engineering Reference Developer Kit Super, 8 GB)",
+ "clocks": "EMC 3199 MHz (BPMP bwmgr floor, 0 drops), GPC 1020 MHz, CPU NDIV 135 = 1728 MHz on all 6 cores (cpu/clocks output in each block)",
+ "command": "boot 1: scripts/bench/slmos-qwen-block.sh, slmos-kbench-block.sh, model bench mnist 200, slmos-small-block.sh, slmos-policy-block.sh, slmos-extras-block.sh (boots 2-3: slmos-jetson-boot.sh), iperf-matrix.sh from test-pc",
+ "date_utc": "2026-12-07T09:16:25Z",
+ "files": {
+  "iperf-srv-boot1.txt": {
+   "bytes": 302,
+   "sha256": "5b5c1b44b37f1855fdceebb3014167ae8a0b39d3ffa050f46678832784dac273"
+  },
+  "iperf-usb0/env.txt": {
+   "bytes": 177,
+   "sha256": "a2b886d6cee4a1a298c3344faad5b118bb93af4499c1840946595a684f0e19d3"
+  },
+  "iperf-usb0/runs.tsv": {
+   "bytes": 873,
+   "sha256": "181ef1535453a56a79a441bae3ebce744549ae2244903a3efe890f41c4480cd3"
+  },
+  "iperf-usb0/tcp-rx-1.json": {
+   "bytes": 15168,
+   "sha256": "1af3d1e00003640b6cba4c5969558373b9390fc99b43ecc3c6e82978ace42259"
+  },
+  "iperf-usb0/tcp-rx-2.json": {
+   "bytes": 15280,
+   "sha256": "1be3f5e5ca058eab07484d749c4375b8b66605e5385a4e21f7d169e80c8a756e"
+  },
+  "iperf-usb0/tcp-rx-3.json": {
+   "bytes": 15333,
+   "sha256": "b65e4545bd03fbe34585fefb9291372c1f9be60b496b228e35f90537d080b83c"
+  },
+  "iperf-usb0/tcp-rx-4.json": {
+   "bytes": 15299,
+   "sha256": "38a24e42343aa092b78ca5f1ec20db4eedd21863ac7f034eeb8c84fd06b8f066"
+  },
+  "iperf-usb0/tcp-rx-5.json": {
+   "bytes": 15343,
+   "sha256": "56bb1018516fb7d073811a2c49f03486f0b901a011099b987032618480b94709"
+  },
+  "iperf-usb0/tcp-rx-6.json": {
+   "bytes": 15296,
+   "sha256": "4e98bc321485ac8f3059db718e58d5f04cf39e1397cc685ab67b5b40b61b10e6"
+  },
+  "iperf-usb0/tcp-tx-1.json": {
+   "bytes": 12013,
+   "sha256": "12517aced456807a62a6b88b0e11167a70eae018ef07b32c6c2441169aeb7bff"
+  },
+  "iperf-usb0/tcp-tx-2.json": {
+   "bytes": 12004,
+   "sha256": "4ee384aa1949d2c51771fe062053ca6d9858c2d2be23ff4e7bdc090f582eecb4"
+  },
+  "iperf-usb0/tcp-tx-3.json": {
+   "bytes": 11963,
+   "sha256": "6ec84f6cf3add0fecd1df6d937e99ef22bdab231bf47d12d10d42c0953304f92"
+  },
+  "iperf-usb0/tcp-tx-4.json": {
+   "bytes": 11957,
+   "sha256": "d73facb8ddda2ab665e3913549dd4c8a9d3869e9b4b2bdff02d62e69042d02df"
+  },
+  "iperf-usb0/tcp-tx-5.json": {
+   "bytes": 11972,
+   "sha256": "60fb2387edfff38295370a97356a76b4f12db91417104d133cbc9659bc8dfd38"
+  },
+  "iperf-usb0/tcp-tx-6.json": {
+   "bytes": 11993,
+   "sha256": "5b3b7defb60ce4d43884270e034f086c81ce406ef797eca288d06680291b6560"
+  },
+  "iperf-usb0/udp-rx-1.json": {
+   "bytes": 12267,
+   "sha256": "cede61ea182f79b85e18ff1d34a5414c7ceace0842b426ee4e01f21b7a2294b5"
+  },
+  "iperf-usb0/udp-rx-2.json": {
+   "bytes": 12832,
+   "sha256": "74789ed9d461876447ece7cf859acd79f60fd3f7a67b42b0dfa7ecbd8c1bb474"
+  },
+  "iperf-usb0/udp-rx-3.json": {
+   "bytes": 12852,
+   "sha256": "0f94315c10b10bc5a40ed62aad768e592d017a5982f7b2589d68a92c12b02d97"
+  },
+  "iperf-usb0/udp-rx-4.json": {
+   "bytes": 12584,
+   "sha256": "92a81b32176db997501e86890e4e14b31b6a199b3d9a9e3dacb6733e8c2b0dc7"
+  },
+  "iperf-usb0/udp-rx-5.json": {
+   "bytes": 12724,
+   "sha256": "ea904b179d75fc7e61fa070c0e18b2950ba199a82381c04eba86b83e70f6646c"
+  },
+  "iperf-usb0/udp-rx-6.json": {
+   "bytes": 12667,
+   "sha256": "e3086efee95e1335b5d4c7de12e53d8b99157345b007bdc7efbdced230d819af"
+  },
+  "iperf-usb0/udp-tx-1.json": {
+   "bytes": 16981,
+   "sha256": "5aa2acdab118fa1e289ff735a43089976f6996309b95648c4b757610132b019b"
+  },
+  "iperf-usb0/udp-tx-2.json": {
+   "bytes": 16923,
+   "sha256": "6514ca676fe15f5755df91e48a0e19ebd8a6f946e2d83ab1ff0ff941d8a309e7"
+  },
+  "iperf-usb0/udp-tx-3.json": {
+   "bytes": 16914,
+   "sha256": "0fafa82c40ff4ac1dda89b9f232bf4a5f622a5aaf66251cfc3b0668848694f63"
+  },
+  "iperf-usb0/udp-tx-4.json": {
+   "bytes": 16965,
+   "sha256": "10766243477033fa18d92b53bca243eca6ddc51f16fab1c749687106071bd634"
+  },
+  "iperf-usb0/udp-tx-5.json": {
+   "bytes": 16946,
+   "sha256": "cd5a34675191a12ce10f79db168786338622ba085729c0b770095ee997bc10d1"
+  },
+  "iperf-usb0/udp-tx-6.json": {
+   "bytes": 16917,
+   "sha256": "a5c5607f5ad0a6417df0b4073aa3c5b3f0066577efca67376435e58a22882c84"
+  },
+  "jetson-slmos-probe.txt": {
+   "bytes": 2557,
+   "sha256": "cbccc92f0cd20db202f840e33eb2489ce3615d11b295ebc1720a75293dae5e5d"
+  },
+  "kbench-boot1.txt": {
+   "bytes": 10347,
+   "sha256": "a894a104ba0d71a4abd5c0ae1f31803ec20d5ad56ac5c4728ee1288e848697c0"
+  },
+  "llama-boot1.txt": {
+   "bytes": 27652,
+   "sha256": "cca49ec97bf08eb29d063f4735c0106b0ded34b723c1a84dc5c65e869e7605c1"
+  },
+  "llama-cpu-boot1.txt": {
+   "bytes": 14065,
+   "sha256": "6349145041379d00ebd5e5593216458024140ac5151f455027bef47188fffb29"
+  },
+  "mnist-boot1.txt": {
+   "bytes": 3473,
+   "sha256": "718279f4374099ae192abb5e9c5eba6ec3273cf183a08dae3e5cf9547d780911"
+  },
+  "net-help.txt": {
+   "bytes": 774,
+   "sha256": "6a6c032669cf58c888f71027f8ad89cfac759d9ce1cc61cc6ad9edcfc2e7d78d"
+  },
+  "policy-boot1.txt": {
+   "bytes": 89973,
+   "sha256": "33749da495e22bf745e8502628560074e7db1a03dbe03bbd5fbe362580f2b098"
+  },
+  "qwen-boot1.txt": {
+   "bytes": 129467,
+   "sha256": "4e6070c2afa4d656be6b4ee3d774edee6a0005df7bc732c8462ec774de68994f"
+  },
+  "slm-help.txt": {
+   "bytes": 1523,
+   "sha256": "5515120ee6c7b27adce29a5ffa545667fef60a8ccf53e6d3c860486633ebd263"
+  },
+  "smol-auto-boot1.txt": {
+   "bytes": 5348,
+   "sha256": "7135d1ae58c39bcbfc1d0b902b2d0611ec36fba42b6de9b7ff0d023de7e86d28"
+  },
+  "smol-boot1.txt": {
+   "bytes": 23233,
+   "sha256": "a5d6cb87eac351d08c23854768324b89b59a602d4df95b062cd4ed87873cba6b"
+  }
+ },
+ "model_sha256": [
+  "qwen2.5-1.5b-instruct-q4_k_m.gguf 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+  "SmolLM2-135M-Instruct.Q4_K_M.gguf 8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684",
+  "llama-3.2-1b-instruct-q4_k_m.gguf 6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83",
+  "mnist.onnx 5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd"
+ ],
+ "os": "SLM-OS 0.4.0, image jetson-d1 (602a5e55, make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON), bin sha256 58dea8d18e8774d240d3b54090af1b8ff97fda07d5ce2780b379f8363c11cc58, UEFI-direct from the NVMe ESP",
+ "power_mode": "n/a (SLM-OS sets the clocks itself; no nvpmodel)"
+}

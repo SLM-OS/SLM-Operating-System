@@ -36,6 +36,14 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+/* #1230: only the QEMU build accepts held MP rows; pin it, so a change to
+ * COH_MP_ACCEPT_HELD cannot pass unnoticed on any build. */
+#if defined(PLATFORM_QEMU_VIRT)
+_Static_assert(COH_MP_ACCEPT_HELD == 1, "QEMU accepts held MP rows (#1230)");
+#else
+_Static_assert(COH_MP_ACCEPT_HELD == 0, "hardware builds judge held MP rows weak (#1230)");
+#endif
+
 /*
  * Divisor on the spec counts for `make test`: P1/P2/S1 run 10^5 per pair,
  * P3/P5/S2 10^4 rounds per pair, P6 10^5 per CPU, P4 at least 10^5 writes
@@ -75,6 +83,10 @@ static struct {
     uint32_t p4_rows;           /* rows carrying coverage= */
     uint32_t p4_weak;           /* ... with coverage=weak */
     uint32_t mp_rows;           /* P1/P2/S1 rows carrying observed= */
+    uint32_t mp_held_col;       /* ... that also carry held= (#1230 hold on) */
+    uint32_t mp_held;           /* ... with held=1 and a held_us= */
+    uint32_t held_lines;        /* "# MP held rows (...): N, ..." lines */
+    uint32_t held_line_n;       /* N of the last such line */
     uint32_t pass_lines;        /* "coherency: PASS" */
     uint32_t fail_lines;        /* "coherency: FAIL (...)" */
     uint32_t rowt;              /* "ROWT " or "# rowtime:" lines (#1204; none by default) */
@@ -109,6 +121,19 @@ static int cap_out(const char *fmt, ...)
     } else if ((strncmp(buf, "P1 ", 3) == 0 || strncmp(buf, "P2 ", 3) == 0 ||
                 strncmp(buf, "S1 ", 3) == 0) && strstr(buf, " observed=") != NULL) {
         cap.mp_rows++;
+        if (strstr(buf, " held=") != NULL) {
+            cap.mp_held_col++;
+        }
+        if (strstr(buf, " held=1 held_us=") != NULL) {
+            cap.mp_held++;
+        }
+    } else if (strncmp(buf, "# MP held rows (", 16) == 0) {
+        const char *c = strstr(buf, "): ");
+        cap.held_lines++;
+        cap.held_line_n = 0;
+        for (c = (c != NULL) ? c + 3 : buf; *c >= '0' && *c <= '9'; c++) {
+            cap.held_line_n = cap.held_line_n * 10u + (uint32_t)(*c - '0');
+        }
     } else if (strncmp(buf, "P4 ", 3) == 0 && strstr(buf, " pairs=") != NULL &&
                strstr(buf, " straddles=") != NULL) {
         if (strstr(buf, " coverage=weak") != NULL) {
@@ -259,7 +284,7 @@ static void test_mp_reader_counts_synthetic_forbidden(void)
         test_vars.data.v = T(37);
         struct coh_env env = test_env();
         struct coh_result res = {0};
-        coh_mp_reader(kinds[i], &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100, &env,
+        coh_mp_reader(kinds[i], &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100, NULL, &env,
                       &res);
         TEST_ASSERT_EQUAL_UINT64(1, res.forbidden);
         TEST_ASSERT_EQUAL_UINT64(0, res.timeouts);
@@ -276,7 +301,8 @@ static void test_mp_reader_times_out_without_progress(void)
     test_vars.data.v = T(3);
     struct coh_env env = test_env();
     struct coh_result res = {0};
-    coh_mp_reader(COH_MP_DMB, &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100, &env, &res);
+    coh_mp_reader(COH_MP_DMB, &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100, NULL, &env,
+                  &res);
     TEST_ASSERT_EQUAL_UINT64(0, res.forbidden);
     TEST_ASSERT_EQUAL_UINT64(1, res.timeouts);
     TEST_ASSERT_TRUE(res.observed > 0);
@@ -284,7 +310,7 @@ static void test_mp_reader_times_out_without_progress(void)
 
     /* With abort already raised, a second reader leaves without counting. */
     struct coh_result res2 = {0};
-    coh_mp_reader(COH_MP_DMB, &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100, &env,
+    coh_mp_reader(COH_MP_DMB, &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100, NULL, &env,
                   &res2);
     TEST_ASSERT_EQUAL_UINT64(0, res2.timeouts);
     test_vars.abort.v = 0;
@@ -305,7 +331,7 @@ static void test_mp_reader_foreign_final_value_does_not_finish(void)
         test_vars.data.v = stale[i];
         struct coh_env env = test_env();
         struct coh_result res = {0};
-        coh_mp_reader(COH_MP_DMB, &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100, &env,
+        coh_mp_reader(COH_MP_DMB, &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100, NULL, &env,
                       &res);
         TEST_ASSERT_EQUAL_UINT64(1, res.timeouts);
         TEST_ASSERT_EQUAL_UINT64(0, res.forbidden);
@@ -315,6 +341,99 @@ static void test_mp_reader_foreign_final_value_does_not_finish(void)
                                              res.observed == 0));
     }
     test_vars.abort.v = 0;
+}
+
+/*
+ * #1230 hold, reader side: the first observation of the row in progress
+ * stores the row tag in the hold word; a reader that only ever sees the
+ * final value never stores it.
+ */
+static void test_mp_reader_publishes_seen_on_progress(void)
+{
+    test_vars.abort.v = 0;
+    test_vars.mp_seen.v = 0;
+    test_vars.flag.v = T(3);
+    test_vars.data.v = T(3);
+    struct coh_env env = test_env();
+    struct coh_result res = {0};
+    coh_mp_reader(COH_MP_REL_ACQ, &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100,
+                  &test_vars.mp_seen.v, &env, &res);
+    TEST_ASSERT_TRUE(res.observed > 0);
+    TEST_ASSERT_EQUAL_UINT64(1, res.timeouts);      /* the flag never moved */
+    TEST_ASSERT_EQUAL_UINT64(TEST_TAG, test_vars.mp_seen.v);
+
+    /* Final value only: done at once, nothing observed, nothing published. */
+    test_vars.abort.v = 0;
+    test_vars.mp_seen.v = 0;
+    test_vars.flag.v = T(100);
+    test_vars.data.v = T(100);
+    struct coh_result res2 = {0};
+    coh_mp_reader(COH_MP_REL_ACQ, &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100,
+                  &test_vars.mp_seen.v, &env, &res2);
+    TEST_ASSERT_EQUAL_UINT64(0, res2.observed);
+    TEST_ASSERT_EQUAL_UINT64(0, res2.timeouts);
+    TEST_ASSERT_EQUAL_UINT64(0, test_vars.mp_seen.v);
+    test_vars.abort.v = 0;
+}
+
+/*
+ * #1230 hold, writer side, on one CPU (no reader running):
+ *   - hold word already holds the row tag: all n stores, no wait, held 0;
+ *   - hold word holds another row's tag (never this one): the writer waits
+ *     about half the no-progress budget, then still stores index n, counts
+ *     nothing and raises no abort (the row is then judged on observed, as
+ *     without the hold), and records held 1 with the time it waited;
+ *   - abort raised: the writer stops at index n - 1 (held 1);
+ *   - no hold word: all n stores, held 0.
+ */
+static void test_mp_writer_hold(void)
+{
+    static const enum coh_mp_kind kinds[] = { COH_MP_REL_ACQ, COH_MP_DMB, COH_MP_NONE };
+    struct coh_env env = test_env();
+    uint64_t half = env.timeout_ticks / 2u;
+    for (unsigned i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++) {
+        test_vars.abort.v = 0;
+        test_vars.mp_seen.v = TEST_TAG;
+        struct coh_result r1 = {0};
+        uint64_t t0 = coh_cntpct();
+        coh_mp_writer(kinds[i], &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100,
+                      &test_vars.mp_seen.v, &env, &r1);
+        TEST_ASSERT_TRUE(coh_cntpct() - t0 < half);
+        TEST_ASSERT_EQUAL_HEX64(T(100), test_vars.flag.v);
+        TEST_ASSERT_EQUAL_HEX64(T(100), test_vars.data.v);
+        TEST_ASSERT_EQUAL_UINT64(0, r1.held);
+        TEST_ASSERT_EQUAL_UINT64(0, r1.held_ticks);
+
+        test_vars.mp_seen.v = TEST_TAG_OTHER;
+        struct coh_result r2 = {0};
+        t0 = coh_cntpct();
+        coh_mp_writer(kinds[i], &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100,
+                      &test_vars.mp_seen.v, &env, &r2);
+        TEST_ASSERT_TRUE(coh_cntpct() - t0 >= half);
+        TEST_ASSERT_EQUAL_HEX64(T(100), test_vars.flag.v);
+        TEST_ASSERT_EQUAL_UINT64(0, test_vars.abort.v);
+        TEST_ASSERT_EQUAL_UINT64(1, r2.held);
+        TEST_ASSERT_TRUE(r2.held_ticks >= half);
+        TEST_ASSERT_EQUAL_UINT64(0, r2.forbidden);
+        TEST_ASSERT_EQUAL_UINT64(0, r2.timeouts);
+
+        test_vars.mp_seen.v = 0;
+        test_vars.abort.v = 1;
+        struct coh_result r3 = {0};
+        coh_mp_writer(kinds[i], &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100,
+                      &test_vars.mp_seen.v, &env, &r3);
+        TEST_ASSERT_EQUAL_HEX64(T(99), test_vars.flag.v);
+        TEST_ASSERT_EQUAL_HEX64(T(99), test_vars.data.v);
+        TEST_ASSERT_EQUAL_UINT64(1, r3.held);
+        test_vars.abort.v = 0;
+
+        struct coh_result r4 = {0};
+        coh_mp_writer(kinds[i], &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100, NULL,
+                      &env, &r4);
+        TEST_ASSERT_EQUAL_HEX64(T(100), test_vars.flag.v);
+        TEST_ASSERT_EQUAL_UINT64(0, r4.held);
+    }
+    test_vars.mp_seen.v = 0;
 }
 
 /* CoRR reader with this row's writer already done: it stops at its first
@@ -597,6 +716,24 @@ static void test_litmus_patterns_pass(void)
     /* MP progress: every P1/P2/S1 reader observed its row in progress. */
     TEST_ASSERT_EQUAL_UINT32(0, sum.mp_weak_rows);
     TEST_ASSERT_EQUAL_UINT32(3u * pairs, cap.mp_rows);
+    /* #1230 hold: every MP row says whether its writer waited, and the run
+     * counts held rows. Only the QEMU build accepts one; on hardware a held
+     * row is weak (so the line above already fails), and none is expected. */
+    TEST_ASSERT_EQUAL_UINT32(3u * pairs, cap.mp_held_col);
+    TEST_ASSERT_EQUAL_UINT32(1, cap.held_lines);
+    TEST_ASSERT_EQUAL_UINT32(sum.mp_held_rows, cap.held_line_n);
+    TEST_ASSERT_EQUAL_UINT32(sum.mp_held_rows, cap.mp_held);
+#if !COH_MP_ACCEPT_HELD
+    TEST_ASSERT_EQUAL_UINT32(0, sum.mp_held_rows);
+#else
+    /* QEMU: a few held rows are the #1230 stall (at most 7 of 36 in 103
+     * runs); half or more would mean readers start late as a rule (start
+     * barrier, worker dispatch), which the hold must not hide. */
+    TEST_ASSERT_TRUE(sum.mp_held_rows * 2u < 3u * pairs);
+#endif
+    uart_printf("[INFO] coherency litmus: MP held rows %u of %u (%s)\r\n",
+                (unsigned)sum.mp_held_rows, (unsigned)(3u * pairs),
+                COH_MP_ACCEPT_HELD ? "accepted on this build" : "weak on this build");
     TEST_ASSERT_EQUAL_UINT64(TEST_COH_P4_TARGET, sum.p4_target);
     TEST_ASSERT_EQUAL_UINT32(0, sum.failed_rows);
     TEST_ASSERT_EQUAL_INT(0, rc);
@@ -874,6 +1011,149 @@ static void test_inject_mp_stale_flag_fails(void)
     TEST_ASSERT_EQUAL_STRING(want, cap.verdict);
 }
 
+/*
+ * #1230 regression. COH_INJECT_MP_LATE_READER keeps every P1/P2/S1 reader
+ * away for COH_LATE_READER_MS after the start barrier, far longer than a
+ * whole row at this scale: what a stalled reader vCPU looks like to the
+ * litmus. Without the hold (the pre-fix writer) the
+ * reader sees only the final value and its row is weak, the signature of
+ * the QEMU failures (forbidden 0, timeouts 0, observed=0).
+ */
+static void test_inject_mp_late_reader_without_hold_is_weak(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2+ CPUs");
+    }
+    static struct coh_summary sum;
+    uint32_t pairs = cpu_count * (cpu_count - 1);
+    struct coh_run_opts opts = {
+        .scale = TEST_COH_INJECT_SCALE,
+        .patterns = COH_PAT_BIT(COH_P1),
+        .inject = COH_INJECT_MP_LATE_READER,
+        .mp_no_hold = true,
+    };
+    cap_reset();
+    int rc = coherency_litmus_run_opts(&opts, cap_out, &sum);
+    TEST_ASSERT_EQUAL_INT(1, rc);
+    TEST_ASSERT_EQUAL_UINT32(pairs, sum.rows);
+    TEST_ASSERT_EQUAL_UINT64(0, sum.forbidden[COH_P1]);
+    TEST_ASSERT_EQUAL_UINT64(0, sum.timeouts[COH_P1]);
+    /* A writer stalled for the whole delay can let a row through;
+     * most rows must still be weak. */
+    TEST_ASSERT_TRUE(sum.mp_weak_rows * 2u > pairs);
+    TEST_ASSERT_EQUAL_UINT32(sum.mp_weak_rows, sum.failed_rows);
+    TEST_ASSERT_EQUAL_UINT32(1, cap.fail_lines);
+    /* No hold, so no held column and no held-rows line. */
+    TEST_ASSERT_EQUAL_UINT32(0, sum.mp_held_rows);
+    TEST_ASSERT_EQUAL_UINT32(0, cap.mp_held_col);
+    TEST_ASSERT_EQUAL_UINT32(0, cap.held_lines);
+}
+
+/*
+ * The same late readers with the hold (the default): the writers wait at
+ * index n - 1 and every reader observes the row in progress, so no row is
+ * weak for want of an observation, but the rows are held: the writer
+ * records that it waited, the row prints held=1 and the run counts it.
+ * @accept is the judgement in force: accepted (the QEMU build, or forced),
+ * the run passes; not accepted (every hardware build, or forced), every
+ * held row is weak and the run fails, as the same reader did before the
+ * hold. A writer the vCPU host stalls for the whole delay can let a row go
+ * unheld; most rows must be held.
+ * P1 only, like the run above (each row costs COH_LATE_READER_MS, and the
+ * suite runs close to TEST_TIMEOUT, #1446): the hold is the same code after
+ * all three store loops, test_mp_writer_hold covers each kind, and
+ * test_litmus_patterns_pass runs P1, P2 and S1 with the hold.
+ */
+static void late_reader_held_run(enum coh_mp_held policy, bool accept)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2+ CPUs");
+    }
+    static struct coh_summary sum;
+    uint32_t pairs = cpu_count * (cpu_count - 1);
+    struct coh_run_opts opts = {
+        .scale = TEST_COH_INJECT_SCALE,
+        .patterns = COH_PAT_BIT(COH_P1),
+        .inject = COH_INJECT_MP_LATE_READER,
+        .mp_held = policy,
+    };
+    cap_reset();
+    int rc = coherency_litmus_run_opts(&opts, cap_out, &sum);
+    TEST_ASSERT_EQUAL_UINT32(pairs, sum.rows);
+    TEST_ASSERT_EQUAL_UINT32(pairs, cap.mp_rows);
+    TEST_ASSERT_EQUAL_UINT32(pairs, cap.mp_held_col);
+    TEST_ASSERT_TRUE(sum.mp_held_rows * 2u > pairs);
+    TEST_ASSERT_EQUAL_UINT32(sum.mp_held_rows, cap.mp_held);
+    TEST_ASSERT_EQUAL_UINT32(1, cap.held_lines);
+    TEST_ASSERT_EQUAL_UINT32(sum.mp_held_rows, cap.held_line_n);
+    for (int p = COH_P1; p <= COH_P6; p++) {
+        TEST_ASSERT_MESSAGE(sum.forbidden[p] == 0, coherency_pattern_name(p));
+        TEST_ASSERT_MESSAGE(sum.timeouts[p] == 0, coherency_pattern_name(p));
+    }
+    if (accept) {
+        TEST_ASSERT_EQUAL_INT(0, rc);
+        TEST_ASSERT_EQUAL_UINT32(0, sum.mp_weak_rows);
+        TEST_ASSERT_EQUAL_UINT32(0, sum.failed_rows);
+        TEST_ASSERT_EQUAL_UINT32(1, cap.pass_lines);
+    } else {
+        TEST_ASSERT_EQUAL_INT(1, rc);
+        TEST_ASSERT_EQUAL_UINT32(sum.mp_held_rows, sum.mp_weak_rows);
+        TEST_ASSERT_EQUAL_UINT32(sum.mp_held_rows, sum.failed_rows);
+        TEST_ASSERT_EQUAL_UINT32(1, cap.fail_lines);
+    }
+}
+
+/* The build's own judgement: QEMU accepts held rows, hardware does not. */
+static void test_inject_mp_late_reader_held_platform(void)
+{
+    late_reader_held_run(COH_MP_HELD_PLATFORM, COH_MP_ACCEPT_HELD != 0);
+}
+
+/* The other build's judgement, forced, so each build runs both. */
+static void test_inject_mp_late_reader_held_other(void)
+{
+    if (COH_MP_ACCEPT_HELD != 0) {
+        late_reader_held_run(COH_MP_HELD_WEAK, false);
+    } else {
+        late_reader_held_run(COH_MP_HELD_ACCEPT, true);
+    }
+}
+
+/*
+ * The hold does not let a reader that never observes the row in progress
+ * through: COH_INJECT_MP_BLIND_READER never publishes the hold word, every
+ * writer gives up after half the budget and stores index n, and every row
+ * is weak and fails with no timeout and no forbidden outcome.
+ */
+static void test_inject_mp_blind_reader_fails(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2+ CPUs");
+    }
+    static struct coh_summary sum;
+    uint32_t pairs = cpu_count * (cpu_count - 1);
+    struct coh_run_opts opts = {
+        .scale = TEST_COH_INJECT_SCALE,
+        .patterns = COH_PAT_BIT(COH_P2),
+        .inject = COH_INJECT_MP_BLIND_READER,
+        .timeout_ms = 200,
+    };
+    cap_reset();
+    int rc = coherency_litmus_run_opts(&opts, cap_out, &sum);
+    char want[48];
+    uart_snprintf(want, sizeof(want), "coherency: FAIL (%u rows)", (unsigned)pairs);
+    TEST_ASSERT_EQUAL_INT(1, rc);
+    TEST_ASSERT_EQUAL_UINT32(pairs, sum.rows);
+    TEST_ASSERT_EQUAL_UINT32(pairs, sum.mp_weak_rows);
+    TEST_ASSERT_EQUAL_UINT32(pairs, sum.failed_rows);
+    TEST_ASSERT_EQUAL_UINT64(0, sum.forbidden[COH_P2]);
+    TEST_ASSERT_EQUAL_UINT64(0, sum.timeouts[COH_P2]);
+    TEST_ASSERT_EQUAL_STRING(want, cap.verdict);
+    /* Every writer waited out the hold and the row says so. */
+    TEST_ASSERT_EQUAL_UINT32(pairs, sum.mp_held_rows);
+    TEST_ASSERT_EQUAL_UINT32(pairs, cap.mp_held);
+}
+
 /* Control for the injection runs: the same subsets with no fault pass. */
 static void test_subset_without_injection_passes(void)
 {
@@ -966,6 +1246,8 @@ int test_suite_coherency(void)
     RUN_TEST(test_mp_reader_counts_synthetic_forbidden);
     RUN_TEST(test_mp_reader_times_out_without_progress);
     RUN_TEST(test_mp_reader_foreign_final_value_does_not_finish);
+    RUN_TEST(test_mp_reader_publishes_seen_on_progress);
+    RUN_TEST(test_mp_writer_hold);
     RUN_TEST(test_corr_reader_stops_on_done);
     RUN_TEST(test_corr_reader_ignores_foreign_done);
     RUN_TEST(test_corr_reader_times_out_without_writes);
@@ -986,6 +1268,10 @@ int test_suite_coherency(void)
     RUN_TEST(test_inject_p4_weak_row_fails);
     RUN_TEST(test_inject_p6_sum_offset_fails);
     RUN_TEST(test_inject_mp_stale_flag_fails);
+    RUN_TEST(test_inject_mp_late_reader_without_hold_is_weak);
+    RUN_TEST(test_inject_mp_late_reader_held_platform);
+    RUN_TEST(test_inject_mp_late_reader_held_other);
+    RUN_TEST(test_inject_mp_blind_reader_fails);
     RUN_TEST(test_negative_controls_report);
     RUN_TEST(test_negative_controls_rerun_uses_fresh_slots);
     uart_printf("[INFO] test_coherency.c: %llu ms\r\n",

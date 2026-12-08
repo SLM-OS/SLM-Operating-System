@@ -201,9 +201,9 @@ jobs:
           export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
           # Shared runners are slower than a developer host: allow the
           # suite 10 minutes instead of the Makefile's 120 s.
-          # The #1230 litmus flake is quarantined: a failure in only that
-          # test passes the job with a ::warning line in the log and on the
-          # run summary; any other failure fails the job
+          # A test on the script's quarantine list (empty since #1230) that
+          # fails alone passes the job with a ::warning line in the log and
+          # on the run summary; any other failure fails the job
           # (scripts/ci/make_test_quarantine.sh).
           bash scripts/ci/make_test_quarantine.sh ${{ matrix.make_args }} TEST_TIMEOUT=600
       - if: always()

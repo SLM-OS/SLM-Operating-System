@@ -1,0 +1,132 @@
+===== 2026-12-07T09:33:02Z cmd: model list
+model list
+Loaded models (1):
+  Idx  Name                     Weights   Uses  Pin  Last(ms)
+  ---  ----                     -------   ----  ---  --------
+  0    mnist                    24008     0     no   38388
+slmos> 
+===== end (225 B, 0.0 s, prompt)
+===== 2026-12-07T09:33:02Z cmd: model bench mnist 200
+model bench mnist 200
+Benchmarking model 'mnist' (200 iterations)...
+  [10/200] last=2006 us
+  [20/200] last=1972 us
+  [30/200] last=1983 us
+  [40/200] last=1961 us
+  [50/200] last=1957 us
+  [60/200] last=1960 us
+  [70/200] last=1976 us
+  [80/200] last=1948 us
+  [90/200] last=1977 us
+  [100/200] last=1967 us
+  [110/200] last=1941 us
+  [120/200] last=1953 us
+  [130/200] last=1967 us
+  [140/200] last=1963 us
+  [150/200] last=1954 us
+  [160/200] last=1978 us
+  [170/200] last=1953 us
+  [180/200] last=1955 us
+  [190/200] last=1942 us
+  [200/200] last=1956 us
+
+Benchmark Results (200 iterations):
+  Min latency:  1932 us
+  Avg latency:  1964 us
+  Max latency:  2167 us
+  Throughput:   509 infer/sec
+slmos> 
+===== end (734 B, 0.4 s, prompt)
+===== 2026-12-07T09:33:02Z cmd: model bench mnist 200
+model bench mnist 200
+Benchmarking model 'mnist' (200 iterations)...
+  [10/200] last=1949 us
+  [20/200] last=1966 us
+  [30/200] last=1979 us
+  [40/200] last=1978 us
+  [50/200] last=1935 us
+  [60/200] last=1971 us
+  [70/200] last=1940 us
+  [80/200] last=1966 us
+  [90/200] last=1962 us
+  [100/200] last=1975 us
+  [110/200] last=1950 us
+  [120/200] last=1970 us
+  [130/200] last=1946 us
+  [140/200] last=1984 us
+  [150/200] last=1966 us
+  [160/200] last=1971 us
+  [170/200] last=1971 us
+  [180/200] last=1968 us
+  [190/200] last=1961 us
+  [200/200] last=1952 us
+
+Benchmark Results (200 iterations):
+  Min latency:  1928 us
+  Avg latency:  1961 us
+  Max latency:  2173 us
+  Throughput:   509 infer/sec
+slmos> 
+===== end (734 B, 0.4 s, prompt)
+===== 2026-12-07T09:33:03Z cmd: model bench mnist 200
+model bench mnist 200
+Benchmarking model 'mnist' (200 iterations)...
+  [10/200] last=1970 us
+  [20/200] last=1964 us
+  [30/200] last=1966 us
+  [40/200] last=1938 us
+  [50/200] last=1956 us
+  [60/200] last=1957 us
+  [70/200] last=1981 us
+  [80/200] last=1966 us
+  [90/200] last=1968 us
+  [100/200] last=1936 us
+  [110/200] last=1949 us
+  [120/200] last=1946 us
+  [130/200] last=1952 us
+  [140/200] last=1969 us
+  [150/200] last=1949 us
+  [160/200] last=1935 us
+  [170/200] last=1977 us
+  [180/200] last=1944 us
+  [190/200] last=1952 us
+  [200/200] last=2146 us
+
+Benchmark Results (200 iterations):
+  Min latency:  1933 us
+  Avg latency:  1961 us
+  Max latency:  2150 us
+  Throughput:   509 infer/sec
+slmos> 
+===== end (734 B, 0.4 s, prompt)
+===== 2026-12-07T09:33:03Z cmd: model bench mnist 200
+model bench mnist 200
+Benchmarking model 'mnist' (200 iterations)...
+  [10/200] last=1943 us
+  [20/200] last=1947 us
+  [30/200] last=1965 us
+  [40/200] last=1967 us
+  [50/200] last=1949 us
+  [60/200] last=1961 us
+  [70/200] last=1963 us
+  [80/200] last=1968 us
+  [90/200] last=2019 us
+  [100/200] last=1988 us
+  [110/200] last=8037 us
+  [120/200] last=1953 us
+  [130/200] last=1940 us
+  [140/200] last=1934 us
+  [150/200] last=1955 us
+  [160/200] last=1936 us
+  [170/200] last=1991 us
+  [180/200] last=1953 us
+  [190/200] last=1948 us
+  [200/200] last=1939 us
+
+Benchmark Results (200 iterations):
+  Min latency:  1924 us
+  Avg latency:  1990 us
+  Max latency:  8037 us
+  Throughput:   502 infer/sec
+slmos> 
+===== end (734 B, 0.4 s, prompt)

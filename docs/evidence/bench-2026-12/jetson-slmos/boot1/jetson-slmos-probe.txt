@@ -1,0 +1,72 @@
+===== 2026-12-07T09:16:12Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261207072405, sha 602a5e55-dirty)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end (183 B, 0.0 s, prompt)
+===== 2026-12-07T09:16:12Z cmd: ls /boot/models
+ls /boot/models
+/boot/models:
+  qwen2.5-1.5b-instruct-q4_k_m.gguf  (1117320736 bytes)
+  smollm2-135m-instruct-q4_k_m.gguf  (105454144 bytes)
+  llama-3.2-1b-instruct-q4_k_m.gguf  (807694464 bytes)
+slmos> 
+===== end (208 B, 0.0 s, prompt)
+===== 2026-12-07T09:16:12Z cmd: cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b76e40 val[0]=0x5aa
+    0      1450  14121602  14314852        43690
+    1      1458      2930      28        45149
+    2      1458      2930      28        45149
+    3      1458      2932      32        45149
+    4      1458      2926      20        45149
+    5      1458      2932      32        45149
+  timer_handler_count: 8227
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  13928098        64        15  69635841         0
+    1      2926        10        10     14535         0
+    2      2928        12         3     14571         0
+    3      2924         9         2     14569         0
+    4      2925         7         4     14200         0
+    5      2923         5         3     14021         0
+  CPU 0 TTBR0: 0x80b47000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+===== end (1676 B, 0.1 s, prompt)
+===== 2026-12-07T09:16:12Z cmd: clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 73 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (244 B, 0.0 s, prompt)

@@ -122,9 +122,7 @@ make kernel          # Build kernel (default: QEMU_VIRT ARM64)
 make kernel-clean    # Clean kernel build
 make run             # Build and run in QEMU
 make debug           # Build and run with GDB server
-make test            # Build test kernel and run in QEMU; on ARM64 also runs
-                     #   make runtime-test (host cargo tests, own target dir;
-                     #   RUNTIME_TEST=OFF skips, =ON forces on X86_64)
+make test            # Build test kernel and run in QEMU
 make check-braces    # clang-tidy brace rule on changed C lines, all platforms
                      #   (BRACES_BASE=<ref>; BRACES_ARGS=--all for the whole tree)
 

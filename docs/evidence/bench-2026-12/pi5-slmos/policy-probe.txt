@@ -1,0 +1,24 @@
+===== 2026-12-07T08:31:25Z cmd: bench sched-policy --list-workloads
+bench sched-policy --list-workloads
+
+Workloads:
+  mixed               24 tasks, 3 templates
+  deadline-heavy      24 tasks, 3 templates
+  latency-sensitive   24 tasks, 2 templates
+  cpu-bound           16 tasks, 2 templates
+
+slmos> 
+===== end (240 B, 0.0 s, prompt)
+===== 2026-12-07T08:31:25Z cmd: bench sched-policy
+bench sched-policy
+
+Scheduler Policy Inference Benchmark
+====================================
+  Input dim: 108, Output dim: 24 (AI_SCHED_N_ACTIONS)
+  1000 iterations per backend
+  cpu-mlp     1000/1000 ok   39415 ns/decision   25371 decisions/sec
+  ai_xgb      (no cascade active — `slm.sched_model_stage('xgboost', path)` first)
+  hailo-8     (no model loaded — `hailo load <hef>` first)
+
+slmos> 
+===== end (411 B, 0.1 s, prompt)
