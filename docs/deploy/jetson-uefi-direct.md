@@ -423,8 +423,9 @@ returns.
 entry "UEFI Shell" (call B as `keys=["Down","Down","Down","Enter"]`, fetched
 before the power cycle; three Downs is the count for the current order,
 where UEFI Shell is the fourth entry. Path B itself was verified with the
-as-found order, where the shell sat third, so check the entry's position on
-the screen before Enter). FS3 is the NVMe SLMOS-ESP: type `FS3:`, then
+as-found order, where the shell sat third, so to check the entry's position
+on the screen first, send the Downs and the Enter as separate calls inside the
+10-15 s the menu stays open). FS3 is the NVMe SLMOS-ESP: type `FS3:`, then
 `\EFI\L4T\l4t.efi`, one short command per line (long lines get mangled on this
 console). L4TLauncher then boots the NVMe rootfs (`/dev/nvme0n1p1`), from
 which `/dev/mmcblk0p1` can be mounted and repaired (the UEFI Shell itself
