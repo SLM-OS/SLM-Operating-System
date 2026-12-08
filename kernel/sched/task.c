@@ -146,8 +146,7 @@ void task_entry_trampoline(uint64_t entry_addr, uint64_t arg_addr,
         if (hw_cpu >= 0 && hw_cpu < (int)MAX_CPUS) {
             PD_WITNESS_FIRST_RUN();                 /* #1287 W1F */
             RACE_INJECT_POINT(RI_S1_FIRST_RUN);     /* #1284 forcing */
-            PD_WITNESS_OWNER(hw_cpu, PDW_SITE_ENTRY_CLEAR);
-            preempt_disabled[hw_cpu].v = 0;
+            PD_STORE(hw_cpu, 0, PDW_SITE_ENTRY_CLEAR);  /* #1287 W3 */
             PD_WITNESS_FIRST_EXIT();                /* #1287 W2F */
             SLOT_TRACE(ST_PD_CLEAR, task_current(), hw_cpu, hw_cpu, 1);
             steal_pdwin_clear((uint32_t)hw_cpu);    /* #1216 trace */
@@ -172,8 +171,7 @@ void task_entry_trampoline(uint64_t entry_addr, uint64_t arg_addr,
 #else
     {
         PD_WITNESS_FIRST_RUN();                     /* #1287 W1F */
-        PD_WITNESS_OWNER(cpu_id(), PDW_SITE_ENTRY_CLEAR);
-        preempt_disabled[cpu_id()].v = 0;
+        PD_STORE(cpu_id(), 0, PDW_SITE_ENTRY_CLEAR);    /* #1287 W3 */
         PD_WITNESS_FIRST_EXIT();                    /* #1287 W2F */
         steal_pdwin_clear(cpu_id());                /* #1216 trace */
         __asm__ volatile("mfence" ::: "memory");

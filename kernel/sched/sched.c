@@ -2341,12 +2341,10 @@ static inline void coop_preempt_maybe_tick(uint32_t cpu)
      * outer schedule() may have set earlier (at boot, scheduler_start
      * pre-sets preempt_disabled=1 before first switch_to). */
     int prev_preempt_disabled = preempt_disabled[cpu].v;
-    PD_WITNESS_OWNER(cpu, PDW_SITE_COOP_SET);       /* #1287 */
-    preempt_disabled[cpu].v = 1;
+    PD_STORE(cpu, 1, PDW_SITE_COOP_SET);            /* #1287 W3 */
     steal_pdwin_set(cpu, STEAL_WIN_COOP);           /* #1216 trace */
     scheduler_tick();
-    PD_WITNESS_OWNER(cpu, PDW_SITE_COOP_RESTORE);   /* #1287 */
-    preempt_disabled[cpu].v = prev_preempt_disabled;
+    PD_STORE(cpu, prev_preempt_disabled, PDW_SITE_COOP_RESTORE);
     if (!prev_preempt_disabled) {
         steal_pdwin_clear(cpu);                     /* #1216 trace */
     }
@@ -2857,8 +2855,7 @@ relock:
      * earlier, but the race it targeted does not exist — rq_lock_irqsave
      * already closes the window.)
      */
-    PD_WITNESS_OWNER(this_cpu, PDW_SITE_SCHED_SET);    /* #1287 W3 */
-    preempt_disabled[this_cpu].v = 1;
+    PD_STORE(this_cpu, 1, PDW_SITE_SCHED_SET);      /* #1287 W3 */
     SLOT_TRACE(ST_PD_SET, next, this_cpu, cpu_id(), 0);
     steal_pdwin_set_sched(this_cpu);                /* #1216 trace */
     SWO_PHASE(this_cpu, SWO_PH_WINDOW, next->id);
@@ -2958,8 +2955,7 @@ relock:
     uint32_t now_cpu = cpu_id();
     RACE_INJECT_POINT(RI_S1_CLEAR);     /* #1284 forcing: id read, flag still 1 */
     SLOT_TRACE(ST_PD_CLEAR, task_current(), now_cpu, now_cpu, this_cpu);
-    PD_WITNESS_OWNER(now_cpu, PDW_SITE_SCHED_CLEAR);   /* #1287 W3 */
-    preempt_disabled[now_cpu].v = 0;
+    PD_STORE(now_cpu, 0, PDW_SITE_SCHED_CLEAR);     /* #1287 W3 */
     PD_WITNESS_EXIT();                  /* #1287 W2; empty unless PD_WITNESS */
     SWO_PHASE(now_cpu, SWO_PH_NONE, 0);
     steal_pdwin_clear(now_cpu);                     /* #1216 trace */
@@ -3046,8 +3042,7 @@ void scheduler_start(uint32_t this_cpu)
 
     /* Guard against timer re-entrancy during switch_to.
      * The trampoline clears this after context restore. */
-    PD_WITNESS_OWNER(this_cpu, PDW_SITE_START_SET);    /* #1287 W3 */
-    preempt_disabled[this_cpu].v = 1;
+    PD_STORE(this_cpu, 1, PDW_SITE_START_SET);      /* #1287 W3 */
     steal_pdwin_set(this_cpu, STEAL_WIN_BOOT);      /* #1216 trace */
 
     /* Unmask IRQs. If timer fires, scheduler_tick() sees preempt_disabled=1

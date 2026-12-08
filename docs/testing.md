@@ -597,6 +597,56 @@ violation per check on test-only classes; `test_suite_lockdep_final`
 from a class outside the seeded tests. Design and checks:
 `docs/lockdep.md`.
 
+### PD_WITNESS (preempt_disabled[] Protocol Checks, #1287)
+
+Test kernels build with `PD_WITNESS=ON` by default (both arches);
+`make test PD_WITNESS=OFF` builds without it, and production `make kernel`
+images leave it off (`make kernel PD_WITNESS=ON` turns it on there). Off,
+the hooks are empty macros and `kernel/sched/pd_witness.c` is not built.
+The checks, all read with the tick masked (`kernel/include/pd_witness.h`):
+W1 the flag of the CPU a task resumes on in `schedule()` is 1 before the
+post-switch clear, W2 it is 0 after it, W1F/W2F the same around
+`task_entry_trampoline`'s clear, W3 every store to `preempt_disabled[idx]`
+(C stores go through `PD_STORE`; `resched_trampoline` calls the check from
+assembly) is made by CPU `idx`, and W4 `schedule()`'s no-switch return
+leaves the flag as it was when the run-queue lock was taken. A violation
+prints `[PDW] violation <kind>: cpu=... task ... expected=... observed=...
+detail=<site>` (the first 8). At the end of every run (full suite, filtered
+run, `ktest`) the harness prints
+
+```
+[PDW] end of run: checks resume=... exit=... first-run=... first-exit=... owner=... early-ret=...
+[PDW] end of run: violations resume=0 ... seeded=6 unexpected=0
+[PDW] [PASS] no unexpected witness report
+```
+
+and fails the run (`[PDW] [FAIL] N unexpected witness report(s)`, one
+failure in the total) on any violation outside `test_suite_pd_witness`,
+which seeds one per kind inside `pd_witness_seed_begin()`/`_end()`.
+
+**Forcing tests (`RACE_INJECT=ON`, ARM64).** `test_pdmf_*` in
+`kernel/tests/test_scheduler.c` run the worker loop of
+`test_preempt_flag_follows_migrated_task` with spinners on CPUs 1 and 2,
+the unpinned workers steered there and moved to CPU 3 with
+`sched_migrate_task()` when found READY, and delays armed at the points of
+`kernel/include/pd_race_points.h` (schedule()'s resume, clear, switch window
+and early return, the steal after the victim's flag check, the first run,
+both sides of `resched_trampoline`'s `bl schedule`, and the worker's own
+read gap). Each nonzero flag read is classified as stale (the worker was
+switched or moved between its `cpu_id()` read and its flag read) or fresh
+(a kernel defect); every test asserts fresh == 0 and no unexpected witness
+report, and the masked read shape asserts no nonzero read at all.
+`test_pdmf_unpinned_read_gap` uses the read of the test as it was when
+#1284 was seen (IRQs open between the two reads) and reads stale flags by
+design. The trampoline points are hit only on Pi 5 and Jetson
+(`SECONDARY_PREEMPT` is not built for QEMU).
+
+```bash
+make test RACE_INJECT=ON WORK_STEALING=ON \
+    TEST_FILTER=test_pdmf_unpinned_read_gap,test_pdmf_masked_read_gap,test_pdmf_all \
+    TEST_REPEAT=30 TEST_TIMEOUT=550
+```
+
 ### LOCKDEP: No UART Output Under the GPU Dispatch Lock (#1365 L4)
 
 `g_gpu_dispatch_lock` (`kernel/src/slm_ffi.c`) is held with IRQs masked

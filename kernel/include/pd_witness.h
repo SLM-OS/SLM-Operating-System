@@ -34,6 +34,9 @@
  *                   writer rule itself, checked at the writer, so it sees a
  *                   wrong-CPU set (CPU Y writes CPU X's flag: the #1242
  *                   class) on the CPU that makes it, whatever X is doing.
+ *                   Not covered: the Pi 5 `irqtest single` diagnostic
+ *                   (PI5_IRQ_DIAG, shell_sys.c), which sets and clears
+ *                   its own CPU's flag with IRQs masked.
  *                   W1 sees the same defect only from Y's incoming task, as
  *                   a 0 where 1 is expected, and X's next switch-in erases
  *                   the stray 1 without a trace.
@@ -124,6 +127,18 @@ void pd_witness_seed_end(void);
 #define PD_WITNESS_ONLY(...)
 
 #endif /* CONFIG_PD_WITNESS */
+
+/*
+ * PD_STORE(cpu, val, site): every C store to preempt_disabled[] goes
+ * through this, so the W3 owner check always sees the index the store
+ * really uses (a mutation or a bug in the index changes both). Without
+ * PD_WITNESS it is exactly `preempt_disabled[cpu].v = val`. Needs sched.h.
+ */
+#define PD_STORE(cpu, val, site)                                        \
+    do {                                                                \
+        PD_WITNESS_OWNER((cpu), (site));                                \
+        preempt_disabled[(cpu)].v = (val);                              \
+    } while (0)
 
 #endif /* !__ASSEMBLER__ */
 
