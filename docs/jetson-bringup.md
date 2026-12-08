@@ -129,6 +129,38 @@ Design decisions:
   boot keeps the jitter-only entropy (and the `RNG firmware seed absent`
   WARN) it had before.
 
+### What the stub prints
+
+The pre-`ExitBootServices` stub prints its decisions on the console. This
+transcript predates the caches-on stub copy (#25, 90bb8063): after the
+`reloc: copy to link address after EBS` line a current boot also prints
+`reloc: stub copy, caches on (...)` or, on the fallback, `reloc: boot.S copy,
+caches off (...)`.
+
+```
+[slmos] A efi_entry
+[slmos] CurrentEL=0x0000000000000008
+[slmos] HCR_EL2  =0x0000000088000000
+[slmos] load     =0x000000025C870000
+[slmos] link     =0x0000000080000000
+[slmos] size     =0x0000000001950000
+[slmos] fdt      =0x00000002679DF000
+[slmos] fdt_size =0x00000000000F39DC
+[slmos]  mm 07 0x0000000080000000 +0x0003E000 link
+[slmos]  mm 01 0x000000025C863000 +0x00001960 load
+[slmos]  mm 04 0x0000000266CAC000 +0x00003CA4 fdt
+[slmos] reloc: copy to link address after EBS
+[slmos] C calling ExitBootServices
+EL2
+...
+[INFO] Boot source: UEFI-direct (EFI stub)
+```
+
+`mm` lines are UEFI memory descriptors (type, start, pages) for the
+link range, the loaded image and the DTB. A `reloc: ABORT ...` line
+names the reason the relocation was refused; the board then continues
+to the next boot option.
+
 ---
 
 ## What works after a UEFI-direct boot
@@ -148,6 +180,13 @@ Design decisions:
 | Onboard RJ45 | Works (#25; see [Onboard RJ45](#onboard-rj45-rtl8168-on-pcie-c8-25)): C8 cold bring-up, RTL8168 as `eth0` beside `usb0`, DHCP, telnet, iperf3 TCP/UDP at or above stock Linux, 1 GiB to-DUT about 0.2 % behind its best case |
 | Models from disk | Works ([ADR 0002](adr/0002-uefi-model-delivery.md), [Models on the ESP](deploy/jetson-uefi-direct.md#models-on-the-esp)): a 1.04 GiB GGUF reads in 780 ms from NVMe, 68 s from SD; 20/20 cold boots verified it and `slm load` took 346 ms (c69438a2, 2026-11-07; that run's 55.6 s from power-on to `slmos>` predates the caches-on stub copy of 2026-12-01, 90bb8063, which removed about 21 s) |
 | Memory clock | UEFI leaves EMC at 204 MHz. Right after `bpmp_init`, `main.c` asks BPMP's bandwidth manager for a 3199 MHz floor (finding 18); the rate is checked after every boot step and every 2 s after boot. `clocks` shows the rates and the check counters, `clocks emc <MHz>` requests another floor |
+
+CPU inference on Qwen2.5-1.5B Q4_K_M from `/boot/models` (c69438a2, 2026-11-07;
+current figures for every path are in [`results.md`](results.md)), measured after a cold boot with EMC at 3199 MHz: the 64-token prompt
+`bench/475/prompts/p1.txt`, greedy, `--gpu cpu`, 256 tokens gives TTFT 155.8 s
+and 0.400 tok/s. The forward path is single-threaded, so `--threads 4` has no
+effect yet. EMC at 204 MHz gives 165.6 s and 0.384 tok/s, so memory clock is
+not what limits the CPU path. `slm load` does feel it: 590 ms at 204 MHz.
 
 ### Onboard RJ45 (RTL8168 on PCIe C8, #25)
 

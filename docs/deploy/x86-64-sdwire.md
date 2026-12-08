@@ -84,7 +84,7 @@ card first in the boot order, UEFI hands off to GRUB on the card, GRUB
 loads SLM-OS via multiboot2, and the `slmos>` prompt appears on serial:
 
 ```
-serial_capture(sbc_name="test-pc", timeout=90, until_pattern="slmos>|PANIC|panic", tail=40)
+serial_capture(port_name="test-pc", timeout=90, until_pattern="slmos>|PANIC|panic", tail=40)
 ```
 
 For a reliability run, call `boot_test(sbc_name="test-pc", expect_pattern="slmos>", runs=<at most 3>, timeout=90)`
@@ -98,7 +98,7 @@ SLM-OS on `test-pc` has no working network interface. Its x86 network
 drivers are virtio-net (QEMU only) and USB CDC-ECM; `test-pc`'s onboard
 Ethernet has no driver, and no CDC-ECM device is attached. SSH is
 therefore unavailable. All interaction goes through labctl's serial tools:
-`serial_send(sbc_name="test-pc", data="<cmd>", capture_until="slmos>", capture_timeout=<s>)`
+`serial_send(port_name="test-pc", data="<cmd>", capture_until="slmos>", capture_timeout=<s>)`
 and `serial_capture`.
 
 ### Step 4: Recover to Ubuntu

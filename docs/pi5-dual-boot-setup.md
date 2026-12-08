@@ -224,8 +224,9 @@ sudoedit /mnt/card3/etc/fstab
 
 This step was missed on the lab card once: its `cmdline.txt` kept the
 image's `root=PARTUUID=a9071b1f-02`, so Pi OS never mounted its root and
-printed nothing on the labctl console (Pi OS puts no early output on
-that UART), which looked like a dead board. It now reads
+printed nothing from its kernel on the labctl console (the Pi OS kernel
+puts no output on that UART before its root mounts), which looked like a
+dead board. It now reads
 `root=PARTUUID=1d0c498d-03` (read through labctl on 2026-12-08). A silent
 console on a Pi OS boot is not proof that it failed: ping the board.
 
@@ -300,7 +301,7 @@ board (`sdwire_to_dut(sbc_name)`). Then with labctl:
 
 ```
 power_on(sbc_name="<sbc>")
-serial_capture(sbc_name="<sbc>", timeout=90, until_pattern="login:", tail=40)
+serial_capture(port_name="<sbc>", timeout=90, until_pattern="login:", tail=40)
 ```
 
 On the first boot Pi OS enables sshd, creates the `pi` user, and leases

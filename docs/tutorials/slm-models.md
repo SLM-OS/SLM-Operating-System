@@ -216,7 +216,7 @@ scp build/slm-models/qwen2.5-1.5b-instruct-q4_k_m.gguf root@<board-ip>:/mnt/slmo
 ```
 
 Then log in to the board's SD Linux (`ssh root@<board-ip>`), check the file and
-unmount (as the deploy guide's "Models on disk" section shows):
+unmount:
 
 ```bash
 sync

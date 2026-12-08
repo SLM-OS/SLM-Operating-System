@@ -210,7 +210,7 @@ QEMU uses GICv2 at 0x08000000/0x08010000. The platform.h `#ifdef` handles the di
 
 - ✅ Jetson provisioned per [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md) ("The boards as set up", "Provisioning a board from scratch"): JetPack R36.4.7 Linux on the microSD card as the deploy host, NVMe `SLMOS-ESP` and the "SLM-OS NVMe" boot entry
 - ✅ Console through labctl (a CP2102 adapter on the lab host; see Serial Console)
-- ✅ Root SSH with the lab host's key to SD Linux (address from labctl `lab://sbcs`)
+- ✅ Root SSH with the lab host's key to SD Linux (address: `primary_ip` in labctl `lab://sbcs`; see [lab-operations.md](lab-operations.md#labctl-holds-the-lab-configuration))
 - ✅ labctl for power, serial capture and the `recovery_mode` binding
 
 ### Deploy and Boot

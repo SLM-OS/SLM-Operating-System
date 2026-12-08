@@ -73,8 +73,9 @@ For a Pi 5 it:
 
 These are the skill's Pi 5 steps, for when a run needs something the
 skill does not do. Claim the board first (`claim_sbc`) and release it
-at the end (`release_sbc`). Destructive tools (`sdwire_update`,
-`power_cycle`, `power_off`, `serial_send`, `boot_test`) answer the first
+at the end (`release_sbc`). Destructive tools (here `sdwire_update`,
+`power_cycle`, `power_off`, `serial_send`, `boot_test`; `power_on` needs no
+token) answer the first
 call with `status: confirmation_required` and a `confirm_token`; repeat
 the identical call with the token (single use, valid 120 s).
 
@@ -147,14 +148,14 @@ regressions
 ### Step 4: Capture the boot
 
 ```
-serial_capture(sbc_name="<sbc>", timeout=90,
+serial_capture(port_name="<sbc>", timeout=90,
   until_pattern="slmos>|PANIC|panic|Unhandled Exception", tail=40)
 ```
 
 Then run shell commands:
 
 ```
-serial_send(sbc_name="<sbc>", data="<cmd>",
+serial_send(port_name="<sbc>", data="<cmd>",
             capture_until="slmos>", capture_timeout=<s>)
 ```
 
@@ -235,15 +236,17 @@ first-boot regression.
 
 ## Troubleshooting
 
-### `sdwire_update` refuses with "SBC is powered on"
+### `sdwire_update` refuses: "is powered on"
 
 labctl does not switch a card to the host while the board has power:
 host and board on the same SD bus can corrupt the card. `sdwire_update`
 powers the board off first; when that fails (for example a smart plug
 rejecting labctl's authentication) it refuses before touching the card.
-Check the plug with `run_health_check(sbc_name)`, power the board off
-with `power_off(sbc_name)`, and retry. Do not pass `force` unless the
-board is confirmed off by other means.
+labctl's message is `Error: <sbc> is powered on. Power off before
+switching SD to host mode.` Check the plug with `run_health_check(<sbc>)`,
+power the board off with `power_off(<sbc>)`, and retry. `sdwire_update`
+has no override; `sdwire_to_host` has a `force` argument, which is not for
+agents.
 
 ### Block device names change
 

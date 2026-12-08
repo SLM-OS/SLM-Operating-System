@@ -35,9 +35,15 @@ outlets, SDWire assignments, relay actuators and bindings. Read them live:
 | Relay bindings (Jetson recovery strap) | `bindings_list`, `actuation_status` |
 | Claims | `list_claims` (resource `lab://claims`) |
 
-Placeholders such as `<ip>` below stand for the address labctl reports. If a
-document disagrees with labctl, labctl is right and the document should be
-fixed. Board IPs are not to be hard-coded in scripts or docs (#1025).
+Placeholders such as `<ip>` below stand for the board's `primary_ip` in
+`lab://sbcs`, and SSH logs in as its `ssh_user` (root on the Jetsons). The
+resources need MCP resource access (in Claude Code, `ReadMcpResourceTool`,
+loaded through ToolSearch); no labctl tool returns an address, so an agent
+without resource access asks whoever started it. Use only that address: on the
+lab host a Jetson's hostname (`slmos-1.local`) resolves by mDNS to
+`192.168.55.1`, the board's USB-C device-mode link, where SSH fails host-key
+verification. If a document disagrees with labctl, labctl is right and the
+document should be fixed. Board IPs are not to be hard-coded in scripts or docs (#1025).
 
 ---
 
@@ -66,13 +72,15 @@ Common operations:
 | Boot reliability | `boot_test(<sbc>, expect_pattern, runs, timeout)` |
 | Jetson recovery strap | `enter_recovery`, `exit_recovery`, `actuation_status` |
 
-The destructive tools (`sdwire_update`, `power_cycle`, `power_off`,
-`serial_send`, `boot_test`) return `status: confirmation_required` with a
-`confirm_token` on the first call; repeating the call with identical
+Destructive tools (among them `sdwire_update`, `sdwire_to_host`,
+`power_cycle`, `power_off`, `serial_send`, `boot_test`, `flash_image`,
+`enter_recovery`, `exit_recovery` and the actuator tools; `power_on` is not
+one) return `status: confirmation_required` with a `confirm_token` on the
+first call; repeating the call with identical
 arguments plus the token runs it. A token is single-use and lasts 120 s.
 
-`serial_send` and `serial_capture` on SLM-OS always set `capture_until` (a
-literal `slmos>`, not `&gt;`), or the call blocks for its whole timeout.
+On SLM-OS, `serial_send` always sets `capture_until` and `serial_capture`
+sets `until_pattern` (a literal `slmos>`, not `&gt;`), or the call blocks for its whole timeout.
 Garbled first characters in an echoed command are a known cosmetic labctl
 issue; the command arrives intact.
 
@@ -94,7 +102,8 @@ catch (coherency run 2, #1193). So:
 
 1. `list_claims` first. If another agent holds the board, report who and
    stop; `request_sbc_release` may be used, nothing is forced.
-2. `claim_sbc(<sbc>, reason=..., agent_name=..., context={branch, issue})`.
+2. `claim_sbc(<sbc>, reason=..., agent_name=..., context={branch, issue})`
+   (`issue` only when there is one).
    For a task of unknown length, or any Jetson run, use `hold="session"`; a
    fixed claim lapses after its duration with no call on the board (time spent
    over SSH counts as no call).
@@ -133,7 +142,7 @@ key or token value; a run that needs a temporary password (for example the
 SLM-OS `adduser` in the networking smoke test) generates a random one for that
 run only.
 
-### Verify live state first
+### Verify live board state first
 
 Board state drifts from what this document records. Before debugging an
 unresponsive board, and before any hardware verification run:
@@ -151,11 +160,13 @@ unresponsive board, and before any hardware verification run:
 
 Record any difference found here (addresses go in labctl only).
 
-### Coming labctl features (in progress, not available yet)
+### Coming labctl features (in progress, not in the lab's server yet)
 
-- **Device custody** (Embedded-Lab-Control#84; phase 1 is #85): tell an agent
-  when someone else used, and may have changed, a board since its last claim.
-  Until it lands, the live-state checks above are the only protection.
+- **Device custody** (Embedded-Lab-Control#84): tell an agent when someone
+  else used, and may have changed, a board since its last claim. Phase 1
+  (#85) merged upstream on 2026-12-08, but the lab's labctl server offered no
+  custody tool that day. Until it does, the live-state checks above are the
+  only protection.
 - **Power readings** (Embedded-Lab-Control#94): per-outlet watts from metering
   plugs.
 - **Serial expect-and-send** (Embedded-Lab-Control#83): wait for a console
@@ -204,7 +215,8 @@ claimed; a claimed board is not touched.
 ### Jetson Orin Nano boards
 
 Both boards: Jetson Orin Nano Super Developer Kit, UEFI 36.4.7 with the
-patched BL31 (`tools/tfa-patches/0004-*`) in both bootloader slots, JetPack
+patched BL31 (`tools/tfa-patches/0004-*`; recorded in both bootloader slots
+on jetson-nano-1, slot coverage not recorded on jetson-nano-2), JetPack
 R36.4.7 (kernel 5.15.148-tegra, 25 W mode) on the microSD card as the deploy
 host ("SD Linux"), and an NVMe with an ext4 `APP` partition and a 4 GiB FAT32
 `SLMOS-ESP` holding the SLM-OS image and the models. SLM-OS boots UEFI-direct
@@ -223,7 +235,9 @@ and unused.
 
 **Recovery strap:** each board has a labctl `recovery_mode` latch binding
 (relay to J14 pins 9-10 on jetson-nano-1, per the binding's note). It must read
-`released` for a normal boot.
+`released` for a normal boot. Every power-up re-applies it (it is a pre-power
+relay), so its `last_changed_at` in `actuation_status` moves on every
+`power_on` or `power_cycle` with the state unchanged; that is not a change.
 
 #### `jetson-nano-1`
 
@@ -244,8 +258,8 @@ and unused.
 |-----------|---------|
 | Status | 🟢 Working. Used by long-running campaigns (the scheduler gauntlet in December 2026); check `list_claims` |
 | Power-on default | UEFI-direct SLM-OS since 2026-11-30 (#25): BootOrder `0009,0001,0008,...` with `0009` "SLM-OS Direct". SD Linux (hostname `gradient-desktop`) is reached with F11 → "UEFI SD Device" ([path A](deploy/jetson-uefi-direct.md#ways-back-to-sd-linux)) |
-| NVMe | 119 GB SPCC: `p1` ext4 `APP` 115.2 GiB (spare L4T rootfs), `p2` `SLMOS-ESP` 4.0 GiB (grown 2026-12-07, FAT volume ID `CD0A-3B5C`, `Boot0009` and `Boot000E` "SLM-OS NVMe" recreated with the same numbers; backups in `~/slmos-ref/derivatives/nano2-esp/`). The ESP holds `\EFI\SLMOS\SLMOS.efi`, `\EFI\L4T\l4t.efi`, and the Qwen2.5-1.5B and Llama-3.2-1B GGUFs under `\slmos\models` (as recorded 2026-12-07/08; not re-read for this document) |
-| microSD | 238 GB, JetPack layout, `root=/dev/mmcblk0p1`. extlinux offers only "primary" |
+| NVMe | SPCC, 119.2 GiB: `p1` ext4 `APP` 115.2 GiB (spare L4T rootfs), `p2` `SLMOS-ESP` 4.0 GiB (grown 2026-12-07, FAT volume ID `CD0A-3B5C`, `Boot0009` and `Boot000E` "SLM-OS NVMe" recreated with the same numbers; backups in `~/slmos-ref/derivatives/nano2-esp/`). The ESP holds `\EFI\SLMOS\SLMOS.efi`, `\EFI\L4T\l4t.efi`, and the Qwen2.5-1.5B and Llama-3.2-1B GGUFs under `\slmos\models` (as recorded 2026-12-07/08; not re-read for this document) |
+| microSD | 238 GiB, JetPack layout, `root=/dev/mmcblk0p1`. extlinux offers only "primary" |
 | Network | SLM-OS leases `eth0` on the onboard RJ45 (RTL8168, #25; the default route) and `usb0` on the USB RTL8153 dongle; SD Linux brings up both. Each has its own DHCP reservation; labctl lists the RJ45 address as the primary IP |
 | Power | labctl power-cycle delay 15 s (threshold not measured separately). The #1329 silent boots were all on this board |
 
