@@ -917,6 +917,7 @@ set(KERNEL_SOURCES
     kernel/src/main.c
     kernel/src/panic.c
     kernel/src/kprintf.c
+    kernel/src/lockdep_gpu_uart.c   # LOCKDEP: UART under g_gpu_dispatch_lock
     kernel/src/fault_dump.c     # serialized exception/panic dumps
     kernel/src/string.c
 
@@ -1152,6 +1153,7 @@ set(TEST_SOURCES
     kernel/tests/test_operator_dispatch.c
     kernel/tests/test_oplib_probe.c
     kernel/tests/test_gpu_dispatch_breaker.c
+    kernel/tests/test_lockdep_gpu_uart.c
     kernel/tests/test_admin_telemetry.c
     kernel/tests/test_telemetry_feed.c
     kernel/tests/test_rtlock.c

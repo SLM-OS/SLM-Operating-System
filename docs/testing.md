@@ -566,6 +566,122 @@ violation per check on test-only classes; `test_suite_lockdep_final`
 from a class outside the seeded tests. Design and checks:
 `docs/lockdep.md`.
 
+### LOCKDEP: No UART Output Under the GPU Dispatch Lock (#1365 L4)
+
+`g_gpu_dispatch_lock` (`kernel/src/slm_ffi.c`) is held with IRQs masked
+for about 5 ms per GPU dispatch, and a UART line takes the UART lock and
+about 7 ms at 115200 baud. The root `CLAUDE.md` rule against
+unconditional UART lines on the per-dispatch path is checked twice.
+
+**Statically, by `make test`** (`make check-gpu-lock-print`,
+`scripts/check-gpu-lock-print.py`). It builds a name-based call graph of
+`kernel/` (function definitions, named by the identifier before the
+head's parameter list, so macro calls or `__attribute__((...))` earlier in
+the head and a function-pointer return type are handled, also inside
+`extern "C" { }`; function-like macros; object-like macros
+that alias one name, such as `#define LOG uart_printf`. `kernel/lib/` and
+the three generated tables `kernel/sched/ai/ai_weights_{mlp,mlp_real,ppo}.c`
+are not read) and walks it from every `g_gpu_dispatch_lock` section,
+every `*_locked_cb` and every function named in the first argument of
+`slm_gpu_call_locked` (`fn`, `&fn` or a cast). A section runs from a
+`spin_lock[_irqsave]`/`spin_trylock` on the lock, or a call to a helper
+that returns with it held (`dispatch_lock_take`, `dispatch_lock_acquire`,
+or any function or function-like macro found to do so), to the matching
+release (`spin_unlock[_irqrestore]`, or a release helper such as
+`dispatch_lock_release`); calls in the release call's own arguments are in
+the section, and lock calls split over lines or with extra parentheses
+(`&(g_gpu_dispatch_lock)`) are matched. A release in a nested block or in a
+brace-less `if (x) release(..)` / `if (x) return release(..)` on one line
+is an early exit and does not end the section. When a function that took
+the lock meets a release while not holding it, some path reached that
+release with the lock held (a `goto` error path: `release; return; fail:
+print; release`), so the calls since the previous release count as in the
+section. A release
+helper is scanned with the lock held on entry, so what
+`dispatch_lock_release` does before its `spin_unlock_irqrestore` is
+checked, callees included, and so is the tail of `dispatch_lock_take`
+after its acquire. A call resolves to the caller's own file first, else
+to every non-static definition and every `static inline` in a header; a
+macro or header function resolves in the `.c` file that uses it as well,
+so a header macro that calls a static of that file is followed. Every
+`uart_printf`, `uart_printf_unlocked`, `uart_vprintf`, `uart_puts`,
+`uart_puts_unlocked`, `uart_putc`, `shell_printf`, `shell_puts`,
+`shell_putc`, `shell_io_printf`, `shell_io_vprintf`, `shell_io_puts` or
+libc-style (`printf`, `puts`, `putchar`, `fprintf`, `fputs`, `fputc`,
+`vprintf`, `vfprintf`; the Lua stubs define them on the UART) call it
+reaches must be in `scripts/gpu-lock-print-allowlist.txt`, which gives each
+function its exact count of such calls and a reason that names an issue.
+One more call fails the check, and so does a count that is too high; the
+key is the function and its count, not the call site. `--list` prints
+every reachable call with the chain that reaches it. Only `panic()` and the
+fault-dump functions are exempt; `lockdep_gpu_uart_report()` is not, so
+moving the report above the unlock in `dispatch_lock_release` fails the
+check.
+
+The check cannot see: calls through function pointers (ops tables such as
+`ops->rd32`, the per-operator `build_cbuf`/`launch_shape` callbacks, #1454; a
+callback passed on through a wrapper of `slm_gpu_call_locked`); the lock
+reached through a pointer (`spinlock_t *l = &g_gpu_dispatch_lock`); an
+object-like macro that expands to more than one token (`#define SAY
+uart_puts("x")`), a print name built by token pasting (`uart_##kind`), and
+the statement argument of a macro that takes and drops the lock in one
+body; a call whose name and `(` are on different lines (other than the lock
+calls and `slm_gpu_call_locked`); a release in a brace-less `if` arm on its
+own line with no release after it; a backward `goto` (a print after the
+function's last release that jumps back to an earlier unlock: `out:
+release; return; fail: print; goto out;`); library code; Rust code;
+assembly. It
+reads every `#if` branch and every path, so dead code counts, and a
+release inside a nested block does not end the section (false
+positives). A print after the success path's unlock is also flagged when
+an error label below the function's `return` has its own unlock
+(`release; print; return; out_unlock: release;`): the `goto` rule cannot
+tell which path reached that print (a false positive on correct code). The script's docstring has the full definition;
+`scripts/tests/test-check-gpu-lock-print.sh` tests each case it catches
+and pins each listed blind spot.
+
+**At run time, with `LOCKDEP=ON`** (CMake `-DLOCKDEP=ON`, macro
+`CONFIG_LOCKDEP`). A debug option: on by default in test kernels
+(`make test`, `make kernel-test`, both architectures), off in images
+(`make kernel`); `make test LOCKDEP=OFF` and `make kernel LOCKDEP=ON`
+override it. Every acquire of the lock records the holding CPU, and every
+print through `kprintf.c` or a UART shell session on that CPU before the
+release is counted. The print still goes out. After the release, with
+IRQs back on, one line reports the hold:
+
+```
+LOCKDEP: uart-under-gpu-dispatch-lock cpu=0 prints=2 total=2 site=0x400a1b2c "first print's text or format"
+```
+
+`site` is the return address of the first print call of the hold (map it
+with `addr2line -e build/kernel-test/slmos.elf`), `prints` the prints of
+this hold, `total` the prints counted since boot. A hold through the
+try-lock dispatch path (sched-MLP, whose caller may have IRQs masked) is
+reported at the next blocking release, with the counts added up. Prints
+during a fault dump, direct `uart_putc` calls and shell sessions on other
+transports are not counted, and neither is a print in the two windows
+where the lock is held but no owner is recorded: between the spinlock
+call and `lockdep_gpu_uart_acquired()` in `dispatch_lock_take`, and
+between `lockdep_gpu_uart_releasing()` and the unlock in
+`dispatch_lock_release` (the owner has to be cleared before the unlock).
+The static check covers both windows. Without `CONFIG_LOCKDEP` the hooks compile to
+nothing, so images behave and print exactly as before.
+`kernel/tests/test_lockdep_gpu_uart.c` takes the real lock through a
+test seam (`slm_gpu_dispatch_lock_test_run`) on every platform and checks
+the count, the report and the try-lock deferral. Its two callbacks print
+under the lock on purpose (6 prints, 2 report lines). At the end of every
+boot-test run the harness takes and releases the lock once, which reports
+any record a try-lock hold left, and prints
+
+```
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=6 reports=2
+```
+
+so a capture shows the count even when nothing else was found:
+`total=6 reports=2` with the seeded test in the run means no other print
+under the lock. On Jetson every other report line in a boot capture is a
+print under the lock: file it, or link it to the allowlist entry's issue.
+
 ---
 
 ## Current Test Suites

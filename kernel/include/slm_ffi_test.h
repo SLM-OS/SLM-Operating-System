@@ -75,4 +75,16 @@ void gpu_consumer_test_force(int consumer, bool enabled);
 }
 #endif
 
+/* Run fn(arg) with g_gpu_dispatch_lock held and IRQs masked, on every
+ * platform (#1365 L4, LOCKDEP UART check). keep: release like the
+ * try-lock dispatch path (the LOCKDEP record waits for the next blocking
+ * release). Returns fn's value, or -1 for a NULL fn. Re-entering the
+ * dispatch lock from fn deadlocks. */
+int slm_gpu_dispatch_lock_test_run(int (*fn)(void *), void *arg, bool keep);
+
+/* End of a boot-test run: flush any kept LOCKDEP record and print
+ * "LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=T reports=R".
+ * Nothing without CONFIG_LOCKDEP. */
+void slm_gpu_dispatch_lock_lockdep_summary(void);
+
 #endif /* SLM_FFI_TEST_H */

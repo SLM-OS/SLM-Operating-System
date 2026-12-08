@@ -360,6 +360,7 @@ int test_suite_oplib_probe(void);
 
 /* GPU dispatch circuit-breaker tests (#552 mitigation, PR #555). */
 int test_suite_gpu_dispatch_breaker(void);
+int test_suite_lockdep_gpu_uart(void);
 
 /* Eviction + inference latency/rate tests (admin & telemetry suite, M3) */
 int test_suite_admin_telemetry(void);

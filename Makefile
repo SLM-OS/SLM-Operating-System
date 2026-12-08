@@ -1780,6 +1780,14 @@ check-gpu-shell-lock:
 	@python3 scripts/check-gpu-shell-lock.py
 	@out="$$(bash scripts/tests/test-check-gpu-shell-lock.sh 2>&1)" || { echo "$$out"; exit 1; }
 
+# No UART output reachable under g_gpu_dispatch_lock (#1365 L4): the static
+# half of the LOCKDEP check in kernel/include/lockdep_gpu_uart.h. Existing
+# hits are listed, with reasons, in scripts/gpu-lock-print-allowlist.txt.
+.PHONY: check-gpu-lock-print
+check-gpu-lock-print:
+	@python3 scripts/check-gpu-lock-print.py
+	@out="$$(bash scripts/tests/test-check-gpu-lock-print.sh 2>&1)" || { echo "$$out"; exit 1; }
+
 # #1161: the Jetson memory clock is requested as a bandwidth-manager floor,
 # never with MRQ_CLK (BPMP discards that rate at its next recompute).
 .PHONY: check-emc-rate-path
@@ -1901,7 +1909,7 @@ check-nic25-wiring:
 	@out="$$(bash scripts/tests/test-check-nic25-wiring.sh 2>&1)" || { echo "$$out"; exit 1; }
 
 .PHONY: test
-test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-trylock-strong check-cam-i2c-cold-order check-jetson-entry-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
+test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-gpu-lock-print check-emc-rate-path check-cpu-cache-maint check-trylock-strong check-cam-i2c-cold-order check-jetson-entry-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
 	@echo "Running kernel tests..."
 	@rm -f $(TEST_OUTPUT)
 ifeq ($(PLATFORM),X86_64)

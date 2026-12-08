@@ -9,6 +9,7 @@
 #include "../include/uart.h"
 #include "../include/semihosting.h"
 #include "../include/slm_ffi.h"
+#include "../include/slm_ffi_test.h"
 #include "../include/timer.h"
 #include "../include/shell.h"
 #if !defined(PLATFORM_X86_64)
@@ -235,6 +236,7 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_operator_dispatch);
     RUN_SUITE(test_suite_oplib_probe);
     RUN_SUITE(test_suite_gpu_dispatch_breaker);
+    RUN_SUITE(test_suite_lockdep_gpu_uart);
     RUN_SUITE(test_suite_admin_telemetry);
     RUN_SUITE(test_suite_telemetry_feed);
     RUN_SUITE(test_suite_model_engine);
@@ -664,6 +666,11 @@ void test_harness_register_shell(void)
 
 static int test_harness_finish(int total_failures)
 {
+    /* LOCKDEP: prints counted under g_gpu_dispatch_lock over the whole
+     * run. The seeded test in test_lockdep_gpu_uart.c accounts for
+     * total=6 reports=2 when it runs. */
+    slm_gpu_dispatch_lock_lockdep_summary();
+
     /* Final summary */
     uart_puts("\n");
     uart_puts("========================================\n");
