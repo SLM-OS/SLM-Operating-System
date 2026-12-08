@@ -126,6 +126,17 @@ static void test_race_window(uint32_t id)
 #define TEST_RACE_WINDOW_LOOP() do { } while (0)
 #endif
 
+/* Reclaim a task that was created (and maybe queued and dequeued) but never
+ * ran: its slot and its STACK_SIZE stack. The fenced tests below use this
+ * instead of the older `t->id = 0`, which frees the slot but leaks the
+ * 256 KB stack, so that they can be repeated (TEST_REPEAT=200 and more)
+ * without running the PMM dry. */
+static void reap_unrun(struct task *t)
+{
+    t->state = TASK_TERMINATED;
+    task_destroy(t);
+}
+
 /* Bound on test_cpu_fence_begin(): the other CPUs are idle in these tests,
  * so a pinned spinner normally runs within microseconds; 5 s leaves room
  * for a loaded QEMU host. */
@@ -5117,7 +5128,7 @@ static void test_policy_custom_assign_cpu_called(void)
     }
     for (int i = 0; i < 4; i++) {
         if (ts[i]) {
-            ts[i]->id = 0;
+            reap_unrun(ts[i]);
         }
     }
 
@@ -5268,7 +5279,7 @@ static void test_proactive_load_balance_redirect(void)
     }
     for (int i = 0; i < N; i++) {
         if (tasks[i]) {
-            tasks[i]->id = 0;
+            reap_unrun(tasks[i]);
         }
     }
     sched_set_policy(sched_find_policy("heuristic"));
@@ -5371,7 +5382,7 @@ static void test_proactive_load_balance_inert_when_light(void)
         fenced = test_cpu_fence_end(flags);
     }
     if (t) {
-        t->id = 0;
+        reap_unrun(t);
     }
 
     sched_set_policy(sched_find_policy("heuristic"));
@@ -5572,7 +5583,7 @@ static void test_proactive_load_balance_runtime_config_disable(void)
     }
     for (int i = 0; i < N; i++) {
         if (tasks[i]) {
-            tasks[i]->id = 0;
+            reap_unrun(tasks[i]);
         }
     }
 
@@ -5653,8 +5664,8 @@ static void test_proactive_load_balance_runtime_config_aggressive(void)
         }
         fenced = test_cpu_fence_end(flags);
     }
-    if (a) a->id = 0;
-    if (b) b->id = 0;
+    if (a) reap_unrun(a);
+    if (b) reap_unrun(b);
     int final_clear_rc = sched_model_clear(SCHED_MODEL_KIND_CONFIG);
     sched_set_policy(sched_find_policy("heuristic"));
 
