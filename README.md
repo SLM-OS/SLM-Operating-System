@@ -10,8 +10,8 @@ policies inside the kernel.
 
 It was built by one developer between December 2025 and December 2026, with AI
 coding agents (Claude Code) doing much of the implementation under the
-developer's direction and review: 1,345 of the 1,990 commits on `main` at
-`f9fb29b2` carry a Claude co-author line (`git log --grep`). It began as a CS capstone at Sonoma State University (completed) and
+developer's direction and review: 1,452 of the 1,990 commits on `main` at
+`f9fb29b2` (73 %) carry a Claude co-author trailer (`git log -i --grep`). It began as a CS capstone at Sonoma State University (completed) and
 continues as an exploratory research OS. The GPU driver loads NVIDIA's signed
 GPU firmware (ACR, PMU, FECS, GPCCS), which a script fetches onto the build
 host and the build embeds in the image; the firmware is not kept in this
@@ -190,8 +190,8 @@ Details: [`docs/architecture.md`](docs/architecture.md); decisions:
   Test kernels run with lockdep on for C and Rust locks
   ([`docs/lockdep.md`](docs/lockdep.md)).
 - **CI.** On every pull request into `main` and nightly, GitHub Actions builds
-  every platform with each build option flipped in turn (those build cells only
-  report) and runs `make test` on QEMU ARM64, where a test failure fails the
+  every platform with build options flipped one at a time (those build cells
+  only report) and runs `make test` on QEMU ARM64, where a test failure fails the
   run. The fuller local sweep is the `/ci` command (`.claude/commands/ci.md`).
 - **Hardware lab.** Two Jetson Orin Nano boards, two Raspberry Pi 5 boards and
   an x86-64 PC, driven through a lab controller
