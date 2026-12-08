@@ -1,0 +1,37 @@
+Host tokenizer token counts for the Llama 3 prompts (#1486), 2026-12-08.
+
+SLM-OS's own tokenizer (runtime/src/slm/tokenizer.rs at 05ea3791), run on the
+x86-64 host against llama-3.2-1b-instruct-q4_k_m.gguf (sha256 6f85a640...),
+through a temporary #[ignore] test added to tokenizer.rs's test module (not
+committed):
+
+    let data = std::fs::read("<path>/llama-3.2-1b-instruct-q4_k_m.gguf").unwrap();
+    let gguf = Gguf::parse(&data).unwrap();
+    let tok = Bbpe::from_gguf(&gguf).unwrap();
+    std::println!("pre {:?}", tok.pre_tokenizer());
+    for f in ["p1.txt", "L512.txt", "L2048.txt"] {
+        let txt = std::fs::read_to_string(<scripts/bench/prompts/llama32/ + f>).unwrap();
+        let ids = tok.encode_with_specials(&txt);
+        std::println!("{} {}", f, ids.len());
+        if f == "p1.txt" { /* print id:piece for every id */ }
+    }
+
+run with
+    cd runtime && CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --target x86_64-unknown-linux-gnu \
+        --target-dir ../build/runtime-host-test --features slm --lib tmp_llama_dump -- --ignored --nocapture
+
+Output (verbatim):
+
+pre Gpt2
+p1.txt 68
+128000:"" 128006:"" 9125:"system" 128007:"" 198:"\n" 198:"\n" 2675:"You" 527:" are" 264:" a" 11190:" helpful" 18328:" assistant" 13:"." 128009:"" 128006:"" 882:"user" 128007:"" 198:"\n" 198:"\n" 849:"Ex" 21435:"plain" 1268:" how" 4200:" virtual" 5044:" memory" 15714:" lets" 459:" an" 10565:" operating" 1887:" system" 3041:" give" 1475:" every" 1920:" process" 1202:" its" 1866:" own" 879:" private" 2686:" address" 3634:" space" 11:"," 323:" and" 7664:" describe" 1148:" what" 8741:" happens" 304:" in" 279:" the" 12035:" hardware" 323:" and" 304:" in" 279:" the" 10206:" kernel" 994:" when" 264:" a" 2068:" program" 29727:" touches" 264:" a" 2199:" page" 430:" that" 374:" is" 539:" not" 5131:" currently" 19504:" resident" 304:" in" 7106:" physical" 5044:" memory" 1457:" now" 13:"." 128009:"" 128006:"" 78191:"assistant" 128007:"" 271:"\n\n"
+L512.txt 540
+L2048.txt 2280
+
+The p1 and L2048 counts match what the board's `slm stats` printed
+(tokens_in=68 and 2280 in boot*/llama-boot*.txt). llama.cpp counts the same
+files (without the literal BOS, plus the BOS llama-server adds) as 66, 512 and
+2048 (jetson-linux/llama32-1468-maxn-jc/server.jsonl prompt_n). In p1 the
+two extra tokens are the `\n\n` after `system<|end_header_id|>` and after
+`user<|end_header_id|>`, each split into 198 198 here; the final `\n\n`
+(end of text) is 271, the single token llama-bpe's `\s*[\r\n]+` would give.

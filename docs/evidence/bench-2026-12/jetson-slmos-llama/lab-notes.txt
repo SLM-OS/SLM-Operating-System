@@ -1,0 +1,53 @@
+Host-side record of the Llama-3.2-1B SLM-OS run on jetson-nano-1, 2026-12-08
+(outputs copied from the session's terminal; `esp:` and `efi:` lines are
+scripts/jetson-uefi-deploy.sh output, read back from a fresh read-only
+mount after the caches were dropped).
+
+## Image
+
+git checkout 05ea3791 (origin/main after PR #1481), clean tree;
+make kernel-clean && make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON
+  -> EXIT 0
+sha256sum build/kernel/slmos.bin:
+dbc1a0b8720dd93c057896e09ce3f78f96d79294fb98376914ac35f37d624123
+(each boot's `kernel status`: SLM-OS 0.4.0 (build 20261208095622, sha 05ea3791))
+
+## Before (SD Linux, jetson-uefi-deploy.sh --check 192.168.4.100)
+
+esp: fsck clean; fresh mount, caches dropped
+esp:   SLMOS.efi           8930304  2344cca7bd49a259
+efi: BootCurrent: 0001
+efi: BootOrder: 0002,0001,0008,0007,0006,0005,0004,0003,000A,0009,0000,000B,000C
+efi: Boot000D* SLM-OS NVMe
+(\slmos\models\ held only qwen2.5-1.5b-instruct-q4_k_m.gguf)
+
+## Model (jetson-uefi-deploy.sh --put 192.168.4.100 <gguf> slmos/models/llama-3.2-1b-instruct-q4_k_m.gguf)
+
+host file sha256 6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83 (the #1414 pin)
+esp: slmos/models/llama-3.2-1b-instruct-q4_k_m.gguf sha256=6f85a640a97cf2bf (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+
+## Deploy (jetson-uefi-deploy.sh 192.168.4.100 slmos.bin), boot 1
+
+esp: backup EFI/SLMOS/SLMOS.efi.prev sha256=2344cca7bd49a259
+esp: EFI/SLMOS/SLMOS.efi sha256=dbc1a0b8720dd93c (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+BootNext=000D ('SLM-OS NVMe'); rebooting
+
+Boots 2 and 3: labctl power_cycle (cold boot falls through to SD Linux), then
+jetson-uefi-deploy.sh --bootnext 192.168.4.100 -> BootNext=000D ('SLM-OS NVMe'); rebooting
+
+## After (power cycle to SD Linux; --restore; --rm of the GGUF; --check)
+
+esp: EFI/SLMOS/SLMOS.efi.prev absent (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+esp: fsck clean before and after; drive cache flushed     (the --rm)
+esp: fsck clean; fresh mount, caches dropped
+esp:   SLMOS.efi           8930304  2344cca7bd49a259
+efi: BootCurrent: 0001
+efi: BootOrder: 0002,0001,0008,0007,0006,0005,0004,0003,000A,0009,0000,000B,000C
+efi: Boot000D* SLM-OS NVMe
+
+nvpmodel: the Linux run left NV Power Mode: MAXN_SUPER; `nvpmodel -m 1` ->
+NV Power Mode: 25W; after a reboot of SD Linux: NV Power Mode: 25W, EMC
+2133000000 Hz (jetson_clocks cleared).

@@ -60,7 +60,8 @@ Additional notes:
   scheduler weights and no eviction models.
 - Measured figures for every row that has one (inference, boot, network,
   kernel benchmarks, learned policies) are in [`../results.md`](../results.md),
-  campaign of 2026-12-06/07 at `602a5e55`.
+  campaign of 2026-12-06/07 at `602a5e55` (Llama-3.2-1B on the GPU: same method,
+  2026-12-08 at `05ea3791`).
 
 ## How to use these sheets
 
