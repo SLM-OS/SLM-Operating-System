@@ -115,6 +115,26 @@ static void s3_reap(const char *what, struct task *t)
     task_destroy(t);
 }
 
+/* Hold every CPU from `first` to cpu_count - 1. On a board with more than
+ * four CPUs (jetson-nano-2 has six) the CPUs a test leaves idle steal from
+ * the others' deques (WORK_STEALING=ON there) and run the task under test,
+ * which then exits and is on no queue: seen as "T on no queue" on
+ * jetson-nano-2, reproduced in QEMU with six CPUs (T ran on CPUs 4 and 5
+ * with stealing on, never with it off). Returns how many were started;
+ * h[] has MAX_CPUS entries, NULL where none was. */
+static uint32_t s3_hold_from(struct task **h, uint32_t first)
+{
+    uint32_t n = 0;
+    for (uint32_t c = first; c < cpu_count && c < MAX_CPUS; c++) {
+        h[n] = s3_hold_start(c);
+        if (!h[n]) {
+            break;
+        }
+        n++;
+    }
+    return n;
+}
+
 /* Stop every holder (the flag is shared) and reclaim them. */
 static void s3_hold_stop_all(struct task **h, uint32_t n)
 {
@@ -234,7 +254,9 @@ static void s3_mover_stop_all(struct task **m, uint32_t n)
  * with terminate here, 3 of 3 iterations then the panic), ending the run
  * before the rate is counted.
  * CPU 0 runs the whole iteration with IRQs masked so it never schedules
- * (and so never steals T); CPUs 2 and 3 are held; CPU 1 runs mover A.
+ * (and so never steals T); CPUs 2 to cpu_count - 1 are held (s3_hold_from);
+ * CPU 1 runs mover A. If T still runs (it should not), the iteration counts
+ * as `ran`, not as a check; at least half the iterations must be checked.
  * ============================================================================ */
 #if defined(CONFIG_RACE_INJECT)
 #define S3_1241_ITERS     100u
@@ -246,13 +268,10 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
         TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
         return;
     }
-    struct task *hold[2] = {
-        s3_hold_start(2),
-        s3_hold_start(3),
-    };
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 2);
     struct task *mover[1] = { s3_mover_start(1) };
-    TEST_ASSERT_NOT_NULL(hold[0]);
-    TEST_ASSERT_NOT_NULL(hold[1]);
+    TEST_ASSERT_TRUE_MESSAGE(n_hold == cpu_count - 2u, "holders started");
     TEST_ASSERT_NOT_NULL(mover[0]);
     S3_ST(&s3_mv_count, 0u);
     s3_mv_target[1] = 2;
@@ -352,7 +371,7 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
     }
 
     s3_mover_stop_all(mover, 1);
-    s3_hold_stop_all(hold, 2);
+    s3_hold_stop_all(hold, n_hold);
 
     uart_printf("  s3-1241 forced: iterations=%u entered=%u in_window=%u mismatch=%u "
                 "left_queued=%u lost=%u ran=%u setup_fail=%u target_ran=%u "
@@ -363,6 +382,8 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
     TEST_ASSERT_TRUE_MESSAGE((setup_fail) == 0, "setup");
     TEST_ASSERT_TRUE_MESSAGE(entered >= S3_1241_ITERS / 2,
                              "window entered in at least half the iterations");
+    TEST_ASSERT_TRUE_MESSAGE(S3_1241_ITERS - ran >= S3_1241_ITERS / 2,
+                             "T queued at the check in at least half the iterations");
     TEST_ASSERT_TRUE_MESSAGE((mismatch) == 0, "assigned_cpu names a queue that does not hold T");
     TEST_ASSERT_TRUE_MESSAGE((left_queued) == 0, "remove left T queued");
     TEST_ASSERT_TRUE_MESSAGE((lost) == 0, "T on no queue");
@@ -391,13 +412,19 @@ static void test_migrate_movers_stress_assigned_cpu(void)
     for (uint32_t i = 0; i < 3; i++) {
         TEST_ASSERT_NOT_NULL(mover[i]);
     }
+    /* CPUs 4 and up (jetson-nano-2) would steal and run T: s3_hold_from. */
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 4);
+    TEST_ASSERT_TRUE_MESSAGE(n_hold == (cpu_count > 4u ? cpu_count - 4u : 0u),
+                             "holders started");
     struct task *t = task_create_with_priority("s3_T", s3_target_entry, NULL,
                                                TASK_PRIORITY_LOW);
     TEST_ASSERT_NOT_NULL(t);
     s3_mv_task = t;
     S3_ST(&s3_mv_count, S3_STRESS_PER_MV);
 
-    uint32_t mismatch = 0, lost = 0, stuck = 0;
+    uint32_t mismatch = 0, lost = 0, stuck = 0, ran = 0;
+    uint32_t ran_before = S3_LD(&s3_target_ran);
     irq_flags_t flags = irq_save();
     scheduler_add_task_to_cpu(t, 1);
     for (uint32_t r = 1; r <= S3_STRESS_ROUNDS; r++) {
@@ -413,7 +440,11 @@ static void test_migrate_movers_stress_assigned_cpu(void)
         }
         int q = sched_test_find_queued(t);
         if (q < 0) {
-            lost++;
+            if (S3_LD(&s3_target_ran) != ran_before) {
+                ran++;              /* ran and exited: not dropped */
+            } else {
+                lost++;
+            }
             break;
         }
         if ((uint32_t)q != t->assigned_cpu) {
@@ -431,6 +462,7 @@ static void test_migrate_movers_stress_assigned_cpu(void)
     S3_ST(&s3_mv_count, 0u);
     irq_restore(flags);
     s3_mover_stop_all(mover, 3);
+    s3_hold_stop_all(hold, n_hold);
 
     scheduler_remove_task(t);
     int q2 = sched_test_find_queued(t);
@@ -441,11 +473,12 @@ static void test_migrate_movers_stress_assigned_cpu(void)
     task_destroy(t);
 
     uart_printf("  s3-1241 stress: rounds=%u migrations=%u mismatch=%u lost=%u "
-                "stuck=%u left_after_remove=%d\n",
+                "ran=%u stuck=%u left_after_remove=%d cpus=%u\n",
                 S3_STRESS_ROUNDS, S3_STRESS_ROUNDS * 3u * S3_STRESS_PER_MV,
-                mismatch, lost, stuck, q2 >= 0 ? 1 : 0);
+                mismatch, lost, ran, stuck, q2 >= 0 ? 1 : 0, cpu_count);
     TEST_ASSERT_EQUAL_UINT32(0, stuck);
-    TEST_ASSERT_EQUAL_UINT32(0, lost);
+    TEST_ASSERT_TRUE_MESSAGE(lost == 0, "T on no queue and never ran");
+    TEST_ASSERT_TRUE_MESSAGE(ran == 0, "T ran (a CPU was left free to steal it)");
     TEST_ASSERT_TRUE_MESSAGE((mismatch) == 0, "assigned_cpu names a queue that does not hold T");
     TEST_ASSERT_TRUE_MESSAGE(q2 < 0, "remove left T queued");
 }
