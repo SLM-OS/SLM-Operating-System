@@ -56,9 +56,11 @@ under [`evidence/bench-2026-12/`](evidence/bench-2026-12/).
 
 Qwen2.5-1.5B-Instruct Q4_K_M, the same GGUF file on both OSes (sha256
 `6a1a2eb6…`), on jetson-nano-1. Three 64-token prompts (p1-p3), plus a
-512-token and a 2048-token prompt. All runs were greedy (temperature 0), with
-256 output tokens and a 4096-token context. Token counts match on all three
-runtimes.
+512-token and a 2048-token prompt. All runs were greedy (temperature 0), asked
+for 256 output tokens, with a 4096-token context. Prompt token counts match on
+all three runtimes. On the 512-token prompt SLM-OS stops at end-of-sequence
+after 113 tokens and Ollama after 114, while llama-server ignores it and decodes
+256, so decode figures after that prompt cover different lengths.
 
 **Clocks.** SLM-OS runs the GPU at 1020 MHz, the memory (EMC) at 3199 MHz and
 the CPUs at 1728 MHz. Those are exactly the clocks Linux reaches in its fastest
@@ -73,7 +75,7 @@ default 25W mode, with dynamic clocks, is reported beside it.
 | **Time to first token (TTFT), 64-token prompt** | 76 ms [76-77] | **52.4 ms** [52.3-56.5] | 59.4 ms [58.9-60.1] |
 | TTFT, 512-token prompt | 564 ms [564-564] (n=15) | **270.0 ms** [270.0-270.3] | 279.0 ms [277.7-374.9] |
 | TTFT, 2048-token prompt | 2314 ms [2313-2314] (n=15) | **1100.4 ms** [1099.6-1100.8] | 1117.1 ms [1115.7-1119.7] |
-| Decode after the 512 / 2048-token prompt | **53.34 / 51.17** | 45.12 / 43.85 | 45.51 / 44.20 |
+| Decode after the 512 / 2048-token prompt | **53.34** (113 tokens) / **51.17** | 45.12 (256 tokens) / 43.85 | 45.51 (114 tokens) / 44.20 |
 | Board input power during decode (VDD_IN) | not measured (see below) | 18.8 W [18.7-18.8] | 18.6 W [18.6-18.8] |
 | *25W mode (board default): decode p1* | — | 40.93 [40.92-40.94] | 41.25 [41.19-41.28] |
 | *25W mode: TTFT 64 / 512 / 2048* | — | 60.3 / 302.9 / 1225.2 ms | 80.3 / 361.3 / 1307.0 ms |
@@ -92,19 +94,29 @@ llama-bench, the same llama.cpp build without the HTTP server, gives tg256
   depth 2048.
 - **Time to first token: SLM-OS is slower.** It takes 1.45 times llama.cpp's
   TTFT at 64 prompt tokens and 2.1 times at 512 and 2048. Its prefill runs at
-  939 tok/s (64 tokens) and 894 tok/s (2048 tokens), against llama-bench's 1375
-  tok/s (pp64) and 1872 tok/s (pp2048): about half of llama.cpp's speed on long
-  prompts.
-- **Whole request.** For 64 prompt tokens and 256 output tokens, SLM-OS finishes
-  in about 4.81 s (76 ms + 4.73 s) and llama.cpp in about 5.69 s. At 2048 prompt
-  tokens the slower prefill takes back most of the decode lead, and **llama.cpp
-  finishes first**: 6.94 s against 7.29 s. "Faster than llama.cpp" holds for
-  decode, not for every request.
-- **Memory bandwidth.** During decode SLM-OS moves 0.988 GB per token (weights
-  and KV cache) at 53.2 GB/s, 52.1 % of the board's 102.3 GB/s peak
-  (`slm stats --gpu`). The same bytes at llama.cpp's rate would be 44.7 GB/s;
-  that is arithmetic, not a Linux measurement.
+  939 tok/s (64 tokens) and 894 tok/s (2048 tokens) by `slm stats`, against
+  llama-bench's 1375 tok/s (pp64) and 1872 tok/s (pp2048): about two thirds of
+  llama.cpp's speed at 64 tokens and about half at 2048.
+- **Whole request.** For 64 prompt tokens and 256 output tokens (the first
+  token, then 255 decode steps at the median rates), SLM-OS finishes in about
+  4.81 s (76 ms + 4.73 s) and llama.cpp in about 5.69 s (52 ms + 5.63 s). At 2048
+  prompt tokens the slower prefill more than cancels the decode lead, and
+  **llama.cpp finishes first**: 6.92 s against 7.30 s. "Faster than llama.cpp"
+  holds for decode, not for every request.
+- **Memory bandwidth (derived, not measured traffic).** SLM-OS's plan reads
+  0.988 GB per token (weights and KV cache). Multiplied by the measured decode
+  rate that is 53.2 GB/s, 52.1 % of the board's nominal 102.3 GB/s peak
+  (`slm stats --gpu`, "derived from plan bytes per pass"). The same bytes at
+  llama.cpp's rate would be 44.7 GB/s. Neither side's memory traffic was
+  measured.
 - Ollama matches llama.cpp within 1 % on decode, as expected: it runs llama.cpp.
+- **Design behind the decode figure** (recorded in
+  [ADR 0003](adr/0003-slm-gpu-graph.md) and
+  [ADR 0005](adr/0005-dod6-decode-bandwidth.md), not attributed by this
+  campaign): the whole forward pass is one GPU program, a command stream of
+  tensor-core (HMMA) kernels built when the session starts and submitted for
+  every token, with FP16 activations
+  ([ADR 0004](adr/0004-fp16-activations.md)).
 
 **Caveats.**
 
@@ -132,11 +144,27 @@ llama-bench, the same llama.cpp build without the HTTP server, gives tg256
   about efficiency.
 - **Memory use is not comparable.** SLM-OS's peak is 1184 MB at a 4096-token
   context (weights, KV cache and GPU arena; one reading per boot, **[below
-  method]**). llama-server's process high-water mark is 1.78 GB, a different
+  method]**). llama-server's process high-water mark (VmHWM) is 1,781,748 kB (1.82 GB), a different
   quantity on unified memory. No "less memory" claim is made.
 - **Model load.** `slm load` takes 346 ms [344-349] (3 boots, one load each,
   **[below method]**). It maps pages the EFI stub already filled from the ESP;
   the ESP read itself was not timed.
+
+### Reproducing the Jetson figures
+
+- **SLM-OS.** Build with the flags under *Build* above, deploy with
+  `scripts/jetson-uefi-deploy.sh` (guide:
+  [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md)), put the GGUF
+  under `\slmos\models` on the EFI system partition, then in the shell:
+  `slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf`,
+  `slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on`, and per run
+  `slm reset 0` then `slm prompt 0 --raw --max 256 "<prompt>"`. The prompts are
+  in `scripts/bench/prompts/`; `scripts/bench/slmos_shell.py` drives the shell
+  over telnet.
+- **Linux.** `scripts/bench/jetson-linux-llm.sh` holds the llama-server,
+  llama-bench and Ollama commands; the [Linux manifest][m-jl] records how it was
+  invoked, and its `env.txt` the power mode and clock snapshots.
+  `scripts/bench/llm_http_bench.py` is the HTTP client.
 
 ## Output agreement with llama.cpp
 
@@ -166,7 +194,7 @@ small margin means a near-tie. Manifests as in the inference table.
   shown by this test, but "matches llama.cpp" would be too strong.
 - On the board, `slm outcheck 0` (the GPU program against SLM-OS's own CPU path,
   16 steps) passed on all 3 boots, and `slm gpu opcheck 0` (each GPU op against
-  its CPU reference) reported 0 failures on boots 2 and 3. `slm gpu golden`
+  its CPU reference), run on boots 2 and 3 only, reported 0 failures on both. `slm gpu golden`
   printed zero attempts in this campaign and gives no result.
 
 ## Other models, the CPU path and the Pi 5
@@ -176,11 +204,11 @@ small margin means a near-tie. Manifests as in the inference table.
 | Llama-3.2-1B-Instruct Q4_K_M, GPU program (Jetson) | **output wrong from the first token** (`slm outcheck` FAIL at step 0, CPU top-2 margin 4.4; [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)). Its speed (57.9 tok/s) supports no claim | CUDA: tg256 69.4 tok/s, TTFT 41.1 ms | [SLM-OS][m-js1], [Linux][m-jl32] |
 | Llama-3.2-1B, CPU path (Jetson) | correct output; 0.474 tok/s, TTFT 142.5 s (n=5, **[below method]**: 1 boot) | `-t 1` 5.82 tok/s; `-t 6` 29.5 tok/s | same |
 | SmolLM2-135M-Instruct Q4_K_M, GPU | **no GPU program**: hidden size 576 is not a multiple of 256, so `--gpu auto` runs the CPU path | CUDA: tg256 197.5 tok/s | [Linux][m-jlsmol] |
-| SmolLM2-135M, CPU path, one thread (Jetson) | 2.744 tok/s, TTFT 22.9 s (n=15, 3 boots) | `-t 1` 40.6 tok/s | [SLM-OS][m-js1], [Linux][m-jlsmol] |
-| Qwen2.5-1.5B, CPU path, one thread (Jetson) | 0.396 tok/s [0.395-0.396], TTFT 160.8 s (n=6) | `-t 1` 4.80 tok/s (decode); `-t 6` 23.45 tok/s | [SLM-OS][m-js1], [Linux][m-jl] |
+| SmolLM2-135M, CPU path, one thread (Jetson) | 2.744 tok/s, TTFT 22.9 s (n=15, 3 boots) | `-t 1` 40.6 tok/s | SLM-OS: Jetson boots [1][m-js1], [2][m-js2], [3][m-js3]; [Linux][m-jlsmol] |
+| Qwen2.5-1.5B, CPU path, one thread (Jetson) | 0.395 tok/s [0.395-0.396], TTFT 160.8 s (n=6) | `-t 1` 4.80 tok/s (decode); `-t 6` 23.45 tok/s | SLM-OS: Jetson boots [1][m-js1], [2][m-js2], [3][m-js3]; [Linux][m-jl] |
 | Qwen2.5-1.5B on the Pi 5 | **does not run** (see below) | `-t 4`: tg128 10.75 tok/s (board thermally throttled) | [Linux][m-pl] |
 | SmolLM2-135M, CPU path (Pi 5) | 1.470 tok/s, TTFT 40.7 s (n=5, **[below method]**: 1 boot) | `-t 1` 52.7 tok/s; `-t 4` 75.4 tok/s | [SLM-OS][m-ps], [Linux][m-pl] |
-| MNIST CNN, CPU ONNX engine (`model bench mnist 200`) | Jetson 1970 µs [1959-2004] (n=9, 3 boots); Pi 5 3537 µs (n=7, **[below method]**: 2 boots) | ONNX Runtime, same model: Jetson 158.9 µs one thread, 87.0 µs default; Pi 5 136.0 / 68.5 µs | [Jetson][m-js1], [Pi 5][m-ps] |
+| MNIST CNN, CPU ONNX engine (`model bench mnist 200`) | Jetson 1970 µs [1959-2004] (n=9, 3 boots); Pi 5 3537 µs (n=7, **[below method]**: 2 boots) | ONNX Runtime, same model: Jetson 158.9 µs one thread, 87.0 µs default; Pi 5 136.0 / 68.5 µs | SLM-OS: Jetson boots [1][m-js1], [2][m-js2], [3][m-js3], [Pi 5][m-ps]; ONNX Runtime: [Jetson][m-jl] (`ort-mnist.txt`), [Pi 5][m-pl] (`ort-mnist.txt`) |
 
 - **Only Qwen2.5-1.5B has a working GPU program.** Llama-3.2-1B runs correctly
   on the CPU path only, until #1431 is fixed.
@@ -193,7 +221,8 @@ small margin means a near-tie. Manifests as in the inference table.
   build, which offloads prompt evaluation to the GPU, so only their decode
   figures are CPU figures.
 - **ONNX Runtime is 12 to 26 times faster** than SLM-OS's CPU ONNX engine on
-  MNIST. The Pi 5 MNIST figure being slower than the Jetson's is not explained
+  MNIST with one thread, and 23 to 52 times faster with its default thread
+  count. The Pi 5 MNIST figure being slower than the Jetson's is not explained
   yet.
 - **Qwen2.5-1.5B does not run on the Pi 5.** The Pi has no firmware model
   delivery (that is the Jetson's UEFI path,
@@ -218,7 +247,7 @@ reasons for every gap.
 | Generative SLM, CPU path | ✅ small models (1 GB guest RAM; not measured in D1) | 🟡 SmolLM2-135M measured; Qwen2.5-1.5B does not fit | ✅ Qwen2.5-1.5B, Llama-3.2-1B, SmolLM2-135M | 🟡 SSE, not the primary target |
 | Generative SLM, GPU | — | — | ✅ Qwen2.5-1.5B (one GPU program for the whole forward pass); Llama-3.2-1B wrong (#1431) | ❌ blocked ([#185](https://github.com/SLM-OS/SLM-Operating-System/issues/185)) |
 | Camera | — | — | ✅ IMX219 | — |
-| Learned scheduler and eviction policies | ✅ (`AI_SCHED=ON`) | ✅ (on by default) | ✅ (on by default; can run on the GPU) | ✅ (`AI_SCHED=ON`) |
+| Learned-policy framework (trained models only with `AI_WEIGHTS=real EVICTION_MODELS=ON`) | ✅ (`AI_SCHED=ON`) | ✅ framework on by default | ✅ framework on by default; MLPs can run on the GPU | ✅ (`AI_SCHED=ON`) |
 | Hailo-8L NPU (Pi 5 AI HAT+) | — | ❌ inference never completes; path frozen ([ADR 0017](adr/0017-hailo-path.md)) | — | — |
 
 Camera and the RJ45 work on main but were not re-measured in D1 (the RJ45 of
@@ -250,7 +279,7 @@ synthetic: no trained PPO weights exist. Models in the D1 image
 `bench eviction-e2e`: fault % over SLM-OS's eight embedded traces, weight pool
 128 MB, workspace 64 MB. Lower is better. Every cell was identical on all six
 boots (three per board), so this bench has no run-to-run noise. Manifests:
-[Jetson][m-js1], [Pi 5][m-ps].
+Jetson boots [1][m-js1], [2][m-js2], [3][m-js3], [Pi 5][m-ps].
 
 | Policy | single_inference | multi_model | hot_swap | burst_load | mixed_priority | gpu_contention | adversarial | multimodel_skew |
 |---|---|---|---|---|---|---|---|---|
@@ -275,8 +304,8 @@ optimum, Bélády ([manifest][m-pagesim]):
 
 What these show:
 
-- The learned policies cut faults substantially against LRU, LFU and ARC on six
-  of eight scenarios.
+- The learned policies cut faults against LRU, LFU and ARC on six of eight
+  scenarios, by 5 to 26 points against the best of the three.
 - **A trivial classical policy matches most of that gain.** `first_candidate`
   equals the MLP on six of the eight scenarios (single_inference, multi_model,
   hot_swap, mixed_priority, gpu_contention, adversarial) and beats both learned
@@ -298,7 +327,7 @@ What these show:
 
 ### Scheduling
 
-Decision latency, `bench sched-policy`, 1000 decisions ([Jetson][m-js1],
+Decision latency, `bench sched-policy`, 1000 decisions (Jetson boots [1][m-js1], [2][m-js2], [3][m-js3],
 [Pi 5][m-ps]):
 
 | Policy | Jetson | Pi 5 |
@@ -317,19 +346,24 @@ per run, median [min-max]; Jetson n=18 (n=24 for `ai_mlp` mixed), Pi 5 n=14.
 | mixed, Pi 5 | 81.2 [12.5-100] | 31.2 [0-93.7] | 53.1 [0-93.7] | 93.7 [31.2-100] |
 | deadline-heavy, Jetson | 100 [0-100] | 100 [62.5-100] | 27.1 [8.3-100] | 22.9 [4.1-100] |
 | latency-sensitive, Jetson | 87.4 [8.3-100] | 100 [12.5-100] | 62.4 [25-100] | 100 [100-100] |
+| cpu-bound (no deadlines; outside the training distribution), Jetson, tasks/s | 852 [799-918] | 798 [764-1268] | 1174 [842-1220] | 965 [878-1175] |
+| cpu-bound, Pi 5, tasks/s | 703 [702-704] | 807 [802-918] | 635 [615-1093] | 1034 [952-1128] |
 
-**These results do not distinguish the policies.** Nearly every cell spans most
-of 0-100 %, and the run-to-run spread is larger than any difference between
-medians, on both boards. On the cpu-bound workload (no deadlines, outside the
-training distribution) the throughput ranges overlap across all four policies.
-What `ai_xgb` executes in these runs was not established, since
-`bench sched-policy` reports no XGBoost cascade staged on this image.
-Whether a learned scheduler helps is open; a lower-noise workload bench is the
-next step.
+- **Deadline misses do not distinguish the policies.** Nearly every cell spans
+  most of 0-100 %, and the run-to-run spread is larger than any difference
+  between medians, on both boards.
+- **Throughput on cpu-bound** overlaps across all four policies on the Jetson.
+  On the Pi 5 the heuristic, `ai_mlp` and `ai_xgb` ranges are disjoint (703,
+  807 and 1034 tasks/s), but what `ai_xgb` executes in these runs was not
+  established, since `bench sched-policy` reports no XGBoost cascade staged on
+  this image, and one board's throughput difference on one workload does not
+  make a scheduling result.
+- Whether a learned scheduler helps is open; a lower-noise workload bench is
+  the next step.
 
 ### Work stealing
 
-`bench stealing`: 16 tasks queued to CPU 1 ([Jetson][m-js1], [Pi 5][m-ps]).
+`bench stealing`: 16 tasks queued to CPU 1 (Jetson boots [1][m-js1], [2][m-js2], [3][m-js3], [Pi 5][m-ps]).
 
 | | Jetson | Pi 5 |
 |---|---|---|
@@ -380,9 +414,11 @@ discarded. Manifests: SLM-OS under each [Jetson boot][m-js1] (`iperf-usb0/`),
 | Jetson usb0 | TCP from board | 326.5 / 327.6 / 326.2 | 346.6 [345.3-348.0] | Linux 6 % faster |
 | Jetson usb0 | UDP from board | 370.6, 0 % loss | 337.0, 0 % loss | SLM-OS 10 % faster |
 | Jetson usb0 | UDP to board | 339.8, 0 % loss (client could send only about 340) | 366.9 received, 67 % loss | not comparable |
-| Pi 5 eth0 (MACB) | TCP to / from board | **0.01-0.05 Mbit/s; 15 of 19 runs failed** (#1425) | 941.5 / 936.5 | SLM-OS's Pi 5 Ethernet does not carry bulk traffic |
+| Pi 5 eth0 (MACB) | TCP to board | **0.01-0.05 Mbit/s** on the runs that completed (#1425) | 941.5 | SLM-OS's Pi 5 Ethernet does not carry bulk traffic |
+| Pi 5 eth0 (MACB) | TCP from board | **every run failed** | 936.5 | |
+| Pi 5 eth0 (MACB) | all modes (TCP and UDP) | 15 of 19 attempted runs failed | 0 failed | |
 
-- TCP to the board is flat at 338.9 Mbit/s on every SLM-OS run, which points to
+- TCP to the board is flat at 338.9-339.5 Mbit/s on every SLM-OS run, which points to
   a receive ceiling in SLM-OS.
 - Ping latency: one series per condition, and SLM-OS's two series differ by 5.6
   times (49.2 ms and 8.8 ms average), so no latency claim is made.
@@ -408,12 +444,12 @@ same scheduler work costs less.
 | Event | SLM-OS Jetson (n=6, 3 boots) | Linux Jetson | SLM-OS Pi 5 (n=6, 3 boots) | Linux Pi 5 | Same event? |
 |---|---|---|---|---|---|
 | Yield-driven switch, two tasks on one CPU (`bench context`) | p50 160 ns | p50 896 ns | p50 241 ns | p50 519 ns | Partly: kernel tasks without a syscall vs user threads with one |
-| Blocking round trip, same CPU (`bench ipc same`; Linux pipe) | p50 640 ns | p50 5536 ns | p50 888 ns | p50 2667 ns | Partly: message queue vs pipe |
-| Blocking round trip, cross CPU (`bench ipc cross`) | p50 1584 ns, **mean 2.95 ms** | p50 8384 ns | **p50 10.0 ms** | p50 4222 ns | Partly. SLM-OS waits for a timer tick to wake the other CPU ([#1396](https://github.com/SLM-OS/SLM-Operating-System/issues/1396)): a known defect, no claim |
+| Blocking round trip, same CPU (`bench ipc same`; Linux pipe) | p50 640 ns | p50 5536 ns | p50 888 ns | p50 2667 ns | Partly: kernel tasks without a syscall vs user threads with one, and a message queue vs a pipe |
+| Blocking round trip, cross CPU (`bench ipc cross`) | p50 1584 ns, **mean 2.95 ms** | p50 8384 ns | **p50 10.0 ms** | p50 4222 ns | Partly (kernel tasks vs user threads; queue vs pipe). SLM-OS waits for a timer tick to wake the other CPU ([#1396](https://github.com/SLM-OS/SLM-Operating-System/issues/1396)): a known defect, no claim |
 | Timer tick lateness (`bench irq`) | p50 416 ns | — | p50 638 ns | — | No Linux harness |
 | Buffer write / read, 4 KiB × 1000 (`bench shared`) | 12849 / 11184 MiB/s | 12847 / 11004 | 7314 / 7105 | 10135 / 11253 | Yes: equal on the Jetson; SLM-OS 28-37 % slower on the Pi 5 |
 
-Manifests: [Jetson SLM-OS][m-js1], [Jetson Linux][m-jl] (`linux-kbench.txt`),
+Manifests: SLM-OS Jetson boots [1][m-js1], [2][m-js2], [3][m-js3], [Jetson Linux][m-jl] (`linux-kbench.txt`),
 [Pi SLM-OS][m-ps], [Pi Linux][m-pl] (`kbench-root.txt`). The context-switch
 figures agree with the ledger in [`perf/context-switch.md`](perf/context-switch.md)
 (162.5 / 236.3 ns mean, 2026-12-06).
@@ -428,7 +464,7 @@ bytes ([manifest][m-img]).
 | Authored lines (cloc over git-tracked files) | **284,682**: C 184,089; Rust 41,523; C headers 20,509; Python 14,638; shell 8,507; CUDA 7,516; Lua 2,477; assembly 2,378; CMake 1,860; make 1,185 | [loc][m-loc] |
 | Vendored lines, counted separately (`kernel/lib/`: FatFs, libfdt, LittleFS, Lua, lwIP, nanopb, wolfCrypt, wolfSSH, md5.c) | 321,500 | [loc][m-loc] |
 | Generated lines (compiled weight tables) | 102,298 | [loc][m-loc] |
-| QEMU test suite, ARM64 (`make test`) | 119 suites, 2870 tests: 2846 passed, 1 failed (`test_litmus_patterns_pass`, a known flake, #1230), 23 ignored | [tests][m-tests] |
+| QEMU test suite, ARM64 (`make test`) | 119 suites, 2870 tests: 2846 passed, 1 failed (`test_litmus_patterns_pass`, a known flake, #1230, closed since), 23 ignored | [tests][m-tests] |
 | QEMU test suite, x86-64 (`make test PLATFORM=X86_64`) | 76 suites, 1771 tests: 1756 passed, 0 failed, 15 ignored | [tests][m-tests] |
 
 `scripts/bench/loc.sh` lists the vendored and generated paths. The test counts
