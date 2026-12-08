@@ -14,6 +14,7 @@ runtime/
 └── src/
     ├── lib.rs           # Entry points (rust_init, rust_hello, etc.)
     ├── kernel_ffi.rs    # FFI declarations and safe wrappers
+    ├── sync.rs          # RtLock: the one lock type (IRQ-saving / try / yielding, lockdep)
     ├── log.rs           # Logging infrastructure (via UART FFI)
     ├── msg_router.rs    # Topic-based pub/sub message router (FFI)
     ├── loader/
@@ -47,6 +48,7 @@ runtime/
 |--------|---------|--------|
 | `kernel_ffi` | FFI bindings to C kernel | Complete |
 | `log` | Logging via UART (log_info, log_error, etc.) | Complete |
+| `sync` | `RtLock`, the runtime's one lock type, with lockdep (#1104) | Complete |
 | `msg_router` | Topic-based pub/sub message router | Complete |
 | `mm::model_mem` | 2MB-aligned model memory allocator | Complete |
 | `loader` | ONNX parser, operator graph, model registry, `LoadError` | Complete |
@@ -200,84 +202,189 @@ reason.
 
 ## Locking
 
-### SpinGuard RAII pattern
+### One lock type: `sync::RtLock` (#1104)
 
-Spinlocks wrapping static mutable state (pool allocators, registries,
-the message router) use an RAII guard so early returns via `?` cannot
-leak the lock:
+Every lock in `runtime/src` is a `sync::RtLock` (`runtime/src/sync.rs`).
+It protects data the module keeps in statics, carries a class name, and
+is taken in one of three ways:
 
 ```rust
-static LOCK: AtomicBool = AtomicBool::new(false);
+static LOCK: RtLock = RtLock::new("mm::model_mem");   // class name
 
-struct SpinGuard;
-impl SpinGuard {
-    fn new() -> Self {
-        while LOCK.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
-            core::hint::spin_loop();
-        }
-        SpinGuard
-    }
-}
-impl Drop for SpinGuard {
-    fn drop(&mut self) { LOCK.store(false, Ordering::Release); }
-}
-
-// Usage:
-pub fn some_op() -> Result<T, E> {
-    let _g = SpinGuard::new();
-    // SAFETY: _g held — exclusive access to the protected statics.
-    unsafe { /* ... */ }
-    // _g dropped here, lock released on every exit path
-}
+let _g = LOCK.lock_irqsave();       // masks IRQs, spins; short, no allocation
+let g = LOCK.try_lock();            // one attempt, never waits; Option<RtGuard>
+let _g = LOCK.lock_yielding();      // task context only: spins, yield()s, then sleeps 1 ms per try
 ```
 
-Panics compile to `abort` (`Cargo.toml [profile.*] panic = "abort"`), so
-the RAII guard does not protect against unwinding — but `?` early
-returns and intentional control flow still benefit.
+| Method | IRQs while held | Use for |
+|---|---|---|
+| `lock_irqsave` | masked | short sections with no allocation, reachable from IRQs-off code |
+| `try_lock` | unchanged | a caller that must not wait (an IRQs-off reader of a long-held lock) |
+| `lock_yielding` | unchanged (on) | sections that allocate or run long; task context only |
 
-Every place that touches `static mut` must take the corresponding lock.
+`lock_yielding` yields 16 times (`SLEEP_AFTER_YIELDS`), then sleeps 1 ms
+per attempt: the scheduler is strict priority per CPU, so a waiter that
+only yields starves a lower-priority holder on its CPU
+(`test_rtlock_high_waiter_lower_holder_same_cpu`). Called with IRQs masked
+(an ISR, a `spin_lock_irqsave` section) it never yields or sleeps; it
+spins and prints `RTLOCK: class=<name> lock_yielding called with IRQs
+masked: spinning without yielding (#1104)` once per lock, in every
+build. That is a bug to fix, not a mode to use.
+
+Tasks that run with IRQs masked by design would otherwise hit that branch
+on every task-side call. They are the tasks that start on a Pi 5 or
+Jetson secondary built without `SECONDARY_PREEMPT` (e.g.
+`JETSON_HW_TICK=OFF`): `task_entry_unmasks_irq()` is false there, so
+`task_entry_trampoline` leaves the task masked and sets its
+`entry_masked` byte. `slm_task_runs_masked()` reads it (false for idle
+tasks, `is_idle_task()`), and `RtLock` then counts the caller as IRQs on:
+`lock_yielding` yields and sleeps, prints nothing, and lockdep records a
+held class instead of a masked wait. The flag belongs to the task, not
+the CPU, because `schedule()` restores the task's saved DAIF wherever work
+stealing or `CPU_AFFINITY_ANY` moves it: a masked-by-design task stolen
+by CPU 0 still counts as IRQs on, and a task that started unmasked on CPU
+0 is a masked caller in its ISRs and `irqsave` sections on any CPU. Such
+a task is descheduled only at its own yields and takes no ISR while
+masked in the kernel (an EL0 user task with the flag runs with IRQs on in
+user mode, and an ISR taken from EL0 would count as IRQs on: #1456); on
+these builds a secondary's idle loop waits with WFE and never
+unmasks. The cost: an `irqsave` section inside a masked-by-design task
+looks like its plain task context, so a `lock_yielding` there yields;
+lockdep on the default builds (all tasks unmasked) catches that shape.
+Kernel test: `test_rtlock_task_runs_masked_predicate`. This path has only
+been built (`make kernel PLATFORM=JETSON_ORIN_NANO JETSON_HW_TICK=OFF`),
+not run on a board. The gaps are tracked in #1456. In production images
+`lock_irqsave` makes no call for this; only lockdep asks.
+
+The back-off sleep is `task_backoff_sleep_ms` (`kernel/sched/task_sleep.c`),
+not `task_sleep_ms`: it sleeps even with a wake pending and hands that
+`task_sleep_wake` (`TASK_FLAG_WAKEUP_PENDING`) back for the caller's own
+later wait instead of consuming it. A wake that ends the back-off sleep
+early is handed back too: `task_sleep_wake` records it on the task as
+`TASK_FLAG_SLEEP_WOKEN` under `sleep_queue_lock`, so it does not depend on
+when the task runs again. Kernel tests
+`test_rtlock_backoff_sleep_keeps_pending_wake`,
+`test_rtlock_backoff_sleep_keeps_early_wake` and the pending-wake check in
+`test_rtlock_high_waiter_lower_holder_same_cpu` (through `lock_yielding`).
+A task that exits with a wake still pending does not pass it on: task
+creation and `task_destroy` zero `flags`
+(`test_rtlock_reused_slot_has_no_stale_flags`; before that, the next task
+in the slot had its first `task_sleep_ms` return at once).
+
+The guard (`RtGuard`) releases the lock on drop (and restores IRQs for
+`lock_irqsave`), so `?` early returns cannot leak it. Panics compile to
+`abort` (`Cargo.toml [profile.*] panic = "abort"`), so the guard does not
+protect against unwinding.
+
+Every place that touches `static mut` must hold the corresponding lock.
 Mutable statics without a held lock are UB under the Rust memory model;
 the compiler warns `static_mut_refs` on any unguarded reference.
 
+**No other spin lock.** `make check-rust-locks` (run by `make test`,
+`scripts/check-rust-locks.py`) matches across line breaks and rejects a
+test-and-set (`compare_exchange[_weak]` on two literals or UPPER_CASE
+constants such as `false, true`, `0, 1`, `FREE, HELD`; `swap` or
+`fetch_or` of `true`, `1` or a constant), a `spin_loop()` wait, a
+`*LOCK*: AtomicBool` static, a lock crate (`spin::`, `spinning_top`,
+`lock_api`, `parking_lot`, `critical_section`, `LockedHeap`), a lock type
+other than `RtLock` (`Mutex`, `RwLock`, `Spinlock`, ...), the kernel's C
+`spin_lock*()` called over FFI, any other `.lock()` call, a `try_lock()`
+inside a loop or loop condition (a busy wait lockdep cannot see), and two
+`RtLock`s with the same class name (lockdep state is per lock, so a class
+names one lock), unless `scripts/rust-lock-allowlist.txt` lists the file
+and item with a reason. At module scope the item is the statement head
+(`static ALLOCATOR`, `use linked_list_allocator::LockedHeap`). The allowlist holds the `RtLock` implementation, the heap's
+`LockedHeap` (#1435), one-shot flags and bounded waits that are not locks,
+and the `#[cfg(test)]` host-test modules. An entry that matches nothing
+fails the check. One CAS shape is exempt without an entry: a release
+`(true, false)` / `(1, 0)` whose result is discarded, `let _ =
+X.compare_exchange(true, false, ..);` with the `;` right after the call;
+in a loop or `if` condition, or with its result used, the same shape is
+an inverted-polarity acquire and is flagged. The check is lexical; its
+known misses (lowercase CAS operands, UFCS calls, `fetch_update`, a
+ticket lock, a `try_lock` loop behind a helper) are #1457.
+
+**Lockdep.** Under the `lockdep` cargo feature (on in the `make test`
+kernels and in every host test build, off in production images;
+`LOCKDEP=ON|OFF`) each acquisition records how its class is used:
+*waited on with IRQs masked* (`lock_irqsave`, or `lock_yielding` called
+with IRQs already masked) or *held with IRQs on* (`lock_yielding`, or a
+`try_lock` with IRQs on). The first time one class has both, one line is
+printed and the kernel keeps running:
+
+```text
+LOCKDEP: rust class=<name> held with IRQs on by a preemptible task (<how>, task <id>) and waited on with IRQs masked (<how>[, IRQs already masked], task <id>) (#1093)
+```
+
+`IRQs already masked` marks a waiter whose caller had IRQs masked (net_pump,
+an ISR); the report prefers such a waiter when the class has one. Only a
+CPU whose scheduler has not started (no current task:
+`slm_task_current_or_none()` returns `UINT32_MAX`) is skipped. Idle tasks
+have ordinary ids and are recorded, named by their idle flag
+(`task 2 (idle)`); an ISR is recorded under the task it interrupted. The kernel test
+`test_rtlock_netpump_path_irqs_masked` (`kernel/tests/test_rtlock.c`)
+runs the real net_pump telemetry path once with IRQs on and once with IRQs
+masked and fails if the report count moves. The test kernel's Rust boot
+tests include a self-test
+(`rust_lockdep_reports_preemptible_holder_vs_irqs_off_waiter`) that
+triggers the report on a private class named
+`lockdep_selftest.expected_report`; any other `LOCKDEP: rust` line is a
+real finding.
+
 ### Locks reached from IRQs-off context (#1093)
 
-A plain spin guard leaves IRQs enabled, so the task holding it can be
-preempted. If kernel code with IRQs masked then spins on the same lock
-on that CPU, the holder never runs again and the CPU hangs. On Jetson
-this took down CPU 0, so the network and the serial shell died with it:
-`net_pump` (pinned to CPU 0, inside the IRQ-masking lwIP core lock)
-read model-memory and eviction stats for the 1 Hz telemetry publish,
-while the telnet shell (also pinned to CPU 0) was preempted holding
-those locks during `bench eviction-e2e`.
+A spin lock that leaves IRQs enabled lets its holder be preempted. If
+kernel code with IRQs masked then spins on the same lock on that CPU,
+the holder never runs again and the CPU hangs. On Jetson this took down
+CPU 0, so the network and the serial shell died with it: `net_pump`
+(pinned to CPU 0, inside the IRQ-masking lwIP core lock) read
+model-memory and eviction stats for the 1 Hz telemetry publish, while
+the telnet shell (also pinned to CPU 0) was preempted holding those
+locks during `bench eviction-e2e`.
 
 Before calling a Rust function from an IRQs-off path (the lwIP core
 lock, `spin_lock_irqsave` sections, the GPU dispatch lock, ISRs), check
 every lock it takes:
 
-- **Short critical sections with no allocation:** make the guard
-  IRQ-saving (`slm_irq_save` / `slm_irq_restore`, as `msg_router` and
-  `mm::model_mem` do). Size any `Vec` before taking the lock.
+- **Short critical sections with no allocation:** `lock_irqsave`, as
+  `msg_router`, `mm::model_mem`, `sched::xgb` and the inference queue do.
+  Size any `Vec` before taking the lock, and move anything that would be
+  freed out of the section and drop it after the guard (`sched::xgb`).
 - **Locks held across long work** (an eviction policy consult, model
-  inference, GPU dispatch): don't spin from IRQs-off context; use a
-  one-shot try-lock and skip the data when it's busy
+  inference, GPU dispatch): `lock_yielding` for task callers, and a
+  `try_lock` that skips the data when busy for the IRQs-off reader
   (`mm::eviction::try_with_active_policy`).
+- A class must not mix `lock_irqsave` with `lock_yielding` (or a
+  `try_lock` from a task with IRQs on): that is the #1093 shape, and
+  lockdep reports it.
 - Never allocate from IRQs-off context. The telemetry path uses
   `count_evictable_blocks`, not `snapshot_evictable_blocks().len()`.
+  The heap lock itself is a plain spin lock (#1435).
 - The kernel UART lock is a real IRQ-saving cross-CPU spinlock on
   every platform. A Rust guard that calls `uart_puts`/`uart_printf`
   while held therefore nests `<rust lock>` → `uart_lock`; that is safe
   only because the UART code never calls back into Rust. Keep such
   guards IRQ-saving, as `msg_router` does.
 
-### Module-level RAII guards (`EngineGuard`, `OpsGuard`)
+The classes and how each is taken (#1104):
 
-`runtime/src/inference/engine.rs` and `runtime/src/inference/ops.rs`
-each pair a hand-written `<thing>_lock()` / `<thing>_unlock()` with a
-matching RAII guard struct (`EngineGuard`, `OpsGuard`). Code paths
-with multiple early returns — especially around the FFI boundary in
-`run_inference` (GPU fastpath success → return Ok(n)) — should
-acquire the guard rather than the bare pair: any new error path
-benefits from Drop releasing the lock automatically.
+| Class (`RtLock::new`) | File | Taken with | Why |
+|---|---|---|---|
+| `msg_router` | `msg_router.rs` | `lock_irqsave` | published from IRQs-off paths (`net_pump` telemetry inside the lwIP core lock); short array scans; prints under it (UART lock nests inside) |
+| `mm::model_mem` | `mm/model_mem.rs` | `lock_irqsave` | pool stats read by `net_pump` telemetry with IRQs masked (#1093) |
+| `sched::xgb` | `sched/xgb.rs` | `lock_irqsave` | `predict` runs from `assign_cpu` in IRQ context; O(1) sections, drops moved out (#1436) |
+| `sched::inference::queue` | `sched/inference.rs` | `lock_irqsave` | short slot-table and pending-list updates |
+| `component::registry` | `component/registry.rs` | `lock_irqsave` | short scans of a fixed array; taken under `msg_router` in `msg_router_list` |
+| `mm::eviction::registry` | `mm/eviction/registry.rs` | `lock_yielding`; `try_lock` for the stats read | held while a policy runs; IRQs-off telemetry read must not wait |
+| `mm::eviction::store` | `mm/eviction/store.rs` | `lock_yielding` | clones and frees blob payloads; policy consults only |
+| `mm::weight_cache` | `mm/weight_cache.rs` | `lock_yielding` | held across a scenario replay that allocates |
+| `loader::registry` | `loader/registry.rs` | `lock_yielding` | clones graphs and weight tables, frees model memory |
+| `inference::engine` | `inference/engine.rs` | `lock_yielding` | held across a whole inference |
+| `inference::ops` | `inference/ops.rs` | `lock_yielding` | held across im2col/matmul on static scratch |
+| `sched::inference::scratch` | `sched/inference.rs` | `lock_yielding` | held across a batched engine dispatch |
+| `slm::registry` | `slm/registry.rs` | `lock_yielding` | `with_loaded_slm` closures run forward passes; load/unload allocate |
+| `slm::session` | `slm/session.rs` | `lock_irqsave` | `rust_slm_session_busy` / `rust_slm_stop` must work with IRQs masked (`test_runner_parks_without_a_lock`); sections only move sessions, bump `Arc` counts or reset one (stores, `Vec<u32>::clear`) |
+| `infer_stress.busy` | `lib.rs` | `try_lock` | one stress run at a time; a second caller gets -3 |
 
 ### FFI output buffers — prefer stack-local arrays over `static mut`
 
@@ -556,4 +663,4 @@ make BUILD_TYPE=Release kernel  # Optimized, LTO enabled
 
 ---
 
-*Last updated: 12 April 2026*
+*Last updated: 7 December 2026*
