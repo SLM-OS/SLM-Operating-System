@@ -204,8 +204,11 @@ compiler and flags are kept in `obj/<binary>/cflags`, so changing them
 rebuilds the test (the `host_c_test` template in the Makefile;
 `test-boot-entropy-host` uses it too).
 The group added to `make test` by #1470 (all but `test-ga10b-bringup`)
-takes about 11 s, 8 to 10 s of it `test-check-braces`; `test-ga10b-bringup`
-takes about 7 s. CI also runs them all as their own gating job, `host-test`
+takes 14 to 23 s from a clean `build/` on a loaded host (10 to 18 s of it the
+`test-check-braces` self-test) and under 1 s on a rerun with nothing
+changed (measured for #1479, 2026-12-08). `test-ga10b-bringup` takes about
+4.5 s even with nothing to compile: its timeout-path tests busy-poll the
+real `CLOCK_MONOTONIC` until each timeout expires. CI also runs them all as their own gating job, `host-test`
 (`make -k host-unit-tests`, so every failing one shows; clang-tidy is
 required there, so `test-check-braces` cannot pass as SKIP).
 `make check-runtime-test-wiring` checks this wiring as well.
