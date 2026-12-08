@@ -675,5 +675,6 @@ settle:
   Heuristic 703 [702-704], ai_mlp 807 [802-918] and ai_xgb 1034 [952-1128] are
   disjoint; ai_ppo 635 [615-1093] overlaps them (n=14). On the Jetson all four
   overlap. "Nothing about which scheduler is better" holds for the deadline-miss
-  results; the Pi 5 cpu-bound throughput differs, with the caveat that what
-  ai_xgb executes in these runs was not established.
+  results; the cpu-bound throughput differs for three of the four policies on
+  the Pi 5 only (one board, n=14; the Jetson does not reproduce it), with the
+  caveat that what ai_xgb executes in these runs was not established.
