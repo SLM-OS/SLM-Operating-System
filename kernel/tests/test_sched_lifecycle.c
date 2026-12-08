@@ -440,7 +440,8 @@ static struct msg_queue *s3_q;
 static volatile uint32_t s3_w_after;    /* waiter got past its wait */
 static volatile uint32_t s3_w_holds_m2; /* refuse test: waiter holds s3_m2 */
 
-#define S3_SLEEP_MS 5u
+/* Long enough that the sleeper is still asleep when the kill lands. */
+#define S3_SLEEP_MS 100u
 
 static void s3_waiter(void *arg)
 {
@@ -511,6 +512,9 @@ static void s3_kill_blocked_once(enum s3_wait_kind kind, struct s3_kill_counts *
         c->setup_fail++;
     }
     struct task *hold[1] = { s3_hold_start(1) };
+    if (S3_LD(&w->state) != TASK_BLOCKED) {
+        c->setup_fail++;                         /* woke before the kill */
+    }
 
     int rc = s3_kill_pid(pid);
     if (rc != 0) {
@@ -522,7 +526,7 @@ static void s3_kill_blocked_once(enum s3_wait_kind kind, struct s3_kill_counts *
         pi_mutex_unlock(&s3_m);
     } else if (kind == S3_WAIT_SLEEP) {
         uint64_t t0 = timer_get_count();
-        uint64_t span = timer_get_frequency() / 1000u * (S3_SLEEP_MS * 4u + 10u);
+        uint64_t span = timer_get_frequency() / 1000u * (S3_SLEEP_MS + 40u);
         while (timer_get_count() - t0 < span) {
             yield();                             /* CPU 0 ticks wake sleepers */
         }
@@ -564,6 +568,12 @@ static void s3_kill_blocked_once(enum s3_wait_kind kind, struct s3_kill_counts *
     }
     if (dead && w->id == 0) {
         w->state = TASK_TERMINATED;              /* free slot, not runnable */
+    }
+    if (kind == S3_WAIT_MSGQ) {
+        uint8_t buf[16];
+        while (msg_recv(s3_q, buf, MSG_NO_WAIT) == IPC_OK) {
+            /* a message the killed slot never received */
+        }
     }
     s3_hold_stop_all(hold, 1);
     if (!dead) {
@@ -737,8 +747,9 @@ static void test_kill_running_task(void)
 #if defined(CONFIG_RACE_INJECT)
 /*
  * #1147, a kill that lands while the target is about to block: W (CPU 1)
- * calls pi_mutex_lock(&s3_m), held by this test, and RI_S3_PI_LOCK_ENTRY
- * holds W there (RUNNING) for 20 ms while this task kills it. W must not
+ * calls pi_mutex_lock(&s3_m), held by this test, and RI_S3_PI_LOCK_BLOCK
+ * holds W (RUNNING, IRQs masked, after its decision to block and before its
+ * TASK_BLOCKED store) for 20 ms while this task kills it. W must not
  * then join the wait queue: it must stop, the slot must be reclaimed, and
  * the unlock must find no waiter. On the benchmark code W's later
  * `state = TASK_BLOCKED` overwrites the kill's TERMINATED, task_destroy
@@ -755,7 +766,7 @@ static void test_kill_before_block(void)
     for (uint32_t it = 0; it < S3_KBB_ITERS; it++) {
         S3_ST(&s3_w_after, 0u);
         pi_mutex_lock(&s3_m);
-        race_inject_arm(RI_S3_PI_LOCK_ENTRY, 20000u, 1, 1);
+        race_inject_arm(RI_S3_PI_LOCK_BLOCK, 20000u, 1, 1);
         struct task *w = task_create_with_priority("s3_W", s3_waiter,
                                                    (void *)(uintptr_t)S3_WAIT_PI,
                                                    TASK_PRIORITY_LOW);
@@ -769,13 +780,13 @@ static void test_kill_before_block(void)
         w->cpu_affinity = 1;
         scheduler_add_task_to_cpu(w, 1);
         bool s3_okc_;
-        S3_YIELD_UNTIL(s3_okc_, race_inject_delays(RI_S3_PI_LOCK_ENTRY) >= 1,
+        S3_YIELD_UNTIL(s3_okc_, race_inject_delays(RI_S3_PI_LOCK_BLOCK) >= 1,
                        1000000u);
         if (!s3_okc_) {
             setup_fail++;
         }
         (void)s3_kill_pid(pid);
-        race_inject_disarm(RI_S3_PI_LOCK_ENTRY);
+        race_inject_disarm(RI_S3_PI_LOCK_BLOCK);
         bool reclaimed = (w->generation != gen);
         pi_mutex_unlock(&s3_m);
         bool owner = (s3_m.owner == w);

@@ -14,8 +14,9 @@
  * the run-queue locks are taken (#1241). */
 #define RI_S3_MIGRATE_SNAPSHOT   400u
 
-/* pi_mutex_lock: on entry, before the guard is taken, while the caller is
- * still RUNNING (#1147: a kill that lands just before the caller blocks). */
-#define RI_S3_PI_LOCK_ENTRY      401u
+/* pi_mutex_lock slow path: the caller has decided to block (guard held,
+ * IRQs masked) but has not yet written TASK_BLOCKED (#1147: a kill that
+ * lands just before the caller blocks). */
+#define RI_S3_PI_LOCK_BLOCK      401u
 
 #endif /* SLMOS_RACE_POINTS_S3_H */

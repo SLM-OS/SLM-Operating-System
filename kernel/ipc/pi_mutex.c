@@ -116,7 +116,6 @@ void pi_mutex_lock(pi_mutex_t *mutex)
 {
     struct task *self = task_current();
 
-    RACE_INJECT_POINT(RI_S3_PI_LOCK_ENTRY);
     last_inversion_flag = 0;
 
     irq_flags_t flags = spin_lock_irqsave(&mutex->guard);
@@ -152,6 +151,7 @@ void pi_mutex_lock(pi_mutex_t *mutex)
     }
     mutex->wait_tail = self;
 
+    RACE_INJECT_POINT(RI_S3_PI_LOCK_BLOCK);
     self->state = TASK_BLOCKED;
 
     spin_unlock_irqrestore(&mutex->guard, flags);
