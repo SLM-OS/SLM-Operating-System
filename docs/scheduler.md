@@ -792,6 +792,43 @@ Kernel tests: `test_rtlock_backoff_sleep_keeps_pending_wake`,
       └───────────┴────────────────────────────────────┘
 ```
 
+### Blocking, waking and kill (#1147)
+
+Three waits set `TASK_BLOCKED`: a pi_mutex wait queue (`task->next`, the
+mutex guard), the sleep queue (`task->sleep_next`, `sleep_queue_lock`) and
+a message queue's `send_waiters` / `recv_waiters` (`task->next`,
+`queue->lock`). Timed message-queue operations poll with `yield()` and
+never block. Each task has a `wait_lock` (`struct task`, initialised once
+per slot by `task_table_init`):
+
+- a task enters a wait only through `task_block_begin(self, kind, obj)`,
+  holding the wait's lock and then `self->wait_lock`; it records which
+  wait it is linked into in `wait_kind` / `wait_obj`;
+- a waker leaves it only through `task_wake_locked(t)` (sleep queue,
+  message queues) or the pi_mutex hand-off, holding the wait's lock and
+  then `t->wait_lock`;
+- `task_kill(t, generation)` (the `kill` shell command) holds
+  `t->wait_lock` for its whole decision. A BLOCKED target is unlinked from
+  its wait under the wait's lock, taken with a trylock and retried (the
+  normal order is wait lock first), and marked TERMINATED there, so no
+  later unlock, deadline or send can make the reclaimed slot READY. A
+  READY target is dequeued and a RUNNING one marked TERMINATED under its
+  CPU's rq_lock (`scheduler_kill_task`, snapshot/lock/recheck on
+  `assigned_cpu`). The slot is then reclaimed with `task_destroy_gen`.
+- A target that holds a pi_mutex is refused (`TASK_KILL_HOLDS_LOCK`): the
+  mutex would stay owned by a destroyed slot and every later locker would
+  block forever. `pi_mutexes_held` changes only under `wait_lock`, so the
+  refusal is exact.
+- A task that `task_kill` marked TERMINATED while it ran stops at its next
+  `schedule()`; if it reaches `task_block_begin` or a pi_mutex acquire
+  first, those see TERMINATED, change nothing and call `task_die_killed()`.
+
+Lock order: wait lock → `task->wait_lock` → `rq_lock`. `sched_migrate_task`
+also takes `task->wait_lock` (before its rq_locks), so a BLOCKED task's
+placement hint cannot be written while a waker queues it elsewhere, and it
+writes `assigned_cpu` only for a task it moves or one on no queue (#1241).
+Regression tests: `kernel/tests/test_sched_lifecycle.c`.
+
 ## Context Switch
 
 Context switches occur:
