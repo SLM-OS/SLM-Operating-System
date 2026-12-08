@@ -19,6 +19,7 @@
 #include "sched_diag.h"
 #include "test_wait.h"
 #include "switch_check.h"
+#include "race_inject.h"
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -88,6 +89,36 @@ static void nop_entry(void *arg)
     (void)arg;
     task_exit();
 }
+
+/* S6 OLD reproduction variant (#1233), round 2: race windows and print-only
+ * hooks; benchmark test logic unchanged. */
+#if defined(CONFIG_RACE_INJECT)
+#define TEST_RACE_WINDOW_US 20000u
+static void test_race_window(uint32_t id)
+{
+    race_inject_arm(id, TEST_RACE_WINDOW_US, 1u, RACE_INJECT_ANY_CPU);
+    RACE_INJECT_POINT(id);
+}
+#define TEST_RACE_WINDOW(id) test_race_window(id)
+#define TEST_RACE_WINDOW_LOOP() RACE_INJECT_POINT(700u)
+#else
+#define TEST_RACE_WINDOW(id) do { } while (0)
+#define TEST_RACE_WINDOW_LOOP() do { } while (0)
+#endif
+/* Window, then report if the placement the test is about to read is not
+ * the one the add produced. */
+static void s6_window_hook(uint32_t id, const char *name, struct task *t,
+                           uint32_t add_cpu)
+{
+    TEST_RACE_WINDOW(id);
+    uint32_t now = t->assigned_cpu;
+    if (now != add_cpu) {
+        uart_printf("[s6_hook] %s add=%u read=%u state=%u\n", name,
+                    (unsigned)add_cpu, (unsigned)now, (unsigned)t->state);
+    }
+}
+#define S6_WIN(id, name, t) do { uint32_t s6a_ = (t)->assigned_cpu; \
+        s6_window_hook((id), (name), (t), s6a_); } while (0)
 
 /* ============================================================================
  * Regression Tests: DAIF Context Switch Preservation
@@ -1484,6 +1515,7 @@ static void test_affinity_any_avoids_isolated(void)
     irq_flags_t flags = irq_save();
 
     scheduler_add_task(t);
+    S6_WIN(709u, "any_avoids_iso", t);
 
     /* Task should NOT be assigned to isolated CPU 1 */
     TEST_ASSERT(t->assigned_cpu != 1);
@@ -1611,6 +1643,7 @@ static void test_migrate_stolen_task_no_double_queue(void)
     /* Place on CPU 1's queue. Default affinity is ANY, which is fine for
      * sched_migrate_task's affinity check. */
     scheduler_add_task_to_cpu(t, 1);
+    S6_WIN(708u, "migrate_stolen", t);
     TEST_ASSERT_EQUAL_UINT32(1, t->assigned_cpu);
 
     /* Simulate a work-stealing thief pulling the task from CPU 1's queue.
@@ -3398,6 +3431,7 @@ static volatile uint64_t bench_start_time = 0;
 static volatile uint64_t bench_end_time = 0;
 
 /* Task A and B ping-pong yielding */
+static volatile uint32_t s6_bench_off_cpu0;
 static void bench_switch_task(void *arg)
 {
     int task_id = (int)(uintptr_t)arg;  /* 0 or 1 */
@@ -3406,9 +3440,13 @@ static void bench_switch_task(void *arg)
         /* Re-check under the lock: under WORK_STEALING one of the two
          * tasks can be stolen to another CPU, and both can pass the
          * unlocked loop test at 99 (count 101, run 4 C2). */
+        TEST_RACE_WINDOW_LOOP();
         irq_flags_t flags = spin_lock_irqsave(&test_lock);
         if (bench_switch_count < BENCH_CONTEXT_SWITCHES) {
             bench_switch_count++;
+            if (cpu_id() != 0) {
+                s6_bench_off_cpu0++;
+            }
             if (bench_switch_count >= BENCH_CONTEXT_SWITCHES) {
                 bench_end_time = slm_get_time_ns();
             }
@@ -3431,6 +3469,10 @@ static void test_benchmark_context_switch(void)
     bench_switch_count = 0;
     bench_start_time = 0;
     bench_end_time = 0;
+    s6_bench_off_cpu0 = 0;
+#if defined(CONFIG_RACE_INJECT)
+    race_inject_arm(700u, 200u, 1000u, RACE_INJECT_ANY_CPU);
+#endif
 
     /* Create two tasks at same priority (will round-robin) */
     struct task *a = task_create_with_priority("bench_a",
@@ -3469,6 +3511,11 @@ static void test_benchmark_context_switch(void)
     uart_printf("  Average: %lu ns per switch (%lu µs)\n",
                 (unsigned long)per_switch, (unsigned long)(per_switch / 1000));
 
+#if defined(CONFIG_RACE_INJECT)
+    race_inject_disarm(700u);
+#endif
+    uart_printf("[s6_hook] bench iter count=%d off_cpu0=%u\n",
+                (int)bench_switch_count, (unsigned)s6_bench_off_cpu0);
     /* Test passes if benchmark completed */
     TEST_ASSERT_EQUAL_INT(BENCH_CONTEXT_SWITCHES, bench_switch_count);
     TEST_ASSERT(per_switch > 0);
@@ -4309,6 +4356,7 @@ static void test_round_robin_distributes_tasks(void)
         }
         tasks[created++] = t;
         scheduler_add_task(t);
+        S6_WIN(710u, "round_robin", t);
         uint32_t assigned = t->assigned_cpu;
         if (assigned < MAX_CPUS) cpu_hits[assigned]++;
         scheduler_remove_task(t);
@@ -4809,6 +4857,7 @@ static void test_isolation_excludes_from_dispatch(void)
         struct task *t = task_create("iso_d", nop_entry, NULL);
         TEST_ASSERT_NOT_NULL(t);
         scheduler_add_task(t);
+        S6_WIN(711u, "iso_dispatch", t);
         if (t->assigned_cpu == 2) landed_on_2++;
         scheduler_remove_task(t);
         t->id = 0;
@@ -5006,6 +5055,7 @@ static void test_policy_custom_assign_cpu_called(void)
         TEST_ASSERT_NOT_NULL(t);
         uint32_t steals0 = steal_successes_total();
         scheduler_add_task(t);
+        S6_WIN(702u, "policy", t);
         /* stub_assign_cpu always returns 0 (or a thief took it since). */
         uint32_t got = t->assigned_cpu;
         if (got != 0) {
@@ -5076,6 +5126,7 @@ static void test_policy_bypassed_for_explicit_affinity(void)
     TEST_ASSERT_NOT_NULL(t);
     count_before = tracking_count;
     scheduler_add_task(t);
+    S6_WIN(712u, "policy_bypass_any", t);
     TEST_ASSERT_EQUAL_INT(count_before + 1, tracking_count);
     scheduler_remove_task(t);
     t->id = 0;
@@ -5124,6 +5175,7 @@ static void test_proactive_load_balance_redirect(void)
         tasks[i] = task_create("s5_bal", nop_entry, NULL);
         if (tasks[i]) {
             scheduler_add_task(tasks[i]);
+            S6_WIN(704u, "redirect", tasks[i]);
             created++;
         }
     }
@@ -5186,6 +5238,7 @@ static void test_proactive_load_balance_respects_isolation(void)
         tasks[i] = task_create("s5_iso", nop_entry, NULL);
         TEST_ASSERT_NOT_NULL(tasks[i]);
         scheduler_add_task(tasks[i]);
+        S6_WIN(713u, "s5_isolation", tasks[i]);
     }
 
     for (int i = 0; i < N; i++) {
@@ -5234,6 +5287,7 @@ static void test_proactive_load_balance_inert_when_light(void)
     TEST_ASSERT_NOT_NULL(t);
     uint32_t steals0 = steal_successes_total();
     scheduler_add_task(t);
+    S6_WIN(703u, "inert", t);
     /* CPU 0, unless a thief took the task since (see steal_successes_total). */
     if (t->assigned_cpu != 0) {
         TEST_ASSERT_TRUE_MESSAGE(steal_successes_total() != steals0,
@@ -5416,6 +5470,7 @@ static void test_proactive_load_balance_runtime_config_disable(void)
         tasks[i] = task_create("s5_cfg_off", nop_entry, NULL);
         TEST_ASSERT_NOT_NULL(tasks[i]);
         scheduler_add_task(tasks[i]);
+        S6_WIN(705u, "cfg_disable", tasks[i]);
         TEST_ASSERT_EQUAL_UINT32(0, tasks[i]->assigned_cpu);
     }
     for (int i = 0; i < N; i++) {
@@ -5478,7 +5533,9 @@ static void test_proactive_load_balance_runtime_config_aggressive(void)
         b = task_create("s5_cfg_on_b", nop_entry, NULL);
         if (a && b) {
             scheduler_add_task(a);
+            S6_WIN(706u, "cfg_aggressive_a", a);
             scheduler_add_task(b);
+            S6_WIN(706u, "cfg_aggressive_b", b);
             a_cpu = a->assigned_cpu;
             b_cpu = b->assigned_cpu;
             scheduler_remove_task(a);
@@ -5899,6 +5956,7 @@ static void test_sched_runtime_rebalance_controls_tick_migration(void)
     flags = irq_save();
     scheduler_add_task_to_cpu(a, 0);
     scheduler_add_task_to_cpu(b, 0);
+    S6_WIN(707u, "rebalance_b", b);
     TEST_ASSERT_EQUAL_UINT32(0u, a->assigned_cpu);
     TEST_ASSERT_EQUAL_UINT32(0u, b->assigned_cpu);
     irq_restore(flags);
@@ -5913,6 +5971,7 @@ static void test_sched_runtime_rebalance_controls_tick_migration(void)
     TEST_ASSERT_EQUAL_INT(0, sched_model_stage_blob(SCHED_MODEL_KIND_REBALANCE, blob, blob_len));
     TEST_ASSERT_EQUAL_INT(0, sched_model_activate(SCHED_MODEL_KIND_REBALANCE));
     sched_rebalance_tick(0);
+    S6_WIN(707u, "rebalance_a_after_tick", a);
     TEST_ASSERT_EQUAL_UINT32(0u, a->assigned_cpu);
     TEST_ASSERT_EQUAL_UINT32(0u, b->assigned_cpu);
 
@@ -6076,6 +6135,7 @@ static void test_policy_heuristic_distributes_tasks(void)
         tasks[i] = task_create("dist", nop_entry, NULL);
         TEST_ASSERT_NOT_NULL(tasks[i]);
         scheduler_add_task(tasks[i]);
+        S6_WIN(714u, "heur_distribute", tasks[i]);
         uint32_t assigned = tasks[i]->assigned_cpu;
         if (assigned < 8) cpu_hits[assigned]++;
     }
@@ -6551,6 +6611,7 @@ static void test_ai_policy_switch_to_mlp_and_back(void)
     struct task *t = task_create("ai_test", nop_entry, NULL);
     TEST_ASSERT_NOT_NULL(t);
     scheduler_add_task(t);
+    S6_WIN(715u, "ai_mlp_switch", t);
     TEST_ASSERT_MESSAGE(t->assigned_cpu < cpu_count,
         "AI policy assigned to invalid CPU");
     scheduler_remove_task(t);
@@ -6860,6 +6921,7 @@ static void test_task_pinned_to_cpu0(void)
     TEST_ASSERT_NOT_NULL(t);
 
     scheduler_add_task_to_cpu(t, 0);
+    S6_WIN(701u, "pinned_cpu0", t);
     TEST_ASSERT_EQUAL_UINT32(0, t->assigned_cpu);
 
     /* Clean up. Wall-clock bound: the old 100,000 yields lasted 230 ms on
