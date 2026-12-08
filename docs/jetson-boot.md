@@ -251,7 +251,7 @@ QEMU uses GICv2 at 0x08000000/0x08010000. The platform.h `#ifdef` handles the di
 
 | Feature | QEMU virt | Jetson Orin Nano |
 |---------|-----------|------------------|
-| UART | PL011 @ 0x09000000 | NS16550 UARTC @ 0x0C280000 (via TCU) |
+| UART | PL011 @ 0x09000000 | NS16550 UARTC @ 0x0C280000 for TX; RX through the TCU mailbox |
 | UART RX | PL011 RBR | TCU HSP mailbox @ 0x03C10000 |
 | GIC | GICv2 @ 0x08000000 | GICv3 @ 0x0F400000 |
 | RAM Base | 0x40000000 | 0x80000000 |
