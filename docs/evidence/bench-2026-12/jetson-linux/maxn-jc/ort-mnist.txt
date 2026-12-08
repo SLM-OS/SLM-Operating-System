@@ -1,0 +1,14 @@
+[0;93m2026-12-07 08:49:11.073277877 [W:onnxruntime:Default, device_discovery.cc:164 DiscoverDevicesForPlatform] GPU device discovery failed: device_discovery.cc:89 ReadFileContents Failed to open file: "/sys/class/drm/card1/device/vendor"[m
+onnxruntime 1.23.2; model sha256 5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd; cpus 6
+ort mnist threads=1 run 1: avg 159.7 us over 200
+ort mnist threads=1 run 2: avg 160.5 us over 200
+ort mnist threads=1 run 3: avg 158.9 us over 200
+ort mnist threads=1 run 4: avg 158.9 us over 200
+ort mnist threads=1 run 5: avg 158.7 us over 200
+ort mnist threads=1 run 6: avg 158.6 us over 200
+ort mnist threads=default run 1: avg 90.1 us over 200
+ort mnist threads=default run 2: avg 87.3 us over 200
+ort mnist threads=default run 3: avg 87.0 us over 200
+ort mnist threads=default run 4: avg 86.9 us over 200
+ort mnist threads=default run 5: avg 87.2 us over 200
+ort mnist threads=default run 6: avg 86.9 us over 200

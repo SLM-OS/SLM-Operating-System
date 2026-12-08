@@ -116,6 +116,21 @@ endif
 #   make kernel PLATFORM=JETSON_ORIN_NANO SETWAY_INVAL=OFF
 SETWAY_INVAL ?=
 
+# Lockdep-lite for C spinlocks (#1365 L2, docs/lockdep.md). A debug option:
+# OFF in production images, ON by default in boot-test kernels.
+#
+#   make kernel LOCKDEP=ON     production image with lockdep
+#   make test LOCKDEP=OFF      test kernel without lockdep
+#
+# Empty (the default) passes nothing to the production configures, so their
+# build signatures and objects are unchanged; the test kernel gets ON.
+LOCKDEP ?=
+ifneq ($(filter-out ON OFF,$(LOCKDEP)),)
+    $(error LOCKDEP must be ON, OFF or unset (got '$(LOCKDEP)'))
+endif
+KERNEL_LOCKDEP_CMAKE_ARGS = $(if $(filter ON,$(LOCKDEP)),-DLOCKDEP=ON)
+KERNEL_TEST_LOCKDEP := $(if $(filter OFF,$(LOCKDEP)),OFF,ON)
+
 # CMake arguments for the preemption flags. Every kernel configure rule
 # (kernel, kexec, bzImage, test) passes this one variable, and
 # print-preempt-config prints it, so scripts/check-preempt-config.sh
@@ -197,6 +212,17 @@ ifeq ($(CARGO_FEATURES),)
 else
     CARGO_FEATURES_FLAG := --features $(CARGO_FEATURES)
 endif
+
+# Lock checks (epic #1365): a debug option, OFF in production images
+# (`make kernel`) and ON in the test kernels (`make test`, `kernel-test`).
+# LOCKDEP=ON|OFF on the command line sets both (validated above). The Rust
+# half is the runtime's `lockdep` cargo feature (sync::RtLock, #1104); the C
+# half is the CMake option LOCKDEP, which defines CONFIG_LOCKDEP. Both halves
+# derive from the same setting, so they cannot disagree.
+LOCKDEP_KERNEL := $(if $(filter ON,$(LOCKDEP)),ON,OFF)
+LOCKDEP_KERNEL_TEST := $(KERNEL_TEST_LOCKDEP)
+# Which setting `make runtime` builds; the test-kernel build passes its own.
+RUNTIME_LOCKDEP ?= $(LOCKDEP_KERNEL)
 
 # Directories
 BUILD_DIR := build
@@ -321,9 +347,9 @@ KERNEL_BLOB_CMAKE_ARGS = \
 	$(if $(OPLIB_BLOB),-DOPLIB_BLOB=$(OPLIB_BLOB)) \
 	$(if $(MNIST_DIGITS_DIR),-DMNIST_DIGITS_DIR=$(MNIST_DIGITS_DIR))
 
-KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
-KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) -DKEXEC_BUILD=1 $(EXTRA_KERNEL_CMAKE_ARGS)
-KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(KERNEL_LOCKDEP_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) -DKEXEC_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 # Boot-test filter (docs/testing.md "Running selected tests"):
 #   make kernel-test TEST_FILTER=test_a,test_b TEST_REPEAT=50
 # bakes the filter into the test kernel, for boot paths that cannot pass a
@@ -334,7 +360,7 @@ KERNEL_TEST_FILTER_ARGS = \
 	$(if $(TEST_FILTER),-DTEST_FILTER=$(TEST_FILTER)) \
 	$(if $(TEST_REPEAT),-DTEST_REPEAT=$(TEST_REPEAT)) \
 	$(if $(filter ON,$(FAULT_DUMP_SELFTEST)),-DFAULT_DUMP_SELFTEST=ON)
-KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON -DLOCKDEP=$(KERNEL_TEST_LOCKDEP) $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 
 KERNEL_BUILD_SIGNATURE         = $(strip $(KERNEL_CMAKE_ARGS))
 KERNEL_KEXEC_BUILD_SIGNATURE   = $(strip $(KERNEL_KEXEC_CMAKE_ARGS))
@@ -1279,13 +1305,19 @@ endif
 
 .PHONY: runtime
 runtime:
-	@echo "Building runtime... (cargo features: $(if $(CARGO_FEATURES),$(CARGO_FEATURES),none))"
-	cd runtime && SLM_DEFAULT_EVICTION_POLICY=$(EVICTION_DEFAULT_POLICY) $(if $(RUST_RUSTFLAGS),RUSTFLAGS="$$RUSTFLAGS $(RUST_RUSTFLAGS)") cargo build $(RUST_TARGET_FLAG) $(if $(filter Release,$(BUILD_TYPE)),--release,) $(CARGO_FEATURES_FLAG)
+	@echo "Building runtime... (cargo features: $(if $(CARGO_FEATURES),$(CARGO_FEATURES),none)$(if $(filter ON,$(RUNTIME_LOCKDEP)), lockdep))"
+	cd runtime && SLM_DEFAULT_EVICTION_POLICY=$(EVICTION_DEFAULT_POLICY) $(if $(RUST_RUSTFLAGS),RUSTFLAGS="$$RUSTFLAGS $(RUST_RUSTFLAGS)") cargo build $(RUST_TARGET_FLAG) $(if $(filter Release,$(BUILD_TYPE)),--release,) $(CARGO_FEATURES_FLAG) $(if $(filter ON,$(RUNTIME_LOCKDEP)),--features lockdep)
+
+# The runtime the test kernel links: lockdep on unless LOCKDEP=OFF.
+.PHONY: runtime-kernel-test
+runtime-kernel-test:
+	@$(MAKE) --no-print-directory runtime RUNTIME_LOCKDEP=$(LOCKDEP_KERNEL_TEST)
 
 .PHONY: runtime-clean
 runtime-clean:
 	@echo "Cleaning runtime build..."
 	cd runtime && cargo clean
+	rm -rf $(RUNTIME_TEST_TARGET_DIR)
 
 .PHONY: runtime-rebuild
 runtime-rebuild: runtime-clean runtime
@@ -1301,12 +1333,58 @@ runtime-rebuild: runtime-clean runtime
 # models compiled in, whose #[cfg(test)] modules the default build
 # skips. Kernel C symbols the test binary reaches need a host stub in
 # `test_ffi_stubs` (runtime/src/lib.rs). Part of /ci since #1034.
+#
+# Own cargo target dir, $(BUILD_DIR)/runtime-host-test, not
+# runtime/target, which every build dir of a checkout shares for the
+# kernel's `cargo build`. The host tests then never build in that dir,
+# and each BUILD_DIR's host tests have a target dir of their own
+# (#1365 L5). Measured at L5: a host `cargo test` started beside the
+# kernel's `cargo build` waited only on cargo's package-cache lock (in
+# CARGO_HOME, which no target dir avoids), not on a target-dir lock: the
+# kernel build is release, the host tests debug/test. The kernel builds
+# of two build dirs still serialize on runtime/target (#941).
+# `make runtime-clean` removes it with runtime/target.
+#
+# The test profile is built at opt-level 1 (CARGO_PROFILE_TEST_OPT_LEVEL):
+# unoptimized, the numeric suites (sampler, soft GPU, goldens) take about
+# 120 s per feature set; at opt-level 1 about 15 s, for about 10 s more
+# compile on a cold target dir. debug-assertions and overflow-checks stay on
+# (the test profile inherits them from dev; opt-level does not change them).
+RUNTIME_TEST_TARGET_DIR := $(abspath $(BUILD_DIR)/runtime-host-test)
+RUNTIME_TEST_CARGO := CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --target x86_64-unknown-linux-gnu --target-dir $(RUNTIME_TEST_TARGET_DIR)
+
 .PHONY: runtime-test
 runtime-test:
 	@echo "Running runtime cargo test (--features slm, --test-threads=1)..."
-	cd runtime && cargo test --target x86_64-unknown-linux-gnu --features slm -- --test-threads=1
+	cd runtime && $(RUNTIME_TEST_CARGO) --features slm -- --test-threads=1
 	@echo "Running runtime cargo test (--features slm,ai_eviction_models, --test-threads=1)..."
-	cd runtime && cargo test --target x86_64-unknown-linux-gnu --features slm,ai_eviction_models -- --test-threads=1
+	cd runtime && $(RUNTIME_TEST_CARGO) --features slm,ai_eviction_models -- --test-threads=1
+
+# `make test` runs `make runtime-test` (#1365 L5), so a failing runtime
+# #[test] fails `make test`. Only the ARM64 `make test` runs it by
+# default: the host tests build for x86_64-unknown-linux-gnu with fixed
+# features, whatever PLATFORM and the kernel options are, so
+# `make test PLATFORM=X86_64` would run the identical binaries a second
+# time. RUNTIME_TEST=OFF skips them (CI's second qemu-test job, which
+# differs only in a kernel option); RUNTIME_TEST=ON forces them on X86_64.
+RUNTIME_TEST ?= $(if $(filter X86_64,$(PLATFORM)),OFF,ON)
+ifeq ($(filter ON OFF,$(RUNTIME_TEST)),)
+    $(error RUNTIME_TEST must be ON or OFF (got '$(RUNTIME_TEST)'))
+endif
+ifeq ($(RUNTIME_TEST),ON)
+test: runtime-test
+endif
+
+# Dry-run checks of the wiring above: which `make test` runs include
+# runtime-test, and that every host `cargo test` uses the separate
+# target dir (scripts/tests/test-runtime-test-wiring.sh).
+.PHONY: check-runtime-test-wiring
+check-runtime-test-wiring:
+	@out="$$(bash scripts/tests/test-runtime-test-wiring.sh 2>&1)" \
+	    || { echo "$$out"; echo "check-runtime-test-wiring: FAIL"; exit 1; }; \
+	    echo "check-runtime-test-wiring: PASS ($$(echo "$$out" | grep -c '^\[PASS\]') checks)"
+
+test: check-runtime-test-wiring
 
 .PHONY: rustdoc
 rustdoc:
@@ -1532,7 +1610,12 @@ gdb:
 TEST_OUTPUT := $(BUILD_DIR)/test-output.log
 # The NET_SSHD=ON suite runs real scrypt (N=2^15) under TCG and needs
 # ~3-4 min, so it gets a longer cap (#1068).
-TEST_TIMEOUT := $(if $(filter ON,$(NET_SSHD)),400,120)
+# TEST_TIMEOUT is a hang guard, not a time budget. The ARM64 suite takes
+# 103-111 s under TCG on a loaded host, and with LOCKDEP=ON (the test
+# kernel default, #1365) a few seconds more; at 120 s one run in three
+# was killed while still making progress (#1446). ARM64 gets 180 s;
+# x86-64 (62-64 s) keeps 120 s.
+TEST_TIMEOUT := $(if $(filter ON,$(NET_SSHD)),400,$(if $(filter X86_64,$(PLATFORM)),120,180))
 # Hard memory limit for QEMU process (host RSS, not guest RAM).
 # systemd-run enforces this via cgroups — kernel OOM-kills QEMU if exceeded.
 # Guest RAM is QEMU_TEST_MEMORY; this caps total process memory including overhead.
@@ -1556,7 +1639,7 @@ kernel-test:
 	    $(MAKE) --no-print-directory _kernel-test-build
 
 .PHONY: _kernel-test-build
-_kernel-test-build: runtime kernel-test-config-check
+_kernel-test-build: runtime-kernel-test kernel-test-config-check
 	@test -f $(KERNEL_TEST_BUILD_DIR)/Makefile || $(MAKE) --no-print-directory $(KERNEL_TEST_BUILD_DIR)/Makefile
 	@echo "Building test kernel..."
 	$(CMAKE) --build $(KERNEL_TEST_BUILD_DIR)
@@ -1697,6 +1780,14 @@ check-gpu-shell-lock:
 	@python3 scripts/check-gpu-shell-lock.py
 	@out="$$(bash scripts/tests/test-check-gpu-shell-lock.sh 2>&1)" || { echo "$$out"; exit 1; }
 
+# No UART output reachable under g_gpu_dispatch_lock (#1365 L4): the static
+# half of the LOCKDEP check in kernel/include/lockdep_gpu_uart.h. Existing
+# hits are listed, with reasons, in scripts/gpu-lock-print-allowlist.txt.
+.PHONY: check-gpu-lock-print
+check-gpu-lock-print:
+	@python3 scripts/check-gpu-lock-print.py
+	@out="$$(bash scripts/tests/test-check-gpu-lock-print.sh 2>&1)" || { echo "$$out"; exit 1; }
+
 # #1161: the Jetson memory clock is requested as a bandwidth-manager floor,
 # never with MRQ_CLK (BPMP discards that rate at its next recompute).
 .PHONY: check-emc-rate-path
@@ -1744,10 +1835,28 @@ test-fetch-slm:
 	@out="$$(bash scripts/tests/test-fetch-slm.sh 2>&1)" || { echo "$$out"; exit 1; }
 test: test-fetch-slm
 
+# #1104: every Rust runtime lock is a sync::RtLock (IRQ-saving, try-lock or
+# yielding, with lockdep); any other spin lock in runtime/src needs an entry
+# with its reason in scripts/rust-lock-allowlist.txt. Its own dependency line
+# so the main `test:` line stays as is.
+.PHONY: check-rust-locks
+check-rust-locks:
+	@python3 scripts/check-rust-locks.py
+	@out="$$(bash scripts/tests/test-check-rust-locks.sh 2>&1)" || { echo "$$out"; exit 1; }
+test: check-rust-locks
+
 .PHONY: check-cpu-cache-maint
 check-cpu-cache-maint:
 	@python3 scripts/check-cpu-cache-maint.py
 	@out="$$(bash scripts/tests/test-check-cpu-cache-maint.sh 2>&1)" || { echo "$$out"; exit 1; }
+
+# #1367: the production build of spin_trylock() is strong on ARM64 (the
+# STXR failure branch retries the LDAXR; no test hook). The boot test runs
+# the boot-test build of the same instruction sequence.
+.PHONY: check-trylock-strong
+check-trylock-strong:
+	@bash scripts/check-trylock-strong.sh
+	@out="$$(bash scripts/tests/test-check-trylock-strong.sh 2>&1)" || { echo "$$out"; exit 1; }
 
 # #1235: the Jetson cam_i2c cold bring-up runs after bpmp_init, UEFI only;
 # its sequence goes through the ops table the QEMU mock tests use, and
@@ -1800,7 +1909,7 @@ check-nic25-wiring:
 	@out="$$(bash scripts/tests/test-check-nic25-wiring.sh 2>&1)" || { echo "$$out"; exit 1; }
 
 .PHONY: test
-test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-cam-i2c-cold-order check-jetson-entry-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
+test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-gpu-lock-print check-emc-rate-path check-cpu-cache-maint check-trylock-strong check-cam-i2c-cold-order check-jetson-entry-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
 	@echo "Running kernel tests..."
 	@rm -f $(TEST_OUTPUT)
 ifeq ($(PLATFORM),X86_64)

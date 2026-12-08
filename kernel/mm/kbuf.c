@@ -124,7 +124,7 @@ static size_t g_region_count;
  * the IRQ-save form is the bare-metal-safe default and the overhead
  * is negligible vs. the actual page-table writes.
  */
-static spinlock_t g_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(g_lock);
 
 /*
  * Test-only knob: when set, `try_fast_path` returns NULL

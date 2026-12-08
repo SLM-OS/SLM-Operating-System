@@ -1,0 +1,6 @@
+date: 2026-12-07T08:30:45Z
+board: pi-5-2, image pi5-d1
+method: labctl boot_test runs=3 timeout=60 expect 'slmos>|PANIC'
+Run 1/3: PASS (13.6s)
+Run 2/3: PASS (14.1s)
+Run 3/3: PASS (13.7s)

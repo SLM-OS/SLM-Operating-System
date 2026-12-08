@@ -10,7 +10,8 @@
 //! C API in `msg_router.c` (which is removed from the build when
 //! the Rust library is linked).
 
-use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use core::sync::atomic::{AtomicU32, Ordering};
+use crate::sync::RtLock;
 
 // =============================================================================
 // Constants
@@ -429,8 +430,8 @@ static mut LAST_RECEIVED: [LastReceived; MAX_COMPONENTS] = [LastReceived::none()
 ///    site needs registry data inside a router operation, snapshot the
 ///    component indices first, drop the router lock, then look up names.
 ///
-/// 3. **IRQ state is captured on acquire and restored on drop** (see
-///    `SpinGuard`). Code inside the critical section runs with local
+/// 3. **IRQ state is captured on acquire and restored on drop**
+///    (`RtLock::lock_irqsave`, #1104). Code inside the critical section runs with local
 ///    IRQs masked; a timer or other ISR cannot reenter the router on
 ///    the holding CPU. This is required once preemptive multi-core is
 ///    enabled (#57).
@@ -442,12 +443,12 @@ static mut LAST_RECEIVED: [LastReceived; MAX_COMPONENTS] = [LastReceived::none()
 ///    calls back into the router while holding it, so no inversion is
 ///    possible.
 ///
-/// 5. **No nested `SpinGuard::new()` calls.** The guard uses a simple
+/// 5. **No nested `MSG_ROUTER_LOCK.lock_irqsave()` calls.** The guard uses a simple
 ///    test-and-set, not a recursive lock; re-entering from the same task
 ///    would self-deadlock. All public entry points create at most one
 ///    guard per call, and `publish_internal` releases its guard before
 ///    yielding.
-static MSG_ROUTER_LOCK: AtomicBool = AtomicBool::new(false);
+static MSG_ROUTER_LOCK: RtLock = RtLock::new("msg_router");
 
 /// Counter incremented each time `try_deliver` rejects a write because
 /// the target mailbox already holds an unacked message.
@@ -475,41 +476,6 @@ fn flow_control_bump(counter: &AtomicU32) {
             Ok(_) => return,
             Err(actual) => prev = actual,
         }
-    }
-}
-
-/// RAII guard for `MSG_ROUTER_LOCK`.
-///
-/// Disables local IRQs on acquire and restores them on drop. Preemption
-/// is also disabled implicitly (timer IRQ is masked) so a task holding
-/// the lock cannot be preempted into another task that tries to publish.
-/// This guards against any ISR path that calls into the router once
-/// preemptive multi-core is enabled (#57).
-struct SpinGuard {
-    irq_flags: u64,
-}
-
-impl SpinGuard {
-    fn new() -> Self {
-        // SAFETY: slm_irq_save is a kernel FFI that reads DAIF (ARM64) /
-        // EFLAGS (x86_64) and masks IRQs. Always safe to call.
-        let irq_flags = unsafe { slm_irq_save() };
-        while MSG_ROUTER_LOCK
-            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
-            core::hint::spin_loop();
-        }
-        SpinGuard { irq_flags }
-    }
-}
-
-impl Drop for SpinGuard {
-    fn drop(&mut self) {
-        MSG_ROUTER_LOCK.store(false, Ordering::Release);
-        // SAFETY: restoring the caller's prior IRQ state; flags came from
-        // the paired slm_irq_save() in new().
-        unsafe { slm_irq_restore(self.irq_flags) };
     }
 }
 
@@ -651,7 +617,7 @@ fn wildcard_matches(pattern: &[u8; TOPIC_NAME_LEN], topic: *const u8) -> bool {
 /// Initialize the message router. Clears all topics and subscriptions.
 #[no_mangle]
 pub extern "C" fn msg_router_init() {
-    let _g = SpinGuard::new();
+    let _g = MSG_ROUTER_LOCK.lock_irqsave();
     // SAFETY: MSG_ROUTER_LOCK held — exclusive access to router statics.
     unsafe {
         TOPIC_COUNT = 0;
@@ -707,7 +673,7 @@ pub extern "C" fn msg_router_subscribe(topic_name: *const u8, component_idx: i32
 
     // Wildcard subscription
     if is_wildcard_pattern(topic_name, TOPIC_NAME_LEN) {
-        let _g = SpinGuard::new();
+        let _g = MSG_ROUTER_LOCK.lock_irqsave();
         // SAFETY: MSG_ROUTER_LOCK held — exclusive access to WILDCARD_SUBS.
         unsafe {
             // Idempotent: if this component is already wildcard-subscribed
@@ -735,7 +701,7 @@ pub extern "C" fn msg_router_subscribe(topic_name: *const u8, component_idx: i32
         return -1;
     }
 
-    let _g = SpinGuard::new();
+    let _g = MSG_ROUTER_LOCK.lock_irqsave();
     // SAFETY: MSG_ROUTER_LOCK held — exclusive access to TOPICS / TOPIC_COUNT.
     unsafe {
         // Find existing topic
@@ -884,7 +850,7 @@ unsafe fn publish_wait(
     // Gather target mailbox pointers under the lock, then release it
     // before the yield-wait loop.
     {
-        let _g = SpinGuard::new();
+        let _g = MSG_ROUTER_LOCK.lock_irqsave();
         // SAFETY: MSG_ROUTER_LOCK held — exclusive access to TOPICS /
         // WILDCARD_SUBS. Mailbox addresses taken here remain valid for
         // the rest of this call because the mailboxes live in static
@@ -1047,7 +1013,7 @@ unsafe fn publish_internal_nowait(
     let mut target_count = 0usize;
 
     {
-        let _g = SpinGuard::new();
+        let _g = MSG_ROUTER_LOCK.lock_irqsave();
         // SAFETY: MSG_ROUTER_LOCK held — exclusive access to TOPICS /
         // WILDCARD_SUBS. Mailbox addresses remain valid across the
         // unlock because they live in static storage.
@@ -1283,7 +1249,7 @@ pub extern "C" fn msg_router_receive(
     component_idx: i32,
     topic_out: *mut u8,
 ) -> *const u8 {
-    let _g = SpinGuard::new();
+    let _g = MSG_ROUTER_LOCK.lock_irqsave();
     // SAFETY: MSG_ROUTER_LOCK held — exclusive access to TOPICS /
     // WILDCARD_SUBS / LAST_RECEIVED for the duration of this call.
     unsafe {
@@ -1377,7 +1343,7 @@ pub unsafe extern "C" fn msg_router_receive_topic(
     {
         return core::ptr::null();
     }
-    let _g = SpinGuard::new();
+    let _g = MSG_ROUTER_LOCK.lock_irqsave();
     // MSG_ROUTER_LOCK held — exclusive access to TOPICS / LAST_RECEIVED.
     for i in 0..MAX_TOPICS {
         if !TOPICS[i].is_active() || !str_eq_cstr(&TOPICS[i].name, topic_name) {
@@ -1411,7 +1377,7 @@ pub extern "C" fn msg_router_ack(component_idx: i32) {
         return;
     }
 
-    let _g = SpinGuard::new();
+    let _g = MSG_ROUTER_LOCK.lock_irqsave();
     // SAFETY: MSG_ROUTER_LOCK held — exclusive access to LAST_RECEIVED,
     // TOPICS, and WILDCARD_SUBS.
     unsafe {
@@ -1441,7 +1407,7 @@ pub extern "C" fn msg_router_ack(component_idx: i32) {
 /// subscribers. Called during component unload to prevent orphaned subscriptions.
 #[no_mangle]
 pub extern "C" fn msg_router_unsubscribe_all(component_idx: i32) {
-    let _g = SpinGuard::new();
+    let _g = MSG_ROUTER_LOCK.lock_irqsave();
     // SAFETY: MSG_ROUTER_LOCK held — exclusive access to TOPICS /
     // WILDCARD_SUBS / TOPIC_COUNT.
     unsafe {
@@ -1483,7 +1449,7 @@ pub extern "C" fn msg_router_get_subscriptions(
     if topic_names.is_null() || count_out.is_null() {
         return;
     }
-    let _g = SpinGuard::new();
+    let _g = MSG_ROUTER_LOCK.lock_irqsave();
     // SAFETY: MSG_ROUTER_LOCK held — exclusive read access to TOPICS.
     unsafe {
         let mut count = 0i32;
@@ -1509,7 +1475,7 @@ pub extern "C" fn msg_router_get_subscriptions(
 /// List all topics and their subscribers.
 #[no_mangle]
 pub extern "C" fn msg_router_list() {
-    let _g = SpinGuard::new();
+    let _g = MSG_ROUTER_LOCK.lock_irqsave();
     // SAFETY: MSG_ROUTER_LOCK held — exclusive read access to TOPICS /
     // TOPIC_COUNT. The component_get_info() FFI call takes its own lock
     // (component::registry::LOCK) and does not touch msg_router state,

@@ -9,6 +9,7 @@
 #include "../include/uart.h"
 #include "../include/semihosting.h"
 #include "../include/slm_ffi.h"
+#include "../include/slm_ffi_test.h"
 #include "../include/timer.h"
 #include "../include/shell.h"
 #if !defined(PLATFORM_X86_64)
@@ -216,6 +217,10 @@ static int harness_run_suites(void)
     }
 
     RUN_SUITE(test_suite_pi_mutex);
+    /* Beside pi_mutex, which uses the same tasks-pinned-to-CPU-0 pattern.
+     * It counts LOCKDEP reports from its own start, so it may run before
+     * rust_run_tests (#1104). */
+    RUN_SUITE(test_suite_rtlock);
     RUN_SUITE(test_suite_steal_deque);
     RUN_SUITE(test_suite_steal_shares);
     RUN_SUITE(test_suite_test_filter);
@@ -231,6 +236,7 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_operator_dispatch);
     RUN_SUITE(test_suite_oplib_probe);
     RUN_SUITE(test_suite_gpu_dispatch_breaker);
+    RUN_SUITE(test_suite_lockdep_gpu_uart);
     RUN_SUITE(test_suite_admin_telemetry);
     RUN_SUITE(test_suite_telemetry_feed);
     RUN_SUITE(test_suite_model_engine);
@@ -277,6 +283,12 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_shell);
     RUN_SUITE(test_suite_shell_session);
     RUN_SUITE(test_suite_shell_history);
+#if defined(CONFIG_LOCKDEP)
+    /* Seeded lockdep violations first (#1365 L2): every other suite then
+     * runs with the checks armed, and test_suite_lockdep_final fails on
+     * any report outside these seeded tests. */
+    RUN_SUITE(test_suite_lockdep);
+#endif
     RUN_SUITE(test_suite_blob_autoload);
     RUN_SUITE(test_suite_boot_media);
 #if defined(ENABLE_NETWORKING)
@@ -443,6 +455,9 @@ static int harness_run_suites(void)
     harness_banner("Integration Tests (Multi-Core)");
 #if !defined(PLATFORM_X86_64)
     RUN_SUITE(test_suite_integration);
+#endif
+#if defined(CONFIG_LOCKDEP)
+    RUN_SUITE(test_suite_lockdep_final);
 #endif
 
     return total_failures;
@@ -651,6 +666,11 @@ void test_harness_register_shell(void)
 
 static int test_harness_finish(int total_failures)
 {
+    /* LOCKDEP: prints counted under g_gpu_dispatch_lock over the whole
+     * run. The seeded test in test_lockdep_gpu_uart.c accounts for
+     * total=6 reports=2 when it runs. */
+    slm_gpu_dispatch_lock_lockdep_summary();
+
     /* Final summary */
     uart_puts("\n");
     uart_puts("========================================\n");

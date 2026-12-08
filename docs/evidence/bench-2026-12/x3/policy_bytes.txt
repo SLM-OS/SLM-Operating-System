@@ -1,0 +1,9 @@
+scheduler MLP (real weights, AI_WEIGHTS=real): kernel/sched/ai/ai_weights_mlp_real.c: 132010 parameters, 528040 bytes
+scheduler MLP (default weights): kernel/sched/ai/ai_weights_mlp.c: 132010 parameters, 528040 bytes
+scheduler PPO actor: kernel/sched/ai/ai_weights_ppo.c: 132010 parameters, 528040 bytes
+eviction MLP, int8 (CPU path): runtime/src/mm/eviction/generated/mlp_policy_generated.rs: 4417 parameters, 4417 bytes
+eviction MLP, fp32: runtime/src/mm/eviction/generated/mlp_policy_f32.rs: 4417 parameters, 17668 bytes
+eviction MLP, fp32 (GA10B GPU pipeline): kernel/gpu/nvidia/ga10b_eviction_weights.c: 4417 parameters, 17668 bytes
+eviction XGBoost (compiled to code): runtime/src/mm/eviction/generated/xgb_policy_generated.rs: 16 trees, 809 split comparisons
+MNIST CNN (ONNX, embedded): models/test/mnist.onnx: 26143 bytes
+parameter tables total (excluding XGBoost code and ONNX): 1623873 bytes

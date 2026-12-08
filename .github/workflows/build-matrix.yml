@@ -153,6 +153,10 @@ jobs:
   # QEMU ARM64 `make test`, default and NET_SSHD=ON (#1375). Unlike the
   # report-only build cells above, these GATE: a failing test fails the job,
   # so the sshd tests (built only with NET_SSHD=ON) run under a green gate.
+  # The ARM64 `make test` also runs `make runtime-test` (the runtime's host
+  # cargo tests, #1365 L5). Those build for the host with fixed features, so
+  # NET_SSHD=ON would run the same binaries again: that job passes
+  # RUNTIME_TEST=OFF and the default job carries the runtime tests.
   qemu-test:
     needs: [toolchains]
     runs-on: ubuntu-24.04
@@ -164,7 +168,7 @@ jobs:
           - id: qemu-test-default
             make_args: ""
           - id: qemu-test-NET_SSHD=ON
-            make_args: "NET_SSHD=ON"
+            make_args: "NET_SSHD=ON RUNTIME_TEST=OFF"
     name: ${{ matrix.id }}
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 4
@@ -197,9 +201,9 @@ jobs:
           export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
           # Shared runners are slower than a developer host: allow the
           # suite 10 minutes instead of the Makefile's 120 s.
-          # The #1230 litmus flake is quarantined: a failure in only that
-          # test passes the job with a ::warning line in the log and on the
-          # run summary; any other failure fails the job
+          # A test on the script's quarantine list (empty since #1230) that
+          # fails alone passes the job with a ::warning line in the log and
+          # on the run summary; any other failure fails the job
           # (scripts/ci/make_test_quarantine.sh).
           bash scripts/ci/make_test_quarantine.sh ${{ matrix.make_args }} TEST_TIMEOUT=600
       - if: always()

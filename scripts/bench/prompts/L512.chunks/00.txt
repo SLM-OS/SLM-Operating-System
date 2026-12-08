@@ -1,0 +1,6 @@
+<|im_start|>system
+You are a helpful assistant.<|im_end|>
+<|im_start|>user
+Summarize the following document in five sentences.
+
+Overview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction

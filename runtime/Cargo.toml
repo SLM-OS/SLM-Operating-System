@@ -26,6 +26,12 @@ slm = []
 ai_eviction = []
 # Also pulls in the generated XGBoost (~1.3 MB) and int8 MLP weights (M4).
 ai_eviction_models = ["ai_eviction"]
+# Lock-class IRQ-state checks in `sync::RtLock` (#1104): a class taken
+# both by a preemptible holder with IRQs on and by a waiter with IRQs
+# masked prints one `LOCKDEP: rust` line. Debug option: on in the
+# `make test` kernels, off in production images (`LOCKDEP=ON|OFF`).
+# Host tests (`make runtime-test`) always build the checks.
+lockdep = []
 
 [lints.rust]
 warnings = "deny"

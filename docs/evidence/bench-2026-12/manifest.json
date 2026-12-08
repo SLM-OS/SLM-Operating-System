@@ -1,0 +1,8 @@
+{
+ "command": "scripts/bench/summarize-d1.sh docs/evidence/bench-2026-12",
+ "date_utc": "2026-12-07",
+ "files": {
+  "summaries.txt": "8f54b446411cd7c4aaed917eea835ead1481dd7d3a84f71903aa7b93d953d575"
+ },
+ "notes": "derived: every input is a raw file under the per-set directories, each with its own manifest"
+}

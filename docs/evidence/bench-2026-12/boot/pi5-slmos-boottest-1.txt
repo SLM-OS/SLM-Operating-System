@@ -1,0 +1,6 @@
+date: 2026-12-07T08:14:51Z
+board: pi-5-2, image pi5-d1 (kernel_2712.img sha256 73dd9f0bcd9b...)
+method: labctl boot_test runs=3 timeout=60 expect 'slmos>|PANIC' (plug power-cycle, 5 s off; time = power-on to pattern on serial)
+Run 1/3: PASS (13.6s)
+Run 2/3: PASS (13.6s)
+Run 3/3: PASS (13.7s)

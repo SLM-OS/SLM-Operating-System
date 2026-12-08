@@ -1,0 +1,45 @@
+===== 2026-12-07T07:35:53Z cmd: bench
+bench
+Usage: bench <context|irq|ipc|eviction|deadline|isolate|shared|smp|stealing|idle-wakes|matmul|conv|quant|q4kdot|gpu|infer-stress|stats|all>
+Command returned error: 1
+slmos> 
+===== end (182 B, 0.0 s, prompt)
+===== 2026-12-07T07:35:53Z cmd: eviction policy
+eviction policy
+Weight pool policy:    LRU
+Workspace pool policy: LRU
+
+Available eviction policies:
+  lru
+  lfu
+  arc
+  slm
+  xgboost
+  mlp
+  cacheus
+  first_candidate
+
+Usage:
+  eviction policy <name>           — set both pools
+  eviction policy weight <name>    — set weight pool only
+  eviction policy workspace <name> — set workspace pool only
+slmos> 
+===== end (378 B, 0.0 s, prompt)
+===== 2026-12-07T07:35:53Z cmd: sched policy
+sched policy
+Available policies (5):
+  heuristic (active)
+  ai_mlp
+  ai_ppo
+  ai_xgb
+  ai_hailo
+slmos> 
+===== end (110 B, 0.0 s, prompt)
+===== 2026-12-07T07:35:53Z cmd: model list
+model list
+Loaded models (1):
+  Idx  Name                     Weights   Uses  Pin  Last(ms)
+  ---  ----                     -------   ----  ---  --------
+  0    mnist                    24008     0     no   4339
+slmos> 
+===== end (224 B, 0.0 s, prompt)

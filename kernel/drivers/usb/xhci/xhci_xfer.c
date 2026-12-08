@@ -76,7 +76,7 @@ static struct xhci_urb_slot xhci_urbs[XHCI_MAX_INFLIGHT_URBS];
  * IRQ-disable variant so the pool is safe against future ISR-driven
  * completion delivery on Jetson.
  */
-static spinlock_t xhci_urb_slot_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(xhci_urb_slot_lock);
 
 /*
  * Bring-up left very detailed EP0/TRB logging enabled by default.

@@ -1,0 +1,57 @@
+# Print calls reachable under g_gpu_dispatch_lock today, read by
+# scripts/check-gpu-lock-print.py (#1365 L4).
+#
+# <function> <print call sites> <reason>
+#
+# The count is exact: one more print in a listed function fails the check,
+# and so does a count that is now too high (lower it when a print moves off
+# the lock). `python3 scripts/check-gpu-lock-print.py --list` shows every
+# site and the call chain that reaches it.
+#
+# Entries are keyed by function and count, not by call site: swapping one
+# print in a listed function for another (a failure-path line for a
+# success-path one) keeps the count and passes, so review a diff that
+# touches a listed function's prints by hand.
+#
+# "gated" means the line prints only with `gpu debug on`
+# (ga10b_dispatch_verbose): the root CLAUDE.md rule bans unconditional
+# lines, so these stay, but they still run under the lock.
+
+# kernel/src/slm_ffi.c
+ensure_bringup                        2  invalid kind (caller bug) and failed warmup dispatch: failure paths, #1140
+consume_first_install_double_dispatch 1  failed first-install throwaway dispatch: failure path, #1140
+
+# kernel/gpu/oplib_dispatch.c
+slm_oplib_prepare_dispatch            7  SASS lookup miss / no staged cbuf / no cbuf (once each), launch_shape, op_kind and cbuf build failures, 1 gated: #1140
+slm_oplib_dispatch                    4  qmd pool missing (once), inline dispatch failed, L2 evict timeout (once), 1 gated: #1140
+
+# kernel/gpu/nvidia/ga10b_bringup.c: dispatch path
+GA10B_DBG                             1  the gated debug-print macro itself (gpu debug on), #1140
+ga10b_dispatch_v7_pipeline_inline     10 3 refusals (too many ops / entries / pushbuf bytes), malformed op, 5 BULK poll timeout lines, 1 gated op dump: #1140
+ga10b_dispatch_v7_pipeline            4  v7 handoff validation refusals (one per error kind): #1140
+ga10b_bringup_launch_kernel           1  handoff without a v7 pipeline: refusal, #1140
+ga10b_bringup_read_pipeline_output    1  post-dispatch L2 evict timeout: failure path, #1140
+ga10b_uflush_op                       1  L2 uflush timeout (via ga10b_l2_evict_sysmem): failure path, #1140
+ga10b_bringup_install_handoff         1  invalid handoff; slm_gpu_install_handoff validates before locking (#1037), so dead from there: #1140
+ga10b_submit_and_poll                 4  2 submit refusals and 2 poll-timeout diagnoses: failure paths, #1140
+
+# kernel/gpu/nvidia/ga10b_bringup.c: GR state dump on a dispatch timeout
+# (ga10b_dump_gr_state, called from the timeout paths above)
+dump_gr_top_level                     1  timeout dump: #1140
+dump_fecs_state                       3  timeout dump: #1140
+dump_mmu_fault                        1  timeout dump: #1140
+dump_pbdma_state                      1  timeout dump: #1140
+dump_gpc_tpc_sm                       3  timeout dump: #1140
+ga10b_dump_inst_blocks_atomic         2  timeout dump: #1140
+dump_one_inst_block                   9  timeout dump: #1140
+
+# nvgpu submit / submit-compute (shell, under slm_gpu_call_locked)
+ga10b_bringup_smoke_test              1  unconditional success-path progress line: #1434
+ga10b_bringup_smoke_test_compute      1  unconditional success-path progress line: #1434
+# Integration of L2 lockdep-lite with L4 (#1458): lockdep prints a report
+# where a lock under g_gpu_dispatch_lock trips a check (LOCKDEP=ON kernels,
+# once per class pair, only on an existing violation). fmt_vprintf's
+# out->putc callback is a member call and no longer resolves to the Lua
+# stub putc, so no entry is needed for it.
+ld_report                             1  lockdep report on a violation, LOCKDEP=ON only, #1458
+ld_report_internal                    1  lockdep internal-error report, LOCKDEP=ON only, #1458

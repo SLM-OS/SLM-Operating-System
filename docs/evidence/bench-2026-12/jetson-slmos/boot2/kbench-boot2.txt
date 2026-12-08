@@ -1,0 +1,284 @@
+===== 2026-12-07T10:36:11Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261207072405, sha 602a5e55-dirty)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end (183 B, 0.0 s, prompt)
+===== 2026-12-07T10:36:11Z cmd: cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b76e40 val[0]=0x146de
+    0     83678  35227208  60329662        43690
+    1     83684    167368       0       127375
+    2     83684    167369       2       127375
+    3     83684    167368       0       127375
+    4     83684    167368       0       127375
+    5     83684    167786     836       127375
+  timer_handler_count: 316719
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  10082029         0         0  50406814         0
+    1    167368         0         0    681424         0
+    2    167369         1         0    684651         0
+    3    167368         0         0    678019         0
+    4    167368         0         0    754007         0
+    5    167369         1         0    755484         0
+  CPU 0 TTBR0: 0x80b47000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+===== end (1680 B, 0.1 s, prompt)
+===== 2026-12-07T10:36:11Z cmd: bench context
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 416 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+===== end (421 B, 0.0 s, prompt)
+===== 2026-12-07T10:36:11Z cmd: bench ipc same
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 576 ns   p50: 672 ns   p95: 736 ns   p99: 1504 ns   Max: 1504 ns
+    Mean: 684 ns (n=100)
+    Result: ok
+slmos> 
+===== end (348 B, 0.1 s, prompt)
+===== 2026-12-07T10:36:11Z cmd: bench ipc cross
+bench ipc cross
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 1056 ns   p50: 1920 ns   p95: 9999488 ns   p99: 10000768 ns   Max: 10000768 ns
+    Mean: 3700148 ns (n=100)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+slmos> 
+===== end (482 B, 0.4 s, prompt)
+===== 2026-12-07T10:36:12Z cmd: bench irq
+bench irq
+
+Timer Tick Latency Benchmark
+============================
+  Timer tick lateness on CPU 0 (deadline -> timer handler entry, 100 Hz tick):
+    Ticks timed: 200   counter 31250000 Hz (resolution 32 ns)
+    Min: 160 ns   p50: 448 ns   p95: 864 ns   p99: 896 ns   Max: 928 ns
+    Mean: 482 ns (n=200)
+    Result: ok
+slmos> 
+===== end (338 B, 2.0 s, prompt)
+===== 2026-12-07T10:36:14Z cmd: bench shared
+bench shared
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 1000 passes, every byte touched (64-bit accesses):
+    Write: 12834 MiB/s (4096000 bytes in 304352 ns)
+    Read:  11273 MiB/s (4096000 bytes in 346496 ns)
+slmos> 
+===== end (283 B, 0.0 s, prompt)
+===== 2026-12-07T10:36:14Z cmd: bench context
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 224 ns   Max: 256 ns
+    Mean: 165 ns (n=1000)
+    Round trip (two switches): 330 ns
+    Result: ok
+slmos> 
+===== end (421 B, 0.1 s, prompt)
+===== 2026-12-07T10:36:14Z cmd: bench ipc same
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 576 ns   p50: 672 ns   p95: 736 ns   p99: 992 ns   Max: 992 ns
+    Mean: 680 ns (n=100)
+    Result: ok
+slmos> 
+===== end (346 B, 0.1 s, prompt)
+===== 2026-12-07T10:36:14Z cmd: bench ipc cross
+bench ipc cross
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 1120 ns   p50: 1312 ns   p95: 9998784 ns   p99: 9999296 ns   Max: 9999296 ns
+    Mean: 2400560 ns (n=100)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+slmos> 
+===== end (480 B, 0.3 s, prompt)
+===== 2026-12-07T10:36:14Z cmd: bench irq
+bench irq
+
+Timer Tick Latency Benchmark
+============================
+  Timer tick lateness on CPU 0 (deadline -> timer handler entry, 100 Hz tick):
+    Ticks timed: 200   counter 31250000 Hz (resolution 32 ns)
+    Min: 192 ns   p50: 448 ns   p95: 864 ns   p99: 928 ns   Max: 928 ns
+    Mean: 496 ns (n=200)
+    Result: ok
+slmos> 
+===== end (338 B, 2.0 s, prompt)
+===== 2026-12-07T10:36:16Z cmd: bench shared
+bench shared
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 1000 passes, every byte touched (64-bit accesses):
+    Write: 12849 MiB/s (4096000 bytes in 304000 ns)
+    Read:  11252 MiB/s (4096000 bytes in 347136 ns)
+slmos> 
+===== end (283 B, 0.0 s, prompt)
+===== 2026-12-07T10:36:16Z cmd: bench context
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 256 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+===== end (421 B, 0.1 s, prompt)
+===== 2026-12-07T10:36:16Z cmd: bench ipc same
+bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 576 ns   p50: 640 ns   p95: 704 ns   p99: 896 ns   Max: 896 ns
+    Mean: 639 ns (n=100)
+    Result: ok
+slmos> 
+===== end (346 B, 0.1 s, prompt)
+===== 2026-12-07T10:36:16Z cmd: bench ipc cross
+bench ipc cross
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 1056 ns   p50: 1920 ns   p95: 9999328 ns   p99: 9999616 ns   Max: 9999616 ns
+    Mean: 3600152 ns (n=100)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+slmos> 
+===== end (480 B, 0.4 s, prompt)
+===== 2026-12-07T10:36:17Z cmd: bench irq
+bench irq
+
+Timer Tick Latency Benchmark
+============================
+  Timer tick lateness on CPU 0 (deadline -> timer handler entry, 100 Hz tick):
+    Ticks timed: 200   counter 31250000 Hz (resolution 32 ns)
+    Min: 160 ns   p50: 416 ns   p95: 864 ns   p99: 928 ns   Max: 928 ns
+    Mean: 469 ns (n=200)
+    Result: ok
+slmos> 
+===== end (338 B, 2.0 s, prompt)
+===== 2026-12-07T10:36:19Z cmd: bench shared
+bench shared
+
+Shared Buffer Throughput Benchmark
+==================================
+  Shared buffer, 4096 bytes x 1000 passes, every byte touched (64-bit accesses):
+    Write: 12849 MiB/s (4096000 bytes in 304000 ns)
+    Read:  11158 MiB/s (4096000 bytes in 350080 ns)
+slmos> 
+===== end (283 B, 0.0 s, prompt)
+===== 2026-12-07T10:36:19Z cmd: cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b76e40 val[0]=0x149d8
+    0     84440  43152563  69325023        43690
+    1     84447    172818    7123       128138
+    2     84447    169201     492       128138
+    3     84447    168894       0       128138
+    4     84447    168894       0       128138
+    5     84447    169316     844       128138
+  timer_handler_count: 319610
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  16936089         0         0  84674833         0
+    1    169114         0         0    688717         0
+    2    169163         1         0    692213         0
+    3    168894         0         0    684193         0
+    4    168894         0         0    760871         0
+    5    168895         1         0    762268         0
+  CPU 0 TTBR0: 0x80b47000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+===== end (1680 B, 0.1 s, prompt)

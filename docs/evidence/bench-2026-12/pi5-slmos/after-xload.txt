@@ -1,0 +1,25 @@
+===== 2026-12-07T07:39:50Z cmd: slm list
+slm list
+No SLMs loaded.
+slmos> 
+===== end (34 B, 3.3 s, prompt)
+===== 2026-12-07T07:39:53Z cmd: slm status
+slm status
+models=0 sessions=0 (run `slm gpu` for per-op tier state)
+slmos> 
+===== end (78 B, 6.7 s, prompt)
+===== 2026-12-07T07:40:00Z cmd: net status
+net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: 192.168.4.97
+    Link: connected
+    DHCP bound at: 7.688939 s (boot clock)
+    Link changes: up=0 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=0
+    RX 41669 pkts 61990617 bytes (dropped 0)  TX 22926 pkts 1251335 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+slmos> 
+===== end (380 B, 7.5 s, prompt)
+===== 2026-12-07T07:40:08Z cmd: mem
+
+===== end (0 B, 20.1 s, TIMEOUT)

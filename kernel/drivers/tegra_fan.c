@@ -27,7 +27,7 @@ _Static_assert((TEGRA234_TACH0_BASE & ~0x1FFFFFUL) == (T234_FUSE_MMIO_BASE & ~0x
  * it. `ready`, `tach_ok`, `pfm` and `pwm_clk_hz` are written once by
  * tegra_fan_init, before the task or any shell exists, so reading them
  * unlocked is safe. */
-static spinlock_t g_fan_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(g_fan_lock);
 
 static struct {
     bool ready;

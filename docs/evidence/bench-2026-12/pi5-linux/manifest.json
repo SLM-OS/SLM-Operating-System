@@ -1,0 +1,108 @@
+{
+ "board": "pi-5-2",
+ "clocks": "CPU up to 2400 MHz, governor ondemand; THROTTLED during the Qwen server runs (84 C, get_throttled 0xe0008, qwen/env.txt)",
+ "command": "scripts/bench/pi-linux-llm.sh ~/d1/results {qwen,smol} <gguf>; sudo linux-kbench.sh (kbench-root.txt); ort-mnist.py (onnxruntime 1.32.0)",
+ "date_utc": "2026-12-07T08:39Z",
+ "files": {
+  "kbench-root.txt": {
+   "bytes": 3296,
+   "sha256": "29541c20b679cbb70dc19fe011bad22bdba97138cc066779b51c569c7dcd5952"
+  },
+  "ort-mnist.txt": {
+   "bytes": 724,
+   "sha256": "869026d69f3516e21c8d8825db9c3b7cecb69ac45fd24aabe18058532b831560"
+  },
+  "qwen/bench-cpu-t1.err": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "qwen/bench-cpu-t1.jsonl": {
+   "bytes": 2165,
+   "sha256": "a3565b4e75a9218a0bbae001002d943eb6e067c69dfcf5f62743c622102a4f29"
+  },
+  "qwen/bench-cpu-t4.err": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "qwen/bench-cpu-t4.jsonl": {
+   "bytes": 2166,
+   "sha256": "abe00241ac231f4aaaae78f956eeec16fb1c59e34e5c7533850b172914e0a844"
+  },
+  "qwen/env.txt": {
+   "bytes": 1931,
+   "sha256": "2a0784b059b328b7b368f0db98a0536bb3384d5cb5fed92bd22eb0b06f7d361d"
+  },
+  "qwen/server-mem.txt": {
+   "bytes": 38,
+   "sha256": "a15c0743b9f6fce8376bef32e1da966242afedd1998dd4bad4cdc52427b26221"
+  },
+  "qwen/server-probs.jsonl": {
+   "bytes": 250635,
+   "sha256": "5364b2275df836789fe4c874f7acda8640db03fe0adb8bb55d0f243c751aae66"
+  },
+  "qwen/server.jsonl": {
+   "bytes": 30632,
+   "sha256": "f52928001406ab0ba1b1f007665c6bd998f7ba33630b18e323d077ca5bfd7ec1"
+  },
+  "qwen/server.log": {
+   "bytes": 34026,
+   "sha256": "73c394cdf056eaa5b82c4a6c8b602cd981e09cb9381bbbd5515aa9716ef403a0"
+  },
+  "qwen/server.out": {
+   "bytes": 1195,
+   "sha256": "b9a9eb62242ad2ec202ad9392f74de5f63ae0a70a3bed96583b2c85ec92ac196"
+  },
+  "smol/bench-cpu-t1.err": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "smol/bench-cpu-t1.jsonl": {
+   "bytes": 2148,
+   "sha256": "d29120f3948a5bb2564d5bf6f3fd1047aee6222c64ab560519ad542fb09eef05"
+  },
+  "smol/bench-cpu-t4.err": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "smol/bench-cpu-t4.jsonl": {
+   "bytes": 2153,
+   "sha256": "efb870ae08b3df7e5a7a68605fea12de80c03953efcdbed1eb3b61942f0b493d"
+  },
+  "smol/env.txt": {
+   "bytes": 1939,
+   "sha256": "032450263c8c8dbef40f8ddb3567f511e4ff85fa760a087fef4988ea7aa985b9"
+  },
+  "smol/server-mem.txt": {
+   "bytes": 38,
+   "sha256": "b3be5423702711d061132e5ce61a119c5729f10c2acc36b52b26ef5109cfee82"
+  },
+  "smol/server-probs.jsonl": {
+   "bytes": 243508,
+   "sha256": "a4c88331f43b1d413691e26eea9b76c701eab757047a813d517c4de5e77d3bd7"
+  },
+  "smol/server.jsonl": {
+   "bytes": 28341,
+   "sha256": "54898d86b45a36353fee228c138e59bbc1890a669d93da73bc2033586e0456a5"
+  },
+  "smol/server.log": {
+   "bytes": 22768,
+   "sha256": "db31cec7682043c75f2376709f949eb2c6d16acae9ea189211452943fbd6e4e5"
+  },
+  "smol/server.out": {
+   "bytes": 1177,
+   "sha256": "9a696656a1a7fe0dcbe21a397dddea46832a9a44e8db5657430d9079d7e2b358"
+  },
+  "superseded/kbench-sched-other.txt": {
+   "bytes": 3446,
+   "sha256": "5d663e9bf604ae4c8c97f6ed1427bcf0767abf4942926e2eff8ccd0c014302d0"
+  }
+ },
+ "model_sha256": [
+  "qwen2.5-1.5b-instruct-q4_k_m.gguf 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+  "SmolLM2-135M-Instruct.Q4_K_M.gguf 8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684",
+  "mnist.onnx 5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd"
+ ],
+ "notes": "superseded/kbench-sched-other.txt ran without root (SCHED_OTHER) and is not used",
+ "os": "Raspberry Pi OS (Debian 13 trixie, kernel 6.12.75+rpt-rpi-2712) on the SD card p2/p3; llama.cpp 1579b025 CPU build",
+ "power_mode": "n/a"
+}

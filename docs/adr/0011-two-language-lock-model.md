@@ -19,6 +19,8 @@ Until PR #1052 (`9f456e96` 2026-10-31) every task started with `DAIF.I=1` and no
 - no allocation with IRQs off;
 - a Rust guard that prints nests into the kernel UART lock, which is safe only because UART code never calls back into Rust.
 
+*Amendment (2026-12-07, #1104):* the per-module `SpinGuard`s are gone. Every Rust lock is now one shared type, `sync::RtLock` (`runtime/src/sync.rs`), with a class name and three ways to take it: `lock_irqsave` (the first rule above), `try_lock` (the second) and `lock_yielding` (task context only: try, spin briefly, `yield()`, then sleep 1 ms per attempt, so a holder preempted on the same CPU runs even at a lower priority; with IRQs masked it spins without yielding and prints one `RTLOCK:` line per lock in every build). Under the `lockdep` cargo feature (on in the `make test` kernels, off in production) a class that is both held with IRQs on and waited on with IRQs masked prints one `LOCKDEP: rust class=...` line. `make check-rust-locks` (in `make test`) rejects any other spin lock in `runtime/src` outside `scripts/rust-lock-allowlist.txt`. The per-class choices are in `runtime/CLAUDE.md` ("Locks reached from IRQs-off context"). The heap's `LockedHeap` stays a plain spin lock, allowlisted, under the no-allocation-with-IRQs-off rule (#1435); one known exception, the last `Arc` drop in `sched::xgb::predict` from IRQ context, is #1436. The kernel test `test_rtlock_netpump_path_irqs_masked` runs the net_pump telemetry path with IRQs masked under lockdep.
+
 ## Alternatives considered
 
 - **Rust calls the C `spinlock_t` through FFI, or the kernel uses one shared lock type.** Separate C and Rust lock implementations were an agent decision; the alternatives weighed are not recorded (user, 2026-11-14).
@@ -29,7 +31,9 @@ Until PR #1052 (`9f456e96` 2026-10-31) every task started with `DAIF.I=1` and no
 
 - Two lock implementations, with different pre-MMU behaviour and different IRQ defaults, must be reasoned about together on every C to Rust call made with IRQs off.
 - The audit of the remaining plain Rust locks (`sched/xgb.rs`, `sched/inference.rs`, `mm/eviction/store.rs`, `mm/weight_cache.rs`, `loader/registry.rs`, `inference/engine.rs`, `inference/ops.rs`, `slm/registry.rs`, `slm/session.rs`, `slm/decoder.rs`) is open as #1104.
+  *Note (2026-12-07):* done in #1104: every one of them is an `RtLock` now (see the amendment above).
 - The host build of the runtime stubs `slm_irq_save` to return 0 (`runtime/src/lib.rs`), so host tests do not exercise IRQ masking.
+  *Note (2026-12-07, #1104):* `RtLock` runs a per-thread IRQ-state simulation in host tests, so its tests (`runtime/src/sync.rs`) do exercise the IRQs-off waiter against a preemptible holder.
 - Stale text: the header comment of `spinlock.h` still says Jetson skips locking after kexec, and `docs/smp.md` lists a `kernel/src/spinlock.c` that does not exist.
   *Note (2026-12-04, #1252):* the `spinlock.h` header comment was rewritten when Jetson kexec boot was removed ([ADR 0018](0018-jetson-uefi-direct-only.md)) and no longer mentions kexec; the `docs/smp.md` point is not part of that change.
 

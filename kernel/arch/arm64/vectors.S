@@ -331,6 +331,25 @@ exception_vectors:
 #endif
 
 /*
+ * LOCKDEP=ON: count IRQ context per CPU around the C IRQ/FIQ handlers
+ * (kernel/src/lockdep.c). Called after save_regs, so every register the
+ * C calls clobber is already saved. Empty when LOCKDEP is off.
+ */
+#if defined(CONFIG_LOCKDEP)
+.macro LOCKDEP_IRQ_ENTER
+    bl      lockdep_irq_enter
+.endm
+.macro LOCKDEP_IRQ_EXIT
+    bl      lockdep_irq_exit
+.endm
+#else
+.macro LOCKDEP_IRQ_ENTER
+.endm
+.macro LOCKDEP_IRQ_EXIT
+.endm
+#endif
+
+/*
  * Hang - unhandled exceptions
  */
 hang:
@@ -405,7 +424,9 @@ el1_irq:
     STAGE25_TRACE_CHAR 'V'              /* Trace: vector entered */
     DIAG_BUMP_VEC 0x08
     save_regs
+    LOCKDEP_IRQ_ENTER
     bl      el1_irq_handler     /* Call C handler */
+    LOCKDEP_IRQ_EXIT
     STAGE25_TRACE_CHAR 'H'              /* Trace: irq_handler returned */
 #if defined(SECONDARY_PREEMPT)
     /* After the IRQ body runs, check for a pending reschedule. When set,
@@ -436,8 +457,10 @@ el1_fiq:
     STAGE25_TRACE_CHAR 'F'              /* Trace: FIQ entered (#672 probe) */
     DIAG_BUMP_VEC 0x10
     save_regs
+    LOCKDEP_IRQ_ENTER
     mov     x0, sp
     bl      el1_fiq_handler
+    LOCKDEP_IRQ_EXIT
 #if defined(SECONDARY_PREEMPT)
     /* Same trampoline-arming hook as el1_irq: when timer_handler has
      * set reschedule_pending for this CPU, rewrite the saved ELR so
@@ -485,15 +508,19 @@ el0_sync:
 el0_irq:
     DIAG_BUMP_VEC 0x08
     save_regs
+    LOCKDEP_IRQ_ENTER
     bl      el1_irq_handler     /* Reuse EL1 IRQ handler (timer preemption) */
+    LOCKDEP_IRQ_EXIT
     restore_regs
     eret
 
 el0_fiq:
     DIAG_BUMP_VEC 0x10
     save_regs
+    LOCKDEP_IRQ_ENTER
     mov     x0, sp
     bl      el1_fiq_handler     /* Reuse EL1 FIQ handler (diag) */
+    LOCKDEP_IRQ_EXIT
     restore_regs
     eret
 

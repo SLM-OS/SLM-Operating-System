@@ -284,7 +284,7 @@ static void stress_task_func(void *arg)
 }
 
 /* Lock contention task */
-static spinlock_t contention_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(contention_lock);
 static volatile uint32_t contention_counter = 0;
 
 static void contention_task(void *arg)

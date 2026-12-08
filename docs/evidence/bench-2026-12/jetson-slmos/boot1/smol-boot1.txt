@@ -1,0 +1,416 @@
+===== 2026-12-07T09:39:35Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm load /boot/models/smollm2-135m-instruct-q4_k_m.gguf
+slm load /boot/models/smollm2-135m-instruct-q4_k_m.gguf
+[slm] loaded handle=1  arch=llama  blocks=30 hidden=576 head=9/3 head_dim=64 vocab=49152 ctx=8192 source=100 MB
+[slm] zero-copy from boot memory, 110 ms
+slmos> 
+===== end (219 B, 0.1 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm list
+slm list
+Loaded SLMs (2):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    qwen2             151936    1065        qwen2.5-1.5b-instruct-q4_k_m
+  1    llama             49152     100         smollm2-135m-instruct-q4_k_m
+slmos> 
+===== end (295 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch: --gpu on, but no GPU program: activation sizes are not multiples of 256; use --gpu auto or cpu
+Command returned error: -1
+slmos> 
+===== end (203 B, 0.1 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (515 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (515 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (515 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (515 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (515 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (515 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p2.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (495 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p2.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (495 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p2.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (495 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p2.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (495 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p2.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (495 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p2.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (495 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p3.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (511 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p3.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (511 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p3.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (511 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p3.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (511 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p3.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (511 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+slm reset: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/p3.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|im_end|>\n<|im_start|>assistant\n"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+===== end (511 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm stats 0 --gpu
+slm stats 0 --gpu
+slm stats: session 0 not open
+Command returned error: -1
+slmos> 
+===== end (85 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm stats 0 --verbose
+slm stats 0 --verbose
+slm stats: session 0 not open
+Command returned error: -1
+slmos> 
+===== end (89 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm outcheck 1
+slm outcheck 1
+slm outcheck: FAIL, the check did not run
+Command returned error: -1
+slmos> 
+===== end (94 B, 0.1 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm close 0
+slm close 0
+slm close: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (185 B, 0.1 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:39:35Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to access a portion
+[slm] ttft=22908 ms  decode=2.744 tok/s  total=28374 ms tokens=16 bytes=90 stop=max
+slmos> 
+===== end (575 B, 28.4 s, prompt)
+===== 2026-12-07T09:40:04Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:40:04Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to access a portion
+[slm] ttft=22903 ms  decode=2.744 tok/s  total=28370 ms tokens=16 bytes=90 stop=max
+slmos> 
+===== end (575 B, 28.4 s, prompt)
+===== 2026-12-07T09:40:32Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:40:32Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to access a portion
+[slm] ttft=22905 ms  decode=2.743 tok/s  total=28372 ms tokens=16 bytes=90 stop=max
+slmos> 
+===== end (575 B, 28.4 s, prompt)
+===== 2026-12-07T09:41:00Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:41:00Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to access a portion
+[slm] ttft=22911 ms  decode=2.743 tok/s  total=28380 ms tokens=16 bytes=90 stop=max
+slmos> 
+===== end (575 B, 28.4 s, prompt)
+===== 2026-12-07T09:41:29Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:41:29Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to access a portion
+[slm] ttft=22908 ms  decode=2.743 tok/s  total=28376 ms tokens=16 bytes=90 stop=max
+slmos> 
+===== end (575 B, 28.4 s, prompt)
+===== 2026-12-07T09:41:57Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-07T09:41:57Z cmd: slm prompt 0 --raw --max 16 @scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to access a portion
+[slm] ttft=22908 ms  decode=2.744 tok/s  total=28375 ms tokens=16 bytes=90 stop=max
+slmos> 
+===== end (575 B, 28.4 s, prompt)
+===== 2026-12-07T09:42:26Z cmd: slm stats 0 --gpu
+slm stats 0 --gpu
+session 0  prompts=1  tokens_in=64  tokens_out=16
+  ttft     : 22908 ms
+  prefill  : 64 tokens, 22903 ms, 2.7 tok/s
+  decode   : 16 tokens, 5467 ms total, 2.7 tok/s
+  stop     : max
+  kv_used  : 79 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  clocks   : EMC 3199 MHz, GPC 1020 MHz
+  op tiers :
+    embed          1  CPU
+    rmsnorm       61  CPU
+    matmul-attn  120  CPU
+    rope          60  CPU
+    gqa           30  CPU
+    matmul-mlp    90  CPU
+    swiglu        30  CPU
+    add           60  CPU
+    lm_head        1  CPU
+  gpu busy : n/a (not on a GPU program)
+  tensor core utilization (information only, ADR 0005; prefill is where it is meaningful):
+    mma issue time / matmul wall (derived): n/a (no op at tier 1)
+    tensor-core share of matmul+GQA MACs (derived): n/a (no op at tier 1)
+    SM tensor-pipe counter: n/a (not read: signal selects are not public)
+    embed       n/a (CPU)
+    rmsnorm     n/a (CPU)
+    matmul-attn n/a (CPU)
+    rope        n/a (CPU)
+    gqa         n/a (CPU)
+    matmul-mlp  n/a (CPU)
+    swiglu      n/a (CPU)
+    add         n/a (CPU)
+    lm_head     n/a (CPU)
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (1375 B, 0.1 s, prompt)
+===== 2026-12-07T09:42:26Z cmd: slm stats 0 --verbose
+slm stats 0 --verbose
+session 0  prompts=1  tokens_in=64  tokens_out=16
+  ttft     : 22908 ms
+  prefill  : 64 tokens, 22903 ms, 2.7 tok/s
+  decode   : 16 tokens, 5467 ms total, 2.7 tok/s
+  stop     : max
+  kv_used  : 79 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  itl      : min 363.36 ms  avg 364.49 ms  max 365.59 ms over 15 tokens
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (561 B, 0.0 s, prompt)
+===== 2026-12-07T09:42:26Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)
