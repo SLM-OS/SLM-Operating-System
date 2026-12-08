@@ -1,0 +1,80 @@
+{
+ "board": "jetson-nano-1 (Jetson Orin Nano Engineering Reference Developer Kit Super, 8 GB)",
+ "clocks": "GPU 1020 MHz, EMC 3199 MHz, CPU 1728 MHz",
+ "command": "MODEL_FILE=SmolLM2-135M-Instruct.Q4_K_M.gguf scripts/bench/jetson-linux-llm.sh /root/d1/results smol-maxn-jc 2 on env bench-gpu bench-cpu server  (no Ollama)",
+ "date_utc": "2026-12-07T08:40:52Z",
+ "files": {
+  "bench-cpu-t1.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-cpu-t1.jsonl": {
+   "bytes": 2197,
+   "sha256": "14b7be03cb51428df07f8bf17a1cfccf58311a2c333cd86fb8e2c002ee757326"
+  },
+  "bench-cpu-t6.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-cpu-t6.jsonl": {
+   "bytes": 2190,
+   "sha256": "d5265fb918a4ac117fe6eb235788197cf50e869dddcae4967c8d9015ddb75c90"
+  },
+  "bench-gpu-pp.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-gpu-pp.jsonl": {
+   "bytes": 3288,
+   "sha256": "794c601f76e9e9c3993e0aaa70b32e33539407ca8be0d76e27f1e4676c613363"
+  },
+  "bench-gpu-tg.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-gpu-tg.jsonl": {
+   "bytes": 1106,
+   "sha256": "a430f9e8c61d91d0dcfee3d7e829612861300eb1a49eb05b2e774a3cb7e0617f"
+  },
+  "bench-gpu-tgdepth.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-gpu-tgdepth.jsonl": {
+   "bytes": 2200,
+   "sha256": "92d127284dbb4d225ecd779887bb643b77241152998c23444f30ecea4f77d775"
+  },
+  "env.txt": {
+   "bytes": 5977,
+   "sha256": "cbcd8110f6ba7fb94085e38581cf99ef30e1c15979e86aa3d471c8811e21154a"
+  },
+  "server-mem.txt": {
+   "bytes": 38,
+   "sha256": "38e03e235a9a6ccbd1d6c0cc04865bce35c117ccbf72de8a5b4b173e9e3c4897"
+  },
+  "server-probs.jsonl": {
+   "bytes": 239081,
+   "sha256": "3bca7e6d116130720beb0f3696fa16e765ca06a82001782f518d315fb7359673"
+  },
+  "server.jsonl": {
+   "bytes": 42079,
+   "sha256": "d36bd819298c6162a9a0c2d0f300d33caa16338cc6179a69bac8eeff0ebdfc4d"
+  },
+  "server.log": {
+   "bytes": 31867,
+   "sha256": "39199ce169a7ed9d73e14ed986fc0519b54666bec76dfd080d844e116cd4ddcd"
+  },
+  "server.out": {
+   "bytes": 1872,
+   "sha256": "bfbb480caee8ade106fec00c761ac6b078c3056d9974fba539efbda56248993b"
+  },
+  "tegrastats.log": {
+   "bytes": 36302,
+   "sha256": "74abf54088e6d57be32e091450fffe12c606a51c797e95ca28855dd083455247"
+  }
+ },
+ "model_sha256": "SmolLM2-135M-Instruct.Q4_K_M.gguf 8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684",
+ "notes": "bench-cpu-* ran the CUDA build with -ngl 0: tg (decode) is CPU, pp (prefill) was offloaded to the GPU (docs-refresh-1.md \u00a73)",
+ "os": "JetPack 6.2.1 (L4T R36.4.7, kernel 5.15.148-tegra) on the SD card; llama.cpp 1579b025 (CUDA 12.6); Ollama 0.40.21",
+ "power_mode": "nvpmodel 2 (MAXN_SUPER) + jetson_clocks"
+}

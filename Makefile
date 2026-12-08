@@ -1308,6 +1308,7 @@ runtime:
 runtime-clean:
 	@echo "Cleaning runtime build..."
 	cd runtime && cargo clean
+	rm -rf $(RUNTIME_TEST_TARGET_DIR)
 
 .PHONY: runtime-rebuild
 runtime-rebuild: runtime-clean runtime
@@ -1323,12 +1324,58 @@ runtime-rebuild: runtime-clean runtime
 # models compiled in, whose #[cfg(test)] modules the default build
 # skips. Kernel C symbols the test binary reaches need a host stub in
 # `test_ffi_stubs` (runtime/src/lib.rs). Part of /ci since #1034.
+#
+# Own cargo target dir, $(BUILD_DIR)/runtime-host-test, not
+# runtime/target, which every build dir of a checkout shares for the
+# kernel's `cargo build`. The host tests then never build in that dir,
+# and each BUILD_DIR's host tests have a target dir of their own
+# (#1365 L5). Measured at L5: a host `cargo test` started beside the
+# kernel's `cargo build` waited only on cargo's package-cache lock (in
+# CARGO_HOME, which no target dir avoids), not on a target-dir lock: the
+# kernel build is release, the host tests debug/test. The kernel builds
+# of two build dirs still serialize on runtime/target (#941).
+# `make runtime-clean` removes it with runtime/target.
+#
+# The test profile is built at opt-level 1 (CARGO_PROFILE_TEST_OPT_LEVEL):
+# unoptimized, the numeric suites (sampler, soft GPU, goldens) take about
+# 120 s per feature set; at opt-level 1 about 15 s, for about 10 s more
+# compile on a cold target dir. debug-assertions and overflow-checks stay on
+# (the test profile inherits them from dev; opt-level does not change them).
+RUNTIME_TEST_TARGET_DIR := $(abspath $(BUILD_DIR)/runtime-host-test)
+RUNTIME_TEST_CARGO := CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --target x86_64-unknown-linux-gnu --target-dir $(RUNTIME_TEST_TARGET_DIR)
+
 .PHONY: runtime-test
 runtime-test:
 	@echo "Running runtime cargo test (--features slm, --test-threads=1)..."
-	cd runtime && cargo test --target x86_64-unknown-linux-gnu --features slm -- --test-threads=1
+	cd runtime && $(RUNTIME_TEST_CARGO) --features slm -- --test-threads=1
 	@echo "Running runtime cargo test (--features slm,ai_eviction_models, --test-threads=1)..."
-	cd runtime && cargo test --target x86_64-unknown-linux-gnu --features slm,ai_eviction_models -- --test-threads=1
+	cd runtime && $(RUNTIME_TEST_CARGO) --features slm,ai_eviction_models -- --test-threads=1
+
+# `make test` runs `make runtime-test` (#1365 L5), so a failing runtime
+# #[test] fails `make test`. Only the ARM64 `make test` runs it by
+# default: the host tests build for x86_64-unknown-linux-gnu with fixed
+# features, whatever PLATFORM and the kernel options are, so
+# `make test PLATFORM=X86_64` would run the identical binaries a second
+# time. RUNTIME_TEST=OFF skips them (CI's second qemu-test job, which
+# differs only in a kernel option); RUNTIME_TEST=ON forces them on X86_64.
+RUNTIME_TEST ?= $(if $(filter X86_64,$(PLATFORM)),OFF,ON)
+ifeq ($(filter ON OFF,$(RUNTIME_TEST)),)
+    $(error RUNTIME_TEST must be ON or OFF (got '$(RUNTIME_TEST)'))
+endif
+ifeq ($(RUNTIME_TEST),ON)
+test: runtime-test
+endif
+
+# Dry-run checks of the wiring above: which `make test` runs include
+# runtime-test, and that every host `cargo test` uses the separate
+# target dir (scripts/tests/test-runtime-test-wiring.sh).
+.PHONY: check-runtime-test-wiring
+check-runtime-test-wiring:
+	@out="$$(bash scripts/tests/test-runtime-test-wiring.sh 2>&1)" \
+	    || { echo "$$out"; echo "check-runtime-test-wiring: FAIL"; exit 1; }; \
+	    echo "check-runtime-test-wiring: PASS ($$(echo "$$out" | grep -c '^\[PASS\]') checks)"
+
+test: check-runtime-test-wiring
 
 .PHONY: rustdoc
 rustdoc:

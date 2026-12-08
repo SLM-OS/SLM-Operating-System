@@ -1,0 +1,2 @@
+ (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status<|im_end|>
+<|im_start|>assistant

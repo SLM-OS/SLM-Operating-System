@@ -1,0 +1,23 @@
+===== 2026-12-07T10:39:42Z cmd: iperf3 -s
+iperf3 -s
+iperf3: listening on port 5201
+slmos> 
+===== end (50 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:42Z cmd: iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+===== end (101 B, 0.0 s, prompt)
+===== 2026-12-07T10:49:23Z cmd: iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=24 failed=0 denied=0
+  last: 926563616 bytes in 20000105 us (370.6 Mbit/s) retransmits=0 udp_lost=0/0 cpu=79.308%
+slmos> 
+===== end (196 B, 0.0 s, prompt)
+===== 2026-12-07T10:49:23Z cmd: iperf3d stop
+iperf3d stop
+iperf3d: stopped
+slmos> 
+===== end (39 B, 0.0 s, prompt)

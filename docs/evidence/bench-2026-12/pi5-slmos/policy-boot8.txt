@@ -1,0 +1,822 @@
+===== 2026-12-07T08:33:08Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261207072943, sha 602a5e55-dirty)
+staged image:   none
+active kernel:  kernel_2712.img (8431600 bytes)
+slmos> 
+===== end (166 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:08Z cmd: cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x9dee40 val[0]=0x6f7
+    0      1783  11667706  11789750        43690
+    1      1791      3584       4        45482
+    2      1791      3582       0        45482
+    3      1791      3582       0        45482
+  timer_handler_count: 5559
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  11544977         0         0  34633321         0
+    1      3583         1         0      7591         0
+    2      3582         0         1      8503         0
+    3      3582         0         0      8885         0
+  CPU 0 TTBR0: 0x9af000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> 
+===== end (2058 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:08Z cmd: sched stats
+sched stats
+Scheduler Statistics:
+  Policy:           heuristic
+  Tasks:            1202
+  Ready:            2
+  Context switches: 205603
+  Timer ticks:      6406
+
+Per-CPU Utilization:
+  CPU 0: 18% (329 / 1789 ticks)
+  CPU 1: 0% (0 / 1797 ticks)
+  CPU 2: 0% (0 / 1797 ticks)
+  CPU 3: 0% (0 / 1797 ticks)
+
+GPU dispatch (ai_mlp):
+  Attempts:     0, ok 0, fallback 0 (rate-limited 0)
+  Toggle:       sched=off
+slmos> 
+===== end (431 B, 0.0 s, prompt)
+===== 2026-12-07T08:33:08Z cmd: eviction policy
+eviction policy
+Weight pool policy:    LRU
+Workspace pool policy: LRU
+
+Available eviction policies:
+  lru
+  lfu
+  arc
+  slm
+  xgboost
+  mlp
+  cacheus
+  first_candidate
+
+Usage:
+  eviction policy <name>           — set both pools
+  eviction policy weight <name>    — set weight pool only
+  eviction policy workspace <name> — set workspace pool only
+slmos> 
+===== end (378 B, 0.0 s, prompt)
+===== 2026-12-07T08:33:08Z cmd: eviction model status
+eviction model status
+Eviction runtime blobs:
+  xgboost: empty
+    staged   (none)
+    active   (none)
+    rollback (none)
+  mlp: empty
+    staged   (none)
+    active   (none)
+    rollback (none)
+  cacheus_config: empty
+    staged   (none)
+    active   (none)
+    rollback (none)
+slmos> 
+===== end (301 B, 0.0 s, prompt)
+===== 2026-12-07T08:33:08Z cmd: bench sched-policy
+bench sched-policy
+
+Scheduler Policy Inference Benchmark
+====================================
+  Input dim: 108, Output dim: 24 (AI_SCHED_N_ACTIONS)
+  1000 iterations per backend
+  cpu-mlp     1000/1000 ok   39369 ns/decision   25400 decisions/sec
+  ai_xgb      (no cascade active — `slm.sched_model_stage('xgboost', path)` first)
+  hailo-8     (no model loaded — `hailo load <hef>` first)
+
+slmos> 
+===== end (411 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:08Z cmd: bench sched-policy
+bench sched-policy
+
+Scheduler Policy Inference Benchmark
+====================================
+  Input dim: 108, Output dim: 24 (AI_SCHED_N_ACTIONS)
+  1000 iterations per backend
+  cpu-mlp     1000/1000 ok   39255 ns/decision   25474 decisions/sec
+  ai_xgb      (no cascade active — `slm.sched_model_stage('xgboost', path)` first)
+  hailo-8     (no model loaded — `hailo load <hef>` first)
+
+slmos> 
+===== end (411 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:08Z cmd: bench sched-policy
+bench sched-policy
+
+Scheduler Policy Inference Benchmark
+====================================
+  Input dim: 108, Output dim: 24 (AI_SCHED_N_ACTIONS)
+  1000 iterations per backend
+  cpu-mlp     1000/1000 ok   39276 ns/decision   25460 decisions/sec
+  ai_xgb      (no cascade active — `slm.sched_model_stage('xgboost', path)` first)
+  hailo-8     (no model loaded — `hailo load <hef>` first)
+
+slmos> 
+===== end (411 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:08Z cmd: bench sched-policy
+bench sched-policy
+
+Scheduler Policy Inference Benchmark
+====================================
+  Input dim: 108, Output dim: 24 (AI_SCHED_N_ACTIONS)
+  1000 iterations per backend
+  cpu-mlp     1000/1000 ok   39254 ns/decision   25475 decisions/sec
+  ai_xgb      (no cascade active — `slm.sched_model_stage('xgboost', path)` first)
+  hailo-8     (no model loaded — `hailo load <hef>` first)
+
+slmos> 
+===== end (411 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:09Z cmd: bench sched-policy
+bench sched-policy
+
+Scheduler Policy Inference Benchmark
+====================================
+  Input dim: 108, Output dim: 24 (AI_SCHED_N_ACTIONS)
+  1000 iterations per backend
+  cpu-mlp     1000/1000 ok   39257 ns/decision   25473 decisions/sec
+  ai_xgb      (no cascade active — `slm.sched_model_stage('xgboost', path)` first)
+  hailo-8     (no model loaded — `hailo load <hef>` first)
+
+slmos> 
+===== end (411 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:09Z cmd: bench sched-policy
+bench sched-policy
+
+Scheduler Policy Inference Benchmark
+====================================
+  Input dim: 108, Output dim: 24 (AI_SCHED_N_ACTIONS)
+  1000 iterations per backend
+  cpu-mlp     1000/1000 ok   39252 ns/decision   25476 decisions/sec
+  ai_xgb      (no cascade active — `slm.sched_model_stage('xgboost', path)` first)
+  hailo-8     (no model loaded — `hailo load <hef>` first)
+
+slmos> 
+===== end (411 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:09Z cmd: bench sched-policy --workload mixed --all
+bench sched-policy --workload mixed --all
+
+
+Workload: mixed  (24 tasks, 3-template mix, 300 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       16 |   31.2%   |   2492 |   7687 |   7687 |   0.333 | 2238.442
+ai_mlp        |  24/24  |       16 |   43.7%   |   2054 |   8943 |   8943 |   0.875 | 1697.648
+ai_ppo        |  24/24  |       16 |    6.2%   |   1117 |   3580 |   3580 |   0.500 | 2373.804
+ai_xgb        |  24/24  |       16 |   93.7%   |   5997 |  10180 |  10180 |   0.333 | 1489.867
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (844 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:09Z cmd: bench sched-policy --workload deadline-heavy --all
+bench sched-policy --workload deadline-heavy --all
+
+
+Workload: deadline-heavy  (24 tasks, 3-template mix, 200 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |    0.0%   |    668 |   1056 |   1056 |   0.083 | 4415.056
+ai_mlp        |  24/24  |       24 |  100.0%   |   3800 |   6073 |   6073 |   0.333 | 2209.451
+ai_ppo        |  24/24  |       24 |  100.0%   |   4817 |   7219 |   7219 |   0.000 | 2554.449
+ai_xgb        |  24/24  |       24 |   91.6%   |   2602 |   3510 |   3510 |   0.250 | 3505.061
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (862 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:09Z cmd: bench sched-policy --workload latency-sensitive --all
+bench sched-policy --workload latency-sensitive --all
+
+
+Workload: latency-sensitive  (24 tasks, 2-template mix, 150 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |  100.0%   |   4740 |   5852 |   5852 |   0.000 | 3294.030
+ai_mlp        |  24/24  |       24 |   70.8%   |   1741 |   9126 |   9126 |   0.333 | 1275.588
+ai_ppo        |  24/24  |       24 |  100.0%   |   2745 |   4315 |   4315 |   0.000 | 4252.205
+ai_xgb        |  24/24  |       24 |  100.0%   |   4372 |   5488 |   5488 |   0.000 | 3481.100
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (868 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:09Z cmd: bench sched-policy --workload cpu-bound --all
+bench sched-policy --workload cpu-bound --all
+
+
+Workload: cpu-bound  (16 tasks, 2-template mix, 0 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  16/16  |        0 |    0.0%   |  14561 |  22558 |  22558 |   0.500 | 702.704
+ai_mlp        |  16/16  |        0 |    0.0%   |  13829 |  19528 |  19528 |   0.250 | 806.072
+ai_ppo        |  16/16  |        0 |    0.0%   |  15203 |  25082 |  25082 |   0.250 | 628.912
+ai_xgb        |  16/16  |        0 |    0.0%   |   6633 |  14627 |  14627 |   0.500 | 1088.211
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (847 B, 0.2 s, prompt)
+===== 2026-12-07T08:33:09Z cmd: bench sched-policy --workload mixed --all
+bench sched-policy --workload mixed --all
+
+
+Workload: mixed  (24 tasks, 3-template mix, 300 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       16 |   12.5%   |   1518 |   6834 |   6834 |   0.625 | 2415.062
+ai_mlp        |  24/24  |       16 |    0.0%   |    920 |   2725 |   2725 |   0.083 | 2284.509
+ai_ppo        |  24/24  |       16 |   56.2%   |   4088 |   6851 |   6851 |   0.333 | 1436.181
+ai_xgb        |  24/24  |       16 |   50.0%   |   3859 |   7369 |   7369 |   0.333 | 1422.445
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (844 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:09Z cmd: bench sched-policy --workload deadline-heavy --all
+bench sched-policy --workload deadline-heavy --all
+
+
+Workload: deadline-heavy  (24 tasks, 3-template mix, 200 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |  100.0%   |   7044 |   7862 |   7862 |   0.125 | 2135.720
+ai_mlp        |  24/24  |       24 |  100.0%   |   4962 |   8309 |   8309 |   0.000 | 2447.966
+ai_ppo        |  24/24  |       24 |   25.0%   |    796 |   5009 |   5009 |   0.875 | 2791.172
+ai_xgb        |  24/24  |       24 |  100.0%   |   8788 |   9612 |   9612 |   0.125 | 1868.094
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (862 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:09Z cmd: bench sched-policy --workload latency-sensitive --all
+bench sched-policy --workload latency-sensitive --all
+
+
+Workload: latency-sensitive  (24 tasks, 2-template mix, 150 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |   20.8%   |    345 |   1454 |   1454 |   0.750 | 5873.528
+ai_mlp        |  24/24  |       24 |  100.0%   |   5389 |   7054 |   7054 |   0.333 | 2305.208
+ai_ppo        |  24/24  |       24 |  100.0%   |   6787 |   8429 |   8429 |   0.000 | 2437.372
+ai_xgb        |  24/24  |       24 |  100.0%   |   4282 |   5399 |   5399 |   0.000 | 3585.131
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (868 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:10Z cmd: bench sched-policy --workload cpu-bound --all
+bench sched-policy --workload cpu-bound --all
+
+
+Workload: cpu-bound  (16 tasks, 2-template mix, 0 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  16/16  |        0 |    0.0%   |  14571 |  22579 |  22579 |   0.250 | 702.716
+ai_mlp        |  16/16  |        0 |    0.0%   |  13996 |  19333 |  19333 |   0.250 | 806.049
+ai_ppo        |  16/16  |        0 |    0.0%   |  15218 |  24684 |  24684 |   0.250 | 628.887
+ai_xgb        |  16/16  |        0 |    0.0%   |   6639 |  14673 |  14673 |   0.500 | 1039.453
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (847 B, 0.2 s, prompt)
+===== 2026-12-07T08:33:10Z cmd: bench sched-policy --workload mixed --all
+bench sched-policy --workload mixed --all
+
+
+Workload: mixed  (24 tasks, 3-template mix, 300 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       16 |   81.2%   |   5779 |   9890 |   9890 |   0.333 | 1670.337
+ai_mlp        |  24/24  |       16 |   87.5%   |   5907 |  11724 |  11724 |   0.333 | 1493.068
+ai_ppo        |  24/24  |       16 |   50.0%   |   4320 |   9067 |   9067 |   0.500 | 2001.513
+ai_xgb        |  24/24  |       16 |   93.7%   |   6560 |  10776 |  10776 |   0.333 | 1658.642
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (844 B, 0.2 s, prompt)
+===== 2026-12-07T08:33:10Z cmd: bench sched-policy --workload deadline-heavy --all
+bench sched-policy --workload deadline-heavy --all
+
+
+Workload: deadline-heavy  (24 tasks, 3-template mix, 200 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |  100.0%   |   7932 |   8749 |   8749 |   0.125 | 1993.791
+ai_mlp        |  24/24  |       24 |  100.0%   |   5049 |   7777 |   7777 |   0.000 | 2447.582
+ai_ppo        |  24/24  |       24 |   16.6%   |    786 |   4132 |   4132 |   0.750 | 2927.424
+ai_xgb        |  24/24  |       24 |  100.0%   |   9275 |  10099 |  10099 |   0.125 | 1784.821
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (862 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:10Z cmd: bench sched-policy --workload latency-sensitive --all
+bench sched-policy --workload latency-sensitive --all
+
+
+Workload: latency-sensitive  (24 tasks, 2-template mix, 150 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |   12.5%   |    339 |   2157 |   2157 |   0.875 | 5598.247
+ai_mlp        |  24/24  |       24 |  100.0%   |   5117 |   6753 |   6753 |   0.333 | 2305.184
+ai_ppo        |  24/24  |       24 |  100.0%   |   6176 |   8118 |   8118 |   0.000 | 2540.742
+ai_xgb        |  24/24  |       24 |  100.0%   |   4373 |   5491 |   5491 |   0.000 | 3481.091
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (868 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:10Z cmd: bench sched-policy --workload cpu-bound --all
+bench sched-policy --workload cpu-bound --all
+
+
+Workload: cpu-bound  (16 tasks, 2-template mix, 0 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  16/16  |        0 |    0.0%   |  14575 |  22573 |  22573 |   0.500 | 703.522
+ai_mlp        |  16/16  |        0 |    0.0%   |  13829 |  19403 |  19403 |   0.250 | 807.169
+ai_ppo        |  16/16  |        0 |    0.0%   |  15070 |  24949 |  24949 |   0.250 | 634.538
+ai_xgb        |  16/16  |        0 |    0.0%   |   6726 |  16709 |  16709 |   0.500 | 952.919
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (846 B, 0.2 s, prompt)
+===== 2026-12-07T08:33:10Z cmd: bench sched-policy --workload mixed --all
+bench sched-policy --workload mixed --all
+
+
+Workload: mixed  (24 tasks, 3-template mix, 300 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       16 |   18.7%   |   1904 |   7218 |   7218 |   0.250 | 2415.314
+ai_mlp        |  24/24  |       16 |   18.7%   |   1794 |   8023 |   8023 |   0.125 | 2422.909
+ai_ppo        |  24/24  |       16 |   81.2%   |   6903 |  10442 |  10442 |   0.333 | 1608.191
+ai_xgb        |  24/24  |       16 |   87.5%   |   5998 |   9585 |   9585 |   0.333 | 1260.081
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (844 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:10Z cmd: bench sched-policy --workload deadline-heavy --all
+bench sched-policy --workload deadline-heavy --all
+
+
+Workload: deadline-heavy  (24 tasks, 3-template mix, 200 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |  100.0%   |   8325 |   9142 |   9142 |   0.125 | 1929.659
+ai_mlp        |  24/24  |       24 |  100.0%   |   5043 |   7770 |   7770 |   0.000 | 2447.776
+ai_ppo        |  24/24  |       24 |   12.5%   |    818 |   4123 |   4123 |   0.750 | 3000.653
+ai_xgb        |  24/24  |       24 |  100.0%   |   9465 |  10290 |  10290 |   0.125 | 1758.585
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (862 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:11Z cmd: bench sched-policy --workload latency-sensitive --all
+bench sched-policy --workload latency-sensitive --all
+
+
+Workload: latency-sensitive  (24 tasks, 2-template mix, 150 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |   12.5%   |    326 |   2144 |   2144 |   0.875 | 5598.199
+ai_mlp        |  24/24  |       24 |  100.0%   |   5026 |   6742 |   6742 |   0.333 | 2267.236
+ai_ppo        |  24/24  |       24 |  100.0%   |   6188 |   8060 |   8060 |   0.000 | 2595.550
+ai_xgb        |  24/24  |       24 |  100.0%   |   4383 |   5501 |   5501 |   0.000 | 3481.007
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (868 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:11Z cmd: bench sched-policy --workload cpu-bound --all
+bench sched-policy --workload cpu-bound --all
+
+
+Workload: cpu-bound  (16 tasks, 2-template mix, 0 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  16/16  |        0 |    0.0%   |  14571 |  22579 |  22579 |   0.250 | 703.495
+ai_mlp        |  16/16  |        0 |    0.0%   |  13996 |  19358 |  19358 |   0.250 | 807.140
+ai_ppo        |  16/16  |        0 |    0.0%   |  15068 |  24946 |  24946 |   0.250 | 634.544
+ai_xgb        |  16/16  |        0 |    0.0%   |   6717 |  14724 |  14724 |   0.500 | 1081.828
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (847 B, 0.2 s, prompt)
+===== 2026-12-07T08:33:11Z cmd: bench sched-policy --workload mixed --all
+bench sched-policy --workload mixed --all
+
+
+Workload: mixed  (24 tasks, 3-template mix, 300 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       16 |   12.5%   |   1523 |   6840 |   6840 |   0.625 | 2415.080
+ai_mlp        |  24/24  |       16 |    0.0%   |    925 |   2731 |   2731 |   0.083 | 2284.227
+ai_ppo        |  24/24  |       16 |   56.2%   |   4032 |   6858 |   6858 |   0.333 | 1438.339
+ai_xgb        |  24/24  |       16 |   50.0%   |   3862 |   7399 |   7399 |   0.333 | 1424.714
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (844 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:11Z cmd: bench sched-policy --workload deadline-heavy --all
+bench sched-policy --workload deadline-heavy --all
+
+
+Workload: deadline-heavy  (24 tasks, 3-template mix, 200 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |  100.0%   |   7076 |   7892 |   7892 |   0.125 | 2135.938
+ai_mlp        |  24/24  |       24 |  100.0%   |   4995 |   8343 |   8343 |   0.000 | 2447.726
+ai_ppo        |  24/24  |       24 |   16.6%   |    827 |   4358 |   4358 |   0.750 | 2857.476
+ai_xgb        |  24/24  |       24 |  100.0%   |   9022 |   9845 |   9845 |   0.125 | 1811.857
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (862 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:11Z cmd: bench sched-policy --workload latency-sensitive --all
+bench sched-policy --workload latency-sensitive --all
+
+
+Workload: latency-sensitive  (24 tasks, 2-template mix, 150 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |    8.3%   |    321 |   1583 |   1583 |   0.875 | 5873.715
+ai_mlp        |  24/24  |       24 |  100.0%   |   5173 |   6890 |   6890 |   0.333 | 2267.129
+ai_ppo        |  24/24  |       24 |  100.0%   |   6477 |   8206 |   8206 |   0.000 | 2540.942
+ai_xgb        |  24/24  |       24 |  100.0%   |   4331 |   5449 |   5449 |   0.000 | 3481.344
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (868 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:11Z cmd: bench sched-policy --workload cpu-bound --all
+bench sched-policy --workload cpu-bound --all
+
+
+Workload: cpu-bound  (16 tasks, 2-template mix, 0 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  16/16  |        0 |    0.0%   |  14574 |  22582 |  22582 |   0.250 | 703.529
+ai_mlp        |  16/16  |        0 |    0.0%   |  13829 |  19361 |  19361 |   0.500 | 807.126
+ai_ppo        |  16/16  |        0 |    0.0%   |  15072 |  24951 |  24951 |   0.250 | 634.562
+ai_xgb        |  16/16  |        0 |    0.0%   |   6722 |  14760 |  14760 |   0.500 | 1027.887
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (847 B, 0.2 s, prompt)
+===== 2026-12-07T08:33:11Z cmd: bench sched-policy --workload mixed --all
+bench sched-policy --workload mixed --all
+
+
+Workload: mixed  (24 tasks, 3-template mix, 300 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       16 |   81.2%   |   5690 |   9801 |   9801 |   0.333 | 1650.217
+ai_mlp        |  24/24  |       16 |   75.0%   |   5370 |  11461 |  11461 |   0.333 | 1477.093
+ai_ppo        |  24/24  |       16 |   50.0%   |   3884 |   8633 |   8633 |   0.500 | 2091.027
+ai_xgb        |  24/24  |       16 |   93.7%   |   6037 |  10251 |  10251 |   0.333 | 1477.439
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (844 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:11Z cmd: bench sched-policy --workload deadline-heavy --all
+bench sched-policy --workload deadline-heavy --all
+
+
+Workload: deadline-heavy  (24 tasks, 3-template mix, 200 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |    4.1%   |    735 |   3146 |   3146 |   0.000 | 4414.483
+ai_mlp        |  24/24  |       24 |   95.8%   |   4053 |   5601 |   5601 |   0.333 | 2246.085
+ai_ppo        |  24/24  |       24 |  100.0%   |   4708 |   8019 |   8019 |   0.000 | 2554.288
+ai_xgb        |  24/24  |       24 |   91.6%   |   2852 |   3762 |   3762 |   0.125 | 3406.178
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (862 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:12Z cmd: bench sched-policy --workload latency-sensitive --all
+bench sched-policy --workload latency-sensitive --all
+
+
+Workload: latency-sensitive  (24 tasks, 2-template mix, 150 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |  100.0%   |   4989 |   6103 |   6103 |   0.000 | 3205.905
+ai_mlp        |  24/24  |       24 |   66.6%   |   1669 |   8762 |   8762 |   0.333 | 1269.718
+ai_ppo        |  24/24  |       24 |  100.0%   |   2710 |   4279 |   4279 |   0.000 | 4251.954
+ai_xgb        |  24/24  |       24 |  100.0%   |   4336 |   5454 |   5454 |   0.000 | 3481.026
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (868 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:12Z cmd: bench sched-policy --workload cpu-bound --all
+bench sched-policy --workload cpu-bound --all
+
+
+Workload: cpu-bound  (16 tasks, 2-template mix, 0 us spacing, 4 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  16/16  |        0 |    0.0%   |  14574 |  22573 |  22573 |   0.250 | 703.509
+ai_mlp        |  16/16  |        0 |    0.0%   |  13829 |  19359 |  19359 |   0.500 | 807.127
+ai_ppo        |  16/16  |        0 |    0.0%   |  15068 |  24947 |  24947 |   0.250 | 634.547
+ai_xgb        |  16/16  |        0 |    0.0%   |   6725 |  16708 |  16708 |   0.500 | 952.931
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (846 B, 0.2 s, prompt)
+===== 2026-12-07T08:33:12Z cmd: bench eviction
+bench eviction
+
+Eviction Policy Fault-Rate Comparison (#117)
+=============================================
+Workload: single_inference (8-slot cache, 16-block WS, 10 cycles)
+
+Policy           Faults  Hits   Total   Fault rate
+---------------  ------  -----  ------  ----------
+lru                 164    204     368        44%
+lfu                  97    271     368        26%
+arc                 286     82     368        77%
+slm                 164    204     368        44%
+xgboost             108    260     368        29%
+mlp                 164    204     368        44%
+cacheus             164    204     368        44%
+
+Best: lfu (97 faults)
+
+slmos> 
+===== end (675 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:12Z cmd: eviction stats
+eviction stats
+Eviction:
+  Policy:              LRU
+  Models:              trained (xgb + mlp)
+  Weight pool:         1 / 256 blocks allocated
+  Workspace pool:      1 / 128 blocks allocated
+  Evictions (weight):  0
+  Evictions (ws):      0
+  Evictable candidates (snapshot): 2
+  Decisions:           0
+  Fallbacks:           0
+  Avg select latency:  0 ns
+  GPU dispatch:        attempts 0, ok 0 (scores rejected 0), fallback 0 (rate-limited 0, oversize 0)
+  GPU toggles:         inference=off eviction=off
+slmos> 
+===== end (528 B, 0.0 s, prompt)
+===== 2026-12-07T08:33:12Z cmd: bench eviction-e2e --policy first_candidate
+bench eviction-e2e --policy first_candidate
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  first_candidate   55%   69%   69%   66%   56%   66%    4%   51%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (725 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:12Z cmd: bench eviction-e2e --policy lru
+bench eviction-e2e --policy lru
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  lru               79%   82%   75%   54%   86%   72%  100%   75%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (713 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:12Z cmd: bench eviction-e2e --policy lfu
+bench eviction-e2e --policy lfu
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  lfu               79%   82%   75%   54%   86%   72%  100%   50%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (713 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:12Z cmd: bench eviction-e2e --policy arc
+bench eviction-e2e --policy arc
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  arc               79%   81%   75%   46%   76%   72%    5%   59%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (713 B, 0.1 s, prompt)
+===== 2026-12-07T08:33:12Z cmd: bench eviction-e2e --policy slm
+bench eviction-e2e --policy slm
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  slm               79%   82%   75%   54%   86%   72%  100%   75%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (713 B, 0.2 s, prompt)
+===== 2026-12-07T08:33:13Z cmd: bench eviction-e2e --policy xgboost
+bench eviction-e2e --policy xgboost
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  xgboost           55%   69%   67%   32%   51%   67%    2%   62%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (717 B, 0.5 s, prompt)
+===== 2026-12-07T08:33:13Z cmd: bench eviction-e2e --policy mlp
+bench eviction-e2e --policy mlp
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  mlp               55%   69%   69%   32%   56%   66%    4%   98%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (713 B, 11.6 s, prompt)
+===== 2026-12-07T08:33:25Z cmd: bench eviction-e2e --policy cacheus
+bench eviction-e2e --policy cacheus
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  cacheus           55%   69%   67%   32%   50%   67%    2%   59%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (717 B, 10.5 s, prompt)
+===== 2026-12-07T08:33:35Z cmd: eviction stats
+eviction stats
+Eviction:
+  Policy:              CACHEUS
+  Models:              trained (xgb + mlp)
+  Weight pool:         64 / 64 blocks allocated
+  Workspace pool:      0 / 32 blocks allocated
+  Evictions (weight):  2214
+  Evictions (ws):      0
+  Evictable candidates (snapshot): 64
+  Decisions:           10722
+  Fallbacks:           3135
+  Avg select latency:  967879 ns
+  GPU dispatch:        attempts 0, ok 0 (scores rejected 0), fallback 0 (rate-limited 0, oversize 0)
+  GPU toggles:         inference=off eviction=off
+
+CACHEUS expert weights (2 experts):
+  expert0:   0.83%
+  expert1:  99.17%
+slmos> 
+===== end (626 B, 0.0 s, prompt)

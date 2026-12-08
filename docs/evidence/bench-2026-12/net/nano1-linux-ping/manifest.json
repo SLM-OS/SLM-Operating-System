@@ -1,0 +1,15 @@
+{
+ "board": "jetson-nano-1 (Jetson Orin Nano Engineering Reference Developer Kit Super, 8 GB)",
+ "clocks": "nvpmodel 25W default",
+ "command": "ping -c 100 -i 0.2 192.168.4.100 from test-pc",
+ "date_utc": "2026-12-07T11:35Z",
+ "files": {
+  "ping.txt": {
+   "bytes": 6308,
+   "sha256": "1fe42d21cc118da9004d1aea2ac0b6aff5450610daf77ff53b2b849be8d10bf1"
+  }
+ },
+ "notes": "usb0 RTL8153 behind a USB 2.0 hub, same adapter SLM-OS drives",
+ "os": "JetPack 6.2.1 (L4T R36.4.7, kernel 5.15.148-tegra) on the SD card; llama.cpp 1579b025 (CUDA 12.6); Ollama 0.40.21",
+ "power_mode": "nvpmodel 1 (25W)"
+}

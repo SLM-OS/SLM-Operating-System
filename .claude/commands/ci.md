@@ -33,7 +33,8 @@ The Makefile's `test` target runs QEMU under `systemd-run` with semihosting
 and reports pass/fail via the QEMU exit code only — per-test `[PASS]`/`[FAIL]`
 lines are not printed to stdout. Treat "PASSED - All tests passed (exit code 0)"
 as success. On failure, also grep the build/run output for `PAGE FAULT` and
-`KERNEL PANIC` to characterize the crash.
+`KERNEL PANIC` to characterize the crash. The ARM64 `make test` also runs the
+runtime host tests first (step 6).
 
 ### 4b. Run test suite (x86-64 QEMU)
 ```
@@ -44,20 +45,22 @@ scalar paths where ARM64 takes NEON, and the SLM golden suite below checks both.
 
 ### 5. Run test suite with the AI scheduler (ARM64 QEMU)
 ```
-make test AI_SCHED=ON
+make test AI_SCHED=ON RUNTIME_TEST=OFF
 ```
 `kernel/sched/ai/` and its tests build only with this flag, and it's off by default on
 QEMU, so step 4 doesn't compile them (#1113). Treat the same "PASSED" line as success.
+`RUNTIME_TEST=OFF` skips the runtime host tests, which step 4 already ran: they do
+not depend on kernel options.
 
-### 6. Runtime host unit tests
-```
-make runtime-test
-```
-Runs the Rust runtime's `#[cfg(test)]` modules on the host via
-`cargo test`, once with the default features and once with
-`slm,ai_eviction_models`. Treat two `test result: ok.` lines as success.
-This step catches compile or link rot in test-only code, which
-`make test` never builds: it went unnoticed for months before #1034.
+### 6. Runtime host unit tests (run by step 4)
+No separate command: the ARM64 `make test` of step 4 runs `make runtime-test`
+before the QEMU suite (#1365 L5), and a failure there fails step 4. It runs the
+Rust runtime's `#[cfg(test)]` modules on the host via `cargo test`, once with the
+default features and once with `slm,ai_eviction_models`, in their own target dir
+(`build/runtime-host-test`), built at opt-level 1. Read the two `test result: ok.` lines in step 4's
+output for this row. `make runtime-test` runs them alone.
+These tests catch compile or link rot in test-only code, which the test kernel
+never builds: it went unnoticed for months before #1034.
 A link error naming a kernel symbol means `test_ffi_stubs` in
 `runtime/src/lib.rs` needs a stub for it.
 

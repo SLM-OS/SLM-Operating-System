@@ -1,0 +1,4 @@
+2026-12-07T11:35:20Z BootCurrent: 0001 Startup finished in 8.885s (kernel) + 12.219s (userspace) = 21.104s 
+2026-12-07T11:35:20Z BootCurrent: 0001 Startup finished in 8.352s (kernel) + 12.044s (userspace) = 20.396s 
+2026-12-07T11:35:21Z BootCurrent: 0001 Startup finished in 6.867s (kernel) + 13.413s (userspace) = 20.281s 
+2026-12-07T11:35:20Z BootCurrent: 0001 Startup finished in 8.175s (kernel) + 11.867s (userspace) = 20.043s 
