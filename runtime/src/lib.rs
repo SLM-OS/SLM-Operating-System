@@ -9995,8 +9995,9 @@ pub extern "C" fn rust_gpu_compute_test() -> i32 {
     // Test 1: GPU capabilities detect returns valid struct
     {
         let caps = inference::gpu::GpuCapabilities::detect();
-        // On QEMU: NotAvailable. On Jetson: DetectedNoCompute.
-        // Both are valid states.
+        // On QEMU and x86-64 (stub GPU driver): NotAvailable. A Jetson with
+        // the GA10B probed reports ComputeReady, which this check does not
+        // accept yet (#1270).
         let passed = caps.status == inference::gpu::GpuStatus::NotAvailable ||
                      caps.status == inference::gpu::GpuStatus::DetectedNoCompute;
         print_test_result(b"gpu: capabilities detect valid\0", passed);

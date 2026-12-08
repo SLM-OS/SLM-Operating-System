@@ -9,7 +9,9 @@
  *
  * Implementations:
  * - gpu_stub.c   : No-op driver for QEMU (no GPU hardware)
- * - gpu_tegra.c  : Jetson Orin Nano driver (future)
+ * - gpu_nvidia.c : NVIDIA GA10B probe driver (Jetson builds only);
+ *                  Jetson compute work goes through kernel/gpu/nvidia/
+ *                  (GA10B cold bring-up and channel), not this interface
  */
 
 #ifndef GPU_H

@@ -5,12 +5,13 @@
  * and point CMake at the resulting directory with -DGA10B_FIRMWARE_DIR=...
  *
  * Unlike the discrete-Ampere nvidia_gsp_firmware.S (4 blobs), GA10B
- * needs ~14 files covering ACR, FECS, GPCCS, PMU, NET images, and the
- * safety scheduler. Each gets its own start/end symbol pair.
+ * needs 17 files covering ACR, FECS, GPCCS, PMU, NET images, and the
+ * safety scheduler (the list scripts/tools/fetch-ga10b-firmware.sh
+ * fetches). Each gets its own start/end symbol pair.
  *
- * Only the blobs actually consumed by the bringup code are pulled in.
- * The NET images + safety scheduler are embedded for completeness
- * but the minimum bringup path only needs ACR + FECS + GPCCS + PMU.
+ * All 17 are embedded. The bring-up reads ACR, FECS, GPCCS, PMU and the
+ * NETC netlist; NETA, NETB, NETD and the safety scheduler are embedded
+ * for completeness and have no consumer.
  *
  * Per-blob absolute paths must be passed in via CMake:
  *   GA10B_FW_ACR_TEXT_PATH

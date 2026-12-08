@@ -236,7 +236,7 @@ ends), so the GPU program also puts a barrier between dependent launches
 the drain for the v7 dispatcher and for every drain in the GPU program
 (`test_v7_trailing_semaphore_is_drained` and the `test_prog_drain_*` tests in
 `host-tools/gsp-harness/test_ga10b_bringup.c`, run by
-`make test-ga10b-bringup`, #1371).
+`make test-ga10b-bringup`, #1371). `make test` and CI run them.
 
 **Concurrency.** Every dispatch, of every consumer, takes one IRQ-saving lock,
 `g_gpu_dispatch_lock`, because there is one channel. The GPU program holds it
