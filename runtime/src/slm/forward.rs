@@ -749,7 +749,7 @@ pub fn forward_one(
         // -- attention RMSNorm ---------------------------------------
         let attn_norm_bytes = layer_tensor_bytes(slm, &mut scratch.name_buf, layer, "attn_norm.weight")?;
         f32_bytes_into_fp16_slice(attn_norm_bytes, &mut scratch.norm_fp16)?;
-        rmsnorm_hybrid(gpu, &scratch.x_fp16, &scratch.norm_fp16, 1e-6, &mut scratch.x_norm)?;
+        rmsnorm_hybrid(gpu, &scratch.x_fp16, &scratch.norm_fp16, arch.rms_norm_eps, &mut scratch.x_norm)?;
         lap.lap(OpClass::RmsNorm);
         cap16!(scratch.capture, layer, pos, 0, &scratch.x_norm);
 
@@ -913,7 +913,7 @@ pub fn forward_one(
 
         let ffn_norm_bytes = layer_tensor_bytes(slm, &mut scratch.name_buf, layer, "ffn_norm.weight")?;
         f32_bytes_into_fp16_slice(ffn_norm_bytes, &mut scratch.norm_fp16)?;
-        rmsnorm_hybrid(gpu, &scratch.x_fp16, &scratch.norm_fp16, 1e-6, &mut scratch.x_norm)?;
+        rmsnorm_hybrid(gpu, &scratch.x_fp16, &scratch.norm_fp16, arch.rms_norm_eps, &mut scratch.x_norm)?;
         lap.lap(OpClass::RmsNorm);
         cap16!(scratch.capture, layer, pos, 9, &scratch.x_norm);
 
@@ -964,7 +964,7 @@ pub fn forward_one(
 
     let out_norm_bytes = slm.tensor_bytes("output_norm.weight")?;
     f32_bytes_into_fp16_slice(out_norm_bytes, &mut scratch.norm_fp16)?;
-    rmsnorm_hybrid(gpu, &scratch.x_fp16, &scratch.norm_fp16, 1e-6, &mut scratch.x_norm)?;
+    rmsnorm_hybrid(gpu, &scratch.x_fp16, &scratch.norm_fp16, arch.rms_norm_eps, &mut scratch.x_norm)?;
     lap.lap(OpClass::RmsNorm);
 
     // Some Qwen2 builds tie `output.weight` to `token_embd.weight`. If
@@ -1340,6 +1340,8 @@ mod tests {
             feed_forward_length: 256,
             context_length: 16,
             rope_freq_base: 1_000_000.0,
+            rms_norm_eps: 1e-6,
+            rms_norm_eps_from_file: true,
         }
     }
 

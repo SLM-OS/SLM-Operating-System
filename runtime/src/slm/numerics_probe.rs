@@ -122,6 +122,8 @@ pub fn vec_dot_q6_k_q8_k(w: &[u8], a: &[u8]) -> f32 {
 
 pub struct Probe {
     pub flags: Rounding,
+    /// The model's RMSNorm epsilon (#1468).
+    eps: f32,
     q8: Vec<u8>,
     dq: Vec<f32>,
     x: Vec<f32>,
@@ -191,6 +193,7 @@ impl Probe {
         let table = slm.rope_table(max_pos).expect("rope_freqs checked at load");
         Self {
             flags,
+            eps: a.rms_norm_eps,
             q8: vec![0; q8_k_byte_size(hidden.max(ff)).unwrap()],
             dq: vec![0.0; hidden.max(ff)],
             x: vec![0.0; hidden],
@@ -270,7 +273,7 @@ impl Probe {
             }
             (s / n as f64) as f32
         };
-        let inv = 1.0 / sqrtf(mean + 1e-6);
+        let inv = 1.0 / sqrtf(mean + self.eps);
         for i in 0..n {
             self.xn[i] = self.x[i] * inv * self.gamma[i];
         }

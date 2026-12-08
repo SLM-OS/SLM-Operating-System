@@ -129,6 +129,18 @@ is `docs/evidence/1431/`. The soft backend and `slm gpu opcheck` share
 Llama-shaped program fixture now does (`docs/deploy/jetson-uefi-direct.md`,
 fixture check).
 
+### RMSNorm epsilon (#1468)
+
+Every RMSNorm op's `scal[0]` is the model's epsilon, `ModelDesc::rms_eps`,
+from `ArchInfo::rms_norm_eps`: the GGUF's
+`<arch>.attention.layer_norm_rms_epsilon` (Llama-3.2 1e-5, Qwen2.5 1e-6), or
+1e-6 when the key is missing. The CPU path's three norms use the same value.
+Before #1468 both hard-coded 1e-6, which matched Qwen2.5 and not Llama; both
+paths shared the error, so `slm outcheck` could not see it. The Llama-shaped
+fixture now sets 1e-5 with a small embedding and fails with the old constant
+(`llama_fixture_catches_hard_coded_eps`). `slm gpu opcheck` uses the model's
+value; the RMSNorm chain bench keeps 1e-6.
+
 ### GQA on tensor cores (#1167)
 
 `scripts/cuda/slm/slm_gqa_hmma.cu` computes Q.K^T and P.V with

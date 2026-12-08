@@ -325,6 +325,8 @@ impl Session {
             feed_forward_length: info.feed_forward_length,
             context_length: info.context_length,
             rope_freq_base: info.rope_freq_base,
+            rms_norm_eps: info.rms_norm_eps,
+            rms_norm_eps_from_file: info.rms_norm_eps_from_file != 0,
         };
 
         Some(Self {

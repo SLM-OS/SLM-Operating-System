@@ -44,9 +44,11 @@ Llama-3.2-1B differs from Qwen2.5 in head dim (64), head counts (32 query /
 frequency scaling and no attention biases. The GPU program's fault was the
 RoPE pairing alone (`llama` pairs `(2i, 2i+1)`, qwen2 `(i, i+hd/2)`), #1431;
 `docs/design/slm-gpu-program.md`, "RoPE pairing and frequency factors". Both
-paths apply `rope_freqs` since then. Both still use RMSNorm epsilon 1e-6
-where Llama GGUFs specify 1e-5
-([#1468](https://github.com/SLM-OS/SLM-Operating-System/issues/1468)).
+paths apply `rope_freqs` since then. Both read the RMSNorm epsilon from the
+GGUF's `<arch>.attention.layer_norm_rms_epsilon` since
+[#1468](https://github.com/SLM-OS/SLM-Operating-System/issues/1468) (Llama-3.2
+1e-5, Qwen2.5 1e-6; 1e-6 if the key is missing), and every load prints the
+value used: `[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)`.
 
 ---
 

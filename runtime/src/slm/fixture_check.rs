@@ -60,10 +60,25 @@
 //! ([`LLAMA_FIXTURE_CPU_TOKENS`]). Before the #1431 fix the GPU program
 //! rotated every head half-split whatever the architecture; on this fixture
 //! that moves the first-step logits far outside the tolerance
-//! (`llama_fixture_catches_half_split_rope`). `LLAMA_PROGRAM_FIXTURE_SEED`
-//! (0x143c) was picked by `llama_fixture_seed_survey` the same way: of the
-//! 16 seeds from 0x1431, the widest CPU top-2 gap with picks that are not
-//! one repeated token (min gap 3.689, 3 distinct tokens in 8 picks).
+//! (`llama_fixture_catches_half_split_rope`).
+//!
+//! The Llama fixture also sets Llama's RMSNorm epsilon, 1e-5 (#1468), and
+//! its embedding is small (mean square about 2.5e-5), so the epsilon moves
+//! layer 0's attention norm. The CPU path and the program read the epsilon
+//! from the file; with them back on the old hard-coded 1e-6 the program's
+//! first-step logits are 3.25 from the naive reference and the CPU path is
+//! 3.54 from it, failing both bounds (`llama_fixture_catches_hard_coded_eps`).
+//!
+//! `LLAMA_PROGRAM_FIXTURE_SEED` (0x143a) was picked by
+//! `llama_fixture_seed_survey` over the 16 seeds from 0x1431: the widest CPU
+//! top-2 gap with picks that are not one repeated token, among the seeds
+//! whose soft program also passes `slm outcheck` identical
+//! (`outcheck_llama_fixture_passes_and_catches_half_split` runs the same
+//! fixture on a longer prompt). Min gap 1.271, 8 distinct tokens in 8
+//! picks. The widest overall, 0x1433 (1.434), fails that outcheck at a CPU
+//! margin of 0.34: the CPU path's Q8_K activation rounding, which the
+//! fixture bounds at 1.5, flips a pick there. Before #1468 the seed was
+//! 0x143c, chosen for the larger embedding.
 
 use alloc::format;
 use alloc::string::String;
@@ -94,7 +109,7 @@ pub const FIXTURE_MIN_GAP: f32 = 2.0 * FIXTURE_LOGIT_TOLERANCE;
 pub const FIXTURE_CPU_TOKENS: [u32; FIXTURE_STEPS] = [80, 80, 214, 67, 37, 0, 86, 224];
 /// The same for [`Fixture::Llama`] (`LLAMA_PROGRAM_FIXTURE_SEED`), generated
 /// by `llama_fixture_cpu_reference_is_pinned`.
-pub const LLAMA_FIXTURE_CPU_TOKENS: [u32; FIXTURE_STEPS] = [33, 33, 33, 250, 250, 250, 250, 109];
+pub const LLAMA_FIXTURE_CPU_TOKENS: [u32; FIXTURE_STEPS] = [113, 75, 181, 120, 27, 167, 119, 238];
 
 /// Which program fixture `model` is: chooses the pinned CPU tokens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -662,6 +677,39 @@ mod tests {
         assert_ne!(r.failures & FIXTURE_FAIL_PROG_LOGITS, 0, "failures 0x{:x}", r.failures);
         // The CPU and naive arms are unaffected.
         assert_eq!(r.failures & (FIXTURE_FAIL_CPU_REFERENCE | FIXTURE_FAIL_NAIVE_VS_CPU | FIXTURE_FAIL_DEGENERATE), 0);
+        reset_for_tests();
+    }
+
+    /// The fixture catches #1468: with the CPU path and the program back on
+    /// the hard-coded 1e-6 (`TEST_IGNORE_FILE_RMS_EPS`, the behaviour before
+    /// the fix) and the naive reference reading the fixture's 1e-5, the
+    /// program's first-step logits leave the 0.1 tolerance and the CPU path
+    /// leaves the naive reference's Q8_K bound. With the file's value both
+    /// pass (`llama_fixture_check_passes_on_the_soft_program`).
+    #[test]
+    fn llama_fixture_catches_hard_coded_eps() {
+        use core::sync::atomic::Ordering;
+        soft::reset_knobs();
+        let bytes = llama_bytes();
+        // The naive reference reads Llama's value from the fixture.
+        assert_eq!(crate::slm::naive_ref::Model::parse(&bytes).unwrap().shape.eps, 1e-5);
+        crate::slm::gguf::TEST_IGNORE_FILE_RMS_EPS.store(true, Ordering::Relaxed);
+        let model = load(&bytes);
+        let eps = registry::with_loaded_slm(model as usize, |slm| slm.arch().rms_norm_eps).unwrap();
+        let mut r = FixtureCheckReport::default();
+        let rc = fixture_check_run(model, Fixture::Llama, &mut r);
+        crate::slm::gguf::TEST_IGNORE_FILE_RMS_EPS.store(false, Ordering::Relaxed);
+        rc.unwrap();
+        std::println!(
+            "llama, eps hard-coded 1e-6: program vs naive {} micro, naive vs cpu {} micro, failures 0x{:x}",
+            r.program_max_abs_micro, r.naive_cpu_max_abs_micro, r.failures
+        );
+        assert_eq!(eps, 1e-6);
+        assert_eq!(r.program_rc, FIXTURE_PROG_RAN);
+        assert_ne!(r.failures & FIXTURE_FAIL_PROG_LOGITS, 0, "failures 0x{:x}", r.failures);
+        assert_ne!(r.failures & FIXTURE_FAIL_NAIVE_VS_CPU, 0, "failures 0x{:x}", r.failures);
+        // Far outside, not at the edge.
+        assert!(r.program_max_abs_micro > 10 * (FIXTURE_LOGIT_TOLERANCE * 1e6) as i32);
         reset_for_tests();
     }
 

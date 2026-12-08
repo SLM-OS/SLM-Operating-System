@@ -33,4 +33,8 @@ void slm_stats_print_dram_bw(const SlmTelemetryC *t, uint64_t emc_hz);
  * decode. `tokens` and `bytes` are what the prompt printed. */
 void slm_prompt_print_summary(const SlmStatsC *st, uint64_t tokens, uint64_t bytes);
 
+/* The `[slm] rms_norm_eps=<v> (from <arch>.attention.layer_norm_rms_epsilon |
+ * default: ...)` line every load path prints after its banner (#1468). */
+void slm_print_norm_eps(const SlmModelInfoC *mi);
+
 #endif /* SLM_SHELL_H */

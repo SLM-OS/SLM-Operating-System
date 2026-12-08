@@ -126,6 +126,35 @@ static void print_f32_3(float f)
 }
 
 /*
+ * Print a positive finite float as d.dde[+-]XX (1e-05 prints 1.00e-05).
+ * Anything else falls back to print_f32_3.
+ */
+static void print_f32_sci(float f)
+{
+    if (!(f > 0.0f) || f > 3.0e38f) {
+        print_f32_3(f);
+        return;
+    }
+    int e = 0;
+    while (f >= 10.0f && e < 40) {
+        f /= 10.0f;
+        e++;
+    }
+    while (f < 1.0f && e > -45) {
+        f *= 10.0f;
+        e--;
+    }
+    uint32_t scaled = (uint32_t)(f * 100.0f + 0.5f);
+    if (scaled >= 1000u) { /* 9.995 and up rounds to 10.00 */
+        scaled /= 10u;
+        e++;
+    }
+    int ae = e < 0 ? -e : e;
+    shell_printf("%lu.%02lue%c%02d", (unsigned long)(scaled / 100u),
+                 (unsigned long)(scaled % 100u), e < 0 ? '-' : '+', ae);
+}
+
+/*
  * Render an SLM_ARCH-name buffer (null-padded ASCII, fixed length).
  * Returns the number of bytes written (excluding terminator).
  */
@@ -308,6 +337,7 @@ static int slm_load(int argc, char *argv[])
                  (unsigned long)mi.vocab_size,
                  (unsigned long)mi.context_length,
                  (unsigned long)(mi.source_bytes / (1024u * 1024u)));
+    slm_print_norm_eps(&mi);
     return 0;
 }
 
@@ -400,6 +430,25 @@ static bool slm_xload_drain_session(uint8_t *buf, uint32_t total)
     return true;
 }
 
+/*
+ * The `[slm] rms_norm_eps=...` line printed after every load banner (#1468):
+ * the RMSNorm epsilon the model will run with on the CPU path and in the
+ * GPU program, and where it came from. In this file because it formats a
+ * float (boot_models.c is built without FP registers).
+ */
+void slm_print_norm_eps(const SlmModelInfoC *mi)
+{
+    shell_puts("[slm] rms_norm_eps=");
+    print_f32_sci(mi->rms_norm_eps);
+    if (mi->rms_norm_eps_from_file != 0u) {
+        shell_puts(" (from ");
+        fixed_name_print(mi->architecture, sizeof(mi->architecture));
+        shell_puts(".attention.layer_norm_rms_epsilon)\r\n");
+    } else {
+        shell_puts(" (default: the GGUF has no layer_norm_rms_epsilon key)\r\n");
+    }
+}
+
 /* Print the post-load info banner that mirrors `slm load`'s success
  * output. Pulled into its own helper so the main `slm xload` body
  * stays inside the 80-line guideline. */
@@ -422,6 +471,7 @@ static void slm_xload_print_loaded(int idx)
                  (unsigned long)mi.vocab_size,
                  (unsigned long)mi.context_length,
                  (unsigned long)(mi.source_bytes / (1024u * 1024u)));
+    slm_print_norm_eps(&mi);
 }
 
 /*
@@ -598,6 +648,9 @@ static int slm_info(int argc, char *argv[])
     shell_puts("rope_freq    : ");
     print_f32_3(mi.rope_freq_base);
     shell_puts("\r\n");
+    shell_puts("rms_norm_eps : ");
+    print_f32_sci(mi.rms_norm_eps);
+    shell_puts(mi.rms_norm_eps_from_file != 0u ? " (file)\r\n" : " (default)\r\n");
     return 0;
 }
 

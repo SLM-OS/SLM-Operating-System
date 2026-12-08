@@ -781,6 +781,34 @@ static void test_slm_prompt_summary_total_includes_ttft(void)
     slm_prompt_teardown();
 }
 
+/* ---- RMSNorm epsilon at load (#1468) ---- */
+
+/* The load banner's epsilon line: Llama's 1e-5 read from the Llama fixture's
+ * key, and the default for the cli fixture, which has no key. Both load paths
+ * (`slm load`/`xload` here, boot_models.c) print it through this helper. */
+static void test_slm_load_prints_rms_norm_eps(void)
+{
+    SLM_LLAMA_PROGRAM_SETUP();
+    SlmModelInfoC mi;
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_get_info(0, &mi));
+    TEST_ASSERT_EQUAL_UINT32(1u, mi.rms_norm_eps_from_file);
+    uint32_t eps_bits;
+    memcpy(&eps_bits, &mi.rms_norm_eps, sizeof(eps_bits));
+    TEST_ASSERT_EQUAL_HEX32(0x3727c5acu, eps_bits); /* 1e-5f */
+    slm_print_norm_eps(&mi);
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf,
+        "[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)\r\n"));
+    slm_prompt_teardown();
+
+    SLM_PROMPT_SETUP();
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_get_info(0, &mi));
+    TEST_ASSERT_EQUAL_UINT32(0u, mi.rms_norm_eps_from_file);
+    slm_print_norm_eps(&mi);
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf,
+        "[slm] rms_norm_eps=1.00e-06 (default: the GGUF has no layer_norm_rms_epsilon key)\r\n"));
+    slm_prompt_teardown();
+}
+
 /* ---- EOS ---- */
 
 /* Id 2 was the hard-coded EOS: it must generate on here, and the id the GGUF
@@ -1281,6 +1309,7 @@ int test_suite_slm_shell(void)
     RUN_TEST(test_slm_prompt_unescapes_newlines);
     RUN_TEST(test_slm_prompt_max_option_both_positions);
     RUN_TEST(test_slm_prompt_summary_total_includes_ttft);
+    RUN_TEST(test_slm_load_prints_rms_norm_eps);
     RUN_TEST(test_slm_prompt_stops_on_gguf_eos_not_two);
     RUN_TEST(test_slm_prompt_stops_on_named_end_tokens);
     RUN_TEST(test_slm_prompt_flushes_per_token_and_keeps_utf8_whole);
