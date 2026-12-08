@@ -469,7 +469,7 @@ bytes ([manifest][m-img]).
 
 | Figure | Value | Manifest |
 |---|---|---|
-| Authored lines (cloc over git-tracked files) | **284,682**: C 184,089; Rust 41,523; C headers 20,509; Python 14,638; shell 8,507; CUDA 7,516; Lua 2,477; assembly 2,378; CMake 1,860; make 1,185 | [loc][m-loc] |
+| Authored lines (cloc over git-tracked files; kernel, runtime, tests and tooling) | **284,682**: C 184,089; Rust 41,523; C headers 20,509; Python 14,638; shell 8,507; CUDA 7,516; Lua 2,477; assembly 2,378; CMake 1,860; make 1,185 | [loc][m-loc] |
 | Vendored lines, counted separately (`kernel/lib/`: FatFs, libfdt, LittleFS, Lua, lwIP, nanopb, wolfCrypt, wolfSSH, md5.c) | 321,500 | [loc][m-loc] |
 | Generated lines (compiled weight tables) | 102,298 | [loc][m-loc] |
 | QEMU test suite, ARM64 (`make test`) | 119 suites, 2870 tests: 2846 passed, 1 failed (`test_litmus_patterns_pass`, a known flaky test, #1230, since fixed in the test by #1443), 23 ignored | [tests][m-tests] |

@@ -8,11 +8,15 @@ an OS built around one workload, model inference, can do that a general-purpose
 stack does not: from how GPU work is submitted to learned scheduling and memory
 policies inside the kernel.
 
-It was built by one developer between December 2025 and December 2026, with AI
-coding agents (Claude Code) doing much of the implementation under the
-developer's direction and review: 1,452 of the 1,990 commits on `main` at
-`f9fb29b2` (73 %) carry a Claude co-author trailer (`git log -i --grep`). It began as a CS capstone at Sonoma State University (completed) and
-continues as an exploratory research OS. The GPU driver loads NVIDIA's signed
+Designed and directed by John Jezl ([GitHub](https://github.com/johnjezl),
+[LinkedIn](https://linkedin.com/in/john-jezl)) between December 2025 and
+December 2026. He worked as architect and reviewer, with Claude Code agents
+doing much of the implementation (1,453 of 1,991 commits on `main` at
+`be926e17` carry a Claude co-author trailer). Every change was held to measured
+bars, and the larger ones went through builder agents graded by independent
+blind critics; the run logs are in [`docs/archive/`](docs/archive/). It began
+as a CS capstone at Sonoma State University (completed) and continues as an
+exploratory research OS. The GPU driver loads NVIDIA's signed
 GPU firmware (ACR, PMU, FECS, GPCCS), which a script fetches onto the build
 host and the build embeds in the image; the firmware is not kept in this
 repository. The GPU kernels are CUDA sources compiled ahead of time with
@@ -26,15 +30,13 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
 ## What is notable
 
 1. **Its own GPU and inference stack, no Linux.** SLM-OS powers the Jetson's
-   Ampere GPU (GA10B) up from cold and runs a whole transformer forward pass as
-   one GPU program: a command stream of tensor-core kernels that it builds when
-   a session starts and submits for every token. Around that sit its own kernel, SMP scheduler,
-   drivers (xHCI USB, PCIe and an RTL8168 NIC, the Pi 5's MACB Ethernet, an
-   IMX219 camera, a UEFI boot stub that delivers models from disk) and GGUF and
-   ONNX runtimes: 284,682 authored lines (C 184,089, Rust 41,523, CUDA 7,516;
-   tests and tooling included), counted apart from 321,500 lines of vendored
-   libraries such as lwIP, Lua and LittleFS.
-   Sources: [code size](docs/results.md#code-size-and-test-suite),
+   GPU up from cold and runs Qwen2.5-1.5B's whole forward pass as one GPU
+   program: a single command stream of tensor-core GPU kernels, submitted once
+   per token. It loads NVIDIA's signed GPU firmware and uses no NVIDIA driver or
+   CUDA runtime. The OS kernel, SMP scheduler, drivers and GGUF and ONNX
+   runtimes are its own too: about 285,000 lines written for the project, tests
+   and tooling included, excluding vendored and generated code.
+   Sources: [code size by language](docs/results.md#code-size-and-test-suite),
    [GPU program design](docs/design/slm-gpu-program.md)
 2. **Faster decode than llama.cpp on the same Jetson.** SLM-OS generates
    Qwen2.5-1.5B (Q4_K_M) text at **53.9 tok/s**. Under JetPack 6.2.1 on the
@@ -48,15 +50,12 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
    about two thirds of llama.cpp's speed on a 64-token prompt and about half on
    a 2048-token one, so with a 2048-token prompt llama.cpp finishes a 256-token
    reply first. [Source](docs/results.md#language-model-inference-against-linux-jetson)
-3. **Boots to a shell faster than the vendor Linux.** Jetson: power-on to shell
-   prompt in **39.1 s**, against 52.6 s to JetPack's login prompt. Roughly 30 s
-   of each is board firmware (an estimate from JetPack's own `systemd-analyze`,
-   20.3 s over 4 boots; the UEFI stage may differ between the NVMe and SD-card
-   paths), so after it SLM-OS takes roughly 7-9 s, including reading the 1 GB
-   model, and JetPack roughly 20-23 s. SLM-OS boots from NVMe and JetPack from the SD card,
-   so storage differs. Raspberry Pi 5: power-on to a network shell in
-   **16.4 s** (SLM-OS's telnet server), against 24.4 s to Raspberry Pi OS's
-   sshd, which does more work at start-up. [Source](docs/results.md#boot-time)
+3. **Boots to a shell faster than the vendor Linux.** Jetson: **39.1 s** from
+   power-on to the shell prompt, against 52.6 s to JetPack's login prompt
+   (SLM-OS boots from NVMe, JetPack from an SD card). Raspberry Pi 5: **16.4 s**
+   to a network shell, against 24.4 s for Raspberry Pi OS (SLM-OS's telnet
+   against Pi OS's sshd, which does more at start-up).
+   [Details](docs/results.md#boot-time)
 4. **Four platforms from one tree.** QEMU ARM64, Raspberry Pi 5, Jetson Orin
    Nano, and x86-64 (QEMU and a bare-metal PC), with gaps listed in
    [What runs where](#what-runs-where). In the recorded run of the QEMU suite,
