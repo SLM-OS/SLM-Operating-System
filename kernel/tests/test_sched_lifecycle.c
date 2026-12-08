@@ -216,12 +216,17 @@ static void s3_mover_stop_all(struct task **m, uint32_t n)
  *   holds it for 5 ms. Meanwhile CPU 0 calls sched_migrate_task(T, 3): T moves
  *   to CPU 3's queue, assigned_cpu 3. Mover A then locks CPUs 1 and 2, finds
  *   T READY but not on CPU 1's queue, and (benchmark code) writes
- *   assigned_cpu = 2 while T sits on CPU 3's queue. scheduler_terminate_task
- *   then locks CPU 2, removes nothing, and leaves a TERMINATED T queued on
- *   CPU 3.
+ *   assigned_cpu = 2 while T sits on CPU 3's queue. scheduler_remove_task
+ *   (and scheduler_terminate_task, which takes the same snapshot/lock/recheck
+ *   path) then locks CPU 2, removes nothing, and leaves T queued on CPU 3.
  *
  * Observables, per iteration: (a) the queue holding T is not the one
- * assigned_cpu names; (b) after scheduler_terminate_task, T is still queued.
+ * assigned_cpu names; (b) after scheduler_remove_task, T is still queued.
+ * The check uses remove rather than terminate so a failing iteration leaves
+ * a READY task behind, not a TERMINATED one: CPU 3's next tick would panic
+ * in pick_next_task on a TERMINATED queue head (seen on the benchmark code
+ * with terminate here, 3 of 3 iterations then the panic), ending the run
+ * before the rate is counted.
  * CPU 0 runs the whole iteration with IRQs masked so it never schedules
  * (and so never steals T); CPUs 2 and 3 are held; CPU 1 runs mover A.
  * ============================================================================ */
@@ -289,18 +294,18 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
             }
         }
 
-        scheduler_terminate_task(t);
+        scheduler_remove_task(t);
         int q2 = sched_test_find_queued(t);
         if (q2 >= 0) {
             left_queued++;
             if (left_queued <= 3) {
-                uart_printf("  s3-1241 it=%u: TERMINATED T left on cpu%d's queue "
-                            "(assigned_cpu=%u)\n", it, q2, t->assigned_cpu);
+                uart_printf("  s3-1241 it=%u: scheduler_remove_task left T on "
+                            "cpu%d's queue (assigned_cpu=%u)\n",
+                            it, q2, t->assigned_cpu);
             }
-            /* Unlink it so no CPU picks a TERMINATED task (pick_next_task
-             * would panic) once the holders stop. */
             (void)sched_test_dequeue(t, (uint32_t)q2);
         }
+        scheduler_terminate_task(t);             /* T is on no queue now */
         irq_restore(flags);
         task_destroy(t);
         if (!done) {
@@ -319,7 +324,7 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
     TEST_ASSERT_TRUE_MESSAGE(in_window >= S3_1241_ITERS / 2,
                              "window covered in at least half the iterations");
     TEST_ASSERT_TRUE_MESSAGE((mismatch) == 0, "assigned_cpu names a queue that does not hold T");
-    TEST_ASSERT_TRUE_MESSAGE((left_queued) == 0, "terminate left T queued");
+    TEST_ASSERT_TRUE_MESSAGE((left_queued) == 0, "remove left T queued");
     TEST_ASSERT_TRUE_MESSAGE((lost) == 0, "T on no queue");
 }
 #endif /* CONFIG_RACE_INJECT */
@@ -387,21 +392,22 @@ static void test_migrate_movers_stress_assigned_cpu(void)
     irq_restore(flags);
     s3_mover_stop_all(mover, 3);
 
-    scheduler_terminate_task(t);
+    scheduler_remove_task(t);
     int q2 = sched_test_find_queued(t);
     if (q2 >= 0) {
         (void)sched_test_dequeue(t, (uint32_t)q2);
     }
+    scheduler_terminate_task(t);
     task_destroy(t);
 
     uart_printf("  s3-1241 stress: rounds=%u migrations=%u mismatch=%u lost=%u "
-                "stuck=%u left_after_terminate=%d\n",
+                "stuck=%u left_after_remove=%d\n",
                 S3_STRESS_ROUNDS, S3_STRESS_ROUNDS * 3u * S3_STRESS_PER_MV,
                 mismatch, lost, stuck, q2 >= 0 ? 1 : 0);
     TEST_ASSERT_EQUAL_UINT32(0, stuck);
     TEST_ASSERT_EQUAL_UINT32(0, lost);
     TEST_ASSERT_TRUE_MESSAGE((mismatch) == 0, "assigned_cpu names a queue that does not hold T");
-    TEST_ASSERT_TRUE_MESSAGE(q2 < 0, "terminate left T queued");
+    TEST_ASSERT_TRUE_MESSAGE(q2 < 0, "remove left T queued");
 }
 
 /* ============================================================================
