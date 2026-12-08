@@ -2,8 +2,8 @@
 
 The decision and its reasons are in [ADR 0003](../adr/0003-slm-gpu-graph.md).
 This page holds how the program is built, how it is checked, and the
-engineering measurements behind the ADR. Shell verbs are listed in
-[the UEFI-direct guide](../deploy/jetson-uefi-direct.md); how SLM-OS brings
+engineering measurements behind the ADR. Shell verbs and the board checks are in
+[Running the checks on a board](#running-the-checks-on-a-board); how SLM-OS brings
 the GPU up and submits work is in [`../gpu.md`](../gpu.md).
 
 **Current figures are in [`../results.md`](../results.md#language-model-inference-against-linux-jetson)**
@@ -126,8 +126,7 @@ output equalled the CPU input rotated half-split (cosine 0.999997), so
 `slm outcheck` failed at step 0. `slm gpu actdiff` found it, and the capture
 is `docs/evidence/1431/`. The soft backend and `slm gpu opcheck` share
 `reference::exec`, which was also half-split, so neither could see it. The
-Llama-shaped program fixture now does (`docs/deploy/jetson-uefi-direct.md`,
-fixture check).
+Llama-shaped program fixture now does ([fixture check](#program-fixture-against-references-the-suites-fixture-check-1336-1431)).
 
 ### RMSNorm epsilon (#1468)
 
@@ -400,4 +399,233 @@ Every disagreement is a near tie. The FP16 divergences are the ones seen on SLM-
 - The q8_1 activation emulation (ADR 0004) is compiled into the matmul kernels only with `-DSLM_MM_XQ_EMULATE` (harness use). Having it in the production kernels cost about 0.7 ms per decode step (47.8 instead of 49.4 tok/s on the 2026-11-07 build).
 - `slm gpu golden` exists only in a build with `SLM_GPU_GOLDEN=ON`.
 
-*Last updated: 7 December 2026*
+## Running the checks on a board
+
+Moved here from `docs/deploy/jetson-uefi-direct.md` on 2026-12-08 (docs refresh
+D2 batch 5). Code comments that cite that file for "SLM GPU program",
+"Real-model golden", `slm outcheck` or the fixture check mean this section.
+Every command runs on a UEFI-direct Jetson boot; how to deploy an image is in
+[`../deploy/jetson-uefi-direct.md`](../deploy/jetson-uefi-direct.md).
+
+### Commands and the timeout path (#475)
+
+`slm launch --gpu auto|on` builds one GPU command stream for a session's
+whole forward step instead of dispatching ops one at a time
+([ADR 0003](../adr/0003-slm-gpu-graph.md)). It needs the cold channel:
+without one (cold bring-up failed) `--gpu on` is refused and `--gpu auto`
+keeps the per-op path.
+The weights pool (`nvgpu oplib wpool`) is not used: the GGUF is mapped in
+place.
+
+The kernels come from `scripts/cuda/` and are not checked in. `make kernel
+PLATFORM=JETSON_ORIN_NANO` builds them first when they are missing or older
+than their sources and nvcc is installed (`scripts/cuda/ensure-oplib-shaders.sh`).
+Without nvcc the kernel still builds, after a warning that every GPU consumer
+will run on the CPU. Such a kernel boots normally: the cold bring-up stops at
+its MNIST step and says the library has no SASS, and `slm launch --gpu on`
+gives the same reason.
+
+| Command | Expected |
+|---|---|
+| `slm gpu smoke [n]` | `PASS`, n launches, ns per launch. Needs only `rmsnorm_f16_shader.sass`; no model |
+| `slm gpu opts <wfi-flush\|flush\|wfi> [lean] [profile] [simt]` | Barrier and QMD options for the next launch, to measure them. The default is `wfi lean` |
+| `slm gpu opcheck <handle> [simt]` | Each kernel on the model's shapes against its CPU reference, one line per kernel and batch size |
+| `slm gpu actdiff <handle> [layer]` | One layer's ops, GPU program against the CPU path at the last prompt position of the outcheck prompt: one line per op with max and RMS difference and cosine, `<-- DIVERGES` under cosine 0.99, and for each RoPE op which pairing the GPU applied. Ends with the first diverging op, or `no divergence` (#1431) |
+| `slm gpu profile <session>` | Time per decode step, and per kernel with `opts ... profile`. Refused while a prompt runs on that session |
+| `slm gpu inject <hang\|fault\|off>` | Make the next launch's decode program fail, to test the timeout path and the channel recovery (#1171). One launch only: the build that uses it clears it |
+| `nvgpu cold race <n>` | A task runs every GPU consumer on the channel (sched, eviction, MNIST, the operator library's per-op RMSNorm) n times and checks each result against its reference, to run during prompts and step timeouts. One run at a time. `nvgpu cold race status` prints the counts and, per recovery, how many ms after the failure each consumer was correct again (`race: PASS` when all within 5000 ms); `... stop` ends it |
+| `nvgpu cold recover [l1\|l2\|status\|opts <n>]` | Recover the channel by hand (`l1`: channel reset only; `l2`: straight to the GR engine reset), or list the recoveries so far with the level, time and the state each one found. `opts` sets the channel-reset options for experiments (default 0x2, no forced context reload; `ga10b_cold.h`) |
+| `nvgpu oplib vmrace <rounds> [cpu]` | Test only (#1173). A task (CPU 2 by default) runs the weights-pool build's VM writes about once a millisecond, checks each page and unmaps it, to run during `slm launch --gpu on` / `slm close`. `nvgpu oplib vmrace` prints `bad walks 0, stale after unmap 0` and how often each side found the GPU VM lock held by the other; `... stop` ends it |
+| `nvgpu oplib vmhold <ms> [cpu]` | Test only (#1159). A task (CPU 2 by default) holds the GPU VM lock for 1000 to 60000 ms, so a `slm close` of a `--gpu on` session meanwhile is deferred (it returns after 9 s). `slm unload` of that model then answers `in use` until the hold ends. `nvgpu oplib vmhold` prints `holding the lock` or `idle`, and how often an open or close waited on a VM writer |
+| `slm gpu golden [batch]` | `PASS`: same top token every step, within 1.5 of llama.cpp and 0.1 of the exact CPU reference on the tiny model. Needs a build with the fixtures embedded (about 790 KB): `make kernel-clean && make kernel PLATFORM=JETSON_ORIN_NANO EXTRA_KERNEL_CMAKE_ARGS=-DSLM_GPU_GOLDEN=ON`, then deploy it ([`../deploy/jetson-uefi-direct.md`](../deploy/jetson-uefi-direct.md)) |
+| `slm launch 0 --gpu on` | `backend=GPU program(launches=.. barriers=.. batch=.. arena=..MB weights=64KB)`, or the reason it was refused |
+| `slm gpu` | EMC and GPC clocks, and per session the path and tokens run on it |
+| `slm gpu ops [reset]` | Per-op path only (#1349): for each hybrid op (RMSNORM, EMBEDDING, GQA_ATTN, Q4K_DOT, SWIGLU), how many calls ran on the GPU and how many ran on the CPU, by reason: `path` (session not on the per-op path), `tier` (tier table says CPU), `shape` (outside the kernel's limits), `unstaged` (weight not on the GPU), or after a GPU error `e-shape`, `e-chan` (channel down), `e-disp` (dispatch failed; `rc` is the last code). Counters only, never printed from the dispatch path. A GPU-program or `--gpu cpu` session calls none of these ops, so a Qwen run on the program leaves every row at 0 |
+
+UEFI leaves EMC at 204 MHz. `main.c` asks BPMP's bandwidth manager for a
+3199 MHz floor right after `bpmp_init` ([finding 18](../jetson-bringup.md#findings)), so `slm gpu` reads
+3199 MHz before any prompt; the first program to open asks for a floor of its
+own as the GPU client (`[slm-prog] EMC was ...`), which covers a request that
+failed at boot.
+
+A step that times out (5 s) prints the GR and MMU fault state (in full at
+the first timeout of a boot only), then the channel is recovered (#1171,
+[ADR 0006](../adr/0006-gpu-channel-recovery.md)):
+`[gpu] channel recovered: level N ...`. Level 1 preempts the channel and
+resets it; level 2, when level 1 fails, also resets the GR engine. The
+injected hang and fault both need level 2: about 125 ms from the timeout to a
+working channel. The session then builds its program again and replays its
+steps on the GPU: `[slm] GPU step timed out; the channel was recovered, the
+program rebuilt and N tokens replayed on the GPU`. Its output is the same as
+without the timeout, and the other consumers are correct again within about
+0.2 s of the timeout line (jetson-nano-2, 25 recoveries in one boot). While the program is past its deadline and during the recovery, the
+other GPU consumers take their CPU path at once instead of queueing behind the
+hung step. If the recovery fails, the channel stays down
+(`[gpu] channel DEAD`), the consumers stay on the CPU without touching it, and
+the session replays on the CPU: `[slm] GPU program failed (...)`.
+`nvgpu cold recover` tries again.
+
+### Real-model golden (#1165)
+
+The goldens that `/ci` runs use a 773 KB tiny model; the real Qwen2.5-1.5B
+GGUF (1.1 GB) is too big for CI, so its golden is a hardware target. It runs
+the GPU program, the production path for `slm prompt --gpu on` and the one
+part of the stack only a board runs, on the model `/boot/models` delivers, and
+compares it with reference data made on the host
+(`scripts/fixtures/slm/qwen25_real_golden.rec`, provenance in
+`PROVENANCE.md` there). The fixture holds two cases:
+
+- `short`: a 10-token raw prompt and 8 greedy tokens;
+- `long`: the 64-token benchmark prompt `bench/475/prompts/p1.txt` and 4
+  greedy tokens. 64 rows is the most one program step takes, so in batch mode
+  this is the largest prefill.
+
+Each case holds llama.cpp's greedy continuation (pinned llama.cpp commit, CPU,
+plain argmax), with every step's top-1 margin at least 1.0, and for each step
+that predicts one of those tokens all 151936 logits of the exact CPU
+reference: the GPU program's own reference with exact dot products (ADR 0004),
+run on the host one token at a time. They are stored as 16-bit values with a
+per-row offset and scale, at most 0.001 from the reference.
+
+For each case the board builds the GPU program as `slm launch --gpu on`
+builds it (context 512) and feeds the prompt and llama.cpp's tokens,
+teacher-forced, through `GpuProgram::run`, the call a session's decode makes.
+A step passes when every one of its logits is within 0.1 of the exact
+reference (`GOLDEN_EXACT_TOLERANCE`, the bound ADR 0004 sets for the real
+model) and its top token is llama.cpp's. The verdict is `PASS` only when every
+step of every case passes.
+
+Build, deploy and run:
+
+```bash
+make jetson-real-golden                       # Jetson image with the fixture
+scripts/jetson-uefi-deploy.sh --session <board-ip> build/kernel/slmos.bin
+```
+
+```
+slmos> slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slmos> slm golden 0
+slmos> slm golden 0 batch
+slmos> slm golden 0 drop-bias
+```
+
+| Command | Expected |
+|---|---|
+| `slm golden <handle>` | Per case a `[slm] real golden <case>: GPU program(launches=.. barriers=.. batch=64 arena=..MB) ...` line, one `[slm] real golden <case> step N` line per step (largest error and where, top token against llama.cpp's), then `slm golden: PASS (GPU program, per token), 2 cases, largest step 1 rows, 12 steps, 12 with llama.cpp's top token ...` |
+| `slm golden <handle> batch` | The same with each prompt in one prefill step, as `slm prompt` feeds it: `PASS (GPU program, batch), 2 cases, largest step 64 rows` |
+| `slm golden <handle> drop-bias` | The deliberate mutation: the Q, K and V biases of layer 0 are zeroed in the weights the GPU program maps for this run and put back afterwards. Must print `FAIL` and `restored: yes`. Refused while a session's GPU program maps that handle's weights |
+
+`drop-bias` must run with no prompt running anywhere and with no second slot
+borrowing the same boot model (a second `slm load` of the same
+`/boot/models` file shares its pages). Neither is enforced: the verb takes
+the shell's mutation lock, but `slm-runner` and the HTTP API do not, and the
+GPU-program check covers only the handle given. A prompt or another slot that
+reads the weights during the run sees the zeroed biases. The plain and `batch`
+runs change nothing and can run beside other work. A `slm golden` that cannot
+run (no GPU channel, a different model file, a session holding
+the weights) says why and prints `FAIL, the check did not run`.
+
+The same check runs on the host, on the real model and the software GPU, which
+executes the exact reference: `make slm-real-golden-host` (needs the GGUF,
+`SLM_GOLDEN_MODEL=`, default `~/models/qwen2.5-1.5b-instruct-q4_k_m.gguf`). It
+passes both ways and fails with the mutation, so it shows the fixture and the
+harness agree; only the board tests the GPU kernels. Regenerate the fixture only
+when the reference itself moves: `scripts/tools/slm-gen-goldens.py --only
+real-model --llama-cpp <dir> --model <gguf>`.
+
+### GPU program against the CPU path: `slm outcheck` (#1145)
+
+`slm golden` compares the GPU program with a fixed reference, teacher-forced.
+`slm outcheck <handle>` checks free-running output on the production image:
+it greedy-decodes the fixed prompt `The capital of France is Paris. The
+capital of Germany is` for 16 tokens, once on the GPU program and once on the
+pure CPU path (`--gpu cpu`), on the same boot, and compares the token streams.
+
+```
+slmos> slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slmos> slm outcheck 0
+```
+
+It prints both streams with their text, the CPU top-2 logit margin at every
+step, and a verdict:
+
+| Verdict | Meaning |
+|---|---|
+| `PASS (identical)` | The two streams are the same |
+| `PASS (near-tie)` | They first differ at step k, and the CPU top-2 margin at k is under 0.2 |
+| `FAIL` | They first differ at a step whose CPU margin is 0.2 or more (the command returns -1) |
+
+The 0.2 threshold is twice `slm golden`'s per-logit tolerance (0.1): two
+logits that are each within 0.1 of the exact value can swap order only when
+their exact gap is under 0.2, so a divergence there is FP16 rounding, not a
+wrong result. A larger gap means the GPU program produced a different token
+than any rounding allows. The verb needs the GPU program, so it runs after a
+UEFI-direct boot only; it takes about a minute (the CPU path dominates).
+
+Before the verdict it also prints the first pick's logits, GPU program against
+the CPU path (#1431): `first-step logits GPU vs CPU: max|d|=... at <token>
+rms(d)=... rms(cpu)=... cos=...`. The line is informational; the verdict
+depends on the picks only. The CPU path rounds activations to Q8_K and the
+program keeps them in FP16, so the two never match exactly. On jetson-nano-2
+(2026-12-08) Qwen2.5-1.5B read max 0.370, cos 0.99966, and Llama-3.2-1B read
+max 0.373, cos 0.99948. A value well above `GOLDEN_LLAMA_TOLERANCE` (1.5)
+points at the program, not the rounding.
+Source: `runtime/src/slm/output_check.rs`, `kernel/src/slm_shell.c`
+(`slm_outcheck`).
+
+### Program fixture against references: the suite's fixture check (#1336, #1431)
+
+The `slm launch` tests load `build_program_test_fixture` (#1327), whose
+weights are seeded and non-zero (seed `PROGRAM_FIXTURE_SEED`, generated, no
+file committed, 0.29 MB). `test_slm_launch_fixture_reference_output` runs the
+prompt `Hi!` and 8 greedy steps four ways on one boot and prints:
+
+```
+[fixture-check] cpu [80 80 214 67 37 0 86 224] gaps [<8 values>] milli (floor 200); reference [...]
+[fixture-check] naive [...] vs cpu <n> micro (bound 1500 milli)
+[fixture-check] program rc 0 [...] vs naive <d> micro at <i> (tol 100 milli)
+[fixture-check] per-op [...] max|dlogit| <p> micro at <i>; failures 0x0
+```
+
+- **CPU path:** picks equal to the host-pinned ones. Precondition: a top-2
+  logit gap of at least 0.2 at every one of the 8 steps. Under it the test
+  fails with `fixture degenerate`; it does not pass.
+- **Naive reference** (`runtime/src/slm/naive_ref.rs`): a straight-line FP32
+  forward over the loaded GGUF bytes, with its own GGUF reader, Q4_K/Q6_K
+  decoding, RMSNorm, RoPE, attention and SwiGLU. It uses none of the GPU
+  program's plan, arena layout or kernels, nor the CPU path's ops. It must be
+  within 1.5 (`GOLDEN_LLAMA_TOLERANCE`, the CPU path's Q8_K activation
+  rounding) of the CPU path and pick the same tokens.
+- **GPU program** (UEFI-direct only): first-step logits within 0.1
+  (`slm golden`'s FP16-vs-FP32 standard) of the naive reference, and the same
+  8 picks as the naive reference and as the CPU path. Elsewhere the arm must
+  report no backend.
+- **Per-op path:** within 0.1 of the CPU path, same picks, and on UEFI-direct
+  RMSNorm and GQA on the GPU for every call.
+
+`test_slm_launch_llama_fixture_reference_output` runs the same check on
+`build_llama_program_test_fixture` (#1431, seed `LLAMA_PROGRAM_FIXTURE_SEED`
+0x143a since #1468, 0.27 MB). It has what Llama-3.2-1B has and the qwen2
+fixture lacks: arch `llama` (interleaved RoPE pairs), head dim 64 with four
+query heads per KV head, no Q/K/V biases, a tied Q6_K head, Llama 3
+`rope_freqs` (seeded in [0.1, 1), so every pair moves) and Llama's RMSNorm
+epsilon 1e-5 over a small embedding (#1468). The naive reference reads the
+arch, the epsilon and the factors and applies them itself. The line starts
+`[fixture-check] llama cpu [113 75 181 120 27 167 119 238]`, and the test
+prints `[fixture-check-llama] ...`. With the GPU program's RoPE forced back
+to half-split, the first-step logits are 20.2 from the naive reference (host
+test `llama_fixture_catches_half_split_rope`). Without `rope_freqs` they are
+4.7 away (`llama_fixture_catches_ignored_rope_freqs`). With the CPU path and
+the program on the old hard-coded epsilon 1e-6, the program is 3.25 away and
+the CPU path 3.54 (`llama_fixture_catches_hard_coded_eps`). All are far above
+the 0.1 tolerance.
+
+The drains the GPU program depends on (barriers between launches, lean QMD
+data invalidates, the end-of-program drain, the prologue invalidate, the
+profile and mark drains, and the v7 dispatcher's trailing drain from #1345)
+each have a host test in `make test-ga10b-bringup` (run by `make test` and
+CI) that fails when the drain is removed; the plan's barrier placement is `every_dependency_has_a_barrier`
+in `make runtime-test`. The reasoning, and how the seed was chosen, are in
+`runtime/src/slm/fixture_check.rs`.
+
+*Last updated: 8 December 2026 (board-check procedures moved in from `docs/deploy/jetson-uefi-direct.md`)*

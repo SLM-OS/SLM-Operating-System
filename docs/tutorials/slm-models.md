@@ -192,17 +192,13 @@ press F11 on the serial console when the firmware prints `F11 to enter Boot
 Manager Menu` (about 20 s after power-on) and choose "UEFI SD Device" (deploy
 guide, "Ways back to SD Linux").
 
-There are two places to put the file. **A board set up with the deploy guide's
-defaults uses B**: its ESP is too small for Qwen. A is for a board whose ESP
-was made larger, as the deploy guide's one-time setup describes.
+There are two places to put the file. **The standard layout uses A**: both lab
+Jetsons have a 4 GiB ESP, and the deploy guide provisions new boards that way.
+B is for a board that still has an old 512 MiB ESP, which cannot hold the
+1.1 GB Qwen file (the deploy guide's "Growing a 512 MiB ESP" enlarges one).
 
-**A. On the SLM-OS EFI system partition (ESP).** This needs an ESP larger than
-the model: the 512 MiB ESP the deploy guide creates by default cannot hold the
-1.1 GB Qwen file, and jetson-nano-1 had its ESP grown to 4 GiB for
-this. (The [deploy guide](../deploy/jetson-uefi-direct.md)'s "Models on disk"
-section says the ESP is too small for a model; that is true of the default
-size only.) With
-the board in SD Linux, from the host:
+**A. On the SLM-OS EFI system partition (ESP).** With the board in SD Linux,
+from the host:
 
 ```bash
 scripts/jetson-uefi-deploy.sh --put <board-ip> \
@@ -227,7 +223,7 @@ scp build/slm-models/qwen2.5-1.5b-instruct-q4_k_m.gguf root@<board-ip>:/mnt/slmo
 ```
 
 Then log in to the board's SD Linux (`ssh root@<board-ip>`), check the file and
-unmount (as the deploy guide's "Models on disk" section shows):
+unmount:
 
 ```bash
 sync

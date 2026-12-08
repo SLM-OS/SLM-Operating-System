@@ -896,7 +896,7 @@ NVCSI, NVCSILP and the VI/ISPA power domains are off after UEFI (and
 were also off after kexec and under idle Linux), and SLM-OS powers them
 itself. Design and code details:
 `docs/jetson-camera-imx219-driver-notes.md`, "SLM-OS driver";
-deploy view: `docs/deploy/jetson-uefi-direct.md`, "IMX219 camera".
+deploy view: `docs/jetson-bringup.md`, "IMX219 camera".
 
 - ✅ cam_i2c cold bring-up. `tegra_i2c_cam_bus` now uses
   `TEGRA234_CLK_I2C3` (parent `PLLP_OUT0`) and `TEGRA234_RESET_I2C3`;

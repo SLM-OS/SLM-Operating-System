@@ -56,8 +56,9 @@ is chosen per session by `slm launch --gpu`.
   program, its checks and its engineering measurements
 - [`../design/gpu-policy-models.md`](../design/gpu-policy-models.md) — the
   scheduler and eviction networks on the GPU
-- [`../deploy/jetson-uefi-direct.md`](../deploy/jetson-uefi-direct.md) —
-  §"GA10B cold bring-up" and the GPU shell verbs
+- [`../jetson-bringup.md`](../jetson-bringup.md) — §"GA10B cold bring-up";
+  the GPU shell verbs are in
+  [`../design/slm-gpu-program.md`](../design/slm-gpu-program.md#running-the-checks-on-a-board)
 - [`../nvidia-gsp.md`](../nvidia-gsp.md) — GSP-RM platform shim (x86-64)
 - [`../archive/plans/gpu-qmd-per-dispatch-plan.md`](../archive/plans/gpu-qmd-per-dispatch-plan.md)
   — per-dispatch QMD plan (archived)

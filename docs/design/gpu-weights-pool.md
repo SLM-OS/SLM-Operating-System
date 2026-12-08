@@ -12,7 +12,7 @@ one GPU VA range, sized by `nvgpu oplib wpool <MB>` before `slm load`
 (1536 for Qwen2.5-1.5B Q4_K_M); every chunk is CPU-reachable, so
 `slm_runtime_stage_weight` copies with memcpy + cache clean, with no
 handoff fields and no bounce slot (`kernel/gpu/oplib_cold.c`;
-`docs/deploy/jetson-uefi-direct.md`, "Operator library on the cold
+`docs/jetson-bringup.md`, "Operator library on the cold
 channel"). The SLM GPU program does not use it: the GGUF is mapped in
 place (ADR 0003). The first implementation, a Linux-allocated pool
 published through the channel handoff on the kexec path, was removed
@@ -120,7 +120,7 @@ the cold channel's own `ga10b_vm`. `oplib_weights_pool_alloc` hands out
 the same bump-allocated VAs, and `oplib_weights_pool_stage` writes the
 tensor straight into the chunks (memcpy + cache clean, split at chunk
 boundaries). The copy-engine path and the v8/v9 handoff fields are not
-used there. See `docs/deploy/jetson-uefi-direct.md` §"Operator library
+used there. See `docs/jetson-bringup.md` §"Operator library
 on the cold channel".
 
 ### Wire-format extension: handoff `weights_pool_*` fields (kexec path, removed in #1252)

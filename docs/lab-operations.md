@@ -1,495 +1,451 @@
 # Lab Operations Guide
 
-This document describes how to interact with the embedded development lab hardware. All lab operations use **labctl** (Embedded Lab Control).
+How agents and operators use the SLM-OS lab boards: the rules, the board
+policy, the labctl tools for power, serial and SD cards, what each board is,
+and lab troubleshooting. All hardware access goes through **labctl**
+(Embedded Lab Control,
+[github.com/johnjezl/Embedded-Lab-Control](https://github.com/johnjezl/Embedded-Lab-Control)),
+through its **MCP tools**. The step-by-step deploy procedures are the
+`/deploy-and-test` skill (`.claude/skills/deploy-and-test/SKILL.md`) and the
+deploy guides it follows:
 
-**labctl documentation:** [github.com/johnjezl/Embedded-Lab-Control](https://github.com/johnjezl/Embedded-Lab-Control)
+| Board | Deploy guide |
+|---|---|
+| Raspberry Pi 5 with an SDWire | [`deploy/pi5-sdwire.md`](deploy/pi5-sdwire.md) |
+| Raspberry Pi 5, card built by hand, dual boot | [`deploy/pi5-sdcard.md`](deploy/pi5-sdcard.md), [`pi5-dual-boot-setup.md`](pi5-dual-boot-setup.md) |
+| Jetson Orin Nano (UEFI-direct) | [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md) |
+| x86-64 `test-pc` | [`deploy/x86-64-sdwire.md`](deploy/x86-64-sdwire.md) |
 
----
-
-## Quick Reference
-
-| Operation | Command |
-|-----------|---------|
-| Power on | `labctl power on <sbc>` |
-| Power off | `labctl power off <sbc>` |
-| Power cycle | `labctl power cycle <sbc>` (waits the board's stored minimum cycle delay) |
-| Serial console | `labctl connect <sbc>` (the SBC name resolves to its console port) |
-| Lab status | `labctl status` |
-| Health check | `labctl health-check` |
-
----
-
-## labctl Is the Source of Truth for Lab Configuration
-
-This document does **not** record lab wiring or configuration. For
-each SBC, labctl owns:
-
-- network addresses
-- serial ports, aliases and ser2net TCP ports
-- power plugs and outlets
-- SDWire devices and which board each one is assigned to
-- relay actuators and bindings
-
-Read them live (MCP: the `lab://sbcs` resource, `bindings_list`,
-`sdwire_discover`; CLI: `labctl status`). Placeholders such as
-`<JETSON_IP>`, `<PI_IP>` and `<TEST_PC_IP>` below stand for the address
-labctl reports for that board. If a document disagrees with labctl,
-labctl is right and the document should be fixed.
-
-What follows is per-board information that labctl does not hold:
-hardware, firmware, installed software and deploy model.
+Where a guide and the skill disagree, the skill is what agents run, and the
+guide is the one to fix.
 
 ---
 
-## Lab Hardware
+## labctl holds the lab configuration
 
-The current SBC list is labctl's (`lab://sbcs`, `labctl status`).
+This document does not record lab wiring or addresses. labctl owns, per
+board: network addresses, serial ports and their adapters, power plugs and
+outlets, SDWire assignments, relay actuators and bindings. Read them live:
+
+| What | MCP resource or tool |
+|---|---|
+| Boards, IPs, SSH user, console port, power plug, SDWire | resource `lab://sbcs` (also `lab://status`) |
+| Console ports and the adapter behind each | resources `lab://ports`, `lab://serial-devices`; tool `serial_discover` |
+| SDWire devices and assignments | resource `lab://sdwire-devices`; tool `sdwire_discover` |
+| Relay bindings (Jetson recovery strap) | `bindings_list`, `actuation_status` |
+| Claims | `list_claims` (resource `lab://claims`) |
+
+Placeholders such as `<ip>` below stand for the board's `primary_ip` in
+`lab://sbcs`, and SSH logs in as its `ssh_user` (root on the Jetsons). The
+resources need MCP resource access (in Claude Code, `ReadMcpResourceTool`,
+loaded through ToolSearch); no labctl tool returns an address, so an agent
+without resource access asks whoever started it. Use only that address: on the
+lab host a Jetson's hostname (`slmos-1.local`) resolves by mDNS to
+`192.168.55.1`, the board's USB-C device-mode link (L4T's USB gadget
+default, not a lab address), where SSH fails host-key
+verification. If a document disagrees with labctl, labctl is right and the
+document should be fixed. Board IPs are not to be hard-coded in scripts or docs (#1025).
+
+---
+
+## Rules
+
+### labctl only, MCP only
+
+- Use the labctl **MCP tools**, never the labctl CLI (`make x86-hw-validate`
+  still drives the CLI; that conflict is #1405).
+- Never `mount` a card or touch `/dev/sd*`; never run `picocom` or `nc` on a
+  console port; never stop or restart `ser2net`.
+- The one non-labctl step is the Jetson deploy over SSH to the board's SD
+  Linux, and only through `scripts/jetson-uefi-deploy.sh` for ESP and
+  boot-variable writes ([`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md)).
+- If labctl misbehaves, record it. If it blocks the task, stop and report the
+  missing capability rather than working around it.
+
+Common operations:
+
+| Operation | MCP tool |
+|---|---|
+| Health (power, ping, serial) | `run_health_check(<sbc>)` |
+| Power | `power_on`, `power_off`, `power_cycle` (off for the board's stored minimum delay, then on) |
+| Console | `serial_capture(<sbc>, timeout, until_pattern, tail)`; `serial_send(<sbc>, data=... or keys=[...], capture_until, capture_timeout)` |
+| SD card (SDWire boards) | `sdwire_info`, `sdwire_ls`, `sdwire_cat`, `sdwire_update` (copies, renames, deletes, optional reboot), `sdwire_to_host`, `sdwire_to_dut` |
+| Boot reliability | `boot_test(<sbc>, expect_pattern, runs, timeout)` |
+| Jetson recovery strap | `enter_recovery`, `exit_recovery`, `actuation_status` |
+
+Destructive tools (among them `sdwire_update`, `sdwire_to_host`,
+`power_cycle`, `power_off`, `serial_send`, `boot_test`, `flash_image`,
+`enter_recovery`, `exit_recovery` and the actuator tools; `power_on` is not
+one) return `status: confirmation_required` with a `confirm_token` on the
+first call; repeating the call with identical
+arguments plus the token runs it. A token is single-use and lasts 120 s.
+
+On SLM-OS, `serial_send` always sets `capture_until` and `serial_capture`
+sets `until_pattern` (a literal `slmos>`, not `&gt;`), or the call blocks for its whole timeout.
+Garbled first characters in an echoed command are a known cosmetic labctl
+issue; the command arrives intact.
+
+### One call at a time
+
+A session's stdio labctl MCP server serializes every call, across boards. A
+long call on one board stalls every other labctl call in the session: during a
+10- and a 20-boot `boot_test` on pi-5-1, jetson-nano-2 serial calls stalled 26
+to 30 minutes, and a Jetson boot capture started after the boot it was meant to
+catch (coherency run 2, #1193). So:
+
+- `boot_test` at most 3 runs per call; repeat it and sum the results;
+- start a Jetson boot capture only when no other long labctl call is in
+  flight;
+- never put two `serial_capture` calls in one message: they run together and
+  split the console stream.
+
+### Claims, release and power state
+
+1. `list_claims` first. If another agent holds the board, report who and
+   stop; `request_sbc_release` may be used, nothing is forced.
+2. `claim_sbc(<sbc>, reason=..., agent_name=..., context={branch, issue})`
+   (`issue` only when there is one).
+   For a task of unknown length, or any Jetson run, use `hold="session"`; a
+   fixed claim lapses after its duration with no call on the board (time spent
+   over SSH counts as no call).
+3. Note the board's starting power state (and on a Jetson, which OS is
+   running) before changing anything.
+4. Before `release_sbc`, put the board back in that state: a board that started
+   off goes back off. Release on every path, failures included.
+
+### Board policy
+
+- Agents may modify a board as the task needs: deploy kernels, change card or
+  ESP files, change boot settings, power it on and off.
+- Leave every board functional: it boots to a working OS or SLM-OS from a
+  plain power-on, its deploy path still works, and nothing is left half-done.
+- State the board's **power-on behaviour** at the end (for example: "a plain
+  power cycle boots SLM-OS `<sha>` from `SLMOS.efi`", or "boots SD Linux").
+- **Report every change** made to a board: files added, renamed or deleted,
+  boot variables, power state, binding state.
+
+Hard limits:
+
+- **No BL31 / TF-A flashing** on any board (#976). The patched Jetson BL31 is
+  owner work until a build, flash and valid-verification guide exists.
+- **Don't read `files.lfs` through labctl.** `0:/slmstore/files.lfs` (the
+  persistent LittleFS image on a Pi 5 card, about 8 MB) dropped the session's
+  labctl MCP connection when read with `sdwire_cat` on 2026-11-15, and the
+  session's claims lapsed. Read only small card files; record a large file's
+  size from `sdwire_ls`.
+
+### Credentials
+
+Agents log in to board Linux installs (Jetson SD Linux as `root`, Pi OS as the
+SSH user labctl lists) with **SSH keys from the lab host**. Passwords are held
+by the owner and are not in the repo. Never print, log or commit a password,
+key or token value; a run that needs a temporary password (for example the
+SLM-OS `adduser` in the networking smoke test) generates a random one for that
+run only.
+
+### Verify live board state first
+
+Board state drifts from what this document records. Before debugging an
+unresponsive board, and before any hardware verification run:
+
+1. `run_health_check(<sbc>)`: power, ping, serial.
+2. `bindings_list(<sbc>)`, then `actuation_status` for each binding. A
+   Jetson `recovery_mode` binding with `desired_state: asserted` holds the board
+   in USB Force Recovery on every power-up: silent console, no network.
+3. Serial port ownership: a capture that fails at once with `Port already in
+   use` means another console session holds the port.
+4. On an SDWire board, `sdwire_info` (the card layout) before any
+   `sdwire_update`.
+5. On a Jetson at SD Linux: `hostname`, `lsblk`, and
+   `scripts/jetson-uefi-deploy.sh --check <ip>`.
+
+Record any difference found here (addresses go in labctl only).
+
+### Coming labctl features (in progress, not in the lab's server yet)
+
+- **Device custody** (Embedded-Lab-Control#84): tell an agent when someone
+  else used, and may have changed, a board since its last claim. Phase 1
+  (#85) merged upstream on 2026-12-08, but the lab's labctl server offered no
+  custody tool that day. Until it does, the live-state checks above are the
+  only protection.
+- **Power readings** (Embedded-Lab-Control#94): per-outlet watts from metering
+  plugs.
+- **Serial expect-and-send** (Embedded-Lab-Control#83): wait for a console
+  pattern and send keys within a set time, server side. It would remove the
+  timing problem of the Jetson F11 boot menu.
+
+---
+
+## Lab hardware
+
+The current board list is labctl's (`lab://sbcs`). The SLM-OS boards are
+`pi-5-1`, `pi-5-2`, `jetson-nano-1`, `jetson-nano-2` and `test-pc`. Boards
+used by long-running campaigns (for example a scheduler gauntlet) show up as
+claimed; a claimed board is not touched.
 
 ### Raspberry Pi 5 boards
 
 | Component | Details |
 |-----------|---------|
-| Board | Raspberry Pi 5 (BCM2712), 4GB RAM |
-| EEPROM | Sep 2024 firmware (do NOT update — see `docs/pi5-baremetal-status.md`) |
-| Deploy model | SDWire-first on a board with an SDWire assigned in labctl ([`docs/deploy/pi5-sdwire.md`](deploy/pi5-sdwire.md)); maintenance-OS dual boot otherwise ([`docs/deploy/pi5-sdcard.md`](deploy/pi5-sdcard.md), [`docs/pi5-dual-boot-setup.md`](pi5-dual-boot-setup.md)) |
-| SD card | Dual-boot SLM-OS + Pi OS Lite cards are supported on both models — see `docs/pi5-dual-boot-setup.md` |
-| `pi-5-2` card (2026-12-07) | MBR: `p1` `SLMOS` FAT (SLM-OS, `kernel=kernel_2712.img`), `p2` `PIOS_BOOT`, `p3` `PIOS_ROOT` (Pi OS Debian 13 Lite, kernel 6.12.75). `autoboot.txt` is renamed `autoboot.txt.disabled`, so power-on boots SLM-OS; Pi OS boots when it is renamed back to `autoboot.txt` (`sdwire_update` rename on partition 1). Pi OS's `cmdline.txt` had `root=PARTUUID=a9071b1f-02`, the image's own partition, which is not on this card: the kernel never found its root, which was the "no network in Pi OS" seen on 2026-11-30. It now reads `root=PARTUUID=1d0c498d-03` (the original kept as `cmdline.txt.d1orig` on `p2`); Pi OS boots, leases its address on `eth0` and has internet. llama.cpp v1.1.1 (commit `1579b025`) is built CPU-only (GCC 14.2, Release) in `/home/pi/d1/llama.cpp`, with the pinned Qwen GGUF beside it |
+| Board | Raspberry Pi 5 (BCM2712), 4 GB RAM |
+| EEPROM | The September 2024 bootloader build only. Do NOT update it: builds after January 2025 break bare-metal RP1 UART access ([`pi5-baremetal-status.md`](pi5-baremetal-status.md)) |
+| Deploy | SDWire on both boards (`sd-wire-2` on `pi-5-1`, `sd-wire-3` on `pi-5-2` as labctl assigned them on 2026-12-08; check `lab://sdwire-devices`): [`deploy/pi5-sdwire.md`](deploy/pi5-sdwire.md) |
+| Console | CP2102 USB-to-UART adapter on the lab host, wired to GPIO 14/15 (pins 8/10), 115200 8N1 ([Hardware reference](#hardware-reference)) |
+| Card layouts | Single-partition `SLMOS` FAT cards and dual-boot cards (SLM-OS `p1` + Pi OS `p2`/`p3`) are both in use; `pi-5-1` has carried both. Read the layout with `sdwire_info` before a run |
+
+`pi-5-2` card, read through labctl on 2026-12-08:
+
+| Item | State |
+|---|---|
+| Partitions (MBR, 31.3 GB card) | `p1` FAT32 `SLMOS` 7629 MiB; `p2` FAT32 `PIOS_BOOT` 7622 MiB; `p3` ext4 `PIOS_ROOT` 14566 MiB |
+| Default boot | SLM-OS: `autoboot.txt` is renamed `autoboot.txt.disabled` (content `[all] tryboot_a_b=1`, `boot_partition=2`, `[tryboot] boot_partition=1`). Renaming it back (`sdwire_update` rename on `p1`) makes Pi OS the power-on default and SLM-OS the tryboot choice ([`pi5-dual-boot-setup.md`](pi5-dual-boot-setup.md)) |
+| `p1` `config.txt` | `kernel=kernel_2712.img`, `kernel_address=0x80000`, `os_check=0`, `uart_2ndstage=1`, `pciex4_reset=0`, `dtparam=pciex1`, `enable_rp1_uart=0`. No `armstub=` line; the stub on the card is renamed `armstub8-2712.bin.disabled`, so this card boots on the firmware's built-in BL31, unlike the reference `deploy/pi5/config.txt` |
+| `p1` leftovers | `kernel_2712.img.prev` (April 2026). The skill's leftover-backup check stops on it; whether to delete it is the owner's call |
+| Pi OS | Debian 13 Lite, kernel 6.12.75; `p2` `cmdline.txt` reads `root=PARTUUID=1d0c498d-03` (fixed 2026-12-07; the image's own PARTUUID left Pi OS without a root, the "no network in Pi OS" of 2026-11-30; original kept as `cmdline.txt.d1orig`). Pi OS has internet on `eth0`, and a CPU-only llama.cpp v1.1.1 (`1579b025`) build with the pinned Qwen GGUF in `/home/pi/d1/` for Linux baselines. Pi OS prints nothing on the console before its root mounts: a silent console on a Pi OS boot is not proof it failed, ping it |
 
 ### x86-64 PC (`test-pc`)
 
 | Component | Details |
 |-----------|---------|
 | Board | Gigabyte H610M S2H V2, i7-6700, 16 GB DDR4, NVIDIA RTX 3050 (GA107) |
-| Linux | Ubuntu on an external SSD (SSH as root, key auth); boots when no bootable SD card is switched to `test-pc` |
-| SLM-OS | UEFI disk image on the SDWire-switched SD card, first in the boot order |
-| Deploy guide | [`docs/deploy/x86-64-ssd.md`](deploy/x86-64-ssd.md) |
+| Linux | Ubuntu on an external SSD (root SSH, key auth); boots when no bootable SD card is switched to `test-pc` |
+| SLM-OS | UEFI disk image on the SDWire-switched SD card (`sd-wire-1`), first in the boot order |
+| Console | Prolific USB-serial adapter (`port-2-9` in labctl) |
+| Deploy guide | [`deploy/x86-64-sdwire.md`](deploy/x86-64-sdwire.md) |
 
 ### Jetson Orin Nano boards
 
-Both boards use the same layout (`jetson-nano-1` was reprovisioned to
-match `jetson-nano-2` on 2026-11-03, #1043): JetPack on the microSD
-card is the default cold boot and the deploy host, the NVMe holds a
-copy of that rootfs plus a small `SLMOS-ESP` partition for the
-UEFI-direct image. SLM-OS boots UEFI-direct only
-([`docs/deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md),
-ADR 0018): a Jetson boot that does not come through the EFI stub prints
-`unsupported entry: Jetson boots UEFI-direct only (...); halting` and
-halts. How `jetson-nano-1` was provisioned from scratch is recorded in
-[`docs/deploy/jetson-uefi-direct.md` §Provisioning a board from scratch](deploy/jetson-uefi-direct.md#provisioning-a-board-from-scratch).
+Both boards: Jetson Orin Nano Super Developer Kit, UEFI 36.4.7 with the
+patched BL31 (`tools/tfa-patches/0004-*`; recorded in both bootloader slots
+on jetson-nano-1, slot coverage not recorded on jetson-nano-2), JetPack
+R36.4.7 (kernel 5.15.148-tegra, 25 W mode) on the microSD card as the deploy
+host ("SD Linux"), and an NVMe with an ext4 `APP` partition and a 4 GiB FAT32
+`SLMOS-ESP` holding the SLM-OS image and the models. SLM-OS boots UEFI-direct
+only (ADR 0018). Boot entries, BootOrder, what a plain power cycle boots and
+how SD Linux is reached are in
+[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#the-boards-as-set-up).
 
-**Board-side kexec leftovers.** The kexec path was removed from the tree
-in ADR 0018 (#1252). *Removed from SD Linux on 2026-12-04/05 (note added
-2026-12-05):* `/usr/local/bin/slmos-kexec*`, the `slmos-autokexec`
-systemd units and environment files, and the extlinux entry
-"Linux -> auto-kexec SLM-OS" on both Jetsons; on `jetson-nano-2` also
-the `slmos-kexec` sudoers rule, the extlinux "SLM-OS" entry
-(`/boot/slmos.bin`), `extlinux.conf.bak-slmos-autokexec` and the kexec
-logs. The L4TLauncher menu now offers only "primary" on both boards.
-Path, mode, sha256 and a copy of every removed file:
-`~/slmos-ref/derivatives/kexec-sunset-cleanup/<board>/MANIFEST.txt`.
-Still on the boards, unused by the deploy flow: `/root/slmos.elf` (a
-pre-ADR 0018 build), `/root/gpu-mnist` (the Linux GPU helpers),
-`arm_smmu_noshutdown.ko`, a patched `nvgpu.ko` (stock kept as
-`nvgpu.ko.stock`), and on `jetson-nano-2` `/boot/slmos.bin` (no menu
-entry loads it) and `/root/jetson-kexec-slmos.sh`. Removing those is
-the board owner's call.
+**Console:** a CP2102 USB-to-UART adapter on the lab host for each board
+(labctl, 2026-12-08: `jetson-nano-1` on `port-2-3`, `jetson-nano-2` on
+`port-2-1`, both Silicon Labs CP2102, 115200 baud). SLM-OS writes UARTC and
+reads the TCU mailbox ([`jetson-boot.md`](jetson-boot.md#serial-console)).
+The board's USB-C port is not the console: it is a device-mode port connected
+to the lab host for USB Force Recovery. labctl records the adapter, not the
+board-side pins. The 40-pin header UART (UARTA) is blocked by the CBB firewall
+and unused.
+
+**Recovery strap:** each board has a labctl `recovery_mode` latch binding
+(relay to J14 pins 9-10 on jetson-nano-1, per the binding's note). It must read
+`released` for a normal boot. Every power-up re-applies it (it is a pre-power
+relay), so its `last_changed_at` in `actuation_status` moves on every
+`power_on` or `power_cycle` with the state unchanged; that is not a change.
 
 #### `jetson-nano-1`
 
 | Component | Details |
 |-----------|---------|
-| Board | Jetson Orin Nano Super Developer Kit (flashed with `jetson-orin-nano-devkit-super`; DT `p3768-0000+p3767-0005-super`) |
-| Status | 🟢 Working lab install (hostname `slmos-1`), reprovisioned 2026-11-03 (#1043). UEFI-direct 10/10 to `slmos>`; cold GPU bring-up and `nvgpu cold check` pass |
-| QSPI firmware | UEFI 36.4.7 on both bootloader slots; patched BL31 (`tools/tfa-patches/0004-*`) in `A_secure-os` and `B_secure-os` |
-| Linux | JetPack R36.4.7 (R36.4.4 flash + apt OTA), kernel 5.15.148-tegra, 25 W power mode. D1 baselines (2026-12-07): CUDA toolkit 12.6 (`cuda-toolkit-12-6` 12.6.11-1, nvcc 12.6.68, apt); llama.cpp v1.1.1 (commit `1579b025`) built with CUDA for sm_87 in `/root/d1/llama.cpp`; Ollama 0.40.21 (official `install.sh`, `ollama.service` enabled at boot) with model `qwen2.5-1.5b-d1` imported from `/root/d1/qwen2.5-1.5b-instruct-q4_k_m.gguf` (the same pinned GGUF) |
-| microSD | 64 GB, 15-partition JetPack layout, `root=/dev/mmcblk0p1`. extlinux default: `primary kernel` (other entries: kexec leftovers, above) |
-| NVMe | 512 GB Samsung MZVL4512HBLU, GPT, since 2026-12-07 (D1 prep): `p1` ext4 `APP` (sectors 2048-991825919, 472.9 GiB, copy of the microSD rootfs with `root=/dev/nvme0n1p1`, PARTUUID `d5df4e5a-...`) and `p2` FAT32 `SLMOS-ESP` (sectors 991825920-1000215182, 4.0 GiB, volume ID `8E60-624E`, PARTUUID `e1d2332e-...`) holding `\EFI\SLMOS\SLMOS.efi`, an L4TLauncher copy at `\EFI\L4T\l4t.efi` (UEFI Shell recovery) and `\slmos\models\qwen2.5-1.5b-instruct-q4_k_m.gguf` (sha256 `6a1a2eb6...e9407e`, the `scripts/fetch-slm.sh` pin), which SLM-OS lists under `/boot/models`. Until 2026-12-06 `p1` ran to sector 999168000 and the ESP was 512 MiB; the ESP was grown by shrinking `p1` (ext4 shrunk first, both PARTUUIDs, names and the FAT volume ID kept; backups in `~/slmos-ref/derivatives/nano1-esp/`). UEFI entry `SLM-OS NVMe` (Boot000D, recreated for the new partition start) points at the SLM-OS image, outside BootOrder. No `BOOTAA64.efi` there, so cold boots fall through to the microSD |
-| Deploy host | SD Linux: root SSH, `efibootmgr`, `fsck.vfat`, `nvme` — what `scripts/jetson-uefi-deploy.sh` runs over SSH. Nothing SLM-OS-specific is installed on Linux (the D1 baseline software above is for comparison runs) |
-| Recovery strap | labctl `recovery_mode` latch binding wired to J14 pins 9-10. Must read `released` for a normal boot. Power-cycle delay is 15 s (stored in labctl, `labctl edit --cycle-delay`): after a Linux shutdown the board stayed off for every off time up to 13 s and first came back at 14 s (measured 2026-11-03, 1 s steps; disconnecting the USB-C cable made no difference) |
-| Network | USB RTL8153 dongle for Linux and SLM-OS; the DHCP reservation is the address labctl lists |
-| SSH | `ssh root@<JETSON_IP>`. Agents log in with SSH keys from the lab host; passwords are held by the owner and aren't stored in the repo. A non-root sudo account also exists |
-| Camera | The IMX219 `JetsonIO` overlay used by the camera work was not reapplied after the reflash; see `docs/jetson-camera-imx219-plan.md` |
-| Deploy | UEFI-direct, the only Jetson boot path: `scripts/jetson-uefi-deploy.sh` from SD Linux, as the `/deploy-and-test` skill runs it (previous image kept as `SLMOS.efi.prev`, `--restore` puts it back) |
+| Status | 🟢 Working (hostname `slmos-1`), reprovisioned 2026-11-03 (#1043). Live check 2026-12-08: at SD Linux, ESP `fsck` clean, `\EFI\SLMOS` holds only `SLMOS.efi` (an old build, sha256 `2344cca7bd49a259...`: deploy a session image for current code), no BootNext, no session entry |
+| Power-on default | SD Linux (BootOrder `0002,0001,...`; no `BOOTAA64.efi` on the ESP, so `0002` falls through to `0001` "UEFI SD Device"). SLM-OS boots only through BootNext to `Boot000D` "SLM-OS NVMe" or "SLM-OS Session" |
+| NVMe | 512 GB Samsung MZVL4512HBLU: `p1` ext4 `APP` 472.9 GiB (a copy of the SD rootfs, `root=/dev/nvme0n1p1`), `p2` `SLMOS-ESP` 4 GiB (grown from 512 MiB on 2026-12-07, FAT volume ID `8E60-624E`; backups in `~/slmos-ref/derivatives/nano1-esp/`). The ESP holds `\EFI\SLMOS\SLMOS.efi`, `\EFI\L4T\l4t.efi` and `\slmos\models\qwen2.5-1.5b-instruct-q4_k_m.gguf` (the `scripts/fetch-slm.sh` pin) |
+| microSD | 64 GB, JetPack layout, `root=/dev/mmcblk0p1`. extlinux offers only "primary" |
+| Linux extras | D1 baselines (2026-12-07): CUDA 12.6, llama.cpp v1.1.1 (`1579b025`, CUDA sm_87) in `/root/d1/llama.cpp`, Ollama 0.40.21 (`ollama.service` enabled at boot) with model `qwen2.5-1.5b-d1` from the same GGUF |
+| Network | USB RTL8153 dongle (SD Linux and SLM-OS `usb0`); the onboard RJ45 is `eth0` under SLM-OS. Addresses from labctl |
+| Power | After a Linux shutdown the board stayed off for every outlet-off time up to 13 s and first came back at 14 s (2026-11-03, 1 s steps); labctl's power-cycle delay for it is 15 s. After an OS poweroff the 45 s rule applies ([Power](#power)) |
+| Camera | IMX219 on the camera connector; works after a UEFI-direct boot with no Linux involvement ([`jetson-bringup.md`](jetson-bringup.md#imx219-camera-1235), measured on this board) |
 
 #### `jetson-nano-2`
 
 | Component | Details |
 |-----------|---------|
-| Board | Jetson Orin Nano Super Developer Kit |
-| Status | 🟢 Working lab install. Since 2026-11-30 (#25) a cold boot or plain power cycle boots UEFI-direct SLM-OS from the NVMe ESP (`slmos>` with eth0 and usb0 leased in about 47 s). SD Linux (hostname `gradient-desktop`; about 65 s from power-on to login when it was the default boot, plus the F11 prompt and menu now) is reached only through F11 → "UEFI SD Device" |
-| QSPI firmware | UEFI 36.4.7; patched BL31 (`tools/tfa-patches/0004-*`, built 2026-05-09) |
-| Linux | JetPack R36.4.7, kernel 5.15.148-tegra, 25 W power mode |
-| microSD | 238 GB, 15-partition JetPack layout, `root=/dev/mmcblk0p1`. extlinux default: `primary kernel` (other entries: kexec leftovers, above) |
-| NVMe | 119 GB SPCC: `p1` ext4 `APP` (118.7 GiB, spare L4T rootfs) and `p2` FAT32 `SLMOS-ESP` (512 MiB) holding the UEFI-direct image `\EFI\SLMOS\SLMOS.efi`. Since 2026-11-30 (#25) BootOrder starts with `0009` "SLM-OS Direct" (`0009,0001,0008,0007,000D,...`), so a cold boot or plain power cycle boots UEFI-direct SLM-OS, not the microSD. SD Linux: F11 at the firmware prompt, then "UEFI SD Device" (`docs/deploy/jetson-uefi-direct.md`). Deploy with `BOOT=none scripts/jetson-uefi-deploy.sh <board-ip>` from SD Linux, then power-cycle. No `BOOTAA64.efi` on the ESP |
-| Deploy host | SD Linux, as on `jetson-nano-1` |
-| Recovery strap | labctl `recovery_mode` latch binding (applied before power-on). Must read `released` for a normal boot. Power-cycle delay 15 s in labctl, the same as `jetson-nano-1` (its threshold has not been measured separately) |
-| Network | UEFI-direct SLM-OS (the default boot) leases `eth0` on the on-board RJ45 (RTL8168, #25), the default route, and `usb0` on the USB RTL8153 dongle. SD Linux brings up both the RJ45 and the dongle (WiFi down). Each interface has its own DHCP reservation; use the addresses labctl lists |
-| SSH | `ssh root@<JETSON_IP>`. Agents log in with SSH keys from the lab host; passwords are held by the owner and aren't stored in the repo. |
-| Deploy | UEFI-direct, the only Jetson boot path: `scripts/jetson-uefi-deploy.sh` from SD Linux, as the `/deploy-and-test` skill runs it (previous image kept as `SLMOS.efi.prev`, `--restore` puts it back) |
+| Status | 🟢 Working. Used by long-running campaigns (the scheduler gauntlet in December 2026); check `list_claims` |
+| Power-on default | UEFI-direct SLM-OS since 2026-11-30 (#25): BootOrder `0009,0001,0008,...` with `0009` "SLM-OS Direct". SD Linux (hostname `gradient-desktop`) is reached with F11 → "UEFI SD Device" ([path A](deploy/jetson-uefi-direct.md#ways-back-to-sd-linux)) |
+| NVMe | SPCC, 119.2 GiB: `p1` ext4 `APP` 115.2 GiB (spare L4T rootfs), `p2` `SLMOS-ESP` 4.0 GiB (grown 2026-12-07, FAT volume ID `CD0A-3B5C`, `Boot0009` and `Boot000E` "SLM-OS NVMe" recreated with the same numbers; backups in `~/slmos-ref/derivatives/nano2-esp/`). The ESP holds `\EFI\SLMOS\SLMOS.efi`, `\EFI\L4T\l4t.efi`, and the Qwen2.5-1.5B and Llama-3.2-1B GGUFs under `\slmos\models` (as recorded 2026-12-07/08; not re-read for this document) |
+| microSD | 238 GiB, JetPack layout, `root=/dev/mmcblk0p1`. extlinux offers only "primary" |
+| Network | SLM-OS leases `eth0` on the onboard RJ45 (RTL8168, #25; the default route) and `usb0` on the USB RTL8153 dongle; SD Linux brings up both. Each has its own DHCP reservation; labctl lists the RJ45 address as the primary IP |
+| Power | labctl power-cycle delay 15 s (threshold not measured separately). The #1329 silent boots were all on this board |
+
+**Board-side kexec leftovers.** The kexec path was removed in ADR 0018.
+Removed from SD Linux on 2026-12-04/05: `/usr/local/bin/slmos-kexec*`, the
+`slmos-autokexec` units, the extlinux kexec entries on both boards, and on
+jetson-nano-2 the `slmos-kexec` sudoers rule, the extlinux "SLM-OS" entry and
+the kexec logs (manifest and copies:
+`~/slmos-ref/derivatives/kexec-sunset-cleanup/<board>/MANIFEST.txt`). Still on
+the boards and unused by any current flow: `/root/slmos.elf`,
+`/root/gpu-mnist`, `arm_smmu_noshutdown.ko`, a patched `nvgpu.ko` (stock kept
+as `nvgpu.ko.stock`), and on jetson-nano-2 `/boot/slmos.bin` and
+`/root/jetson-kexec-slmos.sh`. Removing those is the owner's call.
 
 ---
 
-## Power Control
+## Power
 
-Power is switched through the smart-plug outlet labctl has assigned to
-each board:
+Each board's power is a smart-plug outlet in labctl. Boards must power on
+when AC is applied (on `test-pc` a BIOS setting), or a plug cycle leaves them
+off.
 
-```bash
-labctl power on <sbc>       # Turn on
-labctl power off <sbc>      # Turn off
-labctl power cycle <sbc>    # Off, wait the board's minimum delay, on
-labctl power cycle <sbc> --delay 5  # Longer delay (smaller values are raised to the board's minimum)
-```
-
-**Important:** Boards must be configured to power on when AC power is
-applied (on `test-pc` this is a BIOS setting). Otherwise a plug cycle
-leaves them off.
-
----
-
-## Serial Console
-
-### Via labctl (recommended)
-
-```bash
-labctl connect <sbc>
-```
-
-This connects to the ser2net TCP port using `nc`. Press `Ctrl+]` then `q` to disconnect.
-
-### Direct access (emergency only — labctl must be stopped)
-
-labctl is the only supported hardware interface: never run `picocom`
-or `nc` against the serial ports directly while ser2net is up (see
-CLAUDE.md §"labctl Is the Only Hardware Interface" — bypassing it
-causes device conflicts with other projects sharing the lab). Direct
-access is a last resort for when labctl/ser2net is itself broken:
-
-```bash
-sudo systemctl stop ser2net             # release the port first
-sudo picocom -b 115200 /dev/lab/<port>  # device path from labctl
-# when done:
-sudo systemctl start ser2net            # restore labctl access
-```
-
-Restart ser2net immediately afterward, and report the missing labctl
-capability rather than adopting direct access as a workflow.
+- `power_cycle` waits the board's stored minimum off time (15 s on the
+  Jetsons).
+- **Jetson, after any OS-initiated poweroff** (SD Linux `systemctl poweroff`,
+  or SLM-OS powering off): never `power_cycle`. Wait for ping to stop,
+  `power_off`, wait **at least 45 s** (check it with the clock), then
+  `power_on` (#1329). jetson-nano-2 came up silent after 15 s, 12 s and 3 s
+  off times following a poweroff; every silent board came back after 45 s or
+  more off. A 10-per-arm trial on 2026-12-03 booted 10/10 with 15 s, so the
+  cause is not established and 45 s is a margin. A `power_cycle` of a running
+  SLM-OS (no OS poweroff first) is unaffected.
+- **SD Linux has its rootfs on the SD card:** shut it down cleanly
+  (`ssh root@<ip> systemctl poweroff`) before cutting its power.
 
 ---
 
-## Deploying to Raspberry Pi 5
+## Serial console
 
-Pi 5 boards in the lab intentionally use **two** deploy models:
+Capture and send only through labctl (`serial_capture`, `serial_send`). Each
+board's console is the port labctl lists; the adapter behind each port is in
+`lab://serial-devices` and `serial_discover`. In the lab (2026-12-08) the Pi 5
+and Jetson consoles are CP2102 adapters and `test-pc`'s is a Prolific adapter.
 
-- SDWire-first deploy, on a board with an SDWire assigned in labctl
-- maintenance-OS dual boot, on a board without one
-
-Which board uses which model follows the labctl SDWire assignments,
-which change as devices move between boards. Preserve both models. Do
-not assume every Pi 5 workflow should be rewritten to match the other.
-
-### SDWire-first deploy
-
-The SD card is connected through an SDWire which switches it between
-the host machine (for flashing) and the Pi 5 (for booting) without
-physical intervention.
-
-### SDWire Commands (emergency only — labctl must be stopped)
-
-Normal operation goes through labctl (`sdwire_to_host`,
-`sdwire_to_dut`, `sdwire_update` — MCP tools or CLI equivalents).
-Never drive the raw `sdwire` tool or `/dev/sd*` devices while labctl
-is managing the lab: several SDWire devices exist and manual access
-risks switching or writing the wrong card (see CLAUDE.md §"labctl Is
-the Only Hardware Interface"). For recovery when labctl itself is
-down, the raw `sdwire` tool takes the device serial number recorded in
-labctl (`sdwire list` shows the serials of the attached devices). It is
-installed in labctl's virtualenv, not on `PATH`; `head -1 "$(command -v
-labctl)"` shows that venv's Python, and `sdwire` sits beside it.
-
-```bash
-sudo <labctl venv>/bin/sdwire switch -s "<serial>" host  # SD to host (flashing)
-sudo <labctl venv>/bin/sdwire switch -s "<serial>" dut   # SD to the board (booting)
-sudo <labctl venv>/bin/sdwire state -s "<serial>"        # current state
-sudo <labctl venv>/bin/sdwire list                       # all SDWire devices
-```
-
-**Note:** The SDWire block device can change (e.g., `/dev/sdc` → `/dev/sdd`) when USB devices are plugged/unplugged. Always check labctl `sdwire_discover` (or `sdwire list`) for the current device.
-
-### Full Deploy Workflow
-
-All steps route through labctl — `sdwire_update` handles the SDWire
-switch to host, the mount, the kernel copy, the unmount, and the
-switch back to the Pi. Prefer the `/deploy-and-test` skill, which
-orchestrates this whole cycle.
-
-```bash
-# 1. Build for Pi 5
-make kernel-clean && make kernel PLATFORM=RASPI5
-
-# 2. Flash SD card: labctl's sdwire_update tool (MCP) powers the board
-#    off, switches the card to the host, copies build/kernel/slmos.bin
-#    to kernel_2712.img (keep a .prev backup), and switches it back.
-
-# 3. Boot and monitor
-labctl power cycle <sbc>
-sleep 15
-labctl connect <sbc>
-```
-
-Do NOT manually mount `/dev/sd*` or `cp` onto the card. If
-`sdwire_update` lacks a needed capability, request the labctl feature
-instead of working around it (CLAUDE.md §"labctl Is the Only
-Hardware Interface"). Manual recovery with labctl stopped is covered
-under "SDWireC Commands" above.
-
-### SD Card Contents
-
-The boot partition (FAT32, labeled SLMOS) contains:
-- `kernel_2712.img` — SLM-OS binary (`build/kernel/slmos.bin`)
-- `armstub8-2712.bin` — EL3 stub for GIC group configuration
-- `config.txt` — bare-metal boot config
-- Standard Pi firmware: `bootcode.bin`, `start*.elf`, `fixup*.dat`, DTBs, `overlays/`
-
-### Maintenance-OS dual boot (no SDWire)
-
-A Pi 5 without an SDWire uses the maintenance-OS dual-boot model. That
-means:
-
-- Linux maintenance access is a supported part of the workflow
-- dual-boot card layout is not an accident; it is a first-class deploy path
-- native ingress work should not erase the usefulness of this model
-
-Use these guides instead of trying to force an SDWire workflow onto it:
-
-- [`docs/deploy/pi5-sdcard.md`](deploy/pi5-sdcard.md)
-- [`docs/pi5-dual-boot-setup.md`](pi5-dual-boot-setup.md)
+**Owner-only emergency access.** If labctl or ser2net is itself broken, the
+owner can stop ser2net, open the port directly and restart ser2net
+afterwards. Agents never do this (CLAUDE.md, "labctl Is the Only Hardware
+Interface"): it causes device conflicts with the other projects that share
+the lab. Report the missing labctl capability instead.
 
 ---
 
-## Deploying to Jetson (UEFI-direct)
+## Deploying
 
-Jetson boots UEFI-direct only (ADR 0018, #1252). The deploy is
-`scripts/jetson-uefi-deploy.sh` run from the lab host against the board's
-SD Linux, driven by the `/deploy-and-test` skill
-(`.claude/skills/deploy-and-test/SKILL.md`) and documented in
-[`docs/deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#build-deploy-test).
+Use the `/deploy-and-test` skill. The procedures are in the deploy guides
+listed at the top; a summary of what differs by board:
 
-🟢 **Working** — boots to shell at EL2 via UARTC on both jetson-nano-1 and jetson-nano-2.
+- **Pi 5:** `sdwire_update` on partition 1: copy the new kernel as
+  `<kernel>.new`, rename `<kernel>` to `<kernel>.prev` and `<kernel>.new` to
+  `<kernel>`, `reboot=true`; restore with the reverse renames. The kernel name
+  is the card's `config.txt` `kernel=` line (both `kernel_2712.img` and
+  `kernel8.img` when there is none). labctl reads images only from its
+  `mcp.allowed_read_paths` (`list_images` shows them): the main checkout's
+  `build/kernel` and `/var/lib/labctl/images`. A build in a git worktree is
+  staged by copying `slmos.bin` into the main checkout's `build/kernel/` under
+  a unique name, and the copy deleted afterwards.
+- **Jetson:** no SDWire; `scripts/jetson-uefi-deploy.sh --session <ip> build/kernel/slmos.bin`
+  against SD Linux, which writes the NVMe ESP as one flushed, verified
+  transaction and boots the image once. `--session-clear` (or `--restore` after
+  a replacing deploy) and `--check` put the board back.
+- **test-pc:** `flash_image` of the UEFI disk image to its SD card.
 
-Jetson deploys do not use an SDWire. The image goes over SSH to SD Linux,
-which writes it to the NVMe `SLMOS-ESP` (`\EFI\SLMOS\SLMOS.efi`, or
-`SESSION.efi` for a one-boot session image) with fsck and sha256 checks
-from a fresh mount, then sets BootNext and reboots; serial console and
-power control go through labctl. No physical handling is required after
-initial setup. Provisioning (ESP, boot entries, QSPI caveats) is covered
-in
-[`docs/deploy/jetson-uefi-direct.md` §One-time board setup](deploy/jetson-uefi-direct.md#one-time-board-setup).
+### Pi 5 card contents
 
-### Board State
+The SLM-OS boot partition (FAT32, label `SLMOS`) holds the Pi firmware
+(`bootcode.bin`, `start*.elf`, `fixup*.dat`, DTBs, `overlays/`),
+`config.txt`, the kernel (`kernel_2712.img`, from `build/kernel/slmos.bin`),
+and, on a card built from the reference `deploy/pi5/config.txt`, the
+`armstub8-2712.bin` that config names (the patched TF-A BL31 from
+`make tfa-pi5`; [`deploy/pi5-sdcard.md`](deploy/pi5-sdcard.md)). SLM-OS's own
+files live under `0:/slmstore/` (blob store, `files.lfs`).
 
-| Board | Current state (2026-11-30) | Layout |
-|-------|----------------------------|--------|
-| jetson-nano-1 | 🟢 Working — reprovisioned 2026-11-03 (#1043) | microSD JetPack deploy host (default boot) + NVMe rootfs copy + NVMe `SLMOS-ESP` (UEFI-direct SLM-OS through BootNext) |
-| jetson-nano-2 | 🟢 Working — UEFI-direct SLM-OS is the default boot since 2026-11-30 (#25) | NVMe `SLMOS-ESP` UEFI-direct SLM-OS (default boot, BootOrder `0009,0001,...`) + microSD JetPack deploy host (F11 → "UEFI SD Device") + NVMe spare rootfs |
+### Jetson networking smoke test
 
-Serial ports, IP addresses and power: use what labctl reports.
-
-**Serial adapter requirement:** Must be CP2102 (Silicon Labs) for bidirectional
-serial. CH340 adapters only work in one direction (TX from board) on the debug
-header — input characters don't reach the SPE firmware. CH340s are fine on Pi 5.
-
-### Deploy Workflow
-
-Use the `/deploy-and-test` skill; by hand, with SD Linux running on the
-board:
-
-```bash
-# 1. Build for Jetson
-make kernel-clean && make kernel PLATFORM=JETSON_ORIN_NANO
-
-# 2. Stage build/kernel/slmos.bin on the NVMe ESP and boot it once.
-#    --session leaves the board's default SLMOS.efi untouched; without it
-#    the image replaces SLMOS.efi and the old one is kept as SLMOS.efi.prev
-#    (--restore puts it back). Every write is fsck-checked and verified from
-#    a fresh mount before the reboot (#1187).
-scripts/jetson-uefi-deploy.sh --session <JETSON_IP> build/kernel/slmos.bin
-
-# 3. Observe the console with labctl serial_capture until "slmos>";
-#    "kernel status" names the running build's sha.
-
-# 4. Back to SD Linux. jetson-nano-1: power cycle. jetson-nano-2: a power
-#    cycle boots UEFI-direct SLM-OS (its default since 2026-11-30); reach
-#    SD Linux with F11 -> "UEFI SD Device" instead
-#    (docs/deploy/jetson-uefi-direct.md, "Ways back to SD Linux").
-```
-
-`scripts/jetson-uefi-deploy.sh --check <JETSON_IP> [sha256]` is the
-read-only state record: ESP fsck, the `\EFI\SLMOS` listing with sha256s,
-and BootCurrent/BootNext/BootOrder.
-
-### End-to-End Smoke Validation
-
-The networking smoke test for a UEFI-direct boot (#1312) is the
-`/deploy-and-test` skill's "Networking smoke mode" (`--net-smoke`,
-`.claude/skills/deploy-and-test/SKILL.md`) on jetson-nano-2:
-
-- build with `NET_SSHD=ON` (the default build has no sshd or `adduser`),
-  boot it UEFI-direct (a session image keeps the board's default) and capture
-  to `slmos>` through labctl;
-- over labctl `serial_send`: `ifconfig` until `eth0` and `usb0` both show
-  `DHCP(bound)` (the reply is saved to a file), `adduser root <run password>`,
-  `iperf3d start`;
-- on the host, `scripts/tests/jetson-uefi-net-smoke.sh --ifconfig <file>
-  --password <pw>` checks each interface: DHCP bound, ping, the host's ARP
-  entry is that interface's MAC, the TCP shell (2323) answers `net status`,
-  SSH (2222) logs in with the password and answers `net status` sent on
-  stdin (the sshd starts its shell even for an exec request, #1319), and a 5 s iperf3 TCP run gives a non-zero rate;
-  it ends with `net-smoke: PASS` or `net-smoke: FAIL (<n> checks failed)`;
-- `iperf3d stop` over serial, then the skill's restore (the user is in
-  RAM-backed `/mnt/files`, and `deluser` refuses the last user, so the
-  restore's power cycle clears it).
-
-Measured on jetson-nano-2, 2026-12-02: 3 boots, 12/12 checks each. iperf3
-from a Wi-Fi host: eth0 185-251 Mbit/s, usb0 15-18 Mbit/s (the gap is on
-the board side, #1318).
-
-Nothing in it opens the console port itself: the board side goes through
-labctl, as CLAUDE.md requires. The host needs `iperf3`. `make test` runs
-`scripts/tests/test-jetson-uefi-net-smoke.sh` (the host script against a
-captured `ifconfig`, stubbed network tools and a fake TCP shell). The ssh
-check waits `SSH_CMD_WAIT` (3 s) after sending `net status` and
-`SSH_EXIT_WAIT` (1 s) after `exit`, so the board answers before the session
-closes; the host test sets both to 0.
-
-### Recovery
-
-While SLM-OS runs, SD Linux cannot be reached via SSH (SLM-OS's own
-telnet and, with `NET_SSHD=ON`, SSH answer on the SLM-OS addresses). To
-get back to SD Linux:
-
-1. Power cycle the board. On jetson-nano-1 that boots back to Linux.
-   On jetson-nano-2 a plain power cycle boots UEFI-direct SLM-OS (the
-   default since 2026-11-30); reach SD Linux with F11 → "UEFI SD Device"
-   (`docs/deploy/jetson-uefi-direct.md`, "Ways back to SD Linux")
-2. Wait for Linux to boot — about 65 s from power-on to the login
-   prompt (measured on `jetson-nano-2` when SD Linux was its default
-   boot). A board still silent well past that is
-   most likely held in USB Force Recovery; see
-   [Troubleshooting](#jetson-silent-console-and-no-network-after-power-on)
-3. SSH is available again
-
-**Note:** Serial input (RX) works via TCU HSP mailbox on the USB-C debug port.
-Serial output uses UARTC at 0x0C280000 with DSB-guarded LSR reads.
+The skill's `--net-smoke` mode checks both Jetson NICs after a UEFI-direct
+boot (DHCP, ping, ARP, the TCP shell on 2323, SSH on 2222 in a `NET_SSHD=ON`
+build, iperf3), with the board side over labctl serial and the host side in
+`scripts/tests/jetson-uefi-net-smoke.sh` (SKILL.md, "Networking smoke mode").
+Measured on jetson-nano-2 on 2026-12-02: 3 boots, 12/12 checks each; iperf3
+from a Wi-Fi host gave eth0 185-251 Mbit/s and usb0 15-18 Mbit/s (the gap is
+on the board side, #1318). The SSH
+check waits `SSH_CMD_WAIT` (3 s) after sending `net status` and `SSH_EXIT_WAIT`
+(1 s) after `exit`, so the board answers before the session closes. `make test`
+runs `scripts/tests/test-jetson-uefi-net-smoke.sh` (the host script against a
+captured `ifconfig`, stubbed network tools and a fake TCP shell, with both
+waits set to 0). Network documentation is [`networking.md`](networking.md).
 
 ---
 
 ## Troubleshooting
 
-### Verify live board state first
-
-Board state drifts away from what this document records: reinstalls,
-actuator settings, address changes and other users' sessions all
-change it without touching the repo. Before debugging any "board does
-not respond" symptom, and before any hardware verification run, check
-the live state through labctl rather than trusting the tables above:
-
-1. **Power, ping, serial:** `labctl status` / `labctl health-check` (MCP:
-   `run_health_check`).
-2. **Actuator bindings:** list them for the board (MCP:
-   `bindings_list`) and read each one's `actuation_status`. A latched
-   `recovery_mode` binding with `desired_state: asserted` holds a Jetson
-   in USB Force Recovery on every power-up — see the next entry.
-3. **Serial port ownership:** a capture that returns `Port already in
-   use` immediately means another console session (for example a
-   forgotten `labctl console`) holds the port.
-4. **The install itself,** once SSH works: `hostname`,
-   `/etc/nv_tegra_release`, `lsblk`, and
-   `scripts/jetson-uefi-deploy.sh --check <JETSON_IP>` (ESP fsck, the
-   `\EFI\SLMOS` listing, the boot variables).
-
-Record any difference found in this document (addresses go in labctl
-only).
-
 ### Jetson: silent console and no network after power-on
 
-Symptom: labctl reports power on and the serial port opens, but a
-capture after the power cycle shows no boot output at all (at most a
-stray character), and the board never answers ping or SSH. A healthy
-board prints MB1/MB2/UEFI output from the first second. It then reaches
-the Linux login prompt about 65 s after power-on on a board whose default
-boot is SD Linux (`jetson-nano-2` measured 2026-10-29, when SD Linux was
-its default), or `slmos>` with eth0 leased about 47 s after power-on on
-`jetson-nano-2` since 2026-11-30, when UEFI-direct SLM-OS became its
-default boot.
+Labctl reports power on and the serial port opens, but a capture after power-up
+shows no boot output (at most a stray character), and the board never answers
+ping. A healthy board prints MB1/MB2/UEFI output from the first second.
 
-1. **Recovery strap asserted.** Check `actuation_status <sbc>
-   recovery_mode`. `desired_state: asserted` (relay channel `closed`)
-   means the boot ROM enters USB Force Recovery and waits for a flash
-   host; UEFI and Linux never run, so nothing appears on the console.
-   Release the binding (MCP: `exit_recovery` / `release`) and power-cycle.
-2. **Confirm from the lab host:** `lsusb | grep 0955`. A board in Force
-   Recovery enumerates on its USB-C port as `0955:7523 NVIDIA Corp. APX`
-   (Orin Nano 8 GB) about 3 s after power-on and disappears at power-off.
-   A normally booting board shows no APX device.
-3. **Actuator access:** if `actuator_probe` reports `Permission denied`
-   on `/dev/lab/relay-*`, the labctl process lacks the `dialout` group
-   (group changes need a fresh login, and a long-running `labctl mcp`
-   keeps the groups it started with). Binding state can still be read,
-   but the relay cannot be changed from that process.
-4. Otherwise continue with the serial checks below.
+1. **Recovery strap asserted.** `actuation_status(<sbc>, "recovery_mode")`.
+   `desired_state: asserted` (relay closed) means the boot ROM enters USB Force
+   Recovery and waits for a flash host. Release it with `exit_recovery` and
+   power the board up.
+2. **Too short an off time after an OS poweroff** (#1329): `power_off`, wait
+   at least 45 s, `power_on`.
+3. **Confirm Force Recovery from the lab host:** `lsusb | grep 0955` (a
+   read-only host check). A board in recovery enumerates on its USB-C port as
+   `0955:7523 NVIDIA Corp. APX` about 3 s after power-on; a normally booting
+   board shows no APX device.
+4. **Actuator access:** if `actuator_probe` reports `Permission denied` on
+   `/dev/lab/relay-*`, the labctl process lacks the `dialout` group (a
+   long-running labctl keeps the groups it started with). Binding state can
+   still be read, but the relay can't be changed from that process.
+
+### Jetson: the F11 menu was missed
+
+The board booted SLM-OS instead of SD Linux: start path A again with new
+tokens ([`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#ways-back-to-sd-linux)).
 
 ### No serial output
 
-1. Check power: `labctl power cycle <sbc>`
-2. Check serial connection: `labctl connect <sbc>`
-3. On an SDWire board, check that the card is switched to the DUT (labctl `sdwire_to_dut`)
-4. Check USB: `lsusb | grep -i "CH340\|cp210"` for serial adapters
+1. `run_health_check(<sbc>)`: is the board powered, and does labctl see the
+   serial port?
+2. Port ownership: a `Port already in use` error means another session holds
+   it.
+3. On an SDWire board, the card must be switched to the board
+   (`sdwire_to_dut`; `sdwire_update` does it).
+4. `serial_discover` lists the adapters the host sees; compare with
+   `lab://serial-devices`.
+5. Pi 5: a card without `uart_2ndstage=1` is silent until SLM-OS's own UART
+   starts; a Pi OS boot prints nothing before its root mounts.
 
 ### Smart plug authentication error
 
-A smart plug occasionally rejects labctl's authentication (seen with Kasa plugs when the cloud token expires). Retry the command; it usually succeeds on the second attempt. If it keeps failing, the plug's credentials in labctl need attention.
+A Kasa plug occasionally rejects labctl's authentication (seen when the cloud
+token expires). Retry once; if it keeps failing, the plug's credentials in
+labctl need the owner.
 
 ### SDWire not detected
 
-1. Check USB: labctl `sdwire_discover` lists every attached SDWire with its serial number
-2. Check cable connections
-3. The SDWireC uses `0bda:0316` (Realtek); the original SDWire is an FTDI device
+`sdwire_discover` lists every attached SDWire with its serial number. The
+SDWireC is `0bda:0316` (Realtek); the original SDWire is an FTDI device. The
+block device behind an SDWire can change after USB re-enumeration; labctl
+resolves it, so nothing should use a remembered `/dev/sdX`.
 
-### Build fails for wrong platform
+### Build fails for the wrong platform
 
-The CMake cache remembers the last platform. Always clean first:
-```bash
-make kernel-clean && make kernel PLATFORM=RASPI5
-```
+The CMake cache remembers the last platform: `make kernel-clean` before
+switching platform or flags.
 
 ---
 
-## Hardware Reference
+## Hardware reference
 
-### Pi 5 40-Pin Header Serial
+### Pi 5 40-pin header serial
 
-| Pin | Function | Connect to USB-Serial |
+| Pin | Function | Connect to USB-serial |
 |-----|----------|----------------------|
 | 6 | GND | GND |
 | 8 | GPIO14 (TX) | RX |
 | 10 | GPIO15 (RX) | TX |
 
-**Important:** Use 3.3V USB-serial adapter. 5V may damage the Pi.
+Use a 3.3 V adapter; 5 V can damage the Pi.
 
-### Jetson 40-Pin Header Serial
+### Jetson console
 
-| Pin | Function | Connect to USB-Serial |
-|-----|----------|----------------------|
-| 6 | GND | GND |
-| 8 | UART1_TX | RX |
-| 10 | UART1_RX | TX |
-
-**Important:** Use 3.3V USB-serial adapter. 5V will damage the Jetson.
+Not on the 40-pin header: the header UART (UARTA, pins 8/10) is blocked by the
+CBB firewall and SLM-OS never uses it. The console is UARTC, on the
+devkit's debug UART; see [`jetson-boot.md`](jetson-boot.md#serial-console) and
+the carrier board specification for the pinout. J14 button-header pins used by
+the lab: 9-10 USB Force Recovery (the `recovery_mode` relay), 7-8 reset, 11-12
+power button.
 
 ---
 
 *Created: 25 December 2025*
-*Updated: 31 March 2026 — Replaced lab-tools with labctl, added SDWireC/Pi 5 workflow*
-*Updated: 29 October 2026 — Jetson board state refreshed, dual-media provisioning cross-reference, `sync` step in the deploy workflow; nano-2 corrected to working, live-state and recovery-strap troubleshooting added*
-*Updated: 2 November 2026 — Removed lab configuration owned by labctl (serial ports, ser2net ports, SDWire serials and assignments, relay channels, addresses); added `test-pc`*
+*Updated: 8 December 2026 — MCP-first rewrite (docs refresh D2 batch 5): rules,
+board policy, credentials, serialization, claims, the 45 s rule, coming labctl
+features; Jetson console read from labctl (CP2102 adapters, not the USB-C
+port); 4 GiB ESPs; pi-5-2 card read live; Jetson header-UART table removed*

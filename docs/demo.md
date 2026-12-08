@@ -11,22 +11,29 @@ exceed a configured threshold. Mid-stream, the monitoring component is
 replaced with a new instance while preserving message subscriptions,
 demonstrating zero-downtime upgrades.
 
-Five scripts are embedded at boot:
+Eleven Lua scripts are embedded in the kernel and written to `/mnt/files`
+at every boot (`kernel/src/demo_scripts.S`, `kernel/src/demo_init.c`).
+The repo file under `scripts/` is the source of each:
 
 | File | Purpose |
 |------|---------|
-| `/mnt/files/demo.lua` | Linear Industrial IoT walkthrough. Source of truth: `scripts/demo.lua`. |
-| `/mnt/files/demo_menu.lua` | Interactive menu covering all core features (SMP, scheduling, eviction, inference, components, Hailo NPU). Source of truth: `scripts/demo_menu.lua`. |
-| `/mnt/files/demo_auto.lua` | 5-section scripted auto-demo with Enter-to-advance pauses. Source of truth: `scripts/demo_auto.lua`. |
-| `/mnt/files/multiproc_demo.lua` | Multi-process / concurrent-task reference. Source of truth: `scripts/multiproc_demo.lua`. |
-| `/mnt/files/demo_hailo.lua` | Hailo-8L NPU walkthrough — probe, load, infer via `slm.hailo.*`. Source of truth: `scripts/demo_hailo.lua`. |
+| `demo.lua` | Linear Industrial IoT walkthrough (this page) |
+| `demo_menu.lua` | Interactive menu over the core features |
+| `demo_auto.lua` | Five-section scripted demo with Enter-to-advance pauses |
+| `multiproc_demo.lua` | Multi-task concurrency and IPC dashboard |
+| `demo_hailo.lua` | Hailo-8L probe and HEF load; inference does not complete (see below) |
+| `admin.lua` | The admin TUI behind the `admin` shell command ([`demo-admin.md`](demo-admin.md)) |
+| `demo_imx219_mnist.lua` | One camera frame through MNIST preprocessing and inference (Jetson) |
+| `camera_heatmap.lua` | The 28x28 tensor the model receives, as an ASCII heatmap |
+| `camera_sweep.lua` | Gain/exposure grid with pixel range and MNIST result per setting |
+| `camera_flatfield.lua` | Flat-field reference and per-mode normalisation sweep |
+| `camera_metrics.lua` | Capture-path metrics as `key=value` rows (#1235) |
 
-All five use the same Lua API bindings (`slm.*`) and exercise the same
-kernel subsystems.
+All use the same Lua bindings (`slm.*`).
 
 ### How scripts get embedded
 
-Every `scripts/*.lua` file listed above is embedded into the kernel ELF at
+Every file listed above is embedded into the kernel ELF at
 link time via `.incbin` in `kernel/src/demo_scripts.S`. The repo files are
 the single source of truth — there is no C-string mirror to keep in sync.
 `demo_init.c` references the `_start`/`_end` symbols produced by the
@@ -40,9 +47,11 @@ either mode; scripts can still be written to the filesystem at runtime
 
 ## Prerequisites
 
-- SLM-OS kernel built for the target platform (`make kernel` or `make kernel PLATFORM=RASPI5`)
-- QEMU or Raspberry Pi 5 hardware with serial console access
-- The kernel must have booted to the SLM-OS shell prompt (`slm>`)
+- SLM-OS built for the target (`make kernel`, `make kernel PLATFORM=RASPI5`,
+  `make kernel PLATFORM=JETSON_ORIN_NANO`) and booted to the `slmos>`
+  prompt: `make run` on QEMU, or on a lab board the `/deploy-and-test`
+  skill ([`lab-operations.md`](lab-operations.md))
+- Serial console or telnet access to the shell
 
 No external files or model weights are required. The demo script is written
 to the LittleFS filesystem at `/mnt/files/demo.lua` during kernel
@@ -53,22 +62,22 @@ initialization.
 ### Linear walkthrough
 
 ```
-slm> lua /mnt/files/demo.lua
+slmos> lua /mnt/files/demo.lua
 ```
 
-Runs the embedded industrial IoT scenario end-to-end in ~6–7 seconds. Each
-section includes brief pauses (`sleep`) for readability on a serial console.
+Runs the industrial IoT scenario end to end. Each section includes brief
+pauses (`sleep`) for readability on a serial console.
 
 ### Interactive menu (recommended for live demonstrations)
 
 ```
-slm> lua /mnt/files/demo_menu.lua
+slmos> lua /mnt/files/demo_menu.lua
 ```
 
-Numbered menu with thirteen options — one per core feature plus an all-in-one
+A menu of fourteen entries (keys 1-9, h, t, p, s, q; `scripts/demo_menu.lua`) — one per core feature plus an all-in-one
 "full tour" that drives every subsystem in sequence. Each menu item prints a
 short explanation then exercises the relevant `slm.*` bindings against the
-live kernel, so a reviewer can see the actual structured data (not formatted
+live kernel, so the actual structured data shows (not formatted
 shell output) flowing through Lua.
 
 | Key | Option |
@@ -82,69 +91,68 @@ shell output) flowing through Lua.
 | 7 | Inference — load MNIST, infer, bench, stats, GPU status |
 | 8 | List loaded models |
 | 9 | Components & hot-swap (sensor_monitor + `/sensors/data`) |
-| h | Hailo NPU (AI HAT+) — delegates to `demo_hailo.lua` |
+| h | Hailo NPU (AI HAT+): delegates to `demo_hailo.lua` (probe and load only, see below) |
 | t | Full system tour |
 | p | Active tasks |
-| s | Drop to shell command |
+| s | Run an arbitrary shell command |
 | q | Quit |
 
 ### Multi-process reference demo
 
 ```
-slm> lua /mnt/files/multiproc_demo.lua
+slmos> lua /mnt/files/multiproc_demo.lua
 ```
 
 A separate scenario focused on multi-task concurrency — spawns the
 `listener`, `sensor_monitor`, and `counter` built-in components, includes
 a live IPC pub/sub dashboard, and includes a pinned SMP-worker option
-that keeps three Lua tasks per secondary CPU alive for ~8 seconds.
-Useful when you want `top` or a second telnet session to show both the
-current task and nonzero per-CPU ready counts instead of the
-near-instant `bench smp` dispatch.
+that keeps three Lua tasks per secondary CPU alive for several seconds,
+long enough for `top` or a second telnet session to show the current
+task and non-zero per-CPU ready counts (`bench smp` dispatches too
+quickly to see).
 
-### Hailo NPU demo
+### Hailo NPU demo (frozen: probe and load only)
 
 ```
-slm> lua /mnt/files/demo_hailo.lua
-slm> lua /mnt/files/demo_hailo.lua /mnt/files/mobilenet_v1.hef
-slm> lua /mnt/files/demo_hailo.lua /mnt/files/mobilenet_v1.hef 500
+slmos> lua /mnt/files/demo_hailo.lua [hef-path] [iterations]
 ```
 
-Walks through the Hailo-8L AI HAT+ bring-up entirely from Lua:
+The Hailo path is frozen ([ADR 0017](adr/0017-hailo-path.md)). On a
+Pi 5 with the AI HAT+ the script's first two steps work:
+`slm.hailo.status()` reports the backend, and `slm.hailo.load(path)`
+stages a HEF and runs the firmware context-switch sequence. Inference
+does not complete: the firmware never consumes the input, so
+`slm.hailo.infer` and the benchmark and report steps after it produce no
+NPU output ([`hailo-inference-wedge.md`](hailo-inference-wedge.md)). Do
+not run it in a demonstration expecting results. On builds without the
+backend (QEMU, Jetson, x86-64, a Pi 5 without the HAT) the script prints
+`available=false` and exits.
 
-1. **Probe** — `slm.hailo.status()` reports availability, slot usage,
-   and the registered backend name (`hailo-8` when the AI HAT+ is
-   detected at boot).
-2. **Load** — `slm.hailo.load(path)` stages a HEF binary from the VFS
-   and runs the firmware context-switch sequence
-   (ACTIVATION → PRELIMINARY → DYNAMIC → ENABLED). Returns a handle.
-3. **Infer** — `slm.hailo.infer(handle, input_bytes)` pushes the input
-   tensor over a boundary DMA channel, waits for completion, and
-   returns the raw output tensor as a Lua string. The script probes a
-   handful of common input sizes (1×1, 28×28, 224×224, 224×224×3, etc.)
-   until it finds one the loaded model accepts.
-4. **Benchmark** — runs the inference in a loop and prints rolling
-   throughput every ~10 % of iterations, then a summary with total
-   FPS and latency percentiles (p50 / p95 / p99, plus min / max / avg).
-   Default is 100 iterations; pass an integer as the second argument
-   to override (use `0` to skip the benchmark entirely).
-5. **Report** — prints an INT8 argmax of the first output chunk plus a
-   16-byte hexdump so the reviewer sees actual NPU output, not just a
-   length count.
-6. **Unload** — `slm.hailo.unload(handle)` releases the NPU slot.
-   Scripts that cycle through multiple models must unload before the
-   next `load()` since the backend caps at four concurrent slots.
+### Camera demos (Jetson UEFI-direct)
 
-On builds without the Hailo backend (QEMU, Pi 5 without the AI HAT+,
-other platforms) the script prints the `available=false` status and
-exits cleanly — the `slm.hailo.*` bindings always exist, so the same
-script runs everywhere but only exercises hardware when present.
+The IMX219 camera works after a UEFI-direct Jetson boot (#1235). Run the
+camera scripts from the admin Lua context:
 
-The default HEF path is `/mnt/files/mobilenet_v1.hef`; stage a
-different compiled HEF with the shell's `write` command and pass it
-as the first script argument. The optional second argument sets the
-benchmark iteration count (e.g., `lua /mnt/files/demo_hailo.lua
-/mnt/files/my_model.hef 500`).
+```
+slmos> lua-admin /mnt/files/demo_imx219_mnist.lua
+slmos> lua-admin /mnt/files/camera_heatmap.lua
+slmos> lua-admin /mnt/files/camera_sweep.lua
+```
+
+`demo_imx219_mnist.lua` captures one frame, reduces it to a 28x28 input
+and runs the built-in MNIST model on it. The camera is not aimed at a
+drawn digit by default, so the predicted class only shows that every
+stage ran. Pass `mock` as the camera name to run the same pipeline on an
+embedded synthetic frame on any platform. Measured timings and the other
+camera checks are in [`jetson-bringup.md`](jetson-bringup.md), "IMX219
+camera".
+
+### Language-model demo
+
+Loading a GGUF model and prompting it (`slm load`, `slm launch`,
+`slm prompt`) is covered in [`tutorials/slm-models.md`](tutorials/slm-models.md)
+and [`tutorials/slm-prompt.md`](tutorials/slm-prompt.md); on Jetson the
+model is read from the ESP at boot and runs as one GPU program.
 
 ## Demo Walkthrough
 
@@ -154,7 +162,7 @@ The script begins by querying kernel state through Lua API bindings:
 
 - **Version** -- `slm.version()` returns the SLM-OS version string
 - **CPUs** -- `slm.cpu_count()` reports the number of online cores
-- **Scheduler** -- `slm.sched_policy()` returns the active scheduling policy (e.g., `round_robin` or `ai_ppo`)
+- **Scheduler** -- `slm.sched_policy()` returns the active scheduling policy (`heuristic`, or with `AI_SCHED=ON` one of `ai_mlp`, `ai_ppo`, `ai_xgb`)
 - **Memory** -- `slm.mem_stats()` returns free and total kernel heap in KB
 
 This section confirms the kernel is operational and provides context for the
@@ -178,10 +186,11 @@ then reports the number of active components via `slm.component_count()`.
 The script publishes a series of simulated sensor readings to `/sensors/data`
 using `slm.msg_publish()`:
 
-**Normal readings** (23, 31, 42) -- all below the threshold of 50. The
-sensor monitor logs each as "normal" and takes no further action.
+**Normal readings** (23, 31, 18, 42, 29; `scripts/demo.lua`) -- all below
+the threshold of 50. The sensor monitor logs each as normal and takes no
+further action.
 
-**Anomalous readings** (78, 95) -- above the threshold. For each, the sensor
+**Anomalous readings** (78, 95, 62) -- above the threshold. For each, the sensor
 monitor:
 - Logs an alert message (`ALERT: value=78`, etc.)
 - Publishes an alert to `/alerts/threshold` via `msg_router_publish`
@@ -249,7 +258,6 @@ Running `/mnt/files/demo.lua` prints, in order:
    during the demo, total alerts seen, elapsed demo time.
 8. Closing banner listing demonstrated subsystems.
 
-The demo script completes in roughly 6–10 seconds depending on platform.
 `[sensor_monitor]` lines interleave with script output because the
 component runs as a separate kernel task and writes directly to UART;
 this is expected.
@@ -267,20 +275,13 @@ count: QEMU defaults to fewer virtual CPUs (typically 4) depending on the
 `-smp` argument passed at launch. Memory totals also differ based on the
 configured RAM size.
 
-### Raspberry Pi 5
+### Raspberry Pi 5 and Jetson
 
-Tested with 5/5 boot reliability. The embedded demo completes in
-approximately 6.6 seconds. Serial output is captured via the labctl serial
-infrastructure over the Pi 5 debug UART.
-
-### Jetson Orin Nano
-
-The demo was blocked on Jetson by a RAS Uncorrectable Error after kexec from
-Linux: stale nvgpu DMA made TF-A (EL3) power off the CPU core (#9). That was
-a property of the kexec path, which ADR 0018 removed; a UEFI-direct boot
-runs no nvgpu. The demo has not been re-run on a UEFI-direct Jetson boot
-since. The platform supports all required subsystems (components, message
-routing, hot-swap), so it is expected to work without modification.
+The script uses only components, message routing, hot-swap and the CPU
+MNIST model, which every platform has. No hardware run of it is recorded
+with a build and date; the last recorded Jetson attempt was on the kexec
+path that ADR 0018 removed (blocked then by #9, a property of that path).
+Run it with `/deploy-and-test <board> --cmd "lua /mnt/files/demo.lua"`.
 
 ## Known Issues
 
@@ -318,7 +319,7 @@ The sensor monitor uses a 30-second hardware counter timeout. If the demo appear
 slmos> bench irq
 ```
 
-If it reports `Result: timed out (partial result)` or `measured nothing`, or a counter of 0 Hz, the timer is not running or its interrupt is not delivered.
+If it reports `Result: timed out (partial result)` or `measured nothing`, the timer interrupt is not being delivered.
 
 ### Component already running
 
@@ -326,6 +327,10 @@ If the `demo_menu.lua` components option (9) is invoked within 30 seconds
 of a prior run, the prior `sensor_monitor` instance is still alive and
 the kernel logs `Component 'sensor_monitor' is already running`. The
 menu detects this via `slm.component_find` and reuses the prior
-instance for the rest of the scenario; no user action is required.
+instance for the rest of the scenario; nothing needs doing.
 For a fully clean run, either wait for the prior instance's 30-second
 inactivity timeout or reboot.
+
+---
+
+*Last updated: 8 December 2026 (D2 batch 5: eleven embedded scripts, `slmos>` prompt, Hailo frozen, camera and SLM pointers, unmeasured timings removed)*

@@ -2,7 +2,7 @@
 
 This directory contains step-by-step deploy guides for each supported hardware target. Each guide covers **first-time provisioning** (partitioning, bootloader configuration, firmware prerequisites) as well as **iterative kernel updates**.
 
-For build instructions, see `docs/building.md` (tool setup: `docs/setup.md`). For interactive lab operations once a board is running, see `docs/lab-operations.md`.
+For build instructions, see [`../building.md`](../building.md) (tool setup: [`../setup.md`](../setup.md)). The lab rules, board policy and labctl tools are in [`../lab-operations.md`](../lab-operations.md); agents run every deploy through the `/deploy-and-test` skill (`.claude/skills/deploy-and-test/SKILL.md`), which these guides describe.
 
 ---
 
@@ -22,7 +22,10 @@ the project should preserve both:
   - this is the supported workflow for boards with no SDWire assigned
 
 These are complementary, not competing. SDWire is the fastest deploy
-path where available; dual boot is the resilient no-SDWire path.
+path where available; dual boot is the resilient no-SDWire path. Both lab
+Pi 5 boards have an SDWire assigned (labctl `lab://sdwire-devices`,
+2026-12-08), and `pi-5-2`'s card is a dual-boot card that boots SLM-OS by
+default ([`../lab-operations.md`](../lab-operations.md#raspberry-pi-5-boards)).
 
 Both paths have been validated on the same dual-boot card: maintenance-OS
 dual boot for normal recovery / handoff, and SDWire-assisted host-driven
@@ -50,12 +53,12 @@ flows, and now prefers a persistent LittleFS image at
 
 | Target | SD card | NVMe / SSD | USB drive | Notes |
 |---|---|---|---|---|
-| Raspberry Pi 5 | [`pi5-sdcard.md`](pi5-sdcard.md), [`pi5-sdwire.md`](pi5-sdwire.md), [`../pi5-dual-boot-setup.md`](../pi5-dual-boot-setup.md) | **Gap** (#TBD) | — | Preserve both Pi 5 models: SDWire-first deploy where hardware supports it, and maintenance-OS dual boot where it does not. |
-| Jetson Orin Nano | SD card holds the deploy host (SD Linux), not SLM-OS | [`jetson-uefi-direct.md`](jetson-uefi-direct.md) (UEFI-direct, image on an NVMe ESP, deployed from SD Linux with `scripts/jetson-uefi-deploy.sh` or the `/deploy-and-test` skill) | — | UEFI-direct is the only Jetson boot path (ADR 0018): USB and RJ45 networking, GPU compute and the camera are all brought up from cold. Any other entry halts at the `unsupported entry` line. The kexec-from-Linux guides are archived in [`../archive/setup/`](../archive/setup/). |
-| x86-64 (test-pc) | — | [`x86-64-ssd.md`](x86-64-ssd.md) | **Gap** (#TBD) | UEFI disk image written to an SD card via SDWire; kexec-from-Linux stays as a lab-only GPU research harness until #185 (ADR 0018; see `docs/x86-64-gpu-inference-status.md` §4.2.k). |
+| Raspberry Pi 5 | [`pi5-sdcard.md`](pi5-sdcard.md), [`pi5-sdwire.md`](pi5-sdwire.md), [`../pi5-dual-boot-setup.md`](../pi5-dual-boot-setup.md) | no written procedure, no issue | — | Preserve both Pi 5 models: SDWire-first deploy where hardware supports it, and maintenance-OS dual boot where it does not. |
+| Jetson Orin Nano | SD card holds the deploy host (SD Linux), not SLM-OS | [`jetson-uefi-direct.md`](jetson-uefi-direct.md) (UEFI-direct, image and models on a 4 GiB NVMe ESP, deployed from SD Linux with `scripts/jetson-uefi-deploy.sh` or the `/deploy-and-test` skill) | — | UEFI-direct is the only Jetson boot path (ADR 0018): USB and RJ45 networking, GPU compute and the camera are all brought up from cold ([`../jetson-bringup.md`](../jetson-bringup.md)). Any other entry halts at the `unsupported entry` line. A plain power cycle boots SD Linux on jetson-nano-1 and SLM-OS on jetson-nano-2 (BootOrder `0009,...` since 2026-11-30). The kexec-from-Linux guides are archived in [`../archive/setup/`](../archive/setup/). |
+| x86-64 (test-pc) | [`x86-64-sdwire.md`](x86-64-sdwire.md) (UEFI disk image on the SDWire card) | — | no written procedure, no issue | UEFI disk image written to an SD card via SDWire; kexec-from-Linux stays as a lab-only GPU research harness until #185 (ADR 0018; see `docs/x86-64-gpu-inference-status.md` §4.2.k). |
 | QEMU (ARM64 / x86-64) | N/A | N/A | N/A | `make run` — no deploy step. See `docs/getting-started.md`. |
 
-Gaps marked above represent paths that are known to work in principle but have no written procedure. File a tracking issue before attempting to fill one in.
+"No written procedure" marks a path that should work in principle but has never been written up; file a tracking issue before attempting one.
 
 ---
 
@@ -99,10 +102,13 @@ When adding a guide for a new target × media combination:
 
 1. Start from the closest existing guide as a template.
 2. Document first-time provisioning in full — assume the reader has only a blank SD/SSD and a fresh checkout.
-3. Call out firmware prerequisites (EEPROM version on Pi 5, UEFI firmware settings on x86, L4T version on Jetson). Where a known-bad version exists, link to the tracking issue.
-4. Include the exact `config.txt` / `extlinux.conf` / `grub.cfg` used. Copy-paste sources of truth are more reliable than prose descriptions.
-5. Preserve any existing OS on the target medium with a `.bak` extension wherever feasible, so the card/disk can be reverted.
+3. Call out firmware prerequisites (the September 2024 EEPROM on Pi 5, UEFI firmware settings on x86, the UEFI version and patched BL31 on Jetson). Where a known-bad version exists, link to the tracking issue.
+4. Include the exact `config.txt` / `grub.cfg` / UEFI boot entries used. Copy-paste sources of truth are more reliable than prose descriptions.
+5. Use labctl MCP tool names only, never the labctl CLI, and match the `/deploy-and-test` skill where it covers the same steps.
+6. Preserve any existing OS on the target medium with a `.bak` extension wherever feasible, so the card/disk can be reverted.
 
 ---
 
 *Maintenance: update the matrix above whenever a new guide is added or a gap is closed. Individual guides should stand alone — this README is a dispatch table, not a primer.*
+
+*Last updated: 8 December 2026 (docs refresh D2 batch 5)*
