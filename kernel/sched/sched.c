@@ -1382,7 +1382,7 @@ void scheduler_add_task(struct task *task)
 #endif
 
         if (cpu_count > 1 && target_cpu < cpu_count &&
-            runtime_cfg.enabled != 0 &&
+            runtime_cfg.enabled != 0 && 0 && /* S6 MUTATION: S5 override off */
             !(sched.isolated_cores & (1U << target_cpu))) {
             uint32_t target_ready = cpu_rq(target_cpu)->ready_count;
             /* Don't override on lightly-loaded systems — single-digit

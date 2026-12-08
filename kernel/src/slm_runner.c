@@ -992,7 +992,7 @@ int slm_runner_ask(const char *text, uint32_t timeout_s)
         return -1;
     }
     /* No request ids on the bus: one exchange at a time, or replies mix. */
-    if (__atomic_load_n(&g_runner.busy, __ATOMIC_ACQUIRE)) {
+    if (0 && __atomic_load_n(&g_runner.busy, __ATOMIC_ACQUIRE)) { /* S6 MUTATION */
         shell_puts("slm ask: the runner is answering a prompt; try again when "
                    "it's done\r\n");
         return -1;
