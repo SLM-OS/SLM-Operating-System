@@ -2,8 +2,24 @@
 
 The decision and its reasons are in [ADR 0003](../adr/0003-slm-gpu-graph.md).
 This page holds how the program is built, how it is checked, and the
-measurements behind the ADR. Shell verbs are listed in
-[the UEFI-direct guide](../deploy/jetson-uefi-direct.md).
+engineering measurements behind the ADR. Shell verbs are listed in
+[the UEFI-direct guide](../deploy/jetson-uefi-direct.md); how SLM-OS brings
+the GPU up and submits work is in [`../gpu.md`](../gpu.md).
+
+**Current figures are in [`../results.md`](../results.md#language-model-inference-against-linux-jetson)**
+(D1, 2026-12-06/07, jetson-nano-1): Qwen2.5-1.5B decodes at 53.92 tok/s
+on the GPU program against 45.26 for llama-server (llama.cpp CUDA) at
+identical clocks, and its first token takes 76 ms against 52.4 ms for a
+64-token prompt. Every other figure on this page is engineering history: a
+dated measurement on an older build, kept for the decision it supported.
+
+**Model support.** The plan builder accepts a model whose activation sizes
+are multiples of 256 and whose matmul weights are Q4_K or Q6_K. Qwen2.5-1.5B
+is the model it was built and checked for. Llama-3.2-1B passes those checks
+and builds, but its GPU output is wrong from the first token
+([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431), fix in
+progress), so it is supported on the CPU path only. SmolLM2-135M is refused
+(hidden size 576), and `--gpu auto` runs it on the CPU.
 
 ## How a program is built
 
@@ -15,18 +31,45 @@ measurements behind the ADR. Shell verbs are listed in
   cbufs, the pushbuffer, semaphores and the step page are volatile. One L2
   evict per step makes the logits visible to the CPU.
 - The session arena holds activations, the KV cache, QMDs, cbufs and
-  pushbuffers: 19 MB at `--ctx 512`.
-- The program has 423 launches and 310 barriers. Barriers are
-  WAIT_FOR_IDLE, with the QMD invalidating shader data. A program ends with
-  WAIT_FOR_IDLE and a flush before its semaphore. The semaphore release
-  alone fired about 1 us after launching a kernel that was still running,
-  which returned half-computed logits.
+  pushbuffers: 19 MB at `--ctx 512`, 118 MB at `--ctx 4096`.
+- For Qwen2.5-1.5B the program has 423 launches and 310 barriers. A step is
+  one GPFIFO entry. Barriers and the drains are described below.
 - The embedding lookup runs on the GPU. KV append needs no op: the K and V
   projections write the position's cache slot. Kernels read positions and
   token ids from the step page, so a decode step patches 84 cbufs.
 - The kernel ABI comes from `scripts/cuda/slm/MANIFEST.json`.
   `scripts/cuda/gen-slm-kernel-table.py` checks the parameter offsets and
   generates the table the encoder uses.
+
+### Barriers and drains
+
+A barrier is a pushbuffer immediate between two launches that depend on each
+other. The default is WAIT_FOR_IDLE alone, with each QMD invalidating shader
+data on its own (the "lean QMD" option); `slm gpu opts <wfi-flush|flush|wfi>
+[lean] [profile] [simt]` selects the alternatives for the next launch.
+
+- **Prologue:** INVALIDATE_SKED_CACHES, the texture-header cache and all shader
+  caches, so no state from a previous submission is reused.
+- **End of step:** WAIT_FOR_IDLE, then INVALIDATE_SHADER_CACHES with DATA and
+  FLUSH_DATA, then a semaphore release that also writes the GPU timestamp.
+  The release alone fired about 1 µs after launching a kernel that was still
+  running, which returned half-computed logits: a REPORT_SEMAPHORE release does
+  not wait for launched grids.
+- **Profile marks:** with `--profile`, the same drain before each class
+  boundary's timestamp.
+- **The v7 dispatcher** (operator library, MNIST, scheduler and eviction
+  pipelines) had the same gap until #1345 (94f8d160, 2026-12-03): GR was still
+  busy when its trailing semaphore matched on 140 of 140 dispatches, and after
+  a GPU-program run 23 of 80 RMSNorm smokes read stale output. Its trailing
+  entry is now the same drain (`ga10b_build_compute_drain_sema_release_pushbuffer`):
+  GR idle at the match on 140 of 140, no stale result. The pre-v7 per-op path
+  is left as it is (#1344). The same change added `slm outcheck` (below).
+- **Pinned by host tests** (#1371, 609e5a06, 2026-12-05): one per drain in
+  `ga10b_prog.c` (between launches, with the lean QMD, before the end release,
+  in the prologue, before a profile timestamp, and the profile mark under a
+  flush barrier) and `test_v7_trailing_semaphore_is_drained`, all in
+  `host-tools/gsp-harness/test_ga10b_bringup.c` (`make test-ga10b-bringup`).
+  Each fails if its drain is removed.
 
 ### Kernel selection
 
@@ -70,9 +113,10 @@ L2 scrubbed before each launch), median us per layer:
 | 2048 | 619.4 | 53.8 | 9004 | 279.3 |
 | 4096 | 1400 | 102.3 | 22923 | 534.9 |
 
-On SLM-OS (jetson-nano-2, UEFI-direct, 1020 / 3199 MHz) the pair took
-p1 to p3 from 49.5 to 53.0 tok/s, the 64-row prefill from 72.5 to 67.8 ms
-and the first token from 75 to 70 ms; a 1900-token generation at
+Engineering history: on SLM-OS (jetson-nano-2, UEFI-direct, 1020 / 3199 MHz,
+before and after PR #1178, merged 2026-11-09) the pair raised p1 to p3
+decode by about 7 % and cut the 64-row prefill from 72.5 to 67.8 ms and the
+first token from 75 to 70 ms; a 1900-token generation at
 `--ctx 2048` ran at 51.8 tok/s against 37.8 on main, and positions about
 1980 to 2040 at 50.5 against 29.5. Greedy text changed on p2 only, at one
 near tie (#1167, PR #1178).
@@ -81,33 +125,15 @@ Checks: `make test-gqa-emu` runs the kernel source lane by lane on the host
 against the exact reference (and three mutants that must fail);
 `gqa_bench --checks-only` runs the same cases on the board.
 
-### Concurrency and failure
-
-- A dispatcher that finds a program in flight releases the dispatch lock
-  until it ends; sched-MLP's try-lock takes its CPU fallback. Any CPU can
-  retire the program from its end semaphore, so a waiter with IRQs masked
-  cannot deadlock (#1093 class).
-- A step times out after 5 s. The timeout dumps GR and MMU fault state, the
-  channel is recovered in place (#1171, ADR 0006), and the session builds its
-  program again and replays its steps on it, the same rows in the same order,
-  so the KV cache and the output are what they would have been. Only if the
-  recovery or the rebuild fails does it replay its tokens on the CPU.
-- Without a cold channel (the GA10B cold bring-up failed) `--gpu on` is
-  refused and `--gpu auto` keeps the per-op path. Before ADR 0018 this
-  was also the case after every kexec boot.
-- Which path a session opens on (#1362). `Session::open` runs
-  `choose_path(Auto)`: the program when the boot has a backend, the per-op
-  path when it has none, the CPU when the build fails. A caller that needs
-  one path says so with `Session::open_with(.., OpenPath)`: the golden
-  tests ask for `PerOp` (they check that path against llama.cpp),
-  `slm outcheck`'s reference for `Cpu`. `rust_slm_session_open` opens
-  `Deferred` (on `PerOp`, nothing built) because both of its production
-  callers, `slm launch` and slm-runner, call `rust_slm_session_configure`
-  straight after; their behaviour is unchanged. On the per-op path,
-  `slm gpu ops` counts which backend each hybrid op ran and why the CPU
-  ran when it did (#1349).
-
 ## Measurements on SLM-OS
+
+Current figures, with their method and the llama.cpp comparison, are in
+[`../results.md`](../results.md#language-model-inference-against-linux-jetson).
+
+### Engineering history: the build before #1167 (78105b51, 2026-11-07)
+
+This table is the evidence ADR 0001's bar was met with; it predates GQA on
+tensor cores and is not the current speed.
 
 jetson-nano-2, cold UEFI-direct boot, model from `/boot/models`, GPC
 1020 MHz, EMC 3199 MHz (read by `slm gpu` after the runs). C3K kernels at
@@ -140,6 +166,21 @@ kernels at p1, SLM-OS's CPU path printed the same 64 tokens as the program.
 
 ### Correctness checks
 
+- `slm outcheck <handle>` (#1345): 16 greedy tokens of a fixed prompt on the
+  GPU program and on the CPU path, same boot. PASS if identical, or if the
+  first divergence falls where the CPU path's top-2 margin is under 0.2 (a
+  near tie); FAIL otherwise. Qwen2.5-1.5B passes; Llama-3.2-1B fails at step 0
+  with a margin of 4.4 (#1431).
+- Seeded program fixture (#1371): the smallest model a program can be built
+  from, with seeded non-zero weights, run four ways on one boot
+  (`runtime/src/slm/fixture_check.rs`): the CPU path, an independent
+  straight-line FP32 reference with its own GGUF reader and dequantizers
+  (`naive_ref.rs`), the GPU program and the per-op path. The program must be
+  within 0.1 of the reference's first-step logits and pick the same 8 greedy
+  tokens; the check fails, never passes, if the fixture's CPU top-2 gap falls
+  below 0.2. On a boot without a program backend (QEMU) the GPU arm reports
+  no backend; on the Jetson it runs in the UEFI test suite boot.
+
 - `slm gpu opcheck 0`: every kernel at 1, 2, 9, 63 and 64 rows on the real
   model's tensors against an exact FP64 dot product over dequantized
   weights. 0 failed; the largest error is 7 milli (`mm_down`, 63 and 64
@@ -155,8 +196,9 @@ kernels at p1, SLM-OS's CPU path printed the same 64 tokens as the program.
 
 - `slm gpu inject hang` and `fault` each time out once at 5 s, print GR
   state (the fault names its VA), replay on the CPU with the same tokens and
-  leave the shell working. Consumers on that channel then time out too until
-  a reboot.
+  leave the shell working. On that build (before #1171) the other consumers on
+  the channel then timed out too until a reboot; since #1171 the channel is
+  recovered in place (next section).
 - `nvgpu cold race 2000` during p1 gave 4000 correct results with no errors
   and unchanged text. Decode dropped to 48.92 tok/s; the slowest consumer
   pair took 87.6 ms (it waited out the prefill).
@@ -237,6 +279,35 @@ Every disagreement is a near tie. The FP16 divergences are the ones seen on SLM-
 
 ## Concurrency and failure handling
 
+- A dispatcher that finds a program in flight releases the dispatch lock
+  until it ends; sched-MLP's try-lock takes its CPU fallback. Any CPU can
+  retire the program from its end semaphore, so a waiter with IRQs masked
+  cannot deadlock (#1093 class).
+- A step times out after 5 s. The timeout dumps GR and MMU fault state, the
+  channel is recovered in place (#1171, ADR 0006), and the session builds its
+  program again and replays its steps on it, the same rows in the same order,
+  so the KV cache and the output are what they would have been. Only if the
+  recovery or the rebuild fails does it replay its tokens on the CPU.
+- Without a cold channel (the GA10B cold bring-up failed) `--gpu on` is
+  refused and `--gpu auto` keeps the per-op path. Before ADR 0018 this
+  was also the case after every kexec boot.
+- Which path a session opens on (#1362). `Session::open` runs
+  `choose_path(Auto)`: the program when the boot has a backend, the per-op
+  path when it has none, the CPU when the build fails. A caller that needs
+  one path says so with `Session::open_with(.., OpenPath)`: the golden
+  tests ask for `PerOp` (they check that path against llama.cpp),
+  `slm outcheck`'s reference for `Cpu`. `rust_slm_session_open` opens
+  `Deferred` (on `PerOp`, nothing built) because both of its production
+  callers, `slm launch` and slm-runner, call `rust_slm_session_configure`
+  straight after; their behaviour is unchanged. On the per-op path,
+  `slm gpu ops` counts which backend each hybrid op ran and why the CPU
+  ran when it did (#1349).
+- Hybrid-op counters (#1349, 5e95d1b1): on the per-op path each of the five
+  hybrid ops (RMSNorm, embedding, GQA, Q4_K dot, SwiGLU) records, with relaxed
+  atomics and nothing printed, whether it ran on the GPU, on the CPU by design
+  (path, tier, shape, unstaged weights) or on the CPU after a GPU error (shape,
+  channel, dispatch). `slm gpu ops [reset]` prints them; a session on the GPU
+  program leaves them at 0.
 - One lock in `slm_prog.c` covers the global program tables, every write to the cold channel's GPU VM, and each step from submit to the end of its wait. A waiter yields instead of spinning with IRQs masked, and gets `SLM_PROG_ERR_BUSY` after 9 s (the 5 s step timeout, a 3 s recovery budget and 1 s of margin). A close that cannot take the lock is finished by the holder on release, whether the holder is `slm_prog` or another VM writer.
 - The GPU VM lock (#1173). `ga10b_vm_reserve` is a bump allocator and `ga10b_vm_map` allocates a table and then writes the entry that points at it, so two writers at once could get the same VA, or one could overwrite an entry the other had just written and lose its mappings (`nvgpu oplib wpool` during `slm launch --gpu on`). The program lock is the VM lock: writers outside `slm_prog` take it through `slm_prog_vm_lock` / `slm_prog_vm_unlock` (`slm_prog.h`), and `slm_prog_vm_lock_stats` counts how often each side found the other holding it.
 
@@ -260,3 +331,5 @@ Every disagreement is a near tie. The FP16 divergences are the ones seen on SLM-
 - At build, each tensor's dims, type and byte length are checked against the plan; a mismatch keeps the session on the CPU and says why.
 - The q8_1 activation emulation (ADR 0004) is compiled into the matmul kernels only with `-DSLM_MM_XQ_EMULATE` (harness use). Having it in the production kernels cost about 0.7 ms per decode step (47.8 instead of 49.4 tok/s).
 - `slm gpu golden` exists only in a build with `SLM_GPU_GOLDEN=ON`.
+
+*Last updated: 8 December 2026*

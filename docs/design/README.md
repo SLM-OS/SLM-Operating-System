@@ -1,32 +1,35 @@
-# SLM-OS Design Specs
+# SLM-OS Design Documents
 
-Engineering proposals and design specs for forward-looking work.
+How larger SLM-OS subsystems are designed: the structure, the reasoning and
+the trade-offs, with the engineering measurements behind them. Each entry
+states whether it describes something built or a proposal.
 
-**Not** fact sheets — fact sheets describe what the codebase does *today*
-across platforms and live in [`../fact-sheets/`](../fact-sheets/). These
-documents describe what we *intend to build*, the rationale, and the
-trade-offs being weighed. Many will move into permanent capability
-coverage (a fact sheet) once shipped; some will be archived if the
-proposal is dropped.
+Fact sheets ([`../fact-sheets/`](../fact-sheets/)) answer "does X work on
+platform Y today?". Decisions are recorded as ADRs ([`../adr/`](../adr/README.md)).
+Current measured figures are in [`../results.md`](../results.md). A design
+document answers "how is X built, and why this way?".
 
-If a doc you want to add answers "does X work on platform Y?", it
-belongs in `../fact-sheets/`. If it answers "how should we approach
-building X?" or "here is the proposed shape of feature Y", it belongs
-here.
+| Doc | Status | Subject |
+|---|---|---|
+| [slm-gpu-program.md](slm-gpu-program.md) | built | How the whole-forward-pass GPU program ([ADR 0003](../adr/0003-slm-gpu-graph.md)) is built, checked and recovered, with its engineering measurements. |
+| [slm-integration.md](slm-integration.md) | built | Generative language models on SLM-OS: runtime stack, memory, shell surface, forward paths, numerics against llama.cpp, telemetry. |
+| [gpu-policy-models.md](gpu-policy-models.md) | built | The scheduler MLP and eviction Q-network on the GA10B GPU. |
+| [gpu-weights-pool.md](gpu-weights-pool.md) | built | GPU-VA weights pool used by the per-op hybrid path. |
+| [admin-telemetry-suite.md](admin-telemetry-suite.md) | largely built (spec text from April 2026) | Per-consumer GPU toggles, telemetry feed and the Lua admin interface. |
 
-## Current design specs
+Archived design documents (superseded or abandoned):
 
-| Doc | Subject |
-|---|---|
-| [admin-telemetry-suite.md](admin-telemetry-suite.md) | Operator-facing admin + telemetry surface for live SLM-OS shells (per-consumer enable/disable, hot-swap of policies, streaming telemetry feed). |
-| [gpu-per-op-dispatch.md](gpu-per-op-dispatch.md) | Replace name-based whole-graph GPU eligibility with graph-aware per-op dispatch. |
-| [gpu-policy-models.md](gpu-policy-models.md) | Wire AI-scheduler and page-eviction policy models to the same GA10B compute-dispatch path used by the MNIST inference engine. |
-| [gpu-slm-handoff.md](../archive/plans/gpu-slm-handoff.md) (archived) | Historical (kexec path removed in ADR 0018): pre-kexec SLM model staging + bare-metal pushbuffer dispatch for the SLM integration milestones (M6.A → M6.D). |
-| [slm-gpu-program.md](slm-gpu-program.md) | How the whole-forward GPU program (ADR 0003) is built and checked, with its hardware measurements. |
-| [slm-integration.md](slm-integration.md) | Full design for end-to-end Qwen2.5-1.5B Q4_K_M inference on Jetson Orin Nano: target SLM rationale, runtime stack, memory plan, GPU integration paths, CLI surface, telemetry plan. |
+- [gpu-per-op-dispatch.md](../archive/plans/gpu-per-op-dispatch.md): ONNX
+  per-op GPU dispatch, never started.
+- [slm-integration-original-design.md](../archive/plans/slm-integration-original-design.md):
+  the original May 2026 SLM integration spec (GPU paths A/B/C, tier budgets).
+- [gpu-slm-handoff.md](../archive/plans/gpu-slm-handoff.md): SLM model staging
+  over the kexec hand-off, removed with ADR 0018.
 
 ## See also
 
-- [`../fact-sheets/`](../fact-sheets/) — descriptive per-capability cross-platform coverage.
-- [`../contracts/`](../contracts/) — stable interface contracts (formats, layouts).
-- [`../archive/plans/`](../archive/plans/) — multi-phase plans of record (archived) (delivery milestones, not capability docs).
+- [`../gpu.md`](../gpu.md): how SLM-OS drives the Jetson GPU.
+- [`../contracts/`](../contracts/): stable interface contracts.
+- [`../archive/plans/`](../archive/plans/): archived multi-phase plans.
+
+*Last updated: 8 December 2026*

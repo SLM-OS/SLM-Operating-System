@@ -16,11 +16,7 @@ doing much of the implementation (1,453 of 1,991 commits on `main` at
 bars, and the larger ones went through builder agents graded by independent
 blind critics; the run logs are in [`docs/archive/`](docs/archive/). It began
 as a CS capstone at Sonoma State University (completed) and continues as an
-exploratory research OS. The GPU driver loads NVIDIA's signed
-GPU firmware (ACR, PMU, FECS, GPCCS), which a script fetches onto the build
-host and the build embeds in the image; the firmware is not kept in this
-repository. The GPU kernels are CUDA sources compiled ahead of time with
-`nvcc`. No NVIDIA driver, CUDA runtime or Linux runs on the board.
+exploratory research OS.
 
 Every measured figure on this page links to [`docs/results.md`](docs/results.md), where
 each one links to the manifest and raw output of its run (board, build, clocks,
