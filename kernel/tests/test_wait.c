@@ -7,6 +7,9 @@
 #include "../include/task.h"
 #include "../include/timer.h"
 #include "../include/uart.h"
+#include "../include/smp.h"
+#include "../include/config.h"
+#include "../include/sched_diag.h"
 
 /* Re-poll marks after a timeout, in microseconds after the bound. */
 #define TEST_WAIT_REPOLL_N 4
@@ -166,4 +169,164 @@ long long test_wait_task_terminated(const char *what, struct task *t,
 {
     return test_wait_until_v(what, cond_task_terminated, val_task_state, t,
                              timeout_us);
+}
+
+/* ------------------------------------------------------------------------
+ * CPU fence (#1233), see test_wait.h
+ * ------------------------------------------------------------------------ */
+
+/* fence_in[c]: 0 not yet spinning, 1 spinning on CPU c, 2 spinning on the
+ * wrong CPU (a pinning failure; begin then fails). Written by the spinner
+ * with a store-release after it has masked IRQs, read by begin with a
+ * load-acquire. */
+#define FENCE_IN_SPINNING  1u
+#define FENCE_IN_WRONG_CPU 2u
+
+static struct task *fence_task[MAX_CPUS];
+static volatile uint32_t fence_in[MAX_CPUS];
+static volatile uint32_t fence_release;
+static uint32_t fence_owner;
+static bool fence_active;
+
+static inline void fence_spin_hint(void)
+{
+#if defined(PLATFORM_X86_64)
+    __asm__ volatile("pause" ::: "memory");
+#else
+    __asm__ volatile("yield" ::: "memory");
+#endif
+}
+
+static void fence_spin_entry(void *arg)
+{
+    uint32_t c = (uint32_t)(uintptr_t)arg;
+    /* Masked before reporting: from the report on, this CPU takes no tick
+     * and so cannot be preempted into schedule() until the release. */
+    irq_flags_t f = irq_save();
+    __atomic_store_n(&fence_in[c],
+                     cpu_id() == c ? FENCE_IN_SPINNING : FENCE_IN_WRONG_CPU,
+                     __ATOMIC_RELEASE);
+    while (__atomic_load_n(&fence_release, __ATOMIC_ACQUIRE) == 0u) {
+        fence_spin_hint();
+    }
+    irq_restore(f);
+    task_exit();
+}
+
+static void fence_log_cpus(const char *what)
+{
+    uint64_t now = timer_get_count();
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        struct task *cur = task_current_on_cpu(c);
+        uint64_t last = sched_last_tick_cntpct(c);
+        uart_printf("[cpu_fence] %s: cpu%u in=%u current=%s tick=%u "
+                    "schedule=%u idle_loops=%u last_tick_age_us=%lld\n",
+                    what, (unsigned)c,
+                    (unsigned)__atomic_load_n(&fence_in[c], __ATOMIC_ACQUIRE),
+                    cur ? cur->name : "(none)",
+                    (unsigned)sched_diag[c].tick,
+                    (unsigned)sched_diag[c].schedule,
+                    (unsigned)sched_diag[c].idle_loops,
+                    last ? test_wait_us_between(last, now) : -1ll);
+    }
+    scheduler_dump();
+}
+
+/* Release the spinners, restore IRQs, and reap the spinners that finish
+ * within 1 s. Returns false if one did not. */
+static bool fence_release_and_reap(irq_flags_t flags)
+{
+    bool ok = true;
+    __atomic_store_n(&fence_release, 1u, __ATOMIC_RELEASE);
+    irq_restore(flags);
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        struct task *t = fence_task[c];
+        if (t == NULL) {
+            continue;
+        }
+        fence_task[c] = NULL;
+        if (test_wait_task_terminated("cpu_fence spinner exit", t,
+                                      TEST_WAIT_S(1)) < 0) {
+            uart_printf("[cpu_fence] spinner for cpu%u did not exit; left "
+                        "alive\n", (unsigned)c);
+            ok = false;
+            continue;
+        }
+        task_destroy(t);
+    }
+    fence_active = false;
+    return ok;
+}
+
+bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
+                          irq_flags_t *flags)
+{
+    *flags = irq_save();
+    if (fence_active) {
+        irq_restore(*flags);
+        uart_printf("[cpu_fence] %s: nested fence refused\n", what);
+        return false;
+    }
+    fence_active = true;
+    fence_owner = cpu_id();
+    __atomic_store_n(&fence_release, 0u, __ATOMIC_RELEASE);
+
+    bool created = true;
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        fence_task[c] = NULL;
+        __atomic_store_n(&fence_in[c], 0u, __ATOMIC_RELEASE);
+        if (c == fence_owner) {
+            continue;
+        }
+        struct task *t = task_create_with_priority("cpu_fence",
+                                                   fence_spin_entry,
+                                                   (void *)(uintptr_t)c,
+                                                   TASK_PRIORITY_CRITICAL);
+        if (t == NULL) {
+            created = false;
+            break;
+        }
+        /* Pinned: never published to a steal deque, runs only on c. */
+        task_set_affinity(t, c);
+        fence_task[c] = t;
+        scheduler_add_task_to_cpu(t, c);
+    }
+
+    /* Busy-wait with IRQs masked: the spinners run on the other CPUs, and
+     * a yield here could move the caller or run its own queue. */
+    uint64_t start = timer_get_count();
+    uint64_t limit = ticks_for_us(timeout_us);
+    bool all = false;
+    while (created) {
+        all = true;
+        for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+            if (c != fence_owner &&
+                __atomic_load_n(&fence_in[c], __ATOMIC_ACQUIRE) !=
+                    FENCE_IN_SPINNING) {
+                all = false;
+            }
+        }
+        if (all || timer_get_count() - start >= limit) {
+            break;
+        }
+        fence_spin_hint();
+    }
+    if (created && all) {
+        return true;
+    }
+
+    uart_printf("[cpu_fence] %s: %s after %llu us (owner cpu%u)\n", what,
+                created ? "a spinner did not report" : "task_create failed",
+                (unsigned long long)timeout_us, (unsigned)fence_owner);
+    fence_log_cpus(what);
+    /* A spinner still queued (never ran) is released too: it exits as soon
+     * as its CPU runs it. A spinner that never runs is left alive and
+     * logged by the reap. */
+    (void)fence_release_and_reap(*flags);
+    return false;
+}
+
+bool test_cpu_fence_end(irq_flags_t flags)
+{
+    return fence_release_and_reap(flags);
 }

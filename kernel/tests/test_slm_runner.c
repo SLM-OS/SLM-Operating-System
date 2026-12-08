@@ -1381,6 +1381,18 @@ static void test_runner_honours_session_options(void)
 }
 
 /*
+ * #1184 reproduction: with RACE_INJECT=ON (a debug build option, see
+ * kernel/include/race_inject.h) the test below sleeps 50 ms at each
+ * RUNNER_RACE_WINDOW(), which lets the runner, on this CPU, run whatever
+ * it can run at that point. Without RACE_INJECT the window is empty.
+ */
+#if defined(CONFIG_RACE_INJECT)
+#define RUNNER_RACE_WINDOW() task_sleep_ms(50)
+#else
+#define RUNNER_RACE_WINDOW() do { } while (0)
+#endif
+
+/*
  * The #1093 rule, on the CPU the runner shares with the shell: a runner parked
  * under back-pressure must hold no lock that an IRQs-off path could spin on.
  * With IRQs masked here the runner can't run again, so if it were holding the
@@ -1404,6 +1416,27 @@ static void test_runner_parks_without_a_lock(void)
     slm_runner_get_status(&st);
     TEST_ASSERT_EQUAL_UINT32(1u, st.busy);
 
+    /* While it's busy, a second client is told so instead of mixing replies.
+     *
+     * Checked here, before the client acks the token message (#1184): the
+     * runner is parked in its publish of that message (up to its 30 s
+     * publish timeout) and cannot clear busy, which it does only when the
+     * prompt ends, and that needs the stop sent below or this ack. So busy
+     * holds for the whole `slm ask`, the refusal is the only right answer,
+     * and it is asserted unconditionally. The check used to come after the
+     * ack and the stop, guarded by the busy value read before them: when
+     * the runner, which shares this CPU, ran in between, it ended the
+     * prompt, cleared busy and parked in its /slm/done publish waiting for
+     * this client, so `slm ask` published, nobody took the prompt, and the
+     * expected "answering a prompt" was missing. */
+    RUNNER_RACE_WINDOW();
+    bcap_clear();
+    int ask_rc = shell_execute("slm ask hi");
+    ASSERT_OUTPUT("answering a prompt");
+    TEST_ASSERT_EQUAL_INT(-1, ask_rc);
+    slm_runner_get_status(&st);
+    TEST_ASSERT_EQUAL_UINT32(1u, st.busy);
+
     uint64_t flags = slm_irq_save();
     const char *pending = msg_router_receive(CLIENT_IDX, topic);
     int32_t busy = rust_slm_session_busy((uint32_t)st.session);
@@ -1417,15 +1450,7 @@ static void test_runner_parks_without_a_lock(void)
     TEST_ASSERT_EQUAL_INT(0, stop_rc);
     TEST_ASSERT_EQUAL_UINT32(1u, st.running);
 
-    /* While it's busy, a second client is told so instead of mixing replies. */
-    bcap_clear();
-    if (st.busy) {
-        int rc = shell_execute("slm ask hi");
-        if (rc != 0) {
-            ASSERT_OUTPUT("answering a prompt");
-        }
-    }
-
+    RUNNER_RACE_WINDOW();
     char done[256];
     client_drain_to_done(done, sizeof(done));
     TEST_ASSERT_NOT_NULL(strstr(done, "stop=stopped"));

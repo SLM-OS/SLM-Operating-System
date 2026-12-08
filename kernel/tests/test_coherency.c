@@ -32,6 +32,10 @@
 #include "../include/timer.h"
 #include "../include/vmm.h"
 #include "../include/string.h"
+#include "../include/task.h"
+#include "../include/sched.h"
+#include "../include/sched_diag.h"
+#include "test_wait.h"
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdbool.h>
@@ -655,10 +659,154 @@ static void test_iteration_counts(void)
  * Multi-CPU runs
  * ------------------------------------------------------------------------ */
 
+/*
+ * Watchdog for test_regs_every_cpu_reports (#1260).
+ *
+ * coherency_regs_collect() starts a task pinned to each other CPU and waits
+ * for each with a 120 s cap (COH_CAP_SECONDS), which is longer than what is
+ * left of the suite's QEMU timeout. One WORK_STEALING=ON suite run stopped
+ * in this test with no output until that timeout (#1260), so nothing showed
+ * which worker had not run, or why.
+ *
+ * The watchdog bounds the wait at REGS_WATCHDOG_MS. Past it, it prints each
+ * CPU's state (current task, tick, schedule() and idle-loop counts, time
+ * since its last tick, run queue) and each live coh_r worker (state, CPU,
+ * on_cpu); nudges the CPU of each worker still READY (smp_notify_cpu) and,
+ * REGS_KICK_WAIT_MS later, prints the same again, so the log tells a lost
+ * wake-up (the nudge runs it) from a CPU that does not schedule (it stays
+ * READY); then ends each worker still READY with scheduler_terminate_task(),
+ * the same call coh_remote_abandon() makes for a worker that never ran.
+ * coh_wait_done() treats a TERMINATED worker as finished and returns after
+ * its 1 s grace, coherency_regs_collect() returns fewer than cpu_count
+ * reports, and the test fails at its first assert, within about
+ * REGS_WATCHDOG_MS + REGS_KICK_WAIT_MS + 1 s, instead of hanging the suite.
+ * The checks are the same as before; only the wait is bounded.
+ *
+ * A worker that is RUNNING (it reads a few registers, so it cannot take
+ * long) is reported but not touched, and the 120 s cap then still applies.
+ * The watchdog runs on the caller's CPU: if that CPU itself stops
+ * scheduling, the caller and the watchdog stop together.
+ */
+#define REGS_WATCHDOG_MS   20000u
+#define REGS_KICK_WAIT_MS  200u
+
+static volatile uint32_t regs_wd_done;
+static volatile uint32_t regs_wd_fired;
+static uint32_t regs_wd_nvictim;
+static struct task *regs_wd_victim[MAX_CPUS];
+static uint32_t regs_wd_victim_gen[MAX_CPUS];
+
+static bool regs_wd_is_worker(const struct task *t)
+{
+    return t->id != 0 && strncmp(t->name, "coh_r", 5) == 0;
+}
+
+static void regs_wd_dump(const char *when)
+{
+    uint64_t now = timer_get_count();
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        struct task *cur = task_current_on_cpu(c);
+        uint64_t last = sched_last_tick_cntpct(c);
+        uart_printf("[regs_watchdog] %s: cpu%u current=%s tick=%u schedule=%u "
+                    "idle_loops=%u last_tick_age_us=%lld\r\n", when,
+                    (unsigned)c, cur ? cur->name : "(none)",
+                    (unsigned)sched_diag[c].tick, (unsigned)sched_diag[c].schedule,
+                    (unsigned)sched_diag[c].idle_loops,
+                    last ? test_wait_us_between(last, now) : -1ll);
+    }
+    for (uint32_t i = 0; i < MAX_TASKS; i++) {
+        struct task *t = task_slot(i);
+        if (t && regs_wd_is_worker(t)) {
+            uart_printf("[regs_watchdog] %s: worker %s id=%u state=%u "
+                        "assigned_cpu=%u affinity=%u on_cpu=%u\r\n", when,
+                        t->name, (unsigned)t->id, (unsigned)t->state,
+                        (unsigned)t->assigned_cpu, (unsigned)t->cpu_affinity,
+                        (unsigned)t->on_cpu);
+        }
+    }
+    scheduler_dump();
+}
+
+/* READY and not the current task of the CPU it is queued on. */
+static bool regs_wd_worker_waiting(const struct task *t)
+{
+    if (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE) != TASK_READY) {
+        return false;
+    }
+    uint32_t c = t->assigned_cpu;
+    return c < cpu_count && task_current_on_cpu(c) != t;
+}
+
+static void regs_watchdog_entry(void *arg)
+{
+    (void)arg;
+    uint64_t start = timer_get_count();
+    uint64_t limit = timer_get_frequency() / 1000u * REGS_WATCHDOG_MS;
+    while (__atomic_load_n(&regs_wd_done, __ATOMIC_ACQUIRE) == 0u) {
+        if (timer_get_count() - start >= limit) {
+            break;
+        }
+        task_sleep_ms(10);
+    }
+    if (__atomic_load_n(&regs_wd_done, __ATOMIC_ACQUIRE) != 0u) {
+        task_exit();
+    }
+    __atomic_store_n(&regs_wd_fired, 1u, __ATOMIC_RELEASE);
+    uart_printf("[regs_watchdog] coherency_regs_collect has not returned after "
+                "%u ms\r\n", (unsigned)REGS_WATCHDOG_MS);
+    regs_wd_dump("at bound");
+
+    for (uint32_t i = 0; i < MAX_TASKS; i++) {
+        struct task *t = task_slot(i);
+        if (t && regs_wd_is_worker(t) && regs_wd_worker_waiting(t)) {
+            smp_notify_cpu(t->assigned_cpu);
+        }
+    }
+    task_sleep_ms(REGS_KICK_WAIT_MS);
+    regs_wd_dump("after nudge");
+
+    for (uint32_t i = 0; i < MAX_TASKS && regs_wd_nvictim < MAX_CPUS; i++) {
+        struct task *t = task_slot(i);
+        if (t && regs_wd_is_worker(t) && regs_wd_worker_waiting(t)) {
+            uart_printf("[regs_watchdog] ending %s (READY on cpu%u, never ran)\r\n",
+                        t->name, (unsigned)t->assigned_cpu);
+            regs_wd_victim[regs_wd_nvictim] = t;
+            regs_wd_victim_gen[regs_wd_nvictim] = t->generation;
+            regs_wd_nvictim++;
+            scheduler_terminate_task(t);
+        }
+    }
+    task_exit();
+}
+
 static void test_regs_every_cpu_reports(void)
 {
     static struct coh_cpu_regs regs[MAX_CPUS];
+
+    __atomic_store_n(&regs_wd_done, 0u, __ATOMIC_RELEASE);
+    __atomic_store_n(&regs_wd_fired, 0u, __ATOMIC_RELEASE);
+    regs_wd_nvictim = 0;
+    struct task *wd = task_create_with_priority("regs_wd", regs_watchdog_entry,
+                                                NULL, TASK_PRIORITY_CRITICAL);
+    TEST_ASSERT_NOT_NULL(wd);
+    task_set_affinity(wd, cpu_id());
+    scheduler_add_task_to_cpu(wd, cpu_id());
+
     int n = coherency_regs_collect(regs, false);
+
+    __atomic_store_n(&regs_wd_done, 1u, __ATOMIC_RELEASE);
+    bool wd_exited = test_wait_task_terminated("regs_wd exit", wd,
+                                               TEST_WAIT_S(2)) >= 0;
+    if (wd_exited) {
+        task_destroy(wd);
+        for (uint32_t i = 0; i < regs_wd_nvictim; i++) {
+            (void)task_destroy_gen(regs_wd_victim[i], regs_wd_victim_gen[i]);
+        }
+    }
+    TEST_ASSERT_TRUE_MESSAGE(wd_exited, "regs watchdog did not exit");
+    TEST_ASSERT_FALSE_MESSAGE(regs_wd_fired,
+        "coherency_regs_collect did not return within the watchdog bound "
+        "(state above, [regs_watchdog])");
     TEST_ASSERT_EQUAL_INT((int)cpu_count, n);
     coherency_regs_print(uart_printf, regs, cpu_count);
 

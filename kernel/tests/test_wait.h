@@ -31,6 +31,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "../include/spinlock.h"   /* irq_flags_t */
 
 struct task;
 
@@ -78,5 +79,47 @@ long long test_wait_task_terminated(const char *what, struct task *t,
 
 /* Microseconds between two timer_get_count() stamps (b >= a). */
 long long test_wait_us_between(uint64_t a, uint64_t b);
+
+/*
+ * CPU fence (#1233): hold every CPU except the caller's out of the
+ * scheduler for a short window, so that no other CPU can steal, run or
+ * move a task the caller queues inside the window.
+ *
+ * Under WORK_STEALING an unpinned task added to a CPU's queue is also
+ * published to that CPU's steal deque, and any idle CPU may take it and
+ * change its assigned_cpu before the caller looks. A test that checks
+ * where the scheduler placed an unpinned task must therefore look while no
+ * other CPU can run sched_try_steal(). The fence gives that guarantee:
+ *
+ *   test_cpu_fence_begin() masks IRQs on the caller (so it can neither be
+ *   preempted nor moved, and its own tick cannot run the rebalancer), then
+ *   starts on every other CPU a task pinned to that CPU that masks IRQs
+ *   and spins until released. It returns true only after each of those
+ *   spinners has reported, from its own CPU, that it is spinning. A CPU
+ *   that runs a spinner with IRQs masked does not enter schedule() (so
+ *   it neither steals nor picks a queued task) until the release; and
+ *   the schedule() that switched it to the spinner had already finished
+ *   any steal it was doing, because a steal completes before the switch.
+ *   So between a true return and test_cpu_fence_end() only the caller's
+ *   CPU runs scheduler code.
+ *
+ *   test_cpu_fence_end() releases the spinners, restores the caller's IRQ
+ *   state and reaps them.
+ *
+ * Inside the window: no TEST_ASSERT (an assert returns from the test and
+ * would leave the other CPUs spinning with IRQs masked), no yield or sleep
+ * and no wait on another CPU. Record what is to be checked and assert
+ * after test_cpu_fence_end().
+ *
+ * On a false return (a spinner did not report within timeout_us) begin
+ * has already logged each CPU's state, released whatever spinners
+ * started and restored IRQs; the caller must not call end and should fail
+ * the test.
+ */
+bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
+                          irq_flags_t *flags);
+/* Returns false if a spinner did not finish within 1 s of the release
+ * (it is logged and left alive, not destroyed). */
+bool test_cpu_fence_end(irq_flags_t flags);
 
 #endif /* TEST_WAIT_H */
