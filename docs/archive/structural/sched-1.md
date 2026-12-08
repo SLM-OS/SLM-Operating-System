@@ -61,7 +61,7 @@ Pi boot 1 is kept: its output is complete).
 | S0 #1396 cross-CPU wake | building (head rerun) | - | - | - | - |
 | S1 #1287 PD_WITNESS, #1284 | building (mutations M1-M3) | - | - | - | #1499 |
 | S2 #1216 #139 #1210 #1122 | building | - | - | - | #1505 (P1) |
-| S3 #1241 #1147 | r1 delivered; Jetson hardware failure (forced #1241 test 10/10 FAIL) back with builder before critic | - | - | - | #1500 |
+| S3 #1241 #1147 | building r2 | 1 | 1/2 (a P, b P) | 1241: test the snapshot retry with a non-wait_lock mover, correct the locking comment, forced ran==0, rate unit; 1147: msg_send waiter test, slm.task_kill, other force-terminators, assigned_cpu of a running task; defects 1-10 | #1500 |
 | S4 #1262 | waiting (T11) | - | - | - | - |
 | S5 L6 unsafe rows | building r2 | 1 | 6/5 (1440 F, 1450 F, table F, 1448 P, z P) | 1440 proof or verdict; 1448 self-trigger, set_policy path, generation; table + 1450 verdict in package; ledger row; D1-D8 | #1497, #1498 |
 | S6 #1233 #1260 #1184 | building r2 | 1 | 2/2 (a P, b P) | 1233: benchmark-only repro, steal evidence for bench, 7 unfenced tests, assert table; 1260: benchmark run, >=120 suites or stated odds, wider watchdog, nudge mutation; manifest/dirty fixes | - |
@@ -70,6 +70,18 @@ Pi boot 1 is kept: its output is complete).
 ## Critic rounds
 
 (One entry per round, newest last. Verdicts verbatim in the run's scratch `critic/<S>-r<N>-part*.md`; summarised here.)
+
+### S3 round 1 (head a890b007, 16:30Z): OVERALL FAIL, 2 of 3
+
+Before the critic: the forced #1241 test failed 10/10 on jetson-nano-2 at 194ab2df ("T on no queue"). The builder showed it was test geometry (idle CPUs 4-5 stole T, which ran and exited; stealing off: 0 runs in 300); 7a1bc89e holds every spare CPU and passes 10/10 on nano-2 with lost=ran=mismatch=0 at cpus=6.
+
+| Cell | Verdict | Main finding |
+|---|---|---|
+| S3.a (#1241) | PARTIAL | counts confirmed (forced 100/100 -> 0/1000; stress 57 per 2,000 checks -> 0); but no test reaches the snapshot retry that guards against a steal or rebalance (which take no wait_lock), the locking comment at sched.c:1655-1659 is false, the forced test tolerates ran<=50 |
+| S3.b (#1147) | PARTIAL | counts confirmed (each wait kind 20/20 -> 0/1000); msg_send waiter untested; slm.task_kill still uses the buggy pattern; workloads.c and bench_kernel.c terminate possibly-blocked tasks; unlocked assigned_cpu write on a running task undermines the RUNNING-kill premise |
+| S3.c | PASS | make test three variants at 7a1bc89e; ledger figures recomputed |
+
+Other defects: false task.h comment, rebalance's unlocked stores against the new CLAUDE.md rule, migrate returns 0 when nothing moved, WARNs under an IRQ-masked lock repeated for 1 s, never-queued READY kill spins, wait_lock cache-line placement (#1263), suite not run on x86-64, no block/wake or pi_mutex cost figure, stale manifest, old runs on the stock platform with the head test file.
 
 ### S5 round 1 (head 61ccf4ec, 15:36Z): OVERALL FAIL, 5 of 11
 
