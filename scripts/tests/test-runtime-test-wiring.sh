@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # test-runtime-test-wiring.sh — dry-run checks that `make test` runs
-# `make runtime-test` (#1365 L5) where it should, and that every host
-# `cargo test` it runs uses its own target dir instead of runtime/target.
+# `make runtime-test` (#1365 L5) where it should, that every host
+# `cargo test` it runs uses its own target dir instead of runtime/target,
+# and that it runs the GA10B host tests (test-ga10b-bringup).
 #
 # Nothing is built: the checks read make's database (`make -pq`) and
 # dry-run recipes (`make -n runtime-test`). Run from the repository root
@@ -109,6 +110,26 @@ if [ "$n_opt" -eq 2 ]; then
     pass "both cargo test runs build at CARGO_PROFILE_TEST_OPT_LEVEL=1"
 else
     fail "both cargo test runs build at CARGO_PROFILE_TEST_OPT_LEVEL=1 (found $n_opt)"
+fi
+
+# 7. `make test` runs the GA10B host tests on every platform and option
+#    (#1345/#1371 drain tests; they are host binaries), and the binary is
+#    built under $(BUILD_DIR), not a fixed build/ path.
+for args in "" "PLATFORM=X86_64" "RUNTIME_TEST=OFF" "NET_SSHD=ON RUNTIME_TEST=OFF"; do
+    # shellcheck disable=SC2086
+    if test_prereqs $args | grep -qx 'test-ga10b-bringup'; then
+        pass "make test ${args:-(ARM64 default)} runs test-ga10b-bringup"
+    else
+        fail "make test ${args:-(ARM64 default)} runs test-ga10b-bringup"
+    fi
+done
+ga_recipe=$("${MK[@]}" -n test-ga10b-bringup BUILD_DIR=/tmp/slmos-wiring-check 2>&1)
+if printf '%s\n' "$ga_recipe" | grep -q -- '-o /tmp/slmos-wiring-check/host-tools/test_ga10b_bringup ' \
+   && ! printf '%s\n' "$ga_recipe" | grep -q '\./build/host-tools'; then
+    pass "test-ga10b-bringup builds under \$(BUILD_DIR)/host-tools"
+else
+    fail "test-ga10b-bringup builds under \$(BUILD_DIR)/host-tools"
+    printf '%s\n' "$ga_recipe" | sed 's/^/    /'
 fi
 
 if [ "$fails" -ne 0 ]; then

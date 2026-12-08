@@ -1073,8 +1073,8 @@ prompt `Hi!` and 8 greedy steps four ways on one boot and prints:
 The drains the GPU program depends on (barriers between launches, lean QMD
 data invalidates, the end-of-program drain, the prologue invalidate, the
 profile and mark drains, and the v7 dispatcher's trailing drain from #1345)
-each have a host test in `make test-ga10b-bringup` that fails when the drain
-is removed; the plan's barrier placement is `every_dependency_has_a_barrier`
+each have a host test in `make test-ga10b-bringup` (run by `make test` and
+CI) that fails when the drain is removed; the plan's barrier placement is `every_dependency_has_a_barrier`
 in `make runtime-test`. The reasoning, and how the seed was chosen, are in
 `runtime/src/slm/fixture_check.rs`.
 

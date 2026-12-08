@@ -124,7 +124,8 @@ make run             # Build and run in QEMU
 make debug           # Build and run with GDB server
 make test            # Build test kernel and run in QEMU; on ARM64 also runs
                      #   make runtime-test (host cargo tests, own target dir;
-                     #   RUNTIME_TEST=OFF skips, =ON forces on X86_64)
+                     #   RUNTIME_TEST=OFF skips, =ON forces on X86_64); on
+                     #   every platform runs make test-ga10b-bringup (~6 s)
 make check-braces    # clang-tidy brace rule on changed C lines, all platforms
                      #   (BRACES_BASE=<ref>; BRACES_ARGS=--all for the whole tree)
 

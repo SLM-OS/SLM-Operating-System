@@ -1,14 +1,18 @@
 //! GPU compute backend for inference.
 //!
 //! Provides GPU capability detection, operator placement decisions, and
-//! stub GPU operator dispatch. All GPU operations gracefully fall back
-//! to CPU when GPU compute is unavailable (requires GSP firmware).
+//! stub GPU operator dispatch. All GPU operations fall back to the CPU
+//! when GPU compute is unavailable or a dispatch fails.
 //!
 //! # Current Status
 //!
 //! - QEMU: `GpuStatus::NotAvailable` — no GPU hardware
-//! - Jetson: `GpuStatus::DetectedNoCompute` — GPU probed but GSP not loaded
-//! - Future: `GpuStatus::ComputeReady` — when GSP firmware loading is implemented
+//! - Jetson: `GpuStatus::ComputeReady` once the GA10B is probed —
+//!   `slm_gpu_get_info` sets `compute_ready` on Jetson, where SLM-OS drives
+//!   the GPU itself through the cold-channel path (no GSP; `docs/gpu.md`)
+//! - `GpuStatus::DetectedNoCompute` — a GPU probed without a compute path;
+//!   no current platform reports it (every non-Jetson build registers the
+//!   stub GPU driver)
 
 use crate::kernel_ffi;
 use crate::loader::graph::OpType;
@@ -23,9 +27,9 @@ pub const GPU_CAP_UNIFIED_MEMORY: u32 = 0x08;
 pub enum GpuStatus {
     /// No GPU driver or hardware detected.
     NotAvailable,
-    /// GPU detected but compute not ready (Jetson without GSP).
+    /// GPU detected but no compute path (no current platform reports it).
     DetectedNoCompute,
-    /// GPU ready for compute (future: GSP loaded).
+    /// GPU ready for compute (Jetson GA10B, driven by SLM-OS directly).
     ComputeReady,
 }
 

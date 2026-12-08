@@ -176,6 +176,17 @@ are identical whatever the platform; `RUNTIME_TEST=OFF` skips them and
 `runtime-test` is a prerequisite of `test`, so a runtime-test failure stops
 `make test` before the QEMU suite runs.
 
+Every `make test`, on every platform, also runs `make test-ga10b-bringup`,
+the GA10B host tests (`host-tools/gsp-harness/test_ga10b_bringup.c`:
+pushbuffer and QMD layout, ACR plumbing, the v7 dispatcher's trailing drain
+from #1345 and the GPU program's `test_prog_drain_*` tests from #1371). They
+compile the GA10B driver sources with the host compiler into
+`$(BUILD_DIR)/host-tools`, so two `make test` runs in different `BUILD_DIR`s
+don't overwrite each other's binary, and add about 6 s (mostly the
+compile). A failing one fails `make test` before the QEMU suite runs. CI
+also runs them as their own gating job, `ga10b-host-test`.
+`make check-runtime-test-wiring` checks this wiring as well.
+
 ### `make shell` Target
 
 For interactive use, `make shell` boots directly to the shell without running tests:

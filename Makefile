@@ -1171,22 +1171,32 @@ test-falcon:
 # Note -DENABLE_GA10B_FIRMWARE=1: switches the firmware accessor's
 # compile-time guard to the "embedded" branch so it references the
 # inline-asm symbols the test TU provides.
+GA10B_HOST_TEST_DIR := $(abspath $(BUILD_DIR)/host-tools)
 .PHONY: test-ga10b-bringup
 test-ga10b-bringup:
-	@mkdir -p build/host-tools
+	@mkdir -p $(GA10B_HOST_TEST_DIR)
 	@echo "Building + running GA10B bringup tests..."
 	$(CC) -std=c11 -Wall -Wextra -O2 -g \
 	    -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia \
 	    -D_GNU_SOURCE \
 	    -DSLM_HOST_HARNESS=1 -DENABLE_GA10B_FIRMWARE=1 \
-	    -o build/host-tools/test_ga10b_bringup \
+	    -o $(GA10B_HOST_TEST_DIR)/test_ga10b_bringup \
 	    host-tools/gsp-harness/test_ga10b_bringup.c \
 	    kernel/gpu/nvidia/ga10b_bringup.c \
 	    kernel/gpu/nvidia/ga10b_qmd.c \
 	    kernel/gpu/nvidia/ga10b_prog.c \
 	    kernel/gpu/nvidia/falcon.c \
 	    kernel/gpu/nvidia/gsp.c
-	@./build/host-tools/test_ga10b_bringup
+	@$(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
+
+# `make test` runs the GA10B host tests (pushbuffer drains #1345/#1371,
+# QMD layout, ACR plumbing), so a failing one fails `make test` and CI's
+# qemu-test job; CI also runs them as their own ga10b-host-test job. The
+# binary goes under $(BUILD_DIR), so two `make test` runs with different
+# BUILD_DIRs don't overwrite each other's (as runtime-test, #1365 L5).
+# They are host binaries, independent of PLATFORM, and run on every
+# platform's `make test` (about 7 s, mostly the compile).
+test: test-ga10b-bringup
 
 # Each kernel's configure rule must wait for the Rust build (#1144).
 .PHONY: test-build-order
