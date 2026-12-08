@@ -159,16 +159,17 @@ Registered Components: 1
     0  listener             1.0       service     running     idle
 ```
 
-`listener` exits 30 s after its last message.
+`listener` exits 30 s after its last message. The same steps from Lua, with
+the hot swap, are `lua-admin /mnt/files/demo.lua`
+([`../getting-started.md`](../getting-started.md#the-demo)).
 
 **Known defect (#1491):** `digit_classifier` cannot be driven from the shell
 this way. It runs at `NORMAL` priority on CPU 0 and polls with `yield()`, so
 the shell (`IDLE`, also on CPU 0) gets no CPU time while it waits: commands
 typed after `component run digit_classifier` are read only when its 30 s
 timeout has expired and it has exited (`Exiting (0 inferences)`), and a
-`msg send /input/digits go` then reaches no subscriber. The same steps from
-Lua, with the hot swap, are `lua-admin /mnt/files/demo.lua`
-([`../getting-started.md`](../getting-started.md#the-demo)).
+`msg send /input/digits go` then runs no inference (the router may still
+report a subscriber, but the component has exited).
 
 ---
 
