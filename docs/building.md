@@ -25,7 +25,7 @@ machine from `PLATFORM`.
 | `QEMU_VIRT` (default) | QEMU `virt`, 4 × Cortex-A76, 1 GB | `aarch64-none-elf-gcc -mcpu=cortex-a76` | `build/kernel/slmos.elf` (QEMU loads it directly) |
 | `RASPI5` | Raspberry Pi 5 | `aarch64-none-elf-gcc -mcpu=cortex-a76` | `build/kernel/slmos.bin`, copied to the SD card as `kernel_2712.img` ([`deploy/pi5-sdcard.md`](deploy/pi5-sdcard.md)) |
 | `JETSON_ORIN_NANO` | Jetson Orin Nano Super | `aarch64-none-elf-gcc -mcpu=cortex-a78ae` | `build/kernel/slmos.bin`, a PE32+ EFI application that UEFI starts from the NVMe ESP ([`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md)) |
-| `X86_64` | QEMU `q35` and bare-metal x86-64 | host `gcc`, freestanding | `build/kernel/slmos.elf`, booted by GRUB (multiboot2) from an ISO, or `build/kernel/slmos-x86.img` for an SSD ([`deploy/x86-64-ssd.md`](deploy/x86-64-ssd.md)) |
+| `X86_64` | QEMU `q35` and bare-metal x86-64 | host `gcc`, freestanding | `build/kernel/slmos.elf`, booted by GRUB (multiboot2) from an ISO, or `build/kernel/slmos-x86.img`, a UEFI disk image for an SD card ([`deploy/x86-64-sdwire.md`](deploy/x86-64-sdwire.md)) |
 
 The kernel's C code is C23 with GNU extensions off, `-Wall -Wextra
 -Wpedantic -Werror`, freestanding (`-ffreestanding -nostdlib`); ARM64 kernel
@@ -302,11 +302,12 @@ these steps.
 - **Jetson Orin Nano:** UEFI-direct only (ADR 0018). One-time ESP setup and the
   deploy script `scripts/jetson-uefi-deploy.sh`:
   [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md). The console
-  is UARTC through the TCU on the USB-C debug port, 115200 8N1; the 40-pin
+  is UARTC, read in the lab through a CP2102 USB-to-UART adapter (not the
+  USB-C port; [`jetson-boot.md`](jetson-boot.md#serial-console)), 115200 8N1; the 40-pin
   header UART is blocked by the CBB firewall. The default build needs the
   patched BL31 for its hardware timer; boards with stock firmware build with
   `JETSON_HW_TICK=OFF`.
-- **x86-64 on hardware:** [`deploy/x86-64-ssd.md`](deploy/x86-64-ssd.md).
+- **x86-64 on hardware:** [`deploy/x86-64-sdwire.md`](deploy/x86-64-sdwire.md).
 - **Lab operation** (claims, power, serial, the deploy skill):
   [`lab-operations.md`](lab-operations.md).
 

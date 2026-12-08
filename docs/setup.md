@@ -243,8 +243,7 @@ not in the repository. It is copied from a Jetson running L4T with
 `~/jetson-ga10b-firmware`, where a fresh Jetson configure finds it. Without it
 the image builds and boots, and the GPU stays off. This step needs a board, so
 the container check did not run it; see
-[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md), "GA10B cold
-bring-up".
+[`jetson-bringup.md`](jetson-bringup.md#ga10b-cold-bring-up).
 
 ### Reference cache
 
@@ -261,7 +260,7 @@ Python 3.10) is in [`hailo-toolchain.md`](hailo-toolchain.md).
 ### Jetson models and `/mnt/files`
 
 Language models reach a Jetson through UEFI at boot, from the NVMe ESP
-([`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#models-on-disk));
+([`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#models-on-the-esp));
 the writable layout under `/mnt/files` is the contract in
 [`contracts/device-file-contract.md`](contracts/device-file-contract.md).
 

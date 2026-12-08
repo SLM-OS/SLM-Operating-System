@@ -1,18 +1,22 @@
-# Deploying SLM-OS to Raspberry Pi 5 — SDWire-First Model
+# Deploying SLM-OS to Raspberry Pi 5 through an SDWire
 
-This guide covers the **SDWire-first deploy model** for a Pi 5 equipped with an SDWire (or SDWireC) SD-card multiplexer. The SDWire switches the SD card between the development host (for flashing) and the Pi 5 (for booting) without physical intervention, so a full build → deploy → serial-capture cycle is scripted and hands-free.
+This guide covers the SDWire deploy model: a Pi 5 whose SD card sits
+behind an SDWire (or SDWireC) multiplexer that labctl switches between
+the lab host (for writing) and the Pi 5 (for booting). A build, deploy
+and serial capture then needs no physical handling.
 
-This workflow also works on a card that carries the maintenance-OS
-dual-boot layout: the host replaces partition-1 `kernel_2712.img`
-directly, switches the card back to DUT mode, and the refreshed SLM-OS
-image boots. Which boards currently have an SDWire is labctl
-configuration (`lab://sbcs`), not something this guide records.
+Which boards have an SDWire, and which card is in each, is labctl
+state (`lab://sbcs`, `sdwire_info`), not something this guide records.
+Per-board notes that labctl does not hold are in
+[`../lab-operations.md`](../lab-operations.md).
 
-For first-time provisioning of a new SD card, see [`pi5-sdcard.md`](pi5-sdcard.md). That guide writes the initial FAT32 layout, Pi firmware, and bare-metal `config.txt`. This guide picks up from an already-provisioned card and only replaces `kernel_2712.img`.
+For first-time provisioning of a card, see [`pi5-sdcard.md`](pi5-sdcard.md):
+it writes the firmware, the bare-metal `config.txt` and the armstub.
+This guide starts from a provisioned card and replaces only the kernel
+file.
 
-This model should be preserved even if a dual-boot maintenance-OS
-workflow also exists elsewhere in the lab. SDWire remains the preferred
-fast iteration path when the hardware supports it.
+Everything here goes through the labctl **MCP** tools. The labctl CLI
+is not used (CLAUDE.md, "labctl Is the Only Hardware Interface").
 
 ---
 
@@ -21,9 +25,9 @@ fast iteration path when the hardware supports it.
 | Scenario | Guide |
 |---|---|
 | New Pi 5, blank SD card | [`pi5-sdcard.md`](pi5-sdcard.md) first, then this |
-| Pi 5 with SDWire, iterative development | This guide |
-| Pi 5 without a dedicated SDWire path | [`pi5-sdcard.md`](pi5-sdcard.md) or [`../pi5-dual-boot-setup.md`](../pi5-dual-boot-setup.md) |
-| Pi 5 with SDWire and a dual-boot card | This guide for host-driven kernel replacement, plus [`../pi5-dual-boot-setup.md`](../pi5-dual-boot-setup.md) for normal maintenance-OS boot control |
+| Pi 5 with an SDWire, iterative development | This guide |
+| Pi 5 without an SDWire | [`pi5-sdcard.md`](pi5-sdcard.md) (in-place and host-side updates) |
+| Pi 5 with an SDWire and a dual-boot (SLM-OS + Pi OS) card | This guide for the kernel on partition 1, plus [`../pi5-dual-boot-setup.md`](../pi5-dual-boot-setup.md) for which OS boots |
 
 ---
 
@@ -31,157 +35,260 @@ fast iteration path when the hardware supports it.
 
 | Item | Source / Version |
 |---|---|
-| Pi 5 with SDWire installed | SDWire (FTDI, original) or SDWireC (Realtek, newer). Both are supported. |
-| SDWire registered in labctl and assigned to the board | `lab://sbcs` lists an `sdwire` entry for the board |
-| SD card provisioned for bare-metal SLM-OS | Per [`pi5-sdcard.md`](pi5-sdcard.md), including `armstub8-2712.bin` on partition 1 (`deploy/pi5/config.txt` names it; Step 4 there installs it) |
-| Pi 5 EEPROM firmware | September 2024 build only; see Troubleshooting below |
-| labctl CLI or MCP access | See `docs/lab-operations.md` |
-| SLM-OS source checkout | `make kernel PLATFORM=RASPI5` succeeds |
+| SDWire assigned to the board in labctl | `lab://sbcs` lists an `sdwire` entry for the board |
+| SD card provisioned for bare-metal SLM-OS | Per [`pi5-sdcard.md`](pi5-sdcard.md). The reference [`deploy/pi5/config.txt`](../../deploy/pi5/config.txt) names `armstub=armstub8-2712.bin`, so that file must be on partition 1 (Step 4 there installs it) |
+| Pi 5 EEPROM firmware | The September 2024 build only; see [Troubleshooting](#kernel-builds-but-does-not-boot) |
+| labctl MCP access | See [`../lab-operations.md`](../lab-operations.md) |
+| A build | `make kernel PLATFORM=RASPI5` produces `build/kernel/slmos.bin` |
 
 ---
 
 ## One-shot deploy and test
 
-The fastest path is the `/deploy-and-test` slash command. It runs the full build → flash → boot → serial-capture cycle as a single logical operation:
+The usual path is the `/deploy-and-test` skill:
 
 ```
-/deploy-and-test <sbc>
+/deploy-and-test <sbc> [build flags] [--cmd "<shell cmd>"] [--keep] [--runs N]
 ```
 
-`<sbc>` is a Pi 5 with an SDWire assigned in labctl. The skill
-(`.claude/skills/deploy-and-test/SKILL.md` is the authoritative
-description):
+The skill (`.claude/skills/deploy-and-test/SKILL.md`) is what agents
+run, and it is the reference when this guide and the skill disagree.
+For a Pi 5 it:
 
-1. Builds the kernel for the Pi 5 (`make kernel PLATFORM=RASPI5`).
-2. Checks the board's live state and claims it in labctl.
-3. Reads `config.txt` for the kernel file name, then deploys with one
-   `sdwire_update` call: the new kernel is copied in and the current
-   one is kept as `<kernel>.prev`. labctl powers the board off first,
-   switches the SDWire to the host and back, and does the mount and
-   copy itself.
-4. Boots the board and captures serial output until `slmos>` or a
-   timeout, then runs any requested shell commands.
-5. **Restores the previous kernel by default** and returns the board to
-   its starting power state. Pass `--keep` to leave the new kernel
-   installed.
-
-No manual mount/copy/unmount cycles and no chance of writing to the wrong block device — labctl tracks the SDWire-to-SBC mapping and exposes the correct block device to the mount step.
+1. Builds with `make kernel PLATFORM=RASPI5 <flags>` (`make
+   kernel-clean` first when the platform or flags change).
+2. Checks live state (`run_health_check`, `list_claims`,
+   `bindings_list`), records the starting power state, and claims the
+   board (`claim_sbc`, about 30 minutes for a single run).
+3. Checks the card and deploys with one `sdwire_update` call that keeps
+   the current kernel as `<kernel>.prev` (the steps below).
+4. Captures the console until `slmos>` (90 s timeout), scans for errors
+   and runs the requested shell commands with `serial_send`.
+5. Restores the previous kernel unless `--keep` was given, returns the
+   board to its starting power state, and releases the claim.
 
 ---
 
-## Manual labctl MCP workflow
+## Manual workflow (MCP tools)
 
-When the slash command is not appropriate (e.g. running a one-off flash without capture, or capturing a longer boot), the MCP tools can be driven directly. The deploy step below is the same `sdwire_update` call `/deploy-and-test` makes, minus its backup and restore.
+These are the skill's Pi 5 steps, for when a run needs something the
+skill does not do. Claim the board first (`claim_sbc`) and release it
+at the end (`release_sbc`). Destructive tools (`sdwire_update`,
+`power_cycle`, `power_off`, `serial_send`, `boot_test`) answer the first
+call with `status: confirmation_required` and a `confirm_token`; repeat
+the identical call with the token (single use, valid 120 s).
 
-### Step 1 — Build
+### Step 1: Build and stage the image
 
 ```bash
-make kernel PLATFORM=RASPI5
+make kernel-clean && make kernel PLATFORM=RASPI5
 ```
 
-Output: `build/kernel/slmos.bin`.
+labctl reads images only from its allowed read paths: the main
+checkout's `build/kernel` and `/var/lib/labctl/images` (`list_images`
+lists them). A build in the main checkout can be passed by its absolute
+path. A build in a git worktree cannot: copy its `build/kernel/slmos.bin`
+into the main checkout's `build/kernel/` under a unique name (for
+example `slmos-<issue>-pi5.bin`, so nothing there is overwritten), pass
+that path, and delete the copy afterwards.
 
-### Step 2 — Flash (via `sdwire_update`)
+### Step 2: Check the card
 
-`sdwire_update` is the single tool that handles the power-off / switch-to-host / mount / copy / sync / unmount / switch-to-DUT sequence. As an MCP call:
+1. `sdwire_info(sbc_name)` reads the partition table. A card made by
+   [`pi5-sdcard.md`](pi5-sdcard.md) for SLM-OS only has a single FAT
+   partition labelled `SLMOS`. A dual-boot card has `SLMOS` as partition
+   1 plus Pi OS partitions ([`../pi5-dual-boot-setup.md`](../pi5-dual-boot-setup.md)).
+   If the layout is not what the run expects, stop and ask the board
+   owner.
+2. `sdwire_cat(sbc_name, 1, "config.txt")`. If it sets `kernel=<name>`,
+   deploy to that name only. With no `kernel=` line, deploy to both
+   `kernel_2712.img` and `kernel8.img`: the Pi 5 firmware loads
+   `kernel_2712.img`, and a stale copy under either name can keep
+   booting silently.
+3. `sdwire_ls(sbc_name, 1)`:
+   - a `<kernel>.prev` already there means an earlier run never
+     restored. It may be the board's real original kernel, and this
+     deploy would overwrite it: stop and ask whether to restore it or
+     keep the current kernel;
+   - on a dual-boot card, an `autoboot.txt` (not `autoboot.txt.disabled`)
+     means power-on boots Pi OS, and the new kernel runs only on a
+     tryboot reboot ([`../pi5-dual-boot-setup.md`](../pi5-dual-boot-setup.md));
+   - note which kernel names exist: the restore needs the list.
+
+### Step 3: Deploy with a backup
+
+One `sdwire_update` call does the power-off, the switch to the host,
+the mount, the copies (first) and renames (second), the unmount and the
+switch back. For each kernel name:
+
+- **The name exists on the card:** copy to `<kernel>.new`, then rename
+  `<kernel>` to `<kernel>.prev` and `<kernel>.new` to `<kernel>`.
+- **The name does not exist:** copy straight to `<kernel>`, no renames
+  (the restore deletes it).
 
 ```
 sdwire_update(sbc_name="<sbc>", partition=1,
-              copies=["<abs path>/build/kernel/slmos.bin:kernel_2712.img"])
+  copies=["<abs path>/build/kernel/slmos.bin:kernel_2712.img.new"],
+  renames=["kernel_2712.img:kernel_2712.img.prev",
+           "kernel_2712.img.new:kernel_2712.img"],
+  reboot=true)
 ```
 
-CLI equivalent:
+`reboot=true` power-cycles the board when the card is back on the DUT,
+which also powers on a board that started off. A result saying `Not
+power cycled: ...` means the claim was lost: report it and stop.
+
+The firmware loads only the file `kernel=` names, never `slmos.bin`. A
+kernel copied under another name is ignored and the old kernel keeps
+booting, which once caused weeks of stale-binary boots that looked like
+regressions
+(`docs/archive/investigations/pi5-cross-cpu-dispatch-investigation.md:193`).
+
+### Step 4: Capture the boot
 
 ```
-labctl sdwire update <sbc> --partition 1 \
-    --copy build/kernel/slmos.bin:kernel_2712.img
+serial_capture(sbc_name="<sbc>", timeout=90,
+  until_pattern="slmos>|PANIC|panic|Unhandled Exception", tail=40)
 ```
 
-The source path must be one labctl can read (its allowed read paths, or an uploaded image; `list_images` lists the options).
-
-The destination name matters: the Pi 5 firmware loads the file named by `kernel=` in `config.txt` (`kernel_2712.img` by default), not `slmos.bin`. Check `config.txt` first (`sdwire_cat`). See `docs/archive/investigations/pi5-cross-cpu-dispatch-investigation.md:193` for the incident where a wrong kernel file name caused weeks of stale-binary boots that looked like real regressions.
-
-### Step 3 — Power on
+Then run shell commands:
 
 ```
-labctl power cycle <sbc>
+serial_send(sbc_name="<sbc>", data="<cmd>",
+            capture_until="slmos>", capture_timeout=<s>)
 ```
 
-labctl waits the board's stored minimum cycle delay between off and on (a smaller `--delay` is raised to it). The Pi 5 PMIC needs a few seconds to discharge fully; delays under about 2 s have been observed to produce intermittent boot failures, so the stored minimum for a Pi 5 should not go below that.
+Always set `capture_until` to a literal `slmos>`; without it the call
+blocks for the whole timeout. Garbled first characters of the echoed
+command are a known cosmetic labctl issue.
 
-### Step 4 — Observe
+### Step 5: Restore
+
+Unless the new kernel is to stay, one call puts the card back as found.
+It powers the board off before switching the card; `reboot` matches the
+starting power state (`false` leaves the board off).
+
+- For each name that existed before: rename `<kernel>` to
+  `<kernel>.test` and `<kernel>.prev` to `<kernel>`, then delete
+  `<kernel>.test`.
+- For each name the deploy created: delete `<kernel>`.
 
 ```
-labctl connect <sbc>
+sdwire_update(sbc_name="<sbc>", partition=1,
+  renames=["kernel_2712.img:kernel_2712.img.test",
+           "kernel_2712.img.prev:kernel_2712.img"],
+  deletes=["kernel_2712.img.test"],
+  reboot=<true if the board started on>)
 ```
 
-or for an automated capture (e.g. scripting a test):
+To keep the new kernel instead, delete the backup
+(`deletes=["<kernel>.prev"]`) so the next run's leftover check does not
+stop on it, or list the kept backups in the report.
+
+---
+
+## Boot reliability runs
+
+Deploy as in Step 3 with `reboot=false`, then repeat:
 
 ```
-labctl serial capture <sbc> --timeout 30 --until "slmos>"
+boot_test(sbc_name="<sbc>", expect_pattern="slmos>", runs=<at most 3>, timeout=90)
 ```
 
-The `--until "slmos>"` argument returns control when the shell prompt appears. This is the hand-off point from boot to userland — if it appears within the timeout, the kernel is healthy.
+until the requested count (CLAUDE.md asks for at least 10) is reached,
+and sum the results. Keep each call to 3 runs or fewer: one labctl MCP
+server runs one call at a time across all boards, so a long
+`boot_test` stalls every other board's calls
+([`../lab-operations.md`](../lab-operations.md)). Leave out `image` and
+`dest`: the kernel is already on the card, and passing them makes
+`boot_test` overwrite it with no backup. A result that starts with
+`Stopped:` means the series is incomplete, not a pass rate. Restore
+(Step 5) afterwards.
 
 ---
 
 ## Expected output
 
-A healthy boot produces, in order:
+A healthy boot prints, in order:
 
-1. Pi firmware banner (enabled by `uart_2ndstage=1` in `config.txt`) — a few lines about firmware version, DRAM size, and kernel load.
-2. SLM-OS boot messages — MMU setup, VMM init, PMM init, scheduler start, SMP bring-up (cores 1–3 come up via PSCI).
-3. `slmos>` shell prompt.
+1. the Pi firmware banner (enabled by `uart_2ndstage=1` in `config.txt`);
+2. SLM-OS boot messages: MMU, PMM and VMM setup, scheduler start, SMP
+   bring-up of cores 1-3 through PSCI;
+3. the `slmos>` prompt, about 15 s after power-on (the skill's figure).
 
-End-to-end the cycle takes ~30 seconds on the capstone lab hardware (Pi 5 boot is ~5 s; the rest is SDWire switch latency and serial settling).
+`[TELNETD] autostart: net_init failed` on a Pi 5 without a network is
+expected noise.
 
 ---
 
 ## Alternative: in-place update from a running SLM-OS
 
-When the Pi 5 is already booted and reachable over the
-multi-session shell, the kernel can be replaced without involving
-the SDWire at all. Use the `kernel` admin command surface and the
-Pi 5 tryboot one-shot mechanism — see [`pi5-sdcard.md`](pi5-sdcard.md)
-§"In-place update from a running SLM-OS" for the procedure.
-
-That path is faster (no power-off, no SDWire switch latency, no
-remount) but requires the board to already be running and serving
-telnet. The SDWire path remains the recovery option when the
-running kernel cannot bring up networking, when the board is
-wedged, or when validating a first-boot regression on a fresh
-image.
+A Pi 5 that is already running SLM-OS with networking can take a new
+kernel without the SDWire: the `kernel stage` / `activate` / `promote`
+commands and the firmware's one-shot tryboot. Procedure:
+[`pi5-sdcard.md`](pi5-sdcard.md), "In-place update from a running
+SLM-OS". The SDWire path stays the recovery route when the running
+kernel cannot reach the network, when the board is wedged, or for a
+first-boot regression.
 
 ---
 
 ## Troubleshooting
 
-### `sdwire_update` fails with "SBC is powered on"
+### `sdwire_update` refuses with "SBC is powered on"
 
-labctl refuses to switch an SDWire to host mode while the SBC is drawing power, because SD-bus contention between the host and the SBC can corrupt the card. `sdwire_update` powers the board off first; if that power-off fails (for example, the smart plug rejects labctl's authentication), it refuses before touching the card. Fix the power path, then retry:
+labctl does not switch a card to the host while the board has power:
+host and board on the same SD bus can corrupt the card. `sdwire_update`
+powers the board off first; when that fails (for example a smart plug
+rejecting labctl's authentication) it refuses before touching the card.
+Check the plug with `run_health_check(sbc_name)`, power the board off
+with `power_off(sbc_name)`, and retry. Do not pass `force` unless the
+board is confirmed off by other means.
 
-1. Check the plug and board state: `labctl health-check --sbc <sbc>`, or MCP `run_health_check`.
-2. Power the board off: `labctl power off <sbc>`.
-3. Rerun the `sdwire_update` call from Step 2.
+### Block device names change
 
-Do not override the power check (`force`) unless the board is confirmed off by other means; that check is what protects the card from bus contention.
+The SDWire's block device (`/dev/sdc`, `/dev/sdd`, ...) can change when
+USB devices come and go. labctl looks it up on every call, which is why
+nothing outside labctl touches `/dev/sd*`.
 
-### SDWire block device changes (`/dev/sdc` → `/dev/sdd`)
-
-When multiple USB devices are plugged in or the system reboots, Linux may reassign the SDWire's block device name. labctl re-queries the device each time, so `sdwire_update` always writes to the correct card. Manual mounts based on a hard-coded `/dev/sdX` are dangerous and must be verified against `labctl sdwire list` every time.
-
-### Kernel builds but doesn't boot the Pi
+### Kernel builds but does not boot
 
 Most common causes, in order:
 
-1. **Copy destination doesn't match `kernel=` in `config.txt`.** The firmware loads only the file `kernel=` names (`kernel_2712.img` by default); a `slmos.bin`, or a kernel copied under another name, is ignored and the old kernel keeps booting. Check the destination in the Step 2 `copies` / `--copy` argument.
-2. **`config.txt` missing required bare-metal keys.** Diff the card's `config.txt` against [`deploy/pi5/config.txt`](../../deploy/pi5/config.txt) — that file is the source of truth. Without `os_check=0`, `arm_64bit=1` and a `kernel=` line naming the deployed file, the firmware won't start SLM-OS. `uart_2ndstage=1` is what makes the firmware banner appear, so a card without it is silent until SLM-OS's own UART comes up. The reference file's `armstub=armstub8-2712.bin` line also needs that file on partition 1 (the patched TF-A BL31 built by `make tfa-pi5`; [`pi5-sdcard.md`](pi5-sdcard.md) Step 4). The reference file also sets `kernel_address=0x80000` and `pciex4_reset=0` (see [`docs/pi5-baremetal-status.md`](../pi5-baremetal-status.md) §Configuration), but the lab's pi-5-1 card boots without `kernel_address`, so a missing key is not by itself proof of the cause.
-3. **The board's EEPROM firmware is not the September 2024 build.** The September 2024 EEPROM is the only firmware known to keep the bare-metal console working. Updating to any version after January 2025 breaks RP1 UART access from SLM-OS (v2025.05.08, v2025.07.17 and v2025.11.05 tested): the bootloader output still appears, then the kernel prints nothing although it is running (the LED still blinks). Keep the board on the September 2024 EEPROM and do not update it. Evidence and symptoms: [`docs/pi5-baremetal-status.md`](../pi5-baremetal-status.md) §"EEPROM Firmware Investigation".
+1. **The copy's destination does not match `kernel=` in `config.txt`.**
+   See Step 3.
+2. **`config.txt` lacks a required key.** Compare it with
+   [`deploy/pi5/config.txt`](../../deploy/pi5/config.txt), the source
+   of truth (key-by-key reasons: [`../pi5-baremetal-status.md`](../pi5-baremetal-status.md)
+   §Configuration). Without `os_check=0`, `arm_64bit=1` and a `kernel=`
+   line naming the deployed file the firmware does not start SLM-OS.
+   Without `uart_2ndstage=1` the card is silent until SLM-OS's own UART
+   comes up. An `armstub=armstub8-2712.bin` line needs that file on
+   partition 1 (the patched TF-A BL31 from `make tfa-pi5`;
+   [`pi5-sdcard.md`](pi5-sdcard.md) Step 4). Lab cards differ from the
+   reference in some keys (a card's own `config.txt` is the record), so
+   a missing key is not by itself proof of the cause.
+3. **The EEPROM firmware is not the September 2024 build.** It is the
+   only firmware known to keep the bare-metal console working. Any
+   version after January 2025 breaks RP1 UART access from SLM-OS
+   (v2025.05.08, v2025.07.17 and v2025.11.05 tested): the bootloader
+   output still appears, then the kernel prints nothing although it is
+   running (the LED still blinks). Do not update the EEPROM. Evidence:
+   [`../pi5-baremetal-status.md`](../pi5-baremetal-status.md) §"EEPROM
+   Firmware Investigation".
+4. **A dual-boot card boots Pi OS.** An `autoboot.txt` on partition 1
+   sends a normal power-on to Pi OS (Step 2).
 
 ---
 
 ## Related documents
 
-- `docs/lab-operations.md` — labctl setup, power, serial, full workflow reference
-- `docs/pi5-baremetal-status.md` — authoritative `config.txt` spec, EEPROM firmware compatibility
-- `docs/deploy/pi5-sdcard.md` — first-time provisioning + sneakernet path
+- [`../lab-operations.md`](../lab-operations.md): labctl use, claims, power and serial, board notes
+- [`pi5-sdcard.md`](pi5-sdcard.md): first-time provisioning, in-place and host-side updates
+- [`../pi5-dual-boot-setup.md`](../pi5-dual-boot-setup.md): SLM-OS + Pi OS on one card
+- [`../pi5-baremetal-status.md`](../pi5-baremetal-status.md): `config.txt` keys, EEPROM compatibility
+- `.claude/skills/deploy-and-test/SKILL.md`: the procedure agents run
+
+---
+
+*Last updated: 8 December 2026 (D2 batch 5: MCP-only steps, the skill's backup and restore, worktree staging, reliability runs)*

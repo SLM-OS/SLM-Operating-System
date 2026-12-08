@@ -7,8 +7,9 @@ launches `slmos.bin` as an EFI application) and runs at EL2 with VHE.
 UEFI-direct is the only supported Jetson entry (ADR 0018,
 `docs/adr/0018-jetson-uefi-direct-only.md`, #1252). Every peripheral
 SLM-OS uses (USB and RJ45 networking, GPU compute, camera, EMC floor) is
-brought up from cold by SLM-OS itself. Full guide:
-`docs/deploy/jetson-uefi-direct.md`.
+brought up from cold by SLM-OS itself. Deploying to a board:
+[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md); the EFI
+hand-off and the per-block bring-ups: [`jetson-bringup.md`](jetson-bringup.md).
 
 ---
 
@@ -56,16 +57,16 @@ L4TLauncher reads, to boot SD Linux).
 
 | Item | Value |
 |------|-------|
-| Image | `\EFI\SLMOS\SLMOS.efi` on NVMe partition 2 (`SLMOS-ESP`, FAT32, 512 MiB) |
+| Image | `\EFI\SLMOS\SLMOS.efi` on NVMe partition 2 (`SLMOS-ESP`, FAT32, 4 GiB on both lab boards; it also holds the models under `\slmos\models`) |
 | Deploy entry | "SLM-OS NVMe", outside BootOrder; `scripts/jetson-uefi-deploy.sh` boots it once with BootNext |
-| Menu entry | "SLM-OS Direct" (Boot0009 on jetson-nano-2), same file; first in BootOrder on jetson-nano-2 since 2026-11-30 (#25) |
+| Menu entry | "SLM-OS Direct" (Boot0009 on jetson-nano-2), same file; first in BootOrder on jetson-nano-2 since 2026-11-30 (#25). jetson-nano-1 has no such entry |
 | Session image | `\EFI\SLMOS\SESSION.efi` and entry "SLM-OS Session" (`--session`, #1310): boots a test image once without replacing `SLMOS.efi` |
 | Fall-through | "UEFI SD Device" (SD Linux) after the SLM-OS entry, so a missing or unloadable image falls through to Linux |
 
 The firmware passes its own DTB through the EFI configuration table; the
 stub finds it there (UEFI leaves it above the RAM identity map, and
 `vmm_map_firmware_dtb()` maps it read-only). One-time setup of the ESP and
-entries: `docs/deploy/jetson-uefi-direct.md`, "One-time board setup".
+entries: [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md), "Provisioning a board from scratch".
 
 ---
 
@@ -108,13 +109,27 @@ instead of reset 120 s later. `make check-jetson-entry-order` (part of
 
 ### Hardware Connection
 
-SLM-OS uses **UARTC** (0x0C280000) for serial output, routed through the TCU to the **USB-C debug port**. No external adapter needed — connect a USB-C cable to the Jetson's debug port and capture it with the labctl `serial_capture` tool.
+SLM-OS writes its console output to **UARTC** (`0x0C280000`) and reads input
+from the TCU HSP mailbox (`0x03C10000`), which the SPE firmware fills; the SPE
+keeps running after UEFI hands over. The 40-pin header UART (UARTA,
+`0x03100000`) is **blocked by the CBB firewall** even at EL2 and is not used.
 
-The 40-pin GPIO header UART (UARTA at 0x03100000) is **blocked by the CBB firewall** even at EL2.
+In the lab, each Jetson's console is a **CP2102 USB-to-UART adapter**
+(Silicon Labs) on the lab host, which labctl registers as that board's console
+port (read from labctl on 2026-12-08: `jetson-nano-1` on `port-2-3`,
+`jetson-nano-2` on `port-2-1`, both CP2102 bridges, 115200 baud). The console
+is not a USB cable to the board's USB-C port: that port is a device-mode port,
+connected to the lab host for USB Force Recovery (it enumerates as
+`0955:7523 NVIDIA Corp. APX` in recovery). labctl records the adapter, not the
+board-side pins it is wired to; the carrier board specification (linked under
+References) has the debug UART pinout. Capture the console only through labctl
+(`serial_capture`, `serial_send`). An earlier lab note found that CH340
+adapters passed board output but not input on this console, and CP2102s both
+ways; both lab Jetsons use CP2102s.
 
 ### Serial Settings
 
-- Baud rate: 115200 (firmware-configured, preserved by raw mode)
+- Baud rate: 115200, as the firmware leaves it
 - Data bits: 8
 - Parity: None
 - Stop bits: 1
@@ -124,14 +139,14 @@ The 40-pin GPIO header UART (UARTA at 0x03100000) is **blocked by the CBB firewa
 
 | Device | Address | Description |
 |--------|---------|-------------|
-| `ttyTCU0` | Via HSP | Tegra Combined UART (USB-C debug) — **used by SLM-OS** |
+| `ttyTCU0` | Via HSP | Tegra Combined UART, Linux's name for this console: **the path SLM-OS uses** |
 | `ttyTHS0` | 0x03100000 | UARTA on GPIO header (Pin 8/10) — blocked by CBB at EL2 |
 
 **SLM-OS serial path:**
-- **TX:** Direct write to UARTC THR at 0x0C280000 → SPE routes through TCU → USB-C debug port
-- **RX:** SPE reads USB-C input → writes to TCU HSP mailbox at 0x03C10000 → SLM-OS polls mailbox
+- **TX:** direct write to the UARTC THR at `0x0C280000`, with a `dsb sy` before each LSR read (`uart_tegra.c`)
+- **RX:** the SPE writes console input to the TCU HSP mailbox at `0x03C10000`; SLM-OS polls the mailbox
 
-The SPE firmware keeps running after UEFI hands over and handles the TCU multiplexing. See `docs/jetson-tcu.md` for TCU architecture details and `docs/archive/investigations/jetson-el2-bringup.md` for the original implementation.
+See `docs/jetson-tcu.md` for TCU architecture details and `docs/archive/investigations/jetson-el2-bringup.md` for the original implementation.
 
 ---
 
@@ -149,8 +164,8 @@ The SPE firmware keeps running after UEFI hands over and handles the TCU multipl
 
 | Peripheral | Base Address | EL2 Access | Notes |
 |------------|--------------|------------|-------|
-| UARTC (TX) | 0x0C280000 | ✅ Works | Serial output via TCU to USB-C |
-| TCU RX Mailbox | 0x03C10000 | ✅ Works | HSP SM0, serial input from USB-C |
+| UARTC (TX) | 0x0C280000 | ✅ Works | Serial console output |
+| TCU RX Mailbox | 0x03C10000 | ✅ Works | HSP SM0, serial console input |
 | UARTA | 0x03100000 | ❌ Blocked | 40-pin header UART, CBB denies |
 | GICv3 Distributor | 0x0F400000 | ✅ Works | 992 interrupt lines |
 | GICv3 Redistributor | 0x0F440000+ | ✅ Works | 6 CPUs, dual-cluster (gap at 0x0F500000) |
@@ -181,7 +196,7 @@ QEMU uses GICv2 at 0x08000000/0x08010000. The platform.h `#ifdef` handles the di
 | UART RX | PL011 RBR | TCU HSP mailbox @ 0x03C10000 |
 | GIC | GICv2 @ 0x08000000 | GICv3 @ 0x0F400000 |
 | RAM Base | 0x40000000 | 0x80000000 |
-| RAM Size | 128 MB (configurable) | ~6.7 GB (8 GB minus OP-TEE carveout) |
+| RAM Size | 1 GB (`QEMU_MEMORY` in the Makefile) | ~6.7 GB (8 GB minus OP-TEE carveout) |
 | CPU Count | 4 (configurable) | 6 (Cortex-A78AE), all online through PSCI `CPU_ON` |
 | Exception Level | EL1 (drops from EL3) | EL2 with VHE (stays at EL2) |
 | Bootloader | Direct load (`-kernel`); `make test-qemu-uefi` also runs the EFI stub | UEFI-direct only (EFI stub); any other entry is refused |
@@ -193,32 +208,29 @@ QEMU uses GICv2 at 0x08000000/0x08010000. The platform.h `#ifdef` handles the di
 
 ### Prerequisites
 
-- ✅ Jetson provisioned per `docs/deploy/jetson-uefi-direct.md` ("One-time board setup", "Provisioning a board from scratch"): JetPack R36.4.x Linux on the microSD card as the deploy host, NVMe `SLMOS-ESP` and the "SLM-OS NVMe" boot entry
-- ✅ USB-C cable for serial console (via TCU debug port)
-- ✅ Network access for SSH to SD Linux (address from labctl)
-- ✅ labctl configured for power control and serial capture
+- ✅ Jetson provisioned per [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md) ("The boards as set up", "Provisioning a board from scratch"): JetPack R36.4.7 Linux on the microSD card as the deploy host, NVMe `SLMOS-ESP` and the "SLM-OS NVMe" boot entry
+- ✅ Console through labctl (a CP2102 adapter on the lab host; see Serial Console)
+- ✅ Root SSH with the lab host's key to SD Linux (address from labctl `lab://sbcs`)
+- ✅ labctl for power, serial capture and the `recovery_mode` binding
 
 ### Deploy and Boot
 
-The `/deploy-and-test` skill runs the whole cycle through labctl. By hand,
-with SD Linux running on the board:
+The `/deploy-and-test` skill runs the whole cycle; the step-by-step procedure,
+the deploy script's options and exit codes, and the way back to SD Linux on
+each board are in [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md)
+("A test run, step by step"). In short: build with
+`make kernel PLATFORM=JETSON_ORIN_NANO`, run
+`scripts/jetson-uefi-deploy.sh --session <ip> build/kernel/slmos.bin` against
+the board's SD Linux, and capture to `slmos>` with labctl. On jetson-nano-2 the
+banner came about 40 s after the script's reboot and `slmos>` a few seconds
+later, and a plain `power_cycle` reached `slmos>` in about 35-40 s (2026-12-02,
+the deploy skill's figures). The D1 campaign measured 39.1 s from power-on to
+`slmos>` (n=7, with the Qwen GGUF read at boot;
+[`results.md`](results.md#boot-time)). Check the image with `kernel status`.
 
-```bash
-# 1. Build for Jetson
-make kernel-clean && make kernel PLATFORM=JETSON_ORIN_NANO
-
-# 2. Stage the PE image on the NVMe ESP and boot it once (BootNext).
-#    Every ESP write is fsck-checked and verified from a fresh mount (#1187).
-scripts/jetson-uefi-deploy.sh --session <JETSON_IP> build/kernel/slmos.bin
-#    (or without --session to replace SLMOS.efi, keeping SLMOS.efi.prev)
-
-# 3. Observe the console with the labctl serial_capture tool until
-#    "slmos>" (about 56 s from power-on); "kernel status" names the build.
-
-# 4. Back to SD Linux: a power cycle on jetson-nano-1; on jetson-nano-2
-#    (SLM-OS first in BootOrder) path A of "Ways back to SD Linux" in
-#    docs/deploy/jetson-uefi-direct.md.
-```
+After any OS-initiated poweroff (SD Linux `systemctl poweroff`, or SLM-OS
+powering off), never `power_cycle`: `power_off`, wait at least 45 s, then
+`power_on` (#1329).
 
 ---
 
@@ -233,7 +245,7 @@ board stays halted until power-cycled.
 
 ### No Serial Output After a Deploy
 
-1. Verify USB-C cable is connected to debug port (not power port)
+1. Check labctl: `run_health_check` (serial must be true) and the `recovery_mode` binding's `actuation_status` (must be `released`; asserted holds the board in USB Force Recovery with a silent console)
 2. Capture with labctl `serial_capture`; the firmware's own lines (`F11 to enter Boot Manager Menu.`) show the console path works
 3. `scripts/jetson-uefi-deploy.sh --check <JETSON_IP>` from SD Linux: the ESP listing, `SLMOS.efi`'s sha256 and BootNext/BootOrder
 4. If the board is stuck after PSCI SYSTEM_OFF or an OS poweroff: labctl `power_off`, wait at least 45 s, then `power_on` (#1329)
@@ -257,7 +269,9 @@ board stays halted until power-cycled.
 - Peripheral address wrong
 - MMU page table issue
 
-More symptoms and causes: `docs/deploy/jetson-uefi-direct.md`, "Troubleshooting".
+More symptoms and causes: [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#troubleshooting)
+(deploy and boot path) and [`jetson-bringup.md`](jetson-bringup.md#troubleshooting)
+(bring-up messages).
 
 ---
 
@@ -265,7 +279,8 @@ More symptoms and causes: `docs/deploy/jetson-uefi-direct.md`, "Troubleshooting"
 
 ### Project Documentation
 
-- `docs/deploy/jetson-uefi-direct.md` — UEFI-direct hand-off, board setup, deploy loop, what works
+- `docs/deploy/jetson-uefi-direct.md` — operator guide: board layout, deploy script, test runs, ways back to SD Linux
+- `docs/jetson-bringup.md` — EFI hand-off, what works, per-block cold bring-ups, findings
 - `docs/adr/0018-jetson-uefi-direct-only.md` — why Jetson boots UEFI-direct only
 - `docs/platform-abstraction.md` — Comprehensive QEMU vs Jetson comparison, abstraction strategy
 - `docs/boot-sequence.md` — Boot sequence research, PE/COFF header encoding
@@ -278,8 +293,9 @@ More symptoms and causes: `docs/deploy/jetson-uefi-direct.md`, "Troubleshooting"
 - [UEFI Adaptation Guide](https://docs.nvidia.com/jetson/archives/r36.2/DeveloperGuide/SD/Bootloader/UEFI.html)
 - [Tegra234 Device Tree (Linux kernel)](https://github.com/torvalds/linux/blob/master/arch/arm64/boot/dts/nvidia/tegra234.dtsi)
 - [edk2-nvidia Wiki](https://github.com/NVIDIA/edk2-nvidia/wiki)
+- [Carrier Board Specification (PDF)](https://developer.nvidia.com/downloads/assets/embedded/secure/jetson/orin_nano/docs/jetson_orin_nano_devkit_carrier_board_specification_sp.pdf) — header pinouts, including the debug UART
 
 ---
 
 *Created: December 2025*
-*Last updated: December 2026 (UEFI-direct only, ADR 0018)*
+*Last updated: 8 December 2026 — console wiring read from labctl (CP2102 adapters, not the USB-C port), 4 GiB ESP, boot times from the deploy skill, 45 s rule, deploy recipe moved to the deploy guide (docs refresh D2 batch 5)*

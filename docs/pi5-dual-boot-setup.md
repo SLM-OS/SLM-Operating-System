@@ -1,169 +1,167 @@
-# Pi 5 dual-boot setup: SLM-OS + Raspberry Pi OS on one SD card
+# Pi 5 dual boot: SLM-OS and Raspberry Pi OS on one SD card
 
-This guide describes the **maintenance-OS dual-boot model** for Pi 5:
-a single SD card that can boot either SLM-OS (bare metal) or Raspberry
-Pi OS Lite (Linux, via `tryboot`) without rewriting the card each time.
-This model is especially useful on boards **without SDWire**, but it is
-also valid on SDWire-equipped boards when you want a local Linux
-environment on the same card for recovery or instrumentation.
+This guide describes the dual-boot card for Pi 5: one SD card that boots
+either SLM-OS (bare metal) or Raspberry Pi OS Lite (Linux), chosen by the
+firmware's `autoboot.txt` and its one-shot `tryboot`, without rewriting
+the card each time. Pi OS on the same hardware is the Linux baseline for
+comparisons with SLM-OS (benchmarks, networking, llama.cpp on the CPU),
+and a local Linux for recovery and inspecting firmware state.
 
-It is complementary to the SDWire-first model in
-[`docs/deploy/pi5-sdwire.md`](deploy/pi5-sdwire.md); the project should
-preserve both.
+The card works with or without an SDWire. With one, labctl writes
+partition 1 as for any SLM-OS card ([`deploy/pi5-sdwire.md`](deploy/pi5-sdwire.md));
+without one, the kernel is updated from Pi OS or from a host card reader
+([`deploy/pi5-sdcard.md`](deploy/pi5-sdcard.md)).
+
+Which board carries a dual-boot card, which OS it boots by default, and
+what is installed on its Pi OS are board state: see labctl
+(`sdwire_info`, `sdwire_ls`) and [`lab-operations.md`](lab-operations.md).
 
 ---
 
-## TL;DR
+## Summary
 
-SSH into Pi OS (once set up): `ssh pi@<PI_IP>`, where `<PI_IP>` is the address labctl reports for the board. Agents log in with SSH keys from the lab host; passwords are held by the owner and aren't stored in the repo.
-
-Switch from Pi OS to SLM-OS for one boot:
-```bash
-sudo reboot 0 tryboot
-```
-
-Switch back: any plain power-cycle returns to the default, which is
-whichever OS `[all]` points at in `autoboot.txt` on sdc1 (SLMOS
-partition). Default today is Pi OS; flip the numbers in that file
-to swap defaults.
+- SSH to Pi OS, once it is running: `ssh pi@<PI_IP>`, where `<PI_IP>` is
+  the address labctl lists for the board. Agents log in with SSH keys
+  from the lab host; passwords are held by the owner and are not stored
+  in the repo. Pi OS's host key differs from SLM-OS's, so keep a separate
+  `known_hosts` entry for it.
+- One boot of the other OS from Pi OS: `sudo reboot '0 tryboot'`.
+- Which OS a plain power-on boots: the `[all]` section of `autoboot.txt`
+  on partition 1. With no `autoboot.txt` (for example renamed
+  `autoboot.txt.disabled`), the firmware boots partition 1, SLM-OS.
 
 ---
 
 ## Partition layout
 
-A 29 GB SLMOS-labelled card carries **three** MBR primary partitions:
+The lab's dual-boot card (pi-5-2, read through labctl `sdwire_info` on
+2026-12-08) is a 31.3 GB card with three MBR primary partitions:
 
-| # | Label | Filesystem | Size | Purpose |
-|---|-------|------------|------|---------|
-| 1 | `SLMOS`     | FAT32 | 7.5 GB  | Pi 5 firmware (`start.elf`, `bootcode.bin`, device trees), SLM-OS's `kernel_2712.img`, any MNIST/HEF files loaded at runtime, and most importantly `autoboot.txt` |
-| 2 | `PIOS_BOOT` | FAT32 | 7.4 GB  | Pi OS's `/boot/firmware/` — kernel8, kernel_2712.img (the Pi OS one, distinct from SLM-OS's), initramfs, overlays, cmdline.txt, config.txt |
-| 3 | `PIOS_ROOT` | ext4  | 14.2 GB | Pi OS Debian 13 Lite rootfs |
+| # | Label | Filesystem | Size | Contents |
+|---|-------|------------|------|----------|
+| 1 | `SLMOS`     | FAT32 | 7629 MiB  | Pi 5 firmware, SLM-OS's `config.txt` and `kernel_2712.img`, files SLM-OS loads at run time, and `autoboot.txt` (or `autoboot.txt.disabled`) |
+| 2 | `PIOS_BOOT` | FAT32 | 7622 MiB  | Pi OS's `/boot/firmware/`: its own kernel, initramfs, overlays, `cmdline.txt`, `config.txt` |
+| 3 | `PIOS_ROOT` | ext4  | 14566 MiB | Pi OS Lite rootfs |
 
-Partition 1 is intentionally oversized (most of the SLM-OS boot files
-total less than 50 MB) because it was created from the original
-"SLM-OS-only" single-partition card. Space can be reclaimed later
-without rebuilding the other partitions.
+Partition 1 is far larger than SLM-OS needs because it began as the whole
+of an SLM-OS-only card; the procedure below makes it 512 MB.
 
 ---
 
-## How `autoboot.txt` + `tryboot` selects the OS
+## How `autoboot.txt` and `tryboot` select the OS
 
-The Pi 5 bootloader (CM EEPROM) reads `autoboot.txt` from the first FAT32
-partition **before** it picks which `config.txt`/`kernel_2712.img` to
-load. Our file on sdc1 looks like:
+The Pi 5 bootloader reads `autoboot.txt` from the first FAT partition
+before it picks which partition's `config.txt` and kernel to load. The
+file on the lab card:
 
 ```ini
 [all]
+tryboot_a_b=1
 boot_partition=2
 
 [tryboot]
 boot_partition=1
 ```
 
-- **Normal power-on**: bootloader applies the `[all]` section →
-  `boot_partition=2` → reads `/config.txt` and `/kernel_2712.img` from
-  sdc2 → Pi OS boots.
-- **Tryboot power-on**: bootloader applies the `[tryboot]` section →
-  `boot_partition=1` → SLM-OS boots.
+- **Normal power-on:** the `[all]` section applies, `boot_partition=2`,
+  and Pi OS boots from partition 2.
+- **Tryboot boot:** the `[tryboot]` section applies, `boot_partition=1`,
+  and SLM-OS boots from partition 1.
 
-The "tryboot flag" is set via a Linux syscall
-(`reboot(LINUX_REBOOT_CMD_RESTART2, "tryboot")`). From Pi OS shell:
+The tryboot flag is set by a reboot request with the argument `tryboot`;
+from the Pi OS shell:
 
 ```bash
-sudo reboot 0 tryboot
+sudo reboot '0 tryboot'
 ```
 
-`0` is the reboot magic (legacy, ignored on modern kernels); `tryboot` is
-the argument consumed by the Pi 5 firmware on the next reboot. It is
-**one-shot**: after that next boot, the flag clears automatically and the
-subsequent power-on follows `[all]` again.
+The flag is one-shot: the boot after the tryboot boot follows `[all]`
+again, so when Pi OS is the default a plain power cycle is the way back
+from SLM-OS. SLM-OS's own `kernel activate` also arms the tryboot flag,
+but for its in-place kernel update ([`deploy/pi5-sdcard.md`](deploy/pi5-sdcard.md));
+it is not tested on a card with an active `autoboot.txt`.
 
-SLM-OS is bare-metal and cannot issue `reboot(... "tryboot")`, so there's
-no in-SLM-OS command to hop back to Pi OS — a plain power-cycle does
-that automatically because SLM-OS is the `[tryboot]` target, not the
-`[all]` default.
+**SLM-OS as the default.** On the lab card, `autoboot.txt` is renamed
+`autoboot.txt.disabled`. With no `autoboot.txt` the firmware boots
+partition 1, so a plain power-on boots SLM-OS and the deploy skill's
+power cycles land in SLM-OS. Renaming it back makes Pi OS the default,
+with SLM-OS on tryboot. With an SDWire, the rename is one labctl call
+(power the board off first; `sdwire_update` does it if not):
 
-**If you want SLM-OS as the default instead** (because you're doing
-heavy bare-metal iteration and only occasionally visit Pi OS): swap
-the `boot_partition` numbers in `autoboot.txt` on sdc1. Then
-`reboot 0 tryboot` from Pi OS becomes the path that gets you back
-to Pi OS for one boot, and plain power-on lands on SLM-OS. To edit
-the file, either SSH into Pi OS and mount sdc1 (FAT32 at
-`/dev/mmcblk0p1`), or, on a board with an SDWire, copy an edited
-`autoboot.txt` onto partition 1 with labctl `sdwire_update`
-(`copies=["<path>/autoboot.txt:autoboot.txt"]`).
+```
+sdwire_update(sbc_name="<sbc>", partition=1,
+              renames=["autoboot.txt.disabled:autoboot.txt"], reboot=false)
+```
+
+and the reverse rename restores the SLM-OS default. Without an SDWire,
+edit or rename the file from Pi OS (partition 1 is `/dev/mmcblk0p1`).
+Swapping the `boot_partition` numbers inside the file is the other way to
+change the default.
+
+**Deploying to partition 1 does not change what boots.** A new SLM-OS
+kernel on a card whose `autoboot.txt` is active is booted only by a
+tryboot; a plain power cycle still boots Pi OS. Check partition 1 for
+`autoboot.txt` before a deploy (the `/deploy-and-test` skill's card
+check, [`deploy/pi5-sdwire.md`](deploy/pi5-sdwire.md) Step 2).
 
 ---
 
-## Using Pi OS for debugging / instrumentation
+## Using Pi OS on the board
 
-Having a native Linux environment on the same hardware is handy for:
+A Linux on the same hardware serves for:
 
-- Running HailoRT (`hailortcli`) against the AI HAT+ for a known-good
-  reference to compare against SLM-OS's own implementation.
-- Instrumenting the `hailo_pci` DKMS driver with `pr_info` hooks to
-  capture VDMA wire traces (see `~/slmos-ref/derivatives/hailort-traces/hailort-v4.23.0-vdma-mnist-pi5.txt`).
-- Booting `rpi-eeprom-config` / `vcgencmd` to inspect firmware state.
-- Running packet captures on the PCIe link via whatever tooling is
-  convenient under Linux.
+- the Linux side of SLM-OS comparisons (benchmarks, network throughput,
+  llama.cpp on the CPU against SLM-OS's CPU inference);
+- `vcgencmd` and `rpi-eeprom-config` to inspect firmware state (never
+  `rpi-eeprom-update`: see Gotcha 5);
+- recovery: mounting partition 1 to fix SLM-OS's `config.txt` or kernel.
 
-The Hailo-8L is visible as a PCIe device out of the box once
-`dtparam=pciex1` is set in Pi OS's `config.txt`:
-
-```
-0001:01:00.0 Co-processor: Hailo Technologies Ltd. Hailo-8 AI Processor (rev 01)
-```
-
-To get `/dev/hailo0` and the `hailortcli` binary, install Hailo's
-packages — typically the `hailo-all` metapackage or the individual
-`.deb`s from Hailo's developer portal (the packaging changes from
-release to release; check their site when needed).
+What is installed on the lab card's Pi OS is recorded in
+[`lab-operations.md`](lab-operations.md). The Hailo AI HAT+ work that
+first motivated this card is frozen ([ADR 0017](adr/0017-hailo-path.md)).
 
 ---
 
 ## Creating a dual-boot card from scratch
 
-These steps assume you have a SLMOS-only card that you want to turn
-into a dual-boot card. Repartitioning needs raw block-device access, so
-do it with the card in the host's own SD-card reader (sneakernet, the
-one exception to labctl-only card access in `docs/deploy/README.md`),
-not through an SDWire: labctl owns the SDWire block devices, and their
-`/dev/sdX` names move between cards. They cannot be run from the Pi OS
-maintenance install on the same card: that OS runs from the card being
-repartitioned.
+These steps turn an SLM-OS-only card into a dual-boot card.
+Repartitioning needs raw block-device access, so the card goes in the
+host's own SD-card reader (the one exception to labctl-only card access,
+[`deploy/README.md`](deploy/README.md)), not through an SDWire: labctl
+owns the SDWire block devices, and their `/dev/sdX` names move between
+cards. The steps cannot run from a Pi OS on the same card, which would be
+running from the card being repartitioned.
 
-In the steps below, `DEV` is the card's block device, and sdc1, sdc2
-and sdc3 (and the `/mnt/sdcN` mount points) name its partitions 1, 2
-and 3.
+`DEV` below is the card's block device; `${DEV}1` to `${DEV}3` are its
+partitions.
 
 ### 0. Get the card onto the host
 
-1. Power the board off (`labctl power off <sbc>`).
+1. Power the board off with labctl (`power_off(sbc_name)`).
 2. Remove the card from the board, or from its SDWire, and insert it in
-   the host's own SD-card reader.
+   the host's own reader.
 3. Identify it and set `DEV`:
 
 ```bash
 lsblk -o NAME,SIZE,FSTYPE,LABEL,PARTUUID
-# Find the SLMOS card: a ~29 GB disk with a FAT32 partition labelled
-# SLMOS, on the host's reader (not an SDWire). Then:
-DEV=/dev/sdX    # the disk identified above; double-check before step 1
+# Find the SLMOS card: a FAT32 partition labelled SLMOS, on the host's
+# own reader (not an SDWire). Then:
+DEV=/dev/sdX    # check it twice before step 1
 ```
 
-### 1. Shrink the original SLMOS partition and create two new ones
+### 1. Shrink the SLMOS partition and create two new ones
 
-This assumes the starting card has a single partition filling most of
-the card. If the SLMOS partition already leaves tail free-space (as
-it does on today's card), skip the shrink step.
+This assumes a single SLMOS partition filling most of the card. If it
+already leaves free space at the end, skip the shrink.
 
 ```bash
-# Shrink sdc1 to ~512 MB (adjust if SLMOS files grow)
+# Shrink partition 1 to ~512 MB
 sudo umount ${DEV}1 2>/dev/null || true
 sudo fsck.vfat -f ${DEV}1          # clean filesystem before resize
-sudo fatresize -s 512M ${DEV}1     # or reformat fresh after backup
+sudo fatresize -s 512M ${DEV}1     # or reformat after a backup
 sudo parted ${DEV} resizepart 1 513MiB
 
-# Create PIOS_BOOT (FAT32) and PIOS_ROOT (ext4) in the newly freed tail
+# Create PIOS_BOOT (FAT32) and PIOS_ROOT (ext4) in the freed space
 sudo parted -a optimal ${DEV} mkpart primary fat32 513MiB  1025MiB
 sudo parted -a optimal ${DEV} mkpart primary ext4  1025MiB 100%
 sudo mkfs.vfat -F 32 -n PIOS_BOOT ${DEV}2
@@ -173,7 +171,7 @@ sudo mkfs.ext4 -L PIOS_ROOT ${DEV}3
 ### 2. Populate the Pi OS partitions from the official image
 
 ```bash
-# One-time download + decompress
+# Download and decompress
 wget https://downloads.raspberrypi.com/raspios_lite_arm64_latest
 xz -dc raspios_lite_arm64_latest > raspios-lite.img
 
@@ -183,105 +181,101 @@ sudo mkdir -p /mnt/piosimg_boot /mnt/piosimg_root
 sudo mount ${LOOPDEV}p1 /mnt/piosimg_boot
 sudo mount ${LOOPDEV}p2 /mnt/piosimg_root
 
-# Mount our targets
-sudo mkdir -p /mnt/sdc2 /mnt/sdc3
-sudo mount ${DEV}2 /mnt/sdc2
-sudo mount ${DEV}3 /mnt/sdc3
+# Mount the card's new partitions
+sudo mkdir -p /mnt/card2 /mnt/card3
+sudo mount ${DEV}2 /mnt/card2
+sudo mount ${DEV}3 /mnt/card3
 
 # Boot partition: plain cp is fine (FAT32, no special bits)
-sudo cp -av /mnt/piosimg_boot/. /mnt/sdc2/
+sudo cp -av /mnt/piosimg_boot/. /mnt/card2/
 
-# Rootfs: MUST use rsync with -aHAX --numeric-ids, NOT plain cp.
-# Without these flags the setuid bits on sudo/passwd/su are dropped
-# and the system ends up with non-functional privilege escalation.
-sudo rsync -aHAX --numeric-ids /mnt/piosimg_root/ /mnt/sdc3/
+# Rootfs: rsync -aHAX --numeric-ids, NOT plain cp: without these flags
+# the setuid bits on sudo/passwd/su are lost.
+sudo rsync -aHAX --numeric-ids /mnt/piosimg_root/ /mnt/card3/
 sync
 ```
 
-**Important: the `rsync -aHAX --numeric-ids` flags are load-bearing.**
-This was a ~30 minute detour during the first build of this card.
-Verify with:
+Check the setuid bits:
 
 ```bash
-sudo find /mnt/sdc3 -perm -4000 -type f | wc -l   # should be ~16
-sudo ls -la /mnt/sdc3/usr/bin/sudo                # should show -rwsr-xr-x
+sudo find /mnt/card3 -perm -4000 -type f | wc -l   # about 16 on a fresh Pi OS Lite
+sudo ls -la /mnt/card3/usr/bin/sudo                # -rwsr-xr-x
 ```
 
-If the count is 0 or `sudo` lacks the `s` bit, the rootfs is broken —
-re-run rsync with the correct flags.
+A count of 0, or `sudo` without the `s` bit, means the rootfs is broken:
+run the rsync again with the flags above.
 
-### 3. Rewrite PARTUUIDs in the Pi OS configs
+### 3. Point the Pi OS configs at the card's PARTUUIDs
 
-The image carries its original PARTUUIDs (`7d23366b-01/02` on recent
-releases). Our card has different ones. Patch them:
+The image's `cmdline.txt` and `/etc/fstab` name the image's own
+PARTUUIDs, which are not on this card. Read the card's and patch both
+files:
 
 ```bash
-# Grab the real PARTUUIDs from our card
-sudo blkid ${DEV}2 ${DEV}3
-# Example output:
-#   ${DEV}2: ... PARTUUID="1d0c498d-02"
-#   ${DEV}3: ... PARTUUID="1d0c498d-03"
+sudo blkid ${DEV}2 ${DEV}3          # PARTUUID="<card>-02", PARTUUID="<card>-03"
+grep -o 'root=PARTUUID=[^ ]*' /mnt/card2/cmdline.txt   # the image's root PARTUUID
 
-# Update cmdline.txt (root=PARTUUID points at sdc3)
-sudo sed -i 's/7d23366b-02/1d0c498d-03/' /mnt/sdc2/cmdline.txt
+# root= in cmdline.txt must name partition 3
+sudo sed -i 's/root=PARTUUID=[^ ]*/root=PARTUUID=<card>-03/' /mnt/card2/cmdline.txt
 
-# Update /etc/fstab (boot + root PARTUUIDs)
-sudo sed -i \
-  -e 's|PARTUUID=7d23366b-01|PARTUUID=1d0c498d-02|' \
-  -e 's|PARTUUID=7d23366b-02|PARTUUID=1d0c498d-03|' \
-  /mnt/sdc3/etc/fstab
+# /etc/fstab: boot is partition 2, root is partition 3
+sudoedit /mnt/card3/etc/fstab
 ```
 
-Without this step, Pi OS kernel panics on "VFS: Cannot open root device"
-and you're stuck debugging on silent serial.
+This step was missed on the lab card once: its `cmdline.txt` kept the
+image's `root=PARTUUID=a9071b1f-02`, so Pi OS never mounted its root and
+printed nothing on the labctl console (Pi OS puts no early output on
+that UART), which looked like a dead board. It now reads
+`root=PARTUUID=1d0c498d-03` (read through labctl on 2026-12-08). A silent
+console on a Pi OS boot is not proof that it failed: ping the board.
 
-### 4. Pi OS config.txt additions for the lab
+### 4. Pi OS `config.txt` additions for the lab
 
-The Pi OS image's default `config.txt` doesn't enable the GPIO UART or
-the external PCIe root complex. Append:
+The image's `config.txt` leaves the GPIO 14/15 UART, which the lab's
+console adapter reads, disabled. Append to `[all]`:
 
 ```bash
-sudo tee -a /mnt/sdc2/config.txt > /dev/null <<'EOF'
+sudo tee -a /mnt/card2/config.txt > /dev/null <<'EOF'
 
-# --- SLM-OS lab additions (labctl serial + AI HAT+) ---
-enable_uart=1       # console on GPIO14/15 (wired to CP2102 on pi-5-1)
-uart_2ndstage=1     # bootloader prints to UART too
-dtparam=pciex1      # external PCIe root complex (AI HAT+ slot)
+# --- SLM-OS lab additions ---
+enable_uart=1       # console on GPIO14/15 (the labctl serial adapter)
+uart_2ndstage=1     # bootloader prints to the UART too
 EOF
 ```
 
-Without `enable_uart=1` the Linux kernel boots silently from labctl's
-point of view — the on-SoC "debug UART" on the tiny header is
-initialized, but the 40-pin GPIO UART the lab's CP2102 reads is not.
+Without `enable_uart=1` Pi OS boots silently as far as labctl can see.
+The lab card's Pi OS `config.txt` has these two lines (read 2026-12-08).
+Add `dtparam=pciex1` as well only if a PCIe HAT on the external
+connector is needed under Linux.
 
-### 5. Enable SSH + create the `pi` user for first boot
+### 5. Enable SSH and create the `pi` user for the first boot
 
 ```bash
-# Empty marker file — Pi OS's init script enables and starts sshd when
-# it sees this, then removes it.
-sudo touch /mnt/sdc2/ssh
+# Empty marker: Pi OS's first-boot script enables sshd when it sees it,
+# then deletes it.
+sudo touch /mnt/card2/ssh
 
-# userconf.txt creates the `pi` user with the given hashed password on
-# first boot. The line format is `pi:<crypt(3) SHA-512 hash>`.
-HASHED=$(echo '<password>' | openssl passwd -6 -stdin)
-echo "pi:${HASHED}" | sudo tee /mnt/sdc2/userconf.txt > /dev/null
+# userconf.txt creates the `pi` user on the first boot. Format:
+# pi:<crypt(3) SHA-512 hash>
+HASHED=$(openssl passwd -6)        # prompts; nothing lands in shell history
+echo "pi:${HASHED}" | sudo tee /mnt/card2/userconf.txt > /dev/null
 ```
 
-`<password>` is a placeholder. Agents log in with SSH keys from the lab host; passwords are held by the owner and aren't stored in the repo. For key login, an
-`authorized_keys` file goes into `/mnt/sdc3/home/pi/.ssh/`, mode `0600`,
-owned by uid 1000 (the pi user).
+The password is the owner's; it is not stored in the repo. For key login
+(how agents connect), put an `authorized_keys` file in
+`/mnt/card3/home/pi/.ssh/`, mode `0600`, owned by uid 1000.
 
-Both the `ssh` marker and `userconf.txt` are **one-shot** — Pi OS
-consumes them on first boot. If you re-populate the rootfs from the
-image later, you have to recreate them.
+Both the `ssh` marker and `userconf.txt` are consumed on the first boot.
+A rootfs repopulated from the image later needs them again.
 
-### 6. Write `autoboot.txt` to sdc1
+### 6. Write `autoboot.txt` to partition 1
 
 ```bash
-sudo mkdir -p /mnt/sdc1
-sudo mount ${DEV}1 /mnt/sdc1
-sudo tee /mnt/sdc1/autoboot.txt > /dev/null <<'EOF'
+sudo mkdir -p /mnt/card1
+sudo mount ${DEV}1 /mnt/card1
+sudo tee /mnt/card1/autoboot.txt > /dev/null <<'EOF'
 [all]
+tryboot_a_b=1
 boot_partition=2
 
 [tryboot]
@@ -289,97 +283,84 @@ boot_partition=1
 EOF
 ```
 
-(Swap the numbers if you want SLM-OS as the default.)
+This makes Pi OS the default. For SLM-OS as the default, name the file
+`autoboot.txt.disabled` instead (or swap the partition numbers).
 
-### 7. Clean up and hand the card back
+### 7. Clean up and return the card
 
 ```bash
 sync
-sudo umount /mnt/sdc1 /mnt/sdc2 /mnt/sdc3 \
+sudo umount /mnt/card1 /mnt/card2 /mnt/card3 \
            /mnt/piosimg_boot /mnt/piosimg_root
 sudo losetup -d "$LOOPDEV"
-
-# Put the card back in the board (or its SDWire, switched to the DUT
-# with `labctl sdwire dut <sbc>`), then:
-labctl power on <sbc>
-labctl serial capture <sbc> --timeout 60 --until "raspberrypi login:"
 ```
 
-On first boot, Pi OS:
-1. Processes the `ssh` marker and enables sshd.
-2. Processes `userconf.txt` and creates the `pi` user with the hashed password.
-3. Resizes the root filesystem to fill the partition if the `resize`
-   cmdline flag is present (harmless even if the partition already fills).
+Put the card back in the board, or in its SDWire and switch it to the
+board (`sdwire_to_dut(sbc_name)`). Then with labctl:
 
-You should see `raspberrypi login:` on serial within ~30 s of power-on,
-and the system should announce an IP address from DHCP (it should
-match the address labctl lists for the board).
+```
+power_on(sbc_name="<sbc>")
+serial_capture(sbc_name="<sbc>", timeout=90, until_pattern="login:", tail=40)
+```
 
----
-
-## Gotchas we've hit
-
-In order of how much time each one cost:
-
-1. **Rsync without setuid-preserving flags.** `sudo cp -a` or `rsync -a`
-   alone drops the setuid bits in most ext4→ext4 copies. Symptoms:
-   `sudo: /usr/bin/sudo must be owned by uid 0 and have the setuid bit
-   set` from any user. Fix: `rsync -aHAX --numeric-ids`. Audit with
-   `find ... -perm -4000 -type f | wc -l` (expect ~16 on a fresh
-   Pi OS Lite).
-2. **Stale PARTUUIDs from the image.** `cmdline.txt` and `/etc/fstab`
-   reference the image's original PARTUUIDs. Symptom: kernel panic
-   "VFS: Cannot open root device". Fix: `sed` the actual PARTUUIDs
-   from `blkid ${DEV}2 ${DEV}3`.
-3. **`enable_uart=1` missing from Pi OS `config.txt`.** Pi OS Lite
-   ships with UART disabled on the 40-pin GPIO header by default.
-   Symptom: zero serial output from labctl even though the Pi is
-   clearly booting (CPU gets warm, activity LED blinks). Fix: add
-   `enable_uart=1` to `[all]` in `config.txt`.
-4. **`dtparam=pciex1` missing.** Without it Pi OS's pcie1 controller
-   is left in reset and `lspci` doesn't show the Hailo-8. Symptom:
-   AI HAT+ invisible under Linux despite working under SLM-OS.
-5. **One-shot marker files.** Both `ssh` and `userconf.txt` are
-   consumed by firstboot services — they *should* disappear after
-   the first successful Pi OS boot. Don't panic if you remount the
-   card post-boot and find them gone.
-6. **`apt install hailo-all` will silently auto-update the Pi 5
-   EEPROM** to a recent (post-Jan 2025) bootloader, which then
-   breaks SLM-OS's RP1 UART access (kernel boots silently — no
-   serial output even though it's running). See
-   `docs/pi5-baremetal-status.md:402-408` for the EEPROM-firmware
-   investigation. The fix dance, in order:
-   - Re-flash Sep 2024 image:
-     ```bash
-     wget -O /tmp/pieeprom.bin \
-       https://raw.githubusercontent.com/raspberrypi/rpi-eeprom/master/firmware-2712/old/default/pieeprom-2024-09-23.bin
-     sudo rpi-eeprom-update -d -f /tmp/pieeprom.bin
-     sudo reboot
-     ```
-   - Verify with `vcgencmd bootloader_version` (should show
-     `2024/09/23 14:02:56`).
-   - Lock down so it doesn't re-upgrade on the next boot:
-     ```bash
-     sudo systemctl mask rpi-eeprom-update.service
-     sudo apt-mark hold rpi-eeprom rpi-eeprom-images
-     sudo mv /usr/lib/firmware/raspberrypi/bootloader-2712/default \
-            /root/eeprom-backup-default
-     sudo mkdir /usr/lib/firmware/raspberrypi/bootloader-2712/default
-     ```
-   The lockdown is already applied on `pi-5-1`'s current Pi OS
-   install. If you re-build the card from scratch, do these steps
-   immediately after `apt install hailo-all` succeeds and BEFORE
-   the next reboot.
+On the first boot Pi OS enables sshd, creates the `pi` user, and leases
+an address by DHCP, which should match the one labctl lists for the
+board. If the capture stays silent, ping the board before concluding the
+boot failed (step 3).
 
 ---
 
-## Related files
+## Gotchas
 
-- `.claude/worktrees/pi-5-ai-hat/` — where the SLM-OS build typically
-  happens; the Pi OS card work was done from the same worktree.
-- `~/slmos-ref/derivatives/hailort-traces/hailort-v4.23.0-vdma-mnist-pi5.txt` — Example wire
-  trace captured by instrumenting `hailo_pci` on Pi OS and running
-  an MNIST inference. Pattern for future debugging sessions.
-- `docs/lab-operations.md` — general labctl workflow.
-- `~/raspios-lite.img` — decompressed Pi OS Lite image, re-usable for
-  rootfs re-rsync if the card gets wedged.
+1. **rsync without the setuid-preserving flags.** `cp -a` or `rsync -a`
+   alone can drop the setuid bits. Symptom: `sudo: /usr/bin/sudo must be
+   owned by uid 0 and have the setuid bit set`. Fix:
+   `rsync -aHAX --numeric-ids`; audit with `find ... -perm -4000`.
+2. **The image's PARTUUIDs.** `cmdline.txt` and `/etc/fstab` name the
+   image's partitions (step 3). Symptom: no root, often with nothing on
+   the console.
+3. **`enable_uart=1` missing from Pi OS's `config.txt`.** No serial
+   output through labctl although the board is running.
+4. **One-shot marker files.** `ssh` and `userconf.txt` disappear after
+   the first successful boot; that is expected.
+5. **EEPROM auto-updates.** Pi OS's `rpi-eeprom` packages can install a
+   newer bootloader, and any EEPROM after January 2025 breaks SLM-OS's
+   RP1 UART (the kernel runs with no console output;
+   [`pi5-baremetal-status.md`](pi5-baremetal-status.md) §"EEPROM
+   Firmware Investigation"). Hailo's `hailo-all` package did this once.
+   Recovery, from Pi OS:
+   ```bash
+   wget -O /tmp/pieeprom.bin \
+     https://raw.githubusercontent.com/raspberrypi/rpi-eeprom/master/firmware-2712/old/default/pieeprom-2024-09-23.bin
+   sudo rpi-eeprom-update -d -f /tmp/pieeprom.bin
+   sudo reboot
+   ```
+   `vcgencmd bootloader_version` must then show `2024/09/23 14:02:56`.
+   To stop a re-upgrade on the next boot:
+   ```bash
+   sudo systemctl mask rpi-eeprom-update.service
+   sudo apt-mark hold rpi-eeprom rpi-eeprom-images
+   sudo mv /usr/lib/firmware/raspberrypi/bootloader-2712/default \
+          /root/eeprom-backup-default
+   sudo mkdir /usr/lib/firmware/raspberrypi/bootloader-2712/default
+   ```
+   A newly built card needs these steps before its first `apt upgrade`.
+   Whether a given lab card's Pi OS has them is not recorded here;
+   check before upgrading packages on it.
+6. **A leftover SLM-OS backup on partition 1.** The lab card holds a
+   `kernel_2712.img.prev` from April 2026 (read 2026-12-08). The deploy
+   skill's leftover-backup check stops on it until the owner decides
+   whether to keep or delete it.
+
+---
+
+## Related documents
+
+- [`deploy/pi5-sdwire.md`](deploy/pi5-sdwire.md): SDWire deploys to partition 1
+- [`deploy/pi5-sdcard.md`](deploy/pi5-sdcard.md): provisioning, host-side and in-place updates
+- [`pi5-baremetal-status.md`](pi5-baremetal-status.md): EEPROM compatibility, SLM-OS `config.txt` keys
+- [`lab-operations.md`](lab-operations.md): labctl use and per-board state
+
+---
+
+*Last updated: 8 December 2026 (D2 batch 5: SLM-OS default on the lab card, labctl MCP steps, PARTUUID pitfall, Linux-baseline purpose)*
