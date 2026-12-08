@@ -324,6 +324,13 @@ option(SWO_DIAG "R3 NOT-FINISHED scheduler state dump (#1262, debug only)" OFF)
 if(SWO_DIAG)
     add_compile_definitions(CONFIG_SWO_DIAG=1)
 endif()
+# RACE_INJECT (epic #1365, scheduler-correctness gauntlet): debug-only delay
+# injection at racing points (kernel/include/race_inject.h). Off, the
+# RACE_INJECT_POINT() macro is empty and race_inject.c is not built.
+option(RACE_INJECT "Delay injection at scheduler racing points (debug only)" OFF)
+if(RACE_INJECT)
+    add_compile_definitions(CONFIG_RACE_INJECT=1)
+endif()
 option(SWITCH_WINDOW_TEST "Hold the switch window open 25 ms for the R1 test (#1234, test only)" OFF)
 if(SWITCH_WINDOW_TEST)
     add_compile_definitions(CONFIG_SWITCH_WINDOW_TEST=1)
@@ -1437,6 +1444,10 @@ target_include_directories(slmos.elf PRIVATE ${KERNEL_INCLUDES})
 
 # Lockdep sources only when the option is on, so LOCKDEP=OFF images link the
 # same objects as before (docs/lockdep.md).
+if(RACE_INJECT)
+    target_sources(slmos.elf PRIVATE kernel/src/race_inject.c)
+endif()
+
 if(LOCKDEP)
     target_sources(slmos.elf PRIVATE kernel/src/lockdep.c)
     if(ENABLE_BOOT_TESTS)

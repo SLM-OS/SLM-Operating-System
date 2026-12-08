@@ -329,6 +329,7 @@ KERNEL_COMMON_CMAKE_ARGS = \
 	$(if $(filter ON,$(SWITCH_CHECK)),-DSWITCH_CHECK=ON) \
 	$(if $(filter ON,$(SWITCH_WINDOW_TEST)),-DSWITCH_WINDOW_TEST=ON) \
 	$(if $(filter ON,$(SWO_DIAG)),-DSWO_DIAG=ON) \
+	$(if $(filter ON,$(RACE_INJECT)),-DRACE_INJECT=ON) \
 	$(if $(filter ON,$(PMM_CHECK)),-DPMM_CHECK=ON) \
 	$(if $(filter ON,$(DISABLE_EVICTION)),-DDISABLE_EVICTION=ON) \
 	$(if $(filter ON,$(EVICTION_MODELS)),-DENABLE_EVICTION_MODELS=ON) \
