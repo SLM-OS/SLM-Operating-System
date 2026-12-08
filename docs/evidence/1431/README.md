@@ -19,9 +19,10 @@ reproduces D1.
   (GGML NEOX). `llama` GGUFs are converted for `(2i, 2i + 1)` (GGML NORM), as
   `RopePairing::for_arch` already said for the CPU path (#1156).
 - Trigger: architecture `llama` at any position above 0, since position 0 is the
-  identity rotation. Head size, GQA ratio, biases, the tied head, the vocabulary
-  and the quant mix all match through Q, K and V, so none of the other candidates
-  is involved.
+  identity rotation. Layer 0 agrees through Q, K and V, which clears the head size,
+  the missing biases and the quant mix up to that point. The later candidates (GQA,
+  the tied head, the vocabulary) are cleared by the fixed program's outcheck: 16 of
+  16 picks identical on three boots (bar (a)).
 
 ## Step 2: support, not refusal
 
@@ -35,6 +36,23 @@ Llama is supported. The fix is small and keeps Qwen's program unchanged:
 no existing sha256 changes. Llama 3's `rope_freqs` factors are applied in the
 shared RoPE table, on the CPU path and the GPU program alike, after being
 validated at load.
+
+**The CPU path changed too, for `rope_freqs`.** Before this change neither path
+applied Llama 3's `rope_freqs.weight`. The factors are now validated at load and
+applied in the shared `RopeTable`, dividing each pair's angle by its factor, as ggml's
+`rope_cache_init` does (`theta / ff`). The CPU path's Llama logits therefore move. On
+the outcheck prompt the picks are unchanged and the CPU top-2 margins shift by up to
+0.19: step 12 goes from 0.055 to 0.142 (Step 1 capture against `B-boot*.txt`). Both
+paths share the table, so `slm outcheck` cannot check this part; the independent check
+is the Llama fixture against `naive_ref`, which applies the factors itself (R2 below).
+No llama.cpp first-step comparison on the real Llama GGUF was made for this issue.
+
+**A known Llama difference not fixed here: RMSNorm epsilon (#1468).** The CPU path
+and the program hard-code 1e-6, and Llama-3.2 GGUFs specify 1e-5. Both paths share
+the error, so outcheck cannot see it, and the Llama fixture sets 1e-6 so that it
+tests the RoPE paths and nothing else. Until #1468 is fixed, "Llama correct on the
+GPU program" means the program agrees with the CPU path and with the naive
+reference at 1e-6, not with llama.cpp.
 
 ## Step 3: the Llama-shaped fixture
 
@@ -52,7 +70,15 @@ precondition (0.2) and comparator (0.1).
 | fix reverted (R2: `rope_freqs` ignored) | FAIL | 20.61 (naive vs CPU 20.54) | 0x8d: CPU_REFERENCE, PROG_LOGITS, PROG_TOKENS, NAIVE_VS_CPU |
 | fixed (18dbd460) | PASS | 0.028 | 0 |
 
-The qwen2 fixture passes on all three trees (11280 micro). The same check runs in the
+The qwen2 fixture passes on all three trees (11280 micro). The "before" runs revert
+one piece each; f9fb29b2 lacks both, and either one alone fails the check.
+
+Not covered by the fixture: more than one KV head (Llama-3.2-1B has 8), RoPE with
+more than one row per launch (batched prefill, B > 1), more than one block, and
+real `rope_freqs` values at long context (the seeded factors are chosen so that
+every pair moves within 11 positions). `slm gpu opcheck` checks `slm_rope_norm`
+against its CPU reference on the model's shapes, B > 1 included, but it was not run
+on the board for this issue. The same check runs in the
 kernel suite (`test_slm_launch_llama_fixture_reference_output`); the hardware runs of
 that test, with and without the fix, are under "Bar (c)".
 
@@ -77,20 +103,29 @@ shell over TCP, and printing over the UART costs about 0.5 %).
 Picks: " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo." Before
 the fix the same check failed at step 0 (`step1-actdiff-unfixed.txt`).
 
-Tolerance for the first-step logits: 1.5 (`GOLDEN_LLAMA_TOLERANCE`), stated before
-the run. The CPU path quantizes activations to Q8_K before each matmul, and the
+Tolerance for the first-step logits: 1.5 (`GOLDEN_LLAMA_TOLERANCE`), set when the
+run was planned. It is a check on the evidence; outcheck itself prints the line and
+judges the picks only. The CPU path quantizes activations to Q8_K before each matmul, and the
 GPU program keeps them in FP16, so the two differ by the Q8_K rounding that
 `GOLDEN_LLAMA_TOLERANCE` bounds (up to about 1.43 measured on `tiny_qwen2`). The
 measured 0.373 is a quarter of it. The control is Qwen on the same boots: 0.370,
 cos 0.999664. The program has run correctly on Qwen since #1336, so a gap of the
 same size is that rounding and not a model-specific error. The wrong pairing gave
-a cosine of 0.706 at layer 0's `rope_q` alone.
+a cosine of 0.706 at layer 0's `rope_q` alone. The 1.5 comes from a different
+comparison (the program against llama.cpp on `tiny_qwen2`), so it is used here by
+analogy. The stronger support is the Qwen control, and 1.5 would not protect a pick:
+the smallest CPU top-2 margin in the run is 0.142 (step 12).
 
 ### Bar (b): Qwen2.5-1.5B unchanged
 
 | Image | Boots | `slm outcheck` | First-step max / cos | Decode tok/s (p1, 256) |
 |---|---|---|---|---|
 | A (baseline) | 1 | not run | not printed (A lacks the line) | 53.660, 53.669, 53.668 (mean 53.666) |
+
+(The production-image files `A-qwen.txt` and `B-boot*.txt` are the relevant lines
+copied from the serial captures, with notes in parentheses; the shell echo and the
+generated text are left out. Boot 3's verdict line was cut off by the capture
+pattern; its picks and logits line are complete.)
 | B (fix) | 2 | PASS (identical) both | 0.3701 / 0.999664 both | 53.746, 53.744, 53.745, 53.744 (mean 53.745) |
 
 B is 0.15 % faster than A (within run-to-run spread, and inside the 2 % bar).
