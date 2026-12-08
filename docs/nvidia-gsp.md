@@ -387,7 +387,7 @@ The full Jetson platform shim (`kernel/arch/arm64/nvidia_gsp_platform.c`) must i
 
 Platform shim implementations are validated by the shared test suites:
 
-- **Host tests (no GPU required):** `test-vbios` (30), `test-falcon` (37), `test-bringup` (25), `test-rpc` (17) — 123 total, all passing
+- **Host tests (no GPU required):** `test-vbios` (30), `test-falcon` (37), `test-bringup` (25), `test-rpc` (17) — 123 total, all passing; `make test` and CI run them (`make host-unit-tests`, #1470)
 - **Hardware validation:** FWSEC-FRTS execution (3/3 on x86-64 RTX 3050), WPR2 register readback
 - **Kernel integration:** `make test` GPU subsystem tests (22 tests, stub driver)
 

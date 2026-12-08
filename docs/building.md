@@ -425,7 +425,7 @@ QEMU cores:     4
 Checks the configure order under `make -j` for all four kernel variants, using a delayed `cargo` and a stand-in `cmake`, so it compiles no kernel code. See [When a Build Directory Reconfigures](#when-a-build-directory-reconfigures). It uses the real `runtime/target`, so it must not run beside another build in the same checkout.
 
 #### `make check-braces`
-Runs `clang-tidy`'s brace rule on C lines changed since `origin/main`, as the main, test and check-only wide kernel of all four platforms; the wide kernel turns on default-off features such as `NET_SSHD`. It configures each one but compiles nothing. `BRACES_BASE=<ref>` changes the diff base, and `BRACES_ARGS=--all` reports the whole tree. `make test-check-braces` tests the check itself.
+Runs `clang-tidy`'s brace rule on C lines changed since `origin/main`, as the main, test and check-only wide kernel of all four platforms; the wide kernel turns on default-off features such as `NET_SSHD`. It configures each one but compiles nothing. `BRACES_BASE=<ref>` changes the diff base, and `BRACES_ARGS=--all` reports the whole tree. `make test-check-braces` tests the check itself; `make test` and CI run it.
 
 #### `make check-tools`
 Verifies all required tools are installed and in PATH.

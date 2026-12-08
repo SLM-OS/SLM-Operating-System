@@ -4,7 +4,7 @@
 # nothing is run, no hardware, and their failures and warnings never fail the
 # workflow. The qemu-test job is the exception: it runs `make test` (QEMU
 # ARM64), default and NET_SSHD=ON, and a failure fails it (#1375). The
-# ga10b-host-test job gates too: it runs `make test-ga10b-bringup`.
+# host-test job gates too: it runs `make host-unit-tests` (#1470).
 #
 # The cells come from scripts/ci/build_matrix.py (run it with `markdown` to see
 # the inventory and the skipped cells). Each cell is its own job on its own
@@ -216,19 +216,29 @@ jobs:
             build/test-output.log
           retention-days: 30
 
-  # GA10B host tests (`make test-ga10b-bringup`: pushbuffer drains #1345 and
-  # #1371, QMD layout, ACR plumbing). They also run inside qemu-test's
-  # `make test`; this job gates them on their own, needs only the host gcc,
-  # and fails on any failing test.
-  ga10b-host-test:
+  # Cheap host unit tests (`make host-unit-tests`, #1470): the GA10B tests
+  # (pushbuffer drains #1345 and #1371, QMD layout, ACR plumbing), VBIOS,
+  # firmware wrapper, GSP-RM bring-up, Falcon, Jetson GSP platform shim, RPC
+  # ring, the GSP firmware extraction script and the brace checker. They also
+  # run inside qemu-test's `make test`; this job gates them on their own
+  # runner without the ARM toolchain or QEMU, and -k runs them all so every
+  # failing one shows. clang-tidy is required here: without it
+  # test-check-braces would print SKIP and pass.
+  host-test:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: make test-ga10b-bringup
+      - name: Tools
         run: |
+          command -v clang-tidy >/dev/null || {
+            sudo apt-get update -q
+            sudo apt-get install -y -q --no-install-recommends clang-tidy
+          }
           gcc --version | head -1
-          make test-ga10b-bringup
+          clang-tidy --version | grep -i version
+      - name: make host-unit-tests
+        run: make -k host-unit-tests
 
   summary:
     needs: build

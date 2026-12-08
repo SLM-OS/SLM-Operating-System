@@ -29,7 +29,7 @@ Legend: ✅ working · 🟡 partial · ❌ blocked · — not applicable
 | Per-op hybrid path (operator library) | — | — | ✅ RMSNorm, GQA, Q4_K embedding, HMMA matmul, SwiGLU; per-op outcome counters in `slm gpu ops` (#1349) | — |
 | ONNX engine (MNIST) | CPU | CPU | ✅ whole-graph GPU fast path, gated by `gpu use inference on` + `model use-gpu`; CPU otherwise | CPU |
 | Scheduler MLP / eviction Q-network | CPU | CPU | ✅ on the GPU with `gpu use sched on` / `gpu use eviction on` ([`../design/gpu-policy-models.md`](../design/gpu-policy-models.md)); CPU otherwise | CPU |
-| Host-side tests | — | — | `make test-ga10b-bringup` (pushbuffer, QMD, drain and program-builder tests, `host-tools/gsp-harness/test_ga10b_bringup.c`; run by `make test` and CI); seeded GPU-program fixture against a naive FP32 reference in the runtime tests (#1371) | VBIOS, firmware-wrapper, Falcon and bring-up tests in `host-tools/gsp-harness/` |
+| Host-side tests | — | — | `make test-ga10b-bringup` (pushbuffer, QMD, drain and program-builder tests, `host-tools/gsp-harness/test_ga10b_bringup.c`; run by `make test` and CI); seeded GPU-program fixture against a naive FP32 reference in the runtime tests (#1371) | VBIOS, firmware-wrapper, Falcon, bring-up and RPC tests in `host-tools/gsp-harness/`; run by `make test` and CI |
 
 The `gpu use` toggles are off at boot; the GPU program is not behind them and
 is chosen per session by `slm launch --gpu`.

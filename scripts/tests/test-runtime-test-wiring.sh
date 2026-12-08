@@ -2,7 +2,8 @@
 # test-runtime-test-wiring.sh — dry-run checks that `make test` runs
 # `make runtime-test` (#1365 L5) where it should, that every host
 # `cargo test` it runs uses its own target dir instead of runtime/target,
-# and that it runs the GA10B host tests (test-ga10b-bringup).
+# and that it runs the cheap host unit tests (test-ga10b-bringup and the
+# #1470 group), each C one built under $(BUILD_DIR)/host-tools.
 #
 # Nothing is built: the checks read make's database (`make -pq`) and
 # dry-run recipes (`make -n runtime-test`). Run from the repository root
@@ -112,25 +113,38 @@ else
     fail "both cargo test runs build at CARGO_PROFILE_TEST_OPT_LEVEL=1 (found $n_opt)"
 fi
 
-# 7. `make test` runs the GA10B host tests on every platform and option
-#    (#1345/#1371 drain tests; they are host binaries), and the binary is
-#    built under $(BUILD_DIR), not a fixed build/ path.
+# 7. `make test` runs the cheap host unit tests on every platform and
+#    option (they are host tests: GA10B drains #1345/#1371 and the #1470
+#    group), and each C binary is built under $(BUILD_DIR), not a fixed
+#    build/ path.
+HOST_TESTS="test-ga10b-bringup test-vbios test-nvfw test-bringup test-falcon
+            test-gsp-platform test-rpc test-gsp-extract test-check-braces"
 for args in "" "PLATFORM=X86_64" "RUNTIME_TEST=OFF" "NET_SSHD=ON RUNTIME_TEST=OFF"; do
     # shellcheck disable=SC2086
-    if test_prereqs $args | grep -qx 'test-ga10b-bringup'; then
-        pass "make test ${args:-(ARM64 default)} runs test-ga10b-bringup"
+    prereqs=$(test_prereqs $args)
+    for t in $HOST_TESTS; do
+        if printf '%s\n' "$prereqs" | grep -qx "$t"; then
+            pass "make test ${args:-(ARM64 default)} runs $t"
+        else
+            fail "make test ${args:-(ARM64 default)} runs $t"
+        fi
+    done
+done
+# target:binary for each C host test.
+for tb in test-ga10b-bringup:test_ga10b_bringup test-vbios:test_nvidia_vbios \
+          test-nvfw:test_nvfw test-bringup:test_bringup test-falcon:test_falcon \
+          test-gsp-platform:test_nvidia_gsp_platform test-rpc:test_rpc; do
+    t=${tb%%:*}; b=${tb#*:}
+    recipe=$("${MK[@]}" -n "$t" BUILD_DIR=/tmp/slmos-wiring-check 2>&1)
+    if printf '%s\n' "$recipe" | grep -q -- "-o /tmp/slmos-wiring-check/host-tools/$b " \
+       && printf '%s\n' "$recipe" | grep -qx "/tmp/slmos-wiring-check/host-tools/$b" \
+       && ! printf '%s\n' "$recipe" | grep -q 'build/host-tools'; then
+        pass "$t builds and runs under \$(BUILD_DIR)/host-tools"
     else
-        fail "make test ${args:-(ARM64 default)} runs test-ga10b-bringup"
+        fail "$t builds and runs under \$(BUILD_DIR)/host-tools"
+        printf '%s\n' "$recipe" | sed 's/^/    /'
     fi
 done
-ga_recipe=$("${MK[@]}" -n test-ga10b-bringup BUILD_DIR=/tmp/slmos-wiring-check 2>&1)
-if printf '%s\n' "$ga_recipe" | grep -q -- '-o /tmp/slmos-wiring-check/host-tools/test_ga10b_bringup ' \
-   && ! printf '%s\n' "$ga_recipe" | grep -q '\./build/host-tools'; then
-    pass "test-ga10b-bringup builds under \$(BUILD_DIR)/host-tools"
-else
-    fail "test-ga10b-bringup builds under \$(BUILD_DIR)/host-tools"
-    printf '%s\n' "$ga_recipe" | sed 's/^/    /'
-fi
 
 if [ "$fails" -ne 0 ]; then
     echo "$fails check(s) failed"
