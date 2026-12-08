@@ -76,6 +76,10 @@ READER=$!
 export T_LOG="$LOG" T_DIR="$T" PATH="$T/bin:$PATH"
 export JUD_SSH="bash $T/sshshim" JUD_SCP="bash $T/scpshim" JUD_RTMP="$T/rtmp" JUD_DROP_CACHES="$T/drop"
 export WAIT_SECS=5 ESP_DEV="$T/nvme0n1p2"
+# The board's waits, near zero here: the reboot delay after "rebooting"
+# (1 s on a board) and one step of the ESP-node wait (1 s on a board, so
+# ESP_WAIT_SECS below counts 10 ms steps).
+export JUD_REBOOT_DELAY=0 JUD_ESP_TICK=0.01
 : > "$T/nvme0n1p2"   # the ESP device node the remote side waits for (#1328)
 
 mkpe() {  # <file> <tag>: smallest file check_pe accepts, tagged so contents differ
@@ -95,15 +99,20 @@ reset() {
     cp "$T/old.efi" "$T/esp-stale/EFI/SLMOS/SLMOS.efi"
     printf '0001 UEFI SD Device\n000E SLM-OS NVMe\n' > "$T/entries"; rm -f "$T/bootnext"
 }
-# The script starts `(sleep 1; systemctl reboot) &` last and returns at
-# once: when it said "rebooting", wait (up to 10 s) for the stub to log
-# the reboot instead of sleeping a fixed time, which raced under load.
+# The script starts `(sleep $JUD_REBOOT_DELAY; systemctl reboot) &` last
+# and returns at once: when it said "rebooting", wait (up to 10 s) for the
+# stub to log the reboot instead of sleeping a fixed time, which raced
+# under load. The drop_caches FIFO reader appends asynchronously, so a
+# marker goes through the FIFO after the run: once the reader has logged
+# it, every earlier write is in the log too (no fixed sleep).
 run() {
     "$SCRIPT" "$@" > "$T/out" 2>&1; rc=$?
     if grep -q "rebooting" "$T/out"; then
-        for _ in $(seq 100); do grep -q '^systemctl reboot' "$LOG" && break; sleep 0.1; done
+        for _ in $(seq 1000); do grep -q '^systemctl reboot' "$LOG" && break; sleep 0.01; done
     fi
-    sleep 0.2   # the drop_caches FIFO reader appends asynchronously
+    echo SYNC > "$T/drop"
+    for _ in $(seq 1000); do grep -q '^drop_caches SYNC$' "$LOG" && break; sleep 0.005; done
+    sed -i '/^drop_caches SYNC$/d' "$LOG"
     return $rc
 }
 # Line number of the first log line matching $1 after line $2 (0 = none).
@@ -277,21 +286,27 @@ reset
 for args in "--check 192.0.2.1" "--restore 192.0.2.1" "192.0.2.1 $T/new.efi"; do
     : > "$LOG"; rm -f "$T/fsck_count"
     # shellcheck disable=SC2086
-    ESP_DEV="$T/nvme-missing" ESP_WAIT_SECS=2 run $args; rc=$?
+    ESP_DEV="$T/nvme-missing" ESP_WAIT_SECS=3 run $args; rc=$?
     if [ "$rc" = 5 ] && grep -q "ESP_NOT_PRESENT: ESP device not present" "$T/out" \
        && ! grep -q "fsck.vfat -n reports errors" "$T/out" && ! has '^fsck|^mount|^bootnext|^systemctl' \
        && has '^udevadm settle'; then ok "missing ESP node (${args%% *}): settle, wait, ESP_NOT_PRESENT exit 5, no fsck"
     else fail "missing ESP node (${args%% *}): rc=$rc"; show; fi
 done
-# The node shows up after ~2 s: the run waits for it and goes on.
+# The node shows up after 0.3 s, well inside the wait (1000 steps of
+# 10 ms): the run waits for it and goes on.
 reset; rm -f "$T/nvme-late"
-( sleep 2; : > "$T/nvme-late" ) & late=$!
-if ESP_DEV="$T/nvme-late" ESP_WAIT_SECS=10 run --check 192.0.2.1 && grep -q "appeared after" "$T/out" \
+( sleep 0.3; : > "$T/nvme-late" ) & late=$!
+if ESP_DEV="$T/nvme-late" ESP_WAIT_SECS=1000 run --check 192.0.2.1 && grep -q "appeared after" "$T/out" \
    && grep -q "esp:   SLMOS.efi" "$T/out"; then ok "late ESP node: waited for, then --check passed"
 else fail "late ESP node"; show; fi
 wait "$late"
 rm -f "$T/nvme-late"
 if ESP_WAIT_SECS=x run --check 192.0.2.1; [ $? = 2 ]; then ok "ESP_WAIT_SECS must be a number"
 else fail "ESP_WAIT_SECS validation"; show; fi
+
+# The waits above were near zero; a real board keeps the 1 s defaults.
+if grep -qF 'tick="${JUD_ESP_TICK:-1}"' "$SCRIPT" && grep -qF 'reboot_delay="${JUD_REBOOT_DELAY:-1}"' "$SCRIPT"; then
+    ok "board waits default to 1 s (ESP wait step, reboot delay)"
+else fail "board wait defaults changed"; fi
 
 [ "$fails" -eq 0 ] && echo "test-jetson-uefi-deploy: PASS" || { echo "test-jetson-uefi-deploy: $fails FAILED"; exit 1; }

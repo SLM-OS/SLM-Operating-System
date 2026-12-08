@@ -49,7 +49,16 @@ threading.Event().wait()
 PY
 PORT=$((20000 + RANDOM % 20000))
 python3 -I "$T/srv.py" "$PORT" & SRV=$!
-sleep 0.5
+# Wait until both fake shells answer (no fixed sleep). The probe reads the
+# banner and sends an empty line, as a client would, so the server's
+# connection ends cleanly instead of with a reset.
+cat > "$T/probe.py" <<'PY'
+import socket, sys
+for a in ("127.0.0.2", "127.0.0.3"):
+    c = socket.create_connection((a, int(sys.argv[1])), 1)
+    c.recv(100); c.sendall(b"\n"); c.close()
+PY
+for _ in $(seq 250); do python3 -I "$T/probe.py" "$PORT" 2>/dev/null && break; sleep 0.02; done
 
 ESC=$'\x1b'
 cat > "$T/ifconfig.txt" <<EOF
@@ -67,7 +76,9 @@ EOF
 sed -i 's/$/\r/' "$T/ifconfig.txt"
 printf '127.0.0.2 3c:6d:66:b5:49:08\n127.0.0.3 a0:ce:c8:0e:9a:21\n' > "$T/neigh"
 
-export T_DIR="$T" PATH="$T/bin:$PATH" TSH_PORT="$PORT"
+# The ssh stub answers at once, so the waits that give a real board time
+# to answer are not needed here (the script defaults to 3 s and 1 s).
+export T_DIR="$T" PATH="$T/bin:$PATH" TSH_PORT="$PORT" SSH_CMD_WAIT=0 SSH_EXIT_WAIT=0
 run() { "$SMOKE" --ifconfig "$T/ifconfig.txt" --password pw123 --iperf-secs 1 "$@" > "$T/out" 2>&1; }
 echo "test-jetson-uefi-net-smoke:"
 
@@ -103,5 +114,11 @@ TSH_PORT=$((PORT + 1))
 export TSH_PORT
 if ! run --require eth0 && grep -qE "eth0 +tsh +FAIL" "$T/out"; then ok "TCP shell unreachable fails"
 else fail "tsh failure"; fi
+
+# The ssh waits were 0 above; a real board keeps 3 s and 1 s.
+: > "$T/out"
+if grep -qF 'SSH_CMD_WAIT="${SSH_CMD_WAIT:-3}"; SSH_EXIT_WAIT="${SSH_EXIT_WAIT:-1}"' "$SMOKE"; then
+    ok "ssh waits default to 3 s and 1 s"
+else fail "ssh wait defaults changed"; fi
 
 [ "$fails" -eq 0 ] && echo "test-jetson-uefi-net-smoke: PASS" || { echo "test-jetson-uefi-net-smoke: $fails FAILED"; exit 1; }

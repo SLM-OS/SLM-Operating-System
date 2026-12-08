@@ -200,6 +200,9 @@ jobs:
       - name: make test ${{ matrix.make_args }}
         run: |
           export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
+          # The runners have no CUDA toolkit, so make test's
+          # test-oplib-shaders step prints "SKIP: no nvcc" here; the real
+          # shader build it checks runs on hosts with nvcc 12.0 (#1479).
           # Shared runners are slower than a developer host: allow the
           # suite 10 minutes instead of the Makefile's 120 s.
           # A test on the script's quarantine list (empty since #1230) that
