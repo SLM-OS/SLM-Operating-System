@@ -1401,6 +1401,17 @@ runtime-test:
 	@echo "Running runtime cargo test (--features slm,ai_eviction_models, --test-threads=1)..."
 	cd runtime && $(RUNTIME_TEST_CARGO) --features slm,ai_eviction_models -- --test-threads=1
 
+# The tokenizer corpus (#1486, runtime/src/slm/tokenizer_corpus.rs) including
+# the Llama 3 ids, which need the real GGUF: Meta's license keeps Llama 3.2's
+# vocabulary out of the tree, so `make runtime-test` skips that one test.
+# The chunks of all three splits and the Qwen2 / SmolLM2 ids run in
+# `make runtime-test` too.
+SLMOS_LLAMA3_GGUF ?= $(abspath build/slm-models/llama-3.2-1b-instruct-q4_k_m.gguf)
+.PHONY: test-tokenizer-corpus
+test-tokenizer-corpus:
+	@test -f "$(SLMOS_LLAMA3_GGUF)" || { echo "test-tokenizer-corpus: $(SLMOS_LLAMA3_GGUF) not found (set SLMOS_LLAMA3_GGUF)"; exit 1; }
+	cd runtime && SLMOS_LLAMA3_GGUF="$(SLMOS_LLAMA3_GGUF)" $(RUNTIME_TEST_CARGO) --features slm --lib tokenizer_corpus -- --include-ignored --nocapture
+
 # `make test` runs `make runtime-test` (#1365 L5), so a failing runtime
 # #[test] fails `make test`. Only the ARM64 `make test` runs it by
 # default: the host tests build for x86_64-unknown-linux-gnu with fixed

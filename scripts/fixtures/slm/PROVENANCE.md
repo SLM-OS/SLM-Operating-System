@@ -35,14 +35,35 @@ Token 2 is excluded from the greedy run, a leftover from when `rust_slm_prompt`
 hardcoded it as EOS. `golden_stop_ids_are_the_real_models_not_token_2` and
 `golden_ffi_runs_past_token_2_and_stops_at_gguf_eos` cover that bug (#1158).
 
+## Tokenizer corpus (#1486)
+
+`tokenizer_corpus.tsv` and `smollm_vocab.gguf` come from
+`scripts/tools/slm-gen-tokenizer-corpus.py` (driver
+`scripts/tools/slm-tokenizer-driver.cpp`), not the generator above, and pin
+their own llama.cpp: the TSV's header records the commit (`1579b025`, the
+llama.cpp build llama-server runs on jetson-nano-1 in D1), its
+`llama-tokenize --version`, the three models' sha256 and
+`tokenizer.ggml.pre`, and the regexes read from that tree. 512 cases
+(D1 prompts in both chat templates, Unicode, digits, whitespace runs, code,
+contractions, emoji, seeded random mixes), each with llama.cpp's ids
+(`llama_tokenize`, no BOS) and pre-tokenizer chunks (`unicode_regex_split`)
+for Llama 3, Qwen2 and SmolLM2. The generator stops unless every plain case's chunks
+tokenizes, chunk by chunk, to the whole text's ids, every 10th case and every
+special-token case give the same ids from the `llama-tokenize` binary, and
+`smollm_vocab.gguf` tokenizes every case as its full model does. Read by
+`runtime/src/slm/tokenizer_corpus.rs`; the Llama ids need the real GGUF
+(`make test-tokenizer-corpus`).
+
 | File | Bytes |
 |---|---|
 | `golden_ops.rec` | 70902 |
 | `golden_qkv_bias.rec` | 286173 |
 | `qwen25_real_golden.rec` | 3648054 |
 | `qwen_vocab.gguf` | 5928416 |
+| `smollm_vocab.gguf` | 1768256 |
 | `tiny_qwen2.gguf` | 773280 |
 | `tiny_qwen2_greedy.rec` | 12018 |
+| `tokenizer_corpus.tsv` | 479403 |
 | `tokenizer_goldens.tsv` | 7364 |
 
 `*.rec` layout (little endian), read by `runtime/src/slm/golden.rs`: `SGR1`,

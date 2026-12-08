@@ -1,0 +1,14 @@
+33c33
+<     ("llama3", PreTokenizer::Llama3),
+---
+>     ("llama3", PreTokenizer::Gpt2),
+35c35
+<     ("smollm", PreTokenizer::Smollm),
+---
+>     ("smollm", PreTokenizer::Gpt2),
+174d173
+<     assert_eq!(tok.pre_tokenizer(), PreTokenizer::Qwen2);
+181d179
+<     assert_eq!(tok.pre_tokenizer(), PreTokenizer::Smollm);
+198d195
+<     assert_eq!(tok.pre_tokenizer(), PreTokenizer::Llama3);
