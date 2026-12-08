@@ -11,7 +11,7 @@
 -- slm.* bindings against the live kernel. Built on top of slm.read_line()
 -- and slm.shell_exec() (#151) plus the audit work tracked in #152.
 --
--- Usage:  lua /mnt/files/demo_menu.lua
+-- Usage:  lua-admin /mnt/files/demo_menu.lua
 
 local P = slm.print
 local SMP_DEMO_MS = 6000

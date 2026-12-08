@@ -259,6 +259,16 @@ writes none, so it runs again. Each target prints
 `make test SELFTESTS=all` runs every self-test regardless. CI starts from a
 fresh checkout, so it runs them all.
 
+Two of these guard the developer path rather than kernel code.
+`check-lua-admin-usage` (#1483) reads the admin-only binding names from
+`slm_lib_admin[]` in `kernel/src/lua_slm.c` and fails on any
+`lua /mnt/files/<script>.lua` in `scripts/`, `kernel/src/`, `docs/` or
+`CMakeLists.txt` whose script calls one without testing for it first; such a
+script is shown as `lua-admin`. `test-check-tools` (#1484) has no tree run: it
+is the self-test of `scripts/check-tools.sh`, the body of `make check-tools`,
+run against stub PATHs, `make check-tools` itself included, to check that a
+missing required tool fails with its name and an optional one only warns.
+
 The host tests for `scripts/jetson-uefi-deploy.sh` and
 `scripts/tests/jetson-uefi-net-smoke.sh` run them with stub ssh and board
 commands, so the waits a real board needs are set near zero there through

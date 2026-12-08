@@ -15,7 +15,7 @@
 -- at boot. The interactive menu version is /mnt/files/demo_menu.lua;
 -- the 5-step scripted sequencer is /mnt/files/demo_auto.lua.
 --
--- Usage:  lua /mnt/files/demo.lua
+-- Usage:  lua-admin /mnt/files/demo.lua
 
 local P = slm.print
 local sleep = slm.sleep
@@ -41,13 +41,13 @@ end
 -- Capture start time so the final "demo time" line is meaningful.
 local t_start = slm.uptime()
 
--- Register a stub subscriber for /alerts/threshold so the msg_router
--- does not log "Topic '/alerts/threshold' not found" once per anomaly.
+-- Register a stub subscriber for /alerts/thresh so the msg_router
+-- does not log "Topic '/alerts/thresh' not found" once per anomaly.
 -- The sensor_monitor component publishes alerts to this topic; without
 -- a subscriber, every alert emits a warning that clutters the demo
 -- output. The stub callback just counts alerts for the closing summary.
 local alert_count = 0
-slm.msg_subscribe("/alerts/threshold", function(_topic, data)
+slm.msg_subscribe("/alerts/thresh", function(_topic, data)
     alert_count = alert_count + 1
     P(string.format("    [alert-consumer] received: %s", data))
 end)
@@ -99,7 +99,7 @@ header("Sensor Monitoring Pipeline")
 step(2, "Starting sensor_monitor component")
 
 P("  The sensor_monitor watches /sensors/data for threshold violations.")
-P("  Values above 50 trigger alerts on /alerts/threshold.")
+P("  Values above 50 trigger alerts on /alerts/thresh.")
 P("")
 
 local idx = slm.component_run("sensor_monitor")

@@ -1028,7 +1028,7 @@ static const struct help_entry help_entries[] = {
         "  slm.shell_exec(cmd)         Admin only: run a shell command\n"
         "\n"
         "Examples:\n"
-        "  lua /mnt/files/demo.lua      Run the industrial IoT demo\n"
+        "  lua-admin /mnt/files/demo.lua  Run the industrial IoT demo\n"
         "  lua\n"
         "  >>> slm.print(slm.version())\n"
         "  >>> slm.msg_publish('/sensors/data', '75')\n"

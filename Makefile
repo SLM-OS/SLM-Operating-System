@@ -2157,15 +2157,29 @@ info:
 	@echo "QEMU memory:    $(QEMU_MEMORY)"
 	@echo "QEMU cores:     $(QEMU_CORES)"
 
+# Exits 1, naming what is missing, when a required tool is not on PATH
+# (#1484); optional tools are [WARN] lines. The list is in the script.
 .PHONY: check-tools
 check-tools:
-	@echo "Checking required tools..."
-	@which aarch64-none-elf-gcc > /dev/null && echo "  [OK] aarch64-none-elf-gcc" || echo "  [MISSING] aarch64-none-elf-gcc"
-	@which cmake > /dev/null && echo "  [OK] cmake" || echo "  [MISSING] cmake"
-	@which cargo > /dev/null && echo "  [OK] cargo" || echo "  [MISSING] cargo"
-	@which $(QEMU) > /dev/null && echo "  [OK] $(QEMU)" || echo "  [MISSING] $(QEMU)"
-	@which clang-tidy > /dev/null && echo "  [OK] clang-tidy" || echo "  [MISSING] clang-tidy (make check-braces)"
-	@which aarch64-none-elf-gdb > /dev/null && echo "  [OK] aarch64-none-elf-gdb" || echo "  [MISSING] aarch64-none-elf-gdb"
+	@bash scripts/check-tools.sh $(PLATFORM) $(QEMU)
+
+# Self-test of check-tools.sh against stub PATHs (in make test).
+$(eval $(call checker_selftest,check-tools,scripts/tests/test-check-tools.sh,\
+    scripts/check-tools.sh))
+.PHONY: test-check-tools
+test-check-tools: $(SELFTEST_STAMP_DIR)/check-tools.pass
+	$(call selftest_note,check-tools)
+test: test-check-tools
+
+# #1483: a script that calls an admin-only slm.* binding is shown as
+# `lua-admin`, never `lua`, in its usage line, kernel help text and the docs.
+$(eval $(call checker_selftest,check-lua-admin-usage,scripts/tests/test-check-lua-admin-usage.sh,\
+    scripts/check-lua-admin-usage.py))
+.PHONY: check-lua-admin-usage
+check-lua-admin-usage: $(SELFTEST_STAMP_DIR)/check-lua-admin-usage.pass
+	@python3 scripts/check-lua-admin-usage.py
+	$(call selftest_note,check-lua-admin-usage)
+test: check-lua-admin-usage
 
 .PHONY: help
 help:

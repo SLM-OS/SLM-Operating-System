@@ -434,7 +434,7 @@ endif()
 
 # Embed Lua demo scripts (scripts/demo.lua, scripts/demo_menu.lua) into the
 # kernel image via .incbin (#13, #14). When ON (the default), the scripts
-# are written to /mnt/files at boot so users can `lua /mnt/files/demo.lua`.
+# are written to /mnt/files at boot so users can `lua-admin /mnt/files/demo.lua`.
 # When OFF, demo_init() becomes a no-op and no demo content is embedded,
 # saving kernel binary size. The Lua interpreter and slm.* bindings remain
 # fully functional in either case.

@@ -2,8 +2,8 @@
  * demo_init.c - Write embedded demo scripts to filesystem at boot
  *
  * Writes /mnt/files/demo.lua and /mnt/files/demo_menu.lua at boot so
- * they can be run from the shell via `lua /mnt/files/demo.lua` or
- * `lua /mnt/files/demo_menu.lua`.
+ * they can be run from the shell via `lua-admin /mnt/files/demo.lua` or
+ * `lua-admin /mnt/files/demo_menu.lua` (both call admin-only bindings).
  *
  * Content is embedded in demo_scripts.S via .incbin from the source
  * files under scripts/; the demo_lua_* / demo_menu_lua_* symbols are
@@ -120,7 +120,7 @@ int demo_init(void)
     }
 
     /* #396: IMX219 -> MNIST capstone demo. Runnable as
-     * `lua /mnt/files/demo_imx219_mnist.lua` from the shell. */
+     * `lua-admin /mnt/files/demo_imx219_mnist.lua` from the shell. */
     int fim = littlefs_file_open(mnt, "/demo_imx219_mnist.lua",
                                  LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
     if (fim >= 0) {
