@@ -110,6 +110,9 @@ const UNMAPPED_VA: u64 = 0x1F_0000_0000;
 
 const MM_OUT_F16: u32 = 1;
 const MM_SIMT: u32 = 1;
+/// `scal[0]` of a RoPE op: interleaved pairs, kernel `slm_rope_norm`
+/// (`SLM_PROG_ROPE_NORM`, #1431). Clear: half-split, kernel `slm_rope`.
+pub const ROPE_NORM: u32 = 1;
 /// Agreement with llama.cpp on `tiny_qwen2`: llama.cpp quantizes activations
 /// to Q8_K, which the kernels don't, and that accounts for up to about 1.43.
 pub const GOLDEN_LLAMA_TOLERANCE: f32 = 1.5;
@@ -182,6 +185,9 @@ pub struct ModelDesc {
     /// File offsets of the FP32 gammas: per layer attention, feed-forward.
     pub norms: Vec<(u64, u64)>,
     pub out_norm: u64,
+    /// RoPE pairs `(2i, 2i+1)` (the `llama` architecture) rather than
+    /// `(i, i + hd/2)` (qwen2): sent to `slm_prog.c` as [`ROPE_NORM`] (#1431).
+    pub rope_interleaved: bool,
 }
 
 /// Whether `slm_prog.c` runs GQA on the HMMA kernels (#1167): the rule of its
@@ -322,6 +328,8 @@ impl ModelDesc {
             embed,
             norms,
             out_norm: norm("output_norm.weight")?,
+            rope_interleaved: crate::inference::ops_transformer::RopePairing::for_arch(a.architecture)
+                == crate::inference::ops_transformer::RopePairing::Interleaved,
         })
     }
 }
@@ -639,7 +647,7 @@ pub fn build_plan(d: &ModelDesc, a: &Arena, batched: bool, simt: bool) -> Plan {
         batched: true,
         dim: [heads, dims.head_dim, 0, 0],
         ptr: [vec, vec, Ref::Data(a.rope), pos, Ref::Null],
-        scal: [0, 0],
+        scal: [if d.rope_interleaved { ROPE_NORM } else { 0 }, 0],
         reads: alloc::vec![buf],
         writes: alloc::vec![buf],
     };
@@ -897,6 +905,63 @@ impl GpuProgram {
     /// wait (yielding) for another session's step, and a wait under the
     /// registry lock could hang CPU 0 (#475 W-B).
     pub fn build_prepared(input: BuildInput, max_ctx: usize, rope_table: &[f32]) -> Result<Box<Self>, BuildError> {
+        Self::build_inner(input, max_ctx, rope_table, None)
+    }
+
+    /// `slm gpu actdiff` (#1431): a decode-only program of the first
+    /// `n_ops` ops of the decode plan, so the arena holds op `n_ops - 1`'s
+    /// output after a step ([`Self::op_output`]). Debug only.
+    pub fn build_prefix(input: BuildInput, max_ctx: usize, rope_table: &[f32], n_ops: usize) -> Result<Box<Self>, BuildError> {
+        if n_ops == 0 {
+            return Err(BuildError::Failed("empty prefix"));
+        }
+        Self::build_inner(input, max_ctx, rope_table, Some(n_ops))
+    }
+
+    /// Ops in the full decode plan.
+    pub fn decode_ops(&self) -> usize {
+        self.decode.ops.len()
+    }
+
+    /// Kernel of decode op `i`.
+    pub fn decode_kernel(&self, i: usize) -> Option<Kernel> {
+        self.decode.ops.get(i).map(|o| o.kernel)
+    }
+
+    /// The output of decode op `i` after a single-row step at `pos`, as f32:
+    /// what the op wrote, read back from the arena. `None` for an op whose
+    /// output is not in the data region.
+    pub fn op_output(&self, i: usize, pos: usize) -> Option<Vec<f32>> {
+        let op = self.decode.ops.get(i)?;
+        let s = StepArgs { pos: pos as u32, rows: 1 };
+        let m = op.materialize(&self.bases, &s);
+        let (va, n, f32_out) = match op.kernel {
+            Kernel::MmQ4k | Kernel::MmQ6k => (m.ptr[2], op.dim[1] as usize, op.scal[0] & MM_OUT_F16 == 0),
+            Kernel::Rope => (m.ptr[1], op.dim[0] as usize * op.dim[1] as usize, false),
+            Kernel::Gqa => (m.ptr[4], op.dim[0] as usize * op.dim[2] as usize, false),
+            Kernel::RmsNorm | Kernel::Add | Kernel::SwiGlu | Kernel::EmbedQ4k | Kernel::EmbedQ6k => {
+                (m.ptr[2], op.dim[0] as usize, false)
+            }
+        };
+        let off = va.checked_sub(self.bases.data)? as usize;
+        let bytes = n.checked_mul(if f32_out { 4 } else { 2 })?;
+        if off.checked_add(bytes)? > self.arena.data_bytes as usize {
+            return None;
+        }
+        let p = (self.data_cpu + off) as *const u8;
+        // SAFETY: `off + bytes` is inside the data region (checked above) and
+        // the step that wrote it has returned (after its L2 evict).
+        unsafe {
+            slm_prog_invalidate(self.h, p, bytes);
+            Some(if f32_out {
+                core::slice::from_raw_parts(p as *const f32, n).to_vec()
+            } else {
+                core::slice::from_raw_parts(p as *const u16, n).iter().map(|&h| f16_to_f32(h)).collect()
+            })
+        }
+    }
+
+    fn build_inner(input: BuildInput, max_ctx: usize, rope_table: &[f32], prefix: Option<usize>) -> Result<Box<Self>, BuildError> {
         let BuildInput { desc, weights, weights_len, pin } = input;
         // `slm gpu inject` arms the next launch only: take its flags, so the
         // program rebuilt after the recovery runs normally (#1171).
@@ -912,8 +977,17 @@ impl GpuProgram {
         }
         let arena = Arena::compute(&desc.dims, max_ctx as u64, max_batch as u64)
             .ok_or(BuildError::Failed("session arena does not fit"))?;
-        let decode = build_plan(&desc, &arena, false, simt);
-        let prefill = (max_batch > 1).then(|| build_plan(&desc, &arena, true, simt));
+        let mut decode = build_plan(&desc, &arena, false, simt);
+        let prefill = (max_batch > 1 && prefix.is_none()).then(|| build_plan(&desc, &arena, true, simt));
+        if let Some(n) = prefix {
+            if n > decode.ops.len() {
+                return Err(BuildError::Failed("prefix longer than the plan"));
+            }
+            decode.ops.truncate(n);
+            decode.class.truncate(n);
+            decode.barrier_before.truncate(n);
+            decode.patch.retain(|&i| (i as usize) < n);
+        }
 
         let args = OpenArgs {
             weights,
@@ -1573,17 +1647,9 @@ pub fn golden_run(model: u32, rec: &[u8], batched: bool, rep: &mut GoldenReport)
     if info.vocab_size as usize != n_vocab {
         return Err("record file is for another model");
     }
-    let a = crate::slm::registry::with_loaded_slm(model as usize, |slm| {
-        (slm.arch().head_dim, slm.arch().rope_freq_base, slm.arch().architecture)
-    })
-    .ok_or("model not loaded")?;
     let ctx = 64usize;
-    let rope = crate::inference::ops_transformer::RopeTable::new(
-        a.0 as usize,
-        ctx,
-        a.1,
-        crate::inference::ops_transformer::RopePairing::for_arch(a.2),
-    );
+    let rope = crate::slm::registry::with_loaded_slm(model as usize, |slm| slm.rope_table(ctx))
+        .ok_or("model not loaded")??;
     let prep = crate::slm::registry::with_loaded_slm(model as usize, |slm| {
         GpuProgram::prepare(slm, info.vocab_size)
     })
@@ -1836,6 +1902,12 @@ pub mod reference {
                 if a != b {
                     return Err("reference: RoPE runs in place in this plan");
                 }
+                // Pair i: (i, i + hd/2), or (2i, 2i + 1) under ROPE_NORM (#1431).
+                let interleaved = match op.scal[0] {
+                    0 => false,
+                    ROPE_NORM => true,
+                    _ => return Err("reference: unknown RoPE pairing"),
+                };
                 let vp = at(s, a, bytes(rows, bytes(heads, bytes(hd, 2)?)?)?)?;
                 let pp = at(s, d, bytes(rows, 4)?)?;
                 for r in 0..rows {
@@ -1846,10 +1918,11 @@ pub mod reference {
                         let v = u16s_mut(unsafe { vp.add((r * heads + h) * hd * 2) }, hd);
                         for i in 0..half {
                             let (cs, sn) = (rd_f32(lut, 2 * i), rd_f32(lut, 2 * i + 1));
-                            let v0 = f16_to_f32(v[i]);
-                            let v1 = f16_to_f32(v[i + half]);
-                            v[i] = f32_to_f16(v0 * cs - v1 * sn);
-                            v[i + half] = f32_to_f16(v0 * sn + v1 * cs);
+                            let (j0, j1) = if interleaved { (2 * i, 2 * i + 1) } else { (i, i + half) };
+                            let v0 = f16_to_f32(v[j0]);
+                            let v1 = f16_to_f32(v[j1]);
+                            v[j0] = f32_to_f16(v0 * cs - v1 * sn);
+                            v[j1] = f32_to_f16(v0 * sn + v1 * cs);
                         }
                     }
                 }
@@ -2307,6 +2380,9 @@ pub fn opcheck(model: u32, simt: bool) -> Result<u32, &'static str> {
             scal: [0, 0],
         };
         c.one("rope", &op, a_off, rows * nq * hd, false, &fill_rope);
+        // The interleaved kernel too, whichever the model uses (#1431).
+        let op = ProgOp { scal: [ROPE_NORM, 0], ..op };
+        c.one("rope_norm", &op, a_off, rows * nq * hd, false, &fill_rope);
 
         // Attention over POSITIONS + r positions: the mask and GQA grouping.
         let n_pos = POSITIONS + rows;
@@ -2381,6 +2457,9 @@ pub mod soft {
         /// (the first op's rows), across programs.
         pub opens: u32,
         pub run_rows: Vec<u32>,
+        /// Run every RoPE op half-split, whatever its pairing flag: the
+        /// GPU program before #1431, for the fixture's fail-before test.
+        pub force_rope_half_split: bool,
     }
 
     /// Weight ranges (address, bytes) of closed programs whose PTEs the
@@ -2403,6 +2482,7 @@ pub mod soft {
         defer_close: false,
         opens: 0,
         run_rows: Vec::new(),
+        force_rope_half_split: false,
     });
 
     pub fn reset_knobs() {
@@ -2416,8 +2496,14 @@ pub mod soft {
             defer_close: false,
             opens: 0,
             run_rows: Vec::new(),
+            force_rope_half_split: false,
         };
         finish_deferred_closes();
+    }
+
+    /// The knobs, locked.
+    pub fn knobs() -> std::sync::MutexGuard<'static, Knobs> {
+        KNOBS.lock().unwrap()
     }
 
     fn mem_of(s: &mut Soft) -> reference::Mem {
@@ -2572,9 +2658,14 @@ pub mod soft {
             }
             k.run_rows.push(s.shapes[shape as usize].first().map_or(0, |x| x.0.rows));
         }
+        let half_split = KNOBS.lock().unwrap().force_rope_half_split;
         let ops: Vec<ProgOp> = s.shapes[shape as usize].iter().map(|x| x.0).collect();
         for op in &ops {
-            exec(s, op);
+            if half_split && op.kernel == Kernel::Rope as u32 {
+                exec(s, &ProgOp { scal: [0, 0], ..*op });
+            } else {
+                exec(s, op);
+            }
         }
         0
     }
@@ -2627,6 +2718,7 @@ mod tests {
             embed,
             norms: alloc::vec![(0x2000, 0x3000); d.layers as usize],
             out_norm: 0x4000,
+            rope_interleaved: false,
         }
     }
 
@@ -3380,7 +3472,7 @@ mod tests {
         let n_vocab = r.u32s("greedy.n_vocab").unwrap()[0] as usize;
         let mut cpu = Session::open_with(model, 64, Sampler::Greedy, 0, session::OpenPath::Cpu).unwrap();
         assert_eq!(cpu.path, ForwardPath::Cpu);
-        let mut sc = ForwardScratch::new(&cpu.arch, cpu.max_ctx, cpu.vocab_size as usize);
+        let mut sc = ForwardScratch::new(&cpu.arch, cpu.max_ctx, cpu.vocab_size as usize, cpu.rope_factors.as_deref());
         let mut p = build_tiny(model, 64);
         let mut out = Vec::new();
         let (mut d_cpu, mut d_prog, mut d_both) = (0.0f32, 0.0f32, 0.0f32);

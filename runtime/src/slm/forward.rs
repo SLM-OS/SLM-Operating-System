@@ -489,13 +489,71 @@ pub struct ForwardScratch {
     /// Reusable buffer for formatting per-layer tensor names so the
     /// hot loop avoids one `String::new()` per access.
     pub name_buf: String,
+
+    /// `slm gpu actdiff` (#1431): copies of one layer's intermediates at one
+    /// position. `None` (the default) costs one branch per op.
+    pub capture: Option<ActCapture>,
+}
+
+/// The intermediates [`forward_one`] records for `slm gpu actdiff`: for
+/// `layer` at position `pos`, one row per capture point, in the order of the
+/// GPU program's layer ops ([`ACT_POINTS`]). Points the CPU path does not
+/// materialise (the gate before SiLU, fused into `swiglu_mlp_q`) stay empty.
+pub struct ActCapture {
+    pub layer: usize,
+    pub pos: usize,
+    /// The embedding row at `pos` (layer 0 input), then one row per point.
+    pub embed: Vec<f32>,
+    pub rows: [Vec<f32>; ACT_POINTS],
+}
+
+/// Capture points per layer: the GPU program's 15 ops of one block
+/// (`build_plan`): attn norm, Q, K, V, RoPE Q, RoPE K, GQA, O, add, ffn norm,
+/// gate, up, SwiGLU, down, add.
+pub const ACT_POINTS: usize = 15;
+pub const ACT_NAMES: [&str; ACT_POINTS] = [
+    "attn_norm", "q", "k", "v", "rope_q", "rope_k", "gqa", "o_proj", "add_attn",
+    "ffn_norm", "gate", "up", "swiglu", "down", "add_ffn",
+];
+
+impl ActCapture {
+    pub fn new(layer: usize, pos: usize) -> Self {
+        Self { layer, pos, embed: Vec::new(), rows: core::array::from_fn(|_| Vec::new()) }
+    }
+
+    fn hit(&self, layer: usize, pos: usize) -> bool {
+        self.layer == layer && self.pos == pos
+    }
+
+    fn put16(&mut self, i: usize, v: &[u16]) {
+        self.rows[i].clear();
+        self.rows[i].extend(v.iter().map(|&h| crate::slm::gguf::f16_to_f32(h)));
+    }
+
+    fn put32(&mut self, i: usize, v: &[f32]) {
+        self.rows[i].clear();
+        self.rows[i].extend_from_slice(v);
+    }
+}
+
+/// Record point `i` of `layer` if the capture asks for it.
+macro_rules! cap16 {
+    ($cap:expr, $layer:expr, $pos:expr, $i:expr, $v:expr) => {
+        if let Some(c) = $cap.as_mut() {
+            if c.hit($layer, $pos) {
+                c.put16($i, $v);
+            }
+        }
+    };
 }
 
 impl ForwardScratch {
     /// Allocate scratch for the given architecture and context window.
     /// `max_ctx` is the session's effective context length — used to
     /// size the RoPE LUT and the attention softmax scratch.
-    pub fn new(arch: &ArchInfo, max_ctx: usize, vocab_size: usize) -> Self {
+    /// `rope_factors`: the model's Llama 3 frequency factors
+    /// ([`crate::slm::session::Session::rope_factors`]), `None` if it has none.
+    pub fn new(arch: &ArchInfo, max_ctx: usize, vocab_size: usize, rope_factors: Option<&[f32]>) -> Self {
         let hidden = arch.embedding_length as usize;
         let intermediate = arch.feed_forward_length as usize;
         let head_dim = arch.head_dim as usize;
@@ -558,13 +616,15 @@ impl ForwardScratch {
             embed_f32: vec![0.0f32; padded_hidden],
             dequant_f32: vec![0.0f32; padded_max_row],
             acts_f32: vec![0.0f32; max_row],
-            rope: RopeTable::new(
+            rope: RopeTable::with_factors(
                 head_dim,
                 max_ctx,
                 arch.rope_freq_base,
                 RopePairing::for_arch(arch.architecture),
+                rope_factors,
             ),
             name_buf: String::with_capacity(32),
+            capture: None,
         }
     }
 }
@@ -672,6 +732,12 @@ pub fn forward_one(
         &mut scratch.embed_f32,
     )?;
     lap.lap(OpClass::Embed);
+    if let Some(c) = scratch.capture.as_mut() {
+        if c.pos == pos {
+            c.embed.clear();
+            c.embed.extend(scratch.x_fp16.iter().map(|&h| crate::slm::gguf::f16_to_f32(h)));
+        }
+    }
 
     // ---------------------------------------------------------------
     // Per-layer transformer block.
@@ -685,6 +751,7 @@ pub fn forward_one(
         f32_bytes_into_fp16_slice(attn_norm_bytes, &mut scratch.norm_fp16)?;
         rmsnorm_hybrid(gpu, &scratch.x_fp16, &scratch.norm_fp16, 1e-6, &mut scratch.x_norm)?;
         lap.lap(OpClass::RmsNorm);
+        cap16!(scratch.capture, layer, pos, 0, &scratch.x_norm);
 
         // -- Q / K / V projections (matmul + optional F32 bias add) --
         //
@@ -742,6 +809,9 @@ pub fn forward_one(
         )?;
 
         lap.lap(OpClass::MatmulAttn);
+        cap16!(scratch.capture, layer, pos, 1, &scratch.q_fp16);
+        cap16!(scratch.capture, layer, pos, 2, &scratch.k_fp16);
+        cap16!(scratch.capture, layer, pos, 3, &scratch.v_fp16);
 
         // -- RoPE (per-head) -----------------------------------------
         for h in 0..n_head_q {
@@ -754,6 +824,8 @@ pub fn forward_one(
         }
 
         lap.lap(OpClass::Rope);
+        cap16!(scratch.capture, layer, pos, 4, &scratch.q_fp16);
+        cap16!(scratch.capture, layer, pos, 5, &scratch.k_fp16);
 
         // -- KV-cache append -----------------------------------------
         session.kv.append(layer, &scratch.k_fp16, &scratch.v_fp16)?;
@@ -784,6 +856,7 @@ pub fn forward_one(
             &mut scratch.attn_out,
         )?;
         lap.lap(OpClass::Gqa);
+        cap16!(scratch.capture, layer, pos, 6, &scratch.attn_out);
 
         // -- Output projection ---------------------------------------
         let (o_w, o_quant) =
@@ -820,6 +893,11 @@ pub fn forward_one(
             &mut scratch.matmul_f32[..proj_out_len],
         )?;
         lap.lap(OpClass::MatmulAttn);
+        if let Some(c) = scratch.capture.as_mut() {
+            if c.hit(layer, pos) {
+                c.put32(7, &scratch.matmul_f32[..proj_out_len]);
+            }
+        }
 
         // -- Attention residual --------------------------------------
         for i in 0..hidden {
@@ -828,6 +906,7 @@ pub fn forward_one(
         }
 
         lap.lap(OpClass::Add);
+        cap16!(scratch.capture, layer, pos, 8, &scratch.x_fp16);
 
         // -- MLP block: residual + RMSNorm + SwiGLU + residual -------
         scratch.residual.copy_from_slice(&scratch.x_fp16);
@@ -836,6 +915,7 @@ pub fn forward_one(
         f32_bytes_into_fp16_slice(ffn_norm_bytes, &mut scratch.norm_fp16)?;
         rmsnorm_hybrid(gpu, &scratch.x_fp16, &scratch.norm_fp16, 1e-6, &mut scratch.x_norm)?;
         lap.lap(OpClass::RmsNorm);
+        cap16!(scratch.capture, layer, pos, 9, &scratch.x_norm);
 
         // FFN weights mix quant types in K_M tiers — Qwen2.5-1.5B has
         // ffn_gate/ffn_up = Q4_K but ffn_down = Q6_K; SmolLM mixes
@@ -862,6 +942,11 @@ pub fn forward_one(
         )?;
         // SwiGLU runs inside that call, so it counts as MLP matmul time here.
         lap.lap(OpClass::MatmulMlp);
+        // swiglu_mlp_q leaves `up` as computed and `gate` as silu(gate)*up:
+        // the gate before SiLU (point 10) is not kept.
+        cap16!(scratch.capture, layer, pos, 11, &scratch.mlp_up);
+        cap16!(scratch.capture, layer, pos, 12, &scratch.mlp_gate);
+        cap16!(scratch.capture, layer, pos, 13, &scratch.mlp_out);
 
         for i in 0..hidden {
             let r = crate::slm::gguf::f16_to_f32(scratch.residual[i]);
@@ -869,6 +954,7 @@ pub fn forward_one(
             scratch.x_fp16[i] = f32_to_f16(r + m);
         }
         lap.lap(OpClass::Add);
+        cap16!(scratch.capture, layer, pos, 14, &scratch.x_fp16);
     }
 
     // ---------------------------------------------------------------
@@ -1260,7 +1346,7 @@ mod tests {
     #[test]
     fn forward_scratch_shapes_match_arch() {
         let arch = test_arch();
-        let s = ForwardScratch::new(&arch, 16, 32);
+        let s = ForwardScratch::new(&arch, 16, 32, None);
         assert_eq!(s.x_fp16.len(), 256);
         assert_eq!(s.residual.len(), 256);
         assert_eq!(s.x_norm.len(), 256);

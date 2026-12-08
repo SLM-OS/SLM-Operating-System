@@ -907,6 +907,7 @@ gives the same reason.
 | `slm gpu smoke [n]` | `PASS`, n launches, ns per launch. Needs only `rmsnorm_f16_shader.sass`; no model |
 | `slm gpu opts <wfi-flush\|flush\|wfi> [lean] [profile] [simt]` | Barrier and QMD options for the next launch, to measure them. The default is `wfi lean` |
 | `slm gpu opcheck <handle> [simt]` | Each kernel on the model's shapes against its CPU reference, one line per kernel and batch size |
+| `slm gpu actdiff <handle> [layer]` | One layer's ops, GPU program against the CPU path at the last prompt position of the outcheck prompt: one line per op with max and RMS difference and cosine, `<-- DIVERGES` under cosine 0.99, and for each RoPE op which pairing the GPU applied. Ends with the first diverging op, or `no divergence` (#1431) |
 | `slm gpu profile <session>` | Time per decode step, and per kernel with `opts ... profile`. Refused while a prompt runs on that session |
 | `slm gpu inject <hang\|fault\|off>` | Make the next launch's decode program fail, to test the timeout path and the channel recovery (#1171). One launch only: the build that uses it clears it |
 | `nvgpu cold race <n>` | A task runs every GPU consumer on the channel (sched, eviction, MNIST, the operator library's per-op RMSNorm) n times and checks each result against its reference, to run during prompts and step timeouts. One run at a time. `nvgpu cold race status` prints the counts and, per recovery, how many ms after the failure each consumer was correct again (`race: PASS` when all within 5000 ms); `... stop` ends it |
@@ -1040,7 +1041,7 @@ UEFI-direct boot only; it takes about a minute (the CPU path dominates).
 Source: `runtime/src/slm/output_check.rs`, `kernel/src/slm_shell.c`
 (`slm_outcheck`).
 
-### Program fixture against references: the suite's fixture check (#1336)
+### Program fixture against references: the suite's fixture check (#1336, #1431)
 
 The `slm launch` tests load `build_program_test_fixture` (#1327), whose
 weights are seeded and non-zero (seed `PROGRAM_FIXTURE_SEED`, generated, no
@@ -1069,6 +1070,19 @@ prompt `Hi!` and 8 greedy steps four ways on one boot and prints:
   report no backend.
 - **Per-op path:** within 0.1 of the CPU path, same picks, and on UEFI-direct
   RMSNorm and GQA on the GPU for every call.
+
+`test_slm_launch_llama_fixture_reference_output` runs the same check on
+`build_llama_program_test_fixture` (#1431, seed `LLAMA_PROGRAM_FIXTURE_SEED`,
+0.27 MB). It has what Llama-3.2-1B has and the qwen2 fixture lacks: arch
+`llama` (interleaved RoPE pairs), head dim 64 with four query heads per KV
+head, no Q/K/V biases, a tied Q6_K head, and Llama 3 `rope_freqs` (seeded
+in [0.1, 1), so every pair moves). The naive reference reads the arch and
+applies both itself. The line starts `[fixture-check] llama cpu [33 33 33 250
+250 250 250 109]`, and the test prints `[fixture-check-llama] ...`. With the
+GPU program's RoPE forced back to half-split, the first-step logits are 22.6
+from the naive reference (host test `llama_fixture_catches_half_split_rope`).
+Without `rope_freqs` they are 20.6 away (`llama_fixture_catches_ignored_rope_freqs`).
+Both are far above the 0.1 tolerance.
 
 The drains the GPU program depends on (barriers between launches, lean QMD
 data invalidates, the end-of-program drain, the prologue invalidate, the

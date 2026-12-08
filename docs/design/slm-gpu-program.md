@@ -42,6 +42,31 @@ The `_bs` kernels use 104 (Q4_K) and 118 (Q6_K) registers and 16 KB of
 shared memory. x must be 16-byte aligned. Shaders come from
 `make oplib-shaders` with host CUDA 12.0.
 
+### RoPE pairing and frequency factors (#1431)
+
+| Architecture | RoPE op `scal[0]` | Kernel | Pair `i` |
+|---|---|---|---|
+| `qwen2` | 0 | `slm_rope` | `(i, i + hd/2)`, ggml NEOX |
+| `llama` | `SLM_PROG_ROPE_NORM` (1) | `slm_rope_norm` | `(2i, 2i + 1)`, ggml NORM |
+
+`ModelDesc::rope_interleaved` comes from `RopePairing::for_arch`, the same
+rule the CPU path uses. `slm_prog_op_sass` refuses any other `scal[0]` bit, so
+an unknown pairing fails the build and `--gpu auto` stays on the CPU. Both
+kernels read the same cos/sin table. It is built per model by
+`LoadedSlm::rope_table`, and for a Llama 3 file it divides each pair's angle
+by `rope_freqs.weight[i]` (validated at load: F32, `head_dim / 2` values,
+finite and positive), on the CPU path and the GPU program alike.
+
+Before #1431 the plan carried no pairing and every RoPE launch was
+`slm_rope`. On Llama-3.2-1B, layer 0 matched the CPU path through Q, K and V
+(cosine 0.999995 or better) and diverged at `rope_q` (cosine 0.706). The GPU
+output equalled the CPU input rotated half-split (cosine 0.999997), so
+`slm outcheck` failed at step 0. `slm gpu actdiff` found it, and the capture
+is `docs/evidence/1431/`. The soft backend and `slm gpu opcheck` share
+`reference::exec`, which was also half-split, so neither could see it. The
+Llama-shaped program fixture now does (`docs/deploy/jetson-uefi-direct.md`,
+fixture check).
+
 ### GQA on tensor cores (#1167)
 
 `scripts/cuda/slm/slm_gqa_hmma.cu` computes Q.K^T and P.V with

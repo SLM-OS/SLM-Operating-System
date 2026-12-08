@@ -1596,6 +1596,64 @@
    "doc": "Half-split pairing, in place allowed; table [max_pos][hd] of FP32 cos,sin; pos u32 [B]."
   },
   {
+   "name": "slm_rope_norm",
+   "op": "rope",
+   "tier": "SIMT",
+   "dtype": "FP16",
+   "sass": "slm_rope_norm_shader.sass",
+   "source": "scripts/cuda/slm/slm_ops.cu",
+   "code_bytes": 3200,
+   "sha256": "be38c83f1bcbc7d84cb36370b2ccf58012d0fc1fa17a29d2b49bd47a55a987bc",
+   "grid": "nh,B,1",
+   "block": [
+    32,
+    1,
+    1
+   ],
+   "smem_bytes": 0,
+   "regs": 32,
+   "hmma_instructions": 0,
+   "cbuf0_size": 396,
+   "abi": [
+    {
+     "name": "x",
+     "offset": 352,
+     "size": 8
+    },
+    {
+     "name": "out",
+     "offset": 360,
+     "size": 8
+    },
+    {
+     "name": "table",
+     "offset": 368,
+     "size": 8
+    },
+    {
+     "name": "pos",
+     "offset": 376,
+     "size": 8
+    },
+    {
+     "name": "nh",
+     "offset": 384,
+     "size": 4
+    },
+    {
+     "name": "hd",
+     "offset": 388,
+     "size": 4
+    },
+    {
+     "name": "B",
+     "offset": 392,
+     "size": 4
+    }
+   ],
+   "doc": "As slm_rope with interleaved pairing (2i, 2i+1), GGML_ROPE_TYPE_NORM: the llama architecture (#1431)."
+  },
+  {
    "name": "slm_swiglu",
    "op": "swiglu",
    "tier": "SIMT",

@@ -1,4 +1,4 @@
-//! Naive FP32 reference forward of a Qwen2 GGUF (#1336).
+//! Naive FP32 reference forward of a Qwen2 or Llama GGUF (#1336, #1431).
 //!
 //! The independent reference `slm::fixture_check` holds the GPU program to.
 //! It is written straight from the formats' definitions, in plain loops,
@@ -25,6 +25,17 @@
 //! about 0.5 M multiply-adds.
 //!
 //! Only `libm` and `alloc` are shared with the rest of the runtime.
+//!
+//! The two architectures differ here in what llama.cpp's
+//! `llama_model_rope_type` and loader say (#1431):
+//!
+//! - `qwen2`: RoPE pairs dimension `i` with `i + head_dim/2` (NeoX); Q, K and
+//!   V carry biases.
+//! - `llama`: RoPE pairs `2i` with `2i + 1` (ggml's "normal" mode; the
+//!   converter permuted Q and K for it); no biases; Llama 3 files may carry
+//!   `rope_freqs.weight`, one factor per pair that divides its angle
+//!   (`rope_scaling.type = llama3`); the head size may come from
+//!   `llama.attention.key_length`.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -119,13 +130,24 @@ struct Tensor<'a> {
     data: &'a [u8],
 }
 
-/// The shape a forward needs, from the GGUF's `qwen2.*` metadata.
+/// The architectures the reference runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arch {
+    Qwen2,
+    Llama,
+}
+
+/// The shape a forward needs, from the GGUF's `qwen2.*` or `llama.*`
+/// metadata.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shape {
+    pub arch: Arch,
     pub layers: usize,
     pub hidden: usize,
     pub heads: usize,
     pub kv_heads: usize,
+    /// Per-head size: `<arch>.attention.key_length`, else hidden / heads.
+    pub head_dim: usize,
     pub ffn: usize,
     pub vocab: usize,
     pub rope_base: f32,
@@ -139,7 +161,7 @@ pub struct Model<'a> {
 }
 
 impl<'a> Model<'a> {
-    /// Parse a GGUF v3 file of architecture `qwen2`.
+    /// Parse a GGUF v3 file of architecture `qwen2` or `llama`.
     pub fn parse(b: &'a [u8]) -> Result<Self, Error> {
         let mut r = Rd { b, at: 0 };
         if r.u32()? != MAGIC {
@@ -152,33 +174,54 @@ impl<'a> Model<'a> {
         let n_kv = r.u64()? as usize;
         let mut align = 32usize;
         let (mut layers, mut hidden, mut heads, mut kv_heads, mut ffn) = (0u32, 0u32, 0u32, 0u32, 0u32);
+        let (mut key_length, mut rope_dims) = (0u32, 0u32);
         let mut rope_base = 10_000.0f32;
-        // Qwen2's RMSNorm epsilon (llama.cpp's default for the arch when
-        // the key is absent).
+        // The RMSNorm epsilon when the key is absent (llama.cpp's Qwen2
+        // default; Llama files always carry it).
         let mut eps = 1.0e-6f32;
-        let mut arch_ok = false;
+        let mut arch = None;
+        // Keys are `<arch>.<field>`; the architecture key may come after
+        // them, so keep the arch-specific scalars and resolve them below.
+        let mut scalars: Vec<(&[u8], Scalar)> = Vec::new();
         for _ in 0..n_kv {
             let key = r.str()?;
             let ty = r.u32()?;
             if key == b"general.architecture" && ty == 8 {
-                arch_ok = r.str()? == b"qwen2";
+                arch = match r.str()? {
+                    b"qwen2" => Some(Arch::Qwen2),
+                    b"llama" => Some(Arch::Llama),
+                    _ => return Err("gguf: neither qwen2 nor llama"),
+                };
                 continue;
             }
             let v = r.value(ty)?;
-            match (key, v) {
-                (b"general.alignment", Scalar::U32(x)) => align = x as usize,
-                (b"qwen2.block_count", Scalar::U32(x)) => layers = x,
-                (b"qwen2.embedding_length", Scalar::U32(x)) => hidden = x,
-                (b"qwen2.attention.head_count", Scalar::U32(x)) => heads = x,
-                (b"qwen2.attention.head_count_kv", Scalar::U32(x)) => kv_heads = x,
-                (b"qwen2.feed_forward_length", Scalar::U32(x)) => ffn = x,
-                (b"qwen2.rope.freq_base", Scalar::F32(x)) => rope_base = x,
-                (b"qwen2.attention.layer_norm_rms_epsilon", Scalar::F32(x)) => eps = x,
+            if key == b"general.alignment" {
+                if let Scalar::U32(x) = v {
+                    align = x as usize;
+                }
+                continue;
+            }
+            scalars.push((key, v));
+        }
+        let arch = arch.ok_or("gguf: no general.architecture")?;
+        let prefix: &[u8] = match arch {
+            Arch::Qwen2 => b"qwen2.",
+            Arch::Llama => b"llama.",
+        };
+        for (key, v) in scalars {
+            let Some(field) = key.strip_prefix(prefix) else { continue };
+            match (field, v) {
+                (b"block_count", Scalar::U32(x)) => layers = x,
+                (b"embedding_length", Scalar::U32(x)) => hidden = x,
+                (b"attention.head_count", Scalar::U32(x)) => heads = x,
+                (b"attention.head_count_kv", Scalar::U32(x)) => kv_heads = x,
+                (b"attention.key_length", Scalar::U32(x)) => key_length = x,
+                (b"rope.dimension_count", Scalar::U32(x)) => rope_dims = x,
+                (b"feed_forward_length", Scalar::U32(x)) => ffn = x,
+                (b"rope.freq_base", Scalar::F32(x)) => rope_base = x,
+                (b"attention.layer_norm_rms_epsilon", Scalar::F32(x)) => eps = x,
                 _ => {}
             }
-        }
-        if !arch_ok {
-            return Err("gguf: not qwen2");
         }
         struct Info<'a> {
             name: &'a [u8],
@@ -227,19 +270,35 @@ impl<'a> Model<'a> {
             .find(|t| t.name == b"token_embd.weight")
             .and_then(|t| t.dims.get(1).copied())
             .ok_or("gguf: no token_embd.weight")? as usize;
+        if heads == 0 || kv_heads == 0 || heads % kv_heads != 0 {
+            return Err("gguf: bad head counts");
+        }
+        let head_dim = if key_length != 0 {
+            key_length
+        } else if hidden % heads == 0 {
+            hidden / heads
+        } else {
+            return Err("gguf: bad head counts");
+        };
+        if head_dim == 0 || head_dim % 2 != 0 {
+            return Err("gguf: head size not even");
+        }
+        // Every dimension of a head rotates, as in both architectures here.
+        if rope_dims != 0 && rope_dims != head_dim {
+            return Err("gguf: partial rotary not supported by the naive reference");
+        }
         let shape = Shape {
+            arch,
             layers: layers as usize,
             hidden: hidden as usize,
             heads: heads as usize,
             kv_heads: kv_heads as usize,
+            head_dim: head_dim as usize,
             ffn: ffn as usize,
             vocab,
             rope_base,
             eps,
         };
-        if shape.heads == 0 || shape.kv_heads == 0 || shape.hidden % shape.heads != 0 || shape.heads % shape.kv_heads != 0 {
-            return Err("gguf: bad head counts");
-        }
         Ok(Model { shape, tensors })
     }
 
@@ -425,17 +484,26 @@ fn rmsnorm(x: &[f32], w: &[f32], eps: f32, out: &mut [f32]) {
     }
 }
 
-/// Qwen2 RoPE (GPT-NeoX style): dimension `i` of a head pairs with
-/// `i + head_dim/2`, rotated by `pos * base^(-2i/head_dim)`.
-fn rope(v: &mut [f32], pos: usize, base: f32) {
+/// RoPE of one head. Pair `i` is rotated by
+/// `pos * base^(-2i/head_dim) / factor[i]` (no factors: 1). Qwen2 (GPT-NeoX
+/// style) pairs dimension `i` with `i + head_dim/2`; Llama pairs `2i` with
+/// `2i + 1`.
+fn rope(v: &mut [f32], pos: usize, base: f32, arch: Arch, factors: Option<&[f32]>) {
     let hd = v.len();
     let half_ = hd / 2;
     for i in 0..half_ {
-        let theta = pos as f64 * libm::pow(base as f64, -2.0 * i as f64 / hd as f64);
+        let mut theta = pos as f64 * libm::pow(base as f64, -2.0 * i as f64 / hd as f64);
+        if let Some(f) = factors {
+            theta /= f[i] as f64;
+        }
         let (s, c) = (libm::sin(theta), libm::cos(theta));
-        let (a, b) = (v[i] as f64, v[i + half_] as f64);
-        v[i] = (a * c - b * s) as f32;
-        v[i + half_] = (a * s + b * c) as f32;
+        let (ia, ib) = match arch {
+            Arch::Qwen2 => (i, i + half_),
+            Arch::Llama => (2 * i, 2 * i + 1),
+        };
+        let (a, b) = (v[ia] as f64, v[ib] as f64);
+        v[ia] = (a * c - b * s) as f32;
+        v[ib] = (a * s + b * c) as f32;
     }
 }
 
@@ -455,8 +523,19 @@ pub fn greedy(
 ) -> Result<(), Error> {
     let m = Model::parse(gguf)?;
     let s = m.shape;
-    let hd = s.hidden / s.heads;
+    let hd = s.head_dim;
+    let q_dim = hd * s.heads;
     let kv_dim = hd * s.kv_heads;
+    // Llama 3's per-pair frequency factors, if the file has them.
+    let factors = match m.tensor(b"rope_freqs.weight") {
+        Ok(t) => {
+            if t.ty != T_F32 || t.dims.len() != 1 || t.dims[0] as usize != hd / 2 {
+                return Err("naive: rope_freqs is not F32 of head_dim / 2");
+            }
+            Some(vector(t, hd / 2)?)
+        }
+        Err(_) => None,
+    };
     let group = s.heads / s.kv_heads;
     let n_pos = prompt.len() + picks.len();
     let mut kc = vec![vec![0.0f32; n_pos * kv_dim]; s.layers];
@@ -469,10 +548,10 @@ pub fn greedy(
     let mut logits = vec![0.0f32; s.vocab];
     let mut x = vec![0.0f32; s.hidden];
     let mut xn = vec![0.0f32; s.hidden];
-    let mut q = vec![0.0f32; s.hidden];
+    let mut q = vec![0.0f32; q_dim];
     let mut k = vec![0.0f32; kv_dim];
     let mut v = vec![0.0f32; kv_dim];
-    let mut att = vec![0.0f32; s.hidden];
+    let mut att = vec![0.0f32; q_dim];
     let mut o = vec![0.0f32; s.hidden];
     let mut g = vec![0.0f32; s.ffn];
     let mut u = vec![0.0f32; s.ffn];
@@ -500,10 +579,10 @@ pub fn greedy(
                 }
             }
             for h in 0..s.heads {
-                rope(&mut q[h * hd..(h + 1) * hd], pos, s.rope_base);
+                rope(&mut q[h * hd..(h + 1) * hd], pos, s.rope_base, s.arch, factors.as_deref());
             }
             for h in 0..s.kv_heads {
-                rope(&mut k[h * hd..(h + 1) * hd], pos, s.rope_base);
+                rope(&mut k[h * hd..(h + 1) * hd], pos, s.rope_base, s.arch, factors.as_deref());
             }
             kc[l][pos * kv_dim..(pos + 1) * kv_dim].copy_from_slice(&k);
             vc[l][pos * kv_dim..(pos + 1) * kv_dim].copy_from_slice(&v);
@@ -659,14 +738,30 @@ mod tests {
     #[test]
     fn rope_rotates_pairs_half_apart() {
         let mut v = [1.0f32, 0.0, 0.0, 0.0];
-        rope(&mut v, 0, 10_000.0);
+        rope(&mut v, 0, 10_000.0, Arch::Qwen2, None);
         assert_eq!(v, [1.0, 0.0, 0.0, 0.0]);
         let mut v = [1.0f32, 0.0, 0.0, 0.0];
-        rope(&mut v, 1, 10_000.0);
+        rope(&mut v, 1, 10_000.0, Arch::Qwen2, None);
         // Dimension 0 pairs with 2, angle 1 rad.
         assert!((v[0] - libm::cos(1.0) as f32).abs() < 1e-6);
         assert!((v[2] - libm::sin(1.0) as f32).abs() < 1e-6);
         assert_eq!(v[1], 0.0);
+    }
+
+    /// Llama: dimension 0 pairs with 1 (#1431), and a frequency factor
+    /// divides the angle: pair 1 of head size 4 at position 100, base 10000,
+    /// has angle 100 * 10000^(-1/2) = 1, which a factor of 4 makes 0.25.
+    #[test]
+    fn rope_llama_pairs_adjacent_and_divides_by_the_factor() {
+        let mut v = [1.0f32, 0.0, 0.0, 0.0];
+        rope(&mut v, 1, 10_000.0, Arch::Llama, None);
+        assert!((v[0] - libm::cos(1.0) as f32).abs() < 1e-6);
+        assert!((v[1] - libm::sin(1.0) as f32).abs() < 1e-6);
+        assert_eq!(v[2], 0.0);
+        let mut v = [0.0f32, 0.0, 1.0, 0.0];
+        rope(&mut v, 100, 10_000.0, Arch::Llama, Some(&[1.0, 4.0]));
+        assert!((v[2] - libm::cos(0.25) as f32).abs() < 1e-6);
+        assert!((v[3] - libm::sin(0.25) as f32).abs() < 1e-6);
     }
 
     #[test]

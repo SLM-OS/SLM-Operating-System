@@ -188,12 +188,7 @@ impl Probe {
         let head_dim = a.head_dim as usize;
         let q_total = a.head_count as usize * head_dim;
         let kv_total = a.head_count_kv as usize * head_dim;
-        let table = crate::inference::ops_transformer::RopeTable::new(
-            head_dim,
-            max_pos,
-            a.rope_freq_base,
-            crate::inference::ops_transformer::RopePairing::for_arch(a.architecture),
-        );
+        let table = slm.rope_table(max_pos).expect("rope_freqs checked at load");
         Self {
             flags,
             q8: vec![0; q8_k_byte_size(hidden.max(ff)).unwrap()],

@@ -323,6 +323,16 @@ static size_t program_fixture_bytes;
         SLM_BIND_CAPTURE(); \
     } while (0)
 
+/* The same for the Llama-shaped program fixture (#1431). */
+#define SLM_LLAMA_PROGRAM_SETUP() \
+    do { \
+        SLM_RESET_SESSIONS(); \
+        size_t size_ = 0; \
+        TEST_ASSERT_EQUAL_INT(0, rust_slm_test_load_llama_program_fixture( \
+            (const uint8_t *)"prog", &size_)); \
+        SLM_BIND_CAPTURE(); \
+    } while (0)
+
 #define SLM_BIND_CAPTURE() \
     do { \
         cap_clear(); \
@@ -525,7 +535,7 @@ static void test_slm_launch_fixture_reference_output(void)
     SLM_PROGRAM_SETUP();
     SlmFixtureCheckReport r;
     memset(&r, 0, sizeof(r));
-    int32_t rc = rust_slm_fixture_check(0u, &r);
+    int32_t rc = rust_slm_fixture_check(0u, SLM_FIXTURE_QWEN2, &r);
     slm_prompt_teardown();
     uart_printf("[fixture-check] rc=%ld failures=0x%lx program_rc=%ld cpu_min_gap=%ld milli "
                 "per-op rmsnorm gpu=%lu/%lu gqa gpu=%lu/%lu\n",
@@ -567,6 +577,66 @@ static void test_slm_launch_fixture_reference_output(void)
     }
     /* No failure bit of any arm may be set. */
     TEST_ASSERT_EQUAL_HEX32(0u, r.failures);
+}
+
+/*
+ * #1431: the same check on the Llama-shaped program fixture (arch llama:
+ * interleaved RoPE pairs; head dim 64 with four query heads per KV head; no
+ * Q/K/V biases; tied Q6_K head; Llama 3 rope_freqs). Before the fix the GPU
+ * program rotated every head half-split, which on this fixture puts its
+ * first-step logits about 22 from the naive reference (host test
+ * llama_fixture_catches_half_split_rope) against a tolerance of 0.1.
+ * Same arms and comparator as above; on a Jetson UEFI-direct boot the GPU
+ * program must run and agree. The per-op arm's GPU counts are printed, not
+ * asserted: that path is not what #1431 is about, and the counters report
+ * any CPU fallback themselves.
+ */
+static void test_slm_launch_llama_fixture_reference_output(void)
+{
+    SLM_LLAMA_PROGRAM_SETUP();
+    SlmFixtureCheckReport r;
+    memset(&r, 0, sizeof(r));
+    int32_t rc = rust_slm_fixture_check(0u, SLM_FIXTURE_LLAMA, &r);
+    slm_prompt_teardown();
+    uart_printf("[fixture-check-llama] rc=%ld failures=0x%lx program_rc=%ld program_max_abs=%ld micro "
+                "cpu_min_gap=%ld milli per-op rmsnorm gpu=%lu/%lu gqa gpu=%lu/%lu\n",
+                (long)rc, (unsigned long)r.failures, (long)r.program_rc, (long)r.program_max_abs_micro,
+                (long)r.cpu_min_gap_milli, (unsigned long)r.perop_rmsnorm_gpu,
+                (unsigned long)r.perop_rmsnorm_calls, (unsigned long)r.perop_gqa_gpu,
+                (unsigned long)r.perop_gqa_calls);
+
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_DEGENERATE) == 0u,
+                             "llama fixture degenerate: a CPU top-2 gap is under 0.2");
+    TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_CPU_REFERENCE) == 0u,
+                             "llama fixture: CPU picks differ from the host-pinned reference");
+    TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_NAIVE_RUN) == 0u,
+                             "llama fixture: naive reference did not run");
+    TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_NAIVE_VS_CPU) == 0u,
+                             "llama fixture: naive reference outside the Q8_K bound of the CPU path");
+    TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PEROP_LOGITS) == 0u,
+                             "llama fixture: per-op first-step logits outside the tolerance");
+    TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PEROP_TOKENS) == 0u,
+                             "llama fixture: per-op picks differ from the CPU");
+    if (boot_expects_cold_channel()) {
+        TEST_ASSERT_EQUAL_INT(SLM_FIXTURE_PROG_RAN, r.program_rc);
+        TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PROG_LOGITS) == 0u,
+                                 "llama fixture: GPU program first-step logits over 0.1 from the naive reference");
+        TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PROG_TOKENS) == 0u,
+                                 "llama fixture: GPU program picks differ from the naive reference");
+        TEST_ASSERT_TRUE_MESSAGE((r.failures & SLM_FIXTURE_FAIL_PROG_CPU_TOKENS) == 0u,
+                                 "llama fixture: GPU program picks differ from the CPU");
+    } else {
+        TEST_ASSERT_EQUAL_INT(SLM_FIXTURE_PROG_NO_BACKEND, r.program_rc);
+    }
+    TEST_ASSERT_EQUAL_HEX32(0u, r.failures);
+}
+
+/* A fixture selector the runtime does not know is refused. */
+static void test_slm_fixture_check_rejects_unknown_fixture(void)
+{
+    SlmFixtureCheckReport r;
+    TEST_ASSERT_EQUAL_INT(-1, rust_slm_fixture_check(0u, 2u, &r));
 }
 
 /* ---- slm prompt: text and options ---- */
@@ -1202,6 +1272,8 @@ int test_suite_slm_shell(void)
     RUN_TEST(test_slm_launch_rejects_bad_gpu_and_threads);
     RUN_TEST(test_slm_launch_gpu_on_requires_a_program);
     RUN_TEST(test_slm_launch_fixture_reference_output);
+    RUN_TEST(test_slm_launch_llama_fixture_reference_output);
+    RUN_TEST(test_slm_fixture_check_rejects_unknown_fixture);
     RUN_TEST(test_slm_prompt_long_quoted_text_arrives_whole);
     RUN_TEST(test_slm_prompt_too_many_unquoted_words_is_an_error);
     RUN_TEST(test_slm_prompt_renders_chatml_by_default);

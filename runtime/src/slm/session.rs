@@ -23,6 +23,7 @@
 
 use alloc::boxed::Box;
 use alloc::sync::Arc;
+use alloc::vec::Vec;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use crate::sync::RtLock;
@@ -187,6 +188,10 @@ pub struct Session {
     pub arch: ArchInfo,
     /// Vocab size from the registry (cached for the same reason).
     pub vocab_size: u32,
+    /// The model's RoPE frequency factors (Llama 3's `rope_freqs.weight`),
+    /// cached at open like `arch`; every RoPE table this session builds
+    /// passes them (#1431). `None` for models without them.
+    pub rope_factors: Option<Vec<f32>>,
     /// Caller-supplied context ceiling (capped at `arch.context_length`).
     pub max_ctx: usize,
     /// Per-session KV cache.
@@ -288,6 +293,8 @@ impl Session {
         seed: u64,
     ) -> Option<Self> {
         let info = registry::get_info(model_handle as usize)?;
+        // Checked at load; Err only if the weights went away.
+        let rope_factors = registry::with_loaded_slm(model_handle as usize, |slm| slm.rope_freq_factors())?.ok()?;
         // Cap context at the model's trained limit. A caller-supplied
         // ceiling above `context_length` would just waste memory and
         // produce garbage past the trained range.
@@ -324,6 +331,7 @@ impl Session {
             model_handle,
             arch,
             vocab_size: info.vocab_size,
+            rope_factors,
             max_ctx,
             kv,
             sampler_cfg,
@@ -457,11 +465,12 @@ impl Session {
         let vocab = self.vocab_size;
         let ctx = self.max_ctx;
         let head_dim = self.arch.head_dim as usize;
-        let rope = RopeTable::new(
+        let rope = RopeTable::with_factors(
             head_dim,
             ctx,
             self.arch.rope_freq_base,
             RopePairing::for_arch(self.arch.architecture),
+            self.rope_factors.as_deref(),
         );
         // Read and pin the model under the registry lock, build without it:
         // the build may wait for another session's GPU step (#475 W-B).
