@@ -461,6 +461,34 @@ fn gpu_still_maps(e: &LoadedSlm) -> bool {
 // Public API
 // ---------------------------------------------------------------------------
 
+/// Most characters of a GGUF's `tokenizer.ggml.pre` a refusal prints: the
+/// GGUF parser accepts strings up to 16 MiB, and a malformed file must not
+/// push that through the UART.
+const PRE_NAME_PRINT_MAX: usize = 64;
+
+/// The named reason a load refuses a tokenizer for (#1486), or `None` when
+/// the error is not about the pre-tokenizer. `name` is the GGUF's
+/// `tokenizer.ggml.pre` (None when absent or not a string); it is cut to
+/// [`PRE_NAME_PRINT_MAX`] characters.
+fn pre_tokenizer_refusal(e: &TokenizerError, name: Option<&str>) -> Option<String> {
+    match e {
+        TokenizerError::MissingPreTokenizer => Some(String::from(
+            "the GGUF names no tokenizer.ggml.pre; refusing to guess its pre-tokenizer",
+        )),
+        TokenizerError::UnknownPreTokenizer => {
+            let name = name.unwrap_or("<not a string>");
+            let cut: String = name.chars().take(PRE_NAME_PRINT_MAX).collect();
+            let more = if cut.len() < name.len() { "..." } else { "" };
+            Some(alloc::format!(
+                "tokenizer.ggml.pre {cut:?}{more} is not a pre-tokenizer SLM-OS implements \
+                 (llama-bpe and its llama.cpp aliases, qwen2 and its aliases, smollm); \
+                 refusing to guess its split"
+            ))
+        }
+        _ => None,
+    }
+}
+
 /// Parse + validate a GGUF byte slice and emit the metadata pieces
 /// that go into a [`LoadedSlm`]. Both load entry points
 /// ([`load_slm`] copying-in and [`load_slm_take_pages`]
@@ -557,23 +585,19 @@ fn parse_gguf_for_registry(
     // separate variant, mirroring the existing GgufError mapping.
     let tokenizer = Bbpe::from_gguf(&gguf).map_err(|e| {
         // A split SLM-OS does not implement is refused by name, not
-        // guessed (#1486): the model would get ids it never saw.
-        let why = match e {
-            TokenizerError::MissingPreTokenizer => Some(String::from(
-                "the GGUF names no tokenizer.ggml.pre; refusing to guess its pre-tokenizer",
-            )),
-            TokenizerError::UnknownPreTokenizer => Some(alloc::format!(
-                "tokenizer.ggml.pre {:?} is not a pre-tokenizer SLM-OS implements \
-                 (llama-bpe and its llama.cpp aliases, qwen2 and its aliases, smollm); \
-                 refusing to guess its split",
-                pre_tokenizer_name(&gguf).unwrap_or("<not a string>"),
-            )),
-            _ => None,
-        };
-        if let Some(why) = why {
-            let mut m = alloc::format!("[slm] {}: {why} (#1486)\n", tag.to_str().unwrap_or("?"));
+        // guessed (#1486): the model would get ids it never saw. Printed
+        // with uart_puts like the other load failures, so the reason shows
+        // at every log level.
+        if let Some(why) = pre_tokenizer_refusal(&e, pre_tokenizer_name(&gguf)) {
+            let mut m = alloc::format!(": {why} (#1486)\n");
             m.push('\0');
-            crate::log::log_error(m.as_bytes());
+            // SAFETY: each `uart_puts` call gets a NUL-terminated C
+            // string: the literal, `tag` (a `CStr`) and `m` (pushed above).
+            unsafe {
+                kernel_ffi::uart_puts(b"[slm] \0".as_ptr());
+                kernel_ffi::uart_puts(tag.as_ptr() as *const u8);
+                kernel_ffi::uart_puts(m.as_ptr());
+            }
             return LoadError::InvalidFormat;
         }
         // SAFETY: same as the vocab_size_of error block above.
@@ -2073,6 +2097,22 @@ mod tests {
             other => panic!("expected InvalidFormat, got {other:?}"),
         }
         reset_for_tests();
+    }
+
+    /// #1486: the refusal names the split, and a huge name is cut.
+    #[test]
+    fn pre_tokenizer_refusal_names_and_bounds_the_split() {
+        let m = pre_tokenizer_refusal(&TokenizerError::UnknownPreTokenizer, Some("gpt-2")).unwrap();
+        assert!(m.starts_with("tokenizer.ggml.pre \"gpt-2\" is not"), "{m}");
+        let m = pre_tokenizer_refusal(&TokenizerError::MissingPreTokenizer, None).unwrap();
+        assert!(m.contains("names no tokenizer.ggml.pre"), "{m}");
+        let m = pre_tokenizer_refusal(&TokenizerError::UnknownPreTokenizer, None).unwrap();
+        assert!(m.contains("\"<not a string>\""), "{m}");
+        let long = "é".repeat(1 << 20);
+        let m = pre_tokenizer_refusal(&TokenizerError::UnknownPreTokenizer, Some(&long)).unwrap();
+        assert!(m.len() < 400, "{} bytes", m.len());
+        assert!(m.contains("\"...") && m.contains(&"é".repeat(PRE_NAME_PRINT_MAX)), "{m}");
+        assert!(!m.contains(&"é".repeat(PRE_NAME_PRINT_MAX + 1)));
     }
 
     #[test]

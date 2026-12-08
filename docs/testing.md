@@ -185,6 +185,10 @@ chunk list and the Qwen2 and SmolLM2 ids; the Llama 3 ids need the
 Llama-3.2-1B GGUF, whose vocabulary is not in the tree, so that one test is
 ignored there and runs with `make test-tokenizer-corpus`
 (`SLMOS_LLAMA3_GGUF`, default `build/slm-models/llama-3.2-1b-instruct-q4_k_m.gguf`).
+Known gap the corpus cannot hold yet: plain text containing a USER_DEFINED
+token name (Qwen's `<tool_call>`), which llama.cpp matches as one token and
+SLM-OS splits
+([#1501](https://github.com/SLM-OS/SLM-Operating-System/issues/1501)).
 
 Every `make test`, on every platform, also runs the cheap host unit tests
 (`make host-unit-tests`, #1470). They need only the host compiler (and

@@ -146,7 +146,7 @@ with a stub `curl`.
 `SmolLM2-135M-Instruct.Q4_K_M.gguf`, sha256
 `8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684`
 ([D1 manifest](../evidence/bench-2026-12/jetson-linux/smol-maxn-jc/manifest.json));
-a copy fetched by hand is checked with `sha256sum` against that value. Adding a
+a copy fetched by hand is checked with `sha256sum` against that value. #1486 also changed SmolLM2's split to llama.cpp's `smollm` rule (each digit alone, GPT-2's split between them; before, GPT-2's split alone). Its tokens change only where a whitespace run meets a digit or with non-ASCII digits: 27 of the 516 host-corpus strings, none of the D1 prompts, so its published figures stand. Checked on the host corpus only, not re-run on a board. Adding a
 model to the registry means hashing a hand download, checking the hash against
 the publisher's, and adding the URL, size, file name and pin to the arrays at
 the top of the script.

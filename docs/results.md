@@ -195,6 +195,9 @@ small margin means a near-tie. Manifests as in the inference table.
 | SLM-OS CPU (Jetson and Pi 5) vs llama.cpp CUDA | 13 (0.162) |
 | llama.cpp CPU on the Pi 5 vs llama.cpp CUDA | 13 (0.162) |
 
+- The SmolLM2 row predates #1486, which also moved SmolLM2 to llama.cpp's
+  `smollm` split; p1 tokenizes the same before and after (host tokenizer
+  corpus), so the row stands. Not re-run on a board.
 - SLM-OS diverges from llama.cpp only at low-margin steps (0.006 to 0.16). On p3
   llama.cpp's own CPU build diverges at the same step with the same margin.
 - On p1 SLM-OS flips at margin 0.161, a step llama.cpp's CPU build passes. So
@@ -211,7 +214,8 @@ small margin means a near-tie. Manifests as in the inference table.
   the run before the fix; p2 diverges earlier (step 25, was 65) and p3 much
   later (step 244, was 26). The reference is the same llama-server recording
   as before (jetson-nano-1, llama.cpp 1579b025, whose tokenizer was always
-  right); SLM-OS ran one boot on jetson-nano-2 (image at 9268e24a), with
+  right); SLM-OS ran one boot on jetson-nano-2 (image built at 9268e24a,
+  whose `runtime/` and `kernel/` equal commit 1ffa6c0e of PR #1494), with
   D1's commands. One boot, not D1's three: the earlier three boots gave the
   same counts on every boot. No llama.cpp CPU run was made for Llama, so
   there is no CPU-to-CUDA baseline for these margins.
@@ -274,8 +278,9 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
   [`host-tokenizer-1486.txt`](evidence/bench-2026-12/jetson-slmos-llama/host-tokenizer-1486.txt)),
   so its long-prompt TTFTs cover 5 % and 11 % more tokens; per token, its
   2048-token prefill is still about 9 times slower. Since the fix SLM-OS
-  tokenizes them to 66, 512 and 2048, llama.cpp's counts
-  ([evidence][m-tok1486]); the decode and time-to-first-token rows above
+  tokenizes them to 66, 512 and 2048, llama.cpp's counts (66 on the board,
+  [evidence][m-tok1486]; 512 and 2048 from the host tokenizer corpus,
+  `docs/testing.md`); the decode and time-to-first-token rows above
   stay as measured. Only the greedy agreement was re-measured
   ([Output agreement](#output-agreement-with-llamacpp)).
 - **Stop at EOS.** On the long prompts SLM-OS and Ollama stop at the

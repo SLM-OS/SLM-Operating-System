@@ -2,7 +2,7 @@
  "board": "jetson-nano-2 (Jetson Orin Nano Super Developer Kit, 8 GB)",
  "date_utc": "2026-12-08T12:05Z",
  "command": "python3 scripts/bench/slmos_shell.py 192.168.4.93 nano2-boot.txt 180 -f <cmds> (kernel status; Llama: slm load, slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on, for p1-p3 slm reset 0 / slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/pN.txt / slm stats 0, slm outcheck 0; slm close 0, slm unload 0; the same for Qwen with scripts/bench/prompts/pN.txt; kernel status)",
- "os": "SLM-OS 0.4.0 at 9268e24a (this branch's tokenizer commit on 05ea3791, before the rebase onto c77342b1, which changes nothing under runtime/ or kernel/); make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON; bin sha256 9aba3df2bfef10044dea9682784bb928f9e11b4516fd01f9d8185579ce69f2ca; one boot of a session image (jetson-uefi-deploy.sh --session: SESSION.efi + BootNext), SLMOS.efi untouched",
+ "os": "SLM-OS 0.4.0 at 9268e24a (the tokenizer commit on 05ea3791, before the rebase onto c77342b1; its runtime/ and kernel/ trees equal PR #1494's commit 1ffa6c0e (kept on GitHub as refs/pull/1494/head after a squash merge): git diff 9268e24a 1ffa6c0e -- runtime kernel is empty); make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON; bin sha256 9aba3df2bfef10044dea9682784bb928f9e11b4516fd01f9d8185579ce69f2ca; one boot of a session image (jetson-uefi-deploy.sh --session: SESSION.efi + BootNext), SLMOS.efi untouched",
  "models": "llama-3.2-1b-instruct-q4_k_m.gguf sha256 6f85a640... and qwen2.5-1.5b-instruct-q4_k_m.gguf sha256 6a1a2eb6..., both already on nano-2's ESP \\slmos\\models\\",
  "results": {
   "llama_tokens_in": "p1 66, p2 66, p3 66 (llama.cpp 66 each; before the fix 68)",
