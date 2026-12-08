@@ -199,7 +199,8 @@ claimed; a claimed board is not touched.
 |---|---|
 | Partitions (MBR, 31.3 GB card) | `p1` FAT32 `SLMOS` 7629 MiB; `p2` FAT32 `PIOS_BOOT` 7622 MiB; `p3` ext4 `PIOS_ROOT` 14566 MiB |
 | Default boot | SLM-OS: `autoboot.txt` is renamed `autoboot.txt.disabled` (content `[all] tryboot_a_b=1`, `boot_partition=2`, `[tryboot] boot_partition=1`). Renaming it back (`sdwire_update` rename on `p1`) makes Pi OS the power-on default and SLM-OS the tryboot choice ([`pi5-dual-boot-setup.md`](pi5-dual-boot-setup.md)) |
-| `p1` `config.txt` | `kernel=kernel_2712.img`, `kernel_address=0x80000`, `os_check=0`, `uart_2ndstage=1`, `pciex4_reset=0`, `dtparam=pciex1`, `enable_rp1_uart=0`. No `armstub=` line; the stub on the card is renamed `armstub8-2712.bin.disabled`, so this card boots on the firmware's built-in BL31, unlike the reference `deploy/pi5/config.txt` |
+| `p1` `config.txt` | `kernel=kernel_2712.img`, `kernel_address=0x80000`, `os_check=0`, `uart_2ndstage=1`, `pciex4_reset=0`, `dtparam=pciex1`, `enable_rp1_uart=0`, `armstub=armstub8-2712.bin` |
+| `p1` armstub | `armstub8-2712.bin`, the patched TF-A BL31 from `make tfa-pi5` (32870 bytes, patches 0001-0003), installed 2026-12-08; until then the card had no `armstub=` line and booted the firmware's built-in BL31. Checked on the next boot: `diag el2` shows `Sentinel C ... magic=0xcafe0003 OK` with timer PPIs 27 and 30 in Group 1 NS, all 4 CPUs online, and the suite's PSCI, GIC and hardware-tick tests pass ([evidence](evidence/pi5-2-armstub/suite-boot-2026-12-08.txt)). The previous `config.txt` is kept as `config.txt.before-armstub`; the older 192-byte stub stays as `armstub8-2712.bin.disabled` |
 | `p1` leftovers | `kernel_2712.img.prev` (April 2026). The skill's leftover-backup check stops on it; whether to delete it is the owner's call |
 | Pi OS | Debian 13 Lite, kernel 6.12.75; `p2` `cmdline.txt` reads `root=PARTUUID=1d0c498d-03` (fixed 2026-12-07; the image's own PARTUUID left Pi OS without a root, the "no network in Pi OS" of 2026-11-30; original kept as `cmdline.txt.d1orig`). Pi OS has internet on `eth0`, and a CPU-only llama.cpp v1.1.1 (`1579b025`) build with the pinned Qwen GGUF in `/home/pi/d1/` for Linux baselines. Pi OS prints nothing on the console before its root mounts: a silent console on a Pi OS boot is not proof it failed, ping it |
 
@@ -207,7 +208,7 @@ claimed; a claimed board is not touched.
 
 | Component | Details |
 |-----------|---------|
-| Board | Gigabyte H610M S2H V2, i7-6700, 16 GB DDR4, NVIDIA RTX 3050 (GA107) |
+| Board | Gigabyte H610M S2H V2, i3-12100F, 16 GB DDR4, NVIDIA RTX 3050 (GA107) |
 | Linux | Ubuntu on an external SSD (root SSH, key auth); boots when no bootable SD card is switched to `test-pc` |
 | SLM-OS | UEFI disk image on the SDWire-switched SD card (`sd-wire-1`), first in the boot order |
 | Console | Prolific USB-serial adapter (`port-2-9` in labctl) |
