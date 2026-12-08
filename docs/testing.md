@@ -106,6 +106,39 @@ finished. Bound a wait at no less than what it needs on the slowest kernel,
 rounded up, and at 1 s or more unless measured: a pass returns as soon as the
 condition holds. `test_wait.h` gives the rule.
 
+### Reading Where the Scheduler Put a Task
+
+Under `WORK_STEALING=ON` an unpinned task added to a CPU's queue is also on
+that CPU's steal deque, and any idle CPU may take it, and change its
+`assigned_cpu`, before the test reads it. Masking IRQs on the test's own CPU
+does not stop the other CPUs. Several scheduler tests failed this way in
+QEMU `WORK_STEALING=ON` runs (#1233). A test that checks the placement of an
+unpinned task reads it inside a CPU fence (`test_wait.h`):
+
+```c
+irq_flags_t flags;
+bool fenced = test_cpu_fence_begin("what", TEST_WAIT_S(5), &flags);
+uint32_t placed = UINT32_MAX;
+if (fenced) {
+    scheduler_add_task(t);
+    placed = t->assigned_cpu;
+    scheduler_remove_task(t);
+    fenced = test_cpu_fence_end(flags);
+}
+TEST_ASSERT_TRUE(fenced);
+TEST_ASSERT_EQUAL_UINT32(0, placed);
+```
+
+`test_cpu_fence_begin()` masks IRQs on the caller and runs a pinned,
+IRQs-masked spinner on every other CPU, and returns once each one is
+spinning; until `test_cpu_fence_end()` no other CPU enters `schedule()`, so
+nothing can steal, run or move a queued task. Inside the window: no
+`TEST_ASSERT` (an assert returns from the test and would leave the other CPUs
+spinning), no yield or sleep, nothing that waits on another CPU. Record the
+values and assert after the end. A task the test must keep on one CPU for
+its whole life, rather than just read, is pinned instead
+(`task_set_affinity()`), as `test_benchmark_context_switch` does.
+
 ### Test Output Format
 
 ```
