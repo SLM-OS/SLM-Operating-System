@@ -1823,7 +1823,8 @@ int scheduler_kill_task(struct task *task)
     return rc;
 }
 
-#if defined(ENABLE_BOOT_TESTS)
+/* Built in every image: TEST_SOURCES (which call these) are linked into
+ * production kernels too; only the suites' run is gated. */
 /*
  * Test-only (#1241, #1147): the CPU whose run queue holds `task`, or -1.
  * Each queue is walked under its own rq_lock, so a task that moves between
@@ -1862,7 +1863,6 @@ bool sched_test_dequeue(struct task *task, uint32_t cpu)
     rq_unlock_irqrestore(cpu, flags);
     return removed != 0;
 }
-#endif /* ENABLE_BOOT_TESTS */
 
 /*
  * Pick the next task to run on this CPU.
