@@ -6,7 +6,8 @@ links to the manifest of the run set that holds its raw output. A manifest
 records the image or software versions, board, clocks, power mode, model hash,
 command and date, plus the sha256 of every raw file.
 
-**Campaign.** All figures come from benchmark campaign D1, measured
+**Campaign.** All figures come from benchmark campaign D1 (phase 1 of the
+documentation refresh), measured
 2026-12-06/07 on two boards:
 
 - **jetson-nano-1**: Jetson Orin Nano Super Developer Kit, 8 GB.
@@ -17,7 +18,7 @@ command and date, plus the sha256 of every raw file.
 Those flags add the SSH daemon, the trained scheduler weights and the eviction
 models to the image; default builds carry none of them. The image manifests are
 in [`images/`][m-img]. On the Jetson, SLM-OS booted UEFI-direct from the NVMe
-EFI system partition, with the GGUF models on the same partition.
+EFI system partition (ESP), with the GGUF models on the same partition.
 
 **Linux.**
 
@@ -304,8 +305,10 @@ optimum, Bélády ([manifest][m-pagesim]):
 
 What these show:
 
-- The learned policies cut faults against LRU, LFU and ARC on six of eight
-  scenarios, by 5 to 26 points against the best of the three.
+- The learned policies (XGBoost, MLP) and the CACHEUS ensemble fault less than
+  the best of LRU, LFU and ARC on seven of eight scenarios: by 5 to 26 points
+  on six, and by only 1 to 3 points on adversarial, where ARC is already at 5 %.
+  They fault more on multimodel_skew.
 - **A trivial classical policy matches most of that gain.** `first_candidate`
   equals the MLP on six of the eight scenarios (single_inference, multi_model,
   hot_swap, mixed_priority, gpu_contention, adversarial) and beats both learned
@@ -393,7 +396,9 @@ resolution. The same method is used for both OSes on a board
 - On the Jetson SLM-OS reaches its shell 13.5 s before JetPack's login prompt
   and accepts a network connection 8 s before JetPack's sshd. **The Jetson
   comparison is not storage-matched**: SLM-OS loads from NVMe, JetPack from the
-  SD card. About 30 s of firmware (MB1, MB2, UEFI) is common to both.
+  SD card. About 30 s of NVIDIA boot firmware (the MB1 and MB2 stages, then UEFI) is
+  common to both, so after the firmware hands over SLM-OS takes roughly 9 s,
+  including reading the 1 GB model, and JetPack roughly 22 s.
 - On the Pi 5 SLM-OS accepts a network connection 8 s before Pi OS. SLM-OS's
   figure is its telnet server and Pi OS's is sshd, which does more work at
   start-up.
@@ -464,7 +469,7 @@ bytes ([manifest][m-img]).
 | Authored lines (cloc over git-tracked files) | **284,682**: C 184,089; Rust 41,523; C headers 20,509; Python 14,638; shell 8,507; CUDA 7,516; Lua 2,477; assembly 2,378; CMake 1,860; make 1,185 | [loc][m-loc] |
 | Vendored lines, counted separately (`kernel/lib/`: FatFs, libfdt, LittleFS, Lua, lwIP, nanopb, wolfCrypt, wolfSSH, md5.c) | 321,500 | [loc][m-loc] |
 | Generated lines (compiled weight tables) | 102,298 | [loc][m-loc] |
-| QEMU test suite, ARM64 (`make test`) | 119 suites, 2870 tests: 2846 passed, 1 failed (`test_litmus_patterns_pass`, a known flake, #1230, closed since), 23 ignored | [tests][m-tests] |
+| QEMU test suite, ARM64 (`make test`) | 119 suites, 2870 tests: 2846 passed, 1 failed (`test_litmus_patterns_pass`, a known flaky test, #1230, since fixed in the test by #1443), 23 ignored | [tests][m-tests] |
 | QEMU test suite, x86-64 (`make test PLATFORM=X86_64`) | 76 suites, 1771 tests: 1756 passed, 0 failed, 15 ignored | [tests][m-tests] |
 
 `scripts/bench/loc.sh` lists the vendored and generated paths. The test counts

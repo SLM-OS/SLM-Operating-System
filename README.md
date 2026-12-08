@@ -10,14 +10,15 @@ policies inside the kernel.
 
 It was built by one developer between December 2025 and December 2026, with AI
 coding agents (Claude Code) doing much of the implementation under the
-developer's direction and review: 1,346 of the 1,991 commits are co-authored by
-Claude. It began as a CS capstone at Sonoma State University (completed) and
+developer's direction and review: 1,345 of the 1,990 commits on `main` at
+`f9fb29b2` carry a Claude co-author line (`git log --grep`). It began as a CS capstone at Sonoma State University (completed) and
 continues as an exploratory research OS. The GPU driver loads NVIDIA's signed
 GPU firmware (ACR, PMU, FECS, GPCCS), which a script fetches onto the build
-host and the build embeds in the image; it is not kept in this repository; the GPU kernels are CUDA sources compiled ahead of time
-with `nvcc`. No NVIDIA driver, CUDA runtime or Linux runs on the board.
+host and the build embeds in the image; the firmware is not kept in this
+repository. The GPU kernels are CUDA sources compiled ahead of time with
+`nvcc`. No NVIDIA driver, CUDA runtime or Linux runs on the board.
 
-Every figure on this page links to [`docs/results.md`](docs/results.md), where
+Every measured figure on this page links to [`docs/results.md`](docs/results.md), where
 each one links to the manifest and raw output of its run (board, build, clocks,
 command, date). All were measured on 2026-12-06/07 at commit `602a5e55`, on one
 Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
@@ -33,7 +34,8 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
    ONNX runtimes: 284,682 authored lines (C 184,089, Rust 41,523, CUDA 7,516;
    tests and tooling included), counted apart from 321,500 lines of vendored
    libraries such as lwIP, Lua and LittleFS.
-   [Source](docs/results.md#code-size-and-test-suite)
+   Sources: [code size](docs/results.md#code-size-and-test-suite),
+   [GPU program design](docs/design/slm-gpu-program.md)
 2. **Faster decode than llama.cpp on the same Jetson.** SLM-OS generates
    Qwen2.5-1.5B (Q4_K_M) text at **53.9 tok/s**. Under JetPack 6.2.1 on the
    same board, llama.cpp CUDA gives 45.3 tok/s through its server (46.4 in
@@ -46,16 +48,19 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
    about two thirds of llama.cpp's speed on a 64-token prompt and about half on
    a 2048-token one, so with a 2048-token prompt llama.cpp finishes a 256-token
    reply first. [Source](docs/results.md#language-model-inference-against-linux-jetson)
-3. **Boots faster than the vendor Linux.** Jetson: power-on to shell prompt in
-   **39.1 s**, against 52.6 s to JetPack's login prompt; about 30 s of each is
-   the same board firmware. SLM-OS boots from NVMe and JetPack from the SD card,
+3. **Boots to a shell faster than the vendor Linux.** Jetson: power-on to shell
+   prompt in **39.1 s**, against 52.6 s to JetPack's login prompt. Roughly 30 s
+   of each is the same board firmware, so after the firmware hands over SLM-OS
+   takes roughly 9 s, including reading the 1 GB model, and JetPack roughly
+   22 s. SLM-OS boots from NVMe and JetPack from the SD card,
    so storage differs. Raspberry Pi 5: power-on to a network shell in
    **16.4 s** (SLM-OS's telnet server), against 24.4 s to Raspberry Pi OS's
    sshd, which does more work at start-up. [Source](docs/results.md#boot-time)
 4. **Four platforms from one tree.** QEMU ARM64, Raspberry Pi 5, Jetson Orin
    Nano, and x86-64 (QEMU and a bare-metal PC), with gaps listed in
    [What runs where](#what-runs-where). In the recorded run of the QEMU suite,
-   2,846 of 2,870 ARM64 tests passed (1 known flake, since fixed; 23 ignored)
+   2,846 of 2,870 ARM64 tests passed (1 known flaky test, since fixed in its
+   test; 23 ignored)
    and 1,756 of 1,771 x86-64 tests (15 ignored).
    [Source](docs/results.md#code-size-and-test-suite)
 
@@ -93,7 +98,7 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
 | Greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 19, 49 and 82 tokens of three prompts, then diverges at low-margin steps; on one prompt earlier than llama.cpp's own CPU build | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
 | Power-on to shell prompt (Jetson) | **39.1 s** (NVMe) | JetPack `login:` 52.6 s (SD card) | [boot](docs/results.md#boot-time) |
 | TCP over the same USB Ethernet adapter, to / from board (Jetson) | 338.9 / 326.5 Mbit/s | **355.4 / 346.6 Mbit/s** | [network](docs/results.md#network) |
-| Learned page eviction, 8 synthetic traces | fewer faults than LRU, LFU and ARC on 6 of 8, but a trivial policy matches it on 6 of 8 | — | [policies](docs/results.md#learned-kernel-policies) |
+| Learned page eviction, 8 synthetic traces | fewer faults than the best of LRU, LFU and ARC on 7 of 8 (on one by only 1-3 points), but a trivial policy matches the MLP on 6 of 8 | — | [policies](docs/results.md#learned-kernel-policies) |
 | Learned scheduling, deadline misses | no policy separates from the heuristic: run-to-run spread exceeds the differences | — | [policies](docs/results.md#learned-kernel-policies) |
 
 Bold marks the better figure where the two sides measure the same thing.
@@ -101,7 +106,8 @@ Kernel micro-benchmarks, with their Linux counterparts and why those favour
 SLM-OS, are in [`docs/results.md`](docs/results.md#kernel-micro-benchmarks).
 
 A generation on the Jetson, from the raw capture of the campaign's first boot
-(prompt shortened; the first run of each series is excluded from the medians):
+(prompt and output shortened; the first run of each series is excluded from
+the medians):
 
 ```
 slmos> slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
@@ -267,7 +273,8 @@ partly listed in [`LICENSES.md`](LICENSES.md) so far; the vendored libraries
 are under `kernel/lib/`, most with their upstream licence files. **One exception to MIT:** the SSH
 daemon, built only with `NET_SSHD=ON` (off by default), links wolfSSH
 (GPL-3.0+) and wolfCrypt (GPL-2.0+), so a binary built with it is covered by
-the GPL. Default builds include neither. Replacing them, and completing
+the GPL. Default builds include neither. A Jetson image also embeds NVIDIA's
+GPU firmware, which is under NVIDIA's terms, not MIT. Replacing them, and completing
 `LICENSES.md`, is
 [#1258](https://github.com/SLM-OS/SLM-Operating-System/issues/1258).
 
