@@ -14,6 +14,11 @@ cmake-build-*/
 # checked-in; the only tracked content under .claude/ is settings,
 # commands, skills, and notes, none of which use .lock.
 .claude/*.lock
+# labctl's generic deploy skill reads per-board settings from this file;
+# SLM-OS's own skill (.claude/skills/deploy-and-test/SKILL.md) doesn't use
+# it, and labctl is the source of truth for board settings (as in the other
+# lab projects). Never commit it.
+.claude/deploy-config.json
 .codex
 
 # Codex local state

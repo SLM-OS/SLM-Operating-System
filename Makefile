@@ -2173,6 +2173,16 @@ test: test-check-tools
 
 # #1483: a script that calls an admin-only slm.* binding is shown as
 # `lua-admin`, never `lua`, in its usage line, kernel help text and the docs.
+# SLM-OS's deploy skill is still its own, not labctl's generic one
+# (labctl's installer replaced it once, Embedded-Lab-Control#106).
+$(eval $(call checker_selftest,check-deploy-skill,scripts/tests/test-check-deploy-skill.sh,\
+    scripts/check-deploy-skill.py .claude/skills/deploy-and-test/SKILL.md))
+.PHONY: check-deploy-skill
+check-deploy-skill: $(SELFTEST_STAMP_DIR)/check-deploy-skill.pass
+	@python3 scripts/check-deploy-skill.py
+	$(call selftest_note,check-deploy-skill)
+test: check-deploy-skill
+
 $(eval $(call checker_selftest,check-lua-admin-usage,scripts/tests/test-check-lua-admin-usage.sh,\
     scripts/check-lua-admin-usage.py))
 .PHONY: check-lua-admin-usage

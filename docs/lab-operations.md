@@ -29,11 +29,13 @@ outlets, SDWire assignments, relay actuators and bindings. Read them live:
 
 | What | MCP resource or tool |
 |---|---|
-| Boards, IPs, SSH user, console port, power plug, SDWire | resource `lab://sbcs` (also `lab://status`) |
+| Boards, IPs, SSH user, console port, power plug, SDWire | resource `lab://sbcs`, one board `lab://sbcs/<sbc>` (also `lab://status`); no tool yet (Embedded-Lab-Control#103) |
 | Console ports and the adapter behind each | resources `lab://ports`, `lab://serial-devices`; tool `serial_discover` |
 | SDWire devices and assignments | resource `lab://sdwire-devices`; tool `sdwire_discover` |
 | Relay bindings (Jetson recovery strap) | `bindings_list`, `actuation_status` |
 | Claims | `list_claims` (resource `lab://claims`) |
+| Custody: who used a board since this task's last claim | the `custody` block in `claim_sbc`'s result; `get_custody` |
+| Wall power of a board | `power_read` |
 
 Placeholders such as `<ip>` below stand for the board's `primary_ip` in
 `lab://sbcs`, and SSH logs in as its `ssh_user` (root on the Jetsons). The
@@ -69,7 +71,9 @@ Common operations:
 | Health (power, ping, serial) | `run_health_check(<sbc>)` |
 | Power | `power_on`, `power_off`, `power_cycle` (off for the board's stored minimum delay, then on) |
 | Console | `serial_capture(<sbc>, timeout, until_pattern, tail)`; `serial_send(<sbc>, data=... or keys=[...], capture_until, capture_timeout)` |
-| SD card (SDWire boards) | `sdwire_info`, `sdwire_ls`, `sdwire_cat`, `sdwire_update` (copies, renames, deletes, optional reboot), `sdwire_to_host`, `sdwire_to_dut` |
+| SD card (SDWire boards) | `sdwire_info`, `sdwire_ls`, `sdwire_cat`, `sdwire_hash` (a card file's sha256 computed on the lab host; board off), `sdwire_update` (copies, renames, deletes, optional reboot), `sdwire_to_host`, `sdwire_to_dut` |
+| Claims and custody | `list_claims`, `claim_sbc`, `get_custody`, `renew_sbc_claim`, `release_sbc` (with a release statement) |
+| Power readings | `power_read(<sbc>)` (watts, volts, amps at the plug outlet; labctl's `server_time`) |
 | Boot reliability | `boot_test(<sbc>, expect_pattern, runs, timeout)` |
 | Jetson recovery strap | `enter_recovery`, `exit_recovery`, `actuation_status` |
 
@@ -99,19 +103,86 @@ catch (coherency run 2, #1193). So:
 - never put two `serial_capture` calls in one message: they run together and
   split the console stream.
 
-### Claims, release and power state
+### Claims, custody and release
+
+labctl's device custody (Embedded-Lab-Control#84, phase 1 #85) is live on the
+lab's server since 2026-12-08. It tells an agent what labctl recorded about a
+board since that agent's task last held it, and carries each holder's
+statement about the state it left.
 
 1. `list_claims` first. If another agent holds the board, report who and
    stop; `request_sbc_release` may be used, nothing is forced.
-2. `claim_sbc(<sbc>, reason=..., agent_name=..., context={branch, issue})`
-   (`issue` only when there is one).
-   For a task of unknown length, or any Jetson run, use `hold="session"`; a
-   fixed claim lapses after its duration with no call on the board (time spent
-   over SSH counts as no call).
-3. Note the board's starting power state (and on a Jetson, which OS is
+2. `claim_sbc(<sbc>, reason=..., agent_name=..., custody_id="<task id>",
+   context={branch, issue})` (`issue` only when there is one). For a task of
+   unknown length, or any Jetson run, use `hold="session"`; a fixed claim
+   lapses after its duration with no call on the board (time spent over SSH
+   counts as no call). `custody_id` names the task (a branch or issue), so a
+   resumed session of the same task keeps its identity while other tasks'
+   claims show as activity; without it labctl uses the session.
+3. Read the claim result's `custody` block (`get_custody(<sbc>)` has the full
+   lists):
+   - `activity_since_your_release: false`: nothing on record since this
+     task's last claim ended. Proceed.
+   - `activity_since_your_release: true`: another holder (`holders_since`,
+     each with its `summary`, `functional_state` and `functional`), actions
+     outside any claim (`actions_since`), a labctl configuration change, or
+     `history_complete: false` (every first claim of a task). Verify the board
+     before relying on anything remembered: take the live record (Jetson:
+     `scripts/jetson-uefi-deploy.sh --check <ip>`, `kernel status`; Pi 5:
+     `sdwire_info`, `sdwire_ls`, `sdwire_hash` of the kernel) and compare it
+     with `last_fingerprint`. Report what changed.
+   - `warning`: the last holder said `functional: no` or ended without a
+     statement. Verify as above, and tell the user before deploying onto a
+     board left broken.
+
+   Custody records only what went through labctl: changes over SSH to a
+   board's OS, direct console sessions and bench work are not in it.
+4. Note the board's starting power state (and on a Jetson, which OS is
    running) before changing anything.
-4. Before `release_sbc`, put the board back in that state: a board that started
-   off goes back off. Release on every path, failures included.
+5. During the run, declare every change: ESP files, boot entries,
+   BootOrder, BootNext, card files (`kernel_2712.img` swaps, `.prev`
+   backups), packages on a board's Linux, partitioning, each with how to
+   revert it. labctl's `record_change` tool (#86) is not on the server yet;
+   until it is, keep the list in the run and put it in the release summary.
+6. Release on every path, failures included, with a statement:
+   `release_sbc(<sbc>, summary=..., functional_state=..., functional=...,
+   fingerprint={...})`. `summary` is what the run did and the change list;
+   `functional_state` is what a plain power-on does now and whether the board
+   is on; `functional` is `yes` (seen booting, or its boot files checked
+   against a state seen booting), `no` (left broken; also tell the user) or
+   `unknown`. `fingerprint` is facts the next holder can check, at most 32
+   string keys and 2048 bytes: on a Jetson what `--check` prints
+   (`SLMOS.efi` sha256, other `\EFI\SLMOS` files, BootOrder, BootNext, the
+   SLM-OS entries, what is running); on a Pi 5 the `sdwire_hash` of each
+   kernel image and `config.txt`, `autoboot.txt` state, leftover `.prev`
+   files and the partition layout. An invalid statement is refused
+   (`invalid_release_statement`) and nothing is released.
+7. Leave the power state as the task needs and state it; by habit a board
+   that was off when claimed goes back off.
+
+### Measuring power
+
+Power readings (Embedded-Lab-Control#94, part 1) are live: `power_read(<sbc>)`
+returns the watts, volts and amps of the board's plug outlet on the metering
+strip, with `measured_at` and labctl's `server_time`. It is wall power,
+including the power supply's loss, and `outlet_shared_with` lists any other
+board on the same outlet, whose draw is in the reading.
+
+To measure a run: bracket it with a `power_read` just before and just after,
+and use their `server_time` values as the window (labctl's clock, not the
+agent's). Windowed sampling (`power_sample`, #94 part 2) is not on the server
+yet; when it is, query the window and report its energy (`energy_j`) and
+coverage. Until then, sample with `power_read` at a steady interval inside the
+window (the strip refreshes about once a second; a repeated `measured_at` is
+the same sample), take energy as the trapezoid sum over `measured_at`, and
+coverage as the sampled span over the window. `power_read` skips labctl's
+hardware lock, so it answers while another labctl call (a long
+`serial_capture`, `serial_send` or `boot_test`) is in flight: on
+jetson-nano-1 on 2026-12-08, six reads issued in one message with five 3 s
+captures returned about 1 s apart (13.35 to 13.42 W idle at `slmos>`;
+62.8 J over 4.70 s, 7.96 W idle at SD Linux). Report mean, min and max watts,
+energy in joules, the window, the sample count, the largest gap and the
+coverage together, and what the board was doing.
 
 ### Board policy
 
@@ -161,18 +232,18 @@ unresponsive board, and before any hardware verification run:
 
 Record any difference found here (addresses go in labctl only).
 
-### Coming labctl features (in progress, not in the lab's server yet)
+### labctl features not on the lab's server yet
 
-- **Device custody** (Embedded-Lab-Control#84): tell an agent when someone
-  else used, and may have changed, a board since its last claim. Phase 1
-  (#85) merged upstream on 2026-12-08, but the lab's labctl server offered no
-  custody tool that day. Until it does, the live-state checks above are the
-  only protection.
-- **Power readings** (Embedded-Lab-Control#94): per-outlet watts from metering
-  plugs.
-- **Serial expect-and-send** (Embedded-Lab-Control#83): wait for a console
-  pattern and send keys within a set time, server side. It would remove the
-  timing problem of the Jetson F11 boot menu.
+- **Change declarations** (`record_change`, Embedded-Lab-Control#86, custody
+  phase 2): append a declared change to the open claim. Until then, changes
+  go in the release `summary`.
+- **Windowed power sampling** (#94 part 2): sample a board's power over a
+  window and return mean and energy.
+- **A board-info tool** (#103): addresses and console names through a tool
+  rather than the `lab://sbcs` resource.
+- **Serial expect-and-send** (#83): wait for a console pattern and send keys
+  within a set time, server side. It would remove the timing problem of the
+  Jetson F11 boot menu, which until then uses the token sequence in the skill.
 
 ---
 
@@ -321,7 +392,8 @@ listed at the top; a summary of what differs by board:
 
 - **Pi 5:** `sdwire_update` on partition 1: copy the new kernel as
   `<kernel>.new`, rename `<kernel>` to `<kernel>.prev` and `<kernel>.new` to
-  `<kernel>`, `reboot=true`; restore with the reverse renames. The kernel name
+  `<kernel>`, `reboot=false`; `sdwire_hash` the written kernel against the
+  build, then `power_on`; take the test kernel off with the reverse renames. The kernel name
   is the card's `config.txt` `kernel=` line (both `kernel_2712.img` and
   `kernel8.img` when there is none). labctl reads images only from its
   `mcp.allowed_read_paths` (`list_images` shows them): the main checkout's
@@ -446,6 +518,9 @@ power button.
 ---
 
 *Created: 25 December 2025*
+*Updated: 8 December 2026 — labctl custody (claim custody block, release
+statement and fingerprint), power readings, `sdwire_hash`; features not yet on
+the server listed*
 *Updated: 8 December 2026 — MCP-first rewrite (docs refresh D2 batch 5): rules,
 board policy, credentials, serialization, claims, the 45 s rule, coming labctl
 features; Jetson console read from labctl (CP2102 adapters, not the USB-C
