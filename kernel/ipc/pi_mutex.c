@@ -11,6 +11,7 @@
 #include "lockdep.h"
 #include "debug.h"
 #include "smp.h"
+#include "race_points_s3.h"
 
 /* Statistics */
 static volatile uint32_t total_inversions = 0;
@@ -115,6 +116,7 @@ void pi_mutex_lock(pi_mutex_t *mutex)
 {
     struct task *self = task_current();
 
+    RACE_INJECT_POINT(RI_S3_PI_LOCK_ENTRY);
     last_inversion_flag = 0;
 
     irq_flags_t flags = spin_lock_irqsave(&mutex->guard);

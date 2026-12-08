@@ -70,6 +70,7 @@ int test_suite_slm_golden(void);
 
 /* Priority inheritance mutex tests */
 int test_suite_pi_mutex(void);
+int test_suite_sched_lifecycle(void);
 
 /* GPU subsystem tests */
 int test_suite_gpu(void);

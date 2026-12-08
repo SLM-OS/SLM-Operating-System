@@ -1147,6 +1147,8 @@ set(TEST_SOURCES
     kernel/tests/test_wait.c
     kernel/tests/test_ipc.c
     kernel/tests/test_pi_mutex.c
+    # Migration and task lifecycle: #1241, #1147 (gauntlet S3, #1365)
+    kernel/tests/test_sched_lifecycle.c
     kernel/tests/test_steal_deque.c
     kernel/tests/test_steal_shares.c
     kernel/tests/test_sched_trace.c

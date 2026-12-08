@@ -1,0 +1,21 @@
+/*
+ * race_points_s3.h - RACE_INJECT point ids of the migration and task
+ * lifecycle component (scheduler-correctness gauntlet S3, epic #1365).
+ *
+ * The S3 range is 400-499 (race_inject.h). Each id names one racing point;
+ * the reproductions in kernel/tests/test_sched_lifecycle.c arm them.
+ */
+#ifndef SLMOS_RACE_POINTS_S3_H
+#define SLMOS_RACE_POINTS_S3_H
+
+#include "race_inject.h"
+
+/* sched_migrate_task: after the unlocked read of task->assigned_cpu, before
+ * the run-queue locks are taken (#1241). */
+#define RI_S3_MIGRATE_SNAPSHOT   400u
+
+/* pi_mutex_lock: on entry, before the guard is taken, while the caller is
+ * still RUNNING (#1147: a kill that lands just before the caller blocks). */
+#define RI_S3_PI_LOCK_ENTRY      401u
+
+#endif /* SLMOS_RACE_POINTS_S3_H */

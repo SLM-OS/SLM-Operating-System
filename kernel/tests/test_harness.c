@@ -358,6 +358,8 @@ static int harness_run_suites(void)
      * covered by rust_batch_inference_test. */
     RUN_SUITE(test_suite_infer_shell);
     RUN_SUITE(test_suite_scheduler);
+    /* #1241 / #1147 (gauntlet S3): holds CPUs 1-3 with pinned tasks. */
+    RUN_SUITE(test_suite_sched_lifecycle);
     RUN_SUITE(test_suite_component);
     RUN_SUITE(test_suite_vmm);
     /* Coherency litmus + negative controls (#1193): runs pinned tasks on

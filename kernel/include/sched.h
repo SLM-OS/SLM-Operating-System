@@ -126,6 +126,13 @@ void sched_refresh_effective_priority(struct task *task);
  */
 void sched_reposition_task(struct task *task);
 
+#if defined(ENABLE_BOOT_TESTS)
+/* Test-only (#1241, #1147): CPU whose run queue holds the task, or -1; and
+ * unlink a task from one CPU's queue. Boot-test kernels only. */
+int sched_test_find_queued(const struct task *task);
+bool sched_test_dequeue(struct task *task, uint32_t cpu);
+#endif
+
 /*
  * Mark a task TERMINATED and dequeue it atomically under rq_lock.
  * Used by task_exit to close the pick-a-terminated-task race:

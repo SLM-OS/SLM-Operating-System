@@ -44,6 +44,7 @@
  * are referenced from schedule() in every configuration (they are
  * empty functions without work stealing). */
 #include "steal_trace.h"
+#include "race_points_s3.h"
 #include <stdint.h>
 
 /* Deadline boost thresholds (in nanoseconds) */
@@ -1642,6 +1643,7 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
     }
 
     uint32_t old_cpu = task->assigned_cpu;
+    RACE_INJECT_POINT(RI_S3_MIGRATE_SNAPSHOT);
 
     if (old_cpu == target_cpu) {
         return 0;  /* Already on target CPU */
@@ -1724,6 +1726,47 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
 
     return 0;
 }
+
+#if defined(ENABLE_BOOT_TESTS)
+/*
+ * Test-only (#1241, #1147): the CPU whose run queue holds `task`, or -1.
+ * Each queue is walked under its own rq_lock, so a task that moves between
+ * queues during the scan can be missed; the reproductions call it only
+ * while every mover is stopped.
+ */
+int sched_test_find_queued(const struct task *task)
+{
+    for (uint32_t cpu = 0; cpu < cpu_count; cpu++) {
+        irq_flags_t flags = rq_lock_irqsave(cpu);
+        bool found = false;
+        uint32_t steps = 0;
+        for (struct task *t = cpu_rq(cpu)->head; t && steps < 2u * MAX_TASKS;
+             t = t->next, steps++) {
+            if (t == task) {
+                found = true;
+                break;
+            }
+        }
+        rq_unlock_irqrestore(cpu, flags);
+        if (found) {
+            return (int)cpu;
+        }
+    }
+    return -1;
+}
+
+/* Test-only: unlink `task` from `cpu`'s run queue. True if it was there. */
+bool sched_test_dequeue(struct task *task, uint32_t cpu)
+{
+    if (cpu >= cpu_count) {
+        return false;
+    }
+    irq_flags_t flags = rq_lock_irqsave(cpu);
+    int removed = remove_from_cpu_queue_locked(task, cpu);
+    rq_unlock_irqrestore(cpu, flags);
+    return removed != 0;
+}
+#endif /* ENABLE_BOOT_TESTS */
 
 /*
  * Pick the next task to run on this CPU.
