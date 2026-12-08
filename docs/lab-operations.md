@@ -41,7 +41,8 @@ resources need MCP resource access (in Claude Code, `ReadMcpResourceTool`,
 loaded through ToolSearch); no labctl tool returns an address, so an agent
 without resource access asks whoever started it. Use only that address: on the
 lab host a Jetson's hostname (`slmos-1.local`) resolves by mDNS to
-`192.168.55.1`, the board's USB-C device-mode link, where SSH fails host-key
+`192.168.55.1`, the board's USB-C device-mode link (L4T's USB gadget
+default, not a lab address), where SSH fails host-key
 verification. If a document disagrees with labctl, labctl is right and the
 document should be fixed. Board IPs are not to be hard-coded in scripts or docs (#1025).
 

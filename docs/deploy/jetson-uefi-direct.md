@@ -80,7 +80,7 @@ software and history: [`../lab-operations.md`](../lab-operations.md).
 
 | | jetson-nano-1 | jetson-nano-2 |
 |---|---|---|
-| NVMe | 512 GB Samsung: `p1` APP 472.9 GiB, `p2` SLMOS-ESP 4 GiB (read on the board 2026-12-08) | 119 GB SPCC: `p1` APP 115.2 GiB (sectors 2048-241680383), `p2` SLMOS-ESP 4.0 GiB (241680384-250069646), as grown 2026-12-07 |
+| NVMe | 512 GB Samsung: `p1` APP 472.9 GiB, `p2` SLMOS-ESP 4 GiB (read on the board 2026-12-08) | SPCC, 119.2 GiB: `p1` APP 115.2 GiB (sectors 2048-241680383), `p2` SLMOS-ESP 4.0 GiB (241680384-250069646), as grown 2026-12-07 |
 | SLM-OS boot entries | `Boot000D` "SLM-OS NVMe", outside BootOrder. There is no "SLM-OS Direct" entry | `Boot0009` "SLM-OS Direct" (first in BootOrder) and `Boot000E` "SLM-OS NVMe" (outside BootOrder), both for `\EFI\SLMOS\SLMOS.efi` |
 | BootOrder | `0002,0001,0008,0007,0006,0005,0004,0003,000A,0009,0000,000B,000C` (read 2026-12-08). `0002` is the firmware's own NVMe entry, `0001` is "UEFI SD Device" | `0009,0001,0008,0007,000D,000C,000B,000A,0003,0005,0002,0004,0000,0006` (since 2026-11-30, #25; recorded in `docs/evidence/nic-25/slmos/c4/boot-config.md`). `0008` is the firmware's own NVMe entry |
 | A plain power cycle boots | SD Linux: `0002` finds no `\EFI\BOOT\BOOTAA64.efi` and the firmware falls through to the SD card | UEFI-direct SLM-OS through "SLM-OS Direct" |
@@ -198,7 +198,8 @@ resource `lab://sbcs` (SD Linux answers on it). No labctl tool returns it, so
 an agent needs MCP resource access (in Claude Code, `ReadMcpResourceTool`,
 loaded through ToolSearch); an agent without it asks whoever started it. SSH
 logs in as root. Use only that address, not the hostname: on the lab host
-`slmos-1.local` resolves to the USB-C link `192.168.55.1`. The image is the
+`slmos-1.local` resolves to the USB-C link `192.168.55.1` (L4T's USB gadget
+default, not a lab address). The image is the
 `make kernel` build above; running the test-suite kernel on a board is not
 covered by this guide.
 Every `serial_send`, `power_cycle` and `power_off` below takes a confirm-token
@@ -236,7 +237,7 @@ one message and confirming both in the next works.
    `serial_capture(<sbc>, timeout=120, until_pattern="slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:", tail=40)`.
    The banner comes about 40 s after the script's reboot and `slmos>` a few
    seconds later (jetson-nano-2, 2026-12-02); on jetson-nano-1 `slmos>` came
-   36.5 s after the script returned (2026-12-08). If the capture times out with
+   36.5 s after the script returned (2026-12-08, build `296a68c6`). If the capture times out with
    no failure line, the prompt may be mixed into DHCP lines: send
    `serial_send(<sbc>, data="", capture_until="slmos>", capture_timeout=10)`.
    `L4TLauncher` or `login:` means the firmware booted SD Linux instead
@@ -249,7 +250,8 @@ one message and confirming both in the next works.
    a `serial_send` result that reports "pattern 'None' matched" or shows
    `slmos>` twice, `boot volume: unavailable (no SDHCI controller, ...)` in
    `kernel status` (the Jetson has no SD boot volume in SLM-OS), and `eth0` at
-   `10.0.2.15` in the boot log before DHCP answers.
+   `10.0.2.15` (SLM-OS's built-in placeholder) in the boot log before DHCP
+   answers.
 9. **Put the board back.** Reach SD Linux (step 4), then
    `scripts/jetson-uefi-deploy.sh --session-clear <ip>` and
    `scripts/jetson-uefi-deploy.sh --check <ip> <the 16 hex digits of SLMOS.efi's sha256 the before record printed>`.
@@ -419,9 +421,10 @@ returns.
 
 **B. UEFI Shell (recovery when SD Linux itself is broken).** Same menu,
 entry "UEFI Shell" (call B as `keys=["Down","Down","Down","Enter"]`, fetched
-before the power cycle; three Downs is the count verified with the as-found
-order, and with the current order the entry's position in the menu should be
-checked on the screen first). FS3 is the NVMe SLMOS-ESP: type `FS3:`, then
+before the power cycle; three Downs is the count for the current order,
+where UEFI Shell is the fourth entry. Path B itself was verified with the
+as-found order, where the shell sat third, so check the entry's position on
+the screen before Enter). FS3 is the NVMe SLMOS-ESP: type `FS3:`, then
 `\EFI\L4T\l4t.efi`, one short command per line (long lines get mangled on this
 console). L4TLauncher then boots the NVMe rootfs (`/dev/nvme0n1p1`), from
 which `/dev/mmcblk0p1` can be mounted and repaired (the UEFI Shell itself
