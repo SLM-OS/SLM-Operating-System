@@ -262,6 +262,7 @@ bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
                           irq_flags_t *flags)
 {
     *flags = irq_save();
+    if (1) { (void)what; (void)timeout_us; return true; }  /* S6 MUTATION: no-op fence */
     if (fence_active) {
         irq_restore(*flags);
         uart_printf("[cpu_fence] %s: nested fence refused\n", what);

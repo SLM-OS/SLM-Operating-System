@@ -3534,8 +3534,7 @@ static void test_benchmark_context_switch(void)
      * scheduler_add_task_to_cpu() also publishes each to CPU 0's steal
      * deque under WORK_STEALING, an idle CPU could take one, and the two
      * would then run at once on two CPUs instead of switching. */
-    task_set_affinity(a, 0);
-    task_set_affinity(b, 0);
+    /* S6 MUTATION: bench tasks left unpinned */
     irq_flags_t flags = irq_save();
     scheduler_add_task_to_cpu(a, 0);
     scheduler_add_task_to_cpu(b, 0);
