@@ -126,12 +126,18 @@ static void s3_hold_stop_all(struct task **h, uint32_t n)
     S3_ST(&s3_hold_stop, 0u);
 }
 
-/* A task the tests never expect to run; if it does, it just returns. */
+/* A task the tests never expect to run; if it does, it records the CPU it
+ * ran on (s3_target_cpu, s3_target_cpus bit mask) and returns. */
 static volatile uint32_t s3_target_ran;
+static volatile uint32_t s3_target_cpu;
+static volatile uint32_t s3_target_cpus;
 static void s3_target_entry(void *arg)
 {
     (void)arg;
-    __atomic_fetch_add(&s3_target_ran, 1u, __ATOMIC_RELAXED);
+    uint32_t cpu = cpu_id();
+    S3_ST(&s3_target_cpu, cpu);
+    __atomic_fetch_or(&s3_target_cpus, 1u << (cpu & 31u), __ATOMIC_RELAXED);
+    __atomic_fetch_add(&s3_target_ran, 1u, __ATOMIC_RELEASE);
 }
 
 /* ============================================================================
@@ -259,7 +265,12 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
      * and this counts only the gap between A's unlock and its done store. */
     uint32_t in_window = 0, entered = 0, mismatch = 0, left_queued = 0, lost = 0;
     uint32_t setup_fail = 0;
+    /* ran: T on no queue because it was picked and ran to completion (its
+     * entry recorded the run, and it is TERMINATED). It is accounted for, not
+     * dropped; lost is T on no queue without having run. */
+    uint32_t ran = 0;
     uint32_t ran0 = S3_LD(&s3_target_ran);
+    S3_ST(&s3_target_cpus, 0u);
 
     for (uint32_t it = 1; it <= S3_1241_ITERS; it++) {
         struct task *t = task_create_with_priority("s3_T", s3_target_entry,
@@ -269,6 +280,7 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
             break;
         }
         s3_mv_task = t;
+        uint32_t ran_before = S3_LD(&s3_target_ran);
 
         irq_flags_t flags = irq_save();
         scheduler_add_task_to_cpu(t, 1);
@@ -293,8 +305,25 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
 
         int q = sched_test_find_queued(t);
         uint32_t a = t->assigned_cpu;
-        if (q < 0) {
+        bool t_ran = S3_LD(&s3_target_ran) != ran_before;
+        if (q < 0 && t_ran) {
+            /* Wait (bounded) for its exit to publish TERMINATED. */
+            bool term; S3_SPIN_UNTIL(term, S3_LD(&t->state) == TASK_TERMINATED, 100000u);
+            ran++;
+            if (ran <= 3) {
+                uart_printf("  s3-1241 it=%u: T ran on cpu%u and exited "
+                            "(state=%d, assigned_cpu=%u, terminated=%d)\n",
+                            it, S3_LD(&s3_target_cpu), (int)t->state, a, term);
+            }
+            if (!term) {
+                lost++;
+            }
+        } else if (q < 0) {
             lost++;
+            if (lost <= 3) {
+                uart_printf("  s3-1241 it=%u: T on no queue and never ran "
+                            "(state=%d, assigned_cpu=%u)\n", it, (int)t->state, a);
+            }
         } else if ((uint32_t)q != a) {
             mismatch++;
             if (mismatch <= 3) {
@@ -326,9 +355,11 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
     s3_hold_stop_all(hold, 2);
 
     uart_printf("  s3-1241 forced: iterations=%u entered=%u in_window=%u mismatch=%u "
-                "left_queued=%u lost=%u setup_fail=%u target_ran=%u\n",
+                "left_queued=%u lost=%u ran=%u setup_fail=%u target_ran=%u "
+                "ran_cpus=0x%x cpus=%u\n",
                 S3_1241_ITERS, entered, in_window, mismatch, left_queued, lost,
-                setup_fail, S3_LD(&s3_target_ran) - ran0);
+                ran, setup_fail, S3_LD(&s3_target_ran) - ran0,
+                S3_LD(&s3_target_cpus), cpu_count);
     TEST_ASSERT_TRUE_MESSAGE((setup_fail) == 0, "setup");
     TEST_ASSERT_TRUE_MESSAGE(entered >= S3_1241_ITERS / 2,
                              "window entered in at least half the iterations");
