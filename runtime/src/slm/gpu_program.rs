@@ -118,7 +118,9 @@ pub const ROPE_NORM: u32 = 1;
 pub const GOLDEN_LLAMA_TOLERANCE: f32 = 1.5;
 /// Agreement with the CPU reference using exact dot products.
 pub const GOLDEN_EXACT_TOLERANCE: f32 = 0.1;
-const RMS_EPS: f32 = 1e-6;
+/// The RMSNorm chain bench's epsilon, not a model's: a model's comes from
+/// its GGUF (`ModelDesc::rms_eps`, #1468).
+const BENCH_RMS_EPS: f32 = crate::slm::gguf::DEFAULT_RMS_NORM_EPS;
 /// Keep in step with `slm_prog_encode` and `Q4K_TILE_ROWS` in the kernels.
 const MM_TILE_ROWS: u64 = 15;
 
@@ -188,6 +190,9 @@ pub struct ModelDesc {
     /// RoPE pairs `(2i, 2i+1)` (the `llama` architecture) rather than
     /// `(i, i + hd/2)` (qwen2): sent to `slm_prog.c` as [`ROPE_NORM`] (#1431).
     pub rope_interleaved: bool,
+    /// RMSNorm epsilon (`ArchInfo::rms_norm_eps`, #1468): every RMSNorm op's
+    /// `scal[0]`.
+    pub rms_eps: f32,
 }
 
 /// Whether `slm_prog.c` runs GQA on the HMMA kernels (#1167): the rule of its
@@ -330,6 +335,7 @@ impl ModelDesc {
             out_norm: norm("output_norm.weight")?,
             rope_interleaved: crate::inference::ops_transformer::RopePairing::for_arch(a.architecture)
                 == crate::inference::ops_transformer::RopePairing::Interleaved,
+            rms_eps: a.rms_norm_eps,
         })
     }
 }
@@ -618,7 +624,7 @@ pub fn build_plan(d: &ModelDesc, a: &Arena, batched: bool, simt: bool) -> Plan {
     let inter = dims.intermediate;
     let nqhd = dims.n_head * dims.head_dim;
     let nkvhd = dims.n_head_kv * dims.head_dim;
-    let eps = RMS_EPS.to_bits();
+    let eps = d.rms_eps.to_bits();
     let hidden_row = hidden as u64 * FP16;
     let c = PlanCtx { simt: if simt { MM_SIMT } else { 0 } };
     let mut pb = PlanBuilder::new(batched);
@@ -1541,7 +1547,7 @@ pub fn smoke(n: u32, width: u32, rep: &mut SmokeReport) -> Result<(), &'static s
                 0,
                 0,
             ],
-            scal: [RMS_EPS.to_bits(), 0],
+            scal: [BENCH_RMS_EPS.to_bits(), 0],
         };
         if i > 0 {
             // SAFETY: the handle is open.
@@ -1579,7 +1585,7 @@ pub fn smoke(n: u32, width: u32, rep: &mut SmokeReport) -> Result<(), &'static s
     let mut cur = x;
     let mut next = alloc::vec![0u16; N];
     for _ in 0..n {
-        crate::inference::ops_transformer::rmsnorm(&cur, &gamma, RMS_EPS, &mut next)
+        crate::inference::ops_transformer::rmsnorm(&cur, &gamma, BENCH_RMS_EPS, &mut next)
             .ok_or("reference rmsnorm failed")?;
         core::mem::swap(&mut cur, &mut next);
     }
@@ -2334,7 +2340,7 @@ pub fn opcheck(model: u32, simt: bool) -> Result<u32, &'static str> {
             rows: rows as u32,
             dim: [hidden as u32, 0, 0, 0],
             ptr: [da_a, wa + d.norms[0].0, da_o, 0, 0],
-            scal: [RMS_EPS.to_bits(), 0],
+            scal: [d.rms_eps.to_bits(), 0],
         };
         c.one("rmsnorm", &op, o_off, rows * hidden, false, &fill_a(rows * hidden));
 
@@ -2719,6 +2725,7 @@ mod tests {
             norms: alloc::vec![(0x2000, 0x3000); d.layers as usize],
             out_norm: 0x4000,
             rope_interleaved: false,
+            rms_eps: crate::slm::gguf::DEFAULT_RMS_NORM_EPS,
         }
     }
 
@@ -2785,6 +2792,24 @@ mod tests {
         assert_eq!(s.ops.len(), p.ops.len());
         assert_eq!(s.ops[2].scal[1], MM_SIMT);
         assert_eq!(p.ops[2].scal[1], 0);
+    }
+
+    /// #1468: every RMSNorm op (two per layer, plus the final norm), in the
+    /// decode and the prefill plan, carries the model's epsilon, not a
+    /// constant.
+    #[test]
+    fn plan_rmsnorm_uses_the_model_epsilon() {
+        for eps in [1e-5f32, 1e-6] {
+            let mut d = fake_desc(QWEN_1_5B);
+            d.rms_eps = eps;
+            let a = Arena::compute(&d.dims, 4096, 64).unwrap();
+            for batched in [false, true] {
+                let p = build_plan(&d, &a, batched, false);
+                let norms: Vec<&PlanOp> = p.ops.iter().filter(|o| o.kernel == Kernel::RmsNorm).collect();
+                assert_eq!(norms.len(), 2 * 28 + 1);
+                assert!(norms.iter().all(|o| o.scal[0] == eps.to_bits()), "eps {eps}");
+            }
+        }
     }
 
     #[test]

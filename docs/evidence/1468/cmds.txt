@@ -1,0 +1,20 @@
+kernel status
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+slm list
+slm info 1
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm reset 0
+@prompt:scripts/bench/prompts/p1.txt:256
+slm reset 0
+@prompt:scripts/bench/prompts/p1.txt:256
+slm reset 0
+@prompt:scripts/bench/prompts/p1.txt:256
+slm outcheck 0
+slm close 0
+slm outcheck 1
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm reset 0
+@prompt:scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:scripts/bench/prompts/llama32/p1.txt:256

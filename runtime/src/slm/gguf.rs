@@ -548,6 +548,23 @@ impl<'a> Gguf<'a> {
         // Default matches LLaMA-2 (and HF transformers) when the key
         // is absent. Qwen2.5 sets rope_freq_base to 1_000_000.
         let rope_freq_base = self.opt_f32(keys.rope_freq_base)?.unwrap_or(10_000.0);
+        // RMSNorm epsilon (#1468): Qwen2.5 sets 1e-6, Llama 3.2 and SmolLM2
+        // 1e-5. The fallback is the value both paths hard-coded before.
+        let file_eps = self.opt_f32(keys.rms_norm_eps)?;
+        #[cfg(test)]
+        let file_eps = if TEST_IGNORE_FILE_RMS_EPS.load(core::sync::atomic::Ordering::Relaxed) {
+            None
+        } else {
+            file_eps
+        };
+        if let Some(e) = file_eps {
+            // A zero, negative or non-finite epsilon would let a zero row
+            // divide by zero (or by a NaN) in every RMSNorm.
+            if !(e.is_finite() && e > 0.0) {
+                return Err(GgufError::BadMetadataType(keys.rms_norm_eps));
+            }
+        }
+        let rms_norm_eps = file_eps.unwrap_or(DEFAULT_RMS_NORM_EPS);
 
         if head_count == 0 {
             return Err(GgufError::BadMetadataType(keys.head_count));
@@ -570,6 +587,8 @@ impl<'a> Gguf<'a> {
             feed_forward_length,
             context_length,
             rope_freq_base,
+            rms_norm_eps,
+            rms_norm_eps_from_file: file_eps.is_some(),
         })
     }
 
@@ -712,7 +731,26 @@ pub struct ArchInfo {
     /// RoPE base frequency. LLaMA-2 default 10_000.0; Qwen2.5
     /// 1_000_000.0.
     pub rope_freq_base: f32,
+    /// RMSNorm epsilon, from `<arch>.attention.layer_norm_rms_epsilon`
+    /// (#1468): Qwen2.5 1e-6, Llama-3.2 1e-5. [`DEFAULT_RMS_NORM_EPS`]
+    /// when the key is absent. Used by every RMSNorm on the CPU path and
+    /// in the GPU program.
+    pub rms_norm_eps: f32,
+    /// Whether `rms_norm_eps` came from the file (false: the default).
+    pub rms_norm_eps_from_file: bool,
 }
+
+/// RMSNorm epsilon when a GGUF has no `<arch>.attention.layer_norm_rms_epsilon`
+/// key: the value the CPU path and the GPU program hard-coded before #1468
+/// (llama.cpp's Qwen2 value).
+pub const DEFAULT_RMS_NORM_EPS: f32 = 1e-6;
+
+/// Host tests only: when set, `validate_for_inference` ignores the file's
+/// epsilon and uses [`DEFAULT_RMS_NORM_EPS`], which is what the CPU path
+/// and the GPU program did before #1468. `naive_ref` reads the key itself,
+/// so it is unaffected (`llama_fixture_catches_hard_coded_eps`).
+#[cfg(test)]
+pub static TEST_IGNORE_FILE_RMS_EPS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// Per-architecture pinning of the metadata-key strings the validator
 /// reads. Keeping the strings as `&'static str` literals means errors
@@ -725,6 +763,7 @@ struct ArchKeys {
     feed_forward_length: &'static str,
     context_length: &'static str,
     rope_freq_base: &'static str,
+    rms_norm_eps: &'static str,
 }
 
 const QWEN2_KEYS: ArchKeys = ArchKeys {
@@ -735,6 +774,7 @@ const QWEN2_KEYS: ArchKeys = ArchKeys {
     feed_forward_length: "qwen2.feed_forward_length",
     context_length: "qwen2.context_length",
     rope_freq_base: "qwen2.rope.freq_base",
+    rms_norm_eps: "qwen2.attention.layer_norm_rms_epsilon",
 };
 
 const LLAMA_KEYS: ArchKeys = ArchKeys {
@@ -745,6 +785,7 @@ const LLAMA_KEYS: ArchKeys = ArchKeys {
     feed_forward_length: "llama.feed_forward_length",
     context_length: "llama.context_length",
     rope_freq_base: "llama.rope.freq_base",
+    rms_norm_eps: "llama.attention.layer_norm_rms_epsilon",
 };
 
 /// Narrow `u64` to `u32` or return `BadMetadataType(key)` if the
@@ -1963,6 +2004,60 @@ mod tests {
         assert_eq!(info.head_count_kv, 32, "MHA default");
         assert_eq!(info.head_dim, 64);
         assert_eq!(info.rope_freq_base, 10_000.0, "default");
+    }
+
+    /// #1468: the RMSNorm epsilon comes from the file, per architecture.
+    #[test]
+    fn rms_norm_eps_is_read_from_the_file() {
+        let llama = |eps: Option<MetaValue>| {
+            let mut b = TestBuilder::new()
+                .alignment(DEFAULT_ALIGNMENT)
+                .kv("general.architecture", MetaValue::String("llama".into()))
+                .kv("llama.block_count", MetaValue::Uint32(16))
+                .kv("llama.embedding_length", MetaValue::Uint32(2048))
+                .kv("llama.attention.head_count", MetaValue::Uint32(32))
+                .kv("llama.feed_forward_length", MetaValue::Uint32(8192))
+                .kv("llama.context_length", MetaValue::Uint32(131072));
+            if let Some(v) = eps {
+                b = b.kv("llama.attention.layer_norm_rms_epsilon", v);
+            }
+            b.build()
+        };
+        // Llama-3.2-1B's value.
+        let bytes = llama(Some(MetaValue::Float32(1e-5)));
+        let info = Gguf::parse(&bytes).unwrap().validate_for_inference().unwrap();
+        assert_eq!(info.rms_norm_eps, 1e-5);
+        assert!(info.rms_norm_eps_from_file);
+        // Absent: the old constant, flagged as the default.
+        let bytes = llama(None);
+        let info = Gguf::parse(&bytes).unwrap().validate_for_inference().unwrap();
+        assert_eq!(info.rms_norm_eps, DEFAULT_RMS_NORM_EPS);
+        assert_eq!(DEFAULT_RMS_NORM_EPS, 1e-6);
+        assert!(!info.rms_norm_eps_from_file);
+        // Qwen2.5's key and value.
+        let bytes = qwen2_meta().kv("qwen2.attention.layer_norm_rms_epsilon", MetaValue::Float32(1e-6)).build();
+        let info = Gguf::parse(&bytes).unwrap().validate_for_inference().unwrap();
+        assert_eq!(info.rms_norm_eps, 1e-6);
+        assert!(info.rms_norm_eps_from_file);
+        // The other architecture's key is not read.
+        let bytes = qwen2_meta().kv("llama.attention.layer_norm_rms_epsilon", MetaValue::Float32(1e-5)).build();
+        let info = Gguf::parse(&bytes).unwrap().validate_for_inference().unwrap();
+        assert_eq!(info.rms_norm_eps, DEFAULT_RMS_NORM_EPS);
+        assert!(!info.rms_norm_eps_from_file);
+        // Zero, negative, non-finite and wrongly typed values are refused.
+        for bad in [
+            MetaValue::Float32(0.0),
+            MetaValue::Float32(-1e-5),
+            MetaValue::Float32(f32::NAN),
+            MetaValue::Float32(f32::INFINITY),
+            MetaValue::String("1e-5".into()),
+        ] {
+            let bytes = llama(Some(bad));
+            match Gguf::parse(&bytes).unwrap().validate_for_inference() {
+                Err(GgufError::BadMetadataType(k)) => assert_eq!(k, "llama.attention.layer_norm_rms_epsilon"),
+                other => panic!("expected BadMetadataType, got {other:?}"),
+            }
+        }
     }
 
     #[test]

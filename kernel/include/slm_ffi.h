@@ -1585,14 +1585,16 @@ typedef struct {
     uint32_t tensor_count;         /* GGUF tensor count  */
     uint32_t source_bytes;         /* on-disk size       */
     float    rope_freq_base;       /* RoPE theta         */
+    float    rms_norm_eps;         /* RMSNorm epsilon (#1468) */
+    uint32_t rms_norm_eps_from_file; /* 1: from the GGUF key; 0: default 1e-6 */
 } SlmModelInfoC;
 
-/* FFI size pin: paired with `const _: () = assert!(size_of::<...>() == 92)`
- * in runtime/src/slm/registry.rs. Layout is 16 + 32 + 10×u32 + f32 = 92 B,
- * all naturally 4-byte aligned. Adding/reordering a field requires bumping
+/* FFI size pin: paired with `const _: () = assert!(size_of::<...>() == 100)`
+ * in runtime/src/slm/registry.rs. Layout is 16 + 32 + 10×u32 + 2×f32 + u32
+ * = 100 B, all naturally 4-byte aligned. Adding/reordering a field requires bumping
  * both. */
-_Static_assert(sizeof(SlmModelInfoC) == 92,
-               "SlmModelInfoC must be 92 bytes — Rust mirror in registry.rs has a paired const-assert");
+_Static_assert(sizeof(SlmModelInfoC) == 100,
+               "SlmModelInfoC must be 100 bytes — Rust mirror in registry.rs has a paired const-assert");
 
 /*
  * Load a GGUF model into the SLM registry.

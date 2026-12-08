@@ -15,6 +15,7 @@
 #include "pmm.h"
 #include "shell.h"
 #include "slm_ffi.h"
+#include "slm_shell.h"
 #include "string.h"
 #include "vfs.h"
 #include "vmm.h"
@@ -324,6 +325,7 @@ int boot_models_slm_load(const char *path)
                  (unsigned long)mi.vocab_size,
                  (unsigned long)mi.context_length,
                  (unsigned long)(mi.source_bytes / (1024u * 1024u)));
+    slm_print_norm_eps(&mi);
     shell_printf("[slm] zero-copy from boot memory, %llu ms\r\n",
                  (unsigned long long)load_ms);
     return 0;

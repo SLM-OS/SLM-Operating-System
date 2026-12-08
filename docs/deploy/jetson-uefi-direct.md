@@ -1081,17 +1081,21 @@ prompt `Hi!` and 8 greedy steps four ways on one boot and prints:
   RMSNorm and GQA on the GPU for every call.
 
 `test_slm_launch_llama_fixture_reference_output` runs the same check on
-`build_llama_program_test_fixture` (#1431, seed `LLAMA_PROGRAM_FIXTURE_SEED`,
-0.27 MB). It has what Llama-3.2-1B has and the qwen2 fixture lacks: arch
-`llama` (interleaved RoPE pairs), head dim 64 with four query heads per KV
-head, no Q/K/V biases, a tied Q6_K head, and Llama 3 `rope_freqs` (seeded
-in [0.1, 1), so every pair moves). The naive reference reads the arch and
-applies both itself. The line starts `[fixture-check] llama cpu [33 33 33 250
-250 250 250 109]`, and the test prints `[fixture-check-llama] ...`. With the
-GPU program's RoPE forced back to half-split, the first-step logits are 22.6
-from the naive reference (host test `llama_fixture_catches_half_split_rope`).
-Without `rope_freqs` they are 20.6 away (`llama_fixture_catches_ignored_rope_freqs`).
-Both are far above the 0.1 tolerance.
+`build_llama_program_test_fixture` (#1431, seed `LLAMA_PROGRAM_FIXTURE_SEED`
+0x143a since #1468, 0.27 MB). It has what Llama-3.2-1B has and the qwen2
+fixture lacks: arch `llama` (interleaved RoPE pairs), head dim 64 with four
+query heads per KV head, no Q/K/V biases, a tied Q6_K head, Llama 3
+`rope_freqs` (seeded in [0.1, 1), so every pair moves) and Llama's RMSNorm
+epsilon 1e-5 over a small embedding (#1468). The naive reference reads the
+arch, the epsilon and the factors and applies them itself. The line starts
+`[fixture-check] llama cpu [113 75 181 120 27 167 119 238]`, and the test
+prints `[fixture-check-llama] ...`. With the GPU program's RoPE forced back
+to half-split, the first-step logits are 20.2 from the naive reference (host
+test `llama_fixture_catches_half_split_rope`). Without `rope_freqs` they are
+4.7 away (`llama_fixture_catches_ignored_rope_freqs`). With the CPU path and
+the program on the old hard-coded epsilon 1e-6, the program is 3.25 away and
+the CPU path 3.54 (`llama_fixture_catches_hard_coded_eps`). All are far above
+the 0.1 tolerance.
 
 The drains the GPU program depends on (barriers between launches, lean QMD
 data invalidates, the end-of-program drain, the prologue invalidate, the

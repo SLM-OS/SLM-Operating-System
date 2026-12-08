@@ -360,6 +360,11 @@ pub struct SlmModelInfoC {
     pub source_bytes: u32,
     /// RoPE base frequency.
     pub rope_freq_base: f32,
+    /// RMSNorm epsilon the model runs with (#1468).
+    pub rms_norm_eps: f32,
+    /// 1 when `rms_norm_eps` came from the GGUF's
+    /// `<arch>.attention.layer_norm_rms_epsilon`, 0 when it is the default.
+    pub rms_norm_eps_from_file: u32,
 }
 
 // SAFETY: SlmModelInfoC is `#[repr(C)]` with only POD fields; the
@@ -368,12 +373,12 @@ pub struct SlmModelInfoC {
 // borrowed data.
 
 // FFI size pin: paired with `_Static_assert(sizeof(SlmModelInfoC) ==
-// 92, ...)` in `kernel/include/slm_ffi.h`. Field layout is 16 +
-// 32 + 10×u32 + f32 = 92 bytes; all naturally 4-byte aligned so no
+// 100, ...)` in `kernel/include/slm_ffi.h`. Field layout is 16 +
+// 32 + 10×u32 + 2×f32 + u32 = 100 bytes; all naturally 4-byte aligned so no
 // padding. Adding/reordering a field breaks the C side's struct
 // reads; failing here at compile time surfaces the drift before
 // anything links.
-const _: () = assert!(core::mem::size_of::<SlmModelInfoC>() == 92);
+const _: () = assert!(core::mem::size_of::<SlmModelInfoC>() == 100);
 
 // ---------------------------------------------------------------------------
 // Slot table + spinlock
@@ -1047,6 +1052,8 @@ fn slm_info_to_c(entry: &LoadedSlm) -> SlmModelInfoC {
         tensor_count: entry.tensor_count,
         source_bytes: entry.source_bytes,
         rope_freq_base: entry.info.rope_freq_base,
+        rms_norm_eps: entry.info.rms_norm_eps,
+        rms_norm_eps_from_file: entry.info.rms_norm_eps_from_file as u32,
     }
 }
 
@@ -1306,8 +1313,12 @@ pub fn build_program_test_fixture_seeded(seed: u64, out: &mut [u8]) -> Option<us
 /// to 32 for the slow ones): those move nothing measurable at the eleven
 /// positions the check runs; these speed every pair up, so a program or
 /// path that ignores them is caught. `attention.layer_norm_rms_epsilon` is
-/// 1e-6, the value both the CPU path and the program use (their eps is not
-/// read from the file: #1468), so it is not a difference here.
+/// Llama's 1e-5 (#1468), and the embedding is small (mean square about
+/// 2.5e-5, against about 0.45 in the qwen2 fixture), so that layer 0's
+/// attention RMSNorm is in the range where the epsilon matters: a path that
+/// uses 1e-6 instead fails the check (`llama_fixture_catches_hard_coded_eps`).
+/// The output norm's gamma is 128 times larger to keep the tied head's
+/// logits spread.
 ///
 /// Weights are seeded as in [`build_program_test_fixture`], from
 /// [`LLAMA_PROGRAM_FIXTURE_SEED`]. About 0.27 MB; same bound.
@@ -1325,7 +1336,7 @@ pub fn build_llama_program_test_fixture_seeded(seed: u64, out: &mut [u8]) -> Opt
 /// Seed of [`build_llama_program_test_fixture`]'s weights, chosen by the
 /// same survey as [`PROGRAM_FIXTURE_SEED`] (`slm::fixture_check`, module
 /// docs). Changing it means regenerating `LLAMA_FIXTURE_CPU_TOKENS`.
-pub const LLAMA_PROGRAM_FIXTURE_SEED: u64 = 0x143c;
+pub const LLAMA_PROGRAM_FIXTURE_SEED: u64 = 0x143a;
 
 /// Seed of [`build_program_test_fixture`]'s weights (#1336), chosen by the
 /// survey in `slm::fixture_check` (module docs, "Seed"). Changing it changes
@@ -1423,7 +1434,7 @@ fn build_fixture(
             ("llama.feed_forward_length", MetaValue::Uint32(dims.feed_forward)),
             ("llama.context_length", MetaValue::Uint32(131_072)),
             ("llama.rope.freq_base", MetaValue::Float32(500_000.0)),
-            ("llama.attention.layer_norm_rms_epsilon", MetaValue::Float32(1.0e-6)),
+            ("llama.attention.layer_norm_rms_epsilon", MetaValue::Float32(1.0e-5)),
         ]
     } else {
         alloc::vec![
@@ -1570,6 +1581,10 @@ enum Fill {
     /// Q6_K blocks with this `d`, random int8 scales and random 6-bit
     /// quants.
     Q6k { d: f32 },
+    /// As `Q6k`, but each int8 sub-block scale is random in [-8, 7]
+    /// instead of [-128, 127]: weights 16 times smaller with `d` still an
+    /// FP16 normal number (#1468).
+    Q6kSmallScales { d: f32 },
 }
 
 /// SplitMix64 (Steele, Lea, Flood 2014): small, and the same sequence on
@@ -1619,6 +1634,17 @@ fn fill_seeded(buf: &mut Vec<u8>, fill: Fill, len: usize, seed: u64) {
                 buf.extend_from_slice(&f32_to_f16(d).to_le_bytes());
             }
         }
+        Fill::Q6kSmallScales { d } => {
+            for _ in 0..len / Q6_K_BLOCK_BYTES {
+                for i in 0..Q6_K_BLOCK_BYTES - 2 {
+                    let b = rng.next() as u8;
+                    // Bytes 192..208 are the scales: arithmetic shift of
+                    // the random int8 keeps its sign, range [-8, 7].
+                    buf.push(if i >= 192 { ((b as i8) >> 4) as u8 } else { b });
+                }
+                buf.extend_from_slice(&f32_to_f16(d).to_le_bytes());
+            }
+        }
     }
     // Whole blocks only: the sizes come from quant_row_bytes.
     debug_assert_eq!(buf.len() - start, len);
@@ -1656,9 +1682,14 @@ fn program_tensors(
     const LAYER: Fill = Fill::Q4k { d: 1.0 / 2048.0, dmin: 7.5 / 2048.0 };
     const EMBED: Fill = Fill::Q4k { d: 1.0 / 512.0, dmin: 7.5 / 512.0 };
     const DOWN: Fill = Fill::Q6k { d: 1.0 / 16384.0 };
-    // Llama: a Q6_K embedding (sigma ~0.67, as EMBED's ~0.5) and RoPE
-    // frequency factors in [0.1, 1).
-    const EMBED_Q6: Fill = Fill::Q6k { d: 1.0 / 2048.0 };
+    // Llama: a small Q6_K embedding and RoPE frequency factors in [0.1, 1).
+    // The embedding (sigma ~0.005, mean square ~2.5e-5) puts layer 0's
+    // attention RMSNorm in the range where the epsilon matters: 1e-5
+    // against 1e-6 changes its scale by about 17 % (#1468). The output
+    // norm's gamma is 128 times the others, so the tied head's logits keep
+    // the spread they had with a sigma ~0.67 embedding.
+    const EMBED_Q6: Fill = Fill::Q6kSmallScales { d: 1.0 / 16384.0 };
+    const OUT_NORM_LLAMA: Fill = Fill::F32 { lo: 64.0, hi: 192.0 };
     const FREQS: Fill = Fill::F32 { lo: 0.1, hi: 1.0 };
     // Each tensor its own stream: seed and index through SplitMix64's mix.
     let seed_of = |i: usize| SplitMix64(p.seed ^ (i as u64).wrapping_mul(0xD1B5_4A32_D192_ED03)).next();
@@ -1675,7 +1706,8 @@ fn program_tensors(
         i += 1;
         i
     };
-    push(String::from("output_norm.weight"), GgmlType::F32, alloc::vec![hidden], f32s(hidden, NORM, next())?);
+    let out_norm = if p.llama { OUT_NORM_LLAMA } else { NORM };
+    push(String::from("output_norm.weight"), GgmlType::F32, alloc::vec![hidden], f32s(hidden, out_norm, next())?);
     if p.llama {
         push(String::from("token_embd.weight"), GgmlType::Q6_K, alloc::vec![hidden, vocab], quant(GgmlType::Q6_K, hidden, vocab, EMBED_Q6, next())?);
         let pairs = head_dim / 2;

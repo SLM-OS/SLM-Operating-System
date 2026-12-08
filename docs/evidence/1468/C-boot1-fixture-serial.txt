@@ -1,0 +1,21 @@
+[FILTER] tests=test_slm_launch_fixture_reference_output,test_slm_launch_llama_fixture_reference_output repeat=1 source=build index=3258
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[slm-launch-fixture] program fixture: 284000 bytes
+[slm-prog] EMC was 3199 MHz; floor request rc=0, now 3199 MHz
+[fixture-check] qwen2 cpu [80 80 214 67 37 0 86 224] gaps [2767 3095 2561 1287 1402 2317 2418 3128] milli (floor 200); reference [80 80 214 67 37 0 86 224]
+[fixture-check] naive [80 80 214 67 37 0 86 224] vs cpu 342029 micro (bound 1500 milli)
+[fixture-check] program rc 0 [80 80 214 67 37 0 86 224] vs naive 11818 micro at 4 (tol 100 milli)
+[fixture-check] per-op [80 80 214 67 37 0 86 224] max|dlogit| 0 micro at 0; failures 0x0
+[fixture-check] rc=0 failures=0x0 program_rc=0 cpu_min_gap=1287 milli per-op rmsnorm gpu=30/30 gqa gpu=10/10
+  [ITER 1/1]  [PASS] test_slm_launch_fixture_reference_output (93440 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[fixture-check] llama cpu [113 75 181 120 27 167 119 238] gaps [4808 10065 7048 12870 2170 4641 1271 5248] milli (floor 200); reference [113 75 181 120 27 167 119 238]
+[fixture-check] naive [113 75 181 120 27 167 119 238] vs cpu 833709 micro (bound 1500 milli)
+[fixture-check] program rc 0 [113 75 181 120 27 167 119 238] vs naive 31560 micro at 250 (tol 100 milli)
+[fixture-check] per-op [113 75 181 120 27 167 119 238] max|dlogit| 0 micro at 0; failures 0x0
+[fixture-check-llama] rc=0 failures=0x0 program_rc=0 program_max_abs=31560 micro cpu_min_gap=1271 milli per-op rmsnorm gpu=30/30 gqa gpu=10/10
+  [ITER 1/1]  [PASS] test_slm_launch_llama_fixture_reference_output (92850 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_slm_launch_fixture_reference_output: runs=1 passed=1 failed=0 ignored=0 us min=93440 avg=93440 max=93440
+[FILTER] [PASS] test_slm_launch_llama_fixture_reference_output: runs=1 passed=1 failed=0 ignored=0 us min=92850 avg=92850 max=92850
