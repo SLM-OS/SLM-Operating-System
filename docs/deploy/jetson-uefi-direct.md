@@ -54,9 +54,11 @@ are the ones a Jetson deploy hits.
   2026-12-03 booted 10/10 with 15 s, so 45 s is a margin, not a measured
   threshold. A `power_cycle` of a board running SLM-OS (no OS poweroff first)
   is unaffected: no silent boot in about 35 such cycles.
-- **Claims.** Claim the board for the whole task with
-  `claim_sbc(..., hold="session")`: a single deploy reaches SD Linux twice.
-  Release it on every path, including failures.
+- **Claims and custody.** Claim the board for the whole task with
+  `claim_sbc(..., hold="session", custody_id="<task id>")`: a single deploy
+  reaches SD Linux twice. Read the claim's custody block, declare every
+  change, and release on every path with a statement and the `--check`
+  fingerprint ([lab rules](../lab-operations.md#claims-custody-and-release)).
 - **One labctl call at a time.** The stdio labctl MCP server serializes calls
   across boards. Keep `boot_test` at 3 runs per call or fewer, and start a
   boot capture only when no other long labctl call is in flight.
@@ -213,7 +215,13 @@ one message and confirming both in the next works.
    (stop if someone else holds the board), `bindings_list(<sbc>)` and
    `actuation_status(<sbc>, "recovery_mode")`, which must read `released`
    ([Troubleshooting](#troubleshooting) if not).
-2. **Claim** with `claim_sbc(<sbc>, hold="session", reason=...)`.
+2. **Claim** with `claim_sbc(<sbc>, hold="session", reason=..., custody_id="<task id>")`
+   and read the result's `custody` block. `activity_since_your_release: false`:
+   proceed. `true` (another holder, actions outside any claim, or the task's
+   first claim), or a `warning`: compare step 5's before record (and
+   `kernel status` if SLM-OS is running) with `last_fingerprint` and the
+   holders' statements, and report what changed. Custody does not see
+   changes made over SSH, so step 5 runs on every deploy.
 3. **Record what is running.** If the board is on: SD Linux if
    `ssh root@<ip> findmnt -n -o SOURCE /` answers `/dev/mmcblk0p1`;
    otherwise `serial_send(<sbc>, data="kernel status",
@@ -235,6 +243,10 @@ one message and confirming both in the next works.
    is present, or if BootOrder differs from [the table above](#the-boards-as-set-up).
 6. **Deploy:** `scripts/jetson-uefi-deploy.sh --session <ip> build/kernel/slmos.bin`
    (it waits up to 240 s for SSH itself). On exit 0 the board is rebooting.
+   Declare the changes: `SESSION.efi` written, the "SLM-OS Session" entry
+   (if it was created) and BootNext; revert with `--session-clear <ip>`.
+   labctl's `record_change` (#86) is not on the server yet, so the list goes
+   in the release summary.
 7. **Capture the boot at once:**
    `serial_capture(<sbc>, timeout=120, until_pattern="slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:", tail=40)`.
    The banner comes about 40 s after the script's reboot and `slmos>` a few
@@ -254,26 +266,39 @@ one message and confirming both in the next works.
    `kernel status` (the Jetson has no SD boot volume in SLM-OS), and `eth0` at
    `10.0.2.15` (SLM-OS's built-in placeholder) in the boot log before DHCP
    answers.
-9. **Put the board back.** Reach SD Linux (step 4), then
-   `scripts/jetson-uefi-deploy.sh --session-clear <ip>` and
-   `scripts/jetson-uefi-deploy.sh --check <ip> <the 16 hex digits of SLMOS.efi's sha256 the before record printed>`.
-   The before and after listings and boot variables must match (BootCurrent
-   aside); a BootNext that was not in the before record is cleared with
-   `--clear-bootnext <ip>`. Then return the board to what step 3 found:
+9. **Take the session image off and leave the board functional.** Reach SD
+   Linux (step 4), then `scripts/jetson-uefi-deploy.sh --session-clear <ip>`
+   and `scripts/jetson-uefi-deploy.sh --check <ip> <the 16 hex digits of SLMOS.efi's sha256 the before record printed>`.
+   Any difference between the before and after listings and boot variables
+   (BootCurrent aside) must be a declared change; a BootNext that was not in
+   the before record is cleared with `--clear-bootnext <ip>`. The after
+   output is the release fingerprint. Then leave the board as the task needs
+   and state it; by habit, return it to what step 3 found:
    - **off:** `ssh root@<ip> systemctl poweroff`, wait for ping to stop
      (about 20 s), `power_off(<sbc>)`;
    - **SLM-OS (jetson-nano-2):** `systemctl poweroff`, ping stops,
      `power_off`, at least 45 s, `power_on`, capture to `slmos>` and check
      that `kernel status` shows the sha step 3 recorded;
    - **SD Linux:** leave it there.
-10. **Release** with `release_sbc(<sbc>)`, on every path, and report the
-    board's state and power-on behaviour.
+10. **Release** on every path with a statement:
+    `release_sbc(<sbc>, summary=<what was done and each change>,
+    functional_state=<what a plain power-on boots now, and on or off>,
+    functional="yes"|"no"|"unknown", fingerprint={"SLMOS.efi sha256": ...,
+    "BootOrder": ..., "BootNext": ..., "SLM-OS entries": ..., "SESSION.efi": "absent",
+    "running": <kernel status sha | "SD Linux" | "off">})`. Report the same
+    in the run's summary.
 
 Replacing deploys (`--keep`, `--replace-default`, or the jetson-nano-2 boot
 loop) use `<ip> <image>` instead and end with `--restore <ip>`, or with
 `--clear-prev <ip>` when the new image is meant to stay. On jetson-nano-2 a
 replacing deploy changes every later user's power-on image until it is
-restored: finish the restore before the claim goes.
+restored: finish the restore before the claim goes, or declare the new image
+as the board's power-on default in the release statement.
+
+**Power.** `power_read(<sbc>)` gives the board's wall power at its plug
+outlet. To measure a run, bracket it with two reads and use their
+`server_time` values as the window; the method is in
+[lab-operations.md, "Measuring power"](../lab-operations.md#measuring-power).
 
 ---
 

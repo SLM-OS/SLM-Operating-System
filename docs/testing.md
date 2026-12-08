@@ -259,7 +259,14 @@ writes none, so it runs again. Each target prints
 `make test SELFTESTS=all` runs every self-test regardless. CI starts from a
 fresh checkout, so it runs them all.
 
-Two of these guard the developer path rather than kernel code.
+Three of these guard the developer path rather than kernel code.
+`check-deploy-skill` fails when `.claude/skills/deploy-and-test/SKILL.md`
+is missing any marker of SLM-OS's own skill (its header, the Jetson
+UEFI-direct deploy script and session image, the #1329 and #976 rules, the
+`files.lfs` rule, custody, the release fingerprint, `sdwire_hash`,
+`power_read`) or contains labctl's generic skill text: labctl's installer
+replaced the file once (Embedded-Lab-Control#106), and the fix is
+`git checkout -- .claude/skills/deploy-and-test/SKILL.md`.
 `check-lua-admin-usage` (#1483) reads the admin-only binding names from
 `slm_lib_admin[]` in `kernel/src/lua_slm.c` and fails on any
 `lua /mnt/files/<script>.lua` in `scripts/`, `kernel/src/`, `docs/` or

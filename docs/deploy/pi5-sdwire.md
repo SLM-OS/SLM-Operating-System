@@ -58,22 +58,31 @@ For a Pi 5 it:
 1. Builds with `make kernel PLATFORM=RASPI5 <flags>` (`make
    kernel-clean` first when the platform or flags change).
 2. Checks live state (`run_health_check`, `list_claims`,
-   `bindings_list`), records the starting power state, and claims the
-   board (`claim_sbc`, about 30 minutes for a single run).
+   `bindings_list`), records the starting power state, claims the board
+   (`claim_sbc` with a task `custody_id`, about 30 minutes for a single
+   run) and reads the claim's custody block: if it shows activity since
+   the task's last claim, it verifies the card against the last release
+   fingerprint before deploying.
 3. Checks the card and deploys with one `sdwire_update` call that keeps
-   the current kernel as `<kernel>.prev` (the steps below).
+   the current kernel as `<kernel>.prev`, checks the written kernel with
+   `sdwire_hash` while the board is off, then powers it on (the steps
+   below).
 4. Captures the console until `slmos>` (90 s timeout), scans for errors
    and runs the requested shell commands with `serial_send`.
-5. Restores the previous kernel unless `--keep` was given, returns the
-   board to its starting power state, and releases the claim.
+5. Takes the test kernel off again unless `--keep` was given, leaves the
+   board functional with its power state stated, and releases the claim
+   with a statement (summary and change list, power-on behaviour,
+   `functional`, and a fingerprint with the `sdwire_hash` of each kernel
+   image).
 
 ---
 
 ## Manual workflow (MCP tools)
 
 These are the skill's Pi 5 steps, for when a run needs something the
-skill does not do. Claim the board first (`claim_sbc`) and release it
-at the end (`release_sbc`). Destructive tools (here `sdwire_update`,
+skill does not do. Claim the board first (`claim_sbc`, reading its custody
+block) and release it at the end with a statement (`release_sbc`;
+[lab rules](../lab-operations.md#claims-custody-and-release)). Destructive tools (here `sdwire_update`,
 `power_cycle`, `power_off`, `serial_send`, `boot_test`; `power_on` needs no
 token) answer the first
 call with `status: confirmation_required` and a `confirm_token`; repeat
@@ -132,12 +141,16 @@ sdwire_update(sbc_name="<sbc>", partition=1,
   copies=["<abs path>/build/kernel/slmos.bin:kernel_2712.img.new"],
   renames=["kernel_2712.img:kernel_2712.img.prev",
            "kernel_2712.img.new:kernel_2712.img"],
-  reboot=true)
+  reboot=false)
 ```
 
-`reboot=true` power-cycles the board when the card is back on the DUT,
-which also powers on a board that started off. A result saying `Not
-power cycled: ...` means the claim was lost: report it and stop.
+Then, with the board still off, check what was written:
+`sdwire_hash(sbc_name="<sbc>", partition=1, path="kernel_2712.img")`.
+Its `digest` must equal the sha256 of `build/kernel/slmos.bin`; `"changed":
+true` means hash it again. Then `power_on(sbc_name="<sbc>")`. Declare the
+copy, renames and backup as changes made to the board (labctl's
+`record_change`, #86, is not on the server yet: list them in the release
+summary).
 
 The firmware loads only the file `kernel=` names, never `slmos.bin`. A
 kernel copied under another name is ignored and the old kernel keeps
@@ -163,11 +176,10 @@ Always set `capture_until` to a literal `slmos>`; without it the call
 blocks for the whole timeout. Garbled first characters of the echoed
 command are a known cosmetic labctl issue.
 
-### Step 5: Restore
+### Step 5: Take the test kernel off, release
 
-Unless the new kernel is to stay, one call puts the card back as found.
-It powers the board off before switching the card; `reboot` matches the
-starting power state (`false` leaves the board off).
+Unless the new kernel is to stay, one call puts the card's kernel back.
+It powers the board off before switching the card and leaves it off.
 
 - For each name that existed before: rename `<kernel>` to
   `<kernel>.test` and `<kernel>.prev` to `<kernel>`, then delete
@@ -179,18 +191,26 @@ sdwire_update(sbc_name="<sbc>", partition=1,
   renames=["kernel_2712.img:kernel_2712.img.test",
            "kernel_2712.img.prev:kernel_2712.img"],
   deletes=["kernel_2712.img.test"],
-  reboot=<true if the board started on>)
+  reboot=false)
 ```
 
 To keep the new kernel instead, delete the backup
 (`deletes=["<kernel>.prev"]`) so the next run's leftover check does not
-stop on it, or list the kept backups in the report.
+stop on it, or declare the kept backups.
+
+With the board off, `sdwire_hash` each kernel image and `config.txt` for
+the fingerprint, then `power_on` if the board should be on (by habit, as
+it was when claimed). Release with
+`release_sbc(sbc_name="<sbc>", summary=..., functional_state=...,
+functional=..., fingerprint={"kernel_2712.img sha256": ..., "config.txt
+sha256": ..., "autoboot.txt": ..., ".prev files": "none", "partitions":
+...})`.
 
 ---
 
 ## Boot reliability runs
 
-Deploy as in Step 3 with `reboot=false`, then repeat:
+Deploy and hash as in Step 3, without the `power_on`, then repeat:
 
 ```
 boot_test(sbc_name="<sbc>", expect_pattern="slmos>", runs=<at most 3>, timeout=90)
@@ -294,4 +314,4 @@ Most common causes, in order:
 
 ---
 
-*Last updated: 8 December 2026 (D2 batch 5: MCP-only steps, the skill's backup and restore, worktree staging, reliability runs)*
+*Last updated: 8 December 2026 (labctl custody and release statement, `sdwire_hash` check of the written kernel; D2 batch 5: MCP-only steps, the skill's backup and restore, worktree staging, reliability runs)*
