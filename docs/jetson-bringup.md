@@ -4,7 +4,8 @@ How SLM-OS takes over a Jetson Orin Nano from UEFI and brings each block up
 from cold: the EFI hand-off, what works after a UEFI-direct boot, the per-block
 cold bring-ups (RJ45 on PCIe C8, XUSB, the IMX219 camera, GA10B and the GPU
 consumers on its channel), the findings that shaped them, and the bring-up
-failure messages. Audience: developers changing the boot path or a driver.
+failure messages. Audience: developers changing the boot path or a driver, or
+porting SLM-OS to another Tegra234 (Orin) board ([porting notes](#porting-to-another-tegra234-board)).
 
 Operators deploying to a board want
 [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md) instead (board
@@ -20,6 +21,23 @@ This material was split out of `docs/deploy/jetson-uefi-direct.md` on
 2026-12-08 (docs refresh D2 batch 5). Code comments that cite that file for
 "Findings", "Memory clock", "GA10B cold bring-up", "IMX219 camera" or
 "Operator library on the cold channel" now mean the sections below.
+
+### Terms
+
+| Term | Meaning |
+|---|---|
+| BPMP, MRQ | Boot and Power Management Processor, the coprocessor that owns clocks, resets and power domains; an MRQ is one request to it |
+| HSP, IVC | Hardware Synchronization Primitives (doorbells, shared mailboxes, semaphores); Inter-VM Communication, the shared-memory ring protocol used over them |
+| EMC | External Memory Controller (the DRAM clock) |
+| SPE, TCU, RCE | Sensor Processing Engine; Tegra Combined UART, the SPE firmware's console service (console input reaches SLM-OS through it); the camera real-time CPU (RTCPU) |
+| CBB | Control Backbone, the on-chip interconnect and its firewall ([`jetson-cbb-report.md`](jetson-cbb-report.md)) |
+| NDIV | CPU PLL multiplier; a core's frequency request |
+| PoC | Point of Coherency (cache maintenance target) |
+| C8, APPL, DBI, P2U, UPHY, LTSSM, PERST# | The PCIe root complex used for the RJ45; its application-layer and DesignWare register windows; its PHY bricks and their BPMP-owned lane assignment; the link training state machine; the endpoint reset line ([`jetson-pcie-investigation.md`](jetson-pcie-investigation.md)) |
+| FPCI, CNR, IFR | XUSB's internal PCI configuration window; xHCI's Controller Not Ready bit; the XUSB falcon's boot firmware in the IFR (no firmware load needed) |
+| PRI, ACR, WPR, LS PMU, FECS, GPCCS | GA10B's register ring; the Access Control Region loader that verifies low-secure firmware into the Write-Protected Region; the GPU's PMU running the low-secure RTOS; the GR engine's context-switch falcons ([`gpu.md`](gpu.md#terms-used-on-this-page)) |
+| TSG, RAMFC, USERD, PBDMA | GPU channel structures: the time-slice group, the channel's saved state, its user-visible put/get page, the pushbuffer DMA engine |
+| Session image | A one-shot `SESSION.efi` booted once through BootNext ([`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md)) |
 
 ---
 
@@ -163,6 +181,128 @@ to the next boot option.
 
 ---
 
+## Cold bring-up at a glance
+
+After ExitBootServices almost every block SLM-OS uses is unpowered or
+unclocked, and an MMIO access to such a block stops the board ("Unhandled
+Exception in EL3";
+[`jetson-cbb-report.md`](jetson-cbb-report.md#the-power-rule-unpowered-blocks-stop-the-board-too)).
+So each driver powers its block through BPMP (the Boot and Power Management
+Processor, which owns every Tegra234 clock, reset and power domain) itself,
+records success in a software flag, and checks that flag before its first
+register access; BPMP state queries are never the check (finding 4). Every row
+after BPMP is skipped or refused when `bpmp_init` fails; the boot goes on
+without that hardware.
+
+The full order in `kernel_main` (`kernel/src/main.c`) on a Jetson boot:
+watchdog disable, `uart_init()`, the entry check, `dtb_parse`, `vmm_init`,
+`pmm_init`, `gic_init`, `timer_init`, `rng_init` (row 0's seed),
+`smp_init` (secondaries up, cluster NDIV sync), then rows 2-9 below in table
+order, then `scheduler_init`. Rows 3 and 4 run only if BPMP answers
+`MRQ_PING`. Between rows 7 and 8 come `pcie_init` (no Jetson backend),
+`hailo_platform_install` and `cdc_ecm_probe_and_register`, none of which
+touches a Tegra block.
+
+| # | Block | Brought up by | Guard before the first MMIO | Refusal and failure codes | Ordering enforced by |
+|---|---|---|---|---|---|
+| 0 | Boot entropy (#1308, PR #1324) | `efi_stub_entry`, before ExitBootServices: 32 bytes from EFI_RNG_PROTOCOL into `slmos_boot_entropy`; `rng_init` absorbs and wipes them | none needed (a firmware call) | no protocol: jitter-only entropy, `efi_rng=absent`; GetRNG error: `efi_rng=failed`. The Jetson firmware (UEFI 36.4.7) offers the protocol: `efi_rng=32B` on jetson-nano-2, 10/10 boots, 2026-12-02 (#1308) | `kernel/tests/test_boot_entropy.c`, `make test-qemu-uefi` |
+| 1 | Entry check (ADR 0018) | `jetson_refuse_unsupported_entry()` right after `uart_init()` | `boot_entry_supported(slmos_boot_source)` | anything but `BOOT_SOURCE_UEFI` halts with `unsupported entry` | `make check-jetson-entry-order` |
+| 2 | BPMP | `bpmp_init()`: HSP doorbell discovery and IVC handshake ([below](#bpmp)) | `bpmp_is_available()` (initialised and `MRQ_PING` answered) for every later caller | `BPMP init: rc=<n>`: `hsp_init` -1 (no HSP base) or -2 (DIMENSIONING read all ones); `mrq_init` -1 (no SYSRAM address) or the IVC handshake's -1 (bad arguments) or -2 (BPMP did not acknowledge within 500 ms); per call, `mrq_send` -1..-5 | `kernel/tests/test_bpmp.c` |
+| 3 | EMC floor (#1161) | `emc_hold_boot_begin()`, only if BPMP answers the ping: `MRQ_BWMGR_INT` `CALC_AND_SET` for 3199 MHz | BPMP only, no MMIO | rate checked after every later boot step and every 2 s; `EMC: 3199 MHz at the end of boot (N checks, M drops)`; `clocks` shows the counters | `make check-emc-rate-path` (no `MRQ_CLK` `set_rate` on EMC); `test_emc_hold.c` |
+| 4 | Fan (#1105) | `tegra_fan_init()`: BPMP clocks PWM3 (`0x032A0000`) and the tachometer (`0x039C0000`), deasserts their resets, sets a level; the control task starts later | `g_fan.ready` (set only after the clocks are on) | -1 without BPMP; `fan: PWM3 setup failed (step N)` | `test_tegra_fan.c` (no `make check-*`) |
+| 5 | cam_i2c, I2C3 (#1235) | `tegra_i2c_cam_boot_hook(bpmp_rc)`: parent, rate, clock, reset, then `tegra_i2c_init` | `tegra_i2c_bus_is_powered`, inside `i2c_bus_acquire()` | -6 `TEGRA_I2C_ERR_NOT_POWERED`, -7 `IMX219_ERR_BUS_WEDGED`, -4 `slm.camera.ERR_NOT_POWERED` | `make check-cam-i2c-cold-order`, `make check-imx219-session` |
+| 6 | PCIe C8 (#25) | `tegra_pcie_c8_boot_hook(bpmp_rc)`: power domain, `vpcie3v3` (PAA.05), clocks and resets, PERST#, link, bus 1 (Type 0), BARs, MSI-X self-test | `pcie_c8_mmio_check()` / `_guard()`; `tegra_pcie_c8_access_begin()`/`_end()` around NIC access; `tegra_pcie_c8_powered_begin()`/`_end()` for root-port-only reads | the cold run returns `TEGRA_PCIE_ERR_*` -20 and -30..-39 (refusals and failures, [`jetson-pcie-investigation.md`](jetson-pcie-investigation.md#error-codes)), printed as `pcie-c8: cold bring-up stopped at <step>: <reason> (rc=<n>, ...)`; C8 stays powered after a late failure such as -35 | `make check-pcie-c8-cold-order` (supply before PERST#, Type 0 config for bus 1), `make check-c8-guard` (no C8 or NIC MMIO outside the guard) |
+| 7 | GA10B GPU (#1088, #1092) | `ga10b_cold_run()` one step at a time (13 numbered steps, [`gpu.md`](gpu.md#cold-bring-up); step 1 is the BPMP power-on) | inside the run, each step touches only blocks its predecessors powered and a done step never reruns; afterwards, GPU users check `ga10b_cold_progress()` (for example `>= GA10B_COLD_CHANNEL` before the GPU program attaches) or find no pipeline installed and stay on the CPU. One exception: before the run, `main.c` reads NV_PMC_BOOT_0 and `gpu_init()` reads NV_PMC_BOOT_42 and NV_PMC_ENABLE, and on UEFI-direct boots they answer `0xb7b000a1`, `0x17ba1000`, `0x40000000` (`docs/evidence/nic-25/final/slmos/final_image_45909305/raw/boot_console_slmos.txt`) | minus the failed step's number (1-13; the step prints its reason), or -100 `GA10B_COLD_ERR_BUSY`; consumers stay on the CPU | nothing enforces the 13-step order: the steps are an enum run in sequence by `main.c`, and `kernel/tests/test_ga10b_cold*.c` (QEMU test kernel) cover helpers and step names only. Details: [`gpu.md`](gpu.md#cold-bring-up) |
+| 8 | RTL8168 NIC (#25) | `pcie_c8_nic_boot_hook()`, then `rtl8169_register()` | the C8 guard (`PCIE_C8_*`, `pcie_c8_guard.h`) | refusals -20 not powered, -21 not UEFI (QEMU DIRECT only), -22 no BPMP, one `rj45:` line each; if C8 is powered but the cold run did not finish, the endpoint-ready flag stays clear, `tegra_pcie_c8_access_begin()` refuses, and the driver prints `rtl8168: C8 link is not up; RJ45 driver not registered` (as after -35, #1340, even though the link itself is at L0). -23/-24 (`PCIE_C8_FAILED_*`) are returned only by the `pcietrain` shell command | `make check-c8-guard` |
+| 9 | XUSB / xHCI (#1084) | `xhci_init()` → `xusb_t234_cold_bringup()`, 5 steps ([below](#xusb-cold-bring-up)) | no separate flag: `xhci_init` touches the apertures only after the bring-up returns 0, then checks CAPLENGTH is not all ones, and every later access goes through the controller `xhci_init` set up; a failed bring-up leaves no USB host | -1 for every failure, with the step named on the console (`xusb-cold: BPMP unavailable`, `xusb-cold: step N failed` plus the failing BPMP rc or `controller not ready, USBSTS=...`) | `kernel/tests/test_xhci_tegra.c` (no `make check-*`) |
+| - | Camera RCE, extperiph1 | on first camera use, not at boot: `camrtc_init` enables the three RCE clocks and deasserts RESET_RCE_ALL through BPMP, waits 10 ms, and only then reads the RCE HSP | that first HSP read must not return 0 or all ones (a check after powering, not a power test) | [`jetson-camera.md`](jetson-camera.md#what-uefi-leaves-and-what-slm-os-powers) | nothing (`camrtc_init`'s order is in one function; `make check-imx219-session` covers the capture session, not this order) |
+
+Two more boot-time Tegra steps touch no unpowered block: the watchdog disable
+at `0x02190000` (before the entry check, so a refused boot stays halted) and
+the CPU cluster frequency sync in `smp_init`
+(`tegra234_cpufreq_sync_to_boot_cpu()`, `kernel/drivers/tegra_cpufreq.c`,
+finding 5). A cluster runs at its fastest core's request, and each core's
+request is an NDIV value (the CPU PLL multiplier, 12.8 MHz per step) in a
+32-bit word at `0x0E002000 + 8 * (cluster * 4 + MPIDR.Aff1)`; the sync copies
+CPU 0's NDIV to every core. Only those words may be touched: the `+4` words
+between them are unbacked, and reading one stops the board with an SError
+into EL3.
+
+### BPMP
+
+`bpmp_init()` (`kernel/drivers/bpmp/`) runs once, from `main.c`, after
+`smp_init`:
+
+1. `hsp_init(0x03C00000)` (TOP0 HSP): reads the HSP DIMENSIONING register
+   to find the doorbell blocks (their offset depends on the shared-mailbox,
+   semaphore and arbitrated-semaphore counts, so it is computed, not fixed),
+   then caches the CCPLEX and BPMP doorbell addresses. An all-ones read
+   returns -2.
+2. `mrq_init(0x40070000, 0x40071000)`: the CPU→BPMP and BPMP→CPU IVC
+   channels, 4 KB each in SYSRAM, mapped Normal Non-Cacheable by `vmm_init`.
+   Runs the IVC handshake with the BPMP firmware (500 ms timeout).
+3. `bpmp_is_available()` then sends `MRQ_PING` (challenge `0xDEADBEEF`,
+   expected reply the challenge shifted left by one) and prints
+   `BPMP: MRQ_PING OK`.
+
+Every request after that is one `mrq_send()`: write the IVC frame, ring the
+BPMP doorbell, poll for the reply for up to 100 ms, under one spinlock with
+IRQs masked (never called from an ISR). Codes: -1 not initialised, -2 TX
+channel busy, -3 TX commit rejected or doorbell ring failed, -4 timeout, -5 RX consume failed; the
+BPMP's own error comes back separately. MRQs used: `MRQ_PING`, `MRQ_CLK`
+(enable, disable, rates, parents), `MRQ_RESET`, `MRQ_PG` (power domains),
+`MRQ_UPHY` (PCIe lanes), `MRQ_THERMAL`, `MRQ_BWMGR_INT` (the EMC floor). The
+HSP and SYSRAM addresses are compiled in (`kernel/include/platform.h`);
+L4T Linux takes the same channel locations from the device tree's `bpmp`
+node, so compare them there on another board.
+
+The numeric clock, reset and power-domain ids SLM-OS passes are the
+Tegra234 ABI values from L4T's `tegra234-clock.h`, `tegra234-reset.h` and
+`tegra234-powergate.h`, copied as `TEGRA234_CLK_*`, `TEGRA234_RESET_*` and
+`TEGRA234_POWER_DOMAIN_*` into `kernel/include/platform.h` (GPU clocks and
+reset, PCIe C8, EMC, fan, UARTA) and `kernel/include/tegra234_clocks.h` (the
+GPU power domain, XUSB, camera, RCE, I2C). They are SoC-wide, not board-specific.
+
+### The two lab boards
+
+| | jetson-nano-1 | jetson-nano-2 |
+|---|---|---|
+| ESP | 4 GiB `SLMOS-ESP` on NVMe | 4 GiB `SLMOS-ESP` on NVMe |
+| Power-on default | SD Linux (UEFI-direct runs need BootNext) | UEFI-direct SLM-OS (BootOrder `0009` first) |
+| Camera | IMX219 on connector A; the only lab board with one | none |
+| Onboard RJ45 | not working so far: every recorded jetson-nano-1 UEFI-direct boot stopped at the MSI self-test with rc=-35 and left the RJ45 unregistered: 3 of 3 in #1340 and one more on 2026-12-08, all after a warm reset from SD Linux; no passing nano-1 boot and no cold power-on boot is recorded (#1340, open, cause not established); on 2026-12-08 498 of the 500 self-test interrupts arrived | works (#25: 10/10 cold and 10/10 warm boots) |
+
+Deploy details per board: [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md).
+
+### Porting to another Tegra234 board
+
+What is SoC-wide, what is specific to the Orin Nano module or the dev-kit
+carrier, and where each value comes from. "Compiled in" means a constant in
+the source, not read from the device tree (DT) or the UEFI memory map.
+
+| Item | Value on the dev kit | Source | Scope |
+|---|---|---|---|
+| Console | TX to UARTC `0x0C280000`, RX from TOP0 HSP shared mailbox 0 `0x03C10000` (filled by the SPE firmware); `uart_init()` does not reprogram the UART (baud and clock as the firmware left them, 115200 8N1 in the lab); RX is polled | compiled in (`platform.h`, `uart_tegra.c`) | SoC addresses; which UART the carrier's debug port carries, and how it reaches the lab host, is board wiring ([`jetson-boot.md`](jetson-boot.md#serial-console)) |
+| BPMP transport | HSP `0x03C00000`, IVC `0x40070000`/`0x40071000` | compiled in | SoC and BPMP firmware layout (see [BPMP](#bpmp)) |
+| Clock, reset, power-domain ids | `TEGRA234_*` | compiled in, from L4T's ABI headers | SoC-wide |
+| EMC floor | 3199 MHz (`TEGRA234_EMC_MAX_HZ`, the top rate of this module's EMC table under JetPack) | compiled in | module: another module's table may top out elsewhere |
+| DRAM | three ranges in `pmm_init` (four `pmm_add_region_split` calls, because the first is split around the 4 MB camera frame carveout at `0xA1000000`): `0x80000000`-`0xBDE00000`, `0xC2000000`-`0xFFFE0000`, `0x100000000`-`0x240000000`, about 6.9 GiB above the kernel image; OP-TEE at `0xBE000000`-`0xC2000000` skipped; NC DMA pool `0xBDE00000` (2 MB) | compiled in from the dev kit's `/proc/iomem`; at run time only the DT's reserve map, the DTB itself and the model pages the EFI stub delivered (`boot_models_reserve()`) are carved out | module (8 GB Orin Nano): a different DRAM size or carveout layout needs new ranges |
+| CPUs | 6 cores, MPIDRs `0x000`, `0x100`, `0x200`, `0x300`, `0x10200`, `0x10300` | count from the DT (capped at `MAX_CPUS` = 8, `config.h`); MPIDRs compiled in (`kernel/sched/smp.c`) | module: an 8- or 12-core Orin needs the table and `MAX_CPUS` changed |
+| GIC | distributor `0x0F400000`, redistributors `0x0F440000`+ (64 KB-aligned frames, CPU 0-3 at `0x0F440000`-`0x0F4A0000`, then a gap, CPU 4-5 at `0x0F500000` and `0x0F520000`) | compiled in | SoC |
+| Hardware timer ticks | need the patched tegra234 BL31 (`tools/tfa-patches/0004-*`); `make kernel PLATFORM=JETSON_ORIN_NANO JETSON_HW_TICK=OFF` builds the cooperative fallback for a stock BL31 | build flag | firmware |
+| SMMU | not programmed: SLM-OS has no SMMU driver, and every DMA master it uses (GPU, RCE, xHCI, the NIC) is given physical addresses with the SMMU in the bypass state UEFI leaves | n/a | firmware: a UEFI that leaves the SMMU translating would break all four |
+| PCIe C8 | apertures, P2U lanes, SPIs 356/357, power domain 13 compiled in; lanes, link speed and the `vpcie3v3` supply GPIO read from the DT node `pcie@140a0000` | mixed | carrier: which controller carries the NIC, and its supply GPIO |
+| Ethernet | RTL8168 on C8 | compiled in | carrier (other carriers use the SoC's EQOS/MGBE) |
+| Camera | I2C3, mux and reset GPIOs, connector A, NVCSI port B / stream 1 | compiled in | carrier ([`jetson-camera.md`](jetson-camera.md)) |
+| Fan | PWM3 `0x032A0000`, tachometer `0x039C0000`, nvfancontrol's quiet curve | compiled in | carrier |
+| GPU | 1 GPC / 4 TPCs checked in step 9; constant GR table generated from a jetson-nano-2 nvgpu trace; firmware from L4T 36.4.7's `ga10b` set | compiled in | module: another floorsweep fails step 9 by design |
+| XUSB | port roles (usb2-0 device-mode USB-C, usb2-1 hub, usb2-2 M.2); pad calibration from the fuses at `0x03810000` | roles compiled in, calibration read per boot | roles are carrier wiring |
+| UEFI teardown | everything above was measured after UEFI 36.4.7's ExitBootServices | n/a | firmware: recheck which blocks are left on after a different L4T release |
+| GPU PMC reads before power-up | `main.c` (NV_PMC_BOOT_0) and `gpu_init()` (NV_PMC_BOOT_42, NV_PMC_ENABLE) read GPU BAR0 at `0x17000000` before `ga10b_cold_run()` step 1, unguarded; they answer after UEFI 36.4.7 (why they are reachable before SLM-OS powers the GPU is not established) | compiled in | firmware: recheck first on another board or UEFI release, since an abort there would stop the boot |
+
+
+---
+
 ## What works after a UEFI-direct boot
 
 | Area | State |
@@ -170,14 +310,14 @@ to the next boot option.
 | Console | UARTC output; input through the TCU HSP mailbox |
 | CPUs | 6 online at EL2h through PSCI `CPU_ON`, NDIVs equalised to CPU 0's (1728 MHz) |
 | Preemption | Hardware timer ticks on every CPU (patched BL31) |
-| Memory | The PMM regions skip the OP-TEE carveout (~6.7 GB usable); UEFI's only firmware-owned RAM below `0x240000000` is 128 KB of RuntimeServicesData at `0xFFFE0000`, which the PMM range already stops at |
-| BPMP | IVC handshake and MRQ calls work |
+| Memory | The PMM regions skip the OP-TEE carveout (about 6.9 GiB in the three PMM ranges above the kernel image (heap start `0x83260000`); a booted kernel reported 6,125,504 KB free after boot-time allocations (`docs/evidence/nic-25/final/slmos/final_image_45909305/raw/boot_console_slmos.txt`)); UEFI's only firmware-owned RAM below `0x240000000` is 128 KB of RuntimeServicesData at `0xFFFE0000`, which the PMM range already stops at |
+| BPMP | IVC handshake and MRQ calls work; every cold bring-up depends on it (see the table above) |
 | USB / network | Works (#1084). `xhci_init` brings XUSB up from cold (see [XUSB cold bring-up](#xusb-cold-bring-up)); the hub on usb2-1 and the RTL8153 behind it enumerate, CDC-ECM binds; DHCP, ping and the telnet shell work. USB2 only: the SuperSpeed lanes are not used |
 | Camera RCE | Works: `rcediag` completes HELLO, PING and `CH_SETUP`. MB2 loads the RCE firmware before UEFI, and `camrtc_init` powers RCE through BPMP |
-| Camera I2C / IMX219 | Works (#1235; see [IMX219 camera](#imx219-camera-1235)): `imx219` reads CHIP_ID 0x0219, `csidiag` captures (status=1), and Lua capture, `camera_sweep.lua`, `camera_flatfield.lua` and `demo_imx219_mnist.lua` run |
+| Camera I2C / IMX219 | Works on jetson-nano-1, the board with the camera (#1235; see [IMX219 camera](#imx219-camera-1235) and [`jetson-camera.md`](jetson-camera.md)): `imx219` reads CHIP_ID 0x0219, `csidiag` captures (status=1), and Lua capture, `camera_sweep.lua`, `camera_flatfield.lua` and `demo_imx219_mnist.lua` run (CHIP_ID, `csidiag`, Lua capture, the demo and `camera_metrics.lua` rechecked 2026-12-08) |
 | GPU | Works (#1088). Brought up from cold during boot (see [GA10B cold bring-up](#ga10b-cold-bring-up)); the MNIST GPU pipeline (`slm.gpu_run_mnist`, `slm.model_infer_file` with `gpu use inference on`) runs on an SLM-OS-created channel. The sched and eviction GPU consumers and the operator library run on the same channel (#1092, PR #1095; see [Scheduler and eviction GPU consumers](#scheduler-and-eviction-gpu-consumers-1092)) |
 | PCIe | The generic PCIe layer has no Jetson backend (`pcie: no backend available`). PCIe C8, the only root complex SLM-OS uses on Jetson, is brought up by its own cold run (#25) |
-| Onboard RJ45 | Works (#25; see [Onboard RJ45](#onboard-rj45-rtl8168-on-pcie-c8-25)): C8 cold bring-up, RTL8168 as `eth0` beside `usb0`, DHCP, telnet, iperf3 TCP/UDP at or above stock Linux, 1 GiB to-DUT about 0.2 % behind its best case |
+| Onboard RJ45 | Works on jetson-nano-2; on jetson-nano-1 every recorded boot stopped at the MSI self-test (#1340) (#25; see [Onboard RJ45](#onboard-rj45-rtl8168-on-pcie-c8-25)): C8 cold bring-up, RTL8168 as `eth0` beside `usb0`, DHCP, telnet, iperf3 TCP/UDP at or above stock Linux, 1 GiB to-DUT about 0.2 % behind its best case |
 | Models from disk | Works ([ADR 0002](adr/0002-uefi-model-delivery.md), [Models on the ESP](deploy/jetson-uefi-direct.md#models-on-the-esp)): a 1.04 GiB GGUF reads in 780 ms from NVMe, 68 s from SD; 20/20 cold boots verified it and `slm load` took 346 ms (c69438a2, 2026-11-07; that run's 55.6 s from power-on to `slmos>` predates the caches-on stub copy of 2026-12-01, 90bb8063, which removed about 21 s) |
 | Memory clock | UEFI leaves EMC at 204 MHz. Right after `bpmp_init`, `main.c` asks BPMP's bandwidth manager for a 3199 MHz floor (finding 18); the rate is checked after every boot step and every 2 s after boot. `clocks` shows the rates and the check counters, `clocks emc <MHz>` requests another floor |
 
@@ -190,7 +330,8 @@ not what limits the CPU path. `slm load` does feel it: 590 ms at 204 MHz.
 
 ### Onboard RJ45 (RTL8168 on PCIe C8, #25)
 
-Works after a UEFI-direct boot. The Super Developer Kit's RJ45 is a
+Works after a UEFI-direct boot on jetson-nano-2; not so far on jetson-nano-1
+(#1340, below). The Super Developer Kit's RJ45 is a
 Realtek RTL8168H (`10EC:8168`, rev `0x15`) behind Tegra234 PCIe root
 complex C8 (`pcie@140a0000`), Gen1 x1, not the Tegra EQOS MAC. UEFI
 drives the NIC itself (the PXE and HTTP boot entries on jetson-nano-2
@@ -228,9 +369,11 @@ from the DUT in 9.140-9.147 s / 9.142-9.143 s with matching sha256
 (`final/slmos/bulk_fix/`). The to-DUT time is about 0.2 % behind the
 Linux best case; Linux measured 9.127-9.320 s depending on the boot.
 The full comparison is in
-[`networking.md`](networking.md) ("Onboard RJ45"); the bring-up and
-the root cause of the old stall in
-[`jetson-pcie-investigation.md`](jetson-pcie-investigation.md).
+[`networking.md`](networking.md) ("Onboard RJ45"); the bring-up, its
+error codes and the root cause of the old stall in
+[`jetson-pcie-investigation.md`](jetson-pcie-investigation.md). On
+jetson-nano-1 the same image has stopped at the MSI self-test on every
+recorded boot (4 of 4, all warm resets; #1340).
 Commands: `c8`, `rtl`, `net linklog`, `net dhcpbench`, `iperf3`,
 `bulk` (see `help <cmd>`).
 
@@ -279,9 +422,13 @@ unclocked. That controller is I2C3 (tegra234.dtsi gives it
 SLM-OS used I2C2's ids until #1235 (the kexec boot used until ADR 0018
 hid the error, because Linux had left I2C3 running). BPMP reports the
 other camera blocks (extperiph1, VI, NVCSI, NVCSILP, the VI and ISPA
-power domains) off, even under idle Linux, and SLM-OS powers them
-itself. The RCE clocks read on after a UEFI-direct boot
-because `camrtc_init` turns them on.
+power domains) off, even under idle Linux. SLM-OS turns extperiph1 on
+itself; VI and NVCSI are powered by RCE and still read off in BPMP after
+captures, with the session open. The three RCE clocks already read on before
+`camrtc_init` runs (2026-12-08); `camrtc_init` enables them anyway. The
+whole camera path (RCE transport, VI wire format, GPIO, session) is in
+[`jetson-camera.md`](jetson-camera.md); this section keeps the boot-time
+part.
 
 Right after `bpmp_init`, `main.c` calls
 `tegra_i2c_cam_boot_hook(bpmp_rc)` (`kernel/drivers/i2c/i2c_tegra_cold.c`).
@@ -324,8 +471,7 @@ The capture session now tracks the RCE channel and the sensor state
 separately. Before this change, a capture after `csidiag` or `imx219`
 failed with status=14 (FALCON_ERROR, FRAME_START_TIMEOUT), because
 those commands leave the sensor in standby
-(`docs/jetson-camera-imx219-driver-notes.md`, "Session state and
-locking"). The hardware evidence below covers both cases: the first Lua
+([`jetson-camera.md`](jetson-camera.md#capture-session)). The hardware evidence below covers both cases: the first Lua
 capture after `csidiag`, and the first after `imx219`, each ran plan=2
 (a restream on the open channel). The QEMU session runner tests cover
 them too.
@@ -697,3 +843,4 @@ stuck in SLM-OS, SD Linux not coming up) are in
 ---
 
 *Created: 8 December 2026 (split from `docs/deploy/jetson-uefi-direct.md`, docs refresh D2 batch 5)*
+*Last updated: 8 December 2026: terms, the cold bring-up table and boot order, BPMP, the two boards, porting notes, RCE clock state from a live check, camera links moved to `jetson-camera.md` (docs refresh D2 batch 8)*

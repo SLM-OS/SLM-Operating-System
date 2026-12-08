@@ -139,14 +139,73 @@ ways; both lab Jetsons use CP2102s.
 
 | Device | Address | Description |
 |--------|---------|-------------|
-| `ttyTCU0` | Via HSP | Tegra Combined UART, Linux's name for this console: **the path SLM-OS uses** |
+| `ttyTCU0` | Via HSP | Tegra Combined UART, Linux's name for this console. SLM-OS uses the same physical console but not Linux's TCU path: TX is a direct UARTC write, RX the TCU mailbox (below) |
 | `ttyTHS0` | 0x03100000 | UARTA on GPIO header (Pin 8/10) — blocked by CBB at EL2 |
 
 **SLM-OS serial path:**
 - **TX:** direct write to the UARTC THR at `0x0C280000`, with a `dsb sy` before each LSR read (`uart_tegra.c`)
 - **RX:** the SPE writes console input to the TCU HSP mailbox at `0x03C10000`; SLM-OS polls the mailbox
 
-See `docs/jetson-tcu.md` for TCU architecture details and `docs/archive/investigations/jetson-el2-bringup.md` for the original implementation.
+`uart_init()` does not reprogram UARTC (no divisor or line-control writes): it uses the UART as the firmware left it. RX is polled; no console interrupt is used.
+
+This section is the current description of the console. The original TCU
+research log (December 2025 to April 2026) is archived as
+[`archive/investigations/jetson-tcu-2025-12.md`](archive/investigations/jetson-tcu-2025-12.md);
+`docs/archive/investigations/jetson-el2-bringup.md` has the original
+implementation.
+
+### HSP and the TCU mailbox
+
+HSP (Hardware Synchronization Primitives) blocks carry the shared mailboxes,
+semaphores and doorbells that SLM-OS uses for two things: console input
+(the TCU mailbox below) and the BPMP doorbells
+([`jetson-bringup.md`](jetson-bringup.md#bpmp)). The camera RTCPU has its own
+HSP ([`jetson-camera.md`](jetson-camera.md)).
+
+| Instance | Base | Used by SLM-OS for |
+|---|---|---|
+| TOP0_HSP | `0x03C00000` (`HSP_TOP_BASE`, `platform.h`) | shared mailbox 0: console RX; doorbells: BPMP IPC |
+| AON_HSP | `0x0C150000` | nothing (Linux's TCU driver sends console output through its shared mailbox 1; SLM-OS writes UARTC directly) |
+
+**Layout of an HSP instance.** A 64 KB common region (the DIMENSIONING
+register at `+0x380` gives the number of shared mailboxes in bits 3:0,
+shared semaphores in 7:4 and arbitrated semaphores in 11:8), then the
+shared mailboxes at 32 KB each, the shared semaphores at 64 KB each, the
+arbitrated semaphores at 64 KB each, and then the doorbells, `0x100`
+apart. `hsp_init` computes the doorbell base from DIMENSIONING rather than
+hard-coding it (`kernel/drivers/bpmp/hsp.c`), and fails with -2 if the read
+returns all ones. Shared mailbox n is at `base + 0x10000 + n * 0x8000`.
+
+**Shared mailbox register.** One 32-bit register: bit 31 is the TAG (1 =
+full), bits 30:0 the payload. The receiver clears it by writing 0.
+
+**TCU console input.** The SPE firmware, which keeps running after UEFI
+hands over, writes console input into TOP0_HSP shared mailbox 0
+(`TCU_RX_MBOX`, `0x03C10000`). Each message carries 1-3 characters:
+
+| Bits | Content |
+|---|---|
+| 31 | TAG (full) |
+| 25:24 | byte count, 1-3 |
+| 23:16 | third character (count 3) |
+| 15:8 | second character (count 2 or 3) |
+| 7:0 | first character |
+
+`uart_getc()` (`kernel/drivers/uart_tegra.c`) polls the TAG bit, yielding
+between polls, writes 0 to free the mailbox, then returns the characters
+one at a time from a 3-byte buffer (a count of 0 is treated as 1). The
+same mailbox feeds the non-blocking `uart_try_getc()`. The `uart_getc` comment's
+"USB-C physical UART" predates the CP2102 correction above.
+
+**Doorbells.** Doorbell indices in the TRM's table (Orin TRM 8.6, Table
+8.61): 0 CCPMU, 1 CCPLEX non-secure, 2 CCPLEX secure, 3 BPMP, 4 AON (SPE),
+5 SCE, 6 APE, 7 RCE, 8 DCE, 9 PSC. SLM-OS uses only 1 (CCPLEX, where BPMP
+rings SLM-OS) and 3 (BPMP, where SLM-OS rings BPMP); `hsp.h` names a few
+other indices differently and none of them is used.
+
+**Device tree.** L4T's device tree describes the TCU as RX on TOP0_HSP
+shared mailbox 0 (consumer) and TX on AON_HSP shared mailbox 1 (producer).
+SLM-OS reads neither from the DT; the RX address is compiled in.
 
 ---
 
@@ -156,9 +215,9 @@ See `docs/jetson-tcu.md` for TCU architecture details and `docs/archive/investig
 
 | Region | Start | End | Size | Description |
 |--------|-------|-----|------|-------------|
-| SYSRAM | 0x00000000 | 0x0003FFFF | 256 KB | System RAM (bootloader use) |
+| SYSRAM | 0x40000000 | | | Shared system RAM; the BPMP IVC channels are at `0x40070000` / `0x40071000` (`SYSRAM_BASE`, `platform.h`) |
 | Peripherals | 0x02000000 | 0x0FFFFFFF | ~224 MB | MMIO devices |
-| DRAM | 0x80000000 | varies | 4-8 GB | Main memory |
+| DRAM | 0x80000000 | 0x27FFFFFFF | 8 GB | Main memory (8 GB Orin Nano); SLM-OS uses three ranges below `0x240000000` ([porting notes](jetson-bringup.md#porting-to-another-tegra234-board)) |
 
 ### Key Peripheral Addresses (verified on hardware at EL2)
 
@@ -173,7 +232,7 @@ See `docs/jetson-tcu.md` for TCU architecture details and `docs/archive/investig
 | Watchdog | 0x02190000 | ✅ Works | Disabled early in boot |
 | ARM Timer | System register | ✅ Works | Generic Timer (CNTPCT_EL0), 100 Hz |
 
-See `docs/archive/investigations/jetson-el2-bringup.md` for the full CBB firewall peripheral map. Blocks that ExitBootServices leaves unpowered (XUSB, PCIe C8, cam_i2c, GPU) raise "Unhandled Exception in EL3" on any MMIO access until their cold bring-up has powered them.
+The full reachable/blocked map is in [`jetson-cbb-report.md`](jetson-cbb-report.md). Blocks that ExitBootServices leaves unpowered (XUSB, PCIe C8, cam_i2c, the GPU apart from the PMC identification registers `gpu_init()` reads, the fan PWM) raise "Unhandled Exception in EL3" on any MMIO access until their cold bring-up has powered them; each block's guard, refusal codes and ordering check are in [`jetson-bringup.md`](jetson-bringup.md#cold-bring-up-at-a-glance).
 
 ---
 
@@ -192,11 +251,11 @@ QEMU uses GICv2 at 0x08000000/0x08010000. The platform.h `#ifdef` handles the di
 
 | Feature | QEMU virt | Jetson Orin Nano |
 |---------|-----------|------------------|
-| UART | PL011 @ 0x09000000 | NS16550 UARTC @ 0x0C280000 (via TCU) |
+| UART | PL011 @ 0x09000000 | NS16550 UARTC @ 0x0C280000 for TX; RX through the TCU mailbox |
 | UART RX | PL011 RBR | TCU HSP mailbox @ 0x03C10000 |
 | GIC | GICv2 @ 0x08000000 | GICv3 @ 0x0F400000 |
 | RAM Base | 0x40000000 | 0x80000000 |
-| RAM Size | 1 GB (`QEMU_MEMORY` in the Makefile) | ~6.7 GB (8 GB minus OP-TEE carveout) |
+| RAM Size | 1 GB (`QEMU_MEMORY` in the Makefile) | 8 GB module; about 6.9 GiB in the three PMM ranges above the kernel image (heap start `0x83260000`); a booted kernel reported 6,125,504 KB free after boot-time allocations (`docs/evidence/nic-25/final/slmos/final_image_45909305/raw/boot_console_slmos.txt`) |
 | CPU Count | 4 (configurable) | 6 (Cortex-A78AE), all online through PSCI `CPU_ON` |
 | Exception Level | EL1 (drops from EL3) | EL2 with VHE (stays at EL2) |
 | Bootloader | Direct load (`-kernel`); `make test-qemu-uefi` also runs the EFI stub | UEFI-direct only (EFI stub); any other entry is refused |
@@ -259,7 +318,7 @@ board stays halted until power-cycled.
 ### CBB Firewall Errors (RAS)
 
 - Accessing a blocked peripheral from EL2
-- Check `docs/archive/investigations/jetson-el2-bringup.md` for the peripheral access map
+- Check [`jetson-cbb-report.md`](jetson-cbb-report.md) for the reachable/blocked map; the RAS `ADDR` line names the address (PA bit 31 shows as bit 63)
 - UARTA (0x03100000) is always blocked; use UARTC (0x0C280000)
 - An unpowered block (see Memory Map) stops the board with "Unhandled Exception in EL3"
 
@@ -280,11 +339,14 @@ More symptoms and causes: [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-di
 ### Project Documentation
 
 - `docs/deploy/jetson-uefi-direct.md` — operator guide: board layout, deploy script, test runs, ways back to SD Linux
-- `docs/jetson-bringup.md` — EFI hand-off, what works, per-block cold bring-ups, findings
+- `docs/jetson-bringup.md` — EFI hand-off, what works, per-block cold bring-ups (guards, codes, checks), the two lab boards, findings
+- `docs/jetson-cbb-report.md` — what is reachable from NS EL2, what the CBB blocks, and the unpowered-block rule
+- `docs/jetson-camera.md` — the IMX219 camera path (jetson-nano-1)
+- `docs/jetson-pcie-investigation.md` — PCIe C8 and the onboard RJ45's cold bring-up
 - `docs/adr/0018-jetson-uefi-direct-only.md` — why Jetson boots UEFI-direct only
 - `docs/platform-abstraction.md` — Comprehensive QEMU vs Jetson comparison, abstraction strategy
 - `docs/boot-sequence.md` — Boot sequence research, PE/COFF header encoding
-- `docs/jetson-tcu.md` — TCU research and the mailbox RX path
+- [HSP and the TCU mailbox](#hsp-and-the-tcu-mailbox) (above); the original TCU research log is `docs/archive/investigations/jetson-tcu-2025-12.md`
 - `docs/archive/setup/jetson-kexec.md` — the kexec-from-Linux path used until ADR 0018 (history)
 
 ### External Resources

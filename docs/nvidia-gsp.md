@@ -1,14 +1,23 @@
 # NVIDIA GSP Firmware — Research Findings
 
-This document captures research into the NVIDIA GPU System Processor (GSP) firmware boot sequence, based on analysis of the NVIDIA open-gpu-kernel-modules source and the nouveau Linux kernel driver. These findings were gathered during Phase 4X (x86-64 port) to understand what is required for bare-metal GPU compute on Ampere architecture.
+This document captures research into the NVIDIA GPU System Processor (GSP) firmware boot sequence, based on analysis of the NVIDIA open-gpu-kernel-modules source and the nouveau Linux kernel driver. These findings were gathered during Phase 4X (the x86-64 port; E1-E6 below are that plan's GSP phases, archived in `docs/archive/plans/x86-64-capstone-gap-closure-plan.md` §E) to understand what is required for bare-metal GPU compute on discrete Ampere GPUs.
+
+> **Current state (2026-12-08).** The discrete-GPU path described here is
+> still blocked at Booter Load on the x86-64 test PC (#185, open); the
+> live status is [`x86-64-gpu-inference-status.md`](x86-64-gpu-inference-status.md).
+> The Jetson's integrated GA10B does not use GSP-RM: SLM-OS brings it up
+> from cold in the nvgpu style (`kernel/gpu/nvidia/ga10b_cold.c`, #1088;
+> [`gpu.md`](gpu.md#cold-bring-up)). What carried over to Jetson is the
+> platform shim (`struct gsp_platform_ops`) and the falcon helpers, not the
+> GSP-RM sequence ([Why this matters for Jetson](#why-this-matters-for-jetson)).
 
 > **Phase E status (2026-04-16):** **FWSEC-FRTS (E3.4) succeeds on
 > retail Ampere** (GA107 / RTX 3050 under VFIO on test-pc), 3/3
 > runs, WPR2 populated. **Booter Load (E3.4.d) is blocked** on this
 > platform by the SEC2 priv-lock raised by BSI after vfio-pci's
 > mandatory FLR (issue #185). E3.4.e, E4, E5, E6 are transitively
-> blocked. Code-shipped portions transfer cleanly to Jetson and
-> bare-metal SLM-OS. **See `docs/x86-64-gpu-inference-status.md`
+> blocked. (Banner as of April 2026: the Jetson later took a
+> different path, see the current state above.) **See `docs/x86-64-gpu-inference-status.md`
 > for the live handoff, the root-cause explanation, and the
 > ranked paths forward.** Execution plan archived at
 > `docs/archive/plans/x86-64-capstone-gap-closure-plan.md` §E.
@@ -17,9 +26,9 @@ This document captures research into the NVIDIA GPU System Processor (GSP) firmw
 
 ## Summary
 
-**GSP is mandatory on Ampere (GA10x) and later.** There is no legacy register-programming mode. The GPU gates engine access behind GSP-RM initialization — uninitialized engine registers return `0xBADF5040`. Without GSP, SLM-OS can enumerate the GPU, read identification registers, and access VRAM via BAR1, but cannot perform compute, 3D, or display operations.
+**GSP is mandatory on discrete Ampere (GA10x) and later.** There is no legacy register-programming mode. The GPU gates engine access behind GSP-RM initialization — uninitialized engine registers return `0xBADF5040`. Without GSP, SLM-OS can enumerate the GPU, read identification registers, and access VRAM via BAR1, but cannot perform compute, 3D, or display operations.
 
-**Bringing GSP up is complex but tractable.** The boot chain involves two separate microcontrollers (SEC2 Falcon and GSP RISC-V), cryptographic verification, a 38 MB firmware blob, and a full RPC communication stack. SLM-OS now has the firmware embedded in the kernel image (E1), the BIT-table parser shared across platforms (E2), and a vtable-based platform shim (`struct gsp_platform_ops`) that lets x86-64 bare-metal, the Linux userspace harness, and future Jetson bare-metal all drive the same shared core.
+**Bringing GSP up is complex but tractable.** The boot chain involves two separate microcontrollers (SEC2 Falcon and GSP RISC-V), cryptographic verification, a 38 MB firmware blob, and a full RPC communication stack. SLM-OS now has the firmware embedded in the kernel image (E1), the BIT-table parser shared across platforms (E2), and a vtable-based platform shim (`struct gsp_platform_ops`) that lets x86-64 bare-metal, and the Linux userspace harness drive the same shared core; the Jetson installs its own implementation of the same vtable for GA10B.
 
 ---
 
@@ -221,7 +230,7 @@ The shared GSP bringup code in `kernel/gpu/nvidia/` never touches hardware direc
 |----------|------|--------|
 | x86-64 bare-metal | `kernel/arch/x86_64/nvidia_gsp_platform.c` | Complete — all vtable ops wired (BAR0/BAR1 via nvidia_gpu.c, DMA via PMM, identity-mapped) |
 | Linux userspace (VFIO) | `host-tools/gsp-harness/linux_platform.c` | Complete — used for hardware validation on test-pc |
-| ARM64 (Jetson) | `kernel/arch/arm64/nvidia_gsp_platform_stub.c` | Linker stub only — full implementation needed |
+| ARM64 (Jetson) | `kernel/arch/arm64/nvidia_gsp_platform.c` | Implemented for what GA10B uses: MMIO at the GPU base, unified-memory DMA, cache maintenance; installed by `jetson_gsp_platform_install()` at boot; host tests in `host-tools/gsp-harness/test_nvidia_gsp_platform.c` (`make test-gsp-platform`). The older `nvidia_gsp_platform_stub.c` is still in the tree but no build compiles it |
 
 ### Vtable Functions
 
@@ -275,7 +284,7 @@ void  (*dma_free)(void *ptr, size_t size);
 
 **Platform notes:**
 - x86-64: DMA address == physical address (IOMMU passthrough); allocate from PMM
-- Jetson: unified memory; may need SMMU mapping and return IOVA
+- Jetson: unified memory; PMM pages reached at their physical address (SLM-OS programs no SMMU translation for the GPU, [`gpu.md`](gpu.md#memory))
 - VFIO: `ioctl(VFIO_IOMMU_MAP_DMA)` to map pages into GPU address space
 
 **Called from:** `bringup.c` (FWSEC IMEM/DMEM staging, Booter Load data section copy, GspFwWprMeta), `rpc.c` (shared memory ring — E4 skeleton)
@@ -293,7 +302,7 @@ void (*cache_invalidate)(void *addr, size_t size);
 
 **Platform notes:**
 - x86-64: no-ops (PCIe DMA is cache-coherent)
-- Jetson: DC CVAC (clean) / DC IVAC (invalidate) via `cache.h` helpers; the GPU does not snoop the CPU caches
+- Jetson: DC CVAC (clean) / DC CIVAC (invalidate, which also cleans) via `cache.h` helpers; the GPU does not snoop the CPU caches
 - VFIO: no-ops (Linux manages coherency)
 
 **Called from:** `bringup.c` (after memcpy/patching firmware buffers, before Falcon DMA reads), `rpc.c` (RPC mailbox words for cross-CPU coherency)
@@ -327,7 +336,7 @@ void (*firmware_get)(enum gsp_firmware_kind kind, struct gsp_firmware_blob *out)
 
 **Platform notes:**
 - x86-64: embedded at build time via `.incbin` (in `nvidia_gsp_firmware.S`)
-- Jetson: can embed the same way, or load from rootfs at runtime
+- Jetson: returns nothing: `ENABLE_GSP_FIRMWARE` is off on Jetson builds (GA10B has no GSP-RM blobs); GA10B's own firmware is loaded by `ga10b_cold.c`
 - VFIO: loaded from `/lib/firmware/nvidia/` at harness startup
 
 #### 7. VBIOS FWSEC Access
@@ -340,7 +349,7 @@ int (*vbios_get_fwsec)(const void **out_data, size_t *out_size);
 
 **Platform notes:**
 - x86-64: reads PCI Expansion ROM BAR, parses BIT table via `nvidia_vbios_parse()`, extracts FWSEC from PMU descriptor table
-- Jetson: no VBIOS exists. Set `*out_data = NULL` and return 0 — the boot sequence has a Jetson-specific path that sources FWSEC-equivalent setup from the pre-boot firmware (QSPI). This path is not yet implemented; it will likely require reading FWSEC from the L4T BSP partition
+- Jetson: no VBIOS exists; GA10B needs no FWSEC (its WPR1 carveout is set up by NVIDIA's boot firmware, [`gpu.md`](gpu.md#cold-bring-up) step 6)
 - VFIO: same as x86-64, via sysfs ROM file
 
 ### Initialization Sequence
@@ -354,7 +363,7 @@ platform_gpu_init()
     └── gsp_init()          ← shared 7-phase boot sequence begins
 ```
 
-On x86-64, `nvidia_gpu_init()` calls `x86_gsp_platform_install()`. On Jetson, the equivalent function must be written in `kernel/arch/arm64/nvidia_gsp_platform.c`.
+On x86-64, `nvidia_gpu_init()` calls `x86_gsp_platform_install()`. On Jetson, `kernel_main` calls `jetson_gsp_platform_install()` (`kernel/arch/arm64/nvidia_gsp_platform.c`) after `gpu_init()`, then runs `ga10b_cold_run()` instead of `gsp_init()`.
 
 ### Shared Code That Calls Through the Vtable
 
@@ -368,28 +377,32 @@ On x86-64, `nvidia_gpu_init()` calls `x86_gsp_platform_install()`. On Jetson, th
 | RPC (E4) | `cache_clean`, `cache_invalidate`, `mb` | `rpc.c` |
 | E5 Compute (future) | `bar1_read`, `bar1_write`, `dma_alloc`, `dma_free` | — |
 
-### ARM64 (Jetson) Implementation Checklist
+### ARM64 (Jetson) implementation, as built
 
-The full Jetson platform shim (`kernel/arch/arm64/nvidia_gsp_platform.c`) must implement all 11 vtable functions. Specific considerations:
+`kernel/arch/arm64/nvidia_gsp_platform.c` implements the vtable for GA10B
+(host tests: `host-tools/gsp-harness/test_nvidia_gsp_platform.c`,
+`make test-gsp-platform`):
 
-| Function | Jetson Approach | Notes |
-|----------|----------------|-------|
-| `read32` / `write32` | Volatile read/write at `(0x17000000 + offset)` | GPU MMIO confirmed accessible from EL2+VHE |
-| `bar1_read` / `bar1_write` | Unified memory — may be identity or need SMMU IOVA | Determine whether GA10B BAR1 is a separate aperture or aliases system RAM |
-| `dma_alloc` / `dma_free` | PMM pages + optional SMMU mapping | If GA10B uses StreamID-based isolation, platform must install SMMU entries |
-| `cache_clean` | `cache_clean_range()` from `kernel/include/cache.h` | DC CVAC, already used by SMP code |
-| `cache_invalidate` | `cache_invalidate_range()` from `kernel/include/cache.h` | DC IVAC |
-| `mb` | `__asm__ volatile("dsb sy" ::: "memory")` | |
-| `firmware_get` | `.incbin` at build time (same as x86-64) or load from SD card | L4T BSP firmware at `/lib/firmware/nvidia/ga10b/gsp/` |
-| `vbios_get_fwsec` | Return `{NULL, 0}` with rc=0 | No VBIOS on integrated GPU; FWSEC-equivalent from QSPI boot chain |
+| Function | Jetson implementation |
+|----------|----------------------|
+| `read32` / `write32` | Volatile access at `0x17000000 + offset` (GPU BAR0, reachable from NS EL2 once the GPU is powered) |
+| `dma_alloc` / `dma_free` | PMM pages at their physical address (no SMMU translation) |
+| `cache_clean` / `cache_invalidate` | `cache_clean_range()` / `cache_invalidate_range()` (`kernel/include/cache.h`) |
+| `mb` | `dsb sy` |
+| `bar1_read` / `bar1_write` | Fail ("base not configured") unless `jetson_gsp_set_bar1_base()` has been called, and nothing calls it; GA10B work does not use BAR1 |
+| `firmware_get` | Nothing: `ENABLE_GSP_FIRMWARE` is off for Jetson |
+| `vbios_get_fwsec` | Returns 0 with NULL data and size 0 (there is no VBIOS); note this differs from the contract's -1 for "unavailable" |
+
+`gsp_init()` is not called on Jetson; the GPU is brought up by
+`ga10b_cold_run()` ([`gpu.md`](gpu.md#cold-bring-up)).
 
 ### Testing
 
 Platform shim implementations are validated by the shared test suites:
 
-- **Host tests (no GPU required):** `test-vbios` (30), `test-falcon` (37), `test-bringup` (25), `test-rpc` (17) — 123 total, all passing; `make test` and CI run them (`make host-unit-tests`, #1470)
+- **Host tests (no GPU required):** `test-vbios` (31), `test-falcon` (43), `test-nvfw` (14), `test-bringup` (41), `test-rpc` (22): 151 test functions at `22ac4784`; `make test` and CI run them (`make host-unit-tests`, #1470)
 - **Hardware validation:** FWSEC-FRTS execution (3/3 on x86-64 RTX 3050), WPR2 register readback
-- **Kernel integration:** `make test` GPU subsystem tests (22 tests, stub driver)
+- **Kernel integration:** `make test` runs the GPU subsystem tests against the stub driver on QEMU
 
 A new platform shim should pass all host tests before attempting hardware validation. The host test harness (`host-tools/gsp-harness/`) uses mock platform ops, so the tests exercise the shared GSP code paths without real GPU hardware.
 
@@ -425,11 +438,11 @@ There is no 38 MB GSP-RM blob on the integrated GPU. There is no SEC2 Booter Loa
 **What does this mean for SLM-OS?**
 
 - The `struct gsp_platform_ops` vtable is still useful as an MMIO/DMA/cache/barrier abstraction: its shape is correct for *any* Ampere bringup, not just GSP-RM. `kernel/arch/arm64/nvidia_gsp_platform.c` implements it correctly for GA10B.
-- `gsp_init()` will always fail on Jetson Orin Nano because the GSP firmware blobs are missing (correctly: `firmware_get` returns `{NULL, 0, NULL}` and Phase 0 aborts).
-- Full GPU compute on Jetson requires an nvgpu-style bringup sibling to the GSP-RM code — a separate project. The platform shim's vtable remains the right dispatch layer for that work.
+- `gsp_init()` is not called on Jetson Orin Nano; if it were, Phase 0 would abort because the GSP firmware blobs are not built in (`firmware_get` returns `{NULL, 0, NULL}`).
+- Full GPU compute on Jetson needed an nvgpu-style bring-up beside the GSP-RM code. That now exists: `ga10b_cold_run()` (`kernel/gpu/nvidia/ga10b_cold.c`, #1088, #1092) powers GA10B through BPMP and runs ACR, the LS PMU, FECS/GPCCS and the golden context on every UEFI-direct boot, then SLM-OS creates its own channel ([`gpu.md`](gpu.md#cold-bring-up)).
 - CMake's `ENABLE_GSP_FIRMWARE` defaults to **OFF** on `JETSON_ORIN_NANO` because the discrete-GPU firmware simply isn't on the BSP; keeping it off avoids a misleading extraction attempt.
 
-The one thing the CBB-firewall bypass (EL2+VHE) does give Jetson is MMIO access — `NV_PMC_BOOT_0 = 0xB7B000A1` reads cleanly from SLM-OS after the handoff. That's the foundation an nvgpu-style port would build on.
+The one thing the CBB-firewall bypass (EL2+VHE) does give Jetson is MMIO access — `NV_PMC_BOOT_0 = 0xB7B000A1` reads cleanly from SLM-OS; after a UEFI-direct boot (the only Jetson entry, ADR 0018) it answers even before SLM-OS powers the rest of the GPU ([`jetson-bringup.md`](jetson-bringup.md#cold-bring-up-at-a-glance) row 7). That was the foundation the nvgpu-style bring-up built on.
 
 ---
 
@@ -475,6 +488,6 @@ population, and the RPC marshalling that lights up GSP_INIT_DONE.
 
 ---
 
-*Research completed: April 2026*
+*Research completed: April 2026. Last updated: 8 December 2026: current-state banner, the Jetson shim and cold bring-up corrected (docs refresh D2 batch 8).*
 *Hardware: i3-12100F + NVIDIA GeForce RTX 3050 (GA107, device 0x2584)*
 *References: NVIDIA open-gpu-kernel-modules, Linux kernel nouveau driver, envytools*

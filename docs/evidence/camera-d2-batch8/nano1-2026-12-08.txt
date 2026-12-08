@@ -1,0 +1,220 @@
+Camera doc live check, docs refresh D2 batch 8
+================================================
+Board:   jetson-nano-1 (IMX219 on connector A), UEFI-direct
+Date:    2026-12-08, about 12:50-12:58 UTC
+Image:   make kernel PLATFORM=JETSON_ORIN_NANO at main 22ac4784 (default flags);
+         slmos.bin sha256 da8128a00bc5ec0e...; kernel status reports
+         "sha 22ac4784-dirty" because uncommitted doc edits were in the
+         worktree at build time (no code change).
+Deploy:  scripts/jetson-uefi-deploy.sh --session (SESSION.efi, BootNext once).
+         The boot followed a warm reset from SD Linux (systemctl reboot), not
+         a cold power-on.
+Scene:   lab dark (Bayer means at the 64-count black-level pedestal).
+Clocks:  as SLM-OS's cold bring-up leaves them; EMC printed
+         "EMC: 3199 MHz at the end of boot (65 checks, 0 drops)".
+Console: labctl serial_send, one command per call, outputs verbatim below.
+
+---- kernel status ----
+running kernel: SLM-OS 0.4.0 (build 20261208124514, sha 22ac4784-dirty)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+
+---- camstate (before any camera command) ----
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  camstate clk i2c2         id= 49 enabled=0 (rc=0) rate=136000000 (rc=0)
+  camstate clk i2c3         id= 50 enabled=1 (rc=0) rate=136000000 (rc=0)
+  camstate clk extperiph1   id= 36 enabled=0 (rc=0) rate=51000000 (rc=0)
+  camstate clk vi           id=166 enabled=0 (rc=0) rate=550400000 (rc=0)
+  camstate clk vi_const     id=196 enabled=0 (rc=0) rate=408000000 (rc=0)
+  camstate clk nvcsi        id= 81 enabled=0 (rc=0) rate=214300000 (rc=0)
+  camstate clk nvcsilp      id= 82 enabled=0 (rc=0) rate=204000000 (rc=0)
+  camstate clk rce_cpu_nic  id=113 enabled=1 (rc=0) rate=230400000 (rc=0)
+  camstate clk rce_nic      id=114 enabled=1 (rc=0) rate=230400000 (rc=0)
+  camstate clk rce_cpu      id=433 enabled=1 (rc=0) rate=230400000 (rc=0)
+  camstate pg  vi           id= 28 state=0 (rc=0)
+  camstate pg  ispa         id= 22 state=0 (rc=0)
+
+---- imx219 ----
+=== IMX219 power-up + CHIP_ID readback (cam_i2c, slave 0x10) ===
+[INFO] imx219: extperiph1 = 24000000 Hz
+[INFO] imx219: gpio cam_i2cmux_sel: ENABLE=0x3 OUT=0x0 IN=0x0
+[INFO] imx219: gpio cam_reset_gpio: ENABLE=0x3 OUT=0x1 IN=0x1
+[INFO] imx219: LP-11 forced (MODE_SELECT 1→0); CSI-2 lanes parked
+  imx219_power_on:      rc=0
+  power_on_us=25811
+  i2c3_clk=enabled:1(rc=0),rate:136000000(rc=0),parent:102(rc=0)
+  extperiph1_rate=24000000(rc=0)
+  cam_i2c_cold=rc:0,parent:102,rate:136000000,reset:pulsed
+  cam_i2c_powered=1
+  i2c_CNFG=0x00002c00
+  i2c_CLK_DIVISOR=0x004f0001
+  i2c_INTERFACE_TIM_0=0x00000708
+  i2c_MST_FIFO_CTRL=0x00070000
+  pinmux_cam_i2c_scl=0x00001460 pm:0 sfio:1 tristate:0 e_input:1 (I2C3)
+  pinmux_cam_i2c_sda=0x00000460 pm:0 sfio:1 tristate:0 e_input:1 (I2C3)
+  gpio_cam_mux_sel=enable:0x3,out:0x0,in:0x0
+  gpio_cam_reset=enable:0x3,out:0x1,in:0x1
+  CHIP_ID:              0x0219 (expect 0x0219)
+  chip_id=0x0219 read_rc=0
+  *** IMX219 detected — Hardware Task 2 GREEN ***
+=== End ===
+
+---- csidiag ----
+=== IMX219 capture via camera_open("imx219-0") ===
+[INFO] camrtc: hsp_rce DIMENSIONING=0x00080048 (SM=8) — TX@0xb960000 RX@0xb968000
+[INFO] camrtc: R5_CTRL_0=0x2 (FWLOADDONE=1)
+(RCE firmware's own console line interleaved here and garbled on the shared
+ UART; legible fragments: "WARNING: core/hsp/hsp...c:284", "camrtc_hsp_vm_irq",
+ "VM0 issued IVC in inactive state")
+[INFO] camrtc: 2ms after HELLO write — TX=0x00000000 (FULL=0) RX=0xc04ca815 (FULL=1)
+[INFO] camrtc: HELLO echo matched (cookie=0x4ca815)
+[INFO] camrtc: RCE FW protocol version=6 (SM6 expected)
+[INFO] camrtc: RESUME ack (status=0x0)
+[INFO] camrtc: CH_SETUP region @ phys=0xbdfe0000 (>>8 = 0xbdfe00) ctrl_rx@0xbdfe1000 ctrl_tx@0xbdfe6080 cap_rx@0xbdfeb100 cap_tx@0xbdfec180
+[INFO] camrtc: drained unidirectional RX 0x0 while waiting for response to 0x44
+[INFO] camrtc: drained unidirectional RX 0x0 while waiting for response to 0x44
+[INFO] camrtc: CH_SETUP OK — capture-control bound to (group=1, rx@0xbdfe1000, tx@0xbdfe6080); capture bound to (group=1, rx@0xbdfeb100, tx@0xbdfec180)
+[INFO] camrtc_ivc: handshake EST/EST after kickoff
+[INFO] camrtc_ivc: channel up (group=1, rx=0xbdfe1000, tx=0xbdfe6080, nframes=64, frame_size=320)
+[INFO] camrtc_ivc: handshake EST/EST after kickoff
+[INFO] camrtc_ivc: channel up (group=1, rx=0xbdfeb100, tx=0xbdfec180, nframes=64, frame_size=64)
+[INFO] capture_init: ready — capture-control rx=0xbdfe1000 tx=0xbdfe6080, capture rx=0xbdfeb100 tx=0xbdfec180
+[INFO] imx219: extperiph1 = 24000000 Hz
+[INFO] imx219: gpio cam_i2cmux_sel: ENABLE=0x3 OUT=0x0 IN=0x0
+[INFO] imx219: gpio cam_reset_gpio: ENABLE=0x3 OUT=0x1 IN=0x1
+[INFO] imx219: LP-11 forced (MODE_SELECT 1→0); CSI-2 lanes parked
+[INFO] phy_stream_open: send REQ tx=0x1 stream=1 port=1 phy=0
+[INFO] phy_stream_open: RESP tx=0x1 result=0x0
+[INFO] csi_stream_set_config: send REQ tx=0x2 stream=1 port=1 lanes=2 mipi_kHz=456000
+[INFO] csi_stream_set_config: RESP tx=0x2 result=0x0
+[INFO] channel_setup: send REQ tx=0x3 stream=1 port=1 queue=1 req_size=1024 meminfo_size=128 requests_iova=0xbdfd0000 meminfo_iova=0xbdfd4000
+[INFO] channel_setup: RESP tx=0x3 result=0x0 channel_id=0 vi_channel_mask=0x800000000
+[INFO] imx219_capture: session opened (channel_id=0 vi_mask=0x800000000)
+[INFO] imx219: mode-init OK — 1640x1232 RAW10 binning, gain=(0xe8,0x0200) exp=1600, MODE_SELECT=standby
+[INFO] capture_request: send REQ buffer_index=0
+[INFO] capture_request: STATUS_IND buffer_index=0 (inspect descriptor.capture_status for the per-frame result)
+  *** CAPTURE SUCCESS — 1640x1232 T_R16, 4040960 bytes @ 0xa1000000 ***
+  capture_status: status=1 frame_id=2 src_stream=1 vc=0
+  sof_ts=0x11433377a0 eof_ts=0x114496ad20 (ticks)
+=== End ===
+(eof - sof = 23,278,976 ns)
+
+---- Lua capture ----
+slmos> lua-admin -e "local f,w,h,b = slm.camera.capture('imx219-0'); print(f,w,h,b); local s = slm.camera.imx219_capture_status(); print(s.status, s.notify_bits, s.sof_eof_ns)"
+[INFO] imx219: mode-init OK — 1640x1232 RAW10 binning, gain=(0xe8,0x0200) exp=1600, MODE_SELECT=standby
+[INFO] capture_request: send REQ buffer_index=0
+[INFO] capture_request: STATUS_IND buffer_index=0 (inspect descriptor.capture_status for the per-frame result)
+[INFO] imx219_capture: sensor streaming restarted on the open channel (plan=2)
+0	1640	1232	0
+1	0x400000000000	23278976
+
+---- lua-admin /mnt/files/demo_imx219_mnist.lua ----
+  1. Capture — slm.camera.open() + cam:capture()
+  camera.open: 59 ms
+  capture:     65 ms  (frame_id=0, 1640x1232, bayer=0)
+  2. Preprocess — slm.camera.preprocess_mnist()
+  preprocess:  46 ms  (3136 bytes = 784 fp32 samples)
+  3. Model — slm.model_load_mnist()
+  model_load:  0 ms  (model_id=1)
+  4. Inference — slm.model_infer_bytes()
+  inference:   2 ms
+  Logits (class -> score):
+    0:  -1.6429
+    1:  -1.4179
+    2:  -0.5303
+    3:   0.8136
+    4:  -1.6268
+    5:   1.5626
+    6:   2.5210  <-- argmax
+    7:  -3.1889
+    8:   1.5449
+    9:  -0.1004
+  Predicted digit: 6
+  Pipeline:  IMX219 sensor -> NVCSI -> VI -> kernel carveout
+             -> MNIST preprocess -> CPU inference -> argmax
+(banner lines and the per-capture "[INFO] capture_request" lines trimmed; the
+ camera faced no digit, so the prediction has no meaning)
+
+---- lua-admin /mnt/files/camera_metrics.lua 20 imx219-0 ----
+("[INFO] capture_request: send REQ / STATUS_IND" pairs before each row trimmed)
+metrics begin camera=imx219-0 n=20 reopen=no zeros=no reopen_n=5 bayer_frames=10
+metrics open phase=b2b ok=yes wall_us=65182
+metrics capture phase=b2b i=1 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=218 sof_ts=0x1a31a689e0 eof_ts=0x1a3309bf60 wall_us=62793
+metrics capture phase=b2b i=2 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=220 sof_ts=0x1a359f9020 eof_ts=0x1a3702c5c0 wall_us=52578
+metrics capture phase=b2b i=3 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=222 sof_ts=0x1a39989660 eof_ts=0x1a3afbcbe0 wall_us=52563
+metrics capture phase=b2b i=4 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=224 sof_ts=0x1a3d919cc0 eof_ts=0x1a3ef4d220 wall_us=52580
+metrics capture phase=b2b i=5 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=226 sof_ts=0x1a418aa320 eof_ts=0x1a42edd880 wall_us=52563
+metrics capture phase=b2b i=6 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=228 sof_ts=0x1a4583a920 eof_ts=0x1a46e6dea0 wall_us=52564
+metrics capture phase=b2b i=7 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=230 sof_ts=0x1a497caf60 eof_ts=0x1a4adfe520 wall_us=52565
+metrics capture phase=b2b i=8 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=232 sof_ts=0x1a4d75b560 eof_ts=0x1a4ed8eb40 wall_us=52565
+metrics capture phase=b2b i=9 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=234 sof_ts=0x1a516ebc00 eof_ts=0x1a52d1f160 wall_us=52565
+metrics capture phase=b2b i=10 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=236 sof_ts=0x1a5567c200 eof_ts=0x1a56caf780 wall_us=52573
+metrics capture phase=b2b i=11 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=238 sof_ts=0x1a5960c840 eof_ts=0x1a5ac3fde0 wall_us=52478
+metrics capture phase=b2b i=12 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=240 sof_ts=0x1a5d59cec0 eof_ts=0x1a5ebd0440 wall_us=52498
+metrics capture phase=b2b i=13 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=242 sof_ts=0x1a6152d4e0 eof_ts=0x1a62b60a60 wall_us=52477
+metrics capture phase=b2b i=14 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=244 sof_ts=0x1a654bdae0 eof_ts=0x1a66af1080 wall_us=52486
+metrics capture phase=b2b i=15 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=246 sof_ts=0x1a6944e100 eof_ts=0x1a6aa816c0 wall_us=52477
+metrics capture phase=b2b i=16 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=248 sof_ts=0x1a6d3de780 eof_ts=0x1a6ea11d20 wall_us=52476
+metrics capture phase=b2b i=17 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=250 sof_ts=0x1a7136ede0 eof_ts=0x1a729a2380 wall_us=52478
+metrics capture phase=b2b i=18 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=252 sof_ts=0x1a752ff3e0 eof_ts=0x1a76932960 wall_us=52487
+metrics capture phase=b2b i=19 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=254 sof_ts=0x1a7928fa20 eof_ts=0x1a7a8c2fa0 wall_us=52467
+metrics capture phase=b2b i=20 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=2 sof_ts=0x1a7d220080 eof_ts=0x1a7e853620 wall_us=52480
+metrics summary phase=b2b n=20 success=20 status_hist=1:20 frame_id_monotonic=yes sof_eof_mean_ns=23278992 sof_eof_std_ns=34 sof_eof_mean_us=23279.0 sof_eof_std_us=0.0 sof_gap_mean_us=66651.7 capture_wall_mean_us=53036
+metrics bayer ch=R frames=10 mean=64.95 var=14.7 std=3.83 frame_mean_std=0.039 min=28 max=713 hist=168732,336377,6,0,1,0,0,0,0,2,2,1,0,0,0,0
+metrics bayer ch=Gr frames=10 mean=64.34 var=16.5 std=4.07 frame_mean_std=0.038 min=26 max=1023 hist=199876,305216,13,3,5,1,1,1,3,0,0,0,0,0,0,2
+metrics bayer ch=Gb frames=10 mean=63.89 var=44.8 std=6.70 frame_mean_std=0.024 min=0 max=1023 hist=199988,305103,17,5,1,1,1,1,0,1,1,0,0,0,0,1
+metrics bayer ch=B frames=10 mean=63.67 var=41.9 std=6.47 frame_mean_std=0.030 min=0 max=837 hist=213086,292017,11,3,0,1,0,0,1,0,0,0,1,0,0,0
+metrics sweep i=1 A=192 D=0x0100 E=1600 ok=yes green_mean=67.34 first_green_mean=67.35 green_min=0 green_max=657 green_p01=64 green_p99=64 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=2 A=192 D=0x0200 E=1600 ok=yes green_mean=66.44 first_green_mean=66.44 green_min=0 green_max=812 green_p01=0 green_p99=64 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=3 A=192 D=0x0400 E=1600 ok=yes green_mean=65.14 first_green_mean=65.15 green_min=0 green_max=1023 green_p01=0 green_p99=64 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=4 A=232 D=0x0100 E=1600 ok=yes green_mean=65.19 first_green_mean=66.18 green_min=0 green_max=917 green_p01=0 green_p99=64 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=5 A=232 D=0x0200 E=1600 ok=yes green_mean=63.11 first_green_mean=63.14 green_min=0 green_max=1023 green_p01=0 green_p99=64 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=6 A=232 D=0x0400 E=1600 ok=yes green_mean=59.46 first_green_mean=59.55 green_min=0 green_max=1023 green_p01=0 green_p99=64 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=7 A=232 D=0x0200 E=400 ok=yes green_mean=62.89 first_green_mean=63.21 green_min=0 green_max=739 green_p01=0 green_p99=64 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=8 A=232 D=0x0200 E=800 ok=yes green_mean=62.95 first_green_mean=62.88 green_min=0 green_max=910 green_p01=0 green_p99=64 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=9 A=232 D=0x0200 E=1600 ok=yes green_mean=63.13 first_green_mean=62.92 green_min=0 green_max=1023 green_p01=0 green_p99=64 set_gain_rc=0 set_exp_rc=0
+metrics sweep_restore A=232 D=0x0200 E=1600
+metrics mnist ok=yes argmax=6 logits=-1.6458,-1.4200,-0.5311,0.8140,-1.6284,1.5635,2.5242,-3.1909,1.5456,-0.1011
+metrics end ok=yes captures=51
+
+---- camstate (after the captures) ----
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  camstate clk i2c2         id= 49 enabled=0 (rc=0) rate=136000000 (rc=0)
+  camstate clk i2c3         id= 50 enabled=1 (rc=0) rate=136000000 (rc=0)
+  camstate clk extperiph1   id= 36 enabled=1 (rc=0) rate=24000000 (rc=0)
+  camstate clk vi           id=166 enabled=0 (rc=0) rate=550400000 (rc=0)
+  camstate clk vi_const     id=196 enabled=0 (rc=0) rate=408000000 (rc=0)
+  camstate clk nvcsi        id= 81 enabled=0 (rc=0) rate=214300000 (rc=0)
+  camstate clk nvcsilp      id= 82 enabled=0 (rc=0) rate=204000000 (rc=0)
+  camstate clk rce_cpu_nic  id=113 enabled=1 (rc=0) rate=230400000 (rc=0)
+  camstate clk rce_nic      id=114 enabled=1 (rc=0) rate=230400000 (rc=0)
+  camstate clk rce_cpu      id=433 enabled=1 (rc=0) rate=230400000 (rc=0)
+  camstate pg  vi           id= 28 state=0 (rc=0)
+  camstate pg  ispa         id= 22 state=0 (rc=0)
+
+---- c8 status (RJ45 on PCIe C8, #1340) ----
+  powered:     1  link_up: 1  msi_vec0_count: 499
+  BPMP:        PCIEX4CA pg=1 (rc=0)  PEX2_C8_CORE clk=1 (rc=0) rate=250000000 (rc=0)
+  DT:          found=1 lanes=2 speed=3 vpcie3v3=VDD_3V3_PCIE gpio=PAA.05 (line 5, base 0xc2f18a0, active-high) rc=0
+  vpcie3v3:    ENABLE_CONFIG=0x00000003 OUTPUT_CONTROL=0x00000000 OUTPUT_VALUE=0x00000001 INPUT=0x00000000
+  PAA.05 pad:  0x0000c000
+  last run:    rc=-35 (no interrupt delivered) step=msi bpmp=0
+  supply:      was_on=1 driven=1
+  pinmux:      before=0x00003800 after=0x00001804
+  link:        LTSSM=0x11 APPL_DEBUG=0x00000088 LINK_STATUS=0x00000003 LnkSta=0x3011
+  ids:         rc=0x229c10de ep=0x816810ec core_clk=250000000 Hz
+  timing:      perst_release=30749036 us l0=30849036 us (+100 ms) counter=964032436
+  BAR2:        0x3528004000 size 0x1000 MEM
+  BAR4:        0x3528000000 size 0x4000 MEM
+  msi:         addr=0x80d54000 irq_rc=-35 first=1 (6951 us) burst=498/500 lat_ns min=16512 med=20128 p99=20192 max=21248
+  intr:        spi356=0 aer_root_errors=0
+  timeline s: efi_entry=21.910 efi_exit=24.418 kernel_entry=24.436 c8_start=30.634 c8_powered=30.748 perst_deassert=30.749 l0=30.849
+  APPL:        CTRL=0x009490e0 DEBUG=0x00000088 PINMUX=0x00001805 LINK=0x00000003
+
+---- board state ----
+Before: SD Linux up; ESP \EFI\SLMOS\SLMOS.efi 8930304 B sha256 2344cca7bd49a259;
+        BootCurrent 0001; BootOrder 0002,0001,0008,0007,0006,0005,0004,0003,000A,0009,0000,000B,000C;
+        Boot000D "SLM-OS NVMe"; no BootNext.
+During: SESSION.efi written; Boot000E "SLM-OS Session" created (outside BootOrder); BootNext 000E.
+After:  --session-clear removed SESSION.efi and Boot000E; --check identical to Before.
+        Board left at SD Linux (its state at the start). ESP partition
+        nvme0n1p2 SLMOS-ESP is 4295302656 bytes (4 GiB).

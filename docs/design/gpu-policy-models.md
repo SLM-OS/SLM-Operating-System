@@ -343,9 +343,10 @@ kexec path's:
 - `docs/fact-sheets/gpu-inference.md` — current GPU capabilities matrix
 - `docs/archive/plans/gpu-per-op-dispatch.md` — archived per-op GPU
   dispatch architecture (separate spec)
-- `docs/jetson-cbb-report.md` §"Compute dispatch" — proof that
-  bare-metal SLM-OS can ring the doorbell and execute compute
-  kernels on GA10B
+- [`docs/gpu.md`](../gpu.md#cold-bring-up) — how bare-metal SLM-OS
+  brings GA10B up, rings the doorbell and executes compute kernels
+  (the April 2026 doorbell evidence is §5 of
+  `docs/archive/investigations/jetson-cbb-report-2026-04.md`)
 - `kernel/include/sched_policy.h` §`has_gpu_backend` — the field
   this spec proposes flipping per-policy
 - `runtime/src/sched/inference.rs` — current CPU MLP forward pass
