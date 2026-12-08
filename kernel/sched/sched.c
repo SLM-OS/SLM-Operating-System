@@ -40,6 +40,9 @@
 #include "slot_trace.h"
 #include "switch_check.h"
 #include "percpu_layout.h"
+#include "pd_witness.h"
+#include "race_inject.h"
+#include "pd_race_points.h"
 /* Unconditional: the #1216 window hooks and their STEAL_WIN_* reasons
  * are referenced from schedule() in every configuration (they are
  * empty functions without work stealing). */
@@ -2102,6 +2105,9 @@ static struct task *sched_try_steal(uint32_t this_cpu)
             }
             continue;
         }
+        /* #1284 forcing: the victim may enter its switch window after the
+         * early-out above read 0; empty unless RACE_INJECT. */
+        RACE_INJECT_POINT(RI_S1_STEAL_AFTER_PD);
 
         /* Drain any stale pointers along with finding a live one. Bounded
          * by deque capacity so this loop cannot spin forever. */
@@ -2335,9 +2341,11 @@ static inline void coop_preempt_maybe_tick(uint32_t cpu)
      * outer schedule() may have set earlier (at boot, scheduler_start
      * pre-sets preempt_disabled=1 before first switch_to). */
     int prev_preempt_disabled = preempt_disabled[cpu].v;
+    PD_WITNESS_OWNER(cpu, PDW_SITE_COOP_SET);       /* #1287 */
     preempt_disabled[cpu].v = 1;
     steal_pdwin_set(cpu, STEAL_WIN_COOP);           /* #1216 trace */
     scheduler_tick();
+    PD_WITNESS_OWNER(cpu, PDW_SITE_COOP_RESTORE);   /* #1287 */
     preempt_disabled[cpu].v = prev_preempt_disabled;
     if (!prev_preempt_disabled) {
         steal_pdwin_clear(cpu);                     /* #1216 trace */
@@ -2657,6 +2665,8 @@ relock:
 #endif
     SWITCH_CHECK_CPU(this_cpu, lock_site);  /* #1242 probe; empty unless SWITCH_CHECK */
     SWO_PHASE(this_cpu, SWO_PH_LOCKED, 0);
+    /* #1287 W4: the flag as the lock is taken (masked, own CPU). */
+    PD_WITNESS_ONLY(int pdw_at_lock = preempt_disabled[this_cpu].v;)
 
     /*
      * Clean up zombie task from previous schedule cycle.
@@ -2786,7 +2796,9 @@ relock:
             current->state = TASK_RUNNING;
         }
         SWO_PHASE(this_cpu, SWO_PH_NONE, 0);
+        PD_WITNESS_EARLY_RET(this_cpu, pdw_at_lock);    /* #1287 W4 */
         rq_unlock_irqrestore(this_cpu, flags);
+        RACE_INJECT_POINT(RI_S1_EARLY_RETURN);          /* #1284 forcing */
 
         /* NOTE: before #1047, tasks on Pi 5 and Jetson ran with DAIF.I=1
          * for life, so pit_ticks only advanced while idle ran. Tasks are
@@ -2845,6 +2857,7 @@ relock:
      * earlier, but the race it targeted does not exist — rq_lock_irqsave
      * already closes the window.)
      */
+    PD_WITNESS_OWNER(this_cpu, PDW_SITE_SCHED_SET);    /* #1287 W3 */
     preempt_disabled[this_cpu].v = 1;
     SLOT_TRACE(ST_PD_SET, next, this_cpu, cpu_id(), 0);
     steal_pdwin_set_sched(this_cpu);                /* #1216 trace */
@@ -2853,6 +2866,7 @@ relock:
     rq_unlock_irqrestore(this_cpu, flags);
 
     SWITCH_WINDOW_HOLD(current);    /* R1 test hook; empty unless SWITCH_WINDOW_TEST */
+    RACE_INJECT_POINT(RI_S1_WINDOW);    /* #1284 forcing: flag 1, IRQs as the caller's */
 
     /* Stack-overflow assertion. Validate the live SP register against
      * `current`'s stack range BEFORE we save it via switch_to.
@@ -2921,6 +2935,8 @@ relock:
     struct task *prev = switch_to(current, next);
     sched_finish_switch(prev);
     lockdep_switch_in(task_current());
+    PD_WITNESS_RESUME();                /* #1287 W1; empty unless PD_WITNESS */
+    RACE_INJECT_POINT(RI_S1_RESUME);    /* #1284 forcing: before the CPU id read */
 
 #if !defined(PLATFORM_X86_64)
     SLOT_TRACE_ONLY({
@@ -2940,8 +2956,11 @@ relock:
      * own switch window) and left this CPU's flag at 1, so its ticks
      * stopped preempting and thieves skipped it (#1219 deadlock). */
     uint32_t now_cpu = cpu_id();
+    RACE_INJECT_POINT(RI_S1_CLEAR);     /* #1284 forcing: id read, flag still 1 */
     SLOT_TRACE(ST_PD_CLEAR, task_current(), now_cpu, now_cpu, this_cpu);
+    PD_WITNESS_OWNER(now_cpu, PDW_SITE_SCHED_CLEAR);   /* #1287 W3 */
     preempt_disabled[now_cpu].v = 0;
+    PD_WITNESS_EXIT();                  /* #1287 W2; empty unless PD_WITNESS */
     SWO_PHASE(now_cpu, SWO_PH_NONE, 0);
     steal_pdwin_clear(now_cpu);                     /* #1216 trace */
 #if defined(SECONDARY_PREEMPT)
@@ -3027,6 +3046,7 @@ void scheduler_start(uint32_t this_cpu)
 
     /* Guard against timer re-entrancy during switch_to.
      * The trampoline clears this after context restore. */
+    PD_WITNESS_OWNER(this_cpu, PDW_SITE_START_SET);    /* #1287 W3 */
     preempt_disabled[this_cpu].v = 1;
     steal_pdwin_set(this_cpu, STEAL_WIN_BOOT);      /* #1216 trace */
 

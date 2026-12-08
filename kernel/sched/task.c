@@ -21,6 +21,9 @@
 #ifdef CONFIG_AI_SCHEDULER
 #include "sched_trace_ai.h"
 #endif
+#include "pd_witness.h"
+#include "race_inject.h"
+#include "pd_race_points.h"
 #include <stddef.h>
 
 /* Task table: cacheable BSS (task_table_init points task_table at it). */
@@ -141,7 +144,11 @@ void task_entry_trampoline(uint64_t entry_addr, uint64_t arg_addr,
         /* cpu_logical_map[] lookup — Jetson dual-cluster safe (#647). */
         int hw_cpu = cpu_logical_id(mpidr);
         if (hw_cpu >= 0 && hw_cpu < (int)MAX_CPUS) {
+            PD_WITNESS_FIRST_RUN();                 /* #1287 W1F */
+            RACE_INJECT_POINT(RI_S1_FIRST_RUN);     /* #1284 forcing */
+            PD_WITNESS_OWNER(hw_cpu, PDW_SITE_ENTRY_CLEAR);
             preempt_disabled[hw_cpu].v = 0;
+            PD_WITNESS_FIRST_EXIT();                /* #1287 W2F */
             SLOT_TRACE(ST_PD_CLEAR, task_current(), hw_cpu, hw_cpu, 1);
             steal_pdwin_clear((uint32_t)hw_cpu);    /* #1216 trace */
         }
@@ -164,7 +171,10 @@ void task_entry_trampoline(uint64_t entry_addr, uint64_t arg_addr,
     }
 #else
     {
+        PD_WITNESS_FIRST_RUN();                     /* #1287 W1F */
+        PD_WITNESS_OWNER(cpu_id(), PDW_SITE_ENTRY_CLEAR);
         preempt_disabled[cpu_id()].v = 0;
+        PD_WITNESS_FIRST_EXIT();                    /* #1287 W2F */
         steal_pdwin_clear(cpu_id());                /* #1216 trace */
         __asm__ volatile("mfence" ::: "memory");
     }

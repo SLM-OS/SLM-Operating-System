@@ -1,0 +1,194 @@
+/*
+ * pd_witness.c - witness of the preempt_disabled[] protocol (#1287, #1284).
+ * Built only with PD_WITNESS=ON; the checks and their reasoning are in
+ * kernel/include/pd_witness.h.
+ *
+ * Every read of cpu_id() and of a flag here is made with the tick's
+ * interrupt class masked (IRQ, plus FIQ under PI5_FIQ_TIMER), so the CPU
+ * cannot change between the id and the flag. Counters are per CPU and
+ * updated with relaxed atomics: the CPU id used to index them was read
+ * inside the masked section, and the task may have moved by the time the
+ * counter is bumped, so another CPU can touch the same slot.
+ */
+#include "pd_witness.h"
+#include "sched.h"
+#include "smp.h"
+#include "task.h"
+#include "uart.h"
+#include "spinlock.h"
+#include <stdbool.h>
+
+#define PDW_PRINT_MAX   8u
+
+static const char *const pdw_names[PDW_KINDS] = {
+    "resume", "exit", "first-run", "first-exit", "owner", "early-ret",
+};
+
+static volatile uint64_t pdw_checks[PDW_KINDS][MAX_CPUS];
+static volatile uint64_t pdw_viol[PDW_KINDS][MAX_CPUS];
+static volatile uint64_t pdw_seeded[PDW_KINDS];
+static volatile uint32_t pdw_printed;
+/* CPU + 1 of the seeded test while it is inside its bracket, else 0. */
+static volatile uint32_t pdw_seeding;
+
+static inline irq_flags_t pdw_mask(void)
+{
+#if defined(PI5_FIQ_TIMER) && !defined(PLATFORM_X86_64)
+    irq_flags_t f;
+    __asm__ volatile("mrs %0, daif\n\tmsr daifset, #3" : "=r"(f) :: "memory");
+    return f;
+#else
+    return irq_save();
+#endif
+}
+
+const char *pd_witness_kind_name(uint32_t kind)
+{
+    return kind < PDW_KINDS ? pdw_names[kind] : "?";
+}
+
+static void pdw_count(uint32_t kind, uint32_t cpu)
+{
+    if (cpu < MAX_CPUS) {
+        __atomic_fetch_add(&pdw_checks[kind][cpu], 1, __ATOMIC_RELAXED);
+    }
+}
+
+/* A violation. `cpu` is the CPU the check ran on (read masked). */
+static void pdw_record(uint32_t kind, uint32_t cpu, int expected, int observed,
+                       uint32_t detail)
+{
+    if (cpu < MAX_CPUS) {
+        __atomic_fetch_add(&pdw_viol[kind][cpu], 1, __ATOMIC_RELAXED);
+    }
+    bool seeded = __atomic_load_n(&pdw_seeding, __ATOMIC_RELAXED) == cpu + 1;
+    if (seeded) {
+        __atomic_fetch_add(&pdw_seeded[kind], 1, __ATOMIC_RELAXED);
+    } else if (__atomic_fetch_add(&pdw_printed, 1, __ATOMIC_RELAXED) >=
+               PDW_PRINT_MAX) {
+        return;
+    }
+    struct task *t = task_current();
+    uart_printf("\n[PDW] violation %s%s: cpu=%u task id=%u name='%s' "
+                "expected=%d observed=%d detail=%u\n",
+                pdw_names[kind], seeded ? " (seeded)" : "", cpu,
+                t ? (unsigned int)t->id : 0u, t ? t->name : "(none)",
+                expected, observed, detail);
+}
+
+/* Read this CPU's id and flag as a pair, masked. */
+static uint32_t pdw_read_own(int *flag)
+{
+    irq_flags_t f = pdw_mask();
+    uint32_t cpu = cpu_id();
+    *flag = cpu < MAX_CPUS ? preempt_disabled[cpu].v : -1;
+    irq_restore(f);
+    return cpu;
+}
+
+static void pdw_expect_own(uint32_t kind, int want)
+{
+    int v;
+    uint32_t cpu = pdw_read_own(&v);
+    pdw_count(kind, cpu);
+    if (v != want) {
+        pdw_record(kind, cpu, want, v, 0);
+    }
+}
+
+void pd_witness_resume(void)      { pdw_expect_own(PDW_RESUME, 1); }
+void pd_witness_exit(void)        { pdw_expect_own(PDW_EXIT, 0); }
+void pd_witness_first_run(void)   { pdw_expect_own(PDW_FIRST_RUN, 1); }
+void pd_witness_first_exit(void)  { pdw_expect_own(PDW_FIRST_EXIT, 0); }
+
+/* W3: the store about to be (or just) made indexes `idx`; the storing CPU
+ * must be idx. Expected/observed print the two CPU ids. */
+void pd_witness_owner(uint32_t idx, uint32_t site)
+{
+    irq_flags_t f = pdw_mask();
+    uint32_t cpu = cpu_id();
+    irq_restore(f);
+    pdw_count(PDW_OWNER, cpu);
+    if (idx != cpu) {
+        pdw_record(PDW_OWNER, cpu, (int)cpu, (int)idx, site);
+    }
+}
+
+/* W4: called masked, under rq_lock[cpu], on schedule()'s no-switch return;
+ * at_lock is the flag read when the lock was taken. */
+void pd_witness_early_ret(uint32_t cpu, int at_lock)
+{
+    int v = cpu < MAX_CPUS ? preempt_disabled[cpu].v : -1;
+    pdw_count(PDW_EARLY_RET, cpu);
+    if (v != at_lock) {
+        pdw_record(PDW_EARLY_RET, cpu, at_lock, v, 0);
+    }
+}
+
+void pd_witness_seed_begin(void)
+{
+    __atomic_store_n(&pdw_seeding, cpu_id() + 1, __ATOMIC_RELAXED);
+}
+
+void pd_witness_seed_end(void)
+{
+    __atomic_store_n(&pdw_seeding, 0, __ATOMIC_RELAXED);
+}
+
+void pd_witness_totals(struct pd_witness_totals *out)
+{
+    for (uint32_t k = 0; k < PDW_KINDS; k++) {
+        out->checks[k] = 0;
+        out->viol[k] = 0;
+        out->seeded[k] = __atomic_load_n(&pdw_seeded[k], __ATOMIC_RELAXED);
+        for (uint32_t c = 0; c < MAX_CPUS; c++) {
+            out->checks[k] += __atomic_load_n(&pdw_checks[k][c], __ATOMIC_RELAXED);
+            out->viol[k] += __atomic_load_n(&pdw_viol[k][c], __ATOMIC_RELAXED);
+        }
+    }
+}
+
+uint64_t pd_witness_unexpected(void)
+{
+    struct pd_witness_totals t;
+    pd_witness_totals(&t);
+    uint64_t n = 0;
+    for (uint32_t k = 0; k < PDW_KINDS; k++) {
+        n += t.viol[k] - t.seeded[k];
+    }
+    return n;
+}
+
+void pd_witness_report(const char *tag)
+{
+    struct pd_witness_totals t;
+    pd_witness_totals(&t);
+    uint64_t seeded = 0;
+    uart_printf("[PDW] %s: checks", tag);
+    for (uint32_t k = 0; k < PDW_KINDS; k++) {
+        uart_printf(" %s=%lu", pdw_names[k], (unsigned long)t.checks[k]);
+        seeded += t.seeded[k];
+    }
+    uart_printf("\n[PDW] %s: violations", tag);
+    for (uint32_t k = 0; k < PDW_KINDS; k++) {
+        uart_printf(" %s=%lu", pdw_names[k], (unsigned long)t.viol[k]);
+    }
+    uart_printf(" seeded=%lu unexpected=%lu\n", (unsigned long)seeded,
+                (unsigned long)pd_witness_unexpected());
+    for (uint32_t c = 0; c < MAX_CPUS; c++) {
+        uint64_t any = 0;
+        for (uint32_t k = 0; k < PDW_KINDS; k++) {
+            any += pdw_checks[k][c] + pdw_viol[k][c];
+        }
+        if (any == 0) {
+            continue;
+        }
+        uart_printf("[PDW]   cpu%u:", c);
+        for (uint32_t k = 0; k < PDW_KINDS; k++) {
+            uart_printf(" %s=%lu/%lu", pdw_names[k],
+                        (unsigned long)pdw_viol[k][c],
+                        (unsigned long)pdw_checks[k][c]);
+        }
+        uart_printf("\n");
+    }
+}

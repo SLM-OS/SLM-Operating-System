@@ -331,6 +331,20 @@ option(RACE_INJECT "Delay injection at scheduler racing points (debug only)" OFF
 if(RACE_INJECT)
     add_compile_definitions(CONFIG_RACE_INJECT=1)
 endif()
+# PD_WITNESS (#1287, #1284): checks of the preempt_disabled[] protocol at
+# schedule()'s resume and exit, a new task's first run, schedule()'s early
+# return and every store to the flag (the storing CPU must own the slot);
+# violations are counted per kind and CPU, the test harness prints the totals
+# at the end of a run and fails the suite on any report outside the seeded
+# test. Debug only: OFF in production images, ON by default in boot-test
+# kernels (the Makefile passes -DPD_WITNESS=ON for `make test` unless
+# PD_WITNESS=OFF). Off, the hooks are empty macros and pd_witness.c is not
+# built. See kernel/include/pd_witness.h.
+option(PD_WITNESS "preempt_disabled[] witness (#1287, debug only)" OFF)
+if(PD_WITNESS)
+    add_compile_definitions(CONFIG_PD_WITNESS=1)
+    message(STATUS "PD_WITNESS=ON: preempt_disabled[] witness")
+endif()
 option(SWITCH_WINDOW_TEST "Hold the switch window open 25 ms for the R1 test (#1234, test only)" OFF)
 if(SWITCH_WINDOW_TEST)
     add_compile_definitions(CONFIG_SWITCH_WINDOW_TEST=1)
@@ -1446,6 +1460,13 @@ target_include_directories(slmos.elf PRIVATE ${KERNEL_INCLUDES})
 # same objects as before (docs/lockdep.md).
 if(RACE_INJECT)
     target_sources(slmos.elf PRIVATE kernel/src/race_inject.c)
+endif()
+
+if(PD_WITNESS)
+    target_sources(slmos.elf PRIVATE kernel/sched/pd_witness.c)
+    if(ENABLE_BOOT_TESTS)
+        target_sources(slmos.elf PRIVATE kernel/tests/test_pd_witness.c)
+    endif()
 endif()
 
 if(LOCKDEP)

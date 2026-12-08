@@ -2530,6 +2530,384 @@ static void test_preempt_flag_follows_migrated_task(void)
     TEST_ASSERT_EQUAL_UINT32(0, bad);
 }
 
+#if defined(CONFIG_RACE_INJECT)
+/* ============================================================================
+ * #1284 forcing (RACE_INJECT=ON test kernels only): the worker loop of
+ * test_preempt_flag_follows_migrated_task under delay injection at the
+ * candidate windows (pd_race_points.h), with load so that ticks switch and
+ * tasks move.
+ *
+ * Two read shapes:
+ *   PDMF_MASKED    the committed test's read (cpu_id() and the flag as a
+ *                  pair with the tick masked);
+ *   PDMF_UNPINNED  the read of the test as it was when #1284 was seen
+ *                  (ae1399ba): cpu_id(), then the flag, with IRQs open.
+ * RI_S1_PDM_READ_GAP sits between the two reads in both shapes (inside the
+ * masked pair in PDMF_MASKED, where a delay can move nothing).
+ *
+ * On every nonzero read the worker records, with the tick masked, the CPU
+ * it is on now and whether its switch count changed across the two reads:
+ *   stale  it was switched out between the reads (switches changed) or is
+ *          on another CPU now: the read indexed a CPU it had left, whose
+ *          flag is 1 by design while that CPU is inside schedule();
+ *   fresh  same CPU, no switch in between: the flag of the CPU the task
+ *          was running on was nonzero outside the scheduler, a kernel
+ *          defect. Every forced test asserts fresh == 0.
+ * Every forced test also asserts that the witness (PD_WITNESS, when built)
+ * recorded no unexpected violation during the run, and the masked shape
+ * asserts bad == 0. The unpinned shape is expected to read stale flags under
+ * forcing; its count is the reproduction of #1284's observation and is
+ * printed, not asserted.
+ *
+ * Load: two spinners pinned to each of CPUs 1 and 2, so every tick there
+ * switches between two tasks (a switch window on that CPU every 10 ms).
+ * Before each sleep pdmf_a points its affinity at CPU 1 and pdmf_b at CPU 2,
+ * so the wake-up queues it there, and right after waking it sets its
+ * affinity back to any CPU (for a running task that stores the field
+ * only), so while it reads it is an unpinned task on a loaded CPU: a tick
+ * there requeues it READY and published for stealing, and CPU 3 (no pinned
+ * load) or CPU 0 (the test task's yield() loop) can steal it. pdmf_c keeps
+ * the committed test's pinned rotation over CPUs 1-3. The printed line has
+ * each CPU's steal successes during the run and the CPUs pdmf_a and pdmf_b
+ * read. While the run lasts, the test task moves pdmf_a or pdmf_b to CPU 3
+ * with sched_migrate_task() whenever it finds one READY on CPU 1 or 2 with
+ * its affinity open, so a worker requeued in its read gap resumes on
+ * another CPU (the old test also moved workers with sched_migrate_task()).
+ * ============================================================================ */
+
+#include "race_inject.h"
+#include "pd_race_points.h"
+#include "pd_witness.h"
+
+enum pdmf_shape { PDMF_MASKED, PDMF_UNPINNED };
+
+struct pdmf_point {
+    uint32_t id;
+    uint32_t delay_us;
+};
+/* Every point is armed on any CPU, without a count limit, for the run. */
+
+struct pdmf_cfg {
+    const char *name;
+    enum pdmf_shape shape;
+    bool spinners;
+    uint32_t run_ms;
+    uint32_t npts;
+    struct pdmf_point pts[8];
+};
+
+struct pdmf_worker {
+    volatile uint32_t runs;
+    volatile uint32_t moved;
+    volatile uint32_t bad;
+    volatile uint32_t bad_stale;
+    volatile uint32_t bad_fresh;
+    volatile uint32_t bad_cpu;          /* id read before the flag, first bad */
+    volatile uint32_t bad_cpu_now;      /* CPU at the re-read, first bad */
+    volatile uint32_t cpus[MAX_CPUS];   /* reads per CPU id read */
+} __attribute__((aligned(64)));
+
+#define PDMF_SPINNERS   4               /* two on each of CPUs 1 and 2 */
+#define PDMF_RUN_MS_DEFAULT 1000
+
+static struct pdmf_worker pdmf_w[PDM_WORKERS];
+static volatile uint32_t pdmf_stop;
+static volatile uint32_t pdmf_shape_sel;
+
+static void pdmf_spin(void *arg)
+{
+    (void)arg;
+    while (!__atomic_load_n(&pdmf_stop, __ATOMIC_ACQUIRE)) {
+        __asm__ volatile("yield" ::: "memory");
+    }
+}
+
+static void pdmf_task(void *arg)
+{
+    uint32_t idx = (uint32_t)(uintptr_t)arg;
+    struct pdmf_worker *w = &pdmf_w[idx];
+    struct task *self = task_current();
+    uint32_t last = cpu_id();
+    bool unpinned = pdmf_shape_sel == PDMF_UNPINNED;
+    while (!__atomic_load_n(&pdmf_stop, __ATOMIC_ACQUIRE)) {
+        if (idx == PDM_PINNED) {
+            sched_set_task_affinity(self, (last % 3) + 1);
+        } else {
+            sched_set_task_affinity(self, idx + 1);     /* a: 1, b: 2 */
+        }
+        task_sleep_ms(1);
+        if (idx != PDM_PINNED) {
+            sched_set_task_affinity(self, CPU_AFFINITY_ANY);
+        }
+
+        uint64_t sw0 = __atomic_load_n(&self->switches, __ATOMIC_RELAXED);
+        uint32_t c;
+        int pd;
+        if (unpinned) {
+            /* ae1399ba's read: nothing keeps the task on CPU c. */
+            c = cpu_id();
+            RACE_INJECT_POINT(RI_S1_PDM_READ_GAP);
+            pd = preempt_disabled[c].v;
+        } else {
+            irq_flags_t fl = irq_save();
+            c = cpu_id();
+            RACE_INJECT_POINT(RI_S1_PDM_READ_GAP);
+            pd = preempt_disabled[c].v;
+            irq_restore(fl);
+        }
+        if (pd != 0) {
+            irq_flags_t fl = irq_save();
+            uint32_t now = cpu_id();
+            irq_restore(fl);
+            uint64_t sw1 = __atomic_load_n(&self->switches, __ATOMIC_RELAXED);
+            if (w->bad++ == 0) {
+                w->bad_cpu = c;
+                w->bad_cpu_now = now;
+            }
+            if (now != c || sw1 != sw0) {
+                w->bad_stale++;
+            } else {
+                w->bad_fresh++;
+            }
+        }
+        if (c != last) {
+            w->moved++;
+            last = c;
+        }
+        if (c < MAX_CPUS) {
+            w->cpus[c]++;
+        }
+        w->runs++;
+    }
+}
+
+static bool pdmf_all_terminated(void *ctx)
+{
+    struct task **t = ctx;
+    for (int i = 0; i < PDM_WORKERS + PDMF_SPINNERS; i++) {
+        if (t[i] && __atomic_load_n(&t[i]->state, __ATOMIC_ACQUIRE) != TASK_TERMINATED) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void pdmf_run(const struct pdmf_cfg *cfg)
+{
+    static const char *const names[PDM_WORKERS] = { "pdmf_a", "pdmf_b", "pdmf_c" };
+
+    if (cpu_count < 4) {
+        TEST_ASSERT(1);
+        return;
+    }
+#if defined(CONFIG_PD_WITNESS)
+    uint64_t pdw0 = pd_witness_unexpected();
+#endif
+    pdmf_stop = 0;
+    pdmf_shape_sel = cfg->shape;
+    for (int i = 0; i < PDM_WORKERS; i++) {
+        pdmf_w[i] = (struct pdmf_worker){ 0 };
+    }
+
+    struct task *t[PDM_WORKERS + PDMF_SPINNERS] = { 0 };
+    if (cfg->spinners) {
+        for (int i = 0; i < PDMF_SPINNERS; i++) {
+            uint32_t cpu = (uint32_t)(i / 2) + 1;   /* 1, 1, 2, 2 */
+            t[PDM_WORKERS + i] = task_create("pdmf_spin", pdmf_spin, NULL);
+            TEST_ASSERT_NOT_NULL(t[PDM_WORKERS + i]);
+            t[PDM_WORKERS + i]->cpu_affinity = cpu;
+            scheduler_add_task_to_cpu(t[PDM_WORKERS + i], cpu);
+        }
+    }
+    for (uint32_t p = 0; p < cfg->npts; p++) {
+        race_inject_arm(cfg->pts[p].id, cfg->pts[p].delay_us, 0xFFFFFFFFu,
+                        RACE_INJECT_ANY_CPU);
+    }
+    for (int i = 0; i < PDM_WORKERS; i++) {
+        t[i] = task_create(names[i], pdmf_task, (void *)(uintptr_t)i);
+        TEST_ASSERT_NOT_NULL(t[i]);
+    }
+    for (int i = 0; i < PDM_WORKERS; i++) {
+        scheduler_add_task_to_cpu(t[i], 2);
+    }
+
+    uint32_t steals0[MAX_CPUS];
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        steals0[c] = sched_diag[c].steal_successes;
+    }
+    uint64_t f = timer_get_frequency();
+    uint64_t t0 = timer_get_count();
+    uint32_t migrations = 0;
+    while (timer_get_count() - t0 < f / 1000u * cfg->run_ms) {
+        /* Mover: an unpinned worker found READY on CPU 1 or 2 (requeued
+         * by a tick there, or woken and not yet run) is moved to CPU 3
+         * with sched_migrate_task(), the production move of a READY task
+         * (task_set_affinity, the Lua binding). It resumes on CPU 3. */
+        for (int i = 0; i < PDM_PINNED; i++) {
+            uint32_t from = t[i]->assigned_cpu;
+            if (__atomic_load_n(&t[i]->state, __ATOMIC_ACQUIRE) == TASK_READY &&
+                (from == 1 || from == 2) && t[i]->cpu_affinity == CPU_AFFINITY_ANY &&
+                sched_migrate_task(t[i], 3) == 0) {
+                migrations++;
+            }
+        }
+        yield();
+    }
+    __atomic_store_n(&pdmf_stop, 1, __ATOMIC_RELEASE);
+    for (uint32_t p = 0; p < cfg->npts; p++) {
+        race_inject_disarm(cfg->pts[p].id);
+    }
+    long long w = test_wait_until("pdmf_done", pdmf_all_terminated, t,
+                                  TEST_WAIT_S(2));
+
+    uint32_t runs = 0;
+    uint32_t moved = 0;
+    uint32_t bad = 0;
+    uint32_t stale = 0;
+    uint32_t fresh = 0;
+    for (int i = 0; i < PDM_WORKERS; i++) {
+        runs += pdmf_w[i].runs;
+        moved += pdmf_w[i].moved;
+        bad += pdmf_w[i].bad;
+        stale += pdmf_w[i].bad_stale;
+        fresh += pdmf_w[i].bad_fresh;
+    }
+    uart_printf("  pdmf %s: shape=%s runs=%u moved=%u bad=%u stale=%u fresh=%u",
+                cfg->name, cfg->shape == PDMF_UNPINNED ? "unpinned" : "masked",
+                runs, moved, bad, stale, fresh);
+    for (uint32_t p = 0; p < cfg->npts; p++) {
+        uart_printf(" ri%u=%u/%u", cfg->pts[p].id,
+                    race_inject_delays(cfg->pts[p].id),
+                    race_inject_hits(cfg->pts[p].id));
+    }
+    uart_printf(" migrations=%u steals=[", migrations);
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        uart_printf("%s%u", c ? "," : "", sched_diag[c].steal_successes - steals0[c]);
+    }
+    uart_printf("] ab_cpus=[");
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        uart_printf("%s%u", c ? "," : "", pdmf_w[0].cpus[c] + pdmf_w[1].cpus[c]);
+    }
+    uart_printf("]");
+    for (int i = 0; i < PDM_WORKERS; i++) {
+        if (pdmf_w[i].bad) {
+            uart_printf(" %s:first(c=%u,now=%u)", names[i],
+                        pdmf_w[i].bad_cpu, pdmf_w[i].bad_cpu_now);
+        }
+    }
+    uart_printf("\n");
+
+    if (w < 0) {
+        for (int i = 0; i < PDM_WORKERS + PDMF_SPINNERS; i++) {
+            if (t[i] && t[i]->state != TASK_TERMINATED) {
+                scheduler_terminate_task(t[i]);
+            }
+        }
+    }
+    for (int i = 0; i < PDM_WORKERS + PDMF_SPINNERS; i++) {
+        if (t[i]) {
+            task_destroy(t[i]);
+        }
+    }
+
+    TEST_ASSERT_TRUE(w >= 0);
+    TEST_ASSERT_EQUAL_UINT32(0, fresh);
+    if (cfg->shape == PDMF_MASKED) {
+        TEST_ASSERT_EQUAL_UINT32(0, bad);
+    }
+#if defined(CONFIG_PD_WITNESS)
+    TEST_ASSERT_EQUAL_UINT32(0, (uint32_t)(pd_witness_unexpected() - pdw0));
+#endif
+}
+
+/* The old (unpinned) read, unforced: the natural rate under the same load. */
+static void test_pdmf_unpinned_natural(void)
+{
+    static const struct pdmf_cfg c = { "unpinned_natural", PDMF_UNPINNED, true, PDMF_RUN_MS_DEFAULT, 0,
+                                       { { 0, 0 } } };
+    pdmf_run(&c);
+}
+
+/* The old read with the gap held open across ticks (12 ms) and every
+ * switch window held 4 ms: the #1284 reproduction. */
+static void test_pdmf_unpinned_read_gap(void)
+{
+    static const struct pdmf_cfg c = {
+        "unpinned_read_gap", PDMF_UNPINNED, true, PDMF_RUN_MS_DEFAULT, 2,
+        { { RI_S1_PDM_READ_GAP, 12000 }, { RI_S1_WINDOW, 4000 } } };
+    pdmf_run(&c);
+}
+
+/* The same forcing on the committed (masked) read. */
+static void test_pdmf_masked_read_gap(void)
+{
+    static const struct pdmf_cfg c = {
+        "masked_read_gap", PDMF_MASKED, true, PDMF_RUN_MS_DEFAULT, 2,
+        { { RI_S1_PDM_READ_GAP, 12000 }, { RI_S1_WINDOW, 4000 } } };
+    pdmf_run(&c);
+}
+
+/* Kernel windows, masked read (witness and the worker read both armed). */
+static void test_pdmf_resume(void)
+{
+    static const struct pdmf_cfg c = { "resume", PDMF_MASKED, true, PDMF_RUN_MS_DEFAULT, 1,
+                                       { { RI_S1_RESUME, 300 } } };
+    pdmf_run(&c);
+}
+
+static void test_pdmf_clear(void)
+{
+    static const struct pdmf_cfg c = { "clear", PDMF_MASKED, true, PDMF_RUN_MS_DEFAULT, 1,
+                                       { { RI_S1_CLEAR, 300 } } };
+    pdmf_run(&c);
+}
+
+/* The switch window held open, and thieves delayed between the victim's
+ * flag check and its deque: a steal of a task in its switch window. */
+static void test_pdmf_window_steal(void)
+{
+    static const struct pdmf_cfg c = { "window_steal", PDMF_MASKED, true, PDMF_RUN_MS_DEFAULT, 2,
+                                       { { RI_S1_WINDOW, 2000 },
+                                         { RI_S1_STEAL_AFTER_PD, 300 } } };
+    pdmf_run(&c);
+}
+
+/* resched_trampoline (SECONDARY_PREEMPT builds; elsewhere 0 hits). */
+static void test_pdmf_tramp(void)
+{
+    static const struct pdmf_cfg c = { "tramp", PDMF_MASKED, true, PDMF_RUN_MS_DEFAULT, 2,
+                                       { { RI_S1_TRAMP_BEFORE, 300 },
+                                         { RI_S1_TRAMP_AFTER, 300 } } };
+    pdmf_run(&c);
+}
+
+static void test_pdmf_first_run(void)
+{
+    static const struct pdmf_cfg c = { "first_run", PDMF_MASKED, true, PDMF_RUN_MS_DEFAULT, 1,
+                                       { { RI_S1_FIRST_RUN, 300 } } };
+    pdmf_run(&c);
+}
+
+static void test_pdmf_early_ret(void)
+{
+    static const struct pdmf_cfg c = { "early_ret", PDMF_MASKED, true, PDMF_RUN_MS_DEFAULT, 1,
+                                       { { RI_S1_EARLY_RETURN, 300 } } };
+    pdmf_run(&c);
+}
+
+/* Every kernel window at once, and the read gap, on the masked read. */
+static void test_pdmf_all(void)
+{
+    static const struct pdmf_cfg c = { "all", PDMF_MASKED, true, PDMF_RUN_MS_DEFAULT, 8,
+                                       { { RI_S1_RESUME, 200 }, { RI_S1_CLEAR, 200 },
+                                         { RI_S1_WINDOW, 1000 }, { RI_S1_TRAMP_BEFORE, 200 },
+                                         { RI_S1_TRAMP_AFTER, 200 }, { RI_S1_FIRST_RUN, 200 },
+                                         { RI_S1_EARLY_RETURN, 200 },
+                                         { RI_S1_STEAL_AFTER_PD, 200 } } };
+    pdmf_run(&c);
+}
+#endif /* CONFIG_RACE_INJECT */
+
 /* ============================================================================
  * R3 (#1234, #1238): a task made runnable on another CPU while the CPU it
  * last ran on is still switching out of it.
@@ -7170,6 +7548,18 @@ int test_suite_scheduler(void)
     RUN_TEST(test_migrate_stolen_task_no_double_queue);
     RUN_TEST(test_migrate_ready_task_updates_assigned_cpu);
     RUN_TEST(test_preempt_flag_follows_migrated_task);   /* #1229 */
+#if defined(CONFIG_RACE_INJECT)
+    RUN_TEST(test_pdmf_unpinned_natural);                /* #1284 forcing */
+    RUN_TEST(test_pdmf_unpinned_read_gap);
+    RUN_TEST(test_pdmf_masked_read_gap);
+    RUN_TEST(test_pdmf_resume);
+    RUN_TEST(test_pdmf_clear);
+    RUN_TEST(test_pdmf_window_steal);
+    RUN_TEST(test_pdmf_tramp);
+    RUN_TEST(test_pdmf_first_run);
+    RUN_TEST(test_pdmf_early_ret);
+    RUN_TEST(test_pdmf_all);
+#endif
     RUN_TEST(test_migrate_ready_during_switch_out);      /* #1234 R3 */
     RUN_TEST(test_wake_during_switch_out);               /* #1234 R3 */
     migrate_spin_cleanup();
