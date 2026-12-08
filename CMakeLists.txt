@@ -1152,6 +1152,8 @@ set(TEST_SOURCES
     kernel/tests/test_sched_trace.c
     kernel/tests/test_latency_hist.c
     kernel/tests/test_bench_kernel.c
+    # Cross-CPU wake of an idle CPU (#1396)
+    kernel/tests/test_cross_cpu_wake.c
     kernel/tests/test_gpu_consumer.c
     kernel/tests/test_gpu_tier.c
     kernel/tests/test_operator_library.c
