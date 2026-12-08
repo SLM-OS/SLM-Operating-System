@@ -146,7 +146,9 @@ ways; both lab Jetsons use CP2102s.
 - **TX:** direct write to the UARTC THR at `0x0C280000`, with a `dsb sy` before each LSR read (`uart_tegra.c`)
 - **RX:** the SPE writes console input to the TCU HSP mailbox at `0x03C10000`; SLM-OS polls the mailbox
 
-See `docs/jetson-tcu.md` for TCU architecture details and `docs/archive/investigations/jetson-el2-bringup.md` for the original implementation.
+`uart_init()` does not reprogram UARTC (no divisor or line-control writes): it uses the UART as the firmware left it. RX is polled; no console interrupt is used.
+
+This section is the current description of the console. `docs/jetson-tcu.md` is the January 2026 TCU research log: its HSP and mailbox register reference is still accurate, but its status footer ("TCU not viable"), its diagram routing TX and RX through the AON HSP, and its "Alternative Approaches" (a USB-serial adapter on UARTA) predate the working path above. Its HSP reference is due to move into this page (docs refresh D2 batch 8, after #1496). `docs/archive/investigations/jetson-el2-bringup.md` has the original implementation.
 
 ---
 
@@ -156,9 +158,9 @@ See `docs/jetson-tcu.md` for TCU architecture details and `docs/archive/investig
 
 | Region | Start | End | Size | Description |
 |--------|-------|-----|------|-------------|
-| SYSRAM | 0x00000000 | 0x0003FFFF | 256 KB | System RAM (bootloader use) |
+| SYSRAM | 0x40000000 | | | Shared system RAM; the BPMP IVC channels are at `0x40070000` / `0x40071000` (`SYSRAM_BASE`, `platform.h`) |
 | Peripherals | 0x02000000 | 0x0FFFFFFF | ~224 MB | MMIO devices |
-| DRAM | 0x80000000 | varies | 4-8 GB | Main memory |
+| DRAM | 0x80000000 | 0x27FFFFFFF | 8 GB | Main memory (8 GB Orin Nano); SLM-OS uses three ranges below `0x240000000` ([porting notes](jetson-bringup.md#porting-to-another-tegra234-board)) |
 
 ### Key Peripheral Addresses (verified on hardware at EL2)
 
@@ -173,7 +175,7 @@ See `docs/jetson-tcu.md` for TCU architecture details and `docs/archive/investig
 | Watchdog | 0x02190000 | ✅ Works | Disabled early in boot |
 | ARM Timer | System register | ✅ Works | Generic Timer (CNTPCT_EL0), 100 Hz |
 
-See `docs/archive/investigations/jetson-el2-bringup.md` for the full CBB firewall peripheral map. Blocks that ExitBootServices leaves unpowered (XUSB, PCIe C8, cam_i2c, GPU) raise "Unhandled Exception in EL3" on any MMIO access until their cold bring-up has powered them.
+The full reachable/blocked map is in [`jetson-cbb-report.md`](jetson-cbb-report.md). Blocks that ExitBootServices leaves unpowered (XUSB, PCIe C8, cam_i2c, the GPU apart from the PMC identification registers `gpu_init()` reads, the fan PWM) raise "Unhandled Exception in EL3" on any MMIO access until their cold bring-up has powered them; each block's guard, refusal codes and ordering check are in [`jetson-bringup.md`](jetson-bringup.md#cold-bring-up-at-a-glance).
 
 ---
 
@@ -196,7 +198,7 @@ QEMU uses GICv2 at 0x08000000/0x08010000. The platform.h `#ifdef` handles the di
 | UART RX | PL011 RBR | TCU HSP mailbox @ 0x03C10000 |
 | GIC | GICv2 @ 0x08000000 | GICv3 @ 0x0F400000 |
 | RAM Base | 0x40000000 | 0x80000000 |
-| RAM Size | 1 GB (`QEMU_MEMORY` in the Makefile) | ~6.7 GB (8 GB minus OP-TEE carveout) |
+| RAM Size | 1 GB (`QEMU_MEMORY` in the Makefile) | 8 GB module; about 6.9 GiB in the three PMM ranges above the kernel image (heap start `0x83260000`); a booted kernel reported 6,125,504 KB free after boot-time allocations (`docs/evidence/nic-25/final/slmos/final_image_45909305/raw/boot_console_slmos.txt`) |
 | CPU Count | 4 (configurable) | 6 (Cortex-A78AE), all online through PSCI `CPU_ON` |
 | Exception Level | EL1 (drops from EL3) | EL2 with VHE (stays at EL2) |
 | Bootloader | Direct load (`-kernel`); `make test-qemu-uefi` also runs the EFI stub | UEFI-direct only (EFI stub); any other entry is refused |
@@ -259,7 +261,7 @@ board stays halted until power-cycled.
 ### CBB Firewall Errors (RAS)
 
 - Accessing a blocked peripheral from EL2
-- Check `docs/archive/investigations/jetson-el2-bringup.md` for the peripheral access map
+- Check [`jetson-cbb-report.md`](jetson-cbb-report.md) for the reachable/blocked map; the RAS `ADDR` line names the address (PA bit 31 shows as bit 63)
 - UARTA (0x03100000) is always blocked; use UARTC (0x0C280000)
 - An unpowered block (see Memory Map) stops the board with "Unhandled Exception in EL3"
 
@@ -280,7 +282,10 @@ More symptoms and causes: [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-di
 ### Project Documentation
 
 - `docs/deploy/jetson-uefi-direct.md` — operator guide: board layout, deploy script, test runs, ways back to SD Linux
-- `docs/jetson-bringup.md` — EFI hand-off, what works, per-block cold bring-ups, findings
+- `docs/jetson-bringup.md` — EFI hand-off, what works, per-block cold bring-ups (guards, codes, checks), the two lab boards, findings
+- `docs/jetson-cbb-report.md` — what is reachable from NS EL2, what the CBB blocks, and the unpowered-block rule
+- `docs/jetson-camera.md` — the IMX219 camera path (jetson-nano-1)
+- `docs/jetson-pcie-investigation.md` — PCIe C8 and the onboard RJ45's cold bring-up
 - `docs/adr/0018-jetson-uefi-direct-only.md` — why Jetson boots UEFI-direct only
 - `docs/platform-abstraction.md` — Comprehensive QEMU vs Jetson comparison, abstraction strategy
 - `docs/boot-sequence.md` — Boot sequence research, PE/COFF header encoding

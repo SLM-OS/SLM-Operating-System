@@ -14,8 +14,8 @@ Related pages:
   the removed kexec channel);
 - [`fact-sheets/gpu-inference.md`](fact-sheets/gpu-inference.md): status per
   platform;
-- [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md),
-  §"GA10B cold bring-up": the operational detail and shell verbs;
+- [`jetson-bringup.md`](jetson-bringup.md#ga10b-cold-bring-up) (moved there
+  from `deploy/jetson-uefi-direct.md`): the operational detail and shell verbs;
 - [`results.md`](results.md): measured figures.
 
 **Status (December 2026).** GPU compute works on the Jetson. SLM-OS powers
