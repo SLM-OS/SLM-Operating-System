@@ -11,6 +11,7 @@
 #include "lockdep.h"
 #include "debug.h"
 #include "smp.h"
+#include "steal_race.h"
 
 /* Statistics */
 static volatile uint32_t total_inversions = 0;
@@ -153,6 +154,14 @@ void pi_mutex_lock(pi_mutex_t *mutex)
     self->state = TASK_BLOCKED;
 
     spin_unlock_irqrestore(&mutex->guard, flags);
+
+    /* Still running here, queued as a waiter: an unlock now makes this task
+     * READY and puts it on a run queue and steal deque, so a thief can take
+     * it before it has switched away (#1122). That is safe because no CPU
+     * switches a task in while its on_cpu is set (pick_ready_locked, ADR
+     * 0008); this point (empty unless RACE_INJECT=ON) widens the window
+     * for test_pi_mutex_waiter_steal. */
+    RACE_INJECT_POINT(RI_S2_PI_BLOCK_WINDOW);
 
     /* Deschedule — schedule() sees TASK_BLOCKED and won't pick us.
      * We resume here after pi_mutex_unlock wakes us and the scheduler

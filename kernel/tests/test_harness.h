@@ -326,6 +326,7 @@ int test_suite_sched_trace(void);
 
 /* bench stealing --assert-shares decision (#1216) */
 int test_suite_steal_shares(void);
+int test_suite_steal_races(void);   /* S2, #1365: #1216, #139, #1122 */
 
 /* Boot-test filter parser + generated index (docs/testing.md) */
 int test_suite_test_filter(void);

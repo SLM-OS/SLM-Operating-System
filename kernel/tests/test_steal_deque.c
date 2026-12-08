@@ -15,6 +15,7 @@
 #include "unity.h"
 #include "../include/steal_deque.h"
 #include "../include/task.h"
+#include "../include/config.h"
 
 #include <stdint.h>
 
@@ -29,7 +30,7 @@ static steal_deque_t d;
  * generation=0 on reset; dedicated ABA tests at the bottom mutate it
  * directly to exercise the generation-mismatch path.
  */
-#define FAKE_TASK_COUNT 64
+#define FAKE_TASK_COUNT (STEAL_DEQUE_CAPACITY + 16)
 static struct task fake_tasks[FAKE_TASK_COUNT];
 static uintptr_t fake_sentinels[FAKE_TASK_COUNT];
 static int fake_task_used;
@@ -44,9 +45,9 @@ static struct task *as_task(uintptr_t v)
             return &fake_tasks[i];
         }
     }
-    /* FAKE_TASK_COUNT (64) is larger than STEAL_DEQUE_CAPACITY (32)
-     * plus worst-case overhead in any single test between
-     * reset_deque() calls. If a new test wants more, bump the
+    /* FAKE_TASK_COUNT is STEAL_DEQUE_CAPACITY plus 16, enough for the
+     * distinct sentinels any single test uses between reset_deque()
+     * calls. If a new test wants more, bump the
      * constant — the existing TEST_ASSERT machinery can't be called
      * from a non-void return path without the return-type warning. */
     if (fake_task_used >= FAKE_TASK_COUNT) {
@@ -223,12 +224,13 @@ static void test_indices_wrap_correctly(void)
 {
     reset_deque();
 
-    /* Drive total ops past STEAL_DEQUE_CAPACITY * 2 */
-    uintptr_t counter = 1;
+    /* Drive total ops past STEAL_DEQUE_CAPACITY * 2. Each round drains
+     * the deque, so the rounds can reuse the same CAPACITY/2 sentinels
+     * (a pointer is never pushed while it is still queued). */
     for (int round = 0; round < 4; round++) {
         /* Fill partway */
         for (int i = 0; i < (int)(STEAL_DEQUE_CAPACITY / 2); i++) {
-            TEST_ASSERT_EQUAL_INT(0, steal_deque_push(&d, as_task(counter++)));
+            TEST_ASSERT_EQUAL_INT(0, steal_deque_push(&d, as_task(1 + (uintptr_t)i)));
         }
 
         /* Drain via steal (FIFO) */
@@ -325,6 +327,109 @@ static void test_remove_clears_generation_slot(void)
     TEST_ASSERT_NULL(steal_deque_pop(&d, (void *)0));
 }
 
+/* ---------- One entry per task, compaction (#1210) ---------- */
+
+/*
+ * The owner never pops its deque, so before #1210 a task woken
+ * STEAL_DEQUE_CAPACITY times on a CPU that no thief probed left that many
+ * entries, and the next push of any task failed (task unstealable). Now a
+ * second push of a queued pointer refreshes its entry: one entry, and the
+ * deque still takes CAPACITY - 1 other tasks. Fails at the benchmark
+ * (fbbd0ebf): push number 33 of the same task returned -1.
+ */
+static void test_repeat_push_of_one_task_keeps_one_entry(void)
+{
+    reset_deque();
+    struct task *t = as_task(0x51);
+    for (uint32_t i = 0; i < 2 * STEAL_DEQUE_CAPACITY; i++) {
+        TEST_ASSERT_TRUE_MESSAGE((0) == (steal_deque_push(&d, t)), "repeat push of one task failed");
+    }
+    TEST_ASSERT_EQUAL_UINT32(1, steal_deque_size(&d));
+    for (uint32_t i = 1; i < STEAL_DEQUE_CAPACITY; i++) {
+        TEST_ASSERT_EQUAL_INT(0, steal_deque_push(&d, as_task(0x600 + i)));
+    }
+    TEST_ASSERT_EQUAL_UINT32(STEAL_DEQUE_CAPACITY, steal_deque_size(&d));
+    TEST_ASSERT_EQUAL_PTR(t, steal_deque_steal(&d, (void *)0));
+}
+
+/* A re-push refreshes the captured generation to the task's current one
+ * (the entry now stands for the slot's current life, #139). */
+static void test_repush_refreshes_generation(void)
+{
+    reset_deque();
+    struct task *t = as_task(0x52);
+    t->generation = 3;
+    TEST_ASSERT_EQUAL_INT(0, steal_deque_push(&d, t));
+    t->generation = 4;
+    TEST_ASSERT_EQUAL_INT(0, steal_deque_push(&d, t));
+    TEST_ASSERT_EQUAL_UINT32(1, steal_deque_size(&d));
+    uint32_t captured = 0;
+    TEST_ASSERT_EQUAL_PTR(t, steal_deque_steal(&d, &captured));
+    TEST_ASSERT_EQUAL_UINT32(4, captured);
+}
+
+/*
+ * steal_deque_remove (scheduler_terminate_task) leaves a NULL slot that
+ * only a thief's steal used to reclaim. Push/remove cycles with no thief
+ * filled the index range at the benchmark (push CAPACITY + 1 failed); a
+ * full push now compacts the NULLs out. Every push succeeds and the live
+ * entry is the one a thief gets.
+ */
+static void test_push_compacts_removed_slots(void)
+{
+    reset_deque();
+    for (uint32_t i = 0; i < 3 * STEAL_DEQUE_CAPACITY; i++) {
+        struct task *t = as_task(0x700 + (i % 4));
+        TEST_ASSERT_TRUE_MESSAGE((0) == (steal_deque_push(&d, t)), "push after remove cycles failed");
+        TEST_ASSERT_EQUAL_INT(1, steal_deque_remove(&d, t));
+    }
+    struct task *live = as_task(0x7FF);
+    TEST_ASSERT_EQUAL_INT(0, steal_deque_push(&d, live));
+    TEST_ASSERT_EQUAL_PTR(live, steal_deque_steal(&d, (void *)0));
+    TEST_ASSERT_NULL(steal_deque_steal(&d, (void *)0));
+}
+
+/* Compaction keeps the FIFO order of the surviving entries and their
+ * captured generations. */
+static void test_compaction_keeps_order_and_generation(void)
+{
+    reset_deque();
+    for (uint32_t i = 0; i < STEAL_DEQUE_CAPACITY; i++) {
+        struct task *t = as_task(0x800 + i);
+        t->generation = 1000 + i;
+        TEST_ASSERT_EQUAL_INT(0, steal_deque_push(&d, t));
+    }
+    /* Remove every even entry, then push one more: forces a compaction. */
+    for (uint32_t i = 0; i < STEAL_DEQUE_CAPACITY; i += 2) {
+        TEST_ASSERT_EQUAL_INT(1, steal_deque_remove(&d, as_task(0x800 + i)));
+    }
+    struct task *extra = as_task(0x8FF);
+    extra->generation = 7;
+    TEST_ASSERT_EQUAL_INT(0, steal_deque_push(&d, extra));
+    TEST_ASSERT_EQUAL_UINT32(STEAL_DEQUE_CAPACITY / 2 + 1, steal_deque_size(&d));
+    for (uint32_t i = 1; i < STEAL_DEQUE_CAPACITY; i += 2) {
+        uint32_t g = 0;
+        TEST_ASSERT_EQUAL_PTR(as_task(0x800 + i), steal_deque_steal(&d, &g));
+        TEST_ASSERT_EQUAL_UINT32(1000 + i, g);
+    }
+    uint32_t g = 0;
+    TEST_ASSERT_EQUAL_PTR(extra, steal_deque_steal(&d, &g));
+    TEST_ASSERT_EQUAL_UINT32(7, g);
+    TEST_ASSERT_TRUE(steal_deque_is_empty(&d));
+}
+
+/* MAX_TASKS distinct tasks all fit (capacity >= MAX_TASKS, asserted in
+ * steal_deque.h). At the benchmark push number 33 failed (capacity 32,
+ * MAX_TASKS 64). */
+static void test_max_tasks_distinct_pushes_fit(void)
+{
+    reset_deque();
+    for (uint32_t i = 0; i < MAX_TASKS; i++) {
+        TEST_ASSERT_TRUE_MESSAGE((0) == (steal_deque_push(&d, as_task(0x900 + i))), "push of a distinct task below MAX_TASKS failed");
+    }
+    TEST_ASSERT_EQUAL_UINT32(MAX_TASKS, steal_deque_size(&d));
+}
+
 /* ---------- Suite ---------- */
 
 int test_suite_steal_deque(void)
@@ -347,6 +452,11 @@ int test_suite_steal_deque(void)
     RUN_TEST(test_steal_returns_captured_generation);
     RUN_TEST(test_steal_aba_generation_mismatch_detectable);
     RUN_TEST(test_remove_clears_generation_slot);
+    RUN_TEST(test_repeat_push_of_one_task_keeps_one_entry);  /* #1210 */
+    RUN_TEST(test_repush_refreshes_generation);              /* #1210 */
+    RUN_TEST(test_push_compacts_removed_slots);              /* #1210 */
+    RUN_TEST(test_compaction_keeps_order_and_generation);    /* #1210 */
+    RUN_TEST(test_max_tasks_distinct_pushes_fit);            /* #1210 */
 
     return UNITY_END();
 }

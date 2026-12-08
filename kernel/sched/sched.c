@@ -36,6 +36,7 @@
 #include "runtime_model.h"
 #if CONFIG_WORK_STEALING
 #include "steal_deque.h"
+#include "steal_race.h"
 #endif
 #include "slot_trace.h"
 #include "switch_check.h"
@@ -662,6 +663,14 @@ static inline struct task *idle_waiting(uint32_t cpu)
  * is not ready, run the highest-priority queued task that is, or idle when
  * none is. The CPU's own idle task needs no check: only this CPU switches it
  * in and out, so here it is current or fully switched out.
+ *
+ * This check is also what makes work stealing safe for a task that is still
+ * on a CPU: the victim's outgoing task in its switch window (#1216) and a
+ * pi_mutex or sleep waiter made READY before it switched away (#1122) can
+ * both be stolen (sched_try_steal validates only queue membership under
+ * rq_lock[victim]), and both are switched in here only after their old CPU
+ * has saved them. Regression tests: test_steal_midswitch_outgoing_task and
+ * test_pi_mutex_waiter_steal (kernel/tests/test_steal_races.c).
  */
 static struct task *pick_ready_locked(struct cpu_runqueue *rq, uint32_t cpu,
                                       struct task *next, struct task *current)
@@ -1983,6 +1992,18 @@ static inline void steal_trace_note(struct steal_trace_cpu *tr,
  * load of the victim deque's top and bottom. No locks, no atomics and
  * no prints; every branch the steal takes is unchanged.
  */
+#if defined(CONFIG_RACE_INJECT)
+/* S2 reproduction counters (steal_race.h); RACE_INJECT builds only. */
+static volatile uint32_t s2_steal_on_cpu;
+static volatile uint32_t s2_steal_current;
+
+void steal_race_snapshot(struct steal_race_counts *out)
+{
+    out->steal_on_cpu = __atomic_load_n(&s2_steal_on_cpu, __ATOMIC_RELAXED);
+    out->steal_current = __atomic_load_n(&s2_steal_current, __ATOMIC_RELAXED);
+}
+#endif
+
 static struct task *sched_try_steal(uint32_t this_cpu)
 {
     /* #105: per-CPU observability counters. `sched_diag[].steal_*` are
@@ -2084,14 +2105,28 @@ static struct task *sched_try_steal(uint32_t this_cpu)
         }
 
         /* Cheap early-out: if the victim is currently inside its own
-         * schedule() critical section (between rq_unlock_irqrestore
-         * and switch_to — see preempt_disabled flag at sched.c:~1040),
-         * don't bother contending the lock it's almost certainly
-         * about to take again. The victim's rq_lock (acquired below)
-         * is still the primary mutual-exclusion mechanism that keeps
-         * the steal race-free; this is belt-and-suspenders per the
-         * cross-plan review (B3 / P2-3). */
-        if (preempt_disabled[victim].v) {
+         * schedule() switch window (between rq_unlock_irqrestore and
+         * switch_to), don't bother contending the lock it's almost
+         * certainly about to take again.
+         *
+         * A hint only, read relaxed with no acquire (#1216). Nothing
+         * below depends on it: a thief that read 0 just before the
+         * victim set it can pop the victim's outgoing task (READY on
+         * the victim's queue, context not yet saved) and does, in
+         * test_steal_midswitch_outgoing_task. That steal is safe
+         * because the task is taken off the victim's queue under
+         * rq_lock[victim] (the victim set next->on_cpu = 1 when it
+         * switched the task in, under the same lock, so the thief
+         * reads it as 1 or a later 0) and the thief's schedule() never
+         * switches in a task whose on_cpu it reads as 1
+         * (pick_ready_locked, load-acquire paired with the
+         * store-release in sched_finish_switch after switch_to has
+         * saved the context; ADR 0008). With that check removed the
+         * same test switches the task in from its stale context
+         * (S2 mutation evidence). An acquire here would order nothing
+         * useful: the flag is cleared before the victim's next
+         * schedule() and does not cover the save. */
+        if (__atomic_load_n(&preempt_disabled[victim].v, __ATOMIC_RELAXED)) {
             SLOT_TRACE(ST_STEAL_PD, NULL, victim, 1, 0);
             n_pd++;
             tr->v_pd++;
@@ -2102,6 +2137,11 @@ static struct task *sched_try_steal(uint32_t this_cpu)
             }
             continue;
         }
+
+        /* S2 reproduction: hold the thief here so the victim can enter
+         * its switch window after the read above (empty unless
+         * RACE_INJECT=ON). */
+        RACE_INJECT_POINT(RI_S2_STEAL_AFTER_PD);
 
         /* Drain any stale pointers along with finding a live one. Bounded
          * by deque capacity so this loop cannot spin forever. */
@@ -2173,6 +2213,19 @@ static struct task *sched_try_steal(uint32_t this_cpu)
                 stealable = 1;
             }
 
+#if defined(CONFIG_RACE_INJECT)
+            /* S2: a steal of a task that is still on a CPU (on_cpu 1):
+             * the victim's outgoing task mid-switch (#1216) or a waiter
+             * made READY before it switched away (#1122). Safe because
+             * of the switch-in check in pick_ready_locked; counted so
+             * the reproductions can show they reached the window. */
+            if (stealable && __atomic_load_n(&candidate->on_cpu, __ATOMIC_RELAXED)) {
+                __atomic_fetch_add(&s2_steal_on_cpu, 1, __ATOMIC_RELAXED);
+                if (task_current_on_cpu(victim) == candidate) {
+                    __atomic_fetch_add(&s2_steal_current, 1, __ATOMIC_RELAXED);
+                }
+            }
+#endif
             SLOT_TRACE(ST_STEAL_TRY, candidate, victim, preempt_disabled[victim].v,
                        (stealable ? 1 :
                         candidate->generation != captured_gen ? 2 :
@@ -2853,6 +2906,7 @@ relock:
     rq_unlock_irqrestore(this_cpu, flags);
 
     SWITCH_WINDOW_HOLD(current);    /* R1 test hook; empty unless SWITCH_WINDOW_TEST */
+    RACE_INJECT_POINT(RI_S2_SWITCH_WINDOW);   /* S2; empty unless RACE_INJECT */
 
     /* Stack-overflow assertion. Validate the live SP register against
      * `current`'s stack range BEFORE we save it via switch_to.
