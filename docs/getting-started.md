@@ -1,147 +1,129 @@
 # Getting Started with SLM-OS
 
-This guide covers building, running, and testing SLM-OS from a fresh clone. The goal is to go from checkout to a running demo in approximately 15 minutes.
+The first run: boot SLM-OS in QEMU, use its shell, run the demo and the test
+suite, and attach a debugger. It assumes the tools from [`setup.md`](setup.md)
+are installed; build targets and options are in [`building.md`](building.md).
+Everything here runs on a workstation or in a container, with no board. In the
+reference container (Ubuntu 24.04, 6 CPUs) the first `make run` reached the
+shell about two minutes after a fresh clone, most of it the first build.
+
+SLM-OS is a bare-metal operating system for running small language models and
+learned kernel policies on edge boards. It has a preemptive SMP scheduler, a
+virtual filesystem, a CPU ONNX engine and a GGUF language-model runtime (on
+the Jetson GPU as well), a component system with a publish/subscribe message
+router, networking, and an in-kernel shell with Lua scripting. What runs on
+which platform is in [`fact-sheets/README.md`](fact-sheets/README.md); the
+architecture is in [`architecture.md`](architecture.md).
+
+| Platform | `PLATFORM=` | Where it runs |
+|---|---|---|
+| QEMU ARM64 | `QEMU_VIRT` (default) | QEMU `virt`; the development target, no board needed |
+| x86-64 | `X86_64` | QEMU `q35` from a GRUB ISO; also bare-metal x86-64 |
+| Raspberry Pi 5 | `RASPI5` | The board, from an SD card |
+| Jetson Orin Nano Super | `JETSON_ORIN_NANO` | The board, UEFI-direct from NVMe (ADR 0018) |
 
 ---
 
-## Introduction
-
-SLM-OS is a bare-metal operating system designed for AI inference on edge devices. It provides a cooperative scheduler, virtual filesystem, ONNX model loading, component-based application architecture, and Lua scripting -- all running without an underlying OS or hypervisor.
-
-Supported platforms:
-
-| Platform | Target | Status |
-|----------|--------|--------|
-| QEMU ARM64 | `QEMU_VIRT` (default) | Primary development target |
-| Raspberry Pi 5 | `RASPI5` | Hardware target (serial console) |
-| Jetson Orin Nano | `JETSON_ORIN_NANO` | Hardware target (EL2, UEFI-direct boot only, ADR 0018) |
-| x86-64 | `X86_64` | QEMU with GRUB multiboot2 |
-
----
-
-## Prerequisites
-
-Step-by-step installation instructions for Ubuntu are in `docs/setup.md`. The following tools must be installed before building:
-
-- **ARM GNU Toolchain** -- `aarch64-none-elf-gcc` (cross-compiler for ARM64 platforms)
-- **GCC for x86-64** -- `x86_64-linux-gnu-gcc` (required only for the x86-64 platform)
-- **GNU Make**
-- **CMake 3.20+**
-- **QEMU** -- `qemu-system-aarch64` for ARM64, `qemu-system-x86_64` for x86-64
-- **Rust toolchain** -- with `aarch64-unknown-none` and `x86_64-unknown-none` targets added
-- **grub-mkrescue** -- required only for x86-64 ISO creation
-
-To verify installed tools:
-
-```bash
-make check-tools
-```
-
-### Installing Rust Targets
-
-```bash
-rustup target add aarch64-unknown-none
-rustup target add x86_64-unknown-none
-```
-
-### Reference Cache (optional — for development reading material)
-
-In-tree code comments cite third-party reference material at paths
-like `~/slmos-ref/<vendor>/<filename>`. This is a local-only flat
-reference tree (not a git repo) that holds mirrored upstream sources
-(NVIDIA L4T nvgpu, Mesa NVK, nouveau, HailoRT, Linux kernel, RPi
-firmware, ARM Trusted Firmware, etc.) plus SLM-OS-authored
-investigation notes and lab traces.
-
-The cache is **not required to build or run SLM-OS** — it's only
-useful if you're following inline citations in source comments or
-doing GPU/AI-accelerator driver work that benefits from reading
-upstream references locally.
-
-To set it up, populate `~/slmos-ref/` on your machine with the
-expected vendor folders. Symlinking it from a synced location
-(Dropbox, Syncthing, etc.) is fine — the in-tree references are
-just absolute home-relative paths.
-
-Vendor folders: `nvidia/`, `nouveau/`, `mesa/`, `hailo/`,
-`tegra-l4t/`, `linux/`, `rpi/`, `circle/`, `uboot/`, `kexec/`,
-`tf-a/`. SLM-OS-authored notes live under `derivatives/`.
-
-See `~/slmos-ref/README.md` for the full layout and conventions for
-adding new upstream files.
-
----
-
-## Building
-
-The top-level Makefile automatically selects the correct toolchain, QEMU binary, and machine configuration based on the `PLATFORM` variable.
-
-### ARM64 (QEMU -- default)
-
-```bash
-make kernel
-```
-
-This configures CMake, builds the Rust runtime, and compiles the C kernel into `build/kernel/slmos.elf`.
-
-### Raspberry Pi 5
-
-```bash
-make kernel PLATFORM=RASPI5
-```
-
-The output binary is `build/kernel/slmos.bin`, which must be copied to the Pi 5 SD card as `kernel_2712.img`.
-
-### x86-64
-
-```bash
-make kernel PLATFORM=X86_64
-```
-
-To produce a UEFI-bootable disk image for real hardware (flashed to test-pc via `labctl sdwire`):
-
-```bash
-make x86-disk PLATFORM=X86_64         # build/kernel/slmos-x86.img
-make x86-disk-verify PLATFORM=X86_64  # build + structural validation
-```
-
-Requires `grub-mkimage`, `mtools` (`mformat`, `mcopy`, `mmd`), and `sgdisk`. The image is built without `sudo`/`losetup` — `mtools` writes the FAT32 filesystem directly at the partition offset inside the GPT disk.
-
-### Jetson Orin Nano
-
-```bash
-make kernel PLATFORM=JETSON_ORIN_NANO
-```
-
-### Clean Rebuilds
-
-When switching platforms or after significant changes, a clean rebuild prevents stale object issues:
-
-```bash
-make kernel-clean && make kernel PLATFORM=RASPI5
-```
-
----
-
-## Running on QEMU
-
-### Interactive Shell
+## Boot to the shell
 
 ```bash
 make run
 ```
 
-or equivalently:
+builds the kernel if needed and boots it in QEMU with 4 CPUs and 1 GB. The
+boot log ends with:
 
-```bash
-make shell
+```
+SLM-OS Debug Shell
+Type 'help' for available commands.
+slmos>
 ```
 
-SLM-OS boots into an interactive shell. Press `Ctrl+A` then `X` to exit QEMU.
+Press Ctrl-A then X to quit QEMU. `make shell` is the same target.
+`make run PLATFORM=X86_64` boots the x86-64 kernel the same way.
 
-The shell provides 30+ commands for system inspection, file management, model loading, and scripting. Type `help` at the prompt for a full command listing, or `help <command>` for detailed usage of a specific command.
+`make run` also gives the guest a user-mode network and forwards host port
+2323 to the guest's telnet port. On QEMU neither the network nor the telnet
+server starts at boot (on Pi 5 and Jetson both do), so for a second shell run
+these at the console first:
 
-### Debugging with GDB
+```
+slmos> net init
+slmos> telnetd start
+```
+
+then `telnet 127.0.0.1 2323` from another terminal on the host (the client is
+in the `telnet` package, not in the setup list)
+([`shell.md`](shell.md); the telnet shell is unauthenticated,
+[`security.md`](security.md)).
+
+### First commands
+
+`help` lists every command; `help <command>` gives its usage. Some to start
+with:
+
+| Command | Shows |
+|---|---|
+| `cpu` | Each CPU: online, exception level, current task, scheduler counters |
+| `mem` | Physical pages and the Rust heap |
+| `tasks` | Every task: id, state, CPU, priority |
+| `uptime` | Time since boot |
+| `ls /mnt/files` | The RAM-disk files: demo scripts, the help tree (`help/`), `models/` |
+| `component builtins` | The built-in components (six) |
+| `model list`, `model pools` | Loaded ONNX models (MNIST is preloaded at boot) and the model memory pools |
+| `sched policy` | Scheduling policies, and `sched policy <name>` to switch |
+| `bench context`, `bench ipc` | Kernel micro-benchmarks (what they measure, and their figures against Linux: [`results.md`](results.md), "Kernel micro-benchmarks") |
+| `lua` | Lua REPL; `lua -e "<code>"` runs one expression |
+
+The full command reference is [`shell.md`](shell.md); Lua is in
+[`lua.md`](lua.md).
+
+### The demo
+
+```
+slmos> lua-admin /mnt/files/demo.lua
+```
+
+runs the industrial-IoT demo: it starts the `sensor_monitor` component,
+publishes sensor readings through the message router, hot-swaps the component
+with its subscriptions carried over, and classifies a digit with the MNIST
+model. It takes about 13 s. It needs `lua-admin`: under the plain `lua` command
+it stops at step 2 with `attempt to call a nil value (field 'component_run')`,
+because starting components is an admin binding (the script's own usage line
+still says `lua`, #1483). Two lines of its output show
+a known defect: `[msg] publish: topic name too long (max 15 bytes)`, and the
+summary's `Alerts seen: 0`. The component's alert topic,
+`/alerts/threshold`, is longer than the router's 15-byte topic limit, so the
+alerts are refused (#1397). The other embedded scripts are listed in
+[`lua.md`](lua.md) and [`demo.md`](demo.md) (which still says `lua` for this
+script, #1483).
+
+---
+
+## Run the tests
+
+```bash
+make test
+```
+
+runs the host checks, the host unit tests (GA10B and other GPU and tool
+tests), the Rust runtime's host tests and then the boot-test kernel in QEMU, and ends with:
+
+```
+Test Results:
+=============
+PASSED - All tests passed (exit code 0)
+```
+
+The QEMU output is in `build/test-output.log`. In the reference container it took
+7 min 8 s from `git clone` to `PASSED`. What each stage is, the timeouts and
+the memory guard are in [`building.md`](building.md#what-make-test-runs);
+`make test PLATFORM=X86_64` runs the x86-64 suite. Writing tests, running a
+subset, and the known hardware failures are in [`testing.md`](testing.md).
+
+---
+
+## Debug with GDB
 
 In one terminal:
 
@@ -149,248 +131,68 @@ In one terminal:
 make debug
 ```
 
-In a second terminal:
+starts QEMU paused with a GDB server on port 1234. In a second terminal:
 
 ```bash
-make gdb
+make gdb GDB=gdb-multiarch
 ```
 
-QEMU starts paused with a GDB server on port 1234. The `make gdb` target connects `aarch64-none-elf-gdb` and loads symbols from the kernel ELF.
+attaches GDB with the kernel's symbols (`build/kernel/slmos.elf`). QEMU stops
+before the first instruction, at `real_start`; `b kernel_main` then `c` stops
+at the C entry point. `make gdb` alone runs the ARM toolchain's
+`aarch64-none-elf-gdb`, which does not start on Ubuntu 24.04 (it needs
+`libncursesw.so.5`), hence `GDB=gdb-multiarch` (checked in the reference
+container: attach, breakpoint on `kernel_main`, continue). A crash address from
+a fault dump maps to a source line with
+`aarch64-none-elf-addr2line -e build/kernel/slmos.elf <address>`. For x86-64,
+`make debug PLATFORM=X86_64` and
+`gdb-multiarch build/kernel/slmos.elf -ex 'target remote :1234'`.
 
 ---
 
-## Running on Raspberry Pi 5
+## Next steps
 
-### SD Card Setup
+- Change something: [`code-review-standards.md`](code-review-standards.md) for
+  what review checks, the project [`CLAUDE.md`](../CLAUDE.md) and
+  [`kernel/CLAUDE.md`](../kernel/CLAUDE.md) for the rules every change follows,
+  and [`tutorials/component.md`](tutorials/component.md) for a first component.
+- Run a language model: [`tutorials/slm-models.md`](tutorials/slm-models.md).
+- Put SLM-OS on a board: [`deploy/README.md`](deploy/README.md) (Pi 5 SD card,
+  Jetson UEFI-direct, x86-64 SSD) and [`lab-operations.md`](lab-operations.md).
+- When something goes wrong: [`troubleshooting.md`](troubleshooting.md).
+- The full reading order: [`README.md`](README.md).
 
-1. Prepare a micro SD card with a FAT32 boot partition containing the standard Raspberry Pi firmware files (`start4.elf`, `fixup4.dat`, etc.).
-2. Build the kernel for Pi 5:
-   ```bash
-   make kernel PLATFORM=RASPI5
-   ```
-3. Copy `build/kernel/slmos.bin` to the SD card boot partition, renaming it to `kernel_2712.img`.
-4. Ensure `config.txt` on the boot partition contains:
-   ```
-   kernel=kernel_2712.img
-   arm_64bit=1
-   ```
-5. Insert the SD card and power on the Pi 5.
+## Repository layout
 
-### Serial Console
+| Path | Contents |
+|---|---|
+| `kernel/` | C kernel: boot, memory, scheduler, drivers, networking, GPU, shell, tests (`kernel/tests/`) |
+| `runtime/` | Rust runtime: model memory, ONNX engine, language-model runtime, policies, message router |
+| `user/` | The EL0 user program embedded in the kernel (`user/hello/`) |
+| `scripts/` | Lua demo scripts, build and deploy scripts, CUDA sources (`scripts/cuda/`), CI scripts (`scripts/ci/`) |
+| `host-tools/` | Host-side harnesses and tools (GA10B/GSP harness, GGUF inspector, Hailo tools) |
+| `tools/` | Third-party firmware patches (the patched TF-A BL31 for Pi 5 and Jetson) |
+| `deploy/` | Board files, such as the Pi 5 `config.txt` |
+| `models/` | Test models (`models/test/`) |
+| `bench/` | Benchmark inputs and harnesses (`bench/475/`, the language-model comparison) |
+| `cmake/` | CMake toolchain files and build-info generation |
+| `docs/` | Documentation; [`docs/README.md`](README.md) is the index |
 
-SLM-OS outputs to the PL011 UART. A serial connection is required to interact with the shell:
+## Reference cache
 
-- **GPIO header:** Connect a 3.3V USB-to-serial adapter to GPIO pins 8 (TX) and 10 (RX). Use 115200 baud, 8N1.
-- **USB debug adapter:** If a Raspberry Pi Debug Probe is available, connect it to the 3-pin UART header on the Pi 5 board.
-
-### Firmware Requirements
-
-The Pi 5 EEPROM firmware must support loading a bare-metal kernel. Standard Raspberry Pi OS firmware files on the boot partition handle the initial hardware setup before transferring control to `kernel_2712.img`.
-
----
-
-## Running Tests
-
-### Full Test Suite
-
-```bash
-make test
-```
-
-This builds a test kernel with `ENABLE_BOOT_TESTS=ON`, launches QEMU with semihosting enabled, and runs all test suites. The test harness uses ARM semihosting (ARM64) or `isa-debug-exit` (x86-64) to signal pass/fail to the host.
-
-The test suite contains 600+ tests across all subsystems:
-
-- Physical memory manager (buddy allocator)
-- Virtual memory manager and TLB invalidation
-- Scheduler (priority, deadline, isolation, benchmarks)
-- IPC (message queues, shared buffers)
-- Priority inheritance mutexes
-- GPU subsystem
-- Component system
-- Virtual filesystem and LittleFS
-- Shell command parsing and path resolution
-- Networking (QEMU only)
-- Lua scripting integration
-- Multi-core integration
-
-### QEMU Safeguards
-
-The test runner enforces resource limits to prevent runaway tests from consuming host resources:
-
-- **Memory:** `systemd-run` enforces a 3 GB RSS limit via cgroups
-- **Timeout:** Tests must complete within 120 seconds or QEMU is killed
-- **CPU:** CPU quota is capped at 200%
-
-### x86-64 Tests
-
-```bash
-make test PLATFORM=X86_64
-```
-
-The x86-64 test target creates a GRUB ISO and uses the `isa-debug-exit` device for clean test termination. An exit code of 1 from QEMU indicates all tests passed (the `isa-debug-exit` device maps value 0 to exit code 1).
+Code comments cite third-party sources (NVIDIA L4T nvgpu, Mesa NVK, nouveau,
+HailoRT, Linux, Raspberry Pi firmware, Arm Trusted Firmware and others) as
+`~/slmos-ref/<vendor>/<file>:<line>`. These copies live in a local reference
+tree on the developer's machine, not in the repository: keeping third-party
+source out of the public repository keeps its size and licensing simple. The
+tree is not needed to build or run SLM-OS; it is useful only when following
+those citations. Its vendor folders are `nvidia/`, `nouveau/`, `mesa/`,
+`hailo/`, `tegra-l4t/`, `linux/`, `rpi/`, `circle/`, `uboot/`, `kexec/` and
+`tf-a/`, with SLM-OS's own investigation notes and traces under
+`derivatives/` (`notes/`, `hailort-traces/`, `shaders/`). Its layout is described in `~/slmos-ref/README.md` on a machine
+that has it. The rule for adding files to it is in the project
+[`CLAUDE.md`](../CLAUDE.md), "Reference File Cache".
 
 ---
 
-## Running the Demo
-
-SLM-OS includes a Lua demo script that exercises the AI inference pipeline.
-
-### Steps
-
-1. Boot SLM-OS in QEMU:
-   ```bash
-   make run
-   ```
-
-2. At the shell prompt, run the demo script:
-   ```
-   slmos> lua /mnt/files/demo.lua
-   ```
-
-### What the Demo Shows
-
-The industrial IoT demo exercises the major runtime subsystems:
-
-- **Component lifecycle** -- Starts and manages the sensor_monitor component
-- **Message routing** -- Publishes sensor readings to `/sensors/data` via pub/sub
-- **Anomaly detection** -- Threshold monitoring triggers alerts for values above 50
-- **Live hot-swap** -- Replaces the monitoring component with zero downtime
-- **Component lifecycle** -- Demonstrates start, stop, and hot-swap of running components
-
----
-
-## Key Shell Commands
-
-### System Information
-
-| Command | Description |
-|---------|-------------|
-| `mem` | Physical memory statistics (total pages, free, allocated) |
-| `tasks` | List all tasks with ID, state, CPU affinity, and priority |
-| `cpu` | Per-core status (online state, current task) |
-| `uptime` | System uptime in seconds and milliseconds |
-| `vmm` | Virtual memory statistics (page tables, mapped regions) |
-
-### Performance Benchmarks
-
-| Command | Description |
-|---------|-------------|
-| `bench context` | Task-to-task context switch time (two tasks on one CPU) |
-| `bench irq` | Timer tick lateness (deadline to handler entry) |
-| `bench ipc` | Two-task IPC round trip (`same` or `cross` CPU) |
-| `bench stats` | Scheduler statistics |
-| `bench all` | Run all benchmarks |
-
-### AI Model Management
-
-| Command | Description |
-|---------|-------------|
-| `model load <path>` | Load an ONNX model from VFS |
-| `model list` | List loaded models with parameter counts |
-| `model infer <name>` | Run inference with zero input |
-| `model bench <name> [N]` | Benchmark inference latency (default: 10 iterations) |
-| `model gpu` | Show GPU status and inference backend |
-| `model pools` | Show weight and workspace memory pool stats |
-
-### Component System
-
-| Command | Description |
-|---------|-------------|
-| `component list` | List registered components |
-| `component run <name>` | Start a component |
-| `component swap <old> <new>` | Hot-swap a running component |
-| `component status` | Show component states |
-
-### Scheduler
-
-| Command | Description |
-|---------|-------------|
-| `sched` | Show current scheduling policy |
-| `sched policy` | List all registered policies |
-| `sched policy <name>` | Switch scheduling policy at runtime |
-| `sched stats` | Show per-CPU utilization and scheduler statistics |
-
-### Lua Scripting
-
-| Command | Description |
-|---------|-------------|
-| `lua` | Enter interactive Lua REPL |
-| `lua -e "code"` | Execute a Lua expression |
-| `lua <file>` | Run a Lua script from the filesystem |
-
-### Filesystem
-
-The shell provides standard file operations: `ls`, `cd`, `pwd`, `cat`, `cp`, `mv`, `rm`, `mkdir`, `touch`, `stat`, `tree`, `find`, `grep`, `hexdump`, `wc`, `df`, `write`, `append`, and `truncate`.
-
----
-
-## Project Structure
-
-```
-SLM-OS/
-  kernel/           C kernel source (boot, scheduler, memory, drivers, shell)
-  runtime/          Rust runtime (model loading, ONNX inference, allocator)
-  cmake/            CMake toolchain files
-  scripts/          Demo and utility scripts (Lua)
-  docs/             Documentation
-  Makefile          Top-level build orchestration
-```
-
----
-
-## Build Configurations
-
-SLM-OS has two CMake options that affect the build:
-
-| Option | Default | Effect |
-|--------|---------|--------|
-| `PLATFORM` | `QEMU_VIRT` | Target hardware. Options: `QEMU_VIRT`, `RASPI5`, `JETSON_ORIN_NANO`, `X86_64` |
-| `ENABLE_AI_SCHEDULER` | `OFF` | Include MLP/PPO AI scheduler policies (~3 MB weights each) |
-
-### Size vs Features
-
-| Configuration | Binary Size (approx) | Features |
-|---------------|---------------------|----------|
-| Default (QEMU) | 973 KB | Full kernel + Lua + ONNX inference + shell |
-| RASPI5 | 824 KB | Same features, Pi 5 drivers |
-| X86_64 | 610 KB | Reduced feature set (no SMP, no component system) |
-| Default + AI Sched | ~1.9 MB | Adds MLP/PPO trained weights and inference |
-
-The AI scheduler adds approximately 1 MB to the binary due to embedded weight files. The Makefile variable `AI_SCHED=ON` passes `ENABLE_AI_SCHEDULER=ON` to CMake.
-
-### Examples
-
-```bash
-# Minimal build (default QEMU, no AI scheduler)
-make kernel
-
-# Full build with AI scheduler
-make kernel AI_SCHED=ON
-
-# Pi 5 production build
-make kernel PLATFORM=RASPI5
-
-# x86-64 experimental
-make kernel PLATFORM=X86_64
-
-# Clean rebuild when switching platforms
-make kernel-clean && make kernel PLATFORM=JETSON_ORIN_NANO
-
-# Generate Rust API documentation
-make rustdoc
-# Output: runtime/target/aarch64-unknown-none/doc/slm_runtime/index.html
-```
-
----
-
-## Further Reading
-
-- `docs/architecture.md` -- System architecture overview
-- `docs/shell.md` -- Complete shell command reference
-- `docs/testing.md` -- Test framework details and writing new tests
-- `docs/mmu.md` -- Memory management and virtual memory
-- `docs/scheduler.md` -- Scheduler policies and AI-driven scheduling
-- `docs/components.md` -- Component system design
-- `docs/onnx-support.md` -- ONNX model format and inference pipeline
-- `docs/lua.md` -- Lua scripting API reference
+*Last updated: 8 December 2026*

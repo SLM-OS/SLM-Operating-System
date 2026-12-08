@@ -1,0 +1,727 @@
+container: sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+================================================================
+### STEP: preamble (stands in for a desktop install): sudo, a non-root user dev with sudo
+### user=root  start=2026-12-08T09:53:49Z
+$ apt-get update -qq && apt-get install -y -qq sudo >/dev/null && useradd -m -s /bin/bash dev && echo "dev ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/dev && echo ok
+debconf: delaying package configuration, since apt-utils is not installed
+ok
+### exit=0  elapsed=23s  end=2026-12-08T09:54:12Z
+================================================================
+### STEP: setup.md 1. Clone the repository (verbatim)
+### user=dev  start=2026-12-08T09:54:12Z
+$ sudo apt update
+sudo apt install -y git
+git clone https://github.com/SLM-OS/SLM-Operating-System.git
+cd SLM-Operating-System && git log -1 --format="%H %cd"
+
+WARNING: apt does not have a stable CLI interface. Use with caution in scripts.
+
+Hit:1 http://archive.ubuntu.com/ubuntu noble InRelease
+Hit:2 http://security.ubuntu.com/ubuntu noble-security InRelease
+Hit:3 http://archive.ubuntu.com/ubuntu noble-updates InRelease
+Hit:4 http://archive.ubuntu.com/ubuntu noble-backports InRelease
+Reading package lists...
+Building dependency tree...
+Reading state information...
+9 packages can be upgraded. Run 'apt list --upgradable' to see them.
+
+WARNING: apt does not have a stable CLI interface. Use with caution in scripts.
+
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following additional packages will be installed:
+  adduser ca-certificates git-man krb5-locales less libbrotli1 libbsd0
+  libcbor0.10 libcurl3t64-gnutls libedit2 liberror-perl libexpat1 libfido2-1
+  libgdbm-compat4t64 libgdbm6t64 libgssapi-krb5-2 libk5crypto3 libkeyutils1
+  libkrb5-3 libkrb5support0 libldap-common libldap2 libnghttp2-14
+  libperl5.38t64 libpsl5t64 librtmp1 libsasl2-2 libsasl2-modules
+  libsasl2-modules-db libssh-4 libssl3t64 libx11-6 libx11-data libxau6 libxcb1
+  libxdmcp6 libxext6 libxmuu1 netbase openssh-client openssl patch perl
+  perl-modules-5.38 publicsuffix xauth
+Suggested packages:
+  liblocale-gettext-perl cron quota ecryptfs-utils gettext-base git-daemon-run
+  | git-daemon-sysvinit git-doc git-email git-gui gitk gitweb git-cvs
+  git-mediawiki git-svn gdbm-l10n krb5-doc krb5-user
+  libsasl2-modules-gssapi-mit | libsasl2-modules-gssapi-heimdal
+  libsasl2-modules-ldap libsasl2-modules-otp libsasl2-modules-sql keychain
+  libpam-ssh monkeysphere ssh-askpass ed diffutils-doc perl-doc
+  libterm-readline-gnu-perl | libterm-readline-perl-perl make
+  libtap-harness-archive-perl
+The following NEW packages will be installed:
+  adduser ca-certificates git git-man krb5-locales less libbrotli1 libbsd0
+  libcbor0.10 libcurl3t64-gnutls libedit2 liberror-perl libexpat1 libfido2-1
+  libgdbm-compat4t64 libgdbm6t64 libgssapi-krb5-2 libk5crypto3 libkeyutils1
+  libkrb5-3 libkrb5support0 libldap-common libldap2 libnghttp2-14
+  libperl5.38t64 libpsl5t64 librtmp1 libsasl2-2 libsasl2-modules
+  libsasl2-modules-db libssh-4 libx11-6 libx11-data libxau6 libxcb1 libxdmcp6
+  libxext6 libxmuu1 netbase openssh-client openssl patch perl
+  perl-modules-5.38 publicsuffix xauth
+The following packages will be upgraded:
+  libssl3t64
+1 upgraded, 46 newly installed, 0 to remove and 8 not upgraded.
+Need to get 20.8 MB of archives.
+After this operation, 92.7 MB of additional disk space will be used.
+Get:1 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 perl-modules-5.38 all 5.38.2-3.2ubuntu0.7 [3110 kB]
+Get:2 http://archive.ubuntu.com/ubuntu noble/main amd64 libgdbm6t64 amd64 1.23-5.1build1 [34.4 kB]
+Get:3 http://archive.ubuntu.com/ubuntu noble/main amd64 libgdbm-compat4t64 amd64 1.23-5.1build1 [6710 B]
+Get:4 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libperl5.38t64 amd64 5.38.2-3.2ubuntu0.7 [4864 kB]
+Get:5 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 perl amd64 5.38.2-3.2ubuntu0.7 [231 kB]
+Get:6 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libssl3t64 amd64 3.0.13-0ubuntu3.18 [1945 kB]
+Get:7 http://archive.ubuntu.com/ubuntu noble/main amd64 adduser all 3.137ubuntu1 [101 kB]
+Get:8 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 openssl amd64 3.0.13-0ubuntu3.18 [1002 kB]
+Get:9 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 ca-certificates all 20261130ubuntu0.24.04.1 [131 kB]
+Get:10 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 krb5-locales all 1.20.1-6ubuntu2.12 [16.5 kB]
+Get:11 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 less amd64 590-2ubuntu2.1 [142 kB]
+Get:12 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libbsd0 amd64 0.12.1-1build1.1 [41.2 kB]
+Get:13 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libexpat1 amd64 2.6.1-2ubuntu0.9 [104 kB]
+Get:14 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libkrb5support0 amd64 1.20.1-6ubuntu2.12 [36.0 kB]
+Get:15 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libk5crypto3 amd64 1.20.1-6ubuntu2.12 [81.9 kB]
+Get:16 http://archive.ubuntu.com/ubuntu noble/main amd64 libkeyutils1 amd64 1.6.3-3build1 [9490 B]
+Get:17 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libkrb5-3 amd64 1.20.1-6ubuntu2.12 [348 kB]
+Get:18 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libgssapi-krb5-2 amd64 1.20.1-6ubuntu2.12 [143 kB]
+Get:19 http://archive.ubuntu.com/ubuntu noble/main amd64 netbase all 6.4 [13.1 kB]
+Get:20 http://archive.ubuntu.com/ubuntu noble/main amd64 libcbor0.10 amd64 0.10.2-1.2ubuntu2 [25.8 kB]
+Get:21 http://archive.ubuntu.com/ubuntu noble/main amd64 libedit2 amd64 3.1-20230828-1build1 [97.6 kB]
+Get:22 http://archive.ubuntu.com/ubuntu noble/main amd64 libfido2-1 amd64 1.14.0-1build3 [83.5 kB]
+Get:23 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libnghttp2-14 amd64 1.59.0-1ubuntu0.5 [74.7 kB]
+Get:24 http://archive.ubuntu.com/ubuntu noble/main amd64 libpsl5t64 amd64 0.21.2-1.1build1 [57.1 kB]
+Get:25 http://archive.ubuntu.com/ubuntu noble/main amd64 libxau6 amd64 1:1.0.9-1build6 [7160 B]
+Get:26 http://archive.ubuntu.com/ubuntu noble/main amd64 libxdmcp6 amd64 1:1.1.3-0ubuntu6 [10.3 kB]
+Get:27 http://archive.ubuntu.com/ubuntu noble/main amd64 libxcb1 amd64 1.15-1ubuntu2 [47.7 kB]
+Get:28 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libx11-data all 2:1.8.7-1ubuntu0.1 [116 kB]
+Get:29 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libx11-6 amd64 2:1.8.7-1ubuntu0.1 [653 kB]
+Get:30 http://archive.ubuntu.com/ubuntu noble/main amd64 libxext6 amd64 2:1.3.4-1build2 [30.4 kB]
+Get:31 http://archive.ubuntu.com/ubuntu noble/main amd64 libxmuu1 amd64 2:1.1.3-3build2 [8958 B]
+Get:32 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 openssh-client amd64 1:9.6p1-3ubuntu13.20 [909 kB]
+Get:33 http://archive.ubuntu.com/ubuntu noble/main amd64 publicsuffix all 20231001.0357-0.1 [129 kB]
+Get:34 http://archive.ubuntu.com/ubuntu noble/main amd64 xauth amd64 1:1.1.2-1build1 [25.6 kB]
+Get:35 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libbrotli1 amd64 1.1.0-2ubuntu0.1 [331 kB]
+Get:36 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libsasl2-modules-db amd64 2.1.28+dfsg1-5ubuntu3.2 [20.5 kB]
+Get:37 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libsasl2-2 amd64 2.1.28+dfsg1-5ubuntu3.2 [53.2 kB]
+Get:38 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libldap2 amd64 2.6.10+dfsg-0ubuntu0.24.04.1 [198 kB]
+Get:39 http://archive.ubuntu.com/ubuntu noble/main amd64 librtmp1 amd64 2.4+20151223.gitfa8646d.1-2build7 [56.3 kB]
+Get:40 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libssh-4 amd64 0.10.6-2ubuntu0.6 [191 kB]
+Get:41 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libcurl3t64-gnutls amd64 8.5.0-2ubuntu10.16 [337 kB]
+Get:42 http://archive.ubuntu.com/ubuntu noble/main amd64 liberror-perl all 0.17029-2 [25.6 kB]
+Get:43 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 git-man all 1:2.43.0-1ubuntu7.5 [1101 kB]
+Get:44 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 git amd64 1:2.43.0-1ubuntu7.5 [3687 kB]
+Get:45 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libldap-common all 2.6.10+dfsg-0ubuntu0.24.04.1 [32.9 kB]
+Get:46 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libsasl2-modules amd64 2.1.28+dfsg1-5ubuntu3.2 [70.1 kB]
+Get:47 http://archive.ubuntu.com/ubuntu noble/main amd64 patch amd64 2.7.6-7build3 [104 kB]
+debconf: delaying package configuration, since apt-utils is not installed
+Fetched 20.8 MB in 5s (4271 kB/s)
+Selecting previously unselected package perl-modules-5.38.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 4454 files and directories currently installed.)
+Preparing to unpack .../0-perl-modules-5.38_5.38.2-3.2ubuntu0.7_all.deb ...
+Unpacking perl-modules-5.38 (5.38.2-3.2ubuntu0.7) ...
+Selecting previously unselected package libgdbm6t64:amd64.
+Preparing to unpack .../1-libgdbm6t64_1.23-5.1build1_amd64.deb ...
+Unpacking libgdbm6t64:amd64 (1.23-5.1build1) ...
+Selecting previously unselected package libgdbm-compat4t64:amd64.
+Preparing to unpack .../2-libgdbm-compat4t64_1.23-5.1build1_amd64.deb ...
+Unpacking libgdbm-compat4t64:amd64 (1.23-5.1build1) ...
+Selecting previously unselected package libperl5.38t64:amd64.
+Preparing to unpack .../3-libperl5.38t64_5.38.2-3.2ubuntu0.7_amd64.deb ...
+Unpacking libperl5.38t64:amd64 (5.38.2-3.2ubuntu0.7) ...
+Selecting previously unselected package perl.
+Preparing to unpack .../4-perl_5.38.2-3.2ubuntu0.7_amd64.deb ...
+Unpacking perl (5.38.2-3.2ubuntu0.7) ...
+Preparing to unpack .../5-libssl3t64_3.0.13-0ubuntu3.18_amd64.deb ...
+Unpacking libssl3t64:amd64 (3.0.13-0ubuntu3.18) over (3.0.13-0ubuntu3.16) ...
+Setting up libssl3t64:amd64 (3.0.13-0ubuntu3.18) ...
+Selecting previously unselected package adduser.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 6466 files and directories currently installed.)
+Preparing to unpack .../adduser_3.137ubuntu1_all.deb ...
+Unpacking adduser (3.137ubuntu1) ...
+Setting up adduser (3.137ubuntu1) ...
+Selecting previously unselected package openssl.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 6514 files and directories currently installed.)
+Preparing to unpack .../00-openssl_3.0.13-0ubuntu3.18_amd64.deb ...
+Unpacking openssl (3.0.13-0ubuntu3.18) ...
+Selecting previously unselected package ca-certificates.
+Preparing to unpack .../01-ca-certificates_20261130ubuntu0.24.04.1_all.deb ...
+Unpacking ca-certificates (20261130ubuntu0.24.04.1) ...
+Selecting previously unselected package krb5-locales.
+Preparing to unpack .../02-krb5-locales_1.20.1-6ubuntu2.12_all.deb ...
+Unpacking krb5-locales (1.20.1-6ubuntu2.12) ...
+Selecting previously unselected package less.
+Preparing to unpack .../03-less_590-2ubuntu2.1_amd64.deb ...
+Unpacking less (590-2ubuntu2.1) ...
+Selecting previously unselected package libbsd0:amd64.
+Preparing to unpack .../04-libbsd0_0.12.1-1build1.1_amd64.deb ...
+Unpacking libbsd0:amd64 (0.12.1-1build1.1) ...
+Selecting previously unselected package libexpat1:amd64.
+Preparing to unpack .../05-libexpat1_2.6.1-2ubuntu0.9_amd64.deb ...
+Unpacking libexpat1:amd64 (2.6.1-2ubuntu0.9) ...
+Selecting previously unselected package libkrb5support0:amd64.
+Preparing to unpack .../06-libkrb5support0_1.20.1-6ubuntu2.12_amd64.deb ...
+Unpacking libkrb5support0:amd64 (1.20.1-6ubuntu2.12) ...
+Selecting previously unselected package libk5crypto3:amd64.
+Preparing to unpack .../07-libk5crypto3_1.20.1-6ubuntu2.12_amd64.deb ...
+Unpacking libk5crypto3:amd64 (1.20.1-6ubuntu2.12) ...
+Selecting previously unselected package libkeyutils1:amd64.
+Preparing to unpack .../08-libkeyutils1_1.6.3-3build1_amd64.deb ...
+Unpacking libkeyutils1:amd64 (1.6.3-3build1) ...
+Selecting previously unselected package libkrb5-3:amd64.
+Preparing to unpack .../09-libkrb5-3_1.20.1-6ubuntu2.12_amd64.deb ...
+Unpacking libkrb5-3:amd64 (1.20.1-6ubuntu2.12) ...
+Selecting previously unselected package libgssapi-krb5-2:amd64.
+Preparing to unpack .../10-libgssapi-krb5-2_1.20.1-6ubuntu2.12_amd64.deb ...
+Unpacking libgssapi-krb5-2:amd64 (1.20.1-6ubuntu2.12) ...
+Selecting previously unselected package netbase.
+Preparing to unpack .../11-netbase_6.4_all.deb ...
+Unpacking netbase (6.4) ...
+Selecting previously unselected package libcbor0.10:amd64.
+Preparing to unpack .../12-libcbor0.10_0.10.2-1.2ubuntu2_amd64.deb ...
+Unpacking libcbor0.10:amd64 (0.10.2-1.2ubuntu2) ...
+Selecting previously unselected package libedit2:amd64.
+Preparing to unpack .../13-libedit2_3.1-20230828-1build1_amd64.deb ...
+Unpacking libedit2:amd64 (3.1-20230828-1build1) ...
+Selecting previously unselected package libfido2-1:amd64.
+Preparing to unpack .../14-libfido2-1_1.14.0-1build3_amd64.deb ...
+Unpacking libfido2-1:amd64 (1.14.0-1build3) ...
+Selecting previously unselected package libnghttp2-14:amd64.
+Preparing to unpack .../15-libnghttp2-14_1.59.0-1ubuntu0.5_amd64.deb ...
+Unpacking libnghttp2-14:amd64 (1.59.0-1ubuntu0.5) ...
+Selecting previously unselected package libpsl5t64:amd64.
+Preparing to unpack .../16-libpsl5t64_0.21.2-1.1build1_amd64.deb ...
+Unpacking libpsl5t64:amd64 (0.21.2-1.1build1) ...
+Selecting previously unselected package libxau6:amd64.
+Preparing to unpack .../17-libxau6_1%3a1.0.9-1build6_amd64.deb ...
+Unpacking libxau6:amd64 (1:1.0.9-1build6) ...
+Selecting previously unselected package libxdmcp6:amd64.
+Preparing to unpack .../18-libxdmcp6_1%3a1.1.3-0ubuntu6_amd64.deb ...
+Unpacking libxdmcp6:amd64 (1:1.1.3-0ubuntu6) ...
+Selecting previously unselected package libxcb1:amd64.
+Preparing to unpack .../19-libxcb1_1.15-1ubuntu2_amd64.deb ...
+Unpacking libxcb1:amd64 (1.15-1ubuntu2) ...
+Selecting previously unselected package libx11-data.
+Preparing to unpack .../20-libx11-data_2%3a1.8.7-1ubuntu0.1_all.deb ...
+Unpacking libx11-data (2:1.8.7-1ubuntu0.1) ...
+Selecting previously unselected package libx11-6:amd64.
+Preparing to unpack .../21-libx11-6_2%3a1.8.7-1ubuntu0.1_amd64.deb ...
+Unpacking libx11-6:amd64 (2:1.8.7-1ubuntu0.1) ...
+Selecting previously unselected package libxext6:amd64.
+Preparing to unpack .../22-libxext6_2%3a1.3.4-1build2_amd64.deb ...
+Unpacking libxext6:amd64 (2:1.3.4-1build2) ...
+Selecting previously unselected package libxmuu1:amd64.
+Preparing to unpack .../23-libxmuu1_2%3a1.1.3-3build2_amd64.deb ...
+Unpacking libxmuu1:amd64 (2:1.1.3-3build2) ...
+Selecting previously unselected package openssh-client.
+Preparing to unpack .../24-openssh-client_1%3a9.6p1-3ubuntu13.20_amd64.deb ...
+Unpacking openssh-client (1:9.6p1-3ubuntu13.20) ...
+Selecting previously unselected package publicsuffix.
+Preparing to unpack .../25-publicsuffix_20231001.0357-0.1_all.deb ...
+Unpacking publicsuffix (20231001.0357-0.1) ...
+Selecting previously unselected package xauth.
+Preparing to unpack .../26-xauth_1%3a1.1.2-1build1_amd64.deb ...
+Unpacking xauth (1:1.1.2-1build1) ...
+Selecting previously unselected package libbrotli1:amd64.
+Preparing to unpack .../27-libbrotli1_1.1.0-2ubuntu0.1_amd64.deb ...
+Unpacking libbrotli1:amd64 (1.1.0-2ubuntu0.1) ...
+Selecting previously unselected package libsasl2-modules-db:amd64.
+Preparing to unpack .../28-libsasl2-modules-db_2.1.28+dfsg1-5ubuntu3.2_amd64.deb ...
+Unpacking libsasl2-modules-db:amd64 (2.1.28+dfsg1-5ubuntu3.2) ...
+Selecting previously unselected package libsasl2-2:amd64.
+Preparing to unpack .../29-libsasl2-2_2.1.28+dfsg1-5ubuntu3.2_amd64.deb ...
+Unpacking libsasl2-2:amd64 (2.1.28+dfsg1-5ubuntu3.2) ...
+Selecting previously unselected package libldap2:amd64.
+Preparing to unpack .../30-libldap2_2.6.10+dfsg-0ubuntu0.24.04.1_amd64.deb ...
+Unpacking libldap2:amd64 (2.6.10+dfsg-0ubuntu0.24.04.1) ...
+Selecting previously unselected package librtmp1:amd64.
+Preparing to unpack .../31-librtmp1_2.4+20151223.gitfa8646d.1-2build7_amd64.deb ...
+Unpacking librtmp1:amd64 (2.4+20151223.gitfa8646d.1-2build7) ...
+Selecting previously unselected package libssh-4:amd64.
+Preparing to unpack .../32-libssh-4_0.10.6-2ubuntu0.6_amd64.deb ...
+Unpacking libssh-4:amd64 (0.10.6-2ubuntu0.6) ...
+Selecting previously unselected package libcurl3t64-gnutls:amd64.
+Preparing to unpack .../33-libcurl3t64-gnutls_8.5.0-2ubuntu10.16_amd64.deb ...
+Unpacking libcurl3t64-gnutls:amd64 (8.5.0-2ubuntu10.16) ...
+Selecting previously unselected package liberror-perl.
+Preparing to unpack .../34-liberror-perl_0.17029-2_all.deb ...
+Unpacking liberror-perl (0.17029-2) ...
+Selecting previously unselected package git-man.
+Preparing to unpack .../35-git-man_1%3a2.43.0-1ubuntu7.5_all.deb ...
+Unpacking git-man (1:2.43.0-1ubuntu7.5) ...
+Selecting previously unselected package git.
+Preparing to unpack .../36-git_1%3a2.43.0-1ubuntu7.5_amd64.deb ...
+Unpacking git (1:2.43.0-1ubuntu7.5) ...
+Selecting previously unselected package libldap-common.
+Preparing to unpack .../37-libldap-common_2.6.10+dfsg-0ubuntu0.24.04.1_all.deb ...
+Unpacking libldap-common (2.6.10+dfsg-0ubuntu0.24.04.1) ...
+Selecting previously unselected package libsasl2-modules:amd64.
+Preparing to unpack .../38-libsasl2-modules_2.1.28+dfsg1-5ubuntu3.2_amd64.deb ...
+Unpacking libsasl2-modules:amd64 (2.1.28+dfsg1-5ubuntu3.2) ...
+Selecting previously unselected package patch.
+Preparing to unpack .../39-patch_2.7.6-7build3_amd64.deb ...
+Unpacking patch (2.7.6-7build3) ...
+Setting up libexpat1:amd64 (2.6.1-2ubuntu0.9) ...
+Setting up libxau6:amd64 (1:1.0.9-1build6) ...
+Setting up libkeyutils1:amd64 (1.6.3-3build1) ...
+Setting up libgdbm6t64:amd64 (1.23-5.1build1) ...
+Setting up libgdbm-compat4t64:amd64 (1.23-5.1build1) ...
+Setting up libcbor0.10:amd64 (0.10.2-1.2ubuntu2) ...
+Setting up libbrotli1:amd64 (1.1.0-2ubuntu0.1) ...
+Setting up libsasl2-modules:amd64 (2.1.28+dfsg1-5ubuntu3.2) ...
+Setting up libpsl5t64:amd64 (0.21.2-1.1build1) ...
+Setting up libnghttp2-14:amd64 (1.59.0-1ubuntu0.5) ...
+Setting up less (590-2ubuntu2.1) ...
+Setting up krb5-locales (1.20.1-6ubuntu2.12) ...
+Setting up libldap-common (2.6.10+dfsg-0ubuntu0.24.04.1) ...
+Setting up libkrb5support0:amd64 (1.20.1-6ubuntu2.12) ...
+Setting up libsasl2-modules-db:amd64 (2.1.28+dfsg1-5ubuntu3.2) ...
+Setting up libx11-data (2:1.8.7-1ubuntu0.1) ...
+Setting up librtmp1:amd64 (2.4+20151223.gitfa8646d.1-2build7) ...
+Setting up perl-modules-5.38 (5.38.2-3.2ubuntu0.7) ...
+Setting up patch (2.7.6-7build3) ...
+Setting up libk5crypto3:amd64 (1.20.1-6ubuntu2.12) ...
+Setting up libsasl2-2:amd64 (2.1.28+dfsg1-5ubuntu3.2) ...
+Setting up git-man (1:2.43.0-1ubuntu7.5) ...
+Setting up netbase (6.4) ...
+Setting up libkrb5-3:amd64 (1.20.1-6ubuntu2.12) ...
+Setting up libperl5.38t64:amd64 (5.38.2-3.2ubuntu0.7) ...
+Setting up libfido2-1:amd64 (1.14.0-1build3) ...
+Setting up openssl (3.0.13-0ubuntu3.18) ...
+Setting up libbsd0:amd64 (0.12.1-1build1.1) ...
+Setting up publicsuffix (20231001.0357-0.1) ...
+Setting up libldap2:amd64 (2.6.10+dfsg-0ubuntu0.24.04.1) ...
+Setting up libxdmcp6:amd64 (1:1.1.3-0ubuntu6) ...
+Setting up libxcb1:amd64 (1.15-1ubuntu2) ...
+Setting up libedit2:amd64 (3.1-20230828-1build1) ...
+Setting up ca-certificates (20261130ubuntu0.24.04.1) ...
+debconf: unable to initialize frontend: Dialog
+debconf: (Dialog frontend will not work on a dumb terminal, an emacs shell buffer, or without a controlling terminal.)
+debconf: falling back to frontend: Readline
+debconf: unable to initialize frontend: Readline
+debconf: (This frontend requires a controlling tty.)
+debconf: falling back to frontend: Teletype
+Updating certificates in /etc/ssl/certs...
+112 added, 0 removed; done.
+Running hooks in /etc/ca-certificates/update.d...
+done.
+Setting up perl (5.38.2-3.2ubuntu0.7) ...
+Setting up libgssapi-krb5-2:amd64 (1.20.1-6ubuntu2.12) ...
+Setting up libssh-4:amd64 (0.10.6-2ubuntu0.6) ...
+Setting up libx11-6:amd64 (2:1.8.7-1ubuntu0.1) ...
+Setting up libxmuu1:amd64 (2:1.1.3-3build2) ...
+Setting up openssh-client (1:9.6p1-3ubuntu13.20) ...
+Setting up libcurl3t64-gnutls:amd64 (8.5.0-2ubuntu10.16) ...
+Setting up libxext6:amd64 (2:1.3.4-1build2) ...
+Setting up liberror-perl (0.17029-2) ...
+Setting up git (1:2.43.0-1ubuntu7.5) ...
+Setting up xauth (1:1.1.2-1build1) ...
+Processing triggers for libc-bin (2.39-0ubuntu8.12) ...
+Cloning into 'SLM-Operating-System'...
+4e2f0368d3134722f2b4c5e1b4be80dc2c60b36a Tue Dec 8 01:31:44 2026 -0800
+### exit=0  elapsed=39s  end=2026-12-08T09:54:51Z
+================================================================
+### STEP: setup.md 2. System packages (verbatim, with the container note: sudo DEBIAN_FRONTEND=noninteractive)
+### user=dev  start=2026-12-08T09:54:51Z
+$ sudo DEBIAN_FRONTEND=noninteractive apt install -y \
+    build-essential cmake ninja-build python3 \
+    clang-tidy gdb-multiarch \
+    curl wget xz-utils \
+    qemu-system-arm qemu-system-x86 \
+    grub-pc-bin grub-common xorriso mtools gdisk \
+    linux-firmware-nvidia-graphics zstd 2>&1 | tail -3
+Processing triggers for systemd (255.4-1ubuntu8.19) ...
+Processing triggers for libc-bin (2.39-0ubuntu8.12) ...
+Processing triggers for libgdk-pixbuf-2.0-0:amd64 (2.42.10+dfsg-3ubuntu3.3) ...
+### exit=0  elapsed=336s  end=2026-12-08T10:00:27Z
+================================================================
+### STEP: setup.md 3. ARM GNU Toolchain (verbatim)
+### user=dev  start=2026-12-08T10:00:27Z
+$ cd /tmp
+TC=arm-gnu-toolchain-13.3.rel1-x86_64-aarch64-none-elf.tar.xz
+wget -q https://developer.arm.com/-/media/Files/downloads/gnu/13.3.rel1/binrel/$TC
+echo "7fedf894040580b1db747d06ac5d4263c46e591ffe7695656d1da5accb00a159  $TC" | sha256sum -c -
+sudo mkdir -p /opt/arm-gnu-toolchain
+sudo tar -xf $TC -C /opt/arm-gnu-toolchain --strip-components=1
+cd -
+arm-gnu-toolchain-13.3.rel1-x86_64-aarch64-none-elf.tar.xz: OK
+/home/dev
+### exit=0  elapsed=26s  end=2026-12-08T10:00:53Z
+================================================================
+### STEP: setup.md 4. Rust (verbatim; rustc --version run in the repository root)
+### user=dev  start=2026-12-08T10:00:53Z
+$ curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal 2>&1 | tail -2
+source "$HOME/.cargo/env"
+cd SLM-Operating-System && rustc --version
+cargo:rerun-if-env-changed=CFLAGS_x86_64-unknown-linux-gnu
+CFLAGS_x86_64-unknown-linux-gnu = None
+info: syncing channel updates for 1.94.1-x86_64-unknown-linux-gnu
+info: latest update on 2026-03-26 for version 1.94.1 (e408947bf 2026-03-25)
+info: downloading 5 components
+warn: the missing active toolchain `1.94.1-x86_64-unknown-linux-gnu` has been auto-installed
+warn: this might cause rustup commands to take longer time to finish than expected
+info: you may opt out with `RUSTUP_AUTO_INSTALL=0` or `rustup set auto-install disable`
+rustc 1.94.1 (e408947bf 2026-03-25)
+### exit=0  elapsed=43s  end=2026-12-08T10:01:36Z
+================================================================
+### STEP: setup.md 5. PATH (verbatim)
+### user=dev  start=2026-12-08T10:01:36Z
+$ LINE='export PATH="/opt/arm-gnu-toolchain/bin:$HOME/.cargo/bin:$PATH"'
+echo "$LINE" >> ~/.profile
+echo "$LINE" >> ~/.bashrc
+source ~/.profile; tail -1 ~/.profile
+export PATH="/opt/arm-gnu-toolchain/bin:$HOME/.cargo/bin:$PATH"
+### exit=0  elapsed=0s  end=2026-12-08T10:01:36Z
+================================================================
+### STEP: setup.md 6. make check-tools in a non-interactive login shell (bash -lc)
+### user=dev  start=2026-12-08T10:01:36Z
+$ cd SLM-Operating-System && make check-tools; echo "exit=$?"
+Checking required tools...
+  [OK] aarch64-none-elf-gcc
+  [OK] cmake
+  [OK] cargo
+  [OK] qemu-system-aarch64
+  [OK] clang-tidy
+  [OK] aarch64-none-elf-gdb
+exit=0
+### exit=0  elapsed=0s  end=2026-12-08T10:01:36Z
+================================================================
+### STEP: setup.md 6. versions (verbatim)
+### user=dev  start=2026-12-08T10:01:36Z
+$ cd SLM-Operating-System
+aarch64-none-elf-gcc --version | head -1
+rustc --version
+cmake --version | head -1
+qemu-system-aarch64 --version | head -1
+gcc --version | head -1
+clang-tidy --version
+python3 --version
+aarch64-none-elf-gcc (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 13.3.1 20240614
+rustc 1.94.1 (e408947bf 2026-03-25)
+cmake version 3.28.3
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+Ubuntu LLVM version 18.1.3
+  Optimized build.
+Python 3.12.3
+### exit=0  elapsed=1s  end=2026-12-08T10:01:37Z
+================================================================
+### STEP: TIMED: make test (bash -lc), clone already done in step 1
+### user=dev  start=2026-12-08T10:01:37Z
+$ cd SLM-Operating-System && s=$(date +%s); make test > ../make-test.log 2>&1; rc=$?; echo "make test rc=$rc $(( $(date +%s)-s ))s"; grep -a -E "PASSED|FAILED|TIMEOUT" ../make-test.log | tail -3; grep -a "test result" ../make-test.log
+make test rc=0 417s
+[GA10B-P5] FECS method TIMEOUT — ucode unresponsive
+PASSED - All tests passed (exit code 0)
+test result: ok. 364 passed; 0 failed; 12 ignored; 0 measured; 0 filtered out; finished in 13.81s
+test result: ok. 384 passed; 0 failed; 12 ignored; 0 measured; 0 filtered out; finished in 9.57s
+### exit=0  elapsed=417s  end=2026-12-08T10:08:34Z
+### clone started at 2026-12-08T09:54:12Z
+================================================================
+### STEP: getting-started: make run, first commands, demo, telnetd
+### user=dev  start=2026-12-08T10:08:34Z
+$ cd SLM-Operating-System && { sleep 25; for c in "help" "cpu" "mem" "tasks" "uptime" "ls /mnt/files" "component builtins" "model list" "model pools" "sched policy" "bench context" "lua -e \"slm.print(slm.version())\"" "telnetd start"; do printf "%s\r" "$c"; sleep 4; done; (exec 3<>/dev/tcp/127.0.0.1/2323 && echo "HOST: telnet port 2323 accepted a connection" && sleep 2 && timeout 2 cat <&3 | head -3; exec 3<&-) >&2; sleep 2; printf "lua-admin /mnt/files/demo.lua\r"; sleep 30; printf "\001x"; } | timeout 200 make run 2>&1 | tr -d "\r" | sed -n "/SLM-OS Debug Shell/,\$p" | tail -260
+bash: connect: Connection refused
+bash: line 1: /dev/tcp/127.0.0.1/2323: Connection refused
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> elp
+Unknown command: elp
+Type 'help' for available commands.
+slmos> cpu
+CPU Status:
+
+  Platform:    QEMU virt
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL1h     no        shell
+    1  online   EL1h     no        -
+    2  online   EL1h     no        -
+    3  online   EL1h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x406db600 val[0]=0x1
+    0         1         3       4        43690
+    1         1         1       2        43691
+    2         1         2       0        43692
+    3         1         2       0        43692
+  timer_handler_count: 4
+  CPU 0 TTBR0: 0x406ac000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+slmos> mem
+Memory Statistics:
+
+PMM (physical pages):
+  Total:     1010304 KB (252576 pages)
+  Used:      431876 KB (107969 pages)
+  Free:      578428 KB (144607 pages)
+
+Rust heap (linked_list_allocator):
+  Total:     4096 KB
+  Used:      4 KB (1%)
+  Free:      4092 KB
+
+slmos> tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  0
+   2  idle_1           READY         4    1  1
+   8  preload_0        RUNNING       4    1  1
+   4  idle_2           RUNNING       4    2  1
+   5  idle_3           RUNNING       4    3  1
+   6  net_pump         BLOCKED       0    0  1
+   7  shell            RUNNING       0    0  1
+
+slmos> uptime
+Uptime: 0:00:00
+slmos> ls /mnt/files
+/mnt/files:
+  admin.lua  (10020 bytes)
+  autoload/
+  blob_autoload.conf  (157 bytes)
+  camera_flatfield.lua  (10640 bytes)
+  camera_heatmap.lua  (4769 bytes)
+  camera_metrics.lua  (16137 bytes)
+  camera_sweep.lua  (5866 bytes)
+  demo.lua  (8131 bytes)
+  demo_auto.lua  (6682 bytes)
+  demo_hailo.lua  (10949 bytes)
+  demo_imx219_mnist.lua  (5587 bytes)
+  demo_menu.lua  (21951 bytes)
+  hello.txt  (28 bytes)
+  help/
+  models/
+  multiproc_demo.lua  (17741 bytes)
+  policies/
+  preload.conf  (196 bytes)
+  readme.txt  (165 bytes)
+slmos> component builtins
+Built-in Components (6 available):
+  Name         Version  Type        Description
+  ----         -------  ----        -----------
+  counter      1.0      service     Counts to 10 with 500ms intervals
+  echo         1.0      service     Echoes IPC messages back to sender
+  listener     1.0      service     Listens on 'events' topic via message router
+  sensor_monitor 1.0      service     Rule-based sensor threshold monitoring
+  digit_classifier 1.0      application MNIST digit classification via inference engine
+  slm-runner   1.0.0    application SLM prompt streaming via /slm/prompt → /slm/token
+slmos> model list
+Loaded models (1):
+  Idx  Name                     Weights   Uses  Pin  Last(ms)
+  ---  ----                     -------   ----  ---  --------
+  0    mnist                    24008     0     no   326
+slmos> model pools
+Model Memory Pools:
+
+  Weight Pool (read-only model parameters):
+    Block size:      2048 KB
+    Total blocks:    128
+    Free blocks:     127
+    Allocated:       1
+    Shared:          0
+    Peak usage:      1
+
+  Workspace Pool (inference scratch space):
+    Block size:      2048 KB
+    Total blocks:    64
+    Free blocks:     63
+    Allocated:       1
+    Shared:          0
+    Peak usage:      1
+
+  Total: 192 blocks (384 MB), 190 free (380 MB)
+slmos> sched policy
+Available policies (1):
+  heuristic (active)
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 1280 ns   p50: 1344 ns   p95: 3104 ns   p99: 14720 ns   Max: 30896 ns
+    Mean: 1719 ns (n=1000)
+    Round trip (two switches): 3438 ns
+    Result: ok
+slmos> lua -e "slm.print(slm.version())"
+SLM-OS 0.4.0
+slmos> telnetd start
+telnetd: network not initialized (run `net init` first)
+Command returned error: -1
+slmos> lua-admin /mnt/files/demo.lua
+
+============================================================
+  SLM-OS Industrial IoT Demo
+  Small Language Model Operating System
+============================================================
+
+  Simulating an industrial monitoring scenario where sensor
+  data flows through AI-capable components with live hot-swap.
+
+
+------------------------------------------------------------
+  System Overview
+------------------------------------------------------------
+
+  [Step 1] Inspecting system state
+
+  OS Version:  SLM-OS 0.4.0
+  CPUs:        4 cores online
+  Current CPU: 0
+  Scheduler:   heuristic policy
+  RAM:         578652 KB free / 1010304 KB total (42% used)
+  Weight Pool: 1 / 128 blocks allocated
+  Work Pool:   1 / 64 blocks allocated
+  Uptime:      2410 ms
+
+------------------------------------------------------------
+  Sensor Monitoring Pipeline
+------------------------------------------------------------
+
+  [Step 2] Starting sensor_monitor component
+
+  The sensor_monitor watches /sensors/data for threshold violations.
+  Values above 50 trigger alerts on /alerts/threshold.
+
+Component 'sensor_monitor' v1.0 started (idx=0, task=11)
+  sensor_monitor started (component index 0)
+[sensor_monitor] Started, watching /sensors/data
+  Active components: 1
+
+  [Step 3] Simulating sensor data stream
+
+  Publishing sensor readings to /sensors/data:
+
+[sensor_monitor] value=23 (normal)
+    Sensor reading: 23  (delivered to 1 subscriber)
+[sensor_monitor] value=31 (normal)
+    Sensor reading: 31  (delivered to 1 subscriber)
+[sensor_monitor] value=18 (normal)
+    Sensor reading: 18  (delivered to 1 subscriber)
+[sensor_monitor] value=42 (normal)
+    Sensor reading: 42  (delivered to 1 subscriber)
+[sensor_monitor] value=29 (normal)
+    Sensor reading: 29  (delivered to 1 subscriber)
+
+  Injecting anomalous readings (values > 50):
+
+[msg] publish: topic name too long (max 15 bytes)
+[sensor_monitor] ALERT: value=78
+    ANOMALY: 78  (delivered to 1 subscriber)
+[msg] publish: topic name too long (max 15 bytes)
+[sensor_monitor] ALERT: value=95
+    ANOMALY: 95  (delivered to 1 subscriber)
+[msg] publish: topic name too long (max 15 bytes)
+[sensor_monitor] ALERT: value=62
+    ANOMALY: 62  (delivered to 1 subscriber)
+
+------------------------------------------------------------
+  Live Component Hot-Swap
+------------------------------------------------------------
+
+  [Step 4] Hot-swapping sensor_monitor with new instance
+
+  Performing zero-downtime swap of the monitoring component.
+  Subscriptions are automatically transferred to the new instance.
+
+Component 'sensor_monitor' v1.0 started (idx=0, task=12)
+Hot-swap: 'sensor_monitor' (idx 0) -> 'sensor_monitor' (idx 0), 1 subscription(s) transferred
+  Hot-swap successful (new index 0)
+[sensor_monitor] Started, watching /sensors/data
+
+  Verifying new instance receives data:
+[msg] publish: topic name too long (max 15 bytes)
+[sensor_monitor] ALERT: value=88
+    Sensor reading: 88  (delivered to 1 subscriber)
+
+------------------------------------------------------------
+  On-Device Model Inference
+------------------------------------------------------------
+
+  [Step 5] Loading MNIST and running a classification
+
+  MNIST loaded (model_id=1)
+  Predicted class (zero input): 5
+
+------------------------------------------------------------
+  Final System Status
+------------------------------------------------------------
+  Tasks:       7 active, 0 completed
+  Components:  1 registered
+  Memory:      520 KB used during demo
+  Alerts seen: 0
+  Demo time:   12497 ms
+
+============================================================
+  Demo Complete
+
+  SLM-OS demonstrated:
+    - Multi-core scheduling (4 CPUs)
+    - Component lifecycle management
+    - Publish/subscribe message routing
+    - Threshold-based anomaly detection
+    - Zero-downtime component hot-swap
+    - AI inference pipeline (MNIST)
+============================================================
+
+slmos> QEMU: Terminated
+### exit=0  elapsed=109s  end=2026-12-08T10:10:23Z
+================================================================
+### STEP: building.md: make kernel PLATFORM=RASPI5, JETSON_ORIN_NANO, X86_64 (default options)
+### user=dev  start=2026-12-08T10:10:23Z
+$ cd SLM-Operating-System && for p in RASPI5 JETSON_ORIN_NANO X86_64; do s=$(date +%s); make kernel PLATFORM=$p > ../k-$p.log 2>&1; echo "$p rc=$? $(( $(date +%s)-s ))s"; ls -l build/kernel/slmos.elf build/kernel/slmos.bin 2>/dev/null | awk "{print \$5, \$9}"; grep -a -A3 "WARNING: no SASS" ../k-$p.log | head -4; done
+RASPI5 rc=0 91s
+7649648 build/kernel/slmos.bin
+9782608 build/kernel/slmos.elf
+JETSON_ORIN_NANO rc=0 90s
+7948800 build/kernel/slmos.bin
+10111288 build/kernel/slmos.elf
+# WARNING: no SASS in /home/dev/SLM-Operating-System/scripts/cuda/operator_library and no nvcc to build it.
+# The SLM GPU path will be CPU-only, as will MNIST, sched and eviction.
+# Install CUDA 12.0 (the pinned toolkit) and rerun, or run `make oplib-shaders`.
+##########################################################################
+X86_64 rc=0 51s
+43959512 build/kernel/slmos.bin
+45881744 build/kernel/slmos.elf
+### exit=0  elapsed=232s  end=2026-12-08T10:14:15Z
+================================================================
+### STEP: building.md: make runtime-test alone
+### user=dev  start=2026-12-08T10:14:15Z
+$ cd SLM-Operating-System && s=$(date +%s); make runtime-test 2>&1 | grep -a "test result"; echo "rc=${PIPESTATUS[0]} $(( $(date +%s)-s ))s"
+test result: ok. 364 passed; 0 failed; 12 ignored; 0 measured; 0 filtered out; finished in 9.05s
+test result: ok. 384 passed; 0 failed; 12 ignored; 0 measured; 0 filtered out; finished in 9.13s
+rc=0 19s
+### exit=0  elapsed=19s  end=2026-12-08T10:14:34Z
+### runB done
+
+### STEP: post-review checks (fact critic round 2): disk use, clean QEMU make kernel, gdb-multiarch
+### user=dev start=2026-12-08T10:37:28Z
+$ du -sh /usr /opt/arm-gnu-toolchain ~/.rustup ~/.cargo ~/SLM-Operating-System
+2.7G	/usr
+478M	/opt/arm-gnu-toolchain
+1.3G	/home/dev/.rustup
+24M	/home/dev/.cargo
+646M	/home/dev/SLM-Operating-System
+$ aarch64-none-elf-gdb --version
+aarch64-none-elf-gdb: error while loading shared libraries: libncursesw.so.5: cannot open shared object file: No such file or directory
+$ make kernel-clean && time make kernel
+rc=0 94s
+$ make debug (background); gdb-multiarch -batch build/kernel/slmos.elf -ex "target remote :1234" -ex "info registers pc" -ex "b kernel_main" -ex c -ex "info registers pc" -ex kill
+0x0000000040010000 in real_start ()
+pc             0x40010000          0x40010000 <real_start>
+Breakpoint 1 at 0x40051d1c
+
+Thread 1 hit Breakpoint 1, 0x0000000040051d1c in kernel_main ()
+pc             0x40051d1c          0x40051d1c <kernel_main+24>
+Kill the program being debugged? (y or n) [answered Y; input not from terminal]
+[Inferior 1 (process 1) killed]
+$ make debug (background); make gdb GDB=gdb-multiarch < /dev/null
+0x0000000040010000 in real_start ()
+(gdb) Detaching from program: /home/dev/SLM-Operating-System/build/kernel/slmos.elf, process 1
+Ending remote debugging.
+[Inferior 1 (process 1) detached]
+### end=2026-12-08T10:39:23Z

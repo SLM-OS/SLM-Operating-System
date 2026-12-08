@@ -2,7 +2,7 @@
 
 This directory contains step-by-step deploy guides for each supported hardware target. Each guide covers **first-time provisioning** (partitioning, bootloader configuration, firmware prerequisites) as well as **iterative kernel updates**.
 
-For build instructions, see `docs/getting-started.md`. For interactive lab operations once a board is running, see `docs/lab-operations.md`.
+For build instructions, see `docs/building.md` (tool setup: `docs/setup.md`). For interactive lab operations once a board is running, see `docs/lab-operations.md`.
 
 ---
 

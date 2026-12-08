@@ -1,0 +1,701 @@
+================================================================
+### STEP: container preamble: sudo + non-root user dev (stands in for a desktop Ubuntu install)
+### user=root  start=2026-12-08T09:17:55Z
+$ apt-get update -qq && apt-get install -y -qq sudo >/dev/null && useradd -m -s /bin/bash dev && echo "dev ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/dev && head -4 /etc/os-release && ls -a /home/dev
+debconf: delaying package configuration, since apt-utils is not installed
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.5 LTS (Noble Numbat)"
+.
+..
+.bash_logout
+.bashrc
+.profile
+### exit=0  elapsed=17s  end=2026-12-08T09:18:12Z
+================================================================
+### STEP: setup.md §1 System Packages (verbatim)
+### user=dev  start=2026-12-08T09:18:15Z
+$ sudo apt update && sudo DEBIAN_FRONTEND=noninteractive apt install -y build-essential clang-tidy cmake ninja-build git curl wget gdb-multiarch qemu-system-arm qemu-system-x86 grub-pc-bin grub-common xorriso mtools gdisk 2>&1 | tail -5
+
+WARNING: apt does not have a stable CLI interface. Use with caution in scripts.
+
+Hit:1 http://security.ubuntu.com/ubuntu noble-security InRelease
+Hit:2 http://archive.ubuntu.com/ubuntu noble InRelease
+Hit:3 http://archive.ubuntu.com/ubuntu noble-updates InRelease
+Hit:4 http://archive.ubuntu.com/ubuntu noble-backports InRelease
+Reading package lists...
+Building dependency tree...
+Reading state information...
+9 packages can be upgraded. Run 'apt list --upgradable' to see them.
+Setting up libheif-plugin-aomenc:amd64 (1.17.6-1ubuntu4.10) ...
+Setting up ubuntu-mono (24.04-0ubuntu1) ...
+Processing triggers for systemd (255.4-1ubuntu8.19) ...
+Processing triggers for libc-bin (2.39-0ubuntu8.12) ...
+Processing triggers for libgdk-pixbuf-2.0-0:amd64 (2.42.10+dfsg-3ubuntu3.3) ...
+### exit=0  elapsed=234s  end=2026-12-08T09:22:09Z
+================================================================
+### STEP: setup.md §2 ARM64 toolchain (verbatim, 14.2.rel1)
+### user=dev  start=2026-12-08T09:22:13Z
+$ cd /tmp && TARBALL=arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-elf.tar.xz && wget -q https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/${TARBALL} && sudo mkdir -p /opt/arm-gnu-toolchain && sudo tar -xf ${TARBALL} -C /opt/arm-gnu-toolchain --strip-components=1 && /opt/arm-gnu-toolchain/bin/aarch64-none-elf-gcc --version | head -1
+aarch64-none-elf-gcc (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1 20241119
+### exit=0  elapsed=25s  end=2026-12-08T09:22:38Z
+================================================================
+### STEP: setup.md §3 Rust (verbatim)
+### user=dev  start=2026-12-08T09:22:42Z
+$ curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable 2>&1 | tail -3 && source "$HOME/.cargo/env" && rustup target add aarch64-unknown-none && rustup target add x86_64-unknown-none && rustup component add rust-src && rustc --version
+CFLAGS_x86_64_unknown_linux_gnu = None
+cargo:rerun-if-env-changed=CFLAGS_x86_64-unknown-linux-gnu
+CFLAGS_x86_64-unknown-linux-gnu = None
+info: downloading component rust-std
+info: downloading component rust-std
+info: downloading component rust-src
+rustc 1.100.1 (20ddd0171 2026-11-25)
+### exit=0  elapsed=33s  end=2026-12-08T09:23:15Z
+================================================================
+### STEP: setup.md §4 PATH (verbatim, ~/.bashrc only)
+### user=dev  start=2026-12-08T09:23:15Z
+$ echo 'export PATH="/opt/arm-gnu-toolchain/bin:$HOME/.cargo/bin:$PATH"' >> ~/.bashrc && tail -1 ~/.bashrc
+export PATH="/opt/arm-gnu-toolchain/bin:$HOME/.cargo/bin:$PATH"
+### exit=0  elapsed=0s  end=2026-12-08T09:23:15Z
+================================================================
+### STEP: PATH check: non-interactive login shell (bash -lc), as make would run from a script
+### user=dev  start=2026-12-08T09:23:20Z
+$ command -v aarch64-none-elf-gcc || echo "aarch64-none-elf-gcc NOT on PATH"; command -v cargo || echo "cargo NOT on PATH"
+aarch64-none-elf-gcc NOT on PATH
+/home/dev/.cargo/bin/cargo
+### exit=0  elapsed=0s  end=2026-12-08T09:23:20Z
+================================================================
+### STEP: PATH check: interactive shell (bash -ic)
+### user=dev  start=2026-12-08T09:23:20Z
+$ bash -ic "command -v aarch64-none-elf-gcc; command -v cargo" 2>/dev/null
+/opt/arm-gnu-toolchain/bin/aarch64-none-elf-gcc
+/home/dev/.cargo/bin/cargo
+### exit=0  elapsed=0s  end=2026-12-08T09:23:20Z
+================================================================
+### STEP: fresh clone (not in setup.md; public GitHub URL from README)
+### user=dev  start=2026-12-08T09:23:20Z
+$ git clone -q https://github.com/SLM-OS/SLM-Operating-System.git && cd SLM-Operating-System && git log -1 --format="%H %ad %s" --date=iso && date -u +CLONE_DONE=%FT%TZ
+3f0801d612ea32cffb0d2ce39f0cef2cc1465bb1 2026-12-08 00:45:25 -0800 docs: refresh D2 batch 3: model and SLM user path (#1480)
+CLONE_DONE=2026-12-08T09:23:29Z
+### exit=0  elapsed=9s  end=2026-12-08T09:23:29Z
+================================================================
+### STEP: setup.md §5 make check-tools in a non-interactive login shell
+### user=dev  start=2026-12-08T09:23:35Z
+$ cd SLM-Operating-System && make check-tools
+Checking required tools...
+  [MISSING] aarch64-none-elf-gcc
+  [OK] cmake
+  [OK] cargo
+  [OK] qemu-system-aarch64
+  [OK] clang-tidy
+  [MISSING] aarch64-none-elf-gdb
+### exit=0  elapsed=1s  end=2026-12-08T09:23:36Z
+================================================================
+### STEP: setup.md §5 make check-tools in an interactive shell
+### user=dev  start=2026-12-08T09:23:36Z
+$ cd SLM-Operating-System && bash -ic "make check-tools" 2>/dev/null
+Checking required tools...
+  [OK] aarch64-none-elf-gcc
+  [OK] cmake
+  [OK] cargo
+  [OK] qemu-system-aarch64
+  [OK] clang-tidy
+  [OK] aarch64-none-elf-gdb
+### exit=0  elapsed=0s  end=2026-12-08T09:23:36Z
+================================================================
+### STEP: setup.md §5 version spot-checks
+### user=dev  start=2026-12-08T09:23:36Z
+$ bash -ic "cd SLM-Operating-System; aarch64-none-elf-gcc --version|head -1; gcc --version|head -1; rustc --version; cmake --version|head -1; clang-tidy --version|grep version; qemu-system-aarch64 --version|head -1; qemu-system-x86_64 --version|head -1; grub-mkrescue --version; python3 --version; ninja --version" 2>&1 | grep -v "^bash:"
+aarch64-none-elf-gcc (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1 20241119
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+info: syncing channel updates for 1.94.1-x86_64-unknown-linux-gnu
+info: latest update on 2026-03-26 for version 1.94.1 (e408947bf 2026-03-25)
+info: downloading 8 components
+warn: the missing active toolchain `1.94.1-x86_64-unknown-linux-gnu` has been auto-installed
+warn: this might cause rustup commands to take longer time to finish than expected
+info: you may opt out with `RUSTUP_AUTO_INSTALL=0` or `rustup set auto-install disable`
+rustc 1.94.1 (e408947bf 2026-03-25)
+cmake version 3.28.3
+Ubuntu LLVM version 18.1.3
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+grub-mkrescue (GRUB) 2.12-1ubuntu7.3
+Python 3.12.3
+1.11.1
+### exit=0  elapsed=22s  end=2026-12-08T09:23:58Z
+================================================================
+### STEP: setup.md §6 make kernel (QEMU_VIRT)
+### user=dev  start=2026-12-08T09:24:02Z
+$ cd SLM-Operating-System && bash -ic "make kernel" 2>&1 | grep -v "^bash: \(cannot set\|no job\)" | tail -25
+[ 94%] Building C object CMakeFiles/slmos.elf.dir/kernel/lib/lwip/src/core/sys.c.obj
+[ 95%] Building C object CMakeFiles/slmos.elf.dir/kernel/lib/lwip/src/core/tcp.c.obj
+[ 95%] Building C object CMakeFiles/slmos.elf.dir/kernel/lib/lwip/src/core/tcp_in.c.obj
+[ 95%] Building C object CMakeFiles/slmos.elf.dir/kernel/lib/lwip/src/core/tcp_out.c.obj
+[ 95%] Building C object CMakeFiles/slmos.elf.dir/kernel/lib/lwip/src/core/timeouts.c.obj
+[ 96%] Building C object CMakeFiles/slmos.elf.dir/kernel/lib/lwip/src/core/udp.c.obj
+[ 96%] Building C object CMakeFiles/slmos.elf.dir/kernel/lib/lwip/src/core/ipv4/autoip.c.obj
+[ 96%] Building C object CMakeFiles/slmos.elf.dir/kernel/lib/lwip/src/core/ipv4/dhcp.c.obj
+[ 96%] Building C object CMakeFiles/slmos.elf.dir/kernel/lib/lwip/src/core/ipv4/etharp.c.obj
+[ 97%] Building C object CMakeFiles/slmos.elf.dir/kernel/lib/lwip/src/core/ipv4/icmp.c.obj
+[ 97%] Building C object CMakeFiles/slmos.elf.dir/kernel/lib/lwip/src/core/ipv4/igmp.c.obj
+[ 97%] Building C object CMakeFiles/slmos.elf.dir/kernel/lib/lwip/src/core/ipv4/ip4.c.obj
+[ 97%] Building C object CMakeFiles/slmos.elf.dir/kernel/lib/lwip/src/core/ipv4/ip4_addr.c.obj
+[ 98%] Building C object CMakeFiles/slmos.elf.dir/kernel/lib/lwip/src/core/ipv4/ip4_frag.c.obj
+[ 98%] Building C object CMakeFiles/slmos.elf.dir/kernel/lib/lwip/src/apps/http/http_client.c.obj
+[ 98%] Building C object CMakeFiles/slmos.elf.dir/kernel/lib/lwip/src/netif/ethernet.c.obj
+[ 98%] Building ASM object CMakeFiles/slmos.elf.dir/kernel/src/camera_mock_embed.S.obj
+[ 99%] Building ASM object CMakeFiles/slmos.elf.dir/kernel/src/mnist_gpu_embed.S.obj
+[ 99%] Building ASM object CMakeFiles/slmos.elf.dir/kernel/src/oplib_embed.S.obj
+[ 99%] Building ASM object CMakeFiles/slmos.elf.dir/kernel/src/user_hello_embed.S.obj
+[100%] Linking C executable slmos.elf
+Creating slmos.bin
+[100%] Built target slmos.elf
+flock: getting lock took 0.000003 seconds
+flock: executing make
+### exit=0  elapsed=98s  end=2026-12-08T09:25:40Z
+================================================================
+### STEP: setup.md §6 / getting-started make run: boot to shell, run help/cpu/mem/lua demo, Ctrl-A X
+### user=dev  start=2026-12-08T09:25:48Z
+$ cd SLM-Operating-System && { sleep 40; printf "cpu\r"; sleep 3; printf "mem\r"; sleep 3; printf "component builtins\r"; sleep 3; printf "lua /mnt/files/demo.lua\r"; sleep 25; printf "\001x"; } | timeout 150 bash -ic "make run" 2>&1 | grep -v "^bash: \(cannot set\|no job\)" | tr -d "\r" | tail -150
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[INFO]   LittleFS mounted at /mnt/files (1 MB RAM fallback)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0x42800000 (4 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (256 MB weights, 128 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie: qemu-gpex backend, 1 device(s) enumerated
+
+[INFO] Scheduler initialized
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] Task 'main' (id=3) exiting
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> cpu
+CPU Status:
+
+  Platform:    QEMU virt
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL1h     no        shell
+    1  online   EL1h     no        -
+    2  online   EL1h     no        -
+    3  online   EL1h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x406db600 val[0]=0xe4f
+    0      3663  45378954  45382616        43690
+    1      3655      7310       3        47345
+    2      3655      7310       0        47346
+    3      3655      7310       0        47346
+  timer_handler_count: 14628
+  CPU 0 TTBR0: 0x406ac000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+slmos> mem
+Memory Statistics:
+
+PMM (physical pages):
+  Total:     1010304 KB (252576 pages)
+  Used:      431620 KB (107905 pages)
+  Free:      578684 KB (144671 pages)
+
+Rust heap (linked_list_allocator):
+  Total:     4096 KB
+  Used:      4 KB (1%)
+  Free:      4092 KB
+
+slmos> component builtins
+Built-in Components (6 available):
+  Name         Version  Type        Description
+  ----         -------  ----        -----------
+  counter      1.0      service     Counts to 10 with 500ms intervals
+  echo         1.0      service     Echoes IPC messages back to sender
+  listener     1.0      service     Listens on 'events' topic via message router
+  sensor_monitor 1.0      service     Rule-based sensor threshold monitoring
+  digit_classifier 1.0      application MNIST digit classification via inference engine
+  slm-runner   1.0.0    application SLM prompt streaming via /slm/prompt → /slm/token
+slmos> lua /mnt/files/demo.lua
+
+============================================================
+  SLM-OS Industrial IoT Demo
+  Small Language Model Operating System
+============================================================
+
+  Simulating an industrial monitoring scenario where sensor
+  data flows through AI-capable components with live hot-swap.
+
+
+------------------------------------------------------------
+  System Overview
+------------------------------------------------------------
+
+  [Step 1] Inspecting system state
+
+  OS Version:  SLM-OS 0.4.0
+  CPUs:        4 cores online
+  Current CPU: 0
+  Scheduler:   heuristic policy
+  RAM:         578652 KB free / 1010304 KB total (42% used)
+  Weight Pool: 1 / 128 blocks allocated
+  Work Pool:   1 / 64 blocks allocated
+  Uptime:      48376 ms
+
+------------------------------------------------------------
+  Sensor Monitoring Pipeline
+------------------------------------------------------------
+
+  [Step 2] Starting sensor_monitor component
+
+  The sensor_monitor watches /sensors/data for threshold violations.
+  Values above 50 trigger alerts on /alerts/threshold.
+
+Lua error: [string "/mnt/files/demo.lua"]:105: attempt to call a nil value (field 'component_run')
+Lua error: [string "/mnt/files/demo.lua"]:1: unexpected symbol near '/'
+Command returned error: -1
+slmos> QEMU: Terminated
+
+### exit=0  elapsed=74s  end=2026-12-08T09:27:02Z
+================================================================
+### STEP: make run: demo with lua-admin instead of lua
+### user=dev  start=2026-12-08T09:27:14Z
+$ cd SLM-Operating-System && { sleep 40; printf "lua-admin /mnt/files/demo.lua\r"; sleep 45; printf "\001x"; } | timeout 150 bash -ic "make run" 2>&1 | grep -v "^bash: \(cannot set\|no job\)" | tr -d "\r" | sed -n "/lua-admin/,\$p" | tail -90
+  The sensor_monitor watches /sensors/data for threshold violations.
+  Values above 50 trigger alerts on /alerts/threshold.
+
+Component 'sensor_monitor' v1.0 started (idx=0, task=9)
+  sensor_monitor started (component index 0)
+[sensor_monitor] Started, watching /sensors/data
+  Active components: 1
+
+  [Step 3] Simulating sensor data stream
+
+  Publishing sensor readings to /sensors/data:
+
+[sensor_monitor] value=23 (normal)
+    Sensor reading: 23  (delivered to 1 subscriber)
+[sensor_monitor] value=31 (normal)
+    Sensor reading: 31  (delivered to 1 subscriber)
+[sensor_monitor] value=18 (normal)
+    Sensor reading: 18  (delivered to 1 subscriber)
+[sensor_monitor] value=42 (normal)
+    Sensor reading: 42  (delivered to 1 subscriber)
+[sensor_monitor] value=29 (normal)
+    Sensor reading: 29  (delivered to 1 subscriber)
+
+  Injecting anomalous readings (values > 50):
+
+[msg] publish: topic name too long (max 15 bytes)
+[sensor_monitor] ALERT: value=78
+    ANOMALY: 78  (delivered to 1 subscriber)
+[msg] publish: topic name too long (max 15 bytes)
+[sensor_monitor] ALERT: value=95
+    ANOMALY: 95  (delivered to 1 subscriber)
+[msg] publish: topic name too long (max 15 bytes)
+[sensor_monitor] ALERT: value=62
+    ANOMALY: 62  (delivered to 1 subscriber)
+
+------------------------------------------------------------
+  Live Component Hot-Swap
+------------------------------------------------------------
+
+  [Step 4] Hot-swapping sensor_monitor with new instance
+
+  Performing zero-downtime swap of the monitoring component.
+  Subscriptions are automatically transferred to the new instance.
+
+Component 'sensor_monitor' v1.0 started (idx=0, task=10)
+Hot-swap: 'sensor_monitor' (idx 0) -> 'sensor_monitor' (idx 0), 1 subscription(s) transferred
+  Hot-swap successful (new index 0)
+[sensor_monitor] Started, watching /sensors/data
+
+  Verifying new instance receives data:
+[msg] publish: topic name too long (max 15 bytes)
+[sensor_monitor] ALERT: value=88
+    Sensor reading: 88  (delivered to 1 subscriber)
+
+------------------------------------------------------------
+  On-Device Model Inference
+------------------------------------------------------------
+
+  [Step 5] Loading MNIST and running a classification
+
+  MNIST loaded (model_id=1)
+  Predicted class (zero input): 5
+
+------------------------------------------------------------
+  Final System Status
+------------------------------------------------------------
+  Tasks:       8 active, 0 completed
+  Components:  1 registered
+  Memory:      520 KB used during demo
+  Alerts seen: 0
+  Demo time:   12505 ms
+
+============================================================
+  Demo Complete
+
+  SLM-OS demonstrated:
+    - Multi-core scheduling (4 CPUs)
+    - Component lifecycle management
+    - Publish/subscribe message routing
+    - Threshold-based anomaly detection
+    - Zero-downtime component hot-swap
+    - AI inference pipeline (MNIST)
+============================================================
+
+slmos> [sensor_monitor] Exiting (1 alerts issued)
+[INFO] Task 'sensor_monitor' (id=10) exiting
+[sensor_monitor] Exiting (1 alerts issued)
+[INFO] Task 'sensor_monitor' (id=9) exiting
+QEMU: Terminated
+
+### exit=0  elapsed=85s  end=2026-12-08T09:28:39Z
+================================================================
+### STEP: getting-started: make kernel PLATFORM=RASPI5
+### user=dev  start=2026-12-08T09:29:00Z
+$ cd SLM-Operating-System && bash -ic "make kernel PLATFORM=RASPI5" 2>&1 | grep -v "^bash: \(cannot set\|no job\)" | grep -iE "warn|error|reconfigur|Built target|slmos.bin|Creating" | tail -15; ls -la build/kernel/slmos.bin build/kernel/slmos.elf
+/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+/home/dev/SLM-Operating-System/kernel/src/lua_slm.c:910:66: warning: "/*" within comment [-Wcomment]
+/home/dev/SLM-Operating-System/kernel/src/lua_slm.c:985:44: warning: "/*" within comment [-Wcomment]
+/home/dev/SLM-Operating-System/kernel/src/lua_slm.c:1081:32: warning: "/*" within comment [-Wcomment]
+[ 15%] Built target lua
+Creating slmos.bin
+[100%] Built target slmos.elf
+-rwxr-xr-x 1 dev dev 7641456 Dec  8 09:30 build/kernel/slmos.bin
+-rwxr-xr-x 1 dev dev 9773576 Dec  8 09:30 build/kernel/slmos.elf
+### exit=0  elapsed=88s  end=2026-12-08T09:30:28Z
+================================================================
+### STEP: getting-started: make kernel PLATFORM=JETSON_ORIN_NANO
+### user=dev  start=2026-12-08T09:30:31Z
+$ cd SLM-Operating-System && bash -ic "make kernel PLATFORM=JETSON_ORIN_NANO" 2>&1 | grep -v "^bash: \(cannot set\|no job\)" | grep -iE "warn|error|reconfigur|Built target|slmos.bin|Creating|GA10B|oplib|operator|shader" | tail -20; ls -la build/kernel/slmos.bin build/kernel/slmos.elf
+[ 29%] Building C object CMakeFiles/slmos.elf.dir/kernel/gpu/oplib_gpu_as.c.obj
+[ 29%] Building C object CMakeFiles/slmos.elf.dir/kernel/gpu/oplib_cold.c.obj
+[ 65%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_operator_library.c.obj
+[ 65%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_oplib_pool.c.obj
+[ 66%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_oplib_weights_pool.c.obj
+[ 66%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_operator_dispatch.c.obj
+[ 66%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_oplib_probe.c.obj
+[ 89%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_ga10b_netlist.c.obj
+[ 89%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_ga10b_ctxsw_ucode.c.obj
+[ 89%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_ga10b_acr_blob.c.obj
+[ 89%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_ga10b_pmu.c.obj
+[ 90%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_ga10b_chan.c.obj
+[ 90%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_ga10b_grctx.c.obj
+[ 90%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_ga10b_mnist_pipeline.c.obj
+[ 90%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_ga10b_cold.c.obj
+[ 91%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_ga10b_cold_pipelines.c.obj
+[ 91%] Building C object CMakeFiles/slmos.elf.dir/kernel/tests/test_oplib_gpu_as.c.obj
+[ 99%] Building ASM object CMakeFiles/slmos.elf.dir/kernel/src/oplib_embed.S.obj
+Creating slmos.bin
+[100%] Built target slmos.elf
+-rwxr-xr-x 1 dev dev  7948800 Dec  8 09:32 build/kernel/slmos.bin
+-rwxr-xr-x 1 dev dev 10110448 Dec  8 09:32 build/kernel/slmos.elf
+### exit=0  elapsed=103s  end=2026-12-08T09:32:14Z
+================================================================
+### STEP: getting-started: make kernel PLATFORM=X86_64 (no NVIDIA firmware installed)
+### user=dev  start=2026-12-08T09:32:25Z
+$ cd SLM-Operating-System && bash -ic "make kernel PLATFORM=X86_64" 2>&1 | grep -v "^bash: \(cannot set\|no job\)" | grep -iE "warn|error|reconfigur|Built target|gsp|firmware|\*\*\*" | tail -20
+/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+/home/dev/SLM-Operating-System/kernel/src/lua_slm.c:910:66: warning: "/*" within comment [-Wcomment]
+/home/dev/SLM-Operating-System/kernel/src/lua_slm.c:985:44: warning: "/*" within comment [-Wcomment]
+/home/dev/SLM-Operating-System/kernel/src/lua_slm.c:1081:32: warning: "/*" within comment [-Wcomment]
+[ 13%] Built target lua
+[ 19%] Building C object CMakeFiles/slmos.elf.dir/kernel/arch/x86_64/nvidia_gsp_platform.c.obj
+[ 19%] Building ASM object CMakeFiles/slmos.elf.dir/kernel/arch/x86_64/nvidia_gsp_firmware.S.obj
+/home/dev/SLM-Operating-System/kernel/arch/x86_64/nvidia_gsp_firmware.S:21:3: error: #error "GSP_FW_*_PATH defines must be supplied by the build system"
+   21 | # error "GSP_FW_*_PATH defines must be supplied by the build system"
+gmake[4]: *** [CMakeFiles/slmos.elf.dir/build.make:325: CMakeFiles/slmos.elf.dir/kernel/arch/x86_64/nvidia_gsp_firmware.S.obj] Error 1
+gmake[3]: *** [CMakeFiles/Makefile2:102: CMakeFiles/slmos.elf.dir/all] Error 2
+gmake[2]: *** [Makefile:91: all] Error 2
+make[1]: *** [Makefile:442: _kernel-build] Error 2
+make: *** [Makefile:432: kernel] Error 2
+### exit=0  elapsed=20s  end=2026-12-08T09:32:45Z
+================================================================
+### STEP: x86-64 fix: install GSP firmware as CI does
+### user=dev  start=2026-12-08T09:32:51Z
+$ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends linux-firmware-nvidia-graphics zstd 2>&1 | tail -2; ls /lib/firmware/nvidia/ga107/gsp/ | head; dpkg -l linux-firmware-nvidia-graphics | tail -1
+Setting up zstd (1.5.5+dfsg2-2ubuntu0.1) ...
+Processing triggers for libc-bin (2.39-0ubuntu8.12) ...
+booter_load-535.113.01.bin.zst
+booter_load-570.144.bin.zst
+booter_unload-535.113.01.bin.zst
+booter_unload-570.144.bin.zst
+bootloader-535.113.01.bin.zst
+bootloader-570.144.bin.zst
+gsp-535.113.01.bin.zst
+gsp-570.144.bin.zst
+ii  linux-firmware-nvidia-graphics 20240318.git3b128b60-0ubuntu3.1 all          Firmware for Nvidia graphics
+### exit=0  elapsed=17s  end=2026-12-08T09:33:08Z
+================================================================
+### STEP: make kernel PLATFORM=X86_64 (with GSP firmware)
+### user=dev  start=2026-12-08T09:33:08Z
+$ cd SLM-Operating-System && bash -ic "make kernel PLATFORM=X86_64" 2>&1 | grep -v "^bash: \(cannot set\|no job\)" | grep -iE "error|Built target|gsp_fw|\*\*\*" | tail -8; ls -la build/kernel/slmos.elf
+[ 13%] Built target lua
+/home/dev/SLM-Operating-System/kernel/arch/x86_64/nvidia_gsp_firmware.S:21:3: error: #error "GSP_FW_*_PATH defines must be supplied by the build system"
+   21 | # error "GSP_FW_*_PATH defines must be supplied by the build system"
+gmake[4]: *** [CMakeFiles/slmos.elf.dir/build.make:325: CMakeFiles/slmos.elf.dir/kernel/arch/x86_64/nvidia_gsp_firmware.S.obj] Error 1
+gmake[3]: *** [CMakeFiles/Makefile2:102: CMakeFiles/slmos.elf.dir/all] Error 2
+gmake[2]: *** [Makefile:91: all] Error 2
+make[1]: *** [Makefile:442: _kernel-build] Error 2
+make: *** [Makefile:432: kernel] Error 2
+ls: cannot access 'build/kernel/slmos.elf': No such file or directory
+### exit=2  elapsed=1s  end=2026-12-08T09:33:09Z
+================================================================
+### STEP: make kernel-clean && make kernel PLATFORM=X86_64
+### user=dev  start=2026-12-08T09:33:14Z
+$ cd SLM-Operating-System && bash -ic "make kernel-clean && make kernel PLATFORM=X86_64" 2>&1 | grep -v "^bash: \(cannot set\|no job\)" | grep -iE "error|Built target|gsp|\*\*\*" | tail -8; ls -la build/kernel/slmos.elf
+[ 14%] Built target trampoline32
+[ 15%] Extracting NVIDIA GSP firmware (ga107) from /lib/firmware
+GSP firmware extracted from /lib/firmware/nvidia/ga107/gsp → /home/dev/SLM-Operating-System/build/kernel/gsp_fw
+  gsp.bin                38061600 bytes
+[ 21%] Building C object CMakeFiles/slmos.elf.dir/kernel/arch/x86_64/nvidia_gsp_platform.c.obj
+[ 21%] Building ASM object CMakeFiles/slmos.elf.dir/kernel/arch/x86_64/nvidia_gsp_firmware.S.obj
+[ 21%] Building C object CMakeFiles/slmos.elf.dir/kernel/gpu/nvidia/gsp.c.obj
+[100%] Built target slmos.elf
+-rwxr-xr-x 1 dev dev 45881744 Dec  8 09:34 build/kernel/slmos.elf
+### exit=0  elapsed=56s  end=2026-12-08T09:34:10Z
+================================================================
+### STEP: TIMED: second fresh clone -> make test (QEMU ARM64; tools already installed, ~/.cargo registry warm)
+### user=dev  start=2026-12-08T09:34:20Z
+$ date -u +T0=%FT%TZ; s=$(date +%s); git clone -q https://github.com/SLM-OS/SLM-Operating-System.git t2 && cd t2 && git log -1 --format=%H && bash -ic "make test" > ../t2-make-test.log 2>&1; rc=$?; echo "make test rc=$rc  clone->done $(( $(date +%s)-s ))s"; date -u +T1=%FT%TZ; grep -v "^bash: \(cannot set\|no job\)" ../t2-make-test.log | grep -E "PASS|FAIL|test result|Test Results|PASSED|FAILED|TIMEOUT|check-|test-|Running" | tail -60
+T0=2026-12-08T09:34:20Z
+4e2f0368d3134722f2b4c5e1b4be80dc2c60b36a
+make test rc=0  clone->done 428s
+T1=2026-12-08T09:41:28Z
+PASS: violation in a changed header is flagged
+PASS: changed header no parse reaches is reported
+PASS: clean header a parse reaches isn't listed
+PASS: unparsable file fails the check
+PASS: flag clang rejects fails the check
+PASS: clang-tidy crash fails the check
+PASS: misspelled check in the config fails
+PASS: malformed config fails
+PASS: unexpected exception exits 2
+PASS: --all reports older violations
+PASS: unknown base fails the check
+PASS: body using a generated macro is flagged
+PASS: undeclared name on a changed line fails
+PASS: syntax error on a changed line fails
+PASS: generated weight macros on changed lines pass
+PASS: body beside a tolerated error is flagged
+PASS: undeclared name on an unchanged line is tolerated
+PASS: added line starting with ++ keeps later hunks
+PASS: untracked unusual path is checked: kernel/src/sp ace.c
+PASS: changed unusual path is checked: kernel/src/sp ace.c
+PASS: untracked unusual path is checked: kernel/src/café.c
+PASS: changed unusual path is checked: kernel/src/café.c
+PASS: untracked unusual path is checked: kernel/src/back\slash.c
+PASS: changed unusual path is checked: kernel/src/back\slash.c
+PASS: untracked unusual path is checked: kernel/src/ctl.c
+PASS: changed unusual path is checked: kernel/src/ctl.c
+PASS: WarningsAsErrors does not hide violations
+PASS: non-UTF-8 text is tolerated
+PASS: --make-db builds main, test and wide databases
+PASS: --make-db failure fails the check
+PASS: required define that is present passes
+PASS: required define no C file tests fails
+PASS: required define only in a comment fails
+PASS: required define for an unknown database fails
+PASS: forbidden define for an unknown database fails
+PASS: forbidden define that is set fails
+PASS: forbidden define that isn't set passes
+PASS: required define that is missing fails
+PASS: required define must match the whole name
+PASS: no build change skips the define check
+PASS: build change alone checks required defines
+PASS: build change with defines intact passes
+PASS: committed build files don't count
+PASS: CMakeLists.txt change checks required defines
+PASS: cmake/ change checks required defines
+PASS: file outside the database is reported
+All check-c-braces tests passed
+Running runtime cargo test (--features slm, --test-threads=1)...
+cd runtime && CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --target x86_64-unknown-linux-gnu --target-dir /home/dev/t2/build/runtime-host-test --features slm -- --test-threads=1
+     Running unittests src/lib.rs (/home/dev/t2/build/runtime-host-test/x86_64-unknown-linux-gnu/debug/deps/slm_runtime-6982e804a4872bbe)
+test result: ok. 364 passed; 0 failed; 12 ignored; 0 measured; 0 filtered out; finished in 11.48s
+Running runtime cargo test (--features slm,ai_eviction_models, --test-threads=1)...
+cd runtime && CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --target x86_64-unknown-linux-gnu --target-dir /home/dev/t2/build/runtime-host-test --features slm,ai_eviction_models -- --test-threads=1
+     Running unittests src/lib.rs (/home/dev/t2/build/runtime-host-test/x86_64-unknown-linux-gnu/debug/deps/slm_runtime-8124573d286d1cb6)
+test result: ok. 384 passed; 0 failed; 12 ignored; 0 measured; 0 filtered out; finished in 11.83s
+check-runtime-test-wiring: PASS (58 checks)
+check-rust-locks: no plain spin locks in runtime/src (22 allowlisted items)
+Running kernel tests...
+Test Results:
+PASSED - All tests passed (exit code 0)
+### exit=0  elapsed=428s  end=2026-12-08T09:41:28Z
+================================================================
+### STEP: Timestamped warm make test; check-braces --all; make test X86_64 (repo t2 @4e2f0368)
+### user=dev  start=2026-12-08T09:42:57Z
+$ cd t2 && (bash -ic "make test" 2>&1 | while IFS= read -r l; do printf "%(%s)T %s\n" -1 "$l"; done) > ../t2-ts.log; echo "rc=${PIPESTATUS[0]}"; grep -a -E "Running kernel tests|PASSED|FAILED|TIMEOUT|Running runtime cargo" ../t2-ts.log; head -1 ../t2-ts.log | cut -c1-40; tail -1 ../t2-ts.log | cut -c1-40; s=$(date +%s); bash -ic "make check-braces BRACES_ARGS=--all" > ../braces.log 2>&1; echo "braces rc=$? $(( $(date +%s)-s ))s"; tail -5 ../braces.log; s=$(date +%s); bash -ic "make test PLATFORM=X86_64" > ../x86-test.log 2>&1; echo "x86 test rc=$? $(( $(date +%s)-s ))s"; grep -a -E "PASSED|FAILED|TIMEOUT" ../x86-test.log | tail -3
+rc=0
+1796723020 [GA10B-P5] FECS method TIMEOUT — ucode unresponsive
+1796723034 Running runtime cargo test (--features slm, --test-threads=1)...
+1796723047 Running runtime cargo test (--features slm,ai_eviction_models, --test-threads=1)...
+1796723142 Running kernel tests...
+1796723254 PASSED - All tests passed (exit code 0)
+1796722977 bash: cannot set terminal pro
+1796723254 PASSED - All tests passed (ex
+braces rc=0 69s
+bash: cannot set terminal process group (27465): Inappropriate ioctl for device
+bash: no job control in this shell
+check-braces: 0 violation(s), 0 file(s) unparsed; parses: JETSON_ORIN_NANO 321, JETSON_ORIN_NANO-test 325, JETSON_ORIN_NANO-wide 331, QEMU_VIRT 294, QEMU_VIRT-test 298, QEMU_VIRT-wide 315, RASPI5 301, RASPI5-test 305, RASPI5-wide 311, X86_64 238, X86_64-test 242, X86_64-wide 249
+x86 test rc=0 265s
+[GA10B-P5] FECS method TIMEOUT — ucode unresponsive
+PASSED - All tests passed (isa-debug-exit code 1 = success)
+### exit=0  elapsed=611s  end=2026-12-08T09:53:08Z
+================================================================
+### STEP: getting-started: telnet under make run (net init, telnetd start, connect from the host side of QEMU's forward)
+### user=dev  start=2026-12-08T10:15:19Z
+$ cd t2 && make kernel > /dev/null 2>&1; { sleep 20; printf "net init\r"; sleep 12; printf "telnetd start\r"; sleep 4; (exec 3<>/dev/tcp/127.0.0.1/2323 && echo "HOST: connected to 127.0.0.1:2323" && printf "uptime\r\n" >&3 && sleep 3 && timeout 3 cat <&3 | tr -d "\r" | grep -a -v "^\s*$" | head -8 | sed "s/^/HOST< /"; exec 3<&-) >&2; sleep 2; printf "\001x"; } | timeout 120 make run 2>&1 | tr -d "\r" | sed -n "/SLM-OS Debug Shell/,\$p" | grep -a -v "^\s*$" | head -40
+### exit=0  elapsed=29s  end=2026-12-08T10:15:48Z
+================================================================
+### STEP: tutorials/component.md: apply steps 1-2 verbatim to a fresh local clone, build, run steps 4
+### user=dev  start=2026-12-08T10:15:48Z
+$ rm -rf t3 && git clone -q t2 t3 && cd t3 && python3 /tmp/apply_temp_alert.py /tmp/component.md kernel/src/component_runtime.c && s=$(date +%s) && make kernel > ../t3-build.log 2>&1; rc=$?; echo "build rc=$rc $(( $(date +%s)-s ))s"; grep -a -E "error|warning: " ../t3-build.log | grep -v "lib/lua\|lua_slm.c" | head; [ $rc = 0 ] || exit 1; { sleep 20; for c in "component builtins" "component run temp_alert" "msg send /sensors/temp 75" "msg send /sensors/temp 95" "component list"; do printf "%s\r" "$c"; sleep 4; done; printf "\001x"; } | timeout 120 make run 2>&1 | tr -d "\r" | sed -n "/SLM-OS Debug Shell/,\$p" | grep -a -v "^\s*$" | head -60
+applied
+build rc=2 10s
+-- Configuring incomplete, errors occurred!
+### exit=1  elapsed=11s  end=2026-12-08T10:15:59Z
+================================================================
+### STEP: getting-started: telnet under make run (net init, telnetd start, connect from the host side of QEMU's forward)
+### user=dev  start=2026-12-08T10:16:10Z
+$ cd t2 && make kernel > /dev/null 2>&1; { sleep 20; printf "net init\r"; sleep 12; printf "telnetd start\r"; sleep 4; (exec 3<>/dev/tcp/127.0.0.1/2323 && echo "HOST: connected to 127.0.0.1:2323" && printf "uptime\r\n" >&3 && sleep 3 && timeout 3 cat <&3 | tr -d "\r" | grep -a -v "^\s*$" | head -8 | sed "s/^/HOST< /"; exec 3<&-) >&2; sleep 2; printf "\001x"; } | timeout 120 make run 2>&1 | tr -d "\r" | sed -n "/SLM-OS Debug Shell/,\$p" | grep -a -v "^\s*$" | head -40
+HOST: connected to 127.0.0.1:2323
+HOST< ��������
+HOST< SLM-OS Debug Shell (tcp)
+HOST< Type 'help' for available commands.
+HOST< slmos> uptime
+HOST< Uptime: 0:00:33
+HOST< slmos> 
+SLM-OS Debug Shell
+Type 'help' for available commands.
+slmos> net init
+Initializing network...
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing VirtIO-Net driver...
+[INFO] VirtIO-Net found at 0xa003e00 (mmio version=2)
+[INFO] Device features: 0x10130bf8024
+[INFO] VirtIO queue 0 initialized: size=256
+[INFO] VirtIO queue 1 initialized: size=256
+[INFO] MAC address: 52:54:00:12:34:56
+[INFO] Link status: UP
+[INFO] VirtIO-Net IRQ 79 registered
+[INFO] VirtIO-Net driver initialized
+[INFO] Network interface initialized: eth0 (virtio-net-mmio)
+[INFO]   MAC: 52:54:00:12:34:56
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+Network initialized successfully
+slmos> [INFO] DHCP bound on eth0: IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+telnetd start
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+telnetd: listening on port 2323
+slmos> [INFO] Task 'shell-tcp1' (id=9) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1664 pool_delta= TCP_PCB-1 TCP_SEG-2 SYS_TIMEOUT-1 PBUF_POOL-1
+QEMU: Terminated
+### exit=0  elapsed=127s  end=2026-12-08T10:18:17Z
+================================================================
+### STEP: tutorials/component.md: apply steps 1-2 verbatim to a fresh local clone, build, run steps 4
+### user=dev  start=2026-12-08T10:18:17Z
+$ rm -rf t3 && git clone -q t2 t3 && cd t3 && python3 /tmp/apply_temp_alert.py /tmp/component.md kernel/src/component_runtime.c && s=$(date +%s) && make kernel > ../t3-build.log 2>&1; rc=$?; echo "build rc=$rc $(( $(date +%s)-s ))s"; grep -a -E "error|warning: " ../t3-build.log | grep -v "lib/lua\|lua_slm.c" | head; [ $rc = 0 ] || exit 1; { sleep 20; for c in "component builtins" "component run temp_alert" "msg send /sensors/temp 75" "msg send /sensors/temp 95" "component list"; do printf "%s\r" "$c"; sleep 4; done; printf "\001x"; } | timeout 120 make run 2>&1 | tr -d "\r" | sed -n "/SLM-OS Debug Shell/,\$p" | grep -a -v "^\s*$" | head -60
+applied
+build rc=0 89s
+SLM-OS Debug Shell
+Type 'help' for available commands.
+slmos> component builtins
+Built-in Components (7 available):
+  Name         Version  Type        Description
+  ----         -------  ----        -----------
+  counter      1.0      service     Counts to 10 with 500ms intervals
+  echo         1.0      service     Echoes IPC messages back to sender
+  listener     1.0      service     Listens on 'events' topic via message router
+  sensor_monitor 1.0      service     Rule-based sensor threshold monitoring
+  digit_classifier 1.0      application MNIST digit classification via inference engine
+  slm-runner   1.0.0    application SLM prompt streaming via /slm/prompt → /slm/token
+  temp_alert   1.0      service     Temperature threshold alerting
+slmos> component run temp_alert
+Component 'temp_alert' v1.0 started (idx=0, task=9)
+slmos> [temp_alert] Started, watching /sensors/temp
+msg send /sensors/temp 75
+Message delivered to 1 subscriber(s)
+slmos> msg send /sensors/temp 95
+[temp_alert] HIGH: 95 (alert #1)
+Message delivered to 1 subscriber(s)
+slmos> component list
+Registered Components: 1
+  Idx  Name                 Version   Type        State       Pri
+  ---  ----                 -------   ----        -----       ---
+    0  temp_alert           1.0       service     running     idle
+slmos> QEMU: Terminated
+### exit=0  elapsed=130s  end=2026-12-08T10:20:27Z

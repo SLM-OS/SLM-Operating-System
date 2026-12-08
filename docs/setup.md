@@ -1,393 +1,277 @@
-# Dev Environment Setup (Ubuntu)
+# Development Environment Setup (Ubuntu)
 
-Step-by-step guide for standing up an SLM-OS development environment on
-Ubuntu. Ubuntu 24.04 LTS is the reference distribution; 22.04 LTS is
-known to work. Other Linux distributions are not covered — the tools
-below are available on most of them, but package names and paths vary.
+How to set up a machine to build and test SLM-OS, from a clean Ubuntu 24.04
+LTS install to a passing `make test`. Ubuntu 24.04 is the only distribution
+these steps were checked on: every step below was run as written in a clean
+`ubuntu:24.04` container on 2026-12-08, with the transcript in
+[`evidence/dev-setup-2026-12/`](evidence/dev-setup-2026-12/README.md). Other
+Linux distributions have the same tools under other package names. Windows and
+macOS hosts are neither checked nor documented (the `make test` memory guard
+uses `systemd-run`, and the x86-64 image tools are Linux packages).
 
-For anything beyond *installing* the toolchains — how to build, how to
-run, how to debug — see `docs/getting-started.md`.
-
----
-
-## Prerequisites
-
-- Ubuntu 24.04 LTS (or 22.04 LTS)
-- `sudo` access
-- Internet connection
-- ~5 GB of free disk space for toolchains and build artifacts
+Next steps after this page: [`building.md`](building.md) (build targets and
+options) and [`getting-started.md`](getting-started.md) (running and
+debugging in QEMU).
 
 ---
 
-## 1. System Packages
+## What gets installed
 
-Install the build tools, host compilers, emulators, and helpers needed
-by every SLM-OS target:
+| Tool | Version the build uses | Where it comes from |
+|---|---|---|
+| ARM GNU Toolchain, `aarch64-none-elf-*` (GCC, binutils) | **13.3.rel1** (GCC 13.3.1), the release CI pins (`ARM_TOOLCHAIN_VERSION` in `.github/workflows/build-matrix.yml`) | Arm's download site, unpacked to `/opt/arm-gnu-toolchain` (step 3) |
+| Rust | **1.94.1**, with the `aarch64-unknown-none` and `x86_64-unknown-none` targets | `rust-toolchain.toml` pins it; `rustup` installs it on first use (step 4) |
+| Host GCC (also the x86-64 kernel compiler) | Ubuntu 24.04's GCC 13.3 | `build-essential` (step 2) |
+| CMake | 3.20 or newer (`CMakeLists.txt`); Ubuntu 24.04 ships 3.28.3 | apt (step 2) |
+| QEMU, `qemu-system-aarch64` and `qemu-system-x86_64` | Ubuntu 24.04's 8.2.2 | apt (step 2) |
+| clang-tidy (for `make check-braces`) | Ubuntu 24.04's 18.1.3 | apt (step 2) |
+| Python 3 (host checks inside `make test`, build scripts) | Ubuntu 24.04's 3.12 | apt (step 2) |
+| GRUB, xorriso, mtools, gdisk (x86-64 ISO and disk images) | Ubuntu 24.04's | apt (step 2) |
+| NVIDIA GSP firmware for GA107 (x86-64 builds only) | `linux-firmware-nvidia-graphics` 20240318 | apt (step 2) |
+| CUDA toolkit `nvcc` (optional: Jetson GPU kernels) | **12.0**, pinned by `scripts/cuda/build-oplib-shaders.sh` | apt, `nvidia-cuda-toolkit` (optional step 7) |
+
+The ARM toolchain 14.2.rel1 also built every kernel in the container check;
+13.3.rel1 is the version CI and the project's own builds use, so results stay
+comparable on it.
+
+About 5 GB of disk is used once everything below is installed and the kernels
+are built, measured in the reference container: 2.7 GB of system packages
+(`/usr`), 1.3 GB for the Rust toolchain, 0.5 GB for the ARM toolchain and
+0.6 to 0.8 GB for the repository with its build directories.
+
+---
+
+## 1. Clone the repository
+
+The repository is public:
 
 ```bash
 sudo apt update
-sudo apt install -y \
-    build-essential \
-    clang-tidy \
-    cmake \
-    ninja-build \
-    git \
-    curl wget \
-    gdb-multiarch \
-    qemu-system-arm \
-    qemu-system-x86 \
-    grub-pc-bin \
-    grub-common \
-    xorriso \
-    mtools \
-    gdisk
+sudo apt install -y git
+git clone https://github.com/SLM-OS/SLM-Operating-System.git
+cd SLM-Operating-System
 ```
 
-What each piece provides:
-
-| Package | Role in SLM-OS |
-|---|---|
-| `build-essential`, `cmake`, `ninja-build` | Host build tools. CMake 3.20+ is required; Ubuntu 24.04 ships 3.28. |
-| `gdb-multiarch` | Multi-arch GDB for remote debugging kernels under QEMU. |
-| `qemu-system-arm` | `qemu-system-aarch64` — primary ARM64 dev target. |
-| `qemu-system-x86` | `qemu-system-x86_64` — x86-64 QEMU target. |
-| `grub-pc-bin`, `grub-common`, `xorriso` | `grub-mkrescue` — builds the x86-64 test ISO. |
-| `mtools`, `gdisk` | `mformat`/`mcopy`/`sgdisk` — build the UEFI disk image for bare-metal x86-64 boots. |
-
-The host `gcc` from `build-essential` is also SLM-OS's x86-64 kernel
-cross-compiler (the kernel uses `x86_64-linux-gnu-gcc` in freestanding
-mode — no extra package needed).
+Every `make` command in these docs runs from this directory (the repository
+root).
 
 ---
 
-## 2. ARM64 Bare-Metal Toolchain
+## 2. System packages
 
-ARM64 kernel targets (`QEMU_VIRT`, `RASPI5`, `JETSON_ORIN_NANO`) build
-with `aarch64-none-elf-gcc`, the ARM-provided **bare-metal** cross-
-compiler. Ubuntu's packaged `gcc-aarch64-linux-gnu` is **not**
-suitable — it targets Linux userspace, not bare metal.
+In a fresh container image (not a desktop install), the time-zone and keyboard
+prompts of the dependencies stop the install. There, set the variable after
+`sudo`, which drops the caller's environment:
+`sudo DEBIAN_FRONTEND=noninteractive apt install -y ...`.
 
-Download the latest `x86_64` Linux tarball for the **AArch64 bare-metal
-target (`aarch64-none-elf`)** from ARM's release page:
+```bash
+sudo apt install -y \
+    build-essential cmake ninja-build python3 \
+    clang-tidy gdb-multiarch \
+    curl wget xz-utils \
+    qemu-system-arm qemu-system-x86 \
+    grub-pc-bin grub-common xorriso mtools gdisk \
+    linux-firmware-nvidia-graphics zstd
+```
 
-https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads
+| Package | Role |
+|---|---|
+| `build-essential`, `cmake`, `ninja-build` | Host build tools. The host `gcc` is also the x86-64 kernel compiler (freestanding, `cmake/toolchain-x86_64-none-elf.cmake`), so x86-64 needs no cross-compiler. |
+| `python3` | The host checks `make test` runs and several build scripts. |
+| `clang-tidy` | `make check-braces` (the brace rule, [`code-review-standards.md`](code-review-standards.md)). |
+| `gdb-multiarch` | The debugger for both architectures. The ARM toolchain's own `aarch64-none-elf-gdb` does not start on Ubuntu 24.04: it needs `libncursesw.so.5`, which 24.04 no longer packages. |
+| `qemu-system-arm`, `qemu-system-x86` | `qemu-system-aarch64` (the default target) and `qemu-system-x86_64`. |
+| `grub-pc-bin`, `grub-common`, `xorriso` | `grub-mkrescue`: the x86-64 boot and test ISOs. |
+| `mtools`, `gdisk` | The UEFI disk image for bare-metal x86-64 (`make x86-disk`). |
+| `linux-firmware-nvidia-graphics`, `zstd` | The GA107 GSP firmware an x86-64 kernel embeds from `/lib/firmware/nvidia/ga107/gsp/`. Without it every x86-64 build stops in `nvidia_gsp_firmware.S`, even with `ENABLE_GSP_FIRMWARE=OFF` (#1247). Not needed for ARM64-only work. |
 
-Install to `/opt/arm-gnu-toolchain`:
+---
+
+## 3. ARM GNU Toolchain (bare metal)
+
+The ARM64 targets (`QEMU_VIRT`, `RASPI5`, `JETSON_ORIN_NANO`) build with
+`aarch64-none-elf-gcc`, Arm's bare-metal cross-compiler. Ubuntu's
+`gcc-aarch64-linux-gnu` is a Linux userspace compiler and does not work.
 
 ```bash
 cd /tmp
-TARBALL=arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-elf.tar.xz  # adjust to current release
-wget https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/${TARBALL}
+TC=arm-gnu-toolchain-13.3.rel1-x86_64-aarch64-none-elf.tar.xz
+wget https://developer.arm.com/-/media/Files/downloads/gnu/13.3.rel1/binrel/$TC
+echo "7fedf894040580b1db747d06ac5d4263c46e591ffe7695656d1da5accb00a159  $TC" | sha256sum -c -
 sudo mkdir -p /opt/arm-gnu-toolchain
-sudo tar -xf ${TARBALL} -C /opt/arm-gnu-toolchain --strip-components=1
+sudo tar -xf $TC -C /opt/arm-gnu-toolchain --strip-components=1
+cd -
 ```
 
-PATH configuration is handled in §4.
+The checksum is the one CI checks (`ARM_TOOLCHAIN_SHA256` in
+`.github/workflows/build-matrix.yml`). PATH is set in step 5.
 
 ---
 
-## 3. Rust Toolchain
+## 4. Rust
 
-SLM-OS uses a stable Rust toolchain with two bare-metal targets and the
-`rust-src` component.
+Install `rustup`; the repository's `rust-toolchain.toml` pins the compiler
+(1.94.1) and the two bare-metal targets, and `rustup` installs both the first
+time `cargo` or `rustc` runs inside the repository. No `rustup target add` is
+needed.
 
 ```bash
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
 source "$HOME/.cargo/env"
-
-rustup target add aarch64-unknown-none
-rustup target add x86_64-unknown-none
-rustup component add rust-src
+rustc --version     # run in the repository root: installs 1.94.1, prints "rustc 1.94.1"
 ```
 
-`aarch64-unknown-none` and `x86_64-unknown-none` provide the `core` and
-`alloc` crates precompiled for each target triple. `rust-src` lets
-Cargo rebuild them when the project uses `build-std` features.
+The pin is deliberate: the x86-64 runtime build has hit a compiler crash
+that depends on the compiler version (#729), so the version moves only after
+both `make test` and `make test PLATFORM=X86_64` pass on the new one
+(`rust-toolchain.toml`). `runtime/Cargo.lock` is committed, so the crate
+versions are fixed too.
 
 ---
 
-## 4. PATH Configuration
+## 5. PATH, for every kind of shell
 
-Append both toolchains to the shell PATH. For interactive Bash shells:
+`make` must find the ARM toolchain and `cargo` in **every** shell that runs
+it, including non-interactive ones (a script, an IDE task, an AI agent's shell
+tool). Ubuntu's `~/.bashrc` returns early in non-interactive shells, so a
+PATH line at the end of `~/.bashrc` alone is not enough: in the container
+check, `bash -lc 'make check-tools'` then reported `aarch64-none-elf-gcc` and
+`aarch64-none-elf-gdb` missing. Put the line in `~/.profile` (read by login
+shells) and in `~/.bashrc` (interactive shells):
 
 ```bash
-echo 'export PATH="/opt/arm-gnu-toolchain/bin:$HOME/.cargo/bin:$PATH"' >> ~/.bashrc
-source ~/.bashrc
+LINE='export PATH="/opt/arm-gnu-toolchain/bin:$HOME/.cargo/bin:$PATH"'
+echo "$LINE" >> ~/.profile
+echo "$LINE" >> ~/.bashrc
+source ~/.profile
 ```
 
-For zsh, use `~/.zshrc`. For login-shell coverage, append the same line
-to `~/.profile`.
+A shell that loads neither file still finds nothing. Run `make` through a
+login shell there: `bash -lc 'make test'` (the same for `make runtime-test`,
+`make test-ga10b-bringup` and every other target). A missing compiler or
+`cargo: command not found` at the first step of a build means this step was
+missed.
 
 ---
 
-## 5. Verify
-
-The project's Makefile has a `check-tools` target that validates every
-tool the build system expects:
+## 6. Check the tools
 
 ```bash
-cd /path/to/CS-496-Capstone-SLM-Operating-System
 make check-tools
 ```
 
-Any missing tool is reported with its expected command name. A clean
-pass looks like:
+prints one line per tool:
 
 ```
-All required tools found.
+Checking required tools...
+  [OK] aarch64-none-elf-gcc
+  [OK] cmake
+  [OK] cargo
+  [OK] qemu-system-aarch64
+  [OK] clang-tidy
+  [OK] aarch64-none-elf-gdb
 ```
 
-Individual version spot-checks, if needed:
+Any `[MISSING]` line needs fixing first, except `aarch64-none-elf-gdb`, which
+is optional (debugging uses `gdb-multiarch`, step 2). `[OK]` only means the
+file is on PATH: on Ubuntu 24.04 `aarch64-none-elf-gdb` is found but fails to
+start for want of `libncursesw.so.5`. The target exits 0 even when a tool
+is missing (#1484), so read its output rather than its exit status. It checks the
+ARM64 tools only; `make check-tools PLATFORM=X86_64` checks
+`qemu-system-x86_64` instead of `qemu-system-aarch64`.
+
+Versions, for a bug report:
 
 ```bash
-aarch64-none-elf-gcc --version   # ARM cross-compiler
-gcc --version                    # host / x86-64 cross-compiler
-rustc --version                  # Rust ≥ 1.80 recommended
-cmake --version                  # must be ≥ 3.20
-clang-tidy --version             # for make check-braces
-qemu-system-aarch64 --version    # ≥ 7.0 recommended
-qemu-system-x86_64 --version
-grub-mkrescue --version
+aarch64-none-elf-gcc --version | head -1   # 13.3.1 (Arm GNU Toolchain 13.3.Rel1)
+rustc --version                             # 1.94.1 (in the repository root)
+cmake --version | head -1                   # 3.20 or newer
+qemu-system-aarch64 --version | head -1
+gcc --version | head -1
+clang-tidy --version
+python3 --version
 ```
+
+Then, in the repository root:
+
+```bash
+make test
+```
+
+ends, after several minutes, with `PASSED - All tests passed (exit code 0)`.
+What it runs and how to read a failure are in [`building.md`](building.md);
+the first `make run` and the shell are in
+[`getting-started.md`](getting-started.md). In the
+reference container, following this page from a bare `ubuntu:24.04` image, the
+first `make test` passed 14 min 22 s after the clone started, installs
+included; with the tools already installed, a fresh clone took 7 min 8 s to
+`PASSED` (details in the evidence README).
 
 ---
 
-## 6. First Build
+## 7. Optional extras
 
-A quick sanity build confirms the toolchain is wired correctly:
+None of these is needed to build any platform or to run `make test`.
+
+### CUDA 12.0, for the Jetson GPU kernels
+
+A Jetson kernel embeds the GPU kernels (SASS) compiled from `scripts/cuda/`.
+They are not checked in. Without `nvcc` a Jetson build still succeeds, prints
+a `WARNING: no SASS ... The SLM GPU path will be CPU-only` banner and embeds an
+empty operator library, so every GPU consumer runs on the CPU on the board
+(#1100). With `nvcc` installed, `make kernel PLATFORM=JETSON_ORIN_NANO`
+builds the SASS first when it is missing or stale; `make oplib-shaders` builds
+it on demand.
 
 ```bash
-make kernel          # QEMU_VIRT (ARM64), default
-make run             # Build and boot to shell in QEMU
+sudo apt install -y nvidia-cuda-toolkit   # Ubuntu 24.04 packages CUDA 12.0
+nvcc --version | tail -2                  # release 12.0
+make oplib-shaders
 ```
 
-Ctrl+A, X exits QEMU.
+The kernels are pinned to CUDA 12.0: a different `nvcc` rounds differently and
+can change greedy decoding output (ADR 0004), so `build-oplib-shaders.sh`
+refuses another release unless `ALLOW_CUDA_MISMATCH=1` is set. No NVIDIA GPU
+is needed on the build host. With `nvcc` installed, `make test-oplib-shaders`
+currently fails on main (#1479, #1359); it is not part of `make test`.
 
-For all other platforms and targets — Pi 5, Jetson Orin Nano, x86-64
-bare-metal, the test suite, AI scheduler builds — see
-`docs/getting-started.md`.
+### GA10B firmware, for a Jetson GPU image
+
+The Jetson GPU also needs NVIDIA's GA10B firmware, which is proprietary and
+not in the repository. It is copied from a Jetson running L4T with
+`scripts/tools/fetch-ga10b-firmware.sh --host <jetson-address>` into
+`~/jetson-ga10b-firmware`, where a fresh Jetson configure finds it. Without it
+the image builds and boots, and the GPU stays off. This step needs a board, so
+the container check did not run it; see
+[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md), "GA10B cold
+bring-up".
+
+### Reference cache
+
+Code comments cite third-party sources as `~/slmos-ref/<vendor>/<file>`, a
+local reference tree outside the repository. It is not needed to build; see
+[`getting-started.md`](getting-started.md#reference-cache).
+
+### Hailo compiler (frozen)
+
+The Pi 5 Hailo NPU path is frozen (ADR 0017): it still builds, but is not
+developed further. Its compiler setup (Hailo Dataflow Compiler 3.33.1 on
+Python 3.10) is in [`hailo-toolchain.md`](hailo-toolchain.md).
+
+### Jetson models and `/mnt/files`
+
+Language models reach a Jetson through UEFI at boot, from the NVMe ESP
+([`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#models-on-disk));
+the writable layout under `/mnt/files` is the contract in
+[`contracts/device-file-contract.md`](contracts/device-file-contract.md).
+
+### Lab hardware
+
+Pi 5 and Jetson boards are deployed and driven through labctl, a separate
+project; a container or workstation without the lab cannot run those steps.
+See [`lab-operations.md`](lab-operations.md) and
+[`deploy/README.md`](deploy/README.md).
 
 ---
 
-## Hardware Lab Access (Optional)
-
-Pi 5 and Jetson hardware workflows run through **labctl**
-(`../Embedded-Lab-Control`), a separate project that owns SD-card
-flashing, power cycling, and serial capture. Ubuntu setup for labctl is
-documented in that repository's README; it is not needed to work on
-SLM-OS under QEMU.
-
----
-
-## Hailo Toolchain (Optional — Phase 6 / Pi 5 AI HAT+)
-
-Needed only when rebuilding the scheduler MLP as a `.hef` for Hailo-8/8L
-inference, or compiling any other ONNX model for the AI HAT+. Skip this
-section for QEMU-only work.
-
-### 1. System packages (Python 3.10 + native build deps)
-
-The Hailo Dataflow Compiler (DFC) 3.33.1 is pinned to **Python 3.10** —
-3.12 (Ubuntu 24.04 default) and 3.11 are not supported. Install 3.10
-alongside the system Python, plus the C headers `pygraphviz` needs:
-
-```bash
-sudo apt install -y \
-    python3.10 \
-    python3.10-venv \
-    python3.10-dev \
-    libgraphviz-dev \
-    graphviz \
-    pkg-config
-```
-
-Ubuntu 22.04 ships Python 3.10 as its default `python3` — no extra repo
-needed. On Ubuntu 24.04 (default `python3` = 3.12), Python 3.10 comes
-from the `deadsnakes` PPA: `sudo add-apt-repository ppa:deadsnakes/ppa`
-first.
-
-### 2. Get the Hailo wheels
-
-Register at [Hailo Developer Zone](https://hailo.ai/developer-zone/) (free for
-non-commercial use) and download **from the Hailo-8/8L track**:
-
-- `hailo_dataflow_compiler-3.33.1-py3-none-linux_x86_64.whl` (AMD64 / x86-64)
-- `hailo_model_zoo-*.whl` (same track; depends on DFC)
-
-Do **not** use the 5.x DFC track — that's for Hailo-10H and produces
-binaries incompatible with the AI HAT+ silicon.
-
-### 3. Create the venv + install
-
-From the SLM-OS repo root (a `venv/` at the root is gitignored):
-
-```bash
-python3.10 -m venv venv
-source venv/bin/activate
-pip install --upgrade pip
-pip install /path/to/hailo_dataflow_compiler-3.33.1-py3-none-linux_x86_64.whl
-pip install /path/to/hailo_model_zoo-*.whl
-```
-
-Verify:
-
-```bash
-hailo --version     # expect "Hailo DFC Version: 3.33.1"
-```
-
-The GPU-driver / CUDNN warnings on first run are harmless for MLP-sized
-models — CPU compilation is plenty fast.
-
-### 4. Compile the scheduler MLP
-
-With the venv active:
-
-```bash
-python3 scripts/hailo/export_scheduler_mlp_onnx.py     # ai_weights_mlp.c -> .onnx
-python3 scripts/hailo/generate_calibration_data.py     # synthesize quantization set
-bash   scripts/hailo/compile_hef.sh --arch hailo8 --variant pi5
-# Output: build/hailo/scheduler_mlp_pi5.hef
-```
-
-For Jetson (42-action): `--variant jetson`. For Hailo-8L silicon:
-`--arch hailo8l`.
-
-To wipe all Hailo toolchain artifacts (`.onnx`, `.npy`, `.har`, `.hef`,
-DFC logs) out of `build/hailo/`:
-
-```bash
-make hailo-clean
-```
-
-### 5. Embed the `.hef` in the kernel (Phase 6.2)
-
-To make the compiled scheduler MLP reachable by the in-kernel `hailo
-load <path> sched` path, pass both the Hailo firmware blob and the
-compiled `.hef` when building the kernel:
-
-```bash
-make kernel AI_SCHED=ON PLATFORM=RASPI5 \
-    HAILO_FW_BLOB=/path/to/hailo8_fw.bin \
-    SCHEDULER_HEF_BLOB=$(pwd)/build/hailo/scheduler_mlp_pi5.hef
-```
-
-At boot, `kernel/src/sched_hef_init.c` writes the embedded bytes into
-`/mnt/files/scheduler_mlp.hef`. Then from the SLM-OS shell:
-
-```
-slmos> hailo probe
-slmos> hailo boot
-slmos> hailo load /mnt/files/scheduler_mlp.hef sched
-slmos> sched policy ai_hailo
-```
-
-Without `SCHEDULER_HEF_BLOB` set, the stub `sched_hef_init()` is a
-no-op — zero kernel-image impact for builds that don't embed. The
-firmware blob (`hailo8_fw.bin`) is distributed with the Linux HailoRT
-driver and is open-redistribution licensed.
-
----
-
-## Jetson Models After a UEFI-Direct Boot
-
-A UEFI-direct boot reads `\slmos\models\*.gguf` through the firmware
-before the kernel starts, and `slm load /boot/models/<name>.gguf` then needs
-no host and no copy. Setup is in
-[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#models-on-disk).
-The rest of this section covers `/mnt/files` and `slm xload`, which
-streams a model in over the network instead.
-
-## Jetson SD-Card Layout
-
-When SLM-OS boots on a Jetson Orin Nano (Super Dev Kit) the LittleFS
-partition mounted at `/mnt/files` carries the small blobs the kernel
-needs beyond the kernel image itself (autoload registry, AI-scheduler
-weights, ONNX vision models). Standard layout:
-
-```
-/mnt/files/
-├── blob_autoload.conf                          # registry of blobs to autoload
-├── scheduler_mlp.hef                           # AI scheduler weights (Hailo-compiled)
-└── models/
-    └── *.onnx                                  # Phase-5 ONNX vision models
-```
-
-`/mnt/files` is a 64 MB RAM-disk-backed LittleFS on Jetson — sized to fit demo scripts, the help tree, and small blobs
-without claiming the order-19 PMM buddy that a full-size GGUF
-needs. **GGUFs are not staged here.** A 1 GB Qwen2.5-1.5B Q4_K_M
-won't fit (and even if it did, `slm load`'s alloc + copy path
-needs a second buffer of equal size — which can't coexist with
-the 1 GB Rust heap on an 8 GB system).
-
-The supported SLM-load path is `slm xload`, which streams the GGUF
-straight into a single PMM buffer over the existing telnet shell
-(no LittleFS round-trip, peak memory == file size):
-
-```bash
-# Fetch + verify on the dev host
-scripts/fetch-slm.sh
-
-# Boot the Jetson into SLM-OS UEFI-direct (a labctl power cycle on
-# jetson-nano-2, whose default boot it is; elsewhere
-# scripts/jetson-uefi-deploy.sh from SD Linux, see
-# docs/lab-operations.md), wait for the shell prompt, then stream the
-# GGUF in via the host-side `slm-xload.py` reference client (drives
-# the kernel-side `slm xload` verb over the same telnet binary
-# protocol that `xput-bin` uses).
-
-# <JETSON_IP> is the address labctl reports for the target Jetson.
-python3 scripts/tools/slm-xload.py <JETSON_IP> qwen \
-    build/slm-models/qwen2.5-1.5b-instruct-q4_k_m.gguf
-
-# In the SLM-OS shell:
-slmos> slm launch 0
-slmos> slm prompt 0 "hello"
-```
-
-For background on the GGUF format and how SLM-OS parses it, see
-`docs/tutorials/slm-models.md`. For the `model_mem` pool sizing on
-Jetson (2 GB weight + 256 MB workspace), see
-`docs/design/slm-integration.md` §"Memory Plan".
-
----
-
-## Troubleshooting
-
-**`aarch64-none-elf-gcc: command not found`** — the ARM toolchain is
-installed but not on PATH. Confirm `/opt/arm-gnu-toolchain/bin/aarch64-none-elf-gcc`
-exists, then re-check §4.
-
-**`cmake: command not found`** — the `cmake` package was not installed,
-or the shell has not been reopened since installing it. Re-run the
-`apt install` in §1 and open a fresh shell.
-
-**`rustup: command not found` after install** — `~/.cargo/bin` is not on
-PATH. Either restart the shell or `source ~/.cargo/env`.
-
-**`error: failed to run custom build command for core`** — `rust-src`
-component is missing. Re-run `rustup component add rust-src`.
-
-**`grub-mkrescue: error: ... /usr/lib/grub/i386-pc not found`** — the
-`grub-pc-bin` package was skipped. It is required even on 64-bit hosts
-because the x86-64 ISO uses a BIOS-compatible GRUB stage.
-
-**Old toolchain versions cause build failures** — the project tracks
-modern compilers. If Ubuntu's packages are too old, upgrade the
-distribution rather than pinning older SLM-OS commits.
-
-**Hailo `pip install` fails with `Python.h: No such file or directory`** —
-the `pygraphviz` C extension needs Python headers. Install
-`python3.10-dev` (see §Hailo Toolchain step 1). `libgraphviz-dev` is
-needed for the graphviz wrapper itself.
-
-**Hailo `pip install` fails on Python 3.12** — DFC 3.33.1 is pinned to
-Python 3.10. Recreate the venv with `python3.10 -m venv venv`.
-
-**`hailo` CLI errors out with `unrecognized arguments`** — DFC 5.x uses
-different CLI flags than 3.x. Confirm `hailo --version` reports 3.33.1;
-if it reports 5.x, the wrong wheel track was installed (5.x is
-Hailo-10H, not Hailo-8/8L).
-
----
-
-*Last updated: 27 April 2026*
+*Last updated: 8 December 2026*
