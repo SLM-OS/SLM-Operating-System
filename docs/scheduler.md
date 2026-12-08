@@ -807,8 +807,8 @@ per slot by `task_table_init`):
 - a waker leaves it only through `task_wake_locked(t)` (sleep queue,
   message queues) or the pi_mutex hand-off, holding the wait's lock and
   then `t->wait_lock`;
-- `task_kill(t, generation)` (the `kill` shell command) holds
-  `t->wait_lock` for its whole decision. A BLOCKED target is unlinked from
+- `task_kill(t, generation)` (the `kill` shell command and Lua's
+  `slm.task_kill`) holds `t->wait_lock` for its whole decision. A BLOCKED target is unlinked from
   its wait under the wait's lock, taken with a trylock and retried (the
   normal order is wait lock first), and marked TERMINATED there, so no
   later unlock, deadline or send can make the reclaimed slot READY. A
@@ -822,11 +822,34 @@ per slot by `task_table_init`):
 - A task that `task_kill` marked TERMINATED while it ran stops at its next
   `schedule()`; if it reaches `task_block_begin` or a pi_mutex acquire
   first, those see TERMINATED, change nothing and call `task_die_killed()`.
+- A READY task on no run queue is taken to be between two queues (a steal,
+  rebalance or wake in flight) and retried for up to 1 s, then
+  `TASK_KILL_BUSY`. A task created but never queued is in that state too:
+  it belongs to its creator, which holds the pointer and will queue or
+  destroy it, so `task_kill` leaves it alone.
+- If a BLOCKED target is not linked where `wait_kind` says (a bug
+  elsewhere), the detach returns `TASK_DETACH_INCONSISTENT`; `task_kill`
+  prints one warning after releasing `wait_lock` and returns
+  `TASK_KILL_INCONSISTENT` without retrying.
+- `scheduler_terminate_task` (task exit, and the force-terminate of an
+  unfinished task in `bench_kernel.c` and `workloads.c`) also holds
+  `t->wait_lock` and detaches a BLOCKED task from its wait with the same
+  functions (`task_detach_wait_locked`) before reclaiming, so those
+  callers no longer leave the slot linked. It does not refuse a pi_mutex
+  holder.
+
+The kill entry points are `cmd_kill` and `slm.task_kill`; references a
+killed task holds outside the waits above (a subsystem's saved pointer, a
+lock other than a pi_mutex) are tracked in #1500.
 
 Lock order: wait lock → `task->wait_lock` → `rq_lock`. `sched_migrate_task`
 also takes `task->wait_lock` (before its rq_locks), so a BLOCKED task's
 placement hint cannot be written while a waker queues it elsewhere, and it
 writes `assigned_cpu` only for a task it moves or one on no queue (#1241).
+For a READY task that is on no queue (another mover's dequeue done, its
+enqueue not yet) it writes nothing and returns 1, "not moved";
+`sched_set_task_affinity` retries so a pinned task does not stay where a
+thief put it.
 Regression tests: `kernel/tests/test_sched_lifecycle.c`.
 
 ## Context Switch
