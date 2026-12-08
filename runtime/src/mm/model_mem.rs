@@ -583,9 +583,9 @@ impl PoolStats {
 /// prints a `LOCKDEP: rust class=mm::model_mem` line.
 ///
 /// Nothing may allocate, free, or take a `lock_yielding` lock while
-/// LOCK is held: the heap (`linked_list_allocator::LockedHeap`) and the
-/// eviction registry lock leave IRQs on, so the same deadlock would
-/// come back through them. Callers size their Vecs before taking LOCK
+/// LOCK is held: the eviction registry lock leaves IRQs on, so the same
+/// deadlock would come back through it, and the heap (IRQ-saving since
+/// #1435) would lengthen the IRQs-off section. Callers size their Vecs before taking LOCK
 /// (snapshot helpers, `drain_expired_into`), build or drop the tracker
 /// outside it, and call into the eviction registry after releasing it.
 /// The only nested lock is the kernel PMM's (`spin_lock_irqsave`),

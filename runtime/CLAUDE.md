@@ -293,9 +293,10 @@ inside a loop or loop condition (a busy wait lockdep cannot see), and two
 `RtLock`s with the same class name (lockdep state is per lock, so a class
 names one lock), unless `scripts/rust-lock-allowlist.txt` lists the file
 and item with a reason. At module scope the item is the statement head
-(`static ALLOCATOR`, `use linked_list_allocator::LockedHeap`). The allowlist holds the `RtLock` implementation, the heap's
-`LockedHeap` (#1435), one-shot flags and bounded waits that are not locks,
-and the `#[cfg(test)]` host-test modules. An entry that matches nothing
+(`static NAME`, `use path::Item`). The allowlist holds the `RtLock`
+implementation, one-shot flags and bounded waits that are not locks, and
+the `#[cfg(test)]` host-test modules. The heap needs no entry since #1435:
+its lock is an `RtLock` too (`rust::heap`, below). An entry that matches nothing
 fails the check. One CAS shape is exempt without an entry: a release
 `(true, false)` / `(1, 0)` whose result is discarded, `let _ =
 X.compare_exchange(true, false, ..);` with the `;` right after the call;
@@ -357,9 +358,13 @@ every lock it takes:
 - A class must not mix `lock_irqsave` with `lock_yielding` (or a
   `try_lock` from a task with IRQs on): that is the #1093 shape, and
   lockdep reports it.
-- Never allocate from IRQs-off context. The telemetry path uses
+- Do not allocate or free from IRQs-off context. The telemetry path uses
   `count_evictable_blocks`, not `snapshot_evictable_blocks().len()`.
-  The heap lock itself is a plain spin lock (#1435).
+  The heap's own lock is IRQ-saving since #1435 (`IrqSafeHeap` in
+  `lib.rs`, class `rust::heap`), so an allocation there can no longer
+  hang on a preempted holder, but a large free still lengthens the
+  IRQs-off window; `sched::xgb` retires cascades so `predict` (IRQ
+  context) never frees one (#1436).
 - The kernel UART lock is a real IRQ-saving cross-CPU spinlock on
   every platform. A Rust guard that calls `uart_puts`/`uart_printf`
   while held therefore nests `<rust lock>` → `uart_lock`; that is safe
@@ -372,7 +377,8 @@ The classes and how each is taken (#1104):
 |---|---|---|---|
 | `msg_router` | `msg_router.rs` | `lock_irqsave` | published from IRQs-off paths (`net_pump` telemetry inside the lwIP core lock); short array scans; prints under it (UART lock nests inside) |
 | `mm::model_mem` | `mm/model_mem.rs` | `lock_irqsave` | pool stats read by `net_pump` telemetry with IRQs masked (#1093) |
-| `sched::xgb` | `sched/xgb.rs` | `lock_irqsave` | `predict` runs from `assign_cpu` in IRQ context; O(1) sections, drops moved out (#1436) |
+| `rust::heap` | `lib.rs` (`IrqSafeHeap`) | `lock_irqsave` | the global allocator: every alloc and free, from any context; a holder must not be preempted (#1435, #1441) |
+| `sched::xgb` | `sched/xgb.rs` | `lock_irqsave` | `predict` runs from `assign_cpu` in IRQ context; O(1) sections; displaced cascades are retired, so `predict`'s drop never frees (#1436) |
 | `sched::inference::queue` | `sched/inference.rs` | `lock_irqsave` | short slot-table and pending-list updates |
 | `component::registry` | `component/registry.rs` | `lock_irqsave` | short scans of a fixed array; taken under `msg_router` in `msg_router_list` |
 | `mm::eviction::registry` | `mm/eviction/registry.rs` | `lock_yielding`; `try_lock` for the stats read | held while a policy runs; IRQs-off telemetry read must not wait |

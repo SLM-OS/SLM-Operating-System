@@ -854,6 +854,22 @@ When enabled:
 
 **Files:** `kernel/sched/ai/` — `ai_types.h`, `ai_weights.h`, `ai_weights_stub.c`, `ai_inference.{c,h}`, `ai_state.{c,h}`, `sched_ai.c`, `sched_xgb.c`, `runtime_model.{c,h}`, `fp_context.S`
 
+#### `ai_hailo` decision worker (#1448)
+
+`assign_cpu` runs with IRQs masked (the tick's sleeper wake), and the
+Hailo backend's `run()` takes a `pi_mutex` and sleeps until the device
+completes, so `ai_hailo`'s `assign_cpu` never runs the device. It posts
+its state vector to a one-slot request and returns the decision a
+kernel task named `ai_hailo` last completed; until there is one, it
+returns failure and the call falls back to the heuristic. The worker,
+started by the policy's `init` and asked to exit by its `shutdown`,
+polls the request every 2 ms, runs the device in task context with IRQs
+on, and caches the action. A decision is therefore made from the state
+of an earlier `assign_cpu` call, and the policy's recorded decision
+latency no longer includes the device round trip. Kernel test:
+`test_s5_ai_hailo_assign_cpu_never_runs_device` (`AI_SCHED=ON`), with a
+fake device that records the context of every `run()`.
+
 #### `ai_xgb` cascade policy (#855)
 
 `ai_xgb` runs a 3-classifier XGBoost cascade — `core` then `priority`

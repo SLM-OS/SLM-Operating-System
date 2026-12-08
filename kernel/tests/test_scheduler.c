@@ -2363,9 +2363,8 @@ static void test_task_slot_reuse_under_switch(void)
  *     kexec boot, QEMU; about 25,000 wake-ups of pdm_a and pdm_b) no
  *     unpinned wake-up landed on CPU 0. The flag check has never run on
  *     CPU 0.
- *   - irq_save() masks IRQ only. In a PI5_FIQ_TIMER build (default off) the
- *     tick is an FIQ, so the pair read is not atomic there; schedule() uses
- *     sched_irq_save() for that case and this test does not.
+ *   - In a PI5_FIQ_TIMER build (default off) the tick is an FIQ; irq_save()
+ *     masks it too since #1440, so the pair read is atomic there as well.
  *   - With fewer than 4 CPUs the test returns a pass without running (not
  *     an IGNORE), so a pass on such a machine says nothing.
  *

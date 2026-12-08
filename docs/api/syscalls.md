@@ -27,6 +27,14 @@ transitions from EL0 to EL1, where the exception vector dispatches to `el0_sync_
 When the Exception Class (EC) field of ESR_EL1 equals `0x15` (SVC from AArch64),
 `syscall_dispatch()` is called with the saved trap frame.
 
+**Interrupt state:** the exception masks IRQs and FIQs; `el0_sync_handler` restores
+the I and F bits the task had at EL0 (from SPSR) before `syscall_dispatch()`, so a
+syscall runs with interrupts on, can be preempted by the tick, and yields and sleeps
+like any task, and masks them again before `restore_regs` + `ERET` (#1439). Before
+#1439 syscalls ran masked end to end: `SYS_INFER` spun on runtime locks (the inference
+engine lock) without yielding, and a holder preempted on the same CPU never ran again.
+A task that runs masked by design (`task_runs_masked`) keeps IRQs masked.
+
 **Return path:** The handler writes the return value into `frame->x0`. On exception return
 (`ERET`), the processor restores registers from the trap frame and resumes execution at
 `ELR_EL1` in EL0.

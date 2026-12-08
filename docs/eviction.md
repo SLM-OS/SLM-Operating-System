@@ -941,9 +941,9 @@ here so future callers don't trip over them.
   allocator `LOCK` before calling `eviction::select_victim`, and
   re-acquire it to free the victim and retry. The registry's
   `REGISTRY_LOCK` is therefore never nested inside the allocator
-  `LOCK`. CACHEUS's heap allocations go through
-  `linked_list_allocator::LockedHeap`, a third independent lock
-  domain — no ABBA cycle is possible.
+  `LOCK`. CACHEUS's heap allocations go through the Rust heap's own
+  lock (`rust::heap`, IRQ-saving since #1435), a third independent lock
+  domain that takes no other lock — no ABBA cycle is possible.
 - **Cross-CPU coherency.** `EVICTED_CONTENT_TRACKER` is accessed
   under the allocator `LOCK`. Its cross-CPU visibility inherits from
   the existing model memory pools, which on cacheable Pi 5 memory
