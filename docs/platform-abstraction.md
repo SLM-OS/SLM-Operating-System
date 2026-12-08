@@ -547,7 +547,7 @@ stub then copies it to the link address after ExitBootServices
 | Clock init | Not needed | BPMP clock enable required |
 | IRQ | 33 (SPI 1) | Configured via BPMP |
 
-**Jetson-specific:** UARTA requires BPMP IPC to enable clock before use (and stays blocked by the CBB firewall at EL2). SLM-OS writes UARTC and reads input from the TCU (Tegra Combined UART) HSP mailbox, which the SPE firmware fills. In the lab the console is a CP2102 USB-serial adapter on the lab host, reached through labctl, not the board's USB-C port (`docs/lab-operations.md`, "Serial console"). See `docs/jetson-tcu.md`.
+**Jetson-specific:** UARTA requires BPMP IPC to enable clock before use (and stays blocked by the CBB firewall at EL2). SLM-OS writes UARTC and reads input from the TCU (Tegra Combined UART) HSP mailbox, which the SPE firmware fills. In the lab the console is a CP2102 USB-serial adapter on the lab host, reached through labctl, not the board's USB-C port (`docs/lab-operations.md`, "Serial console"). See `docs/jetson-boot.md` ("Serial Console", "HSP and the TCU mailbox").
 
 ### Memory Map
 

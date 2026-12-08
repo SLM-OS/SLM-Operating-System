@@ -139,7 +139,7 @@ ways; both lab Jetsons use CP2102s.
 
 | Device | Address | Description |
 |--------|---------|-------------|
-| `ttyTCU0` | Via HSP | Tegra Combined UART, Linux's name for this console: **the path SLM-OS uses** |
+| `ttyTCU0` | Via HSP | Tegra Combined UART, Linux's name for this console. SLM-OS uses the same physical console but not Linux's TCU path: TX is a direct UARTC write, RX the TCU mailbox (below) |
 | `ttyTHS0` | 0x03100000 | UARTA on GPIO header (Pin 8/10) — blocked by CBB at EL2 |
 
 **SLM-OS serial path:**
@@ -148,7 +148,64 @@ ways; both lab Jetsons use CP2102s.
 
 `uart_init()` does not reprogram UARTC (no divisor or line-control writes): it uses the UART as the firmware left it. RX is polled; no console interrupt is used.
 
-This section is the current description of the console. `docs/jetson-tcu.md` is the January 2026 TCU research log: its HSP and mailbox register reference is still accurate, but its status footer ("TCU not viable"), its diagram routing TX and RX through the AON HSP, and its "Alternative Approaches" (a USB-serial adapter on UARTA) predate the working path above. Its HSP reference is due to move into this page (docs refresh D2 batch 8, after #1496). `docs/archive/investigations/jetson-el2-bringup.md` has the original implementation.
+This section is the current description of the console. The original TCU
+research log (December 2025 to April 2026) is archived as
+[`archive/investigations/jetson-tcu-2025-12.md`](archive/investigations/jetson-tcu-2025-12.md);
+`docs/archive/investigations/jetson-el2-bringup.md` has the original
+implementation.
+
+### HSP and the TCU mailbox
+
+HSP (Hardware Synchronization Primitives) blocks carry the shared mailboxes,
+semaphores and doorbells that SLM-OS uses for two things: console input
+(the TCU mailbox below) and the BPMP doorbells
+([`jetson-bringup.md`](jetson-bringup.md#bpmp)). The camera RTCPU has its own
+HSP ([`jetson-camera.md`](jetson-camera.md)).
+
+| Instance | Base | Used by SLM-OS for |
+|---|---|---|
+| TOP0_HSP | `0x03C00000` (`HSP_TOP_BASE`, `platform.h`) | shared mailbox 0: console RX; doorbells: BPMP IPC |
+| AON_HSP | `0x0C150000` | nothing (Linux's TCU driver sends console output through its shared mailbox 1; SLM-OS writes UARTC directly) |
+
+**Layout of an HSP instance.** A 64 KB common region (the DIMENSIONING
+register at `+0x380` gives the number of shared mailboxes in bits 3:0,
+shared semaphores in 7:4 and arbitrated semaphores in 11:8), then the
+shared mailboxes at 32 KB each, the shared semaphores at 64 KB each, the
+arbitrated semaphores at 64 KB each, and then the doorbells, `0x100`
+apart. `hsp_init` computes the doorbell base from DIMENSIONING rather than
+hard-coding it (`kernel/drivers/bpmp/hsp.c`), and fails with -2 if the read
+returns all ones. Shared mailbox n is at `base + 0x10000 + n * 0x8000`.
+
+**Shared mailbox register.** One 32-bit register: bit 31 is the TAG (1 =
+full), bits 30:0 the payload. The receiver clears it by writing 0.
+
+**TCU console input.** The SPE firmware, which keeps running after UEFI
+hands over, writes console input into TOP0_HSP shared mailbox 0
+(`TCU_RX_MBOX`, `0x03C10000`). Each message carries 1-3 characters:
+
+| Bits | Content |
+|---|---|
+| 31 | TAG (full) |
+| 25:24 | byte count, 1-3 |
+| 23:16 | third character (count 3) |
+| 15:8 | second character (count 2 or 3) |
+| 7:0 | first character |
+
+`uart_getc()` (`kernel/drivers/uart_tegra.c`) polls the TAG bit, yielding
+between polls, writes 0 to free the mailbox, then returns the characters
+one at a time from a 3-byte buffer (a count of 0 is treated as 1). The
+same mailbox feeds the non-blocking `uart_try_getc()`. The `uart_getc` comment's
+"USB-C physical UART" predates the CP2102 correction above.
+
+**Doorbells.** Doorbell indices in the TRM's table (Orin TRM 8.6, Table
+8.61): 0 CCPMU, 1 CCPLEX non-secure, 2 CCPLEX secure, 3 BPMP, 4 AON (SPE),
+5 SCE, 6 APE, 7 RCE, 8 DCE, 9 PSC. SLM-OS uses only 1 (CCPLEX, where BPMP
+rings SLM-OS) and 3 (BPMP, where SLM-OS rings BPMP); `hsp.h` names a few
+other indices differently and none of them is used.
+
+**Device tree.** L4T's device tree describes the TCU as RX on TOP0_HSP
+shared mailbox 0 (consumer) and TX on AON_HSP shared mailbox 1 (producer).
+SLM-OS reads neither from the DT; the RX address is compiled in.
 
 ---
 
@@ -289,7 +346,7 @@ More symptoms and causes: [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-di
 - `docs/adr/0018-jetson-uefi-direct-only.md` — why Jetson boots UEFI-direct only
 - `docs/platform-abstraction.md` — Comprehensive QEMU vs Jetson comparison, abstraction strategy
 - `docs/boot-sequence.md` — Boot sequence research, PE/COFF header encoding
-- `docs/jetson-tcu.md` — TCU research and the mailbox RX path
+- [HSP and the TCU mailbox](#hsp-and-the-tcu-mailbox) (above); the original TCU research log is `docs/archive/investigations/jetson-tcu-2025-12.md`
 - `docs/archive/setup/jetson-kexec.md` — the kexec-from-Linux path used until ADR 0018 (history)
 
 ### External Resources
