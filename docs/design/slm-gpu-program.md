@@ -33,10 +33,10 @@ Terms used below:
 
 **Model support.** The plan builder accepts a model whose activation sizes
 are multiples of 256 and whose matmul weights are Q4_K or Q6_K. Qwen2.5-1.5B
-is the model it was built and checked for. Llama-3.2-1B passes those checks
-and builds, but its GPU output is wrong from the first token
-([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431), fix in
-progress), so it is supported on the CPU path only. SmolLM2-135M is refused
+is the model it was built and checked for. Llama-3.2-1B is supported too: its
+GPU output was wrong from the first token until the RoPE pairing fix
+([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431), below), and it now
+matches the CPU path (`slm outcheck`, 16 of 16 tokens on three boots). SmolLM2-135M is refused
 (hidden size 576), and `--gpu auto` runs it on the CPU.
 
 ## How a program is built
@@ -216,8 +216,9 @@ kernels at p1, SLM-OS's CPU path printed the same 64 tokens as the program.
 - `slm outcheck <handle>` (#1345): 16 greedy tokens of a fixed prompt on the
   GPU program and on the CPU path, same boot. PASS if identical, or if the
   first divergence falls where the CPU path's top-2 margin is under 0.2 (a
-  near tie); FAIL otherwise. Qwen2.5-1.5B passes; Llama-3.2-1B fails at step 0
-  with a margin of 4.4 (#1431).
+  near tie); FAIL otherwise. Qwen2.5-1.5B and Llama-3.2-1B pass (Llama failed at
+  step 0 with a margin of 4.4 before #1431). It also prints the first
+  step's logits, GPU against CPU (max 0.37 on both models).
 - Seeded program fixture (#1371): the smallest model a program can be built
   from, with seeded non-zero weights, run four ways on one boot
   (`runtime/src/slm/fixture_check.rs`): the CPU path, an independent

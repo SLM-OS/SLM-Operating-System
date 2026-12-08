@@ -18,8 +18,8 @@ Legend: ✅ shipped · 🟡 partial · ❌ not available on this platform · ☐
 | KV cache | ✅ Rust heap | ✅ | ✅ (CPU path); GPU arena (GPU program) | 🟡 |
 | BBPE tokenizer, chat template, sampler (greedy, temperature, top-k, top-p) | ✅ | ✅ | ✅ | 🟡 |
 | Streaming output, `slm` shell verbs, per-session telemetry | ✅ | ✅ | ✅ | 🟡 |
-| Whole forward pass as one GPU program (`slm launch --gpu auto\|on`, [ADR 0003](../adr/0003-slm-gpu-graph.md)) | ❌ | ❌ | ✅ Qwen2.5-1.5B: every op, embedding to LM head, on tensor-core kernels where the op is a matmul. 🟡 Llama-3.2-1B: the program builds and runs, but its output is wrong ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431), fix in progress); CPU path only. SmolLM2-135M: no program (hidden size 576 is not a multiple of 256), `--gpu auto` runs the CPU | ❌ ([#185](https://github.com/SLM-OS/SLM-Operating-System/issues/185)) |
-| GPU program checked against the CPU path on the board (`slm outcheck`) | — | — | ✅ Qwen2.5-1.5B passes; Llama-3.2-1B fails at step 0 | — |
+| Whole forward pass as one GPU program (`slm launch --gpu auto\|on`, [ADR 0003](../adr/0003-slm-gpu-graph.md)) | ❌ | ❌ | ✅ Qwen2.5-1.5B: every op, embedding to LM head, on tensor-core kernels where the op is a matmul. ✅ Llama-3.2-1B (since [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)). SmolLM2-135M: no program (hidden size 576 is not a multiple of 256), `--gpu auto` runs the CPU | ❌ ([#185](https://github.com/SLM-OS/SLM-Operating-System/issues/185)) |
+| GPU program checked against the CPU path on the board (`slm outcheck`) | — | — | ✅ Qwen2.5-1.5B and Llama-3.2-1B pass | — |
 | Per-op hybrid path (operator library: RMSNorm, GQA, Q4_K embedding, HMMA matmul) | ❌ | ❌ | ✅ on the cold channel; sessions reach it when opened on it explicitly (the golden tests do) — `--gpu auto` opens it only when the boot has no GPU-program backend, and then its ops run on the CPU. `slm gpu ops` counts which backend each op ran (#1349) | ❌ |
 | Decode against llama.cpp CUDA on the same board ([results](../results.md#language-model-inference-against-linux-jetson)) | — | — | Qwen2.5-1.5B decode faster at identical clocks; time to first token slower | — |
 | LRU model eviction (model registry) | ✅ | ✅ | ✅ | ✅ |
@@ -27,10 +27,6 @@ Legend: ✅ shipped · 🟡 partial · ❌ not available on this platform · ☐
 
 ## Skipped / Blocked
 
-- **Llama-3.2-1B on the GPU** — wrong output from the first token
-  ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431), fix in
-  progress). `slm launch --gpu on` accepts it today; use the CPU path
-  (`--gpu cpu`).
 - **Multi-threaded CPU forward pass** —
   [#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170).
 - **Faster prefill on the GPU program** —

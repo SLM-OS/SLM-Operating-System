@@ -77,8 +77,8 @@ slmos> slm stats 0 --gpu
   "Telemetry").
 - `slm outcheck <handle>` compares 16 greedy tokens of the GPU program with the
   CPU path on the same boot. Run it before trusting a GPU figure for a model:
-  a fast but wrong program is not a result
-  ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)).
+  a fast but wrong program is not a result (Llama-3.2-1B was fast and wrong
+  until [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)).
 - Reset the session between runs (`slm reset`), discard the first run, and use
   the same prompts each time; the D1 prompts are in `scripts/bench/prompts/`
   and `scripts/bench/slmos_shell.py` drives the shell over telnet.

@@ -73,9 +73,9 @@ paths); the older figures in
 [`design/gpu-policy-models.md`](design/gpu-policy-models.md) were measured on
 the removed kexec channel.
 
-**Only Qwen2.5-1.5B has a correct GPU result.** Llama-3.2-1B's GPU output is
-wrong ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431),
-fix in progress); it is supported on the CPU path only. SmolLM2-135M is
+**Qwen2.5-1.5B and Llama-3.2-1B have correct GPU results.** Llama-3.2-1B's
+GPU output was wrong until [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)
+(RoPE pairing); D1's GPU figures cover Qwen only. SmolLM2-135M is
 refused by the GPU program's plan builder (hidden size 576 is not a multiple
 of 256) and runs on the CPU. Measured figures, including decode against
 llama.cpp CUDA on the same board, are in

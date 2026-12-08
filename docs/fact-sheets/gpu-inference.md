@@ -24,8 +24,8 @@ Legend: ✅ working · 🟡 partial · ❌ blocked · — not applicable
 | Channel and submission | — | — | ✅ one SLM-OS-created channel shared by every consumer (#1092); GPFIFO + doorbell, QMD 03_00 launches, drained semaphore completion (#1345) | ❌ #185 |
 | Channel recovery | — | — | ✅ step timeout → TSG preempt, then GR engine reset; program rebuilt and history replayed ([ADR 0006](../adr/0006-gpu-channel-recovery.md)) | — |
 | GPU kernels | — | — | CUDA C compiled ahead of time with `nvcc` (CUDA 12.0, sm_87), SASS extracted and embedded | — |
-| Language-model forward pass as one GPU program (`slm launch --gpu auto\|on`, [ADR 0003](../adr/0003-slm-gpu-graph.md)) | — | — | ✅ Qwen2.5-1.5B. 🟡 Llama-3.2-1B: GPU output is wrong ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431), fix in progress); CPU path only. SmolLM2-135M: refused (hidden size 576 not a multiple of 256), runs on the CPU | — |
-| GPU output checked on the board | — | — | `slm outcheck` (16 greedy tokens against the CPU path; Qwen2.5-1.5B passes, Llama-3.2-1B fails at step 0), `slm gpu opcheck` (each kernel against an exact reference) | — |
+| Language-model forward pass as one GPU program (`slm launch --gpu auto\|on`, [ADR 0003](../adr/0003-slm-gpu-graph.md)) | — | — | ✅ Qwen2.5-1.5B. ✅ Llama-3.2-1B (since [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431): interleaved RoPE, `rope_freqs`). SmolLM2-135M: refused (hidden size 576 not a multiple of 256), runs on the CPU | — |
+| GPU output checked on the board | — | — | `slm outcheck` (16 greedy tokens against the CPU path; Qwen2.5-1.5B and Llama-3.2-1B pass), `slm gpu opcheck` (each kernel against an exact reference) | — |
 | Per-op hybrid path (operator library) | — | — | ✅ RMSNorm, GQA, Q4_K embedding, HMMA matmul, SwiGLU; per-op outcome counters in `slm gpu ops` (#1349) | — |
 | ONNX engine (MNIST) | CPU | CPU | ✅ whole-graph GPU fast path, gated by `gpu use inference on` + `model use-gpu`; CPU otherwise | CPU |
 | Scheduler MLP / eviction Q-network | CPU | CPU | ✅ on the GPU with `gpu use sched on` / `gpu use eviction on` ([`../design/gpu-policy-models.md`](../design/gpu-policy-models.md)); CPU otherwise | CPU |
@@ -36,8 +36,6 @@ is chosen per session by `slm launch --gpu`.
 
 ## Skipped / Blocked
 
-- **Llama-3.2-1B on the GPU** — wrong output from the first token (#1431,
-  fix in progress); use `--gpu cpu`.
 - **#185 — x86-64 SEC2 priv-lockdown.** Booter Load is blocked because SEC2's
   privilege level is raised above what the host can reach, at bare-metal UEFI
   handoff as well as under VFIO. `nouveau` clears the lock by replaying VBIOS

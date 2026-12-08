@@ -47,7 +47,7 @@ that was attempted but blocked.
 | Lua scripting | ✅ 5.4.7 | ✅ | ✅ | ✅ | [lua.md](lua.md) |
 | Multi-session shell (TCP + telnet + telnetd) | ✅ | ✅ | ✅ (RJ45 RTL8168 + USB CDC-ECM) | ✅ | [shell.md](shell.md) |
 | SSH (port 2222, wolfSSH + wolfCrypt, Ed25519 + scrypt auth; built only with `NET_SSHD=ON`, default OFF) | ✅ | ✅ (autostart ON when built) | ✅ (autostart ON when built) | — not built (wolfSSH is ARM64-only) | [networking.md](networking.md) |
-| Generative SLM (GGUF) | ✅ CPU, small models (1 GB guest RAM) | 🟡 CPU: SmolLM2-135M measured; Qwen2.5-1.5B does not fit the 512 MB weight pool | ✅ CPU (Qwen2.5-1.5B, Llama-3.2-1B, SmolLM2-135M) + whole forward pass on the GPU for Qwen2.5-1.5B (GPU program, `slm launch --gpu auto\|on`); Llama-3.2-1B GPU output wrong ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)) | 🟡 SSE | [slm-integration.md](slm-integration.md) |
+| Generative SLM (GGUF) | ✅ CPU, small models (1 GB guest RAM) | 🟡 CPU: SmolLM2-135M measured; Qwen2.5-1.5B does not fit the 512 MB weight pool | ✅ CPU (Qwen2.5-1.5B, Llama-3.2-1B, SmolLM2-135M) + whole forward pass on the GPU for Qwen2.5-1.5B and Llama-3.2-1B (GPU program, `slm launch --gpu auto\|on`; Llama since [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)) | 🟡 SSE | [slm-integration.md](slm-integration.md) |
 | Camera (IMX219) | — | — | ✅ capture through the camera RTCPU (RCE) after a UEFI-direct boot | — | [jetson-camera-imx219-driver-notes.md](../jetson-camera-imx219-driver-notes.md) |
 | Testing / CI | ✅ full | 🟡 HW-in-loop | 🟡 HW-in-loop | ✅ QEMU + HW | [testing.md](testing.md) |
 
