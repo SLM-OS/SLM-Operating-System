@@ -172,6 +172,11 @@ static bool sr_finish(struct task **all, uint32_t nall, struct task **sleepers,
         }
         yield();
     }
+#if defined(CONFIG_SWO_DIAG)
+    if (!done) {
+        sched_swo_diag_dump("steal-races", all, nall);
+    }
+#endif
     for (uint32_t k = 0; k < nall; k++) {
         struct task *t = all[k];
         if (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == TASK_TERMINATED) {
@@ -412,6 +417,12 @@ static void test_pi_mutex_waiter_steal(void)
     steal_race_snapshot(&rc1);
 #endif
     bool done = sr_finish(all, nc, NULL, 0);
+    if (!done) {
+        struct task *o = sr_mutex.owner;
+        uart_printf("  s2-pi-waiter: mutex locked=%u owner=%u wait_head=%u in_cs=%u\n",
+                    (unsigned)sr_mutex.locked, o ? o->id : 0,
+                    sr_mutex.wait_head ? sr_mutex.wait_head->id : 0, sr_in_cs);
+    }
 
     uint32_t iters = 0;
     for (uint32_t i = 0; i < nc; i++) {

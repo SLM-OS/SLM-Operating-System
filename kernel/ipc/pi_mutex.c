@@ -114,11 +114,21 @@ static bool try_boost_owner(pi_mutex_t *mutex, struct task *caller)
  */
 void pi_mutex_lock(pi_mutex_t *mutex)
 {
-    struct task *self = task_current();
-
     last_inversion_flag = 0;
 
     irq_flags_t flags = spin_lock_irqsave(&mutex->guard);
+
+    /* Read the current task only with IRQs masked. task_current() is
+     * cpu_id() followed by current_task[cpu]: a tick between the two can
+     * preempt this task, a thief can steal it, and it resumes on another
+     * CPU holding the old CPU's id, so the read names whatever that CPU
+     * runs now (its idle task, say). With that task recorded as owner or
+     * queued as a waiter (its state set to BLOCKED, its ->next reused while
+     * it sits on a run queue) the mutex had two holders and run queues lost
+     * tasks (test_pi_mutex_waiter_steal on x86-64, where every CPU takes
+     * ticks). With IRQs masked under the guard this task cannot be preempted,
+     * so it cannot move between the two loads. */
+    struct task *self = task_current();
 
     if (!mutex->locked) {
         /* Fast path: mutex is free. */
@@ -180,9 +190,8 @@ void pi_mutex_lock(pi_mutex_t *mutex)
  */
 int pi_mutex_trylock(pi_mutex_t *mutex)
 {
-    struct task *self = task_current();
-
     irq_flags_t flags = spin_lock_irqsave(&mutex->guard);
+    struct task *self = task_current();   /* IRQs masked: see pi_mutex_lock */
 
     if (!mutex->locked) {
         mutex->locked = 1;
@@ -199,8 +208,8 @@ int pi_mutex_trylock(pi_mutex_t *mutex)
 
 bool pi_mutex_held_by_self(pi_mutex_t *mutex)
 {
-    struct task *self = task_current();
     irq_flags_t flags = spin_lock_irqsave(&mutex->guard);
+    struct task *self = task_current();   /* IRQs masked: see pi_mutex_lock */
     bool held = (mutex->locked && mutex->owner == self);
     spin_unlock_irqrestore(&mutex->guard, flags);
     return held;
