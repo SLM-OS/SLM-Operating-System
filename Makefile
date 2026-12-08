@@ -1064,9 +1064,10 @@ test-qemu-uefi:
 # Host C unit tests: each source is compiled to its own object under
 # <dir>/obj/<binary>/ with -MMD -MP, so a rerun recompiles only what changed
 # (the source or any header it includes, read from the .d files), and links
-# only when an object did. The compiler command and flags are kept in
-# <dir>/obj/<binary>/cflags, rewritten only when they change, and every
-# object depends on it: a flag change rebuilds the test too.
+# only when an object did. The compiler command, its flags and its
+# `--version` line are kept in <dir>/obj/<binary>/cflags, rewritten only when
+# they change, and every object depends on it: a flag change or a compiler
+# upgrade rebuilds the test too.
 #   $(call host_c_test,<binary>,<dir>,<compiler + flags>,<sources>)
 # defines <dir>/<binary>; the phony test-* target depends on it and runs it.
 .PHONY: FORCE
@@ -1075,7 +1076,8 @@ define host_c_test
 HOST_C_OBJS_$(1) := $$(patsubst %.c,$(2)/obj/$(1)/%.o,$(4))
 $(2)/obj/$(1)/cflags: FORCE
 	@mkdir -p $$(@D)
-	@echo '$(3)' | cmp -s - $$@ || echo '$(3)' > $$@
+	@{ echo '$(3)'; $(firstword $(3)) --version 2>&1 | head -n 1; } > $$@.new; \
+	    cmp -s $$@.new $$@ && rm -f $$@.new || mv -f $$@.new $$@
 $$(HOST_C_OBJS_$(1)): $(2)/obj/$(1)/%.o: %.c $(2)/obj/$(1)/cflags
 	@mkdir -p $$(@D)
 	$(3) -MMD -MP -c -o $$@ $$<
@@ -1206,8 +1208,8 @@ test-ga10b-bringup: $(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 # `make test` runs with different BUILD_DIRs don't overwrite each other's
 # (as runtime-test, #1365 L5); the two script tests work in mktemp dirs.
 # They are host tests, independent of PLATFORM, and run on every
-# platform's `make test`. test-oplib-shaders runs in `make test` only when
-# nvcc is present (test-oplib-shaders-if-nvcc, below);
+# platform's `make test`. test-oplib-shaders runs in `make test` too, its
+# real shader build only when nvcc is present (test-oplib-shaders-if-nvcc);
 # test-jetson-uefi-layout needs a Jetson build make test doesn't produce.
 HOST_UNIT_TESTS := test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces
@@ -1233,20 +1235,22 @@ oplib-shaders:
 test-oplib-shaders:
 	@bash scripts/tests/test-oplib-shaders.sh
 
-# `make test` runs test-oplib-shaders when nvcc is on PATH or at
-# /usr/local/cuda/bin/nvcc (#1479): the real build of every shader with the
-# pinned CUDA 12.0, each manifest entry against its .sass, and each block
-# shape against the kernel source and slm_prog.c's launch plan (about 40 s).
-# Without nvcc it prints SKIP and the reason; CI runners have none, so CI
-# skips it.
+# `make test` runs test-oplib-shaders (#1479) on every host. The checks that
+# need no toolkit always run: the missing-toolkit and version-pin stops, the
+# extractor on a synthetic cubin, the CPU reference against the ggml goldens,
+# and every block shape in the checked-in MANIFEST.json against the kernel
+# source and slm_prog.c's launch plan. The real build of every shader (about
+# 40 s) runs only when nvcc is on PATH or at /usr/local/cuda/bin/nvcc;
+# without it the step prints "real build SKIP" and the reason. CI runners
+# have no toolkit, so CI runs the toolkit-free checks only.
 .PHONY: test-oplib-shaders-if-nvcc
 test-oplib-shaders-if-nvcc:
-	@if command -v nvcc >/dev/null 2>&1 || [ -x /usr/local/cuda/bin/nvcc ]; then \
-	    out="$$(bash scripts/tests/test-oplib-shaders.sh 2>&1)" \
-	        || { echo "$$out"; echo "test-oplib-shaders: FAIL"; exit 1; }; \
-	    echo "test-oplib-shaders: PASS ($$(echo "$$out" | grep -c '^PASS') checks; $$(echo "$$out" | grep '^PASS: real build' | sed 's/^PASS: //'))"; \
+	@out="$$(bash scripts/tests/test-oplib-shaders.sh 2>&1)" \
+	    || { echo "$$out"; echo "test-oplib-shaders: FAIL"; exit 1; }; \
+	if echo "$$out" | grep -q '^SKIP: real build'; then \
+	    echo "test-oplib-shaders: PASS ($$(echo "$$out" | grep -c '^PASS') checks); real build SKIP: no nvcc on PATH or at /usr/local/cuda/bin (it needs the CUDA toolkit)"; \
 	else \
-	    echo "test-oplib-shaders: SKIP: no nvcc on PATH or at /usr/local/cuda/bin (the real CUDA 12.0 shader build needs the toolkit)"; \
+	    echo "test-oplib-shaders: PASS ($$(echo "$$out" | grep -c '^PASS') checks; $$(echo "$$out" | grep '^PASS: real build' | sed 's/^PASS: //'))"; \
 	fi
 test: test-oplib-shaders-if-nvcc
 
@@ -1813,8 +1817,9 @@ check-braces:
 # script, the checker, every real source file it copies or edits as a
 # fixture, and the tools it calls (path and first `--version` line, kept in
 # <name>.tools, rewritten only when they change). A pass writes
-# $(SELFTEST_STAMP_DIR)/<name>.pass; a failure writes nothing, so the next
-# run repeats it. The stamps live under $(BUILD_DIR)/test-stamps, which
+# $(SELFTEST_STAMP_DIR)/<name>.pass, with any "SKIP:" line the self-test
+# printed (test-check-braces without clang-tidy), and every later run prints
+# those lines again; a failure writes nothing, so the next run repeats it. The stamps live under $(BUILD_DIR)/test-stamps, which
 # `make kernel-test-clean` keeps. The checker's own run over the real tree is
 # not gated: it runs on every `make test`. Where a self-test also runs the
 # checker on the real tree (check-c8-guard, check-rust-locks), that part
@@ -1834,13 +1839,14 @@ $(SELFTEST_STAMP_DIR)/$(1).tools: FORCE
 	        || printf '%s missing\n' "$$$$t"; \
 	done > $$@.new; cmp -s $$@.new $$@ && rm -f $$@.new || mv -f $$@.new $$@
 $(SELFTEST_STAMP_DIR)/$(1).pass: $(2) $(3) $(SELFTEST_STAMP_DIR)/$(1).tools $(if $(filter all,$(SELFTESTS)),FORCE)
-	@out="$$$$(bash $(2) 2>&1)" || { echo "$$$$out"; echo "$(1): self-test FAILED"; exit 1; }
-	@echo $(SELFTEST_RUN_ID) > $$@
+	@out="$$$$(bash $(2) 2>&1)" || { echo "$$$$out"; echo "$(1): self-test FAILED"; exit 1; }; \
+	    { echo $(SELFTEST_RUN_ID); printf '%s\n' "$$$$out" | grep '^SKIP' || true; } > $$@
 endef
 # The line each gated target prints: whether its self-test ran this time.
 selftest_note = @if grep -qx '$(SELFTEST_RUN_ID)' $(SELFTEST_STAMP_DIR)/$(1).pass; then \
     echo "$(1): self-test passed"; else \
-    echo "$(1): self-test skipped, inputs unchanged since its last pass"; fi
+    echo "$(1): self-test skipped, inputs unchanged since its last pass"; fi; \
+    grep '^SKIP' $(SELFTEST_STAMP_DIR)/$(1).pass | sed 's/^/$(1): self-test /' || true
 
 $(eval $(call checker_selftest,check-braces,scripts/tests/test-check-c-braces.sh,\
     scripts/check-c-braces.py .clang-tidy,clang-tidy gcc git))
@@ -1862,7 +1868,7 @@ $(eval $(call checker_selftest,check-cam-i2c-cold-order,scripts/tests/test-check
 $(eval $(call checker_selftest,check-jetson-entry-order,scripts/tests/test-check-jetson-entry-order.sh,\
     scripts/check-jetson-entry-order.py))
 $(eval $(call checker_selftest,check-imx219-session,scripts/tests/test-check-imx219-session.sh,\
-    scripts/check-imx219-session.py kernel/drivers/camera/imx219.c))
+    scripts/check-imx219-session.py kernel/drivers/camera/imx219.c kernel/include/imx219.h))
 $(eval $(call checker_selftest,check-c8-guard,scripts/tests/test-check-c8-guard.sh,\
     scripts/check-c8-guard.py kernel/src/shell_sys.c kernel/drivers/eth_rtl8169.c kernel/src/main.c))
 $(eval $(call checker_selftest,check-pcie-c8-cold-order,scripts/tests/test-check-pcie-c8-cold-order.sh,\

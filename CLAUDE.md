@@ -127,8 +127,8 @@ make test            # Build test kernel and run in QEMU; on ARM64 also runs
                      #   RUNTIME_TEST=OFF skips, =ON forces on X86_64); on
                      #   every platform runs make host-unit-tests (GA10B,
                      #   VBIOS, nvfw, Falcon, GSP, RPC and brace-checker
-                     #   host tests; docs/testing.md) and, with nvcc,
-                     #   test-oplib-shaders (SKIP without); checker
+                     #   host tests; docs/testing.md) and
+                     #   test-oplib-shaders (real build only with nvcc); checker
                      #   self-tests rerun only when their inputs changed
                      #   (SELFTESTS=all runs them all)
 make check-braces    # clang-tidy brace rule on changed C lines, all platforms

@@ -191,7 +191,7 @@ independent of `PLATFORM`:
 | `test-gsp-platform` | Jetson GSP platform shim (firmware dispatch, `dma_alloc` alignment) |
 | `test-rpc` | GSP-RM RPC ring arithmetic and channel init |
 | `test-gsp-extract` | `extract-gsp-firmware.sh` failure modes (the happy path only with `/lib/firmware/nvidia/ga107`) |
-| `test-check-braces` | the brace checker itself (`scripts/check-c-braces.py`); prints SKIP without clang-tidy |
+| `test-check-braces` | the brace checker itself (`scripts/check-c-braces.py`); prints `check-braces: self-test SKIP: clang-tidy not installed` without clang-tidy |
 
 The C tests compile the driver sources with the host compiler into
 `$(BUILD_DIR)/host-tools`, so two `make test` runs in different `BUILD_DIR`s
@@ -212,30 +212,33 @@ required there, so `test-check-braces` cannot pass as SKIP).
 `test-jetson-uefi-layout` is not wired in: it builds a Jetson kernel that
 `make test` doesn't produce.
 
-`make test` also runs `test-oplib-shaders` when nvcc is on `PATH` or at
-`/usr/local/cuda/bin/nvcc` (step `test-oplib-shaders-if-nvcc`, #1479): the
-real build of every shader with the pinned CUDA 12.0 (about 40 s), each
-manifest entry against its `.sass`, and every kernel's block shape. The GQA
-HMMA kernels' shape (`slm_gqa_hmma_dec` (32, 8, 1), `slm_gqa_hmma_pf`
-(32, 4, 1)) comes from `slm_gqa_hmma.cu` (`__launch_bounds__(32 * warps)`,
-the warp in `threadIdx.y`) and must equal the `block_y` that
-`kernel/gpu/slm_prog.c` launches them with; that cross-check and the
-checked-in `MANIFEST.json`'s shapes run without a toolkit too. Without nvcc
-the step prints `test-oplib-shaders: SKIP: no nvcc ...`; CI's runners have
-no toolkit, so CI skips it.
+`make test` also runs `test-oplib-shaders` (step
+`test-oplib-shaders-if-nvcc`, #1479). Its toolkit-free checks run on every
+host and in CI: the missing-toolkit and version-pin stops, the extractor on a
+synthetic cubin, the CPU reference against the ggml goldens, and every block
+shape in the checked-in `MANIFEST.json`. The GQA HMMA kernels' shape
+(`slm_gqa_hmma_dec` (32, 8, 1), `slm_gqa_hmma_pf` (32, 4, 1)) comes from
+`slm_gqa_hmma.cu` (`__launch_bounds__(32 * warps)`, the warp in
+`threadIdx.y`) and must equal the `block_y` that `kernel/gpu/slm_prog.c`
+launches them with. When nvcc is on `PATH` or at `/usr/local/cuda/bin/nvcc`,
+it also builds every shader (about 40 s; with a toolkit other than the pinned
+12.0 it says so and sets `ALLOW_CUDA_MISMATCH=1`) and checks each manifest
+entry, block shapes included, against the build. Without nvcc the step ends
+with `real build SKIP: no nvcc ...`; CI's runners have no toolkit.
 
 Each `check-*` target in `make test` runs its checker over the real tree
 every time, and its self-test (`scripts/tests/test-check-*.sh`, and
 `test-check-braces`) only when one of the self-test's inputs changed since
 its last pass: the test script, the checker, any real source the test copies
-as a fixture (`imx219.c` for check-imx219-session; `shell_sys.c`,
+as a fixture (`imx219.c` and `imx219.h` for check-imx219-session; `shell_sys.c`,
 `eth_rtl8169.c` and `main.c` for check-c8-guard; `kernel/include` headers for
 check-trylock-strong; the allowlist for check-rust-locks) and the tools it
 calls (path and version). A pass writes a stamp under
 `$(BUILD_DIR)/test-stamps` (kept by `make kernel-test-clean`); a failure
 writes none, so it runs again. Each target prints
 `<name>: self-test passed` or
-`<name>: self-test skipped, inputs unchanged since its last pass`.
+`<name>: self-test skipped, inputs unchanged since its last pass`, then any
+`SKIP:` line the self-test printed on its last pass.
 `make test SELFTESTS=all` runs every self-test regardless. CI starts from a
 fresh checkout, so it runs them all.
 
