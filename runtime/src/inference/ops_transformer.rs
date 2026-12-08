@@ -133,7 +133,8 @@ impl RopePairing {
 /// cos_sin[pos * head_dim + 2*i + 1] = sin(pos * theta_i)
 /// ```
 ///
-/// where `theta_i = theta_base ^ (-2 * i / head_dim)`.
+/// where `theta_i = theta_base ^ (-2 * i / head_dim)`, divided by
+/// `freq_factors[i]` when the model has them ([`Self::with_factors`]).
 pub struct RopeTable {
     /// Per-position cos/sin pairs. Layout: `[pos][i]` interleaved cos at
     /// even idx, sin at odd idx; total `max_pos * head_dim` entries.
@@ -152,9 +153,29 @@ impl RopeTable {
     /// `head_dim * max_pos` is checked for `usize` overflow before
     /// allocation.
     pub fn new(head_dim: usize, max_pos: usize, theta_base: f32, pairing: RopePairing) -> Self {
+        Self::with_factors(head_dim, max_pos, theta_base, pairing, None)
+    }
+
+    /// As [`Self::new`], with Llama 3's per-pair frequency factors (the
+    /// GGUF's `rope_freqs.weight`, #1431): pair `i`'s angle is divided by
+    /// `freq_factors[i]`, as ggml's `rope_cache_init` divides `theta` by
+    /// `freq_factors[i0/2]`. Factors of the wrong length give an empty table
+    /// (no rotation is better than a wrong one only if nobody uses it, so
+    /// callers validate the length first: `registry::rope_freq_factors_of`).
+    pub fn with_factors(
+        head_dim: usize,
+        max_pos: usize,
+        theta_base: f32,
+        pairing: RopePairing,
+        freq_factors: Option<&[f32]>,
+    ) -> Self {
         // Reject odd head_dim or zero dims by returning an empty table
         // — `apply` will then fall through with no-op behaviour.
-        if head_dim == 0 || max_pos == 0 || head_dim % 2 != 0 {
+        if head_dim == 0
+            || max_pos == 0
+            || head_dim % 2 != 0
+            || freq_factors.is_some_and(|f| f.len() != head_dim / 2)
+        {
             return Self {
                 cos_sin: Vec::new(),
                 head_dim,
@@ -186,8 +207,12 @@ impl RopeTable {
             let mut angle = pos as f32;
             for i in 0..half {
                 let base = pos * head_dim + 2 * i;
-                cos_sin[base] = libm::cosf(angle);
-                cos_sin[base + 1] = libm::sinf(angle);
+                let a = match freq_factors {
+                    Some(f) => angle / f[i],
+                    None => angle,
+                };
+                cos_sin[base] = libm::cosf(a);
+                cos_sin[base + 1] = libm::sinf(a);
                 angle *= theta_scale;
             }
         }
@@ -1071,6 +1096,30 @@ mod tests {
         let got = to_f32(&v);
         assert!(approx_eq(got[0], c, 1e-3) && approx_eq(got[1], s, 1e-3), "{got:?}");
         assert!(approx_eq(got[4], 0.0, 1e-6), "{got:?}");
+    }
+
+    /// Llama 3's frequency factors divide each pair's angle (#1431); factors
+    /// of 1 change nothing, and factors of the wrong length give no table.
+    #[test]
+    fn rope_freq_factors_divide_the_angle() {
+        let plain = RopeTable::new(8, 4, 10000.0, RopePairing::Interleaved);
+        let ones = RopeTable::with_factors(8, 4, 10000.0, RopePairing::Interleaved, Some(&[1.0; 4]));
+        assert_eq!(plain.cos_sin, ones.cos_sin);
+        let f = [1.0f32, 2.0, 4.0, 8.0];
+        let t = RopeTable::with_factors(8, 4, 10000.0, RopePairing::Interleaved, Some(&f));
+        let scale = libm::powf(10000.0, -2.0 / 8.0);
+        for pos in 0..4usize {
+            let mut angle = pos as f32;
+            for i in 0..4 {
+                let a = angle / f[i];
+                assert!(approx_eq(t.cos_sin[pos * 8 + 2 * i], libm::cosf(a), 1e-6));
+                assert!(approx_eq(t.cos_sin[pos * 8 + 2 * i + 1], libm::sinf(a), 1e-6));
+                angle *= scale;
+            }
+        }
+        assert!(RopeTable::with_factors(8, 4, 10000.0, RopePairing::Interleaved, Some(&[1.0; 3]))
+            .cos_sin
+            .is_empty());
     }
 
     /// Qwen2's Q and K are not permuted at conversion; the `llama` arch's are.

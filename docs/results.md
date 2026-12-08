@@ -202,7 +202,7 @@ small margin means a near-tie. Manifests as in the inference table.
 
 | Model or path | SLM-OS | llama.cpp on the same board | Manifest |
 |---|---|---|---|
-| Llama-3.2-1B-Instruct Q4_K_M, GPU program (Jetson) | **output wrong from the first token** (`slm outcheck` FAIL at step 0, CPU top-2 margin 4.4; [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)). Its speed (57.9 tok/s) supports no claim | CUDA: tg256 69.4 tok/s, TTFT 41.1 ms | [SLM-OS][m-js1], [Linux][m-jl32] |
+| Llama-3.2-1B-Instruct Q4_K_M, GPU program (Jetson) | D1: **output wrong from the first token** (`slm outcheck` FAIL at step 0, CPU top-2 margin 4.4; [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)), so its D1 speed (57.9 tok/s) supports no claim. Fixed since: outcheck PASS, decode 57.8-57.9 tok/s on jetson-nano-2 over the serial shell (3 boots, [evidence](evidence/1431/README.md)); not a D1-method figure | CUDA: tg256 69.4 tok/s, TTFT 41.1 ms | [SLM-OS][m-js1], [Linux][m-jl32] |
 | Llama-3.2-1B, CPU path (Jetson) | correct output; 0.474 tok/s, TTFT 142.5 s (n=5, **[below method]**: 1 boot) | `-t 1` 5.82 tok/s; `-t 6` 29.5 tok/s | same |
 | SmolLM2-135M-Instruct Q4_K_M, GPU | **no GPU program**: hidden size 576 is not a multiple of 256, so `--gpu auto` runs the CPU path | CUDA: tg256 197.5 tok/s | [Linux][m-jlsmol] |
 | SmolLM2-135M, CPU path, one thread (Jetson) | 2.744 tok/s, TTFT 22.9 s (n=15, 3 boots) | `-t 1` 40.6 tok/s | SLM-OS: Jetson boots [1][m-js1], [2][m-js2], [3][m-js3]; [Linux][m-jlsmol] |
@@ -211,8 +211,8 @@ small margin means a near-tie. Manifests as in the inference table.
 | SmolLM2-135M, CPU path (Pi 5) | 1.470 tok/s, TTFT 40.7 s (n=5, **[below method]**: 1 boot) | `-t 1` 52.7 tok/s; `-t 4` 75.4 tok/s | [SLM-OS][m-ps], [Linux][m-pl] |
 | MNIST CNN, CPU ONNX engine (`model bench mnist 200`) | Jetson 1970 µs [1959-2004] (n=9, 3 boots); Pi 5 3537 µs (n=7, **[below method]**: 2 boots) | ONNX Runtime, same model: Jetson 158.9 µs one thread, 87.0 µs default; Pi 5 136.0 / 68.5 µs | SLM-OS: Jetson boots [1][m-js1], [2][m-js2], [3][m-js3], [Pi 5][m-ps]; ONNX Runtime: [Jetson][m-jl] (`ort-mnist.txt`), [Pi 5][m-pl] (`ort-mnist.txt`) |
 
-- **Only Qwen2.5-1.5B has a working GPU program.** Llama-3.2-1B runs correctly
-  on the CPU path only, until #1431 is fixed.
+- **D1's GPU results cover Qwen2.5-1.5B only.** Llama-3.2-1B's GPU program was
+  wrong during D1 and was fixed afterwards (#1431); it has no D1 GPU figure.
 - **The CPU path is far slower than llama.cpp**: 12 times slower than
   llama.cpp's single-thread decode on the Jetson for Qwen, and 36 times on the
   Pi 5 for SmolLM2 (one-boot figure, [below method]). SLM-OS's CPU forward pass
@@ -246,7 +246,7 @@ reasons for every gap.
 | Networking | ✅ virtio-net | 🟡 MACB: DHCP and shell work, bulk traffic collapses (#1425) | ✅ USB Ethernet (usb0) and the onboard RJ45 (RTL8168H on PCIe) | 🟡 virtio-net in QEMU; no driver for the PC's NIC ([#243](https://github.com/SLM-OS/SLM-Operating-System/issues/243)) |
 | Persistent storage | ❌ RAM-backed | ✅ SD card (FAT32, LittleFS image) | ❌ RAM-backed; models read from the ESP at boot | ❌ RAM-backed |
 | Generative SLM, CPU path | ✅ small models (1 GB guest RAM; not measured in D1) | 🟡 SmolLM2-135M measured; Qwen2.5-1.5B does not fit | ✅ Qwen2.5-1.5B, Llama-3.2-1B, SmolLM2-135M | 🟡 SSE, not the primary target |
-| Generative SLM, GPU | — | — | ✅ Qwen2.5-1.5B (one GPU program for the whole forward pass); Llama-3.2-1B wrong (#1431) | ❌ blocked ([#185](https://github.com/SLM-OS/SLM-Operating-System/issues/185)) |
+| Generative SLM, GPU | — | — | ✅ Qwen2.5-1.5B (one GPU program for the whole forward pass); Llama-3.2-1B since #1431 | ❌ blocked ([#185](https://github.com/SLM-OS/SLM-Operating-System/issues/185)) |
 | Camera | — | — | ✅ IMX219 | — |
 | Learned-policy framework (trained models only with `AI_WEIGHTS=real EVICTION_MODELS=ON`) | ✅ (`AI_SCHED=ON`) | ✅ framework on by default | ✅ framework on by default; MLPs can run on the GPU | ✅ (`AI_SCHED=ON`) |
 | Hailo-8L NPU (Pi 5 AI HAT+) | — | ❌ inference never completes; path frozen ([ADR 0017](adr/0017-hailo-path.md)) | — | — |
@@ -488,7 +488,7 @@ board were not part of D1.
 - **Qwen2.5-1.5B on the Pi 5** (does not load) and **Pi 5 Ethernet throughput**
   (#1425).
 - **GPU figures for SmolLM2** (no GPU program) and **Llama-3.2-1B** (wrong
-  output, #1431).
+  output during D1, fixed afterwards in #1431; not re-measured with the D1 method).
 - **CPU prefill against llama.cpp** (llama.cpp's runs offloaded it).
 - **Cross-CPU wake latency** (#1396) and Linux counterparts for `bench irq`.
 - **Per-policy eviction latency, GPU eviction latency and XGBoost

@@ -51,6 +51,19 @@
 //! Seed. `PROGRAM_FIXTURE_SEED` is 0x133a. Of the 16 seeds from 0x1336
 //! (`fixture_seed_survey`, ignored test), it has the widest CPU top-2 gap
 //! (min 1.287) and 7 distinct tokens in its 8 picks.
+//!
+//! Two fixtures ([`Fixture`]). [`Fixture::Qwen2`] is the qwen2-shaped one
+//! above. [`Fixture::Llama`] (#1431) is `build_llama_program_test_fixture`:
+//! architecture `llama` (interleaved RoPE pairs), head dim 64, GQA ratio 4,
+//! no Q/K/V biases, tied Q6_K head and Llama 3's `rope_freqs`. Same arms,
+//! tolerances, gap floor and comparator; its own pinned CPU tokens
+//! ([`LLAMA_FIXTURE_CPU_TOKENS`]). Before the #1431 fix the GPU program
+//! rotated every head half-split whatever the architecture; on this fixture
+//! that moves the first-step logits far outside the tolerance
+//! (`llama_fixture_catches_half_split_rope`). `LLAMA_PROGRAM_FIXTURE_SEED`
+//! (0x143c) was picked by `llama_fixture_seed_survey` the same way: of the
+//! 16 seeds from 0x1431, the widest CPU top-2 gap with picks that are not
+//! one repeated token (min gap 3.689, 3 distinct tokens in 8 picks).
 
 use alloc::format;
 use alloc::string::String;
@@ -79,6 +92,44 @@ pub const FIXTURE_MIN_GAP: f32 = 2.0 * FIXTURE_LOGIT_TOLERANCE;
 /// (`make runtime-test`, x86-64 host, scalar kernels), which prints them;
 /// the kernel suite checks the ARM64 NEON CPU path against the same values.
 pub const FIXTURE_CPU_TOKENS: [u32; FIXTURE_STEPS] = [80, 80, 214, 67, 37, 0, 86, 224];
+/// The same for [`Fixture::Llama`] (`LLAMA_PROGRAM_FIXTURE_SEED`), generated
+/// by `llama_fixture_cpu_reference_is_pinned`.
+pub const LLAMA_FIXTURE_CPU_TOKENS: [u32; FIXTURE_STEPS] = [33, 33, 33, 250, 250, 250, 250, 109];
+
+/// Which program fixture `model` is: chooses the pinned CPU tokens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fixture {
+    /// `build_program_test_fixture` (#1336).
+    Qwen2,
+    /// `build_llama_program_test_fixture` (#1431).
+    Llama,
+}
+
+impl Fixture {
+    /// `SLM_FIXTURE_QWEN2` (0) or `SLM_FIXTURE_LLAMA` (1) from C.
+    pub fn from_u32(v: u32) -> Option<Self> {
+        match v {
+            0 => Some(Fixture::Qwen2),
+            1 => Some(Fixture::Llama),
+            _ => None,
+        }
+    }
+
+    /// The CPU path's pinned picks on this fixture.
+    pub fn cpu_tokens(self) -> &'static [u32; FIXTURE_STEPS] {
+        match self {
+            Fixture::Qwen2 => &FIXTURE_CPU_TOKENS,
+            Fixture::Llama => &LLAMA_FIXTURE_CPU_TOKENS,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Fixture::Qwen2 => "qwen2",
+            Fixture::Llama => "llama",
+        }
+    }
+}
 /// Context for every arm: prompt plus steps, with room to spare.
 const FIXTURE_CTX: usize = 32;
 
@@ -204,11 +255,12 @@ fn list<T: core::fmt::Display>(v: &[T]) -> String {
     v.join(" ")
 }
 
-/// Run the four arms on `model` (the program fixture). `Err` only when the
-/// CPU or per-op arm could not run at all. A GPU program that could not be
-/// built or run is reported in `program_rc`; a naive reference that could
-/// not run, as `FIXTURE_FAIL_NAIVE_RUN`.
-pub fn fixture_check_run(model: u32, rep: &mut FixtureCheckReport) -> Result<(), &'static str> {
+/// Run the four arms on `model`, the program fixture `fixture`. `Err` only
+/// when the CPU or per-op arm could not run at all. A GPU program that
+/// could not be built or run is reported in `program_rc`; a naive reference
+/// that could not run, as `FIXTURE_FAIL_NAIVE_RUN`.
+pub fn fixture_check_run(model: u32, fixture: Fixture, rep: &mut FixtureCheckReport) -> Result<(), &'static str> {
+    let expected = fixture.cpu_tokens();
     *rep = FixtureCheckReport {
         tolerance_milli: scaled(FIXTURE_LOGIT_TOLERANCE, 1000.0),
         min_gap_milli: scaled(FIXTURE_MIN_GAP, 1000.0),
@@ -229,7 +281,7 @@ pub fn fixture_check_run(model: u32, rep: &mut FixtureCheckReport) -> Result<(),
         min_gap = min_gap.min(gaps[i]);
     }
     rep.cpu_min_gap_milli = scaled(min_gap, 1000.0);
-    if rep.cpu != FIXTURE_CPU_TOKENS {
+    if rep.cpu != *expected {
         rep.failures |= FIXTURE_FAIL_CPU_REFERENCE;
     }
     if fixture_degenerate(&gaps) {
@@ -303,11 +355,11 @@ pub fn fixture_check_run(model: u32, rep: &mut FixtureCheckReport) -> Result<(),
         ""
     };
     let line = format!(
-        "{degenerate}[fixture-check] cpu [{}] gaps [{}] milli (floor {}); reference [{}]\n\
+        "{degenerate}[fixture-check] {} cpu [{}] gaps [{}] milli (floor {}); reference [{}]\n\
          [fixture-check] naive [{}] vs cpu {} micro (bound {} milli)\n\
          [fixture-check] program rc {} [{}] vs naive {} micro at {} (tol {} milli)\n\
          [fixture-check] per-op [{}] max|dlogit| {} micro at {}; failures 0x{:x}\n\0",
-        list(&rep.cpu), list(&rep.cpu_gap_milli), rep.min_gap_milli, list(&FIXTURE_CPU_TOKENS),
+        fixture.name(), list(&rep.cpu), list(&rep.cpu_gap_milli), rep.min_gap_milli, list(expected),
         list(&rep.naive), rep.naive_cpu_max_abs_micro, rep.naive_cpu_bound_milli,
         rep.program_rc, list(&rep.program), rep.program_max_abs_micro, rep.program_max_abs_at, rep.tolerance_milli,
         list(&rep.perop), rep.perop_max_abs_micro, rep.perop_max_abs_at, rep.failures,
@@ -397,7 +449,7 @@ mod tests {
         soft::reset_knobs();
         let model = load(&fixture_bytes());
         let mut r = FixtureCheckReport::default();
-        fixture_check_run(model, &mut r).unwrap();
+        fixture_check_run(model, Fixture::Qwen2, &mut r).unwrap();
         std::println!(
             "soft program vs naive {} micro at {}, naive vs cpu {} micro, per-op {} micro, cpu gaps {:?} milli",
             r.program_max_abs_micro, r.program_max_abs_at, r.naive_cpu_max_abs_micro, r.perop_max_abs_micro, r.cpu_gap_milli
@@ -434,7 +486,7 @@ mod tests {
         }
         let model = load(&buf);
         let mut r = FixtureCheckReport::default();
-        fixture_check_run(model, &mut r).unwrap();
+        fixture_check_run(model, Fixture::Qwen2, &mut r).unwrap();
         assert_ne!(r.failures & FIXTURE_FAIL_CPU_REFERENCE, 0);
         reset_for_tests();
     }
@@ -452,7 +504,7 @@ mod tests {
         }
         let model = load(&buf);
         let mut r = FixtureCheckReport::default();
-        fixture_check_run(model, &mut r).unwrap();
+        fixture_check_run(model, Fixture::Qwen2, &mut r).unwrap();
         assert_ne!(r.failures & FIXTURE_FAIL_DEGENERATE, 0, "failures 0x{:x}", r.failures);
         assert_eq!(r.cpu_min_gap_milli, 0);
         reset_for_tests();
@@ -520,10 +572,146 @@ mod tests {
             let n = registry::build_program_test_fixture_seeded(seed, &mut buf).unwrap();
             let model = load_slm(b"prog", &buf[..n]).unwrap() as u32;
             let mut r = FixtureCheckReport::default();
-            fixture_check_run(model, &mut r).unwrap();
+            fixture_check_run(model, Fixture::Qwen2, &mut r).unwrap();
             std::println!("seed {seed:#x}: cpu {:?} min gap {} milli", r.cpu, r.cpu_min_gap_milli);
         }
         reset_for_tests();
+    }
+
+    fn llama_bytes() -> Vec<u8> {
+        let mut buf = alloc::vec![0u8; registry::PROGRAM_FIXTURE_MAX_BYTES];
+        let n = registry::build_llama_program_test_fixture(&mut buf).unwrap();
+        buf.truncate(n);
+        buf
+    }
+
+    /// The Llama fixture is what #1431 needs: `llama` arch, head dim 64,
+    /// GQA ratio 4, no biases, tied Q6_K head, rope_freqs; and the GPU
+    /// program builds from it (on the soft backend here).
+    #[test]
+    fn llama_fixture_has_the_llama_properties() {
+        soft::reset_knobs();
+        let bytes = llama_bytes();
+        assert!(bytes.len() <= registry::PROGRAM_FIXTURE_MAX_BYTES);
+        let g = crate::slm::gguf::Gguf::parse(&bytes).unwrap();
+        let a = g.validate_for_inference().unwrap();
+        assert_eq!(a.architecture, crate::slm::gguf::ArchKind::Llama);
+        assert_eq!((a.head_dim, a.head_count, a.head_count_kv), (64, 4, 1));
+        assert!(g.tensor("blk.0.attn_q.bias").is_none());
+        assert!(g.tensor("output.weight").is_none());
+        assert_eq!(g.tensor("token_embd.weight").unwrap().ggml_type, crate::slm::gguf::GgmlType::Q6_K);
+        let f = g.tensor(registry::ROPE_FREQS_TENSOR).unwrap();
+        assert_eq!(f.dims, alloc::vec![32u64]);
+        let model = load(&bytes);
+        let factors = registry::with_loaded_slm(model as usize, |slm| slm.rope_freq_factors()).unwrap().unwrap().unwrap();
+        assert_eq!(factors.len(), 32);
+        assert!(factors.iter().all(|&x| (0.1..1.0).contains(&x)));
+        reset_for_tests();
+    }
+
+    /// Provenance of [`LLAMA_FIXTURE_CPU_TOKENS`], as
+    /// `fixture_cpu_reference_is_pinned` for the qwen2 fixture.
+    #[test]
+    fn llama_fixture_cpu_reference_is_pinned() {
+        soft::reset_knobs();
+        let model = load(&llama_bytes());
+        let mut picks = [0u32; FIXTURE_STEPS];
+        let mut gaps = [0.0f32; FIXTURE_STEPS];
+        let mut first = Vec::new();
+        greedy_session(model, FIXTURE_CTX, OpenPath::Cpu, &FIXTURE_PROMPT, &mut picks, &mut gaps, Some(&mut first)).unwrap();
+        let max_logit = first.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        std::println!("llama fixture CPU picks {picks:?} gaps {gaps:?} max|logit| {max_logit}");
+        assert_eq!(picks, LLAMA_FIXTURE_CPU_TOKENS, "regenerate LLAMA_FIXTURE_CPU_TOKENS");
+        assert!(!fixture_degenerate(&gaps), "gaps {gaps:?}");
+        assert!(picks.iter().any(|&p| p != picks[0]), "a degenerate fixture repeats one token");
+        reset_for_tests();
+    }
+
+    /// The whole check on the Llama fixture, on the soft program.
+    #[test]
+    fn llama_fixture_check_passes_on_the_soft_program() {
+        soft::reset_knobs();
+        let model = load(&llama_bytes());
+        let mut r = FixtureCheckReport::default();
+        fixture_check_run(model, Fixture::Llama, &mut r).unwrap();
+        std::println!(
+            "llama: soft program vs naive {} micro at {}, naive vs cpu {} micro, per-op {} micro, cpu gaps {:?} milli",
+            r.program_max_abs_micro, r.program_max_abs_at, r.naive_cpu_max_abs_micro, r.perop_max_abs_micro, r.cpu_gap_milli
+        );
+        assert_eq!(r.program_rc, FIXTURE_PROG_RAN);
+        assert_eq!(r.failures, 0, "failures 0x{:x}", r.failures);
+        assert_eq!(r.naive, LLAMA_FIXTURE_CPU_TOKENS);
+        assert_eq!(r.program, LLAMA_FIXTURE_CPU_TOKENS);
+        reset_for_tests();
+    }
+
+    /// The fixture catches #1431: a GPU program that rotates the Llama
+    /// fixture's heads half-split (what the program did before the fix, for
+    /// every architecture) fails the check. Here the plan's RoPE flag is
+    /// cleared on the soft backend, which then runs `slm_rope`'s pairing.
+    #[test]
+    fn llama_fixture_catches_half_split_rope() {
+        soft::reset_knobs();
+        soft::knobs().force_rope_half_split = true;
+        let model = load(&llama_bytes());
+        let mut r = FixtureCheckReport::default();
+        fixture_check_run(model, Fixture::Llama, &mut r).unwrap();
+        soft::reset_knobs();
+        std::println!("llama, half-split RoPE: program vs naive {} micro, failures 0x{:x}", r.program_max_abs_micro, r.failures);
+        assert_eq!(r.program_rc, FIXTURE_PROG_RAN);
+        assert_ne!(r.failures & FIXTURE_FAIL_PROG_LOGITS, 0, "failures 0x{:x}", r.failures);
+        // The CPU and naive arms are unaffected.
+        assert_eq!(r.failures & (FIXTURE_FAIL_CPU_REFERENCE | FIXTURE_FAIL_NAIVE_VS_CPU | FIXTURE_FAIL_DEGENERATE), 0);
+        reset_for_tests();
+    }
+
+    /// The fixture catches a path that ignores `rope_freqs`: the naive
+    /// reference run over the fixture with the tensor renamed (so it is not
+    /// found) differs from the real one by far more than the tolerance.
+    #[test]
+    fn llama_fixture_catches_ignored_rope_freqs() {
+        let bytes = llama_bytes();
+        let (_, _, with) = naive_of(&bytes);
+        let mut renamed = bytes.clone();
+        let at = renamed.windows(17).position(|w| w == b"rope_freqs.weight").unwrap();
+        renamed[at] = b'x';
+        let (_, _, without) = naive_of(&renamed);
+        let (d, _) = max_abs_diff(&with, &without);
+        std::println!("llama fixture: naive with vs without rope_freqs max-abs {d}");
+        assert!(d > 10.0 * FIXTURE_LOGIT_TOLERANCE, "{d}");
+    }
+
+    /// The seed survey for `LLAMA_PROGRAM_FIXTURE_SEED`. Run by hand:
+    /// `cargo test ... llama_fixture_seed_survey -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn llama_fixture_seed_survey() {
+        for seed in 0x1431u64..0x1431 + 16 {
+            soft::reset_knobs();
+            ensure_mm_initialized_for_tests();
+            reset_for_tests();
+            let mut buf = alloc::vec![0u8; registry::PROGRAM_FIXTURE_MAX_BYTES];
+            let n = registry::build_llama_program_test_fixture_seeded(seed, &mut buf).unwrap();
+            let model = load_slm(b"prog", &buf[..n]).unwrap() as u32;
+            let mut r = FixtureCheckReport::default();
+            fixture_check_run(model, Fixture::Llama, &mut r).unwrap();
+            let distinct = {
+                let mut v = r.cpu.to_vec();
+                v.sort_unstable();
+                v.dedup();
+                v.len()
+            };
+            std::println!("seed {seed:#x}: cpu {:?} min gap {} milli, {distinct} distinct", r.cpu, r.cpu_min_gap_milli);
+        }
+        reset_for_tests();
+    }
+
+    #[test]
+    fn fixture_selector_from_c() {
+        assert_eq!(Fixture::from_u32(0), Some(Fixture::Qwen2));
+        assert_eq!(Fixture::from_u32(1), Some(Fixture::Llama));
+        assert_eq!(Fixture::from_u32(2), None);
+        assert_ne!(Fixture::Qwen2.cpu_tokens(), Fixture::Llama.cpu_tokens());
     }
 
     #[test]
@@ -541,19 +729,21 @@ mod tests {
     }
 }
 
-/// Run the fixture check from C. 0 when it ran (the verdict is in `out`),
-/// -1 on a bad argument, -2 when the CPU or per-op arm could not run.
+/// Run the fixture check from C on `model`, the program fixture `fixture`
+/// ([`Fixture::from_u32`]). 0 when it ran (the verdict is in `out`), -1 on
+/// a bad argument, -2 when the CPU or per-op arm could not run.
 ///
 /// # Safety
 /// `out` must point to a writable [`FixtureCheckReport`].
 #[no_mangle]
-pub unsafe extern "C" fn rust_slm_fixture_check(model: u32, out: *mut FixtureCheckReport) -> i32 {
+pub unsafe extern "C" fn rust_slm_fixture_check(model: u32, fixture: u32, out: *mut FixtureCheckReport) -> i32 {
+    let Some(fixture) = Fixture::from_u32(fixture) else { return -1 };
     if out.is_null() {
         return -1;
     }
     // SAFETY: the caller's contract.
     let rep = unsafe { &mut *out };
-    match fixture_check_run(model, rep) {
+    match fixture_check_run(model, fixture, rep) {
         Ok(()) => 0,
         Err(why) => {
             crate::kernel_ffi::print(format!("[fixture-check] {why}\n\0").as_bytes());

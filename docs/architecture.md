@@ -25,8 +25,8 @@ that SLM-OS brings up itself.
 Qwen2.5-1.5B Q4_K_M at 53.92 tok/s, 16-19 % faster than llama.cpp CUDA and
 Ollama under JetPack 6.2.1 on the same board at identical clocks; its time to
 first token is 1.45 times llama.cpp's at a 64-token prompt and about 2.1 times
-at 512 and 2048 tokens. Only Qwen2.5-1.5B has a working GPU program
-(Llama-3.2-1B's GPU output is wrong, #1431), and the CPU forward pass is
+at 512 and 2048 tokens. Qwen2.5-1.5B and Llama-3.2-1B have working GPU programs (Llama's
+RoPE pairing was fixed in #1431), and the CPU forward pass is
 single-threaded and far slower than llama.cpp's (#1170). SLM-OS reaches its
 shell 39.1 s after power-on on the Jetson (JetPack: 52.6 s to `login:`, from
 an SD card) and 13.65 s on the Pi 5. Board power under SLM-OS is not measured.
@@ -390,8 +390,8 @@ ownership and opaque handles are in `docs/ffi.md`; crate conventions in
   in-place channel recovery after a step timeout (ADR 0006). A session opens
   on the per-op path (`ForwardPath::PerOp`, with RMSNorm and GQA on the GPU
   through the operator library) until `slm launch` moves it to the program or
-  the CPU (ADR 0003, note of 2026-12-04). Only Qwen2.5-1.5B has a working
-  program today: Llama-3.2-1B's output is wrong (#1431), and a model whose
+  the CPU (ADR 0003, note of 2026-12-04). Qwen2.5-1.5B and Llama-3.2-1B
+  have working programs (Llama since #1431), and a model whose
   hidden size is not a multiple of 256 (SmolLM2-135M) gets no program and
   runs on the CPU. The CPU forward pass is single-threaded (#1170). Measured
   figures: `docs/results.md`. Detail: `docs/design/slm-gpu-program.md`,

@@ -96,8 +96,8 @@ fn milli(x: f32) -> i32 {
     if x.is_finite() { (x * 1000.0) as i32 } else { i32::MAX }
 }
 
-fn run_cpu(model: u32, ids: &[u32], picks: &mut [u32], margins: &mut [f32]) -> Result<(), &'static str> {
-    greedy_session(model, OUTCHECK_CTX, OpenPath::Cpu, ids, picks, margins, None)
+fn run_cpu(model: u32, ids: &[u32], picks: &mut [u32], margins: &mut [f32], first: &mut Vec<f32>) -> Result<(), &'static str> {
+    greedy_session(model, OUTCHECK_CTX, OpenPath::Cpu, ids, picks, margins, Some(first))
 }
 
 /// Greedy decode on a session of `model` opened on `how`: feed `ids`, then
@@ -115,7 +115,7 @@ pub(crate) fn greedy_session(
 ) -> Result<(), &'static str> {
     let mut s = Session::open_with(model, ctx, Sampler::Greedy, 0, how).ok_or("session open")?;
     let vocab = s.vocab_size as usize;
-    let mut scratch = ForwardScratch::new(&s.arch, s.max_ctx, vocab);
+    let mut scratch = ForwardScratch::new(&s.arch, s.max_ctx, vocab, s.rope_factors.as_deref());
     let step = |s: &mut Session, t: u32, scratch: &mut ForwardScratch| -> Result<(), &'static str> {
         registry::with_loaded_slm(model as usize, |slm| forward_one(s, slm, t, scratch))
             .flatten()
@@ -141,8 +141,8 @@ pub(crate) fn greedy_session(
     Ok(())
 }
 
-fn run_gpu(model: u32, ids: &[u32], picks: &mut [u32]) -> Result<u64, &'static str> {
-    greedy_program(model, OUTCHECK_CTX, ids, picks, None).map_err(|e| match e {
+fn run_gpu(model: u32, ids: &[u32], picks: &mut [u32], first: &mut Vec<f32>) -> Result<u64, &'static str> {
+    greedy_program(model, OUTCHECK_CTX, ids, picks, Some(first)).map_err(|e| match e {
         ProgramError::NoBackend => "no SLM-OS-built GPU channel (needs a UEFI-direct boot)",
         ProgramError::Failed(w) => w,
     })
@@ -166,16 +166,14 @@ pub(crate) fn greedy_program(
     picks: &mut [u32],
     mut first: Option<&mut Vec<f32>>,
 ) -> Result<u64, ProgramError> {
-    use crate::inference::ops_transformer::{RopePairing, RopeTable};
     use crate::slm::gpu_program::{BuildError, GpuProgram};
     use ProgramError::Failed;
 
     let info = registry::get_info(model as usize).ok_or(Failed("model not loaded"))?;
-    let (head_dim, base, arch) = registry::with_loaded_slm(model as usize, |slm| {
-        (slm.arch().head_dim, slm.arch().rope_freq_base, slm.arch().architecture)
-    })
-    .ok_or(Failed("model not loaded"))?;
-    let rope = RopeTable::new(head_dim as usize, ctx, base, RopePairing::for_arch(arch));
+    // The model's table: pairing, base and Llama 3 frequency factors (#1431).
+    let rope = registry::with_loaded_slm(model as usize, |slm| slm.rope_table(ctx))
+        .ok_or(Failed("model not loaded"))?
+        .map_err(Failed)?;
     // Read and pin under the registry lock, build without it, as
     // `Session::choose_path` does for `slm launch --gpu on`.
     let prep = registry::with_loaded_slm(model as usize, |slm| GpuProgram::prepare(slm, info.vocab_size))
@@ -237,8 +235,9 @@ pub fn output_check_run(model: u32, rep: &mut OutputCheckReport) -> Result<(), &
     }
     rep.prompt_tokens = ids.len() as u32;
     let mut margins = [0.0f32; OUTCHECK_STEPS];
-    rep.gpu_us_per_token = run_gpu(model, &ids, &mut rep.gpu)?;
-    run_cpu(model, &ids, &mut rep.cpu, &mut margins)?;
+    let (mut gpu_first, mut cpu_first) = (Vec::new(), Vec::new());
+    rep.gpu_us_per_token = run_gpu(model, &ids, &mut rep.gpu, &mut gpu_first)?;
+    run_cpu(model, &ids, &mut rep.cpu, &mut margins, &mut cpu_first)?;
     for i in 0..OUTCHECK_STEPS {
         rep.cpu_margin_milli[i] = milli(margins[i]);
     }
@@ -251,6 +250,19 @@ pub fn output_check_run(model: u32, rep: &mut OutputCheckReport) -> Result<(), &
     print_tokens(model, "CPU path   ", &rep.cpu);
     let ms: Vec<alloc::string::String> = rep.cpu_margin_milli.iter().map(|m| format!("{m}")).collect();
     let line = format!("[slm] outcheck CPU top-2 margins (milli): {}\n\0", ms.join(" "));
+    crate::kernel_ffi::print(line.as_bytes());
+    // The first pick's logits, GPU program against the CPU path (#1431):
+    // printed only, the verdict stays on the picks.
+    let line = match crate::slm::act_diff::diff(&gpu_first, &cpu_first) {
+        Some(d) => {
+            let (_, at) = crate::slm::fixture_check::max_abs_diff(&gpu_first, &cpu_first);
+            format!(
+                "[slm] outcheck first-step logits GPU vs CPU: max|d|={:.4} at {} rms(d)={:.4} rms(cpu)={:.4} cos={:.6} (n={})\n\0",
+                d.max_abs, at, d.rms_diff, d.rms_ref, d.cosine, d.n
+            )
+        }
+        None => format!("[slm] outcheck first-step logits: lengths GPU {} CPU {}\n\0", gpu_first.len(), cpu_first.len()),
+    };
     crate::kernel_ffi::print(line.as_bytes());
     Ok(())
 }
@@ -281,6 +293,29 @@ pub unsafe extern "C" fn rust_slm_output_check(model: u32, out: *mut OutputCheck
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `slm outcheck` on the Llama-shaped fixture (#1431), soft program: the
+    /// program and the CPU path agree on all 16 picks. With the RoPE forced
+    /// half-split (the program before the fix) they do not.
+    #[test]
+    fn outcheck_llama_fixture_passes_and_catches_half_split() {
+        use crate::slm::gpu_program::soft;
+        use crate::slm::registry::{self, ensure_mm_initialized_for_tests, load_slm, reset_for_tests};
+        let mut buf = alloc::vec![0u8; registry::PROGRAM_FIXTURE_MAX_BYTES];
+        let n = registry::build_llama_program_test_fixture(&mut buf).unwrap();
+        for (half_split, want) in [(false, OUTCHECK_PASS_IDENTICAL), (true, OUTCHECK_FAIL)] {
+            soft::reset_knobs();
+            soft::knobs().force_rope_half_split = half_split;
+            ensure_mm_initialized_for_tests();
+            reset_for_tests();
+            let model = load_slm(b"prog", &buf[..n]).unwrap() as u32;
+            let mut r = OutputCheckReport::default();
+            output_check_run(model, &mut r).unwrap();
+            assert_eq!(r.verdict, want, "half_split {half_split}: gpu {:?} cpu {:?}", r.gpu, r.cpu);
+        }
+        soft::reset_knobs();
+        reset_for_tests();
+    }
 
     #[test]
     fn top2_picks_largest_and_margin() {

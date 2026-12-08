@@ -32,7 +32,7 @@
  * scripts/cuda/slm/: every array is row-major, batch first. */
 enum slm_prog_kernel {
     SLM_PROG_K_RMSNORM = 0,  /* ptr x, gamma (F32), out; dim n; scal[0] eps bits */
-    SLM_PROG_K_ROPE,         /* ptr x, out, table, pos; dim heads, head_dim */
+    SLM_PROG_K_ROPE,         /* ptr x, out, table, pos; dim heads, head_dim; scal[0] pairing */
     SLM_PROG_K_SWIGLU,       /* ptr gate, up, out; dim n per row */
     SLM_PROG_K_GQA,          /* ptr q, k, v, pos, out; dim nq, nkv, hd */
     SLM_PROG_K_MM_Q4K,       /* ptr x (16 B aligned), W, out, bias; dim K, N; scal[0] flags */
@@ -49,6 +49,11 @@ enum slm_prog_kernel {
 #define SLM_PROG_MM_SIMT 1u
 /* Added to scal[0] for the split b64 launch (slm_common.cuh SLM_MM_SPLIT_XT). */
 #define SLM_PROG_MM_SPLIT_XT 4u
+
+/* scal[0] of RoPE (#1431): interleaved pairs (2i, 2i+1), GGML_ROPE_TYPE_NORM,
+ * the llama architecture (kernel slm_rope_norm). Clear: half-split pairs
+ * (i, i + hd/2), GGML_ROPE_TYPE_NEOX, qwen2 (slm_rope). Other bits: no kernel. */
+#define SLM_PROG_ROPE_NORM 1u
 
 /* One operation, as Rust sends it. Keep in step with gpu_program.rs::ProgOp. */
 struct slm_prog_op {

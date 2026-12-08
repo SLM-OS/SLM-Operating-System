@@ -1905,6 +1905,13 @@ extern int rust_slm_test_build_cli_fixture(uint8_t *out_buf,
 extern int rust_slm_test_load_program_fixture(const uint8_t *name,
                                               size_t *out_size);
 
+/* Test-only: the Llama-shaped program fixture (#1431: arch llama, four
+ * heads of 64 on one KV head, no Q/K/V biases, tied Q6_K head, rope_freqs,
+ * seeded weights), loaded as rust_slm_test_load_program_fixture loads its
+ * own. */
+extern int rust_slm_test_load_llama_program_fixture(const uint8_t *name,
+                                                    size_t *out_size);
+
 /* Test-only: script the logits so greedy sampling produces `ids` in order
  * (looping != 0 repeats them until something stops the prompt, without
  * advancing the KV cache). n == 0 disarms. */
@@ -2155,9 +2162,15 @@ typedef struct {
 _Static_assert(sizeof(SlmFixtureCheckReport) == 220u,
                "SlmFixtureCheckReport must match runtime FixtureCheckReport");
 
-/* 0 when it ran (verdict in *out), -1 bad argument, -2 the CPU or per-op
- * arm could not run. */
-extern int32_t rust_slm_fixture_check(uint32_t model, SlmFixtureCheckReport *out);
+/* Which program fixture the model is (it picks the pinned CPU tokens):
+ * rust_slm_test_load_program_fixture's qwen2 one, or
+ * rust_slm_test_load_llama_program_fixture's Llama-shaped one (#1431). */
+#define SLM_FIXTURE_QWEN2 0u
+#define SLM_FIXTURE_LLAMA 1u
+
+/* 0 when it ran (verdict in *out), -1 bad argument (or fixture), -2 the CPU
+ * or per-op arm could not run. */
+extern int32_t rust_slm_fixture_check(uint32_t model, uint32_t fixture, SlmFixtureCheckReport *out);
 
 /* Returned by rust_slm_session_configure for --gpu on without a program. */
 #define SLM_ERR_GPU_PROGRAM  (-16)
@@ -2299,6 +2312,11 @@ extern void rust_slm_gpu_set_inject(uint32_t kind);
 /* Per-step times and per-kernel GPU time to the console. 0, -1 if the
  * session isn't on a GPU program, or SLM_ERR_BUSY while a prompt runs on it. */
 extern int32_t rust_slm_session_gpu_profile(uint32_t session_id);
+
+/* Layer `layer` op by op, GPU program against the CPU path, at the last
+ * outcheck prompt position (#1431). First diverging point (0 embedding,
+ * 1 + k point k of the layer), -1 if none, -2 if it could not run. */
+extern int32_t rust_slm_gpu_actdiff(uint32_t model, uint32_t layer);
 
 /* Every kernel on `model`'s shapes against its CPU reference. Failed checks, or -1. */
 extern int32_t rust_slm_gpu_opcheck(uint32_t model, uint32_t simt);

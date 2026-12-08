@@ -529,7 +529,7 @@ fn check_steps(
     let mut session = Session::open_with(model, 64, Sampler::Greedy, 0, OpenPath::PerOp)
         .ok_or_else(|| malformed("session open"))?;
     let mut scratch =
-        ForwardScratch::new(&session.arch, session.max_ctx, session.vocab_size as usize);
+        ForwardScratch::new(&session.arch, session.max_ctx, session.vocab_size as usize, session.rope_factors.as_deref());
     let steps = logits.len() / n_vocab;
     let mut token = ids[0];
     let mut generated = 0usize;
@@ -904,14 +904,10 @@ fn real_run_case(
     max_err: &mut f32,
     rep: &mut RealGoldenReport,
 ) -> Result<(), &'static str> {
-    use crate::inference::ops_transformer::{RopePairing, RopeTable};
     use crate::slm::gpu_program::{BuildError, GpuProgram, GOLDEN_EXACT_TOLERANCE};
 
-    let (head_dim, base, arch) = registry::with_loaded_slm(model as usize, |slm| {
-        (slm.arch().head_dim, slm.arch().rope_freq_base, slm.arch().architecture)
-    })
-    .ok_or("model not loaded")?;
-    let rope = RopeTable::new(head_dim as usize, REAL_CTX, base, RopePairing::for_arch(arch));
+    let rope = registry::with_loaded_slm(model as usize, |slm| slm.rope_table(REAL_CTX))
+        .ok_or("model not loaded")??;
     let vocab = fx.n_vocab as u32;
     // Read and pin under the registry lock, build without it, as
     // `Session::choose_path` does for `slm launch --gpu on`.
@@ -1374,16 +1370,13 @@ mod tests {
     /// offset and scale. Panics if the exact reference's top token is not
     /// llama.cpp's at some step, since the board could then never pass.
     fn make_real_fixture(model: u32, cases: &[LlamaCase], mutate_layer: u32) -> Vec<u8> {
-        use crate::inference::ops_transformer::{RopePairing, RopeTable};
         use crate::slm::gpu_program::{soft, GpuProgram};
         soft::reset_knobs();
-        let (head_dim, base, arch, len) = registry::with_loaded_slm(model as usize, |slm| {
-            let a = slm.arch();
-            (a.head_dim, a.rope_freq_base, a.architecture, slm.weight_bytes().unwrap().len())
+        let (rope, len) = registry::with_loaded_slm(model as usize, |slm| {
+            (slm.rope_table(REAL_CTX).unwrap(), slm.weight_bytes().unwrap().len())
         })
         .unwrap();
         let vocab = registry::get_info(model as usize).unwrap().vocab_size;
-        let rope = RopeTable::new(head_dim as usize, REAL_CTX, base, RopePairing::for_arch(arch));
         let names: Vec<&str> = cases.iter().map(|c| c.name.as_str()).collect();
         let mut recs: Vec<(String, Vec<u8>)> = vec![
             ("real.cases".into(), names.join(",").into_bytes()),
@@ -1643,7 +1636,7 @@ mod tests {
         seq.extend_from_slice(&tokens);
         let mut session = Session::open_with(model, 64, Sampler::Greedy, 0, OpenPath::PerOp).unwrap();
         let mut scratch =
-            ForwardScratch::new(&session.arch, session.max_ctx, session.vocab_size as usize);
+            ForwardScratch::new(&session.arch, session.max_ctx, session.vocab_size as usize, session.rope_factors.as_deref());
         for step in 0..want.len() / n_vocab {
             registry::with_loaded_slm(model as usize, |slm| {
                 forward_one(&mut session, slm, seq[step], &mut scratch)
@@ -1726,7 +1719,7 @@ mod tests {
 
         let mut session = Session::open_with(model, total + 8, Sampler::Greedy, 0, OpenPath::PerOp).unwrap();
         let mut scratch =
-            ForwardScratch::new(&session.arch, session.max_ctx, session.vocab_size as usize);
+            ForwardScratch::new(&session.arch, session.max_ctx, session.vocab_size as usize, session.rope_factors.as_deref());
         // The pairing before #1156, for the before/after table in the design doc.
         if std::env::var("SLM_NUM_ROPE").as_deref() == Ok("interleaved") {
             scratch.rope = RopeTable::new(
@@ -1849,7 +1842,7 @@ mod tests {
         let model = load_tiny();
         let mut session = Session::open_with(model, 16, Sampler::Greedy, 0, OpenPath::PerOp).unwrap();
         let n_vocab = session.vocab_size as usize;
-        let mut scratch = ForwardScratch::new(&session.arch, session.max_ctx, n_vocab);
+        let mut scratch = ForwardScratch::new(&session.arch, session.max_ctx, n_vocab, session.rope_factors.as_deref());
         let mut probe = registry::with_loaded_slm(model as usize, |slm| {
             Probe::new(slm, Rounding::parse("all"), 16, n_vocab)
         })

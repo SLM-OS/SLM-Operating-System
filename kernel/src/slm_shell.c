@@ -1899,6 +1899,25 @@ static int slm_gpu_opcheck(int argc, char *argv[])
     return rc == 0 ? 0 : -1;
 }
 
+/* slm gpu actdiff <handle> [layer]: the first op of a layer whose GPU
+ * program output differs from the CPU path's (#1431). */
+static int slm_gpu_actdiff(int argc, char *argv[])
+{
+    uint32_t h = 0, layer = 0;
+    if (argc < 4 || shell_parse_uint(argv[3], &h) != 0 ||
+        (argc >= 5 && shell_parse_uint(argv[4], &layer) != 0)) {
+        shell_puts("Usage: slm gpu actdiff <handle> [layer]\r\n");
+        return -1;
+    }
+    int32_t rc = rust_slm_gpu_actdiff(h, layer);
+    if (rc == -2) {
+        shell_puts("slm gpu actdiff: could not run\r\n");
+        return -1;
+    }
+    shell_printf("slm gpu actdiff: %s (point %ld)\r\n", rc < 0 ? "no divergence" : "diverges", (long)rc);
+    return 0;
+}
+
 /* slm gpu ops [reset]: which backend each per-op hybrid wrapper ran
  * (#1349). Counters only: the wrappers never print, so nothing reaches the
  * UART from the dispatch path; this verb reads them afterwards. */
@@ -1939,6 +1958,7 @@ static int slm_gpu(int argc, char *argv[])
     if (argc >= 3 && strcmp(argv[2], "ops") == 0) return slm_gpu_ops(argc, argv);
     if (argc >= 3 && strcmp(argv[2], "opts") == 0) return slm_gpu_opts(argc, argv);
     if (argc >= 3 && strcmp(argv[2], "opcheck") == 0) return slm_gpu_opcheck(argc, argv);
+    if (argc >= 3 && strcmp(argv[2], "actdiff") == 0) return slm_gpu_actdiff(argc, argv);
     if (argc >= 4 && strcmp(argv[2], "profile") == 0) {
         uint32_t sid = 0;
         int32_t rc = shell_parse_uint(argv[3], &sid) == 0 ? rust_slm_session_gpu_profile(sid) : -1;

@@ -95,7 +95,11 @@ int slm_prog_op_sass(const struct slm_prog_op *op)
     bool big = op->dim[1] > 256u;
     switch (op->kernel) {
     case SLM_PROG_K_RMSNORM: return SLM_SASS_RMSNORM_W8;
-    case SLM_PROG_K_ROPE: return SLM_SASS_ROPE;
+    case SLM_PROG_K_ROPE:
+        /* #1431: the pairing is the model's, carried in scal[0]. An unknown
+         * flag is refused, not guessed. */
+        if (op->scal[0] & ~SLM_PROG_ROPE_NORM) return -1;
+        return (op->scal[0] & SLM_PROG_ROPE_NORM) ? SLM_SASS_ROPE_NORM : SLM_SASS_ROPE;
     case SLM_PROG_K_SWIGLU: return SLM_SASS_SWIGLU;
     case SLM_PROG_K_GQA: return gqa_sass(op);
     case SLM_PROG_K_ADD: return SLM_SASS_ADD;

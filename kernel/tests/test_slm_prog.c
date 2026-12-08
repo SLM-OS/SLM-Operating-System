@@ -561,6 +561,37 @@ static void test_encode_kernels(void)
  * rows (decode while rows * group <= 16), with the pair's own grids; other
  * shapes keep slm_gqa_w8, and the encoder refuses an HMMA kernel outside its
  * shape. */
+/*
+ * #1431: RoPE pairing comes from the op. Clear scal[0] keeps qwen2's
+ * half-split slm_rope; SLM_PROG_ROPE_NORM selects llama's interleaved
+ * slm_rope_norm, with the same arguments; an unknown flag has no kernel, so
+ * the program build fails (and --gpu auto runs the CPU path) instead of
+ * running a guessed pairing.
+ */
+static void test_rope_selects_pairing(void)
+{
+    struct slm_prog_op r = {
+        .kernel = SLM_PROG_K_ROPE, .rows = 1, .dim = { 32, 64 },
+        .ptr = { 0x10, 0x10, 0x30, 0x40 },
+    };
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_ROPE, slm_prog_op_sass(&r));
+    r.scal[0] = SLM_PROG_ROPE_NORM;
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_ROPE_NORM, slm_prog_op_sass(&r));
+    TEST_ASSERT_TRUE(SLM_SASS_ROPE_NORM != SLM_SASS_ROPE);
+    uint8_t a[GA10B_PROG_CBUF_ARGS_MAX];
+    struct ga10b_prog_launch l;
+    memset(a, 0, sizeof(a));
+    memset(&l, 0, sizeof(l));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&r, SLM_SASS_ROPE_NORM, 0xA000, &l, a));
+    TEST_ASSERT_EQUAL_UINT32(32, arg32(a, 0x20));
+    TEST_ASSERT_EQUAL_UINT32(64, arg32(a, 0x24));
+    TEST_ASSERT_EQUAL_UINT32(32, l.grid_x);
+    r.scal[0] = 2u;
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_op_sass(&r));
+    r.scal[0] = SLM_PROG_ROPE_NORM | 2u;
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_op_sass(&r));
+}
+
 static void test_gqa_selects_hmma(void)
 {
     struct ga10b_prog_launch l;
@@ -2188,6 +2219,7 @@ int test_suite_slm_prog(void)
     RUN_TEST(test_prog_inject_hang);
     RUN_TEST(test_prog_profile_slots);
     RUN_TEST(test_encode_kernels);
+    RUN_TEST(test_rope_selects_pairing);
     RUN_TEST(test_gqa_selects_hmma);
     RUN_TEST(test_session_maps_and_frees);
     RUN_TEST(test_session_va_reuse_keeps_page_size);

@@ -36,13 +36,17 @@ Other models run on the CPU path; their GPU status
 | Model | CPU path | GPU program |
 |---|---|---|
 | Qwen2.5-1.5B-Instruct Q4_K_M | ✅ | ✅ |
-| Llama-3.2-1B-Instruct Q4_K_M | ✅ correct output (D1) | builds and runs, but its output is wrong from the first token ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431), fix in progress); CPU path only |
+| Llama-3.2-1B-Instruct Q4_K_M | ✅ correct output (D1) | ✅ since [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431) (interleaved RoPE, `rope_freqs`); `slm outcheck` passes |
 | SmolLM2-135M-Instruct Q4_K_M | ✅ | none: hidden size 576 is not a multiple of 256, so the plan builder refuses it and `--gpu auto` runs the CPU |
 
 Llama-3.2-1B differs from Qwen2.5 in head dim (64), head counts (32 query /
 8 KV), tied embeddings (the LM head reuses `token_embd`), Llama 3 RoPE
-frequency scaling and no attention biases; #1431 records them as the likely
-places of the fault.
+frequency scaling and no attention biases. The GPU program's fault was the
+RoPE pairing alone (`llama` pairs `(2i, 2i+1)`, qwen2 `(i, i+hd/2)`), #1431;
+`docs/design/slm-gpu-program.md`, "RoPE pairing and frequency factors". Both
+paths apply `rope_freqs` since then. Both still use RMSNorm epsilon 1e-6
+where Llama GGUFs specify 1e-5
+([#1468](https://github.com/SLM-OS/SLM-Operating-System/issues/1468)).
 
 ---
 
@@ -238,7 +242,7 @@ selection, its checks and its failure handling (step timeout, in-place channel
 recovery, replay) are in [`slm-gpu-program.md`](slm-gpu-program.md); how
 SLM-OS brings the GPU up and submits work is in [`../gpu.md`](../gpu.md).
 **Its output is checked, not assumed:** run `slm outcheck` for a model before
-trusting it. Qwen2.5-1.5B passes; Llama-3.2-1B does not (#1431).
+trusting it. Qwen2.5-1.5B and Llama-3.2-1B pass (Llama since #1431).
 
 **CPU path.** Single-threaded NEON on ARM64
 ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170) for a

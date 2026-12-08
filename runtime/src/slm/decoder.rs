@@ -255,6 +255,7 @@ pub fn run_prompt(
         &session.arch,
         session.max_ctx,
         session.vocab_size as usize,
+        session.rope_factors.as_deref(),
     );
 
     // 2) Prefill. Pre-allocate the logit buffer once at vocab capacity:
@@ -1291,7 +1292,7 @@ mod tests {
         cfg.poll_stop = Some(poll);
 
         let mut s = fresh_session();
-        let mut scratch = ForwardScratch::new(&s.arch, s.max_ctx, s.vocab_size as usize);
+        let mut scratch = ForwardScratch::new(&s.arch, s.max_ctx, s.vocab_size as usize, s.rope_factors.as_deref());
         let mut out: Vec<f32> = Vec::new();
         POLL_AT_CALL.store(4, Ordering::SeqCst);
         let done = fall_back_to_cpu(&mut s, "test", &history, &mut scratch, &mut out, &cfg);

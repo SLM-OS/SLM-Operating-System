@@ -172,6 +172,32 @@ impl LoadedSlm {
         self.tokenizer.as_ref()
     }
 
+    /// Llama 3's RoPE frequency factors ([`ROPE_FREQS_TENSOR`]), `None`
+    /// when the model has none (qwen2, Llama 2 shapes). Checked at load, so
+    /// `Err` means the weight buffer is gone; callers then refuse to run.
+    /// Every RoPE table built for this model passes these (#1431).
+    pub fn rope_freq_factors(&self) -> Result<Option<Vec<f32>>, &'static str> {
+        if self.tensor_info(ROPE_FREQS_TENSOR).is_none() {
+            return Ok(None);
+        }
+        let (t, b) = self.tensor_info_and_bytes(ROPE_FREQS_TENSOR).ok_or("rope_freqs is outside the weights")?;
+        rope_freq_factors_of(t.ggml_type, &t.dims, b, self.info.head_dim).map(Some)
+    }
+
+    /// The RoPE table for this model at `max_pos` positions: its pairing,
+    /// base and frequency factors.
+    pub fn rope_table(&self, max_pos: usize) -> Result<crate::inference::ops_transformer::RopeTable, &'static str> {
+        use crate::inference::ops_transformer::{RopePairing, RopeTable};
+        let f = self.rope_freq_factors()?;
+        Ok(RopeTable::with_factors(
+            self.info.head_dim as usize,
+            max_pos,
+            self.info.rope_freq_base,
+            RopePairing::for_arch(self.info.architecture),
+            f.as_deref(),
+        ))
+    }
+
     /// Look up a tensor descriptor by name. Linear scan over the
     /// snapshot — fine for ~340 tensors per Qwen2.5-1.5B.
     pub fn tensor_info(&self, name: &str) -> Option<&OwnedTensorInfo> {
@@ -443,6 +469,29 @@ fn gpu_still_maps(e: &LoadedSlm) -> bool {
 /// type system enforces the NUL-termination that the `uart_puts`
 /// FFI relies on — no implicit per-call-site invariant for future
 /// callers to break.
+/// Llama 3's RoPE frequency factors (`llama3` rope scaling): one F32 per
+/// rotated pair, which divides that pair's angle (#1431).
+pub const ROPE_FREQS_TENSOR: &str = "rope_freqs.weight";
+
+/// The frequency factors a tensor holds, checked: F32, one dimension of
+/// `head_dim / 2`, every factor finite and positive. `Err` names what is
+/// wrong; a model with such a tensor is refused at load, never run with a
+/// guessed table.
+pub fn rope_freq_factors_of(ggml_type: u32, dims: &[u64], bytes: &[u8], head_dim: u32) -> Result<Vec<f32>, &'static str> {
+    let n = (head_dim / 2) as usize;
+    if ggml_type != GgmlType::F32.0 {
+        return Err("rope_freqs is not F32");
+    }
+    if dims.len() != 1 || dims[0] != n as u64 || bytes.len() != n * 4 {
+        return Err("rope_freqs is not one factor per rotated pair");
+    }
+    let f: Vec<f32> = bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    if f.iter().any(|&x| !x.is_finite() || x <= 0.0) {
+        return Err("rope_freqs has a factor that is not finite and positive");
+    }
+    Ok(f)
+}
+
 struct ParsedGguf {
     info: ArchInfo,
     vocab_size: u32,
@@ -466,6 +515,15 @@ fn parse_gguf_for_registry(
 
     let gguf = Gguf::parse(data).map_err(map_gguf_err)?;
     let info = gguf.validate_for_inference().map_err(map_gguf_err)?;
+    if let Some(t) = gguf.tensor(ROPE_FREQS_TENSOR) {
+        let bytes = gguf.tensor_data(t).unwrap_or(&[]);
+        if let Err(why) = rope_freq_factors_of(t.ggml_type.0, &t.dims, bytes, info.head_dim) {
+            let mut m = alloc::format!("[slm] gguf parse: {why}");
+            m.push('\0');
+            crate::log::log_error(m.as_bytes());
+            return Err(LoadError::CorruptedData);
+        }
+    }
     let vocab_size = vocab_size_of(&gguf).inspect_err(|_| {
         // Emit the tag at runtime so the same helper produces
         // distinguishable log lines for `load` vs `take_pages` paths.
@@ -1234,8 +1292,40 @@ pub fn build_program_test_fixture(out: &mut [u8]) -> Option<usize> {
 /// in `slm::fixture_check`'s tests only.
 pub fn build_program_test_fixture_seeded(seed: u64, out: &mut [u8]) -> Option<usize> {
     let dims = FixtureDims { block_count: 1, embedding: 256, head_count: 2, feed_forward: 256 };
-    build_fixture(PROGRAM_FIXTURE_VOCAB, dims, false, Some(ProgramShape { head_count_kv: 1, seed }), out)
+    build_fixture(PROGRAM_FIXTURE_VOCAB, dims, false, Some(ProgramShape { head_count_kv: 1, seed, llama: false }), out)
 }
+
+/// The Llama-shaped program fixture (#1431): what Llama-3.2-1B has and the
+/// qwen2 fixture does not, at the smallest size a GPU program builds from.
+/// Architecture `llama` (interleaved RoPE pairs), one block, hidden 256,
+/// four query heads of 64 sharing one KV head (head dim 64, GQA ratio 4,
+/// the W8 attention kernel), intermediate 256, vocab 256, no Q/K/V biases,
+/// tied Q6_K embedding (no `output.weight`), `rope.freq_base` 500000 and
+/// Llama 3's `rope_freqs.weight` (one factor per pair). The factors are
+/// seeded in [0.1, 1), not Llama 3's real ones (1 for the fast pairs, up
+/// to 32 for the slow ones): those move nothing measurable at the eleven
+/// positions the check runs; these speed every pair up, so a program or
+/// path that ignores them is caught. `attention.layer_norm_rms_epsilon` is
+/// 1e-6, the value both the CPU path and the program use (their eps is not
+/// read from the file: #1468), so it is not a difference here.
+///
+/// Weights are seeded as in [`build_program_test_fixture`], from
+/// [`LLAMA_PROGRAM_FIXTURE_SEED`]. About 0.27 MB; same bound.
+pub fn build_llama_program_test_fixture(out: &mut [u8]) -> Option<usize> {
+    build_llama_program_test_fixture_seeded(LLAMA_PROGRAM_FIXTURE_SEED, out)
+}
+
+/// [`build_llama_program_test_fixture`] with another seed: for the seed
+/// survey in `slm::fixture_check`'s tests only.
+pub fn build_llama_program_test_fixture_seeded(seed: u64, out: &mut [u8]) -> Option<usize> {
+    let dims = FixtureDims { block_count: 1, embedding: 256, head_count: 4, feed_forward: 256 };
+    build_fixture(PROGRAM_FIXTURE_VOCAB, dims, false, Some(ProgramShape { head_count_kv: 1, seed, llama: true }), out)
+}
+
+/// Seed of [`build_llama_program_test_fixture`]'s weights, chosen by the
+/// same survey as [`PROGRAM_FIXTURE_SEED`] (`slm::fixture_check`, module
+/// docs). Changing it means regenerating `LLAMA_FIXTURE_CPU_TOKENS`.
+pub const LLAMA_PROGRAM_FIXTURE_SEED: u64 = 0x143c;
 
 /// Seed of [`build_program_test_fixture`]'s weights (#1336), chosen by the
 /// survey in `slm::fixture_check` (module docs, "Seed"). Changing it changes
@@ -1255,6 +1345,8 @@ struct ProgramShape {
     head_count_kv: u32,
     /// Seed of the weights ([`PROGRAM_FIXTURE_SEED`]).
     seed: u64,
+    /// Llama-shaped ([`build_llama_program_test_fixture`]), not qwen2.
+    llama: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -1314,19 +1406,39 @@ fn build_fixture(
         }
     }
 
-    let mut kvs: Vec<(&'static str, MetaValue)> = alloc::vec![
-        ("general.alignment", MetaValue::Uint32(DEFAULT_ALIGNMENT as u32)),
-        ("general.architecture", MetaValue::String(String::from("qwen2"))),
-        ("qwen2.block_count", MetaValue::Uint32(dims.block_count)),
-        ("qwen2.embedding_length", MetaValue::Uint32(dims.embedding)),
-        ("qwen2.attention.head_count", MetaValue::Uint32(dims.head_count)),
-        (
-            "qwen2.attention.head_count_kv",
-            MetaValue::Uint32(program.map_or(2, |p| p.head_count_kv)),
-        ),
-        ("qwen2.feed_forward_length", MetaValue::Uint32(dims.feed_forward)),
-        ("qwen2.context_length", MetaValue::Uint32(32_768)),
-        ("qwen2.rope.freq_base", MetaValue::Float32(1_000_000.0)),
+    let llama = program.is_some_and(|p| p.llama);
+    let head_count_kv = program.map_or(2, |p| p.head_count_kv);
+    let mut kvs: Vec<(&'static str, MetaValue)> = if llama {
+        let head_dim = dims.embedding / dims.head_count;
+        alloc::vec![
+            ("general.alignment", MetaValue::Uint32(DEFAULT_ALIGNMENT as u32)),
+            ("general.architecture", MetaValue::String(String::from("llama"))),
+            ("llama.block_count", MetaValue::Uint32(dims.block_count)),
+            ("llama.embedding_length", MetaValue::Uint32(dims.embedding)),
+            ("llama.attention.head_count", MetaValue::Uint32(dims.head_count)),
+            ("llama.attention.head_count_kv", MetaValue::Uint32(head_count_kv)),
+            ("llama.attention.key_length", MetaValue::Uint32(head_dim)),
+            ("llama.attention.value_length", MetaValue::Uint32(head_dim)),
+            ("llama.rope.dimension_count", MetaValue::Uint32(head_dim)),
+            ("llama.feed_forward_length", MetaValue::Uint32(dims.feed_forward)),
+            ("llama.context_length", MetaValue::Uint32(131_072)),
+            ("llama.rope.freq_base", MetaValue::Float32(500_000.0)),
+            ("llama.attention.layer_norm_rms_epsilon", MetaValue::Float32(1.0e-6)),
+        ]
+    } else {
+        alloc::vec![
+            ("general.alignment", MetaValue::Uint32(DEFAULT_ALIGNMENT as u32)),
+            ("general.architecture", MetaValue::String(String::from("qwen2"))),
+            ("qwen2.block_count", MetaValue::Uint32(dims.block_count)),
+            ("qwen2.embedding_length", MetaValue::Uint32(dims.embedding)),
+            ("qwen2.attention.head_count", MetaValue::Uint32(dims.head_count)),
+            ("qwen2.attention.head_count_kv", MetaValue::Uint32(head_count_kv)),
+            ("qwen2.feed_forward_length", MetaValue::Uint32(dims.feed_forward)),
+            ("qwen2.context_length", MetaValue::Uint32(32_768)),
+            ("qwen2.rope.freq_base", MetaValue::Float32(1_000_000.0)),
+        ]
+    };
+    kvs.extend([
         (
             "tokenizer.ggml.tokens",
             MetaValue::Array(MetaArray {
@@ -1343,7 +1455,7 @@ fn build_fixture(
                 values: Vec::new(),
             }),
         ),
-    ];
+    ]);
     if cli {
         kvs.push(("tokenizer.ggml.eos_token_id", MetaValue::Uint32(CLI_FIXTURE_EOS)));
     }
@@ -1544,6 +1656,10 @@ fn program_tensors(
     const LAYER: Fill = Fill::Q4k { d: 1.0 / 2048.0, dmin: 7.5 / 2048.0 };
     const EMBED: Fill = Fill::Q4k { d: 1.0 / 512.0, dmin: 7.5 / 512.0 };
     const DOWN: Fill = Fill::Q6k { d: 1.0 / 16384.0 };
+    // Llama: a Q6_K embedding (sigma ~0.67, as EMBED's ~0.5) and RoPE
+    // frequency factors in [0.1, 1).
+    const EMBED_Q6: Fill = Fill::Q6k { d: 1.0 / 2048.0 };
+    const FREQS: Fill = Fill::F32 { lo: 0.1, hi: 1.0 };
     // Each tensor its own stream: seed and index through SplitMix64's mix.
     let seed_of = |i: usize| SplitMix64(p.seed ^ (i as u64).wrapping_mul(0xD1B5_4A32_D192_ED03)).next();
     let f32s = |n: u64, fill: Fill, i: usize| -> Option<Payload> {
@@ -1560,7 +1676,13 @@ fn program_tensors(
         i
     };
     push(String::from("output_norm.weight"), GgmlType::F32, alloc::vec![hidden], f32s(hidden, NORM, next())?);
-    push(String::from("token_embd.weight"), GgmlType::Q4_K, alloc::vec![hidden, vocab], quant(GgmlType::Q4_K, hidden, vocab, EMBED, next())?);
+    if p.llama {
+        push(String::from("token_embd.weight"), GgmlType::Q6_K, alloc::vec![hidden, vocab], quant(GgmlType::Q6_K, hidden, vocab, EMBED_Q6, next())?);
+        let pairs = head_dim / 2;
+        push(String::from(ROPE_FREQS_TENSOR), GgmlType::F32, alloc::vec![pairs], f32s(pairs, FREQS, next())?);
+    } else {
+        push(String::from("token_embd.weight"), GgmlType::Q4_K, alloc::vec![hidden, vocab], quant(GgmlType::Q4_K, hidden, vocab, EMBED, next())?);
+    }
     for l in 0..dims.block_count {
         let blk = |s: &str| {
             let mut n = String::from("blk.");
@@ -1573,7 +1695,10 @@ fn program_tensors(
         push(blk("ffn_norm.weight"), GgmlType::F32, alloc::vec![hidden], f32s(hidden, NORM, next())?);
         for (w, b, n) in [("attn_q.weight", "attn_q.bias", hidden), ("attn_k.weight", "attn_k.bias", nkv), ("attn_v.weight", "attn_v.bias", nkv)] {
             push(blk(w), GgmlType::Q4_K, alloc::vec![hidden, n], quant(GgmlType::Q4_K, hidden, n, LAYER, next())?);
-            push(blk(b), GgmlType::F32, alloc::vec![n], f32s(n, BIAS, next())?);
+            // Llama has no Q/K/V biases.
+            if !p.llama {
+                push(blk(b), GgmlType::F32, alloc::vec![n], f32s(n, BIAS, next())?);
+            }
         }
         push(blk("attn_output.weight"), GgmlType::Q4_K, alloc::vec![hidden, hidden], quant(GgmlType::Q4_K, hidden, hidden, LAYER, next())?);
         push(blk("ffn_gate.weight"), GgmlType::Q4_K, alloc::vec![hidden, inter], quant(GgmlType::Q4_K, hidden, inter, LAYER, next())?);

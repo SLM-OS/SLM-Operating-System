@@ -1,0 +1,5 @@
+image A f9fb29b2 sha256 808db830111c2fc7, jetson-nano-2 UEFI-direct (replace deploy, BootNext 000E), boot 1, serial console via labctl
+slm load qwen2.5-1.5b-instruct-q4_k_m.gguf; slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on (launches=423 barriers=310)
+p1 run1: [slm] ttft=77 ms  decode=53.660 tok/s  total=4829 ms tokens=256 bytes=1376 stop=max
+p1 run2: [slm] ttft=77 ms  decode=53.669 tok/s  total=4828 ms tokens=256 bytes=1376 stop=max
+p1 run3: [slm] ttft=76 ms  decode=53.668 tok/s  total=4828 ms tokens=256 bytes=1376 stop=max

@@ -46,6 +46,10 @@ SLM_SASS = {
                          ("nhq", 0x188), ("nhkv", 0x18C), ("hd", 0x190), ("B", 0x194)],
     "slm_gqa_hmma_pf": [("q", 0x160), ("k", 0x168), ("v", 0x170), ("pos", 0x178), ("out", 0x180),
                         ("nhq", 0x188), ("nhkv", 0x18C), ("hd", 0x190), ("B", 0x194)],
+    # #1431: interleaved RoPE for the llama architecture, slm_rope's
+    # arguments. Appended so every earlier kernel keeps its op kind.
+    "slm_rope_norm": [("x", 0x160), ("out", 0x168), ("table", 0x170), ("pos", 0x178), ("nh", 0x180),
+                      ("hd", 0x184), ("B", 0x188)],
 }
 
 

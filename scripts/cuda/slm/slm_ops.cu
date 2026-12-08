@@ -185,6 +185,35 @@ __global__ void slm_rope(const half *x, half *out, const float *table,
     }
 }
 
+/* ---- RoPE, interleaved pairing (GGML_ROPE_TYPE_NORM): grid (nh, B, 1) ----
+ * The `llama` architecture: pair i is (2i, 2i+1), whose Q and K weights the
+ * GGUF converter permuted for this pairing (#1431). Same arguments and table
+ * as slm_rope; only the elements each pair rotates differ. */
+
+__global__ void slm_rope_norm(const half *x, half *out, const float *table,
+                              const uint32_t *pos, int nh, int hd, int B)
+{
+    const int head = blockIdx.x;
+    const int bat = blockIdx.y;
+    const int l = threadIdx.x;
+    const int half_hd = hd >> 1;
+    const int chunks = SLM_ROPE_CHUNKS(half_hd);
+    const size_t base = ((size_t)bat * nh + head) * hd;
+    const float *t = table + (size_t)pos[bat] * hd;
+    for (int c = 0; c < chunks; c++) {
+        const int i = (c << 5) + l;
+        if (i >= half_hd) {
+            continue;
+        }
+        const float cs = t[2 * i];
+        const float sn = t[2 * i + 1];
+        const float v0 = __half2float(x[base + 2 * i]);
+        const float v1 = __half2float(x[base + 2 * i + 1]);
+        out[base + 2 * i] = __float2half(v0 * cs - v1 * sn);
+        out[base + 2 * i + 1] = __float2half(v0 * sn + v1 * cs);
+    }
+}
+
 /* ---- KV append: kv[pos[b]][0..width) = src[b][0..width), grid (width/32, B, 1) ---- */
 
 __global__ void slm_kv_append(const half *src, half *kv, const uint32_t *pos,

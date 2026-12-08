@@ -6435,6 +6435,26 @@ pub unsafe extern "C" fn rust_slm_test_load_program_fixture(name: *const u8, out
     rust_slm_load(name, buf.as_ptr(), n)
 }
 
+/// Test-only: [`rust_slm_test_load_program_fixture`] for
+/// [`slm::registry::build_llama_program_test_fixture`], the Llama-shaped
+/// program fixture (#1431).
+///
+/// # Safety
+/// As [`rust_slm_test_load_program_fixture`].
+#[no_mangle]
+#[cfg(feature = "slm")]
+pub unsafe extern "C" fn rust_slm_test_load_llama_program_fixture(name: *const u8, out_size: *mut usize) -> i32 {
+    if name.is_null() || out_size.is_null() {
+        return -1;
+    }
+    let mut buf = alloc::vec![0u8; slm::registry::PROGRAM_FIXTURE_MAX_BYTES];
+    let Some(n) = slm::registry::build_llama_program_test_fixture(&mut buf) else {
+        return -1;
+    };
+    *out_size = n;
+    rust_slm_load(name, buf.as_ptr(), n)
+}
+
 /// Test-only: script the logits so greedy sampling produces `ids` in
 /// order. See [`slm::decoder::test_script_set`]. `n == 0` disarms.
 ///
@@ -6823,6 +6843,24 @@ pub extern "C" fn rust_slm_gpu_opcheck(model: u32, simt: u32) -> i32 {
             let _ = core::fmt::Write::write_fmt(&mut line, format_args!("[slm] opcheck: {why}\n\0"));
             kernel_ffi::print(line.as_bytes());
             -1
+        }
+    }
+}
+
+/// `slm gpu actdiff` (#1431): per-op comparison of one layer between the
+/// GPU program and the CPU path. Returns the first diverging point (0 the
+/// embedding, 1 + k point k of the layer), -1 if none, or -2 with the reason
+/// on the console.
+#[no_mangle]
+#[cfg(feature = "slm")]
+pub extern "C" fn rust_slm_gpu_actdiff(model: u32, layer: u32) -> i32 {
+    match slm::act_diff::act_diff_run(model, layer, 0.99) {
+        Ok(i) => i,
+        Err(why) => {
+            let mut line = alloc::string::String::new();
+            let _ = core::fmt::Write::write_fmt(&mut line, format_args!("[slm] actdiff: {why}\n\0"));
+            kernel_ffi::print(line.as_bytes());
+            -2
         }
     }
 }

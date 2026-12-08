@@ -1,0 +1,46 @@
+#1431 Step 1: localization on jetson-nano-2, UEFI-direct, 2026-12-08 (raw serial capture)
+
+Image: session image 559403e6e80c9a29, built from f9fb29b2 + the `slm gpu actdiff` verb only
+(no fix). `kernel status`: running kernel: SLM-OS 0.4.0 (build 20261208064003, sha f9fb29b2-dirty)
+Model: /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf on the NVMe ESP, sha256 6f85a640... (#1414 pin)
+
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+
+slm gpu actdiff 0 0
+[slm] actdiff model 0 layer 0: 12 prompt tokens, compared at position 11, arch Llama
+[slm-prog] EMC was 3199 MHz; floor request rc=0, now 3199 MHz
+[slm] actdiff op   0 embed     n= 2048 max|d|=0.00000 rms(d)=0.00000 rms(cpu)=0.01705 rel=0.00000 cos=1.000000
+[slm] actdiff op   1 attn_norm n= 2048 max|d|=0.00012 rms(d)=0.00000 rms(cpu)=0.22525 rel=0.00001 cos=1.000000
+[slm] actdiff op   2 q         n= 2048 max|d|=0.02637 rms(d)=0.00534 rms(cpu)=2.09674 rel=0.00255 cos=0.999997
+[slm] actdiff op   3 k         n=  512 max|d|=0.02393 rms(d)=0.00704 rms(cpu)=2.02718 rel=0.00347 cos=0.999995
+[slm] actdiff op   4 v         n=  512 max|d|=0.00006 rms(d)=0.00000 rms(cpu)=0.06004 rel=0.00007 cos=1.000000
+[slm] actdiff op   5 rope_q    GPU vs CPU input rotated half-split (NeoX): rel=0.00255 cos=0.999997
+[slm] actdiff op   5 rope_q    GPU vs CPU input rotated interleaved      : rel=0.76679 cos=0.706304
+[slm] actdiff op   5 rope_q    n= 2048 max|d|=14.55469 rms(d)=1.60776 rms(cpu)=2.09679 rel=0.76677 cos=0.706309  <-- DIVERGES
+[slm] actdiff op   6 rope_k    GPU vs CPU input rotated half-split (NeoX): rel=0.00350 cos=0.999995
+[slm] actdiff op   6 rope_k    GPU vs CPU input rotated interleaved      : rel=0.67435 cos=0.772891
+[slm] actdiff op   6 rope_k    n=  512 max|d|=8.78125 rms(d)=1.36700 rms(cpu)=2.02720 rel=0.67433 cos=0.772901  <-- DIVERGES
+[slm] actdiff op   7 gqa       n= 2048 max|d|=0.43457 rms(d)=0.02845 rms(cpu)=0.03415 rel=0.83293 cos=0.744160  <-- DIVERGES
+[slm] actdiff op   8 o_proj    n= 2048 max|d|=0.15891 rms(d)=0.01426 rms(cpu)=0.02734 rel=0.52132 cos=0.854121  <-- DIVERGES
+[slm] actdiff op   9 add_attn  n= 2048 max|d|=0.15894 rms(d)=0.01426 rms(cpu)=0.02798 rel=0.50952 cos=0.862479  <-- DIVERGES
+[slm] actdiff op  10 ffn_norm  n= 2048 max|d|=0.50732 rms(d)=0.10169 rms(cpu)=0.15019 rel=0.67708 cos=0.812640  <-- DIVERGES
+[slm] actdiff op  11 gate      n= 8192 (CPU path keeps no copy)
+[slm] actdiff op  12 up        n= 8192 max|d|=0.66187 rms(d)=0.07592 rms(cpu)=0.12335 rel=0.61547 cos=0.842559  <-- DIVERGES
+[slm] actdiff op  13 swiglu    n= 8192 max|d|=0.38873 rms(d)=0.01157 rms(cpu)=0.01085 rel=1.06640 cos=0.649481  <-- DIVERGES
+[slm] actdiff op  14 down      n= 2048 max|d|=0.26770 rms(d)=0.01857 rms(cpu)=0.02086 rel=0.89031 cos=0.736807  <-- DIVERGES
+[slm] actdiff op  15 add_ffn   n= 2048 max|d|=0.28577 rms(d)=0.02036 rms(cpu)=0.03130 rel=0.65048 cos=0.829363  <-- DIVERGES
+[slm] actdiff first diverging point: 5
+slm gpu actdiff: diverges
+
+Previous boot of the same branch (image 471d35b497e34047: the same code without the two
+"rotated ..." lines), reproduction of the D1 failure:
+
+slm outcheck 0
+[slm] outcheck GPU program: [279 6864 315 279 7928 3363 374 279 7928 3363 304 279 7928 304 279 1917] " the capital of the largest city is the largest city in the largest in the world"
+[slm] outcheck CPU path   : [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU top-2 margins (milli): 4387 3603 3301 5322 6541 505 6045 6720 1847 2848 5379 6228 55 5938 4920 1394
+slm outcheck: FAIL, 12 prompt tokens, 16 steps, first difference at step 0, CPU top-2 margin there 4387 milli (threshold 200), GPU 15640 us/token
+
+(The same first actdiff run on image 471d35b4 printed the identical op lines, minus the two
+"rotated" lines per RoPE op.)

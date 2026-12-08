@@ -92,10 +92,11 @@ board, `slm outcheck <handle>` compares the GPU program's 16 greedy tokens
 with SLM-OS's own CPU path, and `slm gpu opcheck <handle>` checks each GPU
 operator against an exact reference.
 
-**Only Qwen2.5-1.5B has a GPU result.** Llama-3.2-1B's GPU output is wrong
-([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431), fix in
-progress); it is supported on the CPU path only, and its GPU speed supports no
-claim. SmolLM2-135M has no GPU program (its hidden size, 576, is not a
+**Only Qwen2.5-1.5B has a D1 GPU result.** Llama-3.2-1B's GPU output was
+wrong in D1 ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)), so its D1
+GPU speed supports no claim. Since the fix its output matches the CPU path
+(`slm outcheck`, 3 boots on jetson-nano-2) at 57.8 to 57.9 tok/s decode
+(`docs/evidence/1431/`), a figure outside the D1 method. SmolLM2-135M has no GPU program (its hidden size, 576, is not a
 multiple of 256), so `--gpu auto` runs it on the CPU.
 
 The GPU program's own engineering measurements (kernel choices, the

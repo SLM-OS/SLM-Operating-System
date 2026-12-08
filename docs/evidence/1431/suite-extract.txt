@@ -1,0 +1,114 @@
+== C-suite1
+[Captured 12305 lines in 289.1s, pattern 'total failure\(s\)|All test suites passed|Unhandled Exception in EL3' matched]
+  [FAIL] test_gpu_jetson_uses_stub_driver
+  [FAIL] test_gpu_get_info_valid
+  [FAIL] test_slm_gpu_run_mnist_returns_negative_off_jetson
+  [FAIL] test_slm_gpu_set_mnist_input_returns_negative_off_jetson
+  [FAIL] test_slm_gpu_set_mnist_input_fill_returns_negative_off_jetson
+[FAIL] 5 test(s) failed
+  [FAIL] test_builtin_commands_grouped_and_sorted
+  [FAIL] no help entry for built-in 'nvcsi'
+  [FAIL] test_every_command_has_help_entry
+[FAIL] 2 test(s) failed
+running kernel: SLM-OS 0.4.0 (build 20261208071716, sha 18dbd460)
+[fixture-check] qwen2 cpu [80 80 214 67 37 0 86 224] gaps [2767 3095 2561 1287 1402 2317 2418 3128] milli (floor 200); reference [80 80 214 67 37 0 86 224]
+[fixture-check] naive [80 80 214 67 37 0 86 224] vs cpu 342029 micro (bound 1500 milli)
+[fixture-check] program rc 0 [80 80 214 67 37 0 86 224] vs naive 11818 micro at 4 (tol 100 milli)
+[fixture-check] per-op [80 80 214 67 37 0 86 224] max|dlogit| 0 micro at 0; failures 0x0
+[fixture-check] rc=0 failures=0x0 program_rc=0 cpu_min_gap=1287 milli per-op rmsnorm gpu=30/30 gqa gpu=10/10
+[fixture-check] llama cpu [33 33 33 250 250 250 250 109] gaps [24449 26538 8117 10309 11551 6833 3689 4033] milli (floor 200); reference [33 33 33 250 250 250 250 109]
+[fixture-check] naive [33 33 33 250 250 250 250 109] vs cpu 689981 micro (bound 1500 milli)
+[fixture-check] program rc 0 [33 33 33 250 250 250 250 109] vs naive 27539 micro at 30 (tol 100 milli)
+[fixture-check] per-op [33 33 33 250 250 250 250 109] max|dlogit| 0 micro at 0; failures 0x0
+[fixture-check-llama] rc=0 failures=0x0 program_rc=0 program_max_abs=27539 micro cpu_min_gap=3689 milli per-op rmsnorm gpu=30/30 gqa gpu=10/10
+  [FAIL] test_timer_irq_is_physical
+[FAIL] 1 test(s) failed
+  [FAIL] gpu: capabilities detect valid
+[FAIL] GPU compute tests had failures
+[FAIL] 9 total failure(s)
+== C-suite2
+[Captured 12308 lines in 293.5s, pattern 'total failure\(s\)|All test suites passed|Unhandled Exception in EL3' matched]
+  [FAIL] test_gpu_jetson_uses_stub_driver
+  [FAIL] test_gpu_get_info_valid
+  [FAIL] test_slm_gpu_run_mnist_returns_negative_off_jetson
+  [FAIL] test_slm_gpu_set_mnist_input_returns_negative_off_jetson
+  [FAIL] test_slm_gpu_set_mnist_input_fill_returns_negative_off_jetson
+[FAIL] 5 test(s) failed
+  [FAIL] test_builtin_commands_grouped_and_sorted
+  [FAIL] no help entry for built-in 'nvcsi'
+  [FAIL] test_every_command_has_help_entry
+[FAIL] 2 test(s) failed
+running kernel: SLM-OS 0.4.0 (build 20261208071716, sha 18dbd460)
+[fixture-check] qwen2 cpu [80 80 214 67 37 0 86 224] gaps [2767 3095 2561 1287 1402 2317 2418 3128] milli (floor 200); reference [80 80 214 67 37 0 86 224]
+[fixture-check] naive [80 80 214 67 37 0 86 224] vs cpu 342029 micro (bound 1500 milli)
+[fixture-check] program rc 0 [80 80 214 67 37 0 86 224] vs naive 11818 micro at 4 (tol 100 milli)
+[fixture-check] per-op [80 80 214 67 37 0 86 224] max|dlogit| 0 micro at 0; failures 0x0
+[fixture-check] rc=0 failures=0x0 program_rc=0 cpu_min_gap=1287 milli per-op rmsnorm gpu=30/30 gqa gpu=10/10
+[fixture-check] llama cpu [33 33 33 250 250 250 250 109] gaps [24449 26538 8117 10309 11551 6833 3689 4033] milli (floor 200); reference [33 33 33 250 250 250 250 109]
+[fixture-check] naive [33 33 33 250 250 250 250 109] vs cpu 689981 micro (bound 1500 milli)
+[fixture-check] program rc 0 [33 33 33 250 250 250 250 109] vs naive 27539 micro at 30 (tol 100 milli)
+[fixture-check] per-op [33 33 33 250 250 250 250 109] max|dlogit| 0 micro at 0; failures 0x0
+[fixture-check-llama] rc=0 failures=0x0 program_rc=0 program_max_abs=27539 micro cpu_min_gap=3689 milli per-op rmsnorm gpu=30/30 gqa gpu=10/10
+  [FAIL] test_timer_irq_is_physical
+[FAIL] 1 test(s) failed
+  [FAIL] gpu: capabilities detect valid
+[FAIL] GPU compute tests had failures
+[FAIL] 9 total failure(s)
+== C-suite3
+[Captured 12307 lines in 288.8s, pattern 'total failure\(s\)|All test suites passed|Unhandled Exception in EL3' matched]
+  [FAIL] test_gpu_jetson_uses_stub_driver
+  [FAIL] test_gpu_get_info_valid
+  [FAIL] test_slm_gpu_run_mnist_returns_negative_off_jetson
+  [FAIL] test_slm_gpu_set_mnist_input_returns_negative_off_jetson
+  [FAIL] test_slm_gpu_set_mnist_input_fill_returns_negative_off_jetson
+[FAIL] 5 test(s) failed
+  [FAIL] test_builtin_commands_grouped_and_sorted
+  [FAIL] no help entry for built-in 'nvcsi'
+  [FAIL] test_every_command_has_help_entry
+[FAIL] 2 test(s) failed
+running kernel: SLM-OS 0.4.0 (build 20261208071716, sha 18dbd460)
+[fixture-check] qwen2 cpu [80 80 214 67 37 0 86 224] gaps [2767 3095 2561 1287 1402 2317 2418 3128] milli (floor 200); reference [80 80 214 67 37 0 86 224]
+[fixture-check] naive [80 80 214 67 37 0 86 224] vs cpu 342029 micro (bound 1500 milli)
+[fixture-check] program rc 0 [80 80 214 67 37 0 86 224] vs naive 11818 micro at 4 (tol 100 milli)
+[fixture-check] per-op [80 80 214 67 37 0 86 224] max|dlogit| 0 micro at 0; failures 0x0
+[fixture-check] rc=0 failures=0x0 program_rc=0 cpu_min_gap=1287 milli per-op rmsnorm gpu=30/30 gqa gpu=10/10
+[fixture-check] llama cpu [33 33 33 250 250 250 250 109] gaps [24449 26538 8117 10309 11551 6833 3689 4033] milli (floor 200); reference [33 33 33 250 250 250 250 109]
+[fixture-check] naive [33 33 33 250 250 250 250 109] vs cpu 689981 micro (bound 1500 milli)
+[fixture-check] program rc 0 [33 33 33 250 250 250 250 109] vs naive 27539 micro at 30 (tol 100 milli)
+[fixture-check] per-op [33 33 33 250 250 250 250 109] max|dlogit| 0 micro at 0; failures 0x0
+[fixture-check-llama] rc=0 failures=0x0 program_rc=0 program_max_abs=27539 micro cpu_min_gap=3689 milli per-op rmsnorm gpu=30/30 gqa gpu=10/10
+  [FAIL] test_timer_irq_is_physical
+[FAIL] 1 test(s) failed
+  [FAIL] gpu: capabilities detect valid
+[FAIL] GPU compute tests had failures
+[FAIL] 9 total failure(s)
+== D-suite
+[Captured 12323 lines in 298.1s, pattern 'total failure\(s\)|All test suites passed|Unhandled Exception in EL3' matched]
+  [FAIL] test_gpu_jetson_uses_stub_driver
+  [FAIL] test_gpu_get_info_valid
+  [FAIL] test_slm_gpu_run_mnist_returns_negative_off_jetson
+  [FAIL] test_slm_gpu_set_mnist_input_returns_negative_off_jetson
+  [FAIL] test_slm_gpu_set_mnist_input_fill_returns_negative_off_jetson
+[FAIL] 5 test(s) failed
+  [FAIL] test_builtin_commands_grouped_and_sorted
+  [FAIL] no help entry for built-in 'nvcsi'
+  [FAIL] test_every_command_has_help_entry
+[FAIL] 2 test(s) failed
+running kernel: SLM-OS 0.4.0 (build 20261208071909, sha 18dbd460-dirty)
+[fixture-check] qwen2 cpu [80 80 214 67 37 0 86 224] gaps [2767 3095 2561 1287 1402 2317 2418 3128] milli (floor 200); reference [80 80 214 67 37 0 86 224]
+[fixture-check] naive [80 80 214 67 37 0 86 224] vs cpu 342029 micro (bound 1500 milli)
+[fixture-check] program rc 0 [80 80 214 67 37 0 86 224] vs naive 11818 micro at 4 (tol 100 milli)
+[fixture-check] per-op [80 80 214 67 37 0 86 224] max|dlogit| 0 micro at 0; failures 0x0
+[fixture-check] rc=0 failures=0x0 program_rc=0 cpu_min_gap=1287 milli per-op rmsnorm gpu=30/30 gqa gpu=10/10
+[fixture-check] llama cpu [33 33 33 250 250 250 250 109] gaps [24449 26538 8117 10309 11551 6833 3689 4033] milli (floor 200); reference [33 33 33 250 250 250 250 109]
+[fixture-check] naive [33 33 33 250 250 250 250 109] vs cpu 689981 micro (bound 1500 milli)
+[fixture-check] program rc 0 [33 165 20 165 28 51 51 51] vs naive 22641982 micro at 13 (tol 100 milli)
+[fixture-check] per-op [33 33 33 250 250 250 250 109] max|dlogit| 0 micro at 0; failures 0x4c
+[fixture-check-llama] rc=0 failures=0x4c program_rc=0 program_max_abs=22641982 micro cpu_min_gap=3689 milli per-op rmsnorm gpu=30/30 gqa gpu=10/10
+  [FAIL] test_slm_launch_llama_fixture_reference_output
+[FAIL] 1 test(s) failed
+  [FAIL] test_timer_irq_is_physical
+[FAIL] 1 test(s) failed
+  [FAIL] gpu: capabilities detect valid
+[FAIL] GPU compute tests had failures
+[FAIL] 10 total failure(s)

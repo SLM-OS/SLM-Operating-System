@@ -60,6 +60,9 @@ OPS = {
     "slm_rope": ("rope", "SIMT", "FP16", "nh,B,1",
                  "Half-split pairing, in place allowed; table [max_pos][hd] of FP32 cos,sin; "
                  "pos u32 [B]."),
+    "slm_rope_norm": ("rope", "SIMT", "FP16", "nh,B,1",
+                      "As slm_rope with interleaved pairing (2i, 2i+1), GGML_ROPE_TYPE_NORM: "
+                      "the llama architecture (#1431)."),
     "slm_kv_append": ("kv_append", "SIMT", "FP16", "width/32,B,1",
                       "kv[pos[b]][0..width) = src[b][0..width); pos u32 [B]."),
     "slm_gqa": ("gqa", "SIMT", "FP16", "nhq,B,1",
@@ -116,6 +119,7 @@ ARGS = {
     "slm_add_bias": "x, bias, out, n, B",
     "slm_swiglu": "gate, up, out, total",
     "slm_rope": "x, out, table, pos, nh, hd, B",
+    "slm_rope_norm": "x, out, table, pos, nh, hd, B",
     "slm_kv_append": "src, kv, pos, width, B",
     "slm_gqa": "q, k, v, pos, out, nhq, nhkv, hd, B",
     "slm_gqa_w8": "q, k, v, pos, out, nhq, nhkv, hd, B",
