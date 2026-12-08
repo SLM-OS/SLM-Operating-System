@@ -1462,11 +1462,42 @@ the `bench stealing` output:
 | `EmptyVic`  | every probed victim had an empty deque |
 | `PushFull`  | `scheduler_add_task_to_cpu` saw `steal_deque_push` return -1 (deque at capacity) — #175 |
 
-`PushFull` is expected to stay at zero under normal workloads
-(`STEAL_DEQUE_CAPACITY = 32` is generous). Non-zero values flag
-either a workload burst that needs a larger capacity or a migration
-thrash pattern re-adding to an already-loaded CPU. Asserted zero
+`PushFull` cannot be nonzero since #1210. The owner never pops its own
+deque (`pick_next_task` takes the run-queue head), so an entry is not a
+live task: before #1210 a task woken 32 times on a CPU that no thief
+probed filled the 32-entry deque with its own entries, and `NULL` slots
+left by `steal_deque_remove` (terminated tasks) counted against the
+capacity until a thief stole past them. `steal_deque_push` now keeps one
+entry per task pointer (a second push refreshes the existing entry's
+captured generation) and compacts the `NULL` slots out when the index
+range is full, so the live entries are distinct `task_table` pointers.
+`STEAL_DEQUE_CAPACITY` is 64, and `_Static_assert(STEAL_DEQUE_CAPACITY
+>= MAX_TASKS)` next to the define (`kernel/include/steal_deque.h`) fails
+the build if a `MAX_TASKS` bump outgrows it. Unit tests:
+`test_repeat_push_of_one_task_keeps_one_entry`,
+`test_push_compacts_removed_slots`, `test_max_tasks_distinct_pushes_fit`
+and two more in `kernel/tests/test_steal_deque.c`. Still asserted zero
 in `test_work_stealing_distributes_load`.
+
+### Steals of a task that is still on a CPU (#1216, #1122)
+
+`sched_try_steal` validates a candidate under `rq_lock[victim]`
+(generation, `TASK_READY`, `assigned_cpu`, unpinned, on the victim's run
+queue) and does not look at `on_cpu`. Two kinds of candidate pass while
+another CPU is still running on their stack: the victim's outgoing task in
+its switch window (re-queued READY before `switch_to` saved it; the
+`preempt_disabled[victim]` early-out is a relaxed hint and a thief that
+read it as 0 just before the victim set it gets past it, #1216), and a
+`pi_mutex` or sleep waiter made READY by an unlock or wake before it
+reached `schedule()` (#1122). Both are safe because the thief's
+`schedule()` switches a task in only after its old CPU released it
+(`pick_ready_locked`, ADR 0008). `test_steal_midswitch_outgoing_task` and
+`test_pi_mutex_waiter_steal` (`kernel/tests/test_steal_races.c`) force
+both windows with `RACE_INJECT=ON` (points 301, 302, 310 in
+`kernel/include/steal_race.h`) and fail with that check removed;
+`test_steal_aba_recycled_slot` builds the #139 sequence (an entry from an
+earlier life of a `task_table` slot meeting the slot's new occupant on
+the victim's queue) and fails with the generation check removed.
 
 ---
 
