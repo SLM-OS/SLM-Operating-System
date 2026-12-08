@@ -6,6 +6,7 @@
 
 use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use crate::sync::RtLock;
 use crate::loader::graph::*;
 use crate::loader::registry;
 use crate::mm;
@@ -259,7 +260,7 @@ pub fn op_profile_is_enabled() -> bool {
 /// a record interleaved with the reset can yield COUNT=0 while
 /// TOTAL/MIN/MAX still carry pre-reset data (or vice-versa). The
 /// intended usage is `reset` → run the workload → `snapshot`; the
-/// engine's `EngineGuard` already serialises ops in practice so an
+/// engine's `ENGINE_LOCK` already serialises ops in practice so an
 /// interleaving is only possible if the operator runs `model profile
 /// reset` mid-bench, which is a user-error pattern.
 pub fn op_profile_reset() {
@@ -363,7 +364,7 @@ fn op_profile_record(op_type: OpType, ns: u64, pmu: &PmuSnapshot) {
 /// row-to-row loop is not synchronised against
 /// `op_profile_record`. A concurrent record can land between two
 /// rows of the same snapshot. For a diagnostic profiler this is fine
-/// — the inference engine serialises ops through `EngineGuard` so
+/// — the inference engine serialises ops through `ENGINE_LOCK` so
 /// the only "concurrent" recorder in practice is the very op the
 /// shell command interleaves with, and the loop completes in tens of
 /// nanoseconds. Do not use this snapshot for hard correctness checks.
@@ -464,37 +465,10 @@ impl<T> SyncWrapper<T> {
 }
 
 static ENGINE: SyncWrapper<InferenceEngine> = SyncWrapper::new(InferenceEngine::empty());
-static ENGINE_LOCK: AtomicBool = AtomicBool::new(false);
-
-fn engine_lock() {
-    while ENGINE_LOCK.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
-        core::hint::spin_loop();
-    }
-}
-
-fn engine_unlock() {
-    ENGINE_LOCK.store(false, Ordering::Release);
-}
-
-/// RAII guard for ENGINE_LOCK. Closes the early-return windows in
-/// `run_inference` (GPU fastpath success → return Ok(n)). The previous
-/// pattern called `engine_unlock()` immediately before each early
-/// return, which is correct today but easy to miss if a future edit
-/// adds a new path.
-struct EngineGuard;
-
-impl EngineGuard {
-    fn new() -> Self {
-        engine_lock();
-        EngineGuard
-    }
-}
-
-impl Drop for EngineGuard {
-    fn drop(&mut self) {
-        engine_unlock();
-    }
-}
+/// Task context only, `RtLock::lock_yielding` (#1104): held across a
+/// whole `run_inference` (CPU ops or a GPU fast path), so a contending
+/// caller yields to the holder. Inference never runs from IRQs-off code.
+static ENGINE_LOCK: RtLock = RtLock::new("inference::engine");
 
 impl InferenceEngine {
     const fn empty() -> Self {
@@ -1311,14 +1285,14 @@ unsafe fn run_inference_inner(
     output: *mut f32,
     output_len: usize,
 ) -> Result<usize, EngineError> {
-    let _guard = EngineGuard::new();
+    let _guard = ENGINE_LOCK.lock_yielding();
 
     // Pin the weight block for the duration of the call. If a
     // concurrent `unload` or `swap_model` retargets the registry slot
     // mid-flight, the OLD weight block stays allocated until this
     // lease drops at function exit — no torn reads, no use-after-free.
     //
-    // EngineGuard releases ENGINE_LOCK on Drop, so we just return.
+    // The guard releases ENGINE_LOCK on Drop, so we just return.
     let _weight_lease = match registry::WeightLease::acquire(model_index) {
         Some(l) => l,
         None => {
@@ -1354,7 +1328,7 @@ unsafe fn run_inference_inner(
         }
     }
 
-    // SAFETY: We hold the engine lock (via EngineGuard), exclusive access guaranteed.
+    // SAFETY: We hold ENGINE_LOCK, exclusive access guaranteed.
     result = unsafe {
         let engine = &mut *ENGINE.get();
         match engine.init(model_index) {

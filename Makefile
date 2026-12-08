@@ -125,6 +125,9 @@ SETWAY_INVAL ?=
 # Empty (the default) passes nothing to the production configures, so their
 # build signatures and objects are unchanged; the test kernel gets ON.
 LOCKDEP ?=
+ifneq ($(filter-out ON OFF,$(LOCKDEP)),)
+    $(error LOCKDEP must be ON, OFF or unset (got '$(LOCKDEP)'))
+endif
 KERNEL_LOCKDEP_CMAKE_ARGS = $(if $(filter ON,$(LOCKDEP)),-DLOCKDEP=ON)
 KERNEL_TEST_LOCKDEP := $(if $(filter OFF,$(LOCKDEP)),OFF,ON)
 
@@ -204,21 +207,22 @@ ifeq ($(EVICTION_MODELS),ON)
 else ifeq ($(DISABLE_EVICTION),OFF)
     CARGO_FEATURES := ai_eviction
 endif
-# Rust `lockdep` feature (docs/lockdep.md): on when the kernel this make
-# builds has lockdep on, i.e. LOCKDEP=ON, or a test-kernel goal without
-# LOCKDEP=OFF. The test kernel's runtime is built in the _kernel-test-build
-# sub-make, whose goal is listed here.
-LOCKDEP_TEST_GOALS := test kernel-test _kernel-test-build
-RUNTIME_LOCKDEP := $(if $(filter ON,$(LOCKDEP)),ON,$(if $(filter OFF,$(LOCKDEP)),OFF,$(if $(filter $(LOCKDEP_TEST_GOALS),$(MAKECMDGOALS)),ON,OFF)))
-ifeq ($(RUNTIME_LOCKDEP),ON)
-    LOCKDEP_COMMA := ,
-    CARGO_FEATURES := $(if $(CARGO_FEATURES),$(CARGO_FEATURES)$(LOCKDEP_COMMA)lockdep,lockdep)
-endif
 ifeq ($(CARGO_FEATURES),)
     CARGO_FEATURES_FLAG :=
 else
     CARGO_FEATURES_FLAG := --features $(CARGO_FEATURES)
 endif
+
+# Lock checks (epic #1365): a debug option, OFF in production images
+# (`make kernel`) and ON in the test kernels (`make test`, `kernel-test`).
+# LOCKDEP=ON|OFF on the command line sets both (validated above). The Rust
+# half is the runtime's `lockdep` cargo feature (sync::RtLock, #1104); the C
+# half is the CMake option LOCKDEP, which defines CONFIG_LOCKDEP. Both halves
+# derive from the same setting, so they cannot disagree.
+LOCKDEP_KERNEL := $(if $(filter ON,$(LOCKDEP)),ON,OFF)
+LOCKDEP_KERNEL_TEST := $(KERNEL_TEST_LOCKDEP)
+# Which setting `make runtime` builds; the test-kernel build passes its own.
+RUNTIME_LOCKDEP ?= $(LOCKDEP_KERNEL)
 
 # Directories
 BUILD_DIR := build
@@ -1301,8 +1305,13 @@ endif
 
 .PHONY: runtime
 runtime:
-	@echo "Building runtime... (cargo features: $(if $(CARGO_FEATURES),$(CARGO_FEATURES),none))"
-	cd runtime && SLM_DEFAULT_EVICTION_POLICY=$(EVICTION_DEFAULT_POLICY) $(if $(RUST_RUSTFLAGS),RUSTFLAGS="$$RUSTFLAGS $(RUST_RUSTFLAGS)") cargo build $(RUST_TARGET_FLAG) $(if $(filter Release,$(BUILD_TYPE)),--release,) $(CARGO_FEATURES_FLAG)
+	@echo "Building runtime... (cargo features: $(if $(CARGO_FEATURES),$(CARGO_FEATURES),none)$(if $(filter ON,$(RUNTIME_LOCKDEP)), lockdep))"
+	cd runtime && SLM_DEFAULT_EVICTION_POLICY=$(EVICTION_DEFAULT_POLICY) $(if $(RUST_RUSTFLAGS),RUSTFLAGS="$$RUSTFLAGS $(RUST_RUSTFLAGS)") cargo build $(RUST_TARGET_FLAG) $(if $(filter Release,$(BUILD_TYPE)),--release,) $(CARGO_FEATURES_FLAG) $(if $(filter ON,$(RUNTIME_LOCKDEP)),--features lockdep)
+
+# The runtime the test kernel links: lockdep on unless LOCKDEP=OFF.
+.PHONY: runtime-kernel-test
+runtime-kernel-test:
+	@$(MAKE) --no-print-directory runtime RUNTIME_LOCKDEP=$(LOCKDEP_KERNEL_TEST)
 
 .PHONY: runtime-clean
 runtime-clean:
@@ -1630,7 +1639,7 @@ kernel-test:
 	    $(MAKE) --no-print-directory _kernel-test-build
 
 .PHONY: _kernel-test-build
-_kernel-test-build: runtime kernel-test-config-check
+_kernel-test-build: runtime-kernel-test kernel-test-config-check
 	@test -f $(KERNEL_TEST_BUILD_DIR)/Makefile || $(MAKE) --no-print-directory $(KERNEL_TEST_BUILD_DIR)/Makefile
 	@echo "Building test kernel..."
 	$(CMAKE) --build $(KERNEL_TEST_BUILD_DIR)
@@ -1817,6 +1826,16 @@ test: test-jetson-uefi-loop
 test-fetch-slm:
 	@out="$$(bash scripts/tests/test-fetch-slm.sh 2>&1)" || { echo "$$out"; exit 1; }
 test: test-fetch-slm
+
+# #1104: every Rust runtime lock is a sync::RtLock (IRQ-saving, try-lock or
+# yielding, with lockdep); any other spin lock in runtime/src needs an entry
+# with its reason in scripts/rust-lock-allowlist.txt. Its own dependency line
+# so the main `test:` line stays as is.
+.PHONY: check-rust-locks
+check-rust-locks:
+	@python3 scripts/check-rust-locks.py
+	@out="$$(bash scripts/tests/test-check-rust-locks.sh 2>&1)" || { echo "$$out"; exit 1; }
+test: check-rust-locks
 
 .PHONY: check-cpu-cache-maint
 check-cpu-cache-maint:

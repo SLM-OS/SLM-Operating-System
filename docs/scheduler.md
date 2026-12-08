@@ -342,6 +342,12 @@ struct cpu_runqueue {
 
 ### Task Slot Reclaim (#1213)
 
+Task creation and `task_destroy` reset every per-task field a new owner of
+the slot must not inherit, `task->flags` included (#1104): before that, a
+task that exited with `TASK_FLAG_WAKEUP_PENDING` set made the next task in
+its slot return at once from its first `task_sleep_ms`
+(`test_rtlock_reused_slot_has_no_stale_flags`).
+
 A terminated task can be reclaimed by two parties: its owner (code that
 waited for `TASK_TERMINATED` and calls `task_destroy`) and the run queue's
 zombie reaper (the next `schedule()` on the CPU it exited on). Three rules
@@ -733,6 +739,30 @@ The `suggest_core_affinity()` function recommends core type based on:
 | < 8 MB      | < 50ms        | Performance core    |
 | ≥ 8 MB      | any           | Performance core    |
 | any         | < 10ms        | Performance + pinned|
+
+## Sleep and Early Wake
+
+`task_sleep_ms(ms)` puts the calling task on the sleep queue until its
+deadline; `scheduler_tick` wakes expired sleepers (`task_wake_sleepers`).
+`task_sleep_wake(t)` ends a sleep early (#332). Both run under
+`sleep_queue_lock` and use two transient bits in `task->flags`:
+
+- `TASK_FLAG_WAKEUP_PENDING`: set by `task_sleep_wake` when `t` is not on
+  the sleep queue yet. The next `task_sleep_ms` consumes it and returns at
+  once, which closes the wake-before-sleep race.
+- `TASK_FLAG_SLEEP_WOKEN`: set by `task_sleep_wake` when it takes `t` off
+  the queue (an early wake, not a deadline expiry); cleared when a task
+  enqueues itself.
+
+`task_backoff_sleep_ms(ms)` is the variant for a lock back-off (Rust
+`RtLock::lock_yielding`, #1104): it sleeps even with a wake pending, and
+afterwards turns both a wake that was pending at entry and an early wake
+during the sleep (`TASK_FLAG_SLEEP_WOKEN`) back into
+`TASK_FLAG_WAKEUP_PENDING`, so a wake meant for the caller's own later
+wait is not used up by a contended lock. `task_sleep_ms` and
+`task_backoff_sleep_ms` share one body (`kernel/sched/task_sleep.c`).
+Kernel tests: `test_rtlock_backoff_sleep_keeps_pending_wake`,
+`test_rtlock_backoff_sleep_keeps_early_wake`.
 
 ## Task States
 

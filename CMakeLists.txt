@@ -346,9 +346,12 @@ endif()
 # production images, ON by default in boot-test kernels (the Makefile passes
 # -DLOCKDEP=ON for `make test` unless LOCKDEP=OFF). With it off no lockdep
 # source is built and spinlock.h compiles exactly as without it.
-option(LOCKDEP "Lockdep-lite checks for C spinlocks (debug only)" OFF)
+# The Rust half is the runtime's `lockdep` cargo feature, which the Makefile
+# passes with the same setting (#1365 L3, sync::RtLock).
+option(LOCKDEP "Lock checks: C lockdep-lite and the Rust lockdep feature (debug only)" OFF)
 if(LOCKDEP)
     add_compile_definitions(CONFIG_LOCKDEP=1)
+    message(STATUS "LOCKDEP=ON: lock-discipline debug checks")
 endif()
 
 option(STAGE25_TRACE_PI5 "Pi 5 vector + trampoline trace markers (debug only)" OFF)
@@ -1151,6 +1154,7 @@ set(TEST_SOURCES
     kernel/tests/test_gpu_dispatch_breaker.c
     kernel/tests/test_admin_telemetry.c
     kernel/tests/test_telemetry_feed.c
+    kernel/tests/test_rtlock.c
     kernel/tests/test_model_engine.c
     kernel/tests/test_gpu.c
     kernel/tests/test_vfs.c

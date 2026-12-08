@@ -914,7 +914,7 @@ Configuration for all batched runs: `batch_size = 8`, `timeout_us = 5000` (the s
 | 16 | OFF | 331 | 3010 | 11642 | 48197 | 0 | 0 | 400 |
 | 16 | ON  | 331 | 3010 | 11501 | 51213 | 0 | 0 | 400 |
 
-Pi 5 max-latency outliers at N ≥ 4 (~50 ms) reflect the default cooperative-preempt scheduling (10 ms quantum), not dispatcher contention: a worker that loses CPU just after `submit_inference_sync` returns can wait several quanta before its next iteration runs. The per-iter `min` (~3.0 ms) is the true single-inference cost; `avg` widens with N because workers serialise on `EngineGuard`.
+Pi 5 max-latency outliers at N ≥ 4 (~50 ms) reflect the default cooperative-preempt scheduling (10 ms quantum), not dispatcher contention: a worker that loses CPU just after `submit_inference_sync` returns can wait several quanta before its next iteration runs. The per-iter `min` (~3.0 ms) is the true single-inference cost; `avg` widens with N because workers serialise on the engine lock (`ENGINE_LOCK`).
 
 ### Jetson Orin Nano (jetson-nano-2) — `bench infer-stress`, UEFI-direct, 2026-12-04, 6× Cortex-A78AE @ 1728 MHz
 
@@ -958,10 +958,10 @@ GPU fast path interaction: at `N = 1` with `gpu use inference on` and the GPU ch
 
 ### Interpretation — honest characterisation
 
-**Batched dispatch almost never fires on this workload.** The `batches_full` and `batches_timeout` columns are zero across every row of the Pi 5 and kexec-era Jetson matrices, and 3 batches in 2,300 requests (1,150 with batching ON) in the 2026-12-04 Jetson matrix; nearly every iteration on every run takes the singleton path. This is the honest result for MNIST + CPU graph and is explained by the dispatcher's three-way interaction with `EngineGuard` and the configured timer:
+**Batched dispatch almost never fires on this workload.** The `batches_full` and `batches_timeout` columns are zero across every row of the Pi 5 and kexec-era Jetson matrices, and 3 batches in 2,300 requests (1,150 with batching ON) in the 2026-12-04 Jetson matrix; nearly every iteration on every run takes the singleton path. This is the honest result for MNIST + CPU graph and is explained by the dispatcher's three-way interaction with the engine lock (`ENGINE_LOCK`) and the configured timer:
 
 1. The submitter that reserves the only slot in an empty queue sees `pending_count == 1` in `decide_role` and takes the **Solo fallback** (releases the slot and dispatches via the existing singleton path). Without this fallback, an isolated request would block for the full `batch_timeout_us` waiting for peers that never arrive — but here the shortcut means a queue of one always self-clears in microseconds.
-2. Concurrent workers serialise on `EngineGuard` (the engine lock that has always protected `run_inference`). With per-inference cost ≈ 3 ms on Pi 5 and ≈ 2.0 ms on Jetson (UEFI-direct, 2026-12-04; ≈ 4.2 ms on the former kexec boot), the window between *worker A releasing its slot and entering* `run_inference` and *worker B arriving at the queue* is ≈ microseconds — orders of magnitude shorter than the inference itself. Two workers virtually never coexist as `PENDING` at the same instant.
+2. Concurrent workers serialise on `ENGINE_LOCK` (the engine lock that has always protected `run_inference`). With per-inference cost ≈ 3 ms on Pi 5 and ≈ 2.0 ms on Jetson (UEFI-direct, 2026-12-04; ≈ 4.2 ms on the former kexec boot), the window between *worker A releasing its slot and entering* `run_inference` and *worker B arriving at the queue* is ≈ microseconds — orders of magnitude shorter than the inference itself. Two workers virtually never coexist as `PENDING` at the same instant.
 3. The configured 5 ms timer flush can only fire when at least one waiter is sitting in the queue. Because of (1) and (2), no waiters accumulate.
 
 Together these mean batched dispatch is **structurally bounded by the engine lock** in the small-model + CPU regime. Throughput peaks at the single-thread engine rate (≈ 331 req/s Pi 5, ≈ 480-500 req/s Jetson on 2026-12-04, ≈ 239 req/s on the former kexec boot) regardless of N; additional workers stack as latency, not throughput.
@@ -970,7 +970,7 @@ Together these mean batched dispatch is **structurally bounded by the engine loc
 
 - **Larger per-call setup that amortises across a batch.** Transformer attention layers, multi-MB Gemm operations, or quantised inference paths whose dequant/setup cost is per-call rather than per-element.
 - **Routing batched dispatches through a GPU fast path.** The current GPU MNIST handoff is `input_len == 784` only. A batched GPU dispatch would amortise channel set-up, doorbell, and PCI write overhead over N samples — the largest potential win.
-- **A lock-free or coarser-grained engine path** so multiple workers can land in `PENDING` together. `EngineGuard` is the bottleneck today; the parent issue notes that batching naturally reduces lock contention by holding the lock for one large call instead of N small ones — but only if the batch actually forms before the lock is acquired, which it doesn't with the current Solo fallback.
+- **A lock-free or coarser-grained engine path** so multiple workers can land in `PENDING` together. `ENGINE_LOCK` is the bottleneck today; the parent issue notes that batching naturally reduces lock contention by holding the lock for one large call instead of N small ones — but only if the batch actually forms before the lock is acquired, which it doesn't with the current Solo fallback.
 
 The capstone report should reference this section as "the batched dispatch mode is implemented and characterised end-to-end; on the MNIST + CPU workload the engine lock dominates, so the option-space addition is the deliverable, not a throughput win." Per the exploratory-OS framing (#848), an unswapped option is still a valid contribution.
 

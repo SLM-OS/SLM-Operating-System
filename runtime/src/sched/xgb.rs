@@ -28,7 +28,7 @@
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::ptr::addr_of_mut;
-use core::sync::atomic::{AtomicBool, Ordering};
+use crate::sync::RtLock;
 
 use crate::ml::xgb_tree::{self, XgbCascade};
 
@@ -172,9 +172,11 @@ impl Slot {
         self.cascade.is_some()
     }
 
-    fn clear(&mut self) {
-        self.cascade = None;
+    /// Empty the slot, handing back its cascade so the caller can drop
+    /// it after releasing `STORE_LOCK`.
+    fn clear(&mut self) -> Option<Arc<XgbCascade>> {
         self.meta = SchedModelMetaC::default();
+        self.cascade.take()
     }
 }
 
@@ -196,28 +198,14 @@ impl Store {
     }
 }
 
-static STORE_LOCK: AtomicBool = AtomicBool::new(false);
+/// IRQ-saving (#1104): `predict` runs from the AI scheduler's
+/// `assign_cpu`, in IRQ context on hardware-tick paths, so a holder must
+/// not be preemptible. Every section is O(1): an `Arc` clone or a few
+/// moves. Nothing is freed under it: displaced cascades are moved out
+/// and dropped after the guard (freeing takes the heap lock, which
+/// leaves IRQs on). The reader-side last drop in `predict` is #1436.
+static STORE_LOCK: RtLock = RtLock::new("sched::xgb");
 static mut STORE: Store = Store::empty();
-
-struct SpinGuard;
-
-impl SpinGuard {
-    fn new() -> Self {
-        while STORE_LOCK
-            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
-            core::hint::spin_loop();
-        }
-        SpinGuard
-    }
-}
-
-impl Drop for SpinGuard {
-    fn drop(&mut self) {
-        STORE_LOCK.store(false, Ordering::Release);
-    }
-}
 
 unsafe fn store_mut() -> *mut Store {
     addr_of_mut!(STORE)
@@ -335,38 +323,51 @@ pub fn validate(bytes: &[u8]) -> Result<(), XgbStageError> {
 pub fn stage(bytes: &[u8]) -> Result<(), XgbStageError> {
     let (meta, cascade) = parse_full(bytes)?;
     let arc = Arc::new(cascade);
-    let _g = SpinGuard::new();
-    // SAFETY: lock held — exclusive access to STORE.
-    unsafe {
-        let s = &mut *store_mut();
-        s.staged.cascade = Some(arc);
-        s.staged.meta = meta;
-        s.state = SCHED_MODEL_STAGED;
-    }
+    let displaced = {
+        let _g = STORE_LOCK.lock_irqsave();
+        // SAFETY: lock held — exclusive access to STORE.
+        unsafe {
+            let s = &mut *store_mut();
+            let old = s.staged.cascade.replace(arc);
+            s.staged.meta = meta;
+            s.state = SCHED_MODEL_STAGED;
+            old
+        }
+    };
+    drop(displaced); // freed with IRQs on, outside the lock
     Ok(())
 }
 
 pub fn activate() -> Result<(), XgbStageError> {
-    let _g = SpinGuard::new();
-    unsafe {
-        let s = &mut *store_mut();
-        if !s.staged.present() {
-            return Err(XgbStageError::NotPresent);
+    let displaced = {
+        let _g = STORE_LOCK.lock_irqsave();
+        // SAFETY: lock held — exclusive access to STORE.
+        unsafe {
+            let s = &mut *store_mut();
+            if !s.staged.present() {
+                return Err(XgbStageError::NotPresent);
+            }
+            // Move active into rollback (the prior rollback is handed out
+            // to drop after the lock), then staged into active. Manual
+            // swaps because Slot isn't Copy.
+            let old_rollback = s.rollback.cascade.take();
+            s.rollback.cascade = s.active.cascade.take();
+            s.rollback.meta = s.active.meta;
+            s.active.cascade = s.staged.cascade.take();
+            s.active.meta = s.staged.meta;
+            let _ = s.staged.clear(); // its cascade just moved to active
+            s.state = SCHED_MODEL_ACTIVE;
+            old_rollback
         }
-        // Move active into rollback (drops the prior rollback), then
-        // staged into active. Manual swaps because Slot isn't Copy.
-        s.rollback.cascade = s.active.cascade.take();
-        s.rollback.meta = s.active.meta;
-        s.active.cascade = s.staged.cascade.take();
-        s.active.meta = s.staged.meta;
-        s.staged.clear();
-        s.state = SCHED_MODEL_ACTIVE;
-    }
+    };
+    drop(displaced);
     Ok(())
 }
 
 pub fn rollback() -> Result<(), XgbStageError> {
-    let _g = SpinGuard::new();
+    let _g = STORE_LOCK.lock_irqsave();
+    // SAFETY: lock held — exclusive access to STORE. Only swaps: nothing
+    // is dropped.
     unsafe {
         let s = &mut *store_mut();
         if !s.rollback.present() {
@@ -384,20 +385,24 @@ pub fn rollback() -> Result<(), XgbStageError> {
 }
 
 pub fn clear() {
-    let _g = SpinGuard::new();
-    unsafe {
-        let s = &mut *store_mut();
-        s.staged.clear();
-        s.active.clear();
-        s.rollback.clear();
-        s.state = SCHED_MODEL_EMPTY;
-    }
+    let displaced = {
+        let _g = STORE_LOCK.lock_irqsave();
+        // SAFETY: lock held — exclusive access to STORE.
+        unsafe {
+            let s = &mut *store_mut();
+            let out = (s.staged.clear(), s.active.clear(), s.rollback.clear());
+            s.state = SCHED_MODEL_EMPTY;
+            out
+        }
+    };
+    drop(displaced);
 }
 
 pub fn status() -> SchedModelStatusC {
-    let _g = SpinGuard::new();
+    let _g = STORE_LOCK.lock_irqsave();
     let mut out = SchedModelStatusC::default();
     out.kind_id = SCHED_MODEL_KIND_XGBOOST;
+    // SAFETY: lock held — exclusive access to STORE.
     unsafe {
         let s = &*store_mut();
         out.state = s.state;
@@ -413,7 +418,7 @@ pub fn status() -> SchedModelStatusC {
 
 /// True if there's an active cascade ready to predict against.
 pub fn is_active() -> bool {
-    let _g = SpinGuard::new();
+    let _g = STORE_LOCK.lock_irqsave();
     unsafe { (*store_mut()).active.present() }
 }
 
@@ -531,7 +536,7 @@ pub fn predict(state: &[f32; STATE_DIM]) -> Option<CascadeOutput> {
     // would serialise on the lock for the full tree walk
     // (hundreds of thousands of node reads).
     let cascade: Arc<XgbCascade> = {
-        let _g = SpinGuard::new();
+        let _g = STORE_LOCK.lock_irqsave();
         // SAFETY: lock held — exclusive access to STORE.
         unsafe { (*store_mut()).active.cascade.clone() }
     }?;

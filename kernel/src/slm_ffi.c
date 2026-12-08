@@ -286,6 +286,26 @@ uint32_t slm_task_current(void)
     return task ? task->id : 0;
 }
 
+uint32_t slm_task_current_or_none(void)
+{
+    struct task *task = task_current();
+    return task ? task->id : UINT32_MAX;
+}
+
+bool slm_task_current_is_idle(void)
+{
+    return is_idle_task(task_current());
+}
+
+bool slm_task_runs_masked(void)
+{
+    /* A property of the task, not of this CPU: the mask travels with
+     * the task (schedule() restores its saved DAIF), and work stealing
+     * or CPU_AFFINITY_ANY can move it to a CPU that would have
+     * unmasked it. Set by task_entry_trampoline; never on x86-64. */
+    return task_runs_masked(task_current());
+}
+
 /*
  * IPC - Message Queues
  */

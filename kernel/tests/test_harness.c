@@ -216,6 +216,10 @@ static int harness_run_suites(void)
     }
 
     RUN_SUITE(test_suite_pi_mutex);
+    /* Beside pi_mutex, which uses the same tasks-pinned-to-CPU-0 pattern.
+     * It counts LOCKDEP reports from its own start, so it may run before
+     * rust_run_tests (#1104). */
+    RUN_SUITE(test_suite_rtlock);
     RUN_SUITE(test_suite_steal_deque);
     RUN_SUITE(test_suite_steal_shares);
     RUN_SUITE(test_suite_test_filter);

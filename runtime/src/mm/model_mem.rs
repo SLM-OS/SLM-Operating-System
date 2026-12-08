@@ -7,7 +7,8 @@
 //! All allocations are 2MB aligned for ARM L2 block efficiency.
 
 use core::ptr::addr_of_mut;
-use core::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use core::sync::atomic::{AtomicU8, Ordering};
+use crate::sync::RtLock;
 use crate::kernel_ffi;
 
 // =============================================================================
@@ -568,19 +569,39 @@ impl PoolStats {
 // Global Allocator State
 // =============================================================================
 
-/// Spinlock for protecting allocator state.
-static LOCK: AtomicBool = AtomicBool::new(false);
+/// Lock for the allocator state, always taken with
+/// `RtLock::lock_irqsave` (#1104).
+///
+/// IRQs stay masked while it is held, like `spin_lock_irqsave` and the
+/// msg_router lock (#1093). The pool stats are also read from
+/// IRQs-off context: net_pump's 1 Hz telemetry publish runs inside the
+/// lwIP core lock. With IRQs left on, a task preempted while holding
+/// LOCK on CPU 0 (the telnet shell running `bench eviction-e2e`) could
+/// never run again once net_pump, pinned to the same CPU, spun on LOCK
+/// with IRQs masked: CPU 0 hung, taking the network and the serial
+/// shell with it. Under lockdep a holder of this class with IRQs on
+/// prints a `LOCKDEP: rust class=mm::model_mem` line.
+///
+/// Nothing may allocate, free, or take a `lock_yielding` lock while
+/// LOCK is held: the heap (`linked_list_allocator::LockedHeap`) and the
+/// eviction registry lock leave IRQs on, so the same deadlock would
+/// come back through them. Callers size their Vecs before taking LOCK
+/// (snapshot helpers, `drain_expired_into`), build or drop the tracker
+/// outside it, and call into the eviction registry after releasing it.
+/// The only nested lock is the kernel PMM's (`spin_lock_irqsave`),
+/// when a reinit frees the pool backing.
+static LOCK: RtLock = RtLock::new("mm::model_mem");
 
 /// Initialization state.
 static INITIALIZED: AtomicU8 = AtomicU8::new(0);
 
 /// Global allocator instance.
-/// SAFETY: Only accessed while holding LOCK (enforced by SpinGuard).
+/// SAFETY: Only accessed while holding LOCK.
 static mut WEIGHT_POOL: MemoryPool = MemoryPool::new();
 static mut WORKSPACE_POOL: MemoryPool = MemoryPool::new();
 
 // SAFETY: The static-mut pools above are accessed only while holding
-// `LOCK` (the SpinGuard pattern). MemoryPool itself contains plain
+// `LOCK` (the RAII guard pattern). MemoryPool itself contains plain
 // data (a free-list array of usizes plus block-state metadata) — no
 // interior mutability primitive is needed because the lock provides
 // exclusive access. Spelling out the impl makes the soundness
@@ -589,7 +610,7 @@ unsafe impl Sync for MemoryPool {}
 
 /// Recently-evicted content tracker. `None` until `model_mem_init`
 /// constructs it; retained for the life of the runtime. Protected by
-/// the allocator's `LOCK` so callers holding the SpinGuard can
+/// the allocator's `LOCK` so callers holding it can
 /// inspect or mutate it freely.
 ///
 /// The tracker lives behind the `ai_eviction` feature gate; in
@@ -597,62 +618,6 @@ unsafe impl Sync for MemoryPool {}
 /// allocator simplicity but is never read. LTO drops it.
 #[cfg(feature = "ai_eviction")]
 static mut EVICTED_CONTENT_TRACKER: Option<super::eviction::EvictedContentTracker> = None;
-
-extern "C" {
-    fn slm_irq_save() -> u64;
-    fn slm_irq_restore(flags: u64);
-}
-
-/// RAII guard for the allocator spinlock.
-///
-/// Replaces manual `lock_acquire`/`lock_release` pairs: the lock is
-/// released on drop, so panics or early returns can't leak the lock.
-/// (We compile with `panic = "abort"`, but RAII still protects against
-/// accidental `?` / early-return leaks.)
-///
-/// IRQs stay masked while it is held, like `spin_lock_irqsave` and the
-/// msg_router guard (#1093). The pool stats are also read from
-/// IRQs-off context: net_pump's 1 Hz telemetry publish runs inside the
-/// lwIP core lock. With IRQs left on, a task preempted while holding
-/// LOCK on CPU 0 (the telnet shell running `bench eviction-e2e`) could
-/// never run again once net_pump, pinned to the same CPU, spun on LOCK
-/// with IRQs masked: CPU 0 hung, taking the network and the serial
-/// shell with it.
-///
-/// Nothing may allocate, free, or take another plain spinlock while
-/// LOCK is held: the heap (`linked_list_allocator::LockedHeap`) and the
-/// eviction registry lock leave IRQs on, so the same deadlock would
-/// come back through them. Callers size their Vecs before taking LOCK
-/// (snapshot helpers, `drain_expired_into`), build or drop the tracker
-/// outside it, and call into the eviction registry after releasing it.
-/// The only nested lock is the kernel PMM's (`spin_lock_irqsave`),
-/// when a reinit frees the pool backing.
-struct SpinGuard {
-    irq_flags: u64,
-}
-
-impl SpinGuard {
-    fn new() -> Self {
-        // SAFETY: slm_irq_save reads DAIF (ARM64) / EFLAGS (x86_64) and
-        // masks IRQs; always safe to call.
-        let irq_flags = unsafe { slm_irq_save() };
-        while LOCK
-            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
-            core::hint::spin_loop();
-        }
-        SpinGuard { irq_flags }
-    }
-}
-
-impl Drop for SpinGuard {
-    fn drop(&mut self) {
-        LOCK.store(false, Ordering::Release);
-        // SAFETY: restores the IRQ state saved by the paired new().
-        unsafe { slm_irq_restore(self.irq_flags) };
-    }
-}
 
 /// Check if initialized.
 fn is_initialized() -> bool {
@@ -742,8 +707,8 @@ pub fn model_mem_init(weight_mb: usize, workspace_mb: usize) -> Result<(), Alloc
     #[cfg(feature = "ai_eviction")]
     let old_tracker: Option<super::eviction::EvictedContentTracker>;
     {
-        let _g = SpinGuard::new();
-        // SAFETY: SpinGuard held — exclusive access to the pool statics.
+        let _g = LOCK.lock_irqsave();
+        // SAFETY: LOCK held — exclusive access to the pool statics.
         // `addr_of_mut!` avoids creating a reference to the mutable static.
         unsafe {
             (*addr_of_mut!(WEIGHT_POOL)).init(weight_base, weight_blocks, true);
@@ -806,8 +771,8 @@ pub fn model_mem_reinit(weight_mb: usize, workspace_mb: usize) -> Result<(), All
         #[cfg(feature = "ai_eviction")]
         let stale_tracker: Option<super::eviction::EvictedContentTracker>;
         {
-            let _g = SpinGuard::new();
-            // SAFETY: SpinGuard held — exclusive access to the pool
+            let _g = LOCK.lock_irqsave();
+            // SAFETY: LOCK held — exclusive access to the pool
             // statics. We free each pool's backing pages, then reset the
             // pool structs and the eviction tracker so a fresh
             // model_mem_init starts from a clean slate. The tracker is
@@ -864,8 +829,8 @@ fn alloc_with_eviction(pool_id: u8) -> Result<ModelHandle, AllocError> {
 
     // First attempt — the common case, lock held once.
     let first = {
-        let _g = SpinGuard::new();
-        // SAFETY: SpinGuard held — exclusive access to the pool static.
+        let _g = LOCK.lock_irqsave();
+        // SAFETY: LOCK held — exclusive access to the pool static.
         unsafe { pool_alloc_raw(pool_id) }
     };
     match first {
@@ -885,16 +850,16 @@ fn alloc_with_eviction(pool_id: u8) -> Result<ModelHandle, AllocError> {
 }
 
 /// Invoke `alloc` on the pool identified by `pool_id`.
-/// Caller must hold the allocator SpinGuard.
+/// Caller must hold the allocator LOCK.
 ///
 /// # Safety
-/// Callers must hold `LOCK` (via SpinGuard) before invoking.
+/// Callers must hold `LOCK` before invoking.
 unsafe fn pool_alloc_raw(pool_id: u8) -> Result<ModelHandle, AllocError> {
     // Enforce the SAFETY contract in debug builds. Cheap and catches
-    // a future caller that forgets to take the SpinGuard before
+    // a future caller that forgets to take LOCK before
     // invoking pool_alloc_raw — which would otherwise be silent UB.
     debug_assert!(
-        LOCK.load(Ordering::Relaxed),
+        LOCK.is_locked(),
         "pool_alloc_raw called without holding LOCK"
     );
     match pool_id {
@@ -933,7 +898,7 @@ fn evict_and_retry(pool_id: u8) -> Result<ModelHandle, AllocError> {
     let mut expired_ids: alloc::vec::Vec<u32> =
         alloc::vec::Vec::with_capacity(eviction::EVICTION_TRACKER_CAPACITY);
     {
-        let _g = SpinGuard::new();
+        let _g = LOCK.lock_irqsave();
         // SAFETY: _g held — exclusive access.
         unsafe {
             if let Some(t) = &mut *addr_of_mut!(EVICTED_CONTENT_TRACKER) {
@@ -996,7 +961,7 @@ fn evict_and_retry(pool_id: u8) -> Result<ModelHandle, AllocError> {
         // sharer's reference. Only a free that actually reclaimed the
         // slot counts as an eviction.
         let freed = {
-            let _g = SpinGuard::new();
+            let _g = LOCK.lock_irqsave();
             // SAFETY: _g held — exclusive access.
             unsafe {
                 let pool_ptr = match pool_id {
@@ -1047,8 +1012,8 @@ fn evict_and_retry(pool_id: u8) -> Result<ModelHandle, AllocError> {
     // Retry allocation. Reached after a reclaim, or with the
     // candidate list exhausted — a concurrent free may still have
     // opened a slot in the latter case, so the retry is unconditional.
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held.
     unsafe { pool_alloc_raw(pool_id) }
 }
 
@@ -1064,8 +1029,8 @@ pub fn free(handle: ModelHandle) -> Result<(), AllocError> {
         return Err(AllocError::InvalidHandle);
     }
 
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to pool statics.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to pool statics.
     unsafe {
         match handle.pool_id {
             POOL_WEIGHT => (*addr_of_mut!(WEIGHT_POOL)).free(handle),
@@ -1087,8 +1052,8 @@ pub fn share(handle: ModelHandle) -> Result<ModelHandle, AllocError> {
         return Err(AllocError::InvalidHandle);
     }
 
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to pool statics.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to pool statics.
     unsafe {
         match handle.pool_id {
             POOL_WEIGHT => (*addr_of_mut!(WEIGHT_POOL)).share(handle),
@@ -1113,8 +1078,8 @@ pub fn get_ptr(handle: ModelHandle) -> Option<*mut u8> {
         return None;
     }
 
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to pool statics.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to pool statics.
     unsafe {
         match handle.pool_id {
             POOL_WEIGHT => (*addr_of_mut!(WEIGHT_POOL)).get_ptr(handle),
@@ -1132,8 +1097,8 @@ pub fn get_size(handle: ModelHandle) -> Option<usize> {
         return None;
     }
 
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to pool statics.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to pool statics.
     unsafe {
         match handle.pool_id {
             POOL_WEIGHT => (*addr_of_mut!(WEIGHT_POOL)).get_size(handle),
@@ -1156,8 +1121,8 @@ pub fn weight_pool_stats() -> PoolStats {
         };
     }
 
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to WEIGHT_POOL.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to WEIGHT_POOL.
     unsafe { (*addr_of_mut!(WEIGHT_POOL)).stats() }
 }
 
@@ -1174,8 +1139,8 @@ pub fn workspace_pool_stats() -> PoolStats {
         };
     }
 
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to WORKSPACE_POOL.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to WORKSPACE_POOL.
     unsafe { (*addr_of_mut!(WORKSPACE_POOL)).stats() }
 }
 
@@ -1196,8 +1161,8 @@ pub fn touch(handle: ModelHandle) -> Result<(), AllocError> {
         return Err(AllocError::InvalidHandle);
     }
 
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to pool statics.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to pool statics.
     unsafe {
         match handle.pool_id {
             POOL_WEIGHT => (*addr_of_mut!(WEIGHT_POOL)).touch(handle),
@@ -1227,8 +1192,8 @@ pub fn set_metadata(
     }
 
     let result = {
-        let _g = SpinGuard::new();
-        // SAFETY: SpinGuard held — exclusive access to pool statics.
+        let _g = LOCK.lock_irqsave();
+        // SAFETY: LOCK held — exclusive access to pool statics.
         unsafe {
             match handle.pool_id {
                 POOL_WEIGHT => (*addr_of_mut!(WEIGHT_POOL))
@@ -1256,7 +1221,7 @@ pub fn set_metadata(
         };
         let now = kernel_ffi::get_time_ns();
         let hit_id = {
-            let _g = SpinGuard::new();
+            let _g = LOCK.lock_irqsave();
             // SAFETY: _g held — exclusive access.
             unsafe {
                 match &mut *addr_of_mut!(EVICTED_CONTENT_TRACKER) {
@@ -1281,8 +1246,8 @@ pub fn set_gpu_mapped(handle: ModelHandle, mapped: bool) -> Result<(), AllocErro
         return Err(AllocError::InvalidHandle);
     }
 
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to pool statics.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to pool statics.
     unsafe {
         match handle.pool_id {
             POOL_WEIGHT => (*addr_of_mut!(WEIGHT_POOL)).set_gpu_mapped(handle, mapped),
@@ -1301,8 +1266,8 @@ pub fn set_dirty(handle: ModelHandle, dirty: bool) -> Result<(), AllocError> {
         return Err(AllocError::InvalidHandle);
     }
 
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to pool statics.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to pool statics.
     unsafe {
         match handle.pool_id {
             POOL_WEIGHT => (*addr_of_mut!(WEIGHT_POOL)).set_dirty(handle, dirty),
@@ -1323,8 +1288,8 @@ pub fn set_access_pattern(handle: ModelHandle, pattern: u8) -> Result<(), AllocE
         return Err(AllocError::InvalidHandle);
     }
 
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to pool statics.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to pool statics.
     unsafe {
         match handle.pool_id {
             POOL_WEIGHT => (*addr_of_mut!(WEIGHT_POOL)).set_access_pattern(handle, pattern),
@@ -1351,8 +1316,8 @@ pub fn set_eviction_times(
         return Err(AllocError::InvalidHandle);
     }
 
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to pool statics.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to pool statics.
     unsafe {
         match handle.pool_id {
             POOL_WEIGHT => (*addr_of_mut!(WEIGHT_POOL))
@@ -1377,8 +1342,8 @@ pub fn get_tracking(
     if !is_initialized() || handle.is_null() {
         return None;
     }
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to pool statics.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to pool statics.
     unsafe {
         let pool_ptr = match handle.pool_id {
             POOL_WEIGHT => addr_of_mut!(WEIGHT_POOL),
@@ -1423,8 +1388,8 @@ pub fn snapshot_evictable_blocks() -> alloc::vec::Vec<super::eviction::BlockMeta
     // Allocate before taking LOCK (it masks IRQs); push never grows it.
     let mut out: alloc::vec::Vec<super::eviction::BlockMeta> =
         alloc::vec::Vec::with_capacity(pool_block_capacity(None));
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to pool statics.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to pool statics.
     unsafe {
         for (pool_id, pool_ptr) in [
             (POOL_WEIGHT, addr_of_mut!(WEIGHT_POOL)),
@@ -1454,8 +1419,8 @@ pub fn count_evictable_blocks() -> usize {
     if !is_initialized() {
         return 0;
     }
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to pool statics.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to pool statics.
     unsafe {
         let mut n = 0usize;
         for pool_ptr in [addr_of_mut!(WEIGHT_POOL), addr_of_mut!(WORKSPACE_POOL)] {
@@ -1476,8 +1441,8 @@ pub fn count_evictable_blocks() -> usize {
 /// the fill only truncates the snapshot.
 #[cfg(feature = "ai_eviction")]
 fn pool_block_capacity(pool_id: Option<u8>) -> usize {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to pool statics.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to pool statics.
     unsafe {
         let w = (*addr_of_mut!(WEIGHT_POOL)).block_count;
         let ws = (*addr_of_mut!(WORKSPACE_POOL)).block_count;
@@ -1507,8 +1472,8 @@ fn snapshot_pool_candidates(
     // Allocate before taking LOCK (it masks IRQs); push never grows it.
     let mut out: alloc::vec::Vec<(super::eviction::BlockMeta, u8)> =
         alloc::vec::Vec::with_capacity(pool_block_capacity(Some(pool_id)));
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to pool statics.
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to pool statics.
     unsafe {
         let pool_ptr = match pool_id {
             POOL_WEIGHT => addr_of_mut!(WEIGHT_POOL),
@@ -1659,7 +1624,7 @@ mod eviction_tests {
     use super::*;
     use crate::mm::eviction::{self, BlockMeta, EvictionPolicy, PoolType};
     use alloc::boxed::Box;
-    use core::sync::atomic::AtomicU32;
+    use core::sync::atomic::{AtomicBool, AtomicU32};
 
     /// Tests here mutate the global pools + policy registry, so they
     /// must not interleave. Same TestSerialGuard pattern as

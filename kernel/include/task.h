@@ -40,6 +40,12 @@
  * by task_sleep_ms before it would have slept. Closes the wake-before-
  * sleep race in the hailo control wait-queue (and any future consumer).
  *
+ * TASK_FLAG_SLEEP_WOKEN (#1104) is a transient bit under sleep_queue_lock:
+ * cleared when a task enqueues itself on the sleep queue, set by
+ * task_sleep_wake when it takes the task off the queue (an early wake,
+ * not a deadline expiry). task_backoff_sleep_ms reads it to hand that
+ * wake on as TASK_FLAG_WAKEUP_PENDING.
+ *
  * The `flags` field is a `uint8_t`. Permanent-bit set-once-at-creation
  * (TASK_FLAG_IDLE) and lock-protected transient bits (TASK_FLAG_WAKEUP_PENDING)
  * coexist because the only concurrent reader of permanent bits checks a
@@ -52,6 +58,7 @@
  * not a uniform property of this field. */
 #define TASK_FLAG_IDLE             (1u << 0)   /* per-CPU perpetual idle task */
 #define TASK_FLAG_WAKEUP_PENDING   (1u << 1)   /* task_sleep_wake fired pre-sleep */
+#define TASK_FLAG_SLEEP_WOKEN      (1u << 2)   /* task_sleep_wake ended a sleep */
 
 /* Task states */
 typedef enum {
@@ -242,18 +249,30 @@ struct task {
     /* User mode support (Phase 5 M4) */
     uint8_t is_user;                    /* 1 if runs at EL0, 0 for kernel EL1 */
 
-    /* Task-flag bits (#200 investigation, 2026-05-03). Currently
-     * only TASK_FLAG_IDLE is defined; set once at idle creation in
-     * `scheduler_init` / `scheduler_init_secondary`. Used by
+    /* Task-flag bits (#200 investigation, 2026-05-03). TASK_FLAG_IDLE
+     * is permanent, set once at idle creation in `scheduler_init` /
+     * `scheduler_init_secondary`; TASK_FLAG_WAKEUP_PENDING and
+     * TASK_FLAG_SLEEP_WOKEN are transient, under sleep_queue_lock (see
+     * the TASK_FLAG_* comment). TASK_FLAG_IDLE is used by
      * `is_idle_task(t)` for O(1) guards in state-mutation paths
      * (terminate, destroy, kill) — replaces the old loop-over-cpu_rq
      * pointer comparison. Pattern ported from Linux's PF_IDLE
      * (`include/linux/sched.h:PF_IDLE`).
      *
-     * Flag bits are ORed in; never cleared. Adding a new bit is
-     * additive and won't affect existing callers. */
+     * Permanent bits are ORed in and never cleared; transient bits
+     * follow the lifecycles in the TASK_FLAG_* comment above. The whole
+     * byte is zeroed when a slot is allocated or destroyed, so a task
+     * never inherits its slot's previous owner's bits (#1104: a stale
+     * WAKEUP_PENDING made a new task's first task_sleep_ms return at
+     * once). */
     uint8_t flags;                      /* TASK_FLAG_* bits */
-    uint8_t _user_pad[6];              /* Alignment padding */
+    /* 1: task_entry_trampoline left this task's IRQs masked by design
+     * (task_entry_unmasks_irq() false on the CPU it started on). Written
+     * only by the task itself at entry, 0 at creation; its own byte so no
+     * RMW races the lock-protected `flags`. Read through
+     * slm_task_runs_masked() by Rust RtLock (#1104). */
+    uint8_t entry_masked;
+    uint8_t _user_pad[5];              /* Alignment padding */
     void (*user_entry)(void *arg);      /* EL0 entry point (for user tasks) */
 
     /* Per-task TTBR0_EL1 L1 table (#697 PR-3 scaffolding).
@@ -428,6 +447,17 @@ int task_canary_check_all_unlocked(void);
 static inline bool is_idle_task(const struct task *t)
 {
     return t && (t->flags & TASK_FLAG_IDLE);
+}
+
+/*
+ * task_runs_masked — `t` is a non-idle task that runs with IRQs masked by
+ * design: task_entry_trampoline left it masked (entry_masked) because
+ * task_entry_unmasks_irq() was false where it started. A property of the
+ * task, which keeps it wherever it runs (#1104; slm_task_runs_masked).
+ */
+static inline bool task_runs_masked(const struct task *t)
+{
+    return t && !is_idle_task(t) && t->entry_masked;
 }
 
 /*
@@ -609,6 +639,17 @@ struct task *task_slot(uint32_t idx);
  * ms == 0 returns immediately.
  */
 void task_sleep_ms(uint32_t ms);
+
+/*
+ * task_sleep_ms for a lock back-off (Rust RtLock::lock_yielding, #1104):
+ * a TASK_FLAG_WAKEUP_PENDING set before the call is kept rather than
+ * consumed, and an early wake by task_sleep_wake during the sleep is
+ * turned back into a pending wake (task_sleep_wake records it as
+ * TASK_FLAG_SLEEP_WOKEN), so the caller's own later
+ * task_sleep_ms wait still sees it. Same rules as task_sleep_ms
+ * otherwise (task context, IRQs on, no spinlock held).
+ */
+void task_backoff_sleep_ms(uint32_t ms);
 
 /*
  * Wake any tasks whose sleep deadline has expired.

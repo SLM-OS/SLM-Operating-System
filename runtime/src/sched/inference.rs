@@ -27,6 +27,7 @@ use core::cell::UnsafeCell;
 use super::{Priority, CoreType, TaskDeadline};
 use crate::inference::{self, EngineError};
 use crate::mm::ModelHandle;
+use crate::sync::RtLock;
 
 extern "C" {
     #[link_name = "yield"]
@@ -291,7 +292,9 @@ static SLOTS: [Slot; MAX_BATCH] = [SLOT_INIT; MAX_BATCH];
 static mut PENDING: [u8; MAX_BATCH] = [0; MAX_BATCH];
 static PENDING_COUNT: AtomicUsize = AtomicUsize::new(0);
 
-static SCHED_LOCK: AtomicBool = AtomicBool::new(false);
+/// IRQ-saving (#1104): every section is a short walk of the fixed slot
+/// table and pending list, with no allocation and no engine call.
+static SCHED_LOCK: RtLock = RtLock::new("sched::inference::queue");
 
 /// Wall-clock nanoseconds when the currently-forming batch's first
 /// request was deposited. Used by the timer-flush waiter loop (#859).
@@ -306,7 +309,10 @@ static BATCH_FIRST_TIME_NS: AtomicU64 = AtomicU64::new(0);
 /// and a timer-flush caller from a waiter) can't race on the static
 /// `SCRATCH_IN` / `SCRATCH_OUT` slabs. Held strictly *outside*
 /// `SCHED_LOCK` to keep queue mutations unblocked during dispatch.
-static SCRATCH_LOCK: AtomicBool = AtomicBool::new(false);
+/// Task context only, `RtLock::lock_yielding` (#1104): it is held across
+/// a whole engine call, and a contending dispatcher yields so the holder
+/// can finish.
+static SCRATCH_LOCK: RtLock = RtLock::new("sched::inference::scratch");
 
 /// Runtime-toggleable mode. Default OFF; flipped by the admin toggle
 /// landing in #860.
@@ -334,48 +340,6 @@ static STAT_TIME_SAMPLES: AtomicU64 = AtomicU64::new(0);
 // =============================================================================
 // Lock helpers (RAII)
 // =============================================================================
-
-struct SchedGuard;
-
-impl SchedGuard {
-    fn new() -> Self {
-        while SCHED_LOCK
-            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
-            core::hint::spin_loop();
-        }
-        SchedGuard
-    }
-}
-
-impl Drop for SchedGuard {
-    fn drop(&mut self) {
-        SCHED_LOCK.store(false, Ordering::Release);
-    }
-}
-
-struct ScratchGuard;
-
-impl ScratchGuard {
-    fn new() -> Self {
-        while SCRATCH_LOCK
-            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
-            // Yield so a contending dispatcher's engine call can make
-            // progress under cooperative scheduling.
-            unsafe { sched_yield() };
-        }
-        ScratchGuard
-    }
-}
-
-impl Drop for ScratchGuard {
-    fn drop(&mut self) {
-        SCRATCH_LOCK.store(false, Ordering::Release);
-    }
-}
 
 // =============================================================================
 // Mode / configuration API
@@ -666,7 +630,7 @@ unsafe fn reserve_slot(
     output: *mut f32,
     output_len: usize,
 ) -> Option<usize> {
-    let _g = SchedGuard::new();
+    let _g = SCHED_LOCK.lock_irqsave();
 
     // Find a slot in IDLE state.
     let mut chosen: Option<usize> = None;
@@ -707,7 +671,7 @@ unsafe fn reserve_slot(
         // `release_slot_as_solo`) clears this when the queue empties.
         //
         // Relaxed is sufficient: the stamp is re-validated under
-        // `SchedGuard` in `try_claim_timeout_flush`, so the unlocked
+        // `SCHED_LOCK` in `try_claim_timeout_flush`, so the unlocked
         // fast-path observer may briefly see a stale 0 even after
         // `PENDING_COUNT` already shows > 0 (the Release-store above
         // is sequenced before this Relaxed store). The next waiter
@@ -742,7 +706,7 @@ fn decide_role(
     slot_idx: usize,
     cfg_size: usize,
 ) -> (Role, [u8; MAX_BATCH], usize) {
-    let _g = SchedGuard::new();
+    let _g = SCHED_LOCK.lock_irqsave();
     let n = PENDING_COUNT.load(Ordering::Relaxed);
 
     if n == 1 {
@@ -778,7 +742,7 @@ fn decide_role(
 
 /// Release a slot whose owner decided to go singleton.
 fn release_slot_as_solo(slot_idx: usize) {
-    let _g = SchedGuard::new();
+    let _g = SCHED_LOCK.lock_irqsave();
     // We're holding the only PENDING slot — remove the last entry of
     // the pending list and return the slot to IDLE.
     let n = PENDING_COUNT.load(Ordering::Relaxed);
@@ -833,10 +797,10 @@ fn release_slot_as_solo(slot_idx: usize) {
 /// `wait_for_slot`'s timeout claim). Each claims its slot list under
 /// `SCHED_LOCK`, but the actual scratch fill + engine call + fan-out
 /// happens outside `SCHED_LOCK` so submission can keep flowing. The
-/// `ScratchGuard` acquired at the top of this function serialises the
+/// `SCRATCH_LOCK` acquired at the top of this function serialises the
 /// concurrent dispatchers on `SCRATCH_IN` / `SCRATCH_OUT` and the
 /// per-call stats updates. The engine call itself is also serialised
-/// internally by `EngineGuard`, but `ScratchGuard` is needed because
+/// internally by `ENGINE_LOCK`, but `SCRATCH_LOCK` is needed because
 /// the scratch fill happens *before* the engine call.
 unsafe fn run_dispatcher(
     self_idx: usize,
@@ -845,9 +809,9 @@ unsafe fn run_dispatcher(
     kind: DispatchKind,
 ) -> Result<usize, EngineError> {
     // Serialise concurrent dispatchers on the static scratch slabs.
-    // SchedGuard is NOT held here — submission can continue forming
+    // SCHED_LOCK is NOT held here — submission can continue forming
     // the next batch while we dispatch.
-    let _scratch = ScratchGuard::new();
+    let _scratch = SCRATCH_LOCK.lock_yielding();
     // All claimed slots must agree on model_index — different-model
     // batches aren't supported. The reserve protocol doesn't currently
     // gate on this, so we verify and split if necessary. In practice
@@ -1070,7 +1034,7 @@ fn try_claim_timeout_flush() -> Option<([u8; MAX_BATCH], usize)> {
     }
 
     // Locked claim. Re-validate everything we just read.
-    let _g = SchedGuard::new();
+    let _g = SCHED_LOCK.lock_irqsave();
     let n = PENDING_COUNT.load(Ordering::Relaxed);
     if n == 0 {
         return None;

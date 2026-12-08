@@ -6,7 +6,7 @@
 //! inspect metadata for shell/UI status reporting.
 
 use core::ptr::addr_of_mut;
-use core::sync::atomic::{AtomicBool, Ordering};
+use crate::sync::RtLock;
 
 use super::blob::{parse_blob, BlobError, BlobHeader, BlobKind, ParsedBlob};
 
@@ -85,32 +85,16 @@ impl KindStore {
     }
 }
 
-static STORE_LOCK: AtomicBool = AtomicBool::new(false);
+/// Task-context only, `RtLock::lock_yielding` (#1104): sections clone
+/// and drop blob payloads (heap), and the readers are policy consults
+/// that run in tasks under the eviction registry lock. No IRQs-off path
+/// reaches it (the telemetry stats path reads neither blobs nor status).
+static STORE_LOCK: RtLock = RtLock::new("mm::eviction::store");
 static mut STORES: [KindStore; 3] = [
     KindStore::new(),
     KindStore::new(),
     KindStore::new(),
 ];
-
-struct SpinGuard;
-
-impl SpinGuard {
-    fn new() -> Self {
-        while STORE_LOCK
-            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
-            core::hint::spin_loop();
-        }
-        SpinGuard
-    }
-}
-
-impl Drop for SpinGuard {
-    fn drop(&mut self) {
-        STORE_LOCK.store(false, Ordering::Release);
-    }
-}
 
 const fn kind_index(kind: BlobKind) -> usize {
     match kind {
@@ -122,7 +106,7 @@ const fn kind_index(kind: BlobKind) -> usize {
 
 // SAFETY: Marked `unsafe fn` so callers cannot accidentally invoke
 // these without acknowledging the lock requirement. They return raw
-// pointers; dereferencing requires the SpinGuard to be held. The
+// pointers; dereferencing requires STORE_LOCK to be held. The
 // pointer arithmetic uses `addr_of_mut!` cast to *mut/*const without
 // ever materializing an intermediate reference, which is what the
 // previous implementation accidentally did via `&mut ... as *mut`.
@@ -137,7 +121,7 @@ unsafe fn store_ref(kind: BlobKind) -> *const KindStore {
 }
 
 pub fn reset() {
-    let _g = SpinGuard::new();
+    let _g = STORE_LOCK.lock_yielding();
     unsafe {
         let stores = addr_of_mut!(STORES);
         (*stores)[0] = KindStore::new();
@@ -153,7 +137,7 @@ pub fn stage_blob(bytes: &[u8]) -> Result<BlobKind, StoreError> {
 
 pub fn stage_parsed(parsed: ParsedBlob) -> Result<BlobKind, StoreError> {
     let kind = parsed.header.kind;
-    let _g = SpinGuard::new();
+    let _g = STORE_LOCK.lock_yielding();
     unsafe {
         let store = &mut *store_mut(kind);
         store.staged = Some(parsed);
@@ -164,7 +148,7 @@ pub fn stage_parsed(parsed: ParsedBlob) -> Result<BlobKind, StoreError> {
 
 pub fn activate(kind: BlobKind) -> Result<(), StoreError> {
     {
-        let _g = SpinGuard::new();
+        let _g = STORE_LOCK.lock_yielding();
         // SAFETY: _g held — exclusive access to this kind's store slot.
         unsafe {
             let store = &mut *store_mut(kind);
@@ -203,7 +187,7 @@ pub fn activate(kind: BlobKind) -> Result<(), StoreError> {
 }
 
 pub fn rollback(kind: BlobKind) -> Result<(), StoreError> {
-    let _g = SpinGuard::new();
+    let _g = STORE_LOCK.lock_yielding();
     unsafe {
         let store = &mut *store_mut(kind);
         let prior = store.rollback.take().ok_or(StoreError::NoRollbackBlob)?;
@@ -216,24 +200,24 @@ pub fn rollback(kind: BlobKind) -> Result<(), StoreError> {
 }
 
 pub fn clear(kind: BlobKind) {
-    let _g = SpinGuard::new();
+    let _g = STORE_LOCK.lock_yielding();
     unsafe {
         *store_mut(kind) = KindStore::new();
     }
 }
 
 pub fn status(kind: BlobKind) -> BlobStatus {
-    let _g = SpinGuard::new();
+    let _g = STORE_LOCK.lock_yielding();
     unsafe { (*store_ref(kind)).status(kind) }
 }
 
 pub fn staged_blob(kind: BlobKind) -> Option<ParsedBlob> {
-    let _g = SpinGuard::new();
+    let _g = STORE_LOCK.lock_yielding();
     unsafe { (*store_ref(kind)).staged.clone() }
 }
 
 pub fn active_blob(kind: BlobKind) -> Option<ParsedBlob> {
-    let _g = SpinGuard::new();
+    let _g = STORE_LOCK.lock_yielding();
     unsafe { (*store_ref(kind)).active.clone() }
 }
 

@@ -4,7 +4,7 @@
 
 use super::state::{ComponentInfo, ComponentState};
 use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicBool, Ordering};
+use crate::sync::RtLock;
 
 /// Maximum number of components that can be loaded simultaneously.
 pub const MAX_COMPONENTS: usize = 16;
@@ -31,9 +31,11 @@ impl<T> SyncWrapper<T> {
 /// Global component registry.
 ///
 /// Uses static storage to avoid heap allocation.
-/// Protected by a simple spinlock for thread safety.
+/// Protected by `REGISTRY_LOCK`.
 static REGISTRY: SyncWrapper<Registry> = SyncWrapper::new(Registry::new());
-static REGISTRY_LOCK: AtomicBool = AtomicBool::new(false);
+/// IRQ-saving (#1104): every section is a short scan of the fixed slot
+/// array with no allocation, so it is safe from any context.
+static REGISTRY_LOCK: RtLock = RtLock::new("component::registry");
 
 /// Component registry structure.
 struct Registry {
@@ -56,46 +58,9 @@ impl Registry {
     }
 }
 
-/// Acquire the registry lock.
-fn lock() {
-    while REGISTRY_LOCK.compare_exchange_weak(
-        false,
-        true,
-        Ordering::Acquire,
-        Ordering::Relaxed,
-    ).is_err() {
-        core::hint::spin_loop();
-    }
-}
-
-/// Release the registry lock.
-fn unlock() {
-    REGISTRY_LOCK.store(false, Ordering::Release);
-}
-
-/// RAII guard for REGISTRY_LOCK. Used by paths with multiple early
-/// returns where hand-rolled `lock()/unlock()` is fragile (an edit
-/// that introduces a new early-return path easily forgets the
-/// matching unlock). Other functions in this file still use the
-/// explicit pair where the control flow is straight-line.
-struct SpinGuard;
-
-impl SpinGuard {
-    fn new() -> Self {
-        lock();
-        SpinGuard
-    }
-}
-
-impl Drop for SpinGuard {
-    fn drop(&mut self) {
-        unlock();
-    }
-}
-
 /// Initialize the component registry.
 pub fn init() {
-    lock();
+    let _g = REGISTRY_LOCK.lock_irqsave();
     // SAFETY: We hold the lock, SyncUnsafeCell guarantees no other access
     unsafe {
         let reg = &mut *REGISTRY.get();
@@ -107,15 +72,13 @@ pub fn init() {
             reg.initialized = true;
         }
     }
-    unlock();
 }
 
 /// Get the number of active components.
 pub fn count() -> usize {
-    lock();
+    let _g = REGISTRY_LOCK.lock_irqsave();
     // SAFETY: We hold the lock, SyncUnsafeCell guarantees no other access
     let c = unsafe { (*REGISTRY.get()).count };
-    unlock();
     c
 }
 
@@ -123,7 +86,7 @@ pub fn count() -> usize {
 ///
 /// Returns the slot index on success.
 pub fn register(info: ComponentInfo) -> Result<usize, &'static str> {
-    lock();
+    let _g = REGISTRY_LOCK.lock_irqsave();
     // SAFETY: We hold the lock, SyncUnsafeCell guarantees no other access
     let result = unsafe {
         let reg = &mut *REGISTRY.get();
@@ -145,13 +108,12 @@ pub fn register(info: ComponentInfo) -> Result<usize, &'static str> {
             None => Err("No free component slots"),
         }
     };
-    unlock();
     result
 }
 
 /// Unregister a component by index.
 pub fn unregister(index: usize) -> Result<(), &'static str> {
-    lock();
+    let _g = REGISTRY_LOCK.lock_irqsave();
     // SAFETY: We hold the lock, SyncUnsafeCell guarantees no other access
     let result = unsafe {
         let reg = &mut *REGISTRY.get();
@@ -167,13 +129,12 @@ pub fn unregister(index: usize) -> Result<(), &'static str> {
             Ok(())
         }
     };
-    unlock();
     result
 }
 
 /// Get component info by index.
 pub fn get_by_index(index: usize) -> Option<ComponentInfo> {
-    lock();
+    let _g = REGISTRY_LOCK.lock_irqsave();
     // SAFETY: We hold the lock, SyncUnsafeCell guarantees no other access
     let result = unsafe {
         let reg = &*REGISTRY.get();
@@ -185,17 +146,15 @@ pub fn get_by_index(index: usize) -> Option<ComponentInfo> {
             Some(reg.components[index].clone())
         }
     };
-    unlock();
     result
 }
 
 /// Find a component by name.
 ///
-/// Returns the slot index if found. Uses RAII SpinGuard so the
-/// early-return path can't leak the registry lock.
+/// Returns the slot index if found.
 pub fn find_by_name(name: &[u8]) -> Option<usize> {
-    let _g = SpinGuard::new();
-    // SAFETY: SpinGuard held — exclusive access to REGISTRY.
+    let _g = REGISTRY_LOCK.lock_irqsave();
+    // SAFETY: REGISTRY_LOCK held — exclusive access to REGISTRY.
     unsafe {
         let reg = &*REGISTRY.get();
         for (i, slot) in reg.components.iter().enumerate() {
@@ -217,7 +176,7 @@ pub fn find_by_name(name: &[u8]) -> Option<usize> {
 
 /// Set component state.
 pub fn set_state(index: usize, state: ComponentState) -> Result<(), &'static str> {
-    lock();
+    let _g = REGISTRY_LOCK.lock_irqsave();
     // SAFETY: We hold the lock, SyncUnsafeCell guarantees no other access
     let result = unsafe {
         let reg = &mut *REGISTRY.get();
@@ -235,7 +194,6 @@ pub fn set_state(index: usize, state: ComponentState) -> Result<(), &'static str
             Ok(())
         }
     };
-    unlock();
     result
 }
 
