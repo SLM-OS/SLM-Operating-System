@@ -788,6 +788,38 @@ static bool regs_wait_done(uint32_t ms)
     return true;
 }
 
+/* S6 MUTATION A: stall the last CPU across coherency_regs_collect(). */
+static volatile uint32_t mut_stall_in;
+static volatile uint32_t mut_stall_release;
+static void mut_stall_entry(void *arg)
+{
+    (void)arg;
+    irq_flags_t f = irq_save();
+    __atomic_store_n(&mut_stall_in, 1u, __ATOMIC_RELEASE);
+    while (__atomic_load_n(&mut_stall_release, __ATOMIC_ACQUIRE) == 0u) {
+    }
+    irq_restore(f);
+    task_exit();
+}
+static void mut_stall_begin(void)
+{
+    uint32_t c = cpu_count - 1u;
+    __atomic_store_n(&mut_stall_in, 0u, __ATOMIC_RELEASE);
+    __atomic_store_n(&mut_stall_release, 0u, __ATOMIC_RELEASE);
+    struct task *t = task_create_with_priority("mut_stall", mut_stall_entry,
+                                               NULL, TASK_PRIORITY_CRITICAL);
+    task_set_affinity(t, c);
+    scheduler_add_task_to_cpu(t, c);
+    while (__atomic_load_n(&mut_stall_in, __ATOMIC_ACQUIRE) == 0u) {
+        yield();
+    }
+    uart_printf("[mut_stall] cpu%u occupied with IRQs masked\r\n", (unsigned)c);
+}
+static void mut_stall_end(void)
+{
+    __atomic_store_n(&mut_stall_release, 1u, __ATOMIC_RELEASE);
+}
+
 static void test_regs_every_cpu_reports(void)
 {
     struct coh_cpu_regs *regs = regs_col_regs;
@@ -796,6 +828,7 @@ static void test_regs_every_cpu_reports(void)
     regs_col_n = -1;
     regs_nvictim = 0;
     uint32_t here = cpu_id();
+    mut_stall_begin();
     struct task *col = task_create("regs_col", regs_col_entry, NULL);
     TEST_ASSERT_NOT_NULL(col);
     task_set_affinity(col, here);
@@ -835,6 +868,7 @@ static void test_regs_every_cpu_reports(void)
             (void)task_destroy_gen(regs_victim[i], regs_victim_gen[i]);
         }
     }
+    mut_stall_end();
     TEST_ASSERT_TRUE_MESSAGE(returned,
         "coherency_regs_collect abandoned: no return within the bound plus "
         "the reclaim wait (state above, [regs_bound])");
