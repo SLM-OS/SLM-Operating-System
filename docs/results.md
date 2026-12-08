@@ -44,14 +44,15 @@ under [`evidence/bench-2026-12/`](evidence/bench-2026-12/).
 
 1. [Language-model inference against Linux (Jetson)](#language-model-inference-against-linux-jetson)
 2. [Output agreement with llama.cpp](#output-agreement-with-llamacpp)
-3. [Other models, the CPU path and the Pi 5](#other-models-the-cpu-path-and-the-pi-5)
-4. [What runs where](#what-runs-where)
-5. [Learned kernel policies](#learned-kernel-policies)
-6. [Boot time](#boot-time)
-7. [Network](#network)
-8. [Kernel micro-benchmarks](#kernel-micro-benchmarks)
-9. [Code size and test suite](#code-size-and-test-suite)
-10. [Not measured](#not-measured)
+3. [Llama-3.2-1B against Linux (Jetson)](#llama-32-1b-against-linux-jetson)
+4. [Other models, the CPU path and the Pi 5](#other-models-the-cpu-path-and-the-pi-5)
+5. [What runs where](#what-runs-where)
+6. [Learned kernel policies](#learned-kernel-policies)
+7. [Boot time](#boot-time)
+8. [Network](#network)
+9. [Kernel micro-benchmarks](#kernel-micro-benchmarks)
+10. [Code size and test suite](#code-size-and-test-suite)
+11. [Not measured](#not-measured)
 
 ---
 
@@ -209,7 +210,7 @@ small margin means a near-tie. Manifests as in the inference table.
   compares outputs for slightly different token sequences. No llama.cpp CPU
   run was made for Llama, so there is no CPU-to-CUDA baseline for these
   margins.
-- On the board, `slm outcheck 0` (the GPU program against SLM-OS's own CPU path,
+- For Qwen2.5-1.5B (D1), on the board, `slm outcheck 0` (the GPU program against SLM-OS's own CPU path,
   16 steps) passed on all 3 boots, and `slm gpu opcheck 0` (each GPU op against
   its CPU reference), run on boots 2 and 3 only, reported 0 failures on both. `slm gpu golden`
   printed zero attempts in this campaign and gives no result.
@@ -218,7 +219,7 @@ small margin means a near-tie. Manifests as in the inference table.
 
 Measured on 2026-12-08 on jetson-nano-1, after #1468 (SLM-OS 05ea3791), with
 D1's method: the same harness, the Llama 3 prompt files in
-`scripts/bench/prompts/llama32/` (p1 and the 512- and 2048-token prompts),
+`scripts/bench/prompts/llama32/` (p1-p3 and the 512- and 2048-token prompts),
 greedy decoding, 256 tokens, context 4096, the clocks matched as for Qwen (GPU
 1020 MHz, EMC 3199 MHz, CPU 1728 MHz; Linux in MAXN_SUPER with
 `jetson_clocks`), the first run of each series dropped, and SLM-OS over 3
@@ -243,6 +244,12 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
   decode is 15 % below llama-server, 16 % below Ollama and 18 % below
   llama-bench. Time to first token is 2.3 times llama.cpp's at the short
   prompt, 4.1 times at 512 tokens and 10 times at 2048.
+- **Decode drifts down within a boot.** On every boot the short-prompt decode
+  falls with run order, not with the prompt: from 56.8-57.6 tok/s on the first six
+  p1 runs to 55.4-55.5 on the last (the p1 run of the `stats` block, after p2
+  and p3), so the p2 and p3 medians are lower. The p1 median is the D1 rule's
+  figure; at the late-run speed the gap to llama-server is 18 %. D1's Qwen runs
+  showed no such drift (53.90-53.94). Not investigated.
 - **Long contexts slow it sharply.** Prefill runs at about 280 tok/s over the
   2280-token prompt (`slm stats`), against 2519 tok/s for llama.cpp, and
   decode after that prompt falls to 32.4 tok/s, 43 % below its short-prompt

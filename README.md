@@ -21,15 +21,17 @@ exploratory research OS.
 Every measured figure on this page links to [`docs/results.md`](docs/results.md), where
 each one links to the manifest and raw output of its run (board, build, clocks,
 command, date). All were measured on 2026-12-06/07 at commit `602a5e55`, on one
-Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
+Jetson Orin Nano Super developer kit and one Raspberry Pi 5, except the
+Llama-3.2-1B GPU figures, measured with the same method on the same Jetson on
+2026-12-08 at commit `05ea3791`.
 
 ## What is notable
 
 1. **Its own GPU and inference stack, no Linux.** SLM-OS powers the Jetson's
    GPU up from cold and runs a language model's whole forward pass
    (Qwen2.5-1.5B or Llama-3.2-1B) as one GPU program: a single command
-   stream of tensor-core GPU kernels, submitted once per token. It loads NVIDIA's signed GPU firmware and uses no NVIDIA driver or
-   CUDA runtime. The OS kernel, SMP scheduler, drivers and GGUF and ONNX
+   stream of tensor-core GPU kernels, submitted once per token. It loads
+   NVIDIA's signed GPU firmware and uses no NVIDIA driver or CUDA runtime. The OS kernel, SMP scheduler, drivers and GGUF and ONNX
    runtimes are its own too: about 285,000 lines written for the project, tests
    and tooling included, excluding vendored and generated code.
    Sources: [code size by language](docs/results.md#code-size-and-test-suite),
@@ -104,7 +106,7 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
 |---|---|---|---|
 | Qwen2.5-1.5B decode, 64-token prompt (Jetson) | **53.92 tok/s** | llama.cpp 45.26; Ollama 45.59 | [inference](docs/results.md#language-model-inference-against-linux-jetson) |
 | Qwen2.5-1.5B time to first token, 64 / 2048-token prompt (Jetson) | 76 ms / 2314 ms | **llama.cpp 52.4 ms / 1100 ms** | [inference](docs/results.md#language-model-inference-against-linux-jetson) |
-| Greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 19, 49 and 82 tokens of three prompts, then diverges at low-margin steps; on one prompt earlier than llama.cpp's own CPU build | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
+| Qwen2.5-1.5B greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 19, 49 and 82 tokens of three prompts, then diverges at low-margin steps; on one prompt earlier than llama.cpp's own CPU build | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
 | Llama-3.2-1B decode, short prompt (Jetson) | 57.12 tok/s | **llama.cpp 67.52; Ollama 67.81** | [Llama](docs/results.md#llama-32-1b-against-linux-jetson) |
 | Llama-3.2-1B time to first token, short / 512 / 2048-token prompt (Jetson) | 96 ms / 832 ms / 8174 ms | **llama.cpp 41.2 ms / 200.7 ms / 813.2 ms** | [Llama](docs/results.md#llama-32-1b-against-linux-jetson) |
 | Llama-3.2-1B greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 249, 65 and 26 tokens of three prompts, then diverges at low-margin steps (0.010-0.049); prompts tokenized differently (#1486) | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |

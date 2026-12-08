@@ -44,7 +44,8 @@ the three short prompts
 gaps: SLM-OS tokenizes Llama 3 prompts with the GPT-2 pre-tokenizer, not
 `llama-bpe`, so a prompt's tokens can differ from llama.cpp's
 ([#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)), and long
-prompts are slow (8.2 s to the first token at about 2000 tokens,
+prompts are slow (8.2 s to the first token for the 2048-token prompt, which
+SLM-OS tokenizes to 2280 tokens,
 [#1488](https://github.com/SLM-OS/SLM-Operating-System/issues/1488)). D1's Llama
 GPU captures predate the fix and show the old failure. Llama uses its own chat template, so prompts go in with `--raw`
 ([`slm-prompt.md`](slm-prompt.md#prompt-text-and-options)).

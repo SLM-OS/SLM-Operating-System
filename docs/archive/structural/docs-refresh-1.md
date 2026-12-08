@@ -326,6 +326,10 @@ medians are printed by `scripts/bench/summarize-llama-1468.sh`, whose output is
 - **SLM-OS is slower than llama.cpp on Llama**, unlike Qwen: decode is 15 % below
   llama-server, 16 % below Ollama and 18 % below llama-bench; TTFT is 2.3, 4.1 and 10 times
   llama.cpp's at the three prompt lengths.
+- **Decode drifts down within a boot**: on every boot the short-prompt decode falls with run
+  order (56.8-57.6 tok/s on the first six p1 runs, 55.4-55.5 on the last, the `stats` block's p1
+  after p2 and p3), so the p2 / p3 medians reflect run order, not the prompt. At the late-run
+  speed the gap to llama-server is 18 %. Qwen showed no such drift (§1). Not investigated.
 - **Long contexts slow it sharply** (**#1488**, filed here): over the 2280-token prompt the
   prefill rate is about 280 tok/s (`slm stats`: 2280 tokens in 8145 ms) against 2519 tok/s
   for llama.cpp, and decode afterwards is 43 % below the short-prompt speed (llama.cpp 6 %,
