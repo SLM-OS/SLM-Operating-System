@@ -6,6 +6,9 @@
 # extractor must read launch facts from a synthetic cubin and refuse kernels
 # SLM-OS could not launch. With nvcc present: a real build, then every manifest
 # entry must match its .sass by size and hash and carry a sane ABI.
+# Every manifest block is checked against an expected shape: the GQA HMMA
+# kernels' from their source (__launch_bounds__ and warp count) and the
+# launch plan in kernel/gpu/slm_prog.c (#1479), the rest from the name.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -123,6 +126,63 @@ else
     echo "SKIP: CPU reference check, no g++"
 fi
 
+# 3b. Expected block shapes. The GQA HMMA kernels (#1167) are 32 * warps
+#     threads with the warp in threadIdx.y; the warp count comes from
+#     slm_gqa_hmma.cu and must equal the block_y slm_prog.c launches them
+#     with. The other kernels follow their name. Checked here against the
+#     checked-in manifest (no toolkit needed) and in step 4 against a real
+#     build.
+cat > "$TMP/block_rule.py" <<'EOF'
+import re
+
+def gqa_hmma_blocks(cu_path, plan_path):
+    src = open(cu_path).read()
+    assert re.search(r"__launch_bounds__\(32 \* \(warps\)\)", src), \
+        "GQ_KERNEL no longer declares __launch_bounds__(32 * (warps))"
+    assert "threadIdx.x, threadIdx.y" in src, "GQ_KERNEL no longer passes the warp as threadIdx.y"
+    defs = {k: int(v) for k, v in re.findall(r"^#define\s+(\w+)\s+(\d+)\b", src, re.M)}
+    kernels = re.findall(r"^GQ_KERNEL\((\w+),\s*\w+,\s*\w+,\s*(\w+),", src, re.M)
+    assert kernels, "no GQ_KERNEL in " + cu_path
+    want = {name: [32, defs[warps], 1] for name, warps in kernels}
+    plan = open(plan_path).read()
+    m = re.search(r"if \(sass == SLM_SASS_GQA_HMMA_DEC\) \{(.*?)\} else \{(.*?)\}", plan, re.S)
+    assert m, "slm_prog.c: GQA HMMA launch branch not found"
+    ys = [re.findall(r"l->block_y = (\d+)u?;", body) for body in m.groups()]
+    assert all(len(y) == 1 for y in ys), ("slm_prog.c: GQA HMMA block_y", ys)
+    for name, y in zip(("slm_gqa_hmma_dec", "slm_gqa_hmma_pf"), ys):
+        assert name in want, name + " not in " + cu_path
+        assert want[name][1] == int(y[0]), \
+            f"{name}: slm_gqa_hmma.cu has {want[name][1]} warps, slm_prog.c launches block_y {y[0]}"
+    return want
+
+def expected_block(name, gqa):
+    if name in ("slm_add_w8", "slm_swiglu_w8", "slm_swiglu_q8"):
+        return [256, 1, 1]
+    if name.startswith("slm_gqa_hmma"):
+        assert name in gqa, name + ": no GQ_KERNEL in slm_gqa_hmma.cu"
+        return gqa[name]
+    if name.endswith(("_w8", "_bs", "_bsq", "_q8")):
+        return [32, 8, 1]
+    if name.endswith("_b1"):
+        return [32, "nw", 1]
+    return [32, 1, 1]
+
+def check_blocks(entries, gqa):
+    for e in entries:
+        want = expected_block(e["name"], gqa)
+        assert e["block"] == want, f"{e['name']}: block {e['block']}, expected {want}"
+EOF
+python3 - "$TMP" "$ROOT" <<'EOF'
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from block_rule import gqa_hmma_blocks, check_blocks
+root = sys.argv[2]
+gqa = gqa_hmma_blocks(root + "/scripts/cuda/slm/slm_gqa_hmma.cu", root + "/kernel/gpu/slm_prog.c")
+entries = json.load(open(root + "/scripts/cuda/slm/MANIFEST.json"))["entries"]
+check_blocks(entries, gqa)
+print(f"PASS: checked-in manifest blocks match the sources and the launch plan ({len(entries)} kernels)")
+EOF
+
 # 4. Real build when a toolkit is there.
 if ! command -v nvcc >/dev/null 2>&1 && [ ! -x /usr/local/cuda/bin/nvcc ]; then
     echo "SKIP: real build, no nvcc"
@@ -136,25 +196,23 @@ if [ "$REAL_VER" != "12.0" ]; then
 fi
 MANIFEST_OUT="$TMP/MANIFEST.json" bash "$ROOT/scripts/cuda/build-oplib-shaders.sh" "$TMP/out" \
     > "$TMP/build.log" 2>&1 || { cat "$TMP/build.log"; fail "real build"; }
-python3 - "$TMP/MANIFEST.json" "$TMP/out" "$ROOT/scripts/cuda/slm/MANIFEST.json" <<'EOF'
+python3 - "$TMP/MANIFEST.json" "$TMP/out" "$ROOT/scripts/cuda/slm/MANIFEST.json" "$TMP" "$ROOT" <<'EOF'
 import hashlib, json, os, sys
+sys.path.insert(0, sys.argv[4])
+from block_rule import gqa_hmma_blocks, check_blocks
+gqa = gqa_hmma_blocks(sys.argv[5] + "/scripts/cuda/slm/slm_gqa_hmma.cu",
+                      sys.argv[5] + "/kernel/gpu/slm_prog.c")
 m = json.load(open(sys.argv[1]))
 want_tiers = {"slm_mm_q4k_hmma_b8": "HMMA", "slm_mm_q4k_simt": "SIMT",
               "slm_mm_q6k_hmma_b64": "HMMA", "slm_gqa": "SIMT"}
 names = {e["name"]: e for e in m["entries"]}
+check_blocks(m["entries"], gqa)
 for n, t in want_tiers.items():
     assert names[n]["tier"] == t, n
 for e in m["entries"]:
     data = open(os.path.join(sys.argv[2], e["sass"]), "rb").read()
     assert len(data) == e["code_bytes"] and hashlib.sha256(data).hexdigest() == e["sha256"], e["name"]
     assert len(data) % 128 == 0 and data, e["name"]
-    assert e["block"][2] == 1, e["name"]
-    if e["name"] in ("slm_add_w8", "slm_swiglu_w8", "slm_swiglu_q8"):
-        assert e["block"] == [256, 1, 1], e["name"]
-    else:
-        assert e["block"][0] == 32, e["name"]
-        want = 8 if e["name"].endswith(("_w8", "_bs", "_bsq", "_q8")) else "nw" if e["name"].endswith("_b1") else 1
-        assert e["block"][1] == want, e["name"]
     assert 0 < e["regs"] < 256, e["name"]
     off = 0x160
     for a in e["abi"]:

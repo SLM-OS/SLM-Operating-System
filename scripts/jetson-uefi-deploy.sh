@@ -104,7 +104,12 @@
 # Test hooks (scripts/tests/test-jetson-uefi-deploy.sh): JUD_SSH and
 # JUD_SCP replace the ssh and scp commands, JUD_RTMP the remote staging
 # directory (/tmp); JUD_DROP_CACHES replaces /proc/sys/vm/drop_caches on
-# the remote side.
+# the remote side. Two more are read on the remote side, so they only
+# reach a local shim (ssh does not pass the environment on), and a real
+# board always gets the defaults: JUD_ESP_TICK, the seconds one step of
+# the ESP_WAIT_SECS wait sleeps (1), and JUD_REBOOT_DELAY, the seconds
+# between "rebooting" and `systemctl reboot` (1, so the ssh session
+# closes first). The host test sets both near zero.
 
 set -euo pipefail
 
@@ -262,6 +267,8 @@ fi
 set -euo pipefail
 esp_dev="$1"; esp_wait="$2"; mode="$3"; entry="$4"; entry_create="$5"; entry_delete="$6"; shift 6
 drop="${JUD_DROP_CACHES:-/proc/sys/vm/drop_caches}"
+tick="${JUD_ESP_TICK:-1}"            # one step of the ESP wait, in seconds
+reboot_delay="${JUD_REBOOT_DELAY:-1}"
 
 # ssh answers before udev has finished probing the NVMe right after SD
 # Linux boots, so by-partlabel/SLMOS-ESP may not exist yet (#1328: it
@@ -278,7 +285,7 @@ while [ ! -e "$esp_dev" ]; do
         udevadm settle --timeout="$esp_wait" >/dev/null 2>&1 || true
         [ ! -e "$esp_dev" ] || break
     fi
-    sleep 1; waited=$((waited + 1))
+    sleep "$tick"; waited=$((waited + 1))
 done
 [ "$waited" -eq 0 ] || echo "esp: $esp_dev appeared after ${waited}s"
 
@@ -333,7 +340,7 @@ if [ "$mode" = bootnext ] || [ "$mode" = clear-bootnext ]; then
     n=$(entry_num "$entry"); [ -n "$n" ] || { echo "no UEFI boot entry labelled '$entry'" >&2; exit 1; }
     efibootmgr --bootnext "$n" >/dev/null
     echo "BootNext=$n ('$entry'); rebooting"
-    (sleep 1; systemctl reboot) >/dev/null 2>&1 &
+    (sleep "$reboot_delay"; systemctl reboot) >/dev/null 2>&1 &
     exit 0
 fi
 
@@ -438,5 +445,5 @@ fi
 [ -n "$n" ] || { echo "no UEFI boot entry labelled '$entry'" >&2; exit 1; }
 efibootmgr --bootnext "$n" >/dev/null
 echo "BootNext=$n ('$entry'); rebooting"
-(sleep 1; systemctl reboot) >/dev/null 2>&1 &
+(sleep "$reboot_delay"; systemctl reboot) >/dev/null 2>&1 &
 REMOTE

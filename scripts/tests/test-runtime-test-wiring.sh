@@ -130,6 +130,25 @@ for args in "" "PLATFORM=X86_64" "RUNTIME_TEST=OFF" "NET_SSHD=ON RUNTIME_TEST=OF
         fi
     done
 done
+# test-oplib-shaders (#1479) runs in every `make test`; its real build is
+# skipped, saying so, without nvcc.
+for args in "" "PLATFORM=X86_64" "RUNTIME_TEST=OFF" "NET_SSHD=ON RUNTIME_TEST=OFF"; do
+    # shellcheck disable=SC2086
+    if test_prereqs $args | grep -qx test-oplib-shaders-if-nvcc; then
+        pass "make test ${args:-(ARM64 default)} runs test-oplib-shaders-if-nvcc"
+    else
+        fail "make test ${args:-(ARM64 default)} runs test-oplib-shaders-if-nvcc"
+    fi
+done
+recipe=$("${MK[@]}" -n test-oplib-shaders-if-nvcc 2>&1)
+if printf '%s\n' "$recipe" | grep -q 'bash scripts/tests/test-oplib-shaders.sh' \
+   && printf '%s\n' "$recipe" | grep -q 'real build SKIP: no nvcc' \
+   && ! printf '%s\n' "$recipe" | grep -q 'command -v nvcc'; then
+    pass "test-oplib-shaders-if-nvcc always runs scripts/tests/test-oplib-shaders.sh"
+else
+    fail "test-oplib-shaders-if-nvcc always runs scripts/tests/test-oplib-shaders.sh"
+    printf '%s\n' "$recipe" | sed 's/^/    /'
+fi
 # target:binary for each C host test.
 for tb in test-ga10b-bringup:test_ga10b_bringup test-vbios:test_nvidia_vbios \
           test-nvfw:test_nvfw test-bringup:test_bringup test-falcon:test_falcon \

@@ -1061,22 +1061,50 @@ test-qemu-uefi:
 	@bash scripts/test-qemu-uefi-models.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
 	@echo "test-qemu-uefi: PASS (in-place, relocated and fallback-relocated UEFI boots, EFI_RNG_PROTOCOL absent and present, model delivery)"
 
+# Host C unit tests: each source is compiled to its own object under
+# <dir>/obj/<binary>/ with -MMD -MP, so a rerun recompiles only what changed
+# (the source or any header it includes, read from the .d files), and links
+# only when an object did. The compiler command, its flags and its
+# `--version` line are kept in <dir>/obj/<binary>/cflags, rewritten only when
+# they change, and every object depends on it: a flag change or a compiler
+# upgrade rebuilds the test too.
+#   $(call host_c_test,<binary>,<dir>,<compiler + flags>,<sources>)
+# defines <dir>/<binary>; the phony test-* target depends on it and runs it.
+.PHONY: FORCE
+FORCE:
+define host_c_test
+HOST_C_OBJS_$(1) := $$(patsubst %.c,$(2)/obj/$(1)/%.o,$(4))
+$(2)/obj/$(1)/cflags: FORCE
+	@mkdir -p $$(@D)
+	@{ echo '$(3)'; $(firstword $(3)) --version 2>&1 | head -n 1; } > $$@.new; \
+	    cmp -s $$@.new $$@ && rm -f $$@.new || mv -f $$@.new $$@
+$$(HOST_C_OBJS_$(1)): $(2)/obj/$(1)/%.o: %.c $(2)/obj/$(1)/cflags
+	@mkdir -p $$(@D)
+	$(3) -MMD -MP -c -o $$@ $$<
+$(2)/$(1): $$(HOST_C_OBJS_$(1))
+	$(3) -o $$@ $$(HOST_C_OBJS_$(1))
+-include $$(HOST_C_OBJS_$(1):.o=.d)
+endef
+
+# The cheap host unit tests below build into $(BUILD_DIR)/host-tools, not a
+# fixed build/host-tools, so two `make test` runs with different BUILD_DIRs
+# don't overwrite each other's binaries (#1470; test-ga10b-bringup and
+# runtime-test do the same).
+HOST_TEST_DIR := $(abspath $(BUILD_DIR)/host-tools)
+
 # UEFI stub boot entropy hand-off (#1308) on the host: the kernel's
 # kernel/tests/test_boot_entropy.c, efi_rng.c and boot_entropy.c built
 # with the host compiler against a fake EFI boot-services table
 # (EFI_RNG_PROTOCOL present, absent, failing, overrunning). Part of
 # `make test`; the same cases also run in the QEMU test kernel.
 BOOT_ENTROPY_HOST_OUT := build/host-tools/boot-entropy
+$(eval $(call host_c_test,test_boot_entropy,$(abspath $(BOOT_ENTROPY_HOST_OUT)),\
+    gcc -std=c2x -Wall -Wextra -Werror -O1 -DBOOT_ENTROPY_HOST_TEST \
+    -Ikernel/tests -Ikernel/include -Ikernel/arch/arm64,\
+    host-tools/boot-entropy/host_main.c kernel/tests/test_boot_entropy.c \
+    kernel/arch/arm64/efi_rng.c kernel/src/boot_entropy.c))
 .PHONY: test-boot-entropy-host
-test-boot-entropy-host:
-	@mkdir -p $(BOOT_ENTROPY_HOST_OUT)
-	@gcc -std=c2x -Wall -Wextra -Werror -O1 -DBOOT_ENTROPY_HOST_TEST \
-	    -Ikernel/tests -Ikernel/include -Ikernel/arch/arm64 \
-	    -o $(BOOT_ENTROPY_HOST_OUT)/test_boot_entropy \
-	    host-tools/boot-entropy/host_main.c \
-	    kernel/tests/test_boot_entropy.c \
-	    kernel/arch/arm64/efi_rng.c \
-	    kernel/src/boot_entropy.c
+test-boot-entropy-host: $(abspath $(BOOT_ENTROPY_HOST_OUT))/test_boot_entropy
 	@out="$$($(BOOT_ENTROPY_HOST_OUT)/test_boot_entropy 2>&1)" \
 	    || { echo "$$out"; echo "test-boot-entropy-host: FAIL"; exit 1; }; \
 	    echo "test-boot-entropy-host: PASS ($$(echo "$$out" | grep -c '^\[PASS\]') tests)"
@@ -1094,22 +1122,14 @@ test-slm-modelctl-host:
 
 test: test-slm-modelctl-host
 
-# The cheap host unit tests below build into $(BUILD_DIR)/host-tools, not a
-# fixed build/host-tools, so two `make test` runs with different BUILD_DIRs
-# don't overwrite each other's binaries (#1470; test-ga10b-bringup and
-# runtime-test do the same).
-HOST_TEST_DIR := $(abspath $(BUILD_DIR)/host-tools)
-
 # VBIOS parser unit tests — runs on the host, no GPU required.
 # Synthetic VBIOS image built in the test, no proprietary binaries.
+$(eval $(call host_c_test,test_nvidia_vbios,$(HOST_TEST_DIR),\
+    $(CC) -std=c11 -Wall -Wextra -O2 -g,\
+    host-tools/gsp-harness/test_nvidia_vbios.c kernel/gpu/nvidia/nvidia_vbios.c))
 .PHONY: test-vbios
-test-vbios:
-	@mkdir -p $(HOST_TEST_DIR)
-	@echo "Building + running VBIOS parser tests..."
-	$(CC) -std=c11 -Wall -Wextra -O2 -g \
-	    -o $(HOST_TEST_DIR)/test_nvidia_vbios \
-	    host-tools/gsp-harness/test_nvidia_vbios.c \
-	    kernel/gpu/nvidia/nvidia_vbios.c
+test-vbios: $(HOST_TEST_DIR)/test_nvidia_vbios
+	@echo "Running VBIOS parser tests..."
 	@$(HOST_TEST_DIR)/test_nvidia_vbios
 
 # GSP firmware extraction script failure-mode tests.
@@ -1122,49 +1142,38 @@ test-gsp-extract:
 
 # NVIDIA firmware wrapper parser tests — hand-built synthetic blobs
 # exercise both bin_magic variants and every rejection path.
+$(eval $(call host_c_test,test_nvfw,$(HOST_TEST_DIR),\
+    $(CC) -std=c11 -Wall -Wextra -O2 -g,\
+    host-tools/gsp-harness/test_nvfw.c kernel/gpu/nvidia/nvfw.c))
 .PHONY: test-nvfw
-test-nvfw:
-	@mkdir -p $(HOST_TEST_DIR)
-	@echo "Building + running nvfw parser tests..."
-	$(CC) -std=c11 -Wall -Wextra -O2 -g \
-	    -o $(HOST_TEST_DIR)/test_nvfw \
-	    host-tools/gsp-harness/test_nvfw.c \
-	    kernel/gpu/nvidia/nvfw.c
+test-nvfw: $(HOST_TEST_DIR)/test_nvfw
+	@echo "Running nvfw parser tests..."
 	@$(HOST_TEST_DIR)/test_nvfw
 
 # GSP-RM bringup logic unit tests — pure functions only (sig-index
 # algorithm, DMEMMAPPER patcher). Hardware integration is exercised
 # via `gsp-harness --fwsec-frts` against a real GPU.
+$(eval $(call host_c_test,test_bringup,$(HOST_TEST_DIR),\
+    $(CC) -std=c11 -Wall -Wextra -O2 -g -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia \
+    -DSLM_HOST_HARNESS=1,\
+    host-tools/gsp-harness/test_bringup.c kernel/gpu/nvidia/bringup.c \
+    kernel/gpu/nvidia/falcon.c kernel/gpu/nvidia/nvfw.c \
+    kernel/gpu/nvidia/nvidia_vbios.c kernel/gpu/nvidia/gsp.c))
 .PHONY: test-bringup
-test-bringup:
-	@mkdir -p $(HOST_TEST_DIR)
-	@echo "Building + running bringup logic tests..."
-	$(CC) -std=c11 -Wall -Wextra -O2 -g \
-	    -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia \
-	    -DSLM_HOST_HARNESS=1 \
-	    -o $(HOST_TEST_DIR)/test_bringup \
-	    host-tools/gsp-harness/test_bringup.c \
-	    kernel/gpu/nvidia/bringup.c \
-	    kernel/gpu/nvidia/falcon.c \
-	    kernel/gpu/nvidia/nvfw.c \
-	    kernel/gpu/nvidia/nvidia_vbios.c \
-	    kernel/gpu/nvidia/gsp.c
+test-bringup: $(HOST_TEST_DIR)/test_bringup
+	@echo "Running bringup logic tests..."
 	@$(HOST_TEST_DIR)/test_bringup
 
 # Falcon v4 driver unit tests — uses a mock BAR0 vtable, no GPU
 # required. Exercises probe, reset/scrub, halt polling, DMA protocol,
 # alignment checks, 40-bit IOVA splitting.
+$(eval $(call host_c_test,test_falcon,$(HOST_TEST_DIR),\
+    $(CC) -std=c11 -Wall -Wextra -O2 -g -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia \
+    -DSLM_HOST_HARNESS=1,\
+    host-tools/gsp-harness/test_falcon.c kernel/gpu/nvidia/falcon.c kernel/gpu/nvidia/gsp.c))
 .PHONY: test-falcon
-test-falcon:
-	@mkdir -p $(HOST_TEST_DIR)
-	@echo "Building + running Falcon driver tests..."
-	$(CC) -std=c11 -Wall -Wextra -O2 -g \
-	    -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia \
-	    -DSLM_HOST_HARNESS=1 \
-	    -o $(HOST_TEST_DIR)/test_falcon \
-	    host-tools/gsp-harness/test_falcon.c \
-	    kernel/gpu/nvidia/falcon.c \
-	    kernel/gpu/nvidia/gsp.c
+test-falcon: $(HOST_TEST_DIR)/test_falcon
+	@echo "Running Falcon driver tests..."
 	@$(HOST_TEST_DIR)/test_falcon
 
 # GA10B (Jetson integrated Ampere) nvgpu-native bringup tests — mock
@@ -1178,21 +1187,15 @@ test-falcon:
 # compile-time guard to the "embedded" branch so it references the
 # inline-asm symbols the test TU provides.
 GA10B_HOST_TEST_DIR := $(abspath $(BUILD_DIR)/host-tools)
+$(eval $(call host_c_test,test_ga10b_bringup,$(GA10B_HOST_TEST_DIR),\
+    $(CC) -std=c11 -Wall -Wextra -O2 -g -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia \
+    -D_GNU_SOURCE -DSLM_HOST_HARNESS=1 -DENABLE_GA10B_FIRMWARE=1,\
+    host-tools/gsp-harness/test_ga10b_bringup.c kernel/gpu/nvidia/ga10b_bringup.c \
+    kernel/gpu/nvidia/ga10b_qmd.c kernel/gpu/nvidia/ga10b_prog.c \
+    kernel/gpu/nvidia/falcon.c kernel/gpu/nvidia/gsp.c))
 .PHONY: test-ga10b-bringup
-test-ga10b-bringup:
-	@mkdir -p $(GA10B_HOST_TEST_DIR)
-	@echo "Building + running GA10B bringup tests..."
-	$(CC) -std=c11 -Wall -Wextra -O2 -g \
-	    -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia \
-	    -D_GNU_SOURCE \
-	    -DSLM_HOST_HARNESS=1 -DENABLE_GA10B_FIRMWARE=1 \
-	    -o $(GA10B_HOST_TEST_DIR)/test_ga10b_bringup \
-	    host-tools/gsp-harness/test_ga10b_bringup.c \
-	    kernel/gpu/nvidia/ga10b_bringup.c \
-	    kernel/gpu/nvidia/ga10b_qmd.c \
-	    kernel/gpu/nvidia/ga10b_prog.c \
-	    kernel/gpu/nvidia/falcon.c \
-	    kernel/gpu/nvidia/gsp.c
+test-ga10b-bringup: $(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
+	@echo "Running GA10B bringup tests..."
 	@$(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 
 # `make test` runs the cheap host unit tests (#1470): the GA10B host tests
@@ -1205,9 +1208,9 @@ test-ga10b-bringup:
 # `make test` runs with different BUILD_DIRs don't overwrite each other's
 # (as runtime-test, #1365 L5); the two script tests work in mktemp dirs.
 # They are host tests, independent of PLATFORM, and run on every
-# platform's `make test`. test-oplib-shaders is left out until #1479 is
-# fixed; test-jetson-uefi-layout needs a Jetson build make test doesn't
-# produce.
+# platform's `make test`. test-oplib-shaders runs in `make test` too, its
+# real shader build only when nvcc is present (test-oplib-shaders-if-nvcc);
+# test-jetson-uefi-layout needs a Jetson build make test doesn't produce.
 HOST_UNIT_TESTS := test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces
 .PHONY: host-unit-tests
@@ -1231,6 +1234,25 @@ oplib-shaders:
 .PHONY: test-oplib-shaders
 test-oplib-shaders:
 	@bash scripts/tests/test-oplib-shaders.sh
+
+# `make test` runs test-oplib-shaders (#1479) on every host. The checks that
+# need no toolkit always run: the missing-toolkit and version-pin stops, the
+# extractor on a synthetic cubin, the CPU reference against the ggml goldens,
+# and every block shape in the checked-in MANIFEST.json against the kernel
+# source and slm_prog.c's launch plan. The real build of every shader (about
+# 40 s) runs only when nvcc is on PATH or at /usr/local/cuda/bin/nvcc;
+# without it the step prints "real build SKIP" and the reason. CI runners
+# have no toolkit, so CI runs the toolkit-free checks only.
+.PHONY: test-oplib-shaders-if-nvcc
+test-oplib-shaders-if-nvcc:
+	@out="$$(bash scripts/tests/test-oplib-shaders.sh 2>&1)" \
+	    || { echo "$$out"; echo "test-oplib-shaders: FAIL"; exit 1; }; \
+	if echo "$$out" | grep -q '^SKIP: real build'; then \
+	    echo "test-oplib-shaders: PASS ($$(echo "$$out" | grep -c '^PASS') checks); real build SKIP: no nvcc on PATH or at /usr/local/cuda/bin (it needs the CUDA toolkit)"; \
+	else \
+	    echo "test-oplib-shaders: PASS ($$(echo "$$out" | grep -c '^PASS') checks; $$(echo "$$out" | grep '^PASS: real build' | sed 's/^PASS: //'))"; \
+	fi
+test: test-oplib-shaders-if-nvcc
 
 .PHONY: test-ensure-oplib-shaders
 test-ensure-oplib-shaders:
@@ -1271,32 +1293,25 @@ test-ga10b-acr:
 # cache/mb dispatch through vtable. Does NOT cover: MMIO read/write
 # paths (require real BAR0) or ARM-specific cache maintenance ops
 # (no host equivalent).
+$(eval $(call host_c_test,test_nvidia_gsp_platform,$(HOST_TEST_DIR),\
+    $(CC) -std=c11 -Wall -Wextra -O2 -g -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia \
+    -Ikernel/include -DSLM_HOST_HARNESS=1 -DPLATFORM_JETSON_ORIN_NANO=1,\
+    host-tools/gsp-harness/test_nvidia_gsp_platform.c kernel/arch/arm64/nvidia_gsp_platform.c))
 .PHONY: test-gsp-platform
-test-gsp-platform:
-	@mkdir -p $(HOST_TEST_DIR)
-	@echo "Building + running Jetson GSP platform shim tests..."
-	$(CC) -std=c11 -Wall -Wextra -O2 -g \
-	    -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia -Ikernel/include \
-	    -DSLM_HOST_HARNESS=1 -DPLATFORM_JETSON_ORIN_NANO=1 \
-	    -o $(HOST_TEST_DIR)/test_nvidia_gsp_platform \
-	    host-tools/gsp-harness/test_nvidia_gsp_platform.c \
-	    kernel/arch/arm64/nvidia_gsp_platform.c
+test-gsp-platform: $(HOST_TEST_DIR)/test_nvidia_gsp_platform
+	@echo "Running Jetson GSP platform shim tests..."
 	@$(HOST_TEST_DIR)/test_nvidia_gsp_platform
 
 # GSP-RM RPC ring helper tests — pure ring-pointer arithmetic plus
 # a mock-vtable channel init. Hardware integration runs once GSP-RM
 # is alive (post-E3.4.e).
+$(eval $(call host_c_test,test_rpc,$(HOST_TEST_DIR),\
+    $(CC) -std=c11 -Wall -Wextra -O2 -g -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia \
+    -DSLM_HOST_HARNESS=1,\
+    host-tools/gsp-harness/test_rpc.c kernel/gpu/nvidia/rpc.c kernel/gpu/nvidia/gsp.c))
 .PHONY: test-rpc
-test-rpc:
-	@mkdir -p $(HOST_TEST_DIR)
-	@echo "Building + running RPC ring tests..."
-	$(CC) -std=c11 -Wall -Wextra -O2 -g \
-	    -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia \
-	    -DSLM_HOST_HARNESS=1 \
-	    -o $(HOST_TEST_DIR)/test_rpc \
-	    host-tools/gsp-harness/test_rpc.c \
-	    kernel/gpu/nvidia/rpc.c \
-	    kernel/gpu/nvidia/gsp.c
+test-rpc: $(HOST_TEST_DIR)/test_rpc
+	@echo "Running RPC ring tests..."
 	@$(HOST_TEST_DIR)/test_rpc
 
 # ============================================================================
@@ -1797,29 +1812,93 @@ check-braces:
 		$(foreach p,$(TIDY_PLATFORMS),$(foreach d,$(TIDY_WIDE_FORBIDDEN),--forbid-define $(p)-wide=$(d))) \
 		$(BRACES_ARGS)
 
+# Checker self-tests (scripts/tests/test-check-*.sh) run only when one of
+# their inputs changed since their last pass. Each one's inputs are its own
+# script, the checker, every real source file it copies or edits as a
+# fixture, and the tools it calls (path and first `--version` line, kept in
+# <name>.tools, rewritten only when they change). A pass writes
+# $(SELFTEST_STAMP_DIR)/<name>.pass, with any "SKIP:" line the self-test
+# printed (test-check-braces without clang-tidy), and every later run prints
+# those lines again; a failure writes nothing, so the next run repeats it. The stamps live under $(BUILD_DIR)/test-stamps, which
+# `make kernel-test-clean` keeps. The checker's own run over the real tree is
+# not gated: it runs on every `make test`. Where a self-test also runs the
+# checker on the real tree (check-c8-guard, check-rust-locks), that part
+# repeats the ungated run. SELFTESTS=all runs every self-test regardless.
+#   $(call checker_selftest,<name>,<self-test script>,<inputs>,<tools>)
+SELFTEST_STAMP_DIR := $(abspath $(BUILD_DIR)/test-stamps)
+SELFTEST_RUN_ID := $(shell date +%s%N)
+SELFTESTS ?= changed
+ifeq ($(filter changed all,$(SELFTESTS)),)
+    $(error SELFTESTS must be changed or all (got '$(SELFTESTS)'))
+endif
+define checker_selftest
+$(SELFTEST_STAMP_DIR)/$(1).tools: FORCE
+	@mkdir -p $$(@D)
+	@for t in bash python3 $(4); do \
+	    p=$$$$(command -v $$$$t) && printf '%s %s %s\n' "$$$$t" "$$$$p" "$$$$($$$$t --version 2>&1 | head -n 1)" \
+	        || printf '%s missing\n' "$$$$t"; \
+	done > $$@.new; cmp -s $$@.new $$@ && rm -f $$@.new || mv -f $$@.new $$@
+$(SELFTEST_STAMP_DIR)/$(1).pass: $(2) $(3) $(SELFTEST_STAMP_DIR)/$(1).tools $(if $(filter all,$(SELFTESTS)),FORCE)
+	@out="$$$$(bash $(2) 2>&1)" || { echo "$$$$out"; echo "$(1): self-test FAILED"; exit 1; }; \
+	    { echo $(SELFTEST_RUN_ID); printf '%s\n' "$$$$out" | grep '^SKIP' || true; } > $$@
+endef
+# The line each gated target prints: whether its self-test ran this time.
+selftest_note = @if grep -qx '$(SELFTEST_RUN_ID)' $(SELFTEST_STAMP_DIR)/$(1).pass; then \
+    echo "$(1): self-test passed"; else \
+    echo "$(1): self-test skipped, inputs unchanged since its last pass"; fi; \
+    grep '^SKIP' $(SELFTEST_STAMP_DIR)/$(1).pass | sed 's/^/$(1): self-test /' || true
+
+$(eval $(call checker_selftest,check-braces,scripts/tests/test-check-c-braces.sh,\
+    scripts/check-c-braces.py .clang-tidy,clang-tidy gcc git))
+$(eval $(call checker_selftest,check-gpu-shell-lock,scripts/tests/test-check-gpu-shell-lock.sh,\
+    scripts/check-gpu-shell-lock.py))
+$(eval $(call checker_selftest,check-gpu-lock-print,scripts/tests/test-check-gpu-lock-print.sh,\
+    scripts/check-gpu-lock-print.py))
+$(eval $(call checker_selftest,check-emc-rate-path,scripts/tests/test-check-emc-rate-path.sh,\
+    scripts/check-emc-rate-path.py))
+$(eval $(call checker_selftest,check-rust-locks,scripts/tests/test-check-rust-locks.sh,\
+    scripts/check-rust-locks.py scripts/rust-lock-allowlist.txt))
+$(eval $(call checker_selftest,check-cpu-cache-maint,scripts/tests/test-check-cpu-cache-maint.sh,\
+    scripts/check-cpu-cache-maint.py))
+$(eval $(call checker_selftest,check-trylock-strong,scripts/tests/test-check-trylock-strong.sh,\
+    scripts/check-trylock-strong.sh $(wildcard kernel/include/*.h kernel/include/*/*.h),\
+    aarch64-none-elf-gcc aarch64-none-elf-objdump))
+$(eval $(call checker_selftest,check-cam-i2c-cold-order,scripts/tests/test-check-cam-i2c-cold-order.sh,\
+    scripts/check-cam-i2c-cold-order.py))
+$(eval $(call checker_selftest,check-jetson-entry-order,scripts/tests/test-check-jetson-entry-order.sh,\
+    scripts/check-jetson-entry-order.py))
+$(eval $(call checker_selftest,check-imx219-session,scripts/tests/test-check-imx219-session.sh,\
+    scripts/check-imx219-session.py kernel/drivers/camera/imx219.c kernel/include/imx219.h))
+$(eval $(call checker_selftest,check-c8-guard,scripts/tests/test-check-c8-guard.sh,\
+    scripts/check-c8-guard.py kernel/src/shell_sys.c kernel/drivers/eth_rtl8169.c kernel/src/main.c))
+$(eval $(call checker_selftest,check-pcie-c8-cold-order,scripts/tests/test-check-pcie-c8-cold-order.sh,\
+    scripts/check-pcie-c8-cold-order.py))
+$(eval $(call checker_selftest,check-nic25-wiring,scripts/tests/test-check-nic25-wiring.sh,\
+    scripts/check-nic25-wiring.py))
+
 .PHONY: test-check-braces
-test-check-braces:
-	@bash scripts/tests/test-check-c-braces.sh
+test-check-braces: $(SELFTEST_STAMP_DIR)/check-braces.pass
+	$(call selftest_note,check-braces)
 
 .PHONY: check-gpu-shell-lock
-check-gpu-shell-lock:
+check-gpu-shell-lock: $(SELFTEST_STAMP_DIR)/check-gpu-shell-lock.pass
 	@python3 scripts/check-gpu-shell-lock.py
-	@out="$$(bash scripts/tests/test-check-gpu-shell-lock.sh 2>&1)" || { echo "$$out"; exit 1; }
+	$(call selftest_note,check-gpu-shell-lock)
 
 # No UART output reachable under g_gpu_dispatch_lock (#1365 L4): the static
 # half of the LOCKDEP check in kernel/include/lockdep_gpu_uart.h. Existing
 # hits are listed, with reasons, in scripts/gpu-lock-print-allowlist.txt.
 .PHONY: check-gpu-lock-print
-check-gpu-lock-print:
+check-gpu-lock-print: $(SELFTEST_STAMP_DIR)/check-gpu-lock-print.pass
 	@python3 scripts/check-gpu-lock-print.py
-	@out="$$(bash scripts/tests/test-check-gpu-lock-print.sh 2>&1)" || { echo "$$out"; exit 1; }
+	$(call selftest_note,check-gpu-lock-print)
 
 # #1161: the Jetson memory clock is requested as a bandwidth-manager floor,
 # never with MRQ_CLK (BPMP discards that rate at its next recompute).
 .PHONY: check-emc-rate-path
-check-emc-rate-path:
+check-emc-rate-path: $(SELFTEST_STAMP_DIR)/check-emc-rate-path.pass
 	@python3 scripts/check-emc-rate-path.py kernel
-	@out="$$(bash scripts/tests/test-check-emc-rate-path.sh 2>&1)" || { echo "$$out"; exit 1; }
+	$(call selftest_note,check-emc-rate-path)
 
 # #1187: every ESP write by scripts/jetson-uefi-deploy.sh flushes the
 # drive cache and drops the caches before its on-disk checks, and stops
@@ -1866,54 +1945,54 @@ test: test-fetch-slm
 # with its reason in scripts/rust-lock-allowlist.txt. Its own dependency line
 # so the main `test:` line stays as is.
 .PHONY: check-rust-locks
-check-rust-locks:
+check-rust-locks: $(SELFTEST_STAMP_DIR)/check-rust-locks.pass
 	@python3 scripts/check-rust-locks.py
-	@out="$$(bash scripts/tests/test-check-rust-locks.sh 2>&1)" || { echo "$$out"; exit 1; }
+	$(call selftest_note,check-rust-locks)
 test: check-rust-locks
 
 .PHONY: check-cpu-cache-maint
-check-cpu-cache-maint:
+check-cpu-cache-maint: $(SELFTEST_STAMP_DIR)/check-cpu-cache-maint.pass
 	@python3 scripts/check-cpu-cache-maint.py
-	@out="$$(bash scripts/tests/test-check-cpu-cache-maint.sh 2>&1)" || { echo "$$out"; exit 1; }
+	$(call selftest_note,check-cpu-cache-maint)
 
 # #1367: the production build of spin_trylock() is strong on ARM64 (the
 # STXR failure branch retries the LDAXR; no test hook). The boot test runs
 # the boot-test build of the same instruction sequence.
 .PHONY: check-trylock-strong
-check-trylock-strong:
+check-trylock-strong: $(SELFTEST_STAMP_DIR)/check-trylock-strong.pass
 	@bash scripts/check-trylock-strong.sh
-	@out="$$(bash scripts/tests/test-check-trylock-strong.sh 2>&1)" || { echo "$$out"; exit 1; }
+	$(call selftest_note,check-trylock-strong)
 
 # #1235: the Jetson cam_i2c cold bring-up runs after bpmp_init, UEFI only;
 # its sequence goes through the ops table the QEMU mock tests use, and
 # imx219_power_on brings the bus up through tegra_i2c_cam_bring_up().
 .PHONY: check-cam-i2c-cold-order
-check-cam-i2c-cold-order:
+check-cam-i2c-cold-order: $(SELFTEST_STAMP_DIR)/check-cam-i2c-cold-order.pass
 	@python3 scripts/check-cam-i2c-cold-order.py kernel/src/main.c --cold kernel/drivers/i2c/i2c_tegra_cold.c --imx219 kernel/drivers/camera/imx219.c
-	@out="$$(bash scripts/tests/test-check-cam-i2c-cold-order.sh 2>&1)" || { echo "$$out"; exit 1; }
+	$(call selftest_note,check-cam-i2c-cold-order)
 
 # #1252: Jetson boots UEFI-direct only; kernel_main refuses any other
 # entry right after uart_init(), before dtb_parse and every init stage.
 .PHONY: check-jetson-entry-order
-check-jetson-entry-order:
+check-jetson-entry-order: $(SELFTEST_STAMP_DIR)/check-jetson-entry-order.pass
 	@python3 scripts/check-jetson-entry-order.py kernel/src/main.c
-	@out="$$(bash scripts/tests/test-check-jetson-entry-order.sh 2>&1)" || { echo "$$out"; exit 1; }
+	$(call selftest_note,check-jetson-entry-order)
 
 # #1235: every IMX219 sensor-state change reaches the capture session
 # through the register funnel, under the session lock, so a capture
 # after a stream-off restarts streaming.
 .PHONY: check-imx219-session
-check-imx219-session:
+check-imx219-session: $(SELFTEST_STAMP_DIR)/check-imx219-session.pass
 	@python3 scripts/check-imx219-session.py
-	@out="$$(bash scripts/tests/test-check-imx219-session.sh 2>&1)" || { echo "$$out"; exit 1; }
+	$(call selftest_note,check-imx219-session)
 
 # #25: every PCIe C8 / RJ45 access goes through the power guard
 # (pcie_c8_guard.h); no source outside the guarded drivers names a C8
 # window. Its own dependency line so the main `test:` line stays as is.
 .PHONY: check-c8-guard
-check-c8-guard:
+check-c8-guard: $(SELFTEST_STAMP_DIR)/check-c8-guard.pass
 	@python3 scripts/check-c8-guard.py
-	@out="$$(bash scripts/tests/test-check-c8-guard.sh 2>&1)" || { echo "$$out"; exit 1; }
+	$(call selftest_note,check-c8-guard)
 
 test: check-c8-guard
 
@@ -1922,17 +2001,17 @@ test: check-c8-guard
 # boot hook after bpmp_init and UEFI-only. --strict: a missing cold file
 # or hook is a failure, not "pending".
 .PHONY: check-pcie-c8-cold-order
-check-pcie-c8-cold-order:
+check-pcie-c8-cold-order: $(SELFTEST_STAMP_DIR)/check-pcie-c8-cold-order.pass
 	@python3 scripts/check-pcie-c8-cold-order.py --strict
-	@out="$$(bash scripts/tests/test-check-pcie-c8-cold-order.sh 2>&1)" || { echo "$$out"; exit 1; }
+	$(call selftest_note,check-pcie-c8-cold-order)
 
 # #25: call sites the QEMU tests cannot reach: the UEFI stub re-checks
 # the caches-on prerelocation on the final (post-EBS) memory map, and
 # lwIP's tcp_in.c drops PAWS-failing segments with an ACK.
 .PHONY: check-nic25-wiring
-check-nic25-wiring:
+check-nic25-wiring: $(SELFTEST_STAMP_DIR)/check-nic25-wiring.pass
 	@python3 scripts/check-nic25-wiring.py
-	@out="$$(bash scripts/tests/test-check-nic25-wiring.sh 2>&1)" || { echo "$$out"; exit 1; }
+	$(call selftest_note,check-nic25-wiring)
 
 .PHONY: test
 test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-gpu-lock-print check-emc-rate-path check-cpu-cache-maint check-trylock-strong check-cam-i2c-cold-order check-jetson-entry-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)

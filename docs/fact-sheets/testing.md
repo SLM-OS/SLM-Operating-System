@@ -13,7 +13,7 @@ Test infrastructure: unit tests, integration tests, hardware-in-loop, CI.
 | Test framework | `kernel/tests/*.c` with `TEST_ASSERT_*` macros | Same | Same | Same |
 | Test harness | ARM semihosting | ARM semihosting (limited on real HW) | Serial pattern match via labctl | `isa-debug-exit` (exit-code 1 = pass) |
 | Safety wrapper | `systemd-run --scope MemoryMax=3G CPUQuota=200%` + `timeout 120` | Hardware-timed | Hardware-timed | Same wrapper |
-| Host-side tests | `make host-unit-tests` (`test-ga10b-bringup`, `test-vbios`, `test-nvfw`, `test-bringup`, `test-falcon`, `test-gsp-platform`, `test-rpc`, `test-gsp-extract`, `test-check-braces`), run by every `make test` and CI's `host-test` job | Run on dev host | Run on dev host | Run on dev host |
+| Host-side tests | `make host-unit-tests` (`test-ga10b-bringup`, `test-vbios`, `test-nvfw`, `test-bringup`, `test-falcon`, `test-gsp-platform`, `test-rpc`, `test-gsp-extract`, `test-check-braces`), run by every `make test` and CI's `host-test` job; `test-oplib-shaders` in `make test` (its real shader build only with nvcc, SKIP otherwise, so in CI) | Run on dev host | Run on dev host | Run on dev host |
 | GSP harness | `./build/host-tools/gsp-harness` (Linux VFIO) | — | — | ✅ against real GA107 |
 | Hardware test target | — | ⏸️ (`make hw-test-pi5` planned, #251) | Ad-hoc `labctl boot_test` | `make x86-hw-validate PLATFORM=X86_64 SLMOS_LABCTL=1` |
 | Reliability target | `bench smp` distribution | `labctl boot_test --count 10` | Same | Same |

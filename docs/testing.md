@@ -191,21 +191,69 @@ independent of `PLATFORM`:
 | `test-gsp-platform` | Jetson GSP platform shim (firmware dispatch, `dma_alloc` alignment) |
 | `test-rpc` | GSP-RM RPC ring arithmetic and channel init |
 | `test-gsp-extract` | `extract-gsp-firmware.sh` failure modes (the happy path only with `/lib/firmware/nvidia/ga107`) |
-| `test-check-braces` | the brace checker itself (`scripts/check-c-braces.py`); prints SKIP without clang-tidy |
+| `test-check-braces` | the brace checker itself (`scripts/check-c-braces.py`); prints `check-braces: self-test SKIP: clang-tidy not installed` without clang-tidy |
 
 The C tests compile the driver sources with the host compiler into
 `$(BUILD_DIR)/host-tools`, so two `make test` runs in different `BUILD_DIR`s
 don't overwrite each other's binaries; the two script tests work in `mktemp`
 directories. A failing one fails `make test` before the QEMU suite runs.
+Each C source is compiled to its own object (`$(BUILD_DIR)/host-tools/obj/<binary>/`)
+with `-MMD -MP`, so a rerun compiles only the sources that changed or that
+include a changed header, and links only when an object changed; the
+compiler and flags are kept in `obj/<binary>/cflags`, so changing them
+rebuilds the test (the `host_c_test` template in the Makefile;
+`test-boot-entropy-host` uses it too).
 The group added to `make test` by #1470 (all but `test-ga10b-bringup`)
-takes about 11 s, 8 to 10 s of it `test-check-braces`; `test-ga10b-bringup`
-takes about 7 s. CI also runs them all as their own gating job, `host-test`
+takes 14 to 23 s from a clean `build/` on a loaded host (10 to 18 s of it the
+`test-check-braces` self-test) and under 1 s on a rerun with nothing
+changed (measured for #1479, 2026-12-08). `test-ga10b-bringup` takes about
+4.5 s even with nothing to compile: its timeout-path tests busy-poll the
+real `CLOCK_MONOTONIC` until each timeout expires. CI also runs them all as their own gating job, `host-test`
 (`make -k host-unit-tests`, so every failing one shows; clang-tidy is
 required there, so `test-check-braces` cannot pass as SKIP).
 `make check-runtime-test-wiring` checks this wiring as well.
-`test-oplib-shaders` is not wired in yet (it fails with nvcc 12.0, #1479),
-nor is `test-jetson-uefi-layout`, which builds a Jetson kernel that
+`test-jetson-uefi-layout` is not wired in: it builds a Jetson kernel that
 `make test` doesn't produce.
+
+`make test` also runs `test-oplib-shaders` (step
+`test-oplib-shaders-if-nvcc`, #1479). Its toolkit-free checks run on every
+host and in CI: the missing-toolkit and version-pin stops, the extractor on a
+synthetic cubin, the CPU reference against the ggml goldens, and every block
+shape in the checked-in `MANIFEST.json`. The GQA HMMA kernels' shape
+(`slm_gqa_hmma_dec` (32, 8, 1), `slm_gqa_hmma_pf` (32, 4, 1)) comes from
+`slm_gqa_hmma.cu` (`__launch_bounds__(32 * warps)`, the warp in
+`threadIdx.y`) and must equal the `block_y` that `kernel/gpu/slm_prog.c`
+launches them with. When nvcc is on `PATH` or at `/usr/local/cuda/bin/nvcc`,
+it also builds every shader (about 40 s; with a toolkit other than the pinned
+12.0 it says so and sets `ALLOW_CUDA_MISMATCH=1`) and checks each manifest
+entry, block shapes included, against the build. Without nvcc the step ends
+with `real build SKIP: no nvcc ...`; CI's runners have no toolkit.
+
+Each `check-*` target in `make test` runs its checker over the real tree
+every time, and its self-test (`scripts/tests/test-check-*.sh`, and
+`test-check-braces`) only when one of the self-test's inputs changed since
+its last pass: the test script, the checker, any real source the test copies
+as a fixture (`imx219.c` and `imx219.h` for check-imx219-session; `shell_sys.c`,
+`eth_rtl8169.c` and `main.c` for check-c8-guard; `kernel/include` headers for
+check-trylock-strong; the allowlist for check-rust-locks) and the tools it
+calls (path and version). A pass writes a stamp under
+`$(BUILD_DIR)/test-stamps` (kept by `make kernel-test-clean`); a failure
+writes none, so it runs again. Each target prints
+`<name>: self-test passed` or
+`<name>: self-test skipped, inputs unchanged since its last pass`, then any
+`SKIP:` line the self-test printed on its last pass.
+`make test SELFTESTS=all` runs every self-test regardless. CI starts from a
+fresh checkout, so it runs them all.
+
+The host tests for `scripts/jetson-uefi-deploy.sh` and
+`scripts/tests/jetson-uefi-net-smoke.sh` run them with stub ssh and board
+commands, so the waits a real board needs are set near zero there through
+environment variables the scripts default to the real values:
+`SSH_CMD_WAIT` (3 s) and `SSH_EXIT_WAIT` (1 s) in the net smoke test,
+`JUD_ESP_TICK` (one step of the `ESP_WAIT_SECS` wait, 1 s) and
+`JUD_REBOOT_DELAY` (1 s) in the deploy script. The two `JUD_` ones are read
+on the board side, which ssh does not pass the environment to, so a real
+deploy always uses 1 s. Each test checks that the defaults are unchanged.
 
 ### `make shell` Target
 

@@ -357,7 +357,10 @@ the board side, #1318).
 Nothing in it opens the console port itself: the board side goes through
 labctl, as CLAUDE.md requires. The host needs `iperf3`. `make test` runs
 `scripts/tests/test-jetson-uefi-net-smoke.sh` (the host script against a
-captured `ifconfig`, stubbed network tools and a fake TCP shell).
+captured `ifconfig`, stubbed network tools and a fake TCP shell). The ssh
+check waits `SSH_CMD_WAIT` (3 s) after sending `net status` and
+`SSH_EXIT_WAIT` (1 s) after `exit`, so the board answers before the session
+closes; the host test sets both to 0.
 
 ### Recovery
 
