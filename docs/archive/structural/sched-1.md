@@ -61,19 +61,56 @@ Pi boot 1 is kept: its output is complete).
 | S0 #1396 cross-CPU wake | building (head rerun) | - | - | - | - |
 | S1 #1287 PD_WITNESS, #1284 | building (mutations M1-M3) | - | - | - | #1499 |
 | S2 #1216 #139 #1210 #1122 | building | - | - | - | #1505 (P1) |
-| S3 #1241 #1147 | delivered r1; hardware ledger + tests running | - | - | - | #1500 |
+| S3 #1241 #1147 | r1 delivered; Jetson hardware failure (forced #1241 test 10/10 FAIL) back with builder before critic | - | - | - | #1500 |
 | S4 #1262 | waiting (T11) | - | - | - | - |
-| S5 L6 unsafe rows | critic r1 running | 1 | - | - | #1497, #1498 |
-| S6 #1233 #1260 #1184 | critic r1 running | 1 | - | - | - |
+| S5 L6 unsafe rows | building r2 | 1 | 6/5 (1440 F, 1450 F, table F, 1448 P, z P) | 1440 proof or verdict; 1448 self-trigger, set_policy path, generation; table + 1450 verdict in package; ledger row; D1-D8 | #1497, #1498 |
+| S6 #1233 #1260 #1184 | building r2 | 1 | 2/2 (a P, b P) | 1233: benchmark-only repro, steal evidence for bench, 7 unfenced tests, assert table; 1260: benchmark run, >=120 suites or stated odds, wider watchdog, nudge mutation; manifest/dirty fixes | - |
 | Integration | - | - | - | - | - |
 
 ## Critic rounds
 
-(One entry per round, newest last.)
+(One entry per round, newest last. Verdicts verbatim in the run's scratch `critic/<S>-r<N>-part*.md`; summarised here.)
+
+### S5 round 1 (head 61ccf4ec, 15:36Z): OVERALL FAIL, 5 of 11
+
+| Cell | Verdict | Main finding |
+|---|---|---|
+| S5.1435 | PASS | old 20/20 FAIL on 2c9ca0c4, new 1000/0 QEMU and 1000/1000 on both boards |
+| S5.1436 | PASS | host test freed_by_reader 1000 -> 0 |
+| S5.1438 | PASS (safe) | all 7 REGISTRY_LOCK sites lock_irqsave at the benchmark |
+| S5.1439 | PASS | RTLOCK/LOCKDEP inference::engine lines 20/20 -> 0 |
+| S5.1440 | FAIL | no failing-before; H1 on pi-5-1 contradicts the FIQ premise; resched_trampoline still masks I only |
+| S5.1441 | PASS | non-heap guards covered by RtLock at the benchmark, but not said in the package |
+| S5.1448 | PARTIAL | worker's own sleep wake re-posts a request, so the device runs every 2 ms forever; sched_set_policy path untested; stale action across re-init |
+| S5.1449 | PASS | 20/20 -> 0/1000 |
+| S5.1450 | FAIL | blocked verdict was in report.md only, which the critic does not see |
+| S5.table | FAIL | same cause: no verdict table in the package |
+| S5.z | PARTIAL | ledger row TBD at the graded head |
+
+Other defects: dirty QEMU build (D1), runner script not in tree (D2), tail-only hardware captures (D3, orchestrator), unnamed third Pi failure (D4, orchestrator), test back doors in production images (D5), heap IRQs-off time unmeasured (D6), retired cascades linger (D7), engine-lock rescue ordering (D8).
+Orchestrator change after this round: builders put graded deliverables (tables, verdicts) in evidence/MANIFEST.md, not only in the report.
+
+### S6 round 1 (head 3643c80b, 15:36Z): OVERALL FAIL, 2 of 4
+
+| Cell | Verdict | Main finding |
+|---|---|---|
+| S6.a (#1233) | PARTIAL | "old" repro reverted benchmark logic for 3 tests; bench failure may be a CPU 0 tick, not a steal; 7 same-shape tests left unfenced (some `t->id = 0` on a task a thief may hold); no old/new assert table |
+| S6.b (#1260) | PARTIAL | no run on benchmark code; 50 clean suites happen 27 % of the time at the observed 1/39 rate; watchdog covers only READY-never-run; nudge path untested |
+| S6.c (#1184) | PASS | forced 20/20 -> 0/1000; mutation caught |
+| S6.d | PASS | 200 consecutive passes in three configurations; make test both arches |
+
+Other defects: manifest sha rows wrong for two logs; every banner "-dirty" (untracked build dirs); new-side mutations on b61b131b; fence spinner epoch; fence untested on x86-64.
 
 ## Context-switch ledger rows
 
-(pending)
+Method: production image of the component head; `bench context` (1000 timed switches, two HIGH tasks on CPU 1), 3 runs per boot x 2 boots; compared with the Step 0 baseline (fbbd0ebf, 6 runs over 3 boots); Welch t on run means. Flag above +5 %.
+
+| Component (head) | Board | Head mean (6 runs) | Baseline | Delta | Welch t | Flag |
+|---|---|---|---|---|---|---|
+| S5 (61ccf4ec) | pi-5-1 | 237.83 ns | 237.17 ns | +0.28 % | 1.32 | no |
+| S5 (61ccf4ec) | jetson-nano-2 | 161.17 ns | 159.83 ns | +0.83 % | 1.74 | no |
+| S3 (194ab2df) | pi-5-1 | 237.67 ns (237,238,238,238,238,237) | 237.17 ns | +0.21 % | 0.96 | no |
+| S3 (194ab2df) | jetson-nano-2 | 160.17 ns (161,159,160,161,160,160) | 159.83 ns | +0.21 % | 0.53 | no |
 
 ## Integration
 
