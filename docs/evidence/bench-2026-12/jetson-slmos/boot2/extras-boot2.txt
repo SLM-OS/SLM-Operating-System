@@ -1,0 +1,225 @@
+===== 2026-12-07T10:49:32Z cmd: slm close 0
+slm close 0
+slm close: failed for session 0
+Command returned error: -1
+slmos> 
+===== end (81 B, 0.0 s, prompt)
+===== 2026-12-07T10:49:32Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (242 B, 0.2 s, prompt)
+===== 2026-12-07T10:49:32Z cmd: slm gpu opcheck 0
+slm gpu opcheck 0
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 34.3 s, prompt)
+===== 2026-12-07T10:50:06Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.1 s, prompt)
+===== 2026-12-07T10:50:06Z cmd: slm launch 0 --ctx 512 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 512 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=19MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=512 seed=1
+slmos> 
+===== end (239 B, 0.1 s, prompt)
+===== 2026-12-07T10:50:06Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.1 s, prompt)
+===== 2026-12-07T10:50:06Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=70 ms  decode=53.879 tok/s  total=4803 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end (1874 B, 4.9 s, prompt)
+===== 2026-12-07T10:50:11Z cmd: slm stats 0 --verbose
+slm stats 0 --verbose
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 70 ms
+  prefill  : 64 tokens, 68 ms, 938.1 tok/s
+  decode   : 256 tokens, 4732 ms total, 53.8 tok/s
+  stop     : max
+  kv_used  : 319 / 512
+  peak mem : 1084 MB (weights + KV + GPU arena)
+  ops/token: tier-1 225, tier-2 198, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  itl      : min 18.46 ms  avg 18.56 ms  max 18.66 ms over 255 tokens
+  backend=GPU program(launches=423 barriers=310 batch=64 arena=19MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (618 B, 0.0 s, prompt)
+===== 2026-12-07T10:50:11Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)
+===== 2026-12-07T10:50:11Z cmd: bench matmul 100
+bench matmul 100
+
+NEON FP32 MatMul Benchmark
+==========================
+  Size:        128x128x128 FP32
+  Iterations:  100 (success 100)
+  FLOPs/call:  4194304
+  Latency:     min=1023 us  avg=1025 us  max=1038 us
+  Throughput:  avg=4.088 GFLOPS  peak=4.097 GFLOPS
+
+slmos> 
+===== end (282 B, 0.2 s, prompt)
+===== 2026-12-07T10:50:12Z cmd: bench conv
+bench conv
+
+NEON FP32 Conv2D Benchmark
+==========================
+  Input:       1x4x28x28 FP32
+  Weight:      8x4x3x3 (C_out x C_in x kH x kW)
+  Output:      1x8x28x28  stride=1 pad=1
+  Iterations:  50 (success 50)
+  FLOPs/call:  451584
+  Latency:     min=619 us  avg=628 us  max=643 us
+  Throughput:  avg=0.718 MFLOPS  peak=0.729 MFLOPS
+
+slmos> 
+===== end (359 B, 0.1 s, prompt)
+===== 2026-12-07T10:50:12Z cmd: bench quant
+bench quant
+
+Quantization MatMul Benchmark (FP32 / FP16 / INT8)
+==================================================
+--- FP32 baseline ---
+  Size:        128x128x128 FP32
+  Iterations:  20 (success 20)
+  FLOPs/call:  4194304
+  Latency:     min=1023 us  avg=1025 us  max=1033 us
+  Throughput:  avg=4.088 GFLOPS  peak=4.097 GFLOPS
+--- FP16 (B matrix half-precision) ---
+  Size:        128x128x128  A=FP32 B=FP16
+  Iterations:  20 (success 20)
+  FLOPs/call:  4194304
+  Latency:     min=16764 us  avg=16785 us  max=16816 us
+  Throughput:  avg=0.249 GFLOPS  peak=0.250 GFLOPS
+--- INT8 (A and B quantized, FP32 output) ---
+  Size:        128x128x128  INT8 (dequant -> FP32 output)
+  Iterations:  20 (success 20)
+  Ops/call:    4194304
+  Latency:     min=2502 us  avg=2514 us  max=2526 us
+  Throughput:  avg=1.667 GOPS  peak=1.675 GOPS
+
+slmos> 
+===== end (858 B, 0.5 s, prompt)
+===== 2026-12-07T10:50:12Z cmd: bench gpu
+bench gpu
+
+GPU Cache Sync Benchmark
+========================
+  4KB buffer (1024 uint32):
+    Alloc:         992 ns
+    sync_for_gpu:  320 ns (DC CVAC clean)
+    sync_for_cpu:  736 ns (DC IVAC invalidate)
+    Free:          416 ns
+    Data integrity: PASS
+
+slmos> 
+===== end (274 B, 0.0 s, prompt)
+===== 2026-12-07T10:50:12Z cmd: bench smp
+bench smp
+
+SMP Cross-CPU Dispatch Test
+===========================
+  Dispatched 'smp1' to CPU 1
+  Dispatched 'smp2' to CPU 2
+  Dispatched 'smp3' to CPU 3
+  Dispatched 'smp4' to CPU 4
+  Dispatched 'smp5' to CPU 5
+  CPU 1: COMPLETED (ran on CPU 1)
+  CPU 2: COMPLETED (ran on CPU 2)
+  CPU 3: COMPLETED (ran on CPU 3)
+  CPU 4: COMPLETED (ran on CPU 3)
+  CPU 5: COMPLETED (ran on CPU 2)
+
+slmos> 
+===== end (405 B, 0.0 s, prompt)
+===== 2026-12-07T10:50:12Z cmd: nvgpu cold check
+nvgpu cold check
+check sched: argmax=0 (AI_WEIGHTS=real: no reference)
+check eviction: PASS - row 0 score bits 0x3f2c7335 (want 0x3f2c7334, 1e-4)
+slmos> 
+===== end (156 B, 0.1 s, prompt)
+===== 2026-12-07T10:50:12Z cmd: cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b76e40 val[0]=0x28efa
+    0    167674  205156892  333419309        43690
+    1    167786    339853    9121       210962
+    2    167786    336134    2036       210961
+    3    167786    335858    1887       210965
+    4    167786    336061    2126       210961
+    5    167786    336924    3812       210966
+  timer_handler_count: 650621
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  76837225         0         0  384161969         0
+    1    334853        78        56   1374402         0
+    2    335720       548       217   1392094         0
+    3    335133       551       187   1363382         0
+    4    335188       634       211   1549161         0
+    5    335280       719       193   1507924         0
+  CPU 0 TTBR0: 0x80b47000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+===== end (1683 B, 0.1 s, prompt)
+===== 2026-12-07T10:50:12Z cmd: clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 900 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (245 B, 0.0 s, prompt)
+===== 2026-12-07T10:50:12Z cmd: thermal
+thermal
+thermal (C): cpu=55.5 gpu=57.2 soc0=54.7 soc1=53.7 soc2=54.2 tj=57.2
+slmos> 
+===== end (86 B, 0.1 s, prompt)

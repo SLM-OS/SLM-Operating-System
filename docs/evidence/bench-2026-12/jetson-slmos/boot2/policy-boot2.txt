@@ -1,0 +1,1281 @@
+===== 2026-12-07T10:39:12Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261207072405, sha 602a5e55-dirty)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end (183 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:12Z cmd: cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b76e40 val[0]=0x18d5e
+    0    101726  44478817  71575754        43690
+    1    101733    207390    7123       145424
+    2    101733    203773     492       145424
+    3    101733    203466       0       145424
+    4    101733    203466       0       145424
+    5    101733    203974    1016       145424
+  timer_handler_count: 390634
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  17329767         0         0  86643086         0
+    1    203686         0         0    833119         0
+    2    203735         1         0    841459         0
+    3    203466         0         0    828165         0
+    4    203466         0         0    917800         0
+    5    203468         1         0    917872         0
+  CPU 0 TTBR0: 0x80b47000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+===== end (1680 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:12Z cmd: sched stats
+sched stats
+Scheduler Statistics:
+  Policy:           heuristic
+  Tasks:            55918
+  Ready:            2
+  Context switches: 27257682
+  Timer ticks:      475991
+
+Per-CPU Utilization:
+  CPU 0: 97% (98830 / 101732 ticks)
+  CPU 1: 0% (0 / 101738 ticks)
+  CPU 2: 0% (0 / 101738 ticks)
+  CPU 3: 0% (0 / 101738 ticks)
+  CPU 4: 0% (0 / 101738 ticks)
+  CPU 5: 0% (0 / 101738 ticks)
+
+GPU dispatch (ai_mlp):
+  Attempts:     0, ok 0, fallback 0 (rate-limited 0)
+  Toggle:       sched=off
+slmos> 
+===== end (510 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:12Z cmd: eviction policy
+eviction policy
+Weight pool policy:    LRU
+Workspace pool policy: LRU
+
+Available eviction policies:
+  lru
+  lfu
+  arc
+  slm
+  xgboost
+  mlp
+  cacheus
+  first_candidate
+
+Usage:
+  eviction policy <name>           — set both pools
+  eviction policy weight <name>    — set weight pool only
+  eviction policy workspace <name> — set workspace pool only
+slmos> 
+===== end (378 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:12Z cmd: eviction model status
+eviction model status
+Eviction runtime blobs:
+  xgboost: empty
+    staged   (none)
+    active   (none)
+    rollback (none)
+  mlp: empty
+    staged   (none)
+    active   (none)
+    rollback (none)
+  cacheus_config: empty
+    staged   (none)
+    active   (none)
+    rollback (none)
+slmos> 
+===== end (301 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:12Z cmd: bench sched-policy
+bench sched-policy
+
+Scheduler Policy Inference Benchmark
+====================================
+  Input dim: 108, Output dim: 42 (AI_SCHED_N_ACTIONS)
+  1000 iterations per backend
+  cpu-mlp     1000/1000 ok   30483 ns/decision   32805 decisions/sec
+  ai_xgb      (no cascade active — `slm.sched_model_stage('xgboost', path)` first)
+  hailo-8     (no model loaded — `hailo load <hef>` first)
+
+slmos> 
+===== end (411 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:12Z cmd: bench sched-policy
+bench sched-policy
+
+Scheduler Policy Inference Benchmark
+====================================
+  Input dim: 108, Output dim: 42 (AI_SCHED_N_ACTIONS)
+  1000 iterations per backend
+  cpu-mlp     1000/1000 ok   30357 ns/decision   32941 decisions/sec
+  ai_xgb      (no cascade active — `slm.sched_model_stage('xgboost', path)` first)
+  hailo-8     (no model loaded — `hailo load <hef>` first)
+
+slmos> 
+===== end (411 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:12Z cmd: bench sched-policy
+bench sched-policy
+
+Scheduler Policy Inference Benchmark
+====================================
+  Input dim: 108, Output dim: 42 (AI_SCHED_N_ACTIONS)
+  1000 iterations per backend
+  cpu-mlp     1000/1000 ok   30373 ns/decision   32923 decisions/sec
+  ai_xgb      (no cascade active — `slm.sched_model_stage('xgboost', path)` first)
+  hailo-8     (no model loaded — `hailo load <hef>` first)
+
+slmos> 
+===== end (411 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:12Z cmd: bench sched-policy
+bench sched-policy
+
+Scheduler Policy Inference Benchmark
+====================================
+  Input dim: 108, Output dim: 42 (AI_SCHED_N_ACTIONS)
+  1000 iterations per backend
+  cpu-mlp     1000/1000 ok   30340 ns/decision   32959 decisions/sec
+  ai_xgb      (no cascade active — `slm.sched_model_stage('xgboost', path)` first)
+  hailo-8     (no model loaded — `hailo load <hef>` first)
+
+slmos> 
+===== end (411 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:12Z cmd: bench sched-policy
+bench sched-policy
+
+Scheduler Policy Inference Benchmark
+====================================
+  Input dim: 108, Output dim: 42 (AI_SCHED_N_ACTIONS)
+  1000 iterations per backend
+  cpu-mlp     1000/1000 ok   30325 ns/decision   32976 decisions/sec
+  ai_xgb      (no cascade active — `slm.sched_model_stage('xgboost', path)` first)
+  hailo-8     (no model loaded — `hailo load <hef>` first)
+
+slmos> 
+===== end (411 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:12Z cmd: bench sched-policy
+bench sched-policy
+
+Scheduler Policy Inference Benchmark
+====================================
+  Input dim: 108, Output dim: 42 (AI_SCHED_N_ACTIONS)
+  1000 iterations per backend
+  cpu-mlp     1000/1000 ok   30334 ns/decision   32966 decisions/sec
+  ai_xgb      (no cascade active — `slm.sched_model_stage('xgboost', path)` first)
+  hailo-8     (no model loaded — `hailo load <hef>` first)
+
+slmos> 
+===== end (411 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:12Z cmd: bench sched-policy --workload mixed --all
+bench sched-policy --workload mixed --all
+
+
+Workload: mixed  (24 tasks, 3-template mix, 300 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       16 |   87.5%   |   6474 |  11595 |  11595 |   0.250 | 1694.448
+ai_mlp        |  24/24  |       16 |   37.5%   |   2423 |   6248 |   6248 |   0.500 | 2303.298
+ai_ppo        |  24/24  |       16 |   93.7%   |   6959 |  10442 |  10442 |   0.250 | 1803.708
+ai_xgb        |  24/24  |       16 |   31.2%   |   1750 |  10196 |  10196 |   1.250 | 2045.653
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (844 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:12Z cmd: bench sched-policy --workload deadline-heavy --all
+bench sched-policy --workload deadline-heavy --all
+
+
+Workload: deadline-heavy  (24 tasks, 3-template mix, 200 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |  100.0%   |   4564 |   6880 |   6880 |   0.250 | 2846.235
+ai_mlp        |  24/24  |       24 |  100.0%   |   5933 |   8821 |   8821 |   0.500 | 2407.387
+ai_ppo        |  24/24  |       24 |   29.1%   |    805 |   3154 |   3154 |   0.750 | 3338.734
+ai_xgb        |  24/24  |       24 |   16.6%   |    743 |   2680 |   2680 |   0.750 | 4565.348
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (862 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:12Z cmd: bench sched-policy --workload latency-sensitive --all
+bench sched-policy --workload latency-sensitive --all
+
+
+Workload: latency-sensitive  (24 tasks, 2-template mix, 150 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |   16.6%   |    256 |   1588 |   1588 |   0.250 | 5862.260
+ai_mlp        |  24/24  |       24 |  100.0%   |   5460 |   7690 |   7690 |   0.500 | 2339.101
+ai_ppo        |  24/24  |       24 |  100.0%   |   6835 |   9300 |   9300 |   0.750 | 2441.453
+ai_xgb        |  24/24  |       24 |  100.0%   |   4049 |   6212 |   6212 |   0.750 | 3588.585
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (868 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:13Z cmd: bench sched-policy --workload cpu-bound --all
+bench sched-policy --workload cpu-bound --all
+
+
+Workload: cpu-bound  (16 tasks, 2-template mix, 0 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  16/16  |        0 |    0.0%   |  12724 |  18727 |  18727 |   0.500 | 846.440
+ai_mlp        |  16/16  |        0 |    0.0%   |  14312 |  20252 |  20252 |   0.500 | 771.637
+ai_ppo        |  16/16  |        0 |    0.0%   |   7435 |  13405 |  13405 |   0.500 | 1148.817
+ai_xgb        |  16/16  |        0 |    0.0%   |  10560 |  16563 |  16563 |   0.500 | 956.729
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (847 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:13Z cmd: bench sched-policy --workload mixed --all
+bench sched-policy --workload mixed --all
+
+
+Workload: mixed  (24 tasks, 3-template mix, 300 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       16 |   56.2%   |   3362 |   8177 |   8177 |   0.250 | 2258.417
+ai_mlp        |  24/24  |       16 |   37.5%   |   2543 |   6365 |   6365 |   0.500 | 2328.476
+ai_ppo        |  24/24  |       16 |  100.0%   |   7201 |  10685 |  10685 |   0.250 | 1803.205
+ai_xgb        |  24/24  |       16 |   50.0%   |   3250 |   9015 |   9015 |   1.000 | 1147.153
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (844 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:13Z cmd: bench sched-policy --workload deadline-heavy --all
+bench sched-policy --workload deadline-heavy --all
+
+
+Workload: deadline-heavy  (24 tasks, 3-template mix, 200 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |  100.0%   |   6824 |   9139 |   9139 |   0.250 | 2257.411
+ai_mlp        |  24/24  |       24 |  100.0%   |   5862 |   8872 |   8872 |   0.250 | 2407.526
+ai_ppo        |  24/24  |       24 |   20.8%   |    854 |   3208 |   3208 |   1.000 | 3433.704
+ai_xgb        |  24/24  |       24 |   20.8%   |    761 |   2932 |   2932 |   0.500 | 4569.632
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (862 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:13Z cmd: bench sched-policy --workload latency-sensitive --all
+bench sched-policy --workload latency-sensitive --all
+
+
+Workload: latency-sensitive  (24 tasks, 2-template mix, 150 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |   20.8%   |    274 |   1948 |   1948 |   0.000 | 6162.036
+ai_mlp        |  24/24  |       24 |  100.0%   |   5550 |   8373 |   8373 |   0.500 | 2339.648
+ai_ppo        |  24/24  |       24 |  100.0%   |   7290 |   9753 |   9753 |   0.750 | 2345.912
+ai_xgb        |  24/24  |       24 |  100.0%   |   4102 |   6265 |   6265 |   0.750 | 3588.499
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (868 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:13Z cmd: bench sched-policy --workload cpu-bound --all
+bench sched-policy --workload cpu-bound --all
+
+
+Workload: cpu-bound  (16 tasks, 2-template mix, 0 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  16/16  |        0 |    0.0%   |  11425 |  17428 |  17428 |   0.500 | 912.055
+ai_mlp        |  16/16  |        0 |    0.0%   |  14373 |  20314 |  20314 |   0.500 | 764.287
+ai_ppo        |  16/16  |        0 |    0.0%   |   7617 |  13266 |  13266 |   0.500 | 1165.653
+ai_xgb        |  16/16  |        0 |    0.0%   |  10647 |  16651 |  16651 |   0.500 | 956.679
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (847 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:13Z cmd: bench sched-policy --workload mixed --all
+bench sched-policy --workload mixed --all
+
+
+Workload: mixed  (24 tasks, 3-template mix, 300 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       16 |  100.0%   |   7575 |  10740 |  10740 |   0.250 | 1840.685
+ai_mlp        |  24/24  |       16 |   37.5%   |   2389 |   5662 |   5662 |   0.250 | 2481.381
+ai_ppo        |  24/24  |       16 |  100.0%   |   7136 |  11771 |  11771 |   0.250 | 1804.159
+ai_xgb        |  24/24  |       16 |   31.2%   |   3223 |  10204 |  10204 |   1.250 | 1976.560
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (844 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:13Z cmd: bench sched-policy --workload deadline-heavy --all
+bench sched-policy --workload deadline-heavy --all
+
+
+Workload: deadline-heavy  (24 tasks, 3-template mix, 200 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |  100.0%   |   4523 |   6835 |   6835 |   0.250 | 2846.710
+ai_mlp        |  24/24  |       24 |  100.0%   |   5892 |   8774 |   8774 |   0.500 | 2456.930
+ai_ppo        |  24/24  |       24 |   33.3%   |    789 |   3274 |   3274 |   0.750 | 3339.150
+ai_xgb        |  24/24  |       24 |   20.8%   |    660 |   2835 |   2835 |   0.500 | 4571.999
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (862 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:13Z cmd: bench sched-policy --workload latency-sensitive --all
+bench sched-policy --workload latency-sensitive --all
+
+
+Workload: latency-sensitive  (24 tasks, 2-template mix, 150 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |  100.0%   |   2994 |   5149 |   5149 |   0.750 | 4225.375
+ai_mlp        |  24/24  |       24 |  100.0%   |   7125 |   9348 |   9348 |   0.750 | 2395.783
+ai_ppo        |  24/24  |       24 |   66.6%   |   1659 |   4097 |   4097 |   0.750 | 5175.804
+ai_xgb        |  24/24  |       24 |  100.0%   |   4046 |   6205 |   6205 |   0.750 | 3588.757
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (868 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:13Z cmd: bench sched-policy --workload cpu-bound --all
+bench sched-policy --workload cpu-bound --all
+
+
+Workload: cpu-bound  (16 tasks, 2-template mix, 0 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  16/16  |        0 |    0.0%   |  12723 |  18730 |  18730 |   0.500 | 851.478
+ai_mlp        |  16/16  |        0 |    0.0%   |  14426 |  19521 |  19521 |   0.500 | 796.160
+ai_ppo        |  16/16  |        0 |    0.0%   |   6938 |  12973 |  12973 |   0.500 | 1192.728
+ai_xgb        |  16/16  |        0 |    0.0%   |  10340 |  16348 |  16348 |   0.500 | 974.793
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (847 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:14Z cmd: bench sched-policy --workload mixed --all
+bench sched-policy --workload mixed --all
+
+
+Workload: mixed  (24 tasks, 3-template mix, 300 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       16 |   56.2%   |   3416 |   8232 |   8232 |   0.250 | 2246.874
+ai_mlp        |  24/24  |       16 |   37.5%   |   2731 |   6184 |   6184 |   0.500 | 2069.964
+ai_ppo        |  24/24  |       16 |   81.2%   |   6118 |  10249 |  10249 |   0.250 | 1922.864
+ai_xgb        |  24/24  |       16 |    6.2%   |   1032 |   3438 |   3438 |   0.750 | 2680.294
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (844 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:14Z cmd: bench sched-policy --workload deadline-heavy --all
+bench sched-policy --workload deadline-heavy --all
+
+
+Workload: deadline-heavy  (24 tasks, 3-template mix, 200 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |    0.0%   |    633 |    801 |    801 |   0.333 | 4579.649
+ai_mlp        |  24/24  |       24 |   95.8%   |   4358 |   6676 |   6676 |   0.250 | 2938.468
+ai_ppo        |  24/24  |       24 |   33.3%   |    938 |   3184 |   3184 |   1.000 | 3247.765
+ai_xgb        |  24/24  |       24 |   12.5%   |    670 |   2510 |   2510 |   1.000 | 4566.293
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (862 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:14Z cmd: bench sched-policy --workload latency-sensitive --all
+bench sched-policy --workload latency-sensitive --all
+
+
+Workload: latency-sensitive  (24 tasks, 2-template mix, 150 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |  100.0%   |   2662 |   4817 |   4817 |   0.750 | 4545.399
+ai_mlp        |  24/24  |       24 |  100.0%   |   7193 |   9416 |   9416 |   0.750 | 2395.913
+ai_ppo        |  24/24  |       24 |   70.8%   |   1704 |   4164 |   4164 |   0.750 | 5175.661
+ai_xgb        |  24/24  |       24 |  100.0%   |   4112 |   6273 |   6273 |   0.750 | 3483.705
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (868 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:14Z cmd: bench sched-policy --workload cpu-bound --all
+bench sched-policy --workload cpu-bound --all
+
+
+Workload: cpu-bound  (16 tasks, 2-template mix, 0 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  16/16  |        0 |    0.0%   |  13877 |  19878 |  19878 |   0.500 | 798.941
+ai_mlp        |  16/16  |        0 |    0.0%   |  13847 |  18318 |  18318 |   0.000 | 832.025
+ai_ppo        |  16/16  |        0 |    0.0%   |   5899 |  12785 |  12785 |   0.000 | 1219.458
+ai_xgb        |  16/16  |        0 |    0.0%   |   9834 |  15835 |  15835 |   0.500 | 999.238
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (847 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:14Z cmd: bench sched-policy --workload mixed --all
+bench sched-policy --workload mixed --all
+
+
+Workload: mixed  (24 tasks, 3-template mix, 300 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       16 |   87.5%   |   5469 |   9751 |   9751 |   0.250 | 1978.985
+ai_mlp        |  24/24  |       16 |    0.0%   |   1301 |   3430 |   3430 |   0.666 | 2381.073
+ai_ppo        |  24/24  |       16 |   56.2%   |   4843 |   8831 |   8831 |   0.250 | 2165.058
+ai_xgb        |  24/24  |       16 |   12.5%   |    996 |   3315 |   3315 |   0.750 | 2623.808
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (844 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:14Z cmd: bench sched-policy --workload deadline-heavy --all
+bench sched-policy --workload deadline-heavy --all
+
+
+Workload: deadline-heavy  (24 tasks, 3-template mix, 200 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |  100.0%   |   7981 |  10293 |  10293 |   0.250 | 2028.468
+ai_mlp        |  24/24  |       24 |  100.0%   |   5767 |   8442 |   8442 |   0.250 | 2248.161
+ai_ppo        |  24/24  |       24 |  100.0%   |   6772 |   9415 |   9415 |   0.250 | 2185.754
+ai_xgb        |  24/24  |       24 |   91.6%   |   3377 |   5148 |   5148 |   0.250 | 3612.090
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (862 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:14Z cmd: bench sched-policy --workload latency-sensitive --all
+bench sched-policy --workload latency-sensitive --all
+
+
+Workload: latency-sensitive  (24 tasks, 2-template mix, 150 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |  100.0%   |   5405 |   7559 |   7559 |   0.750 | 2970.120
+ai_mlp        |  24/24  |       24 |   95.8%   |   4543 |   9458 |   9458 |   0.750 | 2393.657
+ai_ppo        |  24/24  |       24 |   66.6%   |   1664 |   4104 |   4104 |   0.750 | 5175.626
+ai_xgb        |  24/24  |       24 |  100.0%   |   4049 |   6210 |   6210 |   0.750 | 3588.242
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (868 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:14Z cmd: bench sched-policy --workload cpu-bound --all
+bench sched-policy --workload cpu-bound --all
+
+
+Workload: cpu-bound  (16 tasks, 2-template mix, 0 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  16/16  |        0 |    0.0%   |  11372 |  17375 |  17375 |   0.500 | 917.968
+ai_mlp        |  16/16  |        0 |    0.0%   |  14434 |  19528 |  19528 |   0.500 | 796.230
+ai_ppo        |  16/16  |        0 |    0.0%   |   6948 |  12918 |  12918 |   0.500 | 1191.449
+ai_xgb        |  16/16  |        0 |    0.0%   |  10351 |  16354 |  16354 |   0.500 | 974.962
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (847 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:14Z cmd: bench sched-policy --workload mixed --all
+bench sched-policy --workload mixed --all
+
+
+Workload: mixed  (24 tasks, 3-template mix, 300 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       16 |  100.0%   |   6977 |  11893 |  11893 |   0.250 | 1828.407
+ai_mlp        |  24/24  |       16 |   31.2%   |   1778 |   5700 |   5700 |   0.500 | 2579.642
+ai_ppo        |  24/24  |       16 |   25.0%   |   1557 |   9953 |   9953 |   1.250 | 2032.074
+ai_xgb        |  24/24  |       16 |   43.7%   |   3261 |   7260 |   7260 |   0.250 | 1536.822
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (844 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:15Z cmd: bench sched-policy --workload deadline-heavy --all
+bench sched-policy --workload deadline-heavy --all
+
+
+Workload: deadline-heavy  (24 tasks, 3-template mix, 200 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |  100.0%   |   5405 |   7717 |   7717 |   0.250 | 2599.887
+ai_mlp        |  24/24  |       24 |  100.0%   |   5275 |   8499 |   8499 |   0.500 | 2238.044
+ai_ppo        |  24/24  |       24 |  100.0%   |   6798 |   9440 |   9440 |   0.250 | 2186.053
+ai_xgb        |  24/24  |       24 |   91.6%   |   3406 |   5174 |   5174 |   0.250 | 3612.438
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (862 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:15Z cmd: bench sched-policy --workload latency-sensitive --all
+bench sched-policy --workload latency-sensitive --all
+
+
+Workload: latency-sensitive  (24 tasks, 2-template mix, 150 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  24/24  |       24 |  100.0%   |   5426 |   7581 |   7581 |   0.750 | 2970.038
+ai_mlp        |  24/24  |       24 |   95.8%   |   4566 |   9483 |   9483 |   0.750 | 2393.230
+ai_ppo        |  24/24  |       24 |   70.8%   |   1665 |   4126 |   4126 |   0.750 | 5175.554
+ai_xgb        |  24/24  |       24 |  100.0%   |   4071 |   6231 |   6231 |   0.750 | 3588.654
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (868 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:15Z cmd: bench sched-policy --workload cpu-bound --all
+bench sched-policy --workload cpu-bound --all
+
+
+Workload: cpu-bound  (16 tasks, 2-template mix, 0 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+heuristic     |  16/16  |        0 |    0.0%   |  13877 |  19880 |  19880 |   0.500 | 798.840
+ai_mlp        |  16/16  |        0 |    0.0%   |  14425 |  19549 |  19549 |   0.500 | 798.944
+ai_ppo        |  16/16  |        0 |    0.0%   |   8095 |  14129 |  14129 |   0.500 | 1095.038
+ai_xgb        |  16/16  |        0 |    0.0%   |  10601 |  16604 |  16604 |   0.500 | 951.681
+ai_hailo      | (skipped — no HEF loaded; `hailo load <hef>` first)
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (847 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:15Z cmd: bench eviction
+bench eviction
+
+Eviction Policy Fault-Rate Comparison (#117)
+=============================================
+Workload: single_inference (8-slot cache, 16-block WS, 10 cycles)
+
+Policy           Faults  Hits   Total   Fault rate
+---------------  ------  -----  ------  ----------
+lru                 164    204     368        44%
+lfu                  97    271     368        26%
+arc                 286     82     368        77%
+slm                 164    204     368        44%
+xgboost             214    154     368        58%
+mlp                 164    204     368        44%
+cacheus             160    208     368        43%
+
+Best: lfu (97 faults)
+
+slmos> 
+===== end (675 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:15Z cmd: eviction stats
+eviction stats
+Eviction:
+  Policy:              LRU
+  Models:              trained (xgb + mlp)
+  Weight pool:         1 / 512 blocks allocated
+  Workspace pool:      1 / 128 blocks allocated
+  Evictions (weight):  0
+  Evictions (ws):      0
+  Evictable candidates (snapshot): 2
+  Decisions:           0
+  Fallbacks:           0
+  Avg select latency:  0 ns
+  GPU dispatch:        attempts 0, ok 0 (scores rejected 0), fallback 0 (rate-limited 0, oversize 0)
+  GPU toggles:         inference=off eviction=off
+slmos> 
+===== end (528 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:15Z cmd: bench stealing
+bench stealing
+
+Work-Stealing Load-Imbalance Benchmark (S3 / Phase C)
+=====================================================
+  Tasks dispatched:  16 (all to CPU 1)
+  Online CPUs:       6
+  CONFIG_WORK_STEALING: ON  (expect parallel completion)
+
+  Results:
+    Completed:    16 / 16
+    Wall-clock:   12 ms (12034 us)
+    Per-task avg: 752 us
+
+    Per-CPU execution distribution:
+      CPU 0: 0 tasks
+      CPU 1: 3 tasks
+      CPU 2: 3 tasks
+      CPU 3: 3 tasks
+      CPU 4: 4 tasks
+      CPU 5: 3 tasks
+
+    Steal counter deltas this run:
+    CPU  Attempts  Successes  PushFull
+    ---  --------  ---------  --------
+      0         0          0         0
+      1         2          0         0
+      2         5          3         0
+      3         5          3         0
+      4         6          4         0
+      5         5          3         0
+
+  c2t-format v2 mode=burst run=1 cntfrq=31250000 cpus=6 tasks=16 depth=0 work=1 sustain_ms=0
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=1 idle=0 sched=22430 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=1 tick_first_us=6966 tick_last_us=6966 win_n=1,0,0,22429,0 win_sum_us=0,0,0,1402,0 win_max_us=0,0,0,0,0 wph=20,18,58,94,191,569,948,1893,9081,9558,0 wlog=-
+  c2t cpu=1 exec=3 att=2 diag_att=2 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=10 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=16 dq_drains=1 dq_drain_us=10634 dq_last_push_us=15 first_att_us=11780 first_ok_us=- last_att_us=11783 ticks=1 idle=1 sched=5 lk_hw=1 log=0E,2E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=0,0,0,0,0,0,0,0,2,0,0 tick_n=1 tick_first_us=7608 tick_last_us=7608 win_n=1,0,0,3,0 win_sum_us=0,0,0,0,0 win_max_us=0,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,0,0 wlog=7608:608:T,8999:256:O,10390:192:O,11782:352:O
+  c2t cpu=2 exec=3 att=5 diag_att=5 ok=3 diag_ok=3 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=2 v_pd_work=0 v_busy=1 v_empty=20 v_gen=0 v_state=2 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=7608 first_ok_us=7608 last_att_us=11785 ticks=1 idle=1 sched=5 lk_hw=1 log=0S,1391S,2782S,4174E,4176E w_in=1,0,0,0,0 w_in_unk=0 w_off=1,0,0,0,0,0,0,0 ph_w=1,0,0,0,0,0,0,1,3,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,1,3,0,0 tick_n=1 tick_first_us=7608 tick_last_us=7608 win_n=1,0,0,3,0 win_sum_us=2,0,0,0,0 win_max_us=2,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,0,0 wlog=-
+  c2t cpu=3 exec=3 att=5 diag_att=5 ok=3 diag_ok=3 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=2 v_empty=19 v_gen=0 v_state=1 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=7608 first_ok_us=7608 last_att_us=11784 ticks=1 idle=1 sched=5 lk_hw=1 log=0S,1391S,2782S,4174E,4176E w_in=1,0,0,1,0 w_in_unk=0 w_off=2,0,0,0,0,0,0,0 ph_w=1,0,0,0,0,0,0,1,3,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,1,3,0,0 tick_n=1 tick_first_us=7608 tick_last_us=7608 win_n=1,0,0,3,0 win_sum_us=2,0,0,0,0 win_max_us=2,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,0,0 wlog=-
+  c2t cpu=4 exec=4 att=6 diag_att=6 ok=4 diag_ok=4 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=2 v_pd_work=0 v_busy=0 v_empty=16 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=6458 first_ok_us=6458 last_att_us=12030 ticks=1 idle=1 sched=6 lk_hw=1 log=0S,1391S,2783S,4175S,5568E,5571E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,1,0,1,3,1,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,1,2,2,0 tick_n=1 tick_first_us=6457 tick_last_us=6457 win_n=1,0,0,4,0 win_sum_us=2,0,0,0,0 win_max_us=2,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,1,0 wlog=-
+  c2t cpu=5 exec=3 att=5 diag_att=5 ok=3 diag_ok=3 iso=0 f_stale=0 f_pd=1 f_empty=1 f_other=0 chk=0 v_pd=2 v_pd_work=0 v_busy=1 v_empty=11 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=6458 first_ok_us=6458 last_att_us=10637 ticks=1 idle=1 sched=5 lk_hw=1 log=0S,1391S,2783S,4176E,4179P w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,1,0,1,2,1,0 ph_w_pd=0,0,0,0,0,0,0,0,1,0,0 ph_own=1,0,0,0,0,0,0,1,3,0,0 tick_n=1 tick_first_us=6457 tick_last_us=6457 win_n=1,0,0,3,0 win_sum_us=1,0,0,0,0 win_max_us=1,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,0,0 wlog=-
+
+slmos> 
+===== end (5268 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:15Z cmd: bench stealing
+bench stealing
+
+Work-Stealing Load-Imbalance Benchmark (S3 / Phase C)
+=====================================================
+  Tasks dispatched:  16 (all to CPU 1)
+  Online CPUs:       6
+  CONFIG_WORK_STEALING: ON  (expect parallel completion)
+
+  Results:
+    Completed:    16 / 16
+    Wall-clock:   9 ms (9473 us)
+    Per-task avg: 592 us
+
+    Per-CPU execution distribution:
+      CPU 0: 0 tasks
+      CPU 1: 6 tasks
+      CPU 2: 5 tasks
+      CPU 3: 5 tasks
+      CPU 4: 0 tasks
+      CPU 5: 0 tasks
+
+    Steal counter deltas this run:
+    CPU  Attempts  Successes  PushFull
+    ---  --------  ---------  --------
+      0         0          0         0
+      1         2          0         0
+      2         7          5         0
+      3         7          5         0
+      4         0          0         0
+      5         0          0         0
+
+  c2t-format v2 mode=burst run=2 cntfrq=31250000 cpus=6 tasks=16 depth=0 work=1 sustain_ms=0
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=1 idle=0 sched=17489 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=1 tick_first_us=486 tick_last_us=486 win_n=1,0,0,17488,0 win_sum_us=0,0,0,1084,0 win_max_us=0,0,0,0,0 wph=16,18,51,85,170,513,852,1803,5674,8307,0 wlog=-
+  c2t cpu=1 exec=6 att=1 diag_att=1 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=1 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=5 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=16 dq_drains=1 dq_drain_us=8081 dq_last_push_us=14 first_att_us=9466 first_ok_us=- last_att_us=9466 ticks=1 idle=0 sched=7 lk_hw=1 log=0E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=0,0,0,0,0,0,0,0,0,1,0 tick_n=1 tick_first_us=1126 tick_last_us=1126 win_n=1,0,0,6,0 win_sum_us=0,0,0,0,0 win_max_us=0,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,3,0 wlog=1126:384:T,2517:192:O,3907:160:O,5297:128:O,6687:128:O,8077:128:O,9468:128:O
+  c2t cpu=2 exec=5 att=7 diag_att=7 ok=5 diag_ok=5 iso=0 f_stale=1 f_pd=0 f_empty=1 f_other=0 chk=0 v_pd=2 v_pd_work=0 v_busy=1 v_empty=27 v_gen=0 v_state=4 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=1126 first_ok_us=1126 last_att_us=8082 ticks=1 idle=1 sched=7 lk_hw=1 log=0S,1391S,2781S,4172S,5563S,6954X,6955E w_in=1,0,0,0,0 w_in_unk=0 w_off=1,0,0,0,0,0,0,0 ph_w=1,0,0,0,0,0,0,1,2,3,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,1,2,3,0 tick_n=1 tick_first_us=1126 tick_last_us=1126 win_n=1,0,0,5,0 win_sum_us=1,0,0,0,0 win_max_us=1,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,2,0 wlog=-
+  c2t cpu=3 exec=5 att=7 diag_att=7 ok=5 diag_ok=5 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=0 v_empty=24 v_gen=0 v_state=2 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=1127 first_ok_us=1127 last_att_us=8083 ticks=1 idle=1 sched=7 lk_hw=1 log=0S,1390S,2781S,4172S,5563S,6955E,6956E w_in=1,0,0,0,0 w_in_unk=0 w_off=1,0,0,0,0,0,0,0 ph_w=1,0,0,0,0,0,0,1,2,3,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,1,2,3,0 tick_n=1 tick_first_us=1126 tick_last_us=1126 win_n=1,0,0,5,0 win_sum_us=1,0,0,0,0 win_max_us=1,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,2,0 wlog=-
+  c2t cpu=4 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=0 idle=0 sched=0 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=- tick_first_us=- tick_last_us=- win_n=- win_sum_us=- win_max_us=- wph=- wlog=-
+  c2t cpu=5 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=0 idle=0 sched=0 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=- tick_first_us=- tick_last_us=- win_n=- win_sum_us=- win_max_us=- wph=- wlog=-
+
+slmos> 
+===== end (4968 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:15Z cmd: bench stealing
+bench stealing
+
+Work-Stealing Load-Imbalance Benchmark (S3 / Phase C)
+=====================================================
+  Tasks dispatched:  16 (all to CPU 1)
+  Online CPUs:       6
+  CONFIG_WORK_STEALING: ON  (expect parallel completion)
+
+  Results:
+    Completed:    16 / 16
+    Wall-clock:   9 ms (9469 us)
+    Per-task avg: 591 us
+
+    Per-CPU execution distribution:
+      CPU 0: 0 tasks
+      CPU 1: 6 tasks
+      CPU 2: 5 tasks
+      CPU 3: 5 tasks
+      CPU 4: 0 tasks
+      CPU 5: 0 tasks
+
+    Steal counter deltas this run:
+    CPU  Attempts  Successes  PushFull
+    ---  --------  ---------  --------
+      0         0          0         0
+      1         2          0         0
+      2         7          5         0
+      3         7          5         0
+      4         0          0         0
+      5         0          0         0
+
+  c2t-format v2 mode=burst run=3 cntfrq=31250000 cpus=6 tasks=16 depth=0 work=1 sustain_ms=0
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=1 idle=0 sched=17526 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=1 tick_first_us=487 tick_last_us=487 win_n=1,0,0,17525,0 win_sum_us=0,0,0,1080,0 win_max_us=0,0,0,0,0 wph=17,17,51,85,170,513,854,1805,5691,8323,0 wlog=-
+  c2t cpu=1 exec=6 att=1 diag_att=1 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=1 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=5 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=16 dq_drains=1 dq_drain_us=8077 dq_last_push_us=13 first_att_us=9462 first_ok_us=- last_att_us=9462 ticks=1 idle=0 sched=7 lk_hw=1 log=0E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=0,0,0,0,0,0,0,0,0,1,0 tick_n=1 tick_first_us=1123 tick_last_us=1123 win_n=1,0,0,5,0 win_sum_us=0,0,0,0,0 win_max_us=0,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,2,0 wlog=1123:384:T,2513:160:O,3903:160:O,5293:160:O,6683:128:O,8073:160:O
+  c2t cpu=2 exec=5 att=7 diag_att=7 ok=5 diag_ok=5 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=1 v_empty=29 v_gen=0 v_state=1 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=1123 first_ok_us=1123 last_att_us=8079 ticks=1 idle=1 sched=7 lk_hw=1 log=0S,1391S,2781S,4172S,5563S,6954E,6955E w_in=1,0,0,0,0 w_in_unk=0 w_off=1,0,0,0,0,0,0,0 ph_w=1,0,0,0,0,0,0,1,2,3,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,1,2,3,0 tick_n=1 tick_first_us=1123 tick_last_us=1123 win_n=1,0,0,5,0 win_sum_us=2,0,0,0,0 win_max_us=2,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,2,0 wlog=-
+  c2t cpu=3 exec=5 att=7 diag_att=7 ok=5 diag_ok=5 iso=0 f_stale=1 f_pd=0 f_empty=1 f_other=0 chk=0 v_pd=1 v_pd_work=0 v_busy=1 v_empty=23 v_gen=0 v_state=5 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=1123 first_ok_us=1123 last_att_us=8078 ticks=1 idle=1 sched=7 lk_hw=1 log=0S,1390S,2781S,4171S,5562S,6953X,6955E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=1,0,0,0,0,0,0,1,2,3,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,1,2,3,0 tick_n=1 tick_first_us=1123 tick_last_us=1123 win_n=1,0,0,5,0 win_sum_us=1,0,0,0,0 win_max_us=1,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,2,0 wlog=-
+  c2t cpu=4 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=0 idle=0 sched=0 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=- tick_first_us=- tick_last_us=- win_n=- win_sum_us=- win_max_us=- wph=- wlog=-
+  c2t cpu=5 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=0 idle=0 sched=0 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=- tick_first_us=- tick_last_us=- win_n=- win_sum_us=- win_max_us=- wph=- wlog=-
+
+slmos> 
+===== end (4957 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:15Z cmd: bench stealing
+bench stealing
+
+Work-Stealing Load-Imbalance Benchmark (S3 / Phase C)
+=====================================================
+  Tasks dispatched:  16 (all to CPU 1)
+  Online CPUs:       6
+  CONFIG_WORK_STEALING: ON  (expect parallel completion)
+
+  Results:
+    Completed:    16 / 16
+    Wall-clock:   9 ms (9468 us)
+    Per-task avg: 591 us
+
+    Per-CPU execution distribution:
+      CPU 0: 0 tasks
+      CPU 1: 6 tasks
+      CPU 2: 5 tasks
+      CPU 3: 5 tasks
+      CPU 4: 0 tasks
+      CPU 5: 0 tasks
+
+    Steal counter deltas this run:
+    CPU  Attempts  Successes  PushFull
+    ---  --------  ---------  --------
+      0         0          0         0
+      1         2          0         0
+      2         7          5         0
+      3         7          5         0
+      4         0          0         0
+      5         0          0         0
+
+  c2t-format v2 mode=burst run=4 cntfrq=31250000 cpus=6 tasks=16 depth=0 work=1 sustain_ms=0
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=1 idle=0 sched=17531 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=1 tick_first_us=487 tick_last_us=487 win_n=1,0,0,17530,0 win_sum_us=0,0,0,1078,0 win_max_us=0,0,0,0,0 wph=18,17,51,85,171,515,855,1807,5690,8322,0 wlog=-
+  c2t cpu=1 exec=6 att=2 diag_att=2 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=10 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=16 dq_drains=1 dq_drain_us=8076 dq_last_push_us=12 first_att_us=9461 first_ok_us=- last_att_us=9463 ticks=1 idle=0 sched=8 lk_hw=1 log=0E,1E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=0,0,0,0,0,0,0,0,0,2,0 tick_n=1 tick_first_us=1122 tick_last_us=1122 win_n=1,0,0,6,0 win_sum_us=0,0,0,0,0 win_max_us=0,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,3,0 wlog=1122:352:T,2512:160:O,3902:128:O,5292:192:O,6682:128:O,8072:192:O,9463:128:O
+  c2t cpu=2 exec=5 att=7 diag_att=7 ok=5 diag_ok=5 iso=0 f_stale=1 f_pd=0 f_empty=1 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=1 v_empty=29 v_gen=0 v_state=4 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=1122 first_ok_us=1122 last_att_us=8077 ticks=1 idle=1 sched=7 lk_hw=1 log=0S,1391S,2781S,4172S,5562S,6953X,6955E w_in=1,0,0,0,0 w_in_unk=0 w_off=1,0,0,0,0,0,0,0 ph_w=1,0,0,0,0,0,0,1,2,3,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,1,2,3,0 tick_n=1 tick_first_us=1122 tick_last_us=1122 win_n=1,0,0,5,0 win_sum_us=1,0,0,0,0 win_max_us=1,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,2,0 wlog=-
+  c2t cpu=3 exec=5 att=7 diag_att=7 ok=5 diag_ok=5 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=1 v_empty=25 v_gen=0 v_state=2 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=1122 first_ok_us=1122 last_att_us=8078 ticks=1 idle=1 sched=7 lk_hw=1 log=0S,1391S,2781S,4172S,5563S,6954E,6955E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=1,0,0,0,0,0,0,1,2,3,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,1,2,3,0 tick_n=1 tick_first_us=1122 tick_last_us=1122 win_n=1,0,0,5,0 win_sum_us=1,0,0,0,0 win_max_us=1,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,2,0 wlog=-
+  c2t cpu=4 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=0 idle=0 sched=0 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=- tick_first_us=- tick_last_us=- win_n=- win_sum_us=- win_max_us=- wph=- wlog=-
+  c2t cpu=5 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=0 idle=0 sched=0 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=- tick_first_us=- tick_last_us=- win_n=- win_sum_us=- win_max_us=- wph=- wlog=-
+
+slmos> 
+===== end (4972 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:15Z cmd: bench stealing
+bench stealing
+
+Work-Stealing Load-Imbalance Benchmark (S3 / Phase C)
+=====================================================
+  Tasks dispatched:  16 (all to CPU 1)
+  Online CPUs:       6
+  CONFIG_WORK_STEALING: ON  (expect parallel completion)
+
+  Results:
+    Completed:    16 / 16
+    Wall-clock:   9 ms (9469 us)
+    Per-task avg: 591 us
+
+    Per-CPU execution distribution:
+      CPU 0: 0 tasks
+      CPU 1: 6 tasks
+      CPU 2: 5 tasks
+      CPU 3: 5 tasks
+      CPU 4: 0 tasks
+      CPU 5: 0 tasks
+
+    Steal counter deltas this run:
+    CPU  Attempts  Successes  PushFull
+    ---  --------  ---------  --------
+      0         0          0         0
+      1         2          0         0
+      2         7          5         0
+      3         7          5         0
+      4         0          0         0
+      5         0          0         0
+
+  c2t-format v2 mode=burst run=5 cntfrq=31250000 cpus=6 tasks=16 depth=0 work=1 sustain_ms=0
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=1 idle=0 sched=17521 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=1 tick_first_us=490 tick_last_us=490 win_n=1,0,0,17520,0 win_sum_us=0,0,0,1092,0 win_max_us=0,0,0,0,0 wph=16,17,51,85,171,515,854,1808,5688,8316,0 wlog=-
+  c2t cpu=1 exec=6 att=2 diag_att=2 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=1 f_empty=0 f_other=0 chk=1 v_pd=1 v_pd_work=0 v_busy=0 v_empty=4 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=16 dq_drains=1 dq_drain_us=8076 dq_last_push_us=12 first_att_us=9462 first_ok_us=- last_att_us=9463 ticks=1 idle=0 sched=8 lk_hw=1 log=0P w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=0,0,0,0,0,0,0,0,0,2,0 tick_n=1 tick_first_us=1122 tick_last_us=1122 win_n=1,0,0,6,0 win_sum_us=0,0,0,0,0 win_max_us=0,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,3,0 wlog=1122:416:T,2513:128:O,3902:128:O,5292:160:O,6682:160:O,8072:160:O,9463:128:O
+  c2t cpu=2 exec=5 att=7 diag_att=7 ok=5 diag_ok=5 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=30 v_gen=0 v_state=1 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=1123 first_ok_us=1123 last_att_us=8078 ticks=1 idle=1 sched=7 lk_hw=1 log=0S,1391S,2781S,4172S,5563S,6954E,6955E w_in=1,0,0,0,0 w_in_unk=0 w_off=1,0,0,0,0,0,0,0 ph_w=1,0,0,0,0,0,0,1,2,3,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,1,2,3,0 tick_n=1 tick_first_us=1122 tick_last_us=1122 win_n=1,0,0,5,0 win_sum_us=2,0,0,0,0 win_max_us=2,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,2,0 wlog=-
+  c2t cpu=3 exec=5 att=7 diag_att=7 ok=5 diag_ok=5 iso=0 f_stale=1 f_pd=0 f_empty=1 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=24 v_gen=0 v_state=5 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=1123 first_ok_us=1123 last_att_us=8078 ticks=1 idle=1 sched=7 lk_hw=1 log=0S,1390S,2780S,4171S,5562S,6953X,6954E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=1,0,0,0,0,0,0,1,2,3,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,1,2,3,0 tick_n=1 tick_first_us=1122 tick_last_us=1122 win_n=1,0,0,5,0 win_sum_us=1,0,0,0,0 win_max_us=1,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,2,0 wlog=-
+  c2t cpu=4 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=0 idle=0 sched=0 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=- tick_first_us=- tick_last_us=- win_n=- win_sum_us=- win_max_us=- wph=- wlog=-
+  c2t cpu=5 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=0 idle=0 sched=0 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=- tick_first_us=- tick_last_us=- win_n=- win_sum_us=- win_max_us=- wph=- wlog=-
+
+slmos> 
+===== end (4968 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:15Z cmd: bench stealing
+bench stealing
+
+Work-Stealing Load-Imbalance Benchmark (S3 / Phase C)
+=====================================================
+  Tasks dispatched:  16 (all to CPU 1)
+  Online CPUs:       6
+  CONFIG_WORK_STEALING: ON  (expect parallel completion)
+
+  Results:
+    Completed:    16 / 16
+    Wall-clock:   9 ms (9467 us)
+    Per-task avg: 591 us
+
+    Per-CPU execution distribution:
+      CPU 0: 0 tasks
+      CPU 1: 6 tasks
+      CPU 2: 5 tasks
+      CPU 3: 5 tasks
+      CPU 4: 0 tasks
+      CPU 5: 0 tasks
+
+    Steal counter deltas this run:
+    CPU  Attempts  Successes  PushFull
+    ---  --------  ---------  --------
+      0         0          0         0
+      1         2          0         0
+      2         7          5         0
+      3         7          5         0
+      4         0          0         0
+      5         0          0         0
+
+  c2t-format v2 mode=burst run=6 cntfrq=31250000 cpus=6 tasks=16 depth=0 work=1 sustain_ms=0
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=1 idle=0 sched=17534 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=1 tick_first_us=490 tick_last_us=490 win_n=1,0,0,17533,0 win_sum_us=0,0,0,1088,0 win_max_us=0,0,0,0,0 wph=18,17,51,85,171,513,855,1810,5692,8322,0 wlog=-
+  c2t cpu=1 exec=6 att=1 diag_att=1 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=1 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=5 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=16 dq_drains=1 dq_drain_us=8075 dq_last_push_us=12 first_att_us=9460 first_ok_us=- last_att_us=9460 ticks=1 idle=0 sched=7 lk_hw=1 log=0E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=0,0,0,0,0,0,0,0,0,1,0 tick_n=1 tick_first_us=1121 tick_last_us=1121 win_n=1,0,0,6,0 win_sum_us=0,0,0,0,0 win_max_us=0,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,3,0 wlog=1121:352:T,2511:160:O,3901:192:O,5291:160:O,6681:160:O,8071:160:O,9462:128:O
+  c2t cpu=2 exec=5 att=7 diag_att=7 ok=5 diag_ok=5 iso=0 f_stale=1 f_pd=0 f_empty=1 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=1 v_empty=29 v_gen=0 v_state=4 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=1121 first_ok_us=1121 last_att_us=8077 ticks=1 idle=1 sched=7 lk_hw=1 log=0S,1390S,2781S,4172S,5562S,6953X,6955E w_in=1,0,0,0,0 w_in_unk=0 w_off=1,0,0,0,0,0,0,0 ph_w=1,0,0,0,0,0,0,1,2,3,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,1,2,3,0 tick_n=1 tick_first_us=1121 tick_last_us=1121 win_n=1,0,0,5,0 win_sum_us=1,0,0,0,0 win_max_us=1,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,2,0 wlog=-
+  c2t cpu=3 exec=5 att=7 diag_att=7 ok=5 diag_ok=5 iso=0 f_stale=0 f_pd=1 f_empty=1 f_other=0 chk=0 v_pd=2 v_pd_work=0 v_busy=2 v_empty=23 v_gen=0 v_state=2 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=1121 first_ok_us=1121 last_att_us=8077 ticks=1 idle=1 sched=7 lk_hw=1 log=0S,1390S,2781S,4172S,5563S,6954E,6955P w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=1,0,0,0,0,0,0,1,2,3,0 ph_w_pd=0,0,0,0,0,0,0,0,0,1,0 ph_own=1,0,0,0,0,0,0,1,2,3,0 tick_n=1 tick_first_us=1121 tick_last_us=1121 win_n=1,0,0,5,0 win_sum_us=1,0,0,0,0 win_max_us=1,0,0,0,0 wph=1,0,0,0,0,0,0,1,2,2,0 wlog=-
+  c2t cpu=4 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=0 idle=0 sched=0 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=- tick_first_us=- tick_last_us=- win_n=- win_sum_us=- win_max_us=- wph=- wlog=-
+  c2t cpu=5 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=0 idle=0 sched=0 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=- tick_first_us=- tick_last_us=- win_n=- win_sum_us=- win_max_us=- wph=- wlog=-
+
+slmos> 
+===== end (4968 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:15Z cmd: bench stealing --sustain
+bench stealing --sustain
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 2500 ms, 16 tasks outstanding on CPU 1, work x8
+  Online CPUs:       6
+
+  Results:
+    Issued:       1133 (create failures 0)
+    Completed:    1133 / 1133
+    Supply:       2499961 us (dispatch start to last issue)
+    Wall-clock:   2528986 us (dispatch start to last completion)
+    Polls:        2219681, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 0 tasks (0.0%)
+      CPU 1: 225 tasks (19.8%)
+      CPU 2: 229 tasks (20.2%)
+      CPU 3: 227 tasks (20.0%)
+      CPU 4: 226 tasks (19.9%)
+      CPU 5: 226 tasks (19.9%)
+
+  c2t-format v2 mode=sustained run=7 cntfrq=31250000 cpus=6 tasks=1133 depth=16 work=8 sustain_ms=2500
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=0 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=- first_ok_us=- last_att_us=- ticks=253 idle=0 sched=4447654 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=253 tick_first_us=487 tick_last_us=2520646 win_n=185,0,0,4447468,0 win_sum_us=31,0,0,277137,0 win_max_us=0,0,0,2,0 wph=4206,4436,13364,22339,44679,133861,222622,445186,1336003,2220907,45 wlog=-
+  c2t cpu=1 exec=225 att=1 diag_att=1 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=1 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=5 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=1133 dq_drains=1 dq_drain_us=2513036 dq_last_push_us=2499961 first_att_us=2528979 first_ok_us=- last_att_us=2528979 ticks=253 idle=0 sched=478 lk_hw=1 log=0E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=0,0,0,0,0,0,0,0,0,1,0 tick_n=253 tick_first_us=1116 tick_last_us=2521185 win_n=253,0,145,80,0 win_sum_us=296,0,22,11,0 win_max_us=2,0,0,0,0 wph=253,0,1,3,2,0,0,59,83,77,0 wlog=1117:416:T,11117:704:T,21117:544:T,31118:640:T,41118:480:T,42231:192:O,43345:160:P,51118:1024:T,52232:192:O,61118:1696:T,62233:128:O,65572:192:P,71119:1088:T,81119:768:T,83346:96:O,88913:128:P,91120:1056:T,101120:512:T,102234:128:P,111120:992:T,121120:640:T,131121:544:T,132234:160:O,132255:128:P,141121:992:T,142235:192:O,151121:2112:T,152236:192:O,154484:160:P,161121:1152:T,171122:960:T,173349:192:O,181122:1024:T,185598:128:O,191122:1408:T,192237:192:O,195577:192:P,201123:896:T,211123:736:T,221123:704:T,226712:192:P,231123:1888:T,232238:128:O,241124:960:T,242237:160:O,251124:1920:T,257827:160:P,260055:160:P,261124:928:T,271125:800:T,273352:160:P,281125:896:T,291125:768:T,292239:128:O,301125:928:T,311126:704:T,321126:768:T,322240:224:P,324467:64:P,325580:160:P,331126:1664:T,341127:512:T,342240:192:O,351127:2016:T,356695:128:P,357810:128:P,361127:1824:T,371127:928:T,373355:192:O,381128:1792:T,388925:160:P,390041:192:P,391128:928:T,394468:160:O,401128:1120:T,411128:640:T,421129:864:T,425582:160:P,431129:1024:T,432243:160:O,441129:1184:T,442243:160:P,451130:1856:T,456697:160:P,458925:160:P,461130:1376:T,471130:736:T,473357:128:O,481130:1216:T,490040:224:P,491131:1120:T,501131:544:T,504471:128:O,511131:1792:T,511157:128:O,521132:1760:T,522247:160:P,526700:96:P,531132:960:T,541132:384:T,542270:160:O,551132:1760:T,557815:128:P,558929:128:P,561133:1216:T,563384:160:O,571133:1920:T,581133:544:T,590043:192:P,591133:992:T,601134:544:T,602248:128:O,611134:1824:T,613410:160:P,621134:1024:T,622249:256:P,624477:96:P,631135:1024:T,641135:480:T,644524:224:P,651135:2016:T,655592:128:P,656706:128:P,661135:960:T,671136:736:T,675638:128:P,681136:1120:T,691136:672:T
+  c2t cpu=2 exec=229 att=418 diag_att=418 ok=228 diag_ok=228 iso=0 f_stale=0 f_pd=188 f_empty=2 f_other=0 chk=0 v_pd=347 v_pd_work=186 v_busy=7 v_empty=1514 v_gen=0 v_state=101 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=1 dq_drains=1 dq_drain_us=2520086 dq_last_push_us=1800604 first_att_us=1117 first_ok_us=1117 last_att_us=2521186 ticks=253 idle=2 sched=484 lk_hw=1 log=0S,10000S,22229S,30001S,44459S,50001P,55575S,60002P,66691S,70002P,77806S,80002S,100003S,111150S,120003P,122265S w_in=72,0,0,0,0 w_in_unk=0 w_off=72,0,0,0,0,0,0,0 ph_w=189,0,1,3,3,3,5,23,59,101,31 ph_w_pd=176,0,0,0,0,0,0,0,0,0,12 ph_own=221,0,1,3,3,3,5,23,59,100,0 tick_n=253 tick_first_us=1117 tick_last_us=2521185 win_n=253,0,0,229,0 win_sum_us=376,0,0,27,0 win_max_us=3,0,0,0,0 wph=254,0,2,3,3,6,6,28,67,113,0 wlog=-
+  c2t cpu=3 exec=227 att=249 diag_att=249 ok=226 diag_ok=226 iso=0 f_stale=0 f_pd=21 f_empty=2 f_other=0 chk=0 v_pd=62 v_pd_work=25 v_busy=4 v_empty=731 v_gen=0 v_state=41 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=1 dq_drains=1 dq_drain_us=808155 dq_last_push_us=800542 first_att_us=1117 first_ok_us=1117 last_att_us=2524154 ticks=253 idle=1 sched=481 lk_hw=1 log=0S,10000S,22228S,30001S,44458S,50001P,55574S,60001P,66690S,70002P,77805S,80002P,88920S,90002P,100003P,100037S w_in=7,0,0,0,0 w_in_unk=0 w_off=7,0,0,0,0,0,0,0 ph_w=16,0,1,0,0,0,1,25,31,161,14 ph_w_pd=13,0,0,0,0,0,0,0,0,0,8 ph_own=135,0,1,0,0,0,1,25,31,56,0 tick_n=253 tick_first_us=1117 tick_last_us=2521185 win_n=253,0,0,227,0 win_sum_us=320,0,0,25,0 win_max_us=3,0,0,0,0 wph=253,0,1,0,3,11,7,29,71,105,0 wlog=-
+  c2t cpu=4 exec=226 att=228 diag_att=228 ok=226 diag_ok=226 iso=0 f_stale=0 f_pd=0 f_empty=2 f_other=0 chk=0 v_pd=78 v_pd_work=0 v_busy=13 v_empty=384 v_gen=0 v_state=66 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=9975 first_ok_us=9975 last_att_us=2522307 ticks=252 idle=1 sched=479 lk_hw=1 log=0S,10000S,22230S,30002S,44464S,50003S,66697S,70004S,88931S,90005S,111166S,120008S,133401S,140008S,155633S,160009S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,1,1,2,7,11,5,37,164,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=126,0,0,0,0,0,0,20,32,50,0 tick_n=252 tick_first_us=9974 tick_last_us=2520085 win_n=252,0,0,226,0 win_sum_us=428,0,0,44,0 win_max_us=3,0,0,0,0 wph=252,0,0,1,2,7,11,24,69,112,0 wlog=-
+  c2t cpu=5 exec=226 att=229 diag_att=229 ok=226 diag_ok=226 iso=0 f_stale=0 f_pd=0 f_empty=3 f_other=0 chk=0 v_pd=17 v_pd_work=0 v_busy=10 v_empty=224 v_gen=0 v_state=20 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=9975 first_ok_us=9975 last_att_us=2523311 ticks=252 idle=1 sched=481 lk_hw=1 log=0S,10001S,22231S,30001S,44464S,50003S,66697S,70005S,88932S,90006S,111167S,120007S,133400S,140008S,156157S,160009S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,2,1,2,3,13,5,34,169,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=126,0,0,0,0,0,0,16,37,50,0 tick_n=252 tick_first_us=9974 tick_last_us=2520085 win_n=252,0,0,228,0 win_sum_us=411,0,0,48,0 win_max_us=3,0,0,0,0 wph=252,0,0,1,2,3,14,22,69,117,0 wlog=-
+
+  Idle wakes per CPU (sustained, 2528986 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=253 us=2528986 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=1 idle=0 ticks=253 us=2528986 idle_per_s=0.0 ticks_per_s=100.0
+  iw mode=sustained cpu=2 idle=2 ticks=253 us=2528986 idle_per_s=0.7 ticks_per_s=100.0
+  iw mode=sustained cpu=3 idle=1 ticks=253 us=2528986 idle_per_s=0.3 ticks_per_s=100.0
+  iw mode=sustained cpu=4 idle=1 ticks=252 us=2528986 idle_per_s=0.3 ticks_per_s=99.6
+  iw mode=sustained cpu=5 idle=1 ticks=252 us=2528986 idle_per_s=0.3 ticks_per_s=99.6
+slmos> 
+===== end (8011 B, 2.5 s, prompt)
+===== 2026-12-07T10:39:18Z cmd: bench stealing --sustain
+bench stealing --sustain
+
+Work-Stealing Sustained-Supply Benchmark (#1203)
+================================================
+  Supply: 2500 ms, 16 tasks outstanding on CPU 1, work x8
+  Online CPUs:       6
+
+  Results:
+    Issued:       1135 (create failures 0)
+    Completed:    1135 / 1135
+    Supply:       2499020 us (dispatch start to last issue)
+    Wall-clock:   2534503 us (dispatch start to last completion)
+    Polls:        2209862, with nothing outstanding during supply: 0
+
+    Per-CPU execution distribution:
+      CPU 0: 1 tasks (0.0%)
+      CPU 1: 225 tasks (19.8%)
+      CPU 2: 228 tasks (20.0%)
+      CPU 3: 228 tasks (20.0%)
+      CPU 4: 226 tasks (19.9%)
+      CPU 5: 227 tasks (20.0%)
+
+  c2t-format v2 mode=sustained run=8 cntfrq=31250000 cpus=6 tasks=1135 depth=16 work=8 sustain_ms=2500
+  times in us from dispatch start; log = first 16 attempts as us-since-first-attempt + outcome (S ok, E empty, P preempt_disabled skip, X stale, I isolated, O other)
+  #1216 watch=cpu1; reasons T tick trampoline, C coop tick, P schedule() after a push, O other schedule(), B boot; w_in/win_n/win_sum_us/win_max_us in that order; w_off bins <1,<2,<4,<8,<16,<32,<64,>=64 us into the watched window; ph_w/ph_w_pd/ph_own/wph bins <10,<20,<50,<100,<200,<500 us,<1,<2,<5,<10,>=10 ms after the tick; wlog = entry_us:dur_ns:reason, first 128 windows
+  c2t cpu=0 exec=1 att=0 diag_att=0 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=0 f_empty=0 f_other=0 chk=0 v_pd=0 v_pd_work=0 v_busy=0 v_empty=0 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=1 dq_drains=1 dq_drain_us=252255 dq_last_push_us=250538 first_att_us=- first_ok_us=- last_att_us=- ticks=254 idle=0 sched=4437094 lk_hw=9 log=- w_in=- w_in_unk=- w_off=- ph_w=- ph_w_pd=- ph_own=- tick_n=254 tick_first_us=521 tick_last_us=2530682 win_n=197,0,0,4436896,0 win_sum_us=33,0,0,276550,0 win_max_us=0,0,0,2,0 wph=4174,4397,13301,22263,44491,133668,221899,443906,1332230,2216722,38 wlog=-
+  c2t cpu=1 exec=225 att=3 diag_att=3 ok=0 diag_ok=0 iso=0 f_stale=0 f_pd=2 f_empty=1 f_other=0 chk=0 v_pd=3 v_pd_work=0 v_busy=0 v_empty=12 v_gen=0 v_state=0 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=1135 dq_drains=1 dq_drain_us=2520068 dq_last_push_us=2499020 first_att_us=2531127 first_ok_us=- last_att_us=2534496 ticks=254 idle=0 sched=480 lk_hw=1 log=0P,3369P,3369E w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,0,0,0,0,0,0,0,0 ph_w_pd=0,0,0,0,0,0,0,0,0,0,0 ph_own=1,0,0,0,0,0,0,0,2,0,0 tick_n=254 tick_first_us=1058 tick_last_us=2531126 win_n=254,0,151,74,0 win_sum_us=318,0,22,10,0 win_max_us=2,0,0,0,0 wph=254,0,0,3,3,1,0,59,85,74,0 wlog=1059:320:T,11059:992:T,21059:384:T,31060:896:T,41060:800:T,42173:192:O,43287:96:P,44401:128:P,51060:1856:T,52175:128:O,61060:1760:T,71060:608:T,75514:128:O,81061:1984:T,83290:96:O,84404:160:P,91061:1344:T,101061:800:T,106628:192:P,111062:1248:T,115519:192:P,121062:1664:T,122178:160:P,131062:1344:T,141063:544:T,146633:192:P,148861:128:P,151063:1632:T,152178:192:P,161063:1632:T,171063:960:T,179975:128:P,181064:1600:T,191064:832:T,192179:192:O,201064:1536:T,202206:192:O,211064:1888:T,212180:128:P,221065:1856:T,223294:160:P,225548:96:P,231065:1696:T,241065:800:T,243294:160:P,251065:1472:T,252181:128:O,261066:1728:T,264409:128:O,271066:1920:T,281066:640:T,283295:160:O,291067:1472:T,295523:96:O,296638:160:P,301067:1216:T,311067:608:T,314409:128:P,321067:1856:T,327753:160:P,328867:160:P,331068:1728:T,341068:544:T,345523:192:P,351068:1792:T,359982:160:P,361068:1760:T,371069:1248:T,376637:128:P,376666:128:P,381069:1440:T,391069:704:T,392184:128:O,398895:160:P,401069:992:T,411070:864:T,412184:128:O,421070:1952:T,430010:192:P,431070:1024:T,441070:672:T,443298:96:P,451071:1536:T,451126:128:O,452240:160:P,461071:1824:T,471071:896:T,474412:192:P,481072:1216:T,483354:96:O,491072:1504:T,492187:160:O,496642:128:P,501072:1632:T,511073:704:T,514468:128:P,521073:1536:T,527757:160:P,528871:128:P,531073:1664:T,541073:928:T,545583:160:P,551074:1600:T,561074:576:T,562188:96:O,571074:1664:T,574496:96:P,575611:96:P,581074:1120:T,591075:768:T,593302:224:O,601075:1504:T,606725:192:P,611075:1888:T,612191:160:O,621076:1984:T,624418:160:P,631076:1760:T,641076:576:T,643304:128:P,651076:1856:T,651184:96:O,652298:160:P,661077:1216:T,671077:800:T,674418:128:P,681077:1600:T,683413:96:O
+  c2t cpu=2 exec=228 att=395 diag_att=395 ok=226 diag_ok=226 iso=0 f_stale=0 f_pd=168 f_empty=1 f_other=0 chk=0 v_pd=334 v_pd_work=165 v_busy=12 v_empty=1415 v_gen=0 v_state=50 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=2 dq_drains=1 dq_drain_us=2271119 dq_last_push_us=2250668 first_att_us=1058 first_ok_us=1059 last_att_us=2531128 ticks=254 idle=2 sched=484 lk_hw=1 log=0P,0S,10000P,11115S,20000P,22230S,30000S,44457S,50001S,66687S,70001P,77802S,80002P,88918S,90002P,100002P w_in=22,0,0,0,0 w_in_unk=0 w_off=21,1,0,0,0,0,0,0 ph_w=125,0,1,0,3,4,9,20,53,98,82 ph_w_pd=121,0,0,0,0,0,0,0,0,0,47 ph_own=209,0,1,0,3,4,9,20,53,96,0 tick_n=254 tick_first_us=1058 tick_last_us=2531126 win_n=254,0,0,229,0 win_sum_us=375,0,0,29,0 win_max_us=3,0,0,0,0 wph=255,0,1,1,3,6,9,25,70,113,0 wlog=-
+  c2t cpu=3 exec=228 att=245 diag_att=245 ok=228 diag_ok=228 iso=0 f_stale=0 f_pd=15 f_empty=2 f_other=0 chk=0 v_pd=53 v_pd_work=17 v_busy=1 v_empty=715 v_gen=0 v_state=79 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=1058 first_ok_us=1059 last_att_us=2531127 ticks=254 idle=2 sched=484 lk_hw=1 log=0P,1S,10000S,22229S,30000S,44457S,50001S,66685S,70001S,88914S,90002S,111144S,117825S,120003S,140003S,151168S w_in=1,0,0,0,0 w_in_unk=0 w_off=1,0,0,0,0,0,0,0 ph_w=4,0,0,0,0,0,0,25,29,161,26 ph_w_pd=3,0,0,0,0,0,0,0,0,0,12 ph_own=134,0,0,0,0,0,0,25,29,57,0 tick_n=254 tick_first_us=1058 tick_last_us=2531126 win_n=254,0,0,229,0 win_sum_us=304,0,0,25,0 win_max_us=3,0,0,0,0 wph=255,0,0,2,4,12,2,31,70,107,0 wlog=-
+  c2t cpu=4 exec=226 att=230 diag_att=230 ok=226 diag_ok=226 iso=0 f_stale=0 f_pd=1 f_empty=3 f_other=0 chk=0 v_pd=86 v_pd_work=0 v_busy=50 v_empty=386 v_gen=0 v_state=49 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=9960 first_ok_us=9960 last_att_us=2530070 ticks=253 idle=2 sched=481 lk_hw=1 log=0S,10000S,22231S,30001S,44463S,50002S,66695S,70004S,88928S,90004S,111162S,120005S,133393S,140006S,155625S,160006S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,1,3,6,11,6,36,167,0 ph_w_pd=0,0,0,0,0,0,0,0,0,1,0 ph_own=128,0,0,0,0,0,0,19,33,50,0 tick_n=253 tick_first_us=9959 tick_last_us=2530067 win_n=253,0,0,226,0 win_sum_us=431,0,0,46,0 win_max_us=3,0,0,0,0 wph=253,0,0,1,2,7,11,24,69,112,0 wlog=-
+  c2t cpu=5 exec=227 att=232 diag_att=232 ok=227 diag_ok=227 iso=0 f_stale=1 f_pd=1 f_empty=3 f_other=0 chk=0 v_pd=9 v_pd_work=0 v_busy=21 v_empty=242 v_gen=0 v_state=51 v_cpu=0 v_aff=0 v_rm=0 pushfull=0 dq_push=0 dq_drains=0 dq_drain_us=- dq_last_push_us=- first_att_us=9960 first_ok_us=9960 last_att_us=2530070 ticks=253 idle=2 sched=483 lk_hw=1 log=0S,10000S,22230S,30000S,44462S,50002S,66694S,70003S,88926S,90003S,111160S,120004S,133392S,140007S,155624S,160006S w_in=0,0,0,0,0 w_in_unk=0 w_off=0,0,0,0,0,0,0,0 ph_w=0,0,0,1,3,9,12,1,43,163,0 ph_w_pd=0,0,0,0,0,0,0,0,0,1,0 ph_own=127,0,0,0,0,0,0,25,28,52,0 tick_n=253 tick_first_us=9959 tick_last_us=2530068 win_n=253,0,0,228,0 win_sum_us=411,0,0,47,0 win_max_us=3,0,0,0,0 wph=253,0,0,1,3,9,10,29,69,107,0 wlog=-
+
+  Idle wakes per CPU (sustained, 2534503 us; idle = idle-loop passes, ticks = timer ticks):
+  iw mode=sustained cpu=0 idle=0 ticks=254 us=2534503 idle_per_s=0.0 ticks_per_s=100.2
+  iw mode=sustained cpu=1 idle=0 ticks=254 us=2534503 idle_per_s=0.0 ticks_per_s=100.2
+  iw mode=sustained cpu=2 idle=2 ticks=254 us=2534503 idle_per_s=0.7 ticks_per_s=100.2
+  iw mode=sustained cpu=3 idle=2 ticks=254 us=2534503 idle_per_s=0.7 ticks_per_s=100.2
+  iw mode=sustained cpu=4 idle=2 ticks=253 us=2534503 idle_per_s=0.7 ticks_per_s=99.8
+  iw mode=sustained cpu=5 idle=2 ticks=253 us=2534503 idle_per_s=0.7 ticks_per_s=99.8
+slmos> 
+===== end (8018 B, 2.6 s, prompt)
+===== 2026-12-07T10:39:20Z cmd: gpu use sched on
+gpu use sched on
+gpu use sched: ON
+           note: scaffold only — no scheduler policy declares a GPU backend yet
+slmos> 
+===== end (127 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:20Z cmd: gpu use status
+gpu use status
+GPU consumer toggles:
+  gpu_ready    yes
+  sched        ON    (last change 1064357 ms)
+  eviction     off   (last change 0 ms)
+  inference    off   (last change 0 ms)
+slmos> 
+===== end (195 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:20Z cmd: bench sched-policy --workload mixed --policy ai_mlp
+bench sched-policy --workload mixed --policy ai_mlp
+
+
+Workload: mixed  (24 tasks, 3-template mix, 300 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+ai_mlp        |  24/24  |       16 |   18.7%   |   1598 |  12888 |  12888 |   0.500 | 1260.480
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (495 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:21Z cmd: bench sched-policy --workload mixed --policy ai_mlp
+bench sched-policy --workload mixed --policy ai_mlp
+
+
+Workload: mixed  (24 tasks, 3-template mix, 300 us spacing, 6 CPUs)
+Policy        | Done    | DL-tasks | DL-miss% | p50 us | p99 us | max us | CPU-cov | Tasks/s
+--------------+---------+----------+----------+--------+--------+--------+---------+--------
+ai_mlp        |  24/24  |       16 |   31.2%   |   2589 |   7023 |   7023 |   0.500 | 2221.544
+
+Note: characterization-only output per #848; no winning policy declared.
+
+slmos> 
+===== end (495 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:21Z cmd: sched stats
+sched stats
+Scheduler Statistics:
+  Policy:           heuristic
+  Tasks:            60948
+  Ready:            2
+  Context switches: 37903826
+  Timer ticks:      480709
+
+Per-CPU Utilization:
+  CPU 0: 96% (99208 / 102578 ticks)
+  CPU 1: 0% (515 / 102618 ticks)
+  CPU 2: 0% (516 / 102618 ticks)
+  CPU 3: 0% (512 / 102618 ticks)
+  CPU 4: 0% (516 / 102618 ticks)
+  CPU 5: 0% (511 / 102618 ticks)
+
+GPU dispatch (ai_mlp):
+  Attempts:     48, ok 2, fallback 46 (rate-limited 46)
+  Time:         avg 144 us, min 144 us, max 144 us over 1; first 418 us incl. bring-up
+  Toggle:       sched=on
+slmos> 
+===== end (610 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:21Z cmd: gpu use sched off
+gpu use sched off
+gpu use sched: off
+slmos> 
+===== end (46 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:21Z cmd: gpu use eviction on
+gpu use eviction on
+gpu use eviction: ON
+           note: scaffold only — active eviction policy has no GPU backend (install mlp to engage GPU dispatch)
+slmos> 
+===== end (165 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:21Z cmd: eviction policy mlp
+eviction policy mlp
+Switched weight pool to: MLP (workspace reset to LRU)
+slmos> 
+===== end (83 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:21Z cmd: bench eviction-e2e --policy mlp
+bench eviction-e2e --policy mlp
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  mlp               55%   69%   69%   32%   56%   66%    4%   98%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (713 B, 7.2 s, prompt)
+===== 2026-12-07T10:39:28Z cmd: eviction stats
+eviction stats
+Eviction:
+  Policy:              MLP
+  Models:              trained (xgb + mlp)
+  Weight pool:         64 / 64 blocks allocated
+  Workspace pool:      0 / 32 blocks allocated
+  Evictions (weight):  3721
+  Evictions (ws):      0
+  Evictable candidates (snapshot): 64
+  Decisions:           12395
+  Fallbacks:           4804
+  Avg select latency:  578877 ns
+  GPU dispatch:        attempts 0, ok 0 (scores rejected 0), fallback 0 (rate-limited 0, oversize 0)
+  GPU toggles:         inference=off eviction=on
+slmos> 
+===== end (542 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:28Z cmd: gpu use eviction off
+gpu use eviction off
+gpu use eviction: off
+slmos> 
+===== end (52 B, 0.0 s, prompt)
+===== 2026-12-07T10:39:28Z cmd: bench eviction-e2e --policy first_candidate
+bench eviction-e2e --policy first_candidate
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  first_candidate   55%   69%   69%   66%   56%   66%    4%   51%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (725 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:28Z cmd: bench eviction-e2e --policy lru
+bench eviction-e2e --policy lru
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  lru               79%   82%   75%   54%   86%   72%  100%   75%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (713 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:28Z cmd: bench eviction-e2e --policy lfu
+bench eviction-e2e --policy lfu
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  lfu               79%   82%   75%   54%   86%   72%  100%   50%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (713 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:28Z cmd: bench eviction-e2e --policy arc
+bench eviction-e2e --policy arc
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  arc               79%   81%   75%   46%   76%   72%    5%   59%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (713 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:28Z cmd: bench eviction-e2e --policy slm
+bench eviction-e2e --policy slm
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  slm               79%   82%   75%   54%   86%   72%  100%   75%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (713 B, 0.1 s, prompt)
+===== 2026-12-07T10:39:28Z cmd: bench eviction-e2e --policy xgboost
+bench eviction-e2e --policy xgboost
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  xgboost           55%   69%   67%   32%   51%   67%    2%   62%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (717 B, 0.3 s, prompt)
+===== 2026-12-07T10:39:29Z cmd: bench eviction-e2e --policy mlp
+bench eviction-e2e --policy mlp
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  mlp               55%   69%   69%   32%   56%   66%    4%   98%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (713 B, 7.2 s, prompt)
+===== 2026-12-07T10:39:36Z cmd: bench eviction-e2e --policy cacheus
+bench eviction-e2e --policy cacheus
+
+Eviction E2E trace replay — weight=128MB workspace=64MB read=off block=2KB scenarios=8
+  NOTE: resizes the model-memory pool — DESTROYS any loaded model. Reboot before inference.
+  s0=single_inference
+  s1=multi_model
+  s2=hot_swap
+  s3=burst_load
+  s4=mixed_priority
+  s5=gpu_contention
+  s6=adversarial
+  s7=multimodel_skew
+  policy             s0    s1    s2    s3    s4    s5    s6    s7    (cells = fault%, lower = better)
+  cacheus           55%   69%   67%   32%   50%   67%    2%   59%
+
+Fault rate is real eviction over the embedded simulator traces; compare ranking to slm-os-page-sim. Reload latency (--read) is measured against real storage.
+slmos> 
+===== end (717 B, 6.5 s, prompt)
+===== 2026-12-07T10:39:42Z cmd: eviction stats
+eviction stats
+Eviction:
+  Policy:              CACHEUS
+  Models:              trained (xgb + mlp)
+  Weight pool:         64 / 64 blocks allocated
+  Workspace pool:      0 / 32 blocks allocated
+  Evictions (weight):  2214
+  Evictions (ws):      0
+  Evictable candidates (snapshot): 64
+  Decisions:           10722
+  Fallbacks:           3456
+  Avg select latency:  603967 ns
+  GPU dispatch:        attempts 0, ok 0 (scores rejected 0), fallback 0 (rate-limited 0, oversize 0)
+  GPU toggles:         inference=off eviction=off
+
+CACHEUS expert weights (2 experts):
+  expert0:   0.83%
+  expert1:  99.17%
+slmos> 
+===== end (626 B, 0.0 s, prompt)

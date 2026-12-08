@@ -1,0 +1,201 @@
+===== 2026-12-07T07:42:16Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261207072943, sha 602a5e55-dirty)
+staged image:   none
+active kernel:  kernel_2712.img (8431600 bytes)
+slmos> 
+===== end (166 B, 0.1 s, prompt)
+===== 2026-12-07T07:42:16Z cmd: model list
+model list
+Loaded models (1):
+  Idx  Name                     Weights   Uses  Pin  Last(ms)
+  ---  ----                     -------   ----  ---  --------
+  0    mnist                    24008     0     no   4395
+slmos> 
+===== end (224 B, 0.0 s, prompt)
+===== 2026-12-07T07:42:16Z cmd: model bench mnist 200
+model bench mnist 200
+Benchmarking model 'mnist' (200 iterations)...
+  [10/200] last=3536 us
+  [20/200] last=3535 us
+  [30/200] last=3538 us
+  [40/200] last=3535 us
+  [50/200] last=3538 us
+  [60/200] last=3536 us
+  [70/200] last=3538 us
+  [80/200] last=3535 us
+  [90/200] last=3538 us
+  [100/200] last=3536 us
+  [110/200] last=3536 us
+  [120/200] last=3535 us
+  [130/200] last=3535 us
+  [140/200] last=3535 us
+  [150/200] last=3535 us
+  [160/200] last=3537 us
+  [170/200] last=3535 us
+  [180/200] last=3539 us
+  [190/200] last=3535 us
+  [200/200] last=3538 us
+
+Benchmark Results (200 iterations):
+  Min latency:  3535 us
+  Avg latency:  3538 us
+  Max latency:  3563 us
+  Throughput:   282 infer/sec
+slmos> 
+===== end (734 B, 0.7 s, prompt)
+===== 2026-12-07T07:42:17Z cmd: model bench mnist 200
+model bench mnist 200
+Benchmarking model 'mnist' (200 iterations)...
+  [10/200] last=3535 us
+  [20/200] last=3535 us
+  [30/200] last=3537 us
+  [40/200] last=3535 us
+  [50/200] last=3539 us
+  [60/200] last=3535 us
+  [70/200] last=3538 us
+  [80/200] last=3535 us
+  [90/200] last=3538 us
+  [100/200] last=3534 us
+  [110/200] last=3535 us
+  [120/200] last=3534 us
+  [130/200] last=3534 us
+  [140/200] last=3534 us
+  [150/200] last=3534 us
+  [160/200] last=3537 us
+  [170/200] last=3534 us
+  [180/200] last=9696 us
+  [190/200] last=3538 us
+  [200/200] last=3535 us
+
+Benchmark Results (200 iterations):
+  Min latency:  3534 us
+  Avg latency:  3568 us
+  Max latency:  9696 us
+  Throughput:   280 infer/sec
+slmos> 
+===== end (734 B, 0.7 s, prompt)
+===== 2026-12-07T07:42:17Z cmd: model bench mnist 200
+model bench mnist 200
+Benchmarking model 'mnist' (200 iterations)...
+  [10/200] last=3534 us
+  [20/200] last=3538 us
+  [30/200] last=3534 us
+  [40/200] last=3537 us
+  [50/200] last=3534 us
+  [60/200] last=3537 us
+  [70/200] last=3534 us
+  [80/200] last=3537 us
+  [90/200] last=3534 us
+  [100/200] last=3534 us
+  [110/200] last=3534 us
+  [120/200] last=3534 us
+  [130/200] last=3534 us
+  [140/200] last=3534 us
+  [150/200] last=3536 us
+  [160/200] last=3534 us
+  [170/200] last=3537 us
+  [180/200] last=3534 us
+  [190/200] last=3536 us
+  [200/200] last=3534 us
+
+Benchmark Results (200 iterations):
+  Min latency:  3533 us
+  Avg latency:  3536 us
+  Max latency:  3550 us
+  Throughput:   282 infer/sec
+slmos> 
+===== end (734 B, 0.7 s, prompt)
+===== 2026-12-07T07:42:18Z cmd: model bench mnist 200
+model bench mnist 200
+Benchmarking model 'mnist' (200 iterations)...
+  [10/200] last=3534 us
+  [20/200] last=3534 us
+  [30/200] last=3536 us
+  [40/200] last=3535 us
+  [50/200] last=3537 us
+  [60/200] last=3534 us
+  [70/200] last=3536 us
+  [80/200] last=3534 us
+  [90/200] last=3541 us
+  [100/200] last=3534 us
+  [110/200] last=3537 us
+  [120/200] last=3534 us
+  [130/200] last=3534 us
+  [140/200] last=3534 us
+  [150/200] last=3535 us
+  [160/200] last=3537 us
+  [170/200] last=3534 us
+  [180/200] last=3536 us
+  [190/200] last=3534 us
+  [200/200] last=3537 us
+
+Benchmark Results (200 iterations):
+  Min latency:  3534 us
+  Avg latency:  3536 us
+  Max latency:  3550 us
+  Throughput:   282 infer/sec
+slmos> 
+===== end (734 B, 0.7 s, prompt)
+===== 2026-12-07T07:42:19Z cmd: model bench mnist 200
+model bench mnist 200
+Benchmarking model 'mnist' (200 iterations)...
+  [10/200] last=3534 us
+  [20/200] last=3534 us
+  [30/200] last=3536 us
+  [40/200] last=3534 us
+  [50/200] last=3553 us
+  [60/200] last=3534 us
+  [70/200] last=3537 us
+  [80/200] last=3534 us
+  [90/200] last=3537 us
+  [100/200] last=3534 us
+  [110/200] last=3534 us
+  [120/200] last=3534 us
+  [130/200] last=3534 us
+  [140/200] last=3534 us
+  [150/200] last=3534 us
+  [160/200] last=3537 us
+  [170/200] last=3534 us
+  [180/200] last=3537 us
+  [190/200] last=3534 us
+  [200/200] last=3537 us
+
+Benchmark Results (200 iterations):
+  Min latency:  3533 us
+  Avg latency:  3536 us
+  Max latency:  3553 us
+  Throughput:   282 infer/sec
+slmos> 
+===== end (734 B, 0.7 s, prompt)
+===== 2026-12-07T07:42:20Z cmd: model bench mnist 200
+model bench mnist 200
+Benchmarking model 'mnist' (200 iterations)...
+  [10/200] last=3534 us
+  [20/200] last=3534 us
+  [30/200] last=3537 us
+  [40/200] last=3534 us
+  [50/200] last=3537 us
+  [60/200] last=3535 us
+  [70/200] last=3537 us
+  [80/200] last=3535 us
+  [90/200] last=3538 us
+  [100/200] last=3534 us
+  [110/200] last=3535 us
+  [120/200] last=3535 us
+  [130/200] last=3535 us
+  [140/200] last=3535 us
+  [150/200] last=3535 us
+  [160/200] last=3537 us
+  [170/200] last=3535 us
+  [180/200] last=3538 us
+  [190/200] last=3535 us
+  [200/200] last=3537 us
+
+Benchmark Results (200 iterations):
+  Min latency:  3534 us
+  Avg latency:  3537 us
+  Max latency:  3552 us
+  Throughput:   282 infer/sec
+slmos> 
+===== end (734 B, 0.7 s, prompt)

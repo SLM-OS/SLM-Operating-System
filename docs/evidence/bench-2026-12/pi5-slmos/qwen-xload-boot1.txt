@@ -1,0 +1,30 @@
+2026-12-07T07:36:30Z
+[slm-xload] /home/john/models/qwen2.5-1.5b-instruct-q4_k_m.gguf -> 192.168.4.97:2323 as 'qwen' (1117320736 bytes)
+[slm-xload] kernel: SLM-XLOAD ready name=qwen total=1117320736
+  4980736/1117320736 (0.4%) | 0.94 MB/s | ETA 1127s
+  10223616/1117320736 (0.9%) | 0.96 MB/s | ETA 1097s
+  16515072/1117320736 (1.5%) | 1.04 MB/s | ETA 1009s
+  23330816/1117320736 (2.1%) | 1.10 MB/s | ETA 947s
+  29884416/1117320736 (2.7%) | 1.13 MB/s | ETA 917s
+  36569088/1117320736 (3.3%) | 1.15 MB/s | ETA 893s
+  43122688/1117320736 (3.9%) | 1.17 MB/s | ETA 878s
+  49807360/1117320736 (4.5%) | 1.18 MB/s | ETA 864s
+  56623104/1117320736 (5.1%) | 1.19 MB/s | ETA 849s
+  58589184/1117320736 (5.2%) | 0.95 MB/s | ETA 1057s
+  58720256/1117320736 (5.3%) | 0.68 MB/s | ETA 1476s
+  59113472/1117320736 (5.3%) | 0.57 MB/s | ETA 1766s
+  59375616/1117320736 (5.3%) | 0.48 MB/s | ETA 2114s
+  59506688/1117320736 (5.3%) | 0.43 MB/s | ETA 2362s
+Traceback (most recent call last):
+  File "/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/tools/slm-xload.py", line 281, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/tools/slm-xload.py", line 246, in main
+    stream_payload(sock, args.path, size)
+  File "/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/tools/slm-xload.py", line 121, in stream_payload
+    sock.sendall(wire)
+TimeoutError: timed out
+
+real	2m43.245s
+user	0m0.280s
+sys	0m0.080s

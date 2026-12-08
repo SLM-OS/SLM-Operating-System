@@ -1,0 +1,29 @@
+[slm-xload] /home/john/models/SmolLM2-135M-Instruct.Q4_K_M.gguf -> 192.168.4.97:2323 as 'smol' (105454144 bytes)
+[slm-xload] kernel: SLM-XLOAD ready name=smol total=105454144
+  2883584/105454144 (2.7%) | 0.54 MB/s | ETA 182s
+  5767168/105454144 (5.5%) | 0.53 MB/s | ETA 180s
+  9043968/105454144 (8.6%) | 0.55 MB/s | ETA 166s
+  12189696/105454144 (11.6%) | 0.56 MB/s | ETA 158s
+  18087936/105454144 (17.2%) | 0.67 MB/s | ETA 124s
+  24641536/105454144 (23.4%) | 0.76 MB/s | ETA 101s
+  31195136/105454144 (29.6%) | 0.83 MB/s | ETA 85s
+  37748736/105454144 (35.8%) | 0.88 MB/s | ETA 73s
+  44171264/105454144 (41.9%) | 0.91 MB/s | ETA 63s
+  50724864/105454144 (48.1%) | 0.95 MB/s | ETA 55s
+  57278464/105454144 (54.3%) | 0.97 MB/s | ETA 47s
+  63832064/105454144 (60.5%) | 0.99 MB/s | ETA 39s
+  70385664/105454144 (66.7%) | 1.01 MB/s | ETA 33s
+  77070336/105454144 (73.1%) | 1.03 MB/s | ETA 26s
+  83623936/105454144 (79.3%) | 1.04 MB/s | ETA 19s
+  90308608/105454144 (85.6%) | 1.06 MB/s | ETA 13s
+  96993280/105454144 (92.0%) | 1.07 MB/s | ETA 7s
+  101974016/105454144 (96.7%) | 0.99 MB/s | ETA 3s
+Traceback (most recent call last):
+  File "/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/tools/slm-xload.py", line 281, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/tools/slm-xload.py", line 246, in main
+    stream_payload(sock, args.path, size)
+  File "/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/tools/slm-xload.py", line 121, in stream_payload
+    sock.sendall(wire)
+TimeoutError: timed out

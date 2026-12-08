@@ -1,0 +1,115 @@
+{
+ "board": "jetson-nano-1 (Jetson Orin Nano Engineering Reference Developer Kit Super, 8 GB)",
+ "clocks": "CPU 1728 MHz",
+ "command": "iperf3 -s on the board; scripts/bench/iperf-matrix.sh 192.168.4.100 <out> 6 20 on test-pc",
+ "date_utc": "2026-12-07",
+ "files": {
+  "env.txt": {
+   "bytes": 177,
+   "sha256": "d8f13f2f94aeda935d6d46e1d08d083abf37a4b3b6eb0a2e8e256e5aedeb50f0"
+  },
+  "runs.tsv": {
+   "bytes": 873,
+   "sha256": "f0eb07c102a357f955ce90e3da155430c8f9333d3f3dc4f84cd2fa90bc396345"
+  },
+  "tcp-rx-1.json": {
+   "bytes": 15381,
+   "sha256": "d498956e742341783769dd744f64bfc865d1100d662bd39453e9304fa0755bb8"
+  },
+  "tcp-rx-2.json": {
+   "bytes": 15392,
+   "sha256": "8e51eb70629b957676af879744a56847eec5231fe3b92abc784da1bdce4a7ee8"
+  },
+  "tcp-rx-3.json": {
+   "bytes": 15267,
+   "sha256": "e74fe4d8ae41a547cb75bf7feada5b8b6c786354437de93785a07bd3c19742eb"
+  },
+  "tcp-rx-4.json": {
+   "bytes": 15409,
+   "sha256": "61b40c1789219f478eca2ceccf3bd7c114ae17482012862aa2cbd945d0b292c4"
+  },
+  "tcp-rx-5.json": {
+   "bytes": 15340,
+   "sha256": "4fb1f2a7c5453bd680b98d5fe6996bc5e1ffae8539782d461bfb740cc34cd84b"
+  },
+  "tcp-rx-6.json": {
+   "bytes": 15314,
+   "sha256": "18eb67946daf4297af500300120c840962518138c84553d36febf1f7d9975a5c"
+  },
+  "tcp-tx-1.json": {
+   "bytes": 12074,
+   "sha256": "61edb5e7fa0b5ef686dbd01b3c6e4500d8449ea2557f2847804ac57f3167d45b"
+  },
+  "tcp-tx-2.json": {
+   "bytes": 12018,
+   "sha256": "5f3548b0bfad6fd68bdc9f22eab4a7721b77e0a945852018ab70ff245a411cde"
+  },
+  "tcp-tx-3.json": {
+   "bytes": 12046,
+   "sha256": "72cdf3faa444972d6ced79ab7582f5e522cce971f06db084810069f81ac31a4b"
+  },
+  "tcp-tx-4.json": {
+   "bytes": 12047,
+   "sha256": "1e476ba8992a596583422f02fdeeacaa5a42fd46e94333c8baeeb4cdda04940b"
+  },
+  "tcp-tx-5.json": {
+   "bytes": 12043,
+   "sha256": "65eff7d5070648379ccd48b9ef47ad59ad52c6f7c6443d2fa2bd0b77fc9e6751"
+  },
+  "tcp-tx-6.json": {
+   "bytes": 12061,
+   "sha256": "9151e60b12918b19a379a850b82cea8d542fcbe548c78cbf3be13e7c660ad300"
+  },
+  "udp-rx-1.json": {
+   "bytes": 12439,
+   "sha256": "d6541cb883281f74b292923a0af65f86cee9b9ca923f8062ddf57793fcd39d9b"
+  },
+  "udp-rx-2.json": {
+   "bytes": 12695,
+   "sha256": "48acdd4b465917bd43437b5228decdbe577c9c3b377e1183da3149d184ec2cd7"
+  },
+  "udp-rx-3.json": {
+   "bytes": 12534,
+   "sha256": "87ef63485a008d75a36fcaab9f2d8deffad8a4dfbaff24d88ceac34d739368b8"
+  },
+  "udp-rx-4.json": {
+   "bytes": 12495,
+   "sha256": "f7b7848fcb869fdb3f74c03516ad2c09c5168e9d796e42662142ddfbecff85a1"
+  },
+  "udp-rx-5.json": {
+   "bytes": 12436,
+   "sha256": "f7a68c25c6089f59422ebc483a81b5914be00d16f5289ce19170d492eea6d696"
+  },
+  "udp-rx-6.json": {
+   "bytes": 12757,
+   "sha256": "c03971fc4eaf65d14e0b64e8bfd0266e4f35e6e0cec2d7216c3de5ee63ac77b6"
+  },
+  "udp-tx-1.json": {
+   "bytes": 16985,
+   "sha256": "59cab6c1da7445d2a5548efe3a0d235529c59daf0d4f70f4fe043cd8b15ef1f6"
+  },
+  "udp-tx-2.json": {
+   "bytes": 16962,
+   "sha256": "c351b7a855efae4832e7a16e207c85d9ffdbf7935755523a1eeee79ddc4f0585"
+  },
+  "udp-tx-3.json": {
+   "bytes": 16957,
+   "sha256": "cfe879cb030a466ce3deff962cdd0e38b2d60abc7d65d3877fb54e13c901f619"
+  },
+  "udp-tx-4.json": {
+   "bytes": 16961,
+   "sha256": "f1da9f3feb3cc5d8568d81641c47516e0b42528f11295cd78ddfe6bf7107648f"
+  },
+  "udp-tx-5.json": {
+   "bytes": 17003,
+   "sha256": "ab26a2decbc029abe8bbdb43680cf3f62a617533ed86c579cbb3e31a9b94555b"
+  },
+  "udp-tx-6.json": {
+   "bytes": 16912,
+   "sha256": "3af2f8c16ef3b6433ecf0c85af43075aed6d2af1c011cea2b6fc4d31897247ab"
+  }
+ },
+ "notes": "usb0 = RTL8153 USB 3 GbE adapter behind a USB 2.0 hub (r8152, 1000/full): the RJ45 on nano-1 has no cable, so eth0 (RTL8168H) is not measured",
+ "os": "JetPack 6.2.1 (L4T R36.4.7, kernel 5.15.148-tegra) on the SD card; llama.cpp 1579b025 (CUDA 12.6); Ollama 0.40.21",
+ "power_mode": "nvpmodel 2 (MAXN_SUPER) + jetson_clocks"
+}

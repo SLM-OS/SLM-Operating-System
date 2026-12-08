@@ -1,0 +1,2 @@
+ per-CPU deques (steal_deque.c, steal_deque_lock[]). Secondary CPUs start through PSCI CPU_ON (kernel/arch/arm64/smp_boot.S); CPU ids resolve through cpu_logical_map[] (kernel/include/smp.h) and cpu_logical_id() (kernel/include/preempt.h), which handles the Jetson two-cluster MPIDR layout. - Preemption: a<|im_end|>
+<|im_start|>assistant

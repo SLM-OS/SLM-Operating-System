@@ -1,0 +1,18 @@
+board	os	boot	claim_expires_at_utc	claim_expires_in_s	labctl_duration_s	pattern_matched	pattern	poller
+jetson-nano-1	jetpack-25w	1	2026-12-07T09:32:07.515Z	1787	52.8	yes	login:	nano1-jetpack-net-1.json
+jetson-nano-1	jetpack-25w	2	2026-12-07T09:35:38.923Z	1789	50.9	yes	login:	nano1-jetpack-net-2.json
+jetson-nano-1	jetpack-25w	3	2026-12-07T09:37:55.686Z	1798	52.6	yes	login:	nano1-jetpack-net-3.json
+jetson-nano-1	jetpack-25w	4	2026-12-07T09:39:56.544Z	1793	53.1	yes	login:	nano1-jetpack-net-4.json
+jetson-nano-1	jetpack-25w	5	2026-12-07T09:41:58.186Z	1787	52.4	yes	login:	nano1-jetpack-net-5.json
+jetson-nano-1	slmos-d1	1	2026-12-07T09:45:57.184Z	1799	39.1	yes	slmos>	nano1-slmos-net-1.json
+pi-5-2	pios	1	2026-12-07T09:59:28.453Z	1781	90.0	no (Pi OS prints nothing on this UART)	login:	pi5-pios-net-1.json
+pi-5-2	pios	2	2026-12-07T10:02:28.598Z	1785	90.0	no (Pi OS prints nothing on this UART)	login:	pi5-pios-net-2.json
+pi-5-2	pios	3	2026-12-07T10:05:28.731Z	1778	90.0	no (Pi OS prints nothing on this UART)	login:	pi5-pios-net-3.json
+pi-5-2	pios	4	2026-12-07T10:08:28.863Z	1793	90.0	no (Pi OS prints nothing on this UART)	login:	pi5-pios-net-4.json
+pi-5-2	pios	5	2026-12-07T10:11:59.062Z	1794	90.0	no (Pi OS prints nothing on this UART)	login:	pi5-pios-net-5.json
+jetson-nano-1	slmos-d1	2	2026-12-07T11:58:40.036Z	1777	39.1	yes	slmos>	- (boot_test runs=3, 15 s cycle delay)
+jetson-nano-1	slmos-d1	3	2026-12-07T11:58:40.036Z	1777	39.0	yes	slmos>	- (boot_test runs=3, 15 s cycle delay)
+jetson-nano-1	slmos-d1	4	2026-12-07T11:58:40.036Z	1777	39.3	yes	slmos>	- (boot_test runs=3, 15 s cycle delay)
+jetson-nano-1	slmos-d1	5	2026-12-07T12:02:10.301Z	1783	39.1	yes	slmos>	- (boot_test runs=3, 15 s cycle delay)
+jetson-nano-1	slmos-d1	6	2026-12-07T12:02:10.301Z	1783	39.0	yes	slmos>	- (boot_test runs=3, 15 s cycle delay)
+jetson-nano-1	slmos-d1	7	2026-12-07T12:02:10.301Z	1783	39.1	yes	slmos>	- (boot_test runs=3, 15 s cycle delay)

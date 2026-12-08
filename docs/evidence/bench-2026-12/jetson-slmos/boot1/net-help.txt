@@ -1,0 +1,25 @@
+===== 2026-12-07T10:10:39Z cmd: help iperf3
+help iperf3
+iperf3 - iperf3-compatible server
+
+Usage:
+  iperf3 -s [-p <port>]    Start the server (default port 5201)
+
+A stock iperf3 client drives it as it drives `iperf3 -s`:
+  iperf3 -c <dut> -t 60 -O 2 -J [-R] [-u -b 950M]
+TCP -P 1..4, UDP -P 1; --bidir is refused. One test at a time.
+Stop or inspect it with `iperf3d stop|status`.
+slmos> 
+===== end (354 B, 0.1 s, prompt)
+===== 2026-12-07T10:10:39Z cmd: ifconfig
+ifconfig
+eth0: flags=DOWN,DHCP(pending)
+     ether 3c:6d:66:b5:21:25
+     inet 10.0.2.15  netmask 255.255.255.0
+     gateway 10.0.2.2
+usb0: flags=UP,DHCP(bound),DEFAULT
+     ether 4c:ea:41:64:db:fc
+     inet 192.168.4.100  netmask 255.255.255.0
+     gateway 192.168.4.1
+slmos> 
+===== end (286 B, 0.1 s, prompt)
