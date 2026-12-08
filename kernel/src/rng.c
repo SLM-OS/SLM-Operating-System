@@ -62,7 +62,7 @@
 /* RNG_TRNG_RETRY_BUDGET lives in <rng.h> so both arch impls share the
  * same constant. */
 
-static spinlock_t            g_rng_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(g_rng_lock);
 static enum rng_source       g_active   = RNG_SOURCE_NONE;
 static enum rng_source       g_forced   = RNG_SOURCE_NONE;
 static bool                  g_inited;

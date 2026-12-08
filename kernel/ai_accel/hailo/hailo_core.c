@@ -74,7 +74,7 @@ static enum hailo_state state = HAILO_STATE_UNINIT;
  * silently. Guard the whole save/access/restore sequence under a
  * single IRQ-disable spinlock.
  */
-static spinlock_t atr0_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(atr0_lock);
 
 enum hailo_state hailo_get_state(void) { return state; }
 

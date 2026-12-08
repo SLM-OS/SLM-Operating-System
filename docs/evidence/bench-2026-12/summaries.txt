@@ -1,0 +1,334 @@
+#### jetson-linux/maxn-jc
+bench-cpu-t1.jsonl: pp64 tg0 depth0 t1 ngl0: tok/s 435.11 [432.47-439.76] (n=5)  ms 147.1 [145.5-148.0] (n=5)
+bench-cpu-t1.jsonl: pp0 tg128 depth0 t1 ngl0: tok/s 4.80 [4.79-4.80] (n=5)
+bench-cpu-t6.jsonl: pp64 tg0 depth0 t6 ngl0: tok/s 618.53 [617.69-619.07] (n=5)  ms 103.5 [103.4-103.6] (n=5)
+bench-cpu-t6.jsonl: pp0 tg128 depth0 t6 ngl0: tok/s 23.45 [21.36-23.77] (n=5)
+bench-gpu-pp.jsonl: pp64 tg0 depth0 t4 ngl99: tok/s 1374.77 [1371.14-1374.94] (n=5)  ms 46.6 [46.5-46.7] (n=5)
+bench-gpu-pp.jsonl: pp512 tg0 depth0 t4 ngl99: tok/s 1936.50 [1932.62-1940.02] (n=5)  ms 264.4 [263.9-264.9] (n=5)
+bench-gpu-pp.jsonl: pp2048 tg0 depth0 t4 ngl99: tok/s 1872.26 [1870.43-1872.72] (n=5)  ms 1093.9 [1093.6-1094.9] (n=5)
+bench-gpu-tgdepth.jsonl: pp0 tg128 depth512 t4 ngl99: tok/s 46.14 [46.13-46.15] (n=5)
+bench-gpu-tgdepth.jsonl: pp0 tg128 depth2048 t4 ngl99: tok/s 44.80 [44.79-44.80] (n=5)
+bench-gpu-tg.jsonl: pp0 tg256 depth0 t4 ngl99: tok/s 46.39 [46.38-46.40] (n=5)
+server.jsonl p1.txt: wall_ttft_ms 52.4 [52.3-56.5] (n=5)  prefill_ms 50.9 [50.8-50.9] (n=5)  decode_tok_s 45.26 [45.25-45.27] (n=5)  gen_tokens [256]
+server.jsonl p2.txt: wall_ttft_ms 52.2 [52.2-56.1] (n=5)  prefill_ms 50.9 [50.9-51.0] (n=5)  decode_tok_s 45.25 [45.24-45.27] (n=5)  gen_tokens [256]
+server.jsonl p3.txt: wall_ttft_ms 52.2 [52.2-56.7] (n=5)  prefill_ms 50.8 [50.8-51.0] (n=5)  decode_tok_s 45.27 [45.27-45.28] (n=5)  gen_tokens [256]
+server.jsonl L512.txt: wall_ttft_ms 270.0 [270.0-270.3] (n=5)  prefill_ms 267.2 [267.1-267.3] (n=5)  decode_tok_s 45.12 [45.10-45.14] (n=5)  gen_tokens [256]
+server.jsonl L2048.txt: wall_ttft_ms 1100.4 [1099.6-1100.8] (n=5)  prefill_ms 1093.8 [1093.0-1094.3] (n=5)  decode_tok_s 43.85 [43.84-43.86] (n=5)  gen_tokens [256]
+ollama.jsonl p1.txt: wall_ttft_ms 59.4 [58.9-60.1] (n=5)  prefill_ms 54.4 [53.8-54.5] (n=5)  decode_tok_s 45.59 [45.57-45.65] (n=5)  gen_tokens [256]
+ollama.jsonl p2.txt: wall_ttft_ms 59.2 [59.0-59.3] (n=5)  prefill_ms 54.3 [54.0-54.4] (n=5)  decode_tok_s 45.58 [45.57-45.59] (n=5)  gen_tokens [256]
+ollama.jsonl p3.txt: wall_ttft_ms 59.3 [59.1-60.3] (n=5)  prefill_ms 54.3 [53.9-54.4] (n=5)  decode_tok_s 45.58 [45.56-45.59] (n=5)  gen_tokens [256]
+ollama.jsonl L512.txt: wall_ttft_ms 279.0 [277.7-374.9] (n=5)  prefill_ms 272.5 [271.0-346.8] (n=5)  decode_tok_s 45.51 [45.46-45.56] (n=5)  gen_tokens [114]
+ollama.jsonl L2048.txt: wall_ttft_ms 1117.1 [1115.7-1119.7] (n=5)  prefill_ms 1101.5 [1099.9-1103.9] (n=5)  decode_tok_s 44.20 [44.19-44.27] (n=5)  gen_tokens [256]
+VmHWM:	 1781748 kB
+VmRSS:	 1781748 kB
+#### jetson-linux/25w
+bench-cpu-t1.jsonl: pp64 tg0 depth0 t1 ngl0: tok/s 175.99 [174.96-176.38] (n=5)  ms 363.7 [362.8-365.8] (n=5)
+bench-cpu-t1.jsonl: pp0 tg128 depth0 t1 ngl0: tok/s 3.74 [3.74-3.74] (n=5)
+bench-cpu-t6.jsonl: pp64 tg0 depth0 t6 ngl0: tok/s 272.97 [218.38-292.15] (n=5)  ms 234.5 [219.1-293.1] (n=5)
+bench-cpu-t6.jsonl: pp0 tg128 depth0 t6 ngl0: tok/s 19.64 [19.53-19.82] (n=5)
+bench-gpu-pp.jsonl: pp64 tg0 depth0 t4 ngl99: tok/s 1242.94 [1147.58-1243.45] (n=5)  ms 51.5 [51.5-55.8] (n=5)
+bench-gpu-pp.jsonl: pp512 tg0 depth0 t4 ngl99: tok/s 1743.26 [1742.11-1744.95] (n=5)  ms 293.7 [293.4-293.9] (n=5)
+bench-gpu-pp.jsonl: pp2048 tg0 depth0 t4 ngl99: tok/s 1688.16 [1687.87-1688.95] (n=5)  ms 1213.2 [1212.6-1213.4] (n=5)
+bench-gpu-tgdepth.jsonl: pp0 tg128 depth512 t4 ngl99: tok/s 42.40 [42.40-42.41] (n=5)
+bench-gpu-tgdepth.jsonl: pp0 tg128 depth2048 t4 ngl99: tok/s 41.16 [41.16-41.17] (n=5)
+bench-gpu-tg.jsonl: pp0 tg256 depth0 t4 ngl99: tok/s 42.63 [42.62-42.64] (n=5)
+server.jsonl p1.txt: wall_ttft_ms 60.3 [60.1-66.2] (n=5)  prefill_ms 57.9 [57.8-57.9] (n=5)  decode_tok_s 40.93 [40.92-40.94] (n=5)  gen_tokens [256]
+server.jsonl p2.txt: wall_ttft_ms 60.0 [59.9-66.4] (n=5)  prefill_ms 57.9 [57.8-58.0] (n=5)  decode_tok_s 40.94 [40.92-40.94] (n=5)  gen_tokens [256]
+server.jsonl p3.txt: wall_ttft_ms 60.1 [60.0-67.3] (n=5)  prefill_ms 57.9 [57.8-58.0] (n=5)  decode_tok_s 40.94 [40.92-40.94] (n=5)  gen_tokens [256]
+server.jsonl L512.txt: wall_ttft_ms 302.9 [302.7-305.2] (n=5)  prefill_ms 298.3 [298.2-300.7] (n=5)  decode_tok_s 40.77 [40.76-40.78] (n=5)  gen_tokens [256]
+server.jsonl L2048.txt: wall_ttft_ms 1225.2 [1224.6-1225.9] (n=5)  prefill_ms 1214.1 [1213.6-1214.7] (n=5)  decode_tok_s 39.62 [39.61-39.63] (n=5)  gen_tokens [256]
+ollama.jsonl p1.txt: wall_ttft_ms 80.3 [79.5-81.4] (n=5)  prefill_ms 72.4 [71.8-73.7] (n=5)  decode_tok_s 41.25 [41.19-41.28] (n=5)  gen_tokens [256]
+ollama.jsonl p2.txt: wall_ttft_ms 80.5 [79.4-121.8] (n=5)  prefill_ms 72.6 [71.7-113.9] (n=5)  decode_tok_s 41.22 [41.15-41.28] (n=5)  gen_tokens [256]
+ollama.jsonl p3.txt: wall_ttft_ms 80.9 [78.9-122.5] (n=5)  prefill_ms 73.1 [70.8-113.8] (n=5)  decode_tok_s 41.22 [41.07-41.26] (n=5)  gen_tokens [256]
+ollama.jsonl L512.txt: wall_ttft_ms 361.3 [323.3-377.4] (n=5)  prefill_ms 351.0 [313.1-367.4] (n=5)  decode_tok_s 41.17 [41.11-41.26] (n=5)  gen_tokens [114]
+ollama.jsonl L2048.txt: wall_ttft_ms 1307.0 [1303.9-1307.8] (n=5)  prefill_ms 1278.6 [1275.6-1279.6] (n=5)  decode_tok_s 40.20 [40.18-40.22] (n=5)  gen_tokens [256]
+VmHWM:	 1817952 kB
+VmRSS:	 1817952 kB
+#### jetson-linux/smol-maxn-jc
+bench-cpu-t1.jsonl: pp64 tg0 depth0 t1 ngl0: tok/s 1921.74 [1918.40-1937.46] (n=5)  ms 33.3 [33.0-33.4] (n=5)
+bench-cpu-t1.jsonl: pp0 tg128 depth0 t1 ngl0: tok/s 40.61 [40.60-40.64] (n=5)
+bench-cpu-t6.jsonl: pp64 tg0 depth0 t6 ngl0: tok/s 2056.72 [2030.77-2059.76] (n=5)  ms 31.1 [31.1-31.5] (n=5)
+bench-cpu-t6.jsonl: pp0 tg128 depth0 t6 ngl0: tok/s 161.44 [161.08-162.37] (n=5)
+bench-gpu-pp.jsonl: pp64 tg0 depth0 t4 ngl99: tok/s 5393.24 [5344.42-5395.97] (n=5)  ms 11.9 [11.9-12.0] (n=5)
+bench-gpu-pp.jsonl: pp512 tg0 depth0 t4 ngl99: tok/s 9117.05 [9089.91-9128.46] (n=5)  ms 56.2 [56.1-56.3] (n=5)
+bench-gpu-pp.jsonl: pp2048 tg0 depth0 t4 ngl99: tok/s 8116.12 [8077.53-8125.25] (n=5)  ms 252.3 [252.1-253.5] (n=5)
+bench-gpu-tgdepth.jsonl: pp0 tg128 depth512 t4 ngl99: tok/s 188.52 [188.42-188.68] (n=5)
+bench-gpu-tgdepth.jsonl: pp0 tg128 depth2048 t4 ngl99: tok/s 176.33 [176.20-176.38] (n=5)
+bench-gpu-tg.jsonl: pp0 tg256 depth0 t4 ngl99: tok/s 197.51 [197.45-197.52] (n=5)
+server.jsonl p1.txt: wall_ttft_ms 17.6 [17.6-21.7] (n=5)  prefill_ms 15.9 [15.9-16.3] (n=5)  decode_tok_s 186.98 [186.84-187.05] (n=5)  gen_tokens [256]
+server.jsonl p2.txt: wall_ttft_ms 17.6 [17.4-21.6] (n=5)  prefill_ms 15.9 [15.9-16.0] (n=5)  decode_tok_s 187.06 [186.81-187.13] (n=5)  gen_tokens [256]
+server.jsonl p3.txt: wall_ttft_ms 21.2 [21.1-24.5] (n=5)  prefill_ms 19.6 [19.5-19.7] (n=5)  decode_tok_s 187.03 [186.94-187.16] (n=5)  gen_tokens [256]
+server.jsonl L512.txt: wall_ttft_ms 73.9 [73.8-78.8] (n=5)  prefill_ms 70.9 [70.9-75.8] (n=5)  decode_tok_s 180.21 [180.08-180.25] (n=5)  gen_tokens [256]
+server.jsonl L2048.txt: wall_ttft_ms 314.8 [314.8-315.1] (n=5)  prefill_ms 308.3 [308.2-308.4] (n=5)  decode_tok_s 166.55 [166.49-166.55] (n=5)  gen_tokens [256]
+VmHWM:	  747312 kB
+VmRSS:	  747312 kB
+#### jetson-linux/llama32-maxn-jc
+bench-cpu-t1.jsonl: pp64 tg0 depth0 t1 ngl0: tok/s 520.45 [519.38-521.77] (n=5)  ms 123.0 [122.7-123.2] (n=5)
+bench-cpu-t1.jsonl: pp0 tg128 depth0 t1 ngl0: tok/s 5.82 [5.81-5.82] (n=5)
+bench-cpu-t6.jsonl: pp64 tg0 depth0 t6 ngl0: tok/s 872.67 [871.07-875.87] (n=5)  ms 73.3 [73.1-73.5] (n=5)
+bench-cpu-t6.jsonl: pp0 tg128 depth0 t6 ngl0: tok/s 29.48 [27.57-29.55] (n=5)
+bench-gpu-pp.jsonl: pp64 tg0 depth0 t4 ngl99: tok/s 1906.73 [1899.23-1907.54] (n=5)  ms 33.6 [33.6-33.7] (n=5)
+bench-gpu-pp.jsonl: pp512 tg0 depth0 t4 ngl99: tok/s 2598.88 [2597.51-2599.00] (n=5)  ms 197.0 [197.0-197.1] (n=5)
+bench-gpu-pp.jsonl: pp2048 tg0 depth0 t4 ngl99: tok/s 2525.99 [2523.76-2526.54] (n=5)  ms 810.8 [810.6-811.5] (n=5)
+bench-gpu-tgdepth.jsonl: pp0 tg128 depth512 t4 ngl99: tok/s 68.51 [68.39-68.55] (n=5)
+bench-gpu-tgdepth.jsonl: pp0 tg128 depth2048 t4 ngl99: tok/s 65.59 [65.33-65.74] (n=5)
+bench-gpu-tg.jsonl: pp0 tg256 depth0 t4 ngl99: tok/s 69.44 [69.41-69.45] (n=5)
+server.jsonl p1.nobos.txt: wall_ttft_ms 41.1 [41.1-45.6] (n=5)  prefill_ms 40.0 [40.0-40.1] (n=5)  decode_tok_s 67.63 [67.35-67.65] (n=5)  gen_tokens [256]
+server.jsonl p2.nobos.txt: wall_ttft_ms 41.2 [41.2-46.0] (n=5)  prefill_ms 40.1 [40.0-40.1] (n=5)  decode_tok_s 67.34 [67.06-67.40] (n=5)  gen_tokens [256]
+server.jsonl p3.nobos.txt: wall_ttft_ms 41.5 [41.1-45.8] (n=5)  prefill_ms 40.1 [40.0-40.4] (n=5)  decode_tok_s 67.03 [66.71-67.09] (n=5)  gen_tokens [256]
+VmHWM:	 1637660 kB
+VmRSS:	 1637660 kB
+#### power jetson-linux/maxn-jc
+docs/evidence/bench-2026-12/jetson-linux/maxn-jc/tegrastats.log: 1776 samples; idle VDD_IN 7527 mW over 297 idle samples
+server.jsonl L2048.txt: VDD_IN 19040 mW [18971-19049] CPU_GPU_CV 8180 SOC 5146 (n=5 runs, 20 samples)
+server.jsonl L512.txt: VDD_IN 19059 mW [18994-19072] CPU_GPU_CV 8196 SOC 5136 (n=5 runs, 15 samples)
+server.jsonl p1.txt: VDD_IN 18817 mW [18723-18830] CPU_GPU_CV 8080 SOC 5069 (n=5 runs, 15 samples)
+server.jsonl p2.txt: VDD_IN 18895 mW [18882-18934] CPU_GPU_CV 8105 SOC 5105 (n=5 runs, 15 samples)
+server.jsonl p3.txt: VDD_IN 18973 mW [18952-19012] CPU_GPU_CV 8144 SOC 5144 (n=5 runs, 15 samples)
+ollama.jsonl L2048.txt: VDD_IN 18668 mW [18380-18815] CPU_GPU_CV 8119 SOC 4985 (n=5 runs, 20 samples)
+ollama.jsonl p1.txt: VDD_IN 18606 mW [18580-18765] CPU_GPU_CV 7950 SOC 5030 (n=5 runs, 15 samples)
+ollama.jsonl p2.txt: VDD_IN 18723 mW [18710-18739] CPU_GPU_CV 8015 SOC 5059 (n=5 runs, 15 samples)
+ollama.jsonl p3.txt: VDD_IN 18658 mW [18619-18697] CPU_GPU_CV 7989 SOC 5049 (n=5 runs, 15 samples)
+#### power jetson-linux/25w
+docs/evidence/bench-2026-12/jetson-linux/25w/tegrastats.log: 1329 samples; idle VDD_IN 6457 mW over 120 idle samples
+server.jsonl L2048.txt: VDD_IN 16937 mW [16788-16961] CPU_GPU_CV 6679 SOC 4846 (n=5 runs, 25 samples)
+server.jsonl L512.txt: VDD_IN 16990 mW [16948-17021] CPU_GPU_CV 6635 SOC 4907 (n=5 runs, 20 samples)
+server.jsonl p1.txt: VDD_IN 16783 mW [16753-16842] CPU_GPU_CV 6537 SOC 4840 (n=5 runs, 19 samples)
+server.jsonl p2.txt: VDD_IN 16900 mW [16852-16920] CPU_GPU_CV 6586 SOC 4868 (n=5 runs, 20 samples)
+server.jsonl p3.txt: VDD_IN 16940 mW [16920-16949] CPU_GPU_CV 6596 SOC 4878 (n=5 runs, 20 samples)
+ollama.jsonl L2048.txt: VDD_IN 16667 mW [16426-16816] CPU_GPU_CV 6679 SOC 4715 (n=5 runs, 25 samples)
+ollama.jsonl L512.txt: VDD_IN 16006 mW [14382-16791] CPU_GPU_CV 6168 SOC 4660 (n=5 runs, 5 samples)
+ollama.jsonl p1.txt: VDD_IN 16702 mW [16355-16852] CPU_GPU_CV 6472 SOC 4811 (n=5 runs, 20 samples)
+ollama.jsonl p2.txt: VDD_IN 16731 mW [16623-16780] CPU_GPU_CV 6501 SOC 4821 (n=5 runs, 20 samples)
+ollama.jsonl p3.txt: VDD_IN 16751 mW [15399-16783] CPU_GPU_CV 6511 SOC 4830 (n=5 runs, 20 samples)
+#### jetson-linux kbench (maxn-jc)
+linux yield cpu 1: p50_ns 896 [864-896] (n=5)  mean_ns 899 [875-906] (n=5)
+linux pipe rtt cpu 1 -> cpu 1: p50_ns 5536 [5536-5632] (n=5)  mean_ns 5939 [5840-6777] (n=5)
+linux pipe rtt cpu 1 -> cpu 2: p50_ns 8384 [8320-8384] (n=5)  mean_ns 8482 [8410-8581] (n=5)
+linux shared: write_MiBs 12847 [12084-12848] (n=5)  read_MiBs 11004 [10889-12570] (n=5)
+onnxruntime 1.23.2; model sha256 5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd; cpus 6
+ort mnist threads=1 run 1: avg 159.7 us over 200
+ort mnist threads=1 run 2: avg 160.5 us over 200
+ort mnist threads=1 run 3: avg 158.9 us over 200
+ort mnist threads=1 run 4: avg 158.9 us over 200
+ort mnist threads=1 run 5: avg 158.7 us over 200
+ort mnist threads=1 run 6: avg 158.6 us over 200
+ort mnist threads=default run 1: avg 90.1 us over 200
+ort mnist threads=default run 2: avg 87.3 us over 200
+ort mnist threads=default run 3: avg 87.0 us over 200
+ort mnist threads=default run 4: avg 86.9 us over 200
+ort mnist threads=default run 5: avg 87.2 us over 200
+ort mnist threads=default run 6: avg 86.9 us over 200
+#### jetson-slmos qwen (boots 1-3)
+L2048.txt --max 256: ttft_ms 2314 [2313-2314] (n=15)  decode_tok_s 51.167 [51.155-51.177] (n=15)  tokens [256]
+L512.txt --max 256: ttft_ms 564 [564-564] (n=15)  decode_tok_s 53.337 [53.331-53.352] (n=15)  tokens [113]
+p1.txt --max 16: ttft_ms 160788 [160778-160806] (n=6)  decode_tok_s 0.395 [0.395-0.396] (n=6)  tokens [16]
+p1.txt --max 256: ttft_ms 76 [76-77] (n=21)  decode_tok_s 53.921 [53.896-53.937] (n=21)  tokens [256]
+p2.txt --max 256: ttft_ms 76 [76-76] (n=15)  decode_tok_s 53.917 [53.909-53.928] (n=15)  tokens [256]
+p3.txt --max 256: ttft_ms 76 [76-76] (n=15)  decode_tok_s 53.908 [53.899-53.920] (n=15)  tokens [256]
+#### jetson-slmos smollm2 CPU
+p1.txt --max 16: ttft_ms 22906 [22902-22911] (n=15)  decode_tok_s 2.744 [2.743-2.744] (n=15)  tokens [16]
+#### jetson-slmos llama-3.2 GPU (wrong output, #1431)
+p1.txt --max 256: ttft_ms 96 [95-96] (n=5)  decode_tok_s 57.903 [57.896-57.909] (n=5)  tokens [256]
+p2.txt --max 256: ttft_ms 95 [95-95] (n=5)  decode_tok_s 57.895 [57.888-57.901] (n=5)  tokens [256]
+p3.txt --max 256: ttft_ms 96 [96-96] (n=5)  decode_tok_s 57.896 [57.889-57.898] (n=5)  tokens [256]
+#### jetson-slmos llama-3.2 CPU
+p1.txt --max 16: ttft_ms 142517 [142509-142524] (n=5)  decode_tok_s 0.474 [0.474-0.474] (n=5)  tokens [16]
+#### jetson-slmos kbench
+bench context: p50_ns 160 [160-160] (n=6)  mean_ns 161 [160-165] (n=6)
+bench ipc same: p50_ns 640 [640-672] (n=6)  mean_ns 636 [633-680] (n=6)
+bench ipc cross: p50_ns 1584 [1184-1984] (n=6)  mean_ns 2950344 [1200360-3900174] (n=6)
+bench irq: p50_ns 416 [416-448] (n=6)  mean_ns 484 [469-496] (n=6)
+bench shared: write_MiBs 12849 [12846-12850] (n=6)  read_MiBs 11184 [11074-11265] (n=6)
+#### jetson-slmos mnist
+model bench mnist 200: avg_us 1970 [1959-2004] (n=9)
+#### jetson-slmos policy
+decision latency cpu-mlp: ns 30357 [30325-30382] (n=15)
+workload cpu-bound ai_mlp: dl_miss_pct 0.0 [0.0-0.0] (n=18)  p50_us 13995.0 [8213.0-14434.0] (n=18)  p99_us 19501.0 [12617.0-20314.0] (n=18)  tasks_s 797.6 [764.3-1267.8] (n=18)
+workload cpu-bound ai_ppo: dl_miss_pct 0.0 [0.0-0.0] (n=18)  p50_us 7501.5 [5899.0-13368.0] (n=18)  p99_us 13190.5 [12744.0-18527.0] (n=18)  tasks_s 1174.2 [841.7-1219.5] (n=18)
+workload cpu-bound ai_xgb: dl_miss_pct 0.0 [0.0-0.0] (n=18)  p50_us 10423.0 [8151.0-12015.0] (n=18)  p99_us 16506.0 [13537.0-18011.0] (n=18)  tasks_s 965.4 [878.4-1175.4] (n=18)
+workload cpu-bound heuristic: dl_miss_pct 0.0 [0.0-0.0] (n=18)  p50_us 12418.5 [11372.0-13877.0] (n=18)  p99_us 18726.0 [17375.0-19880.0] (n=18)  tasks_s 851.7 [798.8-918.0] (n=18)
+workload deadline-heavy ai_mlp: dl_miss_pct 100.0 [62.5-100.0] (n=18)  p50_us 5384.5 [2007.0-5933.0] (n=18)  p99_us 8470.5 [5547.0-9147.0] (n=18)  tasks_s 2407.7 [2238.0-3647.5] (n=18)
+workload deadline-heavy ai_ppo: dl_miss_pct 27.1 [8.3-100.0] (n=18)  p50_us 836.5 [640.0-6798.0] (n=18)  p99_us 3264.0 [3031.0-9816.0] (n=18)  tasks_s 3246.3 [2147.1-3873.5] (n=18)
+workload deadline-heavy ai_xgb: dl_miss_pct 22.9 [4.1-100.0] (n=18)  p50_us 809.5 [566.0-5757.0] (n=18)  p99_us 4097.0 [2022.0-8986.0] (n=18)  tasks_s 4483.3 [2390.5-4572.0] (n=18)
+workload deadline-heavy heuristic: dl_miss_pct 100.0 [0.0-100.0] (n=18)  p50_us 4597.5 [633.0-7981.0] (n=18)  p99_us 7064.0 [801.0-10293.0] (n=18)  tasks_s 2813.1 [2028.5-4585.9] (n=18)
+workload latency-sensitive ai_mlp: dl_miss_pct 100.0 [12.5-100.0] (n=18)  p50_us 5075.0 [284.0-7193.0] (n=18)  p99_us 8231.5 [3896.0-9483.0] (n=18)  tasks_s 2393.4 [2290.8-3420.3] (n=18)
+workload latency-sensitive ai_ppo: dl_miss_pct 62.4 [25.0-100.0] (n=18)  p50_us 1584.0 [281.0-7290.0] (n=18)  p99_us 4219.5 [3622.0-9753.0] (n=18)  tasks_s 4958.7 [2345.9-5175.8] (n=18)
+workload latency-sensitive ai_xgb: dl_miss_pct 100.0 [100.0-100.0] (n=18)  p50_us 4033.0 [3525.0-5651.0] (n=18)  p99_us 6211.0 [5847.0-7973.0] (n=18)  tasks_s 3588.0 [2762.0-3588.8] (n=18)
+workload latency-sensitive heuristic: dl_miss_pct 87.4 [8.3-100.0] (n=18)  p50_us 2461.5 [256.0-5426.0] (n=18)  p99_us 4687.5 [1176.0-7581.0] (n=18)  tasks_s 4632.1 [2970.0-6162.0] (n=18)
+workload mixed ai_mlp: dl_miss_pct 37.5 [0.0-62.5] (n=24)  p50_us 2406.0 [1301.0-4383.0] (n=24)  p99_us 6346.5 [3354.0-17065.0] (n=24)  tasks_s 2306.0 [1186.4-2579.6] (n=24)
+workload mixed ai_ppo: dl_miss_pct 53.1 [0.0-100.0] (n=18)  p50_us 4093.0 [1484.0-7201.0] (n=18)  p99_us 9392.0 [2425.0-11771.0] (n=18)  tasks_s 2040.6 [1791.8-2531.1] (n=18)
+workload mixed ai_xgb: dl_miss_pct 31.2 [0.0-87.5] (n=18)  p50_us 1742.0 [820.0-6277.0] (n=18)  p99_us 7986.0 [2316.0-11445.0] (n=18)  tasks_s 2045.8 [1147.2-2807.0] (n=18)
+workload mixed heuristic: dl_miss_pct 59.4 [6.2-100.0] (n=18)  p50_us 3954.0 [1505.0-7575.0] (n=18)  p99_us 8848.0 [5015.0-11893.0] (n=18)  tasks_s 2117.9 [1322.0-2571.1] (n=18)
+eviction-e2e arc: fault% s0..s7 ["['79%', '81%', '75%', '46%', '76%', '72%', '5%', '59%']"] (deterministic)
+eviction-e2e cacheus: fault% s0..s7 ["['55%', '69%', '67%', '32%', '50%', '67%', '2%', '59%']"] (deterministic)
+eviction-e2e first_candidate: fault% s0..s7 ["['55%', '69%', '69%', '66%', '56%', '66%', '4%', '51%']"] (deterministic)
+eviction-e2e lfu: fault% s0..s7 ["['79%', '82%', '75%', '54%', '86%', '72%', '100%', '50%']"] (deterministic)
+eviction-e2e lru: fault% s0..s7 ["['79%', '82%', '75%', '54%', '86%', '72%', '100%', '75%']"] (deterministic)
+eviction-e2e mlp: fault% s0..s7 ["['55%', '69%', '69%', '32%', '56%', '66%', '4%', '98%']"] (deterministic)
+eviction-e2e slm: fault% s0..s7 ["['79%', '82%', '75%', '54%', '86%', '72%', '100%', '75%']"] (deterministic)
+eviction-e2e xgboost: fault% s0..s7 ["['55%', '69%', '67%', '32%', '51%', '67%', '2%', '62%']"] (deterministic)
+bench eviction arc: ['286 faults/368 (77%)']
+bench eviction cacheus: ['160 faults/368 (43%)']
+bench eviction lfu: ['97 faults/368 (26%)']
+bench eviction lru: ['164 faults/368 (44%)']
+bench eviction mlp: ['164 faults/368 (44%)']
+bench eviction slm: ['164 faults/368 (44%)']
+bench eviction xgboost: ['214 faults/368 (58%)']
+eviction stats avg select ns: 578939 [0-603967] (n=9)
+stealing burst16 wall_us: 9994.0 [9018.0-14156.0] (n=15)
+stealing burst16 tasks off CPU 1: 10.0 [10.0-13.0] (n=15)
+stealing sustain completed: 1133.0 [1130.0-1135.0] (n=6)
+stealing sustain share off CPU 1 %: 80.4 [79.9-81.3] (n=6)
+#### jetson-slmos usb0 iperf boot1
+iperf-usb0 tcp-rx: Mbit_s 338.9 [338.9-338.9] (n=5)  retransmits 83.0 [71.0-100.0] (n=5)  remote_cpu_pct 97.4 [96.6-97.8] (n=5)  host_cpu_pct 1.9 [1.7-1.9] (n=5)
+iperf-usb0 tcp-tx: Mbit_s 326.5 [326.2-327.5] (n=5)  retransmits 0.0 [0.0-0.0] (n=5)  remote_cpu_pct 96.0 [95.5-96.7] (n=5)  host_cpu_pct 26.8 [26.1-26.9] (n=5)
+iperf-usb0 udp-rx: Mbit_s 339.8 [339.8-339.8] (n=5)  lost_pct 0.0 [0.0-0.0] (n=5)  remote_cpu_pct 99.2 [99.1-99.4] (n=5)  host_cpu_pct 12.8 [12.5-12.9] (n=5)
+iperf-usb0 udp-tx: Mbit_s 370.6 [362.7-370.6] (n=5)  lost_pct 0.0 [0.0-0.0] (n=5)  remote_cpu_pct 81.4 [79.4-82.2] (n=5)  host_cpu_pct 28.5 [27.4-29.4] (n=5)
+#### jetson-slmos usb0 iperf boot2
+iperf-usb0 tcp-rx: Mbit_s 339.5 [339.4-339.5] (n=5)  retransmits 0.0 [0.0-0.0] (n=5)  remote_cpu_pct 95.1 [94.4-96.0] (n=5)  host_cpu_pct 1.8 [1.7-1.8] (n=5)
+iperf-usb0 tcp-tx: Mbit_s 327.6 [326.1-327.9] (n=5)  retransmits 0.0 [0.0-0.0] (n=5)  remote_cpu_pct 95.8 [95.4-96.0] (n=5)  host_cpu_pct 27.1 [26.5-27.4] (n=5)
+iperf-usb0 udp-rx: Mbit_s 339.8 [339.8-339.8] (n=5)  lost_pct 0.0 [0.0-0.0] (n=5)  remote_cpu_pct 99.1 [98.6-99.5] (n=5)  host_cpu_pct 12.6 [12.5-13.6] (n=5)
+iperf-usb0 udp-tx: Mbit_s 370.6 [368.9-370.6] (n=5)  lost_pct 0.0 [0.0-0.0] (n=5)  remote_cpu_pct 79.8 [77.9-81.1] (n=5)  host_cpu_pct 29.3 [28.3-29.7] (n=5)
+#### jetson-slmos usb0 iperf boot3
+iperf-usb0 tcp-rx: Mbit_s 338.9 [338.9-338.9] (n=5)  retransmits 92.0 [24.0-138.0] (n=5)  remote_cpu_pct 97.0 [96.8-97.2] (n=5)  host_cpu_pct 1.8 [1.7-1.9] (n=5)
+iperf-usb0 tcp-tx: Mbit_s 326.2 [325.4-327.3] (n=5)  retransmits 0.0 [0.0-0.0] (n=5)  remote_cpu_pct 96.0 [95.7-96.3] (n=5)  host_cpu_pct 26.7 [26.6-27.0] (n=5)
+iperf-usb0 udp-rx: Mbit_s 339.8 [339.8-339.8] (n=5)  lost_pct 0.0 [0.0-0.0] (n=5)  remote_cpu_pct 99.3 [99.1-99.4] (n=5)  host_cpu_pct 13.0 [12.6-14.0] (n=5)
+iperf-usb0 udp-tx: Mbit_s 370.6 [369.1-370.6] (n=5)  lost_pct 0.0 [0.0-0.0] (n=5)  remote_cpu_pct 79.6 [78.8-80.4] (n=5)  host_cpu_pct 28.7 [27.9-29.8] (n=5)
+#### jetson-slmos ping
+==> docs/evidence/bench-2026-12/jetson-slmos/boot2/ping-boot2.txt <==
+100 packets transmitted, 100 received, 0% packet loss, time 19865ms
+rtt min/avg/max/mdev = 5.698/49.223/181.251/36.157 ms
+
+==> docs/evidence/bench-2026-12/jetson-slmos/boot3/ping-boot3.txt <==
+100 packets transmitted, 100 received, 0% packet loss, time 19881ms
+rtt min/avg/max/mdev = 1.654/8.816/17.269/4.681 ms
+#### pi5-slmos kbench
+bench context: p50_ns 241 [241-241] (n=6)  mean_ns 237 [236-237] (n=6)
+bench ipc same: p50_ns 888 [871-889] (n=6)  mean_ns 882 [881-884] (n=6)
+bench ipc cross: p50_ns 10000352 [10000351-10000352] (n=6)  mean_ns 10000341 [10000340-10000343] (n=6)
+bench irq: p50_ns 638 [574-740] (n=6)  mean_ns 680 [668-733] (n=6)
+bench shared: write_MiBs 7314 [7314-7314] (n=6)  read_MiBs 7105 [7105-7108] (n=6)
+#### pi5-slmos mnist
+model bench mnist 200: avg_us 3537 [3536-3568] (n=7)
+#### pi5-slmos smollm2 CPU
+p1.txt --max 256: ttft_ms 40663 [40654-40675] (n=5)  decode_tok_s 1.470 [1.470-1.471] (n=5)  tokens [256]
+#### pi5-slmos policy
+WARNING: 2 figure(s) with fewer than 5 warm runs
+decision latency cpu-mlp: ns 39279 [39252-39327] (n=15)
+workload cpu-bound ai_mlp: dl_miss_pct 0.0 [0.0-0.0] (n=14)  p50_us 13829.0 [11122.0-13996.0] (n=14)  p99_us 19358.5 [17040.0-19528.0] (n=14)  tasks_s 807.1 [801.8-917.8] (n=14)
+workload cpu-bound ai_ppo: dl_miss_pct 0.0 [0.0-0.0] (n=14)  p50_us 15069.0 [9841.0-15820.0] (n=14)  p99_us 24680.5 [14124.0-25256.0] (n=14)  tasks_s 634.6 [614.8-1093.4] (n=14)
+workload cpu-bound ai_xgb: dl_miss_pct 0.0 [0.0-0.0] (n=14)  p50_us 6723.5 [6067.0-8715.0] (n=14)  p99_us 14765.0 [14058.0-16709.0] (n=14)  tasks_s 1033.7 [952.1-1127.6] (n=14)
+workload cpu-bound heuristic: dl_miss_pct 0.0 [0.0-0.0] (n=14)  p50_us 14593.5 [14561.0-14639.0] (n=14)  p99_us 22584.5 [22558.0-22645.0] (n=14)  tasks_s 703.4 [701.5-704.3] (n=14)
+workload deadline-heavy ai_mlp: dl_miss_pct 100.0 [95.8-100.0] (n=14)  p50_us 5046.0 [3800.0-8548.0] (n=14)  p99_us 8043.0 [5601.0-10496.0] (n=14)  tasks_s 2447.6 [1015.4-2448.1] (n=14)
+workload deadline-heavy ai_ppo: dl_miss_pct 25.0 [12.5-100.0] (n=14)  p50_us 824.0 [786.0-6482.0] (n=14)  p99_us 4683.5 [2397.0-8133.0] (n=14)  tasks_s 2892.4 [2147.2-3158.5] (n=14)
+workload deadline-heavy ai_xgb: dl_miss_pct 100.0 [0.0-100.0] (n=14)  p50_us 8905.0 [725.0-9527.0] (n=14)  p99_us 9728.5 [1128.0-10376.0] (n=14)  tasks_s 1840.0 [1758.6-4250.6] (n=14)
+workload deadline-heavy heuristic: dl_miss_pct 100.0 [0.0-100.0] (n=14)  p50_us 8106.0 [668.0-8325.0] (n=14)  p99_us 8983.5 [1056.0-9142.0] (n=14)  tasks_s 1961.2 [1929.7-4415.1] (n=14)
+workload latency-sensitive ai_mlp: dl_miss_pct 100.0 [66.6-100.0] (n=14)  p50_us 5977.0 [1669.0-6989.0] (n=14)  p99_us 8692.5 [6742.0-9398.0] (n=14)  tasks_s 2305.2 [1269.7-2435.5] (n=14)
+workload latency-sensitive ai_ppo: dl_miss_pct 100.0 [66.6-100.0] (n=14)  p50_us 2727.5 [1469.0-8122.0] (n=14)  p99_us 8162.0 [3185.0-9793.0] (n=14)  tasks_s 2540.8 [1811.2-4952.3] (n=14)
+workload latency-sensitive ai_xgb: dl_miss_pct 100.0 [87.5-100.0] (n=14)  p50_us 4354.0 [1673.0-5609.0] (n=14)  p99_us 5471.0 [2790.0-6726.0] (n=14)  tasks_s 3481.1 [2964.6-5861.9] (n=14)
+workload latency-sensitive heuristic: dl_miss_pct 100.0 [8.3-100.0] (n=14)  p50_us 6278.5 [321.0-8408.0] (n=14)  p99_us 7392.0 [1454.0-9520.0] (n=14)  tasks_s 2792.7 [2204.3-5873.7] (n=14)
+workload mixed ai_mlp: dl_miss_pct 31.2 [0.0-93.7] (n=14)  p50_us 1924.0 [920.0-8674.0] (n=14)  p99_us 9419.0 [2725.0-13498.0] (n=14)  tasks_s 1709.7 [1204.0-2422.9] (n=14)
+workload mixed ai_ppo: dl_miss_pct 53.1 [0.0-93.7] (n=14)  p50_us 4204.0 [1117.0-7632.0] (n=14)  p99_us 8358.0 [2809.0-11872.0] (n=14)  tasks_s 1931.2 [1341.8-2470.5] (n=14)
+workload mixed ai_xgb: dl_miss_pct 93.7 [31.2-100.0] (n=14)  p50_us 6017.5 [2849.0-7553.0] (n=14)  p99_us 10215.5 [6928.0-12400.0] (n=14)  tasks_s 1459.4 [1098.7-2143.1] (n=14)
+workload mixed heuristic: dl_miss_pct 81.2 [12.5-100.0] (n=14)  p50_us 5304.0 [1518.0-7293.0] (n=14)  p99_us 10463.0 [6834.0-11430.0] (n=14)  tasks_s 1676.6 [1153.9-2415.3] (n=14)
+eviction-e2e arc: fault% s0..s7 ["['79%', '81%', '75%', '46%', '76%', '72%', '5%', '59%']"] (deterministic)
+eviction-e2e cacheus: fault% s0..s7 ["['55%', '69%', '67%', '32%', '50%', '67%', '2%', '59%']"] (deterministic)
+eviction-e2e first_candidate: fault% s0..s7 ["['55%', '69%', '69%', '66%', '56%', '66%', '4%', '51%']"] (deterministic)
+eviction-e2e lfu: fault% s0..s7 ["['79%', '82%', '75%', '54%', '86%', '72%', '100%', '50%']"] (deterministic)
+eviction-e2e lru: fault% s0..s7 ["['79%', '82%', '75%', '54%', '86%', '72%', '100%', '75%']"] (deterministic)
+eviction-e2e mlp: fault% s0..s7 ["['55%', '69%', '69%', '32%', '56%', '66%', '4%', '98%']"] (deterministic)
+eviction-e2e slm: fault% s0..s7 ["['79%', '82%', '75%', '54%', '86%', '72%', '100%', '75%']"] (deterministic)
+eviction-e2e xgboost: fault% s0..s7 ["['55%', '69%', '67%', '32%', '51%', '67%', '2%', '62%']"] (deterministic)
+bench eviction arc: ['286 faults/368 (77%)']
+bench eviction cacheus: ['160 faults/368 (43%)', '164 faults/368 (44%)']
+bench eviction lfu: ['97 faults/368 (26%)']
+bench eviction lru: ['164 faults/368 (44%)']
+bench eviction mlp: ['164 faults/368 (44%)']
+bench eviction slm: ['164 faults/368 (44%)']
+bench eviction xgboost: ['108 faults/368 (29%)', '214 faults/368 (58%)']
+eviction stats avg select ns: 483811 [0-967879] (n=6)
+stealing burst16 wall_us: 17385.0 [16246.0-24752.0] (n=5)
+stealing burst16 tasks off CPU 1: 10.0 [10.0-14.0] (n=5)
+stealing sustain completed: 390.0 [389.0-391.0] (n=2)
+stealing sustain share off CPU 1 %: 70.8 [70.2-71.3] (n=2)
+#### pi5-linux/qwen
+bench-cpu-t1.jsonl: pp64 tg0 depth0 t1 ngl-1: tok/s 16.80 [16.80-16.81] (n=5)  ms 3808.8 [3807.7-3809.6] (n=5)
+bench-cpu-t1.jsonl: pp0 tg128 depth0 t1 ngl-1: tok/s 7.92 [7.91-7.92] (n=5)
+bench-cpu-t4.jsonl: pp64 tg0 depth0 t4 ngl-1: tok/s 59.64 [59.60-59.67] (n=5)  ms 1073.1 [1072.6-1073.8] (n=5)
+bench-cpu-t4.jsonl: pp0 tg128 depth0 t4 ngl-1: tok/s 10.75 [10.43-10.76] (n=5)
+server.jsonl p1.txt: wall_ttft_ms 1455.4 [1371.6-1534.3] (n=5)  prefill_ms 1454.2 [1370.3-1533.0] (n=5)  decode_tok_s 9.26 [9.09-9.48] (n=5)  gen_tokens [256]
+server.jsonl p2.txt: wall_ttft_ms 1521.6 [1508.8-1547.7] (n=5)  prefill_ms 1513.9 [1507.3-1546.2] (n=5)  decode_tok_s 9.01 [8.99-9.04] (n=5)  gen_tokens [256]
+server.jsonl p3.txt: wall_ttft_ms 1543.6 [1511.1-1583.4] (n=5)  prefill_ms 1542.1 [1509.5-1582.0] (n=5)  decode_tok_s 8.95 [8.94-8.95] (n=5)  gen_tokens [256]
+VmHWM:	 2122992 kB
+VmRSS:	 2089648 kB
+#### pi5-linux/smol
+bench-cpu-t1.jsonl: pp64 tg0 depth0 t1 ngl-1: tok/s 74.74 [73.60-75.34] (n=5)  ms 856.4 [849.5-869.6] (n=5)
+bench-cpu-t1.jsonl: pp0 tg128 depth0 t1 ngl-1: tok/s 52.72 [52.49-52.97] (n=5)
+bench-cpu-t4.jsonl: pp64 tg0 depth0 t4 ngl-1: tok/s 174.91 [174.87-199.10] (n=5)  ms 365.9 [321.4-366.0] (n=5)
+bench-cpu-t4.jsonl: pp0 tg128 depth0 t4 ngl-1: tok/s 75.35 [74.68-76.10] (n=5)
+server.jsonl p1.txt: wall_ttft_ms 330.8 [317.2-370.1] (n=5)  prefill_ms 329.1 [310.8-368.3] (n=5)  decode_tok_s 66.61 [66.17-67.39] (n=5)  gen_tokens [256]
+server.jsonl p2.txt: wall_ttft_ms 369.8 [359.4-370.4] (n=5)  prefill_ms 368.2 [353.1-368.7] (n=5)  decode_tok_s 66.13 [65.87-66.31] (n=5)  gen_tokens [256]
+server.jsonl p3.txt: wall_ttft_ms 356.7 [342.3-392.8] (n=5)  prefill_ms 355.2 [340.5-385.5] (n=5)  decode_tok_s 65.77 [65.45-65.87] (n=5)  gen_tokens [256]
+VmHWM:	  313136 kB
+VmRSS:	  313136 kB
+#### pi5-linux kbench
+linux yield cpu 1: p50_ns 519 [519-519] (n=5)  mean_ns 515 [511-537] (n=5)
+linux pipe rtt cpu 1 -> cpu 1: p50_ns 2667 [2648-2685] (n=5)  mean_ns 2774 [2763-2791] (n=5)
+linux pipe rtt cpu 1 -> cpu 2: p50_ns 4222 [4222-4241] (n=5)  mean_ns 4261 [4236-4264] (n=5)
+linux shared: write_MiBs 10135 [7064-10135] (n=5)  read_MiBs 11253 [8417-11254] (n=5)
+onnxruntime 1.32.0; model sha256 5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd; cpus 4
+ort mnist threads=1 run 1: avg 136.1 us over 200
+ort mnist threads=1 run 2: avg 136.0 us over 200
+ort mnist threads=1 run 3: avg 135.9 us over 200
+ort mnist threads=1 run 4: avg 136.3 us over 200
+ort mnist threads=1 run 5: avg 136.0 us over 200
+ort mnist threads=1 run 6: avg 134.9 us over 200
+ort mnist threads=default run 1: avg 90.4 us over 200
+ort mnist threads=default run 2: avg 68.5 us over 200
+ort mnist threads=default run 3: avg 68.4 us over 200
+ort mnist threads=default run 4: avg 68.3 us over 200
+ort mnist threads=default run 5: avg 68.7 us over 200
+ort mnist threads=default run 6: avg 68.6 us over 200
+#### net/nano1-linux-usb
+nano1-linux-usb tcp-rx: Mbit_s 355.4 [355.3-355.5] (n=5)  retransmits 1351.0 [1312.0-1405.0] (n=5)  remote_cpu_pct 3.2 [3.2-3.3] (n=5)  host_cpu_pct 2.3 [2.2-2.6] (n=5)
+nano1-linux-usb tcp-tx: Mbit_s 346.6 [345.3-348.0] (n=5)  retransmits 0.0 [0.0-0.0] (n=5)  remote_cpu_pct 0.8 [0.8-0.9] (n=5)  host_cpu_pct 25.3 [24.8-25.7] (n=5)
+nano1-linux-usb udp-rx: Mbit_s 366.9 [366.9-370.6] (n=5)  lost_pct 67.1 [67.1-67.1] (n=5)  remote_cpu_pct 10.7 [10.5-10.9] (n=5)  host_cpu_pct 100.0 [100.0-100.0] (n=5)
+nano1-linux-usb udp-tx: Mbit_s 337.0 [335.9-337.9] (n=5)  lost_pct 0.0 [0.0-0.0] (n=5)  remote_cpu_pct 10.0 [9.8-10.1] (n=5)  host_cpu_pct 26.3 [25.1-27.2] (n=5)
+#### net/pi5-pios
+pi5-pios tcp-rx: Mbit_s 941.5 [941.5-941.5] (n=5)  retransmits 0.0 [0.0-0.0] (n=5)  remote_cpu_pct 6.9 [6.8-7.0] (n=5)  host_cpu_pct 1.7 [1.5-2.1] (n=5)
+pi5-pios tcp-tx: Mbit_s 936.5 [936.4-936.5] (n=5)  retransmits 0.0 [0.0-0.0] (n=5)  remote_cpu_pct 2.4 [2.1-3.3] (n=5)  host_cpu_pct 19.7 [19.4-19.7] (n=5)
+pi5-pios udp-rx: Mbit_s 950.0 [950.0-950.0] (n=5)  lost_pct 0.0 [0.0-0.0] (n=5)  remote_cpu_pct 19.6 [19.5-19.6] (n=5)  host_cpu_pct 100.2 [100.2-100.2] (n=5)
+pi5-pios udp-tx: Mbit_s 950.0 [950.0-950.0] (n=5)  lost_pct 0.0 [0.0-0.0] (n=5)  remote_cpu_pct 39.3 [39.3-39.3] (n=5)  host_cpu_pct 33.7 [32.4-33.9] (n=5)
+#### net/pi5-slmos
+WARNING: 10 figure(s) with fewer than 5 warm runs
+pi5-slmos tcp-rx: Mbit_s 0.0 [0.0-0.0] (n=2)  retransmits 10.5 [0.0-21.0] (n=2)  remote_cpu_pct 0.1 [0.0-0.2] (n=2)  host_cpu_pct 0.0 [0.0-0.0] (n=2)  errors 1.0 [1.0-1.0] (n=3)
+pi5-slmos tcp-tx: errors 1.0 [1.0-1.0] (n=5)
+pi5-slmos udp-rx: errors 1.0 [1.0-1.0] (n=4)  Mbit_s 11.3 [11.3-11.3] (n=1)  lost_pct 98.9 [98.9-98.9] (n=1)  remote_cpu_pct 0.0 [0.0-0.0] (n=1)  host_cpu_pct 71.3 [71.3-71.3] (n=1)
+#### tests
+qemu-arm64-run1-test-output.log: suites 119 tests 2870 passed 2846 failed 1 ignored 23 failing ['test_litmus_patterns_pass']
+qemu-x86-test-output.log: suites 76 tests 1771 passed 1756 failed 0 ignored 15 failing []
+#### boot: power-on -> network (boot_net_time.py + labctl power_on)
+pi-5-2 pios: ping 24.4 [24.3-24.5] (n=4)  tcp 24.4 [24.3-25.3] (n=5)  banner 24.4 [24.3-25.4] (n=5)
+pi-5-2 slmos-d1: ping 16.4 [16.4-17.4] (n=5)  tcp 16.4 [16.4-17.4] (n=5)  banner 16.4 [16.4-17.5] (n=5)
+jetson-nano-1 slmos-d1: ping 45.6 [45.5-46.7] (n=3)  tcp 45.8 [45.6-46.7] (n=5)  banner 45.8 [45.6-46.7] (n=5)
+jetson-nano-1 jetpack-25w: ping 52.2 [50.8-52.6] (n=5)  tcp 53.9 [52.7-54.4] (n=5)  banner 53.9 [52.8-54.4] (n=5)
+#### boot: power-on -> console (labctl boot_test durations)
+jetson-nano-1	jetpack-25w	52.8
+jetson-nano-1	jetpack-25w	50.9
+jetson-nano-1	jetpack-25w	52.6
+jetson-nano-1	jetpack-25w	53.1
+jetson-nano-1	jetpack-25w	52.4
+jetson-nano-1	slmos-d1	39.1
+jetson-nano-1	slmos-d1	39.1
+jetson-nano-1	slmos-d1	39.0
+jetson-nano-1	slmos-d1	39.3
+jetson-nano-1	slmos-d1	39.1
+jetson-nano-1	slmos-d1	39.0
+jetson-nano-1	slmos-d1	39.1
+pi-5-2 slmos-d1 Run 1/3: PASS (13.6s)
+pi-5-2 slmos-d1 Run 2/3: PASS (13.6s)
+pi-5-2 slmos-d1 Run 3/3: PASS (13.7s)
+pi-5-2 slmos-d1 Run 1/3: PASS (13.6s)
+pi-5-2 slmos-d1 Run 2/3: PASS (14.1s)
+pi-5-2 slmos-d1 Run 3/3: PASS (13.7s)

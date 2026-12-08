@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "config.h"
+#include "task_layout.h"   /* TASK_CONTEXT_OFFSET, CTX_*: shared with context.S */
 
 /* CPU affinity constants */
 #define CPU_AFFINITY_ANY    ((uint32_t)-1)  /* Task can run on any CPU */
@@ -96,8 +97,8 @@ struct cpu_context {
      * SIMD kernels are invoked from more than one task. The
      * alignas(16) makes the whole cpu_context struct 16-byte aligned
      * so the fxsave/fxrstor instructions don't #GP. Offsets above
-     * stay unchanged so kernel/arch/x86_64/context.S's CTX_* defines
-     * don't shift. */
+     * stay unchanged so the CTX_* offsets in task_layout.h (used by
+     * kernel/arch/x86_64/context.S) don't shift. */
     alignas(16) uint8_t fxsave[512];  /* 0x50 */
 };
 
@@ -143,12 +144,44 @@ struct cpu_context {
     uint64_t daif;      /* DAIF register (interrupt mask state) */
 };
 
-/* Pin offsets that kernel/arch/arm64/context.S uses as `CTX_DAIF`
- * literals. If a future field is appended without updating the
- * matching .S defines, the assembly would read garbage on restore.
- * Crash early at compile time instead. */
-_Static_assert(offsetof(struct cpu_context, daif) == 0x280,
-               "CTX_DAIF in arm64/context.S expects daif at offset 0x280");
+#endif /* PLATFORM_X86_64 */
+
+/* Pin every struct cpu_context offset that context.S reads through the
+ * CTX_* values in task_layout.h. A field added, removed or resized ahead
+ * of one of them fails the build here instead of making switch_to save
+ * and restore the wrong slots. */
+#if defined(PLATFORM_X86_64)
+_Static_assert(offsetof(struct cpu_context, rbx) == CTX_RBX, "CTX_RBX in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, rbp) == CTX_RBP, "CTX_RBP in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, r12) == CTX_R12, "CTX_R12 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, r13) == CTX_R13, "CTX_R13 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, r14) == CTX_R14, "CTX_R14 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, r15) == CTX_R15, "CTX_R15 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, rsp) == CTX_RSP, "CTX_RSP in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, rip) == CTX_RIP, "CTX_RIP in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, rflags) == CTX_RFLAGS,
+               "CTX_RFLAGS in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, fxsave) == CTX_FXSAVE,
+               "CTX_FXSAVE in task_layout.h");
+_Static_assert(CTX_FXSAVE % 16 == 0, "fxsave/fxrstor need a 16-byte aligned area");
+#else /* ARM64 */
+_Static_assert(offsetof(struct cpu_context, x19) == CTX_X19, "CTX_X19 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x20) == CTX_X20, "CTX_X20 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x21) == CTX_X21, "CTX_X21 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x22) == CTX_X22, "CTX_X22 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x23) == CTX_X23, "CTX_X23 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x24) == CTX_X24, "CTX_X24 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x25) == CTX_X25, "CTX_X25 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x26) == CTX_X26, "CTX_X26 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x27) == CTX_X27, "CTX_X27 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x28) == CTX_X28, "CTX_X28 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x29) == CTX_X29, "CTX_X29 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, x30) == CTX_X30, "CTX_X30 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, sp) == CTX_SP, "CTX_SP in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, v) == CTX_V0, "CTX_V0 in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, fpcr) == CTX_FPCR, "CTX_FPCR in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, fpsr) == CTX_FPSR, "CTX_FPSR in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, daif) == CTX_DAIF, "CTX_DAIF in task_layout.h");
 #endif /* PLATFORM_X86_64 */
 
 /* Task cleanup callback (called when task is destroyed) */
@@ -168,7 +201,9 @@ struct task {
     task_state_t state;                 /* Current task state */
     struct task *next;                  /* Next task in queue (run queue or wait queue) */
 
-    /* CPU context (saved/restored on switch) - MUST be at offset 0x20 for context.S */
+    /* CPU context (saved/restored on switch). Must stay at
+     * TASK_CONTEXT_OFFSET (task_layout.h), which context.S uses; the
+     * _Static_assert after this struct fails the build if it moves. */
     struct cpu_context context;
 
     /* Stack */
@@ -332,6 +367,16 @@ struct task {
     uint8_t _ai_prio_pad[7];            /* alignment */
 #endif
 };
+
+/* switch_to (kernel/arch/{arm64,x86_64}/context.S) finds the saved
+ * registers at TASK_CONTEXT_OFFSET from the task pointer. Any field
+ * inserted, removed or resized before `context` moves it: fail the build
+ * on every architecture instead of corrupting the first context switch. */
+_Static_assert(offsetof(struct task, context) == TASK_CONTEXT_OFFSET,
+               "struct task: context must be at TASK_CONTEXT_OFFSET (task_layout.h), "
+               "the offset context.S uses");
+_Static_assert(TASK_CONTEXT_OFFSET % 16 == 0,
+               "struct cpu_context is 16-byte aligned (v[] / fxsave)");
 
 #ifdef CONFIG_AI_SCHEDULER
 #define TASK_AI_PRIORITY_NONE  0xFFu

@@ -15,21 +15,12 @@
 .section .text
 .code64
 
-/* struct task context offset (must match task.h) */
-#define TASK_CONTEXT_OFFSET  0x20
-
-/* struct cpu_context field offsets (must match task.h) */
-#define CTX_RBX     0x00
-#define CTX_RBP     0x08
-#define CTX_R12     0x10
-#define CTX_R13     0x18
-#define CTX_R14     0x20
-#define CTX_R15     0x28
-#define CTX_RSP     0x30
-#define CTX_RIP     0x38
-#define CTX_RFLAGS  0x40
-/* 0x48: 8-byte pad to align fxsave area (task.h's _pad0). */
-#define CTX_FXSAVE  0x50    /* 512-byte FXSAVE area (D2 / P1-6) */
+/* struct task / struct cpu_context offsets (TASK_CONTEXT_OFFSET, CTX_*):
+ * task_layout.h, pinned to the C structs by _Static_assert in task.h. */
+#include "task_layout.h"
+#ifndef CTX_FXSAVE
+#error "task_layout.h: x86-64 CTX_* offsets not selected (PLATFORM_X86_64 undefined)"
+#endif
 
 .global switch_to
 .type switch_to, @function
@@ -60,9 +51,10 @@ switch_to:
 
     /* Save x87 + MMX + XMM state (D2 / P1-6). fxsave requires a
      * 16-byte aligned destination — task.h forces the fxsave array
-     * to 16-byte alignment and _pad0 ensures the offset 0x50 is
-     * 16-aligned within cpu_context (which itself starts at
-     * task offset 0x20, 16-aligned).
+     * to 16-byte alignment and _pad0 ensures CTX_FXSAVE is
+     * 16-aligned within cpu_context, which itself starts at
+     * TASK_CONTEXT_OFFSET (16-aligned; both values from
+     * task_layout.h and _Static_asserted in task.h).
      * Note: CR4.OSFXSR is set in trampoline32.S / ap_trampoline.S
      * (C2) so fxsave executes at CPL=0 without #UD. */
     fxsave  CTX_FXSAVE(%rdx)

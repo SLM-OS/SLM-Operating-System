@@ -9,6 +9,7 @@
 #include "debug.h"
 #include "smp.h"
 #include "spinlock.h"
+#include "lockdep.h"
 #include "arch.h"
 #include "steal_trace.h"
 #include "slot_trace.h"
@@ -28,7 +29,7 @@ static struct task task_table_fallback[MAX_TASKS];
 static uint32_t next_task_id = 1;       /* ID 0 reserved for idle task */
 
 /* Lock protecting task_table and next_task_id. */
-static spinlock_t task_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(task_lock);
 #define TASK_LOCK_IRQSAVE() \
     irq_flags_t _task_flags = spin_lock_irqsave(&task_lock)
 #define TASK_UNLOCK_IRQRESTORE() \
@@ -717,6 +718,7 @@ void task_exit(void)
      * setting TASK_TERMINATED and scheduler_terminate_task(), causing
      * schedule() to find a terminated task still in the run queue
      * (pick_next_task returns it, next == current → panic). */
+    lockdep_task_exit(task);        /* LOCKDEP: held-at-exit */
     arch_irq_disable();
     SWO_PHASE(cpu_id(), SWO_PH_EXIT, task->id);
 
@@ -897,6 +899,7 @@ static int task_destroy_impl(struct task *task, bool check_gen,
 
     SLOT_TRACE(ST_DESTROY, task, __builtin_return_address(0), task->stack_base,
                task->context.sp);
+    lockdep_task_free(task);        /* LOCKDEP: a destroyed task's held locks */
 
     /* Capture info before clearing */
     void *stack = task->stack_base;

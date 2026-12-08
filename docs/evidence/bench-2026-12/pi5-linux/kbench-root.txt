@@ -1,0 +1,41 @@
+### 2026-12-07T09:16:40Z raspberrypi 6.12.75+rpt-rpi-2712
+Raspberry Pi 5 Model B Rev 1.1
+cpu0 gov ondemand kHz 2400000
+cpu1 gov ondemand kHz 2400000
+cpu2 gov ondemand kHz 2400000
+cpu3 gov ondemand kHz 2400000
+gcc: gcc (Debian 14.2.0-19) 14.2.0
+--- run 1
+linux yield cpu 1: n 1000; Min 500 p50 519 p95 537 p99 537 Max 18574; Mean 535 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 2667 p50 2685 p95 2778 p99 12759 Max 12759; Mean 2786 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 4074 p50 4185 p95 4352 p99 6222 Max 6222; Mean 4223 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux shared: 4096 x 1000; Write 10134 MiB/s; Read 11252 MiB/s (acc 642304000)
+--- run 2
+linux yield cpu 1: n 1000; Min 500 p50 519 p95 537 p99 593 Max 17648; Mean 530 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 2648 p50 2667 p95 2685 p99 13130 Max 13130; Mean 2778 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 4130 p50 4222 p95 4333 p99 5778 Max 5778; Mean 4261 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux shared: 4096 x 1000; Write 10135 MiB/s; Read 11254 MiB/s (acc 642304000)
+--- run 3
+linux yield cpu 1: n 1000; Min 500 p50 519 p95 519 p99 556 Max 25630; Mean 537 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 2648 p50 2648 p95 2759 p99 12296 Max 12296; Mean 2763 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 4148 p50 4241 p95 4315 p99 6130 Max 6130; Mean 4264 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux shared: 4096 x 1000; Write 10135 MiB/s; Read 11254 MiB/s (acc 642304000)
+--- run 4
+linux yield cpu 1: n 1000; Min 500 p50 519 p95 519 p99 519 Max 611; Mean 511 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 2648 p50 2667 p95 2778 p99 12074 Max 12074; Mean 2774 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 4074 p50 4222 p95 4333 p99 6037 Max 6037; Mean 4244 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux shared: 4096 x 1000; Write 10135 MiB/s; Read 8417 MiB/s (acc 642304000)
+--- run 5
+linux yield cpu 1: n 1000; Min 500 p50 519 p95 537 p99 537 Max 593; Mean 515 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 2667 p50 2685 p95 2796 p99 12037 Max 12037; Mean 2791 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 4130 p50 4222 p95 4278 p99 6093 Max 6093; Mean 4236 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux shared: 4096 x 1000; Write 7064 MiB/s; Read 11253 MiB/s (acc 642304000)
+--- run 6
+linux yield cpu 1: n 1000; Min 500 p50 519 p95 519 p99 593 Max 870; Mean 513 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 2667 p50 2667 p95 2796 p99 11556 Max 11556; Mean 2773 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 4093 p50 4241 p95 4352 p99 5833 Max 5833; Mean 4264 ns; counter 54000000 Hz; policy SCHED_FIFO 50
+linux shared: 4096 x 1000; Write 10134 MiB/s; Read 11252 MiB/s (acc 642304000)
+end cpu0 kHz 2400000
+end cpu1 kHz 2400000
+end cpu2 kHz 2400000
+end cpu3 kHz 2400000

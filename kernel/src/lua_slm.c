@@ -914,7 +914,7 @@ struct lua_msg_sub {
 
 static struct lua_msg_sub lua_msg_subs[LUA_MSG_MAX_SUBS];
 static int lua_msg_next_handle = 1;
-static spinlock_t        lua_msg_subs_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(lua_msg_subs_lock);
 
 struct lua_state_slot {
     lua_State *L;
@@ -923,7 +923,7 @@ struct lua_state_slot {
 };
 
 static struct lua_state_slot lua_state_slots[LUA_MSG_COMPONENT_CAP];
-static spinlock_t            lua_state_slots_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(lua_state_slots_lock);
 static volatile int          lua_state_count = 0;
 
 static void lua_state_count_inc(void)

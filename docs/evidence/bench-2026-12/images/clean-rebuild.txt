@@ -1,0 +1,35 @@
+Clean rebuild of jetson-d1 (2026-12-07), for the "602a5e55-dirty" boot banner
+
+Why the banner says -dirty: cmake/gen_build_info.cmake marks the sha -dirty when
+`git status` shows untracked files. When build-images.sh built the D1 images, the
+worktree had 0 modified tracked files (build manifests: "git_dirty: 0") and three
+untracked paths, all this campaign's own: scripts/bench/, docs/evidence/bench-2026-12/,
+docs/archive/structural/docs-refresh-1.md. (build-images.sh did not record untracked
+files then; it does now.)
+
+Check: a fresh detached worktree of 602a5e55 with no files added except one empty
+untracked marker (so the stamp also reads -dirty), at a source path of the same
+length as the D1 worktree (89 characters; the image embeds 152 absolute source paths
+through __FILE__, and a different length shifts every later string):
+
+  make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON
+
+GPU shaders: regenerated there by oplib-shaders with the same nvcc (CUDA 12.0, sm_87);
+their sha256 is e0ed4821ad4f66670fc85872aac7c409bb3f851f2d496efa9d1348800dee69fa,
+identical to shaders_sha256 in jetson-d1.manifest.
+
+Compare: scripts/bench/bincmp.py jetson-d1.bin <clean>/build/kernel/slmos.bin <D1 dir> <clean dir>
+
+  D1 image     jetson-d1.bin  sha256 58dea8d18e8774d240d3b54090af1b8ff97fda07d5ce2780b379f8363c11cc58
+  clean build  slmos.bin      sha256 d9d1844d211cd4ea06e9c6d531624fd494a0d054e858488cf770962ae4495fa8
+
+  size: 9521664 bytes each
+  raw differing bytes: 13092
+  source-dir prefix occurrences: 152 / 152
+  14-digit build stamps: 6 / 6
+  differing bytes after neutralising both: 0
+
+Result: apart from the build directory path and the build time, jetson-d1.bin is
+byte-identical to a clean build of 602a5e55. No untracked file was compiled in.
+The Pi 5 image (pi5-d1) came from the same tree in the same build-images.sh run and
+was not rebuilt.

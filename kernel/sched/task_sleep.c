@@ -32,6 +32,7 @@
 #include "task.h"
 #include "sched.h"
 #include "spinlock.h"
+#include "lockdep.h"
 #include "timer.h"
 #include <stdbool.h>
 #include <stdint.h>
@@ -40,7 +41,7 @@
  * we walk the whole list each tick (cost is bounded by MAX_TASKS and
  * sleeps are rare in bare-metal workloads). */
 static struct task *sleep_queue_head = NULL;
-static spinlock_t sleep_queue_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(sleep_queue_lock);
 
 void task_sleep_init(void)
 {
@@ -116,6 +117,7 @@ static void sleep_ms_common(uint32_t ms, bool backoff)
      * below, a synthetic tick could fire via coop_preempt_maybe_tick
      * — that would just run task_wake_sleepers, see our deadline
      * isn't met yet, and leave us alone. Safe. */
+    LOCKDEP_MIGHT_SLEEP("task_sleep_ms");
     schedule();
 
     if (backoff) {

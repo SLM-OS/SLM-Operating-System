@@ -60,6 +60,7 @@
 #include "eth_rtl8169.h"
 #endif
 #endif
+#include "lockdep.h"
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -545,6 +546,10 @@ void kernel_main(void *dtb)
          * jitter source's CNTPCT samples remain the floor. */
         WARN("RNG firmware seed absent — boot entropy is jitter-only");
     }
+
+    /* LOCKDEP=ON: start lock tracking before the secondaries take any
+     * lock (no-op when off; docs/lockdep.md). */
+    lockdep_init();
 
     /* Initialize SMP and boot secondary CPUs */
     uart_puts("\n");

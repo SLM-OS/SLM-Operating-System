@@ -71,7 +71,6 @@ done
 for o in "${main_only[@]}"; do
     check "$o" kernel
 done
-
 # Per-platform AI scheduler default: ON for Pi 5 and Jetson (the
 # Jetson sched-MLP GPU pipeline runs the ai_mlp weights, #1092), OFF
 # for QEMU and x86-64; AI_SCHED=OFF still drops it.

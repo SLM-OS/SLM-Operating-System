@@ -197,6 +197,14 @@ static struct {
     uint32_t ctrl_c_at_try;  /* deliver Ctrl-C on this call; 0 = never */
     const char *rx;          /* bytes for try_read_char */
     bool     saw_output;     /* any write since arming: the prompt is live */
+    /* Hold the prompt (#1220): if set, the first input poll after output
+     * waits, by wall clock, until *hold_until is true. The decode loop
+     * polls before every forward step and checks the stop flag right
+     * after the poll, so the prompt is still running when the flag is set
+     * and its next check sees anything requested meanwhile. */
+    volatile bool *hold_until;
+    bool     held;           /* the hold has happened */
+    long long hold_rc;       /* test_wait_flag's result; -1 = bound expired */
 } cap;
 
 static uint8_t cli_fixture_buf[16384];
@@ -213,6 +221,11 @@ static int cap_try_read_char(struct shell_io *io)
 {
     (void)io;
     cap.tries++;
+    if (cap.hold_until != NULL && cap.saw_output && !cap.held) {
+        cap.held = true;
+        cap.hold_rc = test_wait_flag("prompt held for the second session",
+                                     cap.hold_until, TEST_WAIT_S(5));
+    }
     if (cap.ctrl_c_at_try != 0 && cap.tries == cap.ctrl_c_at_try) {
         return 0x03;
     }
@@ -262,6 +275,9 @@ static void cap_clear(void)
     cap.ctrl_c_at_try = 0;
     cap.rx = NULL;
     cap.saw_output = false;
+    cap.hold_until = NULL;
+    cap.held = false;
+    cap.hold_rc = -2;
 }
 
 /* Bind a capturing session and load the fixture. Macros because Unity's
@@ -817,7 +833,17 @@ static void test_slm_prompt_keeps_typeahead_for_the_next_command(void)
 /* A second shell session, as a second task. While the first runs a prompt
  * that would otherwise produce 20000 tokens, each verb must answer. The old
  * code held the shell mutex and the session lock for the whole decode, so
- * every call here would have waited for the prompt to end by itself. */
+ * every call here would have waited for the prompt to end by itself.
+ *
+ * The prompt outlasts the second session by construction (#1220): its
+ * first input poll after output waits until the second task has run every
+ * verb, `slm stop` last (cap.hold_until). A 20000-token prompt of the
+ * scripted model takes about 27 ms, less than the second session's verbs
+ * on a slow board, so without the hold the prompt could end with stop=max
+ * before `slm stop` arrived. After the hold the prompt runs on; only a
+ * working `slm stop` ends it with stop=stopped, so a `slm stop` that does
+ * nothing still fails the test (stop=max). The hold's bound expiring
+ * fails it too. */
 static volatile int  second_stats_rc;
 static volatile int  second_close_rc;
 static volatile int  second_reset_rc;
@@ -854,12 +880,17 @@ static void test_slm_stop_from_second_session_during_prompt(void)
     second_unload_rc = second_stop_rc = -99;
     second_saw_busy = false;
     second_done = false;
+    cap.hold_until = &second_done;
 
     struct task *t = task_create("slm_second", second_session_entry, NULL);
     TEST_ASSERT_NOT_NULL(t);
-    scheduler_add_task_to_cpu(t, task_current()->assigned_cpu);
+    uint32_t cpu = task_current()->assigned_cpu;
+    task_set_affinity(t, cpu);      /* not stolen: runs while the prompt waits */
+    scheduler_add_task_to_cpu(t, cpu);
 
     TEST_ASSERT_EQUAL_INT(0, shell_execute("slm prompt 0 --raw --max 20000 hi"));
+    TEST_ASSERT_TRUE(cap.held);
+    TEST_ASSERT_TRUE(cap.hold_rc >= 0);   /* every verb ran while it was live */
     TEST_ASSERT_NULL(strstr(cap.buf, "stop=max"));
     TEST_ASSERT_NOT_NULL(strstr(cap.buf, "stop=stopped"));
 

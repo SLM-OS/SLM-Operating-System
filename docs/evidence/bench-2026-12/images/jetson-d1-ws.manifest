@@ -1,0 +1,14 @@
+image: jetson-d1-ws
+date_utc: 2026-12-07T07:27:53Z
+git_sha: 602a5e55deb221c2f43643b7416b81ae08f135fc
+git_dirty: 0 modified tracked files
+command: make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON WORK_STEALING=ON
+cc: aarch64-none-elf-gcc (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 13.3.1 20240614
+rustc: rustc 1.94.1 (e408947bf 2026-03-25)
+nvcc: 12.0
+shaders_sha256: e0ed4821ad4f66670fc85872aac7c409bb3f851f2d496efa9d1348800dee69fa
+sha256 jetson-d1-ws.elf: 9646839639893602e87cb7d6bf69685c5aa6b11eff456d4b47494dc8f5002ff3  bytes: 11715952
+sha256 jetson-d1-ws.bin: 04e8aed16378fe8c8fc79c35262bf62e6df7722d29386b3f97a005c929acb6be  bytes: 9521664
+size (aarch64-none-elf-size -A, text/data/bss):
+     text	   data	    bss	    dec	    hex	filename
+  9365122	 150016	43637888	53153026	32b0d02	/tmp/claude-1000/s/111998003148/scratchpad/images/jetson-d1-ws.elf

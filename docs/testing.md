@@ -157,6 +157,25 @@ PASSED - All tests passed (exit code 0)
 
 The test kernel executes all Unity test suites, Rust FFI tests, and multi-core integration tests, then exits via ARM semihosting.
 
+The ARM64 `make test` also runs `make runtime-test` (#1365 L5), the Rust
+runtime's host `cargo test`, twice (`--features slm`, then
+`--features slm,ai_eviction_models`), before the QEMU suite; a failing
+runtime test fails `make test`. The host tests use their own cargo target
+dir, `$(BUILD_DIR)/runtime-host-test`, not `runtime/target`, so they never
+build in the kernel's target dir, and the host tests of two `make test` runs
+in different `BUILD_DIR`s do not share a target dir. The kernel's own
+`cargo build` still uses `runtime/target` for every build dir, so two
+concurrent runs still serialize there (#941). They build at
+opt-level 1 (`CARGO_PROFILE_TEST_OPT_LEVEL=1`, debug assertions and overflow
+checks still on): unoptimized, the numeric suites take about two minutes per
+feature set instead of about 15 s.
+`make test PLATFORM=X86_64` skips them by default, since the host binaries
+are identical whatever the platform; `RUNTIME_TEST=OFF` skips them and
+`RUNTIME_TEST=ON` forces them. `make check-runtime-test-wiring` (part of
+`make test`) checks this wiring with dry runs.
+`runtime-test` is a prerequisite of `test`, so a runtime-test failure stops
+`make test` before the QEMU suite runs.
+
 ### `make shell` Target
 
 For interactive use, `make shell` boots directly to the shell without running tests:
@@ -534,6 +553,18 @@ prints `[pmm-check] after test_suite_x: ok (N free blocks, M free pages)`.
 A list link overwritten by something other than the PMM is therefore
 reported at the first suite boundary after the write, which names the
 suite to look in.
+
+### LOCKDEP (Spinlock Discipline Checks)
+
+Test kernels (`make test`, `kernel-test`, both arches) build with
+`LOCKDEP=ON` by default; `make test LOCKDEP=OFF` builds without it, and
+production `make kernel` images leave it off. Each violation prints one
+`LOCKDEP: <check>: ...` line, once per distinct class pair or site, and
+the kernel continues. `test_suite_lockdep` (first suite) seeds one
+violation per check on test-only classes; `test_suite_lockdep_final`
+(last suite) prints `[LOCKDEP] summary: ...` and fails if any report came
+from a class outside the seeded tests. Design and checks:
+`docs/lockdep.md`.
 
 ---
 

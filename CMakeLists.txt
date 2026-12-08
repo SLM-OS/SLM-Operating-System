@@ -340,13 +340,18 @@ if(PMM_CHECK)
     add_compile_definitions(CONFIG_PMM_CHECK=1)
 endif()
 
-# Lock checks (epic #1365). Debug option: the Makefile turns it on for the
-# test kernels and leaves it off for production images (LOCKDEP=ON|OFF).
-# Defines CONFIG_LOCKDEP for C; the Rust half is the runtime's `lockdep`
-# cargo feature, which the Makefile passes with the same setting.
-option(LOCKDEP "Lock-class checks (debug only)" OFF)
+# Lockdep-lite for C spinlock_t (#1365 L2, docs/lockdep.md): lock classes,
+# per-CPU held-lock stacks and the order / IRQ-unsafe / sleep-under-lock /
+# cross-CPU unlock / held-at-exit / recursion checks. Debug only: OFF in
+# production images, ON by default in boot-test kernels (the Makefile passes
+# -DLOCKDEP=ON for `make test` unless LOCKDEP=OFF). With it off no lockdep
+# source is built and spinlock.h compiles exactly as without it.
+# The Rust half is the runtime's `lockdep` cargo feature, which the Makefile
+# passes with the same setting (#1365 L3, sync::RtLock).
+option(LOCKDEP "Lock checks: C lockdep-lite and the Rust lockdep feature (debug only)" OFF)
 if(LOCKDEP)
     add_compile_definitions(CONFIG_LOCKDEP=1)
+    message(STATUS "LOCKDEP=ON: lock-discipline debug checks")
 endif()
 
 option(STAGE25_TRACE_PI5 "Pi 5 vector + trampoline trace markers (debug only)" OFF)
@@ -1427,6 +1432,15 @@ else()
     add_executable(slmos.elf ${KERNEL_SOURCES} ${TEST_SOURCES})
 endif()
 target_include_directories(slmos.elf PRIVATE ${KERNEL_INCLUDES})
+
+# Lockdep sources only when the option is on, so LOCKDEP=OFF images link the
+# same objects as before (docs/lockdep.md).
+if(LOCKDEP)
+    target_sources(slmos.elf PRIVATE kernel/src/lockdep.c)
+    if(ENABLE_BOOT_TESTS)
+        target_sources(slmos.elf PRIVATE kernel/tests/test_lockdep.c)
+    endif()
+endif()
 
 # ---------------------------------------------------------------------------
 # build_info.h — version + UTC stamp + git SHA, regenerated every build.

@@ -1,0 +1,46 @@
+### 2026-12-07T08:49:13Z slmos-1 5.15.148-tegra
+NVIDIA Jetson Orin Nano Engineering Reference Developer Kit Super
+NV Power Mode: MAXN_SUPER
+cpu0 gov schedutil kHz 1728000
+cpu1 gov schedutil kHz 1728000
+cpu2 gov schedutil kHz 1728000
+cpu3 gov schedutil kHz 1728000
+cpu4 gov schedutil kHz 1728000
+cpu5 gov schedutil kHz 1728000
+gcc: gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+--- run 1
+linux yield cpu 1: n 1000; Min 832 p50 864 p95 928 p99 1696 Max 2080; Mean 886 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 5472 p50 5568 p95 5696 p99 33728 Max 33728; Mean 5852 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 7936 p50 8416 p95 10784 p99 18816 Max 18816; Mean 8734 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux shared: 4096 x 1000; Write 12847 MiB/s; Read 10946 MiB/s (acc 642304000)
+--- run 2
+linux yield cpu 1: n 1000; Min 800 p50 864 p95 928 p99 928 Max 1056; Mean 875 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 5440 p50 5536 p95 5760 p99 33504 Max 33504; Mean 5840 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 7936 p50 8352 p95 8576 p99 13632 Max 13632; Mean 8410 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux shared: 4096 x 1000; Write 12847 MiB/s; Read 11008 MiB/s (acc 642304000)
+--- run 3
+linux yield cpu 1: n 1000; Min 832 p50 896 p95 928 p99 960 Max 1056; Mean 899 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 5440 p50 5536 p95 6304 p99 123296 Max 123296; Mean 6777 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 8000 p50 8384 p95 8736 p99 12992 Max 12992; Mean 8459 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux shared: 4096 x 1000; Write 12084 MiB/s; Read 10973 MiB/s (acc 642304000)
+--- run 4
+linux yield cpu 1: n 1000; Min 832 p50 896 p95 960 p99 960 Max 992; Mean 906 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 5472 p50 5600 p95 5760 p99 50144 Max 50144; Mean 6056 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 8192 p50 8384 p95 9344 p99 13728 Max 13728; Mean 8520 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux shared: 4096 x 1000; Write 12824 MiB/s; Read 10889 MiB/s (acc 642304000)
+--- run 5
+linux yield cpu 1: n 1000; Min 832 p50 896 p95 928 p99 960 Max 1152; Mean 890 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 5440 p50 5536 p95 6688 p99 34624 Max 34624; Mean 5895 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 8128 p50 8320 p95 10464 p99 13504 Max 13504; Mean 8482 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux shared: 4096 x 1000; Write 12847 MiB/s; Read 12570 MiB/s (acc 642304000)
+--- run 6
+linux yield cpu 1: n 1000; Min 832 p50 896 p95 928 p99 960 Max 12448; Mean 903 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 1: n 100; Min 5472 p50 5632 p95 5824 p99 35040 Max 35040; Mean 5939 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux pipe rtt cpu 1 -> cpu 2: n 100; Min 8064 p50 8384 p95 9120 p99 18720 Max 18720; Mean 8581 ns; counter 31250000 Hz; policy SCHED_FIFO 50
+linux shared: 4096 x 1000; Write 12848 MiB/s; Read 11004 MiB/s (acc 642304000)
+end cpu0 kHz 1728000
+end cpu1 kHz 1728000
+end cpu2 kHz 1728000
+end cpu3 kHz 1728000
+end cpu4 kHz 1728000
+end cpu5 kHz 1728000

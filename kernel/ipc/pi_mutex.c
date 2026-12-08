@@ -8,6 +8,7 @@
 #include "task.h"
 #include "sched.h"
 #include "spinlock.h"
+#include "lockdep.h"
 #include "debug.h"
 #include "smp.h"
 
@@ -161,6 +162,7 @@ void pi_mutex_lock(pi_mutex_t *mutex)
      * are enabled again). That is safe: schedule() re-queues only a
      * TASK_RUNNING task, so it just switches away from us without queueing
      * us, and we continue from here once woken. */
+    LOCKDEP_MIGHT_SLEEP("pi_mutex_lock");
     schedule();
 }
 

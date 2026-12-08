@@ -140,7 +140,7 @@ static pi_mutex_t control_lock = PI_MUTEX_INIT;
  * generic primitive backing this.
  */
 static struct task *control_waiter = NULL;
-static spinlock_t   control_waiter_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(control_waiter_lock);
 
 /*
  * Build the on-wire request bytes: [md5(16)][buffer_len(4)][payload].

@@ -287,7 +287,7 @@ struct tcp_shell_ctx {
 };
 
 static struct tcp_shell_ctx ctx_pool[MAX_TCP_SHELL_SESSIONS];
-static spinlock_t            pool_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(pool_lock);
 
 /* -------------------------------------------------------------------------- */
 /* Ring helpers — all callers already hold the relevant lock.                 */

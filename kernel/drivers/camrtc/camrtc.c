@@ -156,7 +156,7 @@ static uintptr_t  g_vm_rx_addr;   /* SHRD_MBOX of RX mailbox */
  * behaviour and is acceptable for the bring-up phase. Splitting commit
  * vs poll into two separately-locked phases is left for follow-up.
  */
-static spinlock_t g_camrtc_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(g_camrtc_lock);
 
 static uintptr_t hsp_sm_addr(uintptr_t hsp_base, uint32_t idx)
 {

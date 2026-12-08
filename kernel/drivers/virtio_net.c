@@ -63,8 +63,8 @@ static volatile uint32_t tx_stall_warn_count;
  * would deadlock with a hard IRQ that tried to re-acquire it on the
  * same CPU.
  */
-static spinlock_t tx_lock = SPINLOCK_INIT;
-static spinlock_t rx_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(tx_lock);
+static DEFINE_SPINLOCK(rx_lock);
 /* Volatile because the IRQ handler reads this to decide whether to
  * do any work. If the SPI ever retargets to a CPU other than the one
  * running init, the release-store at the end of virtio_net_init must
