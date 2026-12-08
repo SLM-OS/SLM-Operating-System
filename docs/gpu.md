@@ -132,12 +132,12 @@ every consumer on its CPU path. A step that succeeded never runs again, and
 
 | # | Step | What it does |
 |---|---|---|
-| 1 | power | BPMP powers the GPU partition on and enables the GPU clocks at their maximum rate (GPC 1020 MHz on these boards; no DVFS); reads NV_PMC_BOOT_0 |
+| 1 | power | BPMP powers the GPU partition on and enables the GPU clocks at their maximum rate (GPC 1020 MHz on these boards); SLM-OS does not change the rate afterwards; reads NV_PMC_BOOT_0 |
 | 2 | pri | Starts the PRI (register) ring and enables its error interrupts |
 | 3 | engines | FIFO, runlist and PBDMA init; GR engine reset; checks that FECS's registers answer (a read that is not PRI poison; FECS has no firmware yet) |
 | 4 | fb | Frame-buffer MMU flush and debug pages (fault state is read from the FAULT_STATUS registers; no fault buffers) |
 | 5 | gr_hw | Loads the non-context register lists from the NETC netlist; waits for falcon scrub and GR idle |
-| 6 | acr | Builds the low-secure blob (PMU, FECS, GPCCS images and signatures, in system memory) and boots ACR on the GSP's RISC-V core, which verifies them and copies them into the WPR1 carveout. WPR1 is programmed by NVIDIA's MB2 boot stage before UEFI runs and survives ExitBootServices; SLM-OS reads its bounds from the FB MMU WPR1 registers and stops the step if they are unset |
+| 6 | acr | Builds the low-secure blob (PMU, FECS, GPCCS images and signatures, in system memory) and boots ACR on the GSP's RISC-V core, which verifies them and copies them into the WPR1 carveout. WPR1 is set up by NVIDIA's boot firmware (MB2) before SLM-OS runs; SLM-OS reads its bounds from the FB MMU WPR1 registers and stops the step if they are unset |
 | 7 | pmu | Gives the PMU its own GPU address space and boots the low-secure PMU RTOS |
 | 8 | falcons | The PMU bootstraps FECS and GPCCS from WPR; SLM-OS starts them and waits for their ready mailbox |
 | 9 | gr_init | Checks floorsweeping (1 GPC, 4 TPCs), writes the constant GR initialisation table, enables the copy engines as nvgpu does (SLM-OS does not use them) |
