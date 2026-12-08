@@ -1094,17 +1094,23 @@ test-slm-modelctl-host:
 
 test: test-slm-modelctl-host
 
+# The cheap host unit tests below build into $(BUILD_DIR)/host-tools, not a
+# fixed build/host-tools, so two `make test` runs with different BUILD_DIRs
+# don't overwrite each other's binaries (#1470; test-ga10b-bringup and
+# runtime-test do the same).
+HOST_TEST_DIR := $(abspath $(BUILD_DIR)/host-tools)
+
 # VBIOS parser unit tests — runs on the host, no GPU required.
 # Synthetic VBIOS image built in the test, no proprietary binaries.
 .PHONY: test-vbios
 test-vbios:
-	@mkdir -p build/host-tools
+	@mkdir -p $(HOST_TEST_DIR)
 	@echo "Building + running VBIOS parser tests..."
 	$(CC) -std=c11 -Wall -Wextra -O2 -g \
-	    -o build/host-tools/test_nvidia_vbios \
+	    -o $(HOST_TEST_DIR)/test_nvidia_vbios \
 	    host-tools/gsp-harness/test_nvidia_vbios.c \
 	    kernel/gpu/nvidia/nvidia_vbios.c
-	@./build/host-tools/test_nvidia_vbios
+	@$(HOST_TEST_DIR)/test_nvidia_vbios
 
 # GSP firmware extraction script failure-mode tests.
 # Runs on the host; no hardware required. If /lib/firmware/nvidia/ga107
@@ -1118,48 +1124,48 @@ test-gsp-extract:
 # exercise both bin_magic variants and every rejection path.
 .PHONY: test-nvfw
 test-nvfw:
-	@mkdir -p build/host-tools
+	@mkdir -p $(HOST_TEST_DIR)
 	@echo "Building + running nvfw parser tests..."
 	$(CC) -std=c11 -Wall -Wextra -O2 -g \
-	    -o build/host-tools/test_nvfw \
+	    -o $(HOST_TEST_DIR)/test_nvfw \
 	    host-tools/gsp-harness/test_nvfw.c \
 	    kernel/gpu/nvidia/nvfw.c
-	@./build/host-tools/test_nvfw
+	@$(HOST_TEST_DIR)/test_nvfw
 
 # GSP-RM bringup logic unit tests — pure functions only (sig-index
 # algorithm, DMEMMAPPER patcher). Hardware integration is exercised
 # via `gsp-harness --fwsec-frts` against a real GPU.
 .PHONY: test-bringup
 test-bringup:
-	@mkdir -p build/host-tools
+	@mkdir -p $(HOST_TEST_DIR)
 	@echo "Building + running bringup logic tests..."
 	$(CC) -std=c11 -Wall -Wextra -O2 -g \
 	    -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia \
 	    -DSLM_HOST_HARNESS=1 \
-	    -o build/host-tools/test_bringup \
+	    -o $(HOST_TEST_DIR)/test_bringup \
 	    host-tools/gsp-harness/test_bringup.c \
 	    kernel/gpu/nvidia/bringup.c \
 	    kernel/gpu/nvidia/falcon.c \
 	    kernel/gpu/nvidia/nvfw.c \
 	    kernel/gpu/nvidia/nvidia_vbios.c \
 	    kernel/gpu/nvidia/gsp.c
-	@./build/host-tools/test_bringup
+	@$(HOST_TEST_DIR)/test_bringup
 
 # Falcon v4 driver unit tests — uses a mock BAR0 vtable, no GPU
 # required. Exercises probe, reset/scrub, halt polling, DMA protocol,
 # alignment checks, 40-bit IOVA splitting.
 .PHONY: test-falcon
 test-falcon:
-	@mkdir -p build/host-tools
+	@mkdir -p $(HOST_TEST_DIR)
 	@echo "Building + running Falcon driver tests..."
 	$(CC) -std=c11 -Wall -Wextra -O2 -g \
 	    -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia \
 	    -DSLM_HOST_HARNESS=1 \
-	    -o build/host-tools/test_falcon \
+	    -o $(HOST_TEST_DIR)/test_falcon \
 	    host-tools/gsp-harness/test_falcon.c \
 	    kernel/gpu/nvidia/falcon.c \
 	    kernel/gpu/nvidia/gsp.c
-	@./build/host-tools/test_falcon
+	@$(HOST_TEST_DIR)/test_falcon
 
 # GA10B (Jetson integrated Ampere) nvgpu-native bringup tests — mock
 # vtable + synthetic firmware blobs emitted via inline asm so the
@@ -1189,14 +1195,24 @@ test-ga10b-bringup:
 	    kernel/gpu/nvidia/gsp.c
 	@$(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 
-# `make test` runs the GA10B host tests (pushbuffer drains #1345/#1371,
-# QMD layout, ACR plumbing), so a failing one fails `make test` and CI's
-# qemu-test job; CI also runs them as their own ga10b-host-test job. The
-# binary goes under $(BUILD_DIR), so two `make test` runs with different
-# BUILD_DIRs don't overwrite each other's (as runtime-test, #1365 L5).
-# They are host binaries, independent of PLATFORM, and run on every
-# platform's `make test` (about 7 s, mostly the compile).
-test: test-ga10b-bringup
+# `make test` runs the cheap host unit tests (#1470): the GA10B host tests
+# (pushbuffer drains #1345/#1371, QMD layout, ACR plumbing), the VBIOS,
+# firmware-wrapper, GSP-RM bring-up, Falcon, Jetson GSP platform shim and
+# RPC ring tests, the GSP firmware extraction script's failure modes and
+# the brace checker's own tests. A failing one fails `make test` and CI's
+# qemu-test job; CI also runs them as their own host-test job
+# (`make -k host-unit-tests`). The C binaries go under $(BUILD_DIR), so two
+# `make test` runs with different BUILD_DIRs don't overwrite each other's
+# (as runtime-test, #1365 L5); the two script tests work in mktemp dirs.
+# They are host tests, independent of PLATFORM, and run on every
+# platform's `make test`. test-oplib-shaders is left out until #1479 is
+# fixed; test-jetson-uefi-layout needs a Jetson build make test doesn't
+# produce.
+HOST_UNIT_TESTS := test-ga10b-bringup test-vbios test-nvfw test-bringup \
+    test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces
+.PHONY: host-unit-tests
+host-unit-tests: $(HOST_UNIT_TESTS)
+test: $(HOST_UNIT_TESTS)
 
 # Each kernel's configure rule must wait for the Rust build (#1144).
 .PHONY: test-build-order
@@ -1257,31 +1273,31 @@ test-ga10b-acr:
 # (no host equivalent).
 .PHONY: test-gsp-platform
 test-gsp-platform:
-	@mkdir -p build/host-tools
+	@mkdir -p $(HOST_TEST_DIR)
 	@echo "Building + running Jetson GSP platform shim tests..."
 	$(CC) -std=c11 -Wall -Wextra -O2 -g \
 	    -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia -Ikernel/include \
 	    -DSLM_HOST_HARNESS=1 -DPLATFORM_JETSON_ORIN_NANO=1 \
-	    -o build/host-tools/test_nvidia_gsp_platform \
+	    -o $(HOST_TEST_DIR)/test_nvidia_gsp_platform \
 	    host-tools/gsp-harness/test_nvidia_gsp_platform.c \
 	    kernel/arch/arm64/nvidia_gsp_platform.c
-	@./build/host-tools/test_nvidia_gsp_platform
+	@$(HOST_TEST_DIR)/test_nvidia_gsp_platform
 
 # GSP-RM RPC ring helper tests — pure ring-pointer arithmetic plus
 # a mock-vtable channel init. Hardware integration runs once GSP-RM
 # is alive (post-E3.4.e).
 .PHONY: test-rpc
 test-rpc:
-	@mkdir -p build/host-tools
+	@mkdir -p $(HOST_TEST_DIR)
 	@echo "Building + running RPC ring tests..."
 	$(CC) -std=c11 -Wall -Wextra -O2 -g \
 	    -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia \
 	    -DSLM_HOST_HARNESS=1 \
-	    -o build/host-tools/test_rpc \
+	    -o $(HOST_TEST_DIR)/test_rpc \
 	    host-tools/gsp-harness/test_rpc.c \
 	    kernel/gpu/nvidia/rpc.c \
 	    kernel/gpu/nvidia/gsp.c
-	@./build/host-tools/test_rpc
+	@$(HOST_TEST_DIR)/test_rpc
 
 # ============================================================================
 # Runtime (Rust) targets

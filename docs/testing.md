@@ -176,16 +176,36 @@ are identical whatever the platform; `RUNTIME_TEST=OFF` skips them and
 `runtime-test` is a prerequisite of `test`, so a runtime-test failure stops
 `make test` before the QEMU suite runs.
 
-Every `make test`, on every platform, also runs `make test-ga10b-bringup`,
-the GA10B host tests (`host-tools/gsp-harness/test_ga10b_bringup.c`:
-pushbuffer and QMD layout, ACR plumbing, the v7 dispatcher's trailing drain
-from #1345 and the GPU program's `test_prog_drain_*` tests from #1371). They
-compile the GA10B driver sources with the host compiler into
+Every `make test`, on every platform, also runs the cheap host unit tests
+(`make host-unit-tests`, #1470). They need only the host compiler (and
+clang-tidy for the brace checker's tests), use synthetic inputs, and are
+independent of `PLATFORM`:
+
+| Target | Covers |
+|--------|--------|
+| `test-ga10b-bringup` | GA10B pushbuffer and QMD layout, ACR plumbing, the v7 dispatcher's trailing drain (#1345), the GPU program's `test_prog_drain_*` tests (#1371) |
+| `test-vbios` | VBIOS parser (BIT, PCIR, FWSEC discovery) on a synthetic image |
+| `test-nvfw` | NVIDIA firmware wrapper parser, both `bin_magic` variants and every rejection path |
+| `test-bringup` | GSP-RM bring-up pure functions (sig-index, DMEMMAPPER patcher, booter layout) |
+| `test-falcon` | Falcon driver on a mock BAR0, including the per-page IMEMT re-arm (kernel/CLAUDE.md) |
+| `test-gsp-platform` | Jetson GSP platform shim (firmware dispatch, `dma_alloc` alignment) |
+| `test-rpc` | GSP-RM RPC ring arithmetic and channel init |
+| `test-gsp-extract` | `extract-gsp-firmware.sh` failure modes (the happy path only with `/lib/firmware/nvidia/ga107`) |
+| `test-check-braces` | the brace checker itself (`scripts/check-c-braces.py`); prints SKIP without clang-tidy |
+
+The C tests compile the driver sources with the host compiler into
 `$(BUILD_DIR)/host-tools`, so two `make test` runs in different `BUILD_DIR`s
-don't overwrite each other's binary, and add about 6 s (mostly the
-compile). A failing one fails `make test` before the QEMU suite runs. CI
-also runs them as their own gating job, `ga10b-host-test`.
+don't overwrite each other's binaries; the two script tests work in `mktemp`
+directories. A failing one fails `make test` before the QEMU suite runs.
+The group added to `make test` by #1470 (all but `test-ga10b-bringup`)
+takes about 11 s, 8 to 10 s of it `test-check-braces`; `test-ga10b-bringup`
+takes about 7 s. CI also runs them all as their own gating job, `host-test`
+(`make -k host-unit-tests`, so every failing one shows; clang-tidy is
+required there, so `test-check-braces` cannot pass as SKIP).
 `make check-runtime-test-wiring` checks this wiring as well.
+`test-oplib-shaders` is not wired in yet (it fails with nvcc 12.0, #1479),
+nor is `test-jetson-uefi-layout`, which builds a Jetson kernel that
+`make test` doesn't produce.
 
 ### `make shell` Target
 
