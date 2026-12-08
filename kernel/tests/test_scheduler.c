@@ -1648,7 +1648,9 @@ static void test_migrate_stolen_task_no_double_queue(void)
     t->next = (struct task *)0xDEADBEEFCAFEBABEULL;
 
     int ret = sched_migrate_task(t, 3);
-    TEST_ASSERT_MESSAGE(ret == 0, "migrate should succeed");
+    /* #1241 round 2: a READY task on no queue (in another mover's hands)
+     * is not moved, and the call says so (1) instead of claiming success. */
+    TEST_ASSERT_MESSAGE(ret == 1, "migrate of a task in transit returns 1 (not moved)");
 
     /* #1241: assigned_cpu is not rewritten for a task this call did not
      * move (it stays what the last enqueue set, CPU 1 here). */

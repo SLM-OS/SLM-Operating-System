@@ -524,11 +524,11 @@ size_t msg_queue_count(struct msg_queue *queue)
     return count;
 }
 
-bool msg_queue_kill_detach(struct task *t)
+int msg_queue_kill_detach(struct task *t)
 {
     struct msg_queue *queue = t->wait_obj;
     if (!spin_trylock(&queue->lock)) {
-        return false;
+        return TASK_DETACH_BUSY;
     }
     struct task **link = (t->wait_kind == TASK_WAIT_MSGQ_SEND)
                              ? &queue->send_waiters : &queue->recv_waiters;
@@ -549,11 +549,9 @@ bool msg_queue_kill_detach(struct task *t)
         t->state = TASK_TERMINATED;
     }
     spin_unlock(&queue->lock);
-    if (!found) {
-        WARN("msg_queue_kill_detach: task '%s' not on its queue's wait list",
-             t->name);
-    }
-    return found;
+    /* Not listed although wait_kind says so: the caller reports it once,
+     * outside its locks. */
+    return found ? TASK_DETACH_DONE : TASK_DETACH_INCONSISTENT;
 }
 
 struct msg_queue *msg_queue_lookup(uint32_t id)

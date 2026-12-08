@@ -91,11 +91,13 @@ bool pi_mutex_held_by_self(pi_mutex_t *mutex);
  * task_kill's detach from a pi_mutex wait queue (#1147). Called with
  * t->wait_lock held and t BLOCKED with wait_kind TASK_WAIT_PI_MUTEX (so the
  * mutex in t->wait_obj is live: it has a waiter). Takes the guard with a
- * trylock (the normal order is guard -> wait_lock); returns false if it is
- * busy (the caller retries), else unlinks t, marks it TERMINATED and returns
- * true.
+ * trylock (the normal order is guard -> wait_lock).
+ * Returns TASK_DETACH_BUSY if that lock is busy (the caller retries),
+ * TASK_DETACH_INCONSISTENT if t is not linked there (reported by the
+ * caller, outside its locks), else unlinks t, marks it TERMINATED and
+ * returns TASK_DETACH_DONE (task.h).
  */
-bool pi_mutex_kill_detach(struct task *t);
+int pi_mutex_kill_detach(struct task *t);
 
 /*
  * Check if a priority inversion was detected.

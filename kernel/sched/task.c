@@ -53,7 +53,7 @@ void task_table_init(void)
     /* Once per slot, never again (#1147): a reused slot keeps a consistent
      * lock word even if a late task_kill still holds it. One class. */
     for (uint32_t i = 0; i < MAX_TASKS; i++) {
-        spin_init_named(&task_table[i].wait_lock, "task_wait_lock");
+        spin_init_named(&task_table[i].wait_lock.lock, "task_wait_lock");
     }
 }
 
@@ -1012,7 +1012,7 @@ int task_destroy_gen(struct task *task, uint32_t generation)
 
 bool task_block_begin(struct task *self, uint8_t kind, void *obj)
 {
-    spin_lock(&self->wait_lock);
+    spin_lock(&self->wait_lock.lock);
     /* A kill that marked this task TERMINATED while it ran is final: the
      * task must not link itself into a wait, where a later wake would make
      * the reclaimed slot READY again (#1147), and must not overwrite the
@@ -1020,23 +1020,23 @@ bool task_block_begin(struct task *self, uint8_t kind, void *obj)
      * the kill silently fail. task_kill writes TERMINATED under this lock,
      * so the read below is ordered against it. */
     if (self->state == TASK_TERMINATED) {
-        spin_unlock(&self->wait_lock);
+        spin_unlock(&self->wait_lock.lock);
         return false;
     }
     self->wait_kind = kind;
     self->wait_obj = obj;
     self->state = TASK_BLOCKED;
-    spin_unlock(&self->wait_lock);
+    spin_unlock(&self->wait_lock.lock);
     return true;
 }
 
 void task_wake_locked(struct task *t)
 {
-    spin_lock(&t->wait_lock);
+    spin_lock(&t->wait_lock.lock);
     t->wait_kind = TASK_WAIT_NONE;
     t->wait_obj = NULL;
     t->state = TASK_READY;
-    spin_unlock(&t->wait_lock);
+    spin_unlock(&t->wait_lock.lock);
 }
 
 void task_die_killed(void)
@@ -1046,11 +1046,7 @@ void task_die_killed(void)
     panic("task_die_killed: a killed task was scheduled again");
 }
 
-/*
- * Detach a BLOCKED task from its wait. t->wait_lock held. Returns true when
- * t is unlinked and TERMINATED, false if the wait's lock was busy.
- */
-static bool task_kill_detach_wait(struct task *t)
+int task_detach_wait_locked(struct task *t)
 {
     switch (t->wait_kind) {
     case TASK_WAIT_PI_MUTEX:
@@ -1063,9 +1059,7 @@ static bool task_kill_detach_wait(struct task *t)
     default:
         /* BLOCKED is entered only through task_block_begin, which sets a
          * kind; a BLOCKED task without one is a bug elsewhere. */
-        WARN("task_kill: task '%s' BLOCKED with no wait (kind %u)",
-             t->name, (unsigned)t->wait_kind);
-        return false;
+        return TASK_DETACH_INCONSISTENT;
     }
 }
 
@@ -1082,31 +1076,41 @@ int task_kill(struct task *t, uint32_t generation)
     uint64_t t0 = timer_get_count();
     uint64_t limit = timer_get_frequency();
     for (uint32_t attempt = 0;; attempt++) {
-        irq_flags_t flags = spin_lock_irqsave(&t->wait_lock);
+        irq_flags_t flags = spin_lock_irqsave(&t->wait_lock.lock);
         if (t->generation != generation || t->id == 0) {
-            spin_unlock_irqrestore(&t->wait_lock, flags);
+            spin_unlock_irqrestore(&t->wait_lock.lock, flags);
             return TASK_KILL_GONE;
         }
         task_state_t st = t->state;
         if (st == TASK_TERMINATED || st == TASK_DESTROYED) {
-            spin_unlock_irqrestore(&t->wait_lock, flags);
+            spin_unlock_irqrestore(&t->wait_lock.lock, flags);
             return TASK_KILL_ALREADY;
         }
         /* pi_mutexes_held changes only under this lock (pi_mutex.c), so the
          * refusal is exact for the whole decision. */
         if (t->pi_mutexes_held != 0) {
-            spin_unlock_irqrestore(&t->wait_lock, flags);
+            spin_unlock_irqrestore(&t->wait_lock.lock, flags);
             return TASK_KILL_HOLDS_LOCK;
         }
         bool done;
+        int detach = TASK_DETACH_DONE;
+        uint8_t kind = t->wait_kind;
         if (st == TASK_BLOCKED) {
-            done = task_kill_detach_wait(t);
+            detach = task_detach_wait_locked(t);
+            done = detach == TASK_DETACH_DONE;
         } else {
             done = scheduler_kill_task(t) == 0;
         }
-        spin_unlock_irqrestore(&t->wait_lock, flags);
+        spin_unlock_irqrestore(&t->wait_lock.lock, flags);
         if (done) {
             break;
+        }
+        if (detach == TASK_DETACH_INCONSISTENT) {
+            /* Printed once, with no lock held. Not retried: the state does
+             * not fix itself. */
+            WARN("task_kill: task '%s' (id=%u) BLOCKED but not linked in its "
+                 "wait (kind %u)", t->name, t->id, (unsigned)kind);
+            return TASK_KILL_INCONSISTENT;
         }
         if (timer_get_count() - t0 > limit) {
             WARN("task_kill: task '%s' (id=%u) did not settle in 1 s (state=%d)",
@@ -1134,8 +1138,10 @@ void task_set_affinity(struct task *task, uint32_t cpu)
 
     task->cpu_affinity = cpu;
 
-    /* If pinning to a specific CPU, update assigned_cpu */
-    if (cpu != CPU_AFFINITY_ANY && cpu < cpu_count) {
+    /* If pinning a task that is not queued yet, place it there too. Never
+     * for the caller itself: a running task's assigned_cpu names its CPU
+     * (see task.h; written by the enqueue that put it on that CPU). */
+    if (cpu != CPU_AFFINITY_ANY && cpu < cpu_count && task != task_current()) {
         task->assigned_cpu = cpu;
     }
 }

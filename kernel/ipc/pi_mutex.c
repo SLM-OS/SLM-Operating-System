@@ -54,9 +54,9 @@ void pi_mutex_init(pi_mutex_t *mutex)
  */
 static bool note_mutex_acquired(struct task *task, bool wake)
 {
-    spin_lock(&task->wait_lock);
+    spin_lock(&task->wait_lock.lock);
     if (task->state == TASK_TERMINATED) {
-        spin_unlock(&task->wait_lock);
+        spin_unlock(&task->wait_lock.lock);
         return false;
     }
     task->pi_mutexes_held++;
@@ -65,7 +65,7 @@ static bool note_mutex_acquired(struct task *task, bool wake)
         task->wait_obj = NULL;
         task->state = TASK_READY;
     }
-    spin_unlock(&task->wait_lock);
+    spin_unlock(&task->wait_lock.lock);
     return true;
 }
 
@@ -249,11 +249,11 @@ void pi_mutex_unlock(pi_mutex_t *mutex)
 
     if (owner) {
         /* Under wait_lock, like every change of the count (#1147). */
-        spin_lock(&owner->wait_lock);
+        spin_lock(&owner->wait_lock.lock);
         if (owner->pi_mutexes_held > 0) {
             owner->pi_mutexes_held--;
         }
-        spin_unlock(&owner->wait_lock);
+        spin_unlock(&owner->wait_lock.lock);
         /* Drop the inherited priority with the last mutex held: what an
          * earlier-released mutex contributed can't be told apart from what
          * one still held does, and over-boosting is the safe side. */
@@ -329,11 +329,11 @@ void pi_mutex_unlock(pi_mutex_t *mutex)
     }
 }
 
-bool pi_mutex_kill_detach(struct task *t)
+int pi_mutex_kill_detach(struct task *t)
 {
     pi_mutex_t *mutex = t->wait_obj;
     if (!spin_trylock(&mutex->guard)) {
-        return false;
+        return TASK_DETACH_BUSY;
     }
 
     struct task *prev = NULL;
@@ -343,11 +343,10 @@ bool pi_mutex_kill_detach(struct task *t)
         cur = cur->next;
     }
     if (!cur) {
-        /* wait_kind says linked, the queue says not: a bug elsewhere. */
+        /* wait_kind says linked, the queue says not: a bug elsewhere.
+         * The caller reports it once, outside its locks. */
         spin_unlock(&mutex->guard);
-        WARN("pi_mutex_kill_detach: task '%s' not in its mutex's wait queue",
-             t->name);
-        return false;
+        return TASK_DETACH_INCONSISTENT;
     }
     if (prev) {
         prev->next = t->next;
@@ -365,7 +364,7 @@ bool pi_mutex_kill_detach(struct task *t)
     t->state = TASK_TERMINATED;
 
     spin_unlock(&mutex->guard);
-    return true;
+    return TASK_DETACH_DONE;
 }
 
 /*

@@ -340,32 +340,6 @@ struct task {
      * padding word, so the layout is unchanged. */
     uint32_t on_cpu;
 
-    /* Blocking waits and kill (#1147, #1241). wait_lock serializes this
-     * task's entry into and exit from a wait, its kill and its migration:
-     *
-     *  - a task blocks (RUNNING -> BLOCKED) only through task_block_begin(),
-     *    holding the wait's own lock W and then wait_lock, and records in
-     *    wait_kind / wait_obj which wait it is linked into;
-     *  - its waker leaves it (BLOCKED -> READY) only through
-     *    task_wake_locked(), holding W and then wait_lock;
-     *  - task_kill() holds wait_lock for its whole decision, so the state it
-     *    reads cannot become or stop being BLOCKED under it, and a linked
-     *    task's wait (and so the wait object) cannot go away under it; it
-     *    takes W only with a trylock (W -> wait_lock is the normal order);
-     *  - sched_migrate_task() holds it around its rq_locks (wait_lock ->
-     *    rq_lock, the order task_kill() uses too), so a BLOCKED task cannot
-     *    be woken onto another CPU while its assigned_cpu hint is written.
-     *
-     * Lock order: W -> wait_lock -> rq_lock; never rq_lock -> wait_lock.
-     * wait_kind is a TASK_WAIT_* value, nonzero exactly while the task is
-     * linked into that wait. The lock is initialised once per slot by
-     * task_table_init() and never re-initialised, so a reused slot keeps a
-     * consistent lock word. */
-    spinlock_t wait_lock;
-    void *wait_obj;
-    uint8_t wait_kind;
-    uint8_t _wait_pad[7];
-
 #ifdef CONFIG_AI_SCHEDULER
     /* AI scheduler tracking (M5) */
     uint64_t arrival_time_ns;           /* When task was added to scheduler */
@@ -393,6 +367,38 @@ struct task {
     uint8_t ai_priority;
     uint8_t _ai_prio_pad[7];            /* alignment */
 #endif
+
+    /* Blocking waits and kill (#1147, #1241). wait_lock serializes this
+     * task's entry into and exit from a wait, its kill and its migration:
+     *
+     *  - a task blocks (RUNNING -> BLOCKED) only through task_block_begin(),
+     *    holding the wait's own lock W and then wait_lock, and records in
+     *    wait_kind / wait_obj which wait it is linked into;
+     *  - its waker leaves it (BLOCKED -> READY) only through
+     *    task_wake_locked(), holding W and then wait_lock;
+     *  - task_kill() holds wait_lock for its whole decision, so the state it
+     *    reads cannot become or stop being BLOCKED under it, and a linked
+     *    task's wait (and so the wait object) cannot go away under it; it
+     *    takes W only with a trylock (W -> wait_lock is the normal order);
+     *  - sched_migrate_task() holds it around its rq_locks (wait_lock ->
+     *    rq_lock, the order task_kill() uses too), so a BLOCKED task cannot
+     *    be woken onto another CPU while its assigned_cpu hint is written.
+     *
+     * Lock order: W -> wait_lock -> rq_lock; never rq_lock -> wait_lock.
+     * wait_kind is a TASK_WAIT_* value, nonzero exactly while the task is
+     * linked into that wait. The lock is initialised once per slot by
+     * task_table_init() and never re-initialised, so a reused slot keeps a
+     * consistent lock word.
+     *
+     * Placement (spinlock.h, #1263): the lock has a cache line of its own
+     * (spinlock_padded_t), at the end of the struct, away from on_cpu and
+     * generation, which other CPUs write at every switch and reclaim.
+     * wait_obj / wait_kind follow it; they are written only under it.
+     * Reach the lock as &t->wait_lock.lock. */
+    spinlock_padded_t wait_lock;
+    void *wait_obj;
+    uint8_t wait_kind;
+    uint8_t _wait_pad[7];
 };
 
 /* switch_to (kernel/arch/{arm64,x86_64}/context.S) finds the saved
@@ -720,10 +726,13 @@ void task_sleep_wake(struct task *t);
  * task_kill's detach from the sleep queue (#1147). Called with
  * t->wait_lock held and t BLOCKED with wait_kind TASK_WAIT_SLEEP. Takes
  * sleep_queue_lock with a trylock (the normal order is sleep_queue_lock ->
- * wait_lock); returns false if it is busy (the caller retries), else
- * unlinks t, marks it TERMINATED and returns true.
+ * wait_lock).
+ * Returns TASK_DETACH_BUSY if that lock is busy (the caller retries),
+ * TASK_DETACH_INCONSISTENT if t is not linked there (reported by the
+ * caller, outside its locks), else unlinks t, marks it TERMINATED and
+ * returns TASK_DETACH_DONE (task.h).
  */
-bool task_sleep_kill_detach(struct task *t);
+int task_sleep_kill_detach(struct task *t);
 
 /*
  * Initialize sleep-queue state. Called once from scheduler_init.
@@ -736,11 +745,19 @@ void task_sleep_init(void);
  * @task:     Task to modify
  * @cpu:      CPU ID to pin to, or CPU_AFFINITY_ANY for any CPU
  *
- * Only for a task that is not on a run queue yet (between task_create and
- * scheduler_add_task, as every caller does): it writes assigned_cpu without
- * any rq_lock, and assigned_cpu of a queued task must name its queue
- * (#1241). For a live task use sched_set_task_affinity(), which moves it
- * under the run-queue locks.
+ * Two uses only:
+ *  - a task not on a run queue yet (between task_create and
+ *    scheduler_add_task): cpu_affinity and, for a CPU pin, assigned_cpu are
+ *    written without any rq_lock, which is safe because nothing else can
+ *    reach the task yet;
+ *  - the calling task itself (coherency.c pins and unpins the shell task
+ *    this way): only cpu_affinity is written. A running task's assigned_cpu
+ *    names the CPU it runs on (scheduler_kill_task locks that CPU's rq_lock
+ *    to mark it TERMINATED, #1147), so it is left alone; schedule()
+ *    requeues the task on the CPU it ran on, which a pin to that CPU keeps.
+ * assigned_cpu of a queued task must name its queue (#1241). For any other
+ * live task use sched_set_task_affinity(), which moves it under the
+ * run-queue locks.
  */
 void task_set_affinity(struct task *task, uint32_t cpu);
 
@@ -827,6 +844,20 @@ int task_destroy_gen(struct task *task, uint32_t generation);
 #define TASK_WAIT_MSGQ_SEND  3u   /* wait_obj: struct msg_queue * (send_waiters) */
 #define TASK_WAIT_MSGQ_RECV  4u   /* wait_obj: struct msg_queue * (recv_waiters) */
 
+/* Results of the per-wait detach functions (#1147). */
+#define TASK_DETACH_DONE           0   /* unlinked and TERMINATED */
+#define TASK_DETACH_BUSY           1   /* the wait's lock was busy: retry */
+#define TASK_DETACH_INCONSISTENT  -1   /* not linked where wait_kind says */
+
+/*
+ * Take a BLOCKED task out of its wait and mark it TERMINATED (#1147).
+ * Called with t->wait_lock held and t->state == TASK_BLOCKED; dispatches on
+ * wait_kind to the wait's detach function. Returns a TASK_DETACH_* value;
+ * never prints (IRQs are masked): the caller reports INCONSISTENT once,
+ * after releasing wait_lock. Used by task_kill and scheduler_terminate_task.
+ */
+int task_detach_wait_locked(struct task *t);
+
 /*
  * Enter a wait (#1147). Called by the current task with its wait's lock
  * held (IRQs masked), just before it links itself into that wait. Takes
@@ -860,6 +891,7 @@ void task_die_killed(void) __attribute__((noreturn));
 #define TASK_KILL_HOLDS_LOCK   -4   /* holds a pi_mutex: refused */
 #define TASK_KILL_BUSY         -5   /* never settled in a killable state */
 #define TASK_KILL_LEAKED       -6   /* terminated, but the slot was not reclaimed */
+#define TASK_KILL_INCONSISTENT -7   /* BLOCKED but not linked where wait_kind says */
 
 /*
  * Kill `t` (the `kill` shell command, #1147) and reclaim its slot.
@@ -877,6 +909,12 @@ void task_die_killed(void) __attribute__((noreturn));
  *    would stay owned by a destroyed slot and every later locker would block
  *    forever. Exact: pi_mutex_lock/trylock take the task's wait_lock to
  *    count an acquisition, and task_kill holds it while it decides.
+ *
+ * A READY task on no run queue is taken to be in transit between two
+ * queues and retried for up to 1 s, then TASK_KILL_BUSY. That includes a
+ * task created but never added to a run queue: it belongs to its creator,
+ * which still holds the pointer and will queue or destroy it, so kill
+ * leaves it alone rather than reclaim a slot the creator is about to queue.
  *
  * Returns a TASK_KILL_* value. Must not be called with any spinlock held.
  */

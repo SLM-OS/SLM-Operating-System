@@ -324,6 +324,13 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_camera);
     /* FatFs / FAT32 integration (uses ramdisk + PMM). */
     RUN_SUITE(test_suite_fat32);
+#if defined(PLATFORM_X86_64)
+    /* #1241 / #1147 (gauntlet S3): migration and kill run the same
+     * scheduler, task and IPC code on x86-64, so the suite runs here too
+     * (ARM64 runs it after test_suite_scheduler, below). Its tests need
+     * four CPUs and ignore themselves with fewer. */
+    RUN_SUITE(test_suite_sched_lifecycle);
+#endif
 #if !defined(PLATFORM_X86_64)
     /* SDHCI driver against QEMU sdhci-pci (skips cleanly if absent). */
     RUN_SUITE(test_suite_sdhci);

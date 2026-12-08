@@ -192,7 +192,11 @@ void scheduler_get_stats(struct sched_stats *stats);
  * @task:       Task to migrate (must not be running)
  * @target_cpu: Destination CPU ID
  *
- * Returns: 0 on success, -1 on error
+ * Returns: 0 on success (moved, already there, or the placement hint of a
+ * BLOCKED/TERMINATED task written); 1 if the task is READY but on no run
+ * queue, i.e. between another mover's dequeue and enqueue, and was not
+ * moved (assigned_cpu is left to that mover's enqueue; retry to move it);
+ * -1 on error (running, affinity, bad CPU).
  */
 int sched_migrate_task(struct task *task, uint32_t target_cpu);
 

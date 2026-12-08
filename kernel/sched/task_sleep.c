@@ -243,10 +243,10 @@ void task_sleep_wake(struct task *t)
     }
 }
 
-bool task_sleep_kill_detach(struct task *t)
+int task_sleep_kill_detach(struct task *t)
 {
     if (!spin_trylock(&sleep_queue_lock)) {
-        return false;
+        return TASK_DETACH_BUSY;
     }
     bool found = false;
     struct task **link = &sleep_queue_head;
@@ -268,8 +268,7 @@ bool task_sleep_kill_detach(struct task *t)
         t->state = TASK_TERMINATED;
     }
     spin_unlock(&sleep_queue_lock);
-    if (!found) {
-        WARN("task_sleep_kill_detach: task '%s' not on the sleep queue", t->name);
-    }
-    return found;
+    /* Not on the queue although wait_kind says so: the caller reports it
+     * once, outside its locks. */
+    return found ? TASK_DETACH_DONE : TASK_DETACH_INCONSISTENT;
 }

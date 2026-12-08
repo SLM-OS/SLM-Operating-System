@@ -243,11 +243,13 @@ struct msg_queue *msg_queue_lookup(uint32_t id);
  * t->wait_lock held and t BLOCKED with wait_kind TASK_WAIT_MSGQ_SEND or
  * TASK_WAIT_MSGQ_RECV (so the queue in t->wait_obj is live:
  * msg_queue_destroy refuses a queue with waiters). Takes queue->lock with a
- * trylock (the normal order is queue->lock -> wait_lock); returns false if
- * it is busy (the caller retries), else unlinks t, marks it TERMINATED and
- * returns true.
+ * trylock (the normal order is queue->lock -> wait_lock).
+ * Returns TASK_DETACH_BUSY if that lock is busy (the caller retries),
+ * TASK_DETACH_INCONSISTENT if t is not linked there (reported by the
+ * caller, outside its locks), else unlinks t, marks it TERMINATED and
+ * returns TASK_DETACH_DONE (task.h).
  */
-bool msg_queue_kill_detach(struct task *t);
+int msg_queue_kill_detach(struct task *t);
 
 /*
  * Get message queue statistics.

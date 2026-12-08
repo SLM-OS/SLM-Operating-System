@@ -7,10 +7,14 @@
  *        terminate locks rq_lock[assigned_cpu], so a wrong value leaves the
  *        task queued, and a TERMINATED task at a queue head panics
  *        pick_next_task.
- * #1147: `kill` (cmd_kill) of a task blocked in a wait (pi_mutex wait queue,
- *        sleep queue, IPC message-queue wait list) must not leave the
+ * #1147: killing a task blocked in a wait (pi_mutex wait queue, sleep queue,
+ *        IPC message-queue send or receive wait list) must not leave the
  *        destroyed slot linked in that wait, where the next wake (unlock,
- *        deadline, send) makes the dead slot READY and queues it.
+ *        deadline, send, receive) makes the dead slot READY and queues it.
+ *        Three killers are covered: the shell's `kill` (cmd_kill), Lua's
+ *        slm.task_kill, and the force-terminate of an unfinished task
+ *        (scheduler_terminate_task + task_destroy, as bench_kernel.c's
+ *        reap_unfinished and workloads.c do).
  *
  * Every test runs with cpu_count >= 4 (QEMU default) and occupies CPUs 1-3
  * with HIGH-priority tasks that never call schedule() while the state under
@@ -36,6 +40,7 @@
 #include "uart.h"
 #include "shell_internal.h"
 #include "race_points_s3.h"
+#include "lua_slm.h"
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -255,8 +260,8 @@ static void s3_mover_stop_all(struct task **m, uint32_t n)
  * before the rate is counted.
  * CPU 0 runs the whole iteration with IRQs masked so it never schedules
  * (and so never steals T); CPUs 2 to cpu_count - 1 are held (s3_hold_from);
- * CPU 1 runs mover A. If T still runs (it should not), the iteration counts
- * as `ran`, not as a check; at least half the iterations must be checked.
+ * CPU 1 runs mover A. With every CPU busy T must never run: a run is counted
+ * as `ran` and fails the test, as in the stress test.
  * ============================================================================ */
 #if defined(CONFIG_RACE_INJECT)
 #define S3_1241_ITERS     100u
@@ -382,11 +387,141 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
     TEST_ASSERT_TRUE_MESSAGE((setup_fail) == 0, "setup");
     TEST_ASSERT_TRUE_MESSAGE(entered >= S3_1241_ITERS / 2,
                              "window entered in at least half the iterations");
-    TEST_ASSERT_TRUE_MESSAGE(S3_1241_ITERS - ran >= S3_1241_ITERS / 2,
-                             "T queued at the check in at least half the iterations");
+    TEST_ASSERT_TRUE_MESSAGE(ran == 0, "T ran (a CPU was left free to steal it)");
     TEST_ASSERT_TRUE_MESSAGE((mismatch) == 0, "assigned_cpu names a queue that does not hold T");
     TEST_ASSERT_TRUE_MESSAGE((left_queued) == 0, "remove left T queued");
     TEST_ASSERT_TRUE_MESSAGE((lost) == 0, "T on no queue");
+}
+
+/* ============================================================================
+ * #1241 forced, unlocked mover: as above, but during mover A's delay CPU 0
+ * moves T the way sched_try_steal and sched_rebalance do, without T's
+ * wait_lock: off CPU 1's queue (sched_test_dequeue, under rq_lock[1]) and
+ * onto CPU 3's (scheduler_add_task_to_cpu, which writes assigned_cpu 3 under
+ * rq_lock[3]). Mover A then locks CPUs 1 and 2 with its snapshot old_cpu 1
+ * while T is on CPU 3's queue.
+ *
+ * Benchmark code: A finds T READY and not on CPU 1's queue and writes
+ * assigned_cpu = 2 with T on CPU 3's queue (`mismatch`). With the fix, A's
+ * re-check under the locks sees assigned_cpu 3, retries from CPU 3 and
+ * moves T to CPU 2: T ends on CPU 2's queue with assigned_cpu 2 and A's rc
+ * is 0. Without that re-check the remove result alone would still keep
+ * assigned_cpu right, but A would return 1 (not moved) and leave T on CPU
+ * 3: `not_moved` counts that, so the test fails if the re-check is removed.
+ * Only iterations where CPU 0's move landed inside A's delay count
+ * (`entered`); CPU 0 takes no wait_lock, so that is nearly all of them.
+ * ============================================================================ */
+static void test_migrate_follows_unlocked_mover(void)
+{
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 2);
+    struct task *mover[1] = { s3_mover_start(1) };
+    TEST_ASSERT_TRUE_MESSAGE(n_hold == cpu_count - 2u, "holders started");
+    TEST_ASSERT_NOT_NULL(mover[0]);
+    S3_ST(&s3_mv_count, 0u);
+    s3_mv_target[1] = 2;
+
+    uint32_t entered = 0, mismatch = 0, not_moved = 0, left_queued = 0;
+    uint32_t lost = 0, ran = 0, setup_fail = 0, moved_by_cpu0 = 0;
+    uint32_t ran0 = S3_LD(&s3_target_ran);
+    S3_ST(&s3_target_cpus, 0u);
+
+    for (uint32_t it = 1; it <= S3_1241_ITERS; it++) {
+        struct task *t = task_create_with_priority("s3_T", s3_target_entry,
+                                                   NULL, TASK_PRIORITY_LOW);
+        if (!t) {
+            setup_fail++;
+            break;
+        }
+        s3_mv_task = t;
+        s3_mv_rc[1] = -100;
+        uint32_t ran_before = S3_LD(&s3_target_ran);
+
+        irq_flags_t flags = irq_save();
+        scheduler_add_task_to_cpu(t, 1);
+        race_inject_arm(RI_S3_MIGRATE_SNAPSHOT, S3_1241_DELAY_US, 1, 1);
+        S3_ST(&s3_mv_round[1], it);
+
+        bool armed; S3_SPIN_UNTIL(armed, race_inject_delays(RI_S3_MIGRATE_SNAPSHOT) >= 1,
+                                   1000000u);
+        bool in = armed && S3_LD(&s3_mv_done[1]) != it;
+        /* The unlocked move: what a thief or sched_rebalance does. */
+        bool cpu0_moved = false;
+        if (in && sched_test_dequeue(t, 1)) {
+            scheduler_add_task_to_cpu(t, 3);
+            cpu0_moved = true;
+        }
+        bool still_in = in && S3_LD(&s3_mv_done[1]) != it;
+        if (cpu0_moved && still_in) {
+            entered++;
+        }
+        if (cpu0_moved) {
+            moved_by_cpu0++;
+        }
+        bool done; S3_SPIN_UNTIL(done, S3_LD(&s3_mv_done[1]) == it, 2000000u);
+        race_inject_disarm(RI_S3_MIGRATE_SNAPSHOT);
+        if (!armed || !done) {
+            setup_fail++;
+        }
+
+        int q = sched_test_find_queued(t);
+        uint32_t a = t->assigned_cpu;
+        int mrc = s3_mv_rc[1];
+        if (q < 0) {
+            if (S3_LD(&s3_target_ran) != ran_before) {
+                ran++;
+            } else {
+                lost++;
+            }
+        } else if ((uint32_t)q != a) {
+            mismatch++;
+            if (mismatch <= 3) {
+                uart_printf("  s3-1241 unlocked it=%u: T on cpu%d's queue, "
+                            "assigned_cpu=%u (A rc=%d)\n", it, q, a, mrc);
+            }
+        } else if (cpu0_moved && still_in && (q != 2 || mrc != 0)) {
+            not_moved++;
+            if (not_moved <= 3) {
+                uart_printf("  s3-1241 unlocked it=%u: T left on cpu%d "
+                            "(target 2), A rc=%d\n", it, q, mrc);
+            }
+        }
+
+        scheduler_remove_task(t);
+        int q2 = sched_test_find_queued(t);
+        if (q2 >= 0) {
+            left_queued++;
+            (void)sched_test_dequeue(t, (uint32_t)q2);
+        }
+        scheduler_terminate_task(t);
+        irq_restore(flags);
+        task_destroy(t);
+        if (!done) {
+            break;
+        }
+    }
+
+    s3_mover_stop_all(mover, 1);
+    s3_hold_stop_all(hold, n_hold);
+
+    uart_printf("  s3-1241 unlocked: iterations=%u entered=%u moved_by_cpu0=%u "
+                "mismatch=%u not_moved=%u left_queued=%u lost=%u ran=%u "
+                "setup_fail=%u target_ran=%u cpus=%u\n",
+                S3_1241_ITERS, entered, moved_by_cpu0, mismatch, not_moved,
+                left_queued, lost, ran, setup_fail,
+                S3_LD(&s3_target_ran) - ran0, cpu_count);
+    TEST_ASSERT_TRUE_MESSAGE((setup_fail) == 0, "setup");
+    TEST_ASSERT_TRUE_MESSAGE(entered >= S3_1241_ITERS / 2,
+                             "unlocked move inside A's window in at least half the iterations");
+    TEST_ASSERT_TRUE_MESSAGE(ran == 0, "T ran (a CPU was left free to steal it)");
+    TEST_ASSERT_TRUE_MESSAGE((lost) == 0, "T on no queue");
+    TEST_ASSERT_TRUE_MESSAGE((mismatch) == 0, "assigned_cpu names a queue that does not hold T");
+    TEST_ASSERT_TRUE_MESSAGE((left_queued) == 0, "remove left T queued");
+    TEST_ASSERT_TRUE_MESSAGE((not_moved) == 0, "migration did not follow T to its queue");
 }
 #endif /* CONFIG_RACE_INJECT */
 
@@ -487,25 +622,96 @@ static void test_migrate_movers_stress_assigned_cpu(void)
  * #1147: kill (cmd_kill) of a task blocked in a wait, then the wake.
  * ============================================================================ */
 
-static int s3_kill_pid(uint32_t pid)
+/* Decimal text of v into buf (at least 11 bytes); returns its length. */
+static int s3_utoa(char *buf, uint32_t v)
 {
-    char buf[12];
-    char tmp[12];
+    char tmp[11];
     int n = 0;
     do {
-        tmp[n++] = (char)('0' + pid % 10u);
-        pid /= 10u;
-    } while (pid != 0 && n < 11);
+        tmp[n++] = (char)('0' + v % 10u);
+        v /= 10u;
+    } while (v != 0 && n < 10);
     for (int i = 0; i < n; i++) {
         buf[i] = tmp[n - 1 - i];
     }
     buf[n] = '\0';
+    return n;
+}
+
+static int s3_kill_pid(uint32_t pid)
+{
+    char buf[12];
+    (void)s3_utoa(buf, pid);
     char kill_s[] = "kill";
     char *argv[2] = { kill_s, buf };
     return cmd_kill(2, argv);
 }
 
-enum s3_wait_kind { S3_WAIT_PI, S3_WAIT_SLEEP, S3_WAIT_MSGQ };
+/* The killers under test. */
+enum s3_killer {
+    S3_KILLER_SHELL,        /* cmd_kill (`kill <pid>`) */
+    S3_KILLER_LUA,          /* slm.task_kill(pid) in an admin Lua state */
+    S3_KILLER_TERMINATE,    /* scheduler_terminate_task + task_destroy, as
+                             * bench_kernel.c reap_unfinished and
+                             * workloads.c reap an unfinished task */
+};
+
+static lua_State *s3_L;     /* admin state for S3_KILLER_LUA */
+
+/* slm.task_kill(pid): 0 if it returned true, -1 if false, else the
+ * lua_slm_dostring error. */
+static int s3_lua_kill(uint32_t pid)
+{
+    if (!s3_L) {
+        return -100;
+    }
+    static const char pre[] = "if not slm.task_kill(";
+    static const char post[] = ") then error('refused') end";
+    char script[sizeof(pre) + 12 + sizeof(post)];
+    int n = 0;
+    for (const char *c = pre; *c; c++) {
+        script[n++] = *c;
+    }
+    n += s3_utoa(&script[n], pid);
+    for (const char *c = post; *c; c++) {
+        script[n++] = *c;
+    }
+    script[n] = '\0';
+    return lua_slm_dostring(s3_L, script) == 0 ? 0 : -1;
+}
+
+static int s3_kill_with(enum s3_killer killer, struct task *w, uint32_t pid)
+{
+    switch (killer) {
+    case S3_KILLER_LUA:
+        return s3_lua_kill(pid);
+    case S3_KILLER_TERMINATE:
+        scheduler_terminate_task(w);
+        task_destroy(w);
+        return 0;
+    case S3_KILLER_SHELL:
+    default:
+        return s3_kill_pid(pid);
+    }
+}
+
+static void s3_lua_open(enum s3_killer killer)
+{
+    if (killer == S3_KILLER_LUA) {
+        s3_L = lua_slm_newstate_admin();
+        TEST_ASSERT_NOT_NULL(s3_L);
+    }
+}
+
+static void s3_lua_close(void)
+{
+    if (s3_L) {
+        lua_slm_close(s3_L);
+        s3_L = NULL;
+    }
+}
+
+enum s3_wait_kind { S3_WAIT_PI, S3_WAIT_SLEEP, S3_WAIT_MSGQ, S3_WAIT_MSGQ_SEND };
 
 static pi_mutex_t s3_m = PI_MUTEX_INIT;
 static pi_mutex_t s3_m2 = PI_MUTEX_INIT;
@@ -541,6 +747,12 @@ static void s3_waiter(void *arg)
         __atomic_fetch_add(&s3_w_after, 1u, __ATOMIC_RELAXED);
         break;
     }
+    case S3_WAIT_MSGQ_SEND: {
+        uint8_t buf[16] = { 0 };
+        (void)msg_send(s3_q, buf, MSG_WAIT_FOREVER);   /* queue is full */
+        __atomic_fetch_add(&s3_w_after, 1u, __ATOMIC_RELAXED);
+        break;
+    }
     }
 }
 
@@ -556,14 +768,27 @@ struct s3_kill_counts {
     uint32_t slot_alive;      /* kill reported success, slot not reclaimed */
 };
 
+static void s3_msgq_drain(void)
+{
+    uint8_t buf[16];
+    while (msg_recv(s3_q, buf, MSG_NO_WAIT) == IPC_OK) {
+    }
+}
+
 /* One iteration: block W (LOW, pinned to CPU 1) in `kind`, occupy CPU 1, kill
- * W through cmd_kill, then do the wake that wait's owner would do. */
-static void s3_kill_blocked_once(enum s3_wait_kind kind, struct s3_kill_counts *c)
+ * W with `killer`, then do the wake that wait's owner would do. */
+static void s3_kill_blocked_once(enum s3_wait_kind kind, enum s3_killer killer,
+                                 struct s3_kill_counts *c)
 {
     c->iters++;
     S3_ST(&s3_w_after, 0u);
     if (kind == S3_WAIT_PI) {
         pi_mutex_lock(&s3_m);                    /* W blocks behind us */
+    } else if (kind == S3_WAIT_MSGQ_SEND) {
+        uint8_t buf[16] = { 0 };
+        while (msg_send(s3_q, buf, MSG_NO_WAIT) == IPC_OK) {
+            /* fill it, so W's send blocks */
+        }
     }
     struct task *w = task_create_with_priority("s3_W", s3_waiter,
                                                (void *)(uintptr_t)kind,
@@ -589,7 +814,7 @@ static void s3_kill_blocked_once(enum s3_wait_kind kind, struct s3_kill_counts *
         c->setup_fail++;                         /* woke before the kill */
     }
 
-    int rc = s3_kill_pid(pid);
+    int rc = s3_kill_with(killer, w, pid);
     if (rc != 0) {
         c->kill_rc_bad++;
     }
@@ -603,6 +828,9 @@ static void s3_kill_blocked_once(enum s3_wait_kind kind, struct s3_kill_counts *
         while (timer_get_count() - t0 < span) {
             yield();                             /* CPU 0 ticks wake sleepers */
         }
+    } else if (kind == S3_WAIT_MSGQ_SEND) {
+        uint8_t buf[16];
+        (void)msg_recv(s3_q, buf, MSG_NO_WAIT);  /* room: wakes a sender */
     } else {
         uint8_t buf[16] = { 0 };
         (void)msg_send(s3_q, buf, MSG_NO_WAIT);
@@ -642,11 +870,8 @@ static void s3_kill_blocked_once(enum s3_wait_kind kind, struct s3_kill_counts *
     if (dead && w->id == 0) {
         w->state = TASK_TERMINATED;              /* free slot, not runnable */
     }
-    if (kind == S3_WAIT_MSGQ) {
-        uint8_t buf[16];
-        while (msg_recv(s3_q, buf, MSG_NO_WAIT) == IPC_OK) {
-            /* a message the killed slot never received */
-        }
+    if (kind == S3_WAIT_MSGQ || kind == S3_WAIT_MSGQ_SEND) {
+        s3_msgq_drain();                         /* messages nobody received */
     }
     s3_hold_stop_all(hold, 1);
     if (!dead) {
@@ -657,24 +882,26 @@ static void s3_kill_blocked_once(enum s3_wait_kind kind, struct s3_kill_counts *
 
 #define S3_KILL_ITERS 20u
 
-static void s3_kill_blocked_test(enum s3_wait_kind kind, const char *name)
+static void s3_kill_blocked_test(enum s3_wait_kind kind, enum s3_killer killer,
+                                 const char *name)
 {
     if (!s3_enough_cpus()) {
         TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
         return;
     }
-    if (kind == S3_WAIT_MSGQ) {
+    bool msgq = (kind == S3_WAIT_MSGQ || kind == S3_WAIT_MSGQ_SEND);
+    if (msgq) {
         s3_q = msg_queue_create(4, 16);
         TEST_ASSERT_NOT_NULL(s3_q);
     }
+    s3_lua_open(killer);
     struct s3_kill_counts c = { 0 };
     for (uint32_t i = 0; i < S3_KILL_ITERS; i++) {
-        s3_kill_blocked_once(kind, &c);
+        s3_kill_blocked_once(kind, killer, &c);
     }
-    if (kind == S3_WAIT_MSGQ) {
-        uint8_t buf[16];
-        while (msg_recv(s3_q, buf, MSG_NO_WAIT) == 0) {
-        }
+    s3_lua_close();
+    if (msgq) {
+        s3_msgq_drain();
         TEST_ASSERT_EQUAL_INT(IPC_OK, msg_queue_destroy(s3_q));
         s3_q = NULL;
     }
@@ -691,17 +918,57 @@ static void s3_kill_blocked_test(enum s3_wait_kind kind, const char *name)
 
 static void test_kill_pi_mutex_waiter(void)
 {
-    s3_kill_blocked_test(S3_WAIT_PI, "pi_mutex waiter");
+    s3_kill_blocked_test(S3_WAIT_PI, S3_KILLER_SHELL, "pi_mutex waiter");
 }
 
 static void test_kill_sleeping_task(void)
 {
-    s3_kill_blocked_test(S3_WAIT_SLEEP, "sleeper");
+    s3_kill_blocked_test(S3_WAIT_SLEEP, S3_KILLER_SHELL, "sleeper");
 }
 
 static void test_kill_msg_queue_waiter(void)
 {
-    s3_kill_blocked_test(S3_WAIT_MSGQ, "msg_recv waiter");
+    s3_kill_blocked_test(S3_WAIT_MSGQ, S3_KILLER_SHELL, "msg_recv waiter");
+}
+
+/* W blocked in msg_send(..., MSG_WAIT_FOREVER) on a full queue; the wake is
+ * a receive, which makes room and wakes one sender. */
+static void test_kill_msg_send_waiter(void)
+{
+    s3_kill_blocked_test(S3_WAIT_MSGQ_SEND, S3_KILLER_SHELL, "msg_send waiter");
+}
+
+/* slm.task_kill (lua_slm.c), the second kill entry point. */
+static void test_lua_kill_pi_mutex_waiter(void)
+{
+    s3_kill_blocked_test(S3_WAIT_PI, S3_KILLER_LUA, "lua pi_mutex waiter");
+}
+
+static void test_lua_kill_sleeping_task(void)
+{
+    s3_kill_blocked_test(S3_WAIT_SLEEP, S3_KILLER_LUA, "lua sleeper");
+}
+
+static void test_lua_kill_msg_send_waiter(void)
+{
+    s3_kill_blocked_test(S3_WAIT_MSGQ_SEND, S3_KILLER_LUA, "lua msg_send waiter");
+}
+
+/* Force-terminate of an unfinished task (bench_kernel.c reap_unfinished,
+ * workloads.c), which may be in task_sleep_ms or a pi_mutex wait. */
+static void test_terminate_sleeping_task(void)
+{
+    s3_kill_blocked_test(S3_WAIT_SLEEP, S3_KILLER_TERMINATE, "terminate sleeper");
+}
+
+static void test_terminate_pi_mutex_waiter(void)
+{
+    s3_kill_blocked_test(S3_WAIT_PI, S3_KILLER_TERMINATE, "terminate pi_mutex waiter");
+}
+
+static void test_terminate_msg_recv_waiter(void)
+{
+    s3_kill_blocked_test(S3_WAIT_MSGQ, S3_KILLER_TERMINATE, "terminate msg_recv waiter");
 }
 
 /*
@@ -747,12 +1014,13 @@ static void test_kill_refuses_pi_mutex_holder(void)
 }
 
 /* Kill of a READY task queued behind a holder: dequeued and reclaimed. */
-static void test_kill_ready_task(void)
+static void s3_kill_ready(enum s3_killer killer, const char *name)
 {
     if (!s3_enough_cpus()) {
         TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
         return;
     }
+    s3_lua_open(killer);
     struct task *hold[1] = { s3_hold_start(1) };
     struct task *w = task_create_with_priority("s3_W", s3_target_entry, NULL,
                                                TASK_PRIORITY_LOW);
@@ -762,19 +1030,36 @@ static void test_kill_ready_task(void)
     w->cpu_affinity = 1;
     scheduler_add_task_to_cpu(w, 1);
     int q0 = sched_test_find_queued(w);
-    int rc = s3_kill_pid(pid);
+    int rc = s3_kill_with(killer, w, pid);
+    s3_lua_close();
     int q1 = sched_test_find_queued(w);
     bool reclaimed = (w->generation != gen);
     if (q1 >= 0) {
         (void)sched_test_dequeue(w, (uint32_t)q1);
     }
+    if (!reclaimed) {
+        /* Left READY on no queue (the benchmark code's slm.task_kill):
+         * reclaim it here so it does not leak into later tests. */
+        scheduler_terminate_task(w);
+        task_destroy(w);
+    }
     s3_hold_stop_all(hold, 1);
-    uart_printf("  s3-1147 ready: queued_before=cpu%d kill_rc=%d queued_after=%d "
-                "reclaimed=%d\n", q0, rc, q1, reclaimed);
+    uart_printf("  s3-1147 %s: queued_before=cpu%d kill_rc=%d queued_after=%d "
+                "reclaimed=%d\n", name, q0, rc, q1, reclaimed);
     TEST_ASSERT_EQUAL_INT(1, q0);
     TEST_ASSERT_EQUAL_INT(0, rc);
     TEST_ASSERT_EQUAL_INT(-1, q1);
     TEST_ASSERT_TRUE(reclaimed);
+}
+
+static void test_kill_ready_task(void)
+{
+    s3_kill_ready(S3_KILLER_SHELL, "ready");
+}
+
+static void test_lua_kill_ready_task(void)
+{
+    s3_kill_ready(S3_KILLER_LUA, "lua ready");
 }
 
 /* Kill of a task running on CPU 2 (it yields in a loop): it stops at its
@@ -890,13 +1175,22 @@ int test_suite_sched_lifecycle(void)
     UnityBegin("Migration and Task Lifecycle (S3, #1241 #1147)");
 #if defined(CONFIG_RACE_INJECT)
     RUN_TEST(test_migrate_third_cpu_keeps_assigned_cpu);
+    RUN_TEST(test_migrate_follows_unlocked_mover);
 #endif
     RUN_TEST(test_migrate_movers_stress_assigned_cpu);
     RUN_TEST(test_kill_pi_mutex_waiter);
     RUN_TEST(test_kill_sleeping_task);
     RUN_TEST(test_kill_msg_queue_waiter);
+    RUN_TEST(test_kill_msg_send_waiter);
+    RUN_TEST(test_lua_kill_pi_mutex_waiter);
+    RUN_TEST(test_lua_kill_sleeping_task);
+    RUN_TEST(test_lua_kill_msg_send_waiter);
+    RUN_TEST(test_terminate_sleeping_task);
+    RUN_TEST(test_terminate_pi_mutex_waiter);
+    RUN_TEST(test_terminate_msg_recv_waiter);
     RUN_TEST(test_kill_refuses_pi_mutex_holder);
     RUN_TEST(test_kill_ready_task);
+    RUN_TEST(test_lua_kill_ready_task);
     RUN_TEST(test_kill_running_task);
 #if defined(CONFIG_RACE_INJECT)
     RUN_TEST(test_kill_before_block);
