@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "config.h"
+#include "cacheline.h"
 
 /* PSCI function IDs (PSCI v0.2+) */
 #define PSCI_VERSION            0x84000000
@@ -201,15 +202,53 @@ extern void secondary_entry(void);
 extern volatile uint32_t cpu_boot_flag[MAX_CPUS];
 
 /*
+ * SMP_NOTIFY_SGI (#1396): defined on the ARM64 builds whose idle loop
+ * (sched.c idle_task_func) waits in WFI on every CPU. SEV does not end
+ * WFI (it is a WFE wake-up event only), so on these builds
+ * smp_notify_cpu() sends SGI_RESCHED instead. An IRQ pending at the GIC
+ * CPU interface ends WFI even while PSTATE.I masks it (Arm ARM, "Wait
+ * For Interrupt"), so the SGI also covers the idle loop's masked
+ * check-then-WFI window (ADR 0008).
+ *
+ *   QEMU virt   — every CPU WFIs, GICv2 without Security Extensions
+ *                 (all interrupts Group 0, signalled as IRQ).
+ *   Pi 5        — SECONDARY_PREEMPT (default ON), not PI5_FIQ_TIMER.
+ *   Jetson      — SECONDARY_PREEMPT with JETSON_HW_TICK (default ON),
+ *                 the patched BL31 that clears SCR_EL3.IRQ.
+ *
+ * Not defined (SEV kept): x86-64 (LAPIC IPI backend); Jetson with
+ * JETSON_HW_TICK=OFF (stock BL31 routes NS IRQs to EL3, so an SGI must
+ * not be sent) and Pi 5 with SECONDARY_PREEMPT=OFF, where the
+ * secondaries WFE and SEV wakes them; and PI5_FIQ_TIMER (experimental,
+ * timer as FIQ). On those builds CPU 0 idles in WFI and a wake aimed
+ * at it still waits for its tick, as before.
+ */
+#if !defined(PLATFORM_X86_64)
+#if !defined(PLATFORM_RASPI5) && !defined(PLATFORM_JETSON_ORIN_NANO)
+#define SMP_NOTIFY_SGI 1
+#elif !defined(PI5_FIQ_TIMER) && defined(SECONDARY_PREEMPT) && \
+      (!defined(PLATFORM_JETSON_ORIN_NANO) || defined(JETSON_HW_TICK))
+#define SMP_NOTIFY_SGI 1
+#endif
+#endif
+
+/*
  * smp_notify_cpu() — nudge a remote CPU to re-check its run queue.
  *
  * The scheduler calls this after enqueuing a task on another CPU's
- * run queue so that the target CPU, if it is currently idle (WFE on
- * ARM64 / HLT on x86-64), wakes up and picks up the new task
- * without waiting for its next timer tick.
+ * run queue (under that CPU's rq_lock, released before the call) so
+ * that the target CPU, if it is idle (WFI or WFE on ARM64, HLT on
+ * x86-64), wakes up and picks up the new task without waiting for its
+ * next timer tick.
  *
  * Backends:
- *   ARM64 — issues `SEV`; the target CPU's WFE falls through and
+ *   ARM64, SMP_NOTIFY_SGI — sends SGI_RESCHED to the target
+ *           (gic_send_sgi). Its WFI ends; the SGI handler only counts
+ *           (smp_resched_sgi_count) and the idle loop's yield() runs
+ *           schedule(). A busy target takes one short IRQ and keeps
+ *           running; the queued task waits for its schedule(), as with
+ *           SEV.
+ *   ARM64, otherwise — issues `SEV`; a target in WFE falls through and
  *           the idle loop re-checks the run queue.
  *   x86-64 — sends a RESCHED_VECTOR LAPIC IPI to the target's APIC
  *            ID; the IPI handler calls schedule() directly.
@@ -219,5 +258,19 @@ extern volatile uint32_t cpu_boot_flag[MAX_CPUS];
  * (some callers compute from task->assigned_cpu which can be stale).
  */
 void smp_notify_cpu(uint32_t logical_cpu);
+
+#if !defined(PLATFORM_X86_64)
+/*
+ * SGI_RESCHED plumbing (#1396), ARM64 only. smp_resched_sgi_percpu_init()
+ * sets the SGI's priority and enables it on the calling CPU (SGI enable
+ * and priority are banked per CPU); CPU 0 runs it from smp_init(), the
+ * secondaries from secondary_init(). smp_resched_sgi_handler() runs from
+ * el1_irq_handler after the EOI. smp_resched_sgi_count[cpu] counts SGIs
+ * taken on each CPU (tests, `cpu`-style diagnostics).
+ */
+void smp_resched_sgi_percpu_init(void);
+void smp_resched_sgi_handler(void);
+extern percpu_u64_t smp_resched_sgi_count[MAX_CPUS];
+#endif
 
 #endif /* SMP_H */

@@ -255,8 +255,10 @@ on serial right after a boot. Telnet "fixes" it because
 lwIP/`net_pump` activity yields on a secondary CPU and that yield
 runs `coop_preempt_maybe_tick → scheduler_tick → task_wake_sleepers`,
 which finds CPU 0's sleeper and wakes it. PR #739's spin-yield
-remains the cooperative-fallback fix; secondary CPUs still WFE under
-either build (cross-CPU dispatch SEVs them). See `idle_task_func`
+remains the cooperative-fallback fix. Secondary CPUs WFE under
+`JETSON_HW_TICK=OFF` (cross-CPU dispatch SEVs them) and WFI under the
+default build, where `smp_notify_cpu()` wakes them with SGI_RESCHED
+(#1396). See `idle_task_func`
 in `kernel/sched/sched.c`.
 
 ---
@@ -463,10 +465,19 @@ Scheduler code calls `smp_notify_cpu(cpu)` to wake a specific CPU that
 may have just gained work on its run queue. API in
 `kernel/include/smp.h`, platform implementations split:
 
-- **ARM64** (`kernel/sched/smp.c`): `sev` broadcast. SEV wakes every
-  CPU in WFE and the target picks up the task on its next idle loop
-  iteration. Upgrade to `gic_send_sgi(cpu, SGI_RESCHED)` once Jetson
-  plan P3 step 3 fixes `gic_send_sgi` for dual-cluster MPIDR.
+- **ARM64** (`kernel/sched/smp.c`, #1396): on builds whose idle loop
+  WFIs on every CPU (`SMP_NOTIFY_SGI` in `smp.h`: QEMU virt, default
+  Pi 5, default Jetson) `gic_send_sgi(SGI_RESCHED, cpu)`: SEV does not
+  end WFI, so a SEV-only notify left the task waiting for the target's
+  next tick (up to 10 ms). The SGI handler only counts; the idle loop's
+  `yield()` schedules. WFE-idle builds (stock-BL31 Jetson, non-preempt
+  Pi 5) keep `sev`; never send an SGI on stock-BL31 Jetson (NS IRQs go
+  to EL3). `gic_send_sgi` addresses GICv3 targets by
+  `cpu_logical_map[]` affinity (dual cluster), and a GICv2 SGI's EOI
+  must carry the IAR's source-CPU bits: pass `gic_acknowledge()`'s
+  return value to `gic_end_interrupt()` unchanged. Why not idle in WFE:
+  every `spin_unlock` SEVs, so WFE idle polls (#1226). Details:
+  `docs/smp.md` "IPI / Cross-CPU Notification".
 - **x86-64** (`kernel/arch/x86_64/platform_x86.c`): LAPIC IPI on
   `RESCHED_VECTOR` (49). The handler calls `schedule()` directly —
   not `scheduler_tick()` — so quantum accounting stays owned by the

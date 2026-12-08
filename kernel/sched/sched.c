@@ -724,6 +724,8 @@ static void idle_task_func(void *arg)
          * With SECONDARY_PREEMPT: all CPUs unmask IRQs and WFI so
          * timer-driven preemption works on secondary CPUs too.
          * The ELR trampoline handles the switch_to-in-ISR problem.
+         * smp_notify_cpu() wakes these WFIs with SGI_RESCHED (smp.h
+         * SMP_NOTIFY_SGI, #1396); SEV would not end them.
          *
          * Without SECONDARY_PREEMPT: only CPU 0 takes timer IRQs in
          * idle. Secondary CPUs use WFE and rely on cooperative
@@ -1247,8 +1249,9 @@ void scheduler_add_task_to_cpu(struct task *task, uint32_t cpu)
     }
 #endif
 
-    /* Wake the target CPU if it's parked. Platform backend:
-     *   ARM64  — SEV (released WFE on that CPU).
+    /* Wake the target CPU if it's parked. Platform backend (smp.h):
+     *   ARM64  — SGI_RESCHED on WFI-idle builds (ends WFI, #1396),
+     *            SEV on WFE-idle builds (releases WFE).
      *   x86-64 — LAPIC IPI RESCHED_VECTOR (wakes HLT, invokes schedule()).
      * Cheap no-op when cpu == cpu_id(). */
     smp_notify_cpu(cpu);
@@ -1715,11 +1718,11 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
         rq_unlock_irqrestore(target_cpu, flags);
     }
 
-    /* Wake target CPU if it's parked in WFE. spin_unlock's SEV is
-     * a broadcast but gets consumed by one WFE cycle on each CPU;
-     * an explicit notify ensures target_cpu actually re-checks its
-     * run queue after the migration is committed. Cheap no-op when
-     * target_cpu == cpu_id(). */
+    /* Wake target CPU if it's parked (WFI or WFE; smp.h). spin_unlock's
+     * SEV is a broadcast but gets consumed by one WFE cycle on each CPU
+     * and never ends WFI; an explicit notify ensures target_cpu actually
+     * re-checks its run queue after the migration is committed. Cheap
+     * no-op when target_cpu == cpu_id(). */
     smp_notify_cpu(target_cpu);
 
     return 0;

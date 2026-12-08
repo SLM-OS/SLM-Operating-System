@@ -500,10 +500,26 @@ static void gic_redist_init(uint32_t cpu)
 
 #if GIC_VERSION == 2
 /*
+ * Per-CPU GICv2 CPU-interface mask, indexed by logical CPU id: the
+ * GICD_SGIR CPUTargetList bit that reaches that CPU (#1396). Read by
+ * each CPU at its own gic_cpu_init from GICD_ITARGETSR0, which on a
+ * multiprocessor GICv2 is banked and reads back the calling CPU's own
+ * interface bit in every byte (GICv2 spec 4.3.12). Zero means not read
+ * yet (or a uniprocessor GIC); gic_send_sgi then falls back to
+ * 1 << cpu, the numbering QEMU virt and BCM2712 use.
+ */
+static uint8_t gicv2_iface_mask[MAX_CPUS];
+
+/*
  * Initialize the GIC CPU interface (GICv2).
  */
 static void gic_cpu_init(void)
 {
+    uint32_t self = cpu_id();
+    if (self < MAX_CPUS) {
+        gicv2_iface_mask[self] = (uint8_t)(GICD_ITARGETSR(0) & 0xFFu);
+    }
+
     /* Set priority mask to allow all priorities */
     GICC_PMR = 0xF0;
 
@@ -701,26 +717,32 @@ void gic_set_priority(uint32_t irq, uint8_t priority)
 }
 
 /*
- * Acknowledge an interrupt.
+ * Acknowledge an interrupt. Returns the IAR value; GIC_IAR_INTID() of it
+ * is the interrupt ID. On GICv2 an SGI's IAR also carries the source
+ * CPU in bits [12:10], and the EOI must write that same value back
+ * (GICv2 spec 4.4.5, GICC_EOIR.CPUID): an EOI with the CPUID bits
+ * cleared leaves an SGI from any CPU but CPU 0 active, and an active
+ * SGI is not signalled again (#1396). So the whole IAR is returned and
+ * gic_end_interrupt() takes it back unchanged.
  */
 uint32_t gic_acknowledge(void)
 {
 #if GIC_VERSION == 3
     return (uint32_t)(icc_read_iar1() & 0x3FF);
 #else
-    return GICC_IAR & 0x3FF;
+    return GICC_IAR & 0x1FFFu;
 #endif
 }
 
 /*
- * Signal end of interrupt.
+ * Signal end of interrupt. @iar is the value gic_acknowledge() returned.
  */
-void gic_end_interrupt(uint32_t irq)
+void gic_end_interrupt(uint32_t iar)
 {
 #if GIC_VERSION == 3
-    icc_write_eoir1(irq);
+    icc_write_eoir1(iar);
 #else
-    GICC_EOIR = irq;
+    GICC_EOIR = iar;
 #endif
 }
 
@@ -748,22 +770,37 @@ int gic_is_pending(uint32_t irq)
 }
 
 /*
- * Send a software-generated interrupt.
+ * Send a software-generated interrupt to one logical CPU (see gic.h).
+ *
+ * The DSB ISHST orders this CPU's earlier stores (a run-queue insert,
+ * for smp_notify_cpu) before the SGI write, as Linux does before an
+ * IPI. Correctness does not hang on it: the target re-reads its queue
+ * under rq_lock, which the caller released with a store-release. It
+ * keeps the woken CPU from reaching that lock before the release is
+ * visible and spinning on it.
+ *
+ * GICv3: the old encoding put 1 << cpu in the Aff0 target list with
+ * Aff1 = Aff2 = 0, which is right only for a single cluster whose MPIDR
+ * Aff0 equals the logical id. Jetson's CPUs are 0x000, 0x100, 0x200,
+ * 0x300, 0x10200, 0x10300 (Aff0 always 0), so every SGI went to CPU 0's
+ * affinity or to none. The #909 fix covered SPI routing (GICD_IROUTER)
+ * only; this is the SGI half.
  */
 void gic_send_sgi(uint32_t irq, uint32_t target_cpu)
 {
+    if (target_cpu >= MAX_CPUS) {
+        return;
+    }
+    __asm__ volatile("dsb ishst" ::: "memory");
 #if GIC_VERSION == 3
-    /*
-     * GICv3 uses ICC_SGI1R_EL1 system register.
-     * Format: [55:48] = Aff3, [39:32] = Aff2, [23:16] = Aff1, [15:0] = target list
-     * We assume single-cluster (Aff1=Aff2=Aff3=0), so target list is 1<<cpu
-     */
-    uint64_t sgi_val = ((uint64_t)(irq & 0xF) << 24) |  /* INTID */
-                       (1UL << target_cpu);              /* Target list for Aff0 */
-    icc_write_sgi1r(sgi_val);
+    icc_write_sgi1r(gic_v3_sgi1r_for_mpidr(irq, cpu_logical_map[target_cpu]));
     __asm__ volatile("isb");
 #else
-    GICD_SGIR = ((1U << target_cpu) << 16) | (irq & 0xF);
+    uint32_t mask = gicv2_iface_mask[target_cpu];
+    if (mask == 0) {
+        mask = 1u << target_cpu;
+    }
+    GICD_SGIR = ((mask & 0xFFu) << 16) | (irq & 0xF);
 #endif
 }
 

@@ -334,8 +334,11 @@ void el1_sync_handler(struct trap_frame *tf)
  */
 void el1_irq_handler(void)
 {
-    /* Acknowledge interrupt */
-    uint32_t irq = gic_acknowledge();
+    /* Acknowledge interrupt. EOIs below write back the whole IAR value:
+     * on GICv2 an SGI's IAR carries its source CPU, which the EOI must
+     * repeat (gic.h, #1396); for every other interrupt iar == irq. */
+    uint32_t iar = gic_acknowledge();
+    uint32_t irq = GIC_IAR_INTID(iar);
 
     /* Spurious interrupt? */
     if (irq == 1023) {
@@ -362,14 +365,23 @@ void el1_irq_handler(void)
          * increments and silently skew the diag value. */
         static volatile uint32_t timer_irq_entered;
         __atomic_fetch_add(&timer_irq_entered, 1, __ATOMIC_RELAXED);
-        gic_end_interrupt(irq);
+        gic_end_interrupt(iar);
         timer_handler();
         return;  /* EOI already done, don't do it again */
     }
 
+    case SGI_RESCHED:
+        /* Cross-CPU wake from smp_notify_cpu() (#1396). Its job is done
+         * by the time this runs: the pending SGI ended this CPU's WFI.
+         * The handler only counts it; the idle loop's yield() (or the
+         * running task's next schedule()) picks up the queued task. */
+        gic_end_interrupt(iar);
+        smp_resched_sgi_handler();
+        return;
+
 #if defined(PLATFORM_RASPI5)
     case UART_IRQ:
-        gic_end_interrupt(irq);
+        gic_end_interrupt(iar);
         uart_irq_handler();
         return;
 #endif
@@ -382,7 +394,7 @@ void el1_irq_handler(void)
          * pattern above. */
         gic_handler_fn h = gic_lookup_handler(irq);
         if (h) {
-            gic_end_interrupt(irq);
+            gic_end_interrupt(iar);
             h();
             return;
         }
@@ -403,7 +415,7 @@ void el1_irq_handler(void)
     }
 
     /* Signal end of interrupt */
-    gic_end_interrupt(irq);
+    gic_end_interrupt(iar);
 }
 
 /*

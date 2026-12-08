@@ -515,13 +515,66 @@ Used for:
 #### `smp_notify_cpu()` — platform-neutral API
 
 Both platforms route through the common `smp_notify_cpu(logical_cpu)`
-API (`kernel/include/smp.h`), called from `scheduler_add_task_to_cpu()`
-after pushing a task onto the target CPU's run queue. Per-platform:
+API (`kernel/include/smp.h`), called after a task is put on the target
+CPU's run queue (and that CPU's `rq_lock` released). Per-platform:
 
 | Platform | Implementation | Notes |
 |---|---|---|
-| ARM64 (Pi 5, Jetson, QEMU virt) | `__asm__ volatile("sev")` broadcast | Wakes every CPU in WFE; target CPU's idle loop picks up the task on the next iteration. Broadcast is wasteful (N-1 idle wakeups per task add) but correct and depends on nothing beyond WFE semantics. Defined in `kernel/sched/smp.c`. |
+| ARM64, idle in WFI (`SMP_NOTIFY_SGI`: QEMU virt; Pi 5 with `SECONDARY_PREEMPT`, the default; Jetson with `JETSON_HW_TICK`, the default) | `gic_send_sgi(SGI_RESCHED, cpu)`, SGI 1 to that CPU only | Ends the target's WFI. The handler (`smp_resched_sgi_handler`) only counts (`smp_resched_sgi_count[cpu]`); the idle loop's `yield()` runs `schedule()`. A busy target takes one short IRQ and keeps running. #1396. |
+| ARM64, idle in WFE on the secondaries (Jetson `JETSON_HW_TICK=OFF`, Pi 5 `SECONDARY_PREEMPT=OFF`, `PI5_FIQ_TIMER`) | `__asm__ volatile("sev")` broadcast | Wakes every CPU in WFE. CPU 0 still WFIs on these builds, so a wake aimed at it waits for its tick. No SGI on stock-BL31 Jetson: its BL31 routes NS IRQs to EL3. |
 | x86-64 | LAPIC IPI on `RESCHED_VECTOR` (49) | `kernel/arch/x86_64/platform_x86.c`. Handler calls `schedule()` directly — not `scheduler_tick()` — so quantum accounting stays owned by the local LAPIC timer. Runs on the interrupted task's stack (IST=0). |
+
+**Why an SGI and not WFE (#1396).** SEV is a WFE wake-up event only; it
+does not end WFI. The default Pi 5 and Jetson builds idle in WFI on every
+CPU because the per-CPU timer tick must preempt on the secondaries, so
+with SEV a task queued to an idle CPU waited for that CPU's next tick
+(`bench ipc cross` p50 9.999 ms on Pi 5, 10 ms tick). Idling in WFE with
+IRQs unmasked would let the tick and SEV both end the wait, but every
+`spin_unlock` in the system issues SEV and sets every CPU's event
+register, including the unlocking CPU's own, so an idle WFE loop wakes
+on all lock traffic: measured in coherency run 3, 53,000 to 205,000 idle
+passes per second per CPU at rest on Jetson against 100 with WFI (#1226,
+closed unmerged). A directed SGI wakes exactly the CPU that gained work.
+An interrupt pending at the CPU interface ends WFI even with PSTATE.I
+set, so the idle loop's masked check-then-WFI (ADR 0008) cannot lose
+the SGI: it is taken at the unmask that follows the WFI.
+
+**Groups and firmware.** Both patched BL31s leave SGIs 0-7 in Group 1
+Non-secure, so no TF-A change is needed: Pi 5's TF-A writes
+`GICD_IGROUPR0 = ~0` on every CPU (`gicv2_pcpu_distif_init`, no secure
+SGIs); Tegra234's TF-A sets every SGI/PPI to G1NS
+(`gicv3_ppi_sgi_config_defaults`) and makes only SGI 8 (SDEI) secure,
+and `tools/tfa-patches/0004-*` touches the PPI bits only. QEMU virt's
+GICv2 has no Security Extensions; everything stays in Group 0, signalled
+as IRQ (#1051). SGI 0 is left to the Pi 5 `timdiag sgi` probe.
+
+**Addressing.** GICv3 (Jetson) sends through `ICC_SGI1R_EL1` with the
+target's affinity from `cpu_logical_map[]` (`gic_v3_sgi1r_for_mpidr`):
+Aff3.Aff2.Aff1 plus the Aff0 bit in the target list. The old encoding put
+`1 << logical_cpu` in the Aff0 list with Aff1 = Aff2 = 0, which addresses
+no Jetson CPU but CPU 0 (Aff0 is always 0 there; the #909 fix covered
+SPI routing only). GICv2 (Pi 5, QEMU) uses the CPU-interface bit each
+CPU reads from its banked `GICD_ITARGETSR0` at `gic_cpu_init`.
+
+**EOI of a GICv2 SGI.** `GICC_IAR` for an SGI carries the source CPU in
+bits [12:10] and the EOI must write that same value back. The handler
+used to EOI with the ID only (`IAR & 0x3FF`), which would leave an SGI
+from any CPU but CPU 0 active, and an active SGI is not signalled again.
+`gic_acknowledge()` now returns the whole IAR and `gic_end_interrupt()`
+takes it back (`GIC_IAR_INTID()` gives the ID).
+
+**Callers** (each needs an idle target to run `schedule()` promptly;
+none needs a busy target preempted): `scheduler_add_task_to_cpu()` (new
+tasks and, through `scheduler_add_task()`, every wake: IPC, sleepers,
+`pi_mutex` hand-off, `cpu_supervisor`, load balancing),
+`sched_reposition_task()` and `sched_migrate_task()`.
+
+**Tests.** `test_wake_of_idle_cpu_is_well_under_a_tick`
+(`kernel/tests/test_cross_cpu_wake.c`) wakes a task on an idle CPU at a
+random phase of its tick and requires every wake under 1 ms; with SEV it
+failed 920 of 1,000 attempts on QEMU virt. `test_gic.c` checks the
+GICv3 encoding for every Jetson MPIDR and that SGI_RESCHED reaches every
+CPU from CPU 0 and from the last CPU, three times each.
 
 **x86-64 vector table:**
 
@@ -546,32 +599,6 @@ page; the stack canary and `schedule()`'s SP-range check catch it.
 Both backends short-circuit when `logical_cpu == cpu_id()` (self-IPI
 is redundant — the caller is already running) and when `logical_cpu >=
 cpu_count` (stale `task->assigned_cpu` values from a prior migration).
-
-#### Planned upgrade: targeted ARM64 SGI
-
-Once `gic_send_sgi()` is fixed for dual-cluster MPIDR (Jetson's
-Aff0 is 0 for every CPU, so the current `(1UL << target_cpu)`
-target-list bit is wrong; the C-side fold sites already use
-`cpu_logical_map[]`, but the SGI sender still derives the target
-list from the legacy fold), the ARM64 implementation of
-`smp_notify_cpu` will upgrade from broadcast SEV to:
-
-```c
-void smp_notify_cpu(uint32_t cpu) {
-    gic_send_sgi(cpu, SGI_RESCHED);
-}
-
-void handle_sgi(uint32_t sgi_id) {
-    if (sgi_id == SGI_RESCHED) {
-        /* No-op — the CPU re-checks its queue on the next idle iter
-         * after exception return. If SECONDARY_PREEMPT is on, the
-         * trampoline path picks the new task. */
-    }
-}
-```
-
-Until then, the SEV broadcast is acceptable: per-add overhead is a few
-hundred cycles per idle CPU, and there are rarely more than a handful.
 
 #### Init-time broadcast
 

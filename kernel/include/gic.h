@@ -63,18 +63,24 @@ void gic_set_priority(uint32_t irq, uint8_t priority);
 /*
  * Acknowledge an interrupt (read IAR).
  *
- * Returns the interrupt ID that fired.
- * Must be called at start of IRQ handler.
+ * Returns the IAR value: GIC_IAR_INTID() of it is the interrupt ID. On
+ * GICv2 an SGI's value also holds the source CPU (bits [12:10]), which
+ * the EOI must carry back, so pass the returned value, not the ID, to
+ * gic_end_interrupt(). Must be called at start of IRQ handler.
  */
 uint32_t gic_acknowledge(void);
+
+/* Interrupt ID part of a gic_acknowledge() value. */
+#define GIC_IAR_INTID(iar)  ((iar) & 0x3FFu)
 
 /*
  * Signal end of interrupt (write EOIR).
  *
- * @irq: Interrupt number from gic_acknowledge()
+ * @iar: the value gic_acknowledge() returned (for a non-SGI interrupt
+ *       this equals the interrupt ID)
  * Must be called at end of IRQ handler.
  */
-void gic_end_interrupt(uint32_t irq);
+void gic_end_interrupt(uint32_t iar);
 
 /*
  * Check if an interrupt is pending.
@@ -85,12 +91,52 @@ void gic_end_interrupt(uint32_t irq);
 int gic_is_pending(uint32_t irq);
 
 /*
- * Send a software-generated interrupt (SGI).
+ * SGI numbers used by SLM-OS.
+ *
+ * SGI_RESCHED (#1396): the cross-CPU wake sent by smp_notify_cpu() on
+ * builds whose idle CPUs wait in WFI (smp.h SMP_NOTIFY_SGI). SGI 0 is
+ * left to the Pi 5 `timdiag sgi` probe, which fires and drains SGI 0 by
+ * hand. Both patched BL31s leave SGIs 0-7 in Group 1 Non-secure: Pi 5's
+ * TF-A writes GICD_IGROUPR0 = ~0 on every CPU (gicv2_pcpu_distif_init,
+ * no secure SGIs), Tegra234's TF-A sets every SGI/PPI to G1NS
+ * (gicv3_ppi_sgi_config_defaults) and makes only SGI 8 (SDEI) secure;
+ * tools/tfa-patches/0004-* touches PPI bits only.
+ */
+#define SGI_RESCHED         1
+
+/*
+ * Send a software-generated interrupt (SGI) to one CPU.
  *
  * @irq: SGI number (0-15)
- * @target_cpu: Target CPU mask
+ * @target_cpu: logical CPU id (cpu_logical_map[] index). GICv3 sends to
+ *              that CPU's MPIDR affinity (Aff3.Aff2.Aff1 + Aff0 target
+ *              list), so dual-cluster Jetson is addressed correctly;
+ *              GICv2 uses the CPU-interface mask each CPU read from
+ *              GICD_ITARGETSR0 at its gic_cpu_init.
+ *
+ * Issues DSB ISHST first, so this CPU's earlier stores are visible to
+ * the target before the SGI can be taken there.
  */
 void gic_send_sgi(uint32_t irq, uint32_t target_cpu);
+
+/*
+ * ICC_SGI1R_EL1 value that sends SGI @intid to the single CPU whose MPIDR
+ * is @mpidr (GICv3, affinity routing, IRM = 0). Pure function so tests
+ * can check the encoding on every platform (#1396).
+ *
+ * ICC_SGI1R_EL1: [55:48] Aff3, [47:44] RS, [39:32] Aff2, [27:24] INTID,
+ * [23:16] Aff1, [15:0] TargetList (bit n = Aff0 value RS*16 + n).
+ */
+static inline uint64_t gic_v3_sgi1r_for_mpidr(uint32_t intid, uint64_t mpidr)
+{
+    uint64_t aff0 = mpidr & 0xFFu;
+    uint64_t aff1 = (mpidr >> 8) & 0xFFu;
+    uint64_t aff2 = (mpidr >> 16) & 0xFFu;
+    uint64_t aff3 = (mpidr >> 32) & 0xFFu;
+    return (aff3 << 48) | ((aff0 >> 4) << 44) | (aff2 << 32) |
+           ((uint64_t)(intid & 0xFu) << 24) | (aff1 << 16) |
+           (1ULL << (aff0 & 0xFu));
+}
 
 /*
  * Per-CPU GIC initialization.

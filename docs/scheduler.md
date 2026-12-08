@@ -1148,14 +1148,15 @@ Full implementation will be added in Phase 5 with actual inference engine integr
 
 `scheduler_add_task_to_cpu()` calls `smp_notify_cpu(logical_cpu)`
 after enqueuing a task on another CPU's run queue so that the
-target, if currently idle (WFE on ARM64 / HLT on x86-64), wakes
+target, if currently idle (WFI or WFE on ARM64 / HLT on x86-64), wakes
 immediately and picks up the new task without waiting for its next
 local timer tick. A call with `logical_cpu == cpu_id()` is a cheap
 no-op.
 
 | Platform | Backend |
 |---|---|
-| ARM64 (Pi 5, Jetson, QEMU_VIRT) | `sev` — in `kernel/sched/smp.c` |
+| ARM64, WFI idle (QEMU_VIRT, default Pi 5 and Jetson; `SMP_NOTIFY_SGI`) | SGI_RESCHED (SGI 1) to the target only — `kernel/sched/smp.c`, #1396 |
+| ARM64, WFE idle on secondaries (Jetson `JETSON_HW_TICK=OFF`, Pi 5 `SECONDARY_PREEMPT=OFF`) | `sev` — in `kernel/sched/smp.c` |
 | x86-64 | Reschedule IPI on LAPIC vector 49 — handler in `kernel/arch/x86_64/platform_x86.c` |
 
 The x86-64 handler calls `schedule()` directly (NOT `scheduler_tick()`) so
