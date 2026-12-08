@@ -180,7 +180,7 @@ All on jetson-nano-1. "Linux" is MAXN_SUPER + `jetson_clocks` unless the row say
 | Q3 / L2 / L3 | TTFT, 512 / 2048 tokens | 564 / 2314 ms; prefill 2290 ms at 2048 (894 tok/s) | llama-server 270.0 / 1100.4 ms; Ollama 279.0 / 1117.1 ms; llama-bench pp512 264.4 ms, pp2048 1093.9 ms | Long-prompt TTFT is 2.1 times llama.cpp's: prefill is SLM-OS's weak side |
 | Q4 / L2 | Decode after 512 / 2048 prompt tokens | 53.34 [53.33-53.35] / 51.17 [51.16-51.18] | llama-server 45.12 / 43.85; Ollama 45.51 / 44.20; llama-bench tg128 at depth 512 / 2048: 46.14 / 44.80 | The decode lead holds at depth (17-18 %) |
 | Q5 / L8 | Decode DRAM bandwidth | 53.2 GB/s = 52.1 % of 102.3 GB/s (`slm stats --gpu`; plan bytes 942 MiB = 0.988 GB per token, weights + KV) | same bytes × 45.26 tok/s = 44.7 GB/s = 43.7 % (ADR 0005 method; arithmetic, not measured on Linux) | SLM-OS moves the same bytes per token 19 % faster |
-| Q7 / L6 | CPU path, single thread, p1 | 0.396 tok/s [0.395-0.396], TTFT 160.8 s (n=6, 16 tokens) | llama-bench `-ngl 0 -t 1`: tg128 4.80 tok/s; `-t 6`: 23.45 tok/s (decode only, see note) | SLM-OS's CPU-path decode is 12 times slower than llama.cpp's single-thread decode (#1170) |
+| Q7 / L6 | CPU path, single thread, p1 | 0.395 tok/s [0.395-0.396], TTFT 160.8 s (n=6, 16 tokens) | llama-bench `-ngl 0 -t 1`: tg128 4.80 tok/s; `-t 6`: 23.45 tok/s (decode only, see note) | SLM-OS's CPU-path decode is 12 times slower than llama.cpp's single-thread decode (#1170) |
 | Q8 | Model load | `slm load` 346 ms [344-349] (n=3 boots; zero-copy from the pages the EFI stub filled) | — | Load time; the ESP read itself was not captured (§12) |
 | Q9 / L7 | Peak memory | 1184 MB at `--ctx 4096`, 1084 MB at `--ctx 512` (weights + KV + GPU arena) | llama-server VmHWM 1.78 GB (process RSS, unified memory) | Not the same quantity: no "less memory" claim |
 | L5 | Power | not measurable | VDD_IN during decode: llama.cpp 18.8 W, Ollama 18.6 W; idle 7.5 W. 25W mode: 16.8 / 16.7 W, idle 6.5 W | Linux energy per decoded token is 0.42 J (llama.cpp) and 0.41 J (Ollama) |
@@ -470,8 +470,9 @@ What R5/R8 support:
 - **Nothing about which scheduler is better.** Nearly every cell spans most of 0-100 %. The
   run-to-run spread (the noise floor, R8) is larger than any difference between the
   medians, on both boards.
-- cpu-bound has no deadlines (0 % misses for every policy), and its tasks/s spread overlaps
-  across policies.
+- cpu-bound has no deadlines (0 % misses for every policy). Its tasks/s ranges overlap
+  across policies on the Jetson; on the Pi 5 the heuristic, ai_mlp and ai_xgb ranges do
+  not overlap (see Corrections).
 - The workload bench runs `ai_xgb` although `bench sched-policy` reports no cascade staged.
   What ai_xgb executes in these runs was not established.
 
@@ -661,3 +662,19 @@ settle:
 - **Pi 5 boot comparison.** SLM-OS's "16.4 s to network" uses its telnet shell and Pi OS's
   "24.4 s" uses sshd. Both are "a remote shell accepts a connection", but sshd does more
   work at start-up.
+
+## Corrections
+
+**2026-12-08** (found by the fact critic of docs batch 1, PR #1466; values from
+[`summaries.txt`](../../evidence/bench-2026-12/summaries.txt)):
+
+- §3 Q7: the SLM-OS CPU-path decode median for Qwen2.5-1.5B is **0.395** tok/s
+  [0.395-0.396] (n=6; warm runs 0.395, 0.395, 0.396, 0.396, 0.395, 0.395), not
+  0.396. The "12 times slower" ratio is unchanged (4.80 / 0.395 = 12.2).
+- §10 R5/R8: the cpu-bound tasks/s ranges do **not** all overlap on the Pi 5.
+  Heuristic 703 [702-704], ai_mlp 807 [802-918] and ai_xgb 1034 [952-1128] are
+  disjoint; ai_ppo 635 [615-1093] overlaps them (n=14). On the Jetson all four
+  overlap. "Nothing about which scheduler is better" holds for the deadline-miss
+  results; the cpu-bound throughput differs for three of the four policies on
+  the Pi 5 only (one board, n=14; the Jetson does not reproduce it), with the
+  caveat that what ai_xgb executes in these runs was not established.

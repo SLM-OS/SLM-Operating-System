@@ -73,7 +73,7 @@ x86-64 still reads 0.0 for this slot (sibling work #870).
 ## See also
 
 - `docs/scheduler.md` §AI scheduling
-- `docs/cross-platform-inference-bench.md` — per-platform inference latency
+- `docs/benchmarks.md` — how the learned-policy benches are run; figures in `docs/results.md`
 - `kernel/sched/ai/ai_types.h` — state/action encoding
 - `kernel/sched/ai/ai_inference.h` — forward-pass API
 

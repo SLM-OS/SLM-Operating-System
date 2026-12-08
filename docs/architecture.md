@@ -1,12 +1,11 @@
 # SLM-OS Architecture
 
-Overview of the system as it stands on `main` in November 2026 (written
-against commit `8ec0e330`). This page names the parts and how they connect,
+Overview of the system as it stands on `main` on 7 December 2026 (checked
+against commit `f9fb29b2`). This page names the parts and how they connect,
 and links to the subsystem documents for the detail. Decisions and their
-reasons are in the ADRs (`docs/adr/README.md`). Every source and
-document path below exists on `main` at `8ec0e330`, except
-`docs/adr/README.md` and ADRs 0009 to 0017, which were added together
-with this rewrite; issue, PR and commit numbers point at the change that
+reasons are in the ADRs (`docs/adr/README.md`); measured results are in
+`docs/results.md`. Every source and document path below exists on `main` at
+`f9fb29b2`; issue, PR and commit numbers point at the change that
 established the behaviour described.
 
 ---
@@ -20,6 +19,17 @@ the scheduling and eviction policies as swappable modules, several of them
 learned models. It runs small language models from GGUF files on the CPU
 and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU
 that SLM-OS brings up itself.
+
+**Measured results** (`docs/results.md`, campaign of 2026-12-06/07 at
+`602a5e55`, jetson-nano-1 and pi-5-2). On the Jetson, the GPU program decodes
+Qwen2.5-1.5B Q4_K_M at 53.92 tok/s, 16-19 % faster than llama.cpp CUDA and
+Ollama under JetPack 6.2.1 on the same board at identical clocks; its time to
+first token is 1.45 times llama.cpp's at a 64-token prompt and about 2.1 times
+at 512 and 2048 tokens. Only Qwen2.5-1.5B has a working GPU program
+(Llama-3.2-1B's GPU output is wrong, #1431), and the CPU forward pass is
+single-threaded and far slower than llama.cpp's (#1170). SLM-OS reaches its
+shell 39.1 s after power-on on the Jetson (JetPack: 52.6 s to `login:`, from
+an SD card) and 13.65 s on the Pi 5. Board power under SLM-OS is not measured.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -163,8 +173,11 @@ incoherent. The coherency gauntlet (#1193) measured coherence across all
 CPUs on both boards, including between the Jetson clusters, and found
 that neither core has an SMPEN bit; ADR 0007
 (`docs/adr/0007-cross-cpu-coherency.md`) records the evidence and the
-decision. ADR 0007 measured the cost of the NC placement at, for example,
-2,318 ns against 105 ns per context switch on Pi 5.
+decision. ADR 0007's context-switch figures for the NC placement (2,318 ns
+against 105 ns on Pi 5) timed a `schedule()` call that returned without
+switching (#1394, fixed in #1417; ADR 0007's dated amendment): the removal's
+gain holds for that scheduler path, not for switch cost. A real switch costs
+162 ns on Jetson and 236 ns on Pi 5 (`docs/perf/context-switch.md`).
 
 What remains non-cacheable: a 2 MB block per board (`kernel/mm/ncmem.c`,
 `kernel/include/ncmem.h`, `PLATFORM_HAS_NC_REGION`; Pi 5 `0xFFE00000`,
@@ -247,20 +260,47 @@ lifecycle events. Detail: `docs/scheduler.md`, `docs/smp.md`.
 
 ## Locks in two languages
 
-C code uses `spinlock_t` from `kernel/include/spinlock.h`. On ARM64
-(all three platforms) locks take a barrier-only path until `vmm_init`
-sets `spinlock_hw_enabled` (exclusives fault on pre-MMU memory on
-Cortex-A78AE) and run LDAXR/STXR afterwards. x86-64 uses
-`__atomic_exchange_n` with a `pause` spin loop. Cross-CPU sections use
-`spin_lock_irqsave`. The lwIP core lock (`kernel/net/sys_arch.c`) is
-IRQ-save based and relies on every lwIP caller being pinned to CPU 0.
+Running tasks have been preemptible since #1047 (2026-10-31), after most of
+the kernel was written assuming they were not. The lock-discipline epic
+(#1365, open) turns the lock rules into checks; its parts on `main` are
+below. ADR 0011 records the two-language model.
 
-Rust code in `runtime/` has its own locks. The rule since #1093 (a
-deadlock in `net_pump` on a Rust spinlock held by a preempted task): a Rust
-lock reachable from an IRQs-off path is IRQ-saving (`slm_irq_save` /
-`slm_irq_restore`, as `runtime/src/msg_router.rs` does) or is taken with a
-one-shot try-lock (`runtime/CLAUDE.md`, "Locks reached from IRQs-off
-context"). ADR 0011 records the model.
+**C.** `spinlock_t` from `kernel/include/spinlock.h`. On ARM64 (all three
+platforms) locks take a barrier-only path until `vmm_init` sets
+`spinlock_hw_enabled` (exclusives fault on pre-MMU memory on Cortex-A78AE)
+and run LDAXR/STXR afterwards; `spin_trylock` is strong, failing only when it
+saw the lock held (#1367, `scripts/check-trylock-strong.sh`). x86-64 uses
+`__atomic_exchange_n` with a `pause` spin loop. Cross-CPU sections use
+`spin_lock_irqsave`. The lwIP core lock (`kernel/net/sys_arch.c`) is IRQ-save
+based and relies on every lwIP caller being pinned to CPU 0.
+
+**Rust.** Every lock in `runtime/src` is one type, `sync::RtLock`
+(`runtime/src/sync.rs`, #1104), with a class name and three ways to take it:
+`lock_irqsave` (IRQs masked, short sections without allocation),
+`try_lock` (one attempt, for an IRQs-off reader of a long-held lock) and
+`lock_yielding` (task context only: spins, yields, then sleeps, so a holder
+preempted on the same CPU gets to run). This is the rule that came out of
+#1093, a deadlock in `net_pump` on a Rust spinlock held by a preempted task.
+`make check-rust-locks` (in `make test`) rejects any other spin lock in the
+crate outside an allowlist. Rules per class: `runtime/CLAUDE.md`, "Locks
+reached from IRQs-off context".
+
+**Lockdep.** Lockdep-lite (`docs/lockdep.md`, `kernel/src/lockdep.c`) checks
+C spinlocks at run time for lock-order inversions, IRQ-unsafe classes,
+sleeping under a lock, cross-CPU unlocks, locks held at task exit and
+recursion, printing one `LOCKDEP:` line per finding. The Rust `lockdep`
+feature reports an `RtLock` class held with IRQs on by a preemptible task
+and waited on with IRQs masked. Both are on in test kernels and off in
+production images (`LOCKDEP=ON|OFF`); with them off, production objects are
+byte-identical to a build without lockdep.
+
+**GPU dispatch lock.** `g_gpu_dispatch_lock` is held with IRQs masked, so no
+UART print may run under it: `scripts/check-gpu-lock-print.py` checks this
+statically in `make test`, and `LOCKDEP=ON` kernels count prints made by the
+lock's holder at run time (#1365 L4).
+
+The lock-section audit of every acquisition in `kernel/` and `runtime/src`
+at `776c2a82` is `docs/archive/structural/locks-1-audit.md`.
 
 ---
 
@@ -347,13 +387,23 @@ ownership and opaque handles are in `docs/ffi.md`; crate conventions in
   UEFI-direct boot, `slm launch --gpu auto|on` runs the forward pass as
   one GPU command stream (`kernel/gpu/slm_prog.c`,
   `runtime/src/slm/gpu_program.rs`, ADR 0003, ADR 0004, ADR 0005), with
-  in-place channel recovery after a step timeout (ADR 0006). Detail:
-  `docs/design/slm-gpu-program.md`, `docs/design/slm-integration.md`.
+  in-place channel recovery after a step timeout (ADR 0006). A session opens
+  on the per-op path (`ForwardPath::PerOp`, with RMSNorm and GQA on the GPU
+  through the operator library) until `slm launch` moves it to the program or
+  the CPU (ADR 0003, note of 2026-12-04). Only Qwen2.5-1.5B has a working
+  program today: Llama-3.2-1B's output is wrong (#1431), and a model whose
+  hidden size is not a multiple of 256 (SmolLM2-135M) gets no program and
+  runs on the CPU. The CPU forward pass is single-threaded (#1170). Measured
+  figures: `docs/results.md`. Detail: `docs/design/slm-gpu-program.md`,
+  `docs/design/slm-integration.md`.
 - **ONNX.** `runtime/src/loader/` and `runtime/src/inference/`.
 - **Inference devices.** A registry with a vtable per backend,
-  `kernel/inference/inference_device.c`; backends are the CPU
+  `kernel/inference/inference_device.c`; its backends are the CPU
   (`kernel/sched/ai/inference_cpu.c`) and the Hailo NPU
-  (`kernel/inference/inference_device_hailo.c`).
+  (`kernel/inference/inference_device_hailo.c`). The GA10B GPU is not one of
+  them: GPU work (the SLM GPU program, the MNIST pipeline, the GPU-backed
+  policies) goes through the GPU consumers (`gpu use ...`,
+  `kernel/src/gpu_consumer.c`) and the GPU driver below.
 - **Model engines.** `kernel/src/model_engine.c` reads `.meta` sidecars
   and dispatches launches by model kind.
 
@@ -368,7 +418,7 @@ bring-up, MNIST and policy pipelines). An operator library (`.incbin` via
 supplies the GPU kernels. The x86-64 RTX 3050 path drives GSP-RM
 (`kernel/gpu/nvidia/gsp.c`, `kernel/arch/x86_64/nvidia_gpu.c`); its
 status is in `docs/x86-64-gpu-inference-status.md`. Pi 5 and QEMU have no
-compute GPU. Detail: `docs/gpu.md`, `docs/gpu-compute.md`,
+compute GPU. Detail: `docs/gpu.md`,
 `docs/nvidia-gsp.md`, `docs/fact-sheets/gpu-inference.md`.
 
 ### Hailo NPU (Pi 5 AI HAT+), frozen
@@ -426,12 +476,15 @@ The path is ADR 0017. Detail: `docs/hailo-protocol-architecture.md`,
   and wolfCrypt (`kernel/lib/wolfssh/`, `kernel/lib/wolfcrypt/`,
   `kernel/net/ssh/`, build option `NET_SSHD`), HTTP client
   (`kernel/src/net_http.c`). NICs: virtio-net (QEMU MMIO, x86-64 PCI), Cadence
-  MACB through RP1 (Pi 5, `kernel/drivers/macb.c`), USB CDC-ECM over the
-  Tegra xHCI (Jetson, `kernel/usb/class/cdc_ecm.c`,
-  `kernel/drivers/usb/xhci/`). An RTL8168 driver for Jetson PCIe
-  (`kernel/drivers/eth_rtl8169.c`) is Stage-1 scaffolding whose init does
-  not set up rings (#25). ADR 0014. Detail: `docs/networking.md`,
-  `docs/ssh.md`, `docs/security.md`.
+  MACB through RP1 (Pi 5, `kernel/drivers/macb.c`; bulk receive collapses,
+  #1425), and on Jetson both USB CDC-ECM over the Tegra xHCI
+  (`kernel/usb/class/cdc_ecm.c`, `kernel/drivers/usb/xhci/`) and the onboard
+  RJ45, an RTL8168H on PCIe C8 driven as `eth0`
+  (`kernel/drivers/eth_rtl8169.c`, `eth_rtl8169_hw.c`; #25). The x86-64 PC's
+  own NIC has no driver (#243). The unauthenticated telnet shell starts at
+  boot on Pi 5 and Jetson (`NET_TELNETD_AUTOSTART`); the SSH daemon is built
+  only with `NET_SSHD=ON`, off by default. ADR 0014. Detail:
+  `docs/networking.md`, `docs/ssh.md`, `docs/security.md`.
 
 ---
 
@@ -495,10 +548,15 @@ suites in `kernel/tests/` under QEMU, together with host-side checks under
 `check-gpu-shell-lock.py`, `check-gpu-lock-print.py`, `check-emc-rate-path.py`, `check-rust-locks.py`). The Rust crate has
 host unit tests, run twice by `make runtime-test` (`--features slm`, then
 `--features slm,ai_eviction_models`; `Makefile`), which the ARM64
-`make test` runs too, in its own cargo target dir (#1365 L5). CI is a report-only
-GitHub Actions build matrix that builds every platform × option, build
-only, on pull requests and nightly (#1251); hardware verification stays in
-lab sessions, through labctl. The test kernel takes a test filter and a
+`make test` runs too, in its own cargo target dir (#1365 L5). Test kernels
+build with lockdep on (above). At `602a5e55` the ARM64 suite held 119 suites
+and 2,870 tests, x86-64 76 suites and 1,771 tests (`docs/results.md`). CI is
+a GitHub Actions workflow on pull requests to `main`, nightly and by hand
+(#1251): its build cells build every platform × option and only report, and
+its `qemu-test` job runs `make test` (QEMU ARM64, default and `NET_SSHD=ON`),
+where a test failure fails the run (#1375). The fuller local sweep is `/ci`
+(`.claude/commands/ci.md`). Hardware verification stays in lab sessions,
+through labctl. The test kernel takes a test filter and a
 repeat count (#1243; see `docs/testing.md`). Detail: `docs/testing.md`,
 `docs/fact-sheets/testing.md`.
 
@@ -518,7 +576,7 @@ Recorded with the user's answers to the backfilled ADRs (2026-11-14):
   the kernel moved out of the user tables to a high-VA TTBR1_EL2 mapping,
   PAN on with checked user copies (#29), and the shell verbs moved to
   user-space ELF programs (ADR 0012). Today the only EL0 ELF consumer is
-  the `userelf` verb (`kernel/src/shell_sys.c:712`).
+  the `userelf` verb (`cmd_userelf` in `kernel/src/shell_sys.c`).
 - **Retire kexec.** Done on Jetson: UEFI-direct is its only boot path
   (ADR 0018, #1252). On x86-64 GRUB Multiboot2 is the supported path, and
   the two kexec loader variants stay as a lab-only GPU research harness
