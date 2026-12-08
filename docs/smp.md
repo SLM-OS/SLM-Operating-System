@@ -571,8 +571,13 @@ tasks and, through `scheduler_add_task()`, every wake: IPC, sleepers,
 
 **Tests.** `test_wake_of_idle_cpu_is_well_under_a_tick`
 (`kernel/tests/test_cross_cpu_wake.c`) wakes a task on an idle CPU at a
-random phase of its tick and requires every wake under 1 ms; with SEV it
-failed 920 of 1,000 attempts on QEMU virt. `test_gic.c` checks the
+random phase of its tick, 200 attempts per run. Under deterministic
+virtual time (QEMU `-icount shift=0,sleep=off`) the SEV-only notify left
+1,086 of 1,200 wakes over 1 ms (median about 5 ms, every slow wake ending
+on the target's tick) and the SGI left 0 of 1,200 (4 us each). Under the
+normal real-time `make test` QEMU a loaded host can hold a vCPU off a core
+for milliseconds, so the suite run fails only when more than 10% of the
+wakes take over 1 ms (the SEV-only notify: 89 to 94%). `test_gic.c` checks the
 GICv3 encoding for every Jetson MPIDR and that SGI_RESCHED reaches every
 CPU from CPU 0 and from the last CPU, three times each.
 

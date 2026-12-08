@@ -35,9 +35,10 @@
  * and the SEV-only notify was slow on about 90% of attempts. Under the
  * normal `make test` QEMU (MTTCG, real time) a vCPU thread can be kept
  * off a host core for milliseconds when the host is loaded: on a loaded
- * 8-core host (load average 11 to 13) 1 to 8 of 200 attempts took 1.1
- * to 3.9 ms, none ending on the target's tick (`xwake-slow ...
- * target_ticks_during=0`). So the run fails when more than
+ * 8-core host (load average 11 to 13) 1 to 9 of 200 attempts took 1.0
+ * to 4.3 ms, 47 of the 50 slow ones in ten runs with no tick of the
+ * target in between (`xwake-slow ... target_ticks_during=0`), so the
+ * host, not the tick, ended them. So the run fails when more than
  * WAKE_SLOW_BUDGET_PCT of its idle attempts are slow: still nine times
  * fewer than the 89 to 94% the tick-bound wake produced per run.
  */
