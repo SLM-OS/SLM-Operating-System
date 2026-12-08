@@ -1,0 +1,75 @@
+== jetson-d1: make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON
+image: jetson-d1
+date_utc: 2026-12-07T07:25:56Z
+git_sha: 602a5e55deb221c2f43643b7416b81ae08f135fc
+git_dirty: 0 modified tracked files
+command: make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON
+cc: aarch64-none-elf-gcc (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 13.3.1 20240614
+rustc: rustc 1.94.1 (e408947bf 2026-03-25)
+nvcc: 12.0
+shaders_sha256: e0ed4821ad4f66670fc85872aac7c409bb3f851f2d496efa9d1348800dee69fa
+sha256 jetson-d1.elf: 09bb314829e822b2fd5a234141d41b5a98db9bce36e41632af41be400269a0ba  bytes: 11715952
+sha256 jetson-d1.bin: 58dea8d18e8774d240d3b54090af1b8ff97fda07d5ce2780b379f8363c11cc58  bytes: 9521664
+size (aarch64-none-elf-size -A, text/data/bss):
+     text	   data	    bss	    dec	    hex	filename
+  9365122	 150016	43637888	53153026	32b0d02	/tmp/claude-1000/s/111998003148/scratchpad/images/jetson-d1.elf
+== jetson-d1-ws: make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON WORK_STEALING=ON
+image: jetson-d1-ws
+date_utc: 2026-12-07T07:27:53Z
+git_sha: 602a5e55deb221c2f43643b7416b81ae08f135fc
+git_dirty: 0 modified tracked files
+command: make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON WORK_STEALING=ON
+cc: aarch64-none-elf-gcc (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 13.3.1 20240614
+rustc: rustc 1.94.1 (e408947bf 2026-03-25)
+nvcc: 12.0
+shaders_sha256: e0ed4821ad4f66670fc85872aac7c409bb3f851f2d496efa9d1348800dee69fa
+sha256 jetson-d1-ws.elf: 9646839639893602e87cb7d6bf69685c5aa6b11eff456d4b47494dc8f5002ff3  bytes: 11715952
+sha256 jetson-d1-ws.bin: 04e8aed16378fe8c8fc79c35262bf62e6df7722d29386b3f97a005c929acb6be  bytes: 9521664
+size (aarch64-none-elf-size -A, text/data/bss):
+     text	   data	    bss	    dec	    hex	filename
+  9365122	 150016	43637888	53153026	32b0d02	/tmp/claude-1000/s/111998003148/scratchpad/images/jetson-d1-ws.elf
+== jetson-default: make kernel PLATFORM=JETSON_ORIN_NANO
+image: jetson-default
+date_utc: 2026-12-07T07:29:40Z
+git_sha: 602a5e55deb221c2f43643b7416b81ae08f135fc
+git_dirty: 0 modified tracked files
+command: make kernel PLATFORM=JETSON_ORIN_NANO
+cc: aarch64-none-elf-gcc (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 13.3.1 20240614
+rustc: rustc 1.94.1 (e408947bf 2026-03-25)
+nvcc: 12.0
+shaders_sha256: e0ed4821ad4f66670fc85872aac7c409bb3f851f2d496efa9d1348800dee69fa
+sha256 jetson-default.elf: 56a0df0f2a8db879765042222009f57169afdc3ed643c1e73ed730fd596be734  bytes: 11341528
+sha256 jetson-default.bin: 9ce575089638f1c436c12f59e5079319c0c5fcd529852422cd5f6cfe67d5d7d8  bytes: 9193984
+size (aarch64-none-elf-size -A, text/data/bss):
+     text	   data	    bss	    dec	    hex	filename
+  9026578	 150016	43604800	52781394	3256152	/tmp/claude-1000/s/111998003148/scratchpad/images/jetson-default.elf
+== pi5-d1: make kernel PLATFORM=RASPI5 NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON
+image: pi5-d1
+date_utc: 2026-12-07T07:31:23Z
+git_sha: 602a5e55deb221c2f43643b7416b81ae08f135fc
+git_dirty: 0 modified tracked files
+command: make kernel PLATFORM=RASPI5 NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON
+cc: aarch64-none-elf-gcc (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 13.3.1 20240614
+rustc: rustc 1.94.1 (e408947bf 2026-03-25)
+nvcc: 12.0
+shaders_sha256: e0ed4821ad4f66670fc85872aac7c409bb3f851f2d496efa9d1348800dee69fa
+sha256 pi5-d1.elf: b8728e240c8b0b2d4994a2362c3b71a65ba59a3d13ea98ce4accc65207bed582  bytes: 10594568
+sha256 pi5-d1.bin: 73dd9f0bcd9b97406ac7bc4e1f0c05626845dd3a072378eedbde341a05ec6077  bytes: 8431600
+size (aarch64-none-elf-size -A, text/data/bss):
+     text	   data	    bss	    dec	    hex	filename
+  8280026	 149488	36785088	45214602	2b1eb8a	/tmp/claude-1000/s/111998003148/scratchpad/images/pi5-d1.elf
+== pi5-default: make kernel PLATFORM=RASPI5
+image: pi5-default
+date_utc: 2026-12-07T07:32:59Z
+git_sha: 602a5e55deb221c2f43643b7416b81ae08f135fc
+git_dirty: 0 modified tracked files
+command: make kernel PLATFORM=RASPI5
+cc: aarch64-none-elf-gcc (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 13.3.1 20240614
+rustc: rustc 1.94.1 (e408947bf 2026-03-25)
+nvcc: 12.0
+shaders_sha256: e0ed4821ad4f66670fc85872aac7c409bb3f851f2d496efa9d1348800dee69fa
+sha256 pi5-default.elf: b93bc7d00c378b141a2a9c58ba0811a3ea8d3ce4c17d0ab614b67b3d37007248  bytes: 10207856
+sha256 pi5-default.bin: 707e0caca335f32e0e01e2234e095d8adb9709de4f427de47bdb7d7f98dfc402  bytes: 8091536
+size (aarch64-none-elf-size -A, text/data/bss):
+     text	   data	    bss	    dec	    hex	filename
+  7941258	 149392	36752000	44842650	2ac3e9a	/tmp/claude-1000/s/111998003148/scratchpad/images/pi5-default.elf

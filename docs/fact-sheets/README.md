@@ -36,21 +36,31 @@ that was attempted but blocked.
 | SMP | ✅ 4 cores | ✅ 4 cores | ✅ 6 cores | ✅ 8 cores | [smp.md](smp.md) |
 | Memory management | ✅ | ✅ | ✅ | ✅ | [memory.md](memory.md) |
 | Preemptive multitasking | ✅ HW | ✅ HW (default `SECONDARY_PREEMPT=ON`) / 🟡 cooperative (`SECONDARY_PREEMPT=OFF` plus `EXTRA_KERNEL_CMAKE_ARGS="-DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON"`, see preemption.md) | ✅ HW (default `JETSON_HW_TICK=ON`) / 🟡 cooperative (`JETSON_HW_TICK=OFF`) | ✅ HW | [preemption.md](preemption.md) |
-| Networking | ✅ DHCP + ping | ✅ DHCP + ping | ✅ DHCP + ping (RJ45 RTL8168 + USB CDC-ECM) | ✅ DHCP + ping | [networking.md](networking.md) |
-| GPU / accelerator inference | — | ❌ Hailo-8L NPU blocked at boundary IN ch=2 (#682) — documented limitation, see [hailo-inference-wedge.md](../hailo-inference-wedge.md) | ✅ GA10B HMMA + dispatcher | 🟡 SEC2 priv-lockdown blocks dispatch (#185) | [gpu-inference.md](gpu-inference.md) |
-| Storage / filesystem | ✅ RAM disk + LittleFS | ✅ | ✅ | ✅ | [storage.md](storage.md) |
+| Networking | ✅ DHCP + ping (virtio-net) | 🟡 DHCP, ping and the telnet shell work; bulk receive collapses ([#1425](https://github.com/SLM-OS/SLM-Operating-System/issues/1425)) | ✅ DHCP, telnet, iperf3 (RJ45 RTL8168H on PCIe C8 + USB CDC-ECM) | 🟡 virtio-net in QEMU only; no driver for the PC's NIC (#243) | [networking.md](networking.md) |
+| GPU / accelerator inference | — | ❌ Hailo-8L NPU: inference never completes; path frozen ([ADR 0017](../adr/0017-hailo-path.md), [hailo-inference-wedge.md](../hailo-inference-wedge.md)) | ✅ GA10B, powered up from cold by SLM-OS; HMMA kernels and dispatcher | 🟡 SEC2 priv-lockdown blocks dispatch (#185) | [gpu-inference.md](gpu-inference.md) |
+| Storage / filesystem | ✅ RAM disk + LittleFS (not persistent) | ✅ persistent on the SD card (FAT32 + LittleFS image) | ✅ RAM-backed LittleFS (not persistent); models read from the NVMe ESP at boot ([ADR 0002](../adr/0002-uefi-model-delivery.md)) | ✅ RAM disk + LittleFS (not persistent) | [storage.md](storage.md) |
 | Shell / observability | ✅ | ✅ | ✅ | ✅ | [shell.md](shell.md) |
-| AI task scheduler | ✅ NEON | ✅ NEON | ✅ NEON | ✅ SSE | [ai-scheduler.md](ai-scheduler.md) |
+| AI task scheduler | ✅ NEON (`AI_SCHED=ON`; default OFF) | ✅ NEON (default ON) | ✅ NEON (default ON); `ai_mlp` can run on the GPU | ✅ SSE (`AI_SCHED=ON`; default OFF) | [ai-scheduler.md](ai-scheduler.md) |
 | AI page eviction | ✅ | ✅ | ✅ | ✅ | [ai-eviction.md](ai-eviction.md) |
 | IPC (message router) | ✅ | ✅ | ✅ | ✅ | [ipc.md](ipc.md) |
 | Components (hot-swap) | ✅ | ✅ | ✅ | 🟡 no EL0 yet | [components.md](components.md) |
 | Lua scripting | ✅ 5.4.7 | ✅ | ✅ | ✅ | [lua.md](lua.md) |
 | Multi-session shell (TCP + telnet + telnetd) | ✅ | ✅ | ✅ (RJ45 RTL8168 + USB CDC-ECM) | ✅ | [shell.md](shell.md) |
 | SSH (port 2222, wolfSSH + wolfCrypt, Ed25519 + scrypt auth; built only with `NET_SSHD=ON`, default OFF) | ✅ | ✅ (autostart ON when built) | ✅ (autostart ON when built) | — not built (wolfSSH is ARM64-only) | [networking.md](networking.md) |
-| Generative SLM (Qwen2.5-1.5B Q4_K_M) | ✅ CPU | ✅ CPU | ✅ CPU + whole forward pass on the GPU (GPU program, `slm launch --gpu auto\|on`) | 🟡 SSE | [slm-integration.md](slm-integration.md) |
+| Generative SLM (GGUF) | ✅ CPU, small models (1 GB guest RAM) | 🟡 CPU: SmolLM2-135M measured; Qwen2.5-1.5B does not fit the 512 MB weight pool | ✅ CPU (Qwen2.5-1.5B, Llama-3.2-1B, SmolLM2-135M) + whole forward pass on the GPU for Qwen2.5-1.5B (GPU program, `slm launch --gpu auto\|on`); Llama-3.2-1B GPU output wrong ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)) | 🟡 SSE | [slm-integration.md](slm-integration.md) |
+| Camera (IMX219) | — | — | ✅ capture through the camera RTCPU (RCE) after a UEFI-direct boot | — | [jetson-camera-imx219-driver-notes.md](../jetson-camera-imx219-driver-notes.md) |
 | Testing / CI | ✅ full | 🟡 HW-in-loop | 🟡 HW-in-loop | ✅ QEMU + HW | [testing.md](testing.md) |
 
 ---
+
+Additional notes:
+
+- Learned-policy rows: trained models are compiled in only with
+  `AI_WEIGHTS=real EVICTION_MODELS=ON`; default builds carry synthetic
+  scheduler weights and no eviction models.
+- Measured figures for every row that has one (inference, boot, network,
+  kernel benchmarks, learned policies) are in [`../results.md`](../results.md),
+  campaign of 2026-12-06/07 at `602a5e55`.
 
 ## How to use these sheets
 
@@ -64,4 +74,4 @@ that was attempted but blocked.
 - [`../design/`](../design/) — design specs and engineering proposals (forward-looking).
 - [`../contracts/`](../contracts/) — stable interface contracts (e.g. runtime blob formats, device-file layout).
 
-*Last updated: 6 December 2026*
+*Last updated: 7 December 2026*
