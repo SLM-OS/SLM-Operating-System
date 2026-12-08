@@ -108,6 +108,19 @@ At the end of run A's log:
   compiler check because run A's container still had the old PATH setup
   (finding A5); it passed after the `~/.profile` line was added.
 
+## After the new-developer review
+
+The tutorial's QEMU session ran `component run digit_classifier` and then
+`msg send /input/digits go`. In the reviewer's container and in run B's
+container, the shell read nothing until `digit_classifier` had timed out and
+exited, so the message reached no subscriber. The cause is #1491:
+`digit_classifier` runs at `NORMAL` priority and polls with `yield()` on CPU 0,
+and that starves the `IDLE` shell. The tutorial now shows a `listener`-only
+session, re-run in run B's container with the output it quotes, and names the
+defect. The same run checked that the telnet client comes from the `telnet`
+package (`inetutils-telnet` 2.5) and that a session to port 2323 opens after
+`net init` and `telnetd start`.
+
 ## Not checked in a container
 
 Board deploys (Pi 5, Jetson, x86-64 SSD), the GA10B firmware fetch (needs a

@@ -59,6 +59,11 @@ root).
 
 ## 2. System packages
 
+In a fresh container image (not a desktop install), the time-zone and keyboard
+prompts of the dependencies stop the install. There, set the variable after
+`sudo`, which drops the caller's environment:
+`sudo DEBIAN_FRONTEND=noninteractive apt install -y ...`.
+
 ```bash
 sudo apt install -y \
     build-essential cmake ninja-build python3 \
@@ -79,11 +84,6 @@ sudo apt install -y \
 | `grub-pc-bin`, `grub-common`, `xorriso` | `grub-mkrescue`: the x86-64 boot and test ISOs. |
 | `mtools`, `gdisk` | The UEFI disk image for bare-metal x86-64 (`make x86-disk`). |
 | `linux-firmware-nvidia-graphics`, `zstd` | The GA107 GSP firmware an x86-64 kernel embeds from `/lib/firmware/nvidia/ga107/gsp/`. Without it every x86-64 build stops in `nvidia_gsp_firmware.S`, even with `ENABLE_GSP_FIRMWARE=OFF` (#1247). Not needed for ARM64-only work. |
-
-In a fresh container image (not a desktop install), the time-zone and keyboard
-prompts of the dependencies stop the install. Set the variable after `sudo`,
-which drops the caller's environment:
-`sudo DEBIAN_FRONTEND=noninteractive apt install -y ...`.
 
 ---
 
@@ -192,8 +192,16 @@ clang-tidy --version
 python3 --version
 ```
 
-Then build and test: [`building.md`](building.md) for the targets,
-[`getting-started.md`](getting-started.md) for the first run. In the
+Then, in the repository root:
+
+```bash
+make test
+```
+
+ends, after several minutes, with `PASSED - All tests passed (exit code 0)`.
+What it runs and how to read a failure are in [`building.md`](building.md);
+the first `make run` and the shell are in
+[`getting-started.md`](getting-started.md). In the
 reference container, following this page from a bare `ubuntu:24.04` image, the
 first `make test` passed 14 min 22 s after the clone started, installs
 included; with the tools already installed, a fresh clone took 7 min 8 s to

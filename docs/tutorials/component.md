@@ -143,15 +143,30 @@ A session in QEMU (`make run`):
 
 ```
 slmos> component run listener
-slmos> msg send events hello
-slmos> component run digit_classifier
-slmos> msg send /input/digits go
+Component 'listener' v1.0 started (idx=0, task=9)
+slmos> [listener] Started (component 0), subscribed to 'events'
+msg send events hello
+[listener] [events] "hello" (msg #1)
+Message delivered to 1 subscriber(s)
 slmos> msg list
+Message Router (1 topics):
+  Topic 'events' (1 subscribers):
+    → component 'listener' (idx 0)
 slmos> component list
+Registered Components: 1
+  Idx  Name                 Version   Type        State       Pri
+  ---  ----                 -------   ----        -----       ---
+    0  listener             1.0       service     running     idle
 ```
 
-`listener` prints `hello`; `digit_classifier` loads MNIST if needed, runs it
-on the message and publishes the class on `/output/class`. The same steps from
+`listener` exits 30 s after its last message.
+
+**Known defect (#1491):** `digit_classifier` cannot be driven from the shell
+this way. It runs at `NORMAL` priority on CPU 0 and polls with `yield()`, so
+the shell (`IDLE`, also on CPU 0) gets no CPU time while it waits: commands
+typed after `component run digit_classifier` are read only when its 30 s
+timeout has expired and it has exited (`Exiting (0 inferences)`), and a
+`msg send /input/digits go` then reaches no subscriber. The same steps from
 Lua, with the hot swap, are `lua-admin /mnt/files/demo.lua`
 ([`../getting-started.md`](../getting-started.md#the-demo)).
 
@@ -262,8 +277,11 @@ Add the component to `builtin_components[]` in the same file:
 
 Priority: `IDLE` is the shell's own priority, so the component and the shell
 take turns on CPU 0. A higher priority runs before the shell whenever it is
-ready, so a long computation at `NORMAL` or above makes the shell unresponsive
-until it yields or blocks (the reason `slm-runner` runs at `IDLE`).
+ready, so a component at `NORMAL` or above makes the shell unresponsive until
+it blocks (sleeps, waits) or exits. `yield()` does not help: the scheduler picks
+the higher-priority task again, which is how `digit_classifier` starves the
+shell (#1491). A component that polls for messages runs at `IDLE`, as
+`temp_alert` above, `listener` and `slm-runner` do.
 
 ### 3. Inference, if the component needs a model
 

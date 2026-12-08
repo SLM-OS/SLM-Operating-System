@@ -66,6 +66,6 @@ publishing, hot swap). The EL0 bring-up itself is done.
 - [`../ipc.md`](../ipc.md): message router and the other IPC mechanisms
 - `kernel/src/component_runtime.c`, `kernel/include/component.h`,
   `kernel/include/syscall.h`
-- Issues: #41 (signing and distribution), #1397 (topic-length defect)
+- Issues: #41 (signing and distribution), #1397 (topic-length defect), #1491 (`digit_classifier` starves the shell)
 
 *Last updated: 8 December 2026*

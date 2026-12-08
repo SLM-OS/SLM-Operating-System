@@ -91,7 +91,7 @@ CMAKE_BUILD_PARALLEL_LEVEL=$(nproc) make kernel
 
 `make run` gives QEMU a user-mode network and forwards host port 2323 to the
 guest's telnet port, so after `net init` and `telnetd start` at the console,
-`telnet 127.0.0.1 2323` reaches a second shell. Using
+`telnet 127.0.0.1 2323` (package `telnet`) reaches a second shell. Using
 the shell is in [`getting-started.md`](getting-started.md).
 
 ### Test

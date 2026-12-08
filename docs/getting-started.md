@@ -52,7 +52,8 @@ slmos> net init
 slmos> telnetd start
 ```
 
-then `telnet 127.0.0.1 2323` from another terminal on the host
+then `telnet 127.0.0.1 2323` from another terminal on the host (the client is
+in the `telnet` package, not in the setup list)
 ([`shell.md`](shell.md); the telnet shell is unauthenticated,
 [`security.md`](security.md)).
 
@@ -105,8 +106,8 @@ script, #1483).
 make test
 ```
 
-runs the host checks, the Rust runtime's host tests, the GA10B host tests and
-then the boot-test kernel in QEMU, and ends with:
+runs the host checks, the host unit tests (GA10B and other GPU and tool
+tests), the Rust runtime's host tests and then the boot-test kernel in QEMU, and ends with:
 
 ```
 Test Results:
