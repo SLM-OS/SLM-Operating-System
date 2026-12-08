@@ -43,7 +43,7 @@ static struct ivc_channel g_rx;
  * because the whole path is bounded by MRQ_POLL_TIMEOUT_US (100 ms)
  * and no sleep/alloc happens inside it.
  */
-static spinlock_t g_mrq_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(g_mrq_lock);
 
 /* Callback thunks so ivc_handshake doesn't need an HSP dependency. */
 static int  ring_bpmp_doorbell(void)  { return hsp_ring_bpmp(); }

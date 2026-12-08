@@ -99,7 +99,7 @@ struct sshd_conn {
 /* Module state                                                      */
 /* ---------------------------------------------------------------- */
 
-static spinlock_t          g_mod_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(g_mod_lock);
 static struct tcp_pcb     *g_listen_pcb;
 static uint16_t            g_listen_port;
 static WOLFSSH_CTX        *g_ctx;

@@ -71,6 +71,10 @@ done
 for o in "${main_only[@]}"; do
     check "$o" kernel
 done
+# LOCKDEP (#1365 L2): OFF by default in production images, ON by default
+# in the test kernel, so each variant is toggled away from its default.
+check LOCKDEP=ON kernel kernel-kexec kernel-bzimage
+check LOCKDEP=OFF kernel-test
 
 # Per-platform AI scheduler default: ON for Pi 5 and Jetson (the
 # Jetson sched-MLP GPU pipeline runs the ai_mlp weights, #1092), OFF

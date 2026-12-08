@@ -26,6 +26,9 @@ slm = []
 ai_eviction = []
 # Also pulls in the generated XGBoost (~1.3 MB) and int8 MLP weights (M4).
 ai_eviction_models = ["ai_eviction"]
+# Set by the Makefile when the kernel being built has LOCKDEP on (debug
+# and boot-test kernels; docs/lockdep.md). No Rust code depends on it yet.
+lockdep = []
 
 [lints.rust]
 warnings = "deny"

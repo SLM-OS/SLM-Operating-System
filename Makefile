@@ -116,6 +116,18 @@ endif
 #   make kernel PLATFORM=JETSON_ORIN_NANO SETWAY_INVAL=OFF
 SETWAY_INVAL ?=
 
+# Lockdep-lite for C spinlocks (#1365 L2, docs/lockdep.md). A debug option:
+# OFF in production images, ON by default in boot-test kernels.
+#
+#   make kernel LOCKDEP=ON     production image with lockdep
+#   make test LOCKDEP=OFF      test kernel without lockdep
+#
+# Empty (the default) passes nothing to the production configures, so their
+# build signatures and objects are unchanged; the test kernel gets ON.
+LOCKDEP ?=
+KERNEL_LOCKDEP_CMAKE_ARGS = $(if $(filter ON,$(LOCKDEP)),-DLOCKDEP=ON)
+KERNEL_TEST_LOCKDEP := $(if $(filter OFF,$(LOCKDEP)),OFF,ON)
+
 # CMake arguments for the preemption flags. Every kernel configure rule
 # (kernel, kexec, bzImage, test) passes this one variable, and
 # print-preempt-config prints it, so scripts/check-preempt-config.sh
@@ -191,6 +203,16 @@ ifeq ($(EVICTION_MODELS),ON)
     CARGO_FEATURES := ai_eviction_models
 else ifeq ($(DISABLE_EVICTION),OFF)
     CARGO_FEATURES := ai_eviction
+endif
+# Rust `lockdep` feature (docs/lockdep.md): on when the kernel this make
+# builds has lockdep on, i.e. LOCKDEP=ON, or a test-kernel goal without
+# LOCKDEP=OFF. The test kernel's runtime is built in the _kernel-test-build
+# sub-make, whose goal is listed here.
+LOCKDEP_TEST_GOALS := test kernel-test _kernel-test-build
+RUNTIME_LOCKDEP := $(if $(filter ON,$(LOCKDEP)),ON,$(if $(filter OFF,$(LOCKDEP)),OFF,$(if $(filter $(LOCKDEP_TEST_GOALS),$(MAKECMDGOALS)),ON,OFF)))
+ifeq ($(RUNTIME_LOCKDEP),ON)
+    LOCKDEP_COMMA := ,
+    CARGO_FEATURES := $(if $(CARGO_FEATURES),$(CARGO_FEATURES)$(LOCKDEP_COMMA)lockdep,lockdep)
 endif
 ifeq ($(CARGO_FEATURES),)
     CARGO_FEATURES_FLAG :=
@@ -321,9 +343,9 @@ KERNEL_BLOB_CMAKE_ARGS = \
 	$(if $(OPLIB_BLOB),-DOPLIB_BLOB=$(OPLIB_BLOB)) \
 	$(if $(MNIST_DIGITS_DIR),-DMNIST_DIGITS_DIR=$(MNIST_DIGITS_DIR))
 
-KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
-KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) -DKEXEC_BUILD=1 $(EXTRA_KERNEL_CMAKE_ARGS)
-KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(KERNEL_LOCKDEP_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) -DKEXEC_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 # Boot-test filter (docs/testing.md "Running selected tests"):
 #   make kernel-test TEST_FILTER=test_a,test_b TEST_REPEAT=50
 # bakes the filter into the test kernel, for boot paths that cannot pass a
@@ -334,7 +356,7 @@ KERNEL_TEST_FILTER_ARGS = \
 	$(if $(TEST_FILTER),-DTEST_FILTER=$(TEST_FILTER)) \
 	$(if $(TEST_REPEAT),-DTEST_REPEAT=$(TEST_REPEAT)) \
 	$(if $(filter ON,$(FAULT_DUMP_SELFTEST)),-DFAULT_DUMP_SELFTEST=ON)
-KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON -DLOCKDEP=$(KERNEL_TEST_LOCKDEP) $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 
 KERNEL_BUILD_SIGNATURE         = $(strip $(KERNEL_CMAKE_ARGS))
 KERNEL_KEXEC_BUILD_SIGNATURE   = $(strip $(KERNEL_KEXEC_CMAKE_ARGS))
@@ -1579,7 +1601,12 @@ gdb:
 TEST_OUTPUT := $(BUILD_DIR)/test-output.log
 # The NET_SSHD=ON suite runs real scrypt (N=2^15) under TCG and needs
 # ~3-4 min, so it gets a longer cap (#1068).
-TEST_TIMEOUT := $(if $(filter ON,$(NET_SSHD)),400,120)
+# TEST_TIMEOUT is a hang guard, not a time budget. The ARM64 suite takes
+# 103-111 s under TCG on a loaded host, and with LOCKDEP=ON (the test
+# kernel default, #1365) a few seconds more; at 120 s one run in three
+# was killed while still making progress (#1446). ARM64 gets 180 s;
+# x86-64 (62-64 s) keeps 120 s.
+TEST_TIMEOUT := $(if $(filter ON,$(NET_SSHD)),400,$(if $(filter X86_64,$(PLATFORM)),120,180))
 # Hard memory limit for QEMU process (host RSS, not guest RAM).
 # systemd-run enforces this via cgroups — kernel OOM-kills QEMU if exceeded.
 # Guest RAM is QEMU_TEST_MEMORY; this caps total process memory including overhead.
@@ -1796,6 +1823,14 @@ check-cpu-cache-maint:
 	@python3 scripts/check-cpu-cache-maint.py
 	@out="$$(bash scripts/tests/test-check-cpu-cache-maint.sh 2>&1)" || { echo "$$out"; exit 1; }
 
+# #1367: the production build of spin_trylock() is strong on ARM64 (the
+# STXR failure branch retries the LDAXR; no test hook). The boot test runs
+# the boot-test build of the same instruction sequence.
+.PHONY: check-trylock-strong
+check-trylock-strong:
+	@bash scripts/check-trylock-strong.sh
+	@out="$$(bash scripts/tests/test-check-trylock-strong.sh 2>&1)" || { echo "$$out"; exit 1; }
+
 # #1235: the Jetson cam_i2c cold bring-up runs after bpmp_init, UEFI only;
 # its sequence goes through the ops table the QEMU mock tests use, and
 # imx219_power_on brings the bus up through tegra_i2c_cam_bring_up().
@@ -1847,7 +1882,7 @@ check-nic25-wiring:
 	@out="$$(bash scripts/tests/test-check-nic25-wiring.sh 2>&1)" || { echo "$$out"; exit 1; }
 
 .PHONY: test
-test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-cam-i2c-cold-order check-jetson-entry-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
+test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-emc-rate-path check-cpu-cache-maint check-trylock-strong check-cam-i2c-cold-order check-jetson-entry-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
 	@echo "Running kernel tests..."
 	@rm -f $(TEST_OUTPUT)
 ifeq ($(PLATFORM),X86_64)

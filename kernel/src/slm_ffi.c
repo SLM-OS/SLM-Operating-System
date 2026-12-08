@@ -711,7 +711,7 @@ void slm_gpu_sched_dispatch_stats_reset(void)
  * `engine-clear` and `nvgpu cold`. They print, poll or allocate,
  * so they can't simply run under it. They're not meant to run alongside
  * FFI dispatch, and #1143 tracks them. */
-static spinlock_t g_gpu_dispatch_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(g_gpu_dispatch_lock);
 
 /* The cold channel's state and the GPU program in flight (#475, #1171;
  * kernel/gpu/slm_prog.c, gpu_chan_state.h). The program is submitted

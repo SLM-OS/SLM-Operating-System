@@ -12,7 +12,7 @@
 /* Registry of block devices */
 static struct blkdev *devices[BLKDEV_MAX_DEVICES];
 static int device_count = 0;
-static spinlock_t blkdev_lock = SPINLOCK_INIT;
+static DEFINE_SPINLOCK(blkdev_lock);
 static bool initialized = false;
 
 /* String comparison helper (no libc) */

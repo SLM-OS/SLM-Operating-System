@@ -277,6 +277,12 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_shell);
     RUN_SUITE(test_suite_shell_session);
     RUN_SUITE(test_suite_shell_history);
+#if defined(CONFIG_LOCKDEP)
+    /* Seeded lockdep violations first (#1365 L2): every other suite then
+     * runs with the checks armed, and test_suite_lockdep_final fails on
+     * any report outside these seeded tests. */
+    RUN_SUITE(test_suite_lockdep);
+#endif
     RUN_SUITE(test_suite_blob_autoload);
     RUN_SUITE(test_suite_boot_media);
 #if defined(ENABLE_NETWORKING)
@@ -443,6 +449,9 @@ static int harness_run_suites(void)
     harness_banner("Integration Tests (Multi-Core)");
 #if !defined(PLATFORM_X86_64)
     RUN_SUITE(test_suite_integration);
+#endif
+#if defined(CONFIG_LOCKDEP)
+    RUN_SUITE(test_suite_lockdep_final);
 #endif
 
     return total_failures;

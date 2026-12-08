@@ -112,6 +112,10 @@ int test_suite_vmm(void);
 int test_suite_coherency(void);   /* #1193, ARM64 only */
 int test_suite_nc_axis(void);     /* #1193 cacheable placement, ARM64 only */
 int test_suite_percpu_layout(void);   /* #1263 one cache line per per-CPU element */
+#if defined(CONFIG_LOCKDEP)
+int test_suite_lockdep(void);         /* #1365 L2 seeded lockdep violations */
+int test_suite_lockdep_final(void);   /* #1365 L2 no unlisted lockdep reports */
+#endif
 
 /* PMM buddy allocator tests */
 int test_suite_pmm(void);
