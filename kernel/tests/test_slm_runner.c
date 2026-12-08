@@ -1380,6 +1380,13 @@ static void test_runner_honours_session_options(void)
     bus_end();
 }
 
+/* S6 OLD reproduction variant (#1184): window only, no fix. */
+#if defined(CONFIG_RACE_INJECT)
+#define RUNNER_RACE_WINDOW() task_sleep_ms(50)
+#else
+#define RUNNER_RACE_WINDOW() do { } while (0)
+#endif
+
 /*
  * The #1093 rule, on the CPU the runner shares with the shell: a runner parked
  * under back-pressure must hold no lock that an IRQs-off path could spin on.
@@ -1417,6 +1424,7 @@ static void test_runner_parks_without_a_lock(void)
     TEST_ASSERT_EQUAL_INT(0, stop_rc);
     TEST_ASSERT_EQUAL_UINT32(1u, st.running);
 
+    RUNNER_RACE_WINDOW();
     /* While it's busy, a second client is told so instead of mixing replies. */
     bcap_clear();
     if (st.busy) {
