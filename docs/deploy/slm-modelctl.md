@@ -1,8 +1,23 @@
 # `slm-modelctl.py` — Runtime Blob Operator Wrapper
 
-`slm-modelctl.py` is the first operator-focused wrapper around the
-runtime blob path. It now defaults to a subcommand-oriented CLI and
-still preserves the old positional upload form as compatibility mode.
+`scripts/tools/slm-modelctl.py` stages, activates, rolls back and autoloads
+the **runtime blobs** of SLM-OS's learned scheduler and eviction policies
+(formats: [`../contracts/runtime-blob-formats.md`](../contracts/runtime-blob-formats.md)).
+The "slm-" prefix means SLM-OS: this tool does not handle language models. A
+GGUF goes in with `slm-xload.py` or onto the Jetson ESP
+([`../tutorials/slm-models.md`](../tutorials/slm-models.md)); ordinary files go
+in with [`slm-put.py`](slm-put.md), which this tool uses for its uploads.
+
+It wraps the shell's `sched model ...` and `eviction model ...` commands. The
+CLI is subcommand-based; the old positional upload form still works as
+compatibility mode.
+
+**labctl note.** `--labctl`, `--transport serial` and `--tryboot` run the
+`labctl` command-line tool (`labctl info`, `labctl connect`, `labctl ssh`). In
+the SLM-OS lab, hardware is driven only through the labctl MCP server, not its
+CLI, so those modes are for setups where the CLI is allowed. Over the network,
+give the board's address with `--target <ip>`; `--target` defaults to
+`pi-5-2`, a lab board name, so set it explicitly elsewhere.
 
 ## Usage
 
@@ -98,22 +113,44 @@ python3 scripts/tools/slm-modelctl.py \
   eviction cacheus_config
 ```
 
-## Useful flags
+## Flags
 
-- `--target <name-or-host>` — board name, host, or IP
-- `--transport {telnet,serial}` — use telnetd or the serial console
-- `--protocol {auto,framed,legacy}` — upload protocol passed through to `slm-put.py`
-- `--labctl` — resolve telnet targets through `labctl info`
-- `--clear-first` — clear prior runtime state for that kind before loading
-- `--autoload` — after `load` / `apply`, persist that remote blob for boot autoload too
-- `--http-url <url>` — fetch the blob directly on-device with `http get`
-- `--sha256 <hex>` — expected SHA-256 for `--http-url`; the target verifies before accepting the file
-- `--tryboot` — reboot a Pi OS maintenance boot into one-shot SLM-OS first
-- `--expect-raw <n>` — for `probe`, fail unless the sampled raw action matches
-- `--probe-raw <n>` — for `apply`, activate and then run a scheduler probe that must match
-- `--probe-policy {ai_mlp,ai_ppo}` — override the scheduler policy used by `--probe-raw`
-- `--probe-sleep-ms <n>` — control the probe task run window used by `probe` / `--probe-raw`
-- `--debug` — print raw shell responses
+`<domain>` is `eviction` or `sched`; `<kind>` is a blob kind within it
+(`runtime-blob-formats.md`). Common to every subcommand:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--target <name-or-host>` | `pi-5-2` | Board name (with `--labctl` or serial) or host / IP. |
+| `--transport {telnet,serial}` | `telnet` | Shell and upload transport. |
+| `--protocol {auto,framed,legacy}` | `auto` | Passed to `slm-put.py`; its `auto` also tries the faster `binary` stream. |
+| `--labctl` | | Resolve the telnet target through `labctl info`. |
+| `--port N` | 2323 | Telnet port. |
+| `--prompt TEXT` | `slmos> ` | Shell prompt. |
+| `--timeout S` | | Prompt timeout in seconds. |
+| `--connect-retries N` / `--retry-delay S` | 1 / 1.0 | Shell connection attempts and the delay between them. |
+| `--chunk-bytes N` | 512 | Bytes per upload chunk before hex encoding (for `framed` / `legacy`). |
+| `--tryboot` | | Reboot a Pi OS maintenance boot into one-shot SLM-OS first (Notes). |
+| `--debug` | | Print raw shell responses. |
+
+`load` and `apply`:
+
+| Flag | Meaning |
+|---|---|
+| `--clear-first` | Run `<domain> model clear <kind>` before loading. |
+| `--autoload` | After a successful load, also record the blob for boot autoload. |
+| `--http-url <url>` | Fetch the blob on the device with `http get` instead of uploading it. |
+| `--sha256 <hex>` | Expected SHA-256 for `--http-url`; the device rejects a mismatch. |
+
+`apply` only (`load` rejects these):
+
+| Flag | Meaning |
+|---|---|
+| `--probe-raw <n>` | After activating, run a scheduler probe that must return raw action `n`. |
+| `--probe-policy {ai_mlp,ai_ppo}` | Scheduler policy for `--probe-raw`. |
+| `--probe-sleep-ms <n>` | Probe task run time before sampling (default 50). |
+
+`probe` only: `--expect-raw <n>` (fail unless the raw action matches) and
+`--sleep-ms <n>` (probe task run time, default 50).
 
 ## Notes
 
@@ -169,6 +206,11 @@ python3 scripts/tools/slm-modelctl.py \
 
 ## Validation status
 
+The hardware validation below was done on pi-5-2 in April 2026; the script's
+blob workflow last changed on 2026-04-25 (a9fe5f05). Since then only the
+`--tryboot` login changed (#1423, host-tested). No later board run is
+recorded.
+
 - direct-run host-side functional coverage exists in:
   - `python3 scripts/tools/test_slm_tooling.py`
   - `python3 scripts/tools/test_slm_modelctl_tryboot.py` (the `--tryboot`
@@ -202,3 +244,5 @@ python3 scripts/tools/slm-modelctl.py \
   current scheduler AI policies
 - `apply --probe-raw` is hardware-validated on `pi-5-2` for the
   `sched mlp` one-shot load + activate + probe flow
+
+*Last updated: 8 December 2026*

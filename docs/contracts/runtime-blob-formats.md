@@ -3,6 +3,12 @@
 This document specifies the current first-cut runtime blob formats used
 by dynamic eviction and scheduler model loading.
 
+Out of scope: model files. GGUF language models
+([`../tutorials/slm-models.md`](../tutorials/slm-models.md)) and ONNX models
+([`../onnx-support.md`](../onnx-support.md)) have their own formats and
+loaders; runtime blobs carry only policy parameters, managed with
+[`../deploy/slm-modelctl.md`](../deploy/slm-modelctl.md).
+
 These formats are intentionally narrow:
 
 - policy code stays compiled into SLM-OS
@@ -327,7 +333,8 @@ Inner magic: `XGBC` (cascade — see "Why two XGBoost formats" below).
 The scheduler XGBoost cascade is the only blob whose **storage lives
 Rust-side** (`runtime/src/sched/xgb.rs`) rather than the static dense
 pool used by every other scheduler kind. The trained cascade is ~9 MB
-on the shipping model — too large for the per-slot pool — so the C
+on the shipping model (see the provenance note below) — too large for the
+per-slot pool — so the C
 side forwards `SCHED_MODEL_KIND_XGBOOST` calls to the Rust FFI in
 `runtime/src/sched/xgb.rs` and the bytes are owned by Rust heap from
 stage onward.
@@ -398,7 +405,16 @@ kind uses **XGBC** (20-byte node, `u32` children, `MAX_NODES_CASCADE
 = 2_000_000`). The split exists because the shipping scheduler
 `core_clf` flattens to ~450 K nodes — well past the `u16` ceiling
 that XGB1 imposes. Eviction models stay small enough that the
-narrower XGB1 layout is correct. The shared in-memory `Node`
+narrower XGB1 layout is correct.
+
+**Provenance of ~450 K nodes and ~9 MB.** Neither has a recorded
+measurement, and the trained cascade is not in the repository. "~9 MB" is
+the size of the whole three-classifier cascade as stated in the
+`runtime/src/sched/xgb.rs` header (#855, May 2026); "~450 K nodes" is
+`core_clf` alone, as stated in `runtime/src/ml/xgb_tree.rs` (#854). At 20
+bytes per XGBC node, `core_clf` alone would be about 9 MB, so the two
+statements are consistent only if the other two classifiers are small; that
+is an inference, not a measurement. The shared in-memory `Node`
 representation in `runtime/src/ml/xgb_tree.rs` holds children as
 `u32` regardless of wire width; only the parsers differ.
 
@@ -428,3 +444,5 @@ intended improvements are:
 - clearer platform/CPU-topology constraint metadata for scheduler blobs
 - explicit statement of which fields are safe to extend in-place versus
   requiring a new payload version
+
+*Last updated: 8 December 2026*

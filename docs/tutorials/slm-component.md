@@ -22,7 +22,8 @@ component lifecycle and message-router primitives are the same ones the
 | Prompts up to 511 bytes (a 64-token prompt is about 370) | ✅ `make test` |
 | Stop by `/slm/stop`, `slm stop <session>`, or Ctrl-C in `slm ask` | ✅ `make test` |
 | Runner restart, model choice, `--gpu`, bad handle | ✅ `make test` |
-| Real Qwen on Jetson after a cold UEFI-direct boot | ☐ integration stage of #475 |
+| Real Qwen on Jetson after a cold UEFI-direct boot | ☐ not recorded: Qwen runs end to end through `slm prompt` on that boot (#475, D1), but no capture of the runner serving it exists |
+| The steps below, on the tiny test model in QEMU | ✅ run on this checkout in one boot, 2026-12-08, in the order shown (outputs below) |
 | Tests on x86-64 | ⏸️ `kernel/tests/test_slm_runner.c` stays ARM64-only, as `test_slm_shell.c` does; x86-64 builds and links the runner but doesn't run it |
 
 The runner runs **in-kernel only**. The EL0 task path works, but the component
@@ -61,11 +62,15 @@ on the bus and are left out.
 
 ### `/slm/done`
 
-A prompt that ran:
+A prompt that ran (QEMU, the tiny test model, `--max 8`, from Step 3 below;
+the times are the CPU path under QEMU and mean nothing for a board):
 
 ```
-rc=0 stop=eos tokens_in=98 tokens_out=8 msgs=8 dropped=0 ttft_ms=42 decode_ms=180 session=0 prompts=1
+rc=0 stop=max tokens_in=101 tokens_out=8 msgs=7 dropped=0 ttft_ms=3942 decode_ms=289 session=0 prompts=1
 ```
+
+`msgs` is one less than `tokens_out` here because one generated token had no
+printable bytes.
 
 A prompt that couldn't start:
 
@@ -113,13 +118,23 @@ the current one ends; a stop leaves it there.
 
 ## Step 1: Load a Model
 
-On Jetson after a cold UEFI-direct boot the model comes from the boot-time
-delivery in `docs/deploy/jetson-uefi-direct.md`. Otherwise:
+Load the model as [`slm-models.md`](slm-models.md) describes. On the Jetson,
+from `/boot/models`:
 
 ```
-slmos> slm xload qwen <total_bytes>
-slmos> slm load /mnt/files/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slmos> slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
 ```
+
+On QEMU or a Pi 5, from the host with `slm-xload.py` (this is the tiny test
+model the outputs below use):
+
+```
+$ python3 scripts/tools/slm-xload.py <host> tiny scripts/fixtures/slm/tiny_qwen2.gguf
+```
+
+A model still loaded from [`slm-prompt.md`](slm-prompt.md) can be used as it
+is; close that tutorial's session first (`slm close 0`), but do not unload the
+model. The runner opens its own session.
 
 The runner doesn't need a model to start. Without one, a prompt gets
 `rc=-1 err=no-model`, and a model loaded later is picked up by the next prompt
@@ -129,11 +144,15 @@ with no restart.
 
 ## Step 2: Start the Runner
 
+QEMU, this checkout, with the tiny test model loaded as handle 0:
+
 ```
-slmos> slm runner start --gpu auto
-Component 'slm-runner' v1.0.0 started (idx=5, task=12)
-[slm-runner] Started (component 5, session 0, model 0), subscribed to /slm/prompt
-slm-runner: running component=5 session=0 model=0 gpu=auto busy=0 prompts=0 dropped=0
+slmos> slm runner start --max 8
+Component 'slm-runner' v1.0.0 started (idx=0, task=12)
+[slm-runner] Started (component 0, session 0, model 0), subscribed to /slm/prompt
+slm-runner: running component=0 session=0 model=0 gpu=auto busy=0 prompts=0 dropped=0
+slmos> slm runner status
+slm-runner: running component=0 session=0 model=0 gpu=auto busy=0 prompts=0 dropped=0
 ```
 
 `slm runner start` takes every session option of `slm launch` (`--ctx
@@ -146,8 +165,18 @@ same `rust_slm_session_configure` call, plus:
 | `--max N` | Tokens per prompt, 0 for no limit | 256 |
 | `--raw` | Tokenize prompts as given instead of rendering the chat template | Chat template |
 
-Other defaults: `--ctx 4096`, sampler `topkp` with temperature 0.7, top-k 40,
-top-p 0.9, seed 1, `--gpu auto`.
+Other defaults: `--ctx 4096` (larger than `slm launch`'s 2048, on purpose: the
+runner serves whole prompts with the chat template), sampler `topkp` with
+temperature 0.7, top-k 40, top-p 0.9, seed 1, `--gpu auto`.
+
+**On the Jetson GPU.** `--gpu auto` gives the runner's session the GPU
+program when one can be built, as it does for `slm launch`. `slm runner start
+--gpu on` requires it: without a GPU program the runner still starts, but with
+no session (`session=-1` in `slm runner status`), and each prompt ends
+`rc=-1 err=no-gpu-program` with a UART line saying why. The status line shows the requested mode (`gpu=auto`), not the
+result; the session id it prints (`session=N`) is the one to check with `slm gpu`,
+whose line for it reads `session N: GPU program, ...` on the GPU and
+`session N: CPU, ...` otherwise ([`slm-prompt.md`](slm-prompt.md#is-it-running-on-the-gpu-and-is-the-output-right)).
 
 `component run slm-runner` also starts it, with the options of the last `slm
 runner start`, or the defaults if there hasn't been one. It is the same start
@@ -177,12 +206,15 @@ fill up over time. A client that wants a conversation uses `slm launch` and
 `/slm/done`, publishes the prompt, prints what arrives, and compares what it
 counted with `msgs=`:
 
+QEMU, this checkout (the tiny model's reply is not meaningful text, shown
+here as `...`):
+
 ```
-slmos> slm ask "Explain RAII in one sentence."
-RAII ties a resource's lifetime to an object's scope...
-[slm done] rc=0 stop=eos tokens_in=38 tokens_out=21 msgs=21 dropped=0 ttft_ms=3100 decode_ms=52000 session=0 prompts=1
-[slm ask] received 21 of 21 token messages
-[slm-runner] prompt #1 rc=0 tokens=21
+slmos> slm ask "Say hello"
+...
+[slm done] rc=0 stop=max tokens_in=101 tokens_out=8 msgs=7 dropped=0 ttft_ms=3942 decode_ms=289 session=0 prompts=1
+[slm ask] received 7 of 7 token messages
+[slm-runner] prompt #1 rc=0 tokens=8
 ```
 
 The last line is the runner's own: for a prompt from `slm ask`, the client
@@ -212,21 +244,74 @@ own.
 ## Step 4: A Lua Client
 
 ```lua
--- Publish a prompt and stream the response.
-local done = nil
+-- Publish a prompt, collect the reply, print it with the stats.
+local parts, done = {}, nil
+local deadline = slm.uptime() + 600000   -- give up after 10 minutes
 
-slm.msg_subscribe("/slm/token", function(_, text) io.write(text) end)
+slm.msg_subscribe("/slm/token", function(_, text) parts[#parts + 1] = text end)
 slm.msg_subscribe("/slm/done",  function(_, stats) done = stats end)
 
-slm.msg_publish("/slm/prompt", "Explain RAII in one sentence.")
-while not done do
+if slm.msg_publish("/slm/prompt", "Hi") == 0 then
+    print("no runner is subscribed to /slm/prompt: run `slm runner start`")
+    return
+end
+while not done and slm.uptime() < deadline do
     slm.yield()
 end
-print()
-print("[done] " .. done)
+print(table.concat(parts))
+print("[done] " .. (done or "timed out"))
 ```
 
-Subscriptions are delivered on the script's own task at `slm.yield()`,
+The `msg_*` bindings are in the sandboxed `slm` library, so plain `lua` runs
+it. The Lua sandbox has no `io` library, and `slm.print` and `print` each end
+their output with a newline, so the script collects the tokens and prints the
+reply once. Ctrl-C does not stop a running script, hence the deadline
+(`slm.uptime()` is milliseconds since boot) and the check that some runner
+took the prompt (`slm.msg_publish` returns how many subscribers received it).
+
+**Getting it onto the board.** Scripts run from the filesystem under
+`/mnt/files`. On the Jetson that is a 1 MB RAM disk, emptied at every boot
+(the boot log says `LittleFS mounted at /mnt/files (1 MB RAM fallback)`); a
+Pi 5 keeps it on the SD card. Upload from the host with
+[`slm-put.py`](../deploy/slm-put.md), to SLM-OS's own address, which
+`ifconfig` at the `slmos>` prompt prints (`inet ...` under the interface marked
+`DEFAULT`; on the Jetson `eth0` is the RJ45, `usb0` the USB network adapter):
+
+```
+$ python3 scripts/tools/slm-put.py <slmos-ip> ask.lua /mnt/files/ask.lua
+```
+
+QEMU, this checkout, same boot as Steps 2 and 3 (so this is the runner's second
+prompt; the reply shown as `...`). Run before `slm runner start`, the script
+printed the first line instead:
+
+```
+slmos> lua /mnt/files/ask.lua
+no runner is subscribed to /slm/prompt: run `slm runner start`
+slmos> lua /mnt/files/ask.lua
+...
+[done] rc=0 stop=max tokens_in=98 tokens_out=8 msgs=6 dropped=0 ttft_ms=3622 decode_ms=292 session=0 prompts=2
+slmos> [slm-runner] prompt #2 rc=0 tokens=8
+```
+
+The runner's own line arrives after the prompt returns, because the script
+does not wait for it as `slm ask` does.
+
+**Without uploading anything**, the same client fits on one line with
+`lua -e` (no deadline or runner check, so start the runner first; same boot):
+
+```
+slmos> lua -e "local p, d = {}, nil slm.msg_subscribe('/slm/token', function(_, t) p[#p + 1] = t end) slm.msg_subscribe('/slm/done', function(_, s) d = s end) slm.msg_publish('/slm/prompt', 'Hi') while not d do slm.yield() end print(table.concat(p)) print('[done] ' .. d)"
+...
+[done] rc=0 stop=max tokens_in=98 tokens_out=8 msgs=7 dropped=0 ttft_ms=3757 decode_ms=327 session=0 prompts=3
+slmos> [slm-runner] prompt #3 rc=0 tokens=8
+```
+
+**Priority.** `lua` runs in the shell's own task, at the same priority as the
+runner, so `slm.yield()` lets the runner run. A client on a higher priority
+than the runner must sleep instead (see [Delivery](#delivery)).
+
+The callback is called as `fn(topic, data)`. Subscriptions are delivered on the script's own task at `slm.yield()`,
 `slm.sleep()` and `slm.msg_drain()`, so a script holding back from those holds
 back the decoder.
 
@@ -234,12 +319,23 @@ back the decoder.
 
 ## Step 5: Stop
 
+The running prompt stops with either of:
+
 ```
-slmos> msg send /slm/stop now      # the running prompt
-slmos> slm stop 0                  # the same, by session id
+slmos> msg send /slm/stop now
+slmos> slm stop 0
+```
+
+(the second by session id). `slm runner status` prints the status line, and
+`slm runner stop` ends any prompt, closes the runner's session and stops the
+runner:
+
+```
 slmos> slm runner status
-slmos> slm runner stop             # the runner: ends any prompt, closes the session
+slmos> slm runner stop
 ```
+
+The shell has no comment syntax, so these lines are typed exactly as shown.
 
 ---
 
@@ -272,4 +368,4 @@ M8 for the delivery context.
 
 ---
 
-*Last updated: November 2026*
+*Last updated: 8 December 2026*

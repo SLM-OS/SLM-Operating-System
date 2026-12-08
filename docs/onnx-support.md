@@ -1,205 +1,230 @@
 # ONNX Model Support
 
-Documentation for ONNX model parsing and loading in SLM-OS (Phase 5, Milestone 1).
+What subset of ONNX SLM-OS loads and runs, its limits, and how the CPU engine
+and the Jetson GPU path handle it. This is the reference page; the
+walkthrough is [`tutorials/models.md`](tutorials/models.md) and the Rust and C
+API is [`api/onnx-engine.md`](api/onnx-engine.md).
 
-**Status:** Implemented (April 2026)
+ONNX is the format of SLM-OS's small vision models (the MNIST classifier, the
+camera demo). Language models are GGUF files with their own loader and the
+`slm` command: [`tutorials/slm-models.md`](tutorials/slm-models.md).
 
 ---
 
 ## Overview
 
-SLM-OS includes a minimal ONNX model loader that parses ONNX protobuf files, constructs an operator graph, and stores model weights in the model memory pools. The implementation is designed for a `no_std` bare-metal environment with strict stack size constraints (32KB kernel task stack).
+The loader (`runtime/src/loader/`) parses the ONNX protobuf with a
+hand-written wire-format reader, builds a fixed-size operator graph, copies the
+weights into the model weight pool ([`model-memory.md`](model-memory.md)) and
+registers the model. The engine (`runtime/src/inference/engine.rs`) walks the
+graph in order on the CPU (NEON on ARM64), with intermediate tensors in a bump
+allocator over the model's workspace-pool block. On the Jetson, the MNIST model
+can instead run as one GPU pipeline (see [GPU path](#gpu-path-jetson)).
 
-The loader prepares models for the inference engine, which executes operator graphs on the CPU (see "Inference Engine" section below).
+Everything is `no_std` Rust with fixed-size arrays and no heap containers in
+the graph, which is why the limits below are small.
 
 ---
 
-## Supported Operators
+## Supported operators
 
-The following ONNX operators are recognized during graph construction:
-
-| Operator | OpType Enum | Description |
-|----------|-------------|-------------|
-| MatMul | `MatMul` | Matrix multiplication |
-| Add | `Add` | Element-wise addition with NumPy / ONNX broadcasting (see [Add broadcasting](#add-broadcasting)) |
-| Relu | `Relu` | Rectified linear unit activation |
-| Softmax | `Softmax` | Softmax normalization |
-| LayerNorm | `LayerNorm` | Layer normalization |
-| Reshape | `Reshape` | Tensor reshape |
-| Transpose | `Transpose` | Tensor transpose |
-| Gather | `Gather` | Gather elements along axis |
-| Concat | `Concat` | Concatenate tensors |
-| Unsqueeze | `Unsqueeze` | Insert dimensions |
-| Gemm | `Gemm` | General matrix multiplication |
-| Flatten | `Flatten` | Flatten tensor to 2D |
-| Conv | `Conv` | 2D convolution (NCHW layout); `strides`, `pads`, `auto_pad` honoured (see [Conv / MaxPool attributes](#conv--maxpool-attributes)) |
-| MaxPool | `MaxPool` | 2D max pooling; `kernel_shape` and `strides` honoured (2x2 / stride 2 when the node has no `kernel_shape`) |
-| Shape | `Shape` | Return tensor shape |
-| Constant | `Constant` | Constant tensor value |
-| Cast | `Cast` | Data type conversion |
+| Operator | Engine | Notes |
+|---|---|---|
+| MatMul | runs | M x K by K x N. On a GPU-capable boot the engine tries a per-op GPU matmul first for 256 or more input elements; that path is a stub today and falls back to the CPU (see [GPU path](#gpu-path-jetson)). |
+| Gemm | runs | Y = A x B + C. |
+| Add | runs | NumPy / ONNX broadcasting by shape (see [Add broadcasting](#add-broadcasting)). |
+| Relu | runs | |
+| Softmax | runs | Along the last axis. |
+| Reshape | runs | Target shape from an int64 initializer; one `-1` dimension inferred. |
+| Flatten | runs | |
+| Conv | runs | 2-D, NCHW. `strides`, `pads`, `auto_pad` honoured (see [Conv / MaxPool attributes](#conv--maxpool-attributes)). |
+| MaxPool | runs | 2-D. `kernel_shape` and `strides` honoured; a node with neither runs as 2x2 / stride 2. |
+| Shape, Constant, Cast, Unsqueeze | skipped | No work at run time; their values must already be in the weight table. |
+| `LayerNorm` (that literal name; ONNX's `LayerNormalization` is `Unknown`), Transpose, Gather, Concat | parsed, not executed | Load succeeds; inference fails with `UnsupportedOp` when the engine reaches the node. |
+| anything else | parsed as `Unknown` | Load succeeds; inference fails with `UnsupportedOp`. |
 
 ### Conv / MaxPool attributes
 
-The parser reads `kernel_shape`, `strides`, `pads`, `auto_pad`,
-`dilations`, `group` and `ceil_mode` from each node (`NodeAttrs` in
+The parser reads `kernel_shape`, `strides`, `pads`, `auto_pad`, `dilations`,
+`group` and `ceil_mode` from each node (`NodeAttrs`,
 `runtime/src/loader/graph.rs`), and the engine applies them:
 
 - Conv: `strides`, explicit `pads`, and `auto_pad` = `NOTSET`, `VALID`,
-  `SAME_UPPER` or `SAME_LOWER`. SAME padding is resolved per the ONNX
-  rule (`resolve_pads`).
-- MaxPool: `kernel_shape` and `strides`. `strides` defaults to 1 when it
-  is absent, as in the ONNX spec. Padding (explicit or `SAME_*`) is
-  accepted only when it resolves to zero.
+  `SAME_UPPER` or `SAME_LOWER`. SAME padding is resolved per the ONNX rule
+  (`resolve_pads`).
+- MaxPool: `kernel_shape` and `strides`. With `kernel_shape`, `strides`
+  defaults to 1 when absent, as in the ONNX spec; a node with neither runs as
+  2x2 / stride 2, and `strides` without `kernel_shape` is refused. Padding (explicit or `SAME_*`) is accepted only when it
+  resolves to zero.
 
-A malformed `AttributeProto` on any node fails the model load
-(`CorruptedData`); attributes the engine does not use are otherwise
-ignored.
+A malformed `AttributeProto` on any node fails the load (`CorruptedData`);
+attributes the engine does not use are otherwise ignored. The CPU kernels
+cannot do asymmetric padding, dilation, grouped convolution, pooling pads or
+`ceil_mode`; a node that needs one fails with `UnsupportedOp` instead of running
+with default geometry.
 
-The CPU kernels cannot do asymmetric padding, dilation, grouped
-convolution, pooling pads or `ceil_mode`. A node that needs one of those
-fails with `UnsupportedOp` instead of running with default geometry.
-
-Until #1086 these attributes were ignored: Conv ran with stride 1 and
-pad 0, and every MaxPool ran with 2x2 / stride 2. The ONNX-zoo MNIST
-model (`SAME_UPPER` 5x5 Convs, a 3x3 / stride 3 second pool) still
-produced a 16x4x4 tensor for its MatMul, so its logits were silently
-wrong.
+Until #1086 these attributes were ignored (stride 1, pad 0, every pool 2x2 /
+stride 2). The ONNX-zoo MNIST model still produced a 16x4x4 tensor for its
+MatMul, so its logits were silently wrong.
 
 ### Add broadcasting
 
-`Add` broadcasts like NumPy / ONNX: same shape, a scalar, a trailing-axis
-bias, or any shape whose dimensions each equal the other tensor's or are
-1 (a Conv bias `[C, 1, 1]` on `[N, C, H, W]` is added per channel).
-Shapes that do not broadcast are rejected, including an equal element
-count in another shape (`[2, 3] + [3, 2]`). The broadcast is one-way in
-either direction (the smaller operand into the larger); a two-way
-broadcast such as `[3, 1] + [1, 4]` is rejected. The earlier fallback repeated
-the smaller tensor by flat index, which added a `[C, 1, 1]` bias by
-element position (#1086).
-
-Operators not in this set are parsed as `Unknown`. An `Unknown` operator does not prevent loading but would block inference once the execution engine is implemented.
+`Add` broadcasts like NumPy / ONNX: same shape, a scalar, a trailing-axis bias,
+or any shape whose dimensions each equal the other tensor's or are 1 (a Conv
+bias `[C, 1, 1]` on `[N, C, H, W]` is added per channel). The broadcast is
+one-way in either direction (the smaller operand into the larger); a two-way
+broadcast such as `[3, 1] + [1, 4]` is rejected, and so are shapes that do not
+broadcast, including an equal element count in another shape (`[2, 3] + [3,
+2]`). Before #1086 the smaller tensor was repeated by flat index.
 
 ---
 
-## Data Types
+## Data types
 
-| ONNX Type | Enum Value | Element Size | Status |
-|-----------|------------|--------------|--------|
-| FLOAT (FP32) | 1 | 4 bytes | Primary -- weights parsed and stored |
-| INT64 | 7 | 8 bytes | Supported for shape dimensions |
-| FLOAT16 (FP16) | 10 | 2 bytes | Defined, not yet used for inference |
-| INT8 | 3 | 1 byte | Defined, not yet used for inference |
-| UINT8 | 2 | 1 byte | Defined, not yet used for inference |
-| INT32 | 6 | 4 bytes | Defined, not yet used for inference |
+| ONNX type | Enum | Handling |
+|---|---|---|
+| FLOAT (FP32) | 1 | Weights and activations. |
+| FLOAT16 (FP16) | 10 | Initializers converted to FP32 at load (`prepare_onnx_payload`, `runtime/src/loader/registry.rs`). |
+| INT64 | 7 | Shape tensors (Reshape targets); decoded from varints at load. |
+| INT8, UINT8, INT32 | 3, 2, 6 | Recognised by the parser; not used by the ONNX operators. |
 
-FP32 is the primary data type. Weight tensors are loaded as raw bytes regardless of declared type.
-
----
-
-## Parsing Approach
-
-### Protobuf Wire Format Parser
-
-The protobuf parser (`runtime/src/loader/protobuf.rs`) implements only the wire format features needed for ONNX:
-
-- **Varint** (wire type 0) -- for integers, enum values, field tags
-- **Fixed32** (wire type 5) -- for float values
-- **Fixed64** (wire type 1) -- for double/int64 values
-- **Length-delimited** (wire type 2) -- for strings, bytes, nested messages, packed repeated fields
-
-The parser operates on borrowed `&[u8]` slices with zero allocation. A `ProtoIter` iterator yields `ProtoField` values containing zero-copy references into the original buffer.
-
-### ONNX Schema Interpretation
-
-The ONNX parser (`runtime/src/loader/onnx_parser.rs`) uses hardcoded field numbers from the ONNX protobuf schema (`onnx.proto3`). This avoids the need for a protobuf code generator or schema compiler. Key field numbers include:
-
-- `ModelProto.graph` (field 7) -- the computation graph
-- `GraphProto.node` (field 1), `initializer` (field 5), `input` (field 11), `output` (field 12)
-- `NodeProto.input` (field 1), `output` (field 2), `op_type` (field 4)
-- `TensorProto.dims` (field 1), `data_type` (field 2), `raw_data` (field 13)
-
-### Graph Construction
-
-The `build_graph` function converts the borrowed `ParsedOnnx` into an owned `OperatorGraph`:
-
-1. Each `ParsedNode` is mapped to a `GraphNode` with an `OpType` enum
-2. Graph inputs are filtered to exclude initializers (ONNX lists initializers as inputs)
-3. Tensor names are copied into fixed-size `TensorName` buffers (32 bytes)
-4. Nodes are stored in topological order (as guaranteed by the ONNX specification)
+Weights may be stored as `raw_data` (field 13) or as typed `float_data` /
+`int64_data`. Inputs and outputs are FP32.
 
 ---
 
-## Limitations
+## Limits
 
-| Constraint | Value | Notes |
-|-----------|-------|-------|
-| Maximum graph nodes | 16 (parse), 32 (graph) | Sufficient for small models like MNIST-12 |
-| Maximum initializers | 16 | Weight tensors per model |
-| Maximum inputs per node | 3 (parse), 4 (graph) | Covers standard ONNX operators |
-| Maximum outputs per node | 2 | |
-| Maximum graph I/O | 4 | Graph-level inputs and outputs |
-| Name length | 24 bytes (parse), 32 bytes (graph) | Truncated if longer |
-| Maximum loaded models | 8 | Simultaneous models in registry |
-| Shape support | Static only | Dynamic dimensions not supported |
-| Tensor dimensions | 8 max | Per-tensor dimension limit |
+| Constraint | Value | Where |
+|---|---|---|
+| Graph nodes | 16 parsed, **12 in the graph** (the effective limit); see the warning below | `MAX_NODES` (`onnx_parser.rs`), `MAX_GRAPH_NODES` (`graph.rs`) |
+| Initializers (weight tensors) | 16 | `MAX_INITIALIZERS` |
+| Inputs per node | 3 parsed, 4 in the graph | `MAX_NODE_INPUTS_PARSE`, `MAX_NODE_INPUTS` |
+| Outputs per node | 2 | |
+| Graph inputs / outputs | 4 | `MAX_IO`, `MAX_GRAPH_IO` |
+| Tensor and node name length | 40 bytes, truncated beyond | `NAME_LEN`, `TENSOR_NAME_LEN` |
+| Tensor dimensions | 8 | `MAX_DIMS` |
+| Shapes | static only | dynamic dimensions are not supported |
+| Loaded ONNX models | 8 | `MAX_MODELS` (`loader/registry.rs`); a full registry evicts the least recently used unpinned model, and `ModelTooLarge` means every slot is pinned |
+| Weights per model | one 2 MB weight-pool block | `alloc_weights` returns one block whatever the request ([`model-memory.md`](model-memory.md)) |
+| Workspace per model | one 2 MB workspace-pool block | sized at 25 % of the weights, at least 64 KB, within that block |
 
-### Design Rationale
+**Do not load an ONNX model with more than 2 MB of weights.** The loader copies
+every initializer into the single 2 MB block, checking only against the
+model's own total, so a larger model writes past its block
+([#1395](https://github.com/SLM-OS/SLM-Operating-System/issues/1395), open).
+MNIST needs 24 KB.
 
-These limits are intentionally small to ensure the `ParsedOnnx` struct (~6KB) fits within the 16KB kernel task stack alongside the full call chain. In a bare-metal environment without heap-allocated containers, fixed-size arrays are the only option.
+**A model over the node or initializer limit loads truncated, with no error.**
+The parser skips nodes past 16 and initializers past 16, and the graph keeps
+the first 12 nodes
+([#1478](https://github.com/SLM-OS/SLM-Operating-System/issues/1478), open).
+What inference then does depends on what was dropped; count the nodes and
+initializers of a model (for example with the `onnx` Python package) before
+loading it.
 
 ---
 
-## Test Model
+## Parsing
 
-**MNIST-12** from the [ONNX Model Zoo](https://github.com/onnx/models) is used as the primary test model:
+**Wire format** (`runtime/src/loader/protobuf.rs`): varint, fixed32, fixed64
+and length-delimited fields, read from a borrowed `&[u8]` with no allocation.
+A `ProtoIter` yields fields that point into the original buffer.
 
-- **Size:** ~26KB ONNX protobuf
-- **Task:** Handwritten digit classification (28x28 grayscale -> 10 classes)
-- **Graph:** 12 operator nodes (Reshape, MatMul, Add, Relu, Softmax)
-- **Weights:** 8 initializer tensors, ~26KB total weight data
-- **Parameters:** ~26,000
+**Schema** (`runtime/src/loader/onnx_parser.rs`): hard-coded field numbers from
+`onnx.proto3`, so no protobuf code generator is needed: `ModelProto.graph` (7);
+`GraphProto.node` (1), `initializer` (5), `input` (11), `output` (12);
+`NodeProto.input` (1), `output` (2), `op_type` (4), `attribute` (5);
+`TensorProto.dims` (1), `data_type` (2), `float_data` (4), `int64_data` (7),
+`raw_data` (13).
 
-The model file is stored in VFS at `/mnt/files/mnist.onnx` and can be loaded via the shell:
+**Graph** (`build_graph`): each node gets an `OpType` and its `NodeAttrs`;
+graph inputs that are initializers are dropped (ONNX lists initializers as
+inputs); names go into fixed 40-byte buffers; nodes keep the file's
+topological order.
+
+---
+
+## The MNIST test model
+
+`models/test/mnist.onnx` is the ONNX Model Zoo MNIST-12 classifier, embedded in
+the kernel image (`include_bytes!` in `runtime/src/lib.rs`), so
+`model load mnist` loads it with no file. At boot, `/mnt/files/preload.conf`
+lists the models to preload, one name per line; the first boot creates it
+containing `mnist`, so MNIST is usually already in slot 0 (`model
+preload-status` shows it).
+
+| Property | Value |
+|---|---|
+| File | 26,143 bytes, sha256 `5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd` |
+| Task | 28x28 grayscale digit, input `[1, 1, 28, 28]` FP32 (784 values, 3,136 bytes) → 10 logits |
+| Graph | 12 nodes: Conv, Add, Relu, MaxPool, Conv, Add, Relu, MaxPool, Reshape, Reshape, MatMul, Add |
+| Weights | 8 initializers, 5,998 values, 24,008 bytes (`model info`: 5,994 FP32 weights plus 4 int64 shape values) |
+| Output | raw logits; there is no Softmax node |
 
 ```
-SLM-OS> model load /mnt/files/mnist.onnx
+Input [1,1,28,28]
+  Conv 8x5x5 (SAME_UPPER) + bias → Relu → MaxPool 2x2 / 2      → [1,8,14,14]
+  Conv 16x5x5 (SAME_UPPER) + bias → Relu → MaxPool 3x3 / 3     → [1,16,4,4]
+  Reshape → [1,256] → MatMul 256x10 + bias
+Output [1,10] (logits)
 ```
 
 ---
 
-## Source Files
+## Accuracy
+
+- **CPU engine against ONNX Runtime:** `mnist_cpu_logits_match_onnxruntime`
+  (host, `make runtime-test`) and the in-kernel `mnist: CPU logits match
+  onnxruntime (#1086)` test (`make test`) run two asymmetric inputs and require
+  every logit within 5e-3 of onnxruntime 1.24's output.
+- **GPU pipeline:** no test or recorded run compares its logits with ONNX
+  Runtime; no accuracy figure is claimed for it.
+
+## Speed
+
+ONNX Runtime runs MNIST 12 to 26 times faster than SLM-OS's CPU engine with
+one thread, and 23 to 52 times faster with its default thread count, on the
+same board. The figures and conditions are in
+[`results.md`](results.md#other-models-the-cpu-path-and-the-pi-5).
+
+---
+
+## GPU path (Jetson)
+
+On a UEFI-direct Jetson boot, SLM-OS powers the GA10B GPU up and uploads an
+8-op MNIST pipeline to its own GPU channel (#1088). `model infer-file` and
+`rust_infer` then run the whole MNIST forward pass as that one pipeline
+(`run_mnist_gpu_fastpath`, `runtime/src/inference/gpu.rs`) when **all** of
+these hold:
+
+1. the master flag is on: `gpu use inference on` (off at boot);
+2. the model's own flag is on: `model use-gpu <name|idx> on` (on at load);
+3. the model is `mnist` and the input is exactly 784 FP32 values;
+4. the GPU channel with the MNIST pipeline is up.
+
+Otherwise, or if the dispatch fails, the CPU engine runs. Other models never
+use the GPU. The engine asks `select_backend` only for MatMul: with 256 or more
+input elements on a GPU-capable boot it tries the per-op GPU matmul
+(`gpu_execute_matmul`), a stub that returns an error, and then runs the CPU
+kernel. Gemm and Conv always go straight to the CPU kernels.
+`gpu use status` shows the master flag; `model gpu` the GPU state.
+
+---
+
+## Source files
 
 | File | Purpose |
-|------|---------|
-| `runtime/src/loader/mod.rs` | Module root, re-exports |
-| `runtime/src/loader/protobuf.rs` | Protobuf wire format parser |
-| `runtime/src/loader/onnx_parser.rs` | ONNX schema parser and graph builder |
-| `runtime/src/loader/graph.rs` | Operator graph types (`OpType`, `OperatorGraph`, `GraphNode`) |
-| `runtime/src/loader/registry.rs` | Model registry (max 8 models, spinlock-protected) |
-| `kernel/include/slm_ffi.h` | C declarations for model loader FFI |
+|---|---|
+| `runtime/src/loader/protobuf.rs` | Protobuf wire-format reader |
+| `runtime/src/loader/onnx_parser.rs` | ONNX schema parser |
+| `runtime/src/loader/graph.rs` | `OpType`, `NodeAttrs`, `OperatorGraph`, `GraphNode`, limits |
+| `runtime/src/loader/registry.rs` | Model registry: load, unload, swap, pin, LRU |
+| `runtime/src/loader/error.rs` | `LoadError` (shared with the GGUF loader) |
+| `runtime/src/inference/engine.rs` | Engine: graph walk, workspace, `run_inference` |
+| `runtime/src/inference/ops.rs` | CPU operator kernels |
+| `runtime/src/inference/gpu.rs` | Backend selection, MNIST GPU fastpath, per-op GPU stub |
+| `kernel/include/slm_ffi.h` | C declarations of the FFI |
+| `kernel/src/shell_sys.c` | The `model` shell command |
 
----
-
-## Inference Engine
-
-SLM-OS can now execute ONNX models end-to-end on the CPU. The inference engine walks the operator graph in topological order, dispatching each node to the corresponding operator implementation. Intermediate tensors are allocated from a static workspace buffer that resets between inference calls.
-
-The **MNIST-12** model from the ONNX Model Zoo serves as the verified test case. This model uses Conv, MaxPool, Reshape, MatMul, Add, Relu, and Softmax operators to classify 28x28 grayscale digit images into 10 classes. Running `model infer` on a loaded MNIST model executes the full forward pass and prints output probabilities with the predicted class.
-
-The CPU path is checked against onnxruntime: `mnist_cpu_logits_match_onnxruntime` (host, `make runtime-test`) and the in-kernel `mnist: CPU logits match onnxruntime (#1086)` test (`make test`) run two asymmetric inputs and require every logit within 5e-3 of onnxruntime 1.24's output. The GA10B GPU pipeline matches the same reference to about 1e-3.
-
-See `docs/ffi.md` for the inference FFI functions (`rust_infer`, `rust_infer_and_print`, `rust_inference_test`).
-
----
-
-## Future Work
-
-- **FP16/INT8 quantization** -- Load and store quantized weights for reduced memory usage
-- **Larger models** -- Increase node/initializer limits for production models (requires heap allocation or larger stack)
-- **Dynamic shapes** -- Support batch dimension and variable-length sequences
-- **GGUF format** -- Parse llama.cpp GGUF models (format detection is implemented but loading is not)
-- **SIMD optimization** -- Use NEON/SSE intrinsics for operator acceleration
-
----
-
-*Last updated: April 2026*
+*Last updated: 8 December 2026*

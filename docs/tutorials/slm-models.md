@@ -1,227 +1,405 @@
-# Tutorial: Preparing and Loading SLM (GGUF) Models
+# Tutorial: Getting a Language Model onto SLM-OS
 
-Guide for fetching, verifying, and staging a Small Language Model
-(GGUF format) for SLM-OS, the Jetson Orin Nano demo target.
+How to fetch a GGUF language model, check that it is the expected file, put
+it where SLM-OS can read it, and load it. On the Jetson Orin Nano the model is
+read from disk by the boot firmware, so it is in memory before the shell
+starts; on the other platforms it is streamed from a host over the network.
+Running prompts is the next tutorial,
+[`slm-prompt.md`](slm-prompt.md).
 
-**Prerequisites:** A running SLM-OS instance on a Jetson Orin Nano
-Super Dev Kit. The LittleFS filesystem must be mounted at `/mnt/files`.
-For Phase-5 ONNX vision models, see `docs/tutorials/models.md` —
-this tutorial covers the *parallel* GGUF path used by the
-`slm` shell verb family rather than the existing `model` family.
+ONNX models (the MNIST classifier) use a separate loader and the `model`
+command; see [`models.md`](models.md).
 
----
-
-## Overview
-
-SLM-OS includes a Rust GGUF v3 parser, a BBPE tokenizer, INT4 (Q4_K_M)
-quantization kernels, and the transformer ops needed to run a
-decoder-only Small Language Model end-to-end. The full
-demo target is **Qwen2.5-1.5B-Instruct** (Alibaba, Apache-2.0),
-quantized to Q4_K_M, with optional fallback to **Llama-3.2-1B-Instruct**
-(Meta, Llama-3.2 community license).
-
-See `docs/design/slm-integration.md` for the full spec and
-`docs/archive/plans/slm-integration-plan.md` for the milestone breakdown.
+Board captures on this page come from **D1**, the December 2026 benchmark
+campaign on jetson-nano-1 and pi-5-2, whose raw logs are under
+[`../evidence/bench-2026-12/`](../evidence/bench-2026-12/); issue numbers
+(#N) refer to the project's GitHub issues.
 
 ---
 
-## Supported Model Format
+## What runs where
 
-### Requirements
+| Model | Jetson Orin Nano | Raspberry Pi 5 | QEMU ARM64 |
+|---|---|---|---|
+| Qwen2.5-1.5B-Instruct Q4_K_M | ✅ GPU program and CPU path | ❌ does not run (see [Pi 5 and QEMU](#pi-5-and-qemu-slm-xload)) | ❌ too large for the 1 GB guest |
+| Llama-3.2-1B-Instruct Q4_K_M | 🟡 GPU output wrong ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431), fix in progress); CPU path only | not tried | not tried |
+| SmolLM2-135M-Instruct Q4_K_M | ✅ CPU path only (no GPU program for its shapes) | ✅ CPU path | not tried |
+| `scripts/fixtures/slm/tiny_qwen2.gguf` (773 KB test model) | — | — | ✅ CPU path, used by `make test`; its output is not meaningful text |
 
-- **Format:** GGUF v3 (the format used by llama.cpp and the wider GGML
-  ecosystem).
-- **Quantization:** Q4_K_M (4-bit weights with super-block scales and
-  mins). Optional support for Q4_0 may be added during bring-up.
-- **Architecture:** decoder-only transformer with the layer pieces SLM-OS
-  implements — RMSNorm, RoPE, GroupedQueryAttention, SwiGLU, LMHead,
-  embedding lookup. Qwen2 and Llama families are explicit goals.
-- **Tokenizer:** byte-level BPE shipped inside the GGUF metadata
-  (vocab + merges). No external tokenizer files are needed.
+Measured speeds for each row are in
+[`results.md`](../results.md#other-models-the-cpu-path-and-the-pi-5), not
+repeated here.
 
-### Registered models
-
-`scripts/fetch-slm.sh --list` enumerates the model registry. Today:
-
-| Name | Size | License | Source | Pinned SHA256 |
-|------|------|---------|--------|---------------|
-| `qwen2.5-1.5b-instruct-q4_k_m` | 1117320736 B | Apache-2.0 | Qwen/Qwen2.5-1.5B-Instruct-GGUF | `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e` |
-| `llama-3.2-1b-instruct-q4_k_m` | 807694464 B | Llama-3.2 community | bartowski/Llama-3.2-1B-Instruct-GGUF | `6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83` |
-
-The Qwen pin is the bench/475 file. Both pins equal the SHA256 Hugging Face
-publishes for the file (#1398).
-
-Architectures outside the LLaMA-family decoder-only shape (encoder-only,
-encoder-decoder, mixture-of-experts, vision-language) are not supported.
+**Llama-3.2-1B on the Jetson:** `slm launch --gpu auto` builds a GPU program
+for it, and that program's output is wrong from the first token (#1431).
+Launch it with `--gpu cpu`. `slm outcheck` reports the fault (see
+[`slm-prompt.md`](slm-prompt.md#is-it-running-on-the-gpu-and-is-the-output-right)).
 
 ---
 
-## Size Constraints
+## Supported files
 
-The Rust runtime stores weights in the **weight pool** (Phase-3 model
-memory) and intermediate activations in the **workspace pool**. The
-M5 milestone will carve a per-session **KV-cache sub-pool** (~230 MB
-per Qwen2.5-1.5B session at 4 K context, sized for two concurrent
-sessions = ~512 MB) out of the workspace pool — until M5 lands the
-KV cache is just a workspace allocation, not a separate pool.
-
-Per-platform pool sizes are defined in `kernel/include/config.h`
-(M0.2) as `MODEL_MEM_WEIGHT_MB` / `MODEL_MEM_WORKSPACE_MB` and
-passed into `rust_model_mem_init` from the kernel boot path:
-
-| Platform | Weight pool | Workspace pool | KV-cache sub-pool (M5) |
-|----------|-------------|----------------|------------------------|
-| QEMU ARM64 | 256 MB | 128 MB | n/a (no SLM workload) |
-| Pi 5 | 512 MB | 256 MB | (unsized; Pi 5 hosts vision models, not SLMs) |
-| **Jetson Orin Nano** | **2 048 MB** | **256 MB** | **~512 MB** (carved from workspace) |
-| x86-64 | 256 MB | 128 MB | n/a |
-
-Qwen2.5-1.5B-Q4_K_M needs ~1.0 GB for weights and ~230 MB for a
-4 K KV cache, so only the Jetson sizing supports the full demo.
-The QEMU / Pi 5 / x86-64 defaults are tuned for the smaller Phase-5
-ONNX models. The KV-cache sub-pool overlaps the workspace allocator
-arithmetically (≥ 256 MB for KV against a 256 MB workspace pool) —
-the spec resolves this in `docs/design/slm-integration.md` "Memory
-Plan" by carving the KV pool out of an extended workspace allocator
-when M5 lands; the `MODEL_MEM_WORKSPACE_MB` constant will grow at
-that point if needed.
-
-Pool utilization is visible via the existing `model pools` shell
-command after `slm load` succeeds.
+- **Format:** GGUF v3, with the tokenizer (vocabulary and merges) inside the
+  file. No separate tokenizer file is read.
+- **Architectures:** decoder-only transformers of the LLaMA family that SLM-OS
+  implements: `qwen2` and `llama` (RMSNorm, RoPE, grouped-query attention,
+  SwiGLU). Encoder-only, encoder-decoder, mixture-of-experts and
+  vision-language models are not supported. Why GGUF:
+  [ADR 0015](../adr/0015-gguf-model-format.md).
+- **Quantization:** Q4_K_M files (Q4_K and Q6_K blocks) are the tested case;
+  the CPU kernels also handle Q4_0, Q5_0 and Q8_0 blocks. The GPU program is
+  built for Qwen2.5-1.5B's Q4_K/Q6_K layout and needs activation sizes that are
+  multiples of 256 ([`../design/slm-gpu-program.md`](../design/slm-gpu-program.md)).
+- **Size:** at most 2 GiB per file (`MAX_PLAUSIBLE_GGUF_BYTES`,
+  `runtime/src/slm/registry.rs`).
+- **Loaded at once:** 4 models (`SLM_MAX_SLOTS`). A fifth `slm load` fails
+  with `failed to parse ... (not a GGUF or unsupported architecture)`, a
+  misleading message for a full table
+  ([#1472](https://github.com/SLM-OS/SLM-Operating-System/issues/1472)); `slm unload` one first.
 
 ---
 
-## How to Stage a GGUF
+## Step 1: Fetch and verify on the host
 
-### Step 1: Fetch and verify on the dev host
+`scripts/fetch-slm.sh` downloads a registered model from Hugging Face and
+accepts it only if its SHA256 matches the hash pinned in the script (#1414).
+Its registry:
 
-`scripts/fetch-slm.sh` is the canonical entry point. It downloads from
-Hugging Face, computes the SHA256 of the result, and refuses to declare
-success until the hash matches a pinned entry in the registry:
-
-```bash
-# default: Qwen2.5-1.5B-Q4_K_M into ./build/slm-models/
-scripts/fetch-slm.sh
-
-# explicit registered model
-scripts/fetch-slm.sh --model llama-3.2-1b-instruct-q4_k_m
-
-# verify a previously-downloaded copy without re-downloading
-scripts/fetch-slm.sh --verify-only
-
-# print the on-disk SHA256
-scripts/fetch-slm.sh --print-sha
+```
+$ scripts/fetch-slm.sh --list
+model                                     size_mb   url
+qwen2.5-1.5b-instruct-q4_k_m                 1014   https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf
+llama-3.2-1b-instruct-q4_k_m                  808   https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf
 ```
 
-The download goes to `<name>.gguf.part` and is renamed only after its hash
-matches the pin. On a mismatch the script deletes the download and exits 5,
-so a file the upstream has replaced is never accepted; `--verify-only` on a
-file that does not match also exits 5. A model added to the registry without
-a 64-hex-digit pin is refused with exit 4 before anything is downloaded. To
-add a model, hash a hand download with `sha256sum`, check it against the hash
-on the Hugging Face file page, and add it to `MODEL_SHA256`.
-`make test-fetch-slm` (part of `make test`) checks this with a stub `curl`.
+| Model | Bytes | Pinned SHA256 |
+|---|---|---|
+| `qwen2.5-1.5b-instruct-q4_k_m` | 1,117,320,736 | `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e` |
+| `llama-3.2-1b-instruct-q4_k_m` | 807,694,464 | `6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83` |
 
-### Step 2: Inspect the file
+Both pins equal the hash Hugging Face publishes for the file. The Qwen pin is
+the file every Qwen figure in [`results.md`](../results.md) was measured with.
+The `size_mb` column of `--list` is a rough figure stored in the script and
+is below the real size (Qwen is 1,117,320,736 bytes, 1065 MiB, as the boot
+lines below show;
+[#1477](https://github.com/SLM-OS/SLM-Operating-System/issues/1477)); the byte
+counts and the pins in the table are what the check uses.
 
-The host CLI `host-tools/gguf-inspect` parses GGUF v3 and prints the
-header, KV metadata, and tensor list. Useful for confirming the file
-matches the architecture SLM-OS expects:
+Run the script from the top of the source checkout. A download prints
+`curl`'s progress and ends with the same `OK: <path>  (sha256=...)` line as
+`--verify-only`; the Qwen file is about 1.1 GB.
+
+```bash
+scripts/fetch-slm.sh                                    # Qwen into ./build/slm-models/
+scripts/fetch-slm.sh --model llama-3.2-1b-instruct-q4_k_m
+scripts/fetch-slm.sh --target ~/models --verify-only    # check a copy already on disk
+scripts/fetch-slm.sh --print-sha                        # hash of the file on disk
+```
+
+`--target DIR` sets the directory (default `./build/slm-models`); the file
+name inside it is fixed by the registry (`qwen2.5-1.5b-instruct-q4_k_m.gguf`,
+`llama-3.2-1b-instruct-q4_k_m.gguf`). A file already there that matches is
+left alone.
+
+**Verifying a copy** (run on the development host, 2026-12-08):
+
+```
+$ scripts/fetch-slm.sh --target ~/models --verify-only
+OK: /home/john/models/qwen2.5-1.5b-instruct-q4_k_m.gguf  (sha256=6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e)
+```
+
+**A file that does not match is refused.** The same check on a 4 KB file of
+random bytes under the Qwen name:
+
+```
+$ scripts/fetch-slm.sh --target /tmp/bad --verify-only
+fetch-slm.sh: SHA256 mismatch for '/tmp/bad/qwen2.5-1.5b-instruct-q4_k_m.gguf'.
+  expected: 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e
+  actual:   84d5e41325ae179712360d95ec0097abf50d5cd214639d3127387dc064a7025f
+$ echo $?
+5
+```
+
+A download is written to `<name>.gguf.part` and renamed only after its hash
+matches; on a mismatch the partial file is deleted and the script exits 5, so a
+file the publisher has replaced is never accepted under the model's name. Exit
+codes: 0 verified, 1 file missing, 2 usage, 3 missing tool (`curl`,
+`sha256sum`) or bash older than 4, 4 no valid pin for the model, 5 SHA256
+mismatch. `make test-fetch-slm` (part of `make test`) checks this behaviour
+with a stub `curl`.
+
+**SmolLM2-135M** is not in the registry. D1 used
+`SmolLM2-135M-Instruct.Q4_K_M.gguf`, sha256
+`8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684`
+([D1 manifest](../evidence/bench-2026-12/jetson-linux/smol-maxn-jc/manifest.json));
+a copy fetched by hand is checked with `sha256sum` against that value. Adding a
+model to the registry means hashing a hand download, checking the hash against
+the publisher's, and adding the URL, size, file name and pin to the arrays at
+the top of the script.
+
+### Optional: inspect the file
+
+`host-tools/gguf-inspect` prints a GGUF's header, metadata and tensor list:
 
 ```bash
 cargo run --manifest-path host-tools/gguf-inspect/Cargo.toml -- \
     build/slm-models/qwen2.5-1.5b-instruct-q4_k_m.gguf
 ```
 
-For a Qwen2.5-1.5B-Instruct GGUF the output should report
-`general.architecture = qwen2`, `qwen2.block_count = 28`,
-`qwen2.embedding_length = 1536`, `qwen2.attention.head_count = 12`,
-`qwen2.attention.head_count_kv = 2`, vocab size 152 064.
-
-### Step 3: Get the GGUF onto the running SLM-OS
-
-GGUFs are ~1 GB. On Jetson the recommended path is `slm xload`:
-stream the GGUF from the dev host straight into a single PMM
-buffer over the telnet shell, no SD-card / LittleFS round-trip.
-The Jetson's 8 GB system can produce only one order-19 (2 GB)
-buddy block at a time, and the LittleFS-based `slm load` path
-needs two (one to hold the file, one for the registry copy) — so
-SD-card staging isn't viable for Qwen-class models on this
-platform.
-
-```bash
-# On the dev host, after `scripts/fetch-slm.sh`. <JETSON_IP> is the
-# address labctl reports for the target Jetson.
-python3 scripts/tools/slm-xload.py <JETSON_IP> qwen \
-    build/slm-models/qwen2.5-1.5b-instruct-q4_k_m.gguf
-```
-
-`slm-xload.py` wraps the `slm xload <name> <total>` shell verb over
-the existing telnet binary protocol (same wire format as `xput-bin`).
-Peak kernel memory == file size; no second copy.
-
-The client reads the shell's replies through one buffer that keeps any
-bytes left over after the line it was waiting for. The kernel's `done`
-line, the `loaded` line and the next prompt often arrive in a single
-TCP segment; before #1339 the client dropped what followed `done` and
-then waited forever for a prompt it had already received.
-`make test-slm-xload` (part of `make test`) replays that coalesced reply
-against the client.
-
-For platforms where the SD card / LittleFS path fits the GGUF
-(smaller models, or a future multi-block PMM allocator), the
-`/mnt/files`-staged `slm load <path>` workflow still works and
-labctl is still the only sanctioned SD-card interface.
-
-### Step 4: Load from the SLM-OS shell
-
-After `slm xload` completes the model is already registered;
-`slm list` shows it and `slm launch <handle>` opens a session:
-
-```
-slmos> slm xload qwen <total_bytes>
-SLM-XLOAD ready name=qwen total=<total_bytes>
-... (1 GB streamed) ...
-SLM-XLOAD done received=<total_bytes>
-[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536
-      head=12/2 head_dim=128 vocab=152064 ctx=32768 source=1014 MB
-```
-
-For platforms that can fit `slm load`'s alloc+copy footprint, the
-file-path variant produces the same result:
-
-```
-slmos> slm load /mnt/files/qwen2.5-1.5b-instruct-q4_k_m.gguf
-[slm] parsed gguf v3: 339 tensors, q4_K_M, vocab=152064
-[slm] loaded handle=0  qwen2  1.54 B params  weights=1014 MB  load=412 ms
-```
-
-For the full launch / prompt flow, see `docs/design/slm-integration.md`
-§"CLI Surface (Shell)". For the spec memory plan, KV-cache sizing,
-and tensor-core utilization targets, see the rest of that document.
+For Qwen2.5-1.5B-Instruct the metadata reads `general.architecture = qwen2`,
+`qwen2.block_count = 28`, `qwen2.embedding_length = 1536`,
+`qwen2.attention.head_count = 12`, `qwen2.attention.head_count_kv = 2`, and the
+vocabulary has 151,936 entries (the same values `slm load` prints in Step 3).
 
 ---
 
-## Verifying End-to-End
+## Step 2 (Jetson): put the model on disk
+
+SLM-OS on the Jetson has no NVMe or SD driver of its own. Instead, its EFI stub
+asks the UEFI firmware, before the firmware hands over, to read every
+`\slmos\models\*.gguf` file it can see on any FAT or ext4 volume, NVMe first
+([ADR 0002](../adr/0002-uefi-model-delivery.md)). The kernel checks each file
+again and shows it read-only under `/boot/models`. Models therefore change only
+by writing the disk from the board's SD-card Linux and rebooting.
+
+The board must already boot SLM-OS UEFI-direct: build with
+`make kernel PLATFORM=JETSON_ORIN_NANO` and deploy with
+`scripts/jetson-uefi-deploy.sh <board-ip>` from the host, with the board running
+its SD-card Linux and reachable as `root` over SSH with a key. The full guide,
+including partitioning the NVMe, is
+[`../deploy/jetson-uefi-direct.md`](../deploy/jetson-uefi-direct.md).
+
+Both options below are done with the board running its **SD-card Linux**, and
+`<board-ip>` is that Linux's address. How to get there from a running SLM-OS
+depends on the board's boot order: a board whose power-on default is SD Linux
+gets there with a power cycle; on a board set up to boot SLM-OS by default,
+press F11 on the serial console when the firmware prints `F11 to enter Boot
+Manager Menu` (about 20 s after power-on) and choose "UEFI SD Device" (deploy
+guide, "Ways back to SD Linux").
+
+There are two places to put the file. **A board set up with the deploy guide's
+defaults uses B**: its ESP is too small for Qwen. A is for a board whose ESP
+was made larger, as the deploy guide's one-time setup describes.
+
+**A. On the SLM-OS EFI system partition (ESP).** This needs an ESP larger than
+the model: the 512 MiB ESP the deploy guide creates by default cannot hold the
+1.1 GB Qwen file, and one of the lab boards had its ESP grown to 4 GiB for
+this ([deploy guide](../deploy/jetson-uefi-direct.md), ESP section). With
+the board in SD Linux, from the host:
+
+```bash
+scripts/jetson-uefi-deploy.sh --put <board-ip> \
+    build/slm-models/qwen2.5-1.5b-instruct-q4_k_m.gguf \
+    slmos/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+```
+
+`--put` copies the file to the board, runs `fsck.vfat -n` on the ESP first,
+creates the directory, writes the file, and then reads it back from a fresh
+mount and compares its sha256 with the local file's, so a copy that does not
+match the verified host file is reported as an error. It does not reboot the
+board. D1 put its three models on the ESP this way.
+
+**B. On the NVMe ext4 partition.** In the deploy guide's layout the NVMe has
+`nvme0n1p1`, the ext4 `APP` partition, and `nvme0n1p2`, the FAT32 ESP;
+`lsblk -f` on the board shows which is which. First copy the verified file
+from the host to the NVMe (it needs about 1.1 GB free there):
+
+```bash
+ssh root@<board-ip> 'mount /dev/nvme0n1p1 /mnt && mkdir -p /mnt/slmos/models'
+scp build/slm-models/qwen2.5-1.5b-instruct-q4_k_m.gguf root@<board-ip>:/mnt/slmos/models/
+```
+
+Then, on the board's SD Linux, check it and unmount (as the deploy guide's
+"Models on disk" section shows):
+
+```bash
+sync
+sha256sum /mnt/slmos/models/*.gguf
+umount /mnt
+```
+
+The `sha256sum` line must print the pin from Step 1
+(`6a1a2eb6...e9407e` for Qwen).
+
+A copy on the SD card's root filesystem under `/slmos/models/` is read only if
+no NVMe volume has a file of the same name; it reads far slower (ADR 0002).
+
+**Limits:** 4 files, 2 GiB per file, ASCII file names of at most 63 bytes.
+
+Then boot SLM-OS. `scripts/jetson-uefi-deploy.sh --bootnext <board-ip>` sets
+the firmware's one-time boot to the "SLM-OS NVMe" entry and reboots the board
+itself, writing nothing; a fresh deploy does the same after writing the image.
+On a board that boots SLM-OS by default, a plain `reboot` from SD Linux does
+too.
+
+### What the boot shows
+
+The stub prints progress while it reads, and the kernel prints one line per
+file it accepted. Board capture, jetson-nano-2, 2026-12
+(`docs/evidence/nic-25/final/slmos/final_image_c5e1e44e/raw/boot_console_slmos.txt`;
+the stub's read is timed from the medium the file was on):
 
 ```
-slmos> slm xload qwen <total_bytes>           # Jetson — streams over telnet
-slmos> slm launch 0 --ctx 4096 --gpu auto
-slmos> slm prompt 0 "Explain virtual memory in two sentences."
+[slmos] model 128 / 1065 MiB
+...
+[slmos] model 1024 / 1065 MiB
+...
+[INFO] Boot model qwen2.5-1.5b-instruct-q4_k_m.gguf: 1065 MiB at 0x1fd600000 (stub read 6372 ms, hash 612 ms, clean 38 ms; kernel verify 268 ms)
+...
+[INFO]   1 boot model(s) at /boot/models
 ```
 
-A streamed coherent response on UART, followed by `[slm] ttft=… decode=… tok/s`,
-indicates the full pipeline (GGUF parse + tokenizer + transformer ops +
-GPU operator library on the cold channel) is working.
+"kernel verify" means the kernel re-read the GGUF magic and the stub's hash of
+the copy in memory and they matched; it checks that the file arrived intact,
+not that it is the pinned file (that is Step 1's check, and `--put`'s
+read-back). A file that fails prints `Boot model <name> failed its check (<rc>),
+dropped` and does not appear under `/boot/models`. Any read failure in the stub
+prints a `[slmos] model` line and the boot continues without that file. The stub
+stops reading after 180 s.
+
+---
+
+## Step 3 (Jetson): load it
+
+Board capture, jetson-nano-1, D1 boot 1, 2026-12-07
+(`docs/evidence/bench-2026-12/jetson-slmos/boot1/jetson-slmos-probe.txt`, with
+all three D1 models on the ESP):
+
+```
+slmos> ls /boot/models
+/boot/models:
+  qwen2.5-1.5b-instruct-q4_k_m.gguf  (1117320736 bytes)
+  smollm2-135m-instruct-q4_k_m.gguf  (105454144 bytes)
+  llama-3.2-1b-instruct-q4_k_m.gguf  (807694464 bytes)
+```
+
+Board capture, D1 boot 3 (`.../boot3/qwen-boot3.txt`):
+
+```
+slmos> slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] zero-copy from boot memory, 346 ms
+```
+
+`slm load` of a `/boot/models` file maps the pages the stub filled; nothing is
+copied. `slm unload` leaves those pages reserved, so the file can be loaded
+again without a reboot, and the memory is not returned to the system until the
+next boot. The handle (`0` here) is what `slm launch` takes. `slm list` shows
+every loaded model:
+
+```
+slmos> slm list
+Loaded SLMs (3):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    qwen2             151936    1065        qwen2.5-1.5b-instruct-q4_k_m
+  1    llama             49152     100         smollm2-135m-instruct-q4_k_m
+  2    llama             128256    770         llama-3.2-1b-instruct-q4_k_m
+```
+
+(board capture, D1 boot 1, `.../boot1/llama-boot1.txt`). `slm info <handle>`
+prints the full metadata.
+
+The next step is [`slm-prompt.md`](slm-prompt.md): open a session with
+`slm launch` and run a prompt.
+
+---
+
+## Pi 5 and QEMU: `slm xload`
+
+Without firmware model delivery, a GGUF reaches SLM-OS over the network.
+`slm xload <name> <total>` receives exactly `<total>` bytes over the telnet
+shell into memory and registers the model; `scripts/tools/slm-xload.py` is the
+host side:
+
+```
+usage: slm-xload.py [-h] [--port PORT] [--connect-timeout CONNECT_TIMEOUT]
+                    [--load-timeout LOAD_TIMEOUT]
+                    host name path
+```
+
+`name` is the registry name (at most 31 characters); `--port` defaults to 2323.
+The board needs networking and the telnet server. Pi 5 builds start both at
+boot (`NET_TELNETD_AUTOSTART`); in QEMU (`make run`, which forwards host port
+2323 to the guest) they are started by hand at the `slmos>` prompt:
+
+```
+slmos> net init
+slmos> telnetd start
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+telnetd: listening on port 2323
+```
+
+and on the host, here with the test model (QEMU, this checkout, 2026-12-08):
+
+```
+$ python3 scripts/tools/slm-xload.py 127.0.0.1 tiny scripts/fixtures/slm/tiny_qwen2.gguf
+[slm-xload] scripts/fixtures/slm/tiny_qwen2.gguf -> 127.0.0.1:2323 as 'tiny' (773280 bytes)
+[slm-xload] kernel: SLM-XLOAD ready name=tiny total=773280
+[slm-xload] kernel: SLM-XLOAD done received=773280
+  [slm] loaded handle=0  arch=qwen2  blocks=2 hidden=256 head=8/2 head_dim=32 vocab=266 ctx=128 source=0 MB
+[slm-xload] streamed 773280 bytes in 0.0s (628.30 MB/s)
+```
+
+The kernel gives up with `SLM-XLOAD err received=<N> reason=stall` after 5 s
+with no bytes, or `reason=closed` if the connection drops. The telnet server
+has no authentication; use it only on a trusted network.
+
+On the Pi 5, SmolLM2-135M loads this way. Board capture, pi-5-2, D1, 2026-12-07
+(`docs/evidence/bench-2026-12/pi5-slmos/smol-xload-boot2.txt`, progress lines
+shortened):
+
+```
+[slm-xload] /home/john/models/SmolLM2-135M-Instruct.Q4_K_M.gguf -> 192.168.4.97:2323 as 'smol' (105454144 bytes)
+[slm-xload] kernel: SLM-XLOAD ready name=smol total=105454144
+  4980736/105454144 (4.7%) | 0.95 MB/s | ETA 101s
+  ...
+[slm-xload] kernel: SLM-XLOAD done received=105454144
+  [slm] loaded handle=0  arch=llama  blocks=30 hidden=576 head=9/3 head_dim=64 vocab=49152 ctx=8192 source=100 MB
+[slm-xload] streamed 105454144 bytes in 90.3s (1.11 MB/s)
+```
+
+**Qwen2.5-1.5B does not run on the Pi 5.** In D1 its upload stalled at 5 % and
+the client timed out (`.../pi5-slmos/qwen-xload-boot1.txt`): the Pi 5 Ethernet
+driver does not carry bulk traffic
+([#1425](https://github.com/SLM-OS/SLM-Operating-System/issues/1425)). Whether
+the file would load once uploaded is untested. `slm xload` streams the file
+into a buffer that is contiguous in virtual memory but may be built from
+scattered 2 MB physical blocks (`kbuf_alloc`, #789), and the registry adopts
+those pages without copying, so it needs about the file's size in free 2 MB
+blocks, not one large block; SLM-OS uses 4 GB of the Pi 5's RAM (`RAM_SIZE`,
+`kernel/include/platform.h`). None of it is the model weight pool.
+[`results.md`](../results.md#other-models-the-cpu-path-and-the-pi-5)
+gives the 512 MB weight pool as a reason; that pool holds ONNX weights and is
+not on the GGUF path ([#1473](https://github.com/SLM-OS/SLM-Operating-System/issues/1473)).
+
+**QEMU** runs the tiny test model and small models only: the guest has 1 GB of
+RAM and a 4 MB Rust heap, which holds the CPU path's KV cache
+([`../design/slm-integration.md`](../design/slm-integration.md#memory-plan)).
+
+### Loading from a file
+
+`slm load <vfs-path>` also reads a GGUF from any VFS path, such as
+`/mnt/files/<name>.gguf` on a Pi 5 SD card. It reads the whole file into one
+buffer and then copies it into the registry's own pages, so it needs about
+twice the file size free at once; a missing path prints
+`slm load: <path>: file not found`. For anything larger than a test model,
+`slm xload` (one buffer, adopted without a copy) or, on the Jetson,
+`/boot/models` (no copy) are the paths that work.
 
 ---
 
 ## See also
 
-- `docs/design/slm-integration.md` — full spec
-- `docs/archive/plans/slm-integration-plan.md` — milestone breakdown
-- `docs/tutorials/models.md` — Phase-5 ONNX (vision) path
-- `docs/model-memory.md` — pool layout
-- `docs/setup.md` §"Jetson SD-Card Layout"
+- [`slm-prompt.md`](slm-prompt.md) — sessions, prompts, telemetry, checking
+  the GPU output
+- [`slm-component.md`](slm-component.md) — the model as a message-bus service
+- [`../design/slm-integration.md`](../design/slm-integration.md) — runtime
+  stack, memory plan, forward paths
+- [`../deploy/jetson-uefi-direct.md`](../deploy/jetson-uefi-direct.md) — build,
+  deploy and boot on the Jetson
+- [`../adr/0002-uefi-model-delivery.md`](../adr/0002-uefi-model-delivery.md),
+  [`../adr/0015-gguf-model-format.md`](../adr/0015-gguf-model-format.md)
+- [`../deploy/slm-put.md`](../deploy/slm-put.md) — uploading other files
 
-*Last updated: 27 April 2026*
+*Last updated: 8 December 2026*

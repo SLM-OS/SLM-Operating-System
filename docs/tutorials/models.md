@@ -1,296 +1,270 @@
-# Tutorial: Preparing and Loading ONNX Models
+# Tutorial: Loading and Running an ONNX Model
 
-Guide for preparing, loading, and verifying ONNX models in SLM-OS.
+How to load an ONNX model, give it a real input, and read the result, from
+the shell and from Lua. The example is the MNIST digit classifier that ships in
+every SLM-OS image. What ONNX subset the engine runs, and its limits, is in
+[`../onnx-support.md`](../onnx-support.md); this page only walks through
+the steps.
 
-**Prerequisites:** A running SLM-OS instance (QEMU or hardware). The LittleFS filesystem must be mounted at `/mnt/files`.
+Language models (GGUF) use a different loader and the `slm` command:
+[`slm-models.md`](slm-models.md).
 
----
-
-## Overview
-
-SLM-OS includes a minimal ONNX model loader implemented in Rust that parses ONNX protobuf files, constructs an operator graph, and stores model weights in dedicated memory pools. The loader is designed for a `no_std` bare-metal environment with strict size constraints, so only a subset of ONNX features is supported.
-
-The reference test model is **MNIST-12** from the [ONNX Model Zoo](https://github.com/onnx/models), a 26 KB handwritten digit classifier.
-
----
-
-## Supported Model Format
-
-### Requirements
-
-- **Format:** ONNX (Open Neural Network Exchange)
-- **Opset version:** 7 or higher
-- **Weight data type:** FP32 (32-bit floating point)
-- **Weight storage:** Raw bytes in ONNX protobuf (`raw_data` field, field number 13)
-
-### Supported Operators
-
-The ONNX parser recognizes the following operators during graph construction:
-
-| Operator | Description | Notes |
-|----------|-------------|-------|
-| MatMul | Matrix multiplication | M x K times K x N |
-| Add | Element-wise addition | With broadcasting |
-| Relu | Rectified linear unit | max(0, x) |
-| Softmax | Softmax normalization | Along last axis |
-| Reshape | Tensor reshape | Supports -1 dimension inference |
-| Conv | 2D convolution | NCHW layout, default stride=1, pad=0 |
-| MaxPool | 2D max pooling | Default kernel=2x2, stride=2 |
-| Gemm | General matrix multiply | Y = A x B + C |
-| Flatten | Flatten to 2D | Default axis=1 |
-| LayerNorm | Layer normalization | Recognized but not yet executed |
-| Transpose | Tensor transpose | Recognized during parsing |
-| Gather | Gather elements | Recognized during parsing |
-| Concat | Concatenate tensors | Recognized during parsing |
-| Unsqueeze | Insert dimensions | Skipped during execution |
-| Shape | Return tensor shape | Skipped during execution |
-| Constant | Constant value | Handled via weight table |
-| Cast | Type conversion | Skipped during execution |
-
-Operators not in this set are parsed as `Unknown`. An `Unknown` operator does not prevent loading but will block inference when the execution engine encounters it.
+All output below is from QEMU ARM64 (`make run`) on this checkout, 2026-12-08.
+Latencies are QEMU's and say nothing about a board; board figures are in
+[`../results.md`](../results.md#other-models-the-cpu-path-and-the-pi-5).
 
 ---
 
-## Size Constraints
+## Step 1: Check what is loaded
 
-The loader operates within fixed-size buffers to avoid heap allocation. These constraints determine the maximum model complexity:
-
-| Constraint | Limit | Notes |
-|-----------|-------|-------|
-| Maximum graph nodes | 16 (parse) / 32 (graph) | Sufficient for MNIST-12 (12 nodes) |
-| Maximum initializers | 16 | Weight tensors per model |
-| Maximum inputs per node | 3 (parse) / 4 (graph) | Covers standard operators |
-| Maximum outputs per node | 2 | |
-| Maximum graph-level I/O | 4 | Graph inputs and outputs |
-| Tensor name length | 24 bytes (parse) / 32 bytes (graph) | Truncated if longer |
-| Maximum loaded models | 8 | Simultaneous models in registry |
-| Maximum tensor dimensions | 8 | Per-tensor dimension limit |
-| Weight block alignment | 2 MB | Pool allocates in 2 MB blocks |
-
-### Memory Pool Sizes
-
-The model memory system uses two separate pools:
-
-- **Weight pool:** Stores read-only model weights. Allocated from physical memory in 2 MB blocks.
-- **Workspace pool:** Temporary storage for intermediate tensors during inference. Reused across inference calls via a bump allocator.
-
-Pool statistics can be viewed with `model pools` in the shell.
-
----
-
-## How to Load a Model
-
-### Step 1: Place the Model on the Filesystem
-
-The ONNX model file must be accessible through the VFS. For QEMU, the LittleFS filesystem is pre-populated during boot. The MNIST test model is available at `/mnt/files/mnist.onnx`.
-
-For custom models, the file must be copied into `/mnt/files` or loaded through another VFS-accessible path before `model load`.
-
-### Step 2: Load the Model
-
-From the SLM-OS shell:
+MNIST is usually loaded already: at boot SLM-OS preloads the models named in
+`/mnt/files/preload.conf`, and the first boot creates that file containing
+`mnist`.
 
 ```
-SLM-OS> model load /mnt/files/mnist.onnx
+slmos> model preload-status
+Preload slots:
+  Slot  Status    Result
+  ----  --------  ------
+     0  done      0
+     1  free      0
+     2  free      0
+     3  free      0
+slmos> model list
+Loaded models (1):
+  Idx  Name                     Weights   Uses  Pin  Last(ms)
+  ---  ----                     -------   ----  ---  --------
+  0    mnist                    24008     0     no   1107
 ```
 
-The loader performs the following steps:
-
-1. Reads the file from VFS into a temporary buffer
-2. Parses the ONNX protobuf wire format
-3. Extracts the computation graph (nodes, inputs, outputs)
-4. Copies weight tensors into the weight memory pool
-5. Registers the model in the model registry
-
-On success, the shell displays the model name, parameter count, and number of nodes.
-
-### Step 3: Verify the Model
-
-Use `model info` to inspect the loaded model:
+If it is not there, `model load mnist` loads the copy built into the kernel.
 
 ```
-SLM-OS> model info mnist
+slmos> model info mnist
+Model: mnist (slot 0)
+  Format:      ONNX
+  Parameters:  5998
+  Weight size: 24008 bytes
+  Workspace:   65536 bytes
+  Nodes:       12
+  Inputs:      1
+  Outputs:     1
 ```
 
-This displays:
+## Step 2: Load an ONNX file
 
-- Model name and format (ONNX)
-- Parameter count and weight size
-- Number of graph nodes
-- Number of inputs and outputs
+Any ONNX file on the filesystem loads with `model load <path>`. The model is
+named after the file, without directory or extension. This uploads the
+ONNX-zoo MNIST file from the repository under another name and loads it beside
+the built-in one.
 
-Use `model list` to see all loaded models:
-
-```
-SLM-OS> model list
-```
-
-### Step 4: Run Inference
-
-Test the model with a zero-input inference:
+Upload from the host with [`slm-put.py`](../deploy/slm-put.md). The board needs
+networking and the telnet server; Pi 5 and Jetson builds start both at boot,
+QEMU needs `net init` and `telnetd start` at the `slmos>` prompt first:
 
 ```
-SLM-OS> model infer mnist
+$ python3 scripts/tools/slm-put.py 127.0.0.1 models/test/mnist.onnx /mnt/files/zoo.onnx
+uploaded 25.5 KB to /mnt/files/zoo.onnx via telnet:127.0.0.1 protocol=binary in 0s (483.9 KB/s avg)
 ```
 
-This executes the full forward pass through the operator graph with a zero-valued input tensor and prints:
-
-- Output probabilities for each class
-- The predicted class (argmax)
-- Inference time
-
----
-
-## Verification Commands
-
-### model info
-
-Displays detailed information about a loaded model:
+(`127.0.0.1` because `make run` forwards host port 2323 to the guest; for a
+board, its IP address.) Then on SLM-OS:
 
 ```
-SLM-OS> model info mnist
-Model: mnist
-  Format: ONNX
-  Parameters: ~26,000
-  Weight size: 26 KB
-  Nodes: 12
-  Inputs: 1
-  Outputs: 1
+slmos> model load /mnt/files/zoo.onnx
+Loaded model 'zoo' (slot 1)
+  Format:     ONNX
+  Parameters: 5998
+  Weights:    24008 bytes
+  Nodes:      12
+  Inputs:     1
+  Outputs:    1
 ```
 
-### model infer
+A file that uses something outside the supported subset either fails here
+(`model load: failed to load <name> (parse error)`) or loads and fails at
+inference with an unsupported-operator error;
+[`../onnx-support.md`](../onnx-support.md) lists what runs. One exception: a
+model with more than 12 nodes or 16 weight tensors loads **truncated, with no
+error** ([#1478](https://github.com/SLM-OS/SLM-Operating-System/issues/1478)),
+so check those counts first. **Keep models
+under 2 MB of weights**: larger ones overrun their memory block
+([#1395](https://github.com/SLM-OS/SLM-Operating-System/issues/1395)).
 
-Runs inference with zero input and prints the full output:
+## Step 3: Give it an input
 
-```
-SLM-OS> model infer mnist
-```
-
-The output includes per-class probabilities and the predicted class index. With zero input, the predicted class depends on the model's bias terms.
-
-### model infer-file
-
-Runs inference with a real input read from VFS — the file must hold raw little-endian fp32 in the model's expected input shape:
-
-```
-SLM-OS> model infer-file mnist /mnt/files/digits/digit_3.bin
-predicted: 3  (62341 us)
-```
-
-For MNIST that's 1×1×28×28 = 784 fp32 elements = 3,136 bytes. Anything else is rejected at the shell layer with `expected N fp32 elements (M bytes), got X bytes` before the engine sees the input. Tools that produce these blobs from PNG/JPEG live under `tools/` (see `slm-put-image`).
-
-### model use-gpu
-
-Per-model GPU-dispatch toggle, layered on top of the master `gpu use inference` flag:
+The engine reads raw little-endian FP32 values in the model's input shape: for
+MNIST a 28x28 white-on-black image, 784 floats, 3,136 bytes. The repository
+holds one, `scripts/fixtures/mock_camera_digit.bin` (a 3):
 
 ```
-SLM-OS> model use-gpu mnist on
+$ python3 scripts/tools/slm-put.py 127.0.0.1 scripts/fixtures/mock_camera_digit.bin /mnt/files/digit.bin
+uploaded 3.1 KB to /mnt/files/digit.bin via telnet:127.0.0.1 protocol=binary in 0s (77.3 KB/s avg)
+```
+
+For an image file, `scripts/tools/slm-put-image.py` converts it (grayscale,
+resized to 28x28, FP32; `--invert` for black-on-white drawings) and uploads the
+result in one step:
+
+```
+$ python3 scripts/tools/slm-put-image.py [--invert] <host> <image.png> /mnt/files/digit.bin
+```
+
+A build with `MNIST_DIGITS_DIR=<dir>` embeds ten test digits and writes them to
+`/mnt/files/digits/digit_<n>.bin` at boot; default images do not have them.
+
+## Step 4: Run it
+
+```
+slmos> model infer-file zoo /mnt/files/digit.bin
+Inference on 'zoo' completed in 27062 us
+  Outputs (10 values):
+    [0] = 0.625
+    [1] = 0.000
+    [2] = 0.000
+    [3] = 0.10678
+    [4] = 0.000
+    [5] = 0.4168
+    [6] = 0.000
+    [7] = 0.000
+    [8] = 0.4796
+    [9] = 0.019
+  Predicted class: 3
+predicted: 3  (28494 us)
+```
+
+`Predicted class` is the index of the largest output. The model's outputs are
+raw logits, not probabilities, and **the printed values are misformatted**: a
+value is printed as `0.` followed by the value times 1000, so `[3] = 0.10678`
+is 10.678 and every negative logit prints as `0.000`
+([#1475](https://github.com/SLM-OS/SLM-Operating-System/issues/1475)).
+The prediction is computed from the real values and is correct; to read the
+logits themselves, use Lua ([Step 6](#step-6-the-same-from-lua): output 3 is
+10.679, output 1 is -8.401).
+
+A file of the wrong size is refused before anything runs:
+
+```
+slmos> model infer-file mnist /mnt/files/hello.txt
+model infer-file: '/mnt/files/hello.txt' is 28 bytes; 'mnist' expects 784 fp32 elements (3136 bytes)
+Command returned error: -1
+```
+
+`model infer <name|idx>` runs an all-zero input, which checks that the model
+runs and nothing more.
+
+## Step 5: Measure, then clean up
+
+QEMU, a boot where one `model infer-file mnist /mnt/files/digit.bin` had
+run before:
+
+```
+slmos> model bench mnist 10
+Benchmarking model 'mnist' (10 iterations)...
+  [10/10] last=20824 us
+
+Benchmark Results (10 iterations):
+  Min latency:  19267 us
+  Avg latency:  21656 us
+  Max latency:  26040 us
+  Throughput:   46 infer/sec
+slmos> model stats
+Inference Statistics:
+  Total inferences: 11
+  Avg latency:      21895 us
+  Min latency:      19253 us
+  Max latency:      26006 us
+  Last latency:     20807 us
+  Errors:           0
+```
+
+`model stats` counts every inference since boot, the benchmark's included
+(here 1 + 10). In the boot of Steps 2 to 4, `model unload zoo` removes the
+second model:
+
+```
+slmos> model unload zoo
+Unloaded model from slot 1
+``` Up to 8 ONNX
+models stay loaded; loading a ninth unloads the least recently used one unless
+it is pinned (`model pin <name|idx>`). `model pools` shows the memory pools the
+weights and workspaces live in ([`../model-memory.md`](../model-memory.md)).
+
+## Step 6: The same from Lua
+
+Read-only queries are in the sandboxed library (`lua`); running and loading
+models need `lua-admin`.
+
+```
+slmos> lua -e "for _, m in ipairs(slm.model_list()) do print(m.index, m.name, m.format, m.params) end"
+0	mnist	ONNX	5998
+slmos> lua -e "print(slm.model_find('mnist'))"
+0
+slmos> lua-admin -e "local _, cls = slm.model_infer_file(0, '/mnt/files/digit.bin') print('predicted', cls)"
+predicted	3
+```
+
+| Binding | Library | Returns |
+|---|---|---|
+| `slm.model_list()` | `lua` | array of `{index, name, format, params, ...}` |
+| `slm.model_info(idx)` | `lua` | `{index, name, format, params, weight_size, workspace_size, nodes, inputs, outputs}` |
+| `slm.model_find(name)` | `lua` | slot index, or a negative value |
+| `slm.model_stats()` | `lua` | `{weights = {...}, workspace = {...}}` pool counters |
+| `slm.model_load(path [, name])` | `lua-admin` | slot index, or -1 |
+| `slm.model_load_mnist()` | `lua-admin` | slot of the built-in MNIST |
+| `slm.model_infer_file(idx, path)` | `lua-admin` | logits as a string of FP32 bytes, and the argmax; or `nil, <negative code>` |
+| `slm.model_infer_bytes(idx, bytes)` | `lua-admin` | the same, from a Lua string of FP32 bytes (at most 32 KB) |
+| `slm.model_bench(idx, iters)` | `lua-admin` | 0, printing the results |
+
+The logits string holds one 4-byte little-endian float per output;
+`string.unpack("<f", logits, 4 * i + 1)` reads output `i` and also returns
+the position after it (the third column below). These are the real values the
+shell prints wrongly in Step 4:
+
+```
+slmos> lua-admin -e "local lg, cls = slm.model_infer_file(0, '/mnt/files/digit.bin') for i = 0, 9 do print(i, string.unpack('<f', lg, 4 * i + 1)) end print('predicted', cls)"
+0	0.6252254	5
+1	-8.401221	9
+2	-0.8614328	13
+3	10.67861	17
+4	-6.126669	21
+5	4.168213	25
+6	-3.000344	29
+7	-9.256884	33
+8	4.796792	37
+9	0.01905548	41
+predicted	3
+```
+
+## On the Jetson GPU
+
+On a UEFI-direct Jetson boot MNIST can run on the GPU instead of the CPU. Both
+switches must be on, and only a model named `mnist` with a 784-float input
+qualifies:
+
+```
+slmos> gpu use inference on
+slmos> model use-gpu mnist on
+```
+
+`model use-gpu` is on for every model at load; `gpu use inference` is off at
+boot. On a boot without the GPU, the per-model switch is accepted with a note
+(QEMU):
+
+```
+slmos> model use-gpu mnist on
 model use-gpu: 'mnist' (slot 0): ON
-
-SLM-OS> model use-gpu mnist off
-model use-gpu: 'mnist' (slot 0): off
+           note: master `gpu use inference` is OFF — engine will still use CPU
 ```
 
-Default at load is ON, so flipping just the master `gpu use inference` flag enables every loaded model. Use this to force a specific model back to CPU without disturbing the master. If the master is OFF when you flip a model ON, the shell prints a `note:` that the engine will still use CPU.
+`gpu use status` shows the master switch and `model gpu` the GPU state
+(`Inference: CPU only` in QEMU). Details: [GPU path](../onnx-support.md#gpu-path-jetson).
 
-### model bench
+## See also
 
-Runs multiple inference iterations and reports timing statistics:
+- [`../onnx-support.md`](../onnx-support.md) — supported operators, data types, limits
+- [`../api/onnx-engine.md`](../api/onnx-engine.md) — the Rust engine and its C FFI
+- [`../model-memory.md`](../model-memory.md) — weight and workspace pools
+- [`../deploy/slm-put.md`](../deploy/slm-put.md) — uploading files
 
-```
-SLM-OS> model bench mnist 10
-```
-
-This runs 10 inference iterations and reports min, max, and average latency. See `docs/tutorials/performance.md` for details on benchmarking.
-
-### model pools
-
-Shows memory pool statistics:
-
-```
-SLM-OS> model pools
-```
-
-Displays total blocks, free blocks, allocated blocks, shared blocks, and peak usage for both the weight pool and workspace pool.
-
----
-
-## MNIST-12 Reference Model
-
-The MNIST-12 model from the ONNX Model Zoo is the primary test model for SLM-OS:
-
-| Property | Value |
-|----------|-------|
-| Task | Handwritten digit classification (28x28 grayscale to 10 classes) |
-| File size | ~26 KB ONNX protobuf |
-| Graph nodes | 12 (Conv, MaxPool, Reshape, MatMul, Add, Relu, Softmax) |
-| Weight tensors | 8 initializers |
-| Weight data | ~26 KB (FP32) |
-| Parameters | ~26,000 |
-
-The model uses two convolutional layers with max pooling, followed by fully-connected layers with ReLU activation and a softmax output.
-
-### Operator Flow
-
-```
-Input [1,1,28,28]
-    |
-    v
-Conv (8 filters, 5x5) --> Relu --> MaxPool (2x2)
-    |
-    v
-Conv (16 filters, 5x5) --> MaxPool (2x2)
-    |
-    v
-Reshape --> MatMul + Add --> Relu
-    |
-    v
-MatMul + Add --> Softmax
-    |
-    v
-Output [1,10] (digit probabilities)
-```
-
----
-
-## Troubleshooting
-
-### "Model not found" after loading
-
-Verify the file path exists in VFS:
-
-```
-SLM-OS> ls /mnt/files/
-```
-
-If the file is listed but loading fails, the ONNX file may exceed the parser's size constraints (see "Size Constraints" above).
-
-### "Unknown operator" warning during load
-
-The model uses an operator not in the supported set. Loading succeeds, but inference will fail when the engine reaches the unsupported operator. Check the supported operators list and consider simplifying the model.
-
-### Inference returns unexpected results
-
-With zero input, the predicted class is determined entirely by the model's bias terms. This is expected behavior and validates that the inference pipeline executes correctly end-to-end. For meaningful predictions, real input data must be provided via the `rust_infer()` FFI function from a component.
-
-### Weight pool exhaustion
-
-If `model load` fails with a memory error, the weight pool may be full. Use `model pools` to check pool utilization and `model unload <name>` to free memory from unused models.
-
----
-
-## Source Files
-
-| File | Purpose |
-|------|---------|
-| `runtime/src/loader/protobuf.rs` | Protobuf wire format parser |
-| `runtime/src/loader/onnx_parser.rs` | ONNX schema parser and graph builder |
-| `runtime/src/loader/graph.rs` | Operator graph types (OpType, GraphNode, etc.) |
-| `runtime/src/loader/registry.rs` | Model registry (load, unload, find, list) |
-| `runtime/src/inference/engine.rs` | Inference engine (operator dispatch, workspace) |
-| `runtime/src/inference/ops.rs` | Individual operator implementations |
-| `docs/onnx-support.md` | Detailed ONNX format documentation |
-
----
-
-*Last updated: April 2026*
+*Last updated: 8 December 2026*
