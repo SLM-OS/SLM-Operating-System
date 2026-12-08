@@ -418,7 +418,7 @@ bring-up, MNIST and policy pipelines). An operator library (`.incbin` via
 supplies the GPU kernels. The x86-64 RTX 3050 path drives GSP-RM
 (`kernel/gpu/nvidia/gsp.c`, `kernel/arch/x86_64/nvidia_gpu.c`); its
 status is in `docs/x86-64-gpu-inference-status.md`. Pi 5 and QEMU have no
-compute GPU. Detail: `docs/gpu.md`, `docs/gpu-compute.md`,
+compute GPU. Detail: `docs/gpu.md`,
 `docs/nvidia-gsp.md`, `docs/fact-sheets/gpu-inference.md`.
 
 ### Hailo NPU (Pi 5 AI HAT+), frozen

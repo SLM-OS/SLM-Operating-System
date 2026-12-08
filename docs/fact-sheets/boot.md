@@ -19,7 +19,9 @@ How SLM-OS enters execution on each platform and reaches a running shell.
 | MMU / paging enable site | `vmm_init` | `vmm_init` | `vmm_init` | 32-bit trampoline → long mode |
 | PMM init | `pmm_init` from DTB | same | `pmm_add_region` × 3 (skips OP-TEE carveout) | `pmm_init` from multiboot2 memory map |
 | GIC / IRQ controller init | GICv2 | GICv2 | GICv3 (per-CPU redistributor) | 8259 PIC mask + LAPIC + IOAPIC |
-| Boot-time-to-shell | ~200 ms | ~1.5 s (firmware + kernel) | 55.6-56.6 s from power-on (firmware + kernel) | ~18 s (bare metal) |
+| Power-on to console prompt ([results](../results.md#boot-time), D1, 2026-12-06/07) | not measured | 13.65 s (SD card, firmware included) | 39.1 s (UEFI firmware included; NVMe ESP, with the 1 GB Qwen GGUF read at boot by the EFI stub, ADR 0002; a boot without models on the ESP was not measured) | not measured |
+| Firmware model delivery | — | — | the EFI stub reads `\slmos\models\*.gguf` from the ESP before ExitBootServices; `slm load /boot/models/<name>.gguf` borrows those pages (ADR 0002, `kernel/arch/arm64/efi_model.c`, `kernel/src/boot_models.c`) | — |
+| Cold bring-ups on every boot | — | — | EMC floor through BPMP's bandwidth manager, GA10B GPU (`ga10b_cold_run`), XUSB, PCIe C8 and the RJ45, camera I2C: ExitBootServices leaves these blocks unpowered (`docs/deploy/jetson-uefi-direct.md`) | — |
 | Safe-to-reboot mechanism | PSCI `SYSTEM_RESET` (QEMU exit) | PSCI reset | PSCI `SYSTEM_OFF` | ACPI shutdown |
 
 ## Runtime kernel replacement (Pi 5 only)
@@ -63,4 +65,4 @@ mailbox tags are not portable.
 - `docs/archive/investigations/jetson-pcie-regression-check.md` — verifies pcie_core changes are inert on Jetson
 - `docs/jetson-cbb-report.md` — CBB permissions by entry path
 
-*Last updated: 4 December 2026*
+*Last updated: 7 December 2026 (boot-time row from D1)*
