@@ -1,348 +1,175 @@
 # Model Memory Management
 
-Design documentation for the SLM-OS model memory allocator (Phase 3, Milestone 1).
-
-**Status:** Complete (December 2025)
-
----
-
-## Overview
-
-The model memory system provides specialized allocation for AI model weights and inference workspaces. Key characteristics:
-
-- **2MB alignment** — Matches ARM L2 block size for TLB efficiency
-- **Two pools** — Separate weight (read-only) and workspace (read-write) regions
-- **Pure Rust** — Allocator logic in Rust, calls C PMM only for initial bulk allocation
-- **Zero-copy sharing** — Reference counting enables multiple components to share models
+The two memory pools that hold ONNX model weights and inference workspaces
+(`runtime/src/mm/model_mem.rs`), and what does not use them.
 
 ---
 
-## Memory Layout
+## What uses the pools
+
+| Memory | Where it lives |
+|---|---|
+| ONNX model weights | **weight pool**, one 2 MB block per model |
+| ONNX inference workspace (intermediate tensors) | **workspace pool**, one 2 MB block per model |
+| GGUF language-model files | **not the pools**. `slm load` of a VFS file: one contiguous PMM run, copied (`load_slm`, `runtime/src/slm/registry.rs`). `slm xload`: the stream buffer, virtually contiguous and possibly built from scattered 2 MB blocks (`kbuf_alloc`), adopted without a copy. `/boot/models`: the pages the EFI stub reserved at boot ([ADR 0002](adr/0002-uefi-model-delivery.md)) |
+| Language-model KV cache and forward scratch | the Rust heap (`RUST_HEAP_MB`) |
+| GPU program arena (Jetson) | GPU memory set up by the GPU program |
+
+Some older text (including [`results.md`](results.md) and
+[`design/slm-integration.md`](design/slm-integration.md)) says GGUF weights
+use the weight pool and gives the Pi 5's 512 MB pool as the reason Qwen does not
+run there; the code does not do that
+([#1473](https://github.com/SLM-OS/SLM-Operating-System/issues/1473)).
+
+## Layout and sizes
+
+Each pool is a run of 2 MB blocks (`BLOCK_SIZE`), aligned to 2 MB so a block
+maps with one ARM64 level-2 entry. `model_mem_init(weight_mb, workspace_mb)`
+makes **two separate PMM allocations**, `weight_mb * 256` and
+`workspace_mb * 256` pages, so each pool must fit one power-of-two buddy block
+on its own. If the second allocation fails the first is freed.
+
+Sizes come from `MODEL_MEM_WEIGHT_MB` / `MODEL_MEM_WORKSPACE_MB` in
+`kernel/include/config.h`:
+
+| Platform | Weight pool | Workspace pool |
+|---|---|---|
+| Jetson Orin Nano | 1024 MB, 512 blocks | 256 MB, 128 blocks |
+| Pi 5 | 512 MB, 256 blocks | 256 MB, 128 blocks |
+| QEMU virt, x86-64, host tests | 256 MB, 128 blocks | 128 MB, 64 blocks |
+
+Both values must be even (`_Static_assert`) and at most 1024 MB: the PMM's
+largest block and `MAX_BLOCKS_PER_POOL` (512) set that ceiling (#578). A value
+past 512 blocks returns `AllocError::Oversized` instead of a smaller pool.
+QEMU guests have 1 GB of RAM, enough for both pools plus the kernel.
+`kernel/tests/test_model_mem_smoke.c` fails if the pools come up empty.
+
+`model pools` shows the state. QEMU, this checkout, with MNIST loaded:
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│  Physical Memory (RAM_BASE + offset)                                │
-├─────────────────────────────────────────────────────────────────────┤
-│                                                                     │
-│  ┌─────────────────────────────────────────────────────────────┐    │
-│  │  Weight Pool (Read-Only)                                    │    │
-│  │  - Model parameters, embeddings, static data                │    │
-│  │  - Long-lived (loaded once, used many times)                │    │
-│  │  - Default: 256 MB on QEMU (see Pool Sizing)                │    │
-│  └─────────────────────────────────────────────────────────────┘    │
-│                                                                     │
-│  ┌─────────────────────────────────────────────────────────────┐    │
-│  │  Workspace Pool (Read-Write)                                │    │
-│  │  - Activation tensors, KV cache, inference scratch          │    │
-│  │  - Per-inference (allocated, used, freed)                   │    │
-│  │  - Default: 128 MB on QEMU (see Pool Sizing)                │    │
-│  └─────────────────────────────────────────────────────────────┘    │
-│                                                                     │
-└─────────────────────────────────────────────────────────────────────┘
-```
+slmos> model pools
+Model Memory Pools:
 
-### Pool Sizing
+  Weight Pool (read-only model parameters):
+    Block size:      2048 KB
+    Total blocks:    128
+    Free blocks:     127
+    Allocated:       1
+    Shared:          0
+    Peak usage:      1
 
-Pool sizes come from `MODEL_MEM_WEIGHT_MB` / `MODEL_MEM_WORKSPACE_MB` in
-`kernel/include/config.h`; the C boot path passes them to
-`runtime/src/lib.rs::rust_model_mem_init`.
-
-| Platform | Weight pool | Workspace pool | Notes |
-|---|---|---|---|
-| Jetson Orin Nano | 1024 MB / 512 blocks | 256 MB / 128 blocks | Weight pool at the 1 GiB buddy ceiling (#578). |
-| Pi 5 | 512 MB / 256 blocks | 256 MB / 128 blocks | Vision-class models. |
-| QEMU virt, x86-64 (q35 + test-pc), host harness | 256 MB / 128 blocks | 128 MB / 64 blocks | Both QEMU targets run with 1 GB guest RAM. |
-
-Each pool is one contiguous PMM block, so the request must fit as a
-single power-of-two buddy allocation. The x86-64 QEMU guest was
-previously 256 MB, which could never satisfy 256 + 128 MB: `pmm_alloc_pages`
-returned `NULL`, the Rust shim returned `-1`, and every later
-`rust_model_alloc_weights` returned a null `ModelHandle` (an x86-only
-64 / 32 MB override from f52c9f6f was lost when sizing moved into
-`config.h`). #237 raised the x86 `QEMU_MEMORY` to 1 GB to match ARM64
-QEMU; the same suite also needs a 48 MB FAT32 ramdisk (a 64 MB buddy
-block) on top of the pools.
-
-If a future model demands a larger pool, raise the per-platform numbers
-(both must stay multiples of 2, the model_mem pool block size is 2 MB)
-AND raise `QEMU_MEMORY` in the Makefile to leave the kernel headroom.
-The cross-platform smoke test
-(`kernel/tests/test_model_mem_smoke.c::test_pools_initialized_with_blocks`)
-fails loudly if init regressed silently, and
-`test_x86_boot.c::test_vmm_detected_ram` fails if the x86 guest shrinks
-below 256 MB.
-
-On Jetson Orin Nano (≥4 GB RAM, post-OP-TEE carveout) and Pi 5 (4 GB+),
-the QEMU numbers are conservative — production model loads can
-scale them higher when the target is known.
-
----
-
-## Data Structures
-
-### ModelHandle
-
-Opaque handle returned to callers. Contains:
-- Block index within pool
-- Pool identifier (weight vs workspace)
-- Generation counter (for use-after-free detection)
-
-```rust
-#[repr(C)]
-pub struct ModelHandle {
-    block_index: u16,    // Index within pool (max 65535 blocks)
-    pool_id: u8,         // 0 = weight, 1 = workspace
-    generation: u8,      // Incremented on free, catches stale handles
-    _reserved: u32,      // Future: size class, flags
-}
-```
-
-### Block Metadata
-
-Per-block tracking:
-
-```rust
-struct BlockMeta {
-    state: BlockState,      // Free, Allocated, Shared
-    refcount: u16,          // Reference count for sharing
-    generation: u8,         // Current generation
-    size_blocks: u8,        // Contiguous blocks (1 for single 2MB)
-    owner_task: u32,        // Task ID that allocated (0 = kernel)
-}
-
-enum BlockState {
-    Free = 0,
-    Allocated = 1,
-    Shared = 2,             // refcount > 1
-}
-```
-
-### Pool Structure
-
-```rust
-struct MemoryPool {
-    base_addr: *mut u8,     // Start of pool (2MB aligned)
-    block_count: usize,     // Number of 2MB blocks
-    blocks: [BlockMeta; MAX_BLOCKS],
-    free_count: usize,      // Blocks available
-    read_only: bool,        // Weight pool = true
-}
+  Workspace Pool (inference scratch space):
+    Block size:      2048 KB
+    Total blocks:    64
+    Free blocks:     63
+    ...
+  Total: 192 blocks (384 MB), 190 free (380 MB)
 ```
 
 ---
 
 ## API
 
-### Allocation
-
 ```rust
-/// Allocate model memory from the weight pool.
-/// Returns handle on success, error if pool exhausted.
-pub fn alloc_weights(size: usize) -> Result<ModelHandle, AllocError>;
+pub fn model_mem_init(weight_mb: usize, workspace_mb: usize) -> Result<(), AllocError>;
 
-/// Allocate workspace memory for inference.
-/// Returns handle on success, error if pool exhausted.
-pub fn alloc_workspace(size: usize) -> Result<ModelHandle, AllocError>;
+pub fn alloc_weights(_size: usize) -> Result<ModelHandle, AllocError>;
+pub fn alloc_workspace(_size: usize) -> Result<ModelHandle, AllocError>;
+pub fn free(handle: ModelHandle) -> Result<(), AllocError>;   // drops one reference
 
-/// Free model memory. No-op if refcount > 1.
-pub fn free(handle: ModelHandle) -> Result<(), AllocError>;
-```
-
-### Sharing (Zero-Copy)
-
-```rust
-/// Share model with another component. Increments refcount.
-pub fn share(handle: ModelHandle) -> Result<ModelHandle, AllocError>;
-
-/// Release a shared reference. Frees if refcount reaches 0.
+pub fn share(handle: ModelHandle) -> Result<ModelHandle, AllocError>;  // +1 reference
 pub fn unshare(handle: ModelHandle) -> Result<(), AllocError>;
-```
 
-### Access
-
-```rust
-/// Get raw pointer to model memory.
-/// Returns None if handle is invalid or freed.
 pub fn get_ptr(handle: ModelHandle) -> Option<*mut u8>;
-
-/// Get size of allocation in bytes.
 pub fn get_size(handle: ModelHandle) -> Option<usize>;
+
+pub fn weight_pool_stats() -> PoolStats;
+pub fn workspace_pool_stats() -> PoolStats;
+
+pub fn gpu_map(handle: ModelHandle) -> Result<u64, GpuError>;   // clean caches, return the address
+pub fn gpu_unmap(handle: ModelHandle) -> Result<(), GpuError>;  // invalidate caches
 ```
 
-### Statistics
+**`alloc_weights` and `alloc_workspace` ignore the size** and always return
+one 2 MB block. The ONNX loader nevertheless copies all of a model's
+initializers into its block, so a model with more than 2 MB of weights writes
+past it ([#1395](https://github.com/SLM-OS/SLM-Operating-System/issues/1395),
+open). Until that is fixed, ONNX models are limited to 2 MB of weights in
+practice ([`onnx-support.md`](onnx-support.md#limits)).
+
+A block is freed when its last reference goes: `free` on a shared block only
+drops the count.
 
 ```rust
+pub struct ModelHandle {       // opaque, 8 bytes
+    block_index: u16,
+    pool_id: u8,               // 0 = weight, 1 = workspace
+    generation: u8,            // bumped on free; a stale handle gets StaleHandle
+    _reserved: u32,
+}
+
 pub struct PoolStats {
     pub total_blocks: usize,
     pub free_blocks: usize,
     pub allocated_blocks: usize,
     pub shared_blocks: usize,
     pub peak_usage: usize,
+    pub evictions_total: u64,  // blocks evicted to satisfy a request
 }
 
-pub fn weight_pool_stats() -> PoolStats;
-pub fn workspace_pool_stats() -> PoolStats;
-```
-
----
-
-## GPU Integration
-
-Model memory can be mapped for GPU access:
-
-```rust
-/// Map model memory for GPU DMA access.
-/// Flushes CPU caches, returns GPU-visible address.
-pub fn gpu_map(handle: ModelHandle) -> Result<u64, GpuError>;
-
-/// Unmap from GPU, invalidate CPU caches.
-pub fn gpu_unmap(handle: ModelHandle) -> Result<(), GpuError>;
-```
-
-Cache coherency is handled automatically:
-1. **Before GPU access:** Flush D-cache for region
-2. **After GPU writes:** Invalidate D-cache for region
-
-For Jetson, the GPU and CPU share physical memory, so mapping is conceptually a no-op but cache maintenance is still required.
-
----
-
-## Initialization
-
-Called during Rust runtime init:
-
-```rust
-/// Initialize model memory pools.
-/// Requests memory from C PMM, sets up internal structures.
-pub fn model_mem_init(weight_mb: usize, workspace_mb: usize) -> Result<(), InitError>;
-```
-
-Sequence:
-1. Calculate total pages needed: `(weight_mb + workspace_mb) * 512`
-2. Call `slm_alloc_pages()` to get contiguous physical memory
-3. Initialize weight pool at base
-4. Initialize workspace pool after weight pool
-5. Mark all blocks as free
-
----
-
-## Error Handling
-
-```rust
-#[derive(Debug, Clone, Copy)]
 pub enum AllocError {
-    OutOfMemory,        // Pool exhausted
-    InvalidHandle,      // Handle doesn't match allocated block
-    StaleHandle,        // Generation mismatch (use-after-free)
-    AlignmentError,     // Size not 2MB aligned (internal error)
-    NotInitialized,     // model_mem_init() not called
+    OutOfMemory,      // pool exhausted (after eviction, if enabled)
+    InvalidHandle,
+    StaleHandle,      // generation mismatch: use after free
+    AlignmentError,   // pool size not a multiple of 2 MB
+    NotInitialized,
+    PmmFailed,        // the PMM could not supply the pool
+    Oversized,        // pool larger than MAX_BLOCKS_PER_POOL blocks
 }
 ```
 
----
+`gpu_map` cleans the block from the CPU caches, marks it GPU-mapped for the
+eviction policies and returns its physical address (the kernel is
+identity-mapped); `gpu_unmap` invalidates so the CPU sees GPU writes, and
+clears the mark.
 
-## Thread Safety
+## Eviction
 
-The allocator uses a spinlock for thread safety:
-- Single lock protects both pools
-- Lock held only during metadata updates (fast path)
-- Actual memory access is lock-free
+When a pool is full, `alloc_with_eviction` asks the active eviction policy for
+a victim among the blocks with a single reference and retries. The policy
+runs with the pool lock dropped; the victim is re-checked under the lock and,
+if it changed meanwhile, the policy is asked again, up to 4 times
+(`MAX_STALE_VICTIMS`). That needs the eviction framework, which every build
+has unless made with `DISABLE_EVICTION=ON`; without it a full pool returns
+`OutOfMemory` at once. Every block slot
+carries the policy's inputs: load and last-access time, access count, model and
+layer id, GPU-mapped, dirty and priority flags, access pattern.
 
----
+The policies (`runtime/src/mm/eviction/`: LRU, LFU, ARC, SLM heuristic,
+XGBoost, MLP, CACHEUS) and the `eviction` shell command are documented in
+[`eviction.md`](eviction.md). `runtime/src/mm/weight_cache.rs` replays the
+page simulator's access traces through the real pools and policy to measure
+fault rates against a real reload path (#979).
 
-## Model Loader (Phase 5)
+This is a separate mechanism from the ONNX registry's own LRU, which unloads
+the least recently used unpinned **model** when all 8 registry slots are full
+([`api/onnx-engine.md`](api/onnx-engine.md)).
 
-**Status:** Implemented (April 2026)
+## Locking
 
-The model loader parses ONNX model files, builds an operator graph, allocates weight and workspace memory from the model memory pools, and stores entries in a fixed-size registry. The implementation is split across five Rust modules under `runtime/src/loader/`:
+One `RtLock` (`mm::model_mem`) covers both pools and is taken with
+`lock_irqsave`: the sections are short and allocate nothing, and the network
+telemetry reads pool statistics with IRQs masked (#1093). Reads and writes of
+block contents take no lock. See `runtime/CLAUDE.md`, "Locking".
 
-| Module | File | Purpose |
-|--------|------|---------|
-| `protobuf` | `runtime/src/loader/protobuf.rs` | Minimal protobuf wire format parser (varint, length-delimited, fixed32/64) |
-| `onnx_parser` | `runtime/src/loader/onnx_parser.rs` | ONNX schema interpreter with hardcoded field numbers from `onnx.proto3` |
-| `graph` | `runtime/src/loader/graph.rs` | Owned operator graph representation (lifetime-free, stored in registry) |
-| `registry` | `runtime/src/loader/registry.rs` | Fixed-size model registry (max 8 models), spinlock-protected |
-| `error` | `runtime/src/loader/error.rs` | `LoadError`, shared with the GGUF loader in `runtime/src/slm/` |
+## Source files
 
-### Parse Pipeline
+| File | Contents |
+|---|---|
+| `runtime/src/mm/model_mem.rs` | Pools, handles, eviction hook, GPU map |
+| `runtime/src/mm/eviction/` | Eviction policies and their registry |
+| `runtime/src/mm/weight_cache.rs` | Trace-replay harness (#979) |
+| `kernel/include/config.h` | Pool sizes per platform |
+| `kernel/tests/test_model_mem_smoke.c` | Pools-initialised check |
 
-```
-ONNX bytes --> protobuf parser --> ONNX parser --> ParsedOnnx (borrowed)
-                                                        |
-                                             build_graph + copy weights
-                                                        |
-                                             OperatorGraph + ModelHandle (owned)
-                                                        |
-                                                   registry entry
-```
-
-The `ParsedOnnx` struct borrows weight data from the input buffer (zero-copy for `raw_data` fields). The `build_graph` step converts borrowed parse results into an owned `OperatorGraph` and copies weight data into allocated pool memory.
-
-### Model Registry
-
-The registry stores up to 8 simultaneously loaded models. Each entry contains:
-- Weight memory handle (from weight pool)
-- Workspace memory handle (from workspace pool)
-- Operator graph (owned, lifetime-free)
-- FFI-safe metadata (`ModelInfoC` struct)
-
-### FFI Functions
-
-| Function | Signature | Purpose |
-|----------|-----------|---------|
-| `rust_model_loader_init` | `() -> i32` | Initialize the registry |
-| `rust_model_load` | `(name, data, len) -> i32` | Parse ONNX, allocate memory, store in registry; returns index or -1 |
-| `rust_model_unload` | `(index) -> i32` | Free weight/workspace memory, clear registry slot |
-| `rust_model_get_info` | `(index, info*) -> i32` | Fill `RustModelInfo` struct with model metadata |
-| `rust_model_count` | `() -> u32` | Number of currently loaded models |
-| `rust_model_find` | `(name) -> i32` | Find model by name; returns index or -1 |
-| `rust_model_loader_test` | `() -> i32` | Run loader self-tests; returns failure count |
-
-### RustModelInfo Structure
-
-```c
-typedef struct {
-    uint8_t  name[32];        // Model name (null-terminated)
-    uint8_t  format;          // 0=GGUF, 1=ONNX, 2=Raw
-    uint8_t  _pad[3];
-    uint64_t param_count;     // Total parameters across all tensors
-    uint64_t weight_size;     // Weight data size in bytes
-    uint64_t workspace_size;  // Workspace allocation in bytes
-    uint32_t node_count;      // Operator nodes in graph
-    uint32_t input_count;     // Graph-level inputs (excluding initializers)
-    uint32_t output_count;    // Graph-level outputs
-    uint32_t _reserved;
-} RustModelInfo;
-```
-
-### Stack Usage
-
-The `ParsedOnnx` struct is ~6KB, designed to fit within the 32KB kernel task stack alongside the call chain. Constants are intentionally small (max 16 nodes, max 16 initializers, 24-char names) to keep stack usage bounded. The stack was increased from 16KB to 32KB in Phase 5 to accommodate ONNX parsing plus operator graph construction in the same call chain.
-
-See `docs/onnx-support.md` for supported operators and ONNX format details.
-
-### Inference Engine
-
-The inference engine (`runtime/src/inference/engine.rs`) executes operator graphs on loaded models using the following memory strategy:
-
-- **Static 10KB workspace buffer** -- The engine uses a fixed-size 10KB buffer for intermediate tensors, avoiding heap allocation entirely. This keeps inference within the kernel task stack budget.
-- **Bump allocator with per-call reset** -- Intermediate tensors are allocated sequentially from the workspace buffer during a forward pass. The bump pointer resets to zero at the start of each inference call, so no explicit free operations are needed.
-- **WeightTable** -- Maps initializer names to byte offsets within the weight memory block allocated from the weight pool. During inference, operator inputs that correspond to model weights are resolved through this table rather than copied.
-
----
-
-## Future Extensions
-
-### Demand Paging
-- Lazy allocation: blocks allocated on first access
-- Swap to storage: evict cold model weights
-- Prefetch: load next inference batch
-
-### Multi-Model Enhancements
-- LRU eviction: unload least-recently-used models when registry is full
-- Hot-swap: replace model without stopping inference
-- FP16/INT8 quantized weight support
-
----
-
-*Last updated: April 2026*
+*Last updated: 8 December 2026*

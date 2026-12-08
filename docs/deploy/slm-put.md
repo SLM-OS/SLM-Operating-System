@@ -1,15 +1,18 @@
-# `slm-put.py` — Shell Upload Helper
+# `slm-put.py` — Upload a File to the SLM-OS Shell
 
-`slm-put.py` is the first host-side tool for staging binary files onto a
-running SLM-OS instance without depending on Pi OS, SD card removal, or SSH.
+`scripts/tools/slm-put.py` copies a file from the host into a running SLM-OS
+instance's filesystem (normally under `/mnt/files`) through the shell, with
+no SD card removal, Pi OS or SSH. The "slm-" prefix means SLM-OS: this is the
+tool for ordinary files (Lua scripts, inputs, policy blobs, ONNX models). The
+related tools are:
 
-It prefers the shell's framed `xput` upload protocol when available, with
-fallback to the older binary-safe `put` / `put -a` chunk commands.
-
-It can write bytes into `/mnt/files` over either:
-
-- `telnetd` on the network
-- `labctl`-mediated serial console as a fallback
+| Tool | For |
+|---|---|
+| `slm-put.py` | any file, into the VFS |
+| [`slm-xload.py`](../tutorials/slm-models.md#pi-5-and-qemu-slm-xload) | a GGUF language model, straight into the `slm` registry (no file is written) |
+| `slm-put-image.py` | an image, converted to a 28x28 MNIST FP32 input, then uploaded with `slm-put.py` |
+| `slm-get.py` | the reverse direction, a file from the device (`xget-bin`) |
+| `jetson-uefi-deploy.sh --put` | a file onto the Jetson's ESP from SD Linux, for example a model for `/boot/models` ([`jetson-uefi-direct.md`](jetson-uefi-direct.md)) |
 
 ---
 
@@ -21,109 +24,86 @@ python3 scripts/tools/slm-put.py --labctl <sbc_name> <local_path> <remote_path>
 python3 scripts/tools/slm-put.py --transport serial <serial_target> <local_path> <remote_path>
 ```
 
-Example:
+QEMU, this checkout, 2026-12-08 (`make run` forwards host port 2323 to the
+guest, after `net init` and `telnetd start` in the guest):
 
-```bash
-python3 scripts/tools/slm-put.py --labctl pi-5-2 \
-  build/policies/xgb.blob \
-  /mnt/files/policies/xgb.blob
+```
+$ python3 scripts/tools/slm-put.py 127.0.0.1 scripts/fixtures/mock_camera_digit.bin /mnt/files/digit.bin
+uploaded 3.1 KB to /mnt/files/digit.bin via telnet:127.0.0.1 protocol=binary in 0s (60.2 KB/s avg)
 ```
 
-The standard writable directory contract under `/mnt/files` is
-documented in `docs/contracts/device-file-contract.md`.
+The writable directories under `/mnt/files` are listed in
+[`../contracts/device-file-contract.md`](../contracts/device-file-contract.md).
 
-Serial fallback example:
+## Options
 
-```bash
-python3 scripts/tools/slm-put.py --transport serial pi-5-2 \
-  build/policies/xgb.blob \
-  /mnt/files/policies/xgb.blob
-```
+| Option | Default | Meaning |
+|---|---|---|
+| `--protocol {auto,binary,framed,legacy}` | `auto` | `binary`: the `xput-bin` raw byte stream, much faster than `framed`, which hex-encodes (#597; no measured ratio is recorded in `results.md`). `framed`: hex-encoded `xput` chunks. `legacy`: `put` / `put -a`. `auto` tries `binary`, then `framed`, then `legacy`, as the kernel supports them. |
+| `--transport {telnet,serial}` | `telnet` | `binary` needs telnet; over serial `auto` uses `framed`. |
+| `--port N` | 2323 | Telnet port. |
+| `--labctl` | | Resolve the target as an SBC name through `labctl info`. |
+| `--chunk-bytes N` | 16384 | Raw bytes per `framed` / `legacy` chunk before hex encoding; capped at run time to fit `SHELL_MAX_LINE` (about 16,363 bytes). |
+| `--prompt TEXT` | `slmos> ` | Shell prompt to wait for. |
+| `--timeout S` | 60 | Seconds to wait for each prompt. Shorter values make large uploads slower, not faster: a timeout forces a reconnect. |
+| `--connect-retries N` / `--retry-delay S` | 1 / 1.0 | Connection attempts (telnet or serial) and the delay between them. |
+| `--chunk-retries N` | 3 | Recovery attempts after a chunk loses its connection. |
+| `--no-resume` | | `framed` and `legacy`: start from byte 0 instead of resuming. `binary` ignores it and always continues from the offset the kernel reports. |
+| `--no-verify-size` | | Skip the final `stat` size check. |
+| `--debug` | | Print raw shell responses to stderr. |
 
-Optional flags:
-
-- `--protocol {auto,framed,legacy}` — prefer framed `xput`, force framed,
-  or force legacy `put` / `put -a`
-- `--transport {telnet,serial}` — transport selection
-- `--port <n>` — telnetd port (default `2323`)
-- `--labctl` — resolve the target through `labctl info`
-- `--chunk-bytes <n>` — raw bytes per upload chunk before hex encoding
-- `--timeout <seconds>` — prompt wait timeout
-- `--connect-retries <n>` — retry count for telnet connection setup
-- `--retry-delay <seconds>` — delay between retries
-- `--chunk-retries <n>` — recovery attempts after a chunk transport failure
-- `--no-resume` — restart from byte `0` instead of resuming an existing remote file
-- `--no-verify-size` — skip the final `stat` size check
-- `--debug` — print raw shell responses for transport debugging
-
-Resume behavior:
-
-- in `--protocol auto` or `--protocol framed`, `slm-put.py` probes
-  `xput status`
-- if the target supports `xput`, the uploader uses framed upload and resumes
-  from the active session's reported `received=` offset when the path and total
-  size match
-- if framed upload is unavailable, the uploader falls back to `put` / `put -a`
-  and uses `stat`-based resume from the current remote size
-- if a chunk loses its transport connection, the uploader reconnects and
-  continues from the confirmed framed/session offset or legacy file size
-- `--no-resume` starts a fresh upload instead of resuming existing state
-
----
+**Resume.** An interrupted upload resumes on the next run with the same
+arguments for `binary` (from the offset the kernel reports, the size already on
+disk) and `framed` (from the offset `xput status` reports for the session, same
+path and total size). `legacy` cannot check an existing prefix, so a new run
+truncates the remote file and starts from 0. Within one run, a chunk that loses
+its connection is retried from the last confirmed offset (for `legacy`, the
+remote file's `stat` size).
 
 ## Device-side prerequisites
 
-The target must already have:
-
-For `--transport telnet`, the target must already have:
-
-1. networking initialized
-2. `telnetd` running
-3. a writable mounted filesystem such as `/mnt/files`
-
-Typical manual bring-up:
+For `--transport telnet` the target needs networking, the telnet server and a
+writable filesystem (`/mnt/files`). Pi 5 and Jetson builds start the network and
+telnet server at boot (`NET_TELNETD_AUTOSTART`, default ON there); QEMU and
+other builds need, at the `slmos>` prompt:
 
 ```text
 net init
 telnetd start
-mkdir /mnt/files/policies
+mkdir /mnt/files/policies      # only if the target directory does not exist
 ```
 
-When `--labctl` is used, the uploader resolves the board's current
-network address through `labctl info <sbc>`.
+The telnet shell has no authentication (`telnetd start` says
+`unauthenticated — trusted networks only`); anyone who reaches port 2323 has the
+shell. Use it on a trusted network only.
 
-For `--transport serial`, the uploader opens the shell through
-`labctl connect <target>` and waits for the standard `slmos> ` prompt.
-That path is intended for recovery and early bring-up when networking or
-`telnetd` is not available.
+`--transport serial` opens the shell with `labctl connect <target>` and waits
+for the `slmos> ` prompt; it is for recovery and bring-up when the network is
+not up.
 
----
+**labctl note.** `--labctl` and `--transport serial` run the `labctl` command-line
+tool. In the SLM-OS lab, hardware is driven only through the labctl MCP
+server, not its CLI, so those two modes are for setups where the CLI is
+allowed; over the network, give the board's address directly.
 
 ## Validation status
 
-The first-cut uploader has been hardware-validated on `pi-5-2` in all
-currently supported modes:
+Host-side tests: `python3 scripts/tools/test_slm_tooling.py`.
 
-- direct-run host-side functional coverage exists in:
-  - `python3 scripts/tools/test_slm_tooling.py`
-- direct telnet to the board IP
-- telnet with `--labctl` target resolution
-- serial fallback with `--transport serial`
-- framed `xput` auto-probing over telnet on a live SLM-OS boot
-- framed resume-from-partial over telnet on a live SLM-OS boot
-- framed `xput` auto-probing over serial on a live SLM-OS boot
-- framed resume-from-partial over serial on a live SLM-OS boot
-- legacy resume-from-partial over telnet on a live SLM-OS boot
-
----
+Hardware validation, on pi-5-2, was recorded in April 2026, before `binary`
+existed (the script last changed on 2026-05-04, 8588bd07, fixing `xput-bin`
+tail loss): direct telnet,
+telnet with `--labctl`, serial, `framed` probing and resume over telnet and
+serial, `legacy` resume over telnet. `binary` was not part of that list; the
+QEMU run above used it. No later board run of this tool is recorded.
 
 ## Notes
 
-- This is intentionally a thin transport on top of the shell. It is now
-  framed at the shell-command level via `xput`, but it is still not an
-  authenticated transport.
-- Binary data is sent as hex, so transfers are larger and slower than a
-  native framing protocol. That is acceptable for the first dynamic-model
-  staging path.
-- The uploader waits for the standard shell prompt `slmos> ` after each
-  chunk, so it expects a clean shell session on the remote end.
+- The transport is the shell itself, framed at the command level, and is not
+  authenticated.
+- `framed` and `legacy` send hex, so they move half the bytes per line that
+  `binary` does and are much slower; `auto` avoids them when it can.
+- The uploader waits for the prompt after each chunk and expects a clean
+  shell session on the remote end.
+
+*Last updated: 8 December 2026*

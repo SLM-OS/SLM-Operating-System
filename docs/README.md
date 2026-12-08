@@ -42,14 +42,22 @@ is history, kept for the record, and may contradict the current system.
      [`shell.md`](shell.md), [`lua.md`](lua.md), [`ffi.md`](ffi.md),
      [`networking.md`](networking.md), [`security.md`](security.md);
    - models and GPU: [`design/slm-gpu-program.md`](design/slm-gpu-program.md),
+     [`design/slm-integration.md`](design/slm-integration.md),
      [`model-memory.md`](model-memory.md), [`onnx-support.md`](onnx-support.md),
      [`gpu.md`](gpu.md);
-   - APIs: [`api/`](api/).
-7. Tutorials: [`tutorials/component.md`](tutorials/component.md),
-   [`tutorials/slm-component.md`](tutorials/slm-component.md),
-   [`tutorials/models.md`](tutorials/models.md),
-   [`tutorials/slm-models.md`](tutorials/slm-models.md),
-   [`tutorials/slm-prompt.md`](tutorials/slm-prompt.md).
+   - APIs: [`api/`](api/), including
+     [`api/onnx-engine.md`](api/onnx-engine.md) (ONNX loader and engine).
+7. Tutorials:
+   - running a language model, in order:
+     [`tutorials/slm-models.md`](tutorials/slm-models.md) (fetch, verify and
+     load a GGUF), [`tutorials/slm-prompt.md`](tutorials/slm-prompt.md)
+     (prompts, telemetry, GPU checks),
+     [`tutorials/slm-component.md`](tutorials/slm-component.md) (the model as
+     a message-bus service);
+   - ONNX models: [`tutorials/models.md`](tutorials/models.md);
+   - components: [`tutorials/component.md`](tutorials/component.md);
+   - host upload tools: [`deploy/slm-put.md`](deploy/slm-put.md),
+     [`deploy/slm-modelctl.md`](deploy/slm-modelctl.md) (policy blobs).
 8. Design notes and contracts: [`design/`](design/README.md),
    [`contracts/`](contracts/README.md); decisions: [`adr/`](adr/README.md).
 
@@ -86,4 +94,4 @@ Conventions for contributors are in the project
    [`adr/0005-dod6-decode-bandwidth.md`](adr/0005-dod6-decode-bandwidth.md).
 5. Other evidence: [`evidence/`](evidence/).
 
-*Last updated: 7 December 2026*
+*Last updated: 8 December 2026*
