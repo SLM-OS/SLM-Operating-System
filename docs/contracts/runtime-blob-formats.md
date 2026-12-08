@@ -411,7 +411,8 @@ narrower XGB1 layout is correct.
 measurement, and the trained cascade is not in the repository. "~9 MB" is
 the size of the whole three-classifier cascade as stated in the
 `runtime/src/sched/xgb.rs` header (#855, May 2026); "~450 K nodes" is
-`core_clf` alone, as stated in `runtime/src/ml/xgb_tree.rs` (#854). At 20
+`core_clf` alone, as stated in `runtime/src/ml/xgb_tree.rs` (whose comment
+cites #855; the file came with #854). At 20
 bytes per XGBC node, `core_clf` alone would be about 9 MB, so the two
 statements are consistent only if the other two classifiers are small; that
 is an inference, not a measurement. The shared in-memory `Node`

@@ -126,7 +126,7 @@ python3 scripts/tools/slm-modelctl.py \
 | `--labctl` | | Resolve the telnet target through `labctl info`. |
 | `--port N` | 2323 | Telnet port. |
 | `--prompt TEXT` | `slmos> ` | Shell prompt. |
-| `--timeout S` | | Prompt timeout in seconds. |
+| `--timeout S` | 10.0 | Prompt timeout in seconds. |
 | `--connect-retries N` / `--retry-delay S` | 1 / 1.0 | Shell connection attempts and the delay between them. |
 | `--chunk-bytes N` | 512 | Bytes per upload chunk before hex encoding (for `framed` / `legacy`). |
 | `--tryboot` | | Reboot a Pi OS maintenance boot into one-shot SLM-OS first (Notes). |

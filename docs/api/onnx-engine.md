@@ -240,7 +240,7 @@ and `launch` verbs (not covered here)
 | `model load <path\|mnist>` | `rust_model_load` / `rust_model_load_builtin_mnist` |
 | `model list`, `model info <name\|idx>` | `rust_model_get_info` |
 | `model unload`, `pin`, `unpin`, `swap` | as named |
-| `model preload <name\|path>`, `model preload-status` | load a model in a background task; the boot does this for each name in `/mnt/files/preload.conf` |
+| `model preload <name\|path>`, `model preload-status` | load a model in a background task (the usage text says only `mnist` is supported; the handler also takes a path); the boot does this for each name in `/mnt/files/preload.conf` |
 | `model infer <name\|idx>` | `rust_infer_and_print` |
 | `model infer-file <name\|idx> <path>` | `rust_model_expected_input_floats`, `rust_infer_buf_and_print` |
 | `model use-gpu <name\|idx> <on\|off>` | `rust_model_set_gpu_dispatch` |

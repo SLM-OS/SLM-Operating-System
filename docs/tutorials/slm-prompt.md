@@ -87,7 +87,8 @@ token. It prints `PASS (identical)` when they match, `PASS (near-tie)` when they
 first differ at a step where the CPU's top-2 logit margin is under 0.2 (two
 FP16 roundings can swap such a pair), and `FAIL` otherwise. Before the verdict,
 current images print both sides' picks, the CPU's top-2 margin at each step,
-and a comparison of the first step's full logit vectors. It takes about a
+and a comparison of the first step's full logit vectors; those lines go to the
+serial console only, so a telnet shell shows just the verdict line. It takes about a
 minute for Qwen (68 s in D1), most of it the CPU half. It builds
 its own GPU program and CPU session, so it runs with other sessions open (in
 D1's capture session 0 was open on the GPU program); run it while no prompt is
@@ -106,8 +107,14 @@ slmos> slm outcheck 1
 slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15643 us/token
 ```
 
-"first difference at step -1" means none. Qwen2.5-1.5B passed the same way on
-the same boot and on all three D1 boots. A Llama check run before #1476 (D1,
+"first difference at step -1" means none. Qwen2.5-1.5B (handle 0) passed the
+same way on the same boot, verdict line:
+
+```
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 17947 us/token
+```
+
+and on all three D1 boots. A Llama check run before #1476 (D1,
 `boot1/llama-boot1.txt`) shows a `FAIL`:
 
 ```

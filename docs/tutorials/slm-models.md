@@ -33,7 +33,8 @@ repeated here.
 **Llama-3.2-1B on the Jetson** runs on the GPU program since PR #1476
 (#1431, interleaved RoPE pairing and Llama 3's `rope_freqs`): `slm outcheck`
 passes, 16 of 16 tokens identical between the GPU program and the CPU path, on
-three boots, and decode runs at about 57.8 tok/s, measured over the serial
+three boots (boot 3's verdict line was cut off by the capture; its 16 picks
+match), and decode runs at about 57.8 tok/s, measured over the serial
 console (PR #1476, [`../evidence/1431/`](../evidence/1431/README.md)); D1's
 speed figures in `results.md` do not include it. Agreement with llama.cpp is
 not established: both SLM-OS paths hard-code RMSNorm epsilon 1e-6 where Llama
@@ -86,8 +87,8 @@ llama-3.2-1b-instruct-q4_k_m                  808   https://huggingface.co/barto
 
 Both pins equal the hash Hugging Face publishes for the file. The Qwen pin is
 the file every Qwen figure in [`results.md`](../results.md) was measured with.
-The `size_mb` column of `--list` is a rough figure stored in the script and
-is below the real size (Qwen is 1,117,320,736 bytes, 1065 MiB, as the boot
+The `size_mb` column of `--list` is a rough figure stored in the script; for
+Qwen it is below the real size (1,117,320,736 bytes, 1065 MiB, as the boot
 lines below show;
 [#1477](https://github.com/SLM-OS/SLM-Operating-System/issues/1477)); the byte
 counts and the pins in the table are what the check uses.
@@ -191,8 +192,9 @@ was made larger, as the deploy guide's one-time setup describes.
 **A. On the SLM-OS EFI system partition (ESP).** This needs an ESP larger than
 the model: the 512 MiB ESP the deploy guide creates by default cannot hold the
 1.1 GB Qwen file, and jetson-nano-1 had its ESP grown to 4 GiB for
-this (the guide's "Models on disk" section still says the ESP is too small for
-a model; that holds only for the default size) ([deploy guide](../deploy/jetson-uefi-direct.md), ESP section). With
+this. (The [deploy guide](../deploy/jetson-uefi-direct.md)'s "Models on disk"
+section says the ESP is too small for a model; that is true of the default
+size only.) With
 the board in SD Linux, from the host:
 
 ```bash
@@ -217,8 +219,8 @@ ssh root@<board-ip> 'mount /dev/nvme0n1p1 /mnt && mkdir -p /mnt/slmos/models'
 scp build/slm-models/qwen2.5-1.5b-instruct-q4_k_m.gguf root@<board-ip>:/mnt/slmos/models/
 ```
 
-Then, on the board's SD Linux, check it and unmount (as the deploy guide's
-"Models on disk" section shows):
+Then log in to the board's SD Linux (`ssh root@<board-ip>`), check the file and
+unmount (as the deploy guide's "Models on disk" section shows):
 
 ```bash
 sync

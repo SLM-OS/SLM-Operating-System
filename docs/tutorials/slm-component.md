@@ -226,8 +226,8 @@ for a CPU prefill of a long prompt). It returns an error if the runner refused
 the prompt, if tokens went missing, or on a timeout.
 
 Without a client, `msg send /slm/prompt "Say hello"` starts a prompt too, and
-`[slm-runner] prompt #1 rc=0 tokens=12` shows up on the UART when it ends, as
-one whole line.
+a `[slm-runner] prompt #<n> rc=<rc> tokens=<n>` line shows up on the UART when
+it ends, as one whole line.
 
 **One start or stop at a time.** `slm runner start`, `slm runner stop` and
 `component run slm-runner` from two shells at once don't overlap: the second
@@ -270,8 +270,9 @@ reply once. Ctrl-C does not stop a running script, hence the deadline
 took the prompt (`slm.msg_publish` returns how many subscribers received it).
 
 **Getting it onto the board.** Scripts run from the filesystem under
-`/mnt/files`. On the Jetson that is a 1 MB RAM disk, emptied at every boot
-(the boot log says `LittleFS mounted at /mnt/files (1 MB RAM fallback)`); a
+`/mnt/files`. On the Jetson that is a 64 MB RAM disk, emptied at every boot
+(the boot log's `Created RAM disk 'ramdisk0': 65536 KB` line; the later
+`LittleFS mounted at /mnt/files (1 MB RAM fallback)` line has a stale size); a
 Pi 5 keeps it on the SD card. Upload from the host with
 [`slm-put.py`](../deploy/slm-put.md), to SLM-OS's own address, which
 `ifconfig` at the `slmos>` prompt prints (`inet ...` under the interface marked

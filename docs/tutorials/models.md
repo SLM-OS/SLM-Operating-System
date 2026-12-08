@@ -9,7 +9,8 @@ the steps.
 Language models (GGUF) use a different loader and the `slm` command:
 [`slm-models.md`](slm-models.md).
 
-All output below is from QEMU ARM64 (`make run`) on this checkout, 2026-12-08.
+All output below is from QEMU ARM64 (`make run`) on this checkout, 2026-12-08,
+copied verbatim from several boots (Step 5 is one boot of its own).
 Latencies are QEMU's and say nothing about a board; board figures are in
 [`../results.md`](../results.md#other-models-the-cpu-path-and-the-pi-5).
 
@@ -185,7 +186,9 @@ second model:
 ```
 slmos> model unload zoo
 Unloaded model from slot 1
-``` Up to 8 ONNX
+```
+
+Up to 8 ONNX
 models stay loaded; loading a ninth unloads the least recently used one unless
 it is pinned (`model pin <name|idx>`). `model pools` shows the memory pools the
 weights and workspaces live in ([`../model-memory.md`](../model-memory.md)).
@@ -257,8 +260,9 @@ model use-gpu: 'mnist' (slot 0): ON
            note: master `gpu use inference` is OFF — engine will still use CPU
 ```
 
-`gpu use status` shows the master switch and `model gpu` the GPU state
-(`Inference: CPU only` in QEMU). Details: [GPU path](../onnx-support.md#gpu-path-jetson).
+`gpu use status` shows the master switch and `model gpu` the GPU state (its
+`Inference:` line reads `GPU (with CPU fallback)` when the GPU can run compute,
+`CPU only` otherwise). Details: [GPU path](../onnx-support.md#gpu-path-jetson).
 
 ## See also
 
