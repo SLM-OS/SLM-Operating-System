@@ -1,0 +1,791 @@
+===== 2026-12-08T10:14:23Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261208095622, sha 05ea3791)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end (177 B, 0.0 s, prompt)
+===== 2026-12-08T10:14:23Z cmd: cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b86e40 val[0]=0x481
+    0      1153  11202445  11262892        43690
+    1      1162      2330      12        44853
+    2      1162      2334      20        44853
+    3      1162      2336      24        44853
+    4      1162      2338      28        44853
+    5      1162      2339      30        44853
+  timer_handler_count: 6009
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  11141790        49        15  55705201         0
+    1      2329         3         2     10532         0
+    2      2332         6         4     10619         0
+    3      2331         7         3     11588         0
+    4      2334        10         8     11621         0
+    5      2329         5         3     11622         0
+  CPU 0 TTBR0: 0x80b57000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+===== end (1676 B, 0.1 s, prompt)
+===== 2026-12-08T10:14:23Z cmd: clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 71 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (244 B, 0.0 s, prompt)
+===== 2026-12-08T10:14:23Z cmd: slm gpu
+slm gpu
+clocks: EMC 3199 MHz, GPC 1020 MHz
+op           tier  attempts          ok          fallback
+-----------  ----  ----------------  ----------  --------
+RMSNORM      SIMT  0                 0           0
+ROPE         SIMT  0                 0           0
+EMBEDDING    SIMT  0                 0           0
+Q4K_DOT      SIMT  0                 0           0
+Q4K_GEMM     CPU   0                 0           0
+GQA_ATTN     SIMT  0                 0           0
+SWIGLU       SIMT  0                 0           0
+LM_HEAD      CPU   0                 0           0
+slmos> 
+===== end (586 B, 0.0 s, prompt)
+===== 2026-12-08T10:14:23Z cmd: thermal
+thermal
+thermal (C): cpu=52.9 gpu=54.0 soc0=52.2 soc1=51.3 soc2=51.5 tj=54.0
+slmos> 
+===== end (86 B, 0.0 s, prompt)
+===== 2026-12-08T10:14:23Z cmd: slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 584 ms
+slmos> 
+===== end (299 B, 0.6 s, prompt)
+===== 2026-12-08T10:14:24Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (242 B, 0.2 s, prompt)
+===== 2026-12-08T10:14:24Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:14:24Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=96 ms  decode=57.632 tok/s  total=4521 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 4.5 s, prompt)
+===== 2026-12-08T10:14:29Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:14:29Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=96 ms  decode=57.489 tok/s  total=4532 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 4.6 s, prompt)
+===== 2026-12-08T10:14:33Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:14:33Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=96 ms  decode=57.328 tok/s  total=4544 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 4.6 s, prompt)
+===== 2026-12-08T10:14:38Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:14:38Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=96 ms  decode=57.329 tok/s  total=4544 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 4.6 s, prompt)
+===== 2026-12-08T10:14:42Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:14:42Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=96 ms  decode=57.045 tok/s  total=4566 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 4.6 s, prompt)
+===== 2026-12-08T10:14:47Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:14:47Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=96 ms  decode=56.754 tok/s  total=4589 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 4.6 s, prompt)
+===== 2026-12-08T10:14:52Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:14:52Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p2.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+The lighthouse had stood tall on the rocky coast for forty years, its beam cutting through the darkness like a shining sword. For generations, the keeper, Emily, had tended to its light, guiding ships safely into the harbor. She had grown accustomed to the routine, the solitude, and the sense of pride that came with keeping the light burning bright.
+
+But on this particular winter evening, something felt off. The storm outside was fierce, with winds howling and waves crashing against the shore. Emily's usual calm demeanor was replaced by a sense of unease. She had been keeping the light on for so long, she had almost forgotten what it was like to feel the wind in her hair and the rain on her face.
+
+As she made her way to the lantern room, she noticed something peculiar. The light seemed to be... pulsing. Not just a gentle glow, but a rhythmic, almost musical beat. Emily's curiosity was piqued. She had never seen anything like it before.
+
+She approached the light cautiously, feeling a shiver run down her spine. As she peered into the lantern room, she saw that the light was indeed pulsing, but it was no longer just a random rhythm. It was a message, a Morse code sequence that
+[slm] ttft=96 ms  decode=56.832 tok/s  total=4583 ms tokens=256 bytes=1192 stop=max
+slmos> 
+===== end (1755 B, 4.6 s, prompt)
+===== 2026-12-08T10:14:56Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:14:56Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p2.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+The lighthouse had stood tall on the rocky coast for forty years, its beam cutting through the darkness like a shining sword. For generations, the keeper, Emily, had tended to its light, guiding ships safely into the harbor. She had grown accustomed to the routine, the solitude, and the sense of pride that came with keeping the light burning bright.
+
+But on this particular winter evening, something felt off. The storm outside was fierce, with winds howling and waves crashing against the shore. Emily's usual calm demeanor was replaced by a sense of unease. She had been keeping the light on for so long, she had almost forgotten what it was like to feel the wind in her hair and the rain on her face.
+
+As she made her way to the lantern room, she noticed something peculiar. The light seemed to be... pulsing. Not just a gentle glow, but a rhythmic, almost musical beat. Emily's curiosity was piqued. She had never seen anything like it before.
+
+She approached the light cautiously, feeling a shiver run down her spine. As she peered into the lantern room, she saw that the light was indeed pulsing, but it was no longer just a random rhythm. It was a message, a Morse code sequence that
+[slm] ttft=96 ms  decode=56.686 tok/s  total=4594 ms tokens=256 bytes=1192 stop=max
+slmos> 
+===== end (1755 B, 4.6 s, prompt)
+===== 2026-12-08T10:15:01Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:15:01Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p2.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+The lighthouse had stood tall on the rocky coast for forty years, its beam cutting through the darkness like a shining sword. For generations, the keeper, Emily, had tended to its light, guiding ships safely into the harbor. She had grown accustomed to the routine, the solitude, and the sense of pride that came with keeping the light burning bright.
+
+But on this particular winter evening, something felt off. The storm outside was fierce, with winds howling and waves crashing against the shore. Emily's usual calm demeanor was replaced by a sense of unease. She had been keeping the light on for so long, she had almost forgotten what it was like to feel the wind in her hair and the rain on her face.
+
+As she made her way to the lantern room, she noticed something peculiar. The light seemed to be... pulsing. Not just a gentle glow, but a rhythmic, almost musical beat. Emily's curiosity was piqued. She had never seen anything like it before.
+
+She approached the light cautiously, feeling a shiver run down her spine. As she peered into the lantern room, she saw that the light was indeed pulsing, but it was no longer just a random rhythm. It was a message, a Morse code sequence that
+[slm] ttft=96 ms  decode=56.493 tok/s  total=4610 ms tokens=256 bytes=1192 stop=max
+slmos> 
+===== end (1755 B, 4.6 s, prompt)
+===== 2026-12-08T10:15:05Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:15:05Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p2.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+The lighthouse had stood tall on the rocky coast for forty years, its beam cutting through the darkness like a shining sword. For generations, the keeper, Emily, had tended to its light, guiding ships safely into the harbor. She had grown accustomed to the routine, the solitude, and the sense of pride that came with keeping the light burning bright.
+
+But on this particular winter evening, something felt off. The storm outside was fierce, with winds howling and waves crashing against the shore. Emily's usual calm demeanor was replaced by a sense of unease. She had been keeping the light on for so long, she had almost forgotten what it was like to feel the wind in her hair and the rain on her face.
+
+As she made her way to the lantern room, she noticed something peculiar. The light seemed to be... pulsing. Not just a gentle glow, but a rhythmic, almost musical beat. Emily's curiosity was piqued. She had never seen anything like it before.
+
+She approached the light cautiously, feeling a shiver run down her spine. As she peered into the lantern room, she saw that the light was indeed pulsing, but it was no longer just a random rhythm. It was a message, a Morse code sequence that
+[slm] ttft=96 ms  decode=56.442 tok/s  total=4614 ms tokens=256 bytes=1192 stop=max
+slmos> 
+===== end (1755 B, 4.6 s, prompt)
+===== 2026-12-08T10:15:10Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:15:10Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p2.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+The lighthouse had stood tall on the rocky coast for forty years, its beam cutting through the darkness like a shining sword. For generations, the keeper, Emily, had tended to its light, guiding ships safely into the harbor. She had grown accustomed to the routine, the solitude, and the sense of pride that came with keeping the light burning bright.
+
+But on this particular winter evening, something felt off. The storm outside was fierce, with winds howling and waves crashing against the shore. Emily's usual calm demeanor was replaced by a sense of unease. She had been keeping the light on for so long, she had almost forgotten what it was like to feel the wind in her hair and the rain on her face.
+
+As she made her way to the lantern room, she noticed something peculiar. The light seemed to be... pulsing. Not just a gentle glow, but a rhythmic, almost musical beat. Emily's curiosity was piqued. She had never seen anything like it before.
+
+She approached the light cautiously, feeling a shiver run down her spine. As she peered into the lantern room, she saw that the light was indeed pulsing, but it was no longer just a random rhythm. It was a message, a Morse code sequence that
+[slm] ttft=96 ms  decode=56.443 tok/s  total=4614 ms tokens=256 bytes=1192 stop=max
+slmos> 
+===== end (1755 B, 4.6 s, prompt)
+===== 2026-12-08T10:15:15Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:15:15Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p2.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+The lighthouse had stood tall on the rocky coast for forty years, its beam cutting through the darkness like a shining sword. For generations, the keeper, Emily, had tended to its light, guiding ships safely into the harbor. She had grown accustomed to the routine, the solitude, and the sense of pride that came with keeping the light burning bright.
+
+But on this particular winter evening, something felt off. The storm outside was fierce, with winds howling and waves crashing against the shore. Emily's usual calm demeanor was replaced by a sense of unease. She had been keeping the light on for so long, she had almost forgotten what it was like to feel the wind in her hair and the rain on her face.
+
+As she made her way to the lantern room, she noticed something peculiar. The light seemed to be... pulsing. Not just a gentle glow, but a rhythmic, almost musical beat. Emily's curiosity was piqued. She had never seen anything like it before.
+
+She approached the light cautiously, feeling a shiver run down her spine. As she peered into the lantern room, she saw that the light was indeed pulsing, but it was no longer just a random rhythm. It was a message, a Morse code sequence that
+[slm] ttft=96 ms  decode=55.962 tok/s  total=4652 ms tokens=256 bytes=1192 stop=max
+slmos> 
+===== end (1755 B, 4.7 s, prompt)
+===== 2026-12-08T10:15:19Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:15:19Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p3.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here are five practical differences between mutexes and spinlocks, along with concrete situations where choosing the wrong primitive would cause a bug or loss of performance:
+
+1. **Synchronization Order**: Mutexes and spinlocks have different synchronization orders. Mutexes are typically designed to be used in a specific order, while spinlocks are designed to be used in a more flexible way. For example, a mutex might be used to protect a critical section of code that needs to be executed in a specific order, while a spinlock might be used to protect a critical section of code that needs to be executed in a more flexible way.
+
+   **Concrete Situation**: In a situation where a kernel needs to ensure that a critical section of code is executed in a specific order, a mutex might be used to protect that section. However, if the kernel needs to execute the same critical section of code in a different order, a spinlock might be a better choice. For example, in a situation where a kernel needs to execute a critical section of code that is shared by multiple threads, a spinlock might be a better choice because it allows the kernel to execute the critical section in a more flexible way.
+
+2. **Lock Ordering**: Mutexes and spinlocks have different lock ordering rules. Mutexes
+[slm] ttft=96 ms  decode=56.138 tok/s  total=4638 ms tokens=256 bytes=1284 stop=max
+slmos> 
+===== end (1863 B, 4.6 s, prompt)
+===== 2026-12-08T10:15:24Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:15:24Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p3.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here are five practical differences between mutexes and spinlocks, along with concrete situations where choosing the wrong primitive would cause a bug or loss of performance:
+
+1. **Synchronization Order**: Mutexes and spinlocks have different synchronization orders. Mutexes are typically designed to be used in a specific order, while spinlocks are designed to be used in a more flexible way. For example, a mutex might be used to protect a critical section of code that needs to be executed in a specific order, while a spinlock might be used to protect a critical section of code that needs to be executed in a more flexible way.
+
+   **Concrete Situation**: In a situation where a kernel needs to ensure that a critical section of code is executed in a specific order, a mutex might be used to protect that section. However, if the kernel needs to execute the same critical section of code in a different order, a spinlock might be a better choice. For example, in a situation where a kernel needs to execute a critical section of code that is shared by multiple threads, a spinlock might be a better choice because it allows the kernel to execute the critical section in a more flexible way.
+
+2. **Lock Ordering**: Mutexes and spinlocks have different lock ordering rules. Mutexes
+[slm] ttft=96 ms  decode=55.962 tok/s  total=4653 ms tokens=256 bytes=1284 stop=max
+slmos> 
+===== end (1863 B, 4.7 s, prompt)
+===== 2026-12-08T10:15:29Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:15:29Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p3.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here are five practical differences between mutexes and spinlocks, along with concrete situations where choosing the wrong primitive would cause a bug or loss of performance:
+
+1. **Synchronization Order**: Mutexes and spinlocks have different synchronization orders. Mutexes are typically designed to be used in a specific order, while spinlocks are designed to be used in a more flexible way. For example, a mutex might be used to protect a critical section of code that needs to be executed in a specific order, while a spinlock might be used to protect a critical section of code that needs to be executed in a more flexible way.
+
+   **Concrete Situation**: In a situation where a kernel needs to ensure that a critical section of code is executed in a specific order, a mutex might be used to protect that section. However, if the kernel needs to execute the same critical section of code in a different order, a spinlock might be a better choice. For example, in a situation where a kernel needs to execute a critical section of code that is shared by multiple threads, a spinlock might be a better choice because it allows the kernel to execute the critical section in a more flexible way.
+
+2. **Lock Ordering**: Mutexes and spinlocks have different lock ordering rules. Mutexes
+[slm] ttft=96 ms  decode=55.912 tok/s  total=4657 ms tokens=256 bytes=1284 stop=max
+slmos> 
+===== end (1863 B, 4.7 s, prompt)
+===== 2026-12-08T10:15:33Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:15:33Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p3.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here are five practical differences between mutexes and spinlocks, along with concrete situations where choosing the wrong primitive would cause a bug or loss of performance:
+
+1. **Synchronization Order**: Mutexes and spinlocks have different synchronization orders. Mutexes are typically designed to be used in a specific order, while spinlocks are designed to be used in a more flexible way. For example, a mutex might be used to protect a critical section of code that needs to be executed in a specific order, while a spinlock might be used to protect a critical section of code that needs to be executed in a more flexible way.
+
+   **Concrete Situation**: In a situation where a kernel needs to ensure that a critical section of code is executed in a specific order, a mutex might be used to protect that section. However, if the kernel needs to execute the same critical section of code in a different order, a spinlock might be a better choice. For example, in a situation where a kernel needs to execute a critical section of code that is shared by multiple threads, a spinlock might be a better choice because it allows the kernel to execute the critical section in a more flexible way.
+
+2. **Lock Ordering**: Mutexes and spinlocks have different lock ordering rules. Mutexes
+[slm] ttft=96 ms  decode=55.818 tok/s  total=4664 ms tokens=256 bytes=1284 stop=max
+slmos> 
+===== end (1863 B, 4.7 s, prompt)
+===== 2026-12-08T10:15:38Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:15:38Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p3.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here are five practical differences between mutexes and spinlocks, along with concrete situations where choosing the wrong primitive would cause a bug or loss of performance:
+
+1. **Synchronization Order**: Mutexes and spinlocks have different synchronization orders. Mutexes are typically designed to be used in a specific order, while spinlocks are designed to be used in a more flexible way. For example, a mutex might be used to protect a critical section of code that needs to be executed in a specific order, while a spinlock might be used to protect a critical section of code that needs to be executed in a more flexible way.
+
+   **Concrete Situation**: In a situation where a kernel needs to ensure that a critical section of code is executed in a specific order, a mutex might be used to protect that section. However, if the kernel needs to execute the same critical section of code in a different order, a spinlock might be a better choice. For example, in a situation where a kernel needs to execute a critical section of code that is shared by multiple threads, a spinlock might be a better choice because it allows the kernel to execute the critical section in a more flexible way.
+
+2. **Lock Ordering**: Mutexes and spinlocks have different lock ordering rules. Mutexes
+[slm] ttft=96 ms  decode=55.732 tok/s  total=4671 ms tokens=256 bytes=1284 stop=max
+slmos> 
+===== end (1863 B, 4.7 s, prompt)
+===== 2026-12-08T10:15:43Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:15:43Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p3.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here are five practical differences between mutexes and spinlocks, along with concrete situations where choosing the wrong primitive would cause a bug or loss of performance:
+
+1. **Synchronization Order**: Mutexes and spinlocks have different synchronization orders. Mutexes are typically designed to be used in a specific order, while spinlocks are designed to be used in a more flexible way. For example, a mutex might be used to protect a critical section of code that needs to be executed in a specific order, while a spinlock might be used to protect a critical section of code that needs to be executed in a more flexible way.
+
+   **Concrete Situation**: In a situation where a kernel needs to ensure that a critical section of code is executed in a specific order, a mutex might be used to protect that section. However, if the kernel needs to execute the same critical section of code in a different order, a spinlock might be a better choice. For example, in a situation where a kernel needs to execute a critical section of code that is shared by multiple threads, a spinlock might be a better choice because it allows the kernel to execute the critical section in a more flexible way.
+
+2. **Lock Ordering**: Mutexes and spinlocks have different lock ordering rules. Mutexes
+[slm] ttft=96 ms  decode=55.743 tok/s  total=4670 ms tokens=256 bytes=1284 stop=max
+slmos> 
+===== end (1863 B, 4.7 s, prompt)
+===== 2026-12-08T10:15:48Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:15:48Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=96 ms  decode=55.516 tok/s  total=4689 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 4.7 s, prompt)
+===== 2026-12-08T10:15:52Z cmd: slm stats 0 --gpu
+slm stats 0 --gpu
+session 0  prompts=1  tokens_in=68  tokens_out=256
+  ttft     : 96 ms
+  prefill  : 68 tokens, 91 ms, 745.4 tok/s
+  decode   : 256 tokens, 4593 ms total, 55.5 tok/s
+  stop     : max
+  kv_used  : 323 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 113, tier-2 130, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  clocks   : EMC 3199 MHz, GPC 1020 MHz
+  op tiers :
+    embed          1  tier-2 SIMT
+    rmsnorm       33  tier-2 SIMT
+    matmul-attn   64  tier-1 HMMA
+    rope          32  tier-2 SIMT
+    gqa           16  tier-2 SIMT
+    matmul-mlp    48  tier-1 HMMA
+    swiglu        16  tier-2 SIMT
+    add           32  tier-2 SIMT
+    lm_head        1  tier-1 HMMA
+  launches : 243 per token, 178 barriers, 178 timestamps with --profile
+  dram est : 762 MB weights + 10 MB KV per token (plan, before L2)
+  dram bw  : decode 44.9 GB/s = 43.93 % of 102.3 GB/s LPDDR5 peak (derived from plan bytes per pass); target llama.cpp parity 34.05 %: met
+  gpu busy : decode 4438.32 ms over 255 steps (decode wall 4593 ms), prefill 89.82 ms over 2 steps
+             last step 17.55 ms; evict 57 us per step
+  tensor core utilization (information only, ADR 0005; prefill is where it is meaningful):
+    mma issue time / matmul wall (derived): n/a (needs --profile tokens and a known GPC clock)
+    tensor-core share of matmul+GQA MACs (derived): 98.31 %
+    SM tensor-pipe counter: n/a (not read: signal selects are not public)
+    embed       n/a (tier-2 SIMT)
+    rmsnorm     n/a (tier-2 SIMT)
+    rope        n/a (tier-2 SIMT)
+    gqa         n/a (tier-2 SIMT)
+    swiglu      n/a (tier-2 SIMT)
+    add         n/a (tier-2 SIMT)
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (1884 B, 0.1 s, prompt)
+===== 2026-12-08T10:15:52Z cmd: slm stats 0 --verbose
+slm stats 0 --verbose
+session 0  prompts=1  tokens_in=68  tokens_out=256
+  ttft     : 96 ms
+  prefill  : 68 tokens, 91 ms, 745.4 tok/s
+  decode   : 256 tokens, 4593 ms total, 55.5 tok/s
+  stop     : max
+  kv_used  : 323 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 113, tier-2 130, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  itl      : min 16.63 ms  avg 18.01 ms  max 18.92 ms over 255 tokens
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (619 B, 0.0 s, prompt)
+===== 2026-12-08T10:15:52Z cmd: slm status
+slm status
+models=1 sessions=1 (run `slm gpu` for per-op tier state)
+slmos> 
+===== end (78 B, 0.0 s, prompt)
+===== 2026-12-08T10:15:52Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:15:52Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS system is a bare-metal operating system written in C and Rust, with a focus on performance and flexibility. It boots on four platforms, including QEMU, RASPI5, JETSON_ORIN_NANO, and X86_64, and uses a preemptive SMP scheduler with work stealing. The system treats scheduling and eviction policies as swappable modules, allowing for multiple models to be used depending on the platform. The platform selection is determined at build time, with each platform having its own linker script and toolchain files. The system also has per-platform defaults for work stealing, with the exception of QEMU, which is set to OFF.
+[slm] ttft=832 ms  decode=50.264 tok/s  total=3757 ms tokens=147 bytes=681 stop=eos
+slmos> 
+===== end (2937 B, 3.8 s, prompt)
+===== 2026-12-08T10:15:56Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:15:56Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS system is a bare-metal operating system written in C and Rust, with a focus on performance and flexibility. It boots on four platforms, including QEMU, RASPI5, JETSON_ORIN_NANO, and X86_64, and uses a preemptive SMP scheduler with work stealing. The system treats scheduling and eviction policies as swappable modules, allowing for multiple models to be used depending on the platform. The platform selection is determined at build time, with each platform having its own linker script and toolchain files. The system also has per-platform defaults for work stealing, with the exception of QEMU, which is set to OFF.
+[slm] ttft=832 ms  decode=50.292 tok/s  total=3755 ms tokens=147 bytes=681 stop=eos
+slmos> 
+===== end (2937 B, 3.8 s, prompt)
+===== 2026-12-08T10:16:00Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:16:00Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS system is a bare-metal operating system written in C and Rust, with a focus on performance and flexibility. It boots on four platforms, including QEMU, RASPI5, JETSON_ORIN_NANO, and X86_64, and uses a preemptive SMP scheduler with work stealing. The system treats scheduling and eviction policies as swappable modules, allowing for multiple models to be used depending on the platform. The platform selection is determined at build time, with each platform having its own linker script and toolchain files. The system also has per-platform defaults for work stealing, with the exception of QEMU, which is set to OFF.
+[slm] ttft=832 ms  decode=50.246 tok/s  total=3757 ms tokens=147 bytes=681 stop=eos
+slmos> 
+===== end (2937 B, 3.8 s, prompt)
+===== 2026-12-08T10:16:04Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:16:04Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS system is a bare-metal operating system written in C and Rust, with a focus on performance and flexibility. It boots on four platforms, including QEMU, RASPI5, JETSON_ORIN_NANO, and X86_64, and uses a preemptive SMP scheduler with work stealing. The system treats scheduling and eviction policies as swappable modules, allowing for multiple models to be used depending on the platform. The platform selection is determined at build time, with each platform having its own linker script and toolchain files. The system also has per-platform defaults for work stealing, with the exception of QEMU, which is set to OFF.
+[slm] ttft=832 ms  decode=50.253 tok/s  total=3757 ms tokens=147 bytes=681 stop=eos
+slmos> 
+===== end (2937 B, 3.8 s, prompt)
+===== 2026-12-08T10:16:08Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:16:08Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS system is a bare-metal operating system written in C and Rust, with a focus on performance and flexibility. It boots on four platforms, including QEMU, RASPI5, JETSON_ORIN_NANO, and X86_64, and uses a preemptive SMP scheduler with work stealing. The system treats scheduling and eviction policies as swappable modules, allowing for multiple models to be used depending on the platform. The platform selection is determined at build time, with each platform having its own linker script and toolchain files. The system also has per-platform defaults for work stealing, with the exception of QEMU, which is set to OFF.
+[slm] ttft=832 ms  decode=50.244 tok/s  total=3757 ms tokens=147 bytes=681 stop=eos
+slmos> 
+===== end (2937 B, 3.8 s, prompt)
+===== 2026-12-08T10:16:11Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:16:11Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS system is a bare-metal operating system written in C and Rust, with a focus on performance and flexibility. It boots on four platforms, including QEMU, RASPI5, JETSON_ORIN_NANO, and X86_64, and uses a preemptive SMP scheduler with work stealing. The system treats scheduling and eviction policies as swappable modules, allowing for multiple models to be used depending on the platform. The platform selection is determined at build time, with each platform having its own linker script and toolchain files. The system also has per-platform defaults for work stealing, with the exception of QEMU, which is set to OFF.
+[slm] ttft=831 ms  decode=50.259 tok/s  total=3756 ms tokens=147 bytes=681 stop=eos
+slmos> 
+===== end (2937 B, 3.8 s, prompt)
+===== 2026-12-08T10:16:15Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:16:15Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/L2048.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter kernel/arch/arm64/boot.S. Code before the primary_cpu label runs first: UEFI detection, an early UART mark, and the Pi 5 and Jetson EL2/VHE setup blocks. The first instruction at primary_cpu masks all exceptions (msr daifset, #0xF, so nothing the previous boot stage left pending is taken before VBAR is set) before stack, BSS and FPU setup; then boot.S calls kernel_main in kernel/src/main.c. x86-64 enters through kernel/arch/x86_64/trampoline32.S (Multiboot2) or bzimage_entry.S (Linux bzImage protocol) and reaches entry64.S. Jetson: UEFI direct only (ADR 0018). A UEFI-direct boot starts from firmware state, so SLM-OS brings up every block it uses on every boot: it powers XUSB through BPMP (kernel/drivers/usb/xhci/xusb_t234_cold.c, kernel/gpu/nvidia/ga10b_cold.c, called from main.c, #1088, #1092), asks BPMP for an EMC bandwidth floor (kernel/drivers/emc_hold.c, #1161), and receives GGUF models read through the firmware's file protocols (kernel/arch/arm64/efi_model.c, kernel/src/boot_models.c, ADR 0002). slmos_boot_source (kernel/include/boot_source.h) records the entry: BOOT_SOURCE_UEFI when the EFI stub ran, BOOT_SOURCE_DIRECT for QEMU -kernel, the Pi 5 firmware and x86-64 Multiboot2. On Jetson, kernel_main calls jetson_refuse_unsupported_entry() right after uart_init(), before dtb_parse; it checks boot_entry_supported(), and anything but UEFI prints the banner, then unsupported entry: Jetson boots UEFI-direct only (boot source: ...); halting, and halts with DAIF masked (make check-jetson-entry-order keeps the check there). The kexec-from-Linux path that ADR 0010 kept beside UEFI-direct was removed by ADR 0018 (#1252). x86-64 kexec. The kexec variants exist so that SLM-OS inherits GPU state from a Linux boot: after a Linux-to-SLM-OS kexec, SEC2 is unlocked, which the GSP bring-up needs (docs/x86-64-gpu-inference-status.md, section 0). They stay as a lab-only GPU research harness until #185 is answered; GRUB Multiboot2 is the supported x86-64 path (ADR 0018). Initialisation order in kernel_main (kernel/src/main.c): UART, VMM and PMM, the NC DMA block (ncmem_init, Pi 5 and Jetson), GIC and timer, SMP (smp_init), VFS, block devices and littlefs, the Rust heap and rust_init(), platform devices (on Jetson: BPMP, fan, GPU), the scheduler, IPC, the main task, the shell task (shell_start(), called unconditionally), then scheduler_start(0). The main task runs the test harness when ENABLE_BOOT_TESTS is defined and otherwise calls task_exit() (main_task_func). Detail: docs/boot-sequence.md, docs/jetson-boot.md. --- - Physical: buddy allocator, kernel/mm/pmm.c (firmware /memreserve/ ranges honoured; see kernel/CLAUDE.md, \"Buddy Allocator\"). - Virtual: kernel/mm/vmm.c, kernel/arch/arm64/mmu.S; per-task EL0 address spaces for ELF user tasks (kernel/src/elf_user.c). Detail: docs/mmu.md, docs/memory-map.md. - Kernel buffers: kernel/mm/kbuf.c. - Model memory: Rust allocator for weights and workspaces, runtime/src/mm/model_mem.rs, with a weight cache (runtime/src/mm/weight_cache.rs) and pluggable eviction (below). Detail: docs/model-memory.md. CPU-shared state (run queues, task table, current_task, steal deques, sched_diag[], boot and init flags, preemption state) lives in ordinary Normal Write-Back Inner Shareable memory on every platform, protected by ordinary spinlocks, with ordering by barriers and acquire/release. There is no CPU-to-CPU cache maintenance on shared state. One boot-time set/way loop remains: with SETWAY_INVAL=ON (the default, CMakeLists.txt, their MMU comes on. This has been the design since PR #1225 (commit 98e17440, 2026-11-11, \"Remove the CPU-sharing NC axis on Pi 5 and Jetson\"). From April 2026 until then, Pi 5 and Jetson kept that state in a Non-Cacheable block (PLATFORM_HAS_NC_MEMORY) with hand-written cache maintenance, on the belief that firmware left CPUECTLR_EL1.SMPEN clear and the private L2s incoherent. The coherency gauntlet (#1193) measured coherence across all CPUs on both boards, including between the Jetson clusters, and found that neither core has an SMPEN bit; ADR 0007 (docs/adr/0007-cross-cpu-coherency.md) records the evidence and the decision. ADR 0007 measured the cost of the NC placement at, for example, 2,318 ns against 105 ns per context switch on Pi 5. What remains non-cacheable: a 2 MB block per board (kernel/mm/ncmem.c, kernel/include/ncmem.h, PLATFORM_HAS_NC_REGION; Pi 5 0xFFE00000, Jetson 0xBDE00000) used only for device DMA buffers (xHCI, MACB, CDC-ECM, USB bounce buffers, camera RCE) and the Pi 5 IRQ diagnostic slots. kernel/include/cache.h helpers are for DMA, page tables and the caches-off secondary_mmu_ reads only. Two checks hold the line: kernel/tests/test_nc_axis.c (placement) and scripts/check-cpu-cache-maint.py (run by make test; rejects cache maintenance in scheduler, task, SMP, IPC, kprintf and spinlock code). Rules: kernel/CLAUDE.md, \"Cross-CPU Coherency\" and \"Non-Cacheable DMA Memory\". The old design is described under docs/archive/coherency-gauntlet/. --- - Core: kernel/sched/sched.c, task.c, smp.c, preempt.c, task_sleep.c. Per-CPU run queues (struct cpu_runqueue) with separate rq_lock[] arrays; work stealing through per-CPU deques (steal_deque.c, steal_deque_lock[]). Secondary CPUs start through PSCI CPU_ON (kernel/arch/arm64/smp_boot.S); CPU ids resolve through cpu_logical_map[] (kernel/include/smp.h) and cpu_logical_id() (kernel/include/preempt.h), which handles the Jetson two-cluster MPIDR layout. - Preemption: timer-driven on every CPU on Pi 5 and Jetson (SECONDARY_PREEMPT; COOP_PREEMPT is the CNTPCT-polled fallback). Tasks are switched in with IRQs masked and task_entry_trampoline unmasks them before the entry function runs (#1047); before #1047 running tasks were never preempted. Detail: docs/fact-sheets/preemption.md. - Secondary-CPU recovery: kernel/sched/cpu_supervisor.c<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The document describes the architecture and design of the bare-metal operating system SLM-OS, written in C and Rust. The system boots on four platforms, including QEMU, RASPI5, JETSON ORIN NANO, and X86_64, and uses a preemptive SMP scheduler with work stealing. The platform selection is determined at build time, with each platform having its own linker script and toolchain files. The system uses a platform abstraction layer to abstract away platform-specific details, and has a set of ADRs (Application Description Records) that document the decisions and reasons behind the design. The document also describes the physical and virtual memory management, kernel buffers, and CPU-architecture-specific features of the system.
+[slm] ttft=8175 ms  decode=32.423 tok/s  total=13079 ms tokens=159 bytes=783 stop=eos
+slmos> 
+===== end (8879 B, 13.1 s, prompt)
+===== 2026-12-08T10:16:28Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:16:28Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/L2048.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter kernel/arch/arm64/boot.S. Code before the primary_cpu label runs first: UEFI detection, an early UART mark, and the Pi 5 and Jetson EL2/VHE setup blocks. The first instruction at primary_cpu masks all exceptions (msr daifset, #0xF, so nothing the previous boot stage left pending is taken before VBAR is set) before stack, BSS and FPU setup; then boot.S calls kernel_main in kernel/src/main.c. x86-64 enters through kernel/arch/x86_64/trampoline32.S (Multiboot2) or bzimage_entry.S (Linux bzImage protocol) and reaches entry64.S. Jetson: UEFI direct only (ADR 0018). A UEFI-direct boot starts from firmware state, so SLM-OS brings up every block it uses on every boot: it powers XUSB through BPMP (kernel/drivers/usb/xhci/xusb_t234_cold.c, kernel/gpu/nvidia/ga10b_cold.c, called from main.c, #1088, #1092), asks BPMP for an EMC bandwidth floor (kernel/drivers/emc_hold.c, #1161), and receives GGUF models read through the firmware's file protocols (kernel/arch/arm64/efi_model.c, kernel/src/boot_models.c, ADR 0002). slmos_boot_source (kernel/include/boot_source.h) records the entry: BOOT_SOURCE_UEFI when the EFI stub ran, BOOT_SOURCE_DIRECT for QEMU -kernel, the Pi 5 firmware and x86-64 Multiboot2. On Jetson, kernel_main calls jetson_refuse_unsupported_entry() right after uart_init(), before dtb_parse; it checks boot_entry_supported(), and anything but UEFI prints the banner, then unsupported entry: Jetson boots UEFI-direct only (boot source: ...); halting, and halts with DAIF masked (make check-jetson-entry-order keeps the check there). The kexec-from-Linux path that ADR 0010 kept beside UEFI-direct was removed by ADR 0018 (#1252). x86-64 kexec. The kexec variants exist so that SLM-OS inherits GPU state from a Linux boot: after a Linux-to-SLM-OS kexec, SEC2 is unlocked, which the GSP bring-up needs (docs/x86-64-gpu-inference-status.md, section 0). They stay as a lab-only GPU research harness until #185 is answered; GRUB Multiboot2 is the supported x86-64 path (ADR 0018). Initialisation order in kernel_main (kernel/src/main.c): UART, VMM and PMM, the NC DMA block (ncmem_init, Pi 5 and Jetson), GIC and timer, SMP (smp_init), VFS, block devices and littlefs, the Rust heap and rust_init(), platform devices (on Jetson: BPMP, fan, GPU), the scheduler, IPC, the main task, the shell task (shell_start(), called unconditionally), then scheduler_start(0). The main task runs the test harness when ENABLE_BOOT_TESTS is defined and otherwise calls task_exit() (main_task_func). Detail: docs/boot-sequence.md, docs/jetson-boot.md. --- - Physical: buddy allocator, kernel/mm/pmm.c (firmware /memreserve/ ranges honoured; see kernel/CLAUDE.md, \"Buddy Allocator\"). - Virtual: kernel/mm/vmm.c, kernel/arch/arm64/mmu.S; per-task EL0 address spaces for ELF user tasks (kernel/src/elf_user.c). Detail: docs/mmu.md, docs/memory-map.md. - Kernel buffers: kernel/mm/kbuf.c. - Model memory: Rust allocator for weights and workspaces, runtime/src/mm/model_mem.rs, with a weight cache (runtime/src/mm/weight_cache.rs) and pluggable eviction (below). Detail: docs/model-memory.md. CPU-shared state (run queues, task table, current_task, steal deques, sched_diag[], boot and init flags, preemption state) lives in ordinary Normal Write-Back Inner Shareable memory on every platform, protected by ordinary spinlocks, with ordering by barriers and acquire/release. There is no CPU-to-CPU cache maintenance on shared state. One boot-time set/way loop remains: with SETWAY_INVAL=ON (the default, CMakeLists.txt, their MMU comes on. This has been the design since PR #1225 (commit 98e17440, 2026-11-11, \"Remove the CPU-sharing NC axis on Pi 5 and Jetson\"). From April 2026 until then, Pi 5 and Jetson kept that state in a Non-Cacheable block (PLATFORM_HAS_NC_MEMORY) with hand-written cache maintenance, on the belief that firmware left CPUECTLR_EL1.SMPEN clear and the private L2s incoherent. The coherency gauntlet (#1193) measured coherence across all CPUs on both boards, including between the Jetson clusters, and found that neither core has an SMPEN bit; ADR 0007 (docs/adr/0007-cross-cpu-coherency.md) records the evidence and the decision. ADR 0007 measured the cost of the NC placement at, for example, 2,318 ns against 105 ns per context switch on Pi 5. What remains non-cacheable: a 2 MB block per board (kernel/mm/ncmem.c, kernel/include/ncmem.h, PLATFORM_HAS_NC_REGION; Pi 5 0xFFE00000, Jetson 0xBDE00000) used only for device DMA buffers (xHCI, MACB, CDC-ECM, USB bounce buffers, camera RCE) and the Pi 5 IRQ diagnostic slots. kernel/include/cache.h helpers are for DMA, page tables and the caches-off secondary_mmu_ reads only. Two checks hold the line: kernel/tests/test_nc_axis.c (placement) and scripts/check-cpu-cache-maint.py (run by make test; rejects cache maintenance in scheduler, task, SMP, IPC, kprintf and spinlock code). Rules: kernel/CLAUDE.md, \"Cross-CPU Coherency\" and \"Non-Cacheable DMA Memory\". The old design is described under docs/archive/coherency-gauntlet/. --- - Core: kernel/sched/sched.c, task.c, smp.c, preempt.c, task_sleep.c. Per-CPU run queues (struct cpu_runqueue) with separate rq_lock[] arrays; work stealing through per-CPU deques (steal_deque.c, steal_deque_lock[]). Secondary CPUs start through PSCI CPU_ON (kernel/arch/arm64/smp_boot.S); CPU ids resolve through cpu_logical_map[] (kernel/include/smp.h) and cpu_logical_id() (kernel/include/preempt.h), which handles the Jetson two-cluster MPIDR layout. - Preemption: timer-driven on every CPU on Pi 5 and Jetson (SECONDARY_PREEMPT; COOP_PREEMPT is the CNTPCT-polled fallback). Tasks are switched in with IRQs masked and task_entry_trampoline unmasks them before the entry function runs (#1047); before #1047 running tasks were never preempted. Detail: docs/fact-sheets/preemption.md. - Secondary-CPU recovery: kernel/sched/cpu_supervisor.c<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The document describes the architecture and design of the bare-metal operating system SLM-OS, written in C and Rust. The system boots on four platforms, including QEMU, RASPI5, JETSON ORIN NANO, and X86_64, and uses a preemptive SMP scheduler with work stealing. The platform selection is determined at build time, with each platform having its own linker script and toolchain files. The system uses a platform abstraction layer to abstract away platform-specific details, and has a set of ADRs (Application Description Records) that document the decisions and reasons behind the design. The document also describes the physical and virtual memory management, kernel buffers, and CPU-architecture-specific features of the system.
+[slm] ttft=8165 ms  decode=32.423 tok/s  total=13068 ms tokens=159 bytes=783 stop=eos
+slmos> 
+===== end (8879 B, 13.1 s, prompt)
+===== 2026-12-08T10:16:41Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:16:41Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/L2048.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter kernel/arch/arm64/boot.S. Code before the primary_cpu label runs first: UEFI detection, an early UART mark, and the Pi 5 and Jetson EL2/VHE setup blocks. The first instruction at primary_cpu masks all exceptions (msr daifset, #0xF, so nothing the previous boot stage left pending is taken before VBAR is set) before stack, BSS and FPU setup; then boot.S calls kernel_main in kernel/src/main.c. x86-64 enters through kernel/arch/x86_64/trampoline32.S (Multiboot2) or bzimage_entry.S (Linux bzImage protocol) and reaches entry64.S. Jetson: UEFI direct only (ADR 0018). A UEFI-direct boot starts from firmware state, so SLM-OS brings up every block it uses on every boot: it powers XUSB through BPMP (kernel/drivers/usb/xhci/xusb_t234_cold.c, kernel/gpu/nvidia/ga10b_cold.c, called from main.c, #1088, #1092), asks BPMP for an EMC bandwidth floor (kernel/drivers/emc_hold.c, #1161), and receives GGUF models read through the firmware's file protocols (kernel/arch/arm64/efi_model.c, kernel/src/boot_models.c, ADR 0002). slmos_boot_source (kernel/include/boot_source.h) records the entry: BOOT_SOURCE_UEFI when the EFI stub ran, BOOT_SOURCE_DIRECT for QEMU -kernel, the Pi 5 firmware and x86-64 Multiboot2. On Jetson, kernel_main calls jetson_refuse_unsupported_entry() right after uart_init(), before dtb_parse; it checks boot_entry_supported(), and anything but UEFI prints the banner, then unsupported entry: Jetson boots UEFI-direct only (boot source: ...); halting, and halts with DAIF masked (make check-jetson-entry-order keeps the check there). The kexec-from-Linux path that ADR 0010 kept beside UEFI-direct was removed by ADR 0018 (#1252). x86-64 kexec. The kexec variants exist so that SLM-OS inherits GPU state from a Linux boot: after a Linux-to-SLM-OS kexec, SEC2 is unlocked, which the GSP bring-up needs (docs/x86-64-gpu-inference-status.md, section 0). They stay as a lab-only GPU research harness until #185 is answered; GRUB Multiboot2 is the supported x86-64 path (ADR 0018). Initialisation order in kernel_main (kernel/src/main.c): UART, VMM and PMM, the NC DMA block (ncmem_init, Pi 5 and Jetson), GIC and timer, SMP (smp_init), VFS, block devices and littlefs, the Rust heap and rust_init(), platform devices (on Jetson: BPMP, fan, GPU), the scheduler, IPC, the main task, the shell task (shell_start(), called unconditionally), then scheduler_start(0). The main task runs the test harness when ENABLE_BOOT_TESTS is defined and otherwise calls task_exit() (main_task_func). Detail: docs/boot-sequence.md, docs/jetson-boot.md. --- - Physical: buddy allocator, kernel/mm/pmm.c (firmware /memreserve/ ranges honoured; see kernel/CLAUDE.md, \"Buddy Allocator\"). - Virtual: kernel/mm/vmm.c, kernel/arch/arm64/mmu.S; per-task EL0 address spaces for ELF user tasks (kernel/src/elf_user.c). Detail: docs/mmu.md, docs/memory-map.md. - Kernel buffers: kernel/mm/kbuf.c. - Model memory: Rust allocator for weights and workspaces, runtime/src/mm/model_mem.rs, with a weight cache (runtime/src/mm/weight_cache.rs) and pluggable eviction (below). Detail: docs/model-memory.md. CPU-shared state (run queues, task table, current_task, steal deques, sched_diag[], boot and init flags, preemption state) lives in ordinary Normal Write-Back Inner Shareable memory on every platform, protected by ordinary spinlocks, with ordering by barriers and acquire/release. There is no CPU-to-CPU cache maintenance on shared state. One boot-time set/way loop remains: with SETWAY_INVAL=ON (the default, CMakeLists.txt, their MMU comes on. This has been the design since PR #1225 (commit 98e17440, 2026-11-11, \"Remove the CPU-sharing NC axis on Pi 5 and Jetson\"). From April 2026 until then, Pi 5 and Jetson kept that state in a Non-Cacheable block (PLATFORM_HAS_NC_MEMORY) with hand-written cache maintenance, on the belief that firmware left CPUECTLR_EL1.SMPEN clear and the private L2s incoherent. The coherency gauntlet (#1193) measured coherence across all CPUs on both boards, including between the Jetson clusters, and found that neither core has an SMPEN bit; ADR 0007 (docs/adr/0007-cross-cpu-coherency.md) records the evidence and the decision. ADR 0007 measured the cost of the NC placement at, for example, 2,318 ns against 105 ns per context switch on Pi 5. What remains non-cacheable: a 2 MB block per board (kernel/mm/ncmem.c, kernel/include/ncmem.h, PLATFORM_HAS_NC_REGION; Pi 5 0xFFE00000, Jetson 0xBDE00000) used only for device DMA buffers (xHCI, MACB, CDC-ECM, USB bounce buffers, camera RCE) and the Pi 5 IRQ diagnostic slots. kernel/include/cache.h helpers are for DMA, page tables and the caches-off secondary_mmu_ reads only. Two checks hold the line: kernel/tests/test_nc_axis.c (placement) and scripts/check-cpu-cache-maint.py (run by make test; rejects cache maintenance in scheduler, task, SMP, IPC, kprintf and spinlock code). Rules: kernel/CLAUDE.md, \"Cross-CPU Coherency\" and \"Non-Cacheable DMA Memory\". The old design is described under docs/archive/coherency-gauntlet/. --- - Core: kernel/sched/sched.c, task.c, smp.c, preempt.c, task_sleep.c. Per-CPU run queues (struct cpu_runqueue) with separate rq_lock[] arrays; work stealing through per-CPU deques (steal_deque.c, steal_deque_lock[]). Secondary CPUs start through PSCI CPU_ON (kernel/arch/arm64/smp_boot.S); CPU ids resolve through cpu_logical_map[] (kernel/include/smp.h) and cpu_logical_id() (kernel/include/preempt.h), which handles the Jetson two-cluster MPIDR layout. - Preemption: timer-driven on every CPU on Pi 5 and Jetson (SECONDARY_PREEMPT; COOP_PREEMPT is the CNTPCT-polled fallback). Tasks are switched in with IRQs masked and task_entry_trampoline unmasks them before the entry function runs (#1047); before #1047 running tasks were never preempted. Detail: docs/fact-sheets/preemption.md. - Secondary-CPU recovery: kernel/sched/cpu_supervisor.c<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The document describes the architecture and design of the bare-metal operating system SLM-OS, written in C and Rust. The system boots on four platforms, including QEMU, RASPI5, JETSON ORIN NANO, and X86_64, and uses a preemptive SMP scheduler with work stealing. The platform selection is determined at build time, with each platform having its own linker script and toolchain files. The system uses a platform abstraction layer to abstract away platform-specific details, and has a set of ADRs (Application Description Records) that document the decisions and reasons behind the design. The document also describes the physical and virtual memory management, kernel buffers, and CPU-architecture-specific features of the system.
+[slm] ttft=8176 ms  decode=32.416 tok/s  total=13081 ms tokens=159 bytes=783 stop=eos
+slmos> 
+===== end (8879 B, 13.1 s, prompt)
+===== 2026-12-08T10:16:54Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:16:54Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/L2048.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter kernel/arch/arm64/boot.S. Code before the primary_cpu label runs first: UEFI detection, an early UART mark, and the Pi 5 and Jetson EL2/VHE setup blocks. The first instruction at primary_cpu masks all exceptions (msr daifset, #0xF, so nothing the previous boot stage left pending is taken before VBAR is set) before stack, BSS and FPU setup; then boot.S calls kernel_main in kernel/src/main.c. x86-64 enters through kernel/arch/x86_64/trampoline32.S (Multiboot2) or bzimage_entry.S (Linux bzImage protocol) and reaches entry64.S. Jetson: UEFI direct only (ADR 0018). A UEFI-direct boot starts from firmware state, so SLM-OS brings up every block it uses on every boot: it powers XUSB through BPMP (kernel/drivers/usb/xhci/xusb_t234_cold.c, kernel/gpu/nvidia/ga10b_cold.c, called from main.c, #1088, #1092), asks BPMP for an EMC bandwidth floor (kernel/drivers/emc_hold.c, #1161), and receives GGUF models read through the firmware's file protocols (kernel/arch/arm64/efi_model.c, kernel/src/boot_models.c, ADR 0002). slmos_boot_source (kernel/include/boot_source.h) records the entry: BOOT_SOURCE_UEFI when the EFI stub ran, BOOT_SOURCE_DIRECT for QEMU -kernel, the Pi 5 firmware and x86-64 Multiboot2. On Jetson, kernel_main calls jetson_refuse_unsupported_entry() right after uart_init(), before dtb_parse; it checks boot_entry_supported(), and anything but UEFI prints the banner, then unsupported entry: Jetson boots UEFI-direct only (boot source: ...); halting, and halts with DAIF masked (make check-jetson-entry-order keeps the check there). The kexec-from-Linux path that ADR 0010 kept beside UEFI-direct was removed by ADR 0018 (#1252). x86-64 kexec. The kexec variants exist so that SLM-OS inherits GPU state from a Linux boot: after a Linux-to-SLM-OS kexec, SEC2 is unlocked, which the GSP bring-up needs (docs/x86-64-gpu-inference-status.md, section 0). They stay as a lab-only GPU research harness until #185 is answered; GRUB Multiboot2 is the supported x86-64 path (ADR 0018). Initialisation order in kernel_main (kernel/src/main.c): UART, VMM and PMM, the NC DMA block (ncmem_init, Pi 5 and Jetson), GIC and timer, SMP (smp_init), VFS, block devices and littlefs, the Rust heap and rust_init(), platform devices (on Jetson: BPMP, fan, GPU), the scheduler, IPC, the main task, the shell task (shell_start(), called unconditionally), then scheduler_start(0). The main task runs the test harness when ENABLE_BOOT_TESTS is defined and otherwise calls task_exit() (main_task_func). Detail: docs/boot-sequence.md, docs/jetson-boot.md. --- - Physical: buddy allocator, kernel/mm/pmm.c (firmware /memreserve/ ranges honoured; see kernel/CLAUDE.md, \"Buddy Allocator\"). - Virtual: kernel/mm/vmm.c, kernel/arch/arm64/mmu.S; per-task EL0 address spaces for ELF user tasks (kernel/src/elf_user.c). Detail: docs/mmu.md, docs/memory-map.md. - Kernel buffers: kernel/mm/kbuf.c. - Model memory: Rust allocator for weights and workspaces, runtime/src/mm/model_mem.rs, with a weight cache (runtime/src/mm/weight_cache.rs) and pluggable eviction (below). Detail: docs/model-memory.md. CPU-shared state (run queues, task table, current_task, steal deques, sched_diag[], boot and init flags, preemption state) lives in ordinary Normal Write-Back Inner Shareable memory on every platform, protected by ordinary spinlocks, with ordering by barriers and acquire/release. There is no CPU-to-CPU cache maintenance on shared state. One boot-time set/way loop remains: with SETWAY_INVAL=ON (the default, CMakeLists.txt, their MMU comes on. This has been the design since PR #1225 (commit 98e17440, 2026-11-11, \"Remove the CPU-sharing NC axis on Pi 5 and Jetson\"). From April 2026 until then, Pi 5 and Jetson kept that state in a Non-Cacheable block (PLATFORM_HAS_NC_MEMORY) with hand-written cache maintenance, on the belief that firmware left CPUECTLR_EL1.SMPEN clear and the private L2s incoherent. The coherency gauntlet (#1193) measured coherence across all CPUs on both boards, including between the Jetson clusters, and found that neither core has an SMPEN bit; ADR 0007 (docs/adr/0007-cross-cpu-coherency.md) records the evidence and the decision. ADR 0007 measured the cost of the NC placement at, for example, 2,318 ns against 105 ns per context switch on Pi 5. What remains non-cacheable: a 2 MB block per board (kernel/mm/ncmem.c, kernel/include/ncmem.h, PLATFORM_HAS_NC_REGION; Pi 5 0xFFE00000, Jetson 0xBDE00000) used only for device DMA buffers (xHCI, MACB, CDC-ECM, USB bounce buffers, camera RCE) and the Pi 5 IRQ diagnostic slots. kernel/include/cache.h helpers are for DMA, page tables and the caches-off secondary_mmu_ reads only. Two checks hold the line: kernel/tests/test_nc_axis.c (placement) and scripts/check-cpu-cache-maint.py (run by make test; rejects cache maintenance in scheduler, task, SMP, IPC, kprintf and spinlock code). Rules: kernel/CLAUDE.md, \"Cross-CPU Coherency\" and \"Non-Cacheable DMA Memory\". The old design is described under docs/archive/coherency-gauntlet/. --- - Core: kernel/sched/sched.c, task.c, smp.c, preempt.c, task_sleep.c. Per-CPU run queues (struct cpu_runqueue) with separate rq_lock[] arrays; work stealing through per-CPU deques (steal_deque.c, steal_deque_lock[]). Secondary CPUs start through PSCI CPU_ON (kernel/arch/arm64/smp_boot.S); CPU ids resolve through cpu_logical_map[] (kernel/include/smp.h) and cpu_logical_id() (kernel/include/preempt.h), which handles the Jetson two-cluster MPIDR layout. - Preemption: timer-driven on every CPU on Pi 5 and Jetson (SECONDARY_PREEMPT; COOP_PREEMPT is the CNTPCT-polled fallback). Tasks are switched in with IRQs masked and task_entry_trampoline unmasks them before the entry function runs (#1047); before #1047 running tasks were never preempted. Detail: docs/fact-sheets/preemption.md. - Secondary-CPU recovery: kernel/sched/cpu_supervisor.c<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The document describes the architecture and design of the bare-metal operating system SLM-OS, written in C and Rust. The system boots on four platforms, including QEMU, RASPI5, JETSON ORIN NANO, and X86_64, and uses a preemptive SMP scheduler with work stealing. The platform selection is determined at build time, with each platform having its own linker script and toolchain files. The system uses a platform abstraction layer to abstract away platform-specific details, and has a set of ADRs (Application Description Records) that document the decisions and reasons behind the design. The document also describes the physical and virtual memory management, kernel buffers, and CPU-architecture-specific features of the system.
+[slm] ttft=8174 ms  decode=32.420 tok/s  total=13078 ms tokens=159 bytes=783 stop=eos
+slmos> 
+===== end (8879 B, 13.1 s, prompt)
+===== 2026-12-08T10:17:08Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:17:08Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/L2048.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter kernel/arch/arm64/boot.S. Code before the primary_cpu label runs first: UEFI detection, an early UART mark, and the Pi 5 and Jetson EL2/VHE setup blocks. The first instruction at primary_cpu masks all exceptions (msr daifset, #0xF, so nothing the previous boot stage left pending is taken before VBAR is set) before stack, BSS and FPU setup; then boot.S calls kernel_main in kernel/src/main.c. x86-64 enters through kernel/arch/x86_64/trampoline32.S (Multiboot2) or bzimage_entry.S (Linux bzImage protocol) and reaches entry64.S. Jetson: UEFI direct only (ADR 0018). A UEFI-direct boot starts from firmware state, so SLM-OS brings up every block it uses on every boot: it powers XUSB through BPMP (kernel/drivers/usb/xhci/xusb_t234_cold.c, kernel/gpu/nvidia/ga10b_cold.c, called from main.c, #1088, #1092), asks BPMP for an EMC bandwidth floor (kernel/drivers/emc_hold.c, #1161), and receives GGUF models read through the firmware's file protocols (kernel/arch/arm64/efi_model.c, kernel/src/boot_models.c, ADR 0002). slmos_boot_source (kernel/include/boot_source.h) records the entry: BOOT_SOURCE_UEFI when the EFI stub ran, BOOT_SOURCE_DIRECT for QEMU -kernel, the Pi 5 firmware and x86-64 Multiboot2. On Jetson, kernel_main calls jetson_refuse_unsupported_entry() right after uart_init(), before dtb_parse; it checks boot_entry_supported(), and anything but UEFI prints the banner, then unsupported entry: Jetson boots UEFI-direct only (boot source: ...); halting, and halts with DAIF masked (make check-jetson-entry-order keeps the check there). The kexec-from-Linux path that ADR 0010 kept beside UEFI-direct was removed by ADR 0018 (#1252). x86-64 kexec. The kexec variants exist so that SLM-OS inherits GPU state from a Linux boot: after a Linux-to-SLM-OS kexec, SEC2 is unlocked, which the GSP bring-up needs (docs/x86-64-gpu-inference-status.md, section 0). They stay as a lab-only GPU research harness until #185 is answered; GRUB Multiboot2 is the supported x86-64 path (ADR 0018). Initialisation order in kernel_main (kernel/src/main.c): UART, VMM and PMM, the NC DMA block (ncmem_init, Pi 5 and Jetson), GIC and timer, SMP (smp_init), VFS, block devices and littlefs, the Rust heap and rust_init(), platform devices (on Jetson: BPMP, fan, GPU), the scheduler, IPC, the main task, the shell task (shell_start(), called unconditionally), then scheduler_start(0). The main task runs the test harness when ENABLE_BOOT_TESTS is defined and otherwise calls task_exit() (main_task_func). Detail: docs/boot-sequence.md, docs/jetson-boot.md. --- - Physical: buddy allocator, kernel/mm/pmm.c (firmware /memreserve/ ranges honoured; see kernel/CLAUDE.md, \"Buddy Allocator\"). - Virtual: kernel/mm/vmm.c, kernel/arch/arm64/mmu.S; per-task EL0 address spaces for ELF user tasks (kernel/src/elf_user.c). Detail: docs/mmu.md, docs/memory-map.md. - Kernel buffers: kernel/mm/kbuf.c. - Model memory: Rust allocator for weights and workspaces, runtime/src/mm/model_mem.rs, with a weight cache (runtime/src/mm/weight_cache.rs) and pluggable eviction (below). Detail: docs/model-memory.md. CPU-shared state (run queues, task table, current_task, steal deques, sched_diag[], boot and init flags, preemption state) lives in ordinary Normal Write-Back Inner Shareable memory on every platform, protected by ordinary spinlocks, with ordering by barriers and acquire/release. There is no CPU-to-CPU cache maintenance on shared state. One boot-time set/way loop remains: with SETWAY_INVAL=ON (the default, CMakeLists.txt, their MMU comes on. This has been the design since PR #1225 (commit 98e17440, 2026-11-11, \"Remove the CPU-sharing NC axis on Pi 5 and Jetson\"). From April 2026 until then, Pi 5 and Jetson kept that state in a Non-Cacheable block (PLATFORM_HAS_NC_MEMORY) with hand-written cache maintenance, on the belief that firmware left CPUECTLR_EL1.SMPEN clear and the private L2s incoherent. The coherency gauntlet (#1193) measured coherence across all CPUs on both boards, including between the Jetson clusters, and found that neither core has an SMPEN bit; ADR 0007 (docs/adr/0007-cross-cpu-coherency.md) records the evidence and the decision. ADR 0007 measured the cost of the NC placement at, for example, 2,318 ns against 105 ns per context switch on Pi 5. What remains non-cacheable: a 2 MB block per board (kernel/mm/ncmem.c, kernel/include/ncmem.h, PLATFORM_HAS_NC_REGION; Pi 5 0xFFE00000, Jetson 0xBDE00000) used only for device DMA buffers (xHCI, MACB, CDC-ECM, USB bounce buffers, camera RCE) and the Pi 5 IRQ diagnostic slots. kernel/include/cache.h helpers are for DMA, page tables and the caches-off secondary_mmu_ reads only. Two checks hold the line: kernel/tests/test_nc_axis.c (placement) and scripts/check-cpu-cache-maint.py (run by make test; rejects cache maintenance in scheduler, task, SMP, IPC, kprintf and spinlock code). Rules: kernel/CLAUDE.md, \"Cross-CPU Coherency\" and \"Non-Cacheable DMA Memory\". The old design is described under docs/archive/coherency-gauntlet/. --- - Core: kernel/sched/sched.c, task.c, smp.c, preempt.c, task_sleep.c. Per-CPU run queues (struct cpu_runqueue) with separate rq_lock[] arrays; work stealing through per-CPU deques (steal_deque.c, steal_deque_lock[]). Secondary CPUs start through PSCI CPU_ON (kernel/arch/arm64/smp_boot.S); CPU ids resolve through cpu_logical_map[] (kernel/include/smp.h) and cpu_logical_id() (kernel/include/preempt.h), which handles the Jetson two-cluster MPIDR layout. - Preemption: timer-driven on every CPU on Pi 5 and Jetson (SECONDARY_PREEMPT; COOP_PREEMPT is the CNTPCT-polled fallback). Tasks are switched in with IRQs masked and task_entry_trampoline unmasks them before the entry function runs (#1047); before #1047 running tasks were never preempted. Detail: docs/fact-sheets/preemption.md. - Secondary-CPU recovery: kernel/sched/cpu_supervisor.c<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The document describes the architecture and design of the bare-metal operating system SLM-OS, written in C and Rust. The system boots on four platforms, including QEMU, RASPI5, JETSON ORIN NANO, and X86_64, and uses a preemptive SMP scheduler with work stealing. The platform selection is determined at build time, with each platform having its own linker script and toolchain files. The system uses a platform abstraction layer to abstract away platform-specific details, and has a set of ADRs (Application Description Records) that document the decisions and reasons behind the design. The document also describes the physical and virtual memory management, kernel buffers, and CPU-architecture-specific features of the system.
+[slm] ttft=8165 ms  decode=32.423 tok/s  total=13069 ms tokens=159 bytes=783 stop=eos
+slmos> 
+===== end (8879 B, 13.1 s, prompt)
+===== 2026-12-08T10:17:21Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T10:17:21Z cmd: slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/L2048.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter kernel/arch/arm64/boot.S. Code before the primary_cpu label runs first: UEFI detection, an early UART mark, and the Pi 5 and Jetson EL2/VHE setup blocks. The first instruction at primary_cpu masks all exceptions (msr daifset, #0xF, so nothing the previous boot stage left pending is taken before VBAR is set) before stack, BSS and FPU setup; then boot.S calls kernel_main in kernel/src/main.c. x86-64 enters through kernel/arch/x86_64/trampoline32.S (Multiboot2) or bzimage_entry.S (Linux bzImage protocol) and reaches entry64.S. Jetson: UEFI direct only (ADR 0018). A UEFI-direct boot starts from firmware state, so SLM-OS brings up every block it uses on every boot: it powers XUSB through BPMP (kernel/drivers/usb/xhci/xusb_t234_cold.c, kernel/gpu/nvidia/ga10b_cold.c, called from main.c, #1088, #1092), asks BPMP for an EMC bandwidth floor (kernel/drivers/emc_hold.c, #1161), and receives GGUF models read through the firmware's file protocols (kernel/arch/arm64/efi_model.c, kernel/src/boot_models.c, ADR 0002). slmos_boot_source (kernel/include/boot_source.h) records the entry: BOOT_SOURCE_UEFI when the EFI stub ran, BOOT_SOURCE_DIRECT for QEMU -kernel, the Pi 5 firmware and x86-64 Multiboot2. On Jetson, kernel_main calls jetson_refuse_unsupported_entry() right after uart_init(), before dtb_parse; it checks boot_entry_supported(), and anything but UEFI prints the banner, then unsupported entry: Jetson boots UEFI-direct only (boot source: ...); halting, and halts with DAIF masked (make check-jetson-entry-order keeps the check there). The kexec-from-Linux path that ADR 0010 kept beside UEFI-direct was removed by ADR 0018 (#1252). x86-64 kexec. The kexec variants exist so that SLM-OS inherits GPU state from a Linux boot: after a Linux-to-SLM-OS kexec, SEC2 is unlocked, which the GSP bring-up needs (docs/x86-64-gpu-inference-status.md, section 0). They stay as a lab-only GPU research harness until #185 is answered; GRUB Multiboot2 is the supported x86-64 path (ADR 0018). Initialisation order in kernel_main (kernel/src/main.c): UART, VMM and PMM, the NC DMA block (ncmem_init, Pi 5 and Jetson), GIC and timer, SMP (smp_init), VFS, block devices and littlefs, the Rust heap and rust_init(), platform devices (on Jetson: BPMP, fan, GPU), the scheduler, IPC, the main task, the shell task (shell_start(), called unconditionally), then scheduler_start(0). The main task runs the test harness when ENABLE_BOOT_TESTS is defined and otherwise calls task_exit() (main_task_func). Detail: docs/boot-sequence.md, docs/jetson-boot.md. --- - Physical: buddy allocator, kernel/mm/pmm.c (firmware /memreserve/ ranges honoured; see kernel/CLAUDE.md, \"Buddy Allocator\"). - Virtual: kernel/mm/vmm.c, kernel/arch/arm64/mmu.S; per-task EL0 address spaces for ELF user tasks (kernel/src/elf_user.c). Detail: docs/mmu.md, docs/memory-map.md. - Kernel buffers: kernel/mm/kbuf.c. - Model memory: Rust allocator for weights and workspaces, runtime/src/mm/model_mem.rs, with a weight cache (runtime/src/mm/weight_cache.rs) and pluggable eviction (below). Detail: docs/model-memory.md. CPU-shared state (run queues, task table, current_task, steal deques, sched_diag[], boot and init flags, preemption state) lives in ordinary Normal Write-Back Inner Shareable memory on every platform, protected by ordinary spinlocks, with ordering by barriers and acquire/release. There is no CPU-to-CPU cache maintenance on shared state. One boot-time set/way loop remains: with SETWAY_INVAL=ON (the default, CMakeLists.txt, their MMU comes on. This has been the design since PR #1225 (commit 98e17440, 2026-11-11, \"Remove the CPU-sharing NC axis on Pi 5 and Jetson\"). From April 2026 until then, Pi 5 and Jetson kept that state in a Non-Cacheable block (PLATFORM_HAS_NC_MEMORY) with hand-written cache maintenance, on the belief that firmware left CPUECTLR_EL1.SMPEN clear and the private L2s incoherent. The coherency gauntlet (#1193) measured coherence across all CPUs on both boards, including between the Jetson clusters, and found that neither core has an SMPEN bit; ADR 0007 (docs/adr/0007-cross-cpu-coherency.md) records the evidence and the decision. ADR 0007 measured the cost of the NC placement at, for example, 2,318 ns against 105 ns per context switch on Pi 5. What remains non-cacheable: a 2 MB block per board (kernel/mm/ncmem.c, kernel/include/ncmem.h, PLATFORM_HAS_NC_REGION; Pi 5 0xFFE00000, Jetson 0xBDE00000) used only for device DMA buffers (xHCI, MACB, CDC-ECM, USB bounce buffers, camera RCE) and the Pi 5 IRQ diagnostic slots. kernel/include/cache.h helpers are for DMA, page tables and the caches-off secondary_mmu_ reads only. Two checks hold the line: kernel/tests/test_nc_axis.c (placement) and scripts/check-cpu-cache-maint.py (run by make test; rejects cache maintenance in scheduler, task, SMP, IPC, kprintf and spinlock code). Rules: kernel/CLAUDE.md, \"Cross-CPU Coherency\" and \"Non-Cacheable DMA Memory\". The old design is described under docs/archive/coherency-gauntlet/. --- - Core: kernel/sched/sched.c, task.c, smp.c, preempt.c, task_sleep.c. Per-CPU run queues (struct cpu_runqueue) with separate rq_lock[] arrays; work stealing through per-CPU deques (steal_deque.c, steal_deque_lock[]). Secondary CPUs start through PSCI CPU_ON (kernel/arch/arm64/smp_boot.S); CPU ids resolve through cpu_logical_map[] (kernel/include/smp.h) and cpu_logical_id() (kernel/include/preempt.h), which handles the Jetson two-cluster MPIDR layout. - Preemption: timer-driven on every CPU on Pi 5 and Jetson (SECONDARY_PREEMPT; COOP_PREEMPT is the CNTPCT-polled fallback). Tasks are switched in with IRQs masked and task_entry_trampoline unmasks them before the entry function runs (#1047); before #1047 running tasks were never preempted. Detail: docs/fact-sheets/preemption.md. - Secondary-CPU recovery: kernel/sched/cpu_supervisor.c<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The document describes the architecture and design of the bare-metal operating system SLM-OS, written in C and Rust. The system boots on four platforms, including QEMU, RASPI5, JETSON ORIN NANO, and X86_64, and uses a preemptive SMP scheduler with work stealing. The platform selection is determined at build time, with each platform having its own linker script and toolchain files. The system uses a platform abstraction layer to abstract away platform-specific details, and has a set of ADRs (Application Description Records) that document the decisions and reasons behind the design. The document also describes the physical and virtual memory management, kernel buffers, and CPU-architecture-specific features of the system.
+[slm] ttft=8164 ms  decode=32.421 tok/s  total=13068 ms tokens=159 bytes=783 stop=eos
+slmos> 
+===== end (8879 B, 13.1 s, prompt)
+===== 2026-12-08T10:17:34Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=2280  tokens_out=159
+  ttft     : 8164 ms
+  prefill  : 2280 tokens, 8144 ms, 279.9 tok/s
+  decode   : 159 tokens, 4904 ms total, 32.4 tok/s
+  stop     : eos
+  kv_used  : 2439 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 113, tier-2 130, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (547 B, 0.0 s, prompt)
+===== 2026-12-08T10:17:34Z cmd: slm outcheck 0
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 16738 us/token
+slmos> 
+===== end (180 B, 58.4 s, prompt)
+===== 2026-12-08T10:18:32Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261208095622, sha 05ea3791)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end (177 B, 0.0 s, prompt)
+===== 2026-12-08T10:18:32Z cmd: cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b86e40 val[0]=0x65c2
+    0     26050  31347347  51536556        43690
+    1     26059     52566     896        69750
+    2     26059     52543     850        69750
+    3     26059     52456     676        69750
+    4     26059     52536     836        69750
+    5     26059     53042    1848        69750
+  timer_handler_count: 105187
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  11141790        49        15  55705201         0
+    1     52448       208       244    212065         0
+    2     52416       190       248    215670         0
+    3     52340        99       194    217360         0
+    4     52296       178       245    235651         0
+    5     52672       555       262    237651         0
+  CPU 0 TTBR0: 0x80b57000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+===== end (1679 B, 0.1 s, prompt)
+===== 2026-12-08T10:18:32Z cmd: clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 195 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (245 B, 0.0 s, prompt)
+===== 2026-12-08T10:18:32Z cmd: slm gpu
+slm gpu
+clocks: EMC 3199 MHz, GPC 1020 MHz
+session 0: GPU program, gpu_tokens=24893 cpu_tokens=0 gpu_us/token=7416 launches=243 barriers=178 batch=64 weights=64KB
+op           tier  attempts          ok          fallback
+-----------  ----  ----------------  ----------  --------
+RMSNORM      SIMT  0                 0           0
+ROPE         SIMT  0                 0           0
+EMBEDDING    SIMT  0                 0           0
+Q4K_DOT      SIMT  0                 0           0
+Q4K_GEMM     CPU   0                 0           0
+GQA_ATTN     SIMT  0                 0           0
+SWIGLU       SIMT  0                 0           0
+LM_HEAD      CPU   0                 0           0
+slmos> 
+===== end (707 B, 0.0 s, prompt)
+===== 2026-12-08T10:18:32Z cmd: thermal
+thermal
+thermal (C): cpu=58.1 gpu=59.4 soc0=57.6 soc1=56.8 soc2=57.0 tj=59.4
+slmos> 
+===== end (86 B, 0.0 s, prompt)

@@ -1,0 +1,93 @@
+{
+ "board": "jetson-nano-1 (Jetson Orin Nano Engineering Reference Developer Kit Super, 8 GB)",
+ "clocks": "GPU 1020 MHz, EMC 3199 MHz, CPU 1728 MHz (env.txt snapshots)",
+ "command": "cd /root/d1/bench && P=prompts/llama32 MODEL_FILE=/root/d1/llama-3.2-1b-instruct-q4_k_m.gguf OLLAMA_MODEL=llama32-1b-d1 PROMPTS=\"$P/p1.nobos.txt $P/p2.nobos.txt $P/p3.nobos.txt $P/L512.nobos.txt $P/L2048.nobos.txt\" PROBE=\"$P/p1.nobos.txt $P/p2.nobos.txt $P/p3.nobos.txt\" ./jetson-linux-llm.sh /root/d1/results llama32-1468-maxn-jc 2 on env bench-gpu server ollama (scripts/bench/jetson-linux-llm.sh at this commit; run.log is its stdout)",
+ "date_utc": "2026-12-08T08:54:32Z",
+ "files": {
+  "bench-gpu-pp.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-gpu-pp.jsonl": {
+   "bytes": 3291,
+   "sha256": "20a6f2f5270749c877ae7fe4bcd34981c4d59e91bf6f652305109683954d7a52"
+  },
+  "bench-gpu-tg.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-gpu-tg.jsonl": {
+   "bytes": 1102,
+   "sha256": "98d4fb1ed6ad14620a9462d21d30145a6390987f6d67ba25fae6f3c7627cd50f"
+  },
+  "bench-gpu-tgdepth.err": {
+   "bytes": 128,
+   "sha256": "376baeee87d9d478bed60cfcf55c88542f38fb4f44e65a6327f1a91375c0c360"
+  },
+  "bench-gpu-tgdepth.jsonl": {
+   "bytes": 2212,
+   "sha256": "b55611bddf17be3b1c652a0de48efd6b675caa52600331b09d13ce8adf3df9db"
+  },
+  "env.txt": {
+   "bytes": 5168,
+   "sha256": "2a04da789f8caeca007858876e12b41dbc8bb7f7222cde75935155983ab771a1"
+  },
+  "ollama-probs.jsonl": {
+   "bytes": 220095,
+   "sha256": "857264e147c196a74ce6e0f0d00e17dae1dffb34062655e34188d098e7fecef7"
+  },
+  "ollama-ps-before.txt": {
+   "bytes": 63,
+   "sha256": "5afa09229b3b77bf40e327b47400ebb2c2db2ccd95aed96f020f1b9e3c688143"
+  },
+  "ollama-ps.txt": {
+   "bytes": 193,
+   "sha256": "ccfb084f60ef1575cebbf0c49fed415787284ae3eae569663978a770bfdcffaa"
+  },
+  "ollama-show.json": {
+   "bytes": 6063,
+   "sha256": "b0397c8c83deabdbc91eb721465a5603746a7b37e92e87589d7d15a6ee38d024"
+  },
+  "ollama.jsonl": {
+   "bytes": 43252,
+   "sha256": "ce5fed6b821f3057b7f312cd560f4a759febbcc79e2e411cfa0b8e91ffb7d1a0"
+  },
+  "ollama.out": {
+   "bytes": 2083,
+   "sha256": "70e2688805255fd33e3e15b5f55d92eef5fe3b7da31f422f392bf6979ece9db5"
+  },
+  "run.log": {
+   "bytes": 26,
+   "sha256": "56a5f08b5e4834e17f7eaa360acf7c3253cd4e9443a7b307cbe8002b22adfc97"
+  },
+  "server-mem.txt": {
+   "bytes": 38,
+   "sha256": "62d70d0a5e47f30a03a31493e51d08f6b838738ac7cdedab914d103935323b9f"
+  },
+  "server-probs.jsonl": {
+   "bytes": 247002,
+   "sha256": "e8cd9f0cf61a9984a9de79b10baab5b8a7d5bdafb0f1c4282ce0975bfb18e28f"
+  },
+  "server.jsonl": {
+   "bytes": 48386,
+   "sha256": "a604f974e5170ba279aa8f26d35b29f1066cac47c370c5ec3629ccb837216951"
+  },
+  "server.log": {
+   "bytes": 35359,
+   "sha256": "0d74f556567dd7404eeb67bec4c67c8989daa88b22cf250cca3b39a081683cfb"
+  },
+  "server.out": {
+   "bytes": 2055,
+   "sha256": "ade99a4ba1fae3a62b9d921db272bc27cd7311cde317d99461200da524a5acb0"
+  },
+  "tegrastats.log": {
+   "bytes": 303627,
+   "sha256": "e149d6c724e88503553b596ae502e69c7cfc7742a9246952e7dfd4eeef2fab9f"
+  }
+ },
+ "model_sha256": "llama-3.2-1b-instruct-q4_k_m.gguf 6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83 (the #1414 pin; the Ollama blob has the same sha256)",
+ "notes": "llama-server runs with ignore_eos (exactly 256 tokens); Ollama has no ignore_eos and stops at EOS on L512/L2048 (eval_count 191/161). Run after #1468 (05ea3791) for the Llama measurement in docs-refresh-1.md \u00a75b.",
+ "os": "JetPack 6.2.1 (L4T R36.4.7, kernel 5.15.148-tegra) on the SD card; llama.cpp 1579b025 (CUDA 12.6); Ollama 0.40.21 (model llama32-1b-d1 created from the same GGUF)",
+ "power_mode": "nvpmodel 2 (MAXN_SUPER) + jetson_clocks",
+ "prompts": "scripts/bench/prompts/llama32/{p1,p2,p3,L512,L2048}.nobos.txt: 66, 66, 66, 512, 2048 tokens with the BOS llama-server adds (server.jsonl prompt_n)"
+}

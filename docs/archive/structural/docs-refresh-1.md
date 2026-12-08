@@ -27,7 +27,7 @@ L3, B2, ...) are used here. This document edits no user-facing doc; D2 writes th
 2. Conditions and deviations from the D0 plan
 3. Qwen2.5-1.5B, SLM-OS against Linux (Q, L)
 4. Output agreement (Q6, L4)
-5. Other models (M1, M2)
+5. Other models (M1, M2); 5b. Llama-3.2-1B on the GPU after #1468
 6. Pi 5 (P1-P3, M3)
 7. Boot time (B1-B3)
 8. Network (N1-N6)
@@ -267,6 +267,73 @@ Manifests: [Jetson SLM-OS](../../evidence/bench-2026-12/jetson-slmos/boot1/manif
 The Llama 3.2 prompts (`scripts/bench/prompts/llama32/`) carry a literal
 `<|begin_of_text|>` for SLM-OS, which adds no BOS, and omit it for llama-server, which adds
 BOS itself.
+
+## 5b. Llama-3.2-1B on the GPU after #1468 (2026-12-08)
+
+Added after D1, once #1431 (RoPE) and #1468 (RMSNorm epsilon read from the GGUF) had
+merged. Same method as §1-§4: jetson-nano-1, the same harness, greedy, 256 tokens, context
+4096, matched clocks (Linux MAXN_SUPER + `jetson_clocks`; SLM-OS GPU 1020 / EMC 3199 / CPU
+1728 MHz, from each block's `cpu` and `clocks` output), first run of each series dropped, n ≥
+5, SLM-OS over 3 boots of image 05ea3791 (bin sha256 `dbc1a0b8…`). The GGUF is the #1414 pin
+(sha256 `6f85a640…`, 807,694,464 bytes) on every side; Ollama's blob has the same hash.
+
+Harness changes: `bench_prompts.py --chat llama3` built 512- and 2048-token Llama 3 prompts
+(`L512`, `L2048`, with and without the literal BOS; 512 and 2048 tokens by llama.cpp's count
+including BOS). `slmos-qwen-block.sh` takes `PROMPT_DIR` and an `outcheck` part;
+`jetson-linux-llm.sh` takes `OLLAMA_MODEL`. The D1 short prompts p1-p3 are 66 tokens with
+BOS on llama.cpp, not 64; they were kept unchanged.
+
+| | SLM-OS GPU program | llama.cpp CUDA (llama-server) | Ollama 0.40.21 |
+|---|---|---|---|
+| Decode, tok/s, p1 | 57.12 [55.40-57.49] (n=18, 3 boots) | 67.52 [67.51-67.53] (n=5) | **67.81** [67.71-67.96] (n=5) |
+| Decode, p2 / p3 | 56.37 / 55.73 (n=15 each) | 67.47 / 67.28 | 67.75 / 67.86 |
+| TTFT, p1 | 96 ms [96-96] | **41.2 ms** [41.2-45.5] | 47.0 ms [46.9-47.2] |
+| TTFT, 512-token prompt | 832 ms [831-832] (n=15) | **200.7 ms** [200.7-201.2] | 207.9 ms [207.1-238.0] |
+| TTFT, 2048-token prompt | 8174 ms [8164-8177] (n=15) | **813.2 ms** [812.8-813.3] | 832.8 ms [830.9-835.3] |
+| Decode after the 512 / 2048-token prompt | 50.24 (147 tokens) / 32.42 (159) | 66.21 / 63.19 (256 each) | **67.15** (191) / **64.79** (161) |
+| Board input power during decode, p1 (VDD_IN) | not measurable (§12) | 20.8 W [20.8-20.8] | 20.6 W [20.3-20.7] |
+
+llama-bench: tg256 69.47 tok/s; pp64 33.7 ms, pp512 198.4 ms, pp2048 813.1 ms; tg128 at depth
+512 / 2048: 68.57 / 65.91 tok/s. llama-server VmHWM 1,720,492 kB.
+
+Manifests: [SLM-OS boot 1](../../evidence/bench-2026-12/jetson-slmos-llama/boot1/manifest.json),
+[2](../../evidence/bench-2026-12/jetson-slmos-llama/boot2/manifest.json),
+[3](../../evidence/bench-2026-12/jetson-slmos-llama/boot3/manifest.json),
+[Linux](../../evidence/bench-2026-12/jetson-linux/llama32-1468-maxn-jc/manifest.json). The
+medians are printed by `scripts/bench/summarize-llama-1468.sh`, whose output is
+[`summary-llama-1468.txt`](../../evidence/bench-2026-12/jetson-slmos-llama/summary-llama-1468.txt).
+
+**Agreement** (`agree.py` against llama-server's top-2 run):
+
+| Llama-3.2-1B pair | p1 | p2 | p3 |
+|---|---|---|---|
+| Ollama vs llama.cpp CUDA | 256/256 | 256/256 | 256/256 |
+| SLM-OS GPU vs llama.cpp CUDA (each of 3 boots) | 249 (margin 0.049) | 65 (0.023) | 26 (0.010) |
+
+- `slm outcheck 0` passed (identical, 16 steps) on all 3 boots; every load printed
+  `rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)`.
+- **Deviation: the prompts are not token-matched.** SLM-OS's tokenizer uses the GPT-2 split
+  for Llama 3's `llama-bpe` pre-tokenizer (**#1486**, filed here): `slm stats` shows p1 as 68
+  tokens (llama.cpp 66: each `\n\n` after a header followed by text is two tokens, 198 198,
+  instead of 271) and the 2048-token prompt as 2280; the host tokenizer gives 540 for the
+  512-token prompt. The TTFTs at 512 and 2048 therefore cover 5 % and 11 % more tokens on
+  SLM-OS, and the agreement compares outputs for slightly different inputs. All divergences
+  are at margins of 0.010-0.049. No llama.cpp CPU run was made for Llama, so there is no
+  CPU-to-CUDA baseline for these margins (as §4 had for Qwen).
+- **SLM-OS is slower than llama.cpp on Llama**, unlike Qwen: decode is 15 % below
+  llama-server, 16 % below Ollama and 18 % below llama-bench; TTFT is 2.3, 4.1 and 10 times
+  llama.cpp's at the three prompt lengths.
+- **Long contexts slow it sharply** (**#1488**, filed here): over the 2280-token prompt the
+  prefill rate is about 280 tok/s (`slm stats`: 2280 tokens in 8145 ms) against 2519 tok/s
+  for llama.cpp, and decode afterwards is 43 % below the short-prompt speed (llama.cpp 6 %,
+  SLM-OS on Qwen 5 %).
+- **Stop at EOS.** SLM-OS and Ollama stop at the end-of-turn token on the long prompts;
+  llama-server runs to 256 (`ignore_eos`). The decode-after figures are over the token counts
+  shown.
+- **Power.** The wall-power add-on needs labctl's power tools (labctl#94), which are still
+  open, so it was skipped. The Linux figures are `tegrastats` VDD_IN, as in §1.
+- **Prefill, short prompt.** `slm stats` after p1 reports 68 tokens in 91 ms (745 tok/s);
+  llama-server's prefill is 40.0 ms for 66 tokens.
 
 ## 6. Pi 5 (P1-P3, M3)
 
@@ -546,7 +613,8 @@ What R5/R8 support:
   No harness on the Linux side; K5 is #1396.
 - **R1, R3, R6.** The harnesses are missing; see §10.
 - **SLM-OS SmolLM2 on the GPU.** There is no GPU program for hidden size 576.
-- **Llama-3.2 GPU figures.** The output is wrong (#1431), so its speed supports no claim.
+- **Llama-3.2 GPU figures.** The output was wrong during D1 (#1431), so D1's speed supports no
+  claim; §5b measures it after the fix. Its wall power was not measured (labctl#94).
 - **On-hardware test counts (X1).** Not run.
 - **D0 §7 rows not attempted in D1**, each for the reason given:
   - O2 (`boot_test` reliability ≥ 10 on the D1 image): the B1/B3 boots (7 Jetson, 6 Pi, all
@@ -569,6 +637,10 @@ What R5/R8 support:
 
 - **#1431** (new, P1-high): GPU program gives wrong output for Llama-3.2-1B (outcheck FAIL at
   step 0, margin 4.4); the CPU path is correct.
+- **#1486** (new, after D1, P1-high): Llama 3's `llama-bpe` pre-tokenizer falls back to GPT-2,
+  so Llama prompts tokenize differently from llama.cpp (§5b).
+- **#1488** (new, after D1, P2-medium): Llama-3.2-1B's GPU program slows down sharply with
+  context (§5b).
 - **#1442** (new, P3-low): `bench eviction` xgboost 214 vs 108 faults across boots of the same
   image.
 - **#1425** (filed earlier in D1, P2-medium): Pi 5 eth0 bulk RX collapses (iperf3 about 0
@@ -592,6 +664,20 @@ boots SD Linux (BootCurrent 0001), as before D1, and BootOrder was not changed.
     1.23.2, and the llama.cpp 1579b025 build;
   - Ollama 0.40.21, installed as a service, with the `qwen-d1` model created from the GGUF;
   - the apt package `python3-venv`.
+
+**After D1, the §5b Llama run (2026-12-08):**
+
+- jetson-nano-1 started on, in SD Linux, and ends on, in SD Linux; a plain power cycle still
+  boots SD Linux, and BootOrder was not changed. Its ESP's `SLMOS.efi` was replaced by the
+  05ea3791 image (backup kept), booted three times with BootNext, and restored (sha256
+  `2344cca7…` before and after); `llama-3.2-1b…gguf` was put on the ESP and removed. The
+  ESP passed fsck before and after each write. nvpmodel was set to MAXN_SUPER by the Linux
+  run and back to 25W; `jetson_clocks` was cleared by a reboot.
+- Left on its SD Linux root filesystem: the Ollama model `llama32-1b-d1` and
+  `/root/d1/Modelfile.llama32`; the updated harness in `/root/d1/bench/` (original kept as
+  `jetson-linux-llm.sh.d1`) with the new prompt files; the results in
+  `/root/d1/results/llama32-1468-maxn-jc/` and `/root/d1/results-llama32-1468.log`; and the
+  helper files `mkprompts-1468.sh`, `ntok-1468.py` and `llama-tok-1468.log` in `/root/d1/`.
 
 **pi-5-2** started off, with SLM-OS as the card's default, and ends off, with SLM-OS as the
 card's default.

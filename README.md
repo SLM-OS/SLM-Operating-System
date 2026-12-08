@@ -26,8 +26,8 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
 ## What is notable
 
 1. **Its own GPU and inference stack, no Linux.** SLM-OS powers the Jetson's
-   GPU up from cold and runs Qwen2.5-1.5B's whole forward pass as one GPU
-   program: a single command stream of tensor-core GPU kernels, submitted once
+   GPU up from cold and runs a language model's whole forward pass
+   (Qwen2.5-1.5B or Llama-3.2-1B) as one GPU program: a single command stream of tensor-core GPU kernels, submitted once
    per token. It loads NVIDIA's signed GPU firmware and uses no NVIDIA driver or
    CUDA runtime. The OS kernel, SMP scheduler, drivers and GGUF and ONNX
    runtimes are its own too: about 285,000 lines written for the project, tests
@@ -46,6 +46,8 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
    about two thirds of llama.cpp's speed on a 64-token prompt and about half on
    a 2048-token one, so with a 2048-token prompt llama.cpp finishes a 256-token
    reply first. [Source](docs/results.md#language-model-inference-against-linux-jetson)
+   This holds for Qwen2.5-1.5B only: Llama-3.2-1B, the second model on the
+   GPU, is slower than llama.cpp ([Limits](#limits)).
 3. **Boots to a shell faster than the vendor Linux.** Jetson: **39.1 s** from
    power-on to the shell prompt, against 52.6 s to JetPack's login prompt
    (SLM-OS boots from NVMe, JetPack from an SD card). Raspberry Pi 5: **16.4 s**
@@ -62,10 +64,20 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
 
 ## Limits
 
-- **One model on the GPU.** Only Qwen2.5-1.5B has a working GPU program.
-  Llama-3.2-1B runs on the GPU but its output is wrong
-  ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)), so it
-  is supported on the CPU path only. SmolLM2-135M has no GPU program.
+- **Two models on the GPU, and only one is faster than llama.cpp.**
+  Qwen2.5-1.5B and Llama-3.2-1B have working GPU programs; SmolLM2-135M has
+  none. On the Jetson, Llama-3.2-1B decodes at 57.1 tok/s, 15 % slower than
+  llama.cpp (67.5 tok/s through its server) and 16 % slower than Ollama
+  (67.8). Its time to first token is 96 ms, against 41.2 ms for llama.cpp, at a
+  short prompt, and 8.2 s against 0.81 s at a 2048-token prompt: its prefill
+  and its decode slow down sharply as the context grows
+  ([#1488](https://github.com/SLM-OS/SLM-Operating-System/issues/1488)).
+  SLM-OS's tokenizer splits Llama 3 prompts differently from llama.cpp, so the
+  model sees slightly different input
+  ([#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)); its
+  greedy output keeps llama.cpp's tokens for the first 249, 65 and 26 tokens
+  of three prompts, diverging at low-margin steps.
+  [Source](docs/results.md#llama-32-1b-against-linux-jetson)
 - **The CPU path is slow.** Single-thread decode is 12 times slower than
   llama.cpp's on the Jetson; SLM-OS's CPU forward pass is single-threaded
   ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
@@ -92,6 +104,9 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
 | Qwen2.5-1.5B decode, 64-token prompt (Jetson) | **53.92 tok/s** | llama.cpp 45.26; Ollama 45.59 | [inference](docs/results.md#language-model-inference-against-linux-jetson) |
 | Time to first token, 64 / 2048-token prompt (Jetson) | 76 ms / 2314 ms | **llama.cpp 52.4 ms / 1100 ms** | [inference](docs/results.md#language-model-inference-against-linux-jetson) |
 | Greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 19, 49 and 82 tokens of three prompts, then diverges at low-margin steps; on one prompt earlier than llama.cpp's own CPU build | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
+| Llama-3.2-1B decode, short prompt (Jetson) | 57.12 tok/s | **llama.cpp 67.52; Ollama 67.81** | [Llama](docs/results.md#llama-32-1b-against-linux-jetson) |
+| Llama-3.2-1B time to first token, short / 512 / 2048-token prompt (Jetson) | 96 ms / 832 ms / 8174 ms | **llama.cpp 41.2 ms / 200.7 ms / 813.2 ms** | [Llama](docs/results.md#llama-32-1b-against-linux-jetson) |
+| Llama-3.2-1B greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 249, 65 and 26 tokens of three prompts, then diverges at low-margin steps (0.010-0.049); prompts tokenized differently (#1486) | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
 | Power-on to shell prompt (Jetson) | **39.1 s** (NVMe) | JetPack `login:` 52.6 s (SD card) | [boot](docs/results.md#boot-time) |
 | TCP over the same USB Ethernet adapter, to / from board (Jetson) | 338.9 / 326.5 Mbit/s | **355.4 / 346.6 Mbit/s** | [network](docs/results.md#network) |
 | Learned page eviction, 8 synthetic traces | fewer faults than the best of LRU, LFU and ARC on 7 of 8 (on one by only 1-3 points), but a trivial policy matches the MLP on 6 of 8 | — | [policies](docs/results.md#learned-kernel-policies) |
@@ -145,7 +160,7 @@ takes 30 µs per decision on the Jetson.
 | Networking (telnet, optional SSH) | ✅ | 🟡 bulk traffic fails (#1425) | ✅ USB Ethernet and RJ45 | 🟡 QEMU only |
 | Persistent file storage | ❌ | ✅ SD card | ❌ | ❌ |
 | Language models on the CPU | ✅ small models | 🟡 small models only | ✅ | 🟡 |
-| Language models on the GPU | — | — | ✅ Qwen2.5-1.5B | ❌ blocked (#185) |
+| Language models on the GPU | — | — | ✅ Qwen2.5-1.5B, Llama-3.2-1B | ❌ blocked (#185) |
 | Camera (IMX219) | — | — | ✅ | — |
 | Learned policies (framework) | build option | ✅ default | ✅ default | build option |
 
@@ -173,8 +188,8 @@ The kernel is C; the inference and policy runtime is `no_std` Rust linked into
 the same image, and models run as kernel tasks. User-mode (EL0) programs exist
 for loaded ELF binaries, but the kernel is not yet separated from them (#29).
 On the Jetson, SLM-OS boots straight from the UEFI firmware (no Linux or
-bootloader in between), powers the GPU up from cold, and submits the Qwen
-forward pass as one GPU command stream.
+bootloader in between), powers the GPU up from cold, and submits the
+language model's forward pass as one GPU command stream.
 Details: [`docs/architecture.md`](docs/architecture.md); decisions:
 [`docs/adr/`](docs/adr/README.md).
 
@@ -241,9 +256,11 @@ The documentation index, by reader, is [`docs/README.md`](docs/README.md):
 
 ## Roadmap (planned, not done)
 
-- Fix Llama-3.2-1B on the GPU
-  ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)) and
-  speed up prompt processing
+- Llama 3's pre-tokenizer
+  ([#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)) and
+  Llama-3.2-1B's speed at long contexts
+  ([#1488](https://github.com/SLM-OS/SLM-Operating-System/issues/1488)); speed up
+  prompt processing
   ([#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166)).
 - Multi-threaded CPU forward pass
   ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).

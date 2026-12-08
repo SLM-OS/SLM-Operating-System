@@ -181,6 +181,11 @@ small margin means a near-tie. Manifests as in the inference table.
 | SLM-OS GPU vs llama.cpp CUDA | 49 (margin 0.161) | 82 (0.006) | 19 (0.035) |
 | llama.cpp CPU on the Pi 5 vs llama.cpp CUDA | 55 (0.032) | 111 (0.012) | 19 (0.035) |
 
+| Llama-3.2-1B pair (after #1468) | p1 | p2 | p3 |
+|---|---|---|---|
+| Ollama vs llama.cpp CUDA | 256/256 | 256/256 | 256/256 |
+| SLM-OS GPU vs llama.cpp CUDA | 249 (margin 0.049) | 65 (0.023) | 26 (0.010) |
+
 | SmolLM2-135M pair | p1 |
 |---|---|
 | SLM-OS CPU (Jetson and Pi 5) vs llama.cpp CUDA | 13 (0.162) |
@@ -193,16 +198,77 @@ small margin means a near-tie. Manifests as in the inference table.
   CPU-to-CUDA distance. This is ordinary numerical difference (SLM-OS keeps
   activations in FP16, [ADR 0004](adr/0004-fp16-activations.md)), not a defect
   shown by this test, but "matches llama.cpp" would be too strong.
+- **Llama-3.2-1B** ([SLM-OS boots 1][m-jsl1], [2][m-jsl2], [3][m-jsl3],
+  [Linux][m-jl32b]): the same counts on all 3 SLM-OS boots, and every
+  divergence is at a low margin (0.010 to 0.049). The inputs are not identical:
+  SLM-OS's tokenizer splits Llama 3 prompts differently from llama.cpp (68
+  tokens for p1 against llama.cpp's 66;
+  [#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)), so this
+  compares outputs for slightly different token sequences. No llama.cpp CPU
+  run was made for Llama, so there is no CPU-to-CUDA baseline for these
+  margins.
 - On the board, `slm outcheck 0` (the GPU program against SLM-OS's own CPU path,
   16 steps) passed on all 3 boots, and `slm gpu opcheck 0` (each GPU op against
   its CPU reference), run on boots 2 and 3 only, reported 0 failures on both. `slm gpu golden`
   printed zero attempts in this campaign and gives no result.
 
+## Llama-3.2-1B against Linux (Jetson)
+
+Measured on 2026-12-08 on jetson-nano-1, after #1468 (SLM-OS 05ea3791), with
+D1's method: the same harness, the Llama 3 prompt files in
+`scripts/bench/prompts/llama32/` (p1 and the 512- and 2048-token prompts),
+greedy decoding, 256 tokens, context 4096, the clocks matched as for Qwen (GPU
+1020 MHz, EMC 3199 MHz, CPU 1728 MHz; Linux in MAXN_SUPER with
+`jetson_clocks`), the first run of each series dropped, and SLM-OS over 3
+boots. Every side ran the same GGUF (`llama-3.2-1b-instruct-q4_k_m.gguf`,
+sha256 `6f85a640…`). Manifests: SLM-OS boots [1][m-jsl1], [2][m-jsl2],
+[3][m-jsl3]; [Linux][m-jl32b]. The medians are printed by
+`scripts/bench/summarize-llama-1468.sh`
+([output](evidence/bench-2026-12/jetson-slmos-llama/summary-llama-1468.txt)).
+
+| | SLM-OS GPU program | llama.cpp CUDA (llama-server) | Ollama 0.40.21 |
+|---|---|---|---|
+| Decode, tok/s, short prompt (p1) | 57.12 [55.40-57.49] (n=18, 3 boots) | 67.52 [67.51-67.53] (n=5) | **67.81** [67.71-67.96] (n=5) |
+| TTFT, short prompt | 96 ms [96-96] (68 tokens) | **41.2 ms** [41.2-45.5] (66 tokens) | 47.0 ms [46.9-47.2] |
+| TTFT, 512-token prompt | 832 ms [831-832] (n=15; 540 tokens) | **200.7 ms** [200.7-201.2] | 207.9 ms [207.1-238.0] |
+| TTFT, 2048-token prompt | 8174 ms [8164-8177] (n=15; 2280 tokens) | **813.2 ms** [812.8-813.3] | 832.8 ms [830.9-835.3] |
+| Decode after the 2048-token prompt | 32.42 [32.42-32.42] | 63.19 [63.18-63.36] | **64.79** [64.62-64.89] |
+| Board input power during decode, short prompt | not measured | 20.8 W (`tegrastats` VDD_IN) | 20.6 W |
+
+llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
+
+- **SLM-OS is slower than llama.cpp on Llama-3.2-1B**, unlike Qwen2.5-1.5B:
+  decode is 15 % below llama-server, 16 % below Ollama and 18 % below
+  llama-bench. Time to first token is 2.3 times llama.cpp's at the short
+  prompt, 4.1 times at 512 tokens and 10 times at 2048.
+- **Long contexts slow it sharply.** Prefill runs at about 280 tok/s over the
+  2280-token prompt (`slm stats`), against 2519 tok/s for llama.cpp, and
+  decode after that prompt falls to 32.4 tok/s, 43 % below its short-prompt
+  speed; llama.cpp loses 6 %. Qwen2.5-1.5B loses 5 % over the same range
+  ([#1488](https://github.com/SLM-OS/SLM-Operating-System/issues/1488)).
+- **The prompts are not token-matched.** SLM-OS uses the GPT-2 pre-tokenizer
+  for Llama 3's `llama-bpe`
+  ([#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)): p1 is
+  68 tokens on SLM-OS and 66 on llama.cpp, the 512-token prompt 540 (host
+  tokenizer) and the 2048-token prompt 2280. SLM-OS's long-prompt TTFTs
+  therefore cover 5 % and 11 % more tokens; per token, its 2048-token prefill
+  is still about 9 times slower.
+- **Stop at EOS.** On the long prompts SLM-OS and Ollama stop at the
+  end-of-turn token (SLM-OS after 147 and 159 tokens, Ollama after 191 and
+  161); llama-server runs to 256 (`ignore_eos`). Decode after a long prompt is
+  the rate over those tokens.
+- `slm outcheck 0` passed (16 of 16 identical) on all 3 boots, and every load
+  printed `rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)`.
+- **Power.** Wall power was not measured: labctl's power tools
+  ([labctl#94](https://github.com/johnjezl/Embedded-Lab-Control/issues/94)) have
+  not landed. The Linux figures are the on-board `tegrastats` reading, as in
+  the Qwen table.
+
 ## Other models, the CPU path and the Pi 5
 
 | Model or path | SLM-OS | llama.cpp on the same board | Manifest |
 |---|---|---|---|
-| Llama-3.2-1B-Instruct Q4_K_M, GPU program (Jetson) | D1: **output wrong from the first token** (`slm outcheck` FAIL at step 0, CPU top-2 margin 4.4; [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)), so its D1 speed (57.9 tok/s) supports no claim. Fixed since: outcheck PASS, decode 57.8-57.9 tok/s on jetson-nano-2 over the serial shell (3 boots, [evidence](evidence/1431/README.md)); not a D1-method figure | CUDA: tg256 69.4 tok/s, TTFT 41.1 ms | [SLM-OS][m-js1], [Linux][m-jl32] |
+| Llama-3.2-1B-Instruct Q4_K_M, GPU program (Jetson) | D1: **output wrong from the first token** (`slm outcheck` FAIL at step 0, CPU top-2 margin 4.4; [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)), so its D1 speed (57.9 tok/s) supports no claim. Fixed since (#1431, #1468): measured with D1's method in [Llama-3.2-1B against Linux](#llama-32-1b-against-linux-jetson), 57.12 tok/s decode | CUDA: tg256 69.4 tok/s, TTFT 41.1 ms (D1) | D1: [SLM-OS][m-js1], [Linux][m-jl32] |
 | Llama-3.2-1B, CPU path (Jetson) | correct output; 0.474 tok/s, TTFT 142.5 s (n=5, **[below method]**: 1 boot) | `-t 1` 5.82 tok/s; `-t 6` 29.5 tok/s | same |
 | SmolLM2-135M-Instruct Q4_K_M, GPU | **no GPU program**: hidden size 576 is not a multiple of 256, so `--gpu auto` runs the CPU path | CUDA: tg256 197.5 tok/s | [Linux][m-jlsmol] |
 | SmolLM2-135M, CPU path, one thread (Jetson) | 2.744 tok/s, TTFT 22.9 s (n=15, 3 boots) | `-t 1` 40.6 tok/s | SLM-OS: Jetson boots [1][m-js1], [2][m-js2], [3][m-js3]; [Linux][m-jlsmol] |
@@ -212,7 +278,9 @@ small margin means a near-tie. Manifests as in the inference table.
 | MNIST CNN, CPU ONNX engine (`model bench mnist 200`) | Jetson 1970 µs [1959-2004] (n=9, 3 boots); Pi 5 3537 µs (n=7, **[below method]**: 2 boots) | ONNX Runtime, same model: Jetson 158.9 µs one thread, 87.0 µs default; Pi 5 136.0 / 68.5 µs | SLM-OS: Jetson boots [1][m-js1], [2][m-js2], [3][m-js3], [Pi 5][m-ps]; ONNX Runtime: [Jetson][m-jl] (`ort-mnist.txt`), [Pi 5][m-pl] (`ort-mnist.txt`) |
 
 - **D1's GPU results cover Qwen2.5-1.5B only.** Llama-3.2-1B's GPU program was
-  wrong during D1 and was fixed afterwards (#1431); it has no D1 GPU figure.
+  wrong during D1 and was fixed afterwards (#1431, #1468); its GPU figures come
+  from the D1-method run of 2026-12-08
+  ([Llama-3.2-1B against Linux](#llama-32-1b-against-linux-jetson)).
 - **The CPU path is far slower than llama.cpp**: 12 times slower than
   llama.cpp's single-thread decode on the Jetson for Qwen, and 36 times on the
   Pi 5 for SmolLM2 (one-boot figure, [below method]). SLM-OS's CPU forward pass
@@ -487,8 +555,8 @@ board were not part of D1.
   and **Linux kernel image sizes**.
 - **Qwen2.5-1.5B on the Pi 5** (does not load) and **Pi 5 Ethernet throughput**
   (#1425).
-- **GPU figures for SmolLM2** (no GPU program) and **Llama-3.2-1B** (wrong
-  output during D1, fixed afterwards in #1431; not re-measured with the D1 method).
+- **GPU figures for SmolLM2** (no GPU program). Llama-3.2-1B's GPU figures
+  were measured after D1 (see above); its wall power was not (labctl#94).
 - **CPU prefill against llama.cpp** (llama.cpp's runs offloaded it).
 - **Cross-CPU wake latency** (#1396) and Linux counterparts for `bench irq`.
 - **Per-policy eviction latency, GPU eviction latency and XGBoost
@@ -504,6 +572,10 @@ The campaign report's section 12 gives the reason for each.
 [m-jl25]: evidence/bench-2026-12/jetson-linux/25w/manifest.json
 [m-jl32]: evidence/bench-2026-12/jetson-linux/llama32-maxn-jc/manifest.json
 [m-jlsmol]: evidence/bench-2026-12/jetson-linux/smol-maxn-jc/manifest.json
+[m-jl32b]: evidence/bench-2026-12/jetson-linux/llama32-1468-maxn-jc/manifest.json
+[m-jsl1]: evidence/bench-2026-12/jetson-slmos-llama/boot1/manifest.json
+[m-jsl2]: evidence/bench-2026-12/jetson-slmos-llama/boot2/manifest.json
+[m-jsl3]: evidence/bench-2026-12/jetson-slmos-llama/boot3/manifest.json
 [m-ps]: evidence/bench-2026-12/pi5-slmos/manifest.json
 [m-pl]: evidence/bench-2026-12/pi5-linux/manifest.json
 [m-boot]: evidence/bench-2026-12/boot/manifest.json
