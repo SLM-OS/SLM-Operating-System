@@ -1,0 +1,8 @@
+(jetson-nano-2, image B f862ed41, boot 1 (deploy reboot, BootNext); labctl serial_send "slm outcheck 1", 2026-12-08 ~09:08Z; echo line garbled by the console as usual)
+smm4owtcheck 1
+[slm] outcheck GPU program: [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU path   : [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU top-2 margins (milli): 4386 3566 3396 5364 6605 559 6035 6712 1814 3004 5420 6169 162 5996 4938 1380
+[slm] outcheck first-step logits GPU vs CPU: max|d|=0.3398 at 49301 rms(d)=0.0711 rms(cpu)=2.3441 cos=0.999545 (n=128256)
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15613 us/token
+slmos>
