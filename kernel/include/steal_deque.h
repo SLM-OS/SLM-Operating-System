@@ -37,10 +37,34 @@
 
 #include <stdint.h>
 #include "cacheline.h"
+#include "config.h"     /* MAX_TASKS */
 
 struct task; /* forward declaration */
 
-#define STEAL_DEQUE_CAPACITY 32  /* must be power of 2 and >= MAX_TASKS */
+/*
+ * Capacity (#1210, #101). Must be a power of two and >= MAX_TASKS.
+ *
+ * Why >= MAX_TASKS is the invariant the code needs: the owner never pops
+ * its own deque (pick_next_task takes the run-queue head), so entries
+ * leave only when a thief steals past them. An entry is therefore not a
+ * live task: before #1210 a CPU whose tasks were woken 32 times with no
+ * thief probing filled with entries for tasks it had already run, and
+ * every later push failed (task unstealable). steal_deque_push now keeps
+ * at most one entry per task pointer (a second push of a pointer already
+ * present refreshes that entry's generation in place) and, when the
+ * index range is full, compacts out the NULL slots that
+ * steal_deque_remove left. The live entries are then distinct struct
+ * task pointers, all slots of the static task_table[MAX_TASKS], so with
+ * capacity >= MAX_TASKS a push can never fail. The 32 that stood here
+ * before was below MAX_TASKS (64), contrary to this same comment.
+ */
+#define STEAL_DEQUE_CAPACITY 64
+
+_Static_assert((STEAL_DEQUE_CAPACITY & (STEAL_DEQUE_CAPACITY - 1)) == 0,
+               "STEAL_DEQUE_CAPACITY must be a power of two");
+_Static_assert(STEAL_DEQUE_CAPACITY >= MAX_TASKS,
+               "STEAL_DEQUE_CAPACITY must be >= MAX_TASKS (kernel/include/config.h): "
+               "with one entry per task pointer, a push then never fails (#1210)");
 
 typedef struct {
     struct task *buf[STEAL_DEQUE_CAPACITY];
@@ -71,6 +95,14 @@ void steal_deque_init(steal_deque_t *d);
 /*
  * Owner-side push (at bottom). Returns 0 on success, -1 if full.
  * Caller must hold the external steal-deque lock for this deque.
+ *
+ * At most one entry per task pointer (#1210): if `t` already has an entry,
+ * that entry's captured generation is refreshed to t->generation and no
+ * slot is added (it keeps its place; a thief takes it no later than a new
+ * entry would be taken). If the index range is full, NULL slots left by
+ * steal_deque_remove are compacted out first. -1 therefore means
+ * STEAL_DEQUE_CAPACITY distinct task pointers are queued, which cannot
+ * happen in the kernel (capacity >= MAX_TASKS, asserted above).
  */
 int steal_deque_push(steal_deque_t *d, struct task *t);
 
