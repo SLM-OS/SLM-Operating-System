@@ -14,7 +14,7 @@ that was attempted but blocked.
 | QEMU | `QEMU_VIRT` (ARM64 Cortex-A76, 4 cores, GICv2/v3, PL011 UART) |
 | Pi 5 | `RASPI5` — Raspberry Pi 5 (BCM2712, 4× Cortex-A76, PL011 via RP1 + MACB) |
 | Jetson | `JETSON_ORIN_NANO` — Orin Nano Dev Kit (Tegra234, 6× Cortex-A78AE dual-cluster) |
-| x86-64 | `X86_64` — QEMU q35 + bare-metal dev PC (i7-6700, RTX 3050) |
+| x86-64 | `X86_64` — QEMU q35 + bare-metal dev PC (i3-12100F, RTX 3050) |
 
 **Legend:**
 

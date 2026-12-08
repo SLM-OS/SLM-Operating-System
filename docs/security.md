@@ -26,7 +26,7 @@ for the lifetime of the boot:
 | Source            | Platforms                                                | Probe                              |
 |-------------------|----------------------------------------------------------|------------------------------------|
 | `RNDR` (FEAT_RNG) | Cortex-A78AE (Jetson Orin Nano)                          | `ID_AA64ISAR0_EL1[63:60]` non-zero |
-| `RDRAND`          | x86-64 (test-pc Skylake and newer)                       | `CPUID.01H:ECX` bit 30             |
+| `RDRAND`          | x86-64 (Ivy Bridge and newer; test-pc is an Alder Lake i3-12100F)                       | `CPUID.01H:ECX` bit 30             |
 | `jitter`          | Cortex-A76 (Pi 5), QEMU TCG, every fallback path         | always available                   |
 
 Cortex-A76 (Pi 5) does not implement FEAT_RNG; the jitter pool is

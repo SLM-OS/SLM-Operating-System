@@ -132,7 +132,7 @@ bulletproof under real-hardware, adversarial workloads.
   target wrapping the script, gated on the `SLMOS_LABCTL` env var
   so CI without lab access skips cleanly.
 
-**Observed on test-pc (Gigabyte H610M, i7-6700, 8 logical CPUs):**
+**Observed on test-pc (Gigabyte H610M, i3-12100F, 8 logical CPUs):**
 - `boot_test --count 10` → **10/10 PASS** (avg 18.5 s).
 - `sleep 2000` × 5 under `component run echo` → 2007, 2008, 2007,
   2008, 2007 ms (5/5 inside [2000, 2200], all within 0.4 % of
@@ -431,7 +431,7 @@ LLVM soft-float legalizer bug tracked in #72.
   Rust type through the type system, so LLVM's soft-float legalizer
   never sees a vector `return` or vector `store` that it needs to
   "split the result" of. The instructions still execute correctly
-  because the `x86_64-unknown-none` target's actual CPU (i7-6700)
+  because the `x86_64-unknown-none` target's actual CPU (i3-12100F)
   has SSE unconditionally.
 - **Enabling CR4.OSFXSR**: required by the hardware for any
   `movups`/`maxps` at CPL 0. Set in `trampoline32.S` and

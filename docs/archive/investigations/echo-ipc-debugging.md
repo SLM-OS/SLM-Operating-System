@@ -61,7 +61,7 @@ slmos> component send Third time is the charm!
 Message delivered to echo service
 ```
 
-Three consecutive messages delivered and acknowledged on i7-6700 hardware.
+Three consecutive messages delivered and acknowledged on i3-12100F hardware.
 
 ---
 

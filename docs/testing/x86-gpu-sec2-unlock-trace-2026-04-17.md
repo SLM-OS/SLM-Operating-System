@@ -1,7 +1,7 @@
 # SEC2 Unlock Mechanism on GA107 — nouveau mmiotrace + bpftrace Investigation
 
 **Date:** 2026-04-17
-**Hardware:** test-pc (Gigabyte H610M S2H V2, i7-6700, 16 GB, GA107 RTX 3050 6GB)
+**Hardware:** test-pc (Gigabyte H610M S2H V2, i3-12100F, 16 GB, GA107 RTX 3050 6GB)
 **Kernel:** Ubuntu 24.04 / 6.17.0-20-generic, `CONFIG_MMIOTRACE=y`
 **Related issue:** #185 (SEC2 priv-lock blocks GSP Booter Load on x86-64)
 **Related finding:** Jetson Orin Nano (2026-04-17) — `--no-gpu-suspend` prevents Falcon BROM from reasserting priv-lock bit 13 across power-gate

@@ -5,7 +5,7 @@ compute work (Phase E / GSP-RM bringup). Dual-use with bare-metal
 SLM-OS via labctl SD-wire — the SD card is a separate boot device, so
 flipping between Linux and SLM-OS doesn't disturb either install.
 
-**Target:** Gigabyte H610M S2H V2 + i7-6700 + NVIDIA RTX 3050 (GA107).
+**Target:** Gigabyte H610M S2H V2 + i3-12100F + NVIDIA RTX 3050 (GA107).
 VT-d must be ON in UEFI — confirmed already done.
 
 **Goal:** When this guide finishes, the RTX 3050 is bound to `vfio-pci`

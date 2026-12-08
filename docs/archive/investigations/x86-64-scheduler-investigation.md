@@ -4,7 +4,7 @@
 `task_entry_wrapper` through `task_entry_trampoline`, which clears
 `preempt_disabled[cpu]` on new-task entry. See the "Resolution" section
 at the end of this document.
-**Platform:** x86-64 (i7-6700, 8 CPUs)
+**Platform:** x86-64 (i3-12100F, 8 CPUs)
 **Dates:** April 5–6, 2026 (investigation), April 12, 2026 (fix)
 **Related commits:** `cf1a6f8` through `865f571` on `x86-64-port` branch
 

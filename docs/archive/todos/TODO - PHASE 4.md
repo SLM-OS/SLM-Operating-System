@@ -394,7 +394,7 @@ Code is structured as shared `gpu_nvidia.h`/`gpu_nvidia.c` for both Jetson (GA10
 - ✅ All subsystems verified on Jetson hardware (April 2026)
 - ✅ GPU initialized (probe), memory allocation working (nvidia_alloc/free + cache coherency)
 - ✅ Performance benchmarks documented — see `docs/performance.md`
-- ✅ At least one example component loading and running — counter service verified on i7-6700
+- ✅ At least one example component loading and running — counter service verified on i3-12100F
 - ✅ Hot-swap demonstrated — `component swap` preserves subscriptions (April 2026)
 - ✅ Message routing between components working — topic pub/sub via msg_router (April 2026)
 

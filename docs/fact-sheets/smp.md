@@ -6,8 +6,8 @@ Cross-platform symmetric-multiprocessing bring-up and runtime behavior.
 
 | Sub-capability | QEMU | Pi 5 | Jetson | x86-64 |
 |---|---|---|---|---|
-| Cores online at boot | 4/4 | 4/4 | 6/6 | up to 8/8 (i7-6700) |
-| CPU model | Cortex-A76 | Cortex-A76 | Cortex-A78AE (dual cluster) | Skylake+ x86-64 |
+| Cores online at boot | 4/4 | 4/4 | 6/6 | up to 8/8 (i3-12100F) |
+| CPU model | Cortex-A76 | Cortex-A76 | Cortex-A78AE (dual cluster) | x86-64 (test-pc: i3-12100F, Alder Lake) |
 | Boot mechanism | PSCI HVC | PSCI SMC | PSCI SMC (NS EL2) | INIT-SIPI-SIPI + ACPI MADT |
 | MPIDR encoding | linear | linear | dual-cluster Aff2.Aff1 (0x000,0x100,0x200,0x300,0x10200,0x10300) | APIC IDs |
 | Per-CPU run queues | BSS | BSS | BSS | BSS |
