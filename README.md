@@ -50,17 +50,18 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
    reply first. [Source](docs/results.md#language-model-inference-against-linux-jetson)
 3. **Boots to a shell faster than the vendor Linux.** Jetson: power-on to shell
    prompt in **39.1 s**, against 52.6 s to JetPack's login prompt. Roughly 30 s
-   of each is the same board firmware, so after the firmware hands over SLM-OS
-   takes roughly 9 s, including reading the 1 GB model, and JetPack roughly
-   22 s. SLM-OS boots from NVMe and JetPack from the SD card,
+   of each is board firmware (an estimate from JetPack's own `systemd-analyze`,
+   20.3 s over 4 boots; the UEFI stage may differ between the NVMe and SD-card
+   paths), so after it SLM-OS takes roughly 7-9 s, including reading the 1 GB
+   model, and JetPack roughly 20-23 s. SLM-OS boots from NVMe and JetPack from the SD card,
    so storage differs. Raspberry Pi 5: power-on to a network shell in
    **16.4 s** (SLM-OS's telnet server), against 24.4 s to Raspberry Pi OS's
    sshd, which does more work at start-up. [Source](docs/results.md#boot-time)
 4. **Four platforms from one tree.** QEMU ARM64, Raspberry Pi 5, Jetson Orin
    Nano, and x86-64 (QEMU and a bare-metal PC), with gaps listed in
    [What runs where](#what-runs-where). In the recorded run of the QEMU suite,
-   2,846 of 2,870 ARM64 tests passed (1 known flaky test, since fixed in its
-   test; 23 ignored)
+   2,846 of 2,870 ARM64 tests passed (1 known flaky test, which has since been
+   fixed; 23 ignored)
    and 1,756 of 1,771 x86-64 tests (15 ignored).
    [Source](docs/results.md#code-size-and-test-suite)
 
@@ -270,12 +271,12 @@ The documentation index, by reader, is [`docs/README.md`](docs/README.md):
 
 SLM-OS is MIT-licensed ([`LICENSE`](LICENSE)). Third-party code is only
 partly listed in [`LICENSES.md`](LICENSES.md) so far; the vendored libraries
-are under `kernel/lib/`, most with their upstream licence files. **One exception to MIT:** the SSH
+are under `kernel/lib/`, most with their upstream licence files. **Exceptions to MIT.** The SSH
 daemon, built only with `NET_SSHD=ON` (off by default), links wolfSSH
 (GPL-3.0+) and wolfCrypt (GPL-2.0+), so a binary built with it is covered by
-the GPL. Default builds include neither. A Jetson image also embeds NVIDIA's
-GPU firmware, which is under NVIDIA's terms, not MIT. Replacing them, and completing
-`LICENSES.md`, is
-[#1258](https://github.com/SLM-OS/SLM-Operating-System/issues/1258).
+the GPL. Default builds include neither. Replacing wolfSSH and wolfCrypt, and
+completing `LICENSES.md`, is
+[#1258](https://github.com/SLM-OS/SLM-Operating-System/issues/1258). A Jetson
+image also embeds NVIDIA's GPU firmware, which is under NVIDIA's terms, not MIT.
 
 *Last updated: 7 December 2026*

@@ -397,8 +397,11 @@ resolution. The same method is used for both OSes on a board
   and accepts a network connection 8 s before JetPack's sshd. **The Jetson
   comparison is not storage-matched**: SLM-OS loads from NVMe, JetPack from the
   SD card. About 30 s of NVIDIA boot firmware (the MB1 and MB2 stages, then UEFI) is
-  common to both, so after the firmware hands over SLM-OS takes roughly 9 s,
-  including reading the 1 GB model, and JetPack roughly 22 s.
+  common to both: an estimate from JetPack's `systemd-analyze` (20.3 s
+  [20.0-21.1], n=4, **[below method]**), and the UEFI stage may differ between
+  the NVMe and SD-card paths. After the firmware hands over, SLM-OS takes
+  roughly 7-9 s, including reading the 1 GB model, and JetPack roughly
+  20-23 s.
 - On the Pi 5 SLM-OS accepts a network connection 8 s before Pi OS. SLM-OS's
   figure is its telnet server and Pi OS's is sshd, which does more work at
   start-up.
