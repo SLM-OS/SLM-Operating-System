@@ -72,12 +72,12 @@ A component's state is one of `COMPONENT_LOADED`, `_INITIALIZING`,
 
 `component run <name>` (or `component_run()`):
 
-1. refuses a component that is running, or whose earlier task is still alive
+1. if the table entry sets `.run`, calls that instead and stops here (a
+   component that serializes its own starts and stops, such as `slm-runner`,
+   spawns itself with `component_spawn()`, which runs steps 2 to 5);
+2. refuses a component that is running, or whose earlier task is still alive
    in any other state (starting or stopping); a stale entry whose task is gone
    is replaced;
-2. if the table entry sets `.run`, calls that instead and stops here (a
-   component that serializes its own starts and stops, such as `slm-runner`,
-   spawns itself with `component_spawn()`);
 3. registers the component and sets it to `INITIALIZING`;
 4. if the entry sets `.model_name`, makes sure that model is loaded first:
    it waits up to 2 s for an in-flight `model preload`, otherwise loads it

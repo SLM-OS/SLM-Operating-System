@@ -48,6 +48,19 @@ Versions the build used (run B, `setup.md` step 6):
 included: 14 min 22 s** (clone started 09:54:12Z, `PASSED` at 10:08:34Z).
 The `make test` step alone took 6 min 57 s with no Rust crates downloaded yet.
 
+Disk use at the end of run B (`du -sh`, after one build of each platform):
+system packages under `/usr` 2.7 GB, `~/.rustup` 1.3 GB, `~/.cargo` 24 MB,
+`/opt/arm-gnu-toolchain` 478 MB, the repository with its build directories
+788 MB. The QEMU ARM64 `make kernel` from a clean build directory, rerun there
+with the crates downloaded: 85 s.
+
+`make debug` with `gdb-multiarch` (run in the same container after the critic
+review): `aarch64-none-elf-gdb --version` fails with
+`error while loading shared libraries: libncursesw.so.5`;
+`make gdb GDB=gdb-multiarch` attaches, and a batch `gdb-multiarch` session
+stopped at `real_start` (0x40010000), then at `kernel_main` after `b kernel_main`
+and `c`.
+
 The x86-64 kernel built on the first try because step 2 now installs the GSP
 firmware. The scripted `make run` step typed its commands before the shell was
 up (the kernel was still building), so its first character was lost and

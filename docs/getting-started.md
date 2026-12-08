@@ -94,7 +94,8 @@ a known defect: `[msg] publish: topic name too long (max 15 bytes)`, and the
 summary's `Alerts seen: 0`. The component's alert topic,
 `/alerts/threshold`, is longer than the router's 15-byte topic limit, so the
 alerts are refused (#1397). The other embedded scripts are listed in
-[`lua.md`](lua.md) and [`demo.md`](demo.md).
+[`lua.md`](lua.md) and [`demo.md`](demo.md) (which still says `lua` for this
+script, #1483).
 
 ---
 
@@ -132,13 +133,16 @@ make debug
 starts QEMU paused with a GDB server on port 1234. In a second terminal:
 
 ```bash
-make gdb
+make gdb GDB=gdb-multiarch
 ```
 
-attaches `aarch64-none-elf-gdb` with the kernel's symbols
-(`build/kernel/slmos.elf`). `b kernel_main` then `c` stops at the C entry
-point; `b _start` stops at the first instruction. A crash address from a
-fault dump maps to a source line with
+attaches GDB with the kernel's symbols (`build/kernel/slmos.elf`). QEMU stops
+before the first instruction, at `real_start`; `b kernel_main` then `c` stops
+at the C entry point. `make gdb` alone runs the ARM toolchain's
+`aarch64-none-elf-gdb`, which does not start on Ubuntu 24.04 (it needs
+`libncursesw.so.5`), hence `GDB=gdb-multiarch` (checked in the reference
+container: attach, breakpoint on `kernel_main`, continue). A crash address from
+a fault dump maps to a source line with
 `aarch64-none-elf-addr2line -e build/kernel/slmos.elf <address>`. For x86-64,
 `make debug PLATFORM=X86_64` and
 `gdb-multiarch build/kernel/slmos.elf -ex 'target remote :1234'`.

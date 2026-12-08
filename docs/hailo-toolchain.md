@@ -215,6 +215,22 @@ make kernel PLATFORM=RASPI5 \
 
 ## Troubleshooting
 
+### `pip install` fails with `Python.h: No such file or directory`
+
+The `pygraphviz` C extension needs Python headers: install `python3.10-dev`
+(system packages above). `libgraphviz-dev` is needed for the graphviz wrapper
+itself.
+
+### `pip install` fails on Python 3.12
+
+DFC 3.33.1 is pinned to Python 3.10. Recreate the venv with
+`python3.10 -m venv venv`.
+
+### `hailo` CLI errors out with `unrecognized arguments`
+
+DFC 5.x uses different CLI flags than 3.x. `hailo --version` should report
+3.33.1; 5.x is the Hailo-10H wheel track, not Hailo-8/8L.
+
 ### `hailo parser onnx` fails with "unsupported op"
 
 DFC supports a subset of ONNX ops. Common unsupported ops:

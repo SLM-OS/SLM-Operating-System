@@ -67,7 +67,7 @@ which still lists several items that have shipped since, is archived at
 
 - ⏸️🎫 Power management: DVFS, core gating, thermal policy — #39
 - ⏸️🎫 Selectable Jetson power mode after a UEFI-direct boot — #1316
-- ☐🎫 Power telemetry from the Jetson INA3221 and the Pi 5 PMIC — #1465
+- ☐🎫 Power telemetry from the Jetson INA3221 and the Pi 5 PMIC — #1465 (no milestone yet)
 - ☐🎫 xHCI interrupt-driven completions — #1337
 - ⏸️🎫 USB networking beyond the current one-tier CDC-ECM path — #384, #387
 

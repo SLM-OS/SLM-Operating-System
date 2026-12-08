@@ -6,8 +6,8 @@ these steps were checked on: every step below was run as written in a clean
 `ubuntu:24.04` container on 2026-12-08, with the transcript in
 [`evidence/dev-setup-2026-12/`](evidence/dev-setup-2026-12/README.md). Other
 Linux distributions have the same tools under other package names. Windows and
-macOS hosts are not supported (the `make test` memory guard uses
-`systemd-run`, and the x86-64 image tools are Linux packages).
+macOS hosts are neither checked nor documented (the `make test` memory guard
+uses `systemd-run`, and the x86-64 image tools are Linux packages).
 
 Next steps after this page: [`building.md`](building.md) (build targets and
 options) and [`getting-started.md`](getting-started.md) (running and
@@ -19,7 +19,7 @@ debugging in QEMU).
 
 | Tool | Version the build uses | Where it comes from |
 |---|---|---|
-| ARM GNU Toolchain, `aarch64-none-elf-*` (GCC, binutils, GDB) | **13.3.rel1** (GCC 13.3.1), the release CI pins (`ARM_TOOLCHAIN_VERSION` in `.github/workflows/build-matrix.yml`) | Arm's download site, unpacked to `/opt/arm-gnu-toolchain` (step 3) |
+| ARM GNU Toolchain, `aarch64-none-elf-*` (GCC, binutils) | **13.3.rel1** (GCC 13.3.1), the release CI pins (`ARM_TOOLCHAIN_VERSION` in `.github/workflows/build-matrix.yml`) | Arm's download site, unpacked to `/opt/arm-gnu-toolchain` (step 3) |
 | Rust | **1.94.1**, with the `aarch64-unknown-none` and `x86_64-unknown-none` targets | `rust-toolchain.toml` pins it; `rustup` installs it on first use (step 4) |
 | Host GCC (also the x86-64 kernel compiler) | Ubuntu 24.04's GCC 13.3 | `build-essential` (step 2) |
 | CMake | 3.20 or newer (`CMakeLists.txt`); Ubuntu 24.04 ships 3.28.3 | apt (step 2) |
@@ -74,7 +74,7 @@ sudo apt install -y \
 | `build-essential`, `cmake`, `ninja-build` | Host build tools. The host `gcc` is also the x86-64 kernel compiler (freestanding, `cmake/toolchain-x86_64-none-elf.cmake`), so x86-64 needs no cross-compiler. |
 | `python3` | The host checks `make test` runs and several build scripts. |
 | `clang-tidy` | `make check-braces` (the brace rule, [`code-review-standards.md`](code-review-standards.md)). |
-| `gdb-multiarch` | Debugging x86-64 kernels; ARM64 kernels use `aarch64-none-elf-gdb` from the ARM toolchain. |
+| `gdb-multiarch` | The debugger for both architectures. The ARM toolchain's own `aarch64-none-elf-gdb` does not start on Ubuntu 24.04: it needs `libncursesw.so.5`, which 24.04 no longer packages. |
 | `qemu-system-arm`, `qemu-system-x86` | `qemu-system-aarch64` (the default target) and `qemu-system-x86_64`. |
 | `grub-pc-bin`, `grub-common`, `xorriso` | `grub-mkrescue`: the x86-64 boot and test ISOs. |
 | `mtools`, `gdisk` | The UEFI disk image for bare-metal x86-64 (`make x86-disk`). |
@@ -172,7 +172,10 @@ Checking required tools...
   [OK] aarch64-none-elf-gdb
 ```
 
-Any `[MISSING]` line needs fixing first. The target exits 0 even when a tool
+Any `[MISSING]` line needs fixing first, except `aarch64-none-elf-gdb`, which
+is optional (debugging uses `gdb-multiarch`, step 2). `[OK]` only means the
+file is on PATH: on Ubuntu 24.04 `aarch64-none-elf-gdb` is found but fails to
+start for want of `libncursesw.so.5`. The target exits 0 even when a tool
 is missing (#1484), so read its output rather than its exit status. It checks the
 ARM64 tools only; `make check-tools PLATFORM=X86_64` checks
 `qemu-system-x86_64` instead of `qemu-system-aarch64`.
@@ -246,6 +249,13 @@ local reference tree outside the repository. It is not needed to build; see
 The Pi 5 Hailo NPU path is frozen (ADR 0017): it still builds, but is not
 developed further. Its compiler setup (Hailo Dataflow Compiler 3.33.1 on
 Python 3.10) is in [`hailo-toolchain.md`](hailo-toolchain.md).
+
+### Jetson models and `/mnt/files`
+
+Language models reach a Jetson through UEFI at boot, from the NVMe ESP
+([`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#models-on-disk));
+the writable layout under `/mnt/files` is the contract in
+[`contracts/device-file-contract.md`](contracts/device-file-contract.md).
 
 ### Lab hardware
 

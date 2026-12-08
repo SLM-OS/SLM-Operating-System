@@ -48,9 +48,12 @@ on the CPU. A GPU image needs CUDA 12.0 and the GA10B firmware
 `make oplib-shaders` stops with exit code 3 (the kernels are pinned to 12.0,
 ADR 0004); `ALLOW_CUDA_MISMATCH=1` overrides it.
 
-### `-Wpedantic` warnings from `kernel/lib/lua/` and `lua_slm.c`
+### Warnings from `kernel/lib/lua/` and `lua_slm.c`
 
-Expected on every build: the vendored Lua builds without `-Werror`. A warning
+Expected on every build: the `lua` library target (vendored Lua plus
+`lua_slm.c` and `lua_shell.c`) builds with `-Wno-error`; it prints
+`-Wpedantic` warnings from the vendored `ljumptab.h` and `-Wcomment`
+warnings from `lua_slm.c`. A warning
 anywhere else stops the build (`-Werror`).
 
 ### Two builds interfere, or the runtime was built with the wrong features
@@ -65,6 +68,16 @@ A QEMU or GDB process still holds the file. Find it with
 `pgrep -a qemu-system`, stop it (`kill -TERM <pid>`), then
 `make kernel-clean` and rebuild. The Makefile's `check-build-dir` step catches
 most cases by itself.
+
+### `aarch64-none-elf-gdb: error while loading shared libraries: libncursesw.so.5`
+
+The ARM toolchain's GDB is linked against ncurses 5, which Ubuntu 24.04 no
+longer packages. Use `gdb-multiarch` (setup step 2): `make gdb GDB=gdb-multiarch`.
+
+### `grub-mkrescue: error: ... /usr/lib/grub/i386-pc ... not found`
+
+`grub-pc-bin` is missing. The x86-64 ISO uses a BIOS-compatible GRUB stage, so
+it is needed on 64-bit hosts too (setup step 2).
 
 ### Rust: `toolchain '1.94.1' is not installed`, or the targets are missing
 
@@ -116,9 +129,9 @@ the host's resolver ([`testing.md`](testing.md), "Network Requirement").
 
 ### The kernel hangs with no output
 
-Boot it under the debugger: `make debug` in one terminal, `make gdb` in
-another, then `b _start` (first instruction) or `b kernel_main`, and `c`;
-`si` steps one instruction. If `kernel_main` is never reached, the fault is in
+Boot it under the debugger: `make debug` in one terminal,
+`make gdb GDB=gdb-multiarch` in another (QEMU waits at the first instruction,
+`real_start`), then `b kernel_main` and `c`; `si` steps one instruction. If `kernel_main` is never reached, the fault is in
 `kernel/arch/arm64/boot.S`.
 
 ### Exception at address 0x0

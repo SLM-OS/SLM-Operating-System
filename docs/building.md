@@ -30,24 +30,27 @@ machine from `PLATFORM`.
 The kernel's C code is C23 with GNU extensions off, `-Wall -Wextra
 -Wpedantic -Werror`, freestanding (`-ffreestanding -nostdlib`); ARM64 kernel
 code adds `-mgeneral-regs-only` (no FP/SIMD registers outside the code that
-saves them). The vendored Lua library is the exception: it builds as `gnu11`
-with `-Wno-error` and prints `-Wpedantic` warnings on every build, which are
-expected. Release
+saves them). The `lua` library target is the exception: the vendored Lua
+sources and SLM-OS's Lua bindings (`lua_slm.c`, `lua_shell.c`) build as
+`gnu11` with `-Wno-error`, and every build prints a few warnings from it
+(`-Wpedantic` from the vendored `ljumptab.h`, `-Wcomment` from `lua_slm.c`),
+which are expected. Release
 builds use `-O2 -DNDEBUG`, Debug builds `-g -O0 -DDEBUG`
 (`CMakeLists.txt`).
 
 ### Build times
 
-Measured in the reference container (6 CPUs, 2026-12-08; see
+Measured in the reference container (6 CPUs, ARM toolchain 13.3.rel1,
+2026-12-08; see
 [`evidence/dev-setup-2026-12/`](evidence/dev-setup-2026-12/README.md)), from a
 clean build directory with the Rust crates already downloaded:
 
 | Command | Time |
 |---|---|
-| `make kernel` (QEMU ARM64) | 98 s |
-| `make kernel PLATFORM=RASPI5` | 88 s |
-| `make kernel PLATFORM=JETSON_ORIN_NANO` | 103 s |
-| `make kernel PLATFORM=X86_64` | 56 s |
+| `make kernel` (QEMU ARM64) | 85 s |
+| `make kernel PLATFORM=RASPI5` | 91 s |
+| `make kernel PLATFORM=JETSON_ORIN_NANO` | 90 s |
+| `make kernel PLATFORM=X86_64` | 51 s |
 | `make test` (QEMU ARM64), from `git clone` to `PASSED` | 428 s (7 min 8 s) |
 
 CMake builds serially unless told otherwise; `CMAKE_BUILD_PARALLEL_LEVEL`
@@ -84,7 +87,7 @@ CMAKE_BUILD_PARALLEL_LEVEL=$(nproc) make kernel
 | `make run` (or `make shell`, the same) | Build, then boot the kernel in QEMU to the `slmos>` shell; Ctrl-A then X quits |
 | `make run PLATFORM=X86_64` | The same on QEMU `q35`, from a GRUB ISO |
 | `make debug` | QEMU paused, with a GDB server on port 1234 |
-| `make gdb` | `aarch64-none-elf-gdb` attached to port 1234 (ARM64 only; for x86-64 use `gdb-multiarch build/kernel/slmos.elf -ex 'target remote :1234'`) |
+| `make gdb GDB=gdb-multiarch` | GDB attached to port 1234 with the kernel's symbols. Plain `make gdb` runs `aarch64-none-elf-gdb`, which does not start on Ubuntu 24.04 (missing `libncursesw.so.5`). For x86-64: `gdb-multiarch build/kernel/slmos.elf -ex 'target remote :1234'` |
 
 `make run` gives QEMU a user-mode network and forwards host port 2323 to the
 guest's telnet port, so after `net init` and `telnetd start` at the console,
@@ -194,8 +197,9 @@ and `make test-jetson-uefi-layout`, which needs a Jetson build, is another.
 ## Build options
 
 Options are Make variables (`make kernel AI_SCHED=ON`); the Makefile turns
-each into a CMake option. Only those below have Make variables. Any other
-CMake option is passed with
+each into a CMake option. The table lists the main ones; a few debug and Hailo
+trace switches also have Make variables (the `Makefile` header lists them all).
+Any other CMake option is passed with
 `EXTRA_KERNEL_CMAKE_ARGS="-DOPTION=VALUE"`, for example
 `make kernel EXTRA_KERNEL_CMAKE_ARGS="-DNET_TELNETD_AUTOSTART=OFF"`.
 
@@ -312,8 +316,9 @@ these steps.
 One GitHub Actions workflow, `.github/workflows/build-matrix.yml`, runs on
 every pull request to `main`, nightly at 11:17 UTC, and on demand
 (`workflow_dispatch`); a newer run for the same pull request cancels the older
-one. Every job runs on `ubuntu-24.04` with the ARM toolchain 13.3.rel1 and the
-Rust version from `rust-toolchain.toml`, downloaded once and cached. It has
+one. Every job runs on `ubuntu-24.04`; the build and `qemu-test` jobs use the
+ARM toolchain 13.3.rel1 and the Rust version from `rust-toolchain.toml`,
+downloaded once and cached. It has
 three kinds of job:
 
 | Job | What it does | Gates? |
@@ -334,7 +339,7 @@ CELL_MAKE_ARGS="SETWAY_INVAL=OFF" bash scripts/ci/build_cell.sh
 
 CI does not run the x86-64 QEMU suite, any hardware, `make check-braces`
 (only the brace checker's own tests), or the host targets #1470 still lists. The fuller local sweep (all targets, both
-QEMU suites) is the `/ci` skill (`.claude/skills/ci/`). Hardware stays out of
+QEMU suites) is the `/ci` command (`.claude/commands/ci.md`). Hardware stays out of
 CI because the lab's boards and its labctl server are shared and serialize
 calls; hardware verification is done in lab sessions (the hardware test farm of #46 was closed without being built).
 
