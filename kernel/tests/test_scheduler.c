@@ -117,6 +117,9 @@ static void nop_entry(void *arg)
 #define RI_S6_S5_ISOLATION        713u
 #define RI_S6_HEUR_DISTRIBUTE     714u
 #define RI_S6_AI_MLP_SWITCH       715u
+#define RI_S6_DEADLINE_BOOST      716u   /* round 2b: never-run reclaims */
+#define RI_S6_QUEUE_BENCH         717u
+#define RI_S6_THRESHOLDS          718u
 
 #if defined(CONFIG_RACE_INJECT)
 #define TEST_RACE_WINDOW_US 20000u
@@ -882,27 +885,35 @@ static void test_distant_deadline_no_boost(void)
     struct task *t = task_create_with_priority("dist_dl", nop_entry, NULL, TASK_PRIORITY_LOW);
     TEST_ASSERT_NOT_NULL(t);
 
-    /* Set deadline AFTER task creation to minimize elapsed time */
-    uint64_t now = slm_get_time_ns();
-    uint64_t deadline = now + (200 * 1000000ULL); /* 200ms */
-    task_set_deadline(t, deadline);
+    /* #1233 class: the task is queued unpinned on CPU 0, so with only the
+     * caller's IRQs masked another CPU could steal it. A thief that has
+     * taken it off CPU 0's queue but not yet queued it on its own is in no
+     * queue, so scheduler_remove_task() misses it and the reclaim below
+     * destroys a task the thief then queues (#1495). Seen on benchmark code
+     * as the panic "pick_next_task: stale TERMINATED/DESTROYED task at
+     * queue head (CPU 2, task='5ms_dl', state=3)" in 1 WORK_STEALING=ON
+     * suite run. The add, read and remove therefore run inside a CPU
+     * fence (test_wait.h). The deadline is set inside the fence, right
+     * before the add, so the fence's start-up time cannot use it up. */
+    uint8_t eff = 0;
+    irq_flags_t flags;
+    bool fenced = test_cpu_fence_begin("dist_dl", SCHED_FENCE_TIMEOUT_US, &flags);
+    if (fenced) {
+        uint64_t now = slm_get_time_ns();
+        task_set_deadline(t, now + (200 * 1000000ULL));
 
-    /* Disable interrupts to prevent scheduler from running the task */
-    irq_flags_t flags = irq_save();
+        /* Add to CPU 0 directly - this triggers boost calculation */
+        scheduler_add_task_to_cpu(t, 0);
+        TEST_RACE_WINDOW(RI_S6_DEADLINE_BOOST);
+        eff = t->effective_priority;
+        scheduler_remove_task(t);
+        fenced = test_cpu_fence_end(flags);
+    }
+    reap_unrun(t);
 
-    /* Add to CPU 0 directly - this triggers boost calculation */
-    scheduler_add_task_to_cpu(t, 0);
-
+    TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
     /* With 200ms remaining, no boost should be applied */
-    TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_LOW, t->effective_priority);
-
-    /* Remove before re-enabling interrupts */
-    scheduler_remove_task(t);
-
-    irq_restore(flags);
-
-    t->state = TASK_TERMINATED;
-    task_destroy(t);
+    TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_LOW, eff);
 }
 
 /*
@@ -915,26 +926,35 @@ static void test_deadline_100ms_boost_plus_one(void)
     struct task *t = task_create_with_priority("90ms_dl", nop_entry, NULL, TASK_PRIORITY_LOW);
     TEST_ASSERT_NOT_NULL(t);
 
-    /* Set deadline AFTER task creation to minimize elapsed time */
-    uint64_t now = slm_get_time_ns();
-    uint64_t deadline = now + (90 * 1000000ULL); /* 90ms - safely within 50-100ms range */
-    task_set_deadline(t, deadline);
+    /* #1233 class: the task is queued unpinned on CPU 0, so with only the
+     * caller's IRQs masked another CPU could steal it. A thief that has
+     * taken it off CPU 0's queue but not yet queued it on its own is in no
+     * queue, so scheduler_remove_task() misses it and the reclaim below
+     * destroys a task the thief then queues (#1495). Seen on benchmark code
+     * as the panic "pick_next_task: stale TERMINATED/DESTROYED task at
+     * queue head (CPU 2, task='5ms_dl', state=3)" in 1 WORK_STEALING=ON
+     * suite run. The add, read and remove therefore run inside a CPU
+     * fence (test_wait.h). The deadline is set inside the fence, right
+     * before the add, so the fence's start-up time cannot use it up. */
+    uint8_t eff = 0;
+    irq_flags_t flags;
+    bool fenced = test_cpu_fence_begin("90ms_dl", SCHED_FENCE_TIMEOUT_US, &flags);
+    if (fenced) {
+        uint64_t now = slm_get_time_ns();
+        task_set_deadline(t, now + (90 * 1000000ULL));
 
-    /* Disable interrupts to prevent scheduler from running the task */
-    irq_flags_t flags = irq_save();
+        /* Add to CPU 0 directly - this triggers boost calculation */
+        scheduler_add_task_to_cpu(t, 0);
+        TEST_RACE_WINDOW(RI_S6_DEADLINE_BOOST);
+        eff = t->effective_priority;
+        scheduler_remove_task(t);
+        fenced = test_cpu_fence_end(flags);
+    }
+    reap_unrun(t);
 
-    /* Add to CPU 0 directly to test boost logic in isolation */
-    scheduler_add_task_to_cpu(t, 0);
-
+    TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
     /* Should be boosted by +1 (LOW=2 -> 3) */
-    TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_LOW + 1, t->effective_priority);
-
-    scheduler_remove_task(t);
-
-    irq_restore(flags);
-
-    t->state = TASK_TERMINATED;
-    task_destroy(t);
+    TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_LOW + 1, eff);
 }
 
 /*
@@ -947,26 +967,35 @@ static void test_deadline_50ms_boost_to_high(void)
     struct task *t = task_create_with_priority("45ms_dl", nop_entry, NULL, TASK_PRIORITY_LOW);
     TEST_ASSERT_NOT_NULL(t);
 
-    /* Set deadline AFTER task creation to minimize elapsed time */
-    uint64_t now = slm_get_time_ns();
-    uint64_t deadline = now + (45 * 1000000ULL); /* 45ms - safely within 10-50ms range */
-    task_set_deadline(t, deadline);
+    /* #1233 class: the task is queued unpinned on CPU 0, so with only the
+     * caller's IRQs masked another CPU could steal it. A thief that has
+     * taken it off CPU 0's queue but not yet queued it on its own is in no
+     * queue, so scheduler_remove_task() misses it and the reclaim below
+     * destroys a task the thief then queues (#1495). Seen on benchmark code
+     * as the panic "pick_next_task: stale TERMINATED/DESTROYED task at
+     * queue head (CPU 2, task='5ms_dl', state=3)" in 1 WORK_STEALING=ON
+     * suite run. The add, read and remove therefore run inside a CPU
+     * fence (test_wait.h). The deadline is set inside the fence, right
+     * before the add, so the fence's start-up time cannot use it up. */
+    uint8_t eff = 0;
+    irq_flags_t flags;
+    bool fenced = test_cpu_fence_begin("45ms_dl", SCHED_FENCE_TIMEOUT_US, &flags);
+    if (fenced) {
+        uint64_t now = slm_get_time_ns();
+        task_set_deadline(t, now + (45 * 1000000ULL));
 
-    /* Disable interrupts to prevent scheduler from running the task */
-    irq_flags_t flags = irq_save();
+        /* Add to CPU 0 directly - this triggers boost calculation */
+        scheduler_add_task_to_cpu(t, 0);
+        TEST_RACE_WINDOW(RI_S6_DEADLINE_BOOST);
+        eff = t->effective_priority;
+        scheduler_remove_task(t);
+        fenced = test_cpu_fence_end(flags);
+    }
+    reap_unrun(t);
 
-    /* Add to CPU 0 directly to test boost logic in isolation */
-    scheduler_add_task_to_cpu(t, 0);
-
+    TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
     /* Should be boosted to HIGH (not CRITICAL) */
-    TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_HIGH, t->effective_priority);
-
-    scheduler_remove_task(t);
-
-    irq_restore(flags);
-
-    t->state = TASK_TERMINATED;
-    task_destroy(t);
+    TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_HIGH, eff);
 }
 
 /*
@@ -979,26 +1008,35 @@ static void test_deadline_10ms_boost_to_critical(void)
     struct task *t = task_create_with_priority("5ms_dl", nop_entry, NULL, TASK_PRIORITY_LOW);
     TEST_ASSERT_NOT_NULL(t);
 
-    /* Set deadline AFTER task creation to minimize elapsed time */
-    uint64_t now = slm_get_time_ns();
-    uint64_t deadline = now + (5 * 1000000ULL); /* 5ms - within 10ms threshold */
-    task_set_deadline(t, deadline);
+    /* #1233 class: the task is queued unpinned on CPU 0, so with only the
+     * caller's IRQs masked another CPU could steal it. A thief that has
+     * taken it off CPU 0's queue but not yet queued it on its own is in no
+     * queue, so scheduler_remove_task() misses it and the reclaim below
+     * destroys a task the thief then queues (#1495). Seen on benchmark code
+     * as the panic "pick_next_task: stale TERMINATED/DESTROYED task at
+     * queue head (CPU 2, task='5ms_dl', state=3)" in 1 WORK_STEALING=ON
+     * suite run. The add, read and remove therefore run inside a CPU
+     * fence (test_wait.h). The deadline is set inside the fence, right
+     * before the add, so the fence's start-up time cannot use it up. */
+    uint8_t eff = 0;
+    irq_flags_t flags;
+    bool fenced = test_cpu_fence_begin("5ms_dl", SCHED_FENCE_TIMEOUT_US, &flags);
+    if (fenced) {
+        uint64_t now = slm_get_time_ns();
+        task_set_deadline(t, now + (5 * 1000000ULL));
 
-    /* Disable interrupts to prevent scheduler from running the task */
-    irq_flags_t flags = irq_save();
+        /* Add to CPU 0 directly - this triggers boost calculation */
+        scheduler_add_task_to_cpu(t, 0);
+        TEST_RACE_WINDOW(RI_S6_DEADLINE_BOOST);
+        eff = t->effective_priority;
+        scheduler_remove_task(t);
+        fenced = test_cpu_fence_end(flags);
+    }
+    reap_unrun(t);
 
-    /* Add to CPU 0 directly to test boost logic in isolation */
-    scheduler_add_task_to_cpu(t, 0);
-
+    TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
     /* Should be boosted to CRITICAL */
-    TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_CRITICAL, t->effective_priority);
-
-    scheduler_remove_task(t);
-
-    irq_restore(flags);
-
-    t->state = TASK_TERMINATED;
-    task_destroy(t);
+    TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_CRITICAL, eff);
 }
 
 /*
@@ -1011,26 +1049,35 @@ static void test_missed_deadline_boost_to_critical(void)
     struct task *t = task_create_with_priority("past_dl", nop_entry, NULL, TASK_PRIORITY_LOW);
     TEST_ASSERT_NOT_NULL(t);
 
-    /* Set deadline in the past */
-    uint64_t now = slm_get_time_ns();
-    uint64_t deadline = now > 1000000ULL ? now - 1000000ULL : 1;
-    task_set_deadline(t, deadline);
+    /* #1233 class: the task is queued unpinned on CPU 0, so with only the
+     * caller's IRQs masked another CPU could steal it. A thief that has
+     * taken it off CPU 0's queue but not yet queued it on its own is in no
+     * queue, so scheduler_remove_task() misses it and the reclaim below
+     * destroys a task the thief then queues (#1495). Seen on benchmark code
+     * as the panic "pick_next_task: stale TERMINATED/DESTROYED task at
+     * queue head (CPU 2, task='5ms_dl', state=3)" in 1 WORK_STEALING=ON
+     * suite run. The add, read and remove therefore run inside a CPU
+     * fence (test_wait.h). The deadline is set inside the fence, right
+     * before the add, so the fence's start-up time cannot use it up. */
+    uint8_t eff = 0;
+    irq_flags_t flags;
+    bool fenced = test_cpu_fence_begin("past_dl", SCHED_FENCE_TIMEOUT_US, &flags);
+    if (fenced) {
+        uint64_t now = slm_get_time_ns();
+        task_set_deadline(t, now > 1000000ULL ? now - 1000000ULL : 1);
 
-    /* Disable interrupts to prevent scheduler from running the task */
-    irq_flags_t flags = irq_save();
+        /* Add to CPU 0 directly - this triggers boost calculation */
+        scheduler_add_task_to_cpu(t, 0);
+        TEST_RACE_WINDOW(RI_S6_DEADLINE_BOOST);
+        eff = t->effective_priority;
+        scheduler_remove_task(t);
+        fenced = test_cpu_fence_end(flags);
+    }
+    reap_unrun(t);
 
-    /* Add to CPU 0 directly to test boost logic in isolation */
-    scheduler_add_task_to_cpu(t, 0);
-
+    TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
     /* Missed deadline should be CRITICAL */
-    TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_CRITICAL, t->effective_priority);
-
-    scheduler_remove_task(t);
-
-    irq_restore(flags);
-
-    t->state = TASK_TERMINATED;
-    task_destroy(t);
+    TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_CRITICAL, eff);
 }
 
 /* ============================================================================
@@ -3638,35 +3685,45 @@ static void test_benchmark_queue_operations(void)
         TEST_ASSERT_NOT_NULL(tasks[i]);
     }
 
-    /* Benchmark: Add tasks to queue */
-    irq_flags_t flags = irq_save();
-    uint64_t start = slm_get_time_ns();
+    /* #1233 class: the tasks are queued unpinned on CPU 0. With only the
+     * caller's IRQs masked another CPU could steal one, and one in a
+     * thief's hands (off CPU 0's queue, not yet on the thief's) is missed
+     * by scheduler_remove_task() and then destroyed while the thief queues
+     * it (#1495). Both timed phases run inside one CPU fence, so the
+     * measured add and remove are the same unpinned operations as before,
+     * with no other CPU touching the queues. */
+    irq_flags_t flags;
+    bool fenced = test_cpu_fence_begin("bench_q", SCHED_FENCE_TIMEOUT_US,
+                                       &flags);
+    if (fenced) {
+        /* Benchmark: Add tasks to queue */
+        uint64_t start = slm_get_time_ns();
 
-    for (int i = 0; i < BENCH_QUEUE_OPS; i++) {
-        scheduler_add_task_to_cpu(tasks[i], 0);
+        for (int i = 0; i < BENCH_QUEUE_OPS; i++) {
+            scheduler_add_task_to_cpu(tasks[i], 0);
+        }
+
+        uint64_t end = slm_get_time_ns();
+        add_total = end - start;
+        TEST_RACE_WINDOW(RI_S6_QUEUE_BENCH);
+
+        /* Benchmark: Remove tasks from queue */
+        start = slm_get_time_ns();
+
+        for (int i = 0; i < BENCH_QUEUE_OPS; i++) {
+            scheduler_remove_task(tasks[i]);
+        }
+
+        end = slm_get_time_ns();
+        remove_total = end - start;
+        fenced = test_cpu_fence_end(flags);
     }
-
-    uint64_t end = slm_get_time_ns();
-    irq_restore(flags);
-    add_total = end - start;
-
-    /* Benchmark: Remove tasks from queue */
-    flags = irq_save();
-    start = slm_get_time_ns();
-
-    for (int i = 0; i < BENCH_QUEUE_OPS; i++) {
-        scheduler_remove_task(tasks[i]);
-    }
-
-    end = slm_get_time_ns();
-    irq_restore(flags);
-    remove_total = end - start;
 
     /* Clean up */
     for (int i = 0; i < BENCH_QUEUE_OPS; i++) {
-        tasks[i]->state = TASK_TERMINATED;
-        task_destroy(tasks[i]);
+        reap_unrun(tasks[i]);
     }
+    TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
 
     /* Report results */
     uint64_t add_per_op = add_total / BENCH_QUEUE_OPS;
@@ -6051,31 +6108,45 @@ static void test_sched_runtime_thresholds_override_deadline_boost(void)
     TEST_ASSERT_NOT_NULL(t_high);
     TEST_ASSERT_NOT_NULL(t_boost);
 
-    task_set_deadline(t_critical, now + (15u * 1000000u));
-    task_set_deadline(t_high, now + (60u * 1000000u));
-    task_set_deadline(t_boost, now + (120u * 1000000u));
+    /* #1233 class: three unpinned tasks queued on CPU 0 and reclaimed as
+     * never-run; a stolen one in a thief's hands is missed by
+     * scheduler_remove_task() and then destroyed while the thief queues it
+     * (#1495). The deadlines, adds, reads and removes run inside a CPU
+     * fence; the deadlines are set from a fresh clock read inside it, so
+     * the fence's start-up time cannot shift a task across a threshold. */
+    uint8_t eff_critical = 0, eff_high = 0, eff_boost = 0;
+    bool fenced = test_cpu_fence_begin("thr", SCHED_FENCE_TIMEOUT_US, &flags);
+    if (fenced) {
+        now = slm_get_time_ns();
+        task_set_deadline(t_critical, now + (15u * 1000000u));
+        task_set_deadline(t_high, now + (60u * 1000000u));
+        task_set_deadline(t_boost, now + (120u * 1000000u));
 
-    flags = irq_save();
-    scheduler_add_task_to_cpu(t_critical, 0);
-    scheduler_add_task_to_cpu(t_high, 0);
-    scheduler_add_task_to_cpu(t_boost, 0);
+        scheduler_add_task_to_cpu(t_critical, 0);
+        scheduler_add_task_to_cpu(t_high, 0);
+        scheduler_add_task_to_cpu(t_boost, 0);
+        TEST_RACE_WINDOW(RI_S6_THRESHOLDS);
 
-    TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_CRITICAL, t_critical->effective_priority);
-    TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_HIGH, t_high->effective_priority);
-    TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_LOW + 1, t_boost->effective_priority);
+        eff_critical = t_critical->effective_priority;
+        eff_high = t_high->effective_priority;
+        eff_boost = t_boost->effective_priority;
 
-    scheduler_remove_task(t_critical);
-    scheduler_remove_task(t_high);
-    scheduler_remove_task(t_boost);
-    irq_restore(flags);
+        scheduler_remove_task(t_critical);
+        scheduler_remove_task(t_high);
+        scheduler_remove_task(t_boost);
+        fenced = test_cpu_fence_end(flags);
+    }
 
-    t_critical->state = TASK_TERMINATED;
-    t_high->state = TASK_TERMINATED;
-    t_boost->state = TASK_TERMINATED;
-    task_destroy(t_critical);
-    task_destroy(t_high);
-    task_destroy(t_boost);
-    TEST_ASSERT_EQUAL_INT(0, sched_model_clear(SCHED_MODEL_KIND_THRESHOLDS));
+    reap_unrun(t_critical);
+    reap_unrun(t_high);
+    reap_unrun(t_boost);
+    int clear_rc = sched_model_clear(SCHED_MODEL_KIND_THRESHOLDS);
+
+    TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_CRITICAL, eff_critical);
+    TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_HIGH, eff_high);
+    TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_LOW + 1, eff_boost);
+    TEST_ASSERT_EQUAL_INT(0, clear_rc);
 }
 
 static void test_sched_runtime_rebalance_activation_sets_active_blob(void)
