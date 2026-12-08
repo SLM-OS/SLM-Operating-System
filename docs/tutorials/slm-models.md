@@ -22,7 +22,7 @@ campaign on jetson-nano-1 and pi-5-2, whose raw logs are under
 | Model | Jetson Orin Nano | Raspberry Pi 5 | QEMU ARM64 |
 |---|---|---|---|
 | Qwen2.5-1.5B-Instruct Q4_K_M | ✅ GPU program and CPU path | ❌ does not run (see [Pi 5 and QEMU](#pi-5-and-qemu-slm-xload)) | ❌ too large for the 1 GB guest |
-| Llama-3.2-1B-Instruct Q4_K_M | 🟡 GPU output wrong ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431), fix in progress); CPU path only | not tried | not tried |
+| Llama-3.2-1B-Instruct Q4_K_M | ✅ GPU program (since [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)) and CPU path; agreement with llama.cpp pending [#1468](https://github.com/SLM-OS/SLM-Operating-System/issues/1468) | not tried | not tried |
 | SmolLM2-135M-Instruct Q4_K_M | ✅ CPU path only (no GPU program for its shapes) | ✅ CPU path | not tried |
 | `scripts/fixtures/slm/tiny_qwen2.gguf` (773 KB test model) | — | — | ✅ CPU path, used by `make test`; its output is not meaningful text |
 
@@ -30,10 +30,17 @@ Measured speeds for each row are in
 [`results.md`](../results.md#other-models-the-cpu-path-and-the-pi-5), not
 repeated here.
 
-**Llama-3.2-1B on the Jetson:** `slm launch --gpu auto` builds a GPU program
-for it, and that program's output is wrong from the first token (#1431).
-Launch it with `--gpu cpu`. `slm outcheck` reports the fault (see
-[`slm-prompt.md`](slm-prompt.md#is-it-running-on-the-gpu-and-is-the-output-right)).
+**Llama-3.2-1B on the Jetson** runs on the GPU program since PR #1476
+(#1431, interleaved RoPE pairing and Llama 3's `rope_freqs`): `slm outcheck`
+passes, 16 of 16 tokens identical between the GPU program and the CPU path, on
+three boots, and decode runs at about 57.8 tok/s, measured over the serial
+console (PR #1476, [`../evidence/1431/`](../evidence/1431/README.md)); D1's
+speed figures in `results.md` do not include it. Agreement with llama.cpp is
+not established: both SLM-OS paths hard-code RMSNorm epsilon 1e-6 where Llama
+specifies 1e-5 ([#1468](https://github.com/SLM-OS/SLM-Operating-System/issues/1468), open), so the check compares two paths that
+share the same difference. D1's Llama GPU captures predate the fix and show the
+old failure. Llama uses its own chat template, so prompts go in with `--raw`
+([`slm-prompt.md`](slm-prompt.md#prompt-text-and-options)).
 
 ---
 
@@ -183,8 +190,9 @@ was made larger, as the deploy guide's one-time setup describes.
 
 **A. On the SLM-OS EFI system partition (ESP).** This needs an ESP larger than
 the model: the 512 MiB ESP the deploy guide creates by default cannot hold the
-1.1 GB Qwen file, and one of the lab boards had its ESP grown to 4 GiB for
-this ([deploy guide](../deploy/jetson-uefi-direct.md), ESP section). With
+1.1 GB Qwen file, and jetson-nano-1 had its ESP grown to 4 GiB for
+this (the guide's "Models on disk" section still says the ESP is too small for
+a model; that holds only for the default size) ([deploy guide](../deploy/jetson-uefi-direct.md), ESP section). With
 the board in SD Linux, from the host:
 
 ```bash

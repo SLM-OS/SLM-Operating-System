@@ -32,7 +32,8 @@ trusted networks only.
 ## Qwen2.5-1.5B on the Jetson, end to end
 
 Board capture, D1 boot 3, 2026-12-07 (`boot3/qwen-boot3.txt`; the prompt and
-the reply are shortened with `...`, other lines are verbatim):
+the reply are shortened with `...`, and the benchmark's `slm reset 0` between
+launch and prompt is left out; other lines are verbatim):
 
 ```
 slmos> slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
@@ -84,19 +85,30 @@ again whenever the image or the model file changes.
 GPU program and on the CPU path, on the same boot, and compares them token by
 token. It prints `PASS (identical)` when they match, `PASS (near-tie)` when they
 first differ at a step where the CPU's top-2 logit margin is under 0.2 (two
-FP16 roundings can swap such a pair), and `FAIL` otherwise. It takes about a
-minute for Qwen (68 s in the capture below), most of it the CPU half. It builds
+FP16 roundings can swap such a pair), and `FAIL` otherwise. Before the verdict,
+current images print both sides' picks, the CPU's top-2 margin at each step,
+and a comparison of the first step's full logit vectors. It takes about a
+minute for Qwen (68 s in D1), most of it the CPU half. It builds
 its own GPU program and CPU session, so it runs with other sessions open (in
-that capture session 0 was open on the GPU program); run it while no prompt is
+D1's capture session 0 was open on the GPU program); run it while no prompt is
 running.
-Board captures, D1:
+
+Board capture, Llama-3.2-1B as handle 1, jetson-nano-2, 2026-12-08, an image
+with PR #1476 (`docs/evidence/1431/B-boot1.txt`, which keeps the relevant lines
+of the serial capture):
 
 ```
-slmos> slm outcheck 0
-slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 17868 us/token
+slmos> slm outcheck 1
+[slm] outcheck GPU program: [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU path   : [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU top-2 margins (milli): 4308 3575 3115 5429 6556 476 6019 6722 1826 2943 5458 6158 142 5942 4902 1348
+[slm] outcheck first-step logits GPU vs CPU: max|d|=0.3733 at 87683 rms(d)=0.0761 rms(cpu)=2.3518 cos=0.999476 (n=128256)
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15643 us/token
 ```
 
-(Qwen2.5-1.5B, `boot1/qwen-boot1.txt`; step -1 means no difference.)
+"first difference at step -1" means none. Qwen2.5-1.5B passed the same way on
+the same boot and on all three D1 boots. A Llama check run before #1476 (D1,
+`boot1/llama-boot1.txt`) shows a `FAIL`:
 
 ```
 slmos> slm outcheck 2
@@ -104,10 +116,11 @@ slm outcheck: FAIL, 12 prompt tokens, 16 steps, first difference at step 0, CPU 
 Command returned error: -1
 ```
 
-(Llama-3.2-1B, `boot1/llama-boot1.txt`: the GPU program is wrong from the first
-token, [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431), fix
-in progress. Use `--gpu cpu` for this model.) Without a GPU program backend it
-cannot run (QEMU, this checkout):
+A pass means the GPU program agrees with SLM-OS's CPU path, not that both are
+right: for Llama both paths use RMSNorm epsilon 1e-6 where the model specifies
+1e-5 ([#1468](https://github.com/SLM-OS/SLM-Operating-System/issues/1468),
+open), so agreement with llama.cpp is still pending. Without a GPU program
+backend the check cannot run (QEMU, this checkout):
 
 ```
 slmos> slm outcheck 0
@@ -220,8 +233,9 @@ on the 128-token test model):
 `slm stats` reads a block the decode writes once per step and never waits on, so
 a second shell session can read it at any time without slowing the prompt.
 Figures cover the running prompt, or the last one, except the totals on the
-first line. Board capture, D1 boot 3, after the 256-token run above
-(`boot3/qwen-boot3.txt`, the tier list shortened):
+first line. Board capture, D1 boot 3, after a later repeat of the 256-token run
+above (hence `ttft : 76 ms`; `boot3/qwen-boot3.txt`, the tier list and the
+per-op tensor-core lines shortened with `...`):
 
 ```
 slmos> slm stats 0 --gpu
@@ -340,6 +354,11 @@ The `stop=` field of the summary line gives the reason:
 | `stopped` | `slm stop` or Ctrl-C. |
 | `ctx-full` | The context is full, or the prompt didn't fit and nothing ran. |
 | `no-logits` | The forward pass produced nothing, e.g. a GGUF without layer weights. |
+| `empty` | The prompt text was empty; nothing ran. |
+
+`callback` (the token consumer asked to stop, which the runner's bus path can
+do: [`slm-component.md`](slm-component.md)) and `none` (no prompt has run yet)
+complete the list.
 
 Output arrives one token at a time and is flushed after each. A character split
 across tokens is held until it's complete, so a multi-byte sequence is never
