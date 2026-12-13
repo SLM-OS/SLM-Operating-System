@@ -27,11 +27,15 @@ transitions from EL0 to EL1, where the exception vector dispatches to `el0_sync_
 When the Exception Class (EC) field of ESR_EL1 equals `0x15` (SVC from AArch64),
 `syscall_dispatch()` is called with the saved trap frame.
 
-**Interrupt state:** the exception masks IRQs and FIQs; `el0_sync_handler` restores
-the interrupt bits a task owns from the state it had at EL0 (SPSR) before
-`syscall_dispatch()`: I on every build, and F too only on a `PI5_FIQ_TIMER` build
-(`ARCH_TASK_DAIF_BITS`, `arch_el0_syscall_daif` in `kernel/include/arch.h`; kernel tasks
-open the same bits), so FIQs stay masked in the kernel elsewhere. So a
+**Interrupt state:** the exception masks D, A, I and F; `el0_sync_handler` then
+takes all four from the state the task had at EL0 (SPSR) before `syscall_dispatch()`
+(`arch_el0_syscall_daif` in `kernel/include/arch.h`). EL0 runs with all four clear,
+so the syscall runs with DAIF 0x000, which is what every kernel task runs with on
+every ARM64 build: `task_create` sets `context.daif = 0x080` (I only), `switch_to`
+restores it, and the entry trampoline clears I. FIQs are therefore open in a
+syscall exactly as in any kernel task, Jetson included (`arch.h` gives the
+argument); `test_s5_syscall_infer_with_engine_lock_held` reads DAIF inside a kernel
+task and inside the syscall and requires them equal. So a
 syscall runs with interrupts on, can be preempted by the tick, and yields and sleeps
 like any task, and masks them again before `restore_regs` + `ERET` (#1439). Before
 #1439 syscalls ran masked end to end: `SYS_INFER` spun on runtime locks (the inference

@@ -70,27 +70,48 @@ static inline int arch_irqs_enabled(void)
     return (daif & (1 << 7)) == 0;  /* IRQ mask bit (bit 7 of DAIF) */
 }
 
-/* The DAIF bits a task's own interrupt state covers: the bits
- * task_entry_trampoline unmasks at task entry and arch_irq_enable
- * unmasks, I and F on a PI5_FIQ_TIMER build, I alone elsewhere (#1047,
- * #1440). F stays masked for kernel code on every other build: Jetson's
- * el1_fiq_handler is the GICv3 Group 0 path, and no task opens it. */
-#if defined(PI5_FIQ_TIMER)
-#define ARCH_TASK_DAIF_BITS 0xC0u   /* I (bit 7) + F (bit 6) */
-#else
-#define ARCH_TASK_DAIF_BITS 0x80u   /* I (bit 7) */
-#endif
+/* The DAIF an EL0 syscall runs with (#1439, el0_sync_handler): all four
+ * bits (D, A, I, F) taken from the task's EL0 state in SPSR, so the
+ * syscall runs with the DAIF a kernel task runs with.
+ *
+ * What a kernel task runs with, on every ARM64 build: task_create sets
+ * context.daif = 0x080 (I only, task.c), switch_to restores it
+ * (context.S), and task_entry_trampoline then clears I (I+F on a
+ * PI5_FIQ_TIMER build; F is already clear), so D, A, I and F are all
+ * open (DAIF 0x000). main.c also opens I+F on the primary before the
+ * scheduler starts. EL0 is entered with SPSR 0 (EL0t, all four clear,
+ * user_entry.S) and SLM-OS user code never writes DAIF, so the SPSR an
+ * SVC saves has all four clear and the syscall gets 0x000 (the test
+ * below checks it on the live system).
+ *
+ * Why opening F (and D, A) here is safe, Jetson included: it is no
+ * window a kernel task does not already have. Every kernel task on
+ * Jetson runs with F open, so el1_fiq_handler's GICv3 Group 0 path is
+ * already reachable from any kernel code a task runs; a syscall is
+ * kernel code a task runs. A is open in every kernel task too, so an
+ * SError in a syscall goes to el1_serror_handler as it would in a
+ * task. D masks only debug exceptions (breakpoints, watchpoints,
+ * single step); SLM-OS programs none, and kernel tasks run with D open.
+ *
+ * S5 round 3 kept D, A and F masked here on the premise that kernel
+ * tasks run with F masked; that premise was wrong (task.c's 0x080). A
+ * kernel test (test_s5_syscall_infer_with_engine_lock_held) reads DAIF
+ * inside a kernel task and inside the syscall, live and as saved by
+ * switch_to while each is blocked, and requires them equal. */
+#define ARCH_EL0_SYSCALL_DAIF_FROM_SPSR 0x3C0u   /* D A I F (bits 9..6) */
 
-/* The DAIF an EL0 syscall runs with (#1439, el0_sync_handler): the
- * exception's entry DAIF with only ARCH_TASK_DAIF_BITS taken from the
- * task's EL0 state (SPSR). EL0 runs with F clear, so copying F too
- * would unmask FIQs in the kernel on builds where no task runs with F
- * open (S5 round 3, D3). Kernel test test_s5_el0_syscall_daif. */
 static inline uint64_t arch_el0_syscall_daif(uint64_t daif_entry, uint64_t spsr)
 {
-    return (daif_entry & ~(uint64_t)ARCH_TASK_DAIF_BITS)
-         | (spsr & (uint64_t)ARCH_TASK_DAIF_BITS);
+    return (daif_entry & ~(uint64_t)ARCH_EL0_SYSCALL_DAIF_FROM_SPSR)
+         | (spsr & (uint64_t)ARCH_EL0_SYSCALL_DAIF_FROM_SPSR);
 }
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Boot-test kernels only (exceptions.c): the live DAIF of the last EL0
+ * syscall, read after arch_el0_syscall_daif was applied, and its task. */
+extern uint64_t el0_syscall_daif_for_test;
+extern uint32_t el0_syscall_daif_task_for_test;
+#endif
 
 #endif
 

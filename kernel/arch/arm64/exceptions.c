@@ -573,6 +573,12 @@ static void handle_user_fault(struct trap_frame *tf, uint64_t esr,
  * on the VHE redirect list per ARM ARM D13.2.1), so this handler is
  * VHE-correct without source changes.
  */
+#if defined(ENABLE_BOOT_TESTS)
+/* Last EL0 syscall's live DAIF and the task that made it (boot tests). */
+uint64_t el0_syscall_daif_for_test;
+uint32_t el0_syscall_daif_task_for_test;
+#endif
+
 void el0_sync_handler(struct trap_frame *tf)
 {
     uint64_t esr, far;
@@ -584,28 +590,42 @@ void el0_sync_handler(struct trap_frame *tf)
     if (ec == 0x15) {
         /* SVC from AArch64 EL0 — dispatch syscall.
          *
-         * The exception masked IRQs (and FIQs); the syscall runs with the
-         * task's own interrupt state instead, as a kernel task runs since
-         * #1047 (#1439): the DAIF bits a task owns (ARCH_TASK_DAIF_BITS,
-         * arch.h: I, plus F on a PI5_FIQ_TIMER build) are taken from
-         * SPSR; F stays masked on every other build, as for kernel tasks
-         * (task_entry_trampoline unmasks I only there). A syscall
-         * may run a whole inference and take runtime locks that tasks
-         * hold with IRQs on (ENGINE_LOCK, OPS_LOCK, the model registry):
-         * with IRQs masked it spun in lock_yielding without yielding, and
-         * a holder preempted on this CPU never ran again (the #1093
-         * shape). With them on it yields and sleeps like any task, and
-         * the CPU's tick preempts it. The trap frame is saved, so a
-         * nested IRQ cannot lose ELR/SPSR; they are masked again (the
-         * DAIF the exception left) before restore_regs writes ELR/SPSR
-         * back and erets. A task that runs masked by design
-         * (task_runs_masked) keeps IRQs masked. */
+         * The exception masked D, A, I and F; the syscall runs with the
+         * DAIF a kernel task runs with instead (#1439): all four bits are
+         * taken from the task's EL0 state in SPSR (arch_el0_syscall_daif,
+         * arch.h, where the kernel-task DAIF and the Jetson FIQ argument
+         * are written out). Kernel tasks run with DAIF 0x000 on every
+         * build (task.c context.daif = 0x080, then the entry trampoline
+         * clears I), and EL0 runs with all four clear, so the syscall
+         * gets 0x000 too. A syscall may run a whole inference and take
+         * runtime locks that tasks hold with IRQs on (ENGINE_LOCK,
+         * OPS_LOCK, the model registry): with IRQs masked it spun in
+         * lock_yielding without yielding, and a holder preempted on this
+         * CPU never ran again (the #1093 shape). With them on it yields
+         * and sleeps like any task, and the CPU's tick preempts it. The
+         * trap frame is saved, so a nested exception cannot lose
+         * ELR/SPSR; the DAIF the exception left is restored before
+         * restore_regs writes ELR/SPSR back and erets. A task that runs
+         * masked by design (task_runs_masked) keeps the entry DAIF. */
         uint64_t daif_entry;
         __asm__ volatile("mrs %0, daif" : "=r"(daif_entry));
         if (!task_runs_masked(task_current())) {
             uint64_t daif_task = arch_el0_syscall_daif(daif_entry, tf->spsr);
             __asm__ volatile("msr daif, %0" :: "r"(daif_task) : "memory");
         }
+#if defined(ENABLE_BOOT_TESTS)
+        {
+            /* Boot-test kernels only: the DAIF this syscall runs with,
+             * read back from the register, for
+             * test_s5_syscall_infer_with_engine_lock_held. */
+            uint64_t daif_now;
+            struct task *self = task_current();
+            __asm__ volatile("mrs %0, daif" : "=r"(daif_now));
+            __atomic_store_n(&el0_syscall_daif_for_test, daif_now, __ATOMIC_RELAXED);
+            __atomic_store_n(&el0_syscall_daif_task_for_test, self ? self->id : 0u,
+                             __ATOMIC_RELEASE);
+        }
+#endif
         syscall_dispatch(tf);
         __asm__ volatile("msr daif, %0" :: "r"(daif_entry) : "memory");
         return;  /* restore_regs + eret returns to EL0 */

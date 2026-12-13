@@ -551,6 +551,17 @@ int ai_policy_hailo_set_model_from_raw(inference_model_handle_t handle,
  * completes a newer run. So a decision is never older than that bound,
  * whether the device stalls, runs slowly, or no request is posted for a
  * while (S5 round 3, D6).
+ * Consequence at low placement rates: the decision a call can serve is
+ * the one the worker computed from the previous call's request. If
+ * unpinned placements are more than about the bound apart (20 ms, plus
+ * the worker's poll and device time), every cached decision has aged
+ * out by the next call: the device still runs once per call, but its
+ * result is never served and every placement takes the heuristic. The
+ * device result is used only while placements arrive faster than the
+ * bound. This shows as fallbacks close to decisions in the policy's
+ * stats (slm.ai_sched_stats() while ai_hailo is active, or the "AI
+ * Hailo: N decisions, M fallbacks" line when the policy is switched
+ * away); the aged_out counter is boot-test only.
  *
  * Locking: ai_hailo_req_lock (spin_lock_irqsave) guards ai_hailo_req and
  * the cached decision; each section copies at most AI_STATE_DIM floats

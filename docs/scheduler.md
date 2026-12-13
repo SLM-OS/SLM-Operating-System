@@ -889,6 +889,18 @@ falls back to the heuristic until the worker completes a newer run, so
 a stalled or slow device, or a stretch with no requests, never leaves
 an old decision in use.
 
+The bound has a cost at low placement rates. A call can serve only the
+decision the worker computed from the previous call's request, so if
+unpinned placements are more than about 20 ms apart (plus the worker's
+poll and device time), every cached decision has aged out by the next
+call: the device still runs once per call, but its result is never
+used and every placement takes the heuristic. The device result is used
+only while placements arrive faster than the bound. To see which case a
+workload is in, compare `fallbacks` with `decisions` in
+`slm.ai_sched_stats()` while `ai_hailo` is active (or the `AI Hailo: N
+decisions, M fallbacks` line printed when the policy is switched away);
+the `aged_out` counter exists only in boot-test kernels.
+
 **Limit: never run on a real Hailo.** The worker has only run against
 the kernel tests' fake device. A run on the real backend needs the
 AI HAT+ (on pi-5-1) and a scheduling model compiled for it. The Hailo-8L
@@ -900,9 +912,12 @@ Hailo, `ai_hailo` finds no device (or no model) and every placement
 takes the heuristic, as before #1448. What hardware has checked is the worker's
 lifecycle with no model armed: on pi-5-1 (production image `7f5768bf`,
 2026-12-13) `sched policy ai_hailo` created the `ai_hailo` task, `bench
-smp` completed with the policy active (the activation message says
-every placement falls back to the heuristic without a model), and after `sched policy heuristic` the
-task was gone, with no hang.
+smp` completed with the policy active, and after `sched policy
+heuristic` the task was gone, with no hang. That run checked the
+worker's lifecycle only, not placement through the policy: `bench smp`
+queues its tasks with `scheduler_add_task_to_cpu`, which does not call
+the policy's `assign_cpu`, and with no model armed `ai_hailo`'s
+`assign_cpu` returns before the request and the age check.
 
 Kernel tests (`AI_SCHED=ON`), with a fake device that records the
 context of every `run()`: `test_s5_ai_hailo_assign_cpu_never_runs_device`

@@ -23,7 +23,9 @@
  *     on CPU 1 holds the inference engine lock and sleeps; an EL0 task on
  *     CPU 1 issues SYS_INFER. With syscalls running IRQs masked the
  *     syscall spins in lock_yielding without yielding and the holder
- *     never runs again. The syscall must run with the task's IRQ state.
+ *     never runs again. The syscall must run with the task's IRQ state:
+ *     the DAIF a kernel task runs with, compared live and as saved while
+ *     blocked against the holder (a kernel task on the same CPU).
  *   - test_s5_lua_subscribe_oom_releases_lock (#1449): msg.subscribe
  *     under a Lua allocator that fails, at the point where luaL_ref must
  *     grow the registry. The memory error must not leave
@@ -255,14 +257,18 @@ extern void user_infer_smoke_main(void *arg);
 static volatile int ei_locked;
 static volatile int ei_rescued;
 static volatile int ei_holder_done;
+static volatile uint64_t ei_holder_daif_live;   /* DAIF read inside the kernel task */
 
 /* Long enough for the EL0 task to start and block in SYS_INFER while
- * the holder keeps the lock (the D3 check samples it then). */
+ * the holder keeps the lock (the DAIF comparison samples it then). */
 #define EI_HOLD_MS 100u
 
 static void ei_holder_entry(void *arg)
 {
     (void)arg;
+    uint64_t daif;
+    __asm__ volatile("mrs %0, daif" : "=r"(daif));
+    ei_holder_daif_live = daif;
     rust_test_engine_lock_hold();
     ei_locked = 1;
     task_sleep_ms(EI_HOLD_MS);
@@ -279,6 +285,27 @@ static bool ei_task_gone(uint32_t id)
     return !cur || cur->id != id || cur->state == TASK_TERMINATED;
 }
 
+/* Poll (IRQs on, no sleep) for task `id` BLOCKED with its context saved
+ * (on_cpu 0, load-acquire paired with the release in
+ * sched_finish_switch), and return the DAIF switch_to saved for it. */
+static bool ei_saved_daif_when_blocked(uint32_t id, uint32_t budget_ms, uint64_t *out)
+{
+    uint64_t poll0 = s5_now_ms();
+    while (s5_now_ms() - poll0 < budget_ms && !ei_task_gone(id)) {
+        struct task *cur = task_get(id);
+        if (cur && cur->id == id && cur->state == TASK_BLOCKED &&
+            __atomic_load_n(&cur->on_cpu, __ATOMIC_ACQUIRE) == 0u) {
+            uint64_t d = cur->context.daif;
+            if (cur->id == id && cur->state == TASK_BLOCKED &&
+                __atomic_load_n(&cur->on_cpu, __ATOMIC_ACQUIRE) == 0u) {
+                *out = d;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 static void test_s5_syscall_infer_with_engine_lock_held(void)
 {
     if (cpu_count <= S5_CPU) {
@@ -290,11 +317,19 @@ static void test_s5_syscall_infer_with_engine_lock_held(void)
     ei_locked = 0;
     ei_rescued = 0;
     ei_holder_done = 0;
+    ei_holder_daif_live = ~0ull;
+    __atomic_store_n(&el0_syscall_daif_task_for_test, 0u, __ATOMIC_RELEASE);
+    __atomic_store_n(&el0_syscall_daif_for_test, ~0ull, __ATOMIC_RELAXED);
 
     struct task *holder = s5_spawn("s5-engine-hold", ei_holder_entry, TASK_PRIORITY_NORMAL);
     TEST_ASSERT_NOT_NULL(holder);
     bool locked = s5_wait(&ei_locked, S5_WAIT_MS);
     TEST_ASSERT_TRUE_MESSAGE(locked, "holder never took ENGINE_LOCK");
+    /* The kernel task's DAIF as switch_to saved it while it sleeps
+     * (task_sleep_ms -> schedule), the same path the syscall blocks on. */
+    uint64_t daif_kernel_saved = ~0ull;
+    bool kernel_seen = ei_saved_daif_when_blocked(holder->id, EI_HOLD_MS / 2u,
+                                                  &daif_kernel_saved);
 
     struct task *u = task_create_user("s5-infer", user_infer_smoke_main, NULL,
                                       TASK_PRIORITY_NORMAL);
@@ -303,30 +338,15 @@ static void test_s5_syscall_infer_with_engine_lock_held(void)
     task_set_affinity(u, S5_CPU);
     scheduler_add_task(u);
 
-    /* D3 (S5 round 3): while the syscall sleeps in lock_yielding, the
-     * DAIF switch_to saved for the task is the syscall's own (schedule()
-     * sets only I, or I+F on PI5_FIQ_TIMER). Its F bit must be what a
-     * kernel task has: masked unless F is one of ARCH_TASK_DAIF_BITS.
-     * Busy-poll with IRQs on (no sleep) so a short block is not missed;
-     * the task is BLOCKED only inside the syscall (user_infer_smoke_main
-     * does nothing else before it). */
-    bool daif_seen = false;
-    uint64_t daif_in_syscall = 0;
-    uint64_t poll0 = s5_now_ms();
-    while (!daif_seen && s5_now_ms() - poll0 < EI_HOLD_MS && !ei_task_gone(uid)) {
-        /* BLOCKED and on_cpu 0 (load-acquire, paired with the release
-         * in sched_finish_switch): switch_to has saved its context. */
-        struct task *cur = task_get(uid);
-        if (cur && cur->id == uid && cur->state == TASK_BLOCKED &&
-            __atomic_load_n(&cur->on_cpu, __ATOMIC_ACQUIRE) == 0u) {
-            uint64_t d = cur->context.daif;
-            if (cur->id == uid && cur->state == TASK_BLOCKED &&
-                __atomic_load_n(&cur->on_cpu, __ATOMIC_ACQUIRE) == 0u) {
-                daif_in_syscall = d;
-                daif_seen = true;
-            }
-        }
-    }
+    /* S5.1439 (round 4): the syscall must run with the DAIF a kernel
+     * task runs with (arch.h, arch_el0_syscall_daif). Compared two ways:
+     * live, read in the kernel task (ei_holder_entry) and in the syscall
+     * (el0_sync_handler's boot-test hook), and as switch_to saved it
+     * while each was blocked (the holder in task_sleep_ms, the EL0 task
+     * in SYS_INFER's lock_yielding; it is BLOCKED only there, since
+     * user_infer_smoke_main does nothing else before the syscall). */
+    uint64_t daif_in_syscall = ~0ull;
+    bool daif_seen = ei_saved_daif_when_blocked(uid, EI_HOLD_MS, &daif_in_syscall);
 
     bool finished = false;
     for (uint32_t ms = 0; ms < S5_WAIT_MS && !finished; ms++) {
@@ -346,18 +366,22 @@ static void test_s5_syscall_infer_with_engine_lock_held(void)
     }
     bool holder_done = s5_wait(&ei_holder_done, S5_WAIT_MS);
 
-    uart_printf("[S5] syscall: blocked in SYS_INFER seen=%d, saved DAIF 0x%lx "
-                "(F=%u, task bits 0x%x)\n", daif_seen ? 1 : 0,
-                (unsigned long)daif_in_syscall,
-                (unsigned)((daif_in_syscall >> 6) & 1u), (unsigned)ARCH_TASK_DAIF_BITS);
+    bool live_seen = __atomic_load_n(&el0_syscall_daif_task_for_test, __ATOMIC_ACQUIRE) == uid;
+    uint64_t daif_syscall_live = __atomic_load_n(&el0_syscall_daif_for_test, __ATOMIC_RELAXED);
+    uart_printf("[S5] daif: kernel task live 0x%lx saved 0x%lx (seen=%d); "
+                "syscall live 0x%lx (seen=%d) saved 0x%lx (seen=%d)\n",
+                (unsigned long)ei_holder_daif_live, (unsigned long)daif_kernel_saved,
+                kernel_seen ? 1 : 0, (unsigned long)daif_syscall_live, live_seen ? 1 : 0,
+                (unsigned long)daif_in_syscall, daif_seen ? 1 : 0);
     TEST_ASSERT_FALSE_MESSAGE(ei_rescued,
         "EL0 SYS_INFER hung on ENGINE_LOCK held by a task on its CPU (#1439)");
-    TEST_ASSERT_TRUE_MESSAGE(daif_seen,
-        "never saw the EL0 task blocked inside SYS_INFER");
-    if ((ARCH_TASK_DAIF_BITS & 0x40u) == 0u) {
-        TEST_ASSERT_TRUE_MESSAGE((daif_in_syscall & 0x40u) != 0u,
-            "SYS_INFER ran with FIQs unmasked; F is not a task-owned bit on this build (D3)");
-    }
+    TEST_ASSERT_TRUE_MESSAGE(kernel_seen, "never saw the kernel task blocked");
+    TEST_ASSERT_TRUE_MESSAGE(daif_seen, "never saw the EL0 task blocked inside SYS_INFER");
+    TEST_ASSERT_TRUE_MESSAGE(live_seen, "the EL0 task's syscall DAIF was not recorded");
+    TEST_ASSERT_TRUE_MESSAGE(daif_syscall_live == ei_holder_daif_live,
+        "the syscall runs with a different DAIF than a kernel task (live, #1439)");
+    TEST_ASSERT_TRUE_MESSAGE(daif_in_syscall == daif_kernel_saved,
+        "the syscall's saved DAIF differs from a kernel task's (blocked, #1439)");
     TEST_ASSERT_TRUE(ei_task_gone(uid));
     TEST_ASSERT_TRUE(holder_done);
     TEST_ASSERT_FALSE(rust_test_engine_lock_held());
@@ -756,25 +780,22 @@ static void test_s5_ai_hailo_set_policy_bounded_runs(void)
 /* ---------- DAIF an EL0 syscall runs with (D3) -------------------------- */
 
 #if !defined(PLATFORM_X86_64)
-/* arch_el0_syscall_daif keeps the exception's entry mask except for the
- * bits a task owns, which come from SPSR: I always; F only on a
- * PI5_FIQ_TIMER build. EL0 runs with I and F clear. */
+/* arch_el0_syscall_daif takes all four DAIF bits from SPSR (the task's
+ * EL0 state), whatever the exception's entry mask was. */
 static void test_s5_el0_syscall_daif(void)
 {
     const uint64_t entry = 0x3C0u;          /* D A I F all masked */
-    const uint64_t spsr_open = 0x0u;        /* EL0t, I and F clear */
-    const uint64_t spsr_i = 0x80u;          /* a task that ran with I set */
-    uint64_t open = arch_el0_syscall_daif(entry, spsr_open);
-    uint64_t masked = arch_el0_syscall_daif(entry, spsr_i);
-    TEST_ASSERT_TRUE_MESSAGE((open & 0x80u) == 0u, "IRQs not restored from SPSR (#1439)");
-    TEST_ASSERT_TRUE_MESSAGE((masked & 0x80u) != 0u, "SPSR.I not kept");
-    TEST_ASSERT_TRUE_MESSAGE((open & 0x300u) == 0x300u, "D or A changed");
-#if defined(PI5_FIQ_TIMER)
-    TEST_ASSERT_TRUE_MESSAGE((open & 0x40u) == 0u, "F not restored on a PI5_FIQ_TIMER build");
-#else
-    TEST_ASSERT_TRUE_MESSAGE((open & 0x40u) != 0u,
-        "F unmasked from SPSR on a build where no task opens F (D3)");
-#endif
+    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(entry, 0x0u) == (uint64_t)0x000u,
+        "EL0t SPSR (all clear) must give a kernel task's DAIF 0x000 (#1439)");
+    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(entry, 0x80u) == (uint64_t)0x080u,
+        "SPSR.I not kept");
+    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(entry, 0x40u) == (uint64_t)0x040u,
+        "SPSR.F not kept");
+    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(0x0u, 0x3C0u) == (uint64_t)0x3C0u,
+        "D A I F not all taken from SPSR");
+    /* SPSR bits outside DAIF (mode, NZCV) never reach DAIF. */
+    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(entry, 0xF000000Fu) == (uint64_t)0x000u,
+        "non-DAIF SPSR bits leaked into DAIF");
 }
 #endif /* !PLATFORM_X86_64 */
 
