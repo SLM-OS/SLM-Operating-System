@@ -2067,10 +2067,8 @@ static struct task *sched_try_steal(uint32_t this_cpu)
      * holding a general-purpose task that was explicitly routed
      * away from it (test_proactive_load_balance_respects_isolation
      * would otherwise flake when CPU 2 or 3 acted as a thief). */
-    if (sched.isolated_cores & (1U << this_cpu)) {
-        steal_trace_note(tr, now, STEAL_OUT_ISO);
-        return NULL;
-    }
+    /* S6 MUTATION: isolated CPUs steal too (early-out removed). */
+    (void)STEAL_OUT_ISO;
 
     uint32_t probed = 0;      /* victims whose deque was locked and read */
     uint32_t n_empty = 0;     /* ... of which empty                      */
