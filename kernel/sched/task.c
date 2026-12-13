@@ -752,13 +752,40 @@ void task_exit(void)
 }
 
 /*
- * Get current running task (for this CPU).
+ * Get the calling task.
+ *
+ * The two loads (this CPU's id, then current_task[id]) run with IRQs
+ * masked (#1505). With IRQs on, a tick between them could preempt the
+ * caller and a thief could steal it; it then resumed on another CPU with
+ * the old CPU's id and read the task that CPU runs now. task_exit took
+ * that task as itself, terminated it and then had schedule() return to the
+ * real caller ("task_exit: schedule returned!"); pi_mutex recorded a CPU's
+ * idle task as owner. The argument for the masked form:
+ *   - With IRQs masked no tick or IPI is taken, so the caller cannot be
+ *     switched out: the CPU that loads current_task[cpu] is the CPU whose
+ *     id was read (synchronous exceptions taken here do not schedule).
+ *   - current_task[cpu] is stored only by that CPU (task_set_current from
+ *     schedule() and scheduler_start), so plain program order on one CPU
+ *     makes the load see the last store; no cross-CPU barrier is needed.
+ *     It names the task running here, which is the caller, except inside
+ *     schedule() between task_set_current(next) and switch_to, where the
+ *     outgoing code reads `next` (preempt_disabled covers that window; this
+ *     function does not change it).
+ *   - After the restore the caller may migrate, but the pointer it got
+ *     still names it: a task's identity does not move with its CPU.
+ * irq_save/irq_restore nest, so callers that already have IRQs masked
+ * (schedule(), IRQ handlers, spinlock sections) keep them masked.
+ * RI_S2_TASK_CURRENT (empty unless RACE_INJECT=ON) sits between the loads
+ * so test_task_current_migration can hold the window open.
  */
 struct task *task_current(void)
 {
+    irq_flags_t flags = irq_save();
     uint32_t cpu = cpu_id();
     RACE_INJECT_POINT(RI_S2_TASK_CURRENT);
-    return task_current_on_cpu(cpu);
+    struct task *t = task_current_on_cpu(cpu);
+    irq_restore(flags);
+    return t;
 }
 
 struct task *task_current_on_cpu(uint32_t cpu)
