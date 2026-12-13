@@ -124,6 +124,16 @@ All images were built through the build queue with a clean tree, sha256 recorded
 
 Board time: Jetson session boots failed to reach the session entry 3 times (F11 or Down lost on the console); a power cycle and retry fixed each.
 
+### S6 round 3 (head 3a635d94), Fable critic: PASS, 4 of 4 cells pass
+
+All round-2 fixes were done; QEMU only (test-only change). The no-op-fence mutation on head fails every fenced test 20/20 except migrate_stolen (12/20). Head forced x1000, 35 tests: 0 failures. Full WORK_STEALING=ON suite on head, 200 boots: 198 pass, 0 panics (benchmark: 3 S6-shape panics in 120). The 2 failures are run083 `test_ffi_task_create_returns_id`, filed by S6 as #1513 (a task-lifetime race in an unchanged test), and run096, the known net flake #1137/#1163. Mutation D: benchmark and round 2 hang to the 400 s timeout; head fails at 24.0 s with the state dump. Pre-merge defects sent back as round 4:
+- `reap_unrun` destroys the slot even when its premise fails, a double destroy in the mutation logs; it needs an id/generation check;
+- `test_migrate_stolen_task_no_double_queue` and `test_multiple_cores_isolated` have no premise assert;
+- `uart_printf` runs under `regs_lock` (irqsave);
+- #1513 needs forcing on both trees;
+- mutations A and B need a run on head;
+- the manifest's hook count is inflated.
+
 ### S2 round 1 (head 62070804, code 4887b616), Fable critic: FAIL, 3 of 5 cells pass
 
 S2.b (#139), S2.c (#1210) and S2.e pass. S2.a PARTIAL: all forced evidence is ARM64 QEMU, where only CPU 0 ticks; the critic requires x86-64 RACE_INJECT runs of the mid-switch test and its mutant. S2.d PARTIAL:
