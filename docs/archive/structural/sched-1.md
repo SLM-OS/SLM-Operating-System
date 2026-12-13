@@ -59,7 +59,7 @@ Pi boot 1 is kept: its output is complete).
 | Component | State | Critic round | Cells passed/failed | Open fixes | Issues filed |
 |---|---|---|---|---|---|
 | S0 #1396 cross-CPU wake | r1 FAIL; r2 building | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
-| S1 #1287 PD_WITNESS, #1284 | r1 FAIL; r2 delivered (9b0d9417), critic running | 2 | 2/3 (a, c, d PARTIAL) | LOCKDEP=OFF build break; mutation and forced-test defects; CPU 0 hardware coverage | #1499 |
+| S1 #1287 PD_WITNESS, #1284 | r2 PASS (9b0d9417); r3 pre-merge fixes | 2 | 5/5 | report snapshot, M2 totals on current tree, RACE_INJECT brace check, doc labels | #1499 |
 | S2 #1216 #139 #1210 #1122 | r1 FAIL; r2 building | 1 | 3/2 (a, d PARTIAL) | x86 RI runs; >= 3000 natural x86; ipc same; Jetson +3.78 ns zero-cost form | #1505 (P1) |
 | S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
 | S4 #1262 | r3 PASS; r4 (defects only) building | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
@@ -128,6 +128,15 @@ All images were built through the build queue with a clean tree, sha256 recorded
 For full Jetson test logs the image was written to the default `EFI/SLMOS/SLMOS.efi` from SD Linux and labctl `boot_test` (no image) saved the serial log; `serial_capture` cannot write a file. The default was restored to production fbbd0ebf afterwards (`--check` matches the pre-session record).
 
 Board time: Jetson session boots failed to reach the session entry 3 times (F11 or Down lost on the console); a power cycle and retry fixed each.
+
+### S1 round 2 (head 9b0d9417), Fable critic: PASS, 5 of 5 cells pass
+
+The critic recounted every forced and natural figure from the raw logs. Old read shape: bad reads in every forced iteration on QEMU, Jetson and Pi 5, all `bad_moved`. Masked shape: 0 bad reads under the same forcing, and 0 witness violations on every CPU, CPU 0 included. The trampoline mutation is caught on Pi 5 at store site 5. It accepted the 61e42bff hardware runs for 9b0d9417 because the delta is a violation-branch counter and one report line. Pre-merge fixes for a round 3:
+- one counter snapshot per witness report (the H3b totals drift: 838, 842, 847, 850);
+- M2 rerun on the current tree with end-of-run totals (it panics there with the round-2 filter);
+- `RACE_INJECT` added to the wide brace check;
+- doc and manifest labels that call 61e42bff the head, or the object compare final;
+- STATE.md and the report text in the round dir.
 
 ### S6 round 3 (head 3a635d94), Fable critic: PASS, 4 of 4 cells pass
 
