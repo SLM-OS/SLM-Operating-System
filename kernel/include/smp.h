@@ -259,6 +259,9 @@ extern volatile uint32_t cpu_boot_flag[MAX_CPUS];
  */
 void smp_notify_cpu(uint32_t logical_cpu);
 
+/* race_inject point ids owned by S0 (#1365 range 100-199). */
+#define RI_S0_IDLE_PRE_MASK  100u   /* sched.c idle_task_func, loop top */
+
 #if !defined(PLATFORM_X86_64)
 /*
  * SGI_RESCHED plumbing (#1396), ARM64 only. smp_resched_sgi_percpu_init()

@@ -44,6 +44,7 @@
  * are referenced from schedule() in every configuration (they are
  * empty functions without work stealing). */
 #include "steal_trace.h"
+#include "race_inject.h"
 #include <stdint.h>
 
 /* Deadline boost thresholds (in nanoseconds) */
@@ -686,6 +687,14 @@ static void idle_task_func(void *arg)
     (void)arg;
 
     while (1) {
+        /* S0 forcing point (#1396, RACE_INJECT=ON test kernels only): the
+         * stretch from the end of the previous pass's yield() (its
+         * schedule() saw the queue empty, or idle was just switched in)
+         * to the masked check below, with IRQs unmasked. An SGI taken
+         * here is the lost-wake window test_wake_in_idle_pre_wfi_window
+         * widens. Empty in every other build. */
+        RACE_INJECT_POINT(RI_S0_IDLE_PRE_MASK);
+
         /* Idle-loop heartbeat, read by `ws-diag` (integration tests)
          * and `cpu` (shell) to distinguish "secondary never reached
          * idle" (counter==0) from "secondary is idling but SEV is not

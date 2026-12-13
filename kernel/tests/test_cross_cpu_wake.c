@@ -30,17 +30,29 @@
  * the wake did not come from the target's tick) go to the console for
  * the evidence logs. TEST_REPEAT multiplies the attempts.
  *
- * Grading. Under deterministic virtual time (QEMU -icount shift=0,
- * sleep=off) no attempt may be slow: the SGI wake measures 4 us there,
- * and the SEV-only notify was slow on about 90% of attempts. Under the
- * normal `make test` QEMU (MTTCG, real time) a vCPU thread can be kept
- * off a host core for milliseconds when the host is loaded: on a loaded
- * 8-core host (load average 11 to 13) 1 to 9 of 200 attempts took 1.0
- * to 4.3 ms, 47 of the 50 slow ones in ten runs with no tick of the
- * target in between (`xwake-slow ... target_ticks_during=0`), so the
- * host, not the tick, ended them. So the run fails when more than
- * WAKE_SLOW_BUDGET_PCT of its idle attempts are slow: still nine times
- * fewer than the 89 to 94% the tick-bound wake produced per run.
+ * Grading (xwake_grade). Strict, no slow attempt allowed: on Pi 5 and
+ * Jetson hardware, and in a test kernel built with -DXWAKE_STRICT=1
+ * (CFLAGS at a fresh configure) for runs under deterministic virtual
+ * time (QEMU -icount shift=0,sleep=off). QEMU hands SLM-OS no DTB, so a
+ * kernel command line cannot select it. The SGI wake measures about 2 us on hardware and 4 us
+ * under icount, the SEV-only notify was slow on about 90% of attempts.
+ * Under the normal `make test` QEMU (MTTCG, real time)
+ * a vCPU thread can be kept off a host core for milliseconds when the
+ * host is loaded, so there the run fails only when more than
+ * WAKE_SLOW_BUDGET_PCT of its graded attempts are slow; the tick-bound
+ * wake gave 89 to 94% slow per run, so a reverted fix still fails.
+ *
+ * Three tests:
+ *   - test_wake_of_idle_cpu_is_well_under_a_tick: the above, CPU 0 to
+ *     the last CPU after at least 200 us of quiet.
+ *   - test_wake_ping_pong_between_secondaries: two tasks on CPUs 1 and
+ *     2 bounce a message, both directions, so every wake lands on a CPU
+ *     that has just blocked and is on its way into idle (the path of
+ *     `bench ipc cross`). A round trip is two wakes.
+ *   - test_wake_in_idle_pre_wfi_window (RACE_INJECT=ON kernels): forces
+ *     a wake into the idle loop's stretch between yield() and its
+ *     masked pre-WFI check, where an SGI taken and only counted left
+ *     the CPU to WFI until its next tick (lost wake, #1396 round 2).
  */
 
 #include "unity.h"
@@ -52,6 +64,7 @@
 #include "../include/timer.h"
 #include "../include/uart.h"
 #include "../include/config.h"
+#include "../include/race_inject.h"
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -59,6 +72,33 @@
 #define WAKE_BOUND_US   1000u          /* one tenth of the 10 ms tick */
 #define WAKE_STOP       0ULL
 #define WAKE_SLOW_BUDGET_PCT 10u       /* see "Grading" above */
+
+/* Strict grading (header): hardware, or a -DXWAKE_STRICT=1 test kernel
+ * (the icount runs). */
+static bool xwake_strict(void)
+{
+#if defined(PLATFORM_RASPI5) || defined(PLATFORM_JETSON_ORIN_NANO) || \
+    defined(XWAKE_STRICT)
+    return true;
+#else
+    return false;
+#endif
+}
+
+/* Fail the test when `over` of `graded` attempts is too many slow ones. */
+static void xwake_grade(uint32_t over, uint32_t graded, const char *what)
+{
+    bool strict = xwake_strict();
+    uart_printf("  xwake-grade %s strict=%u over=%lu graded=%lu\n", what,
+                strict ? 1u : 0u, (unsigned long)over, (unsigned long)graded);
+    if (strict) {
+        TEST_ASSERT_TRUE_MESSAGE(over == 0,
+            "a wake took >= the bound under strict grading (#1396)");
+    } else {
+        TEST_ASSERT_TRUE_MESSAGE(over * 100u <= graded * WAKE_SLOW_BUDGET_PCT,
+            "over 10% of wakes took >= the bound (tick-bound wake, #1396)");
+    }
+}
 
 static struct {
     struct msg_queue *req;
@@ -231,13 +271,311 @@ static void test_wake_of_idle_cpu_is_well_under_a_tick(void)
     /* Most sends must find the target idle, or the test measured nothing. */
     TEST_ASSERT_TRUE_MESSAGE(n_idle >= (WAKE_ATTEMPTS * 9u) / 10u,
                              "worker CPU was busy at most sends");
-    TEST_ASSERT_TRUE_MESSAGE(over * 100u <= n_idle * WAKE_SLOW_BUDGET_PCT,
-        "over 10% of wakes of an idle CPU took >= 1 ms (tick-bound wake, #1396)");
+    xwake_grade(over, n_idle, "idle");
+}
+
+/* ---- Ping-pong between two secondaries ---------------------------------- */
+
+#define PP_ROUND_TRIPS  500u           /* per direction */
+#define PP_STOP         UINT64_MAX
+
+static struct {
+    struct msg_queue *req;
+    struct msg_queue *rep;
+    uint64_t rtt_ns[PP_ROUND_TRIPS];
+    volatile uint32_t n;
+    volatile uint32_t done_a;
+    volatile uint32_t done_b;
+} pp;
+
+/* A: send, then block on the reply at once, so B's reply wakes a CPU
+ * that has only just left A (no quiet period, unlike the test above). */
+static void pp_task_a(void *arg)
+{
+    (void)arg;
+    for (uint64_t i = 0; i < PP_ROUND_TRIPS; i++) {
+        uint64_t r = 0;
+        uint64_t t0 = timer_get_count();
+        if (msg_send(pp.req, &i, MSG_WAIT_FOREVER) != IPC_OK ||
+            msg_recv(pp.rep, &r, MSG_WAIT_FOREVER) != IPC_OK || r != i) {
+            break;
+        }
+        pp.rtt_ns[pp.n] = ticks_to_ns(timer_get_count() - t0);
+        pp.n = pp.n + 1;
+    }
+    uint64_t stop = PP_STOP;
+    (void)msg_send(pp.req, &stop, MSG_NO_WAIT);
+    __atomic_store_n(&pp.done_a, 1, __ATOMIC_RELEASE);
+}
+
+static void pp_task_b(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        uint64_t m = 0;
+        if (msg_recv(pp.req, &m, MSG_WAIT_FOREVER) != IPC_OK ||
+            m == PP_STOP ||
+            msg_send(pp.rep, &m, MSG_WAIT_FOREVER) != IPC_OK) {
+            break;
+        }
+    }
+    __atomic_store_n(&pp.done_b, 1, __ATOMIC_RELEASE);
+}
+
+/* One direction: A on cpu_a, B on cpu_b. Adds the slow round trips
+ * (>= WAKE_BOUND_US) to *over and the completed ones to *done. */
+static void pp_run(uint32_t cpu_a, uint32_t cpu_b, uint32_t *over_out,
+                   uint32_t *done)
+{
+    static uint64_t sorted[PP_ROUND_TRIPS];
+    pp.req = msg_queue_create(2, sizeof(uint64_t));
+    pp.rep = msg_queue_create(2, sizeof(uint64_t));
+    TEST_ASSERT_NOT_NULL(pp.req);
+    TEST_ASSERT_NOT_NULL(pp.rep);
+    pp.n = 0;
+    pp.done_a = pp.done_b = 0;
+
+    struct task *b = task_create_with_priority("xwake_pp_b", pp_task_b, NULL,
+                                               TASK_PRIORITY_HIGH);
+    struct task *a = task_create_with_priority("xwake_pp_a", pp_task_a, NULL,
+                                               TASK_PRIORITY_HIGH);
+    TEST_ASSERT_NOT_NULL(a);
+    TEST_ASSERT_NOT_NULL(b);
+    task_set_affinity(b, cpu_b);
+    task_set_affinity(a, cpu_a);
+    scheduler_add_task_to_cpu(b, cpu_b);
+    scheduler_add_task_to_cpu(a, cpu_a);
+
+    /* 500 round trips take a few ms awake; 10 s covers 500 tick-bound
+     * ones (10 ms each, twice) with room. */
+    for (uint32_t ms = 0; ms < 10000 && !(pp.done_a && pp.done_b); ms++) {
+        task_sleep_ms(1);
+    }
+    bool ok = __atomic_load_n(&pp.done_a, __ATOMIC_ACQUIRE) &&
+              __atomic_load_n(&pp.done_b, __ATOMIC_ACQUIRE);
+    if (!ok) {
+        uint64_t stop = PP_STOP;
+        (void)msg_send(pp.rep, &stop, MSG_NO_WAIT);
+        (void)msg_send(pp.req, &stop, MSG_NO_WAIT);
+        for (uint32_t ms = 0; ms < 100 && !(pp.done_a && pp.done_b); ms++) {
+            task_sleep_ms(1);
+        }
+        if (!pp.done_a) {
+            scheduler_terminate_task(a);
+            task_destroy(a);
+        }
+        if (!pp.done_b) {
+            scheduler_terminate_task(b);
+            task_destroy(b);
+        }
+    } else {
+        msg_queue_destroy(pp.rep);
+        msg_queue_destroy(pp.req);
+    }
+    /* Not ok: a reaped task may still be on a queue's wait list, so the
+     * queues are leaked rather than freed. */
+
+    uint32_t n = pp.n;
+    uint32_t over = 0;
+    const uint64_t bound_ns = (uint64_t)WAKE_BOUND_US * 1000ULL;
+    for (uint32_t i = 0; i < n; i++) {
+        sorted[i] = pp.rtt_ns[i];
+        if (pp.rtt_ns[i] >= bound_ns) {
+            over++;
+            uart_printf("  xwake-pp-slow cpu=%lu<->%lu trip=%lu rtt_ns=%lu\n",
+                        (unsigned long)cpu_a, (unsigned long)cpu_b,
+                        (unsigned long)i, (unsigned long)pp.rtt_ns[i]);
+        }
+    }
+    sort_u64(sorted, n);
+    if (n > 0) {
+        uart_printf("  xwake-pp cpu=%lu<->%lu round_trips=%lu over_%luus=%lu"
+                    " min_ns=%lu p50_ns=%lu p99_ns=%lu max_ns=%lu\n",
+                    (unsigned long)cpu_a, (unsigned long)cpu_b,
+                    (unsigned long)n, (unsigned long)WAKE_BOUND_US,
+                    (unsigned long)over, (unsigned long)sorted[0],
+                    (unsigned long)sorted[n / 2],
+                    (unsigned long)sorted[(n * 99u) / 100u],
+                    (unsigned long)sorted[n - 1]);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(ok, "ping-pong tasks did not finish");
+    *done += n;
+    *over_out += over;
+    TEST_ASSERT_EQUAL_UINT32(PP_ROUND_TRIPS, n);
+}
+
+static void test_wake_ping_pong_between_secondaries(void)
+{
+    if (cpu_count < 3) {
+        TEST_IGNORE_MESSAGE("needs CPUs 1 and 2");
+    }
+    uint32_t done = 0, over = 0;
+    pp_run(1, 2, &over, &done);
+    pp_run(2, 1, &over, &done);
+    /* Graded per round trip: each is two wakes of a CPU that has just
+     * blocked, and one tick-bound wake makes it >= 1 ms. */
+    xwake_grade(over, done, "ping-pong");
+}
+
+/* ---- Forced wake into the idle loop's pre-WFI window -------------------- */
+
+#define PRE_WFI_ATTEMPTS   200u
+#define PRE_WFI_DELAY_US   2000u   /* RI_S0_IDLE_PRE_MASK delay on the target */
+#define PRE_WFI_SEND_US    1000u   /* send this long after the delay starts */
+/* A wake that works runs the worker when the delay ends, about
+ * PRE_WFI_DELAY_US - PRE_WFI_SEND_US after the send; slow means it did
+ * not run within WAKE_BOUND_US after that. */
+#define PRE_WFI_SLOW_US    (PRE_WFI_DELAY_US - PRE_WFI_SEND_US + WAKE_BOUND_US)
+
+/*
+ * Each attempt arms RI_S0_IDLE_PRE_MASK for one 2 ms delay on the
+ * worker's CPU (idle, worker blocked in msg_recv), waits until that CPU
+ * is inside the delay (its idle loop past yield(), IRQs unmasked, before
+ * the masked pre-WFI check), then sends 1 ms into it. The send is graded
+ * only if the target was still inside the delay when it was made: the
+ * point sits just before the loop's idle_loops++, so the target's
+ * idle_loops still holding the value read at arm time means the delayed
+ * pass has not finished (a pass that ran before the arm took effect
+ * makes the attempt ungraded, never wrongly graded). Under QEMU icount
+ * the vCPUs run round robin in long slices and the delay is usually over
+ * before this CPU looks, so this test is meant for real-time QEMU and
+ * hardware. The SGI is taken
+ * inside the delay. With an SGI handler that only counts, the idle loop
+ * then masks, finds no switch_in_waiting and WFIs until its next tick:
+ * the worker runs about 9 ms after the send. With the wake recorded for
+ * the masked check, it runs when the delay ends, about 1 ms after it.
+ */
+static void test_wake_in_idle_pre_wfi_window(void)
+{
+#if !defined(CONFIG_RACE_INJECT)
+    TEST_IGNORE_MESSAGE("needs a RACE_INJECT=ON test kernel");
+#else
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs");
+    }
+    uint32_t target = cpu_count - 1;
+    static uint32_t tick_send[PRE_WFI_ATTEMPTS];
+    static bool in_window[PRE_WFI_ATTEMPTS];
+    volatile uint32_t *loops = &sched_diag[target].idle_loops;
+    static uint64_t sorted[PRE_WFI_ATTEMPTS];
+
+    xw.req = msg_queue_create(2, sizeof(uint64_t));
+    xw.rep = msg_queue_create(2, sizeof(uint64_t));
+    TEST_ASSERT_NOT_NULL(xw.req);
+    TEST_ASSERT_NOT_NULL(xw.rep);
+    xw.target = target;
+    xw.n = 0;
+    xw.done = 0;
+
+    struct task *w = task_create_with_priority("xwake_prewfi", wake_worker,
+                                               NULL, TASK_PRIORITY_HIGH);
+    TEST_ASSERT_NOT_NULL(w);
+    task_set_affinity(w, target);
+    scheduler_add_task_to_cpu(w, target);
+    timer_busy_wait_us(1000);   /* worker reaches msg_recv and blocks */
+
+    const uint64_t f = timer_get_frequency();
+    const uint64_t send_after = (f / 1000000u) * PRE_WFI_SEND_US;
+    const uint64_t entry_limit = (f / 1000u) * 50u;  /* 5 ticks */
+    bool replies_ok = true;
+    uint32_t sent = 0, no_entry = 0;
+    for (uint32_t i = 0; i < PRE_WFI_ATTEMPTS; i++) {
+        uint32_t loops_arm = *loops;
+        race_inject_arm(RI_S0_IDLE_PRE_MASK, PRE_WFI_DELAY_US, 1, target);
+        /* The target's idle loop passes the point at its next wake-up
+         * (its tick at the latest). */
+        uint64_t t_arm = timer_get_count();
+        while (race_inject_delays(RI_S0_IDLE_PRE_MASK) == 0 &&
+               timer_get_count() - t_arm < entry_limit) {
+        }
+        uint64_t t_seen = timer_get_count();
+        if (race_inject_delays(RI_S0_IDLE_PRE_MASK) == 0) {
+            race_inject_disarm(RI_S0_IDLE_PRE_MASK);
+            no_entry++;
+            continue;
+        }
+        while (timer_get_count() - t_seen < send_after) {
+        }
+        tick_send[sent] = sched_diag[target].tick;
+        in_window[sent] = *loops == loops_arm;
+        uint64_t t0 = timer_get_count();
+        if (t0 == WAKE_STOP) {
+            t0 = 1;
+        }
+        if (msg_send(xw.req, &t0, MSG_WAIT_FOREVER) != IPC_OK) {
+            replies_ok = false;
+            break;
+        }
+        sent++;
+        uint64_t ack = 0;
+        if (msg_recv(xw.rep, &ack, 1000) != IPC_OK) {
+            replies_ok = false;
+            break;
+        }
+    }
+    race_inject_disarm(RI_S0_IDLE_PRE_MASK);
+    uint64_t stop = WAKE_STOP;
+    (void)msg_send(xw.req, &stop, 1000);
+    for (uint32_t ms = 0; ms < 1000 && !xw.done; ms++) {
+        task_sleep_ms(1);
+    }
+    bool worker_done = __atomic_load_n(&xw.done, __ATOMIC_ACQUIRE) != 0;
+    if (!worker_done) {
+        scheduler_terminate_task(w);
+        task_destroy(w);
+    }
+
+    uint32_t n = xw.n;
+    uint32_t graded = 0, over = 0, ticked = 0;
+    const uint64_t slow_ns = (uint64_t)PRE_WFI_SLOW_US * 1000ULL;
+    for (uint32_t i = 0; i < n && i < sent; i++) {
+        if (!in_window[i]) {
+            continue;
+        }
+        sorted[graded++] = xw.lat_ns[i];
+        uint32_t during = xw.tick_wake[i] - tick_send[i];
+        if (xw.lat_ns[i] >= slow_ns) {
+            over++;
+            ticked += during != 0 ? 1u : 0u;
+            uart_printf("  xwake-prewfi-slow attempt=%lu lat_ns=%lu"
+                        " target_ticks_during=%lu\n", (unsigned long)i,
+                        (unsigned long)xw.lat_ns[i], (unsigned long)during);
+        }
+    }
+    sort_u64(sorted, graded);
+    uart_printf("  xwake-prewfi cpu=%lu->%lu attempts=%lu sent=%lu"
+                " in_window=%lu no_entry=%lu delays=%lu over_%luus=%lu"
+                " over_with_tick=%lu min_ns=%lu p50_ns=%lu max_ns=%lu\n",
+                (unsigned long)cpu_id(), (unsigned long)target,
+                (unsigned long)PRE_WFI_ATTEMPTS, (unsigned long)sent,
+                (unsigned long)graded, (unsigned long)no_entry,
+                (unsigned long)race_inject_delays(RI_S0_IDLE_PRE_MASK),
+                (unsigned long)PRE_WFI_SLOW_US, (unsigned long)over,
+                (unsigned long)ticked,
+                (unsigned long)(graded ? sorted[0] : 0),
+                (unsigned long)(graded ? sorted[graded / 2] : 0),
+                (unsigned long)(graded ? sorted[graded - 1] : 0));
+    if (worker_done) {
+        msg_queue_destroy(xw.rep);
+        msg_queue_destroy(xw.req);
+    }
+
+    TEST_ASSERT_TRUE_MESSAGE(replies_ok, "worker stopped replying");
+    TEST_ASSERT_TRUE(worker_done);
+    TEST_ASSERT_TRUE_MESSAGE(no_entry == 0,
+        "target idle loop did not reach the forcing point within 50 ms");
+    TEST_ASSERT_EQUAL_UINT32(sent, n);
+    TEST_ASSERT_TRUE_MESSAGE(graded >= (PRE_WFI_ATTEMPTS * 9u) / 10u,
+                             "most sends missed the forced window");
+    xwake_grade(over, graded, "pre-wfi");
+#endif
 }
 
 int test_suite_cross_cpu_wake(void)
 {
     UnityBegin("Cross-CPU wake of an idle CPU (#1396)");
     RUN_TEST(test_wake_of_idle_cpu_is_well_under_a_tick);
+    RUN_TEST(test_wake_ping_pong_between_secondaries);
+    RUN_TEST(test_wake_in_idle_pre_wfi_window);
     return UnityEnd();
 }
