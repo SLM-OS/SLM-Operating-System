@@ -64,7 +64,7 @@ Pi boot 1 is kept: its output is complete).
 | S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
 | S4 #1262 | r3 PASS; r4 (defects only) building | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
 | S5 L6 unsafe rows | r3 FAIL; r4 building | 3 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF argument false (kernel tasks run with D/A/F open); DAIF test; nine tests x1000 on both boards | #1497, #1498, #1507 |
-| S6 test flakes | r3 building | 2 | r2: 2/2 (a, b PARTIAL) | S6.a fixes 1-3, S6.b fixes 4-5, defects 1-6 | #1513 |
+| S6 test flakes | r3 PASS 4/4 (3a635d94); r4 (2a4b5089, fixes for the r3 other defects) delivered, critic running | 3 | 4/0 | reap_unrun on a reaped slot; #1513; 50-boot smoke 1 fail attributed to #1278 | #1513 |
 | Integration | - | - | - | - | - |
 
 ## Pause (2026-12-08 ~18:55Z)
