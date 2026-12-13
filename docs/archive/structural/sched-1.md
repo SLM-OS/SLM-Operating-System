@@ -60,7 +60,7 @@ Pi boot 1 is kept: its output is complete).
 |---|---|---|---|---|---|
 | S0 #1396 cross-CPU wake | r1 FAIL; r2 building | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
 | S1 #1287 PD_WITNESS, #1284 | DONE: final head 739bcc3a (r4 critic PASS; r5 delta reviewed by orchestrator) | 4 | 5/5 | none | #1499 |
-| S2 #1216 #139 #1210 #1122 | r5 PASS 5/5 (f5167f79); r6 (77ee50cc) reviewed by orchestrator and accepted; filing the two owner-decided issues | 6 | 5/5 | none | #1505 (P1) |
+| S2 #1216 #139 #1210 #1122 | DONE: final head c6d976e8 (r5 critic PASS; r6 reviewed by orchestrator) | 6 | 5/5 | none | #1505 (P1), #1516, #1517 |
 | S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
 | S4 #1262 | r3 PASS; r4 (defects only) building | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
 | S5 L6 unsafe rows | r3 FAIL; r4 building | 3 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF argument false (kernel tasks run with D/A/F open); DAIF test; nine tests x1000 on both boards | #1497, #1498, #1507 |
@@ -155,7 +155,7 @@ Checked by the orchestrator:
 - check-braces: 0 violations;
 - diff.patch equals the git diff.
 
-Final once the two follow-up issues are filed.
+Final head c6d976e8 (docs only on 77ee50cc): the owner-decided follow-up issues are filed as #1516 (deque cost, accepted) and #1517 (narrow the `task_current()` masking), and the Pending cell and `docs/scheduler.md` record both decisions. Not for merge: `sched/S2-r3-isoA`, `sched/S2-r3-isoB`, `sched/S2-r3-dqbench-base`.
 
 ### Owner decisions (2026-12-13): S2 deque push cost accepted; masking to be narrowed
 
