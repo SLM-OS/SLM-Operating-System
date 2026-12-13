@@ -64,7 +64,7 @@ Pi boot 1 is kept: its output is complete).
 | S3 #1241 #1147 | building r2 | 1 | 1/2 (a P, b P) | 1241: test the snapshot retry with a non-wait_lock mover, correct the locking comment, forced ran==0, rate unit; 1147: msg_send waiter test, slm.task_kill, other force-terminators, assigned_cpu of a running task; defects 1-10 | #1500 |
 | S4 #1262 | waiting (T11) | - | - | - | - |
 | S5 L6 unsafe rows | r2 FAIL; r3 fixes held for resume (head 657bfcf3) | 2 | r2: 10/1 (S5.z PARTIAL) | S5.z ledger row + interleaved base/head Jetson measure; D1-D8 | #1497, #1498, #1507 |
-| S6 #1233 #1260 #1184 | building r2 | 1 | 2/2 (a P, b P) | 1233: benchmark-only repro, steal evidence for bench, 7 unfenced tests, assert table; 1260: benchmark run, >=120 suites or stated odds, wider watchdog, nudge mutation; manifest/dirty fixes | - |
+| S6 test flakes | r2 FAIL; r3 building (head 5eaff504) | 2 | r2: 2/2 (S6.a, S6.b PARTIAL) | S6.a fixes 1-3, S6.b fixes 4-5, defects 1-6 | - |
 | Integration | - | - | - | - | - |
 
 ## Pause (2026-12-08 ~18:55Z)
@@ -76,6 +76,22 @@ Boards at the pause:
 - jetson-nano-2: on at `slmos>` on the benchmark fbbd0ebf production image, which power-on boots; `SLMOS.efi.prev` is S5 r2 production; original `SLMOS.efi` (e6394711) on the host in the main checkout's build/kernel; BootOrder unchanged.
 
 ## Critic rounds
+
+### Resume (2026-12-12/13)
+
+Session restarted for a new labctl version; builders respawned from STATE.md files (S1, S2 finishing round 1; S5 round 3; S6 round 3). After the restart every labctl call fails ("Error executing tool"), so hardware work (S0 and S3 runs, S5 interleaved ledger) waits on labctl.
+
+### S6 round 2 (head 5eaff504), Fable critic: FAIL, 2 of 4 cells pass
+
+| Cell | Verdict | Fix required |
+|---|---|---|
+| S6.a (#1233) | PARTIAL | 1. `reap_unrun()` checks nothing: assert never-ran/not-moved after the fence, no-op-fence mutation for sets B and C, rerun forced x1000. 2. Full WORK_STEALING=ON suite loop on head, >= 200 boots. 3. Fence `test_pinned_task_runs_on_isolated`; manifest list to match the scan. |
+| S6.b (#1260) | PARTIAL | 4. Watchdog waits with `task_sleep_ms` (the primitive it bounds): use a yield-based wait. 5. Mutation D (delayed test-task sleep wake), old and new, 3 boots. |
+| S6.c (#1184) | PASS | none |
+| S6.d | PASS | none (see defect 1) |
+
+Other defects: 1 four AI-only changed tests never executed; 2 abandoned collector can satisfy a later iteration (no run tag); 3 abandoned collector leaves `g_busy`/`g_dirty`, unattributed; 4 docs say spinners are created before the fence, code creates them after `irq_save`; 5 stale FFI test comments; 6 "steal" should be "steal or run".
+
 
 ### S5 round 2 (head 657bfcf3), Fable critic: FAIL, 10 of 11 cells pass
 
