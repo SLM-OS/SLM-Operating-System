@@ -146,9 +146,9 @@ S2 round 3 isolation ledger (orchestrator, pi-5-1, production images, 2026-12-13
 
 The `task_current()` masking accounts for the whole Pi `ipc same` cost; the deque change accounts for the context-switch speedup. Two boots (b10 s2r2, b11 isoA) were silent 90 s timeouts with no output, and both passed when retried with the same image (#1195 pattern). Evidence: `$B/S2/r3/evidence/hw-orch-r3/`.
 
-### Owner decision (2026-12-13): S2 deque push cost accepted
+### Owner decisions (2026-12-13): S2 deque push cost accepted; masking to be narrowed
 
-John accepted the #1210 deque push scan and compaction cost, with a follow-up issue: count scan lengths and compaction moves on real wakes, and add an O(1) per-task slot index if long scans turn up. S2 files the issue in its final round. The `task_current()` masking cost is still pending. Pi `bench ipc same` is 865 ns on base and 887 ns at 78cd61cd, +22 ns (+2.5 %), from two masked calls per round trip.
+John accepted the #1210 deque push scan and compaction cost, with a follow-up issue: count scan lengths and compaction moves on real wakes, and add an O(1) per-task slot index if long scans turn up. S2 files the issue in its final round. Pi `bench ipc same` is 865 ns on base and 887 ns at 78cd61cd, +22 ns (+2.5 %), from two masked calls per round trip. For that `task_current()` masking cost, John chose to narrow it in a follow-up issue, also filed by S2: `task_current()` stays masked by default, and callers that already run with IRQs masked use an asserting helper. `bench ipc same` is measured again after the change.
 
 ### S2 round 5 (head f5167f79), Fable critic: PASS, 5 of 5 cells pass
 
