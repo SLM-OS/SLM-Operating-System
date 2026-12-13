@@ -1499,6 +1499,30 @@ both windows with `RACE_INJECT=ON` (points 301, 302, 310 in
 earlier life of a `task_table` slot meeting the slot's new occupant on
 the victim's queue) and fails with the generation check removed.
 
+### `task_current()` and migration (#1505)
+
+`task_current()` is two loads: this CPU's id (`cpu_id()`, MPIDR or the
+LAPIC id through `cpu_logical_id()`), then `current_task[id]`. It runs
+both with IRQs masked (`irq_save`/`irq_restore`, `kernel/sched/task.c`;
+IRQs and FIQs under `PI5_FIQ_TIMER`, where the Pi 5 tick is an FIQ).
+Before #1505 they ran with the caller's IRQ state, and a task with IRQs on
+could take a tick between them, be stolen, and resume on another CPU with
+the old id; the second load then returned the task the old CPU was running
+by then. On x86-64 QEMU, where every CPU takes ticks, that happened at the
+natural rate: `task_exit` took another task as itself, marked it
+`TASK_TERMINATED` and then had `schedule()` return to the real caller
+(`task_exit: schedule returned!`), and `pi_mutex_lock` took a CPU's idle
+task as the owner. With IRQs masked no tick can move the caller between
+the two loads, and `current_task[id]` is written only by CPU `id`, so the
+second load names the caller. The returned pointer stays right after the
+restore even if the caller migrates. Callers do not need to mask IRQs
+around the call themselves. One exception is unchanged: inside
+`schedule()`, between `task_set_current(next)` and `switch_to`, the
+outgoing code reads `next`. `test_task_current_migration`
+(`kernel/tests/test_steal_races.c`) checks every return against the caller
+while workers queued on CPU 0 keep being stolen; `RACE_INJECT=ON` holds
+the window open 1 ms (point 320, `RI_S2_TASK_CURRENT`).
+
 ---
 
 *Last updated: May 2026*

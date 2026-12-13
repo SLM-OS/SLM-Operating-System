@@ -24,7 +24,7 @@
  * either. Built with RACE_INJECT=ON they arm the S2 delay points
  * (steal_race.h) to hold the racing windows open, and require that the
  * window was reached: steals of a task whose on_cpu was still 1. Without
- * RACE_INJECT they run as short natural-rate stress. All three need
+ * RACE_INJECT they run as short natural-rate stress. All four need
  * WORK_STEALING=ON (ignored otherwise).
  *
  * What keeps these races harmless at the benchmark is schedule()'s

@@ -761,8 +761,8 @@ void task_exit(void)
  * that task as itself, terminated it and then had schedule() return to the
  * real caller ("task_exit: schedule returned!"); pi_mutex recorded a CPU's
  * idle task as owner. The argument for the masked form:
- *   - With IRQs masked no tick or IPI is taken, so the caller cannot be
- *     switched out: the CPU that loads current_task[cpu] is the CPU whose
+ *   - With IRQs (and, under PI5_FIQ_TIMER, FIQs) masked no tick or IPI is
+ *     taken, so the caller cannot be switched out: the CPU that loads current_task[cpu] is the CPU whose
  *     id was read (synchronous exceptions taken here do not schedule).
  *   - current_task[cpu] is stored only by that CPU (task_set_current from
  *     schedule() and scheduler_start), so plain program order on one CPU
@@ -773,14 +773,30 @@ void task_exit(void)
  *     function does not change it).
  *   - After the restore the caller may migrate, but the pointer it got
  *     still names it: a task's identity does not move with its CPU.
- * irq_save/irq_restore nest, so callers that already have IRQs masked
- * (schedule(), IRQ handlers, spinlock sections) keep them masked.
+ * The save/restore pair nests, so callers that already have IRQs masked
+ * (schedule(), IRQ handlers, spinlock sections) keep them masked. Under
+ * PI5_FIQ_TIMER the Pi 5 tick arrives as an FIQ and runs timer_handler()
+ * -> scheduler_tick(), which can reschedule, so F is masked as well (DAIF
+ * I+F, the same as sched_irq_save in sched.c); irq_restore writes back the
+ * whole saved DAIF. Nothing in here prints: task_current() is reachable
+ * under the GPU dispatch lock (scripts/check-gpu-lock-print.py).
  * RI_S2_TASK_CURRENT (empty unless RACE_INJECT=ON) sits between the loads
  * so test_task_current_migration can hold the window open.
  */
+static inline irq_flags_t task_current_irq_save(void)
+{
+#if defined(PI5_FIQ_TIMER) && !defined(PLATFORM_X86_64)
+    irq_flags_t f;
+    __asm__ volatile("mrs %0, daif\n\tmsr daifset, #3" : "=r"(f) :: "memory");
+    return f;
+#else
+    return irq_save();
+#endif
+}
+
 struct task *task_current(void)
 {
-    irq_flags_t flags = irq_save();
+    irq_flags_t flags = task_current_irq_save();
     uint32_t cpu = cpu_id();
     RACE_INJECT_POINT(RI_S2_TASK_CURRENT);
     struct task *t = task_current_on_cpu(cpu);
