@@ -170,6 +170,11 @@ jobs:
             make_args: ""
           - id: qemu-test-NET_SSHD=ON
             make_args: "NET_SSHD=ON RUNTIME_TEST=OFF"
+          # Forced-window scheduler race tests (#1365 S2): RACE_INJECT=ON
+          # SWITCH_CHECK=ON WORK_STEALING=ON, the four race tests x20
+          # (Makefile STEAL_RACES, docs/testing.md).
+          - id: qemu-test-steal-races
+            make_args: "STEAL_RACES=ON"
     name: ${{ matrix.id }}
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 4

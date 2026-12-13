@@ -782,6 +782,14 @@ static void test_task_current_migration(void)
 #if defined(CONFIG_RACE_INJECT)
     uart_printf(" window_delays=%u", race_inject_delays(RI_S2_TASK_CURRENT));
 #endif
+    /* A call that migrated is the only one that can catch the #1505 race.
+     * Without RACE_INJECT none may migrate (ARM64 QEMU: only CPU 0 ticks,
+     * so a busy worker is rarely preempted; even on x86-64, where every CPU
+     * ticks, about 1 run in 10 has none), so say so instead of passing as if
+     * the window had been tested. */
+    if (tc_moved == 0) {
+        uart_printf(" WINDOW-NOT-EXERCISED");
+    }
     uart_printf("\n");
     TEST_ASSERT_TRUE_MESSAGE(done, "workers did not finish");
     TEST_ASSERT_TRUE_MESSAGE((0) == (tc_wrong), "task_current() returned another task");

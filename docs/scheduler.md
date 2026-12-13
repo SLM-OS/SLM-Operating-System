@@ -1488,10 +1488,13 @@ another CPU is still running on their stack: the victim's outgoing task in
 its switch window (re-queued READY before `switch_to` saved it; the
 `preempt_disabled[victim]` early-out is a relaxed hint and a thief that
 read it as 0 just before the victim set it gets past it, #1216), and a
-`pi_mutex` or sleep waiter made READY by an unlock or wake before it
-reached `schedule()` (#1122). Both are safe because the thief's
-`schedule()` switches a task in only after its old CPU released it
-(`pick_ready_locked`, ADR 0008). `test_steal_midswitch_outgoing_task` and
+`pi_mutex` waiter made READY by an unlock before it reached `schedule()`
+(#1122). Both are safe because the thief's `schedule()` switches a task in
+only after its old CPU released it (`pick_ready_locked`, ADR 0008). The
+check does not depend on how a task got onto the queue, so the same
+argument covers a `task_sleep` waiter woken before it switched away and a
+task moved by the rebalance walker; neither of those two paths has a
+forced test of its own. `test_steal_midswitch_outgoing_task` and
 `test_pi_mutex_waiter_steal` (`kernel/tests/test_steal_races.c`) force
 both windows with `RACE_INJECT=ON` (points 301, 302, 310 in
 `kernel/include/steal_race.h`) and fail with that check removed;
@@ -1503,7 +1506,7 @@ the victim's queue) and fails with the generation check removed.
 
 `task_current()` is two loads: this CPU's id (`cpu_id()`, MPIDR or the
 LAPIC id through `cpu_logical_id()`), then `current_task[id]`. It runs
-both with IRQs masked (`irq_save`/`irq_restore`, `kernel/sched/task.c`;
+both with IRQs masked (`irq_save_tick`/`irq_restore`, `kernel/sched/task.c`;
 IRQs and FIQs under `PI5_FIQ_TIMER`, where the Pi 5 tick is an FIQ).
 Before #1505 they ran with the caller's IRQ state, and a task with IRQs on
 could take a tick between them, be stolen, and resume on another CPU with
@@ -1521,8 +1524,19 @@ around the call themselves. One exception is unchanged: inside
 outgoing code reads `next`. `test_task_current_migration`
 (`kernel/tests/test_steal_races.c`) checks every return against the caller
 while workers queued on CPU 0 keep being stolen; `RACE_INJECT=ON` holds
-the window open 1 ms (point 320, `RI_S2_TASK_CURRENT`).
+the window open 1 ms (point 320, `RI_S2_TASK_CURRENT`). Without
+`RACE_INJECT` a run in which no call migrated prints
+`WINDOW-NOT-EXERCISED` (the usual case on ARM64 QEMU, where only CPU 0
+takes ticks).
+
+The mask costs one DAIF save, mask and restore per call (about 3.8 ns per
+switch on Jetson when `schedule()` went through it, `docs/perf/context-switch.md`).
+`schedule()` and `scheduler_tick()` already run with IRQs masked and a
+known CPU id, so they read `task_current_on_cpu(cpu)` directly. The
+masking helper, `irq_save_tick()` in `spinlock.h`, is one function shared
+by `schedule()` and `task_current()`; its `PI5_FIQ_TIMER` branch is
+compile-checked only (no `PI5_FIQ_TIMER` image has been booted with it).
 
 ---
 
-*Last updated: May 2026*
+*Last updated: December 2026*

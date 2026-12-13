@@ -201,22 +201,9 @@ static inline void rq_unlock_masked(uint32_t cpu)
     spin_unlock(SPINLOCK_AT(rq_lock, cpu));
 }
 
-/*
- * Mask every interrupt class that can reach scheduler_tick and so a nested
- * schedule() (ADR 0008 part 1): IRQ, plus FIQ where the Pi 5 tick is an FIQ.
- * The saved word is the whole DAIF (RFLAGS on x86), so irq_restore and
- * rq_unlock_irqrestore restore it exactly.
- */
-static inline irq_flags_t sched_irq_save(void)
-{
-#if defined(PI5_FIQ_TIMER) && !defined(PLATFORM_X86_64)
-    irq_flags_t f;
-    __asm__ volatile("mrs %0, daif\n\tmsr daifset, #3" : "=r"(f) :: "memory");
-    return f;
-#else
-    return irq_save();
-#endif
-}
+/* The tick-class mask (IRQ, plus FIQ under PI5_FIQ_TIMER) lives in
+ * spinlock.h as irq_save_tick(), shared with task_current() (#1505). */
+#define sched_irq_save() irq_save_tick()
 
 /*
  * Per-CPU run queue access. The run queues live in cacheable BSS
@@ -666,11 +653,15 @@ static inline struct task *idle_waiting(uint32_t cpu)
  *
  * This check is also what makes work stealing safe for a task that is still
  * on a CPU: the victim's outgoing task in its switch window (#1216) and a
- * pi_mutex or sleep waiter made READY before it switched away (#1122) can
- * both be stolen (sched_try_steal validates only queue membership under
+ * pi_mutex waiter made READY before it switched away (#1122) can both be
+ * stolen (sched_try_steal validates only queue membership under
  * rq_lock[victim]), and both are switched in here only after their old CPU
  * has saved them. Regression tests: test_steal_midswitch_outgoing_task and
- * test_pi_mutex_waiter_steal (kernel/tests/test_steal_races.c).
+ * test_pi_mutex_waiter_steal (kernel/tests/test_steal_races.c). The same
+ * argument covers any other way a task becomes READY on a queue while still
+ * on a CPU (a task_sleep waiter woken before it switched away, a task the
+ * rebalance walker moves), since the check does not depend on how the task
+ * got onto the queue; those two paths have no forced test of their own.
  */
 static struct task *pick_ready_locked(struct cpu_runqueue *rq, uint32_t cpu,
                                       struct task *next, struct task *current)
@@ -2779,7 +2770,11 @@ relock:
         goto relock;
     }
 
-    struct task *current = task_current();
+    /* this_cpu is pinned (IRQs masked since the read, above), so the task
+     * running here is current_task[this_cpu]: read it directly instead of
+     * through task_current(), whose own IRQ save/restore (#1505) cost about
+     * 3.8 ns per switch on Jetson on this timed path. */
+    struct task *current = task_current_on_cpu(this_cpu);
     struct task *next = pick_next_task(this_cpu);
     SLOT_TRACE_ONLY(uint32_t st_state0 = current ? (uint32_t)current->state : 0xFFFF;)
 
@@ -3160,7 +3155,8 @@ void scheduler_tick(void)
     {
         struct cpu_runqueue *rq = cpu_rq(cpu);
         rq->total_ticks++;
-        struct task *cur = task_current();
+        /* Tick handler: IRQs masked on this CPU, cpu is its id. */
+        struct task *cur = task_current_on_cpu(cpu);
         if (task_counts_as_running(cur)) {
             rq->running_ticks++;
         }
