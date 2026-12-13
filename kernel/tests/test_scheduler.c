@@ -3003,7 +3003,7 @@ static void pdmf_run(const struct pdmf_cfg *cfg)
     if (cfg->shape == PDMF_MASKED) {
         TEST_ASSERT_EQUAL_UINT32(0, s.bad);
     }
-#if defined(CONFIG_WORK_STEALING)
+#if CONFIG_WORK_STEALING     /* config.h defines it as 0 when off */
     if (steal) {
         /* Coverage, not correctness: the run stole tasks (the workers are
          * the only unpinned tasks it creates; bg_steals shows the rest)
