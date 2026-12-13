@@ -99,7 +99,20 @@ Other defects 1-9: "old" control is not benchmark code (cite r1 benchmark-plus-h
 
 ### Resume (2026-12-12/13)
 
-Session restarted for a new labctl version; builders respawned from STATE.md files (S1, S2 finishing round 1; S5 round 3; S6 round 3). After the restart every labctl call fails ("Error executing tool"), so hardware work (S0 and S3 runs, S5 interleaved ledger) waits on labctl.
+Session restarted for a new labctl version; builders respawned from STATE.md files (S1, S2 finishing round 1; S5 round 3; S6 round 3). After the restart every labctl call fails ("Error executing tool"), so hardware work (S0 and S3 runs, S5 interleaved ledger) waits on labctl. The cause was the shared labctl database migrated past the installed schema (SchemaTooNewError); fixed by the user on 2026-12-13, and the hardware session ran that day.
+
+### Hardware session (2026-12-13, pi-5-1 and jetson-nano-2)
+
+All images were built through the build queue with a clean tree, sha256 recorded in the provenance list and checked on the board with `kernel status`. Jetson images went in as one-shot UEFI session entries (`jetson-uefi-deploy.sh` session form, BootNext; production `SLMOS.efi` untouched); Pi images through `boot_test` deploys.
+
+- **S0 (b7a867bd), cross-CPU wake.** Production on both boards: `bench ipc cross` round trip fell from the benchmark's tick-bound 10 ms p99 to about 2.85 us mean on pi-5-1 (p99 2889 ns) and about 2.06 us on jetson-nano-2 (p99 <= 2144 ns, max <= 2816 ns), with wake SGIs taken. `bench context` unchanged (pi 238, Jetson 160-162 ns); `ipc same` 867 / 612 ns. Test image 5/5 on all three S0 tests on both boards; Jetson `xwake` cpu0->5 0 of 2000 wakes over 1 ms. **One residual on pi-5-1:** in production boot 2, one round trip of 1000 took 10.003 ms and CPU 2 counted one SGI fewer than every other run: one wake not delivered (or not sent) and recovered by the next tick, 1 in about 12,000 cross wakes. Not seen on the Jetson. Raw: S0 r1 evidence/hw-orch.
+- **S1 (a91613a5), PD_WITNESS.** Natural rate `test_preempt_flag_follows_migrated_task` x1000, 3 boots per board: 3000/3000 pass on each board, 0 witness violations. Forced (RACE_INJECT, x30): all pass on both boards.
+- **S2 (4887b616), stealing.** `bench stealing --sustain 2500 --assert-shares` x5 per boot, 2 boots per board: all ASSERT-SHARES pass, every task completed, PushFull 0.
+- **S3 r2 (7d6d37bb).** Migration test kernel (4 tests x10) and kill test kernel (15 tests x10) all pass on both boards; s3-1241 counters 0; LOCKDEP 0. **`bench ipc same` regressed +17 % on both boards:** jetson-nano-2 729 ns against 621.3 ns on a base control boot interleaved in the same session (+107.5 ns), pi-5-1 +144 ns (+16.8 %). `bench context` unchanged. Cause not diagnosed (the round-2 wait_lock change on the exit/kill path or a block/wake path change); given to the S3 round-2 critic and carried into S3 round 3. `ipc cross` is tick-bound on S3 (it has no S0 fix).
+- **S4 r3 (5c7ec97a), R3 wake on Jetson.** `test_wake_during_switch_out` x200 on 15 boots: 3000/3000 pass, 0 NOT-FINISHED, 0 `[S4-slot]` records, no panic, LOCKDEP 0.
+- **S5 r3 (7f5768bf).** H4: `ai_hailo` worker appears when the policy is switched in, goes away on switch back, no hang. Ledger below.
+
+Board time: Jetson session boots failed to reach the session entry 3 times (F11 or Down lost on the console); a power cycle and retry fixed each.
 
 ### S6 round 2 (head 5eaff504), Fable critic: FAIL, 2 of 4 cells pass
 
@@ -189,6 +202,21 @@ Method: production image of the component head; `bench context` (1000 timed swit
 | S5 r2 (657bfcf3) | pi-5-1 | 237.67 ns (238,238,238,238,237,237) | 237.17 ns | +0.21 % | 0.96 | no |
 | S5 r2 (657bfcf3) | jetson-nano-2 | 161.33 ns (163,160,161,162,161,161) | 159.83 ns | +0.94 % | 2.18 | no |
 
+Interleaved session, 2026-12-13 (base fbbd0ebf and heads in turn, 3 boots x 3 runs per image; boot-level means in brackets; runs within a boot are not independent):
+
+| Component (head) | Board | Head mean | Base mean (same session) | Delta | Welch t | Flag |
+|---|---|---|---|---|---|---|
+| S1 (a91613a5) | jetson-nano-2 | 160.33 ns [161, 160, 160] | 160.00 ns [160.3, 159.7, 160] | +0.33 ns | 0.71 | no |
+| S1 (a91613a5) | pi-5-1 | 238.00 ns [238, 238, 238] | 238.33 ns [238.3, 238.7, 238] | -0.33 ns | -1.41 | no |
+| S2 (4887b616) | jetson-nano-2 | 163.78 ns [164, 164, 163.3] | 160.00 ns | +3.78 ns (+2.4 %) | 8.13 | no (below 5 %, but boot means do not overlap: real) |
+| S2 (4887b616) | pi-5-1 | 238.89 ns [238.3, 240, 238.3] | 238.33 ns | +0.56 ns | 1.31 | no |
+| S5 r3 (7f5768bf) | jetson-nano-2 | 160.89 ns [160.3, 160.7, 161.7] | 160.00 ns | +0.89 ns | 1.84 | no |
+| S5 r3 (7f5768bf) | pi-5-1 | 237.78 ns [238, 238.3, 237] | 238.33 ns | -0.56 ns | -1.71 | no |
+
+S4 r3 (5c7ec97a) against S2 (4887b616), the code it is built on: interleaved after/before x3 boots per board, 2 runs per boot. jetson-nano-2 164.33 against 164.00 ns (+0.33, t 0.67); pi-5-1 239.83 against 240.17 ns (-0.33, t -0.49). No change. pi-5-1 read about 240 ns for both images in this later session against about 238 earlier in the day, so only same-session comparisons hold.
+
+S0 (b7a867bd) and S3 r2 (7d6d37bb) production boots, not interleaved with base except one Jetson base control for S3: S0 `bench context` pi 236-239, Jetson 159-162 ns (no change); S3 r2 Jetson 160-164 ns, base control 160 ns.
+
 S5 r2 heap lock section (IRQs masked, new `mem` counter), jetson-nano-2 production, Qwen 1.5B: alloc max 768 ns throughout; free max 608 ns over 1,259,442 ops before any unload, 483,424 ns after one unload and reload. `slm unload` takes ~57 s on the benchmark image too (#1180, commented).
 
 ## Integration
@@ -207,6 +235,8 @@ recovery relay released; pi-5-1 off, `kernel_2712.img` 6935256 bytes (2026-10-29
 | jetson-nano-2 | `SLMOS.efi` replaced by the Step 0 baseline image 8d7b7565 (original kept as `SLMOS.efi.prev`, `jetson-uefi-deploy.sh` replace form); BootOrder unchanged | 11:45Z | superseded |
 | jetson-nano-2 | original `SLMOS.efi` (e639471193f089e7) copied to the host (`build/kernel/nano2-SLMOS.efi.orig-e6394711` in the main checkout); from then on each image goes in with `PREV=replace` (S5 test, suite and production images; the benchmark suite image) | 14:58-15:22Z | on, running the fbbd0ebf test kernel; power-on boots it (suite then shell) |
 | pi-5-1 | S5 images in turn as `kernel_2712.img` (H1 repro, x1000, suite, production); `kernel_2712.img.prev` still the original | 14:31-14:55Z | off; power-on boots S5's production image |
+| jetson-nano-2 | 2026-12-13 session: every image as a one-shot UEFI session entry (`EFI/SLMOS/SESSION.efi`, Boot000F, BootNext); `SLMOS.efi`, `.prev` and BootOrder untouched. `--session-clear` at the end deleted Boot000F and the session file; `--check` matched the record taken before the session | 2026-12-13 | on at `slmos>`, fbbd0ebf production (power-on boots it) |
+| pi-5-1 | 2026-12-13 session: `boot_test` deploys of S0, S1, S2, S3 r2, S4 r3, S5 r3 images as `kernel_2712.img`; then S5 r2 production written back | 2026-12-13 | off; power-on boots S5 r2 production (657bfcf3); `.prev` is the original |
 
 ## Dissent
 
