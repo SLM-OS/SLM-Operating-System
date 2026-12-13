@@ -1799,6 +1799,15 @@ static void coh_regs_task(void *arg)
 {
     struct coh_regs_slot *s = (struct coh_regs_slot *)arg;
     uint64_t nonce = s->nonce;
+    /* S6 MUTATION B: the last CPU's worker is stuck RUNNING for 150 s. */
+    if (s == &g_regs_slots[cpu_count - 1u]) {
+        uart_printf("[mut_b] coh_r%u spinning 150 s\r\n", (unsigned)(cpu_count - 1u));
+        uint64_t t0 = coh_cntpct();
+        uint64_t lim = coh_ms_to_ticks(150000ull);
+        while (coh_cntpct() - t0 < lim) {
+            __asm__ volatile("yield" ::: "memory");
+        }
+    }
     coh_regs_read(&s->r, s->impdef);
     coh_stlr(&s->done, nonce);
 }
