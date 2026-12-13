@@ -1966,6 +1966,10 @@ static inline void steal_trace_note(struct steal_trace_cpu *tr,
     }
 }
 
+#if defined(CONFIG_RACE_INJECT)
+volatile uint32_t pd_ri_steal_oncpu[MAX_CPUS];   /* pd_race_points.h */
+#endif
+
 /*
  * Attempt to steal one READY task from another CPU's run queue.
  *
@@ -2189,6 +2193,15 @@ static struct task *sched_try_steal(uint32_t this_cpu)
             rq_unlock_irqrestore(victim, flags);
 
             if (stealable) {
+#if defined(CONFIG_RACE_INJECT)
+                /* #1284 forcing evidence (pd_race_points.h): taken while
+                 * its previous CPU was still switching it out. Read after
+                 * the victim's rq_lock was dropped, so a 1 here is a 1
+                 * the candidate still had after the removal. */
+                if (__atomic_load_n(&candidate->on_cpu, __ATOMIC_ACQUIRE)) {
+                    pd_ri_steal_oncpu[this_cpu]++;
+                }
+#endif
                 sched_diag[this_cpu].steal_successes++;
                 steal_trace_note(tr, now, STEAL_OUT_OK);
                 return candidate;

@@ -607,11 +607,13 @@ The checks, all read with the tick masked (`kernel/include/pd_witness.h`):
 W1 the flag of the CPU a task resumes on in `schedule()` is 1 before the
 post-switch clear, W2 it is 0 after it, W1F/W2F the same around
 `task_entry_trampoline`'s clear, W3 every store to `preempt_disabled[idx]`
-(C stores go through `PD_STORE`; `resched_trampoline` calls the check from
-assembly) is made by CPU `idx`, and W4 `schedule()`'s no-switch return
+(every C store outside `kernel/tests/`, including the Pi 5 `irqtest single`
+diagnostic, goes through `PD_STORE`; `resched_trampoline` calls the check
+from assembly) is made by CPU `idx`, and W4 `schedule()`'s no-switch return
 leaves the flag as it was when the run-queue lock was taken. A violation
 prints `[PDW] violation <kind>: cpu=... task ... expected=... observed=...
-detail=<site>` (the first 8). At the end of every run (full suite, filtered
+detail=<site>` (the first 8; printed without the UART lock, since some
+checks run under `rq_lock` with IRQs masked). At the end of every run (full suite, filtered
 run, `ktest`) the harness prints
 
 ```
@@ -626,24 +628,49 @@ which seeds one per kind inside `pd_witness_seed_begin()`/`_end()`.
 
 **Forcing tests (`RACE_INJECT=ON`, ARM64).** `test_pdmf_*` in
 `kernel/tests/test_scheduler.c` run the worker loop of
-`test_preempt_flag_follows_migrated_task` with spinners on CPUs 1 and 2,
-the unpinned workers steered there and moved to CPU 3 with
-`sched_migrate_task()` when found READY, and delays armed at the points of
-`kernel/include/pd_race_points.h` (schedule()'s resume, clear, switch window
-and early return, the steal after the victim's flag check, the first run,
-both sides of `resched_trampoline`'s `bl schedule`, and the worker's own
-read gap). Each nonzero flag read is classified as stale (the worker was
-switched or moved between its `cpu_id()` read and its flag read) or fresh
-(a kernel defect); every test asserts fresh == 0 and no unexpected witness
-report, and the masked read shape asserts no nonzero read at all.
-`test_pdmf_unpinned_read_gap` uses the read of the test as it was when
-#1284 was seen (IRQs open between the two reads) and reads stale flags by
-design. The trampoline points are hit only on Pi 5 and Jetson
-(`SECONDARY_PREEMPT` is not built for QEMU).
+`test_preempt_flag_follows_migrated_task` under delays armed at the points
+of `kernel/include/pd_race_points.h` (schedule()'s resume, clear, switch
+window and early return, the steal after the victim's flag check, the first
+run, both sides of `resched_trampoline`'s `bl schedule`, and the worker's
+own read gap), in one of two load designs:
+
+- mover (`test_pdmf_unpinned_*`, `_masked_read_gap`, `_resume`, `_clear`,
+  `_window_steal`, `_first_run`, `_early_ret`, `_tramp`, `_all`): spinners
+  on CPUs 1 and 2, the unpinned workers woken there and moved to CPU 3 with
+  `sched_migrate_task()` when found READY. The mover takes nearly every
+  requeued worker, so these runs move workers by migration; they steal
+  about once per run (`steals=` in the printed line), and
+  `test_pdmf_window_steal` covers the held switch window with migrations,
+  not with steals in it.
+- steal (`test_pdmf_steal`, `_steal_window`, `_steal_unpinned`): no mover;
+  the workers stay unpinned and loop on `task_sleep_ms(1)`, so every
+  wake-up publishes them for stealing on the CPU the policy picks, with one
+  spinner on each busy CPU (1-2, or 1-3 with 6 or more CPUs) and the other
+  CPUs idle as thieves. The line prints each CPU's steals, its steals of a
+  task whose `on_cpu` was still 1 (`oncpu_steals=`, taken inside the
+  previous CPU's switch window; counted only in `RACE_INJECT` builds) and
+  the reads per CPU. `_steal_window` forces the steal into the window
+  (thief delayed 3 ms after the victim's flag check, window held 2 ms).
+
+Each nonzero flag read is classified from the task's switch count read
+before `cpu_id()`, right after the flag load and again (masked, with the
+CPU id and that CPU's flag) after it: `fresh` (no switch between the two
+reads: the task read its own CPU's flag as nonzero, a kernel defect),
+`bad_moved` (switched between the reads and on another CPU at the flag
+load: the test race), `same_cpu` (switched and back on the CPU it read
+before the flag load: a kernel defect), `indet` (switched again after the
+flag load) and `pd2` (the masked re-read of the current CPU's flag is
+nonzero: a kernel defect). Every test asserts `fresh`, `same_cpu` and `pd2`
+are 0 and no unexpected witness report; the masked shape asserts no
+nonzero read at all. `test_pdmf_unpinned_read_gap` and
+`test_pdmf_steal_unpinned` use the read of the test as it was when #1284
+was seen (IRQs open between the two reads) and read moved flags by design;
+those counts are printed, not asserted. The trampoline points are hit only
+on Pi 5 and Jetson (`SECONDARY_PREEMPT` is not built for QEMU).
 
 ```bash
 make test RACE_INJECT=ON WORK_STEALING=ON \
-    TEST_FILTER=test_pdmf_unpinned_read_gap,test_pdmf_masked_read_gap,test_pdmf_all \
+    TEST_FILTER=test_pdmf_unpinned_read_gap,test_pdmf_masked_read_gap,test_pdmf_steal_window \
     TEST_REPEAT=30 TEST_TIMEOUT=550
 ```
 

@@ -54,7 +54,21 @@ static void pdw_count(uint32_t kind, uint32_t cpu)
     }
 }
 
-/* A violation. `cpu` is the CPU the check ran on (read masked). */
+/*
+ * A violation. `cpu` is the CPU the check ran on (read masked).
+ *
+ * Callers include schedule() under rq_lock[cpu] with IRQs masked (W4, and
+ * W3 at the SCHED_SET store), and resched_trampoline with IRQs masked. The
+ * print therefore takes no lock: uart_printf_unlocked, as slot_trace.c's
+ * dump does. The locked uart_printf would add a UART-lock-inside-rq_lock
+ * nesting that no other scheduler path has and that nothing checks, so a
+ * debug print would carry its own deadlock risk (and on a mutation that
+ * fires on every CPU, all of them would queue on one lock with the tick
+ * masked). Unlocked, a line can interleave with
+ * another CPU's output; the counters, not the text, are what the harness
+ * checks. Prints are bounded: PDW_PRINT_MAX outside seed brackets, plus one
+ * per seeded violation (test_pd_witness.c seeds one per kind).
+ */
 static void pdw_record(uint32_t kind, uint32_t cpu, int expected, int observed,
                        uint32_t detail)
 {
@@ -69,7 +83,7 @@ static void pdw_record(uint32_t kind, uint32_t cpu, int expected, int observed,
         return;
     }
     struct task *t = task_current();
-    uart_printf("\n[PDW] violation %s%s: cpu=%u task id=%u name='%s' "
+    uart_printf_unlocked("\n[PDW] violation %s%s: cpu=%u task id=%u name='%s' "
                 "expected=%d observed=%d detail=%u\n",
                 pdw_names[kind], seeded ? " (seeded)" : "", cpu,
                 t ? (unsigned int)t->id : 0u, t ? t->name : "(none)",

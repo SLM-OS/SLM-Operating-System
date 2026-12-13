@@ -30,13 +30,17 @@
  *  W3 "owner"       at every store to preempt_disabled[idx] (schedule()'s set
  *                   and clear, scheduler_start(), task_entry_trampoline,
  *                   resched_trampoline's set and clear, the cooperative
- *                   tick's save and restore): idx == cpu_id(). This is the
- *                   writer rule itself, checked at the writer, so it sees a
- *                   wrong-CPU set (CPU Y writes CPU X's flag: the #1242
- *                   class) on the CPU that makes it, whatever X is doing.
- *                   Not covered: the Pi 5 `irqtest single` diagnostic
- *                   (PI5_IRQ_DIAG, shell_sys.c), which sets and clears
- *                   its own CPU's flag with IRQs masked.
+ *                   tick's save and restore, the Pi 5 `irqtest single`
+ *                   diagnostic's set and clear in shell_sys.c):
+ *                   idx == cpu_id(). This is the writer rule itself,
+ *                   checked at the writer, so it sees a wrong-CPU set (CPU
+ *                   Y writes CPU X's flag: the #1242 class) on the CPU that
+ *                   makes it, whatever X is doing. Every C store outside
+ *                   the tests goes through PD_STORE below, so the check
+ *                   and the store use the same index expression. The two
+ *                   assembly stores in resched_trampoline pass x0 to the
+ *                   check and then store through x0; a bug that changed
+ *                   x0 between the call and the store would not be seen.
  *                   W1 sees the same defect only from Y's incoming task, as
  *                   a 0 where 1 is expected, and X's next switch-in erases
  *                   the stray 1 without a trace.
@@ -65,6 +69,8 @@
 #define PDW_SITE_TRAMP_CLEAR    6u   /* resched_trampoline: after schedule */
 #define PDW_SITE_COOP_SET       7u   /* coop_preempt_maybe_tick(): set */
 #define PDW_SITE_COOP_RESTORE   8u   /* coop_preempt_maybe_tick(): restore */
+#define PDW_SITE_IRQTEST_SET    9u   /* shell `irqtest single` (Pi 5 diag): set */
+#define PDW_SITE_IRQTEST_CLEAR  10u  /* shell `irqtest single`: clear */
 #define PDW_SITE_SEEDED         99u  /* test_pd_witness.c */
 
 #if !defined(__ASSEMBLER__)
@@ -129,8 +135,9 @@ void pd_witness_seed_end(void);
 #endif /* CONFIG_PD_WITNESS */
 
 /*
- * PD_STORE(cpu, val, site): every C store to preempt_disabled[] goes
- * through this, so the W3 owner check always sees the index the store
+ * PD_STORE(cpu, val, site): every C store to preempt_disabled[] outside
+ * kernel/tests/ goes through this (the two assembly stores in
+ * resched_trampoline call the check themselves), so the W3 owner check always sees the index the store
  * really uses (a mutation or a bug in the index changes both). Without
  * PD_WITNESS it is exactly `preempt_disabled[cpu].v = val`. Needs sched.h.
  */

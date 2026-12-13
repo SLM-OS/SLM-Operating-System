@@ -2537,6 +2537,50 @@ static void test_preempt_flag_follows_migrated_task(void)
  * candidate windows (pd_race_points.h), with load so that ticks switch and
  * tasks move.
  *
+ * Two load designs (struct pdmf_cfg .mode):
+ *
+ * PDMF_MOVER (test_pdmf_unpinned_*, _masked_read_gap, the kernel-window
+ * tests). Two spinners pinned to each of CPUs 1 and 2, so every tick there
+ * switches between tasks. Before each sleep pdmf_a points its affinity at
+ * CPU 1 and pdmf_b at CPU 2, so the wake-up queues it there; right after
+ * waking it sets its affinity back to any CPU (for a running task that
+ * stores the field only) and reads the flag at once, so the CPU id it reads
+ * is 1 or 2 (the printed ab_cpus[] counts exactly that id, and only CPUs 1
+ * and 2 appear in it). pdmf_c keeps the committed test's pinned rotation
+ * over CPUs 1-3. The test task, on CPU 0, loops on yield() and moves
+ * pdmf_a or pdmf_b to CPU 3 with sched_migrate_task() whenever it finds one
+ * READY on CPU 1 or 2 with its affinity open: a worker requeued in its read
+ * gap resumes on CPU 3 (the old test also moved workers with
+ * sched_migrate_task()). The mover takes almost every such worker, so this
+ * design produces mover migrations, not steals: about one steal per run
+ * (printed steals[]), by CPU 3. It does not exercise stolen resumes.
+ *
+ * PDMF_STEAL (test_pdmf_steal, test_pdmf_steal_window). No mover and no
+ * pinning of the workers. The kernel publishes a task for stealing only
+ * when it is added to a run queue with its affinity open
+ * (scheduler_add_task_to_cpu: a wake-up or a creation); a task requeued by
+ * a tick is not published. So all three workers keep CPU_AFFINITY_ANY and
+ * loop on task_sleep_ms(1) followed by a burst of masked reads
+ * (cfg->burst_us): every wake-up goes through the policy's placement
+ * (scheduler_add_task) and publishes the worker on the CPU it picks. One
+ * spinner is pinned to each "home" CPU (1 and 2; 1, 2 and 3 when there are
+ * 6 or more CPUs), which leaves the home CPUs' ready counts equal to the
+ * idle CPUs' (the spinner is running, not queued), so the heuristic
+ * policy's least-loaded choice falls on a busy home CPU for a share of the
+ * wake-ups. Such a worker waits behind the spinner until that CPU's next
+ * tick, and an idle CPU (CPU 3 on QEMU; CPUs 4 and 5 on Jetson; CPU 0
+ * where the test task runs as a task) steals it first and resumes it. The
+ * test task sleeps instead of yielding, so CPU 0 idles too. Before the
+ * workers start, the steal counters are sampled over PDMF_BG_MS with the
+ * spinners alone (bg_steals: steals of anything else). Printed per run:
+ * each CPU's steal successes, its steals of a task whose on_cpu was still
+ * 1 (oncpu_steals: taken while the CPU that last ran it was inside its
+ * switch window switching it out; pd_race_points.h) and its switch_defer
+ * count (a CPU that found the task it picked still on_cpu 1, after a steal
+ * or a wake-up, defers its switch-in: ADR 0008), CPU changes between
+ * consecutive reads, and the reads per CPU id. The mover design prints the
+ * same counters.
+ *
  * Two read shapes:
  *   PDMF_MASKED    the committed test's read (cpu_id() and the flag as a
  *                  pair with the tick masked);
@@ -2545,34 +2589,32 @@ static void test_preempt_flag_follows_migrated_task(void)
  * RI_S1_PDM_READ_GAP sits between the two reads in both shapes (inside the
  * masked pair in PDMF_MASKED, where a delay can move nothing).
  *
- * On every nonzero read the worker records, with the tick masked, the CPU
- * it is on now and whether its switch count changed across the two reads:
- *   stale  it was switched out between the reads (switches changed) or is
- *          on another CPU now: the read indexed a CPU it had left, whose
- *          flag is 1 by design while that CPU is inside schedule();
- *   fresh  same CPU, no switch in between: the flag of the CPU the task
- *          was running on was nonzero outside the scheduler, a kernel
- *          defect. Every forced test asserts fresh == 0.
- * Every forced test also asserts that the witness (PD_WITNESS, when built)
- * recorded no unexpected violation during the run, and the masked shape
- * asserts bad == 0. The unpinned shape is expected to read stale flags under
- * forcing; its count is the reproduction of #1284's observation and is
- * printed, not asserted.
- *
- * Load: two spinners pinned to each of CPUs 1 and 2, so every tick there
- * switches between two tasks (a switch window on that CPU every 10 ms).
- * Before each sleep pdmf_a points its affinity at CPU 1 and pdmf_b at CPU 2,
- * so the wake-up queues it there, and right after waking it sets its
- * affinity back to any CPU (for a running task that stores the field
- * only), so while it reads it is an unpinned task on a loaded CPU: a tick
- * there requeues it READY and published for stealing, and CPU 3 (no pinned
- * load) or CPU 0 (the test task's yield() loop) can steal it. pdmf_c keeps
- * the committed test's pinned rotation over CPUs 1-3. The printed line has
- * each CPU's steal successes during the run and the CPUs pdmf_a and pdmf_b
- * read. While the run lasts, the test task moves pdmf_a or pdmf_b to CPU 3
- * with sched_migrate_task() whenever it finds one READY on CPU 1 or 2 with
- * its affinity open, so a worker requeued in its read gap resumes on
- * another CPU (the old test also moved workers with sched_migrate_task()).
+ * Classification of a nonzero read (pdmf_classify). The task's switch
+ * count (`switches`, incremented by schedule() when it picks the task as
+ * next, before switch_to) is read before cpu_id() (sw0) and right after the
+ * flag load (sw1); then, masked, the CPU it is on (now), that CPU's flag
+ * (pd2) and the switch count again (sw2):
+ *   fresh     sw1 == sw0: no switch-in between the two reads, so the task
+ *             ran on CPU c throughout and read its own CPU's flag as
+ *             nonzero outside the scheduler. A kernel defect.
+ *   moved     sw1 != sw0, sw2 == sw1, now != c: switched between the two
+ *             reads and not since, so at the flag load it was on `now`,
+ *             not c: it read the flag of a CPU it had left, which is 1 by
+ *             design while that CPU is inside schedule(). The test race.
+ *   same_cpu  sw1 != sw0, sw2 == sw1, now == c: switched out between the
+ *             reads and back on c before the flag load, then read c's flag
+ *             as nonzero while running on c. A kernel defect.
+ *   indet     sw2 != sw1: switched again between the flag load and the
+ *             masked re-read, so the CPU at the flag load is not known.
+ *   pd2       the masked re-read of the flag of the CPU the task is on is
+ *             nonzero. A kernel defect.
+ * Not distinguishable: a switch-in that lands between the flag load and the
+ * sw1 load (two consecutive loads) makes a fresh read look moved or
+ * same_cpu. Every test asserts fresh == 0, same_cpu == 0, pd2 == 0 and no
+ * unexpected witness report; the masked shape and the steal design also
+ * assert no nonzero read at all. The unpinned shape is expected to read
+ * moved flags under forcing; its count is the reproduction of #1284's
+ * observation and is printed, not asserted.
  * ============================================================================ */
 
 #include "race_inject.h"
@@ -2580,6 +2622,7 @@ static void test_preempt_flag_follows_migrated_task(void)
 #include "pd_witness.h"
 
 enum pdmf_shape { PDMF_MASKED, PDMF_UNPINNED };
+enum pdmf_mode { PDMF_MOVER, PDMF_STEAL };
 
 struct pdmf_point {
     uint32_t id;
@@ -2590,29 +2633,38 @@ struct pdmf_point {
 struct pdmf_cfg {
     const char *name;
     enum pdmf_shape shape;
-    bool spinners;
+    enum pdmf_mode mode;
     uint32_t run_ms;
+    uint32_t burst_us;                  /* PDMF_STEAL: reads per wake-up */
     uint32_t npts;
     struct pdmf_point pts[8];
 };
 
 struct pdmf_worker {
-    volatile uint32_t runs;
-    volatile uint32_t moved;
+    volatile uint32_t runs;             /* wake-ups (bursts in PDMF_STEAL) */
+    volatile uint32_t reads;
+    volatile uint32_t moved;            /* CPU id changes between reads */
     volatile uint32_t bad;
-    volatile uint32_t bad_stale;
     volatile uint32_t bad_fresh;
+    volatile uint32_t bad_moved;
+    volatile uint32_t bad_same_cpu;
+    volatile uint32_t bad_indet;
+    volatile uint32_t pd2_nonzero;
     volatile uint32_t bad_cpu;          /* id read before the flag, first bad */
     volatile uint32_t bad_cpu_now;      /* CPU at the re-read, first bad */
     volatile uint32_t cpus[MAX_CPUS];   /* reads per CPU id read */
 } __attribute__((aligned(64)));
 
-#define PDMF_SPINNERS   4               /* two on each of CPUs 1 and 2 */
+#define PDMF_SPINNERS_MAX   6           /* two on each home CPU */
 #define PDMF_RUN_MS_DEFAULT 1000
+#define PDMF_RUN_MS_STEAL   3000
+#define PDMF_BG_MS          300         /* PDMF_STEAL: steals before the workers */
 
 static struct pdmf_worker pdmf_w[PDM_WORKERS];
 static volatile uint32_t pdmf_stop;
 static volatile uint32_t pdmf_shape_sel;
+static volatile uint32_t pdmf_nhome;    /* PDMF_STEAL: home CPUs are 1..nhome */
+static volatile uint32_t pdmf_burst_us; /* PDMF_STEAL: cfg->burst_us */
 
 static void pdmf_spin(void *arg)
 {
@@ -2622,6 +2674,37 @@ static void pdmf_spin(void *arg)
     }
 }
 
+/* Classify a nonzero read (see the block comment). c: the id read before
+ * the flag; sw0/sw1: the switch count before cpu_id() and right after the
+ * flag load. */
+static void pdmf_classify(struct pdmf_worker *w, struct task *self,
+                          uint32_t c, uint64_t sw0, uint64_t sw1)
+{
+    irq_flags_t fl = irq_save();
+    uint32_t now = cpu_id();
+    int pd2 = now < MAX_CPUS ? preempt_disabled[now].v : 0;
+    uint64_t sw2 = __atomic_load_n(&self->switches, __ATOMIC_RELAXED);
+    irq_restore(fl);
+
+    if (w->bad++ == 0) {
+        w->bad_cpu = c;
+        w->bad_cpu_now = now;
+    }
+    if (pd2 != 0) {
+        w->pd2_nonzero++;
+    }
+    if (sw1 == sw0) {
+        w->bad_fresh++;
+    } else if (sw2 != sw1) {
+        w->bad_indet++;
+    } else if (now != c) {
+        w->bad_moved++;
+    } else {
+        w->bad_same_cpu++;
+    }
+}
+
+/* PDMF_MOVER worker: one read per wake-up, in the configured shape. */
 static void pdmf_task(void *arg)
 {
     uint32_t idx = (uint32_t)(uintptr_t)arg;
@@ -2641,6 +2724,7 @@ static void pdmf_task(void *arg)
         }
 
         uint64_t sw0 = __atomic_load_n(&self->switches, __ATOMIC_RELAXED);
+        uint64_t sw1;
         uint32_t c;
         int pd;
         if (unpinned) {
@@ -2648,27 +2732,17 @@ static void pdmf_task(void *arg)
             c = cpu_id();
             RACE_INJECT_POINT(RI_S1_PDM_READ_GAP);
             pd = preempt_disabled[c].v;
+            sw1 = __atomic_load_n(&self->switches, __ATOMIC_RELAXED);
         } else {
             irq_flags_t fl = irq_save();
             c = cpu_id();
             RACE_INJECT_POINT(RI_S1_PDM_READ_GAP);
             pd = preempt_disabled[c].v;
+            sw1 = __atomic_load_n(&self->switches, __ATOMIC_RELAXED);
             irq_restore(fl);
         }
         if (pd != 0) {
-            irq_flags_t fl = irq_save();
-            uint32_t now = cpu_id();
-            irq_restore(fl);
-            uint64_t sw1 = __atomic_load_n(&self->switches, __ATOMIC_RELAXED);
-            if (w->bad++ == 0) {
-                w->bad_cpu = c;
-                w->bad_cpu_now = now;
-            }
-            if (now != c || sw1 != sw0) {
-                w->bad_stale++;
-            } else {
-                w->bad_fresh++;
-            }
+            pdmf_classify(w, self, c, sw0, sw1);
         }
         if (c != last) {
             w->moved++;
@@ -2677,6 +2751,57 @@ static void pdmf_task(void *arg)
         if (c < MAX_CPUS) {
             w->cpus[c]++;
         }
+        w->reads++;
+        w->runs++;
+    }
+}
+
+/* PDMF_STEAL worker: unpinned; each wake-up publishes it on the CPU the
+ * policy picks, then a burst of reads (in the configured shape) wherever
+ * it resumed. */
+static void pdmf_steal_task(void *arg)
+{
+    uint32_t idx = (uint32_t)(uintptr_t)arg;
+    struct pdmf_worker *w = &pdmf_w[idx];
+    struct task *self = task_current();
+    uint64_t burst = timer_get_frequency() / 1000000u * pdmf_burst_us;
+    bool unpinned = pdmf_shape_sel == PDMF_UNPINNED;
+    uint32_t last = MAX_CPUS;
+    while (!__atomic_load_n(&pdmf_stop, __ATOMIC_ACQUIRE)) {
+        task_sleep_ms(1);
+
+        uint64_t t0 = timer_get_count();
+        while (timer_get_count() - t0 < burst &&
+               !__atomic_load_n(&pdmf_stop, __ATOMIC_ACQUIRE)) {
+            uint64_t sw0 = __atomic_load_n(&self->switches, __ATOMIC_RELAXED);
+            uint64_t sw1;
+            uint32_t c;
+            int pd;
+            if (unpinned) {
+                c = cpu_id();
+                RACE_INJECT_POINT(RI_S1_PDM_READ_GAP);
+                pd = preempt_disabled[c].v;
+                sw1 = __atomic_load_n(&self->switches, __ATOMIC_RELAXED);
+            } else {
+                irq_flags_t fl = irq_save();
+                c = cpu_id();
+                RACE_INJECT_POINT(RI_S1_PDM_READ_GAP);
+                pd = preempt_disabled[c].v;
+                sw1 = __atomic_load_n(&self->switches, __ATOMIC_RELAXED);
+                irq_restore(fl);
+            }
+            if (pd != 0) {
+                pdmf_classify(w, self, c, sw0, sw1);
+            }
+            if (last != MAX_CPUS && c != last) {
+                w->moved++;
+            }
+            last = c;
+            if (c < MAX_CPUS) {
+                w->cpus[c]++;
+            }
+            w->reads++;
+        }
         w->runs++;
     }
 }
@@ -2684,7 +2809,7 @@ static void pdmf_task(void *arg)
 static bool pdmf_all_terminated(void *ctx)
 {
     struct task **t = ctx;
-    for (int i = 0; i < PDM_WORKERS + PDMF_SPINNERS; i++) {
+    for (int i = 0; i < PDM_WORKERS + PDMF_SPINNERS_MAX; i++) {
         if (t[i] && __atomic_load_n(&t[i]->state, __ATOMIC_ACQUIRE) != TASK_TERMINATED) {
             return false;
         }
@@ -2692,9 +2817,19 @@ static bool pdmf_all_terminated(void *ctx)
     return true;
 }
 
+static void pdmf_print_cpus(const char *label, const uint32_t *v)
+{
+    uart_printf(" %s=[", label);
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        uart_printf("%s%u", c ? "," : "", v[c]);
+    }
+    uart_printf("]");
+}
+
 static void pdmf_run(const struct pdmf_cfg *cfg)
 {
     static const char *const names[PDM_WORKERS] = { "pdmf_a", "pdmf_b", "pdmf_c" };
+    bool steal = cfg->mode == PDMF_STEAL;
 
     if (cpu_count < 4) {
         TEST_ASSERT(1);
@@ -2705,40 +2840,64 @@ static void pdmf_run(const struct pdmf_cfg *cfg)
 #endif
     pdmf_stop = 0;
     pdmf_shape_sel = cfg->shape;
+    pdmf_nhome = (steal && cpu_count >= 6) ? 3u : 2u;
+    pdmf_burst_us = cfg->burst_us;
     for (int i = 0; i < PDM_WORKERS; i++) {
         pdmf_w[i] = (struct pdmf_worker){ 0 };
     }
 
-    struct task *t[PDM_WORKERS + PDMF_SPINNERS] = { 0 };
-    if (cfg->spinners) {
-        for (int i = 0; i < PDMF_SPINNERS; i++) {
-            uint32_t cpu = (uint32_t)(i / 2) + 1;   /* 1, 1, 2, 2 */
-            t[PDM_WORKERS + i] = task_create("pdmf_spin", pdmf_spin, NULL);
-            TEST_ASSERT_NOT_NULL(t[PDM_WORKERS + i]);
-            t[PDM_WORKERS + i]->cpu_affinity = cpu;
-            scheduler_add_task_to_cpu(t[PDM_WORKERS + i], cpu);
+    struct task *t[PDM_WORKERS + PDMF_SPINNERS_MAX] = { 0 };
+    /* Mover: two spinners on each of CPUs 1 and 2. Steal: one on each home
+     * CPU (see the block comment). */
+    uint32_t nspin = steal ? pdmf_nhome : 4u;
+    for (uint32_t i = 0; i < nspin; i++) {
+        uint32_t cpu = steal ? i + 1u : i / 2u + 1u;
+        t[PDM_WORKERS + i] = task_create("pdmf_spin", pdmf_spin, NULL);
+        TEST_ASSERT_NOT_NULL(t[PDM_WORKERS + i]);
+        t[PDM_WORKERS + i]->cpu_affinity = cpu;
+        scheduler_add_task_to_cpu(t[PDM_WORKERS + i], cpu);
+    }
+    uint32_t bg_steals = 0;
+    if (steal) {
+        uint32_t b0 = 0;
+        for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+            b0 += sched_diag[c].steal_successes;
         }
+        task_sleep_ms(PDMF_BG_MS);
+        for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+            bg_steals += sched_diag[c].steal_successes;
+        }
+        bg_steals -= b0;
     }
     for (uint32_t p = 0; p < cfg->npts; p++) {
         race_inject_arm(cfg->pts[p].id, cfg->pts[p].delay_us, 0xFFFFFFFFu,
                         RACE_INJECT_ANY_CPU);
     }
     for (int i = 0; i < PDM_WORKERS; i++) {
-        t[i] = task_create(names[i], pdmf_task, (void *)(uintptr_t)i);
+        t[i] = task_create(names[i], steal ? pdmf_steal_task : pdmf_task,
+                           (void *)(uintptr_t)i);
         TEST_ASSERT_NOT_NULL(t[i]);
     }
     for (int i = 0; i < PDM_WORKERS; i++) {
         scheduler_add_task_to_cpu(t[i], 2);
     }
 
-    uint32_t steals0[MAX_CPUS];
+    uint32_t steals[MAX_CPUS] = { 0 };
+    uint32_t defers[MAX_CPUS] = { 0 };
+    uint32_t oncpu[MAX_CPUS] = { 0 };
     for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
-        steals0[c] = sched_diag[c].steal_successes;
+        steals[c] = sched_diag[c].steal_successes;
+        defers[c] = sched_diag[c].switch_defer;
+        oncpu[c] = pd_ri_steal_oncpu[c];
     }
     uint64_t f = timer_get_frequency();
     uint64_t t0 = timer_get_count();
     uint32_t migrations = 0;
     while (timer_get_count() - t0 < f / 1000u * cfg->run_ms) {
+        if (steal) {
+            task_sleep_ms(2);   /* CPU 0 idles and may steal */
+            continue;
+        }
         /* Mover: an unpinned worker found READY on CPU 1 or 2 (requeued
          * by a tick there, or woken and not yet run) is moved to CPU 3
          * with sched_migrate_task(), the production move of a READY task
@@ -2759,36 +2918,58 @@ static void pdmf_run(const struct pdmf_cfg *cfg)
     }
     long long w = test_wait_until("pdmf_done", pdmf_all_terminated, t,
                                   TEST_WAIT_S(2));
-
-    uint32_t runs = 0;
-    uint32_t moved = 0;
-    uint32_t bad = 0;
-    uint32_t stale = 0;
-    uint32_t fresh = 0;
-    for (int i = 0; i < PDM_WORKERS; i++) {
-        runs += pdmf_w[i].runs;
-        moved += pdmf_w[i].moved;
-        bad += pdmf_w[i].bad;
-        stale += pdmf_w[i].bad_stale;
-        fresh += pdmf_w[i].bad_fresh;
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        steals[c] = sched_diag[c].steal_successes - steals[c];
+        defers[c] = sched_diag[c].switch_defer - defers[c];
+        oncpu[c] = pd_ri_steal_oncpu[c] - oncpu[c];
     }
-    uart_printf("  pdmf %s: shape=%s runs=%u moved=%u bad=%u stale=%u fresh=%u",
+
+    struct pdmf_worker s = { 0 };
+    uint32_t ab[MAX_CPUS] = { 0 };
+    uint32_t all[MAX_CPUS] = { 0 };
+    uint32_t thief_reads = 0;
+    for (int i = 0; i < PDM_WORKERS; i++) {
+        const struct pdmf_worker *x = &pdmf_w[i];
+        s.runs += x->runs;
+        s.reads += x->reads;
+        s.moved += x->moved;
+        s.bad += x->bad;
+        s.bad_fresh += x->bad_fresh;
+        s.bad_moved += x->bad_moved;
+        s.bad_same_cpu += x->bad_same_cpu;
+        s.bad_indet += x->bad_indet;
+        s.pd2_nonzero += x->pd2_nonzero;
+        for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+            all[c] += x->cpus[c];
+            if (i != PDM_PINNED) {
+                ab[c] += x->cpus[c];
+            }
+            if (steal && (c == 0 || c > pdmf_nhome)) {
+                thief_reads += x->cpus[c];
+            }
+        }
+    }
+    uart_printf("  pdmf %s: shape=%s mode=%s runs=%u reads=%u moved=%u bad=%u "
+                "fresh=%u bad_moved=%u same_cpu=%u indet=%u pd2=%u",
                 cfg->name, cfg->shape == PDMF_UNPINNED ? "unpinned" : "masked",
-                runs, moved, bad, stale, fresh);
+                steal ? "steal" : "mover", s.runs, s.reads, s.moved, s.bad,
+                s.bad_fresh, s.bad_moved, s.bad_same_cpu, s.bad_indet,
+                s.pd2_nonzero);
     for (uint32_t p = 0; p < cfg->npts; p++) {
         uart_printf(" ri%u=%u/%u", cfg->pts[p].id,
                     race_inject_delays(cfg->pts[p].id),
                     race_inject_hits(cfg->pts[p].id));
     }
-    uart_printf(" migrations=%u steals=[", migrations);
-    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
-        uart_printf("%s%u", c ? "," : "", sched_diag[c].steal_successes - steals0[c]);
+    uart_printf(" migrations=%u", migrations);
+    pdmf_print_cpus("steals", steals);
+    pdmf_print_cpus("defer", defers);
+    pdmf_print_cpus("oncpu_steals", oncpu);
+    if (steal) {
+        uart_printf(" bg_steals=%u thief_reads=%u", bg_steals, thief_reads);
+        pdmf_print_cpus("cpus", all);
+    } else {
+        pdmf_print_cpus("ab_cpus", ab);
     }
-    uart_printf("] ab_cpus=[");
-    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
-        uart_printf("%s%u", c ? "," : "", pdmf_w[0].cpus[c] + pdmf_w[1].cpus[c]);
-    }
-    uart_printf("]");
     for (int i = 0; i < PDM_WORKERS; i++) {
         if (pdmf_w[i].bad) {
             uart_printf(" %s:first(c=%u,now=%u)", names[i],
@@ -2798,23 +2979,38 @@ static void pdmf_run(const struct pdmf_cfg *cfg)
     uart_printf("\n");
 
     if (w < 0) {
-        for (int i = 0; i < PDM_WORKERS + PDMF_SPINNERS; i++) {
+        for (int i = 0; i < PDM_WORKERS + PDMF_SPINNERS_MAX; i++) {
             if (t[i] && t[i]->state != TASK_TERMINATED) {
                 scheduler_terminate_task(t[i]);
             }
         }
     }
-    for (int i = 0; i < PDM_WORKERS + PDMF_SPINNERS; i++) {
+    for (int i = 0; i < PDM_WORKERS + PDMF_SPINNERS_MAX; i++) {
         if (t[i]) {
             task_destroy(t[i]);
         }
     }
 
     TEST_ASSERT_TRUE(w >= 0);
-    TEST_ASSERT_EQUAL_UINT32(0, fresh);
+    TEST_ASSERT_EQUAL_UINT32(0, s.bad_fresh);
+    TEST_ASSERT_EQUAL_UINT32(0, s.bad_same_cpu);
+    TEST_ASSERT_EQUAL_UINT32(0, s.pd2_nonzero);
     if (cfg->shape == PDMF_MASKED) {
-        TEST_ASSERT_EQUAL_UINT32(0, bad);
+        TEST_ASSERT_EQUAL_UINT32(0, s.bad);
     }
+#if defined(CONFIG_WORK_STEALING)
+    if (steal) {
+        /* Coverage, not correctness: the run stole tasks (the workers are
+         * the only unpinned tasks it creates; bg_steals shows the rest)
+         * and the workers read on a thief CPU. */
+        uint32_t nst = 0;
+        for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+            nst += steals[c];
+        }
+        TEST_ASSERT_TRUE(nst > 0);
+        TEST_ASSERT_TRUE(thief_reads > 0);
+    }
+#endif
 #if defined(CONFIG_PD_WITNESS)
     TEST_ASSERT_EQUAL_UINT32(0, (uint32_t)(pd_witness_unexpected() - pdw0));
 #endif
@@ -2823,8 +3019,8 @@ static void pdmf_run(const struct pdmf_cfg *cfg)
 /* The old (unpinned) read, unforced: the natural rate under the same load. */
 static void test_pdmf_unpinned_natural(void)
 {
-    static const struct pdmf_cfg c = { "unpinned_natural", PDMF_UNPINNED, true, PDMF_RUN_MS_DEFAULT, 0,
-                                       { { 0, 0 } } };
+    static const struct pdmf_cfg c = { "unpinned_natural", PDMF_UNPINNED, PDMF_MOVER,
+                                       PDMF_RUN_MS_DEFAULT, 0, 0, { { 0, 0 } } };
     pdmf_run(&c);
 }
 
@@ -2833,7 +3029,7 @@ static void test_pdmf_unpinned_natural(void)
 static void test_pdmf_unpinned_read_gap(void)
 {
     static const struct pdmf_cfg c = {
-        "unpinned_read_gap", PDMF_UNPINNED, true, PDMF_RUN_MS_DEFAULT, 2,
+        "unpinned_read_gap", PDMF_UNPINNED, PDMF_MOVER, PDMF_RUN_MS_DEFAULT, 0, 2,
         { { RI_S1_PDM_READ_GAP, 12000 }, { RI_S1_WINDOW, 4000 } } };
     pdmf_run(&c);
 }
@@ -2842,7 +3038,7 @@ static void test_pdmf_unpinned_read_gap(void)
 static void test_pdmf_masked_read_gap(void)
 {
     static const struct pdmf_cfg c = {
-        "masked_read_gap", PDMF_MASKED, true, PDMF_RUN_MS_DEFAULT, 2,
+        "masked_read_gap", PDMF_MASKED, PDMF_MOVER, PDMF_RUN_MS_DEFAULT, 0, 2,
         { { RI_S1_PDM_READ_GAP, 12000 }, { RI_S1_WINDOW, 4000 } } };
     pdmf_run(&c);
 }
@@ -2850,23 +3046,27 @@ static void test_pdmf_masked_read_gap(void)
 /* Kernel windows, masked read (witness and the worker read both armed). */
 static void test_pdmf_resume(void)
 {
-    static const struct pdmf_cfg c = { "resume", PDMF_MASKED, true, PDMF_RUN_MS_DEFAULT, 1,
-                                       { { RI_S1_RESUME, 300 } } };
+    static const struct pdmf_cfg c = { "resume", PDMF_MASKED, PDMF_MOVER,
+                                       PDMF_RUN_MS_DEFAULT, 0, 1, { { RI_S1_RESUME, 300 } } };
     pdmf_run(&c);
 }
 
 static void test_pdmf_clear(void)
 {
-    static const struct pdmf_cfg c = { "clear", PDMF_MASKED, true, PDMF_RUN_MS_DEFAULT, 1,
-                                       { { RI_S1_CLEAR, 300 } } };
+    static const struct pdmf_cfg c = { "clear", PDMF_MASKED, PDMF_MOVER,
+                                       PDMF_RUN_MS_DEFAULT, 0, 1, { { RI_S1_CLEAR, 300 } } };
     pdmf_run(&c);
 }
 
-/* The switch window held open, and thieves delayed between the victim's
- * flag check and its deque: a steal of a task in its switch window. */
+/* The switch window held open (2 ms) and thieves delayed between the
+ * victim's flag check and its deque, under the mover design. That design
+ * yields about one steal per run (the mover takes the requeued workers
+ * first), so this test covers the held window with migrations, not steals
+ * in the window; test_pdmf_steal_window does that. */
 static void test_pdmf_window_steal(void)
 {
-    static const struct pdmf_cfg c = { "window_steal", PDMF_MASKED, true, PDMF_RUN_MS_DEFAULT, 2,
+    static const struct pdmf_cfg c = { "window_steal", PDMF_MASKED, PDMF_MOVER,
+                                       PDMF_RUN_MS_DEFAULT, 0, 2,
                                        { { RI_S1_WINDOW, 2000 },
                                          { RI_S1_STEAL_AFTER_PD, 300 } } };
     pdmf_run(&c);
@@ -2875,7 +3075,8 @@ static void test_pdmf_window_steal(void)
 /* resched_trampoline (SECONDARY_PREEMPT builds; elsewhere 0 hits). */
 static void test_pdmf_tramp(void)
 {
-    static const struct pdmf_cfg c = { "tramp", PDMF_MASKED, true, PDMF_RUN_MS_DEFAULT, 2,
+    static const struct pdmf_cfg c = { "tramp", PDMF_MASKED, PDMF_MOVER,
+                                       PDMF_RUN_MS_DEFAULT, 0, 2,
                                        { { RI_S1_TRAMP_BEFORE, 300 },
                                          { RI_S1_TRAMP_AFTER, 300 } } };
     pdmf_run(&c);
@@ -2883,27 +3084,75 @@ static void test_pdmf_tramp(void)
 
 static void test_pdmf_first_run(void)
 {
-    static const struct pdmf_cfg c = { "first_run", PDMF_MASKED, true, PDMF_RUN_MS_DEFAULT, 1,
-                                       { { RI_S1_FIRST_RUN, 300 } } };
+    static const struct pdmf_cfg c = { "first_run", PDMF_MASKED, PDMF_MOVER,
+                                       PDMF_RUN_MS_DEFAULT, 0, 1, { { RI_S1_FIRST_RUN, 300 } } };
     pdmf_run(&c);
 }
 
 static void test_pdmf_early_ret(void)
 {
-    static const struct pdmf_cfg c = { "early_ret", PDMF_MASKED, true, PDMF_RUN_MS_DEFAULT, 1,
-                                       { { RI_S1_EARLY_RETURN, 300 } } };
+    static const struct pdmf_cfg c = { "early_ret", PDMF_MASKED, PDMF_MOVER,
+                                       PDMF_RUN_MS_DEFAULT, 0, 1, { { RI_S1_EARLY_RETURN, 300 } } };
     pdmf_run(&c);
 }
 
 /* Every kernel window at once, and the read gap, on the masked read. */
 static void test_pdmf_all(void)
 {
-    static const struct pdmf_cfg c = { "all", PDMF_MASKED, true, PDMF_RUN_MS_DEFAULT, 8,
+    static const struct pdmf_cfg c = { "all", PDMF_MASKED, PDMF_MOVER,
+                                       PDMF_RUN_MS_DEFAULT, 0, 8,
                                        { { RI_S1_RESUME, 200 }, { RI_S1_CLEAR, 200 },
                                          { RI_S1_WINDOW, 1000 }, { RI_S1_TRAMP_BEFORE, 200 },
                                          { RI_S1_TRAMP_AFTER, 200 }, { RI_S1_FIRST_RUN, 200 },
                                          { RI_S1_EARLY_RETURN, 200 },
                                          { RI_S1_STEAL_AFTER_PD, 200 } } };
+    pdmf_run(&c);
+}
+
+/* Steal design, unforced: workers stolen from loaded home CPUs by idle
+ * thieves, masked reads on the thief. */
+static void test_pdmf_steal(void)
+{
+    static const struct pdmf_cfg c = { "steal", PDMF_MASKED, PDMF_STEAL,
+                                       PDMF_RUN_MS_STEAL, 2000, 0, { { 0, 0 } } };
+    pdmf_run(&c);
+}
+
+/* Steal design with the steal forced into the victim's switch window: the
+ * thief is delayed 3 ms after it reads the victim's flag as 0 (RI 209), so
+ * the victim can requeue the worker (still published from its wake-up)
+ * and enter its window meanwhile, or the worker can switch out and be
+ * woken onto the victim while its previous CPU is still in that window;
+ * the window is held 2 ms (RI 202) and the resume and clear 200 us (RI 200,
+ * 201). The thief then takes the worker while the CPU that ran it is still
+ * switching it out (on_cpu 1: oncpu_steals[] of the thief) and defers the
+ * switch-in until that CPU releases it. */
+static void test_pdmf_steal_window(void)
+{
+    static const struct pdmf_cfg c = { "steal_window", PDMF_MASKED, PDMF_STEAL,
+                                       PDMF_RUN_MS_STEAL, 2000, 4,
+                                       { { RI_S1_STEAL_AFTER_PD, 3000 },
+                                         { RI_S1_WINDOW, 2000 },
+                                         { RI_S1_RESUME, 200 },
+                                         { RI_S1_CLEAR, 200 } } };
+    pdmf_run(&c);
+}
+
+/* The same forcing as test_pdmf_steal_window with the old (unpinned) read
+ * and its gap held 3 ms (RI 206) inside every read of the burst: a worker
+ * preempted in the gap is requeued on the CPU it read and can be stolen
+ * before its flag read, the #1284 shape through a real steal. Its moved
+ * reads are printed, not asserted; fresh, same_cpu and pd2 must stay 0 and
+ * the witness silent. */
+static void test_pdmf_steal_unpinned(void)
+{
+    static const struct pdmf_cfg c = { "steal_unpinned", PDMF_UNPINNED, PDMF_STEAL,
+                                       PDMF_RUN_MS_STEAL, 2000, 5,
+                                       { { RI_S1_PDM_READ_GAP, 3000 },
+                                         { RI_S1_STEAL_AFTER_PD, 3000 },
+                                         { RI_S1_WINDOW, 2000 },
+                                         { RI_S1_RESUME, 200 },
+                                         { RI_S1_CLEAR, 200 } } };
     pdmf_run(&c);
 }
 #endif /* CONFIG_RACE_INJECT */
@@ -7559,6 +7808,9 @@ int test_suite_scheduler(void)
     RUN_TEST(test_pdmf_first_run);
     RUN_TEST(test_pdmf_early_ret);
     RUN_TEST(test_pdmf_all);
+    RUN_TEST(test_pdmf_steal);
+    RUN_TEST(test_pdmf_steal_window);
+    RUN_TEST(test_pdmf_steal_unpinned);
 #endif
     RUN_TEST(test_migrate_ready_during_switch_out);      /* #1234 R3 */
     RUN_TEST(test_wake_during_switch_out);               /* #1234 R3 */

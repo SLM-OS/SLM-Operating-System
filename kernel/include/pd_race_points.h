@@ -36,4 +36,14 @@
 /* sched_try_steal(): the victim's flag read 0, before its deque lock. */
 #define RI_S1_STEAL_AFTER_PD    209
 
+#if defined(CONFIG_RACE_INJECT) && !defined(__ASSEMBLER__)
+#include <stdint.h>
+/* sched_try_steal() (sched.c), RACE_INJECT builds only: steals per thief
+ * CPU of a task whose on_cpu was still 1 when it was taken, i.e. while the
+ * CPU that last ran it was inside its switch window switching it out (the
+ * thief then defers the switch-in, ADR 0008). Evidence counter for the
+ * #1284 steal forcing tests; not in production images. */
+extern volatile uint32_t pd_ri_steal_oncpu[];
+#endif
+
 #endif /* PD_RACE_POINTS_H */
