@@ -437,8 +437,10 @@ the option off the kernel's `.text` is unchanged.
 misread (`task_current()` returning the task the old CPU runs now, see
 "`task_current()` and migration" below) is a candidate cause of the R3
 wake NOT-FINISHED of #1262, not a proven one: in QEMU, with the misread
-forced, it produces the #1262 form, but no natural-rate failure has yet
-been tied to a recorded misread. In R3 wake the misread comes from two
+forced, it produces the #1262 form, and the one natural-rate occurrence of
+that form recorded so far followed a misread one iteration earlier (below),
+but no step from the misread to the stranded tasks has been traced. In R3
+wake the misread comes from two
 callers: the worker's `sched_set_task_affinity(task_current(), ...)` and
 `sleep_ms_common()`'s `self`. The chains seen with the misread forced
 (old code: the #1505 fix reverted, RACE_INJECT point 500 between the two
@@ -463,10 +465,20 @@ reads; S4 gauntlet round 2):
 - `task_exit()` misreads another task and terminates it (`task_exit:
   schedule returned!`, round 1); a boot can also go silent after an
   iteration with a `sleep_ms_common()` misread of a worker or mover.
-Without the forcing, R3 wake with only the witness compiled in (hooked,
-no delay) recorded no misread in QEMU (`docs/evidence` of the S4 round),
-so the QEMU natural-rate failures of round 1 came from a window widened by
-the round-1 hook. With `RACE_INJECT=ON`: point 500
+Without the forcing (old code, R3 wake with only the witness compiled in:
+hooked, no delay) QEMU recorded 2 misreads in 2517 iterations and one
+NOT-FINISHED of exactly the Jetson form: three READY `swo_w` with
+`on_cpu=0`, all assigned to CPU 2, on no queue, CPU 2 `ready=4 qlen=0`,
+unrun for 3 s. The only misread in the 57 iterations before it came in the
+iteration just before: worker 686's `sleep_ms_common()` read CPU 2's mover
+689. The candidate link: the mover, marked BLOCKED and put on the sleep
+queue while it ran, exited when the movers stopped while still linked on
+the sleep queue, and `task_create()` does not unlink a reused slot, so a
+task of the next iteration in that slot would sit on the sleep queue with
+`wake_time_ns` 0 and be woken (READY, queued) while running or queued.
+That link is inferred, not traced. The round-1 hook, which ran the filter
+between the two reads, widened the window: 7 failure onsets in 996
+iterations there against 1 in 2517 here. With `RACE_INJECT=ON`: point 500
 (`RI_S4_TASK_CURRENT_GAP`, `kernel/include/task.h`) is a filtered delay
 that, with the fix, sits ahead of the masked loads; a witness after the
 loads compares every return with a masked reread of `current_task[]` and
