@@ -516,9 +516,16 @@ struct task *task_current(void);
 #define RI_S4_TASK_CURRENT_GAP 500u
 typedef bool (*task_current_ri_filter_t)(const struct task *t);
 void task_current_ri_set_filter(task_current_ri_filter_t f);
-/* Calls in which the caller was on another CPU after the delay (each also
- * prints an [S4-witness] line). */
+/* Witness: calls in which the caller was on another CPU after the delay,
+ * so the read returned the old CPU's current task; the last
+ * TASK_CURRENT_RI_LOG are kept (tests print them as [S4-witness]). */
+#define TASK_CURRENT_RI_LOG 16u
+struct task_current_ri_record {
+    uint32_t from_cpu, to_cpu, got_id, got_idle;
+    char got_name[16];
+};
 uint32_t task_current_ri_moved_count(void);
+bool task_current_ri_record_get(uint32_t n, struct task_current_ri_record *out);
 #endif
 
 /*
