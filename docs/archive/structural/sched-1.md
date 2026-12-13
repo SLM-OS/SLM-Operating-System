@@ -58,13 +58,13 @@ Pi boot 1 is kept: its output is complete).
 
 | Component | State | Critic round | Cells passed/failed | Open fixes | Issues filed |
 |---|---|---|---|---|---|
-| S0 #1396 cross-CPU wake | building (head rerun) | - | - | - | - |
-| S1 #1287 PD_WITNESS, #1284 | building (mutations M1-M3) | - | - | - | #1499 |
-| S2 #1216 #139 #1210 #1122 | building | - | - | - | #1505 (P1) |
-| S3 #1241 #1147 | building r2 | 1 | 1/2 (a P, b P) | 1241: test the snapshot retry with a non-wait_lock mover, correct the locking comment, forced ran==0, rate unit; 1147: msg_send waiter test, slm.task_kill, other force-terminators, assigned_cpu of a running task; defects 1-10 | #1500 |
-| S4 #1262 | r2 FAIL; r3 building (r2 head 3c33d1d3 = S4 + S2 4887b616) | 2 | r1: 1/3; r2: 1/3 (S4.c pass; S4.a, S4.b PARTIAL) | trace misread to #1262 signature (exited mover left on sleep queue, slot reuse); plain >= 7965, hooked >= 12600; Jetson 3000 R3 (labctl down) | - |
-| S5 L6 unsafe rows | r2 FAIL; r3 fixes held for resume (head 657bfcf3) | 2 | r2: 10/1 (S5.z PARTIAL) | S5.z ledger row + interleaved base/head Jetson measure; D1-D8 | #1497, #1498, #1507 |
-| S6 test flakes | r2 FAIL; r3 building (head 5eaff504) | 2 | r2: 2/2 (S6.a, S6.b PARTIAL) | S6.a fixes 1-3, S6.b fixes 4-5, defects 1-6 | - |
+| S0 #1396 cross-CPU wake | r1 FAIL; r2 building | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
+| S1 #1287 PD_WITNESS, #1284 | r1 FAIL; r2 building | 1 | 2/3 (a, c, d PARTIAL) | LOCKDEP=OFF build break; mutation and forced-test defects; CPU 0 hardware coverage | #1499 |
+| S2 #1216 #139 #1210 #1122 | r1 FAIL; r2 building | 1 | 3/2 (a, d PARTIAL) | x86 RI runs; >= 3000 natural x86; ipc same; Jetson +3.78 ns zero-cost form | #1505 (P1) |
+| S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
+| S4 #1262 | r3 PASS; r4 (defects only) building | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
+| S5 L6 unsafe rows | r3 FAIL; r4 building | 3 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF argument false (kernel tasks run with D/A/F open); DAIF test; nine tests x1000 on both boards | #1497, #1498, #1507 |
+| S6 test flakes | r3 building | 2 | r2: 2/2 (a, b PARTIAL) | S6.a fixes 1-3, S6.b fixes 4-5, defects 1-6 | #1513 |
 | Integration | - | - | - | - | - |
 
 ## Pause (2026-12-08 ~18:55Z)
