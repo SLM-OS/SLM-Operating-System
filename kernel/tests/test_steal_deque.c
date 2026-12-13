@@ -446,6 +446,12 @@ static void test_max_tasks_distinct_pushes_fit(void)
  * timer_get_count() over DQ_COST_ITERS pushes, IRQs masked. The kernel wake
  * path adds steal_deque_lock and its IRQ save around this; that part is the
  * same on both sides and is not timed here.
+ *
+ * "compact" (head only, capacity >= 64): the index range is full (64 slots)
+ * with `holes` of them NULL, as steal_deque_remove leaves them; the push
+ * scans all 64 slots, finds no entry, compacts the holes out
+ * (steal_deque_compact) and appends. Each iteration rebuilds that state with
+ * plain stores (not timed: the same rebuild is timed alone and subtracted).
  * ---------------------------------------------------------------------------- */
 #include "../include/timer.h"
 #include "../include/spinlock.h"
@@ -468,6 +474,49 @@ static void dq_cost_fill(steal_deque_t *q, uint32_t fill)
         (void)steal_deque_push(q, &dq_cost_tasks[i]);
     }
 }
+
+#if STEAL_DEQUE_CAPACITY >= 64
+#define DQ_COMPACT_ITERS 4000u
+/* Full index range, `holes` NULL slots at the oldest positions. */
+static void dq_cost_full_with_holes(steal_deque_t *q, uint32_t holes)
+{
+    q->top = 0;
+    q->bottom = STEAL_DEQUE_CAPACITY;
+    for (uint32_t i = 0; i < STEAL_DEQUE_CAPACITY; i++) {
+        q->buf[i] = (i < holes) ? (struct task *)0 : &dq_cost_tasks[i];
+        q->gen_buf[i] = (i < holes) ? 0 : i + 1;
+    }
+}
+
+static void dq_cost_compact(steal_deque_t *q, struct task *t)
+{
+    static const uint32_t holes_set[] = { 1, 8, 32 };
+    for (uint32_t k = 0; k < sizeof(holes_set) / sizeof(holes_set[0]); k++) {
+        uint32_t holes = holes_set[k];
+        irq_flags_t fl = irq_save();
+        uint64_t t0 = timer_get_count();
+        for (uint32_t i = 0; i < DQ_COMPACT_ITERS; i++) {
+            dq_cost_full_with_holes(q, holes);
+            (void)steal_deque_push(q, t);
+        }
+        uint64_t with_push = timer_get_count() - t0;
+        t0 = timer_get_count();
+        for (uint32_t i = 0; i < DQ_COMPACT_ITERS; i++) {
+            dq_cost_full_with_holes(q, holes);
+            __asm__ volatile("" ::: "memory");
+        }
+        uint64_t rebuild = timer_get_count() - t0;
+        uint32_t size_after = steal_deque_size(q);
+        irq_restore(fl);
+        uint64_t net = with_push > rebuild ? with_push - rebuild : 0;
+        uart_printf("  dq-cost: compact range=%u holes=%u push=%u (rebuild %u subtracted) size_after=%u\n",
+                    (unsigned)STEAL_DEQUE_CAPACITY, holes,
+                    (unsigned)(dq_cost_ns(net) / DQ_COMPACT_ITERS),
+                    (unsigned)(dq_cost_ns(rebuild) / DQ_COMPACT_ITERS), size_after);
+        TEST_ASSERT_EQUAL_UINT32(STEAL_DEQUE_CAPACITY - holes + 1, size_after);
+    }
+}
+#endif
 
 static void test_steal_deque_push_cost(void)
 {
@@ -511,6 +560,9 @@ static void test_steal_deque_push_cost(void)
                     (unsigned)(dq_cost_ns(present) / DQ_COST_ITERS), size1);
         TEST_ASSERT_EQUAL_UINT32(size0, size1);
     }
+#if STEAL_DEQUE_CAPACITY >= 64
+    dq_cost_compact(&dqc, t);
+#endif
 }
 
 
