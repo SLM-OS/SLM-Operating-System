@@ -64,7 +64,7 @@ Pi boot 1 is kept: its output is complete).
 | S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
 | S4 #1262 | r3 PASS; r4 (defects only) building | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
 | S5 L6 unsafe rows | r3 FAIL; r4 building | 3 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF argument false (kernel tasks run with D/A/F open); DAIF test; nine tests x1000 on both boards | #1497, #1498, #1507 |
-| S6 test flakes | r3 PASS 4/4 (3a635d94); r4 (2a4b5089, fixes for the r3 other defects) delivered, critic running | 3 | 4/0 | reap_unrun on a reaped slot; #1513; 50-boot smoke 1 fail attributed to #1278 | #1513 |
+| S6 test flakes | r3 PASS 4/4 (3a635d94); r4 FAIL 3/4 (2a4b5089); r5 building | 4 | 3/1 (d PARTIAL) | unforced WS x200 sets dropped and only 50 of 150 boots; multiple_cores_isolated reclaims a task a thief holds mid-steal; no failing mutation for that test | #1513 |
 | Integration | - | - | - | - | - |
 
 ## Pause (2026-12-08 ~18:55Z)
@@ -194,6 +194,20 @@ The critic recounted every forced and natural figure from the raw logs. Old read
 - `RACE_INJECT` added to the wide brace check;
 - doc and manifest labels that call 61e42bff the head, or the object compare final;
 - STATE.md and the report text in the round dir.
+
+### S6 round 4 (head 2a4b5089), Fable critic: FAIL, 3 of 4 cells pass
+
+S6.a to S6.c pass, and all round-3 findings are fixed. The critic's counts from the raw logs match the manifest: 35,000 forced iterations with 0 failures; with the fence disabled, every fenced test fails 20 of 20 runs; on #1513, forced runs failed 100 of 100 on the old trees and 1000 of 1000 pass on the head. It accepted the attribution of the single 50-boot fault (run018, in `luaT_init`) to #1278.
+
+S6.d is PARTIAL:
+- the unforced WORK_STEALING x200 sets were dropped;
+- the full suite ran 50 boots, below the 150 needed (5 times the benchmark's failure interval).
+
+Defects outside the cells:
+- `test_multiple_cores_isolated` can reclaim a task that a thief holds mid-steal (#1213 class);
+- no mutation shows that test's new assertion can fail.
+
+Round 5 has gone to S6.
 
 ### S6 round 3 (head 3a635d94), Fable critic: PASS, 4 of 4 cells pass
 
