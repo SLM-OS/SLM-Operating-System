@@ -60,7 +60,7 @@ Pi boot 1 is kept: its output is complete).
 |---|---|---|---|---|---|
 | S0 #1396 cross-CPU wake | r1 FAIL; r2 building | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
 | S1 #1287 PD_WITNESS, #1284 | DONE: final head 739bcc3a (r4 critic PASS; r5 delta reviewed by orchestrator) | 4 | 5/5 | none | #1499 |
-| S2 #1216 #139 #1210 #1122 | r3 FAIL (57f7eeb1); r4 delivered (8ec2da9f), critic running | 3 | 4/1 (e PARTIAL) | Pi ipc same +22 ns isolated to the task_current() masking (r3 ledger); unpinned wake cost unmeasured; ledger row wording | #1505 (P1) |
+| S2 #1216 #139 #1210 #1122 | r4 FAIL (8ec2da9f); r5 building | 4 | 4/1 (e PARTIAL) | compaction push measured only in the no-move layout (holes oldest); 63-move case unmeasured; x86 single-run spread | #1505 (P1) |
 | S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
 | S4 #1262 | r3 PASS; r4 (defects only) building | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
 | S5 L6 unsafe rows | r3 FAIL; r4 building | 3 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF argument false (kernel tasks run with D/A/F open); DAIF test; nine tests x1000 on both boards | #1497, #1498, #1507 |
@@ -145,6 +145,14 @@ S2 round 3 isolation ledger (orchestrator, pi-5-1, production images, 2026-12-13
 | isoB (deque reverted) | 236.0 (-1.6, t -1.5) | 888.6 (+23.2) |
 
 The `task_current()` masking accounts for the whole Pi `ipc same` cost; the deque change accounts for the context-switch speedup. Two boots (b10 s2r2, b11 isoA) were silent 90 s timeouts with no output, and both passed when retried with the same image (#1195 pattern). Evidence: `$B/S2/r3/evidence/hw-orch-r3/`.
+
+### S2 round 4 (head 8ec2da9f), Fable critic: FAIL, 4 of 5 cells pass
+
+S2.a to S2.d pass. The critic recomputed the Pi ledger from the 18 raw serial files: 108 means, 0 mismatches, and every figure in the row reproduces. With that, the build-directory question is answered by measurement, and the masking cost is accepted as measured and stated.
+
+S2.e is PARTIAL on the compaction push. The test places the holes at the oldest indices, so compaction moves no entry, and the "790-1060 ns, about twice" figure is the cheapest layout. A hole at the newest position moves all 63 entries, and that case is unmeasured.
+
+One of the defects is the orchestrator's: the step that reformatted the raw serial files was not kept. `writeraw.py`, which reproduces all 18 files byte for byte, and the timestamped extractor output have now been added to `hw-orch-r3/`.
 
 ### S2 round 3 (head 57f7eeb1), Fable critic: FAIL, 4 of 5 cells pass
 
