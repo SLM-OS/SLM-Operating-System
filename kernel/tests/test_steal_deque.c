@@ -506,6 +506,10 @@ static void dq_cost_compact(steal_deque_t *q, struct task *t)
             __asm__ volatile("" ::: "memory");
         }
         uint64_t rebuild = timer_get_count() - t0;
+        /* The rebuild loop left the deque full again; one more push shows
+         * the compaction result the timed loop produced each iteration. */
+        dq_cost_full_with_holes(q, holes);
+        (void)steal_deque_push(q, t);
         uint32_t size_after = steal_deque_size(q);
         irq_restore(fl);
         uint64_t net = with_push > rebuild ? with_push - rebuild : 0;

@@ -1528,10 +1528,17 @@ while workers queued on CPU 0 keep being stolen; `RACE_INJECT=ON` holds
 the window open 1 ms (point 320, `RI_S2_TASK_CURRENT`). Without
 `RACE_INJECT` a run in which no call migrated prints
 `WINDOW-NOT-EXERCISED` (the usual case on ARM64 QEMU, where only CPU 0
-takes ticks).
+takes ticks). With `RACE_INJECT` the test fails after
+`TC_UNEXERCISED_MAX` (10) consecutive iterations in which no call migrated,
+so a forced run cannot pass without testing the window.
 
-The mask costs one DAIF save, mask and restore per call (about 3.8 ns per
-switch on Jetson when `schedule()` went through it, `docs/perf/context-switch.md`).
+The mask costs one DAIF save, mask and restore per call: about 3.8 ns per
+switch on Jetson when `schedule()` went through it (round 1), and on Pi 5
+`bench ipc same` +22 ns, about 11 ns per masked call (the round trip calls
+`task_current()` twice, in `block_on_queue`, `kernel/ipc/ipc.c`), isolated
+by reverting only the masking (`docs/perf/context-switch.md`, row "S2 steal
+races"). Narrowing it for callers that already run with IRQs masked is a
+proposal awaiting a decision, not done.
 `schedule()` and `scheduler_tick()` already run with IRQs masked and a
 known CPU id, so they read `task_current_on_cpu(cpu)` directly. The
 masking helper, `irq_save_tick()` in `spinlock.h`, is one function shared
