@@ -60,7 +60,7 @@ Pi boot 1 is kept: its output is complete).
 |---|---|---|---|---|---|
 | S0 #1396 cross-CPU wake | r1 FAIL; r2 building | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
 | S1 #1287 PD_WITNESS, #1284 | DONE: final head 739bcc3a (r4 critic PASS; r5 delta reviewed by orchestrator) | 4 | 5/5 | none | #1499 |
-| S2 #1216 #139 #1210 #1122 | r3 delivered (57f7eeb1), critic running | 2 | 4/1 (e PARTIAL) | Pi ipc same +22 ns isolated to the task_current() masking (r3 ledger); unpinned wake cost unmeasured; ledger row wording | #1505 (P1) |
+| S2 #1216 #139 #1210 #1122 | r3 FAIL (57f7eeb1); r4 building | 3 | 4/1 (e PARTIAL) | Pi ipc same +22 ns isolated to the task_current() masking (r3 ledger); unpinned wake cost unmeasured; ledger row wording | #1505 (P1) |
 | S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
 | S4 #1262 | r3 PASS; r4 (defects only) building | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
 | S5 L6 unsafe rows | r3 FAIL; r4 building | 3 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF argument false (kernel tasks run with D/A/F open); DAIF test; nine tests x1000 on both boards | #1497, #1498, #1507 |
@@ -145,6 +145,19 @@ S2 round 3 isolation ledger (orchestrator, pi-5-1, production images, 2026-12-13
 | isoB (deque reverted) | 236.0 (-1.6, t -1.5) | 888.6 (+23.2) |
 
 The `task_current()` masking accounts for the whole Pi `ipc same` cost; the deque change accounts for the context-switch speedup. Two boots (b10 s2r2, b11 isoA) were silent 90 s timeouts with no output, and both passed when retried with the same image (#1195 pattern). Evidence: `$B/S2/r3/evidence/hw-orch-r3/`.
+
+### S2 round 3 (head 57f7eeb1), Fable critic: FAIL, 4 of 5 cells pass
+
+S2.a to S2.d pass, including the tc assertion and its mutant (fails at iteration 10). S2.e is PARTIAL. The critic recomputed the isolation figures from raw serial and they hold: about 11 ns per masked `task_current()` call, two calls per round trip. What's missing is the deque push cost: it is absent from the ledger row and from the row's Pending cell, the compaction-path push (full index range with NULL slots) is unmeasured, and the ARM64 spread (430-853 ns at 64 entries) is not given. Three defects are the orchestrator's:
+- the cmds files were transcriptions; the unedited serial_send texts were recovered from the session transcript as `bNN-*-serial-raw.txt`;
+- base was built in a different directory from the other three images;
+- isoA and isoB were orchestrator rebuilds, not the builder's binaries.
+
+On the directory question, fbbd0ebf was rebuilt in the same tree (baseO, eba6d5d8) and booted alternating with s2r2, 3 boots each (boots 13-18):
+- baseO against the original base: context -0.3 ns, ipc same +0.6 ns, so the build directory has no measurable effect;
+- s2r2 against baseO: context -7.2 ns (t -10.7), ipc same +21.2 ns (t 15.0).
+
+Round 4 has gone to S2.
 
 ### S1 round 5 (head 739bcc3a): orchestrator review, final
 
