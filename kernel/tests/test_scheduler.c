@@ -3078,24 +3078,78 @@ static void test_task_current_after_tick_and_migration(void)
  * 0 on QEMU ARM64, every CPU elsewhere): up to 200 of the workers'
  * preemptible task_current() calls (the affinity reset and
  * sleep_ms_common's self) are held 12 ms with IRQs enabled, so a tick
- * preempts the worker there and a thief or the rebalancer may move it
- * before it reads current_task[]. Forces #1262's window; a fixed
- * task_current() passes it. */
+ * preempts the worker there. A helper pinned to CPU 1 then moves the
+ * preempted worker to CPU 1 (what a thief or the rebalancer does at the
+ * natural rate), so it resumes on CPU 1 holding the old CPU's number.
+ * Forces #1262's window; a fixed task_current() passes it. */
+static struct task *volatile swo_ri_victim;
+static volatile uint32_t swo_ri_stop;
+static volatile uint32_t swo_ri_moves;
+
 static bool swo_ri_filter(const struct task *t)
 {
     /* Only callers that can be preempted there: a delay with the tick
      * masked (schedule()'s own reads) cannot open the window and would
      * only slow the CPU down. */
-    if (!arch_irqs_enabled()) {
+    if (!arch_irqs_enabled() || !t) {
         return false;
     }
     uint32_t n = swo_nworkers;
     for (uint32_t i = 0; i < n; i++) {
-        if (t && swo_task[i] == t) {
+        if (swo_task[i] == t) {
+#if defined(PLATFORM_QEMU_VIRT)
+            if (cpu_id() == 0)
+#else
+            if (cpu_id() != 1)
+#endif
+            {
+                __atomic_store_n(&swo_ri_victim, (struct task *)t, __ATOMIC_RELEASE);
+            }
             return true;
         }
     }
     return false;
+}
+
+static void swo_ri_helper(void *arg)
+{
+    (void)arg;
+    while (!__atomic_load_n(&swo_ri_stop, __ATOMIC_ACQUIRE)) {
+        struct task *v = __atomic_load_n(&swo_ri_victim, __ATOMIC_ACQUIRE);
+        if (v && __atomic_load_n(&v->state, __ATOMIC_ACQUIRE) == TASK_READY &&
+            !__atomic_load_n(&v->on_cpu, __ATOMIC_ACQUIRE) &&
+            v->assigned_cpu != 1 && v->cpu_affinity == CPU_AFFINITY_ANY) {
+            if (sched_migrate_task(v, 1) == 0) {
+                __atomic_fetch_add(&swo_ri_moves, 1, __ATOMIC_RELAXED);
+            }
+            struct task *exp = v;
+            (void)__atomic_compare_exchange_n(&swo_ri_victim, &exp, NULL, false,
+                                              __ATOMIC_ACQ_REL, __ATOMIC_RELAXED);
+        }
+        yield();
+    }
+}
+
+/* R3 wake at the natural rate with only the witness of point 500 on: the
+ * filter is set but nothing is armed, so no call is delayed; a worker
+ * moved between task_current()'s two reads still prints [S4-witness]. */
+static void test_wake_during_switch_out_tc_witness(void)
+{
+    if (cpu_count < 2) {
+        TEST_ASSERT(1);
+        return;
+    }
+    uint32_t w0 = task_current_ri_moved_count();
+    race_inject_disarm(RI_S4_TASK_CURRENT_GAP);
+    task_current_ri_set_filter(swo_ri_filter);
+    bool ok = swo_phase(SWO_MODE_WAKE);
+    task_current_ri_set_filter(NULL);
+    swo_ri_victim = NULL;
+    uint32_t w1 = task_current_ri_moved_count();
+    if (w1 != w0 || !ok) {
+        uart_printf("  swo tc-witness: witness=%u (this iteration)\n", w1 - w0);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(ok, "swo wake phase (witness only)");
 }
 
 static void test_wake_during_switch_out_tc_forced(void)
@@ -3111,13 +3165,26 @@ static void test_wake_during_switch_out_tc_forced(void)
 #else
     race_inject_arm(RI_S4_TASK_CURRENT_GAP, 12000, 200, RACE_INJECT_ANY_CPU);
 #endif
+    swo_ri_victim = NULL;
+    swo_ri_stop = 0;
+    swo_ri_moves = 0;
+    struct task *h = task_create("swo_ri_h", swo_ri_helper, NULL);
+    TEST_ASSERT_NOT_NULL(h);
+    h->cpu_affinity = 1;
+    scheduler_add_task_to_cpu(h, 1);
     task_current_ri_set_filter(swo_ri_filter);
     bool ok = swo_phase(SWO_MODE_WAKE);
     task_current_ri_set_filter(NULL);
     race_inject_disarm(RI_S4_TASK_CURRENT_GAP);
-    uart_printf("  swo tc-forced: hits=%u delays=%u\n",
+    __atomic_store_n(&swo_ri_stop, 1, __ATOMIC_RELEASE);
+    struct task *hl[2] = { h, NULL };
+    if (test_wait_until("swo_ri_h", tcm_done, hl, TEST_WAIT_S(2)) >= 0) {
+        task_destroy(h);
+    }
+    uart_printf("  swo tc-forced: hits=%u delays=%u helper_moves=%u witness_total=%u\n",
                 race_inject_hits(RI_S4_TASK_CURRENT_GAP),
-                race_inject_delays(RI_S4_TASK_CURRENT_GAP));
+                race_inject_delays(RI_S4_TASK_CURRENT_GAP), swo_ri_moves,
+                task_current_ri_moved_count());
     {
         struct task *me = task_current();
         uart_printf("  swo tc-forced: runner id=%u '%s' state=%u prio=%u eff=%u "
@@ -7399,6 +7466,7 @@ int test_suite_scheduler(void)
     RUN_TEST(test_task_current_after_tick_and_migration); /* #1262, #1505 */
 #if defined(CONFIG_RACE_INJECT)
     RUN_TEST(test_wake_during_switch_out_tc_forced);     /* #1262 forced */
+    RUN_TEST(test_wake_during_switch_out_tc_witness);    /* #1262 natural */
 #endif
     migrate_spin_cleanup();
     RUN_TEST(test_multiple_cores_isolated);

@@ -516,6 +516,9 @@ struct task *task_current(void);
 #define RI_S4_TASK_CURRENT_GAP 500u
 typedef bool (*task_current_ri_filter_t)(const struct task *t);
 void task_current_ri_set_filter(task_current_ri_filter_t f);
+/* Calls in which the caller was on another CPU after the delay (each also
+ * prints an [S4-witness] line). */
+uint32_t task_current_ri_moved_count(void);
 #endif
 
 /*

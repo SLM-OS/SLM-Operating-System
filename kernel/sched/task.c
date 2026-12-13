@@ -756,6 +756,12 @@ void task_exit(void)
  */
 #if defined(CONFIG_RACE_INJECT)
 static task_current_ri_filter_t volatile task_current_ri_filter;
+static volatile uint32_t task_current_ri_moved;
+
+uint32_t task_current_ri_moved_count(void)
+{
+    return __atomic_load_n(&task_current_ri_moved, __ATOMIC_RELAXED);
+}
 
 void task_current_ri_set_filter(task_current_ri_filter_t f)
 {
@@ -772,6 +778,16 @@ struct task *task_current(void)
             __atomic_load_n(&task_current_ri_filter, __ATOMIC_ACQUIRE);
         if (f && cpu < MAX_CPUS && f(current_task[cpu].v)) {
             RACE_INJECT_POINT(RI_S4_TASK_CURRENT_GAP);
+            /* Witness: the caller now runs on another CPU, so the load
+             * below returns the old CPU's current task, not the caller. */
+            uint32_t now = cpu_id();
+            if (now != cpu) {
+                struct task *got = current_task[cpu].v;
+                __atomic_fetch_add(&task_current_ri_moved, 1, __ATOMIC_RELAXED);
+                uart_printf("[S4-witness] task_current: caller moved cpu %u->%u "
+                            "inside the window; returns id=%u '%s' (cpu %u's current)\n",
+                            cpu, now, got ? got->id : 0, got ? got->name : "NULL", cpu);
+            }
         }
     }
 #endif
