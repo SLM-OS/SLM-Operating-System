@@ -12,6 +12,7 @@
 #include "spinlock.h"
 #include "smp.h"
 #include "timer.h"
+#include "race_inject.h"
 #include "platform.h"
 #include "uart.h"
 #include "string.h"
@@ -1052,6 +1053,10 @@ static void dummy_task(void *arg)
 static void test_ffi_task_create_returns_id(void)
 {
     uint32_t id = slm_task_create("ffi_test", dummy_task, NULL);
+#if defined(CONFIG_RACE_INJECT)
+    race_inject_arm(721u, 20000u, 1u, RACE_INJECT_ANY_CPU);   /* #1513 window */
+    RACE_INJECT_POINT(721u);
+#endif
     TEST_ASSERT(id != 0);
 
     /* Verify task exists */
