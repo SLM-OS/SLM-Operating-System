@@ -1492,9 +1492,10 @@ read it as 0 just before the victim set it gets past it, #1216), and a
 (#1122). Both are safe because the thief's `schedule()` switches a task in
 only after its old CPU released it (`pick_ready_locked`, ADR 0008). The
 check does not depend on how a task got onto the queue, so the same
-argument covers a `task_sleep` waiter woken before it switched away and a
-task moved by the rebalance walker; neither of those two paths has a
-forced test of its own. `test_steal_midswitch_outgoing_task` and
+argument covers a `task_sleep` waiter woken before it switched away, an
+IPC waiter in `block_on_queue` (`kernel/ipc/ipc.c`) woken before it reached
+`schedule()`, and a task moved by the rebalance walker; none of those three
+paths has a forced test of its own. `test_steal_midswitch_outgoing_task` and
 `test_pi_mutex_waiter_steal` (`kernel/tests/test_steal_races.c`) force
 both windows with `RACE_INJECT=ON` (points 301, 302, 310 in
 `kernel/include/steal_race.h`) and fail with that check removed;

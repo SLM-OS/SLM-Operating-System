@@ -759,6 +759,16 @@ static void tc_worker(void *arg)
     }
 }
 
+#if defined(CONFIG_RACE_INJECT)
+/* Consecutive RACE_INJECT iterations in which no call migrated across the
+ * window, kept across TEST_REPEAT iterations. Forced runs at the round-2
+ * head had at most 3 in a row (ARM64) and 1 (x86-64) in 2100 iterations;
+ * TC_UNEXERCISED_MAX in a row means the injection no longer opens the
+ * window, and the test fails instead of passing vacuously. */
+#define TC_UNEXERCISED_MAX 10u
+static uint32_t tc_unexercised_streak;
+#endif
+
 static void test_task_current_migration(void)
 {
     if (cpu_count < 2) {
@@ -817,6 +827,10 @@ static void test_task_current_migration(void)
 #if defined(CONFIG_RACE_INJECT)
     TEST_ASSERT_TRUE_MESSAGE(race_inject_delays(RI_S2_TASK_CURRENT) > 0,
                              "window not reached: no delay between the two loads");
+    tc_unexercised_streak = (tc_moved == 0) ? tc_unexercised_streak + 1 : 0;
+    TEST_ASSERT_TRUE_MESSAGE(tc_unexercised_streak < TC_UNEXERCISED_MAX,
+                             "window not exercised: no call migrated in "
+                             "10 consecutive iterations (TC_UNEXERCISED_MAX)");
 #endif
 }
 

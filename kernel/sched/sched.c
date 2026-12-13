@@ -659,9 +659,11 @@ static inline struct task *idle_waiting(uint32_t cpu)
  * has saved them. Regression tests: test_steal_midswitch_outgoing_task and
  * test_pi_mutex_waiter_steal (kernel/tests/test_steal_races.c). The same
  * argument covers any other way a task becomes READY on a queue while still
- * on a CPU (a task_sleep waiter woken before it switched away, a task the
- * rebalance walker moves), since the check does not depend on how the task
- * got onto the queue; those two paths have no forced test of their own.
+ * on a CPU (a task_sleep waiter woken before it switched away, an IPC
+ * waiter in block_on_queue (kernel/ipc/ipc.c) woken before it reached
+ * schedule(), a task the rebalance walker moves), since the check does not
+ * depend on how the task got onto the queue; those three paths have no
+ * forced test of their own.
  */
 static struct task *pick_ready_locked(struct cpu_runqueue *rq, uint32_t cpu,
                                       struct task *next, struct task *current)

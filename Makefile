@@ -57,7 +57,7 @@ HAILO_TRACE_MECH_DEFAULT ?= 0
 # Work-stealing scheduler (#59 Phase B).
 #
 # Empty default: let CMakeLists.txt pick the per-platform default
-# (ON for x86-64 / QEMU ARM64 / Pi 5; OFF for Jetson — see the
+# (ON for x86-64, Pi 5 and Jetson; OFF for QEMU ARM64 — see the
 # ENABLE_WORK_STEALING block in CMakeLists.txt). Override explicitly
 # with `make kernel ... WORK_STEALING=ON` or `WORK_STEALING=OFF`;
 # anything else leaves the platform default in place.
