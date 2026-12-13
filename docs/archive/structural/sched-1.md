@@ -59,7 +59,7 @@ Pi boot 1 is kept: its output is complete).
 | Component | State | Critic round | Cells passed/failed | Open fixes | Issues filed |
 |---|---|---|---|---|---|
 | S0 #1396 cross-CPU wake | r1 FAIL; r2 building | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
-| S1 #1287 PD_WITNESS, #1284 | r3 PASS (59237b39); r4 last cleanups | 3 | 5/5 | CI wide cell now builds RACE_INJECT=ON unbuilt; M4b live-stream report run; small comment and doc fixes | #1499 |
+| S1 #1287 PD_WITNESS, #1284 | r4 PASS (67552e48); r5 final fixes | 4 | 5/5 | steal tests pass with 0 steals when stealing is off; manifest wording | #1499 |
 | S2 #1216 #139 #1210 #1122 | r1 FAIL; r2 building | 1 | 3/2 (a, d PARTIAL) | x86 RI runs; >= 3000 natural x86; ipc same; Jetson +3.78 ns zero-cost form | #1505 (P1) |
 | S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
 | S4 #1262 | r3 PASS; r4 (defects only) building | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
@@ -128,6 +128,16 @@ All images were built through the build queue with a clean tree, sha256 recorded
 For full Jetson test logs the image was written to the default `EFI/SLMOS/SLMOS.efi` from SD Linux and labctl `boot_test` (no image) saved the serial log; `serial_capture` cannot write a file. The default was restored to production fbbd0ebf afterwards (`--check` matches the pre-session record).
 
 Board time: Jetson session boots failed to reach the session entry 3 times (F11 or Down lost on the console); a power cycle and retry fixed each.
+
+### S1 round 4 (head 67552e48), Fable critic: PASS, 5 of 5 cells pass
+
+Building the CI wide cells with `RACE_INJECT=ON` (round-3 item 4) found two bugs in debug-only code, both fixed:
+- a kernel with `RACE_INJECT` on and work stealing off did not link, because `pd_ri_steal_oncpu` was defined inside the work-stealing block (824d98cc);
+- the steal tests' asserts were guarded by `#if defined(CONFIG_WORK_STEALING)`, which is always true because `config.h` defines the macro as 0 when stealing is off (a6a7c52b).
+
+All four wide cells now link. H5 on pi-5-1 (c280e9d8 + M4) shows every report agreeing with itself while violations keep arriving: 21 reports, site total = owner, per-CPU sums = totals, FAIL = unexpected. The round-3 object compare carries: every changed line is inside `RACE_INJECT` or `PD_WITNESS` blocks. Remaining:
+- with stealing off, the steal tests pass with 0 steals; they should report IGNORE;
+- a manifest paragraph and the H5 attribution need correcting. The H5 test failure (1/20) is M4 or a kernel defect, not the #1284 race, because the read is masked at this head.
 
 ### S1 round 3 (head 59237b39), Fable critic: PASS, 5 of 5 cells pass
 
