@@ -207,8 +207,10 @@ extern volatile uint32_t cpu_boot_flag[MAX_CPUS];
  * WFI (it is a WFE wake-up event only), so on these builds
  * smp_notify_cpu() sends SGI_RESCHED instead. An IRQ pending at the GIC
  * CPU interface ends WFI even while PSTATE.I masks it (Arm ARM, "Wait
- * For Interrupt"), so the SGI also covers the idle loop's masked
- * check-then-WFI window (ADR 0008).
+ * For Interrupt"). An SGI taken while the idle loop is not yet in its
+ * masked pre-WFI check would be consumed without ending any WFI, so the
+ * handler records it (smp_wake_sgi_seen) and the idle loop skips the
+ * WFI when it is set (smp_idle_wake_seen, sched.c idle_task_func).
  *
  *   QEMU virt   — every CPU WFIs, GICv2 without Security Extensions
  *                 (all interrupts Group 0, signalled as IRQ).
@@ -243,11 +245,13 @@ extern volatile uint32_t cpu_boot_flag[MAX_CPUS];
  *
  * Backends:
  *   ARM64, SMP_NOTIFY_SGI — sends SGI_RESCHED to the target
- *           (gic_send_sgi). Its WFI ends; the SGI handler only counts
- *           (smp_resched_sgi_count) and the idle loop's yield() runs
- *           schedule(). A busy target takes one short IRQ and keeps
- *           running; the queued task waits for its schedule(), as with
- *           SEV.
+ *           (gic_send_sgi). The handler counts it and sets the target's
+ *           smp_wake_sgi_seen flag; a pending SGI ends WFI, and the
+ *           flag makes the idle loop skip its next WFI when the SGI was
+ *           taken before the loop's masked check. The idle loop's
+ *           yield() then runs schedule(). A busy target takes one short
+ *           IRQ and keeps running (no preemption); the queued task waits
+ *           for its schedule(), as with SEV.
  *   ARM64, otherwise — issues `SEV`; a target in WFE falls through and
  *           the idle loop re-checks the run queue.
  *   x86-64 — sends a RESCHED_VECTOR LAPIC IPI to the target's APIC
@@ -274,6 +278,41 @@ void smp_notify_cpu(uint32_t logical_cpu);
 void smp_resched_sgi_percpu_init(void);
 void smp_resched_sgi_handler(void);
 extern percpu_u64_t smp_resched_sgi_count[MAX_CPUS];
+
+/*
+ * smp_wake_sgi_seen[cpu] (#1396 round 2): set to 1 by that CPU's own
+ * SGI_RESCHED handler, read by that CPU's idle loop in its masked pre-WFI
+ * check and cleared by it just before its yield(). Only the owning CPU
+ * reads or writes its cell (handler and idle loop, both on that CPU), so
+ * no cross-CPU ordering is involved; the argument is at the idle loop.
+ */
+extern percpu_u32_t smp_wake_sgi_seen[MAX_CPUS];
+#endif
+
+#if defined(SMP_NOTIFY_SGI)
+static inline bool smp_idle_wake_seen(uint32_t cpu)
+{
+    return __atomic_load_n(&smp_wake_sgi_seen[cpu].v, __ATOMIC_RELAXED) != 0;
+}
+
+static inline void smp_idle_wake_clear(uint32_t cpu)
+{
+    __atomic_store_n(&smp_wake_sgi_seen[cpu].v, 0, __ATOMIC_RELAXED);
+}
+#else
+/* Builds without the wake SGI: the idle loop's WFE / HLT paths need no
+ * record (SEV latches in the event register; x86's IPI handler calls
+ * schedule() itself). */
+static inline bool smp_idle_wake_seen(uint32_t cpu)
+{
+    (void)cpu;
+    return false;
+}
+
+static inline void smp_idle_wake_clear(uint32_t cpu)
+{
+    (void)cpu;
+}
 #endif
 
 #endif /* SMP_H */

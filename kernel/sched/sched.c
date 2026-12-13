@@ -711,7 +711,30 @@ static void idle_task_func(void *arg)
          * set it between the read and the wait, and WFI (and x86 sti;hlt)
          * wakes on the masked pending interrupt, taken at the unmask. The
          * branches that never unmask (WFE) are written only by this loop's
-         * own yield(), so check-then-WFE is race-free there. */
+         * own yield(), so check-then-WFE is race-free there.
+         *
+         * The same masked check covers the cross-CPU wake SGI (#1396) on
+         * SMP_NOTIFY_SGI builds: wait only if smp_idle_wake_seen() is
+         * also false. Argument (all on this CPU unless stated):
+         *  - A remote CPU queues the task under our rq_lock, releases it,
+         *    issues DSB ISHST and sends the SGI (smp_notify_cpu); so once
+         *    this CPU has taken the SGI, a later rq_lock acquire here
+         *    observes the insert.
+         *  - The SGI handler sets smp_wake_sgi_seen[cpu]; this loop clears
+         *    it just before yield(). The cell is touched only by this CPU,
+         *    and the read here is done with IRQs masked, so the handler
+         *    cannot run between the read and the WFI.
+         *  - SGI taken before the clear: that SGI's task was queued before
+         *    the clear, so the schedule() in the yield() that follows sees
+         *    it. SGI taken after the clear (IRQs unmasked: inside yield(),
+         *    after its schedule() read the queue, or back at the loop top,
+         *    the window RI_S0_IDLE_PRE_MASK widens): the flag is 1 at the
+         *    masked check, the WFI is skipped and the next yield() sees
+         *    the task. SGI not yet taken at the check: it is pending at
+         *    the CPU interface or still in flight; pending ends the WFI at
+         *    once, and in flight arrives later and ends it then.
+         * Cost: an SGI taken while a task runs leaves the flag set, so the
+         * next idle entry skips one WFI (one extra idle pass). */
 
         /* Unmask IRQ so timer interrupts can fire.
          * This must be inside the loop because context switch saves/restores
@@ -763,7 +786,7 @@ static void idle_task_func(void *arg)
         __asm__ volatile("msr daifset, #2" ::: "memory");
         __asm__ volatile("isb" ::: "memory");
         waiting = idle_waiting(idle_cpu);
-        if (!waiting) {
+        if (!waiting && !smp_idle_wake_seen(idle_cpu)) {
             __asm__ volatile("wfi" ::: "memory");
         }
         __asm__ volatile("msr daifclr, #2" ::: "memory");
@@ -817,7 +840,7 @@ static void idle_task_func(void *arg)
         __asm__ volatile("msr daifset, #2" ::: "memory");
         __asm__ volatile("isb" ::: "memory");
         waiting = idle_waiting(idle_cpu);
-        if (!waiting) {
+        if (!waiting && !smp_idle_wake_seen(idle_cpu)) {
             __asm__ volatile("wfi" ::: "memory");
         }
         __asm__ volatile("msr daifclr, #2" ::: "memory");
@@ -829,6 +852,11 @@ static void idle_task_func(void *arg)
         if (waiting) {
             idle_poll_waiting(waiting);
         }
+
+        /* Clear the wake record before the schedule() that will look at
+         * the queue (argument above): an SGI taken from here on sets it
+         * again for the next masked check. */
+        smp_idle_wake_clear(idle_cpu);
 
         /* Yield to check if other tasks are ready */
         yield();

@@ -772,12 +772,14 @@ int gic_is_pending(uint32_t irq)
 /*
  * Send a software-generated interrupt to one logical CPU (see gic.h).
  *
- * The DSB ISHST orders this CPU's earlier stores (a run-queue insert,
- * for smp_notify_cpu) before the SGI write, as Linux does before an
- * IPI. Correctness does not hang on it: the target re-reads its queue
- * under rq_lock, which the caller released with a store-release. It
- * keeps the woken CPU from reaching that lock before the release is
- * visible and spinning on it.
+ * The DSB ISHST makes this CPU's earlier stores to Normal memory
+ * complete, that is observable by every CPU in the Inner Shareable
+ * domain, before the SGI is generated (the SGI1R / SGIR write is a
+ * system-register or Device write, which store-release ordering alone
+ * does not order against Normal stores). Linux issues the same barrier
+ * before an IPI. For smp_notify_cpu it is load-bearing: the target's
+ * idle loop treats "SGI taken" as "the queued task is visible to my
+ * next schedule()" (sched.c idle_task_func, #1396).
  *
  * GICv3: the old encoding put 1 << cpu in the Aff0 target list with
  * Aff1 = Aff2 = 0, which is right only for a single cluster whose MPIDR

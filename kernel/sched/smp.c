@@ -155,9 +155,12 @@ int cpu_logical_id(uint64_t mpidr)
  *     queued to an idle CPU waiting for that CPU's next tick (up to
  *     10 ms; `bench ipc cross` p50 9.999 ms on Pi 5, #1396). These
  *     builds send SGI_RESCHED: an interrupt pending at the CPU interface
- *     ends WFI whether or not PSTATE.I masks it, so the SGI also lands
- *     correctly in the idle loop's masked check-then-WFI window (ADR
- *     0008): taken at the unmask that follows, then yield() schedules.
+ *     ends WFI whether or not PSTATE.I masks it. An SGI that arrives
+ *     while the target's idle loop runs with IRQs unmasked outside WFI
+ *     (after its schedule() found the queue empty, before the masked
+ *     pre-WFI check) is taken there and ends nothing; the handler
+ *     therefore sets smp_wake_sgi_seen[cpu], and the idle loop skips its
+ *     WFI when the flag is set (ordering argument in idle_task_func).
  *   - The other ARM64 builds idle in WFE on the secondaries (CPU 0 WFIs
  *     and is tick-bound, unchanged) and keep SEV; on stock-BL31 Jetson
  *     an SGI would be routed to EL3, so it must not be sent there.
@@ -183,10 +186,14 @@ int cpu_logical_id(uint64_t mpidr)
  *   - sched_reposition_task() (sched.c): a queued task moved forward;
  *     an idle target re-picks.
  *   - sched_migrate_task() (sched.c): a task moved onto target_cpu.
- * Ordering: the run-queue insert is published by the caller's rq_lock
- * release (store-release); the woken CPU reads its queue under the same
- * lock (load-acquire), so it cannot miss the task. gic_send_sgi's DSB
- * ISHST only keeps the SGI from overtaking the release.
+ * Ordering: the caller inserts the task and releases the target's
+ * rq_lock (store-release) before calling here; gic_send_sgi's DSB ISHST
+ * makes those stores complete (observable by every CPU in the Inner
+ * Shareable domain) before the SGI is generated. So when the target
+ * takes the SGI, any later rq_lock acquire on it observes the release
+ * and the insert. That DSB is load-bearing for the idle loop's flag
+ * check (idle_task_func), which trusts "SGI taken" to mean "the task is
+ * visible to my next schedule()".
  *
  * Platform-shared: the x86-64 backend is in kernel/arch/x86_64/platform_x86.c.
  * This file only compiles when the target is not X86_64.
@@ -210,11 +217,23 @@ void smp_notify_cpu(uint32_t logical_cpu)
  * IRQ handler, so a plain increment is enough. */
 percpu_u64_t smp_resched_sgi_count[MAX_CPUS];
 
+/* Wake recorded for the idle loop (smp.h, #1396 round 2). */
+percpu_u32_t smp_wake_sgi_seen[MAX_CPUS];
+
+/*
+ * Runs on the target CPU (IRQ context, after the EOI). The count is for
+ * diagnostics; the flag is what makes the wake reliable: an SGI taken
+ * while the idle loop is between its schedule() and its masked pre-WFI
+ * check ends no WFI, and without the flag that loop would then WFI with
+ * a task queued until its next tick (the 10.003 ms round trip seen once
+ * on pi-5-1). The idle loop reads and clears the flag on this same CPU.
+ */
 void smp_resched_sgi_handler(void)
 {
     uint32_t cpu = cpu_id();
     if (cpu < MAX_CPUS) {
         smp_resched_sgi_count[cpu].v++;
+        __atomic_store_n(&smp_wake_sgi_seen[cpu].v, 1, __ATOMIC_RELAXED);
     }
 }
 

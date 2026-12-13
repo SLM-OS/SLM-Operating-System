@@ -371,10 +371,12 @@ void el1_irq_handler(void)
     }
 
     case SGI_RESCHED:
-        /* Cross-CPU wake from smp_notify_cpu() (#1396). Its job is done
-         * by the time this runs: the pending SGI ended this CPU's WFI.
-         * The handler only counts it; the idle loop's yield() (or the
-         * running task's next schedule()) picks up the queued task. */
+        /* Cross-CPU wake from smp_notify_cpu() (#1396). If this CPU was
+         * in WFI, the pending SGI ended it. It may instead have been
+         * running: a task, or the idle loop outside WFI. The handler
+         * counts the SGI and sets smp_wake_sgi_seen[cpu], so the idle
+         * loop skips its next WFI and its yield() picks up the queued
+         * task; a running task picks it up at its next schedule(). */
         gic_end_interrupt(iar);
         smp_resched_sgi_handler();
         return;
