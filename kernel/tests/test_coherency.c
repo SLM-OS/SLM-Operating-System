@@ -738,16 +738,21 @@ static void regs_col_entry(void *arg)
     memset(mine, 0, sizeof(mine));
     int n = coherency_regs_collect(mine, false);
     irq_flags_t f = spin_lock_irqsave(&regs_lock);
-    if (regs_run == run) {
+    uint32_t current = regs_run;
+    bool published = current == run;
+    if (published) {
         memcpy(regs_col_regs, mine, sizeof(regs_col_regs));
         regs_col_n = n;
         __atomic_store_n(&regs_col_done, run, __ATOMIC_RELEASE);
-    } else {
-        uart_printf("[regs_bound] collector of run %u returned after run %u "
-                    "began; result dropped\r\n", (unsigned)run,
-                    (unsigned)regs_run);
     }
     spin_unlock_irqrestore(&regs_lock, f);
+    /* Print after the unlock: no UART output with regs_lock held and IRQs
+     * masked. `current` is the run id read under the lock. */
+    if (!published) {
+        uart_printf("[regs_bound] collector of run %u returned after run %u "
+                    "began; result dropped\r\n", (unsigned)run,
+                    (unsigned)current);
+    }
     task_exit();
 }
 

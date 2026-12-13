@@ -145,15 +145,22 @@ and reclaim a task that was queued and removed but never ran with
 `t->state = TASK_TERMINATED; task_destroy(t);` after the fence. The older
 `t->id = 0` frees the slot but leaks the 256 KB stack, and on a task another
 CPU had taken it freed a slot still queued or running elsewhere (the #1213
-class). `test_scheduler.c` reclaims through `reap_unrun(t, queued_on)`,
-which also returns false (and prints `[reap_unrun]`) if the task ran
-(`switches`, `on_cpu`, state no longer `TASK_READY`) or is no longer on the
-CPU read right after the add; each test asserts that result after the
-fence, so a test whose fence stopped working fails instead of reclaiming a
-task that ran elsewhere. A test needs no fence only when no other CPU can
-steal or run the task: for example when every other CPU is isolated
-(`test_multiple_cores_isolated`), since an isolated CPU never steals, or
-when the task is pinned to the caller's own CPU, which has IRQs masked. A
+class). `test_scheduler.c` notes each task's slot id and generation with
+`unrun_note(t)` right after `task_create` and reclaims through
+`reap_unrun(t, queued_on)`. It returns false, prints `[reap_unrun]` and
+leaves the slot untouched if the slot no longer holds the noted task (id
+or generation changed: the run-queue reaper destroyed it, or the slot was
+reused), if the task ran (`switches`, `on_cpu`, state no longer
+`TASK_READY`), or if it is no longer on the CPU read right after the add;
+only when all of that holds does it reclaim, with `task_destroy_gen()` and
+the noted generation. Each test asserts the result after the fence, so a
+test whose fence stopped working fails, and does not destroy a task that
+ran elsewhere or a slot the reaper already freed. A test needs no fence
+only when no other CPU can steal or run the task: for example when every
+other CPU is isolated (`test_multiple_cores_isolated`, which still has a
+race window and asserts `reap_unrun`, since a CPU already inside a steal
+when it was isolated is not excluded), or when the task is pinned to the
+caller's own CPU, which has IRQs masked. A
 task pinned to another CPU can be run there at once (it is queued on that
 CPU, which is notified), so `test_pinned_task_runs_on_isolated` uses the
 fence too: its spinner holds that CPU. The fence is exercised only on ARM64; it compiles
