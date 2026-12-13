@@ -348,12 +348,18 @@ static void test_steal_midswitch_outgoing_task(void)
  * holder's unlock in that time makes it READY, queues it and pushes it to
  * its CPU's deque, and an idle CPU steals it while it still runs.
  * Detectors: mutual exclusion (a CS entry count that must go 0 -> 1), the
- * running-on word and the generation stamp.
+ * running-on word, the generation stamp, and the owner the mutex recorded:
+ * on return from pi_mutex_lock it must be the caller. A wrong owner is the
+ * #1505 signature (pi_mutex_lock read task_current() as another CPU's task,
+ * an idle task or another contender), so a failure names its cause.
  * ============================================================================ */
 #define PI_RUN_MS_RI     1500
 #define PI_RUN_MS        300
 
 static pi_mutex_t sr_mutex;
+static volatile uint32_t sr_bad_owner;        /* owner != caller after lock */
+static volatile uint32_t sr_bad_owner_id;     /* first wrong owner's task id */
+static volatile uint32_t sr_bad_owner_idle;   /* ... and whether it was an idle task */
 
 static void pi_contender(void *arg)
 {
@@ -361,6 +367,13 @@ static void pi_contender(void *arg)
     uint64_t local = 0;
     while (!__atomic_load_n(&sr_stop, __ATOMIC_ACQUIRE)) {
         pi_mutex_lock(&sr_mutex);
+        struct task *owner = sr_mutex.owner;
+        if (owner != sr_task[i]) {
+            if (__atomic_fetch_add(&sr_bad_owner, 1, __ATOMIC_RELAXED) == 0) {
+                sr_bad_owner_id = owner ? owner->id : 0xFFFFFFFFu;
+                sr_bad_owner_idle = owner ? (uint32_t)is_idle_task(owner) : 0;
+            }
+        }
         if (__atomic_add_fetch(&sr_in_cs, 1, __ATOMIC_ACQ_REL) != 1) {
             __atomic_fetch_add(&sr_bad_cs, 1, __ATOMIC_RELAXED);
             sr_note(3, i);
@@ -386,6 +399,7 @@ static void test_pi_mutex_waiter_steal(void)
         return;
     }
     sr_reset();
+    sr_bad_owner = sr_bad_owner_id = sr_bad_owner_idle = 0;
     pi_mutex_init(&sr_mutex);
     uint32_t nc = cpu_count > 4 ? cpu_count - 2 : 2;
     if (nc > SR_MAX_TASKS) {
@@ -434,6 +448,11 @@ static void test_pi_mutex_waiter_steal(void)
     uart_printf("  s2-pi-waiter: contenders=%u lock_ops=%u mutex_viol=%u two_cpus=%u bad_gen=%u%s",
                 nc, iters, sr_bad_cs, sr_bad_dual, sr_bad_gen,
                 done ? "" : " NOT-FINISHED");
+    uart_printf(" owner_wrong=%u", sr_bad_owner);
+    if (sr_bad_owner != 0) {
+        uart_printf(" first_wrong_owner=%u%s", sr_bad_owner_id,
+                    sr_bad_owner_idle ? "(idle)" : "");
+    }
 #if defined(CONFIG_RACE_INJECT)
     uint32_t still_cur = rc1.steal_current - rc0.steal_current;
     uart_printf(" on_cpu_steals=%u still_running=%u window_hits=%u",
@@ -450,6 +469,7 @@ static void test_pi_mutex_waiter_steal(void)
     TEST_ASSERT_TRUE_MESSAGE((sc0.bad_dual) == (sc1.bad_dual), "switch_check bad_dual");
 #endif
     TEST_ASSERT_TRUE_MESSAGE(done, "contenders did not finish");
+    TEST_ASSERT_TRUE_MESSAGE((0) == (sr_bad_owner), "pi_mutex recorded another task as owner (#1505)");
     TEST_ASSERT_TRUE_MESSAGE((0) == (sr_bad_cs), "mutual exclusion violated");
     TEST_ASSERT_TRUE_MESSAGE((0) == (sr_bad_dual), "task ran on two CPUs");
     TEST_ASSERT_TRUE_MESSAGE((0) == (sr_bad_gen), "task resumed from a stale context");
