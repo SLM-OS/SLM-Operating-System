@@ -2019,6 +2019,40 @@ static void test_terminate_vs_wake_enqueue(void)
 }
 #endif /* CONFIG_RACE_INJECT */
 
+/* ----------------------------------------------------------------------------
+ * Measurement, not a race (critic r2 S3.c item 3): the uncontended
+ * pi_mutex_lock + pi_mutex_unlock pair, on CPU 0 with IRQs masked, 5 runs
+ * of 10000 pairs; prints the run means in ns. Round 2 added a wait_lock
+ * pair to each of the two calls; round 3 replaces them with one atomic add
+ * and one full barrier (lock) and one atomic subtract (unlock). Built from
+ * the old tree (benchmark) and the head for the comparison; meaningful in
+ * a LOCKDEP=OFF test kernel on hardware, or under QEMU icount (instruction
+ * counts). The only check is that the mutex is free afterwards.
+ * ---------------------------------------------------------------------------- */
+#define S3_PI_COST_RUNS   5u
+#define S3_PI_COST_PAIRS  10000u
+
+static void test_pi_mutex_fast_path_cost(void)
+{
+    static pi_mutex_t m = PI_MUTEX_INIT;
+    uint32_t ns[S3_PI_COST_RUNS];
+    irq_flags_t flags = irq_save();
+    for (uint32_t r = 0; r < S3_PI_COST_RUNS; r++) {
+        uint64_t t0 = timer_get_count();
+        for (uint32_t i = 0; i < S3_PI_COST_PAIRS; i++) {
+            pi_mutex_lock(&m);
+            pi_mutex_unlock(&m);
+        }
+        uint64_t dt = timer_get_count() - t0;
+        ns[r] = (uint32_t)(dt * 1000000000u / timer_get_frequency() / S3_PI_COST_PAIRS);
+    }
+    irq_restore(flags);
+    uart_printf("  s3-r3 pi-fast-cost: pairs=%u ns_per_pair=%u %u %u %u %u "
+                "timer_hz=%u\n", S3_PI_COST_PAIRS, ns[0], ns[1], ns[2], ns[3],
+                ns[4], (unsigned)timer_get_frequency());
+    TEST_ASSERT_TRUE(m.owner == NULL && m.locked == 0);
+}
+
 int test_suite_sched_lifecycle(void)
 {
     UnityBegin("Migration and Task Lifecycle (S3, #1241 #1147)");
@@ -2044,6 +2078,7 @@ int test_suite_sched_lifecycle(void)
     RUN_TEST(test_terminate_in_transit_ready);
     RUN_TEST(test_set_affinity_in_transit);
     RUN_TEST(test_terminate_leaves_unsettled_blocked);
+    RUN_TEST(test_pi_mutex_fast_path_cost);
 #if defined(CONFIG_RACE_INJECT)
     RUN_TEST(test_kill_before_block);
     RUN_TEST(test_migrate_blocked_hint_vs_wake);

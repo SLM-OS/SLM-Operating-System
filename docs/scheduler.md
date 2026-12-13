@@ -799,57 +799,89 @@ mutex guard), the sleep queue (`task->sleep_next`, `sleep_queue_lock`) and
 a message queue's `send_waiters` / `recv_waiters` (`task->next`,
 `queue->lock`). Timed message-queue operations poll with `yield()` and
 never block. Each task has a `wait_lock` (`struct task`, initialised once
-per slot by `task_table_init`):
+per slot by `task_table_init`), taken only by operations on another task;
+the block and wake paths do not take it (the round-2 version took it once
+per block and once per wake, which cost +145 ns per `bench ipc same`
+round trip on pi-5-1 and +107.5 ns on jetson-nano-2):
 
 - a task enters a wait only through `task_block_begin(self, kind, obj)`,
-  holding the wait's lock and then `self->wait_lock`; it records which
-  wait it is linked into in `wait_kind` / `wait_obj`;
+  holding the wait's lock: it records which wait it is linked into in
+  `wait_kind` / `wait_obj`, then moves `state` to BLOCKED with a
+  compare-and-swap that fails if the task was killed (TERMINATED);
 - a waker leaves it only through `task_wake_locked(t)` (sleep queue,
-  message queues) or the pi_mutex hand-off, holding the wait's lock and
-  then `t->wait_lock`;
+  message queues, and the pi_mutex hand-off), holding the wait's lock: it
+  sets `in_transit`, stores READY, then `task_wait_quiesce(t)` (a full
+  barrier, then a wait until `t->wait_lock` is free), and only then clears
+  `wait_kind` / `wait_obj`, releases the wait's lock and queues the task;
+- an operation on another task (`task_kill`, `scheduler_terminate_task`,
+  `sched_migrate_task`) takes `t->wait_lock` through
+  `task_wait_lock_inspect(t)`: the lock, then a full barrier, then it reads
+  `state`. The waker's (store READY, barrier, read the lock word) and the
+  inspector's (store the lock word, barrier, read `state`) form a
+  store-buffering pair, so at least one sees the other: either the
+  inspector reads READY, or the waker waits, with the wait's lock still
+  held, until the inspector unlocks. An inspector that read BLOCKED can
+  therefore rely on the task staying linked, on `wait_obj` staying live
+  (a trylock of the wait's lock through it is safe) and on a placement
+  hint it writes being overridden by the waker's later enqueue.
 - `task_kill(t, generation)` (the `kill` shell command and Lua's
-  `slm.task_kill`) holds `t->wait_lock` for its whole decision. A BLOCKED target is unlinked from
-  its wait under the wait's lock, taken with a trylock and retried (the
-  normal order is wait lock first), and marked TERMINATED there, so no
-  later unlock, deadline or send can make the reclaimed slot READY. A
-  READY target is dequeued and a RUNNING one marked TERMINATED under its
-  CPU's rq_lock (`scheduler_kill_task`, snapshot/lock/recheck on
-  `assigned_cpu`). The slot is then reclaimed with `task_destroy_gen`.
+  `slm.task_kill`) decides under `t->wait_lock`. A BLOCKED target is
+  unlinked from its wait under the wait's lock, taken with a trylock and
+  retried (the normal order is wait lock first), and marked TERMINATED
+  there, so no later unlock, deadline or send can make the reclaimed slot
+  READY. A READY target is dequeued and a RUNNING one marked TERMINATED
+  (a compare-and-swap from RUNNING, which loses cleanly to a concurrent
+  block) under its CPU's rq_lock (`scheduler_kill_task`,
+  snapshot/lock/recheck on `assigned_cpu`). The slot is then reclaimed with
+  `task_destroy_gen`.
 - A target that holds a pi_mutex is refused (`TASK_KILL_HOLDS_LOCK`): the
   mutex would stay owned by a destroyed slot and every later locker would
-  block forever. `pi_mutexes_held` changes only under `wait_lock`, so the
-  refusal is exact.
+  block forever. The pi_mutex fast path adds to `pi_mutexes_held`
+  atomically, quiesces and re-checks TERMINATED; `task_kill` reads the
+  count after its barrier, so either the kill sees the count or the locker
+  sees the kill (it then takes the count back and does not take the
+  mutex). The refusal is exact.
 - A task that `task_kill` marked TERMINATED while it ran stops at its next
   `schedule()`; if it reaches `task_block_begin` or a pi_mutex acquire
   first, those see TERMINATED, change nothing and call `task_die_killed()`.
-- A READY task on no run queue is taken to be between two queues (a steal,
-  rebalance or wake in flight) and retried for up to 1 s, then
-  `TASK_KILL_BUSY`. A task created but never queued is in that state too:
-  it belongs to its creator, which holds the pointer and will queue or
-  destroy it, so `task_kill` leaves it alone.
+- A READY task on no run queue with `in_transit` set is between two
+  queues: a steal or rebalance dequeued it (the flag is set under the
+  source rq_lock) or a wake made it READY (set before READY is stored),
+  and the enqueue (`add_to_cpu_queue_locked`, which clears it) has not run
+  yet. Neither `task_kill` nor `scheduler_terminate_task` marks such a
+  task TERMINATED, because the enqueue does not look at the state: they
+  retry for up to 1 s until it is queued. A READY task on no queue with
+  the flag clear was removed by `scheduler_remove_task` or never queued;
+  `task_kill` leaves it to its creator (`TASK_KILL_BUSY` after 1 s),
+  `scheduler_terminate_task` (whose caller holds it) marks it TERMINATED.
 - If a BLOCKED target is not linked where `wait_kind` says (a bug
   elsewhere), the detach returns `TASK_DETACH_INCONSISTENT`; `task_kill`
   prints one warning after releasing `wait_lock` and returns
   `TASK_KILL_INCONSISTENT` without retrying.
 - `scheduler_terminate_task` (task exit, and the force-terminate of an
-  unfinished task in `bench_kernel.c` and `workloads.c`) also holds
-  `t->wait_lock` and detaches a BLOCKED task from its wait with the same
+  unfinished task in `bench_kernel.c` and `workloads.c`) makes the same
+  decision and detaches a BLOCKED task from its wait with the same
   functions (`task_detach_wait_locked`) before reclaiming, so those
   callers no longer leave the slot linked. It does not refuse a pi_mutex
-  holder.
+  holder. A task it cannot settle within 1 s (the wait's lock busy, a
+  mover that never queues it) or a BLOCKED task not linked in its wait is
+  left exactly as it is, with a warning: not TERMINATED, so the caller's
+  `task_destroy` refuses the slot and the leak is visible instead of a
+  reclaimed slot staying linked.
 
 The kill entry points are `cmd_kill` and `slm.task_kill`; references a
 killed task holds outside the waits above (a subsystem's saved pointer, a
 lock other than a pi_mutex) are tracked in #1500.
 
 Lock order: wait lock → `task->wait_lock` → `rq_lock`. `sched_migrate_task`
-also takes `task->wait_lock` (before its rq_locks), so a BLOCKED task's
-placement hint cannot be written while a waker queues it elsewhere, and it
-writes `assigned_cpu` only for a task it moves or one on no queue (#1241).
-For a READY task that is on no queue (another mover's dequeue done, its
-enqueue not yet) it writes nothing and returns 1, "not moved";
-`sched_set_task_affinity` retries so a pinned task does not stay where a
-thief put it.
+also takes `task->wait_lock` (through `task_wait_lock_inspect`, before its
+rq_locks), so a BLOCKED task's placement hint cannot be left on a task a
+waker queued elsewhere, and it writes `assigned_cpu` only for a task it
+moves or one on no queue (#1241). For a READY task that is on no queue
+(another mover's dequeue done, its enqueue not yet) it writes nothing and
+returns 1, "not moved"; `sched_set_task_affinity` retries for up to
+`SCHED_AFFINITY_TRANSIT_US` (100 ms) so a pinned task does not stay where
+a thief put it, and returns 1 if the task was still in transit then.
 Regression tests: `kernel/tests/test_sched_lifecycle.c`.
 
 ## Context Switch
