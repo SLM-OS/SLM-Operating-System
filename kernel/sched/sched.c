@@ -1762,6 +1762,13 @@ static struct task *pick_next_task(uint32_t cpu)
     return rq->idle_task;
 }
 
+#if defined(CONFIG_RACE_INJECT)
+/* pd_race_points.h. Defined outside the CONFIG_WORK_STEALING block: the
+ * forcing tests read it in every RACE_INJECT build (all zero without work
+ * stealing), so a RACE_INJECT=ON WORK_STEALING=OFF kernel must link. */
+volatile uint32_t pd_ri_steal_oncpu[MAX_CPUS];
+#endif
+
 #if CONFIG_WORK_STEALING
 uint32_t sched_steal_trace_arm(void)
 {
@@ -1965,10 +1972,6 @@ static inline void steal_trace_note(struct steal_trace_cpu *tr,
         tr->nlog = n + 1;
     }
 }
-
-#if defined(CONFIG_RACE_INJECT)
-volatile uint32_t pd_ri_steal_oncpu[MAX_CPUS];   /* pd_race_points.h */
-#endif
 
 /*
  * Attempt to steal one READY task from another CPU's run queue.
