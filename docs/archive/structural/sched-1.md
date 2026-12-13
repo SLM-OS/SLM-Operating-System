@@ -114,6 +114,10 @@ All images were built through the build queue with a clean tree, sha256 recorded
 
 Board time: Jetson session boots failed to reach the session entry 3 times (F11 or Down lost on the console); a power cycle and retry fixed each.
 
+### S3 round 2 (head 7d6d37bb), Fable critic: FAIL, 2 of 3 cells pass
+
+S3.a (#1241) and S3.b (#1147) pass. S3.c PARTIAL: the ledger row says "expected delta 0" while the package's hardware runs show `bench ipc same` +145 ns (+16.9 %) on pi-5-1 and +107.5 ns (+17.3 %) on jetson-nano-2 (four wait_lock pairs per round trip). The row must carry the figures, and the cost must be removed or accepted. Other defects: `scheduler_terminate_task` still marks an in-transit READY task TERMINATED (steal enqueue at sched.c:2817 has no state check); its BUSY/INCONSISTENT fallback marks a still-linked BLOCKED task TERMINATED; the new-mig-x10 banner reads eb607a82-dirty against a manifest claim of a clean tree. Round 3 builder spawned 2026-12-13.
+
 ### S5 round 3 (head 0565e1fd, code 7f5768bf), Fable critic: FAIL, 10 of 11 cells pass
 
 Only S5.1439 is PARTIAL. It meets acceptance on QEMU (1000/0 x2; D3 mutation 0/20 x2), but the DAIF argument is false. Kernel tasks start with `context.daif = 0x080` (task.c:410), so D, A and F are open in every kernel task; round 3 made the syscall mask them (saved DAIF 0x340 against 0x000), and four texts claim the opposite. Fix: make the texts true or take F from SPSR with a Jetson argument, add a test printing DAIF in a task and in the syscall, run the nine tests x1000 on both boards at the final head. Other defects: the 20 ms age-bound consequence is unstated; the H4 check used `bench smp`, which bypasses assign_cpu; no hardware run of the round-3 sched_ai.c changes beyond the lifecycle check; MANIFEST paths. The S5.z ledger row was recomputed by the critic and matches. Sent back for round 4.
