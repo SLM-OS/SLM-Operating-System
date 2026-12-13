@@ -613,6 +613,16 @@ static bool fh_place_unpinned(void)
     return true;
 }
 
+/* True once task `id` has run task_exit (TERMINATED) or its slot holds
+ * another task. The state is read with acquire, paired with task_exit's
+ * store, so everything the task did before task_exit is visible. */
+static bool fh_task_exited(uint32_t id)
+{
+    struct task *t = task_get(id);
+    return !t || t->id != id ||
+           __atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == TASK_TERMINATED;
+}
+
 static bool fh_wait_alive(bool want, uint32_t ms)
 {
     for (uint32_t i = 0; i < ms; i++) {
@@ -727,6 +737,15 @@ static void test_s5_ai_hailo_set_policy_bounded_runs(void)
     /* 4. Switch away. */
     int back_rc = sched_set_policy(prev);
     bool stopped = fh_wait_alive(false, 500);
+    /* The worker drops ALIVE first and clears its id a few instructions
+     * later (ai_hailo_worker), so "not alive" alone does not order the
+     * id read after the clear: round 4's QEMU x1000 read the id in that
+     * window 7 times. Wait for the worker to finish exiting (the clear
+     * precedes task_exit), then read it. */
+    bool exited = false;
+    for (uint32_t ms = 0; ms < 500 && !(exited = fh_task_exited(cw.worker_id)); ms++) {
+        task_sleep_ms(1);
+    }
     struct ai_policy_hailo_test_counters c6;
     ai_policy_hailo_counters_for_test(&c6);
 
@@ -769,6 +788,7 @@ static void test_s5_ai_hailo_set_policy_bounded_runs(void)
         "a decision from the previous activation is served after re-select");
     TEST_ASSERT_EQUAL_INT(0, back_rc);
     TEST_ASSERT_TRUE_MESSAGE(stopped, "the worker did not exit after switching away");
+    TEST_ASSERT_TRUE_MESSAGE(exited, "the worker task never finished exiting");
     TEST_ASSERT_TRUE_MESSAGE(c6.worker_id == 0u,
         "the exited worker's id is still recognised as the worker (D5)");
     TEST_ASSERT_TRUE_MESSAGE(fh_runs_masked == 0, "the device ran with IRQs masked");

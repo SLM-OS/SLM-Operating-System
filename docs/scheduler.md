@@ -899,7 +899,12 @@ only while placements arrive faster than the bound. To see which case a
 workload is in, compare `fallbacks` with `decisions` in
 `slm.ai_sched_stats()` while `ai_hailo` is active (or the `AI Hailo: N
 decisions, M fallbacks` line printed when the policy is switched away);
-the `aged_out` counter exists only in boot-test kernels.
+the `aged_out` counter exists only in boot-test kernels. Read them after
+a stretch of normal work, not after `bench sched-policy --workload`: a
+workload run re-selects its policy at the start and again on the way
+out, every select runs the policy's init, and init zeroes these
+counters, so after a run on the already-active `ai_hailo` they read 0
+(pi-5-1, 2026-12-13; #1514).
 
 **Limit: never run on a real Hailo.** The worker has only run against
 the kernel tests' fake device. A run on the real backend needs the
