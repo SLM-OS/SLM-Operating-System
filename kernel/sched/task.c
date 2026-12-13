@@ -769,29 +769,38 @@ void task_current_ri_set_filter(task_current_ri_filter_t f)
 }
 #endif
 
+/*
+ * EXPERIMENT BRANCH ONLY: S2's #1505 fix (sched/S2-steal-races f189f2bd,
+ * the two loads with IRQs masked; its ordering argument is in its comment)
+ * with S4's point 500 and witness kept ahead of it, where the old code had
+ * already read the CPU number and IRQs are as the caller had them, so the
+ * same delay, tick and migration happen before the masked loads. The
+ * witness still prints when the caller moved; the returned task is then
+ * read after the move and must be the caller.
+ */
 struct task *task_current(void)
 {
-    uint32_t cpu = cpu_id();
 #if defined(CONFIG_RACE_INJECT)
     {
+        uint32_t c0 = cpu_id();
         task_current_ri_filter_t f =
             __atomic_load_n(&task_current_ri_filter, __ATOMIC_ACQUIRE);
-        if (f && cpu < MAX_CPUS && f(current_task[cpu].v)) {
+        if (f && c0 < MAX_CPUS && f(current_task[c0].v)) {
             RACE_INJECT_POINT(RI_S4_TASK_CURRENT_GAP);
-            /* Witness: the caller now runs on another CPU, so the load
-             * below returns the old CPU's current task, not the caller. */
             uint32_t now = cpu_id();
-            if (now != cpu) {
-                struct task *got = current_task[cpu].v;
+            if (now != c0) {
                 __atomic_fetch_add(&task_current_ri_moved, 1, __ATOMIC_RELAXED);
                 uart_printf("[S4-witness] task_current: caller moved cpu %u->%u "
-                            "inside the window; returns id=%u '%s' (cpu %u's current)\n",
-                            cpu, now, got ? got->id : 0, got ? got->name : "NULL", cpu);
+                            "inside the window (fixed read follows)\n", c0, now);
             }
         }
     }
 #endif
-    return task_current_on_cpu(cpu);
+    irq_flags_t flags = irq_save();
+    uint32_t cpu = cpu_id();
+    struct task *t = task_current_on_cpu(cpu);
+    irq_restore(flags);
+    return t;
 }
 
 struct task *task_current_on_cpu(uint32_t cpu)
