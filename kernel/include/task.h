@@ -709,6 +709,16 @@ void task_backoff_sleep_ms(uint32_t ms);
  */
 void task_wake_sleepers(void);
 
+/*
+ * Take `t` off the sleep queue if it is linked there (#1512). task_exit()
+ * calls it for the exiting task: a task that ends while still linked
+ * would otherwise stay linked after task_destroy(), and the next
+ * task_create() of its slot would leave the new task on the sleep queue
+ * with wake_time_ns 0, to be woken and queued a second time by the next
+ * task_wake_sleepers(). Returns true if `t` was linked.
+ */
+bool task_sleep_unlink(struct task *t);
+
 #if defined(CONFIG_SWO_DIAG)
 /*
  * #1512 / #1262 diagnostics (SWO_DIAG builds only). A task must never be
