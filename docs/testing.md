@@ -659,8 +659,9 @@ own read gap), in one of two load designs:
   the reads per CPU. `_steal_window` forces the steal into the window
   (thief delayed 3 ms after the victim's flag check, window held 2 ms).
   With `WORK_STEALING=ON` the steal tests also assert that the run stole
-  tasks and that the workers read on a thief CPU; without it nothing is
-  stolen and they check only the reads (QEMU's default).
+  tasks and that the workers read on a thief CPU. Without it (QEMU's
+  default) nothing is stolen: they still check the reads and the witness,
+  then end as IGNORE ("no work stealing in this build"), not as a pass.
 
 Each nonzero flag read is classified from the task's switch count read
 before `cpu_id()`, right after the flag load and again (masked, with the

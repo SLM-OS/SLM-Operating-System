@@ -3003,6 +3003,9 @@ static void pdmf_run(const struct pdmf_cfg *cfg)
     if (cfg->shape == PDMF_MASKED) {
         TEST_ASSERT_EQUAL_UINT32(0, s.bad);
     }
+#if defined(CONFIG_PD_WITNESS)
+    TEST_ASSERT_EQUAL_UINT32(0, (uint32_t)(pd_witness_unexpected() - pdw0));
+#endif
 #if CONFIG_WORK_STEALING     /* config.h defines it as 0 when off */
     if (steal) {
         /* Coverage, not correctness: the run stole tasks (the workers are
@@ -3015,9 +3018,12 @@ static void pdmf_run(const struct pdmf_cfg *cfg)
         TEST_ASSERT_TRUE(nst > 0);
         TEST_ASSERT_TRUE(thief_reads > 0);
     }
-#endif
-#if defined(CONFIG_PD_WITNESS)
-    TEST_ASSERT_EQUAL_UINT32(0, (uint32_t)(pd_witness_unexpected() - pdw0));
+#else
+    if (steal) {
+        /* The reads were checked above, but nothing can be stolen, so the
+         * steal points never fire: report an IGNORE, not a pass. */
+        TEST_IGNORE_MESSAGE("no work stealing in this build");
+    }
 #endif
 }
 

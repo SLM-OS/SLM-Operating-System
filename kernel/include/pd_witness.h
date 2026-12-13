@@ -55,7 +55,10 @@
  * count of the same snapshot; the test harness calls it at the end of every
  * run and fails the run when that count is non-zero, that is, on any
  * violation outside the seeded test (test_pd_witness.c), which brackets its
- * deliberate violations with pd_witness_seed_begin()/_end().
+ * deliberate violations with pd_witness_seed_begin()/_end(). A violation
+ * whose CPU id is out of range (cpu >= MAX_CPUS) cannot index the per-CPU
+ * counts; it is counted in bad_cpu (printed as bad-cpu=N) and is part of
+ * the unexpected count, so it fails the run too.
  *
  * One report reads the counters once, so its lines agree with each other
  * even while violations keep arriving (a mutation that fires on every
@@ -101,6 +104,7 @@ struct pd_witness_totals {
     uint64_t viol[PDW_KINDS];       /* all CPUs, seeded included */
     uint64_t seeded[PDW_KINDS];     /* violations inside a seed bracket */
     uint64_t owner_sites;           /* sum of the per-site W3 counts */
+    uint64_t bad_cpu;               /* violations with cpu >= MAX_CPUS */
 };
 
 void pd_witness_resume(void);

@@ -31,6 +31,10 @@ static const char *const pdw_names[PDW_KINDS] = {
 static volatile uint64_t pdw_checks[PDW_KINDS][MAX_CPUS];
 static volatile uint64_t pdw_viol[PDW_KINDS][MAX_CPUS];
 static volatile uint64_t pdw_seeded[PDW_KINDS];
+/* Violations whose CPU id is out of range (cpu >= MAX_CPUS), which cannot
+ * index the per-CPU counts; any kind. Added to the unexpected count, so
+ * they fail the run, and printed as bad-cpu=N when nonzero. */
+static volatile uint64_t pdw_viol_badcpu;
 /* W3 violations by store site (PDW_SITE_*; ids >= PDW_OWNER_SITES - 1,
  * i.e. the seeded 99, share the last slot). Printed by pd_witness_report()
  * from a safe context, so the site of a violation can be read even when
@@ -94,6 +98,8 @@ static void pdw_record(uint32_t kind, uint32_t cpu, int expected, int observed,
             uint32_t slot = detail < PDW_OWNER_SITES - 1u ? detail : PDW_OWNER_SITES - 1u;
             __atomic_fetch_add(&pdw_owner_site[slot], 1, __ATOMIC_RELEASE);
         }
+    } else {
+        __atomic_fetch_add(&pdw_viol_badcpu, 1, __ATOMIC_RELAXED);
     }
     bool seeded = __atomic_load_n(&pdw_seeding, __ATOMIC_RELAXED) == cpu + 1;
     if (seeded) {
@@ -192,6 +198,7 @@ static void pd_witness_snapshot(struct pdw_snapshot *s)
     for (uint32_t k = 0; k < PDW_KINDS; k++) {
         s->t.seeded[k] = __atomic_load_n(&pdw_seeded[k], __ATOMIC_ACQUIRE);
     }
+    s->t.bad_cpu = __atomic_load_n(&pdw_viol_badcpu, __ATOMIC_RELAXED);
     for (uint32_t k = 0; k < PDW_KINDS; k++) {
         s->t.checks[k] = 0;
         s->t.viol[k] = 0;
@@ -206,7 +213,7 @@ static void pd_witness_snapshot(struct pdw_snapshot *s)
 
 static uint64_t pdw_unexpected_of(const struct pd_witness_totals *t)
 {
-    uint64_t n = 0;
+    uint64_t n = t->bad_cpu;
     for (uint32_t k = 0; k < PDW_KINDS; k++) {
         n += t->viol[k] - t->seeded[k];
     }
@@ -228,6 +235,7 @@ void pd_witness_totals(struct pd_witness_totals *out)
     for (uint32_t k = 0; k < PDW_KINDS; k++) {
         out->seeded[k] = __atomic_load_n(&pdw_seeded[k], __ATOMIC_ACQUIRE);
     }
+    out->bad_cpu = __atomic_load_n(&pdw_viol_badcpu, __ATOMIC_RELAXED);
     for (uint32_t k = 0; k < PDW_KINDS; k++) {
         out->checks[k] = 0;
         out->viol[k] = 0;
@@ -259,6 +267,9 @@ uint64_t pd_witness_report(const char *tag)
     uart_printf("\n[PDW] %s: violations", tag);
     for (uint32_t k = 0; k < PDW_KINDS; k++) {
         uart_printf(" %s=%lu", pdw_names[k], (unsigned long)s->t.viol[k]);
+    }
+    if (s->t.bad_cpu != 0) {
+        uart_printf(" bad-cpu=%lu", (unsigned long)s->t.bad_cpu);
     }
     uart_printf(" seeded=%lu unexpected=%lu\n", (unsigned long)seeded,
                 (unsigned long)unexpected);
