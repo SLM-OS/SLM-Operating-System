@@ -21,6 +21,7 @@
 #ifdef CONFIG_AI_SCHEDULER
 #include "sched_trace_ai.h"
 #endif
+#include "race_inject.h"
 #include <stddef.h>
 
 /* Task table: cacheable BSS (task_table_init points task_table at it). */
@@ -753,9 +754,27 @@ void task_exit(void)
 /*
  * Get current running task (for this CPU).
  */
+#if defined(CONFIG_RACE_INJECT)
+static task_current_ri_filter_t volatile task_current_ri_filter;
+
+void task_current_ri_set_filter(task_current_ri_filter_t f)
+{
+    __atomic_store_n(&task_current_ri_filter, f, __ATOMIC_RELEASE);
+}
+#endif
+
 struct task *task_current(void)
 {
     uint32_t cpu = cpu_id();
+#if defined(CONFIG_RACE_INJECT)
+    {
+        task_current_ri_filter_t f =
+            __atomic_load_n(&task_current_ri_filter, __ATOMIC_ACQUIRE);
+        if (f && cpu < MAX_CPUS && f(current_task[cpu].v)) {
+            RACE_INJECT_POINT(RI_S4_TASK_CURRENT_GAP);
+        }
+    }
+#endif
     return task_current_on_cpu(cpu);
 }
 

@@ -19,6 +19,8 @@
 #include "sched_diag.h"
 #include "test_wait.h"
 #include "switch_check.h"
+#include "race_inject.h"
+#include "arch.h"
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -2928,6 +2930,197 @@ static void test_wake_during_switch_out(void)
     }
     TEST_ASSERT_TRUE_MESSAGE(swo_phase(SWO_MODE_WAKE), "swo wake phase");
 }
+
+/* ============================================================================
+ * #1262 / #1505: task_current() read across a tick and a migration.
+ *
+ * task_current() reads the CPU number, then current_task[cpu]. A task that
+ * calls it with IRQs enabled can take a tick between the two reads, be
+ * requeued, be moved to another CPU (steal, rebalance, sched_migrate_task)
+ * and resume there still holding the old CPU's number; the call then
+ * returns whatever task the old CPU runs now. sleep_ms_common() acts on
+ * that task: it marks it TASK_BLOCKED and puts it on the sleep queue (with
+ * the caller's 60 s deadline in R3 wake), while the caller itself does not
+ * sleep.
+ *
+ * tcm: a task T on CPU 0 calls task_current() once. In RACE_INJECT builds
+ * point 500 (RI_S4_TASK_CURRENT_GAP) holds that one call 30 ms between the
+ * two reads with T's IRQs enabled, so CPU 0's tick preempts T there; a
+ * helper on CPU 1 moves the requeued T to CPU 1 with sched_migrate_task.
+ * The call must still return T. Without RACE_INJECT the same test runs
+ * at the natural rate (the window is a few instructions).
+ * ============================================================================ */
+static struct task *volatile tcm_T;
+static volatile uint32_t tcm_phase;        /* 0 start, 1 in the call, 2 done */
+static volatile uint32_t tcm_migrated;
+static volatile uint32_t tcm_cpu_before, tcm_cpu_after;
+static struct task *volatile tcm_got;
+
+#if defined(CONFIG_RACE_INJECT)
+static bool tcm_filter(const struct task *t)
+{
+    return arch_irqs_enabled() && t && t == tcm_T && __atomic_load_n(&tcm_phase, __ATOMIC_ACQUIRE) == 1;
+}
+#endif
+
+static void tcm_body(void *arg)
+{
+    (void)arg;
+    tcm_cpu_before = cpu_id();
+    __atomic_store_n(&tcm_phase, 1, __ATOMIC_RELEASE);
+    struct task *got = task_current();
+    tcm_cpu_after = cpu_id();
+    tcm_got = got;
+    __atomic_store_n(&tcm_phase, 2, __ATOMIC_RELEASE);
+}
+
+static void tcm_helper(void *arg)
+{
+    (void)arg;
+    uint64_t f = timer_get_frequency();
+    uint64_t t0 = timer_get_count();
+    while (__atomic_load_n(&tcm_phase, __ATOMIC_ACQUIRE) != 2 &&
+           timer_get_count() - t0 < 2 * f) {
+        struct task *t = tcm_T;
+        if (!tcm_migrated && __atomic_load_n(&tcm_phase, __ATOMIC_ACQUIRE) == 1 &&
+#if defined(CONFIG_RACE_INJECT)
+            race_inject_delays(RI_S4_TASK_CURRENT_GAP) > 0 &&
+#endif
+            __atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == TASK_READY &&
+            !__atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) &&
+            t->assigned_cpu == 0) {
+            if (sched_migrate_task(t, 1) == 0) {
+                __atomic_store_n(&tcm_migrated, 1, __ATOMIC_RELEASE);
+            }
+        }
+        if (tcm_migrated) {
+            yield();   /* let T run here */
+        }
+    }
+}
+
+static bool tcm_done(void *ctx)
+{
+    struct task **t = ctx;
+    return __atomic_load_n(&t[0]->state, __ATOMIC_ACQUIRE) == TASK_TERMINATED &&
+           __atomic_load_n(&t[1]->state, __ATOMIC_ACQUIRE) == TASK_TERMINATED;
+}
+
+static void test_task_current_after_tick_and_migration(void)
+{
+    if (cpu_count < 2) {
+        TEST_ASSERT(1);
+        return;
+    }
+    tcm_phase = 0;
+    tcm_migrated = 0;
+    tcm_got = NULL;
+    tcm_cpu_before = tcm_cpu_after = 0xFFFFFFFFu;
+    struct task *t = task_create("tcm_T", tcm_body, NULL);
+    struct task *h = task_create("tcm_h", tcm_helper, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    TEST_ASSERT_NOT_NULL(h);
+    tcm_T = t;
+    h->cpu_affinity = 1;
+#if defined(CONFIG_RACE_INJECT)
+    race_inject_arm(RI_S4_TASK_CURRENT_GAP, 30000, 1, 0);
+    task_current_ri_set_filter(tcm_filter);
+#endif
+    scheduler_add_task_to_cpu(h, 1);
+    scheduler_add_task_to_cpu(t, 0);
+    struct task *both[3] = { t, h, NULL };
+    long long w = test_wait_until("tcm", tcm_done, both, TEST_WAIT_S(3));
+#if defined(CONFIG_RACE_INJECT)
+    task_current_ri_set_filter(NULL);
+    race_inject_disarm(RI_S4_TASK_CURRENT_GAP);
+    uint32_t delays = race_inject_delays(RI_S4_TASK_CURRENT_GAP);
+#else
+    uint32_t delays = 0;
+#endif
+    struct task *got = tcm_got;
+    uart_printf("  tcm: delays=%u migrated=%u cpu %u->%u got=%s%s\n", delays,
+                tcm_migrated, tcm_cpu_before, tcm_cpu_after,
+                got == t ? "self" : (got ? got->name : "NULL"),
+                got == t ? "" : " WRONG-TASK");
+    if (w >= 0) {
+        task_destroy(t);
+        task_destroy(h);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(w >= 0, "tcm tasks did not finish");
+    TEST_ASSERT_TRUE_MESSAGE(got == t, "task_current() returned another task");
+}
+
+#if defined(CONFIG_RACE_INJECT)
+/* R3 wake with point 500 armed for the workers on CPU 0: each delayed
+ * task_current() of a worker (its affinity reset and sleep_ms_common's
+ * self) is held 12 ms with IRQs enabled, so a tick preempts it there and
+ * a thief or the rebalancer may move it before it reads current_task[].
+ * Forces #1262's window; a fixed task_current() passes it. */
+static bool swo_ri_filter(const struct task *t)
+{
+    /* Only callers that can be preempted there: a delay with the tick
+     * masked (schedule()'s own reads) cannot open the window and would
+     * only slow the CPU down. */
+    if (!arch_irqs_enabled()) {
+        return false;
+    }
+    uint32_t n = swo_nworkers;
+    for (uint32_t i = 0; i < n; i++) {
+        if (t && swo_task[i] == t) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void test_wake_during_switch_out_tc_forced(void)
+{
+    if (cpu_count < 2) {
+        TEST_ASSERT(1);
+        return;
+    }
+    race_inject_arm(RI_S4_TASK_CURRENT_GAP, 12000, 200, 0);
+    task_current_ri_set_filter(swo_ri_filter);
+    bool ok = swo_phase(SWO_MODE_WAKE);
+    task_current_ri_set_filter(NULL);
+    race_inject_disarm(RI_S4_TASK_CURRENT_GAP);
+    uart_printf("  swo tc-forced: hits=%u delays=%u\n",
+                race_inject_hits(RI_S4_TASK_CURRENT_GAP),
+                race_inject_delays(RI_S4_TASK_CURRENT_GAP));
+    {
+        struct task *me = task_current();
+        uart_printf("  swo tc-forced: runner id=%u '%s' state=%u prio=%u eff=%u "
+                    "flags=0x%x wake_time=%lu deadline=%lu sleep_next=%p cpu=%u\n",
+                    me->id, me->name, (unsigned)me->state, me->priority,
+                    me->effective_priority, me->flags,
+                    (unsigned long)me->wake_time_ns, (unsigned long)me->deadline_ns,
+                    (void *)me->sleep_next, cpu_id());
+#if defined(CONFIG_SWO_DIAG)
+        if (!ok) {
+            /* The runner, every CPU's current task and the workers that
+             * did not exit, with their queue positions. */
+            struct task *l[SWO_MAX_WORKERS + SWO_MAX_CPUS + 1];
+            uint32_t nl = 0;
+            l[nl++] = me;
+            for (uint32_t c = 0; c < cpu_count && c < SWO_MAX_CPUS; c++) {
+                struct task *cur = task_current_on_cpu(c);
+                if (cur && cur != me) {
+                    l[nl++] = cur;
+                }
+            }
+            for (uint32_t i = 0; i < swo_nworkers; i++) {
+                struct task *w = swo_task[i];
+                if (w && w->state != TASK_TERMINATED && w->state != TASK_DESTROYED) {
+                    l[nl++] = w;
+                }
+            }
+            sched_swo_diag_dump("tc-forced-end", l, nl);
+        }
+#endif
+    }
+    TEST_ASSERT_TRUE_MESSAGE(ok, "swo wake phase (task_current forced)");
+}
+#endif
 
 #if defined(CONFIG_SWITCH_WINDOW_TEST)
 /* ============================================================================
@@ -7172,6 +7365,10 @@ int test_suite_scheduler(void)
     RUN_TEST(test_preempt_flag_follows_migrated_task);   /* #1229 */
     RUN_TEST(test_migrate_ready_during_switch_out);      /* #1234 R3 */
     RUN_TEST(test_wake_during_switch_out);               /* #1234 R3 */
+    RUN_TEST(test_task_current_after_tick_and_migration); /* #1262, #1505 */
+#if defined(CONFIG_RACE_INJECT)
+    RUN_TEST(test_wake_during_switch_out_tc_forced);     /* #1262 forced */
+#endif
     migrate_spin_cleanup();
     RUN_TEST(test_multiple_cores_isolated);
     RUN_TEST(test_isolation_test_left_state_clean);      /* #1272 */

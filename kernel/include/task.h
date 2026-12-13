@@ -503,6 +503,21 @@ void task_exit(void);
  */
 struct task *task_current(void);
 
+#if defined(CONFIG_RACE_INJECT)
+/*
+ * #1262/#1505 forcing (scheduler-correctness gauntlet S4, RACE_INJECT
+ * builds only): RACE_INJECT point 500 sits in task_current() between
+ * the CPU-number read and the current_task[] read. It is hit only
+ * while a test has set a filter and the filter accepts the task this
+ * CPU names as current at that moment (the caller, unless it was
+ * already moved), so the delay lands in the callers a test aims at
+ * and not in every task_current() of the system.
+ */
+#define RI_S4_TASK_CURRENT_GAP 500u
+typedef bool (*task_current_ri_filter_t)(const struct task *t);
+void task_current_ri_set_filter(task_current_ri_filter_t f);
+#endif
+
 /*
  * Mark the current task as waiting for console input (#1047). Ticks
  * that land while the marker is set are counted as idle by the
