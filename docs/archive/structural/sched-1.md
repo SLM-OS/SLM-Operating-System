@@ -59,7 +59,7 @@ Pi boot 1 is kept: its output is complete).
 | Component | State | Critic round | Cells passed/failed | Open fixes | Issues filed |
 |---|---|---|---|---|---|
 | S0 #1396 cross-CPU wake | r1 FAIL; r2 building | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
-| S1 #1287 PD_WITNESS, #1284 | r4 PASS (67552e48); r5 final fixes | 4 | 5/5 | steal tests pass with 0 steals when stealing is off; manifest wording | #1499 |
+| S1 #1287 PD_WITNESS, #1284 | DONE: final head 739bcc3a (r4 critic PASS; r5 delta reviewed by orchestrator) | 4 | 5/5 | none | #1499 |
 | S2 #1216 #139 #1210 #1122 | r1 FAIL; r2 building | 1 | 3/2 (a, d PARTIAL) | x86 RI runs; >= 3000 natural x86; ipc same; Jetson +3.78 ns zero-cost form | #1505 (P1) |
 | S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
 | S4 #1262 | r3 PASS; r4 (defects only) building | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
@@ -128,6 +128,16 @@ All images were built through the build queue with a clean tree, sha256 recorded
 For full Jetson test logs the image was written to the default `EFI/SLMOS/SLMOS.efi` from SD Linux and labctl `boot_test` (no image) saved the serial log; `serial_capture` cannot write a file. The default was restored to production fbbd0ebf afterwards (`--check` matches the pre-session record).
 
 Board time: Jetson session boots failed to reach the session entry 3 times (F11 or Down lost on the console); a power cycle and retry fixed each.
+
+### S1 round 5 (head 739bcc3a): orchestrator review, final
+
+The round-4 fixes are a 29-line delta: `docs/testing.md`, `pd_witness.h`, `pd_witness.c` (built only with `PD_WITNESS`), and `test_scheduler.c` inside the `RACE_INJECT` block. No production object changes, so the orchestrator reviewed it instead of running another critic round.
+- Without work stealing, the steal-mode tests now IGNORE after the read and witness checks, which also run first when stealing is on.
+- A violation with `cpu >= MAX_CPUS` is counted in `bad_cpu` and fails the gate.
+- The manifest's production-object argument and the H5 attribution are corrected. H5 is the M4 mutation caught by the read check: unmutated runs are 0/4000 on pi-5-1 (including H6, 1000/1000 at 67552e48) and 0/7000 on the Jetson, against M4 1/60.
+- Runs at 739bcc3a from a clean tree: ARM64 and x86-64 `make test` pass, the witness gate passes, T6 shows IGNORE 3/3 for each steal test, T7 (with stealing) passes 3/3 with steals nonzero, `check-braces` 0, the QEMU_VIRT and RASPI5 wide cells link.
+
+Not for merge: `sched/S1-mut-tramp`, `sched/S1-mut-tramp-2`, `sched/S1-mut-tramp-3`.
 
 ### S1 round 4 (head 67552e48), Fable critic: PASS, 5 of 5 cells pass
 
