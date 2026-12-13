@@ -457,12 +457,27 @@ static void test_max_tasks_distinct_pushes_fit(void)
  * 64 - holes entry moves, 63 at holes=1 (the most expensive compaction).
  * Each iteration rebuilds the state with plain stores (not timed: the same
  * rebuild is timed alone and subtracted).
+ *
+ * Layout (scheduler gauntlet #1365 S2 round 6): QEMU TCG does not chain a
+ * jump that crosses a guest 4 KiB page, so a loop that straddles a page
+ * runs one translation-block lookup per iteration. When the rebuild was
+ * inlined into both timed loops, a TEST_FILTER x86-64 kernel placed the
+ * with-push copy across a page and the rebuild-only copy inside one, and
+ * the subtraction left several us that no push costs. The rebuild is
+ * therefore one noinline function, aligned so it cannot cross a page, used
+ * by both loops, and the timing functions are page-aligned. Every timed
+ * loop also runs an untimed warm-up pass first, so the first iteration
+ * does not carry translation and cache-fill costs.
  * ---------------------------------------------------------------------------- */
 #include "../include/timer.h"
 #include "../include/spinlock.h"
 #include "../include/kprintf.h"
 
 #define DQ_COST_ITERS 20000u
+#define DQ_COST_WARMUP 1000u
+/* Page-aligned so the short timed loops below never straddle a 4 KiB page
+ * on QEMU TCG (see above). */
+#define DQ_COST_PAGE_ALIGNED __attribute__((noinline, aligned(4096)))
 static struct task dq_cost_tasks[STEAL_DEQUE_CAPACITY + 1];
 
 static uint64_t dq_cost_ns(uint64_t ticks)
@@ -482,9 +497,11 @@ static void dq_cost_fill(steal_deque_t *q, uint32_t fill)
 
 #if STEAL_DEQUE_CAPACITY >= 64
 #define DQ_COMPACT_ITERS 4000u
+#define DQ_COMPACT_WARMUP 200u
 /* Full index range with `holes` NULL slots: at the oldest positions
  * (newest == 0, no entry moves) or at the newest positions (newest == 1,
  * CAPACITY - holes entries move). */
+__attribute__((noinline, noclone, aligned(256)))
 static void dq_cost_full_with_holes(steal_deque_t *q, uint32_t holes, int newest)
 {
     uint32_t lo = newest ? STEAL_DEQUE_CAPACITY - holes : 0;
@@ -498,6 +515,7 @@ static void dq_cost_full_with_holes(steal_deque_t *q, uint32_t holes, int newest
     }
 }
 
+DQ_COST_PAGE_ALIGNED
 static void dq_cost_compact(steal_deque_t *q, struct task *t)
 {
     static const uint32_t holes_set[] = { 1, 8, 32 };
@@ -506,12 +524,20 @@ static void dq_cost_compact(steal_deque_t *q, struct task *t)
         uint32_t holes = holes_set[n % (sizeof(holes_set) / sizeof(holes_set[0]))];
         uint32_t moves = newest ? STEAL_DEQUE_CAPACITY - holes : 0;
         irq_flags_t fl = irq_save();
+        for (uint32_t i = 0; i < DQ_COMPACT_WARMUP; i++) {      /* untimed */
+            dq_cost_full_with_holes(q, holes, newest);
+            (void)steal_deque_push(q, t);
+        }
         uint64_t t0 = timer_get_count();
         for (uint32_t i = 0; i < DQ_COMPACT_ITERS; i++) {
             dq_cost_full_with_holes(q, holes, newest);
             (void)steal_deque_push(q, t);
         }
         uint64_t with_push = timer_get_count() - t0;
+        for (uint32_t i = 0; i < DQ_COMPACT_WARMUP; i++) {      /* untimed */
+            dq_cost_full_with_holes(q, holes, newest);
+            __asm__ volatile("" ::: "memory");
+        }
         t0 = timer_get_count();
         for (uint32_t i = 0; i < DQ_COMPACT_ITERS; i++) {
             dq_cost_full_with_holes(q, holes, newest);
@@ -540,6 +566,7 @@ static void dq_cost_compact(steal_deque_t *q, struct task *t)
 }
 #endif
 
+DQ_COST_PAGE_ALIGNED
 static void test_steal_deque_push_cost(void)
 {
     static steal_deque_t dqc;
@@ -556,6 +583,10 @@ static void test_steal_deque_push_cost(void)
         irq_flags_t fl = irq_save();
         /* absent: push t (no entry yet), pop it again */
         dq_cost_fill(&dqc, fill);
+        for (uint32_t i = 0; i < DQ_COST_WARMUP; i++) {         /* untimed */
+            (void)steal_deque_push(&dqc, t);
+            (void)steal_deque_pop(&dqc, NULL);
+        }
         uint64_t t0 = timer_get_count();
         for (uint32_t i = 0; i < DQ_COST_ITERS; i++) {
             (void)steal_deque_push(&dqc, t);
@@ -566,6 +597,12 @@ static void test_steal_deque_push_cost(void)
         dq_cost_fill(&dqc, fill);
         (void)steal_deque_push(&dqc, t);
         uint32_t size0 = steal_deque_size(&dqc);
+        for (uint32_t i = 0; i < DQ_COST_WARMUP; i++) {         /* untimed */
+            (void)steal_deque_push(&dqc, t);
+            if (steal_deque_size(&dqc) != size0) {
+                (void)steal_deque_pop(&dqc, NULL);
+            }
+        }
         t0 = timer_get_count();
         for (uint32_t i = 0; i < DQ_COST_ITERS; i++) {
             (void)steal_deque_push(&dqc, t);
