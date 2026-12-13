@@ -3357,6 +3357,9 @@ static void smr_helper(void *arg)
             __atomic_load_n(&w->state, __ATOMIC_ACQUIRE) == TASK_READY &&
             !__atomic_load_n(&w->on_cpu, __ATOMIC_ACQUIRE) &&
             w->assigned_cpu == SMR_CPU) {
+            /* W starts pinned to CPU 2 so no thief takes it before
+             * its sleep call; it is unpinned only for this move. */
+            w->cpu_affinity = CPU_AFFINITY_ANY;
             if (sched_migrate_task(w, 1) == 0) {
                 __atomic_store_n(&smr_W_moved, 1, __ATOMIC_RELEASE);
             }
@@ -3420,6 +3423,7 @@ static void test_sleep_queue_slot_reuse_after_misread(void)
     smr_M = m;
     smr_W = w;
     m->cpu_affinity = SMR_CPU;
+    w->cpu_affinity = SMR_CPU;
     h->cpu_affinity = 1;
     race_inject_arm(RI_S4_TASK_CURRENT_GAP, 30000, 1, SMR_CPU);
     task_current_ri_set_filter(smr_filter);
@@ -3432,8 +3436,8 @@ static void test_sleep_queue_slot_reuse_after_misread(void)
     uint64_t t0 = timer_get_count();
     bool done = false;
     while (timer_get_count() - t0 < 4 * f) {
+        /* W really asleep (fixed read, or no delay this time): wake it. */
         if (__atomic_load_n(&smr_phase, __ATOMIC_ACQUIRE) >= 1 &&
-            race_inject_delays(RI_S4_TASK_CURRENT_GAP) > 0 &&
             __atomic_load_n(&w->state, __ATOMIC_ACQUIRE) == TASK_BLOCKED &&
             !__atomic_load_n(&w->on_cpu, __ATOMIC_ACQUIRE)) {
             task_sleep_wake(w);
@@ -3457,7 +3461,25 @@ static void test_sleep_queue_slot_reuse_after_misread(void)
                 "M_blocked=%u done=%u\n", race_inject_delays(RI_S4_TASK_CURRENT_GAP),
                 smr_W_moved, task_current_ri_gap_moved_count() - g0, misreads,
                 smr_M_blocked, done);
-    TEST_ASSERT_TRUE_MESSAGE(done, "smr phase-1 tasks did not finish");
+    if (!done) {
+        /* Free what finished so a repeat run does not run out of slots. */
+        struct task *all[6] = { m, w, h, b, c, sp };
+        uint64_t t2 = timer_get_count();
+        while (!tcm_done((struct task *[4]){ m, w, h, NULL }) &&
+               timer_get_count() - t2 < 2 * f) {
+            yield();
+        }
+        for (int k = 0; k < 6; k++) {
+            if (k >= 3) {
+                all[k]->state = TASK_TERMINATED;   /* never queued */
+            }
+            if (all[k]->state == TASK_TERMINATED) {
+                task_destroy(all[k]);
+            }
+        }
+        TEST_FAIL_MESSAGE("smr phase-1 tasks did not finish");
+        return;
+    }
     task_destroy(m);
     task_destroy(w);
     task_destroy(h);
