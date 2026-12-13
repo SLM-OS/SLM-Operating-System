@@ -1539,7 +1539,9 @@ push on hardware is unmeasured. The scan and the compaction run under
 `spin_lock_irqsave`), so their
 time is IRQ-off time. How long the scan is on a real wake depends on how many
 distinct unpinned tasks were added to that CPU since a thief last took
-from its deque; no counter records it yet. `bench ipc` creates pinned tasks
+from its deque; no counter records it yet. The owner accepted this cost;
+#1516 tracks counting scan lengths and compaction moves on real wakes, and
+a per-task slot index (O(1) check) if long scans occur. `bench ipc` creates pinned tasks
 and never reaches the scan.
 
 ### Steals of a task that is still on a CPU (#1216, #1122)
@@ -1600,8 +1602,9 @@ switch on Jetson when `schedule()` went through it (round 1), and on Pi 5
 `bench ipc same` +22 ns, about 11 ns per masked call (the round trip calls
 `task_current()` twice, in `block_on_queue`, `kernel/ipc/ipc.c`), isolated
 by reverting only the masking (`docs/perf/context-switch.md`, row "S2 steal
-races"). Narrowing it for callers that already run with IRQs masked is a
-proposal awaiting a decision, not done.
+races"). The owner decided to narrow it for callers that already run with
+IRQs masked (#1517: a helper that asserts IRQs are masked, then re-measure
+`bench ipc same` on Pi 5 and Jetson); not done yet.
 `schedule()` and `scheduler_tick()` already run with IRQs masked and a
 known CPU id, so they read `task_current_on_cpu(cpu)` directly. The
 masking helper, `irq_save_tick()` in `spinlock.h`, is one function shared
