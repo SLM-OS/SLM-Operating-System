@@ -2172,7 +2172,9 @@ static int l_task_set_priority(lua_State *L) {
  * slm.task_pin(task_id, cpu) - Pin a task to a specific CPU.
  *
  * Wraps sched_set_task_affinity. Pass -1 (or `nil`) as the second argument
- * to clear affinity. Returns true on success, false on argument errors.
+ * to clear affinity. Returns true on success, false on argument errors or
+ * when the affinity was recorded but the task, in transit between two run
+ * queues for longer than SCHED_AFFINITY_TRANSIT_US, was not moved.
  */
 static int l_task_pin(lua_State *L) {
     if (!L) return 0;
@@ -2211,7 +2213,8 @@ static int l_task_pin(lua_State *L) {
  *
  * Wraps sched_migrate_task. Returns true on success, false if the task
  * cannot be migrated (unknown id, running, affinity conflict, target out
- * of range). Scripts can poll slm.tasks() to see the CPU assignment
+ * of range) or was in transit between two run queues (a steal, rebalance
+ * or wake in flight, sched_migrate_task rc 1): retry. Scripts can poll slm.tasks() to see the CPU assignment
  * change after the migrate.
  */
 static int l_task_migrate(lua_State *L) {

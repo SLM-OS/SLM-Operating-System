@@ -1126,6 +1126,10 @@ static void add_to_cpu_queue_locked(struct task *task, uint32_t cpu)
 
     SLOT_TRACE(ST_ADD, task, cpu, __builtin_return_address(0), 0);
     task->assigned_cpu = cpu;
+    /* Queued now, so no longer in a mover's or waker's hands (#1241,
+     * sched-1 S3 r3). Release: a reader that sees 0 with acquire also sees
+     * the assigned_cpu above (scheduler_terminate_task's owner test). */
+    __atomic_store_n(&task->in_transit, 0, __ATOMIC_RELEASE);
 
     /* Update effective priority based on deadline before insertion */
     update_deadline_boost(task);
@@ -1206,6 +1210,10 @@ void scheduler_add_task_to_cpu(struct task *task, uint32_t cpu)
     if (!task || task->state != TASK_READY || cpu >= cpu_count) {
         return;
     }
+    /* The state check above is made before rq_lock; a READY task in a
+     * waker's or mover's hands is not marked TERMINATED meanwhile because
+     * in_transit is set (struct task, #1241). Test hook for that window. */
+    RACE_INJECT_POINT(RI_S3_ENQUEUE_CHECKED);
 
     struct cpu_runqueue *rq = cpu_rq(cpu);
     (void)rq; /* Used by DEBUG_PRINT in debug builds */
@@ -1529,10 +1537,110 @@ void sched_reposition_task(struct task *task)
 }
 
 /*
- * Mark a task TERMINATED and dequeue it atomically under rq_lock.
- * Called by task_exit to close the pick-a-terminated-task race:
- * without a single locked region around state=TERMINATED + dequeue,
- * a cross-CPU scheduler could see stale state and pick the zombie.
+ * One attempt to take a READY or RUNNING task off the run queues and mark
+ * it TERMINATED (#1147, #1241). Called with task->wait_lock held through
+ * task_wait_lock_inspect() (IRQs masked). Under rq_lock[assigned_cpu]
+ * (snapshot/lock/recheck):
+ *  - READY and on that queue: dequeue and mark TERMINATED;
+ *  - READY on no queue with in_transit set: a steal, a rebalance or a wake
+ *    holds it between its dequeue (or BLOCKED -> READY) and its enqueue.
+ *    Nothing is written: that enqueue does not look at the state, so a
+ *    TERMINATED store here would let it link a TERMINATED task (critic r2
+ *    defect 1). Return 1; the caller retries until the task is queued;
+ *  - READY on no queue with in_transit clear: removed by
+ *    scheduler_remove_task or never queued, so held by the caller. With
+ *    `owner_ok` (scheduler_terminate_task) mark it TERMINATED; without
+ *    (task_kill, which must not reclaim a slot its creator is about to
+ *    queue) return 1. in_transit is read with acquire and assigned_cpu
+ *    re-checked after it: add_to_cpu_queue_locked writes assigned_cpu and
+ *    then clears in_transit with release, so a 0 here with an unchanged
+ *    assigned_cpu means the task was never queued elsewhere since the
+ *    remove above failed under this lock;
+ *  - RUNNING: compare-and-swap to TERMINATED. Its CPU re-queues a RUNNING
+ *    current only under this same rq_lock (a running task's assigned_cpu
+ *    names its CPU: set when it was queued there; sched_migrate_task
+ *    refuses a RUNNING task), so it sees TERMINATED at its next schedule()
+ *    and switches away for good. The swap fails only if the task blocked
+ *    meanwhile (task_block_begin, which takes no wait_lock): return 1, the
+ *    caller re-reads BLOCKED and detaches it from its wait.
+ * Returns 0 when the task is TERMINATED and on no run queue (its steal-deque
+ * entry dropped), 1 to retry, -1 for a corrupt assigned_cpu.
+ */
+static int terminate_on_rq_locked(struct task *task, bool owner_ok)
+{
+    int rc = 1;
+    uint32_t cpu = 0;
+    for (int attempts = 0; attempts < 8; attempts++) {
+        cpu = task->assigned_cpu;
+        if (cpu >= cpu_count) {
+            return -1;
+        }
+        rq_lock_masked(cpu);
+        if (task->assigned_cpu != cpu) {
+            rq_unlock_masked(cpu);
+            continue;
+        }
+        task_state_t st = __atomic_load_n(&task->state, __ATOMIC_ACQUIRE);
+        if (st == TASK_READY) {
+            if (remove_from_cpu_queue_locked(task, cpu)) {
+                task->state = TASK_TERMINATED;
+                sched.task_count--;
+                rc = 0;
+            } else if (owner_ok &&
+                       __atomic_load_n(&task->in_transit, __ATOMIC_ACQUIRE) == 0 &&
+                       task->assigned_cpu == cpu) {
+                task->state = TASK_TERMINATED;
+                rc = 0;
+            }
+        } else if (st == TASK_RUNNING) {
+            task_state_t expect = TASK_RUNNING;
+            if (__atomic_compare_exchange_n(&task->state, &expect,
+                                            TASK_TERMINATED, false,
+                                            __ATOMIC_ACQ_REL,
+                                            __ATOMIC_ACQUIRE)) {
+                rc = 0;
+            }
+        } else if (st == TASK_TERMINATED || st == TASK_DESTROYED) {
+            rc = 0;
+        }
+        SLOT_TRACE(ST_TERMINATE, task, cpu, rc == 0, owner_ok ? 0 : 1);
+        rq_unlock_masked(cpu);
+        break;
+    }
+#if CONFIG_WORK_STEALING
+    if (rc == 0) {
+        /* Clear the task's pointer from its owner's steal deque so a thief
+         * doesn't grab a stale entry that later refers to a recycled task
+         * slot (ABA race). See docs/archive/plans/jetson-capstone-execution-plan.md
+         * S1 for the panic that surfaced this. Serialized by
+         * steal_deque_lock[cpu]. */
+        spin_lock(SPINLOCK_AT(steal_deque_lock, cpu));
+        steal_deque_remove(&cpu_steal_deques[cpu], task);
+        spin_unlock(SPINLOCK_AT(steal_deque_lock, cpu));
+    }
+#endif
+    return rc;
+}
+
+/*
+ * Mark a task TERMINATED and take it off its run queue or wait (task_exit
+ * for the caller itself; the force-terminate of an unfinished task in
+ * bench_kernel.c / workloads.c and the tests for another task).
+ *
+ * The decision is task_kill's, without its generation check, its pi_mutex
+ * holder refusal (#1500) and its reclaim, under task->wait_lock taken
+ * through task_wait_lock_inspect():
+ *  - BLOCKED: detached from its wait (TERMINATED under the wait's lock), so
+ *    no later wake stores READY over the slot the caller destroys (#1147);
+ *  - READY or RUNNING: terminate_on_rq_locked; a READY task in a mover's or
+ *    waker's hands (in_transit) is retried until it is queued, never
+ *    marked TERMINATED in transit (critic r2 defect 1).
+ * Retried for up to 1 s (the wait's lock busy, the task in transit). If it
+ * does not settle, or the task is BLOCKED but not linked where wait_kind
+ * says, it is left exactly as it is (not TERMINATED, so task_destroy
+ * refuses the slot and the leak is visible) and a WARN is printed after the
+ * locks are released (critic r2 defect 2: the old fallback marked a
+ * still-linked BLOCKED task TERMINATED, re-creating #1147).
  */
 void scheduler_terminate_task(struct task *task)
 {
@@ -1552,114 +1660,60 @@ void scheduler_terminate_task(struct task *task)
               "(task='%s', cpu_affinity=%u)", task->name, task->cpu_affinity);
     }
 
-    /* A BLOCKED task is linked in a wait (pi_mutex, sleep queue, message
-     * queue), not in a run queue. Marking it TERMINATED here used to leave
-     * it linked, and its next wake stored READY over the destroyed slot and
-     * queued it (#1147, through the force-terminate of an unfinished task
-     * in bench_kernel.c / workloads.c). Hold task->wait_lock for the whole
-     * decision, as task_kill does: under it the task cannot enter or leave
-     * a wait. A BLOCKED task is detached from its wait (TERMINATED under
-     * the wait's lock); any other task is marked TERMINATED below with the
-     * lock still held, so task_block_begin sees it and refuses to block.
-     * Order: wait_lock -> rq_lock. */
-    uint64_t w_t0 = timer_get_count();
-    irq_flags_t wflags = spin_lock_irqsave(&task->wait_lock.lock);
-    int detach = TASK_DETACH_DONE;
-    uint8_t detach_kind = 0;
-    while (task->state == TASK_BLOCKED) {
-        detach_kind = task->wait_kind;
-        detach = task_detach_wait_locked(task);
-        if (detach != TASK_DETACH_BUSY ||
-            timer_get_count() - w_t0 > timer_get_frequency()) {
-            break;
+    uint64_t t0 = timer_get_count();
+    uint64_t limit = timer_get_frequency();
+    for (;;) {
+        irq_flags_t wflags = task_wait_lock_inspect(task);
+        task_state_t st = __atomic_load_n(&task->state, __ATOMIC_ACQUIRE);
+        if (st == TASK_TERMINATED || st == TASK_DESTROYED) {
+            task_wait_unlock(task, wflags);
+            return;
         }
-        /* The wait's lock is held by its owner for a short section: let it
-         * finish (it may need this task's wait_lock, W -> wait_lock). */
-        spin_unlock_irqrestore(&task->wait_lock.lock, wflags);
+        int detach = TASK_DETACH_DONE;
+        uint8_t kind = task->wait_kind;
+        uint32_t cpu = task->assigned_cpu;   /* steal-deque cleanup only */
+        (void)cpu;
+        int rc;
+        if (st == TASK_BLOCKED) {
+            detach = task_detach_wait_locked(task);
+            rc = detach == TASK_DETACH_DONE ? 0 : 1;
+#if CONFIG_WORK_STEALING
+            if (rc == 0 && cpu < cpu_count) {
+                /* As terminate_on_rq_locked: drop a stale deque entry. */
+                spin_lock(SPINLOCK_AT(steal_deque_lock, cpu));
+                steal_deque_remove(&cpu_steal_deques[cpu], task);
+                spin_unlock(SPINLOCK_AT(steal_deque_lock, cpu));
+            }
+#endif
+        } else {
+            rc = terminate_on_rq_locked(task, true);
+        }
+        task_wait_unlock(task, wflags);
+        if (rc == 0) {
+            return;
+        }
+        if (rc < 0 || detach == TASK_DETACH_INCONSISTENT) {
+            WARN("scheduler_terminate_task: task '%s' (id=%u, state=%d) %s; "
+                 "left as it is, task_destroy will refuse the slot",
+                 task->name, task->id, (int)st,
+                 rc < 0 ? "has a corrupt assigned_cpu"
+                        : "is BLOCKED but not linked in its wait");
+            return;
+        }
+        if (timer_get_count() - t0 > limit) {
+            WARN("scheduler_terminate_task: task '%s' (id=%u) did not settle in "
+                 "1 s (state=%d, wait kind %u, %s); left as it is, task_destroy "
+                 "will refuse the slot", task->name, task->id,
+                 (int)task->state, (unsigned)kind,
+                 detach == TASK_DETACH_BUSY ? "wait lock busy" : "in transit");
+            return;
+        }
 #if defined(PLATFORM_X86_64)
         __asm__ volatile("pause" ::: "memory");
 #else
         __asm__ volatile("yield" ::: "memory");
 #endif
-        wflags = spin_lock_irqsave(&task->wait_lock.lock);
     }
-    /* Detached from its wait: TERMINATED and on no run queue; only the
-     * steal-deque cleanup below is left. */
-    bool detached = task->state == TASK_TERMINATED &&
-                    detach == TASK_DETACH_DONE && detach_kind != 0;
-    if (task->state == TASK_BLOCKED) {
-        /* Inconsistent (not linked where wait_kind says) or the wait's lock
-         * stayed busy for 1 s: report it outside the lock and fall back to
-         * the run-queue path, which marks it TERMINATED. */
-        spin_unlock_irqrestore(&task->wait_lock.lock, wflags);
-        WARN("scheduler_terminate_task: BLOCKED task '%s' not detached from "
-             "its wait (kind %u, %s)", task->name, (unsigned)detach_kind,
-             detach == TASK_DETACH_BUSY ? "busy" : "not linked");
-        wflags = spin_lock_irqsave(&task->wait_lock.lock);
-    }
-
-    /* Same snapshot/lock/recheck pattern as scheduler_remove_task: a
-     * concurrent steal can change task->assigned_cpu under us. We pin
-     * `cpu` once we successfully recheck under the lock so the post-loop
-     * steal_deque_remove targets the same CPU whose rq_lock we held. */
-    uint32_t cpu = task->assigned_cpu;
-    int locked = detached ? 1 : 0;
-    if (cpu >= cpu_count) {
-        spin_unlock_irqrestore(&task->wait_lock.lock, wflags);
-        return;
-    }
-    for (int attempts = 0; attempts < 8 && !locked; attempts++) {
-        cpu = task->assigned_cpu;
-        if (cpu >= cpu_count) {
-            spin_unlock_irqrestore(&task->wait_lock.lock, wflags);
-            return;
-        }
-        irq_flags_t flags = rq_lock_irqsave(cpu);
-        if (task->assigned_cpu != cpu) {
-            rq_unlock_irqrestore(cpu, flags);
-            continue;
-        }
-
-        struct cpu_runqueue *rq __attribute__((unused)) = cpu_rq(cpu);
-
-        task->state = TASK_TERMINATED;
-
-        int st_removed = remove_from_cpu_queue_locked(task, cpu);
-        SLOT_TRACE(ST_TERMINATE, task, cpu, st_removed, 0);
-        if (st_removed) {
-            sched.task_count--;
-            DEBUG_PRINT("Terminated task '%s' on CPU %u (ready=%u)",
-                        task->name, cpu, rq->ready_count);
-        }
-
-        rq_unlock_irqrestore(cpu, flags);
-        locked = 1;
-    }
-    spin_unlock_irqrestore(&task->wait_lock.lock, wflags);
-    if (!locked) {
-        /* Retry budget exhausted. The task is left in its prior state
-         * (NOT TASK_TERMINATED), which means task_destroy will refuse
-         * to reclaim it (per kernel/CLAUDE.md "Leaky tests"). Log so
-         * the leak is visible — should never happen in practice. */
-        WARN("scheduler_terminate_task: gave up after 8 retries on task '%s' "
-             "(state=%d) — leaking task slot",
-             task->name, (int)task->state);
-        return;
-    }
-
-#if CONFIG_WORK_STEALING
-    /* Clear the task's pointer from its owner's steal deque so a thief
-     * doesn't grab a stale entry that later refers to a recycled task
-     * slot (ABA race). See docs/archive/plans/jetson-capstone-execution-plan.md S1
-     * for the panic that surfaced this — became observable on Jetson
-     * once stealing started succeeding reliably. Serialized by
-     * steal_deque_lock[cpu]. */
-    {
-        irq_flags_t sd_flags = spin_lock_irqsave(SPINLOCK_AT(steal_deque_lock, cpu));
-        steal_deque_remove(&cpu_steal_deques[cpu], task);
-        spin_unlock_irqrestore(SPINLOCK_AT(steal_deque_lock, cpu), sd_flags);
-    }
-#endif
 }
 
 #if defined(CONFIG_SWO_DIAG)
@@ -1733,17 +1787,23 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
      *  2. Not READY: it wrote the hint for a task that might, at that moment,
      *     be woken (BLOCKED -> READY) and queued on any CPU by a waker holding
      *     neither lock, or be RUNNING on old_cpu. Now task->wait_lock is held
-     *     around the whole locked section: every BLOCKED -> READY transition
-     *     (task_wake_locked, pi_mutex hand-off) and RUNNING -> BLOCKED
-     *     (task_block_begin) takes it, so under it a BLOCKED task stays
-     *     BLOCKED and its waker reads assigned_cpu only after this write; and
-     *     a task found RUNNING is refused (rc -1) instead of getting a
-     *     placement hint that no longer names its CPU.
+     *     around the whole locked section, taken through
+     *     task_wait_lock_inspect(): every BLOCKED -> READY transition
+     *     (task_wake_locked, pi_mutex hand-off) stores READY and then waits
+     *     until wait_lock is free before the task is queued
+     *     (task_wait_quiesce). So if the state read below is BLOCKED, the
+     *     waker has not passed that wait, its enqueue (which writes
+     *     assigned_cpu under the destination's rq_lock) comes after this
+     *     hint write and overrides it, and the hint can never be left on a
+     *     queued task (test_migrate_blocked_hint_vs_wake); if it reads READY
+     *     the task is in transit (case 1). A task found RUNNING is refused
+     *     (rc -1) instead of getting a placement hint that no longer names
+     *     its CPU; it may block right after, which changes nothing here.
      *
      * Order: wait_lock -> rq_lock (old, target in CPU id order), as in
      * task_kill. Nothing takes wait_lock under an rq_lock.
      */
-    irq_flags_t flags = spin_lock_irqsave(&task->wait_lock.lock);
+    irq_flags_t flags = task_wait_lock_inspect(task);
     int rc = -1;
     bool moved = false;
     bool settled = false;
@@ -1757,7 +1817,20 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
             break;
         }
         if (old_cpu == target_cpu) {
-            rc = 0;                     /* Already on target CPU */
+            /* Already on the target CPU, unless the task is READY in a
+             * mover's or waker's hands with assigned_cpu still naming the
+             * CPU it left (in_transit): then it was not moved (rc 1), as
+             * in case 1 below. */
+            rq_lock_masked(old_cpu);
+            bool changed = task->assigned_cpu != old_cpu;
+            bool transit =
+                __atomic_load_n(&task->state, __ATOMIC_ACQUIRE) == TASK_READY &&
+                __atomic_load_n(&task->in_transit, __ATOMIC_ACQUIRE) != 0;
+            rq_unlock_masked(old_cpu);
+            if (changed) {
+                continue;
+            }
+            rc = transit ? 1 : 0;
             settled = true;
             break;
         }
@@ -1783,7 +1856,8 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
             continue;
         }
 
-        if (task->state == TASK_READY) {
+        task_state_t st = __atomic_load_n(&task->state, __ATOMIC_ACQUIRE);
+        if (st == TASK_READY) {
             /* Check the remove result (double-queue race, April 2026): a
              * READY task not on old_cpu's queue is in another mover's hands
              * and must not be linked into target_cpu's queue too. */
@@ -1794,11 +1868,13 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
             } else {
                 rc = 1;                 /* in transit: not moved (case 1) */
             }
-        } else if (task->state == TASK_RUNNING) {
+        } else if (st == TASK_RUNNING) {
             rc = -1;                    /* switched in since the check above */
         } else {
-            /* BLOCKED (held there by wait_lock) or TERMINATED: on no queue,
-             * so assigned_cpu is only a placement hint for its next wake. */
+            /* BLOCKED (its waker waits for wait_lock before queueing it) or
+             * TERMINATED: on no queue, so assigned_cpu is only a placement
+             * hint for its next wake. */
+            RACE_INJECT_POINT(RI_S3_MIGRATE_HINT);
             task->assigned_cpu = target_cpu;
             rc = 0;
         }
@@ -1820,7 +1896,7 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
         settled = true;
     }
 
-    spin_unlock_irqrestore(&task->wait_lock.lock, flags);
+    task_wait_unlock(task, flags);
     if (!settled) {
         WARN("sched_migrate_task: '%s' kept moving; retry budget exhausted",
              task->name);
@@ -1839,56 +1915,14 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
 }
 
 /*
- * task_kill's step for a READY or RUNNING task (#1147). Called with
- * task->wait_lock held (IRQs masked), so the task cannot block or be woken
- * meanwhile. Under rq_lock[assigned_cpu] (snapshot/lock/recheck):
- *  - READY and on that queue: dequeue and mark TERMINATED (as
- *    scheduler_terminate_task); a READY task not on it is between another
- *    mover's dequeue and enqueue: return 1, the caller retries;
- *  - RUNNING: mark TERMINATED. Its CPU re-queues a RUNNING current only under
- *    this same rq_lock (assigned_cpu of a running task names its CPU: it was
- *    set when the task was queued there, and sched_migrate_task refuses a
- *    RUNNING task), so the CPU sees TERMINATED at its next schedule() and
- *    switches away for good.
- * Returns 0 when the task is TERMINATED and on no run queue.
+ * task_kill's step for a READY or RUNNING task (#1147): terminate_on_rq_locked
+ * without the owner case, so a READY task on no queue (in transit, or held by
+ * its creator) is retried, not killed. Called with task->wait_lock held
+ * through task_wait_lock_inspect().
  */
 int scheduler_kill_task(struct task *task)
 {
-    int rc = 1;
-    uint32_t cpu = 0;
-    for (int attempts = 0; attempts < 8; attempts++) {
-        cpu = task->assigned_cpu;
-        if (cpu >= cpu_count) {
-            return 1;
-        }
-        rq_lock_masked(cpu);
-        if (task->assigned_cpu != cpu) {
-            rq_unlock_masked(cpu);
-            continue;
-        }
-        if (task->state == TASK_READY) {
-            if (remove_from_cpu_queue_locked(task, cpu)) {
-                task->state = TASK_TERMINATED;
-                sched.task_count--;
-                rc = 0;
-            }
-        } else if (task->state == TASK_RUNNING) {
-            task->state = TASK_TERMINATED;
-            rc = 0;
-        }
-        SLOT_TRACE(ST_TERMINATE, task, cpu, rc == 0, 1);
-        rq_unlock_masked(cpu);
-        break;
-    }
-#if CONFIG_WORK_STEALING
-    if (rc == 0) {
-        /* As scheduler_terminate_task: drop a deque entry for the slot. */
-        spin_lock(SPINLOCK_AT(steal_deque_lock, cpu));
-        steal_deque_remove(&cpu_steal_deques[cpu], task);
-        spin_unlock(SPINLOCK_AT(steal_deque_lock, cpu));
-    }
-#endif
-    return rc;
+    return terminate_on_rq_locked(task, false) == 0 ? 0 : 1;
 }
 
 /* Built in every image: TEST_SOURCES (which call these) are linked into
@@ -1920,7 +1954,8 @@ int sched_test_find_queued(const struct task *task)
     return -1;
 }
 
-/* Test-only: unlink `task` from `cpu`'s run queue. True if it was there. */
+/* Test-only: unlink `task` from `cpu`'s run queue. True if it was there.
+ * The task is then held by the caller (as after scheduler_remove_task). */
 bool sched_test_dequeue(struct task *task, uint32_t cpu)
 {
     if (cpu >= cpu_count) {
@@ -1930,6 +1965,35 @@ bool sched_test_dequeue(struct task *task, uint32_t cpu)
     int removed = remove_from_cpu_queue_locked(task, cpu);
     rq_unlock_irqrestore(cpu, flags);
     return removed != 0;
+}
+
+/* Test-only: unlink `task` from `cpu`'s run queue as sched_try_steal and
+ * sched_rebalance_tick do (in_transit set under the lock): the task is in a
+ * mover's hands until sched_test_enqueue. True if it was there. */
+bool sched_test_dequeue_transit(struct task *task, uint32_t cpu)
+{
+    if (cpu >= cpu_count) {
+        return false;
+    }
+    irq_flags_t flags = rq_lock_irqsave(cpu);
+    int removed = remove_from_cpu_queue_locked(task, cpu);
+    if (removed) {
+        task->in_transit = 1;
+    }
+    rq_unlock_irqrestore(cpu, flags);
+    return removed != 0;
+}
+
+/* Test-only: link `task` into `cpu`'s run queue the way schedule() queues a
+ * stolen task: under rq_lock[cpu], with no state check. */
+void sched_test_enqueue(struct task *task, uint32_t cpu)
+{
+    if (cpu >= cpu_count) {
+        return;
+    }
+    irq_flags_t flags = rq_lock_irqsave(cpu);
+    add_to_cpu_queue_locked(task, cpu);
+    rq_unlock_irqrestore(cpu, flags);
 }
 
 /*
@@ -2378,6 +2442,11 @@ static struct task *sched_try_steal(uint32_t this_cpu)
                 tr->v_rm++;
             } else {
                 stealable = 1;
+                /* In this thief's hands until schedule() queues it on
+                 * this_cpu (add_to_cpu_queue_locked clears it), under
+                 * rq_lock[victim] as it leaves the queue: nothing marks it
+                 * TERMINATED meanwhile (scheduler_terminate_task). */
+                candidate->in_transit = 1;
             }
 
             SLOT_TRACE(ST_STEAL_TRY, candidate, victim, preempt_disabled[victim].v,
@@ -2716,6 +2785,10 @@ void sched_rebalance_tick(uint32_t cpu)
 
     if (candidate) {
         remove_from_cpu_queue_locked(candidate, busy_cpu);
+        /* In this function's hands until the enqueue below: a terminate
+         * must not mark it TERMINATED meanwhile (the enqueue would link a
+         * TERMINATED task; scheduler_terminate_task retries instead). */
+        candidate->in_transit = 1;
     }
 
     rq_unlock_irqrestore(busy_cpu, flags);
@@ -2732,8 +2805,9 @@ void sched_rebalance_tick(uint32_t cpu)
      * holds the candidate: a remover or sched_migrate_task that locks
      * busy_cpu finds it absent (remove result 0) and leaves it to this
      * enqueue. The candidate's state is not rewritten here: it was READY
-     * under the lock, and if a killer marked it TERMINATED since,
-     * scheduler_add_task_to_cpu refuses it instead of reviving it.
+     * under the lock, and stays READY until this enqueue, because nothing
+     * marks a READY task TERMINATED while in_transit is set (task_kill and
+     * scheduler_terminate_task retry until it is queued).
      *
      * Between the unlock above and the enqueue a thief on a third CPU
      * could pop the candidate's stale deque entry on busy_cpu's deque. It
@@ -3560,14 +3634,20 @@ int sched_set_task_affinity(struct task *task, uint32_t cpu)
         }
 
         /* sched_migrate_task returns 1 when the task is between another
-         * mover's dequeue and enqueue (a steal or rebalance in flight):
-         * retry so that, once it lands on that mover's CPU, it is moved on
-         * to the CPU it is now pinned to instead of staying where the
-         * mover put it. */
-        for (int attempt = 0; attempt < 64; attempt++) {
-            if (task->state != TASK_READY || target == task->assigned_cpu ||
-                sched_migrate_task(task, target) != 1) {
-                break;
+         * mover's dequeue and enqueue (a steal, rebalance or wake in
+         * flight): retry so that, once it lands on that mover's CPU, it is
+         * moved on to the CPU it is now pinned to instead of staying where
+         * the mover put it. Bounded in time (critic r2 defect 4: 64 bare
+         * `yield` instructions ended long before a mover could finish):
+         * up to SCHED_AFFINITY_TRANSIT_US, then return 1 so the caller
+         * knows the task was not moved (the affinity itself is recorded). */
+        uint64_t t0 = timer_get_count();
+        uint64_t span = timer_get_frequency() *
+                        (uint64_t)SCHED_AFFINITY_TRANSIT_US / 1000000u;
+        while (task->state == TASK_READY &&
+               sched_migrate_task(task, target) == 1) {
+            if (timer_get_count() - t0 > span) {
+                return 1;
             }
 #if defined(PLATFORM_X86_64)
             __asm__ volatile("pause" ::: "memory");

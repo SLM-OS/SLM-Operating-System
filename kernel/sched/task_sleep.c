@@ -164,9 +164,9 @@ void task_wake_sleepers(void)
         struct task *t = *link;
         if (t->wake_time_ns <= now) {
             /* Detach from sleep queue, and leave the wait under the lock
-             * (BLOCKED -> READY with t->wait_lock, #1147), so task_kill sees
-             * either a linked sleeper or a READY task, never a detached
-             * BLOCKED one. */
+             * (task_wake_locked: READY, then wait out any task_kill holding
+             * t->wait_lock, #1147), so task_kill sees either a linked
+             * sleeper or a READY task, never a detached BLOCKED one. */
             *link = t->sleep_next;
             task_wake_locked(t);
             /* Reuse sleep_next to build a private wake list (the task
@@ -208,7 +208,7 @@ void task_sleep_wake(struct task *t)
             *link = t->sleep_next;
             t->sleep_next = NULL;
             t->wake_time_ns = 0;
-            task_wake_locked(t);                /* READY, under wait_lock (#1147) */
+            task_wake_locked(t);                /* READY, under the queue lock (#1147) */
             t->flags |= TASK_FLAG_SLEEP_WOKEN;  /* for task_backoff_sleep_ms */
             removed = true;
             break;

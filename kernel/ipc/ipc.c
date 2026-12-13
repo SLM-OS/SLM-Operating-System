@@ -115,10 +115,10 @@ static irq_flags_t block_on_queue(struct msg_queue *queue, uint8_t kind,
 {
     struct task *current = task_current();
 
-    /* Enter the wait (#1147): marks BLOCKED under current->wait_lock and
-     * records the queue, so task_kill can unlink this task. A task killed
-     * while it ran does not join the list (the next send/recv would make the
-     * reclaimed slot READY). */
+    /* Enter the wait (#1147): records the queue and marks BLOCKED
+     * (task_block_begin, a compare-and-swap), so task_kill can unlink this
+     * task. A task killed while it ran does not join the list (the next
+     * send/recv would make the reclaimed slot READY). */
     if (!task_block_begin(current, kind, queue)) {
         spin_unlock_irqrestore(lock, flags);
         task_die_killed();
@@ -151,7 +151,7 @@ static struct task *wake_one(struct task **wait_queue)
     if (task) {
         *wait_queue = task->next;
         task->next = NULL;
-        task_wake_locked(task);         /* READY, under wait_lock (#1147) */
+        task_wake_locked(task);         /* READY, under queue->lock (#1147) */
         scheduler_add_task(task);
     }
 

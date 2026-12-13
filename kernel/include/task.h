@@ -368,37 +368,74 @@ struct task {
     uint8_t _ai_prio_pad[7];            /* alignment */
 #endif
 
-    /* Blocking waits and kill (#1147, #1241). wait_lock serializes this
-     * task's entry into and exit from a wait, its kill and its migration:
+    /* Blocking waits and kill (#1147, #1241). wait_lock is taken by the
+     * rare operations on another task (task_kill, scheduler_terminate_task,
+     * sched_migrate_task) through task_wait_lock_inspect(); the block and
+     * wake paths do not take it (sched-1 S3 round 3: four lock pairs per
+     * `bench ipc same` round trip cost +145 ns on pi-5-1 and +107 ns on
+     * jetson-nano-2). Instead:
      *
      *  - a task blocks (RUNNING -> BLOCKED) only through task_block_begin(),
-     *    holding the wait's own lock W and then wait_lock, and records in
-     *    wait_kind / wait_obj which wait it is linked into;
+     *    with the wait's own lock W held: it records wait_kind / wait_obj,
+     *    then moves `state` from anything but TERMINATED to BLOCKED with one
+     *    compare-and-swap (release), so a kill's TERMINATED is never
+     *    overwritten and wait_kind / wait_obj are visible to anyone that
+     *    reads BLOCKED (acquire);
+     *  - every other writer of TERMINATED on a task that may be RUNNING
+     *    (scheduler_kill_task) uses a compare-and-swap from RUNNING, so it
+     *    loses cleanly to a concurrent block and retries;
      *  - its waker leaves it (BLOCKED -> READY) only through
-     *    task_wake_locked(), holding W and then wait_lock;
-     *  - task_kill() holds wait_lock for its whole decision, so the state it
-     *    reads cannot become or stop being BLOCKED under it, and a linked
-     *    task's wait (and so the wait object) cannot go away under it; it
-     *    takes W only with a trylock (W -> wait_lock is the normal order);
-     *  - sched_migrate_task() holds it around its rq_locks (wait_lock ->
-     *    rq_lock, the order task_kill() uses too), so a BLOCKED task cannot
-     *    be woken onto another CPU while its assigned_cpu hint is written.
+     *    task_wake_locked(), with W held: it stores READY, then
+     *    task_wait_quiesce(): a full barrier and a wait until wait_lock is
+     *    free, and only then clears wait_kind / wait_obj and returns (so
+     *    before W is released and before the task is queued);
+     *  - an inspector takes wait_lock and then a full barrier
+     *    (task_wait_lock_inspect) before it reads `state`.
      *
-     * Lock order: W -> wait_lock -> rq_lock; never rq_lock -> wait_lock.
-     * wait_kind is a TASK_WAIT_* value, nonzero exactly while the task is
-     * linked into that wait. The lock is initialised once per slot by
-     * task_table_init() and never re-initialised, so a reused slot keeps a
-     * consistent lock word.
+     * The waker's (store READY; barrier; load lock word) and the
+     * inspector's (store lock word; barrier; load state) are the two sides
+     * of a store-buffering (Dekker) pair: at least one sees the other.
+     * Either the inspector reads READY, or the waker sees wait_lock held
+     * and waits, with W still held, until the inspector is done. So while
+     * an inspector holds wait_lock and has read BLOCKED: the task stays
+     * linked in W's wait, wait_kind / wait_obj stay as read, the wait
+     * object cannot be freed (it has a linked or W-holding waiter;
+     * msg_queue_destroy needs W) and a trylock of W through wait_obj is
+     * safe; a placement hint it writes to assigned_cpu is seen by the
+     * waker's later enqueue. A task can still go RUNNING -> BLOCKED under
+     * an inspector (the compare-and-swaps above settle that race).
+     *
+     * pi_mutexes_held follows the same pattern: the task itself (fast path)
+     * adds one atomically, then task_wait_quiesce() and a TERMINATED
+     * check; task_kill reads it after its barrier, so either the kill sees
+     * the count or the task sees the kill (pi_mutex.c).
+     *
+     * Lock order: W -> wait_lock -> rq_lock; never rq_lock -> wait_lock. An
+     * inspector takes W only with a trylock. wait_kind is a TASK_WAIT_*
+     * value, set before the task links into that wait; it is meaningful
+     * only while state is BLOCKED. The lock is initialised once per slot
+     * by task_table_init() and never re-initialised, so a reused slot
+     * keeps a consistent lock word.
      *
      * Placement (spinlock.h, #1263): the lock has a cache line of its own
      * (spinlock_padded_t), at the end of the struct, away from on_cpu and
      * generation, which other CPUs write at every switch and reclaim.
-     * wait_obj / wait_kind follow it; they are written only under it.
-     * Reach the lock as &t->wait_lock.lock. */
+     * wait_obj / wait_kind follow it. Reach the lock as &t->wait_lock.lock. */
     spinlock_padded_t wait_lock;
     void *wait_obj;
     uint8_t wait_kind;
-    uint8_t _wait_pad[7];
+    /* Nonzero while the task is READY on no run queue because a mover
+     * (sched_try_steal, sched_rebalance_tick) or a waker (task_wake_locked,
+     * pi_mutex hand-off) holds it between its dequeue or wake and its
+     * enqueue (#1241, critic r2 defect 1). Set under the source rq_lock or
+     * the wait's lock, before READY is visible; cleared by
+     * add_to_cpu_queue_locked under the destination rq_lock (release,
+     * after assigned_cpu). scheduler_terminate_task and task_kill never
+     * mark such a task TERMINATED: they retry until it is queued. A READY
+     * task on no queue with it clear was removed by scheduler_remove_task
+     * or never queued: its holder may terminate it. */
+    uint8_t in_transit;
+    uint8_t _wait_pad[6];
 };
 
 /* switch_to (kernel/arch/{arm64,x86_64}/context.S) finds the saved
@@ -851,27 +888,48 @@ int task_destroy_gen(struct task *task, uint32_t generation);
 
 /*
  * Take a BLOCKED task out of its wait and mark it TERMINATED (#1147).
- * Called with t->wait_lock held and t->state == TASK_BLOCKED; dispatches on
- * wait_kind to the wait's detach function. Returns a TASK_DETACH_* value;
- * never prints (IRQs are masked): the caller reports INCONSISTENT once,
- * after releasing wait_lock. Used by task_kill and scheduler_terminate_task.
+ * Called with t->wait_lock held through task_wait_lock_inspect() and
+ * t->state read as TASK_BLOCKED; dispatches on wait_kind to the wait's
+ * detach function. Returns a TASK_DETACH_* value; never prints (IRQs are
+ * masked): the caller reports INCONSISTENT once, after releasing
+ * wait_lock. Used by task_kill and scheduler_terminate_task.
  */
 int task_detach_wait_locked(struct task *t);
 
 /*
+ * Take t->wait_lock (IRQs saved and masked) and issue a full barrier, so
+ * the lock-word store is ordered before every later load (the inspector
+ * side of the pattern at struct task's wait_lock). Every reader of another
+ * task's state that relies on wait_lock must take it this way. Release
+ * with task_wait_unlock().
+ */
+irq_flags_t task_wait_lock_inspect(struct task *t);
+void task_wait_unlock(struct task *t, irq_flags_t flags);
+
+/*
+ * The waker side: after a store the inspectors must see (READY, a held
+ * mutex count), a full barrier, then wait until t->wait_lock is free.
+ * Returns with the store visible to every later inspector and every earlier
+ * inspector finished (its writes visible here).
+ */
+void task_wait_quiesce(struct task *t);
+
+/*
  * Enter a wait (#1147). Called by the current task with its wait's lock
- * held (IRQs masked), just before it links itself into that wait. Takes
- * self->wait_lock; if the task has been killed (TASK_TERMINATED) it returns
- * false and changes nothing: the caller must not link itself, must release
- * its wait lock and call task_die_killed(). Otherwise records kind/obj, sets
- * TASK_BLOCKED and returns true.
+ * held (IRQs masked), just before it links itself into that wait. Records
+ * kind/obj and moves state to TASK_BLOCKED with a compare-and-swap; if the
+ * task has been killed (TASK_TERMINATED) it returns false and changes only
+ * wait_kind / wait_obj (meaningless outside BLOCKED): the caller must not
+ * link itself, must release its wait lock and call task_die_killed().
  */
 bool task_block_begin(struct task *self, uint8_t kind, void *obj);
 
 /*
  * Leave a wait (#1147). Called by the waker with the wait's lock held, after
- * unlinking `t`. Under t->wait_lock clears wait_kind/wait_obj and sets
- * TASK_READY; the caller then queues `t` (scheduler_add_task*).
+ * unlinking `t`: stores TASK_READY, waits out any inspector
+ * (task_wait_quiesce) and clears wait_kind / wait_obj; the caller then
+ * queues `t` (scheduler_add_task*). Must be called before the wait's lock
+ * is released.
  */
 void task_wake_locked(struct task *t);
 
@@ -907,8 +965,10 @@ void task_die_killed(void) __attribute__((noreturn));
  *    reclaim waits for it to leave the CPU (task_destroy's on_cpu wait).
  *  - Holding a pi_mutex: refused (TASK_KILL_HOLDS_LOCK), because the mutex
  *    would stay owned by a destroyed slot and every later locker would block
- *    forever. Exact: pi_mutex_lock/trylock take the task's wait_lock to
- *    count an acquisition, and task_kill holds it while it decides.
+ *    forever. Exact: pi_mutex_lock/trylock count an acquisition, then
+ *    wait out an inspector and re-check for TERMINATED
+ *    (task_wait_quiesce), and task_kill reads the count under wait_lock
+ *    after its barrier (struct task's wait_lock).
  *
  * A READY task on no run queue is taken to be in transit between two
  * queues and retried for up to 1 s, then TASK_KILL_BUSY. That includes a

@@ -131,6 +131,8 @@ void sched_reposition_task(struct task *task);
  * test sources are linked into production kernels too. */
 int sched_test_find_queued(const struct task *task);
 bool sched_test_dequeue(struct task *task, uint32_t cpu);
+bool sched_test_dequeue_transit(struct task *task, uint32_t cpu);
+void sched_test_enqueue(struct task *task, uint32_t cpu);
 
 /*
  * task_kill's step for a READY or RUNNING task (#1147): marks it TERMINATED
@@ -305,8 +307,16 @@ uint32_t sched_get_isolated_cores(void);
  * @task: Task to modify
  * @cpu:  CPU ID to pin to, or CPU_AFFINITY_ANY for any non-isolated core
  *
- * Returns: 0 on success, -1 if invalid CPU
+ * A READY task is moved to the new CPU (sched_migrate_task). If it is in
+ * another mover's hands (a steal, rebalance or wake between dequeue and
+ * enqueue) the move is retried for up to SCHED_AFFINITY_TRANSIT_US.
+ *
+ * Returns: 0 on success, -1 if invalid CPU, 1 if the affinity was recorded
+ * but the task was still in transit when the retry time ran out, so it was
+ * not moved (it stays on the CPU its mover queues it on until it is
+ * migrated again).
  */
+#define SCHED_AFFINITY_TRANSIT_US  100000u
 int sched_set_task_affinity(struct task *task, uint32_t cpu);
 
 #ifdef CONFIG_AI_SCHEDULER
