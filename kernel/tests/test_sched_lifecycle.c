@@ -50,6 +50,12 @@
 #define S3_RELAX() __asm__ volatile("yield" ::: "memory")
 #endif
 
+/* sched.h defines it; the fallback lets this file build on the old tree
+ * of the reproductions (benchmark plus hooks), which lacks it. */
+#ifndef SCHED_AFFINITY_TRANSIT_US
+#define SCHED_AFFINITY_TRANSIT_US 100000u
+#endif
+
 #define S3_LD(p)     __atomic_load_n((p), __ATOMIC_ACQUIRE)
 #define S3_ST(p, v)  __atomic_store_n((p), (v), __ATOMIC_RELEASE)
 
