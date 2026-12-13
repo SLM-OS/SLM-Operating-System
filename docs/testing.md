@@ -611,7 +611,10 @@ for every test kernel and `make runtime` (production) leaves off. Every
 image compiles the test sources, so a test that needs a hook sits under
 `#if defined(ENABLE_BOOT_TESTS)`. The holder's release and the rescue
 go through one compare-exchange (`sync::test_hold::Handoff`), so only
-one of them clears the lock word.
+one of them clears the lock word. `runtime-kernel-test` also turns on
+the runtime's `heap_stats` feature (the Rust heap's lock-section timing
+that `test_s5_heap_section_stats` reads); production images build
+without it unless `HEAP_STATS=ON`.
 
 ### LOCKDEP: No UART Output Under the GPU Dispatch Lock (#1365 L4)
 
