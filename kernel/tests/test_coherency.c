@@ -842,6 +842,8 @@ static void test_regs_every_cpu_reports(void)
     spin_unlock_irqrestore(&regs_lock, lf);
     regs_nvictim = 0;
     uint32_t here = cpu_id();
+    extern volatile uint32_t s6_mut_d_cpu1;
+    s6_mut_d_cpu1 = here + 1u;   /* S6 MUTATION D */
     struct task *col = task_create("regs_col", regs_col_entry,
                                    (void *)(uintptr_t)run);
     TEST_ASSERT_NOT_NULL(col);
@@ -887,6 +889,7 @@ static void test_regs_every_cpu_reports(void)
             (void)task_destroy_gen(regs_victim[i], regs_victim_gen[i]);
         }
     }
+    s6_mut_d_cpu1 = 0u;   /* S6 MUTATION D */
     TEST_ASSERT_TRUE_MESSAGE(returned,
         "coherency_regs_collect abandoned: no return within the bound plus "
         "the reclaim wait (state above, [regs_bound])");
