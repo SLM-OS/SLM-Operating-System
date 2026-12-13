@@ -31,6 +31,13 @@
  * (#1122). */
 #define RI_S2_PI_BLOCK_WINDOW   310u
 
+/* task_current(): between the cpu_id() load and the current_task[cpu]
+ * load. A tick in this window, then a steal, resumes the caller on another
+ * CPU with the old CPU's id (#1505; seen as task_exit terminating another
+ * task and "task_exit: schedule returned!" in test_pi_mutex_waiter_steal
+ * on x86-64). */
+#define RI_S2_TASK_CURRENT      320u
+
 #if defined(CONFIG_RACE_INJECT)
 struct steal_race_counts {
     uint32_t steal_on_cpu;      /* steals accepted while candidate->on_cpu was 1 */

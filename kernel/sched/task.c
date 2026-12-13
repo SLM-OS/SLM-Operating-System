@@ -14,6 +14,7 @@
 #include "steal_trace.h"
 #include "slot_trace.h"
 #include "timer.h"
+#include "steal_race.h"
 #if !defined(PLATFORM_X86_64)
 #include "vmm.h"
 #include "elf.h"
@@ -756,6 +757,7 @@ void task_exit(void)
 struct task *task_current(void)
 {
     uint32_t cpu = cpu_id();
+    RACE_INJECT_POINT(RI_S2_TASK_CURRENT);
     return task_current_on_cpu(cpu);
 }
 

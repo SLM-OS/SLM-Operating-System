@@ -11,6 +11,9 @@
  *   test_steal_aba_recycled_slot        #139: a deque entry captured in an
  *       earlier life of a task_table slot meets the slot's new occupant,
  *       READY on the victim's queue.
+ *   test_task_current_migration         #1505: a task preempted between
+ *       task_current()'s cpu_id() load and its current_task[cpu] load, and
+ *       stolen, must still get itself back.
  *
  * The first two are stress tests with double-run detectors: a per-task
  * "running on" word claimed with an atomic exchange while the task runs
@@ -679,6 +682,116 @@ out:
     }
 }
 
+/* ============================================================================
+ * #1505: task_current() across a preemption and a steal.
+ *
+ * task_current() is cpu_id() followed by current_task[cpu]. If a tick lands
+ * between the two loads and a thief steals the preempted task, the task
+ * resumes on another CPU still holding the old id and reads the task the old
+ * CPU runs now. In test_pi_mutex_waiter_steal on x86-64 that made task_exit
+ * terminate another task (TASK_TERMINATED on the wrong task, then
+ * "task_exit: schedule returned!" for the real one, 2 of 1200 iterations).
+ *
+ * cpu_count unpinned workers, all queued on CPU 0 (the CPU that takes ticks
+ * on every platform), alternate a busy phase that calls task_current() in a
+ * loop with a short sleep, so CPUs keep going idle and stealing READY
+ * workers. Every call must return the worker itself. RACE_INJECT=ON holds
+ * every task_current() call 1 ms between its two loads (RI_S2_TASK_CURRENT),
+ * so about one tick in ten lands inside the window.
+ * ============================================================================ */
+#define TC_RUN_MS_RI     1500
+#define TC_RUN_MS        300
+#define TC_BUSY_US       3000
+
+static volatile uint32_t tc_wrong;          /* task_current() != the caller */
+static volatile uint32_t tc_moved;          /* cpu_id() differed across the call */
+static volatile uint32_t tc_calls;
+static volatile uint32_t tc_first_wrong_id; /* id of the task returned instead */
+
+static void tc_worker(void *arg)
+{
+    uint32_t i = (uint32_t)(uintptr_t)arg;
+    struct task *me = sr_task[i];
+    uint64_t f = timer_get_frequency();
+    while (!__atomic_load_n(&sr_stop, __ATOMIC_ACQUIRE)) {
+        uint64_t t0 = timer_get_count();
+        while (timer_get_count() - t0 < (f / 1000000u) * TC_BUSY_US &&
+               !__atomic_load_n(&sr_stop, __ATOMIC_ACQUIRE)) {
+            uint32_t c0 = cpu_id();
+            struct task *t = task_current();
+            uint32_t c1 = cpu_id();
+            __atomic_fetch_add(&tc_calls, 1, __ATOMIC_RELAXED);
+            if (c0 != c1) {
+                __atomic_fetch_add(&tc_moved, 1, __ATOMIC_RELAXED);
+            }
+            if (t != me) {
+                uint32_t zero = 0;
+                (void)__atomic_compare_exchange_n(&tc_first_wrong_id, &zero,
+                                                  t ? t->id : 0xFFFFFFFFu, false,
+                                                  __ATOMIC_RELAXED, __ATOMIC_RELAXED);
+                __atomic_fetch_add(&tc_wrong, 1, __ATOMIC_RELAXED);
+            }
+        }
+        __atomic_fetch_add(&sr_iters[i], 1, __ATOMIC_RELAXED);
+        if (!__atomic_load_n(&sr_stop, __ATOMIC_ACQUIRE)) {
+            task_sleep_ms(1);
+        }
+    }
+}
+
+static void test_task_current_migration(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs");
+        return;
+    }
+    sr_reset();
+    tc_wrong = tc_moved = tc_calls = tc_first_wrong_id = 0;
+    uint32_t nt = cpu_count > SR_MAX_TASKS ? SR_MAX_TASKS : cpu_count;
+    struct task *all[SR_MAX_TASKS + 1];
+    for (uint32_t i = 0; i < nt; i++) {
+        struct task *t = task_create("sr_tc", tc_worker, (void *)(uintptr_t)i);
+        TEST_ASSERT_NOT_NULL(t);
+        sr_task[i] = t;          /* published before the task can run */
+        all[i] = t;
+    }
+    all[nt] = NULL;
+
+    uint32_t run_ms = TC_RUN_MS;
+#if defined(CONFIG_RACE_INJECT)
+    race_inject_arm(RI_S2_TASK_CURRENT, 1000, 0xFFFFFFFFu, RACE_INJECT_ANY_CPU);
+    run_ms = TC_RUN_MS_RI;
+#endif
+    for (uint32_t i = 0; i < nt; i++) {
+        scheduler_add_task_to_cpu(sr_task[i], 0);
+    }
+    sr_run_for_ms(run_ms);
+#if defined(CONFIG_RACE_INJECT)
+    race_inject_disarm(RI_S2_TASK_CURRENT);
+#endif
+    bool done = sr_finish(all, nt, NULL, 0);
+
+    uint32_t iters = 0;
+    for (uint32_t i = 0; i < nt; i++) {
+        iters += sr_iters[i];
+    }
+    uart_printf("  s2-task-current: workers=%u phases=%u calls=%u moved_across_call=%u "
+                "wrong_task=%u first_wrong_id=%u%s",
+                nt, iters, tc_calls, tc_moved, tc_wrong, tc_first_wrong_id,
+                done ? "" : " NOT-FINISHED");
+#if defined(CONFIG_RACE_INJECT)
+    uart_printf(" window_delays=%u", race_inject_delays(RI_S2_TASK_CURRENT));
+#endif
+    uart_printf("\n");
+    TEST_ASSERT_TRUE_MESSAGE(done, "workers did not finish");
+    TEST_ASSERT_TRUE_MESSAGE((0) == (tc_wrong), "task_current() returned another task");
+    TEST_ASSERT_TRUE_MESSAGE(tc_calls > 0, "workers made no calls");
+#if defined(CONFIG_RACE_INJECT)
+    TEST_ASSERT_TRUE_MESSAGE(race_inject_delays(RI_S2_TASK_CURRENT) > 0,
+                             "window not reached: no delay between the two loads");
+#endif
+}
+
 #endif /* CONFIG_WORK_STEALING */
 
 int test_suite_steal_races(void)
@@ -688,6 +801,7 @@ int test_suite_steal_races(void)
     RUN_TEST(test_steal_aba_recycled_slot);           /* #139 */
     RUN_TEST(test_steal_midswitch_outgoing_task);     /* #1216 */
     RUN_TEST(test_pi_mutex_waiter_steal);             /* #1122 */
+    RUN_TEST(test_task_current_migration);            /* #1505 */
 #endif
     return UNITY_END();
 }
