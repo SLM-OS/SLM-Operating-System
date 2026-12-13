@@ -234,15 +234,21 @@ int cmd_mem(int argc, char *argv[])
         shell_printf("  Used:      %lu KB (%u%%)\r\n", rh_used_kb, rh_pct);
         shell_printf("  Free:      %lu KB\r\n", rh_free_kb);
         /* Longest heap lock sections (IRQs masked, #1435) since boot or
-         * the last `mem heapmax-reset`. */
-        bool reset = argc >= 2 && argv[1] && strcmp(argv[1], "heapmax-reset") == 0;
-        uint64_t ops = rust_heap_section_max_ns(2u, 0u);
-        uint64_t max_alloc = rust_heap_section_max_ns(0u, 0u);
-        uint64_t max_free = rust_heap_section_max_ns(1u, reset ? 1u : 0u);
-        shell_printf("  Max lock section (IRQs off): alloc %lu ns, free %lu ns "
-                     "(%lu ops%s)\r\n", (unsigned long)max_alloc,
-                     (unsigned long)max_free, (unsigned long)ops,
-                     reset ? ", reset" : "");
+         * the last `mem heapmax-reset`. Recorded only in images built with
+         * the runtime's heap_stats feature (test kernels, HEAP_STATS=ON). */
+        if (rust_heap_section_stats_enabled() != 0u) {
+            bool reset = argc >= 2 && argv[1] && strcmp(argv[1], "heapmax-reset") == 0;
+            uint64_t ops = rust_heap_section_max_ns(2u, 0u);
+            uint64_t max_alloc = rust_heap_section_max_ns(0u, 0u);
+            uint64_t max_free = rust_heap_section_max_ns(1u, reset ? 1u : 0u);
+            shell_printf("  Max lock section (IRQs off): alloc %lu ns, free %lu ns "
+                         "(%lu ops%s)\r\n", (unsigned long)max_alloc,
+                         (unsigned long)max_free, (unsigned long)ops,
+                         reset ? ", reset" : "");
+        } else {
+            shell_puts("  Max lock section (IRQs off): not recorded "
+                       "(build with HEAP_STATS=ON)\r\n");
+        }
         shell_puts("\r\n");
     }
 

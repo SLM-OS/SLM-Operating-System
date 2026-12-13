@@ -878,15 +878,35 @@ a device run that was in flight across a `shutdown`/`init` (a re-select
 through `sched_set_policy`) has its result dropped, so no decision from
 an earlier activation is served. `sched_set_policy` runs `init` with
 IRQs masked; `task_create` and `scheduler_add_task` there take only
-IRQ-saving locks.
+IRQ-saving locks. `assign_cpu` recognises the worker by task id, not by
+pointer (a freed task slot is reused, an id never is); the worker clears
+its id as it exits, and a failed `task_create` leaves none.
+
+A cached decision is served for at most
+`AI_POLICY_HAILO_ACTION_MAX_AGE_MS` (20 ms, two ticks at 100 Hz) after
+the device produced it. An older one is not used and the placement
+falls back to the heuristic until the worker completes a newer run, so
+a stalled or slow device, or a stretch with no requests, never leaves
+an old decision in use.
+
+**Limit: never run on a real Hailo.** The worker has only run against
+the kernel tests' fake device. A run on the real backend needs the
+AI HAT+ (on pi-5-1) and a scheduling model compiled for it. The Hailo-8L
+integration is frozen (ADR 0017), and its inference does not complete
+in SLM-OS (`docs/hailo-inference-wedge.md`). So the device round trip,
+how the backend's `pi_mutex` sleep behaves under the worker, and the
+decision rate on hardware are not measured. On a board without a working
+Hailo, `ai_hailo` finds no device (or no model) and every placement
+takes the heuristic, as before #1448.
 
 Kernel tests (`AI_SCHED=ON`), with a fake device that records the
 context of every `run()`: `test_s5_ai_hailo_assign_cpu_never_runs_device`
 (`assign_cpu` called with IRQs masked never runs the device) and
 `test_s5_ai_hailo_set_policy_bounded_runs` (through `sched_set_policy`:
 no device run in a window with no other task's request while the worker
-keeps waking, runs on external placements, the stale result dropped
-across a re-select, the worker gone after switching away).
+keeps waking, runs on external placements, a cached decision older than
+the age bound not served, the stale result dropped across a re-select,
+the worker gone after switching away and its id no longer recognised).
 
 #### `ai_xgb` cascade policy (#855)
 

@@ -364,9 +364,25 @@ every lock it takes:
   `lib.rs`, class `rust::heap`), so an allocation there can no longer
   hang on a preempted holder, but a large free still lengthens the
   IRQs-off window; `sched::xgb` retires cascades so `predict` (IRQ
-  context) never frees one (#1436). The heap records its longest lock
-  section per alloc and free (`rust_heap_section_max_ns`; the `mem`
-  shell command prints it, `mem heapmax-reset` clears it).
+  context) never frees one (#1436). With the `heap_stats` cargo
+  feature (test kernels; `make kernel HEAP_STATS=ON`) the heap records
+  its longest lock section per alloc and free
+  (`rust_heap_section_max_ns`; the `mem` shell command prints it,
+  `mem heapmax-reset` clears it). Production images leave it off, so the
+  allocator reads no clock there.
+- The heap's IRQs-off section is not bounded. `linked_list_allocator`
+  walks its hole list on every alloc and free, and the list grows as
+  the heap fragments. Measured on jetson-nano-2 (UEFI-direct, production
+  image of S5 round 2 `657bfcf3`, which recorded the stats in production,
+  SLMOS sha256 prefix `b56eb010c6ec4785`), Qwen 2.5 1.5B Q4_K_M: after a
+  load and one `slm ask`, alloc max 768 ns and free max 608 ns over
+  1,259,442 heap operations; after one `slm unload` and a reload, free
+  max **483,424 ns** (3,168,642 operations; alloc max still 768 ns).
+  So a single free held IRQs masked for 0.48 ms on a fragmented heap.
+  Before #1435 the same walk ran with IRQs on, under a lock a preempted
+  holder could keep. No Pi 5 figure exists: pi-5-1 has no model to load,
+  and nothing else in its production image fragments the heap. A bound
+  needs a different allocator (#1511).
 - Test-only lock hooks (holds, force-unlock rescues) go under the
   `boot_test_hooks` cargo feature (boot-test kernels only), never in
   production images; a rescue and the holder's release decide who

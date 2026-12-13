@@ -28,7 +28,10 @@ When the Exception Class (EC) field of ESR_EL1 equals `0x15` (SVC from AArch64),
 `syscall_dispatch()` is called with the saved trap frame.
 
 **Interrupt state:** the exception masks IRQs and FIQs; `el0_sync_handler` restores
-the I and F bits the task had at EL0 (from SPSR) before `syscall_dispatch()`, so a
+the interrupt bits a task owns from the state it had at EL0 (SPSR) before
+`syscall_dispatch()`: I on every build, and F too only on a `PI5_FIQ_TIMER` build
+(`ARCH_TASK_DAIF_BITS`, `arch_el0_syscall_daif` in `kernel/include/arch.h`; kernel tasks
+open the same bits), so FIQs stay masked in the kernel elsewhere. So a
 syscall runs with interrupts on, can be preempted by the tick, and yields and sleeps
 like any task, and masks them again before `restore_regs` + `ERET` (#1439). Before
 #1439 syscalls ran masked end to end: `SYS_INFER` spun on runtime locks (the inference

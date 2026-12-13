@@ -227,6 +227,10 @@ static void test_s5_heap_holder_masked_waiter_same_cpu(void)
  * on hardware (`mem`); QEMU's are printed for reference only. */
 static void test_s5_heap_section_stats(void)
 {
+    /* Boot-test kernels build the runtime with heap_stats
+     * (runtime-kernel-test); production images do not (D2). */
+    TEST_ASSERT_TRUE_MESSAGE(rust_heap_section_stats_enabled() == 1u,
+        "test kernel runtime built without the heap_stats feature");
     (void)rust_heap_section_max_ns(0u, 1u);   /* reset */
     uint64_t ops0 = rust_heap_section_max_ns(2u, 0u);
     for (int i = 0; i < 64; i++) {
@@ -252,7 +256,9 @@ static volatile int ei_locked;
 static volatile int ei_rescued;
 static volatile int ei_holder_done;
 
-#define EI_HOLD_MS 20u
+/* Long enough for the EL0 task to start and block in SYS_INFER while
+ * the holder keeps the lock (the D3 check samples it then). */
+#define EI_HOLD_MS 100u
 
 static void ei_holder_entry(void *arg)
 {
@@ -297,6 +303,31 @@ static void test_s5_syscall_infer_with_engine_lock_held(void)
     task_set_affinity(u, S5_CPU);
     scheduler_add_task(u);
 
+    /* D3 (S5 round 3): while the syscall sleeps in lock_yielding, the
+     * DAIF switch_to saved for the task is the syscall's own (schedule()
+     * sets only I, or I+F on PI5_FIQ_TIMER). Its F bit must be what a
+     * kernel task has: masked unless F is one of ARCH_TASK_DAIF_BITS.
+     * Busy-poll with IRQs on (no sleep) so a short block is not missed;
+     * the task is BLOCKED only inside the syscall (user_infer_smoke_main
+     * does nothing else before it). */
+    bool daif_seen = false;
+    uint64_t daif_in_syscall = 0;
+    uint64_t poll0 = s5_now_ms();
+    while (!daif_seen && s5_now_ms() - poll0 < EI_HOLD_MS && !ei_task_gone(uid)) {
+        /* BLOCKED and on_cpu 0 (load-acquire, paired with the release
+         * in sched_finish_switch): switch_to has saved its context. */
+        struct task *cur = task_get(uid);
+        if (cur && cur->id == uid && cur->state == TASK_BLOCKED &&
+            __atomic_load_n(&cur->on_cpu, __ATOMIC_ACQUIRE) == 0u) {
+            uint64_t d = cur->context.daif;
+            if (cur->id == uid && cur->state == TASK_BLOCKED &&
+                __atomic_load_n(&cur->on_cpu, __ATOMIC_ACQUIRE) == 0u) {
+                daif_in_syscall = d;
+                daif_seen = true;
+            }
+        }
+    }
+
     bool finished = false;
     for (uint32_t ms = 0; ms < S5_WAIT_MS && !finished; ms++) {
         finished = ei_task_gone(uid);
@@ -315,8 +346,18 @@ static void test_s5_syscall_infer_with_engine_lock_held(void)
     }
     bool holder_done = s5_wait(&ei_holder_done, S5_WAIT_MS);
 
+    uart_printf("[S5] syscall: blocked in SYS_INFER seen=%d, saved DAIF 0x%lx "
+                "(F=%u, task bits 0x%x)\n", daif_seen ? 1 : 0,
+                (unsigned long)daif_in_syscall,
+                (unsigned)((daif_in_syscall >> 6) & 1u), (unsigned)ARCH_TASK_DAIF_BITS);
     TEST_ASSERT_FALSE_MESSAGE(ei_rescued,
         "EL0 SYS_INFER hung on ENGINE_LOCK held by a task on its CPU (#1439)");
+    TEST_ASSERT_TRUE_MESSAGE(daif_seen,
+        "never saw the EL0 task blocked inside SYS_INFER");
+    if ((ARCH_TASK_DAIF_BITS & 0x40u) == 0u) {
+        TEST_ASSERT_TRUE_MESSAGE((daif_in_syscall & 0x40u) != 0u,
+            "SYS_INFER ran with FIQs unmasked; F is not a task-owned bit on this build (D3)");
+    }
     TEST_ASSERT_TRUE(ei_task_gone(uid));
     TEST_ASSERT_TRUE(holder_done);
     TEST_ASSERT_FALSE(rust_test_engine_lock_held());
@@ -592,6 +633,11 @@ static void test_s5_ai_hailo_set_policy_bounded_runs(void)
 
     TEST_ASSERT_EQUAL_INT(0, sched_set_policy(&sched_policy_ai_hailo));
     bool started = fh_wait_alive(true, 100);
+    /* D5: the worker is recognised by a live task's id. */
+    struct ai_policy_hailo_test_counters cw;
+    ai_policy_hailo_counters_for_test(&cw);
+    struct task *wt = cw.worker_id ? task_get(cw.worker_id) : NULL;
+    bool worker_id_live = wt && wt->id == cw.worker_id && wt->state != TASK_TERMINATED;
 
     /* 1. Quiet window. */
     struct ai_policy_hailo_test_counters c0, c1;
@@ -629,6 +675,17 @@ static void test_s5_ai_hailo_set_policy_bounded_runs(void)
         task_sleep_ms(1);
     }
     uint32_t gated = fh_gated;
+
+    /* 2b. Age bound (D6): the worker is held at the gate, so no newer
+     * decision can be cached; once the cached one is older than the
+     * bound, a placement must not be served it. */
+    struct ai_policy_hailo_test_counters ca, cb;
+    ai_policy_hailo_counters_for_test(&ca);
+    task_sleep_ms(AI_POLICY_HAILO_ACTION_MAX_AGE_MS + 5u);
+    (void)fh_place_unpinned();
+    ai_policy_hailo_counters_for_test(&cb);
+    uint32_t aged = cb.aged_out - ca.aged_out;
+
     struct ai_policy_hailo_test_counters c3, c4;
     ai_policy_hailo_counters_for_test(&c3);
     int reselect_rc = sched_set_policy(&sched_policy_ai_hailo);
@@ -646,6 +703,8 @@ static void test_s5_ai_hailo_set_policy_bounded_runs(void)
     /* 4. Switch away. */
     int back_rc = sched_set_policy(prev);
     bool stopped = fh_wait_alive(false, 500);
+    struct ai_policy_hailo_test_counters c6;
+    ai_policy_hailo_counters_for_test(&c6);
 
     ai_policy_hailo_set_model_placeholder(INF_INVALID_HANDLE, 0, 0);
     (void)ai_policy_hailo_set_device_for_test(old_dev);
@@ -658,7 +717,14 @@ static void test_s5_ai_hailo_set_policy_bounded_runs(void)
                 (unsigned)c3.gen, (unsigned)c4.gen,
                 (unsigned)c4.stale_drops, (unsigned)c5.stale_drops,
                 c5.have_action ? 1 : 0, (unsigned)fh_runs_masked);
+    uart_printf("[S5] ai_hailo worker id: %u live=%d, after exit %u; age bound %u ms: "
+                "cached have=%d age %u ms at the gate, aged_out %u->%u\n",
+                (unsigned)cw.worker_id, worker_id_live ? 1 : 0, (unsigned)c6.worker_id,
+                (unsigned)AI_POLICY_HAILO_ACTION_MAX_AGE_MS, ca.have_action ? 1 : 0,
+                (unsigned)cb.action_age_ms, (unsigned)ca.aged_out, (unsigned)cb.aged_out);
     TEST_ASSERT_TRUE_MESSAGE(started, "sched_set_policy(ai_hailo) started no worker");
+    TEST_ASSERT_TRUE_MESSAGE(worker_id_live,
+        "the worker id assign_cpu recognises is not a live task (D5)");
     TEST_ASSERT_TRUE_MESSAGE(q_skips > 0,
         "the worker's own wakes were not recognised (it would post its own requests)");
     TEST_ASSERT_TRUE_MESSAGE(q_runs <= q_posts + 1u,
@@ -667,6 +733,9 @@ static void test_s5_ai_hailo_set_policy_bounded_runs(void)
     TEST_ASSERT_TRUE_MESSAGE(e_posts >= 5u, "unpinned placements did not post requests");
     TEST_ASSERT_TRUE_MESSAGE(e_runs > 0u, "the device never ran on an external request");
     TEST_ASSERT_TRUE_MESSAGE(gated != 0u, "no device run reached the gate");
+    TEST_ASSERT_TRUE_MESSAGE(ca.have_action, "no cached decision before the age-bound check");
+    TEST_ASSERT_TRUE_MESSAGE(aged >= 1u,
+        "a cached decision older than AI_POLICY_HAILO_ACTION_MAX_AGE_MS was served (D6)");
     TEST_ASSERT_EQUAL_INT(0, reselect_rc);
     TEST_ASSERT_TRUE_MESSAGE(alive_after_reselect, "re-selecting ai_hailo stopped its worker");
     TEST_ASSERT_TRUE_MESSAGE(c4.gen == c3.gen + 1u, "re-select did not start a new generation");
@@ -676,11 +745,38 @@ static void test_s5_ai_hailo_set_policy_bounded_runs(void)
         "a decision from the previous activation is served after re-select");
     TEST_ASSERT_EQUAL_INT(0, back_rc);
     TEST_ASSERT_TRUE_MESSAGE(stopped, "the worker did not exit after switching away");
+    TEST_ASSERT_TRUE_MESSAGE(c6.worker_id == 0u,
+        "the exited worker's id is still recognised as the worker (D5)");
     TEST_ASSERT_TRUE_MESSAGE(fh_runs_masked == 0, "the device ran with IRQs masked");
 }
 #endif /* CONFIG_AI_SCHEDULER */
 
 #endif /* ENABLE_BOOT_TESTS */
+
+/* ---------- DAIF an EL0 syscall runs with (D3) -------------------------- */
+
+#if !defined(PLATFORM_X86_64)
+/* arch_el0_syscall_daif keeps the exception's entry mask except for the
+ * bits a task owns, which come from SPSR: I always; F only on a
+ * PI5_FIQ_TIMER build. EL0 runs with I and F clear. */
+static void test_s5_el0_syscall_daif(void)
+{
+    const uint64_t entry = 0x3C0u;          /* D A I F all masked */
+    const uint64_t spsr_open = 0x0u;        /* EL0t, I and F clear */
+    const uint64_t spsr_i = 0x80u;          /* a task that ran with I set */
+    uint64_t open = arch_el0_syscall_daif(entry, spsr_open);
+    uint64_t masked = arch_el0_syscall_daif(entry, spsr_i);
+    TEST_ASSERT_TRUE_MESSAGE((open & 0x80u) == 0u, "IRQs not restored from SPSR (#1439)");
+    TEST_ASSERT_TRUE_MESSAGE((masked & 0x80u) != 0u, "SPSR.I not kept");
+    TEST_ASSERT_TRUE_MESSAGE((open & 0x300u) == 0x300u, "D or A changed");
+#if defined(PI5_FIQ_TIMER)
+    TEST_ASSERT_TRUE_MESSAGE((open & 0x40u) == 0u, "F not restored on a PI5_FIQ_TIMER build");
+#else
+    TEST_ASSERT_TRUE_MESSAGE((open & 0x40u) != 0u,
+        "F unmasked from SPSR on a build where no task opens F (D3)");
+#endif
+}
+#endif /* !PLATFORM_X86_64 */
 
 /* ---------- no tick inside a spin_lock_irqsave section ----------------- */
 
@@ -733,6 +829,9 @@ static void test_s5_irqsave_section_blocks_tick(void)
 int test_suite_s5_l6(void)
 {
     UNITY_BEGIN();
+#if !defined(PLATFORM_X86_64)
+    RUN_TEST(test_s5_el0_syscall_daif);
+#endif
 #if defined(ENABLE_BOOT_TESTS)
     RUN_TEST(test_s5_heap_holder_high_waiter_same_cpu);
     RUN_TEST(test_s5_heap_holder_masked_waiter_same_cpu);

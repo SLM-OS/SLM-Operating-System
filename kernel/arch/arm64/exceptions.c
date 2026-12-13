@@ -17,6 +17,7 @@
 #include "syscall.h"
 #include "slot_trace.h"
 #include "fault_dump.h"
+#include "arch.h"
 #include <stdint.h>
 
 /* Timer IRQ numbers — Generic Timer PPIs.
@@ -584,8 +585,11 @@ void el0_sync_handler(struct trap_frame *tf)
         /* SVC from AArch64 EL0 — dispatch syscall.
          *
          * The exception masked IRQs (and FIQs); the syscall runs with the
-         * task's own interrupt state instead, the I and F bits EL0 had
-         * (SPSR), as a kernel task runs since #1047 (#1439). A syscall
+         * task's own interrupt state instead, as a kernel task runs since
+         * #1047 (#1439): the DAIF bits a task owns (ARCH_TASK_DAIF_BITS,
+         * arch.h: I, plus F on a PI5_FIQ_TIMER build) are taken from
+         * SPSR; F stays masked on every other build, as for kernel tasks
+         * (task_entry_trampoline unmasks I only there). A syscall
          * may run a whole inference and take runtime locks that tasks
          * hold with IRQs on (ENGINE_LOCK, OPS_LOCK, the model registry):
          * with IRQs masked it spun in lock_yielding without yielding, and
@@ -599,7 +603,7 @@ void el0_sync_handler(struct trap_frame *tf)
         uint64_t daif_entry;
         __asm__ volatile("mrs %0, daif" : "=r"(daif_entry));
         if (!task_runs_masked(task_current())) {
-            uint64_t daif_task = (daif_entry & ~(uint64_t)0xC0) | (tf->spsr & 0xC0);
+            uint64_t daif_task = arch_el0_syscall_daif(daif_entry, tf->spsr);
             __asm__ volatile("msr daif, %0" :: "r"(daif_task) : "memory");
         }
         syscall_dispatch(tf);

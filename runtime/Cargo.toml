@@ -38,6 +38,11 @@ lockdep = []
 # `runtime-kernel-test`), never in production images; the C hooks they
 # pair with are under ENABLE_BOOT_TESTS.
 boot_test_hooks = []
+# Rust heap lock-section timing (#1365 S5, `mem` "Max lock section"):
+# two counter reads per allocation and free. On in the boot-test kernels
+# (through `runtime-kernel-test`) and with `make kernel HEAP_STATS=ON`;
+# off in production images, so the shipped allocator reads no clock.
+heap_stats = []
 
 [lints.rust]
 warnings = "deny"

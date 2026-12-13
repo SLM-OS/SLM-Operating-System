@@ -70,6 +70,28 @@ static inline int arch_irqs_enabled(void)
     return (daif & (1 << 7)) == 0;  /* IRQ mask bit (bit 7 of DAIF) */
 }
 
+/* The DAIF bits a task's own interrupt state covers: the bits
+ * task_entry_trampoline unmasks at task entry and arch_irq_enable
+ * unmasks, I and F on a PI5_FIQ_TIMER build, I alone elsewhere (#1047,
+ * #1440). F stays masked for kernel code on every other build: Jetson's
+ * el1_fiq_handler is the GICv3 Group 0 path, and no task opens it. */
+#if defined(PI5_FIQ_TIMER)
+#define ARCH_TASK_DAIF_BITS 0xC0u   /* I (bit 7) + F (bit 6) */
+#else
+#define ARCH_TASK_DAIF_BITS 0x80u   /* I (bit 7) */
+#endif
+
+/* The DAIF an EL0 syscall runs with (#1439, el0_sync_handler): the
+ * exception's entry DAIF with only ARCH_TASK_DAIF_BITS taken from the
+ * task's EL0 state (SPSR). EL0 runs with F clear, so copying F too
+ * would unmask FIQs in the kernel on builds where no task runs with F
+ * open (S5 round 3, D3). Kernel test test_s5_el0_syscall_daif. */
+static inline uint64_t arch_el0_syscall_daif(uint64_t daif_entry, uint64_t spsr)
+{
+    return (daif_entry & ~(uint64_t)ARCH_TASK_DAIF_BITS)
+         | (spsr & (uint64_t)ARCH_TASK_DAIF_BITS);
+}
+
 #endif
 
 /* ============================================================================

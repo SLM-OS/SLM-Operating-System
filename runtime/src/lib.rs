@@ -69,6 +69,10 @@ pub(crate) struct IrqSafeHeap {
     heap: core::cell::UnsafeCell<linked_list_allocator::Heap>,
     /// Longest section seen, per operation (#1435 follow-up): guarded by
     /// `lock` like `heap`. Read by `mem` (`rust_heap_section_max_ns`).
+    /// Only with the `heap_stats` cargo feature (test kernels, or
+    /// `make kernel HEAP_STATS=ON`): production images do not read the
+    /// clock in the allocator (S5 round 3, D2).
+    #[cfg(feature = "heap_stats")]
     stats: core::cell::UnsafeCell<HeapSectionStats>,
 }
 
@@ -76,7 +80,7 @@ pub(crate) struct IrqSafeHeap {
 /// A heap section runs with IRQs masked, so this is the heap's share of
 /// IRQs-off time; a waiter on another CPU also spins masked, for at most
 /// one other CPU's section per CPU ahead of it.
-#[cfg(not(test))]
+#[cfg(all(not(test), feature = "heap_stats"))]
 #[derive(Clone, Copy)]
 pub(crate) struct HeapSectionStats {
     pub max_alloc: u64,
@@ -90,13 +94,12 @@ pub(crate) struct HeapSectionStats {
 enum HeapOp {
     Alloc,
     Dealloc,
-    Other,
 }
 
 /// A cheap monotonic tick for section timing: the virtual counter on
 /// AArch64 (no ISB: a tick or two of skew is noise against what is
-/// measured), the kernel's ns clock on x86-64.
-#[cfg(not(test))]
+/// measured), the kernel's ns clock on x86-64. `heap_stats` only.
+#[cfg(all(not(test), feature = "heap_stats"))]
 #[inline(always)]
 fn heap_clock() -> u64 {
     #[cfg(target_arch = "aarch64")]
@@ -118,7 +121,7 @@ fn heap_clock() -> u64 {
 }
 
 /// Convert `heap_clock` ticks to ns.
-#[cfg(not(test))]
+#[cfg(all(not(test), feature = "heap_stats"))]
 fn heap_ticks_to_ns(ticks: u64) -> u64 {
     #[cfg(target_arch = "aarch64")]
     {
@@ -149,6 +152,7 @@ impl IrqSafeHeap {
         IrqSafeHeap {
             lock: sync::RtLock::new("rust::heap"),
             heap: core::cell::UnsafeCell::new(linked_list_allocator::Heap::empty()),
+            #[cfg(feature = "heap_stats")]
             stats: core::cell::UnsafeCell::new(HeapSectionStats {
                 max_alloc: 0,
                 max_dealloc: 0,
@@ -160,12 +164,23 @@ impl IrqSafeHeap {
     /// Run `f` on the heap with the lock held and IRQs masked. `f` must
     /// stay short and must not allocate (it would deadlock on `lock`).
     fn with<R>(&self, f: impl FnOnce(&mut linked_list_allocator::Heap) -> R) -> R {
-        self.with_op(HeapOp::Other, f)
+        let _g = self.lock.lock_irqsave();
+        // SAFETY: the lock gives exclusive access to `heap`.
+        f(unsafe { &mut *self.heap.get() })
+    }
+
+    /// `with` for an allocation or free. Without `heap_stats` it is
+    /// exactly `with`: no clock read, no stats store.
+    #[cfg(not(feature = "heap_stats"))]
+    #[inline(always)]
+    fn with_op<R>(&self, _op: HeapOp, f: impl FnOnce(&mut linked_list_allocator::Heap) -> R) -> R {
+        self.with(f)
     }
 
     /// `with`, recording the section length for `op` (from the lock
     /// being taken to the end of `f`; the stats are updated under the
-    /// lock, so plain loads and stores suffice).
+    /// lock, so plain loads and stores suffice). `heap_stats` only.
+    #[cfg(feature = "heap_stats")]
     fn with_op<R>(&self, op: HeapOp, f: impl FnOnce(&mut linked_list_allocator::Heap) -> R) -> R {
         let _g = self.lock.lock_irqsave();
         let t0 = heap_clock();
@@ -177,13 +192,14 @@ impl IrqSafeHeap {
         match op {
             HeapOp::Alloc if dt > st.max_alloc => st.max_alloc = dt,
             HeapOp::Dealloc if dt > st.max_dealloc => st.max_dealloc = dt,
-            _ => {}
+            HeapOp::Alloc | HeapOp::Dealloc => {}
         }
         st.ops = st.ops.wrapping_add(1);
         r
     }
 
     /// A copy of the section stats (optionally reset after the copy).
+    #[cfg(feature = "heap_stats")]
     fn section_stats(&self, reset: bool) -> HeapSectionStats {
         let _g = self.lock.lock_irqsave();
         // SAFETY: the lock gives exclusive access to `stats`.
@@ -336,8 +352,11 @@ pub extern "C" fn rust_heap_free_bytes() -> usize {
 /// `kind` 0 = alloc, 1 = dealloc; 2 returns the number of heap
 /// operations counted. Each section runs with IRQs masked (#1435), so
 /// the `mem` command prints these as the heap's IRQs-off cost.
-/// `reset` != 0 clears the stats after reading.
-#[cfg(not(test))]
+/// `reset` != 0 clears the stats after reading. Built with the
+/// `heap_stats` cargo feature only; without it (production images unless
+/// `HEAP_STATS=ON`) every call returns 0 and
+/// [`rust_heap_section_stats_enabled`] returns 0.
+#[cfg(all(not(test), feature = "heap_stats"))]
 #[no_mangle]
 pub extern "C" fn rust_heap_section_max_ns(kind: u32, reset: u32) -> u64 {
     if RUST_HEAP_SIZE_BYTES.load(core::sync::atomic::Ordering::Acquire) == 0 {
@@ -349,6 +368,22 @@ pub extern "C" fn rust_heap_section_max_ns(kind: u32, reset: u32) -> u64 {
         1 => heap_ticks_to_ns(st.max_dealloc),
         _ => st.ops,
     }
+}
+
+/// Without `heap_stats` the heap keeps no section stats (see above).
+#[cfg(all(not(test), not(feature = "heap_stats")))]
+#[no_mangle]
+pub extern "C" fn rust_heap_section_max_ns(_kind: u32, _reset: u32) -> u64 {
+    0
+}
+
+/// 1 if the heap records its lock sections (`heap_stats` cargo feature:
+/// test kernels, `make kernel HEAP_STATS=ON`), else 0. `mem` prints the
+/// maxima only when this is 1.
+#[cfg(not(test))]
+#[no_mangle]
+pub extern "C" fn rust_heap_section_stats_enabled() -> u32 {
+    cfg!(feature = "heap_stats") as u32
 }
 
 // =============================================================================
