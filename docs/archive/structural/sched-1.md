@@ -60,7 +60,7 @@ Pi boot 1 is kept: its output is complete).
 |---|---|---|---|---|---|
 | S0 #1396 cross-CPU wake | r1 FAIL; r2 building | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
 | S1 #1287 PD_WITNESS, #1284 | DONE: final head 739bcc3a (r4 critic PASS; r5 delta reviewed by orchestrator) | 4 | 5/5 | none | #1499 |
-| S2 #1216 #139 #1210 #1122 | r5 PASS 5/5 (f5167f79); final docs round in progress | 5 | 5/5 | none blocking; docs: x86 compaction range over all kernels, scan table refresh, first-iteration note; page-crossing hypothesis to check | #1505 (P1) |
+| S2 #1216 #139 #1210 #1122 | r5 PASS 5/5 (f5167f79); r6 (77ee50cc) reviewed by orchestrator and accepted; filing the two owner-decided issues | 6 | 5/5 | none | #1505 (P1) |
 | S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
 | S4 #1262 | r3 PASS; r4 (defects only) building | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
 | S5 L6 unsafe rows | r3 FAIL; r4 building | 3 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF argument false (kernel tasks run with D/A/F open); DAIF test; nine tests x1000 on both boards | #1497, #1498, #1507 |
@@ -145,6 +145,17 @@ S2 round 3 isolation ledger (orchestrator, pi-5-1, production images, 2026-12-13
 | isoB (deque reverted) | 236.0 (-1.6, t -1.5) | 888.6 (+23.2) |
 
 The `task_current()` masking accounts for the whole Pi `ipc same` cost; the deque change accounts for the context-switch speedup. Two boots (b10 s2r2, b11 isoA) were silent 90 s timeouts with no output, and both passed when retried with the same image (#1195 pattern). Evidence: `$B/S2/r3/evidence/hw-orch-r3/`.
+
+### S2 round 6 (head 77ee50cc): orchestrator review, accepted
+
+The critic's page-crossing hypothesis is confirmed. In the f5167f79 TEST_FILTER x86-64 ELF, the inlined rebuild loop inside the timed compaction loop crosses page 0x17a000, while the subtracted copy stays inside one page. 844af752 changes test code only: one noinline rebuild function, page-aligned timing functions, and untimed warm-up passes. x86-64 compaction now reads 708-921 ns isolated. ARM64 reads no-move 865 ns and 63-move 1060 ns at holes=1. 77ee50cc changes docs only.
+
+Checked by the orchestrator:
+- `make test` at 844af752: 3421, 3426 and 1917 PASS, 0 FAIL;
+- check-braces: 0 violations;
+- diff.patch equals the git diff.
+
+Final once the two follow-up issues are filed.
 
 ### Owner decisions (2026-12-13): S2 deque push cost accepted; masking to be narrowed
 
