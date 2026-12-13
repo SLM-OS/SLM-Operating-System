@@ -757,10 +757,39 @@ void task_exit(void)
 #if defined(CONFIG_RACE_INJECT)
 static task_current_ri_filter_t volatile task_current_ri_filter;
 static volatile uint32_t task_current_ri_moved;
+static struct task_current_ri_record task_current_ri_log[TASK_CURRENT_RI_LOG];
+
+/* Record one witnessed misread (no print here: task_current() is reachable
+ * under spinlocks with IRQs masked, scripts/check-gpu-lock-print.py). */
+static void task_current_ri_witness(uint32_t from, uint32_t to, struct task *got)
+{
+    uint32_t n = __atomic_fetch_add(&task_current_ri_moved, 1, __ATOMIC_RELAXED);
+    struct task_current_ri_record *r = &task_current_ri_log[n % TASK_CURRENT_RI_LOG];
+    r->from_cpu = from;
+    r->to_cpu = to;
+    r->got_id = got ? got->id : 0;
+    r->got_idle = got ? is_idle_task(got) : 0;
+    const char *nm = got ? got->name : "NULL";
+    uint32_t k = 0;
+    for (; k + 1 < sizeof(r->got_name) && nm[k]; k++) {
+        r->got_name[k] = nm[k];
+    }
+    r->got_name[k] = 0;
+}
 
 uint32_t task_current_ri_moved_count(void)
 {
     return __atomic_load_n(&task_current_ri_moved, __ATOMIC_RELAXED);
+}
+
+bool task_current_ri_record_get(uint32_t n, struct task_current_ri_record *out)
+{
+    uint32_t total = task_current_ri_moved_count();
+    if (n >= total || total - n > TASK_CURRENT_RI_LOG) {
+        return false;
+    }
+    *out = task_current_ri_log[n % TASK_CURRENT_RI_LOG];
+    return true;
 }
 
 void task_current_ri_set_filter(task_current_ri_filter_t f)
@@ -789,9 +818,9 @@ struct task *task_current(void)
             RACE_INJECT_POINT(RI_S4_TASK_CURRENT_GAP);
             uint32_t now = cpu_id();
             if (now != c0) {
-                __atomic_fetch_add(&task_current_ri_moved, 1, __ATOMIC_RELAXED);
-                uart_printf("[S4-witness] task_current: caller moved cpu %u->%u "
-                            "inside the window (fixed read follows)\n", c0, now);
+                /* Records what the old code would have returned; the
+                 * masked read below returns the caller. */
+                task_current_ri_witness(c0, now, current_task[c0].v);
             }
         }
     }

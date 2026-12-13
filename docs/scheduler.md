@@ -433,6 +433,25 @@ more and prints the counter deltas. It also logs each "Cannot migrate
 running task" with the task id and CPUs (at most 4 lines per 100 ms). With
 the option off the kernel's `.text` is unchanged.
 
+**#1262 and `task_current()` (#1505).** The R3 wake NOT-FINISHED of #1262
+comes from `task_current()` reading the CPU id and then `current_task[id]`
+with IRQs enabled: a worker preempted between the two reads and moved to
+another CPU (steal, rebalance, migration) gets the task the old CPU runs
+now, and `sleep_ms_common()` marks that task `TASK_BLOCKED` and puts it on
+the sleep queue with the worker's 60 s deadline while the worker itself
+does not sleep. Seen as: a pinned `swo_m` mover left BLOCKED (the QEMU
+occurrence on #1262), the test runner asleep for 60 s, `task_exit:
+schedule returned!` (the exiting worker terminated another CPU's task),
+and READY workers on no run queue with a `ready_count` that does not match
+the queue (the Jetson capture's three READY `swo_w`, whose queue was not
+recorded). With `RACE_INJECT=ON`, point 500 (`RI_S4_TASK_CURRENT_GAP`,
+`kernel/include/task.h`) holds a filtered call between the two reads and
+prints `[S4-witness]` with the task returned when the caller moved;
+`test_task_current_after_tick_and_migration`,
+`test_wake_during_switch_out_tc_forced` (forced) and
+`test_wake_during_switch_out_tc_witness` (natural rate, witness only) use
+it. The fix is S2's: both reads with IRQs masked (`sched/S2-steal-races`).
+
 **Lock strategy:**
 - Single-queue operations (add, remove, schedule) use only that CPU's lock
 - Cross-queue operations (migration) lock both queues in CPU ID order to prevent deadlock

@@ -2957,6 +2957,24 @@ static volatile uint32_t tcm_cpu_before, tcm_cpu_after;
 static struct task *volatile tcm_got;
 
 #if defined(CONFIG_RACE_INJECT)
+/* Print the point-500 witness records [from, to): each is one
+ * task_current() call whose caller ran on another CPU after the delay and
+ * so read the old CPU's current task. */
+static void ri_s4_print_witness(uint32_t from, uint32_t to)
+{
+    struct task_current_ri_record r;
+    for (uint32_t n = from; n < to; n++) {
+        if (task_current_ri_record_get(n, &r)) {
+            uart_printf("[S4-witness] task_current: caller moved cpu %u->%u inside "
+                        "the window; returned id=%u '%s'%s (cpu %u's current)\n",
+                        r.from_cpu, r.to_cpu, r.got_id, r.got_name,
+                        r.got_idle ? " (idle)" : "", r.from_cpu);
+        } else {
+            uart_printf("[S4-witness] record %u overwritten\n", n);
+        }
+    }
+}
+
 static bool tcm_filter(const struct task *t)
 {
     return arch_irqs_enabled() && t && t == tcm_T && __atomic_load_n(&tcm_phase, __ATOMIC_ACQUIRE) == 1;
@@ -3044,6 +3062,7 @@ static void test_task_current_after_tick_and_migration(void)
     h->cpu_affinity = 1;
     sp->cpu_affinity = 0;
 #if defined(CONFIG_RACE_INJECT)
+    uint32_t wit0 = task_current_ri_moved_count();
     race_inject_arm(RI_S4_TASK_CURRENT_GAP, 30000, 1, 0);
     task_current_ri_set_filter(tcm_filter);
 #endif
@@ -3056,6 +3075,7 @@ static void test_task_current_after_tick_and_migration(void)
     task_current_ri_set_filter(NULL);
     race_inject_disarm(RI_S4_TASK_CURRENT_GAP);
     uint32_t delays = race_inject_delays(RI_S4_TASK_CURRENT_GAP);
+    ri_s4_print_witness(wit0, task_current_ri_moved_count());
 #else
     uint32_t delays = 0;
 #endif
@@ -3147,6 +3167,7 @@ static void test_wake_during_switch_out_tc_witness(void)
     swo_ri_victim = NULL;
     uint32_t w1 = task_current_ri_moved_count();
     if (w1 != w0 || !ok) {
+        ri_s4_print_witness(w0, w1);
         uart_printf("  swo tc-witness: witness=%u (this iteration)\n", w1 - w0);
     }
     TEST_ASSERT_TRUE_MESSAGE(ok, "swo wake phase (witness only)");
@@ -3165,6 +3186,7 @@ static void test_wake_during_switch_out_tc_forced(void)
 #else
     race_inject_arm(RI_S4_TASK_CURRENT_GAP, 12000, 200, RACE_INJECT_ANY_CPU);
 #endif
+    uint32_t wit0 = task_current_ri_moved_count();
     swo_ri_victim = NULL;
     swo_ri_stop = 0;
     swo_ri_moves = 0;
@@ -3181,6 +3203,7 @@ static void test_wake_during_switch_out_tc_forced(void)
     if (test_wait_until("swo_ri_h", tcm_done, hl, TEST_WAIT_S(2)) >= 0) {
         task_destroy(h);
     }
+    ri_s4_print_witness(wit0, task_current_ri_moved_count());
     uart_printf("  swo tc-forced: hits=%u delays=%u helper_moves=%u witness_total=%u\n",
                 race_inject_hits(RI_S4_TASK_CURRENT_GAP),
                 race_inject_delays(RI_S4_TASK_CURRENT_GAP), swo_ri_moves,
