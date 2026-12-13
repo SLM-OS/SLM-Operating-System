@@ -709,6 +709,30 @@ void task_backoff_sleep_ms(uint32_t ms);
  */
 void task_wake_sleepers(void);
 
+#if defined(CONFIG_SWO_DIAG)
+/*
+ * #1512 / #1262 diagnostics (SWO_DIAG builds only). A task must never be
+ * linked on the sleep queue when it exits or when its slot is handed to a
+ * new task: a reused slot still linked there is woken by the next
+ * task_wake_sleepers() (its wake_time_ns is 0) and queued a second time,
+ * and its cleared sleep_next cuts the sleepers behind it off the list.
+ * task_exit() and task_alloc()/task_create*() check and record each such
+ * slot here; tests print the records.
+ */
+bool task_sleep_queue_contains(const struct task *t);
+#define TASK_SLOT_DIAG_EXIT   1u   /* exiting while linked */
+#define TASK_SLOT_DIAG_CREATE 2u   /* slot reused while linked */
+#define TASK_SLOT_DIAG_LOG    16u
+struct task_slot_diag_record {
+    uint32_t seq;                  /* n + 1 once complete */
+    uint32_t kind, slot, id, cpu;
+    uint64_t when;                 /* timer_get_count() */
+    char name[16];
+};
+uint32_t task_slot_diag_count(void);
+bool task_slot_diag_get(uint32_t n, struct task_slot_diag_record *out);
+#endif
+
 /*
  * Early-wake a specific task that is currently in task_sleep_ms (#332).
  *

@@ -3264,6 +3264,189 @@ static void test_wake_during_switch_out_tc_forced(void)
     }
     TEST_ASSERT_TRUE_MESSAGE(ok, "swo wake phase (task_current forced)");
 }
+
+/* ============================================================================
+ * #1262 / #1512: a mover misread by a worker's sleep, then its slot reused.
+ *
+ * Phase 1 (forced, RACE_INJECT): worker smr_W runs on CPU 2 and calls
+ * task_sleep_ms(); point 500 holds sleep_ms_common()'s task_current() 30
+ * ms with IRQs on, CPU 2's tick preempts W there, CPU 2 runs the mover
+ * smr_M (pinned to CPU 2, queued behind W) and a helper on CPU 1 moves W
+ * to CPU 1. On the unfixed read W then reads current_task[2] == M:
+ * sleep_ms_common() marks M TASK_BLOCKED and links it on the sleep queue
+ * with W's deadline while M runs. M sees itself BLOCKED and returns (as a
+ * mover returns when the movers stop), so it exits still linked; the test
+ * destroys it. Phase 2 runs one R3 wake phase, whose task_create()s reuse
+ * slots. Without #1512's unlink at exit, the record ring shows the exit
+ * and the reuse, and a reused slot still linked is woken by the next
+ * task_wake_sleepers() and queued a second time. With the #1505 fix W
+ * reads itself (no misread; W really sleeps and the test wakes it).
+ * ============================================================================ */
+#define SMR_CPU 2u
+static struct task *volatile smr_W, *volatile smr_M;
+static volatile uint32_t smr_phase;     /* 0 start, 1 W in the sleep call, 2 W back */
+static volatile uint32_t smr_stop, smr_W_moved, smr_M_blocked;
+
+static bool smr_filter(const struct task *t)
+{
+    return arch_irqs_enabled() && t && t == smr_W &&
+           __atomic_load_n(&smr_phase, __ATOMIC_ACQUIRE) == 1;
+}
+
+static void smr_worker(void *arg)
+{
+    (void)arg;
+    __atomic_store_n(&smr_phase, 1, __ATOMIC_RELEASE);
+    task_sleep_ms(60000);
+    __atomic_store_n(&smr_phase, 2, __ATOMIC_RELEASE);
+}
+
+static void smr_mover(void *arg)
+{
+    (void)arg;
+    struct task *me = smr_M;
+    uint64_t f = timer_get_frequency();
+    uint64_t t0 = timer_get_count();
+    while (!__atomic_load_n(&smr_stop, __ATOMIC_ACQUIRE) &&
+           timer_get_count() - t0 < 3 * f) {
+        if (__atomic_load_n(&me->state, __ATOMIC_ACQUIRE) == TASK_BLOCKED) {
+            /* Marked asleep by another task's sleep while running: leave
+             * now, still linked on the sleep queue. */
+            __atomic_store_n(&smr_M_blocked, 1, __ATOMIC_RELEASE);
+            return;
+        }
+    }
+}
+
+static void smr_helper(void *arg)
+{
+    (void)arg;
+    uint64_t f = timer_get_frequency();
+    uint64_t t0 = timer_get_count();
+    while (__atomic_load_n(&smr_phase, __ATOMIC_ACQUIRE) != 2 &&
+           !__atomic_load_n(&smr_stop, __ATOMIC_ACQUIRE) &&
+           timer_get_count() - t0 < 3 * f) {
+        struct task *w = smr_W;
+        if (!smr_W_moved && __atomic_load_n(&smr_phase, __ATOMIC_ACQUIRE) == 1 &&
+            race_inject_delays(RI_S4_TASK_CURRENT_GAP) > 0 &&
+            __atomic_load_n(&w->state, __ATOMIC_ACQUIRE) == TASK_READY &&
+            !__atomic_load_n(&w->on_cpu, __ATOMIC_ACQUIRE) &&
+            w->assigned_cpu == SMR_CPU) {
+            if (sched_migrate_task(w, 1) == 0) {
+                __atomic_store_n(&smr_W_moved, 1, __ATOMIC_RELEASE);
+            }
+        }
+        if (smr_W_moved) {
+            yield();
+        }
+    }
+}
+
+#if defined(CONFIG_SWO_DIAG)
+static void smr_print_slot_diag(uint32_t from, uint32_t to)
+{
+    struct task_slot_diag_record r;
+    uint64_t per_us = timer_get_frequency() / 1000000;
+    for (uint32_t n = from; n < to; n++) {
+        if (task_slot_diag_get(n, &r)) {
+            uart_printf("[S4-slot] %s: slot %u id=%u '%s' cpu %u t=%lu us: on the sleep queue\n",
+                        r.kind == TASK_SLOT_DIAG_EXIT ? "task_exit" : "task_create (reuse)",
+                        r.slot, r.id, r.name, r.cpu,
+                        (unsigned long)(per_us ? r.when / per_us : 0));
+        } else {
+            uart_printf("[S4-slot] record %u overwritten\n", n);
+        }
+    }
+}
+#endif
+
+static void test_sleep_queue_slot_reuse_after_misread(void)
+{
+    if (cpu_count <= SMR_CPU) {
+        TEST_ASSERT(1);
+        return;
+    }
+#if defined(CONFIG_SWO_DIAG)
+    uint32_t d0 = task_slot_diag_count();
+#endif
+    uint32_t m0 = task_current_ri_misread_count();
+    uint32_t g0 = task_current_ri_gap_moved_count();
+    smr_phase = 0;
+    smr_stop = 0;
+    smr_W_moved = 0;
+    smr_M_blocked = 0;
+    struct task *m = task_create("smr_M", smr_mover, NULL);
+    struct task *w = task_create("smr_W", smr_worker, NULL);
+    struct task *h = task_create("smr_h", smr_helper, NULL);
+    TEST_ASSERT_NOT_NULL(m);
+    TEST_ASSERT_NOT_NULL(w);
+    TEST_ASSERT_NOT_NULL(h);
+    smr_M = m;
+    smr_W = w;
+    m->cpu_affinity = SMR_CPU;
+    h->cpu_affinity = 1;
+    race_inject_arm(RI_S4_TASK_CURRENT_GAP, 30000, 1, SMR_CPU);
+    task_current_ri_set_filter(smr_filter);
+    scheduler_add_task_to_cpu(h, 1);
+    scheduler_add_task_to_cpu(w, SMR_CPU);
+    scheduler_add_task_to_cpu(m, SMR_CPU);
+
+    /* Wait for the three; wake W if it really sleeps (fixed read). */
+    uint64_t f = timer_get_frequency();
+    uint64_t t0 = timer_get_count();
+    bool done = false;
+    while (timer_get_count() - t0 < 4 * f) {
+        if (__atomic_load_n(&smr_phase, __ATOMIC_ACQUIRE) >= 1 &&
+            race_inject_delays(RI_S4_TASK_CURRENT_GAP) > 0 &&
+            __atomic_load_n(&w->state, __ATOMIC_ACQUIRE) == TASK_BLOCKED &&
+            !__atomic_load_n(&w->on_cpu, __ATOMIC_ACQUIRE)) {
+            task_sleep_wake(w);
+        }
+        if (__atomic_load_n(&smr_phase, __ATOMIC_ACQUIRE) == 2) {
+            __atomic_store_n(&smr_stop, 1, __ATOMIC_RELEASE);
+        }
+        struct task *l[4] = { m, w, h, NULL };
+        if (tcm_done(l)) {
+            done = true;
+            break;
+        }
+        yield();
+    }
+    task_current_ri_set_filter(NULL);
+    race_inject_disarm(RI_S4_TASK_CURRENT_GAP);
+    __atomic_store_n(&smr_stop, 1, __ATOMIC_RELEASE);
+    uint32_t misreads = task_current_ri_misread_count() - m0;
+    ri_s4_print_witness(m0, m0 + misreads);
+    uart_printf("  smr phase 1: delays=%u W_moved=%u moved_in_gap=%u misreads=%u "
+                "M_blocked=%u done=%u\n", race_inject_delays(RI_S4_TASK_CURRENT_GAP),
+                smr_W_moved, task_current_ri_gap_moved_count() - g0, misreads,
+                smr_M_blocked, done);
+    TEST_ASSERT_TRUE_MESSAGE(done, "smr phase-1 tasks did not finish");
+    task_destroy(m);
+    task_destroy(w);
+    task_destroy(h);
+#if defined(CONFIG_SWO_DIAG)
+    bool m_linked = task_sleep_queue_contains(m);
+    uart_printf("  smr: destroyed mover slot %u %s on the sleep queue\n",
+                (uint32_t)(m - task_slot(0)), m_linked ? "STILL" : "not");
+#endif
+
+    /* Phase 2: one R3 wake phase reusing slots. */
+    bool ok = swo_phase(SWO_MODE_WAKE);
+    for (uint32_t i = 0; i < swo_nworkers; i++) {
+        if (swo_task[i] == m) {
+            uart_printf("  smr: phase 2 worker %u (id=%u, started on cpu %u) took the "
+                        "mover's slot\n", i, m->id, i % cpu_count);
+        }
+    }
+#if defined(CONFIG_SWO_DIAG)
+    uint32_t d1 = task_slot_diag_count();
+    smr_print_slot_diag(d0, d1);
+    uart_printf("  smr: slot records=%u phase2_ok=%u\n", d1 - d0, ok);
+    TEST_ASSERT_TRUE_MESSAGE(d1 == d0, "a task exited or a slot was reused while on the sleep queue");
+#endif
+    TEST_ASSERT_TRUE_MESSAGE(ok, "R3 wake phase after the mover's slot was left linked");
+}
 #endif
 
 #if defined(CONFIG_SWITCH_WINDOW_TEST)
@@ -7512,7 +7695,8 @@ int test_suite_scheduler(void)
     RUN_TEST(test_task_current_after_tick_and_migration); /* #1262, #1505 */
 #if defined(CONFIG_RACE_INJECT)
     RUN_TEST(test_wake_during_switch_out_tc_forced);     /* #1262 forced */
-    RUN_TEST(test_wake_during_switch_out_tc_witness);    /* #1262 natural */
+    RUN_TEST(test_wake_during_switch_out_tc_witness);    /* #1262 hooked, no delay */
+    RUN_TEST(test_sleep_queue_slot_reuse_after_misread); /* #1262, #1512 forced */
 #endif
     migrate_spin_cleanup();
     RUN_TEST(test_multiple_cores_isolated);

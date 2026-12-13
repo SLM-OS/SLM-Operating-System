@@ -183,6 +183,22 @@ void task_wake_sleepers(void)
     }
 }
 
+#if defined(CONFIG_SWO_DIAG)
+bool task_sleep_queue_contains(const struct task *t)
+{
+    bool found = false;
+    irq_flags_t flags = spin_lock_irqsave(&sleep_queue_lock);
+    for (struct task *p = sleep_queue_head; p; p = p->sleep_next) {
+        if (p == t) {
+            found = true;
+            break;
+        }
+    }
+    spin_unlock_irqrestore(&sleep_queue_lock, flags);
+    return found;
+}
+#endif
+
 void task_sleep_wake(struct task *t)
 {
     if (!t) {
