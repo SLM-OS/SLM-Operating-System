@@ -114,6 +114,16 @@ All images were built through the build queue with a clean tree, sha256 recorded
 
 Board time: Jetson session boots failed to reach the session entry 3 times (F11 or Down lost on the console); a power cycle and retry fixed each.
 
+### S4 round 3 (head 7b0b61dc, code 5c7ec97a), Fable critic: PASS, 3 of 3 cells pass
+
+The chain from the #1505 misread to the one-CPU #1262 form is forced on old code: an exited mover left on the sleep queue, its slot reused, and the stale wake cuts tasks off the run queue, in 18 of 20 boots. The defect is #1512, fixed by the task_exit() unlink. After the fix: 0 failures in every reproduction, including jetson-nano-2 3000/3000. Ten other defects; 1, 3, 4 and 6 to fix before merge:
+- (1) "0 [S4-slot]" outside the smr test means nothing (the records are not compiled in).
+- (3) The #1512 unlink misses scheduler_terminate_task() + task_destroy() of a sleeper.
+- (4) A wake in flight in task_wake_sleepers() escapes the unlink.
+- (6) #1262 still carries the round-1 comment.
+- (2) The hardware evidence is the orchestrator's summary, not raw serial; the orchestrator owns this.
+Sent back for a round 4 limited to the defects.
+
 ### S3 round 2 (head 7d6d37bb), Fable critic: FAIL, 2 of 3 cells pass
 
 S3.a (#1241) and S3.b (#1147) pass. S3.c PARTIAL: the ledger row says "expected delta 0" while the package's hardware runs show `bench ipc same` +145 ns (+16.9 %) on pi-5-1 and +107.5 ns (+17.3 %) on jetson-nano-2 (four wait_lock pairs per round trip). The row must carry the figures, and the cost must be removed or accepted. Other defects: `scheduler_terminate_task` still marks an in-transit READY task TERMINATED (steal enqueue at sched.c:2817 has no state check); its BUSY/INCONSISTENT fallback marks a still-linked BLOCKED task TERMINATED; the new-mig-x10 banner reads eb607a82-dirty against a manifest claim of a clean tree. Round 3 builder spawned 2026-12-13.
