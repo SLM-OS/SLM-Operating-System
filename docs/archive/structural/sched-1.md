@@ -62,7 +62,7 @@ Pi boot 1 is kept: its output is complete).
 | S1 #1287 PD_WITNESS, #1284 | building (mutations M1-M3) | - | - | - | #1499 |
 | S2 #1216 #139 #1210 #1122 | building | - | - | - | #1505 (P1) |
 | S3 #1241 #1147 | building r2 | 1 | 1/2 (a P, b P) | 1241: test the snapshot retry with a non-wait_lock mover, correct the locking comment, forced ran==0, rate unit; 1147: msg_send waiter test, slm.task_kill, other force-terminators, assigned_cpu of a running task; defects 1-10 | #1500 |
-| S4 #1262 | waiting (T11) | - | - | - | - |
+| S4 #1262 | r1 FAIL; r2 building (head 9059f1eb) | 1 | r1: 1/2 (S4.a, S4.b PARTIAL) | link to #1262 signature not shown; rerun on S4+S2 merged tree; Jetson 3000 R3 | - |
 | S5 L6 unsafe rows | r2 FAIL; r3 fixes held for resume (head 657bfcf3) | 2 | r2: 10/1 (S5.z PARTIAL) | S5.z ledger row + interleaved base/head Jetson measure; D1-D8 | #1497, #1498, #1507 |
 | S6 test flakes | r2 FAIL; r3 building (head 5eaff504) | 2 | r2: 2/2 (S6.a, S6.b PARTIAL) | S6.a fixes 1-3, S6.b fixes 4-5, defects 1-6 | - |
 | Integration | - | - | - | - | - |
@@ -76,6 +76,16 @@ Boards at the pause:
 - jetson-nano-2: on at `slmos>` on the benchmark fbbd0ebf production image, which power-on boots; `SLMOS.efi.prev` is S5 r2 production; original `SLMOS.efi` (e6394711) on the host in the main checkout's build/kernel; BootOrder unchanged.
 
 ## Critic rounds
+
+### S4 round 1 (head 9059f1eb, fix pointer S2 f189f2bd), Fable critic: FAIL, 1 of 3 cells pass
+
+| Cell | Verdict | Fix required |
+|---|---|---|
+| S4.a cause | PARTIAL | The task_current() misread is real (tcm 199/200 forced) but not tied to the #1262 signature: the two signature iterations in the old unforced runs recorded no misread, forced R3 fails differently (runner asleep 60 s, task_exit panic), and the witness misses moves between cpu_id() and the filter load. Witness every misread; show signature and misread together or force the signature; write the causal chain. |
+| S4.b method rule | PARTIAL | "New" runs were on an experiment tree with the older fix body; rerun on S4 merged with S2 >= 4887b616 (tcm x1000, forced R3 >= 1200, witness R3 >= 2500) and 3000 R3 wake on jetson-nano-2. |
+| S4.c make test | PASS | none (no ledger row: production objects identical) |
+
+Other defects 1-10: hooked runs mislabeled natural; witness placement; racy witness ring; wrong CPU-0-only comment; duplicate task_current hook with S2; forced tests fail without S2's fix; default-suite tcm test vacuous; docs overstate; dirty-tree evidence in manifest; evidence/hw absent. The orchestrator's #1262 comment was corrected from "cause found" to "candidate".
 
 ### Resume (2026-12-12/13)
 
