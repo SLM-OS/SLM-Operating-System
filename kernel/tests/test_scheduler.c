@@ -3571,6 +3571,9 @@ static void test_sleep_queue_slot_reuse_after_misread(void)
  * test_sleep_queue_slot_reuse_after_misread). The 30 s deadline keeps
  * task_wake_sleepers() from taking it off first. The test unlinks a task
  * found linked before destroying it, so a failure leaves the queue clean. */
+#if defined(ENABLE_BOOT_TESTS)
+/* The helper exists only in boot-test kernels; production images also
+ * build this file (for the shell's test runner) without it. */
 static volatile uint32_t tel_linked;
 
 static void tel_body(void *arg)
@@ -3605,6 +3608,7 @@ static void test_task_exit_leaves_sleep_queue(void)
     TEST_ASSERT_TRUE_MESSAGE(!linked,
                              "a task that exited while linked is still on the sleep queue (#1512)");
 }
+#endif /* ENABLE_BOOT_TESTS */
 
 #if defined(CONFIG_SWITCH_WINDOW_TEST)
 /* ============================================================================
@@ -7850,7 +7854,9 @@ int test_suite_scheduler(void)
     RUN_TEST(test_migrate_ready_during_switch_out);      /* #1234 R3 */
     RUN_TEST(test_wake_during_switch_out);               /* #1234 R3 */
     RUN_TEST(test_task_current_after_tick_and_migration); /* #1262, #1505 */
+#if defined(ENABLE_BOOT_TESTS)
     RUN_TEST(test_task_exit_leaves_sleep_queue);         /* #1512 */
+#endif
 #if defined(CONFIG_RACE_INJECT)
     RUN_TEST(test_wake_during_switch_out_tc_forced);     /* #1262 forced */
     RUN_TEST(test_wake_during_switch_out_tc_witness);    /* #1262 hooked, no delay */
