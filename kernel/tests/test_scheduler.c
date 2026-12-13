@@ -121,7 +121,7 @@ static void nop_entry(void *arg)
 #define RI_S6_QUEUE_BENCH         717u
 #define RI_S6_THRESHOLDS          718u
 #define RI_S6_PINNED_ISOLATED     719u   /* round 3: pinned to CPU 1 */
-#define RI_S6_MULTI_ISOLATED      720u   /* round 4: unfenced, no thief */
+#define RI_S6_MULTI_ISOLATED      720u   /* round 4; fenced in round 5 */
 #define RI_S6_FFI_CREATE_GET      721u   /* round 4: #1513 create -> get */
 
 #if defined(CONFIG_RACE_INJECT)
@@ -2097,26 +2097,55 @@ static void test_multiple_cores_isolated(void)
     uint32_t isolated = sched_get_isolated_cores();
 
     /* Task with CPU_AFFINITY_ANY should go to CPU 0 (only non-isolated).
-     * No CPU fence (#1233): every CPU but 0 is isolated, an isolated CPU
-     * does not start a steal (sched_try_steal returns at once for it), and
-     * CPU 0 is the caller with IRQs masked. That argument does not cover a
-     * CPU that was already inside sched_try_steal() when it was isolated,
-     * so the add and the read have a race window (720, forced runs) and
-     * the never-run reclaim checks its premise with reap_unrun(), asserted
-     * below: a task taken in that window fails the test instead of being
-     * reclaimed while it runs elsewhere. */
+     *
+     * CPU fence (#1233). Isolation alone does not keep the task on CPU 0:
+     * an isolated CPU does not start a steal, but one that was already
+     * inside sched_try_steal() when it was isolated can still take it.
+     * While such a thief holds the task (off CPU 0's queue, not yet queued
+     * or run) it reads READY, switches 0, on_cpu 0, assigned_cpu 0, so
+     * scheduler_remove_task() silently misses it and reap_unrun() alone
+     * would free a task the thief holds (#1213 class). The fence's pinned
+     * spinners run on the isolated CPUs too (as in
+     * test_pinned_task_runs_on_isolated), and each CPU must be running its
+     * spinner, so out of any steal, before the add. Inside the fence the
+     * test also records whether the task is still on CPU 0's queue right
+     * before the remove (other CPUs held, so the walk is safe, as in
+     * test_migrate_stolen_task_no_double_queue); if it is not, the task is
+     * not reclaimed and the test fails. Race window 720 between the add
+     * and the reads. */
     struct task *t = task_create_with_priority("multi", nop_entry, NULL, TASK_PRIORITY_NORMAL);
     unrun_note(t);
     uint32_t assigned = UINT32_MAX;
+    bool on_rq0 = false;
     bool unrun = true;
-    if (t != NULL) {
-        irq_flags_t flags = irq_save();
+    irq_flags_t flags;
+    bool fenced = t != NULL &&
+        test_cpu_fence_begin("multi_iso", SCHED_FENCE_TIMEOUT_US, &flags);
+    if (fenced) {
         scheduler_add_task(t);
         TEST_RACE_WINDOW(RI_S6_MULTI_ISOLATED);
         assigned = t->assigned_cpu;
+        for (struct task *cur = sched_cpu_rq(0)->head; cur; cur = cur->next) {
+            if (cur == t) {
+                on_rq0 = true;
+                break;
+            }
+        }
         scheduler_remove_task(t);
-        irq_restore(flags);
-        unrun = reap_unrun(t, 0u);
+        fenced = test_cpu_fence_end(flags) && fenced;
+    }
+    if (t != NULL) {
+        if (!on_rq0 && assigned != UINT32_MAX) {
+            /* Added but not on CPU 0's queue at the remove: a thief holds
+             * or ran it. Not the test's to reclaim. */
+            uart_printf("[reap_unrun] multi: not on CPU 0's queue at the "
+                        "remove (assigned_cpu=%u switches=%llu state=%d); "
+                        "slot not touched\n", (unsigned)assigned,
+                        (unsigned long long)t->switches, (int)t->state);
+            unrun = false;
+        } else {
+            unrun = reap_unrun(t, assigned == UINT32_MAX ? UNRUN_ANY_CPU : 0u);
+        }
     }
 
     for (uint32_t cpu = 1; cpu < cpu_count && cpu < 32; cpu++) {
@@ -2125,6 +2154,8 @@ static void test_multiple_cores_isolated(void)
 
     TEST_ASSERT_EQUAL_UINT32(expected, isolated);
     TEST_ASSERT_NOT_NULL(t);
+    TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(on_rq0, UNRUN_MSG);
     TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     TEST_ASSERT_EQUAL_UINT32(0, assigned);
 }

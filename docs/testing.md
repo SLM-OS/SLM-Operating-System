@@ -155,11 +155,16 @@ reused), if the task ran (`switches`, `on_cpu`, state no longer
 only when all of that holds does it reclaim, with `task_destroy_gen()` and
 the noted generation. Each test asserts the result after the fence, so a
 test whose fence stopped working fails, and does not destroy a task that
-ran elsewhere or a slot the reaper already freed. A test needs no fence
-only when no other CPU can steal or run the task: for example when every
-other CPU is isolated (`test_multiple_cores_isolated`, which still has a
-race window and asserts `reap_unrun`, since a CPU already inside a steal
-when it was isolated is not excluded), or when the task is pinned to the
+ran elsewhere or a slot the reaper already freed. `reap_unrun` cannot see
+a task a thief holds mid-steal (off the queue, not yet queued or run: it
+still reads as never run), so a reclaim that could race a steal also
+checks, inside the fence, that the task is still on its queue right before
+the remove (`test_multiple_cores_isolated`,
+`test_migrate_stolen_task_no_double_queue`). Isolating every other CPU is
+not enough on its own: a CPU already inside a steal when it was isolated
+can still take the task, so `test_multiple_cores_isolated` uses the fence
+too (pinned spinners run on isolated CPUs). A test needs no fence only when
+no other CPU can steal or run the task: when the task is pinned to the
 caller's own CPU, which has IRQs masked. A
 task pinned to another CPU can be run there at once (it is queued on that
 CPU, which is notified), so `test_pinned_task_runs_on_isolated` uses the
