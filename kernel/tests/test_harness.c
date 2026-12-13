@@ -223,6 +223,7 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_rtlock);
     RUN_SUITE(test_suite_steal_deque);
     RUN_SUITE(test_suite_steal_shares);
+    RUN_SUITE(test_suite_steal_races);
     RUN_SUITE(test_suite_test_filter);
     RUN_SUITE(test_suite_fault_dump);
     RUN_SUITE(test_suite_sched_trace);

@@ -505,26 +505,46 @@ struct task *task_current(void);
 
 #if defined(CONFIG_RACE_INJECT)
 /*
- * #1262/#1505 forcing (scheduler-correctness gauntlet S4, RACE_INJECT
- * builds only): RACE_INJECT point 500 sits in task_current() between
- * the CPU-number read and the current_task[] read. It is hit only
- * while a test has set a filter and the filter accepts the task this
- * CPU names as current at that moment (the caller, unless it was
- * already moved), so the delay lands in the callers a test aims at
- * and not in every task_current() of the system.
+ * #1262/#1505 forcing and witness (scheduler-correctness gauntlet S4,
+ * RACE_INJECT builds only; nothing here exists in other builds).
+ *
+ * Point 500 (RI_S4_TASK_CURRENT_GAP) is a filtered delay taken with the
+ * caller's IRQ state: it runs only while a test has set a filter and the
+ * filter accepts the task the sampled CPU names as current (the caller,
+ * unless it already moved). With the #1505 fix it sits ahead of the
+ * masked loads, so a caller preempted and moved during it is the event
+ * that broke the unmasked read; the fixed read must still return the
+ * caller. S2's point 320 (RI_S2_TASK_CURRENT) stays between the masked
+ * loads for test_task_current_migration.
+ *
+ * Witness: after the load, every call (any caller, any IRQ state, filter
+ * or not) compares the returned task with current_task[] read again with
+ * IRQs masked, which names the caller. A mismatch is a misread; it is
+ * counted and kept in a ring with the caller, the returned task, both CPU
+ * numbers and the return address (which caller of task_current()). Each
+ * record carries a sequence word, so a reader detects a record being
+ * rewritten.
  */
 #define RI_S4_TASK_CURRENT_GAP 500u
 typedef bool (*task_current_ri_filter_t)(const struct task *t);
 void task_current_ri_set_filter(task_current_ri_filter_t f);
-/* Witness: calls in which the caller was on another CPU after the delay,
- * so the read returned the old CPU's current task; the last
- * TASK_CURRENT_RI_LOG are kept (tests print them as [S4-witness]). */
-#define TASK_CURRENT_RI_LOG 16u
+#define TASK_CURRENT_RI_LOG 64u
 struct task_current_ri_record {
-    uint32_t from_cpu, to_cpu, got_id, got_idle;
-    char got_name[16];
+    uint32_t seq;               /* n + 1 once complete, 0 while written */
+    uint32_t read_cpu, now_cpu; /* CPU number used for the load, CPU after */
+    uint32_t caller_id, got_id;
+    uint8_t caller_idle, got_idle;
+    uintptr_t ret;              /* return address into the caller */
+    uint64_t when;              /* timer_get_count() */
+    char caller_name[16], got_name[16];
 };
-uint32_t task_current_ri_moved_count(void);
+/* Misreads (returned task != caller) since boot. */
+uint32_t task_current_ri_misread_count(void);
+/* Calls in which the caller ran on another CPU after point 500's delay
+ * than before it (positive control for the forcing tests). */
+uint32_t task_current_ri_gap_moved_count(void);
+/* Copy misread record n; false if it was overwritten or is being
+ * written (seq check). */
 bool task_current_ri_record_get(uint32_t n, struct task_current_ri_record *out);
 #endif
 

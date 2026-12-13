@@ -14,6 +14,7 @@
 #include "steal_trace.h"
 #include "slot_trace.h"
 #include "timer.h"
+#include "steal_race.h"
 #if !defined(PLATFORM_X86_64)
 #include "vmm.h"
 #include "elf.h"
@@ -752,71 +753,152 @@ void task_exit(void)
 }
 
 /*
- * Get current running task (for this CPU).
+ * Get the calling task.
+ *
+ * The two loads (this CPU's id, then current_task[id]) run with IRQs
+ * masked (#1505). With IRQs on, a tick between them could preempt the
+ * caller and a thief could steal it; it then resumed on another CPU with
+ * the old CPU's id and read the task that CPU runs now. task_exit took
+ * that task as itself, terminated it and then had schedule() return to the
+ * real caller ("task_exit: schedule returned!"); pi_mutex recorded a CPU's
+ * idle task as owner. The argument for the masked form:
+ *   - With IRQs (and, under PI5_FIQ_TIMER, FIQs) masked no tick or IPI is
+ *     taken, so the caller cannot be switched out: the CPU that loads current_task[cpu] is the CPU whose
+ *     id was read (synchronous exceptions taken here do not schedule).
+ *   - current_task[cpu] is stored only by that CPU (task_set_current from
+ *     schedule() and scheduler_start), so plain program order on one CPU
+ *     makes the load see the last store; no cross-CPU barrier is needed.
+ *     It names the task running here, which is the caller, except inside
+ *     schedule() between task_set_current(next) and switch_to, where the
+ *     outgoing code reads `next` (preempt_disabled covers that window; this
+ *     function does not change it).
+ *   - After the restore the caller may migrate, but the pointer it got
+ *     still names it: a task's identity does not move with its CPU.
+ * The save/restore pair nests, so callers that already have IRQs masked
+ * (schedule(), IRQ handlers, spinlock sections) keep them masked. Under
+ * PI5_FIQ_TIMER the Pi 5 tick arrives as an FIQ and runs timer_handler()
+ * -> scheduler_tick(), which can reschedule, so F is masked as well (DAIF
+ * I+F, the same as sched_irq_save in sched.c); irq_restore writes back the
+ * whole saved DAIF. Nothing in here prints: task_current() is reachable
+ * under the GPU dispatch lock (scripts/check-gpu-lock-print.py).
+ * RI_S2_TASK_CURRENT (empty unless RACE_INJECT=ON) sits between the loads
+ * so test_task_current_migration can hold the window open.
+ * With RACE_INJECT=ON, S4's filtered point 500 runs ahead of the masked
+ * loads (a caller held there and moved is what broke the unmasked read)
+ * and a witness after them checks the result against a masked reread
+ * (task.h, #1262).
  */
+static inline irq_flags_t task_current_irq_save(void)
+{
+#if defined(PI5_FIQ_TIMER) && !defined(PLATFORM_X86_64)
+    irq_flags_t f;
+    __asm__ volatile("mrs %0, daif\n\tmsr daifset, #3" : "=r"(f) :: "memory");
+    return f;
+#else
+    return irq_save();
+#endif
+}
+
 #if defined(CONFIG_RACE_INJECT)
+/* S4 forcing and witness for #1262/#1505 (task.h). Nothing prints here:
+ * task_current() is reachable under the GPU dispatch lock. */
 static task_current_ri_filter_t volatile task_current_ri_filter;
-static volatile uint32_t task_current_ri_moved;
+static volatile uint32_t task_current_ri_misreads;
+static volatile uint32_t task_current_ri_gap_moved;
 static struct task_current_ri_record task_current_ri_log[TASK_CURRENT_RI_LOG];
-
-/* Record one witnessed misread (no print here: task_current() is reachable
- * under spinlocks with IRQs masked, scripts/check-gpu-lock-print.py). */
-static void task_current_ri_witness(uint32_t from, uint32_t to, struct task *got)
-{
-    uint32_t n = __atomic_fetch_add(&task_current_ri_moved, 1, __ATOMIC_RELAXED);
-    struct task_current_ri_record *r = &task_current_ri_log[n % TASK_CURRENT_RI_LOG];
-    r->from_cpu = from;
-    r->to_cpu = to;
-    r->got_id = got ? got->id : 0;
-    r->got_idle = got ? is_idle_task(got) : 0;
-    const char *nm = got ? got->name : "NULL";
-    uint32_t k = 0;
-    for (; k + 1 < sizeof(r->got_name) && nm[k]; k++) {
-        r->got_name[k] = nm[k];
-    }
-    r->got_name[k] = 0;
-}
-
-uint32_t task_current_ri_moved_count(void)
-{
-    return __atomic_load_n(&task_current_ri_moved, __ATOMIC_RELAXED);
-}
-
-bool task_current_ri_record_get(uint32_t n, struct task_current_ri_record *out)
-{
-    uint32_t total = task_current_ri_moved_count();
-    if (n >= total || total - n > TASK_CURRENT_RI_LOG) {
-        return false;
-    }
-    *out = task_current_ri_log[n % TASK_CURRENT_RI_LOG];
-    return true;
-}
 
 void task_current_ri_set_filter(task_current_ri_filter_t f)
 {
     __atomic_store_n(&task_current_ri_filter, f, __ATOMIC_RELEASE);
 }
+
+uint32_t task_current_ri_misread_count(void)
+{
+    return __atomic_load_n(&task_current_ri_misreads, __ATOMIC_ACQUIRE);
+}
+
+uint32_t task_current_ri_gap_moved_count(void)
+{
+    return __atomic_load_n(&task_current_ri_gap_moved, __ATOMIC_RELAXED);
+}
+
+static void ri_copy_name(char *dst, size_t n, const struct task *t)
+{
+    const char *nm = t ? t->name : "NULL";
+    size_t k = 0;
+    for (; k + 1 < n && nm[k]; k++) {
+        dst[k] = nm[k];
+    }
+    dst[k] = 0;
+}
+
+/* Point 500: `c0` is the CPU number the caller sampled. */
+static void task_current_ri_gap(uint32_t c0)
+{
+    task_current_ri_filter_t f =
+        __atomic_load_n(&task_current_ri_filter, __ATOMIC_ACQUIRE);
+    if (f && c0 < MAX_CPUS && f(current_task[c0].v)) {
+        RACE_INJECT_POINT(RI_S4_TASK_CURRENT_GAP);
+        if (cpu_id() != c0) {
+            __atomic_fetch_add(&task_current_ri_gap_moved, 1, __ATOMIC_RELAXED);
+        }
+    }
+}
+
+/* Witness: `t` was loaded from current_task[read_cpu]. The masked reread
+ * names the caller (the argument in the comment above task_current()). */
+static void task_current_ri_check(struct task *t, uint32_t read_cpu, void *ret)
+{
+    irq_flags_t fl = task_current_irq_save();
+    uint32_t now = cpu_id();
+    struct task *self = current_task[now].v;
+    irq_restore(fl);
+    if (t == self) {
+        return;
+    }
+    uint32_t n = __atomic_fetch_add(&task_current_ri_misreads, 1, __ATOMIC_ACQ_REL);
+    struct task_current_ri_record *r = &task_current_ri_log[n % TASK_CURRENT_RI_LOG];
+    __atomic_store_n(&r->seq, 0, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    r->read_cpu = read_cpu;
+    r->now_cpu = now;
+    r->caller_id = self ? self->id : 0;
+    r->got_id = t ? t->id : 0;
+    r->caller_idle = self ? is_idle_task(self) : 0;
+    r->got_idle = t ? is_idle_task(t) : 0;
+    r->ret = (uintptr_t)ret;
+    r->when = timer_get_count();
+    ri_copy_name(r->caller_name, sizeof(r->caller_name), self);
+    ri_copy_name(r->got_name, sizeof(r->got_name), t);
+    __atomic_store_n(&r->seq, n + 1, __ATOMIC_RELEASE);
+}
+
+bool task_current_ri_record_get(uint32_t n, struct task_current_ri_record *out)
+{
+    struct task_current_ri_record *r = &task_current_ri_log[n % TASK_CURRENT_RI_LOG];
+    if (__atomic_load_n(&r->seq, __ATOMIC_ACQUIRE) != n + 1) {
+        return false;
+    }
+    *out = *r;
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    return __atomic_load_n(&r->seq, __ATOMIC_RELAXED) == n + 1;
+}
 #endif
 
 struct task *task_current(void)
 {
-    uint32_t cpu = cpu_id();
 #if defined(CONFIG_RACE_INJECT)
-    {
-        task_current_ri_filter_t f =
-            __atomic_load_n(&task_current_ri_filter, __ATOMIC_ACQUIRE);
-        if (f && cpu < MAX_CPUS && f(current_task[cpu].v)) {
-            RACE_INJECT_POINT(RI_S4_TASK_CURRENT_GAP);
-            /* Witness: the caller now runs on another CPU, so the load
-             * below returns the old CPU's current task, not the caller. */
-            uint32_t now = cpu_id();
-            if (now != cpu) {
-                task_current_ri_witness(cpu, now, current_task[cpu].v);
-            }
-        }
-    }
+    task_current_ri_gap(cpu_id());
 #endif
-    return task_current_on_cpu(cpu);
+    irq_flags_t flags = task_current_irq_save();
+    uint32_t cpu = cpu_id();
+    RACE_INJECT_POINT(RI_S2_TASK_CURRENT);
+    struct task *t = task_current_on_cpu(cpu);
+    irq_restore(flags);
+#if defined(CONFIG_RACE_INJECT)
+    task_current_ri_check(t, cpu, __builtin_return_address(0));
+#endif
+    return t;
 }
 
 struct task *task_current_on_cpu(uint32_t cpu)

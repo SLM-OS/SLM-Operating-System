@@ -2957,20 +2957,30 @@ static volatile uint32_t tcm_cpu_before, tcm_cpu_after;
 static struct task *volatile tcm_got;
 
 #if defined(CONFIG_RACE_INJECT)
-/* Print the point-500 witness records [from, to): each is one
- * task_current() call whose caller ran on another CPU after the delay and
- * so read the old CPU's current task. */
+/* Print the witness records of misreads [from, to): each is one
+ * task_current() call that returned a task other than its caller (the
+ * caller is the task a masked reread names). ret is the return address
+ * into the caller of task_current() (aarch64-none-elf-addr2line -f -e
+ * slmos.elf names it). */
 static void ri_s4_print_witness(uint32_t from, uint32_t to)
 {
     struct task_current_ri_record r;
+    if (to - from > TASK_CURRENT_RI_LOG) {
+        uart_printf("[S4-witness] %u misreads, the last %u kept\n", to - from,
+                    TASK_CURRENT_RI_LOG);
+        from = to - TASK_CURRENT_RI_LOG;
+    }
+    uint64_t per_us = timer_get_frequency() / 1000000;
     for (uint32_t n = from; n < to; n++) {
         if (task_current_ri_record_get(n, &r)) {
-            uart_printf("[S4-witness] task_current: caller moved cpu %u->%u inside "
-                        "the window; returned id=%u '%s'%s (cpu %u's current)\n",
-                        r.from_cpu, r.to_cpu, r.got_id, r.got_name,
-                        r.got_idle ? " (idle)" : "", r.from_cpu);
+            uart_printf("[S4-witness] misread %u: caller id=%u '%s'%s got id=%u '%s'%s "
+                        "read cpu %u, caller on cpu %u, ret=0x%lx t=%lu us\n",
+                        n, r.caller_id, r.caller_name, r.caller_idle ? " (idle)" : "",
+                        r.got_id, r.got_name, r.got_idle ? " (idle)" : "",
+                        r.read_cpu, r.now_cpu, (unsigned long)r.ret,
+                        (unsigned long)(per_us ? r.when / per_us : 0));
         } else {
-            uart_printf("[S4-witness] record %u overwritten\n", n);
+            uart_printf("[S4-witness] misread %u: record overwritten\n", n);
         }
     }
 }
@@ -3062,7 +3072,8 @@ static void test_task_current_after_tick_and_migration(void)
     h->cpu_affinity = 1;
     sp->cpu_affinity = 0;
 #if defined(CONFIG_RACE_INJECT)
-    uint32_t wit0 = task_current_ri_moved_count();
+    uint32_t wit0 = task_current_ri_misread_count();
+    uint32_t gm0 = task_current_ri_gap_moved_count();
     race_inject_arm(RI_S4_TASK_CURRENT_GAP, 30000, 1, 0);
     task_current_ri_set_filter(tcm_filter);
 #endif
@@ -3075,13 +3086,16 @@ static void test_task_current_after_tick_and_migration(void)
     task_current_ri_set_filter(NULL);
     race_inject_disarm(RI_S4_TASK_CURRENT_GAP);
     uint32_t delays = race_inject_delays(RI_S4_TASK_CURRENT_GAP);
-    ri_s4_print_witness(wit0, task_current_ri_moved_count());
+    uint32_t misreads = task_current_ri_misread_count() - wit0;
+    uint32_t gap_moved = task_current_ri_gap_moved_count() - gm0;
+    ri_s4_print_witness(wit0, wit0 + misreads);
 #else
-    uint32_t delays = 0;
+    uint32_t delays = 0, misreads = 0, gap_moved = 0;
 #endif
     struct task *got = tcm_got;
-    uart_printf("  tcm: delays=%u migrated=%u cpu %u->%u got=%s%s\n", delays,
-                tcm_migrated, tcm_cpu_before, tcm_cpu_after,
+    uart_printf("  tcm: delays=%u migrated=%u moved_in_gap=%u misreads=%u cpu %u->%u "
+                "got=%s%s\n", delays, tcm_migrated, gap_moved, misreads,
+                tcm_cpu_before, tcm_cpu_after,
                 got == t ? "self" : (got ? got->name : "NULL"),
                 got == t ? "" : " WRONG-TASK");
     if (w >= 0) {
@@ -3094,14 +3108,20 @@ static void test_task_current_after_tick_and_migration(void)
 }
 
 #if defined(CONFIG_RACE_INJECT)
-/* R3 wake with point 500 armed for the workers on the CPUs that tick (CPU
- * 0 on QEMU ARM64, every CPU elsewhere): up to 200 of the workers'
+/* R3 wake with point 500 armed for the workers: up to 40 of the workers'
  * preemptible task_current() calls (the affinity reset and
- * sleep_ms_common's self) are held 12 ms with IRQs enabled, so a tick
- * preempts the worker there. A helper pinned to CPU 1 then moves the
- * preempted worker to CPU 1 (what a thief or the rebalancer does at the
- * natural rate), so it resumes on CPU 1 holding the old CPU's number.
- * Forces #1262's window; a fixed task_current() passes it. */
+ * sleep_ms_common's self) are held 12 ms with IRQs enabled, on any CPU
+ * (every CPU of the QEMU ARM64 test kernel takes ticks too: the round-1
+ * witnesses show moves out of CPUs 1, 2 and 3), so a tick preempts the
+ * worker there. A helper pinned to CPU 1 then moves the preempted worker
+ * (one held on CPU 0, 2 or 3) to CPU 1, what a thief or the rebalancer
+ * does at the natural rate, so it resumes on CPU 1 holding the old CPU's
+ * number. Without the #1505 fix that read returns the old CPU's current
+ * task; with it point 500 sits ahead of the masked loads and the read
+ * returns the caller (moved_in_gap counts the moves, misreads must stay
+ * 0). 40 delays, not more: with 200 on every CPU the workers ran about 30
+ * times in the 300 ms phase and the wakers made no window move in 2 of 10
+ * iterations, which fails swo_phase's moves > 0 check for no kernel fault. */
 static struct task *volatile swo_ri_victim;
 static volatile uint32_t swo_ri_stop;
 static volatile uint32_t swo_ri_moves;
@@ -3117,12 +3137,7 @@ static bool swo_ri_filter(const struct task *t)
     uint32_t n = swo_nworkers;
     for (uint32_t i = 0; i < n; i++) {
         if (swo_task[i] == t) {
-#if defined(PLATFORM_QEMU_VIRT)
-            if (cpu_id() == 0)
-#else
-            if (cpu_id() != 1)
-#endif
-            {
+            if (cpu_id() != 1) {   /* the helper moves victims to CPU 1 */
                 __atomic_store_n(&swo_ri_victim, (struct task *)t, __ATOMIC_RELEASE);
             }
             return true;
@@ -3150,27 +3165,29 @@ static void swo_ri_helper(void *arg)
     }
 }
 
-/* R3 wake at the natural rate with only the witness of point 500 on: the
- * filter is set but nothing is armed, so no call is delayed; a worker
- * moved between task_current()'s two reads still prints [S4-witness]. */
+/* R3 wake, hooked, no delay: no filter is set and nothing is armed, so no
+ * call is delayed, but every task_current() call runs the witness (a masked
+ * reread after the load) and S2's unarmed point 320; the window between the
+ * two reads is the plain one plus a NULL filter load and a race_inject_hit
+ * that only counts. Every misread in the phase is printed. The rate of
+ * plain test_wake_during_switch_out with RACE_INJECT=OFF is the unhooked
+ * one. */
 static void test_wake_during_switch_out_tc_witness(void)
 {
     if (cpu_count < 2) {
         TEST_ASSERT(1);
         return;
     }
-    uint32_t w0 = task_current_ri_moved_count();
+    uint32_t w0 = task_current_ri_misread_count();
     race_inject_disarm(RI_S4_TASK_CURRENT_GAP);
-    task_current_ri_set_filter(swo_ri_filter);
-    bool ok = swo_phase(SWO_MODE_WAKE);
     task_current_ri_set_filter(NULL);
-    swo_ri_victim = NULL;
-    uint32_t w1 = task_current_ri_moved_count();
+    bool ok = swo_phase(SWO_MODE_WAKE);
+    uint32_t w1 = task_current_ri_misread_count();
     if (w1 != w0 || !ok) {
         ri_s4_print_witness(w0, w1);
-        uart_printf("  swo tc-witness: witness=%u (this iteration)\n", w1 - w0);
+        uart_printf("  swo tc-witness: misreads=%u (this iteration)\n", w1 - w0);
     }
-    TEST_ASSERT_TRUE_MESSAGE(ok, "swo wake phase (witness only)");
+    TEST_ASSERT_TRUE_MESSAGE(ok, "swo wake phase (hooked, no delay)");
 }
 
 static void test_wake_during_switch_out_tc_forced(void)
@@ -3179,14 +3196,9 @@ static void test_wake_during_switch_out_tc_forced(void)
         TEST_ASSERT(1);
         return;
     }
-    /* Only CPUs whose running tasks take ticks: on QEMU ARM64 that is
-     * CPU 0 alone; x86-64, Pi 5 and Jetson tick on every CPU. */
-#if defined(PLATFORM_QEMU_VIRT)
-    race_inject_arm(RI_S4_TASK_CURRENT_GAP, 12000, 200, 0);
-#else
-    race_inject_arm(RI_S4_TASK_CURRENT_GAP, 12000, 200, RACE_INJECT_ANY_CPU);
-#endif
-    uint32_t wit0 = task_current_ri_moved_count();
+    race_inject_arm(RI_S4_TASK_CURRENT_GAP, 12000, 40, RACE_INJECT_ANY_CPU);
+    uint32_t wit0 = task_current_ri_misread_count();
+    uint32_t gm0 = task_current_ri_gap_moved_count();
     swo_ri_victim = NULL;
     swo_ri_stop = 0;
     swo_ri_moves = 0;
@@ -3203,11 +3215,13 @@ static void test_wake_during_switch_out_tc_forced(void)
     if (test_wait_until("swo_ri_h", tcm_done, hl, TEST_WAIT_S(2)) >= 0) {
         task_destroy(h);
     }
-    ri_s4_print_witness(wit0, task_current_ri_moved_count());
-    uart_printf("  swo tc-forced: hits=%u delays=%u helper_moves=%u witness_total=%u\n",
+    uint32_t wit1 = task_current_ri_misread_count();
+    ri_s4_print_witness(wit0, wit1);
+    uart_printf("  swo tc-forced: hits=%u delays=%u helper_moves=%u moved_in_gap=%u "
+                "misreads=%u\n",
                 race_inject_hits(RI_S4_TASK_CURRENT_GAP),
                 race_inject_delays(RI_S4_TASK_CURRENT_GAP), swo_ri_moves,
-                task_current_ri_moved_count());
+                task_current_ri_gap_moved_count() - gm0, wit1 - wit0);
     {
         struct task *me = task_current();
         uart_printf("  swo tc-forced: runner id=%u '%s' state=%u prio=%u eff=%u "

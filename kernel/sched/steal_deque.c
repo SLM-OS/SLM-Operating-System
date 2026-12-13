@@ -22,8 +22,8 @@
 
 #include <stdint.h>
 
-_Static_assert((STEAL_DEQUE_CAPACITY & (STEAL_DEQUE_CAPACITY - 1)) == 0,
-               "STEAL_DEQUE_CAPACITY must be a power of two");
+/* Power of two and >= MAX_TASKS: asserted next to the #define
+ * (steal_deque.h), so every includer sees the constraint. */
 
 #define DEQUE_MASK (STEAL_DEQUE_CAPACITY - 1)
 
@@ -37,8 +37,49 @@ void steal_deque_init(steal_deque_t *d)
     }
 }
 
+/*
+ * Squeeze the NULL slots out of [top, bottom), keeping the order of the
+ * remaining entries and `bottom`; `top` moves up by the number of NULLs.
+ * Walks from bottom-1 down: the write index w never drops below the read
+ * index r, so no entry is overwritten before it is read. O(capacity),
+ * only on a push that finds the range full.
+ */
+static void steal_deque_compact(steal_deque_t *d)
+{
+    uint32_t w = d->bottom;
+    for (uint32_t r = d->bottom; r != d->top; ) {
+        r--;
+        struct task *t = d->buf[r & DEQUE_MASK];
+        if (t) {
+            w--;
+            if (w != r) {
+                d->buf[w & DEQUE_MASK] = t;
+                d->gen_buf[w & DEQUE_MASK] = d->gen_buf[r & DEQUE_MASK];
+            }
+        }
+    }
+    for (uint32_t i = d->top; i != w; i++) {
+        d->buf[i & DEQUE_MASK] = (struct task *)0;
+        d->gen_buf[i & DEQUE_MASK] = 0;
+    }
+    d->top = w;
+}
+
 int steal_deque_push(steal_deque_t *d, struct task *t)
 {
+    /* One entry per task pointer (#1210). Without this a task woken
+     * repeatedly on a CPU no thief probes left one entry per wake (the
+     * owner never pops), and 32 wakes filled the deque. Refreshing the
+     * generation keeps the entry valid for t's current life: an entry
+     * captured in an earlier life of this task_table slot (#139) is
+     * replaced, not left beside the new one. */
+    for (uint32_t i = d->top; i != d->bottom; i++) {
+        if (d->buf[i & DEQUE_MASK] == t) {
+            d->gen_buf[i & DEQUE_MASK] = t->generation;
+            return 0;
+        }
+    }
+
     /* `bottom - top` is unsigned subtraction; wraps cleanly modulo 2^32
      * as long as the logical invariant `bottom >= top` holds (which the
      * external lock guarantees on every call). After roughly 2^32 push
@@ -51,7 +92,13 @@ int steal_deque_push(steal_deque_t *d, struct task *t)
      * who widens these to int64 doesn't think this is broken. */
     uint32_t size = d->bottom - d->top;
     if (size >= STEAL_DEQUE_CAPACITY) {
-        return -1;
+        /* Full of index range, perhaps not of tasks: drop the NULL slots
+         * steal_deque_remove left (terminated tasks), then re-check. */
+        steal_deque_compact(d);
+        size = d->bottom - d->top;
+        if (size >= STEAL_DEQUE_CAPACITY) {
+            return -1;
+        }
     }
 
     uint32_t idx = d->bottom & DEQUE_MASK;
@@ -132,10 +179,9 @@ int steal_deque_remove(steal_deque_t *d, struct task *t)
      * moving elements (which would require updating both top and
      * bottom atomically).
      *
-     * Exit on first match: a task pointer should appear at most once.
-     * If a user pushes the same pointer twice (a bug), only the first
-     * hit is cleared; the second will be surfaced by a later steal and
-     * rejected by the state validation in sched_try_steal. */
+     * Exit on first match: a task pointer appears at most once, because
+     * steal_deque_push refreshes an existing entry instead of adding a
+     * second one (#1210). */
     for (uint32_t i = d->top; i != d->bottom; i++) {
         if (d->buf[i & DEQUE_MASK] == t) {
             d->buf[i & DEQUE_MASK] = (struct task *)0;
