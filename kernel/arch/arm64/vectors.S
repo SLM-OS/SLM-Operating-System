@@ -625,6 +625,12 @@ resched_trampoline:
     ldr     x4, [x2]                /* x4 = orig_spsr[cpu].v */
     stp     x3, x4, [sp, #168]
 
+    /* MUTATION M4 (S1 round 2, not for merge): the trampoline's set
+     * indexes the partner CPU (cpu ^ 1, in range on 4 and 6 CPUs), a
+     * wrong-CPU set in assembly. The W3 call below must report it as
+     * owner violations with detail=5 (PDW_SITE_TRAMP_SET). */
+    eor     x0, x0, #1
+
 #if defined(CONFIG_PD_WITNESS)
     /* #1287 W3: the set below indexes x0; the storing CPU must be x0.
      * The frame's padding slot keeps x0 across the call (x1-x18 are
