@@ -112,6 +112,16 @@ All images were built through the build queue with a clean tree, sha256 recorded
 - **S4 r3 (5c7ec97a), R3 wake on Jetson.** `test_wake_during_switch_out` x200 on 15 boots: 3000/3000 pass, 0 NOT-FINISHED, 0 `[S4-slot]` records, no panic, LOCKDEP 0.
 - **S5 r3 (7f5768bf).** H4: `ai_hailo` worker appears when the policy is switched in, goes away on switch back, no hang. Ledger below.
 
+- **S2 r2 (78cd61cd), later in the session.** Natural rate, no RACE_INJECT, x500 per image per board:
+
+  | Test | Board | old 0ef03ed9 | new 78cd61cd |
+  |---|---|---|---|
+  | `test_task_current_migration` | pi-5-1 | 34/500 fail ("task_current() returned another task") | 0/500 |
+  | `test_task_current_migration` | jetson-nano-2 | 16/500 fail | 0/500 |
+  | `test_pi_mutex_waiter_steal` | both | 500/500 pass | 500/500 pass |
+
+  `bench stealing --sustain 2500 --assert-shares` passed on every run of both images on both boards. Each board ran 5 runs on a base boot and 5 on an S2 boot; Jetson base boot 3 had 2 more runs, to check a share difference that turned out to be between boots. PushFull was 0 on every CPU. Ledger rows below. Pi boot logs were saved in full. Jetson output was saved as the verbatim result lines: labctl's serial capture has no file output, and Jetson images can't go through `boot_test`, whose power cycle loses BootNext. The F11 menu's Down key landed late once. That base boot came up on the production entry, whose `SLMOS.efi` has the same sha256 as the base image (87678fa5d793e5c0).
+
 Board time: Jetson session boots failed to reach the session entry 3 times (F11 or Down lost on the console); a power cycle and retry fixed each.
 
 ### S2 round 1 (head 62070804, code 4887b616), Fable critic: FAIL, 3 of 5 cells pass
@@ -253,6 +263,17 @@ Interleaved session, 2026-12-13 (base fbbd0ebf and heads in turn, 3 boots x 3 ru
 | S2 (4887b616) | pi-5-1 | 238.89 ns [238.3, 240, 238.3] | 238.33 ns | +0.56 ns | 1.31 | no |
 | S5 r3 (7f5768bf) | jetson-nano-2 | 160.89 ns [160.3, 160.7, 161.7] | 160.00 ns | +0.89 ns | 1.84 | no |
 | S5 r3 (7f5768bf) | pi-5-1 | 237.78 ns [238, 238.3, 237] | 238.33 ns | -0.56 ns | -1.71 | no |
+
+S2 r2 (78cd61cd) against base fbbd0ebf, same interleaving (3 boots x 3 runs per image per board), with `bench ipc same` alongside:
+
+| Board | Measure | S2 r2 mean [boots] | Base mean [boots] | Delta | Welch t |
+|---|---|---|---|---|---|
+| pi-5-1 | `bench context` | 230.33 ns [231.3, 231.0, 228.7] | 238.11 ns [237.7, 238.0, 238.7] | -7.78 ns (-3.3 %) | -13.79 |
+| pi-5-1 | `bench ipc same` | 884.56 ns [885.0, 883.7, 885.0] | 865.56 ns [866.0, 865.3, 865.3] | +19.00 ns (+2.2 %) | 9.80 |
+| jetson-nano-2 | `bench context` | 158.78 ns [159.0, 158.3, 159.0] | 160.78 ns [160.3, 160.7, 161.3] | -2.00 ns (-1.2 %) | -3.88 |
+| jetson-nano-2 | `bench ipc same` | 639.89 ns [643.7, 637.3, 638.7] | 634.33 ns [629.0, 637.7, 636.3] | +5.56 ns (+0.9 %) | 1.38 |
+
+Round 1's +3.78 ns Jetson context cost is gone, and both boards now switch faster than base. On pi-5-1, `ipc same` costs 19 ns more and the boot means do not overlap. On the Jetson the +5.6 ns is within boot-to-boot spread. Neither crosses the +5 % flag.
 
 S4 r3 (5c7ec97a) against S2 (4887b616), the code it is built on: interleaved after/before x3 boots per board, 2 runs per boot. jetson-nano-2 164.33 against 164.00 ns (+0.33, t 0.67); pi-5-1 239.83 against 240.17 ns (-0.33, t -0.49). No change. pi-5-1 read about 240 ns for both images in this later session against about 238 earlier in the day, so only same-session comparisons hold.
 
