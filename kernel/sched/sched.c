@@ -1291,6 +1291,7 @@ void scheduler_add_task_to_cpu(struct task *task, uint32_t cpu)
      *            SEV on WFE-idle builds (releases WFE).
      *   x86-64 — LAPIC IPI RESCHED_VECTOR (wakes HLT, invokes schedule()).
      * Cheap no-op when cpu == cpu_id(). */
+    SMP_WAKE_TRACE(cpu, task, SMP_WAKE_SITE_ADD);
     smp_notify_cpu(cpu);
 }
 
@@ -1558,6 +1559,7 @@ void sched_reposition_task(struct task *task)
         bool moved = reposition_locked(task, cpu);
         rq_unlock_irqrestore(cpu, flags);
         if (moved) {
+            SMP_WAKE_TRACE(cpu, task, SMP_WAKE_SITE_REPOSITION);
             smp_notify_cpu(cpu);
         }
         return;
@@ -1760,6 +1762,7 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
      * and never ends WFI; an explicit notify ensures target_cpu actually
      * re-checks its run queue after the migration is committed. Cheap
      * no-op when target_cpu == cpu_id(). */
+    SMP_WAKE_TRACE(target_cpu, task, SMP_WAKE_SITE_MIGRATE);
     smp_notify_cpu(target_cpu);
 
     return 0;
@@ -3134,8 +3137,12 @@ void scheduler_tick(void)
      * does NOT schedule itself, so calling it during the preempt-
      * disabled window below is safe. Placed here (before the
      * preempt_disabled short-circuit at the next block) so sleepers
-     * still wake even while this CPU is mid-context-switch. */
+     * still wake even while this CPU is mid-context-switch. The
+     * in_tick marks label the wakes it causes in the #1396 wake-source
+     * trace (bench idle-wakes); neither call schedules. */
+    smp_wake_in_tick_set(cpu, 1);
     task_wake_sleepers();
+    smp_wake_in_tick_set(cpu, 0);
 
     /* Always count ticks (used by sleep_ms, uptime, benchmarks) */
     sched.timer_ticks++;
@@ -3176,7 +3183,9 @@ void scheduler_tick(void)
      * publish work via scheduler_add_task* and let the next preemption
      * point pick it up. */
     if (active_policy && active_policy->tick) {
+        smp_wake_in_tick_set(cpu, 1);
         active_policy->tick(cpu);
+        smp_wake_in_tick_set(cpu, 0);
     }
 
     /* Skip preemption if a context switch is in progress on this CPU.

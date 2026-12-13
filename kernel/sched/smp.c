@@ -11,6 +11,7 @@
 #include "gic.h"
 #include "timer.h"
 #include "sched.h"
+#include "task.h"
 #include "preempt.h"
 #include "pmu.h"
 #include "dtb.h"
@@ -207,7 +208,16 @@ void smp_notify_cpu(uint32_t logical_cpu)
         return;
     }
 #if defined(SMP_NOTIFY_SGI)
+    /* IRQs masked so the sender id is stable and the count (owner row,
+     * plain increment) cannot be torn by this CPU's own IRQ path, which
+     * also notifies (tick -> task_wake_sleepers). */
+    irq_flags_t f = irq_save();
+    uint32_t self = cpu_id();
+    if (self < MAX_CPUS) {
+        smp_resched_sgi_sent[self].to[logical_cpu]++;
+    }
     gic_send_sgi(SGI_RESCHED, logical_cpu);
+    irq_restore(f);
 #else
     __asm__ volatile("sev" ::: "memory");
 #endif
@@ -219,6 +229,71 @@ percpu_u64_t smp_resched_sgi_count[MAX_CPUS];
 
 /* Wake recorded for the idle loop (smp.h, #1396 round 2). */
 percpu_u32_t smp_wake_sgi_seen[MAX_CPUS];
+
+/* Sent counts and the wake-source trace (smp.h). */
+struct smp_sgi_sent_row smp_resched_sgi_sent[MAX_CPUS];
+volatile uint32_t smp_wake_trace_on;
+struct smp_wake_trace_row smp_wake_trace[MAX_CPUS];
+percpu_u32_t smp_wake_in_tick[MAX_CPUS];
+
+uint64_t smp_resched_sgi_sent_to(uint32_t target)
+{
+    uint64_t sum = 0;
+    if (target >= MAX_CPUS) {
+        return 0;
+    }
+    for (uint32_t s = 0; s < MAX_CPUS; s++) {
+        sum += smp_resched_sgi_sent[s].to[target];
+    }
+    return sum;
+}
+
+/*
+ * Record one cross-CPU notify in the sender's row (diagnostic only).
+ * Called with or without IRQs masked; masks them itself so this CPU's
+ * tick cannot interleave with a task-context update of the same row.
+ * Only the sender writes its row; the reader (bench idle-wakes) reads
+ * after turning the trace off.
+ */
+void smp_wake_trace_note(uint32_t target, const struct task *t,
+                         uint32_t site)
+{
+    if (t == NULL || target >= MAX_CPUS) {
+        return;
+    }
+    irq_flags_t f = irq_save();
+    uint32_t self = cpu_id();
+    if (self < MAX_CPUS && self != target) {
+        struct smp_wake_trace_row *r = &smp_wake_trace[self];
+        uint8_t tick = smp_wake_in_tick[self].v ? 1u : 0u;
+        uint32_t i;
+        for (i = 0; i < SMP_WAKE_TRACE_SLOTS; i++) {
+            struct smp_wake_trace_ent *e = &r->e[i];
+            if (e->n == 0) {
+                e->tid = t->id;
+                e->target = (uint8_t)target;
+                e->site = (uint8_t)site;
+                e->in_tick = tick;
+                uint32_t k = 0;
+                for (; k + 1 < SMP_WAKE_TRACE_NAME && t->name[k]; k++) {
+                    e->name[k] = t->name[k];
+                }
+                e->name[k] = '\0';
+                e->n = 1;
+                break;
+            }
+            if (e->tid == t->id && e->target == target && e->site == site &&
+                e->in_tick == tick) {
+                e->n++;
+                break;
+            }
+        }
+        if (i == SMP_WAKE_TRACE_SLOTS) {
+            r->other++;
+        }
+    }
+    irq_restore(f);
+}
 
 /*
  * Runs on the target CPU (IRQ context, after the EOI). The count is for

@@ -34,6 +34,7 @@
 #include "../include/task.h"
 #include "../include/config.h"
 #include "../include/uart.h"
+#include "../include/smp.h"
 #if defined(SECONDARY_PREEMPT) && !defined(PLATFORM_X86_64)
 #include "../include/preempt.h"
 #endif
@@ -230,6 +231,27 @@ static void test_preempt_state_one_line_per_cpu(void)
 #endif
 }
 
+/* #1396 wake-SGI per-CPU state (smp.h): taken counts and the idle-loop
+ * flag are written on the owning CPU's IRQ path, the sent rows and trace
+ * rows by their sender, the in-tick mark by its owner's tick. */
+static void test_smp_wake_sgi_arrays_one_line_per_cpu(void)
+{
+#if !defined(PLATFORM_X86_64)
+    const struct percpu_layout_ent ents[] = {
+        PERCPU_LAYOUT_ENT(smp_resched_sgi_count),
+        PERCPU_LAYOUT_ENT(smp_wake_sgi_seen),
+        PERCPU_LAYOUT_ENT(smp_wake_in_tick),
+        PERCPU_LAYOUT_ENT(smp_resched_sgi_sent),
+        PERCPU_LAYOUT_ENT(smp_wake_trace),
+    };
+    for (size_t i = 0; i < sizeof(ents) / sizeof(ents[0]); i++) {
+        check_ent(&ents[i]);
+    }
+#else
+    TEST_IGNORE_MESSAGE("ARM64 wake SGI only");
+#endif
+}
+
 static void test_pmu_arrays_one_line_per_cpu(void)
 {
 #if defined(ENABLE_BOOT_TESTS) && !defined(PLATFORM_X86_64)
@@ -342,6 +364,7 @@ int test_suite_percpu_layout(void)
     RUN_TEST(test_global_arrays_one_line_per_cpu);
     RUN_TEST(test_current_task_slots_one_line_per_cpu);
     RUN_TEST(test_preempt_state_one_line_per_cpu);
+    RUN_TEST(test_smp_wake_sgi_arrays_one_line_per_cpu);
     RUN_TEST(test_pmu_arrays_one_line_per_cpu);
     RUN_TEST(test_slot_trace_arrays_one_line_per_cpu);
     RUN_TEST(test_spinlock_array_elements_are_independent);

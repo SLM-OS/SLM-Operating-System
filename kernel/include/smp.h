@@ -287,6 +287,77 @@ extern percpu_u64_t smp_resched_sgi_count[MAX_CPUS];
  * no cross-CPU ordering is involved; the argument is at the idle loop.
  */
 extern percpu_u32_t smp_wake_sgi_seen[MAX_CPUS];
+
+/*
+ * SGI_RESCHED sends (#1396 round 2): smp_resched_sgi_sent[s].to[t] counts
+ * the SGIs CPU s sent to CPU t. Each row is written only by its sender,
+ * with IRQs masked, so the counts are exact; one row is one cache line.
+ * Sent minus taken (smp_resched_sgi_count) over an interval is the
+ * number of SGIs that found one already pending at the target and
+ * merged with it (a GIC holds one pending state per SGI and target, per
+ * source CPU on GICv2), plus any still in flight at the second read.
+ */
+struct smp_sgi_sent_row {
+    volatile uint64_t to[MAX_CPUS];
+} CACHE_LINE_ALIGNED;
+extern struct smp_sgi_sent_row smp_resched_sgi_sent[MAX_CPUS];
+uint64_t smp_resched_sgi_sent_to(uint32_t target);   /* sum over senders */
+
+/*
+ * Wake-source trace (#1396 round 2, `bench idle-wakes`): while
+ * smp_wake_trace_on is 1, every smp_notify_cpu() call site in sched.c
+ * records, on the sending CPU, which task it queued for which CPU, from
+ * which call site, and whether it ran inside scheduler_tick (sleeper
+ * wake or policy tick). Off (the default) it costs one load per notify.
+ */
+#define SMP_WAKE_SITE_ADD        1u   /* scheduler_add_task_to_cpu */
+#define SMP_WAKE_SITE_REPOSITION 2u   /* sched_reposition_task */
+#define SMP_WAKE_SITE_MIGRATE    3u   /* sched_migrate_task */
+#define SMP_WAKE_TRACE_SLOTS     6u
+#define SMP_WAKE_TRACE_NAME      16u
+
+struct smp_wake_trace_ent {
+    uint32_t n;
+    uint32_t tid;
+    uint8_t target;
+    uint8_t site;
+    uint8_t in_tick;
+    char name[SMP_WAKE_TRACE_NAME];
+};
+
+struct smp_wake_trace_row {
+    struct smp_wake_trace_ent e[SMP_WAKE_TRACE_SLOTS];
+    uint32_t other;           /* notifies that found every slot taken */
+} CACHE_LINE_ALIGNED;
+
+extern volatile uint32_t smp_wake_trace_on;
+extern struct smp_wake_trace_row smp_wake_trace[MAX_CPUS];
+extern percpu_u32_t smp_wake_in_tick[MAX_CPUS];
+struct task;
+void smp_wake_trace_note(uint32_t target, const struct task *t,
+                         uint32_t site);
+#endif
+
+#if defined(SMP_NOTIFY_SGI)
+#define SMP_WAKE_TRACE(target, t, site)                                    \
+    do {                                                                   \
+        if (smp_wake_trace_on) {                                           \
+            smp_wake_trace_note((target), (t), (site));                    \
+        }                                                                  \
+    } while (0)
+static inline void smp_wake_in_tick_set(uint32_t cpu, uint32_t v)
+{
+    if (cpu < MAX_CPUS) {
+        smp_wake_in_tick[cpu].v = v;
+    }
+}
+#else
+#define SMP_WAKE_TRACE(target, t, site) do { } while (0)
+static inline void smp_wake_in_tick_set(uint32_t cpu, uint32_t v)
+{
+    (void)cpu;
+    (void)v;
+}
 #endif
 
 #if defined(SMP_NOTIFY_SGI)
