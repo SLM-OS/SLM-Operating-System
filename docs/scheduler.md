@@ -1479,6 +1479,31 @@ the build if a `MAX_TASKS` bump outgrows it. Unit tests:
 and two more in `kernel/tests/test_steal_deque.c`. Still asserted zero
 in `test_work_stealing_distributes_load`.
 
+The duplicate scan costs a push time linear in the deque's entries; the
+benchmark's push was a flat append. `test_steal_deque_push_cost`
+(`kernel/tests/test_steal_deque.c`, prints `dq-cost:` lines, not pass/fail)
+times `steal_deque_push` on a private deque, IRQs masked, lock not
+included. QEMU TCG, shape only; not measured on Pi 5 or Jetson. Medians of
+3 runs, ns per push of an absent task (push plus the pop that restores the
+size):
+
+| Entries | benchmark ARM64 | S2 ARM64 | benchmark x86-64 | S2 x86-64 |
+|---|---|---|---|---|
+| 1 | 77 | 62-67 | 64 | 62-64 |
+| 16 | 80 | 150-157 | 64 | 128-129 |
+| 32 | 79 | 242-248 | 65 | 186-261 |
+| 64 | (capacity 32) | 443-502 (single runs 421-853) | (capacity 32) | 333-478 |
+
+About 6 to 8 ns per entry on QEMU ARM64. The benchmark's 65-80 ns is the
+"absent" case; its "present" case (appending a duplicate) read 97-137 ns
+below a full deque. A push into a full index range with `NULL` holes (left
+by `steal_deque_remove`) also runs `steal_deque_compact`: 790-1060 ns
+(medians, 1, 8 or 32 holes, both architectures), about twice the
+64-entry figure. How long the scan is on a real wake depends on how many
+distinct unpinned tasks were added to that CPU since a thief last took
+from its deque; no counter records it yet. `bench ipc` creates pinned tasks
+and never reaches the scan.
+
 ### Steals of a task that is still on a CPU (#1216, #1122)
 
 `sched_try_steal` validates a candidate under `rq_lock[victim]`

@@ -504,7 +504,18 @@ detections come from SWITCH_CHECK or from the "did not finish" assertion.
 `test_task_current_migration` prints `WINDOW-NOT-EXERCISED` when no call
 migrated between its two `cpu_id()` reads (the usual case without
 `RACE_INJECT` on ARM64 QEMU, where only CPU 0 takes ticks): such a run did
-not test the #1505 window.
+not test the #1505 window. With `RACE_INJECT=ON` it fails instead after
+`TC_UNEXERCISED_MAX` (10) consecutive iterations in which no call migrated
+(forced runs have shown at most 3 in a row), so `STEAL_RACES=ON` cannot pass
+without testing the window.
+
+`test_steal_deque_push_cost` (`kernel/tests/test_steal_deque.c`, runs in
+every test kernel) is a measurement, not a check: it prints `dq-cost:`
+lines with the ns per `steal_deque_push` at 1, 16, 32 and 64 entries
+(task absent, task present) and for a push into a full index range with
+`NULL` holes (the compaction path), and asserts only that the deque size is
+what the sequence leaves. Figures and their limits: `docs/scheduler.md`,
+"Work stealing".
 `test_pi_mutex_waiter_steal` also checks the owner the mutex recorded:
 on return from `pi_mutex_lock` it must be the caller. A wrong owner is
 the #1505 signature (`task_current()` read as another CPU's task); on the
