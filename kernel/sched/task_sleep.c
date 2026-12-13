@@ -217,16 +217,11 @@ void task_wake_sleepers(void)
     while (to_wake) {
         struct task *t = to_wake;
         to_wake = t->sleep_next;
-        if (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE) != TASK_BLOCKED) {
-            continue;
-        }
+        /* OLD-CONTROL (not for merge): the benchmark's unconditional wake. */
         t->sleep_next = NULL;
         t->wake_time_ns = 0;
-        task_state_t expected = TASK_BLOCKED;
-        if (__atomic_compare_exchange_n(&t->state, &expected, TASK_READY, false,
-                                        __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-            scheduler_add_task(t);
-        }
+        t->state = TASK_READY;
+        scheduler_add_task(t);
     }
 }
 
