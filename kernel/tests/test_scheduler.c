@@ -2999,11 +2999,29 @@ static void tcm_helper(void *arg)
     }
 }
 
+/* Pinned to CPU 0 and queued behind T: once the tick preempts T, CPU 0
+ * runs this spinner instead of switching straight back to T, so T stays
+ * READY on CPU 0's queue long enough for the helper to move it. */
+static void tcm_spinner(void *arg)
+{
+    (void)arg;
+    uint64_t f = timer_get_frequency();
+    uint64_t t0 = timer_get_count();
+    while (!__atomic_load_n(&tcm_migrated, __ATOMIC_ACQUIRE) &&
+           __atomic_load_n(&tcm_phase, __ATOMIC_ACQUIRE) != 2 &&
+           timer_get_count() - t0 < f) {
+    }
+}
+
 static bool tcm_done(void *ctx)
 {
     struct task **t = ctx;
-    return __atomic_load_n(&t[0]->state, __ATOMIC_ACQUIRE) == TASK_TERMINATED &&
-           __atomic_load_n(&t[1]->state, __ATOMIC_ACQUIRE) == TASK_TERMINATED;
+    for (uint32_t i = 0; t[i]; i++) {
+        if (__atomic_load_n(&t[i]->state, __ATOMIC_ACQUIRE) != TASK_TERMINATED) {
+            return false;
+        }
+    }
+    return true;
 }
 
 static void test_task_current_after_tick_and_migration(void)
@@ -3018,18 +3036,22 @@ static void test_task_current_after_tick_and_migration(void)
     tcm_cpu_before = tcm_cpu_after = 0xFFFFFFFFu;
     struct task *t = task_create("tcm_T", tcm_body, NULL);
     struct task *h = task_create("tcm_h", tcm_helper, NULL);
+    struct task *sp = task_create("tcm_s", tcm_spinner, NULL);
     TEST_ASSERT_NOT_NULL(t);
     TEST_ASSERT_NOT_NULL(h);
+    TEST_ASSERT_NOT_NULL(sp);
     tcm_T = t;
     h->cpu_affinity = 1;
+    sp->cpu_affinity = 0;
 #if defined(CONFIG_RACE_INJECT)
     race_inject_arm(RI_S4_TASK_CURRENT_GAP, 30000, 1, 0);
     task_current_ri_set_filter(tcm_filter);
 #endif
     scheduler_add_task_to_cpu(h, 1);
     scheduler_add_task_to_cpu(t, 0);
-    struct task *both[3] = { t, h, NULL };
-    long long w = test_wait_until("tcm", tcm_done, both, TEST_WAIT_S(3));
+    scheduler_add_task_to_cpu(sp, 0);
+    struct task *all3[4] = { t, h, sp, NULL };
+    long long w = test_wait_until("tcm", tcm_done, all3, TEST_WAIT_S(3));
 #if defined(CONFIG_RACE_INJECT)
     task_current_ri_set_filter(NULL);
     race_inject_disarm(RI_S4_TASK_CURRENT_GAP);
@@ -3045,17 +3067,20 @@ static void test_task_current_after_tick_and_migration(void)
     if (w >= 0) {
         task_destroy(t);
         task_destroy(h);
+        task_destroy(sp);
     }
     TEST_ASSERT_TRUE_MESSAGE(w >= 0, "tcm tasks did not finish");
     TEST_ASSERT_TRUE_MESSAGE(got == t, "task_current() returned another task");
 }
 
 #if defined(CONFIG_RACE_INJECT)
-/* R3 wake with point 500 armed for the workers on CPU 0: each delayed
- * task_current() of a worker (its affinity reset and sleep_ms_common's
- * self) is held 12 ms with IRQs enabled, so a tick preempts it there and
- * a thief or the rebalancer may move it before it reads current_task[].
- * Forces #1262's window; a fixed task_current() passes it. */
+/* R3 wake with point 500 armed for the workers on the CPUs that tick (CPU
+ * 0 on QEMU ARM64, every CPU elsewhere): up to 200 of the workers'
+ * preemptible task_current() calls (the affinity reset and
+ * sleep_ms_common's self) are held 12 ms with IRQs enabled, so a tick
+ * preempts the worker there and a thief or the rebalancer may move it
+ * before it reads current_task[]. Forces #1262's window; a fixed
+ * task_current() passes it. */
 static bool swo_ri_filter(const struct task *t)
 {
     /* Only callers that can be preempted there: a delay with the tick
@@ -3079,7 +3104,13 @@ static void test_wake_during_switch_out_tc_forced(void)
         TEST_ASSERT(1);
         return;
     }
+    /* Only CPUs whose running tasks take ticks: on QEMU ARM64 that is
+     * CPU 0 alone; x86-64, Pi 5 and Jetson tick on every CPU. */
+#if defined(PLATFORM_QEMU_VIRT)
     race_inject_arm(RI_S4_TASK_CURRENT_GAP, 12000, 200, 0);
+#else
+    race_inject_arm(RI_S4_TASK_CURRENT_GAP, 12000, 200, RACE_INJECT_ANY_CPU);
+#endif
     task_current_ri_set_filter(swo_ri_filter);
     bool ok = swo_phase(SWO_MODE_WAKE);
     task_current_ri_set_filter(NULL);
