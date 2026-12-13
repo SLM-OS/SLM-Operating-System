@@ -59,7 +59,7 @@ Pi boot 1 is kept: its output is complete).
 | Component | State | Critic round | Cells passed/failed | Open fixes | Issues filed |
 |---|---|---|---|---|---|
 | S0 #1396 cross-CPU wake | r1 FAIL; r2 building | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
-| S1 #1287 PD_WITNESS, #1284 | r1 FAIL; r2 building | 1 | 2/3 (a, c, d PARTIAL) | LOCKDEP=OFF build break; mutation and forced-test defects; CPU 0 hardware coverage | #1499 |
+| S1 #1287 PD_WITNESS, #1284 | r1 FAIL; r2 delivered (9b0d9417), critic running | 2 | 2/3 (a, c, d PARTIAL) | LOCKDEP=OFF build break; mutation and forced-test defects; CPU 0 hardware coverage | #1499 |
 | S2 #1216 #139 #1210 #1122 | r1 FAIL; r2 building | 1 | 3/2 (a, d PARTIAL) | x86 RI runs; >= 3000 natural x86; ipc same; Jetson +3.78 ns zero-cost form | #1505 (P1) |
 | S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
 | S4 #1262 | r3 PASS; r4 (defects only) building | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
@@ -121,6 +121,11 @@ All images were built through the build queue with a clean tree, sha256 recorded
   | `test_pi_mutex_waiter_steal` | both | 500/500 pass | 500/500 pass |
 
   `bench stealing --sustain 2500 --assert-shares` passed on every run of both images on both boards. Each board ran 5 runs on a base boot and 5 on an S2 boot; Jetson base boot 3 had 2 more runs, to check a share difference that turned out to be between boots. PushFull was 0 on every CPU. Ledger rows below. Pi boot logs were saved in full. Jetson output was saved as the verbatim result lines: labctl's serial capture has no file output, and Jetson images can't go through `boot_test`, whose power cycle loses BootNext. The F11 menu's Down key landed late once. That base boot came up on the production entry, whose `SLMOS.efi` has the same sha256 as the base image (87678fa5d793e5c0).
+
+- **S1 r2 (61e42bff, head later 9b0d9417), PD_WITNESS.** Forced steal tests x30 (7 tests): 30/30 each on both boards, 0 witness violations on every CPU, CPU 0 resume checks 119132 (Jetson) and 110131 (Pi 5). Natural rate on jetson-nano-2: 2 boots x3500, 7000/7000 pass, 0 violations (10000 with round 1). Trampoline mutation M4 on pi-5-1: caught (owner violations 778 at cc642f6c; 842 at 9b0d9417+M4, all at store site 5); the totals drift by a few counts between report lines because the mutated kernel keeps adding violations while the report prints.
+- **S5 r4 (1acb5718).** Nine tests x1000 on both boards: 9000/9000 per board, every DAIF line 0x0, 0 RTLOCK, 0 LOCKDEP. Production on pi-5-1, no model: five `bench sched-policy --workload mixed` runs all 24/24; `--policy ai_hailo` runs log 24 decisions and 24 fallbacks, but after a run under `sched policy ai_hailo` `slm.ai_sched_stats()` read 0 and 0 (asked of S5).
+
+For full Jetson test logs the image was written to the default `EFI/SLMOS/SLMOS.efi` from SD Linux and labctl `boot_test` (no image) saved the serial log; `serial_capture` cannot write a file. The default was restored to production fbbd0ebf afterwards (`--check` matches the pre-session record).
 
 Board time: Jetson session boots failed to reach the session entry 3 times (F11 or Down lost on the console); a power cycle and retry fixed each.
 
