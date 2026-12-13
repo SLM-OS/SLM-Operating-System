@@ -9,6 +9,7 @@
  */
 
 #include "sched.h"
+#include "race_inject.h"
 #include "sched_policy.h"
 #include "sched_trace.h"
 #ifdef CONFIG_AI_SCHEDULER
@@ -2067,10 +2068,8 @@ static struct task *sched_try_steal(uint32_t this_cpu)
      * holding a general-purpose task that was explicitly routed
      * away from it (test_proactive_load_balance_respects_isolation
      * would otherwise flake when CPU 2 or 3 acted as a thief). */
-    if (sched.isolated_cores & (1U << this_cpu)) {
-        steal_trace_note(tr, now, STEAL_OUT_ISO);
-        return NULL;
-    }
+    /* S6 MUTATION: isolated CPUs steal too (early-out removed). */
+    (void)STEAL_OUT_ISO;
 
     uint32_t probed = 0;      /* victims whose deque was locked and read */
     uint32_t n_empty = 0;     /* ... of which empty                      */
@@ -2183,6 +2182,8 @@ static struct task *sched_try_steal(uint32_t this_cpu)
             rq_unlock_irqrestore(victim, flags);
 
             if (stealable) {
+                /* S6 MUTATION: hold the stolen task mid-steal. */
+                RACE_INJECT_POINT(722u);
                 sched_diag[this_cpu].steal_successes++;
                 steal_trace_note(tr, now, STEAL_OUT_OK);
                 return candidate;

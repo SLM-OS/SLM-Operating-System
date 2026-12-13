@@ -2111,6 +2111,8 @@ static void test_multiple_cores_isolated(void)
     bool unrun = true;
     if (t != NULL) {
         irq_flags_t flags = irq_save();
+        /* S6 MUTATION: a thief holds the task 200 ms mid-steal. */
+        race_inject_arm(722u, 200000u, 1u, RACE_INJECT_ANY_CPU);
         scheduler_add_task(t);
         TEST_RACE_WINDOW(RI_S6_MULTI_ISOLATED);
         assigned = t->assigned_cpu;
