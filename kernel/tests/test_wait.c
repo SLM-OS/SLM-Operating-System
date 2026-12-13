@@ -312,6 +312,8 @@ static void fence_destroy_unqueued(void)
 bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
                           irq_flags_t *flags)
 {
+    /* S6 MUTATION NOFENCE: mask the caller only; hold no other CPU. */
+    if (1) { (void)what; (void)timeout_us; *flags = irq_save(); return true; }
     if (fence_active) {
         uart_printf("[cpu_fence] %s: nested fence refused\n", what);
         return false;
@@ -395,5 +397,7 @@ bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
 
 bool test_cpu_fence_end(irq_flags_t flags)
 {
+    /* S6 MUTATION NOFENCE */
+    if (1) { irq_restore(flags); return true; }
     return fence_release_and_reap(flags);
 }
