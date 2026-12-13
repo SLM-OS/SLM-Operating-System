@@ -897,7 +897,12 @@ in SLM-OS (`docs/hailo-inference-wedge.md`). So the device round trip,
 how the backend's `pi_mutex` sleep behaves under the worker, and the
 decision rate on hardware are not measured. On a board without a working
 Hailo, `ai_hailo` finds no device (or no model) and every placement
-takes the heuristic, as before #1448.
+takes the heuristic, as before #1448. What hardware has checked is the worker's
+lifecycle with no model armed: on pi-5-1 (production image `7f5768bf`,
+2026-12-13) `sched policy ai_hailo` created the `ai_hailo` task, `bench
+smp` completed with the policy active (the activation message says
+every placement falls back to the heuristic without a model), and after `sched policy heuristic` the
+task was gone, with no hang.
 
 Kernel tests (`AI_SCHED=ON`), with a fake device that records the
 context of every `run()`: `test_s5_ai_hailo_assign_cpu_never_runs_device`
