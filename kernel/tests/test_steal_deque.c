@@ -327,6 +327,88 @@ static void test_remove_clears_generation_slot(void)
 
 /* ---------- Suite ---------- */
 
+/* ----------------------------------------------------------------------------
+ * Cost of steal_deque_push on an unpinned wake (#1210 duplicate scan; scheduler
+ * gauntlet #1365 S2 round 3). Not a pass/fail test: it prints ns per push.
+ *
+ * The deque holds `fill` other tasks' entries. "absent": push a task with no
+ * entry (scans all `fill` entries, then appends) and pop it back off, so the
+ * figure is push + pop. "present": the task's entry is the newest of
+ * fill + 1 entries (on the head this scans every entry and refreshes the
+ * generation; on the benchmark it appends a duplicate, so that row pops after
+ * each push to keep the size fixed). fill 64 cannot be reached on the
+ * benchmark (capacity 32), so the base row stops at 31. Timed with
+ * timer_get_count() over DQ_COST_ITERS pushes, IRQs masked. The kernel wake
+ * path adds steal_deque_lock and its IRQ save around this; that part is the
+ * same on both sides and is not timed here.
+ * ---------------------------------------------------------------------------- */
+#include "../include/timer.h"
+#include "../include/spinlock.h"
+#include "../include/kprintf.h"
+
+#define DQ_COST_ITERS 20000u
+static struct task dq_cost_tasks[STEAL_DEQUE_CAPACITY + 1];
+
+static uint64_t dq_cost_ns(uint64_t ticks)
+{
+    uint64_t f = timer_get_frequency();
+    return f ? (ticks * 1000000000ull) / f : 0;
+}
+
+static void dq_cost_fill(steal_deque_t *q, uint32_t fill)
+{
+    steal_deque_init(q);
+    for (uint32_t i = 0; i < fill; i++) {
+        dq_cost_tasks[i].generation = i + 1;
+        (void)steal_deque_push(q, &dq_cost_tasks[i]);
+    }
+}
+
+static void test_steal_deque_push_cost(void)
+{
+    static steal_deque_t dqc;
+    static const uint32_t fills[] = { 0, 15, 31, 63 };
+    struct task *t = &dq_cost_tasks[STEAL_DEQUE_CAPACITY];
+    t->generation = 7;
+    uart_printf("  dq-cost: capacity=%u iters=%u (ns per op; absent = push+pop)\n",
+                (unsigned)STEAL_DEQUE_CAPACITY, DQ_COST_ITERS);
+    for (uint32_t k = 0; k < sizeof(fills) / sizeof(fills[0]); k++) {
+        uint32_t fill = fills[k];
+        if (fill + 1 > STEAL_DEQUE_CAPACITY) {
+            continue;
+        }
+        irq_flags_t fl = irq_save();
+        /* absent: push t (no entry yet), pop it again */
+        dq_cost_fill(&dqc, fill);
+        uint64_t t0 = timer_get_count();
+        for (uint32_t i = 0; i < DQ_COST_ITERS; i++) {
+            (void)steal_deque_push(&dqc, t);
+            (void)steal_deque_pop(&dqc, NULL);
+        }
+        uint64_t absent = timer_get_count() - t0;
+        /* present: t's entry is the newest; push again */
+        dq_cost_fill(&dqc, fill);
+        (void)steal_deque_push(&dqc, t);
+        uint32_t size0 = steal_deque_size(&dqc);
+        t0 = timer_get_count();
+        for (uint32_t i = 0; i < DQ_COST_ITERS; i++) {
+            (void)steal_deque_push(&dqc, t);
+            if (steal_deque_size(&dqc) != size0) {
+                (void)steal_deque_pop(&dqc, NULL);   /* benchmark: drop the duplicate */
+            }
+        }
+        uint64_t present = timer_get_count() - t0;
+        uint32_t size1 = steal_deque_size(&dqc);
+        irq_restore(fl);
+        uart_printf("  dq-cost: entries=%u absent=%u present=%u size_after=%u\n",
+                    fill + 1,
+                    (unsigned)(dq_cost_ns(absent) / DQ_COST_ITERS),
+                    (unsigned)(dq_cost_ns(present) / DQ_COST_ITERS), size1);
+        TEST_ASSERT_EQUAL_UINT32(size0, size1);
+    }
+}
+
+
 int test_suite_steal_deque(void)
 {
     UNITY_BEGIN();
@@ -347,6 +429,7 @@ int test_suite_steal_deque(void)
     RUN_TEST(test_steal_returns_captured_generation);
     RUN_TEST(test_steal_aba_generation_mismatch_detectable);
     RUN_TEST(test_remove_clears_generation_slot);
+    RUN_TEST(test_steal_deque_push_cost);
 
     return UNITY_END();
 }
