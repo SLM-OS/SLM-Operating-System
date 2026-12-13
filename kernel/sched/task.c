@@ -773,6 +773,10 @@ void task_exit(void)
 #if defined(CONFIG_SWO_DIAG)
     task_slot_diag_check(TASK_SLOT_DIAG_EXIT, task);     /* #1512 */
 #endif
+    /* #1512: leave the sleep queue before the slot can be reused. Only a
+     * task put there while running (the #1505 misread did that) gets here
+     * linked; a sleeper leaves the queue before it runs again. */
+    (void)task_sleep_unlink(task);
     lockdep_task_exit(task);        /* LOCKDEP: held-at-exit */
     arch_irq_disable();
     SWO_PHASE(cpu_id(), SWO_PH_EXIT, task->id);
