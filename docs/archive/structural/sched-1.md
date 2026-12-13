@@ -62,7 +62,7 @@ Pi boot 1 is kept: its output is complete).
 | S1 #1287 PD_WITNESS, #1284 | building (mutations M1-M3) | - | - | - | #1499 |
 | S2 #1216 #139 #1210 #1122 | building | - | - | - | #1505 (P1) |
 | S3 #1241 #1147 | building r2 | 1 | 1/2 (a P, b P) | 1241: test the snapshot retry with a non-wait_lock mover, correct the locking comment, forced ran==0, rate unit; 1147: msg_send waiter test, slm.task_kill, other force-terminators, assigned_cpu of a running task; defects 1-10 | #1500 |
-| S4 #1262 | r1 FAIL; r2 building (head 9059f1eb) | 1 | r1: 1/2 (S4.a, S4.b PARTIAL) | link to #1262 signature not shown; rerun on S4+S2 merged tree; Jetson 3000 R3 | - |
+| S4 #1262 | r2 FAIL; r3 building (r2 head 3c33d1d3 = S4 + S2 4887b616) | 2 | r1: 1/3; r2: 1/3 (S4.c pass; S4.a, S4.b PARTIAL) | trace misread to #1262 signature (exited mover left on sleep queue, slot reuse); plain >= 7965, hooked >= 12600; Jetson 3000 R3 (labctl down) | - |
 | S5 L6 unsafe rows | r2 FAIL; r3 fixes held for resume (head 657bfcf3) | 2 | r2: 10/1 (S5.z PARTIAL) | S5.z ledger row + interleaved base/head Jetson measure; D1-D8 | #1497, #1498, #1507 |
 | S6 test flakes | r2 FAIL; r3 building (head 5eaff504) | 2 | r2: 2/2 (S6.a, S6.b PARTIAL) | S6.a fixes 1-3, S6.b fixes 4-5, defects 1-6 | - |
 | Integration | - | - | - | - | - |
@@ -86,6 +86,16 @@ Boards at the pause:
 | S4.c make test | PASS | none (no ledger row: production objects identical) |
 
 Other defects 1-10: hooked runs mislabeled natural; witness placement; racy witness ring; wrong CPU-0-only comment; duplicate task_current hook with S2; forced tests fail without S2's fix; default-suite tcm test vacuous; docs overstate; dirty-tree evidence in manifest; evidence/hw absent. The orchestrator's #1262 comment was corrected from "cause found" to "candidate".
+
+### S4 round 2 (head 3c33d1d3 = S4 merged with S2 4887b616; old control bda6381b), Fable critic: FAIL, 1 of 3 cells pass
+
+| Cell | Verdict | Fix required |
+|---|---|---|
+| S4.a cause | PARTIAL | Every task_current() misread is now witnessed. The forced failure (boot03 ITER 14) is a three-CPU wedge, not the one-CPU #1262 form; the only exact-form event (hooked boot08 ITER 58) followed a misread in ITER 57, linked by an untraced step (exited mover left on the sleep queue, slot reused by task_create()). Trace it with a deterministic old-control test or a slot-still-on-sleep-queue record; reword the docs and test comment. |
+| S4.b method rule | PARTIAL | Critic's counts match: old tcm 194/200, forced 8 FAIL + 3 hangs of 184, hooked 1 FAIL + 1 hang of 2517, plain 1 hang of 1593; new 0/1000, 0/1200, 0/6300, 0/1200. Method rule met for the #1505 misread, not for #1262: plain needs >= 7965, the signature-only hooked count >= 12600 unless S4.a closes, plus 3000 R3 on jetson-nano-2. |
+| S4.c make test | PASS | none for S4; S2's ledger row still TBD |
+
+Other defects 1-9: "old" control is not benchmark code (cite r1 benchmark-plus-hooks runs); task_create() reuses a slot still linked on the sleep queue, unfiled; stale "#1262 natural" label; #1262 not updated; forcing target in no gate; unmasked filter read undocumented; unexplained hangs counted without saying so; ledger text without a number; hw-request.md missing from the package (packager fixed).
 
 ### Resume (2026-12-12/13)
 
