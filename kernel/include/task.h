@@ -526,6 +526,11 @@ struct task *task_current(void);
  * rewritten.
  */
 #define RI_S4_TASK_CURRENT_GAP 500u
+/* Point 501 (#1512 defect 4): in task_wake_sleepers(), between taking the
+ * expired tasks off the sleep queue and waking them; delays only when the
+ * private list holds the task set by task_sleep_ri_set_target(). */
+#define RI_S4_WAKE_IN_FLIGHT 501u
+void task_sleep_ri_set_target(struct task *t);
 typedef bool (*task_current_ri_filter_t)(const struct task *t);
 void task_current_ri_set_filter(task_current_ri_filter_t f);
 #define TASK_CURRENT_RI_LOG 64u

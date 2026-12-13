@@ -34,6 +34,7 @@
 #include "spinlock.h"
 #include "lockdep.h"
 #include "timer.h"
+#include "race_inject.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -42,6 +43,16 @@
  * sleeps are rare in bare-metal workloads). */
 static struct task *sleep_queue_head = NULL;
 static DEFINE_SPINLOCK(sleep_queue_lock);
+
+#if defined(CONFIG_RACE_INJECT)
+/* Point 501's filter (RI_S4_WAKE_IN_FLIGHT, test only). */
+static struct task *task_sleep_ri_target;
+
+void task_sleep_ri_set_target(struct task *t)
+{
+    __atomic_store_n(&task_sleep_ri_target, t, __ATOMIC_RELEASE);
+}
+#endif
 
 void task_sleep_init(void)
 {
@@ -170,16 +181,52 @@ void task_wake_sleepers(void)
     }
     spin_unlock_irqrestore(&sleep_queue_lock, flags);
 
+#if defined(CONFIG_RACE_INJECT)
+    /* Point 501: hold the window in which the expired tasks are off the
+     * sleep queue but not yet woken, only when it holds the test's target. */
+    struct task *ri_t = __atomic_load_n(&task_sleep_ri_target, __ATOMIC_ACQUIRE);
+    for (struct task *p = to_wake; ri_t && p; p = p->sleep_next) {
+        if (p == ri_t) {
+            RACE_INJECT_POINT(RI_S4_WAKE_IN_FLIGHT);
+            break;
+        }
+    }
+#endif
+
     /* Wake each expired task. scheduler_add_task handles the run
      * queue re-entry; set state first so the scheduler accepts the
-     * task. */
+     * task.
+     *
+     * #1512: a task here is off the sleep queue, so task_sleep_unlink()
+     * in task_exit() cannot find it. Only TASK_BLOCKED is woken, by a
+     * compare-and-swap BLOCKED -> READY. If scheduler_terminate_task()
+     * stored TERMINATED first, the CAS fails and the terminated task is
+     * left alone. If the CAS wins, the task is READY in transit until
+     * scheduler_add_task() queues it; a terminate landing in that gap is
+     * the general READY-in-transit case of scheduler_terminate_task()
+     * (owned by the S3 component of the scheduler gauntlet, #1365), not
+     * something this loop can close without taking rq_lock. Before this, a
+     * task linked while running (the #1505 misread) that exited in this
+     * window was set READY and queued after it had terminated. A task that
+     * is not BLOCKED is not written at all: it may already be destroyed.
+     * Not closed: if the slot is destroyed and reused by a task that is
+     * itself BLOCKED before this loop reaches it (a sleeper linked while
+     * running exiting, being reaped and its slot reused inside one
+     * waker's pass), the CAS acts on the new task. Not reachable without a
+     * task linked while running, which #1505's fix removed. */
     while (to_wake) {
         struct task *t = to_wake;
         to_wake = t->sleep_next;
+        if (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE) != TASK_BLOCKED) {
+            continue;
+        }
         t->sleep_next = NULL;
         t->wake_time_ns = 0;
-        t->state = TASK_READY;
-        scheduler_add_task(t);
+        task_state_t expected = TASK_BLOCKED;
+        if (__atomic_compare_exchange_n(&t->state, &expected, TASK_READY, false,
+                                        __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            scheduler_add_task(t);
+        }
     }
 }
 
@@ -245,9 +292,15 @@ void task_sleep_wake(struct task *t)
             *link = t->sleep_next;
             t->sleep_next = NULL;
             t->wake_time_ns = 0;
-            t->state = TASK_READY;
             t->flags |= TASK_FLAG_SLEEP_WOKEN;  /* for task_backoff_sleep_ms */
-            removed = true;
+            /* #1512: same rule as task_wake_sleepers(): only a BLOCKED
+             * task is made READY (a sleeper ended by
+             * scheduler_terminate_task() and not yet destroyed is only
+             * unlinked). CAS against a concurrent terminate. */
+            task_state_t expected = TASK_BLOCKED;
+            removed = __atomic_compare_exchange_n(&t->state, &expected, TASK_READY,
+                                                  false, __ATOMIC_ACQ_REL,
+                                                  __ATOMIC_ACQUIRE);
             break;
         }
         link = &(*link)->sleep_next;

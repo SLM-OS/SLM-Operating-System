@@ -775,7 +775,11 @@ void task_exit(void)
 #endif
     /* #1512: leave the sleep queue before the slot can be reused. Only a
      * task put there while running (the #1505 misread did that) gets here
-     * linked; a sleeper leaves the queue before it runs again. */
+     * linked; a sleeper leaves the queue before it runs again. A waker in
+     * task_wake_sleepers() that already took this task off the queue is
+     * not seen here; its CAS from TASK_BLOCKED keeps it from making the
+     * terminated task READY (task_sleep.c). task_destroy() unlinks too,
+     * for a sleeper ended by scheduler_terminate_task(). */
     (void)task_sleep_unlink(task);
     lockdep_task_exit(task);        /* LOCKDEP: held-at-exit */
     arch_irq_disable();
@@ -1099,6 +1103,16 @@ static int task_destroy_impl(struct task *task, bool check_gen,
         TASK_UNLOCK_IRQRESTORE();
         return 0;
     }
+
+    /* #1512: a task ended by scheduler_terminate_task() while asleep (not
+     * through task_exit(), which unlinks itself) is still on the sleep
+     * queue. Unlink it before the slot is cleared, or the next
+     * task_create() of this slot leaves the new task linked there. Taken
+     * under task_lock, after the TERMINATED and generation checks, so the
+     * task unlinked is this slot's terminated task and not a live
+     * successor. Lock order task_lock -> sleep_queue_lock; nothing takes
+     * task_lock under sleep_queue_lock. */
+    (void)task_sleep_unlink(task);
 
     SLOT_TRACE(ST_DESTROY, task, __builtin_return_address(0), task->stack_base,
                task->context.sp);

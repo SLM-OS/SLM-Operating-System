@@ -2034,14 +2034,14 @@ endif
 # #1262/#1505/#1512 forcing tests (scheduler-correctness gauntlet S4,
 # docs/scheduler.md "#1262: the #1505 misread, then a reused slot"): the
 # test kernel built with RACE_INJECT=ON WORK_STEALING=ON SWO_DIAG=ON and
-# only the four task_current() / sleep-queue tests, TASK_CURRENT_RI_REPEAT runs each (default 20), run
+# only the five task_current() / sleep-queue tests, TASK_CURRENT_RI_REPEAT runs each (default 20), run
 # under the usual QEMU guards. In the default suite (RACE_INJECT=OFF) the
 # tcm test is a smoke test only: nothing holds the window open. ARM64 only
 # (test_scheduler.c is not built on x86-64). It reconfigures
 # build/kernel-test; the next make test reconfigures it back.
 .PHONY: test-task-current-ri
 TASK_CURRENT_RI_REPEAT ?= 20
-TASK_CURRENT_RI_TESTS = test_task_current_after_tick_and_migration,test_wake_during_switch_out_tc_forced,test_wake_during_switch_out_tc_witness,test_sleep_queue_slot_reuse_after_misread
+TASK_CURRENT_RI_TESTS = test_task_current_after_tick_and_migration,test_wake_during_switch_out_tc_forced,test_wake_during_switch_out_tc_witness,test_sleep_queue_slot_reuse_after_misread,test_wake_in_flight_skips_exited_task
 test-task-current-ri:
 ifeq ($(PLATFORM),X86_64)
 	@echo "test-task-current-ri: ARM64 only (test_scheduler.c is not built on x86-64)"; exit 1
