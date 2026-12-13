@@ -3442,6 +3442,13 @@ static void test_sleep_queue_slot_reuse_after_misread(void)
             !__atomic_load_n(&w->on_cpu, __ATOMIC_ACQUIRE)) {
             task_sleep_wake(w);
         }
+        /* M marked asleep and switched out by a tick before its own
+         * check saw it: it would sleep W's 60 s. Wake it; this run then
+         * did not force the exit while linked (M_blocked=0 below). */
+        if (__atomic_load_n(&m->state, __ATOMIC_ACQUIRE) == TASK_BLOCKED &&
+            !__atomic_load_n(&m->on_cpu, __ATOMIC_ACQUIRE)) {
+            task_sleep_wake(m);
+        }
         if (__atomic_load_n(&smr_phase, __ATOMIC_ACQUIRE) == 2) {
             __atomic_store_n(&smr_stop, 1, __ATOMIC_RELEASE);
         }
