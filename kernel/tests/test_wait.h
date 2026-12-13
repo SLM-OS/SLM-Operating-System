@@ -91,10 +91,13 @@ long long test_wait_us_between(uint64_t a, uint64_t b);
  * where the scheduler placed an unpinned task must therefore look while no
  * other CPU can run sched_try_steal(). The fence gives that guarantee:
  *
- *   test_cpu_fence_begin() masks IRQs on the caller (so it can neither be
- *   preempted nor moved, and its own tick cannot run the rebalancer), then
- *   starts on every other CPU a task pinned to that CPU that masks IRQs
- *   and spins until released. It returns true only after each of those
+ *   test_cpu_fence_begin() creates one spinner task per CPU while the
+ *   caller's IRQs are still enabled (task_create allocates and may wait),
+ *   then masks IRQs on the caller (so it can neither be preempted nor
+ *   moved, and its own tick cannot run the rebalancer) and queues on
+ *   every other CPU the spinner pinned to that CPU, which masks IRQs and
+ *   spins until released (the one created for the caller's CPU is never
+ *   queued and is destroyed at the release). It returns true only after each of those
  *   spinners has reported, from its own CPU, that it is spinning. A CPU
  *   that runs a spinner with IRQs masked does not enter schedule() (so
  *   it neither steals nor picks a queued task) until the release; and

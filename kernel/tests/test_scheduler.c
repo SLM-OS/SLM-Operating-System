@@ -120,6 +120,7 @@ static void nop_entry(void *arg)
 #define RI_S6_DEADLINE_BOOST      716u   /* round 2b: never-run reclaims */
 #define RI_S6_QUEUE_BENCH         717u
 #define RI_S6_THRESHOLDS          718u
+#define RI_S6_PINNED_ISOLATED     719u   /* round 3: pinned to CPU 1 */
 
 #if defined(CONFIG_RACE_INJECT)
 #define TEST_RACE_WINDOW_US 20000u
@@ -140,11 +141,39 @@ static void test_race_window(uint32_t id)
  * ran: its slot and its STACK_SIZE stack. The fenced tests below use this
  * instead of the older `t->id = 0`, which frees the slot but leaks the
  * 256 KB stack, so that they can be repeated (TEST_REPEAT=200 and more)
- * without running the PMM dry. */
-static void reap_unrun(struct task *t)
+ * without running the PMM dry.
+ *
+ * It also checks the premise of the reclaim and returns false if it does
+ * not hold (#1233): the task never ran (switches == 0, on_cpu == 0, state
+ * still TASK_READY, so not run to its exit) and was not moved (assigned_cpu
+ * is still `queued_on`, the CPU read right after the test queued it, or
+ * UNRUN_ANY_CPU when it was never queued or is meant to move). A task
+ * another CPU stole and ran before the remove fails the first part; one a
+ * thief held off every queue when the remove ran (so the remove missed it)
+ * and then queued on its own CPU fails the second. Each test asserts the
+ * result after its fence, so with the fence removed these tests fail
+ * instead of reclaiming a task that ran elsewhere (#1213 class). The
+ * values are printed as "[reap_unrun]" before the slot is freed. */
+#define UNRUN_ANY_CPU UINT32_MAX
+#define UNRUN_MSG "task ran or moved before its never-run reclaim (see [reap_unrun])"
+static bool reap_unrun(struct task *t, uint32_t queued_on)
 {
+    uint64_t sw = t->switches;
+    uint32_t on = __atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE);
+    task_state_t st = t->state;
+    uint32_t cpu = t->assigned_cpu;
+    bool ok = sw == 0 && on == 0 && st == TASK_READY &&
+              (queued_on == UNRUN_ANY_CPU || cpu == queued_on);
+    if (!ok) {
+        uart_printf("[reap_unrun] '%s' switches=%llu on_cpu=%u state=%d "
+                    "assigned_cpu=%u queued_on=%d\n", t->name,
+                    (unsigned long long)sw, (unsigned)on, (int)st,
+                    (unsigned)cpu,
+                    queued_on == UNRUN_ANY_CPU ? -1 : (int)queued_on);
+    }
     t->state = TASK_TERMINATED;
     task_destroy(t);
+    return ok;
 }
 
 /* Bound on test_cpu_fence_begin(): the other CPUs are idle in these tests,
@@ -909,9 +938,10 @@ static void test_distant_deadline_no_boost(void)
         scheduler_remove_task(t);
         fenced = test_cpu_fence_end(flags);
     }
-    reap_unrun(t);
+    bool unrun = reap_unrun(t, 0u);
 
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     /* With 200ms remaining, no boost should be applied */
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_LOW, eff);
 }
@@ -950,9 +980,10 @@ static void test_deadline_100ms_boost_plus_one(void)
         scheduler_remove_task(t);
         fenced = test_cpu_fence_end(flags);
     }
-    reap_unrun(t);
+    bool unrun = reap_unrun(t, 0u);
 
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     /* Should be boosted by +1 (LOW=2 -> 3) */
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_LOW + 1, eff);
 }
@@ -991,9 +1022,10 @@ static void test_deadline_50ms_boost_to_high(void)
         scheduler_remove_task(t);
         fenced = test_cpu_fence_end(flags);
     }
-    reap_unrun(t);
+    bool unrun = reap_unrun(t, 0u);
 
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     /* Should be boosted to HIGH (not CRITICAL) */
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_HIGH, eff);
 }
@@ -1032,9 +1064,10 @@ static void test_deadline_10ms_boost_to_critical(void)
         scheduler_remove_task(t);
         fenced = test_cpu_fence_end(flags);
     }
-    reap_unrun(t);
+    bool unrun = reap_unrun(t, 0u);
 
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     /* Should be boosted to CRITICAL */
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_CRITICAL, eff);
 }
@@ -1073,9 +1106,10 @@ static void test_missed_deadline_boost_to_critical(void)
         scheduler_remove_task(t);
         fenced = test_cpu_fence_end(flags);
     }
-    reap_unrun(t);
+    bool unrun = reap_unrun(t, 0u);
 
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     /* Missed deadline should be CRITICAL */
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_CRITICAL, eff);
 }
@@ -1181,11 +1215,12 @@ static void test_ffi_set_priority(void)
     /* Reset signal so task blocks */
     ffi_task_proceed = false;
 
-    /* Create task and pin to CPU 0 before adding to scheduler.
-     * This test validates the FFI priority API, not cross-CPU dispatch.
-     * slm_task_create dispatches immediately via round-robin, which
-     * may send the task to a secondary CPU; pinning to CPU 0 keeps the
-     * test about the priority API and not about cross-CPU dispatch. */
+    /* Create the task and queue it on CPU 0 (scheduler_add_task_to_cpu),
+     * not through slm_task_create's round-robin dispatch. The task is not
+     * pinned (cpu_affinity stays ANY), so another CPU may steal and run
+     * it; that only moves where it runs. The test reads no placement and
+     * does not reclaim the task as never-run: it waits for the task to
+     * exit, so a steal cannot change what it checks. */
     struct task *t = task_create("ffi_pri", (task_entry_t)blocking_ffi_task, NULL);
     TEST_ASSERT_NOT_NULL(t);
     scheduler_add_task_to_cpu(t, 0);
@@ -1218,8 +1253,7 @@ static void test_ffi_set_deadline(void)
     /* Reset signal so task blocks */
     ffi_task_proceed = false;
 
-    /* Create task and pin to CPU 0 before adding to scheduler —
-     * same rationale as test_ffi_set_priority. */
+    /* Queued on CPU 0, not pinned: same as test_ffi_set_priority. */
     struct task *t = task_create("ffi_dl", (task_entry_t)blocking_ffi_task, NULL);
     TEST_ASSERT_NOT_NULL(t);
     scheduler_add_task_to_cpu(t, 0);
@@ -1591,11 +1625,14 @@ static void test_affinity_any_avoids_isolated(void)
      * the read and the `!= 1` check would pass on a wrong placement. The
      * assert also used to sit inside the IRQs-masked region. */
     uint32_t placed = UINT32_MAX;
+    uint32_t queued_on = UNRUN_ANY_CPU;
+    bool unrun = true;
     irq_flags_t flags;
     bool fenced = t != NULL &&
         test_cpu_fence_begin("any_aff", SCHED_FENCE_TIMEOUT_US, &flags);
     if (fenced) {
         scheduler_add_task(t);
+        queued_on = t->assigned_cpu;
         TEST_RACE_WINDOW(RI_S6_ANY_AVOIDS_ISO);
         placed = t->assigned_cpu;
         scheduler_remove_task(t);
@@ -1605,12 +1642,13 @@ static void test_affinity_any_avoids_isolated(void)
     /* Clean up before asserting */
     sched_unisolate_core(1);
     if (t) {
-        reap_unrun(t);
+        unrun = reap_unrun(t, queued_on);
     }
 
     TEST_ASSERT_NOT_NULL(t);
     TEST_ASSERT_EQUAL_UINT32(CPU_AFFINITY_ANY, affinity);
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     /* Task should NOT be assigned to isolated CPU 1 */
     TEST_ASSERT(placed != 1);
 }
@@ -1628,26 +1666,46 @@ static void test_pinned_task_runs_on_isolated(void)
 
     /* Create task pinned to CPU 1 */
     struct task *t = task_create_with_priority("pinned", nop_entry, NULL, TASK_PRIORITY_NORMAL);
-    TEST_ASSERT_NOT_NULL(t);
 
     /* Set affinity to CPU 1 before adding to scheduler */
-    t->cpu_affinity = 1;
+    if (t) {
+        t->cpu_affinity = 1;
+    }
 
-    /* Disable interrupts */
-    irq_flags_t flags = irq_save();
+    /* #1233 class: the task is queued on CPU 1 (and CPU 1 is notified),
+     * so with only the caller's IRQs masked CPU 1 could pick and run it
+     * between the add and the remove, and the never-run reclaim would then
+     * destroy a task that ran (#1213 class; the #1162 shape that
+     * test_migrate_ready_task_updates_assigned_cpu guards with a spinner).
+     * The add, read and remove therefore run inside a CPU fence, whose
+     * spinner holds CPU 1 (pinned, so isolation does not keep it off).
+     * The assert used to sit inside the IRQs-masked region. */
+    uint32_t placed = UINT32_MAX;
+    uint32_t queued_on = UNRUN_ANY_CPU;
+    bool unrun = true;
+    irq_flags_t flags;
+    bool fenced = t != NULL &&
+        test_cpu_fence_begin("pinned_iso", SCHED_FENCE_TIMEOUT_US, &flags);
+    if (fenced) {
+        scheduler_add_task(t);
+        queued_on = t->assigned_cpu;
+        TEST_RACE_WINDOW(RI_S6_PINNED_ISOLATED);
+        placed = t->assigned_cpu;
+        scheduler_remove_task(t);
+        fenced = test_cpu_fence_end(flags);
+    }
 
-    scheduler_add_task(t);
-
-    /* Task should be on isolated CPU 1 (pinned overrides isolation) */
-    TEST_ASSERT_EQUAL_UINT32(1, t->assigned_cpu);
-
-    scheduler_remove_task(t);
-    irq_restore(flags);
-
-    /* Clean up */
+    /* Clean up before asserting */
     sched_unisolate_core(1);
-    t->state = TASK_TERMINATED;
-    task_destroy(t);
+    if (t) {
+        unrun = reap_unrun(t, queued_on);
+    }
+
+    TEST_ASSERT_NOT_NULL(t);
+    TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
+    /* Task should be on isolated CPU 1 (pinned overrides isolation) */
+    TEST_ASSERT_EQUAL_UINT32(1, placed);
 }
 
 /*
@@ -3720,10 +3778,12 @@ static void test_benchmark_queue_operations(void)
     }
 
     /* Clean up */
+    bool unrun = true;
     for (int i = 0; i < BENCH_QUEUE_OPS; i++) {
-        reap_unrun(tasks[i]);
+        unrun &= reap_unrun(tasks[i], 0u);
     }
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
 
     /* Report results */
     uint64_t add_per_op = add_total / BENCH_QUEUE_OPS;
@@ -4489,6 +4549,8 @@ static void test_round_robin_distributes_tasks(void)
      * run inside it). */
     uint32_t cpu_hits[MAX_CPUS] = {0};
     struct task *tasks[4] = {NULL, NULL, NULL, NULL};
+    uint32_t queued_on[4] = {UNRUN_ANY_CPU, UNRUN_ANY_CPU, UNRUN_ANY_CPU,
+                             UNRUN_ANY_CPU};
     int created = 0;
     for (int i = 0; i < 4; i++) {
         struct task *t = task_create("rr_test", nop_entry, NULL);
@@ -4503,6 +4565,7 @@ static void test_round_robin_distributes_tasks(void)
     if (fenced) {
         for (int i = 0; i < created; i++) {
             scheduler_add_task(tasks[i]);
+            queued_on[i] = tasks[i]->assigned_cpu;
             TEST_RACE_WINDOW(RI_S6_ROUND_ROBIN);
             uint32_t assigned = tasks[i]->assigned_cpu;
             if (assigned < MAX_CPUS) cpu_hits[assigned]++;
@@ -4510,12 +4573,14 @@ static void test_round_robin_distributes_tasks(void)
         }
         fenced = test_cpu_fence_end(rr_flags);
     }
+    bool unrun = true;
     for (int i = 0; i < created; i++) {
-        reap_unrun(tasks[i]);
+        unrun &= reap_unrun(tasks[i], queued_on[i]);
     }
 
     TEST_ASSERT_MESSAGE(created == 4, "task_create failed");
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     /* At least 2 different CPUs should have been selected */
     int cpus_used = 0;
     for (int i = 0; i < MAX_CPUS; i++) {
@@ -4568,7 +4633,8 @@ static void test_deadline_boost_raises_priority(void)
 
     scheduler_remove_task(t);
     irq_restore(flags);
-    reap_unrun(t);
+    bool unrun = reap_unrun(t, 0u);
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
 }
 
 #ifdef CONFIG_AI_SCHEDULER
@@ -4667,7 +4733,8 @@ static void test_ai_priority_action_survives_enqueue(void)
     scheduler_remove_task(t);
     irq_restore(flags);
 
-    reap_unrun(t);
+    bool unrun = reap_unrun(t, 0u);
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
 }
 
 /*
@@ -4688,7 +4755,8 @@ static void test_ai_priority_deadline_boost_never_lowers(void)
     scheduler_remove_task(t);
     irq_restore(flags);
 
-    reap_unrun(t);
+    bool unrun = reap_unrun(t, 0u);
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
 }
 
 /*
@@ -4735,7 +4803,8 @@ static void test_ai_priority_action_skipped_while_inheriting(void)
     t->ai_priority = TASK_AI_PRIORITY_NONE;
     irq_restore(flags);
 
-    reap_unrun(t);
+    bool unrun = reap_unrun(t, 0u);
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
 
     TEST_ASSERT_EQUAL_UINT8(TASK_AI_PRIORITY_NONE, ai_borrowed);
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_NORMAL, refreshed);
@@ -4784,7 +4853,8 @@ static void test_inherited_priority_is_floor_on_recompute(void)
     uint8_t after_inheritance = t->effective_priority;
 
     irq_restore(flags);
-    reap_unrun(t);
+    bool unrun = reap_unrun(t, 0u);
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
 
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_HIGH, no_deadline);
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_HIGH, far_deadline);
@@ -4827,8 +4897,9 @@ static void test_reposition_keeps_place_when_order_holds(void)
     scheduler_remove_task(b);
     b->pi_priority = 0;
     irq_restore(flags);
-    reap_unrun(a);
-    reap_unrun(b);
+    bool unrun = reap_unrun(a, 0u);
+    unrun &= reap_unrun(b, 0u);
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
 
     TEST_ASSERT_EQUAL_PTR(b, after_low_floor);
     TEST_ASSERT_EQUAL_PTR(b, after_equal_floor);
@@ -4864,7 +4935,8 @@ static void test_reposition_only_moves_queued_task(void)
     scheduler_remove_task(t);
     t->pi_priority = 0;
     irq_restore(flags);
-    reap_unrun(t);
+    bool unrun = reap_unrun(t, 0u);
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
 
     TEST_ASSERT_EQUAL_UINT32(ready_before, ready_unqueued);
     TEST_ASSERT_EQUAL_UINT32(ready_before + 1, ready_queued);
@@ -5006,6 +5078,10 @@ static void test_isolation_excludes_from_dispatch(void)
     int landed_on_2 = 0;
     int created = 0;
     struct task *ts[8] = {NULL};
+    uint32_t queued_on[8];
+    for (int i = 0; i < 8; i++) {
+        queued_on[i] = UNRUN_ANY_CPU;
+    }
     for (int i = 0; i < 8; i++) {
         ts[i] = task_create("iso_d", nop_entry, NULL);
         if (ts[i] == NULL) {
@@ -5019,20 +5095,23 @@ static void test_isolation_excludes_from_dispatch(void)
     if (fenced) {
         for (int i = 0; i < 8; i++) {
             scheduler_add_task(ts[i]);
+            queued_on[i] = ts[i]->assigned_cpu;
             TEST_RACE_WINDOW(RI_S6_ISO_DISPATCH);
             if (ts[i]->assigned_cpu == 2) landed_on_2++;
             scheduler_remove_task(ts[i]);
         }
         fenced = test_cpu_fence_end(iso_flags);
     }
+    bool unrun = true;
     for (int i = 0; i < created; i++) {
-        reap_unrun(ts[i]);
+        unrun &= reap_unrun(ts[i], queued_on[i]);
     }
 
     sched_unisolate_core(2);
 
     TEST_ASSERT_MESSAGE(created == 8, "task_create failed");
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     TEST_ASSERT_MESSAGE(landed_on_2 == 0,
         "No tasks should land on isolated CPU 2");
 }
@@ -5214,10 +5293,12 @@ static void test_policy_custom_assign_cpu_called(void)
 
     struct task *ts[4];
     uint32_t placed[4];
+    uint32_t queued_on[4];
     int created = 0;
     for (int i = 0; i < 4; i++) {
         ts[i] = task_create("pol_test", nop_entry, NULL);
         placed[i] = UINT32_MAX;
+        queued_on[i] = UNRUN_ANY_CPU;
         if (ts[i]) {
             created++;
         }
@@ -5229,15 +5310,17 @@ static void test_policy_custom_assign_cpu_called(void)
     if (fenced) {
         for (int i = 0; i < 4; i++) {
             scheduler_add_task(ts[i]);
+            queued_on[i] = ts[i]->assigned_cpu;
             TEST_RACE_WINDOW(RI_S6_POLICY_ASSIGN);
             placed[i] = ts[i]->assigned_cpu;
             scheduler_remove_task(ts[i]);
         }
         fenced = test_cpu_fence_end(flags);
     }
+    bool unrun = true;
     for (int i = 0; i < 4; i++) {
         if (ts[i]) {
-            reap_unrun(ts[i]);
+            unrun &= reap_unrun(ts[i], queued_on[i]);
         }
     }
 
@@ -5246,6 +5329,7 @@ static void test_policy_custom_assign_cpu_called(void)
 
     TEST_ASSERT_EQUAL_INT(4, created);
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     for (int i = 0; i < 4; i++) {
         /* stub_assign_cpu always returns 0 */
         TEST_ASSERT_EQUAL_UINT32(0, placed[i]);
@@ -5303,6 +5387,8 @@ static void test_policy_bypassed_for_explicit_affinity(void)
     }
     int pin_before = 0, pin_after = 0, any_before = 0, any_after = 0;
     uint32_t pin_placed = UINT32_MAX;
+    uint32_t pin_queued = UNRUN_ANY_CPU, any_queued = UNRUN_ANY_CPU;
+    bool unrun = true;
     irq_flags_t flags;
     bool fenced = pin != NULL && any != NULL &&
         test_cpu_fence_begin("aff_bypass", SCHED_FENCE_TIMEOUT_US, &flags);
@@ -5310,6 +5396,7 @@ static void test_policy_bypassed_for_explicit_affinity(void)
         /* Task with explicit affinity — should NOT call policy */
         pin_before = tracking_count;
         scheduler_add_task(pin);
+        pin_queued = pin->assigned_cpu;
         pin_after = tracking_count;
         pin_placed = pin->assigned_cpu;
         scheduler_remove_task(pin);
@@ -5317,16 +5404,17 @@ static void test_policy_bypassed_for_explicit_affinity(void)
         /* Task with CPU_AFFINITY_ANY — SHOULD call policy */
         any_before = tracking_count;
         scheduler_add_task(any);
+        any_queued = any->assigned_cpu;
         TEST_RACE_WINDOW(RI_S6_POLICY_BYPASS);
         any_after = tracking_count;
         scheduler_remove_task(any);
         fenced = test_cpu_fence_end(flags);
     }
     if (pin) {
-        reap_unrun(pin);
+        unrun &= reap_unrun(pin, pin_queued);
     }
     if (any) {
-        reap_unrun(any);
+        unrun &= reap_unrun(any, any_queued);
     }
 
     sched_set_policy(sched_find_policy("heuristic"));
@@ -5334,6 +5422,7 @@ static void test_policy_bypassed_for_explicit_affinity(void)
     TEST_ASSERT_NOT_NULL(pin);
     TEST_ASSERT_NOT_NULL(any);
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     TEST_ASSERT_EQUAL_INT(pin_before, pin_after);
     TEST_ASSERT_EQUAL_UINT32(0, pin_placed);
     TEST_ASSERT_EQUAL_INT(any_before + 1, any_after);
@@ -5376,8 +5465,10 @@ static void test_proactive_load_balance_redirect(void)
      * pass with the override inert. */
     const int N = 6;
     struct task *tasks[6];
+    uint32_t queued_on[6];
     int created = 0;
     for (int i = 0; i < N; i++) {
+        queued_on[i] = UNRUN_ANY_CPU;
         tasks[i] = task_create("s5_bal", nop_entry, NULL);
         if (tasks[i]) {
             created++;
@@ -5393,6 +5484,7 @@ static void test_proactive_load_balance_redirect(void)
         for (int i = 0; i < N; i++) {
             if (tasks[i]) {
                 scheduler_add_task(tasks[i]);
+                queued_on[i] = tasks[i]->assigned_cpu;
                 TEST_RACE_WINDOW(RI_S6_REDIRECT);
             }
         }
@@ -5409,14 +5501,16 @@ static void test_proactive_load_balance_redirect(void)
         }
         fenced = test_cpu_fence_end(flags);
     }
+    bool unrun = true;
     for (int i = 0; i < N; i++) {
         if (tasks[i]) {
-            reap_unrun(tasks[i]);
+            unrun &= reap_unrun(tasks[i], queued_on[i]);
         }
     }
     sched_set_policy(sched_find_policy("heuristic"));
 
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     TEST_ASSERT_EQUAL_INT(N, created);
     TEST_ASSERT_MESSAGE(off_cpu0 >= 1,
         "S5 override never redirected away from overloaded CPU 0");
@@ -5462,9 +5556,11 @@ static void test_proactive_load_balance_respects_isolation(void)
     const int N = 6;
     struct task *tasks[6] = {NULL};
     uint32_t placed[6];
+    uint32_t queued_on[6];
     int created = 0;
     for (int i = 0; i < N; i++) {
         placed[i] = UINT32_MAX;
+        queued_on[i] = UNRUN_ANY_CPU;
         tasks[i] = task_create("s5_iso", nop_entry, NULL);
         if (tasks[i] == NULL) {
             break;
@@ -5477,6 +5573,7 @@ static void test_proactive_load_balance_respects_isolation(void)
     if (fenced) {
         for (int i = 0; i < N; i++) {
             scheduler_add_task(tasks[i]);
+            queued_on[i] = tasks[i]->assigned_cpu;
             TEST_RACE_WINDOW(RI_S6_S5_ISOLATION);
             placed[i] = tasks[i]->assigned_cpu;
         }
@@ -5485,8 +5582,9 @@ static void test_proactive_load_balance_respects_isolation(void)
         }
         fenced = test_cpu_fence_end(flags);
     }
+    bool unrun = true;
     for (int i = 0; i < created; i++) {
-        reap_unrun(tasks[i]);
+        unrun &= reap_unrun(tasks[i], queued_on[i]);
     }
 
     for (uint32_t c = 2; c < cpu_count; c++) {
@@ -5496,6 +5594,7 @@ static void test_proactive_load_balance_respects_isolation(void)
 
     TEST_ASSERT_MESSAGE(created == N, "task_create failed");
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     for (int i = 0; i < N; i++) {
         TEST_ASSERT_MESSAGE(placed[i] < 2,
             "S5 redirected onto an isolated CPU");
@@ -5528,24 +5627,28 @@ static void test_proactive_load_balance_inert_when_light(void)
      * test_policy_custom_assign_cpu_called). */
     struct task *t = task_create("s5_light", nop_entry, NULL);
     uint32_t placed = UINT32_MAX;
+    uint32_t queued_on = UNRUN_ANY_CPU;
+    bool unrun = true;
     irq_flags_t flags;
     bool fenced = t != NULL &&
         test_cpu_fence_begin("s5_light", SCHED_FENCE_TIMEOUT_US, &flags);
     if (fenced) {
         scheduler_add_task(t);
+        queued_on = t->assigned_cpu;
         TEST_RACE_WINDOW(RI_S6_INERT_LIGHT);
         placed = t->assigned_cpu;
         scheduler_remove_task(t);
         fenced = test_cpu_fence_end(flags);
     }
     if (t) {
-        reap_unrun(t);
+        unrun = reap_unrun(t, queued_on);
     }
 
     sched_set_policy(sched_find_policy("heuristic"));
 
     TEST_ASSERT_NOT_NULL(t);
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     TEST_ASSERT_EQUAL_UINT32(0, placed);
 }
 
@@ -5716,10 +5819,12 @@ static void test_proactive_load_balance_runtime_config_disable(void)
     const int N = 6;
     struct task *tasks[6];
     uint32_t placed[6];
+    uint32_t queued_on[6];
     int created = 0;
     for (int i = 0; i < N; i++) {
         tasks[i] = task_create("s5_cfg_off", nop_entry, NULL);
         placed[i] = UINT32_MAX;
+        queued_on[i] = UNRUN_ANY_CPU;
         if (tasks[i]) {
             created++;
         }
@@ -5730,6 +5835,7 @@ static void test_proactive_load_balance_runtime_config_disable(void)
     if (fenced) {
         for (int i = 0; i < N; i++) {
             scheduler_add_task(tasks[i]);
+            queued_on[i] = tasks[i]->assigned_cpu;
             TEST_RACE_WINDOW(RI_S6_CFG_DISABLE);
             placed[i] = tasks[i]->assigned_cpu;
         }
@@ -5738,9 +5844,10 @@ static void test_proactive_load_balance_runtime_config_disable(void)
         }
         fenced = test_cpu_fence_end(flags);
     }
+    bool unrun = true;
     for (int i = 0; i < N; i++) {
         if (tasks[i]) {
-            reap_unrun(tasks[i]);
+            unrun &= reap_unrun(tasks[i], queued_on[i]);
         }
     }
 
@@ -5749,6 +5856,7 @@ static void test_proactive_load_balance_runtime_config_disable(void)
 
     TEST_ASSERT_EQUAL_INT(N, created);
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     for (int i = 0; i < N; i++) {
         TEST_ASSERT_EQUAL_UINT32(0, placed[i]);
     }
@@ -5786,6 +5894,8 @@ static void test_proactive_load_balance_runtime_config_aggressive(void)
     size_t blob_len = 0;
     int clear_rc = -1, stage_rc = -1, activate_rc = -1;
     uint32_t a_cpu = UINT32_MAX, b_cpu = UINT32_MAX;
+    uint32_t a_queued = UNRUN_ANY_CPU, b_queued = UNRUN_ANY_CPU;
+    bool unrun = true;
     struct task *a = NULL;
     struct task *b = NULL;
 
@@ -5811,8 +5921,10 @@ static void test_proactive_load_balance_runtime_config_aggressive(void)
         }
         if (activate_rc == 0) {
             scheduler_add_task(a);
+            a_queued = a->assigned_cpu;
             TEST_RACE_WINDOW(RI_S6_CFG_AGGRESSIVE);
             scheduler_add_task(b);
+            b_queued = b->assigned_cpu;
             TEST_RACE_WINDOW(RI_S6_CFG_AGGRESSIVE);
             a_cpu = a->assigned_cpu;
             b_cpu = b->assigned_cpu;
@@ -5821,12 +5933,13 @@ static void test_proactive_load_balance_runtime_config_aggressive(void)
         }
         fenced = test_cpu_fence_end(flags);
     }
-    if (a) reap_unrun(a);
-    if (b) reap_unrun(b);
+    if (a) unrun &= reap_unrun(a, a_queued);
+    if (b) unrun &= reap_unrun(b, b_queued);
     int final_clear_rc = sched_model_clear(SCHED_MODEL_KIND_CONFIG);
     sched_set_policy(sched_find_policy("heuristic"));
 
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     TEST_ASSERT_TRUE(payload_len > 0);
     TEST_ASSERT_TRUE(blob_len > 0);
     TEST_ASSERT_EQUAL_INT(0, clear_rc);
@@ -6137,12 +6250,13 @@ static void test_sched_runtime_thresholds_override_deadline_boost(void)
         fenced = test_cpu_fence_end(flags);
     }
 
-    reap_unrun(t_critical);
-    reap_unrun(t_high);
-    reap_unrun(t_boost);
+    bool unrun = reap_unrun(t_critical, 0u);
+    unrun &= reap_unrun(t_high, 0u);
+    unrun &= reap_unrun(t_boost, 0u);
     int clear_rc = sched_model_clear(SCHED_MODEL_KIND_THRESHOLDS);
 
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_CRITICAL, eff_critical);
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_HIGH, eff_high);
     TEST_ASSERT_EQUAL_UINT8(TASK_PRIORITY_LOW + 1, eff_boost);
@@ -6299,13 +6413,14 @@ static void test_sched_runtime_rebalance_controls_tick_migration(void)
         scheduler_remove_task(b);
         fenced = test_cpu_fence_end(flags);
     }
-    a->state = TASK_TERMINATED;
-    b->state = TASK_TERMINATED;
-    task_destroy(a);
-    task_destroy(b);
+    /* The rebalancer moves them on purpose, so "not moved" is checked
+     * against the CPU each was on when it was removed (a2, b2). */
+    bool unrun = reap_unrun(a, fenced ? a2 : UNRUN_ANY_CPU);
+    unrun &= reap_unrun(b, fenced ? b2 : UNRUN_ANY_CPU);
     int clear_rc = sched_model_clear(SCHED_MODEL_KIND_REBALANCE);
 
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     TEST_ASSERT_EQUAL_UINT32(0u, a0);
     TEST_ASSERT_EQUAL_UINT32(0u, b0);
     TEST_ASSERT_EQUAL_INT(0, rc[0]);
@@ -6454,7 +6569,11 @@ static void test_policy_heuristic_distributes_tasks(void)
     const int N = 8;
     struct task *tasks[8] = {NULL};
     uint32_t cpu_hits[8] = {0};
+    uint32_t queued_on[8];
     int created = 0;
+    for (int i = 0; i < 8; i++) {
+        queued_on[i] = UNRUN_ANY_CPU;
+    }
 
     for (int i = 0; i < N; i++) {
         tasks[i] = task_create("dist", nop_entry, NULL);
@@ -6469,6 +6588,7 @@ static void test_policy_heuristic_distributes_tasks(void)
     if (fenced) {
         for (int i = 0; i < N; i++) {
             scheduler_add_task(tasks[i]);
+            queued_on[i] = tasks[i]->assigned_cpu;
             TEST_RACE_WINDOW(RI_S6_HEUR_DISTRIBUTE);
             uint32_t assigned = tasks[i]->assigned_cpu;
             if (assigned < 8) cpu_hits[assigned]++;
@@ -6481,11 +6601,13 @@ static void test_policy_heuristic_distributes_tasks(void)
         }
         fenced = test_cpu_fence_end(flags);
     }
+    bool unrun = true;
     for (int i = 0; i < created; i++) {
-        reap_unrun(tasks[i]);
+        unrun &= reap_unrun(tasks[i], queued_on[i]);
     }
     TEST_ASSERT_MESSAGE(created == N, "task_create failed");
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
 
     int cpus_used = 0;
     for (uint32_t i = 0; i < cpu_count && i < 8; i++) {
@@ -6858,7 +6980,8 @@ static void test_ai_arrival_time_set(void)
 
     scheduler_remove_task(t);
     irq_restore(flags);
-    reap_unrun(t);
+    bool unrun = reap_unrun(t, 0u);
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
 #else
     TEST_IGNORE_MESSAGE("CONFIG_AI_SCHEDULER not enabled");
 #endif
@@ -6953,24 +7076,28 @@ static void test_ai_policy_switch_to_mlp_and_back(void)
      * (an assert inside used to return with IRQs masked). */
     struct task *t = task_create("ai_test", nop_entry, NULL);
     uint32_t placed = UINT32_MAX;
+    uint32_t queued_on = UNRUN_ANY_CPU;
+    bool unrun = true;
     irq_flags_t flags;
     bool fenced = t != NULL &&
         test_cpu_fence_begin("ai_test", SCHED_FENCE_TIMEOUT_US, &flags);
     if (fenced) {
         scheduler_add_task(t);
+        queued_on = t->assigned_cpu;
         TEST_RACE_WINDOW(RI_S6_AI_MLP_SWITCH);
         placed = t->assigned_cpu;
         scheduler_remove_task(t);
         fenced = test_cpu_fence_end(flags);
     }
     if (t) {
-        reap_unrun(t);
+        unrun = reap_unrun(t, queued_on);
     }
-    if (t == NULL || !fenced || placed >= cpu_count) {
+    if (t == NULL || !fenced || !unrun || placed >= cpu_count) {
         (void)sched_set_policy(sched_find_policy("heuristic"));
     }
     TEST_ASSERT_NOT_NULL(t);
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
+    TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     TEST_ASSERT_MESSAGE(placed < cpu_count,
         "AI policy assigned to invalid CPU");
 

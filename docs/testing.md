@@ -139,14 +139,24 @@ values and assert after the end. A task the test must keep on one CPU for
 its whole life, rather than just read, is pinned instead
 (`task_set_affinity()`), as `test_benchmark_context_switch` does.
 
-Create the tasks before the fence (`task_create` allocates and may wait), and
-reclaim a task that was queued and removed but never ran with
+Create the tasks before the fence (`task_create` allocates and may wait;
+`test_cpu_fence_begin()` itself creates its spinners before it masks IRQs),
+and reclaim a task that was queued and removed but never ran with
 `t->state = TASK_TERMINATED; task_destroy(t);` after the fence. The older
 `t->id = 0` frees the slot but leaks the 256 KB stack, and on a task another
 CPU had taken it freed a slot still queued or running elsewhere (the #1213
-class). A test needs no fence only when no other CPU can steal: for example
-when every other CPU is isolated (`test_multiple_cores_isolated`), since an
-isolated CPU never steals. The fence is exercised only on ARM64; it compiles
+class). `test_scheduler.c` reclaims through `reap_unrun(t, queued_on)`,
+which also returns false (and prints `[reap_unrun]`) if the task ran
+(`switches`, `on_cpu`, state no longer `TASK_READY`) or is no longer on the
+CPU read right after the add; each test asserts that result after the
+fence, so a test whose fence stopped working fails instead of reclaiming a
+task that ran elsewhere. A test needs no fence only when no other CPU can
+steal or run the task: for example when every other CPU is isolated
+(`test_multiple_cores_isolated`), since an isolated CPU never steals, or
+when the task is pinned to the caller's own CPU, which has IRQs masked. A
+task pinned to another CPU can be run there at once (it is queued on that
+CPU, which is notified), so `test_pinned_task_runs_on_isolated` uses the
+fence too: its spinner holds that CPU. The fence is exercised only on ARM64; it compiles
 on x86-64 but no x86-64 test calls it.
 
 ### Test Output Format

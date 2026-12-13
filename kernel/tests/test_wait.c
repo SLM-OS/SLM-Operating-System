@@ -189,6 +189,9 @@ long long test_wait_task_terminated(const char *what, struct task *t,
 #define FENCE_IN(epoch, state) (((uint32_t)(epoch) << 2) | (state))
 
 static struct task *fence_task[MAX_CPUS];
+/* The spinner created for the CPU that turned out to be the caller's: never
+ * queued, destroyed after the release. */
+static struct task *fence_spare;
 static volatile uint32_t fence_in[MAX_CPUS];
 static volatile uint32_t fence_epoch;
 static volatile uint32_t fence_released;
@@ -282,54 +285,86 @@ static bool fence_release_and_reap(irq_flags_t flags)
         }
         task_destroy(t);
     }
+    if (fence_spare != NULL) {
+        /* Never queued and never ran. */
+        fence_spare->state = TASK_TERMINATED;
+        task_destroy(fence_spare);
+        fence_spare = NULL;
+    }
     fence_active = false;
     return ok;
+}
+
+/* Destroy spinners created but never queued (task_create failed part way,
+ * before IRQs were masked). */
+static void fence_destroy_unqueued(void)
+{
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        struct task *t = fence_task[c];
+        if (t != NULL) {
+            fence_task[c] = NULL;
+            t->state = TASK_TERMINATED;
+            task_destroy(t);
+        }
+    }
 }
 
 bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
                           irq_flags_t *flags)
 {
-    *flags = irq_save();
     if (fence_active) {
-        irq_restore(*flags);
         uart_printf("[cpu_fence] %s: nested fence refused\n", what);
         return false;
     }
     fence_active = true;
-    fence_owner = cpu_id();
     uint32_t e = fence_epoch + 1u;
     if (e == 0u) {
         e = 1u;
     }
     __atomic_store_n(&fence_epoch, e, __ATOMIC_RELEASE);
 
-    bool created = true;
+    /* The spinners are created with the caller's IRQs still enabled,
+     * because task_create allocates and may wait. Which CPU is the
+     * caller's is known only once IRQs are masked (until then it may be
+     * moved), so one spinner is created for every CPU; the one for the
+     * caller's CPU is never queued and is destroyed after the release. */
+    fence_spare = NULL;
     for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
         fence_task[c] = NULL;
         __atomic_store_n(&fence_in[c], 0u, __ATOMIC_RELEASE);
-        if (c == fence_owner) {
-            continue;
-        }
+    }
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
         struct task *t = task_create_with_priority("cpu_fence",
                                                    fence_spin_entry,
                                                    FENCE_ARG(e, c),
                                                    TASK_PRIORITY_CRITICAL);
         if (t == NULL) {
-            created = false;
-            break;
+            uart_printf("[cpu_fence] %s: task_create failed\n", what);
+            fence_destroy_unqueued();
+            fence_active = false;
+            return false;
         }
         /* Pinned: never published to a steal deque, runs only on c. */
         task_set_affinity(t, c);
         fence_task[c] = t;
-        scheduler_add_task_to_cpu(t, c);
     }
 
+    *flags = irq_save();
+    fence_owner = cpu_id();
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        if (c == fence_owner) {
+            fence_spare = fence_task[c];
+            fence_task[c] = NULL;
+            continue;
+        }
+        scheduler_add_task_to_cpu(fence_task[c], c);
+    }
     /* Busy-wait with IRQs masked: the spinners run on the other CPUs, and
      * a yield here could move the caller or run its own queue. */
     uint64_t start = timer_get_count();
     uint64_t limit = ticks_for_us(timeout_us);
     bool all = false;
-    while (created) {
+    for (;;) {
         all = true;
         for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
             if (c != fence_owner &&
@@ -343,13 +378,13 @@ bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
         }
         fence_spin_hint();
     }
-    if (created && all) {
+    if (all) {
         return true;
     }
 
-    uart_printf("[cpu_fence] %s: %s after %llu us (owner cpu%u)\n", what,
-                created ? "a spinner did not report" : "task_create failed",
-                (unsigned long long)timeout_us, (unsigned)fence_owner);
+    uart_printf("[cpu_fence] %s: a spinner did not report after %llu us "
+                "(owner cpu%u)\n", what, (unsigned long long)timeout_us,
+                (unsigned)fence_owner);
     fence_log_cpus(what);
     /* A spinner still queued (never ran) is released too: it exits as soon
      * as its CPU runs it. A spinner that never runs is left alive and
