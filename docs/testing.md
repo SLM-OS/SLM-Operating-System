@@ -518,7 +518,11 @@ lines with the ns per `steal_deque_push` at 1, 16, 32 and 64 entries
 slots ("no-move", no entry moves) and at the newest ("move", up to 63
 entries move). It asserts only the state the sequence leaves: the deque
 size and, for compaction, the new `top` and the oldest surviving entry,
-which check that each layout is the one it claims. Figures and their limits: `docs/scheduler.md`,
+which check that each layout is the one it claims. Each timed loop runs
+after an untimed warm-up pass, and the timing functions are page-aligned
+with one shared rebuild function, because QEMU TCG does not chain jumps
+across a guest 4 KiB page and a page-straddling loop distorted the
+x86-64 compaction figures by up to 12 us. Figures and their limits: `docs/scheduler.md`,
 "Work stealing".
 `test_pi_mutex_waiter_steal` also checks the owner the mutex recorded:
 on return from `pi_mutex_lock` it must be the caller. A wrong owner is

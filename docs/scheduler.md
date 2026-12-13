@@ -1483,22 +1483,31 @@ The duplicate scan costs a push time linear in the deque's entries; the
 benchmark's push was a flat append. `test_steal_deque_push_cost`
 (`kernel/tests/test_steal_deque.c`, prints `dq-cost:` lines, not pass/fail)
 times `steal_deque_push` on a private deque, IRQs masked, lock not
-included. QEMU TCG, shape only; not measured on Pi 5 or Jetson. Medians of
-3 runs, ns per push of an absent task (push plus the pop that restores the
-size):
+included. QEMU TCG, shape only; not measured on Pi 5 or Jetson. Every
+timed loop runs an untimed warm-up pass first, and the timing code is
+laid out so no timed loop crosses a 4 KiB page (QEMU TCG does not chain
+jumps across a guest page; see the compaction paragraph). Medians of 3
+runs of this test alone (one `TEST_FILTER` test kernel per architecture,
+844af752), ns per push of an absent task (push plus the pop that restores
+the size), single-run range in brackets:
 
 | Entries | benchmark ARM64 | S2 ARM64 | benchmark x86-64 | S2 x86-64 |
 |---|---|---|---|---|
-| 1 | 77 | 62-67 | 64 | 62-64 |
-| 16 | 80 | 150-157 | 64 | 128-129 |
-| 32 | 79 | 242-248 | 65 | 186-261 |
-| 64 | (capacity 32) | 443-502 (single runs 421-853) | (capacity 32) | 333-478 (single runs 321-762) |
+| 1 | 77 | 63 [61-73] | 64 | 65 [58-354] |
+| 16 | 80 | 160 [151-162] | 64 | 129 [119-603] |
+| 32 | 79 | 243 [242-246] | 65 | 204 [195-528] |
+| 64 | (capacity 32) | 424 [409-432] | (capacity 32) | 357 [326-593] |
 
-About 6 to 8 ns per entry on QEMU ARM64. These medians come from runs of
-this test alone; inside the full `make test` suite single figures reach
-about twice them (x86-64 at 64 entries: 675 absent, 762 present). The
-benchmark's 65-80 ns is the "absent" case; its "present" case (appending a
-duplicate) read 97-137 ns below a full deque.
+About 6 ns per entry on QEMU ARM64 and 5 on x86-64. The upper ends of the
+x86-64 ranges are all the first of the 3 repeats (1 entry: 354 against 58
+and 65); the warm-up pass did not remove that, and the cause is not
+established. On ARM64 the warm-up removed the first-repeat excess that
+earlier runs showed. The full `make test` suite at 844af752 read 432
+(ARM64), 417 (ARM64 `WORK_STEALING=ON`) and 366 (x86-64) at 64 entries.
+Before the warm-up and layout change, isolated runs read ARM64 medians up
+to 667 at 64 entries, and single figures from 320 (x86-64 present) to 853.
+The benchmark's 65-80 ns is the "absent" case; its "present" case
+(appending a duplicate) read 97-137 ns below a full deque.
 
 A push into a full index range with `NULL` holes (left by
 `steal_deque_remove`) also runs `steal_deque_compact`. Its cost depends on
@@ -1507,23 +1516,27 @@ each). "No-move": the holes are the oldest slots; every live entry is
 already in place and compaction only walks the range and clears the holes.
 "Move": the holes are the newest slots (a task removed soon after its
 wake), so every live entry moves, 63 of them with one hole; this is the
-most expensive push. Medians of 6 runs (two test kernels, 3 repeats each),
-holes = 1:
+most expensive push. Same kernels, holes = 1, median [single runs]:
 
 | Layout | ARM64 | x86-64 |
 |---|---|---|
-| no-move | 1006 (single runs 759-1759) | 6042 (3793-12658) |
-| move, 63 entries | 1236 (1030-2273) | 6422 (4261-9841) |
+| no-move | 865 [864-897] | 758 [710-882] |
+| move, 63 entries | 1060 [957-1069] | 874 [837-921] |
 
-On QEMU TCG the two layouts overlap: the move layout reads about 20 %
-higher on ARM64 and the ranges cross, so QEMU does not resolve the cost of
-63 moves (two loads and two stores each). The x86-64 compaction figures
-are not stable between builds: the same no-move layout, with the same
-`steal_deque.c`, read 791-1057 ns (medians) in an earlier build of this
-test and 3793-12658 ns here, with the scan figures unchanged; the cause is
-not established. The upper cost of a compaction push on hardware is
-unmeasured. The scan and the compaction run under `steal_deque_lock` with
-IRQs masked (`scheduler_add_task_to_cpu`, `spin_lock_irqsave`), so their
+The move layout reads 116-195 ns above no-move, about 2 to 3 ns per moved
+entry on QEMU. The full suite at 844af752 read no-move / move 1171 / 1173
+(ARM64), 880 / 1033 (ARM64 `WORK_STEALING=ON`) and 832 / 933 (x86-64).
+Earlier x86-64 compaction figures are not usable as a cost: over the four
+kernels before 844af752 the same compaction code read 690-12658 ns
+(bf1cb1d1 `TEST_FILTER` 703-1357, 8ec2da9f full suite 746-1873, b71b25c5
+`TEST_FILTER` 3661-12658, f5167f79 full suite 690-943). In the
+`TEST_FILTER` builds the rebuild loop, inlined into the timed loop, crossed
+a 4 KiB page while the subtracted rebuild-only copy did not, so the
+subtraction left several microseconds no push costs; the test now calls
+one page-safe rebuild function from both loops. The cost of a compaction
+push on hardware is unmeasured. The scan and the compaction run under
+`steal_deque_lock` with IRQs masked (`scheduler_add_task_to_cpu`,
+`spin_lock_irqsave`), so their
 time is IRQ-off time. How long the scan is on a real wake depends on how many
 distinct unpinned tasks were added to that CPU since a thief last took
 from its deque; no counter records it yet. `bench ipc` creates pinned tasks
