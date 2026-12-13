@@ -446,7 +446,9 @@ and READY workers on no run queue with a `ready_count` that does not match
 the queue (the Jetson capture's three READY `swo_w`, whose queue was not
 recorded). With `RACE_INJECT=ON`, point 500 (`RI_S4_TASK_CURRENT_GAP`,
 `kernel/include/task.h`) holds a filtered call between the two reads and
-prints `[S4-witness]` with the task returned when the caller moved;
+records the task returned when the caller moved (a 16-entry ring, no print
+inside `task_current()`, which runs under spinlocks); the tests print the
+records as `[S4-witness]`;
 `test_task_current_after_tick_and_migration`,
 `test_wake_during_switch_out_tc_forced` (forced) and
 `test_wake_during_switch_out_tc_witness` (natural rate, witness only) use
