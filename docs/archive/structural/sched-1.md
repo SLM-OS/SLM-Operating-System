@@ -60,7 +60,7 @@ Pi boot 1 is kept: its output is complete).
 |---|---|---|---|---|---|
 | S0 #1396 cross-CPU wake | r1 FAIL; r2 building | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
 | S1 #1287 PD_WITNESS, #1284 | DONE: final head 739bcc3a (r4 critic PASS; r5 delta reviewed by orchestrator) | 4 | 5/5 | none | #1499 |
-| S2 #1216 #139 #1210 #1122 | r2 FAIL (0553519a); r3 building | 2 | 4/1 (e PARTIAL) | Pi ipc same +19 ns cause unknown (bench tasks are pinned, so not the deque scan); unpinned wake cost unmeasured; ledger row wording | #1505 (P1) |
+| S2 #1216 #139 #1210 #1122 | r2 FAIL (0553519a); r3 building | 2 | 4/1 (e PARTIAL) | Pi ipc same +22 ns isolated to the task_current() masking (r3 ledger); unpinned wake cost unmeasured; ledger row wording | #1505 (P1) |
 | S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
 | S4 #1262 | r3 PASS; r4 (defects only) building | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
 | S5 L6 unsafe rows | r3 FAIL; r4 building | 3 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF argument false (kernel tasks run with D/A/F open); DAIF test; nine tests x1000 on both boards | #1497, #1498, #1507 |
@@ -134,6 +134,17 @@ Board time: Jetson session boots failed to reach the session entry 3 times (F11 
 S2.a to S2.d pass. The round-1 findings are met: x86-64 forced runs at head 0/1050 with the window reached every iteration; on_cpu and generation mutants fail; x86 natural 0/4400; ARM64 RI old 5/1750 against head 0/1750. On hardware, old code misreads `task_current()` on both boards; the head never fails.
 
 S2.e is PARTIAL on the ledger row. The Pi 5 `bench ipc same` +19 ns had been put down to the #1210 deque duplicate scan, but `bench ipc` creates pinned tasks and the push runs only for unpinned tasks, so the benchmark never runs the scan; the cause is unidentified. Round 3: isolating Pi builds (task_current() mask only, deque change only), an unpinned-wake measurement of the scan, corrected ledger wording, an issue for the `test_stress_mixed_priorities` failure, and raw stealing captures.
+
+S2 round 3 isolation ledger (orchestrator, pi-5-1, production images, 2026-12-13 20:00-20:31Z): 12 boots interleaved base fbbd0ebf, s2r2 78cd61cd, isoA 4388f04f (78cd61cd with only the `task_current()` masking reverted), isoB c790ba1c (78cd61cd with only `steal_deque.c/.h` reverted), 3 boots each, `bench context` x3 and `bench ipc same` x3 per boot. Per-boot means, Welch t on boot means:
+
+| Image | context (ns) | ipc same (ns) |
+|---|---|---|
+| base | 237.6 | 865.3 |
+| s2r2 | 231.0 (-6.6, t -10.1) | 887.3 (+22.0, t 18.8) |
+| isoA (mask reverted) | 230.7 | 859.4 (-5.9 vs base, t -1.4) |
+| isoB (deque reverted) | 236.0 (-1.6, t -1.5) | 888.6 (+23.2) |
+
+The `task_current()` masking accounts for the whole Pi `ipc same` cost; the deque change accounts for the context-switch speedup. Two boots (b10 s2r2, b11 isoA) were silent 90 s timeouts with no output, and both passed when retried with the same image (#1195 pattern). Evidence: `$B/S2/r3/evidence/hw-orch-r3/`.
 
 ### S1 round 5 (head 739bcc3a): orchestrator review, final
 
