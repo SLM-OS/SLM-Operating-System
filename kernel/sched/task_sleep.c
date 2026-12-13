@@ -200,7 +200,7 @@ bool task_sleep_unlink(struct task *t)
     return found;
 }
 
-#if defined(CONFIG_SWO_DIAG)
+#if defined(CONFIG_SWO_DIAG) || defined(ENABLE_BOOT_TESTS)
 bool task_sleep_queue_contains(const struct task *t)
 {
     bool found = false;
@@ -213,6 +213,18 @@ bool task_sleep_queue_contains(const struct task *t)
     }
     spin_unlock_irqrestore(&sleep_queue_lock, flags);
     return found;
+}
+#endif
+
+#if defined(ENABLE_BOOT_TESTS)
+void task_sleep_link_running_for_test(struct task *t, uint64_t deadline)
+{
+    /* What the #1505 misread did to a running task, minus the
+     * TASK_BLOCKED (so the caller keeps running and can exit). */
+    irq_flags_t flags = spin_lock_irqsave(&sleep_queue_lock);
+    t->wake_time_ns = deadline;
+    sleep_queue_add_locked(t);
+    spin_unlock_irqrestore(&sleep_queue_lock, flags);
 }
 #endif
 

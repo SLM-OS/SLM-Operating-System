@@ -719,6 +719,20 @@ void task_wake_sleepers(void);
  */
 bool task_sleep_unlink(struct task *t);
 
+#if defined(CONFIG_SWO_DIAG) || defined(ENABLE_BOOT_TESTS)
+/* True if `t` is linked on the sleep queue (takes sleep_queue_lock). */
+bool task_sleep_queue_contains(const struct task *t);
+#endif
+
+#if defined(ENABLE_BOOT_TESTS)
+/*
+ * Test only (#1512 regression test, test_task_exit_leaves_sleep_queue):
+ * link the running task `t` on the sleep queue with `deadline` (CNTPCT)
+ * without blocking it, as the #1505 misread did to a running task.
+ */
+void task_sleep_link_running_for_test(struct task *t, uint64_t deadline);
+#endif
+
 #if defined(CONFIG_SWO_DIAG)
 /*
  * #1512 / #1262 diagnostics (SWO_DIAG builds only). A task must never be
@@ -729,7 +743,6 @@ bool task_sleep_unlink(struct task *t);
  * task_exit() and task_alloc()/task_create*() check and record each such
  * slot here; tests print the records.
  */
-bool task_sleep_queue_contains(const struct task *t);
 #define TASK_SLOT_DIAG_EXIT   1u   /* exiting while linked */
 #define TASK_SLOT_DIAG_CREATE 2u   /* slot reused while linked */
 #define TASK_SLOT_DIAG_LOG    16u

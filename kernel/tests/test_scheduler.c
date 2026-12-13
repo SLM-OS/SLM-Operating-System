@@ -3561,6 +3561,51 @@ static void test_sleep_queue_slot_reuse_after_misread(void)
 }
 #endif
 
+/* #1512 regression test, default suite (no RACE_INJECT): a task that exits
+ * while linked on the sleep queue must leave it in task_exit(). tel_T
+ * links itself on the queue while running (task_sleep_link_running_for_test,
+ * what the #1505 misread did to a running mover) and returns, so the
+ * trampoline calls task_exit(). Without task_exit()'s task_sleep_unlink()
+ * the terminated task is still linked, and the next task_create() of its
+ * slot would leave the new task on the queue (the #1262 chain,
+ * test_sleep_queue_slot_reuse_after_misread). The 30 s deadline keeps
+ * task_wake_sleepers() from taking it off first. The test unlinks a task
+ * found linked before destroying it, so a failure leaves the queue clean. */
+static volatile uint32_t tel_linked;
+
+static void tel_body(void *arg)
+{
+    (void)arg;
+    struct task *self = task_current();
+    uint64_t f = timer_get_frequency();
+    task_sleep_link_running_for_test(self, timer_get_count() + 30u * f);
+    __atomic_store_n(&tel_linked, 1u, __ATOMIC_RELEASE);
+}
+
+static void test_task_exit_leaves_sleep_queue(void)
+{
+    uint32_t cpu = (cpu_count > 1) ? 1u : 0u;
+    tel_linked = 0;
+    struct task *t = task_create("tel_T", tel_body, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    t->cpu_affinity = cpu;
+    scheduler_add_task_to_cpu(t, cpu);
+    struct task *one[2] = { t, NULL };
+    long long w = test_wait_until("tel", tcm_done, one, TEST_WAIT_S(2));
+    bool linked = task_sleep_queue_contains(t);
+    if (linked) {
+        (void)task_sleep_unlink(t);
+    }
+    if (w >= 0) {
+        task_destroy(t);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(__atomic_load_n(&tel_linked, __ATOMIC_ACQUIRE) == 1u,
+                             "tel_T did not link itself on the sleep queue");
+    TEST_ASSERT_TRUE_MESSAGE(w >= 0, "tel_T did not exit");
+    TEST_ASSERT_TRUE_MESSAGE(!linked,
+                             "a task that exited while linked is still on the sleep queue (#1512)");
+}
+
 #if defined(CONFIG_SWITCH_WINDOW_TEST)
 /* ============================================================================
  * R1 (#1234): the run-4 critic's window experiment as a test
@@ -7805,6 +7850,7 @@ int test_suite_scheduler(void)
     RUN_TEST(test_migrate_ready_during_switch_out);      /* #1234 R3 */
     RUN_TEST(test_wake_during_switch_out);               /* #1234 R3 */
     RUN_TEST(test_task_current_after_tick_and_migration); /* #1262, #1505 */
+    RUN_TEST(test_task_exit_leaves_sleep_queue);         /* #1512 */
 #if defined(CONFIG_RACE_INJECT)
     RUN_TEST(test_wake_during_switch_out_tc_forced);     /* #1262 forced */
     RUN_TEST(test_wake_during_switch_out_tc_witness);    /* #1262 hooked, no delay */
