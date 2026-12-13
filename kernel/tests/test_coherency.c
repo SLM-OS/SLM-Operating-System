@@ -658,7 +658,10 @@ static void test_iteration_counts(void)
 static void test_regs_every_cpu_reports(void)
 {
     static struct coh_cpu_regs regs[MAX_CPUS];
+    extern volatile uint32_t s6_mut_d_cpu1;
+    s6_mut_d_cpu1 = cpu_id() + 1u;   /* S6 MUTATION D */
     int n = coherency_regs_collect(regs, false);
+    s6_mut_d_cpu1 = 0u;
     TEST_ASSERT_EQUAL_INT((int)cpu_count, n);
     coherency_regs_print(uart_printf, regs, cpu_count);
 

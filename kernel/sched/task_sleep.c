@@ -63,10 +63,18 @@ static void sleep_queue_add_locked(struct task *task)
  * which sleeps even with a wake pending and hands both that wake and an
  * early wake during the sleep back as TASK_FLAG_WAKEUP_PENDING (#1104).
  */
+/* S6 MUTATION D: CPU (+1) whose sleepers sleep 600 s; 0 = off. */
+volatile uint32_t s6_mut_d_cpu1;
+extern void uart_printf(const char *fmt, ...);
 static void sleep_ms_common(uint32_t ms, bool backoff)
 {
     if (ms == 0) {
         return;
+    }
+    if (s6_mut_d_cpu1 != 0u && s6_mut_d_cpu1 == cpu_id() + 1u) {
+        uart_printf("[mut_d] '%s' on cpu%u: sleep of %u ms made 600000 ms\r\n",
+                    task_current()->name, (unsigned)cpu_id(), (unsigned)ms);
+        ms = 600000u;
     }
 
     uint64_t freq = timer_get_frequency();
