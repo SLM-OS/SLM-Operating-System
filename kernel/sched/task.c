@@ -791,12 +791,9 @@ void task_exit(void)
  */
 struct task *task_current(void)
 {
-    irq_flags_t flags = irq_save_tick();
+    /* S2 round 3 isolation image A: the #1505 masking reverted (base body). */
     uint32_t cpu = cpu_id();
-    RACE_INJECT_POINT(RI_S2_TASK_CURRENT);
-    struct task *t = task_current_on_cpu(cpu);
-    irq_restore(flags);
-    return t;
+    return task_current_on_cpu(cpu);
 }
 
 struct task *task_current_on_cpu(uint32_t cpu)
