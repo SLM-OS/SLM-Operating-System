@@ -616,7 +616,10 @@ detail=<site>` (the first 8; printed without the UART lock, since some
 checks run under `rq_lock` with IRQs masked, so a line can interleave with
 other output). The end-of-run report also counts W3 violations per store
 site (`site<N>` = `PDW_SITE_*` in `pd_witness.h`; the seeded test's site 99
-shows as `site>=15`). At the end of every run (full suite, filtered
+shows as `site>=15`). A report reads every counter once and the verdict
+uses the same read, so its lines agree even while violations keep
+arriving: the site counts never exceed the owner total, and the per-CPU
+lines sum to the totals. At the end of every run (full suite, filtered
 run, `ktest`) the harness prints
 
 ```

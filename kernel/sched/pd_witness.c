@@ -82,9 +82,16 @@ static void pdw_record(uint32_t kind, uint32_t cpu, int expected, int observed,
     if (cpu < MAX_CPUS) {
         __atomic_fetch_add(&pdw_viol[kind][cpu], 1, __ATOMIC_RELAXED);
     }
+    /* The site and seeded counts are bumped after the violation count,
+     * with release; pd_witness_snapshot() reads them first, with acquire,
+     * so a report never shows more sites or seeded than violations. */
+    if (kind == PDW_OWNER) {
+        uint32_t slot = detail < PDW_OWNER_SITES - 1u ? detail : PDW_OWNER_SITES - 1u;
+        __atomic_fetch_add(&pdw_owner_site[slot], 1, __ATOMIC_RELEASE);
+    }
     bool seeded = __atomic_load_n(&pdw_seeding, __ATOMIC_RELAXED) == cpu + 1;
     if (seeded) {
-        __atomic_fetch_add(&pdw_seeded[kind], 1, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&pdw_seeded[kind], 1, __ATOMIC_RELEASE);
     } else if (__atomic_fetch_add(&pdw_printed, 1, __ATOMIC_RELAXED) >=
                PDW_PRINT_MAX) {
         return;
@@ -131,8 +138,6 @@ void pd_witness_owner(uint32_t idx, uint32_t site)
     irq_restore(f);
     pdw_count(PDW_OWNER, cpu);
     if (idx != cpu) {
-        uint32_t slot = site < PDW_OWNER_SITES - 1u ? site : PDW_OWNER_SITES - 1u;
-        __atomic_fetch_add(&pdw_owner_site[slot], 1, __ATOMIC_RELAXED);
         pdw_record(PDW_OWNER, cpu, (int)cpu, (int)idx, site);
     }
 }
@@ -158,50 +163,86 @@ void pd_witness_seed_end(void)
     __atomic_store_n(&pdw_seeding, 0, __ATOMIC_RELAXED);
 }
 
-void pd_witness_totals(struct pd_witness_totals *out)
+/* One read of every counter, in the order the header describes: sites and
+ * seeded first (acquire, pairing with pdw_record's release), then the
+ * per-CPU counts. Totals are summed from the copy, so a report's totals,
+ * per-CPU lines and unexpected count describe the same instant. */
+struct pdw_snapshot {
+    uint64_t site[PDW_OWNER_SITES];
+    uint64_t checks[PDW_KINDS][MAX_CPUS];
+    uint64_t viol[PDW_KINDS][MAX_CPUS];
+    struct pd_witness_totals t;
+};
+
+static void pd_witness_snapshot(struct pdw_snapshot *s)
 {
+    s->t.owner_sites = 0;
+    for (uint32_t i = 0; i < PDW_OWNER_SITES; i++) {
+        s->site[i] = __atomic_load_n(&pdw_owner_site[i], __ATOMIC_ACQUIRE);
+        s->t.owner_sites += s->site[i];
+    }
     for (uint32_t k = 0; k < PDW_KINDS; k++) {
-        out->checks[k] = 0;
-        out->viol[k] = 0;
-        out->seeded[k] = __atomic_load_n(&pdw_seeded[k], __ATOMIC_RELAXED);
+        s->t.seeded[k] = __atomic_load_n(&pdw_seeded[k], __ATOMIC_ACQUIRE);
+    }
+    for (uint32_t k = 0; k < PDW_KINDS; k++) {
+        s->t.checks[k] = 0;
+        s->t.viol[k] = 0;
         for (uint32_t c = 0; c < MAX_CPUS; c++) {
-            out->checks[k] += __atomic_load_n(&pdw_checks[k][c], __ATOMIC_RELAXED);
-            out->viol[k] += __atomic_load_n(&pdw_viol[k][c], __ATOMIC_RELAXED);
+            s->checks[k][c] = __atomic_load_n(&pdw_checks[k][c], __ATOMIC_RELAXED);
+            s->viol[k][c] = __atomic_load_n(&pdw_viol[k][c], __ATOMIC_RELAXED);
+            s->t.checks[k] += s->checks[k][c];
+            s->t.viol[k] += s->viol[k][c];
         }
     }
+}
+
+static uint64_t pdw_unexpected_of(const struct pd_witness_totals *t)
+{
+    uint64_t n = 0;
+    for (uint32_t k = 0; k < PDW_KINDS; k++) {
+        n += t->viol[k] - t->seeded[k];
+    }
+    return n;
+}
+
+/* Callers: the test harness and the tests, one at a time; static keeps the
+ * snapshot (about 1 KiB) off the caller's stack. */
+static struct pdw_snapshot pdw_snap;
+
+void pd_witness_totals(struct pd_witness_totals *out)
+{
+    pd_witness_snapshot(&pdw_snap);
+    *out = pdw_snap.t;
 }
 
 uint64_t pd_witness_unexpected(void)
 {
     struct pd_witness_totals t;
     pd_witness_totals(&t);
-    uint64_t n = 0;
-    for (uint32_t k = 0; k < PDW_KINDS; k++) {
-        n += t.viol[k] - t.seeded[k];
-    }
-    return n;
+    return pdw_unexpected_of(&t);
 }
 
-void pd_witness_report(const char *tag)
+uint64_t pd_witness_report(const char *tag)
 {
-    struct pd_witness_totals t;
-    pd_witness_totals(&t);
+    struct pdw_snapshot *s = &pdw_snap;
+    pd_witness_snapshot(s);
     uint64_t seeded = 0;
+    uint64_t unexpected = pdw_unexpected_of(&s->t);
     uart_printf("[PDW] %s: checks", tag);
     for (uint32_t k = 0; k < PDW_KINDS; k++) {
-        uart_printf(" %s=%lu", pdw_names[k], (unsigned long)t.checks[k]);
-        seeded += t.seeded[k];
+        uart_printf(" %s=%lu", pdw_names[k], (unsigned long)s->t.checks[k]);
+        seeded += s->t.seeded[k];
     }
     uart_printf("\n[PDW] %s: violations", tag);
     for (uint32_t k = 0; k < PDW_KINDS; k++) {
-        uart_printf(" %s=%lu", pdw_names[k], (unsigned long)t.viol[k]);
+        uart_printf(" %s=%lu", pdw_names[k], (unsigned long)s->t.viol[k]);
     }
     uart_printf(" seeded=%lu unexpected=%lu\n", (unsigned long)seeded,
-                (unsigned long)pd_witness_unexpected());
+                (unsigned long)unexpected);
     uart_printf("[PDW] %s: owner violations by site:", tag);
     uint64_t any_site = 0;
     for (uint32_t i = 0; i < PDW_OWNER_SITES; i++) {
-        uint64_t n = __atomic_load_n(&pdw_owner_site[i], __ATOMIC_RELAXED);
+        uint64_t n = s->site[i];
         if (n != 0) {
             uart_printf(i == PDW_OWNER_SITES - 1u ? " site>=%u:%lu" : " site%u:%lu",
                         i, (unsigned long)n);
@@ -212,7 +253,7 @@ void pd_witness_report(const char *tag)
     for (uint32_t c = 0; c < MAX_CPUS; c++) {
         uint64_t any = 0;
         for (uint32_t k = 0; k < PDW_KINDS; k++) {
-            any += pdw_checks[k][c] + pdw_viol[k][c];
+            any += s->checks[k][c] + s->viol[k][c];
         }
         if (any == 0) {
             continue;
@@ -220,9 +261,10 @@ void pd_witness_report(const char *tag)
         uart_printf("[PDW]   cpu%u:", c);
         for (uint32_t k = 0; k < PDW_KINDS; k++) {
             uart_printf(" %s=%lu/%lu", pdw_names[k],
-                        (unsigned long)pdw_viol[k][c],
-                        (unsigned long)pdw_checks[k][c]);
+                        (unsigned long)s->viol[k][c],
+                        (unsigned long)s->checks[k][c]);
         }
         uart_printf("\n");
     }
+    return unexpected;
 }

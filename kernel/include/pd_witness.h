@@ -51,11 +51,18 @@
  *
  * Every check counts per kind and CPU; a violation counts per kind and CPU
  * and the first PDW_PRINT_MAX print at once (CPU, task, expected, observed,
- * site). pd_witness_report() prints the totals; the test harness calls it at
- * the end of every run and fails the run when pd_witness_unexpected() is
- * non-zero, that is, on any violation outside the seeded test
- * (test_pd_witness.c), which brackets its deliberate violations with
- * pd_witness_seed_begin()/_end().
+ * site). pd_witness_report() prints the totals and returns the unexpected
+ * count of the same snapshot; the test harness calls it at the end of every
+ * run and fails the run when that count is non-zero, that is, on any
+ * violation outside the seeded test (test_pd_witness.c), which brackets its
+ * deliberate violations with pd_witness_seed_begin()/_end().
+ *
+ * One report reads the counters once, so its lines agree with each other
+ * even while violations keep arriving (a mutation that fires on every
+ * switch): the per-site W3 counts are read first and a site is counted
+ * after its violation, so the site total is at most the owner total (equal
+ * when nothing is in flight), and the seeded counts are read before the
+ * violation counts, so unexpected never underflows.
  */
 #ifndef PD_WITNESS_H
 #define PD_WITNESS_H
@@ -93,6 +100,7 @@ struct pd_witness_totals {
     uint64_t checks[PDW_KINDS];     /* all CPUs */
     uint64_t viol[PDW_KINDS];       /* all CPUs, seeded included */
     uint64_t seeded[PDW_KINDS];     /* violations inside a seed bracket */
+    uint64_t owner_sites;           /* sum of the per-site W3 counts */
 };
 
 void pd_witness_resume(void);
@@ -104,7 +112,7 @@ void pd_witness_early_ret(uint32_t cpu, int at_lock);
 
 void pd_witness_totals(struct pd_witness_totals *out);
 uint64_t pd_witness_unexpected(void);
-void pd_witness_report(const char *tag);
+uint64_t pd_witness_report(const char *tag);  /* returns unexpected */
 const char *pd_witness_kind_name(uint32_t kind);
 
 /* Seeded test only: violations recorded on the calling CPU between begin
@@ -137,9 +145,10 @@ void pd_witness_seed_end(void);
 /*
  * PD_STORE(cpu, val, site): every C store to preempt_disabled[] outside
  * kernel/tests/ goes through this (the two assembly stores in
- * resched_trampoline call the check themselves), so the W3 owner check always sees the index the store
- * really uses (a mutation or a bug in the index changes both). Without
- * PD_WITNESS it is exactly `preempt_disabled[cpu].v = val`. Needs sched.h.
+ * resched_trampoline call the check themselves), so the W3 owner check
+ * always sees the index the store really uses (a mutation or a bug in the
+ * index changes both). Without PD_WITNESS it is exactly
+ * `preempt_disabled[cpu].v = val`. Needs sched.h.
  */
 #define PD_STORE(cpu, val, site)                                        \
     do {                                                                \

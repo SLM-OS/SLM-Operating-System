@@ -481,8 +481,8 @@ static int harness_pd_witness_gate(const char *tag)
 {
 #if defined(CONFIG_PD_WITNESS)
     uart_puts("\n");
-    pd_witness_report(tag);
-    uint64_t n = pd_witness_unexpected();
+    /* One snapshot: the printed totals and the verdict agree (#1287). */
+    uint64_t n = pd_witness_report(tag);
     if (n != 0) {
         uart_printf("[PDW] [FAIL] %lu unexpected witness report(s)\n",
                     (unsigned long)n);
@@ -602,9 +602,8 @@ static int harness_run_filtered(void)
         /* #1287: name the pass in which an unexpected report appeared. */
         uint64_t pdw_now = pd_witness_unexpected();
         if (pdw_now != pdw_seen) {
-            pdw_seen = pdw_now;
             uart_printf("[PDW] unexpected count changed in pass %u\n", pass);
-            pd_witness_report("after pass");
+            pdw_seen = pd_witness_report("after pass");
         }
 #endif
     }

@@ -78,6 +78,14 @@ static void test_pd_witness_seeded_each_kind_once(void)
         TEST_ASSERT_EQUAL_UINT32(1, (uint32_t)(b.viol[k] - a.viol[k]));
         TEST_ASSERT_EQUAL_UINT32(1, (uint32_t)(b.seeded[k] - a.seeded[k]));
     }
+    /* The W3 violation is counted at its site too, and a snapshot never
+     * shows more site counts than owner violations or more seeded than
+     * violations (the read order of pd_witness_snapshot()). */
+    TEST_ASSERT_EQUAL_UINT32(1, (uint32_t)(b.owner_sites - a.owner_sites));
+    TEST_ASSERT_TRUE(b.owner_sites <= b.viol[PDW_OWNER]);
+    for (uint32_t k = 0; k < PDW_KINDS; k++) {
+        TEST_ASSERT_TRUE(b.seeded[k] <= b.viol[k]);
+    }
     TEST_ASSERT_EQUAL_UINT32(0, (uint32_t)(pd_witness_unexpected() - unexpected0));
     TEST_ASSERT_EQUAL_INT(saved, preempt_disabled[c].v);
 }
