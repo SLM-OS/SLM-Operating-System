@@ -448,6 +448,15 @@ make test TEST_FILTER=test_preempt_flag_follows_migrated_task TEST_REPEAT=50
 make test TEST_TIMEOUT=600 TEST_FILTER=... TEST_REPEAT=...   # long runs
 ```
 
+**Race-forcing targets are manual.** `make test-task-current-ri` (ARM64;
+#1262, #1505, #1512) builds the test kernel with `RACE_INJECT=ON
+WORK_STEALING=ON SWO_DIAG=ON` and runs the four `task_current()` / sleep
+queue forcing tests 20 times each (`TASK_CURRENT_RI_REPEAT`); the log is
+`build/kernel-test/test-task-current-ri.log`. Neither `make test` nor the
+CI skill runs it, and the same tests in the default suite hold no window
+open, so they do not exercise the race: run it by hand after changes to
+`task_current()`, the sleep queue or task exit.
+
 **Deviation from a boot argument (switch gauntlet run 5).** Run 5's brief
 asked for a filter passed as a kernel command line or boot argument on all
 three hardware paths. The command-line source exists and Pi 5 can use it

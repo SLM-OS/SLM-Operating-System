@@ -2939,7 +2939,7 @@ static void test_wake_during_switch_out(void)
  * requeued, be moved to another CPU (steal, rebalance, sched_migrate_task)
  * and resume there still holding the old CPU's number; the call then
  * returns whatever task the old CPU runs now (#1505, fixed by masking
- * IRQs around both reads). Candidate cause of #1262 (docs/scheduler.md):
+ * IRQs around both reads). First step of #1262 (docs/scheduler.md):
  * in R3 wake the misreading callers are swo_worker's affinity reset and
  * sleep_ms_common()'s self. With the misread forced on the unfixed read,
  * sleep_ms_common() marks the returned task X TASK_BLOCKED and puts it on
@@ -2949,8 +2949,11 @@ static void test_wake_during_switch_out(void)
  * one such misread of worker 178 was followed in the same iteration by
  * CPU 3's queue linked to itself through 178, CPU 3 spinning in its pick
  * with the run-queue lock held, and READY workers with on_cpu=0 unrun for
- * over 3 s (the #1262 form). The second link is inferred from the
- * self-loop, not traced.
+ * over 3 s on several CPUs: a multi-CPU wedge, not the #1262 form (one
+ * idle, ticking CPU with ready > qlen). The #1262 form comes from a
+ * misread mover that exits still on the sleep queue and whose slot the
+ * next task_create() reuses (#1512): see
+ * test_sleep_queue_slot_reuse_after_misread.
  *
  * tcm: a task T on CPU 0 calls task_current() once. In RACE_INJECT builds
  * point 500 (RI_S4_TASK_CURRENT_GAP) holds that one call 30 ms between the
