@@ -613,12 +613,16 @@ from assembly) is made by CPU `idx`, and W4 `schedule()`'s no-switch return
 leaves the flag as it was when the run-queue lock was taken. A violation
 prints `[PDW] violation <kind>: cpu=... task ... expected=... observed=...
 detail=<site>` (the first 8; printed without the UART lock, since some
-checks run under `rq_lock` with IRQs masked). At the end of every run (full suite, filtered
+checks run under `rq_lock` with IRQs masked, so a line can interleave with
+other output). The end-of-run report also counts W3 violations per store
+site (`site<N>` = `PDW_SITE_*` in `pd_witness.h`; the seeded test's site 99
+shows as `site>=15`). At the end of every run (full suite, filtered
 run, `ktest`) the harness prints
 
 ```
 [PDW] end of run: checks resume=... exit=... first-run=... first-exit=... owner=... early-ret=...
 [PDW] end of run: violations resume=0 ... seeded=6 unexpected=0
+[PDW] end of run: owner violations by site: site>=15:1
 [PDW] [PASS] no unexpected witness report
 ```
 

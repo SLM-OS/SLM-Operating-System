@@ -27,6 +27,13 @@ static const char *const pdw_names[PDW_KINDS] = {
 static volatile uint64_t pdw_checks[PDW_KINDS][MAX_CPUS];
 static volatile uint64_t pdw_viol[PDW_KINDS][MAX_CPUS];
 static volatile uint64_t pdw_seeded[PDW_KINDS];
+/* W3 violations by store site (PDW_SITE_*; ids >= PDW_OWNER_SITES - 1,
+ * i.e. the seeded 99, share the last slot). Printed by pd_witness_report()
+ * from a safe context, so the site of a violation can be read even when
+ * the immediate print of pdw_record() is interleaved with other output or
+ * past PDW_PRINT_MAX. */
+#define PDW_OWNER_SITES 16u
+static volatile uint64_t pdw_owner_site[PDW_OWNER_SITES];
 static volatile uint32_t pdw_printed;
 /* CPU + 1 of the seeded test while it is inside its bracket, else 0. */
 static volatile uint32_t pdw_seeding;
@@ -124,6 +131,8 @@ void pd_witness_owner(uint32_t idx, uint32_t site)
     irq_restore(f);
     pdw_count(PDW_OWNER, cpu);
     if (idx != cpu) {
+        uint32_t slot = site < PDW_OWNER_SITES - 1u ? site : PDW_OWNER_SITES - 1u;
+        __atomic_fetch_add(&pdw_owner_site[slot], 1, __ATOMIC_RELAXED);
         pdw_record(PDW_OWNER, cpu, (int)cpu, (int)idx, site);
     }
 }
@@ -189,6 +198,17 @@ void pd_witness_report(const char *tag)
     }
     uart_printf(" seeded=%lu unexpected=%lu\n", (unsigned long)seeded,
                 (unsigned long)pd_witness_unexpected());
+    uart_printf("[PDW] %s: owner violations by site:", tag);
+    uint64_t any_site = 0;
+    for (uint32_t i = 0; i < PDW_OWNER_SITES; i++) {
+        uint64_t n = __atomic_load_n(&pdw_owner_site[i], __ATOMIC_RELAXED);
+        if (n != 0) {
+            uart_printf(i == PDW_OWNER_SITES - 1u ? " site>=%u:%lu" : " site%u:%lu",
+                        i, (unsigned long)n);
+            any_site += n;
+        }
+    }
+    uart_printf(any_site ? "\n" : " none\n");
     for (uint32_t c = 0; c < MAX_CPUS; c++) {
         uint64_t any = 0;
         for (uint32_t k = 0; k < PDW_KINDS; k++) {
