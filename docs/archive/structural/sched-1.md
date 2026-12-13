@@ -59,7 +59,7 @@ Pi boot 1 is kept: its output is complete).
 | Component | State | Critic round | Cells passed/failed | Open fixes | Issues filed |
 |---|---|---|---|---|---|
 | S0 #1396 cross-CPU wake | r1 FAIL; r2 building | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
-| S1 #1287 PD_WITNESS, #1284 | r2 PASS (9b0d9417); r3 pre-merge fixes | 2 | 5/5 | report snapshot, M2 totals on current tree, RACE_INJECT brace check, doc labels | #1499 |
+| S1 #1287 PD_WITNESS, #1284 | r3 PASS (59237b39); r4 last cleanups | 3 | 5/5 | CI wide cell now builds RACE_INJECT=ON unbuilt; M4b live-stream report run; small comment and doc fixes | #1499 |
 | S2 #1216 #139 #1210 #1122 | r1 FAIL; r2 building | 1 | 3/2 (a, d PARTIAL) | x86 RI runs; >= 3000 natural x86; ipc same; Jetson +3.78 ns zero-cost form | #1505 (P1) |
 | S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
 | S4 #1262 | r3 PASS; r4 (defects only) building | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
@@ -128,6 +128,13 @@ All images were built through the build queue with a clean tree, sha256 recorded
 For full Jetson test logs the image was written to the default `EFI/SLMOS/SLMOS.efi` from SD Linux and labctl `boot_test` (no image) saved the serial log; `serial_capture` cannot write a file. The default was restored to production fbbd0ebf afterwards (`--check` matches the pre-session record).
 
 Board time: Jetson session boots failed to reach the session entry 3 times (F11 or Down lost on the console); a power cycle and retry fixed each.
+
+### S1 round 3 (head 59237b39), Fable critic: PASS, 5 of 5 cells pass
+
+A confirming pass on the round-2 fixes. M1 and M2 now reach end-of-run totals on the current tree, and their site, per-CPU and FAIL counts agree. Object compare at 59237b39 against fbbd0ebf: only the 5 build-stamp objects differ, and the `slmos.elf` disassembly is identical on both platforms. The release/acquire ordering of the site and seeded counters was checked. Remaining before merge:
+- `-DRACE_INJECT=ON` in `TIDY_WIDE_CMAKE_ARGS` makes the CI wide cells build a production kernel with `race_inject.c`, and no build of it is shown;
+- the one-snapshot report is not yet shown under a live violation stream (M4b);
+- a site-counter bound gap for `cpu >= MAX_CPUS`, the unguarded shared snapshot, and doc and comment wording.
 
 ### S1 round 2 (head 9b0d9417), Fable critic: PASS, 5 of 5 cells pass
 
