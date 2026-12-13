@@ -60,7 +60,7 @@ Pi boot 1 is kept: its output is complete).
 |---|---|---|---|---|---|
 | S0 #1396 cross-CPU wake | r1 FAIL; r2 building | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
 | S1 #1287 PD_WITNESS, #1284 | DONE: final head 739bcc3a (r4 critic PASS; r5 delta reviewed by orchestrator) | 4 | 5/5 | none | #1499 |
-| S2 #1216 #139 #1210 #1122 | r2 FAIL (0553519a); r3 building | 2 | 4/1 (e PARTIAL) | Pi ipc same +22 ns isolated to the task_current() masking (r3 ledger); unpinned wake cost unmeasured; ledger row wording | #1505 (P1) |
+| S2 #1216 #139 #1210 #1122 | r3 delivered (57f7eeb1), critic running | 2 | 4/1 (e PARTIAL) | Pi ipc same +22 ns isolated to the task_current() masking (r3 ledger); unpinned wake cost unmeasured; ledger row wording | #1505 (P1) |
 | S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
 | S4 #1262 | r3 PASS; r4 (defects only) building | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
 | S5 L6 unsafe rows | r3 FAIL; r4 building | 3 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF argument false (kernel tasks run with D/A/F open); DAIF test; nine tests x1000 on both boards | #1497, #1498, #1507 |
