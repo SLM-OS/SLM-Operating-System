@@ -1112,7 +1112,7 @@ static int task_destroy_impl(struct task *task, bool check_gen,
      * task unlinked is this slot's terminated task and not a live
      * successor. Lock order task_lock -> sleep_queue_lock; nothing takes
      * task_lock under sleep_queue_lock. */
-    (void)task_sleep_unlink(task);
+    /* OLD-CONTROL (not for merge): the task_destroy() unlink removed. */
 
     SLOT_TRACE(ST_DESTROY, task, __builtin_return_address(0), task->stack_base,
                task->context.sp);
