@@ -433,26 +433,53 @@ more and prints the counter deltas. It also logs each "Cannot migrate
 running task" with the task id and CPUs (at most 4 lines per 100 ms). With
 the option off the kernel's `.text` is unchanged.
 
-**#1262 and `task_current()` (#1505).** The R3 wake NOT-FINISHED of #1262
-comes from `task_current()` reading the CPU id and then `current_task[id]`
-with IRQs enabled: a worker preempted between the two reads and moved to
-another CPU (steal, rebalance, migration) gets the task the old CPU runs
-now, and `sleep_ms_common()` marks that task `TASK_BLOCKED` and puts it on
-the sleep queue with the worker's 60 s deadline while the worker itself
-does not sleep. Seen as: a pinned `swo_m` mover left BLOCKED (the QEMU
-occurrence on #1262), the test runner asleep for 60 s, `task_exit:
-schedule returned!` (the exiting worker terminated another CPU's task),
-and READY workers on no run queue with a `ready_count` that does not match
-the queue (the Jetson capture's three READY `swo_w`, whose queue was not
-recorded). With `RACE_INJECT=ON`, point 500 (`RI_S4_TASK_CURRENT_GAP`,
-`kernel/include/task.h`) holds a filtered call between the two reads and
-records the task returned when the caller moved (a 16-entry ring, no print
-inside `task_current()`, which runs under spinlocks); the tests print the
-records as `[S4-witness]`;
-`test_task_current_after_tick_and_migration`,
-`test_wake_during_switch_out_tc_forced` (forced) and
-`test_wake_during_switch_out_tc_witness` (natural rate, witness only) use
-it. The fix is S2's: both reads with IRQs masked (`sched/S2-steal-races`).
+**#1262 and `task_current()` (#1505): candidate cause.** The #1505
+misread (`task_current()` returning the task the old CPU runs now, see
+"`task_current()` and migration" below) is a candidate cause of the R3
+wake NOT-FINISHED of #1262, not a proven one: in QEMU, with the misread
+forced, it produces the #1262 form, but no natural-rate failure has yet
+been tied to a recorded misread. In R3 wake the misread comes from two
+callers: the worker's `sched_set_task_affinity(task_current(), ...)` and
+`sleep_ms_common()`'s `self`. The chains seen with the misread forced
+(old code: the #1505 fix reverted, RACE_INJECT point 500 between the two
+reads; S4 gauntlet round 2):
+- `sleep_ms_common()` misreads a pinned mover or the test runner: it marks
+  that task `TASK_BLOCKED` and puts it on the sleep queue with the
+  worker's 60 s deadline while it runs; it is not requeued at its next
+  switch-out and sleeps 60 s (a `swo_m` left in state 2, the runner asleep
+  60 s).
+- `sleep_ms_common()` misreads another worker W: W is BLOCKED and on the
+  sleep queue while it runs, a waker wakes it (READY, queued on the
+  waker's CPU) while it still runs, and W then sleeps and is woken again
+  on its own. One record showed the misread of worker 178 followed in the
+  same iteration by CPU 3's run queue linked to itself through 178
+  (`q=[178,178,...]`, walk cap 128) with CPU 3 holding its run-queue lock
+  in the pick: tasks queued behind 178 or assigned to the wedged CPUs
+  stayed READY with `on_cpu=0` and unrun for over 3 s, and `ready_count`
+  disagreed with the queues. That is the #1262 form (the Jetson capture
+  showed three READY `swo_w` on one CPU; its queues were not recorded). The
+  step from the double wake to a second link into the same queue is
+  inferred from the self-loop of exactly the misread task, not traced.
+- `task_exit()` misreads another task and terminates it (`task_exit:
+  schedule returned!`, round 1); a boot can also go silent after an
+  iteration with a `sleep_ms_common()` misread of a worker or mover.
+Without the forcing, R3 wake with only the witness compiled in (hooked,
+no delay) recorded no misread in QEMU (`docs/evidence` of the S4 round),
+so the QEMU natural-rate failures of round 1 came from a window widened by
+the round-1 hook. With `RACE_INJECT=ON`: point 500
+(`RI_S4_TASK_CURRENT_GAP`, `kernel/include/task.h`) is a filtered delay
+that, with the fix, sits ahead of the masked loads; a witness after the
+loads compares every return with a masked reread of `current_task[]` and
+records each misread (caller, returned task, CPUs, return address) in a
+64-entry ring with a sequence word per record; tests print the records as
+`[S4-witness]`. `test_task_current_after_tick_and_migration` and
+`test_wake_during_switch_out_tc_forced` force the window,
+`test_wake_during_switch_out_tc_witness` is R3 wake hooked with no delay;
+`make test-task-current-ri` runs the three with `RACE_INJECT=ON
+WORK_STEALING=ON` (in the default suite the tcm test is a smoke test: no
+window is held open). The fix is S2's (`sched/S2-steal-races` 4887b616:
+IRQs, and FIQs under `PI5_FIQ_TIMER`, masked around both loads); S4's
+forcing tests fail without it.
 
 **Lock strategy:**
 - Single-queue operations (add, remove, schedule) use only that CPU's lock
