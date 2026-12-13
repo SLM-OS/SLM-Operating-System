@@ -3276,16 +3276,41 @@ static void test_wake_during_switch_out_tc_forced(void)
  * sleep_ms_common() marks M TASK_BLOCKED and links it on the sleep queue
  * with W's deadline while M runs. M sees itself BLOCKED and returns (as a
  * mover returns when the movers stop), so it exits still linked; the test
- * destroys it. Phase 2 runs one R3 wake phase, whose task_create()s reuse
- * slots. Without #1512's unlink at exit, the record ring shows the exit
- * and the reuse, and a reused slot still linked is woken by the next
- * task_wake_sleepers() and queued a second time. With the #1505 fix W
- * reads itself (no misread; W really sleeps and the test wakes it).
+ * destroys it. Phase 2, the next "iteration": a higher-priority spinner
+ * keeps CPU 2 busy; the next task_create() (smr_N) takes the freed slot
+ * (lowest free) and N, then B and C (created before phase 1), are queued
+ * on CPU 2 behind the spinner. Without #1512's unlink at exit, N's slot is
+ * still linked on the sleep queue with wake_time_ns 0, so the next tick's
+ * task_wake_sleepers() sets N READY and queues it a second time: the
+ * append walks to the tail and sets N->next = NULL, which cuts B and C off
+ * CPU 2's queue while ready_count still counts them. When the spinner
+ * stops, CPU 2 runs N and goes idle; B and C stay READY with on_cpu=0 on
+ * no queue, CPU 2 ready > qlen, which is the #1262 form. The test then
+ * fails with the SWO_DIAG dump and the [S4-slot] records. With #1512 (or
+ * the #1505 fix, under which W reads itself, really sleeps and is woken
+ * by the test) every task finishes.
  * ============================================================================ */
 #define SMR_CPU 2u
 static struct task *volatile smr_W, *volatile smr_M;
 static volatile uint32_t smr_phase;     /* 0 start, 1 W in the sleep call, 2 W back */
 static volatile uint32_t smr_stop, smr_W_moved, smr_M_blocked;
+static volatile uint32_t smr_spin_stop, smr_spin_running;
+
+static void smr_noop(void *arg)
+{
+    (void)arg;
+}
+
+static void smr_spinner(void *arg)
+{
+    (void)arg;
+    __atomic_store_n(&smr_spin_running, 1, __ATOMIC_RELEASE);
+    uint64_t f = timer_get_frequency();
+    uint64_t t0 = timer_get_count();
+    while (!__atomic_load_n(&smr_spin_stop, __ATOMIC_ACQUIRE) &&
+           timer_get_count() - t0 < 2 * f) {
+    }
+}
 
 static bool smr_filter(const struct task *t)
 {
@@ -3375,6 +3400,17 @@ static void test_sleep_queue_slot_reuse_after_misread(void)
     smr_stop = 0;
     smr_W_moved = 0;
     smr_M_blocked = 0;
+    smr_spin_stop = 0;
+    smr_spin_running = 0;
+    /* Phase-2 tasks other than N exist first, so the next task_create()
+     * after M's destroy takes M's slot (the lowest free). */
+    struct task *b = task_create("smr_B", smr_noop, NULL);
+    struct task *c = task_create("smr_C", smr_noop, NULL);
+    struct task *sp = task_create_with_priority("smr_S", smr_spinner, NULL,
+                                                TASK_PRIORITY_HIGH);
+    TEST_ASSERT_NOT_NULL(b);
+    TEST_ASSERT_NOT_NULL(c);
+    TEST_ASSERT_NOT_NULL(sp);
     struct task *m = task_create("smr_M", smr_mover, NULL);
     struct task *w = task_create("smr_W", smr_worker, NULL);
     struct task *h = task_create("smr_h", smr_helper, NULL);
@@ -3431,21 +3467,56 @@ static void test_sleep_queue_slot_reuse_after_misread(void)
                 (uint32_t)(m - task_slot(0)), m_linked ? "STILL" : "not");
 #endif
 
-    /* Phase 2: one R3 wake phase reusing slots. */
-    bool ok = swo_phase(SWO_MODE_WAKE);
-    for (uint32_t i = 0; i < swo_nworkers; i++) {
-        if (swo_task[i] == m) {
-            uart_printf("  smr: phase 2 worker %u (id=%u, started on cpu %u) took the "
-                        "mover's slot\n", i, m->id, i % cpu_count);
-        }
+    /* Phase 2: CPU 2 busy with the spinner, then N (M's slot), B, C. */
+    sp->cpu_affinity = SMR_CPU;
+    scheduler_add_task_to_cpu(sp, SMR_CPU);
+    uint64_t t1 = timer_get_count();
+    while (!__atomic_load_n(&smr_spin_running, __ATOMIC_ACQUIRE) &&
+           timer_get_count() - t1 < f) {
+        yield();
     }
+    struct task *n = task_create("smr_N", smr_noop, NULL);
+    TEST_ASSERT_NOT_NULL(n);
+    n->cpu_affinity = SMR_CPU;
+    b->cpu_affinity = SMR_CPU;
+    c->cpu_affinity = SMR_CPU;
+    scheduler_add_task_to_cpu(n, SMR_CPU);
+    scheduler_add_task_to_cpu(b, SMR_CPU);
+    scheduler_add_task_to_cpu(c, SMR_CPU);
+    uart_printf("  smr phase 2: N id=%u %s the mover's slot %u\n", n->id,
+                n == m ? "took" : "did not take", (uint32_t)(m - task_slot(0)));
+    /* Ticks on every CPU run task_wake_sleepers(); give them 50 ms. */
+    t1 = timer_get_count();
+    while (timer_get_count() - t1 < (f / 1000) * 50) {
+        yield();
+    }
+    __atomic_store_n(&smr_spin_stop, 1, __ATOMIC_RELEASE);
+    struct task *l2[5] = { sp, n, b, c, NULL };
+    long long w2 = test_wait_until("smr phase 2", tcm_done, l2, TEST_WAIT_S(1));
+    uart_printf("  smr phase 2: %s (N %u, B %u, C %u, S %u)\n",
+                w2 >= 0 ? "all finished" : "NOT-FINISHED", (unsigned)n->state,
+                (unsigned)b->state, (unsigned)c->state, (unsigned)sp->state);
 #if defined(CONFIG_SWO_DIAG)
+    if (w2 < 0) {
+        struct task *dl[4] = { n, b, c, sp };
+        sched_swo_diag_dump("smr-phase2", dl, 4);
+    }
     uint32_t d1 = task_slot_diag_count();
     smr_print_slot_diag(d0, d1);
-    uart_printf("  smr: slot records=%u phase2_ok=%u\n", d1 - d0, ok);
+    uart_printf("  smr: slot records=%u\n", d1 - d0);
+#endif
+    if (w2 >= 0) {
+        task_destroy(sp);
+        task_destroy(n);
+        task_destroy(b);
+        task_destroy(c);
+    }
+    /* Not finished: B and C are leaked (READY on no queue); the boot's
+     * later tests run with CPU 2's ready_count off. */
+#if defined(CONFIG_SWO_DIAG)
     TEST_ASSERT_TRUE_MESSAGE(d1 == d0, "a task exited or a slot was reused while on the sleep queue");
 #endif
-    TEST_ASSERT_TRUE_MESSAGE(ok, "R3 wake phase after the mover's slot was left linked");
+    TEST_ASSERT_TRUE_MESSAGE(w2 >= 0, "phase-2 tasks stranded after the mover's slot was left linked");
 }
 #endif
 
