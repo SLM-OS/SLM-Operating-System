@@ -114,6 +114,10 @@ All images were built through the build queue with a clean tree, sha256 recorded
 
 Board time: Jetson session boots failed to reach the session entry 3 times (F11 or Down lost on the console); a power cycle and retry fixed each.
 
+### S5 round 3 (head 0565e1fd, code 7f5768bf), Fable critic: FAIL, 10 of 11 cells pass
+
+Only S5.1439 is PARTIAL. It meets acceptance on QEMU (1000/0 x2; D3 mutation 0/20 x2), but the DAIF argument is false. Kernel tasks start with `context.daif = 0x080` (task.c:410), so D, A and F are open in every kernel task; round 3 made the syscall mask them (saved DAIF 0x340 against 0x000), and four texts claim the opposite. Fix: make the texts true or take F from SPSR with a Jetson argument, add a test printing DAIF in a task and in the syscall, run the nine tests x1000 on both boards at the final head. Other defects: the 20 ms age-bound consequence is unstated; the H4 check used `bench smp`, which bypasses assign_cpu; no hardware run of the round-3 sched_ai.c changes beyond the lifecycle check; MANIFEST paths. The S5.z ledger row was recomputed by the critic and matches. Sent back for round 4.
+
 ### S0 round 1 (head b7a867bd), Fable critic: FAIL, 2 of 6 cells pass
 
 S0.d (context and ipc-same unchanged) and S0.f (make test both arches) pass. S0.a FAIL: the critic found a lost wake in the fix. The resched SGI handler only counts and does not set `reschedule_pending`, and the idle loop's masked check before WFI reads `switch_in_waiting`, not the run queue, so an enqueue landing in that window waits for the next tick. That matches the one 10.003 ms round trip on pi-5-1. S0.b PARTIAL: the test sleeps 200 us before each wake, so it never enters that window, and its 10 % slow-wake budget would pass 20 tick-bound wakes of 200. S0.c PARTIAL: the Pi tick-bound trip is unexplained, the ledger row is TBD, and there are no raw production captures. S0.e PARTIAL: CPU 0's idle wake rate at rest rose 51 % (Pi) and 60-71 % (Jetson) from 50-70 resched SGIs/s with no named sender. Also: MANIFEST errors, no ping-pong wake test, incomplete Jetson capture, SGI count off by one unexplained. Round 2 builder spawned 2026-12-13.
