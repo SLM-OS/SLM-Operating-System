@@ -112,7 +112,12 @@ void pd_witness_early_ret(uint32_t cpu, int at_lock);
 
 void pd_witness_totals(struct pd_witness_totals *out);
 uint64_t pd_witness_unexpected(void);
-uint64_t pd_witness_report(const char *tag);  /* returns unexpected */
+/* Prints the totals from one snapshot and returns its unexpected count.
+ * The snapshot lives in one static buffer, so only one report may run at a
+ * time: its only callers are the test harness's end-of-run gate and its
+ * after-pass report, both in the harness task. pd_witness_totals() and
+ * pd_witness_unexpected() use the caller's storage and may run anywhere. */
+uint64_t pd_witness_report(const char *tag);
 const char *pd_witness_kind_name(uint32_t kind);
 
 /* Seeded test only: violations recorded on the calling CPU between begin

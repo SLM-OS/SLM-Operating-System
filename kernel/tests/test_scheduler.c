@@ -2615,11 +2615,11 @@ static void test_preempt_flag_follows_migrated_task(void)
  * shows as pd2 != 0 (asserted 0), and the masked shape (PDMF_MASKED, and the
  * steal design's masked reads) has no gap at all and asserts bad == 0.
  * Mutation M1 (#1229's clear reverted, S1 evidence) shows both: every bad
- * read there is fresh, and pd2 == bad. Every test asserts fresh == 0, same_cpu == 0, pd2 == 0 and no
- * unexpected witness report; the masked shape and the steal design also
- * assert no nonzero read at all. The unpinned shape is expected to read
- * moved flags under forcing; its count is the reproduction of #1284's
- * observation and is printed, not asserted.
+ * read there is fresh, and pd2 == bad. Every test asserts fresh == 0,
+ * same_cpu == 0, pd2 == 0 and no unexpected witness report; the masked
+ * shape and the steal design also assert no nonzero read at all. The
+ * unpinned shape is expected to read moved flags under forcing; its count
+ * is the reproduction of #1284's observation and is printed, not asserted.
  * ============================================================================ */
 
 #include "race_inject.h"

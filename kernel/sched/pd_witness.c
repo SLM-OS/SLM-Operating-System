@@ -6,9 +6,13 @@
  * Every read of cpu_id() and of a flag here is made with the tick's
  * interrupt class masked (IRQ, plus FIQ under PI5_FIQ_TIMER), so the CPU
  * cannot change between the id and the flag. Counters are per CPU and
- * updated with relaxed atomics: the CPU id used to index them was read
- * inside the masked section, and the task may have moved by the time the
- * counter is bumped, so another CPU can touch the same slot.
+ * updated with atomics: the CPU id used to index them was read inside the
+ * masked section, and the task may have moved by the time the counter is
+ * bumped, so another CPU can touch the same slot. Check and violation
+ * counts are relaxed; the per-site W3 and seeded counts are bumped after
+ * the violation count with release and read first with acquire
+ * (pdw_record, pd_witness_snapshot), so a report never shows more sites
+ * or seeded than violations.
  */
 #include "pd_witness.h"
 #include "sched.h"
@@ -79,19 +83,23 @@ static void pdw_count(uint32_t kind, uint32_t cpu)
 static void pdw_record(uint32_t kind, uint32_t cpu, int expected, int observed,
                        uint32_t detail)
 {
-    if (cpu < MAX_CPUS) {
-        __atomic_fetch_add(&pdw_viol[kind][cpu], 1, __ATOMIC_RELAXED);
-    }
     /* The site and seeded counts are bumped after the violation count,
-     * with release; pd_witness_snapshot() reads them first, with acquire,
-     * so a report never shows more sites or seeded than violations. */
-    if (kind == PDW_OWNER) {
-        uint32_t slot = detail < PDW_OWNER_SITES - 1u ? detail : PDW_OWNER_SITES - 1u;
-        __atomic_fetch_add(&pdw_owner_site[slot], 1, __ATOMIC_RELEASE);
+     * with release, and only when it was bumped; pd_witness_snapshot()
+     * reads them first, with acquire, so a report never shows more sites
+     * or seeded than violations. */
+    bool counted = cpu < MAX_CPUS;
+    if (counted) {
+        __atomic_fetch_add(&pdw_viol[kind][cpu], 1, __ATOMIC_RELAXED);
+        if (kind == PDW_OWNER) {
+            uint32_t slot = detail < PDW_OWNER_SITES - 1u ? detail : PDW_OWNER_SITES - 1u;
+            __atomic_fetch_add(&pdw_owner_site[slot], 1, __ATOMIC_RELEASE);
+        }
     }
     bool seeded = __atomic_load_n(&pdw_seeding, __ATOMIC_RELAXED) == cpu + 1;
     if (seeded) {
-        __atomic_fetch_add(&pdw_seeded[kind], 1, __ATOMIC_RELEASE);
+        if (counted) {
+            __atomic_fetch_add(&pdw_seeded[kind], 1, __ATOMIC_RELEASE);
+        }
     } else if (__atomic_fetch_add(&pdw_printed, 1, __ATOMIC_RELAXED) >=
                PDW_PRINT_MAX) {
         return;
@@ -205,14 +213,29 @@ static uint64_t pdw_unexpected_of(const struct pd_witness_totals *t)
     return n;
 }
 
-/* Callers: the test harness and the tests, one at a time; static keeps the
- * snapshot (about 1 KiB) off the caller's stack. */
+/* Only pd_witness_report() uses this buffer (about 1 KiB, kept off the
+ * caller's stack); see the one-caller rule in pd_witness.h. */
 static struct pdw_snapshot pdw_snap;
 
+/* Same read order as pd_witness_snapshot(), summed straight into *out, so
+ * any number of callers may run at once. */
 void pd_witness_totals(struct pd_witness_totals *out)
 {
-    pd_witness_snapshot(&pdw_snap);
-    *out = pdw_snap.t;
+    out->owner_sites = 0;
+    for (uint32_t i = 0; i < PDW_OWNER_SITES; i++) {
+        out->owner_sites += __atomic_load_n(&pdw_owner_site[i], __ATOMIC_ACQUIRE);
+    }
+    for (uint32_t k = 0; k < PDW_KINDS; k++) {
+        out->seeded[k] = __atomic_load_n(&pdw_seeded[k], __ATOMIC_ACQUIRE);
+    }
+    for (uint32_t k = 0; k < PDW_KINDS; k++) {
+        out->checks[k] = 0;
+        out->viol[k] = 0;
+        for (uint32_t c = 0; c < MAX_CPUS; c++) {
+            out->checks[k] += __atomic_load_n(&pdw_checks[k][c], __ATOMIC_RELAXED);
+            out->viol[k] += __atomic_load_n(&pdw_viol[k][c], __ATOMIC_RELAXED);
+        }
+    }
 }
 
 uint64_t pd_witness_unexpected(void)
