@@ -114,6 +114,14 @@ All images were built through the build queue with a clean tree, sha256 recorded
 
 Board time: Jetson session boots failed to reach the session entry 3 times (F11 or Down lost on the console); a power cycle and retry fixed each.
 
+### S0 round 1 (head b7a867bd), Fable critic: FAIL, 2 of 6 cells pass
+
+S0.d (context and ipc-same unchanged) and S0.f (make test both arches) pass. S0.a FAIL: the critic found a lost wake in the fix. The resched SGI handler only counts and does not set `reschedule_pending`, and the idle loop's masked check before WFI reads `switch_in_waiting`, not the run queue, so an enqueue landing in that window waits for the next tick. That matches the one 10.003 ms round trip on pi-5-1. S0.b PARTIAL: the test sleeps 200 us before each wake, so it never enters that window, and its 10 % slow-wake budget would pass 20 tick-bound wakes of 200. S0.c PARTIAL: the Pi tick-bound trip is unexplained, the ledger row is TBD, and there are no raw production captures. S0.e PARTIAL: CPU 0's idle wake rate at rest rose 51 % (Pi) and 60-71 % (Jetson) from 50-70 resched SGIs/s with no named sender. Also: MANIFEST errors, no ping-pong wake test, incomplete Jetson capture, SGI count off by one unexplained. Round 2 builder spawned 2026-12-13.
+
+### S1 round 1 (head a91613a5), Fable critic: FAIL, 2 of 5 cells pass
+
+S1.b and S1.e pass. S1.a PARTIAL: `test_suite_pd_witness` is declared only under `CONFIG_LOCKDEP`, so `make test LOCKDEP=OFF` (PD_WITNESS on) should break the build (read from source, not built); needs LOCKDEP=OFF and PD_WITNESS=OFF runs. S1.c and S1.d PARTIAL: defects in the mutations and forced test (see `critic/S1-r1-part2.md`). Other defects include: a `pdmf_run` comment its own output contradicts, no W1/W2 hardware coverage on CPU 0 (the #1284 limit), and `pdw_record` printing under `rq_lock` with IRQs masked. Hardware: natural rate 3000/3000 per board, 0 witness violations. Round 2 builder spawned 2026-12-13.
+
 ### S6 round 2 (head 5eaff504), Fable critic: FAIL, 2 of 4 cells pass
 
 | Cell | Verdict | Fix required |
