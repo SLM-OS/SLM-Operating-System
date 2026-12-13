@@ -1193,6 +1193,7 @@ static void dummy_task(void *arg)
 static void test_ffi_task_create_returns_id(void)
 {
     uint32_t id = slm_task_create("ffi_test", dummy_task, NULL);
+    TEST_RACE_WINDOW(721u);   /* #1513 window */
     TEST_ASSERT(id != 0);
 
     /* Verify task exists */
