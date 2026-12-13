@@ -449,9 +449,14 @@ static void test_max_tasks_distinct_pushes_fit(void)
  *
  * "compact" (head only, capacity >= 64): the index range is full (64 slots)
  * with `holes` of them NULL, as steal_deque_remove leaves them; the push
- * scans all 64 slots, finds no entry, compacts the holes out
- * (steal_deque_compact) and appends. Each iteration rebuilds that state with
- * plain stores (not timed: the same rebuild is timed alone and subtracted).
+ * scans all 64 slots, finds no entry, runs steal_deque_compact and appends.
+ * Two layouts. "no-move": the holes are the oldest slots, so every live
+ * entry already sits where compaction would put it and no entry moves (the
+ * cheapest compaction). "move": the holes are the newest slots (a task
+ * removed soon after its wake), so every live entry moves `holes` slots up:
+ * 64 - holes entry moves, 63 at holes=1 (the most expensive compaction).
+ * Each iteration rebuilds the state with plain stores (not timed: the same
+ * rebuild is timed alone and subtracted).
  * ---------------------------------------------------------------------------- */
 #include "../include/timer.h"
 #include "../include/spinlock.h"
@@ -477,47 +482,60 @@ static void dq_cost_fill(steal_deque_t *q, uint32_t fill)
 
 #if STEAL_DEQUE_CAPACITY >= 64
 #define DQ_COMPACT_ITERS 4000u
-/* Full index range, `holes` NULL slots at the oldest positions. */
-static void dq_cost_full_with_holes(steal_deque_t *q, uint32_t holes)
+/* Full index range with `holes` NULL slots: at the oldest positions
+ * (newest == 0, no entry moves) or at the newest positions (newest == 1,
+ * CAPACITY - holes entries move). */
+static void dq_cost_full_with_holes(steal_deque_t *q, uint32_t holes, int newest)
 {
+    uint32_t lo = newest ? STEAL_DEQUE_CAPACITY - holes : 0;
+    uint32_t hi = newest ? STEAL_DEQUE_CAPACITY : holes;
     q->top = 0;
     q->bottom = STEAL_DEQUE_CAPACITY;
     for (uint32_t i = 0; i < STEAL_DEQUE_CAPACITY; i++) {
-        q->buf[i] = (i < holes) ? (struct task *)0 : &dq_cost_tasks[i];
-        q->gen_buf[i] = (i < holes) ? 0 : i + 1;
+        int hole = (i >= lo && i < hi);
+        q->buf[i] = hole ? (struct task *)0 : &dq_cost_tasks[i];
+        q->gen_buf[i] = hole ? 0 : i + 1;
     }
 }
 
 static void dq_cost_compact(steal_deque_t *q, struct task *t)
 {
     static const uint32_t holes_set[] = { 1, 8, 32 };
-    for (uint32_t k = 0; k < sizeof(holes_set) / sizeof(holes_set[0]); k++) {
-        uint32_t holes = holes_set[k];
+    for (uint32_t n = 0; n < 2 * (sizeof(holes_set) / sizeof(holes_set[0])); n++) {
+        int newest = (int)(n / (sizeof(holes_set) / sizeof(holes_set[0])));
+        uint32_t holes = holes_set[n % (sizeof(holes_set) / sizeof(holes_set[0]))];
+        uint32_t moves = newest ? STEAL_DEQUE_CAPACITY - holes : 0;
         irq_flags_t fl = irq_save();
         uint64_t t0 = timer_get_count();
         for (uint32_t i = 0; i < DQ_COMPACT_ITERS; i++) {
-            dq_cost_full_with_holes(q, holes);
+            dq_cost_full_with_holes(q, holes, newest);
             (void)steal_deque_push(q, t);
         }
         uint64_t with_push = timer_get_count() - t0;
         t0 = timer_get_count();
         for (uint32_t i = 0; i < DQ_COMPACT_ITERS; i++) {
-            dq_cost_full_with_holes(q, holes);
+            dq_cost_full_with_holes(q, holes, newest);
             __asm__ volatile("" ::: "memory");
         }
         uint64_t rebuild = timer_get_count() - t0;
         /* The rebuild loop left the deque full again; one more push shows
          * the compaction result the timed loop produced each iteration. */
-        dq_cost_full_with_holes(q, holes);
+        dq_cost_full_with_holes(q, holes, newest);
         (void)steal_deque_push(q, t);
         uint32_t size_after = steal_deque_size(q);
+        /* Oldest surviving entry, now at `top`: task 0 moved up by `holes`
+         * in the move layout, task `holes` left in place in the no-move one. */
+        struct task *oldest = q->buf[q->top & (STEAL_DEQUE_CAPACITY - 1)];
+        uint32_t top_after = q->top;
         irq_restore(fl);
         uint64_t net = with_push > rebuild ? with_push - rebuild : 0;
-        uart_printf("  dq-cost: compact range=%u holes=%u push=%u (rebuild %u subtracted) size_after=%u\n",
-                    (unsigned)STEAL_DEQUE_CAPACITY, holes,
+        uart_printf("  dq-cost: compact layout=%s range=%u holes=%u moves=%u push=%u (rebuild %u subtracted) size_after=%u\n",
+                    newest ? "move" : "no-move", (unsigned)STEAL_DEQUE_CAPACITY, holes, (unsigned)moves,
                     (unsigned)(dq_cost_ns(net) / DQ_COMPACT_ITERS),
                     (unsigned)(dq_cost_ns(rebuild) / DQ_COMPACT_ITERS), size_after);
         TEST_ASSERT_EQUAL_UINT32(STEAL_DEQUE_CAPACITY - holes + 1, size_after);
+        TEST_ASSERT_EQUAL_UINT32(holes, top_after);
+        TEST_ASSERT_EQUAL_PTR(newest ? &dq_cost_tasks[0] : &dq_cost_tasks[holes], oldest);
     }
 }
 #endif
