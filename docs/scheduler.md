@@ -1492,14 +1492,39 @@ size):
 | 1 | 77 | 62-67 | 64 | 62-64 |
 | 16 | 80 | 150-157 | 64 | 128-129 |
 | 32 | 79 | 242-248 | 65 | 186-261 |
-| 64 | (capacity 32) | 443-502 (single runs 421-853) | (capacity 32) | 333-478 |
+| 64 | (capacity 32) | 443-502 (single runs 421-853) | (capacity 32) | 333-478 (single runs 321-762) |
 
-About 6 to 8 ns per entry on QEMU ARM64. The benchmark's 65-80 ns is the
-"absent" case; its "present" case (appending a duplicate) read 97-137 ns
-below a full deque. A push into a full index range with `NULL` holes (left
-by `steal_deque_remove`) also runs `steal_deque_compact`: 790-1060 ns
-(medians, 1, 8 or 32 holes, both architectures), about twice the
-64-entry figure. How long the scan is on a real wake depends on how many
+About 6 to 8 ns per entry on QEMU ARM64. These medians come from runs of
+this test alone; inside the full `make test` suite single figures reach
+about twice them (x86-64 at 64 entries: 675 absent, 762 present). The
+benchmark's 65-80 ns is the "absent" case; its "present" case (appending a
+duplicate) read 97-137 ns below a full deque.
+
+A push into a full index range with `NULL` holes (left by
+`steal_deque_remove`) also runs `steal_deque_compact`. Its cost depends on
+where the holes are, so the test times two layouts (1, 8 and 32 holes
+each). "No-move": the holes are the oldest slots; every live entry is
+already in place and compaction only walks the range and clears the holes.
+"Move": the holes are the newest slots (a task removed soon after its
+wake), so every live entry moves, 63 of them with one hole; this is the
+most expensive push. Medians of 6 runs (two test kernels, 3 repeats each),
+holes = 1:
+
+| Layout | ARM64 | x86-64 |
+|---|---|---|
+| no-move | 1006 (single runs 759-1759) | 6042 (3793-12658) |
+| move, 63 entries | 1236 (1030-2273) | 6422 (4261-9841) |
+
+On QEMU TCG the two layouts overlap: the move layout reads about 20 %
+higher on ARM64 and the ranges cross, so QEMU does not resolve the cost of
+63 moves (two loads and two stores each). The x86-64 compaction figures
+are not stable between builds: the same no-move layout, with the same
+`steal_deque.c`, read 791-1057 ns (medians) in an earlier build of this
+test and 3793-12658 ns here, with the scan figures unchanged; the cause is
+not established. The upper cost of a compaction push on hardware is
+unmeasured. The scan and the compaction run under `steal_deque_lock` with
+IRQs masked (`scheduler_add_task_to_cpu`, `spin_lock_irqsave`), so their
+time is IRQ-off time. How long the scan is on a real wake depends on how many
 distinct unpinned tasks were added to that CPU since a thief last took
 from its deque; no counter records it yet. `bench ipc` creates pinned tasks
 and never reaches the scan.
