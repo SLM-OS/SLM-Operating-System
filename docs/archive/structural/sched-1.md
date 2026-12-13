@@ -114,6 +114,21 @@ All images were built through the build queue with a clean tree, sha256 recorded
 
 Board time: Jetson session boots failed to reach the session entry 3 times (F11 or Down lost on the console); a power cycle and retry fixed each.
 
+### S2 round 1 (head 62070804, code 4887b616), Fable critic: FAIL, 3 of 5 cells pass
+
+S2.b (#139), S2.c (#1210) and S2.e pass. S2.a PARTIAL: all forced evidence is ARM64 QEMU, where only CPU 0 ticks; the critic requires x86-64 RACE_INJECT runs of the mid-switch test and its mutant. S2.d PARTIAL:
+- the fixed x86 natural run (1100) is only 1.8 times the 1-in-600 residual interval, so at least 3000 are needed;
+- "89/118" includes 53 cascaded task_create failures;
+- the ARM64 1/100 old failure is undiagnosed;
+- there is no x86 RI run of the pi-waiter test.
+Other defects:
+- the tests' own detectors never fired in the mutant runs;
+- RACE_INJECT is in no make target or CI;
+- `bench ipc same` was not measured;
+- the Jetson +3.78 ns has a zero-cost form that was named but not done;
+- the stealing hardware record is a transcription.
+Sent back for round 2.
+
 ### S4 round 3 (head 7b0b61dc, code 5c7ec97a), Fable critic: PASS, 3 of 3 cells pass
 
 The chain from the #1505 misread to the one-CPU #1262 form is forced on old code: an exited mover left on the sleep queue, its slot reused, and the stale wake cuts tasks off the run queue, in 18 of 20 boots. The defect is #1512, fixed by the task_exit() unlink. After the fix: 0 failures in every reproduction, including jetson-nano-2 3000/3000. Ten other defects; 1, 3, 4 and 6 to fix before merge:
