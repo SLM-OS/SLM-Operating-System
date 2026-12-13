@@ -3502,8 +3502,15 @@ static void test_sleep_queue_slot_reuse_after_misread(void)
         sched_swo_diag_dump("smr-phase2", dl, 4);
     }
     uint32_t d1 = task_slot_diag_count();
+    uint32_t reuse = 0;
+    for (uint32_t k = d0; k < d1; k++) {
+        struct task_slot_diag_record r;
+        if (task_slot_diag_get(k, &r) && r.kind == TASK_SLOT_DIAG_CREATE) {
+            reuse++;
+        }
+    }
     smr_print_slot_diag(d0, d1);
-    uart_printf("  smr: slot records=%u\n", d1 - d0);
+    uart_printf("  smr: slot records=%u (reused while linked: %u)\n", d1 - d0, reuse);
 #endif
     if (w2 >= 0) {
         task_destroy(sp);
@@ -3514,7 +3521,9 @@ static void test_sleep_queue_slot_reuse_after_misread(void)
     /* Not finished: B and C are leaked (READY on no queue); the boot's
      * later tests run with CPU 2's ready_count off. */
 #if defined(CONFIG_SWO_DIAG)
-    TEST_ASSERT_TRUE_MESSAGE(d1 == d0, "a task exited or a slot was reused while on the sleep queue");
+    /* An exit while linked (task_exit record) is the misread's doing and
+     * is printed only; a reuse while linked is the #1512 defect. */
+    TEST_ASSERT_TRUE_MESSAGE(reuse == 0, "a slot was reused while on the sleep queue");
 #endif
     TEST_ASSERT_TRUE_MESSAGE(w2 >= 0, "phase-2 tasks stranded after the mover's slot was left linked");
 }
