@@ -81,14 +81,124 @@ pub fn clear_clock_override() {
     CLOCK_OVERRIDE_NS.store(0, core::sync::atomic::Ordering::Relaxed);
 }
 
-/// Current feature-extraction clock: the override if set, else wall-clock.
-fn eviction_now() -> u64 {
+/// Current feature-extraction clock: the override if set, else
+/// wall-clock time.
+///
+/// The evicted-content tracker (`mm::model_mem`'s feedback window) reads
+/// wall-clock time instead, so during a replay CACHEUS feedback runs on a
+/// different time base from the features. `weight_cache`'s
+/// `cacheus_replay_does_not_depend_on_replay_speed` checks that the e2e
+/// counts nevertheless do not move with replay speed (#1442).
+pub fn now_ns() -> u64 {
     let o = CLOCK_OVERRIDE_NS.load(core::sync::atomic::Ordering::Relaxed);
     if o != 0 {
         o
     } else {
         kernel_ffi::get_time_ns()
     }
+}
+
+fn eviction_now() -> u64 {
+    now_ns()
+}
+
+// -----------------------------------------------------------------------------
+// Pinned global feature inputs (#1442)
+// -----------------------------------------------------------------------------
+//
+// Four feature inputs come from kernel-wide state rather than from the
+// candidates: weight / workspace pool utilisation (slots 15, 16), the
+// loaded-model count (slot 17) and the per-model active-inference table
+// (slot 11, also read by the SLM heuristic). A bench that replays a fixed
+// trace must not depend on them, or its result changes with whatever
+// ran earlier on the same boot. A bench pins them for its duration with
+// [`PinnedGlobals`]; production code never pins, and an unpinned read
+// costs one relaxed atomic load.
+//
+// Like the clock override, the pin is global: an allocator eviction that
+// runs on another CPU while a bench holds it sees the pinned values. The
+// benches that pin are diagnostic shell verbs, the same contract the
+// clock override already has (`mm::weight_cache`).
+
+use core::sync::atomic::{AtomicU32, Ordering};
+
+const PIN_WEIGHT_UTIL: u32 = 1 << 0;
+const PIN_WORKSPACE_UTIL: u32 = 1 << 1;
+const PIN_NUM_MODELS: u32 = 1 << 2;
+const PIN_ACTIVE: u32 = 1 << 3;
+
+static PIN_MASK: AtomicU32 = AtomicU32::new(0);
+static PIN_WEIGHT_UTIL_BITS: AtomicU32 = AtomicU32::new(0);
+static PIN_WORKSPACE_UTIL_BITS: AtomicU32 = AtomicU32::new(0);
+static PIN_NUM_MODELS_VAL: AtomicU32 = AtomicU32::new(0);
+static PIN_ACTIVE_VAL: AtomicU32 = AtomicU32::new(0);
+
+/// Values a bench pins; `None` leaves that input live.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct GlobalsPin {
+    pub weight_util: Option<f32>,
+    pub workspace_util: Option<f32>,
+    pub num_models: Option<u32>,
+    /// Active-inference count reported for every model id.
+    pub active_inferences: Option<u32>,
+}
+
+/// Scope guard: pins the global feature inputs (and optionally the
+/// eviction clock) until dropped, then restores the live values.
+pub struct PinnedGlobals {
+    _private: (),
+}
+
+impl PinnedGlobals {
+    pub fn new(pin: GlobalsPin) -> Self {
+        let mut mask = 0u32;
+        if let Some(v) = pin.weight_util {
+            PIN_WEIGHT_UTIL_BITS.store(v.to_bits(), Ordering::Relaxed);
+            mask |= PIN_WEIGHT_UTIL;
+        }
+        if let Some(v) = pin.workspace_util {
+            PIN_WORKSPACE_UTIL_BITS.store(v.to_bits(), Ordering::Relaxed);
+            mask |= PIN_WORKSPACE_UTIL;
+        }
+        if let Some(v) = pin.num_models {
+            PIN_NUM_MODELS_VAL.store(v, Ordering::Relaxed);
+            mask |= PIN_NUM_MODELS;
+        }
+        if let Some(v) = pin.active_inferences {
+            PIN_ACTIVE_VAL.store(v, Ordering::Relaxed);
+            mask |= PIN_ACTIVE;
+        }
+        // Release: a reader that sees the mask bit sees the value.
+        PIN_MASK.store(mask, Ordering::Release);
+        PinnedGlobals { _private: () }
+    }
+}
+
+impl Drop for PinnedGlobals {
+    fn drop(&mut self) {
+        PIN_MASK.store(0, Ordering::Release);
+    }
+}
+
+fn pinned(bit: u32) -> bool {
+    PIN_MASK.load(Ordering::Acquire) & bit != 0
+}
+
+/// Active-inference count for `model_id`, or the pinned value.
+pub fn active_inferences(model_id: u8) -> u32 {
+    if pinned(PIN_ACTIVE) {
+        return PIN_ACTIVE_VAL.load(Ordering::Relaxed);
+    }
+    super::slm_heuristic::get_active(model_id)
+}
+
+fn num_loaded_models() -> u32 {
+    if pinned(PIN_NUM_MODELS) {
+        return PIN_NUM_MODELS_VAL.load(Ordering::Relaxed);
+    }
+    // SAFETY: plain FFI call returning a count; see the lock-ordering
+    // contract on the extern declaration above.
+    unsafe { rust_model_count() }
 }
 
 /// Canonical feature-name array matching the sibling project's
@@ -177,12 +287,17 @@ pub fn extract_features(candidates: &[BlockMeta]) -> Vec<BlockFeatures> {
     // Global features (shared across candidates).
     let weight = weight_pool_stats();
     let workspace = workspace_pool_stats();
-    let weight_util = if weight.total_blocks > 0 {
+    let weight_util = if pinned(PIN_WEIGHT_UTIL) {
+        f32::from_bits(PIN_WEIGHT_UTIL_BITS.load(Ordering::Relaxed))
+    } else if weight.total_blocks > 0 {
         weight.allocated_blocks as f32 / weight.total_blocks as f32
     } else { 0.0 };
-    let workspace_util = if workspace.total_blocks > 0 {
+    let workspace_util = if pinned(PIN_WORKSPACE_UTIL) {
+        f32::from_bits(PIN_WORKSPACE_UTIL_BITS.load(Ordering::Relaxed))
+    } else if workspace.total_blocks > 0 {
         workspace.allocated_blocks as f32 / workspace.total_blocks as f32
     } else { 0.0 };
+    let num_models = num_loaded_models();
     let total_gpu_mapped = candidates
         .iter()
         .filter(|c| c.gpu_mapped)
@@ -221,6 +336,7 @@ pub fn extract_features(candidates: &[BlockMeta]) -> Vec<BlockFeatures> {
             now,
             weight_util,
             workspace_util,
+            num_models,
             total_gpu_mapped,
             rank_denom,
             gpu_denom,
@@ -243,6 +359,7 @@ fn build_row(
     now: u64,
     weight_util: f32,
     workspace_util: f32,
+    num_models: u32,
     total_gpu_mapped: f32,
     rank_denom: f32,
     gpu_denom: f32,
@@ -282,7 +399,7 @@ fn build_row(
     row[9]  = layer_norm;
     row[10] = b.model_priority as f32 / MAX_PRIORITY;    // [0, 1]
     // #122: wire slot 11 from the global active-inferences table (#113).
-    row[11] = log1pf(super::slm_heuristic::get_active(b.model_id) as f32)
+    row[11] = log1pf(active_inferences(b.model_id) as f32)
               / log1pf(ACTIVE_INFERENCES_CEILING);
     // access_pattern, normalised by the max enum value (3 = BURST), mirroring
     // the sibling FeatureNormalizer. Threaded through BlockMeta as of #979.
@@ -294,7 +411,7 @@ fn build_row(
     row[15] = weight_util;                               // already [0, 1]
     row[16] = workspace_util;                            // already [0, 1]
     // #122: wire slot 17 from the model loader registry.
-    row[17] = unsafe { rust_model_count() as f32 / MAX_MODELS };
+    row[17] = num_models as f32 / MAX_MODELS;
     row[18] = total_gpu_mapped / gpu_denom;              // [0, 1]
     row[19] = 0.0;  // pending_loads — log1p-normalised when wired up
     row[20] = 0.0;  // avg_model_priority / MAX_PRIORITY

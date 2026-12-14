@@ -827,7 +827,7 @@ pub fn test_script_gpu_ops_seen() -> u32 {
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     extern crate std;
 
     use super::*;
@@ -873,9 +873,20 @@ mod tests {
     #[no_mangle]
     extern "C" fn r#yield() {}
 
+    /// Host wall clock for every host test (0 unless a test moves it).
+    /// The #1442 regression tests set it to simulate a board's uptime.
+    pub(crate) static TEST_WALL_CLOCK_NS: core::sync::atomic::AtomicU64 =
+        core::sync::atomic::AtomicU64::new(0);
+
+    /// Added to the host wall clock after every read, so a test can make
+    /// time pass at a chosen rate per call (0: the clock stands still).
+    pub(crate) static TEST_WALL_CLOCK_STEP_NS: core::sync::atomic::AtomicU64 =
+        core::sync::atomic::AtomicU64::new(0);
+
     #[no_mangle]
     extern "C" fn slm_get_time_ns() -> u64 {
-        0
+        let step = TEST_WALL_CLOCK_STEP_NS.load(Ordering::Relaxed);
+        TEST_WALL_CLOCK_NS.fetch_add(step, Ordering::Relaxed)
     }
 
     fn raw_cfg(max_new_tokens: u32) -> DecodeConfig {

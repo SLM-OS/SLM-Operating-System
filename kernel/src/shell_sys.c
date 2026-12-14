@@ -2636,7 +2636,9 @@ int cmd_bench(int argc, char *argv[])
     } else if (strcmp(argv[1], "eviction") == 0) {
         shell_puts("Eviction Policy Fault-Rate Comparison (#117)\r\n");
         shell_puts("=============================================\r\n");
-        shell_puts("Workload: single_inference (8-slot cache, 16-block WS, 10 cycles)\r\n\r\n");
+        shell_puts("Workload: single_inference (8-slot cache, 16-block WS, 10 cycles)\r\n");
+        shell_puts("Feature time: logical ticks (1 ms per access); pool/model/inference "
+                   "inputs pinned, so counts do not depend on uptime (#1442)\r\n\r\n");
         static RustEvictionCompareResult results[8];
         int32_t n = rust_eviction_workload_compare(results, 8);
         if (n <= 0) {

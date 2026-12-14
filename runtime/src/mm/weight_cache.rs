@@ -318,6 +318,16 @@ pub fn run_scenario(idx: u32) -> Option<RunResult> {
     let _ = eviction::with_active_policy_for_pool(eviction::PoolType::Weight, |p| p.reset());
     let _ = eviction::with_active_policy_for_pool(eviction::PoolType::Workspace, |p| p.reset());
 
+    // Pin the feature inputs that come from outside the replay (#1442):
+    // the loaded-model count and the active-inference table depend on
+    // what else ran on this boot. Pool utilisation stays live: `reset`
+    // rebuilt the pools, so it is a function of the replay alone.
+    let _pin = eviction::PinnedGlobals::new(eviction::GlobalsPin {
+        num_models: Some(0),
+        active_inferences: Some(0),
+        ..Default::default()
+    });
+
     {
         let _g = LOCK.lock_yielding();
         // SAFETY: LOCK held.
@@ -414,5 +424,37 @@ mod tests {
             assert_eq!(got, want, "{} fault% row changed", name);
         }
         eviction::reset_to_default();
+    }
+
+    /// #1442: a replay must not depend on how fast the board runs it.
+    /// CACHEUS learns online from the evicted-content tracker, which
+    /// stamps and expires entries on wall-clock time (200 ms window), not
+    /// on the replay's logical ticks. A slow board could therefore feed it
+    /// different feedback from a fast one. The host wall clock here moves
+    /// 0, 1 or 20 ms per read; every scenario must give the same count.
+    #[test]
+    fn cacheus_replay_does_not_depend_on_replay_speed() {
+        use core::sync::atomic::Ordering;
+        use crate::slm::decoder::tests::{TEST_WALL_CLOCK_NS, TEST_WALL_CLOCK_STEP_NS};
+        let speeds = [0u64, 1_000_000, 20_000_000];
+        let mut faults = [[0u64; 8]; 3];
+        for (i, step_ns) in speeds.iter().enumerate() {
+            for s in 0..scenario_count() {
+                for pool in [eviction::PoolType::Weight, eviction::PoolType::Workspace] {
+                    eviction::set_eviction_policy_for_pool(pool, make_policy_by_name("cacheus").unwrap());
+                }
+                TEST_WALL_CLOCK_NS.store(0, Ordering::Relaxed);
+                TEST_WALL_CLOCK_STEP_NS.store(*step_ns, Ordering::Relaxed);
+                assert_eq!(reset(128, 64, b"x\0", 2048, false), 0);
+                faults[i][s as usize] = run_scenario(s).unwrap().faults;
+            }
+        }
+        TEST_WALL_CLOCK_STEP_NS.store(0, Ordering::Relaxed);
+        TEST_WALL_CLOCK_NS.store(0, Ordering::Relaxed);
+        eviction::reset_to_default();
+        extern crate std;
+        std::println!("cacheus e2e faults by replay speed: {:?}", faults);
+        assert_eq!(faults[0], faults[1], "CACHEUS e2e faults depend on replay speed");
+        assert_eq!(faults[0], faults[2], "CACHEUS e2e faults depend on replay speed");
     }
 }
