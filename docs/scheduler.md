@@ -851,9 +851,10 @@ round trip on pi-5-1 and +107.5 ns on jetson-nano-2):
   yet. Neither `task_kill` nor `scheduler_terminate_task` marks such a
   task TERMINATED, because the enqueue does not look at the state: they
   retry for up to 1 s until it is queued. The enqueue clears the flag with
-  a release store only when it is set (a plain read first), so the common
-  enqueue of a task that was never in transit, such as `schedule()`
-  re-queueing the task that yielded, stores nothing. Between attempts the
+  an unconditional release store. A conditional form (store only when
+  set) was measured in sched-1 S3 round 5: on jetson-nano-2 it cost 7 ns
+  per `bench ipc same` round trip and saved nothing measurable on
+  `bench context`, so the store stays unconditional. Between attempts the
   inspectors back off (`task_inspect_backoff`: a spin that doubles from 16
   to 4096 relax instructions with no lock held), so a waker in
   `task_wait_quiesce`, which polls `t->wait_lock` with IRQs masked and the

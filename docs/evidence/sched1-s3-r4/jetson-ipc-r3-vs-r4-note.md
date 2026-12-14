@@ -2,6 +2,9 @@
 
 Hardware (orchestrator, boot means, n = 4 a side, base fbbd0ebf): jetson-nano-2 `bench ipc same 1000` 622.25 → 683.08 ns (+60.83) at 1594e5d2, against +50.67 at round 3 (1db0da4e, production code = 731bf2ce). Pi: +38.75 at round 4, +39.67 at round 3. So Jetson is about 10 ns worse at round 4 and Pi is unchanged. Base on Jetson: 622.67 (round-3 session) and 622.25 (round-4 session).
 
+
+> **Round 5 update (measured).** The (a)/(b) part of the test below was run on jetson-nano-2 in one session, with 4 + 4 alternating boots (`docs/evidence/sched1-s3-r5/`). The conditional clear (a) was 7.17 ns slower per `bench ipc same` round trip than the unconditional clear (b): 682.83 against 675.67 ns, t −13.4. `bench context` did not differ beyond the boot spread (+0.67 ns for (b), t 1.89). So most of the ~10 ns round-3 → round-4 Jetson rise was the conditional clear itself, not the 2 to 4 ns estimated below. The code-layout hypothesis is largely superseded; at most it covers the remaining few ns of a cross-session difference, which has not been tested. The final code stores unconditionally.
+
 ## Method
 
 JETSON_ORIN_NANO production images built in this scratch area (`make kernel PLATFORM=JETSON_ORIN_NANO BUILD_DIR=build-j`):
