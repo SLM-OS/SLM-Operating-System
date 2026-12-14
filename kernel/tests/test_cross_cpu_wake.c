@@ -422,6 +422,7 @@ static void test_wake_ping_pong_between_secondaries(void)
 #define PRE_WFI_ATTEMPTS   200u
 #define PRE_WFI_DELAY_US   2000u   /* RI_S0_IDLE_PRE_MASK delay on the target */
 #define PRE_WFI_SEND_US    1000u   /* send this long after the delay starts */
+#define PRE_WFI_SETTLE_US  300u    /* target idle, idle_loops still, this long */
 /* A wake that works runs the worker when the delay ends, about
  * PRE_WFI_DELAY_US - PRE_WFI_SEND_US after the send; slow means it did
  * not run within WAKE_BOUND_US after that. */
@@ -436,7 +437,16 @@ static void test_wake_ping_pong_between_secondaries(void)
  * point sits just before the loop's idle_loops++, so the target's
  * idle_loops still holding the value read at arm time means the delayed
  * pass has not finished (a pass that ran before the arm took effect
- * makes the attempt ungraded, never wrongly graded). Under QEMU icount
+ * makes the attempt ungraded, never wrongly graded). Before arming, the
+ * test waits until the target has settled: running its idle task with
+ * idle_loops unchanged over PRE_WFI_SETTLE_US (in WFI). Without that the
+ * arm could land while the target was still finishing the previous
+ * attempt (the worker blocking, then idle's pass), and that pass ran
+ * the point before the arm took effect and moved idle_loops: in the
+ * first round-2 runs 162 to 179 of 200 sends per run were graded on the
+ * fixed tree. `unsettled=` counts the attempts whose first look found
+ * the target not yet settled; `unsettled_busy=` those where it was still
+ * running a task (the worker) at that look. Under QEMU icount
  * the vCPUs run round robin in long slices and the delay is usually over
  * before this CPU looks, so this test is meant for real-time QEMU and
  * hardware. The SGI is taken
@@ -457,6 +467,8 @@ static void test_wake_in_idle_pre_wfi_window(void)
     static uint32_t tick_send[PRE_WFI_ATTEMPTS];
     static bool in_window[PRE_WFI_ATTEMPTS];
     volatile uint32_t *loops = &sched_diag[target].idle_loops;
+    struct task *target_idle = sched_cpu_rq(target)->idle_task;
+    uint32_t unsettled = 0, unsettled_busy = 0, settle_fail = 0;
     static uint64_t sorted[PRE_WFI_ATTEMPTS];
 
     xw.req = msg_queue_create(2, sizeof(uint64_t));
@@ -480,6 +492,25 @@ static void test_wake_in_idle_pre_wfi_window(void)
     bool replies_ok = true;
     uint32_t sent = 0, no_entry = 0;
     for (uint32_t i = 0; i < PRE_WFI_ATTEMPTS; i++) {
+        /* Settle (header comment): bounded at 50 ms. */
+        bool first_look = true, settled = false;
+        uint64_t t_settle = timer_get_count();
+        while (timer_get_count() - t_settle < entry_limit) {
+            uint32_t l0 = *loops;
+            bool idle0 = task_current_on_cpu(target) == target_idle;
+            timer_busy_wait_us(PRE_WFI_SETTLE_US);
+            if (idle0 && task_current_on_cpu(target) == target_idle &&
+                *loops == l0) {
+                settled = true;
+                break;
+            }
+            if (first_look) {
+                unsettled++;
+                unsettled_busy += idle0 ? 0u : 1u;
+                first_look = false;
+            }
+        }
+        settle_fail += settled ? 0u : 1u;
         uint32_t loops_arm = *loops;
         race_inject_arm(RI_S0_IDLE_PRE_MASK, PRE_WFI_DELAY_US, 1, target);
         /* The target's idle loop passes the point at its next wake-up
@@ -544,11 +575,14 @@ static void test_wake_in_idle_pre_wfi_window(void)
     }
     sort_u64(sorted, graded);
     uart_printf("  xwake-prewfi cpu=%lu->%lu attempts=%lu sent=%lu"
-                " in_window=%lu no_entry=%lu delays=%lu over_%luus=%lu"
+                " in_window=%lu no_entry=%lu unsettled=%lu unsettled_busy=%lu"
+                " settle_fail=%lu delays=%lu over_%luus=%lu"
                 " over_with_tick=%lu min_ns=%lu p50_ns=%lu max_ns=%lu\n",
                 (unsigned long)cpu_id(), (unsigned long)target,
                 (unsigned long)PRE_WFI_ATTEMPTS, (unsigned long)sent,
                 (unsigned long)graded, (unsigned long)no_entry,
+                (unsigned long)unsettled, (unsigned long)unsettled_busy,
+                (unsigned long)settle_fail,
                 (unsigned long)race_inject_delays(RI_S0_IDLE_PRE_MASK),
                 (unsigned long)PRE_WFI_SLOW_US, (unsigned long)over,
                 (unsigned long)ticked,
@@ -565,13 +599,7 @@ static void test_wake_in_idle_pre_wfi_window(void)
     TEST_ASSERT_TRUE_MESSAGE(no_entry == 0,
         "target idle loop did not reach the forcing point within 50 ms");
     TEST_ASSERT_EQUAL_UINT32(sent, n);
-    /* Three quarters, not nine tenths: with the wake recorded, the
-     * previous attempt's reply SGI (taken while the worker ran) makes the
-     * next idle entry skip one WFI, so the target sometimes finishes an
-     * extra pass just after the arm; the idle_loops check then leaves the
-     * attempt ungraded (81 to 90% graded per run in real-time QEMU, all
-     * 200 on the counting-only handler). */
-    TEST_ASSERT_TRUE_MESSAGE(graded >= (PRE_WFI_ATTEMPTS * 3u) / 4u,
+    TEST_ASSERT_TRUE_MESSAGE(graded >= (PRE_WFI_ATTEMPTS * 9u) / 10u,
                              "most sends missed the forced window");
     xwake_grade(over, graded, "pre-wfi");
 #endif
