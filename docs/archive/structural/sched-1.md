@@ -61,7 +61,7 @@ Pi boot 1 is kept: its output is complete).
 | S0 #1396 cross-CPU wake | r1 FAIL; r2 building | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
 | S1 #1287 PD_WITNESS, #1284 | DONE: final head 739bcc3a (r4 critic PASS; r5 delta reviewed by orchestrator) | 4 | 5/5 | none | #1499 |
 | S2 #1216 #139 #1210 #1122 | DONE: final head c6d976e8 (r5 critic PASS; r6 reviewed by orchestrator) | 6 | 5/5 | none | #1505 (P1), #1516, #1517 |
-| S3 #1241 #1147 | r2 FAIL; r3 hw at 1db0da4e: ipc +39.7 ns pi / +50.7 ns jet (was +145/+108), FM/FK pass both, FN Jetson FAIL 3/4 at 1db0da4e (test setup: W stolen onto a held CPU), test-only fixes 33eac59c + cd52eb7b (2nd: post-wake scan raced a steal, lost=2 1/20 in QEMU); Jetson FN passes at cd52eb7b; r3 FAIL 2/3 (731bf2ce; S3.c PARTIAL: ledger's context-path explanation wrong, +10-12 instr/switch unexplained); r4 hw at 1594e5d2 (orchestrator builds): FM/FK/FN PASS both boards; ledger ctx +1.67 pi / +1.42 jet, ipc +38.75 pi / +60.83 jet (Jetson +10 ns vs r3, cause not established); s3_fill timeouts by design; delivered c404a761 (docs only after 1594e5d2), critic running | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 #1523 |
+| S3 #1241 #1147 | r2 FAIL; r3 hw at 1db0da4e: ipc +39.7 ns pi / +50.7 ns jet (was +145/+108), FM/FK pass both, FN Jetson FAIL 3/4 at 1db0da4e (test setup: W stolen onto a held CPU), test-only fixes 33eac59c + cd52eb7b (2nd: post-wake scan raced a steal, lost=2 1/20 in QEMU); Jetson FN passes at cd52eb7b; r3 FAIL 2/3 (731bf2ce; S3.c PARTIAL: ledger's context-path explanation wrong, +10-12 instr/switch unexplained); r4 hw at 1594e5d2 (orchestrator builds): FM/FK/FN PASS both boards; ledger ctx +1.67 pi / +1.42 jet, ipc +38.75 pi / +60.83 jet (Jetson +10 ns vs r3, cause not established); s3_fill timeouts by design; delivered c404a761 (docs only after 1594e5d2); **r4 PASS 3/3**; final round r5 (orchestrator review): Jetson A/B of conditional vs unconditional in_transit clear, CPU 0 filler reap, comment/ledger/evidence fixes, QEMU long runs at final head | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 #1523 |
 | S4 #1262 | r4 FAIL 2/3 (fd55b793); r5 building | 4 | 2/1 (b PARTIAL) | wake-in-flight test proves only 696/1000 exits inside the window; smr 300 on round-4 code; task_sleep_wake CAS untested; wrong reachability claim (open cases do not need a misread) | #1512 |
 | S5 L6 unsafe rows | r4 FAIL 10/11 (37862693); r5 building | 4 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF rule holds only where every task unmasks; entry_masked tasks on non-preempt secondaries keep 0x080 and the syscall 0x3C0; texts and equality asserts claim every build | #1497, #1498, #1507 |
 | S6 test flakes | r5 PASS 4/4 (8ac62f7c); final small round (hardening + manifest) in progress | 5 | 4/4 | none blocking | #1513 |
@@ -439,6 +439,18 @@ S3's QEMU FN x20 with stealing on then showed lost=2 once at 33eac59c: the test 
 | S3.c | PARTIAL | ledger figures recounted and correct, but the row's "only change on the context path is +2 instructions" contradicts its own icount (468-470 to 480 per switch); Welch t treats runs of one boot as independent |
 
 Other defects: production in_transit writers in steal and rebalance untested (tests set the flag through a test helper; deleting either line passes every test); lost=2 cause asserted not captured; old-tree patch and tree ids missing from the package; task_wait_quiesce has no fairness against inspector retry loops; affinity test margin widened on hardware; litmus flake attributed to load without a control; evidence headers.
+
+### S3 round 4 (head c404a761, production 1594e5d2): OVERALL PASS, 3 of 3
+
+S3.a, S3.b and S3.c all PASS. The critic recounted every hardware log and the ledger from the raw serial. It accepted the s3_fill timeout explanation (CPU 0's LOW filler starved by main_task) but called it a test defect. It ruled that the bar does not require the Jetson A/B/C session, though it is advised before acceptance. Other defects for the final round:
+1. QEMU long runs predate the final production line (6f513042).
+2. A ledger t value is unlabelled by round.
+3. The conditional in_transit clear has no hardware support as a gain (Jetson ipc +60.83 vs +50.67 in r3).
+4. s3_fill_stop_all waits 3 s for a known timeout.
+5. Evidence hygiene.
+6. The sched.c in_transit comment names a hand-off that does not exist.
+
+The final round r5 is reviewed by the orchestrator, with no critic.
 
 ## Context-switch ledger rows
 
