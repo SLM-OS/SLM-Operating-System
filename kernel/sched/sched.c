@@ -1129,14 +1129,18 @@ static void add_to_cpu_queue_locked(struct task *task, uint32_t cpu)
     /* Queued now, so no longer in a mover's or waker's hands (#1241,
      * sched-1 S3 r3). Release: a reader that sees the 0 with acquire also
      * sees the assigned_cpu above (scheduler_terminate_task's owner test).
-     * Stored only when set: every enqueue of a task that was in transit is
-     * made by the CPU that set the flag, or one handed the task with a
-     * release / acquire, so this plain read sees the 1 (no other CPU
-     * writes the flag meanwhile: it is set only by the task's current
-     * holder). Most enqueues (schedule() re-queueing the task that
-     * yielded, bench context's whole path) find 0 and skip the
-     * store-release: a load and a branch (sched-1 S3 r4, the critic's S3.c
-     * question about bench context). */
+     * Stored only when set, which is correct only under this invariant:
+     * the enqueue of a task that was in transit is made by the thread that
+     * set the flag (it may have migrated; a context switch orders its own
+     * stores), or, in tests, by a task handed the task through an atomic
+     * with release / acquire (sched_test_dequeue_transit then
+     * sched_test_enqueue). The setter and the enqueuer must be the same
+     * thread or be ordered by an acquire; then this plain read sees the 1,
+     * since no other CPU writes the flag meanwhile. A new mover that sets
+     * in_transit must keep this. Most enqueues (schedule() re-queueing
+     * the task that yielded, bench context's whole path) find 0 and skip
+     * the store-release: a load and a branch (sched-1 S3 r4, the critic's
+     * S3.c question about bench context). */
     if (task->in_transit != 0) {
         __atomic_store_n(&task->in_transit, 0, __ATOMIC_RELEASE);
     }

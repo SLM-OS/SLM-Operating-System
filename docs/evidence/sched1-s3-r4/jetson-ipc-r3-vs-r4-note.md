@@ -54,7 +54,7 @@ Two observations are consistent with it but do not prove it:
 - The Pi runs the same +2 instructions and did not change.
 - The Jetson base was stable across the two sessions, so the rise is not drift in the board or the session.
 
-The figures also mix two sessions (round 3 and round 4 were measured on different days), so the 10 ns is a cross-session comparison.
+The figures also mix two sessions on 2026-12-14 (round 3 from 07:14Z, round 4 from 10:56Z, 3.7 h apart; first Jetson capture of each), so the 10 ns is a cross-session comparison.
 
 ## Test that would separate them (not run)
 

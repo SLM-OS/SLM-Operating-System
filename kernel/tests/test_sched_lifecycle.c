@@ -2241,23 +2241,50 @@ static struct task *s3_fill_start(uint32_t cpu)
     return f;
 }
 
-/* Call once the CPUs' holders and actor have stopped, so every filler can
- * run and see the flag. CPU 0's filler cannot: the test task (main_task,
- * TASK_PRIORITY_NORMAL) stays runnable on CPU 0 and is re-queued ahead of
- * the LOW filler on every yield, so the filler never runs (strict priority
- * order, the #1523 pattern; by design here, it only has to stay queued).
- * Its s3_reap therefore times out after 2 s plus test_wait's 1 s re-poll
- * and terminates it while it is READY and queued: one "s3_fill: TIMEOUT"
- * line per call, about 3 s each (one per steal test, two per rebalance
- * test). */
-static void s3_fill_stop_all(struct task **f, uint32_t n)
+/* Call once the CPUs' holders and actor have stopped. Returns how many
+ * fillers did not end as they should (the caller asserts 0).
+ *
+ * The filler on the test task's own CPU never runs: the test task (main_task,
+ * TASK_PRIORITY_NORMAL) stays runnable there and is re-queued ahead of the LOW
+ * filler on every yield (the #1523 strict-priority pattern; by design, the
+ * filler only has to stay queued). It is READY and queued on that CPU by
+ * construction, so it is checked to be there and terminated directly, not
+ * waited for. Every other filler can run once its CPU's holder or actor has
+ * stopped; it must see the flag and exit within 2 s (a timeout counts as a
+ * failure, then the filler is terminated so the slot can be reclaimed). */
+static uint32_t s3_fill_stop_all(struct task **f, uint32_t n)
 {
+    uint32_t bad = 0;
+    uint32_t self = cpu_id();
     S3_ST(&s3_fill_stop, 1u);
     for (uint32_t i = 0; i < n; i++) {
-        s3_reap("s3_fill", f[i]);
+        struct task *t = f[i];
         f[i] = NULL;
+        if (!t) {
+            continue;
+        }
+        if (t->cpu_affinity == self) {
+            int q = sched_test_find_queued(t);
+            if (q != (int)self || S3_LD(&t->state) != TASK_READY) {
+                uart_printf("  s3-r5 filler on cpu%u: queued=%d state=%u "
+                            "(expected queued there, READY)\n", self, q,
+                            (unsigned)S3_LD(&t->state));
+                bad++;
+            }
+            scheduler_terminate_task(t);
+            task_destroy(t);
+            continue;
+        }
+        if (test_wait_task_terminated("s3_fill", t, TEST_WAIT_S(2)) < 0) {
+            bad++;
+            if (t->state != TASK_TERMINATED) {
+                scheduler_terminate_task(t);
+            }
+        }
+        task_destroy(t);
     }
     S3_ST(&s3_fill_stop, 0u);
+    return bad;
 }
 
 /* T is in a mover's hands: READY and on no run queue. */
@@ -2356,7 +2383,7 @@ static void test_terminate_vs_real_steal(void)
         s3_mover_check("steal", it, t, &terminated_queued, &not_terminated);
     }
     s3_hold_stop_all(hold, n_hold);
-    s3_fill_stop_all(fill, 1);
+    uint32_t fill_bad = s3_fill_stop_all(fill, 1);
     uart_printf("  s3-r4 terminate-vs-steal: iterations=%u in_window=%u "
                 "missed=%u terminated_queued=%u not_terminated=%u "
                 "waited_for_enqueue=%u setup_fail=%u thief_cpu_mask=0x%x "
@@ -2369,6 +2396,7 @@ static void test_terminate_vs_real_steal(void)
     TEST_ASSERT_EQUAL_UINT32(0, not_terminated);
     TEST_ASSERT_TRUE_MESSAGE(in_window >= S3_MOVER_ITERS / 2u,
                              "the steal window was reached in fewer than half the iterations");
+    TEST_ASSERT_TRUE_MESSAGE(fill_bad == 0, "a filler did not stop as expected");
 #endif
 }
 
@@ -2465,7 +2493,7 @@ static void s3_rebalance_window(uint32_t point, const char *what)
     }
     s3_actor_stop(actor);
     s3_hold_stop_all(hold, n_hold);
-    s3_fill_stop_all(fill, n_fill);
+    uint32_t fill_bad = s3_fill_stop_all(fill, n_fill);
     uart_printf("  s3-r4 %s: iterations=%u in_window=%u missed=%u "
                 "terminated_queued=%u not_terminated=%u waited_for_enqueue=%u "
                 "setup_fail=%u fillers=%u cpus=%u\n", what, S3_MOVER_ITERS,
@@ -2477,6 +2505,7 @@ static void s3_rebalance_window(uint32_t point, const char *what)
     TEST_ASSERT_EQUAL_UINT32(0, not_terminated);
     TEST_ASSERT_TRUE_MESSAGE(in_window >= S3_MOVER_ITERS / 2u,
                              "the rebalance window was reached in fewer than half the iterations");
+    TEST_ASSERT_TRUE_MESSAGE(fill_bad == 0, "a filler did not stop as expected");
 }
 
 static void test_terminate_vs_real_rebalance(void)
