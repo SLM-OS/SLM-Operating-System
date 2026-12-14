@@ -54,7 +54,7 @@ threat model.
 | x86-64 test PC | none | none | ❌ the PC's Realtek NIC has no driver (#243) |
 | Raspberry Pi 5 | `eth0` | Cadence MACB/GEM in RP1 (`macb.c`) | 🟡 DHCP, ping and the telnet shell work; bulk receive collapses to 0.01-0.05 Mbit/s and the network stays degraded until a power cycle (#1425); pi-5-1 gets no carrier on any build (#1393) |
 | Jetson Orin Nano | `eth0` | RTL8168H on PCIe C8 (`eth_rtl8169.c`, `eth_rtl8169_hw.c`) | ✅ brought up from cold on every boot (#25); default route while it has carrier and a lease |
-| Jetson Orin Nano | `usb0` | USB CDC-ECM (`cdc_ecm.c`) over SLM-OS's own xHCI driver | ✅ an RTL8153 adapter behind the onboard USB 2.0 hub, after SLM-OS powers XUSB up (#1084); the polled-driver grace window took board-to-host TCP from 3.6 to 326.9 Mbit/s (issue #1318, fixed by PR #1333) |
+| Jetson Orin Nano | `usb0` | USB CDC-ECM (`cdc_ecm.c`) over SLM-OS's own xHCI driver | ✅ an RTL8153 adapter behind a USB 2.0 hub, after SLM-OS powers XUSB up (#1084); the polled-driver grace window took board-to-host TCP from 3.6 to 326.9 Mbit/s (issue #1318, fixed by PR #1333) |
 | every platform | `lo` | lwIP loopback (`127.0.0.1`) | ✅ on-board TCP, used by the test suite's loopback round trip (#1347) |
 
 **Known Pi 5 problems.** The Pi 5 Ethernet is usable for a shell and not for
@@ -107,8 +107,9 @@ console, with every command, and the prompt is `slmos> `.
 
 There is no `exit` or `logout` command: a session ends when the client
 disconnects (telnet: `Ctrl-]` then `quit`; OpenSSH: `~.` at the start of a
-line, or closing the client; `nc`: `Ctrl-C`). `telnetd kick <id>` ends one
-from the board.
+line, or closing the client; `nc`: `Ctrl-C`). `telnetd kick <id>` ends a
+telnet session from the board (an SSH session: `sshd stop`, which ends
+them all).
 
 **Stopping the telnet shell.** At run time, run `telnetd sessions` first
 and `telnetd kick <id>` each open session, then `telnetd stop`: `stop`
@@ -230,10 +231,13 @@ and the session.
 
 1. **Cables.** Plug the RJ45 into a switch with a DHCP server for `eth0`. For
    `usb0`, an RTL8153 USB Ethernet adapter is the validated device (CDC-ECM
-   configuration 2) in one of the developer kit's USB Type-A ports, which
-   all sit behind the onboard USB 2.0 hub (the lab adapters are on hub
-   port 3); other CDC-ECM adapters are untested. An adapter plugged in
-   after boot is found by `net_poll`'s hot-plug retry. Either interface
+   configuration 2) in a USB Type-A port; the validated setups have it
+   behind a USB 2.0 hub (on jetson-nano-2 hub `0bda:5489` port 3, root
+   port 6, `evidence/usb0-1318/README.md`), and the driver binds the first
+   CDC-ECM device on a one-tier hub. Other CDC-ECM adapters are untested.
+   `net_poll` retries USB enumeration and the CDC-ECM probe, so an adapter
+   plugged in after boot should attach; that has not been tested on
+   hardware, so plug it in before power-on. Either interface
    alone is enough; without a DHCP server, set an address with `ifconfig`
    ([next section](#addresses-dhcp-and-the-static-fallback)).
 2. **Build.** `make kernel PLATFORM=JETSON_ORIN_NANO` gives networking and
@@ -242,8 +246,9 @@ and the session.
    `build/kernel/slmos.bin` with `scripts/jetson-uefi-deploy.sh`
    ([`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md)).
    The network starts at boot only because an autostart starts it (the
-   telnet shell, or sshd in a `NET_SSHD=ON` image); an image built with
-   both off boots with the network down until `net init`. The console
+   telnet shell, sshd in a `NET_SSHD=ON` image, or the iperf3 server with
+   `NET_IPERF3D_AUTOSTART=ON`); an image with all of them off boots with
+   the network down until `net init`. The console
    shows which autostarts an image has: `[TELNETD] autostart: listening
    on port 2323` and `[SSHD] autostart: listening on port 2222`. After
    changing `NET_SSHD` or `EXTRA_KERNEL_CMAKE_ARGS`, check the build
@@ -260,6 +265,7 @@ and the session.
    [INFO] DHCP auto-start on usb0 deferred until link-ready (timeout 10000 ms)
    ...
    [INFO] rtl8168: up, MAC 3c:6d:66:b5:49:08, rings 1024/1024, MSI-X vector 0, PHY MCU code 0x0000
+   ...
    [INFO] Network interface initialized: eth0 (rtl8168)
    ...
    [INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
@@ -487,10 +493,10 @@ slmos> telnetd sessions
    ID  Peer IP          Port  Connected
   ---  ---------------  ----  ---------
     1  10.0.2.2         57122  14 s
-slmos> telnetd stop
-telnetd: stopped
 slmos> telnetd kick 1
 telnetd: kicked session 1
+slmos> telnetd stop
+telnetd: stopped
 ```
 
 `telnetd start [port]` (default 2323), `stop` (open sessions live on),
@@ -579,7 +585,7 @@ the others are passed through `EXTRA_KERNEL_CMAKE_ARGS`, for example
 | `NET_IPERF3D_AUTOSTART` | OFF | Start the iperf3 server at boot |
 | `NET_SSHD` | OFF (every platform) | Build the SSH daemon and the `adduser`, `passwd`, `deluser`, `whoami` and `sshd` commands (ARM64 only; the SSH sources are not compiled for X86_64) |
 | `NET_SSHD_AUTOSTART` | ON on RASPI5 and JETSON_ORIN_NANO, OFF elsewhere | Start sshd at boot. No effect without `NET_SSHD=ON` |
-| `NET_SSHD_DEMO_ALLOW_ALL` | OFF | Debugging only: sshd accepts every login and prints a warning at each boot |
+| `NET_SSHD_DEMO_ALLOW_ALL` | OFF | Debugging only: sshd accepts every login; the warning is printed only when autostart starts sshd |
 
 A build without `ENABLE_NETWORKING` compiles the network code out
 (`#if defined(ENABLE_NETWORKING)`). A new platform with a NIC needs a
@@ -1678,9 +1684,11 @@ sets it (tuning-log.md, iteration 5).
 stack. After a UEFI-direct boot, `xusb_t234_cold.c` powers XUSB through
 BPMP, programs the pads from fuses and waits for the controller (its falcon
 boots from IFR firmware; nothing is loaded), the xHCI driver enumerates the
-onboard USB 2.0 hub with `ADDRESS_DEVICE` BSR=0, and `cdc_ecm` binds the
+USB 2.0 hub in front of the adapter (`0bda:5489` on jetson-nano-2) with
+`ADDRESS_DEVICE` BSR=0, and `cdc_ecm` binds the
 first downstream device that offers a CDC-ECM configuration (#1084). The
-validated adapter is an RTL8153 (configuration 2) on hub port 3; a
+validated adapter is an RTL8153 (configuration 2) on hub port 3 in the lab
+setups; a
 low-speed HID device on another port is skipped (#575). Hubs of hubs,
 several NICs and other USB classes are not supported (#384).
 

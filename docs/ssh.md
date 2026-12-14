@@ -89,7 +89,8 @@ any name made with `adduser` (up to 32 characters); the password, up to
 spaces is quoted: `adduser root "two words"`. `adduser` and each login
 run one scrypt (a 32 MB working set); its time on the boards has not been
 measured, so a pause of a moment is expected. KEX and the password must
-finish within 60 s of the TCP connect, or sshd drops the connection.
+finish within 60 s of the session starting (just after the TCP
+connect), or sshd drops the connection.
 
 On a board whose `/mnt/files` is RAM (the Jetson, QEMU) the console line
 `[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key`
@@ -145,8 +146,9 @@ says otherwise (#1520).
   the autostart default at boot. It works where `/mnt/files` persists (the
   Pi 5); on the Jetson a file written there is lost at the next reboot.
 - `NET_SSHD_DEMO_ALLOW_ALL=ON` (debugging only) makes sshd accept every
-  login; such an image prints `[SSHD] WARNING: user-auth is allow-all ...`
-  at every boot. Never run it on a shared network.
+  login. Boot-time autostart prints `[SSHD] WARNING: user-auth is
+  allow-all ...`; an sshd started by hand prints no warning. Never run it
+  on a shared network.
 
 ### Trying it in QEMU
 
