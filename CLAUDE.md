@@ -117,6 +117,8 @@ Documentation will be submitted to an academic advisor. Avoid "you/your" languag
 ### Build Commands
 
 ```bash
+# From an agent's Bash tool or a script, run these through a login shell,
+# e.g. bash -lc 'make test' (see Common Build Issues 2 below).
 # Standard build targets (from project root):
 make kernel          # Build kernel (default: QEMU_VIRT ARM64)
 make kernel-clean    # Clean kernel build
@@ -145,6 +147,7 @@ make run PLATFORM=X86_64       # Run in QEMU (uses q35 machine, multiboot2 via I
 make kernel-kexec PLATFORM=X86_64     # Multiboot2 kexec build (linked at 0x20000000)
 make kernel-bzimage PLATFORM=X86_64   # Linux-bzImage wrapper variant
 make kexec-verify PLATFORM=X86_64     # 23-check structural validator for all 3 x86 builds
+                                      #   (23 when all 3 are built and shellcheck is installed)
 make kexec-deploy PLATFORM=X86_64     # scp ELF to test-pc + fire kexec (mb2 mode)
 # See docs/x86-64-gpu-inference-status.md §4.2.k for kexec investigation trail.
 
@@ -183,13 +186,13 @@ Use the same wrapper `make test` uses:
 ```bash
 systemd-run --user --scope -q \
     -p MemoryMax=3G -p CPUQuota=200% \
-    timeout 120 \
+    timeout 180 \
     qemu-system-aarch64 -machine virt -cpu cortex-a76 \
     -smp cores=4 -m 1G -nographic -semihosting \
     -kernel build/kernel-test/slmos.elf
 ```
 
-`MemoryMax=3G` caps total process memory (the cgroup OOM-kills on overrun, producing exit code 137). `CPUQuota=200%` stops runaway busy loops from pegging every host core. `timeout 120` provides a wall-clock ceiling. **Always prefer the Makefile targets (`make test`, `make run`, `make debug`) which already apply all three guards** — hand-crafted QEMU commands are reserved for reproducing specific scenarios the Makefile can't express.
+`MemoryMax=3G` caps total process memory (the cgroup OOM-kills on overrun, producing exit code 137). `CPUQuota=200%` stops runaway busy loops from pegging every host core. `timeout` provides a wall-clock ceiling (180 s here, `make test`'s ARM64 value). **Always prefer the Makefile targets (`make test`, `make run`, `make debug`)**: `make test` applies all three guards, `make run` the `systemd-run` cap only (no timeout, it is interactive), and `make debug` none — hand-crafted QEMU commands are reserved for reproducing specific scenarios the Makefile can't express.
 
 Caps to apply if you must run QEMU directly:
 
@@ -197,7 +200,7 @@ Caps to apply if you must run QEMU directly:
 - `-accel tcg,tb-size=128` — cap the TCG translation buffer at 128 MB (the second line of defense if systemd-run is unavailable for some reason).
 - The `systemd-run` wrapper above — the *only* reliable hard cap on total process memory.
 
-If `make test` fails with exit code **137** and the log contains only `Killed`, the cgroup OOM-killed QEMU. Re-run under `ps aux | grep qemu-system` if it seems stuck; any QEMU process using more than a few GB RSS should be killed immediately (`kill -TERM <pid>`; escalate to `-KILL` if needed).
+If `make test` fails with exit code **137** and the log contains only `Killed`, the cgroup OOM-killed QEMU. If it seems stuck, look for QEMU with `pgrep -af qemu-system`; any QEMU process using more than a few GB RSS should be killed immediately (`kill -TERM <pid>`; escalate to `-KILL` if needed).
 
 ### Clean Build Targets
 
@@ -437,7 +440,7 @@ If labctl lacks a needed capability, inform the user and request the feature. Do
 
 Hard limits on every board: no BL31/TF-A flashing (#976), and never read `files.lfs` through labctl (an `sdwire_cat` of it dropped the session's labctl connection; `sdwire_hash` it instead).
 
-**Custody, release statements and power (labctl v0.3.0-61, live 2026-12-08).** `claim_sbc` returns a `custody` block: what labctl recorded about the board since this task's last claim ended (`activity_since_your_release`, `holders_since` with their release statements, `actions_since`, `last_fingerprint`, `warning`); `get_custody` has the full record. Pass a task-scoped `custody_id` (branch or issue). On `activity_since_your_release: true`, or a `warning`, verify the board (Jetson `scripts/jetson-uefi-deploy.sh --check`, Pi 5 `sdwire_info`/`sdwire_hash`) against `last_fingerprint` before relying on it; custody does not see changes made over SSH or at the bench. Board policy: modify as the task needs, leave the board functional, declare every change, state its power-on behaviour; `release_sbc` takes that as `summary`, `functional_state`, `functional` (yes/no/unknown) and a `fingerprint` (the `--check` output on a Jetson, kernel `sdwire_hash` digests on a Pi 5). `sdwire_hash` hashes a card file on the lab host (board off). `power_read` gives a board's wall watts at its plug outlet with labctl's `server_time`; bracket a measured run with two reads. It skips labctl's hardware lock, so reads issued alongside a long serial or `boot_test` call sample during it. The server lists `record_change` (Embedded-Lab-Control#86) and windowed power sampling (`power_samples`, `power_watch`, #94) as of 2026-12-14; the skill calls `record_change` when the server offers it, and the release summary still lists every change. Not on the server yet: a board-info tool (#103; read `lab://sbcs/<sbc>`), serial expect-and-send (#83). The skill and `docs/lab-operations.md` ("Claims, custody and release", "Measuring power") have the procedure.
+**Custody, release statements and power (labctl v0.3.0-61, live 2026-12-08).** `claim_sbc` returns a `custody` block: what labctl recorded about the board since this task's last claim ended (`activity_since_your_release`, `holders_since` with their release statements, `actions_since`, `last_fingerprint`, `warning`); `get_custody` has the full record. Pass a task-scoped `custody_id` (branch or issue). On `activity_since_your_release: true`, or a `warning`, verify the board (Jetson `scripts/jetson-uefi-deploy.sh --check`, Pi 5 `sdwire_info`/`sdwire_hash`) against `last_fingerprint` before relying on it; custody does not see changes made over SSH or at the bench. Board policy: modify as the task needs, leave the board functional, declare every change, state its power-on behaviour; `release_sbc` takes that as `summary`, `functional_state`, `functional` (yes/no/unknown) and a `fingerprint` (the `--check` output on a Jetson, kernel `sdwire_hash` digests on a Pi 5). `sdwire_hash` hashes a card file on the lab host (board off). `power_read` gives a board's wall watts at its plug outlet with labctl's `server_time`; bracket a measured run with two reads. It skips labctl's hardware lock, so reads issued alongside a long serial or `boot_test` call sample during it. The server lists `record_change` (Embedded-Lab-Control#86) and windowed power sampling (`power_samples`, `power_watch`, Embedded-Lab-Control#94) as of 2026-12-14; the skill calls `record_change` when the server offers it, and the release summary still lists every change (the skill's feature table and `docs/lab-operations.md` still describe both as not on the server). Not on the server yet: a board-info tool (Embedded-Lab-Control#103; read `lab://sbcs/<sbc>`), serial expect-and-send (Embedded-Lab-Control#83). The skill and `docs/lab-operations.md` ("Claims, custody and release", "Measuring power") have the procedure.
 
 **One labctl server runs one call at a time, across boards.** A session's stdio labctl MCP server appears to serialize every call, whichever board it targets, so a long call on one board stalls every other labctl call in the session. Measured in coherency run 2 (#1193, `gauntlet/coherency-2:docs/archive/coherency-gauntlet/coherency-2.md` Entries 10 and 17): while a 10- and then a 20-boot `boot_test` ran on pi-5-1, jetson-nano-2 serial calls stalled 26 to 30 min; a 240 s Jetson `serial_capture` issued at 09:19:01Z returned at 09:31:19Z with 0 lines, having started after the boot it was meant to capture; and pi-5-1 switch phases that normally took 21 to 40 s took about 4 min twice while Jetson calls were in flight. When two boards are driven from one session, serialize board time, or keep every call short (`boot_test` count of 3 or fewer) and start a Jetson boot capture only when no other long labctl call is in flight.
 
