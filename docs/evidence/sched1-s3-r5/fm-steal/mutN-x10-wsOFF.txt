@@ -1,0 +1,66 @@
+# source: mutN-x10-wsOFF-8e273dc1.serial.txt (summary lines extracted with grep -a; the full serial is in the S3 scratch evidence)
+# head: 207b0fc88ca5d6abf89ed28f21b6b72d937ae05c tree: 856a62d202c0b57512790977e379264a36836139 dirty_files_before_build: 4 (tracked changes: 2; the rest are untracked build directories. gen_build_inf
+  s3-1241 forced: iterations=100 entered=100 in_window=41 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=0 cpus=4
+  s3-1241 unlocked it=1: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=2: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=3: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 attempts=100 in_delay=100 followed=0 missed=0 max_move_us=147 delay_us=5000 mismatch=0 not_moved=100 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:610 - A did not follow T in every in-delay iteration
+  s3-1241 forced: iterations=100 entered=100 in_window=40 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=0 cpus=4
+  s3-1241 unlocked it=1: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=2: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=3: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 attempts=100 in_delay=100 followed=0 missed=0 max_move_us=13 delay_us=5000 mismatch=0 not_moved=100 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:610 - A did not follow T in every in-delay iteration
+  s3-1241 forced: iterations=100 entered=100 in_window=39 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=0 cpus=4
+  s3-1241 unlocked it=1: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=2: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=3: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 attempts=100 in_delay=100 followed=0 missed=0 max_move_us=22 delay_us=5000 mismatch=0 not_moved=100 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:610 - A did not follow T in every in-delay iteration
+  s3-1241 forced: iterations=100 entered=100 in_window=34 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=0 cpus=4
+  s3-1241 unlocked it=1: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=2: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=3: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 attempts=100 in_delay=100 followed=0 missed=0 max_move_us=40 delay_us=5000 mismatch=0 not_moved=100 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:610 - A did not follow T in every in-delay iteration
+  s3-1241 forced: iterations=100 entered=100 in_window=38 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=0 cpus=4
+  s3-1241 unlocked it=1: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=2: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=3: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 attempts=100 in_delay=100 followed=0 missed=0 max_move_us=25 delay_us=5000 mismatch=0 not_moved=100 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:610 - A did not follow T in every in-delay iteration
+  s3-1241 forced: iterations=100 entered=100 in_window=38 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=0 cpus=4
+  s3-1241 unlocked it=1: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=2: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=3: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 attempts=100 in_delay=100 followed=0 missed=0 max_move_us=50 delay_us=5000 mismatch=0 not_moved=100 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:610 - A did not follow T in every in-delay iteration
+  s3-1241 forced: iterations=100 entered=100 in_window=33 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=0 cpus=4
+  s3-1241 unlocked it=1: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=2: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=3: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 attempts=101 in_delay=100 followed=0 missed=1 max_move_us=26 delay_us=5000 mismatch=0 not_moved=100 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:610 - A did not follow T in every in-delay iteration
+  s3-1241 forced: iterations=100 entered=100 in_window=46 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=0 cpus=4
+  s3-1241 unlocked it=1: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=2: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=3: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 attempts=100 in_delay=100 followed=0 missed=0 max_move_us=18 delay_us=5000 mismatch=0 not_moved=100 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:610 - A did not follow T in every in-delay iteration
+  s3-1241 forced: iterations=100 entered=100 in_window=43 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=0 cpus=4
+  s3-1241 unlocked it=1: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=2: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=3: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 attempts=100 in_delay=100 followed=0 missed=0 max_move_us=33 delay_us=5000 mismatch=0 not_moved=100 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:610 - A did not follow T in every in-delay iteration
+  s3-1241 forced: iterations=100 entered=100 in_window=38 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=0 cpus=4
+  s3-1241 unlocked it=1: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=2: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=3: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 attempts=100 in_delay=100 followed=0 missed=0 max_move_us=1898 delay_us=5000 mismatch=0 not_moved=100 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:610 - A did not follow T in every in-delay iteration
+[FILTER] [PASS] test_migrate_third_cpu_keeps_assigned_cpu: runs=10 passed=10 failed=0 ignored=0 us min=958195 avg=975761 max=1019214
+[FILTER] [FAIL] test_migrate_follows_unlocked_mover: runs=10 passed=0 failed=10 ignored=0 us min=995064 avg=1000724 max=1010415
+[FILTER] [PASS] test_migrate_stolen_mid_migration: runs=10 passed=0 failed=0 ignored=10 us min=179 avg=203 max=301
+QEMU_EXIT=1

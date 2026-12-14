@@ -69,6 +69,9 @@ This was the first QEMU run of FM with stealing on; the QEMU default is off. Har
 
 **Mutants (production changed, scratch trees only).**
 - `mutN-vs-207b0fc8.patch` removes the re-check of `assigned_cpu` under the locks in `sched_migrate_task`. `test_migrate_follows_unlocked_mover` fails 3 of 3 with `followed=0 not_moved=99..100` (`mutN-wsON.txt`). As expected, `test_migrate_stolen_mid_migration` passes, because that path does not depend on the re-check. This run used an earlier draft of the stolen test; the unlocked test is unchanged since.
+  Rerun against the committed test file (8e273dc1's, blob c8120e3d), x10 with stealing on and x10 with stealing off (`mutN-x10-wsON.txt`, `mutN-x10-wsOFF.txt`). `test_migrate_follows_unlocked_mover` fails 10 of 10 both ways on "A did not follow T in every in-delay iteration", with `in_delay=100 followed=0 not_moved=100` in every repeat. The fillers do not hide the mutant. Under the mutant `test_migrate_third_cpu_keeps_assigned_cpu` passes 10/10 both ways (its assertions do not depend on A's rc), and `test_migrate_stolen_mid_migration` passes 10/10 with stealing on and is ignored with it off.
 - `mutD-vs-207b0fc8.patch` ignores the remove result (the April 2026 double-queue bug). `test_migrate_stolen_mid_migration` fails 3 of 3 on "A did not return 1 for a task in a thief's hands", with `rc_moved=50 double_queued=50` and `mismatch` 21 to 26 (`mutD-wsON.txt`).
+
+At 8e273dc1: `make test` rc=0 with "All test suites passed" on arm64, x86_64 and WORK_STEALING=ON, and `make check-braces BRACES_BASE=fbbd0ebf` reports 0 violations. The kernel logs carry the same 8 informational `coherency: FAIL` row-summary lines as at 207b0fc8; they are not test failures.
 
 The fix runs were built from the worktree at 207b0fc8 plus the uncommitted test change. The test file had blob c8120e3d54326eebd6964433c54620448612625f, the same file committed after 207b0fc8.
