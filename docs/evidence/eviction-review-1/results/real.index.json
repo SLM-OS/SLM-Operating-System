@@ -1,0 +1,90 @@
+[
+ {
+  "file": "llama-3.2-1b_f25.evt",
+  "point": "llama-3.2-1b@0.25",
+  "family": "real",
+  "param": "llama-3.2-1b",
+  "split": "ood-real",
+  "fraction": 0.25,
+  "seed": 1,
+  "weight_blocks": 96,
+  "workspace_blocks": 8
+ },
+ {
+  "file": "llama-3.2-1b_f50.evt",
+  "point": "llama-3.2-1b@0.5",
+  "family": "real",
+  "param": "llama-3.2-1b",
+  "split": "ood-real",
+  "fraction": 0.5,
+  "seed": 1,
+  "weight_blocks": 192,
+  "workspace_blocks": 16
+ },
+ {
+  "file": "llama-3.2-1b_f75.evt",
+  "point": "llama-3.2-1b@0.75",
+  "family": "real",
+  "param": "llama-3.2-1b",
+  "split": "ood-real",
+  "fraction": 0.75,
+  "seed": 1,
+  "weight_blocks": 288,
+  "workspace_blocks": 24
+ },
+ {
+  "file": "llama-3.2-1b_f90.evt",
+  "point": "llama-3.2-1b@0.9",
+  "family": "real",
+  "param": "llama-3.2-1b",
+  "split": "ood-real",
+  "fraction": 0.9,
+  "seed": 1,
+  "weight_blocks": 345,
+  "workspace_blocks": 29
+ },
+ {
+  "file": "qwen2.5-1.5b_f25.evt",
+  "point": "qwen2.5-1.5b@0.25",
+  "family": "real",
+  "param": "qwen2.5-1.5b",
+  "split": "ood-real",
+  "fraction": 0.25,
+  "seed": 1,
+  "weight_blocks": 133,
+  "workspace_blocks": 7
+ },
+ {
+  "file": "qwen2.5-1.5b_f50.evt",
+  "point": "qwen2.5-1.5b@0.5",
+  "family": "real",
+  "param": "qwen2.5-1.5b",
+  "split": "ood-real",
+  "fraction": 0.5,
+  "seed": 1,
+  "weight_blocks": 266,
+  "workspace_blocks": 14
+ },
+ {
+  "file": "qwen2.5-1.5b_f75.evt",
+  "point": "qwen2.5-1.5b@0.75",
+  "family": "real",
+  "param": "qwen2.5-1.5b",
+  "split": "ood-real",
+  "fraction": 0.75,
+  "seed": 1,
+  "weight_blocks": 399,
+  "workspace_blocks": 21
+ },
+ {
+  "file": "qwen2.5-1.5b_f90.evt",
+  "point": "qwen2.5-1.5b@0.9",
+  "family": "real",
+  "param": "qwen2.5-1.5b",
+  "split": "ood-real",
+  "fraction": 0.9,
+  "seed": 1,
+  "weight_blocks": 478,
+  "workspace_blocks": 26
+ }
+]

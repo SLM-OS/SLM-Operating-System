@@ -1,0 +1,1 @@
+> the MLP equals "evict the newest load" on all eight, XGBoost is below the best simple policy on two of eight (single traces, no intervals), and the best simple policy changes with the cache size (eviction-review-1 §6). Those traces are what a 2 MiB pager would be asked for; SLM-OS does not demand-page weights yet.
