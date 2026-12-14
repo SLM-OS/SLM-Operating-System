@@ -3,7 +3,23 @@
 Load-imbalance numbers for the SLM-OS scheduler, driving the S4
 decision on whether `CONFIG_WORK_STEALING` should default to ON.
 
-**Last updated:** 2026-11-11 (sustained supply, `--assert-shares` and idle wakes, #1216; Phase S3 numbers from 2026-04-14).
+**Last updated:** 2026-12-14 (current figures from D1; the 2026-04-14 Phase S3 captures labelled as history). Sustained supply, `--assert-shares` and idle wakes: 2026-11-11, #1216.
+
+## Current figures
+
+The current measurements are D1's (2026-12-06/07, jetson-nano-1
+UEFI-direct and pi-5-2, default `WORK_STEALING=ON` builds;
+[`results.md`](results.md#work-stealing), with manifests): a 16-task
+burst queued to CPU 1 completes in 9994 µs [9018-14156] on the Jetson
+(n=15, 3 boots) and 17385 µs on the Pi 5 (1 boot, below the method's
+3-boot rule), with 10 tasks moved off CPU 1 on both; under `--sustain`
+80.4 % of the Jetson's work ran off CPU 1. D1 did not build
+`WORK_STEALING=OFF`, so no current speedup figure exists. The QEMU,
+Pi 5 and Jetson tables below are from April 2026 and predate the
+hardware-tick default (#777), task IRQ unmasking (#1047) and the
+removal of non-cacheable CPU-shared memory (#1193); the Jetson rows
+were taken on the former kexec boot. Re-measuring them on UEFI-direct
+is [#1358](https://github.com/SLM-OS/SLM-Operating-System/issues/1358).
 
 ---
 
@@ -12,9 +28,9 @@ decision on whether `CONFIG_WORK_STEALING` should default to ON.
 `bench stealing [N]` (implemented in `kernel/src/shell_sys.c`,
 introduced Phase S3) dispatches N identical CPU-bound tasks all to
 CPU 1 and times wall-clock completion. Each task runs a fixed
-~400 k-iteration LCG loop — sized so a single task takes a few
-hundred microseconds on Pi 5 / Jetson, large enough that parallel
-execution actually wins when stealing is available.
+~400 k-iteration LCG loop, large enough that parallel
+execution actually wins when stealing is available (about 2.5 ms per
+task on the Pi 5 in the April 2026 capture below).
 
 The headline number is **wall-clock time to complete all N tasks**.
 The table below also reports per-CPU execution distribution and
@@ -22,9 +38,10 @@ steal-counter deltas so the balance story is auditable.
 
 Comparison is between two builds of the same kernel:
 
-- `make kernel` — `CONFIG_WORK_STEALING=OFF`, stealing inert. All N
-  tasks serialize on CPU 1.
-- `make kernel WORK_STEALING=ON` — idle CPUs call
+- `make kernel WORK_STEALING=OFF`: stealing inert, all N tasks
+  serialize on CPU 1. OFF is the default only on QEMU ARM64.
+- `make kernel WORK_STEALING=ON` (the default on Pi 5, Jetson and
+  x86-64, `CMakeLists.txt`): idle CPUs call
   `sched_try_steal` and pull work off CPU 1's deque. Ideal wall-clock
   is N / cpu_count of the OFF number.
 
@@ -36,12 +53,12 @@ Comparison is between two builds of the same kernel:
   `sched_diag_steal_{attempts,successes}` (Phase S2 observability),
   reported as deltas so repeated runs in the same shell session are
   comparable.
-- **Task count:** 8 by default, override via `bench stealing N` up to
-  64.
+- **Task count:** 16 by default, override via `bench stealing N` up to
+  64. (The QEMU capture below used N=8.)
 - **Coordination:** per-task slot in cacheable BSS on every platform
   (the caches are coherent, #1193).
 
-## QEMU ARM64 — captured 2026-04-14
+## History: QEMU ARM64, captured 2026-04-14
 
 4 Cortex-A76 cores, 1 GB RAM, `-smp 4`.
 
@@ -67,7 +84,7 @@ itself before its deque drains.
 imbalanced workloads. The 1.7× speedup is enough to justify
 enabling by default once the other platforms agree.
 
-## Raspberry Pi 5 — captured 2026-04-14
+## History: Raspberry Pi 5, captured 2026-04-14
 
 BCM2712 Cortex-A76, 4 cores @ 2.4 GHz, 4 GB RAM. Deployed via
 `labctl sdwire_update` + `power_cycle`, `bench stealing 16` at the
@@ -92,7 +109,7 @@ detection also switched from an NC-memory `__atomic_fetch_add` to a
 per-slot single-writer flag — atomics on NC memory are
 implementation-defined per ARM ARM.
 
-## Jetson Orin Nano — clean
+## History: Jetson Orin Nano, captured 2026-04-14 (kexec boot)
 
 Cortex-A78AE, 6 cores (dual-cluster: Aff2.Aff1), 8 GB RAM; CPU clock not recorded (before the #1053 pin it varied with the governor).
 Both rows were measured on the former Jetson kexec boot (2026-04-14), not re-measured on UEFI-direct (the Jetson boot path until ADR 0018). The kexec sunset re-baseline of 2026-12-04 did not run `bench stealing`: the `WORK_STEALING=OFF` row needs an extra build that was not made.
@@ -102,10 +119,10 @@ Both rows were measured on the former Jetson kexec boot (2026-04-14), not re-mea
 | `WORK_STEALING=OFF` | 19.8 | 5 / 11 / 0 / 0 / 0 / 0 | ✅ clean |
 | `WORK_STEALING=ON`  | 20.9 | 2 / 4 / 4 / 4 / 1 / 1 | ✅ clean (3 consecutive runs, no fault) |
 
-The OFF/ON wall-clock numbers are within 5% because the dispatch
-fan-out amortises against a fixed 20 ms tick granularity: when the
-six per-task wall-clocks are scheduled tightly on CPU 1 the serial
-run already fits inside a single tick. The parallel distribution
+The OFF/ON wall-clock numbers are within 5%. The April 2026 write-up
+put this down to the dispatch fan-out amortising against the tick
+(that build was cooperative; hardware-tick preemption became the Jetson
+default in May 2026); the explanation was not verified. The parallel distribution
 (2 / 4 / 4 / 4 / 1 / 1) is the headline story — idle CPUs 0/2/3/4/5
 pulled work off CPU 1's deque via `sched_try_steal`, confirming the
 cross-CPU steal path operates cleanly on A78AE under real locks.
@@ -120,10 +137,11 @@ so concurrent `task_destroy → pmm_free_pages` calls from stolen-
 then-completed tasks raced on the buddy free list. With real
 LDAXR/STXR post-MMU, the mutual exclusion is restored.
 
-## x86-64 — pending unblock
+## x86-64: not measured
 
-Blocked on #141 (libm 0.2 f16 + rustc 1.92 on x86_64-unknown-none).
-Once unblocked, run in QEMU-x86_64:
+The build blocker (#141) is closed and x86-64 builds with stealing ON by
+default, but no `bench stealing` figure has been captured. To run it in
+QEMU x86-64:
 ```
 make kernel PLATFORM=X86_64
 make run PLATFORM=X86_64

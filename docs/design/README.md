@@ -13,7 +13,7 @@ document answers "how is X built, and why this way?".
 |---|---|---|
 | [slm-gpu-program.md](slm-gpu-program.md) | built | How the whole-forward-pass GPU program ([ADR 0003](../adr/0003-slm-gpu-graph.md)) is built, checked and recovered, with its engineering measurements. |
 | [slm-integration.md](slm-integration.md) | built | Generative language models on SLM-OS: runtime stack, memory, shell surface, forward paths, numerics against llama.cpp, telemetry. |
-| [gpu-policy-models.md](gpu-policy-models.md) | built; page not yet revised (spec text and timings from the removed kexec channel; edit scheduled in docs refresh batch 6) | The scheduler MLP and eviction network on the GA10B GPU. |
+| [gpu-policy-models.md](gpu-policy-models.md) | built (spec text from the first, kexec-path implementation; its timings are kept as history, none re-measured on the cold channel) | The scheduler MLP and eviction network on the GA10B GPU. |
 | [gpu-weights-pool.md](gpu-weights-pool.md) | built; page not yet revised (May 2026 spec text, partly future tense; edit scheduled in batch 7b) | GPU-VA weights pool used by the per-op hybrid path. |
 | [admin-telemetry-suite.md](admin-telemetry-suite.md) | largely built; page not yet revised (April 2026 spec text; rewrite scheduled in batch 7b) | Per-consumer GPU toggles, telemetry feed and the Lua admin interface. |
 

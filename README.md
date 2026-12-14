@@ -113,7 +113,7 @@ Llama-3.2-1B GPU figures, measured with the same method on the same Jetson on
 | Llama-3.2-1B greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 249, 25 and 244 tokens of three prompts, then diverges at low-margin steps (0.039-0.049); same prompt tokens as llama.cpp since #1486 | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
 | Power-on to shell prompt (Jetson) | **39.1 s** (NVMe) | JetPack `login:` 52.6 s (SD card) | [boot](docs/results.md#boot-time) |
 | TCP over the same USB Ethernet adapter, to / from board (Jetson) | 338.9 / 326.5 Mbit/s | **355.4 / 346.6 Mbit/s** | [network](docs/results.md#network) |
-| Learned page eviction, 8 synthetic traces | fewer faults than the best of LRU, LFU and ARC on 7 of 8 (on one by only 1-3 points), but a trivial policy matches the MLP on 6 of 8 | — | [policies](docs/results.md#learned-kernel-policies) |
+| Learned page eviction | worse than the best simple policy on all 15 out-of-distribution workload points; better on 4 of 8 in-distribution scenarios (by 0.1-7 points, none held out), equal or worse on the rest | — | [policies](docs/results.md#learned-kernel-policies) |
 | Learned scheduling, deadline misses | no policy separates from the heuristic: run-to-run spread exceeds the differences | — | [policies](docs/results.md#learned-kernel-policies) |
 
 Bold marks the better figure where the two sides measure the same thing.
@@ -139,20 +139,25 @@ Virtual memory is a memory management technique that allows an operating system 
 
 Scheduling and page eviction are pluggable in SLM-OS, and learned policies ship
 beside classical ones. Trained today: a scheduler MLP (132,010 parameters) and
-MLP and XGBoost eviction models, beside the heuristic scheduler and LRU, LFU,
-ARC and the CACHEUS ensemble. A PPO scheduler is wired in but has no trained
+MLP and XGBoost eviction models (with the CACHEUS ensemble over the two),
+beside the heuristic scheduler and LRU, LFU and an ARC variant. A PPO scheduler is wired in but has no trained
 weights yet, and an XGBoost scheduler exists but was not confirmed active in the
 measured image. On the Jetson the scheduler and eviction MLPs can also run on
 the GPU. Trained models are compiled in only with
 `AI_WEIGHTS=real EVICTION_MODELS=ON`; default builds carry synthetic scheduler
 weights and no eviction models.
 
-The measurements so far are open questions, not wins. Learned eviction beats
-LRU, LFU and ARC on the project's own synthetic traces, but a trivial policy
-gets most of the same gain, and the eviction MLP breaks on a trace shape it was
-not trained on (98 % faults against LRU's 75 %). The scheduler results cannot
-separate the policies from noise on deadline misses. The CPU scheduler MLP
-takes 30 µs per decision on the Jetson.
+Learned eviction, as shipped, does not beat simple policies: out of
+distribution every learned policy faults more than the best simple one, on
+the scenarios held out from training and tuning none shows a win, and its
+earlier wins were on its own training traces. The review that found this
+([eviction-review-1](docs/archive/structural/eviction-review-1.md)) also
+found two likely causes, neither yet isolated: 8 of the models' 27 inputs
+are zero in the kernel, and the MLP reduces to "evict the newest block".
+What held up is the cost argument: at 64 candidates an eviction decision
+(18–37 µs on the Jetson) is cheap against a fault (1.2 ms). Retraining with
+the inputs fixed, evaluated on held-out traces, is
+[the next experiment](https://github.com/SLM-OS/SLM-Operating-System/issues/1534).
 [Full results](docs/results.md#learned-kernel-policies)
 
 ## What runs where
@@ -278,6 +283,10 @@ The documentation index, by reader, is [`docs/README.md`](docs/README.md):
   ([#1253](https://github.com/SLM-OS/SLM-Operating-System/issues/1253)).
 - x86-64 GPU compute
   ([#185](https://github.com/SLM-OS/SLM-Operating-System/issues/185)).
+- Learned eviction, second attempt: populate every model input, retrain,
+  and evaluate on held-out and out-of-distribution traces (deferred until
+  SLM-OS is more stable,
+  [#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534)).
 - An MIT/BSD-compatible SSH and crypto stack
   ([#1258](https://github.com/SLM-OS/SLM-Operating-System/issues/1258)).
 
@@ -293,4 +302,4 @@ completing `LICENSES.md`, is
 [#1258](https://github.com/SLM-OS/SLM-Operating-System/issues/1258). A Jetson
 image also embeds NVIDIA's GPU firmware, which is under NVIDIA's terms, not MIT.
 
-*Last updated: 7 December 2026*
+*Last updated: 14 December 2026*
