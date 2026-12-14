@@ -34,3 +34,19 @@ Round 3's ledger row said the only change on the `bench context` path was one re
 | ctx_task | 80 → 80 | 80 → 80 |
 
 `add_to_cpu_queue_locked` grows by the out-of-line store block, which the path does not run. On RASPI5 `sched_try_steal` is inlined into `schedule()`; every differing hunk of `schedule()` lies in that inlined code or its lock inlines (`objdump-pi-schedule-hunks-r3.txt`, from `sched.c` recompiled with the image's flags plus `-g`, `tools/cc_g.sh`; its mnemonics match the image). Round 3 → round 4 `schedule()` and `pick_next_task` differ only in string addresses.
+
+## Round-4 hardware (`hw/`)
+
+The sched-1 gauntlet orchestrator captured these on 2026-12-14 through labctl, on pi-5-1 and jetson-nano-2 (UEFI-direct). The images were built from a clean checkout of 1594e5d2; the base images are fbbd0ebf (`hw/PROVENANCE.txt`).
+
+| File | What |
+|---|---|
+| `hw/pi-ledger-raw.txt`, `hw/jet-ledger-raw.txt` | Raw serial output of every `kernel status`, `bench context` and `bench ipc same 1000` run. 8 boots per board, alternating S3 and base, 3 runs per verb per boot. The Jetson file holds raw console bytes (`grep -a`). |
+| `hw/ctmap.tsv` | Maps each `capture_timeout` tag to its boot. |
+| `hw/quick.tsv` | Run values per boot, with the sha `kernel status` reported. |
+| `hw/NOTES.txt` | The orchestrator's summary, including the FM, FK and FN test-kernel results on both boards (all pass). |
+| `hw/PROVENANCE.txt` | Image builds and hashes. |
+
+Statistic: the mean of the 4 boot means per side, with Welch t on the boot means (n = 4 + 4). The figures are in the S3 row of `docs/perf/context-switch.md`.
+
+`jetson-ipc-r3-vs-r4-note.md` compares the Jetson images of round 3 and round 4 on the `bench ipc same` path. Its code-layout explanation of the 10 ns difference is a hypothesis, not a finding. `qemu-icount-ipc-*.txt` hold the QEMU icount runs it cites.

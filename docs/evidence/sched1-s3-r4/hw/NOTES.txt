@@ -1,0 +1,36 @@
+sched-1 S3 round 4 hardware, orchestrator-run (2026-12-14), head 1594e5d2
+=========================================================================
+Images: built by the orchestrator from a clean tree at 1594e5d2 (tracked_changes=0),
+see PROVENANCE.txt. Base: fbbd0ebf (Pi sched1-r4-base-pi5-prod.bin build 20261213092727;
+Jetson base-jet-prod build 20261208181217). Every ledger boot's first command was
+`kernel status`; its sha matched the side recorded in quick.tsv (checked against the raw
+serial in *-ledger-raw.txt, 0 mismatches). b812b586 (after 1594e5d2) is a test comment only.
+
+Ledger (bench context x3, bench ipc same 1000 x3 per boot; 4 boots per side, alternating
+S3, base, S3, base, ...; statistic = mean of per-boot means; t = Welch t on the boot means, n=4+4)
+  board   bench      base     S3r4     delta           t      r3 delta (731bf2ce)
+  pi-5-1  context    237.75   239.42   +1.67 (+0.70%)   2.91
+  pi-5-1  ipc same   859.75   898.50  +38.75 (+4.51%)  38.4    +39.7
+  nano-2  context    160.33   161.75   +1.42 (+0.88%)   2.96
+  nano-2  ipc same   622.25   683.08  +60.83 (+9.78%)  89.9    +50.7
+Jetson ipc same rose about 10 ns from r3 to r4; Pi did not move. S3 has a static
+analysis of the r3->r4 code (one changed site on the path: the conditional in_transit
+clear, +2 instructions and a taken branch per wake; a code-layout shift is offered as a
+hypothesis only). Not hardware-tested; an A/B/C session was offered and deferred.
+
+Test kernels (one boot each, labctl boot_test, pattern All test suites passed):
+  pi-FM  PASS  4 tests 10/10; 30 s3-1241 lines, all bad counters 0
+  pi-FK  PASS  15 tests 10/10; 150 s3-1147 lines, all bad counters 0
+  pi-FN  PASS  10 tests 4/4; s3-r3/r4 lines 0 bad; steal/rebalance in_window 50,
+               terminated_queued 0; 88 "left as it is" WARNs (8 "did not settle");
+               12 "[test_wait] s3_fill: TIMEOUT" lines (CPU 0 LOW filler starved by
+               main_task NORMAL, by design per S3, #1523 pattern; reaped by
+               scheduler_terminate_task while queued)
+  jet-FM PASS  4 tests 10/10; 30 s3-1241 lines, all 0, cpus=6
+  jet-FK PASS  15 tests 10/10; 150 s3-1147 lines; only success counters non-zero
+  jet-FN PASS  10 tests 4/4; same non-zero field set and counts as pi-FN
+               (inconsistent=20/busy=2 in the deliberate unsettled test,
+               affinity never=3 never_slow=0); 88 WARNs, 8 did-not-settle, 12 s3_fill timeouts
+Files: quick.tsv, ctmap.tsv (capture_timeout -> boot), {pi,jet}-ledger-raw.txt,
+{pi,jet}-{FM,FK,FN}.log (labctl run_01.txt copies; Jetson logs contain binary bytes, grep -a).
+Jetson restored to base fbbd0ebf after the run (--check diff: SESSION.efi + Boot000F only).
