@@ -1,63 +1,45 @@
 # Testing / CI — Fact Sheet
 
-Test infrastructure: unit tests, integration tests, hardware-in-loop, CI.
+Test infrastructure: the in-kernel Unity suites, host tests, CI and the
+hardware suite runs. Narrative: [`testing.md`](../testing.md); build side:
+[`building.md`](../building.md#what-make-test-runs).
 
 ## Matrix
 
 | Sub-capability | QEMU (ARM64) | Pi 5 | Jetson | x86-64 |
 |---|---|---|---|---|
-| `make test` target | ✅ | Build + deploy via labctl | Build + deploy via labctl | ✅ (QEMU with GRUB ISO + `isa-debug-exit`) |
-| `make test NET_SSHD=ON` (SSH stack) | ✅ (59 SSH-suite cases) | Build + labctl | Build + labctl | n/a (no SSH on x86 today) |
-| Test kernel gate | `ENABLE_BOOT_TESTS=ON` | Same | Same | Same |
-| Unit + integration tests | 600+ total | Subset run on hardware | Subset run on hardware | 120+ (specific x86-64 suite) |
-| Test framework | `kernel/tests/*.c` with `TEST_ASSERT_*` macros | Same | Same | Same |
-| Test harness | ARM semihosting | ARM semihosting (limited on real HW) | Serial pattern match via labctl | `isa-debug-exit` (exit-code 1 = pass) |
-| Safety wrapper | `systemd-run --scope MemoryMax=3G CPUQuota=200%` + `timeout 120` | Hardware-timed | Hardware-timed | Same wrapper |
-| Host-side tests | `make host-unit-tests` (`test-ga10b-bringup`, `test-vbios`, `test-nvfw`, `test-bringup`, `test-falcon`, `test-gsp-platform`, `test-rpc`, `test-gsp-extract`, `test-check-braces`), run by every `make test` and CI's `host-test` job; `test-oplib-shaders` in `make test` (its real shader build only with nvcc, SKIP otherwise, so in CI) | Run on dev host | Run on dev host | Run on dev host |
-| GSP harness | `./build/host-tools/gsp-harness` (Linux VFIO) | — | — | ✅ against real GA107 |
-| Hardware test target | — | ⏸️ (`make hw-test-pi5` planned, #251) | Ad-hoc `labctl boot_test` | `make x86-hw-validate PLATFORM=X86_64 SLMOS_LABCTL=1` |
-| Reliability target | `bench smp` distribution | `labctl boot_test --count 10` | Same | Same |
-| CI pipeline | `/ci` slash command (manual, local) | Same | Same | Same |
-| Pre-commit hook | `.pre-commit-config.yaml` if present | Same | Same | Same |
-| Flaky-test tracking | Per-issue (#200 noted during net expansion) | #216 — secondary dormancy | No standing flakes | #171 — closed |
+| `make test` (run as `bash -lc 'make test'`) | ✅ about 5 min (296.5 s mean, PR #1487) | build + deploy the test kernel | build + deploy the test kernel | ✅ QEMU, GRUB ISO + `isa-debug-exit` (174.1 s mean, PR #1487) |
+| Suite size ([results.md](../results.md#code-size-and-test-suite), at `602a5e55`) | 119 suites, 2870 tests | same kernel suites, platform-gated | same, platform-gated | 76 suites, 1771 tests |
+| `make test NET_SSHD=ON` (SSH suites, 62 cases) | ✅ | in a `NET_SSHD=ON` test kernel | in a `NET_SSHD=ON` test kernel | — not built |
+| Test kernel gate | `ENABLE_BOOT_TESTS=ON`, lockdep-lite on (#1365) | same | same | same |
+| Exit / verdict | semihosting exit code | ends at the shell; capture read by `classify.sh` | ends at the shell; capture read by `classify.sh` | `isa-debug-exit` (code 1 = pass) |
+| Known failures | none | `scripts/hw-suite/known-failures-pi5-1109.txt` (3 tests) | `scripts/hw-suite/known-failures-jetson.txt` (13 tests; #1519, #1506) | none |
+| Network requirement (#1347): DHCP bind + loopback TCP round trip | ✅ | ✅, named skip on pi-5-1 (#1393) | ✅ | ✅ |
+| Safety wrapper | `systemd-run` `MemoryMax=3G` `CPUQuota=200%` + `timeout` (180 s; 400 s with `NET_SSHD=ON`) | hardware | hardware | same wrapper (120 s) |
+| Host tests in every `make test` | `make host-unit-tests` (#1471, #1482), `runtime-test` (ARM64), deploy- and lab-script tests with stub boards, the `check-*` guards, `test-oplib-shaders-if-nvcc` | — | — | same, without `runtime-test` by default |
+| Hardware test loop | — | labctl `boot_test` via `/deploy-and-test`; `make hw-test-pi5` not built (#251) | `scripts/jetson-uefi-loop.sh`, `scripts/jetson-uefi-deploy.sh`, `--net-smoke` | `make x86-hw-validate PLATFORM=X86_64 SLMOS_LABCTL=1` |
+| CI | `.github/workflows/build-matrix.yml`: gating `qemu-test-default`, `qemu-test-NET_SSHD=ON`, `host-test`; report-only `build` matrix | build matrix only | build matrix only | build matrix only (the x86-64 QEMU suite is not in CI) |
+| Local full sweep | `/ci` command (`.claude/commands/ci.md`) | — | — | included |
 
-## Skipped / Blocked
+## Open flakes and gaps
 
-- **#251 — `make hw-test-pi5`** target: automated `boot_test` + net init/ping regression. Planned; not implemented. Current Pi 5 HW testing is manual via labctl.
-- **Automated Jetson hardware test loop** — labctl `boot_test --count N` works, but there's no `make hw-test-jetson` shortcut like there is for x86-64. Tracked implicitly in the broader lab-automation space.
-- **GPU pipeline end-to-end test on hardware** — runs on Jetson: `nvgpu cold check` and the MNIST pipeline on the cold channel (#1088, #1092), the GPU-program golden `slm golden` (#1165) and `slm outcheck` (#1145). x86-64 stays blocked on #185.
-- **Networking hardware regression on Jetson** — runs: the `/deploy-and-test` skill's networking smoke mode (`--net-smoke`, `scripts/tests/jetson-uefi-net-smoke.sh`, #1312) checks DHCP, ping, the TCP shell, SSH and iperf3 on `eth0` (RJ45, #25) and `usb0` (#266).
-- **Pi 5 intermittent `test_work_stealing_distributes_load` flake** — tied to #216 (secondary dormancy). Assertion relaxed to "at least one task ran off the owner CPU" so the test passes whenever stealing actually moves work.
-- **`test_lua.c` cascade-on-failure** — Unity's `TEST_ASSERT_*` long-jumps past `lua_slm_close(L)`, leaking the state. One real failing Lua test will exhaust the test heap and cascade into apparent failures of subsequent tests, hiding the actual root cause. Tracked: #374.
-- **Full SMP preemption integration test** — exists on QEMU and x86-64; meaningfully cannot run under cooperative preemption on Pi 5 / Jetson without mid-task-preemption semantics. Five integration tests are marked accordingly.
-- **Fuzz testing / property-based tests** — none. Unit tests are all deterministic.
-- **Code coverage measurement** — not wired. No lcov/gcov reporting.
-
-## SSH-feature test layout (#199)
-
-Six dedicated suites gated on `NET_SSHD=ON`:
-
-| Suite | Cases | Coverage |
-|---|---|---|
-| `test_rng` | 9 | RNG init / source dispatch / jitter pool / chi-squared self-test |
-| `test_sshd` | 8 | Listener + per-conn ring buffer + pre-auth deadline predicate (via `sshd_test.h` hooks) |
-| `test_host_key` | 6 | Ed25519 gen / persist / load / fingerprint round-trip |
-| `test_passwd` | 10 | scrypt round-trip + length-bound + bootstrap-gate behaviour |
-| `test_wolf_heap` | 11 | Dedicated wolfssl allocator: alloc/free/realloc + magic-stamp violation + double-free guard |
-| `test_sshd_autostart` | 15 | `/etc/sshd.conf` parser internals (decimal / bool / line tokeniser via `sshd_autostart_test.h`) |
-
-All 59 cases pass on `make test NET_SSHD=ON` (~4 min; the Makefile raises the QEMU timeout to 400 s for it). Tests use `TEST_IGNORE_MESSAGE` to skip cleanly on targets where `/mnt/files` isn't mounted.
-
-End-to-end hardware validation (full KEX + scrypt auth + REPL over the SSH channel) was performed manually on `jetson-nano-1` and `pi-5-2` during the #199 hardware-validation pass; no automated `make hw-test-ssh` shortcut yet.
+- **#1445** — `slm_task_create` Rust FFI test can fail when the task has
+  already exited.
+- **#1492** — `test_runner_parks_without_a_lock` failed once under host load.
+- **#1506** — 10 Jetson suite failures at `fbbd0ebf` not in the known list.
+- **#1463** — `classify.sh` misses a failure that prints no `[FAIL]` line.
+- **#1519** — the Jetson known-failures header count and two closed-issue
+  entries.
+- **#251** — no `make hw-test-pi5` target.
+- **Not wired:** code coverage, fuzzing, property-based tests.
 
 ## See also
 
-- `docs/testing.md` (narrative)
-- `.claude/commands/ci.md` — `/ci` slash command (local CI pipeline)
-- `CLAUDE.md` "Post-Change Checklist"
-- `docs/code-review-standards.md` (`/slmos-review` overview)
-- `kernel/tests/` (test source)
-- `docs/testing/` (HW validation logs, live)
-- `docs/ssh.md` (SSH design + test surface)
+- [`testing.md`](../testing.md), [`building.md`](../building.md#ci)
+- [`lockdep.md`](../lockdep.md)
+- [`ssh.md`](../ssh.md#tests), [`networking.md`](../networking.md#testing)
+- [`code-review-standards.md`](../code-review-standards.md) (`/slmos-review`)
+- `kernel/tests/` (test source), `scripts/hw-suite/` (hardware lists)
+- `docs/testing/` (test-PC Linux VFIO setup for the x86-64 GPU harness)
 
-*Last updated: 4 November 2026*
+*Last updated: 14 December 2026*

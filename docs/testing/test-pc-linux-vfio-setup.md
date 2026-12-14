@@ -14,11 +14,12 @@ UEFI POST. Our userspace harness (`host-tools/gsp-harness/`) can then
 `mmap` BAR0 and BAR1 and run the same GSP-RM bringup code that SLM-OS
 would run bare-metal.
 
-**Automation:** Sections §2, §4, and §6 are packaged as
-[`test-pc-vfio-postinstall.sh`](./test-pc-vfio-postinstall.sh) —
-run it as root after a fresh Ubuntu Desktop install to apply the
-VFIO config, IOMMU cmdline, and serial console in one shot. The
-manual steps below remain the reference.
+**Automation:** The post-install part of §1 (enabling the `multiverse`
+and `restricted` repositories, then installing the dev tools,
+`libnvidia-compute-535` and `openssh-server`) and §2, §4 and §6 are packaged
+as [`test-pc-vfio-postinstall.sh`](./test-pc-vfio-postinstall.sh). It runs as
+root after a fresh Ubuntu Desktop install and applies those steps in one
+go. The manual steps below remain the reference.
 
 ---
 
@@ -42,12 +43,11 @@ Standard Ubuntu desktop install targeting the external SSD:
 - Install the GRUB bootloader **to the external SSD**, not the
   internal disk. The installer's bootloader-location dropdown
   defaults to the first disk; change it explicitly.
-- At first boot, pick the external SSD in BIOS boot order (or via
-  F12/F11 boot menu each time — depends on your preference for
-  day-to-day default).
-- Use nouveau / Xorg defaults at install time — you need a GUI for
-  the install UI. Drivers get blacklisted in §4 after Linux is
-  running.
+- At first boot, pick the external SSD in the BIOS boot order (or in
+  the F12/F11 boot menu each time, whichever default suits day-to-day
+  use).
+- Use nouveau / Xorg defaults at install time: the installer needs a
+  GUI. Drivers get blacklisted in §4 after Linux is running.
 
 After install, log in and update:
 
@@ -57,8 +57,14 @@ sudo apt install -y build-essential gcc pkg-config linux-headers-$(uname -r) \
                     pciutils dkms zstd
 ```
 
-Keep the `libnvidia-compute-535` package that already ships — we need
-the firmware blobs from it.
+The GSP firmware blobs come from `libnvidia-compute-535`, in the
+`multiverse` repository; the post-install script enables `multiverse`
+and `restricted` and installs it:
+
+```bash
+sudo add-apt-repository -y multiverse restricted
+sudo apt update && sudo apt install -y libnvidia-compute-535 openssh-server
+```
 
 ---
 
@@ -202,14 +208,14 @@ ls -la /sys/bus/pci/devices/0000:01:00.0/resource{0,1}
 sudo cat /sys/bus/pci/devices/0000:01:00.0/resource | head -2
 ```
 
-You should see `resource0` (~16 MB, BAR0 MMIO) and `resource1`
+The listing shows `resource0` (~16 MB, BAR0 MMIO) and `resource1`
 (~256 MB, BAR1 VRAM aperture).
 
 ---
 
 ## 6. Serial console setup (optional but recommended)
 
-If you want to headless-drive test-pc during GSP iteration:
+For driving test-pc headless during GSP iteration:
 
 ```bash
 sudo tee -a /etc/default/grub <<'EOF'
@@ -262,10 +268,11 @@ Falcon ucode hangs the device (recovery: `echo 1 > /sys/bus/pci/.../reset`).
 Three disks, one active at a time:
 
 - To run Linux: the boot order puts the SD card first and the
-  external SSD second, so switch the card away from `test-pc`
-  (`labctl sdwire host test-pc`, with the machine off) and power-cycle,
-  or press F12 at POST and pick the SSD. Linux GRUB → Ubuntu.
-- To run bare-metal SLM-OS: `labctl sdwire dut test-pc` + power-cycle.
+  external SSD second, so switch the card away from `test-pc` (the
+  labctl MCP tool `sdwire_to_host`, with the machine off) and
+  power-cycle, or press F12 at POST and pick the SSD. Linux GRUB → Ubuntu.
+- To run bare-metal SLM-OS: labctl `sdwire_to_dut` for `test-pc`, then
+  a power cycle (`power_cycle`).
   BIOS/UEFI sees the SD-wire card; our UEFI disk image's GRUB →
   SLM-OS kernel.
 - The internal disk (old SLM-OS) is never touched. If BIOS prefers
@@ -302,3 +309,7 @@ use an older kernel without ACS enforcement.
 **"vfio-pci binds but `resource0` is zero-length"**
 Check BIOS: "Above 4G decoding" must be enabled. Without it, the GPU's
 BARs don't get a 64-bit address and Linux can't map them.
+
+---
+
+*Last updated: 14 December 2026*
