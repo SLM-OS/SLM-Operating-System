@@ -610,9 +610,10 @@ void el0_sync_handler(struct trap_frame *tf)
          * yields: lock_yielding tests irq::task_irqs_on()
          * (runtime/src/sync.rs), which is true for a task_runs_masked
          * task, so it yields as in the task's own code; such a task is
-         * descheduled only at its own yields, as everywhere else. The trap frame is saved, so a nested exception
-         * cannot lose ELR/SPSR; the DAIF the exception left is restored
-         * before restore_regs writes ELR/SPSR back and erets. */
+         * descheduled only at its own yields, as everywhere else. The
+         * trap frame is saved, so a nested exception cannot lose
+         * ELR/SPSR; the DAIF the exception left is restored before
+         * restore_regs writes ELR/SPSR back and erets. */
         uint64_t daif_entry;
         __asm__ volatile("mrs %0, daif" : "=r"(daif_entry));
         uint64_t daif_task = arch_el0_syscall_daif(daif_entry, tf->spsr,
