@@ -31,4 +31,4 @@ What varied between boots (the inputs the old code read):
 Before the fix, the same image gave xgboost 214 or 108 and cacheus 160 or 164 on
 different boots (`docs/evidence/bench-2026-12/pi5-slmos/policy-boot{7,8,9}.txt`).
 
-Files: `pi-5-2-boot{1,2,3}.txt`, `jetson-nano-1-boot{1,2,3}.txt` (rows as printed).
+Files: `pi-5-2-boot{1,2,3}.txt`, `jetson-nano-1-boot{1,2,3}.txt`. The rows are as the board printed them, transcribed from labctl serial output under `#`/`##` annotation headers. They are not raw capture files.

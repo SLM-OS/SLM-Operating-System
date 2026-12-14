@@ -1,5 +1,5 @@
 # pi-5-2, image 03949483 (same merge as jetson-nano-1.txt), kernel_2712.img sha256 5fc7557c463718af,
-# SLM-OS build 20261214093125, booted 2026-12-14 ~10:12Z from SD, serial console, verbatim output.
+# SLM-OS build 20261214093125, booted 2026-12-14 ~10:12Z from SD, serial console. Bench output as labctl serial_send returned it, transcribed in order; "#" and "(...)" lines are annotations.
 # The "read from file" row reads a 4 MiB random file uploaded for the purpose into /mnt/files
 # (deleted afterwards). /mnt/files is littlefs over a RAM image of 0:/slmstore/files.lfs
 # (kernel/drivers/persistent_lfs_store.c:165-176 reads with memcpy from priv->data), so that row

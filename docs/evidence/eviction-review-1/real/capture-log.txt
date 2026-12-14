@@ -6,7 +6,7 @@
 #   qwen2.5-1.5b-instruct-q4_k_m.gguf sha256 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e
 #   llama-3.2-1b-instruct-q4_k_m.gguf sha256 6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83
 # Files fetched with scripts/tools/slm-get.py --host 192.168.4.100 --port 2323 (xget-bin).
-# Verbatim console output follows (prompt-echo lines included).
+# Console output as labctl serial_send returned it, copied in order (prompt echoes included). It is a transcription, not a raw capture file: lines starting with "#" or "->" are annotations added afterwards.
 
 kernel status
 running kernel: SLM-OS 0.4.0 (build 20261214092950, sha 03949483)

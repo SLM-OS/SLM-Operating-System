@@ -1,5 +1,5 @@
 # jetson-nano-1, image 03949483 (main 11ffd8be + eviction-decide-bench 4a1dd99f + slm-access-trace 373a71d8),
-# UEFI-direct session boot 2026-12-14 ~09:37Z, serial console, verbatim output.
+# UEFI-direct session boot 2026-12-14 ~09:37Z, serial console. Bench output as labctl serial_send returned it, transcribed in order; "#" and "(...)" lines are annotations.
 
 bench eviction-decide
 

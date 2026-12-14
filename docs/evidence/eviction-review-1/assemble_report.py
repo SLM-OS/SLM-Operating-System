@@ -30,7 +30,8 @@ out = R("report-template.md")
 for k, v in {"HEADLINE": head, "FAMILIES": fam_block, "PAGESIM": pg, "REAL": real,
              "PERM": R("results/perm-summary.md").strip(), "BREAKEVEN": R("results/breakeven.md").strip(),
              "ISSUES": R("report-parts/issues.md").strip(), "DISSENT": R("report-parts/dissent.md").strip(),
-             "REALLINE": R("report-parts/realline.md").strip()}.items():
+             "REALLINE": R("report-parts/realline.md").strip(),
+             "DECISIONS": R("results/learned-decisions.md").strip()}.items():
     tag = f"<!--{k}-->"
     assert tag in out, tag
     out = out.replace(tag, v)

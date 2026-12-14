@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Workload families from the caching literature, for a 64-block cache.
 
-Every trace is generated from a fixed seed with Python's `random.Random(seed)` only
+Every trace is generated from a fixed seed with Python's `random.Random(f"{family}/{param}/{seed}")` only
 (stdlib; the bytes depend only on the seed and this file). One EVT1 file per
 (family, parameter point, seed), one scenario per file. All accesses go to the weight
 pool (pool 0) with access_pattern 0 (SEQUENTIAL): no production code in SLM-OS sets

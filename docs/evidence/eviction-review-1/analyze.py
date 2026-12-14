@@ -154,7 +154,8 @@ def analyze(s):
 def print_headline(sets):
     """Pooled summary per split: every trace's fault rate minus its point's best
     simple policy (chosen per point as above), averaged over all traces of the
-    split, with a 95 % t interval over traces; and the same for Belady. Points
+    split, with a 95 % t interval over traces; and the same for Belady. Splits with one
+    trace per point (train-exact, ood-real) are left out: their traces are not replicates. Points
     contribute in proportion to their trace counts."""
     pooled = defaultdict(list)
     for s in sets:
@@ -164,6 +165,8 @@ def print_headline(sets):
             if f in rates:
                 groups[(e.get("split", "?"), point_of(e))].append(f)
         for (split, _pt), fs in groups.items():
+            if split in ("train-exact", "ood-real"):
+                continue  # one trace per point: traces are not independent replicates
             pols = set.intersection(*(set(rates[f]) for f in fs))
             best = min((p for p in SIMPLE if p in pols), key=lambda p: sum(rates[f][p] for f in fs))
             for f in fs:

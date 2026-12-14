@@ -59,10 +59,10 @@ families,zipf,ood-literature,zipf-1.3,lfu,slm,10,0.039375,0.0035862929207721157,
 families,zipf,ood-literature,zipf-1.3,lfu,xgboost,10,0.427325,0.007857179032304073,0.4217043127177934,0.4329456872822066,worse,worse
 families,zipf,ood-literature,zipf-1.3,lfu,mlp,10,0.13858333333333334,0.06940337674568656,0.08893514848062267,0.188231518186044,worse,worse
 families,zipf,ood-literature,zipf-1.3,lfu,cacheus,10,0.4273166666666667,0.007864771428950073,0.42169054811108647,0.4329427852222469,worse,worse
-pagesim,pagesim,id-heldout-scenario,gpu_contention,first_candidate,slm,10,0.058304195804195824,0.0039016011051912452,0.05551315850925449,0.061095233099137156,worse,worse
-pagesim,pagesim,id-heldout-scenario,gpu_contention,first_candidate,xgboost,10,0.010316905316905323,0.0049379799769255555,0.006784487238866767,0.013849323394943878,worse,worse
-pagesim,pagesim,id-heldout-scenario,gpu_contention,first_candidate,mlp,10,0.00014957264957266014,0.0002792597554866213,-5.0197745074373435e-05,0.0003493430442196937,no difference shown,–
-pagesim,pagesim,id-heldout-scenario,gpu_contention,first_candidate,cacheus,10,0.0102017427017427,0.004619493154824976,0.0068971563713544435,0.013506329032130957,worse,worse
+pagesim,pagesim,id-heldout-scenario,gpu_contention,first_candidate,slm,10,0.06351999690286403,0.003599278051537417,0.0609452284921881,0.06609476531353996,worse,worse
+pagesim,pagesim,id-heldout-scenario,gpu_contention,first_candidate,xgboost,10,0.013490120343267176,0.0038922391270728883,0.010705780204026356,0.016274460482507996,worse,worse
+pagesim,pagesim,id-heldout-scenario,gpu_contention,first_candidate,mlp,10,-4.705408551562984e-05,0.00020009155751844586,-0.00019019096301287644,9.608279198161674e-05,no difference shown,–
+pagesim,pagesim,id-heldout-scenario,gpu_contention,first_candidate,cacheus,10,0.01248105203524783,0.003491982198582893,0.009983038453964935,0.014979065616530726,worse,worse
 pagesim,pagesim,id-heldout-scenario,hot_swap,first_candidate,slm,10,0.10313347235405512,0.03494708718530413,0.07813383219248893,0.12813311251562132,worse,worse
 pagesim,pagesim,id-heldout-scenario,hot_swap,first_candidate,xgboost,10,-0.028270776310523337,0.021661012526428734,-0.04376613121162119,-0.012775421409425482,better,–
 pagesim,pagesim,id-heldout-scenario,hot_swap,first_candidate,mlp,10,0.0,0.0,0.0,0.0,no difference shown,–
@@ -75,10 +75,10 @@ pagesim,pagesim,id-new-instance,burst_load,random,slm,10,0.053030151498054845,0.
 pagesim,pagesim,id-new-instance,burst_load,random,xgboost,10,-0.07123445198805112,0.048804043674142816,-0.10614676166964307,-0.03632214230645916,better,better
 pagesim,pagesim,id-new-instance,burst_load,random,mlp,10,-0.0717307355786743,0.0494682911223962,-0.1071182192596477,-0.0363432518977009,better,better
 pagesim,pagesim,id-new-instance,burst_load,random,cacheus,10,-0.06999867403525584,0.04785227497726544,-0.10423012940664987,-0.0357672186638618,better,better
-pagesim,pagesim,id-new-instance,mixed_priority,first_candidate,slm,10,0.3037724550898203,0.028872584935401072,0.2831182520630566,0.32442665811658405,worse,worse
-pagesim,pagesim,id-new-instance,mixed_priority,first_candidate,xgboost,10,0.00604220131166241,0.031309793298761365,-0.01635547554912055,0.028439878172445365,no difference shown,–
-pagesim,pagesim,id-new-instance,mixed_priority,first_candidate,mlp,10,-0.0021613915027088315,0.0007927025929836126,-0.002728456776980511,-0.0015943262284371519,better,better
-pagesim,pagesim,id-new-instance,mixed_priority,first_candidate,cacheus,10,-0.000781294553749623,0.03208333972152765,-0.02373233319014735,0.022169744082648102,no difference shown,–
+pagesim,pagesim,id-new-instance,mixed_priority,first_candidate,slm,10,0.32814465474645116,0.029245487522176195,0.3072236932789835,0.3490656162139188,worse,worse
+pagesim,pagesim,id-new-instance,mixed_priority,first_candidate,xgboost,10,0.00465018680587545,0.027100792664886398,-0.014736552384230148,0.02403692599598105,no difference shown,–
+pagesim,pagesim,id-new-instance,mixed_priority,first_candidate,mlp,10,-0.0012709180373850937,0.0013559235425665429,-0.0022408873075282776,-0.00030094876724190975,better,–
+pagesim,pagesim,id-new-instance,mixed_priority,first_candidate,cacheus,10,-0.0010011545340886329,0.029058739317324785,-0.021788524383538174,0.01978621531536091,no difference shown,–
 pagesim,pagesim,id-new-instance,multi_model,first_candidate,slm,10,0.07565866825539481,0.02667523689385615,0.05657635332497138,0.09474098318581825,worse,worse
 pagesim,pagesim,id-new-instance,multi_model,first_candidate,xgboost,10,0.0017680687397070738,0.006269375794140139,-0.0027167725307563903,0.006252910010170538,no difference shown,–
 pagesim,pagesim,id-new-instance,multi_model,first_candidate,mlp,10,-0.00047673427957639625,0.0007953642710978218,-0.0010457036036685464,9.22350445157539e-05,no difference shown,–
@@ -87,10 +87,10 @@ pagesim,pagesim,id-new-instance,multimodel_skew,lfu,slm,10,0.15685746322332214,0
 pagesim,pagesim,id-new-instance,multimodel_skew,lfu,xgboost,10,0.19099683023592975,0.08382443795176509,0.1310324396580252,0.2509612208138343,worse,worse
 pagesim,pagesim,id-new-instance,multimodel_skew,lfu,mlp,10,0.5033300870260462,0.06255363750682752,0.4585819104419516,0.5480782636101408,worse,worse
 pagesim,pagesim,id-new-instance,multimodel_skew,lfu,cacheus,10,0.18773412515286844,0.1121384277164766,0.10751512646119481,0.26795312384454206,worse,worse
-pagesim,pagesim,id-new-instance,single_inference,first_candidate,slm,10,0.3625612561766173,0.17129658896066385,0.2400230582943882,0.48509945405884636,worse,worse
-pagesim,pagesim,id-new-instance,single_inference,first_candidate,xgboost,10,0.000625348542185189,0.008225836781649176,-0.00525906060695505,0.006509757691325427,no difference shown,–
+pagesim,pagesim,id-new-instance,single_inference,first_candidate,slm,10,0.3621425958895359,0.1709101705661267,0.23988082507443306,0.4844043667046387,worse,worse
+pagesim,pagesim,id-new-instance,single_inference,first_candidate,xgboost,10,0.0005190221200692957,0.008283482462989494,-0.005406624265317124,0.006444668505455715,no difference shown,–
 pagesim,pagesim,id-new-instance,single_inference,first_candidate,mlp,10,0.0,0.0,0.0,0.0,no difference shown,–
-pagesim,pagesim,id-new-instance,single_inference,first_candidate,cacheus,10,0.005478556965195053,0.005109883763541397,0.0018231663262383477,0.009133947604151758,worse,–
+pagesim,pagesim,id-new-instance,single_inference,first_candidate,cacheus,10,0.005584883387310951,0.005061656499038946,0.0019639924550721483,0.009205774319549755,worse,–
 train,pagesim,train-exact,adversarial,random,slm,1,0.9582,,,,n=1,n=1
 train,pagesim,train-exact,adversarial,random,xgboost,1,-0.013199999999999996,,,,n=1,n=1
 train,pagesim,train-exact,adversarial,random,mlp,1,0.0011999999999999997,,,,n=1,n=1

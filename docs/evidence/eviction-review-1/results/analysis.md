@@ -131,17 +131,17 @@ Paired difference against the point's best simple policy (fault rate, policy min
 
 | point | n | lru | lfu | arc | arc_ref | clock | random | first_candidate | load_mru | slm | xgboost | mlp | cacheus | belady |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| gpu_contention | 10 | 0.7278 | 0.7278 | 0.7278 | 0.7278 | 0.7278 | 0.7275 | **0.6694** | 0.6694 | 0.7278 | 0.6798 | 0.6696 | 0.6797 | 0.6404 |
+| gpu_contention | 10 | 0.7276 | 0.7276 | 0.7276 | 0.7276 | 0.7276 | 0.7270 | **0.6641** | 0.6641 | 0.7276 | 0.6776 | 0.6640 | 0.6765 | 0.6336 |
 | hot_swap | 10 | 0.7776 | 0.7776 | 0.7369 | 0.7776 | 0.7776 | 0.7110 | **0.6745** | 0.6745 | 0.7776 | 0.6462 | 0.6745 | 0.6501 | 0.5540 |
 
 Paired difference against the point's best simple policy (fault rate, policy minus best simple; negative = fewer faults):
 
 | point | best simple | policy | mean diff | SD | 95 % CI | verdict | Bonferroni |
 |---|---|---|---|---|---|---|---|
-| gpu_contention | first_candidate | slm | +0.0583 | 0.0039 | [+0.0555, +0.0611] | worse | worse |
-| gpu_contention | first_candidate | xgboost | +0.0103 | 0.0049 | [+0.0068, +0.0138] | worse | worse |
-| gpu_contention | first_candidate | mlp | +0.0001 | 0.0003 | [-0.0001, +0.0003] | no difference shown | – |
-| gpu_contention | first_candidate | cacheus | +0.0102 | 0.0046 | [+0.0069, +0.0135] | worse | worse |
+| gpu_contention | first_candidate | slm | +0.0635 | 0.0036 | [+0.0609, +0.0661] | worse | worse |
+| gpu_contention | first_candidate | xgboost | +0.0135 | 0.0039 | [+0.0107, +0.0163] | worse | worse |
+| gpu_contention | first_candidate | mlp | -0.0000 | 0.0002 | [-0.0002, +0.0001] | no difference shown | – |
+| gpu_contention | first_candidate | cacheus | +0.0125 | 0.0035 | [+0.0100, +0.0150] | worse | worse |
 | hot_swap | first_candidate | slm | +0.1031 | 0.0349 | [+0.0781, +0.1281] | worse | worse |
 | hot_swap | first_candidate | xgboost | -0.0283 | 0.0217 | [-0.0438, -0.0128] | better | – |
 | hot_swap | first_candidate | mlp | +0.0000 | 0.0000 | [+0.0000, +0.0000] | no difference shown | – |
@@ -153,10 +153,10 @@ Paired difference against the point's best simple policy (fault rate, policy min
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | adversarial | 10 | 1.0000 | 1.0000 | 0.4457 | 1.0000 | 1.0000 | 0.3966 | 0.2355 | **0.2353** | 1.0000 | 0.2273 | 0.2353 | 0.2270 | 0.2259 |
 | burst_load | 10 | 0.4560 | 0.4512 | 0.4216 | 0.4512 | 0.4636 | **0.4030** | 0.5019 | 0.5019 | 0.4560 | 0.3317 | 0.3312 | 0.3330 | 0.3292 |
-| mixed_priority | 10 | 0.8646 | 0.8646 | 0.7866 | 0.8646 | 0.8646 | 0.6976 | **0.5608** | 0.5608 | 0.8646 | 0.5669 | 0.5587 | 0.5601 | 0.4382 |
+| mixed_priority | 10 | 0.8638 | 0.8638 | 0.7833 | 0.8638 | 0.8638 | 0.6759 | **0.5357** | 0.5357 | 0.8638 | 0.5403 | 0.5344 | 0.5347 | 0.3991 |
 | multi_model | 10 | 0.7701 | 0.7701 | 0.7694 | 0.7701 | 0.7701 | 0.7617 | **0.6945** | 0.6945 | 0.7701 | 0.6962 | 0.6940 | 0.6950 | 0.6215 |
 | multimodel_skew | 10 | 0.6381 | **0.4813** | 0.5556 | 0.4813 | 0.6694 | 0.6282 | 0.4913 | 0.4813 | 0.6381 | 0.6723 | 0.9846 | 0.6690 | 0.4813 |
-| single_inference | 10 | 0.7997 | 0.7997 | 0.6542 | 0.7997 | 0.7997 | 0.5999 | **0.4372** | 0.4372 | 0.7997 | 0.4378 | 0.4372 | 0.4427 | 0.4314 |
+| single_inference | 10 | 0.7997 | 0.7997 | 0.6544 | 0.7997 | 0.7997 | 0.6005 | **0.4376** | 0.4376 | 0.7997 | 0.4381 | 0.4376 | 0.4432 | 0.4319 |
 
 Paired difference against the point's best simple policy (fault rate, policy minus best simple; negative = fewer faults):
 
@@ -170,10 +170,10 @@ Paired difference against the point's best simple policy (fault rate, policy min
 | burst_load | random | xgboost | -0.0712 | 0.0488 | [-0.1061, -0.0363] | better | better |
 | burst_load | random | mlp | -0.0717 | 0.0495 | [-0.1071, -0.0363] | better | better |
 | burst_load | random | cacheus | -0.0700 | 0.0479 | [-0.1042, -0.0358] | better | better |
-| mixed_priority | first_candidate | slm | +0.3038 | 0.0289 | [+0.2831, +0.3244] | worse | worse |
-| mixed_priority | first_candidate | xgboost | +0.0060 | 0.0313 | [-0.0164, +0.0284] | no difference shown | – |
-| mixed_priority | first_candidate | mlp | -0.0022 | 0.0008 | [-0.0027, -0.0016] | better | better |
-| mixed_priority | first_candidate | cacheus | -0.0008 | 0.0321 | [-0.0237, +0.0222] | no difference shown | – |
+| mixed_priority | first_candidate | slm | +0.3281 | 0.0292 | [+0.3072, +0.3491] | worse | worse |
+| mixed_priority | first_candidate | xgboost | +0.0047 | 0.0271 | [-0.0147, +0.0240] | no difference shown | – |
+| mixed_priority | first_candidate | mlp | -0.0013 | 0.0014 | [-0.0022, -0.0003] | better | – |
+| mixed_priority | first_candidate | cacheus | -0.0010 | 0.0291 | [-0.0218, +0.0198] | no difference shown | – |
 | multi_model | first_candidate | slm | +0.0757 | 0.0267 | [+0.0566, +0.0947] | worse | worse |
 | multi_model | first_candidate | xgboost | +0.0018 | 0.0063 | [-0.0027, +0.0063] | no difference shown | – |
 | multi_model | first_candidate | mlp | -0.0005 | 0.0008 | [-0.0010, +0.0001] | no difference shown | – |
@@ -182,10 +182,10 @@ Paired difference against the point's best simple policy (fault rate, policy min
 | multimodel_skew | lfu | xgboost | +0.1910 | 0.0838 | [+0.1310, +0.2510] | worse | worse |
 | multimodel_skew | lfu | mlp | +0.5033 | 0.0626 | [+0.4586, +0.5481] | worse | worse |
 | multimodel_skew | lfu | cacheus | +0.1877 | 0.1121 | [+0.1075, +0.2680] | worse | worse |
-| single_inference | first_candidate | slm | +0.3626 | 0.1713 | [+0.2400, +0.4851] | worse | worse |
-| single_inference | first_candidate | xgboost | +0.0006 | 0.0082 | [-0.0053, +0.0065] | no difference shown | – |
+| single_inference | first_candidate | slm | +0.3621 | 0.1709 | [+0.2399, +0.4844] | worse | worse |
+| single_inference | first_candidate | xgboost | +0.0005 | 0.0083 | [-0.0054, +0.0064] | no difference shown | – |
 | single_inference | first_candidate | mlp | +0.0000 | 0.0000 | [+0.0000, +0.0000] | no difference shown | – |
-| single_inference | first_candidate | cacheus | +0.0055 | 0.0051 | [+0.0018, +0.0091] | worse | – |
+| single_inference | first_candidate | cacheus | +0.0056 | 0.0051 | [+0.0020, +0.0092] | worse | – |
 
 ## Set `train`: 8 traces, 8 points, 0 comparisons
 
@@ -248,21 +248,16 @@ Paired difference against the point's best simple policy (fault rate, policy min
 | families | ood-literature | 150 | 0.3696 | mlp | +0.1555 | [+0.1271, +0.1839] |
 | families | ood-literature | 150 | 0.3696 | slm | +0.2269 | [+0.1874, +0.2664] |
 | families | ood-literature | 150 | 0.3696 | xgboost | +0.2586 | [+0.2298, +0.2873] |
-| pagesim | id-heldout-scenario | 20 | 0.6720 | belady | -0.0748 | [-0.1025, -0.0471] |
-| pagesim | id-heldout-scenario | 20 | 0.6720 | cacheus | -0.0071 | [-0.0178, +0.0036] |
-| pagesim | id-heldout-scenario | 20 | 0.6720 | mlp | +0.0001 | [-0.0000, +0.0002] |
-| pagesim | id-heldout-scenario | 20 | 0.6720 | slm | +0.0807 | [+0.0651, +0.0963] |
-| pagesim | id-heldout-scenario | 20 | 0.6720 | xgboost | -0.0090 | [-0.0207, +0.0027] |
-| pagesim | id-new-instance | 60 | 0.4687 | belady | -0.0474 | [-0.0608, -0.0341] |
-| pagesim | id-new-instance | 60 | 0.4687 | cacheus | +0.0191 | [-0.0052, +0.0435] |
-| pagesim | id-new-instance | 60 | 0.4687 | mlp | +0.0715 | [+0.0201, +0.1229] |
-| pagesim | id-new-instance | 60 | 0.4687 | slm | +0.2861 | [+0.2186, +0.3536] |
-| pagesim | id-new-instance | 60 | 0.4687 | xgboost | +0.0200 | [-0.0034, +0.0435] |
-| train | train-exact | 8 | 0.5175 | belady | -0.0551 | [-0.0967, -0.0136] |
-| train | train-exact | 8 | 0.5175 | cacheus | -0.0117 | [-0.0549, +0.0315] |
-| train | train-exact | 8 | 0.5175 | mlp | +0.0485 | [-0.0994, +0.1963] |
-| train | train-exact | 8 | 0.5175 | slm | +0.2643 | [+0.0187, +0.5099] |
-| train | train-exact | 8 | 0.5175 | xgboost | -0.0060 | [-0.0558, +0.0438] |
+| pagesim | id-heldout-scenario | 20 | 0.6693 | belady | -0.0755 | [-0.1029, -0.0480] |
+| pagesim | id-heldout-scenario | 20 | 0.6693 | cacheus | -0.0060 | [-0.0171, +0.0051] |
+| pagesim | id-heldout-scenario | 20 | 0.6693 | mlp | -0.0000 | [-0.0001, +0.0000] |
+| pagesim | id-heldout-scenario | 20 | 0.6693 | slm | +0.0833 | [+0.0685, +0.0981] |
+| pagesim | id-heldout-scenario | 20 | 0.6693 | xgboost | -0.0074 | [-0.0197, +0.0049] |
+| pagesim | id-new-instance | 60 | 0.4646 | belady | -0.0497 | [-0.0640, -0.0354] |
+| pagesim | id-new-instance | 60 | 0.4646 | cacheus | +0.0191 | [-0.0052, +0.0434] |
+| pagesim | id-new-instance | 60 | 0.4646 | mlp | +0.0716 | [+0.0203, +0.1230] |
+| pagesim | id-new-instance | 60 | 0.4646 | slm | +0.2901 | [+0.2225, +0.3576] |
+| pagesim | id-new-instance | 60 | 0.4646 | xgboost | +0.0198 | [-0.0036, +0.0432] |
 
 ## Tally (95 % CI verdicts)
 

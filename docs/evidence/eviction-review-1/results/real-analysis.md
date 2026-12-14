@@ -54,11 +54,6 @@ Paired difference against the point's best simple policy (fault rate, policy min
 
 | set | split | traces | mean best-simple fault rate | policy | mean diff vs best simple | 95 % CI |
 |---|---|---|---|---|---|---|
-| real | ood-real | 8 | 0.3252 | belady | -0.0700 | [-0.1199, -0.0201] |
-| real | ood-real | 8 | 0.3252 | cacheus | +0.0732 | [+0.0089, +0.1375] |
-| real | ood-real | 8 | 0.3252 | mlp | +0.0509 | [-0.0202, +0.1219] |
-| real | ood-real | 8 | 0.3252 | slm | +0.3163 | [+0.1678, +0.4648] |
-| real | ood-real | 8 | 0.3252 | xgboost | +0.0637 | [-0.0007, +0.1281] |
 
 ## Tally (95 % CI verdicts)
 
