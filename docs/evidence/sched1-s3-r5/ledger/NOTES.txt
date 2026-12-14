@@ -1,0 +1,22 @@
+sched-1 S3 final ledger: base fbbd0ebf vs final production head 207b0fc8, 2026-12-14
+====================================================================================
+Images built by the orchestrator from clean trees (PROVENANCE.txt, tracked_changes=0):
+  jetson: base-jet-prod 87678fa5 (SLMOS.efi default) / s3r5f-jet-prod 5496a1cc (SESSION boot)
+  pi-5-1: sched1-r4-base-pi5-prod.bin 3fedbc54 / sched1-r7-s3r5f-pi5-prod.bin 5fe081dc
+Per boot: kernel status (sha checked on every boot), bench context x3, bench ipc same 1000 x3.
+Order final, base, final, base, ... (4+4 per board, one session per board).
+Jetson 12:41-12:59Z (ct 600-656), Pi 13:02-13:10Z (ct 700-755).
+Statistic: mean of per-boot means; Welch t on the boot means, n=4+4.
+Raw serial: jet-ledger-raw.txt, pi-ledger-raw.txt; cross-check against quick.tsv: 16 rows, 0 mismatches.
+jet-b6: the ct 640 call returned an MCP "Error executing tool" with no output; an extra run (ct 642)
+replaced it, so that boot's ipc values are ct 639, 641, 642 (ctmap.tsv).
+
+  board          bench      base     final    delta            t
+  jetson-nano-2  context    161.25   162.67   +1.42 (+0.88%)   2.85
+  jetson-nano-2  ipc same   621.17   675.08  +53.92 (+8.68%)  71.3
+  pi-5-1         context    237.42   239.83   +2.42 (+1.02%)   5.39
+  pi-5-1         ipc same   860.00   900.75  +40.75 (+4.74%)  43.5
+
+Compared with r4 (1594e5d2, conditional clear, same method): Jetson ipc +60.83 -> +53.92 (the A/B
+predicted about -7), Pi ipc +38.75 -> +40.75 (different session; the Pi A/B was not run, so the Pi
+difference between the two forms is not measured). Context deltas within about 1 ns of r4 on both.

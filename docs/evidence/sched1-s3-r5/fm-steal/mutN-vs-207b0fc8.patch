@@ -1,0 +1,20 @@
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index b7ba8595..5dde35fe 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -1872,14 +1872,7 @@ static int migrate_task(struct task *task, uint32_t target_cpu, bool *unqueued)
+         spin_lock_nested(SPINLOCK_AT(rq_lock, second), 1);
+         SWO_RQ_OWN(second, __LINE__);
+ 
+-        if (task->assigned_cpu != old_cpu) {
+-            /* Moved between the snapshot and the locks: retry from the
+-             * queue it is on now. */
+-            SWO_RQ_DISOWN(second);
+-            spin_unlock(SPINLOCK_AT(rq_lock, second));
+-            rq_unlock_masked(first);
+-            continue;
+-        }
++        /* mutN (sched-1 S3 r5): re-check removed. */
+ 
+         task_state_t st = __atomic_load_n(&task->state, __ATOMIC_ACQUIRE);
+         if (st == TASK_READY) {

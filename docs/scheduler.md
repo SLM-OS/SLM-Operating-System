@@ -864,7 +864,10 @@ round trip on pi-5-1 and +107.5 ns on jetson-nano-2):
   `SCHED_AFFINITY_TRANSIT_US` for `sched_set_task_affinity`).
   `test_terminate_vs_real_steal` and `test_terminate_vs_real_rebalance`
   terminate a task inside the real steal and rebalance windows
-  (race points 406, 407 and 403). A READY task on no queue with
+  (race points 406, 407 and 403); `test_migrate_stolen_mid_migration`
+  runs `sched_migrate_task` inside the real steal window and requires
+  "not moved" (1), with the task then on exactly one queue that its
+  `assigned_cpu` names. A READY task on no queue with
   the flag clear was removed by `scheduler_remove_task` or never queued;
   `task_kill` leaves it to its creator (`TASK_KILL_BUSY` after 1 s),
   `scheduler_terminate_task` (whose caller holds it) marks it TERMINATED.

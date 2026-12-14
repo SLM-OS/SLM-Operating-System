@@ -1,0 +1,4 @@
+base-jet-prod head=fbbd0ebf6585fcbe9614ec63ade2f2813a615e59 tracked_changes=0 cmd='make kernel PLATFORM=JETSON_ORIN_NANO' sha256=87678fa5d793e5c0 built=2026-12-08T18:13:55Z
+base-pi5-prod head=fbbd0ebf6585fcbe9614ec63ade2f2813a615e59 tracked_changes=0 cmd='make kernel PLATFORM=RASPI5' sha256=3fedbc544309d242 built=2026-12-13T09:29:05Z
+s3r5f-jet-prod head=207b0fc88ca5d6abf89ed28f21b6b72d937ae05c tracked_changes=0 cmd='make kernel PLATFORM=JETSON_ORIN_NANO' sha256=5496a1cc53769603 built=2026-12-14T12:09:35Z
+s3r5f-pi5-prod head=207b0fc88ca5d6abf89ed28f21b6b72d937ae05c tracked_changes=0 cmd='make kernel PLATFORM=RASPI5' sha256=5fe081dc631fd773 built=2026-12-14T12:11:14Z
