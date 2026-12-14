@@ -282,6 +282,22 @@ RustPoolStats rust_weight_pool_stats(void);     // Weight pool (model parameters
 RustPoolStats rust_workspace_pool_stats(void);  // Workspace pool (inference scratch)
 ```
 
+### SLM access recorder (called from C)
+
+`slm trace` (eviction-review-1) records the forward pass's weight-tensor
+reads and KV appends and views (`runtime/src/slm/access_trace.rs`):
+
+```c
+typedef struct {
+    uint8_t kind; uint8_t _pad; int16_t layer;  // kind: 0 weight, 1/2 K/V append, 3/4 K/V view
+    uint32_t len; uint64_t offset;              // bytes; weight-buffer or K/V array offset
+} RustSlmAccessRecord;                          // 16 bytes, _Static_assert'ed
+
+int32_t  rust_slm_trace_ctl(uint32_t op, uint32_t arg);  // 0 arm(capacity), 1 stop, 2 clear
+void     rust_slm_trace_counts(uint64_t *recorded, uint64_t *dropped, uint32_t *armed);
+uint32_t rust_slm_trace_copy(uint64_t start, RustSlmAccessRecord *out, uint32_t max);
+```
+
 ### Model Loader (called from C)
 
 The model loader parses ONNX models and manages a registry of loaded models. Implemented in Rust (`runtime/src/loader/`) with C FFI wrappers.

@@ -130,6 +130,8 @@ impl KvCache {
         let pos_off = self.len.checked_mul(per_pos)?;
         let off = layer_base.checked_add(pos_off)?;
         let end = off.checked_add(per_pos)?;
+        crate::slm::access_trace::record_kv(crate::slm::access_trace::KIND_K_APPEND, layer, off, per_pos);
+        crate::slm::access_trace::record_kv(crate::slm::access_trace::KIND_V_APPEND, layer, off, per_pos);
 
         // Bounds: `off + per_pos <= n_layers * max_ctx * per_pos`,
         // guaranteed by the layer/len checks above plus the overflow-free
@@ -205,6 +207,7 @@ impl KvCache {
         if end > self.k.len() {
             return None;
         }
+        crate::slm::access_trace::record_kv(crate::slm::access_trace::KIND_K_VIEW, layer, layer_base, span);
         Some(&self.k[layer_base..end])
     }
 
@@ -221,6 +224,7 @@ impl KvCache {
         if end > self.v.len() {
             return None;
         }
+        crate::slm::access_trace::record_kv(crate::slm::access_trace::KIND_V_VIEW, layer, layer_base, span);
         Some(&self.v[layer_base..end])
     }
 

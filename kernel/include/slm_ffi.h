@@ -582,6 +582,27 @@ typedef struct {
 extern int32_t rust_eviction_get_trajectory(
     RustTrajectoryEntry *out, uint32_t max_entries);
 
+/*
+ * SLM access recorder (`slm trace`, eviction-review-1). Records weight
+ * tensor reads and KV appends/views of the forward pass while armed.
+ * Record layout MUST match Rust `slm::access_trace::AccessRecord`.
+ */
+typedef struct {
+    uint8_t kind;      /* 0 weight, 1 K append, 2 V append, 3 K view, 4 V view */
+    uint8_t _pad;
+    int16_t layer;     /* block, or -1 outside the blocks */
+    uint32_t len;      /* bytes */
+    uint64_t offset;   /* weight-buffer offset, or K/V array byte offset */
+} RustSlmAccessRecord;
+
+_Static_assert(sizeof(RustSlmAccessRecord) == 16,
+               "RustSlmAccessRecord must match the Rust layout");
+
+/* op 0 arm (arg = capacity in records), 1 stop, 2 clear. 0 or -1. */
+extern int32_t rust_slm_trace_ctl(uint32_t op, uint32_t arg);
+extern void rust_slm_trace_counts(uint64_t *recorded, uint64_t *dropped, uint32_t *armed);
+extern uint32_t rust_slm_trace_copy(uint64_t start, RustSlmAccessRecord *out, uint32_t max);
+
 /* Per-policy average select_victim latency in nanoseconds over
  * `iterations` calls. Returns UINT64_MAX on error (unknown policy,
  * feature off, bogus clock, zero iterations). Used by the M9 bench

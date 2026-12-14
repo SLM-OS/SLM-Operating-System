@@ -1858,6 +1858,58 @@ mod tests {
         reset_for_tests();
     }
 
+    /// The access recorder (eviction-review-1) sees every weight tensor of
+    /// every block once per token, and each layer's K/V append and view
+    /// covering positions `0..=pos`.
+    #[test]
+    fn access_trace_records_each_token_forward_pass() {
+        use crate::slm::access_trace as t;
+        let model = load_tiny();
+        let mut session = Session::open_with(model, 16, Sampler::Greedy, 0, OpenPath::PerOp).unwrap();
+        let n_vocab = session.vocab_size as usize;
+        let mut scratch = ForwardScratch::new(&session.arch, session.max_ctx, n_vocab, session.rope_factors.as_deref());
+        let n_layers = session.arch.block_count as usize;
+        let per_pos_bytes = (session.arch.head_count_kv * session.arch.head_dim) as u32 * 2;
+        let tokens = [1u32, 40, 77];
+        assert!(t::arm(100_000));
+        for token in tokens {
+            registry::with_loaded_slm(model as usize, |slm| {
+                forward_one(&mut session, slm, token, &mut scratch).unwrap();
+            })
+            .unwrap();
+        }
+        t::stop();
+        let (n, dropped) = t::counts();
+        assert_eq!(dropped, 0);
+        let mut recs = alloc::vec![t::AccessRecord::default(); n];
+        assert_eq!(t::copy_out(0, &mut recs), n);
+        t::clear();
+        reset_for_tests();
+
+        let count = |kind: u8| recs.iter().filter(|r| r.kind == kind).count();
+        for kind in [t::KIND_K_APPEND, t::KIND_V_APPEND, t::KIND_K_VIEW, t::KIND_V_VIEW] {
+            assert_eq!(count(kind), n_layers * tokens.len(), "kind {kind}");
+        }
+        // Weight reads per token are the same set of tensors each time.
+        let weights: Vec<&t::AccessRecord> = recs.iter().filter(|r| r.kind == t::KIND_WEIGHT).collect();
+        assert!(!weights.is_empty());
+        assert_eq!(weights.len() % tokens.len(), 0);
+        let per_token = weights.len() / tokens.len();
+        for i in 0..per_token {
+            assert_eq!((weights[i].offset, weights[i].len), (weights[i + per_token].offset, weights[i + per_token].len));
+        }
+        for l in 0..n_layers as i16 {
+            assert!(weights.iter().any(|r| r.layer == l), "no weight read in block {l}");
+        }
+        assert!(weights.iter().any(|r| r.layer == -1), "embedding / LM head");
+        // The view at position p covers p + 1 positions from the layer base.
+        let views: Vec<&t::AccessRecord> = recs.iter().filter(|r| r.kind == t::KIND_K_VIEW && r.layer == 0).collect();
+        for (p, v) in views.iter().enumerate() {
+            assert_eq!(v.len, per_pos_bytes * (p as u32 + 1));
+            assert_eq!(v.offset, 0);
+        }
+    }
+
     // ---- through the FFI and the text path ---------------------------------
 
     struct Collected {
