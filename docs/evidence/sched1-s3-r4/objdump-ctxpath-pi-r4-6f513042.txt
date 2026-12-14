@@ -1,4 +1,5 @@
-# objdump -d of the bench context path functions, pi production image (build-pi) of head = 6f51304283ad4e3d0328c19e74250e46a6ca460b (rewritten from c81b2148eb33049c5508e58e4f09979132adbb5c, same source), dirty files 2
+# objdump -d --no-show-raw-insn, pi production (1594e5d2, production source = 6f513042) image (build-pi) of 1594e5d2579761b0c3c055837835336d966c0859, tracked changes 0; functions in this order: yield schedule pick_next_task pick_ready_locked add_to_cpu_queue_locked switch_to ctx_task cpu_logical_id task_current task_set_current sched_trace_record_switch
+
 000000000008cea8 <yield>:
    8cea8:	b	8bfa0 <schedule>
 
@@ -13,7 +14,7 @@
    8bfbc:	mrs	x19, daif
    8bfc0:	msr	daifset, #0x2
    8bfc4:	mrs	x0, mpidr_el1
-   8bfc8:	adrp	x20, 951000 <task_table_fallback+0xfc00>
+   8bfc8:	adrp	x20, 9a1000 <task_table_fallback+0xfc00>
    8bfcc:	bl	9f0a0 <cpu_logical_id>
    8bfd0:	add	x20, x20, #0x440
    8bfd4:	cmp	w0, #0x0
@@ -30,7 +31,7 @@
    8c000:	add	w0, w0, #0x1
    8c004:	str	w0, [x1, #8]
    8c008:	cbz	x2, 8c394 <schedule+0x3f4>
-   8c00c:	adrp	x21, 919000 <vmm_state>
+   8c00c:	adrp	x21, 969000 <vmm_state>
    8c010:	add	x26, x21, #0xc
    8c014:	add	x23, x20, #0x680
    8c018:	mov	w24, #0x1                   	// #1
@@ -115,7 +116,7 @@
    8c154:	cmp	w0, #0x3
    8c158:	b.eq	8c37c <schedule+0x3dc>  // b.none
    8c15c:	mov	x0, x24
-   8c160:	adrp	x20, 953000 <steal_ph_bound+0x8>
+   8c160:	adrp	x20, 9a3000 <steal_ph_bound+0x8>
    8c164:	bl	88810 <task_set_current>
    8c168:	mov	x1, x23
    8c16c:	mov	w0, w28
@@ -129,8 +130,8 @@
    8c18c:	cmp	w28, #0x7
    8c190:	b.hi	8c1d0 <schedule+0x230>  // b.pmore
    8c194:	add	x1, x27, x27, lsl #2
-   8c198:	adrp	x6, 954000 <preempt_disabled+0x100>
-   8c19c:	adrp	x2, 952000 <cpu_steal_deques+0x140>
+   8c198:	adrp	x6, 9a4000 <preempt_disabled+0x100>
+   8c19c:	adrp	x2, 9a2000 <cpu_steal_deques+0x140>
    8c1a0:	add	x6, x6, #0x100
    8c1a4:	add	x2, x2, #0x540
    8c1a8:	add	x1, x27, x1, lsl #2
@@ -179,7 +180,7 @@
    8c254:	mov	w0, w19
    8c258:	str	wzr, [x20, x1]
    8c25c:	bl	8bab0 <steal_pdwin_clear>
-   8c260:	adrp	x1, b68000 <reschedule_pending>
+   8c260:	adrp	x1, bb8000 <reschedule_pending>
    8c264:	sbfiz	x0, x19, #6, #32
    8c268:	ldp	x19, x20, [sp, #16]
    8c26c:	ldp	x21, x22, [sp, #32]
@@ -257,8 +258,8 @@
    8c38c:	dmb	ish
    8c390:	b	8c2e0 <schedule+0x340>
    8c394:	ldr	w0, [x1, #20]
-   8c398:	adrp	x24, 952000 <cpu_steal_deques+0x140>
-   8c39c:	adrp	x21, 919000 <vmm_state>
+   8c398:	adrp	x24, 9a2000 <cpu_steal_deques+0x140>
+   8c39c:	adrp	x21, 969000 <vmm_state>
    8c3a0:	str	x4, [sp, #96]
    8c3a4:	add	w0, w0, #0x1
    8c3a8:	str	w0, [x1, #20]
@@ -318,14 +319,14 @@
    8c480:	mov	w10, #0xb                   	// #11
    8c484:	lsl	x0, x0, #7
    8c488:	add	x2, x1, #0xb80
-   8c48c:	adrp	x1, 967000 <g_sessions+0x228>
+   8c48c:	adrp	x1, 9b7000 <g_sessions+0x228>
    8c490:	ldr	w3, [x2, x0]
    8c494:	add	x6, x2, x0
    8c498:	ldr	w1, [x1, #3584]
    8c49c:	add	w3, w3, #0x1
    8c4a0:	str	w3, [x2, x0]
    8c4a4:	ccmp	w1, #0x1, #0x0, ne	// ne = any
-   8c4a8:	adrp	x2, 954000 <preempt_disabled+0x100>
+   8c4a8:	adrp	x2, 9a4000 <preempt_disabled+0x100>
    8c4ac:	str	x12, [x6, #80]
    8c4b0:	add	x2, x2, #0x100
    8c4b4:	b.hi	8c9f0 <schedule+0xa50>  // b.pmore
@@ -361,13 +362,13 @@
    8c52c:	ands	w0, w25, w0
    8c530:	str	w0, [sp, #140]
    8c534:	b.ne	8cb78 <schedule+0xbd8>  // b.any
-   8c538:	adrp	x2, 919000 <vmm_state>
+   8c538:	adrp	x2, 969000 <vmm_state>
    8c53c:	add	x26, x2, #0xc
    8c540:	cmp	w1, w11
    8c544:	b.ls	8cd14 <schedule+0xd74>  // b.plast
    8c548:	ldr	x0, [sp, #128]
    8c54c:	add	x14, x27, x27, lsl #1
-   8c550:	adrp	x2, 919000 <vmm_state>
+   8c550:	adrp	x2, 969000 <vmm_state>
    8c554:	add	x26, x2, #0xc
    8c558:	mov	w24, #0x0                   	// #0
    8c55c:	stp	x19, x4, [sp, #184]
@@ -390,7 +391,7 @@
    8c5a0:	msub	w1, w2, w1, w0
    8c5a4:	cmp	w4, w1
    8c5a8:	b.eq	8c7f0 <schedule+0x850>  // b.none
-   8c5ac:	adrp	x0, 953000 <steal_ph_bound+0x8>
+   8c5ac:	adrp	x0, 9a3000 <steal_ph_bound+0x8>
    8c5b0:	ubfiz	x3, x1, #6, #32
    8c5b4:	add	x0, x0, #0x640
    8c5b8:	add	x2, x20, #0xa80
@@ -535,7 +536,7 @@
    8c7e4:	ldr	w1, [x0, #40]
    8c7e8:	add	w1, w1, #0x1
    8c7ec:	str	w1, [x0, #40]
-   8c7f0:	adrp	x0, 967000 <g_sessions+0x228>
+   8c7f0:	adrp	x0, 9b7000 <g_sessions+0x228>
    8c7f4:	add	w22, w22, #0x1
    8c7f8:	ldr	w1, [x0, #3584]
    8c7fc:	cmp	w1, w22
@@ -633,7 +634,7 @@
    8c96c:	add	w22, w22, #0x1
    8c970:	add	w0, w0, #0x1
    8c974:	str	w0, [sp, #208]
-   8c978:	adrp	x0, 967000 <g_sessions+0x228>
+   8c978:	adrp	x0, 9b7000 <g_sessions+0x228>
    8c97c:	ldr	w1, [x0, #3584]
    8c980:	cmp	w1, w22
    8c984:	b.hi	8c598 <schedule+0x5f8>  // b.pmore
@@ -686,7 +687,7 @@
    8ca40:	ldr	w3, [x0, #3180]
    8ca44:	add	w3, w3, #0x1
    8ca48:	str	w3, [x0, #3180]
-   8ca4c:	adrp	x0, 953000 <steal_ph_bound+0x8>
+   8ca4c:	adrp	x0, 9a3000 <steal_ph_bound+0x8>
    8ca50:	add	x0, x0, #0x640
    8ca54:	add	x0, x0, #0x8c0
    8ca58:	ldr	w0, [x0, #64]
@@ -771,7 +772,7 @@
    8cb94:	ldr	w2, [x1, #96]
    8cb98:	cmp	w2, #0xf
    8cb9c:	b.ls	8ccd8 <schedule+0xd38>  // b.plast
-   8cba0:	adrp	x2, 919000 <vmm_state>
+   8cba0:	adrp	x2, 969000 <vmm_state>
    8cba4:	add	x26, x2, #0xc
    8cba8:	b	8c014 <schedule+0x74>
    8cbac:	ldr	x21, [sp, #200]
@@ -855,7 +856,7 @@
    8cce4:	add	x0, x3, x0, lsl #5
    8cce8:	add	x6, x1, x3
    8ccec:	add	w3, w2, #0x1
-   8ccf0:	adrp	x2, 919000 <vmm_state>
+   8ccf0:	adrp	x2, 969000 <vmm_state>
    8ccf4:	add	x0, x0, #0x10
    8ccf8:	add	x26, x2, #0xc
    8ccfc:	add	x0, x24, x0, lsl #2
@@ -890,29 +891,29 @@
    8cd70:	dmb	ish
    8cd74:	msr	daif, x15
    8cd78:	b	8cbec <schedule+0xc4c>
-   8cd7c:	adrp	x0, 6ca000 <wl_mixed_tpls+0x22a8>
+   8cd7c:	adrp	x0, 717000 <wl_mixed_tpls+0x30e8>
    8cd80:	ldr	w1, [x23]
    8cd84:	add	x7, x24, #0x4
-   8cd88:	add	x0, x0, #0xee8
+   8cd88:	add	x0, x0, #0xa8
    8cd8c:	add	x2, x23, #0x4
    8cd90:	ldr	w6, [x24]
    8cd94:	bl	c79b0 <uart_printf>
-   8cd98:	adrp	x0, 6ca000 <wl_mixed_tpls+0x22a8>
-   8cd9c:	add	x0, x0, #0xf78
+   8cd98:	adrp	x0, 717000 <wl_mixed_tpls+0x30e8>
+   8cd9c:	add	x0, x0, #0x138
    8cda0:	bl	c6660 <panic>
    8cda4:	mov	x0, x25
    8cda8:	bl	89610 <spin_unlock>
    8cdac:	msr	daif, x19
-   8cdb0:	adrp	x0, 6ca000 <wl_mixed_tpls+0x22a8>
+   8cdb0:	adrp	x0, 717000 <wl_mixed_tpls+0x30e8>
    8cdb4:	ldr	w3, [x23, #20]
    8cdb8:	mov	w1, w28
    8cdbc:	add	x2, x23, #0x4
-   8cdc0:	add	x0, x0, #0xe90
+   8cdc0:	add	x0, x0, #0x50
    8cdc4:	bl	c6660 <panic>
 
 00000000000895ac <pick_next_task>:
    895ac:	mov	w1, w0
-   895b0:	adrp	x4, 951000 <task_table_fallback+0xfc00>
+   895b0:	adrp	x4, 9a1000 <task_table_fallback+0xfc00>
    895b4:	add	x4, x4, #0x440
    895b8:	ubfiz	x2, x1, #6, #32
    895bc:	ldr	x0, [x4, x2]
@@ -930,17 +931,17 @@
    895ec:	ret
    895f0:	ldr	x0, [x3, #16]
    895f4:	ret
-   895f8:	adrp	x4, 6ca000 <wl_mixed_tpls+0x22a8>
+   895f8:	adrp	x4, 716000 <wl_mixed_tpls+0x20e8>
    895fc:	stp	x29, x30, [sp, #-16]!
    89600:	add	x2, x0, #0x4
    89604:	mov	x29, sp
-   89608:	add	x0, x4, #0x9e8
+   89608:	add	x0, x4, #0xba8
    8960c:	bl	c6660 <panic>
 
 0000000000089630 <pick_ready_locked>:
    89630:	mov	x6, x0
    89634:	ldr	x0, [x0, #16]
-   89638:	adrp	x5, 951000 <task_table_fallback+0xfc00>
+   89638:	adrp	x5, 9a1000 <task_table_fallback+0xfc00>
    8963c:	add	x5, x5, #0x440
    89640:	ubfiz	x7, x1, #6, #32
    89644:	add	x4, x5, #0x440
@@ -987,7 +988,7 @@
    8982c:	cbnz	w0, 898bc <add_to_cpu_queue_locked+0xac>
    89830:	mov	x0, x20
    89834:	bl	896c4 <update_deadline_boost>
-   89838:	adrp	x4, 951000 <task_table_fallback+0xfc00>
+   89838:	adrp	x4, 9a1000 <task_table_fallback+0xfc00>
    8983c:	ubfiz	x1, x19, #6, #32
    89840:	add	x4, x4, #0x440
    89844:	ldr	x2, [x4, x1]
@@ -1024,7 +1025,7 @@
    898c0:	stlrb	wzr, [x0]
    898c4:	mov	x0, x20
    898c8:	bl	896c4 <update_deadline_boost>
-   898cc:	adrp	x4, 951000 <task_table_fallback+0xfc00>
+   898cc:	adrp	x4, 9a1000 <task_table_fallback+0xfc00>
    898d0:	ubfiz	x1, x19, #6, #32
    898d4:	add	x4, x4, #0x440
    898d8:	ldr	x2, [x4, x1]
@@ -1120,12 +1121,12 @@
    d8f94:	stp	x23, x24, [sp, #48]
    d8f98:	mov	w24, w0
    d8f9c:	bl	88668 <task_current>
-   d8fa0:	adrp	x1, b99000 <tick+0x1050>
+   d8fa0:	adrp	x1, be9000 <tick+0x1050>
    d8fa4:	mov	x23, x0
    d8fa8:	add	x0, x1, #0xf30
    d8fac:	mov	w1, #0x1                   	// #1
    d8fb0:	ldaddal	w1, w1, [x0]
-   d8fb4:	adrp	x19, b99000 <tick+0x1050>
+   d8fb4:	adrp	x19, be9000 <tick+0x1050>
    d8fb8:	add	x19, x19, #0xf08
    d8fbc:	ldr	w0, [x19, #40]
    d8fc0:	cmp	w0, #0x1
@@ -1193,3 +1194,112 @@
    d90b8:	ldp	x29, x30, [sp], #64
    d90bc:	ret
 
+000000000009f0a0 <cpu_logical_id>:
+   9f0a0:	and	x0, x0, #0xffffffffff
+   9f0a4:	and	x0, x0, #0xffffffff00ffffff
+   9f0a8:	cbz	x0, 9f0cc <cpu_logical_id+0x2c>
+   9f0ac:	cmp	x0, #0x100
+   9f0b0:	b.eq	9f0d4 <cpu_logical_id+0x34>  // b.none
+   9f0b4:	cmp	x0, #0x200
+   9f0b8:	b.eq	9f0dc <cpu_logical_id+0x3c>  // b.none
+   9f0bc:	cmp	x0, #0x300
+   9f0c0:	mov	w0, #0x3                   	// #3
+   9f0c4:	csinv	w0, w0, wzr, eq	// eq = none
+   9f0c8:	ret
+   9f0cc:	mov	w0, #0x0                   	// #0
+   9f0d0:	ret
+   9f0d4:	mov	w0, #0x1                   	// #1
+   9f0d8:	ret
+   9f0dc:	mov	w0, #0x2                   	// #2
+   9f0e0:	ret
+
+0000000000088668 <task_current>:
+   88668:	stp	x29, x30, [sp, #-16]!
+   8866c:	mov	x29, sp
+   88670:	mrs	x0, mpidr_el1
+   88674:	bl	9f0a0 <cpu_logical_id>
+   88678:	cmp	w0, #0x0
+   8867c:	csel	w1, w0, wzr, ge	// ge = tcont
+   88680:	cmp	w0, #0x7
+   88684:	b.gt	886a4 <task_current+0x3c>
+   88688:	adrp	x0, 991000 <g_regions+0x1ff98>
+   8868c:	ubfiz	x1, x1, #6, #32
+   88690:	ldp	x29, x30, [sp], #16
+   88694:	add	x0, x0, #0x180
+   88698:	add	x0, x0, #0x40
+   8869c:	ldr	x0, [x0, x1]
+   886a0:	ret
+   886a4:	mov	x0, #0x0                   	// #0
+   886a8:	ldp	x29, x30, [sp], #16
+   886ac:	ret
+
+0000000000088810 <task_set_current>:
+   88810:	stp	x29, x30, [sp, #-32]!
+   88814:	mov	x29, sp
+   88818:	str	x19, [sp, #16]
+   8881c:	mov	x19, x0
+   88820:	mrs	x0, mpidr_el1
+   88824:	bl	9f0a0 <cpu_logical_id>
+   88828:	adrp	x1, 991000 <g_regions+0x1ff98>
+   8882c:	cmp	w0, #0x0
+   88830:	add	x2, x1, #0x180
+   88834:	csel	w1, w0, wzr, ge	// ge = tcont
+   88838:	add	x1, x2, x1, lsl #6
+   8883c:	str	x19, [x1, #64]
+   88840:	ldr	x19, [sp, #16]
+   88844:	ldp	x29, x30, [sp], #32
+   88848:	ret
+
+000000000008dd60 <sched_trace_record_switch>:
+   8dd60:	stp	x29, x30, [sp, #-48]!
+   8dd64:	mov	x29, sp
+   8dd68:	stp	x19, x20, [sp, #16]
+   8dd6c:	adrp	x19, 9a6000 <steal_pdwin+0x1f00>
+   8dd70:	mov	w20, w0
+   8dd74:	add	x19, x19, #0xb08
+   8dd78:	add	x0, x19, #0x10
+   8dd7c:	ldaprb	w0, [x0]
+   8dd80:	tbnz	w0, #0, 8dd90 <sched_trace_record_switch+0x30>
+   8dd84:	ldp	x19, x20, [sp, #16]
+   8dd88:	ldp	x29, x30, [sp], #48
+   8dd8c:	ret
+   8dd90:	stp	x21, x22, [sp, #32]
+   8dd94:	mov	x22, x1
+   8dd98:	mov	x21, x2
+   8dd9c:	bl	ff9e4 <slm_get_time_ns>
+   8dda0:	cbz	x22, 8de20 <sched_trace_record_switch+0xc0>
+   8dda4:	ldr	w2, [x22]
+   8dda8:	mov	w1, #0xfffe                	// #65534
+   8ddac:	and	w6, w2, #0xffff
+   8ddb0:	cmp	w2, w1
+   8ddb4:	csel	w6, w6, w1, ls	// ls = plast
+   8ddb8:	cbz	x21, 8de28 <sched_trace_record_switch+0xc8>
+   8ddbc:	ldr	w2, [x21]
+   8ddc0:	mov	w1, #0xfffe                	// #65534
+   8ddc4:	and	w5, w2, #0xffff
+   8ddc8:	cmp	w2, w1
+   8ddcc:	csel	w5, w5, w1, ls	// ls = plast
+   8ddd0:	and	w20, w20, #0xff
+   8ddd4:	mov	x2, #0x1                   	// #1
+   8ddd8:	ldaddal	x2, x3, [x19]
+   8dddc:	adrp	x4, 9a6000 <steal_pdwin+0x1f00>
+   8dde0:	ubfiz	x3, x3, #4, #12
+   8dde4:	add	x4, x4, #0xb20
+   8dde8:	add	x1, x4, x3
+   8ddec:	str	x0, [x4, x3]
+   8ddf0:	strh	w6, [x1, #8]
+   8ddf4:	strh	w5, [x1, #10]
+   8ddf8:	strb	w20, [x1, #12]
+   8ddfc:	strb	w20, [x1, #13]
+   8de00:	strh	w2, [x1, #14]
+   8de04:	dmb	ish
+   8de08:	add	x19, x19, #0x8
+   8de0c:	ldadd	x2, x2, [x19]
+   8de10:	ldp	x19, x20, [sp, #16]
+   8de14:	ldp	x21, x22, [sp, #32]
+   8de18:	ldp	x29, x30, [sp], #48
+   8de1c:	ret
+   8de20:	mov	w6, #0xffff                	// #65535
+   8de24:	b	8ddb8 <sched_trace_record_switch+0x58>
+   8de28:	mov	w5, #0xffff                	// #65535
+   8de2c:	b	8ddd0 <sched_trace_record_switch+0x70>

@@ -1,8 +1,8 @@
-# objdump -d of the bench context path functions, pi production image (build-pi) of base = fbbd0ebf6585fcbe9614ec63ade2f2813a615e59, dirty files 1
+# objdump -d --no-show-raw-insn, pi production image (build-pi) of fbbd0ebf6585fcbe9614ec63ade2f2813a615e59, tracked changes 0; functions in this order: yield schedule pick_next_task pick_ready_locked add_to_cpu_queue_locked switch_to ctx_task cpu_logical_id task_current task_set_current sched_trace_record_switch
+
 000000000008be48 <yield>:
    8be48:	b	8af50 <schedule>
 
-Disassembly of section .text.user:
 000000000008af50 <schedule>:
    8af50:	stp	x29, x30, [sp, #-240]!
    8af54:	mov	x29, sp
@@ -906,7 +906,6 @@ Disassembly of section .text.user:
    8bd5c:	add	x0, x0, #0x618
    8bd60:	bl	c5200 <panic>
 
-Disassembly of section .text.user:
 0000000000088eec <pick_next_task>:
    88eec:	mov	w1, w0
    88ef0:	adrp	x4, 94e000 <task_table_fallback+0xcc30>
@@ -934,7 +933,6 @@ Disassembly of section .text.user:
    88f48:	add	x0, x4, #0x2d0
    88f4c:	bl	c5200 <panic>
 
-Disassembly of section .text.user:
 0000000000088f70 <pick_ready_locked>:
    88f70:	mov	x6, x0
    88f74:	ldr	x0, [x0, #16]
@@ -974,7 +972,6 @@ Disassembly of section .text.user:
    88ffc:	str	x2, [x5, x1]
    89000:	ret
 
-Disassembly of section .text.user:
 0000000000089150 <add_to_cpu_queue_locked>:
    89150:	stp	x29, x30, [sp, #-32]!
    89154:	mov	x29, sp
@@ -1029,7 +1026,74 @@ Disassembly of section .text.user:
    89218:	ldp	x29, x30, [sp], #32
    8921c:	ret
 
-Disassembly of section .text.user:
+0000000000080328 <switch_to>:
+   80328:	cbz	x0, 803ac <switch_to+0x84>
+   8032c:	add	x2, x0, #0x20
+   80330:	stp	x19, x20, [x2]
+   80334:	stp	x21, x22, [x2, #16]
+   80338:	stp	x23, x24, [x2, #32]
+   8033c:	stp	x25, x26, [x2, #48]
+   80340:	stp	x27, x28, [x2, #64]
+   80344:	stp	x29, x30, [x2, #80]
+   80348:	mov	x3, sp
+   8034c:	str	x3, [x2, #96]
+   80350:	add	x3, x2, #0x70
+   80354:	stp	q0, q1, [x3]
+   80358:	stp	q2, q3, [x3, #32]
+   8035c:	stp	q4, q5, [x3, #64]
+   80360:	stp	q6, q7, [x3, #96]
+   80364:	stp	q8, q9, [x3, #128]
+   80368:	stp	q10, q11, [x3, #160]
+   8036c:	stp	q12, q13, [x3, #192]
+   80370:	stp	q14, q15, [x3, #224]
+   80374:	stp	q16, q17, [x3, #256]
+   80378:	stp	q18, q19, [x3, #288]
+   8037c:	stp	q20, q21, [x3, #320]
+   80380:	stp	q22, q23, [x3, #352]
+   80384:	stp	q24, q25, [x3, #384]
+   80388:	stp	q26, q27, [x3, #416]
+   8038c:	stp	q28, q29, [x3, #448]
+   80390:	stp	q30, q31, [x3, #480]
+   80394:	mrs	x3, fpcr
+   80398:	str	x3, [x2, #624]
+   8039c:	mrs	x3, fpsr
+   803a0:	str	x3, [x2, #632]
+   803a4:	mrs	x3, daif
+   803a8:	str	x3, [x2, #640]
+   803ac:	add	x2, x1, #0x20
+   803b0:	ldr	x3, [x2, #624]
+   803b4:	msr	fpcr, x3
+   803b8:	ldr	x3, [x2, #632]
+   803bc:	msr	fpsr, x3
+   803c0:	add	x3, x2, #0x70
+   803c4:	ldp	q0, q1, [x3]
+   803c8:	ldp	q2, q3, [x3, #32]
+   803cc:	ldp	q4, q5, [x3, #64]
+   803d0:	ldp	q6, q7, [x3, #96]
+   803d4:	ldp	q8, q9, [x3, #128]
+   803d8:	ldp	q10, q11, [x3, #160]
+   803dc:	ldp	q12, q13, [x3, #192]
+   803e0:	ldp	q14, q15, [x3, #224]
+   803e4:	ldp	q16, q17, [x3, #256]
+   803e8:	ldp	q18, q19, [x3, #288]
+   803ec:	ldp	q20, q21, [x3, #320]
+   803f0:	ldp	q22, q23, [x3, #352]
+   803f4:	ldp	q24, q25, [x3, #384]
+   803f8:	ldp	q26, q27, [x3, #416]
+   803fc:	ldp	q28, q29, [x3, #448]
+   80400:	ldp	q30, q31, [x3, #480]
+   80404:	ldr	x3, [x2, #96]
+   80408:	mov	sp, x3
+   8040c:	ldp	x19, x20, [x2]
+   80410:	ldp	x21, x22, [x2, #16]
+   80414:	ldp	x23, x24, [x2, #32]
+   80418:	ldp	x25, x26, [x2, #48]
+   8041c:	ldp	x27, x28, [x2, #64]
+   80420:	ldp	x29, x30, [x2, #80]
+   80424:	ldr	x3, [x2, #640]
+   80428:	msr	daif, x3
+   8042c:	ret
+
 00000000000d7b80 <ctx_task>:
    d7b80:	stp	x29, x30, [sp, #-64]!
    d7b84:	mov	x29, sp
@@ -1112,76 +1176,6 @@ Disassembly of section .text.user:
    d7cb8:	ldp	x29, x30, [sp], #64
    d7cbc:	ret
 
-Disassembly of section .text.user:
-0000000000080328 <switch_to>:
-   80328:	cbz	x0, 803ac <switch_to+0x84>
-   8032c:	add	x2, x0, #0x20
-   80330:	stp	x19, x20, [x2]
-   80334:	stp	x21, x22, [x2, #16]
-   80338:	stp	x23, x24, [x2, #32]
-   8033c:	stp	x25, x26, [x2, #48]
-   80340:	stp	x27, x28, [x2, #64]
-   80344:	stp	x29, x30, [x2, #80]
-   80348:	mov	x3, sp
-   8034c:	str	x3, [x2, #96]
-   80350:	add	x3, x2, #0x70
-   80354:	stp	q0, q1, [x3]
-   80358:	stp	q2, q3, [x3, #32]
-   8035c:	stp	q4, q5, [x3, #64]
-   80360:	stp	q6, q7, [x3, #96]
-   80364:	stp	q8, q9, [x3, #128]
-   80368:	stp	q10, q11, [x3, #160]
-   8036c:	stp	q12, q13, [x3, #192]
-   80370:	stp	q14, q15, [x3, #224]
-   80374:	stp	q16, q17, [x3, #256]
-   80378:	stp	q18, q19, [x3, #288]
-   8037c:	stp	q20, q21, [x3, #320]
-   80380:	stp	q22, q23, [x3, #352]
-   80384:	stp	q24, q25, [x3, #384]
-   80388:	stp	q26, q27, [x3, #416]
-   8038c:	stp	q28, q29, [x3, #448]
-   80390:	stp	q30, q31, [x3, #480]
-   80394:	mrs	x3, fpcr
-   80398:	str	x3, [x2, #624]
-   8039c:	mrs	x3, fpsr
-   803a0:	str	x3, [x2, #632]
-   803a4:	mrs	x3, daif
-   803a8:	str	x3, [x2, #640]
-   803ac:	add	x2, x1, #0x20
-   803b0:	ldr	x3, [x2, #624]
-   803b4:	msr	fpcr, x3
-   803b8:	ldr	x3, [x2, #632]
-   803bc:	msr	fpsr, x3
-   803c0:	add	x3, x2, #0x70
-   803c4:	ldp	q0, q1, [x3]
-   803c8:	ldp	q2, q3, [x3, #32]
-   803cc:	ldp	q4, q5, [x3, #64]
-   803d0:	ldp	q6, q7, [x3, #96]
-   803d4:	ldp	q8, q9, [x3, #128]
-   803d8:	ldp	q10, q11, [x3, #160]
-   803dc:	ldp	q12, q13, [x3, #192]
-   803e0:	ldp	q14, q15, [x3, #224]
-   803e4:	ldp	q16, q17, [x3, #256]
-   803e8:	ldp	q18, q19, [x3, #288]
-   803ec:	ldp	q20, q21, [x3, #320]
-   803f0:	ldp	q22, q23, [x3, #352]
-   803f4:	ldp	q24, q25, [x3, #384]
-   803f8:	ldp	q26, q27, [x3, #416]
-   803fc:	ldp	q28, q29, [x3, #448]
-   80400:	ldp	q30, q31, [x3, #480]
-   80404:	ldr	x3, [x2, #96]
-   80408:	mov	sp, x3
-   8040c:	ldp	x19, x20, [x2]
-   80410:	ldp	x21, x22, [x2, #16]
-   80414:	ldp	x23, x24, [x2, #32]
-   80418:	ldp	x25, x26, [x2, #48]
-   8041c:	ldp	x27, x28, [x2, #64]
-   80420:	ldp	x29, x30, [x2, #80]
-   80424:	ldr	x3, [x2, #640]
-   80428:	msr	daif, x3
-   8042c:	ret
-
-Disassembly of section .text.user:
 000000000009df60 <cpu_logical_id>:
    9df60:	and	x0, x0, #0xffffffffff
    9df64:	and	x0, x0, #0xffffffff00ffffff
@@ -1201,7 +1195,6 @@ Disassembly of section .text.user:
    9df9c:	mov	w0, #0x2                   	// #2
    9dfa0:	ret
 
-Disassembly of section .text.user:
 0000000000088668 <task_current>:
    88668:	stp	x29, x30, [sp, #-16]!
    8866c:	mov	x29, sp
@@ -1222,7 +1215,6 @@ Disassembly of section .text.user:
    886a8:	ldp	x29, x30, [sp], #16
    886ac:	ret
 
-Disassembly of section .text.user:
 0000000000088810 <task_set_current>:
    88810:	stp	x29, x30, [sp, #-32]!
    88814:	mov	x29, sp
@@ -1240,7 +1232,6 @@ Disassembly of section .text.user:
    88844:	ldp	x29, x30, [sp], #32
    88848:	ret
 
-Disassembly of section .text.user:
 000000000008cc20 <sched_trace_record_switch>:
    8cc20:	stp	x29, x30, [sp, #-48]!
    8cc24:	mov	x29, sp
@@ -1294,5 +1285,3 @@ Disassembly of section .text.user:
    8cce4:	b	8cc78 <sched_trace_record_switch+0x58>
    8cce8:	mov	w5, #0xffff                	// #65535
    8ccec:	b	8cc90 <sched_trace_record_switch+0x70>
-
-Disassembly of section .text.user:

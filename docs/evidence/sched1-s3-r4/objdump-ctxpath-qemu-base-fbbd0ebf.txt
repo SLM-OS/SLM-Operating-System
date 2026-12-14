@@ -1,8 +1,8 @@
-# objdump -d of the bench context path functions, qemu production image (build) of base = fbbd0ebf6585fcbe9614ec63ade2f2813a615e59, dirty files 1
+# objdump -d --no-show-raw-insn, qemu production image (build) of fbbd0ebf6585fcbe9614ec63ade2f2813a615e59, tracked changes 0; functions in this order: yield schedule pick_next_task pick_ready_locked add_to_cpu_queue_locked switch_to ctx_task cpu_logical_id task_current task_set_current sched_trace_record_switch
+
 000000004001c5e8 <yield>:
     4001c5e8:	b	4001c120 <schedule>
 
-Disassembly of section .text.user:
 000000004001c120 <schedule>:
     4001c120:	stp	x29, x30, [sp, #-96]!
     4001c124:	mov	x29, sp
@@ -251,7 +251,6 @@ Disassembly of section .text.user:
     4001c4f0:	add	x0, x0, #0x3b8
     4001c4f4:	bl	40052540 <panic>
 
-Disassembly of section .text.user:
 000000004001ac8c <pick_next_task>:
     4001ac8c:	mov	w1, w0
     4001ac90:	adrp	x4, 4070b000 <task_table_fallback+0xcc70>
@@ -279,7 +278,6 @@ Disassembly of section .text.user:
     4001ace8:	add	x0, x4, #0x70
     4001acec:	bl	40052540 <panic>
 
-Disassembly of section .text.user:
 000000004001adec <pick_ready_locked>:
     4001adec:	mov	x6, x0
     4001adf0:	ldr	x0, [x0, #16]
@@ -319,7 +317,6 @@ Disassembly of section .text.user:
     4001ae78:	str	x2, [x5, x1]
     4001ae7c:	ret
 
-Disassembly of section .text.user:
 000000004001ae80 <add_to_cpu_queue_locked>:
     4001ae80:	stp	x29, x30, [sp, #-32]!
     4001ae84:	mov	x29, sp
@@ -387,7 +384,74 @@ Disassembly of section .text.user:
     4001af7c:	str	x20, [x0, #24]
     4001af80:	b	4001af04 <add_to_cpu_queue_locked+0x84>
 
-Disassembly of section .text.user:
+0000000040010200 <switch_to>:
+    40010200:	cbz	x0, 40010284 <switch_to+0x84>
+    40010204:	add	x2, x0, #0x20
+    40010208:	stp	x19, x20, [x2]
+    4001020c:	stp	x21, x22, [x2, #16]
+    40010210:	stp	x23, x24, [x2, #32]
+    40010214:	stp	x25, x26, [x2, #48]
+    40010218:	stp	x27, x28, [x2, #64]
+    4001021c:	stp	x29, x30, [x2, #80]
+    40010220:	mov	x3, sp
+    40010224:	str	x3, [x2, #96]
+    40010228:	add	x3, x2, #0x70
+    4001022c:	stp	q0, q1, [x3]
+    40010230:	stp	q2, q3, [x3, #32]
+    40010234:	stp	q4, q5, [x3, #64]
+    40010238:	stp	q6, q7, [x3, #96]
+    4001023c:	stp	q8, q9, [x3, #128]
+    40010240:	stp	q10, q11, [x3, #160]
+    40010244:	stp	q12, q13, [x3, #192]
+    40010248:	stp	q14, q15, [x3, #224]
+    4001024c:	stp	q16, q17, [x3, #256]
+    40010250:	stp	q18, q19, [x3, #288]
+    40010254:	stp	q20, q21, [x3, #320]
+    40010258:	stp	q22, q23, [x3, #352]
+    4001025c:	stp	q24, q25, [x3, #384]
+    40010260:	stp	q26, q27, [x3, #416]
+    40010264:	stp	q28, q29, [x3, #448]
+    40010268:	stp	q30, q31, [x3, #480]
+    4001026c:	mrs	x3, fpcr
+    40010270:	str	x3, [x2, #624]
+    40010274:	mrs	x3, fpsr
+    40010278:	str	x3, [x2, #632]
+    4001027c:	mrs	x3, daif
+    40010280:	str	x3, [x2, #640]
+    40010284:	add	x2, x1, #0x20
+    40010288:	ldr	x3, [x2, #624]
+    4001028c:	msr	fpcr, x3
+    40010290:	ldr	x3, [x2, #632]
+    40010294:	msr	fpsr, x3
+    40010298:	add	x3, x2, #0x70
+    4001029c:	ldp	q0, q1, [x3]
+    400102a0:	ldp	q2, q3, [x3, #32]
+    400102a4:	ldp	q4, q5, [x3, #64]
+    400102a8:	ldp	q6, q7, [x3, #96]
+    400102ac:	ldp	q8, q9, [x3, #128]
+    400102b0:	ldp	q10, q11, [x3, #160]
+    400102b4:	ldp	q12, q13, [x3, #192]
+    400102b8:	ldp	q14, q15, [x3, #224]
+    400102bc:	ldp	q16, q17, [x3, #256]
+    400102c0:	ldp	q18, q19, [x3, #288]
+    400102c4:	ldp	q20, q21, [x3, #320]
+    400102c8:	ldp	q22, q23, [x3, #352]
+    400102cc:	ldp	q24, q25, [x3, #384]
+    400102d0:	ldp	q26, q27, [x3, #416]
+    400102d4:	ldp	q28, q29, [x3, #448]
+    400102d8:	ldp	q30, q31, [x3, #480]
+    400102dc:	ldr	x3, [x2, #96]
+    400102e0:	mov	sp, x3
+    400102e4:	ldp	x19, x20, [x2]
+    400102e8:	ldp	x21, x22, [x2, #16]
+    400102ec:	ldp	x23, x24, [x2, #32]
+    400102f0:	ldp	x25, x26, [x2, #48]
+    400102f4:	ldp	x27, x28, [x2, #64]
+    400102f8:	ldp	x29, x30, [x2, #80]
+    400102fc:	ldr	x3, [x2, #640]
+    40010300:	msr	daif, x3
+    40010304:	ret
+
 000000004005efe0 <ctx_task>:
     4005efe0:	stp	x29, x30, [sp, #-64]!
     4005efe4:	mov	x29, sp
@@ -470,76 +534,6 @@ Disassembly of section .text.user:
     4005f118:	ldp	x29, x30, [sp], #64
     4005f11c:	ret
 
-Disassembly of section .text.user:
-0000000040010200 <switch_to>:
-    40010200:	cbz	x0, 40010284 <switch_to+0x84>
-    40010204:	add	x2, x0, #0x20
-    40010208:	stp	x19, x20, [x2]
-    4001020c:	stp	x21, x22, [x2, #16]
-    40010210:	stp	x23, x24, [x2, #32]
-    40010214:	stp	x25, x26, [x2, #48]
-    40010218:	stp	x27, x28, [x2, #64]
-    4001021c:	stp	x29, x30, [x2, #80]
-    40010220:	mov	x3, sp
-    40010224:	str	x3, [x2, #96]
-    40010228:	add	x3, x2, #0x70
-    4001022c:	stp	q0, q1, [x3]
-    40010230:	stp	q2, q3, [x3, #32]
-    40010234:	stp	q4, q5, [x3, #64]
-    40010238:	stp	q6, q7, [x3, #96]
-    4001023c:	stp	q8, q9, [x3, #128]
-    40010240:	stp	q10, q11, [x3, #160]
-    40010244:	stp	q12, q13, [x3, #192]
-    40010248:	stp	q14, q15, [x3, #224]
-    4001024c:	stp	q16, q17, [x3, #256]
-    40010250:	stp	q18, q19, [x3, #288]
-    40010254:	stp	q20, q21, [x3, #320]
-    40010258:	stp	q22, q23, [x3, #352]
-    4001025c:	stp	q24, q25, [x3, #384]
-    40010260:	stp	q26, q27, [x3, #416]
-    40010264:	stp	q28, q29, [x3, #448]
-    40010268:	stp	q30, q31, [x3, #480]
-    4001026c:	mrs	x3, fpcr
-    40010270:	str	x3, [x2, #624]
-    40010274:	mrs	x3, fpsr
-    40010278:	str	x3, [x2, #632]
-    4001027c:	mrs	x3, daif
-    40010280:	str	x3, [x2, #640]
-    40010284:	add	x2, x1, #0x20
-    40010288:	ldr	x3, [x2, #624]
-    4001028c:	msr	fpcr, x3
-    40010290:	ldr	x3, [x2, #632]
-    40010294:	msr	fpsr, x3
-    40010298:	add	x3, x2, #0x70
-    4001029c:	ldp	q0, q1, [x3]
-    400102a0:	ldp	q2, q3, [x3, #32]
-    400102a4:	ldp	q4, q5, [x3, #64]
-    400102a8:	ldp	q6, q7, [x3, #96]
-    400102ac:	ldp	q8, q9, [x3, #128]
-    400102b0:	ldp	q10, q11, [x3, #160]
-    400102b4:	ldp	q12, q13, [x3, #192]
-    400102b8:	ldp	q14, q15, [x3, #224]
-    400102bc:	ldp	q16, q17, [x3, #256]
-    400102c0:	ldp	q18, q19, [x3, #288]
-    400102c4:	ldp	q20, q21, [x3, #320]
-    400102c8:	ldp	q22, q23, [x3, #352]
-    400102cc:	ldp	q24, q25, [x3, #384]
-    400102d0:	ldp	q26, q27, [x3, #416]
-    400102d4:	ldp	q28, q29, [x3, #448]
-    400102d8:	ldp	q30, q31, [x3, #480]
-    400102dc:	ldr	x3, [x2, #96]
-    400102e0:	mov	sp, x3
-    400102e4:	ldp	x19, x20, [x2]
-    400102e8:	ldp	x21, x22, [x2, #16]
-    400102ec:	ldp	x23, x24, [x2, #32]
-    400102f0:	ldp	x25, x26, [x2, #48]
-    400102f4:	ldp	x27, x28, [x2, #64]
-    400102f8:	ldp	x29, x30, [x2, #80]
-    400102fc:	ldr	x3, [x2, #640]
-    40010300:	msr	daif, x3
-    40010304:	ret
-
-Disassembly of section .text.user:
 000000004002e4e0 <cpu_logical_id>:
     4002e4e0:	adrp	x2, 4071d000 <g_inference_hist+0x20>
     4002e4e4:	and	x3, x0, #0xffffffffff
@@ -561,7 +555,6 @@ Disassembly of section .text.user:
     4002e524:	mov	w0, #0xffffffff            	// #-1
     4002e528:	ret
 
-Disassembly of section .text.user:
 000000004001a448 <task_current>:
     4001a448:	stp	x29, x30, [sp, #-16]!
     4001a44c:	mov	x29, sp
@@ -582,7 +575,6 @@ Disassembly of section .text.user:
     4001a488:	ldp	x29, x30, [sp], #16
     4001a48c:	ret
 
-Disassembly of section .text.user:
 000000004001a5e8 <task_set_current>:
     4001a5e8:	stp	x29, x30, [sp, #-32]!
     4001a5ec:	mov	x29, sp
@@ -600,7 +592,6 @@ Disassembly of section .text.user:
     4001a61c:	ldp	x29, x30, [sp], #32
     4001a620:	ret
 
-Disassembly of section .text.user:
 000000004001d1a0 <sched_trace_record_switch>:
     4001d1a0:	stp	x29, x30, [sp, #-48]!
     4001d1a4:	mov	x29, sp
@@ -654,5 +645,3 @@ Disassembly of section .text.user:
     4001d264:	b	4001d1f8 <sched_trace_record_switch+0x58>
     4001d268:	mov	w5, #0xffff                	// #65535
     4001d26c:	b	4001d210 <sched_trace_record_switch+0x70>
-
-Disassembly of section .text.user:

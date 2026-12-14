@@ -1,4 +1,5 @@
-# objdump -d of the bench context path functions, qemu production image (build) of head = 6f51304283ad4e3d0328c19e74250e46a6ca460b (rewritten from c81b2148eb33049c5508e58e4f09979132adbb5c, same source), dirty files 2
+# objdump -d --no-show-raw-insn, qemu production (1594e5d2, production source = 6f513042) image (build) of 1594e5d2579761b0c3c055837835336d966c0859, tracked changes 0; functions in this order: yield schedule pick_next_task pick_ready_locked add_to_cpu_queue_locked switch_to ctx_task cpu_logical_id task_current task_set_current sched_trace_record_switch
+
 000000004001d5a8 <yield>:
     4001d5a8:	b	4001d0e0 <schedule>
 
@@ -13,7 +14,7 @@
     4001d0fc:	mrs	x21, daif
     4001d100:	msr	daifset, #0x2
     4001d104:	mrs	x0, mpidr_el1
-    4001d108:	adrp	x22, 4070d000 <task_table_fallback+0xec40>
+    4001d108:	adrp	x22, 4075d000 <task_table_fallback+0xec40>
     4001d10c:	mov	w24, #0x1                   	// #1
     4001d110:	bl	4002f580 <cpu_logical_id>
     4001d114:	add	x22, x22, #0x400
@@ -24,7 +25,7 @@
     4001d128:	add	x0, x1, x0
     4001d12c:	sbfiz	x20, x19, #6, #32
     4001d130:	ldr	w1, [x0, #8]
-    4001d134:	adrp	x25, 406d9000 <vmm_state>
+    4001d134:	adrp	x25, 40729000 <vmm_state>
     4001d138:	add	x20, x22, x20
     4001d13c:	mov	w26, w19
     4001d140:	add	x23, x22, #0x640
@@ -230,29 +231,29 @@
     4001d460:	csel	w1, w1, w2, cs	// cs = hs, nlast
     4001d464:	strb	w1, [x0, #713]
     4001d468:	b	4001d3e4 <schedule+0x304>
-    4001d46c:	adrp	x0, 4054a000 <k_pow10+0x2f80>
+    4001d46c:	adrp	x0, 40596000 <k_pow10+0x2dc0>
     4001d470:	ldr	w1, [x23]
     4001d474:	add	x7, x24, #0x4
-    4001d478:	add	x0, x0, #0x8
+    4001d478:	add	x0, x0, #0x1c8
     4001d47c:	add	x2, x23, #0x4
     4001d480:	ldr	w6, [x24]
     4001d484:	bl	40054c70 <uart_printf>
-    4001d488:	adrp	x0, 4054a000 <k_pow10+0x2f80>
-    4001d48c:	add	x0, x0, #0x98
+    4001d488:	adrp	x0, 40596000 <k_pow10+0x2dc0>
+    4001d48c:	add	x0, x0, #0x258
     4001d490:	bl	40053900 <panic>
     4001d494:	mov	x0, x28
     4001d498:	bl	4001b3f0 <spin_unlock>
     4001d49c:	msr	daif, x21
-    4001d4a0:	adrp	x0, 40549000 <k_pow10+0x1f80>
+    4001d4a0:	adrp	x0, 40596000 <k_pow10+0x2dc0>
     4001d4a4:	ldr	w3, [x23, #20]
     4001d4a8:	mov	w1, w19
     4001d4ac:	add	x2, x23, #0x4
-    4001d4b0:	add	x0, x0, #0xfb0
+    4001d4b0:	add	x0, x0, #0x170
     4001d4b4:	bl	40053900 <panic>
 
 000000004001b38c <pick_next_task>:
     4001b38c:	mov	w1, w0
-    4001b390:	adrp	x4, 4070d000 <task_table_fallback+0xec40>
+    4001b390:	adrp	x4, 4075d000 <task_table_fallback+0xec40>
     4001b394:	add	x4, x4, #0x400
     4001b398:	ubfiz	x2, x1, #6, #32
     4001b39c:	ldr	x0, [x4, x2]
@@ -270,17 +271,17 @@
     4001b3cc:	ret
     4001b3d0:	ldr	x0, [x3, #16]
     4001b3d4:	ret
-    4001b3d8:	adrp	x4, 40549000 <k_pow10+0x1f80>
+    4001b3d8:	adrp	x4, 40595000 <k_pow10+0x1dc0>
     4001b3dc:	stp	x29, x30, [sp, #-16]!
     4001b3e0:	add	x2, x0, #0x4
     4001b3e4:	mov	x29, sp
-    4001b3e8:	add	x0, x4, #0xb08
+    4001b3e8:	add	x0, x4, #0xcc8
     4001b3ec:	bl	40053900 <panic>
 
 000000004001b4ec <pick_ready_locked>:
     4001b4ec:	mov	x6, x0
     4001b4f0:	ldr	x0, [x0, #16]
-    4001b4f4:	adrp	x5, 4070d000 <task_table_fallback+0xec40>
+    4001b4f4:	adrp	x5, 4075d000 <task_table_fallback+0xec40>
     4001b4f8:	add	x5, x5, #0x400
     4001b4fc:	ubfiz	x7, x1, #6, #32
     4001b500:	add	x4, x5, #0x440
@@ -328,7 +329,7 @@
     4001b5a0:	ldr	x0, [x20, #720]
     4001b5a4:	cbnz	x0, 4001b62c <add_to_cpu_queue_locked+0xac>
     4001b5a8:	ldrb	w1, [x20, #715]
-    4001b5ac:	adrp	x4, 4070d000 <task_table_fallback+0xec40>
+    4001b5ac:	adrp	x4, 4075d000 <task_table_fallback+0xec40>
     4001b5b0:	add	x4, x4, #0x400
     4001b5b4:	ldrb	w0, [x20, #712]
     4001b5b8:	cmp	w0, w1, uxtb
@@ -362,7 +363,7 @@
     4001b628:	ret
     4001b62c:	mov	x0, x20
     4001b630:	bl	4001b410 <update_deadline_boost.part.0>
-    4001b634:	adrp	x4, 4070d000 <task_table_fallback+0xec40>
+    4001b634:	adrp	x4, 4075d000 <task_table_fallback+0xec40>
     4001b638:	ubfiz	x1, x19, #6, #32
     4001b63c:	add	x4, x4, #0x400
     4001b640:	ldr	x2, [x4, x1]
@@ -466,12 +467,12 @@
     40060394:	stp	x23, x24, [sp, #48]
     40060398:	mov	w24, w0
     4006039c:	bl	4001a468 <task_current>
-    400603a0:	adrp	x1, 40948000 <tick+0x12c0>
+    400603a0:	adrp	x1, 40998000 <tick+0x12c0>
     400603a4:	mov	x23, x0
     400603a8:	add	x0, x1, #0xcc0
     400603ac:	mov	w1, #0x1                   	// #1
     400603b0:	ldaddal	w1, w1, [x0]
-    400603b4:	adrp	x19, 40948000 <tick+0x12c0>
+    400603b4:	adrp	x19, 40998000 <tick+0x12c0>
     400603b8:	add	x19, x19, #0xc98
     400603bc:	ldr	w0, [x19, #40]
     400603c0:	cmp	w0, #0x1
@@ -539,3 +540,114 @@
     400604b8:	ldp	x29, x30, [sp], #64
     400604bc:	ret
 
+000000004002f580 <cpu_logical_id>:
+    4002f580:	adrp	x2, 4076f000 <g_eviction_fallback_rate>
+    4002f584:	and	x3, x0, #0xffffffffff
+    4002f588:	add	x2, x2, #0x3c0
+    4002f58c:	and	x3, x3, #0xffffffff00ffffff
+    4002f590:	ldr	w4, [x2, #64]
+    4002f594:	cbz	w4, 4002f5c4 <cpu_logical_id+0x44>
+    4002f598:	mov	w4, w4
+    4002f59c:	add	x2, x2, #0x48
+    4002f5a0:	mov	x0, #0x0                   	// #0
+    4002f5a4:	b	4002f5b4 <cpu_logical_id+0x34>
+    4002f5a8:	add	x0, x0, #0x1
+    4002f5ac:	cmp	x0, x4
+    4002f5b0:	b.eq	4002f5c4 <cpu_logical_id+0x44>  // b.none
+    4002f5b4:	ldr	x1, [x2, x0, lsl #3]
+    4002f5b8:	cmp	x1, x3
+    4002f5bc:	b.ne	4002f5a8 <cpu_logical_id+0x28>  // b.any
+    4002f5c0:	ret
+    4002f5c4:	mov	w0, #0xffffffff            	// #-1
+    4002f5c8:	ret
+
+000000004001a468 <task_current>:
+    4001a468:	stp	x29, x30, [sp, #-16]!
+    4001a46c:	mov	x29, sp
+    4001a470:	mrs	x0, mpidr_el1
+    4001a474:	bl	4002f580 <cpu_logical_id>
+    4001a478:	cmp	w0, #0x0
+    4001a47c:	csel	w1, w0, wzr, ge	// ge = tcont
+    4001a480:	cmp	w0, #0x7
+    4001a484:	b.gt	4001a4a4 <task_current+0x3c>
+    4001a488:	adrp	x0, 4074e000 <g_regions+0x1ffe8>
+    4001a48c:	ubfiz	x1, x1, #6, #32
+    4001a490:	ldp	x29, x30, [sp], #16
+    4001a494:	add	x0, x0, #0x140
+    4001a498:	add	x0, x0, #0x40
+    4001a49c:	ldr	x0, [x0, x1]
+    4001a4a0:	ret
+    4001a4a4:	mov	x0, #0x0                   	// #0
+    4001a4a8:	ldp	x29, x30, [sp], #16
+    4001a4ac:	ret
+
+000000004001a608 <task_set_current>:
+    4001a608:	stp	x29, x30, [sp, #-32]!
+    4001a60c:	mov	x29, sp
+    4001a610:	str	x19, [sp, #16]
+    4001a614:	mov	x19, x0
+    4001a618:	mrs	x0, mpidr_el1
+    4001a61c:	bl	4002f580 <cpu_logical_id>
+    4001a620:	adrp	x1, 4074e000 <g_regions+0x1ffe8>
+    4001a624:	cmp	w0, #0x0
+    4001a628:	add	x2, x1, #0x140
+    4001a62c:	csel	w1, w0, wzr, ge	// ge = tcont
+    4001a630:	add	x1, x2, x1, lsl #6
+    4001a634:	str	x19, [x1, #64]
+    4001a638:	ldr	x19, [sp, #16]
+    4001a63c:	ldp	x29, x30, [sp], #32
+    4001a640:	ret
+
+000000004001e240 <sched_trace_record_switch>:
+    4001e240:	stp	x29, x30, [sp, #-48]!
+    4001e244:	mov	x29, sp
+    4001e248:	stp	x19, x20, [sp, #16]
+    4001e24c:	adrp	x19, 4075e000 <preempt_disabled+0x100>
+    4001e250:	mov	w20, w0
+    4001e254:	add	x19, x19, #0x108
+    4001e258:	add	x0, x19, #0x10
+    4001e25c:	ldaprb	w0, [x0]
+    4001e260:	tbnz	w0, #0, 4001e270 <sched_trace_record_switch+0x30>
+    4001e264:	ldp	x19, x20, [sp, #16]
+    4001e268:	ldp	x29, x30, [sp], #48
+    4001e26c:	ret
+    4001e270:	stp	x21, x22, [sp, #32]
+    4001e274:	mov	x22, x1
+    4001e278:	mov	x21, x2
+    4001e27c:	bl	400864c4 <slm_get_time_ns>
+    4001e280:	cbz	x22, 4001e300 <sched_trace_record_switch+0xc0>
+    4001e284:	ldr	w2, [x22]
+    4001e288:	mov	w1, #0xfffe                	// #65534
+    4001e28c:	and	w6, w2, #0xffff
+    4001e290:	cmp	w2, w1
+    4001e294:	csel	w6, w6, w1, ls	// ls = plast
+    4001e298:	cbz	x21, 4001e308 <sched_trace_record_switch+0xc8>
+    4001e29c:	ldr	w2, [x21]
+    4001e2a0:	mov	w1, #0xfffe                	// #65534
+    4001e2a4:	and	w5, w2, #0xffff
+    4001e2a8:	cmp	w2, w1
+    4001e2ac:	csel	w5, w5, w1, ls	// ls = plast
+    4001e2b0:	and	w20, w20, #0xff
+    4001e2b4:	mov	x2, #0x1                   	// #1
+    4001e2b8:	ldaddal	x2, x3, [x19]
+    4001e2bc:	adrp	x4, 4075e000 <preempt_disabled+0x100>
+    4001e2c0:	ubfiz	x3, x3, #4, #12
+    4001e2c4:	add	x4, x4, #0x120
+    4001e2c8:	add	x1, x4, x3
+    4001e2cc:	str	x0, [x4, x3]
+    4001e2d0:	strh	w6, [x1, #8]
+    4001e2d4:	strh	w5, [x1, #10]
+    4001e2d8:	strb	w20, [x1, #12]
+    4001e2dc:	strb	w20, [x1, #13]
+    4001e2e0:	strh	w2, [x1, #14]
+    4001e2e4:	dmb	ish
+    4001e2e8:	add	x19, x19, #0x8
+    4001e2ec:	ldadd	x2, x2, [x19]
+    4001e2f0:	ldp	x19, x20, [sp, #16]
+    4001e2f4:	ldp	x21, x22, [sp, #32]
+    4001e2f8:	ldp	x29, x30, [sp], #48
+    4001e2fc:	ret
+    4001e300:	mov	w6, #0xffff                	// #65535
+    4001e304:	b	4001e298 <sched_trace_record_switch+0x58>
+    4001e308:	mov	w5, #0xffff                	// #65535
+    4001e30c:	b	4001e2b0 <sched_trace_record_switch+0x70>

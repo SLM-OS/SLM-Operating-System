@@ -21,17 +21,21 @@ Round 3's ledger row said the only change on the `bench context` path was one re
 
 ## Static listings
 
-`objdump-ctxpath-{qemu,pi}-{base-fbbd0ebf,r3-731bf2ce,r4-6f513042}.txt` hold `yield`, `schedule`, `pick_next_task`, `pick_ready_locked`, `add_to_cpu_queue_locked`, `switch_to` and `ctx_task` from the production images (QEMU_VIRT and RASPI5). Instruction counts, base → round 4:
+`objdump-ctxpath-{qemu,pi}-{base-fbbd0ebf,r3-731bf2ce,r4-6f513042}.txt` hold the same 11 functions in the same order in every file (regenerated in round 5; the round-4 files had different function sets on the two sides, so their diffs counted listing differences): `yield`, `schedule`, `pick_next_task`, `pick_ready_locked`, `add_to_cpu_queue_locked`, `switch_to`, `ctx_task`, `cpu_logical_id`, `task_current`, `task_set_current`, `sched_trace_record_switch`, from the production images (QEMU_VIRT and RASPI5) of fbbd0ebf, 731bf2ce and 1594e5d2 (production source = 6f513042). The `*.base-vs-r3.diff.txt` and `*.base-vs-r4.diff.txt` files compare them with addresses, `<symbol+offset>` and `#0x` immediates masked. Instruction counts, base / round 3 / round 4, and the number of differing lines against base (round 3, round 4):
 
 | Function | QEMU_VIRT | RASPI5 |
 |---|---|---|
-| yield | 1 → 1 | 1 → 1 |
-| schedule | 246 → 246 | 901 → 906 |
-| pick_next_task | 25 → 25 | 25 → 25 |
-| pick_ready_locked | 37 → 37 | 37 → 37 |
-| add_to_cpu_queue_locked | 65 → 71 | 52 → 65 |
-| switch_to | 66 → 66 | 66 → 66 |
-| ctx_task | 80 → 80 | 80 → 80 |
+| yield | 1 / 1 / 1 (0, 0) | 1 / 1 / 1 (0, 0) |
+| schedule | 246 / 246 / 246 (0, 0) | 901 / 906 / 906 (127, 127) |
+| pick_next_task | 25 / 25 / 25 (0, 0) | 25 / 25 / 25 (0, 0) |
+| pick_ready_locked | 37 / 37 / 37 (0, 0) | 37 / 37 / 37 (0, 0) |
+| add_to_cpu_queue_locked | 65 / 67 / 71 (4, 18) | 52 / 54 / 65 (34, 51) |
+| switch_to | 66 / 66 / 66 (0, 0) | 66 / 66 / 66 (0, 0) |
+| ctx_task | 80 / 80 / 80 (0, 0) | 80 / 80 / 80 (0, 0) |
+| cpu_logical_id | 19 / 19 / 19 (0, 0) | 17 / 17 / 17 (0, 0) |
+| task_current | 18 / 18 / 18 (0, 0) | 18 / 18 / 18 (0, 0) |
+| task_set_current | 15 / 15 / 15 (0, 0) | 15 / 15 / 15 (0, 0) |
+| sched_trace_record_switch | 52 / 52 / 52 (0, 0) | 52 / 52 / 52 (0, 0) |
 
 `add_to_cpu_queue_locked` grows by the out-of-line store block, which the path does not run. On RASPI5 `sched_try_steal` is inlined into `schedule()`; every differing hunk of `schedule()` lies in that inlined code or its lock inlines (`objdump-pi-schedule-hunks-r3.txt`, from `sched.c` recompiled with the image's flags plus `-g`, `tools/cc_g.sh`; its mnemonics match the image). Round 3 → round 4 `schedule()` and `pick_next_task` differ only in string addresses.
 
