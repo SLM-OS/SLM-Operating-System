@@ -467,6 +467,34 @@ links a running task on the sleep queue through a test-only helper
 exit, and fails if it is still linked: it fails every run with the
 `task_exit()` unlink removed.
 
+Two other ways a slot could leave the sleep queue linked or a dead task be
+woken are closed too (#1512, S4 round 4):
+- A sleeper ended by `scheduler_terminate_task()` and freed by
+  `task_destroy()` (the workloads reaper, test cleanup) never runs
+  `task_exit()`. `task_destroy_impl()` unlinks it under `task_lock`, after
+  the TERMINATED and generation checks
+  (`test_destroyed_sleeper_leaves_sleep_queue`, default suite).
+- `task_wake_sleepers()` takes expired tasks off the queue under
+  `sleep_queue_lock` and wakes them after dropping it, so a task in that
+  private list is invisible to `task_exit()`'s unlink. The wake is now a
+  compare-and-swap TASK_BLOCKED -> TASK_READY, and a task in any other
+  state is left untouched. Before this, a task linked while running that
+  exited in the window was made READY and run again ("task_exit: schedule
+  returned!"). `task_sleep_wake()` follows the same rule.
+  `test_wake_in_flight_skips_exited_task` forces the window with
+  RACE_INJECT point 501 (`RI_S4_WAKE_IN_FLIGHT`). Two cases stay open, both
+  written at the loop:
+  - a terminate landing between a successful CAS and the
+    `scheduler_add_task()` (the general READY-in-transit case of
+    `scheduler_terminate_task()`);
+  - a slot destroyed and reused by a BLOCKED task within one waker pass.
+  Both need a task linked while running, which #1505's fix removed.
+
+With `SWO_DIAG=ON`, every R3 phase (`swo_phase()`: migrate, wake and the
+`tc` variants) prints the `[S4-slot]` records added during the phase and
+fails if there are any, so a natural NOT-FINISHED shows whether a slot was
+left linked.
+
 What is still inferred: the Jetson capture of #1262 recorded no witness, so
 which misread fed it is unknown. In QEMU without forcing (old code, R3 wake
 with only the witness compiled in: hooked, no delay) one NOT-FINISHED of

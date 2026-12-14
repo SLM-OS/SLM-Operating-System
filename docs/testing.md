@@ -450,7 +450,7 @@ make test TEST_TIMEOUT=600 TEST_FILTER=... TEST_REPEAT=...   # long runs
 
 **Race-forcing targets are manual.** `make test-task-current-ri` (ARM64;
 #1262, #1505, #1512) builds the test kernel with `RACE_INJECT=ON
-WORK_STEALING=ON SWO_DIAG=ON` and runs the four `task_current()` / sleep
+WORK_STEALING=ON SWO_DIAG=ON` and runs the five `task_current()` / sleep
 queue forcing tests 20 times each (`TASK_CURRENT_RI_REPEAT`); the log is
 `build/kernel-test/test-task-current-ri.log`. Neither `make test` nor the
 CI skill runs it, and the same tests in the default suite hold no window
