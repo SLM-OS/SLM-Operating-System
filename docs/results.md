@@ -10,7 +10,9 @@ command and date, plus the sha256 of every raw file.
 documentation refresh), measured
 2026-12-06/07 on two boards, except the
 [Llama-3.2-1B GPU section](#llama-32-1b-against-linux-jetson), measured with
-the same method on 2026-12-08 at commit `05ea3791`:
+the same method on 2026-12-08 at commit `05ea3791`, and most of
+[eviction quality](#eviction-quality), from the eviction benchmark review of
+2026-12-14 (its own method and manifest are given there):
 
 - **jetson-nano-1**: Jetson Orin Nano Super Developer Kit, 8 GB.
 - **pi-5-2**: Raspberry Pi 5 Model B Rev 1.1, 8 GB.
@@ -356,8 +358,10 @@ jetson-nano-1 has no cable).
 
 SLM-OS makes its scheduling and page-eviction policies pluggable and ships
 learned ones beside classical ones. The research question is whether a learned
-policy does better than a classical one inside a kernel. The measurements
-below answer it narrowly and leave most of it open.
+policy does better than a classical one inside a kernel. For eviction the
+answer, for the shipped models, is no: they lose to simple policies away from
+their training scenarios. For scheduling the measurements cannot separate the
+policies from noise.
 
 **Which build carries trained models.** Only images built with
 `AI_WEIGHTS=real EVICTION_MODELS=ON`. Default builds carry synthetic scheduler
@@ -375,10 +379,119 @@ synthetic: no trained PPO weights exist. Models in the D1 image
 
 ### Eviction quality
 
-`bench eviction-e2e`: fault % over SLM-OS's eight embedded traces, weight pool
-128 MB, workspace 64 MB. Lower is better. Every cell was identical on all six
-boots (three per board), so this bench has no run-to-run noise. Manifests:
-Jetson boots [1][m-js1], [2][m-js2], [3][m-js3], [Pi 5][m-ps].
+The eviction figures come from the eviction benchmark review of 2026-12-14
+([eviction-review-1][evr]), not from D1. It tested the shipped policies and
+weights, unchanged, against simple ones with a method fixed before any result
+was seen:
+
+- held-out and out-of-distribution results are reported apart from
+  in-distribution ones;
+- a policy is called **better** or **worse** only where a 95 % interval of
+  its fault-rate difference against the best simple policy excludes zero;
+- the best simple policy at each point is the one with the lowest mean fault
+  rate among lru, lfu, arc, arc_ref (ARC as published), clock, random,
+  first_candidate and load_mru ("evict the newest load");
+- every baseline was checked against an independent simulator (2,952
+  comparisons, 0 mismatches, [check][evr-chk]).
+
+Commands, builds, boards and seeds for every run are in the
+[evidence manifest][evr-m].
+
+**Result: as shipped, learned eviction does not beat simple eviction.** Out
+of distribution every learned policy faults more than the best simple policy
+at every point. In distribution the learned policies win four scenarios, all
+of them scenarios the winning model was trained or tuned on. The older
+"7 of 8 against LRU, LFU and ARC" result was measured on the training traces
+themselves.
+
+Mean difference in fault rate against the best simple policy (learned minus
+best simple; negative = fewer faults), pooled over each split, 95 % interval
+over traces ([analysis][evr-an]):
+
+| Split | Traces | Best simple, mean | XGBoost | MLP | CACHEUS | SLM heuristic | Bélády (optimum) |
+|---|---|---|---|---|---|---|---|
+| Out of distribution: loops, scans, Zipf, phase shifts, mixed working sets (5 families × 3 points × 10 seeds) | 150 | 0.370 | +0.259 [+0.230, +0.287] | +0.156 [+0.127, +0.184] | +0.259 [+0.230, +0.287] | +0.227 [+0.187, +0.266] | −0.058 [−0.067, −0.049] |
+| Fresh instances of the other six scenarios (10 new seeds each, parameters jittered, none equal to a training trace) | 60 | 0.465 | +0.020 [−0.004, +0.043] | +0.072 [+0.020, +0.123] | +0.019 [−0.005, +0.043] | +0.290 [+0.223, +0.358] | −0.050 [−0.064, −0.035] |
+| hot_swap and gpu_contention, left out of the training rows, fresh instances | 20 | 0.669 | −0.007 [−0.020, +0.005] | −0.000 [−0.000, +0.000] | −0.006 [−0.017, +0.005] | +0.083 [+0.069, +0.098] | −0.076 [−0.103, −0.048] |
+
+The third row is held out only for the MLP: XGBoost's tree count (16 of 200)
+was chosen on all eight scenarios, and CACHEUS's learning rate, window and
+expert pool were swept over hot_swap and gpu_contention too
+([review §2.3][evr]). In the second row, adversarial and multimodel_skew are
+out of distribution for the MLP, whose training data predates both.
+
+Verdicts per point (better / no difference shown / worse):
+
+| Policy | Out of distribution (15 points) | In distribution (8 scenarios) |
+|---|---|---|
+| XGBoost | 0 / 0 / 15 | 3 / 3 / 2 |
+| MLP | 0 / 0 / 15 | 2 / 5 / 1 |
+| CACHEUS | 0 / 0 / 15 | 3 / 2 / 3 |
+| SLM heuristic | 0 / 0 / 15 | 0 / 0 / 8 |
+
+The four in-distribution wins, with the gain as a share of the best simple
+policy's fault rate, at the point estimate and at the interval's end nearest
+zero:
+
+| Scenario | Best simple (fault rate) | Policy | Gain | Absolute | Survives Bonferroni | Held out for this policy |
+|---|---|---|---|---|---|---|
+| burst_load | random (0.403) | XGBoost, MLP, CACHEUS | 17.4-17.8 % (8.9-9.0 %) | about 7 points | yes | no |
+| adversarial | load_mru (0.235) | XGBoost, CACHEUS | 3.4-3.5 % (2.5 %) | 0.8 points | yes | no |
+| hot_swap | first_candidate (0.675) | XGBoost, CACHEUS | 3.6-4.2 % (1.4-1.9 %) | 2.4-2.8 points | no | no (used to choose XGBoost's tree count; CACHEUS tuned on it) |
+| mixed_priority | first_candidate (0.536) | MLP | 0.24 % (0.06 %) | 0.13 points | no | no |
+
+What these show:
+
+- **Out of distribution the learned policies lose everywhere,** in some
+  places to random eviction: on Zipf (α = 1.0) XGBoost faults on 0.770 of
+  accesses against random's 0.484, and on the phase family (P = 3000) the MLP on
+  0.972 against random's 0.584 ([analysis][evr-an]).
+- **The MLP reduces to "evict the most recently loaded block".** It picks
+  that block in 99.7 % of its decisions on the page-sim instances and in
+  100 % on the real traces below, from its features, not by falling through
+  to the first candidate ([decision audit][evr-ld]).
+- **A trivial policy matches it.** `first_candidate` evicts candidate 0, and
+  under the first-fit allocator, once the pool is full, candidate 0 is the
+  block loaded last. On five of the eight scenarios the MLP's mean fault rate
+  is within 0.0005 of first_candidate's.
+- **On multimodel_skew all four learned policies are worse than LFU,** and
+  the MLP faults on 98 % of accesses.
+- **The models never see 8 of their 27 inputs.** Features 19-26 are fixed at
+  0 in the kernel's feature extractor in every SLM-OS build
+  (`runtime/src/mm/eviction/features.rs:416-423`); the models were trained
+  with them populated. The replay also gives every block the same priority
+  and no GPU mapping, so mixed_priority and gpu_contention lose the property
+  they are named for. Every kernel-side eviction figure in the project has
+  the first gap.
+- **Candidate order leaks into XGBoost's choice.** Its top score is tied in
+  22 % of in-distribution decisions and a tie goes to the first candidate;
+  shuffling the candidate list moves its fault rate by up to 30 points on one
+  trace ([#1527](https://github.com/SLM-OS/SLM-Operating-System/issues/1527)).
+  The shipped `arc` sees only faults and keys its ghost lists on slot ids, so
+  in the replay it is not ARC as published
+  ([#1528](https://github.com/SLM-OS/SLM-Operating-System/issues/1528));
+  `arc_ref` is the published algorithm.
+
+Limits of the review, from its dissent section ([review §12][evr]):
+
+- The best simple policy is chosen per point after the fact; a deployed
+  system runs one policy. Against LRU alone, the shipped default, XGBoost
+  has the lower mean fault rate on every page-sim scenario except
+  multimodel_skew. The review answers "does learning beat the best simple
+  choice", not "does learning beat the default".
+- `arc_ref` and `load_mru` are research baselines, not shipped policies.
+- It measures the shipped models with the inputs the kernel gives them, so it
+  cannot say how the same models would do with every feature populated.
+- Intervals rest on 10 seeds per point and a t approximation.
+
+**The eight embedded traces are the training traces.** `bench eviction-e2e`
+replays eight traces built into the image. Six of page-sim's eight
+generators draw no random numbers, and seven of the eight embedded traces are
+byte-identical to a training trace ([overlap audit][evr-to]). The D1 run of
+that bench (fault %, weight pool 128 MB, workspace 64 MB; identical on all
+six boots: Jetson [1][m-js1], [2][m-js2], [3][m-js3], [Pi 5][m-ps]) is
+therefore a training-set score, kept here because it is the figure the
+project quoted before the review:
 
 | Policy | single_inference | multi_model | hot_swap | burst_load | mixed_priority | gpu_contention | adversarial | multimodel_skew |
 |---|---|---|---|---|---|---|---|---|
@@ -387,44 +500,88 @@ Jetson boots [1][m-js1], [2][m-js2], [3][m-js3], [Pi 5][m-ps].
 | arc | 79 | 81 | 75 | 46 | 76 | 72 | 5 | 59 |
 | first_candidate (trivial classical) | 55 | 69 | 69 | 66 | 56 | 66 | 4 | 51 |
 | xgboost (learned) | 55 | 69 | 67 | 32 | 51 | 67 | 2 | 62 |
-| mlp (learned) | 55 | 69 | 69 | 32 | 56 | 66 | 4 | **98** |
+| mlp (learned) | 55 | 69 | 69 | 32 | 56 | 66 | 4 | 98 |
 | cacheus (ensemble) | 55 | 69 | 67 | 32 | 50 | 67 | 2 | 59 |
 
-A host simulator (slm-os-page-sim `485e2c2`, 5 seeds per cell) adds the offline
-optimum, Bélády ([manifest][m-pagesim]):
+The page-sim simulator gives some of the same cells differently (XGBoost on
+multimodel_skew: 50.6 % in the simulator, 62 % in the kernel;
+[#1530](https://github.com/SLM-OS/SLM-Operating-System/issues/1530)); D1's
+simulator run is in its [manifest][m-pagesim]. The two are not mixed here.
 
-| Policy | adversarial | burst_load | gpu_contention | hot_swap | mixed_priority | multi_model | multimodel_skew | single_inference |
-|---|---|---|---|---|---|---|---|---|
-| Bélády (offline optimum) | 2.8 | 31.9 | 64.6 | 62.5 | 45.3 | 58.6 | 50.6 | 55.3 |
-| LRU (= ARC = SLM heuristic here) | 100.0 | 54.1 | 72.8 | 75.9 | 86.5 | 82.1 | 75.0 | 79.1 |
-| XGBoost | 3.0 | 40.2 | 66.9 | 69.0 | 56.2 | 69.7 | 50.6 | 66.6 |
-| MLP | 3.9 | 31.9 | 66.7 | 69.2 | 56.3 | 70.0 | 98.5 | 55.5 |
-| CACHEUS | 15.7 | 45.4 | 72.8 | 69.2 | 70.5 | 75.9 | 50.6 | 67.1 |
+**Real inference traces.** `slm trace` (#1526) recorded every weight-tensor
+read and KV-cache access of a 96-token decode of Qwen2.5-1.5B and of
+Llama-3.2-1B on jetson-nano-1 (CPU path, one prompt, sampler seed 1;
+[capture log][evr-cap]). Each trace was replayed with both pools at 25, 50,
+75 and 90 % of its distinct 2 MiB blocks: one trace per point, so no
+intervals and no verdicts ([real-trace analysis][evr-real]).
 
-What these show:
+- The MLP's fault rate equals load_mru's on all eight points.
+- XGBoost is below the best simple policy on two of eight (Qwen at 50 %:
+  0.456 against 0.486; at 90 %: 0.074 against 0.076) and above it on six, by
+  up to 0.17. CACHEUS is below on one, the SLM heuristic on none.
+- The best simple policy changes with the cache size: an ARC variant at
+  25 % (and on Llama at 50 %), evict-newest everywhere else.
+- **Caveat:** SLM-OS does not demand-page weights
+  ([#980](https://github.com/SLM-OS/SLM-Operating-System/issues/980)). These
+  are the access sequences a 2 MiB pager would be asked for, not faults that
+  happened. Decode reads every weight once per token, so a decode trace is a
+  loop by construction, which favours evict-newest; a prefill-heavy,
+  multi-request or GPU trace could rank the policies differently.
 
-- The learned policies (XGBoost, MLP) and the CACHEUS ensemble fault less than
-  the best of LRU, LFU and ARC on seven of eight scenarios: by 5 to 26 points
-  on six, and by only 1 to 3 points on adversarial, where ARC is already at 5 %.
-  They fault more on multimodel_skew.
-- **A trivial classical policy matches most of that gain.** `first_candidate`
-  equals the MLP on six of the eight scenarios (single_inference, multi_model,
-  hot_swap, mixed_priority, gpu_contention, adversarial) and beats both learned
-  policies on multimodel_skew. Only burst_load shows a clear learned advantage
-  over it (32 against 66). The data supports "learned policies beat LRU, LFU and
-  ARC on these traces", not "learned policies beat classical eviction".
-- **The MLP fails out of distribution.** On multimodel_skew it faults on 98 % of
-  accesses, against LRU's 75 % and the optimum's 50.6 %, on the board and in the
-  simulator alike. Where it does fit the traces it reaches the optimum on
-  burst_load (31.9 %) and comes within 0.2 points of it on single_inference.
-- The traces are synthetic and were built by the same project that trained the
-  models. No real workload trace has been replayed.
-- The simulator and the kernel replay different trace implementations and
-  disagree in several cells (ARC, XGBoost, CACHEUS); their numbers are not mixed.
-- The older `bench eviction` verb gives XGBoost 214 faults on some boots and 108
-  on others, state the bench does not reset
-  ([#1442](https://github.com/SLM-OS/SLM-Operating-System/issues/1442)); one run
-  of it cannot rank XGBoost.
+**Decision cost and break-even.** `bench eviction-decide` (#1525) times
+20,000 individual decisions per policy (5,000 at 256 candidates) over fixed candidate sets
+([Jetson][evr-dj], [Pi 5][evr-dp]). p50 at 64 candidates, the weight pool's
+size in the replay; the timer floor (32 ns on the Jetson, 19 ns on the Pi 5)
+is included:
+
+| Policy | jetson-nano-1 | pi-5-2 |
+|---|---|---|
+| first_candidate | 32 ns | 19 ns |
+| lru | 96 ns | 148 ns |
+| lfu | 96 ns | 204 ns |
+| arc | 1.50 µs | 2.89 µs |
+| slm | 1.89 µs | 3.56 µs |
+| xgboost | 18.1 µs | 31.6 µs |
+| mlp | 18.1 µs | 31.7 µs |
+| cacheus | 37.3 µs | 65.0 µs |
+
+A fault was costed as the fill of one 2 MB block: a RAM copy takes 1.22 ms
+on the Jetson and 2.80 ms on the Pi 5 (p50), and a read through littlefs
+over RAM 5.23 ms on the Pi 5. Each eviction serves one fault, so a learned
+policy pays for itself only if it cuts faults by at least
+1 − (fill + d_simple) / (fill + d_learned) ([break-even][evr-be]). At 64
+candidates that is 1.1-1.5 % for XGBoost and the MLP and 2.3-3.0 % for
+CACHEUS:
+
+- burst_load clears it for all three, even at the interval's conservative
+  end (about 9 %).
+- XGBoost clears it at the conservative end on adversarial (2.5 %) and
+  hot_swap (1.9 %).
+- CACHEUS clears it on adversarial and hot_swap at the point estimate; at
+  the conservative end only on the Pi 5's adversarial.
+- The MLP's mixed_priority gain (0.24 %) does not clear it.
+
+A RAM copy is the cheapest fault there is, so these thresholds are the
+strictest case for the learned policies; an SD or NVMe reload, not measured
+because the VFS has no raw block read, would make the decision cheaper still
+by comparison. Decision cost is not what holds learned eviction back; fault
+quality is.
+
+**`bench eviction` is deterministic since #1522.** Before it, XGBoost gave
+214 faults on some boots and 108 on others
+([#1442](https://github.com/SLM-OS/SLM-Operating-System/issues/1442)). With
+the fix every row was identical on three boots of each board: lru 164, lfu
+97, arc 286, slm 164, xgboost 124, mlp 101, cacheus 124
+([hardware check][evr-hw]).
+
+**Next.** The fair test of learned eviction, rather than of the shipped
+models, is
+[#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534):
+populate every input, fix the comparison defects (#1524, #1527, #1528),
+retrain on a documented split that includes the literature families and real
+traces, and promote a policy only if it beats the best simple policy on
+held-out and out-of-distribution traces, with intervals excluding zero, and
+pays for its decision cost. It is deferred until SLM-OS is more stable.
 
 ### Scheduling
 
@@ -472,9 +629,10 @@ per run, median [min-max]; Jetson n=18 (n=24 for `ai_mlp` mixed), Pi 5 n=14.
 | Tasks moved off CPU 1 | 10 [10-13] | 10 [10-14] |
 | `--sustain`: share of work done off CPU 1 | 80.4 % [79.9-81.3] (n=6) | n=2, not quotable |
 
-Not measured, for lack of a harness: per-policy `select_victim` latency on
-hardware, GPU eviction latency (the e2e replay does not route through the GPU
-dispatcher), and XGBoost bit-equality on the UEFI-direct image.
+Not measured, for lack of a harness: GPU eviction latency on the UEFI-direct
+boot (the e2e replay does not route through the GPU dispatcher; #1358) and
+XGBoost bit-equality on the UEFI-direct image. Per-decision eviction latency
+on the CPU is in [eviction quality](#eviction-quality).
 
 ## Boot time
 
@@ -589,8 +747,9 @@ board were not part of D1.
   were measured after D1 (see above); its wall power was not (labctl#94).
 - **CPU prefill against llama.cpp** (llama.cpp's runs offloaded it).
 - **Cross-CPU wake latency** (#1396) and Linux counterparts for `bench irq`.
-- **Per-policy eviction latency, GPU eviction latency and XGBoost
-  bit-equality** on hardware (no harness).
+- **GPU eviction latency and XGBoost bit-equality** on hardware (no
+  harness). Per-decision CPU eviction latency was measured by the eviction
+  review (#1525).
 
 The campaign report's section 12 gives the reason for each.
 
@@ -618,5 +777,17 @@ The campaign report's section 12 gives the reason for each.
 [m-x3]: evidence/bench-2026-12/x3/manifest.json
 [m-loc]: evidence/bench-2026-12/loc/manifest.json
 [m-tests]: evidence/bench-2026-12/tests/manifest.json
+[evr]: archive/structural/eviction-review-1.md
+[evr-m]: evidence/eviction-review-1/MANIFEST.md
+[evr-an]: evidence/eviction-review-1/results/analysis.md
+[evr-chk]: evidence/eviction-review-1/results/check_baselines.txt
+[evr-ld]: evidence/eviction-review-1/results/learned-decisions.md
+[evr-to]: evidence/eviction-review-1/audit/trace_overlap.txt
+[evr-cap]: evidence/eviction-review-1/real/capture-log.txt
+[evr-real]: evidence/eviction-review-1/results/real-analysis.md
+[evr-dj]: evidence/eviction-review-1/decide/jetson-nano-1.txt
+[evr-dp]: evidence/eviction-review-1/decide/pi-5-2.txt
+[evr-be]: evidence/eviction-review-1/results/breakeven.md
+[evr-hw]: evidence/eviction-review-1/hw-1442/MANIFEST.md
 
-*Last updated: 7 December 2026*
+*Last updated: 14 December 2026*
