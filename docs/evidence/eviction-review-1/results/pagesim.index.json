@@ -1,0 +1,1242 @@
+[
+ {
+  "file": "single_inference_s2001.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2001,
+  "params": {
+   "model": "small-8L",
+   "num_inferences": 7,
+   "ticks_per_layer": 4
+  },
+  "accesses": 798,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2002.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2002,
+  "params": {
+   "model": "attn-16L",
+   "num_inferences": 14,
+   "ticks_per_layer": 6
+  },
+  "accesses": 4788,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2003.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2003,
+  "params": {
+   "model": "medium-16L",
+   "num_inferences": 8,
+   "ticks_per_layer": 5
+  },
+  "accesses": 1944,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2004.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2004,
+  "params": {
+   "model": "small-8L",
+   "num_inferences": 14,
+   "ticks_per_layer": 3
+  },
+  "accesses": 1596,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2005.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2005,
+  "params": {
+   "model": "small-8L",
+   "num_inferences": 10,
+   "ticks_per_layer": 6
+  },
+  "accesses": 1140,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2006.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2006,
+  "params": {
+   "model": "small-8L",
+   "num_inferences": 12,
+   "ticks_per_layer": 5
+  },
+  "accesses": 1368,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2007.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2007,
+  "params": {
+   "model": "small-8L",
+   "num_inferences": 6,
+   "ticks_per_layer": 7
+  },
+  "accesses": 684,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2008.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2008,
+  "params": {
+   "model": "attn-16L",
+   "num_inferences": 7,
+   "ticks_per_layer": 6
+  },
+  "accesses": 2394,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2009.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2009,
+  "params": {
+   "model": "large-32L",
+   "num_inferences": 12,
+   "ticks_per_layer": 5
+  },
+  "accesses": 6192,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2010.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2010,
+  "params": {
+   "model": "small-8L",
+   "num_inferences": 12,
+   "ticks_per_layer": 6
+  },
+  "accesses": 1368,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2001.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2001,
+  "params": {
+   "models": [
+    "large-32L",
+    "small-8L",
+    "medium-16L"
+   ],
+   "num_inferences_each": 3,
+   "interleave_ticks": 5
+  },
+  "accesses": 2619,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2002.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2002,
+  "params": {
+   "models": [
+    "medium-16L",
+    "small-8L",
+    "tiny-4L"
+   ],
+   "num_inferences_each": 6,
+   "interleave_ticks": 2
+  },
+  "accesses": 2460,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2003.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2003,
+  "params": {
+   "models": [
+    "tiny-4L",
+    "attn-16L",
+    "large-32L"
+   ],
+   "num_inferences_each": 4,
+   "interleave_ticks": 5
+  },
+  "accesses": 3644,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2004.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2004,
+  "params": {
+   "models": [
+    "medium-16L",
+    "small-8L",
+    "attn-16L"
+   ],
+   "num_inferences_each": 4,
+   "interleave_ticks": 3
+  },
+  "accesses": 2796,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2005.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2005,
+  "params": {
+   "models": [
+    "attn-16L",
+    "small-8L",
+    "tiny-4L"
+   ],
+   "num_inferences_each": 5,
+   "interleave_ticks": 4
+  },
+  "accesses": 2545,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2006.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2006,
+  "params": {
+   "models": [
+    "medium-16L",
+    "attn-16L",
+    "tiny-4L"
+   ],
+   "num_inferences_each": 4,
+   "interleave_ticks": 4
+  },
+  "accesses": 2552,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2007.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2007,
+  "params": {
+   "models": [
+    "medium-16L",
+    "large-32L",
+    "small-8L"
+   ],
+   "num_inferences_each": 3,
+   "interleave_ticks": 4
+  },
+  "accesses": 2619,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2008.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2008,
+  "params": {
+   "models": [
+    "small-8L",
+    "medium-16L",
+    "attn-16L"
+   ],
+   "num_inferences_each": 7,
+   "interleave_ticks": 4
+  },
+  "accesses": 4893,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2009.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2009,
+  "params": {
+   "models": [
+    "attn-16L",
+    "small-8L",
+    "medium-16L"
+   ],
+   "num_inferences_each": 3,
+   "interleave_ticks": 2
+  },
+  "accesses": 2097,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2010.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2010,
+  "params": {
+   "models": [
+    "tiny-4L",
+    "small-8L",
+    "medium-16L"
+   ],
+   "num_inferences_each": 3,
+   "interleave_ticks": 4
+  },
+  "accesses": 1230,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "hot_swap_s2001.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2001,
+  "params": {
+   "model_old": "small-8L",
+   "model_new": "medium-16L",
+   "swap_tick": 4482,
+   "warmup_inferences": 3,
+   "post_swap_inferences": 7
+  },
+  "accesses": 2043,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2002.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2002,
+  "params": {
+   "model_old": "medium-16L",
+   "model_new": "small-8L",
+   "swap_tick": 4014,
+   "warmup_inferences": 6,
+   "post_swap_inferences": 5
+  },
+  "accesses": 2028,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2003.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2003,
+  "params": {
+   "model_old": "medium-16L",
+   "model_new": "small-8L",
+   "swap_tick": 3601,
+   "warmup_inferences": 3,
+   "post_swap_inferences": 3
+  },
+  "accesses": 1071,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2004.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2004,
+  "params": {
+   "model_old": "medium-16L",
+   "model_new": "small-8L",
+   "swap_tick": 4095,
+   "warmup_inferences": 4,
+   "post_swap_inferences": 6
+  },
+  "accesses": 1656,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2005.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2005,
+  "params": {
+   "model_old": "small-8L",
+   "model_new": "medium-16L",
+   "swap_tick": 4848,
+   "warmup_inferences": 4,
+   "post_swap_inferences": 7
+  },
+  "accesses": 2157,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2006.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2006,
+  "params": {
+   "model_old": "large-32L",
+   "model_new": "medium-16L",
+   "swap_tick": 6120,
+   "warmup_inferences": 3,
+   "post_swap_inferences": 5
+  },
+  "accesses": 2763,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2007.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2007,
+  "params": {
+   "model_old": "medium-16L",
+   "model_new": "large-32L",
+   "swap_tick": 6007,
+   "warmup_inferences": 7,
+   "post_swap_inferences": 4
+  },
+  "accesses": 3765,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2008.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2008,
+  "params": {
+   "model_old": "attn-16L",
+   "model_new": "medium-16L",
+   "swap_tick": 4135,
+   "warmup_inferences": 5,
+   "post_swap_inferences": 3
+  },
+  "accesses": 2439,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2009.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2009,
+  "params": {
+   "model_old": "small-8L",
+   "model_new": "attn-16L",
+   "swap_tick": 5490,
+   "warmup_inferences": 6,
+   "post_swap_inferences": 4
+  },
+  "accesses": 2052,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2010.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2010,
+  "params": {
+   "model_old": "attn-16L",
+   "model_new": "small-8L",
+   "swap_tick": 6994,
+   "warmup_inferences": 3,
+   "post_swap_inferences": 3
+  },
+  "accesses": 1368,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "burst_load_s2001.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2001,
+  "params": {
+   "model": "tiny-4L",
+   "burst_size": 19,
+   "burst_interval": 85,
+   "num_bursts": 8,
+   "baseline_inferences": 4
+  },
+  "accesses": 364,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2002.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2002,
+  "params": {
+   "model": "small-8L",
+   "burst_size": 14,
+   "burst_interval": 70,
+   "num_bursts": 12,
+   "baseline_inferences": 2
+  },
+  "accesses": 396,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2003.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2003,
+  "params": {
+   "model": "small-8L",
+   "burst_size": 22,
+   "burst_interval": 68,
+   "num_bursts": 12,
+   "baseline_inferences": 3
+  },
+  "accesses": 606,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2004.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2004,
+  "params": {
+   "model": "medium-16L",
+   "burst_size": 22,
+   "burst_interval": 96,
+   "num_bursts": 12,
+   "baseline_inferences": 2
+  },
+  "accesses": 750,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2005.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2005,
+  "params": {
+   "model": "small-8L",
+   "burst_size": 24,
+   "burst_interval": 114,
+   "num_bursts": 13,
+   "baseline_inferences": 2
+  },
+  "accesses": 540,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2006.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2006,
+  "params": {
+   "model": "small-8L",
+   "burst_size": 30,
+   "burst_interval": 113,
+   "num_bursts": 6,
+   "baseline_inferences": 4
+  },
+  "accesses": 636,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2007.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2007,
+  "params": {
+   "model": "medium-16L",
+   "burst_size": 16,
+   "burst_interval": 117,
+   "num_bursts": 8,
+   "baseline_inferences": 4
+  },
+  "accesses": 1100,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2008.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2008,
+  "params": {
+   "model": "small-8L",
+   "burst_size": 29,
+   "burst_interval": 116,
+   "num_bursts": 7,
+   "baseline_inferences": 2
+  },
+  "accesses": 431,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2009.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2009,
+  "params": {
+   "model": "tiny-4L",
+   "burst_size": 20,
+   "burst_interval": 77,
+   "num_bursts": 13,
+   "baseline_inferences": 2
+  },
+  "accesses": 366,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2010.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2010,
+  "params": {
+   "model": "medium-16L",
+   "burst_size": 11,
+   "burst_interval": 66,
+   "num_bursts": 14,
+   "baseline_inferences": 2
+  },
+  "accesses": 640,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2001.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2001,
+  "params": {
+   "num_inferences": 3
+  },
+  "accesses": 501,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2002.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2002,
+  "params": {
+   "num_inferences": 7
+  },
+  "accesses": 1169,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2003.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2003,
+  "params": {
+   "num_inferences": 6
+  },
+  "accesses": 1002,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2004.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2004,
+  "params": {
+   "num_inferences": 5
+  },
+  "accesses": 835,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2005.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2005,
+  "params": {
+   "num_inferences": 7
+  },
+  "accesses": 1169,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2006.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2006,
+  "params": {
+   "num_inferences": 5
+  },
+  "accesses": 835,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2007.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2007,
+  "params": {
+   "num_inferences": 7
+  },
+  "accesses": 1169,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2008.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2008,
+  "params": {
+   "num_inferences": 3
+  },
+  "accesses": 501,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2009.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2009,
+  "params": {
+   "num_inferences": 7
+  },
+  "accesses": 1169,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2010.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2010,
+  "params": {
+   "num_inferences": 7
+  },
+  "accesses": 1169,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "gpu_contention_s2001.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2001,
+  "params": {
+   "num_inferences": 5
+  },
+  "accesses": 4290,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2002.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2002,
+  "params": {
+   "num_inferences": 6
+  },
+  "accesses": 5148,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2003.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2003,
+  "params": {
+   "num_inferences": 3
+  },
+  "accesses": 2574,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2004.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2004,
+  "params": {
+   "num_inferences": 5
+  },
+  "accesses": 4290,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2005.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2005,
+  "params": {
+   "num_inferences": 5
+  },
+  "accesses": 4290,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2006.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2006,
+  "params": {
+   "num_inferences": 4
+  },
+  "accesses": 3432,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2007.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2007,
+  "params": {
+   "num_inferences": 5
+  },
+  "accesses": 4290,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2008.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2008,
+  "params": {
+   "num_inferences": 5
+  },
+  "accesses": 4290,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2009.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2009,
+  "params": {
+   "num_inferences": 7
+  },
+  "accesses": 6006,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2010.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2010,
+  "params": {
+   "num_inferences": 6
+  },
+  "accesses": 5148,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "adversarial_s2001.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2001,
+  "params": {
+   "pool_size": 92,
+   "num_accesses": 5088
+  },
+  "accesses": 5088,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2002.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2002,
+  "params": {
+   "pool_size": 86,
+   "num_accesses": 4879
+  },
+  "accesses": 4879,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2003.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2003,
+  "params": {
+   "pool_size": 64,
+   "num_accesses": 5364
+  },
+  "accesses": 5364,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2004.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2004,
+  "params": {
+   "pool_size": 90,
+   "num_accesses": 5579
+  },
+  "accesses": 5579,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2005.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2005,
+  "params": {
+   "pool_size": 86,
+   "num_accesses": 5593
+  },
+  "accesses": 5593,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2006.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2006,
+  "params": {
+   "pool_size": 71,
+   "num_accesses": 5587
+  },
+  "accesses": 5587,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2007.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2007,
+  "params": {
+   "pool_size": 72,
+   "num_accesses": 5150
+  },
+  "accesses": 5150,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2008.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2008,
+  "params": {
+   "pool_size": 78,
+   "num_accesses": 5873
+  },
+  "accesses": 5873,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2009.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2009,
+  "params": {
+   "pool_size": 88,
+   "num_accesses": 4262
+  },
+  "accesses": 4262,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2010.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2010,
+  "params": {
+   "pool_size": 86,
+   "num_accesses": 5075
+  },
+  "accesses": 5075,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2001.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2001,
+  "params": {
+   "rounds": 50,
+   "hot_blocks": 20,
+   "reuse_reps": 3,
+   "cold_per_round": 58
+  },
+  "accesses": 5900,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2002.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2002,
+  "params": {
+   "rounds": 38,
+   "hot_blocks": 27,
+   "reuse_reps": 2,
+   "cold_per_round": 49
+  },
+  "accesses": 3914,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2003.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2003,
+  "params": {
+   "rounds": 38,
+   "hot_blocks": 16,
+   "reuse_reps": 2,
+   "cold_per_round": 39
+  },
+  "accesses": 2698,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2004.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2004,
+  "params": {
+   "rounds": 50,
+   "hot_blocks": 18,
+   "reuse_reps": 2,
+   "cold_per_round": 37
+  },
+  "accesses": 3650,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2005.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2005,
+  "params": {
+   "rounds": 36,
+   "hot_blocks": 27,
+   "reuse_reps": 3,
+   "cold_per_round": 50
+  },
+  "accesses": 4716,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2006.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2006,
+  "params": {
+   "rounds": 45,
+   "hot_blocks": 32,
+   "reuse_reps": 2,
+   "cold_per_round": 37
+  },
+  "accesses": 4545,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2007.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2007,
+  "params": {
+   "rounds": 49,
+   "hot_blocks": 19,
+   "reuse_reps": 2,
+   "cold_per_round": 47
+  },
+  "accesses": 4165,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2008.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2008,
+  "params": {
+   "rounds": 43,
+   "hot_blocks": 32,
+   "reuse_reps": 2,
+   "cold_per_round": 53
+  },
+  "accesses": 5031,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2009.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2009,
+  "params": {
+   "rounds": 38,
+   "hot_blocks": 17,
+   "reuse_reps": 3,
+   "cold_per_round": 41
+  },
+  "accesses": 3496,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2010.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2010,
+  "params": {
+   "rounds": 43,
+   "hot_blocks": 17,
+   "reuse_reps": 3,
+   "cold_per_round": 59
+  },
+  "accesses": 4730,
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ }
+]

@@ -1,0 +1,50 @@
+# Real-trace capture, jetson-nano-1, 2026-12-14 (UTC ~09:38-10:09), serial console via labctl
+# (claim custody_id eviction-review-1). Image: SLM-OS 0.4.0 build 20261214092950, sha 03949483
+# (main 11ffd8be + eviction-decide-bench 4a1dd99f + slm-access-trace 373a71d8), UEFI-direct
+# session boot, SESSION.efi sha256 2f903c496fbb747e.
+# Models (NVMe ESP \slmos\models, delivered by the EFI stub to /boot/models):
+#   qwen2.5-1.5b-instruct-q4_k_m.gguf sha256 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e
+#   llama-3.2-1b-instruct-q4_k_m.gguf sha256 6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83
+# Files fetched with scripts/tools/slm-get.py --host 192.168.4.100 --port 2323 (xget-bin).
+# Verbatim console output follows (prompt-echo lines included).
+
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261214092950, sha 03949483)
+
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 338 ms
+slm launch 0 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=topkp ctx=2048 temp=0.700 top_k=40 top_p=0.900 seed=1
+slm trace start
+slm trace: recording (capacity 1048576 records)
+slm prompt 0 --max 96 "Explain in a short paragraph how an operating system decides which memory pages to evict when RAM is full."
+An operating system manages memory efficiently by prioritizing the use of memory pages. When the amount of memory exceeds the available RAM, the system evicts (or frees) the least recently used pages first. This strategy is based on the principle of Least Recently Used (LRU), which determines the page that has not been accessed for the longest time to be the most likely to be freed. The system typically uses a data structure, such as a page table, to keep track of which
+[slm] ttft=127275 ms  decode=0.396 tok/s  total=367003 ms tokens=96 bytes=474 stop=max
+slm trace stop
+slm trace: stopped, 65846 records, 0 dropped
+slm trace save /mnt/files/qwen.sat
+slm trace: saved 65846 records (0 dropped) to /mnt/files/qwen.sat
+-> real/sat/qwen2.5-1.5b.sat, 1053568 B, sha256 070119d9b802fa1ddd1a2b6907e5bb0eb8ad1de909ae740b26d788fea9e741d6
+
+slm close 0
+Closed session 0
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[slm] loaded handle=1  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 574 ms
+slm launch 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=topkp ctx=2048 temp=0.700 top_k=40 top_p=0.900 seed=1
+slm trace start
+slm trace: recording (capacity 1048576 records)
+slm prompt 0 --max 96 "Explain in a short paragraph how an operating system decides which memory pages to evict when RAM is full."
+When a computer has limited RAM, the operating system (OS) needs to decide which memory pages to evict in order to free up space for new processes or data. One common method used by many modern operating systems is called page replacement, also known as LRU (Least Recently Used) eviction. This algorithm works by periodically checking the memory pages that are currently in use and determining which ones are no longer needed. If a page is no longer in use, the OS will remove
+[slm] ttft=137665 ms  decode=0.473 tok/s  total=338312 ms tokens=96 bytes=477 stop=max
+slm trace stop
+slm trace: stopped, 33971 records, 0 dropped
+slm trace save /mnt/files/llama.sat
+slm trace: saved 33971 records (0 dropped) to /mnt/files/llama.sat
+-> real/sat/llama-3.2-1b.sat, 543568 B, sha256 20aea03a0fd181eb270fcd74e2eb906915d74206eead526d6a3e2aa2d3d57cd9

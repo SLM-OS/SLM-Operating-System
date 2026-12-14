@@ -1,0 +1,47 @@
+# jetson-nano-1, image 03949483 (main 11ffd8be + eviction-decide-bench 4a1dd99f + slm-access-trace 373a71d8),
+# UEFI-direct session boot 2026-12-14 ~09:37Z, serial console, verbatim output.
+
+bench eviction-decide
+
+Eviction decision cost vs fault cost — 64 candidates, 20000 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        16         0         64
+  lru                     96       128        87        32        160
+  lfu                     96       128        96        64        160
+  arc                   1504      1600      1503      1440      19392
+  slm                   1888      1952      1888      1824      19552
+  xgboost              18080     18496     18096     17600      38944
+  mlp                  18144     18560     18163     17664      34304
+  cacheus              37344     38144     37348     36480      52768
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1215744 ns   p99  1221184 ns   min  1214176   max  1221472  (n=32)
+
+bench eviction-decide --cands 256 --iters 5000
+
+Eviction decision cost vs fault cost — 256 candidates, 5000 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        16         0        256
+  lru                    352       416       361       288        416
+  lfu                    384       416       376       320        480
+  arc                   5632      5920      5654      5504       9024
+  slm                   6144      6208      6145      6016      16448
+  xgboost              95360     97984     95223     92480     110592
+  mlp                  95424     97952     95280     92416     114464
+  cacheus             193888    198368    193624    188096     217536
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1216704 ns   p99  1220032 ns   min  1214016   max  1220256  (n=32)
+
+bench eviction-decide --cands 8
+
+Eviction decision cost vs fault cost — 8 candidates, 20000 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        17         0         64
+  lru                     32        32        17         0         32
+  lfu                     32        64        21         0         96
+  arc                    288       352       303       256       1664
+  slm                    352       416       360       288       3232
+  xgboost               2688      2784      2678      2528       8736
+  mlp                   2752      2848      2761      2624      13728
+  cacheus               5888      6080      5904      5728      25024
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1216256 ns   p99  1220448 ns   min  1213760   max  1233408  (n=32)

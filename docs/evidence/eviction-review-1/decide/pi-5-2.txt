@@ -1,0 +1,56 @@
+# pi-5-2, image 03949483 (same merge as jetson-nano-1.txt), kernel_2712.img sha256 5fc7557c463718af,
+# SLM-OS build 20261214093125, booted 2026-12-14 ~10:12Z from SD, serial console, verbatim output.
+# The "read from file" row reads a 4 MiB random file uploaded for the purpose into /mnt/files
+# (deleted afterwards). /mnt/files is littlefs over a RAM image of 0:/slmstore/files.lfs
+# (kernel/drivers/persistent_lfs_store.c:165-176 reads with memcpy from priv->data), so that row
+# is littlefs-over-RAM cost, NOT an SD card read. No runtime path to time a raw SD read exists in VFS.
+
+bench eviction-decide --file /mnt/files/evr1-fill4m.bin
+
+Eviction decision cost vs fault cost — 64 candidates, 20000 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        38        26        18        130
+  lru                    148       149       141       129       1593
+  lfu                    204       223       200       185        241
+  arc                   2889      2982      2875      2796       5277
+  slm                   3555      3575      3552      3500       5797
+  xgboost              31592     32130     31590     31000      34704
+  mlp                  31685     32259     31698     31092      37759
+  cacheus              65000     66148     65038     63871      82704
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796241 ns   p99  2799055 ns   min  2796222   max  2799408  (n=32)
+  (file /mnt/files/evr1-fill4m.bin, 4194304 B, 2 distinct 2 MB offsets)
+  fill 2 MB: read from file          p50  5232556 ns   p99  5247111 ns   min  5213185   max  5262945  (n=32)
+
+(an earlier run of the same command with --file /boot/kernel_2712.img gave identical policy rows within
+ 1 ns at p50 and "fill 2 MB: /boot/kernel_2712.img missing or under 2 MB": the boot FAT is not in the VFS)
+
+bench eviction-decide --cands 256 --iters 5000
+
+Eviction decision cost vs fault cost — 256 candidates, 5000 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        38        26        18        185
+  lru                    481       500       477       462        500
+  lfu                    723       796       736       703        945
+  arc                  10574     11259     10636     10555      13148
+  slm                  11926     11963     11936     11888      14000
+  xgboost             157630    161297    157603    153666     174111
+  mlp                 157556    161222    157510    153611     163389
+  cacheus             320445    329334    320479    312481     333112
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796241 ns   p99  2798574 ns   min  2796222   max  2798667  (n=32)
+
+bench eviction-decide --cands 8
+
+Eviction decision cost vs fault cost — 8 candidates, 20000 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         19        38        26        18         38
+  lru                     37        56        43        37       2574
+  lfu                     55        74        51        37         93
+  arc                    592       593       588       574        611
+  slm                    667       686       666       629       4334
+  xgboost               4462      4574      4451      4315       6889
+  mlp                   4593      4704      4593      4462      10500
+  cacheus               9833     10204      9851      9592      12518
+  (each sample includes one clock read pair: median 19 ns)
+  fill 2 MB: copy from RAM           p50  2796240 ns   p99  2798630 ns   min  2796222   max  2798741  (n=32)
