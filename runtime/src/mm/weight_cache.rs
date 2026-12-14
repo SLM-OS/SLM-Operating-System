@@ -67,42 +67,58 @@ fn rd_i32(b: &[u8], off: usize) -> i32 {
     i32::from_le_bytes([b[off], b[off + 1], b[off + 2], b[off + 3]])
 }
 
-fn trace_valid() -> bool {
-    if EVICTION_TRACE.len() < HEADER_LEN || &EVICTION_TRACE[0..4] != TRACE_MAGIC {
+// Every accessor takes the blob, so the host-test evaluation driver
+// (eviction-review-1, `mm::eviction::research`) can replay trace files
+// other than the embedded one through the same path. A blob that is not
+// the embedded one is checked record by record before it is read.
+
+fn trace_valid_in(b: &[u8]) -> bool {
+    if b.len() < HEADER_LEN || &b[0..4] != TRACE_MAGIC {
         return false;
     }
     // The directory must be fully present so scenario_dir/scenario_name
-    // can't index past the (trusted, build-time) blob.
-    let n = rd_u32(EVICTION_TRACE, 12) as usize;
-    EVICTION_TRACE.len() >= HEADER_LEN + n * DIR_ENTRY_LEN
+    // can't index past the blob.
+    let n = rd_u32(b, 12) as usize;
+    match n.checked_mul(DIR_ENTRY_LEN).and_then(|d| d.checked_add(HEADER_LEN)) {
+        Some(end) => b.len() >= end,
+        None => false,
+    }
 }
 
-/// Number of scenarios in the embedded trace (0 if the blob is invalid).
-pub fn scenario_count() -> u32 {
-    if !trace_valid() {
+fn scenario_count_in(b: &[u8]) -> u32 {
+    if !trace_valid_in(b) {
         return 0;
     }
-    rd_u32(EVICTION_TRACE, 12)
+    rd_u32(b, 12)
 }
 
-/// Scenario name (null-trimmed) for `idx`, or empty slice if out of range.
-pub fn scenario_name(idx: u32) -> &'static [u8] {
-    if idx >= scenario_count() {
+fn scenario_name_in(b: &[u8], idx: u32) -> &[u8] {
+    if idx >= scenario_count_in(b) {
         return &[];
     }
     let base = HEADER_LEN + (idx as usize) * DIR_ENTRY_LEN;
-    let name = &EVICTION_TRACE[base..base + 16];
+    let name = &b[base..base + 16];
     let end = name.iter().position(|&c| c == 0).unwrap_or(16);
     &name[..end]
 }
 
-/// `(n_accesses, record_offset)` for scenario `idx`.
-fn scenario_dir(idx: u32) -> Option<(u32, u32)> {
-    if idx >= scenario_count() {
+/// `(n_accesses, record_offset)` for scenario `idx` of `b`.
+fn scenario_dir_in(b: &[u8], idx: u32) -> Option<(u32, u32)> {
+    if idx >= scenario_count_in(b) {
         return None;
     }
     let base = HEADER_LEN + (idx as usize) * DIR_ENTRY_LEN;
-    Some((rd_u32(EVICTION_TRACE, base + 16), rd_u32(EVICTION_TRACE, base + 20)))
+    Some((rd_u32(b, base + 16), rd_u32(b, base + 20)))
+}
+
+/// Number of scenarios in the embedded trace (0 if the blob is invalid).
+pub fn scenario_count() -> u32 {
+    scenario_count_in(EVICTION_TRACE)
+}
+
+/// Scenario name (null-trimmed) for `idx`, or empty slice if out of range.
+pub fn scenario_name(idx: u32) -> &'static [u8] {
+    scenario_name_in(EVICTION_TRACE, idx)
 }
 
 // -----------------------------------------------------------------------------
@@ -128,6 +144,14 @@ struct CacheState {
     /// Residency index keyed on the simulator tuple
     /// `(model_id, layer_idx, pool_type)`.
     residency: BTreeMap<(u8, i16, u8), Resident>,
+    /// Which residency key owns each pool slot `(pool_id, block_index)`.
+    /// An allocation that lands in a slot evicts its previous owner from
+    /// `residency`. The handle generation alone cannot show that: it is
+    /// 8 bits, so after 256 reuses of one slot an evicted block's handle
+    /// validates again and its next access counted as a hit. Policies
+    /// that keep evicting from one slot (first_candidate, load-MRU) were
+    /// credited with those false hits.
+    slot_owner: BTreeMap<(u8, u16), (u8, i16, u8)>,
     path: [u8; PATH_MAX],
     block_len: usize,
     do_read: bool,
@@ -135,6 +159,7 @@ struct CacheState {
     accesses: u64,
     hits: u64,
     faults: u64,
+    weight_faults: u64,
     bytes_reloaded: u64,
     reload_ns: Vec<u64>,
 }
@@ -150,6 +175,7 @@ unsafe fn state_mut() -> &'static mut CacheState {
     if slot.is_none() {
         *slot = Some(CacheState {
             residency: BTreeMap::new(),
+            slot_owner: BTreeMap::new(),
             path: [0u8; PATH_MAX],
             block_len: BLOCK_SIZE,
             do_read: false,
@@ -157,6 +183,7 @@ unsafe fn state_mut() -> &'static mut CacheState {
             accesses: 0,
             hits: 0,
             faults: 0,
+            weight_faults: 0,
             bytes_reloaded: 0,
             reload_ns: Vec::new(),
         });
@@ -175,6 +202,8 @@ pub struct RunResult {
     pub hits: u64,
     pub faults: u64,
     pub bytes_reloaded: u64,
+    /// Faults in the weight pool (pool 0) only.
+    pub weight_faults: u64,
     pub p50_ns: u64,
     pub p99_ns: u64,
     pub mean_ns: u64,
@@ -221,6 +250,7 @@ pub fn reset(
         let _ = model_mem::free(res.handle);
     }
     st.residency.clear();
+    st.slot_owner.clear();
     st.path = [0u8; PATH_MAX];
     let n = core::cmp::min(path.len(), PATH_MAX - 1);
     st.path[..n].copy_from_slice(&path[..n]);
@@ -230,6 +260,7 @@ pub fn reset(
     st.accesses = 0;
     st.hits = 0;
     st.faults = 0;
+    st.weight_faults = 0;
     st.bytes_reloaded = 0;
     st.reload_ns.clear();
     0
@@ -249,6 +280,18 @@ fn access(st: &mut CacheState, model_id: u8, layer_idx: i16, pool: u8, ap: u8) -
 
     let key = (model_id, layer_idx, pool);
     st.accesses += 1;
+
+    // Test builds: tell the research baselines about every request (ARC
+    // must see hits as well as misses; the eviction trait shows it only
+    // the candidates of a miss).
+    #[cfg(test)]
+    {
+        let hit = st
+            .residency
+            .get(&key)
+            .map_or(false, |r| model_mem::get_ptr(r.handle).is_some());
+        eviction::research::observe_access(key, hit);
+    }
 
     if let Some(res) = st.residency.get(&key).copied() {
         if model_mem::get_ptr(res.handle).is_some() {
@@ -276,6 +319,11 @@ fn access(st: &mut CacheState, model_id: u8, layer_idx: i16, pool: u8, ap: u8) -
         Ok(h) => h,
         Err(_) => return false, // pool full + all pinned
     };
+    if let Some(old) = st.slot_owner.insert(h.slot(), key) {
+        if old != key {
+            st.residency.remove(&old);
+        }
+    }
     let _ = model_mem::set_metadata(h, model_id, layer_idx, HARNESS_PRIORITY);
     let _ = model_mem::set_access_pattern(h, ap);
     let _ = model_mem::set_eviction_times(h, now_ns, now_ns, 1);
@@ -295,6 +343,9 @@ fn access(st: &mut CacheState, model_id: u8, layer_idx: i16, pool: u8, ap: u8) -
 
     let t1 = kernel_ffi::get_time_ns();
     st.faults += 1;
+    if pool == 0 {
+        st.weight_faults += 1;
+    }
     st.bytes_reloaded += st.block_len as u64;
     st.reload_ns.push(t1.saturating_sub(t0));
     false
@@ -304,7 +355,14 @@ fn access(st: &mut CacheState, model_id: u8, layer_idx: i16, pool: u8, ap: u8) -
 /// policy + real pools, returning aggregate stats. Pools must already be
 /// sized via `reset`.
 pub fn run_scenario(idx: u32) -> Option<RunResult> {
-    let (n_acc, rec_off) = scenario_dir(idx)?;
+    run_scenario_in(EVICTION_TRACE, idx)
+}
+
+/// Replay scenario `idx` of the EVT1 blob `blob` (the embedded trace,
+/// or in host tests a trace file). Records past the end of `blob` stop
+/// the replay.
+fn run_scenario_in(blob: &[u8], idx: u32) -> Option<RunResult> {
+    let (n_acc, rec_off) = scenario_dir_in(blob, idx)?;
     let rec_off = rec_off as usize;
 
     // Reset each pool's active policy so stateful policies start fresh per
@@ -337,22 +395,24 @@ pub fn run_scenario(idx: u32) -> Option<RunResult> {
             let _ = model_mem::free(res.handle);
         }
         st.residency.clear();
+        st.slot_owner.clear();
         st.tick = 0;
         st.accesses = 0;
         st.hits = 0;
         st.faults = 0;
+        st.weight_faults = 0;
         st.bytes_reloaded = 0;
         st.reload_ns.clear();
 
         for a in 0..n_acc as usize {
             let r = rec_off + a * RECORD_LEN;
-            if r + RECORD_LEN > EVICTION_TRACE.len() {
+            if r + RECORD_LEN > blob.len() {
                 break;
             }
-            let model_id = EVICTION_TRACE[r];
-            let pool = EVICTION_TRACE[r + 1];
-            let ap = EVICTION_TRACE[r + 2];
-            let layer_idx = rd_i32(EVICTION_TRACE, r + 4) as i16;
+            let model_id = blob[r];
+            let pool = blob[r + 1];
+            let ap = blob[r + 2];
+            let layer_idx = rd_i32(blob, r + 4) as i16;
             access(st, model_id, layer_idx, pool, ap);
         }
     }
@@ -383,10 +443,28 @@ pub fn run_scenario(idx: u32) -> Option<RunResult> {
         hits: st.hits,
         faults: st.faults,
         bytes_reloaded: st.bytes_reloaded,
+        weight_faults: st.weight_faults,
         p50_ns: pct(50, 100),
         p99_ns: pct(99, 100),
         mean_ns: mean,
     })
+}
+
+/// The residency keys of scenario `idx` of `blob`, in access order
+/// (host tests: Bélády needs the future).
+#[cfg(test)]
+fn scenario_keys_in(blob: &[u8], idx: u32) -> Vec<(u8, i16, u8)> {
+    let mut v = Vec::new();
+    if let Some((n, off)) = scenario_dir_in(blob, idx) {
+        for a in 0..n as usize {
+            let r = off as usize + a * RECORD_LEN;
+            if r + RECORD_LEN > blob.len() {
+                break;
+            }
+            v.push((blob[r], rd_i32(blob, r + 4) as i16, blob[r + 1]));
+        }
+    }
+    v
 }
 
 #[cfg(all(test, feature = "ai_eviction"))]
@@ -457,4 +535,184 @@ mod tests {
         assert_eq!(faults[0], faults[1], "CACHEUS e2e faults depend on replay speed");
         assert_eq!(faults[0], faults[2], "CACHEUS e2e faults depend on replay speed");
     }
+
+    // ---------------------------------------------------------------------
+    // eviction-review-1: research baselines, hand traces, first_candidate
+    // audit and the evaluation driver.
+    // ---------------------------------------------------------------------
+
+    use crate::mm::eviction::research::{self, Key};
+    use std::vec::Vec;
+    use std::string::String;
+    use std::sync::{Arc, Mutex};
+
+    /// EVT1 blob from a list of `(name, records)`; a record is
+    /// `(model_id, pool, access_pattern, layer_idx)`.
+    fn make_blob(scen: &[(&str, Vec<(u8, u8, u8, i32)>)]) -> &'static [u8] {
+        let mut out = Vec::new();
+        out.extend_from_slice(b"EVT1");
+        out.extend_from_slice(&1u32.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&(scen.len() as u32).to_le_bytes());
+        let mut off = HEADER_LEN + DIR_ENTRY_LEN * scen.len();
+        let mut body = Vec::new();
+        for (name, recs) in scen {
+            let mut nm = [0u8; 16];
+            nm[..name.len()].copy_from_slice(name.as_bytes());
+            out.extend_from_slice(&nm);
+            out.extend_from_slice(&(recs.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(off as u32).to_le_bytes());
+            for &(m, p, ap, l) in recs {
+                body.extend_from_slice(&[m, p, ap, 0]);
+                body.extend_from_slice(&l.to_le_bytes());
+            }
+            off += recs.len() * RECORD_LEN;
+        }
+        out.extend_from_slice(&body);
+        std::boxed::Box::leak(out.into_boxed_slice())
+    }
+
+    /// Replay scenario `idx` of `blob` under `policy` (both pools), with
+    /// pools of `wb` weight and `wsb` workspace blocks. Returns faults.
+    fn replay(blob: &'static [u8], idx: u32, policy: &str, wb: usize, wsb: usize, seed: u64)
+        -> RunResult
+    {
+        let keys: Vec<Key> = scenario_keys_in(blob, idx);
+        let (pw, aw) = research::make(policy, &keys, seed, wb, 0).expect(policy);
+        let (pws, aws) = research::make(policy, &keys, seed, wsb, 1).expect(policy);
+        eviction::set_eviction_policy_for_pool(eviction::PoolType::Weight, pw);
+        eviction::set_eviction_policy_for_pool(eviction::PoolType::Workspace, pws);
+        let states: Vec<Arc<Mutex<research::ArcState>>> =
+            [aw, aws].into_iter().flatten().collect();
+        if !states.is_empty() {
+            research::set_access_observer(Some(std::boxed::Box::new(move |k, _hit| {
+                for s in &states {
+                    s.lock().unwrap().access(k);
+                }
+            })));
+        }
+        assert_eq!(reset((wb * 2) as u32, (wsb * 2) as u32, b"x\0", 2048, false), 0);
+        let r = run_scenario_in(blob, idx).unwrap();
+        research::set_access_observer(None);
+        eviction::reset_to_default();
+        r
+    }
+
+    fn letters(s: &str) -> Vec<(u8, u8, u8, i32)> {
+        s.split(' ').map(|c| (1u8, 0u8, 0u8, (c.as_bytes()[0] - b'A') as i32)).collect()
+    }
+
+    /// The hand-computed traces of docs/evidence/eviction-review-1/
+    /// reference/hand_traces.md, replayed through the real pools with a
+    /// 3-block weight pool. Bélády's counts are the hand derivations; the
+    /// others are reference/refsim.py's (an independent simulator).
+    #[test]
+    fn belady_matches_hand_computed_traces() {
+        let blob = make_blob(&[
+            ("H1", letters("A B C D A B E A B C D E")),
+            ("H2", letters("A B C D A B C D A B C D")),
+            ("H3", letters("A A B B C D A E A F A B")),
+        ]);
+        // policy -> misses on H1, H2, H3
+        let want: [(&str, [u64; 3]); 6] = [
+            ("belady", [7, 6, 6]),
+            ("lru", [10, 12, 8]),
+            ("lfu", [10, 12, 6]),
+            ("clock", [9, 12, 8]),
+            ("arc_ref", [10, 12, 6]),
+            ("load_mru", [8, 8, 6]),
+        ];
+        for (pol, w) in want {
+            for i in 0..3u32 {
+                let r = replay(blob, i, pol, 3, 1, 1);
+                assert_eq!(r.faults, w[i as usize], "{} on H{}", pol, i + 1);
+            }
+        }
+    }
+
+    /// Audit (review §2): in this replay the candidate list is in slot
+    /// order and allocation is first-fit, so the slot an eviction frees
+    /// is the slot the incoming block takes. After a pool's first
+    /// eviction, slot-order index 0 therefore always holds the block
+    /// loaded last: `first_candidate` is "evict the most recently loaded
+    /// block" (MRU by load time). Checked decision by decision on every
+    /// embedded scenario.
+    #[test]
+    fn first_candidate_evicts_the_most_recently_loaded_block() {
+        struct Probe {
+            log: Arc<Mutex<Vec<(usize, bool)>>>,
+        }
+        impl eviction::EvictionPolicy for Probe {
+            fn select_victim(&mut self, c: &[eviction::BlockMeta]) -> usize {
+                let newest = c.iter().map(|b| b.load_time).max().unwrap();
+                self.log.lock().unwrap().push((c.len(), c[0].load_time == newest));
+                0
+            }
+            fn name(&self) -> &'static str { "FirstCandidateProbe" }
+        }
+        for s in 0..scenario_count() {
+            let wlog = Arc::new(Mutex::new(Vec::new()));
+            let slog = Arc::new(Mutex::new(Vec::new()));
+            eviction::set_eviction_policy_for_pool(
+                eviction::PoolType::Weight, std::boxed::Box::new(Probe { log: wlog.clone() }));
+            eviction::set_eviction_policy_for_pool(
+                eviction::PoolType::Workspace, std::boxed::Box::new(Probe { log: slog.clone() }));
+            assert_eq!(reset(128, 64, b"x\0", 2048, false), 0);
+            let probe = run_scenario(s).unwrap();
+            for log in [wlog, slog] {
+                let l = log.lock().unwrap();
+                // Every decision after the pool's first one picks the newest block.
+                assert!(l.iter().skip(1).all(|&(_, newest)| newest),
+                        "scenario {}: first candidate was not the newest block", s);
+            }
+            eviction::reset_to_default();
+            // Same fault count as first_candidate itself.
+            let fc = replay(EVICTION_TRACE, s, "first_candidate", 64, 32, 0);
+            assert_eq!(probe.faults, fc.faults);
+        }
+    }
+
+    /// Evaluation driver (ignored: run by docs/evidence/eviction-review-1/
+    /// run_eval.sh). Reads `EVAL_MANIFEST`, one replay job per line:
+    /// `<evt1 path>\t<weight blocks>\t<workspace blocks>\t<seed>\t<policies,comma>`
+    /// and appends CSV rows to `EVAL_OUT`:
+    /// `file,scenario,policy,accesses,hits,faults,weight_faults,elapsed_ms`.
+    #[test]
+    #[ignore]
+    fn eviction_review_eval() {
+        use std::io::Write;
+        let manifest = std::env::var("EVAL_MANIFEST").expect("EVAL_MANIFEST");
+        let out_path = std::env::var("EVAL_OUT").expect("EVAL_OUT");
+        let mut out = std::fs::OpenOptions::new().create(true).append(true)
+            .open(&out_path).unwrap();
+        for line in std::fs::read_to_string(&manifest).unwrap().lines() {
+            if line.trim().is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let f: Vec<&str> = line.split('\t').collect();
+            let path = f[0];
+            let wb: usize = f[1].parse().unwrap();
+            let wsb: usize = f[2].parse().unwrap();
+            let seed: u64 = f[3].parse().unwrap();
+            let pols: Vec<String> = match f.get(4) {
+                Some(p) if !p.is_empty() => p.split(',').map(String::from).collect(),
+                _ => research::default_policies(),
+            };
+            let blob: &'static [u8] = std::boxed::Box::leak(
+                std::fs::read(path).unwrap().into_boxed_slice());
+            assert!(trace_valid_in(blob), "{}: not an EVT1 trace", path);
+            for s in 0..scenario_count_in(blob) {
+                let name = String::from_utf8_lossy(scenario_name_in(blob, s)).into_owned();
+                for pol in &pols {
+                    let t0 = std::time::Instant::now();
+                    let r = replay(blob, s, pol, wb, wsb, seed);
+                    let ms = t0.elapsed().as_millis();
+                    writeln!(out, "{},{},{},{},{},{},{},{}",
+                             path.rsplit('/').next().unwrap(), name, pol,
+                             r.accesses, r.hits, r.faults, r.weight_faults, ms).unwrap();
+                }
+            }
+        }
+    }
+
 }

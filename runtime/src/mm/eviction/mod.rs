@@ -37,6 +37,9 @@ pub mod mlp;
 // updates. `ml_only` is the recommended runtime configuration.
 pub mod cacheus;
 pub mod tracker;
+/// eviction-review-1 baselines and evaluation driver (host tests only).
+#[cfg(test)]
+pub mod research;
 
 pub use policy::{BlockFeatures, BlockMeta, EvictionPolicy, PoolType,
     TrajectoryEntry, MAX_EXPERTS};

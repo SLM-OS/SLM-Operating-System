@@ -38,4 +38,5 @@ runtime/src/slm/decoder.rs | tests::* | host-test serializer and std::sync::Mute
 runtime/src/slm/gpu_program.rs | soft::* | host software GPU (std::sync::Mutex knobs), #[cfg(test)]
 runtime/src/slm/gpu_program.rs | tests::* | host tests reading the soft GPU's std::sync::Mutex knobs
 runtime/src/slm/registry.rs | tests::* | host-test serializer (TestSerialGuard) for tests that share SLOTS
+runtime/src/mm/eviction/research.rs | imp::* | eviction-review-1 host-test baselines (#[cfg(test)] module): std::sync::Mutex for the per-access observer and the ARC baseline's shared state
 runtime/src/slm/session.rs | tests::* | host-test serializer (TestSerialGuard) for tests that share SESSIONS

@@ -92,6 +92,14 @@ impl ModelHandle {
         }
     }
 
+    /// `(pool_id, block_index)`: the slot this handle names, whatever
+    /// its generation. The e2e replay (`mm::weight_cache`) keys its
+    /// residency on it, because the 8-bit generation wraps after 256
+    /// reuses of one slot and a stale handle then validates again.
+    pub(crate) fn slot(&self) -> (u8, u16) {
+        (self.pool_id, self.block_index)
+    }
+
     /// Check if handle is null/invalid.
     ///
     /// The "null" sentinel requires BOTH fields to match (block_index ==
