@@ -61,7 +61,7 @@ Pi boot 1 is kept: its output is complete).
 | S0 #1396 cross-CPU wake | r1 FAIL; r2 building | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
 | S1 #1287 PD_WITNESS, #1284 | DONE: final head 739bcc3a (r4 critic PASS; r5 delta reviewed by orchestrator) | 4 | 5/5 | none | #1499 |
 | S2 #1216 #139 #1210 #1122 | DONE: final head c6d976e8 (r5 critic PASS; r6 reviewed by orchestrator) | 6 | 5/5 | none | #1505 (P1), #1516, #1517 |
-| S3 #1241 #1147 | r2 FAIL; r3 hw at 1db0da4e: ipc +39.7 ns pi / +50.7 ns jet (was +145/+108), FM/FK pass both, FN Jetson FAIL 3/4 at 1db0da4e (test setup: W stolen onto a held CPU), test-only fix 33eac59c passes FN on Jetson; critic after S3's QEMU checks | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
+| S3 #1241 #1147 | r2 FAIL; r3 hw at 1db0da4e: ipc +39.7 ns pi / +50.7 ns jet (was +145/+108), FM/FK pass both, FN Jetson FAIL 3/4 at 1db0da4e (test setup: W stolen onto a held CPU), test-only fixes 33eac59c + cd52eb7b (2nd: post-wake scan raced a steal, lost=2 1/20 in QEMU); Jetson FN passes at cd52eb7b; critic after make test | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
 | S4 #1262 | r4 FAIL 2/3 (fd55b793); r5 building | 4 | 2/1 (b PARTIAL) | wake-in-flight test proves only 696/1000 exits inside the window; smr 300 on round-4 code; task_sleep_wake CAS untested; wrong reachability claim (open cases do not need a misread) | #1512 |
 | S5 L6 unsafe rows | r4 FAIL 10/11 (37862693); r5 building | 4 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF rule holds only where every task unmasks; entry_masked tasks on non-preempt secondaries keep 0x080 and the syscall 0x3C0; texts and equality asserts claim every build | #1497, #1498, #1507 |
 | S6 test flakes | r5 PASS 4/4 (8ac62f7c); final small round (hardening + manifest) in progress | 5 | 4/4 | none blocking | #1513 |
@@ -427,6 +427,8 @@ Orchestrator builds (orchtree, tools/s3r3-builds.sh), raw captures in S3/r3/evid
 Round 2 cost was +145.2 ns (Pi) and +107.5 ns (Jetson). The Jetson FN failure went back to S3; the critic is held until it is explained.
 
 Cause (S3): the hint test's receiver had affinity ANY, so with WORK_STEALING=ON a held CPU stole it and it never ran; S3's QEMU FN runs had stealing off. Reproduced in QEMU with stealing on (4/4 setup_fail). Test-only fix 33eac59c pins W until it blocks; it still catches the old bug (mismatch 17/50 on old3). Jetson FN at 33eac59c: 8 tests 4/4, hint test in_window 50/50 in every repeat, mismatch 0.
+
+S3's QEMU FN x20 with stealing on then showed lost=2 once at 33eac59c: the test scanned the queues twice and read assigned_cpu unlocked, so a steal to an already-scanned CPU hid W. Fixed in cd52eb7b with a test-only helper (sched_test_find_queued_assigned, additive in sched.c, called only by tests); QEMU FN x40 stealing on 0 failures, x20 off 0; still catches old3 (mismatch 10/50). Jetson FN at cd52eb7b: 8 tests 4/4, lost 0, mismatch 0. The 1db0da4e cost ledger stands (production diff additive only).
 
 ## Context-switch ledger rows
 
