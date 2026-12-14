@@ -2242,7 +2242,14 @@ static struct task *s3_fill_start(uint32_t cpu)
 }
 
 /* Call once the CPUs' holders and actor have stopped, so every filler can
- * run and see the flag. */
+ * run and see the flag. CPU 0's filler cannot: the test task (main_task,
+ * TASK_PRIORITY_NORMAL) stays runnable on CPU 0 and is re-queued ahead of
+ * the LOW filler on every yield, so the filler never runs (strict priority
+ * order, the #1523 pattern; by design here, it only has to stay queued).
+ * Its s3_reap therefore times out after 2 s plus test_wait's 1 s re-poll
+ * and terminates it while it is READY and queued: one "s3_fill: TIMEOUT"
+ * line per call, about 3 s each (one per steal test, two per rebalance
+ * test). */
 static void s3_fill_stop_all(struct task **f, uint32_t n)
 {
     S3_ST(&s3_fill_stop, 1u);
