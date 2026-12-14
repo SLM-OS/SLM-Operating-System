@@ -558,7 +558,9 @@ pi-5-2, jetson-nano-1 and the host replay give the same numbers
 
 **These are training-set scores** (for the MLP, on five of the eight
 scenarios; adversarial and multimodel_skew postdate its training data,
-and gpu_contention matches no training seed). Six of page-sim's eight generators
+and gpu_contention matches no training seed; a training trace here is a
+trace in the generated training dataset, and one of the MLP's five,
+hot_swap, is a scenario whose rows were left out of its fitting). Six of page-sim's eight generators
 draw no random numbers, so every seed gives the same trace, and seven of
 the eight embedded traces are byte-identical to a training trace
 (eviction-review-1 §2.2). On new instances the MLP is within 0.0005 of

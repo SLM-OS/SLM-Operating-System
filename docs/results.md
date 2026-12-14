@@ -477,6 +477,7 @@ What these show:
   places to random eviction: on Zipf (α = 1.0) XGBoost faults on 0.770 of
   accesses against random's 0.484, and on the phase family (P = 3000) the MLP on
   0.972 against random's 0.584 ([analysis][evr-an]).
+
 Measured behaviour, defects and candidate causes, kept apart:
 
 - **Measured: the MLP behaves as "evict the most recently loaded block".**
@@ -535,7 +536,10 @@ byte-identical to a training trace ([overlap audit][evr-to]). The D1 run of
 that bench (fault %, weight pool 128 MB, workspace 64 MB; identical on all
 six boots: Jetson [1][m-js1], [2][m-js2], [3][m-js3], [Pi 5][m-ps]) is
 therefore a training-set score (for the MLP on five of the eight: its
-training data has no adversarial rows and predates multimodel_skew), kept here because it is the figure the
+training data has no adversarial rows and predates multimodel_skew, and
+gpu_contention matches no training seed. Here a training trace is a trace in
+the generated training dataset; one of the MLP's five, hot_swap, is a
+scenario whose rows were left out of its fitting), kept here because it is the figure the
 project quoted before the review:
 
 | Policy | single_inference | multi_model | hot_swap | burst_load | mixed_priority | gpu_contention | adversarial | multimodel_skew |
