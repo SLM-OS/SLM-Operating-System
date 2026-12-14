@@ -1,19 +1,59 @@
 # Security
 
-The security posture of SLM-OS: what's protected, what isn't, and the
-primitives the kernel relies on.
+The security posture of SLM-OS: what is not protected, what is, and the
+primitives the kernel relies on. The network services and their defaults
+are in [`networking.md`](networking.md#services-and-their-defaults); SSH use
+is in [`ssh.md`](ssh.md).
 
-This document is the running record across the Phase 3 SSH work
-(#199 and sub-tickets #893 / #892 / #891 / #896 / #895). Sections
-are added as the corresponding sub-ticket lands.
+---
+
+## What is not protected
+
+SLM-OS is a research kernel. It is not hardened, and it should run only on
+a network where every host is trusted.
+
+- **No isolation (#29).** Every shell, local or remote, runs in the kernel
+  with full privileges, and there are no users with different rights
+  (#923). Every shell command is available to every session, including
+  `poke` (write any physical address), `reboot`, `rm`, file upload and
+  `lua-admin`, whose Lua state has the admin bindings (`slm.task_create`,
+  `slm.shell_exec` and the rest). Checked in QEMU on 2026-12-13: over telnet,
+  `lua-admin -e "print(slm.task_create ~= nil, slm.shell_exec ~= nil)"`
+  printed `true true`. Only `lua` and `admin` use the safe binding set.
+- **The telnet shell is unauthenticated and starts at boot on the Pi 5 and
+  the Jetson.** `NET_TELNETD_AUTOSTART` defaults to ON there: port 2323 on
+  every interface gives anyone who can reach it the full shell, with no
+  password and no encryption (the boot line says `unauthenticated — trusted
+  networks only`). It is off on QEMU and x86-64 builds. To turn it off: at
+  run time `telnetd stop` (already open sessions continue until they
+  disconnect or are kicked with `telnetd kick <id>`); in the image,
+  `make kernel ... EXTRA_KERNEL_CMAKE_ARGS=-DNET_TELNETD_AUTOSTART=OFF`.
+- **SSH is not in a default build.** `NET_SSHD=ON` adds it on ARM64 only.
+  While the telnet shell runs, SSH protects nothing: a telnet session can
+  run `adduser` or `passwd` and create or reset an SSH account (#1518).
+- **Other services are unauthenticated when started:** the telemetry feed
+  (TCP 2325, read-only system telemetry), the iperf3 server (5201), the bulk
+  listener (5002, accepts up to the configured size into memory). None
+  starts at boot by default.
+- **The HTTP client has no TLS.** `http get` speaks plain `http://`; the
+  optional SHA-256 argument is the only protection against a modified
+  download.
+- **The SSH host key and users do not persist on the Jetson** (#1400):
+  every reboot makes a new host key, so a client cannot pin it across
+  reboots, and every user must be added again.
+- **Credentials are not in the repository.** Lab agents reach the boards'
+  Linux installs with SSH keys from the lab host; the passwords are held by
+  the owner. The password a test run gives `adduser` is random per run
+  ([`lab-operations.md`](lab-operations.md#credentials)). A password typed
+  into `adduser` or `passwd` is visible in that session and in any capture
+  of it.
 
 ---
 
 ## Crypto-quality randomness
 
 The SLM-OS RNG infrastructure (`kernel/include/rng.h`) is the entropy
-source SSH (#199), future host-key generation, password salts, and
-session-key derivation build on. It is distinct from the lwIP TCP-ISN
+source for SSH (#199): the host key, password salts and session keys. It is distinct from the lwIP TCP-ISN
 PRNG (`lwip_rand_slm`, `kernel/include/net.h`), which is explicitly
 non-cryptographic and used only for TCP initial-sequence numbers and
 ephemeral-port selection.
@@ -116,9 +156,8 @@ The `rng` shell command surfaces RNG state:
 - `rng read [N]` — hex-dump N bytes (1..1024, default 32)
 
 `rng selftest` is a sanity-bound check (catches "all zero" /
-stuck-state failures), not a statistical claim. The full
-NIST SP800-90B entropy audit lands with #895 (#199e), run off-target
-against several MB of captured output.
+stuck-state failures), not a statistical claim. No NIST SP800-90B
+entropy audit has been run (the checklist below is open).
 
 ### Threat model
 
@@ -138,18 +177,20 @@ It is NOT trusted to:
   inside the same trust boundary as the rest of the kernel).
 - Provide a cryptographically secure floor without a hardware TRNG
   on a perfectly cycle-deterministic emulator. The CNTPCT-jitter
-  source is best-effort under such conditions. #895 will quantify
-  the residual entropy honestly.
+  source is best-effort under such conditions; its residual entropy
+  has not been measured.
 
 ---
 
 ## SSH
 
-The SSH daemon (#199, Phase 3) is built on a vendored wolfSSH
+The SSH daemon (#199) is built on a vendored wolfSSH
 1.4.18-stable + wolfCrypt (wolfSSL 5.7.4-stable) under
 `kernel/lib/{wolfssh,wolfcrypt}/`. CMake gates the entire surface
-on `NET_SSHD` (default OFF outside lab targets; default ON on Pi 5
-+ Jetson because the bootstrap gate makes that safe).
+on `NET_SSHD`, **OFF by default on every platform** and never built for
+x86-64. In a `NET_SSHD=ON` build, `NET_SSHD_AUTOSTART` (default ON on the
+Pi 5 and the Jetson) starts the daemon at boot; the bootstrap gate keeps it
+refusing logins until a user exists.
 
 ### Threat model
 
@@ -158,7 +199,9 @@ In-scope:
   network observer.
 - Resistance to first-connection MITM via host-key pinning (operator
   records the SLM-OS-side fingerprint via `sshd fingerprint`).
-- Refusal to permit shell access without a credential.
+- Refusal to permit shell access over SSH without a credential. (This does
+  not cover the telnet shell, which gives shell access without one; see
+  [What is not protected](#what-is-not-protected).)
 
 Out of scope (documented non-goals per #199):
 - Public-key authentication (deferred follow-up).
@@ -198,7 +241,7 @@ bump.
 - **Ed25519 signature verification**: `wc_ed25519_verify_msg`
   computes both sides of the comparison and uses
   `ConstantCompare` on the final 32-byte image.
-- **ChaCha20-Poly1305 / AES-GCM tag check**: wolfCrypt's
+- **AES-GCM tag check**: wolfCrypt's
   `ConstantCompare` (in `wolfcrypt/src/misc.c`) is the only call
   site for the AEAD tag comparison. Inspected — XOR-and-OR
   reduction over the full 16 bytes; no early exit.
@@ -214,7 +257,9 @@ bump.
 `passwd_any_users()` returns true. That predicate is true iff at
 least one entry exists in `/mnt/files/etc/passwd`. On a fresh boot
 with `NET_SSHD_AUTOSTART=ON`, the listener accepts connections but
-every login attempt fails — there's no exploit window.
+every login attempt fails. The gate does not control who creates the
+first user: any shell session can, including an unauthenticated telnet
+session (#1518).
 
 The operator's first action on a fresh image:
 
@@ -222,13 +267,15 @@ The operator's first action on a fresh image:
 slmos> adduser root <password>
 ```
 
-is what opens the gate. The boot banner advertises the gate state
-so the operator can tell at a glance whether the daemon is
-accepting logins.
+is what opens the gate. Nothing at boot prints whether a user exists;
+`sshd status` shows the listener, and a login attempt that fails
+before any `adduser` is the gate at work.
 
 ### Host-key persistence
 
-Stored under `/mnt/files/etc/ssh/`:
+Stored under `/mnt/files/etc/ssh/`. That is persistent LittleFS on the
+Pi 5 and RAM on the Jetson, where the key is regenerated every boot
+(#1400).
 
 - `host_ed25519_key` — 32-byte raw seed (SLM-OS-native, not the
   OpenSSH PEM envelope). Only the kernel reads this.
@@ -244,19 +291,20 @@ matches what OpenSSH 6.8+ prompts for on first connection.
 
 ### Hardening
 
-DoS resistance is a partial gap. Every wrong-password attempt
-costs ~100 ms of scrypt CPU on Pi 5, and there's no per-IP rate
-limit or connection-rate cap. Slot occupancy is bounded: a
+DoS resistance is a partial gap. Every wrong-password attempt runs
+one scrypt (N=2^15, r=8, p=1, a 32 MB working buffer; its time on the
+boards has not been measured), and there's no per-IP rate limit or
+connection-rate cap (#896). Slot occupancy is bounded: a
 connection that hasn't finished KEX and auth within 60 s
 (`SSHD_PREAUTH_TIMEOUT_S`) is dropped, so idle connects can no
 longer hold every slot (#1067).
 
 Unknown usernames are rejected without running scrypt, so they
-answer ~100 ms faster than a wrong password and are distinguishable
-by timing (the wire response is the same). Equalising that by
+answer faster than a wrong password, by one scrypt's time, and are
+distinguishable by timing (the wire response is the same). Equalising that by
 running scrypt for unknown users was considered and rejected: each
 scrypt needs 32 MB of the 48 MB wolfssl heap, so it would let any
-username burn ~100 ms and 32 MB per attempt and block concurrent
+username burn one scrypt and 32 MB per attempt and block concurrent
 legitimate logins. It belongs with per-IP backoff, below.
 
 Follow-ups:
@@ -269,9 +317,12 @@ Follow-ups:
 - ☐ Pre-auth memory + CPU ceiling.
 - ☐ Run hydra at 100 conn/s for 60 s; confirm a concurrent
       UART shell session stays responsive.
-- ☐ Wire a per-session authenticated-user field on
+- ☐🎫 Wire a per-session authenticated-user field on
       `shell_session` so `whoami` from inside an SSH session
-      returns the actual login name (currently reports "ssh").
+      returns the actual login name (reports "ssh" for every network
+      session, telnet included) — #1401
+- ☐🎫 Restrict `adduser`, `passwd` and `deluser` to the serial
+      console, or require the current password — #1518
 
 ### Entropy audit checklist
 
@@ -294,19 +345,17 @@ this section.
 
 ### Interop matrix
 
-Refreshed per `make kernel NET_SSHD=ON PLATFORM=<target>` deploy
-on the lab boards. Today's known-good set:
+Clients that have completed a password login and run the shell:
 
-| Client | Version | Status |
-|---|---|---|
-| OpenSSH (Linux) | 9.x | Pending hardware validation |
-| OpenSSH (macOS) | bundled | Pending |
-| PuTTY | 0.8x | Pending |
-| Windows Terminal SSH | bundled | Pending |
-| Termius (mobile) | latest | Optional / pending |
+| Client | Version | Where | Evidence |
+|---|---|---|---|
+| OpenSSH (Linux) | 9.6p1 (Ubuntu) | QEMU ARM64, main `a81f8838`, 2026-12-13 | interactive login and stdin-fed session; `sshd status` `accepted=2 kex_ok=2 kex_fail=0` ([`ssh.md`](ssh.md#trying-it-in-qemu)) |
+| OpenSSH (Linux) | lab host's client (version not recorded) | jetson-nano-2, `eth0` and `usb0`, UEFI-direct | networking smoke test, 3 runs ([`evidence/usb0-1318/raw/smoke-run1.txt`](evidence/usb0-1318/raw/smoke-run1.txt)) |
+| OpenSSH (Linux) | 9.x | jetson-nano-1 (kexec-era boot) and pi-5-2, May 2026 | [`ssh.md`](ssh.md#hardware-validation) |
 
-Hardware lab time tracked separately; see PR #199e thread.
+Not tried: OpenSSH on macOS, PuTTY, Windows' OpenSSH client, mobile
+clients.
 
 ---
 
-*Last updated: May 2026.*
+*Last updated: 14 December 2026*

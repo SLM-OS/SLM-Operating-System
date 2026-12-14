@@ -1,8 +1,11 @@
 # NIC Driver Review Checklist
 
-When a new NIC driver is proposed (`virtio_net.c`, `virtio_net_pci.c`,
-future `bcm_genet.c` for Pi 5, `eqos.c` for Jetson, etc.), reviewers
-should walk this checklist before approving.
+When a new NIC driver is proposed, reviewers walk this checklist before
+approving. The drivers in the tree are `virtio_net.c` (QEMU ARM64),
+`virtio_net_pci.c` (x86-64), `macb.c` (Pi 5), `eth_rtl8169.c` +
+`eth_rtl8169_hw.c` (Jetson RJ45, #25) and `kernel/usb/class/cdc_ecm.c`
+(Jetson USB, #1084); the next one in view is a driver for the x86-64 test
+PC's NIC (#243).
 
 The checklist exists because PR #212 found three latent bugs in the
 original VirtIO-Net driver — 10-byte virtio header with VERSION_1,
@@ -15,12 +18,24 @@ hook for that discipline. See **#214** for the tracking issue.
 
 ## Driver contract
 
-- [ ] Implements `struct net_driver` from `kernel/include/net_driver.h`
-      with all six ops (`name`, `init`, `send`, `recv`, `get_mac`,
-      `link_status`)
-- [ ] Exports a registration function (e.g. `bcm_genet_register`) that
-      calls `net_register_driver(&my_driver)` — not a constructor,
-      called explicitly from `kernel/src/main.c` platform init
+- [ ] Implements `struct net_driver` from `kernel/include/net_driver.h`:
+      `name`, `init`, `send`, `recv`, `get_mac`, `link_status`, and the
+      optional `tx_reap`, `send_sg`, plus the `iface` class (`eth0` or
+      `usb0`), the `features` bits (`NET_DRV_F_*` checksum offloads,
+      `NET_DRV_F_POLLED`) and `tx_depth`
+- [ ] Exports a registration function (as `macb_register`,
+      `rtl8169_register` and `cdc_ecm_probe_and_register` do) that calls
+      `net_register_driver(&my_driver)` — not a constructor, called
+      explicitly from `kernel/src/main.c` platform init (or from the
+      bus's probe, as CDC-ECM is)
+- [ ] Follows the carrier contract in `net_driver.h`: `init()` does not
+      wait for carrier, `link_status()` is cheap and touches no MMIO of
+      a block that may be unpowered, `net_driver_link_event()` reports
+      changes from any context
+- [ ] On the Jetson: no MMIO before the block's own power check (an
+      unpowered block raises "Unhandled Exception in EL3"); a PCIe C8
+      device goes through `tegra_pcie_c8_access_begin()/_end()`
+      (`make check-c8-guard`)
 - [ ] `send()` is **asynchronous** (#204): submit, kick the device,
       return immediately. Returns 0 on submit, `NET_E_BUSY` if the
       driver's TX pool is exhausted, or another `NET_E_*` for size /
@@ -54,9 +69,12 @@ hook for that discipline. See **#214** for the tracking issue.
 
 ## Live integration tests
 
-All twelve tests below must pass on the target platform. For real
-hardware they run via `labctl boot_test`; for QEMU-testable drivers
-they run in `make test`. Source: `kernel/tests/test_net.c`.
+Every test below must pass on the target platform. For real hardware
+they run in a test-kernel boot on the board (deployed with the
+`/deploy-and-test` skill and read with `scripts/hw-suite/classify.sh`,
+[`testing.md`](testing.md#hardware-suite-runs)); for QEMU-testable drivers
+they run in `make test`. Source: `kernel/tests/test_net.c` and
+`kernel/tests/test_net_require.c`.
 
 - [ ] `test_net_driver_registered` — registration hook fires
 - [ ] `test_net_init_live` — driver probes device, reads MAC, brings
@@ -78,28 +96,36 @@ they run in `make test`. Source: `kernel/tests/test_net.c`.
       (#204)
 - [ ] `test_net_send_returns_quickly` — `send()` returns in <50 ms
       (guards against spin-wait regression, #204)
-- [ ] `test_net_send_oversized_rejected` — >1514 byte packet returns
+- [ ] `test_net_send_oversized_rejected` — a packet above the driver's
+      limit (1514 B on virtio-net, 2048 B on MACB) returns
       `NET_E_TOO_LARGE` (#204)
 - [ ] `test_net_send_pool_exhaustion` — 32 submits without poll only
       return 0 or `NET_E_BUSY`; no unexpected errors, no spin (#204)
 - [ ] `test_net_burst_8_sends_async` — 8 back-to-back async submits
       succeed without blocking (#204)
+- [ ] `test_net_require_dhcp_bound` — some interface binds a DHCP
+      lease within 20 s (#1347)
+- [ ] `test_net_require_loopback_tcp_round_trip` — 1460-byte TCP echo
+      over 127.0.0.1 (#1347)
 
-If the driver skips a test (e.g. no DHCP infrastructure on the test
-network), the test must `TEST_IGNORE_MESSAGE` rather than `PASS`
-silently.
+A driver may skip a test only by a named reason (`TEST_IGNORE_MESSAGE`,
+reasons in `kernel/tests/test_net_skip.h`), never by passing silently;
+the network requirement has exactly two allowed skips
+([`testing.md`](testing.md#network-requirement-1347)).
 
 ## Platform-specific tests to add
 
 Include one test per identified risk area for the new hardware:
 
-- [ ] Cache coherency: DMA buffers correctly flushed/invalidated (see
-      `docs/networking.md` §"Descriptor Ring Cache Maintenance" and
-      the verification plan in
-      [`docs/net-dma-coherence.md`](net-dma-coherence.md) for the
-      first real-hardware driver). Only applicable on Pi 5 and
-      Jetson, where devices do not snoop the CPU caches; x86-64 DMA is
-      coherent, QEMU ARM64 is trivially coherent
+- [ ] Cache coherency: rings in the NC DMA block or with explicit
+      maintenance, buffers cleaned before the device owns them and
+      invalidated after (see `docs/networking.md` §"Descriptor Ring
+      Cache Maintenance", including the DC CIVAC write-back rule; the
+      original investigation is archived at
+      [`archive/investigations/net-dma-coherence.md`](archive/investigations/net-dma-coherence.md)).
+      Only applicable on Pi 5 and Jetson, where devices do not snoop
+      the CPU caches; x86-64 DMA is coherent, QEMU ARM64 is trivially
+      coherent
 - [ ] Large packet (MTU-sized) TX and RX round-trip
 - [ ] Back-to-back burst of ≥64 packets without `rx_no_buffers`
       increment (validates the re-post path)
@@ -156,14 +182,14 @@ the discipline this checklist exists to maintain.
 - [ ] `docs/networking.md` — Platform Support table: change the row
       from "Not implemented" to "Implemented" with the driver file
       reference
-- [ ] `docs/archive/plans/networking-expansion-plan.md` — mark the corresponding
-      Phase as LANDED with the merge commit reference
-- [ ] `docs/architecture.md` — add a row under the Networking Subsystem
-      table
-- [ ] `docs/archive/snapshots/pi5-platform-audit.md` (for Pi 5) or equivalent platform
-      audit doc — update the Networking row
+- [ ] `docs/networking.md` — the "Interfaces by platform" table and,
+      for throughput, a figure with its evidence
+- [ ] `docs/fact-sheets/networking.md` — the platform's column
+- [ ] `docs/architecture.md` — the driver list in "Storage and
+      networking"
 - [ ] If the driver introduces a new tunable CMake option, update
-      `docs/building.md` and list it in the networking README
+      `docs/building.md` and the "Build options" table in
+      `docs/networking.md`
 
 ## Reviewer smoke test
 
@@ -171,10 +197,10 @@ Even after all the above passes in CI, the reviewer should manually
 walk through an interactive session on a dev box / lab rig:
 
 ```
-SLM-OS> net init
-SLM-OS> ifconfig            # MAC present, link UP, IP assigned
-SLM-OS> ping 10.0.2.2       # or the lab gateway
-SLM-OS> netstat             # no_buffers=0 after idle
+slmos> net init             # (boards with an autostart already ran it)
+slmos> ifconfig             # MAC present, link UP, DHCP(bound)
+slmos> ping 10.0.2.2        # or the lab gateway
+slmos> netstat              # no_buffers=0 after idle
 ```
 
 Flaky or garbled output on this smoke test is a review blocker even
@@ -185,3 +211,5 @@ real hardware stresses timing differently.
 
 *Checklist origin: PR #212 (networking multi-platform expansion).
  Tracking: #214.*
+
+*Last updated: 14 December 2026*

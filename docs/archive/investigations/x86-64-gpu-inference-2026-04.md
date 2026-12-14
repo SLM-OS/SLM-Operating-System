@@ -536,7 +536,7 @@ Option A. Not reachable inside a capstone timeline.
 **Approach:** boot Ubuntu normally on test-pc, let nouveau probe the GPU
 (which unlocks SEC2 some ~3 s after modprobe — mechanism not yet
 pinpointed but reproducibly observed, see
-`docs/testing/x86-gpu-sec2-unlock-trace-2026-04-17.md`), then kexec into
+`docs/archive/investigations/x86-gpu-sec2-unlock-trace-2026-04-17.md`), then kexec into
 SLM-OS *without power-gating the GPU across the transition*. SEC2 stays
 in its `CPUCTL=0x20` (halted, unlocked) state when SLM-OS starts.
 
@@ -763,7 +763,7 @@ value:
   investigation.
 - Address the two already-documented GA10x-specific bugs
   surfaced during the SEC2 investigation (see §2.5 /
-  `docs/testing/x86-gpu-sec2-unlock-trace-2026-04-17.md`):
+  `docs/archive/investigations/x86-gpu-sec2-unlock-trace-2026-04-17.md`):
   `falcon_reset` missing the SEC2 reset_pmc/select/reset_prep
   steps nouveau runs, and `falcon_pio_upload_imem` missing
   per-256-byte-block IMEMT writes. Both would otherwise surface

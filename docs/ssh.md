@@ -1,32 +1,169 @@
-# SSH (#199, Phase 3)
+# SSH (#199)
 
-The SLM-OS SSH daemon: design, code layout, lifecycle, and operator
-surface. Threat model and crypto-audit detail live in
-[`docs/security.md`](security.md); operator-side flow lives in
-[`docs/networking.md`](networking.md) §SSH; the at-a-glance status
-matrix is [`docs/fact-sheets/networking.md`](fact-sheets/networking.md).
+The SLM-OS SSH daemon: how to build and use it, what does not work yet, its
+design and its tests. The threat model is in [`security.md`](security.md);
+the other network services are in [`networking.md`](networking.md); the
+per-platform matrix is [`fact-sheets/networking.md`](fact-sheets/networking.md).
 
-**Status:** shipped (May 2026). Software-side and hardware-side
-validation complete on `jetson-nano-1` and `pi-5-2`.
+**Status.** Working on ARM64 in a `NET_SSHD=ON` build; **not in a default
+build** on any platform, and **not built for x86-64** (the SSH sources are
+compiled only when `ENABLE_NETWORKING AND NET_SSHD AND NOT PLATFORM STREQUAL
+"X86_64"`). Validation:
+
+- **QEMU ARM64** (2026-12-13, main `a81f8838`): OpenSSH 9.6p1 password login,
+  the shell, `sshd` commands and the restart after `net restart` (transcript
+  [below](#trying-it-in-qemu)). CI runs the SSH suites on every PR in the
+  `NET_SSHD=ON` QEMU job ([`testing.md`](testing.md#ci)).
+- **Jetson, UEFI-direct** (jetson-nano-2, 2026-12-03): the networking smoke test
+  logged in over SSH on both `eth0` and `usb0` in three runs
+  ([`evidence/usb0-1318/raw/smoke-run1.txt`](evidence/usb0-1318/raw/smoke-run1.txt)
+  to `smoke-run3.txt`: `ssh PASS port 2222: password login, net status:
+  Network: UP`).
+- **Earlier hardware passes** (May 2026, kexec-era Jetson boot on
+  jetson-nano-1, and pi-5-2): KEX, password login, the shell and host-key
+  pinning, recorded under [Hardware validation](#hardware-validation).
 
 ## Why
 
-Telnet (port 2323) had been the only multi-session network shell on
-SLM-OS. It carries the same REPL the UART console drives but with
-no authentication and no encryption, so it could only be used on
-trusted networks. SSH adds:
+The telnet shell (port 2323) has no authentication and no encryption.
+SSH adds:
 
-- **Encrypted transport** (AES-256-GCM), preventing on-path read of
-  shell I/O.
-- **Authenticated shell** (password against a scrypt-hashed
-  `/mnt/files/etc/passwd`), refusing unrecognised logins.
-- **Server-identity pinning** (Ed25519 host key, persisted across
-  reboots; SHA-256 fingerprint shown via the `sshd fingerprint`
-  shell verb).
-- **Bootstrap gate**: a fresh boot with autostart=ON refuses every
-  login attempt until the operator runs `adduser` on the console at
-  least once. There is no exploit window between boot and the first
-  user provisioning.
+- **Encrypted transport** (AES-256-GCM).
+- **Password authentication** against scrypt hashes in
+  `/mnt/files/etc/passwd`.
+- **A server identity** (Ed25519 host key, SHA-256 fingerprint from
+  `sshd fingerprint`), kept across reboots only where `/mnt/files` is
+  persistent: on the Pi 5, not on the Jetson (#1400).
+- **A bootstrap gate**: sshd refuses every login until at least one user
+  exists.
+
+**SSH protects nothing while the telnet shell is running.** Anyone who can
+reach port 2323 gets the same shell with no login, and from it can run
+`adduser` or `passwd` to create or reset an SSH account (#1518). Pi 5 and
+Jetson images start the telnet shell at boot; an image meant to rely on SSH
+is built with `-DNET_TELNETD_AUTOSTART=OFF` (below).
+
+## Operator guide
+
+### Build
+
+```bash
+make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON
+# SSH only, without the boot-time telnet shell:
+make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON \
+    EXTRA_KERNEL_CMAKE_ARGS=-DNET_TELNETD_AUTOSTART=OFF
+```
+
+On the Pi 5 and the Jetson, sshd then starts at boot on port 2222
+(`NET_SSHD_AUTOSTART`, default ON there), and the console prints
+`[SSHD] autostart: listening on port 2222`. On QEMU it waits for
+`sshd start`. `NET_SSHD=ON` links wolfSSH (GPL-3.0+) and wolfCrypt
+(GPL-2.0+), so the image is covered by the GPL (README "License", #1258).
+
+### First login
+
+On the serial console (the only session that exists before a user does,
+unless the telnet shell is running):
+
+```
+slmos> adduser root <password>
+adduser root: ok
+slmos> sshd status
+sshd: running port=2222 accepted=0 kex_ok=0 kex_fail=0 active=0
+slmos> sshd fingerprint
+SHA256:cMCrlbtlfKbeKAa4yJKQ9KtGD7TWlXZ4xvwPPqZqObM
+```
+
+Then, from a host on the same network:
+
+```bash
+ssh -p 2222 root@<board-ip>
+```
+
+Check the fingerprint OpenSSH prints against `sshd fingerprint` before
+accepting it. The user name is any name made with `adduser`; the
+password is checked against its scrypt hash.
+
+### Commands
+
+| Command | Does |
+|---|---|
+| `adduser <name> <password>` | Add a user (writes `/mnt/files/etc/passwd`) |
+| `passwd <name> <new-password>` | Set a user's password; the old one is not asked for |
+| `deluser <name>` | Remove a user; refuses to remove the last one |
+| `whoami` | `console` on the serial console, `ssh` in any network session (telnet included, #1401) |
+| `sshd start [port]` / `stop` / `status` | Control the daemon (default port 2222). `status` adds `timeouts= last_err= last_cpu=` once a key exchange has failed |
+| `sshd fingerprint` | The host key's SHA-256 fingerprint |
+| `sshd regenerate-host-key` | Make and save a new host key |
+
+The password is typed on the command line, so it shows in the session that
+typed it and in any capture of that session. These commands run in any
+session, including an unauthenticated telnet session (#1518); `help passwd`
+says otherwise (#1520).
+
+### What does not work yet
+
+- **A command on the `ssh` command line is ignored** (#1319):
+  `ssh -p 2222 root@<ip> 'net status'` opens the interactive shell
+  instead of running `net status`. Send commands on standard input instead
+  (as `scripts/tests/jetson-uefi-net-smoke.sh` does):
+  `printf 'net status\n' | ssh -T -p 2222 root@<ip>`. The session ends when
+  standard input closes.
+- **No `exit` or `logout` command**: `exit` prints `Unknown command: exit`.
+  End a session with OpenSSH's `~.` escape (at the start of a line) or by
+  closing the client.
+- **No public-key login, no `scp`/`sftp`, no port forwarding**: password
+  login to the shell only.
+- **On the Jetson, every reboot makes a new host key and forgets every
+  user** (#1400): `/mnt/files` is RAM-backed after a UEFI-direct boot. After
+  each reboot run `adduser` again on the console; OpenSSH will report
+  "REMOTE HOST IDENTIFICATION HAS CHANGED". After checking the new
+  fingerprint on the console, drop the old one with
+  `ssh-keygen -R "[<board-ip>]:2222"`. On the Pi 5 the key and the users
+  persist (LittleFS on the SD card).
+- **`/mnt/files/etc/sshd.conf`** (`enabled=true|false`, `port=<n>`) overrides
+  the autostart default at boot where `/mnt/files` persists (Pi 5); on the
+  Jetson a file written there is lost at the next reboot.
+- **No rate limiting** of password guesses (scrypt at N=2^15 makes each
+  guess expensive, not impossible).
+
+### Trying it in QEMU
+
+`make run` forwards only port 2323, so SSH in QEMU needs a hand-run QEMU
+with a forward for 2222 (the command is in
+[`networking.md`](networking.md#port-forwarding)). Session from 2026-12-13
+(main `a81f8838`, `make kernel NET_SSHD=ON`, host OpenSSH 9.6p1, forward
+`127.0.0.1:12222` to guest 2222):
+
+```
+slmos> net init
+...
+slmos> adduser root <password>
+[WOLFHEAP] 48 MB wolfssl heap online at 0x60000000
+adduser root: ok
+slmos> sshd start
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+[SSHD] listening on port 2222
+sshd: listening on port 2222
+```
+
+```
+$ ssh -p 12222 root@127.0.0.1
+root@127.0.0.1's password:
+SLM-OS Debug Shell (ssh)
+Type 'help' for available commands.
+slmos> whoami
+ssh
+slmos> exit
+Unknown command: exit
+Type 'help' for available commands.
+```
+
+After two sessions, `sshd status` read `sshd: running port=2222 accepted=2
+kex_ok=2 kex_fail=0 active=0`, and `net restart` brought the listener back
+(`[INFO] net: sshd listening again on port 2222`, #1415). A
+`[WARN] TX descriptors stuck: no completion for 30026 ms (virtio-mmio)` line
+appeared once during these sessions; it was seen only in this QEMU run.
 
 ## Code layout
 
@@ -43,7 +180,7 @@ trusted networks. SSH adds:
 | `kernel/net/ssh/sshd.{c,h}` | Listener + per-connection accept loop + session task that drives `wolfSSH_accept` to the shell-channel bind |
 | `kernel/net/ssh/shell_io_ssh.{c,h}` | `shell_io` vtable wrapping `wolfSSH_stream_read/send` — drops the post-KEX session into the existing REPL |
 | `kernel/net/ssh/sshd_shell.c` | `sshd start/stop/status/fingerprint/regenerate-host-key` shell verbs |
-| `kernel/net/ssh/sshd_autostart.{c,h}` | Boot-time entry that reads `/etc/sshd.conf` (`enabled=`, `port=`) and brings the daemon up |
+| `kernel/net/ssh/sshd_autostart.{c,h}` | Boot-time entry that reads `/mnt/files/etc/sshd.conf` (`enabled=`, `port=`), brings the network up if needed and starts the daemon |
 
 ## Connection lifecycle
 
@@ -79,7 +216,7 @@ tcp_recv cb     |                   |  (single writer = net_pump)
                 | shell_run() — same REPL as UART + telnet     |
                 +-----------+-----------------------------------+
                             |
-                  EOF / disconnect / `exit`
+                  EOF / client disconnect
                             |
                             v
                 +---------+---------+
@@ -123,18 +260,20 @@ The gate's truth table:
 | true  | anything else | `USERAUTH_FAILURE` |
 
 A boot with `NET_SSHD_AUTOSTART=ON` and an empty `/mnt/files/etc/passwd`
-exposes only a listening port that rejects every login. The window
-between boot and the first `adduser` is safe.
+exposes only a listening port that rejects every login. The gate keeps
+sshd closed until a user exists; it does not decide who may create one:
+any shell session can run `adduser`, the unauthenticated telnet shell
+included (#1518).
 
 ## Build flags
 
 | Flag | Default | What it does |
 |---|---|---|
-| `NET_SSHD` | `OFF` | Master switch. Builds wolfssl + wolfssh static libs, links the SSH glue into `slmos.elf`. |
-| `NET_SSHD_AUTOSTART` | `ON` on `RASPI5` / `JETSON_ORIN_NANO`, `OFF` elsewhere | Calls `sshd_autostart()` from `shell_init` at boot. Reads `/mnt/files/etc/sshd.conf` for runtime override (`enabled=` / `port=`). |
+| `NET_SSHD` | `OFF` on every platform | Master switch. Builds wolfssl + wolfssh static libs, links the SSH glue into `slmos.elf`. Ignored on X86_64 (the sources are not compiled there). |
+| `NET_SSHD_AUTOSTART` | `ON` on `RASPI5` / `JETSON_ORIN_NANO`, `OFF` elsewhere; no effect without `NET_SSHD=ON` | Calls `sshd_autostart()` from `shell_init` at boot. Reads `/mnt/files/etc/sshd.conf` for runtime override (`enabled=` / `port=`). |
 | `NET_SSHD_DEMO_ALLOW_ALL` | `OFF` (was `ON` during the #199c → #199d window) | Replaces `sshd_userauth_passwd` with a stub that accepts every login. For debugging only. `sshd_autostart` prints a loud WARNING banner on every boot when this is wired. |
 
-## Test surface
+## Tests
 
 | Test | Suite size | Scope |
 |---|---|---|
@@ -145,11 +284,15 @@ between boot and the first `adduser` is safe.
 | `kernel/tests/test_wolf_heap.c` | 11 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression |
 | `kernel/tests/test_sshd_autostart.c` | 15 cases | `/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h` |
 
-Run via `make test NET_SSHD=ON` (the Makefile forwards `NET_SSHD` to
-CMake and raises the QEMU timeout to 400 s for this suite, since real
-scrypt is slow under TCG; ~4 min). All 62 SSH-related tests pass on
-QEMU apart from two shell-session tests that fail on main under
-`NET_SSHD=ON` because the external shell-command table is full (#1375).
+62 cases. They are built only with `NET_SSHD=ON`: run them with
+`bash -lc 'make test NET_SSHD=ON'` (the Makefile forwards `NET_SSHD` to
+CMake and raises the QEMU timeout to 400 s, since real scrypt is slow under
+TCG). CI's `qemu-test-NET_SSHD=ON` job runs them on every PR to main and
+gates the merge ([`testing.md`](testing.md#ci)); the shell-command table
+overflow that once failed two shell tests in this build was fixed in #1375.
+`test_net_restart_each_service_accepts` and
+`test_net_restart_then_sshd_stop_keeps_other_listeners` in `test_net.c`
+check sshd's listener across `net restart` (#1415).
 The atomic-replace behaviour the passwd and host-key saves rely
 on (`littlefs_rename` over an existing file, no remove first) is
 pinned by `test_rename_replaces_existing_destination` in the default
@@ -165,8 +308,8 @@ the UART, and a remote session saw nothing.
 
 ## Hardware validation
 
-Verified end-to-end on `jetson-nano-1` (2026-04 to 2026-05) and `pi-5-2`
-(2026-05):
+The May 2026 pass, on `jetson-nano-1` (booted by kexec from Linux, a path
+removed in ADR 0018) and `pi-5-2`:
 
 - `adduser root <pw>` → ok
 - `sshd status` → listener up on 2222
@@ -193,21 +336,19 @@ Verified end-to-end on `jetson-nano-1` (2026-04 to 2026-05) and `pi-5-2`
   password-guessing client. scrypt at N=2^15 makes online guessing
   expensive but not infeasible; rate-limiting is a future hardening
   ticket.
-- Per-session identity plumbing — `whoami` currently reports
-  `ssh` rather than the authenticated user. A follow-up ticket
-  threads the SSH-auth username into `shell_session` so
-  per-session attribution works.
+- Per-session identity: `whoami` reports `ssh` for every network
+  session rather than the authenticated user (#1401), and no command
+  is restricted by who runs it (#923, #29).
 - TLS — wolfSSL is vendored (it backs wolfSSH) but the TLS-side
   surface is gated off in `user_settings.h`.
 
 ## See also
 
 - [`docs/security.md`](security.md) — threat model + crypto / entropy audit checklist
-- [`docs/networking.md`](networking.md) §SSH — operator workflow
+- [`docs/networking.md`](networking.md) — the other network services and their defaults
 - [`docs/fact-sheets/networking.md`](fact-sheets/networking.md) — at-a-glance per-platform matrix
 - [`kernel/lib/wolfssh/VENDOR.md`](../kernel/lib/wolfssh/VENDOR.md) — vendored versions + local patches
-- [`README.md`](../README.md) §"SSH into your bare-metal OS" — quick-start
 
 ---
 
-*Last updated: 2026-05-25.*
+*Last updated: 14 December 2026*
