@@ -606,7 +606,11 @@ void el0_sync_handler(struct trap_frame *tf)
          * it spun in lock_yielding without yielding, and a holder
          * preempted on this CPU never ran again (the #1093 shape). With
          * them on it yields and sleeps like any task, and the CPU's tick
-         * preempts it. The trap frame is saved, so a nested exception
+         * preempts it. A masked task's syscall keeps I masked and still
+         * yields: lock_yielding tests irq::task_irqs_on()
+         * (runtime/src/sync.rs), which is true for a task_runs_masked
+         * task, so it yields as in the task's own code; such a task is
+         * descheduled only at its own yields, as everywhere else. The trap frame is saved, so a nested exception
          * cannot lose ELR/SPSR; the DAIF the exception left is restored
          * before restore_regs writes ELR/SPSR back and erets. */
         uint64_t daif_entry;

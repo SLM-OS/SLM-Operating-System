@@ -341,7 +341,7 @@ static void test_s5_syscall_infer_with_engine_lock_held(void)
     task_set_affinity(u, S5_CPU);
     scheduler_add_task(u);
 
-    /* S5.1439 (round 4): the syscall must run with the DAIF a kernel
+    /* S5.1439 (round 5 rule): the syscall must run with the DAIF a kernel
      * task runs with (arch.h, arch_el0_syscall_daif). Compared two ways:
      * live, read in the kernel task (ei_holder_entry) and in the syscall
      * (el0_sync_handler's boot-test hook), and as switch_to saved it

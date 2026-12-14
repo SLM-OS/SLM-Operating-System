@@ -41,11 +41,14 @@ is true on CPU 0 only, and a task started on a secondary keeps `context.daif = 0
 any kernel task, Jetson included (`arch.h` gives the argument);
 `test_s5_syscall_infer_with_engine_lock_held` reads DAIF inside a kernel task and inside
 the syscall on the same CPU and requires them equal and equal to the rule's value. So a
-syscall runs with interrupts on, can be preempted by the tick, and yields and sleeps
-like any task, and masks them again before `restore_regs` + `ERET` (#1439). Before
+syscall of an unmasked task runs with interrupts on, can be preempted by the tick, and
+yields and sleeps like any task, and masks them again before `restore_regs` + `ERET` (#1439). Before
 #1439 syscalls ran masked end to end: `SYS_INFER` spun on runtime locks (the inference
 engine lock) without yielding, and a holder preempted on the same CPU never ran again.
-A task that runs masked by design (`task_runs_masked`) keeps IRQs (only) masked.
+A task that runs masked by design (`task_runs_masked`) keeps IRQs (only) masked, and its
+syscall still yields on those locks: `lock_yielding` tests `irq::task_irqs_on()`
+(`runtime/src/sync.rs`), which is true for such a task, so it is descheduled at its own
+yields as in its own code (measured on a Jetson `JETSON_HW_TICK=OFF` build, DAIF 0x080).
 
 **Return path:** The handler writes the return value into `frame->x0`. On exception return
 (`ERET`), the processor restores registers from the trap frame and resumes execution at
