@@ -565,7 +565,13 @@ static void test_wake_in_idle_pre_wfi_window(void)
     TEST_ASSERT_TRUE_MESSAGE(no_entry == 0,
         "target idle loop did not reach the forcing point within 50 ms");
     TEST_ASSERT_EQUAL_UINT32(sent, n);
-    TEST_ASSERT_TRUE_MESSAGE(graded >= (PRE_WFI_ATTEMPTS * 9u) / 10u,
+    /* Three quarters, not nine tenths: with the wake recorded, the
+     * previous attempt's reply SGI (taken while the worker ran) makes the
+     * next idle entry skip one WFI, so the target sometimes finishes an
+     * extra pass just after the arm; the idle_loops check then leaves the
+     * attempt ungraded (81 to 90% graded per run in real-time QEMU, all
+     * 200 on the counting-only handler). */
+    TEST_ASSERT_TRUE_MESSAGE(graded >= (PRE_WFI_ATTEMPTS * 3u) / 4u,
                              "most sends missed the forced window");
     xwake_grade(over, graded, "pre-wfi");
 #endif
