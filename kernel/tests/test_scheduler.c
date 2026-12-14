@@ -2087,6 +2087,18 @@ static void test_migrate_ready_task_updates_assigned_cpu(void)
  * of the suite. test_isolation_test_left_state_clean, which runs next,
  * checks that nothing is left over.
  */
+/* True when t is on rq's queue. Caller holds the other CPUs in a fence
+ * with IRQs masked, so the list does not change under the walk. */
+static bool multi_iso_on_queue(struct cpu_runqueue *rq, const struct task *t)
+{
+    for (struct task *cur = rq->head; cur; cur = cur->next) {
+        if (cur == t) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void test_multiple_cores_isolated(void)
 {
     uint32_t expected = 0;
@@ -2109,7 +2121,8 @@ static void test_multiple_cores_isolated(void)
      * test_pinned_task_runs_on_isolated), and each CPU must be running its
      * spinner, so out of any steal, before the add. Inside the fence the
      * test also records whether the task is still on CPU 0's queue right
-     * before the remove (other CPUs held, so the walk is safe, as in
+     * before the remove, and that the remove took it off (ready_count one
+     * lower, task gone from the queue) (other CPUs held, so the walk is safe, as in
      * test_migrate_stolen_task_no_double_queue); if it is not, the task is
      * not reclaimed and the test fails. Race window 720 between the add
      * and the reads. */
@@ -2117,6 +2130,9 @@ static void test_multiple_cores_isolated(void)
     unrun_note(t);
     uint32_t assigned = UINT32_MAX;
     bool on_rq0 = false;
+    bool removed = false;
+    uint32_t ready_before = 0;
+    uint32_t ready_after = 0;
     bool unrun = true;
     irq_flags_t flags;
     bool fenced = t != NULL &&
@@ -2125,22 +2141,29 @@ static void test_multiple_cores_isolated(void)
         scheduler_add_task(t);
         TEST_RACE_WINDOW(RI_S6_MULTI_ISOLATED);
         assigned = t->assigned_cpu;
-        for (struct task *cur = sched_cpu_rq(0)->head; cur; cur = cur->next) {
-            if (cur == t) {
-                on_rq0 = true;
-                break;
-            }
-        }
+        struct cpu_runqueue *rq0 = sched_cpu_rq(0);
+        on_rq0 = multi_iso_on_queue(rq0, t);
+        ready_before = rq0->ready_count;
         scheduler_remove_task(t);
+        ready_after = rq0->ready_count;
+        /* The walk and the remove are two steps: also require that the
+         * remove took the task off CPU 0's queue (one fewer ready, and
+         * no longer on it), so a task taken between them is not
+         * reclaimed either. */
+        removed = ready_after + 1u == ready_before &&
+                  !multi_iso_on_queue(rq0, t);
         fenced = test_cpu_fence_end(flags) && fenced;
     }
     if (t != NULL) {
-        if (!on_rq0 && assigned != UINT32_MAX) {
-            /* Added but not on CPU 0's queue at the remove: a thief holds
-             * or ran it. Not the test's to reclaim. */
-            uart_printf("[reap_unrun] multi: not on CPU 0's queue at the "
-                        "remove (assigned_cpu=%u switches=%llu state=%d); "
-                        "slot not touched\n", (unsigned)assigned,
+        if ((!on_rq0 || !removed) && assigned != UINT32_MAX) {
+            /* Not on CPU 0's queue at the remove, or the remove did not
+             * take it off: a thief holds or ran it. Not the test's to
+             * reclaim. */
+            uart_printf("[reap_unrun] multi: not removed from CPU 0's queue "
+                        "(on_rq0=%d ready %u->%u assigned_cpu=%u "
+                        "switches=%llu state=%d); slot not touched\n",
+                        (int)on_rq0, (unsigned)ready_before,
+                        (unsigned)ready_after, (unsigned)assigned,
                         (unsigned long long)t->switches, (int)t->state);
             unrun = false;
         } else {
@@ -2156,6 +2179,7 @@ static void test_multiple_cores_isolated(void)
     TEST_ASSERT_NOT_NULL(t);
     TEST_ASSERT_TRUE_MESSAGE(fenced, "CPU fence failed (see [cpu_fence])");
     TEST_ASSERT_TRUE_MESSAGE(on_rq0, UNRUN_MSG);
+    TEST_ASSERT_TRUE_MESSAGE(removed, UNRUN_MSG);
     TEST_ASSERT_TRUE_MESSAGE(unrun, UNRUN_MSG);
     TEST_ASSERT_EQUAL_UINT32(0, assigned);
 }

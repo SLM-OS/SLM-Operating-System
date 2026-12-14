@@ -160,7 +160,9 @@ a task a thief holds mid-steal (off the queue, not yet queued or run: it
 still reads as never run), so a reclaim that could race a steal also
 checks, inside the fence, that the task is still on its queue right before
 the remove (`test_multiple_cores_isolated`,
-`test_migrate_stolen_task_no_double_queue`). Isolating every other CPU is
+`test_migrate_stolen_task_no_double_queue`); `test_multiple_cores_isolated`
+also requires that the remove took it off (`ready_count` one lower and the
+task gone from the queue), since the walk and the remove are two steps. Isolating every other CPU is
 not enough on its own: a CPU already inside a steal when it was isolated
 can still take the task, so `test_multiple_cores_isolated` uses the fence
 too (pinned spinners run on isolated CPUs). A test needs no fence only when
