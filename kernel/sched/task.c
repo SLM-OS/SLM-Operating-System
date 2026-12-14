@@ -1036,9 +1036,13 @@ void task_wait_quiesce(struct task *t)
      * If the word reads free, any inspector that takes the lock later sees
      * the store; if held, wait for the release (acquire load), which makes
      * the inspector's writes (a placement hint, TERMINATED) visible here.
-     * Bounded: every holder runs with IRQs masked and only trylocks W-type
-     * locks or takes rq_lock / steal_deque_lock, which no waker holds here
-     * (lock order W -> wait_lock -> rq_lock). Pre-MMU the word stays 0. */
+     * Each hold is short: every holder runs with IRQs masked and only
+     * trylocks W-type locks or takes rq_lock / steal_deque_lock, which no
+     * waker holds here (lock order W -> wait_lock -> rq_lock). The wait as
+     * a whole is not fair: an inspector that retries could relock at once.
+     * The retrying inspectors back off between attempts
+     * (task_inspect_backoff) and stop at their own limit, which is what
+     * bounds this loop. Pre-MMU the word stays 0. */
     smp_mb();
     while (__atomic_load_n(&t->wait_lock.lock.lock, __ATOMIC_ACQUIRE) != 0) {
 #if defined(PLATFORM_X86_64)
@@ -1047,6 +1051,22 @@ void task_wait_quiesce(struct task *t)
         __asm__ volatile("yield" ::: "memory");
 #endif
     }
+}
+
+void task_inspect_backoff(uint32_t *delay)
+{
+    uint32_t n = *delay;
+    if (n < TASK_INSPECT_BACKOFF_MIN) {
+        n = TASK_INSPECT_BACKOFF_MIN;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+#if defined(PLATFORM_X86_64)
+        __asm__ volatile("pause" ::: "memory");
+#else
+        __asm__ volatile("yield" ::: "memory");
+#endif
+    }
+    *delay = n < TASK_INSPECT_BACKOFF_MAX / 2u ? n * 2u : TASK_INSPECT_BACKOFF_MAX;
 }
 
 bool task_block_begin(struct task *self, uint8_t kind, void *obj)
@@ -1129,6 +1149,7 @@ int task_kill(struct task *t, uint32_t generation)
      * held by its owner. Retry for up to 1 s. */
     uint64_t t0 = timer_get_count();
     uint64_t limit = timer_get_frequency();
+    uint32_t backoff = TASK_INSPECT_BACKOFF_MIN;
     for (uint32_t attempt = 0;; attempt++) {
         irq_flags_t flags = task_wait_lock_inspect(t);
         if (t->generation != generation || t->id == 0) {
@@ -1175,6 +1196,9 @@ int task_kill(struct task *t, uint32_t generation)
                  t->name, t->id, (int)t->state);
             return TASK_KILL_BUSY;
         }
+        /* Give a waker polling wait_lock (task_wait_quiesce) the word for
+         * a growing interval before relocking. */
+        task_inspect_backoff(&backoff);
         if ((attempt & 15u) == 15u) {
             yield();
         }

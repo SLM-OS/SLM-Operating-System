@@ -910,9 +910,30 @@ void task_wait_unlock(struct task *t, irq_flags_t flags);
  * The waker side: after a store the inspectors must see (READY, a held
  * mutex count), a full barrier, then wait until t->wait_lock is free.
  * Returns with the store visible to every later inspector and every earlier
- * inspector finished (its writes visible here).
+ * inspector finished (its writes visible here). Each hold it waits out is
+ * short (the inspector runs with IRQs masked and takes no lock the waker
+ * holds), but nothing in this wait is fair: an inspector that retries
+ * could take the lock again at once. The inspectors that retry
+ * (task_kill, scheduler_terminate_task, sched_set_task_affinity) call
+ * task_inspect_backoff() between attempts, so the word stays free for a
+ * growing interval, and give up after their own limit (1 s, 1 s and
+ * SCHED_AFFINITY_TRANSIT_US): that limit is the bound on this wait.
  */
 void task_wait_quiesce(struct task *t);
+
+/*
+ * An inspector's pause between two task_wait_lock_inspect() attempts that
+ * found the task busy (in transit, or a wait lock held by its owner): spin
+ * *delay relax instructions with no lock held, then double *delay up to
+ * TASK_INSPECT_BACKOFF_MAX. Start *delay at TASK_INSPECT_BACKOFF_MIN. A
+ * waker polling wait_lock in task_wait_quiesce (IRQs masked, its wait's
+ * lock held) then sees the word free for longer each time instead of
+ * racing a relock one instruction after the unlock (sched-1 S3 r3 critic
+ * defect 4).
+ */
+#define TASK_INSPECT_BACKOFF_MIN  16u
+#define TASK_INSPECT_BACKOFF_MAX  4096u
+void task_inspect_backoff(uint32_t *delay);
 
 /*
  * Enter a wait (#1147). Called by the current task with its wait's lock

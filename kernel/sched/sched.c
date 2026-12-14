@@ -1127,9 +1127,17 @@ static void add_to_cpu_queue_locked(struct task *task, uint32_t cpu)
     SLOT_TRACE(ST_ADD, task, cpu, __builtin_return_address(0), 0);
     task->assigned_cpu = cpu;
     /* Queued now, so no longer in a mover's or waker's hands (#1241,
-     * sched-1 S3 r3). Release: a reader that sees 0 with acquire also sees
-     * the assigned_cpu above (scheduler_terminate_task's owner test). */
-    __atomic_store_n(&task->in_transit, 0, __ATOMIC_RELEASE);
+     * sched-1 S3 r3). Release: a reader that sees the 0 with acquire also
+     * sees the assigned_cpu above (scheduler_terminate_task's owner test).
+     * Stored only when set: every enqueue of a task that was in transit is
+     * made by the CPU that set the flag, or one handed the task with a
+     * release / acquire, so this plain read sees the 1. Most enqueues
+     * (schedule() re-queueing the task that yielded, bench context's whole
+     * path) find 0 and skip the store-release: sched-1 S3 r4, the critic's
+     * S3.c question about bench context. */
+    if (__atomic_load_n(&task->in_transit, __ATOMIC_RELAXED) != 0) {
+        __atomic_store_n(&task->in_transit, 0, __ATOMIC_RELEASE);
+    }
 
     /* Update effective priority based on deadline before insertion */
     update_deadline_boost(task);
@@ -1662,6 +1670,7 @@ void scheduler_terminate_task(struct task *task)
 
     uint64_t t0 = timer_get_count();
     uint64_t limit = timer_get_frequency();
+    uint32_t backoff = TASK_INSPECT_BACKOFF_MIN;
     for (;;) {
         irq_flags_t wflags = task_wait_lock_inspect(task);
         task_state_t st = __atomic_load_n(&task->state, __ATOMIC_ACQUIRE);
@@ -1708,11 +1717,9 @@ void scheduler_terminate_task(struct task *task)
                  detach == TASK_DETACH_BUSY ? "wait lock busy" : "in transit");
             return;
         }
-#if defined(PLATFORM_X86_64)
-        __asm__ volatile("pause" ::: "memory");
-#else
-        __asm__ volatile("yield" ::: "memory");
-#endif
+        /* Give a waker polling wait_lock (task_wait_quiesce) the word for
+         * a growing interval before relocking. */
+        task_inspect_backoff(&backoff);
     }
 }
 
@@ -2873,6 +2880,8 @@ void sched_rebalance_tick(uint32_t cpu)
      * `remove_from_cpu_queue_locked(candidate, busy_cpu)`, which returns 0
      * because the candidate was already removed under the lock, so the
      * thief discards the entry as stale. */
+    /* Test hook: a terminate racing the rebalance (in_transit). */
+    RACE_INJECT_POINT(RI_S3_REBALANCE_IN_HAND);
     scheduler_add_task_to_cpu(candidate, idle_cpu);
 
     rebalance_migrations++;
@@ -2944,6 +2953,8 @@ void schedule(void)
         }
 #endif
         if (stolen) {
+            /* Test hook: a terminate racing the steal (in_transit). */
+            RACE_INJECT_POINT(RI_S3_STEAL_IN_HAND);
             rq_lock_masked(this_cpu);
             add_to_cpu_queue_locked(stolen, this_cpu);
             rq_unlock_masked(this_cpu);
@@ -3702,6 +3713,7 @@ int sched_set_task_affinity(struct task *task, uint32_t cpu)
         uint64_t span = timer_get_frequency() *
                         (uint64_t)SCHED_AFFINITY_TRANSIT_US / 1000000u;
         bool unqueued = false;
+        uint32_t backoff = TASK_INSPECT_BACKOFF_MIN;
         while (task->state == TASK_READY &&
                migrate_task(task, target, &unqueued) == 1) {
             if (unqueued) {
@@ -3713,11 +3725,9 @@ int sched_set_task_affinity(struct task *task, uint32_t cpu)
             if (timer_get_count() - t0 > span) {
                 return 1;
             }
-#if defined(PLATFORM_X86_64)
-            __asm__ volatile("pause" ::: "memory");
-#else
-            __asm__ volatile("yield" ::: "memory");
-#endif
+            /* migrate_task took wait_lock (task_wait_lock_inspect): back
+             * off before the next attempt (task_wait_quiesce). */
+            task_inspect_backoff(&backoff);
         }
     }
 
