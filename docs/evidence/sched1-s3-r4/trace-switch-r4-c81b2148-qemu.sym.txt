@@ -1,0 +1,459 @@
+# /tmp/claude-1000/s/559755120989/scratchpad/sched1/S3/r4/trees/head/build/kernel/slmos.elf: first sample of /tmp/claude-1000/s/559755120989/scratchpad/sched1/S3/r4/evidence/trace-switch-r4-c81b2148-qemu.pcs, 446 instructions after the start `bl yield`
+4001d5a8 yield+0x0	b	4001d0e0 <schedule>
+4001d0e0 schedule+0x0	stp	x29, x30, [sp, #-96]!
+4001d0e4 schedule+0x4	mov	x29, sp
+4001d0e8 schedule+0x8	stp	x19, x20, [sp, #16]
+4001d0ec schedule+0xc	stp	x21, x22, [sp, #32]
+4001d0f0 schedule+0x10	stp	x23, x24, [sp, #48]
+4001d0f4 schedule+0x14	stp	x25, x26, [sp, #64]
+4001d0f8 schedule+0x18	stp	x27, x28, [sp, #80]
+4001d0fc schedule+0x1c	mrs	x21, daif
+4001d100 schedule+0x20	msr	daifset, #0x2
+4001d104 schedule+0x24	mrs	x0, mpidr_el1
+4001d108 schedule+0x28	adrp	x22, 4070d000 <task_table_fallback+0xec40>
+4001d10c schedule+0x2c	mov	w24, #0x1                   	// #1
+4001d110 schedule+0x30	bl	4002f580 <cpu_logical_id>
+4002f580 cpu_logical_id+0x0	adrp	x2, 4071f000 <g_eviction_fallback_rate>
+4002f584 cpu_logical_id+0x4	and	x3, x0, #0xffffffffff
+4002f588 cpu_logical_id+0x8	add	x2, x2, #0x3c0
+4002f58c cpu_logical_id+0xc	and	x3, x3, #0xffffffff00ffffff
+4002f590 cpu_logical_id+0x10	ldr	w4, [x2, #64]
+4002f594 cpu_logical_id+0x14	cbz	w4, 4002f5c4 <cpu_logical_id+0x44>
+4002f598 cpu_logical_id+0x18	mov	w4, w4
+4002f59c cpu_logical_id+0x1c	add	x2, x2, #0x48
+4002f5a0 cpu_logical_id+0x20	mov	x0, #0x0                   	// #0
+4002f5a4 cpu_logical_id+0x24	b	4002f5b4 <cpu_logical_id+0x34>
+4002f5b4 cpu_logical_id+0x34	ldr	x1, [x2, x0, lsl #3]
+4002f5b8 cpu_logical_id+0x38	cmp	x1, x3
+4002f5bc cpu_logical_id+0x3c	b.ne	4002f5a8 <cpu_logical_id+0x28>  // b.any
+4002f5a8 cpu_logical_id+0x28	add	x0, x0, #0x1
+4002f5ac cpu_logical_id+0x2c	cmp	x0, x4
+4002f5b0 cpu_logical_id+0x30	b.eq	4002f5c4 <cpu_logical_id+0x44>  // b.none
+4002f5b4 cpu_logical_id+0x34	ldr	x1, [x2, x0, lsl #3]
+4002f5b8 cpu_logical_id+0x38	cmp	x1, x3
+4002f5bc cpu_logical_id+0x3c	b.ne	4002f5a8 <cpu_logical_id+0x28>  // b.any
+4002f5c0 cpu_logical_id+0x40	ret
+4001d114 schedule+0x34	add	x22, x22, #0x400
+4001d118 schedule+0x38	cmp	w0, #0x0
+4001d11c schedule+0x3c	csel	w19, w0, wzr, ge	// ge = tcont
+4001d120 schedule+0x40	add	x1, x22, #0x240
+4001d124 schedule+0x44	ubfiz	x0, x19, #6, #32
+4001d128 schedule+0x48	add	x0, x1, x0
+4001d12c schedule+0x4c	sbfiz	x20, x19, #6, #32
+4001d130 schedule+0x50	ldr	w1, [x0, #8]
+4001d134 schedule+0x54	adrp	x25, 406d9000 <vmm_state>
+4001d138 schedule+0x58	add	x20, x22, x20
+4001d13c schedule+0x5c	mov	w26, w19
+4001d140 schedule+0x60	add	x23, x22, #0x640
+4001d144 schedule+0x64	add	x27, x25, #0xc
+4001d148 schedule+0x68	add	w1, w1, w24
+4001d14c schedule+0x6c	str	w1, [x0, #8]
+4001d150 schedule+0x70	b	4001d1b8 <schedule+0xd8>
+4001d1b8 schedule+0xd8	ldr	w0, [x27]
+4001d1bc schedule+0xdc	add	x28, x23, x26, lsl #6
+4001d1c0 schedule+0xe0	cbnz	w0, 4001d154 <schedule+0x74>
+4001d154 schedule+0x74	sevl
+4001d158 schedule+0x78	wfe
+4001d160 schedule+0x80	cbnz	w0, 4001d158 <schedule+0x78>
+4001d164 schedule+0x84	stxr	w0, w24, [x28]
+4001d168 schedule+0x88	cbnz	w0, 4001d158 <schedule+0x78>
+4001d16c schedule+0x8c	ldr	x0, [x20, #24]
+4001d170 schedule+0x90	cbz	x0, 4001d1d0 <schedule+0xf0>
+4001d1d0 schedule+0xf0	bl	4001a468 <task_current>
+4001a468 task_current+0x0	stp	x29, x30, [sp, #-16]!
+4001a46c task_current+0x4	mov	x29, sp
+4001a470 task_current+0x8	mrs	x0, mpidr_el1
+4001a474 task_current+0xc	bl	4002f580 <cpu_logical_id>
+4002f580 cpu_logical_id+0x0	adrp	x2, 4071f000 <g_eviction_fallback_rate>
+4002f584 cpu_logical_id+0x4	and	x3, x0, #0xffffffffff
+4002f588 cpu_logical_id+0x8	add	x2, x2, #0x3c0
+4002f58c cpu_logical_id+0xc	and	x3, x3, #0xffffffff00ffffff
+4002f590 cpu_logical_id+0x10	ldr	w4, [x2, #64]
+4002f594 cpu_logical_id+0x14	cbz	w4, 4002f5c4 <cpu_logical_id+0x44>
+4002f598 cpu_logical_id+0x18	mov	w4, w4
+4002f59c cpu_logical_id+0x1c	add	x2, x2, #0x48
+4002f5a0 cpu_logical_id+0x20	mov	x0, #0x0                   	// #0
+4002f5a4 cpu_logical_id+0x24	b	4002f5b4 <cpu_logical_id+0x34>
+4002f5b4 cpu_logical_id+0x34	ldr	x1, [x2, x0, lsl #3]
+4002f5b8 cpu_logical_id+0x38	cmp	x1, x3
+4002f5bc cpu_logical_id+0x3c	b.ne	4002f5a8 <cpu_logical_id+0x28>  // b.any
+4002f5a8 cpu_logical_id+0x28	add	x0, x0, #0x1
+4002f5ac cpu_logical_id+0x2c	cmp	x0, x4
+4002f5b0 cpu_logical_id+0x30	b.eq	4002f5c4 <cpu_logical_id+0x44>  // b.none
+4002f5b4 cpu_logical_id+0x34	ldr	x1, [x2, x0, lsl #3]
+4002f5b8 cpu_logical_id+0x38	cmp	x1, x3
+4002f5bc cpu_logical_id+0x3c	b.ne	4002f5a8 <cpu_logical_id+0x28>  // b.any
+4002f5c0 cpu_logical_id+0x40	ret
+4001a478 task_current+0x10	cmp	w0, #0x0
+4001a47c task_current+0x14	csel	w1, w0, wzr, ge	// ge = tcont
+4001a480 task_current+0x18	cmp	w0, #0x7
+4001a484 task_current+0x1c	b.gt	4001a4a4 <task_current+0x3c>
+4001a488 task_current+0x20	adrp	x0, 406fe000 <g_regions+0x1ffe8>
+4001a48c task_current+0x24	ubfiz	x1, x1, #6, #32
+4001a490 task_current+0x28	ldp	x29, x30, [sp], #16
+4001a494 task_current+0x2c	add	x0, x0, #0x140
+4001a498 task_current+0x30	add	x0, x0, #0x40
+4001a49c task_current+0x34	ldr	x0, [x0, x1]
+4001a4a0 task_current+0x38	ret
+4001d1d4 schedule+0xf4	mov	x23, x0
+4001d1d8 schedule+0xf8	mov	w0, w19
+4001d1dc schedule+0xfc	bl	4001b38c <pick_next_task>
+4001b38c pick_next_task+0x0	mov	w1, w0
+4001b390 pick_next_task+0x4	adrp	x4, 4070d000 <task_table_fallback+0xec40>
+4001b394 pick_next_task+0x8	add	x4, x4, #0x400
+4001b398 pick_next_task+0xc	ubfiz	x2, x1, #6, #32
+4001b39c pick_next_task+0x10	ldr	x0, [x4, x2]
+4001b3a0 pick_next_task+0x14	add	x3, x4, x2
+4001b3a4 pick_next_task+0x18	cbz	x0, 4001b3d0 <pick_next_task+0x44>
+4001b3a8 pick_next_task+0x1c	ldr	w3, [x0, #20]
+4001b3ac pick_next_task+0x20	sub	w5, w3, #0x3
+4001b3b0 pick_next_task+0x24	cmp	w5, #0x1
+4001b3b4 pick_next_task+0x28	b.ls	4001b3d8 <pick_next_task+0x4c>  // b.plast
+4001b3b8 pick_next_task+0x2c	add	x4, x4, #0x240
+4001b3bc pick_next_task+0x30	add	x4, x4, x2
+4001b3c0 pick_next_task+0x34	ldr	w1, [x4, #12]
+4001b3c4 pick_next_task+0x38	add	w1, w1, #0x1
+4001b3c8 pick_next_task+0x3c	str	w1, [x4, #12]
+4001b3cc pick_next_task+0x40	ret
+4001d1e0 schedule+0x100	mov	x2, x0
+4001d1e4 schedule+0x104	cbz	x23, 4001d1f4 <schedule+0x114>
+4001d1e8 schedule+0x108	ldr	w0, [x23, #20]
+4001d1ec schedule+0x10c	cmp	w0, #0x1
+4001d1f0 schedule+0x110	b.eq	4001d3b4 <schedule+0x2d4>  // b.none
+4001d3b4 schedule+0x2d4	ldr	x0, [x20, #16]
+4001d3b8 schedule+0x2d8	str	wzr, [x23, #20]
+4001d3bc schedule+0x2dc	cmp	x0, x23
+4001d3c0 schedule+0x2e0	b.eq	4001d3d0 <schedule+0x2f0>  // b.none
+4001d3c4 schedule+0x2e4	mov	w1, w19
+4001d3c8 schedule+0x2e8	mov	x0, x23
+4001d3cc schedule+0x2ec	bl	4001b580 <add_to_cpu_queue_locked>
+4001b580 add_to_cpu_queue_locked+0x0	stp	x29, x30, [sp, #-32]!
+4001b584 add_to_cpu_queue_locked+0x4	mov	x29, sp
+4001b588 add_to_cpu_queue_locked+0x8	stp	x19, x20, [sp, #16]
+4001b58c add_to_cpu_queue_locked+0xc	mov	x20, x0
+4001b590 add_to_cpu_queue_locked+0x10	mov	w19, w1
+4001b594 add_to_cpu_queue_locked+0x14	ldrb	w0, [x0, #905]
+4001b598 add_to_cpu_queue_locked+0x18	str	w19, [x20, #708]
+4001b59c add_to_cpu_queue_locked+0x1c	cbnz	w0, 4001b688 <add_to_cpu_queue_locked+0x108>
+4001b5a0 add_to_cpu_queue_locked+0x20	ldr	x0, [x20, #720]
+4001b5a4 add_to_cpu_queue_locked+0x24	cbnz	x0, 4001b62c <add_to_cpu_queue_locked+0xac>
+4001b5a8 add_to_cpu_queue_locked+0x28	ldrb	w1, [x20, #715]
+4001b5ac add_to_cpu_queue_locked+0x2c	adrp	x4, 4070d000 <task_table_fallback+0xec40>
+4001b5b0 add_to_cpu_queue_locked+0x30	add	x4, x4, #0x400
+4001b5b4 add_to_cpu_queue_locked+0x34	ldrb	w0, [x20, #712]
+4001b5b8 add_to_cpu_queue_locked+0x38	cmp	w0, w1, uxtb
+4001b5bc add_to_cpu_queue_locked+0x3c	csel	w0, w0, w1, cs	// cs = hs, nlast
+4001b5c0 add_to_cpu_queue_locked+0x40	ubfiz	x1, x19, #6, #32
+4001b5c4 add_to_cpu_queue_locked+0x44	strb	w0, [x20, #713]
+4001b5c8 add_to_cpu_queue_locked+0x48	ldr	x2, [x4, x1]
+4001b5cc add_to_cpu_queue_locked+0x4c	add	x3, x4, x1
+4001b5d0 add_to_cpu_queue_locked+0x50	cbz	x2, 4001b64c <add_to_cpu_queue_locked+0xcc>
+4001b5d4 add_to_cpu_queue_locked+0x54	ldrb	w1, [x20, #713]
+4001b5d8 add_to_cpu_queue_locked+0x58	mov	x0, #0x0                   	// #0
+4001b5dc add_to_cpu_queue_locked+0x5c	b	4001b5f0 <add_to_cpu_queue_locked+0x70>
+4001b5f0 add_to_cpu_queue_locked+0x70	ldrb	w3, [x2, #713]
+4001b5f4 add_to_cpu_queue_locked+0x74	cmp	w3, w1
+4001b5f8 add_to_cpu_queue_locked+0x78	b.cs	4001b5e0 <add_to_cpu_queue_locked+0x60>  // b.hs, b.nlast
+4001b5e0 add_to_cpu_queue_locked+0x60	ldr	x3, [x2, #24]
+4001b5e4 add_to_cpu_queue_locked+0x64	mov	x0, x2
+4001b5e8 add_to_cpu_queue_locked+0x68	cbz	x3, 4001b674 <add_to_cpu_queue_locked+0xf4>
+4001b674 add_to_cpu_queue_locked+0xf4	add	x0, x4, x19, lsl #6
+4001b678 add_to_cpu_queue_locked+0xf8	str	xzr, [x20, #24]
+4001b67c add_to_cpu_queue_locked+0xfc	str	x20, [x2, #24]
+4001b680 add_to_cpu_queue_locked+0x100	str	x20, [x0, #8]
+4001b684 add_to_cpu_queue_locked+0x104	b	4001b60c <add_to_cpu_queue_locked+0x8c>
+4001b60c add_to_cpu_queue_locked+0x8c	add	x0, x4, x19, lsl #6
+4001b610 add_to_cpu_queue_locked+0x90	add	x19, x4, x19, lsl #6
+4001b614 add_to_cpu_queue_locked+0x94	ldr	w0, [x0, #36]
+4001b618 add_to_cpu_queue_locked+0x98	add	w0, w0, #0x1
+4001b61c add_to_cpu_queue_locked+0x9c	str	w0, [x19, #36]
+4001b620 add_to_cpu_queue_locked+0xa0	ldp	x19, x20, [sp, #16]
+4001b624 add_to_cpu_queue_locked+0xa4	ldp	x29, x30, [sp], #32
+4001b628 add_to_cpu_queue_locked+0xa8	ret
+4001d3d0 schedule+0x2f0	ldr	x0, [x20]
+4001d3d4 schedule+0x2f4	cbz	x0, 4001d3e4 <schedule+0x304>
+4001d3d8 schedule+0x2f8	ldr	x1, [x0, #720]
+4001d3dc schedule+0x2fc	cbz	x1, 4001d454 <schedule+0x374>
+4001d454 schedule+0x374	ldrb	w2, [x0, #715]
+4001d458 schedule+0x378	ldrb	w1, [x0, #712]
+4001d45c schedule+0x37c	cmp	w1, w2, uxtb
+4001d460 schedule+0x380	csel	w1, w1, w2, cs	// cs = hs, nlast
+4001d464 schedule+0x384	strb	w1, [x0, #713]
+4001d468 schedule+0x388	b	4001d3e4 <schedule+0x304>
+4001d3e4 schedule+0x304	mov	w0, w19
+4001d3e8 schedule+0x308	bl	4001b38c <pick_next_task>
+4001b38c pick_next_task+0x0	mov	w1, w0
+4001b390 pick_next_task+0x4	adrp	x4, 4070d000 <task_table_fallback+0xec40>
+4001b394 pick_next_task+0x8	add	x4, x4, #0x400
+4001b398 pick_next_task+0xc	ubfiz	x2, x1, #6, #32
+4001b39c pick_next_task+0x10	ldr	x0, [x4, x2]
+4001b3a0 pick_next_task+0x14	add	x3, x4, x2
+4001b3a4 pick_next_task+0x18	cbz	x0, 4001b3d0 <pick_next_task+0x44>
+4001b3a8 pick_next_task+0x1c	ldr	w3, [x0, #20]
+4001b3ac pick_next_task+0x20	sub	w5, w3, #0x3
+4001b3b0 pick_next_task+0x24	cmp	w5, #0x1
+4001b3b4 pick_next_task+0x28	b.ls	4001b3d8 <pick_next_task+0x4c>  // b.plast
+4001b3b8 pick_next_task+0x2c	add	x4, x4, #0x240
+4001b3bc pick_next_task+0x30	add	x4, x4, x2
+4001b3c0 pick_next_task+0x34	ldr	w1, [x4, #12]
+4001b3c4 pick_next_task+0x38	add	w1, w1, #0x1
+4001b3c8 pick_next_task+0x3c	str	w1, [x4, #12]
+4001b3cc pick_next_task+0x40	ret
+4001d3ec schedule+0x30c	mov	x2, x0
+4001d3f0 schedule+0x310	b	4001d1f4 <schedule+0x114>
+4001d1f4 schedule+0x114	mov	w1, w19
+4001d1f8 schedule+0x118	mov	x3, x23
+4001d1fc schedule+0x11c	mov	x0, x20
+4001d200 schedule+0x120	bl	4001b4ec <pick_ready_locked>
+4001b4ec pick_ready_locked+0x0	mov	x6, x0
+4001b4f0 pick_ready_locked+0x4	ldr	x0, [x0, #16]
+4001b4f4 pick_ready_locked+0x8	adrp	x5, 4070d000 <task_table_fallback+0xec40>
+4001b4f8 pick_ready_locked+0xc	add	x5, x5, #0x400
+4001b4fc pick_ready_locked+0x10	ubfiz	x7, x1, #6, #32
+4001b500 pick_ready_locked+0x14	add	x4, x5, #0x440
+4001b504 pick_ready_locked+0x18	mov	w1, w1
+4001b508 pick_ready_locked+0x1c	str	xzr, [x4, x7]
+4001b50c pick_ready_locked+0x20	cmp	x0, x2
+4001b510 pick_ready_locked+0x24	ccmp	x2, x3, #0x4, ne	// ne = any
+4001b514 pick_ready_locked+0x28	b.eq	4001b564 <pick_ready_locked+0x78>  // b.none
+4001b518 pick_ready_locked+0x2c	add	x0, x2, #0x338
+4001b51c pick_ready_locked+0x30	ldapr	w0, [x0]
+4001b520 pick_ready_locked+0x34	cbz	w0, 4001b564 <pick_ready_locked+0x78>
+4001b564 pick_ready_locked+0x78	mov	x0, x2
+4001b568 pick_ready_locked+0x7c	ret
+4001d204 schedule+0x124	ldr	x1, [x20, #16]
+4001d208 schedule+0x128	mov	x24, x0
+4001d20c schedule+0x12c	cmp	x1, x0
+4001d210 schedule+0x130	b.eq	4001d228 <schedule+0x148>  // b.none
+4001d214 schedule+0x134	ldr	x1, [x20]
+4001d218 schedule+0x138	cmp	x1, x0
+4001d21c schedule+0x13c	b.eq	4001d348 <schedule+0x268>  // b.none
+4001d348 schedule+0x268	ldr	x0, [x0, #24]
+4001d34c schedule+0x26c	str	x0, [x20]
+4001d350 schedule+0x270	cbz	x0, 4001d44c <schedule+0x36c>
+4001d354 schedule+0x274	ldr	w0, [x20, #36]
+4001d358 schedule+0x278	str	xzr, [x24, #24]
+4001d35c schedule+0x27c	sub	w0, w0, #0x1
+4001d360 schedule+0x280	str	w0, [x20, #36]
+4001d364 schedule+0x284	cmp	x23, x24
+4001d368 schedule+0x288	b.ne	4001d230 <schedule+0x150>  // b.any
+4001d230 schedule+0x150	add	x0, x22, #0x240
+4001d234 schedule+0x154	ldr	x3, [x22, #520]
+4001d238 schedule+0x158	mov	w4, #0x1                   	// #1
+4001d23c schedule+0x15c	add	x0, x0, x26, lsl #6
+4001d240 schedule+0x160	ldr	x2, [x24, #744]
+4001d244 schedule+0x164	str	w4, [x24, #824]
+4001d248 schedule+0x168	ldr	w1, [x0, #40]
+4001d24c schedule+0x16c	add	x3, x3, #0x1
+4001d250 schedule+0x170	str	w4, [x24, #20]
+4001d254 schedule+0x174	add	x2, x2, #0x1
+4001d258 schedule+0x178	str	x3, [x22, #520]
+4001d25c schedule+0x17c	add	w1, w1, w4
+4001d260 schedule+0x180	str	x2, [x24, #744]
+4001d264 schedule+0x184	str	w1, [x0, #40]
+4001d268 schedule+0x188	cbz	x23, 4001d278 <schedule+0x198>
+4001d26c schedule+0x18c	ldr	w0, [x23, #20]
+4001d270 schedule+0x190	cmp	w0, #0x3
+4001d274 schedule+0x194	b.eq	4001d424 <schedule+0x344>  // b.none
+4001d278 schedule+0x198	mov	x0, x24
+4001d27c schedule+0x19c	lsl	x26, x26, #6
+4001d280 schedule+0x1a0	bl	4001a608 <task_set_current>
+4001a608 task_set_current+0x0	stp	x29, x30, [sp, #-32]!
+4001a60c task_set_current+0x4	mov	x29, sp
+4001a610 task_set_current+0x8	str	x19, [sp, #16]
+4001a614 task_set_current+0xc	mov	x19, x0
+4001a618 task_set_current+0x10	mrs	x0, mpidr_el1
+4001a61c task_set_current+0x14	bl	4002f580 <cpu_logical_id>
+4002f580 cpu_logical_id+0x0	adrp	x2, 4071f000 <g_eviction_fallback_rate>
+4002f584 cpu_logical_id+0x4	and	x3, x0, #0xffffffffff
+4002f588 cpu_logical_id+0x8	add	x2, x2, #0x3c0
+4002f58c cpu_logical_id+0xc	and	x3, x3, #0xffffffff00ffffff
+4002f590 cpu_logical_id+0x10	ldr	w4, [x2, #64]
+4002f594 cpu_logical_id+0x14	cbz	w4, 4002f5c4 <cpu_logical_id+0x44>
+4002f598 cpu_logical_id+0x18	mov	w4, w4
+4002f59c cpu_logical_id+0x1c	add	x2, x2, #0x48
+4002f5a0 cpu_logical_id+0x20	mov	x0, #0x0                   	// #0
+4002f5a4 cpu_logical_id+0x24	b	4002f5b4 <cpu_logical_id+0x34>
+4002f5b4 cpu_logical_id+0x34	ldr	x1, [x2, x0, lsl #3]
+4002f5b8 cpu_logical_id+0x38	cmp	x1, x3
+4002f5bc cpu_logical_id+0x3c	b.ne	4002f5a8 <cpu_logical_id+0x28>  // b.any
+4002f5a8 cpu_logical_id+0x28	add	x0, x0, #0x1
+4002f5ac cpu_logical_id+0x2c	cmp	x0, x4
+4002f5b0 cpu_logical_id+0x30	b.eq	4002f5c4 <cpu_logical_id+0x44>  // b.none
+4002f5b4 cpu_logical_id+0x34	ldr	x1, [x2, x0, lsl #3]
+4002f5b8 cpu_logical_id+0x38	cmp	x1, x3
+4002f5bc cpu_logical_id+0x3c	b.ne	4002f5a8 <cpu_logical_id+0x28>  // b.any
+4002f5c0 cpu_logical_id+0x40	ret
+4001a620 task_set_current+0x18	adrp	x1, 406fe000 <g_regions+0x1ffe8>
+4001a624 task_set_current+0x1c	cmp	w0, #0x0
+4001a628 task_set_current+0x20	add	x2, x1, #0x140
+4001a62c task_set_current+0x24	csel	w1, w0, wzr, ge	// ge = tcont
+4001a630 task_set_current+0x28	add	x1, x2, x1, lsl #6
+4001a634 task_set_current+0x2c	str	x19, [x1, #64]
+4001a638 task_set_current+0x30	ldr	x19, [sp, #16]
+4001a63c task_set_current+0x34	ldp	x29, x30, [sp], #32
+4001a640 task_set_current+0x38	ret
+4001d284 schedule+0x1a4	mov	x1, x23
+4001d288 schedule+0x1a8	mov	w0, w19
+4001d28c schedule+0x1ac	mov	x2, x24
+4001d290 schedule+0x1b0	bl	4001e240 <sched_trace_record_switch>
+4001e240 sched_trace_record_switch+0x0	stp	x29, x30, [sp, #-48]!
+4001e244 sched_trace_record_switch+0x4	mov	x29, sp
+4001e248 sched_trace_record_switch+0x8	stp	x19, x20, [sp, #16]
+4001e24c sched_trace_record_switch+0xc	adrp	x19, 4070e000 <preempt_disabled+0x100>
+4001e250 sched_trace_record_switch+0x10	mov	w20, w0
+4001e254 sched_trace_record_switch+0x14	add	x19, x19, #0x108
+4001e258 sched_trace_record_switch+0x18	add	x0, x19, #0x10
+4001e25c sched_trace_record_switch+0x1c	ldaprb	w0, [x0]
+4001e260 sched_trace_record_switch+0x20	tbnz	w0, #0, 4001e270 <sched_trace_record_switch+0x30>
+4001e264 sched_trace_record_switch+0x24	ldp	x19, x20, [sp, #16]
+4001e268 sched_trace_record_switch+0x28	ldp	x29, x30, [sp], #48
+4001e26c sched_trace_record_switch+0x2c	ret
+4001d294 schedule+0x1b4	add	x0, x22, #0xb00
+4001d298 schedule+0x1b8	mov	w1, #0x1                   	// #1
+4001d29c schedule+0x1bc	str	w1, [x0, x26]
+4001d2a0 schedule+0x1c0	ldr	w0, [x25, #12]
+4001d2a4 schedule+0x1c4	cbz	w0, 4001d3f4 <schedule+0x314>
+4001d2a8 schedule+0x1c8	stlr	wzr, [x28]
+4001d2ac schedule+0x1cc	sev
+4001d2b0 schedule+0x1d0	msr	daif, x21
+4001d2b4 schedule+0x1d4	cbz	x23, 4001d400 <schedule+0x320>
+4001d2b8 schedule+0x1d8	ldr	x4, [x23, #688]
+4001d2bc schedule+0x1dc	cbz	x4, 4001d2d8 <schedule+0x1f8>
+4001d2c0 schedule+0x1e0	ldr	x5, [x23, #696]
+4001d2c4 schedule+0x1e4	cbz	x5, 4001d2d8 <schedule+0x1f8>
+4001d2c8 schedule+0x1e8	mov	x3, sp
+4001d2cc schedule+0x1ec	cmp	x3, x4
+4001d2d0 schedule+0x1f0	ccmp	x3, x5, #0x2, cs	// cs = hs, nlast
+4001d2d4 schedule+0x1f4	b.hi	4001d46c <schedule+0x38c>  // b.pmore
+4001d2d8 schedule+0x1f8	ldrb	w0, [x24, #768]
+4001d2dc schedule+0x1fc	cbz	w0, 4001d2e8 <schedule+0x208>
+4001d2e8 schedule+0x208	ldrb	w0, [x23, #768]
+4001d2ec schedule+0x20c	cbnz	w0, 4001d43c <schedule+0x35c>
+4001d2f0 schedule+0x210	mov	x1, x24
+4001d2f4 schedule+0x214	mov	x0, x23
+4001d2f8 schedule+0x218	bl	40010200 <switch_to>
+40010200 switch_to+0x0	cbz	x0, 40010284 <switch_to+0x84>
+40010204 switch_to+0x4	add	x2, x0, #0x20
+40010208 switch_to+0x8	stp	x19, x20, [x2]
+4001020c switch_to+0xc	stp	x21, x22, [x2, #16]
+40010210 switch_to+0x10	stp	x23, x24, [x2, #32]
+40010214 switch_to+0x14	stp	x25, x26, [x2, #48]
+40010218 switch_to+0x18	stp	x27, x28, [x2, #64]
+4001021c switch_to+0x1c	stp	x29, x30, [x2, #80]
+40010220 switch_to+0x20	mov	x3, sp
+40010224 switch_to+0x24	str	x3, [x2, #96]
+40010228 switch_to+0x28	add	x3, x2, #0x70
+4001022c switch_to+0x2c	stp	q0, q1, [x3]
+40010230 switch_to+0x30	stp	q2, q3, [x3, #32]
+40010234 switch_to+0x34	stp	q4, q5, [x3, #64]
+40010238 switch_to+0x38	stp	q6, q7, [x3, #96]
+4001023c switch_to+0x3c	stp	q8, q9, [x3, #128]
+40010240 switch_to+0x40	stp	q10, q11, [x3, #160]
+40010244 switch_to+0x44	stp	q12, q13, [x3, #192]
+40010248 switch_to+0x48	stp	q14, q15, [x3, #224]
+4001024c switch_to+0x4c	stp	q16, q17, [x3, #256]
+40010250 switch_to+0x50	stp	q18, q19, [x3, #288]
+40010254 switch_to+0x54	stp	q20, q21, [x3, #320]
+40010258 switch_to+0x58	stp	q22, q23, [x3, #352]
+4001025c switch_to+0x5c	stp	q24, q25, [x3, #384]
+40010260 switch_to+0x60	stp	q26, q27, [x3, #416]
+40010264 switch_to+0x64	stp	q28, q29, [x3, #448]
+40010268 switch_to+0x68	stp	q30, q31, [x3, #480]
+4001026c switch_to+0x6c	mrs	x3, fpcr
+40010270 switch_to+0x70	str	x3, [x2, #624]
+40010274 switch_to+0x74	mrs	x3, fpsr
+40010278 switch_to+0x78	str	x3, [x2, #632]
+4001027c switch_to+0x7c	mrs	x3, daif
+40010280 switch_to+0x80	str	x3, [x2, #640]
+40010284 switch_to+0x84	add	x2, x1, #0x20
+40010288 switch_to+0x88	ldr	x3, [x2, #624]
+4001028c switch_to+0x8c	msr	fpcr, x3
+40010290 switch_to+0x90	ldr	x3, [x2, #632]
+40010294 switch_to+0x94	msr	fpsr, x3
+40010298 switch_to+0x98	add	x3, x2, #0x70
+4001029c switch_to+0x9c	ldp	q0, q1, [x3]
+400102a0 switch_to+0xa0	ldp	q2, q3, [x3, #32]
+400102a4 switch_to+0xa4	ldp	q4, q5, [x3, #64]
+400102a8 switch_to+0xa8	ldp	q6, q7, [x3, #96]
+400102ac switch_to+0xac	ldp	q8, q9, [x3, #128]
+400102b0 switch_to+0xb0	ldp	q10, q11, [x3, #160]
+400102b4 switch_to+0xb4	ldp	q12, q13, [x3, #192]
+400102b8 switch_to+0xb8	ldp	q14, q15, [x3, #224]
+400102bc switch_to+0xbc	ldp	q16, q17, [x3, #256]
+400102c0 switch_to+0xc0	ldp	q18, q19, [x3, #288]
+400102c4 switch_to+0xc4	ldp	q20, q21, [x3, #320]
+400102c8 switch_to+0xc8	ldp	q22, q23, [x3, #352]
+400102cc switch_to+0xcc	ldp	q24, q25, [x3, #384]
+400102d0 switch_to+0xd0	ldp	q26, q27, [x3, #416]
+400102d4 switch_to+0xd4	ldp	q28, q29, [x3, #448]
+400102d8 switch_to+0xd8	ldp	q30, q31, [x3, #480]
+400102dc switch_to+0xdc	ldr	x3, [x2, #96]
+400102e0 switch_to+0xe0	mov	sp, x3
+400102e4 switch_to+0xe4	ldp	x19, x20, [x2]
+400102e8 switch_to+0xe8	ldp	x21, x22, [x2, #16]
+400102ec switch_to+0xec	ldp	x23, x24, [x2, #32]
+400102f0 switch_to+0xf0	ldp	x25, x26, [x2, #48]
+400102f4 switch_to+0xf4	ldp	x27, x28, [x2, #64]
+400102f8 switch_to+0xf8	ldp	x29, x30, [x2, #80]
+400102fc switch_to+0xfc	ldr	x3, [x2, #640]
+40010300 switch_to+0x100	msr	daif, x3
+40010304 switch_to+0x104	ret
+4001d2fc schedule+0x21c	cbz	x0, 4001d308 <schedule+0x228>
+4001d300 schedule+0x220	add	x0, x0, #0x338
+4001d304 schedule+0x224	stlr	wzr, [x0]
+4001d308 schedule+0x228	mrs	x0, mpidr_el1
+4001d30c schedule+0x22c	bl	4002f580 <cpu_logical_id>
+4002f580 cpu_logical_id+0x0	adrp	x2, 4071f000 <g_eviction_fallback_rate>
+4002f584 cpu_logical_id+0x4	and	x3, x0, #0xffffffffff
+4002f588 cpu_logical_id+0x8	add	x2, x2, #0x3c0
+4002f58c cpu_logical_id+0xc	and	x3, x3, #0xffffffff00ffffff
+4002f590 cpu_logical_id+0x10	ldr	w4, [x2, #64]
+4002f594 cpu_logical_id+0x14	cbz	w4, 4002f5c4 <cpu_logical_id+0x44>
+4002f598 cpu_logical_id+0x18	mov	w4, w4
+4002f59c cpu_logical_id+0x1c	add	x2, x2, #0x48
+4002f5a0 cpu_logical_id+0x20	mov	x0, #0x0                   	// #0
+4002f5a4 cpu_logical_id+0x24	b	4002f5b4 <cpu_logical_id+0x34>
+4002f5b4 cpu_logical_id+0x34	ldr	x1, [x2, x0, lsl #3]
+4002f5b8 cpu_logical_id+0x38	cmp	x1, x3
+4002f5bc cpu_logical_id+0x3c	b.ne	4002f5a8 <cpu_logical_id+0x28>  // b.any
+4002f5a8 cpu_logical_id+0x28	add	x0, x0, #0x1
+4002f5ac cpu_logical_id+0x2c	cmp	x0, x4
+4002f5b0 cpu_logical_id+0x30	b.eq	4002f5c4 <cpu_logical_id+0x44>  // b.none
+4002f5b4 cpu_logical_id+0x34	ldr	x1, [x2, x0, lsl #3]
+4002f5b8 cpu_logical_id+0x38	cmp	x1, x3
+4002f5bc cpu_logical_id+0x3c	b.ne	4002f5a8 <cpu_logical_id+0x28>  // b.any
+4002f5c0 cpu_logical_id+0x40	ret
+4001d310 schedule+0x230	add	x22, x22, #0xb00
+4001d314 schedule+0x234	cmp	w0, #0x0
+4001d318 schedule+0x238	csel	w0, w0, wzr, ge	// ge = tcont
+4001d31c schedule+0x23c	lsl	x0, x0, #6
+4001d320 schedule+0x240	ldp	x19, x20, [sp, #16]
+4001d324 schedule+0x244	ldp	x23, x24, [sp, #48]
+4001d328 schedule+0x248	ldp	x25, x26, [sp, #64]
+4001d32c schedule+0x24c	ldp	x27, x28, [sp, #80]
+4001d330 schedule+0x250	str	wzr, [x22, x0]
+4001d334 schedule+0x254	ldp	x21, x22, [sp, #32]
+4001d338 schedule+0x258	ldp	x29, x30, [sp], #96
+4001d33c schedule+0x25c	ret
+40060418 ctx_task+0x98	ldr	w0, [x19, #12]
+4006041c ctx_task+0x9c	cbnz	w0, 40060484 <ctx_task+0x104>
+40060420 ctx_task+0xa0	ldr	w1, [x19, #8]
+40060424 ctx_task+0xa4	ldr	w0, [x19, #4]
+40060428 ctx_task+0xa8	cmp	w1, w0
+4006042c ctx_task+0xac	b.cs	40060484 <ctx_task+0x104>  // b.hs, b.nlast
+40060430 ctx_task+0xb0	mrs	x24, daif
+40060434 ctx_task+0xb4	msr	daifset, #0x2
+40060438 ctx_task+0xb8	bl	400864c4 <slm_get_time_ns>
+# per function (first-entry order):
+#   yield                            1
+#   schedule                         155
+#   cpu_logical_id                   80
+#   task_current                     15
+#   pick_next_task                   34
+#   add_to_cpu_queue_locked          43
+#   pick_ready_locked                16
+#   task_set_current                 15
+#   sched_trace_record_switch        12
+#   switch_to                        66
+#   ctx_task                         9

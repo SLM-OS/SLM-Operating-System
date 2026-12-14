@@ -1,0 +1,598 @@
+14c14
+< add	x20, x20, #0xc00
+---
+> add	x20, x20, #0x440
+119c119
+< add	x20, x20, #0xe00
+---
+> add	x20, x20, #0x640
+130,131c130,131
+< add	x6, x6, #0x8c0
+< add	x2, x2, #0xd00
+---
+> add	x6, x6, #0x100
+> add	x2, x2, #0x540
+185c185
+< ldr	x1, [x1, #1984]
+---
+> ldr	x1, [x1]
+262c262
+< add	x1, x24, #0xd00
+---
+> add	x1, x24, #0x540
+296a297
+> nop
+319c320
+< ldr	w1, [x1, #1472]
+---
+> ldr	w1, [x1, #3584]
+325c326
+< add	x2, x2, #0x8c0
+---
+> add	x2, x2, #0x100
+366d366
+< mov	w24, #0x0                   	// #0
+367a368
+> mov	w24, #0x0                   	// #0
+370d370
+< mov	x19, x26
+371a372,374
+> str	x21, [sp, #200]
+> mov	x21, x26
+> add	x13, x0, #0xb80
+374,375d376
+< add	x13, x0, #0xb80
+< str	x27, [sp, #104]
+376a378
+> str	x27, [sp, #104]
+377a380
+> mov	x19, x23
+379d381
+< mov	x24, x23
+381d382
+< str	x21, [sp, #200]
+390c391
+< add	x0, x0, #0xe00
+---
+> add	x0, x0, #0x640
+395,396c396,397
+< mov	w10, w1
+< umaddl	x27, w1, w8, x2
+---
+> mov	w5, w1
+> umaddl	x23, w1, w8, x2
+402c403
+< add	x23, x9, x3
+---
+> add	x26, x9, x3
+403a405
+> mov	x27, x5
+405d406
+< mov	x22, x10
+410,411c411,412
+< mov	x0, x19
+< mov	w19, w28
+---
+> mov	x0, x21
+> mov	w21, w28
+421c422
+< mov	x0, x27
+---
+> mov	x0, x23
+423c424
+< mov	w26, w0
+---
+> mov	w24, w0
+425c426
+< mov	x0, x27
+---
+> mov	x0, x23
+428c429
+< cbz	w26,  
+---
+> cbz	w24,  
+433c434
+< msr	daif, x21
+---
+> msr	daif, x22
+442c443
+< ldaxr	w1, [x23]
+---
+> ldaxr	w1, [x26]
+444c445
+< stxr	w1, w0, [x23]
+---
+> stxr	w1, w0, [x26]
+450c451
+< ldr	w0, [x24, #44]
+---
+> ldr	w0, [x19, #44]
+452c453
+< str	w0, [x24, #44]
+---
+> str	w0, [x19, #44]
+455c456
+< stlr	wzr, [x23]
+---
+> stlr	wzr, [x26]
+460c461
+< add	w19, w19, #0x1
+---
+> add	w21, w21, #0x1
+468c469
+< cmp	w0, w19
+---
+> cmp	w0, w21
+471c472
+< lsl	x0, x22, #6
+---
+> lsl	x0, x27, #6
+475c476
+< ldr	w0, [x24, #36]
+---
+> ldr	w0, [x19, #36]
+477,478c478,479
+< str	w0, [x24, #36]
+< mrs	x21, daif
+---
+> str	w0, [x19, #36]
+> mrs	x22, daif
+483c484
+< mov	x0, x27
+---
+> mov	x0, x23
+485c486
+< mov	w26, w0
+---
+> mov	w24, w0
+487c488
+< mov	x0, x27
+---
+> mov	x0, x23
+490,491c491,492
+< cbnz	w26,  
+< mov	x0, x27
+---
+> cbnz	w24,  
+> mov	x0, x23
+498c499
+< add	x0, x0, x22, lsl #6
+---
+> add	x0, x0, x27, lsl #6
+508,509d508
+< nop
+< nop
+511c510
+< msr	daif, x21
+---
+> msr	daif, x22
+515,516c514,515
+< mov	w28, w19
+< mov	x19, x0
+---
+> mov	w28, w21
+> mov	x21, x0
+520c519
+< ldr	w0, [sp, #208]
+---
+> ldr	w0, [sp, #164]
+524c523
+< str	w0, [sp, #208]
+---
+> str	w0, [sp, #164]
+537c536
+< ldr	w1, [x0, #1472]
+---
+> ldr	w1, [x0, #3584]
+543d541
+< mov	x26, x19
+544a543
+> mov	x26, x21
+549c548
+< ldr	w0, [sp, #164]
+---
+> ldr	w0, [sp, #208]
+595c594
+< ldr	w0, [x24, #48]
+---
+> ldr	w0, [x19, #48]
+597c596
+< str	w0, [x24, #48]
+---
+> str	w0, [x19, #48]
+599a599,601
+> nop
+> nop
+> nop
+607c609
+< ldr	w0, [x24, #52]
+---
+> ldr	w0, [x19, #52]
+609c611
+< str	w0, [x24, #52]
+---
+> str	w0, [x19, #52]
+613,614c615,616
+< ldr	w1, [x24, #28]
+< mov	x0, x27
+---
+> ldr	w1, [x19, #28]
+> mov	x0, x23
+617c619
+< str	w1, [x24, #28]
+---
+> str	w1, [x19, #28]
+626c628
+< ldr	w0, [sp, #164]
+---
+> ldr	w0, [sp, #208]
+629c631
+< str	w0, [sp, #164]
+---
+> str	w0, [sp, #208]
+631c633
+< ldr	w1, [x0, #1472]
+---
+> ldr	w1, [x0, #3584]
+657,658c659,660
+< mov	w28, w19
+< mov	x19, x0
+---
+> mov	w28, w21
+> mov	x21, x0
+684c686
+< add	x0, x0, #0xe00
+---
+> add	x0, x0, #0x640
+771a774,776
+> mov	w1, #0x1                   	// #1
+> mov	x9, x26
+> ldp	x19, x4, [sp, #184]
+774c779
+< ldp	x19, x4, [sp, #184]
+---
+> strb	w1, [x2, #969]
+781c786
+< stlr	wzr, [x23]
+---
+> stlr	wzr, [x9]
+868c873
+< ldr	w1, [sp, #208]
+---
+> ldr	w1, [sp, #164]
+887c892
+< add	x0, x0, #0x670
+---
+> add	x0, x0, #0xee8
+892c897
+< add	x0, x0, #0x700
+---
+> add	x0, x0, #0xf78
+901c906
+< add	x0, x0, #0x618
+---
+> add	x0, x0, #0xe90
+905c910
+< add	x4, x4, #0xc00
+---
+> add	x4, x4, #0x440
+926c931
+< add	x0, x4, #0x2d0
+---
+> add	x0, x4, #0x9e8
+931c936
+< add	x5, x5, #0xc00
+---
+> add	x5, x5, #0x440
+968d972
+< mov	w19, w1
+970c974,978
+< str	w19, [x0, #708]
+---
+> mov	w19, w1
+> ldrb	w0, [x0, #969]
+> str	w19, [x20, #708]
+> cbnz	w0,  
+> mov	x0, x20
+972c980
+< adrp	x5,  
+---
+> adrp	x4,  
+974,976c982,984
+< add	x5, x5, #0xc00
+< ldr	x2, [x5, x1]
+< add	x3, x5, x1
+---
+> add	x4, x4, #0x440
+> ldr	x2, [x4, x1]
+> add	x3, x4, x1
+978,979c986,987
+< ldrb	w4, [x20, #713]
+< mov	x1, #0x0                   	// #0
+---
+> ldrb	w1, [x20, #713]
+> mov	x0, #0x0                   	// #0
+982c990
+< mov	x1, x2
+---
+> mov	x0, x2
+986c994
+< cmp	w3, w4
+---
+> cmp	w3, w1
+989c997
+< cbnz	x1,  
+---
+> cbnz	x0,  
+991,993c999,1001
+< str	x20, [x5, x0]
+< add	x0, x5, x19, lsl #6
+< add	x19, x5, x19, lsl #6
+---
+> str	x20, [x4, x0]
+> add	x0, x4, x19, lsl #6
+> add	x19, x4, x19, lsl #6
+1000c1008
+< add	x0, x5, x19, lsl #6
+---
+> add	x0, x4, x19, lsl #6
+1005,1006c1013,1022
+< str	x20, [x1, #24]
+< b	 
+---
+> add	x0, x20, #0x3c9
+> stlrb	wzr, [x0]
+> mov	x0, x20
+> bl	 
+> adrp	x4,  
+> ubfiz	x1, x19, #6, #32
+> add	x4, x4, #0x440
+> ldr	x2, [x4, x1]
+> add	x3, x4, x1
+> cbnz	x2,  
+1008c1024
+< add	x19, x5, x19, lsl #6
+---
+> add	x19, x4, x19, lsl #6
+1010c1026
+< str	x20, [x5, x1]
+---
+> str	x20, [x4, x1]
+1016a1033,1100
+> str	x20, [x0, #24]
+> b	 
+> cbz	x0,  
+> add	x2, x0, #0x20
+> stp	x19, x20, [x2]
+> stp	x21, x22, [x2, #16]
+> stp	x23, x24, [x2, #32]
+> stp	x25, x26, [x2, #48]
+> stp	x27, x28, [x2, #64]
+> stp	x29, x30, [x2, #80]
+> mov	x3, sp
+> str	x3, [x2, #96]
+> add	x3, x2, #0x70
+> stp	q0, q1, [x3]
+> stp	q2, q3, [x3, #32]
+> stp	q4, q5, [x3, #64]
+> stp	q6, q7, [x3, #96]
+> stp	q8, q9, [x3, #128]
+> stp	q10, q11, [x3, #160]
+> stp	q12, q13, [x3, #192]
+> stp	q14, q15, [x3, #224]
+> stp	q16, q17, [x3, #256]
+> stp	q18, q19, [x3, #288]
+> stp	q20, q21, [x3, #320]
+> stp	q22, q23, [x3, #352]
+> stp	q24, q25, [x3, #384]
+> stp	q26, q27, [x3, #416]
+> stp	q28, q29, [x3, #448]
+> stp	q30, q31, [x3, #480]
+> mrs	x3, fpcr
+> str	x3, [x2, #624]
+> mrs	x3, fpsr
+> str	x3, [x2, #632]
+> mrs	x3, daif
+> str	x3, [x2, #640]
+> add	x2, x1, #0x20
+> ldr	x3, [x2, #624]
+> msr	fpcr, x3
+> ldr	x3, [x2, #632]
+> msr	fpsr, x3
+> add	x3, x2, #0x70
+> ldp	q0, q1, [x3]
+> ldp	q2, q3, [x3, #32]
+> ldp	q4, q5, [x3, #64]
+> ldp	q6, q7, [x3, #96]
+> ldp	q8, q9, [x3, #128]
+> ldp	q10, q11, [x3, #160]
+> ldp	q12, q13, [x3, #192]
+> ldp	q14, q15, [x3, #224]
+> ldp	q16, q17, [x3, #256]
+> ldp	q18, q19, [x3, #288]
+> ldp	q20, q21, [x3, #320]
+> ldp	q22, q23, [x3, #352]
+> ldp	q24, q25, [x3, #384]
+> ldp	q26, q27, [x3, #416]
+> ldp	q28, q29, [x3, #448]
+> ldp	q30, q31, [x3, #480]
+> ldr	x3, [x2, #96]
+> mov	sp, x3
+> ldp	x19, x20, [x2]
+> ldp	x21, x22, [x2, #16]
+> ldp	x23, x24, [x2, #32]
+> ldp	x25, x26, [x2, #48]
+> ldp	x27, x28, [x2, #64]
+> ldp	x29, x30, [x2, #80]
+> ldr	x3, [x2, #640]
+> msr	daif, x3
+> ret
+1097,1264d1180
+< cbz	x0,  
+< add	x2, x0, #0x20
+< stp	x19, x20, [x2]
+< stp	x21, x22, [x2, #16]
+< stp	x23, x24, [x2, #32]
+< stp	x25, x26, [x2, #48]
+< stp	x27, x28, [x2, #64]
+< stp	x29, x30, [x2, #80]
+< mov	x3, sp
+< str	x3, [x2, #96]
+< add	x3, x2, #0x70
+< stp	q0, q1, [x3]
+< stp	q2, q3, [x3, #32]
+< stp	q4, q5, [x3, #64]
+< stp	q6, q7, [x3, #96]
+< stp	q8, q9, [x3, #128]
+< stp	q10, q11, [x3, #160]
+< stp	q12, q13, [x3, #192]
+< stp	q14, q15, [x3, #224]
+< stp	q16, q17, [x3, #256]
+< stp	q18, q19, [x3, #288]
+< stp	q20, q21, [x3, #320]
+< stp	q22, q23, [x3, #352]
+< stp	q24, q25, [x3, #384]
+< stp	q26, q27, [x3, #416]
+< stp	q28, q29, [x3, #448]
+< stp	q30, q31, [x3, #480]
+< mrs	x3, fpcr
+< str	x3, [x2, #624]
+< mrs	x3, fpsr
+< str	x3, [x2, #632]
+< mrs	x3, daif
+< str	x3, [x2, #640]
+< add	x2, x1, #0x20
+< ldr	x3, [x2, #624]
+< msr	fpcr, x3
+< ldr	x3, [x2, #632]
+< msr	fpsr, x3
+< add	x3, x2, #0x70
+< ldp	q0, q1, [x3]
+< ldp	q2, q3, [x3, #32]
+< ldp	q4, q5, [x3, #64]
+< ldp	q6, q7, [x3, #96]
+< ldp	q8, q9, [x3, #128]
+< ldp	q10, q11, [x3, #160]
+< ldp	q12, q13, [x3, #192]
+< ldp	q14, q15, [x3, #224]
+< ldp	q16, q17, [x3, #256]
+< ldp	q18, q19, [x3, #288]
+< ldp	q20, q21, [x3, #320]
+< ldp	q22, q23, [x3, #352]
+< ldp	q24, q25, [x3, #384]
+< ldp	q26, q27, [x3, #416]
+< ldp	q28, q29, [x3, #448]
+< ldp	q30, q31, [x3, #480]
+< ldr	x3, [x2, #96]
+< mov	sp, x3
+< ldp	x19, x20, [x2]
+< ldp	x21, x22, [x2, #16]
+< ldp	x23, x24, [x2, #32]
+< ldp	x25, x26, [x2, #48]
+< ldp	x27, x28, [x2, #64]
+< ldp	x29, x30, [x2, #80]
+< ldr	x3, [x2, #640]
+< msr	daif, x3
+< ret
+< and	x0, x0, #0x
+< and	x0, x0, #0x
+< cbz	x0,  
+< cmp	x0, #0x100
+< b.eq	   // b.none
+< cmp	x0, #0x200
+< b.eq	   // b.none
+< cmp	x0, #0x300
+< mov	w0, #0x3                   	// #3
+< csinv	w0, w0, wzr, eq	// eq = none
+< ret
+< mov	w0, #0x0                   	// #0
+< ret
+< mov	w0, #0x1                   	// #1
+< ret
+< mov	w0, #0x2                   	// #2
+< ret
+< stp	x29, x30, [sp, #-16]!
+< mov	x29, sp
+< mrs	x0, mpidr_el1
+< bl	 
+< cmp	w0, #0x0
+< csel	w1, w0, wzr, ge	// ge = tcont
+< cmp	w0, #0x7
+< b.gt	 
+< adrp	x0,  
+< ubfiz	x1, x1, #6, #32
+< ldp	x29, x30, [sp], #16
+< add	x0, x0, #0x180
+< add	x0, x0, #0x40
+< ldr	x0, [x0, x1]
+< ret
+< mov	x0, #0x0                   	// #0
+< ldp	x29, x30, [sp], #16
+< ret
+< stp	x29, x30, [sp, #-32]!
+< mov	x29, sp
+< str	x19, [sp, #16]
+< mov	x19, x0
+< mrs	x0, mpidr_el1
+< bl	 
+< adrp	x1,  
+< cmp	w0, #0x0
+< add	x2, x1, #0x180
+< csel	w1, w0, wzr, ge	// ge = tcont
+< add	x1, x2, x1, lsl #6
+< str	x19, [x1, #64]
+< ldr	x19, [sp, #16]
+< ldp	x29, x30, [sp], #32
+< ret
+< stp	x29, x30, [sp, #-48]!
+< mov	x29, sp
+< stp	x19, x20, [sp, #16]
+< adrp	x19,  
+< mov	w20, w0
+< add	x19, x19, #0x2c8
+< add	x0, x19, #0x10
+< ldaprb	w0, [x0]
+< tbnz	w0, #0,  
+< ldp	x19, x20, [sp, #16]
+< ldp	x29, x30, [sp], #48
+< ret
+< stp	x21, x22, [sp, #32]
+< mov	x22, x1
+< mov	x21, x2
+< bl	 
+< cbz	x22,  
+< ldr	w2, [x22]
+< mov	w1, #0xfffe                	// #
+< and	w6, w2, #0xffff
+< cmp	w2, w1
+< csel	w6, w6, w1, ls	// ls = plast
+< cbz	x21,  
+< ldr	w2, [x21]
+< mov	w1, #0xfffe                	// #
+< and	w5, w2, #0xffff
+< cmp	w2, w1
+< csel	w5, w5, w1, ls	// ls = plast
+< and	w20, w20, #0xff
+< mov	x2, #0x1                   	// #1
+< ll	x2, x3, [x19]
+< adrp	x4,  
+< ubfiz	x3, x3, #4, #12
+< add	x4, x4, #0x2e0
+< add	x1, x4, x3
+< str	x0, [x4, x3]
+< strh	w6, [x1, #8]
+< strh	w5, [x1, #10]
+< strb	w20, [x1, #12]
+< strb	w20, [x1, #13]
+< strh	w2, [x1, #14]
+< dmb	ish
+< add	x19, x19, #0x8
+< ldadd	x2, x2, [x19]
+< ldp	x19, x20, [sp, #16]
+< ldp	x21, x22, [sp, #32]
+< ldp	x29, x30, [sp], #48
+< ret
+< mov	w6, #0xffff                	// #
+< b	 
+< mov	w5, #0xffff                	// #
+< b	 

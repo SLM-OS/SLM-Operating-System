@@ -1,0 +1,36 @@
+# sched-1 S3 round 4: the `bench context` path, instruction by instruction (#1241, #1147, epic #1365)
+
+Round 3's ledger row said the only change on the `bench context` path was one release store. The QEMU icount means (468 to 470 against 480) seemed to show about 10 more instructions. These files settle it.
+
+## Method
+
+`tools/qtrace.py` boots a production QEMU_VIRT image (`make kernel`, or `make kernel WORK_STEALING=ON` for the `-ws` files) with `-icount shift=0` and a gdbstub, sends `bench context`, and runs `tools/gdbswitch.py` in gdb. That script stops at the bench task's `bl yield` after a timestamp and single-steps (no interrupts or timer while stepping) until the partner task reaches `bl slm_get_time_ns`: one complete switch. It records every PC, 5 samples per image. `tools/symtrace.py` maps the PCs to `function+offset` and the instruction (`*.sym.txt`). Images: fbbd0ebf (base), 731bf2ce (round 3) and c81b2148 (round 4).
+
+## Results
+
+| Image | Instructions per switch, QEMU_VIRT | With WORK_STEALING=ON |
+|---|---|---|
+| fbbd0ebf | 444 (5 of 5 samples) | 661 |
+| 731bf2ce (round 3) | 446 | 663 (one sample 1358: a timer interrupt inside it) |
+| c81b2148 (round 4) | 446 | 663 (one sample 1358, the same) |
+
+- Round 3 against the base (`trace-switch-qemu.base-vs-r3.diff.txt`): the only new instructions are `add x1, x0, #N` and `stlrb wzr, [x1]` in `add_to_cpu_queue_locked`, the release store of `in_transit = 0`.
+- Round 4 against the base (`trace-switch-qemu*.base-vs-r4.diff.txt`): `ldrb w0, [x0, #905]` and `cbnz w0` (the test of `in_transit`, which is 0 for the task `schedule()` re-queues); the rest of the diff is register renaming (`x0` → `x20`) in the same function. No store.
+- In the `-ws` traces `sched_try_steal` does not run (`schedule()` steals only from an empty queue); the extra 217 instructions against the plain build are mostly `steal_pdwin_set` and `steal_pdwin_clear`, the same in all three images. Each `*.sym.txt` holds the first sample of its image.
+- The icount means of `bench context` are means of samples that QEMU's 62.5 MHz counter quantizes to 16 ns: every sample reads 464 or 480 ns. A mean of 468 to 480 therefore reflects how often a switch crosses a tick, not the instruction count.
+
+## Static listings
+
+`objdump-ctxpath-{qemu,pi}-{base-fbbd0ebf,r3-731bf2ce,r4-c81b2148}.txt` hold `yield`, `schedule`, `pick_next_task`, `pick_ready_locked`, `add_to_cpu_queue_locked`, `switch_to` and `ctx_task` from the production images (QEMU_VIRT and RASPI5). Instruction counts, base → round 4:
+
+| Function | QEMU_VIRT | RASPI5 |
+|---|---|---|
+| yield | 1 → 1 | 1 → 1 |
+| schedule | 246 → 246 | 901 → 906 |
+| pick_next_task | 25 → 25 | 25 → 25 |
+| pick_ready_locked | 37 → 37 | 37 → 37 |
+| add_to_cpu_queue_locked | 65 → 71 | 52 → 65 |
+| switch_to | 66 → 66 | 66 → 66 |
+| ctx_task | 80 → 80 | 80 → 80 |
+
+`add_to_cpu_queue_locked` grows by the out-of-line store block, which the path does not run. On RASPI5 `sched_try_steal` is inlined into `schedule()`; every differing hunk of `schedule()` lies in that inlined code or its lock inlines (`objdump-pi-schedule-hunks-r3.txt`, from `sched.c` recompiled with the image's flags plus `-g`, `tools/cc_g.sh`; its mnemonics match the image). Round 3 → round 4 `schedule()` and `pick_next_task` differ only in string addresses.
