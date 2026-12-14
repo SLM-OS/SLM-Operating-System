@@ -8,9 +8,10 @@ All dates are 2026-12-14 (UTC).
 | what | where | merged as |
 |---|---|---|
 | #1442 fix | PR #1522, branch `eviction-1442-determinism` | `11ffd8be` |
-| replay harness, research baselines, `Permuted` control, audit tests | PR (branch `eviction-review-harness`), `runtime/src/mm/eviction/research.rs`, `runtime/src/mm/weight_cache.rs` | see PR |
-| `bench eviction-decide` | PR #1525, branch `eviction-decide-bench` @ `4a1dd99f` | see PR |
-| `slm trace` recorder | PR #1526, branch `slm-access-trace` @ `373a71d8` | see PR |
+| replay harness, research baselines, `Permuted` control, first_candidate audit test | PR #1531, `runtime/src/mm/eviction/research.rs`, `runtime/src/mm/weight_cache.rs` | `1b040312` |
+| learned-decision audit test (`audit_learned_decisions`) | PR #1532 | `b13a2637` |
+| `bench eviction-decide` | PR #1525, branch `eviction-decide-bench` @ `4a1dd99f` | `829a97a0` |
+| `slm trace` recorder | PR #1526, branch `slm-access-trace` @ `373a71d8` | `2c142bee` |
 
 Host replays ran from branch `eviction-review-harness`. The first full run was at `de620a65`. The control and real-trace runs were at the working tree that became `316c0a7d`: the `Permuted` wrapper was present, and the commit only added it and the audit test. The policy code in all of these is identical to main `11ffd8be`. The runs were host builds: `cargo test --release --target x86_64-unknown-linux-gnu --features slm,ai_eviction_models`, toolchain 1.94.1 (`rust-toolchain.toml`).
 

@@ -13,6 +13,13 @@ The policies under review are XGBoost, the eviction MLP and the CACHEUS ensemble
 
 Shipped policies and weights were not changed or retuned. A negative answer is a valid outcome.
 
+**Review.** A blind critic (a separate Fable 5.2 session) checked this report against the method. It recomputed Bélády on its own traces, cross-checked every baseline with its own simulator, re-ran the replay and the statistics, and read the real traces against the GGUF tensor layout.
+
+- **Round 1: FAIL, 12 defects.** Among them: held-out labels, duplicate page-sim instances, the MLP mechanism, and an undisclosed feature shift.
+- **Round 2: PASS.** It left five minor residuals, fixed in this version.
+
+The Dissent (§12) records what round 1 changed.
+
 Evidence, generators and raw output are under [`docs/evidence/eviction-review-1/`](../../evidence/eviction-review-1/), and [`MANIFEST.md`](../../evidence/eviction-review-1/MANIFEST.md) lists every run with its build, board, seeds and command. This document edits no user-facing doc: §9 proposes wording for the owner to accept or not.
 
 ## Contents
@@ -53,14 +60,14 @@ Evidence, generators and raw output are under [`docs/evidence/eviction-review-1/
 **No learned win comes from a scenario held out from everything.** hot_swap and gpu_contention were left out of the training rows (`TEST_SCENARIOS`), but the shipped models were not tuned without them:
 
 - XGBoost's tree count (K = 16) was chosen on all eight scenarios.
-- CACHEUS's learning rate, window and expert pool were swept on all eight.
+- CACHEUS's learning rate, window and expert pool were swept on the seven scenarios that existed on 2026-04-11, hot_swap and gpu_contention among them.
 - Only for the MLP are the two scenarios held out as far as the training repository shows. There the MLP shows no difference from first_candidate.
 
 So the hot_swap wins are in-distribution results for tuned models, not generalization (§2.3).
 
 **The MLP behaves as "evict the most recently loaded block".**
 
-- It picks that block in 99.7 % of its decisions on the page-sim instances, and in 100 % on the real traces. The newest block alone holds its top score; the top score is never tied (§2.2).
+- It picks that block in 99.7 % of its decisions on the page-sim instances, and in 100 % on the real traces. The newest block alone holds its top score; the top score was tied in 1 of 596,231 audited decisions (§2.2).
 - first_candidate makes the same choice by another route: the allocator is first-fit, so once the pool is full, candidate 0 is the block loaded last.
 - That is why the two match on five of eight scenarios and on the real traces. They are the same policy, reached once by training and once by accident.
 - Candidate order is not how the MLP gets there. Shuffling the list moves the MLP's fault rate by at most 0.73 points on the scenario traces. On loops, scans and Zipf it moves more, up to 16.5 points, through tied ranks in its input features (§8).
@@ -141,12 +148,12 @@ The research baseline `load_mru` makes the same choice from `load_time`, with no
 
 <!--DECISIONS-->
 
-The MLP's top score is never tied, and in 99-100 % of its decisions the newest block alone holds it (92 % on scans). So the MLP chooses "the newest block" from its features, through its `time_since_load` input (`features.rs:370`). It does not get there by falling through to candidate 0. first_candidate reaches the same victim because first-fit puts the newest block at candidate 0. That is why the two policies match. Index 0 is only a third of the MLP's choices on the page-sim instances, and almost none on the families and real traces, where the newest block sits elsewhere in the list.
+The MLP's top score was tied in 1 of 596,231 audited decisions, and in 99-100 % of its decisions the newest block alone holds it (92 % on scans). So the MLP chooses "the newest block" from its features, through its `time_since_load` input (`features.rs:370`). It does not get there by falling through to candidate 0. first_candidate reaches the same victim because first-fit puts the newest block at candidate 0. That is why the two policies match. Index 0 is only a third of the MLP's choices on the page-sim instances, and almost none on the families and real traces, where the newest block sits elsewhere in the list.
 
 **Candidate order still reaches the learned policies, through two channels.**
 
 1. **Ranks.** `extract_features` (`runtime/src/mm/eviction/features.rs:306-323`) ranks recency and frequency with a stable sort, so equal `last_access_time` or `access_count` values get ranks in candidate order. On loops, scans and Zipf many blocks share an access count, so a permuted list changes the MLP's inputs and occasionally its choice.
-2. **Score ties.** `argmax` (`runtime/src/mm/eviction/mlp.rs:150`) keeps the first maximum. This never matters for the MLP: its top score was tied in 0.0 % of decisions. XGBoost's top score is tied in 22 % of decisions on the page-sim and train-exact traces, where its choice therefore depends on order.
+2. **Score ties.** `argmax` (`runtime/src/mm/eviction/mlp.rs:150`) keeps the first maximum. This almost never matters for the MLP: its top score was tied in 1 of 596,231 decisions. XGBoost's top score is tied in 22 % of decisions on the page-sim and train-exact traces, where its choice therefore depends on order.
 
 **The candidate-order control** (§8) measures both channels:
 
@@ -182,14 +189,14 @@ Training, selection and tuning per model. A scenario is held out only if it reac
   - The shipped model keeps the first 16 of 200 trees. K = 16 was chosen with `scripts/benchmark_xgb_kprune.py`, which evaluates every scenario (`all_scenario_names()`, line 121; #961, `docs/eviction.md` around line 1178).
   - Its K-sweep (`data/results/kprune_retrained/kprune_pivot.csv`) moves hot_swap from 0.484 at K = 200 to 0.258 at K = 16. The two scenarios were therefore **used for model selection: not held out**.
 - **CACHEUS.** The shipped CACHEUS is `ml_only` (`registry.rs:128`): an online weighting of two experts, XGBoost and the MLP.
-  - Its learning rate 0.4 and window 200 (`cacheus.rs:58-59`, "from the sibling Phase 5 sweep") and its expert pool won `scripts/tune_cacheus.py`. That script sweeps them over `all_scenario_names()` (lines 250-303; `data/results/cacheus_hyperparam_sweep.csv`, `cacheus_pool_comparison.csv`).
-  - **Nothing in page-sim is held out for it.**
+  - Its learning rate 0.4 and window 200 (`cacheus.rs:58-59`, "from the sibling Phase 5 sweep") and its expert pool won `scripts/tune_cacheus.py`. That script sweeps them over `all_scenario_names()` (lines 250-303). The sweep outputs (`data/results/cacheus_hyperparam_sweep.csv`, `cacheus_pool_comparison.csv`) date from 2026-04-11 and cover the seven scenarios of that time: hot_swap and gpu_contention, but not multimodel_skew, and adversarial only in its old pool-32 form, which produced no evictions.
+  - **No page-sim scenario is held out for it:** hot_swap and gpu_contention were in its sweep, and adversarial and multimodel_skew reach it through its XGBoost expert, trained on both.
 
 | page-sim scenario | MLP | XGBoost | CACHEUS |
 |---|---|---|---|
 | hot_swap, gpu_contention | held out | training: held out; K selection: used | tuned on |
-| adversarial | out of distribution (no training rows) | trained | tuned on |
-| multimodel_skew | out of distribution (added later) | trained (#989) | tuned on |
+| adversarial | out of distribution (no training rows) | trained | old form only (no evictions) |
+| multimodel_skew | out of distribution (added later) | trained (#989) | not in the sweep |
 | the other four | trained | trained | tuned on |
 
 The labels used in this review:
@@ -324,6 +331,8 @@ Where a learned policy is better than the best simple policy (interval excludes 
 | hot_swap | | cacheus | 3.6 % | 1.4 % | no | no (tuned on) |
 | mixed_priority | first_candidate 0.5357 | mlp | 0.24 % | 0.06 % | no | no (trained) |
 
+The mixed_priority row is a parameter sweep, not random replicates. The generator draws no random numbers and the only jittered parameter is `num_inferences`, so the ten instances are ten of its eleven admissible values (3-14 without the default 5). The MLP is ahead of first_candidate by 1-6 faults on odd counts and equal on even ones. The interval is arithmetically valid, but it describes that sweep, not sampling uncertainty. The gain (0.24 %) is too small to matter either way.
+
 The MLP's held-out results (hot_swap and gpu_contention) show no difference from first_candidate. Its out-of-distribution page-sim results are a tie with load_mru on adversarial and a loss on multimodel_skew (+0.50).
 
 ## 6. Real traces from SLM-OS inference
@@ -427,7 +436,7 @@ How to read it:
 
 - **LRU and Bélády** are unchanged on all 133 traces under both permutations, as order-free policies must be.
 - **first_candidate** reversed is still "evict a fixed slot". Under first-fit that slot still holds the newest block, so it differs only slightly, mostly in the first decisions. Shuffled, it is random eviction: 131 of 133 traces change, by up to 52 points.
-- **The MLP** moves by at most 0.37 points on the train-exact traces and 0.73 on the page-sim instances, with totals within 0.2 %. It moves more on loops, scans and Zipf, by up to 16.5 points on one trace. That comes through the order-dependent rank features (§2.2): its top score is never tied, so argmax order plays no part.
+- **The MLP** moves by at most 0.37 points on the train-exact traces and 0.73 on the page-sim instances, with totals within 0.2 %. It moves more on loops, scans and Zipf, by up to 16.5 points on one trace. That comes through the order-dependent rank features (§2.2): its top score is almost never tied (1 of 596,231 decisions), so argmax order plays no real part.
 - **XGBoost** is the order-sensitive one in distribution: +8.1 % total on train-exact and +5.8 % on page-sim when shuffled, up to 30 points on one trace. Its top score is tied in 22 % of those decisions, and argmax gives a tie to the first candidate. On the families it is nearly order-free.
 - **CACHEUS** follows its experts.
 
