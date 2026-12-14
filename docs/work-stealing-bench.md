@@ -119,10 +119,10 @@ Both rows were measured on the former Jetson kexec boot (2026-04-14), not re-mea
 | `WORK_STEALING=OFF` | 19.8 | 5 / 11 / 0 / 0 / 0 / 0 | ✅ clean |
 | `WORK_STEALING=ON`  | 20.9 | 2 / 4 / 4 / 4 / 1 / 1 | ✅ clean (3 consecutive runs, no fault) |
 
-The OFF/ON wall-clock numbers are within 5% because the dispatch
-fan-out amortises against the 10 ms (100 Hz) tick: when the
-six per-task wall-clocks are scheduled tightly on CPU 1 the serial
-run already fits inside a single tick. The parallel distribution
+The OFF/ON wall-clock numbers are within 5%. The April 2026 write-up
+put this down to the dispatch fan-out amortising against the tick
+(that build was cooperative; hardware-tick preemption became the Jetson
+default in May 2026); the explanation was not verified. The parallel distribution
 (2 / 4 / 4 / 4 / 1 / 1) is the headline story — idle CPUs 0/2/3/4/5
 pulled work off CPU 1's deque via `sched_try_steal`, confirming the
 cross-CPU steal path operates cleanly on A78AE under real locks.

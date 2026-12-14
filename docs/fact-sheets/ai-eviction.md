@@ -11,9 +11,9 @@ caching literature's workloads they fault more than the best simple
 policy at all 15 points; on fresh instances of their own training
 scenarios they win four of eight, none of them held out from their
 training or tuning. The e2e traces are the training traces (seed 42,
-deterministic generators); on new instances the MLP is within 0.0005 of
+deterministic generators; for the MLP, five of the eight are); on new instances the MLP is within 0.0005 of
 first_candidate's fault rate on five of eight scenarios, and the learned
-policies beat the best simple policy on four, by at most 7 points. The
+policies beat the best simple policy on four, by up to about 7 points. The
 MLP behaves as "evict the most recently loaded block", which is also
 what `first_candidate` does under the first-fit allocator. Figures:
 [`results.md`](../results.md#eviction-quality); review:

@@ -139,24 +139,24 @@ Virtual memory is a memory management technique that allows an operating system 
 
 Scheduling and page eviction are pluggable in SLM-OS, and learned policies ship
 beside classical ones. Trained today: a scheduler MLP (132,010 parameters) and
-MLP and XGBoost eviction models, beside the heuristic scheduler and LRU, LFU,
-an ARC variant and the CACHEUS ensemble. A PPO scheduler is wired in but has no trained
+MLP and XGBoost eviction models (with the CACHEUS ensemble over the two),
+beside the heuristic scheduler and LRU, LFU and an ARC variant. A PPO scheduler is wired in but has no trained
 weights yet, and an XGBoost scheduler exists but was not confirmed active in the
 measured image. On the Jetson the scheduler and eviction MLPs can also run on
 the GPU. Trained models are compiled in only with
 `AI_WEIGHTS=real EVICTION_MODELS=ON`; default builds carry synthetic scheduler
 weights and no eviction models.
 
-Learned eviction, as shipped, does not beat simple policies: on held-out and
-out-of-distribution workloads every learned policy faults more than the best
-simple one, and its earlier wins were on its own training traces. The review
-that found this
+Learned eviction, as shipped, does not beat simple policies: out of
+distribution every learned policy faults more than the best simple one, on
+the scenarios held out from training and tuning none shows a win, and its
+earlier wins were on its own training traces. The review that found this
 ([eviction-review-1](docs/archive/structural/eviction-review-1.md)) also
-found why: 8 of the models' 27 inputs are zero in the kernel, and the MLP
-reduces to "evict the newest block". What held up is the cost argument: an
-eviction decision (18–37 µs) is cheap against a fault (1.2 ms), while a
-scheduling decision is not. Retraining with the inputs fixed, evaluated on
-held-out traces, is
+found two likely causes, neither yet isolated: 8 of the models' 27 inputs
+are zero in the kernel, and the MLP reduces to "evict the newest block".
+What held up is the cost argument: at 64 candidates an eviction decision
+(18–37 µs on the Jetson) is cheap against a fault (1.2 ms). Retraining with
+the inputs fixed, evaluated on held-out traces, is
 [the next experiment](https://github.com/SLM-OS/SLM-Operating-System/issues/1534).
 [Full results](docs/results.md#learned-kernel-policies)
 

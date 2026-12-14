@@ -24,43 +24,56 @@ eviction.** The eviction benchmark review of 2026-12-14
 and links in [`results.md`](results.md#eviction-quality)) found:
 
 - **Out of distribution** (loops, scans, Zipf, phase shifts and mixed
-  working sets from the caching literature), XGBoost, the MLP and
-  CACHEUS fault more than the best simple policy at all 15 points, with
+  working sets from the caching literature), the learned policies
+  (XGBoost, the MLP) and the CACHEUS ensemble over them fault more than the best simple policy at all 15 points, with
   every 95 % interval excluding zero.
 - **In distribution** (fresh instances of the eight page-sim scenarios)
   they beat the best simple policy on four: burst_load by about 7 points
   of fault rate, and adversarial, hot_swap and (MLP only)
   mixed_priority by under 3. None of the four was held out from the
   winning model's training or tuning; hot_swap and mixed_priority do
-  not survive a Bonferroni correction.
+  not survive a Bonferroni correction. On hot_swap and gpu_contention,
+  left out of the training rows, no difference is shown.
 - **The e2e traces are the training traces.** Seven of the eight traces
   embedded for `bench eviction-e2e` are byte-identical to a training
   trace, so the "7 of 8 against LRU, LFU and ARC" figure the project
-  quoted before the review is a training-set score. On new instances the
-  MLP is within 0.0005 of first_candidate's fault rate on five of eight
-  scenarios.
+  quoted before the review is a training-set score (for the MLP, on
+  five of the eight: its training data has no adversarial rows and
+  predates multimodel_skew).
 - **The MLP behaves as "evict the most recently loaded block".** It
   picks that block in 99.7 % of its decisions on the page-sim instances
-  and 100 % on real decode traces, from its `time_since_load` input
-  (`runtime/src/mm/eviction/features.rs:369`). `first_candidate` makes
+  and 100 % on real decode traces, and its top score is almost never
+  tied, so the choice comes from its scores. The review points to the
+  `time_since_load` input (`runtime/src/mm/eviction/features.rs:369`);
+  no ablation isolated it. On new instances the MLP is within 0.0005 of
+  first_candidate's fault rate on five of eight scenarios. `first_candidate` makes
   the same choice by another route: the allocator is first-fit
   (`MemoryPool::alloc` in `runtime/src/mm/model_mem.rs`), so once the
   pool is full the only free slot is the one just evicted, and candidate
   0 is always the block loaded last.
 - **8 of the 27 features are fixed at 0 in the kernel** (19-26, see
   [Feature vector](#feature-vector)); the models were trained with them
-  populated.
-- **Decision cost is not the obstacle.** At 64 candidates a decision
+  populated. This is a defect and a candidate cause; the review did not
+  measure the models with every feature populated on the
+  out-of-distribution workloads, so how much of the loss it explains is
+  not known.
+- **At 64 candidates, decision cost is not the obstacle.** A decision
   costs 18 µs (XGBoost, MLP) to 37 µs (CACHEUS) on the Jetson against a
-  1.2 ms 2 MB fill; the learned policies need 1.1-3.0 % fewer faults to
-  pay for themselves, which burst_load clears and the out-of-distribution
-  workloads do not.
+  1.2 ms 2 MB fill (32-65 µs against 2.8 ms on the Pi 5); the learned
+  policies need 1.1-3.0 % fewer faults to pay for themselves, which
+  burst_load clears and the out-of-distribution workloads do not. At 256
+  candidates the threshold rises to 5.3-7.3 % (XGBoost, MLP) and
+  10.3-13.8 % (CACHEUS), which only burst_load's XGBoost and MLP wins
+  clear. It is a cost model for a pager SLM-OS does not have
+  yet (#980).
 
 The second attempt (populate every input, fix the comparison defects,
 retrain on a documented split, promote only on held-out and
 out-of-distribution wins) is
 [#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534),
-deferred until SLM-OS is more stable. Until then the learned policies
+deferred until SLM-OS is more stable. Because it changes the inputs and
+the weights together, it would show whether retrained models can win,
+not which of the review's candidate causes mattered. Until then the learned policies
 stay opt-in and `lru` stays the default.
 
 ---
@@ -291,7 +304,7 @@ reach a learned policy's choice
    trace. The MLP's top score was tied in 1 of 596,231 audited decisions,
    so this path does not affect it.
 
-LRU and Bélády are unchanged by any permutation of the list, as an
+LRU and Bélády are unchanged by the reversal and the shuffle the review tested, as an
 order-free policy must be (eviction-review-1 §8).
 
 ### Extending the feature vector
@@ -329,7 +342,7 @@ Two named constructors:
 
 `ml_only` and its constants were chosen by the sibling's Phase 5 sweep
 (`scripts/tune_cacheus.py`, 2026-04-11), which scored the candidates on
-the seven page-sim scenarios of that date, the ones later held out from
+the seven page-sim scenarios of that date, the ones held out from
 the models' training rows among them. No page-sim scenario is held out
 for CACHEUS. Out of distribution it follows its XGBoost expert and loses
 with it (eviction-review-1 §2.3, §5.1).
@@ -443,9 +456,10 @@ p50 / p99 in ns:
 | 256 | pi-5-2 | 19 / 38 | 481 / 500 | 723 / 796 | 10,574 / 11,259 | 11,926 / 11,963 | 157,630 / 161,297 | 157,556 / 161,222 | 320,445 / 329,334 |
 
 XGBoost and the MLP cost about 280 ns (Jetson) and 490 ns (Pi 5) per
-candidate, most of it feature extraction; the 16-tree XGBoost
+candidate; the 16-tree XGBoost
 prediction alone is about 270 ns on the Pi 5 (`bench xgb-equiv-evict
---baked`, see [Open issues](#open-issues)). CACHEUS runs both experts,
+--baked`, see [Open issues](#open-issues)), and the rest is feature
+extraction. CACHEUS runs both experts,
 so it costs about twice as much. A 2 MB fill (p50) takes 1.22 ms on the
 Jetson and 2.80 ms on the Pi 5 as a RAM copy, and 5.23 ms on the Pi 5
 as a read through littlefs over RAM; no SD or NVMe reload was measured,
@@ -523,7 +537,8 @@ The harness reinitialises the pool and the tracker and resets the
 active policy at the start of every scenario (#981), so stateful
 policies (CACHEUS weights, ARC ghost lists) start each scenario from the
 same state. Fault counts are deterministic and platform-independent:
-QEMU, pi-5-2, jetson-nano-1 and the host replay give the same numbers.
+pi-5-2, jetson-nano-1 and the host replay give the same numbers
+(eviction-review-1 §3).
 
 **Result, and what it measures.** The D1 benchmark images
 (`EVICTION_MODELS=ON`, 2026-12-06/07) gave, identically on six boots:
@@ -538,12 +553,14 @@ QEMU, pi-5-2, jetson-nano-1 and the host replay give the same numbers.
 | mlp | 55 | 69 | 69 | 32 | 56 | 66 | 4 | 98 |
 | cacheus | 55 | 69 | 67 | 32 | 50 | 67 | 2 | 59 |
 
-**These are training-set scores.** Six of page-sim's eight generators
+**These are training-set scores** (for the MLP, on five of the eight
+scenarios; adversarial and multimodel_skew postdate its training data,
+and gpu_contention matches no training seed). Six of page-sim's eight generators
 draw no random numbers, so every seed gives the same trace, and seven of
 the eight embedded traces are byte-identical to a training trace
 (eviction-review-1 §2.2). On new instances the MLP is within 0.0005 of
 first_candidate's fault rate on five of eight scenarios, and the
-learned policies beat the best simple policy on four, by at most 7
+learned policies beat the best simple policy on four, by up to about 7
 points; none of the four was held out from the models' training or
 tuning. The MLP and first_candidate agree here because both evict the
 newest block (see [Status](#status-of-the-learned-policies)); the
@@ -564,7 +581,7 @@ What the table does show about the classical policies:
 **The simulator disagrees in places.** Page-sim's Python simulator,
 which gives the models every feature, puts the retrained XGBoost at the
 optimum on `multimodel_skew` (50.6 %); the kernel replay of the same
-trace gives 62 %
+trace gives 62.7 %
 ([#1530](https://github.com/SLM-OS/SLM-Operating-System/issues/1530)).
 Its ARC degenerates to LRU on the loop and skew traces where the
 kernel's adapts. The two implementations' numbers are not mixed.
@@ -602,9 +619,10 @@ model resident (#980). Detail in
   not silent. Leftover blobs persisted in `0:/slmstore/autoload/` and
   `blob_autoload.conf` are removed with `eviction model clear <kind>`.
   The e2e figures above assume no runtime blob is active.
-- **`--all` hangs the Pi 5 partway through**
-  ([#1074](https://github.com/SLM-OS/SLM-Operating-System/issues/1074));
-  run one `--policy` at a time there.
+- **`--all` hung pi-5-1 partway through in November 2026**
+  ([#1074](https://github.com/SLM-OS/SLM-Operating-System/issues/1074),
+  open); on pi-5-2 `bench eviction-e2e --all --counts` completed on 3 of
+  3 boots on 2026-12-14.
 - **The pool resize is destructive.** `bench eviction-e2e` reinitialises
   the model pools (`rust_model_mem_reinit` frees the backing pages), so
   a loaded model is lost; reboot before inference.
@@ -986,7 +1004,8 @@ All suites pass under `make test` on the three supported configs:
 - ☐🎫 GPU eviction latency and GPU-served ratio on the UEFI-direct cold
   channel —
   [#1358](https://github.com/SLM-OS/SLM-Operating-System/issues/1358).
-- ☐🎫 `bench eviction-e2e --all` hangs the Pi 5 mid-run —
+- ☐🎫 `bench eviction-e2e --all` hung pi-5-1 mid-run (completed on
+  pi-5-2 on 2026-12-14) —
   [#1074](https://github.com/SLM-OS/SLM-Operating-System/issues/1074).
 - ☐🎫 Continuous eviction-quality evaluation in the sibling repo —
   [slm-os-page-eviction#2](https://github.com/SLM-OS/slm-os-page-eviction/issues/2).

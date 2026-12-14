@@ -116,8 +116,8 @@ already covers everything except the eviction output's sigmoid.
 
 Source: `kernel/sched/ai/ai_inference.c::forward_logits`. Shape
 constants in `kernel/sched/ai/ai_types.h:117-127`.
-`AI_SCHED_N_ACTIONS = 42` on Jetson / x86-64 / QEMU (6 cores ×
-3 priorities × 2 GPU bits); `24` on Pi 5 (4 cores × 3 × 2). The
+`AI_SCHED_N_ACTIONS = 42` on Jetson / x86-64 / QEMU ((6 cores + GPU slot) ×
+3 priorities × 2 preempt); `24` on Pi 5 (4 cores × 3 × 2). The
 spec assumes the Jetson value below — the only knob that varies
 across the action-count split is `N` in the Layer 3 weight tensor.
 
@@ -360,7 +360,7 @@ pipelines in-kernel; these figures have not been re-measured there
 - **Sched MLP (PR-3).** **Per-op cost (#1040, 2026-10-31, jetson-nano-2):** the producer's add_bias_relu ops now launch one-warp CTAs, as in #1036. Summed GPU time of the 8 ops (each timed to its drain-waiting semaphore, `Last pipeline ops:` in `eviction stats`, a line removed with the per-op timing in #1252) fell from 183–189 µs to 154–155 µs (3 samples each): GEMMs 2–4 (L2, L3, OUT) dropped from 26–27 / 27 / 15 µs to 9 µs each, while the two add_bias_relu ops that follow K = 256 GEMMs rose from 32 to 38–39 µs. The gain is far smaller than eviction's because the sched pipeline runs a single row (256 CTAs per add_bias_relu, not B × N). **Dispatch wall time (2026-10-31, jetson-nano-2):** `sched stats` now reports attempts / ok / rate-limited and the wall time of GPU-served passes (try-lock through logits read, the span run with IRQs masked). Over four `bench sched-policy` runs: 0.23 ms per pass (230–231 µs, 3 steady-state samples), about 80 µs of it outside the 8 ops (input copy, submit, poll, readback). The first pass, including channel bring-up, took 2.76 ms (inherit 2.08 ms, warmup 0.29 ms). 4 of 88 attempts were GPU-served and the other 84 were rate-limited: each workload's task burst falls inside one 50 ms window.
 - **Eviction network (PR-6).** A GPU-served decision took 0.25 ms with
   IRQs masked at 64 rows and 0.56 ms at 256, after #1036's one-warp
-  add_bias_relu CTAs (0.71 / 2.38 ms before). On 2026-10-29 the
+  add_bias_relu CTAs (0.72 / 2.37 ms before). On 2026-10-29 the
   producer alone served a GPU score on 8/10 jetson-nano-2 boots, and
   1/10 with the MNIST and sched-MLP helpers also preserved
   (p = 0.0055). The cause (#1029, 2026-10-30) was that the boot PMM

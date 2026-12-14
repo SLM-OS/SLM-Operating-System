@@ -391,16 +391,34 @@ was seen:
 - the best simple policy at each point is the one with the lowest mean fault
   rate among lru, lfu, arc, arc_ref (ARC as published), clock, random,
   first_candidate and load_mru ("evict the newest load");
-- every baseline was checked against an independent simulator (2,952
-  comparisons, 0 mismatches, [check][evr-chk]).
+- differences are paired by seed (or trace) within each point; the
+  Bonferroni column repeats the test at 0.05 divided by the number of
+  comparisons in the set (60 for the literature families, 32 for the
+  page-sim instances);
+- the lru, lfu, clock, arc_ref, load_mru and Bélády results were checked
+  against an independent simulator (2,952
+  comparisons, 0 mismatches, [check][evr-chk]);
+- the replays ran on the host, through the kernel's own replay code
+  (`runtime/src/mm/weight_cache.rs`, real `model_mem` pools and each
+  policy's real `select_victim`), with a 64-block weight pool and a
+  32-block workspace pool.
+
+Terms used below: the **learned** policies are XGBoost and the MLP, and
+**CACHEUS** is the shipped ensemble over those two. The **SLM heuristic**
+is a classical policy, shown for reference; it is not in the best-simple
+pool, and in the replay it behaves as LRU. A literature family has three
+**points** (three values of its parameter: loop length, scan size, Zipf
+skew, phase length or tenant mix), each with 10 seeds.
 
 Commands, builds, boards and seeds for every run are in the
 [evidence manifest][evr-m].
 
 **Result: as shipped, learned eviction does not beat simple eviction.** Out
-of distribution every learned policy faults more than the best simple policy
-at every point. In distribution the learned policies win four scenarios, all
-of them scenarios the winning model was trained or tuned on. The older
+of distribution XGBoost, the MLP and CACHEUS each fault more than the best
+simple policy at every point. On hot_swap and gpu_contention, the scenarios
+left out of the training rows, no difference is shown in the pooled
+comparison. In distribution they win four scenarios, all of them scenarios
+the winning model was trained or tuned on. The older
 "7 of 8 against LRU, LFU and ARC" result was measured on the training traces
 themselves.
 
@@ -414,20 +432,33 @@ over traces ([analysis][evr-an]):
 | Fresh instances of the other six scenarios (10 new seeds each, parameters jittered, none equal to a training trace) | 60 | 0.465 | +0.020 [−0.004, +0.043] | +0.072 [+0.020, +0.123] | +0.019 [−0.005, +0.043] | +0.290 [+0.223, +0.358] | −0.050 [−0.064, −0.035] |
 | hot_swap and gpu_contention, left out of the training rows, fresh instances | 20 | 0.669 | −0.007 [−0.020, +0.005] | −0.000 [−0.000, +0.000] | −0.006 [−0.017, +0.005] | +0.083 [+0.069, +0.098] | −0.076 [−0.103, −0.048] |
 
-The third row is held out only for the MLP: XGBoost's tree count (16 of 200)
+XGBoost and CACHEUS have identical cells in the first row: out of
+distribution CACHEUS follows its XGBoost expert. The third row is held out
+only for the MLP: XGBoost's tree count (16 of 200)
 was chosen on all eight scenarios, and CACHEUS's learning rate, window and
 expert pool were swept over hot_swap and gpu_contention too
 ([review §2.3][evr]). In the second row, adversarial and multimodel_skew are
-out of distribution for the MLP, whose training data predates both.
+out of distribution for the MLP, whose training data predates both. The
+headroom under this comparator is small: Bélády's optimum is only 0.050 to
+0.076 below the best simple policy in the in-distribution rows and 0.058 out
+of distribution, on average, so no policy could gain more than that on
+average.
 
-Verdicts per point (better / no difference shown / worse):
+Verdicts per point at 95 % (better / no difference shown / worse), and how
+many survive the Bonferroni correction:
 
-| Policy | Out of distribution (15 points) | In distribution (8 scenarios) |
-|---|---|---|
-| XGBoost | 0 / 0 / 15 | 3 / 3 / 2 |
-| MLP | 0 / 0 / 15 | 2 / 5 / 1 |
-| CACHEUS | 0 / 0 / 15 | 3 / 2 / 3 |
-| SLM heuristic | 0 / 0 / 15 | 0 / 0 / 8 |
+| Policy | Literature families (15 points) | Page-sim scenarios, fresh instances (8) | Surviving Bonferroni |
+|---|---|---|---|
+| XGBoost | 0 / 0 / 15 | 3 / 3 / 2 | worse on 14 of 15 points; better on 2 scenarios |
+| MLP | 0 / 0 / 15 | 2 / 5 / 1 | worse on 12 of 15 points; better on 1 scenario |
+| CACHEUS | 0 / 0 / 15 | 3 / 2 / 3 | worse on 14 of 15 points; better on 2 scenarios |
+| SLM heuristic (classical) | 0 / 0 / 15 | 0 / 0 / 8 | worse on 15 of 15 points |
+
+For the MLP the eight page-sim scenarios mix three regimes: two held out
+(hot_swap, gpu_contention: no difference shown on either), two out of
+distribution (adversarial: no difference; multimodel_skew: worse) and four
+trained (better on burst_load and mixed_priority, no difference on the
+other two).
 
 The four in-distribution wins, with the gain as a share of the best simple
 policy's fault rate, at the point estimate and at the interval's end nearest
@@ -446,24 +477,34 @@ What these show:
   places to random eviction: on Zipf (α = 1.0) XGBoost faults on 0.770 of
   accesses against random's 0.484, and on the phase family (P = 3000) the MLP on
   0.972 against random's 0.584 ([analysis][evr-an]).
-- **The MLP reduces to "evict the most recently loaded block".** It picks
-  that block in 99.7 % of its decisions on the page-sim instances and in
-  100 % on the real traces below, from its features, not by falling through
-  to the first candidate ([decision audit][evr-ld]).
-- **A trivial policy matches it.** `first_candidate` evicts candidate 0, and
+Measured behaviour, defects and candidate causes, kept apart:
+
+- **Measured: the MLP behaves as "evict the most recently loaded block".**
+  It picks that block in 99.7 % of its decisions on the page-sim instances
+  and in 100 % on the real traces below. Its top score is almost never tied
+  (1 of 596,231 decisions), so the choice comes from its scores, not from
+  falling through to the first candidate ([decision audit][evr-ld]). Which
+  input drives it was not isolated; the review points to `time_since_load`.
+  Whether the rule was learned from loop-shaped training traces or follows
+  from the zeroed inputs is not known.
+- **Measured: a trivial policy matches it.** `first_candidate` evicts candidate 0, and
   under the first-fit allocator, once the pool is full, candidate 0 is the
   block loaded last. On five of the eight scenarios the MLP's mean fault rate
   is within 0.0005 of first_candidate's.
-- **On multimodel_skew all four learned policies are worse than LFU,** and
-  the MLP faults on 98 % of accesses.
-- **The models never see 8 of their 27 inputs.** Features 19-26 are fixed at
+- **Measured: on multimodel_skew XGBoost, the MLP, CACHEUS and the SLM
+  heuristic are all worse than LFU,** and the MLP faults on 98 % of
+  accesses.
+- **Defect, candidate cause: the models never see 8 of their 27 inputs.** Features 19-26 are fixed at
   0 in the kernel's feature extractor in every SLM-OS build
   (`runtime/src/mm/eviction/features.rs:416-423`); the models were trained
   with them populated. The replay also gives every block the same priority
   and no GPU mapping, so mixed_priority and gpu_contention lose the property
   they are named for. Every kernel-side eviction figure in the project has
-  the first gap.
-- **Candidate order leaks into XGBoost's choice.** Its top score is tied in
+  the first gap. The review did not run the same models with every feature
+  populated on the out-of-distribution families (page-sim's simulator, which
+  computes all features, was not run on them), so how much of the loss this
+  gap explains is not known.
+- **Defect: candidate order leaks into XGBoost's choice.** Its top score is tied in
   22 % of in-distribution decisions and a tie goes to the first candidate;
   shuffling the candidate list moves its fault rate by up to 30 points on one
   trace ([#1527](https://github.com/SLM-OS/SLM-Operating-System/issues/1527)).
@@ -477,8 +518,12 @@ Limits of the review, from its dissent section ([review §12][evr]):
 - The best simple policy is chosen per point after the fact; a deployed
   system runs one policy. Against LRU alone, the shipped default, XGBoost
   has the lower mean fault rate on every page-sim scenario except
-  multimodel_skew. The review answers "does learning beat the best simple
-  choice", not "does learning beat the default".
+  multimodel_skew. Out of distribution the review gives no pooled
+  comparison against one fixed policy; its per-point tables show XGBoost
+  below LRU on the loop and scan families and on one of the three mixed
+  points, and above it on Zipf, phase and the other two mixed points.
+  The review answers "does learning beat the best simple choice",
+  not "does learning beat the default".
 - `arc_ref` and `load_mru` are research baselines, not shipped policies.
 - It measures the shipped models with the inputs the kernel gives them, so it
   cannot say how the same models would do with every feature populated.
@@ -490,7 +535,8 @@ generators draw no random numbers, and seven of the eight embedded traces are
 byte-identical to a training trace ([overlap audit][evr-to]). The D1 run of
 that bench (fault %, weight pool 128 MB, workspace 64 MB; identical on all
 six boots: Jetson [1][m-js1], [2][m-js2], [3][m-js3], [Pi 5][m-ps]) is
-therefore a training-set score, kept here because it is the figure the
+therefore a training-set score (for the MLP on five of the eight: its
+training data has no adversarial rows and predates multimodel_skew), kept here because it is the figure the
 project quoted before the review:
 
 | Policy | single_inference | multi_model | hot_swap | burst_load | mixed_priority | gpu_contention | adversarial | multimodel_skew |
@@ -504,7 +550,7 @@ project quoted before the review:
 | cacheus (ensemble) | 55 | 69 | 67 | 32 | 50 | 67 | 2 | 59 |
 
 The page-sim simulator gives some of the same cells differently (XGBoost on
-multimodel_skew: 50.6 % in the simulator, 62 % in the kernel;
+multimodel_skew: 50.6 % in the simulator, 62.7 % in the kernel;
 [#1530](https://github.com/SLM-OS/SLM-Operating-System/issues/1530)); D1's
 simulator run is in its [manifest][m-pagesim]. The two are not mixed here.
 
@@ -519,8 +565,9 @@ intervals and no verdicts ([real-trace analysis][evr-real]).
 - XGBoost is below the best simple policy on two of eight (Qwen at 50 %:
   0.456 against 0.486; at 90 %: 0.074 against 0.076) and above it on six, by
   up to 0.17. CACHEUS is below on one, the SLM heuristic on none.
-- The best simple policy changes with the cache size: an ARC variant at
-  25 % (and on Llama at 50 %), evict-newest everywhere else.
+- The best simple policy changes with the cache size: `arc` or `arc_ref`
+  at 25 % (and `arc_ref` on Llama at 50 %), evict-newest (load_mru or
+  first_candidate) everywhere else.
 - **Caveat:** SLM-OS does not demand-page weights
   ([#980](https://github.com/SLM-OS/SLM-Operating-System/issues/980)). These
   are the access sequences a 2 MiB pager would be asked for, not faults that
@@ -549,14 +596,17 @@ A fault was costed as the fill of one 2 MB block: a RAM copy takes 1.22 ms
 on the Jetson and 2.80 ms on the Pi 5 (p50), and a read through littlefs
 over RAM 5.23 ms on the Pi 5. Each eviction serves one fault, so a learned
 policy pays for itself only if it cuts faults by at least
-1 − (fill + d_simple) / (fill + d_learned) ([break-even][evr-be]). At 64
-candidates that is 1.1-1.5 % for XGBoost and the MLP and 2.3-3.0 % for
-CACHEUS:
+1 − (fill + d_simple) / (fill + d_learned) ([break-even][evr-be]), where
+d_simple is the cheapest of first_candidate, lru and lfu. At 64 candidates,
+the weight pool's size in the replay, that is 1.1-1.5 % for XGBoost and the
+MLP and 2.3-3.0 % for CACHEUS; at 256 candidates it rises to 5.3-7.3 % and
+10.3-13.8 %. The measured wins against the 64-candidate thresholds:
 
 - burst_load clears it for all three, even at the interval's conservative
   end (about 9 %).
 - XGBoost clears it at the conservative end on adversarial (2.5 %) and
-  hot_swap (1.9 %).
+  hot_swap (1.9 %); the hot_swap win does not survive Bonferroni, and
+  hot_swap was used to choose XGBoost's tree count.
 - CACHEUS clears it on adversarial and hot_swap at the point estimate; at
   the conservative end only on the Pi 5's adversarial.
 - The MLP's mixed_priority gain (0.24 %) does not clear it.
@@ -564,8 +614,11 @@ CACHEUS:
 A RAM copy is the cheapest fault there is, so these thresholds are the
 strictest case for the learned policies; an SD or NVMe reload, not measured
 because the VFS has no raw block read, would make the decision cheaper still
-by comparison. Decision cost is not what holds learned eviction back; fault
-quality is.
+by comparison. At 64 candidates, decision cost is not what holds learned
+eviction back; fault quality is. At 256 candidates only burst_load's wins
+would clear the threshold, and CACHEUS's not at its conservative end. All of
+this is a cost model for a pager SLM-OS does not have yet: no fault occurs in
+real inference today (#980).
 
 **`bench eviction` is deterministic since #1522.** Before it, XGBoost gave
 214 faults on some boots and 108 on others
@@ -579,9 +632,22 @@ models, is
 [#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534):
 populate every input, fix the comparison defects (#1524, #1527, #1528),
 retrain on a documented split that includes the literature families and real
-traces, and promote a policy only if it beats the best simple policy on
-held-out and out-of-distribution traces, with intervals excluding zero, and
-pays for its decision cost. It is deferred until SLM-OS is more stable.
+traces, evaluate with the review's harness (best simple policy, LRU and
+Bélády, at least 10 independent seeds, a Bonferroni or similar correction),
+and promote a policy only if it beats the best simple policy on held-out and
+out-of-distribution traces, with intervals excluding zero, and pays for its
+decision cost. It is deferred, by the owner's decision of 2026-12-14, until
+SLM-OS is more mature and stable.
+
+What it would settle: whether retrained models with every input populated
+beat the per-point best simple policy away from their training data. What it
+would not settle on its own: which of the review's candidate causes
+mattered, because it changes the inputs, the harness and the weights
+together; and whether learning helps under real paging, since its traces
+stay replayed residency traces unless #1534's real-pressure scenario or
+demand paging (#980) is in place. The per-point best simple policy is a
+higher bar than any single deployable policy, so the comparison against
+LRU is reported beside it.
 
 ### Scheduling
 
@@ -598,7 +664,7 @@ figure. The bench has no latency mode for the heuristic or `ai_ppo`.
 Scheduling quality, `bench sched-policy --workload W --all`: deadline-miss %
 per run, median [min-max]; Jetson n=18 (n=24 for `ai_mlp` mixed), Pi 5 n=14.
 
-| Workload | heuristic | ai_mlp | ai_ppo | ai_xgb |
+| Workload | heuristic | ai_mlp | ai_ppo | ai_xgb (cascade not confirmed staged, see below) |
 |---|---|---|---|---|
 | mixed, Jetson | 59.4 [6.2-100] | 37.5 [0-62.5] | 53.1 [0-100] | 31.2 [0-87.5] |
 | mixed, Pi 5 | 81.2 [12.5-100] | 31.2 [0-93.7] | 53.1 [0-93.7] | 93.7 [31.2-100] |
