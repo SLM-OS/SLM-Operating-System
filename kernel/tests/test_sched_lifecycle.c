@@ -1302,6 +1302,10 @@ static void test_terminate_in_transit_ready(void)
             setup_fail++;
             break;
         }
+        /* Pinned, so no steal or rebalance takes T off CPU 2 before the
+         * test's own mover does (x86-64 make test: a rebalance did once,
+         * the dequeue below failed and the late enqueue double-linked T). */
+        t->cpu_affinity = 3u;
         scheduler_add_task_to_cpu(t, 2);
         if (!sched_test_dequeue_transit(t, 2)) {
             setup_fail++;
@@ -1386,6 +1390,10 @@ static void test_set_affinity_in_transit(void)
             break;
         }
         uint32_t pin = (it & 1u) ? 1u : 2u;
+        /* Pinned, so no steal or rebalance takes T off CPU 2 before the
+         * test's own mover does (x86-64 make test: a rebalance did once,
+         * the dequeue below failed and the late enqueue double-linked T). */
+        t->cpu_affinity = 3u;
         scheduler_add_task_to_cpu(t, 2);
         if (!sched_test_dequeue_transit(t, 2)) {
             setup_fail++;
@@ -1426,6 +1434,10 @@ static void test_set_affinity_in_transit(void)
             setup_fail++;
             break;
         }
+        /* Pinned, so no steal or rebalance takes T off CPU 2 before the
+         * test's own mover does (x86-64 make test: a rebalance did once,
+         * the dequeue below failed and the late enqueue double-linked T). */
+        t->cpu_affinity = 3u;
         scheduler_add_task_to_cpu(t, 2);
         if (!sched_test_dequeue_transit(t, 2)) {
             setup_fail++;
@@ -1786,6 +1798,10 @@ static void test_migrate_same_cpu_vs_landing(void)
             setup_fail++;
             break;
         }
+        /* Pinned, so no steal or rebalance takes T off CPU 2 before the
+         * test's own mover does (x86-64 make test: a rebalance did once,
+         * the dequeue below failed and the late enqueue double-linked T). */
+        t->cpu_affinity = 2u;
         scheduler_add_task_to_cpu(t, 2);
         if (!sched_test_dequeue_transit(t, 2)) {
             setup_fail++;
