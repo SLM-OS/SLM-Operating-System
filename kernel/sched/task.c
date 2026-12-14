@@ -950,16 +950,16 @@ bool task_current_ri_record_get(uint32_t n, struct task_current_ri_record *out)
 }
 #endif
 
+/* OLD-CONTROL (not for merge): the #1505 fix reverted, both reads with
+ * IRQs enabled as at the benchmark; point 500 between them. */
 struct task *task_current(void)
 {
-#if defined(CONFIG_RACE_INJECT)
-    task_current_ri_gap(cpu_id());
-#endif
-    irq_flags_t flags = task_current_irq_save();
     uint32_t cpu = cpu_id();
+#if defined(CONFIG_RACE_INJECT)
+    task_current_ri_gap(cpu);
+#endif
     RACE_INJECT_POINT(RI_S2_TASK_CURRENT);
     struct task *t = task_current_on_cpu(cpu);
-    irq_restore(flags);
 #if defined(CONFIG_RACE_INJECT)
     task_current_ri_check(t, cpu, __builtin_return_address(0));
 #endif
