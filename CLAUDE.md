@@ -14,7 +14,7 @@ Ignore files under `docs/archive/` unless specifically told to look at them. Arc
 
 ## Build, Deploy, and Test
 
-Use the `/deploy-and-test` skill (`.claude/skills/deploy-and-test/SKILL.md`) when building, deploying to Pi 5 or Jetson hardware, and capturing boot/test output. This skill orchestrates the labctl MCP tools (sdwire_update, power_cycle, serial_capture, boot_test) for the full deploy cycle; on a Jetson it deploys with `scripts/jetson-uefi-deploy.sh` from the board's SD Linux to the NVMe ESP.
+Use the `/deploy-and-test` skill (`.claude/skills/deploy-and-test/SKILL.md`) when building, deploying to Pi 5 or Jetson hardware, and capturing boot/test output. This skill orchestrates the labctl MCP tools (sdwire_update, power_cycle, serial_capture, boot_test) for the full deploy cycle; on a Jetson it runs `scripts/jetson-uefi-deploy.sh` on the host, which copies the image over SSH to the board's SD Linux and onto the NVMe ESP.
 
 For iterative hardware debugging, use the labctl MCP tools directly:
 - `sdwire_update` — flash kernel + rename/delete files on SD card
@@ -192,7 +192,7 @@ systemd-run --user --scope -q \
     -kernel build/kernel-test/slmos.elf
 ```
 
-`MemoryMax=3G` caps total process memory (the cgroup OOM-kills on overrun, producing exit code 137). `CPUQuota=200%` stops runaway busy loops from pegging every host core. `timeout` provides a wall-clock ceiling (180 s here, `make test`'s ARM64 value). **Always prefer the Makefile targets (`make test`, `make run`, `make debug`)**: `make test` applies all three guards, `make run` the `systemd-run` cap only (no timeout, it is interactive), and `make debug` none — hand-crafted QEMU commands are reserved for reproducing specific scenarios the Makefile can't express.
+`MemoryMax=3G` caps total process memory (the cgroup OOM-kills on overrun, producing exit code 137). `CPUQuota=200%` stops runaway busy loops from pegging every host core. `timeout` provides a wall-clock ceiling (180 s here, `make test`'s ARM64 value). **Always prefer the Makefile targets (`make test`, `make run`, `make debug`)**: `make test` applies all three guards (the `systemd-run` cap only where a user systemd session exists), `make run` the `systemd-run` cap only (no timeout, it is interactive), and `make debug` none — hand-crafted QEMU commands are reserved for reproducing specific scenarios the Makefile can't express.
 
 Caps to apply if you must run QEMU directly:
 
