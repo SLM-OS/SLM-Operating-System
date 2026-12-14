@@ -146,8 +146,7 @@ make run PLATFORM=X86_64       # Run in QEMU (uses q35 machine, multiboot2 via I
 # Linux→SLM-OS handoff — for SEC2 unlock inheritance; not used on Jetson):
 make kernel-kexec PLATFORM=X86_64     # Multiboot2 kexec build (linked at 0x20000000)
 make kernel-bzimage PLATFORM=X86_64   # Linux-bzImage wrapper variant
-make kexec-verify PLATFORM=X86_64     # 23-check structural validator for all 3 x86 builds
-                                      #   (23 when all 3 are built and shellcheck is installed)
+make kexec-verify PLATFORM=X86_64     # 29-check structural validator for all 3 x86 builds
 make kexec-deploy PLATFORM=X86_64     # scp ELF to test-pc + fire kexec (mb2 mode)
 # See docs/x86-64-gpu-inference-status.md §4.2.k for kexec investigation trail.
 

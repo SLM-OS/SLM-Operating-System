@@ -154,7 +154,8 @@ earlier wins were on its own training traces. The review that found this
 ([eviction-review-1](docs/archive/structural/eviction-review-1.md)) also
 found two things that may explain it, neither yet isolated: 8 of the
 models' 27 inputs are zero in the kernel, and the MLP, as measured, evicts
-the newest block. What held up is the cost argument: at 64 candidates an eviction decision
+the newest block. What held up is the cost argument: at 64 candidates an
+eviction decision
 (18–37 µs on the Jetson) is cheap against a fault (1.2 ms). Retraining with
 the inputs fixed, evaluated on held-out traces, is
 [the next experiment](https://github.com/SLM-OS/SLM-Operating-System/issues/1534).
