@@ -64,7 +64,7 @@ Pi boot 1 is kept: its output is complete).
 | S3 #1241 #1147 | r2 FAIL; r3 hw at 1db0da4e: ipc +39.7 ns pi / +50.7 ns jet (was +145/+108), FM/FK pass both, FN Jetson FAIL 3/4 at 1db0da4e (test setup: W stolen onto a held CPU), test-only fixes 33eac59c + cd52eb7b (2nd: post-wake scan raced a steal, lost=2 1/20 in QEMU); Jetson FN passes at cd52eb7b; r3 FAIL 2/3 (731bf2ce; S3.c PARTIAL: ledger's context-path explanation wrong, +10-12 instr/switch unexplained); r4 hw at 1594e5d2 (orchestrator builds): FM/FK/FN PASS both boards; ledger ctx +1.67 pi / +1.42 jet, ipc +38.75 pi / +60.83 jet (Jetson +10 ns vs r3, cause not established); s3_fill timeouts by design; delivered c404a761 (docs only after 1594e5d2); **r4 PASS 3/3**; final round r5 (orchestrator review): Jetson A/B (one session, 4+4): unconditional clear (cd00dfea) ipc 675.67 vs conditional 682.83 (-7.17 ns, t -13.4), context +0.67 (inside spread) -> unconditional kept; final production head 207b0fc8 ledger vs base (4+4, boot means): Jetson ctx +1.42 (t 2.85) / ipc +53.92 (t 71.3), Pi ctx +2.42 (t 5.39) / ipc +40.75 (t 43.5); r5 final head 6a6c8a2d (production = 207b0fc8) reviewed by the orchestrator: ACCEPTED; FM with WORK_STEALING=ON in QEMU exposed a test defect (a held CPU's tick stole T, failing 5-6/10 back to 731bf2ce), fixed in the tests with pinned LOW fillers plus a forced stolen-mid-migration test; FM 5 tests 10/10 on pi-5-1 and nano-2 at 6a6c8a2d | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 #1523 |
 | S4 #1262 | r4 FAIL 2/3 (fd55b793); r5 building | 4 | 2/1 (b PARTIAL) | wake-in-flight test proves only 696/1000 exits inside the window; smr 300 on round-4 code; task_sleep_wake CAS untested; wrong reachability claim (open cases do not need a misread) | #1512 |
 | S5 L6 unsafe rows | r4 FAIL 10/11 (37862693); r5 building | 4 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF rule holds only where every task unmasks; entry_masked tasks on non-preempt secondaries keep 0x080 and the syscall 0x3C0; texts and equality asserts claim every build | #1497, #1498, #1507 |
-| S6 test flakes | r5 PASS 4/4 (8ac62f7c); final small round (hardening + manifest) in progress | 5 | 4/4 | none blocking | #1513 |
+| S6 test flakes | r5 PASS 4/4 (8ac62f7c); r6 final head 75080321 reviewed by the orchestrator: ACCEPTED (tests and docs only) | 5 | 4/4 | none blocking | #1513 |
 | Integration | - | - | - | - | - |
 
 ## Pause (2026-12-08 ~18:55Z)
@@ -463,6 +463,16 @@ Production code is unchanged from 207b0fc8 (`git diff 207b0fc8 6a6c8a2d -- kerne
 - Mutant checks: with sched_migrate_task's re-check removed, the follow test fails 10/10 with stealing on and off (followed=0), so the fillers do not hide it. With the April remove-result-ignored bug restored, the stolen test fails 3/3 (double_queued=50).
 - At 8e273dc1: make test passes on arm64, x86_64 and ws, and check-braces reports 0 violations.
 - Orchestrator hardware at 6a6c8a2d (images built from a clean tree): FM, 5 tests x10, PASS on pi-5-1 (follow in_delay=100 followed=100 in all 10 repeats; stolen in_window=50 rc_not_moved=50, all bad counters 0) and PASS on jetson-nano-2. The Jetson per-repeat counter lines were not kept, because the capture kept only the summary tail. Evidence: S3 scratch r5/evidence/hw-orch-final.
+
+### S6 round 6 (final head 75080321): ACCEPTED by the orchestrator
+
+Changes since 8ac62f7c touch only kernel/tests/test_scheduler.c and docs/testing.md, so no production code changed (`git diff 8ac62f7c 75080321 -- kernel ':!kernel/tests'` is empty). diff.patch matches fbbd0ebf..75080321.
+- test_multiple_cores_isolated now also requires, inside the fence, that scheduler_remove_task() took the task off CPU 0's queue: ready_count one lower and the task gone (the new `removed` assert). Otherwise the test prints [reap_unrun], leaves the slot alone and fails.
+- Hold-nofence mutation (b44ef4f5) x20: 17/20 FAIL, all at the on_rq0 assert (:2183 in the mutant tree). Each failure has one [reap_unrun] line (on_rq0=0, ready 1->1), with no panic or page fault. The 3 passes had no steal.
+- Fenced head x20: 20/20 PASS, with no [reap_unrun], panic or page fault. make test ARM64 and x86 pass, and check-braces reports 0 violations.
+- MANIFEST corrected: the mut-hold-r4 row now records the iteration-5 PAGE FAULT and the iteration-6 panic as a kill, not a pass. The round-4 carry-over logs are copied with SHA1SUMS, and `sha1sum -c` passes.
+- s6qemu.sh records QEMU_EXIT=TERM/KILL/INT for a run stopped by a signal. This was checked against stub logs only, not a live kill.
+- Known limit: no run places a steal between the walk and the remove, so the `removed` check is a guard that no run has exercised on its own.
 
 ## Context-switch ledger rows
 
