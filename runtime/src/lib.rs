@@ -7522,6 +7522,54 @@ fn ffi_poll_trampoline() -> bool {
     ffi_cb::poll()
 }
 
+/// SLM access recorder (`slm trace`, eviction-review-1): `op` 0 arm
+/// with `arg` records of capacity, 1 stop, 2 clear. Returns 0, or -1 on
+/// a bad op or a capacity the recorder refuses (0, above 1 Mi records,
+/// or not allocatable).
+#[no_mangle]
+#[cfg(feature = "slm")]
+pub extern "C" fn rust_slm_trace_ctl(op: u32, arg: u32) -> i32 {
+    use slm::access_trace as t;
+    match op {
+        0 => if t::arm(arg as usize) { 0 } else { -1 },
+        1 => { t::stop(); 0 }
+        2 => { t::clear(); 0 }
+        _ => -1,
+    }
+}
+
+/// Recorded and dropped record counts, and whether recording is on.
+///
+/// # Safety
+/// Each non-null pointer must be valid for one write.
+#[no_mangle]
+#[cfg(feature = "slm")]
+pub unsafe extern "C" fn rust_slm_trace_counts(recorded: *mut u64, dropped: *mut u64, armed: *mut u32) {
+    let (n, d) = slm::access_trace::counts();
+    // SAFETY: caller contract.
+    unsafe {
+        if !recorded.is_null() { *recorded = n as u64; }
+        if !dropped.is_null() { *dropped = d; }
+        if !armed.is_null() { *armed = u32::from(slm::access_trace::armed()); }
+    }
+}
+
+/// Copy up to `max` 16-byte records starting at record `start` into
+/// `out`; returns the number copied.
+///
+/// # Safety
+/// `out` must be valid for `max * 16` bytes of writes and 8-aligned.
+#[no_mangle]
+#[cfg(feature = "slm")]
+pub unsafe extern "C" fn rust_slm_trace_copy(start: u64, out: *mut slm::access_trace::AccessRecord, max: u32) -> u32 {
+    if out.is_null() || max == 0 {
+        return 0;
+    }
+    // SAFETY: caller contract.
+    let dst = unsafe { core::slice::from_raw_parts_mut(out, max as usize) };
+    slm::access_trace::copy_out(start as usize, dst) as u32
+}
+
 /// Cooperative-cancel signal for an in-flight `rust_slm_prompt` call.
 /// Sets the session's stop flag; the decoder notices before its next
 /// forward step. Safe to call from any task while the prompt runs.

@@ -241,6 +241,7 @@ impl LoadedSlm {
         if abs_end > bytes.len() {
             return None;
         }
+        crate::slm::access_trace::record_weight(name, abs_start, size);
         Some((info, &bytes[abs_start..abs_end]))
     }
 

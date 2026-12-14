@@ -16,6 +16,7 @@ pub mod gpu_program;
 pub mod gguf;
 pub mod naive_ref;
 pub mod golden;
+pub mod access_trace;
 pub mod kv_cache;
 #[cfg(test)]
 pub mod numerics_probe;
