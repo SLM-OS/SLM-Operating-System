@@ -1358,7 +1358,9 @@ static void test_terminate_in_transit_ready(void)
  *      after 64 `yield` instructions with T left on CPU 3 (`claimed_moved`);
  *      the benchmark returned 0 at once.
  *  (b) No mover ever queues T: the call must return 1 (not moved) within
- *      SCHED_AFFINITY_TRANSIT_US plus 50 ms, not 0.
+ *      SCHED_AFFINITY_TRANSIT_US plus 500 ms, not 0. The margin is for QEMU
+ *      host load (one run under a loaded host took 152 ms); an unbounded
+ *      retry never returns at all.
  * ---------------------------------------------------------------------------- */
 #define S3_AFF_LATE_ITERS   S3_R3_ITERS
 #define S3_AFF_NEVER_ITERS  3u
@@ -1437,7 +1439,7 @@ static void test_set_affinity_in_transit(void)
         if (rc == 0) {
             never_rc0++;
         }
-        if (us > SCHED_AFFINITY_TRANSIT_US + 50000u) {
+        if (us > SCHED_AFFINITY_TRANSIT_US + 500000u) {
             never_slow++;
         }
         sched_test_enqueue(t, 2);               /* the mover lands at last */
@@ -1738,6 +1740,100 @@ static void test_migrate_blocked_hint_vs_wake(void)
     TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
     TEST_ASSERT_TRUE_MESSAGE(mismatch == 0, "assigned_cpu names a queue that does not hold W");
     TEST_ASSERT_EQUAL_UINT32(0, lost);
+}
+
+/* ----------------------------------------------------------------------------
+ * sched_migrate_task to the CPU a READY task's stale assigned_cpu names,
+ * while a mover lands it on a third CPU (sched-1 S3 r3; seen once in 1000
+ * tries of test_set_affinity_in_transit at 301b0a22). T is queued on CPU 2
+ * and taken off by a mover (sched_test_dequeue_transit): assigned_cpu
+ * still 2, in_transit set. CPU 0 calls sched_migrate_task(T, 2), and
+ * RI_S3_MIGRATE_SAMECPU holds it for 3 ms between its two reads of the
+ * same-CPU branch; in that window the actor (CPU 1) lands T on CPU 3.
+ * Fixed (in_transit read first, then assigned_cpu): the first attempt sees
+ * the move and retries from CPU 3, so T ends on CPU 2 (rc 0) or rc is 1.
+ * With the reads the other way round (301b0a22) the branch sees "assigned_cpu
+ * unchanged, not in transit" and returns 0 with T on CPU 3 (`claimed`).
+ * ---------------------------------------------------------------------------- */
+static void s3_act_land_in_window(void)
+{
+    bool in;
+    S3_SPIN_UNTIL(in, race_inject_delays(RI_S3_MIGRATE_SAMECPU) >= 1, 1000000u);
+    if (!in) {
+        S3_ST(&s3_act_late, 1u);
+    }
+    sched_test_enqueue(s3_act_task, S3_LD(&s3_act_cpu));
+}
+
+static void test_migrate_same_cpu_vs_landing(void)
+{
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 2);
+    struct task *actor = s3_actor_start(1);
+    TEST_ASSERT_TRUE_MESSAGE(n_hold == cpu_count - 2u, "holders started");
+    TEST_ASSERT_NOT_NULL(actor);
+
+    uint32_t claimed = 0, moved = 0, not_moved = 0, rc_bad = 0;
+    uint32_t in_window = 0, setup_fail = 0;
+    for (uint32_t it = 0; it < S3_R3_ITERS; it++) {
+        struct task *t = task_create_with_priority("s3_T", s3_target_entry,
+                                                   NULL, TASK_PRIORITY_LOW);
+        if (!t) {
+            setup_fail++;
+            break;
+        }
+        scheduler_add_task_to_cpu(t, 2);
+        if (!sched_test_dequeue_transit(t, 2)) {
+            setup_fail++;
+        }
+        s3_act_task = t;
+        S3_ST(&s3_act_cpu, 3u);
+        S3_ST(&s3_act_late, 0u);
+        race_inject_arm(RI_S3_MIGRATE_SAMECPU, 3000u, 1, 0);
+        uint32_t r = s3_act_go(s3_act_land_in_window);
+        int rc = sched_migrate_task(t, 2);
+        bool done = s3_act_wait(r, 1000000u);
+        race_inject_disarm(RI_S3_MIGRATE_SAMECPU);
+        if (!done || S3_LD(&s3_act_late)) {
+            setup_fail++;
+        } else {
+            in_window++;
+        }
+        int q = sched_test_find_queued(t);
+        if (rc == 0 && (q != 2 || t->assigned_cpu != 2u)) {
+            claimed++;
+            if (claimed <= 3) {
+                uart_printf("  s3-r3 samecpu it=%u: rc 0, T on cpu%d's queue "
+                            "(assigned_cpu=%u, target 2)\n", it, q, t->assigned_cpu);
+            }
+        } else if (rc == 0) {
+            moved++;
+        } else if (rc == 1) {
+            not_moved++;
+        } else {
+            rc_bad++;
+        }
+        scheduler_remove_task(t);
+        q = sched_test_find_queued(t);
+        if (q >= 0) {
+            (void)sched_test_dequeue(t, (uint32_t)q);
+        }
+        scheduler_terminate_task(t);
+        task_destroy(t);
+    }
+    s3_actor_stop(actor);
+    s3_hold_stop_all(hold, n_hold);
+    uart_printf("  s3-r3 samecpu-vs-landing: iterations=%u in_window=%u claimed=%u "
+                "moved=%u not_moved=%u rc_bad=%u setup_fail=%u cpus=%u\n",
+                S3_R3_ITERS, in_window, claimed, moved, not_moved, rc_bad,
+                setup_fail, cpu_count);
+    TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
+    TEST_ASSERT_TRUE_MESSAGE(claimed == 0, "rc 0 but T left on the mover's CPU");
+    TEST_ASSERT_EQUAL_UINT32(0, rc_bad);
 }
 
 /* ----------------------------------------------------------------------------
@@ -2082,6 +2178,7 @@ int test_suite_sched_lifecycle(void)
 #if defined(CONFIG_RACE_INJECT)
     RUN_TEST(test_kill_before_block);
     RUN_TEST(test_migrate_blocked_hint_vs_wake);
+    RUN_TEST(test_migrate_same_cpu_vs_landing);
     RUN_TEST(test_kill_vs_wake);
     RUN_TEST(test_kill_vs_pi_fast_lock);
     RUN_TEST(test_terminate_vs_wake_enqueue);

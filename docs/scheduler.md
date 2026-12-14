@@ -886,6 +886,11 @@ READY task on no queue with `in_transit` clear is held by its owner (created
 and not queued yet, or removed by it): `sched_set_task_affinity` records the
 affinity and returns 0 at once, since the owner's enqueue places the task by
 it (`test_set_affinity_updates_field`).
+When the snapshot already names the target CPU, the migration reads
+`in_transit` (acquire) before it re-reads `assigned_cpu`: a mover landing the
+task elsewhere writes `assigned_cpu` and then clears the flag with release,
+so "not in transit" guarantees the re-read sees the new CPU
+(`test_migrate_same_cpu_vs_landing`).
 Regression tests: `kernel/tests/test_sched_lifecycle.c`.
 
 ## Context Switch

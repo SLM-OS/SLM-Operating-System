@@ -32,4 +32,9 @@
  * BLOCKED (or TERMINATED), before its assigned_cpu hint is written. */
 #define RI_S3_MIGRATE_HINT       404u
 
+/* sched_migrate_task, task already on the target CPU by its snapshot:
+ * rq_lock[old_cpu] held, in_transit read, before assigned_cpu is re-read
+ * (a mover landing the task on a third CPU in between). */
+#define RI_S3_MIGRATE_SAMECPU    405u
+
 #endif /* SLMOS_RACE_POINTS_S3_H */
