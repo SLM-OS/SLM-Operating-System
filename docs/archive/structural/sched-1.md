@@ -62,7 +62,7 @@ Pi boot 1 is kept: its output is complete).
 | S1 #1287 PD_WITNESS, #1284 | DONE: final head 739bcc3a (r4 critic PASS; r5 delta reviewed by orchestrator) | 4 | 5/5 | none | #1499 |
 | S2 #1216 #139 #1210 #1122 | DONE: final head c6d976e8 (r5 critic PASS; r6 reviewed by orchestrator) | 6 | 5/5 | none | #1505 (P1), #1516, #1517 |
 | S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
-| S4 #1262 | r3 PASS; r4 (defects only) building; r4 hardware done at 764182f2 (R3 wake 3000/3000 Jetson; ledger flat) | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
+| S4 #1262 | r3 PASS; r4 delivered (fd55b793; hardware at 764182f2: R3 wake 3000/3000 Jetson, ledger flat), critic running | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
 | S5 L6 unsafe rows | r4 FAIL 10/11 (37862693); r5 building | 4 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF rule holds only where every task unmasks; entry_masked tasks on non-preempt secondaries keep 0x080 and the syscall 0x3C0; texts and equality asserts claim every build | #1497, #1498, #1507 |
 | S6 test flakes | r5 PASS 4/4 (8ac62f7c); final small round (hardening + manifest) in progress | 5 | 4/4 | none blocking | #1513 |
 | Integration | - | - | - | - | - |
