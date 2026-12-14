@@ -499,6 +499,14 @@ distribution) are in
 [`results.md`, "Eviction quality"](results.md#eviction-quality). Method detail:
 `docs/eviction.md`.
 
+`bench eviction-e2e --counts` prints exact fault counts instead of rounded
+percentages; use it when two runs must be compared exactly. Both eviction
+verbs are hermetic since #1442: feature time is the replay's own logical clock,
+and the inputs that came from the rest of the boot (loaded-model count,
+active-inference table, and for `bench eviction` the pool utilisation) are
+pinned, so one image gives the same counts whatever the uptime or what ran
+before.
+
 ## Dynamic Batching (Runtime-Toggleable Mode)
 
 The `InferenceScheduler` has a batched dispatch mode (#55), off by default:
