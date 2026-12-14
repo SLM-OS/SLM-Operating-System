@@ -1127,19 +1127,11 @@ static void add_to_cpu_queue_locked(struct task *task, uint32_t cpu)
     SLOT_TRACE(ST_ADD, task, cpu, __builtin_return_address(0), 0);
     task->assigned_cpu = cpu;
     /* Queued now, so no longer in a mover's or waker's hands (#1241,
-     * sched-1 S3 r3). Release: a reader that sees the 0 with acquire also
-     * sees the assigned_cpu above (scheduler_terminate_task's owner test).
-     * Stored only when set: every enqueue of a task that was in transit is
-     * made by the CPU that set the flag, or one handed the task with a
-     * release / acquire, so this plain read sees the 1 (no other CPU
-     * writes the flag meanwhile: it is set only by the task's current
-     * holder). Most enqueues (schedule() re-queueing the task that
-     * yielded, bench context's whole path) find 0 and skip the
-     * store-release: a load and a branch (sched-1 S3 r4, the critic's S3.c
-     * question about bench context). */
-    if (task->in_transit != 0) {
-        __atomic_store_n(&task->in_transit, 0, __ATOMIC_RELEASE);
-    }
+     * sched-1 S3 r3). Release: a reader that sees 0 with acquire also sees
+     * the assigned_cpu above (scheduler_terminate_task's owner test).
+     * Unconditional store (sched-1 S3 r5 variant (b), measured against the
+     * conditional clear of round 4). */
+    __atomic_store_n(&task->in_transit, 0, __ATOMIC_RELEASE);
 
     /* Update effective priority based on deadline before insertion */
     update_deadline_boost(task);
