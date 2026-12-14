@@ -62,7 +62,7 @@ Pi boot 1 is kept: its output is complete).
 | S1 #1287 PD_WITNESS, #1284 | DONE: final head 739bcc3a (r4 critic PASS; r5 delta reviewed by orchestrator) | 4 | 5/5 | none | #1499 |
 | S2 #1216 #139 #1210 #1122 | DONE: final head c6d976e8 (r5 critic PASS; r6 reviewed by orchestrator) | 6 | 5/5 | none | #1505 (P1), #1516, #1517 |
 | S3 #1241 #1147 | r2 FAIL; r3 hw at 1db0da4e: ipc +39.7 ns pi / +50.7 ns jet (was +145/+108), FM/FK pass both, FN Jetson FAIL 3/4 at 1db0da4e (test setup: W stolen onto a held CPU), test-only fixes 33eac59c + cd52eb7b (2nd: post-wake scan raced a steal, lost=2 1/20 in QEMU); Jetson FN passes at cd52eb7b; r3 FAIL 2/3 (731bf2ce; S3.c PARTIAL: ledger's context-path explanation wrong, +10-12 instr/switch unexplained); r4 hw at 1594e5d2 (orchestrator builds): FM/FK/FN PASS both boards; ledger ctx +1.67 pi / +1.42 jet, ipc +38.75 pi / +60.83 jet (Jetson +10 ns vs r3, cause not established); s3_fill timeouts by design; delivered c404a761 (docs only after 1594e5d2); **r4 PASS 3/3**; final round r5 (orchestrator review): Jetson A/B (one session, 4+4): unconditional clear (cd00dfea) ipc 675.67 vs conditional 682.83 (-7.17 ns, t -13.4), context +0.67 (inside spread) -> unconditional kept; final production head 207b0fc8 ledger vs base (4+4, boot means): Jetson ctx +1.42 (t 2.85) / ipc +53.92 (t 71.3), Pi ctx +2.42 (t 5.39) / ipc +40.75 (t 43.5); r5 final head 6a6c8a2d (production = 207b0fc8) reviewed by the orchestrator: ACCEPTED; FM with WORK_STEALING=ON in QEMU exposed a test defect (a held CPU's tick stole T, failing 5-6/10 back to 731bf2ce), fixed in the tests with pinned LOW fillers plus a forced stolen-mid-migration test; FM 5 tests 10/10 on pi-5-1 and nano-2 at 6a6c8a2d | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 #1523 |
-| S4 #1262 | r4 FAIL 2/3 (fd55b793); r5 building | 4 | 2/1 (b PARTIAL) | wake-in-flight test proves only 696/1000 exits inside the window; smr 300 on round-4 code; task_sleep_wake CAS untested; wrong reachability claim (open cases do not need a misread) | #1512 |
+| S4 #1262 | r4 FAIL 2/3 (fd55b793); r5 PASS 3/3 (7f3c0f16); final round r6 scoped (sleep-wake loop: CAS before field stores, open-case text, drafts), orchestrator-reviewed | 4 | 2/1 (b PARTIAL) | wake-in-flight test proves only 696/1000 exits inside the window; smr 300 on round-4 code; task_sleep_wake CAS untested; wrong reachability claim (open cases do not need a misread) | #1512 |
 | S5 L6 unsafe rows | r4 FAIL 10/11 (37862693); r5 building | 4 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF rule holds only where every task unmasks; entry_masked tasks on non-preempt secondaries keep 0x080 and the syscall 0x3C0; texts and equality asserts claim every build | #1497, #1498, #1507 |
 | S6 test flakes | r5 PASS 4/4 (8ac62f7c); r6 final head 75080321 reviewed by the orchestrator: ACCEPTED (tests and docs only) | 5 | 4/4 | none blocking | #1513 |
 | Integration | - | - | - | - | - |
@@ -473,6 +473,23 @@ Changes since 8ac62f7c touch only kernel/tests/test_scheduler.c and docs/testing
 - MANIFEST corrected: the mut-hold-r4 row now records the iteration-5 PAGE FAULT and the iteration-6 panic as a kill, not a pass. The round-4 carry-over logs are copied with SHA1SUMS, and `sha1sum -c` passes.
 - s6qemu.sh records QEMU_EXIT=TERM/KILL/INT for a run stopped by a signal. This was checked against stub logs only, not a live kill.
 - Known limit: no run places a steal between the walk and the remove, so the `removed` check is a guard that no run has exercised on its own.
+
+### S4 round 5 (head 7f3c0f16): OVERALL PASS, 3 of 3
+
+S4.a, S4.b and S4.c all PASS. The critic recounted from the raw files:
+- **Wake in flight:** the old control fails at its counted iteration in 10 of 10 boots. The head has 0 failures in 1367 counted iterations (3200 run).
+- **task_sleep_wake:** old 50/50 fail; head 1000/1000.
+- **Chain:** 1000 runs on round-4+ code.
+- **Objects:** the round-5 non-test change is RACE_INJECT-only, and production objects match 6bb76867 apart from the five build-stamp objects. Round 4's hardware and ledger therefore stand.
+
+Defects for the final round:
+1. The open-case text omits two consequences of a reused task: the private wake list is dropped, or a task blocked on another wait is queued READY. This text appears in the posted #1500 comment.
+2. task_sleep.c stores sleep_next and wake_time_ns before the CAS that takes ownership. This is a production ordering defect, to be fixed by doing the CAS first.
+3. Stale figures in the #1262 and #1512 drafts.
+4. The #1262 and #1512 comments are still unposted. The orchestrator posts them after the final round.
+5. The chain configuration that drives the rewritten loop (oc3fix) has not been run on round-4/5 code.
+6. The wake test can pass vacuously when no iteration is proven.
+7. A stale comment, and the scope of the manifest's objcmp claim.
 
 ## Context-switch ledger rows
 
