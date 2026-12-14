@@ -1131,11 +1131,13 @@ static void add_to_cpu_queue_locked(struct task *task, uint32_t cpu)
      * sees the assigned_cpu above (scheduler_terminate_task's owner test).
      * Stored only when set: every enqueue of a task that was in transit is
      * made by the CPU that set the flag, or one handed the task with a
-     * release / acquire, so this plain read sees the 1. Most enqueues
-     * (schedule() re-queueing the task that yielded, bench context's whole
-     * path) find 0 and skip the store-release: sched-1 S3 r4, the critic's
-     * S3.c question about bench context. */
-    if (__atomic_load_n(&task->in_transit, __ATOMIC_RELAXED) != 0) {
+     * release / acquire, so this plain read sees the 1 (no other CPU
+     * writes the flag meanwhile: it is set only by the task's current
+     * holder). Most enqueues (schedule() re-queueing the task that
+     * yielded, bench context's whole path) find 0 and skip the
+     * store-release: a load and a branch (sched-1 S3 r4, the critic's S3.c
+     * question about bench context). */
+    if (task->in_transit != 0) {
         __atomic_store_n(&task->in_transit, 0, __ATOMIC_RELEASE);
     }
 
