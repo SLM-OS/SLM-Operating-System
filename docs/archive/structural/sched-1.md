@@ -61,7 +61,7 @@ Pi boot 1 is kept: its output is complete).
 | S0 #1396 cross-CPU wake | r1 FAIL; r2 building | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
 | S1 #1287 PD_WITNESS, #1284 | DONE: final head 739bcc3a (r4 critic PASS; r5 delta reviewed by orchestrator) | 4 | 5/5 | none | #1499 |
 | S2 #1216 #139 #1210 #1122 | DONE: final head c6d976e8 (r5 critic PASS; r6 reviewed by orchestrator) | 6 | 5/5 | none | #1505 (P1), #1516, #1517 |
-| S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
+| S3 #1241 #1147 | r2 FAIL; r3 hw at 1db0da4e: ipc +39.7 ns pi / +50.7 ns jet (was +145/+108), FM/FK pass both, FN Jetson FAIL 3/4 (hint-vs-wake setup_fail); S3 fixing, critic held | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
 | S4 #1262 | r4 FAIL 2/3 (fd55b793); r5 building | 4 | 2/1 (b PARTIAL) | wake-in-flight test proves only 696/1000 exits inside the window; smr 300 on round-4 code; task_sleep_wake CAS untested; wrong reachability claim (open cases do not need a misread) | #1512 |
 | S5 L6 unsafe rows | r4 FAIL 10/11 (37862693); r5 building | 4 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF rule holds only where every task unmasks; entry_masked tasks on non-preempt secondaries keep 0x080 and the syscall 0x3C0; texts and equality asserts claim every build | #1497, #1498, #1507 |
 | S6 test flakes | r5 PASS 4/4 (8ac62f7c); final small round (hardening + manifest) in progress | 5 | 4/4 | none blocking | #1513 |
@@ -411,6 +411,20 @@ Orchestrator change after this round: builders put graded deliverables (tables, 
 | S6.d | PASS | 200 consecutive passes in three configurations; make test both arches |
 
 Other defects: manifest sha rows wrong for two logs; every banner "-dirty" (untracked build dirs); new-side mutations on b61b131b; fence spinner epoch; fence untested on x86-64.
+
+### S3 round 3 hardware (head 1db0da4e, 2026-12-14 07:00-08:13Z), before the critic
+
+Orchestrator builds (orchtree, tools/s3r3-builds.sh), raw captures in S3/r3/evidence/hw-orch/.
+
+| Measure | pi-5-1 | jetson-nano-2 |
+|---|---|---|
+| `bench ipc same 1000`, S3 vs fbbd0ebf (4 interleaved boots, n=6 a side) | 899.5 vs 859.8 ns, +39.7 (+4.6 %) | 673.3 vs 622.7 ns, +50.7 (+8.1 %) |
+| `bench context` | 240.3 vs 237.8 ns, +2.5 | 162.7 vs 160.5 ns, +2.2 |
+| pi_mutex lock+unlock pair, head vs old3 | 112 vs 82 ns | 94 vs 67 ns |
+| FM x10 / FK x10 | pass, all counters 0 | pass, all counters 0, cpus=6 |
+| FN x4 | pass, 8 tests 4/4 | FAIL: test_migrate_blocked_hint_vs_wake 1/4 (setup_fail=1 in repeats 2-4; receiver never blocked within 1 s) |
+
+Round 2 cost was +145.2 ns (Pi) and +107.5 ns (Jetson). The Jetson FN failure went back to S3; the critic is held until it is explained.
 
 ## Context-switch ledger rows
 
