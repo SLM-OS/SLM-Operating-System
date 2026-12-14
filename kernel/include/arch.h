@@ -15,6 +15,7 @@
 #define ARCH_H
 
 #include <stdint.h>
+#include <stdbool.h>
 #include "platform.h"
 
 /* ============================================================================
@@ -70,40 +71,54 @@ static inline int arch_irqs_enabled(void)
     return (daif & (1 << 7)) == 0;  /* IRQ mask bit (bit 7 of DAIF) */
 }
 
-/* The DAIF an EL0 syscall runs with (#1439, el0_sync_handler): all four
- * bits (D, A, I, F) taken from the task's EL0 state in SPSR, so the
- * syscall runs with the DAIF a kernel task runs with.
+/* The DAIF an EL0 syscall runs with (#1439, el0_sync_handler): the DAIF
+ * a kernel task started on the same CPU runs with.
  *
- * What a kernel task runs with, on every ARM64 build: task_create sets
- * context.daif = 0x080 (I only, task.c), switch_to restores it
- * (context.S), and task_entry_trampoline then clears I (I+F on a
- * PI5_FIQ_TIMER build; F is already clear), so D, A, I and F are all
- * open (DAIF 0x000). main.c also opens I+F on the primary before the
- * scheduler starts. EL0 is entered with SPSR 0 (EL0t, all four clear,
+ * What a kernel task runs with (ARM64): task_create sets context.daif =
+ * 0x080 (I only, task.c), switch_to restores it (context.S), and
+ * task_entry_trampoline clears I (I+F on a PI5_FIQ_TIMER build; F is
+ * already clear) only where task_entry_unmasks_irq() is true for the
+ * CPU the task starts on (task.c):
+ *   - true on QEMU, and on every CPU of a Pi 5 or Jetson build with
+ *     SECONDARY_PREEMPT or PI5_FIQ_TIMER (the default Pi 5 and Jetson
+ *     builds set SECONDARY_PREEMPT): the task runs with DAIF 0x000;
+ *   - true on CPU 0 only on a Pi 5 or Jetson build without either (for
+ *     example Jetson JETSON_HW_TICK=OFF, the stock-BL31 build): a task
+ *     started on a secondary there keeps 0x080 and is marked
+ *     entry_masked (task_runs_masked()).
+ * So a task runs with D, A and F open in both cases, and I open unless
+ * it runs masked by design.
+ *
+ * The syscall gets the same: D, A and F always come from SPSR, and I
+ * comes from SPSR unless the task runs masked, when the exception's I
+ * mask is kept. EL0 is entered with SPSR 0 (EL0t, all four clear,
  * user_entry.S) and SLM-OS user code never writes DAIF, so the SPSR an
- * SVC saves has all four clear and the syscall gets 0x000 (the test
- * below checks it on the live system).
+ * SVC saves has all four clear: the syscall runs with 0x000 for an
+ * unmasked task and 0x080 for a task_runs_masked() one.
  *
  * Why opening F (and D, A) here is safe, Jetson included: it is no
  * window a kernel task does not already have. Every kernel task on
- * Jetson runs with F open, so el1_fiq_handler's GICv3 Group 0 path is
- * already reachable from any kernel code a task runs; a syscall is
- * kernel code a task runs. A is open in every kernel task too, so an
- * SError in a syscall goes to el1_serror_handler as it would in a
- * task. D masks only debug exceptions (breakpoints, watchpoints,
+ * Jetson runs with F open, masked or not, so el1_fiq_handler's GICv3
+ * Group 0 path is already reachable from any kernel code a task runs; a
+ * syscall is kernel code a task runs. A is open in every kernel task
+ * too, so an SError in a syscall goes to el1_serror_handler as it would
+ * in a task. D masks only debug exceptions (breakpoints, watchpoints,
  * single step); SLM-OS programs none, and kernel tasks run with D open.
  *
- * S5 round 3 kept D, A and F masked here on the premise that kernel
- * tasks run with F masked; that premise was wrong (task.c's 0x080). A
- * kernel test (test_s5_syscall_infer_with_engine_lock_held) reads DAIF
- * inside a kernel task and inside the syscall, live and as saved by
- * switch_to while each is blocked, and requires them equal. */
+ * Kernel tests: test_s5_el0_syscall_daif (both branches of this helper);
+ * test_s5_syscall_infer_with_engine_lock_held reads DAIF inside a kernel
+ * task and inside the syscall on the same CPU, live and as saved by
+ * switch_to while each is blocked, and requires both equal and equal to
+ * this helper's value for the task's runs_masked. */
 #define ARCH_EL0_SYSCALL_DAIF_FROM_SPSR 0x3C0u   /* D A I F (bits 9..6) */
+#define ARCH_EL0_SYSCALL_DAIF_MASKED    0x340u   /* D A F: I stays masked */
 
-static inline uint64_t arch_el0_syscall_daif(uint64_t daif_entry, uint64_t spsr)
+static inline uint64_t arch_el0_syscall_daif(uint64_t daif_entry, uint64_t spsr,
+                                             bool runs_masked)
 {
-    return (daif_entry & ~(uint64_t)ARCH_EL0_SYSCALL_DAIF_FROM_SPSR)
-         | (spsr & (uint64_t)ARCH_EL0_SYSCALL_DAIF_FROM_SPSR);
+    uint64_t from_spsr = runs_masked ? (uint64_t)ARCH_EL0_SYSCALL_DAIF_MASKED
+                                     : (uint64_t)ARCH_EL0_SYSCALL_DAIF_FROM_SPSR;
+    return (daif_entry & ~from_spsr) | (spsr & from_spsr);
 }
 
 #if defined(ENABLE_BOOT_TESTS)

@@ -288,7 +288,8 @@ static bool ei_task_gone(uint32_t id)
 /* Poll (IRQs on, no sleep) for task `id` BLOCKED with its context saved
  * (on_cpu 0, load-acquire paired with the release in
  * sched_finish_switch), and return the DAIF switch_to saved for it. */
-static bool ei_saved_daif_when_blocked(uint32_t id, uint32_t budget_ms, uint64_t *out)
+static bool ei_saved_daif_when_blocked(uint32_t id, uint32_t budget_ms, uint64_t *out,
+                                       bool *masked)
 {
     uint64_t poll0 = s5_now_ms();
     while (s5_now_ms() - poll0 < budget_ms && !ei_task_gone(id)) {
@@ -299,6 +300,7 @@ static bool ei_saved_daif_when_blocked(uint32_t id, uint32_t budget_ms, uint64_t
             if (cur->id == id && cur->state == TASK_BLOCKED &&
                 __atomic_load_n(&cur->on_cpu, __ATOMIC_ACQUIRE) == 0u) {
                 *out = d;
+                *masked = task_runs_masked(cur);
                 return true;
             }
         }
@@ -328,8 +330,9 @@ static void test_s5_syscall_infer_with_engine_lock_held(void)
     /* The kernel task's DAIF as switch_to saved it while it sleeps
      * (task_sleep_ms -> schedule), the same path the syscall blocks on. */
     uint64_t daif_kernel_saved = ~0ull;
+    bool kernel_masked = false;
     bool kernel_seen = ei_saved_daif_when_blocked(holder->id, EI_HOLD_MS / 2u,
-                                                  &daif_kernel_saved);
+                                                  &daif_kernel_saved, &kernel_masked);
 
     struct task *u = task_create_user("s5-infer", user_infer_smoke_main, NULL,
                                       TASK_PRIORITY_NORMAL);
@@ -346,7 +349,9 @@ static void test_s5_syscall_infer_with_engine_lock_held(void)
      * in SYS_INFER's lock_yielding; it is BLOCKED only there, since
      * user_infer_smoke_main does nothing else before the syscall). */
     uint64_t daif_in_syscall = ~0ull;
-    bool daif_seen = ei_saved_daif_when_blocked(uid, EI_HOLD_MS, &daif_in_syscall);
+    bool user_masked = false;
+    bool daif_seen = ei_saved_daif_when_blocked(uid, EI_HOLD_MS, &daif_in_syscall,
+                                                &user_masked);
 
     bool finished = false;
     for (uint32_t ms = 0; ms < S5_WAIT_MS && !finished; ms++) {
@@ -368,16 +373,29 @@ static void test_s5_syscall_infer_with_engine_lock_held(void)
 
     bool live_seen = __atomic_load_n(&el0_syscall_daif_task_for_test, __ATOMIC_ACQUIRE) == uid;
     uint64_t daif_syscall_live = __atomic_load_n(&el0_syscall_daif_for_test, __ATOMIC_RELAXED);
-    uart_printf("[S5] daif: kernel task live 0x%lx saved 0x%lx (seen=%d); "
-                "syscall live 0x%lx (seen=%d) saved 0x%lx (seen=%d)\n",
+    /* The rule's value for this task (arch_el0_syscall_daif, from the
+     * exception's all-masked entry DAIF and EL0's all-clear SPSR): 0x000,
+     * or 0x080 when the task runs masked by design (task_runs_masked: a
+     * secondary on a Pi 5 or Jetson build without SECONDARY_PREEMPT or
+     * PI5_FIQ_TIMER; never on QEMU). Both tasks start on S5_CPU, so a
+     * kernel task there runs masked exactly when the EL0 task does. */
+    uint64_t daif_rule = arch_el0_syscall_daif(0x3C0u, 0x0u, user_masked);
+    uart_printf("[S5] daif: kernel task live 0x%lx saved 0x%lx (seen=%d masked=%d); "
+                "syscall live 0x%lx (seen=%d) saved 0x%lx (seen=%d masked=%d); rule 0x%lx\n",
                 (unsigned long)ei_holder_daif_live, (unsigned long)daif_kernel_saved,
-                kernel_seen ? 1 : 0, (unsigned long)daif_syscall_live, live_seen ? 1 : 0,
-                (unsigned long)daif_in_syscall, daif_seen ? 1 : 0);
+                kernel_seen ? 1 : 0, kernel_masked ? 1 : 0,
+                (unsigned long)daif_syscall_live, live_seen ? 1 : 0,
+                (unsigned long)daif_in_syscall, daif_seen ? 1 : 0, user_masked ? 1 : 0,
+                (unsigned long)daif_rule);
     TEST_ASSERT_FALSE_MESSAGE(ei_rescued,
         "EL0 SYS_INFER hung on ENGINE_LOCK held by a task on its CPU (#1439)");
     TEST_ASSERT_TRUE_MESSAGE(kernel_seen, "never saw the kernel task blocked");
     TEST_ASSERT_TRUE_MESSAGE(daif_seen, "never saw the EL0 task blocked inside SYS_INFER");
     TEST_ASSERT_TRUE_MESSAGE(live_seen, "the EL0 task's syscall DAIF was not recorded");
+    TEST_ASSERT_TRUE_MESSAGE(kernel_masked == user_masked,
+        "the kernel task and the EL0 task on one CPU differ in task_runs_masked");
+    TEST_ASSERT_TRUE_MESSAGE(daif_syscall_live == daif_rule,
+        "the syscall's live DAIF is not arch_el0_syscall_daif's value (#1439)");
     TEST_ASSERT_TRUE_MESSAGE(daif_syscall_live == ei_holder_daif_live,
         "the syscall runs with a different DAIF than a kernel task (live, #1439)");
     TEST_ASSERT_TRUE_MESSAGE(daif_in_syscall == daif_kernel_saved,
@@ -613,9 +631,10 @@ static bool fh_place_unpinned(void)
     return true;
 }
 
-/* True once task `id` has run task_exit (TERMINATED) or its slot holds
- * another task. The state is read with acquire, paired with task_exit's
- * store, so everything the task did before task_exit is visible. */
+/* True once task `id` has reached TASK_TERMINATED (task_exit) or its slot
+ * holds another task. Only a progress signal: task_exit's state store is
+ * a plain store under rq_lock, so this read orders nothing the task did
+ * before it; the caller then polls the value it wants. */
 static bool fh_task_exited(uint32_t id)
 {
     struct task *t = task_get(id);
@@ -740,14 +759,20 @@ static void test_s5_ai_hailo_set_policy_bounded_runs(void)
     /* The worker drops ALIVE first and clears its id a few instructions
      * later (ai_hailo_worker), so "not alive" alone does not order the
      * id read after the clear: round 4's QEMU x1000 read the id in that
-     * window 7 times. Wait for the worker to finish exiting (the clear
-     * precedes task_exit), then read it. */
+     * window 7 times. Wait for the worker to finish exiting, then poll
+     * the id itself (an acquire load in ai_policy_hailo_counters_for_test)
+     * for up to 500 ms: the worker clears it before task_exit, so it is 0
+     * by then unless the clear is missing. */
     bool exited = false;
     for (uint32_t ms = 0; ms < 500 && !(exited = fh_task_exited(cw.worker_id)); ms++) {
         task_sleep_ms(1);
     }
     struct ai_policy_hailo_test_counters c6;
     ai_policy_hailo_counters_for_test(&c6);
+    for (uint32_t ms = 0; ms < 500 && c6.worker_id != 0u; ms++) {
+        task_sleep_ms(1);
+        ai_policy_hailo_counters_for_test(&c6);
+    }
 
     ai_policy_hailo_set_model_placeholder(INF_INVALID_HANDLE, 0, 0);
     (void)ai_policy_hailo_set_device_for_test(old_dev);
@@ -800,22 +825,33 @@ static void test_s5_ai_hailo_set_policy_bounded_runs(void)
 /* ---------- DAIF an EL0 syscall runs with (D3) -------------------------- */
 
 #if !defined(PLATFORM_X86_64)
-/* arch_el0_syscall_daif takes all four DAIF bits from SPSR (the task's
- * EL0 state), whatever the exception's entry mask was. */
+/* arch_el0_syscall_daif, both branches: an unmasked task takes all four
+ * DAIF bits from SPSR (the task's EL0 state); a task that runs masked by
+ * design takes D, A and F from SPSR and keeps the exception's I mask. */
 static void test_s5_el0_syscall_daif(void)
 {
     const uint64_t entry = 0x3C0u;          /* D A I F all masked */
-    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(entry, 0x0u) == (uint64_t)0x000u,
-        "EL0t SPSR (all clear) must give a kernel task's DAIF 0x000 (#1439)");
-    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(entry, 0x80u) == (uint64_t)0x080u,
+    /* Unmasked task. */
+    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(entry, 0x0u, false) == (uint64_t)0x000u,
+        "EL0t SPSR (all clear) must give an unmasked kernel task's DAIF 0x000 (#1439)");
+    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(entry, 0x80u, false) == (uint64_t)0x080u,
         "SPSR.I not kept");
-    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(entry, 0x40u) == (uint64_t)0x040u,
+    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(entry, 0x40u, false) == (uint64_t)0x040u,
         "SPSR.F not kept");
-    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(0x0u, 0x3C0u) == (uint64_t)0x3C0u,
+    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(0x0u, 0x3C0u, false) == (uint64_t)0x3C0u,
         "D A I F not all taken from SPSR");
     /* SPSR bits outside DAIF (mode, NZCV) never reach DAIF. */
-    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(entry, 0xF000000Fu) == (uint64_t)0x000u,
+    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(entry, 0xF000000Fu, false) == (uint64_t)0x000u,
         "non-DAIF SPSR bits leaked into DAIF");
+    /* Task that runs masked by design (task_runs_masked). */
+    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(entry, 0x0u, true) == (uint64_t)0x080u,
+        "a masked task's syscall must get a masked kernel task's DAIF 0x080 (#1439)");
+    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(entry, 0x40u, true) == (uint64_t)0x0C0u,
+        "masked task: SPSR.F not kept");
+    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(0x0u, 0x3C0u, true) == (uint64_t)0x340u,
+        "masked task: D A F not taken from SPSR, or I taken from it");
+    TEST_ASSERT_TRUE_MESSAGE(arch_el0_syscall_daif(entry, 0xF000000Fu, true) == (uint64_t)0x080u,
+        "masked task: non-DAIF SPSR bits leaked into DAIF");
 }
 #endif /* !PLATFORM_X86_64 */
 

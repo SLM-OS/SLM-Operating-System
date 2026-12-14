@@ -591,28 +591,29 @@ void el0_sync_handler(struct trap_frame *tf)
         /* SVC from AArch64 EL0 — dispatch syscall.
          *
          * The exception masked D, A, I and F; the syscall runs with the
-         * DAIF a kernel task runs with instead (#1439): all four bits are
-         * taken from the task's EL0 state in SPSR (arch_el0_syscall_daif,
-         * arch.h, where the kernel-task DAIF and the Jetson FIQ argument
-         * are written out). Kernel tasks run with DAIF 0x000 on every
-         * build (task.c context.daif = 0x080, then the entry trampoline
-         * clears I), and EL0 runs with all four clear, so the syscall
-         * gets 0x000 too. A syscall may run a whole inference and take
-         * runtime locks that tasks hold with IRQs on (ENGINE_LOCK,
-         * OPS_LOCK, the model registry): with IRQs masked it spun in
-         * lock_yielding without yielding, and a holder preempted on this
-         * CPU never ran again (the #1093 shape). With them on it yields
-         * and sleeps like any task, and the CPU's tick preempts it. The
-         * trap frame is saved, so a nested exception cannot lose
-         * ELR/SPSR; the DAIF the exception left is restored before
-         * restore_regs writes ELR/SPSR back and erets. A task that runs
-         * masked by design (task_runs_masked) keeps the entry DAIF. */
+         * DAIF a kernel task started on this task's CPU runs with instead
+         * (#1439; arch_el0_syscall_daif in arch.h, where the kernel-task
+         * DAIF and the Jetson FIQ argument are written out): D, A and F
+         * from the task's EL0 state in SPSR, and I from SPSR too unless
+         * the task runs masked by design (task_runs_masked, set where
+         * task_entry_unmasks_irq() is false: secondaries of a Pi 5 or
+         * Jetson build without SECONDARY_PREEMPT or PI5_FIQ_TIMER), when
+         * the exception's I mask is kept. EL0 runs with all four clear,
+         * so the syscall gets 0x000, or 0x080 for a masked task, as a
+         * kernel task there would. A syscall may run a whole inference
+         * and take runtime locks that tasks hold with IRQs on
+         * (ENGINE_LOCK, OPS_LOCK, the model registry): with IRQs masked
+         * it spun in lock_yielding without yielding, and a holder
+         * preempted on this CPU never ran again (the #1093 shape). With
+         * them on it yields and sleeps like any task, and the CPU's tick
+         * preempts it. The trap frame is saved, so a nested exception
+         * cannot lose ELR/SPSR; the DAIF the exception left is restored
+         * before restore_regs writes ELR/SPSR back and erets. */
         uint64_t daif_entry;
         __asm__ volatile("mrs %0, daif" : "=r"(daif_entry));
-        if (!task_runs_masked(task_current())) {
-            uint64_t daif_task = arch_el0_syscall_daif(daif_entry, tf->spsr);
-            __asm__ volatile("msr daif, %0" :: "r"(daif_task) : "memory");
-        }
+        uint64_t daif_task = arch_el0_syscall_daif(daif_entry, tf->spsr,
+                                                   task_runs_masked(task_current()));
+        __asm__ volatile("msr daif, %0" :: "r"(daif_task) : "memory");
 #if defined(ENABLE_BOOT_TESTS)
         {
             /* Boot-test kernels only: the DAIF this syscall runs with,
