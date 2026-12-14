@@ -637,6 +637,29 @@ mod tests {
     /// loaded last: `first_candidate` is "evict the most recently loaded
     /// block" (MRU by load time). Checked decision by decision on every
     /// embedded scenario.
+    /// Candidate-order control: LRU and Bélády decide from block contents,
+    /// so reversing or shuffling the candidate list changes nothing;
+    /// first_candidate reads the slot order, so it does change.
+    #[test]
+    fn permuted_candidates_change_only_order_dependent_policies() {
+        let mut t = Vec::new();
+        for i in 0..400i32 {
+            t.push((1u8, 0u8, 0u8, (i * 7) % 23));
+            t.push((1u8, 0u8, 0u8, i % 5));
+        }
+        let blob = make_blob(&[("perm", t)]);
+        for p in ["lru", "belady"] {
+            let base = replay(blob, 0, p, 6, 1, 1).faults;
+            for v in ["@rev", "@shuf"] {
+                let name = alloc::format!("{p}{v}");
+                assert_eq!(replay(blob, 0, &name, 6, 1, 1).faults, base, "{name}");
+            }
+        }
+        let fc = replay(blob, 0, "first_candidate", 6, 1, 1).faults;
+        assert_ne!(replay(blob, 0, "first_candidate@rev", 6, 1, 1).faults, fc);
+        assert_ne!(replay(blob, 0, "first_candidate@shuf", 6, 1, 1).faults, fc);
+    }
+
     #[test]
     fn first_candidate_evicts_the_most_recently_loaded_block() {
         struct Probe {
@@ -669,6 +692,60 @@ mod tests {
             // Same fault count as first_candidate itself.
             let fc = replay(EVICTION_TRACE, s, "first_candidate", 64, 32, 0);
             assert_eq!(probe.faults, fc.faults);
+        }
+    }
+
+    /// Audit excerpt (ignored; eviction-review-1): the candidate lists
+    /// first_candidate sees in the e2e replay of one embedded scenario, with
+    /// each candidate's slot, key, load tick, last-access tick and access
+    /// count, written to `AUDIT_OUT`. Shows that index 0 is the lowest slot
+    /// and, after the first eviction, the block loaded last.
+    #[test]
+    #[ignore]
+    fn audit_first_candidate_excerpt() {
+        use std::io::Write;
+        struct Log {
+            log: Arc<Mutex<Vec<Vec<eviction::BlockMeta>>>>,
+        }
+        impl eviction::EvictionPolicy for Log {
+            fn select_victim(&mut self, c: &[eviction::BlockMeta]) -> usize {
+                self.log.lock().unwrap().push(c.to_vec());
+                0
+            }
+            fn name(&self) -> &'static str { "FirstCandidateLog" }
+        }
+        let scen: u32 = std::env::var("AUDIT_SCENARIO").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        let wlog = Arc::new(Mutex::new(Vec::new()));
+        eviction::set_eviction_policy_for_pool(
+            eviction::PoolType::Weight, std::boxed::Box::new(Log { log: wlog.clone() }));
+        eviction::set_eviction_policy_for_pool(
+            eviction::PoolType::Workspace, std::boxed::Box::new(Log { log: Arc::new(Mutex::new(Vec::new())) }));
+        assert_eq!(reset(128, 64, b"x\0", 2048, false), 0);
+        let r = run_scenario(scen).unwrap();
+        eviction::reset_to_default();
+        let mut out = std::fs::File::create(std::env::var("AUDIT_OUT").expect("AUDIT_OUT")).unwrap();
+        let l = wlog.lock().unwrap();
+        writeln!(out, "# scenario {} ({}), weight pool 64 blocks: {} accesses, {} faults, {} weight-pool decisions",
+                 scen, core::str::from_utf8(scenario_name(scen)).unwrap_or("?").trim_end_matches(char::from(0)), r.accesses, r.faults, l.len()).unwrap();
+        writeln!(out, "# ticks = feature clock / SIM_TICK_NS (one tick per replayed access); * = victim (index 0)").unwrap();
+        let tick = eviction::SIM_TICK_NS;
+        for &d in &[0usize, 1, 2, 3, 200, 201] {
+            let Some(c) = l.get(d) else { continue };
+            let newest = c.iter().map(|b| b.load_time).max().unwrap();
+            let lru = c.iter().map(|b| b.last_access_time).min().unwrap();
+            writeln!(out, "\ndecision {d}: {} candidates; newest load tick {}, oldest last-access tick {}",
+                     c.len(), newest / tick, lru / tick).unwrap();
+            writeln!(out, "  idx slot model layer load_tick last_tick count").unwrap();
+            for (i, b) in c.iter().enumerate() {
+                if i < 5 || i + 2 >= c.len() {
+                    writeln!(out, "{} {:3} {:4} {:5} {:5} {:9} {:9} {:5}{}",
+                             if i == 0 { "*" } else { " " }, i, b.block_id & 0x00FF_FFFF, b.model_id,
+                             b.layer_idx, b.load_time / tick, b.last_access_time / tick, b.access_count,
+                             if b.load_time == newest { "  <- newest load" } else if b.last_access_time == lru { "  <- LRU" } else { "" }).unwrap();
+                } else if i == 5 {
+                    writeln!(out, "  ...").unwrap();
+                }
+            }
         }
     }
 

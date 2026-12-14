@@ -201,6 +201,54 @@ mod imp {
         }
     }
 
+    /// Control for the candidate-order audit: shows `inner` the candidates
+    /// reversed (`reverse`) or in a seeded shuffle, and maps its choice
+    /// back. A policy whose choice depends only on candidate contents
+    /// gives the same faults either way; one that reads the slot order
+    /// (first_candidate) does not.
+    pub struct Permuted {
+        inner: Box<dyn EvictionPolicy + Send>,
+        reverse: bool,
+        rng: RandomPolicy,
+        perm: Vec<usize>,
+        buf: Vec<BlockMeta>,
+    }
+
+    impl Permuted {
+        pub fn new(inner: Box<dyn EvictionPolicy + Send>, reverse: bool, seed: u64) -> Self {
+            Permuted { inner, reverse, rng: RandomPolicy::new(seed), perm: Vec::new(), buf: Vec::new() }
+        }
+    }
+
+    impl EvictionPolicy for Permuted {
+        fn select_victim(&mut self, c: &[BlockMeta]) -> usize {
+            let n = c.len();
+            self.perm.clear();
+            self.perm.extend(0..n);
+            if self.reverse {
+                self.perm.reverse();
+            } else {
+                for i in (1..n).rev() {
+                    let j = (self.rng.next() % (i as u64 + 1)) as usize;
+                    self.perm.swap(i, j);
+                }
+            }
+            self.buf.clear();
+            self.buf.extend(self.perm.iter().map(|&i| c[i]));
+            let v = self.inner.select_victim(&self.buf);
+            self.perm[v]
+        }
+        fn update_feedback(&mut self, block_id: u32, was_fault: bool) {
+            self.inner.update_feedback(block_id, was_fault);
+        }
+        fn reset(&mut self) {
+            self.inner.reset();
+        }
+        fn name(&self) -> &'static str {
+            "Permuted"
+        }
+    }
+
     #[derive(Default)]
     pub struct LoadMru;
 
@@ -388,6 +436,18 @@ mod imp {
             "arc_ref" => {
                 let st = StdArc::new(Mutex::new(ArcState::new(capacity, pool)));
                 Some((Box::new(Arc::new(st.clone())), Some(st)))
+            }
+            _ if name.ends_with("@rev") || name.ends_with("@shuf") => {
+                let (base, rev) = match name.strip_suffix("@rev") {
+                    Some(b) => (b, true),
+                    None => (name.strip_suffix("@shuf").unwrap(), false),
+                };
+                if base.contains('@') || base == "arc_ref" {
+                    return None; // arc_ref's observer is keyed to the unwrapped policy
+                }
+                let (inner, _) = make(base, keys, seed, capacity, pool)?;
+                let s = seed ^ 0x5EED_0000 ^ ((pool as u64) << 48);
+                Some((Box::new(Permuted::new(inner, rev, s)), None))
             }
             _ => crate::mm::eviction::registry::make_policy_by_name(name).map(|p| (p, None)),
         }
