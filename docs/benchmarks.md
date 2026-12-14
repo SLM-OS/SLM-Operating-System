@@ -499,6 +499,17 @@ distribution) are in
 [`results.md`, "Eviction quality"](results.md#eviction-quality). Method detail:
 `docs/eviction.md`.
 
+`bench eviction-decide [--cands N] [--iters N] [--policy p] [--file f]`
+measures what a decision costs against what it can save. It reports each
+policy's per-decision `select_victim` latency (p50, p99, mean, min, max over
+20,000 decisions after 1,000 warm-up, 64 candidates by default, on 16 fixed
+candidate lists with the feature inputs pinned). It also reports the cost of
+filling one 2 MB model_mem block: a copy from RAM, and with `--file` a 2 MB
+read from that file at 32 offsets. Every latency sample includes one pair of
+clock reads (printed as the timer floor). The verb was added for
+eviction-review-1 (`docs/archive/structural/eviction-review-1.md`), where the
+break-even analysis lives.
+
 `bench eviction-e2e --counts` prints exact fault counts instead of rounded
 percentages; use it when two runs must be compared exactly. Both eviction
 verbs are hermetic since #1442: feature time is the replay's own logical clock,
