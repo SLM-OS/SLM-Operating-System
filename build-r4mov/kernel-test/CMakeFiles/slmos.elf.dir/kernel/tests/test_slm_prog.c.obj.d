@@ -1,0 +1,23 @@
+CMakeFiles/slmos.elf.dir/kernel/tests/test_slm_prog.c.obj: \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/test_slm_prog.c \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/unity.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stdint.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stdint-gcc.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stddef.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../gpu/nvidia/ga10b_chan.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stdbool.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../gpu/nvidia/ga10b_cold.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../gpu/nvidia/ga10b_prog.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../gpu/nvidia/ga10b_qmd.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../gpu/nvidia/ga10b_channel_handoff.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/oplib_gpu_as.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/slm_ffi.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/config.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/slm_prog.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/pmm.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/dtb.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/generated/slm_kernels_gen.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/test_boot_path.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/boot_source.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/efi_prereloc.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/string.h

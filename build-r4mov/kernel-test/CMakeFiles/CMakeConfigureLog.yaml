@@ -1,0 +1,198 @@
+
+---
+events:
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/usr/share/cmake-3.28/Modules/CMakeDetermineSystem.cmake:228 (message)"
+      - "CMakeLists.txt:4 (project)"
+    message: |
+      The target system is: Generic -  - aarch64
+      The host system is: Linux - 7.0.0-43-generic - x86_64
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/usr/share/cmake-3.28/Modules/CMakeDetermineCompilerId.cmake:17 (message)"
+      - "/usr/share/cmake-3.28/Modules/CMakeDetermineCompilerId.cmake:64 (__determine_compiler_id_test)"
+      - "/usr/share/cmake-3.28/Modules/CMakeDetermineCCompiler.cmake:123 (CMAKE_DETERMINE_COMPILER_ID)"
+      - "CMakeLists.txt:4 (project)"
+    message: |
+      Compiling the C compiler identification source file "CMakeCCompilerId.c" succeeded.
+      Compiler: /opt/arm-gnu-toolchain/bin/aarch64-none-elf-gcc 
+      Build flags: -ffreestanding;-nostdlib
+      Id flags:  
+      
+      The output was:
+      0
+      /opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/bin/ld: warning: cannot find entry symbol _start; defaulting to 0000000000400000
+      
+      
+      Compilation of the C compiler identification source "CMakeCCompilerId.c" produced "a.out"
+      
+      The C compiler identification is GNU, found in:
+        /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/3.28.3/CompilerIdC/a.out
+      
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/usr/share/cmake-3.28/Modules/CMakeDetermineCompilerId.cmake:1131 (message)"
+      - "/usr/share/cmake-3.28/Modules/CMakeDetermineASMCompiler.cmake:131 (CMAKE_DETERMINE_COMPILER_ID_VENDOR)"
+      - "CMakeLists.txt:4 (project)"
+    message: |
+      Checking whether the ASM compiler is GNU using "--version" matched "(GNU assembler)|(GCC)|(Free Software Foundation)":
+      aarch64-none-elf-gcc (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 13.3.1 20240614
+      Copyright (C) 2023 Free Software Foundation, Inc.
+      This is free software; see the source for copying conditions.  There is NO
+      warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+      
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/usr/share/cmake-3.28/Modules/CMakeDetermineCompilerABI.cmake:57 (try_compile)"
+      - "/usr/share/cmake-3.28/Modules/CMakeTestCCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:4 (project)"
+    checks:
+      - "Detecting C compiler ABI info"
+    directories:
+      source: "/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/CMakeScratch/TryCompile-MFKCuF"
+      binary: "/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/CMakeScratch/TryCompile-MFKCuF"
+    cmakeVariables:
+      CMAKE_C_FLAGS: "-ffreestanding -nostdlib"
+      CMAKE_C_FLAGS_DEBUG: "-g"
+      CMAKE_EXE_LINKER_FLAGS: ""
+    buildResult:
+      variable: "CMAKE_C_ABI_COMPILED"
+      cached: true
+      stdout: |
+        Change Dir: '/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/CMakeScratch/TryCompile-MFKCuF'
+        
+        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_286d9/fast
+        gmake[3]: Entering directory '/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/CMakeScratch/TryCompile-MFKCuF'
+        /usr/bin/gmake  -f CMakeFiles/cmTC_286d9.dir/build.make CMakeFiles/cmTC_286d9.dir/build
+        gmake[4]: Entering directory '/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/CMakeScratch/TryCompile-MFKCuF'
+        Building C object CMakeFiles/cmTC_286d9.dir/CMakeCCompilerABI.c.obj
+        /opt/arm-gnu-toolchain/bin/aarch64-none-elf-gcc   -ffreestanding -nostdlib    -v -o CMakeFiles/cmTC_286d9.dir/CMakeCCompilerABI.c.obj -c /usr/share/cmake-3.28/Modules/CMakeCCompilerABI.c
+        Using built-in specs.
+        COLLECT_GCC=/opt/arm-gnu-toolchain/bin/aarch64-none-elf-gcc
+        Target: aarch64-none-elf
+        Configured with: /data/jenkins/workspace/GNU-toolchain/arm-13/src/gcc/configure --target=aarch64-none-elf --prefix=/data/jenkins/workspace/GNU-toolchain/arm-13/build-aarch64-none-elf/install --with-gmp=/data/jenkins/workspace/GNU-toolchain/arm-13/build-aarch64-none-elf/host-tools --with-mpfr=/data/jenkins/workspace/GNU-toolchain/arm-13/build-aarch64-none-elf/host-tools --with-mpc=/data/jenkins/workspace/GNU-toolchain/arm-13/build-aarch64-none-elf/host-tools --with-isl=/data/jenkins/workspace/GNU-toolchain/arm-13/build-aarch64-none-elf/host-tools --disable-shared --disable-nls --disable-threads --disable-tls --enable-checking=release --enable-languages=c,c++,fortran --with-newlib --with-gnu-as --with-headers=yes --with-gnu-ld --with-native-system-header-dir=/include --with-sysroot=/data/jenkins/workspace/GNU-toolchain/arm-13/build-aarch64-none-elf/install/aarch64-none-elf --with-pkgversion='Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)' --with-bugurl=https://bugs.linaro.org/
+        Thread model: single
+        Supported LTO compression algorithms: zlib
+        gcc version 13.3.1 20240614 (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 
+        COLLECT_GCC_OPTIONS='-ffreestanding' '-nostdlib' '-v' '-o' 'CMakeFiles/cmTC_286d9.dir/CMakeCCompilerABI.c.obj' '-c' '-mlittle-endian' '-mabi=lp64' '-dumpdir' 'CMakeFiles/cmTC_286d9.dir/'
+         /opt/arm-gnu-toolchain/bin/../libexec/gcc/aarch64-none-elf/13.3.1/cc1 -quiet -v -iprefix /opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/ -isysroot /opt/arm-gnu-toolchain/bin/../aarch64-none-elf /usr/share/cmake-3.28/Modules/CMakeCCompilerABI.c -quiet -dumpdir CMakeFiles/cmTC_286d9.dir/ -dumpbase CMakeCCompilerABI.c.c -dumpbase-ext .c -mlittle-endian -mabi=lp64 -version -ffreestanding -o /tmp/cccME091.s
+        GNU C17 (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) version 13.3.1 20240614 (aarch64-none-elf)
+        	compiled by GNU C version 4.8.5 20150623 (Red Hat 4.8.5-44), GMP version 6.2.1, MPFR version 3.1.6, MPC version 1.0.3, isl version isl-0.15-1-g835ea3a-GMP
+        
+        GGC heuristics: --param ggc-min-expand=100 --param ggc-min-heapsize=131072
+        ignoring duplicate directory "/opt/arm-gnu-toolchain/bin/../lib/gcc/../../lib/gcc/aarch64-none-elf/13.3.1/include"
+        ignoring nonexistent directory "/opt/arm-gnu-toolchain/bin/../aarch64-none-elf/usr/local/include"
+        ignoring duplicate directory "/opt/arm-gnu-toolchain/bin/../lib/gcc/../../lib/gcc/aarch64-none-elf/13.3.1/include-fixed"
+        ignoring duplicate directory "/opt/arm-gnu-toolchain/bin/../lib/gcc/../../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/include"
+        ignoring duplicate directory "/opt/arm-gnu-toolchain/bin/../aarch64-none-elf/include"
+        #include "..." search starts here:
+        #include <...> search starts here:
+         /opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/include
+         /opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/include-fixed
+         /opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/include
+        End of search list.
+        Compiler executable checksum: 5c973211d156bee90ede1030f1589755
+        COLLECT_GCC_OPTIONS='-ffreestanding' '-nostdlib' '-v' '-o' 'CMakeFiles/cmTC_286d9.dir/CMakeCCompilerABI.c.obj' '-c' '-mlittle-endian' '-mabi=lp64' '-dumpdir' 'CMakeFiles/cmTC_286d9.dir/'
+         /opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/bin/as -v -EL -mabi=lp64 -o CMakeFiles/cmTC_286d9.dir/CMakeCCompilerABI.c.obj /tmp/cccME091.s
+        GNU assembler version 2.42.0 (aarch64-none-elf) using BFD version (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 2.42.0.20240614
+        COMPILER_PATH=/opt/arm-gnu-toolchain/bin/../libexec/gcc/aarch64-none-elf/13.3.1/:/opt/arm-gnu-toolchain/bin/../libexec/gcc/:/opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/bin/
+        LIBRARY_PATH=/opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/:/opt/arm-gnu-toolchain/bin/../lib/gcc/:/opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/lib/:/opt/arm-gnu-toolchain/bin/../aarch64-none-elf/lib/
+        COLLECT_GCC_OPTIONS='-ffreestanding' '-nostdlib' '-v' '-o' 'CMakeFiles/cmTC_286d9.dir/CMakeCCompilerABI.c.obj' '-c' '-mlittle-endian' '-mabi=lp64' '-dumpdir' 'CMakeFiles/cmTC_286d9.dir/CMakeCCompilerABI.c.'
+        Linking C static library libcmTC_286d9.a
+        /usr/bin/cmake -P CMakeFiles/cmTC_286d9.dir/cmake_clean_target.cmake
+        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_286d9.dir/link.txt --verbose=1
+        /opt/arm-gnu-toolchain/bin/aarch64-none-elf-ar qc libcmTC_286d9.a CMakeFiles/cmTC_286d9.dir/CMakeCCompilerABI.c.obj
+        /opt/arm-gnu-toolchain/bin/aarch64-none-elf-ranlib libcmTC_286d9.a
+        gmake[4]: Leaving directory '/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/CMakeScratch/TryCompile-MFKCuF'
+        gmake[3]: Leaving directory '/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/CMakeScratch/TryCompile-MFKCuF'
+        
+      exitCode: 0
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/usr/share/cmake-3.28/Modules/CMakeDetermineCompilerABI.cmake:127 (message)"
+      - "/usr/share/cmake-3.28/Modules/CMakeTestCCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:4 (project)"
+    message: |
+      Parsed C implicit include dir info: rv=done
+        found start of include info
+        found start of implicit include info
+          add: [/opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/include]
+          add: [/opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/include-fixed]
+          add: [/opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/include]
+        end of search list found
+        collapse include dir [/opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/include] ==> [/opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include]
+        collapse include dir [/opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/include-fixed] ==> [/opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include-fixed]
+        collapse include dir [/opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/include] ==> [/opt/arm-gnu-toolchain/aarch64-none-elf/include]
+        implicit include dirs: [/opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include;/opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include-fixed;/opt/arm-gnu-toolchain/aarch64-none-elf/include]
+      
+      
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/usr/share/cmake-3.28/Modules/CMakeDetermineCompilerABI.cmake:159 (message)"
+      - "/usr/share/cmake-3.28/Modules/CMakeTestCCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:4 (project)"
+    message: |
+      Parsed C implicit link information:
+        link line regex: [^( *|.*[/\\])(aarch64-none-elf-ld|CMAKE_LINK_STARTFILE-NOTFOUND|([^/\\]+-)?ld|collect2)[^/\\]*( |$)]
+        ignore line: [Change Dir: '/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/CMakeScratch/TryCompile-MFKCuF']
+        ignore line: []
+        ignore line: [Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_286d9/fast]
+        ignore line: [gmake[3]: Entering directory '/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/CMakeScratch/TryCompile-MFKCuF']
+        ignore line: [/usr/bin/gmake  -f CMakeFiles/cmTC_286d9.dir/build.make CMakeFiles/cmTC_286d9.dir/build]
+        ignore line: [gmake[4]: Entering directory '/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/CMakeScratch/TryCompile-MFKCuF']
+        ignore line: [Building C object CMakeFiles/cmTC_286d9.dir/CMakeCCompilerABI.c.obj]
+        ignore line: [/opt/arm-gnu-toolchain/bin/aarch64-none-elf-gcc   -ffreestanding -nostdlib    -v -o CMakeFiles/cmTC_286d9.dir/CMakeCCompilerABI.c.obj -c /usr/share/cmake-3.28/Modules/CMakeCCompilerABI.c]
+        ignore line: [Using built-in specs.]
+        ignore line: [COLLECT_GCC=/opt/arm-gnu-toolchain/bin/aarch64-none-elf-gcc]
+        ignore line: [Target: aarch64-none-elf]
+        ignore line: [Configured with: /data/jenkins/workspace/GNU-toolchain/arm-13/src/gcc/configure --target=aarch64-none-elf --prefix=/data/jenkins/workspace/GNU-toolchain/arm-13/build-aarch64-none-elf/install --with-gmp=/data/jenkins/workspace/GNU-toolchain/arm-13/build-aarch64-none-elf/host-tools --with-mpfr=/data/jenkins/workspace/GNU-toolchain/arm-13/build-aarch64-none-elf/host-tools --with-mpc=/data/jenkins/workspace/GNU-toolchain/arm-13/build-aarch64-none-elf/host-tools --with-isl=/data/jenkins/workspace/GNU-toolchain/arm-13/build-aarch64-none-elf/host-tools --disable-shared --disable-nls --disable-threads --disable-tls --enable-checking=release --enable-languages=c,c++,fortran --with-newlib --with-gnu-as --with-headers=yes --with-gnu-ld --with-native-system-header-dir=/include --with-sysroot=/data/jenkins/workspace/GNU-toolchain/arm-13/build-aarch64-none-elf/install/aarch64-none-elf --with-pkgversion='Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)' --with-bugurl=https://bugs.linaro.org/]
+        ignore line: [Thread model: single]
+        ignore line: [Supported LTO compression algorithms: zlib]
+        ignore line: [gcc version 13.3.1 20240614 (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) ]
+        ignore line: [COLLECT_GCC_OPTIONS='-ffreestanding' '-nostdlib' '-v' '-o' 'CMakeFiles/cmTC_286d9.dir/CMakeCCompilerABI.c.obj' '-c' '-mlittle-endian' '-mabi=lp64' '-dumpdir' 'CMakeFiles/cmTC_286d9.dir/']
+        ignore line: [ /opt/arm-gnu-toolchain/bin/../libexec/gcc/aarch64-none-elf/13.3.1/cc1 -quiet -v -iprefix /opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/ -isysroot /opt/arm-gnu-toolchain/bin/../aarch64-none-elf /usr/share/cmake-3.28/Modules/CMakeCCompilerABI.c -quiet -dumpdir CMakeFiles/cmTC_286d9.dir/ -dumpbase CMakeCCompilerABI.c.c -dumpbase-ext .c -mlittle-endian -mabi=lp64 -version -ffreestanding -o /tmp/cccME091.s]
+        ignore line: [GNU C17 (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) version 13.3.1 20240614 (aarch64-none-elf)]
+        ignore line: [	compiled by GNU C version 4.8.5 20150623 (Red Hat 4.8.5-44)  GMP version 6.2.1  MPFR version 3.1.6  MPC version 1.0.3  isl version isl-0.15-1-g835ea3a-GMP]
+        ignore line: []
+        ignore line: [GGC heuristics: --param ggc-min-expand=100 --param ggc-min-heapsize=131072]
+        ignore line: [ignoring duplicate directory "/opt/arm-gnu-toolchain/bin/../lib/gcc/../../lib/gcc/aarch64-none-elf/13.3.1/include"]
+        ignore line: [ignoring nonexistent directory "/opt/arm-gnu-toolchain/bin/../aarch64-none-elf/usr/local/include"]
+        ignore line: [ignoring duplicate directory "/opt/arm-gnu-toolchain/bin/../lib/gcc/../../lib/gcc/aarch64-none-elf/13.3.1/include-fixed"]
+        ignore line: [ignoring duplicate directory "/opt/arm-gnu-toolchain/bin/../lib/gcc/../../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/include"]
+        ignore line: [ignoring duplicate directory "/opt/arm-gnu-toolchain/bin/../aarch64-none-elf/include"]
+        ignore line: [#include "..." search starts here:]
+        ignore line: [#include <...> search starts here:]
+        ignore line: [ /opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/include]
+        ignore line: [ /opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/include-fixed]
+        ignore line: [ /opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/include]
+        ignore line: [End of search list.]
+        ignore line: [Compiler executable checksum: 5c973211d156bee90ede1030f1589755]
+        ignore line: [COLLECT_GCC_OPTIONS='-ffreestanding' '-nostdlib' '-v' '-o' 'CMakeFiles/cmTC_286d9.dir/CMakeCCompilerABI.c.obj' '-c' '-mlittle-endian' '-mabi=lp64' '-dumpdir' 'CMakeFiles/cmTC_286d9.dir/']
+        ignore line: [ /opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/bin/as -v -EL -mabi=lp64 -o CMakeFiles/cmTC_286d9.dir/CMakeCCompilerABI.c.obj /tmp/cccME091.s]
+        ignore line: [GNU assembler version 2.42.0 (aarch64-none-elf) using BFD version (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 2.42.0.20240614]
+        ignore line: [COMPILER_PATH=/opt/arm-gnu-toolchain/bin/../libexec/gcc/aarch64-none-elf/13.3.1/:/opt/arm-gnu-toolchain/bin/../libexec/gcc/:/opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/bin/]
+        ignore line: [LIBRARY_PATH=/opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/:/opt/arm-gnu-toolchain/bin/../lib/gcc/:/opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/lib/:/opt/arm-gnu-toolchain/bin/../aarch64-none-elf/lib/]
+        ignore line: [COLLECT_GCC_OPTIONS='-ffreestanding' '-nostdlib' '-v' '-o' 'CMakeFiles/cmTC_286d9.dir/CMakeCCompilerABI.c.obj' '-c' '-mlittle-endian' '-mabi=lp64' '-dumpdir' 'CMakeFiles/cmTC_286d9.dir/CMakeCCompilerABI.c.']
+        ignore line: [Linking C static library libcmTC_286d9.a]
+        ignore line: [/usr/bin/cmake -P CMakeFiles/cmTC_286d9.dir/cmake_clean_target.cmake]
+        ignore line: [/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_286d9.dir/link.txt --verbose=1]
+        ignore line: [/opt/arm-gnu-toolchain/bin/aarch64-none-elf-ar qc libcmTC_286d9.a CMakeFiles/cmTC_286d9.dir/CMakeCCompilerABI.c.obj]
+        ignore line: [/opt/arm-gnu-toolchain/bin/aarch64-none-elf-ranlib libcmTC_286d9.a]
+        ignore line: [gmake[4]: Leaving directory '/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/CMakeScratch/TryCompile-MFKCuF']
+        ignore line: [gmake[3]: Leaving directory '/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/CMakeScratch/TryCompile-MFKCuF']
+        ignore line: []
+        ignore line: []
+        implicit libs: []
+        implicit objs: []
+        implicit dirs: []
+        implicit fwks: []
+      
+      
+...

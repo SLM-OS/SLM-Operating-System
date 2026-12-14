@@ -850,7 +850,20 @@ round trip on pi-5-1 and +107.5 ns on jetson-nano-2):
   and the enqueue (`add_to_cpu_queue_locked`, which clears it) has not run
   yet. Neither `task_kill` nor `scheduler_terminate_task` marks such a
   task TERMINATED, because the enqueue does not look at the state: they
-  retry for up to 1 s until it is queued. A READY task on no queue with
+  retry for up to 1 s until it is queued. The enqueue clears the flag with
+  a release store only when it is set (a plain read first), so the common
+  enqueue of a task that was never in transit, such as `schedule()`
+  re-queueing the task that yielded, stores nothing. Between attempts the
+  inspectors back off (`task_inspect_backoff`: a spin that doubles from 16
+  to 4096 relax instructions with no lock held), so a waker in
+  `task_wait_quiesce`, which polls `t->wait_lock` with IRQs masked and the
+  wait's lock held, finds the word free for a growing interval. That wait
+  has no fairness of its own: it is bounded by the inspectors' limits
+  (1 s for `task_kill` and `scheduler_terminate_task`,
+  `SCHED_AFFINITY_TRANSIT_US` for `sched_set_task_affinity`).
+  `test_terminate_vs_real_steal` and `test_terminate_vs_real_rebalance`
+  terminate a task inside the real steal and rebalance windows
+  (race points 406, 407 and 403). A READY task on no queue with
   the flag clear was removed by `scheduler_remove_task` or never queued;
   `task_kill` leaves it to its creator (`TASK_KILL_BUSY` after 1 s),
   `scheduler_terminate_task` (whose caller holds it) marks it TERMINATED.

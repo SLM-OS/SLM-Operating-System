@@ -1,0 +1,36 @@
+CMakeFiles/slmos.elf.dir/kernel/tests/test_camera.c.obj: \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/test_camera.c \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/unity.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stdint.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stdint-gcc.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stddef.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/camera.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/camrtc.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/camrtc_capture.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/camrtc_channels.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/camrtc_ivc.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stdbool.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/camrtc_layout.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/gpio_tegra.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/i2c_tegra.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/spinlock.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/cacheline.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/platform.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/imx219.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/imx219_session.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/pi_mutex.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/nvcsi.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/platform.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/tegra234_clocks.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/boot_source.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/efi_prereloc.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/bpmp.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/pi_mutex.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/sched.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/task.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stdalign.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/config.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/task_layout.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/smp.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/sched_diag.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/tests/../include/task.h

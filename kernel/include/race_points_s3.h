@@ -37,4 +37,14 @@
  * (a mover landing the task on a third CPU in between). */
 #define RI_S3_MIGRATE_SAMECPU    405u
 
+/* schedule(), work stealing: sched_try_steal has taken a task off the
+ * victim's queue (in_transit set) and released rq_lock[victim], before
+ * this CPU's rq_lock is taken to queue it (a terminate racing the steal). */
+#define RI_S3_STEAL_IN_HAND      406u
+
+/* sched_rebalance_tick: the candidate taken off the busy CPU's queue
+ * (in_transit set) and rq_lock[busy] released, before
+ * scheduler_add_task_to_cpu queues it on the idle CPU. */
+#define RI_S3_REBALANCE_IN_HAND  407u
+
 #endif /* SLMOS_RACE_POINTS_S3_H */

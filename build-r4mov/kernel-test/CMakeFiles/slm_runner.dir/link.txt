@@ -1,0 +1,2 @@
+/opt/arm-gnu-toolchain/bin/aarch64-none-elf-ar qc libslm_runner.a CMakeFiles/slm_runner.dir/kernel/src/slm_runner.c.obj
+/opt/arm-gnu-toolchain/bin/aarch64-none-elf-ranlib libslm_runner.a

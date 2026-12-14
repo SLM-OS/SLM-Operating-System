@@ -1,0 +1,20 @@
+CMakeFiles/slmos.elf.dir/kernel/src/admin_telemetry.c.obj: \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/src/admin_telemetry.c \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/admin_telemetry.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/latency_hist.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stdint.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stdint-gcc.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/rate_ewma.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stdbool.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stddef.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/latency_hist.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/platform.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/pmm.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/dtb.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/rate_ewma.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/slm_ffi.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/config.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/smp.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/string.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/sched_diag.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/cacheline.h

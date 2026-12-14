@@ -1,0 +1,10 @@
+/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/slmos.elf.dir
+/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/generate_build_info.dir
+/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/slm_kernels_header.dir
+/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/lua.dir
+/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/slm_shell.dir
+/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/slm_runner.dir
+/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/nanopb.dir
+/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/kprintf_float.dir
+/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/edit_cache.dir
+/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/build-r4mov/kernel-test/CMakeFiles/rebuild_cache.dir

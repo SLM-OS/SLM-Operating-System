@@ -1,0 +1,2 @@
+/opt/arm-gnu-toolchain/bin/aarch64-none-elf-ar qc libnanopb.a CMakeFiles/nanopb.dir/kernel/lib/nanopb/pb_common.c.obj CMakeFiles/nanopb.dir/kernel/lib/nanopb/pb_decode.c.obj CMakeFiles/nanopb.dir/kernel/lib/nanopb/pb_encode.c.obj CMakeFiles/nanopb.dir/kernel/ai_accel/hailo/hef.pb.c.obj
+/opt/arm-gnu-toolchain/bin/aarch64-none-elf-ranlib libnanopb.a

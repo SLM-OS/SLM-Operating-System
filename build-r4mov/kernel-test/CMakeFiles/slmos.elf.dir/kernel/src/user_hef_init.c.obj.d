@@ -1,0 +1,35 @@
+CMakeFiles/slmos.elf.dir/kernel/src/user_hef_init.c.obj: \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/src/user_hef_init.c \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/vfs.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stdint.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stdint-gcc.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stddef.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/littlefs_slm.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stdbool.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/blkdev.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/lib/littlefs/lfs.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/lib/littlefs/lfs_util.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/string.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/inttypes.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/newlib.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/_newlib_version.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/sys/config.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/machine/ieeefp.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/sys/features.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/sys/_intsup.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/_ansi.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/stdlib.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/sys/reent.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/_ansi.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/sys/cdefs.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/machine/_default_types.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/sys/_types.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/machine/_types.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/sys/lock.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/machine/stdlib.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/assert.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/stdio.h \
+ /opt/arm-gnu-toolchain/lib/gcc/aarch64-none-elf/13.3.1/include/stdarg.h \
+ /opt/arm-gnu-toolchain/aarch64-none-elf/include/sys/stdio.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/uart.h \
+ /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/S3/kernel/include/platform.h

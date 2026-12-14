@@ -1,0 +1,2 @@
+/opt/arm-gnu-toolchain/bin/aarch64-none-elf-ar qc libkprintf_float.a CMakeFiles/kprintf_float.dir/kernel/src/kprintf_float.c.obj
+/opt/arm-gnu-toolchain/bin/aarch64-none-elf-ranlib libkprintf_float.a

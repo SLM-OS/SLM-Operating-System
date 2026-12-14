@@ -1,0 +1,2 @@
+/opt/arm-gnu-toolchain/bin/aarch64-none-elf-ar qc libslm_shell.a CMakeFiles/slm_shell.dir/kernel/src/slm_shell.c.obj
+/opt/arm-gnu-toolchain/bin/aarch64-none-elf-ranlib libslm_shell.a

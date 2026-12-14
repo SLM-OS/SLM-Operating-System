@@ -28,6 +28,7 @@
  */
 
 #include "unity.h"
+#include "config.h"
 #include "test_harness.h"
 #include "test_wait.h"
 #include "task.h"
@@ -1362,11 +1363,17 @@ static void test_terminate_in_transit_ready(void)
  *      after 64 `yield` instructions with T left on CPU 3 (`claimed_moved`);
  *      the benchmark returned 0 at once.
  *  (b) No mover ever queues T: the call must return 1 (not moved) within
- *      SCHED_AFFINITY_TRANSIT_US plus 500 ms, not 0. The margin is for QEMU
- *      host load (one run under a loaded host took 152 ms); an unbounded
- *      retry never returns at all.
+ *      SCHED_AFFINITY_TRANSIT_US plus S3_AFF_MARGIN_US, not 0: 50 ms on
+ *      hardware (pi-5-1 and jetson-nano-2 returned in 100.0 ms), 500 ms
+ *      on QEMU for host load (one run under a loaded host took 152 ms).
+ *      An unbounded retry never returns at all.
  * ---------------------------------------------------------------------------- */
 #define S3_AFF_LATE_ITERS   S3_R3_ITERS
+#if defined(PLATFORM_RASPI5) || defined(PLATFORM_JETSON_ORIN_NANO)
+#define S3_AFF_MARGIN_US    50000u
+#else
+#define S3_AFF_MARGIN_US    500000u
+#endif
 #define S3_AFF_NEVER_ITERS  3u
 
 static void test_set_affinity_in_transit(void)
@@ -1451,7 +1458,7 @@ static void test_set_affinity_in_transit(void)
         if (rc == 0) {
             never_rc0++;
         }
-        if (us > SCHED_AFFINITY_TRANSIT_US + 500000u) {
+        if (us > SCHED_AFFINITY_TRANSIT_US + S3_AFF_MARGIN_US) {
             never_slow++;
         }
         sched_test_enqueue(t, 2);               /* the mover lands at last */
@@ -1732,12 +1739,16 @@ static void test_migrate_blocked_hint_vs_wake(void)
             in_window++;
         }
         /* One scan gives the queue and assigned_cpu read under that queue's
-         * lock. With WORK_STEALING=ON the woken W (affinity any) can be
-         * stolen while the test looks: a scan can miss it (moving to a CPU
-         * already scanned, or between a thief's dequeue and enqueue), and
-         * an unlocked assigned_cpu read can belong to another moment. The
-         * test used to scan twice and read assigned_cpu unlocked, which gave
-         * one `lost` in 20 FN runs with stealing on (33eac59c). */
+         * lock, retried for 100 ms. The test used to scan twice and read
+         * assigned_cpu unlocked; one FN run of 20 with stealing on at
+         * 33eac59c reported `lost` 2 (W on no queue in either scan). The
+         * cause is a hypothesis, not captured: with WORK_STEALING=ON the
+         * woken W (affinity any) can be stolen while the test looks, and a
+         * scan then misses it (it moves to a CPU already scanned, or is
+         * between a thief's dequeue and enqueue). 4500 iterations of the
+         * old check with this diagnostic print added saw lost 0. The
+         * print stays: a line with in_transit=1, or ran=0 and still on no
+         * queue 100 ms later, would be a kernel loss, not the test. */
         uint32_t a = 0;
         int q = -1;
         bool queued;
@@ -2163,6 +2174,313 @@ static void test_terminate_vs_wake_enqueue(void)
                              "terminate marked W in transit and the wake queued it");
     TEST_ASSERT_EQUAL_UINT32(0, not_terminated);
 }
+
+/* ----------------------------------------------------------------------------
+ * scheduler_terminate_task against the real movers (sched-1 S3 r3 critic
+ * defect 1). test_terminate_in_transit_ready takes T with the test helper
+ * sched_test_dequeue_transit, which sets in_transit itself, so it does not
+ * cover the stores in sched_try_steal and sched_rebalance_tick. These two
+ * tests let the real mover take T and terminate it in the mover's window:
+ *
+ *  - steal (WORK_STEALING=ON only): T (LOW, affinity any) is queued on CPU
+ *    1 behind a holder; CPUs 2 and up are held with empty queues, so the
+ *    first of them to run schedule() steals T. RI_S3_STEAL_IN_HAND delays
+ *    that thief 3 ms between sched_try_steal's unlock and schedule()'s
+ *    add_to_cpu_queue_locked, and CPU 0 calls scheduler_terminate_task(T)
+ *    in the delay. CPU 0 has a pinned filler queued so it never steals T
+ *    itself. Without the in_transit store in sched_try_steal the terminate
+ *    marks T TERMINATED (its remove on CPU 1 finds nothing), the thief then
+ *    queues a TERMINATED task (`terminated_queued`, round-2 defect 1).
+ *  - rebalance: T is queued on CPU 1 behind the actor (HIGH, never calls
+ *    schedule()) with S3_REB_FILL pinned fillers, every other CPU has one
+ *    pinned filler (so no CPU steals T), and CPU 0 (IRQs masked) calls
+ *    sched_rebalance_tick(0) until it moves T. The actor (CPU 1) calls
+ *    scheduler_terminate_task(T) in a 3 ms delay at one of two points:
+ *    RI_S3_REBALANCE_IN_HAND (after the rebalance's unlock, before
+ *    scheduler_add_task_to_cpu) or RI_S3_ENQUEUE_CHECKED (inside
+ *    scheduler_add_task_to_cpu, after its READY check, before rq_lock).
+ *    Without the in_transit store in sched_rebalance_tick, a TERMINATED
+ *    stored in the second window is queued by the enqueue
+ *    (`terminated_queued`); one stored in the first is caught by
+ *    scheduler_add_task_to_cpu's READY check, so only the second window
+ *    shows the defect.
+ *
+ * An iteration counts only if T was in the mover's hands when the delay
+ * was seen (READY and on no queue): `in_window`. Others (`missed`: the
+ * delay hit another task, or nothing moved T in time) are retried with a
+ * new T; each test requires at least half its iterations in the window.
+ * ---------------------------------------------------------------------------- */
+#define S3_MOVER_ITERS   50u
+#define S3_MOVER_DELAY   3000u
+#define S3_REB_FILL      6u
+
+static volatile uint32_t s3_fill_stop;
+static volatile uint32_t s3_fill_ran;
+
+/* A LOW task pinned to one CPU that only keeps that CPU's queue non-empty
+ * (a CPU steals only when its queue is empty). It runs only if its CPU
+ * has nothing of higher priority; then it yields until told to stop. */
+static void s3_filler(void *arg)
+{
+    (void)arg;
+    __atomic_fetch_add(&s3_fill_ran, 1u, __ATOMIC_RELAXED);
+    while (!S3_LD(&s3_fill_stop)) {
+        yield();
+    }
+}
+
+static struct task *s3_fill_start(uint32_t cpu)
+{
+    struct task *f = task_create_with_priority("s3_fill", s3_filler, NULL,
+                                               TASK_PRIORITY_LOW);
+    if (!f) {
+        return NULL;
+    }
+    f->cpu_affinity = cpu;
+    scheduler_add_task_to_cpu(f, cpu);
+    return f;
+}
+
+/* Call once the CPUs' holders and actor have stopped, so every filler can
+ * run and see the flag. */
+static void s3_fill_stop_all(struct task **f, uint32_t n)
+{
+    S3_ST(&s3_fill_stop, 1u);
+    for (uint32_t i = 0; i < n; i++) {
+        s3_reap("s3_fill", f[i]);
+        f[i] = NULL;
+    }
+    S3_ST(&s3_fill_stop, 0u);
+}
+
+/* T is in a mover's hands: READY and on no run queue. */
+static bool s3_in_hand(struct task *t)
+{
+    return S3_LD(&t->state) == TASK_READY && sched_test_find_queued(t) < 0;
+}
+
+/* After the terminate and the mover's delay: classify T, then take it off
+ * any queue and reclaim it. */
+static void s3_mover_check(const char *what, uint32_t it, struct task *t,
+                           uint32_t *terminated_queued, uint32_t *not_terminated)
+{
+    int q = sched_test_find_queued(t);
+    task_state_t st = S3_LD(&t->state);
+    if (q >= 0 && st == TASK_TERMINATED) {
+        (*terminated_queued)++;
+        if (*terminated_queued <= 3) {
+            uart_printf("  s3-r4 %s it=%u: TERMINATED T queued on cpu%d after "
+                        "terminate returned\n", what, it, q);
+        }
+    } else if (st != TASK_TERMINATED) {
+        (*not_terminated)++;
+    }
+    if (q >= 0) {
+        (void)sched_test_dequeue(t, (uint32_t)q);
+    }
+    if (S3_LD(&t->state) != TASK_TERMINATED) {
+        scheduler_terminate_task(t);
+    }
+    task_destroy(t);
+}
+
+static void test_terminate_vs_real_steal(void)
+{
+#if !CONFIG_WORK_STEALING
+    TEST_IGNORE_MESSAGE("needs WORK_STEALING=ON");
+#else
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    struct task *fill[1] = { s3_fill_start(0) };
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 1);
+    TEST_ASSERT_NOT_NULL(fill[0]);
+    TEST_ASSERT_TRUE_MESSAGE(n_hold == cpu_count - 1u, "holders started");
+
+    uint32_t in_window = 0, missed = 0, terminated_queued = 0;
+    uint32_t not_terminated = 0, waited = 0, setup_fail = 0;
+    uint32_t thief_cpus = 0;
+    for (uint32_t it = 0; it < S3_MOVER_ITERS; it++) {
+        struct task *t = task_create_with_priority("s3_T", s3_target_entry,
+                                                   NULL, TASK_PRIORITY_LOW);
+        if (!t) {
+            setup_fail++;
+            break;
+        }
+        race_inject_arm(RI_S3_STEAL_IN_HAND, S3_MOVER_DELAY, 1,
+                        RACE_INJECT_ANY_CPU);
+        irq_flags_t flags = irq_save();
+        scheduler_add_task_to_cpu(t, 1);
+        bool hit;
+        S3_SPIN_UNTIL(hit, race_inject_delays(RI_S3_STEAL_IN_HAND) >= 1,
+                      500000u);
+        bool win = hit && s3_in_hand(t);
+        uint64_t dt = 0;
+        if (win) {
+            uint64_t t0 = timer_get_count();
+            scheduler_terminate_task(t);
+            dt = timer_get_count() - t0;
+        }
+        race_inject_disarm(RI_S3_STEAL_IN_HAND);
+        s3_spin_us(2u * S3_MOVER_DELAY);         /* the thief's enqueue */
+        irq_restore(flags);
+        if (!win) {
+            missed++;
+            int q = sched_test_find_queued(t);
+            if (q >= 0) {
+                (void)sched_test_dequeue(t, (uint32_t)q);
+            }
+            scheduler_terminate_task(t);
+            task_destroy(t);
+            continue;
+        }
+        in_window++;
+        if (dt > timer_get_frequency() / 1000u) {
+            waited++;                            /* waited past 1 ms */
+        }
+        /* The thief's CPU: its enqueue wrote assigned_cpu, and neither
+         * terminate path rewrites it. */
+        uint32_t a = S3_LD(&t->assigned_cpu);
+        if (a < 32u) {
+            thief_cpus |= 1u << a;
+        }
+        s3_mover_check("steal", it, t, &terminated_queued, &not_terminated);
+    }
+    s3_hold_stop_all(hold, n_hold);
+    s3_fill_stop_all(fill, 1);
+    uart_printf("  s3-r4 terminate-vs-steal: iterations=%u in_window=%u "
+                "missed=%u terminated_queued=%u not_terminated=%u "
+                "waited_for_enqueue=%u setup_fail=%u thief_cpu_mask=0x%x "
+                "cpus=%u\n", S3_MOVER_ITERS, in_window, missed,
+                terminated_queued, not_terminated, waited, setup_fail,
+                thief_cpus, cpu_count);
+    TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
+    TEST_ASSERT_TRUE_MESSAGE(terminated_queued == 0,
+                             "terminate marked a stolen task, which the thief then queued");
+    TEST_ASSERT_EQUAL_UINT32(0, not_terminated);
+    TEST_ASSERT_TRUE_MESSAGE(in_window >= S3_MOVER_ITERS / 2u,
+                             "the steal window was reached in fewer than half the iterations");
+#endif
+}
+
+/* The periodic rebalance (sched.c), called directly so the test decides
+ * when it runs; sched_heuristic.c calls it from CPU 0's tick. */
+extern void sched_rebalance_tick(uint32_t cpu);
+extern uint64_t sched_rebalance_get_migrations(void);
+
+static volatile uint32_t s3_reb_point;
+static volatile uint32_t s3_reb_win;
+static volatile uint64_t s3_reb_dt;
+
+/* Actor action: wait for the armed delay, then terminate s3_act_task if
+ * it is in the rebalance's hands. */
+static void s3_act_term_in_hand(void)
+{
+    struct task *t = s3_act_task;
+    bool hit;
+    S3_SPIN_UNTIL(hit, race_inject_delays(S3_LD(&s3_reb_point)) >= 1, 1000000u);
+    uint32_t win = hit && s3_in_hand(t) ? 1u : 0u;
+    uint64_t dt = 0;
+    if (win) {
+        uint64_t t0 = timer_get_count();
+        scheduler_terminate_task(t);
+        dt = timer_get_count() - t0;
+    }
+    s3_reb_dt = dt;
+    S3_ST(&s3_reb_win, win);
+}
+
+static void s3_rebalance_window(uint32_t point, const char *what)
+{
+    struct task *fill[MAX_CPUS + S3_REB_FILL] = { NULL };
+    uint32_t n_fill = 0;
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 2);
+    struct task *actor = s3_actor_start(1);
+    TEST_ASSERT_TRUE_MESSAGE(n_hold == cpu_count - 2u, "holders started");
+    TEST_ASSERT_NOT_NULL(actor);
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        uint32_t k = c == 1u ? S3_REB_FILL : 1u;
+        for (uint32_t i = 0; i < k; i++) {
+            fill[n_fill] = s3_fill_start(c);
+            if (fill[n_fill]) {
+                n_fill++;
+            }
+        }
+    }
+
+    uint32_t in_window = 0, missed = 0, terminated_queued = 0;
+    uint32_t not_terminated = 0, waited = 0, setup_fail = 0;
+    for (uint32_t it = 0; it < S3_MOVER_ITERS; it++) {
+        struct task *t = task_create_with_priority("s3_T", s3_target_entry,
+                                                   NULL, TASK_PRIORITY_LOW);
+        if (!t) {
+            setup_fail++;
+            break;
+        }
+        scheduler_add_task_to_cpu(t, 1);
+        s3_act_task = t;
+        S3_ST(&s3_reb_point, point);
+        S3_ST(&s3_reb_win, 0u);
+        race_inject_arm(point, S3_MOVER_DELAY, 1, 0u);
+        uint32_t r = s3_act_go(s3_act_term_in_hand);
+        uint64_t before = sched_rebalance_get_migrations();
+        for (uint32_t i = 0; i < 1000u; i++) {
+            irq_flags_t flags = irq_save();
+            sched_rebalance_tick(0);
+            irq_restore(flags);
+            if (sched_rebalance_get_migrations() != before) {
+                break;
+            }
+        }
+        bool done = s3_act_wait(r, 2000000u);
+        race_inject_disarm(point);
+        if (!done) {
+            setup_fail++;
+        }
+        if (!S3_LD(&s3_reb_win)) {
+            missed++;
+            int q = sched_test_find_queued(t);
+            if (q >= 0) {
+                (void)sched_test_dequeue(t, (uint32_t)q);
+            }
+            scheduler_terminate_task(t);
+            task_destroy(t);
+            continue;
+        }
+        in_window++;
+        if (s3_reb_dt > timer_get_frequency() / 1000u) {
+            waited++;
+        }
+        s3_mover_check(what, it, t, &terminated_queued, &not_terminated);
+    }
+    s3_actor_stop(actor);
+    s3_hold_stop_all(hold, n_hold);
+    s3_fill_stop_all(fill, n_fill);
+    uart_printf("  s3-r4 %s: iterations=%u in_window=%u missed=%u "
+                "terminated_queued=%u not_terminated=%u waited_for_enqueue=%u "
+                "setup_fail=%u fillers=%u cpus=%u\n", what, S3_MOVER_ITERS,
+                in_window, missed, terminated_queued, not_terminated, waited,
+                setup_fail, n_fill, cpu_count);
+    TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
+    TEST_ASSERT_TRUE_MESSAGE(terminated_queued == 0,
+                             "terminate marked a rebalanced task, which the enqueue then queued");
+    TEST_ASSERT_EQUAL_UINT32(0, not_terminated);
+    TEST_ASSERT_TRUE_MESSAGE(in_window >= S3_MOVER_ITERS / 2u,
+                             "the rebalance window was reached in fewer than half the iterations");
+}
+
+static void test_terminate_vs_real_rebalance(void)
+{
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    s3_rebalance_window(RI_S3_REBALANCE_IN_HAND, "terminate-vs-rebalance-unlocked");
+    s3_rebalance_window(RI_S3_ENQUEUE_CHECKED, "terminate-vs-rebalance-checked");
+}
 #endif /* CONFIG_RACE_INJECT */
 
 /* ----------------------------------------------------------------------------
@@ -2232,6 +2550,8 @@ int test_suite_sched_lifecycle(void)
     RUN_TEST(test_kill_vs_wake);
     RUN_TEST(test_kill_vs_pi_fast_lock);
     RUN_TEST(test_terminate_vs_wake_enqueue);
+    RUN_TEST(test_terminate_vs_real_steal);
+    RUN_TEST(test_terminate_vs_real_rebalance);
 #endif
     return UnityEnd();
 }
