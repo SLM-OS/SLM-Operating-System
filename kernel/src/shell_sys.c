@@ -2510,7 +2510,7 @@ static const char *const EVICT_E2E_POLICIES[] = {
 static void bench_eviction_e2e_row(const char *policy, int nscen,
                                    uint32_t weight_mb, uint32_t workspace_mb,
                                    uint32_t block_kb, uint32_t do_read,
-                                   const char *path)
+                                   const char *path, bool counts)
 {
     if (rust_eviction_policy_set((const uint8_t *)policy) != 0) {
         shell_printf("  %-15s (policy set failed)\r\n", policy);
@@ -2527,8 +2527,12 @@ static void bench_eviction_e2e_row(const char *policy, int nscen,
             shell_printf("   ERR");
             continue;
         }
-        uint64_t faultpct = r.accesses ? (r.faults * 100u) / r.accesses : 0u;
-        shell_printf("  %3lu%%", (unsigned long)faultpct);
+        if (counts) {
+            shell_printf(" %5lu", (unsigned long)r.faults);
+        } else {
+            uint64_t faultpct = r.accesses ? (r.faults * 100u) / r.accesses : 0u;
+            shell_printf("  %3lu%%", (unsigned long)faultpct);
+        }
         if (do_read && r.faults) {
             lat_sum += r.mean_ns;
             lat_n += 1;
@@ -2545,6 +2549,7 @@ static int bench_eviction_e2e_cli(int argc, char *argv[])
     const char *path = "/mnt/files/evict_weights.bin";
     const char *policy = 0; /* NULL => all policies */
     uint32_t weight_mb = 128, workspace_mb = 64, block_kb = 2, do_read = 0;
+    bool counts = false; /* --counts: exact fault counts instead of fault% */
 
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "--file") == 0 && i + 1 < argc) {
@@ -2561,11 +2566,13 @@ static int bench_eviction_e2e_cli(int argc, char *argv[])
             do_read = 1;
         } else if (strcmp(argv[i], "--all") == 0) {
             policy = 0;
+        } else if (strcmp(argv[i], "--counts") == 0) {
+            counts = true;
         } else {
             shell_printf("Unknown eviction-e2e flag: %s\r\n", argv[i]);
             shell_puts("Usage: bench eviction-e2e [--policy <p>|--all] "
                        "[--weight-mb N] [--workspace-mb N] [--block-kb N] "
-                       "[--read --file <path>]\r\n");
+                       "[--read --file <path>] [--counts]\r\n");
             return 1;
         }
     }
@@ -2593,17 +2600,19 @@ static int bench_eviction_e2e_cli(int argc, char *argv[])
     for (int s = 0; s < nscen; s++) {
         shell_printf("    s%d", s);
     }
-    shell_puts("    (cells = fault%, lower = better)\r\n");
+    shell_puts(counts ? "    (cells = faults, lower = better)\r\n"
+                      : "    (cells = fault%, lower = better)\r\n");
 
     if (policy) {
         bench_eviction_e2e_row(policy, nscen, weight_mb, workspace_mb,
-                               block_kb, do_read, path);
+                               block_kb, do_read, path, counts);
     } else {
         for (size_t i = 0;
              i < sizeof(EVICT_E2E_POLICIES) / sizeof(EVICT_E2E_POLICIES[0]);
              i++) {
             bench_eviction_e2e_row(EVICT_E2E_POLICIES[i], nscen, weight_mb,
-                                   workspace_mb, block_kb, do_read, path);
+                                   workspace_mb, block_kb, do_read, path,
+                                   counts);
         }
     }
     shell_puts("\r\nFault rate is real eviction over the embedded simulator "
@@ -2636,7 +2645,9 @@ int cmd_bench(int argc, char *argv[])
     } else if (strcmp(argv[1], "eviction") == 0) {
         shell_puts("Eviction Policy Fault-Rate Comparison (#117)\r\n");
         shell_puts("=============================================\r\n");
-        shell_puts("Workload: single_inference (8-slot cache, 16-block WS, 10 cycles)\r\n\r\n");
+        shell_puts("Workload: single_inference (8-slot cache, 16-block WS, 10 cycles)\r\n");
+        shell_puts("Feature time: logical ticks (1 ms per access); pool/model/inference "
+                   "inputs pinned, so counts do not depend on uptime (#1442)\r\n\r\n");
         static RustEvictionCompareResult results[8];
         int32_t n = rust_eviction_workload_compare(results, 8);
         if (n <= 0) {

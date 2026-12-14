@@ -126,11 +126,12 @@ impl SlmHeuristicPolicy {
     fn is_active(&self, model_id: u8) -> bool {
         // Per-instance override wins — used by direct-call tests that
         // seed the policy's own BTreeMap. If that's empty, fall back
-        // to the global table fed by the scheduler / FFI.
+        // to the global table fed by the scheduler / FFI, or the value
+        // a bench pinned (#1442, `features::PinnedGlobals`).
         if let Some(&n) = self.active_inferences.get(&model_id) {
             return n > 0;
         }
-        get_active(model_id) > 0
+        super::features::active_inferences(model_id) > 0
     }
 
     /// Return the original index of the LRU block among the supplied

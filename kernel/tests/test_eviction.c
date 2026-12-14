@@ -568,6 +568,38 @@ static void test_eviction_workload_compare_includes_all_policies(void)
     }
 }
 
+/*
+ * #1442: `bench eviction` must give the same fault counts however long
+ * the board has been up and whatever ran before it. The comparator used
+ * to stamp candidates with step numbers and measure them against the
+ * uptime in ns, so xgboost gave 214 or 108 faults (cacheus 160 or 164) on
+ * different boots of one image. Run it, change what it used to read (time
+ * passes; a model is marked as running an inference), run it again.
+ */
+static void test_eviction_workload_compare_is_repeatable(void)
+{
+    if (!rust_eviction_enabled()) {
+        TEST_IGNORE_MESSAGE("ai_eviction feature disabled");
+    }
+
+    static RustEvictionCompareResult a[16], b[16];
+    memset(a, 0, sizeof(a));
+    memset(b, 0, sizeof(b));
+    int32_t na = rust_eviction_workload_compare(a, 16u);
+    slm_sleep_ms(1500);
+    rust_eviction_set_active_inferences(0, 3);
+    int32_t nb = rust_eviction_workload_compare(b, 16u);
+    rust_eviction_set_active_inferences(0, 0);
+
+    TEST_ASSERT_EQUAL_INT32(na, nb);
+    for (int32_t i = 0; i < na; i++) {
+        TEST_ASSERT_EQUAL_STRING((const char *)a[i].policy_name,
+                                 (const char *)b[i].policy_name);
+        TEST_ASSERT_MESSAGE(a[i].faults == b[i].faults,
+            "bench eviction fault count changed between two runs (#1442)");
+    }
+}
+
 /* ============================================================================
  * M1: snapshot_evictable_blocks filter — verifies the M6 integration
  * point returns the correct candidate set (allocated AND not pinned).
@@ -1985,6 +2017,7 @@ int test_suite_eviction(void)
     RUN_TEST(test_eviction_run_tests_passes);
     RUN_TEST(test_eviction_active_policy_has_gpu_backend_default_false);
     RUN_TEST(test_eviction_workload_compare_includes_all_policies);
+    RUN_TEST(test_eviction_workload_compare_is_repeatable);
 
     /* M6: allocator integration (skip cleanly when feature off). */
     RUN_TEST(test_alloc_evicts_when_full_weights);
