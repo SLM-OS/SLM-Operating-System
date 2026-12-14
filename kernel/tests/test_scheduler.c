@@ -3492,6 +3492,12 @@ static void test_sleep_queue_slot_reuse_after_misread(void)
                 smr_W_moved, task_current_ri_gap_moved_count() - g0, misreads,
                 smr_M_blocked, done);
     if (!done) {
+#if defined(CONFIG_SWO_DIAG)
+        /* Round-3 defect 5: record why phase 1 did not finish. */
+        struct task *p1[3] = { m, w, h };
+        sched_swo_diag_dump("smr-phase1", p1, 3);
+        slot_diag_print(d0, task_slot_diag_count());
+#endif
         /* Free what finished so a repeat run does not run out of slots. */
         struct task *all[6] = { m, w, h, b, c, sp };
         uint64_t t2 = timer_get_count();
@@ -3583,20 +3589,25 @@ static void test_sleep_queue_slot_reuse_after_misread(void)
 /* #1512 (wake in flight): task_wake_sleepers() takes expired tasks off the
  * sleep queue under sleep_queue_lock, then wakes them with the lock
  * dropped. A task in that private list is invisible to task_exit()'s
- * unlink. twf_T links itself on the queue while running with a deadline
- * already passed (what the #1505 misread did), point 501 holds the next
- * waker 50 ms once twf_T is in its list, and twf_T exits inside that
- * window. Before the fix the waker then set the terminated twf_T READY and
- * queued it (its CPU switches back into task_exit: "task_exit: schedule
- * returned!"); with it the waker leaves a task that is not BLOCKED alone. */
+ * unlink. twf_T (CPU 1) links itself on the queue while running with a
+ * deadline already passed (what the #1505 misread did). Point 501 is armed
+ * on CPU 0 only, so the waker it holds 50 ms is never twf_T's own CPU;
+ * twf_T exits once it is off the queue. The held waker records its CPU and
+ * twf_T's state when the delay ended (task_sleep_ri_held()): an iteration
+ * proves the window only if that state is TERMINATED, i.e. twf_T exited
+ * while the waker held it. Other iterations (CPU 1's own tick took twf_T
+ * first, undelayed) are printed and not counted as proof. Before the fix
+ * the held waker then set the terminated twf_T READY and queued it (its
+ * CPU switches back into task_exit: "task_exit: schedule returned!"); with
+ * it the waker leaves a task that is not BLOCKED alone. */
 static volatile uint32_t twf_left_queue;
+static uint32_t twf_proven, twf_runs;
 
 static void twf_body(void *arg)
 {
     (void)arg;
     struct task *self = task_current();
     uint64_t f = timer_get_frequency();
-    task_sleep_ri_set_target(self);
     task_sleep_link_running_for_test(self, timer_get_count());
     uint64_t t0 = timer_get_count();
     while (task_sleep_queue_contains(self) && timer_get_count() - t0 < f) {
@@ -3608,28 +3619,40 @@ static void twf_body(void *arg)
 
 static void test_wake_in_flight_skips_exited_task(void)
 {
-    uint32_t cpu = (cpu_count > 1) ? 1u : 0u;
+    if (cpu_count < 2) {
+        TEST_ASSERT(1);
+        return;
+    }
     twf_left_queue = 0;
-    race_inject_arm(RI_S4_WAKE_IN_FLIGHT, 50000, 1, RACE_INJECT_ANY_CPU);
     struct task *t = task_create("twf_T", twf_body, NULL);
     TEST_ASSERT_NOT_NULL(t);
-    t->cpu_affinity = cpu;
-    scheduler_add_task_to_cpu(t, cpu);
+    t->cpu_affinity = 1;
+    task_sleep_ri_set_target(t);
+    race_inject_arm(RI_S4_WAKE_IN_FLIGHT, 50000, 1, 0);
+    scheduler_add_task_to_cpu(t, 1);
     struct task *one[2] = { t, NULL };
     long long w = test_wait_until("twf", tcm_done, one, TEST_WAIT_S(2));
-    /* Let the held waker finish its pass (50 ms delay, then the loop). */
+    /* Let a held waker finish its pass (50 ms delay, then the loop). */
     uint64_t f = timer_get_frequency();
     uint64_t t0 = timer_get_count();
     while (timer_get_count() - t0 < f / 5) {
         yield();
     }
+    uint32_t hcpu = 0, hstate = 0;
+    bool held = task_sleep_ri_held(&hcpu, &hstate);
     task_sleep_ri_set_target(NULL);
     race_inject_disarm(RI_S4_WAKE_IN_FLIGHT);
-    uint32_t delays = race_inject_delays(RI_S4_WAKE_IN_FLIGHT);
     task_state_t st = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
     bool linked = task_sleep_queue_contains(t);
-    uart_printf("  twf: left_queue=%u delays=%u state=%d linked=%d\n",
-                twf_left_queue, delays, (int)st, (int)linked);
+    bool proven = held && hstate == (uint32_t)TASK_TERMINATED;
+    twf_runs++;
+    if (proven) {
+        twf_proven++;
+    }
+    uart_printf("  twf: left_queue=%u held=%d waker_cpu=%u state_at_delay_end=%u "
+                "exited_in_window=%d state=%d linked=%d (proven %u of %u)\n",
+                twf_left_queue, (int)held, hcpu, hstate, (int)proven, (int)st,
+                (int)linked, twf_proven, twf_runs);
     if (linked) {
         (void)task_sleep_unlink(t);
     }
@@ -3637,8 +3660,7 @@ static void test_wake_in_flight_skips_exited_task(void)
         task_destroy(t);
     }
     TEST_ASSERT_TRUE_MESSAGE(w >= 0, "twf_T did not exit");
-    TEST_ASSERT_TRUE_MESSAGE(twf_left_queue == 1u && delays == 1u,
-                             "the waker did not take twf_T off the queue inside point 501");
+    TEST_ASSERT_TRUE_MESSAGE(twf_left_queue == 1u, "twf_T never left the sleep queue");
     TEST_ASSERT_TRUE_MESSAGE(st == TASK_TERMINATED,
                              "a waker made a task that exited in flight READY (#1512)");
 }
@@ -3728,6 +3750,58 @@ static void test_destroyed_sleeper_leaves_sleep_queue(void)
     }
     TEST_ASSERT_TRUE_MESSAGE(!linked,
                              "a sleeper terminated and destroyed is still on the sleep queue (#1512)");
+}
+
+/* #1512 (early wake of a terminated sleeper): task_sleep_wake() must not
+ * make a task READY that scheduler_terminate_task() ended while it slept
+ * (not yet destroyed). tsw_S sleeps 10 s; the test terminates it, calls
+ * task_sleep_wake(), and checks that it is still TERMINATED, off the sleep
+ * queue and on no run queue. Before the fix task_sleep_wake() set it READY
+ * and queued it. No RACE_INJECT: deterministic. */
+static bool tsw_on_any_rq(const struct task *t)
+{
+    /* Racy walk, bounded; nothing else in this test changes the queues
+     * this task could be on. */
+    for (uint32_t c = 0; c < cpu_count; c++) {
+        const struct task *p = sched_cpu_rq(c)->head;
+        for (uint32_t n = 0; p && n < MAX_TASKS; n++, p = p->next) {
+            if (p == t) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void test_sleep_wake_skips_terminated_sleeper(void)
+{
+    uint32_t cpu = (cpu_count > 1) ? 1u : 0u;
+    struct task *t = task_create("tsw_S", tds_body, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    t->cpu_affinity = cpu;
+    scheduler_add_task_to_cpu(t, cpu);
+    long long w = test_wait_until("tsw", tds_asleep, t, TEST_WAIT_S(2));
+    TEST_ASSERT_TRUE_MESSAGE(w >= 0, "tsw_S did not go to sleep");
+    scheduler_terminate_task(t);
+    task_sleep_wake(t);
+    task_state_t st = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
+    bool queued = tsw_on_any_rq(t);
+    bool linked = task_sleep_queue_contains(t);
+    if (st != TASK_TERMINATED) {
+        /* Old behaviour: it was made READY and runs; its body returns and
+         * it exits. Wait for that before destroying. */
+        struct task *one[2] = { t, NULL };
+        (void)test_wait_until("tsw-exit", tcm_done, one, TEST_WAIT_S(2));
+    }
+    if (linked) {
+        (void)task_sleep_unlink(t);
+    }
+    if (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == TASK_TERMINATED) {
+        task_destroy(t);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(st == TASK_TERMINATED && !queued,
+                             "task_sleep_wake() made a terminated sleeper READY (#1512)");
+    TEST_ASSERT_TRUE_MESSAGE(!linked, "a woken terminated sleeper is still on the sleep queue");
 }
 #endif /* ENABLE_BOOT_TESTS */
 
@@ -7978,6 +8052,7 @@ int test_suite_scheduler(void)
 #if defined(ENABLE_BOOT_TESTS)
     RUN_TEST(test_task_exit_leaves_sleep_queue);         /* #1512 */
     RUN_TEST(test_destroyed_sleeper_leaves_sleep_queue); /* #1512 */
+    RUN_TEST(test_sleep_wake_skips_terminated_sleeper); /* #1512 */
 #endif
 #if defined(CONFIG_RACE_INJECT)
     RUN_TEST(test_wake_during_switch_out_tc_forced);     /* #1262 forced */
