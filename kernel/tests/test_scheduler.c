@@ -3620,8 +3620,7 @@ static void twf_body(void *arg)
 static void test_wake_in_flight_skips_exited_task(void)
 {
     if (cpu_count < 2) {
-        TEST_ASSERT(1);
-        return;
+        TEST_IGNORE_MESSAGE("needs 2 CPUs (twf_T on CPU 1, waker held on CPU 0)");
     }
     twf_left_queue = 0;
     struct task *t = task_create("twf_T", twf_body, NULL);
@@ -3663,6 +3662,10 @@ static void test_wake_in_flight_skips_exited_task(void)
     TEST_ASSERT_TRUE_MESSAGE(twf_left_queue == 1u, "twf_T never left the sleep queue");
     TEST_ASSERT_TRUE_MESSAGE(st == TASK_TERMINATED,
                              "a waker made a task that exited in flight READY (#1512)");
+    /* Twenty runs with no iteration in which twf_T exited while the waker
+     * was held means the test no longer reaches the window it checks. */
+    TEST_ASSERT_FALSE_MESSAGE(twf_runs >= 20u && twf_proven == 0u,
+                              "twf: 20 runs and none exited in the held window");
 }
 #endif
 

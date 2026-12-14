@@ -478,12 +478,16 @@ woken are closed too (#1512, S4 round 4):
   `sleep_queue_lock` and wakes them after dropping it, so a task in that
   private list is invisible to `task_exit()`'s unlink. The wake is now a
   compare-and-swap TASK_BLOCKED -> TASK_READY, and a task in any other
-  state is left untouched. Before this, a task linked while running that
+  state is left untouched: `sleep_next` and `wake_time_ns` are written only
+  after the CAS succeeds, when the task is READY and on no run queue and so
+  cannot run or sleep again until `scheduler_add_task()` queues it. Before this, a task linked while running that
   exited in the window was made READY and run again ("task_exit: schedule
   returned!"). `task_sleep_wake()` follows the same rule.
   `test_wake_in_flight_skips_exited_task` forces the window with
   RACE_INJECT point 501 (`RI_S4_WAKE_IN_FLIGHT`, armed on CPU 0 only;
-  only iterations in which the held waker saw the task TERMINATED count).
+  only iterations in which the held waker saw the task TERMINATED count;
+  the test fails after 20 runs with none counted, and is ignored on one
+  CPU).
   `test_sleep_wake_skips_terminated_sleeper` (default suite) checks
   `task_sleep_wake()` on a terminated sleeper. Two cases stay open, both
   written at the loop and filed on #1500. Neither needs a misread: an
@@ -494,12 +498,20 @@ woken are closed too (#1512, S4 round 4):
     check to the enqueue: a TERMINATED task is queued and can be picked.
     This is the general READY-in-transit case of
     `scheduler_terminate_task()`.
-  - The task is terminated, destroyed and its slot reused before the loop
-    reaches it. The loop then follows the new task's `sleep_next`. If the
-    new task is asleep, that is its link in the live sleep queue, and the
-    loop walks the queue as if it were the private list: it wakes tasks
-    before their deadline and sets their `sleep_next` to NULL while they
-    are still linked, cutting off the sleepers behind them.
+  - The task is terminated, destroyed and its slot reused by a new task
+    before the loop reaches it. The loop then reads the new task's
+    `sleep_next` as the rest of its private list (`task_create()` sets it
+    to NULL; `task_destroy()` leaves it):
+    - New task not asleep: `sleep_next` is NULL and the rest of the private
+      list is dropped. Those tasks are BLOCKED, off the sleep queue, and
+      nothing wakes them again.
+    - New task asleep: `sleep_next` is its link in the live sleep queue,
+      and the loop walks the queue as if it were the private list: it
+      wakes tasks before their deadline and sets their `sleep_next` to NULL
+      while they are still linked, cutting off the sleepers behind them.
+    - New task BLOCKED on another wait (pi_mutex, a wait queue, input): the
+      CAS BLOCKED -> READY succeeds on it, and it is queued although its
+      wait has not ended.
 
 With `SWO_DIAG=ON`, every R3 phase (`swo_phase()`: migrate, wake and the
 `tc` variants) prints the `[S4-slot]` records added during the phase and

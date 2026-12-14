@@ -224,39 +224,53 @@ void task_wake_sleepers(void)
      * stored TERMINATED first, the CAS fails and the terminated task is
      * left alone. Before this, a task linked while running (the #1505
      * misread) that exited in this window was set READY and queued after
-     * it had terminated. A task that is not BLOCKED is not written at all:
-     * it may already be destroyed.
+     * it had terminated.
      *
-     * Not closed (both reachable by an ordinary expired sleeper that
-     * another CPU ends with scheduler_terminate_task(), e.g. the workloads
-     * reaper or test cleanup; #1505's fix does not remove them; filed on
-     * #1500):
+     * Ownership: nothing is written to a task before its CAS succeeds; a
+     * task whose CAS fails may already be terminated, destroyed or reused.
+     * The next pointer of the private list is read before the CAS. After
+     * a successful CAS the task is READY and on no run queue, so until
+     * scheduler_add_task() queues it nothing else writes sleep_next or
+     * wake_time_ns: schedule() re-queues only a RUNNING current, so a
+     * sleeper still on its CPU switches out without being queued and
+     * cannot return from sleep_ms_common() to relink itself; its wake
+     * now belongs to this pass alone (a task_sleep_wake() of it finds
+     * it off the sleep queue).
+     *
+     * Not closed (reachable by an ordinary expired sleeper that another
+     * CPU ends with scheduler_terminate_task(), e.g. the workloads reaper
+     * or test cleanup; #1505's fix does not remove them; filed on #1500):
      * (a) The CAS wins, then the terminate lands before the enqueue.
      *     scheduler_add_task() rechecks state != TASK_READY (sched.c), so
      *     the window runs from that check to the enqueue under rq_lock: a
      *     TERMINATED task is queued and can be picked. This is the general
      *     READY-in-transit case of scheduler_terminate_task(), not
      *     closable here without taking rq_lock.
-     * (b) The task is terminated, destroyed and its slot reused before
-     *     this loop reaches it. The loop then reads the new task's
-     *     sleep_next, which, if the new task is asleep, is its link in the
-     *     live sleep queue: the loop walks that queue as if it were the
-     *     private list, waking tasks before their deadline and setting
-     *     their sleep_next to NULL while they are still linked (cutting
-     *     the sleepers behind them off the queue). */
+     * (b) The task is terminated, destroyed and its slot reused by a new
+     *     task N before this loop reaches it. The loop reads N's
+     *     sleep_next as the rest of its private list (task_create() sets
+     *     it to NULL; task_destroy() leaves it):
+     *     - N not asleep (sleep_next NULL): the rest of the private list
+     *       is dropped. Those tasks are BLOCKED, off the sleep queue, and
+     *       nothing wakes them again.
+     *     - N asleep: sleep_next is N's link in the live sleep queue. N
+     *       and the sleepers behind it are woken before their deadline
+     *       (their CAS succeeds) while still linked, and their sleep_next
+     *       is cleared, cutting the queue behind them.
+     *     - N BLOCKED on another wait (pi_mutex, a wait queue, input):
+     *       the CAS BLOCKED -> READY succeeds on N, and N is queued
+     *       although its wait has not ended. */
     while (to_wake) {
         struct task *t = to_wake;
         to_wake = t->sleep_next;
-        if (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE) != TASK_BLOCKED) {
+        task_state_t expected = TASK_BLOCKED;
+        if (!__atomic_compare_exchange_n(&t->state, &expected, TASK_READY, false,
+                                         __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
             continue;
         }
         t->sleep_next = NULL;
         t->wake_time_ns = 0;
-        task_state_t expected = TASK_BLOCKED;
-        if (__atomic_compare_exchange_n(&t->state, &expected, TASK_READY, false,
-                                        __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-            scheduler_add_task(t);
-        }
+        scheduler_add_task(t);
     }
 }
 
@@ -337,7 +351,10 @@ void task_sleep_wake(struct task *t)
     }
 
     if (!removed) {
-        /* Task is not (yet) on the sleep queue. Either it has not
+        /* Not woken here: either the task was found and unlinked
+         * but was not BLOCKED (#1512: a terminated sleeper; the pending
+         * flag set below is harmless, task_destroy() zeroes flags), or
+         * it is not (yet) on the sleep queue. Either it has not
          * reached task_sleep_ms's enqueue critical section, or it has
          * already been woken by a previous task_sleep_wake / by
          * deadline expiry. In the first case, set the pending flag so
