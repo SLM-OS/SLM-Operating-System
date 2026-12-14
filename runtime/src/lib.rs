@@ -1863,6 +1863,234 @@ pub unsafe extern "C" fn rust_eviction_bench_latency_ns(
     }
 }
 
+/// Per-decision latency distribution of one policy (`bench
+/// eviction-decide`, eviction-review-1). Layout must match
+/// `RustEvictionDecideStats` in `kernel/include/slm_ffi.h`.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug)]
+pub struct EvictionDecideStats {
+    /// Timed decisions.
+    pub n: u32,
+    /// Candidates per decision.
+    pub cands: u32,
+    pub p50_ns: u64,
+    pub p99_ns: u64,
+    pub mean_ns: u64,
+    pub min_ns: u64,
+    pub max_ns: u64,
+    /// Median of back-to-back clock reads: the timer's resolution plus
+    /// the cost of one read. Included in every sample above.
+    pub timer_floor_ns: u64,
+}
+
+/// Number of distinct candidate lists `rust_eviction_decide_bench`
+/// cycles through, so no policy sees the same list twice in a row.
+#[cfg(feature = "ai_eviction")]
+const DECIDE_SETS: usize = 16;
+
+/// Candidate lists for the decision bench: `n` weight-pool blocks each,
+/// in slot order, with distinct recency, load time and access count
+/// drawn from a fixed SplitMix64 stream (the same lists on every run and
+/// every board). All recency values are within the last `n * 20`
+/// logical ticks before `now`, the shape a full pool has in a replay.
+#[cfg(feature = "ai_eviction")]
+fn build_decide_sets(n: usize, now: u64) -> alloc::vec::Vec<alloc::vec::Vec<mm::eviction::BlockMeta>> {
+    use mm::eviction::{BlockMeta, PoolType, SIM_TICK_NS};
+    let mut state: u64 = 0x5EED_1442;
+    let mut next = move || {
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    };
+    let span = (n as u64) * 20;
+    (0..DECIDE_SETS)
+        .map(|_| {
+            (0..n)
+                .map(|i| {
+                    let age = 1 + next() % span;
+                    let load_age = age + next() % span;
+                    BlockMeta {
+                        block_id: i as u32,
+                        pool_type: PoolType::Weight,
+                        model_id: 1 + (next() % 4) as u8,
+                        layer_idx: i as i16,
+                        last_access_time: now - age * SIM_TICK_NS,
+                        load_time: now.saturating_sub(load_age * SIM_TICK_NS),
+                        access_count: 1 + (next() % 32) as u32,
+                        ref_count: 0,
+                        gpu_mapped: false,
+                        is_dirty: false,
+                        model_priority: 4,
+                        access_pattern: 0,
+                    }
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Time `iterations` single `select_victim` calls of policy `name`
+/// (any name `make_policy_by_name` knows) on lists of `n_cands`
+/// candidates, after 1000 untimed warm-up calls, and write the
+/// distribution to `out`. Each sample is one decision bracketed by two
+/// clock reads. Feature time and the global inputs are pinned as in
+/// `bench eviction` (#1442), so the ML policies see the same features on
+/// every run. Stateful policies (ARC, CACHEUS) see only `select_victim`;
+/// the bench measures the decision, not the feedback path.
+///
+/// Returns 0, or -1 bad argument, -2 unknown policy, -3 clock went
+/// backwards, -100 `ai_eviction` off.
+///
+/// # Safety
+/// `name` must be a NUL-terminated string of at most 31 bytes; `out`
+/// must point to an `EvictionDecideStats`.
+#[no_mangle]
+pub unsafe extern "C" fn rust_eviction_decide_bench(
+    name: *const u8,
+    n_cands: u32,
+    iterations: u32,
+    out: *mut EvictionDecideStats,
+) -> i32 {
+    #[cfg(not(feature = "ai_eviction"))]
+    {
+        let _ = (name, n_cands, iterations, out);
+        -100
+    }
+    #[cfg(feature = "ai_eviction")]
+    {
+        use mm::eviction;
+        if name.is_null() || out.is_null() || n_cands == 0 || n_cands > 512
+            || iterations == 0 || iterations > 1_000_000
+        {
+            return -1;
+        }
+        let mut len = 0usize;
+        while len < 32 {
+            if *name.add(len) == 0 {
+                break;
+            }
+            len += 1;
+        }
+        if len == 0 || len == 32 {
+            return -1;
+        }
+        let req = match core::str::from_utf8(core::slice::from_raw_parts(name, len)) {
+            Ok(s) => s,
+            Err(_) => return -1,
+        };
+        let mut policy = match eviction::registry::make_policy_by_name(req) {
+            Some(p) => p,
+            None => return -2,
+        };
+
+        let now = 1_000_000 * eviction::SIM_TICK_NS;
+        let sets = build_decide_sets(n_cands as usize, now);
+        let mut samples: alloc::vec::Vec<u64> = alloc::vec::Vec::with_capacity(iterations as usize);
+        let mut floor: alloc::vec::Vec<u64> = alloc::vec::Vec::with_capacity(1001);
+
+        let _pin = eviction::PinnedGlobals::new(eviction::GlobalsPin {
+            weight_util: Some(1.0),
+            workspace_util: Some(0.0),
+            num_models: Some(1),
+            active_inferences: Some(0),
+        });
+        eviction::set_clock_override(now);
+
+        for i in 0..1000usize {
+            core::hint::black_box(policy.select_victim(core::hint::black_box(&sets[i % DECIDE_SETS])));
+        }
+        for _ in 0..1001 {
+            let a = kernel_ffi::get_time_ns();
+            let b = kernel_ffi::get_time_ns();
+            floor.push(b.wrapping_sub(a));
+        }
+        let mut backwards = false;
+        for i in 0..iterations as usize {
+            let set = &sets[i % DECIDE_SETS];
+            let t0 = kernel_ffi::get_time_ns();
+            let v = policy.select_victim(core::hint::black_box(set));
+            let t1 = kernel_ffi::get_time_ns();
+            core::hint::black_box(v);
+            if t1 < t0 {
+                backwards = true;
+            }
+            samples.push(t1.wrapping_sub(t0));
+        }
+        eviction::clear_clock_override();
+        if backwards {
+            return -3;
+        }
+
+        samples.sort_unstable();
+        floor.sort_unstable();
+        let q = |v: &[u64], num: usize, den: usize| v[(v.len() - 1) * num / den];
+        let sum: u64 = samples.iter().sum();
+        *out = EvictionDecideStats {
+            n: iterations,
+            cands: n_cands,
+            p50_ns: q(&samples, 50, 100),
+            p99_ns: q(&samples, 99, 100),
+            mean_ns: sum / samples.len() as u64,
+            min_ns: samples[0],
+            max_ns: samples[samples.len() - 1],
+            timer_floor_ns: q(&floor, 50, 100),
+        };
+        0
+    }
+}
+
+#[cfg(all(test, feature = "ai_eviction"))]
+mod eviction_decide_bench_tests {
+    use super::*;
+
+    fn run(name: &[u8], cands: u32, iters: u32) -> (i32, EvictionDecideStats) {
+        let mut st = EvictionDecideStats::default();
+        // SAFETY: `name` is NUL-terminated; `st` is a valid out pointer.
+        let rc = unsafe { rust_eviction_decide_bench(name.as_ptr(), cands, iters, &mut st) };
+        (rc, st)
+    }
+
+    #[test]
+    fn decide_bench_reports_a_distribution_for_every_policy() {
+        for name in [&b"first_candidate\0"[..], b"lru\0", b"lfu\0", b"arc\0", b"slm\0"] {
+            let (rc, st) = run(name, 64, 200);
+            assert_eq!(rc, 0, "{:?}", name);
+            assert_eq!((st.n, st.cands), (200, 64));
+            assert!(st.min_ns <= st.p50_ns && st.p50_ns <= st.p99_ns && st.p99_ns <= st.max_ns);
+        }
+        // Back to wall-clock feature time; nothing stays pinned.
+        assert_eq!(mm::eviction::now_ns(), crate::kernel_ffi::get_time_ns());
+        assert_eq!(mm::eviction::features::active_inferences(0), 0);
+    }
+
+    #[test]
+    fn decide_bench_rejects_bad_arguments() {
+        assert_eq!(run(b"lru\0", 0, 10).0, -1);
+        assert_eq!(run(b"lru\0", 513, 10).0, -1);
+        assert_eq!(run(b"lru\0", 8, 0).0, -1);
+        assert_eq!(run(b"nosuchpolicy\0", 8, 10).0, -2);
+    }
+
+    #[test]
+    fn decide_sets_are_fixed_and_distinct() {
+        let now = 1_000_000 * mm::eviction::SIM_TICK_NS;
+        let a = build_decide_sets(64, now);
+        let b = build_decide_sets(64, now);
+        assert_eq!(a.len(), DECIDE_SETS);
+        for (x, y) in a.iter().zip(b.iter()) {
+            assert_eq!(x.len(), 64);
+            for (p, q) in x.iter().zip(y.iter()) {
+                assert_eq!((p.last_access_time, p.load_time, p.access_count),
+                           (q.last_access_time, q.load_time, q.access_count));
+                assert!(p.load_time <= p.last_access_time && p.last_access_time < now);
+            }
+        }
+        assert!(a[0].iter().zip(a[1].iter()).any(|(p, q)| p.last_access_time != q.last_access_time));
+    }
+}
+
 /// Canonical candidate set for the latency benches.
 #[cfg(feature = "ai_eviction")]
 fn build_bench_candidates() -> [mm::eviction::BlockMeta; 8] {
