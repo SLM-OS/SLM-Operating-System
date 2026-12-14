@@ -130,6 +130,7 @@ void sched_reposition_task(struct task *task);
  * unlink a task from one CPU's queue. Built in every image, because the
  * test sources are linked into production kernels too. */
 int sched_test_find_queued(const struct task *task);
+int sched_test_find_queued_assigned(const struct task *task, uint32_t *assigned);
 bool sched_test_dequeue(struct task *task, uint32_t cpu);
 bool sched_test_dequeue_transit(struct task *task, uint32_t cpu);
 void sched_test_enqueue(struct task *task, uint32_t cpu);

@@ -1731,11 +1731,32 @@ static void test_migrate_blocked_hint_vs_wake(void)
         } else {
             in_window++;
         }
-        bool queued; S3_SPIN_UNTIL(queued, sched_test_find_queued(w) >= 0, 100000u);
-        int q = sched_test_find_queued(w);
-        uint32_t a = w->assigned_cpu;
+        /* One scan gives the queue and assigned_cpu read under that queue's
+         * lock. With WORK_STEALING=ON the woken W (affinity any) can be
+         * stolen while the test looks: a scan can miss it (moving to a CPU
+         * already scanned, or between a thief's dequeue and enqueue), and
+         * an unlocked assigned_cpu read can belong to another moment. The
+         * test used to scan twice and read assigned_cpu unlocked, which gave
+         * one `lost` in 20 FN runs with stealing on (33eac59c). */
+        uint32_t a = 0;
+        int q = -1;
+        bool queued;
+        S3_SPIN_UNTIL(queued, (q = sched_test_find_queued_assigned(w, &a)) >= 0,
+                      100000u);
         if (q < 0) {
             lost++;
+            if (lost <= 3) {
+                task_state_t st0 = S3_LD(&w->state);
+                uint32_t tr0 = S3_LD(&w->in_transit), oc0 = S3_LD(&w->on_cpu);
+                uint32_t ran0 = S3_LD(&s3_w_after), a0 = w->assigned_cpu;
+                s3_spin_us(100000u);
+                uart_printf("  s3-r3 hint it=%u: W on no queue: state=%d "
+                            "in_transit=%u on_cpu=%u ran=%u assigned_cpu=%u; "
+                            "100 ms later state=%d queued on cpu%d ran=%u\n",
+                            it, (int)st0, tr0, oc0, ran0, a0,
+                            (int)S3_LD(&w->state), sched_test_find_queued(w),
+                            (unsigned)S3_LD(&s3_w_after));
+            }
         } else {
             if ((uint32_t)q != old && (uint32_t)q != target) {
                 policy_elsewhere++;

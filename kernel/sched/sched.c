@@ -1985,6 +1985,32 @@ int sched_test_find_queued(const struct task *task)
     return -1;
 }
 
+/* Test-only: as sched_test_find_queued, and *assigned gets the task's
+ * assigned_cpu read under the rq_lock of the queue that holds it, so the
+ * pair is one consistent view even while steals move the task (a queued
+ * task's assigned_cpu must name that queue). */
+int sched_test_find_queued_assigned(const struct task *task, uint32_t *assigned)
+{
+    for (uint32_t cpu = 0; cpu < cpu_count; cpu++) {
+        irq_flags_t flags = rq_lock_irqsave(cpu);
+        bool found = false;
+        uint32_t steps = 0;
+        for (struct task *t = cpu_rq(cpu)->head; t && steps < 2u * MAX_TASKS;
+             t = t->next, steps++) {
+            if (t == task) {
+                found = true;
+                *assigned = task->assigned_cpu;
+                break;
+            }
+        }
+        rq_unlock_irqrestore(cpu, flags);
+        if (found) {
+            return (int)cpu;
+        }
+    }
+    return -1;
+}
+
 /* Test-only: unlink `task` from `cpu`'s run queue. True if it was there.
  * The task is then held by the caller (as after scheduler_remove_task). */
 bool sched_test_dequeue(struct task *task, uint32_t cpu)
