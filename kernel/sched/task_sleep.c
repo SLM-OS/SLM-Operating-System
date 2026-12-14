@@ -323,14 +323,9 @@ void task_sleep_wake(struct task *t)
             t->sleep_next = NULL;
             t->wake_time_ns = 0;
             t->flags |= TASK_FLAG_SLEEP_WOKEN;  /* for task_backoff_sleep_ms */
-            /* #1512: same rule as task_wake_sleepers(): only a BLOCKED
-             * task is made READY (a sleeper ended by
-             * scheduler_terminate_task() and not yet destroyed is only
-             * unlinked). CAS against a concurrent terminate. */
-            task_state_t expected = TASK_BLOCKED;
-            removed = __atomic_compare_exchange_n(&t->state, &expected, TASK_READY,
-                                                  false, __ATOMIC_ACQ_REL,
-                                                  __ATOMIC_ACQUIRE);
+            /* OLD-CONTROL (not for merge): the benchmark's unconditional READY. */
+            t->state = TASK_READY;
+            removed = true;
             break;
         }
         link = &(*link)->sleep_next;
