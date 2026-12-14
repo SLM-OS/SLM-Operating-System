@@ -881,7 +881,11 @@ moves or one on no queue (#1241). For a READY task that is on no queue
 (another mover's dequeue done, its enqueue not yet) it writes nothing and
 returns 1, "not moved"; `sched_set_task_affinity` retries for up to
 `SCHED_AFFINITY_TRANSIT_US` (100 ms) so a pinned task does not stay where
-a thief put it, and returns 1 if the task was still in transit then.
+a thief put it, and returns 1 if the task was still in transit then. A
+READY task on no queue with `in_transit` clear is held by its owner (created
+and not queued yet, or removed by it): `sched_set_task_affinity` records the
+affinity and returns 0 at once, since the owner's enqueue places the task by
+it (`test_set_affinity_updates_field`).
 Regression tests: `kernel/tests/test_sched_lifecycle.c`.
 
 ## Context Switch

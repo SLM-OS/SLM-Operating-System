@@ -1725,7 +1725,13 @@ static void swo_diag_migrate_running(struct task *task, uint32_t target_cpu);
  *
  * Locks both source and target queues in CPU ID order to prevent deadlock.
  */
-int sched_migrate_task(struct task *task, uint32_t target_cpu)
+/* sched_migrate_task's body. *unqueued (when not NULL) is set when rc is 1
+ * because the task is READY on no queue and in nobody's transit: its creator
+ * or owner holds it and has not queued it yet (in_transit clear, read with
+ * acquire under rq_lock[old_cpu], and assigned_cpu still old_cpu). Its
+ * owner's enqueue places it by cpu_affinity, so sched_set_task_affinity
+ * need not wait for it. */
+static int migrate_task(struct task *task, uint32_t target_cpu, bool *unqueued)
 {
     if (!task || target_cpu >= cpu_count) {
         return -1;
@@ -1867,6 +1873,16 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
                 rc = 0;
             } else {
                 rc = 1;                 /* in transit: not moved (case 1) */
+                /* Not in transit either (no steal from old_cpu can be
+                 * between its two steps while this CPU holds old_cpu's
+                 * lock; a wake sets in_transit before READY, and a landed
+                 * enqueue clears it with release after writing
+                 * assigned_cpu): on no queue, held by its owner. */
+                if (unqueued != NULL &&
+                    __atomic_load_n(&task->in_transit, __ATOMIC_ACQUIRE) == 0 &&
+                    task->assigned_cpu == old_cpu) {
+                    *unqueued = true;
+                }
             }
         } else if (st == TASK_RUNNING) {
             rc = -1;                    /* switched in since the check above */
@@ -1912,6 +1928,11 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
     }
 
     return rc;
+}
+
+int sched_migrate_task(struct task *task, uint32_t target_cpu)
+{
+    return migrate_task(task, target_cpu, NULL);
 }
 
 /*
@@ -3644,8 +3665,15 @@ int sched_set_task_affinity(struct task *task, uint32_t cpu)
         uint64_t t0 = timer_get_count();
         uint64_t span = timer_get_frequency() *
                         (uint64_t)SCHED_AFFINITY_TRANSIT_US / 1000000u;
+        bool unqueued = false;
         while (task->state == TASK_READY &&
-               sched_migrate_task(task, target) == 1) {
+               migrate_task(task, target, &unqueued) == 1) {
+            if (unqueued) {
+                /* Created (or held) READY and not queued yet: its owner's
+                 * enqueue places it by the affinity just recorded
+                 * (test_set_affinity_updates_field). */
+                return 0;
+            }
             if (timer_get_count() - t0 > span) {
                 return 1;
             }
