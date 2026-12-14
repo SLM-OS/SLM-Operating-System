@@ -469,8 +469,12 @@ may have just gained work on its run queue. API in
   WFIs on every CPU (`SMP_NOTIFY_SGI` in `smp.h`: QEMU virt, default
   Pi 5, default Jetson) `gic_send_sgi(SGI_RESCHED, cpu)`: SEV does not
   end WFI, so a SEV-only notify left the task waiting for the target's
-  next tick (up to 10 ms). The SGI handler only counts; the idle loop's
-  `yield()` schedules. WFE-idle builds (stock-BL31 Jetson, non-preempt
+  next tick (up to 10 ms). The SGI handler counts and sets
+  `smp_wake_sgi_seen[cpu]`; the idle loop skips its WFI while that is
+  set (read in the masked pre-WFI check, cleared before `yield()`), so an
+  SGI taken while idle runs outside WFI is not lost; `yield()` schedules.
+  A new idle branch that WFIs on these builds must test
+  `smp_idle_wake_seen()` in its masked check. WFE-idle builds (stock-BL31 Jetson, non-preempt
   Pi 5) keep `sev`; never send an SGI on stock-BL31 Jetson (NS IRQs go
   to EL3). `gic_send_sgi` addresses GICv3 targets by
   `cpu_logical_map[]` affinity (dual cluster), and a GICv2 SGI's EOI

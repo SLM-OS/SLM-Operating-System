@@ -520,7 +520,7 @@ CPU's run queue (and that CPU's `rq_lock` released). Per-platform:
 
 | Platform | Implementation | Notes |
 |---|---|---|
-| ARM64, idle in WFI (`SMP_NOTIFY_SGI`: QEMU virt; Pi 5 with `SECONDARY_PREEMPT`, the default; Jetson with `JETSON_HW_TICK`, the default) | `gic_send_sgi(SGI_RESCHED, cpu)`, SGI 1 to that CPU only | Ends the target's WFI. The handler (`smp_resched_sgi_handler`) only counts (`smp_resched_sgi_count[cpu]`); the idle loop's `yield()` runs `schedule()`. A busy target takes one short IRQ and keeps running. #1396. |
+| ARM64, idle in WFI (`SMP_NOTIFY_SGI`: QEMU virt; Pi 5 with `SECONDARY_PREEMPT`, the default; Jetson with `JETSON_HW_TICK`, the default) | `gic_send_sgi(SGI_RESCHED, cpu)`, SGI 1 to that CPU only | Ends the target's WFI. The handler (`smp_resched_sgi_handler`) counts it (`smp_resched_sgi_count[cpu]`) and sets `smp_wake_sgi_seen[cpu]`, which makes the idle loop skip its next WFI (see "The idle loop's record of the SGI" below); the idle loop's `yield()` runs `schedule()`. A busy target takes one short IRQ and keeps running (no preemption). #1396. |
 | ARM64, idle in WFE on the secondaries (Jetson `JETSON_HW_TICK=OFF`, Pi 5 `SECONDARY_PREEMPT=OFF`, `PI5_FIQ_TIMER`) | `__asm__ volatile("sev")` broadcast | Wakes every CPU in WFE. CPU 0 still WFIs on these builds, so a wake aimed at it waits for its tick. No SGI on stock-BL31 Jetson: its BL31 routes NS IRQs to EL3. |
 | x86-64 | LAPIC IPI on `RESCHED_VECTOR` (49) | `kernel/arch/x86_64/platform_x86.c`. Handler calls `schedule()` directly — not `scheduler_tick()` — so quantum accounting stays owned by the local LAPIC timer. Runs on the interrupted task's stack (IST=0). |
 
@@ -535,9 +535,45 @@ register, including the unlocking CPU's own, so an idle WFE loop wakes
 on all lock traffic: measured in coherency run 3, 53,000 to 205,000 idle
 passes per second per CPU at rest on Jetson against 100 with WFI (#1226,
 closed unmerged). A directed SGI wakes exactly the CPU that gained work.
-An interrupt pending at the CPU interface ends WFI even with PSTATE.I
-set, so the idle loop's masked check-then-WFI (ADR 0008) cannot lose
-the SGI: it is taken at the unmask that follows the WFI.
+
+**The idle loop's record of the SGI (#1396 round 2).** An interrupt
+pending at the CPU interface ends WFI even with PSTATE.I set, so an SGI
+that is still pending when the idle loop reaches its masked
+check-then-WFI (ADR 0008) ends the WFI at once. But the idle loop also
+runs with IRQs unmasked outside WFI: from the end of its `yield()`
+(whose `schedule()` saw the queue empty, or which just switched idle
+back in) to the `msr daifset` at the top of the next pass. An SGI taken
+there ends no WFI. The first version of the handler only counted, so the
+loop then masked, found no `switch_in_waiting` task and waited in WFI
+with a task queued until its next tick: one round trip of 10.003 ms in
+about 12,000 cross wakes on pi-5-1 (`bench ipc cross`), and the shape
+`test_wake_in_idle_pre_wfi_window` forces with the race_inject point
+`RI_S0_IDLE_PRE_MASK`. The handler now sets `smp_wake_sgi_seen[cpu]`;
+the idle loop reads it in the masked check (`smp_idle_wake_seen()`),
+skips the WFI when it is set, and clears it just before `yield()`
+(`smp_idle_wake_clear()`). Only the owning CPU touches its cell, and the
+read is done with IRQs masked, so the handler cannot run between the read
+and the WFI. An SGI taken before the clear belongs to a task queued
+before it, which the following `schedule()` sees; one taken after it
+leaves the flag set for the next masked check. That `schedule()` sees the
+task because the sender queued it under the target's `rq_lock`, released
+the lock, and `gic_send_sgi` issued DSB ISHST before writing the SGI
+register: the stores are complete for every CPU before the SGI exists,
+so the DSB is load-bearing. An SGI taken while a task runs leaves the
+flag set, so the next idle entry skips one WFI (one extra idle pass).
+The full argument is the comment in `idle_task_func`.
+
+**Counting sends and takes; who wakes whom.** `smp_resched_sgi_sent[s].to[t]`
+counts the SGIs CPU s sent to CPU t (owner row, IRQs masked, exact).
+`bench ipc cross` prints `Wake SGIs sent/taken` per side: one per round
+trip plus the bench's own set-up and tear-down wakes and any other wake
+aimed at that CPU during the run, so the counts vary by one or two
+between runs; taken below sent means SGIs merged with one already
+pending at the target (one pending state per SGI per target, per source
+CPU on GICv2), not a lost wake. `bench idle-wakes` prints `sent=` next
+to `resched_sgis=` per CPU and an `iw-src` line per (sender, target,
+task, call site, inside-tick) seen during its interval: the wake-source
+trace (`SMP_WAKE_TRACE`, one load per notify while off).
 
 **Groups and firmware.** Both patched BL31s leave SGIs 0-7 in Group 1
 Non-secure, so no TF-A change is needed: Pi 5's TF-A writes
@@ -569,15 +605,24 @@ tasks and, through `scheduler_add_task()`, every wake: IPC, sleepers,
 `pi_mutex` hand-off, `cpu_supervisor`, load balancing),
 `sched_reposition_task()` and `sched_migrate_task()`.
 
-**Tests.** `test_wake_of_idle_cpu_is_well_under_a_tick`
-(`kernel/tests/test_cross_cpu_wake.c`) wakes a task on an idle CPU at a
-random phase of its tick, 200 attempts per run. Under deterministic
+**Tests** (`kernel/tests/test_cross_cpu_wake.c`).
+`test_wake_of_idle_cpu_is_well_under_a_tick` wakes a task on an idle CPU
+at a random phase of its tick, 200 attempts per run. Under deterministic
 virtual time (QEMU `-icount shift=0,sleep=off`) the SEV-only notify left
 1,086 of 1,200 wakes over 1 ms (median about 5 ms, every slow wake ending
-on the target's tick) and the SGI left 0 of 1,200 (4 us each). Under the
-normal real-time `make test` QEMU a loaded host can hold a vCPU off a core
-for milliseconds, so the suite run fails only when more than 10% of the
-wakes take over 1 ms (the SEV-only notify: 89 to 94%). `test_gic.c` checks the
+on the target's tick) and the SGI left 0 of 1,200 (4 us each).
+`test_wake_ping_pong_between_secondaries` bounces a message between CPUs
+1 and 2, 500 round trips each way, so every wake lands on a CPU that has
+just blocked (the `bench ipc cross` path); a round trip of 1 ms or more is
+slow. `test_wake_in_idle_pre_wfi_window` (RACE_INJECT=ON test kernels)
+delays the target at `RI_S0_IDLE_PRE_MASK` and sends into the delay; the
+counting-only handler left the worker waiting for the target's tick.
+Grading is strict (no slow attempt) on Pi 5 and Jetson and in a test
+kernel built with `-DXWAKE_STRICT=1` (CFLAGS at a fresh configure, used
+for the icount runs). Under the normal real-time `make test` QEMU a
+loaded host can hold a vCPU off a core for milliseconds, so there a run
+fails only when more than 10% of its graded attempts are slow (the
+SEV-only notify: 89 to 94%). `test_gic.c` checks the
 GICv3 encoding for every Jetson MPIDR and that SGI_RESCHED reaches every
 CPU from CPU 0 and from the last CPU, three times each.
 
