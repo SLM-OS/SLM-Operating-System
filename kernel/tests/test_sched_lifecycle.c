@@ -1639,10 +1639,23 @@ static struct task *s3_block_receiver(uint32_t pin)
     if (!w) {
         return NULL;
     }
-    w->cpu_affinity = pin;
+    /* Pinned to CPU 1 until it has blocked, then given `pin`. With
+     * WORK_STEALING=ON (Pi 5, Jetson, x86-64) a READY task of affinity any
+     * sits in CPU 1's steal deque, and a holder CPU took it onto its own
+     * queue, where the HIGH holder never yields: W never ran (jetson-nano-2
+     * FN at 1db0da4e; QEMU with stealing on, every run). A BLOCKED task is
+     * on no deque, and its wake still places it by `pin`. */
+    w->cpu_affinity = 1;
     scheduler_add_task_to_cpu(w, 1);
     bool blocked; S3_YIELD_UNTIL(blocked, s3_blocked_off_cpu(w), 1000000u);
-    if (!blocked) {
+    if (blocked) {
+        w->cpu_affinity = pin;
+    } else {
+        uart_printf("  s3 block_receiver: W did not block in 1 s: state=%d "
+                    "queued on cpu%d assigned_cpu=%u on_cpu=%u ran=%u\n",
+                    (int)S3_LD(&w->state), sched_test_find_queued(w),
+                    w->assigned_cpu, (unsigned)S3_LD(&w->on_cpu),
+                    (unsigned)S3_LD(&s3_w_after));
         s3_reap("s3_W", w);
         return NULL;
     }
