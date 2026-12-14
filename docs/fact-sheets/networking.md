@@ -6,8 +6,9 @@ Narrative and commands: [`networking.md`](../networking.md); SSH:
 
 **Security first.** The telnet shell (TCP 2323) has no authentication and
 no encryption, and it starts at boot on the Pi 5 and the Jetson. SSH is not
-in a default build. There is no user/kernel isolation (#29). Trusted networks
-only.
+in a default build, and while the telnet shell runs it protects nothing: a
+telnet session can create SSH users (#1518). There is no user/kernel
+isolation (#29). Trusted networks only.
 
 ## Matrix
 
@@ -18,7 +19,7 @@ only.
 | IRQ model | MMIO IRQ | MSI-X | Polled (#247) | RJ45: MSI-X wakes `net_pump`; `usb0`: polled, with a grace window (#1333) | — |
 | DHCP, static fallback (#1413) | ✅ | ✅ | 🟡 binds with carrier; pi-5-1 no carrier (#1393); pi-5-2 missed the suite's DHCP requirement once (PR #1496) | ✅ both interfaces | — |
 | ping, `ifconfig`, `netstat` | ✅ | ✅ | ✅ | ✅ | — |
-| Bulk throughput | n/a (QEMU) | n/a | ❌ receive collapses to 0.01-0.05 Mbit/s, link degraded until power cycle (#1425) | ✅ `usb0` 326-340 Mbit/s TCP; `eth0` 941.5 / 940.6 Mbit/s | — |
+| Bulk throughput | n/a (QEMU) | n/a | ❌ receive collapses to 0.01-0.05 Mbit/s, link degraded until power cycle (#1425) | ✅ `usb0` 326.2-339.5 Mbit/s TCP (D1, jetson-nano-1); `eth0` 941.5 / 940.6 Mbit/s (#25, jetson-nano-2) | — |
 | Telnet shell, port 2323 (unauthenticated) | ✅ (`telnetd start`) | ✅ (`telnetd start`) | ✅ **starts at boot** | ✅ **starts at boot** | — |
 | Telemetry feed, port 2325 | ✅ | ✅ | ✅ | ✅ | — |
 | iperf3 server, port 5201; bulk 5002/5003 | ✅ | ✅ | 🟡 runs; transfers hit #1425 | ✅ | — |

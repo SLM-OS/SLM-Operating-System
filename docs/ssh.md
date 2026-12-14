@@ -81,20 +81,32 @@ ssh -p 2222 root@<board-ip>
 ```
 
 Check the fingerprint OpenSSH prints against `sshd fingerprint` before
-accepting it. The user name is any name made with `adduser`; the
-password is checked against its scrypt hash.
+accepting it. Without the serial console there is no trustworthy way to
+read the fingerprint (the telnet shell could be answered by anyone on the
+network), so do not accept a new host key without it. The user name is
+any name made with `adduser` (up to 32 characters); the password, up to
+128 characters, is checked against its scrypt hash. A password with
+spaces is quoted: `adduser root "two words"`. `adduser` and each login
+run one scrypt (a 32 MB working set); its time on the boards has not been
+measured, so a pause of a moment is expected. KEX and the password must
+finish within 60 s of the TCP connect, or sshd drops the connection.
+
+On a board whose `/mnt/files` is RAM (the Jetson, QEMU) the console line
+`[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key`
+is printed too; "persisted" means written to that file system, which the
+next reboot empties.
 
 ### Commands
 
 | Command | Does |
 |---|---|
 | `adduser <name> <password>` | Add a user (writes `/mnt/files/etc/passwd`) |
-| `passwd <name> <new-password>` | Set a user's password; the old one is not asked for |
-| `deluser <name>` | Remove a user; refuses to remove the last one |
+| `passwd <name> <new-password>` | Set a user's password; the old one is not asked for. Open sessions are not ended |
+| `deluser <name>` | Remove a user; refuses to remove the last one. Open sessions of that user are not ended (`sshd stop` ends all) |
 | `whoami` | `console` on the serial console, `ssh` in any network session (telnet included, #1401) |
-| `sshd start [port]` / `stop` / `status` | Control the daemon (default port 2222). `status` adds `timeouts= last_err= last_cpu=` once a key exchange has failed |
+| `sshd start [port]` / `stop` / `status` | Control the daemon (default port 2222). `stop` also closes every open SSH session. `status` counts sessions (`active=`) but does not list them, and there is no per-session kick (`telnetd kick` covers telnet sessions only). `status` adds `timeouts= last_err= last_cpu=` once a key exchange has failed |
 | `sshd fingerprint` | The host key's SHA-256 fingerprint |
-| `sshd regenerate-host-key` | Make and save a new host key |
+| `sshd regenerate-host-key` | Make and save a new host key. Also stops the listener (and so every SSH session); `sshd start` brings it back. Run it from the serial console |
 
 The password is typed on the command line, so it shows in the session that
 typed it and in any capture of that session. These commands run in any
@@ -121,19 +133,29 @@ says otherwise (#1520).
   fingerprint on the console, drop the old one with
   `ssh-keygen -R "[<board-ip>]:2222"`. On the Pi 5 the key and the users
   persist (LittleFS on the SD card).
-- **`/mnt/files/etc/sshd.conf`** (`enabled=true|false`, `port=<n>`) overrides
-  the autostart default at boot where `/mnt/files` persists (Pi 5); on the
-  Jetson a file written there is lost at the next reboot.
 - **No rate limiting** of password guesses (scrypt at N=2^15 makes each
-  guess expensive, not impossible).
+  guess expensive, not impossible), and no idle timeout on an open session.
+
+### Turning SSH off, and boot configuration
+
+- At run time: `sshd stop` (closes the listener and every SSH session).
+- In the image: `make kernel ... NET_SSHD_AUTOSTART=OFF` keeps sshd built
+  but not started at boot; leaving out `NET_SSHD=ON` builds no SSH at all.
+- `/mnt/files/etc/sshd.conf` (`enabled=true|false`, `port=<n>`) overrides
+  the autostart default at boot. It works where `/mnt/files` persists (the
+  Pi 5); on the Jetson a file written there is lost at the next reboot.
+- `NET_SSHD_DEMO_ALLOW_ALL=ON` (debugging only) makes sshd accept every
+  login; such an image prints `[SSHD] WARNING: user-auth is allow-all ...`
+  at every boot. Never run it on a shared network.
 
 ### Trying it in QEMU
 
 `make run` forwards only port 2323, so SSH in QEMU needs a hand-run QEMU
 with a forward for 2222 (the command is in
 [`networking.md`](networking.md#port-forwarding)). Session from 2026-12-13
-(main `a81f8838`, `make kernel NET_SSHD=ON`, host OpenSSH 9.6p1, forward
-`127.0.0.1:12222` to guest 2222):
+(main `a81f8838`, `make kernel NET_SSHD=ON`, host OpenSSH 9.6p1; this run
+forwarded host `127.0.0.1:12222` to guest 2222, where the networking.md
+command uses host port 2222):
 
 ```
 slmos> net init
@@ -269,7 +291,7 @@ included (#1518).
 
 | Flag | Default | What it does |
 |---|---|---|
-| `NET_SSHD` | `OFF` on every platform | Master switch. Builds wolfssl + wolfssh static libs, links the SSH glue into `slmos.elf`. Ignored on X86_64 (the sources are not compiled there). |
+| `NET_SSHD` | `OFF` on every platform | Master switch. Builds wolfssl + wolfssh static libs, links the SSH glue into `slmos.elf`. Not supported on X86_64: the SSH sources are not compiled there, and CI's build matrix skips that cell. |
 | `NET_SSHD_AUTOSTART` | `ON` on `RASPI5` / `JETSON_ORIN_NANO`, `OFF` elsewhere; no effect without `NET_SSHD=ON` | Calls `sshd_autostart()` from `shell_init` at boot. Reads `/mnt/files/etc/sshd.conf` for runtime override (`enabled=` / `port=`). |
 | `NET_SSHD_DEMO_ALLOW_ALL` | `OFF` (was `ON` during the #199c → #199d window) | Replaces `sshd_userauth_passwd` with a stub that accepts every login. For debugging only. `sshd_autostart` prints a loud WARNING banner on every boot when this is wired. |
 
@@ -282,7 +304,7 @@ included (#1518).
 | `kernel/tests/test_host_key.c` | 6 cases | Generate / persist / load / fingerprint round-trip via the actual VFS mount |
 | `kernel/tests/test_passwd.c` | 10 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour |
 | `kernel/tests/test_wolf_heap.c` | 11 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression |
-| `kernel/tests/test_sshd_autostart.c` | 15 cases | `/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h` |
+| `kernel/tests/test_sshd_autostart.c` | 15 cases | `/mnt/files/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h` |
 
 62 cases. They are built only with `NET_SSHD=ON`: run them with
 `bash -lc 'make test NET_SSHD=ON'` (the Makefile forwards `NET_SSHD` to

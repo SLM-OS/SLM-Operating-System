@@ -25,12 +25,27 @@ a network where every host is trusted.
   every interface gives anyone who can reach it the full shell, with no
   password and no encryption (the boot line says `unauthenticated — trusted
   networks only`). It is off on QEMU and x86-64 builds. To turn it off: at
-  run time `telnetd stop` (already open sessions continue until they
-  disconnect or are kicked with `telnetd kick <id>`); in the image,
+  run time `telnetd sessions`, `telnetd kick <id>` for each, then
+  `telnetd stop` (stop closes only the listener; open sessions continue,
+  and after it `telnetd sessions` no longer lists them). A `net restart`
+  or `net init` restarts a telnetd that was stopped while the network was
+  down. In the image:
   `make kernel ... EXTRA_KERNEL_CMAKE_ARGS=-DNET_TELNETD_AUTOSTART=OFF`.
+  Every listener binds all interfaces; there is no per-interface or
+  per-peer restriction.
 - **SSH is not in a default build.** `NET_SSHD=ON` adds it on ARM64 only.
   While the telnet shell runs, SSH protects nothing: a telnet session can
-  run `adduser` or `passwd` and create or reset an SSH account (#1518).
+  run `adduser` or `passwd` and create or reset an SSH account (#1518),
+  and `cat` any file, `/mnt/files/etc/passwd` (the scrypt hashes) and the
+  host-key seed under `/mnt/files/etc/ssh/` included. After a telnet shell
+  was reachable by anyone untrusted, run `sshd regenerate-host-key` and
+  change every password (on the Pi 5, where both persist).
+- **A debugging build accepts every SSH login.** `NET_SSHD_DEMO_ALLOW_ALL=ON`
+  turns password checking off; such an image prints
+  `[SSHD] WARNING: user-auth is allow-all ...` at every boot.
+- **No session limits beyond the pool.** Telnet and SSH sessions have no
+  idle timeout; `passwd` and `deluser` do not end a user's open sessions
+  (`sshd stop` ends every SSH session).
 - **Other services are unauthenticated when started:** the telemetry feed
   (TCP 2325, read-only system telemetry), the iperf3 server (5201), the bulk
   listener (5002, accepts up to the configured size into memory). None
@@ -198,7 +213,10 @@ In-scope:
 - Confidentiality + integrity of the SSH session against a passive
   network observer.
 - Resistance to first-connection MITM via host-key pinning (operator
-  records the SLM-OS-side fingerprint via `sshd fingerprint`).
+  records the SLM-OS-side fingerprint via `sshd fingerprint`). On the
+  Jetson the key changes at every boot (#1400), so every connection after
+  a reboot is a first connection, verifiable only against `sshd
+  fingerprint` on the serial console.
 - Refusal to permit shell access over SSH without a credential. (This does
   not cover the telnet shell, which gives shell access without one; see
   [What is not protected](#what-is-not-protected).)
@@ -279,9 +297,11 @@ Pi 5 and RAM on the Jetson, where the key is regenerated every boot
 
 - `host_ed25519_key` — 32-byte raw seed (SLM-OS-native, not the
   OpenSSH PEM envelope). Only the kernel reads this.
-- `host_ed25519_key.pub` — OpenSSH-compatible
-  `ssh-ed25519 <base64> SLM-OS\n` line. Drop into
-  `~/.ssh/known_hosts` directly.
+- `host_ed25519_key.pub` — an OpenSSH public-key line,
+  `ssh-ed25519 <base64> SLM-OS`. A `known_hosts` entry is that line with
+  the host field in front: `[<board-ip>]:2222 ssh-ed25519 <base64>`
+  (`cat /mnt/files/etc/ssh/host_ed25519_key.pub` on the serial console
+  prints it; there is no scp). On the Jetson it changes every boot.
 
 Atomic write (`.tmp` + rename); power loss mid-write leaves either
 the prior key or the new key, never a torn half. The fingerprint

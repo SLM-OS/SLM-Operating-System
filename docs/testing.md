@@ -146,8 +146,9 @@ bash -lc 'make kernel-test-clean test'  # clean test-kernel rebuild
 ```
 
 It runs its prerequisites (every `test:` line in the `Makefile`; PR #1487
-lists them in run order) and stops at the first that fails, then boots the
-test kernel. [`building.md`](building.md#what-make-test-runs) has
+lists them in run order, before `test-check-tools`, `check-deploy-skill`
+and `check-lua-admin-usage` were added after them) and stops at the first
+that fails, then boots the test kernel. [`building.md`](building.md#what-make-test-runs) has
 the ordered list; in short:
 
 1. **Host checks** (most `check-*` targets): build signatures, deploy

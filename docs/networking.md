@@ -17,8 +17,11 @@ telnet shell on port 2323 has **no authentication and no encryption**, and on
 the Pi 5 and the Jetson it **starts at boot by default**. The telemetry feed,
 the iperf3 server and the bulk-transfer listener are also unauthenticated when
 started. SSH is the only authenticated service, and it is **not in a default
-build** (`NET_SSHD=ON` adds it; it is not built for x86-64). Run SLM-OS only on
-a network whose every host is trusted. [`security.md`](security.md) has the
+build** (`NET_SSHD=ON` adds it; it is not built for x86-64). **While the
+telnet shell runs, SSH protects nothing:** a telnet session can create or
+reset SSH accounts (#1518) and read the files under `/mnt/files`, the
+password hashes and the host key included. Run SLM-OS only on a network
+whose every host is trusted. [`security.md`](security.md) has the
 threat model.
 
 ---
@@ -51,7 +54,7 @@ threat model.
 | x86-64 test PC | none | none | ❌ the PC's Realtek NIC has no driver (#243) |
 | Raspberry Pi 5 | `eth0` | Cadence MACB/GEM in RP1 (`macb.c`) | 🟡 DHCP, ping and the telnet shell work; bulk receive collapses to 0.01-0.05 Mbit/s and the network stays degraded until a power cycle (#1425); pi-5-1 gets no carrier on any build (#1393) |
 | Jetson Orin Nano | `eth0` | RTL8168H on PCIe C8 (`eth_rtl8169.c`, `eth_rtl8169_hw.c`) | ✅ brought up from cold on every boot (#25); default route while it has carrier and a lease |
-| Jetson Orin Nano | `usb0` | USB CDC-ECM (`cdc_ecm.c`) over SLM-OS's own xHCI driver | ✅ an RTL8153 adapter behind the onboard USB 2.0 hub, after SLM-OS powers XUSB up (#1084); the polled-driver grace window took it from 4 to about 327 Mbit/s (#1333) |
+| Jetson Orin Nano | `usb0` | USB CDC-ECM (`cdc_ecm.c`) over SLM-OS's own xHCI driver | ✅ an RTL8153 adapter behind the onboard USB 2.0 hub, after SLM-OS powers XUSB up (#1084); the polled-driver grace window took board-to-host TCP from 3.6 to 326.9 Mbit/s (issue #1318, fixed by PR #1333) |
 | every platform | `lo` | lwIP loopback (`127.0.0.1`) | ✅ on-board TCP, used by the test suite's loopback round trip (#1347) |
 
 **Known Pi 5 problems.** The Pi 5 Ethernet is usable for a shell and not for
@@ -83,7 +86,8 @@ bulk data:
 ## Services and their defaults
 
 Every listener binds `0.0.0.0`, so it answers on every interface (`eth0`,
-`usb0`, `lo`).
+`usb0`, `lo`). There is no option to restrict a service to one interface
+or peer; `ifconfig <if> down` takes a whole interface out of use.
 
 | Service | Port | Started by | Starts at boot by default | Authentication |
 |---|---|---|---|---|
@@ -106,9 +110,13 @@ disconnects (telnet: `Ctrl-]` then `quit`; OpenSSH: `~.` at the start of a
 line, or closing the client; `nc`: `Ctrl-C`). `telnetd kick <id>` ends one
 from the board.
 
-**Stopping the telnet shell.** At run time, `telnetd stop` closes the
-listener; sessions already open stay open until they disconnect or are
-kicked (`telnetd kick <id>`). To build an image without it, pass the CMake
+**Stopping the telnet shell.** At run time, run `telnetd sessions` first
+and `telnetd kick <id>` each open session, then `telnetd stop`: `stop`
+closes only the listener, sessions already open stay open, and once the
+listener is stopped `telnetd sessions` prints `telnetd: not running`
+instead of the list (`kick` still works with a known id). A later
+`net restart` or `net init` restarts a telnetd that was stopped while the
+network was down (see below). Sessions have no idle timeout. To build an image without it, pass the CMake
 option: `make kernel PLATFORM=JETSON_ORIN_NANO
 EXTRA_KERNEL_CMAKE_ARGS=-DNET_TELNETD_AUTOSTART=OFF` (it is not a Make
 variable). The autostart code also reads `/etc/telnetd.conf` (`enabled=`,
@@ -146,7 +154,7 @@ memory slot (iperf3d's, in the lab), so after a reinit port 2222 refused
 connections, and `sshd stop` then closed iperf3d's listener.
 
 **Session slots (#1392).** Until #1392 the per-task session map was indexed by
-task id, so once ids passed `MAX_TASKS` (64; about 51 sessions after boot)
+task id, so once ids passed `MAX_TASKS` (64; about 50 to 60 sessions after boot, #1392)
 every new network session's task stayed bound to the console and the network
 shells stopped answering. The map is indexed by task slot now. `net sessdiag`
 prints one line of per-session counters for checking that a closed session
@@ -222,13 +230,24 @@ and the session.
 
 1. **Cables.** Plug the RJ45 into a switch with a DHCP server for `eth0`. For
    `usb0`, an RTL8153 USB Ethernet adapter is the validated device (CDC-ECM
-   configuration 2, behind the onboard hub); other CDC-ECM adapters are
-   untested. Either interface alone is enough.
+   configuration 2) in one of the developer kit's USB Type-A ports, which
+   all sit behind the onboard USB 2.0 hub (the lab adapters are on hub
+   port 3); other CDC-ECM adapters are untested. An adapter plugged in
+   after boot is found by `net_poll`'s hot-plug retry. Either interface
+   alone is enough; without a DHCP server, set an address with `ifconfig`
+   ([next section](#addresses-dhcp-and-the-static-fallback)).
 2. **Build.** `make kernel PLATFORM=JETSON_ORIN_NANO` gives networking and
    the telnet shell. For SSH add `NET_SSHD=ON`:
    `make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON`. Deploy
    `build/kernel/slmos.bin` with `scripts/jetson-uefi-deploy.sh`
    ([`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md)).
+   The network starts at boot only because an autostart starts it (the
+   telnet shell, or sshd in a `NET_SSHD=ON` image); an image built with
+   both off boots with the network down until `net init`. The console
+   shows which autostarts an image has: `[TELNETD] autostart: listening
+   on port 2323` and `[SSHD] autostart: listening on port 2222`. After
+   changing `NET_SSHD` or `EXTRA_KERNEL_CMAKE_ARGS`, check the build
+   directory reconfigured ([`building.md`](building.md#when-a-build-directory-reconfigures)).
 3. **Console.** The serial console (UARTC, 115200 8N1;
    [`jetson-boot.md`](jetson-boot.md#serial-console)) shows the network coming
    up. The shell prompt appears before the leases arrive, because DHCP waits
@@ -237,22 +256,29 @@ and the session.
 
    ```
    [INFO] Network interface initialized: usb0 (usb-cdc-ecm)
+   ...
    [INFO] DHCP auto-start on usb0 deferred until link-ready (timeout 10000 ms)
+   ...
    [INFO] rtl8168: up, MAC 3c:6d:66:b5:49:08, rings 1024/1024, MSI-X vector 0, PHY MCU code 0x0000
    [INFO] Network interface initialized: eth0 (rtl8168)
+   ...
    [INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
    [INFO] DHCP auto-start on eth0 deferred until link-ready (timeout 10000 ms)
+   ...
    [TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
    [TELNETD] autostart: listening on port 2323
+   ...
    slmos>
    ```
 
    The `10.0.2.15` on `eth0` is the placeholder address, not a lease (see
    [the next section](#addresses-dhcp-and-the-static-fallback)). A few seconds
    later each lease prints `[INFO] DHCP bound on <if>: IP=... GW=...`, and
-   `ifconfig` shows `DHCP(bound)` with the address. In the D1 campaign the
-   board accepted a telnet connection 45.8 s after power-on (median, n=5;
-   [results.md](results.md#boot-time)).
+   `ifconfig` shows `DHCP(bound)` with the address. In the D1 campaign
+   jetson-nano-1 accepted a telnet connection 45.8 s after power-on
+   (median, n=5; [results.md](results.md#boot-time)); the #25 RJ45 runs on
+   jetson-nano-2 measured 47.25 s to the first ping (a different board and
+   image).
 4. **Telnet.** `telnet <board-ip> 2323` gives a shell with no login.
 5. **SSH** (`NET_SSHD=ON` image). sshd starts at boot on port 2222 but
    refuses every login until a user exists. On the serial console:
@@ -310,8 +336,9 @@ with no cable never blocks.
 - **What the fallback is (#1413).** The last non-zero address set with
   `ifconfig <if> <ip> <netmask> <gateway>`. Before one is set, the fallback is
   the attach-time placeholder: `10.0.2.15/24` with gateway `10.0.2.2` (QEMU's
-  user-mode addresses) on the first interface to attach (`eth0` whenever it
-  has a driver), and no address on any other. **On hardware the placeholder
+  user-mode addresses) on `eth0` whenever it has a driver (else on the
+  first interface to attach), and no address on any other. So a Jetson
+  `usb0` on a network without DHCP needs `ifconfig usb0 <ip> <mask> <gw>`. **On hardware the placeholder
   is not a usable address:** a Jetson or Pi 5 `eth0` whose DHCP timed out
   shows `10.0.2.15` and is reachable only after `ifconfig eth0 <ip> <mask>
   <gw>` or a later lease. `net restart` re-attaches the interfaces and resets
@@ -418,8 +445,9 @@ Reply from 10.0.2.2: seq=2 time=0 ms
 rtt min/avg/max = 0/0/1 ms
 ```
 
-`ping <ip> [count]`, 4 packets by default. IPv4 addresses only; there is no
-name lookup in the shell.
+`ping <ip> [count]`, 4 packets by default. It takes an IPv4 address only;
+the shell has no name-lookup command. (`http get` does resolve names,
+through lwIP's DNS client and the server DHCP supplied.)
 
 ### netstat
 
@@ -629,7 +657,7 @@ issue #581 for the prior heap-exhaustion stall.
 | `kernel/src/net_http.c` | HTTP client (`http get`) |
 | `kernel/net/ssh/` | SSH daemon (`NET_SSHD=ON` only; [`ssh.md`](ssh.md)) |
 | `kernel/src/net_shell.c` | Network shell commands |
-| `kernel/tests/test_net*.c`, `test_netif_multi.c`, `test_lwip_*.c` | Network tests ([Testing](#testing)) |
+| `kernel/tests/test_net*.c`, `test_netif_multi.c` and the others in [Testing](#testing) | Network tests |
 
 ### Driver Abstraction
 
@@ -1351,8 +1379,8 @@ One lwIP netif per registered driver class (`enum net_if_class`,
 
 | Name | Class | Driver | Fallback address when DHCP times out (until a static address is set) |
 |------|-------|--------|--------------------------------------|
-| `eth0` | `NET_IF_ETH` (default for a driver that sets no `.iface`) | Jetson RJ45 (RTL8168), Pi 5 MACB, QEMU/x86 virtio-net | 10.0.2.15/24 if it attached first |
-| `usb0` | `NET_IF_USB` | USB CDC-ECM adapter | 10.0.2.15/24 if it attached first, else none |
+| `eth0` | `NET_IF_ETH` (default for a driver that sets no `.iface`) | Jetson RJ45 (RTL8168), Pi 5 MACB, QEMU/x86 virtio-net | 10.0.2.15/24 (QEMU's placeholder) |
+| `usb0` | `NET_IF_USB` | USB CDC-ECM adapter | none while an `eth0` driver is registered (always on a Jetson whose RJ45 came up); 10.0.2.15/24 only when no `eth0` driver exists |
 
 - **Registration and hot plug.** A driver registered before `net_init()`
   attaches there; one registered later (CDC-ECM after a late USB
@@ -1362,8 +1390,9 @@ One lwIP netif per registered driver class (`enum net_if_class`,
   `net_unregister_class()` detaches a netif (lease released).
 - **DHCP on both.** Each netif runs its own DHCP client with the auto-DHCP
   rules above (deferred until carrier, fallback after the timeout, retry
-  on the next carrier up). Only the first netif to attach gets the
-  10.0.2.15 placeholder, so two netifs never share an address.
+  on the next carrier up). Only one netif gets the 10.0.2.15
+  placeholder (`eth0` whenever it has a driver, even if `usb0` attaches
+  first), so two netifs never share an address.
 - **Carrier per netif.** The #25 carrier contract holds per netif:
   `link_status()` is read for each attached netif on every poll, and
   `net_driver_link_event_from(drv, up)` latches on the netif of `drv`
@@ -1656,8 +1685,9 @@ low-speed HID device on another port is skipped (#575). Hubs of hubs,
 several NICs and other USB classes are not supported (#384).
 
 `usb0` is a polled driver (`NET_DRV_F_POLLED`): `net_pump` keeps polling
-for a grace window after traffic instead of sleeping, which took TCP
-throughput from about 4 to about 327 Mbit/s (#1318, #1333; figures in
+for a grace window after traffic instead of sleeping, which took
+board-to-host TCP from 3.6 to 326.9 Mbit/s (issue #1318, fixed by PR
+#1333; figures in
 [results.md](results.md#network)).
 
 | Layer | Files |
