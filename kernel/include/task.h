@@ -531,6 +531,10 @@ struct task *task_current(void);
  * private list holds the task set by task_sleep_ri_set_target(). */
 #define RI_S4_WAKE_IN_FLIGHT 501u
 void task_sleep_ri_set_target(struct task *t);
+/* True if a waker's pass was delayed at point 501 while holding the target;
+ * *cpu is that waker's CPU and *state_after the target's state (a
+ * task_state_t) when the delay ended. Reset by task_sleep_ri_set_target(). */
+bool task_sleep_ri_held(uint32_t *cpu, uint32_t *state_after);
 typedef bool (*task_current_ri_filter_t)(const struct task *t);
 void task_current_ri_set_filter(task_current_ri_filter_t f);
 #define TASK_CURRENT_RI_LOG 64u

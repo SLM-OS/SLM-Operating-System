@@ -45,12 +45,26 @@ static struct task *sleep_queue_head = NULL;
 static DEFINE_SPINLOCK(sleep_queue_lock);
 
 #if defined(CONFIG_RACE_INJECT)
-/* Point 501's filter (RI_S4_WAKE_IN_FLIGHT, test only). */
+/* Point 501's filter (RI_S4_WAKE_IN_FLIGHT, test only), and what the held
+ * waker saw: its CPU + 1 and the target's state when the delay ended
+ * (0 = no delayed pass held the target). */
 static struct task *task_sleep_ri_target;
+static uint32_t task_sleep_ri_held_cpu1;
+static uint32_t task_sleep_ri_state_after;
 
 void task_sleep_ri_set_target(struct task *t)
 {
+    __atomic_store_n(&task_sleep_ri_held_cpu1, 0u, __ATOMIC_RELAXED);
+    __atomic_store_n(&task_sleep_ri_state_after, 0u, __ATOMIC_RELAXED);
     __atomic_store_n(&task_sleep_ri_target, t, __ATOMIC_RELEASE);
+}
+
+bool task_sleep_ri_held(uint32_t *cpu, uint32_t *state_after)
+{
+    uint32_t c1 = __atomic_load_n(&task_sleep_ri_held_cpu1, __ATOMIC_ACQUIRE);
+    *cpu = c1 ? c1 - 1u : 0u;
+    *state_after = __atomic_load_n(&task_sleep_ri_state_after, __ATOMIC_RELAXED);
+    return c1 != 0u;
 }
 #endif
 
@@ -187,7 +201,14 @@ void task_wake_sleepers(void)
     struct task *ri_t = __atomic_load_n(&task_sleep_ri_target, __ATOMIC_ACQUIRE);
     for (struct task *p = to_wake; ri_t && p; p = p->sleep_next) {
         if (p == ri_t) {
+            uint32_t d0 = race_inject_delays(RI_S4_WAKE_IN_FLIGHT);
             RACE_INJECT_POINT(RI_S4_WAKE_IN_FLIGHT);
+            if (race_inject_delays(RI_S4_WAKE_IN_FLIGHT) != d0) {
+                __atomic_store_n(&task_sleep_ri_state_after,
+                                 (uint32_t)__atomic_load_n(&ri_t->state, __ATOMIC_ACQUIRE),
+                                 __ATOMIC_RELAXED);
+                __atomic_store_n(&task_sleep_ri_held_cpu1, cpu_id() + 1u, __ATOMIC_RELEASE);
+            }
             break;
         }
     }
@@ -201,19 +222,28 @@ void task_wake_sleepers(void)
      * in task_exit() cannot find it. Only TASK_BLOCKED is woken, by a
      * compare-and-swap BLOCKED -> READY. If scheduler_terminate_task()
      * stored TERMINATED first, the CAS fails and the terminated task is
-     * left alone. If the CAS wins, the task is READY in transit until
-     * scheduler_add_task() queues it; a terminate landing in that gap is
-     * the general READY-in-transit case of scheduler_terminate_task()
-     * (owned by the S3 component of the scheduler gauntlet, #1365), not
-     * something this loop can close without taking rq_lock. Before this, a
-     * task linked while running (the #1505 misread) that exited in this
-     * window was set READY and queued after it had terminated. A task that
-     * is not BLOCKED is not written at all: it may already be destroyed.
-     * Not closed: if the slot is destroyed and reused by a task that is
-     * itself BLOCKED before this loop reaches it (a sleeper linked while
-     * running exiting, being reaped and its slot reused inside one
-     * waker's pass), the CAS acts on the new task. Not reachable without a
-     * task linked while running, which #1505's fix removed. */
+     * left alone. Before this, a task linked while running (the #1505
+     * misread) that exited in this window was set READY and queued after
+     * it had terminated. A task that is not BLOCKED is not written at all:
+     * it may already be destroyed.
+     *
+     * Not closed (both reachable by an ordinary expired sleeper that
+     * another CPU ends with scheduler_terminate_task(), e.g. the workloads
+     * reaper or test cleanup; #1505's fix does not remove them; filed on
+     * #1500):
+     * (a) The CAS wins, then the terminate lands before the enqueue.
+     *     scheduler_add_task() rechecks state != TASK_READY (sched.c), so
+     *     the window runs from that check to the enqueue under rq_lock: a
+     *     TERMINATED task is queued and can be picked. This is the general
+     *     READY-in-transit case of scheduler_terminate_task(), not
+     *     closable here without taking rq_lock.
+     * (b) The task is terminated, destroyed and its slot reused before
+     *     this loop reaches it. The loop then reads the new task's
+     *     sleep_next, which, if the new task is asleep, is its link in the
+     *     live sleep queue: the loop walks that queue as if it were the
+     *     private list, waking tasks before their deadline and setting
+     *     their sleep_next to NULL while they are still linked (cutting
+     *     the sleepers behind them off the queue). */
     while (to_wake) {
         struct task *t = to_wake;
         to_wake = t->sleep_next;
