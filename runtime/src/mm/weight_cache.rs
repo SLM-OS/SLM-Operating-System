@@ -598,6 +598,101 @@ mod tests {
         r
     }
 
+    /// Audit (ignored; eviction-review-1 §2.2): how a learned policy picks
+    /// its victim. Replays each trace of `AUDIT_MANIFEST` (the
+    /// `eviction_review_eval` format; column 5 lists the policies, default
+    /// `mlp`) with the policy wrapped in a probe that scores the candidates
+    /// through the policy's own `score` (the path `select_victim` takes),
+    /// and appends one CSV row per (trace, policy, pool) to `AUDIT_OUT`:
+    /// `file,scenario,policy,pool,decisions,pick_newest_load,pick_lru,
+    /// pick_index0,top_tied,newest_unique_top`.
+    /// `top_tied`: decisions with more than one candidate at the top score;
+    /// `newest_unique_top`: decisions where the most recently loaded block
+    /// alone has the top score (chosen from the features, not by tie order).
+    #[test]
+    #[ignore]
+    fn audit_learned_decisions() {
+        use std::io::Write;
+        #[derive(Default)]
+        struct Tally {
+            decisions: u64,
+            newest: u64,
+            lru: u64,
+            idx0: u64,
+            tied: u64,
+            newest_unique_top: u64,
+        }
+        struct Probe {
+            inner: std::boxed::Box<dyn eviction::EvictionPolicy + Send>,
+            t: Arc<Mutex<Tally>>,
+        }
+        impl eviction::EvictionPolicy for Probe {
+            fn select_victim(&mut self, c: &[eviction::BlockMeta]) -> usize {
+                let scores = self.inner.score(c);
+                let v = self.inner.select_victim(c);
+                let top = scores.iter().cloned().fold(f32::MIN, f32::max);
+                let at_top = scores.iter().filter(|&&s| s == top).count();
+                let newest = c.iter().map(|b| b.load_time).max().unwrap();
+                let oldest = c.iter().map(|b| b.last_access_time).min().unwrap();
+                let newest_idx: Vec<usize> =
+                    (0..c.len()).filter(|&i| c[i].load_time == newest).collect();
+                let mut t = self.t.lock().unwrap();
+                t.decisions += 1;
+                t.newest += (c[v].load_time == newest) as u64;
+                t.lru += (c[v].last_access_time == oldest) as u64;
+                t.idx0 += (v == 0) as u64;
+                t.tied += (at_top > 1) as u64;
+                t.newest_unique_top +=
+                    (at_top == 1 && newest_idx.len() == 1 && scores[newest_idx[0]] == top) as u64;
+                v
+            }
+            fn update_feedback(&mut self, id: u32, fault: bool) {
+                self.inner.update_feedback(id, fault)
+            }
+            fn reset(&mut self) { self.inner.reset() }
+            fn name(&self) -> &'static str { "LearnedProbe" }
+        }
+        let manifest = std::env::var("AUDIT_MANIFEST").expect("AUDIT_MANIFEST");
+        let mut out = std::fs::OpenOptions::new().create(true).append(true)
+            .open(std::env::var("AUDIT_OUT").expect("AUDIT_OUT")).unwrap();
+        for line in std::fs::read_to_string(&manifest).unwrap().lines() {
+            if line.trim().is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let f: Vec<&str> = line.split('\t').collect();
+            let (wb, wsb): (usize, usize) = (f[1].parse().unwrap(), f[2].parse().unwrap());
+            let pols: Vec<&str> = match f.get(4) {
+                Some(p) if !p.is_empty() => p.split(',').collect(),
+                _ => std::vec!["mlp"],
+            };
+            let blob: &'static [u8] = std::boxed::Box::leak(
+                std::fs::read(f[0]).unwrap().into_boxed_slice());
+            for s in 0..scenario_count_in(blob) {
+                let name = String::from_utf8_lossy(scenario_name_in(blob, s)).into_owned();
+                for pol in &pols {
+                    let tw = Arc::new(Mutex::new(Tally::default()));
+                    let tws = Arc::new(Mutex::new(Tally::default()));
+                    eviction::set_eviction_policy_for_pool(eviction::PoolType::Weight,
+                        std::boxed::Box::new(Probe { inner: make_policy_by_name(pol).unwrap(), t: tw.clone() }));
+                    eviction::set_eviction_policy_for_pool(eviction::PoolType::Workspace,
+                        std::boxed::Box::new(Probe { inner: make_policy_by_name(pol).unwrap(), t: tws.clone() }));
+                    assert_eq!(reset((wb * 2) as u32, (wsb * 2) as u32, b"x\0", 2048, false), 0);
+                    let _ = run_scenario_in(blob, s).unwrap();
+                    eviction::reset_to_default();
+                    for (pool, t) in [(0, tw), (1, tws)] {
+                        let t = t.lock().unwrap();
+                        if t.decisions == 0 {
+                            continue;
+                        }
+                        writeln!(out, "{},{},{},{},{},{},{},{},{},{}",
+                                 f[0].rsplit('/').next().unwrap(), name, pol, pool, t.decisions,
+                                 t.newest, t.lru, t.idx0, t.tied, t.newest_unique_top).unwrap();
+                    }
+                }
+            }
+        }
+    }
+
     fn letters(s: &str) -> Vec<(u8, u8, u8, i32)> {
         s.split(' ').map(|c| (1u8, 0u8, 0u8, (c.as_bytes()[0] - b'A') as i32)).collect()
     }
