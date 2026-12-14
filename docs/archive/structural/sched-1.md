@@ -63,7 +63,7 @@ Pi boot 1 is kept: its output is complete).
 | S2 #1216 #139 #1210 #1122 | DONE: final head c6d976e8 (r5 critic PASS; r6 reviewed by orchestrator) | 6 | 5/5 | none | #1505 (P1), #1516, #1517 |
 | S3 #1241 #1147 | r2 FAIL; r3 building | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 |
 | S4 #1262 | r3 PASS; r4 (defects only) building | 3 | 3/0 | sleeper unlink on terminate+destroy path; in-flight wake; vacuous [S4-slot] zeros; #1262 comment | #1512 |
-| S5 L6 unsafe rows | r3 FAIL; r4 delivered (37862693), H1 x1000 both boards PASS at head, critic running | 3 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF argument false (kernel tasks run with D/A/F open); DAIF test; nine tests x1000 on both boards | #1497, #1498, #1507 |
+| S5 L6 unsafe rows | r4 FAIL 10/11 (37862693); r5 building | 4 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF rule holds only where every task unmasks; entry_masked tasks on non-preempt secondaries keep 0x080 and the syscall 0x3C0; texts and equality asserts claim every build | #1497, #1498, #1507 |
 | S6 test flakes | r5 PASS 4/4 (8ac62f7c); final small round (hardening + manifest) in progress | 5 | 4/4 | none blocking | #1513 |
 | Integration | - | - | - | - | - |
 
@@ -242,6 +242,16 @@ Defects outside the cells:
 - no mutation shows that test's new assertion can fail.
 
 Round 5 has gone to S6.
+
+### S5 round 4 (head 37862693), Fable critic: FAIL, 10 of 11 cells pass
+
+The orchestrator ran H1 at 37862693, the nine tests x1000 on pi-5-1 and jetson-nano-2: all pass, with 1000 of 1000 DAIF lines equal at 0x0 on both boards. The critic accepts the bench-context ledger by object compare: only two `and` immediates in `el0_sync_handler` changed.
+
+S5.1439 is PARTIAL. The DAIF rule "a syscall runs with the kernel task's DAIF on every ARM64 build" fails on RASPI5 and JETSON builds without SECONDARY_PREEMPT or PI5_FIQ_TIMER (the JETSON_HW_TICK=OFF stock-BL31 build). There, tasks started on secondaries keep DAIF 0x080, and the syscall's `task_runs_masked` branch keeps 0x3C0. The equality asserts would fail on such a test kernel.
+
+Also non-blocking:
+- a test comment claims an acquire/release pairing that does not exist;
+- the orchestrator did not keep the raw serial of the H2 hardware run.
 
 ### S6 round 5 (head 8ac62f7c), Fable critic: PASS, 4 of 4 cells pass
 
