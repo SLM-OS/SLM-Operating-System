@@ -489,6 +489,7 @@ slmos> telnetd start
 telnetd: listening on port 2323
 slmos> telnetd status
 telnetd: running on port 2323 — accepted=0 active=0 max=16
+(a host client connects)
 slmos> telnetd sessions
    ID  Peer IP          Port  Connected
   ---  ---------------  ----  ---------

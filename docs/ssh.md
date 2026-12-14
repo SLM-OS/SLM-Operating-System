@@ -295,7 +295,7 @@ included (#1518).
 |---|---|---|
 | `NET_SSHD` | `OFF` on every platform | Master switch. Builds wolfssl + wolfssh static libs, links the SSH glue into `slmos.elf`. Not supported on X86_64: the SSH sources are not compiled there, and CI's build matrix skips that cell. |
 | `NET_SSHD_AUTOSTART` | `ON` on `RASPI5` / `JETSON_ORIN_NANO`, `OFF` elsewhere; no effect without `NET_SSHD=ON` | Calls `sshd_autostart()` from `shell_init` at boot. Reads `/mnt/files/etc/sshd.conf` for runtime override (`enabled=` / `port=`). |
-| `NET_SSHD_DEMO_ALLOW_ALL` | `OFF` (was `ON` during the #199c → #199d window) | Replaces `sshd_userauth_passwd` with a stub that accepts every login. For debugging only. `sshd_autostart` prints a loud WARNING banner on every boot when this is wired. |
+| `NET_SSHD_DEMO_ALLOW_ALL` | `OFF` (was `ON` during the #199c → #199d window) | Replaces `sshd_userauth_passwd` with a stub that accepts every login. For debugging only. `sshd_autostart` prints a WARNING line when it starts sshd at boot; an sshd started by hand prints none. |
 
 ## Tests
 
