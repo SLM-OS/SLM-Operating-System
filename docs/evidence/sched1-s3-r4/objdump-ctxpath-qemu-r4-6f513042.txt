@@ -1,4 +1,4 @@
-# objdump -d of the bench context path functions, qemu production image (build) of head = c81b2148eb33049c5508e58e4f09979132adbb5c, dirty files 2
+# objdump -d of the bench context path functions, qemu production image (build) of head = 6f51304283ad4e3d0328c19e74250e46a6ca460b (rewritten from c81b2148eb33049c5508e58e4f09979132adbb5c, same source), dirty files 2
 000000004001d5a8 <yield>:
     4001d5a8:	b	4001d0e0 <schedule>
 

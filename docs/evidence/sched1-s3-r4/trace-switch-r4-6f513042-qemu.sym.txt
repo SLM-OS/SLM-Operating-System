@@ -1,4 +1,4 @@
-# /tmp/claude-1000/s/559755120989/scratchpad/sched1/S3/r4/trees/head/build/kernel/slmos.elf: first sample of /tmp/claude-1000/s/559755120989/scratchpad/sched1/S3/r4/evidence/trace-switch-r4-c81b2148-qemu.pcs, 446 instructions after the start `bl yield`
+# /tmp/claude-1000/s/559755120989/scratchpad/sched1/S3/r4/trees/head/build/kernel/slmos.elf: first sample of /tmp/claude-1000/s/559755120989/scratchpad/sched1/S3/r4/evidence/trace-switch-r4-6f513042-qemu.pcs, 446 instructions after the start `bl yield`
 4001d5a8 yield+0x0	b	4001d0e0 <schedule>
 4001d0e0 schedule+0x0	stp	x29, x30, [sp, #-96]!
 4001d0e4 schedule+0x4	mov	x29, sp

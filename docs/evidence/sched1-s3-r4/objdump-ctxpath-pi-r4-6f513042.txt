@@ -1,4 +1,4 @@
-# objdump -d of the bench context path functions, pi production image (build-pi) of head = c81b2148eb33049c5508e58e4f09979132adbb5c, dirty files 2
+# objdump -d of the bench context path functions, pi production image (build-pi) of head = 6f51304283ad4e3d0328c19e74250e46a6ca460b (rewritten from c81b2148eb33049c5508e58e4f09979132adbb5c, same source), dirty files 2
 000000000008cea8 <yield>:
    8cea8:	b	8bfa0 <schedule>
 

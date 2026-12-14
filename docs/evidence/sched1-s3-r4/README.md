@@ -4,7 +4,7 @@ Round 3's ledger row said the only change on the `bench context` path was one re
 
 ## Method
 
-`tools/qtrace.py` boots a production QEMU_VIRT image (`make kernel`, or `make kernel WORK_STEALING=ON` for the `-ws` files) with `-icount shift=0` and a gdbstub, sends `bench context`, and runs `tools/gdbswitch.py` in gdb. That script stops at the bench task's `bl yield` after a timestamp and single-steps (no interrupts or timer while stepping) until the partner task reaches `bl slm_get_time_ns`: one complete switch. It records every PC, 5 samples per image. `tools/symtrace.py` maps the PCs to `function+offset` and the instruction (`*.sym.txt`). Images: fbbd0ebf (base), 731bf2ce (round 3) and c81b2148 (round 4).
+`tools/qtrace.py` boots a production QEMU_VIRT image (`make kernel`, or `make kernel WORK_STEALING=ON` for the `-ws` files) with `-icount shift=0` and a gdbstub, sends `bench context`, and runs `tools/gdbswitch.py` in gdb. That script stops at the bench task's `bl yield` after a timestamp and single-steps (no interrupts or timer while stepping) until the partner task reaches `bl slm_get_time_ns`: one complete switch. It records every PC, 5 samples per image. `tools/symtrace.py` maps the PCs to `function+offset` and the instruction (`*.sym.txt`). Images: fbbd0ebf (base), 731bf2ce (round 3) and 6f513042 (round 4). The round-4 images were built from local commit c81b2148, which was rewritten before the push as 6f513042 to drop a build directory committed by mistake; `git diff c81b2148 6f513042` lists only `build-r4mov/` files (both commits are kept in the builder's scratch worktrees).
 
 ## Results
 
@@ -12,7 +12,7 @@ Round 3's ledger row said the only change on the `bench context` path was one re
 |---|---|---|
 | fbbd0ebf | 444 (5 of 5 samples) | 661 |
 | 731bf2ce (round 3) | 446 | 663 (one sample 1358: a timer interrupt inside it) |
-| c81b2148 (round 4) | 446 | 663 (one sample 1358, the same) |
+| 6f513042 (round 4) | 446 | 663 (one sample 1358, the same) |
 
 - Round 3 against the base (`trace-switch-qemu.base-vs-r3.diff.txt`): the only new instructions are `add x1, x0, #N` and `stlrb wzr, [x1]` in `add_to_cpu_queue_locked`, the release store of `in_transit = 0`.
 - Round 4 against the base (`trace-switch-qemu*.base-vs-r4.diff.txt`): `ldrb w0, [x0, #905]` and `cbnz w0` (the test of `in_transit`, which is 0 for the task `schedule()` re-queues); the rest of the diff is register renaming (`x0` → `x20`) in the same function. No store.
@@ -21,7 +21,7 @@ Round 3's ledger row said the only change on the `bench context` path was one re
 
 ## Static listings
 
-`objdump-ctxpath-{qemu,pi}-{base-fbbd0ebf,r3-731bf2ce,r4-c81b2148}.txt` hold `yield`, `schedule`, `pick_next_task`, `pick_ready_locked`, `add_to_cpu_queue_locked`, `switch_to` and `ctx_task` from the production images (QEMU_VIRT and RASPI5). Instruction counts, base → round 4:
+`objdump-ctxpath-{qemu,pi}-{base-fbbd0ebf,r3-731bf2ce,r4-6f513042}.txt` hold `yield`, `schedule`, `pick_next_task`, `pick_ready_locked`, `add_to_cpu_queue_locked`, `switch_to` and `ctx_task` from the production images (QEMU_VIRT and RASPI5). Instruction counts, base → round 4:
 
 | Function | QEMU_VIRT | RASPI5 |
 |---|---|---|
