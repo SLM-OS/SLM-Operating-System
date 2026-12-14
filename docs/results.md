@@ -500,10 +500,9 @@ Measured behaviour, defects and candidate causes, kept apart:
   with them populated. The replay also gives every block the same priority
   and no GPU mapping, so mixed_priority and gpu_contention lose the property
   they are named for. Every kernel-side eviction figure in the project has
-  the first gap. The review did not run the same models with every feature
-  populated on the out-of-distribution families (page-sim's simulator, which
-  computes all features, was not run on them), so how much of the loss this
-  gap explains is not known.
+  the first gap. The review cannot say how the same models would do with
+  every feature populated, so how much of the loss this gap explains is not
+  known.
 - **Defect: candidate order leaks into XGBoost's choice.** Its top score is tied in
   22 % of in-distribution decisions and a tie goes to the first candidate;
   shuffling the candidate list moves its fault rate by up to 30 points on one

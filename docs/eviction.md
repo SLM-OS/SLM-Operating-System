@@ -33,7 +33,10 @@ and links in [`results.md`](results.md#eviction-quality)) found:
   mixed_priority by under 3. None of the four was held out from the
   winning model's training or tuning; hot_swap and mixed_priority do
   not survive a Bonferroni correction. On hot_swap and gpu_contention,
-  left out of the training rows, no difference is shown.
+  left out of the training rows, no difference is shown in the pooled
+  comparison (per scenario, XGBoost and CACHEUS are better on hot_swap
+  and worse on gpu_contention; the MLP, the only model for which both
+  are held out, shows no difference on either).
 - **The e2e traces are the training traces.** Seven of the eight traces
   embedded for `bench eviction-e2e` are byte-identical to a training
   trace, so the "7 of 8 against LRU, LFU and ARC" figure the project
@@ -63,8 +66,8 @@ and links in [`results.md`](results.md#eviction-quality)) found:
   policies need 1.1-3.0 % fewer faults to pay for themselves, which
   burst_load clears and the out-of-distribution workloads do not. At 256
   candidates the threshold rises to 5.3-7.3 % (XGBoost, MLP) and
-  10.3-13.8 % (CACHEUS), which only burst_load's XGBoost and MLP wins
-  clear. It is a cost model for a pager SLM-OS does not have
+  10.3-13.8 % (CACHEUS); only burst_load's wins would clear it, and
+  CACHEUS's not at its conservative end. It is a cost model for a pager SLM-OS does not have
   yet (#980).
 
 The second attempt (populate every input, fix the comparison defects,

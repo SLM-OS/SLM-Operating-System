@@ -341,6 +341,8 @@ The ML rows above predate later compiled-in model changes; as of
 `55 69 67 32 51 67 2 62`, mlp `55 69 69 32 56 66 4 98` and cacheus
 `55 69 67 32 50 67 2 59` (classical rows unchanged). `--all` currently
 hangs Pi 5 partway through (#1074); run one `--policy` at a time.
+(Later: on 2026-12-14 `--all --counts` completed on pi-5-2 on 3 of 3
+boots, eviction-review-1 §3; #1074 was seen on pi-5-1.)
 
 ---
 
