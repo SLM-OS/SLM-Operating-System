@@ -207,7 +207,7 @@ void smp_notify_cpu(uint32_t logical_cpu)
     if (logical_cpu >= cpu_count) {
         return;
     }
-#if defined(SMP_NOTIFY_SGI)
+#if 0 /* control: SEV only, not for merge */
     /* IRQs masked so the sender id is stable and the count (owner row,
      * plain increment) cannot be torn by this CPU's own IRQ path, which
      * also notifies (tick -> task_wake_sleepers). */
