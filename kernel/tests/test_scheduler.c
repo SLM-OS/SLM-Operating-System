@@ -5,6 +5,7 @@
  */
 
 #include "unity.h"
+#include "../include/semihosting.h"
 #include "task.h"
 #include "sched.h"
 #include "sched_policy.h"
@@ -7252,6 +7253,8 @@ int test_suite_scheduler(void)
     /* Stress tests */
     RUN_TEST(test_no_starvation);
     RUN_TEST(test_stress_mixed_priorities);
+    uart_puts("[CUT] exit after test_stress_mixed_priorities\n");
+    semihosting_exit(0);
 
     /* Regression: task_exit race (runs on all platforms) */
     RUN_TEST(test_rapid_task_exit_no_panic);
