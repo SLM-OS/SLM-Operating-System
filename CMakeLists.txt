@@ -345,6 +345,13 @@ if(PD_WITNESS)
     add_compile_definitions(CONFIG_PD_WITNESS=1)
     message(STATUS "PD_WITNESS=ON: preempt_disabled[] witness")
 endif()
+# XWAKE_STRICT (#1396): the cross-CPU wake tests allow no slow wake. For runs
+# under deterministic virtual time (make test-sched-wake); real-time QEMU
+# cannot pass it on a busy host. Hardware builds are strict without it.
+option(XWAKE_STRICT "Cross-CPU wake tests fail on any slow wake (icount runs)" OFF)
+if(XWAKE_STRICT)
+    add_compile_definitions(XWAKE_STRICT=1)
+endif()
 option(SWITCH_WINDOW_TEST "Hold the switch window open 25 ms for the R1 test (#1234, test only)" OFF)
 if(SWITCH_WINDOW_TEST)
     add_compile_definitions(CONFIG_SWITCH_WINDOW_TEST=1)
@@ -1167,6 +1174,8 @@ set(TEST_SOURCES
     kernel/tests/test_sched_trace.c
     kernel/tests/test_latency_hist.c
     kernel/tests/test_bench_kernel.c
+    # Cross-CPU wake of an idle CPU (#1396)
+    kernel/tests/test_cross_cpu_wake.c
     kernel/tests/test_gpu_consumer.c
     kernel/tests/test_gpu_tier.c
     kernel/tests/test_operator_library.c

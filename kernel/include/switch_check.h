@@ -22,6 +22,9 @@
  *   switch window (after rq_unlock, before switch_to) open for 25 ms for
  *   one chosen outgoing task, with the IRQ state of the caller, so that
  *   a timer tick lands inside it. Driven by test_switch_window_held.
+ *   Second mode (#1396): for a task that blocks, hold the window until
+ *   this CPU has taken one reschedule IPI/SGI (bounded at 50 ms), so a
+ *   wake lands inside it. Driven by test_wake_in_switch_window.
  */
 #ifndef SWITCH_CHECK_H
 #define SWITCH_CHECK_H
@@ -69,6 +72,23 @@ extern volatile int switch_window_in;
 extern volatile int switch_window_ticks_after_move;
 extern volatile int switch_window_moved;
 extern volatile int switch_window_ticks_seen;
+/* Second mode: the blocking task whose every switch-out is held, and what
+ * the last hold saw. `entered` goes up when a hold starts, after the IPI
+ * count it waits on has been read; the rest is valid once `left` equals it. */
+extern struct task *volatile switch_window_ipi_task;
+struct switch_window_ipi {
+    uint32_t entered;
+    uint32_t left;
+    uint32_t masked;            /* switched out from an ISR (a tick between
+                                 * the task's BLOCKED store and its own
+                                 * schedule()): IRQs are off in that window,
+                                 * so nothing is held and taken stays 0 */
+    uint32_t taken;             /* the hold ended on an IPI, not the bound */
+    uint32_t recorded;          /* the handler left a wake record */
+    uint32_t tick;              /* this CPU's tick count at the end */
+    uint64_t end;               /* timer_get_count() at the end */
+};
+extern struct switch_window_ipi switch_window_ipi;
 void switch_window_hold(struct task *current);
 #define SWITCH_WINDOW_HOLD(cur)     switch_window_hold((cur))
 #else

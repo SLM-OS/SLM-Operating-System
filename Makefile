@@ -365,6 +365,7 @@ KERNEL_COMMON_CMAKE_ARGS = \
 	$(if $(filter ON,$(SWITCH_WINDOW_TEST)),-DSWITCH_WINDOW_TEST=ON) \
 	$(if $(filter ON,$(SWO_DIAG)),-DSWO_DIAG=ON) \
 	$(if $(filter ON,$(RACE_INJECT)),-DRACE_INJECT=ON) \
+	$(if $(filter ON,$(XWAKE_STRICT)),-DXWAKE_STRICT=ON) \
 	$(if $(filter ON,$(PMM_CHECK)),-DPMM_CHECK=ON) \
 	$(if $(filter ON,$(DISABLE_EVICTION)),-DDISABLE_EVICTION=ON) \
 	$(if $(filter ON,$(EVICTION_MODELS)),-DENABLE_EVICTION_MODELS=ON) \
@@ -2169,6 +2170,76 @@ else
 		exit 1; \
 	fi
 endif
+
+# Cross-CPU wake tests that `make test` cannot run (#1396, docs/testing.md
+# "Cross-CPU Wake Tests"), QEMU ARM64 or PLATFORM=X86_64, test kernels in
+# their own build directories:
+#   forced  real time. Both: SWITCH_WINDOW_TEST=ON, a wake forced into the
+#           switch window of a CPU going idle. ARM64 also RACE_INJECT=ON: the
+#           wake forced into the idle loop's pre-WFI window, the spawned-task
+#           id and the isolation add/remove races.
+#   icount  ARM64 only, XWAKE_STRICT=ON, -icount virtual time: the idle and
+#           ping-pong wake tests with no slow wake allowed. Not on x86-64:
+#           there wakes take 1 to 4 ms of virtual time with no tick on the
+#           target, so a strict latency bound does not mean a lost wake.
+# A test that fails, never runs or is ignored fails the target.
+ifeq ($(PLATFORM),X86_64)
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window
+SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON
+else
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_isolation_excludes_from_dispatch
+SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON RACE_INJECT=ON
+endif
+SCHED_WAKE_ICOUNT_TESTS := test_wake_of_idle_cpu_is_well_under_a_tick,test_wake_ping_pong_between_secondaries
+SCHED_WAKE_REPEAT ?= 5
+SCHED_WAKE_TIMEOUT ?= 300
+
+.PHONY: test-sched-wake
+test-sched-wake:
+ifneq ($(filter RASPI5 JETSON_ORIN_NANO,$(PLATFORM)),)
+	@echo "test-sched-wake runs in QEMU only (PLATFORM=QEMU_VIRT or X86_64)"; exit 1
+else
+	@$(MAKE) --no-print-directory _sched-wake-run SW_NAME=forced \
+	    KERNEL_TEST_BUILD_DIR=$(BUILD_DIR)/kernel-test-wake-forced $(SCHED_WAKE_FORCED_OPTS) \
+	    TEST_FILTER=$(SCHED_WAKE_FORCED_TESTS) TEST_REPEAT=$(SCHED_WAKE_REPEAT)
+ifneq ($(PLATFORM),X86_64)
+	@$(MAKE) --no-print-directory _sched-wake-run SW_NAME=icount \
+	    SW_QEMU_ARGS="-icount shift=0,sleep=off" \
+	    KERNEL_TEST_BUILD_DIR=$(BUILD_DIR)/kernel-test-wake-icount XWAKE_STRICT=ON \
+	    TEST_FILTER=$(SCHED_WAKE_ICOUNT_TESTS) TEST_REPEAT=1
+endif
+endif
+
+.PHONY: _sched-wake-run
+_sched-wake-run: SW_LOG = $(BUILD_DIR)/sched-wake-$(SW_NAME)$(SW_SUFFIX).log
+ifeq ($(PLATFORM),X86_64)
+# isa-debug-exit: exit status 1 is "all tests passed".
+_sched-wake-run: SW_SUFFIX := -x86_64
+_sched-wake-run: SW_BOOT = -device isa-debug-exit,iobase=0x501,iosize=2 -cdrom $(KERNEL_TEST_ISO)
+_sched-wake-run: SW_RC_OK := 1
+else
+_sched-wake-run: SW_BOOT = -semihosting -kernel $(KERNEL_TEST_ELF)
+_sched-wake-run: SW_RC_OK := 0
+endif
+_sched-wake-run: kernel-test
+ifeq ($(PLATFORM),X86_64)
+	@mkdir -p $(KERNEL_TEST_BUILD_DIR)/iso/boot/grub
+	@cp $(KERNEL_TEST_ELF) $(KERNEL_TEST_BUILD_DIR)/iso/boot/kernel.elf
+	@printf 'set timeout=0\nset default=0\nmenuentry "SLM-OS Tests" { multiboot2 /boot/kernel.elf; boot; }\n' \
+	    > $(KERNEL_TEST_BUILD_DIR)/iso/boot/grub/grub.cfg
+	@grub-mkrescue -o $(KERNEL_TEST_ISO) $(KERNEL_TEST_BUILD_DIR)/iso 2>/dev/null
+endif
+	@$(QEMU_GUARD) timeout $(SCHED_WAKE_TIMEOUT) $(QEMU) \
+		-machine $(QEMU_MACHINE) -cpu $(QEMU_CPU) -smp cores=$(QEMU_CORES) \
+		-m $(QEMU_TEST_MEMORY) -nographic \
+		-accel tcg,tb-size=128 $(SW_QEMU_ARGS) \
+		$(SW_BOOT) > $(SW_LOG) 2>&1; rc=$$?; \
+	grep -a "iso-release\|xwake-grade\|xwake-prewfi cpu\|xwake-window cpu\|xwake-pp-slow\|xwake-spawn\|\[FILTER\] \[" $(SW_LOG); \
+	if [ $$rc -ne $(SW_RC_OK) ] || ! grep -aq "\[FILTER\] \[PASS\]" $(SW_LOG) || \
+	   grep -aq "\[FILTER\].*\(\[FAIL\]\|ignored=[1-9]\)" $(SW_LOG); then \
+		echo "[FAIL] test-sched-wake $(SW_NAME) (qemu rc=$$rc, $(SW_LOG))"; exit 1; \
+	fi; \
+	echo "[PASS] test-sched-wake $(SW_NAME) ($(SW_LOG))"
 
 # Smoke-test the #392 Scope B fallback path. Forces the preferred
 # truncate to fail by requesting an absurd size, removes any cached

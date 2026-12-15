@@ -937,6 +937,12 @@ static void bench_irq_latency(void)
 static int bench_ipc_latency_on(uint32_t cpu_a, uint32_t cpu_b, uint32_t n)
 {
     struct bench_ipc_result r;
+#if defined(SMP_NOTIFY_SGI)
+    uint64_t sgi_a0 = cpu_a < MAX_CPUS ? smp_resched_sgi_count[cpu_a].v : 0;
+    uint64_t sgi_b0 = cpu_b < MAX_CPUS ? smp_resched_sgi_count[cpu_b].v : 0;
+    uint64_t sent_a0 = smp_resched_sgi_sent_to(cpu_a);
+    uint64_t sent_b0 = smp_resched_sgi_sent_to(cpu_b);
+#endif
     int rc = bench_ipc_run(cpu_a, cpu_b, n, 10000, &r);
     shell_printf("  IPC round trip, task A (CPU %lu) -> task B (CPU %lu) -> A,"
                  " %lu-byte copied message, blocking receive:\r\n",
@@ -947,16 +953,22 @@ static int bench_ipc_latency_on(uint32_t cpu_a, uint32_t cpu_b, uint32_t n)
     if (r.round_trips > 0) {
         bench_print_lat("    ", &r.lat);
     }
-#if defined(SECONDARY_PREEMPT) && \
-    (!defined(PLATFORM_JETSON_ORIN_NANO) || defined(JETSON_HW_TICK))
-    /* Builds whose idle CPUs WFI (sched.c idle_task_func); a WFE idle
-     * (cooperative Jetson, non-preempt Pi 5 secondaries) wakes on SEV. */
-    if (r.cpu_a != r.cpu_b) {
-        /* smp_notify_cpu() is SEV, which does not wake a CPU idle in
-         * WFI: the wake then waits for that CPU's next tick (#1396). */
-        shell_printf("    Note: waking an idle CPU waits for its next timer"
-                     " tick (%u ms, #1396); Min is a round trip with B's CPU"
-                     " awake\r\n", (unsigned)(1000 / TIMER_HZ));
+#if defined(SMP_NOTIFY_SGI)
+    /* Wake SGIs sent to and taken on each side during the run (#1396).
+     * Expected per side: one per round trip (A's request wakes B, B's
+     * reply wakes A), plus the bench's own set-up and tear-down wakes
+     * (task placement from this CPU, the stop message) and any other
+     * wake aimed at that CPU meanwhile (a sleeper, the policy tick).
+     * Taken < sent means SGIs merged with one already pending. */
+    if (r.cpu_a != r.cpu_b && cpu_a < MAX_CPUS && cpu_b < MAX_CPUS) {
+        shell_printf("    Wake SGIs sent/taken: CPU %lu %lu/%lu, CPU %lu"
+                     " %lu/%lu\r\n",
+                     (unsigned long)cpu_a,
+                     (unsigned long)(smp_resched_sgi_sent_to(cpu_a) - sent_a0),
+                     (unsigned long)(smp_resched_sgi_count[cpu_a].v - sgi_a0),
+                     (unsigned long)cpu_b,
+                     (unsigned long)(smp_resched_sgi_sent_to(cpu_b) - sent_b0),
+                     (unsigned long)(smp_resched_sgi_count[cpu_b].v - sgi_b0));
     }
 #endif
     shell_printf("    Result: %s\r\n", bench_rc_str(rc));
@@ -2005,6 +2017,23 @@ static int bench_idle_wakes(uint32_t ms)
         idle0[c] = sched_diag[c].idle_loops;
         tick0[c] = sched_diag[c].tick;
     }
+#if defined(SMP_NOTIFY_SGI)
+    uint64_t sgi0[MAX_CPUS] = {0}, sent0[MAX_CPUS] = {0};
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        sgi0[c] = smp_resched_sgi_count[c].v;
+        sent0[c] = smp_resched_sgi_sent_to(c);
+    }
+    /* Wake-source trace over the same interval (smp.h): clear every
+     * row, then switch it on. A notify racing the clear may survive in
+     * a row; it is one event and only diagnostic. */
+    for (uint32_t c = 0; c < MAX_CPUS; c++) {
+        for (uint32_t i = 0; i < SMP_WAKE_TRACE_SLOTS; i++) {
+            smp_wake_trace[c].e[i].n = 0;
+        }
+        smp_wake_trace[c].other = 0;
+    }
+    __atomic_store_n(&smp_wake_trace_on, 1, __ATOMIC_RELEASE);
+#endif
     uint64_t t0 = timer_get_count();
     task_sleep_ms(ms);
     for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
@@ -2013,6 +2042,42 @@ static int bench_idle_wakes(uint32_t ms)
     }
     uint64_t t1 = timer_get_count();
     s3_print_idle_wakes("rest", idle0, idle1, tick0, tick1, t1 - t0, freq);
+#if defined(SMP_NOTIFY_SGI)
+    __atomic_store_n(&smp_wake_trace_on, 0, __ATOMIC_RELEASE);
+    /* Wake SGIs (#1396) sent to and taken on each CPU over the same
+     * interval: separate lines so the `iw` format the baseline captured
+     * is unchanged. */
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        shell_printf("  iw-sgi cpu=%lu resched_sgis=%lu sent=%lu\r\n",
+                     (unsigned long)c,
+                     (unsigned long)(smp_resched_sgi_count[c].v - sgi0[c]),
+                     (unsigned long)(smp_resched_sgi_sent_to(c) - sent0[c]));
+    }
+    /* Who queued what for whom (each line is notifies that made a task
+     * runnable on another CPU; site add = scheduler_add_task_to_cpu,
+     * tick=1 = inside scheduler_tick: sleeper wake or policy tick). */
+    static const char *const site_name[] = { "?", "add", "reposition",
+                                             "migrate" };
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        const struct smp_wake_trace_row *r = &smp_wake_trace[c];
+        for (uint32_t i = 0; i < SMP_WAKE_TRACE_SLOTS; i++) {
+            const struct smp_wake_trace_ent *e = &r->e[i];
+            if (e->n == 0) {
+                continue;
+            }
+            shell_printf("  iw-src from=%lu to=%lu site=%s tick=%lu"
+                         " task=%s id=%lu n=%lu\r\n", (unsigned long)c,
+                         (unsigned long)e->target,
+                         site_name[e->site <= 3 ? e->site : 0],
+                         (unsigned long)e->in_tick, e->name,
+                         (unsigned long)e->tid, (unsigned long)e->n);
+        }
+        if (r->other) {
+            shell_printf("  iw-src from=%lu other=%lu\r\n", (unsigned long)c,
+                         (unsigned long)r->other);
+        }
+    }
+#endif
     return 0;
 }
 

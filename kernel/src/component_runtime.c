@@ -735,7 +735,7 @@ static int component_spawn_builtin(const struct builtin_component *bc, const cha
     scheduler_add_task(task);
 
     uart_printf("Component '%s' v%s started (idx=%d, task=%u)\n",
-                bc->name, bc->version, comp_idx, task->id);
+                bc->name, bc->version, comp_idx, ctx->task_id);
 
     return comp_idx;
 }

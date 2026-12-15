@@ -2093,9 +2093,12 @@ static int l_task_create(lua_State *L) {
         return 1;
     }
 
+    /* The id before the add: once added, the task may run, exit and be
+     * reaped on another CPU before this line continues (#1396). */
+    uint32_t id = t->id;
     scheduler_add_task(t);
 
-    lua_pushinteger(L, (lua_Integer)t->id);
+    lua_pushinteger(L, (lua_Integer)id);
     return 1;
 }
 

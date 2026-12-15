@@ -48,6 +48,7 @@
  * are referenced from schedule() in every configuration (they are
  * empty functions without work stealing). */
 #include "steal_trace.h"
+#include "race_inject.h"
 #include <stdint.h>
 
 /* Deadline boost thresholds (in nanoseconds) */
@@ -691,6 +692,14 @@ static void idle_task_func(void *arg)
     (void)arg;
 
     while (1) {
+        /* S0 forcing point (#1396, RACE_INJECT=ON test kernels only): the
+         * stretch from the end of the previous pass's yield() (its
+         * schedule() saw the queue empty, or idle was just switched in)
+         * to the masked check below, with IRQs unmasked. An SGI taken
+         * here is the lost-wake window test_wake_in_idle_pre_wfi_window
+         * widens. Empty in every other build. */
+        RACE_INJECT_POINT(RI_S0_IDLE_PRE_MASK);
+
         /* Idle-loop heartbeat, read by `ws-diag` (integration tests)
          * and `cpu` (shell) to distinguish "secondary never reached
          * idle" (counter==0) from "secondary is idling but SEV is not
@@ -707,7 +716,33 @@ static void idle_task_func(void *arg)
          * set it between the read and the wait, and WFI (and x86 sti;hlt)
          * wakes on the masked pending interrupt, taken at the unmask. The
          * branches that never unmask (WFE) are written only by this loop's
-         * own yield(), so check-then-WFE is race-free there. */
+         * own yield(), so check-then-WFE is race-free there.
+         *
+         * The same masked check covers the cross-CPU wake SGI (#1396) on
+         * SMP_NOTIFY_SGI builds: wait only if smp_idle_wake_seen() is
+         * also false. Argument (all on this CPU unless stated):
+         *  - A remote CPU queues the task under our rq_lock, releases it,
+         *    issues DSB ISHST and sends the SGI (smp_notify_cpu); so once
+         *    this CPU has taken the SGI, a later rq_lock acquire here
+         *    observes the insert.
+         *  - The SGI handler sets smp_wake_sgi_seen[cpu]; this loop clears
+         *    it just before yield(). The cell is touched only by this CPU,
+         *    and the read here is done with IRQs masked, so the handler
+         *    cannot run between the read and the WFI.
+         *  - SGI taken before the clear: that SGI's task was queued before
+         *    the clear, so the schedule() in the yield() that follows sees
+         *    it. SGI taken after the clear (IRQs unmasked: inside yield(),
+         *    after its schedule() read the queue, or back at the loop top,
+         *    the window RI_S0_IDLE_PRE_MASK widens): the flag is 1 at the
+         *    masked check, the WFI is skipped and the next yield() sees
+         *    the task. SGI not yet taken at the check: it is pending at
+         *    the CPU interface or still in flight; pending ends the WFI at
+         *    once, and in flight arrives later and ends it then.
+         * Cost: an SGI taken while a task runs leaves the flag set, so the
+         * next idle entry skips one WFI (one extra idle pass).
+         * x86-64: the same check with cli / sti;hlt. There the IPI handler
+         * calls schedule() itself and sets the flag only for a kick it
+         * drops inside the switch window (smp_resched_ipi_dropped). */
 
         /* Unmask IRQ so timer interrupts can fire.
          * This must be inside the loop because context switch saves/restores
@@ -717,7 +752,7 @@ static void idle_task_func(void *arg)
 #if defined(PLATFORM_X86_64)
         __asm__ volatile("cli" ::: "memory");
         waiting = idle_waiting(idle_cpu);
-        if (!waiting) {
+        if (!waiting && !smp_idle_wake_seen(idle_cpu)) {
             __asm__ volatile("sti; hlt" ::: "memory");  /* sti shadow covers hlt */
         } else {
             __asm__ volatile("sti" ::: "memory");
@@ -729,6 +764,8 @@ static void idle_task_func(void *arg)
          * With SECONDARY_PREEMPT: all CPUs unmask IRQs and WFI so
          * timer-driven preemption works on secondary CPUs too.
          * The ELR trampoline handles the switch_to-in-ISR problem.
+         * smp_notify_cpu() wakes these WFIs with SGI_RESCHED (smp.h
+         * SMP_NOTIFY_SGI, #1396); SEV would not end them.
          *
          * Without SECONDARY_PREEMPT: only CPU 0 takes timer IRQs in
          * idle. Secondary CPUs use WFE and rely on cooperative
@@ -757,7 +794,7 @@ static void idle_task_func(void *arg)
         __asm__ volatile("msr daifset, #2" ::: "memory");
         __asm__ volatile("isb" ::: "memory");
         waiting = idle_waiting(idle_cpu);
-        if (!waiting) {
+        if (!waiting && !smp_idle_wake_seen(idle_cpu)) {
             __asm__ volatile("wfi" ::: "memory");
         }
         __asm__ volatile("msr daifclr, #2" ::: "memory");
@@ -811,7 +848,7 @@ static void idle_task_func(void *arg)
         __asm__ volatile("msr daifset, #2" ::: "memory");
         __asm__ volatile("isb" ::: "memory");
         waiting = idle_waiting(idle_cpu);
-        if (!waiting) {
+        if (!waiting && !smp_idle_wake_seen(idle_cpu)) {
             __asm__ volatile("wfi" ::: "memory");
         }
         __asm__ volatile("msr daifclr, #2" ::: "memory");
@@ -823,6 +860,11 @@ static void idle_task_func(void *arg)
         if (waiting) {
             idle_poll_waiting(waiting);
         }
+
+        /* Clear the wake record before the schedule() that will look at
+         * the queue (argument above): an SGI taken from here on sets it
+         * again for the next masked check. */
+        smp_idle_wake_clear(idle_cpu);
 
         /* Yield to check if other tasks are ready */
         yield();
@@ -1221,6 +1263,11 @@ void scheduler_add_task_to_cpu(struct task *task, uint32_t cpu)
     DEBUG_PRINT("Added task '%s' to CPU %u run queue (ready=%u)",
                 task->name, cpu, rq->ready_count);
 
+    /* Under the lock: once it is released the target CPU may run the task
+     * to its exit and reap the slot (#1396), so the name and id are read
+     * here, not next to the notify below. */
+    SMP_WAKE_TRACE(cpu, task, SMP_WAKE_SITE_ADD);
+
     rq_unlock_irqrestore(cpu, flags);
 
 #if CONFIG_WORK_STEALING
@@ -1252,8 +1299,9 @@ void scheduler_add_task_to_cpu(struct task *task, uint32_t cpu)
     }
 #endif
 
-    /* Wake the target CPU if it's parked. Platform backend:
-     *   ARM64  — SEV (released WFE on that CPU).
+    /* Wake the target CPU if it's parked. Platform backend (smp.h):
+     *   ARM64  — SGI_RESCHED on WFI-idle builds (ends WFI, #1396),
+     *            SEV on WFE-idle builds (releases WFE).
      *   x86-64 — LAPIC IPI RESCHED_VECTOR (wakes HLT, invokes schedule()).
      * Cheap no-op when cpu == cpu_id(). */
     smp_notify_cpu(cpu);
@@ -1521,6 +1569,10 @@ void sched_reposition_task(struct task *task)
         }
 
         bool moved = reposition_locked(task, cpu);
+        if (moved) {
+            /* Under the lock, as in scheduler_add_task_to_cpu. */
+            SMP_WAKE_TRACE(cpu, task, SMP_WAKE_SITE_REPOSITION);
+        }
         rq_unlock_irqrestore(cpu, flags);
         if (moved) {
             smp_notify_cpu(cpu);
@@ -1709,6 +1761,9 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
      * change. No-op when tracing is disabled. */
     sched_trace_record_migrate(task, old_cpu, target_cpu);
 
+    /* Under the locks, as in scheduler_add_task_to_cpu. */
+    SMP_WAKE_TRACE(target_cpu, task, SMP_WAKE_SITE_MIGRATE);
+
     /* Unlock in reverse order */
     if (old_cpu < target_cpu) {
         SWO_RQ_DISOWN(target_cpu);
@@ -1720,11 +1775,11 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
         rq_unlock_irqrestore(target_cpu, flags);
     }
 
-    /* Wake target CPU if it's parked in WFE. spin_unlock's SEV is
-     * a broadcast but gets consumed by one WFE cycle on each CPU;
-     * an explicit notify ensures target_cpu actually re-checks its
-     * run queue after the migration is committed. Cheap no-op when
-     * target_cpu == cpu_id(). */
+    /* Wake target CPU if it's parked (WFI or WFE; smp.h). spin_unlock's
+     * SEV is a broadcast but gets consumed by one WFE cycle on each CPU
+     * and never ends WFI; an explicit notify ensures target_cpu actually
+     * re-checks its run queue after the migration is committed. Cheap
+     * no-op when target_cpu == cpu_id(). */
     smp_notify_cpu(target_cpu);
 
     return 0;
@@ -3176,8 +3231,12 @@ void scheduler_tick(void)
      * does NOT schedule itself, so calling it during the preempt-
      * disabled window below is safe. Placed here (before the
      * preempt_disabled short-circuit at the next block) so sleepers
-     * still wake even while this CPU is mid-context-switch. */
+     * still wake even while this CPU is mid-context-switch. The
+     * in_tick marks label the wakes it causes in the #1396 wake-source
+     * trace (bench idle-wakes); neither call schedules. */
+    smp_wake_in_tick_set(cpu, 1);
     task_wake_sleepers();
+    smp_wake_in_tick_set(cpu, 0);
 
     /* Always count ticks (used by sleep_ms, uptime, benchmarks) */
     sched.timer_ticks++;
@@ -3219,7 +3278,9 @@ void scheduler_tick(void)
      * publish work via scheduler_add_task* and let the next preemption
      * point pick it up. */
     if (active_policy && active_policy->tick) {
+        smp_wake_in_tick_set(cpu, 1);
         active_policy->tick(cpu);
+        smp_wake_in_tick_set(cpu, 0);
     }
 
     /* Skip preemption if a context switch is in progress on this CPU.

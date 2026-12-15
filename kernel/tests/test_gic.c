@@ -289,6 +289,136 @@ static void test_gic_set_affinity_post_write_is_observed(void)
     }
 }
 
+/* ---- SGI_RESCHED (#1396) ---- */
+
+/*
+ * ICC_SGI1R_EL1 encoding for every Jetson MPIDR (dual cluster, Aff0
+ * always 0) and for a single-cluster layout (QEMU GICv3, Aff0 = id).
+ * Pure function, so it runs on every ARM platform. The old encoding,
+ * 1 << logical_id in the Aff0 target list with Aff1 = Aff2 = 0, fails
+ * every Jetson row except CPU 0.
+ */
+static void test_gic_v3_sgi1r_encodes_cluster_affinity(void)
+{
+    static const struct { uint64_t mpidr; uint64_t want; } rows[] = {
+        /* Jetson: Aff2 = cluster, Aff1 = core, Aff0 = 0 -> list bit 0 */
+        { 0x00000, (1ULL << 24) | (0ULL << 16) | 1ULL },
+        { 0x00100, (1ULL << 24) | (1ULL << 16) | 1ULL },
+        { 0x00200, (1ULL << 24) | (2ULL << 16) | 1ULL },
+        { 0x00300, (1ULL << 24) | (3ULL << 16) | 1ULL },
+        { 0x10200, (1ULL << 32) | (1ULL << 24) | (2ULL << 16) | 1ULL },
+        { 0x10300, (1ULL << 32) | (1ULL << 24) | (3ULL << 16) | 1ULL },
+        /* single cluster: Aff0 = id -> list bit id */
+        { 0x00003, (1ULL << 24) | (1ULL << 3) },
+        /* Aff0 >= 16 needs RS = Aff0 / 16; Aff3 in [55:48] */
+        { 0xA500000011ULL,
+          (0xA5ULL << 48) | (1ULL << 44) | (1ULL << 24) | (1ULL << 1) },
+    };
+    for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        TEST_ASSERT_EQUAL_HEX64(rows[i].want,
+                                gic_v3_sgi1r_for_mpidr(SGI_RESCHED,
+                                                       rows[i].mpidr));
+    }
+    /* INTID is the low 4 bits only. */
+    TEST_ASSERT_EQUAL_HEX64((0xFULL << 24) | 1ULL,
+                            gic_v3_sgi1r_for_mpidr(0x1F, 0));
+}
+
+#if defined(SMP_NOTIFY_SGI)
+#include "../include/task.h"
+#include "../include/sched.h"
+#include "../include/timer.h"
+
+/* Send SGI_RESCHED to @t and wait up to 20 ms for it to be taken there. */
+static bool sgi_taken_on(uint32_t t)
+{
+    uint64_t before = smp_resched_sgi_count[t].v;
+    gic_send_sgi(SGI_RESCHED, t);
+    uint64_t f = timer_get_frequency();
+    uint64_t t0 = timer_get_count();
+    while (timer_get_count() - t0 < f / 50) {
+        if (smp_resched_sgi_count[t].v != before) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static volatile uint32_t sgi_src_misses;
+static volatile uint32_t sgi_src_sent;
+static volatile uint32_t sgi_src_done;
+
+/* Runs on a CPU other than 0: sends each other CPU SGI_RESCHED three
+ * times. On a GICv2 an SGI from a CPU other than 0 stays active if its
+ * EOI drops the source-CPU bits of the IAR, so the second send from
+ * here would never be taken (#1396, gic_acknowledge). */
+static void sgi_sender(void *arg)
+{
+    (void)arg;
+    uint32_t self = cpu_id();
+    for (uint32_t t = 0; t < cpu_count; t++) {
+        if (t == self) {
+            continue;
+        }
+        for (int k = 0; k < 3; k++) {
+            sgi_src_sent = sgi_src_sent + 1;
+            if (!sgi_taken_on(t)) {
+                sgi_src_misses = sgi_src_misses + 1;
+            }
+        }
+    }
+    __atomic_store_n(&sgi_src_done, 1, __ATOMIC_RELEASE);
+}
+
+/*
+ * SGI_RESCHED reaches every CPU, repeatedly, from CPU 0 and from the
+ * last CPU: checks gic_send_sgi's addressing (on Jetson hardware, the
+ * dual-cluster affinity) and the per-CPU enable in
+ * smp_resched_sgi_percpu_init, and that the EOI path leaves no SGI
+ * active.
+ */
+static void test_gic_resched_sgi_reaches_every_cpu(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs");
+    }
+    uint32_t self = cpu_id();
+    for (uint32_t t = 0; t < cpu_count; t++) {
+        if (t == self) {
+            continue;
+        }
+        for (int k = 0; k < 3; k++) {
+            TEST_ASSERT_TRUE_MESSAGE(sgi_taken_on(t),
+                                     "SGI_RESCHED not taken on target CPU");
+        }
+    }
+
+    uint32_t src = cpu_count - 1;
+    if (src == self) {
+        return;
+    }
+    sgi_src_misses = 0;
+    sgi_src_sent = 0;
+    sgi_src_done = 0;
+    struct task *w = task_create_with_priority("sgi_sender", sgi_sender,
+                                               NULL, TASK_PRIORITY_HIGH);
+    TEST_ASSERT_NOT_NULL(w);
+    task_set_affinity(w, src);
+    scheduler_add_task_to_cpu(w, src);
+    for (uint32_t ms = 0; ms < 2000 && !sgi_src_done; ms++) {
+        task_sleep_ms(1);
+    }
+    bool done = __atomic_load_n(&sgi_src_done, __ATOMIC_ACQUIRE) != 0;
+    if (!done) {
+        scheduler_terminate_task(w);
+        task_destroy(w);
+    }
+    TEST_ASSERT_TRUE(done);
+    TEST_ASSERT_EQUAL_UINT32(3u * (cpu_count - 1u), sgi_src_sent);
+    TEST_ASSERT_EQUAL_UINT32(0, sgi_src_misses);
+}
+#endif /* SMP_NOTIFY_SGI */
+
 #endif /* TEST_GIC_ANY_ARM */
 
 int test_suite_gic(void)
@@ -302,6 +432,10 @@ int test_suite_gic(void)
     RUN_TEST(test_gic_include_does_not_add_unrelated_spis);
     RUN_TEST(test_gic_exclude_out_of_range_is_noop);
     RUN_TEST(test_gic_set_affinity_post_write_is_observed);
+    RUN_TEST(test_gic_v3_sgi1r_encodes_cluster_affinity);
+#if defined(SMP_NOTIFY_SGI)
+    RUN_TEST(test_gic_resched_sgi_reaches_every_cpu);
+#endif
 #endif
     /* On non-ARM platforms (x86-64) the suite is empty — UNITY_END
      * reports zero tests, which is the cleanest "skip" signal. */

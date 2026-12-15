@@ -258,8 +258,9 @@ which finds CPU 0's sleeper and wakes it. PR #739's spin-yield
 remains the cooperative-fallback fix. Secondary CPUs WFE (woken by
 cross-CPU dispatch SEVs) only under `JETSON_HW_TICK=OFF`; under the
 default `JETSON_HW_TICK=ON` build they sleep in `wfi` like CPU 0
-(`daifset #2; wfi; daifclr #2`) and wake on their own PPI 26 tick. See `idle_task_func` in
-`kernel/sched/sched.c`.
+(`daifset #2; wfi; daifclr #2`) and wake on their own PPI 26 tick or on
+the SGI_RESCHED that `smp_notify_cpu()` sends (#1396). See
+`idle_task_func` in `kernel/sched/sched.c`.
 
 ---
 
@@ -470,12 +471,28 @@ Scheduler code calls `smp_notify_cpu(cpu)` to wake a specific CPU that
 may have just gained work on its run queue. API in
 `kernel/include/smp.h`, platform implementations split:
 
-- **ARM64** (`kernel/sched/smp.c`): `sev` broadcast. SEV wakes every
-  CPU in WFE and the target picks up the task on its next idle loop
-  iteration. It does not wake WFI, and the idle loop of the default
-  Pi 5 (`SECONDARY_PREEMPT=ON`) and Jetson (`JETSON_HW_TICK=ON`)
-  builds sleeps in WFI, so there the target picks the task up on its
-  next timer tick; replacing the SEV with an SGI is open as #1396.
+- **ARM64** (`kernel/sched/smp.c`, #1396): on builds whose idle loop
+  WFIs on every CPU (`SMP_NOTIFY_SGI` in `smp.h`: QEMU virt, default
+  Pi 5, default Jetson) `gic_send_sgi(SGI_RESCHED, cpu)`: SEV does not
+  end WFI, so a SEV-only notify left the task waiting for the target's
+  next tick (up to 10 ms). The SGI handler counts and sets
+  `smp_wake_sgi_seen[cpu]`; the idle loop skips its WFI while that is
+  set (read in the masked pre-WFI check, cleared before `yield()`), so an
+  SGI taken while idle runs outside WFI is not lost; `yield()` schedules.
+  A new idle branch that WFIs on these builds must test
+  `smp_idle_wake_seen()` in its masked check. Because an idle target now
+  runs a task as soon as it is added, `scheduler_add_task()` hands the task
+  over: read anything needed (its id) before the add, and release a task a
+  test queued with `scheduler_terminate_task()` + `task_destroy()`, never
+  `t->id = 0` (a running task's slot and stack get reused, and the target
+  stops on the `switch_to` SP check). WFE-idle builds (stock-BL31 Jetson, non-preempt
+  Pi 5) keep `sev`; never send an SGI on stock-BL31 Jetson (NS IRQs go
+  to EL3). `gic_send_sgi` addresses GICv3 targets by
+  `cpu_logical_map[]` affinity (dual cluster), and a GICv2 SGI's EOI
+  must carry the IAR's source-CPU bits: pass `gic_acknowledge()`'s
+  return value to `gic_end_interrupt()` unchanged. Why not idle in WFE:
+  every `spin_unlock` SEVs, so WFE idle polls (#1226). Details:
+  `docs/smp.md` "IPI / Cross-CPU Notification".
 - **x86-64** (`kernel/arch/x86_64/platform_x86.c`): LAPIC IPI on
   `RESCHED_VECTOR` (49). The handler calls `schedule()` directly —
   not `scheduler_tick()` — so quantum accounting stays owned by the

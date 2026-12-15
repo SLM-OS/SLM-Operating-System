@@ -28,6 +28,7 @@ int test_harness_run_all(void);
 /* IPC tests (existing) */
 int test_suite_ipc(void);
 int test_suite_bench_kernel(void);
+int test_suite_cross_cpu_wake(void);
 
 /* Scheduler tests (existing) */
 int test_suite_scheduler(void);

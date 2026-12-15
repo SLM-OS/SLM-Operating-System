@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "config.h"
+#include "cacheline.h"
 
 /* PSCI function IDs (PSCI v0.2+) */
 #define PSCI_VERSION            0x84000000
@@ -201,23 +202,213 @@ extern void secondary_entry(void);
 extern volatile uint32_t cpu_boot_flag[MAX_CPUS];
 
 /*
+ * SMP_NOTIFY_SGI (#1396): defined on the ARM64 builds whose idle loop
+ * (sched.c idle_task_func) waits in WFI on every CPU. SEV does not end
+ * WFI (it is a WFE wake-up event only), so on these builds
+ * smp_notify_cpu() sends SGI_RESCHED instead. An IRQ pending at the GIC
+ * CPU interface ends WFI even while PSTATE.I masks it (Arm ARM, "Wait
+ * For Interrupt"). An SGI taken while the idle loop is not yet in its
+ * masked pre-WFI check would be consumed without ending any WFI, so the
+ * handler records it (smp_wake_sgi_seen) and the idle loop skips the
+ * WFI when it is set (smp_idle_wake_seen, sched.c idle_task_func).
+ *
+ *   QEMU virt   — every CPU WFIs, GICv2 without Security Extensions
+ *                 (all interrupts Group 0, signalled as IRQ).
+ *   Pi 5        — SECONDARY_PREEMPT (default ON), not PI5_FIQ_TIMER.
+ *   Jetson      — SECONDARY_PREEMPT with JETSON_HW_TICK (default ON),
+ *                 the patched BL31 that clears SCR_EL3.IRQ.
+ *
+ * Not defined (SEV kept): x86-64 (LAPIC IPI backend); Jetson with
+ * JETSON_HW_TICK=OFF (stock BL31 routes NS IRQs to EL3, so an SGI must
+ * not be sent) and Pi 5 with SECONDARY_PREEMPT=OFF, where the
+ * secondaries WFE and SEV wakes them; and PI5_FIQ_TIMER (experimental,
+ * timer as FIQ). On those builds CPU 0 idles in WFI and a wake aimed
+ * at it still waits for its tick, as before.
+ */
+#if !defined(PLATFORM_X86_64)
+#if !defined(PLATFORM_RASPI5) && !defined(PLATFORM_JETSON_ORIN_NANO)
+#define SMP_NOTIFY_SGI 1
+#elif !defined(PI5_FIQ_TIMER) && defined(SECONDARY_PREEMPT) && \
+      (!defined(PLATFORM_JETSON_ORIN_NANO) || defined(JETSON_HW_TICK))
+#define SMP_NOTIFY_SGI 1
+#endif
+#endif
+
+/*
  * smp_notify_cpu() — nudge a remote CPU to re-check its run queue.
  *
  * The scheduler calls this after enqueuing a task on another CPU's
- * run queue so that the target CPU, if it is currently idle (WFE on
- * ARM64 / HLT on x86-64), wakes up and picks up the new task
- * without waiting for its next timer tick.
+ * run queue (under that CPU's rq_lock, released before the call) so
+ * that the target CPU, if it is idle (WFI or WFE on ARM64, HLT on
+ * x86-64), wakes up and picks up the new task without waiting for its
+ * next timer tick.
  *
  * Backends:
- *   ARM64 — issues `SEV`; the target CPU's WFE falls through and
+ *   ARM64, SMP_NOTIFY_SGI — sends SGI_RESCHED to the target
+ *           (gic_send_sgi). The handler counts it and sets the target's
+ *           smp_wake_sgi_seen flag; a pending SGI ends WFI, and the
+ *           flag makes the idle loop skip its next WFI when the SGI was
+ *           taken before the loop's masked check. The idle loop's
+ *           yield() then runs schedule(). A busy target takes one short
+ *           IRQ and keeps running (no preemption); the queued task waits
+ *           for its schedule(), as with SEV.
+ *   ARM64, otherwise — issues `SEV`; a target in WFE falls through and
  *           the idle loop re-checks the run queue.
  *   x86-64 — sends a RESCHED_VECTOR LAPIC IPI to the target's APIC
- *            ID; the IPI handler calls schedule() directly.
+ *            ID; the IPI handler calls schedule() directly, except
+ *            inside the switch window, where it records the kick
+ *            (smp_resched_ipi_dropped) and the idle loop skips its
+ *            next hlt.
  *
  * A call with @logical_cpu == cpu_id() is a cheap no-op.
  * If @logical_cpu >= cpu_count the implementation must ignore it
  * (some callers compute from task->assigned_cpu which can be stale).
  */
 void smp_notify_cpu(uint32_t logical_cpu);
+
+/* race_inject point ids owned by S0 (#1365 range 100-199). */
+#define RI_S0_IDLE_PRE_MASK  100u   /* sched.c idle_task_func, loop top */
+#define RI_S0_SPAWN_AFTER_ADD 102u  /* slm_ffi.c slm_task_create, after the add */
+
+#if !defined(PLATFORM_X86_64)
+/*
+ * SGI_RESCHED plumbing (#1396), ARM64 only. smp_resched_sgi_percpu_init()
+ * sets the SGI's priority and enables it on the calling CPU (SGI enable
+ * and priority are banked per CPU); CPU 0 runs it from smp_init(), the
+ * secondaries from secondary_init(). smp_resched_sgi_handler() runs from
+ * el1_irq_handler after the EOI. smp_resched_sgi_count[cpu] counts SGIs
+ * taken on each CPU (tests, `cpu`-style diagnostics).
+ */
+void smp_resched_sgi_percpu_init(void);
+void smp_resched_sgi_handler(void);
+extern percpu_u64_t smp_resched_sgi_count[MAX_CPUS];
+
+/*
+ * smp_wake_sgi_seen[cpu] (#1396 round 2): set to 1 by that CPU's own
+ * SGI_RESCHED handler, read by that CPU's idle loop in its masked pre-WFI
+ * check and cleared by it just before its yield(). Only the owning CPU
+ * reads or writes its cell (handler and idle loop, both on that CPU), so
+ * no cross-CPU ordering is involved; the argument is at the idle loop.
+ */
+extern percpu_u32_t smp_wake_sgi_seen[MAX_CPUS];
+
+/*
+ * SGI_RESCHED sends (#1396 round 2): smp_resched_sgi_sent[s].to[t] counts
+ * the SGIs CPU s sent to CPU t. Each row is written only by its sender,
+ * with IRQs masked, so the counts are exact; one row is one cache line.
+ * Sent minus taken (smp_resched_sgi_count) over an interval is the
+ * number of SGIs that found one already pending at the target and
+ * merged with it (a GIC holds one pending state per SGI and target, per
+ * source CPU on GICv2), plus any still in flight at the second read.
+ */
+struct smp_sgi_sent_row {
+    volatile uint64_t to[MAX_CPUS];
+} CACHE_LINE_ALIGNED;
+extern struct smp_sgi_sent_row smp_resched_sgi_sent[MAX_CPUS];
+uint64_t smp_resched_sgi_sent_to(uint32_t target);   /* sum over senders */
+
+/*
+ * Wake-source trace (#1396 round 2, `bench idle-wakes`): while
+ * smp_wake_trace_on is 1, every smp_notify_cpu() call site in sched.c
+ * records, on the sending CPU, which task it queued for which CPU, from
+ * which call site, and whether it ran inside scheduler_tick (sleeper
+ * wake or policy tick). Off (the default) it costs one load per notify.
+ */
+#define SMP_WAKE_SITE_ADD        1u   /* scheduler_add_task_to_cpu */
+#define SMP_WAKE_SITE_REPOSITION 2u   /* sched_reposition_task */
+#define SMP_WAKE_SITE_MIGRATE    3u   /* sched_migrate_task */
+#define SMP_WAKE_TRACE_SLOTS     6u
+#define SMP_WAKE_TRACE_NAME      16u
+
+struct smp_wake_trace_ent {
+    uint32_t n;
+    uint32_t tid;
+    uint8_t target;
+    uint8_t site;
+    uint8_t in_tick;
+    char name[SMP_WAKE_TRACE_NAME];
+};
+
+struct smp_wake_trace_row {
+    struct smp_wake_trace_ent e[SMP_WAKE_TRACE_SLOTS];
+    uint32_t other;           /* notifies that found every slot taken */
+} CACHE_LINE_ALIGNED;
+
+extern volatile uint32_t smp_wake_trace_on;
+extern struct smp_wake_trace_row smp_wake_trace[MAX_CPUS];
+extern percpu_u32_t smp_wake_in_tick[MAX_CPUS];
+struct task;
+void smp_wake_trace_note(uint32_t target, const struct task *t,
+                         uint32_t site);
+#endif
+
+#if defined(SMP_NOTIFY_SGI)
+#define SMP_WAKE_TRACE(target, t, site)                                    \
+    do {                                                                   \
+        if (smp_wake_trace_on) {                                           \
+            smp_wake_trace_note((target), (t), (site));                    \
+        }                                                                  \
+    } while (0)
+static inline void smp_wake_in_tick_set(uint32_t cpu, uint32_t v)
+{
+    if (cpu < MAX_CPUS) {
+        smp_wake_in_tick[cpu].v = v;
+    }
+}
+#else
+#define SMP_WAKE_TRACE(target, t, site) do { } while (0)
+static inline void smp_wake_in_tick_set(uint32_t cpu, uint32_t v)
+{
+    (void)cpu;
+    (void)v;
+}
+#endif
+
+#if defined(PLATFORM_X86_64)
+/*
+ * x86-64 (#1396 round 3). The RESCHED_VECTOR handler normally calls
+ * schedule() itself, so a kick taken before hlt needs no record. The
+ * exception is a kick taken inside the switch window (preempt_disabled,
+ * #1236): the handler drops it, and the schedule() in progress may have
+ * read the queue before the insert and be switching to idle. The handler
+ * sets this cell when it drops one; the idle loop checks it between cli
+ * and sti;hlt and clears it before yield(). Only the owning CPU touches
+ * its cell, and the sender releases the run-queue lock before it sends,
+ * so the argument at the idle loop holds here too.
+ */
+extern percpu_u32_t smp_resched_ipi_dropped[MAX_CPUS];
+static inline bool smp_idle_wake_seen(uint32_t cpu)
+{
+    return __atomic_load_n(&smp_resched_ipi_dropped[cpu].v, __ATOMIC_RELAXED) != 0;
+}
+
+static inline void smp_idle_wake_clear(uint32_t cpu)
+{
+    __atomic_store_n(&smp_resched_ipi_dropped[cpu].v, 0, __ATOMIC_RELAXED);
+}
+#elif defined(SMP_NOTIFY_SGI)
+static inline bool smp_idle_wake_seen(uint32_t cpu)
+{
+    return __atomic_load_n(&smp_wake_sgi_seen[cpu].v, __ATOMIC_RELAXED) != 0;
+}
+
+static inline void smp_idle_wake_clear(uint32_t cpu)
+{
+    __atomic_store_n(&smp_wake_sgi_seen[cpu].v, 0, __ATOMIC_RELAXED);
+}
+#else
+/* ARM64 builds without the wake SGI: the idle loop's WFE needs no record,
+ * because SEV latches in the event register. */
+static inline bool smp_idle_wake_seen(uint32_t cpu)
+{
+    (void)cpu;
+    return false;
+}
+
+static inline void smp_idle_wake_clear(uint32_t cpu)
+{
+    (void)cpu;
+}
+#endif
 
 #endif /* SMP_H */

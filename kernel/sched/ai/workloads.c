@@ -330,6 +330,7 @@ int bench_workload_run(const struct sched_policy_ops *policy,
     /* Dispatch loop. */
     uint32_t dispatched = 0;
     struct task *created[BENCH_WORKLOAD_MAX_TASKS] = { 0 };
+    uint32_t created_gen[BENCH_WORKLOAD_MAX_TASKS] = { 0 };
     for (uint32_t i = 0; i < wl->n_tasks_total; i++) {
         const struct bench_wl_template *tpl = &wl->templates[i % wl->n_templates];
 
@@ -343,6 +344,7 @@ int bench_workload_run(const struct sched_policy_ops *policy,
             (void *)(uintptr_t)i, tpl->priority);
         if (!t) break;  /* Task table exhausted — report whatever we got. */
         created[i] = t;
+        created_gen[i] = t->generation;
 
         uint64_t now_ns = slm_get_time_ns();
         wl_slots[i].rec.dispatch_ns = now_ns;
@@ -437,13 +439,30 @@ int bench_workload_run(const struct sched_policy_ops *policy,
     /* Reap finished task structs so the next run starts with a clean
      * table. Any task that didn't finish (timed-out) is forcibly
      * terminated then destroyed to keep the table clean — see kernel
-     * CLAUDE.md "Leaky tests that block CPU 1" for why this matters. */
+     * CLAUDE.md "Leaky tests that block CPU 1" for why this matters.
+     *
+     * A finished worker is reaped by its CPU's zombie reaper, possibly
+     * during the dispatch loop (since #1396 an idle CPU runs it at once),
+     * and its slot may already hold a later worker. So touch a slot only
+     * while it still holds the worker this run created.
+     *
+     * Window left open: the generation check and scheduler_terminate_task()
+     * are two steps. An unfinished worker can exit and be reaped between
+     * them, and if another CPU's task_create reuses the slot by then, the
+     * terminate hits that new task (task_destroy_gen re-checks the
+     * generation and leaves the slot alone). It needs a worker that
+     * outlived the wait above to finish in those few instructions; closing
+     * it takes a generation-checked terminate in the scheduler. */
     for (uint32_t i = 0; i < dispatched; i++) {
         if (!created[i]) continue;
+        if (__atomic_load_n(&created[i]->generation, __ATOMIC_ACQUIRE)
+            != created_gen[i]) {
+            continue;
+        }
         if (!wl_slots[i].rec.done) {
             scheduler_terminate_task(created[i]);
         }
-        task_destroy(created[i]);
+        (void)task_destroy_gen(created[i], created_gen[i]);
     }
 
     if (prev) (void)sched_set_policy(prev);

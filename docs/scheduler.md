@@ -1148,14 +1148,15 @@ Full implementation will be added in Phase 5 with actual inference engine integr
 
 `scheduler_add_task_to_cpu()` calls `smp_notify_cpu(logical_cpu)`
 after enqueuing a task on another CPU's run queue so that the
-target, if currently idle (WFE on ARM64 / HLT on x86-64), wakes
+target, if currently idle (WFI or WFE on ARM64 / HLT on x86-64), wakes
 immediately and picks up the new task without waiting for its next
 local timer tick. A call with `logical_cpu == cpu_id()` is a cheap
 no-op.
 
 | Platform | Backend |
 |---|---|
-| ARM64 (Pi 5, Jetson, QEMU_VIRT) | `sev` — in `kernel/sched/smp.c` |
+| ARM64, WFI idle (QEMU_VIRT, default Pi 5 and Jetson; `SMP_NOTIFY_SGI`) | SGI_RESCHED (SGI 1) to the target only — `kernel/sched/smp.c`, #1396 |
+| ARM64, WFE idle on secondaries (Jetson `JETSON_HW_TICK=OFF`, Pi 5 `SECONDARY_PREEMPT=OFF`) | `sev` — in `kernel/sched/smp.c` |
 | x86-64 | Reschedule IPI on LAPIC vector 49 — handler in `kernel/arch/x86_64/platform_x86.c` |
 
 The x86-64 handler calls `schedule()` directly (NOT `scheduler_tick()`) so
@@ -1370,7 +1371,11 @@ arrays next to them, at the commit that introduced the rule):
 | `swo_rq_owner[]` (`SWO_DIAG` only) | `kernel/sched/sched.c:160` | 4 B → 64 B | whichever CPU holds `rq_lock[c]`, at every lock and unlock | a waiter reads it once and again after 1 ms | **Padded** (`percpu_u32_t`) |
 | `swo_diag_*[]`, sixteen arrays (`SWO_DIAG` only) | were `kernel/sched/sched.c:616-639`; now `swo_pc[]` at `kernel/sched/sched.c:608`, type in `kernel/include/sched.h` | 16 packed arrays → one 128 B struct per CPU | owner only, at every phase change of `schedule()` | the dump and the prelude report | **Padded** as one per-CPU struct (`struct swo_diag_percpu`) |
 | `slot_trace_idx[]`, `slot_trace_rq_holder[]`, `slot_trace_pd_ticks[]` (`SLOT_TRACE` only) | `kernel/sched/slot_trace.c:38`, `:41`, `:257` | 4 / 1 / 4 B → 64 B each | owner; `rq_holder[c]` by whichever CPU holds `rq_lock[c]` | every trace record reads all `rq_holder[]` | **Padded** (`percpu_u32_t`, `percpu_u8_t`) |
+| `smp_resched_sgi_count[]`, `smp_wake_sgi_seen[]` (ARM64, #1396) | `kernel/sched/smp.c` (declared `kernel/include/smp.h`) | 8 B / 4 B → 64 B | owner only: its SGI_RESCHED handler; the flag also by its idle loop | the shell and tests read the count | **Padded** (`percpu_u64_t`, `percpu_u32_t`) |
+| `smp_resched_sgi_sent[]`, `smp_wake_trace[]`, `smp_wake_in_tick[]` (ARM64, #1396) | `kernel/sched/smp.c` (declared `kernel/include/smp.h`) | 64 B / 192 B / 4 B → 64 B | owner only: the sending CPU in `smp_notify_cpu` / `smp_wake_trace_note` (IRQs masked); the in-tick mark by its own tick | `bench ipc` and `bench idle-wakes` sum or print them | **Padded** (row structs `CACHE_LINE_ALIGNED`, `percpu_u32_t`) |
 | `smp_resched_ipi_count[]` (x86-64) | `kernel/arch/x86_64/platform_x86.c:46` | 8 B → 64 B | owner only, per reschedule IPI | tests | **Padded** (`percpu_u64_t`) |
+| `smp_resched_ipi_dropped[]` (x86-64, #1396) | `kernel/arch/x86_64/platform_x86.c` (declared `kernel/include/smp.h`) | 4 B → 64 B | owner only: its reschedule IPI handler and its idle loop | tests | **Padded** (`percpu_u32_t`) |
+| `smp_resched_ipi_drop_count[]` (x86-64, #1396) | `kernel/arch/x86_64/platform_x86.c` (declared `kernel/arch/x86_64/x86_smp.h`) | 8 B → 64 B | owner only: its reschedule IPI handler | tests | **Padded** (`percpu_u64_t`) |
 | `slot_trace_ring[][]` (`SLOT_TRACE` only) | `kernel/sched/slot_trace.c:37` | rows of `SLOT_TRACE_LEN` × 48 B | owner only | the dump | Not padded: only the last line of one CPU's ring and the first of the next can be shared |
 | `cpu_data[]`, `cpu_logical_map[]`, `cpu_current_el_fallback[]` | `kernel/sched/smp.c:24`, `:27`, `:28` (x86: `kernel/arch/x86_64/platform_x86.c:197-198`) | 40 B / 8 B / 8 B | written during boot only | read on every `cpu_id()` lookup (`ARM64_GET_LOGICAL_CPU` in assembly) | Not padded: read-only after boot, so the shared lines stay shared-clean; padding `cpu_logical_map[]` would spread a table every CPU scans over eight lines |
 | `cpu_boot_flag[]` | `kernel/sched/smp.c:37` | 4 B, array aligned | each secondary once at boot; the Pi 5 supervisor on a resurrect | CPU 0 polls it during secondary boot only | Not padded: not on the scheduler, steal, wake or tick path |
