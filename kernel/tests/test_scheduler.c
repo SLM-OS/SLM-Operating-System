@@ -18,6 +18,7 @@
 #include "slot_trace.h"
 #include "sched_diag.h"
 #include "test_wait.h"
+#include "race_inject.h"
 #include "switch_check.h"
 #include <stdint.h>
 #include <stdbool.h>
@@ -83,10 +84,30 @@ static long long sched_wait_all_terminated(const char *what,
  * Tasks with this entry will just exit immediately if scheduled.
  * This prevents crashes when testing tasks that get added to the scheduler.
  */
+/* race_inject point owned by S0 (#1365 range 100-199). */
+#define RI_S0_ISO_ADD_REMOVE  101u   /* isolation test, add -> remove */
+
 static void nop_entry(void *arg)
 {
     (void)arg;
     task_exit();
+}
+
+/*
+ * Release a task the test created and dispatched with scheduler_add_task().
+ * Since #1396 the add wakes an idle target CPU at once (SGI_RESCHED), so the
+ * target may already have picked the task before scheduler_remove_task():
+ * the old fake free (`t->id = 0`) then handed a running task's slot and
+ * stack to the next task_create, and the target CPU stopped on the
+ * switch_to SP check ("SP is outside current task's stack", CPU 3 in
+ * test_isolation_excludes_from_dispatch). scheduler_terminate_task dequeues
+ * a queued task or marks a picked one TERMINATED, and task_destroy waits
+ * for on_cpu == 0 before it reclaims the slot. Call with no rq_lock held.
+ */
+static void sched_test_release(struct task *t)
+{
+    scheduler_terminate_task(t);
+    task_destroy(t);
 }
 
 /* ============================================================================
@@ -4372,7 +4393,7 @@ static void test_deadline_boost_raises_priority(void)
 
     scheduler_remove_task(t);
     irq_restore(flags);
-    t->id = 0;
+    sched_test_release(t);
 }
 
 #ifdef CONFIG_AI_SCHEDULER
@@ -4803,17 +4824,37 @@ static void test_isolation_excludes_from_dispatch(void)
 
     sched_isolate_core(2);
 
+    struct task *iso[8] = { NULL };
     int landed_on_2 = 0;
+#if defined(CONFIG_RACE_INJECT)
+    /* Forced window (#1396 r2): wait between the add and the remove so the
+     * SGI-woken target picks the task first. */
+    race_inject_arm(RI_S0_ISO_ADD_REMOVE, 30u, 8u, RACE_INJECT_ANY_CPU);
+    int picked = 0, live = 0;
+#endif
     irq_flags_t iso_flags = irq_save();
     for (int i = 0; i < 8; i++) {
         struct task *t = task_create("iso_d", nop_entry, NULL);
         TEST_ASSERT_NOT_NULL(t);
         scheduler_add_task(t);
         if (t->assigned_cpu == 2) landed_on_2++;
+        RACE_INJECT_POINT(RI_S0_ISO_ADD_REMOVE);
         scheduler_remove_task(t);
-        t->id = 0;
+#if defined(CONFIG_RACE_INJECT)
+        picked += (t->state != TASK_READY) ? 1 : 0;
+        live += (__atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) != 0) ? 1 : 0;
+#endif
+        iso[i] = t;
     }
     irq_restore(iso_flags);
+    /* Reap with IRQs on: a target may still be running a picked task. */
+    for (int i = 0; i < 8; i++) {
+        sched_test_release(iso[i]);
+    }
+#if defined(CONFIG_RACE_INJECT)
+    race_inject_disarm(RI_S0_ISO_ADD_REMOVE);
+    uart_printf("  iso-release picked=%d live=%d of 8\n", picked, live);
+#endif
 
     sched_unisolate_core(2);
 
@@ -5013,7 +5054,7 @@ static void test_policy_custom_assign_cpu_called(void)
                                      "placed off CPU 0 with no steal");
         }
         scheduler_remove_task(t);
-        t->id = 0;
+        sched_test_release(t);
     }
     irq_restore(flags);
 
@@ -5069,7 +5110,7 @@ static void test_policy_bypassed_for_explicit_affinity(void)
     TEST_ASSERT_EQUAL_INT(count_before, tracking_count);
     TEST_ASSERT_EQUAL_UINT32(0, t->assigned_cpu);
     scheduler_remove_task(t);
-    t->id = 0;
+    sched_test_release(t);
 
     /* Task with CPU_AFFINITY_ANY — SHOULD call policy */
     t = task_create("aff_any", nop_entry, NULL);
@@ -5078,7 +5119,7 @@ static void test_policy_bypassed_for_explicit_affinity(void)
     scheduler_add_task(t);
     TEST_ASSERT_EQUAL_INT(count_before + 1, tracking_count);
     scheduler_remove_task(t);
-    t->id = 0;
+    sched_test_release(t);
 
     irq_restore(flags);
 
@@ -5140,7 +5181,7 @@ static void test_proactive_load_balance_redirect(void)
             off_cpu0++;
         }
         scheduler_remove_task(tasks[i]);
-        tasks[i]->id = 0;
+        sched_test_release(tasks[i]);
     }
     irq_restore(flags);
     sched_set_policy(sched_find_policy("heuristic"));
@@ -5195,7 +5236,7 @@ static void test_proactive_load_balance_respects_isolation(void)
 
     for (int i = 0; i < N; i++) {
         scheduler_remove_task(tasks[i]);
-        tasks[i]->id = 0;
+        sched_test_release(tasks[i]);
     }
     irq_restore(flags);
 
@@ -5240,7 +5281,7 @@ static void test_proactive_load_balance_inert_when_light(void)
                                  "placed off CPU 0 with no steal");
     }
     scheduler_remove_task(t);
-    t->id = 0;
+    sched_test_release(t);
 
     irq_restore(flags);
 
@@ -5420,7 +5461,7 @@ static void test_proactive_load_balance_runtime_config_disable(void)
     }
     for (int i = 0; i < N; i++) {
         scheduler_remove_task(tasks[i]);
-        tasks[i]->id = 0;
+        sched_test_release(tasks[i]);
     }
     irq_restore(flags);
 
@@ -5484,8 +5525,8 @@ static void test_proactive_load_balance_runtime_config_aggressive(void)
             scheduler_remove_task(a);
             scheduler_remove_task(b);
         }
-        if (a) a->id = 0;
-        if (b) b->id = 0;
+        if (a) sched_test_release(a);
+        if (b) sched_test_release(b);
     }
     irq_restore(flags);
     int final_clear_rc = sched_model_clear(SCHED_MODEL_KIND_CONFIG);
@@ -6084,7 +6125,7 @@ static void test_policy_heuristic_distributes_tasks(void)
      * failure doesn't leak live tasks into run queues. */
     for (int i = 0; i < N; i++) {
         scheduler_remove_task(tasks[i]);
-        tasks[i]->id = 0;
+        sched_test_release(tasks[i]);
     }
 
     int cpus_used = 0;
@@ -6458,7 +6499,7 @@ static void test_ai_arrival_time_set(void)
 
     scheduler_remove_task(t);
     irq_restore(flags);
-    t->id = 0;
+    sched_test_release(t);
 #else
     TEST_IGNORE_MESSAGE("CONFIG_AI_SCHEDULER not enabled");
 #endif
@@ -6554,7 +6595,7 @@ static void test_ai_policy_switch_to_mlp_and_back(void)
     TEST_ASSERT_MESSAGE(t->assigned_cpu < cpu_count,
         "AI policy assigned to invalid CPU");
     scheduler_remove_task(t);
-    t->id = 0;
+    sched_test_release(t);
     irq_restore(flags);
 
     /* Switch back */
