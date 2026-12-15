@@ -621,6 +621,78 @@ the board (the installed kexec helper and the ESP boot entry), which run
 command-line parser is covered by `kernel/tests/test_test_filter.c`; it has
 not been exercised on hardware by run 5's C1.
 
+### Forced-window race tests (`STEAL_RACES=ON`, #1365)
+
+`kernel/tests/test_steal_races.c` holds four work-stealing race tests:
+`test_steal_aba_recycled_slot` (#139), `test_steal_midswitch_outgoing_task`
+(#1216), `test_pi_mutex_waiter_steal` (#1122) and
+`test_task_current_migration` (#1505). They need `WORK_STEALING=ON` and
+are skipped without it. On x86-64 the platform default is on, so plain `make test` builds them;
+on QEMU ARM64 only `make test WORK_STEALING=ON` builds them.
+
+In a plain `make test` they run as short natural-rate stress. The forced
+configuration holds the racing windows open with delay points
+(`RACE_INJECT=ON`, `kernel/include/race_inject.h`, S2 points 301, 302, 310
+and 320 in `kernel/include/steal_race.h`) and adds the switch-in
+generation/owner check (`SWITCH_CHECK=ON`):
+
+```bash
+make test-steal-races                    # ARM64, own build dir build/steal-races
+make test-steal-races PLATFORM=X86_64    # x86-64, where every CPU takes ticks
+make test STEAL_RACES=ON STEAL_RACE_REPEAT=350   # same, in build/, more repeats
+```
+
+`STEAL_RACES=ON` sets `WORK_STEALING=ON RACE_INJECT=ON SWITCH_CHECK=ON
+RUNTIME_TEST=OFF`, filters to the four tests and repeats each
+`STEAL_RACE_REPEAT` times (default 20). `make test-steal-races` builds in
+`build/steal-races`, so the cached `RACE_INJECT`/`SWITCH_CHECK` options do
+not leak into `build/kernel-test`. CI runs it as the `qemu-test-steal-races`
+row of the qemu-test job (ARM64).
+
+What each configuration detects, measured on the scheduler-gauntlet S2
+mutants (the switch-in `on_cpu` check in `pick_ready_locked` bypassed; the
+generation check in `sched_try_steal` removed):
+
+| Configuration | `on_cpu` check bypassed | generation check removed |
+|---|---|---|
+| `STEAL_RACES=ON`, ARM64 and x86-64 | fails on the first iteration: `switch_check bad_gen` (SWITCH_CHECK), workers did not finish | fails every iteration: "earlier life's deque entry accepted" (the test's own check) |
+| `make test WORK_STEALING=ON` (ARM64) | fails on the first iteration: the test's "workers did not finish" assertion (the task resumed on a stack another CPU was still using; one iteration also tripped the test's stale-context check) | fails 20 of 20 iterations, the test's own check |
+| `make test PLATFORM=X86_64` | fails: "workers did not finish" for the mid-switch test, and the test's own stale-context check ("task resumed from a stale context") for the pi-waiter test | fails 20 of 20 iterations with `STEAL_RACES=ON`; plain x86-64 not measured |
+| `make test` (QEMU ARM64 default) | not built (`WORK_STEALING` off) | not built |
+
+The tests' double-run detectors (a per-task running-on word and a
+generation stamp) seldom fire on their own: a task resumed from a stale
+context usually crashes or hangs before it reaches the check, so most
+detections come from SWITCH_CHECK or from the "did not finish" assertion.
+`test_task_current_migration` prints `WINDOW-NOT-EXERCISED` when no call
+migrated between its two `cpu_id()` reads (the usual case without
+`RACE_INJECT` on ARM64 QEMU, where only CPU 0 takes ticks): such a run did
+not test the #1505 window. With `RACE_INJECT=ON` it fails instead after
+`TC_UNEXERCISED_MAX` (10) consecutive iterations in which no call migrated
+(a 350-iteration forced run on ARM64 QEMU at c690886b had 55 unexercised
+iterations, at most 2 in a row), so `STEAL_RACES=ON` cannot pass
+without testing the window.
+
+`test_steal_deque_push_cost` (`kernel/tests/test_steal_deque.c`, runs in
+every test kernel) is a measurement, not a check: it prints `dq-cost:`
+lines with the ns per `steal_deque_push` at 1, 16, 32 and 64 entries
+(task absent, task present) and for a push into a full index range with
+`NULL` holes (the compaction path) in two layouts: holes at the oldest
+slots ("no-move", no entry moves) and at the newest ("move", up to 63
+entries move). It asserts only the state the sequence leaves: the deque
+size and, for compaction, the new `top` and the oldest surviving entry,
+which check that each layout is the one it claims. Each timed loop runs
+after an untimed warm-up pass, and the timing functions are page-aligned
+with one shared rebuild function, because QEMU TCG does not chain jumps
+across a guest 4 KiB page and a page-straddling loop distorted the
+x86-64 compaction figures by up to 12 us. Figures and their limits: `docs/scheduler.md`,
+"Work stealing".
+`test_pi_mutex_waiter_steal` also checks the owner the mutex recorded:
+on return from `pi_mutex_lock` it must be the caller. A wrong owner is
+the #1505 signature (`task_current()` read as another CPU's task); on the
+pre-fix code it accompanied every failing iteration of the test on
+x86-64.
+
 ### Fault Dumps
 
 Exception and panic dumps are serialized (`kernel/include/fault_dump.h`,

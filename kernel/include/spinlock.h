@@ -521,6 +521,26 @@ static inline irq_flags_t irq_save(void)
 }
 
 /*
+ * Mask every interrupt class that can reach scheduler_tick and so a nested
+ * schedule() (ADR 0008 part 1): IRQ, plus FIQ where the Pi 5 tick is an FIQ
+ * (PI5_FIQ_TIMER). The saved word is the whole DAIF (RFLAGS on x86), so
+ * irq_restore and rq_unlock_irqrestore restore it exactly. schedule() and
+ * task_current() (#1505) both use it, so the two cannot diverge. The
+ * PI5_FIQ_TIMER branch is compile-checked only: no PI5_FIQ_TIMER image has
+ * been booted since it was added (scheduler gauntlet #1365, S2).
+ */
+static inline irq_flags_t irq_save_tick(void)
+{
+#if defined(PI5_FIQ_TIMER) && !defined(PLATFORM_X86_64)
+    irq_flags_t f;
+    __asm__ volatile("mrs %0, daif\n\tmsr daifset, #3" : "=r"(f) :: "memory");
+    return f;
+#else
+    return irq_save();
+#endif
+}
+
+/*
  * Restore IRQ state.
  */
 static inline void irq_restore(irq_flags_t flags)

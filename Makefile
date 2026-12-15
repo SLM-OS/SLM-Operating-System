@@ -57,11 +57,30 @@ HAILO_TRACE_MECH_DEFAULT ?= 0
 # Work-stealing scheduler (#59 Phase B).
 #
 # Empty default: let CMakeLists.txt pick the per-platform default
-# (ON for x86-64 / QEMU ARM64 / Pi 5; OFF for Jetson — see the
+# (ON for x86-64, Pi 5 and Jetson; OFF for QEMU ARM64 — see the
 # ENABLE_WORK_STEALING block in CMakeLists.txt). Override explicitly
 # with `make kernel ... WORK_STEALING=ON` or `WORK_STEALING=OFF`;
 # anything else leaves the platform default in place.
 WORK_STEALING ?=
+
+# STEAL_RACES=ON: the forced-window configuration of the scheduler race
+# tests (scheduler gauntlet #1365, S2; docs/testing.md "Forced-window
+# race tests"). It builds the test kernel with RACE_INJECT=ON (delay points
+# hold the racing windows open) and SWITCH_CHECK=ON (the switch-in
+# generation/owner check), and runs only the four race tests, each
+# STEAL_RACE_REPEAT times. CI runs it as its own qemu-test row; locally use
+# `make test-steal-races`, which builds in a separate BUILD_DIR so the
+# cached RACE_INJECT/SWITCH_CHECK options never leak into build/kernel-test.
+STEAL_RACE_TESTS := test_steal_aba_recycled_slot,test_steal_midswitch_outgoing_task,test_pi_mutex_waiter_steal,test_task_current_migration
+STEAL_RACE_REPEAT ?= 20
+ifeq ($(STEAL_RACES),ON)
+WORK_STEALING := ON
+RACE_INJECT := ON
+SWITCH_CHECK := ON
+RUNTIME_TEST := OFF
+TEST_FILTER := $(STEAL_RACE_TESTS)
+TEST_REPEAT := $(STEAL_RACE_REPEAT)
+endif
 
 # JETSON_HW_TICK=ON enables the per-CPU CNTHP / PPI 26 path on Jetson
 # Orin Nano. Requires the patched BL31 from
@@ -1454,6 +1473,13 @@ check-runtime-test-wiring:
 	    echo "check-runtime-test-wiring: PASS ($$(echo "$$out" | grep -c '^\[PASS\]') checks)"
 
 test: check-runtime-test-wiring
+
+# Forced-window scheduler race tests (STEAL_RACES=ON above), in their own
+# build directory. ARM64 by default; PLATFORM=X86_64 runs them on x86-64,
+# where every CPU takes ticks.
+.PHONY: test-steal-races
+test-steal-races:
+	$(MAKE) test STEAL_RACES=ON BUILD_DIR=$(BUILD_DIR)/steal-races
 
 .PHONY: rustdoc
 rustdoc:

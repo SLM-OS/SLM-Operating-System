@@ -1462,12 +1462,155 @@ the `bench stealing` output:
 | `EmptyVic`  | every probed victim had an empty deque |
 | `PushFull`  | `scheduler_add_task_to_cpu` saw `steal_deque_push` return -1 (deque at capacity) — #175 |
 
-`PushFull` is expected to stay at zero under normal workloads
-(`STEAL_DEQUE_CAPACITY = 32` is generous). Non-zero values flag
-either a workload burst that needs a larger capacity or a migration
-thrash pattern re-adding to an already-loaded CPU. Asserted zero
+`PushFull` cannot be nonzero since #1210. The owner never pops its own
+deque (`pick_next_task` takes the run-queue head), so an entry is not a
+live task: before #1210 a task woken 32 times on a CPU that no thief
+probed filled the 32-entry deque with its own entries, and `NULL` slots
+left by `steal_deque_remove` (terminated tasks) counted against the
+capacity until a thief stole past them. `steal_deque_push` now keeps one
+entry per task pointer (a second push refreshes the existing entry's
+captured generation) and compacts the `NULL` slots out when the index
+range is full, so the live entries are distinct `task_table` pointers.
+`STEAL_DEQUE_CAPACITY` is 64, and `_Static_assert(STEAL_DEQUE_CAPACITY
+>= MAX_TASKS)` next to the define (`kernel/include/steal_deque.h`) fails
+the build if a `MAX_TASKS` bump outgrows it. Unit tests:
+`test_repeat_push_of_one_task_keeps_one_entry`,
+`test_push_compacts_removed_slots`, `test_max_tasks_distinct_pushes_fit`
+and two more in `kernel/tests/test_steal_deque.c`. Still asserted zero
 in `test_work_stealing_distributes_load`.
+
+The duplicate scan costs a push time linear in the deque's entries; the
+benchmark's push was a flat append. `test_steal_deque_push_cost`
+(`kernel/tests/test_steal_deque.c`, prints `dq-cost:` lines, not pass/fail)
+times `steal_deque_push` on a private deque, IRQs masked, lock not
+included. QEMU TCG, shape only; not measured on Pi 5 or Jetson. Every
+timed loop runs an untimed warm-up pass first, and the timing code is
+laid out so no timed loop crosses a 4 KiB page (QEMU TCG does not chain
+jumps across a guest page; see the compaction paragraph). Medians of 3
+runs of this test alone (one `TEST_FILTER` test kernel per architecture,
+844af752), ns per push of an absent task (push plus the pop that restores
+the size), single-run range in brackets:
+
+| Entries | benchmark ARM64 | S2 ARM64 | benchmark x86-64 | S2 x86-64 |
+|---|---|---|---|---|
+| 1 | 77 | 63 [61-73] | 64 | 65 [58-354] |
+| 16 | 80 | 160 [151-162] | 64 | 129 [119-603] |
+| 32 | 79 | 243 [242-246] | 65 | 204 [195-528] |
+| 64 | (capacity 32) | 424 [409-432] | (capacity 32) | 357 [326-593] |
+
+About 6 ns per entry on QEMU ARM64 and 5 on x86-64. The upper ends of the
+x86-64 ranges are all the first of the 3 repeats (1 entry: 354 against 58
+and 65); the warm-up pass did not remove that, and the cause is not
+established. On ARM64 the warm-up removed the first-repeat excess that
+earlier runs showed. The full `make test` suite at 844af752 read 432
+(ARM64), 417 (ARM64 `WORK_STEALING=ON`) and 366 (x86-64) at 64 entries.
+Before the warm-up and layout change, isolated runs read ARM64 medians up
+to 667 at 64 entries, and single figures from 320 (x86-64 present) to 853.
+The benchmark's 65-80 ns is the "absent" case; its "present" case
+(appending a duplicate) read 97-137 ns below a full deque.
+
+A push into a full index range with `NULL` holes (left by
+`steal_deque_remove`) also runs `steal_deque_compact`. Its cost depends on
+where the holes are, so the test times two layouts (1, 8 and 32 holes
+each). "No-move": the holes are the oldest slots; every live entry is
+already in place and compaction only walks the range and clears the holes.
+"Move": the holes are the newest slots (a task removed soon after its
+wake), so every live entry moves, 63 of them with one hole; this is the
+most expensive push. Same kernels, holes = 1, median [single runs]:
+
+| Layout | ARM64 | x86-64 |
+|---|---|---|
+| no-move | 865 [864-897] | 758 [710-882] |
+| move, 63 entries | 1060 [957-1069] | 874 [837-921] |
+
+The move layout reads 116-195 ns above no-move, about 2 to 3 ns per moved
+entry on QEMU. The full suite at 844af752 read no-move / move 1171 / 1173
+(ARM64), 880 / 1033 (ARM64 `WORK_STEALING=ON`) and 832 / 933 (x86-64).
+Earlier x86-64 compaction figures are not usable as a cost: over the four
+kernels before 844af752 the same compaction code read 690-12658 ns
+(bf1cb1d1 `TEST_FILTER` 703-1357, 8ec2da9f full suite 746-1873, b71b25c5
+`TEST_FILTER` 3661-12658, f5167f79 full suite 690-943). In the
+`TEST_FILTER` builds the rebuild loop, inlined into the timed loop, crossed
+a 4 KiB page while the subtracted rebuild-only copy did not, so the
+subtraction left several microseconds no push costs; the test now calls
+one page-safe rebuild function from both loops. The cost of a compaction
+push on hardware is unmeasured. The scan and the compaction run under
+`steal_deque_lock` with IRQs masked (`scheduler_add_task_to_cpu`,
+`spin_lock_irqsave`), so their
+time is IRQ-off time. How long the scan is on a real wake depends on how many
+distinct unpinned tasks were added to that CPU since a thief last took
+from its deque; no counter records it yet. The owner accepted this cost;
+#1516 tracks counting scan lengths and compaction moves on real wakes, and
+a per-task slot index (O(1) check) if long scans occur. `bench ipc` creates pinned tasks
+and never reaches the scan.
+
+### Steals of a task that is still on a CPU (#1216, #1122)
+
+`sched_try_steal` validates a candidate under `rq_lock[victim]`
+(generation, `TASK_READY`, `assigned_cpu`, unpinned, on the victim's run
+queue) and does not look at `on_cpu`. Two kinds of candidate pass while
+another CPU is still running on their stack: the victim's outgoing task in
+its switch window (re-queued READY before `switch_to` saved it; the
+`preempt_disabled[victim]` early-out is a relaxed hint and a thief that
+read it as 0 just before the victim set it gets past it, #1216), and a
+`pi_mutex` waiter made READY by an unlock before it reached `schedule()`
+(#1122). Both are safe because the thief's `schedule()` switches a task in
+only after its old CPU released it (`pick_ready_locked`, ADR 0008). The
+check does not depend on how a task got onto the queue, so the same
+argument covers a `task_sleep` waiter woken before it switched away, an
+IPC waiter in `block_on_queue` (`kernel/ipc/ipc.c`) woken before it reached
+`schedule()`, and a task moved by the rebalance walker; none of those three
+paths has a forced test of its own. `test_steal_midswitch_outgoing_task` and
+`test_pi_mutex_waiter_steal` (`kernel/tests/test_steal_races.c`) force
+both windows with `RACE_INJECT=ON` (points 301, 302, 310 in
+`kernel/include/steal_race.h`) and fail with that check removed;
+`test_steal_aba_recycled_slot` builds the #139 sequence (an entry from an
+earlier life of a `task_table` slot meeting the slot's new occupant on
+the victim's queue) and fails with the generation check removed.
+
+### `task_current()` and migration (#1505)
+
+`task_current()` is two loads: this CPU's id (`cpu_id()`, MPIDR or the
+LAPIC id through `cpu_logical_id()`), then `current_task[id]`. It runs
+both with IRQs masked (`irq_save_tick`/`irq_restore`, `kernel/sched/task.c`;
+IRQs and FIQs under `PI5_FIQ_TIMER`, where the Pi 5 tick is an FIQ).
+Before #1505 they ran with the caller's IRQ state, and a task with IRQs on
+could take a tick between them, be stolen, and resume on another CPU with
+the old id; the second load then returned the task the old CPU was running
+by then. On x86-64 QEMU, where every CPU takes ticks, that happened at the
+natural rate: `task_exit` took another task as itself, marked it
+`TASK_TERMINATED` and then had `schedule()` return to the real caller
+(`task_exit: schedule returned!`), and `pi_mutex_lock` took a CPU's idle
+task as the owner. With IRQs masked no tick can move the caller between
+the two loads, and `current_task[id]` is written only by CPU `id`, so the
+second load names the caller. The returned pointer stays right after the
+restore even if the caller migrates. Callers do not need to mask IRQs
+around the call themselves. One exception is unchanged: inside
+`schedule()`, between `task_set_current(next)` and `switch_to`, the
+outgoing code reads `next`. `test_task_current_migration`
+(`kernel/tests/test_steal_races.c`) checks every return against the caller
+while workers queued on CPU 0 keep being stolen; `RACE_INJECT=ON` holds
+the window open 1 ms (point 320, `RI_S2_TASK_CURRENT`). Without
+`RACE_INJECT` a run in which no call migrated prints
+`WINDOW-NOT-EXERCISED` (the usual case on ARM64 QEMU, where only CPU 0
+takes ticks). With `RACE_INJECT` the test fails after
+`TC_UNEXERCISED_MAX` (10) consecutive iterations in which no call migrated,
+so a forced run cannot pass without testing the window.
+
+The mask costs one DAIF save, mask and restore per call: about 3.8 ns per
+switch on Jetson when `schedule()` went through it (round 1), and on Pi 5
+`bench ipc same` +22 ns, about 11 ns per masked call (the round trip calls
+`task_current()` twice, in `block_on_queue`, `kernel/ipc/ipc.c`), isolated
+by reverting only the masking (`docs/perf/context-switch.md`, row "S2 steal
+races"). The owner decided to narrow it for callers that already run with
+IRQs masked (#1517: a helper that asserts IRQs are masked, then re-measure
+`bench ipc same` on Pi 5 and Jetson); not done yet.
+`schedule()` and `scheduler_tick()` already run with IRQs masked and a
+known CPU id, so they read `task_current_on_cpu(cpu)` directly. The
+masking helper, `irq_save_tick()` in `spinlock.h`, is one function shared
+by `schedule()` and `task_current()`; its `PI5_FIQ_TIMER` branch is
+compile-checked only (no `PI5_FIQ_TIMER` image has been booted with it).
 
 ---
 
-*Last updated: May 2026*
+*Last updated: December 2026*
