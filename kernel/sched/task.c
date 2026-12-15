@@ -1088,7 +1088,7 @@ void task_wake_locked(struct task *t)
      * caller holds, or write assigned_cpu): wait for it before clearing
      * them, before the caller releases the wait's lock and before the task
      * is queued (struct task's wait_lock). */
-    task_wait_quiesce(t);
+    /* MUTATION mutA: task_wait_quiesce(t) removed */
     t->wait_kind = TASK_WAIT_NONE;
     t->wait_obj = NULL;
 }

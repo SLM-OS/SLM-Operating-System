@@ -56,7 +56,7 @@ void pi_mutex_init(pi_mutex_t *mutex)
 static bool note_mutex_acquired_self(struct task *self)
 {
     __atomic_add_fetch(&self->pi_mutexes_held, 1, __ATOMIC_RELAXED);
-    task_wait_quiesce(self);
+    /* MUTATION mutA: task_wait_quiesce(self) removed */
     if (__atomic_load_n(&self->state, __ATOMIC_ACQUIRE) == TASK_TERMINATED) {
         __atomic_sub_fetch(&self->pi_mutexes_held, 1, __ATOMIC_RELAXED);
         return false;
