@@ -434,11 +434,24 @@ static void test_wake_ping_pong_between_secondaries(void)
 #define PRE_WFI_ATTEMPTS   200u
 #define PRE_WFI_DELAY_US   2000u   /* RI_S0_IDLE_PRE_MASK delay on the target */
 #define PRE_WFI_SEND_US    1000u   /* send this long after the delay starts */
+#define PRE_WFI_SGI_US     100u    /* look for the SGI this long after the send */
 #define PRE_WFI_SETTLE_US  300u    /* target idle, idle_loops still, this long */
 /* A wake that works runs the worker when the delay ends, about
  * PRE_WFI_DELAY_US - PRE_WFI_SEND_US after the send; slow means it did
  * not run within WAKE_BOUND_US after that. */
 #define PRE_WFI_SLOW_US    (PRE_WFI_DELAY_US - PRE_WFI_SEND_US + WAKE_BOUND_US)
+
+#if defined(CONFIG_RACE_INJECT)
+/* Resched interrupts taken by @cpu so far (0 on builds that send SEV). */
+static uint64_t xwake_irqs_taken(uint32_t cpu)
+{
+#if defined(PLATFORM_X86_64)
+    return smp_resched_ipi_count[cpu].v;
+#else
+    return smp_resched_sgi_count[cpu].v;
+#endif
+}
+#endif
 
 /*
  * Each attempt arms RI_S0_IDLE_PRE_MASK for one 2 ms delay on the
@@ -461,8 +474,11 @@ static void test_wake_ping_pong_between_secondaries(void)
  * running a task (the worker) at that look. Under QEMU icount
  * the vCPUs run round robin in long slices and the delay is usually over
  * before this CPU looks, so this test is meant for real-time QEMU and
- * hardware. The SGI is taken
- * inside the delay. With an SGI handler that only counts, the idle loop
+ * hardware. That the SGI is taken inside the delay is measured, not
+ * assumed: the target's SGI count is read just before the send and
+ * PRE_WFI_SGI_US after it, and `sgi_in_delay=` counts the graded
+ * attempts where it had gone up while idle_loops still held the arm-time
+ * value. Strict builds require that of every graded attempt. With an SGI handler that only counts, the idle loop
  * then masks, finds no switch_in_waiting and WFIs until its next tick:
  * the worker runs about 9 ms after the send. With the wake recorded for
  * the masked check, it runs when the delay ends, about 1 ms after it.
@@ -478,6 +494,7 @@ static void test_wake_in_idle_pre_wfi_window(void)
     uint32_t target = cpu_count - 1;
     static uint32_t tick_send[PRE_WFI_ATTEMPTS];
     static bool in_window[PRE_WFI_ATTEMPTS];
+    static bool sgi_seen[PRE_WFI_ATTEMPTS];
     volatile uint32_t *loops = &sched_diag[target].idle_loops;
     struct task *target_idle = sched_cpu_rq(target)->idle_task;
     uint32_t unsettled = 0, unsettled_busy = 0, settle_fail = 0;
@@ -541,6 +558,7 @@ static void test_wake_in_idle_pre_wfi_window(void)
         }
         tick_send[sent] = sched_diag[target].tick;
         in_window[sent] = *loops == loops_arm;
+        uint64_t irqs0 = xwake_irqs_taken(target);
         uint64_t t0 = timer_get_count();
         if (t0 == WAKE_STOP) {
             t0 = 1;
@@ -549,6 +567,12 @@ static void test_wake_in_idle_pre_wfi_window(void)
             replies_ok = false;
             break;
         }
+        timer_busy_wait_us(PRE_WFI_SGI_US);
+        bool taken = xwake_irqs_taken(target) != irqs0;
+        /* idle_loops after the count: still the arm-time value here means
+         * the count went up inside the delay. */
+        smp_rmb();
+        sgi_seen[sent] = taken && *loops == loops_arm;
         sent++;
         uint64_t ack = 0;
         if (msg_recv(xw.rep, &ack, 1000) != IPC_OK) {
@@ -569,13 +593,14 @@ static void test_wake_in_idle_pre_wfi_window(void)
     }
 
     uint32_t n = xw.n;
-    uint32_t graded = 0, over = 0, ticked = 0;
+    uint32_t graded = 0, over = 0, ticked = 0, sgi_in_delay = 0;
     const uint64_t slow_ns = (uint64_t)PRE_WFI_SLOW_US * 1000ULL;
     for (uint32_t i = 0; i < n && i < sent; i++) {
         if (!in_window[i]) {
             continue;
         }
         sorted[graded++] = xw.lat_ns[i];
+        sgi_in_delay += sgi_seen[i] ? 1u : 0u;
         uint32_t during = xw.tick_wake[i] - tick_send[i];
         if (xw.lat_ns[i] >= slow_ns) {
             over++;
@@ -587,12 +612,13 @@ static void test_wake_in_idle_pre_wfi_window(void)
     }
     sort_u64(sorted, graded);
     uart_printf("  xwake-prewfi cpu=%lu->%lu attempts=%lu sent=%lu"
-                " in_window=%lu no_entry=%lu unsettled=%lu unsettled_busy=%lu"
+                " in_window=%lu sgi_in_delay=%lu no_entry=%lu unsettled=%lu unsettled_busy=%lu"
                 " settle_fail=%lu delays=%lu over_%luus=%lu"
                 " over_with_tick=%lu min_ns=%lu p50_ns=%lu max_ns=%lu\n",
                 (unsigned long)cpu_id(), (unsigned long)target,
                 (unsigned long)PRE_WFI_ATTEMPTS, (unsigned long)sent,
-                (unsigned long)graded, (unsigned long)no_entry,
+                (unsigned long)graded, (unsigned long)sgi_in_delay,
+                (unsigned long)no_entry,
                 (unsigned long)unsettled, (unsigned long)unsettled_busy,
                 (unsigned long)settle_fail,
                 (unsigned long)race_inject_delays(RI_S0_IDLE_PRE_MASK),
@@ -620,6 +646,8 @@ static void test_wake_in_idle_pre_wfi_window(void)
     if (xwake_strict()) {
         TEST_ASSERT_TRUE_MESSAGE(ticked == 0,
             "a forced in-window wake waited for the target's tick (lost wake, #1396)");
+        TEST_ASSERT_TRUE_MESSAGE(sgi_in_delay == graded,
+            "an in-window send's SGI was not taken inside the delay");
     }
 #endif
 }
