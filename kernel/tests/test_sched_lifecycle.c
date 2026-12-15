@@ -2224,7 +2224,7 @@ static void s3_filler(void *arg)
 {
     (void)arg;
     __atomic_fetch_add(&s3_fill_ran, 1u, __ATOMIC_RELAXED);
-    while (!S3_LD(&s3_fill_stop)) {
+    while (!S3_LD(&s3_fill_stop) || cpu_id() == 2u) {   /* mutF: CPU 2's filler ignores the flag */
         yield();
     }
 }
