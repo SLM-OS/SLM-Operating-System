@@ -1836,12 +1836,13 @@ static int migrate_task(struct task *task, uint32_t target_cpu, bool *unqueued)
              * between the two reads: "unchanged, not in transit", rc 0 for
              * a task left on the mover's CPU
              * (test_migrate_same_cpu_vs_landing). */
+            /* OLD ORDER (301b0a22), point between the reads */
+            bool changed =
+                __atomic_load_n(&task->assigned_cpu, __ATOMIC_RELAXED) != old_cpu;
+            RACE_INJECT_POINT(RI_S3_MIGRATE_SAMECPU);
             bool transit =
                 __atomic_load_n(&task->state, __ATOMIC_ACQUIRE) == TASK_READY &&
                 __atomic_load_n(&task->in_transit, __ATOMIC_ACQUIRE) != 0;
-            RACE_INJECT_POINT(RI_S3_MIGRATE_SAMECPU);
-            bool changed =
-                __atomic_load_n(&task->assigned_cpu, __ATOMIC_RELAXED) != old_cpu;
             rq_unlock_masked(old_cpu);
             if (changed) {
                 continue;
