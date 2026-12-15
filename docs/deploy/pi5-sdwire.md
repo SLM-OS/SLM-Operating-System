@@ -59,8 +59,8 @@ For a Pi 5 it:
    kernel-clean` first when the platform or flags change).
 2. Checks live state (`run_health_check`, `list_claims`,
    `bindings_list`), records the starting power state, claims the board
-   (`claim_sbc` with a task `custody_id`, about 30 minutes for a single
-   run) and reads the claim's custody block: if it shows activity since
+   (`claim_sbc` with a task `custody_id`; `duration_minutes=30` for a
+   single run, 2 per boot + 10 for a boot series) and reads the claim's custody block: if it shows activity since
    the task's last claim, it verifies the card against the last release
    fingerprint before deploying.
 3. Checks the card and deploys with one `sdwire_update` call that keeps
@@ -91,7 +91,7 @@ the identical call with the token (single use, valid 120 s).
 ### Step 1: Build and stage the image
 
 ```bash
-make kernel-clean && make kernel PLATFORM=RASPI5
+bash -lc 'make kernel-clean && make kernel PLATFORM=RASPI5'
 ```
 
 labctl reads images only from its allowed read paths: the main
@@ -103,6 +103,9 @@ example `slmos-<issue>-pi5.bin`, so nothing there is overwritten), pass
 that path, and delete the copy afterwards.
 
 ### Step 2: Check the card
+
+Read or write the card only with the board powered off (`power_off` first
+if it is on).
 
 1. `sdwire_info(sbc_name)` reads the partition table. A card made by
    [`pi5-sdcard.md`](pi5-sdcard.md) for SLM-OS only has a single FAT
@@ -199,8 +202,10 @@ To keep the new kernel instead, delete the backup
 stop on it, or declare the kept backups.
 
 With the board off, `sdwire_hash` each kernel image and `config.txt` for
-the fingerprint, then `power_on` if the board should be on (by habit, as
-it was when claimed). Release with
+the fingerprint, then `power_on` if the board should end on: it ends in the
+power state the task specifies, or as found when the task doesn't say.
+`functional="yes"` needs each kernel left on the card to hash equal to one
+already seen booting. Release with
 `release_sbc(sbc_name="<sbc>", summary=..., functional_state=...,
 functional=..., fingerprint={"kernel_2712.img sha256": ..., "config.txt
 sha256": ..., "autoboot.txt": ..., ".prev files": "none", "partitions":
