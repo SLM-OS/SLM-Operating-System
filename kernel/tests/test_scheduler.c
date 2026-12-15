@@ -1046,23 +1046,18 @@ static void blocking_ffi_task(void *arg)
     }
 }
 
-/*
- * Non-blocking dummy task for simple FFI tests.
- * Yields once then exits.
- */
-static void dummy_task(void *arg)
-{
-    (void)arg;
-    yield();
-}
-
 static void test_ffi_task_create_returns_id(void)
 {
-    uint32_t id = slm_task_create("ffi_test", dummy_task, NULL);
+    /* The task blocks until released: since #1396 the add wakes an idle
+     * CPU at once, and a task that exits at once can be reaped before
+     * task_get(id) below looks it up. */
+    ffi_task_proceed = false;
+    uint32_t id = slm_task_create("ffi_test", blocking_ffi_task, NULL);
     TEST_ASSERT(id != 0);
 
     /* Verify task exists */
     struct task *t = task_get(id);
+    ffi_task_proceed = true;
     TEST_ASSERT_NOT_NULL(t);
 
     /* Wait for task to complete (it yields once then exits). Wall-clock
