@@ -4844,13 +4844,11 @@ static void test_isolation_excludes_from_dispatch(void)
         picked += (t->state != TASK_READY) ? 1 : 0;
         live += (__atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) != 0) ? 1 : 0;
 #endif
+        t->id = 0;   /* OLD fake free (failing-before control, not for merge) */
         iso[i] = t;
     }
     irq_restore(iso_flags);
-    /* Reap with IRQs on: a target may still be running a picked task. */
-    for (int i = 0; i < 8; i++) {
-        sched_test_release(iso[i]);
-    }
+    (void)iso;
 #if defined(CONFIG_RACE_INJECT)
     race_inject_disarm(RI_S0_ISO_ADD_REMOVE);
     uart_printf("  iso-release picked=%d live=%d of 8\n", picked, live);
