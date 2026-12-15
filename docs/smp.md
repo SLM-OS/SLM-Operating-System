@@ -622,11 +622,12 @@ kernel built with `-DXWAKE_STRICT=1` (CFLAGS at a fresh configure, used
 for the icount runs); there the pre-WFI test also fails on any forced
 wake that waited for a target tick. Under the normal real-time `make test`
 QEMU a busy host holds a vCPU off a core for milliseconds: with six busy
-loops on an 8-core host (load average 10 to 13) the trees before and
-after the lost-wake fix were alike, 8 to 24% slow on the idle test and 19
-to 30% on the ping-pong. So there a run fails only when more than half of
-its graded attempts are slow (the SEV-only notify: 89 to 94%; the forced
-pre-WFI window before the fix: 100%). `test_spawn_returns_id_of_finished_task`
+loops on an 8-core host at load average 10 to 13, single runs were up to
+46.5% slow on the idle test with the fix and 57.5% before it (ping-pong up
+to 35.9%). So there a run fails only when more than 75% of its graded
+attempts are slow: every run of the SEV-only notify was 88 to 100% slow
+(25 runs, quiet and loaded), and the forced pre-WFI window before the fix
+100%. `test_spawn_returns_id_of_finished_task`
 (RACE_INJECT=ON) holds `slm_task_create()` 20 ms after its add at
 `RI_S0_SPAWN_AFTER_ADD` and fails if it returns 0: a task woken at once can
 exit and be reaped before its creator continues, so the creator reads the

@@ -38,18 +38,20 @@
  * under icount, the SEV-only notify was slow on about 90% of attempts.
  * Under the normal `make test` QEMU (MTTCG, real time) wake latency
  * measures the host as much as the kernel: a vCPU thread is kept off a
- * host core for milliseconds when the host is busy. With six busy loops
- * on the 8-core build host (load average 10 to 13) the tree before the
- * lost-wake fix and this one were 8 to 24% slow on the idle test and 19
- * to 30% on the ping-pong, alike on both trees (#1396 round 2, sched-1
- * S0 r2 `*-q-load-*`). So in that kernel the latency tests check that
- * every wake is delivered and fail on latency only when more than
- * WAKE_SLOW_BUDGET_PCT (half) of the graded wakes are slow: the
- * tick-bound SEV-only notify gave 89 to 94% slow per run, so a reverted
- * wake still fails, and load alone does not (the forced pre-WFI repro
- * was 1196 of 1196 tick-bound before the lost-wake fix). In strict builds
- * the forced pre-WFI test also fails on any in-window wake that waited
- * for a target tick.
+ * host core for milliseconds when the host is busy, and then a wake can
+ * also span a target tick. Per graded run (one test call), with six busy
+ * loops on the 8-core build host (sched-1 S0 r2): at load average 10 to
+ * 13 the idle test was up to 46.5% slow on the fixed tree and 57.5% on
+ * the tree before the lost-wake fix (ping-pong up to 35.9% and 32.3%);
+ * at load 6.5 to 7.7 the fixed tree was up to 10% and 6.3%. With the
+ * wake reverted to the SEV-only notify every run was 88% to 100% slow
+ * (25 real-time runs, quiet and loaded), and the forced pre-WFI window
+ * before the lost-wake fix 100% (11 runs). So in that kernel the latency
+ * tests check that every wake is delivered and fail on latency only when
+ * more than WAKE_SLOW_BUDGET_PCT (75%) of the graded wakes are slow: 13
+ * points under the slowest-graded reverted run, 17.5 over the worst
+ * loaded one. In strict builds the forced pre-WFI test also fails on any
+ * in-window wake that waited for a target tick.
  *
  * Three tests:
  *   - test_wake_of_idle_cpu_is_well_under_a_tick: the above, CPU 0 to
@@ -81,7 +83,7 @@
 #define WAKE_ATTEMPTS   200u
 #define WAKE_BOUND_US   1000u          /* one tenth of the 10 ms tick */
 #define WAKE_STOP       0ULL
-#define WAKE_SLOW_BUDGET_PCT 50u       /* see "Grading" above */
+#define WAKE_SLOW_BUDGET_PCT 75u       /* see "Grading" above */
 
 /* Strict grading (header): hardware, or a -DXWAKE_STRICT=1 test kernel
  * (the icount runs). */
@@ -106,7 +108,7 @@ static void xwake_grade(uint32_t over, uint32_t graded, const char *what)
             "a wake took >= the bound under strict grading (#1396)");
     } else {
         TEST_ASSERT_TRUE_MESSAGE(over * 100u <= graded * WAKE_SLOW_BUDGET_PCT,
-            "over half the wakes took >= the bound (tick-bound wake, #1396)");
+            "over 3/4 of the wakes took >= the bound (tick-bound wake, #1396)");
     }
 }
 
