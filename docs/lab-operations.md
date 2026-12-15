@@ -35,7 +35,7 @@ outlets, SDWire assignments, relay actuators and bindings. Read them live:
 | Relay bindings (Jetson recovery strap) | `bindings_list`, `actuation_status` |
 | Claims | `list_claims` (resource `lab://claims`) |
 | Custody: who used a board since this task's last claim | the `custody` block in `claim_sbc`'s result; `get_custody` |
-| Wall power of a board | `power_read` |
+| Wall power of a board | `power_read` (now); `power_watch` and `power_samples` (over a window) |
 
 Placeholders such as `<ip>` below stand for the board's `primary_ip` in
 `lab://sbcs`, and SSH logs in as its `ssh_user` (root on the Jetsons). The
@@ -73,7 +73,8 @@ Common operations:
 | Console | `serial_capture(<sbc>, timeout, until_pattern, tail)`; `serial_send(<sbc>, data=... or keys=[...], capture_until, capture_timeout)` |
 | SD card (SDWire boards) | `sdwire_info`, `sdwire_ls`, `sdwire_cat`, `sdwire_hash` (a card file's sha256 computed on the lab host; board off), `sdwire_update` (copies, renames, deletes, optional reboot), `sdwire_to_host`, `sdwire_to_dut` |
 | Claims and custody | `list_claims`, `claim_sbc`, `get_custody`, `renew_sbc_claim`, `release_sbc` (with a release statement) |
-| Power readings | `power_read(<sbc>)` (watts, volts, amps at the plug outlet; labctl's `server_time`) |
+| Power readings | `power_read(<sbc>)` (watts, volts, amps at the plug outlet; labctl's `server_time`); `power_watch(<sbc>, minutes)` (sample about 3 times a second); `power_samples(<sbc>, since, until)` (energy, mean, coverage over a window) |
+| Change declarations | `record_change(<sbc>, category, description, revert_hint)` (needs the active claim) |
 | Boot reliability | `boot_test(<sbc>, expect_pattern, runs, timeout)` |
 | Jetson recovery strap | `enter_recovery`, `exit_recovery`, `actuation_status` |
 
@@ -142,8 +143,11 @@ statement about the state it left.
 5. During the run, declare every change: ESP files, boot entries,
    BootOrder, BootNext, card files (`kernel_2712.img` swaps, `.prev`
    backups), packages on a board's Linux, partitioning, each with how to
-   revert it. labctl's `record_change` tool (#86) is not on the server yet;
-   until it is, keep the list in the run and put it in the release summary.
+   revert it: call `record_change(<sbc>, category, description,
+   revert_hint)` at each change (Embedded-Lab-Control#86; categories
+   `software`, `boot`, `storage`, `firmware`, `config`, `hardware`, `other`;
+   at most 100 per claim), so later holders see it in their custody block.
+   Keep the list in the run as well and put it in the release summary.
 6. Release on every path, failures included, with a statement:
    `release_sbc(<sbc>, summary=..., functional_state=..., functional=...,
    fingerprint={...})`. `summary` is what the run did and the change list;
@@ -162,27 +166,38 @@ statement about the state it left.
 
 ### Measuring power
 
-Power readings (Embedded-Lab-Control#94, part 1) are live: `power_read(<sbc>)`
+Power readings (Embedded-Lab-Control#94) are live. `power_read(<sbc>)`
 returns the watts, volts and amps of the board's plug outlet on the metering
 strip, with `measured_at` and labctl's `server_time`. It is wall power,
 including the power supply's loss, and `outlet_shared_with` lists any other
 board on the same outlet, whose draw is in the reading.
 
-To measure a run: bracket it with a `power_read` just before and just after,
-and use their `server_time` values as the window (labctl's clock, not the
-agent's). Windowed sampling (`power_sample`, #94 part 2) is not on the server
-yet; when it is, query the window and report its energy (`energy_j`) and
-coverage. Until then, sample with `power_read` at a steady interval inside the
-window (the strip refreshes about once a second; a repeated `measured_at` is
-the same sample), take energy as the trapezoid sum over `measured_at`, and
-coverage as the sampled span over the window. `power_read` skips labctl's
-hardware lock, so it answers while another labctl call (a long
-`serial_capture`, `serial_send` or `boot_test`) is in flight: on
-jetson-nano-1 on 2026-12-08, six reads issued in one message with five 3 s
-captures returned about 1 s apart (13.35 to 13.42 W idle at `slmos>`;
-62.8 J over 4.70 s, 7.96 W idle at SD Linux). Report mean, min and max watts,
-energy in joules, the window, the sample count, the largest gap and the
-coverage together, and what the board was doing.
+labctl's monitor reads every metered outlet about every 5 s and stores the
+readings. To measure a run:
+
+1. `power_watch(<sbc>, minutes)` before the workload: the outlet is then read
+   about 3 times a second until the watch ends (`minutes=0` stops it).
+   Watched outlets on one strip share its query budget.
+2. Bracket the workload with a `power_read` (or any labctl call) just before
+   and just after, and use their `server_time` values as the window: labctl's
+   clock (ISO-8601; without an offset, UTC), not the agent's.
+3. `power_samples(<sbc>, since, until)` returns `energy_joules` and
+   `mean_watts` over the covered time, `min_watts`, `max_watts`,
+   `sample_count`, `coverage` (0-1: the share of the window whose readings are
+   no more than 3 baseline intervals apart) and `gaps` (longest first).
+   Asked right after the window ends, `readings_pending` and a note say how
+   long to wait for the last reading. `include_samples=true` adds the
+   readings. The error `no_poller` (or a `warning`) means no power poller is
+   running.
+
+`power_read` and `power_watch` skip labctl's hardware lock, so they answer
+while another labctl call (a long `serial_capture`, `serial_send` or
+`boot_test`) is in flight: on jetson-nano-1 on 2026-12-08, six `power_read`
+calls issued in one message with five 3 s captures returned about 1 s apart
+(13.35 to 13.42 W idle at `slmos>`; 62.8 J over 4.70 s, 7.96 W idle at SD
+Linux, from a trapezoid sum of those reads, before `power_samples` existed).
+Report mean, min and max watts, `energy_joules`, the window, the sample count,
+the longest gap and the coverage together, and what the board was doing.
 
 ### Board policy
 
@@ -234,11 +249,6 @@ Record any difference found here (addresses go in labctl only).
 
 ### labctl features not on the lab's server yet
 
-- **Change declarations** (`record_change`, Embedded-Lab-Control#86, custody
-  phase 2): append a declared change to the open claim. Until then, changes
-  go in the release `summary`.
-- **Windowed power sampling** (#94 part 2): sample a board's power over a
-  window and return mean and energy.
 - **A board-info tool** (#103): addresses and console names through a tool
   rather than the `lab://sbcs` resource.
 - **Serial expect-and-send** (#83): wait for a console pattern and send keys

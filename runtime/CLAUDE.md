@@ -17,6 +17,10 @@ runtime/
     ├── sync.rs          # RtLock: the one lock type (IRQ-saving / try / yielding, lockdep)
     ├── log.rs           # Logging infrastructure (via UART FFI)
     ├── msg_router.rs    # Topic-based pub/sub message router (FFI)
+    ├── component/       # Component manifests, registry, lifecycle state
+    ├── ml/              # Shared ML primitives (xgb_tree: XGBoost traversal)
+    ├── slm/             # SLM runtime: GGUF parser, tokenizer, forward pass,
+    │                    #   KV cache, sessions, sampler, GPU program
     ├── loader/
     │   ├── mod.rs       # Model loader module
     │   ├── protobuf.rs  # Protobuf wire format parser
@@ -26,20 +30,26 @@ runtime/
     │   └── error.rs     # LoadError
     ├── mm/
     │   ├── mod.rs       # Memory management module
-    │   └── model_mem.rs # Model memory allocator (weight/workspace pools)
+    │   ├── model_mem.rs # Model memory allocator (weight/workspace pools)
+    │   ├── eviction/    # Pluggable eviction policies (LRU, LFU, ARC, MLP, XGBoost, ...)
+    │   └── weight_cache.rs # Storage-backed weight-cache harness (#979)
     ├── sched/
     │   ├── mod.rs       # Scheduler policy module
     │   ├── deadline.rs  # Deadline-aware scheduling
     │   ├── inference.rs # Inference scheduler skeleton (Phase 5)
-    │   └── heterogeneous.rs  # big.LITTLE CPU topology awareness
+    │   ├── heterogeneous.rs  # big.LITTLE CPU topology awareness
+    │   └── xgb.rs       # XGBoost cascade scheduler policy (#855)
     └── inference/       # Inference engine + ops kernels
         ├── mod.rs
         ├── tensor.rs    # Tensor view (data ptr + shape)
         ├── workspace.rs # Bump allocator for activations
         ├── mathf.rs     # No-libm scalar math (#141 workaround)
         ├── ops.rs       # Conv2D, MatMul, LayerNorm, GELU, ...
+        ├── ops_transformer.rs # Transformer op kernels for the SLM decoder
+        ├── quant.rs     # Q4_K_M / Q8_K quantization kernels
         ├── engine.rs    # Top-level Engine::run dispatch
-        └── gpu.rs       # GPU offload stubs (Phase E)
+        ├── gpu.rs       # GPU detection, op placement, MNIST GPU fast path
+        └── gpu_slm.rs   # SLM GPU backend over the operator library
 ```
 
 ### Module Overview
@@ -58,7 +68,10 @@ runtime/
 | `inference::mathf` | Scalar `sqrtf` / `tanhf` (no-libm, #141 workaround) | Complete |
 | `inference::ops` | NEON/SSE inference kernels — matmul, conv2d, layernorm, GELU, ... | Complete |
 | `inference::engine` | Top-level `Engine::run` op dispatch | Complete |
-| `inference::gpu` | GPU offload via `gsp_compute_*` FFI | Skeleton (Phase E) |
+| `inference::gpu` | GPU capability detection, op placement, MNIST GPU fast path via `slm_gpu_*` FFI | Partial (`gpu_execute_matmul` is a stub returning `NotReady`) |
+| `inference::gpu_slm` | SLM decoder GPU backend over the operator library (cold-channel GA10B) | Wired (M6.A; HMMA, M6.B, deferred) |
+| `slm` | GGUF, tokenizer, forward pass, KV cache, sessions, GPU program (`docs/design/slm-gpu-program.md`) | Complete |
+| `mm::eviction` | Pluggable eviction policies for the model allocator | Complete |
 
 ## `no_std` Conventions
 
@@ -399,7 +412,7 @@ static INPUT: [f32; 784] = [0.0; 784];      /* read-only, shareable */
 let mut output: [f32; 64] = [0.0; 64];      /* stack-local, per call */
 ```
 
-A 64 KB kernel-task stack absorbs the 256 B comfortably, and there's
+A 256 KB kernel-task stack (`STACK_SIZE`, `kernel/include/config.h`) absorbs the 256 B comfortably, and there's
 no shared state to race over. Add new FFI entrypoints in this same
 shape — keep input buffers `static` (immutable) and output buffers
 local-stack.
@@ -587,8 +600,9 @@ The kernel-boot test suite (`rust_run_tests` in `lib.rs`) covers
 platform, so a regression shows up in both ARM64 QEMU `make test`
 and the x86-64 disk boot output.
 
-Tracking issue: **#141** — workaround can be removed once the
-upstream LLVM legalizer fix lands or libm 0.2 splits its f16 paths.
+Issue **#141** (closed 2026-04-16) was fixed by this workaround; it
+can be removed once the upstream LLVM legalizer fix lands or libm 0.2
+splits its f16 paths.
 
 ---
 
@@ -597,16 +611,16 @@ upstream LLVM legalizer fix lands or libm 0.2 splits its f16 paths.
 ### Allocator Initialization
 
 The Rust heap is initialized by C during boot. Size is per-platform via
-`RUST_HEAP_MB` in `<kernel/include/config.h>` (Jetson 128 MB, Pi 5 64 MB,
+`RUST_HEAP_MB` in `<kernel/include/config.h>` (Jetson 1024 MB, Pi 5 256 MB,
 QEMU/x86-64 4 MB). The KV cache and `ForwardScratch` from the SLM
 forward path are the dominant consumers — see the comment block in
 `config.h` for the per-platform sizing rationale.
 
 ```c
 // In kernel/src/main.c
-const size_t rust_heap_pages = (size_t)RUST_HEAP_MB * 256u;
+const size_t rust_heap_pages = (size_t)RUST_HEAP_MB * (size_t)256; /* 256 pages = 1 MB */
 void *rust_heap = pmm_alloc_pages(rust_heap_pages);
-rust_heap_init(rust_heap, rust_heap_pages * 4096u);
+rust_heap_init(rust_heap, rust_heap_pages * (size_t)4096);
 ```
 
 After this, Rust can use `Box`, `Vec`, etc. (with `alloc` crate if added).
@@ -647,8 +661,8 @@ make runtime-clean   # Cleans runtime build
 
 Debug vs Release:
 ```bash
-make BUILD_TYPE=Debug kernel    # Default
-make BUILD_TYPE=Release kernel  # Optimized, LTO enabled
+make BUILD_TYPE=Release kernel  # Default (BUILD_TYPE ?= Release); optimized, LTO enabled
+make BUILD_TYPE=Debug kernel
 ```
 
 ---
@@ -663,4 +677,4 @@ make BUILD_TYPE=Release kernel  # Optimized, LTO enabled
 
 ---
 
-*Last updated: 7 December 2026*
+*Last updated: 14 December 2026*
