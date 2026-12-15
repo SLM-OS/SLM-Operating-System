@@ -575,6 +575,33 @@ to `resched_sgis=` per CPU and an `iw-src` line per (sender, target,
 task, call site, inside-tick) seen during its interval: the wake-source
 trace (`SMP_WAKE_TRACE`, one load per notify while off).
 
+**Cost at rest.** A sleeping task is woken by whichever CPU's tick finds
+it expired, and since #1396 that wake ends the sleeper's CPU's WFI at once
+instead of waiting for its own tick. CPU 0, which runs `net_pump`, therefore
+wakes about 50 times a second more than before at rest on Pi 5 and about 50
+to 66 more on Jetson (the rate differed between two boots); each extra wake
+is one sleeper served up to a tick earlier. The secondaries gain nothing on
+Pi 5 and at most 2 per second on Jetson. `bench idle-wakes`, 5 s at rest,
+baseline fbbd0ebf (3 boots, one run each) against 30bfe0e1 (2 boots, 2 runs
+each):
+
+| Board | CPU | Idle passes/s before | Idle passes/s after | Passes in 5 s after | Ticks + SGIs in 5 s after |
+|---|---|---|---|---|---|
+| pi-5-1 | 0 | 100.0-100.1 | 150.1-150.3 | 752 (all 4 runs) | 500 + 252 |
+| pi-5-1 | 1-3 | 99.8-100.0 | 99.8-99.9 | 500 | 500-501 + 0 |
+| jetson-nano-2 | 0, boot 1 | 100.8-101.7 (3 boots) | 150.4-150.5 | 753 | 501 + 243 to 245 |
+| jetson-nano-2 | 0, boot 2 | as above | 167.4-167.5 | 838 | 500 + 333 to 334 |
+| jetson-nano-2 | 1-5 | 99.8-100.0 | 99.9-101.9 | 500-510 | 500-501 + 2 to 10 |
+
+Every idle pass is accounted for by a tick or an SGI, except 4 to 9 per 5 s
+on Jetson's CPU 0, which took 4 to 8 such passes before the change as well
+(interrupts other than these two). An SGI that arrives while the CPU is
+awake, or together with its tick, adds no pass, so the Jetson secondaries
+show up to 7 passes fewer than ticks + SGIs. No CPU spins. The senders (`iw-src` lines) are all tick-time sleeper wakes:
+`net_pump` on CPU 0 (251 of 252 SGIs on Pi 5; every one of CPU 0's on
+Jetson boot 1 and 326 of 333 to 334 on boot 2), the shell's own sleep, and on
+Jetson `rtl_watch` and `fan_ctl` on the other CPUs.
+
 **Groups and firmware.** Both patched BL31s leave SGIs 0-7 in Group 1
 Non-secure, so no TF-A change is needed: Pi 5's TF-A writes
 `GICD_IGROUPR0 = ~0` on every CPU (`gicv2_pcpu_distif_init`, no secure
@@ -617,14 +644,18 @@ just blocked (the `bench ipc cross` path); a round trip of 1 ms or more is
 slow. `test_wake_in_idle_pre_wfi_window` (RACE_INJECT=ON test kernels)
 delays the target at `RI_S0_IDLE_PRE_MASK` and sends into the delay; the
 counting-only handler left the worker waiting for the target's tick.
-Grading is strict (no slow attempt) on Pi 5 and Jetson and in a test
-kernel built with `-DXWAKE_STRICT=1` (CFLAGS at a fresh configure, used
-for the icount runs); there the pre-WFI test also fails on any forced
-wake that waited for a target tick. Under the normal real-time `make test`
+The test also reads the target's SGI count before the send and 100 us
+after it (`sgi_in_delay=`), which shows that the SGI was taken inside the
+delay and not left pending across it. Grading is strict (no slow attempt)
+on Pi 5 and Jetson and in a test kernel built with `XWAKE_STRICT=ON` (the
+icount runs); there the pre-WFI test also fails on any forced wake that
+waited for a target tick and on any SGI not taken inside the delay.
+`make test-sched-wake` runs the forced tests and the strict icount ones
+(docs/testing.md "Cross-CPU Wake Tests"). Under the normal real-time `make test`
 QEMU a busy host holds a vCPU off a core for milliseconds: with six busy
 loops on an 8-core host at load average 10 to 13, single runs were up to
-46.5% slow on the idle test with the fix and 57.5% before it (ping-pong up
-to 35.9%). So there a run fails only when more than 75% of its graded
+46.5% slow on the idle test with the fix (57.5% on `8197e79b`, the tree
+before the lost-wake fix; ping-pong up to 35.9%). So there a run fails only when more than 75% of its graded
 attempts are slow: every run of the SEV-only notify was 88 to 100% slow
 (25 runs, quiet and loaded), and the forced pre-WFI window before the fix
 100%. `test_spawn_returns_id_of_finished_task`
