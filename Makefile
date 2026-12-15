@@ -2231,6 +2231,8 @@ else
 _sched-wake-run: SW_BOOT = -semihosting -kernel $(KERNEL_TEST_ELF)
 _sched-wake-run: SW_RC_OK := 0
 endif
+# -nic none: the tests use no network, and QEMU's default NIC needs an option
+# ROM (package ipxe-qemu) that a CI runner may not have.
 _sched-wake-run: kernel-test
 ifeq ($(PLATFORM),X86_64)
 	@mkdir -p $(KERNEL_TEST_BUILD_DIR)/iso/boot/grub
@@ -2242,7 +2244,7 @@ endif
 	@$(QEMU_GUARD) timeout $(SCHED_WAKE_TIMEOUT) $(QEMU) \
 		-machine $(QEMU_MACHINE) -cpu $(QEMU_CPU) -smp cores=$(QEMU_CORES) \
 		-m $(QEMU_TEST_MEMORY) -nographic \
-		-accel tcg,tb-size=128 $(SW_QEMU_ARGS) \
+		-accel tcg,tb-size=128 -nic none $(SW_QEMU_ARGS) \
 		$(SW_BOOT) > $(SW_LOG) 2>&1; rc=$$?; \
 	grep -a "picked-release\|xwake-grade\|xwake-prewfi cpu\|xwake-window cpu\|xwake-pp-slow\|xwake-spawn\|\[FILTER\] \[" $(SW_LOG); \
 	if [ $$rc -ne $(SW_RC_OK) ] || ! grep -aq "\[FILTER\] \[PASS\]" $(SW_LOG) || \
