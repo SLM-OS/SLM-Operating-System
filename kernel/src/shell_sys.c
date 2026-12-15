@@ -11,6 +11,7 @@
 #include "task.h"
 #include "sched.h"
 #include "sched_policy.h"
+#include "pd_witness.h"     /* PD_STORE for the irqtest flag stores (#1287) */
 #include "sched_trace.h"
 #include "gpu_consumer.h"
 #include "gpu_tier.h"
@@ -10237,7 +10238,7 @@ int cmd_irqtest(int argc, char *argv[])
     bool single_mode  = (argc >= 2 && argv[1] && strcmp(argv[1], "single") == 0);
 #if defined(SECONDARY_PREEMPT)
     if (single_mode) {
-        preempt_disabled[cpu].v = 1;
+        PD_STORE(cpu, 1, PDW_SITE_IRQTEST_SET);     /* #1287 W3 */
         __asm__ volatile("dsb sy" ::: "memory");
         irqtest_puts(" PD=1");
     }
@@ -10572,7 +10573,7 @@ int cmd_irqtest(int argc, char *argv[])
     /* Restore preempt_disabled so the kernel resumes normal scheduling
      * after the probe. */
     if (single_mode) {
-        preempt_disabled[cpu].v = 0;
+        PD_STORE(cpu, 0, PDW_SITE_IRQTEST_CLEAR);   /* #1287 W3 */
         __asm__ volatile("dsb sy" ::: "memory");
         irqtest_puts(" PD=0");
     }

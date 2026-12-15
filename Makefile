@@ -131,6 +131,22 @@ endif
 KERNEL_LOCKDEP_CMAKE_ARGS = $(if $(filter ON,$(LOCKDEP)),-DLOCKDEP=ON)
 KERNEL_TEST_LOCKDEP := $(if $(filter OFF,$(LOCKDEP)),OFF,ON)
 
+# preempt_disabled[] witness (#1287, #1284; kernel/include/pd_witness.h). A
+# debug option like LOCKDEP: OFF in production images, ON by default in
+# boot-test kernels, where an unexpected witness report fails the suite.
+#
+#   make kernel PD_WITNESS=ON     production image with the witness
+#   make test PD_WITNESS=OFF      test kernel without it
+#
+# Empty (the default) passes nothing to the production configures, so their
+# build signatures and objects are unchanged; the test kernel gets ON.
+PD_WITNESS ?=
+ifneq ($(filter-out ON OFF,$(PD_WITNESS)),)
+    $(error PD_WITNESS must be ON, OFF or unset (got '$(PD_WITNESS)'))
+endif
+KERNEL_PD_WITNESS_CMAKE_ARGS = $(if $(filter ON,$(PD_WITNESS)),-DPD_WITNESS=ON)
+KERNEL_TEST_PD_WITNESS := $(if $(filter OFF,$(PD_WITNESS)),OFF,ON)
+
 # CMake arguments for the preemption flags. Every kernel configure rule
 # (kernel, kexec, bzImage, test) passes this one variable, and
 # print-preempt-config prints it, so scripts/check-preempt-config.sh
@@ -348,9 +364,9 @@ KERNEL_BLOB_CMAKE_ARGS = \
 	$(if $(OPLIB_BLOB),-DOPLIB_BLOB=$(OPLIB_BLOB)) \
 	$(if $(MNIST_DIGITS_DIR),-DMNIST_DIGITS_DIR=$(MNIST_DIGITS_DIR))
 
-KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(KERNEL_LOCKDEP_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
-KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) -DKEXEC_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
-KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) -DKEXEC_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 # Boot-test filter (docs/testing.md "Running selected tests"):
 #   make kernel-test TEST_FILTER=test_a,test_b TEST_REPEAT=50
 # bakes the filter into the test kernel, for boot paths that cannot pass a
@@ -361,7 +377,7 @@ KERNEL_TEST_FILTER_ARGS = \
 	$(if $(TEST_FILTER),-DTEST_FILTER=$(TEST_FILTER)) \
 	$(if $(TEST_REPEAT),-DTEST_REPEAT=$(TEST_REPEAT)) \
 	$(if $(filter ON,$(FAULT_DUMP_SELFTEST)),-DFAULT_DUMP_SELFTEST=ON)
-KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON -DLOCKDEP=$(KERNEL_TEST_LOCKDEP) $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON -DLOCKDEP=$(KERNEL_TEST_LOCKDEP) -DPD_WITNESS=$(KERNEL_TEST_PD_WITNESS) $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 
 KERNEL_BUILD_SIGNATURE         = $(strip $(KERNEL_CMAKE_ARGS))
 KERNEL_KEXEC_BUILD_SIGNATURE   = $(strip $(KERNEL_KEXEC_CMAKE_ARGS))
@@ -1778,19 +1794,24 @@ TIDY_WIDE_MAKE_ARGS = $(if $(filter X86_64,$(PLATFORM)),,NET_SSHD=ON NET_SSHD_AU
 TIDY_WIDE_CMAKE_ARGS = -DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON -DSECONDARY_PREEMPT=OFF \
 	-DJETSON_HW_TICK=OFF \
 	-DNET_TELEMETRYD_AUTOSTART=ON -DSLM_GPU_GOLDEN=ON \
-	-DSLM_REAL_GOLDEN=ON -DNET_IPERF3D_AUTOSTART=ON
+	-DSLM_REAL_GOLDEN=ON -DNET_IPERF3D_AUTOSTART=ON -DRACE_INJECT=ON
 TIDY_WIDE_CFLAGS = -DHAILO_HYP_A_RPC
 # Defines each wide database must contain, because CMake can silently drop an
 # option: on Pi 5, COOP_PREEMPT also needs PI5_COOP_PREEMPT. The check fails if
 # one is missing.
 TIDY_WIDE_DEFINES = HAILO_WIRE_DEBUG SLMOS_AI_WEIGHTS_REAL CONFIG_AI_SCHEDULER \
 	NET_TELEMETRYD_AUTOSTART NET_IPERF3D_AUTOSTART SLM_GPU_GOLDEN \
-	SLM_REAL_GOLDEN HAILO_HYP_A_RPC
+	SLM_REAL_GOLDEN HAILO_HYP_A_RPC CONFIG_RACE_INJECT
 TIDY_WIDE_SSH_DEFINES = NET_SSHD NET_SSHD_AUTOSTART
 TIDY_WIDE_DEFINES_QEMU_VIRT = $(TIDY_WIDE_DEFINES) $(TIDY_WIDE_SSH_DEFINES)
 TIDY_WIDE_DEFINES_RASPI5 = $(TIDY_WIDE_DEFINES) $(TIDY_WIDE_SSH_DEFINES) COOP_PREEMPT
 TIDY_WIDE_DEFINES_JETSON_ORIN_NANO = $(TIDY_WIDE_DEFINES) $(TIDY_WIDE_SSH_DEFINES) COOP_PREEMPT
 TIDY_WIDE_DEFINES_X86_64 = $(TIDY_WIDE_DEFINES)
+# The test databases also turn on RACE_INJECT (debug-only race points, #1365),
+# whose blocks in sched.c and the scheduler tests hide no #else; without it the
+# forcing tests in kernel/tests/test_scheduler.c are outside every parse.
+TIDY_TEST_CMAKE_ARGS = -DRACE_INJECT=ON
+TIDY_TEST_DEFINES = CONFIG_RACE_INJECT
 # SECONDARY_PREEMPT and JETSON_HW_TICK would hide the !SECONDARY_PREEMPT branches
 # the wide kernel exists to parse, such as the Pi 5 path in idle_task_func.
 TIDY_WIDE_FORBIDDEN = NET_SSHD_DEMO_ALLOW_ALL PI5_FIQ_TIMER SECONDARY_PREEMPT JETSON_HW_TICK
@@ -1807,6 +1828,7 @@ tidy-db-configure:
 	$(CMAKE) -G "Unix Makefiles" -B $(TIDY_DB_DIR)/$(TIDY_DB_NAME) \
 		$(if $(filter test,$(TIDY_VARIANT)),$(KERNEL_TEST_CMAKE_ARGS),$(KERNEL_CMAKE_ARGS)) \
 		$(if $(filter wide,$(TIDY_VARIANT)),$(TIDY_WIDE_CMAKE_ARGS)) \
+		$(if $(filter test,$(TIDY_VARIANT)),$(TIDY_TEST_CMAKE_ARGS)) \
 		-DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
 		$(MAKE_PROGRAM_ARG) > /dev/null
 	@$(CMAKE) --build $(TIDY_DB_DIR)/$(TIDY_DB_NAME) --target slm_kernels_header > /dev/null
@@ -1821,6 +1843,7 @@ check-braces:
 		--base $(BRACES_BASE) \
 		$(foreach p,$(TIDY_PLATFORMS),--db $(TIDY_DB_DIR)/$(p) --db $(TIDY_DB_DIR)/$(p)-test --db $(TIDY_DB_DIR)/$(p)-wide) \
 		$(foreach p,$(TIDY_PLATFORMS),$(foreach d,$(TIDY_WIDE_DEFINES_$(p)),--require-define $(p)-wide=$(d))) \
+		$(foreach p,$(TIDY_PLATFORMS),$(foreach d,$(TIDY_TEST_DEFINES),--require-define $(p)-test=$(d))) \
 		$(foreach p,$(TIDY_PLATFORMS),$(foreach d,$(TIDY_WIDE_FORBIDDEN),--forbid-define $(p)-wide=$(d))) \
 		$(BRACES_ARGS)
 

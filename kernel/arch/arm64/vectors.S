@@ -12,6 +12,8 @@
 #include "cpu_id_asm.h"
 #include "trap.h"
 #include "cacheline.h"      /* CACHE_LINE_SHIFT: stride of the padded per-CPU arrays */
+#include "pd_witness.h"     /* PDW_SITE_* (#1287); code only under CONFIG_PD_WITNESS */
+#include "pd_race_points.h" /* RI_S1_* (#1284); code only under CONFIG_RACE_INJECT */
 
 .section .text
 
@@ -623,6 +625,16 @@ resched_trampoline:
     ldr     x4, [x2]                /* x4 = orig_spsr[cpu].v */
     stp     x3, x4, [sp, #168]
 
+#if defined(CONFIG_PD_WITNESS)
+    /* #1287 W3: the set below indexes x0; the storing CPU must be x0.
+     * The frame's padding slot keeps x0 across the call (x1-x18 are
+     * free here, all saved above). */
+    str     x0, [sp, #184]
+    mov     w1, #PDW_SITE_TRAMP_SET
+    bl      pd_witness_owner
+    ldr     x0, [sp, #184]
+#endif
+
     /* Mark preempt_disabled[cpu] = 1 before unmasking IRQs so any
      * nested timer IRQ's scheduler_tick/maybe_arm check aborts and
      * does not overwrite orig_elr[cpu]/orig_spsr[cpu]. */
@@ -642,8 +654,16 @@ resched_trampoline:
      * switched back in, execution resumes just after the bl below. */
     msr     daifclr, #2
     isb
+#if defined(CONFIG_RACE_INJECT)
+    mov     w0, #RI_S1_TRAMP_BEFORE     /* #1284 forcing: flag 1, IRQs open */
+    bl      race_inject_hit
+#endif
     bl      schedule
     STAGE25_TRACE_CHAR 'C'              /* Trace: trampoline after schedule */
+#if defined(CONFIG_RACE_INJECT)
+    mov     w0, #RI_S1_TRAMP_AFTER      /* #1284 forcing: IRQs still open */
+    bl      race_inject_hit
+#endif
     msr     daifset, #2
     isb
 
@@ -651,6 +671,12 @@ resched_trampoline:
      * cpu_id (cpu_logical_map[] lookup, #647) and clear
      * preempt_disabled[cpu]. */
     ARM64_GET_LOGICAL_CPU x0, x1, x2, x3
+#if defined(CONFIG_PD_WITNESS)
+    str     x0, [sp, #184]          /* #1287 W3, as for the set above */
+    mov     w1, #PDW_SITE_TRAMP_CLEAR
+    bl      pd_witness_owner
+    ldr     x0, [sp, #184]
+#endif
     adrp    x5, preempt_disabled
     add     x5, x5, #:lo12:preempt_disabled
     add     x5, x5, x0, lsl #CACHE_LINE_SHIFT
