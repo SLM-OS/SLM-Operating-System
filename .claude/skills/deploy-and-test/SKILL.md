@@ -24,7 +24,7 @@ with the SLM-OS rules from CLAUDE.md and memory added.
 **Hard rules (CLAUDE.md "labctl Is the Only Hardware Interface"):**
 - Use the labctl MCP tools only, never the labctl CLI.
 - Never `mount`, never touch `/dev/sd*`, no `nc` / `picocom`, never stop or restart ser2net.
-- The one non-labctl step is the Jetson deploy: ssh/scp to the board's SD Linux. ESP writes and boot-variable changes (BootNext, boot entries) go only through `scripts/jetson-uefi-deploy.sh`, never by hand: the script flushes the drive cache and checks every write on disk (#1187). Other ssh use is read-only (waiting for ssh, `findmnt`) or a clean `systemctl poweroff`.
+- The one non-labctl step is the Jetson deploy: ssh/scp to the board's SD Linux. ESP writes and boot-variable changes (BootNext, boot entries) go only through `scripts/jetson-uefi-deploy.sh` (and, for jetson-nano-1's `--runs` boot hook, `scripts/jetson-uefi-loop.sh`), never by hand: the deploy script flushes the drive cache and checks every write on disk (#1187). Other ssh use is read-only (waiting for ssh, `findmnt`) or a clean `systemctl poweroff`.
 - **No BL31 / TF-A flashing** on any board (#976).
 - **Don't read `files.lfs` through labctl** (`0:/slmstore/files.lfs` on a Pi 5 card, about 8 MB: an `sdwire_cat` of it dropped the session's labctl connection on 2026-11-15). `sdwire_hash` it if a check needs it.
 - If labctl misbehaves, record the defect. If it blocks the run, stop and tell the user rather than working around it.
@@ -97,7 +97,7 @@ Before trusting any docs (CLAUDE.md "Verify live board state first"):
 
 1. **Health:** `run_health_check(sbc_name)` reports power, ping and serial. Note the **starting power state**; Step 5 states the end state against it.
 2. **Claims:** `list_claims`. If another agent holds the board, report who and stop. `request_sbc_release(sbc_name, reason)` may be used; don't force anything.
-3. **Bindings:** `bindings_list(sbc_name)`, then `actuation_status(sbc_name, purpose)` for each binding (a Jetson's is `purpose="recovery_mode"`). A Jetson `recovery_mode` binding left `asserted` holds the board in USB Force Recovery: silent console, no network. Fix that, or report it, before going further.
+3. **Bindings:** `bindings_list(sbc_name)`, then `actuation_status(sbc_name, purpose)` for each binding (a Jetson's is `purpose="recovery_mode"`). A Jetson `recovery_mode` binding left `asserted` holds the board in USB Force Recovery: silent console, no network. Fix that after the claim (item 4), or report it, before going further.
 4. **Claim:** `claim_sbc(sbc_name, ..., reason="deploy-and-test: <what>", agent_name="claude-code", custody_id="<task id>", context={branch, issue})`. Pi 5: about 30 min for a single run, N × 2 min + 10 for `--runs N`. Jetson: `hold="session"` (a single run reaches SD Linux twice, and each missed F11 window adds ~1.5 min), released in Step 5. `custody_id` names the task, not the session (the branch name, or the issue, such as `slmos/1365-sched-1`): a resumed session of the same task then keeps one identity, and a different task's claims show as activity. Leave it out only for a one-off run.
 5. **Read the custody block** in the claim result (`custody`; `get_custody(sbc_name)` has the full lists):
    - **`activity_since_your_release: false`:** nothing on record since this task's last claim ended. Proceed; the deploy steps' own checks still run.
@@ -120,7 +120,7 @@ Before trusting any docs (CLAUDE.md "Verify live board state first"):
 
 ### Pi 5 (SDWire)
 
-1. **Check the card:** run `sdwire_info(sbc_name)`. An SLM-OS card has a single FAT partition labelled `SLMOS`. Pi OS cards are multi-partition, and pi-5-1 has carried both. If the layout is not what the run expects, stop and ask.
+1. **Check the card:** run `sdwire_info(sbc_name)`. SLM-OS boots from a FAT partition `p1` labelled `SLMOS`: pi-5-1's card is single-boot (that partition only), pi-5-2's is dual-boot (`p1` SLMOS plus Pi OS on `p2`/`p3`). If the layout is not what the run expects, stop and ask.
 2. **Find the kernel name(s):** `sdwire_cat(sbc_name, 1, "config.txt")`.
    - If it sets `kernel=<name>`, deploy to that name only.
    - If there is no `kernel=` line, deploy to both `kernel_2712.img` and `kernel8.img`. The firmware loads `kernel_2712.img`, and a stale copy under either name can keep booting silently.

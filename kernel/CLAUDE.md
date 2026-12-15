@@ -257,8 +257,8 @@ runs `coop_preempt_maybe_tick → scheduler_tick → task_wake_sleepers`,
 which finds CPU 0's sleeper and wakes it. PR #739's spin-yield
 remains the cooperative-fallback fix. Secondary CPUs WFE (woken by
 cross-CPU dispatch SEVs) only under `JETSON_HW_TICK=OFF`; under the
-default `JETSON_HW_TICK=ON` build they `daifclr; wfi` like CPU 0 and
-wake on their own PPI 26 tick. See `idle_task_func` in
+default `JETSON_HW_TICK=ON` build they sleep in `wfi` like CPU 0
+(`daifset #2; wfi; daifclr #2`) and wake on their own PPI 26 tick. See `idle_task_func` in
 `kernel/sched/sched.c`.
 
 ---
@@ -930,4 +930,4 @@ reserve map vs root-node `memreserve` property, `/chosen` entropy,
 
 ---
 
-*Last updated: 14 December 2026*
+*Last updated: 15 December 2026*

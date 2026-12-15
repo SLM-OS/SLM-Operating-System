@@ -148,9 +148,9 @@ Then, with the board still off, check what was written:
 `sdwire_hash(sbc_name="<sbc>", partition=1, path="kernel_2712.img")`.
 Its `digest` must equal the sha256 of `build/kernel/slmos.bin`; `"changed":
 true` means hash it again. Then `power_on(sbc_name="<sbc>")`. Declare the
-copy, renames and backup as changes made to the board (labctl's
-`record_change`, #86, is not on the server yet: list them in the release
-summary).
+copy, renames and backup as changes made to the board: labctl's
+`record_change` (#86) at each change, and list them in the release summary
+too.
 
 The firmware loads only the file `kernel=` names, never `slmos.bin`. A
 kernel copied under another name is ignored and the old kernel keeps

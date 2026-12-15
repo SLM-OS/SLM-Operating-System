@@ -272,7 +272,7 @@ claimed; a claimed board is not touched.
 | EEPROM | The September 2024 bootloader build only. Do NOT update it: builds after January 2025 break bare-metal RP1 UART access ([`pi5-baremetal-status.md`](pi5-baremetal-status.md)) |
 | Deploy | SDWire on both boards (`sd-wire-2` on `pi-5-1`, `sd-wire-3` on `pi-5-2` as labctl assigned them on 2026-12-08; check `lab://sdwire-devices`): [`deploy/pi5-sdwire.md`](deploy/pi5-sdwire.md) |
 | Console | CP2102 USB-to-UART adapter on the lab host, wired to GPIO 14/15 (pins 8/10), 115200 8N1 ([Hardware reference](#hardware-reference)) |
-| Card layouts | Single-partition `SLMOS` FAT cards and dual-boot cards (SLM-OS `p1` + Pi OS `p2`/`p3`) are both in use; `pi-5-1` has carried both. Read the layout with `sdwire_info` before a run |
+| Card layouts | `pi-5-1` is single boot (a single-partition `SLMOS` FAT card, per the owner 2026-12-15; it has carried a dual-boot card before); `pi-5-2` is dual boot (SLM-OS `p1` + Pi OS `p2`/`p3`, below). Read the layout with `sdwire_info` before a run |
 
 `pi-5-2` card, read through labctl on 2026-12-08:
 
