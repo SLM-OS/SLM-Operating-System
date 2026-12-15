@@ -2002,10 +2002,14 @@ static volatile int stress_order[STRESS_TASK_COUNT];
 static volatile int stress_index = 0;
 
 /* Task records its priority when it starts */
+#define FORCE_1515_US 25000u
 static void stress_order_task(void *arg)
 {
     int priority = (int)(uintptr_t)arg;
 
+    if (priority == 7) {
+        timer_busy_wait_us(FORCE_1515_US);   /* hold st_crit before its record */
+    }
     irq_flags_t flags = spin_lock_irqsave(&test_lock);
     if (stress_index < STRESS_TASK_COUNT) {
         stress_order[stress_index++] = priority;
