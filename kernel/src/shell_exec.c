@@ -7,6 +7,7 @@
 
 #include "shell.h"
 #include "shell_internal.h"
+#include "race_points_s3.h"
 #include "uart.h"
 #include "elf.h"
 #include "task.h"
@@ -290,6 +291,7 @@ int cmd_kill(int argc, char *argv[])
     shell_printf("Killing task '%s' (pid=%lu)...\r\n", target->name, (unsigned long)pid);
 
     /* Mark as terminated and remove from scheduler */
+    RACE_INJECT_POINT(RI_S3_KILL_DECIDE);
     target->state = TASK_TERMINATED;
     scheduler_remove_task(target);
 

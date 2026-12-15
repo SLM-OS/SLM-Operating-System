@@ -19,4 +19,20 @@
  * lands just before the caller blocks). */
 #define RI_S3_PI_LOCK_BLOCK      401u
 
+/* task_kill: wait_lock held (after the inspect barrier), state and the
+ * pi_mutex count read, before it acts on them (sched-1 S3 r3: a waker,
+ * blocker or pi_mutex locker racing a kill's decision). */
+#define RI_S3_KILL_DECIDE        402u
+
+/* scheduler_add_task_to_cpu: the task's READY state checked, before
+ * rq_lock is taken (a wake's enqueue racing a terminate). */
+#define RI_S3_ENQUEUE_CHECKED    403u
+
+/* sched_migrate_task: wait_lock and both rq_locks held, the task read as
+ * BLOCKED (or TERMINATED), before its assigned_cpu hint is written. */
+#define RI_S3_MIGRATE_HINT       404u
+
+/* old3b: defined so the head test file compiles; no site in this tree. */
+#define RI_S3_MIGRATE_SAMECPU    405u
+
 #endif /* SLMOS_RACE_POINTS_S3_H */
