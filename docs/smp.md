@@ -599,7 +599,7 @@ Every idle pass is accounted for by a tick or an SGI, except 4 to 9 per 5 s
 on Jetson's CPU 0, which took 4 to 8 such passes before the change as well
 (interrupts other than these two). An SGI that arrives while the CPU is
 awake, or together with its tick, adds no pass, so the Jetson secondaries
-show up to 7 passes fewer than ticks + SGIs. No CPU spins. The senders
+show up to 7 passes fewer than ticks + SGIs, and one Pi 5 run one fewer. No CPU spins. The senders
 (`iw-src` lines) are all tick-time sleeper wakes: `net_pump` on CPU 0 (251 of
 252 SGIs on Pi 5; on Jetson every one of CPU 0's on boot 1, 326 of 333 to 334
 on boot 2 and 345 of 353 on boot 3), the shell's own sleep, and on Jetson
