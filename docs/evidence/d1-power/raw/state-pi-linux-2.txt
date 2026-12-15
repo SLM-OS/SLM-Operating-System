@@ -1,0 +1,32 @@
+##### 2026-12-15T05:00:17.424Z pi-linux-smol-t1 before
+6.12.75+rpt-rpi-2712
+temp=41.7'C
+throttled=0x0
+frequency(0)=1600013696
+1600000 1600000 1600000 1600000 ondemand
+ 05:00:17 up 3 min,  2 users,  load average: 0.03, 0.06, 0.02
+
+##### 2026-12-15T05:03:17.442Z pi-linux-smol-t1 after load
+6.12.75+rpt-rpi-2712
+temp=59.3'C
+throttled=0x0
+frequency(0)=2400027136
+2400000 2400000 2400000 2400000 ondemand
+ 05:03:17 up 6 min,  2 users,  load average: 0.81, 0.31, 0.11
+
+##### 2026-12-15T05:04:57.500Z pi-linux-smol-t4 before
+6.12.75+rpt-rpi-2712
+temp=45.5'C
+throttled=0x0
+frequency(0)=2400037120
+2400000 2400000 2400000 2400000 ondemand
+ 05:04:57 up 7 min,  2 users,  load average: 0.15, 0.21, 0.09
+
+##### 2026-12-15T05:07:49.086Z pi-linux-smol-t4 after load
+6.12.75+rpt-rpi-2712
+temp=76.8'C
+throttled=0xe0000
+frequency(0)=2400020480
+2400000 2400000 2400000 2400000 ondemand
+ 05:07:49 up 10 min,  2 users,  load average: 2.97, 1.03, 0.39
+

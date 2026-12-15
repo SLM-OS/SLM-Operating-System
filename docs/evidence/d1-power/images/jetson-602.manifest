@@ -1,0 +1,6 @@
+image: jetson-602 (the Jetson image every counted run used)
+git_sha: 602a5e55deb221c2f43643b7416b81ae08f135fc (clean worktree)
+command: make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON
+shaders_sha256: e0ed4821ad4f66670fc85872aac7c409bb3f851f2d496efa9d1348800dee69fa (equals D1's)
+sha256 jetson-602.bin: 31c61638b1f7d21a0516ea4b171111cb9036abafabe60cc704ce294a00863c1a bytes: 9521664 (D1's image: 58dea8d1..., same size; the build stamp differs)
+kernel status: SLM-OS 0.4.0 (build 20261215031440, sha 602a5e55)

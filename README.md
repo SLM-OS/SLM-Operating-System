@@ -23,7 +23,8 @@ each one links to the manifest and raw output of its run (board, build, clocks,
 command, date). All were measured on 2026-12-06/07 at commit `602a5e55`, on one
 Jetson Orin Nano Super developer kit and one Raspberry Pi 5, except the
 Llama-3.2-1B GPU figures, measured with the same method on the same Jetson on
-2026-12-08 at commit `05ea3791`.
+2026-12-08 at commit `05ea3791`, and the power figures, measured on the same two
+boards on 2026-12-15 (UTC) with a rebuild of `602a5e55`.
 
 ## What is notable
 
@@ -84,10 +85,14 @@ Llama-3.2-1B GPU figures, measured with the same method on the same Jetson on
 - **The CPU path is slow.** Single-thread decode is 12 times slower than
   llama.cpp's on the Jetson; SLM-OS's CPU forward pass is single-threaded
   ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
-- **Power is not measured for SLM-OS.** The kernel reads no power-rail sensor,
-  and lab power metering is in progress
-  ([labctl#94](https://github.com/johnjezl/Embedded-Lab-Control/issues/94)).
-  No efficiency claim is made.
+- **It uses more energy than Linux.** On the Jetson at matched clocks, decoding
+  Qwen2.5-1.5B takes 0.609 J per token at the wall plug, 9 % more than llama.cpp
+  (0.558 J) and 10 % more than Ollama (0.555 J). SLM-OS idles at 13.6 W, against
+  10.7 W for Linux at the same clocks and 8.0 W in the board's default power
+  mode. These are whole-board wall-plug readings at about 2 Hz; the boards' own
+  power sensors are not read yet
+  ([#1465](https://github.com/SLM-OS/SLM-Operating-System/issues/1465)).
+  [Source](docs/results.md#power-and-energy)
 - **No isolation yet.** Models, the shell and drivers run in kernel mode, and
   the default remote shell on the Pi 5 and the Jetson is an unauthenticated
   telnet server. User/kernel separation is planned
@@ -97,7 +102,8 @@ Llama-3.2-1B GPU figures, measured with the same method on the same Jetson on
   model pool and Ethernet collapses under bulk traffic
   ([#1425](https://github.com/SLM-OS/SLM-Operating-System/issues/1425)).
 - **Scope of the comparison.** One board per platform, one campaign (D1, 2026-12-06/07;
-  the Llama-3.2-1B figures were measured with the same method on 2026-12-08). llama.cpp
+  the Llama-3.2-1B figures were measured with the same method on 2026-12-08, and
+  power on 2026-12-15). llama.cpp
   and Ollama ran stock builds with default settings; a tuned llama.cpp might
   close part of the decode gap.
 
@@ -112,6 +118,8 @@ Llama-3.2-1B GPU figures, measured with the same method on the same Jetson on
 | Llama-3.2-1B time to first token, short / 512 / 2048-token prompt (Jetson) | 96 ms / 832 ms / 8174 ms | **llama.cpp 41.2 ms / 200.7 ms / 813.2 ms** | [Llama](docs/results.md#llama-32-1b-against-linux-jetson) |
 | Llama-3.2-1B greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 249, 25 and 244 tokens of three prompts, then diverges at low-margin steps (0.039-0.049); same prompt tokens as llama.cpp since #1486 | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
 | Power-on to shell prompt (Jetson) | **39.1 s** (NVMe) | JetPack `login:` 52.6 s (SD card) | [boot](docs/results.md#boot-time) |
+| Wall-plug energy per token, Qwen2.5-1.5B decode, matched clocks (Jetson) | 0.609 J | **llama.cpp 0.558 J; Ollama 0.555 J** | [power](docs/results.md#power-and-energy) |
+| Wall-plug idle power at the prompt, matched clocks (Jetson) | 13.6 W | **10.7 W** (8.0 W in the default 25W mode) | [power](docs/results.md#power-and-energy) |
 | TCP over the same USB Ethernet adapter, to / from board (Jetson) | 338.9 / 326.5 Mbit/s | **355.4 / 346.6 Mbit/s** | [network](docs/results.md#network) |
 | Learned page eviction | worse than the best simple policy on all 15 out-of-distribution workload points; better on 4 of 8 in-distribution scenarios (by 0.1-7 points, none held out), equal or worse on the rest | — | [policies](docs/results.md#learned-kernel-policies) |
 | Learned scheduling, deadline misses | no policy separates from the heuristic: run-to-run spread exceeds the differences | — | [policies](docs/results.md#learned-kernel-policies) |
@@ -272,8 +280,8 @@ The documentation index, by reader, is [`docs/README.md`](docs/README.md):
   ([#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166)).
 - Multi-threaded CPU forward pass
   ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
-- Board power measurement, for an energy-per-token comparison
-  ([labctl#94](https://github.com/johnjezl/Embedded-Lab-Control/issues/94)).
+- Power telemetry from the boards' own sensors
+  ([#1465](https://github.com/SLM-OS/SLM-Operating-System/issues/1465)).
 - Pi 5 Ethernet under bulk traffic
   ([#1425](https://github.com/SLM-OS/SLM-Operating-System/issues/1425)) and
   cross-CPU wake without waiting for a tick
@@ -303,4 +311,4 @@ completing `LICENSES.md`, is
 [#1258](https://github.com/SLM-OS/SLM-Operating-System/issues/1258). A Jetson
 image also embeds NVIDIA's GPU firmware, which is under NVIDIA's terms, not MIT.
 
-*Last updated: 14 December 2026*
+*Last updated: 15 December 2026*

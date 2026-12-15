@@ -29,7 +29,9 @@ at 512 and 2048 tokens. Qwen2.5-1.5B and Llama-3.2-1B have working GPU programs 
 RoPE pairing was fixed in #1431), and the CPU forward pass is
 single-threaded and far slower than llama.cpp's (#1170). SLM-OS reaches its
 shell 39.1 s after power-on on the Jetson (JetPack: 52.6 s to `login:`, from
-an SD card) and 13.65 s on the Pi 5. Board power under SLM-OS is not measured.
+an SD card) and 13.65 s on the Pi 5. Measured at the wall plug on 2026-12-15 (UTC),
+SLM-OS uses 9 % more energy per token than llama.cpp on the Jetson at matched
+clocks, and idles higher than Linux on both boards.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐

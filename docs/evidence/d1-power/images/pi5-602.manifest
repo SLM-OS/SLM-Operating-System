@@ -1,0 +1,5 @@
+image: pi5-602 (the Pi 5 image every counted run used)
+git_sha: 602a5e55deb221c2f43643b7416b81ae08f135fc (clean worktree)
+command: make kernel PLATFORM=RASPI5 NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON
+sha256 kernel_2712.img as flashed: 0cfa6371b46b10708c2cb539106bb0bb94658530e0c22569d29ea8c76509e33f bytes: 8423408
+build stamp: 20261215033637
