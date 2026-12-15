@@ -2852,7 +2852,7 @@ void sched_rebalance_tick(uint32_t cpu)
         /* In this function's hands until the enqueue below: a terminate
          * must not mark it TERMINATED meanwhile (the enqueue would link a
          * TERMINATED task; scheduler_terminate_task retries instead). */
-        candidate->in_transit = 1;
+        /* MUTANT mutR: in_transit store removed */
     }
 
     rq_unlock_irqrestore(busy_cpu, flags);
