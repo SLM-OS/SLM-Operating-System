@@ -619,10 +619,14 @@ delays the target at `RI_S0_IDLE_PRE_MASK` and sends into the delay; the
 counting-only handler left the worker waiting for the target's tick.
 Grading is strict (no slow attempt) on Pi 5 and Jetson and in a test
 kernel built with `-DXWAKE_STRICT=1` (CFLAGS at a fresh configure, used
-for the icount runs). Under the normal real-time `make test` QEMU a
-loaded host can hold a vCPU off a core for milliseconds, so there a run
-fails only when more than 10% of its graded attempts are slow (the
-SEV-only notify: 89 to 94%). `test_gic.c` checks the
+for the icount runs); there the pre-WFI test also fails on any forced
+wake that waited for a target tick. Under the normal real-time `make test`
+QEMU a busy host holds a vCPU off a core for milliseconds: with six busy
+loops on an 8-core host (load average 10 to 13) the trees before and
+after the lost-wake fix were alike, 8 to 24% slow on the idle test and 19
+to 30% on the ping-pong. So there a run fails only when more than half of
+its graded attempts are slow (the SEV-only notify: 89 to 94%; the forced
+pre-WFI window before the fix: 100%). `test_gic.c` checks the
 GICv3 encoding for every Jetson MPIDR and that SGI_RESCHED reaches every
 CPU from CPU 0 and from the last CPU, three times each.
 

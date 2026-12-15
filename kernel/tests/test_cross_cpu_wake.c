@@ -36,11 +36,20 @@
  * time (QEMU -icount shift=0,sleep=off). QEMU hands SLM-OS no DTB, so a
  * kernel command line cannot select it. The SGI wake measures about 2 us on hardware and 4 us
  * under icount, the SEV-only notify was slow on about 90% of attempts.
- * Under the normal `make test` QEMU (MTTCG, real time)
- * a vCPU thread can be kept off a host core for milliseconds when the
- * host is loaded, so there the run fails only when more than
- * WAKE_SLOW_BUDGET_PCT of its graded attempts are slow; the tick-bound
- * wake gave 89 to 94% slow per run, so a reverted fix still fails.
+ * Under the normal `make test` QEMU (MTTCG, real time) wake latency
+ * measures the host as much as the kernel: a vCPU thread is kept off a
+ * host core for milliseconds when the host is busy. With six busy loops
+ * on the 8-core build host (load average 10 to 13) the tree before the
+ * lost-wake fix and this one were 8 to 24% slow on the idle test and 19
+ * to 30% on the ping-pong, alike on both trees (#1396 round 2, sched-1
+ * S0 r2 `*-q-load-*`). So in that kernel the latency tests check that
+ * every wake is delivered and fail on latency only when more than
+ * WAKE_SLOW_BUDGET_PCT (half) of the graded wakes are slow: the
+ * tick-bound SEV-only notify gave 89 to 94% slow per run, so a reverted
+ * wake still fails, and load alone does not (the forced pre-WFI repro
+ * was 1196 of 1196 tick-bound before the lost-wake fix). In strict builds
+ * the forced pre-WFI test also fails on any in-window wake that waited
+ * for a target tick.
  *
  * Three tests:
  *   - test_wake_of_idle_cpu_is_well_under_a_tick: the above, CPU 0 to
@@ -71,7 +80,7 @@
 #define WAKE_ATTEMPTS   200u
 #define WAKE_BOUND_US   1000u          /* one tenth of the 10 ms tick */
 #define WAKE_STOP       0ULL
-#define WAKE_SLOW_BUDGET_PCT 10u       /* see "Grading" above */
+#define WAKE_SLOW_BUDGET_PCT 50u       /* see "Grading" above */
 
 /* Strict grading (header): hardware, or a -DXWAKE_STRICT=1 test kernel
  * (the icount runs). */
@@ -96,7 +105,7 @@ static void xwake_grade(uint32_t over, uint32_t graded, const char *what)
             "a wake took >= the bound under strict grading (#1396)");
     } else {
         TEST_ASSERT_TRUE_MESSAGE(over * 100u <= graded * WAKE_SLOW_BUDGET_PCT,
-            "over 10% of wakes took >= the bound (tick-bound wake, #1396)");
+            "over half the wakes took >= the bound (tick-bound wake, #1396)");
     }
 }
 
@@ -602,6 +611,13 @@ static void test_wake_in_idle_pre_wfi_window(void)
     TEST_ASSERT_TRUE_MESSAGE(graded >= (PRE_WFI_ATTEMPTS * 9u) / 10u,
                              "most sends missed the forced window");
     xwake_grade(over, graded, "pre-wfi");
+    /* The lost wake itself: the CPU took the SGI, went into WFI and woke
+     * only at its next tick. Strict builds only: under real-time QEMU a
+     * descheduled vCPU can also see a tick inside one wake. */
+    if (xwake_strict()) {
+        TEST_ASSERT_TRUE_MESSAGE(ticked == 0,
+            "a forced in-window wake waited for the target's tick (lost wake, #1396)");
+    }
 #endif
 }
 
