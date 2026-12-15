@@ -605,7 +605,7 @@ make test-sched-wake SCHED_WAKE_REPEAT=50   # more passes of the forced tests
 
 | Step | Test kernel | Tests | Fails when |
 |------|-------------|-------|------------|
-| `forced`, both platforms | `SWITCH_WINDOW_TEST=ON`, real time | `test_wake_in_switch_window` | more than 5% of 1000 wakes forced into the switch window of a CPU going idle wait for its tick (x86-64 with the idle loop's drop-record check removed: 50%; with it 1 of 45,000 under the 200% CPU quota described below and 0 of 100,000 at 400%) |
+| `forced`, both platforms | `SWITCH_WINDOW_TEST=ON`, real time | `test_wake_in_switch_window` | more than 5% of 1000 wakes forced into the switch window of a CPU going idle wait for its tick (x86-64 with the idle loop's drop-record check removed: 50%; with it 1 of 50,000 under the 200% CPU quota described below and 0 of 100,000 at 400%) |
 | `forced`, ARM64 | also `RACE_INJECT=ON`, same kernel | `test_wake_in_idle_pre_wfi_window`, `test_spawn_returns_id_of_finished_task`, `test_isolation_excludes_from_dispatch` | a wake forced into the idle loop's pre-WFI window is lost; a spawn returns id 0 for a task that already exited; a task picked between a test's add and remove is freed while it runs |
 | `icount`, ARM64 | `XWAKE_STRICT=ON`, `-icount shift=0,sleep=off` | `test_wake_of_idle_cpu_is_well_under_a_tick`, `test_wake_ping_pong_between_secondaries` | any wake takes 1 ms or longer |
 
@@ -627,10 +627,10 @@ took during it, and `dropped_ipis=A/B`, the x86-64 reschedule IPIs dropped in
 the switch window. A lost wake ends at the waiting CPU's own tick, so a slow
 trip with `ticks=0/0` is not one. On x86-64 under `make test` a few trips per
 1000 are slow for another reason, the `CPUQuota=200%` that `make test` puts on
-QEMU: in 200,000 trips at 200% 313 and 292 took 2 ms or longer, and at 400%
+QEMU: in 200,000 trips at 200% 313 and 287 took 2 ms or longer, and at 400%
 none did (5 trips over 1 ms, 1.4 ms at most). In the full suite 10 of 10 runs
-at 400% had no slow trip, against one in each of 6 runs at 200%. With the idle loop's check
-removed, 1,304 of 20,000 were slow at 400%, every one with a tick.
+at 400% had no slow trip, against one in each of 6 runs at 200%. With the idle
+loop's check removed, 1,304 of 20,000 were slow at 400%, every one with a tick.
 
 ### LOCKDEP (Spinlock Discipline Checks)
 
