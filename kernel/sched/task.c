@@ -1081,7 +1081,7 @@ void task_wake_locked(struct task *t)
      * set before READY is published, so a terminate that reads READY sees it
      * and waits for the enqueue instead of marking TERMINATED a task the
      * waker is about to link (struct task's in_transit). */
-    t->in_transit = 1;
+    /* MUTATION mutB: t->in_transit = 1 removed */
     __atomic_store_n(&t->state, TASK_READY, __ATOMIC_RELEASE);
     /* An inspector that read BLOCKED before this store is still using
      * wait_kind / wait_obj (and may trylock the wait's lock, which the
