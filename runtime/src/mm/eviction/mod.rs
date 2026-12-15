@@ -37,6 +37,9 @@ pub mod mlp;
 // updates. `ml_only` is the recommended runtime configuration.
 pub mod cacheus;
 pub mod tracker;
+/// eviction-review-1 baselines and evaluation driver (host tests only).
+#[cfg(test)]
+pub mod research;
 
 pub use policy::{BlockFeatures, BlockMeta, EvictionPolicy, PoolType,
     TrajectoryEntry, MAX_EXPERTS};
@@ -64,7 +67,8 @@ pub use lfu::LfuPolicy;
 pub use slm_heuristic::SlmHeuristicPolicy;
 pub use arc::{ARCPolicy, ARC_DEFAULT_GHOST_SIZE};
 pub use features::{extract_features, AI_HORIZON_NS, FEATURE_NAMES, SIM_TICK_NS,
-                   set_clock_override, clear_clock_override};
+                   set_clock_override, clear_clock_override, now_ns,
+                   GlobalsPin, PinnedGlobals};
 pub use xgboost::XGBoostPolicy;
 pub use mlp::MlpPolicy;
 pub use cacheus::{CacheusSelector, CACHEUS_DEFAULT_LR, CACHEUS_DEFAULT_WINDOW};

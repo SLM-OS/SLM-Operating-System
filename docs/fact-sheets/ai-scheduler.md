@@ -1,80 +1,94 @@
 # AI Task Scheduler — Fact Sheet
 
-MLP, PPO, and XGBoost scheduling policies running in the kernel
-scheduler. Hailo-8 NPU offload is available on Pi 5. All four are
-runtime-selectable via `sched_set_policy(name)` — see #848 for the
-"pluggable policies as first-class" framing.
+Learned scheduling policies (MLP, PPO, an XGBoost cascade) beside the
+`heuristic` baseline, all registered in the kernel scheduler's policy
+table and switchable at run time with `sched policy <name>`. This sheet
+covers the policies and their measured results; the scheduler's
+internals are in [`scheduler.md`](../scheduler.md).
+
+## Result in one paragraph
+
+The measurements cannot separate the policies from noise on deadline
+misses: across repeated runs nearly every cell spans most of 0-100 %,
+on the Jetson and the Pi 5 alike, and the run-to-run spread is larger
+than any difference between medians. The CPU scheduler MLP takes
+30.36 µs per decision on the Jetson and 39.28 µs on the Pi 5 (median of
+15 runs of 1000 decisions, trained weights). Whether a learned
+scheduler helps is open. Figures and manifests:
+[`results.md`](../results.md#scheduling).
 
 ## Matrix
 
 | Sub-capability | QEMU (ARM64) | Pi 5 | Jetson | x86-64 |
 |---|---|---|---|---|
 | Policy registry | `kernel/include/sched_policy.h` vtable | Same | Same | Same |
-| Policies registered | round-robin (baseline), `ai_mlp`, `ai_ppo`, `ai_xgb` | + `ai_hailo` (NPU) | + `ai_hailo` reg'd, no model | round-robin / `ai_mlp` / `ai_ppo` / `ai_xgb` (no `ai_hailo`) |
-| Runtime policy switch | `sched_set_policy(name)` shell cmd `sched policy <name>` | Same | Same | Same |
-| State vector dimensions | 108 (6 cores × 6 + 8 tasks × 8 + 8 global) | 108 | 108 | 108 |
-| Action space | 24 (platform-specific) | 24 | 42 (6 cores × 7 actions) | 24 |
-| MLP architecture | Fully-connected, 2 hidden layers, ReLU | Same | Same | Same |
-| PPO architecture | Actor-critic (MLP policy head + value head) | Same | Same | Same |
-| XGBoost architecture | 3-classifier cascade (`core` → `priority(+core)` → `preempt(+core+priority)`) | Same (CPU-id clamping on 4 cores) | Same | Same |
-| Weight storage | Embedded via `ai_weights_mlp.c` / `ai_weights_ppo.c`; XGBoost cascade is **runtime-only** (`xgb_sched.smb` blob) | Same | Same | Same |
-| Weight format | float32, auto-generated C arrays. XGBoost: SEMB+XGBC binary blob (~9 MB on trained model). | Same | Same | Same |
-| Binary size impact | +1-3 MB with `AI_SCHED=ON` (XGBoost cascade adds 0 — runtime-loaded) | Same | Same | Same |
-| SIMD backend (CPU) | NEON (AArch64) | NEON | NEON | SSE (`kernel/arch/x86_64/sse_kernels.c`, `-msse -msse2`) |
-| GPU backend (`ai_mlp` on Ampere) | — | — | ✅ shipped — `slm_gpu_run_sched_inference` runs the MLP on GA10B; toggled via `gpu use sched on/off`; rate-limited under bursts (#651/#653); built-in weights only, so an active runtime model stays on the CPU (#1113) | — |
-| FFI path to runtime | extern-C from `ops.rs` | Same | Same | Same |
-| Forward-pass file | `kernel/sched/ai/ai_inference.c` | Same | Same | Same |
-| Decision trigger | Every `scheduler_tick()` | Hardware tick (default `SECONDARY_PREEMPT=ON`) / synthesized at yield (`SECONDARY_PREEMPT=OFF` plus `EXTRA_KERNEL_CMAKE_ARGS="-DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON"`, see [preemption.md](preemption.md)) | Hardware tick (default `JETSON_HW_TICK=ON`) / synthesized at yield (`JETSON_HW_TICK=OFF`) | Every tick |
-| Inference latency target | <50 μs on Cortex-A76 | Same | Same (A78AE) | <50 μs on Skylake |
-| Build gate | `AI_SCHED=ON` → `ENABLE_AI_SCHEDULER=ON` (default OFF) | Same (default ON) | Same (default ON) | Same (default OFF) |
-| Observability | `sched stats`, AI-policy counter | Same | Same | Same |
+| Policies registered | `heuristic` (baseline); with `AI_SCHED=ON`: `ai_mlp`, `ai_ppo`, `ai_xgb`, `ai_hailo` | Same | Same | Same, without `ai_hailo` |
+| Runtime policy switch | `sched policy <name>` (`sched_set_policy`) | Same | Same | Same |
+| State vector | 108 (6 cores × 6 + 8 tasks × 8 + 8 global) | 108 | 108 | 108 |
+| Action space | 42 = (6 cores + GPU slot) × 3 priorities × 2 preempt | 24 = 4 cores × 3 × 2 | 42 | 42 |
+| MLP | 108 → 256 → 256 → 128 → actions, ReLU, three hidden layers (`kernel/sched/ai/ai_types.h`) | Same | Same | Same |
+| PPO | Actor only, same shape as the MLP; no value head is compiled in. No trained PPO weights exist: even `AI_WEIGHTS=real` carries a synthetic actor | Same | Same | Same |
+| XGBoost | 3-classifier cascade (`core` → `priority(+core)` → `preempt(+core+priority)`), runtime-loaded only (`xgb_sched.smb` blob, ~9 MB for the trained model) | Same (CPU ids clamped to 4 cores) | Same | Same |
+| Compiled-in weights | MLP and PPO as C arrays (`ai_weights_mlp.c`, `ai_weights_ppo.c`; ADR 0016); `AI_WEIGHTS=synthetic` (default) or `real` | Same | Same | Same |
+| Runtime models | MLP, PPO, config, thresholds, rebalance and XGBoost blobs: `sched model load\|activate\|rollback\|clear <kind>`, boot autoload | Same | Same | Same |
+| Model size | Two FP32 networks of up to 132,010 parameters each (about 0.5 MB each) | Same | Same | Same |
+| SIMD backend (CPU) | NEON | NEON | NEON | SSE |
+| GPU backend (`ai_mlp`) | — | — | `gpu use sched on`: the MLP runs on GA10B, try-locked and rate-limited to one GPU pass per 50 ms; built-in weights only, so an active runtime model stays on the CPU (#1113). No latency measured on the UEFI-direct channel | — |
+| Hailo backend (`ai_hailo`) | registered, no model | registered; Hailo-8L inference never completes, path frozen ([ADR 0017](../adr/0017-hailo-path.md)) | registered, no model | not built |
+| Priority actions | `sched ai-prio [on\|off]`; off = CPU placement only | Same | Same | Same |
+| Decision trigger | Hardware tick | Hardware tick (default `SECONDARY_PREEMPT=ON`, #777) | Hardware tick (default `JETSON_HW_TICK=ON`) | Hardware tick |
+| Build gate | `AI_SCHED=ON` (default OFF) | default ON | default ON | `AI_SCHED=ON` (default OFF) |
+| Decision trace | `sched aitrace start\|stop\|stats\|clear\|dump` ([format](../sched-trace-format.md)) | Same | Same | Same |
+| Observability | `sched stats`, per-policy counters | Same | Same | Same |
 
-## State-vector `cache_pressure` (#872)
+## Results
 
-Per-core `cache_pressure` (feature index `c*6+2` in the state vector)
-is now live on ARM64 — it carries the L1D miss-rate EWMA fed from each
-CPU's own PMU sample, normalised to [0.0, 1.0] against a 100K-misses-
-per-million-cycles saturation ceiling. Sampler hooks into
-`scheduler_tick` so every CPU updates its own slot independently;
-`ai_state.c` reads via `pmu_get_cache_pressure_q16()` and converts to
-float in the FP-clean compile unit. Pre-#872 this slot was hardcoded
-to 0.0.
+From D1 (2026-12-06/07, image built with
+`AI_WEIGHTS=real EVICTION_MODELS=ON`; [`results.md`](../results.md#scheduling)):
 
-**Distribution-shift caveat (training data).** The shipped MLP / PPO
-weights were trained with `cache_pressure = 0.0` baked in (synthetic
-training pipeline, sibling repo `~/projects/slm-os-scheduler-ai`).
-Flipping the feature to a real value is a mild input-distribution
-shift — the policy still sees the same other 107 features and is
-free to learn-or-ignore the new signal. The exploratory-OS framing
-(#848) accepts the shift rather than gating the feature behind a
-build flag; if `bench sched-policy` regresses materially, a #61
-follow-up will retrain.
-
-x86-64 still reads 0.0 for this slot (sibling work #870).
+- **Decision latency** (`bench sched-policy`, 1000 decisions): `ai_mlp`
+  on the CPU 30.36 µs [30.33-30.38] on jetson-nano-1 and 39.28 µs
+  [39.25-39.33] on pi-5-2, n = 15 each. The GPU-backed `ai_mlp` was
+  timed over a single dispatch, which is not a figure; the bench has no
+  latency mode for `heuristic` or `ai_ppo`.
+- **Deadline misses** (`bench sched-policy --workload W --all`, Jetson
+  n = 18, Pi 5 n = 14): no policy separates from the others; the ranges
+  overlap on every workload.
+- **Throughput on `cpu-bound`** (no deadlines, outside the training
+  distribution): overlapping on the Jetson. On the Pi 5 the heuristic,
+  `ai_mlp` and `ai_xgb` ranges are disjoint, but `bench sched-policy`
+  reported no XGBoost cascade staged on that image, so what `ai_xgb`
+  ran is not established, and one board on one workload is not a
+  scheduling result.
 
 ## Skipped / Blocked
 
-- **GPU-backed scheduler inference on Pi 5 / x86-64** — path described in `docs/pi5-ai-hat-plan.md` §6 (Hailo MLP on Pi 5). On Pi 5 it remains gated by the AI HAT+ link-training work (#260). On x86-64 it's transitively blocked by SEC2 priv-lock (#185). Jetson GA10B is shipped (see matrix).
-- **Online weight update / training in-kernel** — not implemented. Weights are compile-time frozen. Plan B was to reuse the CACHEUS online-retraining infrastructure but it's separate from the scheduler MLP today.
-- **Full Plan A exported weights real-workload validation** — done.
-  `bench sched-policy --workload <name>` (#882, PR #928) drives a
-  representative task mix through every registered policy and reports
-  per-policy scheduling-quality metrics. The harness ships with four
-  workloads (mixed / deadline-heavy / latency-sensitive / cpu-bound).
-  Hardware comparison matrix lands in `docs/benchmarks.md` §"AI vs
-  Heuristic Scheduler Comparison" — see #884 for the multi-platform
-  capture. The "AI weights" axis has two variants: `AI_WEIGHTS=synthetic`
-  (default; Plan A baseline) and `AI_WEIGHTS=real` (SLM-OS-fine-tuned;
-  #879).
-- **On-target bit-equality test against Python `TripleClassifier.predict`** — sibling-repo `expected_actions_xgb.bin` ships 1000 ground-truth `(core, priority, preempt)` triples. Stage the corresponding `xgb_sched.smb`, replay the test vectors through `slm.sched_set_policy("ai_xgb")` from the shell, and diff. A scripted shell verb is the smallest follow-on; the kernel-side `rust_run_tests` covers a 3-classifier synthetic cascade today.
-- **Automatic policy selection per workload** — `sched_set_policy` requires an explicit name. No workload-adaptive auto-switch.
-- **Multi-dim per-task features beyond the fixed 8** — encoded slot is capped at 8 tasks. Tasks beyond that are dropped from the state vector (not prioritized). No plan to expand.
+- **GPU-backed scheduler inference on Pi 5 / x86-64.** The Pi 5's
+  Hailo path is frozen (ADR 0017); x86-64 GPU compute is blocked by
+  the SEC2 privilege lock (#185).
+- **Training in the kernel.** Weights change only by staging a runtime
+  blob; nothing trains on the target.
+- **A trained PPO actor.** None exists.
+- **Automatic policy selection per workload.** `sched policy` needs an
+  explicit name.
+- **More than 8 tasks in the state vector.** Tasks beyond 8 are left
+  out of the state; no plan to expand.
+- **x86-64 `cache_pressure`.** The per-core L1D miss-rate feature
+  (#872) is live on ARM64 and reads 0.0 on x86-64 (#870). The shipped
+  weights were trained with it at 0.0, so on ARM64 the models see a
+  mild input shift.
 
 ## See also
 
-- `docs/scheduler.md` §AI scheduling
-- `docs/benchmarks.md` — how the learned-policy benches are run; figures in `docs/results.md`
-- `kernel/sched/ai/ai_types.h` — state/action encoding
-- `kernel/sched/ai/ai_inference.h` — forward-pass API
+- [`scheduler.md`](../scheduler.md): the scheduler, including the AI
+  policies' integration.
+- [`results.md`](../results.md#scheduling): the measured figures and
+  manifests.
+- [`benchmarks.md`](../benchmarks.md): how the learned-policy benches
+  are run, and the XGBoost cascade's bit-equality bench
+  (`bench xgb-equiv`).
+- [`design/gpu-policy-models.md`](../design/gpu-policy-models.md): the
+  MLP on the GPU.
+- `kernel/sched/ai/ai_types.h`: state and action encoding.
 
-*Last updated: 6 December 2026 (decision-trigger row only; the rest of the sheet was last reviewed 15 May 2026)*
+*Last updated: 14 December 2026*

@@ -200,6 +200,10 @@ jobs:
       - name: make test ${{ matrix.make_args }}
         run: |
           export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
+          # The runners have no CUDA toolkit: make test's test-oplib-shaders
+          # step runs its toolkit-free checks (including the #1479 block
+          # shapes against slm_prog.c) and prints "real build SKIP: no nvcc";
+          # the real shader build runs on hosts with nvcc.
           # Shared runners are slower than a developer host: allow the
           # suite 10 minutes instead of the Makefile's 120 s.
           # A test on the script's quarantine list (empty since #1230) that
@@ -223,7 +227,8 @@ jobs:
   # run inside qemu-test's `make test`; this job gates them on their own
   # runner without the ARM toolchain or QEMU, and -k runs them all so every
   # failing one shows. clang-tidy is required here: without it
-  # test-check-braces would print SKIP and pass.
+  # test-check-braces would print "check-braces: self-test SKIP: clang-tidy
+  # not installed" and pass.
   host-test:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

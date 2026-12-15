@@ -322,7 +322,8 @@ Embedded scripts under `/mnt/files/` (run with `lua-admin`):
 (`capture | show | clear | sweep N | heatmap N`, PR #836) and
 `camera_metrics.lua [N] [camera] [reopen] [zeros]` (capture reliability,
 SOF/EOF timing, Bayer statistics, gain/exposure response, #1235; see
-`docs/jetson-camera-imx219-driver-notes.md`).
+[`jetson-camera.md`](jetson-camera.md#running-the-checks-on-a-board)).
+The camera exists on jetson-nano-1 only.
 
 Frame bytes are not exposed to Lua because the 1640×1232 RAW10 frame is
 2.5 MB — well above the Lua heap cap. `preprocess_mnist` therefore reads
@@ -347,10 +348,11 @@ cam:close()
 
 The QEMU integration test (`test_slm_camera_e2e_mnist_mock` in
 `kernel/tests/test_lua.c`) runs this exact sequence against the mock
-frame and asserts `argmax == 3` (the baked digit's class). The full
-plan for the IMX219 hardware backend is in
-`docs/jetson-camera-imx219-plan.md`; per-driver code-read summaries are
-in `docs/jetson-camera-{imx219,nvcsi,vi}-driver-notes.md`.
+frame and asserts `argmax == 3` (the baked digit's class). The IMX219
+hardware backend (RCE transport, VI wire format, sensor power-on, capture
+session) is described in [`jetson-camera.md`](jetson-camera.md); the
+original plan and the per-driver code-read notes are archived under
+`docs/archive/plans/` and `docs/archive/investigations/`.
 
 ### Memory Statistics
 

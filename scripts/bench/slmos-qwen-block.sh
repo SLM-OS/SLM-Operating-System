@@ -16,18 +16,21 @@
 #     long   chunked fallback: slm reset 0, then each chunk with --max 1, the
 #            last chunk with --max 128 (TTFT is the sum over chunks)
 #     check  slm outcheck 0, slm gpu golden, slm gpu profile 0
+#     outcheck  slm outcheck 0 only (models without a golden: Llama-3.2)
 #     cpu    slm close 0; slm launch 0 --ctx 4096 --sampler greedy --gpu cpu;
 #            3 x (slm reset 0; p1 with --max 16)
 #     cpu256 slm launch 0 ... --gpu cpu; 6 x p1, p2, p3 at 256 tokens (small
 #            models, Pi 5); model already registered (slm xload / slm load)
 # Prompts: scripts/bench/prompts/ (p1-p3 = bench/475, L512/L2048 built by
-# bench_prompts.py). Env MODEL (default qwen2.5-1.5b-instruct-q4_k_m.gguf).
+# bench_prompts.py). Env MODEL (default qwen2.5-1.5b-instruct-q4_k_m.gguf);
+# env PROMPT_DIR (default scripts/bench/prompts; scripts/bench/prompts/llama32
+# for Llama-3.2, whose p1-p3/L512/L2048 carry its chat template and BOS).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IP=$1; OUT=$2; shift 2
 PARTS="${*:-env load gpu stats longw check cpu env}"
 MODEL=${MODEL:-qwen2.5-1.5b-instruct-q4_k_m.gguf}
-P="$HERE/prompts"
+P="${PROMPT_DIR:-$HERE/prompts}"
 CMDS=$(mktemp)
 trap 'rm -f "$CMDS"' EXIT
 
@@ -55,6 +58,7 @@ for part in $PARTS; do
              done
            done ;;
     check) printf '%s\n' "slm outcheck 0" "slm gpu golden" "slm reset 0" "@prompt:$P/p1.txt:256" "slm gpu profile 0" ;;
+    outcheck) echo "slm outcheck 0" ;;
     cpu256) # small models (SmolLM2) and Pi 5: the CPU path at full length
            echo "slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu"
            for p in p1 p2 p3; do for r in 1 2 3 4 5 6; do

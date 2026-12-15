@@ -577,7 +577,7 @@ whether WPR2_HI changes. This is informational but cheap.
 
 ### One-time setup (already done; documented for resilience)
 
-- test-pc: Gigabyte H610M S2H V2, i7-6700, 16 GB DDR4, RTX 3050 6 GB
+- test-pc: Gigabyte H610M S2H V2, i3-12100F, 16 GB DDR4, RTX 3050 6 GB
   (GA107, device id 0x2584).
 - Ubuntu 24.04 LTS on external SSD with `vfio-pci` bound to RTX 3050.
   See `docs/testing/test-pc-linux-vfio-setup.md`.

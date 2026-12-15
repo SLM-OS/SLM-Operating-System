@@ -92,11 +92,14 @@ board, `slm outcheck <handle>` compares the GPU program's 16 greedy tokens
 with SLM-OS's own CPU path, and `slm gpu opcheck <handle>` checks each GPU
 operator against an exact reference.
 
-**Only Qwen2.5-1.5B has a D1 GPU result.** Llama-3.2-1B's GPU output was
-wrong in D1 ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)), so its D1
-GPU speed supports no claim. Since the fix its output matches the CPU path
-(`slm outcheck`, 3 boots on jetson-nano-2) at 57.8 to 57.9 tok/s decode
-(`docs/evidence/1431/`), a figure outside the D1 method. SmolLM2-135M has no GPU program (its hidden size, 576, is not a
+**Two models have D1-method GPU results.** Qwen2.5-1.5B from D1 itself;
+Llama-3.2-1B from a run with the same method on 2026-12-08, after its GPU
+output was fixed ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431))
+and its RMSNorm epsilon read from the GGUF
+([#1468](https://github.com/SLM-OS/SLM-Operating-System/issues/1468)): 57.12 tok/s
+decode against llama.cpp's 67.52
+([`results.md`](results.md#llama-32-1b-against-linux-jetson)). D1's own Llama GPU
+captures predate the fix and support no claim. SmolLM2-135M has no GPU program (its hidden size, 576, is not a
 multiple of 256), so `--gpu auto` runs it on the CPU.
 
 The GPU program's own engineering measurements (kernel choices, the
@@ -495,6 +498,25 @@ trivial policy matches most of the learned gain; the MLP fails out of
 distribution) are in
 [`results.md`, "Eviction quality"](results.md#eviction-quality). Method detail:
 `docs/eviction.md`.
+
+`bench eviction-decide [--cands N] [--iters N] [--policy p] [--file f]`
+measures what a decision costs against what it can save. It reports each
+policy's per-decision `select_victim` latency (p50, p99, mean, min, max over
+20,000 decisions after 1,000 warm-up, 64 candidates by default, on 16 fixed
+candidate lists with the feature inputs pinned). It also reports the cost of
+filling one 2 MB model_mem block: a copy from RAM, and with `--file` a 2 MB
+read from that file at 32 offsets. Every latency sample includes one pair of
+clock reads (printed as the timer floor). The verb was added for
+eviction-review-1 (`docs/archive/structural/eviction-review-1.md`), where the
+break-even analysis lives.
+
+`bench eviction-e2e --counts` prints exact fault counts instead of rounded
+percentages; use it when two runs must be compared exactly. Both eviction
+verbs are hermetic since #1442: feature time is the replay's own logical clock,
+and the inputs that came from the rest of the boot (loaded-model count,
+active-inference table, and for `bench eviction` the pool utilisation) are
+pinned, so one image gives the same counts whatever the uptime or what ran
+before.
 
 ## Dynamic Batching (Runtime-Toggleable Mode)
 

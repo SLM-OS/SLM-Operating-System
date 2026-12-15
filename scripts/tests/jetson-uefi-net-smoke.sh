@@ -27,7 +27,10 @@
 # "net-smoke: FAIL (<n> checks failed)"; exits 0 on PASS.
 #
 # Environment: IPERF3 (iperf3 binary, default `iperf3`), TSH_PORT (2323),
-# SSH_PORT (2222), IPERF_PORT (5201).
+# SSH_PORT (2222), IPERF_PORT (5201). SSH_CMD_WAIT (3) and SSH_EXIT_WAIT (1)
+# are the seconds the ssh check waits after sending `net status` and after
+# `exit`, so the board's answer arrives before the session closes; the host
+# test (stub ssh) sets them to 0.
 
 set -uo pipefail
 
@@ -47,6 +50,7 @@ done
 [ "$DO_SSH" = 0 ] || [ -n "$PASSWORD" ] || { echo "net-smoke: --password or --no-ssh" >&2; exit 2; }
 IPERF3="${IPERF3:-iperf3}"
 TSH_PORT="${TSH_PORT:-2323}"; SSH_PORT="${SSH_PORT:-2222}"; IPERF_PORT="${IPERF_PORT:-5201}"
+SSH_CMD_WAIT="${SSH_CMD_WAIT:-3}"; SSH_EXIT_WAIT="${SSH_EXIT_WAIT:-1}"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 fails=0
 res() {  # <if> <check> <PASS|FAIL|SKIP> <detail>
@@ -121,7 +125,7 @@ for ifn in "${IFACES[@]}"; do
         # SLM-OS's sshd starts its shell for an exec request too, so the
         # command goes in on stdin; the session ends with `exit` (ssh then
         # returns 255 as the board closes the channel, so judge the output).
-        { printf 'net status\n'; sleep 3; printf 'exit\n'; sleep 1; } \
+        { printf 'net status\n'; sleep "$SSH_CMD_WAIT"; printf 'exit\n'; sleep "$SSH_EXIT_WAIT"; } \
           | SMOKE_PW="$PASSWORD" SSH_ASKPASS="$T/askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=none \
             timeout 60 ssh -T -p "$SSH_PORT" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
                -o PreferredAuthentications=password -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 \

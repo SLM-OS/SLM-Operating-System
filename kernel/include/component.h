@@ -189,6 +189,21 @@ int component_spawn(const char *name);
 void component_test_run_cleanup(int idx, uint32_t task_id);
 
 /**
+ * Ask the running digit_classifier to return at its next mailbox poll
+ * (within about 10 ms) instead of waiting out its 30 s idle timeout. For
+ * tests; `component run digit_classifier` clears the request before it
+ * queues the new task.
+ */
+void digit_classifier_request_exit(void);
+
+/**
+ * Topic sensor_monitor publishes its alerts on. At most 15 bytes: the
+ * router refuses a longer name (#1397; it was "/alerts/threshold", 17
+ * bytes, and every alert was refused).
+ */
+#define SENSOR_MONITOR_ALERT_TOPIC "/alerts/thresh"
+
+/**
  * Hot-swap a running component with a new version.
  *
  * Saves the old component's topic subscriptions, unregisters the old

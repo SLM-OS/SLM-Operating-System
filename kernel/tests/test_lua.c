@@ -18,6 +18,7 @@
 #include "../include/task.h"   /* struct task, task_create_with_priority, task_destroy */
 #include "../include/sched.h"  /* yield() */
 #include "test_wait.h"
+#include "../include/timer.h"  /* timer_get_count (#1491 test) */
 #include "../lib/lua/src/lua.h"  /* lua_gettop, lua_settop — CORE-H2 test */
 #include "../include/string.h"      /* memcpy (#1199 arena) */
 #include "../lib/lua/src/lauxlib.h"  /* luaL_requiref, luaL_loadstring (#1199) */
@@ -3240,6 +3241,8 @@ static void test_slm_camera_e2e_mnist_mock(void)
     rust_model_unload(0);
 }
 
+static void digit_classifier_stop(void);
+
 /*
  * Test: digit_classifier preloads MNIST model via component manifest.
  * Running digit_classifier should auto-load the MNIST model if not present.
@@ -3274,10 +3277,209 @@ static void test_digit_classifier_preloads_model(void)
 
     test_lua_close(L);
 
+    /* Stop the instance before its model goes, and so the next test can
+     * start its own (#1491). */
+    digit_classifier_stop();
+
     /* Cleanup: unload model */
     if (post_idx >= 0) {
         rust_model_unload((uint32_t)post_idx);
     }
+}
+
+/*
+ * #1491: digit_classifier waits for a message without taking CPU 0 from the
+ * shell. It ran at NORMAL and polled with yield(), which picks a task of
+ * equal or higher priority only, so the shell (IDLE, on CPU 0) never ran
+ * until its 30 s idle timeout: commands typed after `component run
+ * digit_classifier` were read only after it had exited. dc_shell plays the
+ * shell: a task at its priority, pinned to CPU 0, that counts while it runs.
+ * Then the tutorial's round trip: a message on /input/digits gets class=<n>
+ * on /output/class, published from the shell's priority as `msg send` is.
+ */
+/* A router index no component owns: above the native components (0-15) and
+ * the Lua state pool after them (LUA_MSG_COMPONENT_BASE..._MAX in
+ * lua_slm.c), below the router's 64, and clear of the 50 and 51 the
+ * wildcard tests use. */
+#define DC_CLIENT_IDX 52
+
+extern int msg_router_subscribe(const char *topic_name, int component_idx);
+extern void msg_router_unsubscribe_all(int component_idx);
+extern const char *msg_router_receive(int component_idx, char *topic_out);
+extern void msg_router_ack(int component_idx);
+
+static volatile uint32_t dc_shell_count;
+static volatile bool dc_shell_quit;
+static bool dc_active;
+static uint8_t dc_saved_priority;
+
+static void dc_shell(void *arg)
+{
+    (void)arg;
+    while (!dc_shell_quit) {
+        dc_shell_count = dc_shell_count + 1u;
+        yield();
+    }
+}
+
+static bool dc_state_is(int state)
+{
+    int idx = component_find("digit_classifier");
+    component_info_t info;
+    if (idx < 0 || component_get_info((uint32_t)idx, &info) != 0) {
+        return state == COMPONENT_UNLOADED;
+    }
+    return info.state == state;
+}
+
+static bool dc_unloaded(void *ctx)
+{
+    (void)ctx;
+    return dc_state_is(COMPONENT_UNLOADED);
+}
+
+static bool dc_running(void *ctx)
+{
+    (void)ctx;
+    return dc_state_is(COMPONENT_RUNNING);
+}
+
+/* Ends a running digit_classifier and waits until its cleanup has run.
+ * The wait sleeps: the component runs at IDLE on CPU 0, and a yield loop at
+ * this task's priority would never let it see the request (the trap #1491
+ * is about, from the other side). */
+static void digit_classifier_stop(void)
+{
+    digit_classifier_request_exit();
+    uint64_t start = timer_get_count();
+    uint64_t limit = timer_get_frequency() * 2u;
+    while (!dc_unloaded(NULL) && timer_get_count() - start < limit) {
+        task_sleep_ms(5);
+    }
+    if (!dc_unloaded(NULL)) {
+        uart_puts("[test] digit_classifier still loaded 2 s after the exit request\r\n");
+    }
+}
+
+/* After the test, pass or fail: a failed assert skips the test's own tail,
+ * and a spinner left on CPU 0 would take a share of it for good. */
+static void dc_cleanup(void)
+{
+    if (!dc_active) {
+        return;
+    }
+    dc_active = false;
+    digit_classifier_stop();
+    msg_router_unsubscribe_all(DC_CLIENT_IDX);
+    dc_shell_quit = true;
+    task_sleep_ms(50);  /* time for dc_shell to see the flag and return */
+    task_set_priority(task_current(), dc_saved_priority);
+    int m = rust_model_find("mnist");
+    if (m >= 0) {
+        rust_model_unload((uint32_t)m);
+    }
+}
+
+static void test_digit_classifier_leaves_cpu0_to_the_shell(void)
+{
+    dc_active = true;
+    dc_saved_priority = task_current()->priority;
+    task_set_priority(task_current(), TASK_PRIORITY_IDLE);  /* the shell's */
+    dc_shell_count = 0;
+    dc_shell_quit = false;
+    struct task *sh = task_create_with_priority("dc-shell", dc_shell, NULL,
+                                                TASK_PRIORITY_IDLE);
+    TEST_ASSERT_NOT_NULL(sh);
+    task_set_affinity(sh, 0);
+    scheduler_add_task(sh);
+
+    int idx = component_run("digit_classifier");
+    TEST_ASSERT_MESSAGE(idx >= 0, "digit_classifier start failed");
+    component_info_t info;
+    TEST_ASSERT_EQUAL_INT(0, component_get_info((uint32_t)idx, &info));
+    TEST_ASSERT_MESSAGE(test_wait_until("digit_classifier running", dc_running, NULL,
+                                        TEST_WAIT_S(2)) >= 0,
+                        "digit_classifier not RUNNING: never started, or this task (the "
+                        "shell's priority) was starved until it exited (#1491)");
+    task_sleep_ms(50);  /* past its subscribe, into its wait */
+
+    /* While it waits, the shell's priority on CPU 0 still runs. Starved,
+     * dc_shell counted nothing, and this task, if on CPU 0, woke from a
+     * 200 ms sleep only when the component exited 30 s later. */
+    uint32_t c0 = dc_shell_count;
+    uint64_t t0 = timer_get_count();
+    task_sleep_ms(200);
+    uint64_t elapsed_ms = (timer_get_count() - t0) * 1000u / timer_get_frequency();
+    uint32_t c1 = dc_shell_count;
+    uart_printf("[test] dc-shell ran %u times in %u ms while digit_classifier waited\r\n",
+                (unsigned)(c1 - c0), (unsigned)elapsed_ms);
+    TEST_ASSERT_MESSAGE(elapsed_ms < 2000u, "200 ms sleep took over 2 s: CPU 0 starved");
+    TEST_ASSERT_MESSAGE(c1 != c0, "shell-priority task on CPU 0 never ran");
+    /* Checked after the measurement, so a regression to a yield loop at
+     * NORMAL fails on the behaviour, not only on the table entry. */
+    TEST_ASSERT_EQUAL_UINT32(TASK_PRIORITY_IDLE, info.priority);
+
+    /* The tutorial's `msg send /input/digits go`, and its answer. */
+    msg_router_unsubscribe_all(DC_CLIENT_IDX);
+    TEST_ASSERT_EQUAL_INT(0, msg_router_subscribe("/output/class", DC_CLIENT_IDX));
+    TEST_ASSERT_EQUAL_INT(1, msg_router_publish((const uint8_t *)"/input/digits",
+                                                (const uint8_t *)"go"));
+    char topic[MSG_ROUTER_TOPIC_LEN];
+    const char *data = NULL;
+    uint64_t start = timer_get_count();
+    uint64_t limit = timer_get_frequency() * 5u;
+    while ((data = msg_router_receive(DC_CLIENT_IDX, topic)) == NULL &&
+           timer_get_count() - start < limit) {
+        task_sleep_ms(1);
+    }
+    TEST_ASSERT_NOT_NULL_MESSAGE(data, "no class=<n> on /output/class within 5 s");
+    TEST_ASSERT_EQUAL_STRING("/output/class", topic);
+    TEST_ASSERT_EQUAL_INT(0, strncmp(data, "class=", 6));
+    msg_router_ack(DC_CLIENT_IDX);
+
+    dc_cleanup();
+}
+
+/*
+ * #1397: sensor_monitor's alerts arrive, as the demo's alert consumer
+ * receives them. Its topic was /alerts/threshold, 17 bytes; the router
+ * refuses names over 15, so every alert was dropped and the demo summary
+ * read "Alerts seen: 0". An instance left by an earlier test may still be
+ * running; either one answers. Run at the shell's priority, as the demo is:
+ * msg_publish waits for the ack with yield() only, so from above IDLE the
+ * IDLE sensor_monitor on CPU 0 would not run until the 5 s wait ran out.
+ */
+static void test_sensor_monitor_alerts_arrive(void)
+{
+    lua_State *L = test_lua_open_admin();
+    TEST_ASSERT_NOT_NULL(L);
+
+    const char *code =
+        "local got = {}\n"
+        "assert(slm.msg_subscribe('" SENSOR_MONITOR_ALERT_TOPIC "', function(_t, d)\n"
+        "    got[#got + 1] = d\n"
+        "end), 'subscribe to the alert topic refused')\n"
+        "slm.component_run('sensor_monitor')\n"
+        "assert(slm.component_find('sensor_monitor') ~= nil, 'sensor_monitor not registered')\n"
+        "slm.sleep(100)\n"
+        "local d = slm.msg_publish('/sensors/data', '23')\n"
+        "assert(d == 1, 'reading 23 delivered to ' .. d)\n"
+        "d = slm.msg_publish('/sensors/data', '75')\n"
+        "assert(d == 1, 'reading 75 delivered to ' .. d)\n"
+        "for _ = 1, 200 do\n"
+        "    if #got > 0 then break end\n"
+        "    slm.sleep(10)\n"
+        "end\n"
+        "slm.sleep(50)\n"
+        "assert(#got == 1, 'alerts on " SENSOR_MONITOR_ALERT_TOPIC ": ' .. #got)\n"
+        "assert(got[1] == 'ALERT: value=75', 'alert was: ' .. tostring(got[1]))\n";
+
+    uint8_t saved = task_current()->priority;
+    task_set_priority(task_current(), TASK_PRIORITY_IDLE);  /* the shell's */
+    int result = lua_slm_dostring(L, code);
+    task_set_priority(task_current(), saved);
+    test_lua_close(L);
+    TEST_ASSERT_EQUAL_INT(0, result);
 }
 
 /*
@@ -4421,7 +4623,10 @@ int test_suite_lua(void)
     RUN_TEST(test_slm_camera_preprocess_mnist_bad_args);
     RUN_TEST(test_slm_camera_e2e_mnist_mock);
     RUN_TEST(test_digit_classifier_preloads_model);
+    RUN_TEST(test_digit_classifier_leaves_cpu0_to_the_shell);
+    dc_cleanup();
     RUN_TEST(test_slm_component_hot_swap_stateful);
+    RUN_TEST(test_sensor_monitor_alerts_arrive);
 
     /* Zero-copy message test — verify msg_router_publish_ref works */
     RUN_TEST(test_msg_publish_large);

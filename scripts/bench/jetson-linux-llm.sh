@@ -15,7 +15,7 @@
 # Every llama-bench figure uses -r 6; the analysis drops the first sample.
 #
 # Env: LLAMA_BIN (default /root/d1/llama.cpp/build/bin), MODEL_FILE (default
-# /root/d1/qwen2.5-1.5b-instruct-q4_k_m.gguf), OLLAMA_MODEL (qwen2.5-1.5b-d1),
+# /root/d1/qwen2.5-1.5b-instruct-q4_k_m.gguf), OLLAMA_MODEL (default qwen2.5-1.5b-d1; exported to llm_http_bench.py as MODEL),
 # PROMPTS / PROBE (space-separated prompt files for the timed and top-2 runs).
 set -u
 OUT=$1; LABEL=$2; PM=$3; JC=$4; shift 4
@@ -27,6 +27,8 @@ P="$HERE/prompts"
 # PROMPTS: the files the server/ollama parts run (default p1-p3, L512, L2048)
 PROMPTS=${PROMPTS:-"$P/p1.txt $P/p2.txt $P/p3.txt $P/L512.txt $P/L2048.txt"}
 PROBE=${PROBE:-"$P/p1.txt $P/p2.txt $P/p3.txt"}
+# llm_http_bench.py reads the Ollama model name from MODEL
+export MODEL=${OLLAMA_MODEL:-qwen2.5-1.5b-d1}
 mkdir -p "$OUT"; D="$OUT/$LABEL"; mkdir -p "$D"
 GF=$(ls -d /sys/devices/platform/bus@0/17000000.gpu/devfreq/*/)
 
@@ -107,7 +109,7 @@ if [[ " $PARTS " == *" ollama "* ]]; then
   ollama ps > "$D/ollama-ps.txt" 2>&1
   N_PROBS=2 python3 -I "$HERE/llm_http_bench.py" ollama http://127.0.0.1:11434 "$D/ollama-probs.jsonl" 1 256 \
       $PROBE >> "$D/ollama.out" 2>&1
-  curl -s 127.0.0.1:11434/api/show -d '{"model":"qwen2.5-1.5b-d1"}' > "$D/ollama-show.json"
+  curl -s 127.0.0.1:11434/api/show -d "{\"model\":\"$MODEL\"}" > "$D/ollama-show.json"
 fi
 
 snap end

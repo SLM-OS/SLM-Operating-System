@@ -582,12 +582,60 @@ typedef struct {
 extern int32_t rust_eviction_get_trajectory(
     RustTrajectoryEntry *out, uint32_t max_entries);
 
+/*
+ * SLM access recorder (`slm trace`, eviction-review-1). Records weight
+ * tensor reads and KV appends/views of the forward pass while armed.
+ * Record layout MUST match Rust `slm::access_trace::AccessRecord`.
+ */
+typedef struct {
+    uint8_t kind;      /* 0 weight, 1 K append, 2 V append, 3 K view, 4 V view */
+    uint8_t _pad;
+    int16_t layer;     /* block, or -1 outside the blocks */
+    uint32_t len;      /* bytes */
+    uint64_t offset;   /* weight-buffer offset, or K/V array byte offset */
+} RustSlmAccessRecord;
+
+_Static_assert(sizeof(RustSlmAccessRecord) == 16,
+               "RustSlmAccessRecord must match the Rust layout");
+
+/* op 0 arm (arg = capacity in records), 1 stop, 2 clear. 0 or -1. */
+extern int32_t rust_slm_trace_ctl(uint32_t op, uint32_t arg);
+extern void rust_slm_trace_counts(uint64_t *recorded, uint64_t *dropped, uint32_t *armed);
+extern uint32_t rust_slm_trace_copy(uint64_t start, RustSlmAccessRecord *out, uint32_t max);
+
 /* Per-policy average select_victim latency in nanoseconds over
  * `iterations` calls. Returns UINT64_MAX on error (unknown policy,
  * feature off, bogus clock, zero iterations). Used by the M9 bench
  * harness and the `eviction bench` shell command (future). */
 extern uint64_t rust_eviction_bench_latency_ns(
     const uint8_t *name, uint32_t iterations);
+
+/*
+ * Per-decision eviction latency (`bench eviction-decide`,
+ * eviction-review-1). Layout MUST match the Rust `EvictionDecideStats`
+ * in runtime/src/lib.rs.
+ */
+typedef struct {
+    uint32_t n;              /* timed decisions */
+    uint32_t cands;          /* candidates per decision */
+    uint64_t p50_ns;
+    uint64_t p99_ns;
+    uint64_t mean_ns;
+    uint64_t min_ns;
+    uint64_t max_ns;
+    uint64_t timer_floor_ns; /* median of back-to-back clock reads */
+} RustEvictionDecideStats;
+
+_Static_assert(sizeof(RustEvictionDecideStats) == 56,
+               "RustEvictionDecideStats must match the Rust layout");
+
+/* Time `iterations` select_victim calls of policy `name` on lists of
+ * `n_cands` (1..512) candidates after 1000 warm-up calls. Returns 0, -1
+ * bad argument, -2 unknown policy, -3 clock went backwards, -100
+ * ai_eviction off. */
+extern int32_t rust_eviction_decide_bench(const uint8_t *name, uint32_t n_cands,
+                                          uint32_t iterations,
+                                          RustEvictionDecideStats *out);
 
 /*
  * End-to-end storage-backed eviction harness (#979). Layout MUST match

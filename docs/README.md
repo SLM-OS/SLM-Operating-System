@@ -67,13 +67,16 @@ Conventions for contributors are in the project
 
 ## Lab operator: boards, deploy, recover
 
-1. [`lab-operations.md`](lab-operations.md): the lab, labctl tools, claims and
-   board etiquette.
+1. [`lab-operations.md`](lab-operations.md): the lab rules, board policy,
+   labctl MCP tools, claims, power and serial.
 2. [`deploy/README.md`](deploy/README.md), then the guide for the board:
    [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md),
+   [`deploy/pi5-sdwire.md`](deploy/pi5-sdwire.md),
    [`deploy/pi5-sdcard.md`](deploy/pi5-sdcard.md),
-   [`deploy/x86-64-ssd.md`](deploy/x86-64-ssd.md).
-3. [`jetson-boot.md`](jetson-boot.md): Jetson boot troubleshooting.
+   [`deploy/x86-64-sdwire.md`](deploy/x86-64-sdwire.md).
+3. [`jetson-boot.md`](jetson-boot.md): Jetson boot chain and console;
+   [`jetson-bringup.md`](jetson-bringup.md): the EFI hand-off, per-block cold
+   bring-ups and their failure messages.
 4. [`troubleshooting.md`](troubleshooting.md).
 5. [`demo.md`](demo.md): demo scripts.
 

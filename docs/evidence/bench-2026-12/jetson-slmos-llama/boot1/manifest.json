@@ -1,0 +1,17 @@
+{
+ "board": "jetson-nano-1 (Jetson Orin Nano Engineering Reference Developer Kit Super, 8 GB)",
+ "clocks": "EMC 3199 MHz (BPMP bwmgr floor, 0 drops), GPC 1020 MHz, CPU NDIV 135 = 1728 MHz on all 6 cores (cpu/clocks output in the block)",
+ "command": "MODEL=llama-3.2-1b-instruct-q4_k_m.gguf PROMPT_DIR=scripts/bench/prompts/llama32 scripts/bench/slmos-qwen-block.sh 192.168.4.100 llama-boot1.txt env load gpu stats longw outcheck env",
+ "date_utc": "2026-12-08T09:59:50Z",
+ "files": {
+  "llama-boot1.txt": {
+   "bytes": 124068,
+   "sha256": "ccbdbacf349c9de95ea78771cbe413c71e156ffda6d72ed5a51022b68ebc65fa"
+  }
+ },
+ "model_sha256": "llama-3.2-1b-instruct-q4_k_m.gguf 6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83 (put on the ESP's \\slmos\\models\\ with jetson-uefi-deploy.sh --put; the load line prints rms_norm_eps=1.00e-05 from the file)",
+ "notes": "SLM-OS stops at EOS: L512 147 tokens, L2048 159 tokens (decode tok/s over those).",
+ "os": "SLM-OS 0.4.0 at 05ea3791 (main after #1468; make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON), bin sha256 dbc1a0b8720dd93c057896e09ce3f78f96d79294fb98376914ac35f37d624123, UEFI-direct from the NVMe ESP; boot 1: deploy reboot (BootNext)",
+ "power_mode": "n/a (SLM-OS sets the clocks itself; no nvpmodel)",
+ "prompts": "scripts/bench/prompts/llama32/{p1,p2,p3,L512,L2048}.txt (literal <|begin_of_text|>); slm stats in this log shows SLM-OS tokenizing p1 to 68 tokens and L2048 to 2280, against llama.cpp's 66 and 2048 (#1486: the llama-bpe pre-tokenizer falls back to GPT-2; the host tokenizer gives 540 for L512); p2/p3 counts are not printed"
+}

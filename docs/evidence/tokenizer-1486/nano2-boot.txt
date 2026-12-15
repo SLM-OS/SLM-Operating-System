@@ -1,0 +1,273 @@
+===== 2026-12-08T12:05:56Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261208120017, sha 9268e24a)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end (177 B, 0.0 s, prompt)
+===== 2026-12-08T12:05:56Z cmd: slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 574 ms
+slmos> 
+===== end (299 B, 0.6 s, prompt)
+===== 2026-12-08T12:05:57Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (242 B, 0.2 s, prompt)
+===== 2026-12-08T12:05:57Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T12:05:57Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=96 ms  decode=57.954 tok/s  total=4496 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 4.5 s, prompt)
+===== 2026-12-08T12:06:01Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=66  tokens_out=256
+  ttft     : 96 ms
+  prefill  : 66 tokens, 91 ms, 722.9 tok/s
+  decode   : 256 tokens, 4400 ms total, 57.9 tok/s
+  stop     : max
+  kv_used  : 321 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 113, tier-2 130, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (538 B, 0.0 s, prompt)
+===== 2026-12-08T12:06:01Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T12:06:01Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/llama32/p2.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+The lighthouse had stood tall on the rocky coast for forty years, its beam cutting through the darkness like a shining sword. Emma had tended it with love and care, watching the storms rage and the ships come and go. She had grown accustomed to the sound of the wind howling and the creaking of the old tower.
+
+But on this particular night, something felt different. The light seemed to be shining with an otherworldly intensity, as if it was guiding something to the shore. Emma's heart skipped a beat as she gazed out at the waves, her eyes scanning the horizon for any sign of movement.
+
+At first, she thought it was just her imagination playing tricks on her. But as the night wore on, she began to feel a creeping sense of unease. The light seemed to be calling to her, beckoning her to come closer.
+
+As the storm raged on, Emma's mind was filled with questions. What was this thing that the light was guiding? And why was it so drawn to her? She had tended the lighthouse for so long, she had almost forgotten what it was like to be alone in the darkness.
+
+As the last of the storm's fury began to subside, Emma made a decision. She would stay at
+[slm] ttft=95 ms  decode=57.954 tok/s  total=4495 ms tokens=256 bytes=1152 stop=max
+slmos> 
+===== end (1717 B, 4.5 s, prompt)
+===== 2026-12-08T12:06:06Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=66  tokens_out=256
+  ttft     : 95 ms
+  prefill  : 66 tokens, 90 ms, 728.1 tok/s
+  decode   : 256 tokens, 4400 ms total, 57.9 tok/s
+  stop     : max
+  kv_used  : 321 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 113, tier-2 130, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (538 B, 0.0 s, prompt)
+===== 2026-12-08T12:06:06Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T12:06:06Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/llama32/p3.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here are five practical differences between mutexes and spinlocks, along with concrete situations where choosing the wrong primitive would cause a bug or a loss of performance:
+
+**1. Lock Ordering**
+
+* Mutex: A mutex is a lock that allows only one thread to access the critical section of code at a time. The order in which threads acquire the mutex is not critical, as long as only one thread holds the lock at a time.
+* Spinlock: A spinlock is a lock that allows only one thread to access the critical section of code at a time. The order in which threads acquire the spinlock is critical, as it determines when the lock is released.
+
+Concrete situation: In a multi-threaded program, a mutex is used to synchronize access to a shared data structure, such as a queue or a buffer. If the mutex is not properly ordered, a thread may try to access the data structure before another thread has released the lock, causing a data race.
+
+**2. Lock Contention**
+
+* Mutex: A mutex is a lock that allows only one thread to access the critical section of code at a time. If multiple threads are trying to access the same data structure simultaneously, a mutex is used to prevent contention.
+* Spinlock: A spinlock is a lock
+[slm] ttft=95 ms  decode=57.955 tok/s  total=4495 ms tokens=256 bytes=1213 stop=max
+slmos> 
+===== end (1798 B, 4.6 s, prompt)
+===== 2026-12-08T12:06:10Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=66  tokens_out=256
+  ttft     : 95 ms
+  prefill  : 66 tokens, 90 ms, 728.0 tok/s
+  decode   : 256 tokens, 4399 ms total, 57.9 tok/s
+  stop     : max
+  kv_used  : 321 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 113, tier-2 130, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (538 B, 0.0 s, prompt)
+===== 2026-12-08T12:06:10Z cmd: slm outcheck 0
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15610 us/token
+slmos> 
+===== end (180 B, 57.2 s, prompt)
+===== 2026-12-08T12:07:08Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)
+===== 2026-12-08T12:07:08Z cmd: slm unload 0
+slm unload 0
+Unloaded SLM handle 0
+slmos> 
+===== end (44 B, 65.6 s, prompt)
+===== 2026-12-08T12:08:13Z cmd: slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 344 ms
+slmos> 
+===== end (300 B, 0.4 s, prompt)
+===== 2026-12-08T12:08:14Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (242 B, 0.2 s, prompt)
+===== 2026-12-08T12:08:14Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T12:08:14Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/p1.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.764 tok/s  total=4820 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end (1874 B, 4.8 s, prompt)
+===== 2026-12-08T12:08:19Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 77 ms
+  prefill  : 64 tokens, 68 ms, 934.7 tok/s
+  decode   : 256 tokens, 4742 ms total, 53.7 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 1184 MB (weights + KV + GPU arena)
+  ops/token: tier-1 225, tier-2 198, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (539 B, 0.0 s, prompt)
+===== 2026-12-08T12:08:19Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T12:08:19Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/p2.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|im_end|>\n<|im_start|>assistant\n"
+The lighthouse keeper had been tending the light for forty years. She had grown accustomed to the routine of her duties, the sound of the waves crashing against the rocks, and the sight of ships passing by. But one night, as she was adjusting the light, she noticed something strange. The light was not guiding ships anymore. It was guiding something else.
+
+At first, she was confused. She had always known that the light was a beacon for ships, but she had never thought that it could be used for anything else. But as she continued to observe, she realized that the light was guiding something else entirely.
+
+It was guiding a creature that she had never seen before. It was a large, sleek, and powerful creature that was unlike anything she had ever seen before. It was moving through the water, and it was not a ship. It was something else entirely.
+
+The lighthouse keeper was shocked. She had never seen anything like it before, and she had been tending the light for forty years. She had never thought that the light could be used for anything else. But now, she knew that it was.
+
+The creature was moving through the water, and it was not a ship. It was something else entirely. The lighthouse keeper knew that she
+[slm] ttft=77 ms  decode=53.768 tok/s  total=4819 ms tokens=256 bytes=1221 stop=max
+slmos> 
+===== end (1695 B, 5.0 s, prompt)
+===== 2026-12-08T12:08:24Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 77 ms
+  prefill  : 64 tokens, 68 ms, 935.9 tok/s
+  decode   : 256 tokens, 4742 ms total, 53.7 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 1184 MB (weights + KV + GPU arena)
+  ops/token: tier-1 225, tier-2 198, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (539 B, 0.1 s, prompt)
+===== 2026-12-08T12:08:24Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-08T12:08:24Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/p3.txt
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|im_end|>\n<|im_start|>assistant\n"
+Mutex and spinlock are two synchronization primitives used in operating systems to ensure that multiple threads do not access shared resources simultaneously, preventing race conditions and ensuring data integrity. Here are five practical differences between mutex and spinlock, along with concrete situations where choosing the wrong primitive could cause a bug or loss of performance:
+
+1. **Mutex (Mutual Exclusion) vs. Spinlock:**
+   - **Mutex:** A mutex is a synchronization primitive that allows only one thread to access a shared resource at a time. It is implemented as a lock that can be acquired and released by threads. When a thread acquires a mutex, it is blocked until the mutex is released.
+   - **Spinlock:** A spinlock is a synchronization primitive that allows a thread to repeatedly attempt to acquire a lock until it succeeds. If the lock is not available, the thread will spin (i.e., wait) until the lock becomes available.
+
+**Concrete Situation:**
+   - **Mutex:** If a mutex is used to protect a shared resource that is accessed by multiple threads, and one thread acquires the mutex but another thread is already holding the mutex, the first thread will block indefinitely. This can lead to a deadlock, where no thread can proceed.
+   - **Spinlock:** If a
+[slm] ttft=77 ms  decode=53.766 tok/s  total=4820 ms tokens=256 bytes=1277 stop=max
+slmos> 
+===== end (1767 B, 4.9 s, prompt)
+===== 2026-12-08T12:08:29Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 77 ms
+  prefill  : 64 tokens, 68 ms, 935.5 tok/s
+  decode   : 256 tokens, 4742 ms total, 53.7 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 1184 MB (weights + KV + GPU arena)
+  ops/token: tier-1 225, tier-2 198, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (539 B, 0.0 s, prompt)
+===== 2026-12-08T12:08:29Z cmd: slm outcheck 0
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 17911 us/token
+slmos> 
+===== end (180 B, 68.6 s, prompt)
+===== 2026-12-08T12:09:37Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261208120017, sha 9268e24a)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end (177 B, 0.0 s, prompt)

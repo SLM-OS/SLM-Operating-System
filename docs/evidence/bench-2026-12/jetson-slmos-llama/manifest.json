@@ -1,0 +1,35 @@
+{
+ "board": "jetson-nano-1 (Jetson Orin Nano Engineering Reference Developer Kit Super, 8 GB)",
+ "clocks": "see boot1-3 manifests",
+ "command": "summary-llama-1468.txt: scripts/bench/summarize-llama-1468.sh; host-tokenizer-1486.txt: see its header; lab-notes.txt: jetson-uefi-deploy.sh output",
+ "date_utc": "2026-12-08T09:59:50Z",
+ "files": {
+  "boot1/llama-boot1.txt": {
+   "bytes": 124068,
+   "sha256": "ccbdbacf349c9de95ea78771cbe413c71e156ffda6d72ed5a51022b68ebc65fa"
+  },
+  "boot2/llama-boot2.txt": {
+   "bytes": 124068,
+   "sha256": "15e8a8772d838a7cce5441f1a4118f30d6ab146d3bc14bd66c1f248c01b0b2bf"
+  },
+  "boot3/llama-boot3.txt": {
+   "bytes": 124068,
+   "sha256": "ea92dc95853d95ede5be6baa7731d751aa6c7806970b019d2636ac93db8105f2"
+  },
+  "host-tokenizer-1486.txt": {
+   "bytes": 2498,
+   "sha256": "b5113ca9d5116b33ddd05905ec468bdcd24627d600f4eb76b1fbad7b50fea13c"
+  },
+  "lab-notes.txt": {
+   "bytes": 2511,
+   "sha256": "ab01e8f6dc48840b16a1eb1a24c5be7641a17859bc211f2d79180646ef1e989e"
+  },
+  "summary-llama-1468.txt": {
+   "bytes": 5835,
+   "sha256": "13a61c5c1d7d6fc9b94ca118c2af1f6d797804f991078a32c3d21e07bf533f2c"
+  }
+ },
+ "model_sha256": "llama-3.2-1b-instruct-q4_k_m.gguf 6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83",
+ "os": "SLM-OS 0.4.0 at 05ea3791 (per-boot manifests in boot1-3); host x86-64 for host-tokenizer-1486.txt",
+ "power_mode": "n/a (SLM-OS)"
+}

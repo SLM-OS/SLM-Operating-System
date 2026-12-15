@@ -8,7 +8,12 @@ command and date, plus the sha256 of every raw file.
 
 **Campaign.** All figures come from benchmark campaign D1 (phase 1 of the
 documentation refresh), measured
-2026-12-06/07 on two boards:
+2026-12-06/07 on two boards, except the
+[Llama-3.2-1B GPU section](#llama-32-1b-against-linux-jetson), measured with
+the same method on 2026-12-08 at commit `05ea3791`, and most of
+[eviction quality](#eviction-quality), from the eviction benchmark review of
+2026-12-14. [Power and energy](#power-and-energy) was measured separately on
+2026-12-15 (UTC). The last two give their own method and evidence. The boards:
 
 - **jetson-nano-1**: Jetson Orin Nano Super Developer Kit, 8 GB.
 - **pi-5-2**: Raspberry Pi 5 Model B Rev 1.1, 8 GB.
@@ -42,14 +47,16 @@ under [`evidence/bench-2026-12/`](evidence/bench-2026-12/).
 
 1. [Language-model inference against Linux (Jetson)](#language-model-inference-against-linux-jetson)
 2. [Output agreement with llama.cpp](#output-agreement-with-llamacpp)
-3. [Other models, the CPU path and the Pi 5](#other-models-the-cpu-path-and-the-pi-5)
-4. [What runs where](#what-runs-where)
-5. [Learned kernel policies](#learned-kernel-policies)
-6. [Boot time](#boot-time)
-7. [Network](#network)
-8. [Kernel micro-benchmarks](#kernel-micro-benchmarks)
-9. [Code size and test suite](#code-size-and-test-suite)
-10. [Not measured](#not-measured)
+3. [Llama-3.2-1B against Linux (Jetson)](#llama-32-1b-against-linux-jetson)
+4. [Other models, the CPU path and the Pi 5](#other-models-the-cpu-path-and-the-pi-5)
+5. [What runs where](#what-runs-where)
+6. [Learned kernel policies](#learned-kernel-policies)
+7. [Boot time](#boot-time)
+8. [Power and energy](#power-and-energy)
+9. [Network](#network)
+10. [Kernel micro-benchmarks](#kernel-micro-benchmarks)
+11. [Code size and test suite](#code-size-and-test-suite)
+12. [Not measured](#not-measured)
 
 ---
 
@@ -77,7 +84,7 @@ default 25W mode, with dynamic clocks, is reported beside it.
 | TTFT, 512-token prompt | 564 ms [564-564] (n=15) | **270.0 ms** [270.0-270.3] | 279.0 ms [277.7-374.9] |
 | TTFT, 2048-token prompt | 2314 ms [2313-2314] (n=15) | **1100.4 ms** [1099.6-1100.8] | 1117.1 ms [1115.7-1119.7] |
 | Decode after the 512 / 2048-token prompt | **53.34** (113 tokens) / **51.17** | 45.12 (256 tokens) / 43.85 | 45.51 (114 tokens) / 44.20 |
-| Board input power during decode (VDD_IN) | not measured (see below) | 18.8 W [18.7-18.8] | 18.6 W [18.6-18.8] |
+| Board input power during decode (on-board VDD_IN sensor; for wall power see [Power and energy](#power-and-energy)) | not read | 18.8 W [18.7-18.8] | 18.6 W [18.6-18.8] |
 | *25W mode (board default): decode p1* | — | 40.93 [40.92-40.94] | 41.25 [41.19-41.28] |
 | *25W mode: TTFT 64 / 512 / 2048* | — | 60.3 / 302.9 / 1225.2 ms | 80.3 / 361.3 / 1307.0 ms |
 | Manifest | [boot 1][m-js1], [boot 2][m-js2], [boot 3][m-js3] | [MAXN_SUPER + jetson_clocks][m-jl], [25W][m-jl25] | same as llama.cpp |
@@ -136,13 +143,12 @@ llama-bench, the same llama.cpp build without the HTTP server, gives tg256
   a like-for-like stamp would widen SLM-OS's TTFT gap slightly.
 - **Ollama keeps a prompt cache no option turns off.** Every timed Ollama
   request therefore followed a model unload and a 1-token warm-up.
-- **Power is not measured for SLM-OS.** SLM-OS reads no power-rail sensor
-  (`slm stats --power` prints `n/a`), and the lab's power plugs do not report
-  power yet: metering is in progress as
-  [labctl#94](https://github.com/johnjezl/Embedded-Lab-Control/issues/94).
-  Linux's figure comes from `tegrastats` and includes a full OS idling at 7.5 W.
-  There is no energy-per-token comparison, and nothing here supports a claim
-  about efficiency.
+- **The faster decode comes with higher energy per token.** At the wall plug SLM-OS spends 9 %
+  more energy per token than llama.cpp and 10 % more than Ollama at the same
+  clocks: [Power and energy](#power-and-energy). The VDD_IN row above is the
+  on-board sensor, read with `tegrastats` on Linux; SLM-OS reads no power-rail
+  sensor (`slm stats --power` prints `n/a`,
+  [#1465](https://github.com/SLM-OS/SLM-Operating-System/issues/1465)).
 - **Memory use is not comparable.** SLM-OS's peak is 1184 MB at a 4096-token
   context (weights, KV cache and GPU arena; one reading per boot, **[below
   method]**). llama-server's process high-water mark (VmHWM) is 1,781,748 kB (1.82 GB), a different
@@ -181,11 +187,20 @@ small margin means a near-tie. Manifests as in the inference table.
 | SLM-OS GPU vs llama.cpp CUDA | 49 (margin 0.161) | 82 (0.006) | 19 (0.035) |
 | llama.cpp CPU on the Pi 5 vs llama.cpp CUDA | 55 (0.032) | 111 (0.012) | 19 (0.035) |
 
+| Llama-3.2-1B pair | p1 | p2 | p3 |
+|---|---|---|---|
+| Ollama vs llama.cpp CUDA | 256/256 | 256/256 | 256/256 |
+| SLM-OS GPU vs llama.cpp CUDA, after #1486 (prompts tokenized as llama.cpp's) | 249 (margin 0.049) | 25 (0.049) | 244 (0.039) |
+| SLM-OS GPU vs llama.cpp CUDA, after #1468, before #1486 (68-token prompts) | 249 (0.049) | 65 (0.023) | 26 (0.010) |
+
 | SmolLM2-135M pair | p1 |
 |---|---|
 | SLM-OS CPU (Jetson and Pi 5) vs llama.cpp CUDA | 13 (0.162) |
 | llama.cpp CPU on the Pi 5 vs llama.cpp CUDA | 13 (0.162) |
 
+- The SmolLM2 row predates #1486, which also moved SmolLM2 to llama.cpp's
+  `smollm` split; p1 tokenizes the same before and after (host tokenizer
+  corpus), so the row stands. Not re-run on a board.
 - SLM-OS diverges from llama.cpp only at low-margin steps (0.006 to 0.16). On p3
   llama.cpp's own CPU build diverges at the same step with the same margin.
 - On p1 SLM-OS flips at margin 0.161, a step llama.cpp's CPU build passes. So
@@ -193,16 +208,103 @@ small margin means a near-tie. Manifests as in the inference table.
   CPU-to-CUDA distance. This is ordinary numerical difference (SLM-OS keeps
   activations in FP16, [ADR 0004](adr/0004-fp16-activations.md)), not a defect
   shown by this test, but "matches llama.cpp" would be too strong.
-- On the board, `slm outcheck 0` (the GPU program against SLM-OS's own CPU path,
+- **Llama-3.2-1B, after #1486** ([SLM-OS][m-tok1486], [Linux][m-jl32b]):
+  SLM-OS now tokenizes the three prompts to llama.cpp's 66 tokens (the same
+  ids: the host tokenizer corpus, `docs/testing.md`; the board's `slm stats`
+  prints `tokens_in=66`), so both sides decode from the same input. Every
+  divergence is at a low margin (0.039 to 0.049); the smallest margin SLM-OS
+  passes before a divergence is 0.008 (p1). The p1 output is byte-identical to
+  the run before the fix; p2 diverges earlier (step 25, was 65) and p3 much
+  later (step 244, was 26). The reference is the same llama-server recording
+  as before (jetson-nano-1, llama.cpp 1579b025, whose tokenizer was always
+  right); SLM-OS ran one boot on jetson-nano-2 (image built at 9268e24a,
+  whose `runtime/` and `kernel/` equal commit 1ffa6c0e of PR #1494), with
+  D1's commands. One boot, not D1's three: the earlier three boots gave the
+  same counts on every boot. No llama.cpp CPU run was made for Llama, so
+  there is no CPU-to-CUDA baseline for these margins.
+- **Llama-3.2-1B, before #1486** ([SLM-OS boots 1][m-jsl1], [2][m-jsl2],
+  [3][m-jsl3]): the same counts on all 3 boots, every divergence at a low
+  margin (0.010 to 0.049), but for slightly different inputs: SLM-OS split
+  Llama 3 prompts with GPT-2's rule (68 tokens for p1 against llama.cpp's 66;
+  [#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)).
+- For Qwen2.5-1.5B (D1), on the board, `slm outcheck 0` (the GPU program against SLM-OS's own CPU path,
   16 steps) passed on all 3 boots, and `slm gpu opcheck 0` (each GPU op against
   its CPU reference), run on boots 2 and 3 only, reported 0 failures on both. `slm gpu golden`
   printed zero attempts in this campaign and gives no result.
+
+## Llama-3.2-1B against Linux (Jetson)
+
+Measured on 2026-12-08 on jetson-nano-1, after #1468 (SLM-OS 05ea3791), with
+D1's method: the same harness, the Llama 3 prompt files in
+`scripts/bench/prompts/llama32/` (p1-p3 and the 512- and 2048-token prompts),
+greedy decoding, 256 tokens, context 4096, the clocks matched as for Qwen (GPU
+1020 MHz, EMC 3199 MHz, CPU 1728 MHz; Linux in MAXN_SUPER with
+`jetson_clocks`), the first run of each series dropped, and SLM-OS over 3
+boots. Every side ran the same GGUF (`llama-3.2-1b-instruct-q4_k_m.gguf`,
+sha256 `6f85a640…`). Manifests: SLM-OS boots [1][m-jsl1], [2][m-jsl2],
+[3][m-jsl3]; [Linux][m-jl32b]. The medians are printed by
+`scripts/bench/summarize-llama-1468.sh`
+([output](evidence/bench-2026-12/jetson-slmos-llama/summary-llama-1468.txt)).
+
+| | SLM-OS GPU program | llama.cpp CUDA (llama-server) | Ollama 0.40.21 |
+|---|---|---|---|
+| Decode, tok/s, short prompt (p1) | 57.12 [55.40-57.49] (n=18, 3 boots) | 67.52 [67.51-67.53] (n=5) | **67.81** [67.71-67.96] (n=5) |
+| TTFT, short prompt | 96 ms [96-96] (68 tokens, before #1486) | **41.2 ms** [41.2-45.5] (66 tokens) | 47.0 ms [46.9-47.2] |
+| TTFT, 512-token prompt | 832 ms [831-832] (n=15; 540 tokens, host tokenizer, before #1486) | **200.7 ms** [200.7-201.2] | 207.9 ms [207.1-238.0] |
+| TTFT, 2048-token prompt | 8174 ms [8164-8177] (n=15; 2280 tokens, before #1486) | **813.2 ms** [812.8-813.3] | 832.8 ms [830.9-835.3] |
+| Decode after the 2048-token prompt | 32.42 [32.42-32.42] | 63.19 [63.18-63.36] | **64.79** [64.62-64.89] |
+| Board input power during decode, short prompt | not measured | 20.8 W (`tegrastats` VDD_IN) | 20.6 W |
+
+llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
+
+- **SLM-OS is slower than llama.cpp on Llama-3.2-1B**, unlike Qwen2.5-1.5B:
+  decode is 15 % below llama-server, 16 % below Ollama and 18 % below
+  llama-bench. Time to first token is 2.3 times llama.cpp's at the short
+  prompt, 4.1 times at 512 tokens and 10 times at 2048.
+- **Decode drifts down within a boot.** On every boot the short-prompt decode
+  falls with run order, not with the prompt: from 56.8-57.6 tok/s on the first six
+  p1 runs to 55.4-55.5 on the last (the p1 run of the `stats` block, after p2
+  and p3), so the p2 and p3 medians are lower. The p1 median is the D1 rule's
+  figure; at the late-run speed the gap to llama-server is 18 %. D1's Qwen runs
+  showed no such drift (53.90-53.94). Not investigated. All three
+  boots were warm resets from SD Linux, and a warm reset has since been seen to
+  slow SLM-OS's Qwen decode by 6-10 % with a similar drift
+  ([#1541](https://github.com/SLM-OS/SLM-Operating-System/issues/1541)). That
+  may be the cause here; the Llama figures were not re-measured from cold boots.
+- **Long contexts slow it sharply.** Prefill runs at about 280 tok/s over the
+  2280-token prompt (`slm stats`), against 2519 tok/s for llama.cpp, and
+  decode after that prompt falls to 32.4 tok/s, 43 % below its short-prompt
+  speed; llama.cpp loses 6 %. Qwen2.5-1.5B loses 5 % over the same range
+  ([#1488](https://github.com/SLM-OS/SLM-Operating-System/issues/1488)).
+- **These SLM-OS figures predate the tokenizer fix and were not re-measured.**
+  They were measured with SLM-OS splitting Llama 3's `llama-bpe` with GPT-2's
+  rule ([#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)):
+  p1 was 68 tokens on SLM-OS and 66 on llama.cpp, the 512-token prompt 540 and
+  the 2048-token prompt 2280 (p1 and 2280 from the board's `slm stats`, 540
+  from SLM-OS's tokenizer run on the host:
+  [`host-tokenizer-1486.txt`](evidence/bench-2026-12/jetson-slmos-llama/host-tokenizer-1486.txt)),
+  so its long-prompt TTFTs cover 5 % and 11 % more tokens; per token, its
+  2048-token prefill is still about 9 times slower. Since the fix SLM-OS
+  tokenizes them to 66, 512 and 2048, llama.cpp's counts (66 on the board,
+  [evidence][m-tok1486]; 512 and 2048 from the host tokenizer corpus,
+  `docs/testing.md`); the decode and time-to-first-token rows above
+  stay as measured. Only the greedy agreement was re-measured
+  ([Output agreement](#output-agreement-with-llamacpp)).
+- **Stop at EOS.** On the long prompts SLM-OS and Ollama stop at the
+  end-of-turn token (SLM-OS after 147 and 159 tokens, Ollama after 191 and
+  161); llama-server runs to 256 (`ignore_eos`). Decode after a long prompt is
+  the rate over those tokens.
+- `slm outcheck 0` passed (16 of 16 identical) on all 3 boots, and every load
+  printed `rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)`.
+- **Power.** Wall power was not measured for this model;
+  [Power and energy](#power-and-energy) covers Qwen2.5-1.5B only. The Linux
+  figures are the on-board `tegrastats` reading, as in the Qwen table.
 
 ## Other models, the CPU path and the Pi 5
 
 | Model or path | SLM-OS | llama.cpp on the same board | Manifest |
 |---|---|---|---|
-| Llama-3.2-1B-Instruct Q4_K_M, GPU program (Jetson) | D1: **output wrong from the first token** (`slm outcheck` FAIL at step 0, CPU top-2 margin 4.4; [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)), so its D1 speed (57.9 tok/s) supports no claim. Fixed since: outcheck PASS, decode 57.8-57.9 tok/s on jetson-nano-2 over the serial shell (3 boots, [evidence](evidence/1431/README.md)); not a D1-method figure | CUDA: tg256 69.4 tok/s, TTFT 41.1 ms | [SLM-OS][m-js1], [Linux][m-jl32] |
+| Llama-3.2-1B-Instruct Q4_K_M, GPU program (Jetson) | D1: **output wrong from the first token** (`slm outcheck` FAIL at step 0, CPU top-2 margin 4.4; [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)), so its D1 speed (57.9 tok/s) supports no claim. Fixed since (#1431, #1468): measured with D1's method in [Llama-3.2-1B against Linux](#llama-32-1b-against-linux-jetson), 57.12 tok/s decode | CUDA: tg256 69.4 tok/s, TTFT 41.1 ms (D1) | D1: [SLM-OS][m-js1], [Linux][m-jl32] |
 | Llama-3.2-1B, CPU path (Jetson) | correct output; 0.474 tok/s, TTFT 142.5 s (n=5, **[below method]**: 1 boot) | `-t 1` 5.82 tok/s; `-t 6` 29.5 tok/s | same |
 | SmolLM2-135M-Instruct Q4_K_M, GPU | **no GPU program**: hidden size 576 is not a multiple of 256, so `--gpu auto` runs the CPU path | CUDA: tg256 197.5 tok/s | [Linux][m-jlsmol] |
 | SmolLM2-135M, CPU path, one thread (Jetson) | 2.744 tok/s, TTFT 22.9 s (n=15, 3 boots) | `-t 1` 40.6 tok/s | SLM-OS: Jetson boots [1][m-js1], [2][m-js2], [3][m-js3]; [Linux][m-jlsmol] |
@@ -212,7 +314,9 @@ small margin means a near-tie. Manifests as in the inference table.
 | MNIST CNN, CPU ONNX engine (`model bench mnist 200`) | Jetson 1970 µs [1959-2004] (n=9, 3 boots); Pi 5 3537 µs (n=7, **[below method]**: 2 boots) | ONNX Runtime, same model: Jetson 158.9 µs one thread, 87.0 µs default; Pi 5 136.0 / 68.5 µs | SLM-OS: Jetson boots [1][m-js1], [2][m-js2], [3][m-js3], [Pi 5][m-ps]; ONNX Runtime: [Jetson][m-jl] (`ort-mnist.txt`), [Pi 5][m-pl] (`ort-mnist.txt`) |
 
 - **D1's GPU results cover Qwen2.5-1.5B only.** Llama-3.2-1B's GPU program was
-  wrong during D1 and was fixed afterwards (#1431); it has no D1 GPU figure.
+  wrong during D1 and was fixed afterwards (#1431, #1468); its GPU figures come
+  from the D1-method run of 2026-12-08
+  ([Llama-3.2-1B against Linux](#llama-32-1b-against-linux-jetson)).
 - **The CPU path is far slower than llama.cpp**: 12 times slower than
   llama.cpp's single-thread decode on the Jetson for Qwen, and 36 times on the
   Pi 5 for SmolLM2 (one-boot figure, [below method]). SLM-OS's CPU forward pass
@@ -258,8 +362,10 @@ jetson-nano-1 has no cable).
 
 SLM-OS makes its scheduling and page-eviction policies pluggable and ships
 learned ones beside classical ones. The research question is whether a learned
-policy does better than a classical one inside a kernel. The measurements
-below answer it narrowly and leave most of it open.
+policy does better than a classical one inside a kernel. For eviction the
+answer, for the shipped models, is no: they lose to simple policies away from
+their training scenarios. For scheduling the measurements cannot separate the
+policies from noise.
 
 **Which build carries trained models.** Only images built with
 `AI_WEIGHTS=real EVICTION_MODELS=ON`. Default builds carry synthetic scheduler
@@ -277,10 +383,168 @@ synthetic: no trained PPO weights exist. Models in the D1 image
 
 ### Eviction quality
 
-`bench eviction-e2e`: fault % over SLM-OS's eight embedded traces, weight pool
-128 MB, workspace 64 MB. Lower is better. Every cell was identical on all six
-boots (three per board), so this bench has no run-to-run noise. Manifests:
-Jetson boots [1][m-js1], [2][m-js2], [3][m-js3], [Pi 5][m-ps].
+The eviction figures come from the eviction benchmark review of 2026-12-14
+([eviction-review-1][evr]), not from D1. It tested the shipped policies and
+weights, unchanged, against simple ones with a method fixed before any result
+was seen:
+
+- held-out and out-of-distribution results are reported apart from
+  in-distribution ones;
+- a policy is called **better** or **worse** only where a 95 % interval of
+  its fault-rate difference against the best simple policy excludes zero;
+- the best simple policy at each point is the one with the lowest mean fault
+  rate among lru, lfu, arc, arc_ref (ARC as published), clock, random,
+  first_candidate and load_mru ("evict the newest load");
+- differences are paired by seed (or trace) within each point; the
+  Bonferroni column repeats the test at 0.05 divided by the number of
+  comparisons in the set (60 for the literature families, 32 for the
+  page-sim instances);
+- the lru, lfu, clock, arc_ref, load_mru and Bélády results were checked
+  against an independent simulator (2,952
+  comparisons, 0 mismatches, [check][evr-chk]);
+- the replays ran on the host, through the kernel's own replay code
+  (`runtime/src/mm/weight_cache.rs`, real `model_mem` pools and each
+  policy's real `select_victim`), with a 64-block weight pool and a
+  32-block workspace pool.
+
+Terms used below: the **learned** policies are XGBoost and the MLP, and
+**CACHEUS** is the shipped ensemble over those two. The **SLM heuristic**
+is a classical policy, shown for reference; it is not in the best-simple
+pool, and in the replay it behaves as LRU. A literature family has three
+**points** (three values of its parameter: loop length, scan size, Zipf
+skew, phase length or tenant mix), each with 10 seeds.
+
+Commands, builds, boards and seeds for every run are in the
+[evidence manifest][evr-m].
+
+**Result: as shipped, learned eviction does not beat simple eviction.** Out
+of distribution XGBoost, the MLP and CACHEUS each fault more than the best
+simple policy at every point. On hot_swap and gpu_contention, the scenarios
+left out of the training rows, no difference is shown in the pooled
+comparison. In distribution they win four scenarios, all of them scenarios
+the winning model was trained or tuned on. The older
+"7 of 8 against LRU, LFU and ARC" result was measured on the training traces
+themselves.
+
+Mean difference in fault rate against the best simple policy (learned minus
+best simple; negative = fewer faults), pooled over each split, 95 % interval
+over traces ([analysis][evr-an]):
+
+| Split | Traces | Best simple, mean | XGBoost | MLP | CACHEUS | SLM heuristic | Bélády (optimum) |
+|---|---|---|---|---|---|---|---|
+| Out of distribution: loops, scans, Zipf, phase shifts, mixed working sets (5 families × 3 points × 10 seeds) | 150 | 0.370 | +0.259 [+0.230, +0.287] | +0.156 [+0.127, +0.184] | +0.259 [+0.230, +0.287] | +0.227 [+0.187, +0.266] | −0.058 [−0.067, −0.049] |
+| Fresh instances of the other six scenarios (10 new seeds each, parameters jittered, none equal to a training trace) | 60 | 0.465 | +0.020 [−0.004, +0.043] | +0.072 [+0.020, +0.123] | +0.019 [−0.005, +0.043] | +0.290 [+0.223, +0.358] | −0.050 [−0.064, −0.035] |
+| hot_swap and gpu_contention, left out of the training rows, fresh instances | 20 | 0.669 | −0.007 [−0.020, +0.005] | −0.000 [−0.000, +0.000] | −0.006 [−0.017, +0.005] | +0.083 [+0.069, +0.098] | −0.076 [−0.103, −0.048] |
+
+XGBoost and CACHEUS have identical cells in the first row: out of
+distribution CACHEUS follows its XGBoost expert. The third row is held out
+only for the MLP: XGBoost's tree count (16 of 200)
+was chosen on all eight scenarios, and CACHEUS's learning rate, window and
+expert pool were swept over hot_swap and gpu_contention too
+([review §2.3][evr]). In the second row, adversarial and multimodel_skew are
+out of distribution for the MLP, whose training data predates both. The
+headroom under this comparator is small: Bélády's optimum is only 0.050 to
+0.076 below the best simple policy in the in-distribution rows and 0.058 out
+of distribution, on average, so no policy could gain more than that on
+average.
+
+Verdicts per point at 95 % (better / no difference shown / worse), and how
+many survive the Bonferroni correction:
+
+| Policy | Literature families (15 points) | Page-sim scenarios, fresh instances (8) | Surviving Bonferroni |
+|---|---|---|---|
+| XGBoost | 0 / 0 / 15 | 3 / 3 / 2 | worse on 14 of 15 points; better on 2 scenarios |
+| MLP | 0 / 0 / 15 | 2 / 5 / 1 | worse on 12 of 15 points; better on 1 scenario |
+| CACHEUS | 0 / 0 / 15 | 3 / 2 / 3 | worse on 14 of 15 points; better on 2 scenarios |
+| SLM heuristic (classical) | 0 / 0 / 15 | 0 / 0 / 8 | worse on 15 of 15 points |
+
+For the MLP the eight page-sim scenarios mix three regimes: two held out
+(hot_swap, gpu_contention: no difference shown on either), two out of
+distribution (adversarial: no difference; multimodel_skew: worse) and four
+trained (better on burst_load and mixed_priority, no difference on the
+other two).
+
+The four in-distribution wins, with the gain as a share of the best simple
+policy's fault rate, at the point estimate and at the interval's end nearest
+zero:
+
+| Scenario | Best simple (fault rate) | Policy | Gain | Absolute | Survives Bonferroni | Held out for this policy |
+|---|---|---|---|---|---|---|
+| burst_load | random (0.403) | XGBoost, MLP, CACHEUS | 17.4-17.8 % (8.9-9.0 %) | about 7 points | yes | no |
+| adversarial | load_mru (0.235) | XGBoost, CACHEUS | 3.4-3.5 % (2.5 %) | 0.8 points | yes | no |
+| hot_swap | first_candidate (0.675) | XGBoost, CACHEUS | 3.6-4.2 % (1.4-1.9 %) | 2.4-2.8 points | no | no (used to choose XGBoost's tree count; CACHEUS tuned on it) |
+| mixed_priority | first_candidate (0.536) | MLP | 0.24 % (0.06 %) | 0.13 points | no | no |
+
+What these show:
+
+- **Out of distribution the learned policies lose everywhere,** in some
+  places to random eviction: on Zipf (α = 1.0) XGBoost faults on 0.770 of
+  accesses against random's 0.484, and on the phase family (P = 3000) the MLP on
+  0.972 against random's 0.584 ([analysis][evr-an]).
+
+Measured behaviour, defects and candidate causes, kept apart:
+
+- **Measured: the MLP behaves as "evict the most recently loaded block".**
+  It picks that block in 99.7 % of its decisions on the page-sim instances
+  and in 100 % on the real traces below. Its top score is almost never tied
+  (1 of 596,231 decisions), so the choice comes from its scores, not from
+  falling through to the first candidate ([decision audit][evr-ld]). Which
+  input drives it was not isolated; the review points to `time_since_load`.
+  Whether the rule was learned from loop-shaped training traces or follows
+  from the zeroed inputs is not known.
+- **Measured: a trivial policy matches it.** `first_candidate` evicts candidate 0, and
+  under the first-fit allocator, once the pool is full, candidate 0 is the
+  block loaded last. On five of the eight scenarios the MLP's mean fault rate
+  is within 0.0005 of first_candidate's.
+- **Measured: on multimodel_skew XGBoost, the MLP, CACHEUS and the SLM
+  heuristic are all worse than LFU,** and the MLP faults on 98 % of
+  accesses.
+- **Defect, candidate cause: the models never see 8 of their 27 inputs.** Features 19-26 are fixed at
+  0 in the kernel's feature extractor in every SLM-OS build
+  (`runtime/src/mm/eviction/features.rs:416-423`); the models were trained
+  with them populated. The replay also gives every block the same priority
+  and no GPU mapping, so mixed_priority and gpu_contention lose the property
+  they are named for. Every kernel-side eviction figure in the project has
+  the first gap. The review cannot say how the same models would do with
+  every feature populated, so how much of the loss this gap explains is not
+  known.
+- **Defect: candidate order leaks into XGBoost's choice.** Its top score is tied in
+  22 % of in-distribution decisions and a tie goes to the first candidate;
+  shuffling the candidate list moves its fault rate by up to 30 points on one
+  trace ([#1527](https://github.com/SLM-OS/SLM-Operating-System/issues/1527)).
+  The shipped `arc` sees only faults and keys its ghost lists on slot ids, so
+  in the replay it is not ARC as published
+  ([#1528](https://github.com/SLM-OS/SLM-Operating-System/issues/1528));
+  `arc_ref` is the published algorithm.
+
+Limits of the review, from its dissent section ([review §12][evr]):
+
+- The best simple policy is chosen per point after the fact; a deployed
+  system runs one policy. Against LRU alone, the shipped default, XGBoost
+  has the lower mean fault rate on every page-sim scenario except
+  multimodel_skew. Out of distribution the review gives no pooled
+  comparison against one fixed policy; its per-point tables show XGBoost
+  below LRU on the loop and scan families and on one of the three mixed
+  points, and above it on Zipf, phase and the other two mixed points.
+  The review answers "does learning beat the best simple choice",
+  not "does learning beat the default".
+- `arc_ref` and `load_mru` are research baselines, not shipped policies.
+- It measures the shipped models with the inputs the kernel gives them, so it
+  cannot say how the same models would do with every feature populated.
+- Intervals rest on 10 seeds per point and a t approximation.
+
+**The eight embedded traces are the training traces.** `bench eviction-e2e`
+replays eight traces built into the image. Six of page-sim's eight
+generators draw no random numbers, and seven of the eight embedded traces are
+byte-identical to a training trace ([overlap audit][evr-to]). The D1 run of
+that bench (fault %, weight pool 128 MB, workspace 64 MB; identical on all
+six boots: Jetson [1][m-js1], [2][m-js2], [3][m-js3], [Pi 5][m-ps]) is
+therefore a training-set score (for the MLP on five of the eight: its
+training data has no adversarial rows and predates multimodel_skew, and
+gpu_contention matches no training seed. Here a training trace is a trace in
+the generated training dataset; one of the MLP's five, hot_swap, is a
+scenario whose rows were left out of its fitting), kept here because it is the figure the
+project quoted before the review:
 
 | Policy | single_inference | multi_model | hot_swap | burst_load | mixed_priority | gpu_contention | adversarial | multimodel_skew |
 |---|---|---|---|---|---|---|---|---|
@@ -289,44 +553,108 @@ Jetson boots [1][m-js1], [2][m-js2], [3][m-js3], [Pi 5][m-ps].
 | arc | 79 | 81 | 75 | 46 | 76 | 72 | 5 | 59 |
 | first_candidate (trivial classical) | 55 | 69 | 69 | 66 | 56 | 66 | 4 | 51 |
 | xgboost (learned) | 55 | 69 | 67 | 32 | 51 | 67 | 2 | 62 |
-| mlp (learned) | 55 | 69 | 69 | 32 | 56 | 66 | 4 | **98** |
+| mlp (learned) | 55 | 69 | 69 | 32 | 56 | 66 | 4 | 98 |
 | cacheus (ensemble) | 55 | 69 | 67 | 32 | 50 | 67 | 2 | 59 |
 
-A host simulator (slm-os-page-sim `485e2c2`, 5 seeds per cell) adds the offline
-optimum, Bélády ([manifest][m-pagesim]):
+The page-sim simulator gives some of the same cells differently (XGBoost on
+multimodel_skew: 50.6 % in the simulator, 62.7 % in the kernel;
+[#1530](https://github.com/SLM-OS/SLM-Operating-System/issues/1530)); D1's
+simulator run is in its [manifest][m-pagesim]. The two are not mixed here.
 
-| Policy | adversarial | burst_load | gpu_contention | hot_swap | mixed_priority | multi_model | multimodel_skew | single_inference |
-|---|---|---|---|---|---|---|---|---|
-| Bélády (offline optimum) | 2.8 | 31.9 | 64.6 | 62.5 | 45.3 | 58.6 | 50.6 | 55.3 |
-| LRU (= ARC = SLM heuristic here) | 100.0 | 54.1 | 72.8 | 75.9 | 86.5 | 82.1 | 75.0 | 79.1 |
-| XGBoost | 3.0 | 40.2 | 66.9 | 69.0 | 56.2 | 69.7 | 50.6 | 66.6 |
-| MLP | 3.9 | 31.9 | 66.7 | 69.2 | 56.3 | 70.0 | 98.5 | 55.5 |
-| CACHEUS | 15.7 | 45.4 | 72.8 | 69.2 | 70.5 | 75.9 | 50.6 | 67.1 |
+**Real inference traces.** `slm trace` (#1526) recorded every weight-tensor
+read and KV-cache access of a 96-token decode of Qwen2.5-1.5B and of
+Llama-3.2-1B on jetson-nano-1 (CPU path, one prompt, sampler seed 1;
+[capture log][evr-cap]). Each trace was replayed with both pools at 25, 50,
+75 and 90 % of its distinct 2 MiB blocks: one trace per point, so no
+intervals and no verdicts ([real-trace analysis][evr-real]).
 
-What these show:
+- The MLP's fault rate equals load_mru's on all eight points.
+- XGBoost is below the best simple policy on two of eight (Qwen at 50 %:
+  0.456 against 0.486; at 90 %: 0.074 against 0.076) and above it on six, by
+  up to 0.17. CACHEUS is below on one, the SLM heuristic on none.
+- The best simple policy changes with the cache size: `arc` or `arc_ref`
+  at 25 % (and `arc_ref` on Llama at 50 %), evict-newest (load_mru or
+  first_candidate) everywhere else.
+- **Caveat:** SLM-OS does not demand-page weights
+  ([#980](https://github.com/SLM-OS/SLM-Operating-System/issues/980)). These
+  are the access sequences a 2 MiB pager would be asked for, not faults that
+  happened. Decode reads every weight once per token, so a decode trace is a
+  loop by construction, which favours evict-newest; a prefill-heavy,
+  multi-request or GPU trace could rank the policies differently.
 
-- The learned policies (XGBoost, MLP) and the CACHEUS ensemble fault less than
-  the best of LRU, LFU and ARC on seven of eight scenarios: by 5 to 26 points
-  on six, and by only 1 to 3 points on adversarial, where ARC is already at 5 %.
-  They fault more on multimodel_skew.
-- **A trivial classical policy matches most of that gain.** `first_candidate`
-  equals the MLP on six of the eight scenarios (single_inference, multi_model,
-  hot_swap, mixed_priority, gpu_contention, adversarial) and beats both learned
-  policies on multimodel_skew. Only burst_load shows a clear learned advantage
-  over it (32 against 66). The data supports "learned policies beat LRU, LFU and
-  ARC on these traces", not "learned policies beat classical eviction".
-- **The MLP fails out of distribution.** On multimodel_skew it faults on 98 % of
-  accesses, against LRU's 75 % and the optimum's 50.6 %, on the board and in the
-  simulator alike. Where it does fit the traces it reaches the optimum on
-  burst_load (31.9 %) and comes within 0.2 points of it on single_inference.
-- The traces are synthetic and were built by the same project that trained the
-  models. No real workload trace has been replayed.
-- The simulator and the kernel replay different trace implementations and
-  disagree in several cells (ARC, XGBoost, CACHEUS); their numbers are not mixed.
-- The older `bench eviction` verb gives XGBoost 214 faults on some boots and 108
-  on others, state the bench does not reset
-  ([#1442](https://github.com/SLM-OS/SLM-Operating-System/issues/1442)); one run
-  of it cannot rank XGBoost.
+**Decision cost and break-even.** `bench eviction-decide` (#1525) times
+20,000 individual decisions per policy (5,000 at 256 candidates) over fixed candidate sets
+([Jetson][evr-dj], [Pi 5][evr-dp]). p50 at 64 candidates, the weight pool's
+size in the replay; the timer floor (32 ns on the Jetson, 19 ns on the Pi 5)
+is included:
+
+| Policy | jetson-nano-1 | pi-5-2 |
+|---|---|---|
+| first_candidate | 32 ns | 19 ns |
+| lru | 96 ns | 148 ns |
+| lfu | 96 ns | 204 ns |
+| arc | 1.50 µs | 2.89 µs |
+| slm | 1.89 µs | 3.56 µs |
+| xgboost | 18.1 µs | 31.6 µs |
+| mlp | 18.1 µs | 31.7 µs |
+| cacheus | 37.3 µs | 65.0 µs |
+
+A fault was costed as the fill of one 2 MB block: a RAM copy takes 1.22 ms
+on the Jetson and 2.80 ms on the Pi 5 (p50), and a read through littlefs
+over RAM 5.23 ms on the Pi 5. Each eviction serves one fault, so a learned
+policy pays for itself only if it cuts faults by at least
+1 − (fill + d_simple) / (fill + d_learned) ([break-even][evr-be]), where
+d_simple is the cheapest of first_candidate, lru and lfu. At 64 candidates,
+the weight pool's size in the replay, that is 1.1-1.5 % for XGBoost and the
+MLP and 2.3-3.0 % for CACHEUS; at 256 candidates it rises to 5.3-7.3 % and
+10.3-13.8 %. The measured wins against the 64-candidate thresholds:
+
+- burst_load clears it for all three, even at the interval's conservative
+  end (about 9 %).
+- XGBoost clears it at the conservative end on adversarial (2.5 %) and
+  hot_swap (1.9 %); the hot_swap win does not survive Bonferroni, and
+  hot_swap was used to choose XGBoost's tree count.
+- CACHEUS clears it on adversarial and hot_swap at the point estimate; at
+  the conservative end only on the Pi 5's adversarial.
+- The MLP's mixed_priority gain (0.24 %) does not clear it.
+
+A RAM copy is the cheapest fault there is, so these thresholds are the
+strictest case for the learned policies; an SD or NVMe reload, not measured
+because the VFS has no raw block read, would make the decision cheaper still
+by comparison. At 64 candidates, decision cost is not what holds learned
+eviction back; fault quality is. At 256 candidates only burst_load's wins
+would clear the threshold, and CACHEUS's not at its conservative end. All of
+this is a cost model for a pager SLM-OS does not have yet: no fault occurs in
+real inference today (#980).
+
+**`bench eviction` is deterministic since #1522.** Before it, XGBoost gave
+214 faults on some boots and 108 on others
+([#1442](https://github.com/SLM-OS/SLM-Operating-System/issues/1442)). With
+the fix every row was identical on three boots of each board: lru 164, lfu
+97, arc 286, slm 164, xgboost 124, mlp 101, cacheus 124
+([hardware check][evr-hw]).
+
+**Next.** The fair test of learned eviction, rather than of the shipped
+models, is
+[#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534):
+populate every input, fix the comparison defects (#1524, #1527, #1528),
+retrain on a documented split that includes the literature families and real
+traces, evaluate with the review's harness (best simple policy, LRU and
+Bélády, at least 10 independent seeds, a Bonferroni or similar correction),
+and promote a policy only if it beats the best simple policy on held-out and
+out-of-distribution traces, with intervals excluding zero, and pays for its
+decision cost. It is deferred, by the owner's decision of 2026-12-14, until
+SLM-OS is more mature and stable.
+
+What it would settle: whether retrained models with every input populated
+beat the per-point best simple policy away from their training data. What it
+would not settle on its own: which of the review's candidate causes
+mattered, because it changes the inputs, the harness and the weights
+together; and whether learning helps under real paging, since its traces
+stay replayed residency traces unless #1534's real-pressure scenario or
+demand paging (#980) is in place. The per-point best simple policy is a
+higher bar than any single deployable policy, so the comparison against
+LRU is reported beside it.
 
 ### Scheduling
 
@@ -343,7 +671,7 @@ figure. The bench has no latency mode for the heuristic or `ai_ppo`.
 Scheduling quality, `bench sched-policy --workload W --all`: deadline-miss %
 per run, median [min-max]; Jetson n=18 (n=24 for `ai_mlp` mixed), Pi 5 n=14.
 
-| Workload | heuristic | ai_mlp | ai_ppo | ai_xgb |
+| Workload | heuristic | ai_mlp | ai_ppo | ai_xgb (cascade not confirmed staged, see below) |
 |---|---|---|---|---|
 | mixed, Jetson | 59.4 [6.2-100] | 37.5 [0-62.5] | 53.1 [0-100] | 31.2 [0-87.5] |
 | mixed, Pi 5 | 81.2 [12.5-100] | 31.2 [0-93.7] | 53.1 [0-93.7] | 93.7 [31.2-100] |
@@ -374,9 +702,10 @@ per run, median [min-max]; Jetson n=18 (n=24 for `ai_mlp` mixed), Pi 5 n=14.
 | Tasks moved off CPU 1 | 10 [10-13] | 10 [10-14] |
 | `--sustain`: share of work done off CPU 1 | 80.4 % [79.9-81.3] (n=6) | n=2, not quotable |
 
-Not measured, for lack of a harness: per-policy `select_victim` latency on
-hardware, GPU eviction latency (the e2e replay does not route through the GPU
-dispatcher), and XGBoost bit-equality on the UEFI-direct image.
+Not measured, for lack of a harness: GPU eviction latency on the UEFI-direct
+boot (the e2e replay does not route through the GPU dispatcher; #1358) and
+XGBoost bit-equality on the UEFI-direct image. Per-decision eviction latency
+on the CPU is in [eviction quality](#eviction-quality).
 
 ## Boot time
 
@@ -407,6 +736,116 @@ resolution. The same method is used for both OSes on a board
   start-up.
 - The console run counts (7 and 6) fall short of the planned 10, though the
   spread is 0.3 s and 0.5 s. A boot without models on the ESP was not measured.
+
+## Power and energy
+
+Wall-plug power of the whole board, measured on 2026-12-15 (UTC) on
+jetson-nano-1 and pi-5-2 with the lab's HS300 outlet meter through labctl. It
+includes the board's power supply and that supply's losses, the fan, the storage
+and the USB devices, so it is not comparable with the on-board VDD_IN readings
+above. Each figure is mean ± sample standard deviation over n windows, one per
+cold boot. Method, raw readings and analysis: [`evidence/d1-power/`][pw].
+
+**Conditions.** SLM-OS is a rebuild of D1's commit `602a5e55` with D1's flags.
+Idle and decode windows are at least 70 s long. A Jetson decode window repeats
+the 64-token prompt p1 with 256 output tokens, back to back. Energy per token is
+the window's energy over the tokens generated in it, so prompt processing is
+included; decoding fills 97 % of SLM-OS's window and 99 % of Linux's. The
+idle-subtracted row takes off the mean of the two idle windows, model loaded,
+just before and just after the decode window.
+
+### Jetson, Qwen2.5-1.5B
+
+Matched clocks are GPU 1020 MHz, EMC 3199 MHz and CPU 1728 MHz on both sides, as
+each OS reports them: SLM-OS always, Linux in MAXN_SUPER with `jetson_clocks`.
+The 25W columns are Linux in the board's default mode, with lower, dynamic
+clocks (GPU up to 918 MHz, EMC 2133 MHz, CPU up to 1344 MHz).
+n = 5 for every figure, with the two OSes' boots interleaved. Meter coverage was
+97-100 % in every window and no gap between readings exceeded 2.3 s. Bold marks
+the best value in a row where a difference is shown.
+
+| | SLM-OS | llama.cpp, matched clocks | Ollama, matched clocks | llama.cpp, 25W | Ollama, 25W |
+|---|---|---|---|---|---|
+| Idle at the prompt, no model loaded (one Linux window per mode) | 13.58 ± 0.11 W | 10.66 ± 0.01 W | same | **8.01 ± 0.01 W** | same |
+| Idle, model loaded | 13.65 ± 0.12 W | 10.73 ± 0.01 W | 10.73 ± 0.02 W | **8.04 ± 0.01 W** | 8.05 ± 0.01 W |
+| Mean power while decoding | 31.88 ± 0.21 W | 25.14 ± 0.03 W | 25.23 ± 0.04 W | **22.45 ± 0.03 W** | 22.67 ± 0.03 W |
+| Decode speed in these windows, tok/s | **53.88** | 45.27 | 45.48 | 40.78 | 41.26 |
+| **Energy per token, J** | 0.6088 ± 0.0034 | 0.5584 ± 0.0008 | 0.5555 ± 0.0008 | 0.5537 ± 0.0010 | **0.5505 ± 0.0003** |
+| Energy per token, idle subtracted, J | 0.3482 ± 0.0018 | **0.3201 ± 0.0007** | **0.3191 ± 0.0007** | 0.3555 ± 0.0007 | 0.3551 ± 0.0002 |
+
+| | SLM-OS (NVMe) | SD Linux (SD card, 25W mode) |
+|---|---|---|
+| Energy of one cold boot, power-on to console prompt (n=5 each) | **431 ± 6 J** | 575 ± 8 J |
+
+- **SLM-OS uses more energy per token than Linux:** 9 % more than llama.cpp and
+  10 % more than Ollama at matched clocks, and 10-11 % more than they use in
+  the default 25W mode. It decodes 19 % faster than llama.cpp but draws 27 %
+  more power.
+- **SLM-OS idles higher:** 2.9 W (27 %) above Linux at matched clocks and 5.6 W
+  (70 %) above Linux in its default mode. SLM-OS has no frequency scaling or
+  core power gating
+  ([#39](https://github.com/SLM-OS/SLM-Operating-System/issues/39)), so its
+  clocks stay up while idle. The gap at matched clocks was not investigated.
+- **Subtracting idle power does not change the matched-clock result** (9 % more
+  than either). Against 25W Linux no idle-subtracted difference is shown: the
+  2 % between the means shrinks to 1 % by the last third of the window.
+- **Power was still rising slowly during the decode windows**, by 2.1 % from the
+  first to the last third on SLM-OS and by about 1 % on Linux, so longer runs
+  would probably widen SLM-OS's deficit a little. The energy-per-token
+  differences hold in each third of the window.
+- **A cold boot to the prompt takes 25 % less energy on SLM-OS**, because it is
+  shorter: mean power over the two windows does not differ measurably (10.1 W).
+  The windows, 42.7 s and 57.0 s, run from the power-on command, so they include
+  2-7 s before the outlet switches on and are longer than the
+  [Boot time](#boot-time) figures.
+  As under [Boot time](#boot-time), the storage is not matched.
+- **Cold boots only.** After a warm reset from SD Linux, SLM-OS decoded 6-10 %
+  slower on this board
+  ([#1541](https://github.com/SLM-OS/SLM-Operating-System/issues/1541)), so
+  every SLM-OS window follows a cold power-on. Those boots used a hand-set
+  BootNext under a one-off owner exception; the deploy script cannot do it yet
+  ([#1539](https://github.com/SLM-OS/SLM-Operating-System/issues/1539)).
+- Ollama reuses its prompt cache in these windows, which D1's timed requests
+  avoided. That saves it at most about 1 % of the work.
+
+### Raspberry Pi 5
+
+| | SLM-OS | Raspberry Pi OS |
+|---|---|---|
+| Idle, no model loaded | 3.32 ± 0.02 W (n=7) | **3.00 ± 0.01 W** (n=5) |
+| Energy of one cold boot, power-on to first network connection | **43 ± 2 J** (n=7) | 74 ± 2 J (n=6) |
+
+| SmolLM2-135M on the CPU (n=3) | SLM-OS, 1 thread | llama.cpp, 1 thread | llama.cpp, 4 threads |
+|---|---|---|---|
+| Decode speed, tok/s | 1.47 | 46.40 | **82.30** |
+| Mean power over whole requests | **3.73 ± 0.01 W** | 6.39 ± 0.04 W | 10.77 ± 0.06 W |
+| **Energy per token, J** | 3.120 ± 0.005 | 0.1583 ± 0.0009 | **0.1406 ± 0.0006** |
+| Energy per token, idle subtracted, J | 0.280 ± 0.004 | **0.0825 ± 0.0007** | 0.1005 ± 0.0006 |
+
+- **SLM-OS idles 0.32 W (11 %) higher** than Pi OS and boots to the network on
+  42 % less energy, from the same SD card. Its end point is a telnet server and
+  Pi OS's is sshd, which does more at start-up.
+- **SLM-OS's CPU inference uses about 20 times llama.cpp's energy per token** at
+  one thread and 22 times at four, because it is far slower
+  ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
+  Every window holds whole requests, prompt processing included: 19 % of
+  SLM-OS's window (one request of 214 s) and 13 % and 7 % of llama.cpp's. Clocks
+  were not matched: Pi OS ran its default `ondemand` governor, and at four
+  threads it throttled at 77 °C, so decoding fell from 83 to 78-79 tok/s in the
+  last few requests of each window.
+- The llama.cpp speeds are llama-server's over whole requests' decode steps, not
+  the llama-bench figures (52.7 and 75.4 tok/s) in
+  [the D1 table](#other-models-the-cpu-path-and-the-pi-5), and they differ from
+  them in both directions; why was not investigated.
+- Qwen2.5-1.5B does not load on SLM-OS on the Pi 5, so it has no Pi figure.
+
+**Limits.** Wall-plug power only. The meter delivered about 2.4 readings/s with
+one board watched and about 1.7 each with both watched, as in all but 6 of the
+129 idle and decode windows, so short peaks are not resolved. The HS300 is a
+consumer meter whose absolute accuracy was not checked; the comparisons are
+between readings of the same outlet. One board and one power supply per platform,
+and one prompt per model. On-board power sensors under SLM-OS are
+[#1465](https://github.com/SLM-OS/SLM-Operating-System/issues/1465).
 
 ## Network
 
@@ -481,18 +920,19 @@ board were not part of D1.
 
 ## Not measured
 
-- **SLM-OS board power.** No rail sensor is read and the lab plugs do not meter
-  yet (labctl#94).
+- **On-board rail power under SLM-OS** (#1465).
+  [Power and energy](#power-and-energy) is wall power only.
 - **Jetson RJ45 in D1**, the **Pi OS console boot time**, **x86-64 boot time**
   and **Linux kernel image sizes**.
 - **Qwen2.5-1.5B on the Pi 5** (does not load) and **Pi 5 Ethernet throughput**
   (#1425).
-- **GPU figures for SmolLM2** (no GPU program) and **Llama-3.2-1B** (wrong
-  output during D1, fixed afterwards in #1431; not re-measured with the D1 method).
+- **GPU figures for SmolLM2** (no GPU program). Llama-3.2-1B's GPU figures
+  were measured after D1 (see above); its wall power was not.
 - **CPU prefill against llama.cpp** (llama.cpp's runs offloaded it).
 - **Cross-CPU wake latency** (#1396) and Linux counterparts for `bench irq`.
-- **Per-policy eviction latency, GPU eviction latency and XGBoost
-  bit-equality** on hardware (no harness).
+- **GPU eviction latency and XGBoost bit-equality** on hardware (no
+  harness). Per-decision CPU eviction latency was measured by the eviction
+  review (#1525).
 
 The campaign report's section 12 gives the reason for each.
 
@@ -504,9 +944,15 @@ The campaign report's section 12 gives the reason for each.
 [m-jl25]: evidence/bench-2026-12/jetson-linux/25w/manifest.json
 [m-jl32]: evidence/bench-2026-12/jetson-linux/llama32-maxn-jc/manifest.json
 [m-jlsmol]: evidence/bench-2026-12/jetson-linux/smol-maxn-jc/manifest.json
+[m-jl32b]: evidence/bench-2026-12/jetson-linux/llama32-1468-maxn-jc/manifest.json
+[m-jsl1]: evidence/bench-2026-12/jetson-slmos-llama/boot1/manifest.json
+[m-tok1486]: evidence/tokenizer-1486/manifest.json
+[m-jsl2]: evidence/bench-2026-12/jetson-slmos-llama/boot2/manifest.json
+[m-jsl3]: evidence/bench-2026-12/jetson-slmos-llama/boot3/manifest.json
 [m-ps]: evidence/bench-2026-12/pi5-slmos/manifest.json
 [m-pl]: evidence/bench-2026-12/pi5-linux/manifest.json
 [m-boot]: evidence/bench-2026-12/boot/manifest.json
+[pw]: evidence/d1-power/README.md
 [m-nlu]: evidence/bench-2026-12/net/nano1-linux-usb/manifest.json
 [m-nlp]: evidence/bench-2026-12/net/nano1-linux-ping/manifest.json
 [m-npo]: evidence/bench-2026-12/net/pi5-pios/manifest.json
@@ -515,5 +961,17 @@ The campaign report's section 12 gives the reason for each.
 [m-x3]: evidence/bench-2026-12/x3/manifest.json
 [m-loc]: evidence/bench-2026-12/loc/manifest.json
 [m-tests]: evidence/bench-2026-12/tests/manifest.json
+[evr]: archive/structural/eviction-review-1.md
+[evr-m]: evidence/eviction-review-1/MANIFEST.md
+[evr-an]: evidence/eviction-review-1/results/analysis.md
+[evr-chk]: evidence/eviction-review-1/results/check_baselines.txt
+[evr-ld]: evidence/eviction-review-1/results/learned-decisions.md
+[evr-to]: evidence/eviction-review-1/audit/trace_overlap.txt
+[evr-cap]: evidence/eviction-review-1/real/capture-log.txt
+[evr-real]: evidence/eviction-review-1/results/real-analysis.md
+[evr-dj]: evidence/eviction-review-1/decide/jetson-nano-1.txt
+[evr-dp]: evidence/eviction-review-1/decide/pi-5-2.txt
+[evr-be]: evidence/eviction-review-1/results/breakeven.md
+[evr-hw]: evidence/eviction-review-1/hw-1442/MANIFEST.md
 
-*Last updated: 7 December 2026*
+*Last updated: 15 December 2026*

@@ -22,7 +22,7 @@ campaign on jetson-nano-1 and pi-5-2, whose raw logs are under
 | Model | Jetson Orin Nano | Raspberry Pi 5 | QEMU ARM64 |
 |---|---|---|---|
 | Qwen2.5-1.5B-Instruct Q4_K_M | ✅ GPU program and CPU path | ❌ does not run (see [Pi 5 and QEMU](#pi-5-and-qemu-slm-xload)) | ❌ too large for the 1 GB guest |
-| Llama-3.2-1B-Instruct Q4_K_M | ✅ GPU program (since [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)) and CPU path; agreement with llama.cpp pending [#1468](https://github.com/SLM-OS/SLM-Operating-System/issues/1468) | not tried | not tried |
+| Llama-3.2-1B-Instruct Q4_K_M | ✅ GPU program (since [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)) and CPU path; tokenizer matches llama.cpp's since [#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486) | not tried | not tried |
 | SmolLM2-135M-Instruct Q4_K_M | ✅ CPU path only (no GPU program for its shapes) | ✅ CPU path | not tried |
 | `scripts/fixtures/slm/tiny_qwen2.gguf` (773 KB test model) | — | — | ✅ CPU path, used by `make test`; its output is not meaningful text |
 
@@ -34,13 +34,19 @@ repeated here.
 (#1431, interleaved RoPE pairing and Llama 3's `rope_freqs`): `slm outcheck`
 passes, 16 of 16 tokens identical between the GPU program and the CPU path, on
 three boots (boot 3's verdict line was cut off by the capture; its 16 picks
-match), and decode runs at about 57.8 tok/s, measured over the serial
-console (PR #1476, [`../evidence/1431/`](../evidence/1431/README.md)); D1's
-speed figures in `results.md` do not include it. Agreement with llama.cpp is
-not established: both SLM-OS paths hard-code RMSNorm epsilon 1e-6 where Llama
-specifies 1e-5 ([#1468](https://github.com/SLM-OS/SLM-Operating-System/issues/1468), open), so the check compares two paths that
-share the same difference. D1's Llama GPU captures predate the fix and show the
-old failure. Llama uses its own chat template, so prompts go in with `--raw`
+match) (PR #1476, [`../evidence/1431/`](../evidence/1431/README.md)). Since
+[#1468](https://github.com/SLM-OS/SLM-Operating-System/issues/1468) both paths
+use the GGUF's RMSNorm epsilon (1e-5 for Llama; `slm load` prints it). Measured
+with D1's method after that fix, it decodes at 57.1 tok/s against llama.cpp's
+67.5 ([`results.md`](../results.md#llama-32-1b-against-linux-jetson)). Since
+[#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486) SLM-OS
+tokenizes Llama 3 prompts with `llama-bpe`'s split, as llama.cpp does, and keeps
+llama.cpp's greedy tokens for the first 249, 25 and 244 tokens of the three short
+prompts ([`results.md`](../results.md#output-agreement-with-llamacpp)). Known
+gap: long prompts are slow (8.2 s to the first token for the 2048-token prompt,
+measured before #1486, when SLM-OS tokenized it to 2280 tokens,
+[#1488](https://github.com/SLM-OS/SLM-Operating-System/issues/1488)). D1's Llama
+GPU captures predate the fix and show the old failure. Llama uses its own chat template, so prompts go in with `--raw`
 ([`slm-prompt.md`](slm-prompt.md#prompt-text-and-options)).
 
 ---
@@ -140,7 +146,7 @@ with a stub `curl`.
 `SmolLM2-135M-Instruct.Q4_K_M.gguf`, sha256
 `8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684`
 ([D1 manifest](../evidence/bench-2026-12/jetson-linux/smol-maxn-jc/manifest.json));
-a copy fetched by hand is checked with `sha256sum` against that value. Adding a
+a copy fetched by hand is checked with `sha256sum` against that value. #1486 also changed SmolLM2's split to llama.cpp's `smollm` rule (each digit alone, GPT-2's split between them; before, GPT-2's split alone). Its tokens change only where a whitespace run meets a digit or with non-ASCII digits: 27 of the 516 host-corpus strings, none of the D1 prompts, so its published figures stand. Checked on the host corpus only, not re-run on a board. Adding a
 model to the registry means hashing a hand download, checking the hash against
 the publisher's, and adding the URL, size, file name and pin to the arrays at
 the top of the script.
@@ -185,17 +191,13 @@ press F11 on the serial console when the firmware prints `F11 to enter Boot
 Manager Menu` (about 20 s after power-on) and choose "UEFI SD Device" (deploy
 guide, "Ways back to SD Linux").
 
-There are two places to put the file. **A board set up with the deploy guide's
-defaults uses B**: its ESP is too small for Qwen. A is for a board whose ESP
-was made larger, as the deploy guide's one-time setup describes.
+There are two places to put the file. **The standard layout uses A**: both lab
+Jetsons have a 4 GiB ESP, and the deploy guide provisions new boards that way.
+B is for a board that still has an old 512 MiB ESP, which cannot hold the
+1.1 GB Qwen file (the deploy guide's "Growing a 512 MiB ESP" enlarges one).
 
-**A. On the SLM-OS EFI system partition (ESP).** This needs an ESP larger than
-the model: the 512 MiB ESP the deploy guide creates by default cannot hold the
-1.1 GB Qwen file, and jetson-nano-1 had its ESP grown to 4 GiB for
-this. (The [deploy guide](../deploy/jetson-uefi-direct.md)'s "Models on disk"
-section says the ESP is too small for a model; that is true of the default
-size only.) With
-the board in SD Linux, from the host:
+**A. On the SLM-OS EFI system partition (ESP).** With the board in SD Linux,
+from the host:
 
 ```bash
 scripts/jetson-uefi-deploy.sh --put <board-ip> \
@@ -220,7 +222,7 @@ scp build/slm-models/qwen2.5-1.5b-instruct-q4_k_m.gguf root@<board-ip>:/mnt/slmo
 ```
 
 Then log in to the board's SD Linux (`ssh root@<board-ip>`), check the file and
-unmount (as the deploy guide's "Models on disk" section shows):
+unmount:
 
 ```bash
 sync

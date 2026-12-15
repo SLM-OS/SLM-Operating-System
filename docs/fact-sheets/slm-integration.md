@@ -11,7 +11,7 @@ Legend: ✅ shipped · 🟡 partial · ❌ not available on this platform · ☐
 | Sub-capability | QEMU (ARM64) | Pi 5 | Jetson Orin Nano | x86-64 |
 |---|---|---|---|---|
 | Model delivery | `slm load` from VFS, `slm xload` over telnet | same | UEFI boot delivery to `/boot/models` from the NVMe ESP ([ADR 0002](../adr/0002-uefi-model-delivery.md)); `slm load` / `slm xload` also work | 🟡 if VFS reachable |
-| Models measured (D1, [results](../results.md#other-models-the-cpu-path-and-the-pi-5)) | none in D1 | SmolLM2-135M on the CPU; Qwen2.5-1.5B does not fit the 512 MB weight pool | Qwen2.5-1.5B (GPU and CPU), Llama-3.2-1B (CPU only), SmolLM2-135M (CPU) | none in D1 |
+| Models measured (D1, [results](../results.md#other-models-the-cpu-path-and-the-pi-5)) | none in D1 | SmolLM2-135M on the CPU; Qwen2.5-1.5B does not fit the 512 MB weight pool | Qwen2.5-1.5B (GPU and CPU), Llama-3.2-1B (CPU in D1; GPU measured after #1468), SmolLM2-135M (CPU) | none in D1 |
 | GGUF v3 parser, multi-quant dispatch (Q4_0, Q4_K, Q5_0, Q6_K, Q8_0) | ✅ | ✅ | ✅ | 🟡 |
 | Transformer op set on the CPU (RMSNorm, RoPE, GQA, SwiGLU), NEON | ✅ | ✅ | ✅ | 🟡 SSE port |
 | CPU forward pass | ✅ single-threaded ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)) | ✅ same | ✅ same | 🟡 |

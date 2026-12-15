@@ -11,10 +11,13 @@ offsets requires bumping `version` in the file header.** The sibling-
 repo ingester (`data/slmos_traces.py`, added in #879 / 61c) parses
 the bytes per this spec.
 
-Distinct from the cross-CPU dispatch tracer documented in
-`docs/scheduler.md` §"Trace" (`sched_trace.h`) — that one records
-16-byte context-switch events for ASCII timelines; this one records
-480-byte AI-decision frames.
+Distinct from the cross-CPU dispatch tracer in
+`kernel/include/sched_trace.h`, which records 16-byte context-switch
+events for ASCII timelines; this one records 480-byte AI-decision
+frames. The decision trace exists only in `AI_SCHED=ON` builds; its
+ring holds `SCHED_TRACE_AI_RING_ENTRIES` (4096) records, split evenly
+across CPUs (`kernel/include/sched_trace_ai.h`,
+`kernel/sched/ai/sched_trace_ai.c`).
 
 ## Endianness
 
@@ -129,10 +132,12 @@ records skew toward the end of the capture window.
 ## Capture overhead
 
 Targets ≤5% overhead per `scheduler_add_task` (per #880 acceptance).
-At AI MLP decision-latency of ~42 µs on Pi 5, the budget is ~2 µs
-per decision — comfortably above the trace-write cost (one
-`ai_extract_state` call + memcpy + one `smp_wmb`; no cache maintenance
-since #1193).
+The CPU `ai_mlp` decision takes 39.28 µs on the Pi 5 and 30.36 µs on
+the Jetson (D1, 2026-12-06/07,
+[`results.md`](results.md#scheduling)), so the budget is about 1.5-2 µs
+per decision. The trace write is one `ai_extract_state` call, a memcpy
+and one `smp_wmb` (no cache maintenance since #1193); its cost has not
+been measured.
 
 Measure with `bench sched-policy --workload mixed --all` (#882) with
 `sched aitrace stop` vs `sched aitrace start` — the table's `Tasks/s`
@@ -158,6 +163,10 @@ slmos> sched aitrace dump /mnt/files/sched_trace.bin
 ```
 
 ## Lua control
+
+`slm.sched_aitrace_stats()` is on the safe Lua surface; start, stop,
+clear and dump need the admin surface (`lua-admin`), and all five exist
+only in `AI_SCHED=ON` builds.
 
 ```lua
 slm.sched_aitrace_start()
@@ -187,3 +196,5 @@ Located at `~/projects/slm-os-scheduler-ai/data/slmos_traces.py`
 | Version | Date       | Change                                                |
 |--------:|------------|-------------------------------------------------------|
 |       1 | 2026-05-16 | Initial format (DECISION + COMPLETION, 480 B records) |
+
+*Last updated: 14 December 2026*

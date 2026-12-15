@@ -698,6 +698,27 @@ def real_provenance():
 """
 
 
+TOKENIZER_CORPUS_PROVENANCE = """## Tokenizer corpus (#1486)
+
+`tokenizer_corpus.tsv` and `smollm_vocab.gguf` come from
+`scripts/tools/slm-gen-tokenizer-corpus.py` (driver
+`scripts/tools/slm-tokenizer-driver.cpp`), not the generator above, and pin
+their own llama.cpp: the TSV's header records the commit (`1579b025`, the
+llama.cpp build llama-server runs on jetson-nano-1 in D1), its
+`llama-tokenize --version`, the three models' sha256 and
+`tokenizer.ggml.pre`, and the regexes read from that tree. 516 cases
+(D1 prompts in both chat templates, Unicode, digits, whitespace runs, code,
+contractions, emoji, seeded random mixes), each with llama.cpp's ids
+(`llama_tokenize`, no BOS) and pre-tokenizer chunks (`unicode_regex_split`)
+for Llama 3, Qwen2 and SmolLM2. The generator stops unless every plain case's chunks
+tokenizes, chunk by chunk, to the whole text's ids, every 10th case and every
+special-token case give the same ids from the `llama-tokenize` binary, and
+`smollm_vocab.gguf` tokenizes every case as its full model does. Read by
+`runtime/src/slm/tokenizer_corpus.rs`; the Llama ids need the real GGUF
+(`make test-tokenizer-corpus`).
+"""
+
+
 def write_provenance(sha, model_sha, model_name, seed, toks, margin):
     sizes = "\n".join(
         f"| `{p.name}` | {p.stat().st_size} |"
@@ -728,6 +749,7 @@ Token 2 is excluded from the greedy run, a leftover from when `rust_slm_prompt`
 hardcoded it as EOS. `golden_stop_ids_are_the_real_models_not_token_2` and
 `golden_ffi_runs_past_token_2_and_stops_at_gguf_eos` cover that bug (#1158).
 
+{TOKENIZER_CORPUS_PROVENANCE}
 | File | Bytes |
 |---|---|
 {sizes}

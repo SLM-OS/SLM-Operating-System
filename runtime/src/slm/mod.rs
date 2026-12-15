@@ -16,6 +16,7 @@ pub mod gpu_program;
 pub mod gguf;
 pub mod naive_ref;
 pub mod golden;
+pub mod access_trace;
 pub mod kv_cache;
 #[cfg(test)]
 pub mod numerics_probe;
@@ -27,4 +28,6 @@ mod sampler_bench;
 pub mod session;
 pub mod telemetry;
 pub mod tokenizer;
+#[cfg(test)]
+mod tokenizer_corpus;
 mod unicode_tables;

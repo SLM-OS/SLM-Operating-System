@@ -2510,7 +2510,7 @@ static const char *const EVICT_E2E_POLICIES[] = {
 static void bench_eviction_e2e_row(const char *policy, int nscen,
                                    uint32_t weight_mb, uint32_t workspace_mb,
                                    uint32_t block_kb, uint32_t do_read,
-                                   const char *path)
+                                   const char *path, bool counts)
 {
     if (rust_eviction_policy_set((const uint8_t *)policy) != 0) {
         shell_printf("  %-15s (policy set failed)\r\n", policy);
@@ -2527,8 +2527,12 @@ static void bench_eviction_e2e_row(const char *policy, int nscen,
             shell_printf("   ERR");
             continue;
         }
-        uint64_t faultpct = r.accesses ? (r.faults * 100u) / r.accesses : 0u;
-        shell_printf("  %3lu%%", (unsigned long)faultpct);
+        if (counts) {
+            shell_printf(" %5lu", (unsigned long)r.faults);
+        } else {
+            uint64_t faultpct = r.accesses ? (r.faults * 100u) / r.accesses : 0u;
+            shell_printf("  %3lu%%", (unsigned long)faultpct);
+        }
         if (do_read && r.faults) {
             lat_sum += r.mean_ns;
             lat_n += 1;
@@ -2545,6 +2549,7 @@ static int bench_eviction_e2e_cli(int argc, char *argv[])
     const char *path = "/mnt/files/evict_weights.bin";
     const char *policy = 0; /* NULL => all policies */
     uint32_t weight_mb = 128, workspace_mb = 64, block_kb = 2, do_read = 0;
+    bool counts = false; /* --counts: exact fault counts instead of fault% */
 
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "--file") == 0 && i + 1 < argc) {
@@ -2561,11 +2566,13 @@ static int bench_eviction_e2e_cli(int argc, char *argv[])
             do_read = 1;
         } else if (strcmp(argv[i], "--all") == 0) {
             policy = 0;
+        } else if (strcmp(argv[i], "--counts") == 0) {
+            counts = true;
         } else {
             shell_printf("Unknown eviction-e2e flag: %s\r\n", argv[i]);
             shell_puts("Usage: bench eviction-e2e [--policy <p>|--all] "
                        "[--weight-mb N] [--workspace-mb N] [--block-kb N] "
-                       "[--read --file <path>]\r\n");
+                       "[--read --file <path>] [--counts]\r\n");
             return 1;
         }
     }
@@ -2593,17 +2600,19 @@ static int bench_eviction_e2e_cli(int argc, char *argv[])
     for (int s = 0; s < nscen; s++) {
         shell_printf("    s%d", s);
     }
-    shell_puts("    (cells = fault%, lower = better)\r\n");
+    shell_puts(counts ? "    (cells = faults, lower = better)\r\n"
+                      : "    (cells = fault%, lower = better)\r\n");
 
     if (policy) {
         bench_eviction_e2e_row(policy, nscen, weight_mb, workspace_mb,
-                               block_kb, do_read, path);
+                               block_kb, do_read, path, counts);
     } else {
         for (size_t i = 0;
              i < sizeof(EVICT_E2E_POLICIES) / sizeof(EVICT_E2E_POLICIES[0]);
              i++) {
             bench_eviction_e2e_row(EVICT_E2E_POLICIES[i], nscen, weight_mb,
-                                   workspace_mb, block_kb, do_read, path);
+                                   workspace_mb, block_kb, do_read, path,
+                                   counts);
         }
     }
     shell_puts("\r\nFault rate is real eviction over the embedded simulator "
@@ -2612,10 +2621,147 @@ static int bench_eviction_e2e_cli(int argc, char *argv[])
     return 0;
 }
 
+/* ---- bench eviction-decide (eviction-review-1) ----
+ *
+ * The cost of an eviction decision against the cost of the fault it is
+ * meant to save. For each policy: the per-decision latency distribution
+ * of select_victim (rust_eviction_decide_bench) at the given candidate
+ * count. Then the cost of filling one 2 MB model_mem block: a copy from
+ * RAM (the reload cost when the weights stay in memory, as on Jetson,
+ * which has no runtime block driver) and, with --file, a 2 MB read from
+ * that file (Pi 5: the SD card) at a different offset each time. */
+
+static const char *const EVICT_DECIDE_POLICIES[] = {
+    "first_candidate", "lru", "lfu", "arc", "slm", "xgboost", "mlp", "cacheus"
+};
+
+#define EVICT_FILL_BYTES (2u * 1024u * 1024u)
+#define EVICT_FILL_PAGES (EVICT_FILL_BYTES / 4096u)
+#define EVICT_FILL_REPS 32u
+
+static void bench_fill_report(const char *what, uint64_t *ns, uint32_t n)
+{
+    for (uint32_t i = 1; i < n; i++) { /* insertion sort: n <= 32 */
+        uint64_t v = ns[i];
+        uint32_t j = i;
+        while (j > 0 && ns[j - 1] > v) {
+            ns[j] = ns[j - 1];
+            j--;
+        }
+        ns[j] = v;
+    }
+    shell_printf("  %-34s p50 %8lu ns   p99 %8lu ns   min %8lu   max %8lu  (n=%u)\r\n",
+                 what, (unsigned long)ns[n / 2], (unsigned long)ns[(n - 1) * 99 / 100],
+                 (unsigned long)ns[0], (unsigned long)ns[n - 1], (unsigned)n);
+}
+
+static int bench_eviction_decide_cli(int argc, char *argv[])
+{
+    uint32_t cands = 64, iters = 20000;
+    const char *policy = 0;
+    const char *file = 0;
+
+    for (int i = 2; i < argc; i++) {
+        if (strcmp(argv[i], "--cands") == 0 && i + 1 < argc) {
+            cands = (uint32_t)atoi(argv[++i]);
+        } else if (strcmp(argv[i], "--iters") == 0 && i + 1 < argc) {
+            iters = (uint32_t)atoi(argv[++i]);
+        } else if (strcmp(argv[i], "--policy") == 0 && i + 1 < argc) {
+            policy = argv[++i];
+        } else if (strcmp(argv[i], "--file") == 0 && i + 1 < argc) {
+            file = argv[++i];
+        } else {
+            shell_puts("Usage: bench eviction-decide [--cands N (1-512, default 64)] "
+                       "[--iters N (default 20000)] [--policy <p>] [--file <path>]\r\n");
+            return 1;
+        }
+    }
+
+    shell_printf("Eviction decision cost vs fault cost — %u candidates, %u decisions "
+                 "per policy, 1000 warm-up\r\n", (unsigned)cands, (unsigned)iters);
+    shell_printf("  %-16s %9s %9s %9s %9s %10s\r\n",
+                 "policy", "p50 ns", "p99 ns", "mean ns", "min ns", "max ns");
+    uint64_t floor = 0;
+    size_t np = sizeof(EVICT_DECIDE_POLICIES) / sizeof(EVICT_DECIDE_POLICIES[0]);
+    for (size_t i = 0; i < np; i++) {
+        const char *name = policy ? policy : EVICT_DECIDE_POLICIES[i];
+        RustEvictionDecideStats st;
+        int32_t rc = rust_eviction_decide_bench((const uint8_t *)name, cands, iters, &st);
+        if (rc != 0) {
+            shell_printf("  %-16s error %d\r\n", name, (int)rc);
+        } else {
+            shell_printf("  %-16s %9lu %9lu %9lu %9lu %10lu\r\n", name,
+                         (unsigned long)st.p50_ns, (unsigned long)st.p99_ns,
+                         (unsigned long)st.mean_ns, (unsigned long)st.min_ns,
+                         (unsigned long)st.max_ns);
+            floor = st.timer_floor_ns;
+        }
+        if (policy) {
+            break;
+        }
+    }
+    shell_printf("  (each sample includes one clock read pair: median %lu ns)\r\n",
+                 (unsigned long)floor);
+
+    /* Fault cost: fill one 2 MB block. */
+    uint8_t *src = pmm_alloc_pages(EVICT_FILL_PAGES);
+    uint8_t *dst = pmm_alloc_pages(EVICT_FILL_PAGES);
+    static uint64_t ns[EVICT_FILL_REPS];
+    if (!src || !dst) {
+        shell_puts("  fill: no 2 MB buffers\r\n");
+    } else {
+        memset(src, 0x5a, EVICT_FILL_BYTES);
+        memset(dst, 0, EVICT_FILL_BYTES);
+        for (uint32_t r = 0; r < EVICT_FILL_REPS; r++) {
+            src[r * 4096u] = (uint8_t)r; /* a different source each time */
+            uint64_t t0 = slm_get_time_ns();
+            memcpy(dst, src, EVICT_FILL_BYTES);
+            ns[r] = slm_get_time_ns() - t0;
+        }
+        bench_fill_report("fill 2 MB: copy from RAM", ns, EVICT_FILL_REPS);
+        if (file) {
+            struct vfs_entry_info info;
+            if (vfs_stat_path(file, &info) != 0 || info.size < EVICT_FILL_BYTES) {
+                shell_printf("  fill 2 MB: %s missing or under 2 MB\r\n", file);
+            } else {
+                uint32_t slots = info.size / EVICT_FILL_BYTES;
+                uint32_t n = 0;
+                for (uint32_t r = 0; r < EVICT_FILL_REPS; r++) {
+                    uint64_t off = (uint64_t)(r % slots) * EVICT_FILL_BYTES;
+                    uint64_t t0 = slm_get_time_ns();
+                    int got = slm_vfs_pread(file, off, dst, EVICT_FILL_BYTES);
+                    uint64_t t1 = slm_get_time_ns();
+                    if (got != (int)EVICT_FILL_BYTES) {
+                        shell_printf("  fill 2 MB: read at %lu returned %d\r\n",
+                                     (unsigned long)off, got);
+                        break;
+                    }
+                    ns[n++] = t1 - t0;
+                }
+                if (n) {
+                    shell_printf("  (file %s, %u B, %u distinct 2 MB offsets)\r\n",
+                                 file, (unsigned)info.size,
+                                 (unsigned)(slots < EVICT_FILL_REPS ? slots : EVICT_FILL_REPS));
+                    bench_fill_report("fill 2 MB: read from file", ns, n);
+                }
+            }
+        }
+    }
+    if (src) {
+        pmm_free_pages(src, EVICT_FILL_PAGES);
+    }
+    if (dst) {
+        pmm_free_pages(dst, EVICT_FILL_PAGES);
+    }
+    shell_puts("Break-even: a policy's extra decision time pays only if it saves at "
+               "least (extra ns per decision) / (fill ns) faults per decision.\r\n");
+    return 0;
+}
+
 int cmd_bench(int argc, char *argv[])
 {
     if (argc < 2) {
-        shell_puts("Usage: bench <context|irq|ipc|eviction|deadline|isolate|shared|smp|stealing|idle-wakes|matmul|conv|quant|q4kdot|gpu|infer-stress|stats|all>\r\n");
+        shell_puts("Usage: bench <context|irq|ipc|eviction|eviction-decide|deadline|isolate|shared|smp|stealing|idle-wakes|matmul|conv|quant|q4kdot|gpu|infer-stress|stats|all>\r\n");
         return 1;
     }
 
@@ -2636,7 +2782,9 @@ int cmd_bench(int argc, char *argv[])
     } else if (strcmp(argv[1], "eviction") == 0) {
         shell_puts("Eviction Policy Fault-Rate Comparison (#117)\r\n");
         shell_puts("=============================================\r\n");
-        shell_puts("Workload: single_inference (8-slot cache, 16-block WS, 10 cycles)\r\n\r\n");
+        shell_puts("Workload: single_inference (8-slot cache, 16-block WS, 10 cycles)\r\n");
+        shell_puts("Feature time: logical ticks (1 ms per access); pool/model/inference "
+                   "inputs pinned, so counts do not depend on uptime (#1442)\r\n\r\n");
         static RustEvictionCompareResult results[8];
         int32_t n = rust_eviction_workload_compare(results, 8);
         if (n <= 0) {
@@ -3074,6 +3222,8 @@ int cmd_bench(int argc, char *argv[])
                 shell_printf("    Data integrity: %s\r\n", ok ? "PASS" : "FAIL");
             }
         }
+    } else if (strcmp(argv[1], "eviction-decide") == 0) {
+        return bench_eviction_decide_cli(argc, argv);
     } else if (strcmp(argv[1], "eviction-e2e") == 0) {
         /* Storage-backed eviction harness (#979) — depends on
          * ai_eviction (on by default), not the AI scheduler, so it

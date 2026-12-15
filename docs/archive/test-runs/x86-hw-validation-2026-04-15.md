@@ -2,7 +2,7 @@
 
 **Gap closed:** P1-2 in `docs/archive/plans/x86-64-capstone-gap-closure-plan.md`.
 
-**Test-pc:** Gigabyte H610M S2H V2, i7-6700 (8 logical CPUs), 16 GB DDR4,
+**Test-pc:** Gigabyte H610M S2H V2, i3-12100F (8 logical CPUs), 16 GB DDR4,
 RTX 3050 (GA107). UEFI boot order reconfigured to prefer the SDWire SD
 card before the external Ubuntu SSD.
 
@@ -94,7 +94,7 @@ is what the plan asks for, but see finding #2 below for the followup.
 1. **`Slept N ms` display overflow on x86-64** — the `sleep` shell
    command prints `Slept 18446744070117 ms (requested 2000 ms)` on
    test-pc. Root cause is `slm_get_time_ns()` in `kernel/src/slm_ffi.c`
-   computing `ticks * 1e9 / freq`: on i7-6700 with a ~3.4 GHz TSC,
+   computing `ticks * 1e9 / freq`: on i3-12100F with a ~3.3 GHz TSC,
    `ticks` exceeds `UINT64_MAX / 1e9 ≈ 1.84e10` after ~5 s of uptime,
    so the multiply wraps before the divide. Wall-clock behavior is
    fine (verified above); only the display is wrong.

@@ -568,6 +568,70 @@ static void test_eviction_workload_compare_includes_all_policies(void)
     }
 }
 
+/*
+ * #1442: `bench eviction` must give the same fault counts however long
+ * the board has been up and whatever ran before it. The comparator used
+ * to stamp candidates with step numbers and measure them against the
+ * uptime in ns, so xgboost gave 214 or 108 faults (cacheus 160 or 164) on
+ * different boots of one image. Run it, change what it used to read (time
+ * passes; a model is marked as running an inference), run it again.
+ */
+/*
+ * bench eviction-decide (eviction-review-1): every policy the verb lists
+ * returns an ordered per-decision distribution at 8 and 64 candidates,
+ * and bad arguments are refused.
+ */
+static void test_eviction_decide_bench_reports_distribution(void)
+{
+    if (!rust_eviction_enabled()) {
+        TEST_IGNORE_MESSAGE("ai_eviction feature disabled");
+    }
+    static const char *const names[] = { "first_candidate", "lru", "lfu", "arc", "slm" };
+    const uint32_t sizes[] = { 8u, 64u };
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        for (size_t k = 0; k < 2; k++) {
+            RustEvictionDecideStats st;
+            memset(&st, 0, sizeof(st));
+            int32_t rc = rust_eviction_decide_bench((const uint8_t *)names[i], sizes[k],
+                                                    200u, &st);
+            TEST_ASSERT_EQUAL_INT32(0, rc);
+            TEST_ASSERT_EQUAL_UINT32(200u, st.n);
+            TEST_ASSERT_EQUAL_UINT32(sizes[k], st.cands);
+            TEST_ASSERT_TRUE(st.min_ns <= st.p50_ns);
+            TEST_ASSERT_TRUE(st.p50_ns <= st.p99_ns);
+            TEST_ASSERT_TRUE(st.p99_ns <= st.max_ns);
+        }
+    }
+    RustEvictionDecideStats st;
+    TEST_ASSERT_EQUAL_INT32(-1, rust_eviction_decide_bench((const uint8_t *)"lru", 0u, 10u, &st));
+    TEST_ASSERT_EQUAL_INT32(-1, rust_eviction_decide_bench((const uint8_t *)"lru", 513u, 10u, &st));
+    TEST_ASSERT_EQUAL_INT32(-2, rust_eviction_decide_bench((const uint8_t *)"nosuch", 8u, 10u, &st));
+}
+
+static void test_eviction_workload_compare_is_repeatable(void)
+{
+    if (!rust_eviction_enabled()) {
+        TEST_IGNORE_MESSAGE("ai_eviction feature disabled");
+    }
+
+    static RustEvictionCompareResult a[16], b[16];
+    memset(a, 0, sizeof(a));
+    memset(b, 0, sizeof(b));
+    int32_t na = rust_eviction_workload_compare(a, 16u);
+    slm_sleep_ms(1500);
+    rust_eviction_set_active_inferences(0, 3);
+    int32_t nb = rust_eviction_workload_compare(b, 16u);
+    rust_eviction_set_active_inferences(0, 0);
+
+    TEST_ASSERT_EQUAL_INT32(na, nb);
+    for (int32_t i = 0; i < na; i++) {
+        TEST_ASSERT_EQUAL_STRING((const char *)a[i].policy_name,
+                                 (const char *)b[i].policy_name);
+        TEST_ASSERT_MESSAGE(a[i].faults == b[i].faults,
+            "bench eviction fault count changed between two runs (#1442)");
+    }
+}
+
 /* ============================================================================
  * M1: snapshot_evictable_blocks filter — verifies the M6 integration
  * point returns the correct candidate set (allocated AND not pinned).
@@ -1985,6 +2049,8 @@ int test_suite_eviction(void)
     RUN_TEST(test_eviction_run_tests_passes);
     RUN_TEST(test_eviction_active_policy_has_gpu_backend_default_false);
     RUN_TEST(test_eviction_workload_compare_includes_all_policies);
+    RUN_TEST(test_eviction_workload_compare_is_repeatable);
+    RUN_TEST(test_eviction_decide_bench_reports_distribution);
 
     /* M6: allocator integration (skip cleanly when feature off). */
     RUN_TEST(test_alloc_evicts_when_full_weights);

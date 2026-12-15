@@ -47,8 +47,11 @@ RoPE pairing alone (`llama` pairs `(2i, 2i+1)`, qwen2 `(i, i+hd/2)`), #1431;
 paths apply `rope_freqs` since then. Both read the RMSNorm epsilon from the
 GGUF's `<arch>.attention.layer_norm_rms_epsilon` since
 [#1468](https://github.com/SLM-OS/SLM-Operating-System/issues/1468) (Llama-3.2
-1e-5, Qwen2.5 1e-6; 1e-6 if the key is missing), and every load prints the
-value used: `[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)`.
+1e-5, Qwen2.5 1e-6; 1e-6 if the key is missing). `slm load`, `slm xload`
+and the boot-time model load print the value used
+(`[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)`),
+and `slm info` shows it; internal loads (`slm gpu golden`, the test fixtures)
+print nothing.
 
 ---
 
@@ -69,7 +72,7 @@ from the C shell through `rust_slm_*` FFI (`kernel/include/slm_ffi.h`).
 | Layer | Where | Notes |
 |---|---|---|
 | GGUF v3 parser | `runtime/src/slm/gguf.rs` | Header, metadata, tensor descriptors; weights are used in place (no decode pass; quantised blocks stay packed). |
-| Tokenizer (BBPE) | `runtime/src/slm/tokenizer.rs` | Vocabulary and merges from the GGUF metadata; GPT-2 byte-to-unicode mapping, byte fallback. |
+| Tokenizer (BBPE) | `runtime/src/slm/tokenizer.rs` | Vocabulary and merges from the GGUF metadata; GPT-2 byte-to-unicode mapping, byte fallback. The pre-tokenizer comes from `tokenizer.ggml.pre`: Llama 3 (`llama-bpe` and llama.cpp's aliases, with its `ignore_merges`), Qwen2 (`qwen2` and aliases) or SmolLM2 (`smollm`); any other name, or none, is refused at load with the name printed, never guessed (#1486). Checked against llama.cpp's ids and chunks on a 516-string corpus (`docs/testing.md`). |
 | Chat template | `runtime/src/slm/chat_template.rs` | Qwen ChatML; `slm prompt --raw` bypasses it and parses special-token names. |
 | CPU transformer ops | `runtime/src/inference/ops_transformer.rs` | RMSNorm, RoPE, GQA, SwiGLU, NEON where it matters. |
 | Quantised kernels | `runtime/src/inference/quant.rs` and the slm module | Q4_0, Q4_K, Q5_0, Q6_K, Q8_0 dequantisation and dot products, translated from GGML's block layouts (MIT). |

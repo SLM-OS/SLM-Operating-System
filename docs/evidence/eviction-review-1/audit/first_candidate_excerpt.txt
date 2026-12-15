@@ -1,0 +1,68 @@
+# scenario 0 (single_inference), weight pool 64 blocks: 2430 accesses, 1354 faults, 1289 weight-pool decisions
+# ticks = feature clock / SIM_TICK_NS (one tick per replayed access); * = victim (index 0)
+
+decision 0: 64 candidates; newest load tick 82, oldest last-access tick 4
+  idx slot model layer load_tick last_tick count
+*   0    0     2     0         4         4     1  <- LRU
+    1    1     2     1         5         5     1
+    2    2     2     2         6         6     1
+    3    3     2     3         7         7     1
+    4    4     2     4         8         8     1
+  ...
+   62   62     2    62        81        81     1
+   63   63     2    63        82        82     1  <- newest load
+
+decision 1: 64 candidates; newest load tick 83, oldest last-access tick 5
+  idx slot model layer load_tick last_tick count
+*   0    0     2    64        83        83     1  <- newest load
+    1    1     2     1         5         5     1  <- LRU
+    2    2     2     2         6         6     1
+    3    3     2     3         7         7     1
+    4    4     2     4         8         8     1
+  ...
+   62   62     2    62        81        81     1
+   63   63     2    63        82        82     1
+
+decision 2: 64 candidates; newest load tick 84, oldest last-access tick 5
+  idx slot model layer load_tick last_tick count
+*   0    0     2    65        84        84     1  <- newest load
+    1    1     2     1         5         5     1  <- LRU
+    2    2     2     2         6         6     1
+    3    3     2     3         7         7     1
+    4    4     2     4         8         8     1
+  ...
+   62   62     2    62        81        81     1
+   63   63     2    63        82        82     1
+
+decision 3: 64 candidates; newest load tick 85, oldest last-access tick 5
+  idx slot model layer load_tick last_tick count
+*   0    0     2    66        85        85     1  <- newest load
+    1    1     2     1         5         5     1  <- LRU
+    2    2     2     2         6         6     1
+    3    3     2     3         7         7     1
+    4    4     2     4         8         8     1
+  ...
+   62   62     2    62        81        81     1
+   63   63     2    63        82        82     1
+
+decision 200: 64 candidates; newest load tick 414, oldest last-access tick 248
+  idx slot model layer load_tick last_tick count
+*   0    0     2   134       414       414     1  <- newest load
+    1    1     2     1         5       248     2  <- LRU
+    2    2     2     2         6       249     2
+    3    3     2     3         7       250     2
+    4    4     2     4         8       251     2
+  ...
+   62   62     2    62        81       324     2
+   63   63     2    63        82       325     2
+
+decision 201: 64 candidates; newest load tick 415, oldest last-access tick 248
+  idx slot model layer load_tick last_tick count
+*   0    0     2   135       415       415     1  <- newest load
+    1    1     2     1         5       248     2  <- LRU
+    2    2     2     2         6       249     2
+    3    3     2     3         7       250     2
+    4    4     2     4         8       251     2
+  ...
+   62   62     2    62        81       324     2
+   63   63     2    63        82       325     2

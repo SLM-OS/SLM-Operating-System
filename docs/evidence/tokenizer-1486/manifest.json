@@ -1,0 +1,51 @@
+{
+ "board": "jetson-nano-2 (Jetson Orin Nano Super Developer Kit, 8 GB)",
+ "date_utc": "2026-12-08T12:05Z",
+ "command": "python3 scripts/bench/slmos_shell.py 192.168.4.93 nano2-boot.txt 180 -f <cmds> (kernel status; Llama: slm load, slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on, for p1-p3 slm reset 0 / slm prompt 0 --raw --max 256 @scripts/bench/prompts/llama32/pN.txt / slm stats 0, slm outcheck 0; slm close 0, slm unload 0; the same for Qwen with scripts/bench/prompts/pN.txt; kernel status)",
+ "os": "SLM-OS 0.4.0 at 9268e24a (the tokenizer commit on 05ea3791, before the rebase onto c77342b1; its runtime/ and kernel/ trees equal PR #1494's commit 1ffa6c0e (kept on GitHub as refs/pull/1494/head after a squash merge): git diff 9268e24a 1ffa6c0e -- runtime kernel is empty); make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON; bin sha256 9aba3df2bfef10044dea9682784bb928f9e11b4516fd01f9d8185579ce69f2ca; one boot of a session image (jetson-uefi-deploy.sh --session: SESSION.efi + BootNext), SLMOS.efi untouched",
+ "models": "llama-3.2-1b-instruct-q4_k_m.gguf sha256 6f85a640... and qwen2.5-1.5b-instruct-q4_k_m.gguf sha256 6a1a2eb6..., both already on nano-2's ESP \\slmos\\models\\",
+ "results": {
+  "llama_tokens_in": "p1 66, p2 66, p3 66 (llama.cpp 66 each; before the fix 68)",
+  "llama_outcheck": "PASS (identical), 16 steps",
+  "qwen_tokens_in": "p1 64, p2 64, p3 64",
+  "qwen_outcheck": "PASS (identical), 16 steps",
+  "qwen_text_vs_d1": "p1-p3 output byte-identical to all three D1 Qwen boots (docs/evidence/bench-2026-12/jetson-slmos/boot{1,2,3}/qwen-boot*.txt), compared by scripts/bench/cmp_prompt_text.py --from 'slm load /boot/models/qwen': qwen-vs-d1.txt",
+  "llama_agreement": "agree.py against llama-server's top-2 recording from PR #1490 (docs/evidence/bench-2026-12/jetson-linux/llama32-1468-maxn-jc/server-probs.jsonl: jetson-nano-1, llama.cpp 1579b025, same GGUF): p1 249/256 (margin 0.049), p2 25/256 (0.049), p3 244/256 (0.039): agreement-llama.txt"
+ },
+ "host_corpus": "corpus-before.txt: the corpus test on the unfixed tokenizer (05ea3791; before-variant.diff maps the test's split names to what that code picks); corpus-after.txt: make test-tokenizer-corpus on this branch",
+ "esp": "esp-check-before.txt / esp-check-after.txt: jetson-uefi-deploy.sh --check before the deploy and after --session-clear, identical",
+ "files": {
+  "agreement-llama.txt": {
+   "bytes": 366,
+   "sha256": "b989a255b17e1026a1050a45a1ee104bb371a08f06f5e74d8fcb00cf01e1be60"
+  },
+  "before-variant.diff": {
+   "bytes": 382,
+   "sha256": "ee12a8df5b8349b7ef3e5781ec47859258f7720318c04fb219ac5892feb3a89d"
+  },
+  "corpus-after.txt": {
+   "bytes": 679,
+   "sha256": "958fed34e2454b36735fba2894a94267ec8a09fd2aed36b30156f161d08604fa"
+  },
+  "corpus-before.txt": {
+   "bytes": 62725,
+   "sha256": "ea103dd8740acae1cd5bb6bee087510b6781c342e97e2a54f7f4cda3125c94fd"
+  },
+  "esp-check-after.txt": {
+   "bytes": 316,
+   "sha256": "28236210ec2dd2b0afeecf46ba8d6204527a75a613d0c96dcb06b68aaee1391a"
+  },
+  "esp-check-before.txt": {
+   "bytes": 316,
+   "sha256": "28236210ec2dd2b0afeecf46ba8d6204527a75a613d0c96dcb06b68aaee1391a"
+  },
+  "nano2-boot.txt": {
+   "bytes": 19070,
+   "sha256": "40fd2e7ea2c0552409b435a13f80f220ee672dee34a843c5b992af5b23caf2d1"
+  },
+  "qwen-vs-d1.txt": {
+   "bytes": 369,
+   "sha256": "c53b8919c90fb9488218e41aad33689309d0c6ae686440d93ac87f2e5d33ea3b"
+  }
+ }
+}

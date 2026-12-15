@@ -1,0 +1,1402 @@
+[
+ {
+  "file": "single_inference_s2001.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2001,
+  "draw": 1,
+  "params": {
+   "model": "small-8L",
+   "num_inferences": 7,
+   "ticks_per_layer": 4
+  },
+  "accesses": 798,
+  "records_sha256": "4eeccadc104ffcf0995baf26006d426cfc47d313e1b8f773566a7215a2e38f49",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2002.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2002,
+  "draw": 1,
+  "params": {
+   "model": "attn-16L",
+   "num_inferences": 14,
+   "ticks_per_layer": 6
+  },
+  "accesses": 4788,
+  "records_sha256": "9b8362af31cc9b385753c1a7edc4440cc215bf40a69cdf561229f94166671ad1",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2003.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2003,
+  "draw": 1,
+  "params": {
+   "model": "medium-16L",
+   "num_inferences": 8,
+   "ticks_per_layer": 5
+  },
+  "accesses": 1944,
+  "records_sha256": "7ee6e0d3cb416b38afa7ff472dc161f3fd89ca0b37ec738bc63d0b163fa4fbac",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2004.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2004,
+  "draw": 1,
+  "params": {
+   "model": "small-8L",
+   "num_inferences": 14,
+   "ticks_per_layer": 3
+  },
+  "accesses": 1596,
+  "records_sha256": "51379e79cb8377de7a1ab00ef3bb40d44a794d193f713053562dab83ea64e539",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2005.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2005,
+  "draw": 1,
+  "params": {
+   "model": "small-8L",
+   "num_inferences": 10,
+   "ticks_per_layer": 6
+  },
+  "accesses": 1140,
+  "records_sha256": "e3ecf66dce7297962e197bc3f0e81c74f568cf3a11f204b946e237b69dc648a8",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2006.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2006,
+  "draw": 1,
+  "params": {
+   "model": "small-8L",
+   "num_inferences": 12,
+   "ticks_per_layer": 5
+  },
+  "accesses": 1368,
+  "records_sha256": "6c6f6572a12b954ba33796232e0a2759cc23424fcf322a7cc680f88a412ee4be",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2007.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2007,
+  "draw": 1,
+  "params": {
+   "model": "small-8L",
+   "num_inferences": 6,
+   "ticks_per_layer": 7
+  },
+  "accesses": 684,
+  "records_sha256": "8f67eb5b1c4025c218fa665ce334d6add5e56a11e9364b21b4a3c76be4b2c859",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2008.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2008,
+  "draw": 1,
+  "params": {
+   "model": "attn-16L",
+   "num_inferences": 7,
+   "ticks_per_layer": 6
+  },
+  "accesses": 2394,
+  "records_sha256": "bf124bb4101e776fe7d3bf09db3eff3f2d64223fce86d7bc63bf8a5b9e0c6c06",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2009.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2009,
+  "draw": 1,
+  "params": {
+   "model": "large-32L",
+   "num_inferences": 12,
+   "ticks_per_layer": 5
+  },
+  "accesses": 6192,
+  "records_sha256": "09e0e72e17c289d8063574bf5bb2eea8c131a0950ba2b23ca6d2d4d0a049697a",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "single_inference_s2010.evt",
+  "family": "pagesim",
+  "point": "single_inference",
+  "seed": 2010,
+  "draw": 2,
+  "params": {
+   "model": "small-8L",
+   "num_inferences": 11,
+   "ticks_per_layer": 5
+  },
+  "accesses": 1254,
+  "records_sha256": "f74c7ecd5d03019fc91165254d1c1eb5143aae35959aed241045d9bd36a6436f",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2001.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2001,
+  "draw": 1,
+  "params": {
+   "models": [
+    "large-32L",
+    "small-8L",
+    "medium-16L"
+   ],
+   "num_inferences_each": 3,
+   "interleave_ticks": 5
+  },
+  "accesses": 2619,
+  "records_sha256": "a049eb341c3d510615a7f51ace19db9c50f490c092bf8f5a3abb1feefcb4ead6",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2002.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2002,
+  "draw": 1,
+  "params": {
+   "models": [
+    "medium-16L",
+    "small-8L",
+    "tiny-4L"
+   ],
+   "num_inferences_each": 6,
+   "interleave_ticks": 2
+  },
+  "accesses": 2460,
+  "records_sha256": "b339caed77b73b75660337198ba4cdf26dd925e7deb14fc7c1847c10596d6caf",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2003.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2003,
+  "draw": 1,
+  "params": {
+   "models": [
+    "tiny-4L",
+    "attn-16L",
+    "large-32L"
+   ],
+   "num_inferences_each": 4,
+   "interleave_ticks": 5
+  },
+  "accesses": 3644,
+  "records_sha256": "455a01ac112a82afa9faa3843a125ac5f1265a87df17671a6afb4838dcc9b0df",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2004.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2004,
+  "draw": 1,
+  "params": {
+   "models": [
+    "medium-16L",
+    "small-8L",
+    "attn-16L"
+   ],
+   "num_inferences_each": 4,
+   "interleave_ticks": 3
+  },
+  "accesses": 2796,
+  "records_sha256": "69270cdf573579aa1732d982fafc34c729801125453c75e73faba8b31a109815",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2005.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2005,
+  "draw": 1,
+  "params": {
+   "models": [
+    "attn-16L",
+    "small-8L",
+    "tiny-4L"
+   ],
+   "num_inferences_each": 5,
+   "interleave_ticks": 4
+  },
+  "accesses": 2545,
+  "records_sha256": "9288d5076f51ada5f72ceb49f5d397b92d8ae5bebd5e9b5ac319d7560e616fc1",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2006.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2006,
+  "draw": 1,
+  "params": {
+   "models": [
+    "medium-16L",
+    "attn-16L",
+    "tiny-4L"
+   ],
+   "num_inferences_each": 4,
+   "interleave_ticks": 4
+  },
+  "accesses": 2552,
+  "records_sha256": "3a9cd2d9350c7c53656baf674a257ea79d7bc8fc0b77f7a741d6594e6b5fc8c8",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2007.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2007,
+  "draw": 1,
+  "params": {
+   "models": [
+    "medium-16L",
+    "large-32L",
+    "small-8L"
+   ],
+   "num_inferences_each": 3,
+   "interleave_ticks": 4
+  },
+  "accesses": 2619,
+  "records_sha256": "188df549c97414f7fbdee5e1b2becbfed3848d552264cfb4a19ca985491775a4",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2008.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2008,
+  "draw": 1,
+  "params": {
+   "models": [
+    "small-8L",
+    "medium-16L",
+    "attn-16L"
+   ],
+   "num_inferences_each": 7,
+   "interleave_ticks": 4
+  },
+  "accesses": 4893,
+  "records_sha256": "3411005f47fb4a60ba1d41e5caca209a15444d2e75b2dcae2cd7f5b0cbc2e50c",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2009.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2009,
+  "draw": 1,
+  "params": {
+   "models": [
+    "attn-16L",
+    "small-8L",
+    "medium-16L"
+   ],
+   "num_inferences_each": 3,
+   "interleave_ticks": 2
+  },
+  "accesses": 2097,
+  "records_sha256": "a8e27a78638e74f3ef7084a8f3a53cd78a32ecc47c63307b6606c1a5af53f0e4",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multi_model_s2010.evt",
+  "family": "pagesim",
+  "point": "multi_model",
+  "seed": 2010,
+  "draw": 1,
+  "params": {
+   "models": [
+    "tiny-4L",
+    "small-8L",
+    "medium-16L"
+   ],
+   "num_inferences_each": 3,
+   "interleave_ticks": 4
+  },
+  "accesses": 1230,
+  "records_sha256": "65e335e8fcd25cff4495bce5156e0d667ec36b5632a1190fd7232033774e5b84",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "hot_swap_s2001.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2001,
+  "draw": 1,
+  "params": {
+   "model_old": "small-8L",
+   "model_new": "medium-16L",
+   "swap_tick": 4482,
+   "warmup_inferences": 3,
+   "post_swap_inferences": 7
+  },
+  "accesses": 2043,
+  "records_sha256": "5b05bf09f4ef7e2ac8ba0a3e08a7310e695d0f56c4d330d67177e64d1c9c3bc4",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2002.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2002,
+  "draw": 1,
+  "params": {
+   "model_old": "medium-16L",
+   "model_new": "small-8L",
+   "swap_tick": 4014,
+   "warmup_inferences": 6,
+   "post_swap_inferences": 5
+  },
+  "accesses": 2028,
+  "records_sha256": "b66a35106918bcd824c09214c1e2fb68a7781d31cb71585bc37fb5c6d0f8c6eb",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2003.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2003,
+  "draw": 1,
+  "params": {
+   "model_old": "medium-16L",
+   "model_new": "small-8L",
+   "swap_tick": 3601,
+   "warmup_inferences": 3,
+   "post_swap_inferences": 3
+  },
+  "accesses": 1071,
+  "records_sha256": "c646d3e7c78e674f80bf9b86371874f89b760e49cbc94addbc1bd8bd68aea68d",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2004.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2004,
+  "draw": 1,
+  "params": {
+   "model_old": "medium-16L",
+   "model_new": "small-8L",
+   "swap_tick": 4095,
+   "warmup_inferences": 4,
+   "post_swap_inferences": 6
+  },
+  "accesses": 1656,
+  "records_sha256": "27e693821aa73f48613b0cd3d53bc8a3424ac9939a52154889cfcb9857035176",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2005.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2005,
+  "draw": 1,
+  "params": {
+   "model_old": "small-8L",
+   "model_new": "medium-16L",
+   "swap_tick": 4848,
+   "warmup_inferences": 4,
+   "post_swap_inferences": 7
+  },
+  "accesses": 2157,
+  "records_sha256": "5780fba5d0d9e039019bec59357c9dc23e07d95d39ef87b497899a495b30ae50",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2006.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2006,
+  "draw": 1,
+  "params": {
+   "model_old": "large-32L",
+   "model_new": "medium-16L",
+   "swap_tick": 6120,
+   "warmup_inferences": 3,
+   "post_swap_inferences": 5
+  },
+  "accesses": 2763,
+  "records_sha256": "0284d188017ca69f10008ee9fc72db85a40053e122194e22d18668356703f9ea",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2007.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2007,
+  "draw": 1,
+  "params": {
+   "model_old": "medium-16L",
+   "model_new": "large-32L",
+   "swap_tick": 6007,
+   "warmup_inferences": 7,
+   "post_swap_inferences": 4
+  },
+  "accesses": 3765,
+  "records_sha256": "ea5215e3e161c1296659db9d19db99aedfb3556842a152f6bd0cb8798890f8d2",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2008.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2008,
+  "draw": 1,
+  "params": {
+   "model_old": "attn-16L",
+   "model_new": "medium-16L",
+   "swap_tick": 4135,
+   "warmup_inferences": 5,
+   "post_swap_inferences": 3
+  },
+  "accesses": 2439,
+  "records_sha256": "7a7f59473d7d60eb4d862bd7f1492d43ac154b4539d1848dd15abfaec83073c5",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2009.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2009,
+  "draw": 1,
+  "params": {
+   "model_old": "small-8L",
+   "model_new": "attn-16L",
+   "swap_tick": 5490,
+   "warmup_inferences": 6,
+   "post_swap_inferences": 4
+  },
+  "accesses": 2052,
+  "records_sha256": "0420e6d40a095e33eb14922b6d7cbe8dbda4e913102a70607c205180b7d574fa",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "hot_swap_s2010.evt",
+  "family": "pagesim",
+  "point": "hot_swap",
+  "seed": 2010,
+  "draw": 1,
+  "params": {
+   "model_old": "attn-16L",
+   "model_new": "small-8L",
+   "swap_tick": 6994,
+   "warmup_inferences": 3,
+   "post_swap_inferences": 3
+  },
+  "accesses": 1368,
+  "records_sha256": "5820d5cc6a54e54295b7aecb46f9555fac2f271e565f40a5adbc5662b24f90b4",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "burst_load_s2001.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2001,
+  "draw": 1,
+  "params": {
+   "model": "tiny-4L",
+   "burst_size": 19,
+   "burst_interval": 85,
+   "num_bursts": 8,
+   "baseline_inferences": 4
+  },
+  "accesses": 364,
+  "records_sha256": "165338dacf31bf8b4135db922a20775c3af90ea8de1fb5385c4e268d8f16dc3e",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2002.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2002,
+  "draw": 1,
+  "params": {
+   "model": "small-8L",
+   "burst_size": 14,
+   "burst_interval": 70,
+   "num_bursts": 12,
+   "baseline_inferences": 2
+  },
+  "accesses": 396,
+  "records_sha256": "5097326d50a3793e7f24f239ed14ae238aaea98f51b4254ebe44c2d5255c30ea",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2003.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2003,
+  "draw": 1,
+  "params": {
+   "model": "small-8L",
+   "burst_size": 22,
+   "burst_interval": 68,
+   "num_bursts": 12,
+   "baseline_inferences": 3
+  },
+  "accesses": 606,
+  "records_sha256": "febe4b42f8a5922285b66291f6cbdf33890314f98f90991fe44ef2efe9afc8a2",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2004.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2004,
+  "draw": 1,
+  "params": {
+   "model": "medium-16L",
+   "burst_size": 22,
+   "burst_interval": 96,
+   "num_bursts": 12,
+   "baseline_inferences": 2
+  },
+  "accesses": 750,
+  "records_sha256": "468aaf57f99a6a47c84695cd23983b11d9876bad2ea4226280b94658ac3c3d17",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2005.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2005,
+  "draw": 1,
+  "params": {
+   "model": "small-8L",
+   "burst_size": 24,
+   "burst_interval": 114,
+   "num_bursts": 13,
+   "baseline_inferences": 2
+  },
+  "accesses": 540,
+  "records_sha256": "36d55e8e2cb51dfdc2d0791e06c30fc1e4638183708dc6a6d2c3c33d8c84fb33",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2006.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2006,
+  "draw": 1,
+  "params": {
+   "model": "small-8L",
+   "burst_size": 30,
+   "burst_interval": 113,
+   "num_bursts": 6,
+   "baseline_inferences": 4
+  },
+  "accesses": 636,
+  "records_sha256": "3442be7b5ace7937f14de7ee52caa9acf050dda3069dc44e433021c1be0e3889",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2007.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2007,
+  "draw": 1,
+  "params": {
+   "model": "medium-16L",
+   "burst_size": 16,
+   "burst_interval": 117,
+   "num_bursts": 8,
+   "baseline_inferences": 4
+  },
+  "accesses": 1100,
+  "records_sha256": "3a175002cf66778e3f6086446852e7fdf5620c7632842bc3bf77142e458e421c",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2008.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2008,
+  "draw": 1,
+  "params": {
+   "model": "small-8L",
+   "burst_size": 29,
+   "burst_interval": 116,
+   "num_bursts": 7,
+   "baseline_inferences": 2
+  },
+  "accesses": 431,
+  "records_sha256": "3228ed9468ff61a1dff929171222d4e9c545eaed15153a35e41744d49d06b9a9",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2009.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2009,
+  "draw": 1,
+  "params": {
+   "model": "tiny-4L",
+   "burst_size": 20,
+   "burst_interval": 77,
+   "num_bursts": 13,
+   "baseline_inferences": 2
+  },
+  "accesses": 366,
+  "records_sha256": "5c7e8a32ee9d8de8039acf6c8d9f8ef8d27d697f2fa741bc293c639afd8f816b",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "burst_load_s2010.evt",
+  "family": "pagesim",
+  "point": "burst_load",
+  "seed": 2010,
+  "draw": 1,
+  "params": {
+   "model": "medium-16L",
+   "burst_size": 11,
+   "burst_interval": 66,
+   "num_bursts": 14,
+   "baseline_inferences": 2
+  },
+  "accesses": 640,
+  "records_sha256": "7acd7acea24bea28a4d2254939af6f3ccccafd9db7fd167349167f3111a98b50",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2001.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2001,
+  "draw": 1,
+  "params": {
+   "num_inferences": 3
+  },
+  "accesses": 501,
+  "records_sha256": "1a2a6f71227d2042c1249cf1bd6559a35fe61d07a12910c3444316eb5f43c15f",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2002.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2002,
+  "draw": 1,
+  "params": {
+   "num_inferences": 12
+  },
+  "accesses": 2004,
+  "records_sha256": "48b6549c2044aa849490a26ad96c6537f91137335383b68fe29fec03b87343d6",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2003.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2003,
+  "draw": 1,
+  "params": {
+   "num_inferences": 13
+  },
+  "accesses": 2171,
+  "records_sha256": "9cd9d21d470e20bdf01f4597c899c28f0772bf60815e1857f4f0d4aeb1b297a0",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2004.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2004,
+  "draw": 1,
+  "params": {
+   "num_inferences": 8
+  },
+  "accesses": 1336,
+  "records_sha256": "ccbb219c8134948b85a316fa3491110ffcefef1ff71d5b90cedc936394755cf6",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2005.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2005,
+  "draw": 1,
+  "params": {
+   "num_inferences": 14
+  },
+  "accesses": 2338,
+  "records_sha256": "a2d46e2db03a74c7c10da77fe3a5d1fd10758e891bce262439173572c40446e4",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2006.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2006,
+  "draw": 2,
+  "params": {
+   "num_inferences": 6
+  },
+  "accesses": 1002,
+  "records_sha256": "2610d8aa8685e3dad196683436228774b8ef247873c2d306434dd97a39de9504",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2007.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2007,
+  "draw": 1,
+  "params": {
+   "num_inferences": 11
+  },
+  "accesses": 1837,
+  "records_sha256": "f9f2f8cf25b46c6ce06d7e8b09c3daf41b711596f2d9c8b33d6f6c59193a044f",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2008.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2008,
+  "draw": 7,
+  "params": {
+   "num_inferences": 10
+  },
+  "accesses": 1670,
+  "records_sha256": "89015f93fa4ff4b4c5c2a407c1db6e333d7a2c26a7592fd92640c8065c6fc762",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2009.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2009,
+  "draw": 4,
+  "params": {
+   "num_inferences": 9
+  },
+  "accesses": 1503,
+  "records_sha256": "59251562590062c9c1ab4ceb683011829aa6662c5f0875866db83c90fa612ee9",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "mixed_priority_s2010.evt",
+  "family": "pagesim",
+  "point": "mixed_priority",
+  "seed": 2010,
+  "draw": 9,
+  "params": {
+   "num_inferences": 7
+  },
+  "accesses": 1169,
+  "records_sha256": "e3be683d1e0eff377ae58edc989ceb4ca458994c6f8b029a7ef4a5eaefbe57f3",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "gpu_contention_s2001.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2001,
+  "draw": 1,
+  "params": {
+   "num_inferences": 8
+  },
+  "accesses": 6864,
+  "records_sha256": "d57d6a0ddd4afc734fa0acdf74868513973b40da293ba2234e5428e891bb75db",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2002.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2002,
+  "draw": 1,
+  "params": {
+   "num_inferences": 9
+  },
+  "accesses": 7722,
+  "records_sha256": "3123adce95b7208cccd72913cd4a2b8df5bd9e31c0b8c0e7c82c8a8069587903",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2003.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2003,
+  "draw": 1,
+  "params": {
+   "num_inferences": 4
+  },
+  "accesses": 3432,
+  "records_sha256": "2c9d62e1fff84d81355156f97db0f33b84d19a653ef7c4ec31dac40bb156c1a1",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2004.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2004,
+  "draw": 1,
+  "params": {
+   "num_inferences": 7
+  },
+  "accesses": 6006,
+  "records_sha256": "d49cd37500d89f89594266b526cdc8e99c1bc6289596d6ac5d3b8fb0a275a3d7",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2005.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2005,
+  "draw": 1,
+  "params": {
+   "num_inferences": 7
+  },
+  "accesses": 6006,
+  "records_sha256": "894f83bc05de47ff8939f4407efcd28909793b2932fc2351b7d25840a5d38e4d",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2006.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2006,
+  "draw": 1,
+  "params": {
+   "num_inferences": 6
+  },
+  "accesses": 5148,
+  "records_sha256": "d6a4e0c160cb9562bd1e1cdcc6843c16662fa9013a89ecd7f872ca522cc797c5",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2007.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2007,
+  "draw": 1,
+  "params": {
+   "num_inferences": 7
+  },
+  "accesses": 6006,
+  "records_sha256": "869172fcc7bcc86d10340939b8e75c20efbe843ead7c5beacb9d553a329ddc18",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2008.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2008,
+  "draw": 1,
+  "params": {
+   "num_inferences": 13
+  },
+  "accesses": 11154,
+  "records_sha256": "0a6493ed26b3c8fc4918975f3b11a46f743553393df865b19cc8e549fb4e1c50",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2009.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2009,
+  "draw": 1,
+  "params": {
+   "num_inferences": 11
+  },
+  "accesses": 9438,
+  "records_sha256": "8da746e802b71661edcd4dc5748c2ce18e6e371c68ce92f552dc997c241cadd8",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "gpu_contention_s2010.evt",
+  "family": "pagesim",
+  "point": "gpu_contention",
+  "seed": 2010,
+  "draw": 1,
+  "params": {
+   "num_inferences": 10
+  },
+  "accesses": 8580,
+  "records_sha256": "b455859f62998ad8046ad2a81be83bbd9651a7b47dd7c6bdccb93e0fadad2ac9",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-heldout-scenario"
+ },
+ {
+  "file": "adversarial_s2001.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2001,
+  "draw": 1,
+  "params": {
+   "pool_size": 92,
+   "num_accesses": 5088
+  },
+  "accesses": 5088,
+  "records_sha256": "716a2f88fd190ff93fb956bf2588cbb5b0d4c9f3f15023bfa037fdfd941c5536",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2002.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2002,
+  "draw": 1,
+  "params": {
+   "pool_size": 86,
+   "num_accesses": 4879
+  },
+  "accesses": 4879,
+  "records_sha256": "d91dab6004b3371ff149071830b7d0c50531408a47e7bab34353cbd39a903e1a",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2003.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2003,
+  "draw": 1,
+  "params": {
+   "pool_size": 64,
+   "num_accesses": 5364
+  },
+  "accesses": 5364,
+  "records_sha256": "8adc1fa69bed53cbea0df278138eb30511b20c5d4489a7d3f603a793496c5fe0",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2004.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2004,
+  "draw": 1,
+  "params": {
+   "pool_size": 90,
+   "num_accesses": 5579
+  },
+  "accesses": 5579,
+  "records_sha256": "cd56d3fcc7ec8a2007712dd9c30a88df3661da66ee8d3137a2bacdbff15bccdc",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2005.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2005,
+  "draw": 1,
+  "params": {
+   "pool_size": 86,
+   "num_accesses": 5593
+  },
+  "accesses": 5593,
+  "records_sha256": "5b43b9e9210917b07cfa59dcab6c31a662605dc025e4b21f6854e92304ca45d1",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2006.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2006,
+  "draw": 1,
+  "params": {
+   "pool_size": 71,
+   "num_accesses": 5587
+  },
+  "accesses": 5587,
+  "records_sha256": "658a99218fdc0743dfd46a5fd351c047c586a424e93ab603b521c2e5663ec416",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2007.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2007,
+  "draw": 1,
+  "params": {
+   "pool_size": 72,
+   "num_accesses": 5150
+  },
+  "accesses": 5150,
+  "records_sha256": "d5ef25ef2019e0dc02e60fd0ccb3e3c05674f088f1d3a6e537190fb3a8346204",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2008.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2008,
+  "draw": 1,
+  "params": {
+   "pool_size": 78,
+   "num_accesses": 5873
+  },
+  "accesses": 5873,
+  "records_sha256": "e533ef54de299a854caeae79cae1cd64d7c1e9c4c4f8b0b27376c4dde54795b0",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2009.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2009,
+  "draw": 1,
+  "params": {
+   "pool_size": 88,
+   "num_accesses": 4262
+  },
+  "accesses": 4262,
+  "records_sha256": "e96c17f7bc2ba7ded9ff1b46a6837908cc760c907e264d15768756cc53525a44",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "adversarial_s2010.evt",
+  "family": "pagesim",
+  "point": "adversarial",
+  "seed": 2010,
+  "draw": 1,
+  "params": {
+   "pool_size": 86,
+   "num_accesses": 5075
+  },
+  "accesses": 5075,
+  "records_sha256": "6ff0106482ed0ba618632c10a643705be75c01b2cf7b6134cbe62c59158897b6",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2001.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2001,
+  "draw": 1,
+  "params": {
+   "rounds": 50,
+   "hot_blocks": 20,
+   "reuse_reps": 3,
+   "cold_per_round": 58
+  },
+  "accesses": 5900,
+  "records_sha256": "655a6316aeac7d83d792986f4fec9210a3ff7349f802be946a84fa8dfec06a86",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2002.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2002,
+  "draw": 1,
+  "params": {
+   "rounds": 38,
+   "hot_blocks": 27,
+   "reuse_reps": 2,
+   "cold_per_round": 49
+  },
+  "accesses": 3914,
+  "records_sha256": "879be170e7ecee85a8edb2cc0ce8ba412e42adaf05b20964a42fdea07e027004",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2003.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2003,
+  "draw": 1,
+  "params": {
+   "rounds": 38,
+   "hot_blocks": 16,
+   "reuse_reps": 2,
+   "cold_per_round": 39
+  },
+  "accesses": 2698,
+  "records_sha256": "621fe0a533f94312c4299783f22f38acbeb95cefa58494fbc5ea85d7c632d2d1",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2004.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2004,
+  "draw": 1,
+  "params": {
+   "rounds": 50,
+   "hot_blocks": 18,
+   "reuse_reps": 2,
+   "cold_per_round": 37
+  },
+  "accesses": 3650,
+  "records_sha256": "035ce265cac7c2f629522adc5f0847d53880fb341f9c45273d79ac68d48f5cf8",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2005.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2005,
+  "draw": 1,
+  "params": {
+   "rounds": 36,
+   "hot_blocks": 27,
+   "reuse_reps": 3,
+   "cold_per_round": 50
+  },
+  "accesses": 4716,
+  "records_sha256": "3ffc3cd52f3255531288245704d8e1d4b0121a7597d2c1cccb8dfb0a15db77dd",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2006.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2006,
+  "draw": 1,
+  "params": {
+   "rounds": 45,
+   "hot_blocks": 32,
+   "reuse_reps": 2,
+   "cold_per_round": 37
+  },
+  "accesses": 4545,
+  "records_sha256": "1091ba6c8a1dd505d9fa80b3a2a1648c430b0a8a4dd2d4d7554a7fe12c629415",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2007.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2007,
+  "draw": 1,
+  "params": {
+   "rounds": 49,
+   "hot_blocks": 19,
+   "reuse_reps": 2,
+   "cold_per_round": 47
+  },
+  "accesses": 4165,
+  "records_sha256": "a09417519b36c857910bd9a84632a47019b60fac50cb475295f981e95093a1dc",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2008.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2008,
+  "draw": 1,
+  "params": {
+   "rounds": 43,
+   "hot_blocks": 32,
+   "reuse_reps": 2,
+   "cold_per_round": 53
+  },
+  "accesses": 5031,
+  "records_sha256": "825ec5e8b02cc29c3d0595504b1748dee1d4dac2f4a80ca89f500e14f0a252f9",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2009.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2009,
+  "draw": 1,
+  "params": {
+   "rounds": 38,
+   "hot_blocks": 17,
+   "reuse_reps": 3,
+   "cold_per_round": 41
+  },
+  "accesses": 3496,
+  "records_sha256": "eafb643b282e2baec1ad7a2cb35b5fb0e836f851c1367dac0e3d33d7cec6d4bd",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ },
+ {
+  "file": "multimodel_skew_s2010.evt",
+  "family": "pagesim",
+  "point": "multimodel_skew",
+  "seed": 2010,
+  "draw": 1,
+  "params": {
+   "rounds": 43,
+   "hot_blocks": 17,
+   "reuse_reps": 3,
+   "cold_per_round": 59
+  },
+  "accesses": 4730,
+  "records_sha256": "067bd804b4ace6f2cb41fd4b2c5d2fd601a2842cdf55cc8ee6c0749df619b03e",
+  "weight_blocks": 64,
+  "workspace_blocks": 32,
+  "split": "id-new-instance"
+ }
+]

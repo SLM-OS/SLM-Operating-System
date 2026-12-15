@@ -4,7 +4,7 @@
 -- Enter-to-advance pauses between sections. The OS drives itself so
 -- the presenter can narrate without typing commands.
 --
--- Usage:  lua /mnt/files/demo_auto.lua
+-- Usage:  lua-admin /mnt/files/demo_auto.lua
 --
 -- Each section is resilient: if a subsystem isn't compiled in (e.g.,
 -- DISABLE_EVICTION=ON skips the eviction narrative), the script prints a

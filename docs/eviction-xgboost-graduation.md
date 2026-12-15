@@ -2,80 +2,93 @@
 
 Tracking ticket: [#952](https://github.com/SLM-OS/SLM-Operating-System/issues/952).
 
-This document walks through promoting a candidate XGBoost page-eviction
-model from the runtime **blob path** (dynamically loaded, experiment-
-ready) to the **baked path** (compiled into the kernel image, the
-default that ships when `EVICTION_MODELS=ON`).
+This document is the procedure for promoting a candidate XGBoost
+page-eviction model from the runtime **blob path** (loaded at run time,
+for experiments) to the **baked path** (compiled into the kernel image,
+the model that ships with `EVICTION_MODELS=ON`). The procedure exists so
+that a first-time graduation does not need the source code to work out
+the steps.
 
-The two paths coexist by design — see [Two paths, one trained model](#two-paths-one-trained-model)
-below. The graduation procedure is what to do when an experimental
-blob-path model has proven good enough to become the official baked-in
-SLM-OS choice.
-
-## Audience
-
-This is a developer-procedural document. Read it end-to-end before
-graduating a model for the first time. Reading source code to figure
-out the workflow is exactly what this document exists to avoid.
+Graduation is a different question from making XGBoost the default
+eviction policy ([#953](https://github.com/SLM-OS/SLM-Operating-System/issues/953)):
+a baked model is still opt-in until the default changes. Both are
+gated by the promotion rule below.
 
 ## Two paths, one trained model
 
-The `XGBoostPolicy` in `runtime/src/mm/eviction/xgboost.rs` has two
-prediction sources for a single trained model:
+`XGBoostPolicy` (`runtime/src/mm/eviction/xgboost.rs`) has two
+prediction sources for one trained model:
 
 | Path | Storage | Loaded when | Use case |
 |------|---------|-------------|----------|
-| **Baked** | `runtime/src/mm/eviction/generated/xgb_policy_generated.rs` | Compile time, gated on `EVICTION_MODELS=ON` | Default ship config; no SD-card files needed |
-| **Blob** | SEMB outer + XGB1 payload (`evict.smb`) loaded via `eviction model load xgboost <path>` and activated | Runtime, via shell verb or boot-time autoload | Experimentation; ship different models without rebuilding the kernel |
+| **Baked** | `runtime/src/mm/eviction/generated/xgb_policy_generated.rs` | Compile time, with `EVICTION_MODELS=ON` | Ship configuration; no card files needed |
+| **Blob** | SEMB outer + XGB1 payload (`evict.smb`), `eviction model load xgboost <path>` then `eviction model activate xgboost` | Run time, by shell verb or boot-time autoload | Experiments; a different model without rebuilding the kernel |
 
-`XGBoostPolicy::score_row` checks for a staged blob first and falls back
-to the baked function when no blob is present. So a kernel with both a
-baked model AND a blob staged will use the blob; clearing the blob
-(`eviction model clear xgboost`) falls back to the baked default.
-
-Both sources consume the same `[f32; 27]` feature vector and produce
-the same `sigmoid(margin)` output. They're interchangeable from
-`select_victim`'s perspective.
+`XGBoostPolicy::score_row` uses an active blob first and falls back to
+the baked function when none is active. A kernel with both a baked
+model and an active blob therefore uses the blob, and logs a warning
+when it is activated (#983); `eviction model clear xgboost` returns to
+the baked model. Both sources take the same `[f32; 27]` feature vector
+and return the same `sigmoid(margin)`.
 
 ## When to graduate
 
-Graduate a blob-path model into the baked path when **all** of the
-following are true:
+**The promotion rule** (from
+[#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534)):
+a learned policy ships only if
 
-- The candidate has demonstrated improved hit-rate on your target
-  workloads vs the current baked model.
-- The candidate has passed
-  [`bench xgb-equiv-evict`](benchmarks.md#eviction-equivalence-verification-bench-xgb-equiv-evict)
-  on hardware (the blob's predictions match the trained Python
-  model within tolerance).
-- You want the model to ship as the default — i.e. it should be
-  used on a fresh SD card / fresh boot with no `evict.smb` staged.
+1. it beats the **best simple policy** (the lowest-fault of the
+   classical and research baselines at each point, not LRU alone) on
+   **held-out and out-of-distribution traces**, with 95 % intervals of
+   the fault-rate difference excluding zero; and
+2. the fault reduction **pays for its decision cost**, measured on both
+   boards with `bench eviction-decide` and compared with the measured
+   cost of a fault (break-even as in
+   [`results.md`](results.md#eviction-quality)).
 
-Don't graduate just to "lock in" a checkpoint; the blob path is the
-right venue for ongoing experimentation. Graduation is a one-way
-commitment to ship-as-default.
+A comparison with LRU on the eight `bench eviction-e2e` traces does not
+qualify: seven of those traces are the training traces themselves
+([eviction-review-1](archive/structural/eviction-review-1.md) §2.2). The
+held-out and out-of-distribution sets must be fixed before training and
+never used for tuning, including the choice of tree count; the shipped
+16-tree model's tree count was chosen on every scenario, so none of
+page-sim's scenarios is held out for it. The evaluation harness is the
+review's (`runtime/src/mm/eviction/research.rs`,
+`docs/evidence/eviction-review-1/`).
+
+The shipped 16-tree model does not meet the rule: it faults more than
+the best simple policy on all 15 out-of-distribution points of the
+review. A candidate must also:
+
+- pass [`bench xgb-equiv-evict`](benchmarks.md#eviction-equivalence-verification-bench-xgb-equiv-evict)
+  on hardware (the blob's predictions match the trained Python model
+  within tolerance); and
+- be intended as the model a fresh card boots with, with no `evict.smb`
+  staged. The blob path is the place for ongoing experiments;
+  graduation is a commitment to ship the model.
 
 ## Procedure
 
-### Step 1: Re-train (if you've changed anything)
+### Step 1: Re-train, if anything changed
 
-If you've changed the training data, feature definitions, or
-hyper-parameters since the candidate blob was exported, re-train and
-regenerate everything from scratch. The blob you tested needs to come
-from the same `xgb_model.json` checkpoint you're about to graduate.
+If the training data, feature definitions or hyper-parameters changed
+since the candidate blob was exported, re-train and regenerate
+everything. The blob that was evaluated must come from the same
+`xgb_model.json` checkpoint that is being graduated.
 
 ```bash
 cd ~/projects/slm-os-page-sim
 python scripts/train_xgb.py --output data/models/xgb_model.json
 ```
 
-(Or whatever your training command is — see `slm-os-page-sim`'s own
-docs for the canonical flow.)
+(The canonical training flow is in `slm-os-page-sim`'s own
+documentation; `scripts/train_all.py` trains XGBoost and the MLP on the
+split in `src/training/dataset.py`.)
 
-### Step 2: Verify the blob path one more time
+### Step 2: Verify the blob path once more
 
-Before committing to graduation, prove the trained model still matches
-the blob's predictions on hardware:
+Before graduating, check on hardware that the trained model still
+matches the blob's predictions:
 
 ```bash
 # Re-export the blob + verification corpus from the trained model.
@@ -83,15 +96,17 @@ python ~/projects/slm-os-page-eviction/scripts/export_to_slmos.py \
     --xgb-model ~/projects/slm-os-page-sim/data/models/xgb_model.json \
     --smb-output-dir /tmp/evict-fixtures \
     --smb-corpus-size 1000
-
-# Stage to the Pi 5 / Jetson via labctl and run on hardware.
-# (See docs/benchmarks.md §"Eviction equivalence verification" for the
-# full shell-side recipe.)
 ```
 
-If this fails, **stop here**. A blob that doesn't match its source
-model has a real bug; graduating it would bake that bug into the
-kernel image.
+Stage the files on the board: on the Pi 5 through labctl's SD card
+tools; on the Jetson, which boots UEFI-direct, through SD Linux and the
+NVMe ESP (`scripts/jetson-uefi-deploy.sh`,
+[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md)). The
+shell-side recipe is in
+[`benchmarks.md`](benchmarks.md#eviction-equivalence-verification-bench-xgb-equiv-evict).
+
+If this fails, stop: a blob that does not match its source model has a
+real bug, and graduating it would bake that bug into the kernel image.
 
 ### Step 3: Regenerate the baked Rust file
 
@@ -116,166 +131,167 @@ cd ~/projects/CS-496-Capstone-SLM-Operating-System
 ./scripts/import_eviction_weights.sh
 ```
 
-### Step 5: Build, then verify the baked path on-device
+The build then checks the generated `GENERATED_FEATURE_NAMES` against
+the runtime's `FEATURE_NAMES` (see
+[Feature schema invariants](#feature-schema-invariants)).
+
+### Step 5: Build, then verify the baked path on the device
 
 ```bash
 make kernel-test PLATFORM=RASPI5 AI_SCHED=ON EVICTION_MODELS=ON
-# Deploy via labctl sdwire_update + power_cycle as usual.
+# Deploy with the /deploy-and-test skill (labctl on the Pi 5).
 ```
 
-Once booted to the shell, run the baked-path equivalence verb:
+At the shell, run the baked-path equivalence verb:
 
 ```
 bench xgb-equiv-evict --baked /slmstore/test_vectors_xgb_evict.bin \
                               /slmstore/expected_evict.bin
 ```
 
-The `--baked` flag routes the comparison through
-`generated::xgb_predict()` (the just-imported function) instead of the
-runtime blob. **This is the load-bearing step**: it verifies that the
-ARM64 / x86_64 compiler's f32 codegen actually preserves the
-predictions, not just that the Python-vs-Python round-trip matches.
-See [Gotcha #5](#gotcha-5-baked-path-needs-its-own-on-device-equivalence-check).
+`--baked` routes the comparison through `generated::xgb_predict()` (the
+just-imported function) instead of the runtime blob. **This is the
+step that matters most**: it checks that the ARM64 / x86-64 compiler's
+f32 code preserves the predictions, not only that the Python-to-Python
+round trip matches (see
+[Gotcha 4](#gotcha-4-the-baked-path-needs-its-own-on-device-equivalence-check)).
 
-If this passes — N/N match within tolerance — graduation is complete.
+If it reports N/N matches within tolerance, the model is graduated.
 
-### Step 6: Commit + ship
+### Step 6: Re-run the evaluation and the cost check
+
+Run the review's evaluation on the new baked model (held-out and
+out-of-distribution sets, best simple policy, intervals) and
+`bench eviction-decide` on the Pi 5 and the Jetson, and record both in
+the pull request. A model that fails the promotion rule above is not
+merged as the baked default.
+
+### Step 7: Commit
 
 ```bash
 git add runtime/src/mm/eviction/generated/xgb_policy_generated.rs
 git commit -m "eviction: graduate XGBoost model trained on <dataset> (vN)"
-# Open a PR with the bench output captured in the description.
 ```
 
-The `import_eviction_weights.sh` second-line provenance comment in the
-generated file records the import timestamp; the commit message should
-record the training dataset / version. Together they make
-"which model is in this kernel?" answerable from `git log`.
+The pull request carries the bench output, the evaluation and the
+decision-cost figures. The second-line provenance comment that
+`import_eviction_weights.sh` writes into the generated file records the
+import time; the commit message records the training dataset and
+version. Together they answer "which model is in this kernel?" from
+`git log`.
+
+## Worked example: the #989 retrain (2026-05-26)
+
+The model shipped today was graduated this way: the 200-tree model was
+cut to its first 16 trees (#961, commit `77ae4a68`) and then retrained
+on the 8-scenario dataset that added `multimodel_skew` (#989, commit
+`2b0b5124`). The baked predictor matched the trainer on 1000/1000
+corpus vectors at about 270 ns per prediction on pi-5-2. That graduation
+predates the promotion rule: it was judged on simulator scores over all
+eight scenarios, which the review later found to be in-distribution
+results for a model whose tree count was chosen on them.
 
 ## Gotchas
 
-These are the items that bit early graduators or that surface as
-quiet failures rather than loud errors. Read all of them.
+These surface as quiet failures rather than errors.
 
-### Gotcha 1: There was no documented procedure
+### Gotcha 1: Feature ordering drift
 
-Until this document existed, a first-time graduator had to
-reverse-engineer the steps from `scripts/import_eviction_weights.sh`'s
-header comment, intuition about the sibling repos, and trial and
-error. If any step below feels "obvious" to you now, it wasn't
-yesterday. Update this document when you discover new sharp edges.
-
-### Gotcha 2: Feature ordering drift is silent
-
-Both `RuntimeXGBoostModel` (`FEATURE_COUNT = 27`) and the generated
-`xgb_predict()` hardcode the feature *layout*. The if-else chain
-indexes features positionally with name-only comments:
+The generated if-else chain indexes features by position, with the
+name only in a comment:
 
 ```rust
 if features[13] /* predicted_reuse_dist */ < 0.00700000022_f32 { ... }
 ```
 
-If `slm-os-page-sim`'s `FeatureConfig` ever re-orders features or
-inserts a new one without updating SLM-OS's `BlockFeatures` /
-`features.rs::extract_features`, **the baked code silently uses the
-wrong index at every node** — every prediction becomes garbage.
-Nothing in the build catches this today.
+If `slm-os-page-sim`'s `FeatureConfig` reorders or inserts a feature
+without the same change to SLM-OS's `FEATURE_NAMES` and
+`extract_features`, every node would read the wrong input. The build
+catches this: the exporter emits `GENERATED_FEATURE_NAMES`, and
+`runtime/src/mm/eviction/generated/mod.rs` compares it with
+`FEATURE_NAMES` at compile time and stops on a difference in count,
+name or order (#952). A graduation that changes the feature schema
+therefore fails to build until both sides agree.
 
-[Phase 2 of #952](https://github.com/SLM-OS/SLM-Operating-System/issues/952#issue)
-adds a generator-emitted feature-name header constant and a runtime
-`const_assert!` to catch ordering drift at compile time. Until that
-lands, **diff `feature_names` in the sibling's `FeatureConfig`
-against `BlockFeatures` field comments by hand** every time you
-regenerate.
+A related gap the guard cannot see: a feature that is present but fed a
+constant. Slots 19-26 are fixed at 0 in the kernel
+(`runtime/src/mm/eviction/features.rs:416-423`) while page-sim training
+computes them, so a model trained on them sees different inputs in the
+kernel (#1534).
 
-(Feature *count* drift is explicitly out of scope per maintainer
-call — that's a much bigger schema change than a graduation.)
-
-### Gotcha 3: Compile-flag boundary is undocumented
+### Gotcha 2: The floating-point compile boundary is implicit
 
 `xgb_policy_generated.rs` is full of `f32` literals
-(`0.199489996_f32`). Eviction code isn't built under
-`-mgeneral-regs-only` today (that's shell-only), but the boundary
-isn't pinned anywhere. If a future change pulls eviction into a
-no-FP-literals build path (e.g., to make the eviction policy reachable
-from an IRQ handler), `xgb_policy_generated.rs` will silently stop
-compiling at graduation time, not at flag-flip time.
+(`0.199489996_f32`). Eviction code is not built with
+`-mgeneral-regs-only` (that applies to kernel C code, not the Rust
+runtime), but nothing pins the boundary. If a change moved eviction into
+a no-FP build path (for example, to make it reachable from an IRQ
+handler), the generated file would stop compiling at the next
+graduation, not when the flag changed. Any change to the build path of
+eviction code should be followed by an `EVICTION_MODELS=ON` build. The
+option is `ENABLE_EVICTION_MODELS` in `CMakeLists.txt`; it adds
+`CONFIG_AI_EVICTION_MODELS=1` and no compiler-flag change.
 
-If you're touching the build path for any eviction-adjacent code,
-verify `EVICTION_MODELS=ON` still builds. The boundary lives
-implicitly in `CMakeLists.txt:2222` (`ENABLE_EVICTION_MODELS` adds
-`CONFIG_AI_EVICTION_MODELS=1` to compile defs but no flag change).
+### Gotcha 3: Tests that assert model outputs change with the model
 
-### Gotcha 4: Hardcoded-output tests break on graduation
+Tests in `kernel/tests/test_eviction.c`, `rust_eviction_run_tests`
+(`runtime/src/lib.rs`) and the `#[cfg(test)]` modules of
+`runtime/src/mm/eviction/` may assert specific scores for specific
+inputs. A new baked model gives new scores. If a test fails after
+Step 4, the assertion decides what to do: a "this model predicts X for
+input Y" check is regenerated from the new model; a structural check
+(finite output, within [0, 1], signs) should still pass, and its failure
+is a real graduation problem.
 
-Tests under `kernel/tests/test_eviction*.c` and
-`runtime/src/mm/eviction/tests/` may assert specific scores against
-specific inputs. A new baked model gives new scores — those
-assertions break.
-
-Today there's no script to regenerate test fixtures. If a test fails
-after Step 4, inspect the assertion: if it's a "this model predicts X
-for input Y" check, regenerate the fixture from the new model rather
-than skipping the test. If it's a structural check (output is finite,
-within `[0, 1]`, signs are correct), the test should pass and the
-failure indicates a real graduation problem.
-
-### Gotcha 5: Baked path needs its own on-device equivalence check
+### Gotcha 4: The baked path needs its own on-device equivalence check
 
 `slm-os-page-eviction`'s `verify_predictions` cross-checks Python
-predictions against the *generated Rust code's logic*, executed by a
-Python interpreter that walks the if-else tree. That's an important
-check but it's **Python comparing Python**.
-
-It does NOT verify that the actual ARM64 / x86_64 baked code — with
-whatever FP rounding the kernel compiler applied — matches the source
-model on real hardware. A regression in compiler tree-walk or
-`f32` precision (from a toolchain upgrade, an inadvertent
-`-ffast-math`, an LTO interaction) would slip through.
-
-Step 5 above (`bench xgb-equiv-evict --baked`) is the on-device check
-that catches this class of bug. **Do not skip it.** A blob-path PASS
-followed by a baked-path FAIL means the model was preserved through
-Python export but not through native compilation — which is exactly
-the class of regression that surfaces only on hardware.
+predictions against the generated Rust code's logic, walked by a Python
+interpreter: Python comparing Python. It does not check that the native
+ARM64 / x86-64 code, with whatever rounding the compiler applied,
+matches the source model on hardware. A toolchain upgrade, an
+accidental `-ffast-math` or an LTO interaction would slip through it.
+Step 5 (`bench xgb-equiv-evict --baked`) catches that class of bug. A
+blob-path pass followed by a baked-path failure means the model
+survived the Python export but not native compilation.
 
 ## Feature schema invariants
 
-The SLM-OS-side source-of-truth for what features the model sees is:
+The SLM-OS-side definition of what the model sees:
 
 | Element | Pinned by | Where |
 |---------|-----------|-------|
-| **Feature count** (27) | `BlockFeatures = [f32; 27]` | `runtime/src/mm/eviction/policy.rs:45` |
-| **Feature names + order** | `extract_features()` field-by-field order | `runtime/src/mm/eviction/features.rs` |
-| **Feature normalization** | `FeatureNormalizer` in the sibling repo | `slm-os-page-sim/src/features/normalizer.py` (mirror of what SLM-OS expects) |
+| **Feature count** (27) | `BlockFeatures = [f32; 27]` | `runtime/src/mm/eviction/policy.rs:49` |
+| **Feature names and order** | `FEATURE_NAMES`, and the order `extract_features()` fills the row | `runtime/src/mm/eviction/features.rs` |
+| **Generated model's names** | `GENERATED_FEATURE_NAMES`, compared at compile time | `runtime/src/mm/eviction/generated/mod.rs` |
+| **Feature normalisation** | `FeatureNormalizer` in the sibling repo | `slm-os-page-sim/src/features/normalizer.py` (mirrors what SLM-OS computes) |
 
-`slm-os-page-sim`'s `FeatureConfig` must match these three things
-exactly. If it doesn't, the model was trained on differently-shaped
-data than SLM-OS will feed it, and predictions will be garbage even
-if every other step succeeds.
-
-Until [Phase 2 of #952](https://github.com/SLM-OS/SLM-Operating-System/issues/952#issue)
-lands the compile-time guard, the consistency check is manual:
-diff `FeatureConfig.feature_names` (sibling) against the field comments
-in `extract_features` (SLM-OS) every time you regenerate.
+`slm-os-page-sim`'s `FeatureConfig` must match these exactly. The
+compile-time guard checks names and order; normalisation and the values
+actually fed (see Gotcha 1) are not checked by any build step.
 
 ## Related
 
-- [`docs/eviction.md`](eviction.md) — runtime layout, policy list,
-  build flags, and the existing
-  [Importing Trained Weights](eviction.md#importing-trained-weights)
-  section that this document supersedes for the graduation use case.
-- [`docs/benchmarks.md` §Eviction equivalence verification](benchmarks.md#eviction-equivalence-verification-bench-xgb-equiv-evict) —
-  the blob-path equivalence verb that gates Step 2.
-- [#932](https://github.com/SLM-OS/SLM-Operating-System/issues/932) —
-  the equivalence verb itself (closed by PR #959).
-- [#920](https://github.com/SLM-OS/SLM-Operating-System/issues/920) —
-  scheduler-side equivalence verb (template the eviction side mirrors).
-- [#448](https://github.com/SLM-OS/SLM-Operating-System/issues/448) —
-  envelope generalization (closed; the blob format used here).
-- [#953](https://github.com/SLM-OS/SLM-Operating-System/issues/953) —
-  decision gate on flipping XGBoost from opt-in to the default
-  eviction policy.
-- [#961](https://github.com/SLM-OS/SLM-Operating-System/issues/961) —
-  XGBoost latency at ~4-22 µs/select_victim on Pi 5 / Jetson misses
-  the < 1 µs hot-path target; affects whether to graduate at all.
+- [`eviction.md`](eviction.md): runtime layout, policies, build flags,
+  the [Importing Trained Weights](eviction.md#importing-trained-weights)
+  section, and the [status of the learned policies](eviction.md#status-of-the-learned-policies).
+- [`results.md`](results.md#eviction-quality): the review's results and
+  break-even.
+- [`benchmarks.md` §Eviction equivalence verification](benchmarks.md#eviction-equivalence-verification-bench-xgb-equiv-evict):
+  the equivalence verb used in Steps 2 and 5.
+- [#932](https://github.com/SLM-OS/SLM-Operating-System/issues/932):
+  the equivalence verb (closed by PR #959).
+- [#920](https://github.com/SLM-OS/SLM-Operating-System/issues/920):
+  the scheduler-side equivalence verb.
+- [#448](https://github.com/SLM-OS/SLM-Operating-System/issues/448):
+  the blob envelope (closed).
+- [#953](https://github.com/SLM-OS/SLM-Operating-System/issues/953):
+  making XGBoost the default eviction policy.
+- [#961](https://github.com/SLM-OS/SLM-Operating-System/issues/961)
+  (closed): the cut to 16 trees, about 270 ns per prediction on the
+  Pi 5. A 64-candidate decision, with feature extraction, costs about
+  18 µs on the Jetson and 32 µs on the Pi 5 (`bench eviction-decide`).
+- [#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534):
+  the second attempt at learned eviction and its promotion rule.
+
+*Last updated: 14 December 2026*

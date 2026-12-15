@@ -1,0 +1,19 @@
+# pi-5-2 boot 2 (power_cycle 09:03:45Z). order: e2e first (uptime ~15 s), then bench eviction
+## bench eviction-e2e --all --counts   (s0..s7 = single_inference multi_model hot_swap burst_load mixed_priority gpu_contention adversarial multimodel_skew)
+first_candidate  1354  1431  2630   363   470  2869   216  1983
+lru              1921  1683  2882   293   722  3122  5000  2880
+lfu              1921  1683  2882   293   722  3122  5000  1944
+arc              1921  1672  2882   251   636  3122   292  2295
+slm              1921  1683  2882   293   722  3122  5000  2880
+xgboost          1353  1425  2551   177   426  2900   143  2406
+mlp              1354  1427  2630   175   468  2864   215  3785
+cacheus          1357  1417  2557   175   419  2900   142  2278
+## bench eviction
+lru                 164    204     368        44%
+lfu                  97    271     368        26%
+arc                 286     82     368        77%
+slm                 164    204     368        44%
+xgboost             124    244     368        33%
+mlp                 101    267     368        27%
+cacheus             124    244     368        33%
+# both outputs byte-identical to boot 1 (rows copied after comparing the captures)

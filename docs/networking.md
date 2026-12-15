@@ -1,40 +1,602 @@
 # Networking
 
-TCP/IP networking support using lwIP with pluggable NIC drivers.
+TCP/IP networking in SLM-OS: the lwIP stack, the network services and the NIC
+drivers behind them, on every platform.
 
-**Status:** Implemented on QEMU (ARM64 + x86-64); hardware platforms pending real NIC drivers.
+**Status.** Networking is built by default on every platform (QEMU ARM64,
+x86-64, Pi 5, Jetson). On the Jetson both interfaces work after a UEFI-direct
+boot: `eth0` (the onboard RJ45, an RTL8168H on PCIe C8, #25) and `usb0` (a USB
+CDC-ECM adapter). On the Pi 5, `eth0` (Cadence MACB) gets a lease and carries
+the shell, but bulk traffic collapses (#1425). x86-64 has virtio-net in QEMU
+only; the test PC's NIC has no driver (#243).
 
----
-
-## Overview
-
-SLM-OS includes a networking subsystem that provides TCP/IP connectivity via the lwIP TCP/IP stack. A lightweight `net_driver` abstraction decouples the lwIP netif adapter from any specific hardware driver, letting each platform register its own NIC at boot time.
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│  Shell Commands: ping, ifconfig, netstat, net              │
-├─────────────────────────────────────────────────────────────┤
-│  lwIP TCP/IP Stack                                          │
-│  - ICMP (ping), TCP, UDP, DHCP                              │
-├─────────────────────────────────────────────────────────────┤
-│  lwip_slm.c (SLM-OS wrapper)                                │
-│  - sys_arch.c: critical sections, timers                    │
-│  - netif adapter: bridges lwIP to struct net_driver         │
-├─────────────────────────────────────────────────────────────┤
-│  net_driver abstraction (kernel/include/net_driver.h)       │
-│  - Platform registers driver via net_register_driver()      │
-├─────────────────────────────────────────────────────────────┤
-│  Drivers (one per platform)                                 │
-│  - QEMU ARM64: virtio_net.c (MMIO @ 0x0A000000)             │
-│  - x86-64:     virtio_net_pci.c (PCI, BAR-mapped regs)      │
-└─────────────────────────────────────────────────────────────┘
-```
+**Security, in one paragraph.** SLM-OS has no user/kernel isolation yet (#29):
+every network shell runs kernel code with every shell command available,
+including `poke` (write physical memory), `reboot` and `lua-admin`. The
+telnet shell on port 2323 has **no authentication and no encryption**, and on
+the Pi 5 and the Jetson it **starts at boot by default**. The telemetry feed,
+the iperf3 server and the bulk-transfer listener are also unauthenticated when
+started. SSH is the only authenticated service, and it is **not in a default
+build** (`NET_SSHD=ON` adds it; it is not built for x86-64). **While the
+telnet shell runs, SSH protects nothing:** a telnet session can create or
+reset SSH accounts (#1518) and read the files under `/mnt/files`, the
+password hashes and the host key included. Run SLM-OS only on a network
+whose every host is trusted. [`security.md`](security.md) has the
+threat model.
 
 ---
 
-## Configuration
+## Contents
 
-### lwIP Settings
+1. [Interfaces by platform](#interfaces-by-platform)
+2. [Services and their defaults](#services-and-their-defaults)
+3. [Bringing networking up](#bringing-networking-up)
+4. [Addresses: DHCP and the static fallback](#addresses-dhcp-and-the-static-fallback)
+5. [Shell commands](#shell-commands)
+6. [Build options](#build-options)
+7. [Configuration (lwIP)](#configuration-lwip)
+8. [Implementation](#implementation) (drivers, `net_pump`, lwIP integration)
+9. [QEMU configuration](#qemu-configuration)
+10. [Platform support](#platform-support) (the Jetson RJ45 and USB paths)
+11. [API reference](#api-reference)
+12. [Testing](#testing)
+13. [SSH](#ssh)
+14. [Future work](#future-work)
+
+---
+
+## Interfaces by platform
+
+| Platform | Interface | Driver | State |
+|---|---|---|---|
+| QEMU ARM64 | `eth0` | virtio-net, MMIO (`virtio_net.c`) | ✅ user-mode networking (`10.0.2.15`) |
+| x86-64 in QEMU | `eth0` | virtio-net, PCI (`virtio_net_pci.c`) | ✅ user-mode networking |
+| x86-64 test PC | none | none | ❌ the PC's Realtek NIC has no driver (#243) |
+| Raspberry Pi 5 | `eth0` | Cadence MACB/GEM in RP1 (`macb.c`) | 🟡 DHCP, ping and the telnet shell work; bulk receive collapses to 0.01-0.05 Mbit/s and the network stays degraded until a power cycle (#1425); pi-5-1 gets no carrier on any build (#1393) |
+| Jetson Orin Nano | `eth0` | RTL8168H on PCIe C8 (`eth_rtl8169.c`, `eth_rtl8169_hw.c`) | ✅ brought up from cold on every boot (#25); default route while it has carrier and a lease |
+| Jetson Orin Nano | `usb0` | USB CDC-ECM (`cdc_ecm.c`) over SLM-OS's own xHCI driver | ✅ an RTL8153 adapter behind a USB 2.0 hub, after SLM-OS powers XUSB up (#1084); the polled-driver grace window took board-to-host TCP from 3.6 to 326.9 Mbit/s (issue #1318, fixed by PR #1333) |
+| every platform | `lo` | lwIP loopback (`127.0.0.1`) | ✅ on-board TCP, used by the test suite's loopback round trip (#1347) |
+
+**Known Pi 5 problems.** The Pi 5 Ethernet is usable for a shell and not for
+bulk data:
+
+- **#1425:** under bulk receive (iperf3, `slm-xload.py`) throughput collapses
+  and the link stays degraded (ping RTT up to 2 s, slow shell) until a power
+  cycle. In the D1 campaign 15 of 19 iperf3 runs failed
+  ([results.md](results.md#network)).
+- **#1393:** pi-5-1 gets no Ethernet carrier on any build (PHY
+  auto-negotiation times out); the suite then skips its DHCP requirement by
+  name ([`testing.md`](testing.md#network-requirement-1347)).
+- **pi-5-2, PR #1496's suite boot (2026-12-08):** `eth0` bound a DHCP lease
+  early in the run, but `test_net_require_dhcp_bound` later got no lease within
+  20 s and two `test_netif_multi` tests failed; the cause was not established
+  ([`evidence/pi5-2-armstub/suite-boot-2026-12-08.txt`](evidence/pi5-2-armstub/suite-boot-2026-12-08.txt)).
+
+**Throughput.** Measured figures, with their manifests, are in
+[`results.md`](results.md#network):
+
+| Link | SLM-OS | Linux, same board | Source |
+|---|---|---|---|
+| Jetson `usb0`, TCP to / from the board | 338.9-339.5 / 326.2-327.6 Mbit/s (3 boots) | 355.4 / 346.6 Mbit/s | [results.md](results.md#network), D1, jetson-nano-1 |
+| Jetson `eth0` (RJ45), iperf3 TCP to / from the board, 60 s | 941.5 / 940.6 Mbit/s | 941.4 / 931.5 Mbit/s | [Onboard RJ45](#onboard-rj45-jetson-rtl8168-on-pcie-c8-25), jetson-nano-2, `evidence/nic-25/` (before D1) |
+| Pi 5 `eth0`, TCP to the board | 0.01-0.05 Mbit/s on the runs that completed (#1425) | 941.5 Mbit/s | [results.md](results.md#network), D1, pi-5-2 |
+
+---
+
+## Services and their defaults
+
+Every listener binds `0.0.0.0`, so it answers on every interface (`eth0`,
+`usb0`, `lo`). There is no option to restrict a service to one interface
+or peer; `ifconfig <if> down` takes a whole interface out of use.
+
+| Service | Port | Started by | Starts at boot by default | Authentication |
+|---|---|---|---|---|
+| Telnet shell (`telnetd`, the TCP shell) | TCP 2323 | `telnetd start [port]` | **Yes on Pi 5 and Jetson** (`NET_TELNETD_AUTOSTART=ON`); no on QEMU and x86-64 | **None, no encryption** |
+| SSH (`sshd`) | TCP 2222 | `sshd start [port]` | Only in a `NET_SSHD=ON` build: then yes on Pi 5 and Jetson (`NET_SSHD_AUTOSTART`), no elsewhere. A default build has no `sshd` at all; x86-64 never has it | Password (scrypt); refuses every login until the first `adduser` |
+| Telemetry feed (`telemetryd`) | TCP 2325 | `telemetry server start [port]` | No (`NET_TELEMETRYD_AUTOSTART=OFF`) | None (read-only feed) |
+| iperf3 server (`iperf3d`) | TCP and UDP 5201 | `iperf3 -s [-p port]` or `iperf3d start [port]` | No (`NET_IPERF3D_AUTOSTART=OFF`) | None |
+| Bulk transfer (`bulk`) | TCP 5002 in; connects out to 5003 | `bulk listen`, `bulk send <ip>` | No | None |
+| HTTP client (`http get`) | outbound only | `http get <url> <dest> [sha256]` | n/a | Plain `http://` only, no TLS; an optional SHA-256 rejects a wrong file |
+
+The telnet shell is the "TCP shell": `tcp_shell_server.c` speaks the telnet
+protocol (it negotiates ECHO, SGA, NAWS and TERMINAL-TYPE and maps IAC IP to
+Ctrl-C), and a raw `nc` client also works. Telnet and SSH sessions share one
+pool of 16 shell sessions (`MAX_TCP_SHELL_SESSIONS`); SSH takes at most 4 of
+them (`SSHD_MAX_SESSIONS`). A network session runs the same REPL as the serial
+console, with every command, and the prompt is `slmos> `.
+
+There is no `exit` or `logout` command: a session ends when the client
+disconnects (telnet: `Ctrl-]` then `quit`; OpenSSH: `~.` at the start of a
+line, or closing the client; `nc`: `Ctrl-C`). `telnetd kick <id>` ends a
+telnet session from the board (an SSH session: `sshd stop`, which ends
+them all).
+
+**Stopping the telnet shell.** At run time, run `telnetd sessions` first
+and `telnetd kick <id>` each open session, then `telnetd stop`: `stop`
+closes only the listener, sessions already open stay open, and once the
+listener is stopped `telnetd sessions` prints `telnetd: not running`
+instead of the list (`kick` still works with a known id). A later
+`net restart` or `net init` restarts a telnetd that was stopped while the
+network was down (see below). Sessions have no idle timeout. To build an image without it, pass the CMake
+option: `make kernel PLATFORM=JETSON_ORIN_NANO
+EXTRA_KERNEL_CMAKE_ARGS=-DNET_TELNETD_AUTOSTART=OFF` (it is not a Make
+variable). The autostart code also reads `/etc/telnetd.conf` (`enabled=`,
+`port=`), but no mount provides `/etc`, so that file cannot be used today
+(#1399).
+
+**Listeners after `net restart` (#1415).** `net restart` runs `net_shutdown()`
+then `net_init()`. Every running listener is released by its own owner and
+comes back on the same port; in QEMU (2026-12-13, `NET_SSHD=ON` image):
+
+```
+[INFO] net: telnetd listening again on port 2323
+[INFO] net: telemetryd listening again on port 2325
+[INFO] net: iperf3d listening again on port 5201
+[INFO] net: sshd listening again on port 2222
+Network restarted
+```
+
+The owners are the rows of `net_listen_services[]` in `kernel/net/lwip_slm.c`:
+telnetd, telemetryd, iperf3d, bulk (released, not restored: a transfer re-arms
+it) and sshd (`NET_SSHD` builds). `net_shutdown` records which of them were
+running and on which port, calls each row's release function, and aborts the
+active and TIME-WAIT connections; `net_init` then restarts the recorded ones.
+Open sessions do not survive: `net restart` over telnet ends that session
+(the command says so first). A listening pcb that no row owns is left open
+with a `listen pcb on port N has no owner row` warning: only the code that
+holds a pcb may free it, and a new listening service adds a row. A service
+stopped while the network is down (after `net_shutdown`, or after a failed
+`net_init`) is still restarted by the next successful `net_init`; stop it
+again after the restart to keep it down.
+
+Before #1415, `net_shutdown` closed every listening pcb itself, sshd's
+included, while sshd kept the pointer. The next listener created took the same
+memory slot (iperf3d's, in the lab), so after a reinit port 2222 refused
+connections, and `sshd stop` then closed iperf3d's listener.
+
+**Session slots (#1392).** Until #1392 the per-task session map was indexed by
+task id, so once ids passed `MAX_TASKS` (64; about 50 to 60 sessions after boot, #1392)
+every new network session's task stayed bound to the console and the network
+shells stopped answering. The map is indexed by task slot now. `net sessdiag`
+prints one line of per-session counters for checking that a closed session
+gives everything back; `bind_refused` should stay 0:
+
+```
+slmos> net sessdiag
+sessdiag: sess=0/16 tasks=6/64 ready=1 blocked=1 running=4 terminated=0 shell_tasks=0 max_task_id=7 bind_refused=0 tcpio=0 telnet_acc=1 sshd=0 sshd_acc=2 tcp_pcb=0 tcp_seg=0 pbuf_pool=0 lwip_heap=72 rust_heap=4096 free_pages=128139
+```
+
+`sess` is the shared shell-session pool, `tasks` the task table (live and by
+state), `shell_tasks` the live `shell-tcp*`/`sshd-*` tasks, `tcpio` the telnet
+I/O contexts (a closed one stays for 1.5 s while its heap delta settles),
+`telnet_acc`/`sshd_acc` the connections accepted, `tcp_pcb`/`tcp_seg`/`pbuf_pool`
+lwIP's pools, `lwip_heap` and `rust_heap` bytes in use and `free_pages` the PMM.
+
+---
+
+## Bringing networking up
+
+### QEMU
+
+`make run` attaches virtio-net with QEMU user-mode networking and forwards
+host `127.0.0.1:2323` to the guest's telnet port (see
+[QEMU configuration](#qemu-configuration)). A QEMU build does not start the
+network at boot; `net init` does, and DHCP binds within a few seconds. Real
+output (QEMU ARM64, main `a81f8838`, 2026-12-13):
+
+```
+slmos> net init
+Initializing network...
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing VirtIO-Net driver...
+[INFO] VirtIO-Net found at 0xa003e00 (mmio version=2)
+...
+[INFO] Network interface initialized: eth0 (virtio-net-mmio)
+[INFO]   MAC: 52:54:00:12:34:56
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[INFO] DHCP bound on eth0: IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+Network initialized successfully
+slmos> telnetd start
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+telnetd: listening on port 2323
+```
+
+From the host, `telnet 127.0.0.1 2323` (or `nc 127.0.0.1 2323`) gets a shell
+with no login:
+
+```
+SLM-OS Debug Shell (tcp)
+Type 'help' for available commands.
+
+slmos> net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: 10.0.2.15
+    Link: connected
+    DHCP bound at: 2.921654 s (boot clock)
+    Link changes: up=0 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=0
+    RX 10 pkts 1678 bytes (dropped 0)  TX 10 pkts 1238 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+```
+
+SSH in QEMU needs a `NET_SSHD=ON` build and a forward for port 2222, which
+`make run` does not add; [`ssh.md`](ssh.md#trying-it-in-qemu) has the command
+and the session.
+
+### Jetson Orin Nano (UEFI-direct)
+
+1. **Cables.** Plug the RJ45 into a switch with a DHCP server for `eth0`. For
+   `usb0`, an RTL8153 USB Ethernet adapter is the validated device (CDC-ECM
+   configuration 2) in a USB Type-A port; the validated setups have it
+   behind a USB 2.0 hub (on jetson-nano-2 hub `0bda:5489` port 3, root
+   port 6, `evidence/usb0-1318/README.md`), and the driver binds the first
+   CDC-ECM device on a one-tier hub. Other CDC-ECM adapters are untested.
+   `net_poll` retries USB enumeration and the CDC-ECM probe, so an adapter
+   plugged in after boot should attach; that has not been tested on
+   hardware, so plug it in before power-on. Either interface
+   alone is enough; without a DHCP server, set an address with `ifconfig`
+   ([next section](#addresses-dhcp-and-the-static-fallback)).
+2. **Build.** `make kernel PLATFORM=JETSON_ORIN_NANO` gives networking and
+   the telnet shell. For SSH add `NET_SSHD=ON`:
+   `make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON`. Deploy
+   `build/kernel/slmos.bin` with `scripts/jetson-uefi-deploy.sh`
+   ([`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md)).
+   The network starts at boot only because an autostart starts it (the
+   telnet shell, sshd in a `NET_SSHD=ON` image, or the iperf3 server with
+   `NET_IPERF3D_AUTOSTART=ON`); an image with all of them off boots with
+   the network down until `net init`. The console
+   shows which autostarts an image has: `[TELNETD] autostart: listening
+   on port 2323` and `[SSHD] autostart: listening on port 2222`. After
+   changing `NET_SSHD` or `EXTRA_KERNEL_CMAKE_ARGS`, check the build
+   directory reconfigured ([`building.md`](building.md#when-a-build-directory-reconfigures)).
+3. **Console.** The serial console (UARTC, 115200 8N1;
+   [`jetson-boot.md`](jetson-boot.md#serial-console)) shows the network coming
+   up. The shell prompt appears before the leases arrive, because DHCP waits
+   for carrier on each interface (from a jetson-nano-2 boot,
+   [`evidence/nic-25/final/slmos/final_image_c5e1e44e/raw/boot_console_slmos.txt`](evidence/nic-25/final/slmos/final_image_c5e1e44e/raw/boot_console_slmos.txt)):
+
+   ```
+   [INFO] Network interface initialized: usb0 (usb-cdc-ecm)
+   ...
+   [INFO] DHCP auto-start on usb0 deferred until link-ready (timeout 10000 ms)
+   ...
+   [INFO] rtl8168: up, MAC 3c:6d:66:b5:49:08, rings 1024/1024, MSI-X vector 0, PHY MCU code 0x0000
+   ...
+   [INFO] Network interface initialized: eth0 (rtl8168)
+   ...
+   [INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+   [INFO] DHCP auto-start on eth0 deferred until link-ready (timeout 10000 ms)
+   ...
+   [TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+   [TELNETD] autostart: listening on port 2323
+   ...
+   slmos>
+   ```
+
+   The `10.0.2.15` on `eth0` is the placeholder address, not a lease (see
+   [the next section](#addresses-dhcp-and-the-static-fallback)). A few seconds
+   later each lease prints `[INFO] DHCP bound on <if>: IP=... GW=...`, and
+   `ifconfig` shows `DHCP(bound)` with the address. In the D1 campaign
+   jetson-nano-1 accepted a telnet connection 45.8 s after power-on
+   (median, n=5; [results.md](results.md#boot-time)); the #25 RJ45 runs on
+   jetson-nano-2 measured 47.25 s to the first ping (a different board and
+   image).
+4. **Telnet.** `telnet <board-ip> 2323` gives a shell with no login.
+5. **SSH** (`NET_SSHD=ON` image). sshd starts at boot on port 2222 but
+   refuses every login until a user exists. On the serial console:
+
+   ```
+   slmos> adduser root <password>
+   slmos> sshd status
+   slmos> sshd fingerprint
+   ```
+
+   Then `ssh -p 2222 root@<board-ip>` and compare the host-key fingerprint
+   OpenSSH shows with `sshd fingerprint`. The details, including what does not
+   work, are in [`ssh.md`](ssh.md#operator-guide). Two Jetson-specific facts:
+   - **Every reboot forgets the user and makes a new host key** (#1400):
+     `/mnt/files` is RAM-backed on the Jetson. Run `adduser` again after each
+     boot, and expect OpenSSH's "REMOTE HOST IDENTIFICATION HAS CHANGED"
+     warning; remove the old key with `ssh-keygen -R "[<board-ip>]:2222"`
+     after checking the new fingerprint on the console.
+   - `adduser` also works from a telnet session, so anyone who can reach port
+     2323 can create an SSH user (#1518). The SSH password gate protects
+     nothing while the telnet shell is running.
+6. **Lab boards.** The lab's addresses, consoles and the scripted check of
+   both interfaces (`--net-smoke`: DHCP, ping, ARP, the telnet shell, SSH,
+   iperf3) are in [`lab-operations.md`](lab-operations.md#jetson-networking-smoke-test).
+   Three smoke runs after #1333 (jetson-nano-2, 2026-12-03) passed 12 of 12 checks each
+   ([`evidence/usb0-1318/raw/smoke-run1.txt`](evidence/usb0-1318/raw/smoke-run1.txt)
+   to `smoke-run3.txt`).
+
+With both interfaces up, `eth0` is the default route while it has carrier and
+a lease, and `usb0` takes over when the cable is pulled
+([Interfaces and routing](#interfaces-and-routing)).
+
+### Raspberry Pi 5
+
+`make kernel PLATFORM=RASPI5` (deploy: [`deploy/pi5-sdcard.md`](deploy/pi5-sdcard.md)).
+The telnet shell starts at boot as on the Jetson. `eth0` takes a DHCP lease
+when it has carrier (`PHY auto-negotiate timed out — no link` on the console
+means it has none, as on pi-5-1, #1393). Use it for the shell only: bulk
+transfers collapse (#1425). The host key and users of a `NET_SSHD=ON` build
+persist across reboots on the Pi 5, because `/mnt/files` is a LittleFS image
+on the SD card.
+
+---
+
+## Addresses: DHCP and the static fallback
+
+`NET_DHCP_AT_BOOT` (CMake, default ON) makes `net_init()` start a DHCP client
+on every interface. Each interface's DHCP waits for its carrier, so a boot
+with no cable never blocks.
+
+- **Timeout.** If no server answers within the DHCP timeout
+  (`NET_DHCP_TIMEOUT_DEFAULT_MS`, 10 s), the interface stops DHCP and falls back
+  to its static configuration, and `ifconfig` shows `DHCP(failed)`. DHCP is
+  retried on the next carrier up.
+- **What the fallback is (#1413).** The last non-zero address set with
+  `ifconfig <if> <ip> <netmask> <gateway>`. Before one is set, the fallback is
+  the attach-time placeholder: `10.0.2.15/24` with gateway `10.0.2.2` (QEMU's
+  user-mode addresses) on `eth0` whenever it has a driver (else on the
+  first interface to attach), and no address on any other. So a Jetson
+  `usb0` on a network without DHCP needs `ifconfig usb0 <ip> <mask> <gw>`. **On hardware the placeholder
+  is not a usable address:** a Jetson or Pi 5 `eth0` whose DHCP timed out
+  shows `10.0.2.15` and is reachable only after `ifconfig eth0 <ip> <mask>
+  <gw>` or a later lease. `net restart` re-attaches the interfaces and resets
+  each fallback to the placeholder. Before #1413 a set address was not kept as
+  the fallback, so `usb0` fell back to `0.0.0.0` after a DHCP timeout.
+- **Static address.** `ifconfig <if> <ip> <netmask> <gateway>` stops DHCP on
+  that interface and sets the address, which also becomes its fallback;
+  `ifconfig <if> dhcp` starts DHCP again (QEMU, 2026-12-13):
+
+  ```
+  slmos> ifconfig eth0 10.0.2.20 255.255.255.0 10.0.2.2
+  [INFO] Static IP set on eth0: 10.0.2.20
+  IP set to 10.0.2.20 on eth0
+  slmos> ifconfig eth0
+  eth0: flags=UP,STATIC,DEFAULT
+       ether 52:54:00:12:34:56
+       inet 10.0.2.20  netmask 255.255.255.0
+       gateway 10.0.2.2
+  slmos> ifconfig dhcp
+  [INFO] DHCP client started on eth0 (manual request)
+  DHCP enabled on eth0
+  ```
+
+- **Status.** `struct net_info.dhcp_status` reports DISABLED, PENDING, BOUND
+  or FAILED; `ifconfig` prints it as `DHCP(bound)`, `DHCP(pending)`,
+  `DHCP(failed)` or `STATIC`. Each bind prints `[INFO] DHCP bound on <if>:
+  IP=... GW=... Mask=...` once.
+- **Carrier changes.** On carrier down a bound lease is kept and DHCP still
+  discovering is paused; on carrier up the lease is re-confirmed, and a DHCP
+  that had timed out to the fallback starts again.
+
+`-DNET_DHCP_AT_BOOT=OFF` (through `EXTRA_KERNEL_CMAKE_ARGS`) leaves DHCP off
+until `ifconfig dhcp`.
+
+**Runtime DHCP API** (for tests and diagnostics):
+
+| Function | Purpose |
+|---|---|
+| `net_set_dhcp_timeout_ms(ms)` | Override the bind timeout at run time. 0 is an immediate timeout (tests). |
+| `net_get_dhcp_timeout_ms()` | Query the current timeout. |
+| `net_dhcp_check_timeout()` | Run the fallback check directly. Returns 1 if fallback fired, 0 otherwise. Lets tests trigger `NET_DHCP_FAILED` without racing the receive path. |
+| `net_get_dhcp_bind_count()` | Number of distinct DHCP-bound transitions since boot (#201). |
+| `net_get_static_fallback_if(idx, &ip)` | The address an interface falls back to (#1413). |
+
+---
+
+## Shell commands
+
+`help <command>` prints each command's help; `help net` lists only part of
+`net` (#1520), so the full list is here, from the handler in
+`kernel/src/net_shell.c`. Outputs below are from QEMU ARM64 (2026-12-13)
+unless marked.
+
+### net
+
+| Command | Does |
+|---|---|
+| `net init` (also `net start`) | Initialise lwIP and every registered NIC driver; start DHCP |
+| `net status` | One block per interface: address, link, DHCP bind time, carrier changes, packet counters |
+| `net stop` | Tear down: release leases, abort TCP connections, release listeners |
+| `net restart` | `net stop`, then `net init`; listeners come back ([above](#services-and-their-defaults)) |
+| `net linklog [n] [eth0\|usb0]` | Last n carrier changes on the boot clock |
+| `net dhcpbench <if> [n]` | Time n fresh DHCP exchanges as JSON lines. Releases the lease each time: run it from the serial console, not over a session on that interface |
+| `net watchdog [<ms>]` | Show or set the RX-stall watchdog threshold |
+| `net sessdiag` | Shell-session resource counters (#1392) |
+| `net pump [poll\|wake\|grace <ms>]` | `net_pump`'s cadence and counters ([Background net_pump task](#background-net_pump-task)) |
+| `net rx [direct\|copy]`, `net chksum [fast\|ref]`, `net memcpy [fast\|byte]` | A/B switches for the receive path ([Throughput tuning](#throughput-tuning)) |
+
+```
+slmos> net status
+Network: DOWN (not initialized)
+  Use 'net init' to initialize
+slmos> net pump
+net_pump: poll, yields 1, sleeps 316, irq wakes 0, grace 2 ms (grace yields 0)
+```
+
+### ifconfig
+
+```
+slmos> ifconfig
+eth0: flags=UP,DHCP(bound),DEFAULT
+     ether 52:54:00:12:34:56
+     inet 10.0.2.15  netmask 255.255.255.0
+     gateway 10.0.2.2
+```
+
+`ifconfig` lists every attached interface and `ifconfig <if>` one. `ifconfig
+[<if>] dhcp` and `ifconfig [<if>] <ip> <netmask> <gateway>` act on the named
+interface, else on the default-route interface; `DEFAULT` marks that one.
+`ifconfig <if> down` releases that interface's lease, takes it out of the
+route choice and discards its frames; `ifconfig <if> up` brings it back with
+DHCP. Before #25 the single interface was named `sl0`.
+
+### ping
+
+```
+slmos> ping 10.0.2.2 2
+PING 10.0.2.2: 2 packets
+Reply from 10.0.2.2: seq=1 time=1 ms
+Reply from 10.0.2.2: seq=2 time=0 ms
+
+--- 10.0.2.2 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss
+rtt min/avg/max = 0/0/1 ms
+```
+
+`ping <ip> [count]`, 4 packets by default. It takes an IPv4 address only;
+the shell has no name-lookup command. (`http get` does resolve names,
+through lwIP's DNS client and the server DHCP supplied.)
+
+### netstat
+
+```
+slmos> netstat
+Network Statistics:
+  RX packets: 2  bytes: 1180
+  TX packets: 3  bytes: 742
+  RX errors:  0  dropped: 0  no_buffers: 0
+  TX errors:  0
+RX-stall watchdog:
+  state:      armed  threshold: 60000 ms  idle: 1049 ms
+  events:     stalls=0  recoveries=0
+  pbuf pool:  0/1024  (peak 1, alloc-err 0)   tcp pcbs: 0/32
+  lwip heap:  72/4194304  (peak 480)
+Shell-tcp sessions:
+  opened:     0  closed: 0  active: 0  peak: 0
+  heap delta: last=0 max=0
+  leaks:      warnings=0  total=0 bytes
+```
+
+- `errors`: protocol or format errors the driver saw during TX/RX.
+- `dropped`: packets that reached lwIP but could not be queued (pbuf
+  allocation failed, or lwIP rejected the input).
+- `no_buffers`: the driver could not post a fresh RX buffer; non-zero means
+  sustained traffic overran the RX ring.
+
+### telnetd
+
+```
+slmos> telnetd start
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+telnetd: listening on port 2323
+slmos> telnetd status
+telnetd: running on port 2323 — accepted=0 active=0 max=16
+(a host client connects)
+slmos> telnetd sessions
+   ID  Peer IP          Port  Connected
+  ---  ---------------  ----  ---------
+    1  10.0.2.2         57122  14 s
+slmos> telnetd kick 1
+telnetd: kicked session 1
+slmos> telnetd stop
+telnetd: stopped
+```
+
+`telnetd start [port]` (default 2323), `stop` (open sessions live on),
+`status`, `sessions` (prints `telnetd: not running` once the listener is
+stopped, even while a session remains), `kick <id>`. `tcpsh` is a deprecated
+alias. The architecture is in [`shell.md`](shell.md) ("Multi-Session Shell").
+
+### telemetry server (telemetryd)
+
+A push-only TCP feed on port 2325 that carries the in-kernel `tel.*` message
+topics to a host-side monitor. No shell, no authentication.
+
+```
+slmos> telemetry server start
+[TELD] Listening on 0.0.0.0:2325 (telemetry feed)
+telemetry server: listening on port 2325
+```
+
+From the host, `nc <board-ip> 2325`:
+
+```
+# SLM-OS telemetryd v1
+# subscribe with: SUB <pattern>
+# default filter: tel.*
+tel.cpu seq=1 ts=9932 c0=100 c1=0 c2=0 c3=0
+tel.stl seq=2 ts=9933 att=0 ok=0 stl=0 emp=0 fll=0
+tel.mem seq=3 ts=9933 fp=144619 tp=252528 wev=0 xev=0
+```
+
+Six topics share the `tel.*` namespace: `tel.evi` (eviction decision or
+re-fault), `tel.inf` (inference call) and `tel.aix` (AI scheduler decision,
+only when an AI policy is active) are published per event; `tel.cpu`,
+`tel.stl` and `tel.mem` once a second from `net_poll`. `SUB <pattern>` sets
+the client's glob filter (default `tel.*`) and `BYE` closes. A slow client
+loses its oldest lines; the publisher never waits. `telemetry server
+stop|status|sessions|kick <id>` control it, and
+[`design/admin-telemetry-suite.md`](design/admin-telemetry-suite.md) §7.1 and
+§7.4 give the payload fields and the wire format.
+
+### iperf3 and bulk
+
+`iperf3 -s [-p <port>]` or `iperf3d start [<port>]` starts the iperf3 3.x
+server (default 5201); `iperf3d stop` and `iperf3d status` control it:
+
+```
+slmos> iperf3 -s
+[INFO] iperf3d: listening on port 5201
+iperf3: listening on port 5201
+slmos> iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+```
+
+A stock iperf3 client drives it (TCP `-P` 1 to 4, UDP `-P` 1, `-R`; `--bidir`
+refused; one test at a time). `bulk listen|send|status|stop|free` is the
+board side of the 1 GiB transfer benchmark. Both are described under the
+[Onboard RJ45](#iperf3-server) section, where they were built.
+
+### http
+
+```
+slmos> http get http://10.0.2.2:18089/blob.bin /mnt/files/blob.bin
+http: downloaded 1088 bytes to /mnt/files/blob.bin (status=200 sha256=76deeebe4746138ffe8f514880427d680ab9ffcf4aca5957b6cf49b87407a983)
+```
+
+`http get <url> <dest> [sha256]` downloads one file over plain HTTP
+(`http://` only, IPv4 address or name, 40 s overall timeout) into a mounted
+path, through a temporary file. With a SHA-256 the file is kept only if it
+matches. `kernel/src/net_http.c`, tests in `kernel/tests/test_net_http.c`.
+
+---
+
+## Build options
+
+Networking options are CMake options. `NET_SSHD`, `NET_SSHD_AUTOSTART` and
+`NET_SSHD_DEMO_ALLOW_ALL` are also Make variables (`make kernel NET_SSHD=ON`);
+the others are passed through `EXTRA_KERNEL_CMAKE_ARGS`, for example
+`make kernel EXTRA_KERNEL_CMAKE_ARGS="-DNET_IPERF3D_AUTOSTART=ON"`.
+
+| Option | Default | Effect |
+|---|---|---|
+| `ENABLE_NETWORKING` | ON on QEMU_VIRT, X86_64, RASPI5, JETSON_ORIN_NANO | lwIP, the drivers and every network command |
+| `NET_DHCP_AT_BOOT` | ON | `net_init()` starts DHCP on each interface |
+| `NET_TELNETD_AUTOSTART` | **ON on RASPI5 and JETSON_ORIN_NANO**, OFF elsewhere | Start the unauthenticated telnet shell (and the network) at boot |
+| `NET_TELEMETRYD_AUTOSTART` | OFF | Start the telemetry feed at boot |
+| `NET_IPERF3D_AUTOSTART` | OFF | Start the iperf3 server at boot |
+| `NET_SSHD` | OFF (every platform) | Build the SSH daemon and the `adduser`, `passwd`, `deluser`, `whoami` and `sshd` commands (ARM64 only; the SSH sources are not compiled for X86_64) |
+| `NET_SSHD_AUTOSTART` | ON on RASPI5 and JETSON_ORIN_NANO, OFF elsewhere | Start sshd at boot. No effect without `NET_SSHD=ON` |
+| `NET_SSHD_DEMO_ALLOW_ALL` | OFF | Debugging only: sshd accepts every login; the warning is printed only when autostart starts sshd |
+
+A build without `ENABLE_NETWORKING` compiles the network code out
+(`#if defined(ENABLE_NETWORKING)`). A new platform with a NIC needs a
+`struct net_driver`, its registration in `kernel/src/main.c` and the
+platform added to the `ENABLE_NETWORKING` default in `CMakeLists.txt`
+([`net-driver-checklist.md`](net-driver-checklist.md)).
+
+---
+
+## Configuration (lwIP)
 
 The lwIP stack is configured in `kernel/include/lwipopts.h`:
 
@@ -76,293 +638,6 @@ absorbs RX bursts without competing with TCP send buffers, ARP queues,
 or DNS state on the shared heap. See `kernel/net/lwip_slm.c` and
 issue #581 for the prior heap-exhaustion stall.
 
-### Default IP Configuration
-
-QEMU user-mode networking provides:
-
-| Parameter | Value |
-|-----------|-------|
-| IP Address | 10.0.2.15 |
-| Netmask | 255.255.255.0 |
-| Gateway | 10.0.2.2 |
-| DNS | 10.0.2.3 |
-
-The gateway (10.0.2.2) is the host machine from the VM's perspective.
-
-### Auto-DHCP at Boot
-
-The `NET_DHCP_AT_BOOT` CMake option (default ON) makes `net_init()`
-call `dhcp_start()` before returning, so the system comes up with a
-DHCP-assigned address without a manual `ifconfig dhcp` invocation.
-
-Behavior:
-- Non-blocking: lwIP runs DISCOVER/OFFER/REQUEST/ACK in the background
-  while `net_poll()` drives the timers.
-- Timeout: if no DHCP server responds within `dhcp_timeout_ms`
-  (`NET_DHCP_TIMEOUT_DEFAULT_MS` = 10 s at compile time, runtime-
-  adjustable via `net_set_dhcp_timeout_ms()`), the system stops DHCP
-  and falls back to the interface's static configuration: the last
-  non-zero address set with `net_set_static_ip_if()` (`ifconfig <if>
-  <addr>`), else the attach-time placeholder in the interface table
-  (eth0/usb0, below) (#1385; before, a set address was not kept as the
-  fallback, so usb0 fell back to 0.0.0.0). `net_get_static_fallback_if()`
-  reads it. The fallback lasts until the interface is re-attached:
-  `net restart` resets it to the placeholder.
-- Status: `struct net_info.dhcp_status` reports DISABLED, PENDING,
-  BOUND, or FAILED. `ifconfig` prints this as `DHCP(bound)` etc.
-
-Override with `-DNET_DHCP_AT_BOOT=OFF` to restore the previous
-manual-`ifconfig dhcp` behavior.
-
-**Runtime DHCP API** (primarily for tests and diagnostics):
-
-| Function | Purpose |
-|---|---|
-| `net_set_dhcp_timeout_ms(ms)` | Override the bind timeout at runtime. Accepts 0 for immediate fallback (tests). |
-| `net_get_dhcp_timeout_ms()` | Query the current timeout. |
-| `net_dhcp_check_timeout()` | Run the fallback check directly. Returns 1 if fallback fired, 0 otherwise. Used by tests to deterministically trigger `NET_DHCP_FAILED` without racing the recv path. |
-| `net_get_dhcp_bind_count()` | Number of distinct DHCP-bound transitions since boot. Increments on every false→true edge of `dhcp_supplied_address()`, i.e. every fresh bind after DISCOVER/OFFER/REQUEST/ACK. Used by tests (#201) to verify the bind announcement fired. |
-
-When DHCP binds successfully, `net_poll()` detects the transition and
-logs `[INFO] DHCP bound: IP=... GW=... Mask=...` once per bind. This
-saves the user from running `ifconfig` after boot just to discover the
-DHCP-assigned address.
-
----
-
-## Shell Commands
-
-### net
-
-Initialize or query network status.
-
-```
-SLM-OS> net init
-Initializing network...
-Network initialized successfully
-
-SLM-OS> net status
-Network: UP
-  Default route: eth0
-  Interface: eth0
-    IP Address: 10.0.2.15
-    Link: connected
-    Link changes: up=0 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=0
-    RX 412 pkts 51230 bytes (dropped 0)  TX 380 pkts 40112 bytes (errors 0, ring-full retries 0)
-```
-
-One `Interface:` block per attached interface (eth0, usb0).
-
-`net restart` runs `net_shutdown()` then `net_init()`. Every listening
-service is released by its own owner and comes back on the same port
-after the re-init (#1415):
-
-```
-[INFO] net: telnetd listening again on port 2323
-[INFO] net: iperf3d listening again on port 5201
-[INFO] net: sshd listening again on port 2222
-```
-
-The owners are the rows of `net_listen_services[]` in
-`kernel/net/lwip_slm.c`: telnetd, telemetryd, iperf3d, bulk (released, not
-restored: a transfer re-arms it) and sshd (NET_SSHD builds). `net_shutdown`
-records which of them were running and on which port, calls each row's
-release function, and aborts the active and TIME-WAIT connections; `net_init`
-then restarts the recorded ones. A listening pcb that no row owns is left open
-with a `listen pcb on port N has no owner row` warning
-(`net_shutdown_unowned_listeners()` counts them): only the code that holds a
-pcb may free it. A new listening service adds a row. A service stopped
-while the network is down (after `net_shutdown`, or after a `net_init` that
-failed) is still restarted by the next successful `net_init`, because its
-stop finds no listener and the recorded port stays. To keep it down, stop
-it again after the restart.
-
-Before #1415 `net_shutdown` closed every listening pcb itself, sshd's
-included, while sshd kept the pointer. The next listener created took the
-same memp slot (iperf3d's, in the lab), so `sshd stop` closed that one:
-after a reinit, port 2222 refused connections, and after `sshd stop` and
-`sshd start` iperf3d still reported `listening on port 5201` while 5201
-refused.
-
-`net sessdiag` prints one line of per-session resource counters for the
-network shells (telnetd and sshd), for checking that a closed session
-gives everything back:
-
-```
-sessdiag: sess=1/16 tasks=11/64 ready=3 blocked=2 running=6 terminated=0 shell_tasks=1 max_task_id=513 bind_refused=0 tcpio=1 telnet_acc=501 sshd=0 sshd_acc=0 tcp_pcb=1 tcp_seg=0 pbuf_pool=0 lwip_heap=144 rust_heap=4096 free_pages=904502
-```
-
-`sess` is the shared shell-session pool, `tasks` the task table (live
-and by state), `shell_tasks` the live `shell-tcp*`/`sshd-*` tasks,
-`tcpio` the telnet I/O contexts (a closed one stays for 1.5 s while its
-heap delta settles), `tcp_pcb`/`tcp_seg`/`pbuf_pool` lwIP's pools,
-`lwip_heap` and `rust_heap` bytes in use and `free_pages` the PMM.
-`bind_refused` counts session tasks the per-task session map could not
-record. Until #1392 the map was indexed by task id, so once ids passed
-`MAX_TASKS` (64; about 51 sessions after boot, or one session after a
-`coherency litmus`, #1351) every new session task stayed on the console:
-its banner went to the UART, it read UART input beside the serial shell,
-and the network shells stopped answering. The map is indexed by task
-slot now and `bind_refused` should stay 0.
-
-### ping
-
-Send ICMP echo requests to a remote host.
-
-```
-SLM-OS> ping 10.0.2.2
-PING 10.0.2.2: 4 packets
-Reply from 10.0.2.2: seq=1 time=1 ms
-Reply from 10.0.2.2: seq=2 time=0 ms
-Reply from 10.0.2.2: seq=3 time=0 ms
-Reply from 10.0.2.2: seq=4 time=0 ms
-
---- 10.0.2.2 ping statistics ---
-4 packets transmitted, 4 received, 0% packet loss
-rtt min/avg/max = 0/0/1 ms
-
-SLM-OS> ping 10.0.2.2 2
-PING 10.0.2.2: 2 packets
-Reply from 10.0.2.2: seq=1 time=0 ms
-Reply from 10.0.2.2: seq=2 time=0 ms
-
---- 10.0.2.2 ping statistics ---
-2 packets transmitted, 2 received, 0% packet loss
-rtt min/avg/max = 0/0/0 ms
-```
-
-### ifconfig
-
-Display or configure network interface. With auto-DHCP at boot, the
-default output shows the DHCP-bound state:
-
-```
-SLM-OS> ifconfig
-eth0: flags=UP,DHCP(bound),DEFAULT
-     ether 52:54:00:12:34:56
-     inet 10.0.2.15  netmask 255.255.255.0
-     gateway 10.0.2.2
-
-SLM-OS> ifconfig dhcp
-DHCP enabled on eth0
-
-SLM-OS> ifconfig usb0 192.168.1.100 255.255.255.0 192.168.1.1
-IP set to 192.168.1.100 on usb0
-```
-
-`ifconfig` lists every attached interface; `ifconfig <if>` shows one.
-`dhcp` and the static form take an optional interface name first and
-otherwise act on the primary (default-route) interface. `DEFAULT` marks
-the default-route interface. Before #25 the single interface was named
-`sl0`.
-
-The DHCP status label on line one is one of:
-- `DHCP(bound)` — DHCP server answered, this IP is a lease
-- `DHCP(pending)` — DHCP started, no offer yet (normal during boot)
-- `DHCP(failed)` — DHCP timed out, fell back to static IP
-- `STATIC` — DHCP disabled or never started
-
-### netstat
-
-Display network statistics.
-
-```
-SLM-OS> netstat
-Network Statistics:
-  RX packets: 42  bytes: 6048
-  TX packets: 38  bytes: 3192
-  RX errors:  0  dropped: 0  no_buffers: 0
-  TX errors:  0
-```
-
-Counter semantics:
-- `errors` — protocol/format errors seen by the driver during TX/RX
-- `dropped` — packets that reached lwIP but couldn't be enqueued (pbuf alloc failed, or lwIP netif input rejected the packet)
-- `no_buffers` — the NIC driver couldn't post a fresh RX descriptor after recv (virtqueue descriptor pool exhausted under burst). Nonzero here indicates sustained traffic overrunning the 16-buffer default pool.
-
-### telnetd
-
-Multi-session TCP shell — start the listener, then connect with
-`nc localhost 2323` or `telnet localhost 2323` from the host.
-`tcpsh` is a deprecated alias kept for backward compatibility.
-
-```
-SLM-OS> telnetd start
-[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
-telnetd: listening on port 2323
-
-SLM-OS> telnetd status
-telnetd: running on port 2323 — accepted=0 active=0 max=16
-
-SLM-OS> telnetd sessions
-   ID  Peer IP          Port  Connected
-  ---  ---------------  ----  ---------
-    1  10.0.2.2         40876  5 s
-
-SLM-OS> telnetd kick 1
-telnetd: kicked session 1
-
-SLM-OS> telnetd stop
-telnetd: stopped
-```
-
-The TCP shell uses the lwIP raw callback API (required because the
-port builds with `NO_SYS=1` / `LWIP_SOCKET=0`). Pi 5 and Jetson
-lab/demo builds default `NET_TELNETD_AUTOSTART=ON`; other platforms
-still need an explicit `-DNET_TELNETD_AUTOSTART=ON` plus
-`/etc/telnetd.conf` in the VFS to bring the daemon up automatically at
-boot. See
-`docs/shell.md` § Multi-Session Shell and
-`docs/archive/plans/multi-session-shell-plan.md` for the architecture.
-
-### telemetryd
-
-Push-only TCP server on port 2325 that bridges the in-process `tel.*`
-msg_router topics out to the network. A host-side monitor subscribes
-once and reads newline-terminated samples; no shell semantics, no
-authentication. Same trust-the-LAN posture as `telnetd`.
-
-```
-SLM-OS> telemetry server start
-[TELD] Listening on 0.0.0.0:2325 (telemetry feed)
-telemetry server: listening on port 2325
-
-SLM-OS> telemetry server status
-telemetry server: running on port 2325 — active=1 opened=1 closed=0 rejects=0
-  samples dequeued=12 delivered=12 dropped=0
-```
-
-From the host:
-
-```
-$ nc 10.0.2.15 2325
-# SLM-OS telemetryd v1
-# subscribe with: SUB <pattern>
-# default filter: tel.*
-tel.cpu seq=1 ts=120000 c0=42 c1=99 c2=18 c3=7
-tel.stl seq=2 ts=120000 att=12 ok=11 stl=0 emp=1 fll=0
-tel.mem seq=3 ts=120000 fp=10240 tp=12000 wev=0 xev=0
-tel.aix seq=4 ts=120010 p=m c=2 pa=1 pe=0 dt=8421 fb=0
-tel.inf seq=5 ts=120031 dt=42 ok=1
-tel.evi seq=6 ts=120052 dt=87 fb=0
-SUB tel.evi
-# filter=tel.evi
-tel.evi seq=7 ts=120120 dt=63 fb=0
-BYE
-```
-
-Six topics share the `tel.*` namespace:
-- **Event-driven** (publish on each occurrence): `tel.evi` (eviction decision / re-fault), `tel.inf` (inference call), `tel.aix` (AI scheduler decision — only when an AI policy is active).
-- **Periodic** (1 Hz from `net_poll`): `tel.cpu` (per-CPU load%), `tel.stl` (work-stealing deltas), `tel.mem` (memory pressure + eviction-count deltas).
-
-`SUB <pattern>` re-sets the per-client glob filter on the same
-connection (default `tel.*`); `BYE` closes gracefully. Slow-client
-back-pressure is per-client drop-oldest with line alignment — the
-publisher is never stalled. Build with `-DNET_TELEMETRYD_AUTOSTART=ON`
-to bring the listener up at boot. See
-`docs/design/admin-telemetry-suite.md` §7.1 for the per-topic payload
-field reference and §7.4 for the architecture and wire-format spec.
-
 ---
 
 ## Implementation
@@ -372,16 +647,24 @@ field reference and §7.4 for the architecture and wire-format spec.
 | File | Purpose |
 |------|---------|
 | `kernel/include/net.h` | Public network API |
-| `kernel/include/net_driver.h` | Driver abstraction (`struct net_driver`) |
+| `kernel/include/net_driver.h` | Driver abstraction (`struct net_driver`, the carrier contract) |
 | `kernel/include/lwipopts.h` | lwIP configuration |
-| `kernel/include/virtio.h` | VirtIO MMIO definitions |
-| `kernel/include/virtio_net.h` | VirtIO-Net MMIO driver API |
+| `kernel/net/lwip_slm.c` | lwIP wrapper: netifs, driver registration, DHCP and fallback, routing, `net_pump`, listener owners |
+| `kernel/net/sys_arch.c` | lwIP OS abstraction (`sys_now`, the core lock) |
 | `kernel/drivers/virtio_net.c` | VirtIO-Net MMIO driver (QEMU ARM64) |
 | `kernel/drivers/virtio_net_pci.c` | VirtIO-Net PCI driver (x86-64) |
-| `kernel/net/lwip_slm.c` | lwIP wrapper, netif, driver registration |
-| `kernel/net/sys_arch.c` | lwIP OS abstraction (sys_now, IRQ-safe locks) |
-| `kernel/src/net_shell.c` | Shell commands |
-| `kernel/tests/test_net.c` | Network tests |
+| `kernel/drivers/macb.c` | Cadence MACB/GEM driver (Pi 5) |
+| `kernel/drivers/eth_rtl8169.c`, `eth_rtl8169_hw.c` | RTL8168 driver (Jetson `eth0`) |
+| `kernel/drivers/pcie/` | PCIe C8 cold bring-up and guard (Jetson) |
+| `kernel/usb/class/cdc_ecm.c` | USB CDC-ECM class driver (Jetson `usb0`) |
+| `kernel/drivers/usb/xhci/` | xHCI host driver and the T234 XUSB cold bring-up |
+| `kernel/src/tcp_shell_server.c`, `telnet.c`, `telnetd_config.c`, `telnetd_autostart.c` | Telnet shell (port 2323) |
+| `kernel/src/tcp_telemetry_server.c` | Telemetry feed (port 2325) |
+| `kernel/net/iperf3d.c`, `iperf3_proto.c`, `bulk_xfer.c` | iperf3 server, bulk transfer |
+| `kernel/src/net_http.c` | HTTP client (`http get`) |
+| `kernel/net/ssh/` | SSH daemon (`NET_SSHD=ON` only; [`ssh.md`](ssh.md)) |
+| `kernel/src/net_shell.c` | Network shell commands |
+| `kernel/tests/test_net*.c`, `test_netif_multi.c` and the others in [Testing](#testing) | Network tests |
 
 ### Driver Abstraction
 
@@ -396,12 +679,17 @@ struct net_driver {
     void (*get_mac)(uint8_t mac[6]);
     bool (*link_status)(void);
     void (*tx_reap)(void);                       /* called from net_poll */
+    uint8_t  iface;      /* enum net_if_class: NET_IF_ETH (eth0) or usb0 */
+    uint32_t features;   /* NET_DRV_F_* (checksum offload, polled driver) */
+    uint32_t tx_depth;   /* TX descriptors the driver can hold in flight */
+    int (*send_sg)(const struct net_tx_seg *segs, unsigned nseg, size_t total,
+                   void *token);                 /* optional zero-copy TX */
 };
 
 void net_register_driver(const struct net_driver *drv);
 ```
 
-`net_init()` calls the registered driver's `init()` function; the lwIP netif
+`net_init()` calls each registered driver's `init()` (up to one per interface class) and attaches one netif per driver; the lwIP netif
 adapter (`lwip_slm.c`) funnels all packet I/O through the driver ops. Adding
 a new NIC driver means writing one C file that exports a `net_driver` and
 calling `net_register_driver()` before `net_init()` — no changes to lwIP
@@ -471,9 +759,10 @@ next `send()` runs.
 
 | Function | Description |
 |----------|-------------|
-| `net_init()` | Initialize VirtIO driver and lwIP stack |
+| `net_init()` | Initialise lwIP and every registered driver, attach the netifs, start DHCP and restart recorded listeners |
+| `net_shutdown()` | Release listeners through their owners, abort connections, detach the netifs |
 | `net_is_up()` | Check if network is initialized |
-| `net_poll()` | Poll for incoming packets (call frequently) |
+| `net_poll()` | Drain RX and TX completions and run lwIP timers (`net_pump` calls it) |
 | `net_ping()` | Send ICMP echo request |
 | `net_get_info()` | Get current IP configuration |
 | `net_set_static_ip()` | Configure static IP address |
@@ -773,13 +1062,28 @@ exercises `virtqueue_add_buf` / `virtqueue_get_buf` bookkeeping (free
 list, avail-idx wrap, descriptor reuse) independent of any device, so
 regressions in the cache-maintenance calls surface in `make test`.
 
-The current model is validated on QEMU and on the currently shipped real
-hardware paths (Pi 5 MACB/GEM and Jetson USB CDC-ECM). Additional
-real-hardware transports may still require platform-specific measures —
-see
-[`docs/net-dma-coherence.md`](net-dma-coherence.md) (#203) for the
-open questions and the verification plan for the first
-real-hardware NIC driver.
+The hardware drivers follow the same rule with their own memory layout:
+
+- **Pi 5 MACB** puts its descriptor rings in the Non-Cacheable DMA block
+  (`ncmem_alloc`, falling back to cacheable rings with explicit
+  maintenance) and cleans each TX buffer before handing it over and
+  invalidates each RX buffer before reading it (`kernel/drivers/macb.c`).
+- **Jetson RTL8168** puts its rings and tally block in the NC block and its
+  packet buffers in cacheable low pages, cleaned before TX and invalidated
+  after RX (`kernel/drivers/eth_rtl8169.c`).
+- **Jetson CDC-ECM and xHCI** use NC DMA pools for rings and bounce buffers
+  (`cdc_ecm: NC DMA pools ready` at boot).
+
+**DMA rule: DC CIVAC writes back dirty data before invalidating.** If the
+CPU holds a dirty line for a buffer the device has just written,
+`cache_invalidate_range()` first writes the stale CPU data to the PoC, over
+the device's data. A driver therefore cleans (or discards) an RX buffer
+before handing it to the device, and does not write it from the CPU while
+the device owns it. The investigation behind this section (#203, written
+before the hardware drivers existed) is archived at
+[`archive/investigations/net-dma-coherence.md`](archive/investigations/net-dma-coherence.md);
+the cross-CPU side of the cache model is in
+[`adr/0007-cross-cpu-coherency.md`](adr/0007-cross-cpu-coherency.md).
 
 ### Packet Header Size
 
@@ -866,16 +1170,27 @@ This provides user-mode networking where:
   host's LAN.
 - No root/admin privileges required
 
+`make test` uses `QEMU_TEST_NET`, the same devices with no host forward.
+
 ### Port Forwarding
 
-To expose additional guest ports to the host, extend the `hostfwd=`
-list — each entry forwards a single host:port to a guest port:
+`make run` forwards only the telnet port. For SSH, the telemetry feed or
+iperf3, run QEMU by hand with more `hostfwd=` entries, inside the same
+`systemd-run` memory and CPU caps `make test` uses (the root `CLAUDE.md`
+explains why). For example, for a `NET_SSHD=ON` image on QEMU ARM64:
 
-```makefile
-# Additional forward: host 2222 → guest 22 (for a future SSH server).
-QEMU_NET := -device virtio-net-device,netdev=net0 \
-            -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2323-:2323,hostfwd=tcp::2222-:22
+```bash
+systemd-run --user --scope -q -p MemoryMax=3G -p CPUQuota=200% \
+    timeout 600 qemu-system-aarch64 -machine virt -cpu cortex-a76 \
+    -smp cores=4 -m 1G -nographic -semihosting -accel tcg,tb-size=128 \
+    -global virtio-mmio.force-legacy=false \
+    -device virtio-net-device,netdev=net0 \
+    -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2323-:2323,hostfwd=tcp:127.0.0.1:2222-:2222 \
+    -kernel build/kernel/slmos.elf
 ```
+
+Keep each forward bound to `127.0.0.1`, so the guest's unauthenticated
+services are not reachable from the host's LAN.
 
 ---
 
@@ -885,9 +1200,9 @@ QEMU_NET := -device virtio-net-device,netdev=net0 \
 |----------|--------|-----------|--------|
 | QEMU virt (ARM64) | Implemented | VirtIO MMIO | `virtio_net.c` |
 | x86-64 QEMU | Implemented | VirtIO PCI | `virtio_net_pci.c` |
-| Raspberry Pi 5 | Implemented | Cadence MACB/GEM via RP1 | `macb.c` |
-| Jetson Orin Nano | Implemented | USB CDC-ECM over retained Tegra XHCI root-hub handoff | `cdc_ecm.c` + `kernel/drivers/usb/xhci/*` |
-| Jetson Orin Nano (onboard RJ45) | Implemented, UEFI-direct only (#25) | Realtek RTL8168H on Tegra234 PCIe C8, cold bring-up after UEFI-direct boot | `eth_rtl8169.c` (Jetson glue) + `eth_rtl8169_hw.c` (chip core) |
+| Raspberry Pi 5 | Implemented; bulk receive collapses (#1425), no carrier on pi-5-1 (#1393) | Cadence MACB/GEM via RP1 | `macb.c` |
+| Jetson Orin Nano (`usb0`) | Implemented, UEFI-direct (#1084) | USB CDC-ECM over SLM-OS's xHCI driver, after the XUSB cold bring-up (`xusb_t234_cold.c`) | `kernel/usb/class/cdc_ecm.c` + `kernel/drivers/usb/xhci/*` |
+| Jetson Orin Nano (`eth0`, onboard RJ45) | Implemented, UEFI-direct (#25) | Realtek RTL8168H on Tegra234 PCIe C8, cold bring-up after UEFI-direct boot | `eth_rtl8169.c` (Jetson glue) + `eth_rtl8169_hw.c` (chip core) |
 
 ### Onboard RJ45 (Jetson, RTL8168 on PCIe C8, #25)
 
@@ -1071,8 +1386,8 @@ One lwIP netif per registered driver class (`enum net_if_class`,
 
 | Name | Class | Driver | Fallback address when DHCP times out (until a static address is set) |
 |------|-------|--------|--------------------------------------|
-| `eth0` | `NET_IF_ETH` (default for a driver that sets no `.iface`) | Jetson RJ45 (RTL8168), Pi 5 MACB, QEMU/x86 virtio-net | 10.0.2.15/24 if it attached first |
-| `usb0` | `NET_IF_USB` | USB CDC-ECM adapter | 10.0.2.15/24 if it attached first, else none |
+| `eth0` | `NET_IF_ETH` (default for a driver that sets no `.iface`) | Jetson RJ45 (RTL8168), Pi 5 MACB, QEMU/x86 virtio-net | 10.0.2.15/24 (QEMU's placeholder) |
+| `usb0` | `NET_IF_USB` | USB CDC-ECM adapter | none while an `eth0` driver is registered (always on a Jetson whose RJ45 came up); 10.0.2.15/24 only when no `eth0` driver exists |
 
 - **Registration and hot plug.** A driver registered before `net_init()`
   attaches there; one registered later (CDC-ECM after a late USB
@@ -1082,8 +1397,9 @@ One lwIP netif per registered driver class (`enum net_if_class`,
   `net_unregister_class()` detaches a netif (lease released).
 - **DHCP on both.** Each netif runs its own DHCP client with the auto-DHCP
   rules above (deferred until carrier, fallback after the timeout, retry
-  on the next carrier up). Only the first netif to attach gets the
-  10.0.2.15 placeholder, so two netifs never share an address.
+  on the next carrier up). Only one netif gets the 10.0.2.15
+  placeholder (`eth0` whenever it has a driver, even if `usb0` attaches
+  first), so two netifs never share an address.
 - **Carrier per netif.** The #25 carrier contract holds per netif:
   `link_status()` is read for each attached netif on every poll, and
   `net_driver_link_event_from(drv, up)` latches on the netif of `drv`
@@ -1195,12 +1511,12 @@ unsupported options (`--bidir`, SCTP, UDP `-P` > 1, TCP `-P` > 4, blocks
 over 128 KB). The stock client is run exactly as for Linux:
 
 ```
-SLM-OS> iperf3 -s                 # or: iperf3d start [port]
+slmos> iperf3 -s                 # or: iperf3d start [port]
 server$ iperf3 -c <dut> -t 60 -O 2 -J
 server$ iperf3 -c <dut> -t 60 -O 2 -J -R
 server$ iperf3 -c <dut> -t 60 -O 2 -J -u -b 950M
 server$ iperf3 -c <dut> -t 60 -O 2 -J -u -b 950M -R
-SLM-OS> iperf3d status            # last test, bytes, Mbit/s, retransmits, UDP loss
+slmos> iperf3d status            # last test, bytes, Mbit/s, retransmits, UDP loss
 ```
 
 Data path: a TCP receiver frees each pbuf and calls `tcp_recved` in the
@@ -1276,12 +1592,12 @@ captures of iperf3 3.16 talking to itself.
 reference used):
 
 ```
-SLM-OS> bulk listen [MiB]          # store on TCP 5002; default 1024 MiB on Jetson
+slmos> bulk listen [MiB]          # store on TCP 5002; default 1024 MiB on Jetson
 server$ python3 bulk_xfer.py send <dut> /tmp/nic25_1g.bin   # -> sha_match
 server$ python3 bulk_xfer.py recv 300 &                     # listens on 5003
-SLM-OS> bulk send <server>         # sends the stored bytes back
-SLM-OS> bulk status                # bytes, us, Mbit/s, sha256
-SLM-OS> bulk free                  # release the store
+slmos> bulk send <server>         # sends the stored bytes back
+slmos> bulk status                # bytes, us, Mbit/s, sha256
+slmos> bulk free                  # release the store
 ```
 
 `bulk listen` allocates the store as 2 MiB PMM blocks (no contiguous
@@ -1360,147 +1676,45 @@ An explicit `SO_SNDBUF` is clamped to `net.core.wmem_max` (212992 on a
 stock host) and disables autotuning; with that ~416 KB buffer the
 sender's per-chunk file read and hash left the socket empty once per
 MiB in about half the runs (9.4-9.6 s per GiB instead of 9.13 s, with the
-receiver's 1 MiB window open throughout). `tools/bulk_xfer.py` no longer
+receiver's 1 MiB window open throughout). `docs/evidence/nic-25/tools/bulk_xfer.py` no longer
 sets it (tuning-log.md, iteration 5).
 
-### USB networking (Jetson, shipped path + archived bring-up)
+### USB networking (Jetson `usb0`)
 
-The Jetson USB CDC-ECM path tracked in #266 is now shipped for the
-validated `jetson-nano-2` lab topology: the onboard Realtek hub and the
-RTL8153 behind it are enumerated after SLM-OS powers XUSB up from cold
-(#1084), with no manual unplug/replug, then `net init`, DHCP, and ping
-all succeed. (It first shipped on the kexec path, with Linux handing the
-attached hub over; ADR 0018 removed that path.) The detailed bring-up and
-dead-end investigation record is archived at
-[`docs/archive/plans/jetson-usb-networking-plan.md`](archive/plans/jetson-usb-networking-plan.md).
-Follow-on broadening work is tracked in #384, #385, #386, and #387.
+`usb0` is a USB CDC-ECM Ethernet adapter driven through SLM-OS's own USB
+stack. After a UEFI-direct boot, `xusb_t234_cold.c` powers XUSB through
+BPMP, programs the pads from fuses and waits for the controller (its falcon
+boots from IFR firmware; nothing is loaded), the xHCI driver enumerates the
+USB 2.0 hub in front of the adapter (`0bda:5489` on jetson-nano-2) with
+`ADDRESS_DEVICE` BSR=0, and `cdc_ecm` binds the
+first downstream device that offers a CDC-ECM configuration (#1084). The
+validated adapter is an RTL8153 (configuration 2) on hub port 3 in the lab
+setups; a
+low-speed HID device on another port is skipped (#575). Hubs of hubs,
+several NICs and other USB classes are not supported (#384).
 
-**Phase 1** landed a platform-neutral USB core:
+`usb0` is a polled driver (`NET_DRV_F_POLLED`): `net_pump` keeps polling
+for a grace window after traffic instead of sleeping, which took
+board-to-host TCP from 3.6 to 326.9 Mbit/s (issue #1318, fixed by PR
+#1333; figures in
+[results.md](results.md#network)).
 
-- `kernel/include/usb.h` — `struct usb_device`, `struct usb_urb`,
-  `struct usb_hcd` ops table, standard descriptor layouts, and
-  standard request constants.
-- `kernel/usb/core/usb_core.c` — HCD registration, URB
-  submit / wait / cancel, descriptor parser (skips alternate
-  settings != 0 and class-specific descriptors), and the 10-step
-  root-port enumeration state machine (port reset → GET_DESCRIPTOR
-  stub → SET_ADDRESS → full descriptor → config tree → parse →
-  SET_CONFIGURATION → endpoint_configure).
-- `kernel/tests/test_usb_core.c` — 42 unit tests against a mock HCD:
-  URB lifecycle, URB cancel on a pending transfer, URB submit-wait
-  timeout (deferred control + cancel-on-expiry), descriptor parse
-  (valid, too-short input, invalid header, bad-bLength config
-  header, orphan endpoint, alt-setting skip, interface-table
-  overflow, endpoint-table overflow), full enumeration plus every
-  error-injection branch (port reset failure, device open failure,
-  SET_CONFIGURATION failure, endpoint_configure failure, generic
-  control-msg failure), device_close symmetry (fires on every
-  post-open error, does NOT fire when port_reset or device_open
-  failed), speed propagation, return-code contract (HCDs returning
-  a positive status-enum value are normalised to -USB_URB_IO_ERROR),
-  null-HCD / null-URB guards, and `usb_core_hotplug_poll`
-  (#309 re-plug entry: no-HCD safety, no-device-connected no-op,
-  attach enumeration, idempotence, enumerate-failure propagation).
-
-The core compiles on every platform (QEMU, Pi 5, Jetson, x86-64);
-HCD drivers that register against it are gated per-platform. The
-mock HCD has no hardware dependency, so `make test` runs the full
-suite on the host QEMU build.
-
-Phases 2-5 will add the CDC-ECM class driver, the XHCI host driver
-(`kernel/drivers/usb/xhci/`), the `net_driver` glue, and the
-reliability sweep (`labctl boot_test --count 10` with DHCP + ping).
-
-**Phase 2** landed the CDC-ECM class driver on top of the Phase 1 core:
-
-- `kernel/include/cdc_ecm.h` — public API (`cdc_ecm_probe_and_register`,
-  `cdc_ecm_reset` test hook, test-visible MAC parser, counters).
-- `kernel/usb/class/cdc_ecm.c` — probe (CDC control + data interface
-  scan, Ethernet functional descriptor walk, `iMACAddress` string
-  decode with locally-administered fallback), static 4-slot RX and
-  4-slot TX pools (2 KB per buffer, BSS today — Phase 3A XHCI
-  decides on NC-memory relocation), and a `struct net_driver` that
-  plugs directly into the existing `lwip_slm` glue.
-- `kernel/tests/test_cdc_ecm.c` — 29 unit tests against a CDC-ECM-
-  shaped mock HCD. Every public symbol and every error-injection
-  branch in `cdc_ecm.c` is covered: MAC-string parser edge cases,
-  full probe + driver registration, net `init` RX submission,
-  `send` (happy path, pool exhaustion, oversized, null), `recv`
-  (happy path, empty, small buffer truncation), fallback MAC
-  synthesis, probe rejection of non-CDC devices, pre-probe op
-  rejection (`NET_E_NOT_INIT`), `cdc_ecm_poll` safety, default MTU
-  when `wMaxSegmentSize == 0`, probe success when the functional
-  descriptor is absent, RX-error drop, and the Phase 4 chain
-  (`cdc_ecm_reset` forces re-probe; `net_poll` binds on
-  enumeration; idempotent after bind; safe with no HCD).
-
-**Phase 3A** (XHCI host controller) — status as of 2026-04-19:
-
-| Step | Status | Notes |
-|---|---|---|
-| 1-4 (capability probe, halt, ring allocation, NO_OP) | ✅ | Originally mothballed 2026-04-18; unblocked by PR #303 |
-| SMMU blocker | ✅ | PR #303 — a Linux kernel module (removed in #1252) suppressed arm-smmu's `.shutdown` callback and installed an identity IOMMU mapping for SLM-OS's NC region, so inherited SMMU state was usable across kexec (kexec-path history) |
-| 5 (port scan, slot addressing) | ✅ | PR #308 — `xhci_hcd_port_status`, `xhci_hcd_port_reset`, `xhci_hcd_device_open` with ENABLE_SLOT + ADDRESS_DEVICE(BSR=1), intercepted SET_ADDRESS |
-| 6 (control transfers) | ✅ | PR #308 — Setup / Data / Status Stage TRB builders + EP0 dispatch |
-| 7 (CONFIGURE_ENDPOINT + bulk) | ✅ | PR #308 — per-endpoint transfer-ring allocation, Normal TRB for bulk/interrupt |
-| Post-kexec retained hub handoff (history, removed in ADR 0018) | ✅ then | On `jetson-nano-2`, the Linux helper deauthorized the USB2 root hub before `kexec`, preserves the cleaned addressed slot-1 handoff, and skips only the stale slot-3 handoff. SLM-OS adopts the retained high-speed Realtek root hub with no manual re-plug. |
-| Minimal hub support | ✅ | `usb_core` has one-tier USB 2.0 hub scaffolding sufficient for the current Jetson lab path. The walker (#575) iterates every downstream port and commits to the first one that exposes a CDC-ECM configuration — non-CDC peripherals (keyboards/mice plugged into a USB-A pass-through dongle) are released via `device_close` and skipped. Still single-device-bound and single-tier (no hub-of-hub traversal). |
-| General USB host support beyond the current NIC path | ☐ Planned | Tracked in #384. The next step is to replace the current one-tier/root-hub-specific model with generic multi-device topology, hotplug, alternate-setting, and class-binding support. See `docs/archive/plans/usb-host-generalization-plan.md`. |
-| Phase 4 (lwIP integration) | ✅ | Validated on both `jetson-nano-2` (CDC-ECM on hub port 3, no other peripherals) and `jetson-nano-1` (CDC-ECM on hub port 3, low-speed HID on hub port 1 — the hub-walker fix in #575 makes this path work). `cdc_ecm` binds Config 2, DHCP succeeds, and `ping` to the gateway round-trips in ~2 ms on both. |
-
-Source layout in `kernel/drivers/usb/xhci/`:
-
-| File | Content |
+| Layer | Files |
 |---|---|
-| `xhci.c` | Controller init, capability/operational register setup, command ring, NO_OP, `xhci_op_r32/w32`, `xhci_ring_doorbell`, `xhci_cmd_submit_and_wait`, `xhci_event_ring_drain`, HCD op table |
-| `xhci_regs.h` | Register offsets and bitfield macros |
-| `xhci_ring.{c,h}` | Transfer-ring allocation + TRB enqueue with PCS flip |
-| `xhci_trb.h` | TRB layout + completion-code macros |
-| `xhci_ctx.h` | Slot / EP / Input context layout helpers keyed by DCI (CSZ-aware byte offsets, no overlaid C structs) |
-| `xhci_internal.h` | Cross-TU shared state (non-static via `extern`) and HCD-op prototypes |
-| `xhci_trb_build.h` | Pure-logic Setup/Data/Status/Normal TRB builders (shared with tests) |
-| `xhci_attach.h` | `STALE → WAIT_RECONNECT → FRESH` hot-plug state machine (pure logic, unit-tested) |
-| `xhci_device.c` | `port_status`, `port_reset`, `device_open` (ENABLE_SLOT, ADDRESS_DEVICE BSR=1), `device_close`, `endpoint_configure` |
-| `xhci_xfer.c` | `submit_urb` (control + bulk), `cancel_urb`, `poll`, transfer-event dispatcher; intercepts USB `SET_ADDRESS` since xHCI handles addressing |
-| `xhci_tegra.{c,h}` | Tegra234-specific FPCI / BAR2 register access + firmware header readout |
+| USB core (HCD ops, URBs, descriptor parser, enumeration, one-tier hub walk) | `kernel/include/usb.h`, `kernel/usb/core/usb_core.c` |
+| CDC-ECM class driver (`struct net_driver` for `usb0`) | `kernel/include/cdc_ecm.h`, `kernel/usb/class/cdc_ecm.c` |
+| xHCI host driver | `kernel/drivers/usb/xhci/xhci.c`, `xhci_device.c`, `xhci_xfer.c`, `xhci_ring.{c,h}`, `xhci.h`, `xhci_regs.h`, `xhci_trb.h`, `xhci_trb_build.h`, `xhci_ctx.h`, `xhci_attach.h`, `xhci_internal.h`, `xhci_xfer_helpers.h` |
+| Tegra234 XUSB | `xhci_tegra.h` (FPCI / BAR2 access), `xusb_t234_cold.{c,h}` (cold bring-up), `xusb_t234_padctl.h` (pad programming) |
 
-Tests covering the Phase 3A path (all run on every platform via
-`make test`):
+Every PORTSC read-modify-write starts from `xhci_portsc_neutral()`:
+carrying PED (write-1-to-disable) back disables the port.
 
-- `kernel/tests/test_xhci_ring.c` — 9 ring-allocation / enqueue
-  tests.
-- `kernel/tests/test_xhci_tegra.c` — 6 Tegra234 wrapper offset + CSB
-  paging tests.
-- `kernel/tests/test_xhci_device.c` — 26 tests: PORTSC decode (6
-  speeds + change-bit isolation + NULL-safety), context layout
-  (stride, offsets, DCI math, CSZ=0+CSZ=1 accessor round-trip +
-  neighbour non-bleed), hot-plug attach state machine (all 6
-  transitions + full replug walkthrough + idempotence).
-- `kernel/tests/test_xhci_xfer.c` — 14 TRB builder tests pinning
-  every bit (Setup TRT field, Data Stage DIR + ISP + length
-  truncate + 64-bit buffer, Status Stage IOC, Normal TRB IOC+ISP,
-  scratch-zeroing invariant).
-
-On other platforms networking continues to work via virtio-net
-(QEMU + x86-64) and MACB (Pi 5).
-
-### Build-Time Configuration
-
-Networking is gated behind the `ENABLE_NETWORKING` CMake option, which
-defaults `ON` on platforms that have a driver (QEMU_VIRT, X86_64) and
-`OFF` on the others. The option controls both the lwIP library
-compilation and the `ENABLE_NETWORKING` preprocessor define used in
-`test_net.c`, `shell.c`, `main.c`, and `test_harness.c`:
-
-```c
-#if defined(ENABLE_NETWORKING)
-// Networking code
-#endif
-```
-
-To enable networking on a platform without a driver, write a new
-`struct net_driver` implementation, register it during platform init,
-and add `-DENABLE_NETWORKING=ON` to the CMake invocation.
+The unit tests run on every platform in `make test`, against mock HCDs
+(no hardware): `test_usb_core`, `test_cdc_ecm`, `test_xhci_ring`,
+`test_xhci_tegra`, `test_xhci_device`, `test_xhci_xfer`
+(`kernel/tests/`). The bring-up record, including the kexec-era root-hub
+handoff that ADR 0018 removed, is archived in
+[`archive/plans/jetson-usb-networking-plan.md`](archive/plans/jetson-usb-networking-plan.md).
 
 ---
 
@@ -1632,325 +1846,55 @@ net_register_driver(&my_nic_driver);
 
 ## Testing
 
-Network tests are in `kernel/tests/test_net.c`. They fall into three tiers:
+The network tests are Unity suites in `kernel/tests/`, run by `make test`
+on QEMU ARM64 and x86-64 (QEMU's virtio-net with user-mode networking) and
+by the hardware suite runs on the boards. How to run them and what counts
+as a pass are in [`testing.md`](testing.md).
 
-**Tier 1 — IP utility functions** (run on any platform with
-`ENABLE_NETWORKING`, no device required):
+| Area | Files |
+|---|---|
+| Address helpers, driver contract, DHCP and fallback, virtqueue bookkeeping, live virtio-net TX/RX, IRQ/MSI-X, TX watchdog, listener owners across `net restart` (#1415) | `test_net.c` |
+| Carrier changes with a fake driver | `test_net_link.c` |
+| Two interfaces, routing, `ifconfig <if> down/up`, the static fallback (#1413) | `test_netif_multi.c` |
+| The network requirement (#1347): a DHCP bind within 20 s and a 1460-byte TCP round trip over `127.0.0.1` | `test_net_require.c`, named skips in `test_net_skip.h` |
+| Telnet protocol, `telnetd` commands and config, the telemetry feed | `test_telnet.c`, `test_telnetd_cmd.c`, `test_telnetd_config.c`, `test_tcp_telemetry_server.c` |
+| iperf3, bulk transfer, HTTP client, TCP PAWS | `test_iperf3.c`, `test_bulk_xfer.c`, `test_net_http.c`, `test_tcp_paws.c` |
+| RTL8168 chip core and rings (host-independent) | `test_rtl8168_hw.c`, `test_rtl8168_ring.c` |
+| USB core, CDC-ECM, xHCI (mock HCDs) | `test_usb_core.c`, `test_cdc_ecm.c`, `test_xhci_*.c` |
+| SSH (`NET_SSHD=ON` only; not on x86-64) | `test_sshd.c`, `test_host_key.c`, `test_passwd.c`, `test_wolf_heap.c`, `test_rng.c`, `test_sshd_autostart.c` ([`ssh.md`](ssh.md#tests)) |
 
-| Test | Description |
-|------|-------------|
-| `test_net_ip4_addr_*` | Address creation + edge cases |
-| `test_net_ip_to_str_*` | Address-to-string conversion |
-| `test_net_str_to_ip_valid` / `_invalid` | Parser correctness |
-| `test_net_ip_roundtrip` | Parse/format consistency |
-| `test_net_get_info_*` | Info-query edge cases |
-| `test_net_commands_without_init` | Graceful failure pre-init |
-| `test_net_get_stats_*` | Stats-struct safety |
+A test that needs hardware the board lacks skips with
+`TEST_IGNORE_MESSAGE`, never a silent pass; the network requirement may
+skip only by a name listed in `test_net_skip.h` (pi-5-1's missing carrier,
+#1393, is one). The live-integration list a new NIC driver must pass is in
+[`net-driver-checklist.md`](net-driver-checklist.md).
 
-**Tier 2 — virtqueue ring bookkeeping** (QEMU_VIRT only; exercises
-the MMIO driver's `virtqueue_add_buf` / `virtqueue_get_buf` against
-a synthetic virtqueue in BSS):
-
-| Test | Description |
-|------|-------------|
-| `test_virtqueue_add_buf_*` | Descriptor allocation, flags, exhaustion |
-| `test_virtqueue_avail_idx_beyond_size` | Avail ring wrap at TVQ_SIZE |
-| `test_virtqueue_get_buf_*` | Used ring read-back and descriptor free |
-| `test_virtqueue_add_two_distinct_buffers` | Independent slots |
-
-**Tier 3 — live integration against QEMU's virtio-net device** (runs
-on both ARM64 MMIO and x86-64 PCI paths):
-
-| Test | Description |
-|------|-------------|
-| `test_net_driver_registered` | Platform init hooked `net_register_driver()` |
-| `test_net_init_live` | Driver probes device, reads MAC, brings link UP; on a `net_init` failure it skips only when no NIC driver is registered, otherwise it fails with the driver error (#1347) |
-| `test_net_poll_after_init` | Recv path doesn't fault on empty ring |
-| `test_net_auto_dhcp_at_boot` | `NET_DHCP_AT_BOOT=ON` starts DHCP during init |
-| `test_net_dhcp_binds` | QEMU SLIRP answers DISCOVER → BOUND state |
-| `test_net_dhcp_fallback` | Forced timeout → `NET_DHCP_FAILED`, static IP restored |
-| `test_net_shutdown_clears_in_tree_listeners` | `net_shutdown` releases telnetd and telemetryd; `net_init` restores both on their ports |
-| `test_net_restart_each_service_accepts` | 3 restarts: no listener left without an owner, nothing running while down, then telnetd, telemetryd, iperf3d and (NET_SSHD) sshd accept on 127.0.0.1 on their original ports (#1415) |
-| `test_net_restart_then_sshd_stop_keeps_other_listeners` | NET_SSHD only: after a restart, `sshd_stop` refuses only sshd's port; the other listeners still accept, and `sshd_start` brings sshd back (#1415) |
-| `test_net_shutdown_leaves_unowned_listener_open` | A listener not in the owner table is warned about and left open, not freed behind its holder's back (#1415) |
-| `test_net_driver_tx` | Raw 64-byte frame traverses the TX virtqueue to completion |
-| `test_net_driver_has_tx_reap` | Driver exposes the async TX reap op (#204) |
-| `test_net_send_returns_quickly` | `send()` returns in <50 ms — guards against the spin-wait regression (#204) |
-| `test_net_send_oversized_rejected` | 2048-byte packet rejected with `NET_E_TOO_LARGE` (#204) |
-| `test_net_send_pool_exhaustion` | 32 submits without intervening poll never hit an unexpected error — only 0 or `NET_E_BUSY` (#204) |
-| `test_net_burst_8_sends_async` | 8 back-to-back submits succeed without blocking; pool absorbs them; `net_poll()` drains completions (#204) |
-| `test_net_irq_handler_registered` | MMIO driver called `gic_register_handler` — dispatch table points to `virtio_net_irq_handler` for the runtime IRQ (#204) |
-| `test_net_irq_handler_drains_tx` | Direct handler invocation bumps `virtio_net_get_irq_count()` and drains the TX used ring (#204) |
-| `test_net_msix_enabled` | PCI driver enabled MSI-X during init (#204 item 3) |
-| `test_net_msix_vector_is_in_range` | MSI-X vector is in the 50-63 reserved range (#204 item 3) |
-| `test_net_msix_handler_drains_tx` | Direct handler invocation bumps `virtio_net_pci_get_irq_count()` and drains the TX used ring (#204 item 3) |
-| `test_net_mmio_watchdog_quiet` / `test_net_pci_watchdog_quiet` | Watchdog stays silent on normal TX burst + drain (#204 item 4) |
-| `test_net_mmio_watchdog_fires_on_stall` / `test_net_pci_watchdog_fires_on_stall` | Synthetic trigger bumps the stall counter exactly once (#204 item 4) |
-| `test_net_require_dhcp_bound` | Some interface reaches a DHCP bind within 20 s; every board with a NIC, QEMU included (#1347, `docs/testing.md` "Network Requirement") |
-| `test_net_require_loopback_tcp_round_trip` | 1460-byte TCP echo over 127.0.0.1 through the loopback netif (#1347) |
-
-**Tier 4 — USB core against a mock HCD** (`kernel/tests/test_usb_core.c`,
-runs on every platform the test harness builds for — the mock HCD has
-no hardware dependency):
-
-| Test | Description |
-|------|-------------|
-| `test_urb_status_strings` | `usb_urb_status_str` handles every enum value plus a bad value |
-| `test_hcd_registration` | `usb_core_register_hcd` / `usb_core_get_hcd` round-trip |
-| `test_start_and_enumerate` | Happy-path boot → enumeration → CONFIGURED |
-| `test_enumerate_no_device` | Empty root port leaves `usb_core_first_device()` NULL |
-| `test_enumerate_speed_low_propagates` | Reported port speed is recorded on `dev->speed` |
-| `test_enumerate_port_reset_failure` | `port_reset != 0` bails before SET_ADDRESS |
-| `test_enumerate_device_open_failure` | `device_open != 0` bails before any control transfer |
-| `test_enumerate_set_config_failure` | SET_CONFIGURATION failure leaves the device un-exposed |
-| `test_enumerate_endpoint_configure_failure` | `endpoint_configure != 0` unwinds the enumeration |
-| `test_enumerate_control_failure` | Early GET_DESCRIPTOR failure bails without addressing |
-| `test_enumerate_resets_previous_device` | Failed re-enumerate must clear stale `first_device()` |
-| `test_descriptor_parse` | End-to-end parse populates ifaces + endpoints correctly |
-| `test_find_endpoint_direction_filter` | IN vs OUT selection works on a mixed-direction interface |
-| `test_find_endpoint_mismatch` | Missing ep / unknown iface / NULL dev return NULL |
-| `test_descriptor_parse_invalid_header` | Non-CONFIGURATION top-level descriptor rejected |
-| `test_descriptor_parse_too_short` | Undersized blob rejected without crashing |
-| `test_descriptor_parse_bad_config_blength` | Config header with `bLength != 9` rejected before `p` advances |
-| `test_descriptor_parse_oversized_rejected` | `raw_config_len > sizeof(raw_config)` rejected (prevents OOB walker read) |
-| `test_descriptor_parse_exact_cap_accepted` | `raw_config_len == sizeof(raw_config)` accepted (off-by-one guard on the cap) |
-| `test_hcd_reregister_same_is_silent` | Re-registering the same HCD pointer and clearing via NULL both stay silent — only a genuine two-HCD fight warns |
-| `test_descriptor_parse_interface_overflow` | More than `USB_MAX_INTERFACES_PER_DEV` interfaces: first N accepted, rest dropped without smearing their endpoints onto earlier interfaces |
-| `test_descriptor_parse_endpoint_overflow` | More than `USB_MAX_ENDPOINTS_PER_DEV` endpoints: first N accepted, rest dropped |
-| `test_descriptor_parse_orphan_endpoint` | Endpoint before any interface is skipped |
-| `test_cancel_pending_urb` | Deferred URB → `usb_cancel_urb` → status CANCELLED |
-| `test_cancel_with_no_hcd` | `usb_cancel_urb` returns `-USB_URB_IO_ERROR` for missing HCD / NULL URB |
-| `test_submit_urb_no_hcd` | Graceful failure with negative return when no HCD is registered |
-| `test_submit_urb_null_args` | NULL urb / NULL dev rejected without dereference |
-| `test_submit_urb_hcd_positive_normalized` | HCD returning positive status-enum value is normalised to `-USB_URB_IO_ERROR` (contract shield) |
-| `test_poll_no_hcd_is_safe` | `usb_core_poll` is a no-op with no HCD |
-| `test_poll_calls_hcd` | `usb_core_poll` dispatches to `hcd->poll` every call |
-| `test_control_msg_timeout` | Deferred control URB → `usb_wait_urb` times out, cancels, and returns `-USB_URB_TIMEOUT` |
-| `test_enumerate_closes_device_on_control_failure` | Post-open control failure fires `hcd->device_close` exactly once |
-| `test_enumerate_closes_device_on_set_config_failure` | Deep-pipeline SET_CONFIGURATION failure fires `hcd->device_close` |
-| `test_enumerate_no_close_on_port_reset_failure` | Pre-open port_reset failure does NOT call `device_close` (nothing to release) |
-| `test_enumerate_no_close_on_device_open_failure` | Failed `device_open` does NOT call `device_close` (HCD owns its own partial state) |
-| `test_control_msg_returns_actual_length` | `usb_control_msg` returns bytes transferred on success |
-| `test_control_msg_unknown_request_returns_error` | Unknown request → negative return |
-| `test_hotplug_poll_no_hcd_is_safe` | `usb_core_hotplug_poll` called before any HCD registration returns 0 without crashing |
-| `test_hotplug_poll_no_device_connected` | Mock HCD reports disconnected → no enumerate, no `device_open` |
-| `test_hotplug_poll_enumerates_on_attach` | Port reports connected → hotplug_poll drives full enumeration, returns 1 |
-| `test_hotplug_poll_idempotent_after_enumeration` | Once a device is present, subsequent polls return 0 and do not re-open the device — safe to call every `net_poll` tick |
-| `test_hotplug_poll_propagates_enumerate_failure` | Port connected but `device_open` fails → hotplug_poll returns the negative error, no stale device |
-
-**Tier 5 — CDC-ECM class driver against a mock HCD**
-(`kernel/tests/test_cdc_ecm.c`, runs on every platform the test
-harness builds for with `ENABLE_NETWORKING=ON`):
-
-| Test | Description |
-|------|-------------|
-| `test_parse_mac_string_happy` | 12-hex-char UTF-16LE string descriptor decodes to the expected 6-byte MAC |
-| `test_parse_mac_string_rejects_short_buffer` | 25-byte input rejected (header says 26) |
-| `test_parse_mac_string_rejects_wrong_type` | Non-`USB_DT_STRING` header rejected |
-| `test_parse_mac_string_rejects_non_ascii` | Any non-zero high byte of a UTF-16 unit rejected |
-| `test_parse_mac_string_rejects_non_hex` | Any non-`[0-9a-fA-F]` character rejected |
-| `test_parse_mac_string_null_args` | NULL `desc` or NULL output buffer rejected |
-| `test_probe_binds_and_registers` | Full probe → `net_register_driver` → MAC/MTU/endpoints all visible via public API |
-| `test_probe_skips_when_no_device` | `usb_core_first_device() == NULL` → probe returns 0 and leaves no driver registered |
-| `test_net_init_queues_rx_urbs` | `net_driver->init()` submits exactly one bulk IN URB per RX slot (4) |
-| `test_send_goes_to_bulk_out` | `send(buf, len)` copies the payload into a bulk-OUT URB and completes exactly once |
-| `test_send_busy_when_pool_full` | Submitting `CDC_ECM_TX_SLOTS + 1` without `tx_reap` returns `NET_E_BUSY`; after reap, the next submit succeeds |
-| `test_send_rejects_oversized` | Payload larger than `CDC_ECM_BUF_SIZE` returns `NET_E_TOO_LARGE` |
-| `test_send_rejects_null` | NULL buffer or zero length returns `NET_E_INVAL` |
-| `test_recv_returns_frame_and_resubmits` | Completed bulk-IN URB → `recv()` returns the frame + re-submits its URB so the RX pool stays full |
-| `test_recv_zero_when_nothing_ready` | `recv()` with no completions returns 0 (caller retries on next poll) |
-| `test_recv_handles_small_buffer` | `recv(buf, 32)` on a 128-byte frame copies exactly 32 bytes and does not scribble past |
-| `test_mac_fallback_when_imac_zero` | `iMACAddress == 0` → synthesised locally-administered MAC, unicast bit clear |
-| `test_probe_rejects_non_cdc_device` | Device with no CDC control/data interface pair fails probe with negative return AND clears `link_status`/MAC from a previous successful probe |
-| `test_probe_failure_clears_public_mac` | Failed probe clears `cdc_ecm_get_mac()` back to NULL (regression guard on probe-resets-state) |
-| `test_net_driver_ops_fail_when_unprobed` | `init` / `send` / `recv` on the registered driver all return `NET_E_NOT_INIT` when a subsequent probe failed |
-| `test_poll_before_probe_is_noop` | `cdc_ecm_poll` does NOT dispatch to `hcd->poll` when unprobed (guards the `if (cdc.probed)` gate) |
-| `test_poll_after_probe_dispatches_to_hcd` | `cdc_ecm_poll` dispatches to `hcd->poll` exactly once per call after a successful probe |
-| `test_default_mtu_when_mss_zero` | Functional descriptor with `wMaxSegmentSize == 0` → driver falls back to 1514 |
-| `test_probe_without_functional_descriptor` | Absent Ethernet functional descriptor → probe still succeeds with synthesised MAC + default MTU |
-| `test_rx_completion_error_drops_slot` | Bulk-IN URB completing with `USB_URB_STALL` bumps the RX counter but leaves no payload for `recv()` (driver never forwards errored frames) |
-| `test_cdc_ecm_reset_forces_reprobe` | After a successful bind, `cdc_ecm_reset()` clears the probed flag so the next `cdc_ecm_probe_and_register()` re-runs the full flow; re-registration targets the same driver pointer (Phase 4 public test-hook contract) |
-| `test_net_poll_binds_cdc_ecm_on_enumeration` | First `net_poll()` call with a usb_core that's seen enumeration invokes `cdc_ecm_probe_and_register` and ends with `net_get_driver()` populated — the Phase 4 wiring chain |
-| `test_net_poll_is_idempotent_after_bind` | 50 subsequent `net_poll()` ticks keep the same driver pointer (no re-probe, no re-register) — safe to call on every tick from `net_pump_task` |
-| `test_net_poll_no_hcd_is_safe` | `net_poll()` called before any HCD / device exists doesn't crash and doesn't register a driver (the cold-start path `net_pump_task` hits before `net_init`) |
-
-**Tier 6 — XHCI ring primitives** (`kernel/tests/test_xhci_ring.c`,
-runs on every platform; Phase 3A mothballed code kept for regression
-coverage per `docs/archive/plans/jetson-usb-networking-plan.md` §8):
-
-| Test | Description |
-|------|-------------|
-| `test_ring_init_rejects_null` | `xhci_ring_init` rejects NULL ring + NULL TRB buffer |
-| `test_ring_init_rejects_tiny` | `num_trbs < 4` rejected (need room for Link TRB + producer slots) |
-| `test_ring_init_zeroes_and_writes_link` | Init zeroes the buffer and writes a Link TRB with `TYPE=Link`, `TC=1`, cycle=0 |
-| `test_enqueue_rejects_null` | `xhci_ring_enqueue` rejects NULL ring / NULL TRB |
-| `test_enqueue_sets_cycle_to_pcs` | Enqueued TRB's cycle bit always matches ring PCS regardless of what the caller's TRB carried |
-| `test_enqueue_preserves_non_cycle_bits` | IOC / IDT / chain flags pass through unchanged — only the cycle bit is rewritten |
-| `test_enqueue_copies_payload` | All four dwords of the caller's TRB are copied into the ring slot |
-| `test_enqueue_wraps_at_link_trb` | 8-TRB ring → 7 usable slots; the 8th enqueue wraps to slot 0, toggles PCS, flips the Link TRB's cycle bit so the HC follows it |
-| `test_enqueue_double_wrap_toggles_pcs_back` | Two full wraps bring PCS back to the starting value (1 → 0 → 1) |
-| `test_event_ring_init` | `xhci_event_ring_init` zeroes the buffer and sets dequeue=0, ECS=1 |
-| `test_event_ring_peek_empty` | Empty ring (all cycle=0, ECS=1): peek returns false; dequeue doesn't advance |
-| `test_event_ring_peek_consumes_matching_cycle` | Synthetic event with cycle=ECS: peek returns it, advances dequeue, second peek sees mismatch |
-| `test_event_ring_peek_wraps_and_toggles_ecs` | 4 events consumed in a 4-TRB ring: dequeue wraps to 0, ECS toggles 1→0, subsequent peek against stale cycle=1 slots returns false |
-| `test_event_ring_dequeue_phys` | `xhci_event_ring_dequeue_phys` = base + dequeue × 16 (for ERDP programming) |
-| `test_event_ring_peek_null_args` | NULL ring / NULL out-param rejected without dereference |
-| `test_event_ring_peek_then_dequeue_phys_tracks_advance` | After every successful peek, `xhci_event_ring_dequeue_phys` reports the next-to-consume slot; regression cover for `xhci_send_noop` writing ERDP on every consumed event |
-| `test_event_ring_peek_skip_then_match_advances_through_all` | Models `xhci_send_noop`'s skip-and-continue loop: stale completion in slot 0 + real completion in slot 1 — both are consumed, both advance `dequeue_phys` |
-| `test_event_ring_dequeue_phys_after_wrap` | After a full lap (dequeue wraps, ECS toggles), `dequeue_phys` points at the ring base rather than past the end — guard against ERDP arithmetic going off the end |
-| `test_erst_entry_layout` | Event Ring Segment Table entry is 16 bytes, fields at spec-mandated offsets (xHCI 1.2 §6.5) — catches regressions from accidental padding after the driver switched ERST storage to `ncmem_alloc` |
-
-**Tier 7 — Tegra234 XHCI wrapper + CSB paging** (`kernel/tests/test_xhci_tegra.c`,
-runs on every platform; Phase 3A.2 of #266 IFR-bringup revival per
-`docs/archive/plans/jetson-usb-networking-plan.md` §9-10):
-
-| Test | Description |
-|------|-------------|
-| `test_csb_page_math_zero` | CSB address 0 decomposes to page=0, offset=0 |
-| `test_csb_page_math_falc_cpuctl` | `XUSB_FALC_CPUCTL` (0x100) → page=0, offset=0x100 |
-| `test_csb_page_math_mp_apmap` | `XUSB_CSB_MP_APMAP` (0x10181c) → page=0x80c, offset=0x01c — the exact value used to prove CSB paging control works on hardware |
-| `test_csb_page_math_mp_iload_base_hi` | `XUSB_CSB_MP_ILOAD_BASE_HI` (0x101a08) → page=0x80d, offset=0x008 — different page from APMAP, rules out accidental fixed-value decoding |
-| `test_csb_page_math_aru_scratch0` | `XUSB_CSB_ARU_SCRATCH0` (0x100100) → page=0x800, offset=0x100 — interesting corner case |
-| `test_csb_page_math_roundtrip_boundaries` | For a sampled set of addresses including 0x1ff / 0x200 / 0xffffffff, `(page_select(x) << 9) \| page_offset(x) == x` |
-| `test_csb_page_math_masks_are_sane` | CSB_PAGE_SELECT_SHIFT=9, SELECT_MASK=0x7fffff (23 bits), OFFSET_MASK=0x1ff (9 bits) — catches silent drift that would route CSB reads to the wrong register |
-| `test_fpci_cfg_offsets_match_linux` | FPCI register offsets CFG_1/4/7/ARU_C11_CSBRANGE/CSB_BASE_ADDR match `linux-xhci-tegra.c` verbatim |
-| `test_fpci_cfg1_bus_master_bit` | IO_SPACE_EN=bit 0, MEM_SPACE_EN=bit 1, BUS_MASTER_EN=bit 2 |
-| `test_fpci_bar_address_masks` | BASE_ADDR_SHIFT=15 / MASK=0x1ffff (BAR0, 32 KB aligned); BASE2_ADDR_SHIFT=16 / MASK=0xffff (BAR2, 64 KB aligned) |
-| `test_bar2_offsets_match_linux` | BAR2 ARU_MBOX_CMD/DATA_IN/DATA_OUT/OWNER, FW_SCRATCH, CSBRANGE, CSB_BASE_ADDR offsets match Linux reference |
-| `test_falcon_csb_offsets_match_linux` | CSB offsets FALC_CPUCTL/BOOTVEC/DMACTL, ARU_SCRATCH0, MP_ILOAD_BASE_LO/HI, MP_APMAP match Linux reference |
-| `test_falcon_cpuctl_bits` | STARTCPU=bit 1, STATE_HALTED=bit 4, STATE_STOPPED=bit 5 — pinned because Path 3 in §10.5 may write STARTCPU via CSB |
-| `test_fw_header_created_time_offset` | `fwimg_created_time` is at byte offset 44 in the firmware header |
-| `test_fw_ioctl_shift` | FW_IOCTL_TYPE_SHIFT=24, FW_IOCTL_CFGTBL_READ=17 — pinned despite the mailbox path being unsafe to call (see §9.2) |
-
-**Tier 8 — XHCI port/context/hot-plug** (`kernel/tests/test_xhci_device.c`,
-runs on every platform; covers Phase 3A Step 5 + #309 re-plug state machine):
-
-| Test | Description |
-|------|-------------|
-| `test_portsc_disconnected` | CCS=0 decodes to connected=false, speed=UNKNOWN regardless of speed bits |
-| `test_portsc_high_speed` / `_full_speed` / `_low_speed` / `_super_speed` | Each USB speed ID decodes to the correct `enum usb_speed` |
-| `test_portsc_unknown_speed_id` | Reserved speed ID → connected=true, speed=UNKNOWN, return=false so callers can flag |
-| `test_portsc_ignores_change_bits` | PRC / PEC / CSC do not perturb the (connected, speed) decode |
-| `test_portsc_null_output_safe` | Decode with both output pointers NULL does not crash |
-| `test_ctx_stride_matches_csz` | `xhci_ctx_stride(false)==32`, `(true)==64` — CSZ=0/1 baseline |
-| `test_ctx_dev_bytes` / `_in_bytes` | Device Context = 32 contexts, Input Context = 33 contexts, at either stride |
-| `test_ctx_dev_offset` / `_in_offset` | DCI-indexed byte offsets for both CSZ sizes |
-| `test_dci_ep_addresses` | `bEndpointAddress` → DCI math (ep 1 OUT→2, ep 15 IN→31, etc.) |
-| `test_ctx_accessor_round_trip_csz0` / `_csz1` | Writes at DCI N land at the exact byte offset for that stride |
-| `test_ctx_dev_neighbours_csz0` / `_csz1` | Write at DCI 3/5/7, confirm DCI 2/4/6/8 stay zero — catches CSZ=1 padding-split-across-DCI bugs |
-| `test_attach_wait_reports_disconnected_while_empty` | WAIT_RECONNECT + CCS=0 stays, reports disconnected |
-| `test_attach_wait_reconnect_advances_on_attach` | WAIT_RECONNECT + CCS=1 advances to FRESH and surfaces the speed |
-| `test_attach_fresh_passes_through_connected` / `_disconnect` | FRESH reports the raw CCS+speed; stays in FRESH regardless |
-| `test_attach_is_idempotent` | Repeated calls with the same inputs keep `transitioned=false` and `report_connected` stable |
-
-**Tier 9 — XHCI TRB builders** (`kernel/tests/test_xhci_xfer.c`,
-runs on every platform; covers Phase 3A Step 6 + 7b TRB construction):
-
-| Test | Description |
-|------|-------------|
-| `test_setup_stage_no_data` / `_data_out` / `_data_in` | Setup Stage TRT field (0/2/3), IDT bit, cycle bit, 8-byte Transfer Length, packed SETUP bytes |
-| `test_data_stage_in` / `_data_stage_out` | Data Stage DIR bit, ISP bit, length, 64-bit buffer address, cycle bit |
-| `test_data_stage_length_truncates` | Bits above 16:0 of `length` do not leak into TD Size / IT fields |
-| `test_status_stage_in` / `_status_stage_out` | Status Stage DIR + IOC; no data or length |
-| `test_normal_sets_ioc_isp` | Normal TRB has both IOC and ISP set |
-| `test_normal_64bit_address` | High 32 bits of a 64-bit buffer land in `param_hi` verbatim |
-| `test_normal_cycle_0` | Cycle bit is respected |
-| `test_builders_zero_scratch` | Every builder zeroes caller stack memory first — stack garbage never leaks into TRB bits the HC reads |
-
-Run tests with:
-
-```bash
-make test
-```
+On hardware, `scripts/tests/jetson-uefi-net-smoke.sh` (the deploy skill's
+`--net-smoke`) checks DHCP, ping, ARP, the telnet shell, SSH and iperf3 on
+both Jetson interfaces ([`lab-operations.md`](lab-operations.md#jetson-networking-smoke-test)).
 
 ---
 
 ## SSH
 
-The Phase 3 SSH daemon (#199) is wired against the same lwIP raw
-TCP API as telnetd, but with a wolfSSH 1.4.18 + wolfCrypt
-(wolfSSL 5.7.4) crypto stack on top. Enabled with
-`make kernel NET_SSHD=ON`.
-
-### Cryptographic surface
-
-| Layer | Choice |
-|---|---|
-| KEX | curve25519-sha256 |
-| Host key | Ed25519 (RFC 8032) |
-| Cipher | AES-256-GCM |
-| MAC | implicit (GCM tag) |
-| Password KDF | scrypt N=2^15, r=8, p=1 (RFC 7914) |
-
-Detailed crypto + entropy threat model: [`docs/security.md`](security.md).
-
-### Operator workflow
-
-```
-slmos> adduser root <password>          # bootstrap — opens the auth gate
-slmos> sshd start [port]                # default 2222; only needed if autostart is OFF
-slmos> sshd status                      # running state + KEX counters
-slmos> sshd fingerprint                 # SHA256:base64 — pin against client's known_hosts
-slmos> sshd regenerate-host-key         # compromise recovery
-```
-
-Then from the workstation:
-
-```
-ssh -p 2222 root@<board-ip>
-```
-
-### Configuration
-
-`/mnt/files/etc/sshd.conf` overrides the compile-time autostart
-default. Same flat `key=value` shape as `telnetd.conf`:
-
-```
-enabled=true
-port=2222
-```
-
-### Bootstrap gate
-
-`sshd_userauth_passwd` refuses every login attempt while
-`passwd_any_users()` is false. On a fresh image with
-`NET_SSHD_AUTOSTART=ON`, the listener accepts connections but no
-login can succeed until the operator runs `adduser` on the local
-console. That's what makes the autostart default-on flip safe on
-Pi 5 / Jetson lab images.
-
-### Concurrency
-
-- `SSHD_MAX_SESSIONS = 4` (raises in lockstep with the
-  `MAX_TCP_SHELL_SESSIONS = 16` shared shell-session pool).
-- One kernel task per connection. `wolfSSH_accept` runs on the
-  per-conn task; after KEX, the same task runs the shell REPL via
-  a `shell_io_ssh` backend over `wolfSSH_stream_read/send`.
-- Per-IP rate limiting is the open #199e gap.
-
-### File layout
-
-| Path | Purpose |
-|---|---|
-| `/mnt/files/etc/passwd` | User database (PHC-style scrypt entries) |
-| `/mnt/files/etc/ssh/host_ed25519_key` | 32-byte raw private seed |
-| `/mnt/files/etc/ssh/host_ed25519_key.pub` | OpenSSH-format public key line |
-| `/mnt/files/etc/sshd.conf` | Autostart config (optional) |
+The SSH daemon (wolfSSH, port 2222, `NET_SSHD=ON` builds only) is described
+in [`ssh.md`](ssh.md): build, first login, the Jetson's per-boot host key
+(#1400), what does not work yet, and the tests.
 
 ---
 
 ## Future Work
 
-- **Pi 5 NIC driver**: RP1 gigabit Ethernet driver
-- **Jetson onboard RJ45 follow-ups**: PHY RAM code (#1301), faster scatter-gather TX (#1302), TCP RTT from timestamps (#1300)
-- **TCP server**: Accept incoming connections
-- **HTTP client**: Download model updates
-- **mDNS**: Zero-configuration discovery
-- **TLS**: Secure communications
+- **Pi 5 Ethernet**: bulk receive collapse (#1425), pi-5-1 carrier (#1393)
+- **x86-64 test PC NIC driver** (#243)
+- **Jetson onboard RJ45 follow-ups**: PHY RAM code (#1301), scatter-gather TX (#1302), TCP RTT from timestamps (#1300)
+- **General USB host support** beyond the one-tier CDC-ECM path (#384)
+- **Authentication for the telnet shell, or SSH by default**, and user/kernel isolation (#29, #923)
+- **TLS** for the HTTP client; **mDNS**
 
-See `docs/archive/plans/networking-expansion-plan.md` for the full hardware-driver
-roadmap.
+The original hardware-driver roadmap is archived in
+[`archive/plans/networking-expansion-plan.md`](archive/plans/networking-expansion-plan.md).
 
 ---
 
-*Last updated: 30 November 2026*
+*Last updated: 14 December 2026*

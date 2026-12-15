@@ -292,9 +292,12 @@ struct builtin_component {
  * Sensor Monitor — rule-based threshold monitoring (no ML).
  *
  * Subscribes to /sensors/data, checks if the value exceeds a threshold,
- * and publishes alerts to /alerts/threshold. Demonstrates component
+ * and publishes alerts to /alerts/thresh. Demonstrates component
  * lifecycle and message routing without model loading.
  */
+static_assert(sizeof(SENSOR_MONITOR_ALERT_TOPIC) <= MSG_ROUTER_TOPIC_LEN,
+              "sensor_monitor alert topic exceeds the router's topic limit");
+
 /* State export for sensor_monitor stateful hot-swap.
  * Called from component_hot_swap_stateful before teardown. */
 static int sensor_monitor_alert_count = 0;
@@ -363,7 +366,7 @@ static void sensor_monitor_entry(void *arg)
                 alert[len++] = '0' + value % 10;
                 alert[len] = '\0';
 
-                msg_router_publish((const uint8_t *)"/alerts/threshold\0",
+                msg_router_publish((const uint8_t *)SENSOR_MONITOR_ALERT_TOPIC,
                                    (const uint8_t *)alert);
                 sensor_monitor_alert_count++;
                 uart_printf("[sensor_monitor] %s\r\n", alert);
@@ -388,8 +391,29 @@ static void sensor_monitor_entry(void *arg)
  * engine, and publishes classification results to /output/class.
  * Demonstrates the full AI inference pipeline within a component.
  *
+ * Waits for a message by sleeping, not by a yield loop (#1491). It used to
+ * run at NORMAL and yield(): a yield only picks a task of equal or higher
+ * priority, so the shell (IDLE, also on CPU 0) never ran until the 30 s
+ * idle timeout ended the component, and a `msg send /input/digits` typed
+ * after `component run` reached no subscriber. The router has no blocking
+ * receive, so it polls its mailbox every DIGIT_CLASSIFIER_IDLE_POLL_MS, as
+ * slm-runner does.
+ *
  * Prerequisites: MNIST model must be loaded via `model load /mnt/files/mnist.onnx`
  */
+#define DIGIT_CLASSIFIER_IDLE_POLL_MS 10u
+
+/* Set by digit_classifier_request_exit(): the running instance returns at
+ * its next poll instead of waiting out its idle timeout. Cleared by
+ * component_spawn_builtin before the task is queued, so a request made
+ * before the new task first runs still stops it. */
+static volatile uint32_t digit_classifier_exit_requested;
+
+void digit_classifier_request_exit(void)
+{
+    __atomic_store_n(&digit_classifier_exit_requested, 1u, __ATOMIC_RELEASE);
+}
+
 static void digit_classifier_entry(void *arg)
 {
     int comp_idx = (int)(uintptr_t)arg;
@@ -412,7 +436,8 @@ static void digit_classifier_entry(void *arg)
     uint64_t _hw_start = hw_timeout_start();
     int infer_count = 0;
 
-    while (!hw_timeout_expired(_hw_start, 30)) {
+    while (!hw_timeout_expired(_hw_start, 30) &&
+           !__atomic_load_n(&digit_classifier_exit_requested, __ATOMIC_ACQUIRE)) {
         char topic_buf[16];
         const char *data = msg_router_receive(
             comp_idx, topic_buf);
@@ -446,7 +471,7 @@ static void digit_classifier_entry(void *arg)
 
             _hw_start = hw_timeout_start();  /* Reset timeout */
         } else {
-            yield();
+            task_sleep_ms(DIGIT_CLASSIFIER_IDLE_POLL_MS);
         }
     }
 
@@ -506,7 +531,11 @@ static const struct builtin_component builtin_components[] = {
         .version = "1.0",
         .description = "MNIST digit classification via inference engine",
         .type = COMPONENT_TYPE_APPLICATION,
-        .priority = COMPONENT_PRIORITY_NORMAL,
+        /* The shell's priority (#1491). Its sleep already lets the shell run
+         * while it waits, but its publish on /output/class waits for each
+         * subscriber's ack with yield() only, and a subscriber on CPU 0
+         * below NORMAL would not run during that wait. */
+        .priority = COMPONENT_PRIORITY_IDLE,
         .entry = digit_classifier_entry,
         .model_name = "mnist",
     },
@@ -674,6 +703,9 @@ static int component_spawn_builtin(const struct builtin_component *bc, const cha
         __atomic_store_n(&echo_mailbox.ready, 0, __ATOMIC_RELAXED);
         __atomic_store_n(&echo_mailbox.ack, 0, __ATOMIC_RELAXED);
         __atomic_store_n(&echo_running, 1, __ATOMIC_RELEASE);
+    }
+    if (bc->entry == digit_classifier_entry) {
+        __atomic_store_n(&digit_classifier_exit_requested, 0u, __ATOMIC_RELEASE);
     }
 
     /* Pin component tasks to CPU 0 so they share the scheduler with shell

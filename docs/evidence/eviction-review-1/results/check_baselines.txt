@@ -1,0 +1,4 @@
+families: 150 traces; below-OPT 0; refsim comparisons 1800, mismatches 0
+pagesim: 80 traces; below-OPT 0; refsim comparisons 960, mismatches 0
+train: 8 traces; below-OPT 0; refsim comparisons 96, mismatches 0
+real: 8 traces; below-OPT 0; refsim comparisons 96, mismatches 0

@@ -21,15 +21,18 @@ exploratory research OS.
 Every measured figure on this page links to [`docs/results.md`](docs/results.md), where
 each one links to the manifest and raw output of its run (board, build, clocks,
 command, date). All were measured on 2026-12-06/07 at commit `602a5e55`, on one
-Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
+Jetson Orin Nano Super developer kit and one Raspberry Pi 5, except the
+Llama-3.2-1B GPU figures, measured with the same method on the same Jetson on
+2026-12-08 at commit `05ea3791`, and the power figures, measured on the same two
+boards on 2026-12-15 (UTC) with a rebuild of `602a5e55`.
 
 ## What is notable
 
 1. **Its own GPU and inference stack, no Linux.** SLM-OS powers the Jetson's
-   GPU up from cold and runs Qwen2.5-1.5B's whole forward pass as one GPU
-   program: a single command stream of tensor-core GPU kernels, submitted once
-   per token. It loads NVIDIA's signed GPU firmware and uses no NVIDIA driver or
-   CUDA runtime. The OS kernel, SMP scheduler, drivers and GGUF and ONNX
+   GPU up from cold and runs a language model's whole forward pass
+   (Qwen2.5-1.5B or Llama-3.2-1B) as one GPU program: a single command
+   stream of tensor-core GPU kernels, submitted once per token. It loads
+   NVIDIA's signed GPU firmware and uses no NVIDIA driver or CUDA runtime. The OS kernel, SMP scheduler, drivers and GGUF and ONNX
    runtimes are its own too: about 285,000 lines written for the project, tests
    and tooling included, excluding vendored and generated code.
    Sources: [code size by language](docs/results.md#code-size-and-test-suite),
@@ -46,6 +49,8 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
    about two thirds of llama.cpp's speed on a 64-token prompt and about half on
    a 2048-token one, so with a 2048-token prompt llama.cpp finishes a 256-token
    reply first. [Source](docs/results.md#language-model-inference-against-linux-jetson)
+   This holds for Qwen2.5-1.5B only: Llama-3.2-1B, the second model on the
+   GPU, is slower than llama.cpp ([Limits](#limits)).
 3. **Boots to a shell faster than the vendor Linux.** Jetson: **39.1 s** from
    power-on to the shell prompt, against 52.6 s to JetPack's login prompt
    (SLM-OS boots from NVMe, JetPack from an SD card). Raspberry Pi 5: **16.4 s**
@@ -62,17 +67,32 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
 
 ## Limits
 
-- **One model on the GPU.** Only Qwen2.5-1.5B has a working GPU program.
-  Llama-3.2-1B runs on the GPU but its output is wrong
-  ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)), so it
-  is supported on the CPU path only. SmolLM2-135M has no GPU program.
+- **Two models on the GPU, and only one is faster than llama.cpp.**
+  Qwen2.5-1.5B and Llama-3.2-1B have working GPU programs; SmolLM2-135M has
+  none. On the Jetson, Llama-3.2-1B decodes at 57.1 tok/s, 15 % slower than
+  llama.cpp (67.5 tok/s through its server) and 16 % slower than Ollama
+  (67.8). Its time to first token is 96 ms, against 41.2 ms for llama.cpp, at a
+  short prompt, and 8.2 s against 0.81 s at a 2048-token prompt: its prefill
+  and its decode slow down sharply as the context grows
+  ([#1488](https://github.com/SLM-OS/SLM-Operating-System/issues/1488)).
+  These speed figures were measured before the tokenizer fix (#1486, below)
+  and were not re-measured; the 2048-token prompt was 2280 tokens to SLM-OS
+  then. SLM-OS now tokenizes Llama 3 prompts as llama.cpp does
+  ([#1486](https://github.com/SLM-OS/SLM-Operating-System/issues/1486)), and
+  its greedy output keeps llama.cpp's tokens for the first 249, 25 and 244
+  tokens of three prompts, diverging at low-margin steps (0.039-0.049).
+  [Source](docs/results.md#llama-32-1b-against-linux-jetson)
 - **The CPU path is slow.** Single-thread decode is 12 times slower than
   llama.cpp's on the Jetson; SLM-OS's CPU forward pass is single-threaded
   ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
-- **Power is not measured for SLM-OS.** The kernel reads no power-rail sensor,
-  and lab power metering is in progress
-  ([labctl#94](https://github.com/johnjezl/Embedded-Lab-Control/issues/94)).
-  No efficiency claim is made.
+- **It uses more energy than Linux.** On the Jetson at matched clocks, decoding
+  Qwen2.5-1.5B takes 0.609 J per token at the wall plug, 9 % more than llama.cpp
+  (0.558 J) and 10 % more than Ollama (0.555 J). SLM-OS idles at 13.6 W, against
+  10.7 W for Linux at the same clocks and 8.0 W in the board's default power
+  mode. These are whole-board wall-plug readings at about 2 Hz; the boards' own
+  power sensors are not read yet
+  ([#1465](https://github.com/SLM-OS/SLM-Operating-System/issues/1465)).
+  [Source](docs/results.md#power-and-energy)
 - **No isolation yet.** Models, the shell and drivers run in kernel mode, and
   the default remote shell on the Pi 5 and the Jetson is an unauthenticated
   telnet server. User/kernel separation is planned
@@ -81,7 +101,9 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
   from the boot partition at boot). On the Pi 5, Qwen2.5-1.5B does not fit the
   model pool and Ethernet collapses under bulk traffic
   ([#1425](https://github.com/SLM-OS/SLM-Operating-System/issues/1425)).
-- **Scope of the comparison.** One board per platform, one campaign. llama.cpp
+- **Scope of the comparison.** One board per platform, one campaign (D1, 2026-12-06/07;
+  the Llama-3.2-1B figures were measured with the same method on 2026-12-08, and
+  power on 2026-12-15). llama.cpp
   and Ollama ran stock builds with default settings; a tuned llama.cpp might
   close part of the decode gap.
 
@@ -90,11 +112,16 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5.
 | Measure (board) | SLM-OS | Linux, same board | Details |
 |---|---|---|---|
 | Qwen2.5-1.5B decode, 64-token prompt (Jetson) | **53.92 tok/s** | llama.cpp 45.26; Ollama 45.59 | [inference](docs/results.md#language-model-inference-against-linux-jetson) |
-| Time to first token, 64 / 2048-token prompt (Jetson) | 76 ms / 2314 ms | **llama.cpp 52.4 ms / 1100 ms** | [inference](docs/results.md#language-model-inference-against-linux-jetson) |
-| Greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 19, 49 and 82 tokens of three prompts, then diverges at low-margin steps; on one prompt earlier than llama.cpp's own CPU build | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
+| Qwen2.5-1.5B time to first token, 64 / 2048-token prompt (Jetson) | 76 ms / 2314 ms | **llama.cpp 52.4 ms / 1100 ms** | [inference](docs/results.md#language-model-inference-against-linux-jetson) |
+| Qwen2.5-1.5B greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 19, 49 and 82 tokens of three prompts, then diverges at low-margin steps; on one prompt earlier than llama.cpp's own CPU build | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
+| Llama-3.2-1B decode, short prompt (Jetson) | 57.12 tok/s | **llama.cpp 67.52; Ollama 67.81** | [Llama](docs/results.md#llama-32-1b-against-linux-jetson) |
+| Llama-3.2-1B time to first token, short / 512 / 2048-token prompt (Jetson) | 96 ms / 832 ms / 8174 ms | **llama.cpp 41.2 ms / 200.7 ms / 813.2 ms** | [Llama](docs/results.md#llama-32-1b-against-linux-jetson) |
+| Llama-3.2-1B greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 249, 25 and 244 tokens of three prompts, then diverges at low-margin steps (0.039-0.049); same prompt tokens as llama.cpp since #1486 | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
 | Power-on to shell prompt (Jetson) | **39.1 s** (NVMe) | JetPack `login:` 52.6 s (SD card) | [boot](docs/results.md#boot-time) |
+| Wall-plug energy per token, Qwen2.5-1.5B decode, matched clocks (Jetson) | 0.609 J | **llama.cpp 0.558 J; Ollama 0.555 J** | [power](docs/results.md#power-and-energy) |
+| Wall-plug idle power at the prompt, matched clocks (Jetson) | 13.6 W | **10.7 W** (8.0 W in the default 25W mode) | [power](docs/results.md#power-and-energy) |
 | TCP over the same USB Ethernet adapter, to / from board (Jetson) | 338.9 / 326.5 Mbit/s | **355.4 / 346.6 Mbit/s** | [network](docs/results.md#network) |
-| Learned page eviction, 8 synthetic traces | fewer faults than the best of LRU, LFU and ARC on 7 of 8 (on one by only 1-3 points), but a trivial policy matches the MLP on 6 of 8 | — | [policies](docs/results.md#learned-kernel-policies) |
+| Learned page eviction | worse than the best simple policy on all 15 out-of-distribution workload points; better on 4 of 8 in-distribution scenarios (by 0.1-7 points, none held out), equal or worse on the rest | — | [policies](docs/results.md#learned-kernel-policies) |
 | Learned scheduling, deadline misses | no policy separates from the heuristic: run-to-run spread exceeds the differences | — | [policies](docs/results.md#learned-kernel-policies) |
 
 Bold marks the better figure where the two sides measure the same thing.
@@ -120,20 +147,26 @@ Virtual memory is a memory management technique that allows an operating system 
 
 Scheduling and page eviction are pluggable in SLM-OS, and learned policies ship
 beside classical ones. Trained today: a scheduler MLP (132,010 parameters) and
-MLP and XGBoost eviction models, beside the heuristic scheduler and LRU, LFU,
-ARC and the CACHEUS ensemble. A PPO scheduler is wired in but has no trained
+MLP and XGBoost eviction models (with the CACHEUS ensemble over the two),
+beside the heuristic scheduler and LRU, LFU and an ARC variant. A PPO scheduler is wired in but has no trained
 weights yet, and an XGBoost scheduler exists but was not confirmed active in the
 measured image. On the Jetson the scheduler and eviction MLPs can also run on
 the GPU. Trained models are compiled in only with
 `AI_WEIGHTS=real EVICTION_MODELS=ON`; default builds carry synthetic scheduler
 weights and no eviction models.
 
-The measurements so far are open questions, not wins. Learned eviction beats
-LRU, LFU and ARC on the project's own synthetic traces, but a trivial policy
-gets most of the same gain, and the eviction MLP breaks on a trace shape it was
-not trained on (98 % faults against LRU's 75 %). The scheduler results cannot
-separate the policies from noise on deadline misses. The CPU scheduler MLP
-takes 30 µs per decision on the Jetson.
+Learned eviction, as shipped, does not beat simple policies: out of
+distribution every learned policy faults more than the best simple one, on
+the scenarios held out from training and tuning none shows a win, and its
+earlier wins were on its own training traces. The review that found this
+([eviction-review-1](docs/archive/structural/eviction-review-1.md)) also
+found two things that may explain it, neither yet isolated: 8 of the
+models' 27 inputs are zero in the kernel, and the MLP, as measured, evicts
+the newest block. What held up is the cost argument: at 64 candidates an
+eviction decision
+(18–37 µs on the Jetson) is cheap against a fault (1.2 ms). Retraining with
+the inputs fixed, evaluated on held-out traces, is
+[the next experiment](https://github.com/SLM-OS/SLM-Operating-System/issues/1534).
 [Full results](docs/results.md#learned-kernel-policies)
 
 ## What runs where
@@ -145,7 +178,7 @@ takes 30 µs per decision on the Jetson.
 | Networking (telnet, optional SSH) | ✅ | 🟡 bulk traffic fails (#1425) | ✅ USB Ethernet and RJ45 | 🟡 QEMU only |
 | Persistent file storage | ❌ | ✅ SD card | ❌ | ❌ |
 | Language models on the CPU | ✅ small models | 🟡 small models only | ✅ | 🟡 |
-| Language models on the GPU | — | — | ✅ Qwen2.5-1.5B | ❌ blocked (#185) |
+| Language models on the GPU | — | — | ✅ Qwen2.5-1.5B, Llama-3.2-1B | ❌ blocked (#185) |
 | Camera (IMX219) | — | — | ✅ | — |
 | Learned policies (framework) | build option | ✅ default | ✅ default | build option |
 
@@ -173,8 +206,8 @@ The kernel is C; the inference and policy runtime is `no_std` Rust linked into
 the same image, and models run as kernel tasks. User-mode (EL0) programs exist
 for loaded ELF binaries, but the kernel is not yet separated from them (#29).
 On the Jetson, SLM-OS boots straight from the UEFI firmware (no Linux or
-bootloader in between), powers the GPU up from cold, and submits the Qwen
-forward pass as one GPU command stream.
+bootloader in between), powers the GPU up from cold, and submits the
+language model's forward pass as one GPU command stream.
 Details: [`docs/architecture.md`](docs/architecture.md); decisions:
 [`docs/adr/`](docs/adr/README.md).
 
@@ -241,14 +274,14 @@ The documentation index, by reader, is [`docs/README.md`](docs/README.md):
 
 ## Roadmap (planned, not done)
 
-- Fix Llama-3.2-1B on the GPU
-  ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)) and
-  speed up prompt processing
+- Llama-3.2-1B's speed at long contexts
+  ([#1488](https://github.com/SLM-OS/SLM-Operating-System/issues/1488)); speed up
+  prompt processing
   ([#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166)).
 - Multi-threaded CPU forward pass
   ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
-- Board power measurement, for an energy-per-token comparison
-  ([labctl#94](https://github.com/johnjezl/Embedded-Lab-Control/issues/94)).
+- Power telemetry from the boards' own sensors
+  ([#1465](https://github.com/SLM-OS/SLM-Operating-System/issues/1465)).
 - Pi 5 Ethernet under bulk traffic
   ([#1425](https://github.com/SLM-OS/SLM-Operating-System/issues/1425)) and
   cross-CPU wake without waiting for a tick
@@ -259,6 +292,10 @@ The documentation index, by reader, is [`docs/README.md`](docs/README.md):
   ([#1253](https://github.com/SLM-OS/SLM-Operating-System/issues/1253)).
 - x86-64 GPU compute
   ([#185](https://github.com/SLM-OS/SLM-Operating-System/issues/185)).
+- Learned eviction, second attempt: populate every model input, retrain,
+  and evaluate on held-out and out-of-distribution traces (deferred until
+  SLM-OS is more stable,
+  [#1534](https://github.com/SLM-OS/SLM-Operating-System/issues/1534)).
 - An MIT/BSD-compatible SSH and crypto stack
   ([#1258](https://github.com/SLM-OS/SLM-Operating-System/issues/1258)).
 
@@ -274,4 +311,4 @@ completing `LICENSES.md`, is
 [#1258](https://github.com/SLM-OS/SLM-Operating-System/issues/1258). A Jetson
 image also embeds NVIDIA's GPU firmware, which is under NVIDIA's terms, not MIT.
 
-*Last updated: 7 December 2026*
+*Last updated: 15 December 2026*

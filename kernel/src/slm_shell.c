@@ -53,6 +53,7 @@
 #include "timer.h"
 #include "task.h"
 #include "shell_session.h"
+#include "littlefs_slm.h"
 
 #include <stdint.h>
 #include <stddef.h>
@@ -2210,9 +2211,121 @@ static void slm_print_usage(void)
                "                                 Real-model golden on the GPU program\r\n");
 #endif
     shell_puts("  outcheck <handle>              GPU program vs CPU, 16 greedy tokens\r\n");
+    shell_puts("  trace <start [n]|stop|status|save <path>|clear>\r\n"
+               "                                 record weight/KV accesses of the forward pass\r\n");
     shell_puts("  runner start|stop|status       The slm-runner bus service\r\n");
     shell_puts("  ask    [--timeout S] \"<text>\"  Ask slm-runner over the "
                "message bus\r\n");
+}
+
+/* ---- slm trace (eviction-review-1) ----
+ *
+ * slm trace start [records]   arm the recorder (default 1048576 records)
+ * slm trace stop              stop recording, keep the buffer
+ * slm trace status            recorded / dropped / armed
+ * slm trace save <path>       write a SAT1 file (littlefs mount)
+ * slm trace clear             free the buffer
+ *
+ * SAT1 file: "SAT1", u32 version 1, u32 record size 16, u32 reserved,
+ * u64 records, u64 dropped, then the records (RustSlmAccessRecord). */
+
+#define SLM_TRACE_CHUNK 4096u
+
+static int slm_trace_save(const char *path)
+{
+    char resolved[VFS_MAX_PATH];
+    if (shell_resolve_path(path, resolved, sizeof(resolved)) < 0) {
+        shell_printf("slm trace: bad path %s\r\n", path);
+        return -1;
+    }
+    const char *subpath = NULL;
+    struct lfs_mount *mnt = vfs_get_mount_ctx(resolved, &subpath);
+    if (!mnt) {
+        shell_printf("slm trace: %s is not on a writable mount\r\n", resolved);
+        return -1;
+    }
+    uint64_t n = 0, dropped = 0;
+    uint32_t armed = 0;
+    rust_slm_trace_counts(&n, &dropped, &armed);
+    if (armed) {
+        shell_puts("slm trace: stop the recorder first (slm trace stop)\r\n");
+        return -1;
+    }
+    RustSlmAccessRecord *chunk = pmm_alloc_pages(
+        (SLM_TRACE_CHUNK * sizeof(RustSlmAccessRecord)) / 4096u);
+    if (!chunk) {
+        shell_puts("slm trace: no buffer\r\n");
+        return -1;
+    }
+    int fd = littlefs_file_open(mnt, subpath, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
+    if (fd < 0) {
+        pmm_free_pages(chunk, (SLM_TRACE_CHUNK * sizeof(RustSlmAccessRecord)) / 4096u);
+        shell_printf("slm trace: cannot create %s\r\n", resolved);
+        return -1;
+    }
+    struct {
+        char magic[4];
+        uint32_t version, rec_size, reserved;
+        uint64_t records, dropped;
+    } hdr = { {'S', 'A', 'T', '1'}, 1u, (uint32_t)sizeof(RustSlmAccessRecord), 0u, n, dropped };
+    int rc = 0;
+    if (littlefs_file_write(mnt, fd, &hdr, sizeof(hdr)) != (int)sizeof(hdr)) {
+        rc = -1;
+    }
+    for (uint64_t at = 0; rc == 0 && at < n;) {
+        uint32_t got = rust_slm_trace_copy(at, chunk, SLM_TRACE_CHUNK);
+        if (got == 0) {
+            break;
+        }
+        size_t bytes = (size_t)got * sizeof(RustSlmAccessRecord);
+        if (littlefs_file_write(mnt, fd, chunk, bytes) != (int)bytes) {
+            rc = -1;
+        }
+        at += got;
+    }
+    littlefs_file_close(mnt, fd);
+    pmm_free_pages(chunk, (SLM_TRACE_CHUNK * sizeof(RustSlmAccessRecord)) / 4096u);
+    if (rc != 0) {
+        shell_printf("slm trace: write to %s failed\r\n", resolved);
+        return -1;
+    }
+    shell_printf("slm trace: saved %lu records (%lu dropped) to %s\r\n",
+                 (unsigned long)n, (unsigned long)dropped, resolved);
+    return 0;
+}
+
+static int slm_trace(int argc, char *argv[])
+{
+    const char *op = argc >= 3 ? argv[2] : "status";
+    if (strcmp(op, "start") == 0) {
+        uint32_t cap = argc >= 4 ? (uint32_t)atoi(argv[3]) : 1048576u;
+        if (rust_slm_trace_ctl(0, cap) != 0) {
+            shell_printf("slm trace: cannot arm %u records (1..1048576)\r\n", (unsigned)cap);
+            return -1;
+        }
+        shell_printf("slm trace: recording (capacity %u records)\r\n", (unsigned)cap);
+        return 0;
+    }
+    if (strcmp(op, "stop") == 0) {
+        rust_slm_trace_ctl(1, 0);
+    } else if (strcmp(op, "clear") == 0) {
+        rust_slm_trace_ctl(2, 0);
+    } else if (strcmp(op, "save") == 0) {
+        if (argc < 4) {
+            shell_puts("Usage: slm trace save <path>\r\n");
+            return -1;
+        }
+        return slm_trace_save(argv[3]);
+    } else if (strcmp(op, "status") != 0) {
+        shell_puts("Usage: slm trace <start [records]|stop|status|save <path>|clear>\r\n");
+        return -1;
+    }
+    uint64_t n = 0, dropped = 0;
+    uint32_t armed = 0;
+    rust_slm_trace_counts(&n, &dropped, &armed);
+    shell_printf("slm trace: %s, %lu records, %lu dropped\r\n",
+                 armed ? "recording" : "stopped", (unsigned long)n, (unsigned long)dropped);
+    return 0;
 }
 
 /* Verbs that change global state: the registry, the session table, memory
@@ -2258,6 +2371,9 @@ int cmd_slm(int argc, char *argv[])
      * GPU program), relying on the runtime's own locks, not this one. */
     if (strcmp(verb, "stop")   == 0) return slm_stop(argc, argv);
     if (strcmp(verb, "list")   == 0) return slm_list();
+    /* Recorder state only, under the runtime's own short lock; it must
+     * be armable and stoppable while a prompt holds the mutation lock. */
+    if (strcmp(verb, "trace")  == 0) return slm_trace(argc, argv);
     if (strcmp(verb, "info")   == 0) return slm_info(argc, argv);
     if (strcmp(verb, "status") == 0) return slm_status();
     if (strcmp(verb, "stats")  == 0) return slm_stats(argc, argv);

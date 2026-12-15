@@ -42,7 +42,7 @@
 enum rng_source {
     RNG_SOURCE_NONE   = 0,  /* unprobed / no entropy available (treat as error) */
     RNG_SOURCE_RNDR   = 1,  /* ARM64 FEAT_RNG, available on Cortex-A78AE / Jetson */
-    RNG_SOURCE_RDRAND = 2,  /* x86-64 RDRAND, available on test-pc Skylake */
+    RNG_SOURCE_RDRAND = 2,  /* x86-64 RDRAND, available on test-pc (i3-12100F) */
     RNG_SOURCE_JITTER = 3,  /* SHA-256-mixed timer-jitter pool fallback */
 };
 

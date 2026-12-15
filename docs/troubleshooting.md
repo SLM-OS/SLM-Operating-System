@@ -2,9 +2,12 @@
 
 Symptoms and what to do about them, for development on a workstation and on
 the lab boards. Jetson boot problems have their own pages:
-[`jetson-boot.md`](jetson-boot.md), "Troubleshooting", and
-[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md),
-"Troubleshooting". Known open bugs are GitHub issues; search them before
+[`jetson-boot.md`](jetson-boot.md), "Troubleshooting",
+[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#troubleshooting)
+(deploy and boot path) and
+[`jetson-bringup.md`](jetson-bringup.md#troubleshooting) (bring-up messages);
+lab-side problems (power, serial, SDWire, the recovery strap) are in
+[`lab-operations.md`](lab-operations.md#troubleshooting). Known open bugs are GitHub issues; search them before
 debugging (`gh issue list --search "<words>"`).
 
 ---
@@ -17,7 +20,8 @@ The toolchains are not on PATH in this shell. Shells that load no profile
 (scripts, IDE tasks, agent shell tools) do not read `~/.bashrc`; put the PATH
 line in `~/.profile` as well and run make through a login shell,
 `bash -lc 'make test'` ([`setup.md`](setup.md#5-path-for-every-kind-of-shell)).
-`make check-tools` exits 0 even with tools missing (#1484), so read its lines.
+`make check-tools` exits 1 and ends with `Missing required tool(s): ...`
+naming each one; `[WARN]` lines are optional tools and do not fail it.
 
 ### x86-64: `#error "GSP_FW_*_PATH defines must be supplied by the build system"`
 
@@ -148,11 +152,13 @@ A call through a null or corrupted function pointer, or a corrupted saved
 context. Map other addresses in the dump to source lines with
 `aarch64-none-elf-addr2line -e build/kernel/slmos.elf <address>`.
 
-### `lua /mnt/files/demo.lua` stops with `attempt to call a nil value (field 'component_run')`
+### `lua /mnt/files/demo.lua` stops with `attempt to call a nil value (field 'component_run')` <!-- lua-admin-usage: ok -->
 
 The demo starts components, which is an admin binding: run it with
-`lua-admin /mnt/files/demo.lua` (#1483). The `topic name too long (max 15 bytes)` lines
-it prints, and `Alerts seen: 0`, are a known defect (#1397).
+`lua-admin /mnt/files/demo.lua`, as its usage line, `help lua` and
+[`demo.md`](demo.md) say (#1483). A build older than #1397 also prints
+`topic name too long (max 15 bytes)` for each alert and ends with
+`Alerts seen: 0`; the alert topic is `/alerts/thresh` now.
 
 ### `[msg] publish: topic name too long (max 15 bytes)`
 
@@ -259,8 +265,7 @@ The image was built without the GPU kernels or without the GA10B firmware
 (the boot log prints `ga10b-cold: GA10B firmware not embedded`), or the
 cold GPU bring-up failed (the boot log says at which step). See
 [`setup.md`](setup.md#7-optional-extras) and
-[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md), "GA10B cold
-bring-up".
+[`jetson-bringup.md`](jetson-bringup.md#ga10b-cold-bring-up).
 
 ### The serial console stalls during a large `slm` operation
 
@@ -283,8 +288,12 @@ ownership ([`lab-operations.md`](lab-operations.md), "Verify live board state
 first"). A Jetson whose `recovery_mode` binding is left asserted sits in USB
 Force Recovery: no console, no network.
 
-On a Jetson the console is the USB-C debug port (UARTC through the TCU), not
-the 40-pin header, which the CBB firewall blocks. If the firmware's
+On a Jetson the console is UARTC, which the lab reads through a CP2102
+USB-to-UART adapter registered in labctl (not the board's USB-C port, and not
+the 40-pin header, which the CBB firewall blocks;
+[`jetson-boot.md`](jetson-boot.md#serial-console)). A Jetson powered up less
+than 45 s after an OS poweroff can also stay silent (#1329): `power_off`, wait
+at least 45 s, `power_on`. If the firmware's
 `F11 to enter Boot Manager Menu.` line appears, the console works and the
 problem is in SLM-OS's boot.
 
@@ -299,7 +308,7 @@ boot it through a UEFI entry ([`deploy/jetson-uefi-direct.md`](deploy/jetson-uef
 An MMIO access reached a hardware block that is not powered. After
 ExitBootServices, XUSB, PCIe C8, the camera I2C bus and the GPU are off until
 their cold bring-up powers them, and each driver checks that before touching
-registers ([`jetson-boot.md`](jetson-boot.md)). A new access path needs the
+registers ([`jetson-bringup.md`](jetson-bringup.md)). A new access path needs the
 same check.
 
 ### Jetson: the board is powered, the console silent, telnet dead
@@ -307,7 +316,22 @@ same check.
 Most likely CPU 0 deadlocked with interrupts masked, as in #1093 (a Rust lock
 held by a preempted task, spun on from an IRQs-off path). Rust locks reached
 from IRQs-off paths must save IRQs or try-lock
-([`runtime/CLAUDE.md`](../runtime/CLAUDE.md)).
+([`runtime/CLAUDE.md`](../runtime/CLAUDE.md)). `thermal log 2000`, started
+before the hang, keeps printing from another CPU and shows which CPU stopped
+([`jetson-bringup.md`](jetson-bringup.md#troubleshooting)).
+
+### Jetson: SD Linux is needed but the board boots SLM-OS
+
+Expected on jetson-nano-2, whose BootOrder starts SLM-OS: reach SD Linux with
+the F11 boot manager ([`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md#ways-back-to-sd-linux),
+path A). A missed 5 s F11 window boots SLM-OS again; fetch new tokens and
+retry.
+
+### Jetson deploy script exits 5 (`ESP_NOT_PRESENT`)
+
+Right after SD Linux boots, SSH can answer before udev has created the ESP's
+device link (#1328). Nothing was written. Run the same command once more after
+10 s; a second exit 5 means the NVMe or its partition table is missing.
 
 ---
 

@@ -1,0 +1,9 @@
+scenario           uses rng distinct traces/5 seeds  embedded == training seed   
+single_inference   no       1                        42,123,456,789,1337         
+multi_model        yes      5                        42                          
+hot_swap           no       1                        42,123,456,789,1337         
+burst_load         no       1                        42,123,456,789,1337         
+mixed_priority     no       1                        42,123,456,789,1337         
+gpu_contention     yes      4                        none                        
+adversarial        no       1                        42,123,456,789,1337         
+multimodel_skew    no       1                        42,123,456,789,1337         

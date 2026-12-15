@@ -14,7 +14,7 @@ that was attempted but blocked.
 | QEMU | `QEMU_VIRT` (ARM64 Cortex-A76, 4 cores, GICv2/v3, PL011 UART) |
 | Pi 5 | `RASPI5` — Raspberry Pi 5 (BCM2712, 4× Cortex-A76, PL011 via RP1 + MACB) |
 | Jetson | `JETSON_ORIN_NANO` — Orin Nano Dev Kit (Tegra234, 6× Cortex-A78AE dual-cluster) |
-| x86-64 | `X86_64` — QEMU q35 + bare-metal dev PC (i7-6700, RTX 3050) |
+| x86-64 | `X86_64` — QEMU q35 + bare-metal dev PC (i3-12100F, RTX 3050) |
 
 **Legend:**
 
@@ -36,7 +36,7 @@ that was attempted but blocked.
 | SMP | ✅ 4 cores | ✅ 4 cores | ✅ 6 cores | ✅ 8 cores | [smp.md](smp.md) |
 | Memory management | ✅ | ✅ | ✅ | ✅ | [memory.md](memory.md) |
 | Preemptive multitasking | ✅ HW | ✅ HW (default `SECONDARY_PREEMPT=ON`) / 🟡 cooperative (`SECONDARY_PREEMPT=OFF` plus `EXTRA_KERNEL_CMAKE_ARGS="-DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON"`, see preemption.md) | ✅ HW (default `JETSON_HW_TICK=ON`) / 🟡 cooperative (`JETSON_HW_TICK=OFF`) | ✅ HW | [preemption.md](preemption.md) |
-| Networking | ✅ DHCP + ping (virtio-net) | 🟡 DHCP, ping and the telnet shell work; bulk receive collapses ([#1425](https://github.com/SLM-OS/SLM-Operating-System/issues/1425)) | ✅ DHCP, telnet, iperf3 (RJ45 RTL8168H on PCIe C8 + USB CDC-ECM) | 🟡 virtio-net in QEMU only; no driver for the PC's NIC (#243) | [networking.md](networking.md) |
+| Networking (telnet shell unauthenticated, at boot on Pi 5 and Jetson) | ✅ DHCP + ping (virtio-net) | 🟡 DHCP, ping and the telnet shell work; bulk receive collapses ([#1425](https://github.com/SLM-OS/SLM-Operating-System/issues/1425)) | ✅ DHCP, telnet, iperf3 (RJ45 RTL8168H on PCIe C8 + USB CDC-ECM) | 🟡 virtio-net in QEMU only; no driver for the PC's NIC (#243) | [networking.md](networking.md) |
 | GPU / accelerator inference | — | ❌ Hailo-8L NPU: inference never completes; path frozen ([ADR 0017](../adr/0017-hailo-path.md), [hailo-inference-wedge.md](../hailo-inference-wedge.md)) | ✅ GA10B, powered up from cold by SLM-OS; HMMA kernels and dispatcher | 🟡 SEC2 priv-lockdown blocks dispatch (#185) | [gpu-inference.md](gpu-inference.md) |
 | Storage / filesystem | ✅ RAM disk + LittleFS (not persistent) | ✅ persistent on the SD card (FAT32 + LittleFS image) | ✅ RAM-backed LittleFS (not persistent); models read from the NVMe ESP at boot ([ADR 0002](../adr/0002-uefi-model-delivery.md)) | ✅ RAM disk + LittleFS (not persistent) | [storage.md](storage.md) |
 | Shell / observability | ✅ | ✅ | ✅ | ✅ | [shell.md](shell.md) |
@@ -46,9 +46,9 @@ that was attempted but blocked.
 | Components (hot-swap) | ✅ | ✅ | ✅ | 🟡 no EL0 yet | [components.md](components.md) |
 | Lua scripting | ✅ 5.4.7 | ✅ | ✅ | ✅ | [lua.md](lua.md) |
 | Multi-session shell (TCP + telnet + telnetd) | ✅ | ✅ | ✅ (RJ45 RTL8168 + USB CDC-ECM) | ✅ | [shell.md](shell.md) |
-| SSH (port 2222, wolfSSH + wolfCrypt, Ed25519 + scrypt auth; built only with `NET_SSHD=ON`, default OFF) | ✅ | ✅ (autostart ON when built) | ✅ (autostart ON when built) | — not built (wolfSSH is ARM64-only) | [networking.md](networking.md) |
+| SSH (port 2222, wolfSSH + wolfCrypt, Ed25519 + scrypt auth; built only with `NET_SSHD=ON`, default OFF) | ✅ | ✅ (autostart ON when built) | ✅ (autostart ON when built; host key and users lost at every reboot, #1400) | — not built (CMake leaves the SSH sources out on x86-64) | [networking.md](networking.md) |
 | Generative SLM (GGUF) | ✅ CPU, small models (1 GB guest RAM) | 🟡 CPU: SmolLM2-135M measured; Qwen2.5-1.5B does not fit the 512 MB weight pool | ✅ CPU (Qwen2.5-1.5B, Llama-3.2-1B, SmolLM2-135M) + whole forward pass on the GPU for Qwen2.5-1.5B and Llama-3.2-1B (GPU program, `slm launch --gpu auto\|on`; Llama since [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)) | 🟡 SSE | [slm-integration.md](slm-integration.md) |
-| Camera (IMX219) | — | — | ✅ capture through the camera RTCPU (RCE) after a UEFI-direct boot | — | [jetson-camera-imx219-driver-notes.md](../jetson-camera-imx219-driver-notes.md) |
+| Camera (IMX219) | — | — | ✅ capture through the camera RTCPU (RCE) after a UEFI-direct boot | — | [jetson-camera.md](../jetson-camera.md) |
 | Testing / CI | ✅ full | 🟡 HW-in-loop | 🟡 HW-in-loop | ✅ QEMU + HW | [testing.md](testing.md) |
 
 ---
@@ -60,7 +60,8 @@ Additional notes:
   scheduler weights and no eviction models.
 - Measured figures for every row that has one (inference, boot, network,
   kernel benchmarks, learned policies) are in [`../results.md`](../results.md),
-  campaign of 2026-12-06/07 at `602a5e55`.
+  campaign of 2026-12-06/07 at `602a5e55` (Llama-3.2-1B on the GPU: same method,
+  2026-12-08 at `05ea3791`).
 
 ## How to use these sheets
 
@@ -74,4 +75,4 @@ Additional notes:
 - [`../design/`](../design/) — design specs and engineering proposals (forward-looking).
 - [`../contracts/`](../contracts/) — stable interface contracts (e.g. runtime blob formats, device-file layout).
 
-*Last updated: 7 December 2026*
+*Last updated: 14 December 2026*

@@ -2,7 +2,7 @@
  * arch/x86_64/rng.c - x86-64 RDRAND probe + reader.
  *
  * RDRAND is advertised via CPUID.01H:ECX bit 30. Available on test-pc
- * (Skylake i7-6700) and every subsequent Intel and AMD generation
+ * (Skylake, test-pc's Alder Lake i3-12100F) and every subsequent Intel and AMD generation
  * SLM-OS targets. RDRAND can return CF=0 (no data) under sustained
  * load; the Intel SDM recommends retrying up to ten times before
  * declaring the source dead. We retry sixteen times per call,

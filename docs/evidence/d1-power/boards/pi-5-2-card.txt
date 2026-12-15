@@ -1,0 +1,5 @@
+pi-5-2 card, labctl sdwire_hash, as found and as left (restored, not booted after the restore; board off, card on DUT)
+kernel_2712.img        7218fe57f90ecff03d13f252218ae32c937d297ec5e9547e8c0af4355992d1f2
+config.txt             b72050f2f4b039b82492e07cf5a7c8c498dbf0b649f17ba2c8a999d8584768b4
+autoboot.txt.disabled  cdaf077446de4b3b62fb7518fcb0959cff8442e22d127dac7ad117a957bd3327
+autoboot.txt           absent

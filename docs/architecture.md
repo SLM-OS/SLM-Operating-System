@@ -29,7 +29,9 @@ at 512 and 2048 tokens. Qwen2.5-1.5B and Llama-3.2-1B have working GPU programs 
 RoPE pairing was fixed in #1431), and the CPU forward pass is
 single-threaded and far slower than llama.cpp's (#1170). SLM-OS reaches its
 shell 39.1 s after power-on on the Jetson (JetPack: 52.6 s to `login:`, from
-an SD card) and 13.65 s on the Pi 5. Board power under SLM-OS is not measured.
+an SD card) and 13.65 s on the Pi 5. Measured at the wall plug on 2026-12-15 (UTC),
+SLM-OS uses 9 % more energy per token than llama.cpp on the Jetson at matched
+clocks, and idles higher than Linux on both boards.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -545,7 +547,8 @@ docs/              documentation; docs/adr/ for decisions
 `make test` builds a test kernel (`ENABLE_BOOT_TESTS`) and runs the
 suites in `kernel/tests/` under QEMU, together with host-side checks under
 `scripts/` (for example `check-cpu-cache-maint.py`,
-`check-gpu-shell-lock.py`, `check-gpu-lock-print.py`, `check-emc-rate-path.py`, `check-rust-locks.py`). The Rust crate has
+`check-gpu-shell-lock.py`, `check-gpu-lock-print.py`, `check-emc-rate-path.py`, `check-rust-locks.py`,
+`check-lua-admin-usage.py`). The Rust crate has
 host unit tests, run twice by `make runtime-test` (`--features slm`, then
 `--features slm,ai_eviction_models`; `Makefile`), which the ARM64
 `make test` runs too, in its own cargo target dir (#1365 L5). Test kernels

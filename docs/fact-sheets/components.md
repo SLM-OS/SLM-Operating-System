@@ -23,7 +23,7 @@ path it may one day run on. Concepts and how to write a component:
 | Lua bindings | `slm.component_count`, `component_list`, `component_find`; admin only (`lua-admin`): `slm.component_run`, `component_hot_swap`, `component_hot_swap_stateful` | Same | Same | Same |
 | Message routing | 16 topics, 4 subscribers each, topic names up to 15 bytes, messages up to 511 bytes | Same | Same | Same |
 | Monitoring | `component list` and `component status`; component tasks appear in `tasks` and `top` | Same | Same | Same |
-| Demo | `slmos> lua-admin /mnt/files/demo.lua` (its threshold alerts are refused: topic too long, #1397) | Same | Same | Same |
+| Demo | `slmos> lua-admin /mnt/files/demo.lua` (alerts on `/alerts/thresh` since #1397) | Same | Same | Same |
 
 ## What landed (April to May 2026)
 
@@ -66,6 +66,6 @@ publishing, hot swap). The EL0 bring-up itself is done.
 - [`../ipc.md`](../ipc.md): message router and the other IPC mechanisms
 - `kernel/src/component_runtime.c`, `kernel/include/component.h`,
   `kernel/include/syscall.h`
-- Issues: #41 (signing and distribution), #1397 (topic-length defect), #1491 (`digit_classifier` starves the shell)
+- Issues: #41 (signing and distribution); fixed: #1397 (alert topic over the 15-byte limit), #1491 (`digit_classifier` starved the shell)
 
 *Last updated: 8 December 2026*

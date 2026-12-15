@@ -705,7 +705,7 @@ static void test_platform_defines(void)
     TEST_ASSERT_TRUE(RAM_SIZE > 0);
     TEST_ASSERT_EQUAL_HEX64(0x3F8UL, UART_BASE);
     TEST_ASSERT_EQUAL_INT64(32, TIMER_IRQ);
-    TEST_ASSERT_EQUAL_INT64(8, CPU_MAX);  /* i7-6700 test-pc: 4C/8T */
+    TEST_ASSERT_EQUAL_INT64(8, CPU_MAX);  /* i3-12100F test-pc: 4C/8T */
 }
 
 /*

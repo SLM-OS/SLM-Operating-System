@@ -1,0 +1,9 @@
+boot1 p1.txt 1377 B vs 1377 B: identical
+boot1 p2.txt 1222 B vs 1222 B: identical
+boot1 p3.txt 1278 B vs 1278 B: identical
+boot2 p1.txt 1377 B vs 1377 B: identical
+boot2 p2.txt 1222 B vs 1222 B: identical
+boot2 p3.txt 1278 B vs 1278 B: identical
+boot3 p1.txt 1377 B vs 1377 B: identical
+boot3 p2.txt 1222 B vs 1222 B: identical
+boot3 p3.txt 1278 B vs 1278 B: identical

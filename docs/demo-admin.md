@@ -1,6 +1,6 @@
 # Admin & Telemetry Suite — Demo Runbook
 
-**Status:** 2026-04-26
+**Status:** 2026-12-08 (text checked against the code; the sample output blocks are illustrative, not a recorded run)
 **Spec:** [docs/design/admin-telemetry-suite.md](design/admin-telemetry-suite.md)
 **Milestones:** M1 #413 · M2 #415 · M3 #416 · M4 #417 · M5 #418 · M6 #419
 
@@ -8,30 +8,34 @@ End-to-end walkthrough of the admin & telemetry suite. Walks through
 each TUI page, then runs the canonical "upload + launch + watch"
 demo from a clean boot.
 
-This document substitutes for screenshots — every page's expected
-output is shown literally so an operator running the demo on real
-hardware can match against it visually. ASCII drift between this
-runbook and what the kernel actually emits is itself a regression
-to file.
+This document substitutes for screenshots. The page layouts, labels
+and fixed strings below are what the code prints; the **numbers in the
+sample blocks are illustrative** (counts, rates and latencies depend on
+the board, the build and the load) and come from no recorded run. A
+label or fixed string that differs from what the kernel prints is a
+regression to file; a different number is not.
 
 ## Prerequisites
 
 * SLM-OS built with `make kernel PLATFORM=JETSON_ORIN_NANO`
-  and deployed UEFI-direct to `jetson-nano-2` (`scripts/jetson-uefi-deploy.sh`
-  from SD Linux, or the `/deploy-and-test` skill; ADR 0018).
+  and deployed UEFI-direct to a Jetson (`scripts/jetson-uefi-deploy.sh`
+  from SD Linux, or the `/deploy-and-test` skill; ADR 0018,
+  [`lab-operations.md`](lab-operations.md)).
   The AI scheduler, networking, DHCP-at-boot, telnetd autostart, and
   GA10B firmware embedding are all default-ON for `JETSON_ORIN_NANO`. The only
   prerequisite outside the build itself is having the firmware blobs
   staged at `$HOME/jetson-ga10b-firmware/`. Run
   `scripts/tools/fetch-ga10b-firmware.sh` once after a fresh clone —
-  it scp's the 17-file GA10B nvgpu firmware set (~1 MB total) from
+  it copies the 17-file GA10B nvgpu firmware set (`REQUIRED_FILES` in the script) from
   `/lib/firmware/nvidia/ga10b/` on a running Jetson into the build
   host's `$HOME` (the script defaults match the CMake auto-detect
   path). The firmware is NVIDIA-proprietary and not in the repo.
   Equivalent QEMU build works for everything except the GPU consumer
   toggle's success path (no Jetson GA10B in QEMU).
-* Telnet reachable: `nc <JETSON_IP> 2323` (address from labctl). The shell prompt appears
-  immediately.
+* Telnet reachable: `nc <JETSON_IP> 2323`. A UEFI-direct Jetson has two
+  interfaces, `eth0` (onboard RJ45) and `usb0` (USB Ethernet), each with
+  its own DHCP address; use the one labctl lists or the one `ifconfig`
+  shows. The shell prompt appears immediately.
 * `/mnt/files` is mounted (LittleFS, preferably from the persistent
   boot-FAT-backed `0:/slmstore/files.lfs` image with RAM fallback).
   `demo_init` populates `/mnt/files/admin.lua` at boot — the `admin`
@@ -74,11 +78,14 @@ System overview
   telemetry        7 events published (eviction=4, inference=3)
 
 +------------------------------------------------------------------+
-| q quit  r refresh  1-7 page                                      |
+| q quit  r refresh  1-7 page                                                |
 ```
 
 `GPU consumers` reflects the M2 toggle state; `telemetry` is the
-M4 cumulative publish counter.
+M4 cumulative publish counter. The frame lines follow the terminal
+width (`cols` in `scripts/admin.lua`); the footer text is a fixed
+78-character string (an 80-column frame), so on a narrower terminal it overhangs the frame as
+drawn here.
 
 ### 1.2 Tasks (key 2)
 
@@ -134,8 +141,12 @@ A bare run with no allocator pressure shows zeros. To exercise:
 
 ### 1.5 Models (key 5)
 
-Engine registry + global inference rate. M5 ships READY engines for
-`raw` and `mnist`; HAILO and GGML are NOSYS until those runtimes land.
+Engine registry + global inference rate. The registry
+(`kernel/src/model_engine.c`) has READY engines for `raw` and `mnist`
+and lists `hailo` and `ggml` as NOSYS. That is the `model` registry
+only: GGUF language models run through the separate `slm` path
+(`slm load`, `slm launch`; [`tutorials/slm-models.md`](tutorials/slm-models.md),
+ADR 0003), and the Hailo path is frozen (ADR 0017), not pending.
 
 ```
 Model engines
@@ -289,7 +300,7 @@ Three toggles, layered:
 gpu use inference on|off          # master — controls all GPU inference dispatch
 model use-gpu <name|idx> on|off   # per-model override (default ON at load)
 gpu use sched on|off              # WIRED — ai_mlp policy on GA10B (PR-3)
-gpu use eviction on|off           # scaffold — no eviction policy declares GPU yet
+gpu use eviction on|off           # WIRED — mlp policy on GA10B (PR-6, #965)
 gpu use status                    # tabular view of all three flags
 ```
 
@@ -304,9 +315,17 @@ on the 50 ms rate limit or a dispatch error. The GPU pipeline holds
 the built-in weights, so an activated runtime model keeps every
 decision on the CPU. Requires the sched-MLP pipeline that the GA10B
 cold bring-up builds at boot (`nvgpu cold check` tests it, #1092).
-**eviction** still accepts on/off as operator intent and emits a
-`note: scaffold only …` warning — no eviction policy declares a
-GPU forward pass yet (PR-5/PR-6 follow-up).
+**eviction** is wired through the `mlp` eviction policy (PR-6, #965):
+with `mlp` active, `gpu use inference on` (the master flag) and
+`EVICTION_MODELS=ON`, each `select_victim` tries one batched GA10B
+dispatch through the eviction Q-net pipeline the cold bring-up builds
+(`nvgpu cold check` tests it, #1092), with a CPU fallback;
+`eviction stats` counts the attempts. With no GPU-backed eviction policy
+active the flip is still accepted, with the warning
+`scaffold only — active eviction policy has no GPU backend (install mlp
+to engage GPU dispatch)` (`kernel/src/gpu_consumer.c`). The scheduler
+toggle does the same with its own `scaffold only` note when the active
+policy has no GPU backend.
 
 When the GPU isn't available at all (`slm_gpu_available() == 0`,
 e.g. QEMU or non-Jetson builds), every `enable=true` short-circuits
@@ -330,6 +349,10 @@ to `EOPNOTSUPP` with reason `"GPU not available on this build"`.
 ## 4. Verifying the runbook
 
 Re-run this document from a clean boot any time the demo is presented.
-If any literal output below has drifted from what the kernel emits,
+If a label or fixed string above has drifted from what the kernel emits,
 file a regression — the runbook is intentionally pinned to specific
 strings so drift is visible without comparing screenshots.
+
+---
+
+*Last updated: 8 December 2026 (D2 batch 5: eviction GPU toggle wired, sample numbers labelled illustrative, `slm` path pointer, two Jetson NICs)*
