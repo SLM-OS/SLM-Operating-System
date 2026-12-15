@@ -1,0 +1,312 @@
+S
+
+========================================
+  SLM-OS v0.4.0 build 20261215230208 (d3d0ff15-dirty)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL1 on QEMU virt
+[WARN] DTB parsing failed (code=-5), using platform defaults
+
+Memory Layout:
+  .text:   0x40000000 - 0x402cb310
+  .data:   0x408e0000 - 0x40908400
+  .bss:    0x40910000 - 0x43158600
+  End:     0x43160000
+  RAM:     0x40000000 - 0x80000000 (1024 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0x4096c000
+  Blocks mapped: 1403
+  Bytes mapped: 2806 MB
+  L1[0]: 0x4096a003 (covers VA 0x0)
+  L1[1]: 0x4096b003 (covers VA 0x40000000)
+  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x40000000) = 0x40000000
+  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+  [PASS] is_mapped(0x40000000) = true
+  [PASS] is_mapped(0xc0000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x43160000 - 0x80000000
+  Total pages:     249504 (998016 KB)
+  Free pages:      249504 (998016 KB)
+  Used pages:      0 (0 KB)
+  Reserved:        12640 pages (kernel)
+
+  Free list distribution:
+    Order  5 (  128 KB): 1 blocks
+    Order  7 (  512 KB): 1 blocks
+    Order  9 ( 2048 KB): 1 blocks
+    Order 10 ( 4096 KB): 1 blocks
+    Order 11 ( 8192 KB): 1 blocks
+    Order 14 (65536 KB): 1 blocks
+    Order 15 (131072 KB): 1 blocks
+    Order 16 (262144 KB): 1 blocks
+    Order 17 (524288 KB): 1 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[oplib] embedded blob: 32 B, op_count=0
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 30, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=0B kaslr_seed=0B efi_rng=n/a
+[WARN] RNG firmware seed absent — boot entropy is jitter-only
+[LOCKDEP] lockdep-lite on: 1024 classes, 24-deep held stacks, 8 CPUs
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[INFO]   LittleFS mounted at /mnt/files (1 MB RAM fallback)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0x43400000 (4 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (256 MB weights, 128 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie: 00:01.0 BAR1 assigned 0x10010000 (size 0x1000)
+[INFO] pcie: 00:01.0 BAR4 assigned 0x10014000 (size 0x4000)
+[INFO] pcie: 00:02.0 BAR0 assigned 0x10018000 (size 0x100)
+[INFO] pcie: qemu-gpex backend, 3 device(s) enumerated
+
+[INFO] Scheduler initialized
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_benchmark_context_switch repeat=20 source=build index=3345
+[INFO] Task 'bench_b' (id=8) exiting
+  Context switch benchmark: 100 switches in 13325520 ns
+  Average: 133255 ns per switch (133 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   45
+  [ITER 1/20]  [FAIL] test_benchmark_context_switch (17105 us)
+[INFO] Task 'bench_b' (id=10) exiting
+  Context switch benchmark: 100 switches in 13094976 ns
+  Average: 130949 ns per switch (130 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   39
+  [ITER 2/20]  [FAIL] test_benchmark_context_switch (15008 us)
+[INFO] Task 'bench_a' (id=11) exiting
+  Context switch benchmark: 100 switches in 15623072 ns
+  Average: 156230 ns per switch (156 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   28
+  [ITER 3/20]  [FAIL] test_benchmark_context_switch (16922 us)
+[INFO] Task 'bench_a' (id=13) exiting
+  Context switch benchmark: 100 switches in 14059600 ns
+  Average: 140596 ns per switch (140 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   33
+  [ITER 4/20]  [FAIL] test_benchmark_context_switch (15304 us)
+[INFO] Task 'bench_a' (id=15) exiting
+  Context switch benchmark: 100 switches in 13931424 ns
+  Average: 139314 ns per switch (139 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   34
+  [ITER 5/20]  [FAIL] test_benchmark_context_switch (15120 us)
+[INFO] Task 'bench_b' (id=18) exiting
+  Context switch benchmark: 100 switches in 14463472 ns
+  Average: 144634 ns per switch (144 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   32
+  [ITER 6/20]  [FAIL] test_benchmark_context_switch (15531 us)
+[INFO] Task 'bench_b' (id=20) exiting
+  Context switch benchmark: 100 switches in 14547776 ns
+  Average: 145477 ns per switch (145 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   31
+  [ITER 7/20]  [FAIL] test_benchmark_context_switch (15531 us)
+[INFO] Task 'bench_b' (id=22) exiting
+  Context switch benchmark: 100 switches in 14998672 ns
+  Average: 149986 ns per switch (149 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   29
+  [ITER 8/20]  [FAIL] test_benchmark_context_switch (16084 us)
+[INFO] Task 'bench_a' (id=23) exiting
+  Context switch benchmark: 100 switches in 15289456 ns
+  Average: 152894 ns per switch (152 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   28
+  [ITER 9/20]  [FAIL] test_benchmark_context_switch (16310 us)
+[INFO] Task 'bench_b' (id=26) exiting
+  Context switch benchmark: 100 switches in 15246448 ns
+  Average: 152464 ns per switch (152 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   27
+  [ITER 10/20]  [FAIL] test_benchmark_context_switch (16390 us)
+[INFO] Task 'bench_a' (id=27) exiting
+  Context switch benchmark: 100 switches in 15303168 ns
+  Average: 153031 ns per switch (153 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   28
+  [ITER 11/20]  [FAIL] test_benchmark_context_switch (16280 us)
+[INFO] Task 'bench_b' (id=30) exiting
+  Context switch benchmark: 100 switches in 15436816 ns
+  Average: 154368 ns per switch (154 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   27
+  [ITER 12/20]  [FAIL] test_benchmark_context_switch (16491 us)
+[INFO] Task 'bench_a' (id=31) exiting
+  Context switch benchmark: 100 switches in 15607872 ns
+  Average: 156078 ns per switch (156 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   26
+  [ITER 13/20]  [FAIL] test_benchmark_context_switch (16708 us)
+[INFO] Task 'bench_a' (id=33) exiting
+  Context switch benchmark: 100 switches in 15429824 ns
+  Average: 154298 ns per switch (154 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   26
+  [ITER 14/20]  [FAIL] test_benchmark_context_switch (16478 us)
+[INFO] Task 'bench_a' (id=35) exiting
+  Context switch benchmark: 100 switches in 15463216 ns
+  Average: 154632 ns per switch (154 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   26
+  [ITER 15/20]  [FAIL] test_benchmark_context_switch (16550 us)
+[INFO] Task 'bench_b' (id=38) exiting
+  Context switch benchmark: 100 switches in 10641712 ns
+  Average: 106417 ns per switch (106 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   49
+  [ITER 16/20]  [FAIL] test_benchmark_context_switch (11712 us)
+[INFO] Task 'bench_b' (id=40) exiting
+  Context switch benchmark: 100 switches in 13090688 ns
+  Average: 130906 ns per switch (130 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   37
+  [ITER 17/20]  [FAIL] test_benchmark_context_switch (14132 us)
+[INFO] Task 'bench_b' (id=42) exiting
+  Context switch benchmark: 100 switches in 14176096 ns
+  Average: 141760 ns per switch (141 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   31
+  [ITER 18/20]  [FAIL] test_benchmark_context_switch (15318 us)
+[INFO] Task 'bench_b' (id=44) exiting
+  Context switch benchmark: 100 switches in 14922320 ns
+  Average: 149223 ns per switch (149 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   29
+  [ITER 19/20]  [FAIL] test_benchmark_context_switch (16169 us)
+[INFO] Task 'bench_b' (id=46) exiting
+  Context switch benchmark: 100 switches in 14941376 ns
+  Average: 149413 ns per switch (149 µs)
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/FP/kernel/tests/test_scheduler.c:5533
+      Expected: 0
+      Actual:   29
+  [ITER 20/20]  [FAIL] test_benchmark_context_switch (16105 us)
+
+[FILTER] Summary
+[FILTER] [FAIL] test_benchmark_context_switch: runs=20 passed=0 failed=20 ignored=0 us min=11712 avg=15762 max=17105
+
+[PDW] end of run: checks resume=751 exit=751 first-run=44 first-exit=44 owner=1590 early-ret=1679
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/712 exit=0/712 first-run=0/40 first-exit=0/40 owner=0/1504 early-ret=0/715
+[PDW]   cpu1: resume=0/6 exit=0/6 first-run=0/1 first-exit=0/1 owner=0/14 early-ret=0/199
+[PDW]   cpu2: resume=0/21 exit=0/21 first-run=0/2 first-exit=0/2 owner=0/46 early-ret=0/456
+[PDW]   cpu3: resume=0/12 exit=0/12 first-run=0/1 first-exit=0/1 owner=0/26 early-ret=0/309
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[FAIL] 20 total failure(s)
+[INFO] Exiting via semihosting...
