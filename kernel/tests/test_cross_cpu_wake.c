@@ -55,7 +55,7 @@
  * forced pre-WFI test also fails on any in-window wake that waited for a
  * target tick.
  *
- * Three tests:
+ * Four tests:
  *   - test_wake_of_idle_cpu_is_well_under_a_tick: the above, CPU 0 to
  *     the last CPU after at least 200 us of quiet.
  *   - test_wake_ping_pong_between_secondaries: two tasks on CPUs 1 and
@@ -66,6 +66,10 @@
  *     a wake into the idle loop's stretch between yield() and its
  *     masked pre-WFI check, where an SGI taken and only counted left
  *     the CPU to WFI until its next tick (lost wake, #1396 round 2).
+ *   - test_wake_in_switch_window (SWITCH_WINDOW_TEST=ON kernels): forces
+ *     a wake into the switch window of a CPU going idle. On x86-64 the
+ *     IPI handler must drop it there (#1236), and the idle loop halted
+ *     until its next tick unless it tests the drop record (round 3).
  */
 
 #include "unity.h"
@@ -78,6 +82,7 @@
 #include "../include/uart.h"
 #include "../include/config.h"
 #include "../include/race_inject.h"
+#include "../include/switch_check.h"
 #include "../include/slm_ffi.h"
 #if defined(PLATFORM_X86_64)
 #include "../arch/x86_64/x86_smp.h"     /* smp_resched_ipi_count, _drop_count */
@@ -700,6 +705,168 @@ static void test_wake_in_idle_pre_wfi_window(void)
 #endif
 }
 
+/* ---- Forced wake into the switch window --------------------------------- */
+
+/*
+ * One worker W on the last CPU blocks in msg_recv; the SWITCH_WINDOW_TEST
+ * hook holds its switch-out (queue read, idle chosen, IRQs on,
+ * preempt_disabled set) until that CPU has taken one reschedule interrupt.
+ * The test waits for the hold and then sends, so the wake is queued and its
+ * interrupt taken inside the window, where the x86-64 handler drops it. W
+ * must then run as soon as the switch to idle is over. An idle loop that
+ * does not test the record halts, and W starts at that CPU's next tick.
+ * W records the delay from the end of the hold and the ticks in between.
+ * A tick that lands between W's BLOCKED store and its schedule() switches W
+ * out from the ISR with IRQs off (`masked=`, about 1 in 3,000); that window
+ * takes no interrupt, so the attempt is not graded and one more is made.
+ *
+ * `late` counts attempts with a delay of WAKE_BOUND_US or more and a tick
+ * in between. Strict kernels allow none. Real-time QEMU can hold a vCPU
+ * off the host across a tick, so there up to SW_LATE_PCT are allowed.
+ */
+#define SW_ATTEMPTS   1000u          /* graded */
+#define SW_TRIES_MAX  (SW_ATTEMPTS + 100u)
+#define SW_LATE_PCT   5u
+
+#if defined(CONFIG_SWITCH_WINDOW_TEST)
+static struct {
+    struct msg_queue *req;
+    uint32_t target;
+    uint64_t delay_ns[SW_ATTEMPTS];
+    uint32_t ticks[SW_ATTEMPTS];
+    uint32_t recorded;
+    uint32_t taken;
+    uint32_t masked;
+    volatile uint32_t n;        /* graded attempts */
+    volatile uint32_t tries;
+    volatile uint32_t done;
+} sw;
+
+static void sw_worker(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        uint64_t m = 0;
+        if (msg_recv(sw.req, &m, MSG_WAIT_FOREVER) != IPC_OK) {
+            break;
+        }
+        uint64_t now = timer_get_count();
+        uint32_t tk = sched_diag[sw.target].tick;
+        if (m == WAKE_STOP) {
+            break;
+        }
+        if (switch_window_ipi.masked) {
+            sw.masked++;
+        } else if (sw.n < SW_ATTEMPTS) {
+            uint32_t i = sw.n;
+            sw.delay_ns[i] = ticks_to_ns(now - switch_window_ipi.end);
+            sw.ticks[i] = tk - switch_window_ipi.tick;
+            sw.recorded += switch_window_ipi.recorded;
+            sw.taken += switch_window_ipi.taken;
+            sw.n = i + 1u;
+        }
+        __atomic_store_n(&sw.tries, sw.tries + 1u, __ATOMIC_RELEASE);
+    }
+    __atomic_store_n(&sw.done, 1, __ATOMIC_RELEASE);
+}
+
+/* Spin until *p == want; false after a second. */
+static bool sw_wait(const volatile uint32_t *p, uint32_t want)
+{
+    uint64_t t0 = timer_get_count();
+    while (__atomic_load_n(p, __ATOMIC_ACQUIRE) != want) {
+        if (timer_get_count() - t0 > timer_get_frequency()) {
+            return false;
+        }
+    }
+    return true;
+}
+#endif
+
+static void test_wake_in_switch_window(void)
+{
+#if !defined(CONFIG_SWITCH_WINDOW_TEST)
+    TEST_IGNORE_MESSAGE("needs a SWITCH_WINDOW_TEST=ON test kernel");
+#else
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs");
+    }
+    static uint64_t sorted[SW_ATTEMPTS];
+    sw.req = msg_queue_create(2, sizeof(uint64_t));
+    TEST_ASSERT_NOT_NULL(sw.req);
+    sw.target = cpu_count - 1;
+    sw.n = sw.tries = sw.done = 0;
+    sw.recorded = sw.taken = sw.masked = 0;
+    struct task *w = task_create_with_priority("xwake_window", sw_worker,
+                                               NULL, TASK_PRIORITY_HIGH);
+    TEST_ASSERT_NOT_NULL(w);
+    task_set_affinity(w, sw.target);
+
+    uint32_t hold = switch_window_ipi.entered;
+    switch_window_ipi_task = w;
+    scheduler_add_task_to_cpu(w, sw.target);
+    bool ok = true;
+    for (uint32_t i = 0; i < SW_TRIES_MAX && sw.n < SW_ATTEMPTS && ok; i++) {
+        uint64_t m = 1;
+        hold++;
+        ok = sw_wait(&switch_window_ipi.entered, hold) &&
+             msg_send(sw.req, &m, MSG_NO_WAIT) == IPC_OK &&
+             sw_wait(&sw.tries, i + 1u);
+    }
+    switch_window_ipi_task = NULL;
+    uint64_t stop = WAKE_STOP;
+    (void)msg_send(sw.req, &stop, 1000);
+    for (uint32_t ms = 0; ms < 1000 && !sw.done; ms++) {
+        task_sleep_ms(1);
+    }
+    bool worker_done = __atomic_load_n(&sw.done, __ATOMIC_ACQUIRE) != 0;
+    if (worker_done) {
+        msg_queue_destroy(sw.req);
+    } else {
+        scheduler_terminate_task(w);    /* and leak the queue, as above */
+        task_destroy(w);
+    }
+
+    uint32_t n = sw.n, over = 0, late = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        sorted[i] = sw.delay_ns[i];
+        if (sw.delay_ns[i] < (uint64_t)WAKE_BOUND_US * 1000ULL) {
+            continue;
+        }
+        over++;
+        late += sw.ticks[i] != 0 ? 1u : 0u;
+        if (over <= 10) {
+            uart_printf("  xwake-window-slow attempt=%lu delay_ns=%lu"
+                        " target_ticks_during=%lu\n", (unsigned long)i,
+                        (unsigned long)sw.delay_ns[i],
+                        (unsigned long)sw.ticks[i]);
+        }
+    }
+    sort_u64(sorted, n);
+    uart_printf("  xwake-window cpu=%lu->%lu attempts=%lu taken_in_window=%lu"
+                " recorded=%lu masked=%lu over_%luus=%lu late=%lu min_ns=%lu p50_ns=%lu"
+                " p99_ns=%lu max_ns=%lu\n",
+                (unsigned long)cpu_id(), (unsigned long)sw.target,
+                (unsigned long)n, (unsigned long)sw.taken,
+                (unsigned long)sw.recorded, (unsigned long)sw.masked,
+                (unsigned long)WAKE_BOUND_US,
+                (unsigned long)over, (unsigned long)late,
+                (unsigned long)(n ? sorted[0] : 0),
+                (unsigned long)(n ? sorted[n / 2] : 0),
+                (unsigned long)(n ? sorted[(n * 99u) / 100u] : 0),
+                (unsigned long)(n ? sorted[n - 1] : 0));
+
+    TEST_ASSERT_TRUE_MESSAGE(ok, "worker or window did not answer within 1 s");
+    TEST_ASSERT_TRUE(worker_done);
+    TEST_ASSERT_EQUAL_UINT32(SW_ATTEMPTS, n);
+    TEST_ASSERT_EQUAL_UINT32(n, sw.taken);
+    TEST_ASSERT_EQUAL_UINT32(n, sw.recorded);
+    TEST_ASSERT_TRUE_MESSAGE(
+        late <= (xwake_strict() ? 0u : SW_ATTEMPTS * SW_LATE_PCT / 100u),
+        "a wake sent into the switch window waited for the tick (lost wake, #1396)");
+#endif
+}
+
 /*
  * slm_task_create() must return the id of the task it created even when
  * that task has already run, exited and been reaped on another CPU. Since
@@ -753,6 +920,7 @@ int test_suite_cross_cpu_wake(void)
     RUN_TEST(test_wake_of_idle_cpu_is_well_under_a_tick);
     RUN_TEST(test_wake_ping_pong_between_secondaries);
     RUN_TEST(test_wake_in_idle_pre_wfi_window);
+    RUN_TEST(test_wake_in_switch_window);
     RUN_TEST(test_spawn_returns_id_of_finished_task);
     return UnityEnd();
 }

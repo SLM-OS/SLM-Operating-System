@@ -14,6 +14,9 @@
 #include "smp.h"
 #include "sched_diag.h"
 #include <stdbool.h>
+#if defined(PLATFORM_X86_64)
+#include "../arch/x86_64/x86_smp.h"     /* smp_resched_ipi_count */
+#endif
 #endif
 
 #if defined(CONFIG_SWITCH_CHECK)
@@ -136,12 +139,61 @@ volatile int switch_window_ticks_after_move;
 volatile int switch_window_moved;
 volatile int switch_window_ticks_seen;
 
+struct task *volatile switch_window_ipi_task;
+struct switch_window_ipi switch_window_ipi;
+
+static uint64_t resched_irqs_taken(uint32_t cpu)
+{
+#if defined(PLATFORM_X86_64)
+    return __atomic_load_n(&smp_resched_ipi_count[cpu].v, __ATOMIC_RELAXED);
+#else
+    return __atomic_load_n(&smp_resched_sgi_count[cpu].v, __ATOMIC_RELAXED);
+#endif
+}
+
+static uint32_t irqs_masked(void)
+{
+    uint64_t f;
+#if defined(PLATFORM_X86_64)
+    __asm__ volatile("pushfq; pop %0" : "=r"(f));
+    return (f & 0x200u) ? 0u : 1u;      /* RFLAGS.IF */
+#else
+    __asm__ volatile("mrs %0, daif" : "=r"(f));
+    return (f & 0x80u) ? 1u : 0u;       /* PSTATE.I */
+#endif
+}
+
+/* Second mode (header): runs on the holding CPU, caller's IRQ state. */
+static void switch_window_hold_for_ipi(void)
+{
+    struct switch_window_ipi *w = &switch_window_ipi;
+    uint32_t cpu = cpu_id();
+    uint64_t n0 = resched_irqs_taken(cpu);
+    uint64_t lim = timer_get_frequency() / 20u;
+    w->masked = irqs_masked();
+    __atomic_store_n(&w->entered, w->entered + 1u, __ATOMIC_RELEASE);
+    uint64_t t0 = timer_get_count();
+    while (!w->masked && resched_irqs_taken(cpu) == n0 &&
+           timer_get_count() - t0 < lim) {
+    }
+    w->taken = resched_irqs_taken(cpu) != n0 ? 1u : 0u;
+    w->recorded = smp_idle_wake_seen(cpu) ? 1u : 0u;
+    w->tick = sched_diag[cpu].tick;
+    w->end = timer_get_count();
+    __atomic_store_n(&w->left, w->entered, __ATOMIC_RELEASE);
+}
+
 /* Run-4 critic window patch (critic-window-experiment.patch): in the
  * outgoing switch window, after rq_unlock and before switch_to, hold the
  * window open 25 ms for one chosen outgoing task that went back to READY,
  * with the caller's IRQ state, so that a timer tick lands inside it. */
 void switch_window_hold(struct task *current)
 {
+    if (current && current == switch_window_ipi_task &&
+        current->state == TASK_BLOCKED) {
+        switch_window_hold_for_ipi();
+        return;
+    }
     if (switch_window_on && current && current == switch_window_task &&
         current->state == TASK_READY) {
         __atomic_store_n(&switch_window_in, 1, __ATOMIC_RELEASE);
