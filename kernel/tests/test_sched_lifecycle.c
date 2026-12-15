@@ -7,10 +7,14 @@
  *        terminate locks rq_lock[assigned_cpu], so a wrong value leaves the
  *        task queued, and a TERMINATED task at a queue head panics
  *        pick_next_task.
- * #1147: `kill` (cmd_kill) of a task blocked in a wait (pi_mutex wait queue,
- *        sleep queue, IPC message-queue wait list) must not leave the
+ * #1147: killing a task blocked in a wait (pi_mutex wait queue, sleep queue,
+ *        IPC message-queue send or receive wait list) must not leave the
  *        destroyed slot linked in that wait, where the next wake (unlock,
- *        deadline, send) makes the dead slot READY and queues it.
+ *        deadline, send, receive) makes the dead slot READY and queues it.
+ *        Three killers are covered: the shell's `kill` (cmd_kill), Lua's
+ *        slm.task_kill, and the force-terminate of an unfinished task
+ *        (scheduler_terminate_task + task_destroy, as bench_kernel.c's
+ *        reap_unfinished and workloads.c do).
  *
  * Every test runs with cpu_count >= 4 (QEMU default) and occupies CPUs 1-3
  * with HIGH-priority tasks that never call schedule() while the state under
@@ -36,6 +40,7 @@
 #include "uart.h"
 #include "shell_internal.h"
 #include "race_points_s3.h"
+#include "lua_slm.h"
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -43,6 +48,12 @@
 #define S3_RELAX() __asm__ volatile("pause" ::: "memory")
 #else
 #define S3_RELAX() __asm__ volatile("yield" ::: "memory")
+#endif
+
+/* sched.h defines it; the fallback lets this file build on the old tree
+ * of the reproductions (benchmark plus hooks), which lacks it. */
+#ifndef SCHED_AFFINITY_TRANSIT_US
+#define SCHED_AFFINITY_TRANSIT_US 100000u
 #endif
 
 #define S3_LD(p)     __atomic_load_n((p), __ATOMIC_ACQUIRE)
@@ -115,6 +126,26 @@ static void s3_reap(const char *what, struct task *t)
     task_destroy(t);
 }
 
+/* Hold every CPU from `first` to cpu_count - 1. On a board with more than
+ * four CPUs (jetson-nano-2 has six) the CPUs a test leaves idle steal from
+ * the others' deques (WORK_STEALING=ON there) and run the task under test,
+ * which then exits and is on no queue: seen as "T on no queue" on
+ * jetson-nano-2, reproduced in QEMU with six CPUs (T ran on CPUs 4 and 5
+ * with stealing on, never with it off). Returns how many were started;
+ * h[] has MAX_CPUS entries, NULL where none was. */
+static uint32_t s3_hold_from(struct task **h, uint32_t first)
+{
+    uint32_t n = 0;
+    for (uint32_t c = first; c < cpu_count && c < MAX_CPUS; c++) {
+        h[n] = s3_hold_start(c);
+        if (!h[n]) {
+            break;
+        }
+        n++;
+    }
+    return n;
+}
+
 /* Stop every holder (the flag is shared) and reclaim them. */
 static void s3_hold_stop_all(struct task **h, uint32_t n)
 {
@@ -126,12 +157,18 @@ static void s3_hold_stop_all(struct task **h, uint32_t n)
     S3_ST(&s3_hold_stop, 0u);
 }
 
-/* A task the tests never expect to run; if it does, it just returns. */
+/* A task the tests never expect to run; if it does, it records the CPU it
+ * ran on (s3_target_cpu, s3_target_cpus bit mask) and returns. */
 static volatile uint32_t s3_target_ran;
+static volatile uint32_t s3_target_cpu;
+static volatile uint32_t s3_target_cpus;
 static void s3_target_entry(void *arg)
 {
     (void)arg;
-    __atomic_fetch_add(&s3_target_ran, 1u, __ATOMIC_RELAXED);
+    uint32_t cpu = cpu_id();
+    S3_ST(&s3_target_cpu, cpu);
+    __atomic_fetch_or(&s3_target_cpus, 1u << (cpu & 31u), __ATOMIC_RELAXED);
+    __atomic_fetch_add(&s3_target_ran, 1u, __ATOMIC_RELEASE);
 }
 
 /* ============================================================================
@@ -228,7 +265,9 @@ static void s3_mover_stop_all(struct task **m, uint32_t n)
  * with terminate here, 3 of 3 iterations then the panic), ending the run
  * before the rate is counted.
  * CPU 0 runs the whole iteration with IRQs masked so it never schedules
- * (and so never steals T); CPUs 2 and 3 are held; CPU 1 runs mover A.
+ * (and so never steals T); CPUs 2 to cpu_count - 1 are held (s3_hold_from);
+ * CPU 1 runs mover A. With every CPU busy T must never run: a run is counted
+ * as `ran` and fails the test, as in the stress test.
  * ============================================================================ */
 #if defined(CONFIG_RACE_INJECT)
 #define S3_1241_ITERS     100u
@@ -240,20 +279,28 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
         TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
         return;
     }
-    struct task *hold[2] = {
-        s3_hold_start(2),
-        s3_hold_start(3),
-    };
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 2);
     struct task *mover[1] = { s3_mover_start(1) };
-    TEST_ASSERT_NOT_NULL(hold[0]);
-    TEST_ASSERT_NOT_NULL(hold[1]);
+    TEST_ASSERT_TRUE_MESSAGE(n_hold == cpu_count - 2u, "holders started");
     TEST_ASSERT_NOT_NULL(mover[0]);
     S3_ST(&s3_mv_count, 0u);
     s3_mv_target[1] = 2;
 
-    uint32_t in_window = 0, mismatch = 0, left_queued = 0, lost = 0;
+    /* entered: CPU 0 called sched_migrate_task while mover A was inside its
+     * delay (between its assigned_cpu snapshot and its rq_locks), the
+     * interleaving #1241 needs. overlapped: CPU 0's call also returned
+     * before A's did; on the benchmark code it always does, with the fix A
+     * holds T's wait_lock across the window, so CPU 0's call waits for A
+     * and this counts only the gap between A's unlock and its done store. */
+    uint32_t in_window = 0, entered = 0, mismatch = 0, left_queued = 0, lost = 0;
     uint32_t setup_fail = 0;
+    /* ran: T on no queue because it was picked and ran to completion (its
+     * entry recorded the run, and it is TERMINATED). It is accounted for, not
+     * dropped; lost is T on no queue without having run. */
+    uint32_t ran = 0;
     uint32_t ran0 = S3_LD(&s3_target_ran);
+    S3_ST(&s3_target_cpus, 0u);
 
     for (uint32_t it = 1; it <= S3_1241_ITERS; it++) {
         struct task *t = task_create_with_priority("s3_T", s3_target_entry,
@@ -263,6 +310,7 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
             break;
         }
         s3_mv_task = t;
+        uint32_t ran_before = S3_LD(&s3_target_ran);
 
         irq_flags_t flags = irq_save();
         scheduler_add_task_to_cpu(t, 1);
@@ -272,6 +320,9 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
         /* Mover A is inside its window once its delay is claimed. */
         bool armed; S3_SPIN_UNTIL(armed, race_inject_delays(RI_S3_MIGRATE_SNAPSHOT) >= 1,
                                    1000000u);
+        if (armed && S3_LD(&s3_mv_done[1]) != it) {
+            entered++;
+        }
         (void)sched_migrate_task(t, 3);
         if (armed && S3_LD(&s3_mv_done[1]) != it) {
             in_window++;
@@ -284,8 +335,25 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
 
         int q = sched_test_find_queued(t);
         uint32_t a = t->assigned_cpu;
-        if (q < 0) {
+        bool t_ran = S3_LD(&s3_target_ran) != ran_before;
+        if (q < 0 && t_ran) {
+            /* Wait (bounded) for its exit to publish TERMINATED. */
+            bool term; S3_SPIN_UNTIL(term, S3_LD(&t->state) == TASK_TERMINATED, 100000u);
+            ran++;
+            if (ran <= 3) {
+                uart_printf("  s3-1241 it=%u: T ran on cpu%u and exited "
+                            "(state=%d, assigned_cpu=%u, terminated=%d)\n",
+                            it, S3_LD(&s3_target_cpu), (int)t->state, a, term);
+            }
+            if (!term) {
+                lost++;
+            }
+        } else if (q < 0) {
             lost++;
+            if (lost <= 3) {
+                uart_printf("  s3-1241 it=%u: T on no queue and never ran "
+                            "(state=%d, assigned_cpu=%u)\n", it, (int)t->state, a);
+            }
         } else if ((uint32_t)q != a) {
             mismatch++;
             if (mismatch <= 3) {
@@ -314,18 +382,152 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
     }
 
     s3_mover_stop_all(mover, 1);
-    s3_hold_stop_all(hold, 2);
+    s3_hold_stop_all(hold, n_hold);
 
-    uart_printf("  s3-1241 forced: iterations=%u in_window=%u mismatch=%u "
-                "left_queued=%u lost=%u setup_fail=%u target_ran=%u\n",
-                S3_1241_ITERS, in_window, mismatch, left_queued, lost,
-                setup_fail, S3_LD(&s3_target_ran) - ran0);
+    uart_printf("  s3-1241 forced: iterations=%u entered=%u in_window=%u mismatch=%u "
+                "left_queued=%u lost=%u ran=%u setup_fail=%u target_ran=%u "
+                "ran_cpus=0x%x cpus=%u\n",
+                S3_1241_ITERS, entered, in_window, mismatch, left_queued, lost,
+                ran, setup_fail, S3_LD(&s3_target_ran) - ran0,
+                S3_LD(&s3_target_cpus), cpu_count);
     TEST_ASSERT_TRUE_MESSAGE((setup_fail) == 0, "setup");
-    TEST_ASSERT_TRUE_MESSAGE(in_window >= S3_1241_ITERS / 2,
-                             "window covered in at least half the iterations");
+    TEST_ASSERT_TRUE_MESSAGE(entered >= S3_1241_ITERS / 2,
+                             "window entered in at least half the iterations");
+    TEST_ASSERT_TRUE_MESSAGE(ran == 0, "T ran (a CPU was left free to steal it)");
     TEST_ASSERT_TRUE_MESSAGE((mismatch) == 0, "assigned_cpu names a queue that does not hold T");
     TEST_ASSERT_TRUE_MESSAGE((left_queued) == 0, "remove left T queued");
     TEST_ASSERT_TRUE_MESSAGE((lost) == 0, "T on no queue");
+}
+
+/* ============================================================================
+ * #1241 forced, unlocked mover: as above, but during mover A's delay CPU 0
+ * moves T the way sched_try_steal and sched_rebalance do, without T's
+ * wait_lock: off CPU 1's queue (sched_test_dequeue, under rq_lock[1]) and
+ * onto CPU 3's (scheduler_add_task_to_cpu, which writes assigned_cpu 3 under
+ * rq_lock[3]). Mover A then locks CPUs 1 and 2 with its snapshot old_cpu 1
+ * while T is on CPU 3's queue.
+ *
+ * Benchmark code: A finds T READY and not on CPU 1's queue and writes
+ * assigned_cpu = 2 with T on CPU 3's queue (`mismatch`). With the fix, A's
+ * re-check under the locks sees assigned_cpu 3, retries from CPU 3 and
+ * moves T to CPU 2: T ends on CPU 2's queue with assigned_cpu 2 and A's rc
+ * is 0. Without that re-check the remove result alone would still keep
+ * assigned_cpu right, but A would return 1 (not moved) and leave T on CPU
+ * 3: `not_moved` counts that, so the test fails if the re-check is removed.
+ * Only iterations where CPU 0's move landed inside A's delay count
+ * (`entered`); CPU 0 takes no wait_lock, so that is nearly all of them.
+ * ============================================================================ */
+static void test_migrate_follows_unlocked_mover(void)
+{
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 2);
+    struct task *mover[1] = { s3_mover_start(1) };
+    TEST_ASSERT_TRUE_MESSAGE(n_hold == cpu_count - 2u, "holders started");
+    TEST_ASSERT_NOT_NULL(mover[0]);
+    S3_ST(&s3_mv_count, 0u);
+    s3_mv_target[1] = 2;
+
+    uint32_t entered = 0, mismatch = 0, not_moved = 0, left_queued = 0;
+    uint32_t lost = 0, ran = 0, setup_fail = 0, moved_by_cpu0 = 0;
+    uint32_t ran0 = S3_LD(&s3_target_ran);
+    S3_ST(&s3_target_cpus, 0u);
+
+    for (uint32_t it = 1; it <= S3_1241_ITERS; it++) {
+        struct task *t = task_create_with_priority("s3_T", s3_target_entry,
+                                                   NULL, TASK_PRIORITY_LOW);
+        if (!t) {
+            setup_fail++;
+            break;
+        }
+        s3_mv_task = t;
+        s3_mv_rc[1] = -100;
+        uint32_t ran_before = S3_LD(&s3_target_ran);
+
+        irq_flags_t flags = irq_save();
+        scheduler_add_task_to_cpu(t, 1);
+        race_inject_arm(RI_S3_MIGRATE_SNAPSHOT, S3_1241_DELAY_US, 1, 1);
+        S3_ST(&s3_mv_round[1], it);
+
+        bool armed; S3_SPIN_UNTIL(armed, race_inject_delays(RI_S3_MIGRATE_SNAPSHOT) >= 1,
+                                   1000000u);
+        bool in = armed && S3_LD(&s3_mv_done[1]) != it;
+        /* The unlocked move: what a thief or sched_rebalance does. */
+        bool cpu0_moved = false;
+        if (in && sched_test_dequeue(t, 1)) {
+            scheduler_add_task_to_cpu(t, 3);
+            cpu0_moved = true;
+        }
+        bool still_in = in && S3_LD(&s3_mv_done[1]) != it;
+        if (cpu0_moved && still_in) {
+            entered++;
+        }
+        if (cpu0_moved) {
+            moved_by_cpu0++;
+        }
+        bool done; S3_SPIN_UNTIL(done, S3_LD(&s3_mv_done[1]) == it, 2000000u);
+        race_inject_disarm(RI_S3_MIGRATE_SNAPSHOT);
+        if (!armed || !done) {
+            setup_fail++;
+        }
+
+        int q = sched_test_find_queued(t);
+        uint32_t a = t->assigned_cpu;
+        int mrc = s3_mv_rc[1];
+        if (q < 0) {
+            if (S3_LD(&s3_target_ran) != ran_before) {
+                ran++;
+            } else {
+                lost++;
+            }
+        } else if ((uint32_t)q != a) {
+            mismatch++;
+            if (mismatch <= 3) {
+                uart_printf("  s3-1241 unlocked it=%u: T on cpu%d's queue, "
+                            "assigned_cpu=%u (A rc=%d)\n", it, q, a, mrc);
+            }
+        } else if (cpu0_moved && still_in && (q != 2 || mrc != 0)) {
+            not_moved++;
+            if (not_moved <= 3) {
+                uart_printf("  s3-1241 unlocked it=%u: T left on cpu%d "
+                            "(target 2), A rc=%d\n", it, q, mrc);
+            }
+        }
+
+        scheduler_remove_task(t);
+        int q2 = sched_test_find_queued(t);
+        if (q2 >= 0) {
+            left_queued++;
+            (void)sched_test_dequeue(t, (uint32_t)q2);
+        }
+        scheduler_terminate_task(t);
+        irq_restore(flags);
+        task_destroy(t);
+        if (!done) {
+            break;
+        }
+    }
+
+    s3_mover_stop_all(mover, 1);
+    s3_hold_stop_all(hold, n_hold);
+
+    uart_printf("  s3-1241 unlocked: iterations=%u entered=%u moved_by_cpu0=%u "
+                "mismatch=%u not_moved=%u left_queued=%u lost=%u ran=%u "
+                "setup_fail=%u target_ran=%u cpus=%u\n",
+                S3_1241_ITERS, entered, moved_by_cpu0, mismatch, not_moved,
+                left_queued, lost, ran, setup_fail,
+                S3_LD(&s3_target_ran) - ran0, cpu_count);
+    TEST_ASSERT_TRUE_MESSAGE((setup_fail) == 0, "setup");
+    TEST_ASSERT_TRUE_MESSAGE(entered >= S3_1241_ITERS / 2,
+                             "unlocked move inside A's window in at least half the iterations");
+    TEST_ASSERT_TRUE_MESSAGE(ran == 0, "T ran (a CPU was left free to steal it)");
+    TEST_ASSERT_TRUE_MESSAGE((lost) == 0, "T on no queue");
+    TEST_ASSERT_TRUE_MESSAGE((mismatch) == 0, "assigned_cpu names a queue that does not hold T");
+    TEST_ASSERT_TRUE_MESSAGE((left_queued) == 0, "remove left T queued");
+    TEST_ASSERT_TRUE_MESSAGE((not_moved) == 0, "migration did not follow T to its queue");
 }
 #endif /* CONFIG_RACE_INJECT */
 
@@ -351,13 +553,19 @@ static void test_migrate_movers_stress_assigned_cpu(void)
     for (uint32_t i = 0; i < 3; i++) {
         TEST_ASSERT_NOT_NULL(mover[i]);
     }
+    /* CPUs 4 and up (jetson-nano-2) would steal and run T: s3_hold_from. */
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 4);
+    TEST_ASSERT_TRUE_MESSAGE(n_hold == (cpu_count > 4u ? cpu_count - 4u : 0u),
+                             "holders started");
     struct task *t = task_create_with_priority("s3_T", s3_target_entry, NULL,
                                                TASK_PRIORITY_LOW);
     TEST_ASSERT_NOT_NULL(t);
     s3_mv_task = t;
     S3_ST(&s3_mv_count, S3_STRESS_PER_MV);
 
-    uint32_t mismatch = 0, lost = 0, stuck = 0;
+    uint32_t mismatch = 0, lost = 0, stuck = 0, ran = 0;
+    uint32_t ran_before = S3_LD(&s3_target_ran);
     irq_flags_t flags = irq_save();
     scheduler_add_task_to_cpu(t, 1);
     for (uint32_t r = 1; r <= S3_STRESS_ROUNDS; r++) {
@@ -373,7 +581,11 @@ static void test_migrate_movers_stress_assigned_cpu(void)
         }
         int q = sched_test_find_queued(t);
         if (q < 0) {
-            lost++;
+            if (S3_LD(&s3_target_ran) != ran_before) {
+                ran++;              /* ran and exited: not dropped */
+            } else {
+                lost++;
+            }
             break;
         }
         if ((uint32_t)q != t->assigned_cpu) {
@@ -391,6 +603,7 @@ static void test_migrate_movers_stress_assigned_cpu(void)
     S3_ST(&s3_mv_count, 0u);
     irq_restore(flags);
     s3_mover_stop_all(mover, 3);
+    s3_hold_stop_all(hold, n_hold);
 
     scheduler_remove_task(t);
     int q2 = sched_test_find_queued(t);
@@ -401,11 +614,12 @@ static void test_migrate_movers_stress_assigned_cpu(void)
     task_destroy(t);
 
     uart_printf("  s3-1241 stress: rounds=%u migrations=%u mismatch=%u lost=%u "
-                "stuck=%u left_after_remove=%d\n",
+                "ran=%u stuck=%u left_after_remove=%d cpus=%u\n",
                 S3_STRESS_ROUNDS, S3_STRESS_ROUNDS * 3u * S3_STRESS_PER_MV,
-                mismatch, lost, stuck, q2 >= 0 ? 1 : 0);
+                mismatch, lost, ran, stuck, q2 >= 0 ? 1 : 0, cpu_count);
     TEST_ASSERT_EQUAL_UINT32(0, stuck);
-    TEST_ASSERT_EQUAL_UINT32(0, lost);
+    TEST_ASSERT_TRUE_MESSAGE(lost == 0, "T on no queue and never ran");
+    TEST_ASSERT_TRUE_MESSAGE(ran == 0, "T ran (a CPU was left free to steal it)");
     TEST_ASSERT_TRUE_MESSAGE((mismatch) == 0, "assigned_cpu names a queue that does not hold T");
     TEST_ASSERT_TRUE_MESSAGE(q2 < 0, "remove left T queued");
 }
@@ -414,25 +628,96 @@ static void test_migrate_movers_stress_assigned_cpu(void)
  * #1147: kill (cmd_kill) of a task blocked in a wait, then the wake.
  * ============================================================================ */
 
-static int s3_kill_pid(uint32_t pid)
+/* Decimal text of v into buf (at least 11 bytes); returns its length. */
+static int s3_utoa(char *buf, uint32_t v)
 {
-    char buf[12];
-    char tmp[12];
+    char tmp[11];
     int n = 0;
     do {
-        tmp[n++] = (char)('0' + pid % 10u);
-        pid /= 10u;
-    } while (pid != 0 && n < 11);
+        tmp[n++] = (char)('0' + v % 10u);
+        v /= 10u;
+    } while (v != 0 && n < 10);
     for (int i = 0; i < n; i++) {
         buf[i] = tmp[n - 1 - i];
     }
     buf[n] = '\0';
+    return n;
+}
+
+static int s3_kill_pid(uint32_t pid)
+{
+    char buf[12];
+    (void)s3_utoa(buf, pid);
     char kill_s[] = "kill";
     char *argv[2] = { kill_s, buf };
     return cmd_kill(2, argv);
 }
 
-enum s3_wait_kind { S3_WAIT_PI, S3_WAIT_SLEEP, S3_WAIT_MSGQ };
+/* The killers under test. */
+enum s3_killer {
+    S3_KILLER_SHELL,        /* cmd_kill (`kill <pid>`) */
+    S3_KILLER_LUA,          /* slm.task_kill(pid) in an admin Lua state */
+    S3_KILLER_TERMINATE,    /* scheduler_terminate_task + task_destroy, as
+                             * bench_kernel.c reap_unfinished and
+                             * workloads.c reap an unfinished task */
+};
+
+static lua_State *s3_L;     /* admin state for S3_KILLER_LUA */
+
+/* slm.task_kill(pid): 0 if it returned true, -1 if false, else the
+ * lua_slm_dostring error. */
+static int s3_lua_kill(uint32_t pid)
+{
+    if (!s3_L) {
+        return -100;
+    }
+    static const char pre[] = "if not slm.task_kill(";
+    static const char post[] = ") then error('refused') end";
+    char script[sizeof(pre) + 12 + sizeof(post)];
+    int n = 0;
+    for (const char *c = pre; *c; c++) {
+        script[n++] = *c;
+    }
+    n += s3_utoa(&script[n], pid);
+    for (const char *c = post; *c; c++) {
+        script[n++] = *c;
+    }
+    script[n] = '\0';
+    return lua_slm_dostring(s3_L, script) == 0 ? 0 : -1;
+}
+
+static int s3_kill_with(enum s3_killer killer, struct task *w, uint32_t pid)
+{
+    switch (killer) {
+    case S3_KILLER_LUA:
+        return s3_lua_kill(pid);
+    case S3_KILLER_TERMINATE:
+        scheduler_terminate_task(w);
+        task_destroy(w);
+        return 0;
+    case S3_KILLER_SHELL:
+    default:
+        return s3_kill_pid(pid);
+    }
+}
+
+static void s3_lua_open(enum s3_killer killer)
+{
+    if (killer == S3_KILLER_LUA) {
+        s3_L = lua_slm_newstate_admin();
+        TEST_ASSERT_NOT_NULL(s3_L);
+    }
+}
+
+static void s3_lua_close(void)
+{
+    if (s3_L) {
+        lua_slm_close(s3_L);
+        s3_L = NULL;
+    }
+}
+
+enum s3_wait_kind { S3_WAIT_PI, S3_WAIT_SLEEP, S3_WAIT_MSGQ, S3_WAIT_MSGQ_SEND };
 
 static pi_mutex_t s3_m = PI_MUTEX_INIT;
 static pi_mutex_t s3_m2 = PI_MUTEX_INIT;
@@ -468,6 +753,12 @@ static void s3_waiter(void *arg)
         __atomic_fetch_add(&s3_w_after, 1u, __ATOMIC_RELAXED);
         break;
     }
+    case S3_WAIT_MSGQ_SEND: {
+        uint8_t buf[16] = { 0 };
+        (void)msg_send(s3_q, buf, MSG_WAIT_FOREVER);   /* queue is full */
+        __atomic_fetch_add(&s3_w_after, 1u, __ATOMIC_RELAXED);
+        break;
+    }
     }
 }
 
@@ -483,14 +774,27 @@ struct s3_kill_counts {
     uint32_t slot_alive;      /* kill reported success, slot not reclaimed */
 };
 
+static void s3_msgq_drain(void)
+{
+    uint8_t buf[16];
+    while (msg_recv(s3_q, buf, MSG_NO_WAIT) == IPC_OK) {
+    }
+}
+
 /* One iteration: block W (LOW, pinned to CPU 1) in `kind`, occupy CPU 1, kill
- * W through cmd_kill, then do the wake that wait's owner would do. */
-static void s3_kill_blocked_once(enum s3_wait_kind kind, struct s3_kill_counts *c)
+ * W with `killer`, then do the wake that wait's owner would do. */
+static void s3_kill_blocked_once(enum s3_wait_kind kind, enum s3_killer killer,
+                                 struct s3_kill_counts *c)
 {
     c->iters++;
     S3_ST(&s3_w_after, 0u);
     if (kind == S3_WAIT_PI) {
         pi_mutex_lock(&s3_m);                    /* W blocks behind us */
+    } else if (kind == S3_WAIT_MSGQ_SEND) {
+        uint8_t buf[16] = { 0 };
+        while (msg_send(s3_q, buf, MSG_NO_WAIT) == IPC_OK) {
+            /* fill it, so W's send blocks */
+        }
     }
     struct task *w = task_create_with_priority("s3_W", s3_waiter,
                                                (void *)(uintptr_t)kind,
@@ -516,7 +820,7 @@ static void s3_kill_blocked_once(enum s3_wait_kind kind, struct s3_kill_counts *
         c->setup_fail++;                         /* woke before the kill */
     }
 
-    int rc = s3_kill_pid(pid);
+    int rc = s3_kill_with(killer, w, pid);
     if (rc != 0) {
         c->kill_rc_bad++;
     }
@@ -530,6 +834,9 @@ static void s3_kill_blocked_once(enum s3_wait_kind kind, struct s3_kill_counts *
         while (timer_get_count() - t0 < span) {
             yield();                             /* CPU 0 ticks wake sleepers */
         }
+    } else if (kind == S3_WAIT_MSGQ_SEND) {
+        uint8_t buf[16];
+        (void)msg_recv(s3_q, buf, MSG_NO_WAIT);  /* room: wakes a sender */
     } else {
         uint8_t buf[16] = { 0 };
         (void)msg_send(s3_q, buf, MSG_NO_WAIT);
@@ -569,11 +876,8 @@ static void s3_kill_blocked_once(enum s3_wait_kind kind, struct s3_kill_counts *
     if (dead && w->id == 0) {
         w->state = TASK_TERMINATED;              /* free slot, not runnable */
     }
-    if (kind == S3_WAIT_MSGQ) {
-        uint8_t buf[16];
-        while (msg_recv(s3_q, buf, MSG_NO_WAIT) == IPC_OK) {
-            /* a message the killed slot never received */
-        }
+    if (kind == S3_WAIT_MSGQ || kind == S3_WAIT_MSGQ_SEND) {
+        s3_msgq_drain();                         /* messages nobody received */
     }
     s3_hold_stop_all(hold, 1);
     if (!dead) {
@@ -584,24 +888,26 @@ static void s3_kill_blocked_once(enum s3_wait_kind kind, struct s3_kill_counts *
 
 #define S3_KILL_ITERS 20u
 
-static void s3_kill_blocked_test(enum s3_wait_kind kind, const char *name)
+static void s3_kill_blocked_test(enum s3_wait_kind kind, enum s3_killer killer,
+                                 const char *name)
 {
     if (!s3_enough_cpus()) {
         TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
         return;
     }
-    if (kind == S3_WAIT_MSGQ) {
+    bool msgq = (kind == S3_WAIT_MSGQ || kind == S3_WAIT_MSGQ_SEND);
+    if (msgq) {
         s3_q = msg_queue_create(4, 16);
         TEST_ASSERT_NOT_NULL(s3_q);
     }
+    s3_lua_open(killer);
     struct s3_kill_counts c = { 0 };
     for (uint32_t i = 0; i < S3_KILL_ITERS; i++) {
-        s3_kill_blocked_once(kind, &c);
+        s3_kill_blocked_once(kind, killer, &c);
     }
-    if (kind == S3_WAIT_MSGQ) {
-        uint8_t buf[16];
-        while (msg_recv(s3_q, buf, MSG_NO_WAIT) == 0) {
-        }
+    s3_lua_close();
+    if (msgq) {
+        s3_msgq_drain();
         TEST_ASSERT_EQUAL_INT(IPC_OK, msg_queue_destroy(s3_q));
         s3_q = NULL;
     }
@@ -618,17 +924,57 @@ static void s3_kill_blocked_test(enum s3_wait_kind kind, const char *name)
 
 static void test_kill_pi_mutex_waiter(void)
 {
-    s3_kill_blocked_test(S3_WAIT_PI, "pi_mutex waiter");
+    s3_kill_blocked_test(S3_WAIT_PI, S3_KILLER_SHELL, "pi_mutex waiter");
 }
 
 static void test_kill_sleeping_task(void)
 {
-    s3_kill_blocked_test(S3_WAIT_SLEEP, "sleeper");
+    s3_kill_blocked_test(S3_WAIT_SLEEP, S3_KILLER_SHELL, "sleeper");
 }
 
 static void test_kill_msg_queue_waiter(void)
 {
-    s3_kill_blocked_test(S3_WAIT_MSGQ, "msg_recv waiter");
+    s3_kill_blocked_test(S3_WAIT_MSGQ, S3_KILLER_SHELL, "msg_recv waiter");
+}
+
+/* W blocked in msg_send(..., MSG_WAIT_FOREVER) on a full queue; the wake is
+ * a receive, which makes room and wakes one sender. */
+static void test_kill_msg_send_waiter(void)
+{
+    s3_kill_blocked_test(S3_WAIT_MSGQ_SEND, S3_KILLER_SHELL, "msg_send waiter");
+}
+
+/* slm.task_kill (lua_slm.c), the second kill entry point. */
+static void test_lua_kill_pi_mutex_waiter(void)
+{
+    s3_kill_blocked_test(S3_WAIT_PI, S3_KILLER_LUA, "lua pi_mutex waiter");
+}
+
+static void test_lua_kill_sleeping_task(void)
+{
+    s3_kill_blocked_test(S3_WAIT_SLEEP, S3_KILLER_LUA, "lua sleeper");
+}
+
+static void test_lua_kill_msg_send_waiter(void)
+{
+    s3_kill_blocked_test(S3_WAIT_MSGQ_SEND, S3_KILLER_LUA, "lua msg_send waiter");
+}
+
+/* Force-terminate of an unfinished task (bench_kernel.c reap_unfinished,
+ * workloads.c), which may be in task_sleep_ms or a pi_mutex wait. */
+static void test_terminate_sleeping_task(void)
+{
+    s3_kill_blocked_test(S3_WAIT_SLEEP, S3_KILLER_TERMINATE, "terminate sleeper");
+}
+
+static void test_terminate_pi_mutex_waiter(void)
+{
+    s3_kill_blocked_test(S3_WAIT_PI, S3_KILLER_TERMINATE, "terminate pi_mutex waiter");
+}
+
+static void test_terminate_msg_recv_waiter(void)
+{
+    s3_kill_blocked_test(S3_WAIT_MSGQ, S3_KILLER_TERMINATE, "terminate msg_recv waiter");
 }
 
 /*
@@ -674,12 +1020,13 @@ static void test_kill_refuses_pi_mutex_holder(void)
 }
 
 /* Kill of a READY task queued behind a holder: dequeued and reclaimed. */
-static void test_kill_ready_task(void)
+static void s3_kill_ready(enum s3_killer killer, const char *name)
 {
     if (!s3_enough_cpus()) {
         TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
         return;
     }
+    s3_lua_open(killer);
     struct task *hold[1] = { s3_hold_start(1) };
     struct task *w = task_create_with_priority("s3_W", s3_target_entry, NULL,
                                                TASK_PRIORITY_LOW);
@@ -689,19 +1036,36 @@ static void test_kill_ready_task(void)
     w->cpu_affinity = 1;
     scheduler_add_task_to_cpu(w, 1);
     int q0 = sched_test_find_queued(w);
-    int rc = s3_kill_pid(pid);
+    int rc = s3_kill_with(killer, w, pid);
+    s3_lua_close();
     int q1 = sched_test_find_queued(w);
     bool reclaimed = (w->generation != gen);
     if (q1 >= 0) {
         (void)sched_test_dequeue(w, (uint32_t)q1);
     }
+    if (!reclaimed) {
+        /* Left READY on no queue (the benchmark code's slm.task_kill):
+         * reclaim it here so it does not leak into later tests. */
+        scheduler_terminate_task(w);
+        task_destroy(w);
+    }
     s3_hold_stop_all(hold, 1);
-    uart_printf("  s3-1147 ready: queued_before=cpu%d kill_rc=%d queued_after=%d "
-                "reclaimed=%d\n", q0, rc, q1, reclaimed);
+    uart_printf("  s3-1147 %s: queued_before=cpu%d kill_rc=%d queued_after=%d "
+                "reclaimed=%d\n", name, q0, rc, q1, reclaimed);
     TEST_ASSERT_EQUAL_INT(1, q0);
     TEST_ASSERT_EQUAL_INT(0, rc);
     TEST_ASSERT_EQUAL_INT(-1, q1);
     TEST_ASSERT_TRUE(reclaimed);
+}
+
+static void test_kill_ready_task(void)
+{
+    s3_kill_ready(S3_KILLER_SHELL, "ready");
+}
+
+static void test_lua_kill_ready_task(void)
+{
+    s3_kill_ready(S3_KILLER_LUA, "lua ready");
 }
 
 /* Kill of a task running on CPU 2 (it yields in a loop): it stops at its
@@ -812,21 +1176,915 @@ static void test_kill_before_block(void)
 }
 #endif /* CONFIG_RACE_INJECT */
 
+/* ============================================================================
+ * Round 3 (sched-1 S3): the in-transit READY task, the bounded affinity
+ * retry, the unsettled force-terminate, and the lock-free block / wake
+ * paths (struct task's wait_lock in task.h).
+ *
+ * An actor is a HIGH task pinned to one CPU that runs one action per round
+ * and otherwise spins without calling schedule(), like a holder.
+ * ============================================================================ */
+
+typedef void (*s3_act_fn)(void);
+static s3_act_fn volatile s3_act;
+static volatile uint32_t s3_act_round, s3_act_done, s3_act_running, s3_act_stop;
+static struct task *volatile s3_act_task;   /* the task an action works on */
+static volatile uint32_t s3_act_cpu;         /* a CPU an action uses */
+static volatile int s3_act_rc;
+
+static void s3_actor(void *arg)
+{
+    (void)arg;
+    uint32_t seen = 0;
+    S3_ST(&s3_act_running, 1u);
+    while (!S3_LD(&s3_act_stop)) {
+        uint32_t r = S3_LD(&s3_act_round);
+        if (r == seen) {
+            S3_RELAX();
+            continue;
+        }
+        seen = r;
+        s3_act_fn f = s3_act;
+        if (f) {
+            f();
+        }
+        S3_ST(&s3_act_done, r);
+    }
+    S3_ST(&s3_act_running, 0u);
+}
+
+static struct task *s3_actor_start(uint32_t cpu)
+{
+    S3_ST(&s3_act_running, 0u);
+    S3_ST(&s3_act_stop, 0u);
+    s3_act_round = 0;
+    s3_act_done = 0;
+    struct task *a = task_create_with_priority("s3_actor", s3_actor, NULL,
+                                               TASK_PRIORITY_HIGH);
+    if (!a) {
+        return NULL;
+    }
+    a->cpu_affinity = cpu;
+    scheduler_add_task_to_cpu(a, cpu);
+    { bool s3_ign_; S3_YIELD_UNTIL(s3_ign_, S3_LD(&s3_act_running) != 0, 1000000u); (void)s3_ign_; }
+    return a;
+}
+
+static void s3_actor_stop(struct task *a)
+{
+    S3_ST(&s3_act_stop, 1u);
+    s3_reap("s3_actor", a);
+    S3_ST(&s3_act_stop, 0u);
+}
+
+/* Start one action; returns the round to wait for. */
+static uint32_t s3_act_go(s3_act_fn f)
+{
+    s3_act = f;
+    uint32_t r = S3_LD(&s3_act_round) + 1u;
+    S3_ST(&s3_act_round, r);
+    return r;
+}
+
+static bool s3_act_wait(uint32_t r, uint32_t us)
+{
+    bool done;
+    S3_SPIN_UNTIL(done, S3_LD(&s3_act_done) == r, us);
+    return done;
+}
+
+static void s3_spin_us(uint32_t us)
+{
+    bool s3_ign_;
+    S3_SPIN_UNTIL(s3_ign_, false, us);
+    (void)s3_ign_;
+}
+
+/* After 2 ms, queue s3_act_task on s3_act_cpu as a thief does. */
+static void s3_act_enqueue_late(void)
+{
+    s3_spin_us(2000u);
+    sched_test_enqueue(s3_act_task, S3_LD(&s3_act_cpu));
+}
+
+/* ----------------------------------------------------------------------------
+ * scheduler_terminate_task on a READY task in a mover's hands (critic r2
+ * defect 1). T is queued on CPU 2, taken off by a mover
+ * (sched_test_dequeue_transit, as sched_try_steal and sched_rebalance_tick
+ * do), and the actor (CPU 1) queues it on CPU 3 2 ms later with no state
+ * check (as schedule() queues a stolen task). Meanwhile CPU 0 calls
+ * scheduler_terminate_task(T). Benchmark and round-2 code: it marks T
+ * TERMINATED at once (its remove finds nothing), the enqueue then links a
+ * TERMINATED task, and the caller's task_destroy would reclaim a queued
+ * slot (`terminated_queued`). Fixed: terminate sees in_transit, waits for
+ * the enqueue and dequeues T from CPU 3.
+ * ---------------------------------------------------------------------------- */
+#define S3_R3_ITERS 50u
+
+static void test_terminate_in_transit_ready(void)
+{
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 2);
+    struct task *actor = s3_actor_start(1);
+    TEST_ASSERT_TRUE_MESSAGE(n_hold == cpu_count - 2u, "holders started");
+    TEST_ASSERT_NOT_NULL(actor);
+
+    uint32_t terminated_queued = 0, not_terminated = 0, setup_fail = 0;
+    uint32_t waited = 0;
+    for (uint32_t it = 0; it < S3_R3_ITERS; it++) {
+        struct task *t = task_create_with_priority("s3_T", s3_target_entry,
+                                                   NULL, TASK_PRIORITY_LOW);
+        if (!t) {
+            setup_fail++;
+            break;
+        }
+        scheduler_add_task_to_cpu(t, 2);
+        if (!sched_test_dequeue_transit(t, 2)) {
+            setup_fail++;
+        }
+        s3_act_task = t;
+        S3_ST(&s3_act_cpu, 3u);
+        uint32_t r = s3_act_go(s3_act_enqueue_late);
+        uint64_t t0 = timer_get_count();
+        scheduler_terminate_task(t);
+        uint64_t dt = timer_get_count() - t0;
+        if (!s3_act_wait(r, 1000000u)) {
+            setup_fail++;
+        }
+        if (dt > timer_get_frequency() / 1000u) {
+            waited++;                            /* waited past 1 ms */
+        }
+        int q = sched_test_find_queued(t);
+        task_state_t st = S3_LD(&t->state);
+        if (q >= 0 && st == TASK_TERMINATED) {
+            terminated_queued++;
+            if (terminated_queued <= 3) {
+                uart_printf("  s3-r3 transit it=%u: TERMINATED T queued on cpu%d "
+                            "after terminate returned\n", it, q);
+            }
+        } else if (st != TASK_TERMINATED) {
+            not_terminated++;
+        }
+        if (q >= 0) {
+            (void)sched_test_dequeue(t, (uint32_t)q);
+        }
+        if (S3_LD(&t->state) != TASK_TERMINATED) {
+            scheduler_terminate_task(t);        /* held by us now */
+        }
+        task_destroy(t);
+    }
+    s3_actor_stop(actor);
+    s3_hold_stop_all(hold, n_hold);
+    uart_printf("  s3-r3 terminate-transit: iterations=%u terminated_queued=%u "
+                "not_terminated=%u waited_for_enqueue=%u setup_fail=%u cpus=%u\n",
+                S3_R3_ITERS, terminated_queued, not_terminated, waited, setup_fail,
+                cpu_count);
+    TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
+    TEST_ASSERT_TRUE_MESSAGE(terminated_queued == 0,
+                             "terminate marked an in-transit task, which was then queued");
+    TEST_ASSERT_EQUAL_UINT32(0, not_terminated);
+}
+
+/* ----------------------------------------------------------------------------
+ * sched_set_task_affinity on a READY task in a mover's hands (critic r2
+ * defect 4).
+ *  (a) The mover queues T on CPU 3 2 ms after the call starts: the call must
+ *      follow it and end with T on the new CPU (alternately 2, the CPU named
+ *      by T's stale assigned_cpu, and 1) and rc 0. Round-2 code returned 0
+ *      after 64 `yield` instructions with T left on CPU 3 (`claimed_moved`);
+ *      the benchmark returned 0 at once.
+ *  (b) No mover ever queues T: the call must return 1 (not moved) within
+ *      SCHED_AFFINITY_TRANSIT_US plus 50 ms, not 0.
+ * ---------------------------------------------------------------------------- */
+#define S3_AFF_LATE_ITERS   S3_R3_ITERS
+#define S3_AFF_NEVER_ITERS  3u
+
+static void test_set_affinity_in_transit(void)
+{
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 2);
+    struct task *actor = s3_actor_start(1);
+    TEST_ASSERT_TRUE_MESSAGE(n_hold == cpu_count - 2u, "holders started");
+    TEST_ASSERT_NOT_NULL(actor);
+
+    uint32_t claimed_moved = 0, rc_bad = 0, setup_fail = 0;
+    for (uint32_t it = 0; it < S3_AFF_LATE_ITERS; it++) {
+        struct task *t = task_create_with_priority("s3_T", s3_target_entry,
+                                                   NULL, TASK_PRIORITY_LOW);
+        if (!t) {
+            setup_fail++;
+            break;
+        }
+        uint32_t pin = (it & 1u) ? 1u : 2u;
+        scheduler_add_task_to_cpu(t, 2);
+        if (!sched_test_dequeue_transit(t, 2)) {
+            setup_fail++;
+        }
+        s3_act_task = t;
+        S3_ST(&s3_act_cpu, 3u);
+        uint32_t r = s3_act_go(s3_act_enqueue_late);
+        int rc = sched_set_task_affinity(t, pin);
+        if (!s3_act_wait(r, 1000000u)) {
+            setup_fail++;
+        }
+        int q = sched_test_find_queued(t);
+        if (rc == 0 && (q != (int)pin || t->assigned_cpu != pin)) {
+            claimed_moved++;
+            if (claimed_moved <= 3) {
+                uart_printf("  s3-r3 affinity it=%u: rc 0, pinned to %u, T on "
+                            "cpu%d's queue (assigned_cpu=%u)\n",
+                            it, pin, q, t->assigned_cpu);
+            }
+        } else if (rc != 0) {
+            rc_bad++;
+        }
+        scheduler_remove_task(t);
+        q = sched_test_find_queued(t);
+        if (q >= 0) {
+            (void)sched_test_dequeue(t, (uint32_t)q);
+        }
+        scheduler_terminate_task(t);
+        task_destroy(t);
+    }
+
+    uint32_t never_rc0 = 0, never_slow = 0;
+    uint64_t max_us = 0;
+    for (uint32_t it = 0; it < S3_AFF_NEVER_ITERS; it++) {
+        struct task *t = task_create_with_priority("s3_T", s3_target_entry,
+                                                   NULL, TASK_PRIORITY_LOW);
+        if (!t) {
+            setup_fail++;
+            break;
+        }
+        scheduler_add_task_to_cpu(t, 2);
+        if (!sched_test_dequeue_transit(t, 2)) {
+            setup_fail++;
+        }
+        uint64_t t0 = timer_get_count();
+        int rc = sched_set_task_affinity(t, 1);
+        uint64_t us = (timer_get_count() - t0) * 1000000u / timer_get_frequency();
+        if (us > max_us) {
+            max_us = us;
+        }
+        if (rc == 0) {
+            never_rc0++;
+        }
+        if (us > SCHED_AFFINITY_TRANSIT_US + 50000u) {
+            never_slow++;
+        }
+        sched_test_enqueue(t, 2);               /* the mover lands at last */
+        scheduler_remove_task(t);
+        int q = sched_test_find_queued(t);
+        if (q >= 0) {
+            (void)sched_test_dequeue(t, (uint32_t)q);
+        }
+        scheduler_terminate_task(t);
+        task_destroy(t);
+    }
+    s3_actor_stop(actor);
+    s3_hold_stop_all(hold, n_hold);
+    uart_printf("  s3-r3 affinity-transit: late=%u claimed_moved=%u rc_bad=%u "
+                "never=%u never_rc0=%u never_slow=%u never_max_us=%u "
+                "setup_fail=%u cpus=%u\n",
+                S3_AFF_LATE_ITERS, claimed_moved, rc_bad, S3_AFF_NEVER_ITERS,
+                never_rc0, never_slow, (unsigned)max_us, setup_fail, cpu_count);
+    TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
+    TEST_ASSERT_TRUE_MESSAGE(claimed_moved == 0, "rc 0 but T not on its pinned CPU");
+    TEST_ASSERT_TRUE_MESSAGE(rc_bad == 0, "mover landed in time but rc != 0");
+    TEST_ASSERT_TRUE_MESSAGE(never_rc0 == 0, "T never moved but rc 0");
+    TEST_ASSERT_TRUE_MESSAGE(never_slow == 0, "retry not bounded");
+}
+
+/* ----------------------------------------------------------------------------
+ * scheduler_terminate_task on a BLOCKED task it cannot detach (critic r2
+ * defect 2). W (CPU 1) blocks on s3_m, held by this test.
+ *  (busy) The actor holds s3_m's guard for 1.3 s, so the detach stays
+ *         TASK_DETACH_BUSY past the 1 s bound.
+ *  (inconsistent) W is unlinked from s3_m's wait queue by hand (wait_kind
+ *         still says PI_MUTEX), so the detach returns INCONSISTENT.
+ * W must be left BLOCKED (task_destroy then refuses the slot). Round-2 code
+ * fell back to marking it TERMINATED: in (busy) W is still linked, and the
+ * caller's task_destroy plus the next unlock hand the mutex to the
+ * reclaimed slot, #1147 again (`terminated`). The benchmark marks it
+ * TERMINATED in both.
+ * ---------------------------------------------------------------------------- */
+#define S3_UNSETTLED_BUSY_ITERS  2u
+#define S3_UNSETTLED_INCON_ITERS 20u
+
+static void s3_act_hold_guard(void)
+{
+    irq_flags_t f = spin_lock_irqsave(&s3_m.guard);
+    s3_spin_us(1300000u);
+    spin_unlock_irqrestore(&s3_m.guard, f);
+}
+
+static void test_terminate_leaves_unsettled_blocked(void)
+{
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    uint32_t terminated = 0, destroyed = 0, setup_fail = 0, finished = 0;
+    uint32_t n = S3_UNSETTLED_BUSY_ITERS + S3_UNSETTLED_INCON_ITERS;
+    for (uint32_t it = 0; it < n; it++) {
+        bool busy = it < S3_UNSETTLED_BUSY_ITERS;
+        S3_ST(&s3_w_after, 0u);
+        pi_mutex_lock(&s3_m);
+        struct task *w = task_create_with_priority("s3_W", s3_waiter,
+                                                   (void *)(uintptr_t)S3_WAIT_PI,
+                                                   TASK_PRIORITY_LOW);
+        if (!w) {
+            setup_fail++;
+            pi_mutex_unlock(&s3_m);
+            break;
+        }
+        uint32_t gen = w->generation;
+        w->cpu_affinity = 1;
+        scheduler_add_task_to_cpu(w, 1);
+        bool blocked; S3_YIELD_UNTIL(blocked, s3_blocked_off_cpu(w), 1000000u);
+        if (!blocked) {
+            setup_fail++;
+        }
+        struct task *actor = busy ? s3_actor_start(1) : NULL;
+        struct task *hold[1] = { busy ? NULL : s3_hold_start(1) };
+        uint32_t r = 0;
+        if (busy) {
+            r = s3_act_go(s3_act_hold_guard);
+            bool held; S3_SPIN_UNTIL(held, spin_is_locked(&s3_m.guard), 1000000u);
+            if (!held) {
+                setup_fail++;
+            }
+        } else {
+            irq_flags_t f = spin_lock_irqsave(&s3_m.guard);
+            s3_m.wait_head = NULL;               /* unlink W by hand */
+            s3_m.wait_tail = NULL;
+            spin_unlock_irqrestore(&s3_m.guard, f);
+        }
+
+        scheduler_terminate_task(w);
+        task_state_t st = S3_LD(&w->state);
+        bool term = (st == TASK_TERMINATED);
+        if (term) {
+            terminated++;
+            if (terminated <= 3) {
+                uart_printf("  s3-r3 unsettled it=%u (%s): BLOCKED W marked "
+                            "TERMINATED by terminate\n", it,
+                            busy ? "busy" : "inconsistent");
+            }
+        }
+        task_destroy(w);                         /* the force-terminate caller's step */
+        bool dead = (w->generation != gen);
+        if (dead) {
+            destroyed++;
+        }
+        if (busy) {
+            if (!s3_act_wait(r, 2000000u)) {
+                setup_fail++;
+            }
+            s3_actor_stop(actor);
+        } else {
+            s3_hold_stop_all(hold, 1);
+        }
+
+        /* Clean up: relink W (inconsistent case) and let it take the mutex
+         * and finish; a reclaimed slot is taken out of the wait by hand. */
+        irq_flags_t f = spin_lock_irqsave(&s3_m.guard);
+        if (dead) {
+            s3_m.wait_head = NULL;
+            s3_m.wait_tail = NULL;
+        } else if (!busy) {
+            w->next = NULL;
+            s3_m.wait_head = w;
+            s3_m.wait_tail = w;
+        }
+        spin_unlock_irqrestore(&s3_m.guard, f);
+        if (dead && w->id == 0) {
+            w->state = TASK_TERMINATED;          /* free slot, not runnable */
+        }
+        pi_mutex_unlock(&s3_m);
+        if (!dead) {
+            bool fin; S3_YIELD_UNTIL(fin, S3_LD(&s3_w_after) != 0 &&
+                                     S3_LD(&w->state) == TASK_TERMINATED, 2000000u);
+            if (fin) {
+                finished++;
+                task_destroy(w);
+            } else {
+                s3_reap("s3_W", w);
+            }
+        }
+    }
+    uart_printf("  s3-r3 unsettled: iterations=%u (busy=%u inconsistent=%u) "
+                "terminated=%u destroyed=%u finished_after=%u setup_fail=%u\n",
+                n, S3_UNSETTLED_BUSY_ITERS, S3_UNSETTLED_INCON_ITERS, terminated,
+                destroyed, finished, setup_fail);
+    TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
+    TEST_ASSERT_TRUE_MESSAGE(terminated == 0, "an undetached BLOCKED task was marked TERMINATED");
+    TEST_ASSERT_TRUE_MESSAGE(destroyed == 0, "its slot was reclaimed");
+    TEST_ASSERT_EQUAL_UINT32(n, finished);
+}
+
+#if defined(CONFIG_RACE_INJECT)
+/* After CPU 0's racing operation is inside its injected delay at `id`, do
+ * the action's own step. */
+static volatile uint32_t s3_act_point;
+static volatile uint32_t s3_act_late;   /* the delay was never seen */
+
+static void s3_act_send_in_window(void)
+{
+    bool in;
+    S3_SPIN_UNTIL(in, race_inject_delays(S3_LD(&s3_act_point)) >= 1, 1000000u);
+    if (!in) {
+        S3_ST(&s3_act_late, 1u);
+    }
+    uint8_t buf[16] = { 0 };
+    s3_act_rc = msg_send(s3_q, buf, MSG_NO_WAIT);
+}
+
+static void s3_act_send(void)
+{
+    uint8_t buf[16] = { 0 };
+    s3_act_rc = msg_send(s3_q, buf, MSG_NO_WAIT);
+}
+
+/* W blocks in msg_recv on s3_q: pinned to `pin` (CPU_AFFINITY_ANY: queued
+ * on CPU 1 but free to move). Returns W, BLOCKED and off its CPU, or NULL. */
+static struct task *s3_block_receiver(uint32_t pin)
+{
+    S3_ST(&s3_w_after, 0u);
+    struct task *w = task_create_with_priority("s3_W", s3_waiter,
+                                               (void *)(uintptr_t)S3_WAIT_MSGQ,
+                                               TASK_PRIORITY_LOW);
+    if (!w) {
+        return NULL;
+    }
+    w->cpu_affinity = pin;
+    scheduler_add_task_to_cpu(w, 1);
+    bool blocked; S3_YIELD_UNTIL(blocked, s3_blocked_off_cpu(w), 1000000u);
+    if (!blocked) {
+        s3_reap("s3_W", w);
+        return NULL;
+    }
+    return w;
+}
+
+/* Reclaim a READY receiver (queued on some CPU) or a TERMINATED one. */
+static void s3_reclaim_receiver(struct task *w)
+{
+    scheduler_remove_task(w);
+    int q = sched_test_find_queued(w);
+    if (q >= 0) {
+        (void)sched_test_dequeue(w, (uint32_t)q);
+    }
+    if (S3_LD(&w->state) != TASK_BLOCKED) {
+        scheduler_terminate_task(w);
+        task_destroy(w);
+    } else {
+        s3_reap("s3_W", w);
+    }
+}
+
+/* ----------------------------------------------------------------------------
+ * A placement hint written for a BLOCKED task while it is woken
+ * (#1241 case 2; the round-3 wake path takes no wait_lock). W (affinity
+ * any) blocks in msg_recv. CPU 0 calls sched_migrate_task(W, target) and
+ * RI_S3_MIGRATE_HINT holds it for 5 ms with W read as BLOCKED and the hint
+ * not yet written; in that window the actor (CPU 1) sends to s3_q, which
+ * wakes W and queues it wherever the policy puts it. With the fix the wake
+ * waits for wait_lock before queueing (task_wait_quiesce), so the enqueue's
+ * assigned_cpu write comes after the hint. The benchmark (no wait_lock)
+ * and a round-3 tree without that wait queue W first and then write the
+ * hint: W ends on a queue its assigned_cpu does not name (`mismatch`)
+ * whenever the policy picked neither the old CPU nor the target (whose
+ * rq_locks the migration holds).
+ * ---------------------------------------------------------------------------- */
+static void test_migrate_blocked_hint_vs_wake(void)
+{
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    s3_q = msg_queue_create(4, 16);
+    TEST_ASSERT_NOT_NULL(s3_q);
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 2);
+    uint32_t mismatch = 0, setup_fail = 0, in_window = 0, lost = 0;
+    uint32_t policy_elsewhere = 0;
+    for (uint32_t it = 0; it < S3_R3_ITERS; it++) {
+        struct task *w = s3_block_receiver(CPU_AFFINITY_ANY);
+        if (!w) {
+            setup_fail++;
+            break;
+        }
+        struct task *actor = s3_actor_start(1);
+        if (!actor) {
+            setup_fail++;
+            s3_reclaim_receiver(w);
+            break;
+        }
+        uint32_t old = w->assigned_cpu;
+        uint32_t target = (old == 3u) ? 2u : 3u;
+        S3_ST(&s3_act_point, RI_S3_MIGRATE_HINT);
+        S3_ST(&s3_act_late, 0u);
+        race_inject_arm(RI_S3_MIGRATE_HINT, 5000u, 1, 0);
+        uint32_t r = s3_act_go(s3_act_send_in_window);
+        irq_flags_t flags = irq_save();
+        (void)sched_migrate_task(w, target);
+        bool done = s3_act_wait(r, 2000000u);
+        race_inject_disarm(RI_S3_MIGRATE_HINT);
+        if (!done || S3_LD(&s3_act_late) || s3_act_rc != IPC_OK) {
+            setup_fail++;
+        } else {
+            in_window++;
+        }
+        bool queued; S3_SPIN_UNTIL(queued, sched_test_find_queued(w) >= 0, 100000u);
+        int q = sched_test_find_queued(w);
+        uint32_t a = w->assigned_cpu;
+        if (q < 0) {
+            lost++;
+        } else {
+            if ((uint32_t)q != old && (uint32_t)q != target) {
+                policy_elsewhere++;
+            }
+            if ((uint32_t)q != a) {
+                mismatch++;
+                if (mismatch <= 3) {
+                    uart_printf("  s3-r3 hint it=%u: W on cpu%d's queue, "
+                                "assigned_cpu=%u (old %u, target %u)\n",
+                                it, q, a, old, target);
+                }
+            }
+        }
+        s3_reclaim_receiver(w);
+        irq_restore(flags);
+        s3_actor_stop(actor);
+        s3_msgq_drain();
+    }
+    s3_hold_stop_all(hold, n_hold);
+    s3_msgq_drain();
+    TEST_ASSERT_EQUAL_INT(IPC_OK, msg_queue_destroy(s3_q));
+    s3_q = NULL;
+    uart_printf("  s3-r3 hint-vs-wake: iterations=%u in_window=%u mismatch=%u "
+                "policy_elsewhere=%u lost=%u setup_fail=%u cpus=%u\n",
+                S3_R3_ITERS, in_window, mismatch, policy_elsewhere, lost,
+                setup_fail, cpu_count);
+    TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
+    TEST_ASSERT_TRUE_MESSAGE(mismatch == 0, "assigned_cpu names a queue that does not hold W");
+    TEST_ASSERT_EQUAL_UINT32(0, lost);
+}
+
+/* ----------------------------------------------------------------------------
+ * A wake racing a kill's decision (the round-3 wake path takes no
+ * wait_lock). W (CPU 1) blocks in msg_recv. CPU 0 runs `kill W`, and
+ * RI_S3_KILL_DECIDE holds it for 3 ms with wait_lock held and W read as
+ * BLOCKED; in that window the actor (CPU 1) sends to s3_q, which wakes W.
+ * With the fix the wake waits for wait_lock with the queue's lock held, so
+ * the kill's detach finds the lock busy, retries, sees READY and kills W
+ * from its run queue: kill returns 0, the slot is reclaimed, W never runs.
+ * Without that wait the wake unlinks and queues W, and the kill then finds W
+ * not linked where wait_kind says (TASK_KILL_INCONSISTENT, `kill_rc_bad`,
+ * `not_reclaimed`). The benchmark marks the linked W TERMINATED and the
+ * send makes the reclaimed slot READY (`dead_queued`).
+ * ---------------------------------------------------------------------------- */
+static void test_kill_vs_wake(void)
+{
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    s3_q = msg_queue_create(4, 16);
+    TEST_ASSERT_NOT_NULL(s3_q);
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 2);
+    uint32_t kill_rc_bad = 0, not_reclaimed = 0, dead_queued = 0, ran = 0;
+    uint32_t setup_fail = 0;
+    for (uint32_t it = 0; it < S3_R3_ITERS; it++) {
+        struct task *w = s3_block_receiver(1);
+        if (!w) {
+            setup_fail++;
+            break;
+        }
+        uint32_t pid = w->id;
+        uint32_t gen = w->generation;
+        struct task *actor = s3_actor_start(1);
+        if (!actor) {
+            setup_fail++;
+            s3_reclaim_receiver(w);
+            break;
+        }
+        S3_ST(&s3_act_point, RI_S3_KILL_DECIDE);
+        S3_ST(&s3_act_late, 0u);
+        race_inject_arm(RI_S3_KILL_DECIDE, 3000u, 1, 0);
+        uint32_t r = s3_act_go(s3_act_send_in_window);
+        int rc = s3_kill_pid(pid);
+        bool done = s3_act_wait(r, 2000000u);
+        race_inject_disarm(RI_S3_KILL_DECIDE);
+        if (!done || S3_LD(&s3_act_late) || s3_act_rc != IPC_OK) {
+            setup_fail++;
+        }
+        bool dead = (w->generation != gen) || (w->id != pid);
+        int q = sched_test_find_queued(w);
+        if (rc != 0) {
+            kill_rc_bad++;
+        }
+        if (!dead) {
+            not_reclaimed++;
+        }
+        if (dead && q >= 0) {
+            dead_queued++;
+            (void)sched_test_dequeue(w, (uint32_t)q);
+        }
+        if (dead && w->id == 0) {
+            w->state = TASK_TERMINATED;          /* free slot, not runnable */
+        }
+        s3_actor_stop(actor);
+        if (!dead) {
+            /* Not killed: it was woken and runs to completion now. */
+            s3_reap("s3_W", w);
+        }
+        if (S3_LD(&s3_w_after) != 0) {
+            ran++;
+        }
+        if ((rc != 0 || !dead || q >= 0) && kill_rc_bad + dead_queued <= 3) {
+            uart_printf("  s3-r3 kill-vs-wake it=%u: kill rc=%d reclaimed=%d "
+                        "queued=cpu%d\n", it, rc, dead, q);
+        }
+        s3_msgq_drain();
+    }
+    s3_hold_stop_all(hold, n_hold);
+    s3_msgq_drain();
+    TEST_ASSERT_EQUAL_INT(IPC_OK, msg_queue_destroy(s3_q));
+    s3_q = NULL;
+    uart_printf("  s3-r3 kill-vs-wake: iterations=%u kill_rc_bad=%u "
+                "not_reclaimed=%u dead_queued=%u ran=%u setup_fail=%u\n",
+                S3_R3_ITERS, kill_rc_bad, not_reclaimed, dead_queued, ran,
+                setup_fail);
+    TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
+    TEST_ASSERT_TRUE_MESSAGE(kill_rc_bad == 0, "kill failed");
+    TEST_ASSERT_TRUE_MESSAGE(not_reclaimed == 0, "slot not reclaimed");
+    TEST_ASSERT_TRUE_MESSAGE(dead_queued == 0, "the wake queued the killed slot");
+    TEST_ASSERT_EQUAL_UINT32(0, ran);
+}
+
+/* ----------------------------------------------------------------------------
+ * A pi_mutex fast-path acquisition racing a kill's decision (the round-3
+ * count takes no wait_lock). W runs on CPU 1 and, once CPU 0's `kill W` is
+ * inside RI_S3_KILL_DECIDE (3 ms, wait_lock held, count read as 0), calls
+ * pi_mutex_lock on the free s3_m. With the fix W adds to its count, waits
+ * for wait_lock, sees the kill's TERMINATED, takes the count back and dies
+ * without the mutex. Without that wait (or on the benchmark) W takes s3_m
+ * and dies owning it (`dead_owner`): every later locker would block.
+ * ---------------------------------------------------------------------------- */
+static volatile uint32_t s3_pi_racer_go;
+
+static void s3_pi_racer(void *arg)
+{
+    (void)arg;
+    struct task *self = task_current();
+    S3_ST(&s3_pi_racer_go, 1u);
+    bool in;
+    S3_SPIN_UNTIL(in, race_inject_delays(RI_S3_KILL_DECIDE) >= 1, 1000000u);
+    if (!in) {
+        S3_ST(&s3_act_late, 1u);
+        return;
+    }
+    pi_mutex_lock(&s3_m);
+    __atomic_fetch_add(&s3_w_after, 1u, __ATOMIC_RELAXED);
+    bool killed;
+    S3_SPIN_UNTIL(killed, S3_LD(&self->state) == TASK_TERMINATED, 200000u);
+    if (killed) {
+        yield();                                 /* dies here, owning s3_m */
+    }
+    pi_mutex_unlock(&s3_m);
+}
+
+static void test_kill_vs_pi_fast_lock(void)
+{
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    uint32_t dead_owner = 0, kill_rc_bad = 0, not_reclaimed = 0, took = 0;
+    uint32_t setup_fail = 0;
+    for (uint32_t it = 0; it < S3_R3_ITERS; it++) {
+        S3_ST(&s3_w_after, 0u);
+        S3_ST(&s3_act_late, 0u);
+        S3_ST(&s3_pi_racer_go, 0u);
+        race_inject_arm(RI_S3_KILL_DECIDE, 3000u, 1, 0);
+        struct task *w = task_create_with_priority("s3_W", s3_pi_racer, NULL,
+                                                   TASK_PRIORITY_HIGH);
+        if (!w) {
+            setup_fail++;
+            race_inject_disarm(RI_S3_KILL_DECIDE);
+            break;
+        }
+        uint32_t pid = w->id;
+        uint32_t gen = w->generation;
+        w->cpu_affinity = 1;
+        scheduler_add_task_to_cpu(w, 1);
+        bool running; S3_YIELD_UNTIL(running, S3_LD(&s3_pi_racer_go) != 0, 1000000u);
+        if (!running) {
+            setup_fail++;
+        }
+        int rc = s3_kill_pid(pid);
+        race_inject_disarm(RI_S3_KILL_DECIDE);
+        bool dead = (w->generation != gen) || (w->id != pid);
+        bool owner = (s3_m.owner == w) && s3_m.locked;
+        if (S3_LD(&s3_act_late)) {
+            setup_fail++;
+        }
+        if (S3_LD(&s3_w_after) != 0) {
+            took++;
+        }
+        if (owner) {
+            dead_owner++;
+            if (dead_owner <= 3) {
+                uart_printf("  s3-r3 pi-fast it=%u: killed W (reclaimed=%d) owns "
+                            "s3_m\n", it, dead);
+            }
+            irq_flags_t f = spin_lock_irqsave(&s3_m.guard);
+            s3_m.owner = NULL;
+            s3_m.wait_head = NULL;
+            s3_m.wait_tail = NULL;
+            s3_m.locked = 0;
+            spin_unlock_irqrestore(&s3_m.guard, f);
+        }
+        if (rc != 0) {
+            kill_rc_bad++;
+        }
+        if (!dead) {
+            not_reclaimed++;
+            s3_reap("s3_W", w);
+        }
+    }
+    uart_printf("  s3-r3 kill-vs-pi-fast: iterations=%u dead_owner=%u took_mutex=%u "
+                "kill_rc_bad=%u not_reclaimed=%u setup_fail=%u\n",
+                S3_R3_ITERS, dead_owner, took, kill_rc_bad, not_reclaimed,
+                setup_fail);
+    TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
+    TEST_ASSERT_TRUE_MESSAGE(dead_owner == 0, "the killed task owns the mutex");
+    TEST_ASSERT_EQUAL_UINT32(0, kill_rc_bad);
+    TEST_ASSERT_EQUAL_UINT32(0, not_reclaimed);
+}
+
+/* ----------------------------------------------------------------------------
+ * A force-terminate racing a wake's enqueue. W (CPU 1) blocks in msg_recv;
+ * the actor (CPU 1) sends to s3_q, which makes W READY, and
+ * RI_S3_ENQUEUE_CHECKED holds the actor for 3 ms in
+ * scheduler_add_task_to_cpu after its READY check and before rq_lock. In
+ * that window CPU 0 calls scheduler_terminate_task(W). With the fix W is in
+ * transit (task_wake_locked set in_transit), so terminate waits for the
+ * enqueue and then dequeues W. Without in_transit (or on the benchmark)
+ * terminate marks the READY, unqueued W TERMINATED and the enqueue then
+ * links it (`terminated_queued`); task_destroy would reclaim a queued slot.
+ * ---------------------------------------------------------------------------- */
+static void test_terminate_vs_wake_enqueue(void)
+{
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    s3_q = msg_queue_create(4, 16);
+    TEST_ASSERT_NOT_NULL(s3_q);
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 2);
+    uint32_t terminated_queued = 0, not_terminated = 0, setup_fail = 0;
+    for (uint32_t it = 0; it < S3_R3_ITERS; it++) {
+        struct task *w = s3_block_receiver(1);
+        if (!w) {
+            setup_fail++;
+            break;
+        }
+        struct task *actor = s3_actor_start(1);
+        if (!actor) {
+            setup_fail++;
+            s3_reclaim_receiver(w);
+            break;
+        }
+        race_inject_arm(RI_S3_ENQUEUE_CHECKED, 3000u, 1, 1);
+        uint32_t r = s3_act_go(s3_act_send);
+        bool in; S3_SPIN_UNTIL(in, race_inject_delays(RI_S3_ENQUEUE_CHECKED) >= 1,
+                               1000000u);
+        if (!in) {
+            setup_fail++;
+        }
+        irq_flags_t flags = irq_save();
+        scheduler_terminate_task(w);
+        bool done = s3_act_wait(r, 2000000u);
+        race_inject_disarm(RI_S3_ENQUEUE_CHECKED);
+        if (!done || s3_act_rc != IPC_OK) {
+            setup_fail++;
+        }
+        int q = sched_test_find_queued(w);
+        task_state_t st = S3_LD(&w->state);
+        if (q >= 0 && st == TASK_TERMINATED) {
+            terminated_queued++;
+            if (terminated_queued <= 3) {
+                uart_printf("  s3-r3 terminate-vs-wake it=%u: TERMINATED W "
+                            "queued on cpu%d\n", it, q);
+            }
+        } else if (st != TASK_TERMINATED) {
+            not_terminated++;
+        }
+        if (q >= 0) {
+            (void)sched_test_dequeue(w, (uint32_t)q);
+        }
+        irq_restore(flags);
+        if (S3_LD(&w->state) == TASK_TERMINATED) {
+            task_destroy(w);
+        } else {
+            s3_reclaim_receiver(w);
+        }
+        s3_actor_stop(actor);
+        s3_msgq_drain();
+    }
+    s3_hold_stop_all(hold, n_hold);
+    s3_msgq_drain();
+    TEST_ASSERT_EQUAL_INT(IPC_OK, msg_queue_destroy(s3_q));
+    s3_q = NULL;
+    uart_printf("  s3-r3 terminate-vs-wake: iterations=%u terminated_queued=%u "
+                "not_terminated=%u setup_fail=%u\n", S3_R3_ITERS,
+                terminated_queued, not_terminated, setup_fail);
+    TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
+    TEST_ASSERT_TRUE_MESSAGE(terminated_queued == 0,
+                             "terminate marked W in transit and the wake queued it");
+    TEST_ASSERT_EQUAL_UINT32(0, not_terminated);
+}
+#endif /* CONFIG_RACE_INJECT */
+
+/* ----------------------------------------------------------------------------
+ * Measurement, not a race (critic r2 S3.c item 3): the uncontended
+ * pi_mutex_lock + pi_mutex_unlock pair, on CPU 0 with IRQs masked, 5 runs
+ * of 10000 pairs; prints the run means in ns. Round 2 added a wait_lock
+ * pair to each of the two calls; round 3 replaces them with one atomic add
+ * and one full barrier (lock) and one atomic subtract (unlock). Built from
+ * the old tree (benchmark) and the head for the comparison; meaningful in
+ * a LOCKDEP=OFF test kernel on hardware, or under QEMU icount (instruction
+ * counts). The only check is that the mutex is free afterwards.
+ * ---------------------------------------------------------------------------- */
+#define S3_PI_COST_RUNS   5u
+#define S3_PI_COST_PAIRS  10000u
+
+static void test_pi_mutex_fast_path_cost(void)
+{
+    static pi_mutex_t m = PI_MUTEX_INIT;
+    uint32_t ns[S3_PI_COST_RUNS];
+    irq_flags_t flags = irq_save();
+    for (uint32_t r = 0; r < S3_PI_COST_RUNS; r++) {
+        uint64_t t0 = timer_get_count();
+        for (uint32_t i = 0; i < S3_PI_COST_PAIRS; i++) {
+            pi_mutex_lock(&m);
+            pi_mutex_unlock(&m);
+        }
+        uint64_t dt = timer_get_count() - t0;
+        ns[r] = (uint32_t)(dt * 1000000000u / timer_get_frequency() / S3_PI_COST_PAIRS);
+    }
+    irq_restore(flags);
+    uart_printf("  s3-r3 pi-fast-cost: pairs=%u ns_per_pair=%u %u %u %u %u "
+                "timer_hz=%u\n", S3_PI_COST_PAIRS, ns[0], ns[1], ns[2], ns[3],
+                ns[4], (unsigned)timer_get_frequency());
+    TEST_ASSERT_TRUE(m.owner == NULL && m.locked == 0);
+}
+
 int test_suite_sched_lifecycle(void)
 {
     UnityBegin("Migration and Task Lifecycle (S3, #1241 #1147)");
 #if defined(CONFIG_RACE_INJECT)
     RUN_TEST(test_migrate_third_cpu_keeps_assigned_cpu);
+    RUN_TEST(test_migrate_follows_unlocked_mover);
 #endif
     RUN_TEST(test_migrate_movers_stress_assigned_cpu);
     RUN_TEST(test_kill_pi_mutex_waiter);
     RUN_TEST(test_kill_sleeping_task);
     RUN_TEST(test_kill_msg_queue_waiter);
+    RUN_TEST(test_kill_msg_send_waiter);
+    RUN_TEST(test_lua_kill_pi_mutex_waiter);
+    RUN_TEST(test_lua_kill_sleeping_task);
+    RUN_TEST(test_lua_kill_msg_send_waiter);
+    RUN_TEST(test_terminate_sleeping_task);
+    RUN_TEST(test_terminate_pi_mutex_waiter);
+    RUN_TEST(test_terminate_msg_recv_waiter);
     RUN_TEST(test_kill_refuses_pi_mutex_holder);
     RUN_TEST(test_kill_ready_task);
+    RUN_TEST(test_lua_kill_ready_task);
     RUN_TEST(test_kill_running_task);
+    RUN_TEST(test_terminate_in_transit_ready);
+    RUN_TEST(test_set_affinity_in_transit);
+    RUN_TEST(test_terminate_leaves_unsettled_blocked);
+    RUN_TEST(test_pi_mutex_fast_path_cost);
 #if defined(CONFIG_RACE_INJECT)
     RUN_TEST(test_kill_before_block);
+    RUN_TEST(test_migrate_blocked_hint_vs_wake);
+    RUN_TEST(test_kill_vs_wake);
+    RUN_TEST(test_kill_vs_pi_fast_lock);
+    RUN_TEST(test_terminate_vs_wake_enqueue);
 #endif
     return UnityEnd();
 }

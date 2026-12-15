@@ -131,6 +131,8 @@ void sched_reposition_task(struct task *task);
  * unlink a task from one CPU's queue. Boot-test kernels only. */
 int sched_test_find_queued(const struct task *task);
 bool sched_test_dequeue(struct task *task, uint32_t cpu);
+bool sched_test_dequeue_transit(struct task *task, uint32_t cpu);
+void sched_test_enqueue(struct task *task, uint32_t cpu);
 #endif
 
 /*
