@@ -671,7 +671,7 @@ Limits:
 
 - **Two proofs had to be redone.** The old free put back in `sched_test_release()` first passed 200
   of 200 runs of `test_release_of_picked_task`: the test released its tasks only after all eight had
-  finished. It now releases each one while it may still run. The helper and the test are test code,
+  finished. It now releases each one while it may still run. Both are test code, and the test is
   built only with `RACE_INJECT`. At least one task was picked in 325 of 500 runs, so the 5 runs of
   `make test-sched-wake` can miss this fault. The first revert of #1505 passed S4's five tests
   because it left the first injected delay in place and the race was not forced; the corrected
