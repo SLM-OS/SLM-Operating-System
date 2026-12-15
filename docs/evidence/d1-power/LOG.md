@@ -46,3 +46,24 @@ against `date` 02:58:29.777 in the next call).
   the work (`boards/`). nvpmodel 25W, ollama active. This boot is not counted.
 - Readings per second in the counted windows: see `windows.csv` (samples / seconds); below METHOD.md's "about 3" whenever
   both boards were watched (03:39 above).
+
+## Review round 1 (after the runs; no new measurement)
+
+- **Power drifts up within the Jetson decode windows**: +2.1 % from the first to the last third on SLM-OS, +1.0 % on Linux
+  MAXN, +0.7 % on Linux 25W (`summary.txt`). Request 1 was too short a warm-up for the power to flatten. `analyze.py` now
+  also requires a Jetson decode difference to hold in each third of the window. This is stricter than METHOD.md's rule and was
+  added after the results were known; it withdraws one claim, that SLM-OS's idle-subtracted energy per token is 2 % lower
+  than Linux's in 25W mode, and changes no other.
+- **pi-5-2 SLM-OS decode window, a deviation from METHOD.md**: one request per boot (214 s), because SLM-OS needs 41 s of
+  prompt processing and 173 s of decoding for it, so no request was discarded first, and `power_run.py` recorded only the decode
+  part as the window. The Linux windows hold whole requests. `analyze.py` now takes the whole request for SLM-OS too: 3.120 J/token instead of
+  2.528. The idle windows around it are 75 s, shorter than the request.
+- **pi-5-2 Pi OS, 4 threads: thermal throttling.** 77 C and `throttled=0xe0000` after every 4-thread load. Decoding holds about
+  83 tok/s and falls to 78-79 tok/s in the last requests of every window (per request in `summary.txt`). The row mixes both
+  states.
+- Boot windows start at the `power_on` stamp; the outlet's first non-zero reading follows 2-7 s later. Joules are
+  unaffected; the windows' seconds and mean watts include that time.
+- SLM-OS's power varies more between boots (sd 0.11 W idle, 0.21 W decoding) than Linux's (0.01-0.04 W). Not investigated.
+- The order within a cycle was fixed: Linux 25W, Linux MAXN, then SLM-OS.
+- The HS300's absolute accuracy was not checked against a reference.
+- The SLM-OS CPU clock on the Pi 5 was not recorded; no Pi row is claimed as matched.

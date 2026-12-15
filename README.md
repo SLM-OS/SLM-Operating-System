@@ -24,7 +24,7 @@ command, date). All were measured on 2026-12-06/07 at commit `602a5e55`, on one
 Jetson Orin Nano Super developer kit and one Raspberry Pi 5, except the
 Llama-3.2-1B GPU figures, measured with the same method on the same Jetson on
 2026-12-08 at commit `05ea3791`, and the power figures, measured on the same two
-boards on 2026-12-15 with a rebuild of `602a5e55`.
+boards on 2026-12-15 (UTC) with a rebuild of `602a5e55`.
 
 ## What is notable
 
@@ -87,7 +87,7 @@ boards on 2026-12-15 with a rebuild of `602a5e55`.
   ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
 - **It uses more energy than Linux.** On the Jetson at matched clocks, decoding
   Qwen2.5-1.5B takes 0.609 J per token at the wall plug, 9 % more than llama.cpp
-  (0.558 J) and 10 % more than Ollama (0.556 J). SLM-OS idles at 13.6 W, against
+  (0.558 J) and 10 % more than Ollama (0.555 J). SLM-OS idles at 13.6 W, against
   10.7 W for Linux at the same clocks and 8.0 W in the board's default power
   mode. These are whole-board wall-plug readings at about 2 Hz; the boards' own
   power sensors are not read yet
@@ -118,7 +118,7 @@ boards on 2026-12-15 with a rebuild of `602a5e55`.
 | Llama-3.2-1B time to first token, short / 512 / 2048-token prompt (Jetson) | 96 ms / 832 ms / 8174 ms | **llama.cpp 41.2 ms / 200.7 ms / 813.2 ms** | [Llama](docs/results.md#llama-32-1b-against-linux-jetson) |
 | Llama-3.2-1B greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 249, 25 and 244 tokens of three prompts, then diverges at low-margin steps (0.039-0.049); same prompt tokens as llama.cpp since #1486 | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
 | Power-on to shell prompt (Jetson) | **39.1 s** (NVMe) | JetPack `login:` 52.6 s (SD card) | [boot](docs/results.md#boot-time) |
-| Wall-plug energy per token, Qwen2.5-1.5B decode, matched clocks (Jetson) | 0.609 J | **llama.cpp 0.558 J; Ollama 0.556 J** | [power](docs/results.md#power-and-energy) |
+| Wall-plug energy per token, Qwen2.5-1.5B decode, matched clocks (Jetson) | 0.609 J | **llama.cpp 0.558 J; Ollama 0.555 J** | [power](docs/results.md#power-and-energy) |
 | Wall-plug idle power at the prompt, matched clocks (Jetson) | 13.6 W | **10.7 W** (8.0 W in the default 25W mode) | [power](docs/results.md#power-and-energy) |
 | TCP over the same USB Ethernet adapter, to / from board (Jetson) | 338.9 / 326.5 Mbit/s | **355.4 / 346.6 Mbit/s** | [network](docs/results.md#network) |
 | Learned page eviction | worse than the best simple policy on all 15 out-of-distribution workload points; better on 4 of 8 in-distribution scenarios (by 0.1-7 points, none held out), equal or worse on the rest | — | [policies](docs/results.md#learned-kernel-policies) |

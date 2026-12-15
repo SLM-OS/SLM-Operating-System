@@ -9,7 +9,14 @@ prints the summary tables (mean, sample sd, n, worst coverage, longest gap).
 Energy: trapezoid over the readings, linear interpolation at the window's
 edges. Coverage: share of the window between readings at most 2 s apart
 (labctl's own rule allows 15 s; this one is stricter). A window with coverage
-under 0.9 is not used."""
+under 0.9 is not used.
+
+Pi SLM-OS decode: windows.jsonl holds the decode part of its one request; the
+window used here is the whole request (prompt processing included), so that it
+matches the Linux windows (LOG.md, review round 1).
+
+Jetson decode comparisons must also hold in each third of the window, because
+power drifts within it (LOG.md, review round 1)."""
 import csv
 import glob
 import json
@@ -18,7 +25,7 @@ import statistics as st
 import sys
 from bisect import bisect_left
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 
 raw = sys.argv[1]
 MAXGAP = 2.0
@@ -66,6 +73,10 @@ for line in open(f'{raw}/windows.jsonl'):
     if w['label'].endswith('/boot-network') or w.get('void'):
         continue
     sbc = 'pi-5-2' if w['label'].startswith('pi-') else 'jetson-nano-1'
+    if w['label'] == 'pi-slmos-smol/decode':
+        q = w['requests'][0]
+        w['since'] = datetime.fromtimestamp(ts(w['until']) - q['total_ms'] / 1000, timezone.utc).isoformat(
+            timespec='milliseconds').replace('+00:00', 'Z')
     r = window(sbc, ts(w['since']), ts(w['until']))
     if r is None:
         print('no samples for', w['cycle'], w['label'])
@@ -97,6 +108,16 @@ for r in rows:
         if pre and post:
             r['idle_w'] = (pre['watts'] + post['watts']) / 2
             r['j_tok_net'] = (r['watts'] - r['idle_w']) * r['seconds'] / r['tokens']
+
+# the Jetson decode windows in thirds: power drifts up within a window
+for r in rows:
+    if r['label'].endswith('/decode') and not r['label'].startswith('pi-'):
+        a, d = ts(r['since']), r['seconds'] / 3
+        rate = r['tokens'] / r['seconds']
+        r['thirds'] = []
+        for k in range(3):
+            w = window('jetson-nano-1', a + k * d, a + (k + 1) * d)['watts']
+            r['thirds'].append(dict(watts=w, j_tok=w / rate, j_tok_net=(w - r['idle_w']) / rate))
 
 cols = ['cycle', 'label', 'since', 'until', 'seconds', 'samples', 'coverage', 'gaps', 'longest_s', 'joules', 'watts',
         'min', 'max', 'tokens', 'tok_s', 'decode_share', 'j_tok', 'idle_w', 'j_tok_net']
@@ -147,7 +168,23 @@ def welch(x, y):
     return t, df, betai(df / 2, .5, df / (df + t * t))
 
 
-print('\ncomparisons (rule: ranges do not overlap and Welch p < 0.01)')
+print('\ndrift within the Jetson decode windows: mean watts of each third, averaged over the cycles')
+for k in sorted(G):
+    if 'thirds' in G[k][0]:
+        v = [st.mean(r['thirds'][i]['watts'] for r in G[k]) for i in range(3)]
+        print(f'{k:34} {v[0]:.2f} {v[1]:.2f} {v[2]:.2f}  last/first {100 * (v[2] / v[0] - 1):+.1f} %')
+print('\npi-linux decode tok/s per request, requests 2 on (4 threads: thermal throttling late in the window)')
+for line in open(f'{raw}/windows.jsonl'):
+    w = json.loads(line)
+    if w['label'].startswith('pi-linux-smol') and w['label'].endswith('/decode'):
+        print(w['cycle'], w['label'], ' '.join(f"{(q['tokens'] - 1) / q['decode_ms'] * 1000:.1f}" for q in w['requests'][1:]))
+
+
+def shown(x, y):
+    return (max(x) < min(y) or max(y) < min(x)) and welch(x, y)[2] < .01
+
+
+print('\ncomparisons (rule: ranges do not overlap and Welch p < 0.01; Jetson decode: also in each third of the window)')
 PAIRS = [(f'slmos/decode', f'linux-{m}-{s}/decode', c) for c in ('watts', 'j_tok', 'j_tok_net') for m in ('maxn', '25w')
          for s in ('llama', 'ollama')]
 PAIRS += [('slmos/idle-loaded', f'linux-{m}-{s}/idle-loaded', 'watts') for m in ('maxn', '25w') for s in ('llama', 'ollama')]
@@ -161,6 +198,11 @@ for a, b, c in PAIRS:
     if len(x) < 2 or len(y) < 2:
         continue
     t, df, p = welch(x, y)
-    sep = max(x) < min(y) or max(y) < min(x)
+    verdict = 'separated' if shown(x, y) else 'NOT SHOWN'
+    if 'thirds' in G[a][0] and 'thirds' in G[b][0]:
+        parts = [([r['thirds'][i][c] for r in G[a]], [r['thirds'][i][c] for r in G[b]]) for i in range(3)]
+        if verdict == 'separated' and not all(shown(*q) for q in parts):
+            verdict = 'NOT SHOWN (window-dependent)'
+        verdict += '  thirds ' + ' '.join(f'{100 * (st.mean(q[0]) / st.mean(q[1]) - 1):+.1f}%' for q in parts)
     print(f'{a:24} vs {b:28} {c:10} diff {st.mean(x) - st.mean(y):+9.3f} ({100 * (st.mean(x) / st.mean(y) - 1):+6.1f} %) '
-          f'p={p:.1e} {"separated" if sep and p < .01 else "NOT SHOWN"}')
+          f'p={p:.1e} {verdict}')

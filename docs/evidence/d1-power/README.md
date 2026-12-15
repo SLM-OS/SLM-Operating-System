@@ -31,7 +31,7 @@ python3 tools/boots.py raw && python3 tools/analyze.py raw | diff - summary.txt
 **Power mode and clocks.** jetson-nano-1 is flashed as Super (device tree
 `p3768-0000+p3767-0005-super`; `evidence/bench-1394/nano1-fix-boot1.txt` says
 otherwise and is wrong). As found, and by default, SD Linux runs nvpmodel mode 1,
-25W: GPU 306-918 MHz, CPU up to 1344 MHz. The matched-clock rows use
+25W: GPU 306-918 MHz, EMC 2133 MHz, CPU up to 1344 MHz. The matched-clock rows use
 MAXN_SUPER with `jetson_clocks`: GPU 1020 MHz, EMC 3199 MHz, CPU 1728 MHz, the
 clocks SLM-OS reports. These are the requested rates on both sides.
 
