@@ -35,7 +35,7 @@ with the SLM-OS rules from CLAUDE.md and memory added.
 - Check the plan, then repeat the call with identical arguments plus the token. The token is single-use and lasts 120 s.
 - In the steps below, "call X" means both calls.
 
-**Board policy** (`docs/lab-operations.md`, "Board policy"): modify the board as the task needs, leave it functional (a plain power-on boots a working OS or SLM-OS, and its deploy path still works), declare every change, and state the board's power-on behaviour at the end. The run does not have to put the board back exactly as found; it has to say exactly what it left.
+**Board policy** (`docs/lab-operations.md`, "Board policy"): modify the board as the task needs, leave it functional (a plain power-on boots a working OS or SLM-OS, and its deploy path still works), declare every change, and state the board's power-on behaviour at the end. The board's files and settings do not have to go back exactly as found, but the run has to say exactly what it left. The power state ends as the task specifies, or as found when the task doesn't say (Step 5).
 
 **labctl features this skill uses** (checked against the live server's tool list on 2026-12-14).
 
@@ -62,18 +62,18 @@ From `$ARGUMENTS` and the request, work out the following. Ask only if the targe
 | Item | Pi 5 (`pi-5-1`, `pi-5-2`) | Jetson (`jetson-nano-1`, `jetson-nano-2`) |
 |---|---|---|
 | Build | `make kernel PLATFORM=RASPI5 <flags>` | `make kernel PLATFORM=JETSON_ORIN_NANO <flags>` |
-| Artifact | `build/kernel/slmos.bin` | `build/kernel/slmos.bin` (PE image) |
+| Artifact (two-board run: `build/kernel-<sbc>/slmos.bin`, Step 1) | `build/kernel/slmos.bin` | `build/kernel/slmos.bin` (PE image) |
 | Deploy | `sdwire_update`, partition 1 | from SD Linux, `scripts/jetson-uefi-deploy.sh`: by default a one-shot **session image** (`\EFI\SLMOS\SESSION.efi`, booted once with BootNext; the board's default image untouched). `--runs` on jetson-nano-2, `--keep` and `--replace-default` replace `\EFI\SLMOS\SLMOS.efi` and keep the old one as `SLMOS.efi.prev` |
 | Shell prompt | `slmos>` | `slmos>` |
 | Boot to prompt | ~15 s | measured on jetson-nano-2 (2026-12-02): banner ~40 s after the script's reboot, `slmos>` a few s later; plain `power_cycle` to `slmos>` ~35-40 s. Reaching SD Linux first: ~65 s on jetson-nano-1 (cold boot falls through to it), ~45-55 s on jetson-nano-2 (F11 boot manager, Step 2J.1; ~1.5 min more per missed F11 window) |
 
 - Flags are whatever the change needs: `AI_SCHED=ON`, `EVICTION_MODELS=ON`, `JETSON_HW_TICK=OFF`, `NET_SSHD=ON` (the default build has no SSH daemon and no `adduser`), and so on.
-- Always run `make kernel-clean` first when switching platform or flags.
+- Always run `make kernel-clean` first when switching platform or flags (with the build's `KERNEL_BUILD_DIR`, if one is set).
 - `--keep` leaves the new kernel installed. The default is to take the test image off again at the end (Step 5), so the board's own image stays its power-on default. On jetson-nano-2, `--keep` makes the new image the board's power-on default for every later user: declare it, and say so in the release `functional_state`.
 - `--replace-default` (Jetson): deploy over `SLMOS.efi` (with backup) for a single run too, for example to test the "SLM-OS Direct" entry itself. Not needed otherwise; the session image boots the same file contents.
 - `--net-smoke` (Jetson UEFI-direct): run the networking smoke test after boot (section at the end).
 - **Older Jetson numbers are not comparable.** GPU, network and camera results come from SLM-OS's own cold bring-up at UEFI clocks. Numbers from before the kexec sunset (#1252, ADR 0018) were measured on Linux state inherited through kexec; when comparing with one, say so.
-- **Rebase check.** If the result will be reported as "hardware-verified" for shared infrastructure, `git log HEAD..origin/main` must be empty first. A self-contained check on an un-rebased branch is fine; say which it was.
+- **Rebase check.** If the result will be reported as "hardware-verified" for shared infrastructure, `git log HEAD..origin/main` must be empty first. A self-contained check on an un-rebased branch is fine; say which it was. After a later rebase, verify on hardware again only if the rebase changed code the hardware test exercised.
 - Board IPs and other lab config live in labctl; don't hard-code them here or in memory. For a Jetson, read the address from the labctl MCP resource `lab://sbcs/<sbc>` (`primary_ip`; SD Linux answers on it, as `ssh_user` root; the console is `serial_ports[].alias`). No labctl tool returns it yet (Embedded-Lab-Control#103): read it with Claude Code's `ReadMcpResourceTool` (loaded through ToolSearch; `server="labctl"`); only an agent with no resource access asks whoever started it. Use only that address: the hostname (`slmos-1.local`) resolves to the USB-C link `192.168.55.1`.
 
 What each Jetson boots, as set up (check it in Step 1b; don't trust this table over the board). Both boards have "SLM-OS NVMe" (outside BootOrder, the deploy's BootNext target) for `\EFI\SLMOS\SLMOS.efi` on the NVMe ESP; only jetson-nano-2 also has "SLM-OS Direct", in BootOrder, for the same file. Entry numbers are per board: `0009` is "SLM-OS Direct" on jetson-nano-2 but an HTTPv4 network entry on jetson-nano-1, and the firmware's own NVMe entry is `0008` on jetson-nano-2 and `0002` on jetson-nano-1.
@@ -85,20 +85,22 @@ What each Jetson boots, as set up (check it in Step 1b; don't trust this table o
 
 ## Step 1: Build
 
-1. Run the build in the background; Jetson builds can exceed the 10-minute Bash limit. In a non-login shell put `/opt/arm-gnu-toolchain/bin` and `~/.cargo/bin` on `PATH` first, or the build stops at `cargo: not found`.
+1. Run the build in the background; Jetson builds can exceed the 10-minute Bash limit. Run make through a login shell, `bash -lc 'make kernel PLATFORM=<P> <flags>'`, or the build stops at `cargo: not found`.
 2. On failure, show the last 30 lines and stop. No board is claimed yet.
-3. Record the artifact's sha256 (the first 16 hex digits, for the report; the deploy script prints 16 too) and the build's short git sha: after boot, `kernel status` prints `running kernel: SLM-OS <v> (build <stamp>, sha <short sha>)`, which tells which image the firmware loaded.
+3. Record the artifact's full sha256 (Step 2.5 compares all of it on a Pi 5; the report and the Jetson deploy script show the first 16 hex digits) and the build's short git sha: after boot, `kernel status` prints `running kernel: SLM-OS <v> (build <stamp>, sha <short sha>)`, which tells which image the firmware loaded. Step 3 checks that sha on a Jetson; on a Pi 5 the image check is Step 2.5's `sdwire_hash`.
 
-Pi 5 deploys need no copy: `build/kernel` is inside the MCP server's `mcp.allowed_read_paths`, so pass the absolute path. Run `list_images` if that ever changes.
+**Two-board runs: one build output directory per board,** never a shared `build/kernel/slmos.bin`. Add `KERNEL_BUILD_DIR=build/kernel-<sbc>` to the make command line (not the environment), for example `bash -lc 'make kernel PLATFORM=RASPI5 KERNEL_BUILD_DIR=build/kernel-pi-5-2'`, and use `build/kernel-<sbc>/slmos.bin` wherever the steps below say `build/kernel/slmos.bin` (for a Pi 5, the staged copy of it, next paragraph). The Makefile's lock runs two `make kernel` calls one after the other.
+
+**Pi 5 image path.** labctl reads images only from its `mcp.allowed_read_paths` (`list_images` shows them): the main checkout's `build/kernel` and `/var/lib/labctl/images`. An image built into the main checkout's `build/kernel` needs no copy: pass its absolute path. Any other image (a git worktree's build, a `build/kernel-<sbc>` directory) is copied into the main checkout's `build/kernel/` under a unique name (`slmos-<task>-<sbc>.bin`): pass that absolute path as the copy source in Step 2.4, and delete it after the deploy. Jetson deploys need no copy: the script takes any path.
 
 ## Step 1b: Verify live state, then claim
 
 Before trusting any docs (CLAUDE.md "Verify live board state first"):
 
-1. **Health:** `run_health_check(sbc_name)` reports power, ping and serial. Note the **starting power state**; Step 5 states the end state against it.
+1. **Health:** `run_health_check(sbc_name)` reports power, ping and serial. Note the **starting power state**: Step 5 returns the board to it unless the task specifies another.
 2. **Claims:** `list_claims`. If another agent holds the board, report who and stop. `request_sbc_release(sbc_name, reason)` may be used; don't force anything.
 3. **Bindings:** `bindings_list(sbc_name)`, then `actuation_status(sbc_name, purpose)` for each binding (a Jetson's is `purpose="recovery_mode"`). A Jetson `recovery_mode` binding left `asserted` holds the board in USB Force Recovery: silent console, no network. Fix that after the claim (item 4), or report it, before going further.
-4. **Claim:** `claim_sbc(sbc_name, ..., reason="deploy-and-test: <what>", agent_name="claude-code", custody_id="<task id>", context={branch, issue})`. Pi 5: about 30 min for a single run, N × 2 min + 10 for `--runs N`. Jetson: `hold="session"` (a single run reaches SD Linux twice, and each missed F11 window adds ~1.5 min), released in Step 5. `custody_id` names the task, not the session (the branch name, or the issue, such as `slmos/1365-sched-1`): a resumed session of the same task then keeps one identity, and a different task's claims show as activity. Leave it out only for a one-off run.
+4. **Claim:** `claim_sbc(sbc_name, ..., reason="deploy-and-test: <what>", agent_name="claude-code", custody_id="<task id>", context={branch, issue})`. Pi 5: `duration_minutes=30` for a single run, N × 2 + 10 for `--runs N` (each labctl call on the board restarts the clock). Jetson: `hold="session"` (a single run reaches SD Linux twice, and each missed F11 window adds ~1.5 min), released in Step 5. `custody_id` names the task, not the session (the branch name, or the issue, such as `slmos/1365-sched-1`): a resumed session of the same task then keeps one identity, and a different task's claims show as activity. Leave it out only for a one-off run.
 5. **Read the custody block** in the claim result (`custody`; `get_custody(sbc_name)` has the full lists):
    - **`activity_since_your_release: false`:** nothing on record since this task's last claim ended. Proceed; the deploy steps' own checks still run.
    - **`activity_since_your_release: true`** (another holder, actions outside any claim, a labctl config change, or `history_complete: false`, which every first claim of a task reports): **verify the board before relying on anything remembered or documented.** The verification is the live record this skill already takes: on a Jetson, Step 1b.9's `--check` (and `kernel status` if SLM-OS is running); on a Pi 5, Step 2.1-2.3 plus `sdwire_hash(sbc_name, 1, "<kernel>")` while the board is off. Compare it with `last_fingerprint` and with each `holders_since` statement (`summary`, `functional_state`, `functional`), and say in the report what changed (or "custody showed activity; the board matched the last fingerprint").
@@ -106,7 +108,7 @@ Before trusting any docs (CLAUDE.md "Verify live board state first"):
    - Custody records only what went through labctl. Changes over SSH to a board's OS, direct console sessions and bench work are not in it, so "no activity" is "none on record". On a Jetson every deploy still runs Step 1b.9.
 6. **Renew** a fixed claim with `renew_sbc_claim` before any long gap.
 7. **Start the change log.** Keep a list for the run: every modification the run makes to the board (ESP files, boot entries, BootOrder, BootNext, Pi 5 card files such as `kernel_2712.img` swaps and `.prev` backups, packages on SD Linux, partitioning), each with how to revert it. Also call `record_change` at each change, with a category from labctl's set (`storage` for image and file writes, `boot` for entries, order, BootNext and `config.txt`, `software` for packages and services on SD Linux or Pi OS, `firmware`, `config`, `hardware`, `other`), a one-line description and a `revert_hint` (for example `scripts/jetson-uefi-deploy.sh --session-clear <ip>`). Step 5 puts the list in the release `summary`.
-8. **Jetson: what is running now.** If the board is on: SD Linux if ssh answers on the primary IP and `findmnt -n -o SOURCE /` is `/dev/mmcblk0p1`; otherwise `serial_send(port_name=<sbc>, data="kernel status", capture_until="running kernel", capture_timeout=10)` shows a running SLM-OS and which build. Record it (off / SD Linux / SLM-OS `<sha>` / unknown): Step 5 returns the board to it.
+8. **Jetson: what is running now.** If the board is on: SD Linux if ssh answers on the primary IP and `findmnt -n -o SOURCE /` is `/dev/mmcblk0p1`; otherwise `serial_send(port_name=<sbc>, data="kernel status", capture_until="running kernel", capture_timeout=10)` shows a running SLM-OS and which build. Record it (off / SD Linux / SLM-OS `<sha>` / unknown): Step 5 returns the board to it unless the task specifies an end state.
 9. **Jetson boot state** (once SD Linux is up, Step 2J.1): run `scripts/jetson-uefi-deploy.sh --check <ip>` and keep its output as the **before** record. It checks the ESP (`fsck.vfat -n`, caches dropped, fresh read-only mount) and prints every file in `\EFI\SLMOS` with size and sha256 (`SLMOS.efi`, a leftover `SLMOS.efi.prev` or `SLMOS.efi.none`, a `SESSION.efi`), warns if `\EFI\BOOT\BOOTAA64.efi` is present, and prints BootCurrent, BootNext, BootOrder and the `SLM-OS` entries. The power-on default is what BootOrder says, read with the board's entry names from the Step 0 table (jetson-nano-2: `0009` "SLM-OS Direct" first, so SLM-OS; jetson-nano-1: `0002`, the NVMe with no `BOOTAA64.efi`, falls through to `0001`, so SD Linux). `--check` prints an `efi: BootNext` line only when BootNext is set, and session lines only when a session file or entry exists. Stop and ask if:
    - fsck reports errors (don't repair it; report it on #1187). Exit 5, `ESP_NOT_PRESENT` ("ESP device not present"), is not that: right after SD Linux boots, udev may not have created `/dev/disk/by-partlabel/SLMOS-ESP` yet, and the script already waited 30 s for it (#1328). Run the same command once more after 10 s; if it exits 5 again, stop and report it (the NVMe or its partition table is missing), not on #1187;
    - `SLMOS.efi.prev` or `SLMOS.efi.none` is already there: an earlier run never restored, and the backup may be the board's real original;
@@ -114,11 +116,13 @@ Before trusting any docs (CLAUDE.md "Verify live board state first"):
    - BootOrder is not exactly the board's row in the Step 0 table, the `SLM-OS` entries printed are not that row's (an "SLM-OS Session" entry is the next item), or `BOOTAA64.efi` is present: the board does not boot what this skill assumes. Compare the strings for the board being tested; the two boards' orders and entry numbers differ;
    - an "SLM-OS Session" entry or `SESSION.efi` is left over (`--session-clear <ip>` removes both, if the user agrees).
 
-   An early stop still ends with Step 5's power-state and release items: a board forced to SD Linux for this check goes back to what was running at the start.
+   An early stop still ends with Step 5's power-state and release items: a board forced to SD Linux for this check goes back to what was running at the start, unless the task specifies an end state.
 
 ## Step 2: Deploy
 
 ### Pi 5 (SDWire)
+
+Read or write the card only with the board powered off. If it is on, `power_off(sbc_name)` before the first `sdwire_info`, `sdwire_ls`, `sdwire_cat` or `sdwire_hash` (Step 1b.5's included); `sdwire_update` powers it off itself. Here it stays off until item 6.
 
 1. **Check the card:** run `sdwire_info(sbc_name)`. SLM-OS boots from a FAT partition `p1` labelled `SLMOS`: pi-5-1's card is single-boot (that partition only), pi-5-2's is dual-boot (`p1` SLMOS plus Pi OS on `p2`/`p3`). If the layout is not what the run expects, stop and ask.
 2. **Find the kernel name(s):** `sdwire_cat(sbc_name, 1, "config.txt")`.
@@ -219,21 +223,21 @@ These run on every path, including failures and early stops. Board policy: the b
 
   Example with one existing name: `renames=["<kernel>:<kernel>.test", "<kernel>.prev:<kernel>"], deletes=["<kernel>.test"]`. Then, with the board still off, `sdwire_hash(sbc_name, 1, "<kernel>")` for the fingerprint (and `sdwire_ls(sbc_name, 1)`: no `.prev` left).
 - **Jetson (UEFI-direct):**
-  1. Reach SD Linux (Step 2J.1).
+  1. Reach SD Linux (Step 2J.1). **If this run armed the jetson-nano-1 boot hook** (`--runs`) and has not disarmed it, a failed or stopped series included: power the board up as in 2J.1 unless SD Linux is already up, then run `scripts/jetson-uefi-loop.sh <ip> disarm` at once, in place of the ssh wait. It waits for ssh itself and cancels the hook inside its 15 s window; otherwise the hook reboots the board into the test image during this cleanup, and it stays installed after the release.
   2. Undo the deploy, with the same flush and on-disk checks and no reboot:
      - after `--session`: `scripts/jetson-uefi-deploy.sh --session-clear <ip>` (deletes `SESSION.efi`, the "SLM-OS Session" entry, and a BootNext still pointing at it);
      - after a replacing deploy: `scripts/jetson-uefi-deploy.sh --restore <ip>` (renames `SLMOS.efi.prev` over `SLMOS.efi`; after `NO_ORIGINAL` deletes the new image and the marker). Exit 4, `NOTHING_TO_RESTORE`, means the deploy never got as far as the backup: compare `--check` with the before record instead.
-  3. Record the **after** state: `scripts/jetson-uefi-deploy.sh --check <ip> <sha256 of SLMOS.efi from the before record>` (exits non-zero on a mismatch). If a BootNext shows up that was not in the before record (a deploy that set it and never rebooted), `--clear-bootnext <ip>`. Put the before and after `\EFI\SLMOS` listings and boot variables side by side in the report: any difference other than BootCurrent must be in the change log. The after output is the release fingerprint.
+  3. Record the **after** state: `scripts/jetson-uefi-deploy.sh --check <ip> <sha256 of SLMOS.efi from the before record>` (exits non-zero on a mismatch; it takes 16 to 64 hex digits, so the 16 the before `--check` printed are enough). If a BootNext shows up that was not in the before record (a deploy that set it and never rebooted), `--clear-bootnext <ip>`. Put the before and after `\EFI\SLMOS` listings and boot variables side by side in the report: any difference other than BootCurrent must be in the change log. The after output is the release fingerprint.
 
 **With `--keep`:** the new kernel stays installed; declare it. Clear the backup, or the next run's leftover-backup check stops on it.
 - **Pi 5:** `sdwire_update(sbc_name, 1, deletes=["<kernel>.prev", ...], reboot=false)`, listing each `.prev` the deploy made, then `sdwire_hash` the kept kernel. To keep the backups instead, declare them.
 - **Jetson (UEFI-direct):** `--keep` uses the replacing deploy. From SD Linux, `scripts/jetson-uefi-deploy.sh --clear-prev <ip>` (deletes `SLMOS.efi.prev` and an `SLMOS.efi.none` marker); or leave the board at the SLM-OS shell and declare that `SLMOS.efi.prev` still needs clearing or restoring. The after `--check` then differs from the before record in `SLMOS.efi` only (and in the backup, if kept). On jetson-nano-2 the new image is now every user's power-on default; say so in `functional_state`.
 
-**Power state.** Leave the board on or off as the task needs and state it; by lab habit a board that was off when claimed goes back off unless the next step needs it on. On a Jetson leaving SD Linux, shut SD Linux down cleanly before any power cut (its rootfs is on the SD card):
+**Power state.** The board ends in the power state the task specifies, or as found (Step 1b.1, and on a Jetson Step 1b.8) when the task doesn't say; state it in the release. On a Jetson leaving SD Linux, shut SD Linux down cleanly before any power cut (its rootfs is on the SD card):
 - **off:** `ssh root@<ip> 'systemctl poweroff'`, wait for ping to stop (~20 s), then `power_off(sbc_name)`;
 - **SLM-OS on jetson-nano-2:** `ssh root@<ip> 'systemctl poweroff'`, wait for ping to stop, then `power_off(sbc_name)`, at least 45 s, `power_on(sbc_name)` (never `power_cycle` after an OS poweroff, #1329), capture to `slmos>` (Step 3.1) and run `kernel status`: the sha is the image the board now boots by default, which goes in the fingerprint;
 - **SD Linux:** leave it there.
-- **Pi 5:** `power_on(sbc_name)` after the last `sdwire_hash` if it should be on.
+- **Pi 5:** the board is off after the last `sdwire_hash`; `power_on(sbc_name)` if it should end on.
 
 **Release on every path,** including failures and early stops, with a statement the next holder sees in its custody block:
 ```
@@ -243,7 +247,7 @@ release_sbc(sbc_name,
   functional="yes" | "no" | "unknown",
   fingerprint={...})
 ```
-- `functional="yes"` only when the board was seen booting what `functional_state` says, or its boot files and variables were checked to match a state already seen booting (the after `--check`, the `sdwire_hash`). `"no"` when the run knows it left the board broken (also tell the user). Otherwise `"unknown"`.
+- `functional="yes"` only when the board was seen booting what `functional_state` says, or its boot files and variables were checked to match a state already seen booting (the after `--check`, the `sdwire_hash`). `"no"` when the run knows it left the board broken (also tell the user). Otherwise `"unknown"`. On a Pi 5 the check is the `sdwire_hash` of each kernel left on the card: with `--keep`, equal to the build that reached `slmos>` in this run; after taking the test image off, equal to a hash on record (Step 1b.5's, or `last_fingerprint`) of a kernel already seen booting. A fingerprint holds 16 hex digits, so compare the first 16 digits of the `sdwire_hash` digest with it.
 - `fingerprint` (string keys and values, at most 32 keys and 2048 bytes as compact JSON; an invalid statement is refused with `invalid_release_statement` and nothing is released, so fix it and call again):
   - **Jetson:** what the after `--check` printed: `"SLMOS.efi sha256"` (16 hex), one key per other `\EFI\SLMOS` file (`"SLMOS.efi.prev"`, `"SESSION.efi"`: its sha, or `"absent"`), `"BootOrder"`, `"BootNext"` (`"unset"` if `--check` printed none), `"SLM-OS entries"` (for example `"Boot0009 SLM-OS Direct, Boot000E SLM-OS NVMe"`), `"BOOTAA64.efi"` (`"absent"` or its sha), and `"running"` (`kernel status` sha, `"SD Linux"` or `"off"`).
   - **Pi 5:** `"<kernel> sha256"` (the `sdwire_hash` digest, 16 hex) for each kernel name, `"config.txt sha256"`, `"autoboot.txt"` (`"present"`, `"disabled"` or `"absent"`), `".prev files"` (`"none"` or the list), `"partitions"` (from `sdwire_info`, for example `"p1 FAT32 SLMOS"`).
@@ -254,7 +258,7 @@ Deploy & Test: <sbc>  (<branch> @ <short sha>, rebased: yes/no)
 -----------------------------------------------------------------
 Build:   make kernel PLATFORM=<P> <flags> ... OK  (sha <16 hex>)
 Deploy:  <Pi 5 sdwire | Jetson UEFI session | Jetson UEFI replace (backup)> ... OK
-Boot:    'slmos>' after <N> s ... PASS | FAIL (<last lines>)  [kernel status sha <short sha>]
+Boot:    'slmos>' after <N> s ... PASS | FAIL (<last lines>)  [Jetson: kernel status sha <short sha> | Pi 5: sdwire_hash matches the build]
 Command: <cmd>
          <relevant output lines>
 Errors:  <lines> | none
@@ -279,7 +283,7 @@ To measure a run (a benchmark, an idle period, a boot):
 
 ## Boot reliability mode (`--runs N`)
 
-CLAUDE.md asks for at least 10 cold boots for release-type and boot-path validation (a boot passes on `slmos>`). `boot_test` takes at most 3 runs per call in this lab (labctl serializes calls across boards; see CLAUDE.md): repeat the call until N runs are done and sum the results. If any call's result starts with `Stopped:`, report the series as incomplete (runs done so far, and why), not as a pass rate.
+CLAUDE.md requires at least 10 cold boots for changes to boot, platform init, firmware, the timer, interrupts, the scheduler or SMP, and not for docs, host tools or runtime-only changes (a boot passes on `slmos>`). `boot_test` takes at most 3 runs per call in this lab (labctl serializes calls across boards; see CLAUDE.md): repeat the call until N runs are done and sum the results. If any call's result starts with `Stopped:`, report the series as incomplete (runs done so far, and why), not as a pass rate.
 
 - **Pi 5:** first do the Step 2 deploy with the backup renames, `reboot=false` and the `sdwire_hash` check (without the power-on). Then:
   ```
@@ -293,7 +297,14 @@ CLAUDE.md asks for at least 10 cold boots for release-type and boot-path validat
   - **Once, after the last run:** Step 5.
 - **jetson-nano-1:** a power cycle reaches SD Linux, so every run boots SD Linux first and a boot hook on it sets BootNext and reboots (`scripts/jetson-uefi-loop.sh`, #1311). These are warm reboots from Linux, not cold boots; say so in the report. BootOrder is not changed (ask the user before changing jetson-nano-1's BootOrder).
   - **Once, before run 1:** Steps 2J.1-2J.2, then `scripts/jetson-uefi-deploy.sh --session <ip> build/kernel/slmos.bin` (boots run 1 by hand: Step 3 with the `kernel status` sha check). Then `power_cycle`, wait for ssh, and `ENTRY_LABEL="SLM-OS Session" scripts/jetson-uefi-loop.sh <ip> arm <N-1>`.
-  - **Remaining runs:** `boot_test(sbc_name, expect_pattern="slmos>", runs=<≤3>, timeout=240)`, leaving out `image` and `dest` (each run took 125-128 s on jetson-nano-1: SD Linux, the hook's 15 s cancel window, the reboot, SLM-OS). The hook counts down and stops at 0, so arm exactly the runs `boot_test` will do. After the last call, `kernel status` once more.
+    The hook counts down and stops at 0, so N-1 covers run 2 and the N-2 `boot_test` runs exactly. Add the armed hook to the change log (Step 1b.7; category `software`, revert `scripts/jetson-uefi-loop.sh <ip> disarm`).
+  - **Run 2 by hand:** SD Linux is running after `arm`, and `boot_test` starts with a power cut, so shut it down first: `ssh root@<ip> 'systemctl poweroff'`, wait for ping to stop, then `power_off`, at least 45 s, `power_on` (never `power_cycle` after an OS poweroff, #1329). The board boots SD Linux, the hook reboots it, and SLM-OS comes up. Capture with `serial_capture(port_name=<sbc>, timeout=240, until_pattern="slmos>", tail=40)`, not Step 3's pattern: that one stops at SD Linux's `L4TLauncher` or `login:`, which are expected here. Then the rest of Step 3 (`kernel status` sha check, scan).
+  - **Remaining N-2 runs:** `boot_test(sbc_name, expect_pattern="slmos>", runs=<≤2>, timeout=240)`, leaving out `image` and `dest`; each starts from a running SLM-OS. After the last call, `kernel status` once more, and say in the report that runs 3-N were pattern-only.
+  - **After a failed run** (run 2 or a `boot_test` run), find out which OS is up before another `boot_test` call: `scripts/jetson-uefi-loop.sh <ip> status` answers only from SD Linux.
+    - **It answers (SD Linux is up):** no `boot_test` call, because it would cut SD Linux's power. Go to Step 5 (its Jetson item 1 disarms the hook); or, to go on, `disarm`, `arm` again with the number of runs left, and boot the first of them by hand as in run 2.
+    - **It does not answer:** capture the console (`serial_capture`, `timeout=20`, `tail=40`). If SLM-OS is up or hung there, the series may go on; if the output is SD Linux's or unclear, go to Step 5.
+    - **Remaining gap:** `boot_test` does not stop on a failure, so when a run leaves the board in SD Linux, the next run in the same call still cuts SD Linux's power. Hence `runs` of 2 or less here: a failure then costs at most one unclean cut per call (`runs=1`: none). Report any such cut. A stop-on-failure option in labctl's `boot_test` would close the gap (for the owner to file on Embedded-Lab-Control).
+  - **Not yet run on the board in this form.** The old recipe, which went from `arm` straight to `boot_test`, passed 9/9 on 2026-12-02 at 125-128 s per run (SD Linux, the hook's 15 s cancel window, the reboot, SLM-OS). The next jetson-nano-1 boot series confirms this one.
   - **Once, after the last run:** `scripts/jetson-uefi-loop.sh <ip> disarm` (waits for ssh; power-cycle first if the board is at SLM-OS: the hook's 15 s cancel window keeps it at SD Linux), then Step 5. `disarm` also clears a BootNext an interrupted run left; `status` shows the hook and boot variables.
 
 Either way, report pass/fail with the failure pattern, for example "3/10 failed, all stalled after `[GA10B-P6]`". Then do Step 5.

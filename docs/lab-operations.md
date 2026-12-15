@@ -54,8 +54,10 @@ document should be fixed. Board IPs are not to be hard-coded in scripts or docs 
 
 ### labctl only, MCP only
 
-- Use the labctl **MCP tools**, never the labctl CLI (`make x86-hw-validate`
-  still drives the CLI; that conflict is #1405).
+- Use the labctl **MCP tools**, never the labctl CLI. `make x86-hw-validate`
+  still drives the CLI, so it is owner-only until #1405 moves it to MCP.
+  Agents don't run `make kexec-deploy` either: it belongs to the lab-only
+  x86-64 kexec harness, kept until #185 is answered (ADR 0018, #1405).
 - Never `mount` a card or touch `/dev/sd*`; never run `picocom` or `nc` on a
   console port; never stop or restart `ser2net`.
 - The one non-labctl step is the Jetson deploy over SSH to the board's SD
@@ -115,8 +117,9 @@ statement about the state it left.
    stop; `request_sbc_release` may be used, nothing is forced.
 2. `claim_sbc(<sbc>, reason=..., agent_name=..., custody_id="<task id>",
    context={branch, issue})` (`issue` only when there is one). For a task of
-   unknown length, or any Jetson run, use `hold="session"`; a fixed claim
-   lapses after its duration with no call on the board (time spent over SSH
+   unknown length, or any Jetson run, use `hold="session"`; on a Pi 5 the
+   skill uses `duration_minutes=30` for a single run and 2 per boot + 10 for
+   a boot series. A fixed claim lapses after its duration with no call on the board (time spent over SSH
    counts as no call). `custody_id` names the task (a branch or issue), so a
    resumed session of the same task keeps its identity while other tasks'
    claims show as activity; without it labctl uses the session.
@@ -161,8 +164,8 @@ statement about the state it left.
    kernel image and `config.txt`, `autoboot.txt` state, leftover `.prev`
    files and the partition layout. An invalid statement is refused
    (`invalid_release_statement`) and nothing is released.
-7. Leave the power state as the task needs and state it; by habit a board
-   that was off when claimed goes back off.
+7. End in the power state the task specifies, or as found when the task
+   doesn't say, and state it.
 
 ### Measuring power
 
@@ -241,7 +244,9 @@ unresponsive board, and before any hardware verification run:
 3. Serial port ownership: a capture that fails at once with `Port already in
    use` means another console session holds the port.
 4. On an SDWire board, `sdwire_info` (the card layout) before any
-   `sdwire_update`.
+   `sdwire_update`. Read or write a Pi 5 card only with the board powered
+   off: claim the board, then `power_off` before a read; `sdwire_update`
+   powers it off itself.
 5. On a Jetson at SD Linux: `hostname`, `lsblk`, and
    `scripts/jetson-uefi-deploy.sh --check <ip>`.
 
@@ -409,7 +414,9 @@ listed at the top; a summary of what differs by board:
   `mcp.allowed_read_paths` (`list_images` shows them): the main checkout's
   `build/kernel` and `/var/lib/labctl/images`. A build in a git worktree is
   staged by copying `slmos.bin` into the main checkout's `build/kernel/` under
-  a unique name, and the copy deleted afterwards.
+  a unique name, and the copy deleted afterwards. In a two-board run each
+  board has its own build directory (`KERNEL_BUILD_DIR=build/kernel-<sbc>` on
+  the make command line), and the Pi 5 image is staged the same way.
 - **Jetson:** no SDWire; `scripts/jetson-uefi-deploy.sh --session <ip> build/kernel/slmos.bin`
   against SD Linux, which writes the NVMe ESP as one flushed, verified
   transaction and boots the image once. `--session-clear` (or `--restore` after

@@ -26,11 +26,13 @@ For iterative hardware debugging between skill deploys, use the labctl MCP tools
 
 ## Git Commits and Merges
 
-Work on a branch, never on `main`: commit there and open a PR into `main`. Merge the PR only when all three hold:
+Work on a branch, never on `main`: commit there and open a PR into `main`. An agent merges the PR only when its task's instructions say to merge and all three gates below have passed; otherwise it opens the PR and stops.
 
 1. the task's critics pass: the reviewers the task's instructions name (for example blind critic agents); a task that names none has only the other two gates;
 2. `make test` passes on the PR's final head, run through a login shell (`bash -lc 'make test'`);
 3. CI passes on the PR.
+
+Merge with a squash merge. After a rebase, gates 2 and 3 apply to the new head; hardware verification is repeated only if the rebase changed code the hardware test exercised.
 
 ---
 
@@ -151,7 +153,8 @@ make run PLATFORM=X86_64       # Run in QEMU (uses q35 machine, multiboot2 via I
 make kernel-kexec PLATFORM=X86_64     # Multiboot2 kexec build (linked at 0x20000000)
 make kernel-bzimage PLATFORM=X86_64   # Linux-bzImage wrapper variant
 make kexec-verify PLATFORM=X86_64     # 29-check structural validator for all 3 x86 builds
-make kexec-deploy PLATFORM=X86_64     # scp ELF to test-pc + fire kexec (mb2 mode)
+make kexec-deploy PLATFORM=X86_64     # scp ELF to test-pc + fire kexec (mb2 mode);
+                                      #   agents don't run it (#1405)
 # See docs/x86-64-gpu-inference-status.md §4.2.k for kexec investigation trail.
 
 # Other platforms:
@@ -373,6 +376,7 @@ Two lab boards, deployed through SDWire (`sdwire_update`) by the `/deploy-and-te
 
 - **pi-5-1:** single boot: its card boots SLM-OS only.
 - **pi-5-2:** dual boot: SLM-OS on `p1`, Pi OS on `p2`/`p3`, switched by `autoboot.txt` on `p1` (as set up it is renamed `autoboot.txt.disabled`, so a plain power-on boots SLM-OS; `docs/pi5-dual-boot-setup.md`). The patched TF-A BL31 is installed as the armstub (`armstub8-2712.bin`, `armstub=` in `config.txt`, since 2026-12-08).
+- Read or write a card only with the board powered off: `power_off` before `sdwire_info`, `sdwire_ls`, `sdwire_cat` or `sdwire_hash`; `sdwire_update` powers the board off itself.
 - The TF-A build for that armstub (`make tfa-pi5`) does not build as checked in: #1508.
 
 ---
@@ -384,8 +388,8 @@ After EVERY code change — no exceptions — complete all applicable steps befo
 1. Write or update regression tests that would catch the defect/behavior if it regressed
 2. Update any documentation affected by the change (docs/, status files, TODO lists, inline comments)
 3. Run `make test` (QEMU) and confirm all tests pass
-4. If the change affects Pi 5 or a Jetson: build with `PLATFORM=RASPI5` or `PLATFORM=JETSON_ORIN_NANO` and verify on the hardware with the `/deploy-and-test` skill (it claims the board first, deploys and runs the shell commands). Deploy a build of a committed head: the skill checks the `kernel status` sha against the build's git sha
-5. Commit on the task branch with a descriptive message, open a PR, and merge it only as "Git Commits and Merges" allows (critics pass, `make test` passes on the final head, CI passes on the PR)
+4. If the change affects Pi 5 or a Jetson: build with `PLATFORM=RASPI5` or `PLATFORM=JETSON_ORIN_NANO` and verify on the hardware with the `/deploy-and-test` skill (it claims the board first, deploys and runs the shell commands). Deploy a build of a committed head. The skill checks the image: on a Jetson the `kernel status` sha against the build's git sha, on a Pi 5 the `sdwire_hash` of the kernel on the card against the build's sha256
+5. Commit on the task branch with a descriptive message, open a PR, and merge it only as "Git Commits and Merges" allows (the task says to merge, critics pass, `make test` passes on the final head, CI passes on the PR); otherwise stop at the open PR
 
 Do NOT wait for the user to ask for tests or documentation. Do NOT report a change as complete until steps 1-4 are done. If a step is not applicable (e.g., change is QEMU-only), note why it was skipped.
 
@@ -402,6 +406,13 @@ For quick single-command hardware verification:
 /deploy-and-test pi-5-N [build flags] --cmd "<shell cmd>"
 ```
 This should be ONE logical operation, not four separate user-visible steps. All of it goes through the labctl MCP server; never the labctl CLI.
+
+**Two-board runs: one build output directory per board,** never a shared `build/kernel/slmos.bin`. Pass `KERNEL_BUILD_DIR` on the make command line (an environment variable does not override the Makefile):
+```bash
+bash -lc 'make kernel PLATFORM=JETSON_ORIN_NANO KERNEL_BUILD_DIR=build/kernel-jetson-nano-1'
+bash -lc 'make kernel PLATFORM=RASPI5 KERNEL_BUILD_DIR=build/kernel-pi-5-2'
+```
+Each image is then `build/kernel-<board>/slmos.bin`; `make kernel-clean` takes the same `KERNEL_BUILD_DIR`. The builds share `runtime/target`, and the Makefile's lock runs two `make kernel` calls one after the other. `make test` uses another lock: don't run it beside them. Don't set a per-board `BUILD_DIR` instead: it moves the lock too. labctl can't read these directories, so the Pi 5 image is copied into the main checkout's `build/kernel/` under a unique name (skill Step 1).
 
 ---
 
@@ -434,7 +445,7 @@ Do NOT add third-party source files to this public repo's `docs/` tree. The refe
 
 ## Reliability Testing
 
-Release-type and boot-path validation needs at least 10 cold boots, reached across several `boot_test` MCP calls: one call uses `runs` of 3 or less (labctl serializes calls, see "One labctl server runs one call at a time"), repeated until the total is reached, for example `boot_test(sbc_name="pi-5-2", expect_pattern="slmos>", runs=3, timeout=90)`. A boot passes when the `slmos>` prompt appears. Use `boot_test` rather than asking the user to reboot by hand and count; the deploy skill's `--runs N` mode drives it.
+The 10-boot series is required for changes to boot, platform init, firmware, the timer, interrupts, the scheduler or SMP. It is not required for docs, host tools or runtime-only changes. The series is at least 10 cold boots, reached across several `boot_test` MCP calls: one call uses `runs` of 3 or less (labctl serializes calls, see "One labctl server runs one call at a time"), repeated until the total is reached, for example `boot_test(sbc_name="pi-5-2", expect_pattern="slmos>", runs=3, timeout=90)`. A boot passes when the `slmos>` prompt appears. Use `boot_test` rather than asking the user to reboot by hand and count; the deploy skill's `--runs N` mode drives it.
 
 jetson-nano-1's cold boot lands in SD Linux, not SLM-OS, so a validation boot of SLM-OS there goes through a session slot (BootNext to the "SLM-OS Session" entry: `scripts/jetson-uefi-deploy.sh --session` for the first boot, then the `scripts/jetson-uefi-loop.sh` hook on SD Linux sets it for each later one) and leaves the board's boot state (BootOrder, `SLMOS.efi`) as found. Each such boot starts as a cold boot into SD Linux, which then reboots into the session image, so say in the report that the SLM-OS boots were reboots from SD Linux; the skill's `--runs` mode for jetson-nano-1 does this.
 
@@ -450,13 +461,15 @@ NEVER bypass labctl to interact with hardware. Use its MCP tools only, never the
 - NEVER running `nc` or `picocom` directly for serial console access
 - NEVER stopping/restarting `ser2net`
 
-**The one exception (SSH to a Jetson's SD Linux).** The deploy skill's ssh/scp to a Jetson's SD Linux is allowed: the Jetson UEFI-direct deploy runs `scripts/jetson-uefi-deploy.sh` on the host, which copies the image over SSH onto the NVMe ESP and sets the boot variables, plus the skill's read-only ssh checks, clean `systemctl poweroff`, and `scripts/jetson-uefi-loop.sh` (the jetson-nano-1 `--runs` boot hook that sets BootNext). ESP writes and boot-variable changes go only through those two scripts. Every other board action goes through labctl. (`make kexec-deploy`, the x86-64 kexec research harness, scp's to test-pc outside this exception, as `make x86-hw-validate` drives the labctl CLI, #1405: known conflicts, not precedents.)
+**The one exception (SSH to a Jetson's SD Linux).** The deploy skill's ssh/scp to a Jetson's SD Linux is allowed: the Jetson UEFI-direct deploy runs `scripts/jetson-uefi-deploy.sh` on the host, which copies the image over SSH onto the NVMe ESP and sets the boot variables, plus the skill's read-only ssh checks, clean `systemctl poweroff`, and `scripts/jetson-uefi-loop.sh` (the jetson-nano-1 `--runs` boot hook that sets BootNext). ESP writes and boot-variable changes go only through those two scripts. Every other board action goes through labctl.
+
+**x86-64 make targets agents don't run.** `make kexec-deploy` scp's to test-pc outside this exception: it belongs to the lab-only x86-64 kexec harness, which ADR 0018 keeps until #185 is answered (removing the target after that: #1405). `make x86-hw-validate` is owner-only until #1405 moves it to the MCP tools: its script drives the labctl CLI, which treats a claim made through MCP as another holder's.
 
 If labctl lacks a needed capability, inform the user and request the feature. Do not work around it — workarounds cause device conflicts with other projects sharing the lab infrastructure.
 
 Hard limits on every board: no BL31/TF-A flashing (#976), and never read `files.lfs` through labctl (an `sdwire_cat` of it dropped the session's labctl connection; `sdwire_hash` it instead).
 
-**Custody, release statements and power (custody live since 2026-12-08; tool list checked 2026-12-14).** `claim_sbc` returns a `custody` block: what labctl recorded about the board since this task's last claim ended (`activity_since_your_release`, `holders_since` with their release statements, `actions_since`, `last_fingerprint`, `warning`); `get_custody` has the full record. Pass a task-scoped `custody_id` (branch or issue). On `activity_since_your_release: true`, or a `warning`, verify the board (Jetson `scripts/jetson-uefi-deploy.sh --check`, Pi 5 `sdwire_info`/`sdwire_hash`) against `last_fingerprint` before relying on it; custody does not see changes made over SSH or at the bench. Board policy: modify as the task needs, leave the board functional, declare every change, state its power-on behaviour; `release_sbc` takes that as `summary`, `functional_state`, `functional` (yes/no/unknown) and a `fingerprint` (the `--check` output on a Jetson, kernel `sdwire_hash` digests on a Pi 5). `sdwire_hash` hashes a card file on the lab host (board off). `power_read` gives a board's wall watts at its plug outlet with labctl's `server_time`; bracket a measured run with two reads. It skips labctl's hardware lock, so reads issued alongside a long serial or `boot_test` call sample during it. The server has `record_change` (Embedded-Lab-Control#86) and windowed power sampling (`power_watch`, `power_samples`, Embedded-Lab-Control#94) as of 2026-12-14: the skill calls `record_change` at each change, and the release summary still lists every change; a measured run starts `power_watch` and then asks `power_samples` for the window between the two `server_time` values, which returns `energy_joules`, mean/min/max watts and `coverage`. Not on the server yet: a board-info tool (Embedded-Lab-Control#103; read `lab://sbcs/<sbc>`), serial expect-and-send (Embedded-Lab-Control#83). The skill and `docs/lab-operations.md` ("Claims, custody and release", "Measuring power") have the procedure.
+**Custody, release statements and power (custody live since 2026-12-08; tool list checked 2026-12-14).** `claim_sbc` returns a `custody` block: what labctl recorded about the board since this task's last claim ended (`activity_since_your_release`, `holders_since` with their release statements, `actions_since`, `last_fingerprint`, `warning`); `get_custody` has the full record. Pass a task-scoped `custody_id` (branch or issue). On `activity_since_your_release: true`, or a `warning`, verify the board (Jetson `scripts/jetson-uefi-deploy.sh --check`, Pi 5 `sdwire_info`/`sdwire_hash`) against `last_fingerprint` before relying on it; custody does not see changes made over SSH or at the bench. Board policy: modify as the task needs, leave the board functional, declare every change, state its power-on behaviour; `release_sbc` takes that as `summary`, `functional_state`, `functional` (yes/no/unknown) and a `fingerprint` (the `--check` output on a Jetson, kernel `sdwire_hash` digests on a Pi 5). End power state: the one the task specifies, or as found when the task doesn't say. Claim duration: `hold="session"` on a Jetson; on a Pi 5 a fixed claim, `duration_minutes=30` for a single run and 2 per boot + 10 for a boot series (each labctl call on the board restarts the clock). `sdwire_hash` hashes a card file on the lab host (board off). `power_read` gives a board's wall watts at its plug outlet with labctl's `server_time`; bracket a measured run with two reads. It skips labctl's hardware lock, so reads issued alongside a long serial or `boot_test` call sample during it. The server has `record_change` (Embedded-Lab-Control#86) and windowed power sampling (`power_watch`, `power_samples`, Embedded-Lab-Control#94) as of 2026-12-14: the skill calls `record_change` at each change, and the release summary still lists every change; a measured run starts `power_watch` and then asks `power_samples` for the window between the two `server_time` values, which returns `energy_joules`, mean/min/max watts and `coverage`. Not on the server yet: a board-info tool (Embedded-Lab-Control#103; read `lab://sbcs/<sbc>`), serial expect-and-send (Embedded-Lab-Control#83). The skill and `docs/lab-operations.md` ("Claims, custody and release", "Measuring power") have the procedure.
 
 **One labctl server runs one call at a time, across boards.** A session's stdio labctl MCP server appears to serialize every call, whichever board it targets, so a long call on one board stalls every other labctl call in the session. Measured in coherency run 2 (#1193, `gauntlet/coherency-2:docs/archive/coherency-gauntlet/coherency-2.md` Entries 10 and 17): while a 10- and then a 20-boot `boot_test` ran on pi-5-1, jetson-nano-2 serial calls stalled 26 to 30 min; a 240 s Jetson `serial_capture` issued at 09:19:01Z returned at 09:31:19Z with 0 lines, having started after the boot it was meant to capture; and pi-5-1 switch phases that normally took 21 to 40 s took about 4 min twice while Jetson calls were in flight. When two boards are driven from one session, serialize board time, or keep every call short (`boot_test` with `runs` of 3 or fewer) and start a Jetson boot capture only when no other long labctl call is in flight.
 
