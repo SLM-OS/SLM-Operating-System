@@ -573,6 +573,60 @@ void task_exit(void);
  */
 struct task *task_current(void);
 
+#if defined(CONFIG_RACE_INJECT)
+/*
+ * #1262/#1505 forcing and witness (scheduler-correctness gauntlet S4,
+ * RACE_INJECT builds only; nothing here exists in other builds).
+ *
+ * Point 500 (RI_S4_TASK_CURRENT_GAP) is a filtered delay taken with the
+ * caller's IRQ state: it runs only while a test has set a filter and the
+ * filter accepts the task the sampled CPU names as current (the caller,
+ * unless it already moved). With the #1505 fix it sits ahead of the
+ * masked loads, so a caller preempted and moved during it is the event
+ * that broke the unmasked read; the fixed read must still return the
+ * caller. S2's point 320 (RI_S2_TASK_CURRENT) stays between the masked
+ * loads for test_task_current_migration.
+ *
+ * Witness: after the load, every call (any caller, any IRQ state, filter
+ * or not) compares the returned task with current_task[] read again with
+ * IRQs masked, which names the caller. A mismatch is a misread; it is
+ * counted and kept in a ring with the caller, the returned task, both CPU
+ * numbers and the return address (which caller of task_current()). Each
+ * record carries a sequence word, so a reader detects a record being
+ * rewritten.
+ */
+#define RI_S4_TASK_CURRENT_GAP 500u
+/* Point 501 (#1512 defect 4): in task_wake_sleepers(), between taking the
+ * expired tasks off the sleep queue and queueing the woken ones; delays
+ * only when this pass took the task set by task_sleep_ri_set_target(). */
+#define RI_S4_WAKE_IN_FLIGHT 501u
+void task_sleep_ri_set_target(struct task *t);
+/* True if a waker's pass was delayed at point 501 while holding the target;
+ * *cpu is that waker's CPU and *state_after the target's state (a
+ * task_state_t) when the delay ended. Reset by task_sleep_ri_set_target(). */
+bool task_sleep_ri_held(uint32_t *cpu, uint32_t *state_after);
+typedef bool (*task_current_ri_filter_t)(const struct task *t);
+void task_current_ri_set_filter(task_current_ri_filter_t f);
+#define TASK_CURRENT_RI_LOG 64u
+struct task_current_ri_record {
+    uint32_t seq;               /* n + 1 once complete, 0 while written */
+    uint32_t read_cpu, now_cpu; /* CPU number used for the load, CPU after */
+    uint32_t caller_id, got_id;
+    uint8_t caller_idle, got_idle;
+    uintptr_t ret;              /* return address into the caller */
+    uint64_t when;              /* timer_get_count() */
+    char caller_name[16], got_name[16];
+};
+/* Misreads (returned task != caller) since boot. */
+uint32_t task_current_ri_misread_count(void);
+/* Calls in which the caller ran on another CPU after point 500's delay
+ * than before it (positive control for the forcing tests). */
+uint32_t task_current_ri_gap_moved_count(void);
+/* Copy misread record n; false if it was overwritten or is being
+ * written (seq check). */
+bool task_current_ri_record_get(uint32_t n, struct task_current_ri_record *out);
+#endif
+
 /*
  * Mark the current task as waiting for console input (#1047). Ticks
  * that land while the marker is set are counted as idle by the
@@ -733,6 +787,53 @@ void task_backoff_sleep_ms(uint32_t ms);
  * implementation lives in kernel/sched/task_sleep.c (#319).
  */
 void task_wake_sleepers(void);
+
+/*
+ * Take `t` off the sleep queue if it is linked there (#1512). task_exit()
+ * calls it for the exiting task: a task that ends while still linked
+ * would otherwise stay linked after task_destroy(), and the next
+ * task_create() of its slot would leave the new task on the sleep queue
+ * with wake_time_ns 0, to be woken and queued a second time by the next
+ * task_wake_sleepers(). Returns true if `t` was linked.
+ */
+bool task_sleep_unlink(struct task *t);
+
+/* True if `t` is linked on the sleep queue (takes sleep_queue_lock).
+ * Defined only in SWO_DIAG and boot-test (ENABLE_BOOT_TESTS) kernels;
+ * declared unconditionally so tooling that parses the tests without
+ * ENABLE_BOOT_TESTS (make check-braces) sees it. */
+bool task_sleep_queue_contains(const struct task *t);
+
+/*
+ * Test only (#1512 regression test, test_task_exit_leaves_sleep_queue):
+ * link the running task `t` on the sleep queue with `deadline` (CNTPCT)
+ * without blocking it, as the #1505 misread did to a running task.
+ * Defined only in boot-test (ENABLE_BOOT_TESTS) kernels.
+ */
+void task_sleep_link_running_for_test(struct task *t, uint64_t deadline);
+
+#if defined(CONFIG_SWO_DIAG)
+/*
+ * #1512 / #1262 diagnostics (SWO_DIAG builds only). A task must never be
+ * linked on the sleep queue when it exits or when its slot is handed to a
+ * new task: a reused slot still linked there is woken by the next
+ * task_wake_sleepers() (its wake_time_ns is 0) and queued a second time,
+ * and its cleared sleep_next cuts the sleepers behind it off the list.
+ * task_exit() and task_alloc()/task_create*() check and record each such
+ * slot here; tests print the records.
+ */
+#define TASK_SLOT_DIAG_EXIT   1u   /* exiting while linked */
+#define TASK_SLOT_DIAG_CREATE 2u   /* slot reused while linked */
+#define TASK_SLOT_DIAG_LOG    16u
+struct task_slot_diag_record {
+    uint32_t seq;                  /* n + 1 once complete */
+    uint32_t kind, slot, id, cpu;
+    uint64_t when;                 /* timer_get_count() */
+    char name[16];
+};
+uint32_t task_slot_diag_count(void);
+bool task_slot_diag_get(uint32_t n, struct task_slot_diag_record *out);
+#endif
 
 /*
  * Early-wake a specific task that is currently in task_sleep_ms (#332).

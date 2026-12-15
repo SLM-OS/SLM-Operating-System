@@ -77,6 +77,50 @@ static void str_copy(char *dst, const char *src, size_t max)
 /*
  * Find a free slot in the task table.
  */
+#if defined(CONFIG_SWO_DIAG)
+/* #1512 diagnostics (task.h). */
+static volatile uint32_t task_slot_diag_n;
+static struct task_slot_diag_record task_slot_diag_log[TASK_SLOT_DIAG_LOG];
+
+static void task_slot_diag_check(uint32_t kind, struct task *t)
+{
+    if (!task_sleep_queue_contains(t)) {
+        return;
+    }
+    uint32_t n = __atomic_fetch_add(&task_slot_diag_n, 1, __ATOMIC_ACQ_REL);
+    struct task_slot_diag_record *r = &task_slot_diag_log[n % TASK_SLOT_DIAG_LOG];
+    __atomic_store_n(&r->seq, 0, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    r->kind = kind;
+    r->slot = (uint32_t)(t - task_table);
+    r->id = t->id;
+    r->cpu = cpu_id();
+    r->when = timer_get_count();
+    size_t k = 0;
+    for (; k + 1 < sizeof(r->name) && t->name[k]; k++) {
+        r->name[k] = t->name[k];
+    }
+    r->name[k] = 0;
+    __atomic_store_n(&r->seq, n + 1, __ATOMIC_RELEASE);
+}
+
+uint32_t task_slot_diag_count(void)
+{
+    return __atomic_load_n(&task_slot_diag_n, __ATOMIC_ACQUIRE);
+}
+
+bool task_slot_diag_get(uint32_t n, struct task_slot_diag_record *out)
+{
+    struct task_slot_diag_record *r = &task_slot_diag_log[n % TASK_SLOT_DIAG_LOG];
+    if (__atomic_load_n(&r->seq, __ATOMIC_ACQUIRE) != n + 1) {
+        return false;
+    }
+    *out = *r;
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    return __atomic_load_n(&r->seq, __ATOMIC_RELAXED) == n + 1;
+}
+#endif
+
 static struct task *alloc_task_slot(void)
 {
     for (int i = 0; i < MAX_TASKS; i++) {
@@ -277,6 +321,9 @@ struct task *task_alloc(const char *name, uint8_t priority)
 #endif
     task->input_wait = 0;   /* slot may be reused (#1047) */
     task->deadline_ns = 0;
+#if defined(CONFIG_SWO_DIAG)
+    task_slot_diag_check(TASK_SLOT_DIAG_CREATE, task);   /* #1512 */
+#endif
     task->wake_time_ns = 0;
     task->sleep_next = NULL;
     task->switches = 0;
@@ -381,6 +428,9 @@ struct task *task_create_with_priority(const char *name, task_entry_t entry,
     task->ai_priority = TASK_AI_PRIORITY_NONE;  /* slot may be reused */
 #endif
     task->deadline_ns = 0;                   /* No deadline by default */
+#if defined(CONFIG_SWO_DIAG)
+    task_slot_diag_check(TASK_SLOT_DIAG_CREATE, task);   /* #1512 */
+#endif
     task->wake_time_ns = 0;                  /* Not sleeping */
     task->sleep_next = NULL;
     task->switches = 0;
@@ -741,6 +791,18 @@ void task_exit(void)
      * setting TASK_TERMINATED and scheduler_terminate_task(), causing
      * schedule() to find a terminated task still in the run queue
      * (pick_next_task returns it, next == current → panic). */
+#if defined(CONFIG_SWO_DIAG)
+    task_slot_diag_check(TASK_SLOT_DIAG_EXIT, task);     /* #1512 */
+#endif
+    /* #1512: leave the sleep queue before the slot can be reused. Only a
+     * task put there while running (the #1505 misread did that) gets here
+     * linked; a sleeper leaves the queue before it runs again. A waker in
+     * task_wake_sleepers() that already took this task off the queue is
+     * not seen here; it wakes only a task BLOCKED in the sleep wait
+     * (sleep_leave_wait_locked), so it leaves this one alone.
+     * task_destroy() unlinks too, for a task that another CPU ended with
+     * scheduler_terminate_task() while it was linked and running. */
+    (void)task_sleep_unlink(task);
     lockdep_task_exit(task);        /* LOCKDEP: held-at-exit */
     arch_irq_disable();
     SWO_PHASE(cpu_id(), SWO_PH_EXIT, task->id);
@@ -810,14 +872,114 @@ void task_exit(void)
  * dispatch lock (scripts/check-gpu-lock-print.py).
  * RI_S2_TASK_CURRENT (empty unless RACE_INJECT=ON) sits between the loads
  * so test_task_current_migration can hold the window open.
+ * With RACE_INJECT=ON, S4's filtered point 500 runs ahead of the masked
+ * loads (a caller held there and moved is what broke the unmasked read)
+ * and a witness after them checks the result against a masked reread
+ * (task.h, #1262).
  */
+#if defined(CONFIG_RACE_INJECT)
+/* S4 forcing and witness for #1262/#1505 (task.h). Nothing prints here:
+ * task_current() is reachable under the GPU dispatch lock. */
+static task_current_ri_filter_t volatile task_current_ri_filter;
+static volatile uint32_t task_current_ri_misreads;
+static volatile uint32_t task_current_ri_gap_moved;
+static struct task_current_ri_record task_current_ri_log[TASK_CURRENT_RI_LOG];
+
+void task_current_ri_set_filter(task_current_ri_filter_t f)
+{
+    __atomic_store_n(&task_current_ri_filter, f, __ATOMIC_RELEASE);
+}
+
+uint32_t task_current_ri_misread_count(void)
+{
+    return __atomic_load_n(&task_current_ri_misreads, __ATOMIC_ACQUIRE);
+}
+
+uint32_t task_current_ri_gap_moved_count(void)
+{
+    return __atomic_load_n(&task_current_ri_gap_moved, __ATOMIC_RELAXED);
+}
+
+static void ri_copy_name(char *dst, size_t n, const struct task *t)
+{
+    const char *nm = t ? t->name : "NULL";
+    size_t k = 0;
+    for (; k + 1 < n && nm[k]; k++) {
+        dst[k] = nm[k];
+    }
+    dst[k] = 0;
+}
+
+/* Point 500: `c0` is the CPU number the caller sampled. The filter sees
+ * current_task[c0] read without masking, so a caller moved since c0 was
+ * sampled is filtered on that CPU's task instead: a delay can be missed
+ * or land on another task. Test-only effect; the witness below does not
+ * depend on it. */
+static void task_current_ri_gap(uint32_t c0)
+{
+    task_current_ri_filter_t f =
+        __atomic_load_n(&task_current_ri_filter, __ATOMIC_ACQUIRE);
+    if (f && c0 < MAX_CPUS && f(current_task[c0].v)) {
+        RACE_INJECT_POINT(RI_S4_TASK_CURRENT_GAP);
+        if (cpu_id() != c0) {
+            __atomic_fetch_add(&task_current_ri_gap_moved, 1, __ATOMIC_RELAXED);
+        }
+    }
+}
+
+/* Witness: `t` was loaded from current_task[read_cpu]. The masked reread
+ * names the caller (the argument in the comment above task_current()). */
+static void task_current_ri_check(struct task *t, uint32_t read_cpu, void *ret)
+{
+    irq_flags_t fl = irq_save_tick();
+    uint32_t now = cpu_id();
+    struct task *self = current_task[now].v;
+    irq_restore(fl);
+    if (t == self) {
+        return;
+    }
+    uint32_t n = __atomic_fetch_add(&task_current_ri_misreads, 1, __ATOMIC_ACQ_REL);
+    struct task_current_ri_record *r = &task_current_ri_log[n % TASK_CURRENT_RI_LOG];
+    __atomic_store_n(&r->seq, 0, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    r->read_cpu = read_cpu;
+    r->now_cpu = now;
+    r->caller_id = self ? self->id : 0;
+    r->got_id = t ? t->id : 0;
+    r->caller_idle = self ? is_idle_task(self) : 0;
+    r->got_idle = t ? is_idle_task(t) : 0;
+    r->ret = (uintptr_t)ret;
+    r->when = timer_get_count();
+    ri_copy_name(r->caller_name, sizeof(r->caller_name), self);
+    ri_copy_name(r->got_name, sizeof(r->got_name), t);
+    __atomic_store_n(&r->seq, n + 1, __ATOMIC_RELEASE);
+}
+
+bool task_current_ri_record_get(uint32_t n, struct task_current_ri_record *out)
+{
+    struct task_current_ri_record *r = &task_current_ri_log[n % TASK_CURRENT_RI_LOG];
+    if (__atomic_load_n(&r->seq, __ATOMIC_ACQUIRE) != n + 1) {
+        return false;
+    }
+    *out = *r;
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    return __atomic_load_n(&r->seq, __ATOMIC_RELAXED) == n + 1;
+}
+#endif
+
 struct task *task_current(void)
 {
+#if defined(CONFIG_RACE_INJECT)
+    task_current_ri_gap(cpu_id());
+#endif
     irq_flags_t flags = irq_save_tick();
     uint32_t cpu = cpu_id();
     RACE_INJECT_POINT(RI_S2_TASK_CURRENT);
     struct task *t = task_current_on_cpu(cpu);
     irq_restore(flags);
+#if defined(CONFIG_RACE_INJECT)
+    task_current_ri_check(t, cpu, __builtin_return_address(0));
+#endif
     return t;
 }
 
@@ -958,6 +1120,18 @@ static int task_destroy_impl(struct task *task, bool check_gen,
         TASK_UNLOCK_IRQRESTORE();
         return 0;
     }
+
+    /* #1512: scheduler_terminate_task() and task_kill() take a sleeper off
+     * the sleep queue themselves (task_sleep_kill_detach, #1147), but a
+     * task linked there while it ran (what the #1505 misread did) and ended
+     * by another CPU is RUNNING to them and stays linked. Unlink it before
+     * the slot is cleared, or the next task_create() of this slot leaves
+     * the new task linked there. Taken
+     * under task_lock, after the TERMINATED and generation checks, so the
+     * task unlinked is this slot's terminated task and not a live
+     * successor. Lock order task_lock -> sleep_queue_lock; nothing takes
+     * task_lock under sleep_queue_lock. */
+    (void)task_sleep_unlink(task);
 
     SLOT_TRACE(ST_DESTROY, task, __builtin_return_address(0), task->stack_base,
                task->context.sp);

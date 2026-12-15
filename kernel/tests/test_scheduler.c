@@ -21,6 +21,8 @@
 #include "race_inject.h"
 #include "sched_test_release.h"
 #include "switch_check.h"
+#include "race_inject.h"
+#include "arch.h"
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -3370,9 +3372,34 @@ static bool swo_all_terminated(void *ctx)
     return true;
 }
 
-/* One phase; returns false if its tasks did not all finish. */
+#if defined(CONFIG_SWO_DIAG)
+/* Print the #1512 slot records [from, to): a task on the sleep queue at
+ * exit or at slot reuse (task_slot_diag_*). Used by the R3 phases and the
+ * forced slot-reuse test. */
+static void slot_diag_print(uint32_t from, uint32_t to)
+{
+    struct task_slot_diag_record r;
+    uint64_t per_us = timer_get_frequency() / 1000000;
+    for (uint32_t n = from; n < to; n++) {
+        if (task_slot_diag_get(n, &r)) {
+            uart_printf("[S4-slot] %s: slot %u id=%u '%s' cpu %u t=%lu us: on the sleep queue\n",
+                        r.kind == TASK_SLOT_DIAG_EXIT ? "task_exit" : "task_create (reuse)",
+                        r.slot, r.id, r.name, r.cpu,
+                        (unsigned long)(per_us ? r.when / per_us : 0));
+        } else {
+            uart_printf("[S4-slot] record %u overwritten\n", n);
+        }
+    }
+}
+#endif
+
+/* One phase; returns false if its tasks did not all finish, or (SWO_DIAG)
+ * if a task was on the sleep queue at exit or slot reuse during it. */
 static bool swo_phase(uint32_t mode)
 {
+#if defined(CONFIG_SWO_DIAG)
+    uint32_t slot_d0 = task_slot_diag_count();   /* #1512 */
+#endif
     uint32_t ncpu = cpu_count < SWO_MAX_CPUS ? cpu_count : SWO_MAX_CPUS;
     uint32_t nw = ncpu * SWO_WORKERS_PER_CPU;
     struct task *all[SWO_MAX_WORKERS + SWO_MAX_CPUS + 1];
@@ -3563,6 +3590,18 @@ static bool swo_phase(uint32_t mode)
     }
 
     bool ok = w >= 0 && swo_moves > 0 && swo_bad_gen == 0 && swo_bad_dual == 0;
+#if defined(CONFIG_SWO_DIAG)
+    /* #1512: no task of this phase may be on the sleep queue at its exit
+     * or when its slot is reused. Printed so a natural NOT-FINISHED shows
+     * whether a slot was left linked. */
+    uint32_t slot_d1 = task_slot_diag_count();
+    if (slot_d1 != slot_d0) {
+        slot_diag_print(slot_d0, slot_d1);
+        uart_printf("  swo: slot records=%u (task on the sleep queue at exit or reuse)\n",
+                    slot_d1 - slot_d0);
+        ok = false;
+    }
+#endif
 #if defined(CONFIG_SWITCH_CHECK)
     ok = ok && sc1.bad_gen == sc0.bad_gen && sc1.bad_dual == sc0.bad_dual &&
          sc1.stale_cpu == sc0.stale_cpu;   /* #1242 */
@@ -3590,6 +3629,973 @@ static void test_wake_during_switch_out(void)
     }
     TEST_ASSERT_TRUE_MESSAGE(swo_phase(SWO_MODE_WAKE), "swo wake phase");
 }
+
+/* ============================================================================
+ * #1262 / #1505: task_current() read across a tick and a migration.
+ *
+ * task_current() reads the CPU number, then current_task[cpu]. A task that
+ * calls it with IRQs enabled can take a tick between the two reads, be
+ * requeued, be moved to another CPU (steal, rebalance, sched_migrate_task)
+ * and resume there still holding the old CPU's number; the call then
+ * returns whatever task the old CPU runs now (#1505, fixed by masking
+ * IRQs around both reads). First step of #1262 (docs/scheduler.md):
+ * in R3 wake the misreading callers are swo_worker's affinity reset and
+ * sleep_ms_common()'s self. With the misread forced on the unfixed read,
+ * sleep_ms_common() marks the returned task X TASK_BLOCKED and puts it on
+ * the sleep queue with the worker's 60 s deadline while X runs: a pinned
+ * mover or the runner then sleeps 60 s; a worker X is woken by a waker
+ * while it still runs and then sleeps and is woken again on its own, and
+ * one such misread of worker 178 was followed in the same iteration by
+ * CPU 3's queue linked to itself through 178, CPU 3 spinning in its pick
+ * with the run-queue lock held, and READY workers with on_cpu=0 unrun for
+ * over 3 s on several CPUs: a multi-CPU wedge, not the #1262 form (one
+ * idle, ticking CPU with ready > qlen). The #1262 form comes from a
+ * misread mover that exits still on the sleep queue and whose slot the
+ * next task_create() reuses (#1512): see
+ * test_sleep_queue_slot_reuse_after_misread.
+ *
+ * tcm: a task T on CPU 0 calls task_current() once. In RACE_INJECT builds
+ * point 500 (RI_S4_TASK_CURRENT_GAP) holds that one call 30 ms between the
+ * two reads with T's IRQs enabled, so CPU 0's tick preempts T there; a
+ * helper on CPU 1 moves the requeued T to CPU 1 with sched_migrate_task.
+ * The call must still return T. Without RACE_INJECT the same test runs
+ * at the natural rate (the window is a few instructions).
+ * ============================================================================ */
+static struct task *volatile tcm_T;
+static volatile uint32_t tcm_phase;        /* 0 start, 1 in the call, 2 done */
+static volatile uint32_t tcm_migrated;
+static volatile uint32_t tcm_cpu_before, tcm_cpu_after;
+static struct task *volatile tcm_got;
+
+#if defined(CONFIG_RACE_INJECT)
+/* Print the witness records of misreads [from, to): each is one
+ * task_current() call that returned a task other than its caller (the
+ * caller is the task a masked reread names). ret is the return address
+ * into the caller of task_current() (aarch64-none-elf-addr2line -f -e
+ * slmos.elf names it). */
+static void ri_s4_print_witness(uint32_t from, uint32_t to)
+{
+    struct task_current_ri_record r;
+    if (to - from > TASK_CURRENT_RI_LOG) {
+        uart_printf("[S4-witness] %u misreads, the last %u kept\n", to - from,
+                    TASK_CURRENT_RI_LOG);
+        from = to - TASK_CURRENT_RI_LOG;
+    }
+    uint64_t per_us = timer_get_frequency() / 1000000;
+    for (uint32_t n = from; n < to; n++) {
+        if (task_current_ri_record_get(n, &r)) {
+            uart_printf("[S4-witness] misread %u: caller id=%u '%s'%s got id=%u '%s'%s "
+                        "read cpu %u, caller on cpu %u, ret=0x%lx t=%lu us\n",
+                        n, r.caller_id, r.caller_name, r.caller_idle ? " (idle)" : "",
+                        r.got_id, r.got_name, r.got_idle ? " (idle)" : "",
+                        r.read_cpu, r.now_cpu, (unsigned long)r.ret,
+                        (unsigned long)(per_us ? r.when / per_us : 0));
+        } else {
+            uart_printf("[S4-witness] misread %u: record overwritten\n", n);
+        }
+    }
+}
+
+static bool tcm_filter(const struct task *t)
+{
+    return arch_irqs_enabled() && t && t == tcm_T && __atomic_load_n(&tcm_phase, __ATOMIC_ACQUIRE) == 1;
+}
+#endif
+
+static void tcm_body(void *arg)
+{
+    (void)arg;
+    tcm_cpu_before = cpu_id();
+    __atomic_store_n(&tcm_phase, 1, __ATOMIC_RELEASE);
+    struct task *got = task_current();
+    tcm_cpu_after = cpu_id();
+    tcm_got = got;
+    __atomic_store_n(&tcm_phase, 2, __ATOMIC_RELEASE);
+}
+
+static void tcm_helper(void *arg)
+{
+    (void)arg;
+    uint64_t f = timer_get_frequency();
+    uint64_t t0 = timer_get_count();
+    while (__atomic_load_n(&tcm_phase, __ATOMIC_ACQUIRE) != 2 &&
+           timer_get_count() - t0 < 2 * f) {
+        struct task *t = tcm_T;
+        if (!tcm_migrated && __atomic_load_n(&tcm_phase, __ATOMIC_ACQUIRE) == 1 &&
+#if defined(CONFIG_RACE_INJECT)
+            race_inject_delays(RI_S4_TASK_CURRENT_GAP) > 0 &&
+#endif
+            __atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == TASK_READY &&
+            !__atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) &&
+            t->assigned_cpu == 0) {
+            if (sched_migrate_task(t, 1) == 0) {
+                __atomic_store_n(&tcm_migrated, 1, __ATOMIC_RELEASE);
+            }
+        }
+        if (tcm_migrated) {
+            yield();   /* let T run here */
+        }
+    }
+}
+
+/* Pinned to CPU 0 and queued behind T: once the tick preempts T, CPU 0
+ * runs this spinner instead of switching straight back to T, so T stays
+ * READY on CPU 0's queue long enough for the helper to move it. */
+static void tcm_spinner(void *arg)
+{
+    (void)arg;
+    uint64_t f = timer_get_frequency();
+    uint64_t t0 = timer_get_count();
+    while (!__atomic_load_n(&tcm_migrated, __ATOMIC_ACQUIRE) &&
+           __atomic_load_n(&tcm_phase, __ATOMIC_ACQUIRE) != 2 &&
+           timer_get_count() - t0 < f) {
+    }
+}
+
+static bool tcm_done(void *ctx)
+{
+    struct task **t = ctx;
+    for (uint32_t i = 0; t[i]; i++) {
+        if (__atomic_load_n(&t[i]->state, __ATOMIC_ACQUIRE) != TASK_TERMINATED) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void test_task_current_after_tick_and_migration(void)
+{
+    if (cpu_count < 2) {
+        TEST_ASSERT(1);
+        return;
+    }
+    tcm_phase = 0;
+    tcm_migrated = 0;
+    tcm_got = NULL;
+    tcm_cpu_before = tcm_cpu_after = 0xFFFFFFFFu;
+    struct task *t = task_create("tcm_T", tcm_body, NULL);
+    struct task *h = task_create("tcm_h", tcm_helper, NULL);
+    struct task *sp = task_create("tcm_s", tcm_spinner, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    TEST_ASSERT_NOT_NULL(h);
+    TEST_ASSERT_NOT_NULL(sp);
+    tcm_T = t;
+    h->cpu_affinity = 1;
+    sp->cpu_affinity = 0;
+#if defined(CONFIG_RACE_INJECT)
+    uint32_t wit0 = task_current_ri_misread_count();
+    uint32_t gm0 = task_current_ri_gap_moved_count();
+    race_inject_arm(RI_S4_TASK_CURRENT_GAP, 30000, 1, 0);
+    task_current_ri_set_filter(tcm_filter);
+#endif
+    scheduler_add_task_to_cpu(h, 1);
+    scheduler_add_task_to_cpu(t, 0);
+    scheduler_add_task_to_cpu(sp, 0);
+    struct task *all3[4] = { t, h, sp, NULL };
+    long long w = test_wait_until("tcm", tcm_done, all3, TEST_WAIT_S(3));
+#if defined(CONFIG_RACE_INJECT)
+    task_current_ri_set_filter(NULL);
+    race_inject_disarm(RI_S4_TASK_CURRENT_GAP);
+    uint32_t delays = race_inject_delays(RI_S4_TASK_CURRENT_GAP);
+    uint32_t misreads = task_current_ri_misread_count() - wit0;
+    uint32_t gap_moved = task_current_ri_gap_moved_count() - gm0;
+    ri_s4_print_witness(wit0, wit0 + misreads);
+#else
+    uint32_t delays = 0, misreads = 0, gap_moved = 0;
+#endif
+    struct task *got = tcm_got;
+    uart_printf("  tcm: delays=%u migrated=%u moved_in_gap=%u misreads=%u cpu %u->%u "
+                "got=%s%s\n", delays, tcm_migrated, gap_moved, misreads,
+                tcm_cpu_before, tcm_cpu_after,
+                got == t ? "self" : (got ? got->name : "NULL"),
+                got == t ? "" : " WRONG-TASK");
+    if (w >= 0) {
+        task_destroy(t);
+        task_destroy(h);
+        task_destroy(sp);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(w >= 0, "tcm tasks did not finish");
+    TEST_ASSERT_TRUE_MESSAGE(got == t, "task_current() returned another task");
+}
+
+#if defined(CONFIG_RACE_INJECT)
+/* R3 wake with point 500 armed for the workers: up to 40 of the workers'
+ * preemptible task_current() calls (the affinity reset and
+ * sleep_ms_common's self) are held 12 ms with IRQs enabled, on any CPU
+ * (every CPU of the QEMU ARM64 test kernel takes ticks too: the round-1
+ * witnesses show moves out of CPUs 1, 2 and 3), so a tick preempts the
+ * worker there. A helper pinned to CPU 1 then moves the preempted worker
+ * (one held on CPU 0, 2 or 3) to CPU 1, what a thief or the rebalancer
+ * does at the natural rate, so it resumes on CPU 1 holding the old CPU's
+ * number. Without the #1505 fix that read returns the old CPU's current
+ * task; with it point 500 sits ahead of the masked loads and the read
+ * returns the caller (moved_in_gap counts the moves, misreads must stay
+ * 0). 40 delays, not more: with 200 on every CPU the workers ran about 30
+ * times in the 300 ms phase and the wakers made no window move in 2 of 10
+ * iterations, which fails swo_phase's moves > 0 check for no kernel fault. */
+static struct task *volatile swo_ri_victim;
+static volatile uint32_t swo_ri_stop;
+static volatile uint32_t swo_ri_moves;
+
+static bool swo_ri_filter(const struct task *t)
+{
+    /* Only callers that can be preempted there: a delay with the tick
+     * masked (schedule()'s own reads) cannot open the window and would
+     * only slow the CPU down. */
+    if (!arch_irqs_enabled() || !t) {
+        return false;
+    }
+    uint32_t n = swo_nworkers;
+    for (uint32_t i = 0; i < n; i++) {
+        if (swo_task[i] == t) {
+            if (cpu_id() != 1) {   /* the helper moves victims to CPU 1 */
+                __atomic_store_n(&swo_ri_victim, (struct task *)t, __ATOMIC_RELEASE);
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+static void swo_ri_helper(void *arg)
+{
+    (void)arg;
+    while (!__atomic_load_n(&swo_ri_stop, __ATOMIC_ACQUIRE)) {
+        struct task *v = __atomic_load_n(&swo_ri_victim, __ATOMIC_ACQUIRE);
+        if (v && __atomic_load_n(&v->state, __ATOMIC_ACQUIRE) == TASK_READY &&
+            !__atomic_load_n(&v->on_cpu, __ATOMIC_ACQUIRE) &&
+            v->assigned_cpu != 1 && v->cpu_affinity == CPU_AFFINITY_ANY) {
+            if (sched_migrate_task(v, 1) == 0) {
+                __atomic_fetch_add(&swo_ri_moves, 1, __ATOMIC_RELAXED);
+            }
+            struct task *exp = v;
+            (void)__atomic_compare_exchange_n(&swo_ri_victim, &exp, NULL, false,
+                                              __ATOMIC_ACQ_REL, __ATOMIC_RELAXED);
+        }
+        yield();
+    }
+}
+
+/* R3 wake, hooked, no delay: no filter is set and nothing is armed, so no
+ * call is delayed, but every task_current() call runs the witness (a masked
+ * reread after the load) and S2's unarmed point 320; the window between the
+ * two reads is the plain one plus a NULL filter load and a race_inject_hit
+ * that only counts. Every misread in the phase is printed. The rate of
+ * plain test_wake_during_switch_out with RACE_INJECT=OFF is the unhooked
+ * one. */
+static void test_wake_during_switch_out_tc_witness(void)
+{
+    if (cpu_count < 2) {
+        TEST_ASSERT(1);
+        return;
+    }
+    uint32_t w0 = task_current_ri_misread_count();
+    race_inject_disarm(RI_S4_TASK_CURRENT_GAP);
+    task_current_ri_set_filter(NULL);
+    bool ok = swo_phase(SWO_MODE_WAKE);
+    uint32_t w1 = task_current_ri_misread_count();
+    if (w1 != w0 || !ok) {
+        ri_s4_print_witness(w0, w1);
+        uart_printf("  swo tc-witness: misreads=%u (this iteration)\n", w1 - w0);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(ok, "swo wake phase (hooked, no delay)");
+}
+
+static void test_wake_during_switch_out_tc_forced(void)
+{
+    if (cpu_count < 2) {
+        TEST_ASSERT(1);
+        return;
+    }
+    race_inject_arm(RI_S4_TASK_CURRENT_GAP, 12000, 40, RACE_INJECT_ANY_CPU);
+    uint32_t wit0 = task_current_ri_misread_count();
+    uint32_t gm0 = task_current_ri_gap_moved_count();
+    swo_ri_victim = NULL;
+    swo_ri_stop = 0;
+    swo_ri_moves = 0;
+    struct task *h = task_create("swo_ri_h", swo_ri_helper, NULL);
+    TEST_ASSERT_NOT_NULL(h);
+    h->cpu_affinity = 1;
+    scheduler_add_task_to_cpu(h, 1);
+    task_current_ri_set_filter(swo_ri_filter);
+    bool ok = swo_phase(SWO_MODE_WAKE);
+    task_current_ri_set_filter(NULL);
+    race_inject_disarm(RI_S4_TASK_CURRENT_GAP);
+    __atomic_store_n(&swo_ri_stop, 1, __ATOMIC_RELEASE);
+    struct task *hl[2] = { h, NULL };
+    if (test_wait_until("swo_ri_h", tcm_done, hl, TEST_WAIT_S(2)) >= 0) {
+        task_destroy(h);
+    }
+    uint32_t wit1 = task_current_ri_misread_count();
+    ri_s4_print_witness(wit0, wit1);
+    uart_printf("  swo tc-forced: hits=%u delays=%u helper_moves=%u moved_in_gap=%u "
+                "misreads=%u\n",
+                race_inject_hits(RI_S4_TASK_CURRENT_GAP),
+                race_inject_delays(RI_S4_TASK_CURRENT_GAP), swo_ri_moves,
+                task_current_ri_gap_moved_count() - gm0, wit1 - wit0);
+    {
+        struct task *me = task_current();
+        uart_printf("  swo tc-forced: runner id=%u '%s' state=%u prio=%u eff=%u "
+                    "flags=0x%x wake_time=%lu deadline=%lu sleep_next=%p cpu=%u\n",
+                    me->id, me->name, (unsigned)me->state, me->priority,
+                    me->effective_priority, me->flags,
+                    (unsigned long)me->wake_time_ns, (unsigned long)me->deadline_ns,
+                    (void *)me->sleep_next, cpu_id());
+#if defined(CONFIG_SWO_DIAG)
+        if (!ok) {
+            /* The runner, every CPU's current task and the workers that
+             * did not exit, with their queue positions. */
+            struct task *l[SWO_MAX_WORKERS + SWO_MAX_CPUS + 1];
+            uint32_t nl = 0;
+            l[nl++] = me;
+            for (uint32_t c = 0; c < cpu_count && c < SWO_MAX_CPUS; c++) {
+                struct task *cur = task_current_on_cpu(c);
+                if (cur && cur != me) {
+                    l[nl++] = cur;
+                }
+            }
+            for (uint32_t i = 0; i < swo_nworkers; i++) {
+                struct task *w = swo_task[i];
+                if (w && w->state != TASK_TERMINATED && w->state != TASK_DESTROYED) {
+                    l[nl++] = w;
+                }
+            }
+            sched_swo_diag_dump("tc-forced-end", l, nl);
+        }
+#endif
+    }
+    TEST_ASSERT_TRUE_MESSAGE(ok, "swo wake phase (task_current forced)");
+}
+
+/* ============================================================================
+ * #1262 / #1512: a mover misread by a worker's sleep, then its slot reused.
+ *
+ * Phase 1 (forced, RACE_INJECT): worker smr_W runs on CPU 2 and calls
+ * task_sleep_ms(); point 500 holds sleep_ms_common()'s task_current() 30
+ * ms with IRQs on, CPU 2's tick preempts W there, CPU 2 runs the mover
+ * smr_M (pinned to CPU 2, queued behind W) and a helper on CPU 1 moves W
+ * to CPU 1. On the unfixed read W then reads current_task[2] == M:
+ * sleep_ms_common() marks M TASK_BLOCKED and links it on the sleep queue
+ * with W's deadline while M runs. M sees itself BLOCKED and returns (as a
+ * mover returns when the movers stop), so it exits still linked; the test
+ * destroys it. Phase 2, the next "iteration": a higher-priority spinner
+ * keeps CPU 2 busy; the next task_create() (smr_N) takes the freed slot
+ * (lowest free) and N, then B and C (created before phase 1), are queued
+ * on CPU 2 behind the spinner. Without #1512's unlink at exit, N's slot is
+ * still linked on the sleep queue with wake_time_ns 0, so the next tick's
+ * task_wake_sleepers() sets N READY and queues it a second time: the
+ * append walks to the tail and sets N->next = NULL, which cuts B and C off
+ * CPU 2's queue while ready_count still counts them. When the spinner
+ * stops, CPU 2 runs N and goes idle; B and C stay READY with on_cpu=0 on
+ * no queue, CPU 2 ready > qlen, which is the #1262 form. The test then
+ * fails with the SWO_DIAG dump and the [S4-slot] records. With #1512 (or
+ * the #1505 fix, under which W reads itself, really sleeps and is woken
+ * by the test) every task finishes.
+ * ============================================================================ */
+#define SMR_CPU 2u
+static struct task *volatile smr_W, *volatile smr_M;
+static volatile uint32_t smr_phase;     /* 0 start, 1 W in the sleep call, 2 W back */
+static volatile uint32_t smr_stop, smr_W_moved, smr_M_blocked;
+static volatile uint32_t smr_spin_stop, smr_spin_running;
+
+static void smr_noop(void *arg)
+{
+    (void)arg;
+}
+
+static void smr_spinner(void *arg)
+{
+    (void)arg;
+    __atomic_store_n(&smr_spin_running, 1, __ATOMIC_RELEASE);
+    uint64_t f = timer_get_frequency();
+    uint64_t t0 = timer_get_count();
+    while (!__atomic_load_n(&smr_spin_stop, __ATOMIC_ACQUIRE) &&
+           timer_get_count() - t0 < 2 * f) {
+    }
+}
+
+static bool smr_filter(const struct task *t)
+{
+    return arch_irqs_enabled() && t && t == smr_W &&
+           __atomic_load_n(&smr_phase, __ATOMIC_ACQUIRE) == 1;
+}
+
+static void smr_worker(void *arg)
+{
+    (void)arg;
+    __atomic_store_n(&smr_phase, 1, __ATOMIC_RELEASE);
+    task_sleep_ms(60000);
+    __atomic_store_n(&smr_phase, 2, __ATOMIC_RELEASE);
+}
+
+static void smr_mover(void *arg)
+{
+    (void)arg;
+    struct task *me = smr_M;
+    uint64_t f = timer_get_frequency();
+    uint64_t t0 = timer_get_count();
+    while (!__atomic_load_n(&smr_stop, __ATOMIC_ACQUIRE) &&
+           timer_get_count() - t0 < 3 * f) {
+        if (__atomic_load_n(&me->state, __ATOMIC_ACQUIRE) == TASK_BLOCKED) {
+            /* Marked asleep by another task's sleep while running: leave
+             * now, still linked on the sleep queue. */
+            __atomic_store_n(&smr_M_blocked, 1, __ATOMIC_RELEASE);
+            return;
+        }
+    }
+}
+
+static void smr_helper(void *arg)
+{
+    (void)arg;
+    uint64_t f = timer_get_frequency();
+    uint64_t t0 = timer_get_count();
+    while (__atomic_load_n(&smr_phase, __ATOMIC_ACQUIRE) != 2 &&
+           !__atomic_load_n(&smr_stop, __ATOMIC_ACQUIRE) &&
+           timer_get_count() - t0 < 3 * f) {
+        struct task *w = smr_W;
+        if (!smr_W_moved && __atomic_load_n(&smr_phase, __ATOMIC_ACQUIRE) == 1 &&
+            race_inject_delays(RI_S4_TASK_CURRENT_GAP) > 0 &&
+            __atomic_load_n(&w->state, __ATOMIC_ACQUIRE) == TASK_READY &&
+            !__atomic_load_n(&w->on_cpu, __ATOMIC_ACQUIRE) &&
+            w->assigned_cpu == SMR_CPU) {
+            /* W starts pinned to CPU 2 so no thief takes it before
+             * its sleep call; it is unpinned only for this move. */
+            w->cpu_affinity = CPU_AFFINITY_ANY;
+            if (sched_migrate_task(w, 1) == 0) {
+                __atomic_store_n(&smr_W_moved, 1, __ATOMIC_RELEASE);
+            }
+        }
+        if (smr_W_moved) {
+            yield();
+        }
+    }
+}
+
+
+static void test_sleep_queue_slot_reuse_after_misread(void)
+{
+    if (cpu_count <= SMR_CPU) {
+        TEST_ASSERT(1);
+        return;
+    }
+#if defined(CONFIG_SWO_DIAG)
+    uint32_t d0 = task_slot_diag_count();
+#endif
+    uint32_t m0 = task_current_ri_misread_count();
+    uint32_t g0 = task_current_ri_gap_moved_count();
+    smr_phase = 0;
+    smr_stop = 0;
+    smr_W_moved = 0;
+    smr_M_blocked = 0;
+    smr_spin_stop = 0;
+    smr_spin_running = 0;
+    /* Phase-2 tasks other than N exist first, so the next task_create()
+     * after M's destroy takes M's slot (the lowest free). */
+    struct task *b = task_create("smr_B", smr_noop, NULL);
+    struct task *c = task_create("smr_C", smr_noop, NULL);
+    struct task *sp = task_create_with_priority("smr_S", smr_spinner, NULL,
+                                                TASK_PRIORITY_HIGH);
+    TEST_ASSERT_NOT_NULL(b);
+    TEST_ASSERT_NOT_NULL(c);
+    TEST_ASSERT_NOT_NULL(sp);
+    struct task *m = task_create("smr_M", smr_mover, NULL);
+    struct task *w = task_create("smr_W", smr_worker, NULL);
+    struct task *h = task_create("smr_h", smr_helper, NULL);
+    TEST_ASSERT_NOT_NULL(m);
+    TEST_ASSERT_NOT_NULL(w);
+    TEST_ASSERT_NOT_NULL(h);
+    smr_M = m;
+    smr_W = w;
+    m->cpu_affinity = SMR_CPU;
+    w->cpu_affinity = SMR_CPU;
+    h->cpu_affinity = 1;
+    race_inject_arm(RI_S4_TASK_CURRENT_GAP, 30000, 1, SMR_CPU);
+    task_current_ri_set_filter(smr_filter);
+    scheduler_add_task_to_cpu(h, 1);
+    scheduler_add_task_to_cpu(w, SMR_CPU);
+    scheduler_add_task_to_cpu(m, SMR_CPU);
+
+    /* Wait for the three; wake W if it really sleeps (fixed read). */
+    uint64_t f = timer_get_frequency();
+    uint64_t t0 = timer_get_count();
+    bool done = false;
+    while (timer_get_count() - t0 < 4 * f) {
+        /* W really asleep (fixed read, or no delay this time): wake it. */
+        if (__atomic_load_n(&smr_phase, __ATOMIC_ACQUIRE) >= 1 &&
+            __atomic_load_n(&w->state, __ATOMIC_ACQUIRE) == TASK_BLOCKED &&
+            !__atomic_load_n(&w->on_cpu, __ATOMIC_ACQUIRE)) {
+            task_sleep_wake(w);
+        }
+        /* M marked asleep and switched out by a tick before its own
+         * check saw it: it would sleep W's 60 s. Wake it; this run then
+         * did not force the exit while linked (M_blocked=0 below). */
+        if (__atomic_load_n(&m->state, __ATOMIC_ACQUIRE) == TASK_BLOCKED &&
+            !__atomic_load_n(&m->on_cpu, __ATOMIC_ACQUIRE)) {
+            task_sleep_wake(m);
+        }
+        if (__atomic_load_n(&smr_phase, __ATOMIC_ACQUIRE) == 2) {
+            __atomic_store_n(&smr_stop, 1, __ATOMIC_RELEASE);
+        }
+        struct task *l[4] = { m, w, h, NULL };
+        if (tcm_done(l)) {
+            done = true;
+            break;
+        }
+        yield();
+    }
+    task_current_ri_set_filter(NULL);
+    race_inject_disarm(RI_S4_TASK_CURRENT_GAP);
+    __atomic_store_n(&smr_stop, 1, __ATOMIC_RELEASE);
+    uint32_t misreads = task_current_ri_misread_count() - m0;
+    ri_s4_print_witness(m0, m0 + misreads);
+    uart_printf("  smr phase 1: delays=%u W_moved=%u moved_in_gap=%u misreads=%u "
+                "M_blocked=%u done=%u\n", race_inject_delays(RI_S4_TASK_CURRENT_GAP),
+                smr_W_moved, task_current_ri_gap_moved_count() - g0, misreads,
+                smr_M_blocked, done);
+    if (!done) {
+#if defined(CONFIG_SWO_DIAG)
+        /* Round-3 defect 5: record why phase 1 did not finish. */
+        struct task *p1[3] = { m, w, h };
+        sched_swo_diag_dump("smr-phase1", p1, 3);
+        slot_diag_print(d0, task_slot_diag_count());
+#endif
+        /* Free what finished so a repeat run does not run out of slots. */
+        struct task *all[6] = { m, w, h, b, c, sp };
+        uint64_t t2 = timer_get_count();
+        while (!tcm_done((struct task *[4]){ m, w, h, NULL }) &&
+               timer_get_count() - t2 < 2 * f) {
+            yield();
+        }
+        for (int k = 0; k < 6; k++) {
+            if (k >= 3) {
+                all[k]->state = TASK_TERMINATED;   /* never queued */
+            }
+            if (all[k]->state == TASK_TERMINATED) {
+                task_destroy(all[k]);
+            }
+        }
+        TEST_FAIL_MESSAGE("smr phase-1 tasks did not finish");
+        return;
+    }
+    task_destroy(m);
+    task_destroy(w);
+    task_destroy(h);
+#if defined(CONFIG_SWO_DIAG)
+    bool m_linked = task_sleep_queue_contains(m);
+    uart_printf("  smr: destroyed mover slot %u %s on the sleep queue\n",
+                (uint32_t)(m - task_slot(0)), m_linked ? "STILL" : "not");
+#endif
+
+    /* Phase 2: CPU 2 busy with the spinner, then N (M's slot), B, C. */
+    sp->cpu_affinity = SMR_CPU;
+    scheduler_add_task_to_cpu(sp, SMR_CPU);
+    uint64_t t1 = timer_get_count();
+    while (!__atomic_load_n(&smr_spin_running, __ATOMIC_ACQUIRE) &&
+           timer_get_count() - t1 < f) {
+        yield();
+    }
+    struct task *n = task_create("smr_N", smr_noop, NULL);
+    TEST_ASSERT_NOT_NULL(n);
+    n->cpu_affinity = SMR_CPU;
+    b->cpu_affinity = SMR_CPU;
+    c->cpu_affinity = SMR_CPU;
+    scheduler_add_task_to_cpu(n, SMR_CPU);
+    scheduler_add_task_to_cpu(b, SMR_CPU);
+    scheduler_add_task_to_cpu(c, SMR_CPU);
+    uart_printf("  smr phase 2: N id=%u %s the mover's slot %u\n", n->id,
+                n == m ? "took" : "did not take", (uint32_t)(m - task_slot(0)));
+    /* Ticks on every CPU run task_wake_sleepers(); give them 50 ms. */
+    t1 = timer_get_count();
+    while (timer_get_count() - t1 < (f / 1000) * 50) {
+        yield();
+    }
+    __atomic_store_n(&smr_spin_stop, 1, __ATOMIC_RELEASE);
+    struct task *l2[5] = { sp, n, b, c, NULL };
+    long long w2 = test_wait_until("smr phase 2", tcm_done, l2, TEST_WAIT_S(1));
+    uart_printf("  smr phase 2: %s (N %u, B %u, C %u, S %u)\n",
+                w2 >= 0 ? "all finished" : "NOT-FINISHED", (unsigned)n->state,
+                (unsigned)b->state, (unsigned)c->state, (unsigned)sp->state);
+#if defined(CONFIG_SWO_DIAG)
+    if (w2 < 0) {
+        struct task *dl[4] = { n, b, c, sp };
+        sched_swo_diag_dump("smr-phase2", dl, 4);
+    }
+    uint32_t d1 = task_slot_diag_count();
+    uint32_t reuse = 0;
+    for (uint32_t k = d0; k < d1; k++) {
+        struct task_slot_diag_record r;
+        if (task_slot_diag_get(k, &r) && r.kind == TASK_SLOT_DIAG_CREATE) {
+            reuse++;
+        }
+    }
+    slot_diag_print(d0, d1);
+    uart_printf("  smr: slot records=%u (reused while linked: %u)\n", d1 - d0, reuse);
+#endif
+    if (w2 >= 0) {
+        task_destroy(sp);
+        task_destroy(n);
+        task_destroy(b);
+        task_destroy(c);
+    }
+    /* Not finished: B and C are leaked (READY on no queue); the boot's
+     * later tests run with CPU 2's ready_count off. */
+#if defined(CONFIG_SWO_DIAG)
+    /* An exit while linked (task_exit record) is the misread's doing and
+     * is printed only; a reuse while linked is the #1512 defect. */
+    TEST_ASSERT_TRUE_MESSAGE(reuse == 0, "a slot was reused while on the sleep queue");
+#endif
+    TEST_ASSERT_TRUE_MESSAGE(w2 >= 0, "phase-2 tasks stranded after the mover's slot was left linked");
+}
+
+/* #1512 (wake in flight): task_wake_sleepers() takes expired tasks off the
+ * sleep queue under sleep_queue_lock and queues them with the lock
+ * dropped. A task it took is invisible to task_exit()'s unlink. twf_T
+ * (CPU 1) links itself on the queue while running with a deadline already
+ * passed (what the #1505 misread did). Point 501 is armed on CPU 0 only, so
+ * the waker it holds 50 ms is never twf_T's own CPU; twf_T exits once it is
+ * off the queue. The held waker records its CPU and twf_T's state when the
+ * delay ended (task_sleep_ri_held()): an iteration proves the window only
+ * if that state is TERMINATED, i.e. twf_T exited while the waker held it.
+ * Other iterations (CPU 1's own tick took twf_T first, undelayed) are
+ * printed and not counted as proof. The waker must leave a task that is not
+ * BLOCKED in the sleep wait alone: twf_T reads its own state as soon as it
+ * is off the queue, and a running task that finds itself anything but
+ * RUNNING was made READY by the waker, which then queues it a second time.
+ * (Before S3's in_transit the terminated twf_T was queued: "task_exit:
+ * schedule returned!". With it task_exit waits for that enqueue, so the
+ * exit alone no longer shows the defect; the state check does.) */
+static volatile uint32_t twf_left_queue;
+static volatile uint32_t twf_state_off_queue;
+static uint32_t twf_proven, twf_runs;
+
+static void twf_body(void *arg)
+{
+    (void)arg;
+    struct task *self = task_current();
+    uint64_t f = timer_get_frequency();
+    task_sleep_link_running_for_test(self, timer_get_count());
+    uint64_t t0 = timer_get_count();
+    while (task_sleep_queue_contains(self) && timer_get_count() - t0 < f) {
+        __asm__ volatile("yield" ::: "memory");
+    }
+    __atomic_store_n(&twf_state_off_queue,
+                     (uint32_t)__atomic_load_n(&self->state, __ATOMIC_ACQUIRE),
+                     __ATOMIC_RELAXED);
+    __atomic_store_n(&twf_left_queue, task_sleep_queue_contains(self) ? 0u : 1u,
+                     __ATOMIC_RELEASE);
+}
+
+static void test_wake_in_flight_skips_exited_task(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs (twf_T on CPU 1, waker held on CPU 0)");
+    }
+    twf_left_queue = 0;
+    twf_state_off_queue = (uint32_t)TASK_RUNNING;
+    struct task *t = task_create("twf_T", twf_body, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    t->cpu_affinity = 1;
+    task_sleep_ri_set_target(t);
+    race_inject_arm(RI_S4_WAKE_IN_FLIGHT, 50000, 1, 0);
+    scheduler_add_task_to_cpu(t, 1);
+    struct task *one[2] = { t, NULL };
+    long long w = test_wait_until("twf", tcm_done, one, TEST_WAIT_S(2));
+    /* Let a held waker finish its pass (50 ms delay, then the loop). */
+    uint64_t f = timer_get_frequency();
+    uint64_t t0 = timer_get_count();
+    while (timer_get_count() - t0 < f / 5) {
+        yield();
+    }
+    uint32_t hcpu = 0, hstate = 0;
+    bool held = task_sleep_ri_held(&hcpu, &hstate);
+    task_sleep_ri_set_target(NULL);
+    race_inject_disarm(RI_S4_WAKE_IN_FLIGHT);
+    task_state_t st = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
+    bool linked = task_sleep_queue_contains(t);
+    bool proven = held && hstate == (uint32_t)TASK_TERMINATED;
+    twf_runs++;
+    if (proven) {
+        twf_proven++;
+    }
+    uart_printf("  twf: left_queue=%u held=%d waker_cpu=%u state_at_delay_end=%u "
+                "exited_in_window=%d state=%d linked=%d (proven %u of %u)\n",
+                twf_left_queue, (int)held, hcpu, hstate, (int)proven, (int)st,
+                (int)linked, twf_proven, twf_runs);
+    if (linked) {
+        (void)task_sleep_unlink(t);
+    }
+    if (w >= 0 && st == TASK_TERMINATED) {
+        task_destroy(t);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(w >= 0, "twf_T did not exit");
+    TEST_ASSERT_TRUE_MESSAGE(twf_left_queue == 1u, "twf_T never left the sleep queue");
+    TEST_ASSERT_TRUE_MESSAGE(st == TASK_TERMINATED,
+                             "a waker made a task that exited in flight READY (#1512)");
+    TEST_ASSERT_TRUE_MESSAGE(twf_state_off_queue == (uint32_t)TASK_RUNNING,
+                             "a waker made a running task READY (#1512)");
+    /* Twenty runs with no iteration in which twf_T exited while the waker
+     * was held means the test no longer reaches the window it checks. */
+    TEST_ASSERT_FALSE_MESSAGE(twf_runs >= 20u && twf_proven == 0u,
+                              "twf: 20 runs and none exited in the held window");
+}
+#endif
+
+/* #1512 regression test, default suite (no RACE_INJECT): a task that exits
+ * while linked on the sleep queue must leave it in task_exit(). tel_T
+ * links itself on the queue while running (task_sleep_link_running_for_test,
+ * what the #1505 misread did to a running mover) and returns, so the
+ * trampoline calls task_exit(). Without task_exit()'s task_sleep_unlink()
+ * the terminated task is still linked, and the next task_create() of its
+ * slot would leave the new task on the queue (the #1262 chain,
+ * test_sleep_queue_slot_reuse_after_misread). The 30 s deadline keeps
+ * task_wake_sleepers() from taking it off first. The test unlinks a task
+ * found linked before destroying it, so a failure leaves the queue clean. */
+#if defined(ENABLE_BOOT_TESTS)
+/* The helper exists only in boot-test kernels; production images also
+ * build this file (for the shell's test runner) without it. */
+static volatile uint32_t tel_linked;
+
+static void tel_body(void *arg)
+{
+    (void)arg;
+    struct task *self = task_current();
+    uint64_t f = timer_get_frequency();
+    task_sleep_link_running_for_test(self, timer_get_count() + 30u * f);
+    __atomic_store_n(&tel_linked, 1u, __ATOMIC_RELEASE);
+}
+
+static void test_task_exit_leaves_sleep_queue(void)
+{
+    uint32_t cpu = (cpu_count > 1) ? 1u : 0u;
+    tel_linked = 0;
+    struct task *t = task_create("tel_T", tel_body, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    t->cpu_affinity = cpu;
+    scheduler_add_task_to_cpu(t, cpu);
+    struct task *one[2] = { t, NULL };
+    long long w = test_wait_until("tel", tcm_done, one, TEST_WAIT_S(2));
+    bool linked = task_sleep_queue_contains(t);
+    if (linked) {
+        (void)task_sleep_unlink(t);
+    }
+    if (w >= 0) {
+        task_destroy(t);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(__atomic_load_n(&tel_linked, __ATOMIC_ACQUIRE) == 1u,
+                             "tel_T did not link itself on the sleep queue");
+    TEST_ASSERT_TRUE_MESSAGE(w >= 0, "tel_T did not exit");
+    TEST_ASSERT_TRUE_MESSAGE(!linked,
+                             "a task that exited while linked is still on the sleep queue (#1512)");
+}
+
+/* #1512 (terminate + destroy): a sleeper ended by scheduler_terminate_task()
+ * and task_destroy() (the workloads reaper, test cleanup) never runs
+ * task_exit(), so task_destroy() must take it off the sleep queue before
+ * the slot is cleared. tds_S sleeps 10 s; the test terminates and destroys
+ * it and fails if the freed slot is still linked. */
+static void tds_body(void *arg)
+{
+    (void)arg;
+    task_sleep_ms(10000);
+}
+
+static bool tds_asleep(void *ctx)
+{
+    struct task *t = ctx;
+    return __atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == TASK_BLOCKED &&
+           __atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) == 0 &&
+           task_sleep_queue_contains(t);
+}
+
+static void test_destroyed_sleeper_leaves_sleep_queue(void)
+{
+    uint32_t cpu = (cpu_count > 1) ? 1u : 0u;
+    struct task *t = task_create("tds_S", tds_body, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    t->cpu_affinity = cpu;
+    scheduler_add_task_to_cpu(t, cpu);
+    long long w = test_wait_until("tds", tds_asleep, t, TEST_WAIT_S(2));
+    TEST_ASSERT_TRUE_MESSAGE(w >= 0, "tds_S did not go to sleep");
+    scheduler_terminate_task(t);
+    task_destroy(t);
+    bool linked = task_sleep_queue_contains(t);
+    if (linked) {
+        (void)task_sleep_unlink(t);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(!linked,
+                             "a sleeper terminated and destroyed is still on the sleep queue (#1512)");
+}
+
+/* #1512 (early wake of a terminated sleeper): task_sleep_wake() must not
+ * make a task READY that scheduler_terminate_task() ended while it slept
+ * (not yet destroyed). tsw_S sleeps 10 s; the test terminates it, calls
+ * task_sleep_wake(), and checks that it is still TERMINATED, off the sleep
+ * queue and on no run queue. Before the fix task_sleep_wake() set it READY
+ * and queued it. No RACE_INJECT: deterministic. */
+static bool tsw_on_any_rq(const struct task *t)
+{
+    /* Racy walk, bounded; nothing else in this test changes the queues
+     * this task could be on. */
+    for (uint32_t c = 0; c < cpu_count; c++) {
+        const struct task *p = sched_cpu_rq(c)->head;
+        for (uint32_t n = 0; p && n < MAX_TASKS; n++, p = p->next) {
+            if (p == t) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void test_sleep_wake_skips_terminated_sleeper(void)
+{
+    uint32_t cpu = (cpu_count > 1) ? 1u : 0u;
+    struct task *t = task_create("tsw_S", tds_body, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    t->cpu_affinity = cpu;
+    scheduler_add_task_to_cpu(t, cpu);
+    long long w = test_wait_until("tsw", tds_asleep, t, TEST_WAIT_S(2));
+    TEST_ASSERT_TRUE_MESSAGE(w >= 0, "tsw_S did not go to sleep");
+    scheduler_terminate_task(t);
+    task_sleep_wake(t);
+    task_state_t st = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
+    bool queued = tsw_on_any_rq(t);
+    bool linked = task_sleep_queue_contains(t);
+    if (st != TASK_TERMINATED) {
+        /* Old behaviour: it was made READY and runs; its body returns and
+         * it exits. Wait for that before destroying. */
+        struct task *one[2] = { t, NULL };
+        (void)test_wait_until("tsw-exit", tcm_done, one, TEST_WAIT_S(2));
+    }
+    if (linked) {
+        (void)task_sleep_unlink(t);
+    }
+    if (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == TASK_TERMINATED) {
+        task_destroy(t);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(st == TASK_TERMINATED && !queued,
+                             "task_sleep_wake() made a terminated sleeper READY (#1512)");
+    TEST_ASSERT_TRUE_MESSAGE(!linked, "a woken terminated sleeper is still on the sleep queue");
+}
+
+/* #1512 with #1147 merged: scheduler_terminate_task() takes a sleeper off
+ * the sleep queue itself, so the two tests above also pass without
+ * task_destroy()'s unlink and without the waker's state check. A task
+ * linked while it runs (the #1505 misread) is not asleep to terminate and
+ * stays linked; these two tests cover that case. tlr_T (CPU 1) masks its
+ * IRQs, links itself with a 30 s deadline and holds its CPU until the test
+ * has terminated it, so it is RUNNING at the terminate and cannot be
+ * switched out or reaped before the test has made its check. */
+static volatile uint32_t tlr_linked;
+static volatile uint32_t tlr_release;
+
+static void tlr_body(void *arg)
+{
+    (void)arg;
+    struct task *self = task_current();
+    uint64_t f = timer_get_frequency();
+    irq_flags_t fl = irq_save_tick();
+    task_sleep_link_running_for_test(self, timer_get_count() + 30u * f);
+    __atomic_store_n(&tlr_linked, 1u, __ATOMIC_RELEASE);
+    uint64_t t0 = timer_get_count();
+    while (!__atomic_load_n(&tlr_release, __ATOMIC_ACQUIRE) &&
+           timer_get_count() - t0 < f) {
+        __asm__ volatile("yield" ::: "memory");
+    }
+    irq_restore(fl);
+    yield();            /* TERMINATED: does not return */
+}
+
+static bool tlr_is_linked(void *ctx)
+{
+    (void)ctx;
+    return __atomic_load_n(&tlr_linked, __ATOMIC_ACQUIRE) != 0;
+}
+
+static bool tlr_off_cpu(void *ctx)
+{
+    struct task *t = ctx;
+    return __atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) == 0;
+}
+
+/* Start tlr_T and terminate it while it runs linked. Returns NULL if it did
+ * not get there (the caller fails). */
+static struct task *tlr_start_and_terminate(void)
+{
+    tlr_linked = 0;
+    tlr_release = 0;
+    struct task *t = task_create("tlr_T", tlr_body, NULL);
+    if (!t) {
+        return NULL;
+    }
+    t->cpu_affinity = 1;
+    scheduler_add_task_to_cpu(t, 1);
+    if (test_wait_until("tlr", tlr_is_linked, NULL, TEST_WAIT_S(2)) < 0) {
+        __atomic_store_n(&tlr_release, 1u, __ATOMIC_RELEASE);
+        return NULL;
+    }
+    scheduler_terminate_task(t);
+    return t;
+}
+
+static void test_destroyed_linked_task_leaves_sleep_queue(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs (tlr_T on CPU 1)");
+    }
+    struct task *t = tlr_start_and_terminate();
+    TEST_ASSERT_TRUE_MESSAGE(t != NULL, "tlr_T did not link itself on the sleep queue");
+    uint32_t gen = t->generation;
+    bool linked_before = task_sleep_queue_contains(t);
+    task_state_t st = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
+    __atomic_store_n(&tlr_release, 1u, __ATOMIC_RELEASE);
+    long long w = test_wait_until("tlr-off", tlr_off_cpu, t, TEST_WAIT_S(2));
+    /* CPU 1's zombie reaper may have destroyed it already; then the
+     * generation moved on and this call does nothing. */
+    (void)task_destroy_gen(t, gen);
+    bool linked = task_sleep_queue_contains(t);
+    if (linked) {
+        (void)task_sleep_unlink(t);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(st == TASK_TERMINATED && linked_before,
+                             "tlr_T was not terminated while linked and running");
+    TEST_ASSERT_TRUE_MESSAGE(w >= 0, "tlr_T did not leave its CPU");
+    TEST_ASSERT_TRUE_MESSAGE(t->generation != gen, "tlr_T's slot was not destroyed");
+    TEST_ASSERT_TRUE_MESSAGE(!linked,
+                             "a task terminated while linked is still on the sleep queue (#1512)");
+}
+
+static void test_sleep_wake_skips_terminated_linked_task(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs (tlr_T on CPU 1)");
+    }
+    struct task *t = tlr_start_and_terminate();
+    TEST_ASSERT_TRUE_MESSAGE(t != NULL, "tlr_T did not link itself on the sleep queue");
+    uint32_t gen = t->generation;
+    bool linked_before = task_sleep_queue_contains(t);
+    task_state_t st0 = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
+    task_sleep_wake(t);
+    task_state_t st = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
+    bool queued = tsw_on_any_rq(t);
+    bool linked = task_sleep_queue_contains(t);
+    __atomic_store_n(&tlr_release, 1u, __ATOMIC_RELEASE);
+    long long w = test_wait_until("tlr-off", tlr_off_cpu, t, TEST_WAIT_S(2));
+    if (st != TASK_TERMINATED) {
+        /* Made READY: it runs again and exits through its trampoline. */
+        struct task *one[2] = { t, NULL };
+        (void)test_wait_until("tlr-exit", tcm_done, one, TEST_WAIT_S(2));
+    }
+    (void)task_destroy_gen(t, gen);
+    TEST_ASSERT_TRUE_MESSAGE(st0 == TASK_TERMINATED && linked_before,
+                             "tlr_T was not terminated while linked and running");
+    TEST_ASSERT_TRUE_MESSAGE(st == TASK_TERMINATED && !queued,
+                             "task_sleep_wake() made a terminated task READY (#1512)");
+    TEST_ASSERT_TRUE_MESSAGE(!linked, "a woken terminated task is still on the sleep queue");
+    TEST_ASSERT_TRUE_MESSAGE(w >= 0, "tlr_T did not leave its CPU");
+}
+#endif /* ENABLE_BOOT_TESTS */
 
 #if defined(CONFIG_SWITCH_WINDOW_TEST)
 /* ============================================================================
@@ -7900,6 +8906,20 @@ int test_suite_scheduler(void)
 #endif
     RUN_TEST(test_migrate_ready_during_switch_out);      /* #1234 R3 */
     RUN_TEST(test_wake_during_switch_out);               /* #1234 R3 */
+    RUN_TEST(test_task_current_after_tick_and_migration); /* #1262, #1505 */
+#if defined(ENABLE_BOOT_TESTS)
+    RUN_TEST(test_task_exit_leaves_sleep_queue);         /* #1512 */
+    RUN_TEST(test_destroyed_sleeper_leaves_sleep_queue); /* #1512 */
+    RUN_TEST(test_sleep_wake_skips_terminated_sleeper); /* #1512 */
+    RUN_TEST(test_destroyed_linked_task_leaves_sleep_queue); /* #1512 with #1147 */
+    RUN_TEST(test_sleep_wake_skips_terminated_linked_task); /* #1512 with #1147 */
+#endif
+#if defined(CONFIG_RACE_INJECT)
+    RUN_TEST(test_wake_during_switch_out_tc_forced);     /* #1262 forced */
+    RUN_TEST(test_wake_during_switch_out_tc_witness);    /* #1262 hooked, no delay */
+    RUN_TEST(test_sleep_queue_slot_reuse_after_misread); /* #1262, #1512 forced */
+    RUN_TEST(test_wake_in_flight_skips_exited_task);   /* #1512 forced */
+#endif
     migrate_spin_cleanup();
     RUN_TEST(test_multiple_cores_isolated);
     RUN_TEST(test_isolation_test_left_state_clean);      /* #1272 */

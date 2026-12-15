@@ -433,6 +433,116 @@ more and prints the counter deltas. It also logs each "Cannot migrate
 running task" with the task id and CPUs (at most 4 lines per 100 ms). With
 the option off the kernel's `.text` is unchanged.
 
+**#1262: the #1505 misread, then a reused slot still on the sleep queue
+(#1512).** In QEMU the R3 wake NOT-FINISHED of #1262 (READY `swo_w` with
+`on_cpu=0` on no queue, one CPU idle and ticking with `ready` above its
+queue length) is reproduced by a two-step chain, each step forced and
+recorded by `test_sleep_queue_slot_reuse_after_misread` on old code (the
+#1505 fix reverted, S4 gauntlet round 3):
+1. `sleep_ms_common()` misreads (#1505) a task M running on the CPU the
+   sleeper was moved off: it marks M `TASK_BLOCKED` and links it on the
+   sleep queue with the sleeper's deadline while M runs. M returns and
+   exits still linked (in R3, a mover returns when the movers stop).
+2. No exit path took a task off the sleep queue, so after
+   `task_destroy()` the slot stayed linked. The next `task_create()` of
+   that slot (the lowest free one, so the next iteration's first) cleared
+   `sleep_next` and `wake_time_ns` without unlinking: the new task N was
+   on the sleep queue with deadline 0 and nobody behind it. The next tick's
+   `task_wake_sleepers()` set N READY and queued it a second time; the
+   append walks to the tail and sets `N->next = NULL`, cutting every task
+   queued behind N off the run queue while `ready_count` still counted
+   them.
+The forced test records `[S4-slot] task_exit: slot 9 ... on the sleep
+queue` and `[S4-slot] task_create (reuse): slot 9 ...`, then two tasks
+READY with `on_cpu=0` and `on_rq_of=255`, CPU 2 idle with `ready=3
+qlen=0`. #1505 is fixed by S2 (`sched/S2-steal-races` 4887b616: IRQs, and
+FIQs under `PI5_FIQ_TIMER`, masked around both loads); #1512 is fixed by
+`task_exit()` calling `task_sleep_unlink()` under `sleep_queue_lock`. With
+`SWO_DIAG=ON`, `task_exit()` and slot reuse in `task_alloc()` /
+`task_create*()` record any task still on the sleep queue (the
+`[S4-slot]` lines; `task_slot_diag_*` in `kernel/include/task.h`). In the
+default suite (no `RACE_INJECT`), `test_task_exit_leaves_sleep_queue`
+links a running task on the sleep queue through a test-only helper
+(`task_sleep_link_running_for_test()`, boot-test kernels only), lets it
+exit, and fails if it is still linked: it fails every run with the
+`task_exit()` unlink removed.
+
+Two other ways a slot could leave the sleep queue linked or a dead task be
+woken are closed too (#1512, S4 round 4):
+- A task ended by another CPU and freed by `task_destroy()` never runs
+  `task_exit()`. `scheduler_terminate_task()` and `task_kill()` take a
+  sleeper off the queue themselves (`task_sleep_kill_detach()`, #1147), but
+  a task linked while it ran is RUNNING to them and stays linked, so
+  `task_destroy_impl()` unlinks it under `task_lock`, after the TERMINATED
+  and generation checks (`test_destroyed_linked_task_leaves_sleep_queue`;
+  `test_destroyed_sleeper_leaves_sleep_queue` covers the sleeper, which
+  either mechanism alone handles).
+- `task_wake_sleepers()` takes expired tasks off the queue under
+  `sleep_queue_lock` and queues them after dropping it, so a task in that
+  private list is invisible to `task_exit()`'s unlink. Both
+  `task_wake_sleepers()` and `task_sleep_wake()` therefore wake only a task
+  that is BLOCKED in the sleep wait (`sleep_leave_wait_locked()`, checked
+  under `sleep_queue_lock`, which every path out of that wait holds). Any
+  other task found linked is only unlinked. Before this, a task linked
+  while running that exited in the window was made READY and run again
+  ("task_exit: schedule returned!").
+  `test_wake_in_flight_skips_exited_task` forces the window with
+  RACE_INJECT point 501 (`RI_S4_WAKE_IN_FLIGHT`, armed on CPU 0 only): the
+  running task checks that the waker left it RUNNING, and only iterations
+  in which the held waker saw the task TERMINATED count as having reached
+  the window; the test fails after 20 runs with none counted, and is
+  ignored on one CPU. `test_sleep_wake_skips_terminated_linked_task`
+  (default suite) checks `task_sleep_wake()` on a task terminated while
+  linked, `test_sleep_wake_skips_terminated_sleeper` on a terminated
+  sleeper.
+
+A terminate between the wake and the enqueue is closed by #1241's
+`in_transit`: `task_wake_locked()` sets it before READY is visible, and
+`scheduler_terminate_task()` and `task_kill()` then wait for the enqueue
+instead of marking the task TERMINATED. So a task on the private wake list
+cannot be queued TERMINATED, nor destroyed and its slot reused while the
+loop still reads its `sleep_next`.
+
+With `SWO_DIAG=ON`, every R3 phase (`swo_phase()`: migrate, wake and the
+`tc` variants) prints the `[S4-slot]` records added during the phase and
+fails if there are any, so a natural NOT-FINISHED shows whether a slot was
+left linked.
+
+What is still inferred: the Jetson capture of #1262 recorded no witness, so
+which misread fed it is unknown. In QEMU without forcing (old code, R3 wake
+with only the witness compiled in: hooked, no delay) one NOT-FINISHED of
+exactly the Jetson form came one iteration after the only misread in the
+57 before it (worker 686's `sleep_ms_common()` read CPU 2's mover 689;
+then three READY `swo_w` assigned to CPU 2 on no queue, CPU 2 `ready=4
+qlen=0`). That run predates the `[S4-slot]` records, so this step-2 link
+for it is matched by form, not recorded.
+
+Other results of forcing the misread (round 2), none of them the #1262
+form:
+- a misread pinned mover or the test runner sleeps the worker's 60 s;
+- a misread worker W is woken by a waker while it still runs; one record
+  then showed CPU 3's run queue linked to itself through W
+  (`q=[178,178,...]`) with CPU 3 holding its run-queue lock in the pick:
+  READY tasks on several CPUs unrun for over 3 s, a multi-CPU wedge;
+- `task_exit()` misreads another task and terminates it (`task_exit:
+  schedule returned!`, round 1).
+The round-1 hook, which ran the filter
+between the two reads, widened the window: 7 failure onsets in 996
+iterations there against 1 in 2517 here. With `RACE_INJECT=ON`: point 500
+(`RI_S4_TASK_CURRENT_GAP`, `kernel/include/task.h`) is a filtered delay
+that, with the fix, sits ahead of the masked loads; a witness after the
+loads compares every return with a masked reread of `current_task[]` and
+records each misread (caller, returned task, CPUs, return address) in a
+64-entry ring with a sequence word per record; tests print the records as
+`[S4-witness]`. `test_task_current_after_tick_and_migration` and
+`test_wake_during_switch_out_tc_forced` force the window,
+`test_wake_during_switch_out_tc_witness` is R3 wake hooked with no delay,
+and `test_sleep_queue_slot_reuse_after_misread` forces the chain above;
+`make test-task-current-ri` runs the four with `RACE_INJECT=ON
+WORK_STEALING=ON SWO_DIAG=ON`. It is a manual target: neither `make test`
+nor the CI skill runs it, and in the default suite the tcm test is a smoke
+test (no window is held open), so it does not exercise the race.
+
 **Lock strategy:**
 - Single-queue operations (add, remove, schedule) use only that CPU's lock
 - Cross-queue operations (migration) lock both queues in CPU ID order to prevent deadlock
