@@ -19,6 +19,7 @@
 #include "sched_diag.h"
 #include "test_wait.h"
 #include "race_inject.h"
+#include "sched_test_release.h"
 #include "switch_check.h"
 #include <stdint.h>
 #include <stdbool.h>
@@ -93,22 +94,7 @@ static void nop_entry(void *arg)
     task_exit();
 }
 
-/*
- * Release a task the test created and dispatched with scheduler_add_task().
- * Since #1396 the add wakes an idle target CPU at once (SGI_RESCHED), so the
- * target may already have picked the task before scheduler_remove_task():
- * the old fake free (`t->id = 0`) then handed a running task's slot and
- * stack to the next task_create, and the target CPU stopped on the
- * switch_to SP check ("SP is outside current task's stack", CPU 3 in
- * test_isolation_excludes_from_dispatch). scheduler_terminate_task dequeues
- * a queued task or marks a picked one TERMINATED, and task_destroy waits
- * for on_cpu == 0 before it reclaims the slot. Call with no rq_lock held.
- */
-static void sched_test_release(struct task *t)
-{
-    scheduler_terminate_task(t);
-    task_destroy(t);
-}
+/* sched_test_release(): see sched_test_release.h (#1396). */
 
 /* ============================================================================
  * Regression Tests: DAIF Context Switch Preservation

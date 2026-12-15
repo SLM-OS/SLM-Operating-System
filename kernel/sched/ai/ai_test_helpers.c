@@ -20,6 +20,7 @@
 #include "smp.h"
 #include "spinlock.h"
 #include "slm_ffi.h"
+#include "sched_test_release.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -611,16 +612,14 @@ int ai_test_extract_state_task_features(void)
             /* Deadline urgency should be small (500ms away → ~0.5) but > 0 */
             float urgency = state[offset + 1];
             if (urgency < 0.0f || urgency > 1.0f) {
-                scheduler_remove_task(t);
-                t->id = 0;
+                sched_test_release(t);
                 return -3;
             }
             break;
         }
     }
 
-    scheduler_remove_task(t);
-    t->id = 0;
+    sched_test_release(t);
 
     /* Task may not appear if top-8 cache wasn't updated yet — that's OK,
      * the cache updates on timer ticks. Just verify no crash. */
@@ -652,8 +651,7 @@ int ai_test_policy_mlp_end_to_end(void)
         scheduler_add_task(t);
         /* With stub weights, action = (core=0, pri=0, preempt=0) is valid
          * so the AI policy should NOT fall back */
-        scheduler_remove_task(t);
-        t->id = 0;
+        sched_test_release(t);
     }
 
     /* Switch back to heuristic (triggers shutdown which logs stats) */
@@ -741,8 +739,7 @@ int ai_test_policy_dispatches_any_affinity(void)
     /* AI policy should assign to a valid CPU */
     uint32_t assigned = t->assigned_cpu;
 
-    scheduler_remove_task(t);
-    t->id = 0;
+    sched_test_release(t);
     sched_set_policy(sched_find_policy("heuristic"));
 
     /* Verify assigned CPU is valid (real weights may pick any core) */
@@ -853,8 +850,7 @@ int ai_test_scheduler_stress(void)
 
     /* Remove all tasks */
     for (int i = 0; i < created; i++) {
-        scheduler_remove_task(tasks[i]);
-        tasks[i]->id = 0;
+        sched_test_release(tasks[i]);
     }
 
     sched_set_policy(sched_find_policy("heuristic"));
@@ -881,8 +877,7 @@ int ai_test_mixed_policy_switch(void)
         if (!t) return -3;
         task_set_affinity(t, 0);
         scheduler_add_task(t);
-        scheduler_remove_task(t);
-        t->id = 0;
+        sched_test_release(t);
 
         /* Switch back to heuristic */
         if (sched_set_policy(heur) < 0) return -4;
@@ -891,8 +886,7 @@ int ai_test_mixed_policy_switch(void)
         t = task_create("mixed2", nop_entry, NULL);
         if (!t) return -5;
         scheduler_add_task(t);
-        scheduler_remove_task(t);
-        t->id = 0;
+        sched_test_release(t);
     }
 
     return 0;
@@ -945,8 +939,8 @@ int ai_test_policy_fallback(void)
     scheduler_add_task(t);
     uint32_t assigned = t->assigned_cpu;
     scheduler_remove_task(t);
-    t->id = 0;
     irq_restore(flags);
+    sched_test_release(t);   /* IRQs on: may wait for another CPU (#1396) */
 
     sched_set_policy(sched_find_policy("heuristic"));
 
@@ -987,8 +981,8 @@ int ai_test_policy_respects_isolation(void)
     scheduler_add_task(probe);
     uint32_t ai_core = probe->assigned_cpu;
     scheduler_remove_task(probe);
-    probe->id = 0;
     irq_restore(flags);
+    sched_test_release(probe);   /* IRQs on: may wait for another CPU (#1396) */
 
     /* If AI picks core 0, we can't isolate it (boot CPU). Pick core 1 instead. */
     isolate_core = (ai_core == 0 || ai_core >= cpu_count) ? 1 : ai_core;
@@ -1006,8 +1000,8 @@ int ai_test_policy_respects_isolation(void)
     scheduler_add_task(t);
     uint32_t assigned = t->assigned_cpu;
     scheduler_remove_task(t);
-    t->id = 0;
     irq_restore(flags);
+    sched_test_release(t);   /* IRQs on: may wait for another CPU (#1396) */
 
     /* The task must NOT be on the isolated core */
     if (assigned == isolate_core) { result = -4; goto cleanup; }
