@@ -672,7 +672,7 @@ Limits:
 - **Two proofs had to be redone.** The old free put back in `sched_test_release()` first passed 200
   of 200 runs of `test_release_of_picked_task`: the test released its tasks only after all eight had
   finished. It now releases each one while it may still run. The helper and the test are test code,
-  built only with `RACE_INJECT`. A pick happens in about half of the runs, so the 5 runs of
+  built only with `RACE_INJECT`. At least one task was picked in 325 of 500 runs, so the 5 runs of
   `make test-sched-wake` can miss this fault. The first revert of #1505 passed S4's five tests
   because it left the first injected delay in place and the race was not forced; the corrected
   revert (`R-S4-chain-no1505`) fails both S4 tests it names, and S2's own test fails too.
@@ -717,7 +717,7 @@ The failing entries are older than this run: GPU-stub expectations, shell help a
 `test_steal_aba_recycled_slot`. The test isolated CPUs 1-3 only, so on a 6-CPU board CPU 4 or 5
 could take the stale entry first; the kernel rejected it correctly. In QEMU with 6 CPUs and a 30 ms
 hold the old test fails 40 of 40 and the fixed one passes 40 of 40. The 8c322b34 boots are not
-counted. They also show 15 other failing entries per Jetson boot instead of 9: that image was built
+counted. Their Jetson boots also have 16 failing entries (17 on that boot) instead of 9: that image was built
 before the GPU shaders existed in its build tree, so the operator library was a stub and the GPU
 tests failed.
 
