@@ -92,12 +92,17 @@ void smp_resched_ipi_init(void)
 
 /* smp_notify_cpu() — x86-64 backend (see include/smp.h).
  *
- * Sends a RESCHED_VECTOR IPI to @logical_cpu's LAPIC. If that CPU
- * is in `hlt` it wakes immediately; if it is running user code the
- * ISR runs as soon as RFLAGS.IF allows and calls schedule(). A call
- * with @logical_cpu == cpu_id() is a cheap no-op — self-IPI isn't
- * needed because the caller will hit its own timer tick or explicit
- * yield().
+ * Sends a RESCHED_VECTOR IPI to @logical_cpu's LAPIC. A CPU in `hlt`
+ * wakes at once, any other takes the IPI as soon as RFLAGS.IF allows,
+ * and the handler calls schedule(). The exception is a target inside its
+ * switch window (preempt_disabled, #1236): the handler must not call
+ * schedule() there, so it drops the kick and records the drop in
+ * smp_resched_ipi_dropped[], and the idle loop, which tests the record
+ * (smp_idle_wake_seen()) between cli and sti;hlt, skips the halt and
+ * runs schedule() itself (#1396). A new x86 idle branch that halts must
+ * make the same test. A call with @logical_cpu == cpu_id() is a cheap
+ * no-op — self-IPI isn't needed because the caller will hit its own
+ * timer tick or explicit yield().
  */
 void smp_notify_cpu(uint32_t logical_cpu)
 {
