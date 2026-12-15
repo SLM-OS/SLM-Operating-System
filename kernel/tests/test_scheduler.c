@@ -835,6 +835,7 @@ static void test_distant_deadline_no_boost(void)
     task_set_deadline(t, deadline);
 
     /* Disable interrupts to prevent scheduler from running the task */
+    struct sched_test_held held = sched_test_hold(t);
     irq_flags_t flags = irq_save();
 
     /* Add to CPU 0 directly - this triggers boost calculation */
@@ -848,8 +849,7 @@ static void test_distant_deadline_no_boost(void)
 
     irq_restore(flags);
 
-    t->state = TASK_TERMINATED;
-    task_destroy(t);
+    sched_test_release(held);
 }
 
 /*
@@ -868,6 +868,7 @@ static void test_deadline_100ms_boost_plus_one(void)
     task_set_deadline(t, deadline);
 
     /* Disable interrupts to prevent scheduler from running the task */
+    struct sched_test_held held = sched_test_hold(t);
     irq_flags_t flags = irq_save();
 
     /* Add to CPU 0 directly to test boost logic in isolation */
@@ -880,8 +881,7 @@ static void test_deadline_100ms_boost_plus_one(void)
 
     irq_restore(flags);
 
-    t->state = TASK_TERMINATED;
-    task_destroy(t);
+    sched_test_release(held);
 }
 
 /*
@@ -900,6 +900,7 @@ static void test_deadline_50ms_boost_to_high(void)
     task_set_deadline(t, deadline);
 
     /* Disable interrupts to prevent scheduler from running the task */
+    struct sched_test_held held = sched_test_hold(t);
     irq_flags_t flags = irq_save();
 
     /* Add to CPU 0 directly to test boost logic in isolation */
@@ -912,8 +913,7 @@ static void test_deadline_50ms_boost_to_high(void)
 
     irq_restore(flags);
 
-    t->state = TASK_TERMINATED;
-    task_destroy(t);
+    sched_test_release(held);
 }
 
 /*
@@ -932,6 +932,7 @@ static void test_deadline_10ms_boost_to_critical(void)
     task_set_deadline(t, deadline);
 
     /* Disable interrupts to prevent scheduler from running the task */
+    struct sched_test_held held = sched_test_hold(t);
     irq_flags_t flags = irq_save();
 
     /* Add to CPU 0 directly to test boost logic in isolation */
@@ -944,8 +945,7 @@ static void test_deadline_10ms_boost_to_critical(void)
 
     irq_restore(flags);
 
-    t->state = TASK_TERMINATED;
-    task_destroy(t);
+    sched_test_release(held);
 }
 
 /*
@@ -964,6 +964,7 @@ static void test_missed_deadline_boost_to_critical(void)
     task_set_deadline(t, deadline);
 
     /* Disable interrupts to prevent scheduler from running the task */
+    struct sched_test_held held = sched_test_hold(t);
     irq_flags_t flags = irq_save();
 
     /* Add to CPU 0 directly to test boost logic in isolation */
@@ -976,8 +977,7 @@ static void test_missed_deadline_boost_to_critical(void)
 
     irq_restore(flags);
 
-    t->state = TASK_TERMINATED;
-    task_destroy(t);
+    sched_test_release(held);
 }
 
 /* ============================================================================
@@ -1483,6 +1483,7 @@ static void test_affinity_any_avoids_isolated(void)
     TEST_ASSERT_EQUAL_UINT32(CPU_AFFINITY_ANY, t->cpu_affinity);
 
     /* Disable interrupts to prevent scheduler from running the task */
+    struct sched_test_held held = sched_test_hold(t);
     irq_flags_t flags = irq_save();
 
     scheduler_add_task(t);
@@ -1495,8 +1496,7 @@ static void test_affinity_any_avoids_isolated(void)
 
     /* Clean up */
     sched_unisolate_core(1);
-    t->state = TASK_TERMINATED;
-    task_destroy(t);
+    sched_test_release(held);
 }
 
 /*
@@ -1518,6 +1518,7 @@ static void test_pinned_task_runs_on_isolated(void)
     t->cpu_affinity = 1;
 
     /* Disable interrupts */
+    struct sched_test_held held = sched_test_hold(t);
     irq_flags_t flags = irq_save();
 
     scheduler_add_task(t);
@@ -1530,8 +1531,7 @@ static void test_pinned_task_runs_on_isolated(void)
 
     /* Clean up */
     sched_unisolate_core(1);
-    t->state = TASK_TERMINATED;
-    task_destroy(t);
+    sched_test_release(held);
 }
 
 /*
@@ -1577,6 +1577,63 @@ static void test_set_affinity_invalid_cpu(void)
     task_destroy(t);
 }
 
+static volatile bool migrate_spin_release;
+static volatile bool migrate_spin_started;
+
+/* Holds its CPU without yielding until released. */
+static void migrate_spin_entry(void *arg);
+
+/*
+ * Runs after the test whether it passed or not. A failed assert returns from
+ * the test before its own release, which left the spinner holding CPU 1 at
+ * high priority: every later test that needs CPU 1 then hung, and one
+ * failure became a suite timeout (#475 W10). Then waits for the spinner to
+ * leave, so the next test starts with CPU 1 free.
+ */
+static volatile bool migrate_spin_done;
+
+static void migrate_spin_cleanup(void)
+{
+    migrate_spin_release = true;
+    for (uint32_t i = 0; i < 1000u && migrate_spin_started &&
+                         !migrate_spin_done; i++) {
+        task_sleep_ms(1);
+    }
+}
+
+static void migrate_spin_entry(void *arg)
+{
+    (void)arg;
+    migrate_spin_started = true;
+    while (!migrate_spin_release) {
+        __asm__ volatile("" ::: "memory");
+    }
+    migrate_spin_done = true;
+    task_exit();
+}
+
+/* Keep CPU 1 busy with a HIGH spinner, so a task queued there stays queued:
+ * since #1396 the add wakes an idle CPU at once and a nop task would run and
+ * exit before the test looks at it. Release with migrate_spin_release;
+ * migrate_spin_cleanup() covers a failed assert. */
+static bool migrate_hold_cpu1(void)
+{
+    migrate_spin_release = false;
+    migrate_spin_started = false;
+    migrate_spin_done = false;
+    struct task *spin = task_create_with_priority("mig_spin", migrate_spin_entry,
+                                                  NULL, TASK_PRIORITY_HIGH);
+    if (!spin) {
+        return false;
+    }
+    spin->cpu_affinity = 1;
+    scheduler_add_task_to_cpu(spin, 1);
+    for (uint32_t i = 0; i < 1000u && !migrate_spin_started; i++) {
+        task_sleep_ms(1);
+    }
+    return migrate_spin_started;
+}
+
 /*
  * Regression test: sched_migrate_task must not double-queue a task
  * that was stolen between the assigned_cpu read and the rq_lock acquire.
@@ -1607,8 +1664,11 @@ static void test_migrate_stolen_task_no_double_queue(void)
         return;
     }
 
+    TEST_ASSERT_TRUE_MESSAGE(migrate_hold_cpu1(), "CPU 1 spinner did not start");
+
     struct task *t = task_create("mig_stolen", nop_entry, NULL);
     TEST_ASSERT_NOT_NULL(t);
+    struct sched_test_held held = sched_test_hold(t);
 
     /* Place on CPU 1's queue. Default affinity is ANY, which is fine for
      * sched_migrate_task's affinity check. */
@@ -1665,9 +1725,10 @@ static void test_migrate_stolen_task_no_double_queue(void)
         t->next == (struct task *)0xDEADBEEFCAFEBABEULL,
         "task->next was clobbered — add_to_cpu_queue_locked ran unexpectedly");
 
+    /* Never ran: CPU 1 is held and the task is on no queue. */
     t->next = NULL;
-    t->state = TASK_TERMINATED;
-    task_destroy(t);
+    migrate_spin_release = true;
+    sched_test_release(held);
 }
 
 /*
@@ -1680,41 +1741,6 @@ static void test_migrate_stolen_task_no_double_queue(void)
  * covers the queue-state invariant for its specific scenario. This
  * test's name is deliberately scoped to the assigned_cpu semantic.
  */
-static volatile bool migrate_spin_release;
-static volatile bool migrate_spin_started;
-
-/* Holds its CPU without yielding until released. */
-static void migrate_spin_entry(void *arg);
-
-/*
- * Runs after the test whether it passed or not. A failed assert returns from
- * the test before its own release, which left the spinner holding CPU 1 at
- * high priority: every later test that needs CPU 1 then hung, and one
- * failure became a suite timeout (#475 W10). Then waits for the spinner to
- * leave, so the next test starts with CPU 1 free.
- */
-static volatile bool migrate_spin_done;
-
-static void migrate_spin_cleanup(void)
-{
-    migrate_spin_release = true;
-    for (uint32_t i = 0; i < 1000u && migrate_spin_started &&
-                         !migrate_spin_done; i++) {
-        task_sleep_ms(1);
-    }
-}
-
-static void migrate_spin_entry(void *arg)
-{
-    (void)arg;
-    migrate_spin_started = true;
-    while (!migrate_spin_release) {
-        __asm__ volatile("" ::: "memory");
-    }
-    migrate_spin_done = true;
-    task_exit();
-}
-
 static void test_migrate_ready_task_updates_assigned_cpu(void)
 {
     if (cpu_count < 4) {
@@ -1724,22 +1750,12 @@ static void test_migrate_ready_task_updates_assigned_cpu(void)
 
     /* CPU 1 is idle and would run the task before the migrate (#1162).
      * Keep it busy with a higher-priority spinner until the migrate is done. */
-    migrate_spin_release = false;
-    migrate_spin_started = false;
-    migrate_spin_done = false;
-    struct task *spin = task_create_with_priority("mig_spin", migrate_spin_entry,
-                                                  NULL, TASK_PRIORITY_HIGH);
-    TEST_ASSERT_NOT_NULL(spin);
-    spin->cpu_affinity = 1;
-    scheduler_add_task_to_cpu(spin, 1);
-    for (uint32_t i = 0; i < 1000u && !migrate_spin_started; i++) {
-        task_sleep_ms(1);
-    }
-    TEST_ASSERT_TRUE(migrate_spin_started);
+    TEST_ASSERT_TRUE(migrate_hold_cpu1());
 
     struct task *t = task_create_with_priority("mig_ok", nop_entry, NULL,
                                                TASK_PRIORITY_NORMAL);
     TEST_ASSERT_NOT_NULL(t);
+    struct sched_test_held held = sched_test_hold(t);
 
     /* Pin to CPU 1 so work-stealing thieves on CPU 2 / CPU 3
      * can't yank the task before we exercise the migrate path
@@ -1768,9 +1784,8 @@ static void test_migrate_ready_task_updates_assigned_cpu(void)
     TEST_ASSERT_EQUAL_INT(0, ret);
     TEST_ASSERT_EQUAL_UINT32(3, t->assigned_cpu);
 
-    /* Cleanup: whatever state the task is in, terminate + destroy. */
-    scheduler_terminate_task(t);
-    task_destroy(t);
+    /* CPU 3 may already have run and reaped it. */
+    sched_test_release(held);
 }
 
 /*
@@ -3501,6 +3516,7 @@ static void test_benchmark_context_switch(void)
 static void test_benchmark_queue_operations(void)
 {
     struct task *tasks[BENCH_QUEUE_OPS];
+    struct sched_test_held held[BENCH_QUEUE_OPS];
     uint64_t add_total = 0;
     uint64_t remove_total = 0;
 
@@ -3509,6 +3525,7 @@ static void test_benchmark_queue_operations(void)
         tasks[i] = task_create_with_priority("bench_q", nop_entry, NULL,
             (i % 8));  /* Various priorities */
         TEST_ASSERT_NOT_NULL(tasks[i]);
+        held[i] = sched_test_hold(tasks[i]);
     }
 
     /* Benchmark: Add tasks to queue */
@@ -3537,8 +3554,7 @@ static void test_benchmark_queue_operations(void)
 
     /* Clean up */
     for (int i = 0; i < BENCH_QUEUE_OPS; i++) {
-        tasks[i]->state = TASK_TERMINATED;
-        task_destroy(tasks[i]);
+        sched_test_release(held[i]);
     }
 
     /* Report results */
@@ -4298,10 +4314,11 @@ static void test_round_robin_distributes_tasks(void)
     }
 
     /* Create and dispatch 4 tasks via scheduler_add_task (uses find_target_cpu).
-     * IRQ protection keeps the tasks from running on secondary CPUs before
-     * assigned_cpu is read. */
+     * IRQs are masked on this CPU only: since #1396 the target CPU may run a
+     * task before the remove. assigned_cpu still names the placement, and
+     * sched_test_release() handles a task that ran (#1396). */
     uint32_t cpu_hits[MAX_CPUS] = {0};
-    struct task *tasks[4] = {NULL, NULL, NULL, NULL};
+    struct sched_test_held tasks[4] = { { NULL, 0u } };
     int created = 0;
     irq_flags_t rr_flags = irq_save();
     for (int i = 0; i < 4; i++) {
@@ -4309,7 +4326,7 @@ static void test_round_robin_distributes_tasks(void)
         if (t == NULL) {
             break;
         }
-        tasks[created++] = t;
+        tasks[created++] = sched_test_hold(t);
         scheduler_add_task(t);
         uint32_t assigned = t->assigned_cpu;
         if (assigned < MAX_CPUS) cpu_hits[assigned]++;
@@ -4317,8 +4334,7 @@ static void test_round_robin_distributes_tasks(void)
     }
     irq_restore(rr_flags);
     for (int i = 0; i < created; i++) {
-        tasks[i]->state = TASK_TERMINATED;
-        task_destroy(tasks[i]);
+        sched_test_release(tasks[i]);
     }
 
     TEST_ASSERT_MESSAGE(created == 4, "task_create failed");
@@ -5822,6 +5838,9 @@ static void test_sched_runtime_thresholds_override_deadline_boost(void)
     task_set_deadline(t_high, now + (60u * 1000000u));
     task_set_deadline(t_boost, now + (120u * 1000000u));
 
+    struct sched_test_held held[3] = {
+        sched_test_hold(t_critical), sched_test_hold(t_high), sched_test_hold(t_boost)
+    };
     flags = irq_save();
     scheduler_add_task_to_cpu(t_critical, 0);
     scheduler_add_task_to_cpu(t_high, 0);
@@ -5836,12 +5855,9 @@ static void test_sched_runtime_thresholds_override_deadline_boost(void)
     scheduler_remove_task(t_boost);
     irq_restore(flags);
 
-    t_critical->state = TASK_TERMINATED;
-    t_high->state = TASK_TERMINATED;
-    t_boost->state = TASK_TERMINATED;
-    task_destroy(t_critical);
-    task_destroy(t_high);
-    task_destroy(t_boost);
+    for (uint32_t i = 0; i < 3u; i++) {
+        sched_test_release(held[i]);
+    }
     TEST_ASSERT_EQUAL_INT(0, sched_model_clear(SCHED_MODEL_KIND_THRESHOLDS));
 }
 
@@ -5942,6 +5958,8 @@ static void test_sched_runtime_rebalance_controls_tick_migration(void)
     TEST_ASSERT_NOT_NULL(a);
     TEST_ASSERT_NOT_NULL(b);
 
+    struct sched_test_held a_held = sched_test_hold(a);
+    struct sched_test_held b_held = sched_test_hold(b);
     flags = irq_save();
     scheduler_add_task_to_cpu(a, 0);
     scheduler_add_task_to_cpu(b, 0);
@@ -5977,10 +5995,9 @@ static void test_sched_runtime_rebalance_controls_tick_migration(void)
     scheduler_remove_task(a);
     scheduler_remove_task(b);
     irq_restore(flags);
-    a->state = TASK_TERMINATED;
-    b->state = TASK_TERMINATED;
-    task_destroy(a);
-    task_destroy(b);
+    /* The rebalanced task may have run on its new CPU. */
+    sched_test_release(a_held);
+    sched_test_release(b_held);
     TEST_ASSERT_EQUAL_INT(0, sched_model_clear(SCHED_MODEL_KIND_REBALANCE));
 }
 #endif
@@ -7218,6 +7235,7 @@ int test_suite_scheduler(void)
     RUN_TEST(test_set_affinity_updates_field);
     RUN_TEST(test_set_affinity_invalid_cpu);
     RUN_TEST(test_migrate_stolen_task_no_double_queue);
+    migrate_spin_cleanup();
     RUN_TEST(test_migrate_ready_task_updates_assigned_cpu);
     RUN_TEST(test_preempt_flag_follows_migrated_task);   /* #1229 */
     RUN_TEST(test_migrate_ready_during_switch_out);      /* #1234 R3 */
