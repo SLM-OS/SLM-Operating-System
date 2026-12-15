@@ -330,6 +330,7 @@ int bench_workload_run(const struct sched_policy_ops *policy,
     /* Dispatch loop. */
     uint32_t dispatched = 0;
     struct task *created[BENCH_WORKLOAD_MAX_TASKS] = { 0 };
+    uint32_t created_gen[BENCH_WORKLOAD_MAX_TASKS] = { 0 };
     for (uint32_t i = 0; i < wl->n_tasks_total; i++) {
         const struct bench_wl_template *tpl = &wl->templates[i % wl->n_templates];
 
@@ -343,6 +344,7 @@ int bench_workload_run(const struct sched_policy_ops *policy,
             (void *)(uintptr_t)i, tpl->priority);
         if (!t) break;  /* Task table exhausted — report whatever we got. */
         created[i] = t;
+        created_gen[i] = t->generation;
 
         uint64_t now_ns = slm_get_time_ns();
         wl_slots[i].rec.dispatch_ns = now_ns;
@@ -437,13 +439,22 @@ int bench_workload_run(const struct sched_policy_ops *policy,
     /* Reap finished task structs so the next run starts with a clean
      * table. Any task that didn't finish (timed-out) is forcibly
      * terminated then destroyed to keep the table clean — see kernel
-     * CLAUDE.md "Leaky tests that block CPU 1" for why this matters. */
+     * CLAUDE.md "Leaky tests that block CPU 1" for why this matters.
+     *
+     * A finished worker is reaped by its CPU's zombie reaper, possibly
+     * during the dispatch loop (since #1396 an idle CPU runs it at once),
+     * and its slot may already hold a later worker. So touch a slot only
+     * while it still holds the worker this run created. */
     for (uint32_t i = 0; i < dispatched; i++) {
         if (!created[i]) continue;
+        if (__atomic_load_n(&created[i]->generation, __ATOMIC_ACQUIRE)
+            != created_gen[i]) {
+            continue;
+        }
         if (!wl_slots[i].rec.done) {
             scheduler_terminate_task(created[i]);
         }
-        task_destroy(created[i]);
+        (void)task_destroy_gen(created[i], created_gen[i]);
     }
 
     if (prev) (void)sched_set_policy(prev);
