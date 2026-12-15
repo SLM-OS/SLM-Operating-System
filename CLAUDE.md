@@ -142,6 +142,12 @@ make test            # Build test kernel and run in QEMU; on ARM64 also runs
                      #   (SELFTESTS=all runs them all)
 make check-braces    # clang-tidy brace rule on changed C lines, all platforms
                      #   (BRACES_BASE=<ref>; BRACES_ARGS=--all for the whole tree)
+make test-sched-wake # forced cross-CPU wake tests that `make test` cannot
+                     #   run (#1396; QEMU ARM64 or PLATFORM=X86_64; builds its
+                     #   own test kernels with RACE_INJECT, SWITCH_WINDOW_TEST
+                     #   and XWAKE_STRICT; docs/testing.md). Run it after a
+                     #   change to the idle loop, smp_notify_cpu() or the
+                     #   reschedule interrupt handlers
 
 # x86-64 platform:
 make kernel PLATFORM=X86_64    # Build for x86-64 (bare-metal, linked at 0x100000)

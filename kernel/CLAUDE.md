@@ -498,7 +498,12 @@ may have just gained work on its run queue. API in
 - **x86-64** (`kernel/arch/x86_64/platform_x86.c`): LAPIC IPI on
   `RESCHED_VECTOR` (49). The handler calls `schedule()` directly —
   not `scheduler_tick()` — so quantum accounting stays owned by the
-  local timer. Runs on the interrupted task's stack (IST=0), as does
+  local timer. Inside the switch window (`preempt_disabled`, #1236) it
+  must not call `schedule()`: it records the dropped kick in
+  `smp_resched_ipi_dropped[cpu]`, and the idle loop tests that record
+  (`smp_idle_wake_seen()`) between `cli` and `sti; hlt` and skips the
+  halt (#1396). A new x86 idle branch that halts must make the same test.
+  Runs on the interrupted task's stack (IST=0), as does
   the LAPIC timer: a vector that can `schedule()` from the ISR must
   never use an IST stack, or the outgoing task's saved RSP points into
   the shared IST stack that the next interrupt overwrites (#237).
