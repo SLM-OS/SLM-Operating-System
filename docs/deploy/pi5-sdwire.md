@@ -104,8 +104,8 @@ that path, and delete the copy afterwards.
 
 ### Step 2: Check the card
 
-Read or write the card only with the board powered off (`power_off` first
-if it is on).
+Read or write the card only with the board powered off: `power_off` before
+a read if it is on; `sdwire_update` powers it off itself.
 
 1. `sdwire_info(sbc_name)` reads the partition table. A card made by
    [`pi5-sdcard.md`](pi5-sdcard.md) for SLM-OS only has a single FAT

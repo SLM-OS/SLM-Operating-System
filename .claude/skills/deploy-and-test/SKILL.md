@@ -87,9 +87,9 @@ What each Jetson boots, as set up (check it in Step 1b; don't trust this table o
 
 1. Run the build in the background; Jetson builds can exceed the 10-minute Bash limit. Run make through a login shell, `bash -lc 'make kernel PLATFORM=<P> <flags>'`, or the build stops at `cargo: not found`.
 2. On failure, show the last 30 lines and stop. No board is claimed yet.
-3. Record the artifact's sha256 (the first 16 hex digits, for the report; the deploy script prints 16 too) and the build's short git sha: after boot, `kernel status` prints `running kernel: SLM-OS <v> (build <stamp>, sha <short sha>)`, which tells which image the firmware loaded. Step 3 checks that sha on a Jetson; on a Pi 5 the image check is Step 2.5's `sdwire_hash`.
+3. Record the artifact's full sha256 (Step 2.5 compares all of it on a Pi 5; the report and the Jetson deploy script show the first 16 hex digits) and the build's short git sha: after boot, `kernel status` prints `running kernel: SLM-OS <v> (build <stamp>, sha <short sha>)`, which tells which image the firmware loaded. Step 3 checks that sha on a Jetson; on a Pi 5 the image check is Step 2.5's `sdwire_hash`.
 
-**Two-board runs: one build output directory per board,** never a shared `build/kernel/slmos.bin`. Add `KERNEL_BUILD_DIR=build/kernel-<sbc>` to the make command line (not the environment), for example `bash -lc 'make kernel PLATFORM=RASPI5 KERNEL_BUILD_DIR=build/kernel-pi-5-2'`, and use `build/kernel-<sbc>/slmos.bin` wherever the steps below say `build/kernel/slmos.bin`. The Makefile's lock runs two `make kernel` calls one after the other.
+**Two-board runs: one build output directory per board,** never a shared `build/kernel/slmos.bin`. Add `KERNEL_BUILD_DIR=build/kernel-<sbc>` to the make command line (not the environment), for example `bash -lc 'make kernel PLATFORM=RASPI5 KERNEL_BUILD_DIR=build/kernel-pi-5-2'`, and use `build/kernel-<sbc>/slmos.bin` wherever the steps below say `build/kernel/slmos.bin` (for a Pi 5, the staged copy of it, next paragraph). The Makefile's lock runs two `make kernel` calls one after the other.
 
 **Pi 5 image path.** labctl reads images only from its `mcp.allowed_read_paths` (`list_images` shows them): the main checkout's `build/kernel` and `/var/lib/labctl/images`. An image built into the main checkout's `build/kernel` needs no copy: pass its absolute path. Any other image (a git worktree's build, a `build/kernel-<sbc>` directory) is copied into the main checkout's `build/kernel/` under a unique name (`slmos-<task>-<sbc>.bin`): pass that absolute path as the copy source in Step 2.4, and delete it after the deploy. Jetson deploys need no copy: the script takes any path.
 
@@ -122,7 +122,7 @@ Before trusting any docs (CLAUDE.md "Verify live board state first"):
 
 ### Pi 5 (SDWire)
 
-Read or write the card only with the board powered off: if it is on, `power_off(sbc_name)` before the first `sdwire_*` call (Step 1b.5's included), and keep it off until item 6.
+Read or write the card only with the board powered off. If it is on, `power_off(sbc_name)` before the first `sdwire_info`, `sdwire_ls`, `sdwire_cat` or `sdwire_hash` (Step 1b.5's included); `sdwire_update` powers it off itself. Here it stays off until item 6.
 
 1. **Check the card:** run `sdwire_info(sbc_name)`. SLM-OS boots from a FAT partition `p1` labelled `SLMOS`: pi-5-1's card is single-boot (that partition only), pi-5-2's is dual-boot (`p1` SLMOS plus Pi OS on `p2`/`p3`). If the layout is not what the run expects, stop and ask.
 2. **Find the kernel name(s):** `sdwire_cat(sbc_name, 1, "config.txt")`.
