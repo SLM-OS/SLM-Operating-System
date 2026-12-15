@@ -205,7 +205,8 @@ With the board off, `sdwire_hash` each kernel image and `config.txt` for
 the fingerprint, then `power_on` if the board should end on: it ends in the
 power state the task specifies, or as found when the task doesn't say.
 `functional="yes"` needs each kernel left on the card to hash equal to one
-already seen booting. Release with
+already seen booting. A recorded fingerprint holds 16 hex digits, so compare
+the first 16 digits of the `sdwire_hash` digest with it. Release with
 `release_sbc(sbc_name="<sbc>", summary=..., functional_state=...,
 functional=..., fingerprint={"kernel_2712.img sha256": ..., "config.txt
 sha256": ..., "autoboot.txt": ..., ".prev files": "none", "partitions":
@@ -319,4 +320,4 @@ Most common causes, in order:
 
 ---
 
-*Last updated: 8 December 2026 (labctl custody and release statement, `sdwire_hash` check of the written kernel; D2 batch 5: MCP-only steps, the skill's backup and restore, worktree staging, reliability runs)*
+*Last updated: 15 December 2026 (D2 batch 11b: board off for card access, claim durations, end power state, `functional` basis; 8 December: labctl custody and release statement, `sdwire_hash` check of the written kernel; D2 batch 5: MCP-only steps, the skill's backup and restore, worktree staging, reliability runs)*

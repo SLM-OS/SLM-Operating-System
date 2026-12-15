@@ -245,7 +245,8 @@ unresponsive board, and before any hardware verification run:
    use` means another console session holds the port.
 4. On an SDWire board, `sdwire_info` (the card layout) before any
    `sdwire_update`. Read or write a Pi 5 card only with the board powered
-   off: `power_off` before a read; `sdwire_update` powers it off itself.
+   off: claim the board, then `power_off` before a read; `sdwire_update`
+   powers it off itself.
 5. On a Jetson at SD Linux: `hostname`, `lsblk`, and
    `scripts/jetson-uefi-deploy.sh --check <ip>`.
 

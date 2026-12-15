@@ -475,8 +475,9 @@ CLAUDE.md asks for at least 10 runs. `boot_test` takes at most 3 runs per call
 in this lab; repeat it until N runs are done and sum the results. A result that
 starts with `Stopped:` makes the series incomplete, not a pass rate.
 `boot_test` matches only the pattern, so run `kernel status` after the last
-call and report runs after the first as pattern-only. Always leave out
-`boot_test`'s `image` and `dest` on a Jetson.
+call and report the `boot_test` runs as pattern-only: runs 2-N on
+jetson-nano-2, runs 3-N on jetson-nano-1. Always leave out `boot_test`'s
+`image` and `dest` on a Jetson.
 
 **jetson-nano-2** (cold boots): every power cycle boots `SLMOS.efi`.
 
@@ -512,20 +513,37 @@ a warm reset from Linux, not a cold power-on: say so in the report.
    `power_off`, at least 45 s, `power_on` (never `power_cycle` after an OS
    poweroff, #1329). The board boots SD Linux, the hook reboots it, and SLM-OS
    comes up: capture until `slmos>` (timeout 240 s) and check `kernel status`.
-5. `boot_test(<sbc>, expect_pattern="slmos>", runs=<=3, timeout=240)` until
+5. `boot_test(<sbc>, expect_pattern="slmos>", runs=<=2, timeout=240)` until
    the remaining N-2 runs are done; each starts from a running SLM-OS. Each
    run is power-on, SD Linux, the hook's 15 s cancel window, the reboot and
    SLM-OS.
 6. `scripts/jetson-uefi-loop.sh <ip> disarm` (it waits for SSH; if the board
    is at SLM-OS, `power_cycle` first: the hook's cancel window keeps it at SD
    Linux). `disarm` also clears a BootNext an interrupted run left;
-   `status` shows the hook and the boot variables.
+   `status` shows the hook and the boot variables. Do this on every path, a
+   failed or stopped series included, and as soon as the board powers up:
+   until then each boot of SD Linux reboots into the test image.
 7. `--session-clear <ip>` and `--check`, as in step 9 of the test run.
 
 This form of the loop has not yet been run on the board. The old recipe, which
 went from `arm` straight to `boot_test`, passed 9/9 on 2026-12-02 (three 3-run
 calls, 125-128 s per run). The next jetson-nano-1 boot series confirms this
 one.
+
+**After a failed run**, find out which OS is up before another `boot_test`
+call: `scripts/jetson-uefi-loop.sh <ip> status` answers only from SD Linux. If
+it answers, make no `boot_test` call, because it would cut SD Linux's power:
+go to step 6, or `disarm`, `arm` again with the number of runs left and boot
+the first of them by hand as in step 4. If it does not answer, capture the
+console; the series may go on only if SLM-OS is up or hung there, otherwise go
+to step 6.
+
+**Remaining gap:** `boot_test` does not stop on a failure, so when a run leaves
+the board in SD Linux, the next run in the same call still cuts SD Linux's
+power. Hence `runs` of 2 or less on this board: a failure then costs at most
+one unclean cut per call (`runs=1`: none). Report any such cut. A
+stop-on-failure option in labctl's `boot_test` would close the gap (for the
+owner to file on Embedded-Lab-Control).
 
 Ask the owner before changing jetson-nano-1's BootOrder.
 
