@@ -505,17 +505,27 @@ a warm reset from Linux, not a cold power-on: say so in the report.
    this boots run 1: capture it and check `kernel status`.
 3. `power_cycle`, wait for SSH, then
    `ENTRY_LABEL="SLM-OS Session" scripts/jetson-uefi-loop.sh <ip> arm <N-1>`.
-   The hook counts down and stops at 0, so arm exactly the runs `boot_test`
-   will do (re-arming needs `disarm` first).
-4. `boot_test(<sbc>, expect_pattern="slmos>", runs=<=3, timeout=240)` until
-   done. Each run is power-on, SD Linux, the hook's 15 s cancel window, the
-   reboot and SLM-OS: 125-128 s per run (9/9 PASS on 2026-12-02, three
-   3-run calls).
-5. `scripts/jetson-uefi-loop.sh <ip> disarm` (it waits for SSH; if the board
+   The hook counts down and stops at 0, so N-1 covers run 2 and the N-2
+   `boot_test` runs exactly (re-arming needs `disarm` first).
+4. Run 2 by hand, because `boot_test` starts with a power cut and SD Linux is
+   running: `ssh root@<ip> 'systemctl poweroff'`, wait for ping to stop, then
+   `power_off`, at least 45 s, `power_on` (never `power_cycle` after an OS
+   poweroff, #1329). The board boots SD Linux, the hook reboots it, and SLM-OS
+   comes up: capture until `slmos>` (timeout 240 s) and check `kernel status`.
+5. `boot_test(<sbc>, expect_pattern="slmos>", runs=<=3, timeout=240)` until
+   the remaining N-2 runs are done; each starts from a running SLM-OS. Each
+   run is power-on, SD Linux, the hook's 15 s cancel window, the reboot and
+   SLM-OS.
+6. `scripts/jetson-uefi-loop.sh <ip> disarm` (it waits for SSH; if the board
    is at SLM-OS, `power_cycle` first: the hook's cancel window keeps it at SD
    Linux). `disarm` also clears a BootNext an interrupted run left;
    `status` shows the hook and the boot variables.
-6. `--session-clear <ip>` and `--check`, as in step 9 of the test run.
+7. `--session-clear <ip>` and `--check`, as in step 9 of the test run.
+
+This form of the loop has not yet been run on the board. The old recipe, which
+went from `arm` straight to `boot_test`, passed 9/9 on 2026-12-02 (three 3-run
+calls, 125-128 s per run). The next jetson-nano-1 boot series confirms this
+one.
 
 Ask the owner before changing jetson-nano-1's BootOrder.
 
