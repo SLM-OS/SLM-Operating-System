@@ -666,7 +666,7 @@ named for it fail:
 | S3 | #1241 with `main`'s function body (6 of 7 migration tests fail) and 4 single-step mutations; #1147 waiter detach (5 kill tests), mutex-holder refusal, and 5 mutations of the wait protocol (3 of them panic) |
 | S4 | state check on wake; unlink on destroy; unlink on exit; both unlinks |
 | S5 | #1439 (2 forms), heap lock, #1449, #1448 (5 forms); #1436 on the host (2 forms: 1 and 2 tests fail) |
-| S6 | fence (24 tests; `.1` 11 of 12 and `.2` 12 of 12 fail), #1513, #1184, #1260 (the old test hangs under the same stall, the new one reports it) |
+| S6 | fence (24 tests; `.1` 11 of 12 and `.2` 12 of 12 fail), #1513, #1184, #1260 (the old test hangs under the same stall, the new one reports it); #1233 in `test_benchmark_context_switch` (CPU 0 pinning removed: fails 20 of 20, with it passes 20 of 20; run on d3d0ff15 after the merge) |
 
 Limits:
 

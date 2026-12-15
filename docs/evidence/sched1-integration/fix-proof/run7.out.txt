@@ -1,0 +1,2 @@
+15:02:08 OK T-S6-1233-ctx-head [riai x20] qemu_rc=0 105s pass=1/1 notpass=[] inline_fail=[] noresult=[] []
+15:02:16 OK T-S6-1233-ctx-nopin [riai x20] qemu_rc=1 8s pass=0/1 notpass=['test_benchmark_context_switch'] inline_fail=['test_benchmark_context_switch'] noresult=[] []

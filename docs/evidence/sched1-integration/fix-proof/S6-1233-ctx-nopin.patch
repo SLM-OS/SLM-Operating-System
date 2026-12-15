@@ -1,0 +1,14 @@
+diff --git a/kernel/tests/test_scheduler.c b/kernel/tests/test_scheduler.c
+index 047ed1c6..abcfd98b 100644
+--- a/kernel/tests/test_scheduler.c
++++ b/kernel/tests/test_scheduler.c
+@@ -5499,8 +5499,7 @@ static void test_benchmark_context_switch(void)
+      * scheduler_add_task_to_cpu() also publishes each to CPU 0's steal
+      * deque under WORK_STEALING, an idle CPU could take one, and the two
+      * would then run at once on two CPUs instead of switching. */
+-    task_set_affinity(a, 0);
+-    task_set_affinity(b, 0);
++    /* REVERT #1233: unpinned */
+     irq_flags_t flags = irq_save();
+     scheduler_add_task_to_cpu(a, 0);
+     scheduler_add_task_to_cpu(b, 0);
