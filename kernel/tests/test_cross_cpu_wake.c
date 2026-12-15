@@ -662,7 +662,7 @@ static void test_spawn_returns_id_of_finished_task(void)
     }
     uart_printf("  xwake-spawn tries=%u ran_before_return=%lu returned_zero=%lu\n",
                 (unsigned)SPAWN_TRIES, (unsigned long)ran_first, (unsigned long)zero);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, zero,
+    TEST_ASSERT_TRUE_MESSAGE(zero == 0,
         "slm_task_create returned 0 for a task that ran and exited (#1396)");
 #endif
 }
