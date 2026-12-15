@@ -1255,6 +1255,11 @@ void scheduler_add_task_to_cpu(struct task *task, uint32_t cpu)
     DEBUG_PRINT("Added task '%s' to CPU %u run queue (ready=%u)",
                 task->name, cpu, rq->ready_count);
 
+    /* Under the lock: once it is released the target CPU may run the task
+     * to its exit and reap the slot (#1396), so the name and id are read
+     * here, not next to the notify below. */
+    SMP_WAKE_TRACE(cpu, task, SMP_WAKE_SITE_ADD);
+
     rq_unlock_irqrestore(cpu, flags);
 
 #if CONFIG_WORK_STEALING
@@ -1291,7 +1296,6 @@ void scheduler_add_task_to_cpu(struct task *task, uint32_t cpu)
      *            SEV on WFE-idle builds (releases WFE).
      *   x86-64 — LAPIC IPI RESCHED_VECTOR (wakes HLT, invokes schedule()).
      * Cheap no-op when cpu == cpu_id(). */
-    SMP_WAKE_TRACE(cpu, task, SMP_WAKE_SITE_ADD);
     smp_notify_cpu(cpu);
 }
 
@@ -1557,9 +1561,12 @@ void sched_reposition_task(struct task *task)
         }
 
         bool moved = reposition_locked(task, cpu);
+        if (moved) {
+            /* Under the lock, as in scheduler_add_task_to_cpu. */
+            SMP_WAKE_TRACE(cpu, task, SMP_WAKE_SITE_REPOSITION);
+        }
         rq_unlock_irqrestore(cpu, flags);
         if (moved) {
-            SMP_WAKE_TRACE(cpu, task, SMP_WAKE_SITE_REPOSITION);
             smp_notify_cpu(cpu);
         }
         return;
@@ -1746,6 +1753,9 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
      * change. No-op when tracing is disabled. */
     sched_trace_record_migrate(task, old_cpu, target_cpu);
 
+    /* Under the locks, as in scheduler_add_task_to_cpu. */
+    SMP_WAKE_TRACE(target_cpu, task, SMP_WAKE_SITE_MIGRATE);
+
     /* Unlock in reverse order */
     if (old_cpu < target_cpu) {
         SWO_RQ_DISOWN(target_cpu);
@@ -1762,7 +1772,6 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
      * and never ends WFI; an explicit notify ensures target_cpu actually
      * re-checks its run queue after the migration is committed. Cheap
      * no-op when target_cpu == cpu_id(). */
-    SMP_WAKE_TRACE(target_cpu, task, SMP_WAKE_SITE_MIGRATE);
     smp_notify_cpu(target_cpu);
 
     return 0;
