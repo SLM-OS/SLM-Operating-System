@@ -74,6 +74,7 @@
 #include "../include/uart.h"
 #include "../include/config.h"
 #include "../include/race_inject.h"
+#include "../include/slm_ffi.h"
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -621,11 +622,57 @@ static void test_wake_in_idle_pre_wfi_window(void)
 #endif
 }
 
+/*
+ * slm_task_create() must return the id of the task it created even when
+ * that task has already run, exited and been reaped on another CPU. Since
+ * #1396 the add wakes an idle target at once, so a short task can be gone
+ * before the creator reads its id; reading `task->id` after the add then
+ * returned the reaped slot's 0 (seen as `[FAIL] slm_task_create (Rust
+ * entry)` in a make test on a loaded host). RACE_INJECT kernels hold the
+ * creator 20 ms after the add so the task finishes first.
+ */
+static volatile uint32_t spawn_ran;
+
+static void spawn_quick_entry(void *arg)
+{
+    (void)arg;
+    __atomic_add_fetch(&spawn_ran, 1u, __ATOMIC_RELEASE);
+}
+
+static void test_spawn_returns_id_of_finished_task(void)
+{
+#if !defined(CONFIG_RACE_INJECT)
+    TEST_IGNORE_MESSAGE("needs a RACE_INJECT=ON test kernel");
+#else
+    enum { SPAWN_TRIES = 20 };
+    uint32_t zero = 0, ran_first = 0;
+    for (uint32_t i = 0; i < SPAWN_TRIES; i++) {
+        uint32_t before = __atomic_load_n(&spawn_ran, __ATOMIC_ACQUIRE);
+        race_inject_arm(RI_S0_SPAWN_AFTER_ADD, 20000u, 1u, cpu_id());
+        uint32_t id = slm_task_create("xw_spawn", spawn_quick_entry, NULL);
+        race_inject_disarm(RI_S0_SPAWN_AFTER_ADD);
+        ran_first += (__atomic_load_n(&spawn_ran, __ATOMIC_ACQUIRE) != before) ? 1u : 0u;
+        zero += (id == 0) ? 1u : 0u;
+        /* Let the task finish before the next try. */
+        uint64_t t0 = timer_get_count();
+        while (__atomic_load_n(&spawn_ran, __ATOMIC_ACQUIRE) == before &&
+               ticks_to_ns(timer_get_count() - t0) < 100000000ull) {
+            yield();
+        }
+    }
+    uart_printf("  xwake-spawn tries=%u ran_before_return=%lu returned_zero=%lu\n",
+                (unsigned)SPAWN_TRIES, (unsigned long)ran_first, (unsigned long)zero);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, zero,
+        "slm_task_create returned 0 for a task that ran and exited (#1396)");
+#endif
+}
+
 int test_suite_cross_cpu_wake(void)
 {
     UnityBegin("Cross-CPU wake of an idle CPU (#1396)");
     RUN_TEST(test_wake_of_idle_cpu_is_well_under_a_tick);
     RUN_TEST(test_wake_ping_pong_between_secondaries);
     RUN_TEST(test_wake_in_idle_pre_wfi_window);
+    RUN_TEST(test_spawn_returns_id_of_finished_task);
     return UnityEnd();
 }

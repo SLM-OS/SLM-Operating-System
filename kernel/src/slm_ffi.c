@@ -5,6 +5,8 @@
  */
 
 #include "slm_ffi.h"
+#include "smp.h"          /* RI_S0_SPAWN_AFTER_ADD */
+#include "race_inject.h"
 #if !defined(PLATFORM_X86_64)
 #include "kbuf.h"
 #endif
@@ -255,6 +257,7 @@ uint32_t slm_task_create(const char *name, slm_task_entry_t entry, void *arg)
 
     /* Add to scheduler */
     scheduler_add_task(task);
+    RACE_INJECT_POINT(RI_S0_SPAWN_AFTER_ADD);
 
     return task->id;
 }
