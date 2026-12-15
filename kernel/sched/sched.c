@@ -1586,9 +1586,7 @@ static int terminate_on_rq_locked(struct task *task, bool owner_ok)
                 task->state = TASK_TERMINATED;
                 sched.task_count--;
                 rc = 0;
-            } else if (owner_ok &&
-                       __atomic_load_n(&task->in_transit, __ATOMIC_ACQUIRE) == 0 &&
-                       task->assigned_cpu == cpu) {
+            } else if (owner_ok /* MUTATION mutC: in_transit test removed */) {
                 task->state = TASK_TERMINATED;
                 rc = 0;
             }
