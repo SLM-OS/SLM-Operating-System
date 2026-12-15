@@ -631,6 +631,7 @@ static void test_wake_in_idle_pre_wfi_window(void)
  * entry)` in a make test on a loaded host). RACE_INJECT kernels hold the
  * creator 20 ms after the add so the task finishes first.
  */
+#if defined(CONFIG_RACE_INJECT)
 static volatile uint32_t spawn_ran;
 
 static void spawn_quick_entry(void *arg)
@@ -638,6 +639,7 @@ static void spawn_quick_entry(void *arg)
     (void)arg;
     __atomic_add_fetch(&spawn_ran, 1u, __ATOMIC_RELEASE);
 }
+#endif
 
 static void test_spawn_returns_id_of_finished_task(void)
 {
