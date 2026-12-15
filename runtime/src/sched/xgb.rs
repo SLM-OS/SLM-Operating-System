@@ -180,11 +180,17 @@ impl Slot {
     }
 }
 
+/// Cascades taken out of the store while a `predict` may still hold a
+/// clone (#1436). See [`retire`].
+const RETIRED_SLOTS: usize = 8;
+const NO_CASCADE: Option<Arc<XgbCascade>> = None;
+
 struct Store {
     staged: Slot,
     active: Slot,
     rollback: Slot,
     state: u16,
+    retired: [Option<Arc<XgbCascade>>; RETIRED_SLOTS],
 }
 
 impl Store {
@@ -194,6 +200,7 @@ impl Store {
             active: Slot::empty(),
             rollback: Slot::empty(),
             state: SCHED_MODEL_EMPTY,
+            retired: [NO_CASCADE; RETIRED_SLOTS],
         }
     }
 }
@@ -201,9 +208,8 @@ impl Store {
 /// IRQ-saving (#1104): `predict` runs from the AI scheduler's
 /// `assign_cpu`, in IRQ context on hardware-tick paths, so a holder must
 /// not be preemptible. Every section is O(1): an `Arc` clone or a few
-/// moves. Nothing is freed under it: displaced cascades are moved out
-/// and dropped after the guard (freeing takes the heap lock, which
-/// leaves IRQs on). The reader-side last drop in `predict` is #1436.
+/// moves. Nothing is freed under it, and `predict` never frees: see
+/// [`retire`].
 static STORE_LOCK: RtLock = RtLock::new("sched::xgb");
 static mut STORE: Store = Store::empty();
 
@@ -316,12 +322,81 @@ fn parse_full(bytes: &[u8]) -> Result<(SchedModelMetaC, XgbCascade), XgbStageErr
 // All operations short-circuit in O(1) if the store is empty.
 // ---------------------------------------------------------------------
 
+/// Free a cascade taken out of the store, in task context, without ever
+/// letting a `predict` drop the last reference (#1436).
+///
+/// Lifetime argument. A reader (`predict`, from IRQ context) gets its
+/// clone only from the store's `active` slot, under `STORE_LOCK`. Once a
+/// cascade has left the store (the caller of `retire` owns the store's
+/// reference), no new clone of it can appear, so its strong count only
+/// goes down. If `Arc::try_unwrap` succeeds the caller held the only
+/// reference and frees it here. Otherwise a reader still holds one, and
+/// the store's reference is parked in `retired`, under `STORE_LOCK`;
+/// while it is parked the count is at least 1, so the reader's drop is
+/// never the last one and frees nothing. [`reap_retired`] (every store
+/// operation and every `status()`, task context) frees parked cascades
+/// whose count is back to 1 (the parked reference alone): checked under
+/// the lock, freed after. A parked cascade therefore stays allocated
+/// until the next stage/activate/rollback/clear or status query after
+/// its last reader is done (at most `RETIRED_SLOTS` of them).
+/// A full list (8 cascades all still read) waits 1 ms per attempt in
+/// task context; a reader holds its clone for one tree walk. Host test
+/// `retire_with_full_list_waits_for_a_reader_and_readers_never_free`.
+fn retire(mut arc: Arc<XgbCascade>) {
+    loop {
+        match Arc::try_unwrap(arc) {
+            Ok(cascade) => {
+                drop(cascade); // task context, no lock held
+                return;
+            }
+            Err(still_read) => arc = still_read,
+        }
+        {
+            let _g = STORE_LOCK.lock_irqsave();
+            // SAFETY: lock held — exclusive access to STORE.
+            let s = unsafe { &mut *store_mut() };
+            if let Some(slot) = s.retired.iter_mut().find(|r| r.is_none()) {
+                *slot = Some(arc);
+                return;
+            }
+        }
+        reap_retired();
+        crate::sync::task_sleep_1ms();
+    }
+}
+
+/// Free every parked cascade no reader holds any more (task context).
+fn reap_retired() {
+    let mut done: [Option<Arc<XgbCascade>>; RETIRED_SLOTS] = [NO_CASCADE; RETIRED_SLOTS];
+    {
+        let _g = STORE_LOCK.lock_irqsave();
+        // SAFETY: lock held — exclusive access to STORE.
+        let s = unsafe { &mut *store_mut() };
+        for (slot, out) in s.retired.iter_mut().zip(done.iter_mut()) {
+            // Count 1 = the parked reference only. It cannot rise again
+            // (not in the store), so the drop below is the last one.
+            if slot.as_ref().is_some_and(|a| Arc::strong_count(a) == 1) {
+                *out = slot.take();
+            }
+        }
+    }
+    drop(done); // freed with IRQs on, outside the lock
+}
+
+/// Retire every cascade an operation took out of the store.
+fn retire_all<const N: usize>(displaced: [Option<Arc<XgbCascade>>; N]) {
+    for arc in displaced.into_iter().flatten() {
+        retire(arc);
+    }
+}
+
 pub fn validate(bytes: &[u8]) -> Result<(), XgbStageError> {
     parse_full(bytes).map(|_| ())
 }
 
 pub fn stage(bytes: &[u8]) -> Result<(), XgbStageError> {
     let (meta, cascade) = parse_full(bytes)?;
+    reap_retired();
     let arc = Arc::new(cascade);
     let displaced = {
         let _g = STORE_LOCK.lock_irqsave();
@@ -334,11 +409,12 @@ pub fn stage(bytes: &[u8]) -> Result<(), XgbStageError> {
             old
         }
     };
-    drop(displaced); // freed with IRQs on, outside the lock
+    retire_all([displaced]); // outside the lock
     Ok(())
 }
 
 pub fn activate() -> Result<(), XgbStageError> {
+    reap_retired();
     let displaced = {
         let _g = STORE_LOCK.lock_irqsave();
         // SAFETY: lock held — exclusive access to STORE.
@@ -360,11 +436,12 @@ pub fn activate() -> Result<(), XgbStageError> {
             old_rollback
         }
     };
-    drop(displaced);
+    retire_all([displaced]);
     Ok(())
 }
 
 pub fn rollback() -> Result<(), XgbStageError> {
+    reap_retired();
     let _g = STORE_LOCK.lock_irqsave();
     // SAFETY: lock held — exclusive access to STORE. Only swaps: nothing
     // is dropped.
@@ -385,20 +462,33 @@ pub fn rollback() -> Result<(), XgbStageError> {
 }
 
 pub fn clear() {
+    reap_retired();
     let displaced = {
         let _g = STORE_LOCK.lock_irqsave();
         // SAFETY: lock held — exclusive access to STORE.
         unsafe {
             let s = &mut *store_mut();
-            let out = (s.staged.clear(), s.active.clear(), s.rollback.clear());
+            let out = [s.staged.clear(), s.active.clear(), s.rollback.clear()];
             s.state = SCHED_MODEL_EMPTY;
             out
         }
     };
-    drop(displaced);
+    retire_all(displaced);
 }
 
+/// Number of parked cascades (host tests).
+#[cfg(test)]
+fn retired_count() -> usize {
+    let _g = STORE_LOCK.lock_irqsave();
+    // SAFETY: lock held — exclusive access to STORE.
+    unsafe { (*store_mut()).retired.iter().filter(|r| r.is_some()).count() }
+}
+
+/// Store state. Task context only (the shell's and Lua's `sched model
+/// status`): it also frees parked cascades no reader holds any more, so
+/// they do not wait for the next store operation (#1436 follow-up).
 pub fn status() -> SchedModelStatusC {
+    reap_retired();
     let _g = STORE_LOCK.lock_irqsave();
     let mut out = SchedModelStatusC::default();
     out.kind_id = SCHED_MODEL_KIND_XGBOOST;
@@ -528,6 +618,15 @@ pub struct CascadeOutput {
     pub preempt: i32,
 }
 
+/// The reader side of `predict`: clone the active cascade under
+/// `STORE_LOCK`. The caller drops the clone when its tree walk is done;
+/// that drop never frees (see [`retire`]).
+fn snapshot_active() -> Option<Arc<XgbCascade>> {
+    let _g = STORE_LOCK.lock_irqsave();
+    // SAFETY: lock held — exclusive access to STORE.
+    unsafe { (*store_mut()).active.cascade.clone() }
+}
+
 pub fn predict(state: &[f32; STATE_DIM]) -> Option<CascadeOutput> {
     // Snapshot the active cascade under the lock, release the lock,
     // then walk the trees. `Arc::clone` is a single refcount bump
@@ -535,11 +634,7 @@ pub fn predict(state: &[f32; STATE_DIM]) -> Option<CascadeOutput> {
     // Without this, every IRQ-context `assign_cpu` on every CPU
     // would serialise on the lock for the full tree walk
     // (hundreds of thousands of node reads).
-    let cascade: Arc<XgbCascade> = {
-        let _g = STORE_LOCK.lock_irqsave();
-        // SAFETY: lock held — exclusive access to STORE.
-        unsafe { (*store_mut()).active.cascade.clone() }
-    }?;
+    let cascade: Arc<XgbCascade> = snapshot_active()?;
     debug_assert_eq!(cascade.classifiers.len(), 3);
 
     let derived = compute_derived(state);
@@ -871,15 +966,74 @@ mod tests {
         super::build_smoke_blob()
     }
 
+    /// Serializes the tests that use the global STORE: cargo runs tests
+    /// on parallel threads, and one test's `clear()` between another's
+    /// steps would change what that test sees.
+    static STORE_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// Reset the global STORE between tests — module-static state would
-    /// otherwise carry over and conflate failure attribution.
-    fn reset_store() {
+    /// otherwise carry over and conflate failure attribution. Hold the
+    /// returned guard for the whole test.
+    fn reset_store() -> std::sync::MutexGuard<'static, ()> {
+        let g = STORE_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         clear();
+        g
+    }
+
+    /// #1436: `predict` runs in IRQ context and drops its clone of the
+    /// active cascade after the tree walk. When a task cleared or
+    /// replaced the cascade meanwhile, that drop must not be the last one
+    /// (it would free the cascade through the heap with IRQs masked).
+    /// The reader here is `snapshot_active`, the clone `predict` takes,
+    /// dropped with IRQs masked (the host simulation), 1000 times over
+    /// both ways the store lets a cascade go: `clear()`, and two
+    /// stage+activate rounds (the first active leaves through rollback).
+    #[test]
+    fn store_cleared_while_predict_holds_clone_is_not_freed_on_predict_path() {
+        use crate::sync::irq_sim_for_tests as sim;
+        let _serial = reset_store();
+        let blob = build_minimal_cascade_blob();
+        const ROUNDS: u32 = 1000;
+        let mut freed_by_reader = 0u32;
+        let mut outlived = 0u32;
+        for i in 0..ROUNDS {
+            stage(&blob).unwrap();
+            activate().unwrap();
+            let reader = snapshot_active().expect("active cascade");
+            let alive = Arc::downgrade(&reader);
+            if i % 2 == 0 {
+                clear();
+            } else {
+                stage(&blob).unwrap();
+                activate().unwrap();
+                stage(&blob).unwrap();
+                activate().unwrap();
+            }
+            // predict's drop, in IRQ context.
+            let masked = sim::save();
+            drop(reader);
+            sim::restore(masked);
+            if alive.upgrade().is_none() {
+                freed_by_reader += 1;
+            }
+            // The next store operation (task context) frees it.
+            clear();
+            if alive.upgrade().is_some() {
+                outlived += 1;
+            }
+            let _ = i;
+        }
+        eprintln!("xgb #1436: rounds={ROUNDS} freed_by_reader={freed_by_reader} outlived={outlived}");
+        assert_eq!(
+            freed_by_reader, 0,
+            "{freed_by_reader} of {ROUNDS} rounds freed the cascade on predict's drop (IRQ context)"
+        );
+        assert_eq!(outlived, 0, "{outlived} of {ROUNDS} retired cascades outlived the next store operation");
     }
 
     #[test]
     fn outer_header_rejects_wrong_kind() {
-        reset_store();
+        let _serial = reset_store();
         let mut blob = build_minimal_cascade_blob();
         // Overwrite kind id at offset 6 with a foreign value.
         blob[6] = 0x99;
@@ -891,7 +1045,7 @@ mod tests {
 
     #[test]
     fn outer_header_rejects_bad_checksum() {
-        reset_store();
+        let _serial = reset_store();
         let mut blob = build_minimal_cascade_blob();
         // Flip a byte in the payload (after the 24-byte header).
         let last = blob.len() - 1;
@@ -899,9 +1053,130 @@ mod tests {
         assert!(matches!(validate(&blob), Err(XgbStageError::Checksum)));
     }
 
+    /// #1436 follow-up (critic r1 D7): the list-full path and real
+    /// concurrent readers.
+    ///
+    /// Part 1, list full: readers (this thread) hold a clone of each of
+    /// ten successive actives, so eight displaced cascades are parked
+    /// and the list is full. A writer thread's next activate must wait
+    /// (1 ms sleeps) until a reader drops a clone, and every reader drop
+    /// (made with IRQs masked, as `predict`'s is) must not be the last
+    /// reference. Once the readers are gone `status()` alone frees the
+    /// parked cascades.
+    ///
+    /// Part 2, concurrency: two reader threads clone the active cascade
+    /// and drop it masked in a loop while a writer stages, activates and
+    /// clears; no reader drop may free a cascade.
+    #[test]
+    fn retire_with_full_list_waits_for_a_reader_and_readers_never_free() {
+        use crate::sync::irq_sim_for_tests as sim;
+        use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+        use std::sync::Arc as StdArc;
+        let _serial = reset_store();
+        let blob = build_minimal_cascade_blob();
+
+        // A masked drop that reports whether it freed the cascade.
+        fn masked_drop_frees(reader: Arc<XgbCascade>) -> bool {
+            let f = sim::save();
+            let freed = Arc::into_inner(reader).is_some();
+            sim::restore(f);
+            freed
+        }
+
+        // Part 1.
+        let mut readers: Vec<Arc<XgbCascade>> = Vec::new();
+        for _ in 0..10 {
+            stage(&blob).unwrap();
+            activate().unwrap();
+            readers.push(snapshot_active().expect("active"));
+        }
+        assert_eq!(retired_count(), RETIRED_SLOTS, "list not full");
+        let weak: Vec<_> = readers.iter().map(Arc::downgrade).collect();
+
+        stage(&blob).unwrap();
+        let done = StdArc::new(AtomicBool::new(false));
+        let done_w = done.clone();
+        let writer = std::thread::spawn(move || {
+            let t0 = std::time::Instant::now();
+            activate().unwrap();
+            done_w.store(true, Ordering::Release);
+            (t0.elapsed(), sim::sleeps())
+        });
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let blocked_while_full = !done.load(Ordering::Acquire);
+        // Free one slot: drop the oldest reader (its cascade is parked).
+        let mut reader_frees = 0u32;
+        if masked_drop_frees(readers.remove(0)) {
+            reader_frees += 1;
+        }
+        let (waited, writer_sleeps) = writer.join().unwrap();
+        eprintln!(
+            "xgb D7 part 1: writer blocked_while_full={blocked_while_full} waited={waited:?} \
+             sleeps={writer_sleeps} retired={}",
+            retired_count()
+        );
+        assert!(blocked_while_full, "activate did not wait with the retired list full");
+        assert!(writer_sleeps > 0, "the full-list wait did not sleep");
+        for r in readers.drain(..) {
+            if masked_drop_frees(r) {
+                reader_frees += 1;
+            }
+        }
+        assert_eq!(reader_frees, 0, "a reader drop freed a cascade (IRQ context)");
+        let _ = status(); // reaps
+        assert_eq!(retired_count(), 0, "status() left parked cascades nobody reads");
+        clear();
+        let alive = weak.iter().filter(|w| w.upgrade().is_some()).count();
+        assert_eq!(alive, 0, "{alive} cascades outlived the store");
+
+        // Part 2.
+        let stop = StdArc::new(AtomicBool::new(false));
+        let frees = StdArc::new(AtomicU32::new(0));
+        let reads = StdArc::new(AtomicU32::new(0));
+        let mut handles = Vec::new();
+        for _ in 0..2 {
+            let (stop, frees, reads) = (stop.clone(), frees.clone(), reads.clone());
+            handles.push(std::thread::spawn(move || {
+                while !stop.load(Ordering::Acquire) {
+                    if let Some(r) = snapshot_active() {
+                        reads.fetch_add(1, Ordering::Relaxed);
+                        std::thread::yield_now(); // the tree walk
+                        if masked_drop_frees(r) {
+                            frees.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                }
+            }));
+        }
+        let t0 = std::time::Instant::now();
+        let mut rounds = 0u32;
+        while t0.elapsed() < std::time::Duration::from_millis(300) {
+            stage(&blob).unwrap();
+            activate().unwrap();
+            if rounds % 4 == 3 {
+                clear();
+            }
+            rounds += 1;
+        }
+        stop.store(true, Ordering::Release);
+        for h in handles {
+            h.join().unwrap();
+        }
+        clear();
+        eprintln!(
+            "xgb D7 part 2: writer rounds={rounds} reads={} reader_frees={} retired_after={}",
+            reads.load(Ordering::Relaxed),
+            frees.load(Ordering::Relaxed),
+            retired_count()
+        );
+        assert!(reads.load(Ordering::Relaxed) > 0, "readers never saw a cascade");
+        assert_eq!(frees.load(Ordering::Relaxed), 0, "a reader drop freed a cascade");
+        assert_eq!(retired_count(), 0);
+    }
+
     #[test]
     fn stage_activate_predict_round_trip() {
-        reset_store();
+        let _serial = reset_store();
         let blob = build_minimal_cascade_blob();
         assert!(stage(&blob).is_ok());
         let s = status();
@@ -923,7 +1198,7 @@ mod tests {
 
     #[test]
     fn rollback_restores_prior_active() {
-        reset_store();
+        let _serial = reset_store();
         let blob = build_minimal_cascade_blob();
         stage(&blob).unwrap();
         activate().unwrap();
@@ -941,20 +1216,20 @@ mod tests {
 
     #[test]
     fn predict_returns_none_when_no_active_cascade() {
-        reset_store();
+        let _serial = reset_store();
         let state = [0.0_f32; STATE_DIM];
         assert!(predict(&state).is_none());
     }
 
     #[test]
     fn activate_without_staged_returns_not_present() {
-        reset_store();
+        let _serial = reset_store();
         assert!(matches!(activate(), Err(XgbStageError::NotPresent)));
     }
 
     #[test]
     fn rollback_without_prior_returns_not_present() {
-        reset_store();
+        let _serial = reset_store();
         assert!(matches!(rollback(), Err(XgbStageError::NotPresent)));
     }
 

@@ -854,6 +854,85 @@ When enabled:
 
 **Files:** `kernel/sched/ai/` — `ai_types.h`, `ai_weights.h`, `ai_weights_stub.c`, `ai_inference.{c,h}`, `ai_state.{c,h}`, `sched_ai.c`, `sched_xgb.c`, `runtime_model.{c,h}`, `fp_context.S`
 
+#### `ai_hailo` decision worker (#1448)
+
+`assign_cpu` runs with IRQs masked (the tick's sleeper wake), and the
+Hailo backend's `run()` takes a `pi_mutex` and sleeps until the device
+completes, so `ai_hailo`'s `assign_cpu` never runs the device. It posts
+its state vector to a one-slot request and returns the decision a
+kernel task named `ai_hailo` last completed; until there is one, it
+returns failure and the call falls back to the heuristic. The worker,
+started by the policy's `init` and asked to exit by its `shutdown`,
+polls the request every 2 ms, runs the device in task context with IRQs
+on, and caches the action. A decision is therefore made from the state
+of an earlier `assign_cpu` call, and the policy's recorded decision
+latency no longer includes the device round trip.
+
+Only other tasks' placements post requests: the worker's own wake from
+its 2 ms sleep goes through `assign_cpu` like any unpinned task, and
+`ai_hailo_assign_cpu` places it with the heuristic without posting, so
+the device runs at most once per other task's placement and never on an
+idle system (the worker still wakes every 2 ms to look). Each `init`
+starts a new generation and clears the request and the cached decision;
+a device run that was in flight across a `shutdown`/`init` (a re-select
+through `sched_set_policy`) has its result dropped, so no decision from
+an earlier activation is served. `sched_set_policy` runs `init` with
+IRQs masked; `task_create` and `scheduler_add_task` there take only
+IRQ-saving locks. `assign_cpu` recognises the worker by task id, not by
+pointer (a freed task slot is reused, an id never is); the worker clears
+its id as it exits, and a failed `task_create` leaves none.
+
+A cached decision is served for at most
+`AI_POLICY_HAILO_ACTION_MAX_AGE_MS` (20 ms, two ticks at 100 Hz) after
+the device produced it. An older one is not used and the placement
+falls back to the heuristic until the worker completes a newer run, so
+a stalled or slow device, or a stretch with no requests, never leaves
+an old decision in use.
+
+The bound has a cost at low placement rates. A call can serve only the
+decision the worker computed from the previous call's request, so if
+unpinned placements are more than about 20 ms apart (plus the worker's
+poll and device time), every cached decision has aged out by the next
+call: the device still runs once per call, but its result is never
+used and every placement takes the heuristic. The device result is used
+only while placements arrive faster than the bound. To see which case a
+workload is in, compare `fallbacks` with `decisions` in
+`slm.ai_sched_stats()` while `ai_hailo` is active (or the `AI Hailo: N
+decisions, M fallbacks` line printed when the policy is switched away);
+the `aged_out` counter exists only in boot-test kernels. Read them after
+a stretch of normal work, not after `bench sched-policy --workload`: a
+workload run re-selects its policy at the start and again on the way
+out, every select runs the policy's init, and init zeroes these
+counters, so after a run on the already-active `ai_hailo` they read 0
+(pi-5-1, 2026-12-13; #1514).
+
+**Limit: never run on a real Hailo.** The worker has only run against
+the kernel tests' fake device. A run on the real backend needs the
+AI HAT+ (on pi-5-1) and a scheduling model compiled for it. The Hailo-8L
+integration is frozen (ADR 0017), and its inference does not complete
+in SLM-OS (`docs/hailo-inference-wedge.md`). So the device round trip,
+how the backend's `pi_mutex` sleep behaves under the worker, and the
+decision rate on hardware are not measured. On a board without a working
+Hailo, `ai_hailo` finds no device (or no model) and every placement
+takes the heuristic, as before #1448. What hardware has checked is the worker's
+lifecycle with no model armed: on pi-5-1 (production image `7f5768bf`,
+2026-12-13) `sched policy ai_hailo` created the `ai_hailo` task, `bench
+smp` completed with the policy active, and after `sched policy
+heuristic` the task was gone, with no hang. That run checked the
+worker's lifecycle only, not placement through the policy: `bench smp`
+queues its tasks with `scheduler_add_task_to_cpu`, which does not call
+the policy's `assign_cpu`, and with no model armed `ai_hailo`'s
+`assign_cpu` returns before the request and the age check.
+
+Kernel tests (`AI_SCHED=ON`), with a fake device that records the
+context of every `run()`: `test_s5_ai_hailo_assign_cpu_never_runs_device`
+(`assign_cpu` called with IRQs masked never runs the device) and
+`test_s5_ai_hailo_set_policy_bounded_runs` (through `sched_set_policy`:
+no device run in a window with no other task's request while the worker
+keeps waking, runs on external placements, a cached decision older than
+the age bound not served, the stale result dropped across a re-select,
+the worker gone after switching away and its id no longer recognised).
+
 #### `ai_xgb` cascade policy (#855)
 
 `ai_xgb` runs a 3-classifier XGBoost cascade — `core` then `priority`

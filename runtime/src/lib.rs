@@ -10,15 +10,14 @@
 
 // `alloc` provides `Box`, `Vec`, `VecDeque`, `BTreeMap`, etc. We enable
 // it unconditionally; it links fine without a global allocator, and
-// `linked_list_allocator` installs one below. The eviction subsystem
+// `IrqSafeHeap` (a `linked_list_allocator::Heap` behind an IRQ-saving
+// `RtLock`) installs one below. The eviction subsystem
 // (and future ML policies) require it; other modules can remain pure
 // `core` + static arrays as they do today.
 extern crate alloc;
 
 #[cfg(not(test))]
 use core::panic::PanicInfo;
-#[cfg(not(test))]
-use linked_list_allocator::LockedHeap;
 
 // =============================================================================
 // Modules
@@ -48,9 +47,227 @@ pub use component::{ComponentState, ComponentInfo, ComponentType, Priority as Co
 // Global Allocator
 // =============================================================================
 
+/// The Rust heap: a `linked_list_allocator::Heap` behind an IRQ-saving
+/// [`sync::RtLock`] (#1435).
+///
+/// Locking argument. Every heap operation (alloc, dealloc, init, the
+/// stats reads) takes `lock` with `lock_irqsave`, so IRQs stay masked
+/// from before the lock word is claimed until after it is released:
+/// - a holder cannot be preempted or interrupted inside the heap, so a
+///   waiter on the holder's CPU never exists, and a waiter on another
+///   CPU waits at most one heap operation (bounded: the section never
+///   sleeps, yields or takes another lock; the allocator does not print);
+/// - a caller that already has IRQs masked (an ISR, a `spin_lock_irqsave`
+///   section, a syscall before #1439) therefore never spins on a holder
+///   that was descheduled on its own CPU (the #1093 shape), and a HIGH
+///   task never livelocks against a preempted LOW holder (#1441).
+/// The old `LockedHeap` was a plain spin lock taken with IRQs on: both
+/// hangs above were possible (kernel test `test_suite_s5_l6`).
+#[cfg(not(test))]
+pub(crate) struct IrqSafeHeap {
+    lock: sync::RtLock,
+    heap: core::cell::UnsafeCell<linked_list_allocator::Heap>,
+    /// Longest section seen, per operation (#1435 follow-up): guarded by
+    /// `lock` like `heap`. Read by `mem` (`rust_heap_section_max_ns`).
+    /// Only with the `heap_stats` cargo feature (test kernels, or
+    /// `make kernel HEAP_STATS=ON`): production images do not read the
+    /// clock in the allocator (S5 round 3, D2).
+    #[cfg(feature = "heap_stats")]
+    stats: core::cell::UnsafeCell<HeapSectionStats>,
+}
+
+/// Longest time the heap lock was held, in counter ticks, by kind.
+/// A heap section runs with IRQs masked, so this is the heap's share of
+/// IRQs-off time; a waiter on another CPU also spins masked, for at most
+/// one other CPU's section per CPU ahead of it.
+#[cfg(all(not(test), feature = "heap_stats"))]
+#[derive(Clone, Copy)]
+pub(crate) struct HeapSectionStats {
+    pub max_alloc: u64,
+    pub max_dealloc: u64,
+    pub ops: u64,
+}
+
+/// Which heap operation a section belongs to (for `HeapSectionStats`).
+#[cfg(not(test))]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HeapOp {
+    Alloc,
+    Dealloc,
+}
+
+/// A cheap monotonic tick for section timing: the virtual counter on
+/// AArch64 (no ISB: a tick or two of skew is noise against what is
+/// measured), the kernel's ns clock on x86-64. `heap_stats` only.
+#[cfg(all(not(test), feature = "heap_stats"))]
+#[inline(always)]
+fn heap_clock() -> u64 {
+    #[cfg(target_arch = "aarch64")]
+    {
+        let cnt: u64;
+        // SAFETY: CNTVCT_EL0 is readable at every EL SLM-OS runs at and
+        // has no side effects.
+        unsafe {
+            core::arch::asm!("mrs {0}, cntvct_el0", out(reg) cnt,
+                             options(nomem, nostack, preserves_flags));
+        }
+        cnt
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        // SAFETY: plain read of the kernel clock, any context.
+        unsafe { kernel_ffi::slm_get_time_ns() }
+    }
+}
+
+/// Convert `heap_clock` ticks to ns.
+#[cfg(all(not(test), feature = "heap_stats"))]
+fn heap_ticks_to_ns(ticks: u64) -> u64 {
+    #[cfg(target_arch = "aarch64")]
+    {
+        let frq: u64;
+        // SAFETY: CNTFRQ_EL0 is readable and has no side effects.
+        unsafe {
+            core::arch::asm!("mrs {0}, cntfrq_el0", out(reg) frq,
+                             options(nomem, nostack, preserves_flags));
+        }
+        if frq == 0 {
+            return 0;
+        }
+        ((ticks as u128) * 1_000_000_000 / (frq as u128)) as u64
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        ticks
+    }
+}
+
+// SAFETY: `heap` is only touched while `lock` is held (see `with`).
+#[cfg(not(test))]
+unsafe impl Sync for IrqSafeHeap {}
+
+#[cfg(not(test))]
+impl IrqSafeHeap {
+    const fn empty() -> Self {
+        IrqSafeHeap {
+            lock: sync::RtLock::new("rust::heap"),
+            heap: core::cell::UnsafeCell::new(linked_list_allocator::Heap::empty()),
+            #[cfg(feature = "heap_stats")]
+            stats: core::cell::UnsafeCell::new(HeapSectionStats {
+                max_alloc: 0,
+                max_dealloc: 0,
+                ops: 0,
+            }),
+        }
+    }
+
+    /// Run `f` on the heap with the lock held and IRQs masked. `f` must
+    /// stay short and must not allocate (it would deadlock on `lock`).
+    fn with<R>(&self, f: impl FnOnce(&mut linked_list_allocator::Heap) -> R) -> R {
+        let _g = self.lock.lock_irqsave();
+        // SAFETY: the lock gives exclusive access to `heap`.
+        f(unsafe { &mut *self.heap.get() })
+    }
+
+    /// `with` for an allocation or free. Without `heap_stats` it is
+    /// exactly `with`: no clock read, no stats store.
+    #[cfg(not(feature = "heap_stats"))]
+    #[inline(always)]
+    fn with_op<R>(&self, _op: HeapOp, f: impl FnOnce(&mut linked_list_allocator::Heap) -> R) -> R {
+        self.with(f)
+    }
+
+    /// `with`, recording the section length for `op` (from the lock
+    /// being taken to the end of `f`; the stats are updated under the
+    /// lock, so plain loads and stores suffice). `heap_stats` only.
+    #[cfg(feature = "heap_stats")]
+    fn with_op<R>(&self, op: HeapOp, f: impl FnOnce(&mut linked_list_allocator::Heap) -> R) -> R {
+        let _g = self.lock.lock_irqsave();
+        let t0 = heap_clock();
+        // SAFETY: the lock gives exclusive access to `heap`.
+        let r = f(unsafe { &mut *self.heap.get() });
+        let dt = heap_clock().wrapping_sub(t0);
+        // SAFETY: the lock gives exclusive access to `stats`.
+        let st = unsafe { &mut *self.stats.get() };
+        match op {
+            HeapOp::Alloc if dt > st.max_alloc => st.max_alloc = dt,
+            HeapOp::Dealloc if dt > st.max_dealloc => st.max_dealloc = dt,
+            HeapOp::Alloc | HeapOp::Dealloc => {}
+        }
+        st.ops = st.ops.wrapping_add(1);
+        r
+    }
+
+    /// A copy of the section stats (optionally reset after the copy).
+    #[cfg(feature = "heap_stats")]
+    fn section_stats(&self, reset: bool) -> HeapSectionStats {
+        let _g = self.lock.lock_irqsave();
+        // SAFETY: the lock gives exclusive access to `stats`.
+        let st = unsafe { &mut *self.stats.get() };
+        let out = *st;
+        if reset {
+            *st = HeapSectionStats { max_alloc: 0, max_dealloc: 0, ops: 0 };
+        }
+        out
+    }
+}
+
+#[cfg(not(test))]
+unsafe impl core::alloc::GlobalAlloc for IrqSafeHeap {
+    unsafe fn alloc(&self, layout: core::alloc::Layout) -> *mut u8 {
+        self.with_op(HeapOp::Alloc, |h| h.allocate_first_fit(layout))
+            .map_or(core::ptr::null_mut(), |p| p.as_ptr())
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: core::alloc::Layout) {
+        // SAFETY: GlobalAlloc contract: `ptr` came from `alloc` with `layout`.
+        self.with_op(HeapOp::Dealloc, |h| unsafe {
+            h.deallocate(core::ptr::NonNull::new_unchecked(ptr), layout)
+        })
+    }
+}
+
 #[cfg(not(test))]
 #[global_allocator]
-static ALLOCATOR: LockedHeap = LockedHeap::empty();
+static ALLOCATOR: IrqSafeHeap = IrqSafeHeap::empty();
+
+/// Kernel-test access to the heap's lock (`rust_test_heap_*`). Boot-test
+/// builds only.
+#[cfg(all(not(test), feature = "boot_test_hooks"))]
+mod heap_test {
+    /// Who releases the lock a `hold` took: the holder or the rescue,
+    /// never both (see `sync::test_hold`).
+    static HOLD: crate::sync::test_hold::Handoff = crate::sync::test_hold::Handoff::new();
+
+    /// Run `f` holding the heap lock, exactly as an allocation does
+    /// (IRQ-saving); leave the lock word alone if a rescue released it
+    /// meanwhile.
+    pub fn hold(f: impl FnOnce()) {
+        let guard = super::ALLOCATOR.lock.lock_irqsave();
+        HOLD.held();
+        f();
+        if HOLD.holder_release() {
+            drop(guard);
+        } else {
+            // The rescuer cleared the lock word: restore our IRQ state
+            // without clearing it again (another holder may have it).
+            guard.forget_lock_for_test();
+        }
+    }
+
+    /// Free the lock for a waiter stuck behind a holder that cannot run.
+    /// Returns whether this call released it (false: the holder did).
+    pub fn rescue() -> bool {
+        if HOLD.rescue() {
+            // SAFETY: the handshake made this side the only releaser;
+            // the holder runs only the test callback (no heap data).
+            unsafe { super::ALLOCATOR.lock.force_unlock_for_test() };
+            true
+        } else {
+            false
+        }
+    }
+}
 
 /// Bytes passed to the most recent `rust_heap_init` call. Exposed via
 /// `rust_heap_size_bytes` so a kernel-side smoke test can confirm the
@@ -74,7 +291,7 @@ static RUST_HEAP_SIZE_BYTES: core::sync::atomic::AtomicUsize =
 /// - `heap_start` must be a valid pointer to allocatable memory
 /// - `heap_size` must accurately reflect the available memory
 /// - This function must only be called once. A second call would
-///   re-`init` the underlying `LockedHeap` (corrupting any
+///   re-`init` the underlying heap (corrupting any
 ///   already-issued allocations) and overwrite `RUST_HEAP_SIZE_BYTES`
 ///   with the new size. The boot path in `kernel/src/main.c` is the
 ///   only legitimate caller; if a second caller appears, add a
@@ -83,7 +300,8 @@ static RUST_HEAP_SIZE_BYTES: core::sync::atomic::AtomicUsize =
 #[cfg(not(test))]
 #[no_mangle]
 pub unsafe extern "C" fn rust_heap_init(heap_start: *mut u8, heap_size: usize) {
-    ALLOCATOR.lock().init(heap_start, heap_size);
+    // SAFETY: the caller's contract above.
+    ALLOCATOR.with(|h| unsafe { h.init(heap_start, heap_size) });
     RUST_HEAP_SIZE_BYTES.store(heap_size, core::sync::atomic::Ordering::Release);
 }
 
@@ -102,24 +320,24 @@ pub extern "C" fn rust_heap_size_bytes() -> usize {
 /// shell command so the operator can spot heap pressure during
 /// large-model inference. Zero before `rust_heap_init` runs.
 ///
-/// Briefly takes the allocator's spinlock — safe to call from any
-/// kernel context that doesn't already hold it.
+/// Briefly takes the allocator's IRQ-saving lock — safe to call from
+/// any kernel context that doesn't already hold it.
 #[cfg(not(test))]
 #[no_mangle]
 pub extern "C" fn rust_heap_used_bytes() -> usize {
-    // Short-circuit pre-init: `LockedHeap::empty()` has a valid
-    // mutex but a zero-sized region; `.used()` would return 0
+    // Short-circuit pre-init: `IrqSafeHeap::empty()` has a valid
+    // lock but a zero-sized region; `.used()` would return 0
     // anyway, but skipping the lock acquisition entirely matters
     // if a very-early-boot diagnostic path (running before
     // `rust_heap_init`) ever calls this.
     if RUST_HEAP_SIZE_BYTES.load(core::sync::atomic::Ordering::Acquire) == 0 {
         return 0;
     }
-    ALLOCATOR.lock().used()
+    ALLOCATOR.with(|h| h.used())
 }
 
 /// Currently-free bytes inside the Rust heap. Briefly takes the
-/// allocator's spinlock; see [`rust_heap_used_bytes`] for the
+/// allocator's lock; see [`rust_heap_used_bytes`] for the
 /// pre-init short-circuit and locking semantics.
 #[cfg(not(test))]
 #[no_mangle]
@@ -127,7 +345,45 @@ pub extern "C" fn rust_heap_free_bytes() -> usize {
     if RUST_HEAP_SIZE_BYTES.load(core::sync::atomic::Ordering::Acquire) == 0 {
         return 0;
     }
-    ALLOCATOR.lock().free()
+    ALLOCATOR.with(|h| h.free())
+}
+
+/// Longest Rust heap lock section since boot (or the last reset), in ns:
+/// `kind` 0 = alloc, 1 = dealloc; 2 returns the number of heap
+/// operations counted. Each section runs with IRQs masked (#1435), so
+/// the `mem` command prints these as the heap's IRQs-off cost.
+/// `reset` != 0 clears the stats after reading. Built with the
+/// `heap_stats` cargo feature only; without it (production images unless
+/// `HEAP_STATS=ON`) every call returns 0 and
+/// [`rust_heap_section_stats_enabled`] returns 0.
+#[cfg(all(not(test), feature = "heap_stats"))]
+#[no_mangle]
+pub extern "C" fn rust_heap_section_max_ns(kind: u32, reset: u32) -> u64 {
+    if RUST_HEAP_SIZE_BYTES.load(core::sync::atomic::Ordering::Acquire) == 0 {
+        return 0;
+    }
+    let st = ALLOCATOR.section_stats(reset != 0);
+    match kind {
+        0 => heap_ticks_to_ns(st.max_alloc),
+        1 => heap_ticks_to_ns(st.max_dealloc),
+        _ => st.ops,
+    }
+}
+
+/// Without `heap_stats` the heap keeps no section stats (see above).
+#[cfg(all(not(test), not(feature = "heap_stats")))]
+#[no_mangle]
+pub extern "C" fn rust_heap_section_max_ns(_kind: u32, _reset: u32) -> u64 {
+    0
+}
+
+/// 1 if the heap records its lock sections (`heap_stats` cargo feature:
+/// test kernels, `make kernel HEAP_STATS=ON`), else 0. `mem` prints the
+/// maxima only when this is 1.
+#[cfg(not(test))]
+#[no_mangle]
+pub extern "C" fn rust_heap_section_stats_enabled() -> u32 {
+    cfg!(feature = "heap_stats") as u32
 }
 
 // =============================================================================
@@ -6741,6 +6997,80 @@ pub extern "C" fn rust_rtlock_test_hold(
     }
     drop(guard);
     sleeps
+}
+
+/// Test-only (`kernel/tests/test_s5_l6.c`, #1439): take the inference
+/// engine lock and keep it after returning, as a task preempted in the
+/// middle of an inference would. The holder releases with
+/// [`rust_test_engine_lock_release`]; the test's rescue from another CPU
+/// uses [`rust_test_engine_lock_rescue`]. Boot-test builds only.
+#[cfg(feature = "boot_test_hooks")]
+#[no_mangle]
+pub extern "C" fn rust_test_engine_lock_hold() {
+    inference::engine::test_hold_engine_lock();
+}
+
+/// Test-only: the holder's release of [`rust_test_engine_lock_hold`]'s
+/// lock (a no-op if the rescue already released it).
+#[cfg(feature = "boot_test_hooks")]
+#[no_mangle]
+pub extern "C" fn rust_test_engine_lock_release() {
+    inference::engine::test_release_engine_lock();
+}
+
+/// Test-only: free a waiter stuck on the engine lock behind a holder
+/// that cannot run, so the suite can report the failure. Returns 1 if
+/// this call released the lock, 0 if the holder already had.
+#[cfg(feature = "boot_test_hooks")]
+#[no_mangle]
+pub extern "C" fn rust_test_engine_lock_rescue() -> i32 {
+    inference::engine::test_rescue_engine_lock() as i32
+}
+
+/// Test-only: whether the inference engine lock is held.
+#[cfg(feature = "boot_test_hooks")]
+#[no_mangle]
+pub extern "C" fn rust_test_engine_lock_held() -> i32 {
+    inference::engine::test_engine_lock_held() as i32
+}
+
+/// Test-only (`kernel/tests/test_s5_l6.c`, #1435 / #1441): take the Rust
+/// heap's lock exactly as an allocation does, run `cb(arg)` while holding
+/// it, release. If [`rust_test_heap_rescue`] freed the lock meanwhile the
+/// guard is forgotten instead (the rescuer already released it).
+#[cfg(all(not(test), feature = "boot_test_hooks"))]
+#[no_mangle]
+pub extern "C" fn rust_test_heap_hold(
+    cb: Option<unsafe extern "C" fn(*mut core::ffi::c_void)>,
+    arg: *mut core::ffi::c_void,
+) {
+    heap_test::hold(|| {
+        if let Some(cb) = cb {
+            // SAFETY: the kernel test passes a valid callback and argument.
+            unsafe { cb(arg) };
+        }
+    });
+}
+
+/// Test-only: free the heap lock held by a [`rust_test_heap_hold`]
+/// caller that can no longer run (the reproduction's stuck holder), so
+/// the waiter it blocks finishes and the suite can report the failure.
+/// Returns 1 if this call released the lock, 0 if the holder already had.
+#[cfg(all(not(test), feature = "boot_test_hooks"))]
+#[no_mangle]
+pub extern "C" fn rust_test_heap_rescue() -> i32 {
+    heap_test::rescue() as i32
+}
+
+/// Test-only: allocate and free `bytes` through the Rust global
+/// allocator (a waiter on the heap lock). Returns 0 on success.
+#[cfg(all(not(test), feature = "boot_test_hooks"))]
+#[no_mangle]
+pub extern "C" fn rust_test_heap_alloc_free(bytes: usize) -> i32 {
+    let v: alloc::vec::Vec<u8> = alloc::vec::Vec::with_capacity(bytes.max(1));
+    let ok = v.capacity() >= bytes.max(1);
+    drop(core::hint::black_box(v));
+    if ok { 0 } else { -1 }
 }
 
 /// `LOCKDEP: rust` lines printed since boot (lockdep kernels; the kernel

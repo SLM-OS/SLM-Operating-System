@@ -258,6 +258,14 @@ LOCKDEP_KERNEL := $(if $(filter ON,$(LOCKDEP)),ON,OFF)
 LOCKDEP_KERNEL_TEST := $(KERNEL_TEST_LOCKDEP)
 # Which setting `make runtime` builds; the test-kernel build passes its own.
 RUNTIME_LOCKDEP ?= $(LOCKDEP_KERNEL)
+# Kernel-test hooks in the runtime: OFF for `make runtime` (production);
+# runtime-kernel-test turns them on for the boot-test kernels.
+RUNTIME_TEST_HOOKS ?= OFF
+# Rust heap lock-section timing (cargo feature heap_stats, `mem` "Max lock
+# section"): off in production images unless HEAP_STATS=ON; the boot-test
+# kernels always have it (runtime-kernel-test).
+HEAP_STATS ?= OFF
+RUNTIME_HEAP_STATS ?= $(if $(filter ON,$(HEAP_STATS)),ON,OFF)
 
 # Directories
 BUILD_DIR := build
@@ -1383,13 +1391,15 @@ endif
 
 .PHONY: runtime
 runtime:
-	@echo "Building runtime... (cargo features: $(if $(CARGO_FEATURES),$(CARGO_FEATURES),none)$(if $(filter ON,$(RUNTIME_LOCKDEP)), lockdep))"
-	cd runtime && SLM_DEFAULT_EVICTION_POLICY=$(EVICTION_DEFAULT_POLICY) $(if $(RUST_RUSTFLAGS),RUSTFLAGS="$$RUSTFLAGS $(RUST_RUSTFLAGS)") cargo build $(RUST_TARGET_FLAG) $(if $(filter Release,$(BUILD_TYPE)),--release,) $(CARGO_FEATURES_FLAG) $(if $(filter ON,$(RUNTIME_LOCKDEP)),--features lockdep)
+	@echo "Building runtime... (cargo features: $(if $(CARGO_FEATURES),$(CARGO_FEATURES),none)$(if $(filter ON,$(RUNTIME_LOCKDEP)), lockdep)$(if $(filter ON,$(RUNTIME_TEST_HOOKS)), boot_test_hooks)$(if $(filter ON,$(RUNTIME_HEAP_STATS)), heap_stats))"
+	cd runtime && SLM_DEFAULT_EVICTION_POLICY=$(EVICTION_DEFAULT_POLICY) $(if $(RUST_RUSTFLAGS),RUSTFLAGS="$$RUSTFLAGS $(RUST_RUSTFLAGS)") cargo build $(RUST_TARGET_FLAG) $(if $(filter Release,$(BUILD_TYPE)),--release,) $(CARGO_FEATURES_FLAG) $(if $(filter ON,$(RUNTIME_LOCKDEP)),--features lockdep) $(if $(filter ON,$(RUNTIME_TEST_HOOKS)),--features boot_test_hooks) $(if $(filter ON,$(RUNTIME_HEAP_STATS)),--features heap_stats)
 
-# The runtime the test kernel links: lockdep on unless LOCKDEP=OFF.
+# The runtime the test kernel links: lockdep on unless LOCKDEP=OFF, and
+# the boot-test hooks (cargo feature boot_test_hooks, #1365 S5) and the
+# heap lock-section timing (heap_stats) always.
 .PHONY: runtime-kernel-test
 runtime-kernel-test:
-	@$(MAKE) --no-print-directory runtime RUNTIME_LOCKDEP=$(LOCKDEP_KERNEL_TEST)
+	@$(MAKE) --no-print-directory runtime RUNTIME_LOCKDEP=$(LOCKDEP_KERNEL_TEST) RUNTIME_TEST_HOOKS=ON RUNTIME_HEAP_STATS=ON
 
 .PHONY: runtime-clean
 runtime-clean:

@@ -239,6 +239,20 @@ impl RtLock {
         (RtGuard { lock: self, irq_flags: None, _not_send: PhantomData }, sleeps)
     }
 
+    /// Release the lock without a guard. Kernel-test hooks only: a test
+    /// that reproduces a hang (a holder that never runs again) uses it
+    /// from another CPU to free the stuck waiter so the suite can go on
+    /// and report the failure.
+    ///
+    /// # Safety
+    /// The caller must know the holder will not touch the protected data
+    /// again and will not release the lock itself; [`test_hold::Handoff`]
+    /// decides which of the two releases.
+    #[cfg(feature = "boot_test_hooks")]
+    pub unsafe fn force_unlock_for_test(&self) {
+        self.locked.store(false, Ordering::Release);
+    }
+
     #[cold]
     fn warn_masked(&self) {
         // Early boot runs with IRQs masked and no scheduler: spinning is
@@ -257,6 +271,75 @@ impl RtLock {
             self.class
         );
         line.emit();
+    }
+}
+
+/// Sleep the calling task 1 ms. Task context with IRQs on and no lock
+/// held only: for a bounded wait outside every lock (`sched::xgb`'s
+/// retired list, #1436).
+pub(crate) fn task_sleep_1ms() {
+    irq::sleep_1ms();
+}
+
+#[cfg(feature = "boot_test_hooks")]
+impl RtGuard<'_> {
+    /// Give up the guard without touching the lock word, restoring the
+    /// IRQ state `lock_irqsave` saved. Kernel-test hooks only: for a
+    /// holder whose lock a test rescue already released (see
+    /// [`RtLock::force_unlock_for_test`]).
+    pub fn forget_lock_for_test(self) {
+        let flags = self.irq_flags;
+        core::mem::forget(self);
+        if let Some(flags) = flags {
+            irq::restore(flags);
+        }
+    }
+}
+
+/// Kernel-test hold/rescue handshake (boot-test builds only, #1365 S5).
+///
+/// A reproduction holds a lock in a task that may never run again (that
+/// is the hang it shows); after a timeout another CPU frees the lock so
+/// the suite can report the failure. Exactly one of the two may clear
+/// the lock word: if both did, the second clear could release the lock
+/// under a new holder. The holder marks `HELD` after taking the lock;
+/// the holder's release and the rescue each move `HELD` away with one
+/// compare-exchange, and only the side whose exchange succeeds clears
+/// the lock word. AcqRel on the exchange orders the holder's critical
+/// section before a rescuer's clear, and the rescue before the holder's
+/// check.
+#[cfg(feature = "boot_test_hooks")]
+pub mod test_hold {
+    use core::sync::atomic::{AtomicU8, Ordering};
+
+    const FREE: u8 = 0;
+    const HELD: u8 = 1;
+    const RESCUED: u8 = 2;
+
+    pub struct Handoff(AtomicU8);
+
+    impl Handoff {
+        pub const fn new() -> Self {
+            Handoff(AtomicU8::new(FREE))
+        }
+        /// The holder has the lock (call right after taking it).
+        pub fn held(&self) {
+            self.0.store(HELD, Ordering::Release);
+        }
+        /// The holder is done: true if it still owns the lock word and
+        /// must release it, false if a rescue already did.
+        pub fn holder_release(&self) -> bool {
+            self.0
+                .compare_exchange(HELD, FREE, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        }
+        /// The rescuer: true if it now owns the lock word and must clear
+        /// it, false if the holder released it first (nothing to do).
+        pub fn rescue(&self) -> bool {
+            self.0
+                .compare_exchange(HELD, RESCUED, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        }
     }
 }
 
@@ -344,6 +427,11 @@ mod dep {
     }
 
 }
+
+/// The host-test IRQ simulation, for other modules' tests (e.g. a drop
+/// made "in IRQ context" in `sched::xgb`).
+#[cfg(test)]
+pub(crate) use irq::sim as irq_sim_for_tests;
 
 /// IRQ state and yield. Kernel builds call the kernel; host tests run a
 /// per-thread simulation so they can reproduce IRQs-off callers.
@@ -675,6 +763,20 @@ pub mod lockdep {
         );
         REPORTS.fetch_add(1, Ordering::Relaxed);
         line.emit();
+    }
+
+    /// Whether `lock`'s class has been held with IRQs on by a task (a
+    /// preemptible holder) since boot. Host tests use it to show a class
+    /// is only ever taken IRQ-saving (`component::registry`, #1438).
+    #[cfg(test)]
+    pub fn held_with_irqs_on(lock: &RtLock) -> bool {
+        lock.dep.usage.load(Ordering::Acquire) & HELD_IRQS_ON != 0
+    }
+
+    /// Whether `lock`'s class has been waited on with IRQs masked.
+    #[cfg(test)]
+    pub fn waited_irqs_off(lock: &RtLock) -> bool {
+        lock.dep.usage.load(Ordering::Acquire) & WAIT_IRQS_OFF != 0
     }
 
     /// The last report line this thread printed (host tests).

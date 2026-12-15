@@ -470,6 +470,55 @@ static ENGINE: SyncWrapper<InferenceEngine> = SyncWrapper::new(InferenceEngine::
 /// caller yields to the holder. Inference never runs from IRQs-off code.
 static ENGINE_LOCK: RtLock = RtLock::new("inference::engine");
 
+/// Who releases a lock taken by [`test_hold_engine_lock`]: the holder or
+/// the test's rescue, never both (see `sync::test_hold`).
+#[cfg(feature = "boot_test_hooks")]
+static ENGINE_TEST_HOLD: crate::sync::test_hold::Handoff = crate::sync::test_hold::Handoff::new();
+
+/// Kernel-test hook (`test_s5_syscall_infer_with_engine_lock_held`,
+/// #1439): take `ENGINE_LOCK` from task context and keep it after
+/// returning (the guard is forgotten), as a task preempted in the middle
+/// of an inference would. The holder ends with
+/// [`test_release_engine_lock`]; a rescue from another CPU uses
+/// [`test_rescue_engine_lock`]. Boot-test builds only.
+#[cfg(feature = "boot_test_hooks")]
+pub fn test_hold_engine_lock() {
+    core::mem::forget(ENGINE_LOCK.lock_yielding());
+    ENGINE_TEST_HOLD.held();
+}
+
+/// The holder's release of a lock taken by [`test_hold_engine_lock`]: a
+/// no-op if a rescue already released it.
+#[cfg(feature = "boot_test_hooks")]
+pub fn test_release_engine_lock() {
+    if ENGINE_TEST_HOLD.holder_release() {
+        // SAFETY: the handshake made this side the only releaser, and
+        // the holder forgot its guard.
+        unsafe { ENGINE_LOCK.force_unlock_for_test() };
+    }
+}
+
+/// The test's rescue: from another CPU, free a waiter stuck behind a
+/// holder that cannot run. Returns whether it released the lock (false:
+/// the holder had already released it).
+#[cfg(feature = "boot_test_hooks")]
+pub fn test_rescue_engine_lock() -> bool {
+    if ENGINE_TEST_HOLD.rescue() {
+        // SAFETY: the handshake made this side the only releaser; the
+        // holder touches no engine state while it holds the lock.
+        unsafe { ENGINE_LOCK.force_unlock_for_test() };
+        true
+    } else {
+        false
+    }
+}
+
+/// Whether `ENGINE_LOCK` is held (kernel test diagnostics).
+#[cfg(feature = "boot_test_hooks")]
+pub fn test_engine_lock_held() -> bool {
+    ENGINE_LOCK.is_locked()
+}
+
 impl InferenceEngine {
     const fn empty() -> Self {
         Self {

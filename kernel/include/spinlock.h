@@ -502,12 +502,36 @@ typedef uint64_t irq_flags_t;
 
 /*
  * Disable IRQs and save previous state.
+ *
+ * Masks every interrupt class the timer tick can arrive as: IRQ, plus FIQ
+ * on a PI5_FIQ_TIMER build (#1440). The tick takes sleep_queue_lock,
+ * run-queue and steal-deque locks and can preempt through the
+ * trampoline, so a spin_lock_irqsave section it could interrupt would
+ * spin on its own lock or be preempted holding it. The saved word is the
+ * whole DAIF, so irq_restore puts both bits back.
+ *
+ * On the shipped Pi 5 firmware the tick is an IRQ even on a
+ * PI5_FIQ_TIMER build: the patched BL31 puts the PPIs in Group 1 NS, the
+ * tick is PPI 26 (CNTHP, EL2/VHE) and el1_fiq_handler dispatches only
+ * PPI 30 (sched_diag[].fiq_tick counts timer FIQs per CPU; the kernel
+ * test test_s5_irqsave_section_blocks_tick prints them). Masking F here,
+ * in arch_irq_disable and in resched_trampoline keeps the option
+ * consistent with its own unmask sites (idle, task entry, scheduler
+ * start), which clear I and F together.
  */
 static inline irq_flags_t irq_save(void)
 {
     irq_flags_t flags;
 #if defined(PLATFORM_X86_64)
     __asm__ volatile("pushfq; pop %0; cli" : "=r"(flags) :: "memory");
+#elif defined(PI5_FIQ_TIMER)
+    __asm__ volatile(
+        "mrs    %0, daif\n"
+        "msr    daifset, #3\n"      /* Set IRQ and FIQ mask bits */
+        : "=r"(flags)
+        :
+        : "memory"
+    );
 #else
     __asm__ volatile(
         "mrs    %0, daif\n"

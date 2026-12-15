@@ -17,6 +17,7 @@
 #define AI_POLICY_HAILO_H
 
 #include "inference_device.h"
+#include <stdbool.h>
 #include <stdint.h>
 
 /*
@@ -88,5 +89,36 @@ int  ai_policy_hailo_set_model_from_raw(inference_model_handle_t handle,
  * whether to exercise the Hailo backend at all.
  */
 inference_model_handle_t ai_policy_hailo_get_model_handle(void);
+
+/* Oldest cached decision ai_hailo's assign_cpu serves (#1448 decision
+ * worker, "Age bound" in sched_ai.c): two ticks at 100 Hz, ten worker
+ * polls. An older decision is not used; the call falls back to the
+ * heuristic until the worker completes a newer device run. */
+#define AI_POLICY_HAILO_ACTION_MAX_AGE_MS 20u
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Kernel-test hooks (#1448), boot-test builds only. */
+
+/* Replace the "hailo-8" device, now and in every later ai_hailo_init
+ * (NULL ends the override); returns the previous cached device. */
+struct inference_device;
+struct inference_device *ai_policy_hailo_set_device_for_test(struct inference_device *dev);
+
+/* Whether the policy's decision worker task exists (init starts it,
+ * shutdown asks it to exit). */
+bool ai_policy_hailo_worker_alive_for_test(void);
+
+struct ai_policy_hailo_test_counters {
+    uint32_t posts;         /* requests posted by assign_cpu (other tasks) */
+    uint32_t self_skips;    /* worker placements that posted nothing */
+    uint32_t stale_drops;   /* device results of an earlier generation */
+    uint32_t gen;           /* current activation generation */
+    bool     have_action;   /* a cached decision of this generation */
+    uint32_t aged_out;      /* cached decisions refused as older than the bound */
+    uint32_t action_age_ms; /* age of the cached decision (0 if none) */
+    uint32_t worker_id;     /* task id assign_cpu recognises as the worker (0: none) */
+};
+void ai_policy_hailo_counters_for_test(struct ai_policy_hailo_test_counters *out);
+#endif
 
 #endif /* AI_POLICY_HAILO_H */

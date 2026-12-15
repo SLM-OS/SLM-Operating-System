@@ -651,8 +651,15 @@ resched_trampoline:
     STAGE25_TRACE_CHAR 'B'              /* Trace: trampoline before schedule */
     /* Unmask IRQs and call schedule(). If schedule() picks a different
      * task, switch_to() swaps stacks. When this task is eventually
-     * switched back in, execution resumes just after the bl below. */
+     * switched back in, execution resumes just after the bl below.
+     * On a PI5_FIQ_TIMER build the tick may be an FIQ: unmask and mask
+     * I and F together, as irq_save does (#1440), so no tick lands
+     * between the re-mask and the frame restore below. */
+#if defined(PI5_FIQ_TIMER)
+    msr     daifclr, #3
+#else
     msr     daifclr, #2
+#endif
     isb
 #if defined(CONFIG_RACE_INJECT)
     mov     w0, #RI_S1_TRAMP_BEFORE     /* #1284 forcing: flag 1, IRQs open */
@@ -664,7 +671,11 @@ resched_trampoline:
     mov     w0, #RI_S1_TRAMP_AFTER      /* #1284 forcing: IRQs still open */
     bl      race_inject_hit
 #endif
+#if defined(PI5_FIQ_TIMER)
+    msr     daifset, #3
+#else
     msr     daifset, #2
+#endif
     isb
 
     /* schedule() clobbered x0-x18 and the flag-clear state. Recompute
