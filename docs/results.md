@@ -892,7 +892,7 @@ same scheduler work costs less.
 |---|---|---|---|---|---|
 | Yield-driven switch, two tasks on one CPU (`bench context`) | p50 160 ns | p50 896 ns | p50 241 ns | p50 519 ns | Partly: kernel tasks without a syscall vs user threads with one |
 | Blocking round trip, same CPU (`bench ipc same`; Linux pipe) | p50 640 ns | p50 5536 ns | p50 888 ns | p50 2667 ns | Partly: kernel tasks without a syscall vs user threads with one, and a message queue vs a pipe |
-| Blocking round trip, cross CPU (`bench ipc cross`) | p50 1584 ns, **mean 2.95 ms** | p50 8384 ns | **p50 10.0 ms** | p50 4222 ns | Partly (kernel tasks vs user threads; queue vs pipe). SLM-OS waits for a timer tick to wake the other CPU ([#1396](https://github.com/SLM-OS/SLM-Operating-System/issues/1396)): a known defect, no claim |
+| Blocking round trip, cross CPU (`bench ipc cross`) | p50 1584 ns, **mean 2.95 ms** | p50 8384 ns | **p50 10.0 ms** | p50 4222 ns | Partly (kernel tasks vs user threads; queue vs pipe). Measured when SLM-OS waited for a timer tick to wake the other CPU ([#1396](https://github.com/SLM-OS/SLM-Operating-System/issues/1396), since changed to an interrupt; not re-measured here): no claim |
 | Timer tick lateness (`bench irq`) | p50 416 ns | — | p50 638 ns | — | No Linux harness |
 | Buffer write / read, 4 KiB × 1000 (`bench shared`) | 12849 / 11184 MiB/s | 12847 / 11004 | 7314 / 7105 | 10135 / 11253 | Yes: equal on the Jetson; SLM-OS 28-37 % slower on the Pi 5 |
 
