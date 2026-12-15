@@ -1,0 +1,14 @@
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index b7ba8595..6cea0883 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -1886,7 +1886,8 @@ static int migrate_task(struct task *task, uint32_t target_cpu, bool *unqueued)
+             /* Check the remove result (double-queue race, April 2026): a
+              * READY task not on old_cpu's queue is in another mover's hands
+              * and must not be linked into target_cpu's queue too. */
+-            if (remove_from_cpu_queue_locked(task, old_cpu)) {
++            /* mutD (sched-1 S3 r5): remove result ignored. */
++            if (remove_from_cpu_queue_locked(task, old_cpu) || true) {
+                 add_to_cpu_queue_locked(task, target_cpu);
+                 moved = true;
+                 rc = 0;

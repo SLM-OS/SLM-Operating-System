@@ -324,6 +324,34 @@ option(SWO_DIAG "R3 NOT-FINISHED scheduler state dump (#1262, debug only)" OFF)
 if(SWO_DIAG)
     add_compile_definitions(CONFIG_SWO_DIAG=1)
 endif()
+# RACE_INJECT (epic #1365, scheduler-correctness gauntlet): debug-only delay
+# injection at racing points (kernel/include/race_inject.h). Off, the
+# RACE_INJECT_POINT() macro is empty and race_inject.c is not built.
+option(RACE_INJECT "Delay injection at scheduler racing points (debug only)" OFF)
+if(RACE_INJECT)
+    add_compile_definitions(CONFIG_RACE_INJECT=1)
+endif()
+# PD_WITNESS (#1287, #1284): checks of the preempt_disabled[] protocol at
+# schedule()'s resume and exit, a new task's first run, schedule()'s early
+# return and every store to the flag (the storing CPU must own the slot);
+# violations are counted per kind and CPU, the test harness prints the totals
+# at the end of a run and fails the suite on any report outside the seeded
+# test. Debug only: OFF in production images, ON by default in boot-test
+# kernels (the Makefile passes -DPD_WITNESS=ON for `make test` unless
+# PD_WITNESS=OFF). Off, the hooks are empty macros and pd_witness.c is not
+# built. See kernel/include/pd_witness.h.
+option(PD_WITNESS "preempt_disabled[] witness (#1287, debug only)" OFF)
+if(PD_WITNESS)
+    add_compile_definitions(CONFIG_PD_WITNESS=1)
+    message(STATUS "PD_WITNESS=ON: preempt_disabled[] witness")
+endif()
+# XWAKE_STRICT (#1396): the cross-CPU wake tests allow no slow wake. For runs
+# under deterministic virtual time (make test-sched-wake); real-time QEMU
+# cannot pass it on a busy host. Hardware builds are strict without it.
+option(XWAKE_STRICT "Cross-CPU wake tests fail on any slow wake (icount runs)" OFF)
+if(XWAKE_STRICT)
+    add_compile_definitions(XWAKE_STRICT=1)
+endif()
 option(SWITCH_WINDOW_TEST "Hold the switch window open 25 ms for the R1 test (#1234, test only)" OFF)
 if(SWITCH_WINDOW_TEST)
     add_compile_definitions(CONFIG_SWITCH_WINDOW_TEST=1)
@@ -1140,11 +1168,16 @@ set(TEST_SOURCES
     kernel/tests/test_wait.c
     kernel/tests/test_ipc.c
     kernel/tests/test_pi_mutex.c
+    # Migration and task lifecycle: #1241, #1147 (gauntlet S3, #1365)
+    kernel/tests/test_sched_lifecycle.c
     kernel/tests/test_steal_deque.c
     kernel/tests/test_steal_shares.c
+    kernel/tests/test_steal_races.c
     kernel/tests/test_sched_trace.c
     kernel/tests/test_latency_hist.c
     kernel/tests/test_bench_kernel.c
+    # Cross-CPU wake of an idle CPU (#1396)
+    kernel/tests/test_cross_cpu_wake.c
     kernel/tests/test_gpu_consumer.c
     kernel/tests/test_gpu_tier.c
     kernel/tests/test_operator_library.c
@@ -1157,6 +1190,7 @@ set(TEST_SOURCES
     kernel/tests/test_admin_telemetry.c
     kernel/tests/test_telemetry_feed.c
     kernel/tests/test_rtlock.c
+    kernel/tests/test_s5_l6.c
     kernel/tests/test_model_engine.c
     kernel/tests/test_gpu.c
     kernel/tests/test_vfs.c
@@ -1437,6 +1471,17 @@ target_include_directories(slmos.elf PRIVATE ${KERNEL_INCLUDES})
 
 # Lockdep sources only when the option is on, so LOCKDEP=OFF images link the
 # same objects as before (docs/lockdep.md).
+if(RACE_INJECT)
+    target_sources(slmos.elf PRIVATE kernel/src/race_inject.c)
+endif()
+
+if(PD_WITNESS)
+    target_sources(slmos.elf PRIVATE kernel/sched/pd_witness.c)
+    if(ENABLE_BOOT_TESTS)
+        target_sources(slmos.elf PRIVATE kernel/tests/test_pd_witness.c)
+    endif()
+endif()
+
 if(LOCKDEP)
     target_sources(slmos.elf PRIVATE kernel/src/lockdep.c)
     if(ENABLE_BOOT_TESTS)

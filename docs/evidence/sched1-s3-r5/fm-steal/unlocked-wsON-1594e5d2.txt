@@ -1,0 +1,28 @@
+# source: unlocked-ws-x10-r4j.serial.txt (summary lines extracted with grep -a; the full serial is in the S3 scratch evidence)
+# head: 1594e5d2579761b0c3c055837835336d966c0859 tree: 80be322b3cc023bc424f21eb4a445bc79aff7cc4 dirty_files_before_build: 2 (tracked changes: 0; the rest are untracked build directories. gen_build_inf
+  s3-1241 unlocked it=43: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 entered=99 moved_by_cpu0=100 mismatch=0 not_moved=1 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+    FAILED at /tmp/claude-1000/s/559755120989/scratchpad/sched1/S3/r4/trees/r4j/kernel/tests/test_sched_lifecycle.c:531 - migration did not follow T to its queue
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=99 moved_by_cpu0=99 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 unlocked it=51: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=1 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+    FAILED at /tmp/claude-1000/s/559755120989/scratchpad/sched1/S3/r4/trees/r4j/kernel/tests/test_sched_lifecycle.c:531 - migration did not follow T to its queue
+  s3-1241 unlocked it=55: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=1 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+    FAILED at /tmp/claude-1000/s/559755120989/scratchpad/sched1/S3/r4/trees/r4j/kernel/tests/test_sched_lifecycle.c:531 - migration did not follow T to its queue
+  s3-1241 unlocked: iterations=100 entered=99 moved_by_cpu0=99 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 unlocked it=50: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked it=100: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 entered=99 moved_by_cpu0=99 mismatch=0 not_moved=2 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+    FAILED at /tmp/claude-1000/s/559755120989/scratchpad/sched1/S3/r4/trees/r4j/kernel/tests/test_sched_lifecycle.c:531 - migration did not follow T to its queue
+  s3-1241 unlocked it=67: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked it=87: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=2 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+    FAILED at /tmp/claude-1000/s/559755120989/scratchpad/sched1/S3/r4/trees/r4j/kernel/tests/test_sched_lifecycle.c:531 - migration did not follow T to its queue
+  s3-1241 unlocked it=91: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=1 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+    FAILED at /tmp/claude-1000/s/559755120989/scratchpad/sched1/S3/r4/trees/r4j/kernel/tests/test_sched_lifecycle.c:531 - migration did not follow T to its queue
+[FILTER] [FAIL] test_migrate_follows_unlocked_mover: runs=10 passed=4 failed=6 ignored=0 us min=995947 avg=1031488 max=1080534
+QEMU_EXIT=1

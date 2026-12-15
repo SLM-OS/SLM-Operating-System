@@ -17,6 +17,7 @@
 #endif
 #include "../include/pmm.h"
 #include "test_filter.h"
+#include "../include/pd_witness.h"
 #include <stdbool.h>
 
 /* ============================================================================
@@ -221,13 +222,17 @@ static int harness_run_suites(void)
      * It counts LOCKDEP reports from its own start, so it may run before
      * rust_run_tests (#1104). */
     RUN_SUITE(test_suite_rtlock);
+    /* Lock-section audit unsafe rows (#1365 S5); some tests hold CPU 1. */
+    RUN_SUITE(test_suite_s5_l6);
     RUN_SUITE(test_suite_steal_deque);
     RUN_SUITE(test_suite_steal_shares);
+    RUN_SUITE(test_suite_steal_races);
     RUN_SUITE(test_suite_test_filter);
     RUN_SUITE(test_suite_fault_dump);
     RUN_SUITE(test_suite_sched_trace);
     RUN_SUITE(test_suite_latency_hist);
     RUN_SUITE(test_suite_bench_kernel);
+    RUN_SUITE(test_suite_cross_cpu_wake);
     RUN_SUITE(test_suite_gpu_consumer);
     RUN_SUITE(test_suite_gpu_tier);
     RUN_SUITE(test_suite_operator_library);
@@ -283,6 +288,11 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_shell);
     RUN_SUITE(test_suite_shell_session);
     RUN_SUITE(test_suite_shell_history);
+#if defined(CONFIG_PD_WITNESS)
+    /* Seeded witness violations (#1287): the gate in test_harness_finish
+     * fails the run on any report outside them. */
+    RUN_SUITE(test_suite_pd_witness);
+#endif
 #if defined(CONFIG_LOCKDEP)
     /* Seeded lockdep violations first (#1365 L2): every other suite then
      * runs with the checks armed, and test_suite_lockdep_final fails on
@@ -324,6 +334,13 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_camera);
     /* FatFs / FAT32 integration (uses ramdisk + PMM). */
     RUN_SUITE(test_suite_fat32);
+#if defined(PLATFORM_X86_64)
+    /* #1241 / #1147 (gauntlet S3): migration and kill run the same
+     * scheduler, task and IPC code on x86-64, so the suite runs here too
+     * (ARM64 runs it after test_suite_scheduler, below). Its tests need
+     * four CPUs and ignore themselves with fewer. */
+    RUN_SUITE(test_suite_sched_lifecycle);
+#endif
 #if !defined(PLATFORM_X86_64)
     /* SDHCI driver against QEMU sdhci-pci (skips cleanly if absent). */
     RUN_SUITE(test_suite_sdhci);
@@ -358,6 +375,8 @@ static int harness_run_suites(void)
      * covered by rust_batch_inference_test. */
     RUN_SUITE(test_suite_infer_shell);
     RUN_SUITE(test_suite_scheduler);
+    /* #1241 / #1147 (gauntlet S3): holds CPUs 1-3 with pinned tasks. */
+    RUN_SUITE(test_suite_sched_lifecycle);
     RUN_SUITE(test_suite_component);
     RUN_SUITE(test_suite_vmm);
     /* Coherency litmus + negative controls (#1193): runs pinned tasks on
@@ -467,6 +486,28 @@ static int harness_run_suites(void)
  * Filtered runs (docs/testing.md "Running selected tests")
  * ============================================================================ */
 
+/* PD_WITNESS (#1287, kernel/include/pd_witness.h): print the totals and
+ * return 1 when any violation outside the seeded test was recorded since
+ * boot (the counts are cumulative, so a later ktest fails too). Every run
+ * goes through here: the full suite, a filtered boot run and ktest. */
+static int harness_pd_witness_gate(const char *tag)
+{
+#if defined(CONFIG_PD_WITNESS)
+    uart_puts("\n");
+    /* One snapshot: the printed totals and the verdict agree (#1287). */
+    uint64_t n = pd_witness_report(tag);
+    if (n != 0) {
+        uart_printf("[PDW] [FAIL] %lu unexpected witness report(s)\n",
+                    (unsigned long)n);
+        return 1;
+    }
+    uart_puts("[PDW] [PASS] no unexpected witness report\n");
+#else
+    (void)tag;
+#endif
+    return 0;
+}
+
 /* Build-time default: make kernel-test TEST_FILTER=a,b TEST_REPEAT=N. */
 #if defined(SLMOS_TEST_FILTER_DEFAULT)
 static const char harness_build_filter[] = SLMOS_TEST_FILTER_DEFAULT;
@@ -564,9 +605,20 @@ static int harness_run_filtered(void)
         }
     }
 
+#if defined(CONFIG_PD_WITNESS)
+    uint64_t pdw_seen = pd_witness_unexpected();
+#endif
     for (uint32_t pass = 1; pass <= f->repeat; pass++) {
         g_test_filter_pass = pass;
         total_failures += harness_run_suites();
+#if defined(CONFIG_PD_WITNESS)
+        /* #1287: name the pass in which an unexpected report appeared. */
+        uint64_t pdw_now = pd_witness_unexpected();
+        if (pdw_now != pdw_seen) {
+            uart_printf("[PDW] unexpected count changed in pass %u\n", pass);
+            pdw_seen = pd_witness_report("after pass");
+        }
+#endif
     }
 
     uint64_t freq = timer_get_frequency();
@@ -640,6 +692,7 @@ static int cmd_ktest(int argc, char *argv[])
     f.source = "shell";
     g_test_filter = f;
     int failures = harness_run_filtered();
+    failures += harness_pd_witness_gate("end of ktest");
     g_test_filter.active = false;
     uart_puts("\n[FILTER] ");
     if (failures == 0) {
@@ -666,6 +719,9 @@ void test_harness_register_shell(void)
 
 static int test_harness_finish(int total_failures)
 {
+    /* #1287: witness totals, and a failure for any unexpected report. */
+    total_failures += harness_pd_witness_gate("end of run");
+
     /* LOCKDEP: prints counted under g_gpu_dispatch_lock over the whole
      * run. The seeded test in test_lockdep_gpu_uart.c accounts for
      * total=6 reports=2 when it runs. */

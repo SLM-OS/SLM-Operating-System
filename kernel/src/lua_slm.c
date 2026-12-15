@@ -1104,6 +1104,17 @@ static int l_msg_subscribe(lua_State *L) {
         prefix_len = (uint8_t)(tlen - 1);  /* everything before the '*' */
     }
 
+    /* Reference the callback before taking lua_msg_subs_lock (#1449).
+     * luaL_ref can grow the registry, and an allocation failure raises a
+     * Lua error (longjmp) out of this function: under the lock that left
+     * it held with IRQs masked, and the next msg.subscribe or drain on
+     * this CPU spun forever. Nothing between lock and unlock below may
+     * raise a Lua error: only plain C and msg_router_subscribe run there.
+     * (luaL_unref, which msg.unsubscribe and the state cleanup call under
+     * the lock, writes existing registry slots and does not allocate.) */
+    lua_pushvalue(L, 2);
+    int ref = luaL_ref(L, LUA_REGISTRYINDEX);
+
     irq_flags_t flags = spin_lock_irqsave(&lua_msg_subs_lock);
     /* Find a free slot */
     int slot = -1;
@@ -1112,13 +1123,10 @@ static int l_msg_subscribe(lua_State *L) {
     }
     if (slot < 0) {
         spin_unlock_irqrestore(&lua_msg_subs_lock, flags);
+        luaL_unref(L, LUA_REGISTRYINDEX, ref);
         lua_pushnil(L);
         return 1;
     }
-
-    /* Reference the callback (arg 2 is on top after the checks) */
-    lua_pushvalue(L, 2);
-    int ref = luaL_ref(L, LUA_REGISTRYINDEX);
 
     struct lua_msg_sub *s = &lua_msg_subs[slot];
     s->handle = lua_msg_next_handle++;
@@ -1200,6 +1208,22 @@ static int l_msg_drain(lua_State *L) {
     lua_msg_drain(L);
     return 0;
 }
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Kernel-test hooks (kernel/tests/test_s5_l6.c, #1449): whether
+ * lua_msg_subs_lock is held, and a release for a test that finds it left
+ * held (so the suite can go on and report the failure). Boot-test
+ * builds only. */
+bool lua_msg_subs_lock_held_for_test(void)
+{
+    return spin_is_locked(&lua_msg_subs_lock) != 0;
+}
+
+void lua_msg_subs_force_unlock_for_test(void)
+{
+    spin_unlock(&lua_msg_subs_lock);
+}
+#endif
 
 /* Teardown helper — release all Lua refs belonging to this state and
  * ask the router to drop the Lua mailbox if no Lua sub remains. Called
@@ -2093,19 +2117,28 @@ static int l_task_create(lua_State *L) {
         return 1;
     }
 
+    /* The id before the add: once added, the task may run, exit and be
+     * reaped on another CPU before this line continues (#1396). */
+    uint32_t id = t->id;
     scheduler_add_task(t);
 
-    lua_pushinteger(L, (lua_Integer)t->id);
+    lua_pushinteger(L, (lua_Integer)id);
     return 1;
 }
 
 /**
  * slm.task_kill(task_id) - Terminate a task.
  *
- * Wraps scheduler_remove_task + task_destroy. Refuses to kill the
- * currently running task (would race with the scheduler on its own stack)
- * and refuses the idle task id 0. Returns true on success, false on any
- * refusal (unknown id, idle, self, terminated).
+ * Goes through task_kill() (#1147), the same path as the shell's `kill`:
+ * a task blocked in a wait (pi_mutex, sleep, message queue) is taken out of
+ * that wait before its slot is reclaimed, a READY task is dequeued, a
+ * running one stops at its next schedule(), and a task holding a pi_mutex
+ * is refused. (It used to call scheduler_remove_task + task_destroy, which
+ * did nothing to a blocked task yet returned true, and left a READY task
+ * dequeued but unreclaimed.) Refuses the calling task (task_exit is the
+ * path for self-termination) and the idle task id 0. Returns true when the
+ * task was killed and its slot reclaimed, false on any refusal (unknown
+ * id, idle, self, already terminated, holds a lock, did not settle).
  */
 static int l_task_kill(lua_State *L) {
     if (!L) return 0;
@@ -2120,17 +2153,18 @@ static int l_task_kill(lua_State *L) {
         lua_pushboolean(L, 0);
         return 1;
     }
+    /* The generation read at lookup: task_kill refuses (GONE) if the slot
+     * is reused by the time it locks the task. */
+    uint32_t gen = t->generation;
 
     /* Don't kill the task that's asking — task_exit is the right path for
-     * self-termination and it doesn't return. */
+     * self-termination and it doesn't return. task_kill refuses it too. */
     if (t == task_current()) {
         lua_pushboolean(L, 0);
         return 1;
     }
 
-    scheduler_remove_task(t);
-    task_destroy(t);
-    lua_pushboolean(L, 1);
+    lua_pushboolean(L, task_kill(t, gen) == TASK_KILL_OK);
     return 1;
 }
 
@@ -2165,7 +2199,9 @@ static int l_task_set_priority(lua_State *L) {
  * slm.task_pin(task_id, cpu) - Pin a task to a specific CPU.
  *
  * Wraps sched_set_task_affinity. Pass -1 (or `nil`) as the second argument
- * to clear affinity. Returns true on success, false on argument errors.
+ * to clear affinity. Returns true on success, false on argument errors or
+ * when the affinity was recorded but the task, in transit between two run
+ * queues for longer than SCHED_AFFINITY_TRANSIT_US, was not moved.
  */
 static int l_task_pin(lua_State *L) {
     if (!L) return 0;
@@ -2204,7 +2240,8 @@ static int l_task_pin(lua_State *L) {
  *
  * Wraps sched_migrate_task. Returns true on success, false if the task
  * cannot be migrated (unknown id, running, affinity conflict, target out
- * of range). Scripts can poll slm.tasks() to see the CPU assignment
+ * of range) or was in transit between two run queues (a steal, rebalance
+ * or wake in flight, sched_migrate_task rc 1): retry. Scripts can poll slm.tasks() to see the CPU assignment
  * change after the migrate.
  */
 static int l_task_migrate(lua_State *L) {

@@ -197,3 +197,48 @@ pub fn set_state(index: usize, state: ComponentState) -> Result<(), &'static str
     result
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sync::irq_sim_for_tests as sim;
+    use crate::sync::lockdep;
+
+    /// #1438: `msg_router_list` calls `component_get_info` inside the
+    /// IRQ-saving `msg_router` guard, and `schedule()`'s zombie reap runs
+    /// `component_task_cleanup` (`get_info`, `set_state`) with the
+    /// caller's IRQs, which can be masked. Both are safe only if no task
+    /// ever holds `REGISTRY_LOCK` with IRQs on (a holder that can be
+    /// preempted). Every registry operation runs here once from a task
+    /// with IRQs on and once with IRQs masked, as those two paths do;
+    /// lockdep must record the class as waited on with IRQs masked and
+    /// never as held with IRQs on, and print no report for it.
+    #[test]
+    fn registry_lock_is_never_held_preemptible() {
+        init();
+        let mut info = ComponentInfo::new();
+        info.set_name(b"s5-l6-1438");
+        info.state = ComponentState::Running;
+        for masked in [false, true] {
+            sim::set_task(7);
+            let flags = if masked { Some(sim::save()) } else { None };
+            let idx = register(info.clone()).expect("free slot");
+            assert_eq!(find_by_name(b"s5-l6-1438"), Some(idx));
+            assert!(get_by_index(idx).is_some());
+            assert!(count() >= 1);
+            set_state(idx, ComponentState::Suspended).unwrap();
+            unregister(idx).unwrap();
+            if let Some(f) = flags {
+                sim::restore(f);
+            }
+            sim::set_task(1);
+        }
+        assert!(lockdep::waited_irqs_off(&REGISTRY_LOCK));
+        assert!(
+            !lockdep::held_with_irqs_on(&REGISTRY_LOCK),
+            "component::registry was held with IRQs on: a preempted holder would hang \
+             msg_router_list or the zombie reap (#1438)"
+        );
+        assert!(!lockdep::last_report().contains("class=component::registry "));
+    }
+}

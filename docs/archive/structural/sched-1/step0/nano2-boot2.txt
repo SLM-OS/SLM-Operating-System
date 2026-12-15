@@ -1,0 +1,38 @@
+## jetson-nano-2 UEFI-direct, Step 0 baseline, boot 2 (power_cycle ~11:51Z), same image as boot 1 (SLMOS.efi 8d7b75650c093688)
+bench context
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 1152 ns
+    Mean: 161 ns (n=1000)
+    Result: ok
+bench context
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 544 ns
+    Mean: 161 ns (n=1000)
+    Result: ok
+bench ipc same 1000
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 1824 ns
+    Mean: 623 ns (n=1000)
+    Result: ok
+bench ipc same 1000
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 640 ns   p95: 672 ns   p99: 704 ns   Max: 832 ns
+    Mean: 633 ns (n=1000)
+    Result: ok
+bench ipc cross 1000
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1088 ns   p50: 1152 ns   p95: 9998720 ns   p99: 10000448 ns   Max: 10000704 ns
+    Mean: 2020105 ns (n=1000)
+    Result: ok
+bench ipc cross 1000
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1088 ns   p50: 1152 ns   p95: 9998592 ns   p99: 9999616 ns   Max: 10000608 ns
+    Mean: 1480354 ns (n=1000)
+    Result: ok
+bench idle-wakes
+  iw mode=rest cpu=0 idle=509 ticks=501 us=5000941 idle_per_s=101.7 ticks_per_s=100.1
+  iw mode=rest cpu=1 idle=500 ticks=500 us=5000941 idle_per_s=99.9 ticks_per_s=99.9
+  iw mode=rest cpu=2 idle=500 ticks=500 us=5000941 idle_per_s=99.9 ticks_per_s=99.9
+  iw mode=rest cpu=3 idle=500 ticks=500 us=5000941 idle_per_s=99.9 ticks_per_s=99.9
+  iw mode=rest cpu=4 idle=500 ticks=500 us=5000941 idle_per_s=99.9 ticks_per_s=99.9
+  iw mode=rest cpu=5 idle=500 ticks=500 us=5000941 idle_per_s=99.9 ticks_per_s=99.9

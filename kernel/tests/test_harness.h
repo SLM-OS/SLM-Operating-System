@@ -28,6 +28,7 @@ int test_harness_run_all(void);
 /* IPC tests (existing) */
 int test_suite_ipc(void);
 int test_suite_bench_kernel(void);
+int test_suite_cross_cpu_wake(void);
 
 /* Scheduler tests (existing) */
 int test_suite_scheduler(void);
@@ -70,6 +71,7 @@ int test_suite_slm_golden(void);
 
 /* Priority inheritance mutex tests */
 int test_suite_pi_mutex(void);
+int test_suite_sched_lifecycle(void);
 
 /* GPU subsystem tests */
 int test_suite_gpu(void);
@@ -112,6 +114,9 @@ int test_suite_vmm(void);
 int test_suite_coherency(void);   /* #1193, ARM64 only */
 int test_suite_nc_axis(void);     /* #1193 cacheable placement, ARM64 only */
 int test_suite_percpu_layout(void);   /* #1263 one cache line per per-CPU element */
+#if defined(CONFIG_PD_WITNESS)
+int test_suite_pd_witness(void);      /* #1287 seeded witness violations */
+#endif
 #if defined(CONFIG_LOCKDEP)
 int test_suite_lockdep(void);         /* #1365 L2 seeded lockdep violations */
 int test_suite_lockdep_final(void);   /* #1365 L2 no unlisted lockdep reports */
@@ -326,6 +331,7 @@ int test_suite_sched_trace(void);
 
 /* bench stealing --assert-shares decision (#1216) */
 int test_suite_steal_shares(void);
+int test_suite_steal_races(void);   /* S2, #1365: #1216, #139, #1122 */
 
 /* Boot-test filter parser + generated index (docs/testing.md) */
 int test_suite_test_filter(void);
@@ -368,6 +374,7 @@ int test_suite_admin_telemetry(void);
 /* Telemetry feed pub/sub event counter tests (admin & telemetry, M4) */
 int test_suite_telemetry_feed(void);
 int test_suite_rtlock(void);   /* test_rtlock.c: Rust RtLock, net_pump path + priority (#1104) */
+int test_suite_s5_l6(void);   /* test_s5_l6.c: lock-section audit unsafe rows (#1365 S5) */
 
 /* Model engine registry + .meta parser tests (admin & telemetry, M5) */
 int test_suite_model_engine(void);

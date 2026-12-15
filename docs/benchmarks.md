@@ -150,11 +150,12 @@ queue; B blocks on its queue and echoes. One sample is one round trip: two
 copied messages (`msg_send` copies, `kernel/ipc/ipc.c`) and two blocking
 receives. `same` places both tasks on CPU 1, `cross` places B on CPU 2.
 
-The cross-CPU round trip is dominated by the wake: when the receiver's CPU is
-idle in WFI, the SEV that `smp_notify_cpu` sends does not wake it, and the
-message is noticed at that CPU's next 10 ms tick
-([#1396](https://github.com/SLM-OS/SLM-Operating-System/issues/1396)). That is
-a known defect, and no cross-CPU claim is made.
+The cross-CPU figures in this document were measured when the wake dominated
+the round trip: a receiver's CPU idle in WFI did not wake on the SEV that
+`smp_notify_cpu` sent then, and noticed the message at its next 10 ms tick
+([#1396](https://github.com/SLM-OS/SLM-Operating-System/issues/1396)).
+`smp_notify_cpu` has since been changed to send an interrupt (SGI) that ends
+WFI. The comparison has not been re-run, so no cross-CPU claim is made.
 
 ### Shared Buffer Throughput (`bench shared`)
 
@@ -214,8 +215,10 @@ than Linux" result. What `results.md` supports:
 - **The CPU inference paths are much slower** than llama.cpp and ONNX Runtime
   (single-threaded, size-optimised, no tuned BLAS).
 - **Kernel-task switches and same-CPU round trips are shorter** than the Linux
-  user-thread equivalents, with the caveat above; **cross-CPU wakes are a
-  known defect** (#1396).
+  user-thread equivalents, with the caveat above. **Cross-CPU round trips were
+  measured with a known defect** (#1396: a wake waited for the other CPU's
+  next timer tick). Wakes have since been sent as an interrupt; the
+  comparison has not been re-run.
 - **Networking:** on the same USB adapter, TCP is 5-6 % slower than Linux and
   UDP from the board 10 % faster; SLM-OS's Pi 5 Ethernet does not carry bulk
   traffic ([#1425](https://github.com/SLM-OS/SLM-Operating-System/issues/1425)).

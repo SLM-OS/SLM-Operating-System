@@ -20,6 +20,7 @@
 #include "smp.h"
 #include "spinlock.h"
 #include "slm_ffi.h"
+#include "sched_test_release.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -591,6 +592,7 @@ int ai_test_extract_state_task_features(void)
     task_set_affinity(t, 0);  /* Pin to CPU 0 to avoid dispatch race */
 
     /* Add to scheduler (sets arrival_time_ns) */
+    struct sched_test_held held = sched_test_hold(t);
     scheduler_add_task(t);
 
     /* Force top-8 cache update by calling extract directly
@@ -611,16 +613,14 @@ int ai_test_extract_state_task_features(void)
             /* Deadline urgency should be small (500ms away → ~0.5) but > 0 */
             float urgency = state[offset + 1];
             if (urgency < 0.0f || urgency > 1.0f) {
-                scheduler_remove_task(t);
-                t->id = 0;
+                sched_test_release(held);
                 return -3;
             }
             break;
         }
     }
 
-    scheduler_remove_task(t);
-    t->id = 0;
+    sched_test_release(held);
 
     /* Task may not appear if top-8 cache wasn't updated yet — that's OK,
      * the cache updates on timer ticks. Just verify no crash. */
@@ -649,11 +649,11 @@ int ai_test_policy_mlp_end_to_end(void)
             return -3;
         }
         task_set_affinity(t, 0);  /* Pin to avoid cross-CPU dispatch race */
+        struct sched_test_held held = sched_test_hold(t);
         scheduler_add_task(t);
         /* With stub weights, action = (core=0, pri=0, preempt=0) is valid
          * so the AI policy should NOT fall back */
-        scheduler_remove_task(t);
-        t->id = 0;
+        sched_test_release(held);
     }
 
     /* Switch back to heuristic (triggers shutdown which logs stats) */
@@ -736,13 +736,13 @@ int ai_test_policy_dispatches_any_affinity(void)
     }
 
     /* Don't set affinity — default is CPU_AFFINITY_ANY */
+    struct sched_test_held held = sched_test_hold(t);
     scheduler_add_task(t);
 
     /* AI policy should assign to a valid CPU */
     uint32_t assigned = t->assigned_cpu;
 
-    scheduler_remove_task(t);
-    t->id = 0;
+    sched_test_release(held);
     sched_set_policy(sched_find_policy("heuristic"));
 
     /* Verify assigned CPU is valid (real weights may pick any core) */
@@ -831,6 +831,7 @@ int ai_test_scheduler_stress(void)
     sched_set_policy(mlp);
 
     struct task *tasks[20];
+    struct sched_test_held held[20];
     int created = 0;
 
     /* Create tasks with varying priorities */
@@ -848,13 +849,13 @@ int ai_test_scheduler_stress(void)
         }
 
         task_set_affinity(tasks[i], 0);
+        held[i] = sched_test_hold(tasks[i]);
         scheduler_add_task(tasks[i]);
     }
 
     /* Remove all tasks */
     for (int i = 0; i < created; i++) {
-        scheduler_remove_task(tasks[i]);
-        tasks[i]->id = 0;
+        sched_test_release(held[i]);
     }
 
     sched_set_policy(sched_find_policy("heuristic"));
@@ -880,9 +881,9 @@ int ai_test_mixed_policy_switch(void)
         struct task *t = task_create("mixed", nop_entry, NULL);
         if (!t) return -3;
         task_set_affinity(t, 0);
+        struct sched_test_held held = sched_test_hold(t);
         scheduler_add_task(t);
-        scheduler_remove_task(t);
-        t->id = 0;
+        sched_test_release(held);
 
         /* Switch back to heuristic */
         if (sched_set_policy(heur) < 0) return -4;
@@ -890,9 +891,9 @@ int ai_test_mixed_policy_switch(void)
         /* Dispatch another task */
         t = task_create("mixed2", nop_entry, NULL);
         if (!t) return -5;
+        held = sched_test_hold(t);
         scheduler_add_task(t);
-        scheduler_remove_task(t);
-        t->id = 0;
+        sched_test_release(held);
     }
 
     return 0;
@@ -941,12 +942,13 @@ int ai_test_policy_fallback(void)
         return -1;
     }
 
+    struct sched_test_held held = sched_test_hold(t);
     irq_flags_t flags = irq_save();
     scheduler_add_task(t);
     uint32_t assigned = t->assigned_cpu;
     scheduler_remove_task(t);
-    t->id = 0;
     irq_restore(flags);
+    sched_test_release(held);   /* IRQs on: may wait for another CPU (#1396) */
 
     sched_set_policy(sched_find_policy("heuristic"));
 
@@ -983,12 +985,13 @@ int ai_test_policy_respects_isolation(void)
     struct task *probe = task_create("iso_probe", nop_entry, NULL);
     if (!probe) { result = -2; goto cleanup; }
 
+    struct sched_test_held held = sched_test_hold(probe);
     irq_flags_t flags = irq_save();
     scheduler_add_task(probe);
     uint32_t ai_core = probe->assigned_cpu;
     scheduler_remove_task(probe);
-    probe->id = 0;
     irq_restore(flags);
+    sched_test_release(held);   /* IRQs on: may wait for another CPU (#1396) */
 
     /* If AI picks core 0, we can't isolate it (boot CPU). Pick core 1 instead. */
     isolate_core = (ai_core == 0 || ai_core >= cpu_count) ? 1 : ai_core;
@@ -1002,12 +1005,13 @@ int ai_test_policy_respects_isolation(void)
     struct task *t = task_create("iso_test", nop_entry, NULL);
     if (!t) { result = -3; goto cleanup; }
 
+    held = sched_test_hold(t);
     flags = irq_save();
     scheduler_add_task(t);
     uint32_t assigned = t->assigned_cpu;
     scheduler_remove_task(t);
-    t->id = 0;
     irq_restore(flags);
+    sched_test_release(held);   /* IRQs on: may wait for another CPU (#1396) */
 
     /* The task must NOT be on the isolated core */
     if (assigned == isolate_core) { result = -4; goto cleanup; }

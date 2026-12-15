@@ -11,6 +11,7 @@
 #include "gic.h"
 #include "timer.h"
 #include "sched.h"
+#include "task.h"
 #include "preempt.h"
 #include "pmu.h"
 #include "dtb.h"
@@ -144,16 +145,59 @@ int cpu_logical_id(uint64_t mpidr)
 }
 
 /*
- * ARM64 backend for smp_notify_cpu() (see include/smp.h).
+ * ARM64 backend for smp_notify_cpu() (see include/smp.h, #1396).
  *
- * Issues SEV. Any CPU currently in WFE falls through to its idle
- * loop, which re-checks its run queue. On ARM64 all secondary-CPU
- * idle paths use WFE (see idle_task_func in sched.c); the BSP uses
- * WFI. SEV wakes WFE but not WFI — that's fine because the BSP runs
- * schedule() on every local timer tick anyway.
+ * Mechanism. The wake must end whatever the target's idle loop waits in
+ * (sched.c idle_task_func):
+ *   - SMP_NOTIFY_SGI builds idle in WFI on every CPU (QEMU virt, and the
+ *     default Pi 5 and Jetson builds, which need WFI so the per-CPU
+ *     timer tick preempts on secondaries). SEV is a WFE wake-up event
+ *     only and does not end WFI, so the old SEV-only notify left a task
+ *     queued to an idle CPU waiting for that CPU's next tick (up to
+ *     10 ms; `bench ipc cross` p50 9.999 ms on Pi 5, #1396). These
+ *     builds send SGI_RESCHED: an interrupt pending at the CPU interface
+ *     ends WFI whether or not PSTATE.I masks it. An SGI that arrives
+ *     while the target's idle loop runs with IRQs unmasked outside WFI
+ *     (after its schedule() found the queue empty, before the masked
+ *     pre-WFI check) is taken there and ends nothing; the handler
+ *     therefore sets smp_wake_sgi_seen[cpu], and the idle loop skips its
+ *     WFI when the flag is set (ordering argument in idle_task_func).
+ *   - The other ARM64 builds idle in WFE on the secondaries (CPU 0 WFIs
+ *     and is tick-bound, unchanged) and keep SEV; on stock-BL31 Jetson
+ *     an SGI would be routed to EL3, so it must not be sent there.
+ *
+ * Why an SGI rather than idling in WFE with the timer still able to wake
+ * it: WFE with PSTATE.I clear would also wake on the tick (an unmasked
+ * pending IRQ is a WFE wake-up event), but every spin_unlock on any CPU
+ * issues SEV, which sets the event register of every CPU, so an idle
+ * WFE loop wakes on all lock traffic in the system and on its own
+ * unlocks (the local event register is set by its own SEV). Measured on
+ * Jetson in coherency run 3: 53,000 to 205,000 idle passes per second
+ * per CPU at rest against 100 with WFI (#1226, closed). A directed SGI
+ * wakes exactly the CPU that gained work and leaves the others asleep.
+ *
+ * Callers (all release the target's rq_lock just before the call; each
+ * needs the target, if idle, to run schedule() promptly, and nothing
+ * more: none needs the target preempted when it is busy):
+ *   - scheduler_add_task_to_cpu() (sched.c): new task placement, and
+ *     through scheduler_add_task() every wake path that re-queues a
+ *     blocked task: IPC wake (ipc.c), task_wake_sleepers (task_sleep.c),
+ *     pi_mutex hand-off (pi_mutex.c), cpu_supervisor, load balancing
+ *     (sched_balance_tick via scheduler_add_task_to_cpu).
+ *   - sched_reposition_task() (sched.c): a queued task moved forward;
+ *     an idle target re-picks.
+ *   - sched_migrate_task() (sched.c): a task moved onto target_cpu.
+ * Ordering: the caller inserts the task and releases the target's
+ * rq_lock (store-release) before calling here; gic_send_sgi's DSB ISHST
+ * makes those stores complete (observable by every CPU in the Inner
+ * Shareable domain) before the SGI is generated. So when the target
+ * takes the SGI, any later rq_lock acquire on it observes the release
+ * and the insert. That DSB is load-bearing for the idle loop's flag
+ * check (idle_task_func), which trusts "SGI taken" to mean "the task is
+ * visible to my next schedule()".
  *
  * Platform-shared: the x86-64 backend is in kernel/arch/x86_64/platform_x86.c.
- * This definition only compiles when the target is not X86_64.
+ * This file only compiles when the target is not X86_64.
  */
 void smp_notify_cpu(uint32_t logical_cpu)
 {
@@ -163,7 +207,122 @@ void smp_notify_cpu(uint32_t logical_cpu)
     if (logical_cpu >= cpu_count) {
         return;
     }
+#if defined(SMP_NOTIFY_SGI)
+    /* IRQs masked so the sender id is stable and the count (owner row,
+     * plain increment) cannot be torn by this CPU's own IRQ path, which
+     * also notifies (tick -> task_wake_sleepers). */
+    irq_flags_t f = irq_save();
+    uint32_t self = cpu_id();
+    if (self < MAX_CPUS) {
+        smp_resched_sgi_sent[self].to[logical_cpu]++;
+    }
+    gic_send_sgi(SGI_RESCHED, logical_cpu);
+    irq_restore(f);
+#else
     __asm__ volatile("sev" ::: "memory");
+#endif
+}
+
+/* SGIs taken per CPU (smp.h). Incremented only by the owning CPU, in its
+ * IRQ handler, so a plain increment is enough. */
+percpu_u64_t smp_resched_sgi_count[MAX_CPUS];
+
+/* Wake recorded for the idle loop (smp.h, #1396 round 2). */
+percpu_u32_t smp_wake_sgi_seen[MAX_CPUS];
+
+/* Sent counts and the wake-source trace (smp.h). */
+struct smp_sgi_sent_row smp_resched_sgi_sent[MAX_CPUS];
+volatile uint32_t smp_wake_trace_on;
+struct smp_wake_trace_row smp_wake_trace[MAX_CPUS];
+percpu_u32_t smp_wake_in_tick[MAX_CPUS];
+
+uint64_t smp_resched_sgi_sent_to(uint32_t target)
+{
+    uint64_t sum = 0;
+    if (target >= MAX_CPUS) {
+        return 0;
+    }
+    for (uint32_t s = 0; s < MAX_CPUS; s++) {
+        sum += smp_resched_sgi_sent[s].to[target];
+    }
+    return sum;
+}
+
+/*
+ * Record one cross-CPU notify in the sender's row (diagnostic only).
+ * Called with or without IRQs masked; masks them itself so this CPU's
+ * tick cannot interleave with a task-context update of the same row.
+ * Only the sender writes its row; the reader (bench idle-wakes) reads
+ * after turning the trace off.
+ */
+void smp_wake_trace_note(uint32_t target, const struct task *t,
+                         uint32_t site)
+{
+    if (t == NULL || target >= MAX_CPUS) {
+        return;
+    }
+    irq_flags_t f = irq_save();
+    uint32_t self = cpu_id();
+    if (self < MAX_CPUS && self != target) {
+        struct smp_wake_trace_row *r = &smp_wake_trace[self];
+        uint8_t tick = smp_wake_in_tick[self].v ? 1u : 0u;
+        uint32_t i;
+        for (i = 0; i < SMP_WAKE_TRACE_SLOTS; i++) {
+            struct smp_wake_trace_ent *e = &r->e[i];
+            if (e->n == 0) {
+                e->tid = t->id;
+                e->target = (uint8_t)target;
+                e->site = (uint8_t)site;
+                e->in_tick = tick;
+                uint32_t k = 0;
+                for (; k + 1 < SMP_WAKE_TRACE_NAME && t->name[k]; k++) {
+                    e->name[k] = t->name[k];
+                }
+                e->name[k] = '\0';
+                e->n = 1;
+                break;
+            }
+            if (e->tid == t->id && e->target == target && e->site == site &&
+                e->in_tick == tick) {
+                e->n++;
+                break;
+            }
+        }
+        if (i == SMP_WAKE_TRACE_SLOTS) {
+            r->other++;
+        }
+    }
+    irq_restore(f);
+}
+
+/*
+ * Runs on the target CPU (IRQ context, after the EOI). The count is for
+ * diagnostics; the flag is what makes the wake reliable: an SGI taken
+ * while the idle loop is between its schedule() and its masked pre-WFI
+ * check ends no WFI, and without the flag that loop would then WFI with
+ * a task queued until its next tick (the 10.003 ms round trip seen once
+ * on pi-5-1). The idle loop reads and clears the flag on this same CPU.
+ */
+void smp_resched_sgi_handler(void)
+{
+    uint32_t cpu = cpu_id();
+    if (cpu < MAX_CPUS) {
+        smp_resched_sgi_count[cpu].v++;
+        __atomic_store_n(&smp_wake_sgi_seen[cpu].v, 1, __ATOMIC_RELAXED);
+    }
+}
+
+/*
+ * Enable SGI_RESCHED on the calling CPU (smp.h). Priority 0xA0: below
+ * the timer PPI's default 0x80, above the GIC_PRIORITY_LOW (0xF0)
+ * mask. Enabled on every ARM64 build so a stray SGI_RESCHED is handled
+ * (counted) rather than masked as "unhandled"; only SMP_NOTIFY_SGI
+ * builds send it.
+ */
+void smp_resched_sgi_percpu_init(void)
+{
+    gic_set_priority(SGI_RESCHED, 0xA0);
+    gic_enable_irq(SGI_RESCHED);
 }
 
 /*
@@ -349,6 +508,7 @@ void secondary_init(uint32_t logical_cpu_id)
     /* Initialize per-CPU GIC interface */
     DEBUG_PRINT("CPU %u: GIC percpu init...", logical_cpu_id);
     gic_percpu_init();
+    smp_resched_sgi_percpu_init();   /* #1396 cross-CPU wake */
     DEBUG_PRINT("CPU %u: GIC percpu done", logical_cpu_id);
 
     /* Initialize per-CPU timer */
@@ -670,6 +830,9 @@ void smp_init(void)
     /* Mark CPU 0 (boot CPU) as online */
     cpu_data[0].online = true;
     cpus_online = 1;
+
+    /* CPU 0's half of the #1396 wake SGI; gic_init() ran before us. */
+    smp_resched_sgi_percpu_init();
 
     /* Record CPU 0's CurrentEL into its per-CPU slot. Must come after
      * init_cpu_map() (which resets every slot) but before secondaries

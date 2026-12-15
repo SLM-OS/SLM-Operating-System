@@ -106,6 +106,73 @@ finished. Bound a wait at no less than what it needs on the slowest kernel,
 rounded up, and at 1 s or more unless measured: a pass returns as soon as the
 condition holds. `test_wait.h` gives the rule.
 
+### Reading Where the Scheduler Put a Task
+
+Under `WORK_STEALING=ON` an unpinned task added to a CPU's queue is also on
+that CPU's steal deque, and any idle CPU may take it, and change its
+`assigned_cpu`, before the test reads it. Masking IRQs on the test's own CPU
+does not stop the other CPUs. Several scheduler tests failed this way in
+QEMU `WORK_STEALING=ON` runs (#1233). A test that checks the placement of an
+unpinned task reads it inside a CPU fence (`test_wait.h`):
+
+```c
+irq_flags_t flags;
+bool fenced = test_cpu_fence_begin("what", TEST_WAIT_S(5), &flags);
+uint32_t placed = UINT32_MAX;
+if (fenced) {
+    scheduler_add_task(t);
+    placed = t->assigned_cpu;
+    scheduler_remove_task(t);
+    fenced = test_cpu_fence_end(flags);
+}
+TEST_ASSERT_TRUE(fenced);
+TEST_ASSERT_EQUAL_UINT32(0, placed);
+```
+
+`test_cpu_fence_begin()` masks IRQs on the caller and runs a pinned,
+IRQs-masked spinner on every other CPU, and returns once each one is
+spinning; until `test_cpu_fence_end()` no other CPU enters `schedule()`, so
+nothing can steal, run or move a queued task. Inside the window: no
+`TEST_ASSERT` (an assert returns from the test and would leave the other CPUs
+spinning), no yield or sleep, nothing that waits on another CPU. Record the
+values and assert after the end. A task the test must keep on one CPU for
+its whole life, rather than just read, is pinned instead
+(`task_set_affinity()`), as `test_benchmark_context_switch` does.
+
+Create the tasks before the fence (`task_create` allocates and may wait;
+`test_cpu_fence_begin()` itself creates its spinners before it masks IRQs),
+and reclaim a task that was queued and removed but never ran with
+`t->state = TASK_TERMINATED; task_destroy(t);` after the fence. The older
+`t->id = 0` frees the slot but leaks the 256 KB stack, and on a task another
+CPU had taken it freed a slot still queued or running elsewhere (the #1213
+class). `test_scheduler.c` notes each task's slot id and generation with
+`unrun_note(t)` right after `task_create` and reclaims through
+`reap_unrun(t, queued_on)`. It returns false, prints `[reap_unrun]` and
+leaves the slot untouched if the slot no longer holds the noted task (id
+or generation changed: the run-queue reaper destroyed it, or the slot was
+reused), if the task ran (`switches`, `on_cpu`, state no longer
+`TASK_READY`), or if it is no longer on the CPU read right after the add;
+only when all of that holds does it reclaim, with `task_destroy_gen()` and
+the noted generation. Each test asserts the result after the fence, so a
+test whose fence stopped working fails, and does not destroy a task that
+ran elsewhere or a slot the reaper already freed. `reap_unrun` cannot see
+a task a thief holds mid-steal (off the queue, not yet queued or run: it
+still reads as never run), so a reclaim that could race a steal also
+checks, inside the fence, that the task is still on its queue right before
+the remove (`test_multiple_cores_isolated`,
+`test_migrate_stolen_task_no_double_queue`); `test_multiple_cores_isolated`
+also requires that the remove took it off (`ready_count` one lower and the
+task gone from the queue), since the walk and the remove are two steps. Isolating every other CPU is
+not enough on its own: a CPU already inside a steal when it was isolated
+can still take the task, so `test_multiple_cores_isolated` uses the fence
+too (pinned spinners run on isolated CPUs). A test needs no fence only when
+no other CPU can steal or run the task: when the task is pinned to the
+caller's own CPU, which has IRQs masked. A
+task pinned to another CPU can be run there at once (it is queued on that
+CPU, which is notified), so `test_pinned_task_runs_on_isolated` uses the
+fence too: its spinner holds that CPU. The fence is exercised only on ARM64; it compiles
+on x86-64 but no x86-64 test calls it.
+
 ### Test Output Format
 
 ```
@@ -611,6 +678,25 @@ make test TEST_FILTER=test_preempt_flag_follows_migrated_task TEST_REPEAT=50
 make test TEST_TIMEOUT=600 TEST_FILTER=... TEST_REPEAT=...   # long runs
 ```
 
+**Race-forcing targets are manual.** `make test-task-current-ri` (ARM64;
+#1262, #1505, #1512) builds the test kernel with `RACE_INJECT=ON
+WORK_STEALING=ON SWO_DIAG=ON` and runs the five `task_current()` / sleep
+queue forcing tests 20 times each (`TASK_CURRENT_RI_REPEAT`); the log is
+`build/kernel-test/test-task-current-ri.log`. Neither `make test` nor the
+CI skill runs it, and the same tests in the default suite hold no window
+open, so they do not exercise the race: run it by hand after changes to
+`task_current()`, the sleep queue or task exit.
+
+The #1512 sleep-queue tests that need no injection run in the default
+suite (boot-test kernels): `test_task_exit_leaves_sleep_queue`,
+`test_destroyed_sleeper_leaves_sleep_queue`,
+`test_sleep_wake_skips_terminated_sleeper`,
+`test_destroyed_linked_task_leaves_sleep_queue` and
+`test_sleep_wake_skips_terminated_linked_task`. Two more run only under
+`make test-task-current-ri`: `test_sleep_queue_slot_reuse_after_misread`
+(the #1262 chain) and `test_wake_in_flight_skips_exited_task` (a waker
+holding an exited task, point 501).
+
 **Deviation from a boot argument (switch gauntlet run 5).** Run 5's brief
 asked for a filter passed as a kernel command line or boot argument on all
 three hardware paths. The command-line source exists and Pi 5 can use it
@@ -620,6 +706,78 @@ the board (the installed kexec helper and the ESP boot entry), which run
 5's rules forbid, so Jetson uses the build-time filter instead. The
 command-line parser is covered by `kernel/tests/test_test_filter.c`; it has
 not been exercised on hardware by run 5's C1.
+
+### Forced-window race tests (`STEAL_RACES=ON`, #1365)
+
+`kernel/tests/test_steal_races.c` holds four work-stealing race tests:
+`test_steal_aba_recycled_slot` (#139), `test_steal_midswitch_outgoing_task`
+(#1216), `test_pi_mutex_waiter_steal` (#1122) and
+`test_task_current_migration` (#1505). They need `WORK_STEALING=ON` and
+are skipped without it. On x86-64 the platform default is on, so plain `make test` builds them;
+on QEMU ARM64 only `make test WORK_STEALING=ON` builds them.
+
+In a plain `make test` they run as short natural-rate stress. The forced
+configuration holds the racing windows open with delay points
+(`RACE_INJECT=ON`, `kernel/include/race_inject.h`, S2 points 301, 302, 310
+and 320 in `kernel/include/steal_race.h`) and adds the switch-in
+generation/owner check (`SWITCH_CHECK=ON`):
+
+```bash
+make test-steal-races                    # ARM64, own build dir build/steal-races
+make test-steal-races PLATFORM=X86_64    # x86-64, where every CPU takes ticks
+make test STEAL_RACES=ON STEAL_RACE_REPEAT=350   # same, in build/, more repeats
+```
+
+`STEAL_RACES=ON` sets `WORK_STEALING=ON RACE_INJECT=ON SWITCH_CHECK=ON
+RUNTIME_TEST=OFF`, filters to the four tests and repeats each
+`STEAL_RACE_REPEAT` times (default 20). `make test-steal-races` builds in
+`build/steal-races`, so the cached `RACE_INJECT`/`SWITCH_CHECK` options do
+not leak into `build/kernel-test`. CI runs it as the `qemu-test-steal-races`
+row of the qemu-test job (ARM64).
+
+What each configuration detects, measured on the scheduler-gauntlet S2
+mutants (the switch-in `on_cpu` check in `pick_ready_locked` bypassed; the
+generation check in `sched_try_steal` removed):
+
+| Configuration | `on_cpu` check bypassed | generation check removed |
+|---|---|---|
+| `STEAL_RACES=ON`, ARM64 and x86-64 | fails on the first iteration: `switch_check bad_gen` (SWITCH_CHECK), workers did not finish | fails every iteration: "earlier life's deque entry accepted" (the test's own check) |
+| `make test WORK_STEALING=ON` (ARM64) | fails on the first iteration: the test's "workers did not finish" assertion (the task resumed on a stack another CPU was still using; one iteration also tripped the test's stale-context check) | fails 20 of 20 iterations, the test's own check |
+| `make test PLATFORM=X86_64` | fails: "workers did not finish" for the mid-switch test, and the test's own stale-context check ("task resumed from a stale context") for the pi-waiter test | fails 20 of 20 iterations with `STEAL_RACES=ON`; plain x86-64 not measured |
+| `make test` (QEMU ARM64 default) | not built (`WORK_STEALING` off) | not built |
+
+The tests' double-run detectors (a per-task running-on word and a
+generation stamp) seldom fire on their own: a task resumed from a stale
+context usually crashes or hangs before it reaches the check, so most
+detections come from SWITCH_CHECK or from the "did not finish" assertion.
+`test_task_current_migration` prints `WINDOW-NOT-EXERCISED` when no call
+migrated between its two `cpu_id()` reads (the usual case without
+`RACE_INJECT` on ARM64 QEMU, where only CPU 0 takes ticks): such a run did
+not test the #1505 window. With `RACE_INJECT=ON` it fails instead after
+`TC_UNEXERCISED_MAX` (10) consecutive iterations in which no call migrated
+(a 350-iteration forced run on ARM64 QEMU at c690886b had 55 unexercised
+iterations, at most 2 in a row), so `STEAL_RACES=ON` cannot pass
+without testing the window.
+
+`test_steal_deque_push_cost` (`kernel/tests/test_steal_deque.c`, runs in
+every test kernel) is a measurement, not a check: it prints `dq-cost:`
+lines with the ns per `steal_deque_push` at 1, 16, 32 and 64 entries
+(task absent, task present) and for a push into a full index range with
+`NULL` holes (the compaction path) in two layouts: holes at the oldest
+slots ("no-move", no entry moves) and at the newest ("move", up to 63
+entries move). It asserts only the state the sequence leaves: the deque
+size and, for compaction, the new `top` and the oldest surviving entry,
+which check that each layout is the one it claims. Each timed loop runs
+after an untimed warm-up pass, and the timing functions are page-aligned
+with one shared rebuild function, because QEMU TCG does not chain jumps
+across a guest 4 KiB page and a page-straddling loop distorted the
+x86-64 compaction figures by up to 12 us. Figures and their limits: `docs/scheduler.md`,
+"Work stealing".
+`test_pi_mutex_waiter_steal` also checks the owner the mutex recorded:
+on return from `pi_mutex_lock` it must be the caller. A wrong owner is
+the #1505 signature (`task_current()` read as another CPU's task); on the
+pre-fix code it accompanied every failing iteration of the test on
+x86-64.
 
 ### Fault Dumps
 
@@ -748,6 +906,53 @@ A list link overwritten by something other than the PMM is therefore
 reported at the first suite boundary after the write, which names the
 suite to look in.
 
+### Cross-CPU Wake Tests (`make test-sched-wake`, #1396)
+
+`kernel/tests/test_cross_cpu_wake.c` checks that a wake sent to an idle CPU
+ends its WFI instead of waiting for its tick. `make test` runs the idle and
+ping-pong latency tests, but real-time QEMU also measures the host there, so
+they fail only when more than 75% of the graded wakes take 1 ms or longer.
+With six busy loops on the 8-core build host the worst run of a fixed tree was
+46.5% (57.5% came from `8197e79b`, the tree before the lost-wake fix); with
+the wake reverted to SEV only, the best run was 88%. `make test` therefore
+catches a wake that never ends WFI, not a rare lost one. That is what the
+second target is for:
+
+```bash
+make test-sched-wake                        # QEMU ARM64
+make test-sched-wake PLATFORM=X86_64        # QEMU x86-64, forced step only
+make test-sched-wake SCHED_WAKE_REPEAT=50   # more passes of the forced tests
+```
+
+| Step | Test kernel | Tests | Fails when |
+|------|-------------|-------|------------|
+| `forced`, both platforms | `SWITCH_WINDOW_TEST=ON`, real time | `test_wake_in_switch_window` | more than 5% of 1000 wakes forced into the switch window of a CPU going idle wait for its tick (x86-64 with the idle loop's drop-record check removed: 50%; with it 1 of 50,000 under the 200% CPU quota described below and 0 of 100,000 at 400%) |
+| `forced`, ARM64 | also `RACE_INJECT=ON`, same kernel | `test_wake_in_idle_pre_wfi_window`, `test_spawn_returns_id_of_finished_task`, `test_release_of_picked_task` | a wake forced into the idle loop's pre-WFI window is lost; a spawn returns id 0 for a task that already exited; a task picked between a test's add and remove is freed while it runs |
+| `icount`, ARM64 | `XWAKE_STRICT=ON`, `-icount shift=0,sleep=off` | `test_wake_of_idle_cpu_is_well_under_a_tick`, `test_wake_ping_pong_between_secondaries` | any wake takes 1 ms or longer |
+
+A named test that fails, is ignored or never runs fails the target. The logs
+are `build/sched-wake-forced.log` and `build/sched-wake-icount.log`
+(`build/sched-wake-forced-x86_64.log` on x86-64), and each step keeps its own
+build directory. `make test` does not run it: it builds two more test kernels
+(3 to 4 minutes in all from clean, about 15 s of that in QEMU per step at the
+default 5 passes). The `test-sched-wake` jobs of
+`.github/workflows/build-matrix.yml` run it for both platforms on every pull
+request to main and nightly, and a failure fails the job. Run it by hand when a change touches the idle
+loop, `smp_notify_cpu()`, the resched interrupt handlers or the point where a
+task becomes visible to another CPU. On Pi 5 and Jetson the same tests are
+strict in any test kernel; build it with `RACE_INJECT=ON` and `TEST_FILTER`
+for the forced ones.
+
+Each slow ping-pong trip prints `ticks=A/B`, the timer ticks the two CPUs
+took during it, and `dropped_ipis=A/B`, the x86-64 reschedule IPIs dropped in
+the switch window. A lost wake ends at the waiting CPU's own tick, so a slow
+trip with `ticks=0/0` is not one. On x86-64 under `make test` a few trips per
+1000 are slow for another reason, the `CPUQuota=200%` that `make test` puts on
+QEMU: in 200,000 trips at 200% 313 and 287 took 2 ms or longer, and at 400%
+none did (5 trips over 1 ms, 1.4 ms at most). In the full suite 10 of 10 runs
+at 400% had no slow trip, against one in each of 6 runs at 200%. With the idle
+loop's check removed, 1,304 of 20,000 were slow at 400%, every one with a tick.
+
 ### LOCKDEP (Spinlock Discipline Checks)
 
 Test kernels (`make test`, `kernel-test`, both arches) build with
@@ -759,6 +964,113 @@ violation per check on test-only classes; `test_suite_lockdep_final`
 (last suite) prints `[LOCKDEP] summary: ...` and fails if any report came
 from a class outside the seeded tests. Design and checks:
 `docs/lockdep.md`.
+
+### PD_WITNESS (preempt_disabled[] Protocol Checks, #1287)
+
+Test kernels build with `PD_WITNESS=ON` by default (both arches);
+`make test PD_WITNESS=OFF` builds without it, and production `make kernel`
+images leave it off (`make kernel PD_WITNESS=ON` turns it on there). Off,
+the hooks are empty macros and `kernel/sched/pd_witness.c` is not built.
+The checks, all read with the tick masked (`kernel/include/pd_witness.h`):
+W1 the flag of the CPU a task resumes on in `schedule()` is 1 before the
+post-switch clear, W2 it is 0 after it, W1F/W2F the same around
+`task_entry_trampoline`'s clear, W3 every store to `preempt_disabled[idx]`
+(every C store outside `kernel/tests/`, including the Pi 5 `irqtest single`
+diagnostic, goes through `PD_STORE`; `resched_trampoline` calls the check
+from assembly) is made by CPU `idx`, and W4 `schedule()`'s no-switch return
+leaves the flag as it was when the run-queue lock was taken. A violation
+prints `[PDW] violation <kind>: cpu=... task ... expected=... observed=...
+detail=<site>` (the first 8; printed without the UART lock, since some
+checks run under `rq_lock` with IRQs masked, so a line can interleave with
+other output). The end-of-run report also counts W3 violations per store
+site (`site<N>` = `PDW_SITE_*` in `pd_witness.h`; the seeded test's site 99
+shows as `site>=15`). A report reads every counter once and the verdict
+uses the same read, so its lines agree even while violations keep
+arriving: the site counts never exceed the owner total, and the per-CPU
+lines sum to the totals. At the end of every run (full suite, filtered
+run, `ktest`) the harness prints
+
+```
+[PDW] end of run: checks resume=... exit=... first-run=... first-exit=... owner=... early-ret=...
+[PDW] end of run: violations resume=0 ... seeded=6 unexpected=0
+[PDW] end of run: owner violations by site: site>=15:1
+[PDW] [PASS] no unexpected witness report
+```
+
+and fails the run (`[PDW] [FAIL] N unexpected witness report(s)`, one
+failure in the total) on any violation outside `test_suite_pd_witness`,
+which seeds one per kind inside `pd_witness_seed_begin()`/`_end()`.
+
+**Forcing tests (`RACE_INJECT=ON`, ARM64).** `test_pdmf_*` in
+`kernel/tests/test_scheduler.c` run the worker loop of
+`test_preempt_flag_follows_migrated_task` under delays armed at the points
+of `kernel/include/pd_race_points.h` (schedule()'s resume, clear, switch
+window and early return, the steal after the victim's flag check, the first
+run, both sides of `resched_trampoline`'s `bl schedule`, and the worker's
+own read gap), in one of two load designs:
+
+- mover (`test_pdmf_unpinned_*`, `_masked_read_gap`, `_resume`, `_clear`,
+  `_window_steal`, `_first_run`, `_early_ret`, `_tramp`, `_all`): spinners
+  on CPUs 1 and 2, the unpinned workers woken there and moved to CPU 3 with
+  `sched_migrate_task()` when found READY. The mover takes nearly every
+  requeued worker, so these runs move workers by migration; they steal
+  about once per run (`steals=` in the printed line), and
+  `test_pdmf_window_steal` covers the held switch window with migrations,
+  not with steals in it.
+- steal (`test_pdmf_steal`, `_steal_window`, `_steal_unpinned`): no mover;
+  the workers stay unpinned and loop on `task_sleep_ms(1)`, so every
+  wake-up publishes them for stealing on the CPU the policy picks, with one
+  spinner on each busy CPU (1-2, or 1-3 with 6 or more CPUs) and the other
+  CPUs idle as thieves. The line prints each CPU's steals, its steals of a
+  task whose `on_cpu` was still 1 (`oncpu_steals=`, taken inside the
+  previous CPU's switch window; counted only in `RACE_INJECT` builds) and
+  the reads per CPU. `_steal_window` forces the steal into the window
+  (thief delayed 3 ms after the victim's flag check, window held 2 ms).
+  With `WORK_STEALING=ON` the steal tests also assert that the run stole
+  tasks and that the workers read on a thief CPU. Without it (QEMU's
+  default) nothing is stolen: they still check the reads and the witness,
+  then end as IGNORE ("no work stealing in this build"), not as a pass.
+
+Each nonzero flag read is classified from the task's switch count read
+before `cpu_id()`, right after the flag load and again (masked, with the
+CPU id and that CPU's flag) after it: `fresh` (no switch between the two
+reads: the task read its own CPU's flag as nonzero, a kernel defect),
+`bad_moved` (switched between the reads and on another CPU at the flag
+load: the test race), `same_cpu` (switched and back on the CPU it read
+before the flag load: a kernel defect), `indet` (switched again after the
+flag load) and `pd2` (the masked re-read of the current CPU's flag is
+nonzero: a kernel defect). Every test asserts `fresh`, `same_cpu` and `pd2`
+are 0 and no unexpected witness report; the masked shape asserts no
+nonzero read at all. `test_pdmf_unpinned_read_gap` and
+`test_pdmf_steal_unpinned` use the read of the test as it was when #1284
+was seen (IRQs open between the two reads) and read moved flags by design;
+those counts are printed, not asserted. The trampoline points are hit only
+on Pi 5 and Jetson (`SECONDARY_PREEMPT` is not built for QEMU).
+
+```bash
+make test RACE_INJECT=ON WORK_STEALING=ON \
+    TEST_FILTER=test_pdmf_unpinned_read_gap,test_pdmf_masked_read_gap,test_pdmf_steal_window \
+    TEST_REPEAT=30 TEST_TIMEOUT=550
+```
+
+### Boot-Test Hooks (Lock Holds and Rescues)
+
+Some regression tests reproduce a hang: a task holds a lock and then
+cannot run, and after a timeout the harness frees the stuck waiter so
+the suite can report the failure (`kernel/tests/test_s5_l6.c`, epic
+#1365 S5). The hooks that hold and force-release locks for them (the
+Rust heap and inference-engine locks, `lua_msg_subs_lock`, the
+`ai_hailo` fake-device and counter hooks) exist only in boot-test
+builds: C code under `ENABLE_BOOT_TESTS`, Rust code under the runtime's
+`boot_test_hooks` cargo feature, which `runtime-kernel-test` turns on
+for every test kernel and `make runtime` (production) leaves off. Every
+image compiles the test sources, so a test that needs a hook sits under
+`#if defined(ENABLE_BOOT_TESTS)`. The holder's release and the rescue
+go through one compare-exchange (`sync::test_hold::Handoff`), so only
+one of them clears the lock word. `runtime-kernel-test` also turns on
+the runtime's `heap_stats` feature (the Rust heap's lock-section timing
+that `test_s5_heap_section_stats` reads); production images build
+without it unless `HEAP_STATS=ON`.
 
 ### LOCKDEP: No UART Output Under the GPU Dispatch Lock (#1365 L4)
 

@@ -17,6 +17,7 @@
 #include "syscall.h"
 #include "slot_trace.h"
 #include "fault_dump.h"
+#include "arch.h"
 #include <stdint.h>
 
 /* Timer IRQ numbers — Generic Timer PPIs.
@@ -334,8 +335,11 @@ void el1_sync_handler(struct trap_frame *tf)
  */
 void el1_irq_handler(void)
 {
-    /* Acknowledge interrupt */
-    uint32_t irq = gic_acknowledge();
+    /* Acknowledge interrupt. EOIs below write back the whole IAR value:
+     * on GICv2 an SGI's IAR carries its source CPU, which the EOI must
+     * repeat (gic.h, #1396); for every other interrupt iar == irq. */
+    uint32_t iar = gic_acknowledge();
+    uint32_t irq = GIC_IAR_INTID(iar);
 
     /* Spurious interrupt? */
     if (irq == 1023) {
@@ -362,14 +366,25 @@ void el1_irq_handler(void)
          * increments and silently skew the diag value. */
         static volatile uint32_t timer_irq_entered;
         __atomic_fetch_add(&timer_irq_entered, 1, __ATOMIC_RELAXED);
-        gic_end_interrupt(irq);
+        gic_end_interrupt(iar);
         timer_handler();
         return;  /* EOI already done, don't do it again */
     }
 
+    case SGI_RESCHED:
+        /* Cross-CPU wake from smp_notify_cpu() (#1396). If this CPU was
+         * in WFI, the pending SGI ended it. It may instead have been
+         * running: a task, or the idle loop outside WFI. The handler
+         * counts the SGI and sets smp_wake_sgi_seen[cpu], so the idle
+         * loop skips its next WFI and its yield() picks up the queued
+         * task; a running task picks it up at its next schedule(). */
+        gic_end_interrupt(iar);
+        smp_resched_sgi_handler();
+        return;
+
 #if defined(PLATFORM_RASPI5)
     case UART_IRQ:
-        gic_end_interrupt(irq);
+        gic_end_interrupt(iar);
         uart_irq_handler();
         return;
 #endif
@@ -382,7 +397,7 @@ void el1_irq_handler(void)
          * pattern above. */
         gic_handler_fn h = gic_lookup_handler(irq);
         if (h) {
-            gic_end_interrupt(irq);
+            gic_end_interrupt(iar);
             h();
             return;
         }
@@ -403,7 +418,7 @@ void el1_irq_handler(void)
     }
 
     /* Signal end of interrupt */
-    gic_end_interrupt(irq);
+    gic_end_interrupt(iar);
 }
 
 /*
@@ -448,6 +463,17 @@ void el1_fiq_handler(struct trap_frame *tf)
 #endif
 
 #if defined(PI5_FIQ_TIMER)
+    /* #1440 evidence: count timer PPIs (26 CNTHP, the EL2/VHE tick; 30
+     * CNTP) that arrive here as FIQ, per CPU. `test_s5_irqsave_section_blocks_tick`
+     * prints them next to sched_diag[].tick. */
+    if (irq_num == 26 || irq_num == 30) {
+        uint64_t fiq_mpidr;
+        __asm__ volatile("mrs %0, mpidr_el1" : "=r"(fiq_mpidr));
+        int fiq_cpu = cpu_logical_id(fiq_mpidr);
+        if (fiq_cpu >= 0 && fiq_cpu < (int)MAX_CPUS) {
+            sched_diag[fiq_cpu].fiq_tick++;
+        }
+    }
     if (irq_num == 30) {
         *aeoir = irq;
         timer_handler();
@@ -561,6 +587,12 @@ static void handle_user_fault(struct trap_frame *tf, uint64_t esr,
  * on the VHE redirect list per ARM ARM D13.2.1), so this handler is
  * VHE-correct without source changes.
  */
+#if defined(ENABLE_BOOT_TESTS)
+/* Last EL0 syscall's live DAIF and the task that made it (boot tests). */
+uint64_t el0_syscall_daif_for_test;
+uint32_t el0_syscall_daif_task_for_test;
+#endif
+
 void el0_sync_handler(struct trap_frame *tf)
 {
     uint64_t esr, far;
@@ -570,8 +602,52 @@ void el0_sync_handler(struct trap_frame *tf)
     uint32_t ec = (esr >> 26) & 0x3F;
 
     if (ec == 0x15) {
-        /* SVC from AArch64 EL0 — dispatch syscall */
+        /* SVC from AArch64 EL0 — dispatch syscall.
+         *
+         * The exception masked D, A, I and F; the syscall runs with the
+         * DAIF a kernel task started on this task's CPU runs with instead
+         * (#1439; arch_el0_syscall_daif in arch.h, where the kernel-task
+         * DAIF and the Jetson FIQ argument are written out): D, A and F
+         * from the task's EL0 state in SPSR, and I from SPSR too unless
+         * the task runs masked by design (task_runs_masked, set where
+         * task_entry_unmasks_irq() is false: secondaries of a Pi 5 or
+         * Jetson build without SECONDARY_PREEMPT or PI5_FIQ_TIMER), when
+         * the exception's I mask is kept. EL0 runs with all four clear,
+         * so the syscall gets 0x000, or 0x080 for a masked task, as a
+         * kernel task there would. A syscall may run a whole inference
+         * and take runtime locks that tasks hold with IRQs on
+         * (ENGINE_LOCK, OPS_LOCK, the model registry): with IRQs masked
+         * it spun in lock_yielding without yielding, and a holder
+         * preempted on this CPU never ran again (the #1093 shape). With
+         * them on it yields and sleeps like any task, and the CPU's tick
+         * preempts it. A masked task's syscall keeps I masked and still
+         * yields: lock_yielding tests irq::task_irqs_on()
+         * (runtime/src/sync.rs), which is true for a task_runs_masked
+         * task, so it yields as in the task's own code; such a task is
+         * descheduled only at its own yields, as everywhere else. The
+         * trap frame is saved, so a nested exception cannot lose
+         * ELR/SPSR; the DAIF the exception left is restored before
+         * restore_regs writes ELR/SPSR back and erets. */
+        uint64_t daif_entry;
+        __asm__ volatile("mrs %0, daif" : "=r"(daif_entry));
+        uint64_t daif_task = arch_el0_syscall_daif(daif_entry, tf->spsr,
+                                                   task_runs_masked(task_current()));
+        __asm__ volatile("msr daif, %0" :: "r"(daif_task) : "memory");
+#if defined(ENABLE_BOOT_TESTS)
+        {
+            /* Boot-test kernels only: the DAIF this syscall runs with,
+             * read back from the register, for
+             * test_s5_syscall_infer_with_engine_lock_held. */
+            uint64_t daif_now;
+            struct task *self = task_current();
+            __asm__ volatile("mrs %0, daif" : "=r"(daif_now));
+            __atomic_store_n(&el0_syscall_daif_for_test, daif_now, __ATOMIC_RELAXED);
+            __atomic_store_n(&el0_syscall_daif_task_for_test, self ? self->id : 0u,
+                             __ATOMIC_RELEASE);
+        }
+#endif
         syscall_dispatch(tf);
+        __asm__ volatile("msr daif, %0" :: "r"(daif_entry) : "memory");
         return;  /* restore_regs + eret returns to EL0 */
     }
 

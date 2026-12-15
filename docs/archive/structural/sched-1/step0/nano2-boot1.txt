@@ -1,0 +1,57 @@
+## jetson-nano-2 UEFI-direct, Step 0 baseline, boot 1 (deploy reboot, BootNext 000E, 2026-12-08 ~11:46Z)
+## image base-fbbd0ebf-jetson.bin sha256 8d7b75650c093688faaacc7490cb6846c41ac3c01ea8fc7f342e99c84eefabca
+## (stamp reads b81b2b9c-dirty: the stamp was taken after the race_inject commit landed mid-build;
+##  RACE_INJECT was OFF, race_inject.c not built, no source includes race_inject.h at that commit)
+## (first characters of each echoed command are garbled by the console: known cosmetic labctl issue)
+running kernel: SLM-OS 0.4.0 (build 20261208112516, sha b81b2b9c-dirty)
+cpu  (excerpt)
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+    0      2903  28238827  28492264        43690
+    1      2912      5846      44        46603
+    2      2912      5846      44        46603
+    3      2913      5875      98        46604
+    4      2913      5847      42        46604
+    5      2914      5863      70        46605
+bench context
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 1120 ns
+    Mean: 161 ns (n=1000)
+    Result: ok
+bench context
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 159 ns (n=1000)
+    Result: ok
+bench ipc same 1000
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 2304 ns
+    Mean: 623 ns (n=1000)
+    Result: ok
+bench ipc same 1000
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 896 ns
+    Mean: 621 ns (n=1000)
+    Result: ok
+bench ipc cross 1000
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1088 ns   p50: 1664 ns   p95: 10000384 ns   p99: 10000608 ns   Max: 10012384 ns
+    Mean: 3240122 ns (n=1000)
+    Result: ok
+bench ipc cross 1000
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1088 ns   p50: 9998464 ns   p95: 10000416 ns   p99: 10000768 ns   Max: 10001376 ns
+    Mean: 5640225 ns (n=1000)
+    Result: ok
+bench idle-wakes
+  Interval: 5000 ms at rest (shell sleeping), 6 CPUs
+  iw mode=rest cpu=0 idle=507 ticks=501 us=5001732 idle_per_s=101.3 ticks_per_s=100.1
+  iw mode=rest cpu=1 idle=500 ticks=500 us=5001732 idle_per_s=99.9 ticks_per_s=99.9
+  iw mode=rest cpu=2 idle=500 ticks=500 us=5001732 idle_per_s=99.9 ticks_per_s=99.9
+  iw mode=rest cpu=3 idle=500 ticks=500 us=5001732 idle_per_s=99.9 ticks_per_s=99.9
+  iw mode=rest cpu=4 idle=500 ticks=500 us=5001732 idle_per_s=99.9 ticks_per_s=99.9
+  iw mode=rest cpu=5 idle=500 ticks=500 us=5001732 idle_per_s=99.9 ticks_per_s=99.9

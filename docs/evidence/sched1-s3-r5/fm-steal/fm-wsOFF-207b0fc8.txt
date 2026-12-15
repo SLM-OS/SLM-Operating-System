@@ -1,0 +1,28 @@
+# source: FM-x10-wsOFF-207b0fc8.serial.txt (summary lines extracted with grep -a; the full serial is in the S3 scratch evidence)
+# head: 207b0fc88ca5d6abf89ed28f21b6b72d937ae05c tree: 856a62d202c0b57512790977e379264a36836139 dirty_files_before_build: 4 (tracked changes: 0; the rest are untracked build directories. gen_build_inf
+  s3-1241 forced: iterations=100 entered=100 in_window=42 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=34 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=41 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=41 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=43 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=38 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=38 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=35 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=39 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=40 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+[FILTER] [PASS] test_migrate_third_cpu_keeps_assigned_cpu: runs=10 passed=10 failed=0 ignored=0 us min=950066 avg=990878 max=1023666
+[FILTER] [PASS] test_migrate_follows_unlocked_mover: runs=10 passed=10 failed=0 ignored=0 us min=1009891 avg=1031794 max=1088631
+[FILTER] [PASS] test_migrate_movers_stress_assigned_cpu: runs=10 passed=10 failed=0 ignored=0 us min=394063 avg=807662 max=1125604
+[FILTER] [PASS] test_migrate_stolen_task_no_double_queue: runs=10 passed=10 failed=0 ignored=0 us min=217 avg=453 max=2385
+[PASS] All test suites passed!
+QEMU_EXIT=0

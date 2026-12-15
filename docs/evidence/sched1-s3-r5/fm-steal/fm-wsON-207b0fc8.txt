@@ -1,0 +1,44 @@
+# source: FM-x10-wsON-207b0fc8.serial.txt (summary lines extracted with grep -a; the full serial is in the S3 scratch evidence)
+# head: 207b0fc88ca5d6abf89ed28f21b6b72d937ae05c tree: 856a62d202c0b57512790977e379264a36836139 dirty_files_before_build: 4 (tracked changes: 0; the rest are untracked build directories. gen_build_inf
+  s3-1241 forced: iterations=100 entered=100 in_window=45 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=46 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=99 moved_by_cpu0=99 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=48 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked it=23: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked it=78: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked it=82: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=3 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:531 - migration did not follow T to its queue
+  s3-1241 forced: iterations=100 entered=100 in_window=44 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=44 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked it=16: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked it=36: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked it=87: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=3 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:531 - migration did not follow T to its queue
+  s3-1241 forced: iterations=100 entered=100 in_window=47 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=45 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked it=55: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 entered=99 moved_by_cpu0=99 mismatch=0 not_moved=1 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:531 - migration did not follow T to its queue
+  s3-1241 forced: iterations=100 entered=100 in_window=44 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked it=15: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked it=34: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked it=84: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=3 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:531 - migration did not follow T to its queue
+  s3-1241 forced: iterations=100 entered=100 in_window=43 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked it=26: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked it=63: T left on cpu2 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=2 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:531 - migration did not follow T to its queue
+  s3-1241 forced: iterations=100 entered=100 in_window=47 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 cpus=4
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+[FILTER] [PASS] test_migrate_third_cpu_keeps_assigned_cpu: runs=10 passed=10 failed=0 ignored=0 us min=955211 avg=992949 max=1047415
+[FILTER] [FAIL] test_migrate_follows_unlocked_mover: runs=10 passed=5 failed=5 ignored=0 us min=1004036 avg=1035367 max=1100547
+[FILTER] [PASS] test_migrate_movers_stress_assigned_cpu: runs=10 passed=10 failed=0 ignored=0 us min=311122 avg=634452 max=1066237
+[FILTER] [PASS] test_migrate_stolen_task_no_double_queue: runs=10 passed=10 failed=0 ignored=0 us min=221 avg=431 max=2066
+QEMU_EXIT=1

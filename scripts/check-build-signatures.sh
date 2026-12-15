@@ -44,6 +44,7 @@ common=(
     EMBED_DEMO_SCRIPTS=OFF NET_SSHD=ON NET_SSHD_AUTOSTART=ON
     NET_SSHD_DEMO_ALLOW_ALL=ON EXTRA_KERNEL_CMAKE_ARGS=-DFOO=1
     SETWAY_INVAL=OFF SWITCH_CHECK=ON SWITCH_WINDOW_TEST=ON PMM_CHECK=ON
+    XWAKE_STRICT=ON RACE_INJECT=ON
 )
 main_only=(
     JETSON_EL1_SMOKE=ON HAILO_FW_BLOB=/x/fw.bin SCHEDULER_HEF_BLOB=/x/s.hef
@@ -106,6 +107,25 @@ lockdep_default kernel-test yes
 lockdep_default kernel-test no LOCKDEP=OFF
 lockdep_default kernel yes LOCKDEP=ON
 
+# PD_WITNESS (#1287): the same rule as LOCKDEP.
+check PD_WITNESS=ON kernel kernel-kexec kernel-bzimage
+check PD_WITNESS=OFF kernel-test
+pdw_default() {  # pdw_default <variant> <want yes|no> <make args...>
+    local v="$1" want="$2"; shift 2
+    local got=no
+    if grep -q -- "^$v=.*-DPD_WITNESS=ON" <<<"$(sigs "$@")"; then
+        got=yes
+    fi
+    if [ "$got" != "$want" ]; then
+        echo "FAIL PD_WITNESS in the $v build for '$*' is $got, expected $want"
+        fail=1
+    fi
+}
+pdw_default kernel no
+pdw_default kernel-test yes
+pdw_default kernel-test no PD_WITNESS=OFF
+pdw_default kernel yes PD_WITNESS=ON
+
 ai_default ON  PLATFORM=RASPI5
 ai_default ON  PLATFORM=JETSON_ORIN_NANO
 ai_default OFF PLATFORM=JETSON_ORIN_NANO AI_SCHED=OFF
@@ -113,6 +133,6 @@ ai_default OFF PLATFORM=QEMU_VIRT
 ai_default OFF PLATFORM=X86_64
 
 if [ "$fail" -eq 0 ]; then
-    echo "All $(( ${#common[@]} + ${#main_only[@]} + 2 )) build-signature options change their variants' signatures; AI scheduler and LOCKDEP defaults match"
+    echo "All $(( ${#common[@]} + ${#main_only[@]} + 4 )) build-signature options change their variants' signatures; AI scheduler, LOCKDEP and PD_WITNESS defaults match"
 fi
 exit "$fail"

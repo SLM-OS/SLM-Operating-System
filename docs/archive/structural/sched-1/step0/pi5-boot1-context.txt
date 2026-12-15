@@ -1,0 +1,25 @@
+## pi-5-1, Step 0 baseline, boot 1, image base-fbbd0ebf-pi5.bin (sha256 faddcaedf630904344d06bcf3d294d81b1fd866c4a1875a9831816efdafe3224), labctl serial_send 2026-12-08 ~11:31Z
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261208112234, sha fbbd0ebf)
+staged image:   none
+active kernel:  kernel_2712.img (7825840 bytes)
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 260 ns   Max: 444 ns
+    Mean: 238 ns (n=1000)
+    Round trip (two switches): 476 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 260 ns   Max: 315 ns
+    Mean: 239 ns (n=1000)
+    Round trip (two switches): 478 ns
+    Result: ok

@@ -17,7 +17,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # MAKEFLAGS and the environment, and every make below would see them: start
 # each one clean so only the arguments a check passes count.
 MK=(env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u MAKEOVERRIDES
-    -u RUNTIME_TEST -u PLATFORM -u BUILD_DIR -u NET_SSHD
+    -u RUNTIME_TEST -u PLATFORM -u BUILD_DIR -u NET_SSHD -u STEAL_RACES
     make --no-print-directory -C "$ROOT" -f "$ROOT/Makefile")
 fails=0
 
@@ -57,6 +57,7 @@ expect_out "make test RUNTIME_TEST=OFF does not run runtime-test" RUNTIME_TEST=O
 expect_in  "make test PLATFORM=X86_64 RUNTIME_TEST=ON runs runtime-test" PLATFORM=X86_64 RUNTIME_TEST=ON
 expect_in  "make test NET_SSHD=ON runs runtime-test" NET_SSHD=ON
 expect_out "make test NET_SSHD=ON RUNTIME_TEST=OFF does not run runtime-test" NET_SSHD=ON RUNTIME_TEST=OFF
+expect_out "make test STEAL_RACES=ON does not run runtime-test" STEAL_RACES=ON
 
 # 2. A bad RUNTIME_TEST value stops make with an error.
 if out=$("${MK[@]}" -n runtime-test RUNTIME_TEST=yes 2>&1); then

@@ -1,0 +1,16 @@
+# source: diagU-unlocked-ws.serial.txt (summary lines extracted with grep -a; the full serial is in the S3 scratch evidence)
+# head: 207b0fc88ca5d6abf89ed28f21b6b72d937ae05c tree: 856a62d202c0b57512790977e379264a36836139 dirty_files_before_build: 1 (tracked changes: 1; the rest are untracked build directories. gen_build_inf
+# build: (cd /tmp/claude-1000/s/559755120989/scratchpad/sched1/S3/r5/trees/diagU) make kernel-test BUILD_DIR=build-t RACE_INJECT=ON WORK_STEALING=ON TEST_REPEAT=5 TEST_FILTER=test_migrate_follows_unlocked_mover
+  s3-1241 unlocked it=10: T left on cpu2 (target 2), A rc=1 diagU steals cpu2 +1 cpu3 +0
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=1 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:533 - migration did not follow T to its queue
+  s3-1241 unlocked: iterations=100 entered=99 moved_by_cpu0=99 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 unlocked it=7: T left on cpu2 (target 2), A rc=1 diagU steals cpu2 +1 cpu3 +0
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=1 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:533 - migration did not follow T to its queue
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+  s3-1241 unlocked it=77: T left on cpu2 (target 2), A rc=1 diagU steals cpu2 +1 cpu3 +0
+  s3-1241 unlocked: iterations=100 entered=100 moved_by_cpu0=100 mismatch=0 not_moved=1 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:533 - migration did not follow T to its queue
+[FILTER] [FAIL] test_migrate_follows_unlocked_mover: runs=5 passed=2 failed=3 ignored=0 us min=985980 avg=1003694 max=1061092
+QEMU_EXIT=1

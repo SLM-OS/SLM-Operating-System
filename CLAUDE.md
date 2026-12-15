@@ -142,6 +142,12 @@ make test            # Build test kernel and run in QEMU; on ARM64 also runs
                      #   (SELFTESTS=all runs them all)
 make check-braces    # clang-tidy brace rule on changed C lines, all platforms
                      #   (BRACES_BASE=<ref>; BRACES_ARGS=--all for the whole tree)
+make test-sched-wake # forced cross-CPU wake tests that `make test` cannot
+                     #   run (#1396; QEMU ARM64 or PLATFORM=X86_64; builds its
+                     #   own test kernels with RACE_INJECT, SWITCH_WINDOW_TEST
+                     #   and XWAKE_STRICT; docs/testing.md). Run it after a
+                     #   change to the idle loop, smp_notify_cpu() or the
+                     #   reschedule interrupt handlers
 
 # x86-64 platform:
 make kernel PLATFORM=X86_64    # Build for x86-64 (bare-metal, linked at 0x100000)
@@ -288,7 +294,7 @@ The CBB firewall has per-peripheral permissions. By running at **EL2 with VHE** 
 - Boot flag visibility has a PSCI-success fallback; the caches are coherent (#1193), so its WARN is a failure signal
 - VHE set up on all secondary CPUs in `smp_boot.S`
 - NC memory at 0xBDE00000 (2 MB, last block of region 1 before OP-TEE) for device DMA; cross-CPU shared data is cacheable (#1193, `docs/adr/0007-cross-cpu-coherency.md`)
-- Cross-CPU task dispatch working — `bench smp` dispatches to all 6 CPUs. Under default `JETSON_HW_TICK=ON` build (PR #746/#755), secondaries WFI and wake from per-CPU PPI 26 timer IRQs (SEV broadcast is redundant but harmless). Under `JETSON_HW_TICK=OFF` cooperative fallback, secondaries WFE and wake from cross-CPU SEV.
+- Cross-CPU task dispatch working — `bench smp` dispatches to all 6 CPUs. Under default `JETSON_HW_TICK=ON` build (PR #746/#755), secondaries WFI and wake from per-CPU PPI 26 timer IRQs and from the SGI_RESCHED that `smp_notify_cpu()` sends when work is queued to them (#1396). Under `JETSON_HW_TICK=OFF` cooperative fallback, secondaries WFE and wake from cross-CPU SEV.
 - No cache maintenance on CPU-shared state (#1193); `cache.h` DC CVAC/CIVAC serves DMA, page tables and the caches-off `secondary_mmu_*` reads before secondary boot
 
 **Preemptive multitasking:** Default `JETSON_HW_TICK=ON` build runs

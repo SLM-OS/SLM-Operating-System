@@ -45,6 +45,12 @@
 /* Diagnostic counter exported for tests. */
 percpu_u64_t smp_resched_ipi_count[MAX_CPUS];   /* one cache line per CPU (#1263); declared in x86_smp.h */
 
+/* Set when the handler drops a kick, read by the idle loop (smp.h, #1396). */
+percpu_u32_t smp_resched_ipi_dropped[MAX_CPUS];
+
+/* Kicks dropped so far (diagnostic, read by the wake tests). */
+percpu_u64_t smp_resched_ipi_drop_count[MAX_CPUS];
+
 extern void schedule(void);
 extern void lapic_eoi(void);
 extern void lapic_send_ipi(uint32_t apic_id, uint32_t vector, uint32_t flags);
@@ -65,12 +71,16 @@ static void resched_ipi_handler(uint8_t irq)
      * nested schedule() then runs with task_current() already naming
      * the incoming task and corrupts the switch (stuck on_cpu, lost
      * tasks). x86 has no deferral path (reschedule_pending is ARM64
-     * SECONDARY_PREEMPT only), so the kick is dropped: this CPU is
-     * already in schedule(), and the task the kick announced stays on
-     * its queue until the CPU's next schedule(): its next timer tick
-     * (scheduler_tick schedules once the flag clears) or the running
-     * task's next yield. */
+     * SECONDARY_PREEMPT only), so the kick is dropped here. The
+     * schedule() in progress has already read the queue and may have
+     * chosen idle, so the drop is recorded: the idle loop reads the
+     * record with IF=0 before hlt and, when it is set, goes round to
+     * yield() instead of halting until the tick (#1396). When the
+     * switch is to a real task, the announced task waits for that
+     * task's yield or the next tick, as any queued task does. */
     if (cpu < MAX_CPUS && preempt_disabled[cpu].v) {
+        smp_resched_ipi_drop_count[cpu].v++;
+        __atomic_store_n(&smp_resched_ipi_dropped[cpu].v, 1, __ATOMIC_RELAXED);
         return;
     }
     schedule();
@@ -86,12 +96,17 @@ void smp_resched_ipi_init(void)
 
 /* smp_notify_cpu() — x86-64 backend (see include/smp.h).
  *
- * Sends a RESCHED_VECTOR IPI to @logical_cpu's LAPIC. If that CPU
- * is in `hlt` it wakes immediately; if it is running user code the
- * ISR runs as soon as RFLAGS.IF allows and calls schedule(). A call
- * with @logical_cpu == cpu_id() is a cheap no-op — self-IPI isn't
- * needed because the caller will hit its own timer tick or explicit
- * yield().
+ * Sends a RESCHED_VECTOR IPI to @logical_cpu's LAPIC. A CPU in `hlt`
+ * wakes at once, any other takes the IPI as soon as RFLAGS.IF allows,
+ * and the handler calls schedule(). The exception is a target inside its
+ * switch window (preempt_disabled, #1236): the handler must not call
+ * schedule() there, so it drops the kick and records the drop in
+ * smp_resched_ipi_dropped[], and the idle loop, which tests the record
+ * (smp_idle_wake_seen()) between cli and sti;hlt, skips the halt and
+ * runs schedule() itself (#1396). A new x86 idle branch that halts must
+ * make the same test. A call with @logical_cpu == cpu_id() is a cheap
+ * no-op — self-IPI isn't needed because the caller will hit its own
+ * timer tick or explicit yield().
  */
 void smp_notify_cpu(uint32_t logical_cpu)
 {

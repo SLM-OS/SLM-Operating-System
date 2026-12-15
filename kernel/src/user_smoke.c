@@ -93,3 +93,21 @@ void user_mmap_smoke_main(void *arg)
     sys_log(user_mmap_banner_ok, USER_MMAP_OK_LEN);
     sys_exit(0);
 }
+
+/*
+ * EL0 entry point for the SYS_INFER test (#1439,
+ * kernel/tests/test_s5_l6.c). Issues one SYS_INFER for a model index
+ * that is never loaded, with buffers on the user stack. The kernel takes
+ * the inference engine lock before it looks the model up, so the call
+ * contends with a task holding that lock, then returns an error; the
+ * task then exits. The test only checks that the task finishes.
+ */
+void user_infer_smoke_main(void *arg) USER_SMOKE_SECTION;
+void user_infer_smoke_main(void *arg)
+{
+    (void)arg;
+    uint32_t in[4] = { 0u, 0u, 0u, 0u };   /* 0.0f bit patterns (no FP regs here) */
+    uint32_t out[4];
+    (void)sys_infer(0xFFFFu, in, 4u, out, 4u);
+    sys_exit(0);
+}

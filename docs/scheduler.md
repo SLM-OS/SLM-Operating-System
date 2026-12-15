@@ -433,6 +433,116 @@ more and prints the counter deltas. It also logs each "Cannot migrate
 running task" with the task id and CPUs (at most 4 lines per 100 ms). With
 the option off the kernel's `.text` is unchanged.
 
+**#1262: the #1505 misread, then a reused slot still on the sleep queue
+(#1512).** In QEMU the R3 wake NOT-FINISHED of #1262 (READY `swo_w` with
+`on_cpu=0` on no queue, one CPU idle and ticking with `ready` above its
+queue length) is reproduced by a two-step chain, each step forced and
+recorded by `test_sleep_queue_slot_reuse_after_misread` on old code (the
+#1505 fix reverted, S4 gauntlet round 3):
+1. `sleep_ms_common()` misreads (#1505) a task M running on the CPU the
+   sleeper was moved off: it marks M `TASK_BLOCKED` and links it on the
+   sleep queue with the sleeper's deadline while M runs. M returns and
+   exits still linked (in R3, a mover returns when the movers stop).
+2. No exit path took a task off the sleep queue, so after
+   `task_destroy()` the slot stayed linked. The next `task_create()` of
+   that slot (the lowest free one, so the next iteration's first) cleared
+   `sleep_next` and `wake_time_ns` without unlinking: the new task N was
+   on the sleep queue with deadline 0 and nobody behind it. The next tick's
+   `task_wake_sleepers()` set N READY and queued it a second time; the
+   append walks to the tail and sets `N->next = NULL`, cutting every task
+   queued behind N off the run queue while `ready_count` still counted
+   them.
+The forced test records `[S4-slot] task_exit: slot 9 ... on the sleep
+queue` and `[S4-slot] task_create (reuse): slot 9 ...`, then two tasks
+READY with `on_cpu=0` and `on_rq_of=255`, CPU 2 idle with `ready=3
+qlen=0`. #1505 is fixed by S2 (`sched/S2-steal-races` 4887b616: IRQs, and
+FIQs under `PI5_FIQ_TIMER`, masked around both loads); #1512 is fixed by
+`task_exit()` calling `task_sleep_unlink()` under `sleep_queue_lock`. With
+`SWO_DIAG=ON`, `task_exit()` and slot reuse in `task_alloc()` /
+`task_create*()` record any task still on the sleep queue (the
+`[S4-slot]` lines; `task_slot_diag_*` in `kernel/include/task.h`). In the
+default suite (no `RACE_INJECT`), `test_task_exit_leaves_sleep_queue`
+links a running task on the sleep queue through a test-only helper
+(`task_sleep_link_running_for_test()`, boot-test kernels only), lets it
+exit, and fails if it is still linked: it fails every run with the
+`task_exit()` unlink removed.
+
+Two other ways a slot could leave the sleep queue linked or a dead task be
+woken are closed too (#1512, S4 round 4):
+- A task ended by another CPU and freed by `task_destroy()` never runs
+  `task_exit()`. `scheduler_terminate_task()` and `task_kill()` take a
+  sleeper off the queue themselves (`task_sleep_kill_detach()`, #1147), but
+  a task linked while it ran is RUNNING to them and stays linked, so
+  `task_destroy_impl()` unlinks it under `task_lock`, after the TERMINATED
+  and generation checks (`test_destroyed_linked_task_leaves_sleep_queue`;
+  `test_destroyed_sleeper_leaves_sleep_queue` covers the sleeper, which
+  either mechanism alone handles).
+- `task_wake_sleepers()` takes expired tasks off the queue under
+  `sleep_queue_lock` and queues them after dropping it, so a task in that
+  private list is invisible to `task_exit()`'s unlink. Both
+  `task_wake_sleepers()` and `task_sleep_wake()` therefore wake only a task
+  that is BLOCKED in the sleep wait (`sleep_leave_wait_locked()`, checked
+  under `sleep_queue_lock`, which every path out of that wait holds). Any
+  other task found linked is only unlinked. Before this, a task linked
+  while running that exited in the window was made READY and run again
+  ("task_exit: schedule returned!").
+  `test_wake_in_flight_skips_exited_task` forces the window with
+  RACE_INJECT point 501 (`RI_S4_WAKE_IN_FLIGHT`, armed on CPU 0 only): the
+  running task checks that the waker left it RUNNING, and only iterations
+  in which the held waker saw the task TERMINATED count as having reached
+  the window; the test fails after 20 runs with none counted, and is
+  ignored on one CPU. `test_sleep_wake_skips_terminated_linked_task`
+  (default suite) checks `task_sleep_wake()` on a task terminated while
+  linked, `test_sleep_wake_skips_terminated_sleeper` on a terminated
+  sleeper.
+
+A terminate between the wake and the enqueue is closed by #1241's
+`in_transit`: `task_wake_locked()` sets it before READY is visible, and
+`scheduler_terminate_task()` and `task_kill()` then wait for the enqueue
+instead of marking the task TERMINATED. So a task on the private wake list
+cannot be queued TERMINATED, nor destroyed and its slot reused while the
+loop still reads its `sleep_next`.
+
+With `SWO_DIAG=ON`, every R3 phase (`swo_phase()`: migrate, wake and the
+`tc` variants) prints the `[S4-slot]` records added during the phase and
+fails if there are any, so a natural NOT-FINISHED shows whether a slot was
+left linked.
+
+What is still inferred: the Jetson capture of #1262 recorded no witness, so
+which misread fed it is unknown. In QEMU without forcing (old code, R3 wake
+with only the witness compiled in: hooked, no delay) one NOT-FINISHED of
+exactly the Jetson form came one iteration after the only misread in the
+57 before it (worker 686's `sleep_ms_common()` read CPU 2's mover 689;
+then three READY `swo_w` assigned to CPU 2 on no queue, CPU 2 `ready=4
+qlen=0`). That run predates the `[S4-slot]` records, so this step-2 link
+for it is matched by form, not recorded.
+
+Other results of forcing the misread (round 2), none of them the #1262
+form:
+- a misread pinned mover or the test runner sleeps the worker's 60 s;
+- a misread worker W is woken by a waker while it still runs; one record
+  then showed CPU 3's run queue linked to itself through W
+  (`q=[178,178,...]`) with CPU 3 holding its run-queue lock in the pick:
+  READY tasks on several CPUs unrun for over 3 s, a multi-CPU wedge;
+- `task_exit()` misreads another task and terminates it (`task_exit:
+  schedule returned!`, round 1).
+The round-1 hook, which ran the filter
+between the two reads, widened the window: 7 failure onsets in 996
+iterations there against 1 in 2517 here. With `RACE_INJECT=ON`: point 500
+(`RI_S4_TASK_CURRENT_GAP`, `kernel/include/task.h`) is a filtered delay
+that, with the fix, sits ahead of the masked loads; a witness after the
+loads compares every return with a masked reread of `current_task[]` and
+records each misread (caller, returned task, CPUs, return address) in a
+64-entry ring with a sequence word per record; tests print the records as
+`[S4-witness]`. `test_task_current_after_tick_and_migration` and
+`test_wake_during_switch_out_tc_forced` force the window,
+`test_wake_during_switch_out_tc_witness` is R3 wake hooked with no delay,
+and `test_sleep_queue_slot_reuse_after_misread` forces the chain above;
+`make test-task-current-ri` runs the four with `RACE_INJECT=ON
+WORK_STEALING=ON SWO_DIAG=ON`. It is a manual target: neither `make test`
+nor the CI skill runs it, and in the default suite the tcm test is a smoke
+test (no window is held open), so it does not exercise the race.
+
 **Lock strategy:**
 - Single-queue operations (add, remove, schedule) use only that CPU's lock
 - Cross-queue operations (migration) lock both queues in CPU ID order to prevent deadlock
@@ -792,6 +902,124 @@ Kernel tests: `test_rtlock_backoff_sleep_keeps_pending_wake`,
       └───────────┴────────────────────────────────────┘
 ```
 
+### Blocking, waking and kill (#1147)
+
+Three waits set `TASK_BLOCKED`: a pi_mutex wait queue (`task->next`, the
+mutex guard), the sleep queue (`task->sleep_next`, `sleep_queue_lock`) and
+a message queue's `send_waiters` / `recv_waiters` (`task->next`,
+`queue->lock`). Timed message-queue operations poll with `yield()` and
+never block. Each task has a `wait_lock` (`struct task`, initialised once
+per slot by `task_table_init`), taken only by operations on another task;
+the block and wake paths do not take it (the round-2 version took it once
+per block and once per wake, which cost +145 ns per `bench ipc same`
+round trip on pi-5-1 and +107.5 ns on jetson-nano-2):
+
+- a task enters a wait only through `task_block_begin(self, kind, obj)`,
+  holding the wait's lock: it records which wait it is linked into in
+  `wait_kind` / `wait_obj`, then moves `state` to BLOCKED with a
+  compare-and-swap that fails if the task was killed (TERMINATED);
+- a waker leaves it only through `task_wake_locked(t)` (sleep queue,
+  message queues, and the pi_mutex hand-off), holding the wait's lock: it
+  sets `in_transit`, stores READY, then `task_wait_quiesce(t)` (a full
+  barrier, then a wait until `t->wait_lock` is free), and only then clears
+  `wait_kind` / `wait_obj`, releases the wait's lock and queues the task;
+- an operation on another task (`task_kill`, `scheduler_terminate_task`,
+  `sched_migrate_task`) takes `t->wait_lock` through
+  `task_wait_lock_inspect(t)`: the lock, then a full barrier, then it reads
+  `state`. The waker's (store READY, barrier, read the lock word) and the
+  inspector's (store the lock word, barrier, read `state`) form a
+  store-buffering pair, so at least one sees the other: either the
+  inspector reads READY, or the waker waits, with the wait's lock still
+  held, until the inspector unlocks. An inspector that read BLOCKED can
+  therefore rely on the task staying linked, on `wait_obj` staying live
+  (a trylock of the wait's lock through it is safe) and on a placement
+  hint it writes being overridden by the waker's later enqueue.
+- `task_kill(t, generation)` (the `kill` shell command and Lua's
+  `slm.task_kill`) decides under `t->wait_lock`. A BLOCKED target is
+  unlinked from its wait under the wait's lock, taken with a trylock and
+  retried (the normal order is wait lock first), and marked TERMINATED
+  there, so no later unlock, deadline or send can make the reclaimed slot
+  READY. A READY target is dequeued and a RUNNING one marked TERMINATED
+  (a compare-and-swap from RUNNING, which loses cleanly to a concurrent
+  block) under its CPU's rq_lock (`scheduler_kill_task`,
+  snapshot/lock/recheck on `assigned_cpu`). The slot is then reclaimed with
+  `task_destroy_gen`.
+- A target that holds a pi_mutex is refused (`TASK_KILL_HOLDS_LOCK`): the
+  mutex would stay owned by a destroyed slot and every later locker would
+  block forever. The pi_mutex fast path adds to `pi_mutexes_held`
+  atomically, quiesces and re-checks TERMINATED; `task_kill` reads the
+  count after its barrier, so either the kill sees the count or the locker
+  sees the kill (it then takes the count back and does not take the
+  mutex). The refusal is exact.
+- A task that `task_kill` marked TERMINATED while it ran stops at its next
+  `schedule()`; if it reaches `task_block_begin` or a pi_mutex acquire
+  first, those see TERMINATED, change nothing and call `task_die_killed()`.
+- A READY task on no run queue with `in_transit` set is between two
+  queues: a steal or rebalance dequeued it (the flag is set under the
+  source rq_lock) or a wake made it READY (set before READY is stored),
+  and the enqueue (`add_to_cpu_queue_locked`, which clears it) has not run
+  yet. Neither `task_kill` nor `scheduler_terminate_task` marks such a
+  task TERMINATED, because the enqueue does not look at the state: they
+  retry for up to 1 s until it is queued. The enqueue clears the flag with
+  an unconditional release store. A conditional form (store only when
+  set) was measured in sched-1 S3 round 5: on jetson-nano-2 it cost 7 ns
+  per `bench ipc same` round trip and saved nothing measurable on
+  `bench context`, so the store stays unconditional. Between attempts the
+  inspectors back off (`task_inspect_backoff`: a spin that doubles from 16
+  to 4096 relax instructions with no lock held), so a waker in
+  `task_wait_quiesce`, which polls `t->wait_lock` with IRQs masked and the
+  wait's lock held, finds the word free for a growing interval. That wait
+  has no fairness of its own: it is bounded by the inspectors' limits
+  (1 s for `task_kill` and `scheduler_terminate_task`,
+  `SCHED_AFFINITY_TRANSIT_US` for `sched_set_task_affinity`).
+  `test_terminate_vs_real_steal` and `test_terminate_vs_real_rebalance`
+  terminate a task inside the real steal and rebalance windows
+  (race points 406, 407 and 403); `test_migrate_stolen_mid_migration`
+  runs `sched_migrate_task` inside the real steal window and requires
+  "not moved" (1), with the task then on exactly one queue that its
+  `assigned_cpu` names. A READY task on no queue with
+  the flag clear was removed by `scheduler_remove_task` or never queued;
+  `task_kill` leaves it to its creator (`TASK_KILL_BUSY` after 1 s),
+  `scheduler_terminate_task` (whose caller holds it) marks it TERMINATED.
+- If a BLOCKED target is not linked where `wait_kind` says (a bug
+  elsewhere), the detach returns `TASK_DETACH_INCONSISTENT`; `task_kill`
+  prints one warning after releasing `wait_lock` and returns
+  `TASK_KILL_INCONSISTENT` without retrying.
+- `scheduler_terminate_task` (task exit, and the force-terminate of an
+  unfinished task in `bench_kernel.c` and `workloads.c`) makes the same
+  decision and detaches a BLOCKED task from its wait with the same
+  functions (`task_detach_wait_locked`) before reclaiming, so those
+  callers no longer leave the slot linked. It does not refuse a pi_mutex
+  holder. A task it cannot settle within 1 s (the wait's lock busy, a
+  mover that never queues it) or a BLOCKED task not linked in its wait is
+  left exactly as it is, with a warning: not TERMINATED, so the caller's
+  `task_destroy` refuses the slot and the leak is visible instead of a
+  reclaimed slot staying linked.
+
+The kill entry points are `cmd_kill` and `slm.task_kill`; references a
+killed task holds outside the waits above (a subsystem's saved pointer, a
+lock other than a pi_mutex) are tracked in #1500.
+
+Lock order: wait lock → `task->wait_lock` → `rq_lock`. `sched_migrate_task`
+also takes `task->wait_lock` (through `task_wait_lock_inspect`, before its
+rq_locks), so a BLOCKED task's placement hint cannot be left on a task a
+waker queued elsewhere, and it writes `assigned_cpu` only for a task it
+moves or one on no queue (#1241). For a READY task that is on no queue
+(another mover's dequeue done, its enqueue not yet) it writes nothing and
+returns 1, "not moved"; `sched_set_task_affinity` retries for up to
+`SCHED_AFFINITY_TRANSIT_US` (100 ms) so a pinned task does not stay where
+a thief put it, and returns 1 if the task was still in transit then. A
+READY task on no queue with `in_transit` clear is held by its owner (created
+and not queued yet, or removed by it): `sched_set_task_affinity` records the
+affinity and returns 0 at once, since the owner's enqueue places the task by
+it (`test_set_affinity_updates_field`).
+When the snapshot already names the target CPU, the migration reads
+`in_transit` (acquire) before it re-reads `assigned_cpu`: a mover landing the
+task elsewhere writes `assigned_cpu` and then clears the flag with release,
+so "not in transit" guarantees the re-read sees the new CPU
+(`test_migrate_same_cpu_vs_landing`).
+Regression tests: `kernel/tests/test_sched_lifecycle.c`.
+
 ## Context Switch
 
 Context switches occur:
@@ -853,6 +1081,85 @@ When enabled:
 - Adds ~1 MB to binary size (mostly weight arrays; stub weights are all zeros). The XGBoost cascade (~9 MB) is **runtime-loaded only** — never linked into the kernel image.
 
 **Files:** `kernel/sched/ai/` — `ai_types.h`, `ai_weights.h`, `ai_weights_stub.c`, `ai_inference.{c,h}`, `ai_state.{c,h}`, `sched_ai.c`, `sched_xgb.c`, `runtime_model.{c,h}`, `fp_context.S`
+
+#### `ai_hailo` decision worker (#1448)
+
+`assign_cpu` runs with IRQs masked (the tick's sleeper wake), and the
+Hailo backend's `run()` takes a `pi_mutex` and sleeps until the device
+completes, so `ai_hailo`'s `assign_cpu` never runs the device. It posts
+its state vector to a one-slot request and returns the decision a
+kernel task named `ai_hailo` last completed; until there is one, it
+returns failure and the call falls back to the heuristic. The worker,
+started by the policy's `init` and asked to exit by its `shutdown`,
+polls the request every 2 ms, runs the device in task context with IRQs
+on, and caches the action. A decision is therefore made from the state
+of an earlier `assign_cpu` call, and the policy's recorded decision
+latency no longer includes the device round trip.
+
+Only other tasks' placements post requests: the worker's own wake from
+its 2 ms sleep goes through `assign_cpu` like any unpinned task, and
+`ai_hailo_assign_cpu` places it with the heuristic without posting, so
+the device runs at most once per other task's placement and never on an
+idle system (the worker still wakes every 2 ms to look). Each `init`
+starts a new generation and clears the request and the cached decision;
+a device run that was in flight across a `shutdown`/`init` (a re-select
+through `sched_set_policy`) has its result dropped, so no decision from
+an earlier activation is served. `sched_set_policy` runs `init` with
+IRQs masked; `task_create` and `scheduler_add_task` there take only
+IRQ-saving locks. `assign_cpu` recognises the worker by task id, not by
+pointer (a freed task slot is reused, an id never is); the worker clears
+its id as it exits, and a failed `task_create` leaves none.
+
+A cached decision is served for at most
+`AI_POLICY_HAILO_ACTION_MAX_AGE_MS` (20 ms, two ticks at 100 Hz) after
+the device produced it. An older one is not used and the placement
+falls back to the heuristic until the worker completes a newer run, so
+a stalled or slow device, or a stretch with no requests, never leaves
+an old decision in use.
+
+The bound has a cost at low placement rates. A call can serve only the
+decision the worker computed from the previous call's request, so if
+unpinned placements are more than about 20 ms apart (plus the worker's
+poll and device time), every cached decision has aged out by the next
+call: the device still runs once per call, but its result is never
+used and every placement takes the heuristic. The device result is used
+only while placements arrive faster than the bound. To see which case a
+workload is in, compare `fallbacks` with `decisions` in
+`slm.ai_sched_stats()` while `ai_hailo` is active (or the `AI Hailo: N
+decisions, M fallbacks` line printed when the policy is switched away);
+the `aged_out` counter exists only in boot-test kernels. Read them after
+a stretch of normal work, not after `bench sched-policy --workload`: a
+workload run re-selects its policy at the start and again on the way
+out, every select runs the policy's init, and init zeroes these
+counters, so after a run on the already-active `ai_hailo` they read 0
+(pi-5-1, 2026-12-13; #1514).
+
+**Limit: never run on a real Hailo.** The worker has only run against
+the kernel tests' fake device. A run on the real backend needs the
+AI HAT+ (on pi-5-1) and a scheduling model compiled for it. The Hailo-8L
+integration is frozen (ADR 0017), and its inference does not complete
+in SLM-OS (`docs/hailo-inference-wedge.md`). So the device round trip,
+how the backend's `pi_mutex` sleep behaves under the worker, and the
+decision rate on hardware are not measured. On a board without a working
+Hailo, `ai_hailo` finds no device (or no model) and every placement
+takes the heuristic, as before #1448. What hardware has checked is the worker's
+lifecycle with no model armed: on pi-5-1 (production image `7f5768bf`,
+2026-12-13) `sched policy ai_hailo` created the `ai_hailo` task, `bench
+smp` completed with the policy active, and after `sched policy
+heuristic` the task was gone, with no hang. That run checked the
+worker's lifecycle only, not placement through the policy: `bench smp`
+queues its tasks with `scheduler_add_task_to_cpu`, which does not call
+the policy's `assign_cpu`, and with no model armed `ai_hailo`'s
+`assign_cpu` returns before the request and the age check.
+
+Kernel tests (`AI_SCHED=ON`), with a fake device that records the
+context of every `run()`: `test_s5_ai_hailo_assign_cpu_never_runs_device`
+(`assign_cpu` called with IRQs masked never runs the device) and
+`test_s5_ai_hailo_set_policy_bounded_runs` (through `sched_set_policy`:
+no device run in a window with no other task's request while the worker
+keeps waking, runs on external placements, a cached decision older than
+the age bound not served, the stale result dropped across a re-select,
+the worker gone after switching away and its id no longer recognised).
 
 #### `ai_xgb` cascade policy (#855)
 
@@ -1148,14 +1455,15 @@ Full implementation will be added in Phase 5 with actual inference engine integr
 
 `scheduler_add_task_to_cpu()` calls `smp_notify_cpu(logical_cpu)`
 after enqueuing a task on another CPU's run queue so that the
-target, if currently idle (WFE on ARM64 / HLT on x86-64), wakes
+target, if currently idle (WFI or WFE on ARM64 / HLT on x86-64), wakes
 immediately and picks up the new task without waiting for its next
 local timer tick. A call with `logical_cpu == cpu_id()` is a cheap
 no-op.
 
 | Platform | Backend |
 |---|---|
-| ARM64 (Pi 5, Jetson, QEMU_VIRT) | `sev` — in `kernel/sched/smp.c` |
+| ARM64, WFI idle (QEMU_VIRT, default Pi 5 and Jetson; `SMP_NOTIFY_SGI`) | SGI_RESCHED (SGI 1) to the target only — `kernel/sched/smp.c`, #1396 |
+| ARM64, WFE idle on secondaries (Jetson `JETSON_HW_TICK=OFF`, Pi 5 `SECONDARY_PREEMPT=OFF`) | `sev` — in `kernel/sched/smp.c` |
 | x86-64 | Reschedule IPI on LAPIC vector 49 — handler in `kernel/arch/x86_64/platform_x86.c` |
 
 The x86-64 handler calls `schedule()` directly (NOT `scheduler_tick()`) so
@@ -1370,7 +1678,11 @@ arrays next to them, at the commit that introduced the rule):
 | `swo_rq_owner[]` (`SWO_DIAG` only) | `kernel/sched/sched.c:160` | 4 B → 64 B | whichever CPU holds `rq_lock[c]`, at every lock and unlock | a waiter reads it once and again after 1 ms | **Padded** (`percpu_u32_t`) |
 | `swo_diag_*[]`, sixteen arrays (`SWO_DIAG` only) | were `kernel/sched/sched.c:616-639`; now `swo_pc[]` at `kernel/sched/sched.c:608`, type in `kernel/include/sched.h` | 16 packed arrays → one 128 B struct per CPU | owner only, at every phase change of `schedule()` | the dump and the prelude report | **Padded** as one per-CPU struct (`struct swo_diag_percpu`) |
 | `slot_trace_idx[]`, `slot_trace_rq_holder[]`, `slot_trace_pd_ticks[]` (`SLOT_TRACE` only) | `kernel/sched/slot_trace.c:38`, `:41`, `:257` | 4 / 1 / 4 B → 64 B each | owner; `rq_holder[c]` by whichever CPU holds `rq_lock[c]` | every trace record reads all `rq_holder[]` | **Padded** (`percpu_u32_t`, `percpu_u8_t`) |
+| `smp_resched_sgi_count[]`, `smp_wake_sgi_seen[]` (ARM64, #1396) | `kernel/sched/smp.c` (declared `kernel/include/smp.h`) | 8 B / 4 B → 64 B | owner only: its SGI_RESCHED handler; the flag also by its idle loop | the shell and tests read the count | **Padded** (`percpu_u64_t`, `percpu_u32_t`) |
+| `smp_resched_sgi_sent[]`, `smp_wake_trace[]`, `smp_wake_in_tick[]` (ARM64, #1396) | `kernel/sched/smp.c` (declared `kernel/include/smp.h`) | 64 B / 192 B / 4 B → 64 B | owner only: the sending CPU in `smp_notify_cpu` / `smp_wake_trace_note` (IRQs masked); the in-tick mark by its own tick | `bench ipc` and `bench idle-wakes` sum or print them | **Padded** (row structs `CACHE_LINE_ALIGNED`, `percpu_u32_t`) |
 | `smp_resched_ipi_count[]` (x86-64) | `kernel/arch/x86_64/platform_x86.c:46` | 8 B → 64 B | owner only, per reschedule IPI | tests | **Padded** (`percpu_u64_t`) |
+| `smp_resched_ipi_dropped[]` (x86-64, #1396) | `kernel/arch/x86_64/platform_x86.c` (declared `kernel/include/smp.h`) | 4 B → 64 B | owner only: its reschedule IPI handler and its idle loop | tests | **Padded** (`percpu_u32_t`) |
+| `smp_resched_ipi_drop_count[]` (x86-64, #1396) | `kernel/arch/x86_64/platform_x86.c` (declared `kernel/arch/x86_64/x86_smp.h`) | 8 B → 64 B | owner only: its reschedule IPI handler | tests | **Padded** (`percpu_u64_t`) |
 | `slot_trace_ring[][]` (`SLOT_TRACE` only) | `kernel/sched/slot_trace.c:37` | rows of `SLOT_TRACE_LEN` × 48 B | owner only | the dump | Not padded: only the last line of one CPU's ring and the first of the next can be shared |
 | `cpu_data[]`, `cpu_logical_map[]`, `cpu_current_el_fallback[]` | `kernel/sched/smp.c:24`, `:27`, `:28` (x86: `kernel/arch/x86_64/platform_x86.c:197-198`) | 40 B / 8 B / 8 B | written during boot only | read on every `cpu_id()` lookup (`ARM64_GET_LOGICAL_CPU` in assembly) | Not padded: read-only after boot, so the shared lines stay shared-clean; padding `cpu_logical_map[]` would spread a table every CPU scans over eight lines |
 | `cpu_boot_flag[]` | `kernel/sched/smp.c:37` | 4 B, array aligned | each secondary once at boot; the Pi 5 supervisor on a resurrect | CPU 0 polls it during secondary boot only | Not padded: not on the scheduler, steal, wake or tick path |
@@ -1462,12 +1774,155 @@ the `bench stealing` output:
 | `EmptyVic`  | every probed victim had an empty deque |
 | `PushFull`  | `scheduler_add_task_to_cpu` saw `steal_deque_push` return -1 (deque at capacity) — #175 |
 
-`PushFull` is expected to stay at zero under normal workloads
-(`STEAL_DEQUE_CAPACITY = 32` is generous). Non-zero values flag
-either a workload burst that needs a larger capacity or a migration
-thrash pattern re-adding to an already-loaded CPU. Asserted zero
+`PushFull` cannot be nonzero since #1210. The owner never pops its own
+deque (`pick_next_task` takes the run-queue head), so an entry is not a
+live task: before #1210 a task woken 32 times on a CPU that no thief
+probed filled the 32-entry deque with its own entries, and `NULL` slots
+left by `steal_deque_remove` (terminated tasks) counted against the
+capacity until a thief stole past them. `steal_deque_push` now keeps one
+entry per task pointer (a second push refreshes the existing entry's
+captured generation) and compacts the `NULL` slots out when the index
+range is full, so the live entries are distinct `task_table` pointers.
+`STEAL_DEQUE_CAPACITY` is 64, and `_Static_assert(STEAL_DEQUE_CAPACITY
+>= MAX_TASKS)` next to the define (`kernel/include/steal_deque.h`) fails
+the build if a `MAX_TASKS` bump outgrows it. Unit tests:
+`test_repeat_push_of_one_task_keeps_one_entry`,
+`test_push_compacts_removed_slots`, `test_max_tasks_distinct_pushes_fit`
+and two more in `kernel/tests/test_steal_deque.c`. Still asserted zero
 in `test_work_stealing_distributes_load`.
+
+The duplicate scan costs a push time linear in the deque's entries; the
+benchmark's push was a flat append. `test_steal_deque_push_cost`
+(`kernel/tests/test_steal_deque.c`, prints `dq-cost:` lines, not pass/fail)
+times `steal_deque_push` on a private deque, IRQs masked, lock not
+included. QEMU TCG, shape only; not measured on Pi 5 or Jetson. Every
+timed loop runs an untimed warm-up pass first, and the timing code is
+laid out so no timed loop crosses a 4 KiB page (QEMU TCG does not chain
+jumps across a guest page; see the compaction paragraph). Medians of 3
+runs of this test alone (one `TEST_FILTER` test kernel per architecture,
+844af752), ns per push of an absent task (push plus the pop that restores
+the size), single-run range in brackets:
+
+| Entries | benchmark ARM64 | S2 ARM64 | benchmark x86-64 | S2 x86-64 |
+|---|---|---|---|---|
+| 1 | 77 | 63 [61-73] | 64 | 65 [58-354] |
+| 16 | 80 | 160 [151-162] | 64 | 129 [119-603] |
+| 32 | 79 | 243 [242-246] | 65 | 204 [195-528] |
+| 64 | (capacity 32) | 424 [409-432] | (capacity 32) | 357 [326-593] |
+
+About 6 ns per entry on QEMU ARM64 and 5 on x86-64. The upper ends of the
+x86-64 ranges are all the first of the 3 repeats (1 entry: 354 against 58
+and 65); the warm-up pass did not remove that, and the cause is not
+established. On ARM64 the warm-up removed the first-repeat excess that
+earlier runs showed. The full `make test` suite at 844af752 read 432
+(ARM64), 417 (ARM64 `WORK_STEALING=ON`) and 366 (x86-64) at 64 entries.
+Before the warm-up and layout change, isolated runs read ARM64 medians up
+to 667 at 64 entries, and single figures from 320 (x86-64 present) to 853.
+The benchmark's 65-80 ns is the "absent" case; its "present" case
+(appending a duplicate) read 97-137 ns below a full deque.
+
+A push into a full index range with `NULL` holes (left by
+`steal_deque_remove`) also runs `steal_deque_compact`. Its cost depends on
+where the holes are, so the test times two layouts (1, 8 and 32 holes
+each). "No-move": the holes are the oldest slots; every live entry is
+already in place and compaction only walks the range and clears the holes.
+"Move": the holes are the newest slots (a task removed soon after its
+wake), so every live entry moves, 63 of them with one hole; this is the
+most expensive push. Same kernels, holes = 1, median [single runs]:
+
+| Layout | ARM64 | x86-64 |
+|---|---|---|
+| no-move | 865 [864-897] | 758 [710-882] |
+| move, 63 entries | 1060 [957-1069] | 874 [837-921] |
+
+The move layout reads 116-195 ns above no-move, about 2 to 3 ns per moved
+entry on QEMU. The full suite at 844af752 read no-move / move 1171 / 1173
+(ARM64), 880 / 1033 (ARM64 `WORK_STEALING=ON`) and 832 / 933 (x86-64).
+Earlier x86-64 compaction figures are not usable as a cost: over the four
+kernels before 844af752 the same compaction code read 690-12658 ns
+(bf1cb1d1 `TEST_FILTER` 703-1357, 8ec2da9f full suite 746-1873, b71b25c5
+`TEST_FILTER` 3661-12658, f5167f79 full suite 690-943). In the
+`TEST_FILTER` builds the rebuild loop, inlined into the timed loop, crossed
+a 4 KiB page while the subtracted rebuild-only copy did not, so the
+subtraction left several microseconds no push costs; the test now calls
+one page-safe rebuild function from both loops. The cost of a compaction
+push on hardware is unmeasured. The scan and the compaction run under
+`steal_deque_lock` with IRQs masked (`scheduler_add_task_to_cpu`,
+`spin_lock_irqsave`), so their
+time is IRQ-off time. How long the scan is on a real wake depends on how many
+distinct unpinned tasks were added to that CPU since a thief last took
+from its deque; no counter records it yet. The owner accepted this cost;
+#1516 tracks counting scan lengths and compaction moves on real wakes, and
+a per-task slot index (O(1) check) if long scans occur. `bench ipc` creates pinned tasks
+and never reaches the scan.
+
+### Steals of a task that is still on a CPU (#1216, #1122)
+
+`sched_try_steal` validates a candidate under `rq_lock[victim]`
+(generation, `TASK_READY`, `assigned_cpu`, unpinned, on the victim's run
+queue) and does not look at `on_cpu`. Two kinds of candidate pass while
+another CPU is still running on their stack: the victim's outgoing task in
+its switch window (re-queued READY before `switch_to` saved it; the
+`preempt_disabled[victim]` early-out is a relaxed hint and a thief that
+read it as 0 just before the victim set it gets past it, #1216), and a
+`pi_mutex` waiter made READY by an unlock before it reached `schedule()`
+(#1122). Both are safe because the thief's `schedule()` switches a task in
+only after its old CPU released it (`pick_ready_locked`, ADR 0008). The
+check does not depend on how a task got onto the queue, so the same
+argument covers a `task_sleep` waiter woken before it switched away, an
+IPC waiter in `block_on_queue` (`kernel/ipc/ipc.c`) woken before it reached
+`schedule()`, and a task moved by the rebalance walker; none of those three
+paths has a forced test of its own. `test_steal_midswitch_outgoing_task` and
+`test_pi_mutex_waiter_steal` (`kernel/tests/test_steal_races.c`) force
+both windows with `RACE_INJECT=ON` (points 301, 302, 310 in
+`kernel/include/steal_race.h`) and fail with that check removed;
+`test_steal_aba_recycled_slot` builds the #139 sequence (an entry from an
+earlier life of a `task_table` slot meeting the slot's new occupant on
+the victim's queue) and fails with the generation check removed.
+
+### `task_current()` and migration (#1505)
+
+`task_current()` is two loads: this CPU's id (`cpu_id()`, MPIDR or the
+LAPIC id through `cpu_logical_id()`), then `current_task[id]`. It runs
+both with IRQs masked (`irq_save_tick`/`irq_restore`, `kernel/sched/task.c`;
+IRQs and FIQs under `PI5_FIQ_TIMER`, where the Pi 5 tick is an FIQ).
+Before #1505 they ran with the caller's IRQ state, and a task with IRQs on
+could take a tick between them, be stolen, and resume on another CPU with
+the old id; the second load then returned the task the old CPU was running
+by then. On x86-64 QEMU, where every CPU takes ticks, that happened at the
+natural rate: `task_exit` took another task as itself, marked it
+`TASK_TERMINATED` and then had `schedule()` return to the real caller
+(`task_exit: schedule returned!`), and `pi_mutex_lock` took a CPU's idle
+task as the owner. With IRQs masked no tick can move the caller between
+the two loads, and `current_task[id]` is written only by CPU `id`, so the
+second load names the caller. The returned pointer stays right after the
+restore even if the caller migrates. Callers do not need to mask IRQs
+around the call themselves. One exception is unchanged: inside
+`schedule()`, between `task_set_current(next)` and `switch_to`, the
+outgoing code reads `next`. `test_task_current_migration`
+(`kernel/tests/test_steal_races.c`) checks every return against the caller
+while workers queued on CPU 0 keep being stolen; `RACE_INJECT=ON` holds
+the window open 1 ms (point 320, `RI_S2_TASK_CURRENT`). Without
+`RACE_INJECT` a run in which no call migrated prints
+`WINDOW-NOT-EXERCISED` (the usual case on ARM64 QEMU, where only CPU 0
+takes ticks). With `RACE_INJECT` the test fails after
+`TC_UNEXERCISED_MAX` (10) consecutive iterations in which no call migrated,
+so a forced run cannot pass without testing the window.
+
+The mask costs one DAIF save, mask and restore per call: about 3.8 ns per
+switch on Jetson when `schedule()` went through it (round 1), and on Pi 5
+`bench ipc same` +22 ns, about 11 ns per masked call (the round trip calls
+`task_current()` twice, in `block_on_queue`, `kernel/ipc/ipc.c`), isolated
+by reverting only the masking (`docs/perf/context-switch.md`, row "S2 steal
+races"). The owner decided to narrow it for callers that already run with
+IRQs masked (#1517: a helper that asserts IRQs are masked, then re-measure
+`bench ipc same` on Pi 5 and Jetson); not done yet.
+`schedule()` and `scheduler_tick()` already run with IRQs masked and a
+known CPU id, so they read `task_current_on_cpu(cpu)` directly. The
+masking helper, `irq_save_tick()` in `spinlock.h`, is one function shared
+by `schedule()` and `task_current()`; its `PI5_FIQ_TIMER` branch is
+compile-checked only (no `PI5_FIQ_TIMER` image has been booted with it).
 
 ---
 
-*Last updated: May 2026*
+*Last updated: December 2026*

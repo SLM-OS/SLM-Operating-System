@@ -1,0 +1,1 @@
+12:21:52 OK Q-S6-1260-stall-old [ri x1] qemu_rc=124 133s pass=0/1 notpass=[] inline_fail=[] noresult=['test_regs_every_cpu_reports'] []

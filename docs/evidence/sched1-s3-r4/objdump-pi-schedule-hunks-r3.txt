@@ -1,0 +1,51 @@
+insert base+0x49c head+0x49c 0 1 | sched_try_steal(): sched.c:2342
+insert base+0x5b0 head+0x5b4 0 1 | sched_try_steal(): sched.c:2446
+delete base+0x5b4 head+0x5bc 1 0 | sched_try_steal(): sched.c:2077
+delete base+0x5c0 head+0x5c4 1 0 | sched_try_steal(): sched.c:2078
+insert base+0x5c8 head+0x5c8 0 3 | sched_try_steal(): sched.c:2406 ; sched_try_steal(): sched.c:2446
+replace base+0x5d0 head+0x5dc 1 1 | sched_try_steal(): sched.c:2118 ; sched_try_steal(): sched.c:2446
+delete base+0x5d8 head+0x5e4 1 0 | sched_try_steal(): sched.c:2118
+insert base+0x5e0 head+0x5e8 0 1 | sched_try_steal(): sched.c:2406
+delete base+0x5e4 head+0x5f0 1 0 | sched_try_steal(): sched.c:2078
+delete base+0x5ec head+0x5f4 1 0 | sched_try_steal(): sched.c:2078
+replace base+0x624 head+0x628 2 2 | sched_try_steal(): sched.c:2094 ; sched_try_steal(): sched.c:2100 ; sched_try_steal(): sched.c:2422 ; sched_try_steal(): sched.c:2428
+replace base+0x640 head+0x644 1 1 | spin_lock(): spinlock.h:247
+insert base+0x648 head+0x64c 0 1 | spin_lock(): spinlock.h:247
+delete base+0x64c head+0x654 1 0 | spin_lock(): spinlock.h:247
+replace base+0x660 head+0x664 2 2 | sched_try_steal(): sched.c:2110 ; sched_try_steal(): sched.c:2438
+replace base+0x68c head+0x690 1 1 | sched_try_steal(): sched.c:2129 ; sched_try_steal(): sched.c:2457
+replace base+0x694 head+0x698 1 1 | sched_try_steal(): sched.c:2129 ; sched_try_steal(): sched.c:2457
+replace base+0x69c head+0x6a0 1 1 | sched_try_steal(): sched.c:2131 ; sched_try_steal(): sched.c:2459
+replace base+0x6a8 head+0x6ac 1 1 | sched_try_steal(): sched.c:2132 ; sched_try_steal(): sched.c:2460
+replace base+0x6bc head+0x6c0 1 1 | irq_restore(): spinlock.h:531
+replace base+0x6e0 head+0x6e4 1 1 | spin_lock(): spinlock.h:239
+replace base+0x6e8 head+0x6ec 1 1 | spin_lock(): spinlock.h:239
+replace base+0x700 head+0x704 1 1 | sched_try_steal(): sched.c:2163 ; sched_try_steal(): sched.c:2491
+replace base+0x708 head+0x70c 1 1 | sched_try_steal(): sched.c:2163 ; sched_try_steal(): sched.c:2491
+replace base+0x714 head+0x718 1 1 | spin_unlock(): spinlock.h:370
+replace base+0x728 head+0x72c 1 1 | sched_try_steal(): sched.c:2194 ; sched_try_steal(): sched.c:2527
+replace base+0x748 head+0x74c 1 1 | sched_try_steal(): sched.c:2110 ; sched_try_steal(): sched.c:2438
+replace base+0x754 head+0x758 1 1 | sched_try_steal(): sched.c:2117 ; sched_try_steal(): sched.c:2445
+replace base+0x764 head+0x768 1 1 | sched_try_steal(): sched.c:2118 ; sched_try_steal(): sched.c:2446
+replace base+0x76c head+0x770 2 2 | irq_save(): spinlock.h:512 ; sched_try_steal(): sched.c:2118 ; sched_try_steal(): sched.c:2446
+replace base+0x784 head+0x788 1 1 | sched_try_steal(): sched.c:2129 ; sched_try_steal(): sched.c:2457
+replace base+0x78c head+0x790 1 1 | sched_try_steal(): sched.c:2129 ; sched_try_steal(): sched.c:2457
+replace base+0x794 head+0x798 1 1 | sched_try_steal(): sched.c:2131 ; sched_try_steal(): sched.c:2459
+replace base+0x7a0 head+0x7a4 2 2 | sched_try_steal(): sched.c:2132 ; sched_try_steal(): sched.c:2133 ; sched_try_steal(): sched.c:2460 ; sched_try_steal(): sched.c:2461
+replace base+0x7c0 head+0x7c4 1 1 | sched_try_steal(): sched.c:2136 ; sched_try_steal(): sched.c:2464
+delete base+0x7e8 head+0x7ec 2 0 | spin_unlock(): spinlock.h:364
+replace base+0x7f4 head+0x7f0 1 1 | irq_restore(): spinlock.h:531
+replace base+0x804 head+0x800 2 2 | sched_try_steal(): sched.c:2196 ; sched_try_steal(): sched.c:2529
+delete base+0x874 head+0x870 1 0 | sched_try_steal(): sched.c:2204
+insert base+0x87c head+0x874 0 1 | sched_try_steal(): sched.c:2537
+replace base+0x944 head+0x940 1 1 | sched_try_steal(): sched.c:2165 ; sched_try_steal(): sched.c:2493
+replace base+0x94c head+0x948 1 1 | sched_try_steal(): sched.c:2165 ; sched_try_steal(): sched.c:2493
+insert base+0x958 head+0x954 0 3 | spin_unlock(): spinlock.h:364
+replace base+0x974 head+0x97c 1 1 | sched_try_steal(): sched.c:2167 ; sched_try_steal(): sched.c:2495
+replace base+0x97c head+0x984 1 1 | sched_try_steal(): sched.c:2167 ; sched_try_steal(): sched.c:2495
+replace base+0x98c head+0x994 2 2 | sched_try_steal(): sched.c:2097 ; sched_try_steal(): sched.c:2100 ; sched_try_steal(): sched.c:2425 ; sched_try_steal(): sched.c:2428
+replace base+0x99c head+0x9a4 1 1 | sched_try_steal(): sched.c:2097 ; sched_try_steal(): sched.c:2425
+replace base+0xa3c head+0xa44 2 2 | sched_try_steal(): sched.c:2761 ; sched_try_steal(): sched.c:3102
+insert base+0xc08 head+0xc10 0 3 | sched_try_steal(): sched.c:2506
+replace base+0xc10 head+0xc24 1 1 | sched_try_steal(): sched.c:2506 ; spin_unlock(): spinlock.h:364
+replace base+0xc2c head+0xc40 1 1 | spin_unlock(): spinlock.h:370

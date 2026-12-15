@@ -4,7 +4,8 @@
 # nothing is run, no hardware, and their failures and warnings never fail the
 # workflow. The qemu-test job is the exception: it runs `make test` (QEMU
 # ARM64), default and NET_SSHD=ON, and a failure fails it (#1375). The
-# host-test job gates too: it runs `make host-unit-tests` (#1470).
+# test-sched-wake (#1396) and host-test (`make host-unit-tests`, #1470) jobs
+# gate too.
 #
 # The cells come from scripts/ci/build_matrix.py (run it with `markdown` to see
 # the inventory and the skipped cells). Each cell is its own job on its own
@@ -170,6 +171,11 @@ jobs:
             make_args: ""
           - id: qemu-test-NET_SSHD=ON
             make_args: "NET_SSHD=ON RUNTIME_TEST=OFF"
+          # Forced-window scheduler race tests (#1365 S2): RACE_INJECT=ON
+          # SWITCH_CHECK=ON WORK_STEALING=ON, the four race tests x20
+          # (Makefile STEAL_RACES, docs/testing.md).
+          - id: qemu-test-steal-races
+            make_args: "STEAL_RACES=ON"
     name: ${{ matrix.id }}
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 4
@@ -218,6 +224,57 @@ jobs:
           path: |
             test-output.txt
             build/test-output.log
+          retention-days: 30
+
+  # Cross-CPU wake tests that `make test` cannot run (#1396, docs/testing.md
+  # "Cross-CPU Wake Tests"): wakes forced into the windows where they were
+  # once lost. `make test` passes with a wake lost at any rate below 75%, so
+  # these GATE. The target builds its own test kernels.
+  test-sched-wake:
+    needs: [toolchains]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: QEMU_VIRT
+            packages: qemu-system-arm
+          - platform: X86_64
+            packages: qemu-system-x86 grub-common grub-pc-bin xorriso mtools linux-firmware-nvidia-graphics zstd
+    name: test-sched-wake-${{ matrix.platform }}
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ env.ARM_TOOLCHAIN_DIR }}
+          key: arm-gnu-toolchain-${{ env.ARM_TOOLCHAIN_VERSION }}-aarch64-none-elf
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.rustup/toolchains/${{ needs.toolchains.outputs.rust }}-x86_64-unknown-linux-gnu
+            ~/.rustup/update-hashes/${{ needs.toolchains.outputs.rust }}-x86_64-unknown-linux-gnu
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: rust-${{ hashFiles('rust-toolchain.toml', 'runtime/Cargo.lock') }}
+          fail-on-cache-miss: true
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ${{ matrix.packages }}
+      - name: make test-sched-wake PLATFORM=${{ matrix.platform }}
+        run: |
+          export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
+          make test-sched-wake PLATFORM=${{ matrix.platform }}
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-sched-wake-${{ matrix.platform }}
+          path: build/sched-wake-*.log
           retention-days: 30
 
   # Cheap host unit tests (`make host-unit-tests`, #1470): the GA10B tests

@@ -57,11 +57,30 @@ HAILO_TRACE_MECH_DEFAULT ?= 0
 # Work-stealing scheduler (#59 Phase B).
 #
 # Empty default: let CMakeLists.txt pick the per-platform default
-# (ON for x86-64 / QEMU ARM64 / Pi 5; OFF for Jetson — see the
+# (ON for x86-64, Pi 5 and Jetson; OFF for QEMU ARM64 — see the
 # ENABLE_WORK_STEALING block in CMakeLists.txt). Override explicitly
 # with `make kernel ... WORK_STEALING=ON` or `WORK_STEALING=OFF`;
 # anything else leaves the platform default in place.
 WORK_STEALING ?=
+
+# STEAL_RACES=ON: the forced-window configuration of the scheduler race
+# tests (scheduler gauntlet #1365, S2; docs/testing.md "Forced-window
+# race tests"). It builds the test kernel with RACE_INJECT=ON (delay points
+# hold the racing windows open) and SWITCH_CHECK=ON (the switch-in
+# generation/owner check), and runs only the four race tests, each
+# STEAL_RACE_REPEAT times. CI runs it as its own qemu-test row; locally use
+# `make test-steal-races`, which builds in a separate BUILD_DIR so the
+# cached RACE_INJECT/SWITCH_CHECK options never leak into build/kernel-test.
+STEAL_RACE_TESTS := test_steal_aba_recycled_slot,test_steal_midswitch_outgoing_task,test_pi_mutex_waiter_steal,test_task_current_migration
+STEAL_RACE_REPEAT ?= 20
+ifeq ($(STEAL_RACES),ON)
+WORK_STEALING := ON
+RACE_INJECT := ON
+SWITCH_CHECK := ON
+RUNTIME_TEST := OFF
+TEST_FILTER := $(STEAL_RACE_TESTS)
+TEST_REPEAT := $(STEAL_RACE_REPEAT)
+endif
 
 # JETSON_HW_TICK=ON enables the per-CPU CNTHP / PPI 26 path on Jetson
 # Orin Nano. Requires the patched BL31 from
@@ -130,6 +149,22 @@ ifneq ($(filter-out ON OFF,$(LOCKDEP)),)
 endif
 KERNEL_LOCKDEP_CMAKE_ARGS = $(if $(filter ON,$(LOCKDEP)),-DLOCKDEP=ON)
 KERNEL_TEST_LOCKDEP := $(if $(filter OFF,$(LOCKDEP)),OFF,ON)
+
+# preempt_disabled[] witness (#1287, #1284; kernel/include/pd_witness.h). A
+# debug option like LOCKDEP: OFF in production images, ON by default in
+# boot-test kernels, where an unexpected witness report fails the suite.
+#
+#   make kernel PD_WITNESS=ON     production image with the witness
+#   make test PD_WITNESS=OFF      test kernel without it
+#
+# Empty (the default) passes nothing to the production configures, so their
+# build signatures and objects are unchanged; the test kernel gets ON.
+PD_WITNESS ?=
+ifneq ($(filter-out ON OFF,$(PD_WITNESS)),)
+    $(error PD_WITNESS must be ON, OFF or unset (got '$(PD_WITNESS)'))
+endif
+KERNEL_PD_WITNESS_CMAKE_ARGS = $(if $(filter ON,$(PD_WITNESS)),-DPD_WITNESS=ON)
+KERNEL_TEST_PD_WITNESS := $(if $(filter OFF,$(PD_WITNESS)),OFF,ON)
 
 # CMake arguments for the preemption flags. Every kernel configure rule
 # (kernel, kexec, bzImage, test) passes this one variable, and
@@ -223,6 +258,14 @@ LOCKDEP_KERNEL := $(if $(filter ON,$(LOCKDEP)),ON,OFF)
 LOCKDEP_KERNEL_TEST := $(KERNEL_TEST_LOCKDEP)
 # Which setting `make runtime` builds; the test-kernel build passes its own.
 RUNTIME_LOCKDEP ?= $(LOCKDEP_KERNEL)
+# Kernel-test hooks in the runtime: OFF for `make runtime` (production);
+# runtime-kernel-test turns them on for the boot-test kernels.
+RUNTIME_TEST_HOOKS ?= OFF
+# Rust heap lock-section timing (cargo feature heap_stats, `mem` "Max lock
+# section"): off in production images unless HEAP_STATS=ON; the boot-test
+# kernels always have it (runtime-kernel-test).
+HEAP_STATS ?= OFF
+RUNTIME_HEAP_STATS ?= $(if $(filter ON,$(HEAP_STATS)),ON,OFF)
 
 # Directories
 BUILD_DIR := build
@@ -329,6 +372,8 @@ KERNEL_COMMON_CMAKE_ARGS = \
 	$(if $(filter ON,$(SWITCH_CHECK)),-DSWITCH_CHECK=ON) \
 	$(if $(filter ON,$(SWITCH_WINDOW_TEST)),-DSWITCH_WINDOW_TEST=ON) \
 	$(if $(filter ON,$(SWO_DIAG)),-DSWO_DIAG=ON) \
+	$(if $(filter ON,$(RACE_INJECT)),-DRACE_INJECT=ON) \
+	$(if $(filter ON,$(XWAKE_STRICT)),-DXWAKE_STRICT=ON) \
 	$(if $(filter ON,$(PMM_CHECK)),-DPMM_CHECK=ON) \
 	$(if $(filter ON,$(DISABLE_EVICTION)),-DDISABLE_EVICTION=ON) \
 	$(if $(filter ON,$(EVICTION_MODELS)),-DENABLE_EVICTION_MODELS=ON) \
@@ -347,9 +392,9 @@ KERNEL_BLOB_CMAKE_ARGS = \
 	$(if $(OPLIB_BLOB),-DOPLIB_BLOB=$(OPLIB_BLOB)) \
 	$(if $(MNIST_DIGITS_DIR),-DMNIST_DIGITS_DIR=$(MNIST_DIGITS_DIR))
 
-KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(KERNEL_LOCKDEP_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
-KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) -DKEXEC_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
-KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) -DKEXEC_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 # Boot-test filter (docs/testing.md "Running selected tests"):
 #   make kernel-test TEST_FILTER=test_a,test_b TEST_REPEAT=50
 # bakes the filter into the test kernel, for boot paths that cannot pass a
@@ -360,7 +405,7 @@ KERNEL_TEST_FILTER_ARGS = \
 	$(if $(TEST_FILTER),-DTEST_FILTER=$(TEST_FILTER)) \
 	$(if $(TEST_REPEAT),-DTEST_REPEAT=$(TEST_REPEAT)) \
 	$(if $(filter ON,$(FAULT_DUMP_SELFTEST)),-DFAULT_DUMP_SELFTEST=ON)
-KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON -DLOCKDEP=$(KERNEL_TEST_LOCKDEP) $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON -DLOCKDEP=$(KERNEL_TEST_LOCKDEP) -DPD_WITNESS=$(KERNEL_TEST_PD_WITNESS) $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 
 KERNEL_BUILD_SIGNATURE         = $(strip $(KERNEL_CMAKE_ARGS))
 KERNEL_KEXEC_BUILD_SIGNATURE   = $(strip $(KERNEL_KEXEC_CMAKE_ARGS))
@@ -1346,13 +1391,15 @@ endif
 
 .PHONY: runtime
 runtime:
-	@echo "Building runtime... (cargo features: $(if $(CARGO_FEATURES),$(CARGO_FEATURES),none)$(if $(filter ON,$(RUNTIME_LOCKDEP)), lockdep))"
-	cd runtime && SLM_DEFAULT_EVICTION_POLICY=$(EVICTION_DEFAULT_POLICY) $(if $(RUST_RUSTFLAGS),RUSTFLAGS="$$RUSTFLAGS $(RUST_RUSTFLAGS)") cargo build $(RUST_TARGET_FLAG) $(if $(filter Release,$(BUILD_TYPE)),--release,) $(CARGO_FEATURES_FLAG) $(if $(filter ON,$(RUNTIME_LOCKDEP)),--features lockdep)
+	@echo "Building runtime... (cargo features: $(if $(CARGO_FEATURES),$(CARGO_FEATURES),none)$(if $(filter ON,$(RUNTIME_LOCKDEP)), lockdep)$(if $(filter ON,$(RUNTIME_TEST_HOOKS)), boot_test_hooks)$(if $(filter ON,$(RUNTIME_HEAP_STATS)), heap_stats))"
+	cd runtime && SLM_DEFAULT_EVICTION_POLICY=$(EVICTION_DEFAULT_POLICY) $(if $(RUST_RUSTFLAGS),RUSTFLAGS="$$RUSTFLAGS $(RUST_RUSTFLAGS)") cargo build $(RUST_TARGET_FLAG) $(if $(filter Release,$(BUILD_TYPE)),--release,) $(CARGO_FEATURES_FLAG) $(if $(filter ON,$(RUNTIME_LOCKDEP)),--features lockdep) $(if $(filter ON,$(RUNTIME_TEST_HOOKS)),--features boot_test_hooks) $(if $(filter ON,$(RUNTIME_HEAP_STATS)),--features heap_stats)
 
-# The runtime the test kernel links: lockdep on unless LOCKDEP=OFF.
+# The runtime the test kernel links: lockdep on unless LOCKDEP=OFF, and
+# the boot-test hooks (cargo feature boot_test_hooks, #1365 S5) and the
+# heap lock-section timing (heap_stats) always.
 .PHONY: runtime-kernel-test
 runtime-kernel-test:
-	@$(MAKE) --no-print-directory runtime RUNTIME_LOCKDEP=$(LOCKDEP_KERNEL_TEST)
+	@$(MAKE) --no-print-directory runtime RUNTIME_LOCKDEP=$(LOCKDEP_KERNEL_TEST) RUNTIME_TEST_HOOKS=ON RUNTIME_HEAP_STATS=ON
 
 .PHONY: runtime-clean
 runtime-clean:
@@ -1437,6 +1484,13 @@ check-runtime-test-wiring:
 	    echo "check-runtime-test-wiring: PASS ($$(echo "$$out" | grep -c '^\[PASS\]') checks)"
 
 test: check-runtime-test-wiring
+
+# Forced-window scheduler race tests (STEAL_RACES=ON above), in their own
+# build directory. ARM64 by default; PLATFORM=X86_64 runs them on x86-64,
+# where every CPU takes ticks.
+.PHONY: test-steal-races
+test-steal-races:
+	$(MAKE) test STEAL_RACES=ON BUILD_DIR=$(BUILD_DIR)/steal-races
 
 .PHONY: rustdoc
 rustdoc:
@@ -1777,19 +1831,24 @@ TIDY_WIDE_MAKE_ARGS = $(if $(filter X86_64,$(PLATFORM)),,NET_SSHD=ON NET_SSHD_AU
 TIDY_WIDE_CMAKE_ARGS = -DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON -DSECONDARY_PREEMPT=OFF \
 	-DJETSON_HW_TICK=OFF \
 	-DNET_TELEMETRYD_AUTOSTART=ON -DSLM_GPU_GOLDEN=ON \
-	-DSLM_REAL_GOLDEN=ON -DNET_IPERF3D_AUTOSTART=ON
+	-DSLM_REAL_GOLDEN=ON -DNET_IPERF3D_AUTOSTART=ON -DRACE_INJECT=ON
 TIDY_WIDE_CFLAGS = -DHAILO_HYP_A_RPC
 # Defines each wide database must contain, because CMake can silently drop an
 # option: on Pi 5, COOP_PREEMPT also needs PI5_COOP_PREEMPT. The check fails if
 # one is missing.
 TIDY_WIDE_DEFINES = HAILO_WIRE_DEBUG SLMOS_AI_WEIGHTS_REAL CONFIG_AI_SCHEDULER \
 	NET_TELEMETRYD_AUTOSTART NET_IPERF3D_AUTOSTART SLM_GPU_GOLDEN \
-	SLM_REAL_GOLDEN HAILO_HYP_A_RPC
+	SLM_REAL_GOLDEN HAILO_HYP_A_RPC CONFIG_RACE_INJECT
 TIDY_WIDE_SSH_DEFINES = NET_SSHD NET_SSHD_AUTOSTART
 TIDY_WIDE_DEFINES_QEMU_VIRT = $(TIDY_WIDE_DEFINES) $(TIDY_WIDE_SSH_DEFINES)
 TIDY_WIDE_DEFINES_RASPI5 = $(TIDY_WIDE_DEFINES) $(TIDY_WIDE_SSH_DEFINES) COOP_PREEMPT
 TIDY_WIDE_DEFINES_JETSON_ORIN_NANO = $(TIDY_WIDE_DEFINES) $(TIDY_WIDE_SSH_DEFINES) COOP_PREEMPT
 TIDY_WIDE_DEFINES_X86_64 = $(TIDY_WIDE_DEFINES)
+# The test databases also turn on RACE_INJECT (debug-only race points, #1365),
+# whose blocks in sched.c and the scheduler tests hide no #else; without it the
+# forcing tests in kernel/tests/test_scheduler.c are outside every parse.
+TIDY_TEST_CMAKE_ARGS = -DRACE_INJECT=ON
+TIDY_TEST_DEFINES = CONFIG_RACE_INJECT
 # SECONDARY_PREEMPT and JETSON_HW_TICK would hide the !SECONDARY_PREEMPT branches
 # the wide kernel exists to parse, such as the Pi 5 path in idle_task_func.
 TIDY_WIDE_FORBIDDEN = NET_SSHD_DEMO_ALLOW_ALL PI5_FIQ_TIMER SECONDARY_PREEMPT JETSON_HW_TICK
@@ -1806,6 +1865,7 @@ tidy-db-configure:
 	$(CMAKE) -G "Unix Makefiles" -B $(TIDY_DB_DIR)/$(TIDY_DB_NAME) \
 		$(if $(filter test,$(TIDY_VARIANT)),$(KERNEL_TEST_CMAKE_ARGS),$(KERNEL_CMAKE_ARGS)) \
 		$(if $(filter wide,$(TIDY_VARIANT)),$(TIDY_WIDE_CMAKE_ARGS)) \
+		$(if $(filter test,$(TIDY_VARIANT)),$(TIDY_TEST_CMAKE_ARGS)) \
 		-DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
 		$(MAKE_PROGRAM_ARG) > /dev/null
 	@$(CMAKE) --build $(TIDY_DB_DIR)/$(TIDY_DB_NAME) --target slm_kernels_header > /dev/null
@@ -1820,6 +1880,7 @@ check-braces:
 		--base $(BRACES_BASE) \
 		$(foreach p,$(TIDY_PLATFORMS),--db $(TIDY_DB_DIR)/$(p) --db $(TIDY_DB_DIR)/$(p)-test --db $(TIDY_DB_DIR)/$(p)-wide) \
 		$(foreach p,$(TIDY_PLATFORMS),$(foreach d,$(TIDY_WIDE_DEFINES_$(p)),--require-define $(p)-wide=$(d))) \
+		$(foreach p,$(TIDY_PLATFORMS),$(foreach d,$(TIDY_TEST_DEFINES),--require-define $(p)-test=$(d))) \
 		$(foreach p,$(TIDY_PLATFORMS),$(foreach d,$(TIDY_WIDE_FORBIDDEN),--forbid-define $(p)-wide=$(d))) \
 		$(BRACES_ARGS)
 
@@ -2116,6 +2177,114 @@ else
 		echo "FAILED - Tests failed (exit code $$QEMU_EXIT)"; \
 		echo "Check $(TEST_OUTPUT) for details"; \
 		tail -30 $(TEST_OUTPUT); \
+		exit 1; \
+	fi
+endif
+
+# Cross-CPU wake tests that `make test` cannot run (#1396, docs/testing.md
+# "Cross-CPU Wake Tests"), QEMU ARM64 or PLATFORM=X86_64, test kernels in
+# their own build directories:
+#   forced  real time. Both: SWITCH_WINDOW_TEST=ON, a wake forced into the
+#           switch window of a CPU going idle. ARM64 also RACE_INJECT=ON: the
+#           wake forced into the idle loop's pre-WFI window, the spawned-task
+#           id and the test release of a task already picked.
+#   icount  ARM64 only, XWAKE_STRICT=ON, -icount virtual time: the idle and
+#           ping-pong wake tests with no slow wake allowed. Not on x86-64:
+#           there wakes take 1 to 4 ms of virtual time with no tick on the
+#           target, so a strict latency bound does not mean a lost wake.
+# A test that fails, never runs or is ignored fails the target.
+ifeq ($(PLATFORM),X86_64)
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window
+SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON
+else
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_release_of_picked_task
+SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON RACE_INJECT=ON
+endif
+SCHED_WAKE_ICOUNT_TESTS := test_wake_of_idle_cpu_is_well_under_a_tick,test_wake_ping_pong_between_secondaries
+SCHED_WAKE_REPEAT ?= 5
+SCHED_WAKE_TIMEOUT ?= 300
+
+.PHONY: test-sched-wake
+test-sched-wake:
+ifneq ($(filter RASPI5 JETSON_ORIN_NANO,$(PLATFORM)),)
+	@echo "test-sched-wake runs in QEMU only (PLATFORM=QEMU_VIRT or X86_64)"; exit 1
+else
+	@$(MAKE) --no-print-directory _sched-wake-run SW_NAME=forced \
+	    KERNEL_TEST_BUILD_DIR=$(BUILD_DIR)/kernel-test-wake-forced $(SCHED_WAKE_FORCED_OPTS) \
+	    TEST_FILTER=$(SCHED_WAKE_FORCED_TESTS) TEST_REPEAT=$(SCHED_WAKE_REPEAT)
+ifneq ($(PLATFORM),X86_64)
+	@$(MAKE) --no-print-directory _sched-wake-run SW_NAME=icount \
+	    SW_QEMU_ARGS="-icount shift=0,sleep=off" \
+	    KERNEL_TEST_BUILD_DIR=$(BUILD_DIR)/kernel-test-wake-icount XWAKE_STRICT=ON \
+	    TEST_FILTER=$(SCHED_WAKE_ICOUNT_TESTS) TEST_REPEAT=1
+endif
+endif
+
+.PHONY: _sched-wake-run
+_sched-wake-run: SW_LOG = $(BUILD_DIR)/sched-wake-$(SW_NAME)$(SW_SUFFIX).log
+ifeq ($(PLATFORM),X86_64)
+# isa-debug-exit: exit status 1 is "all tests passed".
+_sched-wake-run: SW_SUFFIX := -x86_64
+_sched-wake-run: SW_BOOT = -device isa-debug-exit,iobase=0x501,iosize=2 -cdrom $(KERNEL_TEST_ISO)
+_sched-wake-run: SW_RC_OK := 1
+else
+_sched-wake-run: SW_BOOT = -semihosting -kernel $(KERNEL_TEST_ELF)
+_sched-wake-run: SW_RC_OK := 0
+endif
+# -nic none: the tests use no network, and QEMU's default NIC needs an option
+# ROM (package ipxe-qemu) that a CI runner may not have.
+_sched-wake-run: kernel-test
+ifeq ($(PLATFORM),X86_64)
+	@mkdir -p $(KERNEL_TEST_BUILD_DIR)/iso/boot/grub
+	@cp $(KERNEL_TEST_ELF) $(KERNEL_TEST_BUILD_DIR)/iso/boot/kernel.elf
+	@printf 'set timeout=0\nset default=0\nmenuentry "SLM-OS Tests" { multiboot2 /boot/kernel.elf; boot; }\n' \
+	    > $(KERNEL_TEST_BUILD_DIR)/iso/boot/grub/grub.cfg
+	@grub-mkrescue -o $(KERNEL_TEST_ISO) $(KERNEL_TEST_BUILD_DIR)/iso 2>/dev/null
+endif
+	@$(QEMU_GUARD) timeout $(SCHED_WAKE_TIMEOUT) $(QEMU) \
+		-machine $(QEMU_MACHINE) -cpu $(QEMU_CPU) -smp cores=$(QEMU_CORES) \
+		-m $(QEMU_TEST_MEMORY) -nographic \
+		-accel tcg,tb-size=128 -nic none $(SW_QEMU_ARGS) \
+		$(SW_BOOT) > $(SW_LOG) 2>&1; rc=$$?; \
+	grep -a "picked-release\|xwake-grade\|xwake-prewfi cpu\|xwake-window cpu\|xwake-pp-slow\|xwake-spawn\|\[FILTER\] \[" $(SW_LOG); \
+	if [ $$rc -ne $(SW_RC_OK) ] || ! grep -aq "\[FILTER\] \[PASS\]" $(SW_LOG) || \
+	   grep -aq "\[FILTER\].*\(\[FAIL\]\|ignored=[1-9]\)" $(SW_LOG); then \
+		echo "[FAIL] test-sched-wake $(SW_NAME) (qemu rc=$$rc, $(SW_LOG))"; exit 1; \
+	fi; \
+	echo "[PASS] test-sched-wake $(SW_NAME) ($(SW_LOG))"
+
+# #1262/#1505/#1512 forcing tests (scheduler-correctness gauntlet S4,
+# docs/scheduler.md "#1262: the #1505 misread, then a reused slot"): the
+# test kernel built with RACE_INJECT=ON WORK_STEALING=ON SWO_DIAG=ON and
+# only the five task_current() / sleep-queue tests, TASK_CURRENT_RI_REPEAT runs each (default 20), run
+# under the usual QEMU guards. In the default suite (RACE_INJECT=OFF) the
+# tcm test is a smoke test only: nothing holds the window open. ARM64 only
+# (test_scheduler.c is not built on x86-64). It reconfigures
+# build/kernel-test; the next make test reconfigures it back.
+.PHONY: test-task-current-ri
+TASK_CURRENT_RI_REPEAT ?= 20
+TASK_CURRENT_RI_TESTS = test_task_current_after_tick_and_migration,test_wake_during_switch_out_tc_forced,test_wake_during_switch_out_tc_witness,test_sleep_queue_slot_reuse_after_misread,test_wake_in_flight_skips_exited_task
+test-task-current-ri:
+ifeq ($(PLATFORM),X86_64)
+	@echo "test-task-current-ri: ARM64 only (test_scheduler.c is not built on x86-64)"; exit 1
+else
+	$(MAKE) kernel-test RACE_INJECT=ON WORK_STEALING=ON SWO_DIAG=ON \
+		TEST_FILTER=$(TASK_CURRENT_RI_TESTS) TEST_REPEAT=$(TASK_CURRENT_RI_REPEAT)
+	@$(QEMU_GUARD) timeout 900 $(QEMU) \
+		-machine $(QEMU_MACHINE) \
+		-cpu $(QEMU_CPU) \
+		-smp cores=$(QEMU_CORES) \
+		-m $(QEMU_TEST_MEMORY) \
+		-nographic \
+		-semihosting \
+		-kernel $(KERNEL_TEST_ELF) \
+		> $(BUILD_DIR)/test-task-current-ri.log 2>&1; \
+	QEMU_EXIT=$$?; \
+	grep -aF "[FILTER] [" $(BUILD_DIR)/test-task-current-ri.log; \
+	if [ $$QEMU_EXIT -eq 0 ]; then \
+		echo "PASSED - task_current() forcing tests"; \
+	else \
+		echo "FAILED (exit $$QEMU_EXIT) - see $(BUILD_DIR)/test-task-current-ri.log"; \
 		exit 1; \
 	fi
 endif

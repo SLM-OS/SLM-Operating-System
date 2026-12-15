@@ -1,0 +1,6 @@
+esp: backup EFI/SLMOS/SLMOS.efi.prev sha256=e639471193f089e7
+esp: EFI/SLMOS/SLMOS.new absent (fresh mount, caches dropped)
+esp: EFI/SLMOS/SLMOS.efi.prev sha256=e639471193f089e7 (fresh mount, caches dropped)
+esp: EFI/SLMOS/SLMOS.efi sha256=8d7b75650c093688 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+BootNext=000E ('SLM-OS NVMe'); rebooting

@@ -778,11 +778,10 @@ static void test_work_stealing_distributes_load(void)
     const uint32_t OWNER_CPU = 1;
     int success_count = 0;
 
-    /* #175: snapshot the per-CPU push-failure counter. STEAL_TASK_COUNT (5)
-     * << STEAL_DEQUE_CAPACITY (32), so this workload should never fill
-     * the deque; any delta indicates `scheduler_add_task_to_cpu` thinks
-     * it couldn't push and either a workload regression (e.g. capacity
-     * shrunk) or a counter-bookkeeping bug. */
+    /* #175: snapshot the per-CPU push-failure counter. Since #1210 a push
+     * fails only with STEAL_DEQUE_CAPACITY distinct tasks queued, which
+     * cannot happen (capacity >= MAX_TASKS, asserted in steal_deque.h);
+     * any delta indicates a deque or counter-bookkeeping bug. */
     /* sched_diag[] counters: declared in sched_diag.h (#1193). */
     uint32_t pre_push_full[MAX_CPUS] = {0};
     for (uint32_t c = 0; c < cpu_count; c++) {

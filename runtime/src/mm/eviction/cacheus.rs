@@ -24,7 +24,8 @@
 //! - **Task context only.** `select_victim` allocates a scratch
 //!   `Vec<f32>` on each call and pushes into a history `VecDeque`;
 //!   both go through the global heap. Do not call from an interrupt
-//!   handler — the heap's `LockedHeap` is not IRQ-safe.
+//!   handler: the heap's lock is IRQ-saving (#1435), but allocating
+//!   there lengthens the IRQs-off window.
 //! - **FP state.** Weight updates use `f32` arithmetic. ARM64 context
 //!   switches save the full NEON register file
 //!   (`kernel/arch/arm64/context.S`), so preemption mid-`select_victim`

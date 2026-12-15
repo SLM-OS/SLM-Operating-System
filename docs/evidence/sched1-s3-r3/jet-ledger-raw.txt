@@ -1,0 +1,352 @@
+@@@ 2026-12-14T07:14:20.695Z port=jetson-nano-2 data='kernel status' capture_timeout=200
+[Captured 5 lines in 0.0s, pattern 'None' matched]
+kusoel status
+running kernel: SLM-OS 0.4.0 (build 20261208181217, sha fbbd0ebf)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos>
+slmos>
+@@@ 2026-12-14T07:14:21.856Z port=jetson-nano-2 data='bench context' capture_timeout=201
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+seosl context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 448 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:14:22.974Z port=jetson-nano-2 data='bench context' capture_timeout=202
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+weosl context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:14:24.124Z port=jetson-nano-2 data='bench context' capture_timeout=203
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+seosl context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 159 ns (n=1000)
+    Round trip (two switches): 318 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:14:25.327Z port=jetson-nano-2 data='bench ipc same 1000' capture_timeout=204
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+V�k��m~c�same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 2304 ns
+    Mean: 625 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:14:26.547Z port=jetson-nano-2 data='bench ipc same 1000' capture_timeout=205
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+��k��o~c�same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 1664 ns
+    Mean: 623 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:14:27.585Z port=jetson-nano-2 data='bench ipc same 1000' capture_timeout=206
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+V�k��m~c�same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 1312 ns
+    Mean: 621 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:17:25.708Z port=jetson-nano-2 data='kernel status' capture_timeout=207
+[Captured 5 lines in 0.0s, pattern 'None' matched]
+kusoel status
+running kernel: SLM-OS 0.4.0 (build 20261214065222, sha 1db0da4e)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos>
+slmos>
+@@@ 2026-12-14T07:17:26.819Z port=jetson-nano-2 data='bench context' capture_timeout=208
+[Captured 12 lines in 0.0s, pattern 'None' matched]
+seosl context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 512 ns
+    Mean: 165 ns (n=1000)
+    Round trip (two switches): 330 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:17:27.954Z port=jetson-nano-2 data='bench context' capture_timeout=209
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+weosl context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 320 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:17:29.105Z port=jetson-nano-2 data='bench context' capture_timeout=210
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+seosl context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:17:30.307Z port=jetson-nano-2 data='bench ipc same 1000' capture_timeout=211
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+��k��m~c�same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 704 ns   Max: 2016 ns
+    Mean: 674 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:17:31.516Z port=jetson-nano-2 data='bench ipc same 1000' capture_timeout=212
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+V�k��m~c�same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 704 ns   Max: 1056 ns
+    Mean: 674 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:17:32.555Z port=jetson-nano-2 data='bench ipc same 1000' capture_timeout=213
+[Captured 11 lines in 0.1s, pattern 'None' matched]
+V�k��m~c�same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 608 ns   p50: 672 ns   p95: 704 ns   p99: 704 ns   Max: 1248 ns
+    Mean: 673 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:18:53.101Z port=jetson-nano-2 data='kernel status' capture_timeout=214
+[Captured 5 lines in 0.0s, pattern 'None' matched]
+kusowl status
+running kernel: SLM-OS 0.4.0 (build 20261208181217, sha fbbd0ebf)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos>
+slmos>
+@@@ 2026-12-14T07:18:54.262Z port=jetson-nano-2 data='bench context' capture_timeout=215
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+weosl context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 288 ns   Max: 544 ns
+    Mean: 163 ns (n=1000)
+    Round trip (two switches): 326 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:18:55.351Z port=jetson-nano-2 data='bench context' capture_timeout=216
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+weosl context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 576 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:18:56.502Z port=jetson-nano-2 data='bench context' capture_timeout=217
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+weosl context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:18:57.652Z port=jetson-nano-2 data='bench ipc same 1000' capture_timeout=218
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+��k��m~c�same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 1824 ns
+    Mean: 622 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:18:58.848Z port=jetson-nano-2 data='bench ipc same 1000' capture_timeout=219
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+V�k��m|c�same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 1760 ns
+    Mean: 623 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:18:59.902Z port=jetson-nano-2 data='bench ipc same 1000' capture_timeout=220
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+��k��o~c�same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 1312 ns
+    Mean: 622 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:21:46.231Z port=jetson-nano-2 data='kernel status' capture_timeout=221
+[Captured 5 lines in 0.0s, pattern 'None' matched]
+kusoel status
+running kernel: SLM-OS 0.4.0 (build 20261214065222, sha 1db0da4e)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos>
+slmos>
+@@@ 2026-12-14T07:21:47.381Z port=jetson-nano-2 data='bench context' capture_timeout=222
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+seosl context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 416 ns
+    Mean: 163 ns (n=1000)
+    Round trip (two switches): 326 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:21:48.534Z port=jetson-nano-2 data='bench context' capture_timeout=223
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+weosl context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 320 ns
+    Mean: 163 ns (n=1000)
+    Round trip (two switches): 326 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:21:49.694Z port=jetson-nano-2 data='bench context' capture_timeout=224
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+seosl context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:21:50.831Z port=jetson-nano-2 data='bench ipc same 1000' capture_timeout=225
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+V�k��m~c�same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 704 ns   Max: 2368 ns
+    Mean: 673 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:21:52.030Z port=jetson-nano-2 data='bench ipc same 1000' capture_timeout=226
+[Captured 11 lines in 0.1s, pattern 'None' matched]
+V�k��m|c�same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 704 ns   Max: 1152 ns
+    Mean: 673 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T07:21:53.079Z port=jetson-nano-2 data='bench ipc same 1000' capture_timeout=227
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+��k��m~c�same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 704 ns   Max: 1440 ns
+    Mean: 673 ns (n=1000)
+    Result: ok
+slmos>
+slmos>

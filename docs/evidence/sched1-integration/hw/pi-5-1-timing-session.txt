@@ -1,0 +1,598 @@
+--- 2026-12-15T21:04:47.396Z boot_test
+Boot Test Results: pi-5-1
+========================================
+Image: $REPO/build/kernel/sched1-r9-main-pi5-prod.bin -> kernel_2712.img (partition 1)
+Pattern: 'slmos>'
+Timeout: 90s per boot
+
+Run  1/1: PASS (15.8s) - pattern matched
+
+Result: 1/1 boots successful (100%)
+Average boot time (successful): 15.8s
+
+--- 2026-12-15T21:05:02.323Z serial_send
+[Captured 32 lines in 12.0s, timeout]
+
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 445 ns
+    Mean: 238 ns (n=1000)
+    Round trip (two switches): 476 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 260 ns   Max: 315 ns
+    Mean: 239 ns (n=1000)
+    Round trip (two switches): 478 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 314 ns
+    Mean: 237 ns (n=1000)
+    Round trip (two switches): 474 ns
+    Result: ok
+slmos> benc
+
+--- 2026-12-15T21:05:16.568Z serial_send
+[Captured 8 lines in 14.0s, timeout]
+
+Unknown command: benc
+Type 'help' for available commands.
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261215174927, sha c4890b0e)
+staged image:   none
+active kernel:  kernel_2712.img (8153600 bytes)
+slmos> bench ipc cross 10
+
+--- 2026-12-15T21:05:32.788Z serial_send
+[Captured 29 lines in 4.0s, timeout]
+
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 10   messages B received: 11
+    Min: 1797 ns   p50: 9999555 ns   p95: 20000667 ns   p99: 20000667 ns   Max: 20000667 ns
+    Mean: 9000296 ns (n=10)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 833 ns   p50: 852 ns   p95: 889 ns   p99: 1259 ns   Max: 1259 ns
+    Mean: 864 ns (n=100)
+    Result: ok
+slmos> bench ipc same
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 833 ns   p50: 852 ns   p95: 889 ns   p99: 1129 ns   Max: 1129 ns
+    Mean: 861 ns (n=100)
+    Result: ok
+slmos> be
+
+--- 2026-12-15T21:05:47.071Z serial_send
+[Captured 14 lines in 14.0s, timeout]
+
+Unknown command: be
+Type 'help' for available commands.
+slmos> bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1704 ns   p50: 10000278 ns   p95: 10000463 ns   p99: 10001074 ns   Max: 20001296 ns
+    Mean: 9110317 ns (n=1000)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+slmos> kernel stat
+
+--- 2026-12-15T21:05:59.391Z serial_send
+[Captured 13 lines in 4.0s, timeout]
+
+kernel: unknown subcommand `stat`
+Command returned error: -1
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1167 ns
+    Mean: 860 ns (n=1000)
+    Result: ok
+slmos> bench ipc sa
+
+--- 2026-12-15T21:06:03.607Z serial_send
+[Captured 8 lines in 4.0s, timeout]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+Usage: bench ipc [same|cross] [round-trips 1-1000] (cross needs 2+ CPUs)
+Command returned error: 1
+slmos>
+slmos>
+
+--- 2026-12-15T21:06:36.968Z boot_test
+Boot Test Results: pi-5-1
+========================================
+Image: $REPO/build/kernel/sched1-r9-int2-pi5-prod.bin -> kernel_2712.img (partition 1)
+Pattern: 'slmos>'
+Timeout: 90s per boot
+
+Run  1/1: PASS (15.3s) - pattern matched
+
+Result: 1/1 boots successful (100%)
+Average boot time (successful): 15.3s
+
+--- 2026-12-15T21:06:42.290Z serial_send
+[Captured 32 lines in 5.0s, timeout]
+
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 407 ns
+    Mean: 232 ns (n=1000)
+    Round trip (two switches): 464 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 334 ns
+    Mean: 232 ns (n=1000)
+    Round trip (two switches): 464 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 315 ns
+    Mean: 231 ns (n=1000)
+    Round trip (two switches): 462 ns
+    Result: ok
+slmos>
+
+--- 2026-12-15T21:06:42.773Z serial_send
+[Captured 15 lines in 0.1s, pattern 'None' matched]
+
+slmos> bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2870 ns   p50: 2926 ns   p95: 3000 ns   p99: 3037 ns   Max: 4518 ns
+    Mean: 2937 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261215182841, sha 2a2ba085)
+staged image:   none
+active kernel:  kernel_2712.img (8231504 b
+
+--- 2026-12-15T21:06:51.630Z serial_send
+[Captured 11 lines in 4.0s, timeout]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 889 ns   p50: 925 ns   p95: 944 ns   p99: 945 ns   Max: 1463 ns
+    Mean: 918 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+
+--- 2026-12-15T21:06:58.067Z serial_send
+[Captured 11 lines in 3.0s, timeout]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 889 ns   p50: 908 ns   p95: 944 ns   p99: 945 ns   Max: 1371 ns
+    Mean: 918 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+
+--- 2026-12-15T21:07:30.651Z boot_test
+Boot Test Results: pi-5-1
+========================================
+Image: $REPO/build/kernel/sched1-r9-main-pi5-prod.bin -> kernel_2712.img (partition 1)
+Pattern: 'slmos>'
+Timeout: 90s per boot
+
+Run  1/1: PASS (15.6s) - pattern matched
+
+Result: 1/1 boots successful (100%)
+Average boot time (successful): 15.6s
+
+--- 2026-12-15T21:07:35.910Z serial_send
+[Captured 32 lines in 5.0s, timeout]
+
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 462 ns
+    Mean: 239 ns (n=1000)
+    Round trip (two switches): 478 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 296 ns
+    Mean: 239 ns (n=1000)
+    Round trip (two switches): 478 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 297 ns
+    Mean: 238 ns (n=1000)
+    Round trip (two switches): 476 ns
+    Result: ok
+slmos>
+
+--- 2026-12-15T21:07:40.171Z serial_send
+[Captured 11 lines in 4.0s, timeout]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1982 ns
+    Mean: 859 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+
+--- 2026-12-15T21:07:45.414Z serial_send
+[Captured 11 lines in 5.0s, timeout]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1111 ns
+    Mean: 861 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+
+--- 2026-12-15T21:07:53.506Z serial_send
+[Captured 15 lines in 7.8s, pattern 'None' matched]
+
+slmos> bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1648 ns   p50: 9999186 ns   p95: 19998797 ns   p99: 19998871 ns   Max: 19998981 ns
+    Mean: 7760269 ns (n=1000)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261215174927, sha c4890b0e)
+staged image:   none
+active kernel:  kernel_2712.img (8153600 b
+
+--- 2026-12-15T21:08:31.504Z boot_test
+Boot Test Results: pi-5-1
+========================================
+Image: $REPO/build/kernel/sched1-r9-int2-pi5-prod.bin -> kernel_2712.img (partition 1)
+Pattern: 'slmos>'
+Timeout: 90s per boot
+
+Run  1/1: PASS (15.3s) - pattern matched
+
+Result: 1/1 boots successful (100%)
+Average boot time (successful): 15.3s
+
+--- 2026-12-15T21:08:36.812Z serial_send
+[Captured 32 lines in 5.0s, timeout]
+
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 407 ns
+    Mean: 232 ns (n=1000)
+    Round trip (two switches): 464 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 314 ns
+    Mean: 231 ns (n=1000)
+    Round trip (two switches): 462 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 223 ns   p95: 241 ns   p99: 241 ns   Max: 315 ns
+    Mean: 231 ns (n=1000)
+    Round trip (two switches): 462 ns
+    Result: ok
+slmos>
+
+--- 2026-12-15T21:08:41.133Z serial_send
+[Captured 11 lines in 4.0s, timeout]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 889 ns   p50: 908 ns   p95: 963 ns   p99: 982 ns   Max: 2055 ns
+    Mean: 923 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+
+--- 2026-12-15T21:08:46.458Z serial_send
+[Captured 11 lines in 5.0s, timeout]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 889 ns   p50: 908 ns   p95: 926 ns   p99: 945 ns   Max: 1352 ns
+    Mean: 916 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+
+--- 2026-12-15T21:08:46.846Z serial_send
+[Captured 15 lines in 0.1s, pattern 'None' matched]
+
+slmos> bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2333 ns   p50: 2926 ns   p95: 3000 ns   p99: 3037 ns   Max: 4074 ns
+    Mean: 2934 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1001/1001
+    Result: ok
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261215182841, sha 2a2ba085)
+staged image:   none
+active kernel:  kernel_2712.img (8231504 b
+
+--- 2026-12-15T21:09:25.192Z boot_test
+Boot Test Results: pi-5-1
+========================================
+Image: $REPO/build/kernel/sched1-r9-main-pi5-prod.bin -> kernel_2712.img (partition 1)
+Pattern: 'slmos>'
+Timeout: 90s per boot
+
+Run  1/1: PASS (15.5s) - pattern matched
+
+Result: 1/1 boots successful (100%)
+Average boot time (successful): 15.5s
+
+--- 2026-12-15T21:09:30.500Z serial_send
+[Captured 32 lines in 5.0s, timeout]
+
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 407 ns
+    Mean: 237 ns (n=1000)
+    Round trip (two switches): 474 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 315 ns
+    Mean: 237 ns (n=1000)
+    Round trip (two switches): 474 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 314 ns
+    Mean: 236 ns (n=1000)
+    Round trip (two switches): 472 ns
+    Result: ok
+slmos>
+
+--- 2026-12-15T21:09:34.805Z serial_send
+[Captured 11 lines in 4.0s, timeout]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1740 ns
+    Mean: 859 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+
+--- 2026-12-15T21:09:40.124Z serial_send
+[Captured 11 lines in 5.0s, timeout]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1130 ns
+    Mean: 860 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+
+--- 2026-12-15T21:09:47.443Z serial_send
+[Captured 15 lines in 7.1s, pattern 'None' matched]
+
+slmos> bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1592 ns   p50: 9999333 ns   p95: 10001074 ns   p99: 10001259 ns   Max: 20001018 ns
+    Mean: 7030241 ns (n=1000)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261215174927, sha c4890b0e)
+staged image:   none
+active kernel:  kernel_2712.img (8153600 b
+
+--- 2026-12-15T21:10:22.204Z boot_test
+Boot Test Results: pi-5-1
+========================================
+Image: $REPO/build/kernel/sched1-r9-int2-pi5-prod.bin -> kernel_2712.img (partition 1)
+Pattern: 'slmos>'
+Timeout: 91s per boot
+
+Run  1/1: PASS (15.2s) - pattern matched
+
+Result: 1/1 boots successful (100%)
+Average boot time (successful): 15.2s
+
+--- 2026-12-15T21:10:29.609Z serial_send
+[Captured 32 lines in 5.0s, timeout]
+
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 334 ns
+    Mean: 232 ns (n=1000)
+    Round trip (two switches): 464 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 315 ns
+    Mean: 231 ns (n=1000)
+    Round trip (two switches): 462 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 334 ns
+    Mean: 231 ns (n=1000)
+    Round trip (two switches): 462 ns
+    Result: ok
+slmos>
+
+--- 2026-12-15T21:10:33.821Z serial_send
+[Captured 11 lines in 4.0s, timeout]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 889 ns   p50: 926 ns   p95: 981 ns   p99: 982 ns   Max: 1963 ns
+    Mean: 925 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+
+--- 2026-12-15T21:10:39.034Z serial_send
+[Captured 11 lines in 5.0s, timeout]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 889 ns   p50: 908 ns   p95: 926 ns   p99: 945 ns   Max: 1371 ns
+    Mean: 914 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+
+--- 2026-12-15T21:10:39.297Z serial_send
+[Captured 15 lines in 0.1s, pattern 'None' matched]
+
+slmos> bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2259 ns   p50: 2926 ns   p95: 2982 ns   p99: 3018 ns   Max: 3038 ns
+    Mean: 2930 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1001/1001
+    Result: ok
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261215182841, sha 2a2ba085)
+staged image:   none
+active kernel:  kernel_2712.img (8231504 b
