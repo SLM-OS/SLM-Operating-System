@@ -1,0 +1,29 @@
+318d317
+< mov	w19, w1
+320,323c319,325
+< ldr	x1, [x0, #720]
+< str	w19, [x0, #708]
+< cbnz	x1,  
+< ldrb	w1, [x0, #715]
+---
+> mov	w19, w1
+> ldrb	w0, [x0, #905]
+> str	w19, [x20, #708]
+> cbnz	w0,  
+> ldr	x0, [x20, #720]
+> cbnz	x0,  
+> ldrb	w1, [x20, #715]
+326c328
+< ldrb	w0, [x0, #712]
+---
+> ldrb	w0, [x20, #712]
+355a358
+> mov	x0, x20
+377a381,383
+> add	x0, x20, #N
+> stlrb	wzr, [x0]
+> b	 
+529c535
+< adrp	x2,  
+---
+> adrp	x2,  <g_eviction_fallback_rate>

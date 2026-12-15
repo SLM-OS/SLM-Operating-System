@@ -1,0 +1,39 @@
+# source: FMS-x10-wsON-fix.serial.txt (summary lines extracted with grep -a; the full serial is in the S3 scratch evidence)
+# head: 207b0fc88ca5d6abf89ed28f21b6b72d937ae05c tree: 856a62d202c0b57512790977e379264a36836139 dirty_files_before_build: 11 (tracked changes: 3; the rest are untracked build directories. gen_build_in
+  s3-1241 forced: iterations=100 entered=100 in_window=48 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=2 cpus=4
+  s3-1241 unlocked: iterations=100 attempts=101 in_delay=100 followed=100 missed=1 max_move_us=1365 delay_us=5000 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=2 cpus=4
+  s3-r5 stolen-mid-migration: iterations=50 attempts=53 in_window=50 missed=3 rc_not_moved=50 rc_moved=0 rc_other=0 mismatch=0 double_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 thief_cpu_mask=0xc cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=44 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=2 cpus=4
+  s3-1241 unlocked: iterations=100 attempts=100 in_delay=100 followed=100 missed=0 max_move_us=349 delay_us=5000 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=2 cpus=4
+  s3-r5 stolen-mid-migration: iterations=50 attempts=53 in_window=50 missed=3 rc_not_moved=50 rc_moved=0 rc_other=0 mismatch=0 double_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 thief_cpu_mask=0xc cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=46 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=2 cpus=4
+  s3-1241 unlocked: iterations=100 attempts=101 in_delay=100 followed=100 missed=1 max_move_us=133 delay_us=5000 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=2 cpus=4
+  s3-r5 stolen-mid-migration: iterations=50 attempts=56 in_window=50 missed=6 rc_not_moved=50 rc_moved=0 rc_other=0 mismatch=0 double_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 thief_cpu_mask=0xc cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=44 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=2 cpus=4
+  s3-1241 unlocked: iterations=100 attempts=102 in_delay=100 followed=100 missed=2 max_move_us=127 delay_us=5000 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=2 cpus=4
+  s3-r5 stolen-mid-migration: iterations=50 attempts=51 in_window=50 missed=1 rc_not_moved=50 rc_moved=0 rc_other=0 mismatch=0 double_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 thief_cpu_mask=0xc cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=48 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=2 cpus=4
+  s3-1241 unlocked: iterations=100 attempts=100 in_delay=100 followed=100 missed=0 max_move_us=553 delay_us=5000 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=2 cpus=4
+  s3-r5 stolen-mid-migration: iterations=50 attempts=54 in_window=50 missed=4 rc_not_moved=50 rc_moved=0 rc_other=0 mismatch=0 double_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 thief_cpu_mask=0xc cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=45 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=2 cpus=4
+  s3-1241 unlocked: iterations=100 attempts=101 in_delay=100 followed=100 missed=1 max_move_us=636 delay_us=5000 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=2 cpus=4
+  s3-r5 stolen-mid-migration: iterations=50 attempts=55 in_window=50 missed=5 rc_not_moved=50 rc_moved=0 rc_other=0 mismatch=0 double_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 thief_cpu_mask=0xc cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=43 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=2 cpus=4
+  s3-1241 unlocked: iterations=100 attempts=100 in_delay=100 followed=100 missed=0 max_move_us=139 delay_us=5000 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=2 cpus=4
+  s3-r5 stolen-mid-migration: iterations=50 attempts=55 in_window=50 missed=5 rc_not_moved=50 rc_moved=0 rc_other=0 mismatch=0 double_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 thief_cpu_mask=0xc cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=47 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=2 cpus=4
+  s3-1241 unlocked: iterations=100 attempts=100 in_delay=100 followed=100 missed=0 max_move_us=147 delay_us=5000 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=2 cpus=4
+  s3-r5 stolen-mid-migration: iterations=50 attempts=52 in_window=50 missed=2 rc_not_moved=50 rc_moved=0 rc_other=0 mismatch=0 double_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 thief_cpu_mask=0xc cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=45 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=2 cpus=4
+  s3-1241 unlocked: iterations=100 attempts=102 in_delay=100 followed=100 missed=2 max_move_us=215 delay_us=5000 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=2 cpus=4
+  s3-r5 stolen-mid-migration: iterations=50 attempts=54 in_window=50 missed=4 rc_not_moved=50 rc_moved=0 rc_other=0 mismatch=0 double_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 thief_cpu_mask=0xc cpus=4
+  s3-1241 forced: iterations=100 entered=100 in_window=42 mismatch=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 ran_cpus=0x0 fillers=2 cpus=4
+  s3-1241 unlocked: iterations=100 attempts=100 in_delay=100 followed=100 missed=0 max_move_us=1353 delay_us=5000 mismatch=0 not_moved=0 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=2 cpus=4
+  s3-r5 stolen-mid-migration: iterations=50 attempts=53 in_window=50 missed=3 rc_not_moved=50 rc_moved=0 rc_other=0 mismatch=0 double_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 thief_cpu_mask=0xc cpus=4
+[FILTER] [PASS] test_migrate_third_cpu_keeps_assigned_cpu: runs=10 passed=10 failed=0 ignored=0 us min=956758 avg=993020 max=1038361
+[FILTER] [PASS] test_migrate_follows_unlocked_mover: runs=10 passed=10 failed=0 ignored=0 us min=1010663 avg=1050616 max=1096370
+[FILTER] [PASS] test_migrate_movers_stress_assigned_cpu: runs=10 passed=10 failed=0 ignored=0 us min=282419 avg=847805 max=1184532
+[FILTER] [PASS] test_migrate_stolen_task_no_double_queue: runs=10 passed=10 failed=0 ignored=0 us min=223 avg=420 max=2071
+[FILTER] [PASS] test_migrate_stolen_mid_migration: runs=10 passed=10 failed=0 ignored=0 us min=1799938 avg=1961048 max=2093940
+[PASS] All test suites passed!
+QEMU_EXIT=0

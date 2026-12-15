@@ -12,6 +12,7 @@
 #include "debug.h"
 #include "smp.h"
 #include "steal_race.h"
+#include "race_points_s3.h"
 
 /* Statistics */
 static volatile uint32_t total_inversions = 0;
@@ -40,10 +41,42 @@ void pi_mutex_init(pi_mutex_t *mutex)
     mutex->locked = 0;
 }
 
-/* Record that `task` now holds one more PI mutex. Guard held. */
-static void note_mutex_acquired(struct task *task)
+/*
+ * The calling task takes a free mutex (fast path, guard held): count it in
+ * self->pi_mutexes_held, unless the task has been killed. No lock is taken
+ * (sched-1 S3 r3, struct task's wait_lock in task.h): the count is added
+ * atomically (an unlock by another task may subtract from it), then
+ * task_wait_quiesce() (full barrier, wait until wait_lock is free), then
+ * TERMINATED is checked. task_kill takes wait_lock with a barrier and then
+ * reads the count: either it sees the count and refuses (#1147, a mutex
+ * owned by a reclaimed slot blocks every later locker), or this side sees
+ * its lock word held, waits for its release and then sees the TERMINATED
+ * it stored, takes the count back and returns false (the caller must not
+ * take the mutex and must die).
+ */
+static bool note_mutex_acquired_self(struct task *self)
 {
-    task->pi_mutexes_held++;
+    __atomic_add_fetch(&self->pi_mutexes_held, 1, __ATOMIC_RELAXED);
+    task_wait_quiesce(self);
+    if (__atomic_load_n(&self->state, __ATOMIC_ACQUIRE) == TASK_TERMINATED) {
+        __atomic_sub_fetch(&self->pi_mutexes_held, 1, __ATOMIC_RELAXED);
+        return false;
+    }
+    return true;
+}
+
+/*
+ * Hand-off (guard held): `task` was BLOCKED and linked in this mutex's wait
+ * queue and has just been unlinked. Count the mutex for it and take it out
+ * of the wait (BLOCKED -> READY, task_wake_locked). A kill can only change a
+ * linked waiter under this guard (pi_mutex_kill_detach), so `task` is not
+ * TERMINATED; the count is added before READY is published, so a kill that
+ * reads READY also sees the count and refuses.
+ */
+static void note_mutex_handoff(struct task *task)
+{
+    __atomic_add_fetch(&task->pi_mutexes_held, 1, __ATOMIC_RELAXED);
+    task_wake_locked(task);
 }
 
 /*
@@ -121,10 +154,14 @@ void pi_mutex_lock(pi_mutex_t *mutex)
     irq_flags_t flags = spin_lock_irqsave(&mutex->guard);
 
     if (!mutex->locked) {
-        /* Fast path: mutex is free. */
+        /* Fast path: mutex is free. A task killed while running (#1147)
+         * does not take it: it would die holding it. */
+        if (!note_mutex_acquired_self(self)) {
+            spin_unlock_irqrestore(&mutex->guard, flags);
+            task_die_killed();
+        }
         mutex->locked = 1;
         mutex->owner = self;
-        note_mutex_acquired(self);
         spin_unlock_irqrestore(&mutex->guard, flags);
         return;
     }
@@ -140,6 +177,17 @@ void pi_mutex_lock(pi_mutex_t *mutex)
         sched_reposition_task(mutex->owner);
     }
 
+    /* Enter the wait (#1147). A kill that marked this task TERMINATED while
+     * it ran wins: it must not link itself (the next unlock would hand the
+     * mutex to its reclaimed slot) nor overwrite TERMINATED with BLOCKED (the
+     * kill would be lost). A floor it raised on the owner above stays until
+     * the owner releases its last mutex: over-boosting is the safe side. */
+    RACE_INJECT_POINT(RI_S3_PI_LOCK_BLOCK);
+    if (!task_block_begin(self, TASK_WAIT_PI_MUTEX, mutex)) {
+        spin_unlock_irqrestore(&mutex->guard, flags);
+        task_die_killed();
+    }
+
     /* Append to wait queue (FIFO). task->next is free because the
      * task is about to leave the run queue (TASK_BLOCKED removes it
      * from the scheduler's linked list). */
@@ -150,8 +198,6 @@ void pi_mutex_lock(pi_mutex_t *mutex)
         mutex->wait_head = self;
     }
     mutex->wait_tail = self;
-
-    self->state = TASK_BLOCKED;
 
     spin_unlock_irqrestore(&mutex->guard, flags);
 
@@ -184,10 +230,9 @@ int pi_mutex_trylock(pi_mutex_t *mutex)
 
     irq_flags_t flags = spin_lock_irqsave(&mutex->guard);
 
-    if (!mutex->locked) {
+    if (!mutex->locked && note_mutex_acquired_self(self)) {
         mutex->locked = 1;
         mutex->owner = self;
-        note_mutex_acquired(self);
 
         spin_unlock_irqrestore(&mutex->guard, flags);
         return 1;
@@ -221,8 +266,15 @@ void pi_mutex_unlock(pi_mutex_t *mutex)
     struct task *owner = mutex->owner;
 
     if (owner) {
-        if (owner->pi_mutexes_held > 0) {
-            owner->pi_mutexes_held--;
+        /* Atomic, like every change of the count (#1147): the owner's own
+         * fast path may add to it at the same time if another task
+         * unlocks. A kill that reads the count just before this drop and
+         * refuses is ordered before this unlock. */
+        uint8_t held = __atomic_load_n(&owner->pi_mutexes_held, __ATOMIC_RELAXED);
+        while (held > 0 &&
+               !__atomic_compare_exchange_n(&owner->pi_mutexes_held, &held,
+                                            (uint8_t)(held - 1u), false,
+                                            __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
         }
         /* Drop the inherited priority with the last mutex held: what an
          * earlier-released mutex contributed can't be told apart from what
@@ -275,14 +327,14 @@ void pi_mutex_unlock(pi_mutex_t *mutex)
          * pi_mutex_lock after its schedule() call and finds the mutex
          * already acquired on its behalf. */
         mutex->owner = best;
-        note_mutex_acquired(best);
         /* mutex->locked stays 1. `best` outranks or matches the waiters left
          * in the queue, but only for now: they set its floor. */
         for (struct task *t = mutex->wait_head; t; t = t->next) {
             raise_inherited_priority(best, t->effective_priority);
         }
 
-        best->state = TASK_READY;
+        /* Counts the acquisition and sets READY (task_wake_locked). */
+        note_mutex_handoff(best);
 
         spin_unlock_irqrestore(&mutex->guard, flags);
 
@@ -297,6 +349,44 @@ void pi_mutex_unlock(pi_mutex_t *mutex)
 
         spin_unlock_irqrestore(&mutex->guard, flags);
     }
+}
+
+int pi_mutex_kill_detach(struct task *t)
+{
+    pi_mutex_t *mutex = t->wait_obj;
+    if (!spin_trylock(&mutex->guard)) {
+        return TASK_DETACH_BUSY;
+    }
+
+    struct task *prev = NULL;
+    struct task *cur = mutex->wait_head;
+    while (cur && cur != t) {
+        prev = cur;
+        cur = cur->next;
+    }
+    if (!cur) {
+        /* wait_kind says linked, the queue says not: a bug elsewhere.
+         * The caller reports it once, outside its locks. */
+        spin_unlock(&mutex->guard);
+        return TASK_DETACH_INCONSISTENT;
+    }
+    if (prev) {
+        prev->next = t->next;
+    } else {
+        mutex->wait_head = t->next;
+    }
+    if (mutex->wait_tail == t) {
+        mutex->wait_tail = prev;
+    }
+    t->next = NULL;
+    t->wait_kind = TASK_WAIT_NONE;
+    t->wait_obj = NULL;
+    /* TERMINATED under the guard: no later pi_mutex_unlock can pick it. A
+     * floor it gave the owner stays until the owner's last release. */
+    t->state = TASK_TERMINATED;
+
+    spin_unlock(&mutex->guard);
+    return TASK_DETACH_DONE;
 }
 
 /*

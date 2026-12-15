@@ -1,0 +1,301 @@
+180c180
+< adrp	x1,  
+---
+> adrp	x1,  <reschedule_pending>
+187c187
+< ldr	x1, [x1, #1984]
+---
+> ldr	x1, [x1]
+298a299
+> nop
+318c319
+< adrp	x1,  <g_initialized>
+---
+> adrp	x1,  
+321c322
+< ldr	w1, [x1, #1472]
+---
+> ldr	w1, [x1, #3584]
+368d368
+< mov	w24, #N                   	// #0
+369a370
+> mov	w24, #N                   	// #0
+372d372
+< mov	x19, x26
+373a374,376
+> str	x21, [sp, #200]
+> mov	x21, x26
+> add	x13, x0, #N
+376,377d378
+< add	x13, x0, #N
+< str	x27, [sp, #104]
+378a380
+> str	x27, [sp, #104]
+379a382
+> mov	x19, x23
+381d383
+< mov	x24, x23
+383d384
+< str	x21, [sp, #200]
+397,398c398,399
+< mov	w10, w1
+< umaddl	x27, w1, w8, x2
+---
+> mov	w5, w1
+> umaddl	x23, w1, w8, x2
+404c405
+< add	x23, x9, x3
+---
+> add	x26, x9, x3
+405a407
+> mov	x27, x5
+407d408
+< mov	x22, x10
+412,413c413,414
+< mov	x0, x19
+< mov	w19, w28
+---
+> mov	x0, x21
+> mov	w21, w28
+423c424
+< mov	x0, x27
+---
+> mov	x0, x23
+425c426
+< mov	w26, w0
+---
+> mov	w24, w0
+427c428
+< mov	x0, x27
+---
+> mov	x0, x23
+430c431
+< cbz	w26,  
+---
+> cbz	w24,  
+435c436
+< msr	daif, x21
+---
+> msr	daif, x22
+444c445
+< ldaxr	w1, [x23]
+---
+> ldaxr	w1, [x26]
+446c447
+< stxr	w1, w0, [x23]
+---
+> stxr	w1, w0, [x26]
+452c453
+< ldr	w0, [x24, #44]
+---
+> ldr	w0, [x19, #44]
+454c455
+< str	w0, [x24, #44]
+---
+> str	w0, [x19, #44]
+457c458
+< stlr	wzr, [x23]
+---
+> stlr	wzr, [x26]
+462c463
+< add	w19, w19, #N
+---
+> add	w21, w21, #N
+470c471
+< cmp	w0, w19
+---
+> cmp	w0, w21
+473c474
+< lsl	x0, x22, #6
+---
+> lsl	x0, x27, #6
+477c478
+< ldr	w0, [x24, #36]
+---
+> ldr	w0, [x19, #36]
+479,480c480,481
+< str	w0, [x24, #36]
+< mrs	x21, daif
+---
+> str	w0, [x19, #36]
+> mrs	x22, daif
+485c486
+< mov	x0, x27
+---
+> mov	x0, x23
+487c488
+< mov	w26, w0
+---
+> mov	w24, w0
+489c490
+< mov	x0, x27
+---
+> mov	x0, x23
+492,493c493,494
+< cbnz	w26,  
+< mov	x0, x27
+---
+> cbnz	w24,  
+> mov	x0, x23
+500c501
+< add	x0, x0, x22, lsl #6
+---
+> add	x0, x0, x27, lsl #6
+510,511d510
+< nop
+< nop
+513c512
+< msr	daif, x21
+---
+> msr	daif, x22
+517,518c516,517
+< mov	w28, w19
+< mov	x19, x0
+---
+> mov	w28, w21
+> mov	x21, x0
+522c521
+< ldr	w0, [sp, #208]
+---
+> ldr	w0, [sp, #164]
+526c525
+< str	w0, [sp, #208]
+---
+> str	w0, [sp, #164]
+537c536
+< adrp	x0,  <g_initialized>
+---
+> adrp	x0,  
+539c538
+< ldr	w1, [x0, #1472]
+---
+> ldr	w1, [x0, #3584]
+545d543
+< mov	x26, x19
+546a545
+> mov	x26, x21
+551c550
+< ldr	w0, [sp, #164]
+---
+> ldr	w0, [sp, #208]
+597c596
+< ldr	w0, [x24, #48]
+---
+> ldr	w0, [x19, #48]
+599c598
+< str	w0, [x24, #48]
+---
+> str	w0, [x19, #48]
+601a601,603
+> nop
+> nop
+> nop
+609c611
+< ldr	w0, [x24, #52]
+---
+> ldr	w0, [x19, #52]
+611c613
+< str	w0, [x24, #52]
+---
+> str	w0, [x19, #52]
+615,616c617,618
+< ldr	w1, [x24, #28]
+< mov	x0, x27
+---
+> ldr	w1, [x19, #28]
+> mov	x0, x23
+619c621
+< str	w1, [x24, #28]
+---
+> str	w1, [x19, #28]
+628c630
+< ldr	w0, [sp, #164]
+---
+> ldr	w0, [sp, #208]
+631,633c633,635
+< str	w0, [sp, #164]
+< adrp	x0,  <g_initialized>
+< ldr	w1, [x0, #1472]
+---
+> str	w0, [sp, #208]
+> adrp	x0,  
+> ldr	w1, [x0, #3584]
+659,660c661,662
+< mov	w28, w19
+< mov	x19, x0
+---
+> mov	w28, w21
+> mov	x21, x0
+773a776,778
+> mov	w1, #N                   	// #1
+> mov	x9, x26
+> ldp	x19, x4, [sp, #184]
+776c781
+< ldp	x19, x4, [sp, #184]
+---
+> strb	w1, [x2, #969]
+783c788
+< stlr	wzr, [x23]
+---
+> stlr	wzr, [x9]
+870c875
+< ldr	w1, [sp, #208]
+---
+> ldr	w1, [sp, #164]
+975a981,982
+> add	x1, x0, #N
+> stlrb	wzr, [x1]
+977c984
+< adrp	x5,  
+---
+> adrp	x4,  
+979,981c986,988
+< add	x5, x5, #N
+< ldr	x2, [x5, x1]
+< add	x3, x5, x1
+---
+> add	x4, x4, #N
+> ldr	x2, [x4, x1]
+> add	x3, x4, x1
+983,984c990,991
+< ldrb	w4, [x20, #713]
+< mov	x1, #N                   	// #0
+---
+> ldrb	w1, [x20, #713]
+> mov	x0, #N                   	// #0
+987c994
+< mov	x1, x2
+---
+> mov	x0, x2
+991c998
+< cmp	w3, w4
+---
+> cmp	w3, w1
+994c1001
+< cbnz	x1,  
+---
+> cbnz	x0,  
+996,998c1003,1005
+< str	x20, [x5, x0]
+< add	x0, x5, x19, lsl #6
+< add	x19, x5, x19, lsl #6
+---
+> str	x20, [x4, x0]
+> add	x0, x4, x19, lsl #6
+> add	x19, x4, x19, lsl #6
+1005c1012
+< add	x0, x5, x19, lsl #6
+---
+> add	x0, x4, x19, lsl #6
+1010c1017
+< str	x20, [x1, #24]
+---
+> str	x20, [x0, #24]
+1013c1020
+< add	x19, x5, x19, lsl #6
+---
+> add	x19, x4, x19, lsl #6
+1015c1022
+< str	x20, [x5, x1]
+---
+> str	x20, [x4, x1]

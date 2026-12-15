@@ -1,0 +1,19 @@
+137d136
+< add_to_cpu_queue_locked	mov	w19, w1
+139,142c138,144
+< add_to_cpu_queue_locked	ldr	x1, [x0, #720]
+< add_to_cpu_queue_locked	str	w19, [x0, #708]
+< add_to_cpu_queue_locked	cbnz	x1,  
+< add_to_cpu_queue_locked	ldrb	w1, [x0, #715]
+---
+> add_to_cpu_queue_locked	mov	w19, w1
+> add_to_cpu_queue_locked	ldrb	w0, [x0, #905]
+> add_to_cpu_queue_locked	str	w19, [x20, #708]
+> add_to_cpu_queue_locked	cbnz	w0,  
+> add_to_cpu_queue_locked	ldr	x0, [x20, #720]
+> add_to_cpu_queue_locked	cbnz	x0,  
+> add_to_cpu_queue_locked	ldrb	w1, [x20, #715]
+145c147
+< add_to_cpu_queue_locked	ldrb	w0, [x0, #712]
+---
+> add_to_cpu_queue_locked	ldrb	w0, [x20, #712]

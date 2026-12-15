@@ -1,0 +1,712 @@
+@@@ 2026-12-14T10:39:54.867Z port=pi-5-1 data='kernel status' capture_timeout=300
+[Captured 6 lines in 0.0s, pattern 'None' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261214102620, sha 1594e5d2)
+staged image:   none
+active kernel:  kernel_2712.img (8153520 bytes)
+slmos>
+slmos>
+@@@ 2026-12-14T10:39:55.969Z port=pi-5-1 data='bench context' capture_timeout=301
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 260 ns   Max: 462 ns
+    Mean: 239 ns (n=1000)
+    Round trip (two switches): 478 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:39:57.118Z port=pi-5-1 data='bench context' capture_timeout=302
+[Captured 12 lines in 0.0s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 352 ns
+    Mean: 238 ns (n=1000)
+    Round trip (two switches): 476 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:39:58.214Z port=pi-5-1 data='bench context' capture_timeout=303
+[Captured 12 lines in 0.0s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 333 ns
+    Mean: 239 ns (n=1000)
+    Round trip (two switches): 478 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:39:59.415Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=304
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 870 ns   p50: 889 ns   p95: 945 ns   p99: 981 ns   Max: 1889 ns
+    Mean: 903 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:40:00.566Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=305
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 870 ns   p50: 889 ns   p95: 926 ns   p99: 926 ns   Max: 1333 ns
+    Mean: 896 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:40:01.626Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=306
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 870 ns   p50: 889 ns   p95: 926 ns   p99: 926 ns   Max: 1389 ns
+    Mean: 896 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:40:56.078Z port=pi-5-1 data='kernel status' capture_timeout=307
+[Captured 6 lines in 0.0s, pattern 'None' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261213092727, sha fbbd0ebf)
+staged image:   none
+active kernel:  kernel_2712.img (8141232 bytes)
+slmos>
+slmos>
+@@@ 2026-12-14T10:40:57.307Z port=pi-5-1 data='bench context' capture_timeout=308
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 481 ns
+    Mean: 237 ns (n=1000)
+    Round trip (two switches): 474 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:40:58.328Z port=pi-5-1 data='bench context' capture_timeout=309
+[Captured 12 lines in 0.0s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 352 ns
+    Mean: 236 ns (n=1000)
+    Round trip (two switches): 472 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:40:59.480Z port=pi-5-1 data='bench context' capture_timeout=310
+[Captured 12 lines in 0.0s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 333 ns
+    Mean: 237 ns (n=1000)
+    Round trip (two switches): 474 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:41:00.679Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=311
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1778 ns
+    Mean: 860 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:41:01.834Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=312
+[Captured 11 lines in 0.1s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1130 ns
+    Mean: 859 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:41:02.884Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=313
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1111 ns
+    Mean: 859 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:41:58.904Z port=pi-5-1 data='kernel status' capture_timeout=314
+[Captured 6 lines in 0.0s, pattern 'None' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261214102620, sha 1594e5d2)
+staged image:   none
+active kernel:  kernel_2712.img (8153520 bytes)
+slmos>
+slmos>
+@@@ 2026-12-14T10:42:00.016Z port=pi-5-1 data='bench context' capture_timeout=315
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 260 ns   Max: 444 ns
+    Mean: 240 ns (n=1000)
+    Round trip (two switches): 480 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:42:01.147Z port=pi-5-1 data='bench context' capture_timeout=316
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 334 ns
+    Mean: 239 ns (n=1000)
+    Round trip (two switches): 478 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:42:02.253Z port=pi-5-1 data='bench context' capture_timeout=317
+[Captured 12 lines in 0.3s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 334 ns
+    Mean: 240 ns (n=1000)
+    Round trip (two switches): 480 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:42:03.450Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=318
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 870 ns   p50: 889 ns   p95: 945 ns   p99: 963 ns   Max: 1889 ns
+    Mean: 902 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:42:04.597Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=319
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 870 ns   p50: 889 ns   p95: 926 ns   p99: 926 ns   Max: 1371 ns
+    Mean: 894 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:42:05.648Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=320
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 870 ns   p50: 889 ns   p95: 926 ns   p99: 926 ns   Max: 1389 ns
+    Mean: 894 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:42:56.486Z port=pi-5-1 data='kernel status' capture_timeout=321
+[Captured 6 lines in 0.0s, pattern 'None' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261213092727, sha fbbd0ebf)
+staged image:   none
+active kernel:  kernel_2712.img (8141232 bytes)
+slmos>
+slmos>
+@@@ 2026-12-14T10:42:57.639Z port=pi-5-1 data='bench context' capture_timeout=322
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 444 ns
+    Mean: 238 ns (n=1000)
+    Round trip (two switches): 476 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:42:58.748Z port=pi-5-1 data='bench context' capture_timeout=323
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 315 ns
+    Mean: 238 ns (n=1000)
+    Round trip (two switches): 476 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:42:59.934Z port=pi-5-1 data='bench context' capture_timeout=324
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 334 ns
+    Mean: 238 ns (n=1000)
+    Round trip (two switches): 476 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:43:01.098Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=325
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1723 ns
+    Mean: 859 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:43:02.284Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=326
+[Captured 11 lines in 0.3s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1148 ns
+    Mean: 859 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:43:03.333Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=327
+[Captured 11 lines in 0.1s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1092 ns
+    Mean: 859 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:43:54.926Z port=pi-5-1 data='kernel status' capture_timeout=328
+[Captured 6 lines in 0.0s, pattern 'None' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261214102620, sha 1594e5d2)
+staged image:   none
+active kernel:  kernel_2712.img (8153520 bytes)
+slmos>
+slmos>
+@@@ 2026-12-14T10:43:56.027Z port=pi-5-1 data='bench context' capture_timeout=329
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 259 ns   p99: 260 ns   Max: 445 ns
+    Mean: 241 ns (n=1000)
+    Round trip (two switches): 482 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:43:57.219Z port=pi-5-1 data='bench context' capture_timeout=330
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 259 ns   p99: 260 ns   Max: 333 ns
+    Mean: 240 ns (n=1000)
+    Round trip (two switches): 480 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:43:58.337Z port=pi-5-1 data='bench context' capture_timeout=331
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 260 ns   Max: 333 ns
+    Mean: 239 ns (n=1000)
+    Round trip (two switches): 478 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:43:59.493Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=332
+[Captured 11 lines in 0.1s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 870 ns   p50: 907 ns   p95: 963 ns   p99: 981 ns   Max: 1908 ns
+    Mean: 905 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:44:00.650Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=333
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 870 ns   p50: 889 ns   p95: 926 ns   p99: 926 ns   Max: 1315 ns
+    Mean: 899 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:44:01.675Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=334
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 870 ns   p50: 889 ns   p95: 926 ns   p99: 926 ns   Max: 1352 ns
+    Mean: 899 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:44:53.943Z port=pi-5-1 data='kernel status' capture_timeout=335
+[Captured 6 lines in 0.0s, pattern 'None' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261213092727, sha fbbd0ebf)
+staged image:   none
+active kernel:  kernel_2712.img (8141232 bytes)
+slmos>
+slmos>
+@@@ 2026-12-14T10:44:55.048Z port=pi-5-1 data='bench context' capture_timeout=336
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 260 ns   Max: 426 ns
+    Mean: 239 ns (n=1000)
+    Round trip (two switches): 478 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:44:56.192Z port=pi-5-1 data='bench context' capture_timeout=337
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 260 ns   Max: 333 ns
+    Mean: 239 ns (n=1000)
+    Round trip (two switches): 478 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:44:57.341Z port=pi-5-1 data='bench context' capture_timeout=338
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 333 ns
+    Mean: 239 ns (n=1000)
+    Round trip (two switches): 478 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:44:58.493Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=339
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1741 ns
+    Mean: 860 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:44:59.690Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=340
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1130 ns
+    Mean: 859 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:45:00.702Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=341
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1389 ns
+    Mean: 860 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:45:54.523Z port=pi-5-1 data='kernel status' capture_timeout=342
+[Captured 6 lines in 0.0s, pattern 'None' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261214102620, sha 1594e5d2)
+staged image:   none
+active kernel:  kernel_2712.img (8153520 bytes)
+slmos>
+slmos>
+@@@ 2026-12-14T10:45:55.722Z port=pi-5-1 data='bench context' capture_timeout=343
+[Captured 12 lines in 0.1s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 444 ns
+    Mean: 240 ns (n=1000)
+    Round trip (two switches): 480 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:45:56.821Z port=pi-5-1 data='bench context' capture_timeout=344
+[Captured 12 lines in 0.0s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 259 ns   Max: 333 ns
+    Mean: 239 ns (n=1000)
+    Round trip (two switches): 478 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:45:57.949Z port=pi-5-1 data='bench context' capture_timeout=345
+[Captured 12 lines in 0.0s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 260 ns   Max: 296 ns
+    Mean: 239 ns (n=1000)
+    Round trip (two switches): 478 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:45:59.126Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=346
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 870 ns   p50: 889 ns   p95: 945 ns   p99: 963 ns   Max: 2149 ns
+    Mean: 904 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:46:00.270Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=347
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 870 ns   p50: 889 ns   p95: 926 ns   p99: 926 ns   Max: 1370 ns
+    Mean: 895 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:46:01.279Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=348
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 870 ns   p50: 889 ns   p95: 926 ns   p99: 926 ns   Max: 1297 ns
+    Mean: 895 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:46:55.723Z port=pi-5-1 data='kernel status' capture_timeout=349
+[Captured 6 lines in 0.0s, pattern 'None' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261213092727, sha fbbd0ebf)
+staged image:   none
+active kernel:  kernel_2712.img (8141232 bytes)
+slmos>
+slmos>
+@@@ 2026-12-14T10:46:56.874Z port=pi-5-1 data='bench context' capture_timeout=350
+[Captured 12 lines in 0.0s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 445 ns
+    Mean: 237 ns (n=1000)
+    Round trip (two switches): 474 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:46:58.024Z port=pi-5-1 data='bench context' capture_timeout=351
+[Captured 12 lines in 0.0s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 333 ns
+    Mean: 238 ns (n=1000)
+    Round trip (two switches): 476 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:46:59.122Z port=pi-5-1 data='bench context' capture_timeout=352
+[Captured 12 lines in 0.0s, pattern 'None' matched]
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 241 ns   p95: 241 ns   p99: 241 ns   Max: 333 ns
+    Mean: 237 ns (n=1000)
+    Round trip (two switches): 474 ns
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:47:00.329Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=353
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1759 ns
+    Mean: 861 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:47:01.473Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=354
+[Captured 11 lines in 0.0s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1130 ns
+    Mean: 861 ns (n=1000)
+    Result: ok
+slmos>
+slmos>
+@@@ 2026-12-14T10:47:02.524Z port=pi-5-1 data='bench ipc same 1000' capture_timeout=355
+[Captured 11 lines in 0.2s, pattern 'None' matched]
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 833 ns   p50: 852 ns   p95: 871 ns   p99: 889 ns   Max: 1111 ns
+    Mean: 861 ns (n=1000)
+    Result: ok
+slmos>
+slmos>

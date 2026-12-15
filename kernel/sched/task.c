@@ -15,6 +15,9 @@
 #include "slot_trace.h"
 #include "timer.h"
 #include "steal_race.h"
+#include "pi_mutex.h"
+#include "ipc.h"
+#include "race_points_s3.h"
 #if !defined(PLATFORM_X86_64)
 #include "vmm.h"
 #include "elf.h"
@@ -52,6 +55,11 @@ static percpu_task_slot_t current_task[MAX_CPUS];
 void task_table_init(void)
 {
     task_table = task_table_fallback;
+    /* Once per slot, never again (#1147): a reused slot keeps a consistent
+     * lock word even if a late task_kill still holds it. One class. */
+    for (uint32_t i = 0; i < MAX_TASKS; i++) {
+        spin_init_named(&task_table[i].wait_lock.lock, "task_wait_lock");
+    }
 }
 
 /*
@@ -261,6 +269,9 @@ struct task *task_alloc(const char *name, uint8_t priority)
     task->effective_priority = priority;
     task->pi_priority = 0;              /* slot may be reused */
     task->pi_mutexes_held = 0;
+    task->wait_kind = TASK_WAIT_NONE;   /* slot may be reused (#1147) */
+    task->wait_obj = NULL;
+    task->in_transit = 0;
 #ifdef CONFIG_AI_SCHEDULER
     task->ai_priority = TASK_AI_PRIORITY_NONE;  /* slot may be reused */
 #endif
@@ -363,6 +374,9 @@ struct task *task_create_with_priority(const char *name, task_entry_t entry,
     task->effective_priority = priority;
     task->pi_priority = 0;              /* slot may be reused */
     task->pi_mutexes_held = 0;
+    task->wait_kind = TASK_WAIT_NONE;   /* slot may be reused (#1147) */
+    task->wait_obj = NULL;
+    task->in_transit = 0;
 #ifdef CONFIG_AI_SCHEDULER
     task->ai_priority = TASK_AI_PRIORITY_NONE;  /* slot may be reused */
 #endif
@@ -1042,6 +1056,209 @@ int task_destroy_gen(struct task *task, uint32_t generation)
     return task_destroy_impl(task, true, generation);
 }
 
+/* ==========================================================================
+ * Blocking waits and kill (#1147). The protocol is described at
+ * struct task's wait_lock in task.h.
+ * ========================================================================== */
+
+irq_flags_t task_wait_lock_inspect(struct task *t)
+{
+    irq_flags_t flags = spin_lock_irqsave(&t->wait_lock.lock);
+    /* The lock-word store must be visible before this CPU's later loads of
+     * state / pi_mutexes_held: LDAXR/STXR alone let those loads be
+     * satisfied early. This barrier and the one in task_wait_quiesce make
+     * the store-buffering pair described at struct task's wait_lock. */
+    smp_mb();
+    return flags;
+}
+
+void task_wait_unlock(struct task *t, irq_flags_t flags)
+{
+    spin_unlock_irqrestore(&t->wait_lock.lock, flags);
+}
+
+void task_wait_quiesce(struct task *t)
+{
+    /* Order the caller's store (READY, or a mutex count) before the load of
+     * the lock word: the other half of the pair in task_wait_lock_inspect.
+     * If the word reads free, any inspector that takes the lock later sees
+     * the store; if held, wait for the release (acquire load), which makes
+     * the inspector's writes (a placement hint, TERMINATED) visible here.
+     * Each hold is short: every holder runs with IRQs masked and only
+     * trylocks W-type locks or takes rq_lock / steal_deque_lock, which no
+     * waker holds here (lock order W -> wait_lock -> rq_lock). The wait as
+     * a whole is not fair: an inspector that retries could relock at once.
+     * The retrying inspectors back off between attempts
+     * (task_inspect_backoff) and stop at their own limit, which is what
+     * bounds this loop. Pre-MMU the word stays 0. */
+    smp_mb();
+    while (__atomic_load_n(&t->wait_lock.lock.lock, __ATOMIC_ACQUIRE) != 0) {
+#if defined(PLATFORM_X86_64)
+        __asm__ volatile("pause" ::: "memory");
+#else
+        __asm__ volatile("yield" ::: "memory");
+#endif
+    }
+}
+
+void task_inspect_backoff(uint32_t *delay)
+{
+    uint32_t n = *delay;
+    if (n < TASK_INSPECT_BACKOFF_MIN) {
+        n = TASK_INSPECT_BACKOFF_MIN;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+#if defined(PLATFORM_X86_64)
+        __asm__ volatile("pause" ::: "memory");
+#else
+        __asm__ volatile("yield" ::: "memory");
+#endif
+    }
+    *delay = n < TASK_INSPECT_BACKOFF_MAX / 2u ? n * 2u : TASK_INSPECT_BACKOFF_MAX;
+}
+
+bool task_block_begin(struct task *self, uint8_t kind, void *obj)
+{
+    /* wait_kind / wait_obj first: the release of the compare-and-swap below
+     * publishes them to an inspector that reads BLOCKED with acquire. */
+    self->wait_kind = kind;
+    self->wait_obj = obj;
+    /* A kill that marked this task TERMINATED while it ran is final: the
+     * task must not link itself into a wait, where a later wake would make
+     * the reclaimed slot READY again (#1147), and must not overwrite the
+     * TERMINATED with BLOCKED, which made task_destroy refuse the slot and
+     * the kill silently fail. The compare-and-swap fails if a kill's
+     * TERMINATED (itself a compare-and-swap from RUNNING, or a store with
+     * the task off every CPU) landed first; if it succeeds, the kill's own
+     * compare-and-swap from RUNNING fails and it retries, now seeing
+     * BLOCKED. No lock is taken here (struct task's wait_lock). */
+    task_state_t st = __atomic_load_n(&self->state, __ATOMIC_RELAXED);
+    do {
+        if (st == TASK_TERMINATED) {
+            return false;
+        }
+    } while (!__atomic_compare_exchange_n(&self->state, &st, TASK_BLOCKED,
+                                          false, __ATOMIC_RELEASE,
+                                          __ATOMIC_RELAXED));
+    return true;
+}
+
+void task_wake_locked(struct task *t)
+{
+    /* In the waker's hands until its scheduler_add_task* (which clears it):
+     * set before READY is published, so a terminate that reads READY sees it
+     * and waits for the enqueue instead of marking TERMINATED a task the
+     * waker is about to link (struct task's in_transit). */
+    t->in_transit = 1;
+    __atomic_store_n(&t->state, TASK_READY, __ATOMIC_RELEASE);
+    /* An inspector that read BLOCKED before this store is still using
+     * wait_kind / wait_obj (and may trylock the wait's lock, which the
+     * caller holds, or write assigned_cpu): wait for it before clearing
+     * them, before the caller releases the wait's lock and before the task
+     * is queued (struct task's wait_lock). */
+    task_wait_quiesce(t);
+    t->wait_kind = TASK_WAIT_NONE;
+    t->wait_obj = NULL;
+}
+
+void task_die_killed(void)
+{
+    LOCKDEP_MIGHT_SLEEP("task_die_killed");
+    schedule();
+    panic("task_die_killed: a killed task was scheduled again");
+}
+
+int task_detach_wait_locked(struct task *t)
+{
+    switch (t->wait_kind) {
+    case TASK_WAIT_PI_MUTEX:
+        return pi_mutex_kill_detach(t);
+    case TASK_WAIT_SLEEP:
+        return task_sleep_kill_detach(t);
+    case TASK_WAIT_MSGQ_SEND:
+    case TASK_WAIT_MSGQ_RECV:
+        return msg_queue_kill_detach(t);
+    default:
+        /* BLOCKED is entered only through task_block_begin, which sets a
+         * kind; a BLOCKED task without one is a bug elsewhere. */
+        return TASK_DETACH_INCONSISTENT;
+    }
+}
+
+int task_kill(struct task *t, uint32_t generation)
+{
+    if (!t || t == task_current() || is_idle_task(t)) {
+        return TASK_KILL_REFUSED;
+    }
+
+    /* Transient states end within a scheduling cycle: a READY task between
+     * another CPU's dequeue and enqueue (steal, rebalance, migrate, a wake
+     * between task_wake_locked and its scheduler_add_task), or a wait lock
+     * held by its owner. Retry for up to 1 s. */
+    uint64_t t0 = timer_get_count();
+    uint64_t limit = timer_get_frequency();
+    uint32_t backoff = TASK_INSPECT_BACKOFF_MIN;
+    for (uint32_t attempt = 0;; attempt++) {
+        irq_flags_t flags = task_wait_lock_inspect(t);
+        if (t->generation != generation || t->id == 0) {
+            task_wait_unlock(t, flags);
+            return TASK_KILL_GONE;
+        }
+        task_state_t st = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
+        if (st == TASK_TERMINATED || st == TASK_DESTROYED) {
+            task_wait_unlock(t, flags);
+            return TASK_KILL_ALREADY;
+        }
+        /* Exact for the whole decision: a task adds to its count and then
+         * waits out this lock before it re-checks for TERMINATED
+         * (pi_mutex.c, task_wait_quiesce), so either this read sees the
+         * count or the task sees the TERMINATED stored below. */
+        if (__atomic_load_n(&t->pi_mutexes_held, __ATOMIC_RELAXED) != 0) {
+            task_wait_unlock(t, flags);
+            return TASK_KILL_HOLDS_LOCK;
+        }
+        /* Test hook: a waker, blocker or locker racing this decision. */
+        RACE_INJECT_POINT(RI_S3_KILL_DECIDE);
+        bool done;
+        int detach = TASK_DETACH_DONE;
+        uint8_t kind = t->wait_kind;
+        if (st == TASK_BLOCKED) {
+            detach = task_detach_wait_locked(t);
+            done = detach == TASK_DETACH_DONE;
+        } else {
+            done = scheduler_kill_task(t) == 0;
+        }
+        task_wait_unlock(t, flags);
+        if (done) {
+            break;
+        }
+        if (detach == TASK_DETACH_INCONSISTENT) {
+            /* Printed once, with no lock held. Not retried: the state does
+             * not fix itself. */
+            WARN("task_kill: task '%s' (id=%u) BLOCKED but not linked in its "
+                 "wait (kind %u)", t->name, t->id, (unsigned)kind);
+            return TASK_KILL_INCONSISTENT;
+        }
+        if (timer_get_count() - t0 > limit) {
+            WARN("task_kill: task '%s' (id=%u) did not settle in 1 s (state=%d)",
+                 t->name, t->id, (int)t->state);
+            return TASK_KILL_BUSY;
+        }
+        /* Give a waker polling wait_lock (task_wait_quiesce) the word for
+         * a growing interval before relocking. */
+        task_inspect_backoff(&backoff);
+        if ((attempt & 15u) == 15u) {
+            yield();
+        }
+    }
+
+    /* TERMINATED and on no queue or wait. task_destroy_gen waits for it to
+     * leave its CPU; if the run-queue zombie reaper got there first the
+     * generation moved on, which also means the slot was reclaimed. */
+    (void)task_destroy_gen(t, generation);
+    return t->generation != generation ? TASK_KILL_OK : TASK_KILL_LEAKED;
+}
+
 /*
  * Set task CPU affinity.
  */
@@ -1051,8 +1268,10 @@ void task_set_affinity(struct task *task, uint32_t cpu)
 
     task->cpu_affinity = cpu;
 
-    /* If pinning to a specific CPU, update assigned_cpu */
-    if (cpu != CPU_AFFINITY_ANY && cpu < cpu_count) {
+    /* If pinning a task that is not queued yet, place it there too. Never
+     * for the caller itself: a running task's assigned_cpu names its CPU
+     * (see task.h; written by the enqueue that put it on that CPU). */
+    if (cpu != CPU_AFFINITY_ANY && cpu < cpu_count && task != task_current()) {
         task->assigned_cpu = cpu;
     }
 }

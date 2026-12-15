@@ -126,6 +126,23 @@ void sched_refresh_effective_priority(struct task *task);
  */
 void sched_reposition_task(struct task *task);
 
+/* Test-only (#1241, #1147): CPU whose run queue holds the task, or -1; and
+ * unlink a task from one CPU's queue. Built in every image, because the
+ * test sources are linked into production kernels too. */
+int sched_test_find_queued(const struct task *task);
+int sched_test_find_queued_assigned(const struct task *task, uint32_t *assigned);
+bool sched_test_dequeue(struct task *task, uint32_t cpu);
+bool sched_test_dequeue_transit(struct task *task, uint32_t cpu);
+void sched_test_enqueue(struct task *task, uint32_t cpu);
+
+/*
+ * task_kill's step for a READY or RUNNING task (#1147): marks it TERMINATED
+ * and dequeues it under rq_lock[assigned_cpu]. Caller holds task->wait_lock.
+ * Returns 0 when done, nonzero when the task is in a transient state (READY
+ * between another CPU's dequeue and enqueue); the caller retries.
+ */
+int scheduler_kill_task(struct task *task);
+
 /*
  * Mark a task TERMINATED and dequeue it atomically under rq_lock.
  * Used by task_exit to close the pick-a-terminated-task race:
@@ -178,7 +195,11 @@ void scheduler_get_stats(struct sched_stats *stats);
  * @task:       Task to migrate (must not be running)
  * @target_cpu: Destination CPU ID
  *
- * Returns: 0 on success, -1 on error
+ * Returns: 0 on success (moved, already there, or the placement hint of a
+ * BLOCKED/TERMINATED task written); 1 if the task is READY but on no run
+ * queue, i.e. between another mover's dequeue and enqueue, and was not
+ * moved (assigned_cpu is left to that mover's enqueue; retry to move it);
+ * -1 on error (running, affinity, bad CPU).
  */
 int sched_migrate_task(struct task *task, uint32_t target_cpu);
 
@@ -287,8 +308,19 @@ uint32_t sched_get_isolated_cores(void);
  * @task: Task to modify
  * @cpu:  CPU ID to pin to, or CPU_AFFINITY_ANY for any non-isolated core
  *
- * Returns: 0 on success, -1 if invalid CPU
+ * A READY task is moved to the new CPU (sched_migrate_task). If it is in
+ * another mover's hands (a steal, rebalance or wake between dequeue and
+ * enqueue) the move is retried for up to SCHED_AFFINITY_TRANSIT_US. A
+ * READY task on no queue and in nobody's transit (created and not queued
+ * yet, or taken off its queue by its owner) is not moved: the affinity is
+ * recorded, its owner's enqueue places it by it, and the call returns 0.
+ *
+ * Returns: 0 on success, -1 if invalid CPU, 1 if the affinity was recorded
+ * but the task was still in transit when the retry time ran out, so it was
+ * not moved (it stays on the CPU its mover queues it on until it is
+ * migrated again).
  */
+#define SCHED_AFFINITY_TRANSIT_US  100000u
 int sched_set_task_affinity(struct task *task, uint32_t cpu);
 
 #ifdef CONFIG_AI_SCHEDULER

@@ -2129,10 +2129,16 @@ static int l_task_create(lua_State *L) {
 /**
  * slm.task_kill(task_id) - Terminate a task.
  *
- * Wraps scheduler_remove_task + task_destroy. Refuses to kill the
- * currently running task (would race with the scheduler on its own stack)
- * and refuses the idle task id 0. Returns true on success, false on any
- * refusal (unknown id, idle, self, terminated).
+ * Goes through task_kill() (#1147), the same path as the shell's `kill`:
+ * a task blocked in a wait (pi_mutex, sleep, message queue) is taken out of
+ * that wait before its slot is reclaimed, a READY task is dequeued, a
+ * running one stops at its next schedule(), and a task holding a pi_mutex
+ * is refused. (It used to call scheduler_remove_task + task_destroy, which
+ * did nothing to a blocked task yet returned true, and left a READY task
+ * dequeued but unreclaimed.) Refuses the calling task (task_exit is the
+ * path for self-termination) and the idle task id 0. Returns true when the
+ * task was killed and its slot reclaimed, false on any refusal (unknown
+ * id, idle, self, already terminated, holds a lock, did not settle).
  */
 static int l_task_kill(lua_State *L) {
     if (!L) return 0;
@@ -2147,17 +2153,18 @@ static int l_task_kill(lua_State *L) {
         lua_pushboolean(L, 0);
         return 1;
     }
+    /* The generation read at lookup: task_kill refuses (GONE) if the slot
+     * is reused by the time it locks the task. */
+    uint32_t gen = t->generation;
 
     /* Don't kill the task that's asking — task_exit is the right path for
-     * self-termination and it doesn't return. */
+     * self-termination and it doesn't return. task_kill refuses it too. */
     if (t == task_current()) {
         lua_pushboolean(L, 0);
         return 1;
     }
 
-    scheduler_remove_task(t);
-    task_destroy(t);
-    lua_pushboolean(L, 1);
+    lua_pushboolean(L, task_kill(t, gen) == TASK_KILL_OK);
     return 1;
 }
 
@@ -2192,7 +2199,9 @@ static int l_task_set_priority(lua_State *L) {
  * slm.task_pin(task_id, cpu) - Pin a task to a specific CPU.
  *
  * Wraps sched_set_task_affinity. Pass -1 (or `nil`) as the second argument
- * to clear affinity. Returns true on success, false on argument errors.
+ * to clear affinity. Returns true on success, false on argument errors or
+ * when the affinity was recorded but the task, in transit between two run
+ * queues for longer than SCHED_AFFINITY_TRANSIT_US, was not moved.
  */
 static int l_task_pin(lua_State *L) {
     if (!L) return 0;
@@ -2231,7 +2240,8 @@ static int l_task_pin(lua_State *L) {
  *
  * Wraps sched_migrate_task. Returns true on success, false if the task
  * cannot be migrated (unknown id, running, affinity conflict, target out
- * of range). Scripts can poll slm.tasks() to see the CPU assignment
+ * of range) or was in transit between two run queues (a steal, rebalance
+ * or wake in flight, sched_migrate_task rc 1): retry. Scripts can poll slm.tasks() to see the CPU assignment
  * change after the migrate.
  */
 static int l_task_migrate(lua_State *L) {

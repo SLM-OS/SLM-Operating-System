@@ -1,0 +1,23 @@
+# source: mutN-x3-wsON.serial.txt (summary lines extracted with grep -a; the full serial is in the S3 scratch evidence)
+# head: 207b0fc88ca5d6abf89ed28f21b6b72d937ae05c tree: 856a62d202c0b57512790977e379264a36836139 dirty_files_before_build: 2 (tracked changes: 2; the rest are untracked build directories. gen_build_inf
+  s3-1241 unlocked it=1: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=2: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=3: T left on cpu1 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 attempts=101 in_delay=100 followed=0 missed=1 max_move_us=1284 delay_us=5000 mismatch=0 not_moved=99 left_queued=0 lost=1 ran=0 setup_fail=0 target_ran=0 fillers=2 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:610 - A did not follow T in every in-delay iteration
+  s3-r5 stolen-mid-migration: iterations=50 attempts=51 in_window=50 missed=1 rc_not_moved=50 rc_moved=0 rc_other=0 mismatch=0 double_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 thief_cpu_mask=0xc cpus=4
+  s3-1241 unlocked it=1: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=2: T left on cpu1 (target 2), A rc=1
+  s3-1241 unlocked it=3: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 attempts=101 in_delay=100 followed=0 missed=1 max_move_us=121 delay_us=5000 mismatch=0 not_moved=100 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=2 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:610 - A did not follow T in every in-delay iteration
+  s3-r5 stolen-mid-migration: iterations=50 attempts=53 in_window=50 missed=3 rc_not_moved=50 rc_moved=0 rc_other=0 mismatch=0 double_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 thief_cpu_mask=0xc cpus=4
+  s3-1241 unlocked it=1: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked it=2: T left on cpu1 (target 2), A rc=1
+  s3-1241 unlocked it=3: T left on cpu3 (target 2), A rc=1
+  s3-1241 unlocked: iterations=100 attempts=100 in_delay=100 followed=0 missed=0 max_move_us=89 delay_us=5000 mismatch=0 not_moved=100 left_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 fillers=2 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:610 - A did not follow T in every in-delay iteration
+  s3-r5 stolen-mid-migration: iterations=50 attempts=51 in_window=50 missed=1 rc_not_moved=50 rc_moved=0 rc_other=0 mismatch=0 double_queued=0 lost=0 ran=0 setup_fail=0 target_ran=0 thief_cpu_mask=0xc cpus=4
+[FILTER] [FAIL] test_migrate_follows_unlocked_mover: runs=3 passed=0 failed=3 ignored=0 us min=984583 avg=1041038 max=1127073
+[FILTER] [PASS] test_migrate_stolen_mid_migration: runs=3 passed=3 failed=0 ignored=0 us min=1738112 avg=1843912 max=1987388
+QEMU_EXIT=1

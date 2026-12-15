@@ -1,0 +1,17 @@
+sched-1 S3 r5: Jetson A/B of the in_transit clear (critic-S3-r4 Other defect 3), 2026-12-14 ~11:40-12:02Z
+=====================================================================================================
+(a) 1594e5d2: conditional clear (ldrb + cbnz, store only when set)       image s3r4-jet-prod 007e041b
+(b) cd00dfea: 1594e5d2 + unconditional __atomic_store_n release (as r3)  image s3r5b-jet-prod bfb0a78b
+Both built by the orchestrator from clean trees (PROVENANCE.txt). jetson-nano-2, UEFI-direct SESSION
+boots, order a b a b a b a b, one session. Per boot: kernel status (sha checked), bench context x3,
+bench ipc same 1000 x3. Statistic: mean of per-boot means, Welch t on boot means, n=4+4.
+Raw serial: jet-ab-raw.txt (cross-checked with quick.tsv, 0 mismatches).
+
+  bench      a        b        b-a     t       boot spread a / b
+  context    161.42   162.08   +0.67   1.89    1.33 / 0.67
+  ipc same   682.83   675.67   -7.17  -13.4    1.67 / 1.67
+
+Decision rule (critic): keep whichever is faster on ipc same unless bench context differs by more than
+its boot spread. ipc: (b) faster by 7.17 ns; context difference 0.67 ns < spread 1.33 ns -> keep (b).
+The conditional clear cost about 7 ns per IPC round trip on Jetson, so the r3->r4 Jetson rise (about
++10 ns, cross-session) is mostly this change, not code layout alone.

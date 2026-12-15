@@ -1,0 +1,25 @@
+diff --git a/kernel/tests/test_sched_lifecycle.c b/kernel/tests/test_sched_lifecycle.c
+index c98e21cb..918ab037 100644
+--- a/kernel/tests/test_sched_lifecycle.c
++++ b/kernel/tests/test_sched_lifecycle.c
+@@ -447,6 +447,7 @@ static void test_migrate_follows_unlocked_mover(void)
+         s3_mv_task = t;
+         s3_mv_rc[1] = -100;
+         uint32_t ran_before = S3_LD(&s3_target_ran);
++        uint32_t st2_0 = sched_diag[2].steal_successes, st3_0 = sched_diag[3].steal_successes; /* diagU */
+ 
+         irq_flags_t flags = irq_save();
+         scheduler_add_task_to_cpu(t, 1);
+@@ -492,9 +493,10 @@ static void test_migrate_follows_unlocked_mover(void)
+             }
+         } else if (cpu0_moved && still_in && (q != 2 || mrc != 0)) {
+             not_moved++;
+-            if (not_moved <= 3) {
++            if (not_moved <= 100) {
+                 uart_printf("  s3-1241 unlocked it=%u: T left on cpu%d "
+-                            "(target 2), A rc=%d\n", it, q, mrc);
++                            "(target 2), A rc=%d diagU steals cpu2 +%u cpu3 +%u\n", it, q, mrc,
++                            sched_diag[2].steal_successes - st2_0, sched_diag[3].steal_successes - st3_0);
+             }
+         }
+ 

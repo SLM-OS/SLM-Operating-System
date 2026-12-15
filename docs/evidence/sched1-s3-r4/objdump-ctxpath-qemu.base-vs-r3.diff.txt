@@ -1,0 +1,10 @@
+320d319
+< ldr	x1, [x0, #720]
+321a321,323
+> add	x1, x0, #N
+> stlrb	wzr, [x1]
+> ldr	x1, [x0, #720]
+529c531
+< adrp	x2,  
+---
+> adrp	x2,  <g_eviction_fallback_rate>

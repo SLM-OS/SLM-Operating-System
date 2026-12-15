@@ -1,0 +1,13 @@
+# source: mutD-x3-wsON-v3.serial.txt (summary lines extracted with grep -a; the full serial is in the S3 scratch evidence)
+# head: 207b0fc88ca5d6abf89ed28f21b6b72d937ae05c tree: 856a62d202c0b57512790977e379264a36836139 dirty_files_before_build: 3 (tracked changes: 2; the rest are untracked build directories. gen_build_inf
+  s3-r5 stolen it=1: A rc=0 queued=2 assigned_cpu=3 double=1
+  s3-r5 stolen-mid-migration: iterations=50 attempts=53 in_window=50 missed=3 rc_not_moved=0 rc_moved=50 rc_other=0 mismatch=26 double_queued=50 lost=0 ran=0 setup_fail=0 target_ran=0 thief_cpu_mask=0x4 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:2670 - A did not return 1 for a task in a thief's hands
+  s3-r5 stolen it=1: A rc=0 queued=2 assigned_cpu=3 double=1
+  s3-r5 stolen-mid-migration: iterations=50 attempts=58 in_window=50 missed=8 rc_not_moved=0 rc_moved=50 rc_other=0 mismatch=21 double_queued=50 lost=0 ran=0 setup_fail=0 target_ran=0 thief_cpu_mask=0x4 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:2670 - A did not return 1 for a task in a thief's hands
+  s3-r5 stolen it=1: A rc=0 queued=2 assigned_cpu=3 double=1
+  s3-r5 stolen-mid-migration: iterations=50 attempts=55 in_window=50 missed=5 rc_not_moved=0 rc_moved=50 rc_other=0 mismatch=26 double_queued=50 lost=0 ran=0 setup_fail=0 target_ran=0 thief_cpu_mask=0x4 cpus=4
+    FAILED at kernel/tests/test_sched_lifecycle.c:2670 - A did not return 1 for a task in a thief's hands
+[FILTER] [FAIL] test_migrate_stolen_mid_migration: runs=3 passed=0 failed=3 ignored=0 us min=1947479 avg=2044204 max=2156653
+QEMU_EXIT=1

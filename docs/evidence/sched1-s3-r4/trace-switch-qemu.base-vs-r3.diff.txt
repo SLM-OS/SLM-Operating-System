@@ -1,0 +1,76 @@
+134,169c134,171
+< add_to_cpu_queue_locked+0x14	ldr	x1, [x0, #720]
+< add_to_cpu_queue_locked+0x18	str	w19, [x0, #708]
+< add_to_cpu_queue_locked+0x1c	cbnz	x1,  
+< add_to_cpu_queue_locked+0x20	ldrb	w1, [x0, #715]
+< add_to_cpu_queue_locked+0x24	adrp	x4,  
+< add_to_cpu_queue_locked+0x28	add	x4, x4, #N
+< add_to_cpu_queue_locked+0x2c	ldrb	w0, [x0, #712]
+< add_to_cpu_queue_locked+0x30	cmp	w0, w1, uxtb
+< add_to_cpu_queue_locked+0x34	csel	w0, w0, w1, cs	// cs = hs, nlast
+< add_to_cpu_queue_locked+0x38	ubfiz	x1, x19, #6, #32
+< add_to_cpu_queue_locked+0x3c	strb	w0, [x20, #713]
+< add_to_cpu_queue_locked+0x40	ldr	x2, [x4, x1]
+< add_to_cpu_queue_locked+0x44	add	x3, x4, x1
+< add_to_cpu_queue_locked+0x48	cbz	x2,  
+< add_to_cpu_queue_locked+0x4c	ldrb	w1, [x20, #713]
+< add_to_cpu_queue_locked+0x50	mov	x0, #N                   	// #0
+< add_to_cpu_queue_locked+0x54	b	 
+< add_to_cpu_queue_locked+0x68	ldrb	w3, [x2, #713]
+< add_to_cpu_queue_locked+0x6c	cmp	w3, w1
+< add_to_cpu_queue_locked+0x70	b.cs	   // b.hs, b.nlast
+< add_to_cpu_queue_locked+0x58	ldr	x3, [x2, #24]
+< add_to_cpu_queue_locked+0x5c	mov	x0, x2
+< add_to_cpu_queue_locked+0x60	cbz	x3,  
+< add_to_cpu_queue_locked+0xe8	add	x0, x4, x19, lsl #6
+< add_to_cpu_queue_locked+0xec	str	xzr, [x20, #24]
+< add_to_cpu_queue_locked+0xf0	str	x20, [x2, #24]
+< add_to_cpu_queue_locked+0xf4	str	x20, [x0, #8]
+< add_to_cpu_queue_locked+0xf8	b	 
+< add_to_cpu_queue_locked+0x84	add	x0, x4, x19, lsl #6
+< add_to_cpu_queue_locked+0x88	add	x19, x4, x19, lsl #6
+< add_to_cpu_queue_locked+0x8c	ldr	w0, [x0, #36]
+< add_to_cpu_queue_locked+0x90	add	w0, w0, #N
+< add_to_cpu_queue_locked+0x94	str	w0, [x19, #36]
+< add_to_cpu_queue_locked+0x98	ldp	x19, x20, [sp, #16]
+< add_to_cpu_queue_locked+0x9c	ldp	x29, x30, [sp], #32
+< add_to_cpu_queue_locked+0xa0	ret
+---
+> add_to_cpu_queue_locked+0x14	str	w19, [x0, #708]
+> add_to_cpu_queue_locked+0x18	add	x1, x0, #N
+> add_to_cpu_queue_locked+0x1c	stlrb	wzr, [x1]
+> add_to_cpu_queue_locked+0x20	ldr	x1, [x0, #720]
+> add_to_cpu_queue_locked+0x24	cbnz	x1,  
+> add_to_cpu_queue_locked+0x28	ldrb	w1, [x0, #715]
+> add_to_cpu_queue_locked+0x2c	adrp	x4,  
+> add_to_cpu_queue_locked+0x30	add	x4, x4, #N
+> add_to_cpu_queue_locked+0x34	ldrb	w0, [x0, #712]
+> add_to_cpu_queue_locked+0x38	cmp	w0, w1, uxtb
+> add_to_cpu_queue_locked+0x3c	csel	w0, w0, w1, cs	// cs = hs, nlast
+> add_to_cpu_queue_locked+0x40	ubfiz	x1, x19, #6, #32
+> add_to_cpu_queue_locked+0x44	strb	w0, [x20, #713]
+> add_to_cpu_queue_locked+0x48	ldr	x2, [x4, x1]
+> add_to_cpu_queue_locked+0x4c	add	x3, x4, x1
+> add_to_cpu_queue_locked+0x50	cbz	x2,  
+> add_to_cpu_queue_locked+0x54	ldrb	w1, [x20, #713]
+> add_to_cpu_queue_locked+0x58	mov	x0, #N                   	// #0
+> add_to_cpu_queue_locked+0x5c	b	 
+> add_to_cpu_queue_locked+0x70	ldrb	w3, [x2, #713]
+> add_to_cpu_queue_locked+0x74	cmp	w3, w1
+> add_to_cpu_queue_locked+0x78	b.cs	   // b.hs, b.nlast
+> add_to_cpu_queue_locked+0x60	ldr	x3, [x2, #24]
+> add_to_cpu_queue_locked+0x64	mov	x0, x2
+> add_to_cpu_queue_locked+0x68	cbz	x3,  
+> add_to_cpu_queue_locked+0xf0	add	x0, x4, x19, lsl #6
+> add_to_cpu_queue_locked+0xf4	str	xzr, [x20, #24]
+> add_to_cpu_queue_locked+0xf8	str	x20, [x2, #24]
+> add_to_cpu_queue_locked+0xfc	str	x20, [x0, #8]
+> add_to_cpu_queue_locked+0x100	b	 
+> add_to_cpu_queue_locked+0x8c	add	x0, x4, x19, lsl #6
+> add_to_cpu_queue_locked+0x90	add	x19, x4, x19, lsl #6
+> add_to_cpu_queue_locked+0x94	ldr	w0, [x0, #36]
+> add_to_cpu_queue_locked+0x98	add	w0, w0, #N
+> add_to_cpu_queue_locked+0x9c	str	w0, [x19, #36]
+> add_to_cpu_queue_locked+0xa0	ldp	x19, x20, [sp, #16]
+> add_to_cpu_queue_locked+0xa4	ldp	x29, x30, [sp], #32
+> add_to_cpu_queue_locked+0xa8	ret

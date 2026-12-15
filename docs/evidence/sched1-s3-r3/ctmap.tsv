@@ -1,0 +1,9 @@
+# capture_timeout -> boot (S3 r3 orchestrator session; raw extracted from the session transcript by rawserial.py)
+101-106	pi-b1-s3r3	1db0da4e
+107-112	pi-b2-base	fbbd0ebf
+113-118	pi-b3-s3r3	1db0da4e
+119-124	pi-b4-base	fbbd0ebf
+200-206	jet-b1-base	fbbd0ebf (kernel status: build 20261208181217 sha fbbd0ebf; boot menu Down+Enter landed on SLM-OS Direct, so Jetson order is base,S3,base,S3)
+207-213	jet-b2-s3r3	1db0da4e (kernel status: build 20261214065222 sha 1db0da4e)
+214-220	jet-b3-base	fbbd0ebf (kernel status: build 20261208181217 sha fbbd0ebf)
+221-227	jet-b4-s3r3	1db0da4e (kernel status: build 20261214065222 sha 1db0da4e)
