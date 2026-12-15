@@ -255,7 +255,10 @@ extern volatile uint32_t cpu_boot_flag[MAX_CPUS];
  *   ARM64, otherwise — issues `SEV`; a target in WFE falls through and
  *           the idle loop re-checks the run queue.
  *   x86-64 — sends a RESCHED_VECTOR LAPIC IPI to the target's APIC
- *            ID; the IPI handler calls schedule() directly.
+ *            ID; the IPI handler calls schedule() directly, except
+ *            inside the switch window, where it records the kick
+ *            (smp_resched_ipi_dropped) and the idle loop skips its
+ *            next hlt.
  *
  * A call with @logical_cpu == cpu_id() is a cheap no-op.
  * If @logical_cpu >= cpu_count the implementation must ignore it
@@ -361,7 +364,29 @@ static inline void smp_wake_in_tick_set(uint32_t cpu, uint32_t v)
 }
 #endif
 
-#if defined(SMP_NOTIFY_SGI)
+#if defined(PLATFORM_X86_64)
+/*
+ * x86-64 (#1396 round 3). The RESCHED_VECTOR handler normally calls
+ * schedule() itself, so a kick taken before hlt needs no record. The
+ * exception is a kick taken inside the switch window (preempt_disabled,
+ * #1236): the handler drops it, and the schedule() in progress may have
+ * read the queue before the insert and be switching to idle. The handler
+ * sets this cell when it drops one; the idle loop checks it between cli
+ * and sti;hlt and clears it before yield(). Only the owning CPU touches
+ * its cell, and the sender releases the run-queue lock before it sends,
+ * so the argument at the idle loop holds here too.
+ */
+extern percpu_u32_t smp_resched_ipi_dropped[MAX_CPUS];
+static inline bool smp_idle_wake_seen(uint32_t cpu)
+{
+    return __atomic_load_n(&smp_resched_ipi_dropped[cpu].v, __ATOMIC_RELAXED) != 0;
+}
+
+static inline void smp_idle_wake_clear(uint32_t cpu)
+{
+    __atomic_store_n(&smp_resched_ipi_dropped[cpu].v, 0, __ATOMIC_RELAXED);
+}
+#elif defined(SMP_NOTIFY_SGI)
 static inline bool smp_idle_wake_seen(uint32_t cpu)
 {
     return __atomic_load_n(&smp_wake_sgi_seen[cpu].v, __ATOMIC_RELAXED) != 0;
@@ -372,9 +397,8 @@ static inline void smp_idle_wake_clear(uint32_t cpu)
     __atomic_store_n(&smp_wake_sgi_seen[cpu].v, 0, __ATOMIC_RELAXED);
 }
 #else
-/* Builds without the wake SGI: the idle loop's WFE / HLT paths need no
- * record (SEV latches in the event register; x86's IPI handler calls
- * schedule() itself). */
+/* ARM64 builds without the wake SGI: the idle loop's WFE needs no record,
+ * because SEV latches in the event register. */
 static inline bool smp_idle_wake_seen(uint32_t cpu)
 {
     (void)cpu;

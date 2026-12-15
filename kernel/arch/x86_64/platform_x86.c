@@ -45,6 +45,9 @@
 /* Diagnostic counter exported for tests. */
 percpu_u64_t smp_resched_ipi_count[MAX_CPUS];   /* one cache line per CPU (#1263); declared in x86_smp.h */
 
+/* Set when the handler drops a kick, read by the idle loop (smp.h, #1396). */
+percpu_u32_t smp_resched_ipi_dropped[MAX_CPUS];
+
 extern void schedule(void);
 extern void lapic_eoi(void);
 extern void lapic_send_ipi(uint32_t apic_id, uint32_t vector, uint32_t flags);
@@ -65,12 +68,15 @@ static void resched_ipi_handler(uint8_t irq)
      * nested schedule() then runs with task_current() already naming
      * the incoming task and corrupts the switch (stuck on_cpu, lost
      * tasks). x86 has no deferral path (reschedule_pending is ARM64
-     * SECONDARY_PREEMPT only), so the kick is dropped: this CPU is
-     * already in schedule(), and the task the kick announced stays on
-     * its queue until the CPU's next schedule(): its next timer tick
-     * (scheduler_tick schedules once the flag clears) or the running
-     * task's next yield. */
+     * SECONDARY_PREEMPT only), so the kick is dropped here. The
+     * schedule() in progress has already read the queue and may have
+     * chosen idle, so the drop is recorded: the idle loop reads the
+     * record with IF=0 before hlt and, when it is set, goes round to
+     * yield() instead of halting until the tick (#1396). When the
+     * switch is to a real task, the announced task waits for that
+     * task's yield or the next tick, as any queued task does. */
     if (cpu < MAX_CPUS && preempt_disabled[cpu].v) {
+        __atomic_store_n(&smp_resched_ipi_dropped[cpu].v, 1, __ATOMIC_RELAXED);
         return;
     }
     schedule();

@@ -734,7 +734,10 @@ static void idle_task_func(void *arg)
          *    the CPU interface or still in flight; pending ends the WFI at
          *    once, and in flight arrives later and ends it then.
          * Cost: an SGI taken while a task runs leaves the flag set, so the
-         * next idle entry skips one WFI (one extra idle pass). */
+         * next idle entry skips one WFI (one extra idle pass).
+         * x86-64: the same check with cli / sti;hlt. There the IPI handler
+         * calls schedule() itself and sets the flag only for a kick it
+         * drops inside the switch window (smp_resched_ipi_dropped). */
 
         /* Unmask IRQ so timer interrupts can fire.
          * This must be inside the loop because context switch saves/restores
@@ -744,7 +747,7 @@ static void idle_task_func(void *arg)
 #if defined(PLATFORM_X86_64)
         __asm__ volatile("cli" ::: "memory");
         waiting = idle_waiting(idle_cpu);
-        if (!waiting) {
+        if (!waiting && !smp_idle_wake_seen(idle_cpu)) {
             __asm__ volatile("sti; hlt" ::: "memory");  /* sti shadow covers hlt */
         } else {
             __asm__ volatile("sti" ::: "memory");
