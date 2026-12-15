@@ -182,6 +182,7 @@ static void test_global_arrays_one_line_per_cpu(void)
 #if defined(PLATFORM_X86_64)
         PERCPU_LAYOUT_ENT(smp_resched_ipi_count),
         PERCPU_LAYOUT_ENT(smp_resched_ipi_dropped),
+        PERCPU_LAYOUT_ENT(smp_resched_ipi_drop_count),
 #endif
     };
 

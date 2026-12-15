@@ -617,6 +617,11 @@ task becomes visible to another CPU. On Pi 5 and Jetson the same tests are
 strict in any test kernel; build it with `RACE_INJECT=ON` and `TEST_FILTER`
 for the forced ones.
 
+Each slow ping-pong trip prints `ticks=A/B`, the timer ticks the two CPUs
+took during it, and `dropped_ipis=A/B`, the x86-64 reschedule IPIs dropped in
+the switch window. A lost wake ends at the waiting CPU's own tick, so a slow
+trip with `ticks=0/0` is not one.
+
 ### LOCKDEP (Spinlock Discipline Checks)
 
 Test kernels (`make test`, `kernel-test`, both arches) build with

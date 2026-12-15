@@ -79,6 +79,9 @@
 #include "../include/config.h"
 #include "../include/race_inject.h"
 #include "../include/slm_ffi.h"
+#if defined(PLATFORM_X86_64)
+#include "../arch/x86_64/x86_smp.h"     /* smp_resched_ipi_count, _drop_count */
+#endif
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -293,14 +296,43 @@ static void test_wake_of_idle_cpu_is_well_under_a_tick(void)
 #define PP_ROUND_TRIPS  500u           /* per direction */
 #define PP_STOP         UINT64_MAX
 
+/* Resched IPIs @cpu has dropped in its switch window (x86-64 only). */
+static uint64_t xwake_irqs_dropped(uint32_t cpu)
+{
+#if defined(PLATFORM_X86_64)
+    return smp_resched_ipi_drop_count[cpu].v;
+#else
+    (void)cpu;
+    return 0;
+#endif
+}
+
+/* What each CPU did during one round trip, for the slow ones' lines: a
+ * lost wake leaves the waiting CPU halted until its own tick, so a slow
+ * trip with no tick on either CPU is not one. */
+struct pp_marks {
+    uint32_t tick_a, tick_b;
+    uint64_t drop_a, drop_b;
+};
+
 static struct {
     struct msg_queue *req;
     struct msg_queue *rep;
     uint64_t rtt_ns[PP_ROUND_TRIPS];
+    struct pp_marks during[PP_ROUND_TRIPS];
+    uint32_t cpu_a, cpu_b;
     volatile uint32_t n;
     volatile uint32_t done_a;
     volatile uint32_t done_b;
 } pp;
+
+static void pp_mark(struct pp_marks *m)
+{
+    m->tick_a = sched_diag[pp.cpu_a].tick;
+    m->tick_b = sched_diag[pp.cpu_b].tick;
+    m->drop_a = xwake_irqs_dropped(pp.cpu_a);
+    m->drop_b = xwake_irqs_dropped(pp.cpu_b);
+}
 
 /* A: send, then block on the reply at once, so B's reply wakes a CPU
  * that has only just left A (no quiet period, unlike the test above). */
@@ -309,12 +341,20 @@ static void pp_task_a(void *arg)
     (void)arg;
     for (uint64_t i = 0; i < PP_ROUND_TRIPS; i++) {
         uint64_t r = 0;
+        struct pp_marks m0, m1;
+        pp_mark(&m0);
         uint64_t t0 = timer_get_count();
         if (msg_send(pp.req, &i, MSG_WAIT_FOREVER) != IPC_OK ||
             msg_recv(pp.rep, &r, MSG_WAIT_FOREVER) != IPC_OK || r != i) {
             break;
         }
-        pp.rtt_ns[pp.n] = ticks_to_ns(timer_get_count() - t0);
+        uint64_t t1 = timer_get_count();
+        pp_mark(&m1);
+        pp.rtt_ns[pp.n] = ticks_to_ns(t1 - t0);
+        pp.during[pp.n] = (struct pp_marks){
+            .tick_a = m1.tick_a - m0.tick_a, .tick_b = m1.tick_b - m0.tick_b,
+            .drop_a = m1.drop_a - m0.drop_a, .drop_b = m1.drop_b - m0.drop_b,
+        };
         pp.n = pp.n + 1;
     }
     uint64_t stop = PP_STOP;
@@ -347,6 +387,8 @@ static void pp_run(uint32_t cpu_a, uint32_t cpu_b, uint32_t *over_out,
     TEST_ASSERT_NOT_NULL(pp.req);
     TEST_ASSERT_NOT_NULL(pp.rep);
     pp.n = 0;
+    pp.cpu_a = cpu_a;
+    pp.cpu_b = cpu_b;
     pp.done_a = pp.done_b = 0;
 
     struct task *b = task_create_with_priority("xwake_pp_b", pp_task_b, NULL,
@@ -396,9 +438,13 @@ static void pp_run(uint32_t cpu_a, uint32_t cpu_b, uint32_t *over_out,
         sorted[i] = pp.rtt_ns[i];
         if (pp.rtt_ns[i] >= bound_ns) {
             over++;
-            uart_printf("  xwake-pp-slow cpu=%lu<->%lu trip=%lu rtt_ns=%lu\n",
+            const struct pp_marks *m = &pp.during[i];
+            uart_printf("  xwake-pp-slow cpu=%lu<->%lu trip=%lu rtt_ns=%lu"
+                        " ticks=%lu/%lu dropped_ipis=%lu/%lu\n",
                         (unsigned long)cpu_a, (unsigned long)cpu_b,
-                        (unsigned long)i, (unsigned long)pp.rtt_ns[i]);
+                        (unsigned long)i, (unsigned long)pp.rtt_ns[i],
+                        (unsigned long)m->tick_a, (unsigned long)m->tick_b,
+                        (unsigned long)m->drop_a, (unsigned long)m->drop_b);
         }
     }
     sort_u64(sorted, n);

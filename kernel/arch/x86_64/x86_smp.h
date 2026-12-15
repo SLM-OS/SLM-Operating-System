@@ -21,6 +21,9 @@ extern volatile uint32_t x86_ap_entry_misaligned;
 #include "cacheline.h"
 extern percpu_u64_t smp_resched_ipi_count[MAX_CPUS];
 
+/* Those of them the handler dropped inside the switch window (#1396). */
+extern percpu_u64_t smp_resched_ipi_drop_count[MAX_CPUS];
+
 #endif /* PLATFORM_X86_64 */
 
 #endif /* SLMOS_ARCH_X86_64_SMP_H */

@@ -48,6 +48,9 @@ percpu_u64_t smp_resched_ipi_count[MAX_CPUS];   /* one cache line per CPU (#1263
 /* Set when the handler drops a kick, read by the idle loop (smp.h, #1396). */
 percpu_u32_t smp_resched_ipi_dropped[MAX_CPUS];
 
+/* Kicks dropped so far (diagnostic, read by the wake tests). */
+percpu_u64_t smp_resched_ipi_drop_count[MAX_CPUS];
+
 extern void schedule(void);
 extern void lapic_eoi(void);
 extern void lapic_send_ipi(uint32_t apic_id, uint32_t vector, uint32_t flags);
@@ -76,6 +79,7 @@ static void resched_ipi_handler(uint8_t irq)
      * switch is to a real task, the announced task waits for that
      * task's yield or the next tick, as any queued task does. */
     if (cpu < MAX_CPUS && preempt_disabled[cpu].v) {
+        smp_resched_ipi_drop_count[cpu].v++;
         __atomic_store_n(&smp_resched_ipi_dropped[cpu].v, 1, __ATOMIC_RELAXED);
         return;
     }
