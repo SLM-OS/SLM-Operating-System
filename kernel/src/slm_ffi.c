@@ -255,11 +255,14 @@ uint32_t slm_task_create(const char *name, slm_task_entry_t entry, void *arg)
         return 0;  /* ID 0 is reserved, indicates failure */
     }
 
-    /* Add to scheduler */
+    /* Read the id before the add: the add may wake an idle CPU at once
+     * (#1396), which can run the task, let it exit and reap its slot
+     * (id 0, or a new task's) before this CPU continues. */
+    uint32_t id = task->id;
     scheduler_add_task(task);
     RACE_INJECT_POINT(RI_S0_SPAWN_AFTER_ADD);
 
-    return task->id;
+    return id;
 }
 
 int slm_task_set_priority(uint32_t task_id, uint8_t priority)

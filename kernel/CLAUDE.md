@@ -474,7 +474,12 @@ may have just gained work on its run queue. API in
   set (read in the masked pre-WFI check, cleared before `yield()`), so an
   SGI taken while idle runs outside WFI is not lost; `yield()` schedules.
   A new idle branch that WFIs on these builds must test
-  `smp_idle_wake_seen()` in its masked check. WFE-idle builds (stock-BL31 Jetson, non-preempt
+  `smp_idle_wake_seen()` in its masked check. Because an idle target now
+  runs a task as soon as it is added, `scheduler_add_task()` hands the task
+  over: read anything needed (its id) before the add, and release a task a
+  test queued with `scheduler_terminate_task()` + `task_destroy()`, never
+  `t->id = 0` (a running task's slot and stack get reused, and the target
+  stops on the `switch_to` SP check). WFE-idle builds (stock-BL31 Jetson, non-preempt
   Pi 5) keep `sev`; never send an SGI on stock-BL31 Jetson (NS IRQs go
   to EL3). `gic_send_sgi` addresses GICv3 targets by
   `cpu_logical_map[]` affinity (dual cluster), and a GICv2 SGI's EOI

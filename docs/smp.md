@@ -626,7 +626,11 @@ loops on an 8-core host (load average 10 to 13) the trees before and
 after the lost-wake fix were alike, 8 to 24% slow on the idle test and 19
 to 30% on the ping-pong. So there a run fails only when more than half of
 its graded attempts are slow (the SEV-only notify: 89 to 94%; the forced
-pre-WFI window before the fix: 100%). `test_gic.c` checks the
+pre-WFI window before the fix: 100%). `test_spawn_returns_id_of_finished_task`
+(RACE_INJECT=ON) holds `slm_task_create()` 20 ms after its add at
+`RI_S0_SPAWN_AFTER_ADD` and fails if it returns 0: a task woken at once can
+exit and be reaped before its creator continues, so the creator reads the
+id before the add (also Lua's task create). `test_gic.c` checks the
 GICv3 encoding for every Jetson MPIDR and that SGI_RESCHED reaches every
 CPU from CPU 0 and from the last CPU, three times each.
 
