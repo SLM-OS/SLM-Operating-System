@@ -1,0 +1,29 @@
+diff --git a/kernel/include/platform.h b/kernel/include/platform.h
+index 96b1d6cf..cff36f7f 100644
+--- a/kernel/include/platform.h
++++ b/kernel/include/platform.h
+@@ -59,7 +59,7 @@
+ #define TIMER_IRQ           30              /* PPI 14 — NS Phys Timer (CNTP_*_EL0) */
+ 
+ /* CPU configuration */
+-#define CPU_MAX             4               /* QEMU default */
++#define CPU_MAX             6               /* QEMU default */
+ 
+ #endif /* PLATFORM_QEMU_VIRT */
+ 
+diff --git a/kernel/tests/test_steal_races.c b/kernel/tests/test_steal_races.c
+index 323d1849..0b1f541a 100644
+--- a/kernel/tests/test_steal_races.c
++++ b/kernel/tests/test_steal_races.c
+@@ -645,6 +645,11 @@ static void test_steal_aba_recycled_slot(void)
+         goto out;
+     }
+ 
++    uint32_t dbg0[MAX_CPUS];
++    for (uint32_t c = 0; c < cpu_count; c++) { dbg0[c] = 0; }
++    { uint64_t f = timer_get_frequency(), t0 = timer_get_count();
++      while (timer_get_count() - t0 < f / 1000u * 30u) { } }
++    for (uint32_t c = 0; c < cpu_count; c++) { uart_printf("  aba-dbg cpu%u v_gen=%u att=%u\n", c, (unsigned)sched_steal_trace_cpu(c)->v_gen, (unsigned)sched_diag[c].steal_attempts); (void)dbg0; }
+     /* 5. Let CPU 2 steal. */
+     v_gen0 = sched_steal_trace_cpu(2)->v_gen;
+     att0 = sched_diag[2].steal_attempts;

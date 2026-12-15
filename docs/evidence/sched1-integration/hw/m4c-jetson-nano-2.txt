@@ -1,0 +1,665 @@
+========================================
+  SLM-OS v0.4.0 build 20261215223707 (6fb54a8e)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: UEFI-direct (EFI stub)
+[INFO] prerelocated flag: 2
+[INFO] prerelocated: stub copy, caches on
+[INFO] Running at EL2 (VHE) on Jetson Orin Nano
+[INFO] DTB parsed successfully at 0x2679df000
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x80000000 - 0x280000000 (8192 MB)
+  UART:      0xc280000 (IRQ 146)
+  GIC dist:  0xf400000
+  GIC cpu:   0xf440000
+  CPUs:      6
+  Timer IRQ: 26
+
+Memory Layout:
+  .text:   0x80000000 - 0x802e6030
+  .data:   0x809d0000 - 0x809f8800
+  .bss:    0x80a00000 - 0x83413800
+  End:     0x83420000
+  RAM:     0x80000000 - 0x280000000 (8192 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0x80c27000
+  Blocks mapped: 1025
+  Bytes mapped: 2050 MB
+  L1[0]: 0x80c25003 (covers VA 0x0)
+  L1[1]: 0x80c22003 (covers VA 0x40000000)
+  L1[2]: 0x80c26003 (covers VA 0x80000000)
+  L1[3]: 0x80c24003 (covers VA 0xc0000000)
+  L1[4]: 0x4000010000070d (covers VA 0x100000000)
+  L1[5]: 0x4000014000070d (covers VA 0x140000000)
+  L1[6]: 0x4000018000070d (covers VA 0x180000000)
+  L1[7]: 0x400001c000070d (covers VA 0x1c0000000)
+  L1[8]: 0x4000020000070d (covers VA 0x200000000)
+  L1[9]: 0x80c21003 (covers VA 0x240000000)
+  L1[212]: 0x80c23003 (covers VA 0x3500000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x80000000) = 0x80000000
+  [PASS] virt_to_phys(0xffffff8080000000) = 0x80000000
+  [PASS] is_mapped(0x80000000) = true
+  [PASS] is_mapped(0x2c0000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+[INFO] Boot model qwen2.5-1.5b-instruct-q4_k_m.gguf: 1065 MiB at 0x1fd600000 (stub read 8491 ms, hash 611 ms, clean 38 ms; kernel verify 264 ms)
+[INFO] Boot model llama-3.2-1b-instruct-q4_k_m.gguf: 770 MiB at 0x1cd200000 (stub read 6166 ms, hash 441 ms, clean 27 ms; kernel verify 159 ms)
+
+[INFO] PMM: DTB at 0x2679df000-0x267ad3000 (997852 bytes) is clear of every free block (heap starts 0x83420000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x83420000 - 0x280000000
+  Total pages:     2083808 (8335232 KB)
+  Free pages:      1333736 (5334944 KB)
+  Used pages:      750072 (3000288 KB)
+  Reserved:        13344 pages (kernel)
+
+  Free list distribution:
+    Order  3 (   32 KB): 1 blocks
+    Order  4 (   64 KB): 2 blocks
+    Order  5 (  128 KB): 4 blocks
+    Order  6 (  256 KB): 3 blocks
+    Order  7 (  512 KB): 3 blocks
+    Order  8 ( 1024 KB): 3 blocks
+    Order  9 ( 2048 KB): 4 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 4 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 6 blocks
+    Order 15 (131072 KB): 6 blocks
+    Order 16 (262144 KB): 3 blocks
+    Order 18 (1048576 KB): 1 blocks
+    Order 19 (2097152 KB): 1 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xbde00000 - 0xbe000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 53662 us; 0 changed, 0 restored in the first 4 KB (hash 0x7110ce82a9224aa1 -> 0x7110ce82a9224aa1)
+[oplib] embedded blob: 32 B, op_count=0
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv3
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=0B kaslr_seed=0B efi_rng=32B
+[LOCKDEP] lockdep-lite on: 1024 classes, 24-deep held stacks, 8 CPUs
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 6 CPUs configured
+[INFO] SMP: 5/5 secondary CPUs online
+[INFO] SMP: total 6 CPUs active
+[INFO] cpufreq: CPU 1 NDIV 157 (2009 MHz) -> 135 (1728 MHz), matching CPU 0
+[INFO] cpufreq: CPU 2 NDIV 157 (2009 MHz) -> 135 (1728 MHz), matching CPU 0
+[INFO] cpufreq: CPU 3 NDIV 157 (2009 MHz) -> 135 (1728 MHz), matching CPU 0
+[INFO] cpufreq: CPU 4 NDIV 157 (2009 MHz) -> 135 (1728 MHz), matching CPU 0
+[INFO] cpufreq: CPU 5 NDIV 157 (2009 MHz) -> 135 (1728 MHz), matching CPU 0
+
+SMP Validation Tests:
+  [PASS] All 6 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU 4 online flag set
+  [PASS] CPU 5 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] Initializing VFS...
+[INFO]   2 boot model(s) at /boot/models
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Created RAM disk 'ramdisk0': 65536 KB (16384 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (16384 blocks x 4096 bytes = 65536 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (16384 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[INFO]   LittleFS mounted at /mnt/files (1 MB RAM fallback)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0x180000000 (1024 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (1024 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[INFO] HSP@0x3c00000: DIMENSIONING=0x0008a228 (SM=8 SS=2 AS=2)
+[INFO] HSP doorbells: CCPLEX@0x3c90100 BPMP@0x3c90300
+[INFO] BPMP/IVC: TX@0x40070000 RX@0x40071000 (pre-handshake)
+[INFO] BPMP/IVC: initial TX state=0x00000000 count=696 (rx-count observed by us=696)
+[INFO] BPMP/IVC: initial RX state=0x00000000 count=696 (rx-count observed by us=696)
+[INFO] IVC: handshake complete (us=Established, peer observed Ack)
+[INFO] BPMP init: rc=0
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] BPMP: MRQ_PING round-trip OK
+[INFO] EMC: 204 MHz (rc=0) -> floor 3199 MHz, BPMP chose 3199, reads 3199 MHz (rc=0)
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] fan: PWM3 at 9600000 Hz (pfm 0), level 128/255, tachometer on
+[INFO] cam_i2c cold: I2C3 parent=102 rate=136000000 Hz, clock on, reset pulsed, controller programmed
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] pcie-c8: as found: PCIEX4CA pg=0 core clk=0 vpcie3v3 gpio cfg=0x3 ctl=0x0 out=0x1 in=0x0
+[INFO] pcie-c8: timeline s: efi_entry=24.811 efi_exit=41.611 kernel_entry=41.629 c8_start=48.253 c8_powered=48.367 perst_deassert=48.368 l0=48.468
+[INFO] pcie-c8: link up: LTSSM 0x11 Gen1 x1, 100 ms after PERST# release, t=48.468231 s
+[INFO] pcie-c8: bus 1 dev 0: 10ec:8168, BAR2 0x3528004000, BAR4 0x3528000000, I/O 0x0
+[preempt] IRQ taken pre-preempt_init (elr=0x8004ef78 spsr=0x20000009) ? bail
+[INFO] pcie-c8: MSI-X vector 0 -> iMSI-RX -> SPI: 500/500 delivered; event-to-handler ns min 13952 median 19968 p99 20064 max 22752
+[INFO] GPU raw BOOT_0 read: 0xb7b000a1 (expect 0xB7B000A1 for GA10B)
+[GPU] Registered driver: nvidia
+[GPU] Initializing nvidia driver...
+[INFO] GPU-NV: Probing NVIDIA GPU at 0x17000000...
+[GPU-NV] NVIDIA GPU detected: GA10B (Jetson Orin)
+[GPU-NV]   BOOT_0:  0xb7b000a1
+[GPU-NV]   BOOT_42: 0x17ba1000
+[GPU-NV]   Chip ID: 0x17b (arch=0x17, impl=0xb)
+[GPU-NV]   Silicon: rev 10.1
+[GPU-NV]   Ampere:  yes
+[GPU-NV]   Enable:  0x40000000
+[GPU] Initialization complete
+[GSP-JETSON] platform shim installed
+[INFO] ga10b-cold: step 1 (power)
+[INFO] ga10b-cold: clk gpusysclk at 1020 MHz
+[INFO] ga10b-cold: clk gpc0clk at 1020 MHz
+[INFO] ga10b-cold: power on, BOOT_0=0xb7b000a1 PMC_ENABLE=0x40000000 opt_gpc=0x2
+[INFO] ga10b-cold: step 2 (pri)
+[INFO] ga10b-cold: PRI ring up (fbp=0x2 gpc=0x1)
+[INFO] ga10b-cold: step 3 (engines)
+[INFO] ga10b-cold: engines up: DEVICE_ENABLE=0x00001002 PMC_ENABLE=0x50000000 FECS_MAILBOX0=0x00000000
+[INFO] ga10b-cold: step 4 (fb)
+[INFO] ga10b-cold: FB flush page 0x1fd449000, MMU debug wr 0x1fd44a000 rd 0x1fd44b000
+[INFO] ga10b-cold: step 5 (gr_hw)
+[INFO] ga10b-cold: GR non-ctx loads done (582 writes)
+[INFO] ga10b-cold: step 6 (acr)
+[INFO] ga10b-cold: LS blob 0x1fd480000 (266496 bytes), desc 0x1fd44c000, WPR 0x27d000000+0x7e0000
+[INFO] ga10b-cold: ACR done CPUCTL=0x00000010 MAILBOX0=0x00000000 MAILBOX1=0x00000001
+[INFO] ga10b-cold: step 7 (pmu)
+[INFO] pmu-fw: ELF-in-place enabled, mapping all eligible sections as elf-in-place!
+[INFO] pmu-fw: ELF ODP copy-on-write enabled, double-mapping paged RW sections as copy-on-write run-in-place ELF
+[INFO] pmu-fw: Normalized section addrs for 5 run-in-place ELF sections!
+[INFO] pmu-fw: ***Initializing PMU application***
+[INFO] pmu-fw: initPmuApp
+[INFO] ga10b-cold: PMU RTOS up (cmd queue 1, 0 msgs)
+[INFO] ga10b-cold: step 8 (falcons)
+[INFO] ga10b-cold: FECS/GPCCS running, GR context image 0x7d500 bytes
+[INFO] ga10b-cold: step 9 (gr_init)
+[INFO] ga10b-cold: GR init support done (157 table writes)
+[INFO] ga10b-cold: step 10 (golden)
+[INFO] ga10b-cold: golden context image saved (0x7d500 bytes)
+[INFO] ga10b-cold: step 11 (channel)
+[INFO] ga10b-cold: channel 1 (TSG 1) on the runlist, doorbell token 0x1, inst 0x1fd451000
+[INFO] ga10b-cold: step 12 (mnist)
+[ga10b-cold] the operator library has no SASS: this kernel was built without nvcc (make oplib-shaders). MNIST, sched, eviction and the SLM GPU program stay on the CPU.
+[WARN] ga10b-cold: step 12 (mnist) failed
+[WARN] GA10B up from cold, but the MNIST GPU pipeline could not be built (operator library / weights) ? MNIST inference stays on the CPU
+[INFO] pcie: no backend available on this platform (-4)
+[INFO] cdc_ecm: no USB device ? will retry on hot-plug
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] rj45: PCIe C8 powered; RTL8168 driver may register
+[INFO] rtl8168: 10ec:8168 rev 15, RTL8168H/8111H (r8168 CFG_METHOD_30, r8169 VER_46, XID 541), BAR2 0x3528004000, MRRS 4096
+[INFO] xhci: UEFI-direct boot ? bringing XUSB up from cold
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] xusb-cold: step 1/5
+[INFO] xusb-cold: step 2/5
+[INFO] xusb-cold: step 3/5
+[INFO] xusb-cold: fuse USB_CALIB=0x08a08890 EXT=0x00002227 squelch=0 rpd=7
+[INFO] xusb-cold: step 4/5
+[INFO] xusb-cold: step 5/5
+[INFO] xusb-cold: controller ready, CAPLENGTH=0x20 USBSTS=0x00000011
+[INFO] xhci: FPCI dev/vendor=0x229810de (expect 0x229810de), BAR2[0]=0x00140009
+[INFO] xhci: pre-config CFG_1=0x00b00006 CFG_4=0x0360000c CFG_7=0x0365000c
+[INFO] xhci: post-config CFG_1=0x00b00007 CFG_4=0x0360000c CFG_7=0x0365000c
+[INFO] xhci: CSB probe FALC_CPUCTL=0xffffffff (STARTCPU=1 HALTED=1 STOPPED=1)
+[INFO] xhci: CSB probe MP_APMAP=0xffffffff (BOOTPATH=1)
+[INFO] xhci: CSB probe CSBRANGE readback=0x0000080c (expected 0x0000080c ? MP_APMAP's page)
+[INFO] xhci: HCI v1.20, 36 slots, 8 ports, 5 intrs, 64-bit addr, 64-byte ctx
+[INFO] xhci: pre-reset USBCMD=0x00000000 USBSTS=0x00000011
+[INFO] xhci: skipping HCRST on Tegra (Falcon-reset is BPMP-only); using the freshly powered halted state as the init baseline
+[INFO] xhci: allocated 3 scratchpads (4096 bytes each)
+[INFO] xhci: pre-program DCBAAP=0000000000000000 CRCR=0000000000000000 CONFIG=0x00000000 USBSTS=0x00000011
+[INFO] xhci: post-RUN write USBCMD=0x00000001 USBSTS=0x00000010
+[INFO] xhci: controller running (USBSTS=0x00000010)
+[INFO] xhci: cached Tegra FPCI context hs_pls=0x00000000 fs_pls=0x00000000 hsfs_speed=0x00000000 hsfs_pp=0x00000000 aru_ctx=0x00000000 axi=0x00000005 cfg24=0x00002032 cfg16=0x00000000
+[INFO] xhci: NO_OP round-trip OK (cc=SUCCESS)
+[INFO] xhci: registered with usb_core ? running Phase 3A Steps 5-7
+[INFO] xhci: cold boot ? device on USB2 PORTSC[5]=0x000202e1, enumerating
+[INFO] xhci: pre-reset UTMI lane 1 mux 0x00000055->0x00000055 cap 0x00000111->0x00000111 bias 0x060e0338->0x060e0338 ctl0 0x02cc88d1->0x02cc88d1 ctl1 0x1e101008->0x1e101008
+[INFO] xhci: PORTSC[5] acked change bits for pre-reset cleanup (0x000202e1 -> 0x000002e1)
+[INFO] xhci: PORTSC[5] reset complete (attempt 1, portsc=0x00200e03 -> 0x00000e03)
+[INFO] xhci: post-reset speed 3 (was 0 on pre-reset scan)
+[INFO] xhci: slot 1 enabled for port 6
+[INFO] xhci: address ctx route=0x0 speed_id=3 root_port=6 slot_dw0=0x08300000 slot_dw1=0x00060000 ep0_dw0=0x00000000 ep0_dw1=0x00400026 ep0_dw2=0xbde069c1 ep0_dw3=0x00000000 ep0_dw4=0x00000000
+[INFO] xhci: slot 1 addressed (speed=3, port=6, BSR=0, address 1)
+[INFO] xhci: post-address local devctx=0xbde05980 slot route=0x0 speed=3 ctx=1 root=6 addr=1 state=addressed dw0=0x08300000 dw1=0x00060000 dw2=0x00000000 dw3=0x10000001
+[INFO] xhci: post-address local devctx ep0 state=running type=4 mps=64 tr=0xbde069c0 dcs=1 avg=0 dw0=0x00000001 dw1=0x00400026 dw2=0xbde069c1 dw3=0x00000000 dw4=0x00000000
+[INFO] usb_core: retained descriptor bounce @0xbde06dc0 len=256
+[INFO] usb_core: using NC bounce for root initial descriptor buf=0xbde06dc0 len=64
+[INFO] usb_core: using HCD-assigned device address 1 after initial descriptor
+[INFO] xhci: batching CONFIGURE_ENDPOINT slot=1 endpoints=2 max_dci=3 first_ep=0x81
+[INFO] xhci: configure ep 0x81 slot=1 dci=3 speed=3 raw_interval=12 encoded_interval=11 ep_dw0=0x000b0000 ep_dw1=0x0001003e ep_dw2=0xbde06ec1 ep_dw3=0x00000000 ep_dw4=0x00010001
+[INFO] xhci: configure ep 0x81 slot=1 dci=3 speed=3 raw_interval=12 encoded_interval=11 ep_dw0=0x000b0000 ep_dw1=0x0001003e ep_dw2=0xbde072c1 ep_dw3=0x00000000 ep_dw4=0x00010001
+[INFO] xhci: ep 0x81 configured (dci=3, type=7, mps=1)
+[INFO] xhci: ep 0x81 configured (dci=3, type=7, mps=1)
+[INFO] xhci: ep 0x81 already configured (dci=3)
+[INFO] usb_core: device configured ? vid=0x0bda pid=0x5489 class=0x09
+[INFO] usb_core: root device is a USB hub ? walking downstream ports for a CDC-ECM child
+[INFO] xhci: slot 2 enabled for port 6
+[INFO] xhci: address ctx route=0x3 speed_id=3 root_port=6 slot_dw0=0x08300003 slot_dw1=0x00060000 ep0_dw0=0x00000000 ep0_dw1=0x00400026 ep0_dw2=0xbde08701 ep0_dw3=0x00000000 ep0_dw4=0x00000000
+[INFO] xhci: slot 2 addressed (speed=3, port=6, BSR=0, address 2)
+[INFO] xhci: post-address local devctx=0xbde076c0 slot route=0x3 speed=3 ctx=1 root=6 addr=2 state=addressed dw0=0x08300003 dw1=0x00060000 dw2=0x00000000 dw3=0x10000002
+[INFO] xhci: post-address local devctx ep0 state=running type=4 mps=64 tr=0xbde08700 dcs=1 avg=0 dw0=0x00000001 dw1=0x00400026 dw2=0xbde08701 dw3=0x00000000 dw4=0x00000000
+[INFO] usb_core: using NC bounce for child initial descriptor buf=0xbde06dc0 len=64 route=0x3 root_port=6
+[INFO] xhci: queueing child post-short NO_OP after event retirement (slot=2)
+[INFO] xhci: child post-short NO_OP cc=1 (slot=2)
+[INFO] usb_core: using HCD-assigned device address 2 after initial descriptor
+[INFO] usb_core: selecting CDC-ECM config index 1 value 2 over default config index 0
+[INFO] xhci: batching CONFIGURE_ENDPOINT slot=2 endpoints=3 max_dci=7 first_ep=0x83
+[INFO] xhci: configure ep 0x83 slot=2 dci=7 speed=3 raw_interval=8 encoded_interval=7 ep_dw0=0x00070000 ep_dw1=0x0010003e ep_dw2=0xbde08b01 ep_dw3=0x00000000 ep_dw4=0x00100010
+[INFO] xhci: configure ep 0x81 slot=2 dci=3 speed=3 raw_interval=0 encoded_interval=0 ep_dw0=0x00000000 ep_dw1=0x02000036 ep_dw2=0xbde08f01 ep_dw3=0x00000000 ep_dw4=0x00000000
+[INFO] xhci: configure ep 0x02 slot=2 dci=4 speed=3 raw_interval=0 encoded_interval=0 ep_dw0=0x00000000 ep_dw1=0x02000016 ep_dw2=0xbde09301 ep_dw3=0x00000000 ep_dw4=0x00000000
+[INFO] xhci: ep 0x83 configured (dci=7, type=7, mps=16)
+[INFO] xhci: ep 0x81 configured (dci=3, type=6, mps=512)
+[INFO] xhci: ep 0x02 configured (dci=4, type=2, mps=512)
+[INFO] xhci: ep 0x81 already configured (dci=3)
+[INFO] xhci: ep 0x02 already configured (dci=4)
+[INFO] usb_core: device configured ? vid=0x0bda pid=0x8153 class=0x00
+[INFO] usb_core: hub port 3: CDC-ECM device ? binding (vid=0x0bda pid=0x8153)
+[INFO] xhci: hot-plug ready ? waiting for USB device attach
+[INFO] EMC: 3199 MHz at the end of boot (64 checks, 0 drops)
+
+[INFO] Scheduler initialized
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: r???e
+
+
+gP[[[PDPPtDWDWeW]]]]r   evvvdoiii'ololhlaaaaattitoiiinooon nn    'ooon wwnne(eeerrrrrp:::cs  p=ccpu0puu=x3=== 415 , ttt taaiasssd=k k1 i i)iddd?d===
+ 653 n  nannaaammmmeNeeeF===O'''i]iidld llelee_e___3 152's''e u exebxxxppppeseeetcccetttemeed=d ====n152i   btoosibbseaseerlrrrvvvvveeeed=dd==2?35
+[   SdddteHetatEaaiaiili]lll= ==?5S5
+?h
+
+
+l
+?[
+l P[DPtDaW]Ws ]k v ivsitoloaalrttaiteidono? n
+o [wowInNenreFO:r :]  cSpcptua=u3=rt 1t inatgsas ks k cihdi=d?ed2=
+u 5[Pln DeanWrma].eme .==v.'i'i?dio
+l[dleIlat_Ne_i3F1o'O]'n e   xCeopPxwneUpec e0crt:t:e e d=Sdcp3t=u a1=or o2btb sinstegearv rsesvkdce =hdid2e=0= d 4duld eeentartai?aml
+ie[==l=I'55Ni??Fd
+
+Ol]e _C2P'U  e0x:p eScwtietdc=h2i nogb steor vfeidr=s3t  dettaasikl:= 5'm?a
+in'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_preempt_flag_follows_migrated_task repeat=20 source=build index=3345
+  pdm: moved=30 runs=10/10/11 bad=0
+  pdm_a: runs=10 moved=10 bad=0 cpus=[0,1,1,4,0,4]
+  pdm_b: runs=10 moved=9 bad=0 cpus=[0,4,2,1,3,0]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 1/20]  [PASS] test_preempt_flag_follows_migrated_task (49213 us)
+[PDW] unexpected count changed in pass 1
+[PDW] after pass: checks resume=58 exit=58 first-run=9 first-exit=9 owner=220 early-ret=227082
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=43 early-ret=0 seeded=0 unexpected=43
+[PDW] after pass: owner violations by site: site5:43
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/226982
+[PDW]   cpu1: resume=0/17 exit=0/17 first-run=0/1 first-exit=0/1 owner=12/60 early-ret=0/22
+[PDW]   cpu2: resume=0/12 exit=0/12 first-run=0/4 first-exit=0/4 owner=8/48 early-ret=0/19
+[PDW]   cpu3: resume=0/15 exit=0/15 first-run=0/1 first-exit=0/1 owner=8/48 early-ret=0/17
+[PDW]   cpu4: resume=0/6 exit=0/6 first-run=0/1 first-exit=0/1 owner=13/40 early-ret=0/27
+[PDW]   cpu5: resume=0/8 exit=0/8 first-run=0/1 first-exit=0/1 owner=2/22 early-ret=0/15
+  pdm: moved=32 runs=11/10/11 bad=0
+  pdm_a: runs=11 moved=11 bad=0 cpus=[0,2,2,2,2,3]
+  pdm_b: runs=10 moved=10 bad=0 cpus=[0,1,2,2,2,3]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 2/20]  [PASS] test_preempt_flag_follows_migrated_task (49609 us)
+[PDW] unexpected count changed in pass 2
+[PDW] after pass: checks resume=119 exit=119 first-run=12 first-exit=12 owner=430 early-ret=454697
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=84 early-ret=0 seeded=0 unexpected=84
+[PDW] after pass: owner violations by site: site5:84
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/454494
+[PDW]   cpu1: resume=0/30 exit=0/30 first-run=0/1 first-exit=0/1 owner=25/112 early-ret=0/50
+[PDW]   cpu2: resume=0/26 exit=0/26 first-run=0/7 first-exit=0/7 owner=13/92 early-ret=0/36
+[PDW]   cpu3: resume=0/30 exit=0/30 first-run=0/1 first-exit=0/1 owner=18/98 early-ret=0/37
+[PDW]   cpu4: resume=0/14 exit=0/14 first-run=0/1 first-exit=0/1 owner=21/72 early-ret=0/48
+[PDW]   cpu5: resume=0/19 exit=0/19 first-run=0/1 first-exit=0/1 owner=7/54 early-ret=0/32
+  pdm: moved=31 runs=11/10/11 bad=0
+  pdm_a: runs=11 moved=10 bad=0 cpus=[0,4,2,1,2,2]
+  pdm_b: runs=10 moved=10 bad=0 cpus=[0,2,2,2,2,2]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 3/20]  [PASS] test_preempt_flag_follows_migrated_task (49192 us)
+[PDW] unexpected count changed in pass 3
+[PDW] after pass: checks resume=180 exit=180 first-run=15 first-exit=15 owner=650 early-ret=679613
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=130 early-ret=0 seeded=0 unexpected=130
+[PDW] after pass: owner violations by site: site5:130
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/679296
+[PDW]   cpu1: resume=0/47 exit=0/47 first-run=0/1 first-exit=0/1 owner=39/174 early-ret=0/79
+[PDW]   cpu2: resume=0/40 exit=0/40 first-run=0/10 first-exit=0/10 owner=26/152 early-ret=0/62
+[PDW]   cpu3: resume=0/44 exit=0/44 first-run=0/1 first-exit=0/1 owner=20/130 early-ret=0/53
+[PDW]   cpu4: resume=0/22 exit=0/22 first-run=0/1 first-exit=0/1 owner=25/96 early-ret=0/66
+[PDW]   cpu5: resume=0/27 exit=0/27 first-run=0/1 first-exit=0/1 owner=20/96 early-ret=0/57
+  pdm: moved=31 runs=11/11/11 bad=0
+  pdm_a: runs=11 moved=11 bad=0 cpus=[0,2,2,2,1,4]
+  pdm_b: runs=11 moved=9 bad=0 cpus=[0,3,1,1,5,1]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 4/20]  [PASS] test_preempt_flag_follows_migrated_task (40869 us)
+[PDW] unexpected count changed in pass 4
+[PDW] after pass: checks resume=244 exit=244 first-run=18 first-exit=18 owner=878 early-ret=852251
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=177 early-ret=0 seeded=0 unexpected=177
+[PDW] after pass: owner violations by site: site5:177
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/851825
+[PDW]   cpu1: resume=0/64 exit=0/64 first-run=0/1 first-exit=0/1 owner=51/232 early-ret=0/103
+[PDW]   cpu2: resume=0/52 exit=0/52 first-run=0/13 first-exit=0/13 owner=39/208 early-ret=0/91
+[PDW]   cpu3: resume=0/57 exit=0/57 first-run=0/1 first-exit=0/1 owner=21/158 early-ret=0/66
+[PDW]   cpu4: resume=0/34 exit=0/34 first-run=0/1 first-exit=0/1 owner=38/146 early-ret=0/89
+[PDW]   cpu5: resume=0/37 exit=0/37 first-run=0/1 first-exit=0/1 owner=28/132 early-ret=0/77
+  pdm: moved=29 runs=10/10/11 bad=0
+  pdm_a: runs=10 moved=9 bad=0 cpus=[0,3,2,0,3,2]
+  pdm_b: runs=10 moved=9 bad=0 cpus=[0,2,3,2,1,2]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 5/20]  [PASS] test_preempt_flag_follows_migrated_task (51223 us)
+[PDW] unexpected count changed in pass 5
+[PDW] after pass: checks resume=301 exit=301 first-run=21 first-exit=21 owner=1092 early-ret=1091254
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=224 early-ret=0 seeded=0 unexpected=224
+[PDW] after pass: owner violations by site: site5:224
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/1090713
+[PDW]   cpu1: resume=0/79 exit=0/79 first-run=0/1 first-exit=0/1 owner=65/290 early-ret=0/133
+[PDW]   cpu2: resume=0/68 exit=0/68 first-run=0/16 first-exit=0/16 owner=50/268 early-ret=0/114
+[PDW]   cpu3: resume=0/68 exit=0/68 first-run=0/1 first-exit=0/1 owner=27/192 early-ret=0/87
+[PDW]   cpu4: resume=0/41 exit=0/41 first-run=0/1 first-exit=0/1 owner=52/188 early-ret=0/116
+[PDW]   cpu5: resume=0/45 exit=0/45 first-run=0/1 first-exit=0/1 owner=30/152 early-ret=0/91
+  pdm: moved=31 runs=10/10/11 bad=0
+  pdm_a: runs=10 moved=10 bad=0 cpus=[0,2,2,1,3,2]
+  pdm_b: runs=10 moved=10 bad=0 cpus=[0,3,0,3,1,3]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 6/20]  [PASS] test_preempt_flag_follows_migrated_task (51122 us)
+[PDW] unexpected count changed in pass 6
+[PDW] after pass: checks resume=360 exit=360 first-run=24 first-exit=24 owner=1302 early-ret=1329617
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=267 early-ret=0 seeded=0 unexpected=267
+[PDW] after pass: owner violations by site: site5:267
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/1328965
+[PDW]   cpu1: resume=0/95 exit=0/95 first-run=0/1 first-exit=0/1 owner=79/350 early-ret=0/162
+[PDW]   cpu2: resume=0/79 exit=0/79 first-run=0/19 first-exit=0/19 owner=55/306 early-ret=0/134
+[PDW]   cpu3: resume=0/83 exit=0/83 first-run=0/1 first-exit=0/1 owner=38/244 early-ret=0/112
+[PDW]   cpu4: resume=0/49 exit=0/49 first-run=0/1 first-exit=0/1 owner=63/226 early-ret=0/139
+[PDW]   cpu5: resume=0/54 exit=0/54 first-run=0/1 first-exit=0/1 owner=32/174 early-ret=0/105
+  pdm: moved=32 runs=10/11/11 bad=0
+  pdm_a: runs=10 moved=10 bad=0 cpus=[0,2,1,2,3,2]
+  pdm_b: runs=11 moved=11 bad=0 cpus=[0,2,3,1,2,3]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 7/20]  [PASS] test_preempt_flag_follows_migrated_task (50090 us)
+[PDW] unexpected count changed in pass 7
+[PDW] after pass: checks resume=424 exit=424 first-run=27 first-exit=27 owner=1520 early-ret=1560740
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=309 early-ret=0 seeded=0 unexpected=309
+[PDW] after pass: owner violations by site: site5:309
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/1559986
+[PDW]   cpu1: resume=0/110 exit=0/110 first-run=0/1 first-exit=0/1 owner=92/406 early-ret=0/188
+[PDW]   cpu2: resume=0/94 exit=0/94 first-run=0/22 first-exit=0/22 owner=69/370 early-ret=0/160
+[PDW]   cpu3: resume=0/97 exit=0/97 first-run=0/1 first-exit=0/1 owner=39/274 early-ret=0/122
+[PDW]   cpu4: resume=0/59 exit=0/59 first-run=0/1 first-exit=0/1 owner=71/262 early-ret=0/160
+[PDW]   cpu5: resume=0/64 exit=0/64 first-run=0/1 first-exit=0/1 owner=38/206 early-ret=0/124
+  pdm: moved=30 runs=10/10/11 bad=0
+  pdm_a: runs=10 moved=10 bad=0 cpus=[0,2,2,3,0,3]
+  pdm_b: runs=10 moved=9 bad=0 cpus=[0,3,2,2,3,0]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 8/20]  [PASS] test_preempt_flag_follows_migrated_task (50436 us)
+[PDW] unexpected count changed in pass 8
+[PDW] after pass: checks resume=482 exit=482 first-run=30 first-exit=30 owner=1738 early-ret=1794466
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=357 early-ret=0 seeded=0 unexpected=357
+[PDW] after pass: owner violations by site: site5:357
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/1793597
+[PDW]   cpu1: resume=0/127 exit=0/127 first-run=0/1 first-exit=0/1 owner=106/468 early-ret=0/216
+[PDW]   cpu2: resume=0/108 exit=0/108 first-run=0/25 first-exit=0/25 owner=80/426 early-ret=0/184
+[PDW]   cpu3: resume=0/112 exit=0/112 first-run=0/1 first-exit=0/1 owner=45/316 early-ret=0/141
+[PDW]   cpu4: resume=0/65 exit=0/65 first-run=0/1 first-exit=0/1 owner=76/284 early-ret=0/179
+[PDW]   cpu5: resume=0/70 exit=0/70 first-run=0/1 first-exit=0/1 owner=50/242 early-ret=0/149
+  pdm: moved=32 runs=10/11/11 bad=0
+  pdm_a: runs=10 moved=10 bad=0 cpus=[0,1,1,4,1,3]
+  pdm_b: runs=11 moved=11 bad=0 cpus=[0,2,3,1,3,2]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 9/20]  [PASS] test_preempt_flag_follows_migrated_task (40232 us)
+[PDW] unexpected count changed in pass 9
+[PDW] after pass: checks resume=542 exit=542 first-run=33 first-exit=33 owner=1958 early-ret=1962433
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=404 early-ret=0 seeded=0 unexpected=404
+[PDW] after pass: owner violations by site: site5:404
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/1961455
+[PDW]   cpu1: resume=0/140 exit=0/140 first-run=0/1 first-exit=0/1 owner=119/520 early-ret=0/244
+[PDW]   cpu2: resume=0/121 exit=0/121 first-run=0/28 first-exit=0/28 owner=83/464 early-ret=0/201
+[PDW]   cpu3: resume=0/128 exit=0/128 first-run=0/1 first-exit=0/1 owner=58/374 early-ret=0/167
+[PDW]   cpu4: resume=0/73 exit=0/73 first-run=0/1 first-exit=0/1 owner=86/320 early-ret=0/199
+[PDW]   cpu5: resume=0/80 exit=0/80 first-run=0/1 first-exit=0/1 owner=58/278 early-ret=0/167
+  pdm: moved=32 runs=10/11/11 bad=0
+  pdm_a: runs=10 moved=10 bad=0 cpus=[0,2,1,3,2,2]
+  pdm_b: runs=11 moved=11 bad=0 cpus=[0,2,3,0,3,3]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 10/20]  [PASS] test_preempt_flag_follows_migrated_task (39479 us)
+[PDW] unexpected count changed in pass 10
+[PDW] after pass: checks resume=604 exit=604 first-run=36 first-exit=36 owner=2170 early-ret=2125501
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=445 early-ret=0 seeded=0 unexpected=445
+[PDW] after pass: owner violations by site: site5:445
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/2124420
+[PDW]   cpu1: resume=0/154 exit=0/154 first-run=0/1 first-exit=0/1 owner=131/572 early-ret=0/269
+[PDW]   cpu2: resume=0/136 exit=0/136 first-run=0/31 first-exit=0/31 owner=88/510 early-ret=0/220
+[PDW]   cpu3: resume=0/141 exit=0/141 first-run=0/1 first-exit=0/1 owner=67/418 early-ret=0/188
+[PDW]   cpu4: resume=0/83 exit=0/83 first-run=0/1 first-exit=0/1 owner=96/360 early-ret=0/220
+[PDW]   cpu5: resume=0/90 exit=0/90 first-run=0/1 first-exit=0/1 owner=63/308 early-ret=0/184
+  pdm: moved=30 runs=10/10/11 bad=0
+  pdm_a: runs=10 moved=10 bad=0 cpus=[0,2,0,3,3,2]
+  pdm_b: runs=10 moved=9 bad=0 cpus=[0,4,2,1,1,2]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 11/20]  [PASS] test_preempt_flag_follows_migrated_task (49817 us)
+[PDW] unexpected count changed in pass 11
+[PDW] after pass: checks resume=661 exit=661 first-run=39 first-exit=39 owner=2384 early-ret=2355362
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=492 early-ret=0 seeded=0 unexpected=492
+[PDW] after pass: owner violations by site: site5:492
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/2354164
+[PDW]   cpu1: resume=0/172 exit=0/172 first-run=0/1 first-exit=0/1 owner=145/636 early-ret=0/297
+[PDW]   cpu2: resume=0/146 exit=0/146 first-run=0/34 first-exit=0/34 owner=101/562 early-ret=0/248
+[PDW]   cpu3: resume=0/154 exit=0/154 first-run=0/1 first-exit=0/1 owner=70/450 early-ret=0/205
+[PDW]   cpu4: resume=0/91 exit=0/91 first-run=0/1 first-exit=0/1 owner=107/398 early-ret=0/244
+[PDW]   cpu5: resume=0/98 exit=0/98 first-run=0/1 first-exit=0/1 owner=69/336 early-ret=0/204
+  pdm: moved=30 runs=11/10/11 bad=1
+  pdm_a: runs=11 moved=10 bad=1 (first on cpu 2) cpus=[0,1,3,2,2,3]
+  pdm_b: runs=10 moved=9 bad=0 cpus=[0,2,3,1,2,2]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/M4/kernel/tests/test_scheduler.c:2925
+      Expected: 0
+      Actual:   1
+  [ITER 12/20]  [FAIL] test_preempt_flag_follows_migrated_task (58803 us)
+[PDW] unexpected count changed in pass 12
+[PDW] after pass: checks resume=725 exit=725 first-run=42 first-exit=42 owner=2624 early-ret=2521017
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=545 early-ret=0 seeded=0 unexpected=545
+[PDW] after pass: owner violations by site: site5:545
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/2519699
+[PDW]   cpu1: resume=0/186 exit=0/186 first-run=0/1 first-exit=0/1 owner=159/692 early-ret=0/326
+[PDW]   cpu2: resume=0/164 exit=0/164 first-run=0/37 first-exit=0/37 owner=112/626 early-ret=0/274
+[PDW]   cpu3: resume=0/168 exit=0/168 first-run=0/1 first-exit=0/1 owner=75/488 early-ret=0/223
+[PDW]   cpu4: resume=0/99 exit=0/99 first-run=0/1 first-exit=0/1 owner=120/440 early-ret=0/270
+[PDW]   cpu5: resume=0/108 exit=0/108 first-run=0/1 first-exit=0/1 owner=79/376 early-ret=0/225
+  pdm: moved=32 runs=10/11/11 bad=0
+  pdm_a: runs=10 moved=10 bad=0 cpus=[0,2,1,2,3,2]
+  pdm_b: runs=11 moved=11 bad=0 cpus=[0,2,3,2,1,3]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 13/20]  [PASS] test_preempt_flag_follows_migrated_task (49058 us)
+[PDW] unexpected count changed in pass 13
+[PDW] after pass: checks resume=788 exit=788 first-run=45 first-exit=45 owner=2854 early-ret=2746045
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=594 early-ret=0 seeded=0 unexpected=594
+[PDW] after pass: owner violations by site: site5:594
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/2744614
+[PDW]   cpu1: resume=0/201 exit=0/201 first-run=0/1 first-exit=0/1 owner=173/750 early-ret=0/354
+[PDW]   cpu2: resume=0/179 exit=0/179 first-run=0/40 first-exit=0/40 owner=117/672 early-ret=0/290
+[PDW]   cpu3: resume=0/183 exit=0/183 first-run=0/1 first-exit=0/1 owner=85/538 early-ret=0/243
+[PDW]   cpu4: resume=0/107 exit=0/107 first-run=0/1 first-exit=0/1 owner=134/484 early-ret=0/299
+[PDW]   cpu5: resume=0/118 exit=0/118 first-run=0/1 first-exit=0/1 owner=85/408 early-ret=0/245
+  pdm: moved=29 runs=10/10/11 bad=0
+  pdm_a: runs=10 moved=9 bad=0 cpus=[0,1,4,2,0,3]
+  pdm_b: runs=10 moved=9 bad=0 cpus=[0,2,2,1,4,1]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 14/20]  [PASS] test_preempt_flag_follows_migrated_task (50192 us)
+[PDW] unexpected count changed in pass 14
+[PDW] after pass: checks resume=848 exit=848 first-run=48 first-exit=48 owner=3082 early-ret=2980185
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=645 early-ret=0 seeded=0 unexpected=645
+[PDW] after pass: owner violations by site: site5:645
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/2978634
+[PDW]   cpu1: resume=0/215 exit=0/215 first-run=0/1 first-exit=0/1 owner=187/806 early-ret=0/383
+[PDW]   cpu2: resume=0/196 exit=0/196 first-run=0/43 first-exit=0/43 owner=129/736 early-ret=0/315
+[PDW]   cpu3: resume=0/196 exit=0/196 first-run=0/1 first-exit=0/1 owner=91/576 early-ret=0/262
+[PDW]   cpu4: resume=0/115 exit=0/115 first-run=0/1 first-exit=0/1 owner=147/526 early-ret=0/326
+[PDW]   cpu5: resume=0/126 exit=0/126 first-run=0/1 first-exit=0/1 owner=91/436 early-ret=0/265
+  pdm: moved=30 runs=10/10/11 bad=0
+  pdm_a: runs=10 moved=9 bad=0 cpus=[0,2,1,2,3,2]
+  pdm_b: runs=10 moved=10 bad=0 cpus=[0,2,1,3,2,2]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 15/20]  [PASS] test_preempt_flag_follows_migrated_task (49549 us)
+[PDW] unexpected count changed in pass 15
+[PDW] after pass: checks resume=905 exit=905 first-run=51 first-exit=51 owner=3286 early-ret=3208651
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=687 early-ret=0 seeded=0 unexpected=687
+[PDW] after pass: owner violations by site: site5:687
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/3206991
+[PDW]   cpu1: resume=0/228 exit=0/228 first-run=0/1 first-exit=0/1 owner=201/860 early-ret=0/414
+[PDW]   cpu2: resume=0/206 exit=0/206 first-run=0/46 first-exit=0/46 owner=135/774 early-ret=0/337
+[PDW]   cpu3: resume=0/212 exit=0/212 first-run=0/1 first-exit=0/1 owner=100/626 early-ret=0/284
+[PDW]   cpu4: resume=0/125 exit=0/125 first-run=0/1 first-exit=0/1 owner=160/572 early-ret=0/349
+[PDW]   cpu5: resume=0/134 exit=0/134 first-run=0/1 first-exit=0/1 owner=91/452 early-ret=0/276
+  pdm: moved=31 runs=10/11/11 bad=1
+  pdm_a: runs=10 moved=10 bad=1 (first on cpu 5) cpus=[0,1,2,2,2,3]
+  pdm_b: runs=11 moved=10 bad=0 cpus=[0,2,3,0,3,3]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+    FAILED at $REPO/.claude/worktrees/Scheduler-Correctness-Gauntlet/.wt/M4/kernel/tests/test_scheduler.c:2925
+      Expected: 0
+      Actual:   1
+  [ITER 16/20]  [FAIL] test_preempt_flag_follows_migrated_task (67773 us)
+[PDW] unexpected count changed in pass 16
+[PDW] after pass: checks resume=968 exit=968 first-run=54 first-exit=54 owner=3512 early-ret=3432333
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=734 early-ret=0 seeded=0 unexpected=734
+[PDW] after pass: owner violations by site: site5:734
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/3430556
+[PDW]   cpu1: resume=0/242 exit=0/242 first-run=0/1 first-exit=0/1 owner=216/918 early-ret=0/444
+[PDW]   cpu2: resume=0/222 exit=0/222 first-run=0/49 first-exit=0/49 owner=150/842 early-ret=0/365
+[PDW]   cpu3: resume=0/223 exit=0/223 first-run=0/1 first-exit=0/1 owner=101/650 early-ret=0/298
+[PDW]   cpu4: resume=0/135 exit=0/135 first-run=0/1 first-exit=0/1 owner=169/610 early-ret=0/373
+[PDW]   cpu5: resume=0/146 exit=0/146 first-run=0/1 first-exit=0/1 owner=98/490 early-ret=0/297
+  pdm: moved=29 runs=10/10/11 bad=0
+  pdm_a: runs=10 moved=10 bad=0 cpus=[0,3,1,2,2,2]
+  pdm_b: runs=10 moved=8 bad=0 cpus=[0,2,2,1,2,3]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 17/20]  [PASS] test_preempt_flag_follows_migrated_task (40197 us)
+[PDW] unexpected count changed in pass 17
+[PDW] after pass: checks resume=1028 exit=1028 first-run=57 first-exit=57 owner=3720 early-ret=3600901
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=775 early-ret=0 seeded=0 unexpected=775
+[PDW] after pass: owner violations by site: site5:775
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/3599017
+[PDW]   cpu1: resume=0/259 exit=0/259 first-run=0/1 first-exit=0/1 owner=229/978 early-ret=0/471
+[PDW]   cpu2: resume=0/234 exit=0/234 first-run=0/52 first-exit=0/52 owner=161/894 early-ret=0/390
+[PDW]   cpu3: resume=0/236 exit=0/236 first-run=0/1 first-exit=0/1 owner=105/684 early-ret=0/315
+[PDW]   cpu4: resume=0/143 exit=0/143 first-run=0/1 first-exit=0/1 owner=172/632 early-ret=0/389
+[PDW]   cpu5: resume=0/156 exit=0/156 first-run=0/1 first-exit=0/1 owner=108/530 early-ret=0/319
+  pdm: moved=31 runs=10/10/11 bad=0
+  pdm_a: runs=10 moved=10 bad=0 cpus=[0,2,2,1,3,2]
+  pdm_b: runs=10 moved=10 bad=0 cpus=[0,1,1,4,0,4]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 18/20]  [PASS] test_preempt_flag_follows_migrated_task (49205 us)
+[PDW] unexpected count changed in pass 18
+[PDW] after pass: checks resume=1087 exit=1087 first-run=60 first-exit=60 owner=3930 early-ret=3827401
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=818 early-ret=0 seeded=0 unexpected=818
+[PDW] after pass: owner violations by site: site5:818
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/3825405
+[PDW]   cpu1: resume=0/272 exit=0/272 first-run=0/1 first-exit=0/1 owner=243/1032 early-ret=0/500
+[PDW]   cpu2: resume=0/246 exit=0/246 first-run=0/55 first-exit=0/55 owner=167/936 early-ret=0/412
+[PDW]   cpu3: resume=0/252 exit=0/252 first-run=0/1 first-exit=0/1 owner=115/736 early-ret=0/340
+[PDW]   cpu4: resume=0/149 exit=0/149 first-run=0/1 first-exit=0/1 owner=180/660 early-ret=0/410
+[PDW]   cpu5: resume=0/168 exit=0/168 first-run=0/1 first-exit=0/1 owner=113/564 early-ret=0/334
+  pdm: moved=32 runs=11/11/11 bad=0
+  pdm_a: runs=11 moved=11 bad=0 cpus=[0,2,2,2,3,2]
+  pdm_b: runs=11 moved=10 bad=0 cpus=[0,2,2,1,2,4]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 19/20]  [PASS] test_preempt_flag_follows_migrated_task (48353 us)
+[PDW] unexpected count changed in pass 19
+[PDW] after pass: checks resume=1152 exit=1152 first-run=63 first-exit=63 owner=4154 early-ret=4047402
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=862 early-ret=0 seeded=0 unexpected=862
+[PDW] after pass: owner violations by site: site5:862
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/4045302
+[PDW]   cpu1: resume=0/287 exit=0/287 first-run=0/1 first-exit=0/1 owner=256/1088 early-ret=0/527
+[PDW]   cpu2: resume=0/261 exit=0/261 first-run=0/58 first-exit=0/58 owner=181/1000 early-ret=0/438
+[PDW]   cpu3: resume=0/265 exit=0/265 first-run=0/1 first-exit=0/1 owner=116/764 early-ret=0/351
+[PDW]   cpu4: resume=0/159 exit=0/159 first-run=0/1 first-exit=0/1 owner=182/684 early-ret=0/424
+[PDW]   cpu5: resume=0/180 exit=0/180 first-run=0/1 first-exit=0/1 owner=127/616 early-ret=0/360
+  pdm: moved=29 runs=10/10/11 bad=0
+  pdm_a: runs=10 moved=10 bad=0 cpus=[0,3,1,2,3,1]
+  pdm_b: runs=10 moved=8 bad=0 cpus=[0,2,2,3,1,2]
+  pdm_c: runs=11 moved=11 bad=0 cpus=[0,4,3,4,0,0]
+  [ITER 20/20]  [PASS] test_preempt_flag_follows_migrated_task (48742 us)
+[PDW] unexpected count changed in pass 20
+[PDW] after pass: checks resume=1211 exit=1211 first-run=66 first-exit=66 owner=4372 early-ret=4270045
+[PDW] after pass: violations resume=0 exit=0 first-run=0 first-exit=0 owner=909 early-ret=0 seeded=0 unexpected=909
+[PDW] after pass: owner violations by site: site5:909
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/4267827
+[PDW]   cpu1: resume=0/304 exit=0/304 first-run=0/1 first-exit=0/1 owner=270/1150 early-ret=0/555
+[PDW]   cpu2: resume=0/273 exit=0/273 first-run=0/61 first-exit=0/61 owner=194/1056 early-ret=0/468
+[PDW]   cpu3: resume=0/281 exit=0/281 first-run=0/1 first-exit=0/1 owner=116/796 early-ret=0/363
+[PDW]   cpu4: resume=0/167 exit=0/167 first-run=0/1 first-exit=0/1 owner=194/724 early-ret=0/449
+[PDW]   cpu5: resume=0/186 exit=0/186 first-run=0/1 first-exit=0/1 owner=135/644 early-ret=0/383
+
+[FILTER] Summary
+[FILTER] [FAIL] test_preempt_flag_follows_migrated_task: runs=20 passed=18 failed=2 ignored=0 us min=39479 avg=49158 max=67773
+
+[PDW] end of run: checks resume=1211 exit=1211 first-run=66 first-exit=66 owner=4424 early-ret=4270114
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=935 early-ret=0 seeded=0 unexpected=935
+[PDW] end of run: owner violations by site: site5:935
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/2 early-ret=0/4267827
+[PDW]   cpu1: resume=0/304 exit=0/304 first-run=0/1 first-exit=0/1 owner=279/1168 early-ret=0/573
+[PDW]   cpu2: resume=0/273 exit=0/273 first-run=0/61 first-exit=0/61 owner=203/1074 early-ret=0/486
+[PDW]   cpu3: resume=0/281 exit=0/281 first-run=0/1 first-exit=0/1 owner=116/796 early-ret=0/372
+[PDW]   cpu4: resume=0/167 exit=0/167 first-run=0/1 first-exit=0/1 owner=202/740 early-ret=0/465
+[PDW]   cpu5: resume=0/186 exit=0/186 first-run=0/1 first-exit=0/1 owner=135/644 early-ret=0/391
+[PDW] [FAIL] 935 unexpected witness report(s)
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[FAIL] 3 total failure(s)
+[INFO] Task 'main' (id=7) exiting
+Lua 5.4 scripting initialized
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos>

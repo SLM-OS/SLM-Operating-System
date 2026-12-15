@@ -13,7 +13,8 @@ documentation refresh), measured
 the same method on 2026-12-08 at commit `05ea3791`, and most of
 [eviction quality](#eviction-quality), from the eviction benchmark review of
 2026-12-14. [Power and energy](#power-and-energy) was measured separately on
-2026-12-15 (UTC). The last two give their own method and evidence. The boards:
+2026-12-15 (UTC), and so was [cross-CPU IPC](#cross-cpu-ipc-after-the-wake-interrupt),
+on two other boards. The last three give their own method and evidence. The D1 boards:
 
 - **jetson-nano-1**: Jetson Orin Nano Super Developer Kit, 8 GB.
 - **pi-5-2**: Raspberry Pi 5 Model B Rev 1.1, 8 GB.
@@ -892,7 +893,7 @@ same scheduler work costs less.
 |---|---|---|---|---|---|
 | Yield-driven switch, two tasks on one CPU (`bench context`) | p50 160 ns | p50 896 ns | p50 241 ns | p50 519 ns | Partly: kernel tasks without a syscall vs user threads with one |
 | Blocking round trip, same CPU (`bench ipc same`; Linux pipe) | p50 640 ns | p50 5536 ns | p50 888 ns | p50 2667 ns | Partly: kernel tasks without a syscall vs user threads with one, and a message queue vs a pipe |
-| Blocking round trip, cross CPU (`bench ipc cross`) | p50 1584 ns, **mean 2.95 ms** | p50 8384 ns | **p50 10.0 ms** | p50 4222 ns | Partly (kernel tasks vs user threads; queue vs pipe). Measured when SLM-OS waited for a timer tick to wake the other CPU ([#1396](https://github.com/SLM-OS/SLM-Operating-System/issues/1396), since changed to an interrupt; not re-measured here): no claim |
+| Blocking round trip, cross CPU (`bench ipc cross`) | p50 1584 ns, **mean 2.95 ms** | p50 8384 ns | **p50 10.0 ms** | p50 4222 ns | Partly (kernel tasks vs user threads; queue vs pipe). Measured when SLM-OS waited for a timer tick to wake the other CPU ([#1396](https://github.com/SLM-OS/SLM-Operating-System/issues/1396), since changed to an interrupt): no claim. [Re-measured after the change](#cross-cpu-ipc-after-the-wake-interrupt) |
 | Timer tick lateness (`bench irq`) | p50 416 ns | — | p50 638 ns | — | No Linux harness |
 | Buffer write / read, 4 KiB × 1000 (`bench shared`) | 12849 / 11184 MiB/s | 12847 / 11004 | 7314 / 7105 | 10135 / 11253 | Yes: equal on the Jetson; SLM-OS 28-37 % slower on the Pi 5 |
 
@@ -903,6 +904,32 @@ figures agree with the ledger in [`perf/context-switch.md`](perf/context-switch.
 
 Image sizes: the Jetson D1 image is 9,521,664 bytes and the Pi 5 image 8,431,600
 bytes ([manifest][m-img]).
+
+### Cross-CPU IPC after the wake interrupt
+
+Since #1396 (PR #1545), queueing work to an idle CPU sends it an interrupt. Before, the CPU found
+the work at its next timer tick, up to 10 ms later. A blocking round trip between tasks on two CPUs
+(`bench ipc cross 1000`) fell from about 10 ms to 2-3 µs:
+
+| Board | Before (`c4890b0e`), p50 per boot | After (`2a2ba085`), p50 per boot | After, worst p99 / worst single trip |
+|---|---|---|---|
+| jetson-nano-2 | 10.0 ms on 3 of 4 boots, 2.0 µs on 1 | **2.0-2.2 µs** (5 boots) | 2.3 µs / 3.1 µs |
+| pi-5-1 | 10.0 ms (3 boots) | **2.9 µs** (3 boots) **[below method]** | 3.0 µs / 4.5 µs |
+
+- **Method.** Production images, cold boots, one run of 1000 round trips per boot, no run discarded,
+  2026-12-15. The production code of `2a2ba085` is the code merged to `main`. The Pi 5 figures and
+  the "before" column have fewer than 5 runs, so they are below this page's method.
+- **The one fast "before" boot was not free of the tick:** its p95 was still 10 ms and its mean
+  3.65 ms. Why most of its trips were fast was not investigated.
+- **Not a comparison with Linux.** Linux was not run on these boards. The Linux pipe figures in the
+  table above are from other boards and time a different operation.
+- **The same change set made same-CPU IPC slower:** the mean of `bench ipc same` went from 619.7 to
+  682.7 ns on jetson-nano-2 (+10.2 %) and from 859.8 to 919.0 ns on pi-5-1 (+6.9 %). That is the cost
+  of the fixes for #1147 and #1241, accepted by the project owner; #1546 tracks reducing it. The
+  same-CPU row in the table above predates it.
+
+Evidence: per-boot figures for the [Jetson][xc-j] and [Pi 5][xc-p], console output for the
+[Jetson][xc-js] and [Pi 5][xc-ps], and the [image manifest][xc-m].
 
 ## Code size and test suite
 
@@ -929,7 +956,8 @@ board were not part of D1.
 - **GPU figures for SmolLM2** (no GPU program). Llama-3.2-1B's GPU figures
   were measured after D1 (see above); its wall power was not.
 - **CPU prefill against llama.cpp** (llama.cpp's runs offloaded it).
-- **Cross-CPU wake latency** (#1396) and Linux counterparts for `bench irq`.
+- **One-way cross-CPU wake latency** (only the IPC round trip above was timed) and Linux
+  counterparts for `bench irq`.
 - **GPU eviction latency and XGBoost bit-equality** on hardware (no
   harness). Per-decision CPU eviction latency was measured by the eviction
   review (#1525).
@@ -953,6 +981,11 @@ The campaign report's section 12 gives the reason for each.
 [m-pl]: evidence/bench-2026-12/pi5-linux/manifest.json
 [m-boot]: evidence/bench-2026-12/boot/manifest.json
 [pw]: evidence/d1-power/README.md
+[xc-j]: evidence/sched1-integration/hw/nano2-timing.tsv
+[xc-p]: evidence/sched1-integration/hw/pi51-timing.tsv
+[xc-js]: evidence/sched1-integration/hw/jetson-nano-2-timing-session.txt
+[xc-ps]: evidence/sched1-integration/hw/pi-5-1-timing-session.txt
+[xc-m]: evidence/sched1-integration/hw/PROVENANCE.txt
 [m-nlu]: evidence/bench-2026-12/net/nano1-linux-usb/manifest.json
 [m-nlp]: evidence/bench-2026-12/net/nano1-linux-ping/manifest.json
 [m-npo]: evidence/bench-2026-12/net/pi5-pios/manifest.json

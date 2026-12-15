@@ -65,7 +65,7 @@ Pi boot 1 is kept: its output is complete).
 | S4 #1262 | r4 FAIL 2/3 (fd55b793); r5 PASS 3/3 (7f3c0f16); r6 final head 9340dbc7 reviewed by the orchestrator: ACCEPTED (wake loop CAS before field stores; R3 wake x200 3000/3000 on pi-5-1 and nano-2, #1512 suite 300/300 each); #1262, #1512 and #1500 comments posted | 4 | 2/1 (b PARTIAL) | wake-in-flight test proves only 696/1000 exits inside the window; smr 300 on round-4 code; task_sleep_wake CAS untested; wrong reachability claim (open cases do not need a misread) | #1512 |
 | S5 L6 unsafe rows | r4 FAIL 10/11 (37862693); r5 FAIL 9/11 (1972a13d; S5.table and S5.z PARTIAL, docs/manifest only; H1 x1000 both boards and H1b masked branch live on Jetson HW_TICK=OFF all pass); r6 PASS 11/11 (00a0c85f, docs/comments only); r7 final head 53950cd5 (docs only) reviewed by the orchestrator: ACCEPTED | 4 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF rule holds only where every task unmasks; entry_masked tasks on non-preempt secondaries keep 0x080 and the syscall 0x3C0; texts and equality asserts claim every build | #1497, #1498, #1507 |
 | S6 test flakes | r5 PASS 4/4 (8ac62f7c); r6 final head 75080321 reviewed by the orchestrator: ACCEPTED (tests and docs only) | 5 | 4/4 | none blocking | #1513 |
-| Integration | PR #1545: 10 of 10 boots on both boards, fix-proof matrix done except S1 M4c, same-CPU IPC flagged (+10.2 % Jetson, +6.9 % Pi 5); final critic PASS, record corrected | 1 | 5/2 (b, c PARTIAL) | IPC cost: owner decision | - |
+| Integration | PR #1545: 10 of 10 boots on both boards, merged 2026-12-15 as fb9adae1; fix-proof matrix complete (S1 M4c proven after the merge); same-CPU IPC cost (+10.2 % Jetson, +6.9 % Pi 5) accepted by the owner; final critic PASS | 2 | 6/1 (c, gates: PARTIAL until the final results were in; the orchestrator confirmed them, the critic did not re-read them) | none | #1546 |
 
 ## Pause (2026-12-08 ~18:55Z)
 
@@ -609,9 +609,10 @@ S5 r2 heap lock section (IRQs masked, new `mem` counter), jetson-nano-2 producti
 
 ## Integration
 
-Branch `sched/integration`, PR #1545 (draft until the final critic passes). `main` c4890b0e and the
-seven component heads were merged one at a time (S1, S2, S0, S5, S3, S4, S6), conflicts resolved by
-hand. The merge commits in between were not built or tested on their own; every result below is for
+Branch `sched/integration`, PR #1545, squash-merged on 2026-12-15 as fb9adae1. The component heads
+and the integration head are kept as tags `sched/S0` to `sched/S6` and `sched/integration`. `main`
+c4890b0e and the seven component heads were merged one at a time (S1, S2, S0, S5, S3, S4, S6),
+conflicts resolved by hand. The merge commits in between were not built or tested on their own; every result below is for
 the merged tree. Raw results: `docs/evidence/sched1-integration/`.
 
 | Commit | Content |
@@ -676,10 +677,13 @@ Limits:
   `make test-sched-wake` can miss this fault. The first revert of #1505 passed S4's five tests
   because it left the first injected delay in place and the race was not forced; the corrected
   revert (`R-S4-chain-no1505`) fails both S4 tests it names, and S2's own test fails too.
-- **S1's M4c was not proven on the merged tree.** It mutates `resched_trampoline`, which is built
-  only with `SECONDARY_PREEMPT` (Pi 5 and Jetson), so the proof needs a mutated image on a board,
-  and only builds of the committed head were allowed there. M4c tests the detector, not a fix. The
-  detector caught it on pi-5-1 in S1's round 4 (875 unexpected reports).
+- **S1's M4c was proven after the merge.** It makes `resched_trampoline` set the partner CPU's flag,
+  and that code is built only with `SECONDARY_PREEMPT` (Pi 5 and Jetson), so it needs a broken image
+  on a board. 6fb54a8e, which is `main` fb9adae1 plus the mutation, ran once on jetson-nano-2 on
+  2026-12-15 (`TEST_FILTER=test_preempt_flag_follows_migrated_task`, 20 runs): 935 unexpected
+  reports, all at site 5 (`PDW_SITE_TRAMP_SET`), and the run fails. The unbroken kernel reported 0 in
+  all 10 suite boots on that board, each of which runs the same test. M4c tests the detector, not a
+  fix. The branch was local and is deleted; the patch and the capture are in the evidence directory.
 - S3's #1241 fix reverted only in its last assignment fails one test,
   `test_migrate_stolen_task_no_double_queue`; the other six need the whole old body.
 - **S3 changes what one S4 test proves.** With #1505 undone, a misread marks a running task
@@ -741,7 +745,8 @@ CPUs at 1728 MHz and EMC at 3199 MHz. Pi 5: 3 boots per image, alternating.
 
 One Jetson `main` boot has no timing: a long batch of commands overran the console input.
 
-Same-CPU IPC is slower on both boards and needs the owner's decision. Most of it was measured
+Same-CPU IPC is slower on both boards. The owner accepted the cost on 2026-12-15, with #1546 to
+reduce it. Most of it was measured
 earlier: S3 alone cost about 54 ns on Jetson and 41 ns on Pi 5, S2 about 19-22 ns on Pi 5. S3's part
 is the wait protocol on each block and wake, which is what lets `task_kill` and migration act safely
 on a blocked or waking task (#1147, #1241). The split was not re-measured on the merged code.
@@ -799,6 +804,7 @@ recovery relay released; pi-5-1 off, `kernel_2712.img` 6935256 bytes (2026-10-29
 | pi-5-1 | 2026-12-13 session: `boot_test` deploys of S0, S1, S2, S3 r2, S4 r3, S5 r3 images as `kernel_2712.img`; then S5 r2 production written back | 2026-12-13 | off; power-on boots S5 r2 production (657bfcf3); `.prev` is the original |
 | pi-5-1 | 2026-12-14 and 2026-12-15: component, integration and `main` images as `kernel_2712.img`; then the original renamed back from `.prev` (6935256 bytes, sha256 8498d98b67e2dec7) | 2026-12-15 21:11Z | as found: off, original `kernel_2712.img`, no `.prev` |
 | jetson-nano-2 | 2026-12-14 and 2026-12-15: component, integration and `main` images as `SLMOS.efi` and as the session image; BootOrder unchanged | 2026-12-15 | on, integration production image 2a2ba085; final image and `--check` in the PR report |
+| jetson-nano-2 | M4c image 6fb54a8e booted once from the session slot after the merge, then `SESSION.efi` and Boot000F removed; `--check` output identical to before | 2026-12-15 22:40-22:44Z | released; on, running the 2a2ba085 production build (871cdb87ad13f53d), which a plain power-on boots |
 
 ## Dissent
 
