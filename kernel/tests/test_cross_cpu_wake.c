@@ -51,8 +51,9 @@
  * more than WAKE_SLOW_BUDGET_PCT (75%) of the graded wakes are slow: 13
  * points under the fastest reverted run, 28.5 over the slowest run of the
  * fixed tree. It catches a wake that never ends WFI, not a rare lost one;
- * `make test-sched-wake` and hardware do that. In strict builds the forced pre-WFI test also fails on any
- * in-window wake that waited for a target tick.
+ * `make test-sched-wake` and hardware do that. In strict builds the
+ * forced pre-WFI test also fails on any in-window wake that waited for a
+ * target tick.
  *
  * Three tests:
  *   - test_wake_of_idle_cpu_is_well_under_a_tick: the above, CPU 0 to
