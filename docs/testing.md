@@ -106,6 +106,73 @@ finished. Bound a wait at no less than what it needs on the slowest kernel,
 rounded up, and at 1 s or more unless measured: a pass returns as soon as the
 condition holds. `test_wait.h` gives the rule.
 
+### Reading Where the Scheduler Put a Task
+
+Under `WORK_STEALING=ON` an unpinned task added to a CPU's queue is also on
+that CPU's steal deque, and any idle CPU may take it, and change its
+`assigned_cpu`, before the test reads it. Masking IRQs on the test's own CPU
+does not stop the other CPUs. Several scheduler tests failed this way in
+QEMU `WORK_STEALING=ON` runs (#1233). A test that checks the placement of an
+unpinned task reads it inside a CPU fence (`test_wait.h`):
+
+```c
+irq_flags_t flags;
+bool fenced = test_cpu_fence_begin("what", TEST_WAIT_S(5), &flags);
+uint32_t placed = UINT32_MAX;
+if (fenced) {
+    scheduler_add_task(t);
+    placed = t->assigned_cpu;
+    scheduler_remove_task(t);
+    fenced = test_cpu_fence_end(flags);
+}
+TEST_ASSERT_TRUE(fenced);
+TEST_ASSERT_EQUAL_UINT32(0, placed);
+```
+
+`test_cpu_fence_begin()` masks IRQs on the caller and runs a pinned,
+IRQs-masked spinner on every other CPU, and returns once each one is
+spinning; until `test_cpu_fence_end()` no other CPU enters `schedule()`, so
+nothing can steal, run or move a queued task. Inside the window: no
+`TEST_ASSERT` (an assert returns from the test and would leave the other CPUs
+spinning), no yield or sleep, nothing that waits on another CPU. Record the
+values and assert after the end. A task the test must keep on one CPU for
+its whole life, rather than just read, is pinned instead
+(`task_set_affinity()`), as `test_benchmark_context_switch` does.
+
+Create the tasks before the fence (`task_create` allocates and may wait;
+`test_cpu_fence_begin()` itself creates its spinners before it masks IRQs),
+and reclaim a task that was queued and removed but never ran with
+`t->state = TASK_TERMINATED; task_destroy(t);` after the fence. The older
+`t->id = 0` frees the slot but leaks the 256 KB stack, and on a task another
+CPU had taken it freed a slot still queued or running elsewhere (the #1213
+class). `test_scheduler.c` notes each task's slot id and generation with
+`unrun_note(t)` right after `task_create` and reclaims through
+`reap_unrun(t, queued_on)`. It returns false, prints `[reap_unrun]` and
+leaves the slot untouched if the slot no longer holds the noted task (id
+or generation changed: the run-queue reaper destroyed it, or the slot was
+reused), if the task ran (`switches`, `on_cpu`, state no longer
+`TASK_READY`), or if it is no longer on the CPU read right after the add;
+only when all of that holds does it reclaim, with `task_destroy_gen()` and
+the noted generation. Each test asserts the result after the fence, so a
+test whose fence stopped working fails, and does not destroy a task that
+ran elsewhere or a slot the reaper already freed. `reap_unrun` cannot see
+a task a thief holds mid-steal (off the queue, not yet queued or run: it
+still reads as never run), so a reclaim that could race a steal also
+checks, inside the fence, that the task is still on its queue right before
+the remove (`test_multiple_cores_isolated`,
+`test_migrate_stolen_task_no_double_queue`); `test_multiple_cores_isolated`
+also requires that the remove took it off (`ready_count` one lower and the
+task gone from the queue), since the walk and the remove are two steps. Isolating every other CPU is
+not enough on its own: a CPU already inside a steal when it was isolated
+can still take the task, so `test_multiple_cores_isolated` uses the fence
+too (pinned spinners run on isolated CPUs). A test needs no fence only when
+no other CPU can steal or run the task: when the task is pinned to the
+caller's own CPU, which has IRQs masked. A
+task pinned to another CPU can be run there at once (it is queued on that
+CPU, which is notified), so `test_pinned_task_runs_on_isolated` uses the
+fence too: its spinner holds that CPU. The fence is exercised only on ARM64; it compiles
+on x86-64 but no x86-64 test calls it.
+
 ### Test Output Format
 
 ```
@@ -860,7 +927,7 @@ make test-sched-wake SCHED_WAKE_REPEAT=50   # more passes of the forced tests
 | Step | Test kernel | Tests | Fails when |
 |------|-------------|-------|------------|
 | `forced`, both platforms | `SWITCH_WINDOW_TEST=ON`, real time | `test_wake_in_switch_window` | more than 5% of 1000 wakes forced into the switch window of a CPU going idle wait for its tick (x86-64 with the idle loop's drop-record check removed: 50%; with it 1 of 50,000 under the 200% CPU quota described below and 0 of 100,000 at 400%) |
-| `forced`, ARM64 | also `RACE_INJECT=ON`, same kernel | `test_wake_in_idle_pre_wfi_window`, `test_spawn_returns_id_of_finished_task`, `test_isolation_excludes_from_dispatch` | a wake forced into the idle loop's pre-WFI window is lost; a spawn returns id 0 for a task that already exited; a task picked between a test's add and remove is freed while it runs |
+| `forced`, ARM64 | also `RACE_INJECT=ON`, same kernel | `test_wake_in_idle_pre_wfi_window`, `test_spawn_returns_id_of_finished_task`, `test_release_of_picked_task` | a wake forced into the idle loop's pre-WFI window is lost; a spawn returns id 0 for a task that already exited; a task picked between a test's add and remove is freed while it runs |
 | `icount`, ARM64 | `XWAKE_STRICT=ON`, `-icount shift=0,sleep=off` | `test_wake_of_idle_cpu_is_well_under_a_tick`, `test_wake_ping_pong_between_secondaries` | any wake takes 1 ms or longer |
 
 A named test that fails, is ignored or never runs fails the target. The logs

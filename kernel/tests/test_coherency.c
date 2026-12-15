@@ -32,6 +32,10 @@
 #include "../include/timer.h"
 #include "../include/vmm.h"
 #include "../include/string.h"
+#include "../include/task.h"
+#include "../include/sched.h"
+#include "../include/sched_diag.h"
+#include "test_wait.h"
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdbool.h>
@@ -655,10 +659,246 @@ static void test_iteration_counts(void)
  * Multi-CPU runs
  * ------------------------------------------------------------------------ */
 
+/*
+ * Bounded wait for test_regs_every_cpu_reports (#1260).
+ *
+ * coherency_regs_collect() starts a task pinned to each other CPU and waits
+ * for each with a 120 s cap (COH_CAP_SECONDS), which is longer than what is
+ * left of the suite's QEMU timeout. One WORK_STEALING=ON suite run stopped
+ * in this test with no output until that timeout (#1260), so nothing showed
+ * which task had not run, or why.
+ *
+ * The test therefore runs the collect in its own task ("regs_col", pinned
+ * to the test's CPU, the CPU the old test collected from) and waits for it
+ * with a bound of REGS_BOUND_MS. If the collect returns in time the checks
+ * are exactly the old ones, on the same result. Past the bound the test:
+ *
+ *  1. prints every CPU's state (current task, tick, schedule() and
+ *     idle-loop counts, time since its last tick), the collector's state
+ *     (state, assigned CPU, on_cpu, switches, and its sleep deadline
+ *     relative to now if it is sleeping), every live task, and each run
+ *     queue (scheduler_dump);
+ *  2. ends each coh_r worker that is READY and has never run (switches ==
+ *     0) with scheduler_terminate_task(), the same call coh_remote_abandon()
+ *     makes for such a worker; coh_wait_done() treats a TERMINATED worker
+ *     as finished and returns after its 1 s grace;
+ *  3. waits up to REGS_RECLAIM_WAIT_MS more for the collect to return;
+ *  4. fails: on "did not return within the bound" if it returned, and
+ *     otherwise on "abandoned", leaving the collector running (it exits
+ *     when coh_wait_done's own 120 s cap or the worker lets it).
+ *
+ * The test task waits with yield() and the hardware counter
+ * (regs_wait_done), never with task_sleep_ms(): a sleep is the primitive
+ * whose lost wake-up is one of the stalls being bounded (mutation C, the
+ * collector never woken from its 1 ms sleep), and the waiter must not
+ * depend on it. A yield needs only that the test's CPU keeps scheduling.
+ *
+ * So the test fails within REGS_BOUND_MS + REGS_RECLAIM_WAIT_MS (about
+ * 24 s) whatever stalled (a worker that never ran, a worker stuck running,
+ * a collector never woken from its 1 ms sleep, a lost wake-up of any
+ * sleeper on the test's CPU), as long as the test's own CPU still
+ * schedules the test task; if that CPU stops scheduling, the test stops
+ * with it, as before. A worker that is running, or that has run and was
+ * preempted, is reported but never ended.
+ *
+ * Run tags: each run of the test takes a new run id (regs_run) and passes
+ * it to its collector. The collector collects into its own stack buffer
+ * and publishes the result (copy, count and regs_col_done = its run id)
+ * under regs_lock only if regs_run still equals its id; the test sets
+ * regs_run under the same lock before it starts the collector, and waits
+ * for regs_col_done == its own id. So a collector abandoned by an earlier
+ * run (or iteration, under TEST_REPEAT) that returns late finds a newer
+ * regs_run and publishes nothing: it cannot satisfy a later run's wait or
+ * overwrite its result.
+ *
+ * What an abandoned collector leaves behind: it is still inside
+ * coherency_regs_collect(), so the coherency module's g_busy stays set
+ * until it returns, and when its own 120 s cap abandons a worker that is
+ * still running it sets g_dirty, which refuses every later coherency run
+ * ("reboot first"). Coherency tests that run after an abandon can
+ * therefore fail on "another run is in progress" or on g_dirty; the
+ * abandon line says so. Those later failures follow from the first one.
+ */
+#define REGS_BOUND_MS         20000u
+#define REGS_RECLAIM_WAIT_MS  4000u
+
+static struct coh_cpu_regs regs_col_regs[MAX_CPUS];  /* under regs_lock */
+static int regs_col_n;                                  /* under regs_lock */
+static volatile uint32_t regs_col_done;  /* run id of the published result */
+static uint32_t regs_run;                /* current run id, under regs_lock */
+static DEFINE_SPINLOCK(regs_lock);
+static uint32_t regs_nvictim;
+static struct task *regs_victim[MAX_CPUS];
+static uint32_t regs_victim_gen[MAX_CPUS];
+
+static void regs_col_entry(void *arg)
+{
+    uint32_t run = (uint32_t)(uintptr_t)arg;
+    struct coh_cpu_regs mine[MAX_CPUS];
+    memset(mine, 0, sizeof(mine));
+    int n = coherency_regs_collect(mine, false);
+    irq_flags_t f = spin_lock_irqsave(&regs_lock);
+    uint32_t current = regs_run;
+    bool published = current == run;
+    if (published) {
+        memcpy(regs_col_regs, mine, sizeof(regs_col_regs));
+        regs_col_n = n;
+        __atomic_store_n(&regs_col_done, run, __ATOMIC_RELEASE);
+    }
+    spin_unlock_irqrestore(&regs_lock, f);
+    /* Print after the unlock: no UART output with regs_lock held and IRQs
+     * masked. `current` is the run id read under the lock. */
+    if (!published) {
+        uart_printf("[regs_bound] collector of run %u returned after run %u "
+                    "began; result dropped\r\n", (unsigned)run,
+                    (unsigned)current);
+    }
+    task_exit();
+}
+
+static bool regs_is_worker(const struct task *t)
+{
+    return t->id != 0 && strncmp(t->name, "coh_r", 5) == 0;
+}
+
+static void regs_print_task(const char *when, const char *what,
+                            const struct task *t, uint64_t now)
+{
+    uint64_t wake = t->wake_time_ns;   /* CNTPCT deadline while sleeping */
+    long long wake_us = 0;
+    if (wake != 0) {
+        wake_us = wake >= now ? test_wait_us_between(now, wake)
+                              : -test_wait_us_between(wake, now);
+    }
+    uart_printf("[regs_bound] %s: %s %s id=%u state=%u prio=%u eff=%u "
+                "assigned_cpu=%u affinity=%u on_cpu=%u switches=%llu "
+                "sleeping=%u wake_in_us=%lld\r\n", when, what, t->name,
+                (unsigned)t->id, (unsigned)t->state, (unsigned)t->priority,
+                (unsigned)t->effective_priority, (unsigned)t->assigned_cpu,
+                (unsigned)t->cpu_affinity, (unsigned)t->on_cpu,
+                (unsigned long long)t->switches, wake != 0 ? 1u : 0u,
+                wake_us);
+}
+
+static void regs_dump(const char *when, const struct task *col)
+{
+    uint64_t now = timer_get_count();
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        struct task *cur = task_current_on_cpu(c);
+        uint64_t last = sched_last_tick_cntpct(c);
+        uart_printf("[regs_bound] %s: cpu%u current=%s tick=%u schedule=%u "
+                    "idle_loops=%u last_tick_age_us=%lld\r\n", when,
+                    (unsigned)c, cur ? cur->name : "(none)",
+                    (unsigned)sched_diag[c].tick, (unsigned)sched_diag[c].schedule,
+                    (unsigned)sched_diag[c].idle_loops,
+                    last ? test_wait_us_between(last, now) : -1ll);
+    }
+    regs_print_task(when, "collector", col, now);
+    for (uint32_t i = 0; i < MAX_TASKS; i++) {
+        struct task *t = task_slot(i);
+        if (t && t->id != 0 && t != col) {
+            regs_print_task(when, regs_is_worker(t) ? "worker" : "task", t,
+                            now);
+        }
+    }
+    scheduler_dump();
+}
+
+/* READY, never run, and not the current task of the CPU it is queued on:
+ * the case coh_remote_abandon() reclaims. A worker that ran and was
+ * preempted (switches > 0) is not ended. */
+static bool regs_worker_never_ran(const struct task *t)
+{
+    if (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE) != TASK_READY ||
+        t->switches != 0) {
+        return false;
+    }
+    uint32_t c = t->assigned_cpu;
+    return c < cpu_count && task_current_on_cpu(c) != t;
+}
+
+/* Wait for the collector of run `run` to publish, for at most `ms`.
+ * yield() and the hardware counter only: no sleep queue (see above). */
+static bool regs_wait_done(uint32_t run, uint32_t ms)
+{
+    uint64_t start = timer_get_count();
+    uint64_t limit = timer_get_frequency() / 1000u * ms;
+    while (__atomic_load_n(&regs_col_done, __ATOMIC_ACQUIRE) != run) {
+        if (timer_get_count() - start >= limit) {
+            return false;
+        }
+        yield();
+    }
+    return true;
+}
+
 static void test_regs_every_cpu_reports(void)
 {
-    static struct coh_cpu_regs regs[MAX_CPUS];
-    int n = coherency_regs_collect(regs, false);
+    struct coh_cpu_regs *regs = regs_col_regs;
+
+    irq_flags_t lf = spin_lock_irqsave(&regs_lock);
+    uint32_t run = regs_run + 1u;
+    if (run == 0u) {
+        run = 1u;   /* 0 means "nothing published" */
+    }
+    regs_run = run;
+    regs_col_n = -1;
+    __atomic_store_n(&regs_col_done, 0u, __ATOMIC_RELEASE);
+    spin_unlock_irqrestore(&regs_lock, lf);
+    regs_nvictim = 0;
+    uint32_t here = cpu_id();
+    struct task *col = task_create("regs_col", regs_col_entry,
+                                   (void *)(uintptr_t)run);
+    TEST_ASSERT_NOT_NULL(col);
+    task_set_affinity(col, here);
+    scheduler_add_task_to_cpu(col, here);
+
+    bool in_time = regs_wait_done(run, REGS_BOUND_MS);
+    bool returned = in_time;
+    if (!in_time) {
+        uart_printf("[regs_bound] coherency_regs_collect has not returned "
+                    "after %u ms\r\n", (unsigned)REGS_BOUND_MS);
+        regs_dump("at bound", col);
+        for (uint32_t i = 0; i < MAX_TASKS && regs_nvictim < MAX_CPUS; i++) {
+            struct task *t = task_slot(i);
+            if (t && regs_is_worker(t) && regs_worker_never_ran(t)) {
+                uart_printf("[regs_bound] ending %s (READY on cpu%u, never "
+                            "ran)\r\n", t->name, (unsigned)t->assigned_cpu);
+                regs_victim[regs_nvictim] = t;
+                regs_victim_gen[regs_nvictim] = t->generation;
+                regs_nvictim++;
+                scheduler_terminate_task(t);
+            }
+        }
+        returned = regs_wait_done(run, REGS_RECLAIM_WAIT_MS);
+        if (!returned) {
+            regs_dump("abandoned", col);
+            uart_printf("[regs_bound] collect abandoned after %u ms more; "
+                        "regs_col (run %u) left running. It keeps the "
+                        "coherency module busy (g_busy) until it returns and "
+                        "sets g_dirty if its own cap abandons a running "
+                        "worker, so later coherency tests may fail on "
+                        "\"another run is in progress\" or \"reboot "
+                        "first\"\r\n",
+                        (unsigned)REGS_RECLAIM_WAIT_MS, (unsigned)run);
+        }
+    }
+    if (returned) {
+        if (test_wait_task_terminated("regs_col exit", col,
+                                      TEST_WAIT_S(1)) >= 0) {
+            task_destroy(col);
+        }
+        for (uint32_t i = 0; i < regs_nvictim; i++) {
+            (void)task_destroy_gen(regs_victim[i], regs_victim_gen[i]);
+        }
+    }
+    TEST_ASSERT_TRUE_MESSAGE(returned,
+        "coherency_regs_collect abandoned: no return within the bound plus "
+        "the reclaim wait (state above, [regs_bound])");
+    TEST_ASSERT_TRUE_MESSAGE(in_time,
+        "coherency_regs_collect did not return within the bound "
+        "(state above, [regs_bound])");
+    int n = regs_col_n;
     TEST_ASSERT_EQUAL_INT((int)cpu_count, n);
     coherency_regs_print(uart_printf, regs, cpu_count);
 

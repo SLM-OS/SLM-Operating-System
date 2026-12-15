@@ -2187,7 +2187,7 @@ endif
 #   forced  real time. Both: SWITCH_WINDOW_TEST=ON, a wake forced into the
 #           switch window of a CPU going idle. ARM64 also RACE_INJECT=ON: the
 #           wake forced into the idle loop's pre-WFI window, the spawned-task
-#           id and the isolation add/remove races.
+#           id and the test release of a task already picked.
 #   icount  ARM64 only, XWAKE_STRICT=ON, -icount virtual time: the idle and
 #           ping-pong wake tests with no slow wake allowed. Not on x86-64:
 #           there wakes take 1 to 4 ms of virtual time with no tick on the
@@ -2197,7 +2197,7 @@ ifeq ($(PLATFORM),X86_64)
 SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window
 SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON
 else
-SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_isolation_excludes_from_dispatch
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_release_of_picked_task
 SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON RACE_INJECT=ON
 endif
 SCHED_WAKE_ICOUNT_TESTS := test_wake_of_idle_cpu_is_well_under_a_tick,test_wake_ping_pong_between_secondaries
@@ -2244,7 +2244,7 @@ endif
 		-m $(QEMU_TEST_MEMORY) -nographic \
 		-accel tcg,tb-size=128 $(SW_QEMU_ARGS) \
 		$(SW_BOOT) > $(SW_LOG) 2>&1; rc=$$?; \
-	grep -a "iso-release\|xwake-grade\|xwake-prewfi cpu\|xwake-window cpu\|xwake-pp-slow\|xwake-spawn\|\[FILTER\] \[" $(SW_LOG); \
+	grep -a "picked-release\|xwake-grade\|xwake-prewfi cpu\|xwake-window cpu\|xwake-pp-slow\|xwake-spawn\|\[FILTER\] \[" $(SW_LOG); \
 	if [ $$rc -ne $(SW_RC_OK) ] || ! grep -aq "\[FILTER\] \[PASS\]" $(SW_LOG) || \
 	   grep -aq "\[FILTER\].*\(\[FAIL\]\|ignored=[1-9]\)" $(SW_LOG); then \
 		echo "[FAIL] test-sched-wake $(SW_NAME) (qemu rc=$$rc, $(SW_LOG))"; exit 1; \
