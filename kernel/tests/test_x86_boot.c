@@ -1403,6 +1403,38 @@ static void test_resched_ipi_self_is_noop(void)
 }
 
 /*
+ * Test: a reschedule IPI taken inside the switch window is recorded
+ * (#1396). The handler must not call schedule() there (#1236), so it
+ * drops the kick; without the record the idle loop then halted until the
+ * next tick with the announced task queued. Opens the window on this CPU
+ * (the flag is what the handler tests) and sends this CPU the IPI.
+ */
+static void test_resched_ipi_in_switch_window_is_recorded(void)
+{
+    extern void lapic_send_ipi(uint32_t apic_id, uint32_t vector, uint32_t flags);
+    const uint32_t resched_vector = 49u;
+    uint32_t self = cpu_id();
+
+    uint64_t before = smp_resched_ipi_count[self].v;
+    smp_idle_wake_clear(self);
+    preempt_disabled[self].v = 1;
+    lapic_send_ipi((uint32_t)cpu_data[self].mpidr, resched_vector, 0);
+    uint64_t t0 = timer_get_count();
+    while (smp_resched_ipi_count[self].v == before &&
+           timer_get_count() - t0 < timer_get_frequency() / 20u) {
+        __asm__ volatile("pause" ::: "memory");
+    }
+    bool taken = smp_resched_ipi_count[self].v != before;
+    bool recorded = smp_idle_wake_seen(self);
+    smp_idle_wake_clear(self);
+    preempt_disabled[self].v = 0;
+
+    TEST_ASSERT_TRUE(taken);
+    TEST_ASSERT_TRUE_MESSAGE(recorded,
+        "the handler dropped a kick without recording it (#1396)");
+}
+
+/*
  * Test: cross-CPU dispatch latency is under the budget (B1 / P2-1).
  *
  * Spawns a task pinned to CPU (cpu_count - 1) — the AP furthest from
@@ -3939,6 +3971,7 @@ int test_suite_x86_boot(void)
     RUN_TEST(test_tss_per_cpu_distinct);
     RUN_TEST(test_resched_ipi_delivers);
     RUN_TEST(test_resched_ipi_self_is_noop);
+    RUN_TEST(test_resched_ipi_in_switch_window_is_recorded);
     RUN_TEST(test_cross_cpu_dispatch_latency);
     RUN_TEST(test_all_cpus_timer_preempt_under_load);
     RUN_TEST(test_work_stealing_enabled);
