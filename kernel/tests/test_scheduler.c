@@ -6910,27 +6910,27 @@ static void test_release_of_picked_task(void)
     if (cpu_count < 2) {
         TEST_IGNORE_MESSAGE("needs 2 CPUs");
     }
-    struct sched_test_held held[8] = { { NULL, 0u } };
     int picked = 0, live = 0, created = 0;
     race_inject_arm(RI_S0_ADD_REMOVE, 30u, 8u, RACE_INJECT_ANY_CPU);
-    irq_flags_t flags = irq_save();
     for (int i = 0; i < 8; i++) {
+        irq_flags_t flags = irq_save();
         struct task *t = task_create("rel_pick", nop_entry, NULL);
         if (t == NULL) {
+            irq_restore(flags);
             break;
         }
         created++;
-        held[i] = sched_test_hold(t);
+        struct sched_test_held held = sched_test_hold(t);
         scheduler_add_task(t);
         RACE_INJECT_POINT(RI_S0_ADD_REMOVE);
         scheduler_remove_task(t);
         picked += (t->state != TASK_READY) ? 1 : 0;
         live += (__atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) != 0) ? 1 : 0;
-    }
-    irq_restore(flags);
-    /* Reap with IRQs on: a target may still be running a picked task. */
-    for (int i = 0; i < created; i++) {
-        sched_test_release(held[i]);
+        irq_restore(flags);
+        /* Released at once, with IRQs on: the target may still be running
+         * the task, and the next task_create() would take a slot freed too
+         * early (the proof that sched_test_release() waits). */
+        sched_test_release(held);
     }
     race_inject_disarm(RI_S0_ADD_REMOVE);
     uart_printf("  picked-release picked=%d live=%d of %d\n", picked, live, created);

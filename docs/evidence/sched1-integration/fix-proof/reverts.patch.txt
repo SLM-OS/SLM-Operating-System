@@ -1643,3 +1643,18 @@ index b6573c7f..13083d4a 100644
 +    if (1) { irq_restore(flags); return true; }
      return fence_release_and_reap(flags);
  }
+=== P-S0-release-inplace
+diff --git a/kernel/include/sched_test_release.h b/kernel/include/sched_test_release.h
+index fb92e098..02c4f235 100644
+--- a/kernel/include/sched_test_release.h
++++ b/kernel/include/sched_test_release.h
+@@ -54,8 +54,7 @@ static inline void sched_test_release(struct sched_test_held h)
+     if (__atomic_load_n(&h.t->generation, __ATOMIC_ACQUIRE) != h.gen) {
+         return;
+     }
+-    scheduler_terminate_task(h.t);
+-    (void)task_destroy_gen(h.t, h.gen);
++    h.t->id = 0; /* REVERT: the old fake free */
+ }
+ 
+ #endif /* SLMOS_SCHED_TEST_RELEASE_H */

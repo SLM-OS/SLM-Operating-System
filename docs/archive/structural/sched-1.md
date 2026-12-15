@@ -65,7 +65,7 @@ Pi boot 1 is kept: its output is complete).
 | S4 #1262 | r4 FAIL 2/3 (fd55b793); r5 PASS 3/3 (7f3c0f16); r6 final head 9340dbc7 reviewed by the orchestrator: ACCEPTED (wake loop CAS before field stores; R3 wake x200 3000/3000 on pi-5-1 and nano-2, #1512 suite 300/300 each); #1262, #1512 and #1500 comments posted | 4 | 2/1 (b PARTIAL) | wake-in-flight test proves only 696/1000 exits inside the window; smr 300 on round-4 code; task_sleep_wake CAS untested; wrong reachability claim (open cases do not need a misread) | #1512 |
 | S5 L6 unsafe rows | r4 FAIL 10/11 (37862693); r5 FAIL 9/11 (1972a13d; S5.table and S5.z PARTIAL, docs/manifest only; H1 x1000 both boards and H1b masked branch live on Jetson HW_TICK=OFF all pass); r6 PASS 11/11 (00a0c85f, docs/comments only); r7 final head 53950cd5 (docs only) reviewed by the orchestrator: ACCEPTED | 4 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF rule holds only where every task unmasks; entry_masked tasks on non-preempt secondaries keep 0x080 and the syscall 0x3C0; texts and equality asserts claim every build | #1497, #1498, #1507 |
 | S6 test flakes | r5 PASS 4/4 (8ac62f7c); r6 final head 75080321 reviewed by the orchestrator: ACCEPTED (tests and docs only) | 5 | 4/4 | none blocking | #1513 |
-| Integration | PR #1545: 10 of 10 boots on both boards, fix-proof matrix done except S1 M4c, same-CPU IPC flagged (+10.2 % Jetson, +6.9 % Pi 5); final critic pending | 1 | - | IPC cost: owner decision | - |
+| Integration | PR #1545: 10 of 10 boots on both boards, fix-proof matrix done except S1 M4c, same-CPU IPC flagged (+10.2 % Jetson, +6.9 % Pi 5); final critic PASS, record corrected | 1 | 5/2 (b, c PARTIAL) | IPC cost: owner decision | - |
 
 ## Pause (2026-12-08 ~18:55Z)
 
@@ -632,7 +632,7 @@ Production kernel code is unchanged since b19d8114.
 | File | Components | Resolution |
 |---|---|---|
 | `kernel/sched/sched.c`, switch window | S1, S2 | Both injection points kept |
-| `kernel/CMakeLists.txt` | S1, S0 | `PD_WITNESS` and `XWAKE_STRICT` both kept |
+| `CMakeLists.txt` | S1, S0 | `PD_WITNESS` and `XWAKE_STRICT` both kept |
 | `docs/perf/context-switch.md` | S1, S2, S0, S5, S3, S4 | Every row kept once; an older copy of the S2 row dropped |
 | `kernel/CLAUDE.md`, 2 places (Edit tool) | `main`, S0 | `main`'s WFE/WFI wording with S0's SGI; S0's notify rule replaces "open as #1396" |
 | `kernel/arch/arm64/vectors.S`, `resched_trampoline` | S1, S5 | S1's injection point, then S5's `PI5_FIQ_TIMER` re-mask |
@@ -642,6 +642,8 @@ Production kernel code is unchanged since b19d8114.
 | `kernel/sched/task_sleep.c` | S3, S4 | New `sleep_leave_wait_locked()`: wakes only a task that is BLOCKED in a sleep wait, through S3's `task_wake_locked()`. It replaces S4's compare-and-swap. S4's injection point kept |
 | `kernel/sched/task.c` | S5, S4 | `task_current()` uses S5's `irq_save_tick()` |
 | `Makefile` | S0, S4 | Both test targets kept |
+| `kernel/include/task.h`, comment | S4 | Injection point 501's comment describes the merged sleep wake |
+| `Makefile`, `docs/testing.md` | S0, S6 | `make test-sched-wake` runs the new `test_release_of_picked_task` instead of `test_isolation_excludes_from_dispatch`, which S6 fences, so S0's race can no longer happen in it |
 | `docs/scheduler.md` | S3, S4 | Rewritten for the merged sleep wake |
 | `kernel/tests/test_scheduler.c`, 64 places | S6, the rest | S6's fenced versions; `test_migrate_stolen_task_no_double_queue` keeps S3's expected result inside S6's fence |
 
@@ -657,7 +659,7 @@ named for it fail:
 
 | Component | Reverts that fail as required |
 |---|---|
-| S0 | SGI back to SEV; pre-WFI check; x86-64 dropped kick; `task_create` id of a finished task; release of a picked task (old code panics, head passes 500 of 500) |
+| S0 | SGI back to SEV; pre-WFI check; x86-64 dropped kick; `task_create` id of a finished task; release of a picked task (the old free put back in the test helper panics; the head passes 500 of 500) |
 | S1 | #1229 window (10 of 14 tests fail, then a halt); wrong-CPU clear (panic); unpinned store (panic) |
 | S2 | generation check; on-CPU check (panic); `task_current()` masking; duplicate scan; compaction; capacity 32 |
 | S3 | #1241 with `main`'s function body (6 of 7 migration tests fail) and 4 single-step mutations; #1147 waiter detach (5 kill tests), mutex-holder refusal, and 5 mutations of the wait protocol (3 of them panic) |
@@ -667,6 +669,13 @@ named for it fail:
 
 Limits:
 
+- **Two proofs had to be redone.** The old free put back in `sched_test_release()` first passed 200
+  of 200 runs of `test_release_of_picked_task`: the test released its tasks only after all eight had
+  finished. It now releases each one while it may still run. The helper and the test are test code,
+  built only with `RACE_INJECT`. A pick happens in about half of the runs, so the 5 runs of
+  `make test-sched-wake` can miss this fault. The first revert of #1505 passed S4's five tests
+  because it left the first injected delay in place and the race was not forced; the corrected
+  revert (`R-S4-chain-no1505`) fails both S4 tests it names, and S2's own test fails too.
 - **S1's M4c was not proven on the merged tree.** It mutates `resched_trampoline`, which is built
   only with `SECONDARY_PREEMPT` (Pi 5 and Jetson), so the proof needs a mutated image on a board,
   and only builds of the committed head were allowed there. M4c tests the detector, not a fix. The
@@ -686,8 +695,10 @@ Limits:
 On b19d8114: `make test PLATFORM=X86_64` (1950 `[PASS]`), `make test AI_SCHED=ON` (3558),
 `make test-sched-wake` on ARM64 and x86-64, `make test-task-current-ri`, and
 `make check-braces BRACES_BASE=origin/main` (0 violations) all pass; lockdep reports 0 unlisted.
-`make runtime-test` passes on 2a2ba085 (379 and 407). ARM64 `make test` and CI are run on the final
-head and reported in the PR.
+`make runtime-test` passes on 2a2ba085 (379 and 407), ARM64 `make test` (3468, 0 failed) and CI on
+3afe1d9a. After the critic's review the changed forced test was run with `make test-sched-wake` on
+both architectures, and the three `make test` gates and CI are repeated on the final head; those
+results are in the PR.
 
 ### Hardware: 10 cold boots per board, full suite, lock checking on
 
@@ -706,7 +717,12 @@ The failing entries are older than this run: GPU-stub expectations, shell help a
 `test_steal_aba_recycled_slot`. The test isolated CPUs 1-3 only, so on a 6-CPU board CPU 4 or 5
 could take the stale entry first; the kernel rejected it correctly. In QEMU with 6 CPUs and a 30 ms
 hold the old test fails 40 of 40 and the fixed one passes 40 of 40. The 8c322b34 boots are not
-counted.
+counted. They also show 15 other failing entries per Jetson boot instead of 9: that image was built
+before the GPU shaders existed in its build tree, so the operator library was a stub and the GPU
+tests failed.
+
+The head after the series differs from 2a2ba085 only in documents, evidence and one test built only
+with `RACE_INJECT`, which none of the booted images contain.
 
 ### Timing against `main`
 
@@ -729,6 +745,25 @@ Same-CPU IPC is slower on both boards and needs the owner's decision. Most of it
 earlier: S3 alone cost about 54 ns on Jetson and 41 ns on Pi 5, S2 about 19-22 ns on Pi 5. S3's part
 is the wait protocol on each block and wake, which is what lets `task_kill` and migration act safely
 on a blocked or waking task (#1147, #1241). The split was not re-measured on the merged code.
+
+### Final critic (Fable, blind, head 3afe1d9a): PASS overall, record corrections required
+
+| Item | Verdict |
+|---|---|
+| 10-boot series; timing; idle power; `CLAUDE.md` edits; the merged scheduler (by code reading) | PASS |
+| Conflicts and fix-proof | PARTIAL: two proofs did not show what the record said; conflict rows missing |
+| Gates | PARTIAL: x86-64 and `AI_SCHED=ON` ran before the last test change |
+
+No kernel defect was found. The corrections are in the sections above. Left as notes, none shown to
+fail:
+
+- `kernel/CLAUDE.md` still says in its account of the April 2026 migrate fix that the target wakes
+  from WFE; `main` has the same sentence. Not edited: only two `CLAUDE.md` edits were approved.
+- `scheduler_add_task_to_cpu()` returns silently for an out-of-range CPU, which would strand a task
+  in transit; it needs a corrupt `assigned_cpu`.
+- `pi_mutex_unlock()` queues the new owner on its assigned CPU and ignores an affinity set while it
+  was blocked.
+- `wake_one()` in `ipc.c` assigns the CPU and sends the interrupt with the queue lock held.
 
 ### Idle power on jetson-nano-2 (baseline for #1543, does not gate)
 
@@ -769,3 +804,7 @@ recovery relay released; pi-5-1 off, `kernel_2712.img` 6935256 bytes (2026-10-29
 
 (Every point where a critic and a builder, or the integration critic and the
 orchestrator, disagreed, with both positions.)
+
+- Integration critic: one integration run of `bench ipc cross` on the Jetson has a p95 of 10 ms.
+  Orchestrator: that run is `main`'s (its `kernel status` in the session file reads c4890b0e); all
+  five integration runs have a p99 of 2.3 us or less.

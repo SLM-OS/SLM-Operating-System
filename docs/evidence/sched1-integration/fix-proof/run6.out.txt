@@ -1,0 +1,2 @@
+13:25:13 OK P-S0-release-head [wake x500] qemu_rc=0 134s pass=1/1 notpass=[] inline_fail=[] noresult=[] []
+13:25:21 OK P-S0-release-inplace [wake x500] qemu_rc=0 9s pass=0/1 notpass=[] inline_fail=[] noresult=['test_release_of_picked_task'] ['HALTED', '[cpu2] ***      KERNEL PANIC         ***', '[cpu1] ***      KERNEL PANIC         ***', '[cpu3] ***      KERNEL PANIC         ***']
