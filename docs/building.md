@@ -317,15 +317,16 @@ these steps.
 One GitHub Actions workflow, `.github/workflows/build-matrix.yml`, runs on
 every pull request to `main`, nightly at 11:17 UTC, and on demand
 (`workflow_dispatch`); a newer run for the same pull request cancels the older
-one. Every job runs on `ubuntu-24.04`; the build and `qemu-test` jobs use the
+one. Every job runs on `ubuntu-24.04`; the build, `qemu-test` and `test-sched-wake` jobs use the
 ARM toolchain 13.3.rel1 and the Rust version from `rust-toolchain.toml`,
 downloaded once and cached. It has
-three kinds of job:
+four kinds of job:
 
 | Job | What it does | Gates? |
 |---|---|---|
 | `build` (one job per cell) | Builds every platform's default kernel, test kernel and the wide configuration `make check-braces` configures, the x86-64 kexec and bzImage variants, and every build option flipped from its platform default one at a time. Cells come from `scripts/ci/build_matrix.py`; the `summary` job lists each cell's result and new warnings. | No: report only, nothing runs, failures and warnings never fail the workflow |
 | `qemu-test-default`, `qemu-test-NET_SSHD=ON` | `make test` on QEMU ARM64 (the default job includes the runtime host tests; the `NET_SSHD=ON` job passes `RUNTIME_TEST=OFF`), with `TEST_TIMEOUT=600`, through `scripts/ci/make_test_quarantine.sh` | **Yes**: any failing test fails the job |
+| `test-sched-wake-QEMU_VIRT`, `test-sched-wake-X86_64` | `make test-sched-wake` for the platform (#1396, `docs/testing.md` "Cross-CPU Wake Tests") | **Yes** |
 | `host-test` | `make -k host-unit-tests` with the host `gcc` and `clang-tidy` (without the ARM toolchain or QEMU; `-k` runs every test so each failure shows) | **Yes** |
 
 The quarantine script lets a known flaky test fail alone with a `::warning`
@@ -338,7 +339,7 @@ CELL_ID=pi5-SETWAY_INVAL=OFF CELL_PLATFORM=RASPI5 CELL_TARGET=kernel \
 CELL_MAKE_ARGS="SETWAY_INVAL=OFF" bash scripts/ci/build_cell.sh
 ```
 
-CI does not run the x86-64 QEMU suite, any hardware, `make check-braces`
+CI does not run the x86-64 QEMU suite (only the forced wake test above), any hardware, `make check-braces`
 (only the brace checker's own tests), or the host targets #1470 still lists. The fuller local sweep (all targets, both
 QEMU suites) is the `/ci` command (`.claude/commands/ci.md`). Hardware stays out of
 CI because the lab's boards and its labctl server are shared and serialize

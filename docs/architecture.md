@@ -554,7 +554,8 @@ and 2,870 tests, x86-64 76 suites and 1,771 tests (`docs/results.md`). CI is
 a GitHub Actions workflow on pull requests to `main`, nightly and by hand
 (#1251): its build cells build every platform × option and only report, and
 its `qemu-test` job runs `make test` (QEMU ARM64, default and `NET_SSHD=ON`),
-where a test failure fails the run (#1375). The fuller local sweep is `/ci`
+where a test failure fails the run (#1375); `test-sched-wake` gates the
+forced cross-CPU wake tests the same way (#1396). The fuller local sweep is `/ci`
 (`.claude/commands/ci.md`). Hardware verification stays in lab sessions,
 through labctl. The test kernel takes a test filter and a
 repeat count (#1243; see `docs/testing.md`). Detail: `docs/testing.md`,
