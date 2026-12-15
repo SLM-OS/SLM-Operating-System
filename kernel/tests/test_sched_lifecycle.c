@@ -268,11 +268,51 @@ static void s3_mover_stop_all(struct task **m, uint32_t n)
  * CPU 0 runs the whole iteration with IRQs masked so it never schedules
  * (and so never steals T); CPUs 2 to cpu_count - 1 are held (s3_hold_from);
  * CPU 1 runs mover A. With every CPU busy T must never run: a run is counted
- * as `ran` and fails the test, as in the stress test.
+ * as `ran` and fails the test, as in the stress test. With WORK_STEALING=ON
+ * the held CPUs also get a queued filler (s3_fill_held), or a tick on one
+ * of them could steal T off CPU 1 or CPU 2 mid-iteration: not a failure of
+ * these assertions, but an iteration that no longer runs the interleaving
+ * above (sched-1 S3 r5).
  * ============================================================================ */
 #if defined(CONFIG_RACE_INJECT)
 #define S3_1241_ITERS     100u
 #define S3_1241_DELAY_US  5000u
+
+static struct task *s3_fill_start(uint32_t cpu);
+static uint32_t s3_fill_stop_all(struct task **f, uint32_t n);
+
+/* WORK_STEALING=ON: one pinned LOW filler queued on each held CPU (2 and
+ * up), so none of them has an empty run queue. A held CPU's holder is
+ * running, so it is on no queue; without a filler a timer tick's
+ * schedule() on that CPU looks for a task to steal before it re-queues the
+ * holder, and takes T (sched-1 S3 r5: CPU 2 stole T in about half the QEMU
+ * runs of test_migrate_follows_unlocked_mover). The holders are HIGH, so
+ * the fillers never run while the test runs. Returns the fillers started;
+ * none without WORK_STEALING. */
+static uint32_t s3_fill_held(struct task **fill)
+{
+    uint32_t n = 0;
+#if CONFIG_WORK_STEALING
+    for (uint32_t c = 2; c < cpu_count && c < MAX_CPUS; c++) {
+        fill[n] = s3_fill_start(c);
+        if (fill[n]) {
+            n++;
+        }
+    }
+#else
+    (void)fill;
+#endif
+    return n;
+}
+
+static uint32_t s3_fill_expected(void)
+{
+#if CONFIG_WORK_STEALING
+    return cpu_count > 2u ? cpu_count - 2u : 0u;
+#else
+    return 0u;
+#endif
+}
 
 static void test_migrate_third_cpu_keeps_assigned_cpu(void)
 {
@@ -285,6 +325,9 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
     struct task *mover[1] = { s3_mover_start(1) };
     TEST_ASSERT_TRUE_MESSAGE(n_hold == cpu_count - 2u, "holders started");
     TEST_ASSERT_NOT_NULL(mover[0]);
+    struct task *fill[MAX_CPUS] = { NULL };
+    uint32_t n_fill = s3_fill_held(fill);
+    TEST_ASSERT_TRUE_MESSAGE(n_fill == s3_fill_expected(), "fillers started");
     S3_ST(&s3_mv_count, 0u);
     s3_mv_target[1] = 2;
 
@@ -384,13 +427,14 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
 
     s3_mover_stop_all(mover, 1);
     s3_hold_stop_all(hold, n_hold);
+    uint32_t fill_bad = s3_fill_stop_all(fill, n_fill);
 
     uart_printf("  s3-1241 forced: iterations=%u entered=%u in_window=%u mismatch=%u "
                 "left_queued=%u lost=%u ran=%u setup_fail=%u target_ran=%u "
-                "ran_cpus=0x%x cpus=%u\n",
+                "ran_cpus=0x%x fillers=%u cpus=%u\n",
                 S3_1241_ITERS, entered, in_window, mismatch, left_queued, lost,
                 ran, setup_fail, S3_LD(&s3_target_ran) - ran0,
-                S3_LD(&s3_target_cpus), cpu_count);
+                S3_LD(&s3_target_cpus), n_fill, cpu_count);
     TEST_ASSERT_TRUE_MESSAGE((setup_fail) == 0, "setup");
     TEST_ASSERT_TRUE_MESSAGE(entered >= S3_1241_ITERS / 2,
                              "window entered in at least half the iterations");
@@ -398,6 +442,7 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
     TEST_ASSERT_TRUE_MESSAGE((mismatch) == 0, "assigned_cpu names a queue that does not hold T");
     TEST_ASSERT_TRUE_MESSAGE((left_queued) == 0, "remove left T queued");
     TEST_ASSERT_TRUE_MESSAGE((lost) == 0, "T on no queue");
+    TEST_ASSERT_TRUE_MESSAGE(fill_bad == 0, "a filler did not stop as expected");
 }
 
 /* ============================================================================
@@ -415,8 +460,25 @@ static void test_migrate_third_cpu_keeps_assigned_cpu(void)
  * is 0. Without that re-check the remove result alone would still keep
  * assigned_cpu right, but A would return 1 (not moved) and leave T on CPU
  * 3: `not_moved` counts that, so the test fails if the re-check is removed.
- * Only iterations where CPU 0's move landed inside A's delay count
- * (`entered`); CPU 0 takes no wait_lock, so that is nearly all of them.
+ *
+ * Every counted iteration hits the window (sched-1 S3 r5): CPU 0's move
+ * must have finished less than S3_1241_DELAY_US after CPU 0 armed A's
+ * delay. A's delay starts after the arm and lasts S3_1241_DELAY_US, so the
+ * move landed while A was still delayed, between its snapshot and its
+ * locks (`in_delay`). An attempt that misses (CPU 0 slow, or A finished
+ * first) is counted in `missed` and retried with a new T, up to
+ * 2 * S3_1241_ITERS attempts; the test needs S3_1241_ITERS in-delay
+ * iterations, and in each of them A must have followed T (`followed`: T
+ * on CPU 2's queue, assigned_cpu 2, A's rc 0; T was on CPU 3 when CPU 0's
+ * move returned, so only A's retry from CPU 3 can have put it there).
+ *
+ * With WORK_STEALING=ON each held CPU also gets a pinned LOW filler
+ * (s3_fill_held), so its run queue is never empty: a running holder is not
+ * on its queue, and a timer tick's schedule() on that CPU looks for a task
+ * to steal before it re-queues the holder. Without the filler CPU 2 stole
+ * T off CPU 3 in about half the QEMU runs; A then correctly returned 1 (T
+ * in a thief's hands) and the iteration counted as `not_moved`. That
+ * outcome is checked on its own by test_migrate_stolen_mid_migration.
  * ============================================================================ */
 static void test_migrate_follows_unlocked_mover(void)
 {
@@ -429,15 +491,23 @@ static void test_migrate_follows_unlocked_mover(void)
     struct task *mover[1] = { s3_mover_start(1) };
     TEST_ASSERT_TRUE_MESSAGE(n_hold == cpu_count - 2u, "holders started");
     TEST_ASSERT_NOT_NULL(mover[0]);
+    struct task *fill[MAX_CPUS] = { NULL };
+    uint32_t n_fill = s3_fill_held(fill);
+    TEST_ASSERT_TRUE_MESSAGE(n_fill == s3_fill_expected(), "fillers started");
     S3_ST(&s3_mv_count, 0u);
     s3_mv_target[1] = 2;
 
-    uint32_t entered = 0, mismatch = 0, not_moved = 0, left_queued = 0;
-    uint32_t lost = 0, ran = 0, setup_fail = 0, moved_by_cpu0 = 0;
+    const uint64_t delay_ticks =
+        timer_get_frequency() * (uint64_t)S3_1241_DELAY_US / 1000000u;
+    uint32_t attempts = 0, in_delay = 0, followed = 0, missed = 0;
+    uint32_t mismatch = 0, not_moved = 0, left_queued = 0;
+    uint32_t lost = 0, ran = 0, setup_fail = 0;
+    uint64_t max_move_ticks = 0;
     uint32_t ran0 = S3_LD(&s3_target_ran);
     S3_ST(&s3_target_cpus, 0u);
 
-    for (uint32_t it = 1; it <= S3_1241_ITERS; it++) {
+    while (in_delay < S3_1241_ITERS && attempts < 2u * S3_1241_ITERS) {
+        uint32_t it = ++attempts;
         struct task *t = task_create_with_priority("s3_T", s3_target_entry,
                                                    NULL, TASK_PRIORITY_LOW);
         if (!t) {
@@ -450,25 +520,22 @@ static void test_migrate_follows_unlocked_mover(void)
 
         irq_flags_t flags = irq_save();
         scheduler_add_task_to_cpu(t, 1);
+        uint64_t t_arm = timer_get_count();
         race_inject_arm(RI_S3_MIGRATE_SNAPSHOT, S3_1241_DELAY_US, 1, 1);
         S3_ST(&s3_mv_round[1], it);
 
         bool armed; S3_SPIN_UNTIL(armed, race_inject_delays(RI_S3_MIGRATE_SNAPSHOT) >= 1,
                                    1000000u);
-        bool in = armed && S3_LD(&s3_mv_done[1]) != it;
         /* The unlocked move: what a thief or sched_rebalance does. */
         bool cpu0_moved = false;
-        if (in && sched_test_dequeue(t, 1)) {
+        uint64_t move_ticks = 0;
+        if (armed && S3_LD(&s3_mv_done[1]) != it && sched_test_dequeue(t, 1)) {
             scheduler_add_task_to_cpu(t, 3);
             cpu0_moved = true;
+            move_ticks = timer_get_count() - t_arm;
         }
-        bool still_in = in && S3_LD(&s3_mv_done[1]) != it;
-        if (cpu0_moved && still_in) {
-            entered++;
-        }
-        if (cpu0_moved) {
-            moved_by_cpu0++;
-        }
+        bool hit = cpu0_moved && move_ticks < delay_ticks &&
+                   S3_LD(&s3_mv_done[1]) != it;
         bool done; S3_SPIN_UNTIL(done, S3_LD(&s3_mv_done[1]) == it, 2000000u);
         race_inject_disarm(RI_S3_MIGRATE_SNAPSHOT);
         if (!armed || !done) {
@@ -478,6 +545,14 @@ static void test_migrate_follows_unlocked_mover(void)
         int q = sched_test_find_queued(t);
         uint32_t a = t->assigned_cpu;
         int mrc = s3_mv_rc[1];
+        if (hit) {
+            in_delay++;
+            if (move_ticks > max_move_ticks) {
+                max_move_ticks = move_ticks;
+            }
+        } else {
+            missed++;
+        }
         if (q < 0) {
             if (S3_LD(&s3_target_ran) != ran_before) {
                 ran++;
@@ -490,7 +565,9 @@ static void test_migrate_follows_unlocked_mover(void)
                 uart_printf("  s3-1241 unlocked it=%u: T on cpu%d's queue, "
                             "assigned_cpu=%u (A rc=%d)\n", it, q, a, mrc);
             }
-        } else if (cpu0_moved && still_in && (q != 2 || mrc != 0)) {
+        } else if (hit && q == 2 && mrc == 0) {
+            followed++;
+        } else if (hit) {
             not_moved++;
             if (not_moved <= 3) {
                 uart_printf("  s3-1241 unlocked it=%u: T left on cpu%d "
@@ -514,21 +591,30 @@ static void test_migrate_follows_unlocked_mover(void)
 
     s3_mover_stop_all(mover, 1);
     s3_hold_stop_all(hold, n_hold);
+    uint32_t fill_bad = s3_fill_stop_all(fill, n_fill);
 
-    uart_printf("  s3-1241 unlocked: iterations=%u entered=%u moved_by_cpu0=%u "
+    uint64_t freq = timer_get_frequency();
+    uint32_t max_move_us = freq ? (uint32_t)(max_move_ticks * 1000000u / freq) : 0u;
+    uart_printf("  s3-1241 unlocked: iterations=%u attempts=%u in_delay=%u "
+                "followed=%u missed=%u max_move_us=%u delay_us=%u "
                 "mismatch=%u not_moved=%u left_queued=%u lost=%u ran=%u "
-                "setup_fail=%u target_ran=%u cpus=%u\n",
-                S3_1241_ITERS, entered, moved_by_cpu0, mismatch, not_moved,
+                "setup_fail=%u target_ran=%u fillers=%u cpus=%u\n",
+                S3_1241_ITERS, attempts, in_delay, followed, missed,
+                max_move_us, S3_1241_DELAY_US, mismatch, not_moved,
                 left_queued, lost, ran, setup_fail,
-                S3_LD(&s3_target_ran) - ran0, cpu_count);
+                S3_LD(&s3_target_ran) - ran0, n_fill, cpu_count);
     TEST_ASSERT_TRUE_MESSAGE((setup_fail) == 0, "setup");
-    TEST_ASSERT_TRUE_MESSAGE(entered >= S3_1241_ITERS / 2,
-                             "unlocked move inside A's window in at least half the iterations");
+    TEST_ASSERT_TRUE_MESSAGE(in_delay == S3_1241_ITERS,
+                             "CPU 0's move landed inside A's delay in fewer than "
+                             "S3_1241_ITERS attempts out of 2 * S3_1241_ITERS");
+    TEST_ASSERT_TRUE_MESSAGE(followed == in_delay,
+                             "A did not follow T in every in-delay iteration");
     TEST_ASSERT_TRUE_MESSAGE(ran == 0, "T ran (a CPU was left free to steal it)");
     TEST_ASSERT_TRUE_MESSAGE((lost) == 0, "T on no queue");
     TEST_ASSERT_TRUE_MESSAGE((mismatch) == 0, "assigned_cpu names a queue that does not hold T");
     TEST_ASSERT_TRUE_MESSAGE((left_queued) == 0, "remove left T queued");
     TEST_ASSERT_TRUE_MESSAGE((not_moved) == 0, "migration did not follow T to its queue");
+    TEST_ASSERT_TRUE_MESSAGE(fill_bad == 0, "a filler did not stop as expected");
 }
 #endif /* CONFIG_RACE_INJECT */
 
@@ -2400,6 +2486,200 @@ static void test_terminate_vs_real_steal(void)
 #endif
 }
 
+/* ----------------------------------------------------------------------------
+ * #1241, the stolen outcome (sched-1 S3 r5): a thief takes T between its
+ * dequeue and its enqueue while mover A migrates T. WORK_STEALING=ON only,
+ * no fillers on the held CPUs, so they are the thieves.
+ *
+ * T (LOW, affinity any) is queued on CPU 1 behind mover A (HIGH); CPUs 2 and
+ * up are held with empty queues, CPU 0 has a pinned filler and runs the
+ * iteration with IRQs masked, so only a held CPU can steal T. The first of
+ * them to run schedule() takes T, and RI_S3_STEAL_IN_HAND holds it 5 ms
+ * between sched_try_steal's unlock and schedule()'s enqueue. With T in the
+ * thief's hands (READY, on no queue, in_transit set), CPU 0 starts A's
+ * sched_migrate_task(T, 2) and waits for it to return; the iteration counts
+ * (`in_window`) only if A returned less than S3_STOLEN_DELAY_US after the
+ * last time CPU 0 read the point's delay count as 0. race_inject_hit counts
+ * the delay before it starts timing it, so the delay started after that
+ * read, and the thief still held T for A's whole call. (A timing bound, not "T still on no queue": a
+ * migrate that wrongly queued T itself must still be counted and caught.)
+ * Others are `missed` and retried, up to 2 * S3_MOVER_ITERS attempts.
+ *
+ * Expected, every in-window iteration: A returns 1 (not moved: the remove
+ * on CPU 1 finds nothing), and once the thief has queued T, T is on exactly
+ * one queue and assigned_cpu names it. Counted: `rc_not_moved` (rc 1),
+ * `rc_moved` (rc 0) and `rc_other`, `mismatch` (queue and assigned_cpu
+ * disagree, read under that queue's lock), `double_queued` (still on a
+ * queue after it was taken off the one found), `lost` (on no queue within
+ * 100 ms after the delay) and `ran`. The thieves' CPUs are reported as a
+ * mask. Another held CPU may steal T again after the thief queues it; the
+ * check takes T off whichever queue holds it, under that queue's lock.
+ * ---------------------------------------------------------------------------- */
+#define S3_STOLEN_DELAY_US 5000u
+
+static void test_migrate_stolen_mid_migration(void)
+{
+#if !CONFIG_WORK_STEALING
+    TEST_IGNORE_MESSAGE("needs WORK_STEALING=ON");
+#else
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    struct task *fill[1] = { s3_fill_start(0) };
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 2);
+    struct task *mover[1] = { s3_mover_start(1) };
+    TEST_ASSERT_NOT_NULL(fill[0]);
+    TEST_ASSERT_TRUE_MESSAGE(n_hold == cpu_count - 2u, "holders started");
+    TEST_ASSERT_NOT_NULL(mover[0]);
+    S3_ST(&s3_mv_count, 0u);
+    s3_mv_target[1] = 2;
+
+    const uint64_t delay_ticks =
+        timer_get_frequency() * (uint64_t)S3_STOLEN_DELAY_US / 1000000u;
+    const uint64_t hit_ticks = timer_get_frequency() / 2u;   /* 500 ms */
+    uint32_t attempts = 0, in_window = 0, missed = 0, setup_fail = 0;
+    uint32_t rc_not_moved = 0, rc_moved = 0, rc_other = 0;
+    uint32_t mismatch = 0, double_queued = 0, lost = 0, ran = 0;
+    uint32_t thief_cpus = 0;
+    uint32_t ran0 = S3_LD(&s3_target_ran);
+
+    while (in_window < S3_MOVER_ITERS && attempts < 2u * S3_MOVER_ITERS) {
+        uint32_t it = ++attempts;
+        struct task *t = task_create_with_priority("s3_T", s3_target_entry,
+                                                   NULL, TASK_PRIORITY_LOW);
+        if (!t) {
+            setup_fail++;
+            break;
+        }
+        s3_mv_task = t;
+        s3_mv_rc[1] = -100;
+        uint32_t ran_before = S3_LD(&s3_target_ran);
+        race_inject_arm(RI_S3_STEAL_IN_HAND, S3_STOLEN_DELAY_US, 1,
+                        RACE_INJECT_ANY_CPU);
+        irq_flags_t flags = irq_save();
+        scheduler_add_task_to_cpu(t, 1);
+        /* Wait for the thief's delay; t_zero is the last time the count
+         * read 0, a lower bound for the delay's start. */
+        bool hit = false;
+        uint64_t t_spin = timer_get_count();
+        uint64_t t_zero = t_spin;
+        for (;;) {
+            uint64_t now = timer_get_count();
+            if (race_inject_delays(RI_S3_STEAL_IN_HAND) >= 1) {
+                hit = true;
+                break;
+            }
+            t_zero = now;
+            if (now - t_spin >= hit_ticks) {
+                break;
+            }
+            S3_RELAX();
+        }
+        bool win = hit && s3_in_hand(t);
+        bool done = true, still = false;
+        if (win) {
+            S3_ST(&s3_mv_round[1], it);
+            S3_SPIN_UNTIL(done, S3_LD(&s3_mv_done[1]) == it, 2000000u);
+            still = done && timer_get_count() - t_zero < delay_ticks;
+        }
+        race_inject_disarm(RI_S3_STEAL_IN_HAND);
+        s3_spin_us(2u * S3_STOLEN_DELAY_US);     /* the thief's enqueue */
+
+        /* Take T off whichever queue holds it, reading assigned_cpu under
+         * that queue's lock; retry if a second steal moves it meanwhile. */
+        int q = -1;
+        uint32_t a = 0;
+        bool got = false;
+        for (uint32_t k = 0; k < 1000u && !got; k++) {
+            q = sched_test_find_queued_assigned(t, &a);
+            if (q >= 0 && sched_test_dequeue(t, (uint32_t)q)) {
+                got = true;
+            } else {
+                s3_spin_us(100u);
+            }
+        }
+        bool again = got && sched_test_find_queued(t) >= 0;
+        irq_restore(flags);
+
+        if (!done) {
+            setup_fail++;
+        }
+        if (win && still) {
+            in_window++;
+            int mrc = s3_mv_rc[1];
+            if (mrc == 1) {
+                rc_not_moved++;
+            } else if (mrc == 0) {
+                rc_moved++;
+            } else {
+                rc_other++;
+            }
+            if (!got) {
+                if (S3_LD(&s3_target_ran) != ran_before) {
+                    ran++;
+                } else {
+                    lost++;
+                }
+            } else {
+                if (a != (uint32_t)q) {
+                    mismatch++;
+                }
+                if (again) {
+                    double_queued++;
+                }
+                thief_cpus |= 1u << ((uint32_t)q & 31u);
+            }
+            if ((mrc != 1 || !got || a != (uint32_t)q || again) &&
+                (rc_moved + rc_other + mismatch + double_queued + lost + ran) <= 3) {
+                uart_printf("  s3-r5 stolen it=%u: A rc=%d queued=%d "
+                            "assigned_cpu=%u double=%d\n", it, mrc, got ? q : -1,
+                            a, again);
+            }
+        } else {
+            missed++;
+        }
+        if (again) {
+            int q2 = sched_test_find_queued(t);
+            if (q2 >= 0) {
+                (void)sched_test_dequeue(t, (uint32_t)q2);
+            }
+        }
+        if (S3_LD(&t->state) != TASK_TERMINATED) {
+            scheduler_terminate_task(t);
+        }
+        task_destroy(t);
+        if (!done) {
+            break;
+        }
+    }
+
+    s3_mover_stop_all(mover, 1);
+    s3_hold_stop_all(hold, n_hold);
+    uint32_t fill_bad = s3_fill_stop_all(fill, 1);
+    uart_printf("  s3-r5 stolen-mid-migration: iterations=%u attempts=%u "
+                "in_window=%u missed=%u rc_not_moved=%u rc_moved=%u "
+                "rc_other=%u mismatch=%u double_queued=%u lost=%u ran=%u "
+                "setup_fail=%u target_ran=%u thief_cpu_mask=0x%x cpus=%u\n",
+                S3_MOVER_ITERS, attempts, in_window, missed, rc_not_moved,
+                rc_moved, rc_other, mismatch, double_queued, lost, ran,
+                setup_fail, S3_LD(&s3_target_ran) - ran0, thief_cpus,
+                cpu_count);
+    TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
+    TEST_ASSERT_TRUE_MESSAGE(rc_not_moved == in_window,
+                             "A did not return 1 for a task in a thief's hands");
+    TEST_ASSERT_TRUE_MESSAGE(ran == 0, "T ran (a CPU was left free to run it)");
+    TEST_ASSERT_TRUE_MESSAGE(lost == 0, "T on no queue after the thief's enqueue");
+    TEST_ASSERT_TRUE_MESSAGE(mismatch == 0, "assigned_cpu names a queue that does not hold T");
+    TEST_ASSERT_TRUE_MESSAGE(double_queued == 0, "T on two queues");
+    TEST_ASSERT_TRUE_MESSAGE(in_window == S3_MOVER_ITERS,
+                             "the steal window was reached in fewer than "
+                             "S3_MOVER_ITERS of 2 * S3_MOVER_ITERS attempts");
+    TEST_ASSERT_TRUE_MESSAGE(fill_bad == 0, "a filler did not stop as expected");
+#endif
+}
+
 /* The periodic rebalance (sched.c), called directly so the test decides
  * when it runs; sched_heuristic.c calls it from CPU 0's tick. */
 extern void sched_rebalance_tick(uint32_t cpu);
@@ -2587,6 +2867,7 @@ int test_suite_sched_lifecycle(void)
     RUN_TEST(test_kill_vs_pi_fast_lock);
     RUN_TEST(test_terminate_vs_wake_enqueue);
     RUN_TEST(test_terminate_vs_real_steal);
+    RUN_TEST(test_migrate_stolen_mid_migration);
     RUN_TEST(test_terminate_vs_real_rebalance);
 #endif
     return UnityEnd();
