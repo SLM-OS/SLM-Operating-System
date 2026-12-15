@@ -24,7 +24,7 @@ with the SLM-OS rules from CLAUDE.md and memory added.
 **Hard rules (CLAUDE.md "labctl Is the Only Hardware Interface"):**
 - Use the labctl MCP tools only, never the labctl CLI.
 - Never `mount`, never touch `/dev/sd*`, no `nc` / `picocom`, never stop or restart ser2net.
-- The one non-labctl step is the Jetson deploy: ssh/scp to the board's SD Linux. ESP writes and boot-variable changes (BootNext, boot entries) go only through `scripts/jetson-uefi-deploy.sh`, never by hand: the script flushes the drive cache and checks every write on disk (#1187). Other ssh use is read-only (waiting for ssh, `findmnt`) or a clean `systemctl poweroff`.
+- The one non-labctl step is the Jetson deploy: ssh/scp to the board's SD Linux. ESP writes and boot-variable changes (BootNext, boot entries) go only through `scripts/jetson-uefi-deploy.sh` (and, for jetson-nano-1's `--runs` boot hook, `scripts/jetson-uefi-loop.sh`), never by hand: the deploy script flushes the drive cache and checks every write on disk (#1187). Other ssh use is read-only (waiting for ssh, `findmnt`) or a clean `systemctl poweroff`.
 - **No BL31 / TF-A flashing** on any board (#976).
 - **Don't read `files.lfs` through labctl** (`0:/slmstore/files.lfs` on a Pi 5 card, about 8 MB: an `sdwire_cat` of it dropped the session's labctl connection on 2026-11-15). `sdwire_hash` it if a check needs it.
 - If labctl misbehaves, record the defect. If it blocks the run, stop and tell the user rather than working around it.
@@ -37,15 +37,16 @@ with the SLM-OS rules from CLAUDE.md and memory added.
 
 **Board policy** (`docs/lab-operations.md`, "Board policy"): modify the board as the task needs, leave it functional (a plain power-on boots a working OS or SLM-OS, and its deploy path still works), declare every change, and state the board's power-on behaviour at the end. The run does not have to put the board back exactly as found; it has to say exactly what it left.
 
-**labctl features this skill uses** (checked against the live server on 2026-12-08, labctl v0.3.0-61). Before a run, ToolSearch `+labctl record_change` and `+labctl power_sample`: if either now exists, use it where this skill says so.
+**labctl features this skill uses** (checked against the live server's tool list on 2026-12-14).
 
 | Feature | Tool or field | Status |
 |---|---|---|
 | Custody on claim | `claim_sbc(..., custody_id)` returns `custody`: `activity_since_your_release`, `holders_since`, `actions_since`, `last_fingerprint`, `warning`; `get_custody(sbc_name, custody_id?, since?)` has the full record | live (Embedded-Lab-Control#85) |
 | Release statement | `release_sbc(sbc_name, summary, functional_state, functional, fingerprint)` | live (#85) |
-| Change declarations | `record_change(sbc_name, category, description, revert_hint)` | not on the server yet (#86): keep the change log in the run and put it in the release `summary` |
-| Power now | `power_read(sbc_name)`: `watts`, `volts`, `amps`, `outlet_on`, `measured_at`, `server_time`, `outlet_shared_with` | live (#94 part 1) |
-| Power over a window | `power_sample` (or start/stop) with mean and energy | not on the server yet (#94): sample with `power_read` ("Measuring power") |
+| Change declarations | `record_change(sbc_name, category, description, revert_hint)`; needs the active claim; at most 100 per claim | live (#86) |
+| Power now | `power_read(sbc_name)`: `watts`, `volts`, `amps`, `outlet_on`, `measured_at`, `server_time`, `outlet_shared_with` | live (#94) |
+| Faster power sampling | `power_watch(sbc_name, minutes)`: the outlet is read about 3 times a second instead of about every 5 s, until the returned `until` time (`minutes=0` stops it) | live (#94) |
+| Power over a window | `power_samples(sbc_name, since, until, include_samples, max_samples)`: `energy_joules`, `mean_watts`, `min_watts`, `max_watts`, `sample_count`, `coverage`, `gaps`, `readings_pending` | live (#94) |
 | Card file hash | `sdwire_hash(sbc_name, partition, path, algorithm="sha256")`; board off, or the card already on the host | live |
 | Board address and console | resource `lab://sbcs/<sbc>` (`primary_ip`, `ssh_user`, `serial_ports`, `power_plug`) | resource only; no tool yet (#103) |
 | Expect-and-send | server-side wait-for-pattern-then-send | not on the server yet (#83): jetson-nano-2's F11 menu keeps the Step 2J.1 method |
@@ -96,7 +97,7 @@ Before trusting any docs (CLAUDE.md "Verify live board state first"):
 
 1. **Health:** `run_health_check(sbc_name)` reports power, ping and serial. Note the **starting power state**; Step 5 states the end state against it.
 2. **Claims:** `list_claims`. If another agent holds the board, report who and stop. `request_sbc_release(sbc_name, reason)` may be used; don't force anything.
-3. **Bindings:** `bindings_list(sbc_name)`, then `actuation_status(sbc_name, purpose)` for each binding (a Jetson's is `purpose="recovery_mode"`). A Jetson `recovery_mode` binding left `asserted` holds the board in USB Force Recovery: silent console, no network. Fix that, or report it, before going further.
+3. **Bindings:** `bindings_list(sbc_name)`, then `actuation_status(sbc_name, purpose)` for each binding (a Jetson's is `purpose="recovery_mode"`). A Jetson `recovery_mode` binding left `asserted` holds the board in USB Force Recovery: silent console, no network. Fix that after the claim (item 4), or report it, before going further.
 4. **Claim:** `claim_sbc(sbc_name, ..., reason="deploy-and-test: <what>", agent_name="claude-code", custody_id="<task id>", context={branch, issue})`. Pi 5: about 30 min for a single run, N × 2 min + 10 for `--runs N`. Jetson: `hold="session"` (a single run reaches SD Linux twice, and each missed F11 window adds ~1.5 min), released in Step 5. `custody_id` names the task, not the session (the branch name, or the issue, such as `slmos/1365-sched-1`): a resumed session of the same task then keeps one identity, and a different task's claims show as activity. Leave it out only for a one-off run.
 5. **Read the custody block** in the claim result (`custody`; `get_custody(sbc_name)` has the full lists):
    - **`activity_since_your_release: false`:** nothing on record since this task's last claim ended. Proceed; the deploy steps' own checks still run.
@@ -104,7 +105,7 @@ Before trusting any docs (CLAUDE.md "Verify live board state first"):
    - **`warning`** (the last holder said `functional: no`, or ended without a statement): read it, then verify as above. A board left broken is reported to the user before deploying onto it.
    - Custody records only what went through labctl. Changes over SSH to a board's OS, direct console sessions and bench work are not in it, so "no activity" is "none on record". On a Jetson every deploy still runs Step 1b.9.
 6. **Renew** a fixed claim with `renew_sbc_claim` before any long gap.
-7. **Start the change log.** Keep a list for the run: every modification the run makes to the board (ESP files, boot entries, BootOrder, BootNext, Pi 5 card files such as `kernel_2712.img` swaps and `.prev` backups, packages on SD Linux, partitioning), each with how to revert it. If the server offers `record_change`, call it at each change instead, with a category from labctl's set (`storage` for image and file writes, `boot` for entries, order, BootNext and `config.txt`, `software` for packages and services on SD Linux or Pi OS, `firmware`, `config`, `hardware`, `other`), a one-line description and a `revert_hint` (for example `scripts/jetson-uefi-deploy.sh --session-clear <ip>`). Step 5 puts the list in the release `summary`.
+7. **Start the change log.** Keep a list for the run: every modification the run makes to the board (ESP files, boot entries, BootOrder, BootNext, Pi 5 card files such as `kernel_2712.img` swaps and `.prev` backups, packages on SD Linux, partitioning), each with how to revert it. Also call `record_change` at each change, with a category from labctl's set (`storage` for image and file writes, `boot` for entries, order, BootNext and `config.txt`, `software` for packages and services on SD Linux or Pi OS, `firmware`, `config`, `hardware`, `other`), a one-line description and a `revert_hint` (for example `scripts/jetson-uefi-deploy.sh --session-clear <ip>`). Step 5 puts the list in the release `summary`.
 8. **Jetson: what is running now.** If the board is on: SD Linux if ssh answers on the primary IP and `findmnt -n -o SOURCE /` is `/dev/mmcblk0p1`; otherwise `serial_send(port_name=<sbc>, data="kernel status", capture_until="running kernel", capture_timeout=10)` shows a running SLM-OS and which build. Record it (off / SD Linux / SLM-OS `<sha>` / unknown): Step 5 returns the board to it.
 9. **Jetson boot state** (once SD Linux is up, Step 2J.1): run `scripts/jetson-uefi-deploy.sh --check <ip>` and keep its output as the **before** record. It checks the ESP (`fsck.vfat -n`, caches dropped, fresh read-only mount) and prints every file in `\EFI\SLMOS` with size and sha256 (`SLMOS.efi`, a leftover `SLMOS.efi.prev` or `SLMOS.efi.none`, a `SESSION.efi`), warns if `\EFI\BOOT\BOOTAA64.efi` is present, and prints BootCurrent, BootNext, BootOrder and the `SLM-OS` entries. The power-on default is what BootOrder says, read with the board's entry names from the Step 0 table (jetson-nano-2: `0009` "SLM-OS Direct" first, so SLM-OS; jetson-nano-1: `0002`, the NVMe with no `BOOTAA64.efi`, falls through to `0001`, so SD Linux). `--check` prints an `efi: BootNext` line only when BootNext is set, and session lines only when a session file or entry exists. Stop and ask if:
    - fsck reports errors (don't repair it; report it on #1187). Exit 5, `ESP_NOT_PRESENT` ("ESP device not present"), is not that: right after SD Linux boots, udev may not have created `/dev/disk/by-partlabel/SLMOS-ESP` yet, and the script already waited 30 s for it (#1328). Run the same command once more after 10 s; if it exits 5 again, stop and report it (the NVMe or its partition table is missing), not on #1187;
@@ -119,7 +120,7 @@ Before trusting any docs (CLAUDE.md "Verify live board state first"):
 
 ### Pi 5 (SDWire)
 
-1. **Check the card:** run `sdwire_info(sbc_name)`. An SLM-OS card has a single FAT partition labelled `SLMOS`. Pi OS cards are multi-partition, and pi-5-1 has carried both. If the layout is not what the run expects, stop and ask.
+1. **Check the card:** run `sdwire_info(sbc_name)`. SLM-OS boots from a FAT partition `p1` labelled `SLMOS`: pi-5-1's card is single-boot (that partition only), pi-5-2's is dual-boot (`p1` SLMOS plus Pi OS on `p2`/`p3`). If the layout is not what the run expects, stop and ask.
 2. **Find the kernel name(s):** `sdwire_cat(sbc_name, 1, "config.txt")`.
    - If it sets `kernel=<name>`, deploy to that name only.
    - If there is no `kernel=` line, deploy to both `kernel_2712.img` and `kernel8.img`. The firmware loads `kernel_2712.img`, and a stale copy under either name can keep booting silently.
@@ -262,7 +263,7 @@ Changes: <the change log: each change, reverted or left>
 State:   <Jetson: before/after --check listings and boot variables; differences = declared changes>
 Custody: claim: activity <false | true: holders, actions, warning>; verified <how>; release: functional=<yes|no|unknown>, fingerprint <keys>
 Power-on: <what a plain power-on boots now>
-Power:   <only when measured: mean W, energy J, window, samples, coverage>
+Power:   <only when measured: mean W, min/max W, energy J, window (server times), samples, coverage>
 ```
 Post hardware results on the GitHub issue being worked on, if there is one.
 
@@ -271,14 +272,14 @@ Post hardware results on the GitHub issue being worked on, if there is one.
 Boards on a metering plug (the lab's Kasa HS300 strip; the board's plug is in `lab://sbcs/<sbc>`, and a plug that can't meter returns the error `not_metering`) can be measured. `power_read(sbc_name)` returns the board's wall power now: `watts`, `volts`, `amps`, `outlet_on`, `measured_at` and `server_time` (labctl's clock). It is at the wall, so it includes the power supply's loss and runs higher than on-board rail sensors. Read `outlet_shared_with`: if another board shares the outlet, the reading includes it; say so.
 
 To measure a run (a benchmark, an idle period, a boot):
-1. **Bracket it with labctl's clock:** a `power_read` just before the workload starts and one just after it ends; their `server_time` values are the window. Don't use the agent's own clock.
-2. **Query the window.** If the server offers windowed sampling (#94: `power_sample`, or a start/stop pair), take the window's samples, mean watts and energy from it and report `energy_j` and coverage as it gives them.
-3. **Until then, sample with `power_read`:** call it at a steady interval inside the window (the HS300 refreshes about once a second; a reading whose `measured_at` repeats the previous one is the same sample, not a new one). Energy is the trapezoid sum of watts over `measured_at`, in joules; coverage is the sampled span (first to last `measured_at`) over the bracket window. `power_read` skips labctl's hardware lock, so it answers while another labctl call (a long `serial_send`, `serial_capture` or `boot_test`) is in flight: on jetson-nano-1 (2026-12-08) six reads issued in one message with five 3 s `serial_capture` calls returned about 1 s apart, while the captures ran one after another. Issue the reads in the same message as the workload's call to sample during it. Report the sample count, the largest gap and the coverage with the energy, never energy alone.
-4. **Report:** mean W, min/max W, energy J, window (server times), samples, coverage, and what the board was doing (for example "idle at `slmos>`", "`bench context` x3").
+1. **Start fast sampling:** `power_watch(sbc_name, minutes=<the run's length plus a margin>)`. labctl's monitor reads every metered outlet about every 5 s anyway; a watched one about 3 times a second. Watched outlets on one strip share its query budget, so watch only the board being measured, and stop it with `power_watch(sbc_name, minutes=0)` after the run.
+2. **Bracket the workload with labctl's clock:** a `power_read` just before it starts and one just after it ends; their `server_time` values are the window. Don't use the agent's own clock.
+3. **Query the window:** `power_samples(sbc_name, since=<server_time before>, until=<server_time after>)`. Both are labctl's clock (ISO-8601; without an offset, UTC), never the agent's. It returns `energy_joules` and `mean_watts` (over the covered time), `min_watts`, `max_watts`, `sample_count`, `coverage` (0-1: the share of the window whose readings are no more than 3 baseline intervals apart; below 1 there are gaps, listed in `gaps`, longest first) and `outlet_shared_with`. Asked right after the window ends, its end may not be covered yet: `readings_pending` and a note say how long to wait; wait and ask again. `include_samples=true` adds the readings (`{at, watts}`, averaged into `max_samples` buckets). A `warning` or the error `no_poller` means no power poller is running: report it, and fall back to `power_read` calls at a steady interval inside the window (a repeated `measured_at` is the same reading), energy as the trapezoid sum over `measured_at`. `power_read` and `power_watch` skip labctl's hardware lock, so they answer while a long `serial_send`, `serial_capture` or `boot_test` is in flight.
+4. **Report:** mean W, min/max W, `energy_joules`, the window (server times), `sample_count`, `coverage` and the longest gap, and what the board was doing (for example "idle at `slmos>`", "`bench context` x3"). Never energy alone.
 
 ## Boot reliability mode (`--runs N`)
 
-CLAUDE.md asks for at least 10 runs. `boot_test` takes at most 3 runs per call in this lab (labctl serializes calls across boards; see CLAUDE.md): repeat the call until N runs are done and sum the results. If any call's result starts with `Stopped:`, report the series as incomplete (runs done so far, and why), not as a pass rate.
+CLAUDE.md asks for at least 10 cold boots for release-type and boot-path validation (a boot passes on `slmos>`). `boot_test` takes at most 3 runs per call in this lab (labctl serializes calls across boards; see CLAUDE.md): repeat the call until N runs are done and sum the results. If any call's result starts with `Stopped:`, report the series as incomplete (runs done so far, and why), not as a pass rate.
 
 - **Pi 5:** first do the Step 2 deploy with the backup renames, `reboot=false` and the `sdwire_hash` check (without the power-on). Then:
   ```

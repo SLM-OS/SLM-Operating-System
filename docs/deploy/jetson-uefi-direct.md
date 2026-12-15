@@ -245,8 +245,8 @@ one message and confirming both in the next works.
    (it waits up to 240 s for SSH itself). On exit 0 the board is rebooting.
    Declare the changes: `SESSION.efi` written, the "SLM-OS Session" entry
    (if it was created) and BootNext; revert with `--session-clear <ip>`.
-   labctl's `record_change` (#86) is not on the server yet, so the list goes
-   in the release summary.
+   Declare each with labctl's `record_change` (#86) as it is made, and list
+   them in the release summary too.
 7. **Capture the boot at once:**
    `serial_capture(<sbc>, timeout=120, until_pattern="slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:", tail=40)`.
    The banner comes about 40 s after the script's reboot and `slmos>` a few

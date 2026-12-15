@@ -132,7 +132,7 @@ Cortex-A76 (Pi 5) and Cortex-A78AE (Jetson) keep their L1 and L2 caches coherent
 
 **Spinlock hardware mode (Pi 5 + Jetson):** Both platforms now share the same `spinlock_hw_enabled` runtime-flag model (set by `vmm_init` after MMU enable). Pre-MMU the flag is 0 and every `spin_lock_irqsave` falls through to a barrier-only path. Post-MMU it is 1, so LDAXR/STXR run for real and provide proper cross-CPU mutual exclusion on cacheable memory. Jetson previously defined `SPINLOCK_SKIP_LOCKING` unconditionally in `platform.h`, which silently turned every cacheable spinlock (PMM, task-table, rq_lock, steal_deque_lock) into a no-op. That surfaced as issue #166 — a `pmm_free_pages` free-list page fault during `bench stealing` with WORK_STEALING=ON, because multiple CPUs mutated the buddy free list without serialization. A cross-CPU critical section on Jetson uses a plain cacheable `spinlock_t` + `spin_lock_irqsave` (not barrier-only, not NC-embedded). The Pi 5 DC CIVAC lock-word flush (`SPINLOCK_DRAM_FLUSH`) is gone (#1193): Pi 5 runs the same LDAXR/STXR/STLR sequence as every other ARM64 platform.
 
-**Cross-CPU dispatch status (April 16, 2026):** FULL. `bench smp`, `bench stealing`, and all 15 integration tests pass on Pi 5 hardware when secondary CPUs wake as expected; see issue #216 for a boot-to-boot dormancy pattern that occasionally keeps one or more secondaries from entering `schedule()` and knocks out unrelated multi-CPU tests. Timer-based preemption on secondary CPUs is hardware-driven on Jetson under default `JETSON_HW_TICK=ON` (PR #746/#755) and on Pi 5 under `SECONDARY_PREEMPT=ON COOP_PREEMPT=OFF` (PR #742), which has been the Pi 5 default since #777. Tasks are switched in with `DAIF.I=1`, and `task_entry_trampoline` unmasks IRQs before the entry function runs (#1047). Before #1047 nothing unmasked them (`spin_unlock_irqrestore` restores the saved, still-masked flags), so timer IRQs landed only in idle. Under HW-preempt builds the timer ISR now preempts running tasks via the ELR trampoline.
+**Cross-CPU dispatch status:** FULL. On April 16, 2026, `bench smp`, `bench stealing`, and all 15 integration tests then in `kernel/tests/test_integration.c` (16 today) passed on Pi 5 hardware when secondary CPUs woke as expected; #216, the boot-to-boot dormancy pattern that occasionally kept one or more secondaries from entering `schedule()` and knocked out unrelated multi-CPU tests, was closed on 2026-05-06. Timer-based preemption on secondary CPUs is hardware-driven on Jetson under default `JETSON_HW_TICK=ON` (PR #746/#755) and on Pi 5 under `SECONDARY_PREEMPT=ON COOP_PREEMPT=OFF` (PR #742), which has been the Pi 5 default since #777. Tasks are switched in with `DAIF.I=1`, and `task_entry_trampoline` unmasks IRQs before the entry function runs (#1047). Before #1047 nothing unmasked them (`spin_unlock_irqrestore` restores the saved, still-masked flags), so timer IRQs landed only in idle. Under HW-preempt builds the timer ISR now preempts running tasks via the ELR trampoline.
 
 **`test_work_stealing_distributes_load` success criterion (April 16, 2026):** The test now asserts "at least one task ran on a CPU other than the owner (CPU 1)" — the semantic meaning of "stealing distributes load". The earlier assertion required ≥2 distinct stealer CPUs per attempt, which flaked under the #216 dormancy pattern whenever only one of CPUs 2/3 was alive (a single awake stealer grabs all 5 tasks before the others wake, giving `distinct == 1` but still successfully moving work off the owner). On `PLATFORM_RASPI5`, the test prints a `ws-diag` line per attempt with per-CPU `(steal_attempts / successes / stale / schedule / picked)` deltas so future flake investigations can tell "no stealer awake" apart from "one stealer monopolized" apart from "stealing rejected" without reflashing diagnostic builds.
 
@@ -255,9 +255,11 @@ on serial right after a boot. Telnet "fixes" it because
 lwIP/`net_pump` activity yields on a secondary CPU and that yield
 runs `coop_preempt_maybe_tick → scheduler_tick → task_wake_sleepers`,
 which finds CPU 0's sleeper and wakes it. PR #739's spin-yield
-remains the cooperative-fallback fix; secondary CPUs still WFE under
-either build (cross-CPU dispatch SEVs them). See `idle_task_func`
-in `kernel/sched/sched.c`.
+remains the cooperative-fallback fix. Secondary CPUs WFE (woken by
+cross-CPU dispatch SEVs) only under `JETSON_HW_TICK=OFF`; under the
+default `JETSON_HW_TICK=ON` build they sleep in `wfi` like CPU 0
+(`daifset #2; wfi; daifclr #2`) and wake on their own PPI 26 tick. See `idle_task_func` in
+`kernel/sched/sched.c`.
 
 ---
 
@@ -301,8 +303,13 @@ EL3, SCR_EL3.FIQ=1 routes FIQ to EL3).
   ships `JETSON_HW_TICK=ON / SECONDARY_PREEMPT=ON / COOP_PREEMPT=OFF`**
   (PR #755). Override with `make kernel PLATFORM=JETSON_ORIN_NANO
   JETSON_HW_TICK=OFF` for stock-BL31 / production-fused boards.
-  Hardware verification: `boot_test --count 10` 10/10 on
-  jetson-nano-2 (2026-05-09).
+  Hardware verification on UEFI-direct: the default image reached
+  `slmos>` on 20/20 cold `boot_test` boots on jetson-nano-2
+  (2026-12-03, `docs/archive/structural/parity-2.md` C2; the earlier
+  10/10 of 2026-05-09 was on the former kexec boot). Both lab
+  Jetsons have the patched BL31; jetson-nano-1 was confirmed on
+  2026-12-15 (`timer_handler_count` advancing at 100 Hz on a
+  `COOP_PREEMPT=OFF` build).
 - **QEMU virt (GICv2 without Security Extensions, #1051):** there is
   one CPU-interface view, and `gic_cpu_init` sets only `GICC_CTLR`
   bit 0 (EnableGrp0), so interrupts must stay in **Group 0** (with
@@ -465,8 +472,10 @@ may have just gained work on its run queue. API in
 
 - **ARM64** (`kernel/sched/smp.c`): `sev` broadcast. SEV wakes every
   CPU in WFE and the target picks up the task on its next idle loop
-  iteration. Upgrade to `gic_send_sgi(cpu, SGI_RESCHED)` once Jetson
-  plan P3 step 3 fixes `gic_send_sgi` for dual-cluster MPIDR.
+  iteration. It does not wake WFI, and the idle loop of the default
+  Pi 5 (`SECONDARY_PREEMPT=ON`) and Jetson (`JETSON_HW_TICK=ON`)
+  builds sleeps in WFI, so there the target picks the task up on its
+  next timer tick; replacing the SEV with an SGI is open as #1396.
 - **x86-64** (`kernel/arch/x86_64/platform_x86.c`): LAPIC IPI on
   `RESCHED_VECTOR` (49). The handler calls `schedule()` directly —
   not `scheduler_tick()` — so quantum accounting stays owned by the
@@ -773,8 +782,9 @@ The physical memory manager uses a buddy allocator (`kernel/mm/pmm.c`).
 
 **Orders and Block Sizes:**
 - Order 0: 1 page (4KB)
-- Order 18: 262144 pages (1GB) - maximum
-- Total: 19 orders (0-18)
+- Order 18: 262144 pages (1GB)
+- Order 19: 524288 pages (2GB) - maximum (`MAX_ORDER` 19 in `kernel/mm/pmm.c`, `PMM_MAX_ORDER` in `kernel/include/pmm.h`)
+- Total: 20 orders (0-19)
 
 **Data Structures:**
 ```c
@@ -920,4 +930,4 @@ reserve map vs root-node `memreserve` property, `/chosen` entropy,
 
 ---
 
-*Last updated: May 2026*
+*Last updated: 15 December 2026*
