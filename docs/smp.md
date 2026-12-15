@@ -657,7 +657,7 @@ loops on an 8-core host at load average 10 to 13, single runs were up to
 46.5% slow on the idle test with the fix (57.5% on `8197e79b`, the tree
 before the lost-wake fix; ping-pong up to 35.9%). So there a run fails only when more than 75% of its graded
 attempts are slow: every run of the SEV-only notify was 88 to 100% slow
-(25 runs, quiet and loaded), and the forced pre-WFI window before the fix
+(30 runs, quiet and loaded), and the forced pre-WFI window before the fix
 100%. `test_spawn_returns_id_of_finished_task`
 (RACE_INJECT=ON) holds `slm_task_create()` 20 ms after its add at
 `RI_S0_SPAWN_AFTER_ADD` and fails if it returns 0: a task woken at once can

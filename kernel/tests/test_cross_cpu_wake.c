@@ -45,12 +45,13 @@
  * the tree before the lost-wake fix (ping-pong up to 35.9% and 32.3%);
  * at load 6.5 to 7.7 the fixed tree was up to 10% and 6.3%. With the
  * wake reverted to the SEV-only notify every run was 88% to 100% slow
- * (25 real-time runs, quiet and loaded), and the forced pre-WFI window
+ * (30 real-time runs, quiet and loaded), and the forced pre-WFI window
  * before the lost-wake fix 100% (11 runs). So in that kernel the latency
  * tests check that every wake is delivered and fail on latency only when
  * more than WAKE_SLOW_BUDGET_PCT (75%) of the graded wakes are slow: 13
- * points under the slowest-graded reverted run, 17.5 over the worst
- * loaded one. In strict builds the forced pre-WFI test also fails on any
+ * points under the fastest reverted run, 28.5 over the slowest run of the
+ * fixed tree. It catches a wake that never ends WFI, not a rare lost one;
+ * `make test-sched-wake` and hardware do that. In strict builds the forced pre-WFI test also fails on any
  * in-window wake that waited for a target tick.
  *
  * Three tests:
