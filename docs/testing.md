@@ -599,19 +599,24 @@ second target is for:
 
 ```bash
 make test-sched-wake                        # QEMU ARM64
+make test-sched-wake PLATFORM=X86_64        # QEMU x86-64, forced step only
 make test-sched-wake SCHED_WAKE_REPEAT=50   # more passes of the forced tests
 ```
 
 | Step | Test kernel | Tests | Fails when |
 |------|-------------|-------|------------|
-| `forced` | `RACE_INJECT=ON`, real time | `test_wake_in_idle_pre_wfi_window`, `test_spawn_returns_id_of_finished_task`, `test_isolation_excludes_from_dispatch` | a wake forced into the idle loop's pre-WFI window is lost; a spawn returns id 0 for a task that already exited; a task picked between a test's add and remove is freed while it runs |
-| `icount` | `XWAKE_STRICT=ON`, `-icount shift=0,sleep=off` | `test_wake_of_idle_cpu_is_well_under_a_tick`, `test_wake_ping_pong_between_secondaries` | any wake takes 1 ms or longer |
+| `forced`, both platforms | `SWITCH_WINDOW_TEST=ON`, real time | `test_wake_in_switch_window` | more than 5% of 1000 wakes forced into the switch window of a CPU going idle wait for its tick (x86-64 with the idle loop's drop-record check removed: 50%; with it 0 of 40,000) |
+| `forced`, ARM64 | also `RACE_INJECT=ON`, same kernel | `test_wake_in_idle_pre_wfi_window`, `test_spawn_returns_id_of_finished_task`, `test_isolation_excludes_from_dispatch` | a wake forced into the idle loop's pre-WFI window is lost; a spawn returns id 0 for a task that already exited; a task picked between a test's add and remove is freed while it runs |
+| `icount`, ARM64 | `XWAKE_STRICT=ON`, `-icount shift=0,sleep=off` | `test_wake_of_idle_cpu_is_well_under_a_tick`, `test_wake_ping_pong_between_secondaries` | any wake takes 1 ms or longer |
 
 A named test that fails, is ignored or never runs fails the target. The logs
-are `build/sched-wake-forced.log` and `build/sched-wake-icount.log`, and each
-step keeps its own build directory. `make test` does not run it: it builds two
-more test kernels (3 to 4 minutes in all from clean, about 15 s of that in
-QEMU per step at the default 5 passes). Run it when a change touches the idle
+are `build/sched-wake-forced.log` and `build/sched-wake-icount.log`
+(`build/sched-wake-forced-x86_64.log` on x86-64), and each step keeps its own
+build directory. `make test` does not run it: it builds two more test kernels
+(3 to 4 minutes in all from clean, about 15 s of that in QEMU per step at the
+default 5 passes). The `test-sched-wake` jobs of
+`.github/workflows/build-matrix.yml` run it for both platforms on every pull
+request to main and nightly, and a failure fails the job. Run it by hand when a change touches the idle
 loop, `smp_notify_cpu()`, the resched interrupt handlers or the point where a
 task becomes visible to another CPU. On Pi 5 and Jetson the same tests are
 strict in any test kernel; build it with `RACE_INJECT=ON` and `TEST_FILTER`
@@ -620,7 +625,11 @@ for the forced ones.
 Each slow ping-pong trip prints `ticks=A/B`, the timer ticks the two CPUs
 took during it, and `dropped_ipis=A/B`, the x86-64 reschedule IPIs dropped in
 the switch window. A lost wake ends at the waiting CPU's own tick, so a slow
-trip with `ticks=0/0` is not one.
+trip with `ticks=0/0` is not one. On x86-64 under `make test` a few trips per
+1000 are slow for another reason, the `CPUQuota=200%` that `make test` puts on
+QEMU: in 200,000 trips at 200% 313 and 292 took 2 ms or longer, and at 400%
+none did (5 trips over 1 ms, 1.4 ms at most). With the idle loop's check
+removed, 1,304 of 20,000 were slow at 400%, every one with a tick.
 
 ### LOCKDEP (Spinlock Discipline Checks)
 

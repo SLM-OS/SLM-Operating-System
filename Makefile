@@ -2033,14 +2033,16 @@ else
 endif
 
 # Cross-CPU wake tests that `make test` cannot run (#1396, docs/testing.md
-# "Cross-CPU Wake Tests"), QEMU ARM64 or PLATFORM=X86_64, two test kernels in
+# "Cross-CPU Wake Tests"), QEMU ARM64 or PLATFORM=X86_64, test kernels in
 # their own build directories:
 #   forced  real time. Both: SWITCH_WINDOW_TEST=ON, a wake forced into the
 #           switch window of a CPU going idle. ARM64 also RACE_INJECT=ON: the
 #           wake forced into the idle loop's pre-WFI window, the spawned-task
 #           id and the isolation add/remove races.
-#   icount  XWAKE_STRICT=ON, -icount virtual time: the idle and ping-pong
-#           wake tests with no slow wake allowed.
+#   icount  ARM64 only, XWAKE_STRICT=ON, -icount virtual time: the idle and
+#           ping-pong wake tests with no slow wake allowed. Not on x86-64:
+#           there wakes take 1 to 4 ms of virtual time with no tick on the
+#           target, so a strict latency bound does not mean a lost wake.
 # A test that fails, never runs or is ignored fails the target.
 ifeq ($(PLATFORM),X86_64)
 SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window
@@ -2061,10 +2063,12 @@ else
 	@$(MAKE) --no-print-directory _sched-wake-run SW_NAME=forced \
 	    KERNEL_TEST_BUILD_DIR=$(BUILD_DIR)/kernel-test-wake-forced $(SCHED_WAKE_FORCED_OPTS) \
 	    TEST_FILTER=$(SCHED_WAKE_FORCED_TESTS) TEST_REPEAT=$(SCHED_WAKE_REPEAT)
+ifneq ($(PLATFORM),X86_64)
 	@$(MAKE) --no-print-directory _sched-wake-run SW_NAME=icount \
 	    SW_QEMU_ARGS="-icount shift=0,sleep=off" \
 	    KERNEL_TEST_BUILD_DIR=$(BUILD_DIR)/kernel-test-wake-icount XWAKE_STRICT=ON \
 	    TEST_FILTER=$(SCHED_WAKE_ICOUNT_TESTS) TEST_REPEAT=1
+endif
 endif
 
 .PHONY: _sched-wake-run

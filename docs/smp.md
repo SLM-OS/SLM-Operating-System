@@ -668,6 +668,12 @@ delay and not left pending across it. Grading is strict (no slow attempt)
 on Pi 5 and Jetson and in a test kernel built with `XWAKE_STRICT=ON` (the
 icount runs); there the pre-WFI test also fails on any forced wake that
 waited for a target tick and on any SGI not taken inside the delay.
+`test_wake_in_switch_window` (SWITCH_WINDOW_TEST=ON test kernels) holds the
+switch window of a CPU going idle until it has taken the interrupt of a wake
+sent into it. On x86-64 that is the kick the handler drops; with the idle
+loop's check of the drop record removed, 500 of 1000 such wakes waited for
+the tick (after each lost one the tick itself switches idle out past its
+`hlt`, and the next wake gets through).
 `make test-sched-wake` runs the forced tests and the strict icount ones
 (docs/testing.md "Cross-CPU Wake Tests"). Under the normal real-time `make test`
 QEMU a busy host holds a vCPU off a core for milliseconds: with six busy
