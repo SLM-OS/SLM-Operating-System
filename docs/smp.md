@@ -579,28 +579,46 @@ trace (`SMP_WAKE_TRACE`, one load per notify while off).
 it expired, and since #1396 that wake ends the sleeper's CPU's WFI at once
 instead of waiting for its own tick. CPU 0, which runs `net_pump`, therefore
 wakes about 50 times a second more than before at rest on Pi 5 and about 50
-to 66 more on Jetson (the rate differed between two boots); each extra wake
-is one sleeper served up to a tick earlier. The secondaries gain nothing on
-Pi 5 and at most 2 per second on Jetson. `bench idle-wakes`, 5 s at rest,
-baseline fbbd0ebf (3 boots, one run each) against 30bfe0e1 (2 boots, 2 runs
-each):
+to 71 more on Jetson (150, 167 and 172 passes per second on three boots;
+see "What sets the rate" below); each extra wake is one sleeper served up to
+a tick earlier. The secondaries gain nothing on Pi 5 and at most 2 per
+second on Jetson. `bench idle-wakes`, 5 s at rest, baseline fbbd0ebf (3
+boots, one run each) against 30bfe0e1 (2 boots, 2 runs each) and 05148502
+(1 boot, 1 run):
 
 | Board | CPU | Idle passes/s before | Idle passes/s after | Passes in 5 s after | Ticks + SGIs in 5 s after |
 |---|---|---|---|---|---|
-| pi-5-1 | 0 | 100.0-100.1 | 150.1-150.3 | 752 (all 4 runs) | 500 + 252 |
+| pi-5-1 | 0 | 100.0-100.1 | 150.0-150.3 | 751-752 (5 runs) | 500 + 252 |
 | pi-5-1 | 1-3 | 99.8-100.0 | 99.8-99.9 | 500 | 500-501 + 0 |
 | jetson-nano-2 | 0, boot 1 | 100.8-101.7 (3 boots) | 150.4-150.5 | 753 | 501 + 243 to 245 |
 | jetson-nano-2 | 0, boot 2 | as above | 167.4-167.5 | 838 | 500 + 333 to 334 |
-| jetson-nano-2 | 1-5 | 99.8-100.0 | 99.9-101.9 | 500-510 | 500-501 + 2 to 10 |
+| jetson-nano-2 | 0, boot 3 (05148502) | as above | 171.7 | 859 | 501 + 353 |
+| jetson-nano-2 | 1-5 | 99.8-100.0 | 99.9-101.9 | 500-510 | 500-501 + 2 to 11 |
 
 Every idle pass is accounted for by a tick or an SGI, except 4 to 9 per 5 s
 on Jetson's CPU 0, which took 4 to 8 such passes before the change as well
 (interrupts other than these two). An SGI that arrives while the CPU is
 awake, or together with its tick, adds no pass, so the Jetson secondaries
-show up to 7 passes fewer than ticks + SGIs. No CPU spins. The senders (`iw-src` lines) are all tick-time sleeper wakes:
-`net_pump` on CPU 0 (251 of 252 SGIs on Pi 5; every one of CPU 0's on
-Jetson boot 1 and 326 of 333 to 334 on boot 2), the shell's own sleep, and on
-Jetson `rtl_watch` and `fan_ctl` on the other CPUs.
+show up to 7 passes fewer than ticks + SGIs. No CPU spins. The senders
+(`iw-src` lines) are all tick-time sleeper wakes: `net_pump` on CPU 0 (251 of
+252 SGIs on Pi 5; on Jetson every one of CPU 0's on boot 1, 326 of 333 to 334
+on boot 2 and 345 of 353 on boot 3), the shell's own sleep, and on Jetson
+`rtl_watch` and `fan_ctl`.
+
+**What sets the rate of `net_pump`'s wakes.** The pump polls and then sleeps
+10 ms, and the first tick of any CPU after that deadline wakes it, so one
+cycle is 10 ms plus the gap to the next tick. How long the gap is depends on
+how the CPUs' 100 Hz ticks are offset from each other. All ticks together:
+the deadline falls just after them and the pump waits for the next round, 20
+ms a cycle, 250 wakes in 5 s. Six ticks spread evenly: 11.7 ms a cycle, 429
+wakes, of which the one sixth found by CPU 0's own tick needs no SGI, leaving
+357. The measured 251 on Pi 5 is the first case, and 243 to 245, 326 and 345
+on the three Jetson boots fall from there up to the second; on boot 3 the
+five other CPUs sent nearly equal shares (58 to 79 each). Nothing aligns the
+ticks (each CPU arms its timer during its own bring-up), so the offsets can
+differ by boot. The arithmetic follows from the code (`net_pump_task_entry`,
+`task_wake_sleepers`); the tick offsets themselves were not recorded on these
+boots, so the split per boot is inferred, not measured.
 
 **Groups and firmware.** Both patched BL31s leave SGIs 0-7 in Group 1
 Non-secure, so no TF-A change is needed: Pi 5's TF-A writes
