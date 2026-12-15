@@ -2510,7 +2510,7 @@ static struct task *sched_try_steal(uint32_t this_cpu)
                  * this_cpu (add_to_cpu_queue_locked clears it), under
                  * rq_lock[victim] as it leaves the queue: nothing marks it
                  * TERMINATED meanwhile (scheduler_terminate_task). */
-                candidate->in_transit = 1;
+                /* MUTANT mutS: in_transit store removed */
             }
 
             SLOT_TRACE(ST_STEAL_TRY, candidate, victim, preempt_disabled[victim].v,
