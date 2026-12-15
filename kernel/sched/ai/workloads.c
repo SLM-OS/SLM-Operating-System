@@ -444,7 +444,15 @@ int bench_workload_run(const struct sched_policy_ops *policy,
      * A finished worker is reaped by its CPU's zombie reaper, possibly
      * during the dispatch loop (since #1396 an idle CPU runs it at once),
      * and its slot may already hold a later worker. So touch a slot only
-     * while it still holds the worker this run created. */
+     * while it still holds the worker this run created.
+     *
+     * Window left open: the generation check and scheduler_terminate_task()
+     * are two steps. An unfinished worker can exit and be reaped between
+     * them, and if another CPU's task_create reuses the slot by then, the
+     * terminate hits that new task (task_destroy_gen re-checks the
+     * generation and leaves the slot alone). It needs a worker that
+     * outlived the wait above to finish in those few instructions; closing
+     * it takes a generation-checked terminate in the scheduler. */
     for (uint32_t i = 0; i < dispatched; i++) {
         if (!created[i]) continue;
         if (__atomic_load_n(&created[i]->generation, __ATOMIC_ACQUIRE)
